@@ -127,7 +127,16 @@ Proof
      metis_tac[IS_PREFIX_MEM]) >>
   `!i x. MEM i header_st.cs_current_insts /\ MEM x i.inst_outputs /\
     i.inst_opcode = ADD ==> ~retpc_var fn x` by
-    (rpt strip_tac >> fs[retpc_shape_ok_def] >> res_tac >> fs[]) >>
+    (
+rpt strip_tac >>
+     qpat_assum `retpc_shape_ok fn` (fn shape =>
+       mp_tac (Q.SPECL [`i`, `x`] (cj 3 (REWRITE_RULE [retpc_shape_ok_def] shape)))) >>
+qpat_assum `!i. MEM i header_st.cs_current_insts ==> MEM i (fn_insts fn)`
+       (drule_then mp_tac) >>
+     qpat_assum `MEM x i.inst_outputs` mp_tac >>
+     qpat_assum `retpc_var fn x` mp_tac >>
+     qpat_assum `i.inst_opcode = ADD` mp_tac >>
+     POP_ASSUM_LIST (K ALL_TAC) >> simp[]) >>
   gvs[IS_PREFIX_APPEND] >>
   rpt strip_tac >> gvs[] >>
   first_x_assum irule >> simp[mk_inst_def, MEM_APPEND]
