@@ -244,7 +244,7 @@ Definition for_nonslot_live_def:
     lookup_var idx s = SOME (n2w k) /\ FLOOKUP G idx = NONE /\ op_taint tn (Var idx) = {} /\
     expr_sim_inv_mods c.ce_modules c cx env es /\ ce_locals_declared c env /\ locals_alloc_ok c env /\
     lookup_scopes id es.scopes = NONE /\
-    (k <> 0 ==> body_stmts_full_ok_mods c.ce_modules exps cx loop_body) /\
+    (k <> 0 ==> body_stmts_full_ok_mods F c.ce_modules exps cx loop_body) /\
     cenv_top_ext c cc ee.scopes /\
     stmt_state_rel H ctx func cc cx ee s /\ storage_well_formed_on cx ee (FST H) /\
     ghost_inv_at D lo d cc cx ee G tn s /\
@@ -301,7 +301,7 @@ Definition for_nonslot_body_entry_def:
     (!mem. mem_agree_outside tn.t_mem t.vs_memory mem ==>
       val_in_memory dtv v (w2n dw) mem) /\
     expr_sim_inv_mods c.ce_modules bc cx benv eb /\ ce_locals_declared bc benv /\ locals_alloc_ok bc benv /\
-    body_stmts_full_ok_mods c.ce_modules exps cx loop_body /\
+    body_stmts_full_ok_mods F c.ce_modules exps cx loop_body /\
     FLOOKUP bc.ce_vars id = SOME (PtrVar (Var xd) capacity) /\
     return_buf_frame d bc sbCopy t /\ ret_pc_ok bc sbCopy t /\
     t.vs_current_bb = sbCopy.cs_current_bb /\ t.vs_inst_idx = LENGTH sbCopy.cs_current_insts
@@ -522,7 +522,7 @@ Theorem for_nonslot_array_body_invoke_kept:
   return_buf_sep d bc eb s /\
   storage_trace_domain cx st0 eb.storage_trace /\
   body_const_cells_agree mods cx benv eb /\
-  body_stmts_full_ok_mods mods exps cx body /\ expr_sim_inv_mods mods bc cx benv eb /\
+  body_stmts_full_ok_mods F mods exps cx body /\ expr_sim_inv_mods mods bc cx benv eb /\
   ce_locals_declared bc benv /\ locals_alloc_ok bc benv /\
   (contract_inv mods exps ctx bc cx /\
      module_body_inv mods bc.ce_module tops bc cx) /\ shadow_body_inv_mods mods exps ctx shadow_ctx /\ supported_stmts (main_module mods) bindings body /\
@@ -536,7 +536,7 @@ Theorem for_nonslot_array_body_invoke_kept:
          IS_SOME (FLOOKUP benv.bare_global_assignable key) ==>
          IS_SOME (FLOOKUP bc.ce_module_vars key)) /\
   call_evaluation_safe cx (int_calls_stmts body) /\
-  frame_ret_ok_full_mods mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx RetQ bc ret_ty /\
+  frame_ret_ok_full_mods F mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx RetQ bc ret_ty /\
   stmts_env bc (InLoop exit incr) ret_ty body sbCopy = (bc',sbBody) /\
   stmts_env (gas_shadow_env T bc) (InLoop exit incr) ret_ty (MAP gas_shadow_stmt body)
     shadow_sbCopy = (gas_shadow_env T bc',shadow_sbBody) /\
@@ -580,7 +580,7 @@ Theorem for_nonslot_array_body_invoke_kept:
         ctor_immutable_kept lo (stmts_accesses mods body) bc cx s tn u (SND gt)))
 Proof
   rpt gen_tac >> strip_tac >>
-  rename1 `body_stmts_full_ok_mods mods exps cx stmts` >>
+  rename1 `body_stmts_full_ok_mods F mods exps cx stmts` >>
   drule_all_then (map_every assume_tac o CONJUNCTS) for_nonslot_array_body_exec_pre >>
   `stmt_frag_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx
     (InLoop exit incr) RetQ bc (stmts_accesses mods stmts)
@@ -588,7 +588,7 @@ Proof
     (stmts_env (gas_shadow_env T bc) (InLoop exit incr) ret_ty (MAP gas_shadow_stmt stmts))
     (eval_stmts cx stmts) eb` by
     (rewrite_tac[GSYM bodyFullPostsModsTheory.stmt_frag_full_mods_widened] >>
-     qpat_x_assum `body_stmts_full_ok_mods _ _ _ _`
+     qpat_x_assum `body_stmts_full_ok_mods F _ _ _ _`
        (irule o REWRITE_RULE [bodyFullPredsModsTheory.body_stmts_full_ok_mods_def]) >>
      rpt (conj_tac >- first_assum ACCEPT_TAC) >> conj_tac
      >- (qexists_tac `bindings` >> first_assum ACCEPT_TAC) >>
@@ -617,7 +617,7 @@ Theorem for_nonslot_array_body_invoke:
   return_buf_sep d bc eb s /\
   storage_trace_domain cx st0 eb.storage_trace /\
   body_const_cells_agree mods cx benv eb /\
-  body_stmts_full_ok_mods mods exps cx body /\ expr_sim_inv_mods mods bc cx benv eb /\
+  body_stmts_full_ok_mods F mods exps cx body /\ expr_sim_inv_mods mods bc cx benv eb /\
   ce_locals_declared bc benv /\ locals_alloc_ok bc benv /\
   (contract_inv mods exps ctx bc cx /\
      module_body_inv mods bc.ce_module tops bc cx) /\ shadow_body_inv_mods mods exps ctx shadow_ctx /\ supported_stmts (main_module mods) bindings body /\
@@ -631,7 +631,7 @@ Theorem for_nonslot_array_body_invoke:
          IS_SOME (FLOOKUP benv.bare_global_assignable key) ==>
          IS_SOME (FLOOKUP bc.ce_module_vars key)) /\
   call_evaluation_safe cx (int_calls_stmts body) /\
-  frame_ret_ok_full_mods mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx RetQ bc ret_ty /\
+  frame_ret_ok_full_mods F mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx RetQ bc ret_ty /\
   stmts_env bc (InLoop exit incr) ret_ty body sbCopy = (bc',sbBody) /\
   stmts_env (gas_shadow_env T bc) (InLoop exit incr) ret_ty (MAP gas_shadow_stmt body)
     shadow_sbCopy = (gas_shadow_env T bc',shadow_sbBody) /\
@@ -1678,7 +1678,7 @@ Proof
           source_memory_read_ranges_def, source_memory_write_ranges_def,
           inst_dload_in_section_def]) >>
   `run_inst_seq code s1 = OK u` by suspend "run" >>
-  drule_all range_scalar_joint_lift >>
+  drule_all (Q.INST [`retaint` |-> `F`] range_scalar_joint_lift) >>
   disch_then (qspecl_then [`PG`, `explicit`]
     (qx_choosel_then [`G'`,`tn'`,`j`] strip_assume_tac)) >>
   qexistsl [`jump_to cond u`, `G'`, `tn'`] >>
@@ -1846,7 +1846,8 @@ Proof
       `fn_has_code saA sp func` by
         (simp[fn_has_code_def,emitted_blocks_def] >>
          goal_assum (drule_at Any) >> simp[]) >>
-      drule_all (INST_TYPE [beta |-> alpha] bodyFullAllocaFreshTheory.alloc_buffer_origin_ptr_path_exact) >>
+      drule_all (INST_TYPE [beta |-> alpha] (REWRITE_RULE []
+      (Q.INST [`retaint` |-> `F`] bodyFullAllocaFreshTheory.alloc_buffer_origin_ptr_path_exact))) >>
       disch_then (qspecl_then [`ta`,`explicit`,`PG`,`Ga`]
         (qx_choosel_then [`stage_var`,`w`,`b`,`Gb`,`tb`] (map_every assume_tac o CONJUNCTS))) >>
       `b.vs_halted = a.vs_halted /\ b.vs_memory = a.vs_memory /\ b.vs_labels = a.vs_labels` by
@@ -1963,7 +1964,8 @@ Proof
   `lo <= u.vs_alloca_next` by fs[ghost_inv_at_def] >>
   `capacity < dimword (:256)` by
     (fs[bodySimTheory.stmt_exprs_ok_def, Once allocLimitsTheory.alloc_limits_stmt_def, dimword_def] >> decide_tac) >>
-  drule_all (INST_TYPE [beta |-> alpha] bodyFullAllocaFreshTheory.alloc_buffer_origin_ptr_path_exact) >>
+  drule_all (INST_TYPE [beta |-> alpha] (REWRITE_RULE []
+      (Q.INST [`retaint` |-> `F`] bodyFullAllocaFreshTheory.alloc_buffer_origin_ptr_path_exact))) >>
   disch_then (qspecl_then [`tu`, `explicit`, `PG`, `Gu`]
     (qx_choosel_then [`p`, `dw`, `a`, `Ga`, `ta`] (map_every assume_tac o CONJUNCTS))) >>
   `p = xd` by fs[] >> pop_assum SUBST_ALL_TAC >>
@@ -2650,7 +2652,7 @@ Theorem for_nonslot_array_reached_head_full[local]:
   type_stmt env ret_ty (For id fty (Array e) bound loop_body) = SOME env' /\
   stmt_exprs_ok c (For id fty (Array e) bound loop_body) /\
   evaluate_type (get_tenv cx) fty = SOME dtv /\
-  body_for_full_ok_mods mods exps cx dtv id loop_body vs /\
+  body_for_full_ok_mods F mods exps cx dtv id loop_body vs /\
   storage_trace_domain cx st0 es.storage_trace /\
   return_buf_sep d c es s /\
   s.vs_current_bb = cond /\ s.vs_inst_idx = 0 /\
@@ -2891,8 +2893,8 @@ Proof
         off + sz <= b \/ b + len <= off) /\
       off <= i /\ i < off + sz /\ i IN tnf.t_mem ==> i IN tn0.t_mem)` by
     (suspend "reached_address") >>
-  `body_stmts_full_ok_mods mods exps cx loop_body` by
-    (qpat_assum `body_for_full_ok_mods mods exps cx dtv id loop_body vs`
+  `body_stmts_full_ok_mods F mods exps cx loop_body` by
+    (qpat_assum `body_for_full_ok_mods F mods exps cx dtv id loop_body vs`
        (MATCH_MP_TAC o REWRITE_RULE [bodyFullPredsModsTheory.body_for_full_ok_mods_def]) >>
      `vs <> []` by (strip_tac >> gvs[]) >>
      qexists_tac `es` >>
@@ -4355,7 +4357,7 @@ Theorem for_nonslot_array_scoped_body_at[local]:
   (?start. eval_expr cx e start = (INL rv,em)) /\
   for_nonslot_code_frame mods c cx env ctx func id e body loc rv vv av em u /\
   body_const_cells_agree mods cx benv eb /\
-  body_stmts_full_ok_mods mods exps cx body /\ expr_sim_inv_mods mods bc cx benv eb /\
+  body_stmts_full_ok_mods F mods exps cx body /\ expr_sim_inv_mods mods bc cx benv eb /\
   ce_locals_declared bc benv /\ locals_alloc_ok bc benv /\
   (contract_inv mods exps ctx bc cx /\
      module_body_inv mods bc.ce_module tops bc cx) /\ shadow_body_inv_mods mods exps ctx shadow_ctx /\ supported_stmts (main_module mods) bindings body /\
@@ -4375,7 +4377,7 @@ Theorem for_nonslot_array_scoped_body_at[local]:
          IS_SOME (FLOOKUP benv.bare_global_assignable key) ==>
          IS_SOME (FLOOKUP bc.ce_module_vars key)) /\
   call_evaluation_safe cx (int_calls_stmts body) /\
-  frame_ret_ok_full_mods mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx RetQ bc ret_ty /\
+  frame_ret_ok_full_mods F mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx RetQ bc ret_ty /\
   stmts_env bc (InLoop exit incr) ret_ty body sbCopy = (bc',sbBody) /\
   stmts_env (gas_shadow_env T bc) (InLoop exit incr) ret_ty (MAP gas_shadow_stmt body)
     shadow_sbCopy = (gas_shadow_env T bc',shadow_sbBody) /\
@@ -4449,7 +4451,7 @@ Proof
   strip_tac >>
   qpat_assum `!H. _ ==> for_nonslot_body_entry _ _ _ _ _ _ _ _`
     (mp_then Any mp_tac for_nonslot_array_body_invoke_kept) >>
-  disch_then (drule_at (Pat `frame_ret_ok_full_mods _ _ _ _ _ _`)) >>
+  disch_then (drule_at (Pat `frame_ret_ok_full_mods F _ _ _ _ _ _`)) >>
   disch_then (fn th => qpat_assum `stmts_env bc _ ret_ty body sbCopy = _`
     (mp_then (Pat `stmts_env _ _ _ body _ = _`) mp_tac th)) >>
   disch_then (drule_at (Pat `stmts_env _ _ _ (MAP gas_shadow_stmt _) _ = _`)) >>
@@ -5343,7 +5345,7 @@ Theorem for_nonslot_actual_increment_live:
   local_ptrs_reserved c saL /\ xd <> idx /\ xd <> out /\
   (!p. vv_operand vv = Var p \/ len_op = Var p ==> not_fresh_at saL p) /\
   mods = c.ce_modules /\
-  body_stmts_full_ok_mods mods exps cx loop_body /\
+  body_stmts_full_ok_mods F mods exps cx loop_body /\
   for_nonslot_live exps (D,lo,d,ctx,func,cx,c,id,env,loop_body)
     (es0,sa0,s0,G0,tn0) (e,sbExpr,saL,loc,vv,bd,stv,vs,rv,av,xs,em,u,Gu,tu)
     (len_op,idx,bw,stage) (xd,dw,capacity,aidItem) (H,k,a::rs,es,c,es,G,tn,s) /\
@@ -5464,7 +5466,7 @@ Resume for_nonslot_actual_increment_live[increment_live_tail]:
       (post_value_type c e) (Value (ArrayV av)) bw es t` by
     (qpat_assum `loc = LocCode ==> immutable_holds _ cx _ _ bw es s` mp_tac >>
      simp[NoAsms, loweringPostsTheory.immutable_holds_def] >> simp[]) >>
-  `body_stmts_full_ok_mods c.ce_modules exps cx loop_body` by
+  `body_stmts_full_ok_mods F c.ce_modules exps cx loop_body` by
     (qpat_assum `mods = c.ce_modules` (SUBST1_TAC o SYM) >>
      first_assum ACCEPT_TAC) >>
   simp[for_nonslot_live_def,GSYM ADD1,allocas_from_def] >>
@@ -5512,7 +5514,7 @@ Theorem for_nonslot_array_round_contracts_at_with_prefix_kept:
          IS_SOME (FLOOKUP (extend_local env id fty F).bare_global_assignable key) ==>
          IS_SOME (FLOOKUP bc.ce_module_vars key)) /\
   call_evaluation_safe cx (int_calls_stmt (For id fty (Array e) n loop_body)) /\
-  frame_ret_ok_full_mods mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx RetQ c ret_ty /\
+  frame_ret_ok_full_mods F mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx RetQ c ret_ty /\
   gas_shadow_context ctx shadow_ctx /\ ctx_inst_ids_distinct ctx /\
   gas_shadow_function func shadow_func /\ MEM func ctx.ctx_functions /\
   MEM shadow_func shadow_ctx.ctx_functions /\ fn_inst_ids_distinct func /\
@@ -5520,7 +5522,7 @@ Theorem for_nonslot_array_round_contracts_at_with_prefix_kept:
   (!x sz. c.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa0 x) /\
   return_buf_frame d c sa0 s0 /\ ret_pc_ok c sa0 s0 /\
   (!fn inst t. frag_reachable ctx func u fn inst t ==> dalloca_fmp_headroom inst t) /\
-  evaluate_type (get_tenv cx) fty = SOME dtv /\ body_for_full_ok_mods mods exps cx dtv id loop_body vs /\
+  evaluate_type (get_tenv cx) fty = SOME dtv /\ body_for_full_ok_mods bool$F mods exps cx dtv id loop_body vs /\
   storage_trace_domain cx st0 em.storage_trace /\
   return_buf_sep d c em u /\
   vs = MAP Value xs /\
@@ -5580,7 +5582,7 @@ Theorem for_nonslot_array_round_contracts_at_with_prefix_kept:
         (H,k,a::rs,es,eb,Gf,tnf,t)) /\
     return_buf_sep d bc eb t /\ storage_trace_domain cx st0 eb.storage_trace /\
     body_const_cells_agree mods cx benv eb /\
-    body_stmts_full_ok_mods mods exps cx loop_body /\ expr_sim_inv_mods mods bc cx benv eb /\
+    body_stmts_full_ok_mods bool$F mods exps cx loop_body /\ expr_sim_inv_mods mods bc cx benv eb /\
     ce_locals_declared bc benv /\ locals_alloc_ok bc benv /\
     (contract_inv mods exps ctx bc cx /\
      module_body_inv mods bc.ce_module tops bc cx) /\ shadow_body_inv_mods mods exps ctx shadow_ctx /\
@@ -5589,7 +5591,7 @@ Theorem for_nonslot_array_round_contracts_at_with_prefix_kept:
       EXISTS (occurs_abi_decode_target target o SND) mods) /\
     type_stmts benv ret_ty loop_body = SOME env_b /\ stmts_exprs_ok bc loop_body /\
     call_evaluation_safe cx (int_calls_stmts loop_body) /\
-    frame_ret_ok_full_mods mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx RetQ bc ret_ty /\
+    frame_ret_ok_full_mods F mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx RetQ bc ret_ty /\
     stmts_env bc (InLoop exit incr) ret_ty loop_body sbCopy = (bc',sbBody) /\
     stmts_env (gas_shadow_env T bc) (InLoop exit incr) ret_ty (MAP gas_shadow_stmt loop_body)
       shadow_sbCopy = (gas_shadow_env T bc',shadow_sbBody) /\
@@ -6037,7 +6039,7 @@ Resume for_nonslot_array_round_contracts_at_with_prefix_kept[cons_scoped_body]:
      rpt strip_tac >> irule exprOperandVarTheory.compiler_ci_mono_not_fresh >>
      qexists `sa0` >> simp[]) >>
   `expr_sim_inv_mods mods bc cx (extend_local env id fty F) eb /\
-   body_stmts_full_ok_mods mods exps cx loop_body` by
+   body_stmts_full_ok_mods bool$F mods exps cx loop_body` by
     (qpat_assum `mods = c.ce_modules` SUBST1_TAC >> conj_tac >> first_assum ACCEPT_TAC) >>
   `!v tt. ctor_immutable_kept lo (stmts_accesses mods loop_body) bc cx t tnf v tt ==> Keep v tt` by
     (map_every qx_gen_tac [`end_state`,`end_taint`] >> disch_tac >>
@@ -6060,7 +6062,7 @@ Resume for_nonslot_array_round_contracts_at_with_prefix_kept[cons_scoped_body]:
      simp[NoAsms,ctor_immutable_kept_def,MEM_APPEND]) >>
   qpat_assum `!H. _ ==> for_nonslot_body_entry _ _ _ _ _ _ _ _`
     (mp_then Any mp_tac for_nonslot_array_scoped_body_at) >>
-  disch_then (drule_at (Pat `frame_ret_ok_full_mods _ _ _ _ _ _`)) >>
+  disch_then (drule_at (Pat `frame_ret_ok_full_mods F _ _ _ _ _ _`)) >>
   disch_then (fn th => qpat_assum `stmts_env bc _ ret_ty loop_body sbCopy = _`
     (mp_then (Pat `stmts_env _ _ _ loop_body _ = _`) mp_tac th)) >>
   disch_then (drule_at (Pat `stmts_env _ _ _ (MAP gas_shadow_stmt _) _ = _`)) >>
@@ -6135,7 +6137,7 @@ Resume for_nonslot_array_round_contracts_at_with_prefix_kept[cons_increment]:
   irule for_nonslot_actual_increment_live >>
   pure_rewrite_tac[pairTheory.FST,pairTheory.SND] >>
   (rpt conj_tac >>> SELECT_LT (first_assum ACCEPT_TAC))
-  >~ [`?ms. ms = c.ce_modules /\ body_stmts_full_ok_mods ms exps cx loop_body`] >-
+  >~ [`?ms. ms = c.ce_modules /\ body_stmts_full_ok_mods bool$F ms exps cx loop_body`] >-
     (qexists `mods` >> conj_tac >> first_assum ACCEPT_TAC) >>
   qexistsl [`JG0`,`PG`,`a`,`cond`,`gas_explicit_sites ctx shadow_ctx`,`next_var`,`iz`,`JG1`] >>
   conj_tac >- (qexistsl [`bb'`,`inst'`] >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
@@ -6288,7 +6290,7 @@ Theorem for_nonslot_array_round_contracts_at_with_prefix:
          IS_SOME (FLOOKUP (extend_local env id fty F).bare_global_assignable key) ==>
          IS_SOME (FLOOKUP bc.ce_module_vars key)) /\
   call_evaluation_safe cx (int_calls_stmt (For id fty (Array e) n loop_body)) /\
-  frame_ret_ok_full_mods mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx RetQ c ret_ty /\
+  frame_ret_ok_full_mods F mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx RetQ c ret_ty /\
   gas_shadow_context ctx shadow_ctx /\ ctx_inst_ids_distinct ctx /\
   gas_shadow_function func shadow_func /\ MEM func ctx.ctx_functions /\
   MEM shadow_func shadow_ctx.ctx_functions /\ fn_inst_ids_distinct func /\
@@ -6296,7 +6298,7 @@ Theorem for_nonslot_array_round_contracts_at_with_prefix:
   (!x sz. c.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa0 x) /\
   return_buf_frame d c sa0 s0 /\ ret_pc_ok c sa0 s0 /\
   (!fn inst t. frag_reachable ctx func u fn inst t ==> dalloca_fmp_headroom inst t) /\
-  evaluate_type (get_tenv cx) fty = SOME dtv /\ body_for_full_ok_mods mods exps cx dtv id loop_body vs /\
+  evaluate_type (get_tenv cx) fty = SOME dtv /\ body_for_full_ok_mods bool$F mods exps cx dtv id loop_body vs /\
   storage_trace_domain cx st0 em.storage_trace /\
   return_buf_sep d c em u /\
   vs = MAP Value xs /\
@@ -6356,7 +6358,7 @@ Theorem for_nonslot_array_round_contracts_at_with_prefix:
         (H,k,a::rs,es,eb,Gf,tnf,t)) /\
     return_buf_sep d bc eb t /\ storage_trace_domain cx st0 eb.storage_trace /\
     body_const_cells_agree mods cx benv eb /\
-    body_stmts_full_ok_mods mods exps cx loop_body /\ expr_sim_inv_mods mods bc cx benv eb /\
+    body_stmts_full_ok_mods bool$F mods exps cx loop_body /\ expr_sim_inv_mods mods bc cx benv eb /\
     ce_locals_declared bc benv /\ locals_alloc_ok bc benv /\
     (contract_inv mods exps ctx bc cx /\
      module_body_inv mods bc.ce_module tops bc cx) /\ shadow_body_inv_mods mods exps ctx shadow_ctx /\
@@ -6365,7 +6367,7 @@ Theorem for_nonslot_array_round_contracts_at_with_prefix:
       EXISTS (occurs_abi_decode_target target o SND) mods) /\
     type_stmts benv ret_ty loop_body = SOME env_b /\ stmts_exprs_ok bc loop_body /\
     call_evaluation_safe cx (int_calls_stmts loop_body) /\
-    frame_ret_ok_full_mods mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx RetQ bc ret_ty /\
+    frame_ret_ok_full_mods F mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx RetQ bc ret_ty /\
     stmts_env bc (InLoop exit incr) ret_ty loop_body sbCopy = (bc',sbBody) /\
     stmts_env (gas_shadow_env T bc) (InLoop exit incr) ret_ty (MAP gas_shadow_stmt loop_body)
       shadow_sbCopy = (gas_shadow_env T bc',shadow_sbBody) /\
@@ -6491,7 +6493,7 @@ Theorem for_nonslot_array_round_contracts_at:
          IS_SOME (FLOOKUP (extend_local env id fty F).bare_global_assignable key) ==>
          IS_SOME (FLOOKUP bc.ce_module_vars key)) /\
   call_evaluation_safe cx (int_calls_stmt (For id fty (Array e) n loop_body)) /\
-  frame_ret_ok_full_mods mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx RetQ c ret_ty /\
+  frame_ret_ok_full_mods F mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx RetQ c ret_ty /\
   gas_shadow_context ctx shadow_ctx /\ ctx_inst_ids_distinct ctx /\
   gas_shadow_function func shadow_func /\ MEM func ctx.ctx_functions /\
   MEM shadow_func shadow_ctx.ctx_functions /\ fn_inst_ids_distinct func /\
@@ -6499,7 +6501,7 @@ Theorem for_nonslot_array_round_contracts_at:
   (!x sz. c.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa0 x) /\
   return_buf_frame d c sa0 s0 /\ ret_pc_ok c sa0 s0 /\
   (!fn inst t. frag_reachable ctx func u fn inst t ==> dalloca_fmp_headroom inst t) /\
-  evaluate_type (get_tenv cx) fty = SOME dtv /\ body_for_full_ok_mods mods exps cx dtv id loop_body vs /\
+  evaluate_type (get_tenv cx) fty = SOME dtv /\ body_for_full_ok_mods F mods exps cx dtv id loop_body vs /\
   storage_trace_domain cx st0 em.storage_trace /\
   return_buf_sep d c em u /\
   vs = MAP Value xs /\
@@ -6623,7 +6625,7 @@ Theorem for_nonslot_array_round_contracts_at_kept:
          IS_SOME (FLOOKUP (extend_local env id fty F).bare_global_assignable key) ==>
          IS_SOME (FLOOKUP bc.ce_module_vars key)) /\
   call_evaluation_safe cx (int_calls_stmt (For id fty (Array e) n loop_body)) /\
-  frame_ret_ok_full_mods mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx RetQ c ret_ty /\
+  frame_ret_ok_full_mods F mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx RetQ c ret_ty /\
   gas_shadow_context ctx shadow_ctx /\ ctx_inst_ids_distinct ctx /\
   gas_shadow_function func shadow_func /\ MEM func ctx.ctx_functions /\
   MEM shadow_func shadow_ctx.ctx_functions /\ fn_inst_ids_distinct func /\
@@ -6631,7 +6633,7 @@ Theorem for_nonslot_array_round_contracts_at_kept:
   (!x sz. c.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa0 x) /\
   return_buf_frame d c sa0 s0 /\ ret_pc_ok c sa0 s0 /\
   (!fn inst t. frag_reachable ctx func u fn inst t ==> dalloca_fmp_headroom inst t) /\
-  evaluate_type (get_tenv cx) fty = SOME dtv /\ body_for_full_ok_mods mods exps cx dtv id loop_body vs /\
+  evaluate_type (get_tenv cx) fty = SOME dtv /\ body_for_full_ok_mods F mods exps cx dtv id loop_body vs /\
   storage_trace_domain cx st0 em.storage_trace /\
   return_buf_sep d c em u /\
   vs = MAP Value xs /\
@@ -6846,7 +6848,7 @@ Theorem for_nonslot_array_round_contracts_kept:
          IS_SOME (FLOOKUP env.bare_global_assignable key) ==>
          IS_SOME (FLOOKUP c.ce_module_vars key)) /\
   call_evaluation_safe cx (int_calls_stmt (For id fty (Array e) n loop_body)) /\
-  frame_ret_ok_full_mods mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx RetQ c ret_ty /\
+  frame_ret_ok_full_mods F mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx RetQ c ret_ty /\
   gas_shadow_context ctx shadow_ctx /\ ctx_inst_ids_distinct ctx /\
   gas_shadow_function func shadow_func /\ MEM func ctx.ctx_functions /\
   MEM shadow_func shadow_ctx.ctx_functions /\ fn_inst_ids_distinct func /\
@@ -6854,7 +6856,7 @@ Theorem for_nonslot_array_round_contracts_kept:
   (!x sz. c.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa0 x) /\
   return_buf_frame d c sa0 s0 /\ ret_pc_ok c sa0 s0 /\
   (!fn inst t. frag_reachable ctx func u fn inst t ==> dalloca_fmp_headroom inst t) /\
-  evaluate_type (get_tenv cx) fty = SOME dtv /\ body_for_full_ok_mods mods exps cx dtv id loop_body vs /\
+  evaluate_type (get_tenv cx) fty = SOME dtv /\ body_for_full_ok_mods F mods exps cx dtv id loop_body vs /\
   storage_trace_domain cx st0 em.storage_trace /\
   return_buf_sep d c em u /\
   vs = MAP Value xs /\
@@ -6999,7 +7001,7 @@ Theorem for_nonslot_array_round_contracts:
          IS_SOME (FLOOKUP env.bare_global_assignable key) ==>
          IS_SOME (FLOOKUP c.ce_module_vars key)) /\
   call_evaluation_safe cx (int_calls_stmt (For id fty (Array e) n loop_body)) /\
-  frame_ret_ok_full_mods mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx RetQ c ret_ty /\
+  frame_ret_ok_full_mods F mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx RetQ c ret_ty /\
   gas_shadow_context ctx shadow_ctx /\ ctx_inst_ids_distinct ctx /\
   gas_shadow_function func shadow_func /\ MEM func ctx.ctx_functions /\
   MEM shadow_func shadow_ctx.ctx_functions /\ fn_inst_ids_distinct func /\
@@ -7007,7 +7009,7 @@ Theorem for_nonslot_array_round_contracts:
   (!x sz. c.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa0 x) /\
   return_buf_frame d c sa0 s0 /\ ret_pc_ok c sa0 s0 /\
   (!fn inst t. frag_reachable ctx func u fn inst t ==> dalloca_fmp_headroom inst t) /\
-  evaluate_type (get_tenv cx) fty = SOME dtv /\ body_for_full_ok_mods mods exps cx dtv id loop_body vs /\
+  evaluate_type (get_tenv cx) fty = SOME dtv /\ body_for_full_ok_mods F mods exps cx dtv id loop_body vs /\
   storage_trace_domain cx st0 em.storage_trace /\
   return_buf_sep d c em u /\
   vs = MAP Value xs /\

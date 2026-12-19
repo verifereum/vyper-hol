@@ -48,10 +48,10 @@ Theorem for_captured_storage_cons_from_stages_mods_kept:
              (~b ==> Guard ee /\ Keep tn1 t /\ for_captured_storage_live exps (DF,lo,d,ctx,func,cx,c0,id,env,sty,stmts)
                (e0,sa0,s0,G0,tn0) (em,sbExpr,bop,tr,slot,stv,bd,vs,len)
                (lvo,idx,incr) (p,dst,nb,sd,stage) (H,k,a::rs,ee,G1,tn1,t) /\
-               k < len /\ body_stmts_full_ok_mods c0.ce_modules exps cx stmts))
+               k < len /\ body_stmts_full_ok_mods F c0.ce_modules exps cx stmts))
        (\H res ee gt r. ?ex. res = INR ex /\ R H ex ee gt r)) /\
   (!ee G1 tn1 t.
-     k < len /\ body_stmts_full_ok_mods c0.ce_modules exps cx stmts /\ Keep tn1 t /\
+     k < len /\ body_stmts_full_ok_mods F c0.ce_modules exps cx stmts /\ Keep tn1 t /\
      (!H. valid_horizon cx st0 H ee.storage_trace ==>
        for_captured_storage_live exps (DF,lo,d,ctx,func,cx,c0,id,env,sty,stmts)
          (e0,sa0,s0,G0,tn0) (em,sbExpr,bop,tr,slot,stv,bd,vs,len)
@@ -195,7 +195,7 @@ Resume for_captured_storage_cons_from_stages_mods_kept[increment]:
        (qspec_then `H` mp_tac) >> (impl_tac >- first_assum ACCEPT_TAC) >>
      qpat_assum `res = INL F` (fn th => simp[NoAsms,th]) >>
      strip_tac >> first_assum ACCEPT_TAC) >>
-  `Guard ee /\ Keep tn1 t /\ k < len /\ body_stmts_full_ok_mods c0.ce_modules exps cx stmts` by
+  `Guard ee /\ Keep tn1 t /\ k < len /\ body_stmts_full_ok_mods F c0.ce_modules exps cx stmts` by
     (qpat_assum `~F ==> Guard ee /\ _` mp_tac >> simp[]) >>
   qpat_assum `!ee G1 tn1 t. _ ==> ?u G2 tn2. _`
     (qspecl_then [`ee`,`G1`,`tn1`,`t`] mp_tac) >>
@@ -251,10 +251,10 @@ Theorem for_captured_storage_cons_from_stages_mods:
              (~b ==> Guard ee /\ for_captured_storage_live exps (DF,lo,d,ctx,func,cx,c0,id,env,sty,stmts)
                (e0,sa0,s0,G0,tn0) (em,sbExpr,bop,tr,slot,stv,bd,vs,len)
                (lvo,idx,incr) (p,dst,nb,sd,stage) (H,k,a::rs,ee,G1,tn1,t) /\
-               k < len /\ body_stmts_full_ok_mods c0.ce_modules exps cx stmts))
+               k < len /\ body_stmts_full_ok_mods F c0.ce_modules exps cx stmts))
        (\H res ee gt r. ?ex. res = INR ex /\ R H ex ee gt r)) /\
   (!ee G1 tn1 t.
-     k < len /\ body_stmts_full_ok_mods c0.ce_modules exps cx stmts /\
+     k < len /\ body_stmts_full_ok_mods F c0.ce_modules exps cx stmts /\
      (!H. valid_horizon cx st0 H ee.storage_trace ==>
        for_captured_storage_live exps (DF,lo,d,ctx,func,cx,c0,id,env,sty,stmts)
          (e0,sa0,s0,G0,tn0) (em,sbExpr,bop,tr,slot,stv,bd,vs,len)
