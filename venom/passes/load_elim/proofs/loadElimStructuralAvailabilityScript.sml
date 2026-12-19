@@ -4,7 +4,7 @@ Ancestors
   loadElimReachedNormalize loadElimSingletonCurrentness loadElimExitCurrentness
   loadElimOccurrence loadElimOperandValidity loadElimDefs
   loadElimActualGeneration loadElimOccurrenceCoverage loadElimSingletonSuffix
-  loadElimOccurrencePredecessor venomExecProofs
+  loadElimOccurrencePredecessor loadElimAssignSemantics venomExecProofs
   loadElimAbsoluteKey loadElimKeyRead loadElimKeyReadOperational
   venomExecSemantics venomState venomInst finite_map list rich_list venomWf
   o2RootOccurrence
@@ -66,20 +66,7 @@ Theorem le_occ_prefix_exit_singleton_current_structural:
   le_key_read ctx.lctx_addr_space key u = eval_operand op u
 Proof
   strip_tac >>
-  `active_inst fn i s` by metis_tac[le_occ_prefix_active] >>
-  drule_all le_active_terminator_end >> strip_tac >>
-  `MEM s.vs_current_bb (cfg_analyze fn).cfg_dfs_pre` by
-    metis_tac[le_occ_prefix_dfs] >>
-  `FLOOKUP (unwrap_load_lattice (df_at NONE (load_analyze ctx fn)
-    s.vs_current_bb (LENGTH bb.bb_instructions))) key = SOME [op]` by
-    (irule le_analyze_singleton_exit >> simp[] >> metis_tac[]) >>
-  `FLOOKUP (unwrap_load_lattice (df_at NONE (load_analyze ctx fn)
-    s.vs_current_bb s.vs_inst_idx)) key = SOME [op]` by
-    (`FLOOKUP (unwrap_load_lattice (df_at NONE (load_analyze ctx fn)
-        s.vs_current_bb s.vs_inst_idx)) key = SOME [op] \/
-      le_transfer_generates ctx (EL s.vs_inst_idx bb.bb_instructions) key op` by
-       (irule le_analyze_singleton_step >> simp[] >> metis_tac[]) >>
-     metis_tac[le_configured_terminator_no_generation]) >>
+  drule_all le_occ_prefix_exit_singleton_lookup >> strip_tac >>
   `le_key_read ctx.lctx_addr_space key s = eval_operand op s` by
     (irule le_occ_prefix_singleton_current_structural >> simp[] >>
      qexistsl [`C`, `es`, `fn`, `i`, `s0`] >> simp[] >> metis_tac[]) >>
@@ -110,8 +97,6 @@ Theorem le_occ_prefix_singleton_available_structural:
   le_occ_prefix C fn s0 es i s /\
   wf_function fn /\ fn_inst_wf fn /\ le_reachable_ssa fn /\
   le_configured_context ctx /\ ctx.lctx_dfg = dfg_build_function fn /\
-  (!v. bp_get_ptrs ctx.lctx_bp v = []) /\
-  wf_alias_sets ctx.lctx_aliases /\
   fn_entry_label fn = SOME s0.vs_current_bb /\
   is_fixpoint (df_process_block Forward NONE load_join load_transfer
     load_edge_transfer ctx (OPTION_MAP (\l. (l,SOME FEMPTY)) (fn_entry_label fn))
@@ -133,13 +118,13 @@ Proof
   `!v. op = Var v ==> EVERY (\q. v NOTIN le_occ_writes q) suffix` by
     (rpt strip_tac >> qpat_x_assum `op = _` SUBST_ALL_TAC >>
      drule_all le_singleton_suffix_value_no_writes >> simp[]) >>
-  `le_absolute_key ctx.lctx_addr_space (LK_Op op)` by simp[le_absolute_key_def] >>
-  `!v. LK_Op op = LK_Op (Var v) ==> EVERY (\q. v NOTIN le_occ_writes q) suffix` by
-    simp[] >>
-  `le_key_address ctx.lctx_addr_space (LK_Op op) s =
-    le_key_address ctx.lctx_addr_space (LK_Op op) t` by
-    (drule_all le_prefix_suffix_key_address >> simp[le_occ_post_def]) >>
-  metis_tac[le_key_address_operand_injective]
+  `le_occ_post (StepOcc bb n fuel u t) = t` by simp[le_occ_post_def] >>
+  `eval_operand op s = eval_operand op t` by
+    (namedCases_on `op` ["lit", "v", "lbl"]
+     >- fs[eval_operand_def]
+     >- (fs[eval_operand_def] >> metis_tac[le_occ_prefix_suffix_lookup]) >>
+     metis_tac[le_occ_prefix_suffix_label]) >>
+  metis_tac[]
 QED
 
 Theorem le_occ_prefix_exit_singleton_value_structural:
@@ -162,20 +147,7 @@ Proof
   `le_key_read ctx.lctx_addr_space key u = eval_operand op u` by
     (irule le_occ_prefix_exit_singleton_current_structural >> simp[] >>
      qexistsl [`C`, `es`, `fn`, `i`, `k`, `s`, `s0`] >> simp[] >> metis_tac[]) >>
-  `active_inst fn i s` by metis_tac[le_occ_prefix_active] >>
-  drule_all le_active_terminator_end >> strip_tac >>
-  `MEM s.vs_current_bb (cfg_analyze fn).cfg_dfs_pre` by
-    metis_tac[le_occ_prefix_dfs] >>
-  `FLOOKUP (unwrap_load_lattice (df_at NONE (load_analyze ctx fn)
-    s.vs_current_bb (LENGTH bb.bb_instructions))) key = SOME [op]` by
-    (irule le_analyze_singleton_exit >> simp[] >> metis_tac[]) >>
-  `FLOOKUP (unwrap_load_lattice (df_at NONE (load_analyze ctx fn)
-    s.vs_current_bb s.vs_inst_idx)) key = SOME [op]` by
-    (`FLOOKUP (unwrap_load_lattice (df_at NONE (load_analyze ctx fn)
-        s.vs_current_bb s.vs_inst_idx)) key = SOME [op] \/
-      le_transfer_generates ctx (EL s.vs_inst_idx bb.bb_instructions) key op` by
-       (irule le_analyze_singleton_step >> simp[] >> metis_tac[]) >>
-     metis_tac[le_configured_terminator_no_generation]) >>
+  drule_all le_occ_prefix_exit_singleton_lookup >> strip_tac >>
   `?w. eval_operand op s = SOME w` by
     (irule le_occ_prefix_singleton_available_structural >> simp[] >>
      qexistsl [`C`, `ctx`, `es`, `fn`, `i`, `key`, `s0`] >> simp[] >> metis_tac[]) >>
