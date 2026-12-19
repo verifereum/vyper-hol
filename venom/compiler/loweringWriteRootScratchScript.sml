@@ -2209,59 +2209,15 @@ Proof
   match_mp_tac (full_beta scalar_one_origin) >> first_assum ACCEPT_TAC
 QED
 
-val internal_param_writes = ``\P func issued (params:(string # bool # operand) list # num).
-  EVERY (\(_,_,opnd). ^usable_write_operand P func issued opnd) (FST params)``;
-
-Triviality write_step_internal_param_decls:
-  ALL_DISTINCT (state_insts last) /\ ^unique_nonassign_definitions func ==>
-  !params idx. ^(inst [alpha |-> ``:(string # bool # operand) list # num``] write_step) last
-    (\issued st. ^write_root_invariant P first last func ce issued reserved st)
-    (compile_internal_param_decls params idx)
-    (\out issued st. ^write_root_invariant P first last func ce issued reserved st /\
-                     ^internal_param_writes P func issued out)
-Proof
-  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> strip_tac >> Induct
-  >- (simp_tac (srw_ss()) [moduleLoweringTheory.compile_internal_param_decls_def,
-                         comp_return_def, ci_mono_refl] >>
-      rpt gen_tac >> disch_then (CONJUNCTS_THEN2 ASSUME_TAC STRIP_ASSUME_TAC) >>
-      qexists_tac `issued` >> simp[]) >>
-  qx_gen_tac `param` >> PairCases_on `param` >> qx_gen_tac `idx` >>
-  PURE_ONCE_REWRITE_TAC [moduleLoweringTheory.compile_internal_param_decls_def] >>
-  ho_match_mp_tac (full_beta (Q.INST [`post` |-> `\opnd. ^write_at P first last func ce reserved opnd`]
-    (INST_TYPE [alpha |-> ``:operand``, beta |-> ``:(string # bool # operand) list # num``]
-      write_step_bind))) >>
-  conj_tac >- (match_mp_tac (full_beta write_step_param_usable) >> simp[]) >>
-  qx_gen_tac `opnd` >>
-  ho_match_mp_tac (full_beta (Q.INST [`post` |-> `\params issued st.
-      (^write_root_invariant P first last func ce issued reserved st /\
-       ^internal_param_writes P func issued params) /\ ^usable_write_operand P func issued opnd`]
-    (INST_TYPE [alpha |-> ``:(string # bool # operand) list # num``] write_step_bind))) >>
-  conj_tac
-  >- (ho_match_mp_tac (full_beta (Q.INST [
-        `pre` |-> `\issued st. ^write_root_invariant P first last func ce issued reserved st`,
-        `post` |-> `\params issued st. ^write_root_invariant P first last func ce issued reserved st /\
-                      ^internal_param_writes P func issued params`,
-        `frame` |-> `\issued. ^usable_write_operand P func issued opnd`]
-        (INST_TYPE [alpha |-> ``:(string # bool # operand) list # num``] write_step_keep_issued))) >>
-      conj_tac >- first_assum (MATCH_ACCEPT_TAC o SPEC_ALL) >>
-      MATCH_ACCEPT_TAC (GEN_ALL (full_beta usable_write_operand_mono))) >>
-  qx_gen_tac `out` >>
-  PURE_REWRITE_TAC [comp_return_def, ci_mono_refl, pairTheory.FST, pairTheory.SND,
-    pairTheory.PAIR_EQ, listTheory.EVERY_DEF, pairTheory.UNCURRY_DEF] >> BETA_TAC >>
-  conj_tac >- simp[] >> rpt gen_tac >>
-  disch_then (CONJUNCTS_THEN2
-    (CONJUNCTS_THEN2 (CONJUNCTS_THEN2 ASSUME_TAC ASSUME_TAC) ASSUME_TAC) STRIP_ASSUME_TAC) >>
-  qpat_x_assum `_ = v` (SUBST_ALL_TAC o SYM) >>
-  qpat_x_assum `st = next` SUBST_ALL_TAC >>
-  qexists_tac `issued` >> simp[]
-QED
-
-val materialized_env = ``\ce:compile_env. ce with ce_vars :=
-  DRESTRICT ce.ce_vars {key | !offset size. FLOOKUP ce.ce_vars key <> SOME (MemLoc offset size)}``;
+val materialized_env = ``\imm (ce:compile_env). ce with <|
+  ce_vars := DRESTRICT ce.ce_vars
+    {key | !offset size. FLOOKUP ce.ce_vars key <> SOME (MemLoc offset size)};
+  ce_return_buf := NONE;
+  ce_imm_alloca := imm |>``;
 
 Triviality materialized_env_ptr_update:
-  ^materialized_env (ce with ce_vars := ce.ce_vars |+ (name,PtrVar opnd sz)) =
-  ^materialized_env ce with ce_vars := (^materialized_env ce).ce_vars |+ (name,PtrVar opnd sz)
+  ^materialized_env imm (ce with ce_vars := ce.ce_vars |+ (name,PtrVar opnd sz)) =
+  ^materialized_env imm ce with ce_vars := (^materialized_env imm ce).ce_vars |+ (name,PtrVar opnd sz)
 Proof
   BETA_TAC >> simp_tac bool_ss [compile_env_component_equality, compile_env_accfupds] >>
   PURE_REWRITE_TAC [fmap_eq_flookup] >> qx_gen_tac `key` >>
@@ -2270,11 +2226,9 @@ QED
 
 Triviality materialized_env_complete:
   (!name offset size. FLOOKUP ce.ce_vars name <> SOME (MemLoc offset size)) ==>
-  ^materialized_env ce = ce
+  (^materialized_env imm ce).ce_vars = ce.ce_vars
 Proof
-  BETA_TAC >> strip_tac >>
-  `DRESTRICT ce.ce_vars {key | !offset size. FLOOKUP ce.ce_vars key <> SOME (MemLoc offset size)} =
-   ce.ce_vars` by simp[fmap_eq_flookup, FLOOKUP_DRESTRICT] >> simp[]
+  BETA_TAC >> simp[fmap_eq_flookup, FLOOKUP_DRESTRICT]
 QED
 
 val usable_params = ``\P func issued (params:(string # bool # operand) list).
@@ -2297,35 +2251,42 @@ Proof
   simp[compile_env_component_equality]
 QED
 
-Triviality materialize_internal_params_removes_memlocs:
-  !params ce st result finish.
-    materialize_internal_params ce params st = (result,finish) /\
-    (!name off size. FLOOKUP ce.ce_vars name = SOME (MemLoc off size) ==>
-       MEM name (MAP FST params)) ==>
-    !name off size. FLOOKUP result.ce_vars name <> SOME (MemLoc off size)
+Triviality materialize_prologue_head_memloc:
+  materialize_internal_params ce [(name,is_stack,opnd)] st = (next,after_head) /\
+  FLOOKUP next.ce_vars k = SOME (MemLoc off sz) ==>
+  k <> name /\ FLOOKUP ce.ce_vars k = SOME (MemLoc off sz)
 Proof
-  Induct >- simp[moduleLoweringTheory.materialize_internal_params_def, comp_return_def] >>
-  PairCases >> rpt gen_tac >> strip_tac >>
-  rename1 `materialize_internal_params ce ((name,stack,opnd)::params) st` >>
-  `!p n k off size. FLOOKUP (ce.ce_vars |+ (name,PtrVar p n)) k = SOME (MemLoc off size) ==>
-                  MEM k (MAP FST params)` by
-    (rpt gen_tac >> Cases_on `name = k` >> simp[FLOOKUP_UPDATE] >> metis_tac[MAP, MEM, pairTheory.FST]) >>
-  Cases_on `stack` >> fs[moduleLoweringTheory.materialize_internal_params_def, ce_vars_bind_ptr]
-  >- (Cases_on `FLOOKUP ce.ce_vars name` >> fs[]
-      >- (first_x_assum drule >> impl_tac >- metis_tac[optionTheory.NOT_SOME_NONE] >> simp[]) >>
-      rename1 `FLOOKUP ce.ce_vars name = SOME loc` >> Cases_on `loc` >> fs[]
-      >- (qpat_x_assum `comp_bind _ _ st = _` mp_tac >>
-          simp[comp_bind_def, comp_ignore_bind_def] >>
-          pairarg_tac >> simp[] >> pairarg_tac >> simp[] >> strip_tac >>
-          rename1 `materialize_internal_params
-            (ce with ce_vars := ce.ce_vars |+ (name,PtrVar dst nbytes)) params next = _` >>
-          qpat_assum `!en ss out ee. materialize_internal_params en params ss = _ /\ _ ==> _`
-            (qspecl_then [`ce with ce_vars := ce.ce_vars |+ (name,PtrVar dst nbytes)`,
-                          `next`, `result`, `finish'`] mp_tac) >>
-          simp[] >> impl_tac >- first_assum (ACCEPT_TAC o Q.SPECL [`dst`, `nbytes`]) >> simp[]) >>
-      (first_x_assum drule >>
-       impl_tac >- metis_tac[optionTheory.SOME_11, var_location_distinct] >> simp[])) >>
-  first_x_assum drule >> simp[compile_env_accfupds] >> metis_tac[]
+  Cases_on `is_stack` >>
+  simp[moduleLoweringTheory.materialize_internal_params_def, ce_vars_bind_ptr,
+       comp_return_def, FLOOKUP_UPDATE, AllCaseEqs()]
+  >- (Cases_on `FLOOKUP ce.ce_vars name` >> simp[comp_return_def]
+      >- metis_tac[optionTheory.NOT_SOME_NONE] >>
+      rename1 `FLOOKUP ce.ce_vars name = SOME loc` >> Cases_on `loc` >>
+      simp[comp_bind_def, comp_ignore_bind_def, pairTheory.ELIM_UNCURRY,
+        ce_vars_bind_ptr, FLOOKUP_UPDATE, comp_return_def, AllCaseEqs()] >>
+      strip_tac >> gvs[FLOOKUP_UPDATE] >> metis_tac[var_location_distinct, optionTheory.SOME_11]) >>
+  strip_tac >> gvs[FLOOKUP_UPDATE, AllCaseEqs()] >> metis_tac[]
+QED
+
+Triviality interleaved_prologue_removes_memlocs:
+  !params ce st idx.
+    (!name off sz. FLOOKUP ce.ce_vars name = SOME (MemLoc off sz) ==>
+      MEM name (MAP FST params)) ==>
+    !name off sz.
+      FLOOKUP (FST (FST (compile_internal_prologue_args ce params idx st))).ce_vars
+        name <> SOME (MemLoc off sz)
+Proof
+  Induct >- simp[moduleLoweringTheory.compile_internal_prologue_args_def, comp_return_def] >>
+  qx_gen_tac `param` >> PairCases_on `param` >> rpt gen_tac >> disch_tac >>
+  PURE_ONCE_REWRITE_TAC [moduleLoweringTheory.compile_internal_prologue_args_def] >>
+  Cases_on `emit_op PARAM [Lit (n2w idx)] st` >>
+  rename1 `emit_op PARAM [Lit (n2w idx)] st = (arg,after_param)` >>
+  Cases_on `materialize_internal_params ce [(param0,param1,arg)] after_param` >>
+  ASM_SIMP_TAC bool_ss [comp_bind_def, LET_THM, pairTheory.UNCURRY, pairTheory.FST, pairTheory.SND] >>
+  first_x_assum match_mp_tac >> rpt gen_tac >> disch_tac >>
+  drule_all materialize_prologue_head_memloc >>
+  disch_then (CONJUNCTS_THEN2 ASSUME_TAC (fn th => first_x_assum (mp_tac o C MATCH_MP th))) >>
+  simp[]
 QED
 
 Triviality write_step_concat_stores:
@@ -5099,8 +5060,8 @@ Proof
   match_mp_tac (full_beta write_step_store_multi_results) >> simp[]
 QED
 
-val materialized_pre = ``\P first last func ce reserved params issued st.
-  ^write_base_invariant P first last func (^materialized_env ce) reserved issued st /\
+val materialized_pre = ``\P first last func imm ce reserved params issued st.
+  ^write_base_invariant P first last func (^materialized_env imm ce) reserved issued st /\
   ^usable_params P func issued params``;
 
 val drop_current_param_tac = rpt gen_tac >>
@@ -5109,23 +5070,23 @@ val drop_current_param_tac = rpt gen_tac >>
 
 Triviality write_step_materialized_rebind:
   ^(inst [alpha |-> ``:compile_env``] write_step) last
-    (^materialized_pre P first last func
+    (^materialized_pre P first last func imm
       (ce with ce_vars := ce.ce_vars |+ (name,PtrVar dst sz)) reserved params) m post ==>
   ^(inst [alpha |-> ``:compile_env``] write_step) last
-    (\issued st. ^write_at P first last func (^materialized_env ce) reserved dst issued st /\
+    (\issued st. ^write_at P first last func (^materialized_env imm ce) reserved dst issued st /\
                   ^usable_params P func issued params) m post
 Proof
   CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
   PURE_REWRITE_TAC [full_beta materialized_env_ptr_update] >> strip_tac >>
   ho_match_mp_tac (full_beta (Q.INST [
-    `pre'` |-> `^materialized_pre P first last func
+    `pre'` |-> `^materialized_pre P first last func imm
       (ce with ce_vars := ce.ce_vars |+ (name,PtrVar dst sz)) reserved params`,
     `post'` |-> `post:(compile_env -> string set -> compile_state -> bool)`]
     (INST_TYPE [alpha |-> ``:compile_env``] write_step_consequence))) >>
   PURE_REWRITE_TAC [full_beta materialized_env_ptr_update] >>
   conj_tac
   >- (rpt gen_tac >> disch_then (CONJUNCTS_THEN2 ASSUME_TAC ASSUME_TAC) >>
-      conj_tac >- (match_mp_tac (full_beta (Q.INST [`ce` |-> `^materialized_env ce`,
+      conj_tac >- (match_mp_tac (full_beta (Q.INST [`ce` |-> `^materialized_env imm ce`,
         `opnd` |-> `dst`] write_root_invariant_rebind_usable)) >> first_assum ACCEPT_TAC) >>
       first_assum ACCEPT_TAC) >>
   conj_tac >- (conj_tac >> first_assum ACCEPT_TAC) >> simp[]
@@ -5134,9 +5095,9 @@ QED
 Triviality write_step_materialize_internal_params:
   ALL_DISTINCT (state_insts last) /\ ^unique_nonassign_definitions func ==>
   !params ce. ^(inst [alpha |-> ``:compile_env``] write_step) last
-    (^materialized_pre P first last func ce reserved params)
+    (^materialized_pre P first last func imm ce reserved params)
     (materialize_internal_params ce params)
-    (\out. ^write_base_invariant P first last func (^materialized_env out) reserved)
+    (\out. ^write_base_invariant P first last func (^materialized_env imm out) reserved)
 Proof
   CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> strip_tac >> Induct
   >- (simp_tac (srw_ss()) [moduleLoweringTheory.materialize_internal_params_def,
@@ -5154,8 +5115,8 @@ Proof
       qpat_assum `FLOOKUP ce.ce_vars name = _` (fn th =>
         PURE_REWRITE_TAC [th, optionTheory.option_case_def])
       >- (ho_match_mp_tac (full_beta (Q.INST [
-            `pre'` |-> `^materialized_pre P first last func ce reserved params`,
-            `post'` |-> `\out. ^write_base_invariant P first last func (^materialized_env out) reserved`]
+            `pre'` |-> `^materialized_pre P first last func imm ce reserved params`,
+            `post'` |-> `\out. ^write_base_invariant P first last func (^materialized_env imm out) reserved`]
             (INST_TYPE [alpha |-> ``:compile_env``] write_step_consequence))) >>
           conj_tac >- drop_current_param_tac >> conj_tac
           >- first_assum (MATCH_ACCEPT_TAC o SPEC_ALL) >> simp[]) >>
@@ -5163,41 +5124,41 @@ Proof
       CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
       PURE_REWRITE_TAC [TypeBase.case_def_of ``:var_location``, ce_vars_bind_ptr] >> BETA_TAC
       >- (write_bind_tac ``:operand`` `\dst issued st.
-            ^write_at P first last func (^materialized_env ce) reserved dst issued st /\
+            ^write_at P first last func (^materialized_env imm ce) reserved dst issued st /\
             ^usable_params P func issued params` >> conj_tac
           >- (ho_match_mp_tac (full_beta (Q.INST [
-                 `pre'` |-> `\issued st. ^materialized_pre P first last func ce reserved params issued st`,
+                 `pre'` |-> `\issued st. ^materialized_pre P first last func imm ce reserved params issued st`,
                  `post'` |-> `\dst issued st.
-                    ^write_at P first last func (^materialized_env ce) reserved dst issued st /\
+                    ^write_at P first last func (^materialized_env imm ce) reserved dst issued st /\
                     ^usable_params P func issued params`]
                  (INST_TYPE [alpha |-> ``:operand``] write_step_consequence))) >>
               conj_tac >- drop_current_param_tac >> conj_tac
               >- (ho_match_mp_tac (full_beta (Q.INST [
-                    `pre` |-> `^write_base_invariant P first last func (^materialized_env ce) reserved`,
-                    `post` |-> `\dst. ^write_at P first last func (^materialized_env ce) reserved dst`,
+                    `pre` |-> `^write_base_invariant P first last func (^materialized_env imm ce) reserved`,
+                    `post` |-> `\dst. ^write_at P first last func (^materialized_env imm ce) reserved dst`,
                     `frame` |-> `\issued. ^usable_params P func issued params`]
                     (INST_TYPE [alpha |-> ``:operand``] write_step_keep_issued))) >>
                   conj_tac >- (match_mp_tac (full_beta write_step_literal_alloca) >> simp[]) >>
                   MATCH_ACCEPT_TAC (GEN_ALL (full_beta usable_params_mono))) >> simp[]) >>
           qx_gen_tac `dst` >>
           write_ignore_tac `\issued st.
-            ^write_at P first last func (^materialized_env ce) reserved dst issued st /\
+            ^write_at P first last func (^materialized_env imm ce) reserved dst issued st /\
             ^usable_params P func issued params` >> conj_tac
           >- (ho_match_mp_tac (full_beta (Q.INST [
-                 `pre` |-> `^write_at P first last func (^materialized_env ce) reserved dst`,
-                 `post` |-> `\u. ^write_at P first last func (^materialized_env ce) reserved dst`,
+                 `pre` |-> `^write_at P first last func (^materialized_env imm ce) reserved dst`,
+                 `post` |-> `\u. ^write_at P first last func (^materialized_env imm ce) reserved dst`,
                  `frame` |-> `\issued. ^usable_params P func issued params`]
                  (INST_TYPE [alpha |-> ``:unit``] write_step_keep_issued))) >>
               conj_tac >- (match_mp_tac (full_beta write_step_store_or_copy) >> simp[]) >>
               MATCH_ACCEPT_TAC (GEN_ALL (full_beta usable_params_mono))) >>
           rename1 `FLOOKUP ce.ce_vars name = SOME (MemLoc _ nbytes)` >>
           ho_match_mp_tac (full_beta (Q.INST [`sz` |-> `nbytes`,
-            `post` |-> `\out. ^write_base_invariant P first last func (^materialized_env out) reserved`]
+            `post` |-> `\out. ^write_base_invariant P first last func (^materialized_env imm out) reserved`]
             write_step_materialized_rebind)) >>
           first_assum (MATCH_ACCEPT_TAC o SPEC_ALL)) >>
       (ho_match_mp_tac (full_beta (Q.INST [
-         `pre'` |-> `^materialized_pre P first last func ce reserved params`,
-         `post'` |-> `\out. ^write_base_invariant P first last func (^materialized_env out) reserved`]
+         `pre'` |-> `^materialized_pre P first last func imm ce reserved params`,
+         `post'` |-> `\out. ^write_base_invariant P first last func (^materialized_env imm out) reserved`]
          (INST_TYPE [alpha |-> ``:compile_env``] write_step_consequence))) >>
        conj_tac >- drop_current_param_tac >> conj_tac
        >- first_assum (MATCH_ACCEPT_TAC o SPEC_ALL) >> simp[])) >>
@@ -5205,37 +5166,45 @@ Proof
   CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
   ho_match_mp_tac (PURE_REWRITE_RULE [CONJ_ASSOC] (full_beta (Q.INST [
     `sz` |-> `(case FLOOKUP ce.ce_vars name of SOME (MemLoc _ n) => n | _ => 0)`,
-    `post` |-> `\out. ^write_base_invariant P first last func (^materialized_env out) reserved`]
+    `post` |-> `\out. ^write_base_invariant P first last func (^materialized_env imm out) reserved`]
     write_step_materialized_rebind))) >>
   first_assum (MATCH_ACCEPT_TAC o PURE_REWRITE_RULE [CONJ_ASSOC] o SPEC_ALL)
 QED
 
-Triviality write_step_materialize_all_internal_params:
-  ALL_DISTINCT (state_insts last) /\ ^unique_nonassign_definitions func /\
-  (!name off sz. FLOOKUP ce.ce_vars name = SOME (MemLoc off sz) ==> MEM name (MAP FST params)) ==>
-  ^(inst [alpha |-> ``:compile_env``] write_step) last
-    (^materialized_pre P first last func ce reserved params)
-    (materialize_internal_params ce params)
-    (\out. ^write_base_invariant P first last func out reserved)
+Triviality write_step_interleaved_prologue_args:
+  ALL_DISTINCT (state_insts last) /\ ^unique_nonassign_definitions func ==>
+  !params ce idx. ^(inst [alpha |-> ``:compile_env # num``] write_step) last
+    (^write_base_invariant P first last func (^materialized_env imm ce) reserved)
+    (compile_internal_prologue_args ce params idx)
+    (\out. ^write_base_invariant P first last func (^materialized_env imm (FST out)) reserved)
 Proof
-  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
-  disch_then (funpow 2 (CONJUNCTS_THEN2 ASSUME_TAC) ASSUME_TAC) >>
-  mp_tac (full_beta (DISCH_ALL (Q.SPECL [`params`, `ce`]
-    (UNDISCH write_step_materialize_internal_params)))) >>
-  impl_tac >- (conj_tac >> first_assum ACCEPT_TAC) >>
-  disch_then (CONJUNCTS_THEN2 ASSUME_TAC ASSUME_TAC) >>
-  conj_tac >- first_assum ACCEPT_TAC >>
-  rpt gen_tac >> disch_then (funpow 2 (CONJUNCTS_THEN2 ASSUME_TAC) ASSUME_TAC) >>
-  `^materialized_env v = v` by
-    (match_mp_tac materialized_env_complete >>
-     irule materialize_internal_params_removes_memlocs >>
-     qexistsl_tac [`ce`, `next`, `params`, `st`] >> simp[]) >>
-  qpat_assum `!issued st out next. _ ==> _`
-    (qspecl_then [`issued`, `st`, `v`, `next`] mp_tac) >>
-  impl_tac >- (conj_tac >- first_assum ACCEPT_TAC >> conj_tac >> first_assum ACCEPT_TAC) >>
-  rule_assum_tac full_beta >>
-  qpat_x_assum `(v with ce_vars := _) = v` (fn th => PURE_REWRITE_TAC [th]) >>
-  simp[]
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> strip_tac >> Induct
+  >- (simp_tac (srw_ss()) [moduleLoweringTheory.compile_internal_prologue_args_def,
+        comp_return_def, ci_mono_refl] >>
+      rpt gen_tac >> disch_then (CONJUNCTS_THEN2 ASSUME_TAC STRIP_ASSUME_TAC) >>
+      qexists_tac `issued` >> simp[]) >>
+  qx_gen_tac `param` >> PairCases_on `param` >> rpt gen_tac >>
+  PURE_ONCE_REWRITE_TAC [moduleLoweringTheory.compile_internal_prologue_args_def] >>
+  write_bind_tac ``:operand``
+    `\opnd. ^write_at P first last func (^materialized_env imm ce) reserved opnd` >>
+  conj_tac
+  >- (match_mp_tac (full_beta write_step_param_usable) >> conj_tac >> first_assum ACCEPT_TAC) >>
+  qx_gen_tac `opnd` >> BETA_TAC >>
+  write_bind_tac ``:compile_env``
+    `\out. ^write_base_invariant P first last func (^materialized_env imm out) reserved` >>
+  conj_tac
+  >- (ho_match_mp_tac (full_beta (Q.INST [
+        `pre'` |-> `^materialized_pre P first last func imm ce reserved [(param0,param1,opnd)]`,
+        `post'` |-> `\out. ^write_base_invariant P first last func (^materialized_env imm out) reserved`]
+        (INST_TYPE [alpha |-> ``:compile_env``] write_step_consequence))) >>
+      conj_tac >- simp[listTheory.EVERY_DEF, pairTheory.UNCURRY_DEF] >>
+      conj_tac
+      >- (mp_tac (full_beta (Q.INST [`imm` |-> `imm:operand option`]
+            write_step_materialize_internal_params)) >>
+          impl_tac >- (conj_tac >> first_assum ACCEPT_TAC) >>
+          disch_then (MATCH_ACCEPT_TAC o SPEC_ALL)) >>
+      SIMP_TAC bool_ss []) >>
+  gen_tac >> BETA_TAC >> first_assum (MATCH_ACCEPT_TAC o SPEC_ALL)
 QED
 
 Triviality no_write_get:
@@ -11658,40 +11627,6 @@ QED
 val usable_return_pointer = ``\P func issued opnd.
   ?v. opnd = Var v /\ ^usable_write_address P func issued v``;
 
-val internal_return_environment = ``\env (rb:operand option) pc.
-  env with
-    <| ce_return_buf :=
-         (case (rb,env.ce_return_buf) of (SOME opnd,SOME (MemLoc _ rb_size)) =>
-            SOME (PtrVar opnd rb_size)
-          | _ => env.ce_return_buf);
-       ce_return_pc := SOME (PtrVar pc 0) |>``;
-
-Triviality write_root_invariant_install_return_env:
-  ^write_base_invariant P first last func ce reserved issued st /\
-  (!name opnd sz. FLOOKUP env.ce_vars name <> SOME (PtrVar opnd sz)) /\
-  env.ce_imm_alloca = NONE /\
-  ((rb = NONE /\ env.ce_return_buf = NONE) \/
-   ?opnd offset rb_size. rb = SOME opnd /\ env.ce_return_buf = SOME (MemLoc offset rb_size) /\
-      ^usable_return_pointer P func issued opnd) ==>
-  ^write_base_invariant P first last func (^internal_return_environment env rb pc) reserved issued st
-Proof
-  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
-  disch_then (CONJUNCTS_THEN2 STRIP_ASSUME_TAC
-    (CONJUNCTS_THEN2 ASSUME_TAC (CONJUNCTS_THEN2 ASSUME_TAC ASSUME_TAC))) >>
-  ntac 3 (conj_tac >- first_assum ACCEPT_TAC) >>
-  qexists_tac `fixed` >>
-  ntac 5 (conj_tac >- first_assum ACCEPT_TAC) >>
-  conj_tac >- simp[] >> conj_tac
-  >- (pop_assum (DISJ_CASES_THEN2 STRIP_ASSUME_TAC STRIP_ASSUME_TAC)
-      >- simp[] >>
-      fs[] >> rpt strip_tac >> gvs[no_origin_iff_absent] >>
-      Cases_on `v IN fn_pv P func` >> fs[] >>
-      qpat_assum `!x. x IN issued ==> _` (qspec_then `v` mp_tac) >>
-      simp[] >> metis_tac[]) >>
-  conj_tac >- simp[] >>
-  first_assum ACCEPT_TAC
-QED
-
 Triviality optional_return_pointer_mono:
   issued SUBSET seen /\ OPTION_ALL (^usable_return_pointer P func issued) rb ==>
   OPTION_ALL (^usable_return_pointer P func seen) rb
@@ -11799,65 +11734,6 @@ Proof
     (Cases_on `ret` >> PURE_REWRITE_TAC [optionTheory.option_case_def] >> BETA_TAC)])
 QED
 
-Triviality internal_return_environment_materialized:
-  ^materialized_env (^internal_return_environment env rb pc) =
-  ^internal_return_environment (^materialized_env env) rb pc
-Proof
-  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
-  simp[compile_env_component_equality, compile_env_accfupds]
-QED
-
-Triviality write_step_materialize_runtime_params:
-  ALL_DISTINCT (state_insts last) /\ ^unique_nonassign_definitions func /\
-  (!name opnd sz. FLOOKUP env.ce_vars name <> SOME (PtrVar opnd sz)) /\
-  env.ce_imm_alloca = NONE /\
-  ((rb = NONE /\ env.ce_return_buf = NONE) \/
-     ?opnd offset size. rb = SOME opnd /\ env.ce_return_buf = SOME (MemLoc offset size)) /\
-  (!name off sz. FLOOKUP env.ce_vars name = SOME (MemLoc off sz) ==>
-    MEM name (MAP FST (FST captured))) ==>
-  ^(inst [alpha |-> ``:compile_env``] write_step) last
-    (\issued st. ^write_base_invariant P first last func ce reserved issued st /\
-      (OPTION_ALL (^usable_return_pointer P func issued) rb /\
-       ^internal_param_writes P func issued captured))
-    (materialize_internal_params (^internal_return_environment env rb pc) (FST captured))
-    (\out. ^write_base_invariant P first last func out reserved)
-Proof
-  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
-  disch_then (funpow 5 (CONJUNCTS_THEN2 ASSUME_TAC) ASSUME_TAC) >>
-  ho_match_mp_tac (full_beta (Q.INST [
-    `pre'` |-> `^materialized_pre P first last func (^internal_return_environment env rb pc)
-      reserved (FST (captured:(string # bool # operand) list # num))`,
-    `post'` |-> `\out. ^write_base_invariant P first last func out reserved`]
-    (INST_TYPE [alpha |-> ``:compile_env``] write_step_consequence))) >>
-  conj_tac
-  >- (rpt gen_tac >>
-      disch_then (CONJUNCTS_THEN2 ASSUME_TAC (CONJUNCTS_THEN ASSUME_TAC)) >>
-      conj_tac
-      >- (PURE_REWRITE_TAC [full_beta internal_return_environment_materialized] >>
-          match_mp_tac (full_beta (Q.INST [`ce` |-> `ce:compile_env`]
-            write_root_invariant_install_return_env)) >>
-          conj_tac >- first_assum ACCEPT_TAC >>
-          conj_tac >- simp[FLOOKUP_DRESTRICT, AllCaseEqs()] >>
-          conj_tac >- simp[] >>
-          qpat_assum `rb = NONE /\ _ \/ _`
-            (DISJ_CASES_THEN2 STRIP_ASSUME_TAC STRIP_ASSUME_TAC) >>
-          fs[optionTheory.OPTION_ALL_def] >> metis_tac[]) >>
-      first_assum ACCEPT_TAC) >>
-  conj_tac
-  >- (match_mp_tac (full_beta write_step_materialize_all_internal_params) >>
-      ntac 2 (conj_tac >- first_assum ACCEPT_TAC) >> simp[]) >>
-  SIMP_TAC bool_ss []
-QED
-
-Triviality internal_param_decls_names:
-  MAP FST (FST (FST (compile_internal_param_decls params idx st))) = MAP FST params
-Proof
-  Cases_on `compile_internal_param_decls params idx st` >>
-  rename1 `compile_internal_param_decls params idx st = (out,next)` >>
-  PairCases_on `out` >> simp[] >>
-  drule intCallCalleeTheory.internal_param_decls_projection >> simp[]
-QED
-
 Triviality write_root_invariant_erase_immutable_operand:
   ^write_base_invariant P first last func ce reserved issued st ==>
   ^write_base_invariant P first last func (ce with ce_imm_alloca := NONE) reserved issued st
@@ -11870,6 +11746,162 @@ Proof
   ntac 7 (conj_tac >- first_assum ACCEPT_TAC) >>
   conj_tac >- simp[] >>
   first_assum ACCEPT_TAC
+QED
+
+val internal_actions = rhs (concl compile_internal_function_actions);
+val internal_after_fixed = rand internal_actions;
+
+Triviality write_root_invariant_initial_prologue_env:
+  ^write_base_invariant P first last func ghost reserved issued st /\
+  (!name opnd sz. FLOOKUP ce.ce_vars name <> SOME (PtrVar opnd sz)) /\
+  ghost.ce_imm_alloca = imm ==>
+  ^write_base_invariant P first last func (^materialized_env imm ce) reserved issued st
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
+  disch_then (CONJUNCTS_THEN2 STRIP_ASSUME_TAC STRIP_ASSUME_TAC) >>
+  PURE_REWRITE_TAC [compile_env_accfupds, combinTheory.K_THM] >>
+  ntac 3 (conj_tac >- first_assum ACCEPT_TAC) >>
+  qexists_tac `fixed` >>
+  ntac 5 (conj_tac >- first_assum ACCEPT_TAC) >>
+  conj_tac >- simp[FLOOKUP_DRESTRICT, AllCaseEqs()] >> conj_tac >- simp[] >>
+  qpat_assum `ghost.ce_imm_alloca = imm` (SUBST1_TAC o SYM) >>
+  conj_tac >> first_assum ACCEPT_TAC
+QED
+
+val internal_tail_env = ``\ce (reg:compile_env) rb pc imm.
+  reg with <|
+    ce_return_buf :=
+      (case (rb,ce.ce_return_buf) of
+         (SOME param_op, SOME (MemLoc _ sz)) => SOME (PtrVar param_op sz)
+       | _ => ce.ce_return_buf);
+    ce_return_pc := SOME (PtrVar pc 0);
+    ce_imm_alloca := imm |>``;
+
+Triviality write_root_invariant_install_prologue_return:
+  ^write_base_invariant P first last func (^materialized_env imm reg) reserved issued st /\
+  (!name off sz. FLOOKUP reg.ce_vars name <> SOME (MemLoc off sz)) /\
+  OPTION_ALL (^usable_return_pointer P func issued) rb /\
+  (IS_SOME rb = has_rb) /\
+  (if has_rb then ?off sz. ce.ce_return_buf = SOME (MemLoc off sz)
+   else ce.ce_return_buf = NONE) ==>
+  ^write_base_invariant P first last func (^internal_tail_env ce reg rb pc imm) reserved issued st
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
+  disch_then (CONJUNCTS_THEN2 STRIP_ASSUME_TAC
+    (funpow 3 (CONJUNCTS_THEN2 ASSUME_TAC) ASSUME_TAC)) >>
+  RULE_ASSUM_TAC (PURE_REWRITE_RULE [compile_env_accfupds, combinTheory.K_THM]) >>
+  PURE_REWRITE_TAC [compile_env_accfupds, combinTheory.K_THM] >>
+  ntac 3 (conj_tac >- first_assum ACCEPT_TAC) >>
+  qexists_tac `fixed` >>
+  ntac 5 (conj_tac >- first_assum ACCEPT_TAC) >> conj_tac
+  >- (mp_tac (full_beta (Q.INST [`ce` |-> `reg:compile_env`]
+        materialized_env_complete)) >>
+      impl_tac >- first_assum ACCEPT_TAC >>
+      PURE_REWRITE_TAC [compile_env_accfupds, combinTheory.K_THM] >>
+      disch_then (SUBST1_TAC o SYM) >> first_assum ACCEPT_TAC) >>
+  conj_tac
+  >- (Cases_on `rb` >> Cases_on `has_rb` >>
+      fs[optionTheory.IS_SOME_DEF, optionTheory.OPTION_ALL_def,
+         no_origin_iff_absent] >> rpt strip_tac >>
+      gvs[] >> Cases_on `v IN fn_pv P func` >> fs[] >>
+      qpat_assum `!x. x IN issued ==> _` (qspec_then `v` mp_tac) >>
+      simp[] >> metis_tac[]) >>
+  conj_tac >> first_assum ACCEPT_TAC
+QED
+
+Triviality write_step_internal_after_fixed:
+  ALL_DISTINCT (state_insts last) /\ ^unique_nonassign_definitions func /\ fn_ptr_ok P func /\
+  (!name opnd sz. FLOOKUP ce.ce_vars name <> SOME (PtrVar opnd sz)) /\
+  (if has_rb then ?off sz. ce.ce_return_buf = SOME (MemLoc off sz)
+   else ce.ce_return_buf = NONE) /\
+  (!name off sz. FLOOKUP ce.ce_vars name = SOME (MemLoc off sz) ==>
+     MEM name (MAP FST params)) /\
+  ghost.ce_imm_alloca = imm_opt ==>
+  ^(inst [alpha |-> ``:unit``] write_step) last
+    (^write_base_invariant P first last func ghost reserved)
+    (^internal_after_fixed imm_opt)
+    (\u issued st. ?out. ^write_base_invariant P first last func out reserved issued st)
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
+  disch_then (funpow 6 (CONJUNCTS_THEN2 ASSUME_TAC) ASSUME_TAC) >>
+  SIMP_TAC bool_ss [comp_bind_assoc, fragFuelTheory.comp_bind_return,
+    pairTheory.FST, pairTheory.SND] >> BETA_TAC >>
+  ho_match_mp_tac (full_beta (Q.INST [
+    `fact` |-> `\rb. IS_SOME rb = has_rb`,
+    `post` |-> `\rb issued st. ^write_base_invariant P first last func ghost reserved issued st /\
+       OPTION_ALL (^usable_return_pointer P func issued) rb`]
+    (INST_TYPE [alpha |-> ``:operand option``, beta |-> ``:unit``] write_step_bind_when))) >>
+  conj_tac
+  >- (match_mp_tac (full_beta write_step_emit_internal_return_param) >>
+      conj_tac >> first_assum ACCEPT_TAC) >>
+  conj_tac >- (Cases_on `has_rb` >> simp[comp_bind_def, comp_return_def, pairTheory.UNCURRY]) >>
+  qx_gen_tac `rb` >> BETA_TAC >> disch_tac >>
+  ho_match_mp_tac (full_beta (Q.INST [
+    `fact` |-> `\reg:compile_env # num.
+       !name off sz. FLOOKUP (FST (reg:compile_env # num)).ce_vars name <> SOME (MemLoc off sz)`,
+    `post` |-> `\reg:compile_env # num. \issued st.
+       ^write_base_invariant P first last func (^materialized_env imm_opt (FST (reg:compile_env # num)))
+         reserved issued st /\ OPTION_ALL (^usable_return_pointer P func issued) rb`]
+    (INST_TYPE [alpha |-> ``:compile_env # num``, beta |-> ``:unit``] write_step_bind_when))) >>
+  conj_tac
+  >- (ho_match_mp_tac (full_beta (Q.INST [
+        `pre'` |-> `\issued st.
+           ^write_base_invariant P first last func (^materialized_env imm_opt ce)
+             reserved issued st /\ OPTION_ALL (^usable_return_pointer P func issued) rb`,
+        `post'` |-> `\reg:compile_env # num. \issued st.
+           ^write_base_invariant P first last func (^materialized_env imm_opt (FST (reg:compile_env # num)))
+             reserved issued st /\ OPTION_ALL (^usable_return_pointer P func issued) rb`]
+        (INST_TYPE [alpha |-> ``:compile_env # num``] write_step_consequence))) >>
+      conj_tac
+      >- (rpt gen_tac >> disch_then (CONJUNCTS_THEN ASSUME_TAC) >>
+          conj_tac
+          >- (match_mp_tac (full_beta (Q.INST [`ghost` |-> `ghost:compile_env`]
+                write_root_invariant_initial_prologue_env)) >>
+              ntac 2 (conj_tac >- first_assum ACCEPT_TAC) >> first_assum ACCEPT_TAC) >>
+          first_assum ACCEPT_TAC) >>
+      conj_tac
+      >- (ho_match_mp_tac (full_beta (Q.INST [
+            `pre` |-> `^write_base_invariant P first last func (^materialized_env imm_opt ce) reserved`,
+            `post` |-> `\reg:compile_env # num.
+              ^write_base_invariant P first last func (^materialized_env imm_opt (FST (reg:compile_env # num))) reserved`,
+            `frame` |-> `\issued. OPTION_ALL (^usable_return_pointer P func issued) rb`]
+            (INST_TYPE [alpha |-> ``:compile_env # num``] write_step_keep_issued))) >>
+          conj_tac
+          >- (mp_tac (full_beta (Q.INST [`imm` |-> `imm_opt:operand option`]
+                write_step_interleaved_prologue_args)) >>
+              impl_tac >- (conj_tac >> first_assum ACCEPT_TAC) >>
+              disch_then (MATCH_ACCEPT_TAC o SPEC_ALL)) >>
+          MATCH_ACCEPT_TAC (GEN_ALL (full_beta optional_return_pointer_mono))) >>
+      SIMP_TAC bool_ss []) >>
+  conj_tac
+  >- (gen_tac >> match_mp_tac (SPEC_ALL interleaved_prologue_removes_memlocs) >>
+      first_assum ACCEPT_TAC) >>
+  qx_gen_tac `reg` >> BETA_TAC >> disch_tac >>
+  ho_match_mp_tac (full_beta write_step_nonwriting_bind) >>
+  conj_tac >- prove_nonwrite_tac >>
+  qx_gen_tac `pc` >> BETA_TAC >> PURE_REWRITE_TAC [comp_ignore_bind_def] >>
+  ho_match_mp_tac (full_beta (Q.INST [
+    `pre'` |-> `^write_base_invariant P first last func (^internal_tail_env ce (FST (reg:compile_env # num)) rb pc imm_opt) reserved`,
+    `post'` |-> `\u. ^write_base_invariant P first last func (^internal_tail_env ce (FST (reg:compile_env # num)) rb pc imm_opt) reserved`]
+    (INST_TYPE [alpha |-> ``:unit``] write_step_consequence))) >>
+  conj_tac
+  >- (rpt gen_tac >> disch_then (CONJUNCTS_THEN ASSUME_TAC) >>
+      match_mp_tac (full_beta (Q.INST [`has_rb` |-> `has_rb:bool`]
+        write_root_invariant_install_prologue_return)) >>
+      ntac 4 (conj_tac >- first_assum ACCEPT_TAC) >> first_assum ACCEPT_TAC) >>
+  conj_tac
+  >- (mp_tac (full_beta (PURE_REWRITE_RULE [comp_ignore_bind_def]
+        (Q.INST [`ce` |-> `^internal_tail_env ce (FST (reg:compile_env # num)) rb pc imm_opt`,
+          `env` |-> `ce:compile_env`, `ret` |-> `rt`, `rpc` |-> `pc:operand`,
+          `key` |-> `nk:num`] write_step_internal_function_tail))) >>
+      impl_tac >- (ntac 2 (conj_tac >- first_assum ACCEPT_TAC) >> first_assum ACCEPT_TAC) >>
+      PURE_REWRITE_TAC [compileEnvTheory.compile_env_fupdcanon] >> DISCH_THEN ACCEPT_TAC) >>
+  rpt gen_tac >> disch_tac >>
+  qexists_tac `^internal_tail_env ce (FST (reg:compile_env # num)) rb pc imm_opt` >>
+  BETA_TAC >>
+  qpat_x_assum `ci_mono first next /\ _`
+    (funpow 3 (CONJUNCTS_THEN2 ASSUME_TAC) ASSUME_TAC) >>
+  conj_tac >> first_assum ACCEPT_TAC
 QED
 
 Triviality runtime_internal_function_write_step:
@@ -11885,80 +11917,20 @@ Proof
   CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
   disch_then (funpow 6 (CONJUNCTS_THEN2 ASSUME_TAC) ASSUME_TAC) >>
   match_mp_tac (full_beta (INST_TYPE [alpha |-> ``:unit``] write_step_restore_some_env)) >>
-  rpt (CHANGED_TAC (PURE_REWRITE_TAC [moduleLoweringTheory.compile_internal_function_def,
-          comp_ignore_bind_def, AND_CLAUSES, COND_CLAUSES, fragFuelTheory.comp_bind_return, LET_THM] >>
-        CONV_TAC (TOP_DEPTH_CONV BETA_CONV))) >>
+  PURE_REWRITE_TAC [compile_internal_function_actions, AND_CLAUSES, COND_CLAUSES,
+    fragFuelTheory.comp_bind_return] >> CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
   ho_match_mp_tac (full_beta (Q.INST [
-    `fact` |-> `\rb. IS_SOME rb = has_ret_buf`,
-    `post` |-> `\rb issued st. ^write_base_invariant P first last func ce reserved issued st /\
-       OPTION_ALL (^usable_return_pointer P func issued) rb`]
-    (INST_TYPE [alpha |-> ``:operand option``, beta |-> ``:unit``] write_step_bind_when))) >>
-  conj_tac
-  >- (match_mp_tac (full_beta write_step_emit_internal_return_param) >>
-      rpt conj_tac >> first_assum ACCEPT_TAC) >>
-  conj_tac >- (Cases_on `has_ret_buf` >> simp[comp_bind_def, comp_return_def, pairTheory.UNCURRY]) >>
-  qx_gen_tac `rb` >> BETA_TAC >> disch_tac >>
-  ho_match_mp_tac (full_beta (Q.INST [
-    `fact` |-> `\captured. MAP FST (FST captured) = MAP FST (params:(string # bool) list)`,
-    `post` |-> `\captured issued st.
-      (^write_base_invariant P first last func ce reserved issued st /\
-       ^internal_param_writes P func issued captured) /\
-      OPTION_ALL (^usable_return_pointer P func issued) rb`]
-    (INST_TYPE [alpha |-> ``:(string # bool # operand) list # num``, beta |-> ``:unit``]
-      write_step_bind_when))) >>
-  conj_tac
-  >- (ho_match_mp_tac (full_beta (Q.INST [
-        `pre` |-> `^write_base_invariant P first last func ce reserved`,
-        `post` |-> `\r issued st. ^write_base_invariant P first last func ce reserved issued st /\
-          ^internal_param_writes P func issued r`,
-        `frame` |-> `\issued. OPTION_ALL (^usable_return_pointer P func issued) rb`]
-        (INST_TYPE [alpha |-> ``:(string # bool # operand) list # num``] write_step_keep_issued))) >>
-      conj_tac
-      >- (mp_tac (full_beta write_step_internal_param_decls) >>
-          impl_tac >- (conj_tac >> first_assum ACCEPT_TAC) >>
-          disch_then (MATCH_ACCEPT_TAC o SPEC_ALL)) >>
-      MATCH_ACCEPT_TAC (GEN_ALL (full_beta optional_return_pointer_mono))) >>
-  conj_tac >- simp[internal_param_decls_names] >>
-  qx_gen_tac `captured` >> BETA_TAC >> disch_tac >>
-  ho_match_mp_tac (full_beta (Q.INST [
-    `pre'` |-> `\issued st. ^write_base_invariant P first last func ce reserved issued st /\
-       (OPTION_ALL (^usable_return_pointer P func issued) rb /\
-        ^internal_param_writes P func issued captured)`,
-    `post'` |-> `\v issued st. ?inner. ^write_base_invariant P first last func inner reserved issued st`]
-    (INST_TYPE [alpha |-> ``:unit``] write_step_consequence))) >>
-  conj_tac
-  >- (rpt gen_tac >> disch_then (CONJUNCTS_THEN2 (CONJUNCTS_THEN ASSUME_TAC) ASSUME_TAC) >>
-      ntac 2 (conj_tac >- first_assum ACCEPT_TAC) >> first_assum ACCEPT_TAC) >>
-  conj_tac >| [ALL_TAC, SIMP_TAC bool_ss []] >>
-  ho_match_mp_tac (full_beta write_step_nonwriting_bind) >>
-  conj_tac >- prove_nonwrite_tac >>
-  qx_gen_tac `pc` >> BETA_TAC >>
-  write_bind_tac ``:compile_env`` `\registered. ^write_base_invariant P first last func registered reserved` >>
-  conj_tac
-  >- (match_mp_tac (full_beta write_step_materialize_runtime_params) >>
-      ntac 4 (conj_tac >- first_assum ACCEPT_TAC) >>
-      conj_tac
-      >- (Cases_on `rb` >> Cases_on `has_ret_buf` >> fs[optionTheory.IS_SOME_DEF]) >>
-      simp[]) >>
-  qx_gen_tac `registered` >> BETA_TAC >>
-  ho_match_mp_tac (full_beta (Q.INST [
-    `pre'` |-> `^write_base_invariant P first last func (registered with ce_imm_alloca := NONE) reserved`,
-    `post'` |-> `\u. ^write_base_invariant P first last func (registered with ce_imm_alloca := NONE) reserved`]
+    `pre'` |-> `^write_base_invariant P first last func (ce with ce_imm_alloca := NONE) reserved`,
+    `post'` |-> `\u issued st. ?out. ^write_base_invariant P first last func out reserved issued st`]
     (INST_TYPE [alpha |-> ``:unit``] write_step_consequence))) >>
   conj_tac >- MATCH_ACCEPT_TAC (GEN_ALL (full_beta write_root_invariant_erase_immutable_operand)) >>
   conj_tac
-  >- (`registered with <| ce_imm_alloca := NONE; ce_alloca_locals := T |> =
-        (registered with ce_imm_alloca := NONE) with ce_alloca_locals := T` by
-        simp[compile_env_component_equality] >>
-      pop_assum (fn th => PURE_REWRITE_TAC [th]) >>
-      mp_tac (full_beta (PURE_REWRITE_RULE [comp_ignore_bind_def]
-        (Q.INST [`ce` |-> `registered with ce_imm_alloca := NONE`,
-                 `rpc` |-> `pc:operand`, `env` |-> `env:compile_env`]
-          write_step_internal_function_tail))) >>
-      impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
-      DISCH_THEN ACCEPT_TAC) >>
-  rpt gen_tac >> disch_tac >> qexists_tac `registered with ce_imm_alloca := NONE` >>
-  first_assum ACCEPT_TAC
+  >- (match_mp_tac (full_beta (Q.INST [
+        `ghost` |-> `ce with ce_imm_alloca := NONE`, `ce` |-> `env:compile_env`,
+        `has_rb` |-> `has_ret_buf:bool`, `nk` |-> `key:num`, `rt` |-> `ret:type option`]
+        write_step_internal_after_fixed)) >>
+      ntac 6 (conj_tac >- first_assum ACCEPT_TAC) >> simp[compile_env_accfupds]) >>
+  SIMP_TAC bool_ss []
 QED
 
 Triviality built_unit_formal_domain:
@@ -12801,301 +12773,6 @@ Proof
   conj_tac >> first_assum ACCEPT_TAC
 QED
 
-val internal_actions = rhs (concl compile_internal_function_actions);
-val internal_entry_prefix = rand (rator internal_actions);
-val internal_entry_suffix = rand internal_actions;
-val internal_body_suffix = rand (snd (dest_abs internal_entry_suffix));
-
-val internal_captures_ready = ``\P func has_rb params
-    (entry:operand option # ((string # bool # operand) list # num) # operand) issued.
-  IS_SOME (FST entry) = has_rb /\
-  MAP FST (FST (FST (SND entry))) = MAP FST (params:(string # bool) list) /\
-  OPTION_ALL (^usable_return_pointer P func issued) (FST entry) /\
-  ^internal_param_writes P func issued (FST (SND entry))``;
-
-Triviality internal_capture_ready_mono:
-  issued SUBSET next /\ ^internal_captures_ready P func has_rb params entry issued ==>
-  ^internal_captures_ready P func has_rb params entry next
-Proof
-  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
-  disch_then (CONJUNCTS_THEN2 ASSUME_TAC (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC)) >>
-  ntac 2 (conj_tac >- first_assum ACCEPT_TAC) >> conj_tac
-  >- (match_mp_tac (full_beta (Q.INST [`seen` |-> `next:string set`]
-        optional_return_pointer_mono)) >> conj_tac >> first_assum ACCEPT_TAC) >>
-  qpat_assum `EVERY _ (FST (FST (SND entry)))` mp_tac >>
-  PURE_REWRITE_TAC [EVERY_MEM] >> disch_tac >>
-  qx_gen_tac `capt` >> PairCases_on `capt` >>
-  PURE_REWRITE_TAC [pairTheory.UNCURRY] >> BETA_TAC >> disch_tac >>
-  qpat_assum `!e. MEM e _ ==> _`
-    (qspec_then `(capt0,capt1,capt2)` (mp_tac o full_beta o PURE_REWRITE_RULE [pairTheory.UNCURRY])) >>
-  Cases_on `capt2` >> simp[SUBSET_DEF] >>
-  fs[SUBSET_DEF] >> metis_tac[]
-QED
-
-Triviality internal_entry_prefix_write_step:
-  ALL_DISTINCT (state_insts last) /\ ^unique_nonassign_definitions func ==>
-  ^(inst [alpha |-> ``:operand option # ((string # bool # operand) list # num) # operand``] write_step) last
-    (^write_base_invariant P first last func env reserved)
-    ^internal_entry_prefix
-    (\entry issued st. ^write_base_invariant P first last func env reserved issued st /\
-       ^internal_captures_ready P func has_rb params entry issued)
-Proof
-  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
-  disch_then (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC) >>
-  ho_match_mp_tac (full_beta (Q.INST [
-    `fact` |-> `\rb. IS_SOME rb = has_rb`,
-    `post` |-> `\rb issued st. ^write_base_invariant P first last func env reserved issued st /\
-       OPTION_ALL (^usable_return_pointer P func issued) rb`]
-    (INST_TYPE [alpha |-> ``:operand option``,
-      beta |-> ``:operand option # ((string # bool # operand) list # num) # operand``] write_step_bind_when))) >>
-  conj_tac
-  >- (match_mp_tac (full_beta write_step_emit_internal_return_param) >>
-      rpt conj_tac >> first_assum ACCEPT_TAC) >>
-  conj_tac >- (Cases_on `has_rb` >> simp[comp_bind_def, comp_return_def, pairTheory.UNCURRY]) >>
-  qx_gen_tac `rb` >> BETA_TAC >> disch_tac >>
-  ho_match_mp_tac (full_beta (Q.INST [
-    `fact` |-> `\captured. MAP FST (FST captured) = MAP FST (params:(string # bool) list)`,
-    `post` |-> `\captured issued st.
-      (^write_base_invariant P first last func env reserved issued st /\
-       ^internal_param_writes P func issued captured) /\
-      OPTION_ALL (^usable_return_pointer P func issued) rb`]
-    (INST_TYPE [alpha |-> ``:(string # bool # operand) list # num``,
-      beta |-> ``:operand option # ((string # bool # operand) list # num) # operand``]
-      write_step_bind_when))) >>
-  conj_tac
-  >- (ho_match_mp_tac (full_beta (Q.INST [
-        `pre` |-> `^write_base_invariant P first last func env reserved`,
-        `post` |-> `\r issued st. ^write_base_invariant P first last func env reserved issued st /\
-          ^internal_param_writes P func issued r`,
-        `frame` |-> `\issued. OPTION_ALL (^usable_return_pointer P func issued) rb`]
-        (INST_TYPE [alpha |-> ``:(string # bool # operand) list # num``] write_step_keep_issued))) >>
-      conj_tac
-      >- (mp_tac (full_beta (Q.INST [`ce` |-> `env:compile_env`] write_step_internal_param_decls)) >>
-          impl_tac >- (conj_tac >> first_assum ACCEPT_TAC) >>
-          disch_then (MATCH_ACCEPT_TAC o SPEC_ALL)) >>
-      MATCH_ACCEPT_TAC (GEN_ALL (full_beta optional_return_pointer_mono))) >>
-  conj_tac >- simp[internal_param_decls_names] >>
-  qx_gen_tac `captured` >> BETA_TAC >> disch_tac >>
-  write_bind_tac ``:operand``
-    `\rpc issued st. (^write_base_invariant P first last func env reserved issued st /\
-       ^internal_param_writes P func issued captured) /\
-       OPTION_ALL (^usable_return_pointer P func issued) rb` >>
-  conj_tac
-  >- (ho_match_mp_tac (full_beta (Q.INST [
-        `pre'` |-> `\issued st. ^write_base_invariant P first last func env reserved issued st /\
-          (^internal_param_writes P func issued captured /\
-           OPTION_ALL (^usable_return_pointer P func issued) rb)`,
-        `post'` |-> `\rpc issued st. ^write_base_invariant P first last func env reserved issued st /\
-          (^internal_param_writes P func issued captured /\
-           OPTION_ALL (^usable_return_pointer P func issued) rb)`]
-        (INST_TYPE [alpha |-> ``:operand``] write_step_consequence))) >>
-      conj_tac >- SIMP_TAC bool_ss [CONJ_ASSOC] >> conj_tac
-      >- (ho_match_mp_tac (full_beta (Q.INST [
-            `ce` |-> `env:compile_env`,
-            `frame` |-> `\issued. ^internal_param_writes P func issued captured /\
-              OPTION_ALL (^usable_return_pointer P func issued) rb`]
-            (INST_TYPE [alpha |-> ``:operand``] write_step_nonwriting))) >>
-          prove_nonwrite_tac) >>
-      SIMP_TAC bool_ss [CONJ_ASSOC]) >>
-  qx_gen_tac `rpc` >> BETA_TAC >>
-  ho_match_mp_tac (full_beta write_step_return_with_post) >>
-  SIMP_TAC bool_ss [pairTheory.FST, pairTheory.SND] >>
-  rpt gen_tac >> disch_then (CONJUNCTS_THEN2 (CONJUNCTS_THEN ASSUME_TAC) ASSUME_TAC) >>
-  rpt conj_tac >> first_assum ACCEPT_TAC
-QED
-
-val no_pointer_preserving_emit = ``\(act:'a compiler).
-  !st. ci_mono st (SND (act st)) /\
-    EVERY (\i. ~is_pointer_preserving_op i.inst_opcode) (added_insts st (SND (act st)))``;
-
-Triviality no_pointer_preserving_emit_bind:
-  ^no_pointer_preserving_emit act /\
-  (!x. ^(inst [alpha |-> beta] no_pointer_preserving_emit) (k x)) ==>
-  ^(inst [alpha |-> beta] no_pointer_preserving_emit) (comp_bind act k)
-Proof
-  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> strip_tac >> gen_tac >>
-  Cases_on `act st` >> rename1 `act st = (x,mid)` >>
-  qpat_assum `act st = (x,mid)` (fn run =>
-    qpat_assum `!st. ci_mono st (SND (act st)) /\ _`
-      (qspec_then `st` (strip_assume_tac o REWRITE_RULE [run, pairTheory.SND]))) >>
-  qpat_assum `!x st. _` (qspecl_then [`x`,`mid`] strip_assume_tac) >>
-  ASM_SIMP_TAC bool_ss [comp_bind_def, pairTheory.UNCURRY, LET_THM, pairTheory.FST, pairTheory.SND] >>
-  conj_tac >- (match_mp_tac (Q.INST [`b` |-> `mid:compile_state`] ci_mono_trans) >>
-    conj_tac >> first_assum ACCEPT_TAC) >>
-  `added_insts st (SND (k x mid)) =
-    added_insts st mid ++ added_insts mid (SND (k x mid))` by
-    (match_mp_tac added_insts_append >> fs[ci_mono_def]) >>
-  simp[]
-QED
-
-Triviality no_pointer_preserving_emit_return:
-  ^no_pointer_preserving_emit (comp_return out)
-Proof
-  simp[ci_mono_refl, added_insts_return_every, comp_return_def]
-QED
-
-Triviality no_pointer_preserving_emit_op:
-  ~is_pointer_preserving_op opc ==>
-  ^(inst [alpha |-> ``:operand``] no_pointer_preserving_emit) (emit_op opc ops)
-Proof
-  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> strip_tac >> gen_tac >>
-  Cases_on `emit_op opc ops st` >>
-  drule added_insts_emit_op >> disch_then strip_assume_tac >> simp[mk_inst_def]
-QED
-
-fun no_pointer_emit_tac g =
-  FIRST [MATCH_ACCEPT_TAC (full_beta no_pointer_preserving_emit_return),
-    (match_mp_tac (full_beta no_pointer_preserving_emit_op) >>
-      simp[is_pointer_preserving_op_def]),
-    (match_mp_tac (full_beta no_pointer_preserving_emit_bind) >> conj_tac),
-    (gen_tac >> BETA_TAC)] g;
-
-Triviality internal_param_decls_nonpreserving:
-  !params idx. ^(inst [alpha |-> ``:(string # bool # operand) list # num``] no_pointer_preserving_emit)
-    (compile_internal_param_decls params idx)
-Proof
-  BETA_TAC >> Induct
-  >- (PURE_REWRITE_TAC [moduleLoweringTheory.compile_internal_param_decls_def] >>
-      rpt no_pointer_emit_tac) >>
-  gen_tac >> PairCases_on `h` >>
-  PURE_ONCE_REWRITE_TAC [moduleLoweringTheory.compile_internal_param_decls_def] >>
-  rpt (FIRST [first_assum (MATCH_ACCEPT_TAC o SPEC_ALL), no_pointer_emit_tac])
-QED
-
-Triviality internal_entry_prefix_nonpreserving:
-  ^(inst [alpha |-> ``:operand option # ((string # bool # operand) list # num) # operand``]
-      no_pointer_preserving_emit) ^internal_entry_prefix
-Proof
-  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
-  Cases_on `has_rb` >> PURE_ASM_REWRITE_TAC [COND_CLAUSES] >>
-  rpt (FIRST [MATCH_ACCEPT_TAC (SPEC_ALL (full_beta internal_param_decls_nonpreserving)),
-    no_pointer_emit_tac])
-QED
-
-Triviality write_root_invariant_immutable_from_prior:
-  ^write_root_invariant P first last func ce issued reserved st /\
-  ^write_root_invariant P first last func reg seen reserved next /\ issued SUBSET seen ==>
-  ^write_root_invariant P first last func (reg with ce_imm_alloca := ce.ce_imm_alloca) seen reserved next
-Proof
-  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
-  disch_then (CONJUNCTS_THEN2 ASSUME_TAC (CONJUNCTS_THEN ASSUME_TAC)) >>
-  qpat_x_assum `ci_mono first next /\ _ /\ _ /\ ?other. _`
-    (funpow 3 (CONJUNCTS_THEN2 ASSUME_TAC) (qx_choose_then `other` STRIP_ASSUME_TAC)) >>
-  ntac 3 (conj_tac >- first_assum ACCEPT_TAC) >>
-  qexists_tac `other` >>
-  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
-  PURE_REWRITE_TAC [compile_env_accfupds, combinTheory.K_THM] >>
-  ntac 7 (conj_tac >- first_assum ACCEPT_TAC) >> conj_tac
-  >- (qx_gen_tac `immop` >> disch_tac >>
-      qpat_x_assum `ci_mono first st /\ _ /\ _ /\ ?fixed. _`
-        (funpow 3 (CONJUNCTS_THEN2 kall_tac) (qx_choose_then `fixed` STRIP_ASSUME_TAC)) >>
-      qpat_assum `!opnd. ce.ce_imm_alloca = SOME opnd ==> _`
-        (qspec_then `immop` mp_tac) >>
-      impl_tac >- first_assum ACCEPT_TAC >>
-      disch_then (qx_choose_then `v` (CONJUNCTS_THEN2 ASSUME_TAC ASSUME_TAC)) >>
-      qexists_tac `v` >> conj_tac >- first_assum ACCEPT_TAC >>
-      `v IN issued` by metis_tac[SUBSET_DEF] >>
-      `v IN seen` by metis_tac[SUBSET_DEF] >>
-      qpat_assum `!x. x IN issued ==> _` (qspec_then `v` mp_tac) >>
-      impl_tac >- first_assum ACCEPT_TAC >>
-      qpat_assum `!x. x IN seen ==> _` (qspec_then `v` mp_tac) >>
-      impl_tac >- first_assum ACCEPT_TAC >>
-      metis_tac[]) >>
-  first_assum ACCEPT_TAC
-QED
-
-val internal_body_for = mk_abs (fst (dest_abs internal_entry_suffix), internal_body_suffix);
-
-Triviality materialize_keeps_immutable:
-  ^(inst [alpha |-> ``:compile_env``] write_step) last
-    (\issued st. ^write_base_invariant P first last func ghost reserved issued st /\
-      (OPTION_ALL (^usable_return_pointer P func issued) rb /\
-       ^internal_param_writes P func issued captured))
-    m (\out. ^write_base_invariant P first last func out reserved) ==>
-  ^(inst [alpha |-> ``:compile_env``] write_step) last
-    (\issued st. ^write_base_invariant P first last func ghost reserved issued st /\
-      (OPTION_ALL (^usable_return_pointer P func issued) rb /\
-       ^internal_param_writes P func issued captured))
-    m (\out. ^write_base_invariant P first last func
-                (out with ce_imm_alloca := ghost.ce_imm_alloca) reserved)
-Proof
-  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
-  disch_then (CONJUNCTS_THEN2 ASSUME_TAC ASSUME_TAC) >>
-  conj_tac >- first_assum ACCEPT_TAC >>
-  rpt gen_tac >> disch_then (CONJUNCTS_THEN2 (CONJUNCTS_THEN ASSUME_TAC) (CONJUNCTS_THEN ASSUME_TAC)) >>
-  qpat_assum `!xs st out mid. _ ==> ?ys. xs SUBSET ys /\ _`
-    (qspecl_then [`issued`,`st`,`v`,`next`] mp_tac) >>
-  impl_tac >- (conj_tac >- (conj_tac >> first_assum ACCEPT_TAC) >>
-    conj_tac >> first_assum ACCEPT_TAC) >>
-  disch_then (qx_choose_then `seen` (CONJUNCTS_THEN ASSUME_TAC)) >>
-  qexists_tac `seen` >> conj_tac >- first_assum ACCEPT_TAC >>
-  match_mp_tac (full_beta (Q.INST [`ce` |-> `ghost:compile_env`, `issued` |-> `issued:string set`,
-    `st` |-> `st:compile_state`] write_root_invariant_immutable_from_prior)) >>
-  ntac 2 (conj_tac >- first_assum ACCEPT_TAC) >> first_assum ACCEPT_TAC
-QED
-
-Triviality internal_body_write_step:
-  ALL_DISTINCT (state_insts last) /\ ^unique_nonassign_definitions func /\ fn_ptr_ok P func /\
-  (!name opnd sz. FLOOKUP ce.ce_vars name <> SOME (PtrVar opnd sz)) /\
-  ce.ce_imm_alloca = NONE /\
-  (if has_rb then ?off sz. ce.ce_return_buf = SOME (MemLoc off sz)
-   else ce.ce_return_buf = NONE) /\
-  (!name off sz. FLOOKUP ce.ce_vars name = SOME (MemLoc off sz) ==> MEM name (MAP FST params)) /\
-  IS_SOME rb = has_rb /\ MAP FST (FST captured) = MAP FST params /\
-  ghost.ce_imm_alloca = imm_opt ==>
-  ^(inst [alpha |-> ``:unit``] write_step) last
-    (\issued st. ^write_base_invariant P first last func ghost reserved issued st /\
-       ^internal_captures_ready P func has_rb params (rb,captured,rpc) issued)
-    (^internal_body_for (rb,captured,rpc) imm_opt)
-    (\u issued st. ?out. ^write_base_invariant P first last func out reserved issued st)
-Proof
-  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
-  PURE_REWRITE_TAC [pairTheory.FST, pairTheory.SND, comp_ignore_bind_def] >>
-  disch_then (funpow 9 (CONJUNCTS_THEN2 ASSUME_TAC) ASSUME_TAC) >>
-  ho_match_mp_tac (full_beta (Q.INST [
-    `pre'` |-> `\issued st. ^write_base_invariant P first last func ghost reserved issued st /\
-      (OPTION_ALL (^usable_return_pointer P func issued) rb /\
-       ^internal_param_writes P func issued captured)`,
-    `post'` |-> `\u issued st. ?out. ^write_base_invariant P first last func out reserved issued st`]
-    (INST_TYPE [alpha |-> ``:unit``] write_step_consequence))) >>
-  conj_tac >- SIMP_TAC bool_ss [] >> conj_tac >| [ALL_TAC, SIMP_TAC bool_ss []] >>
-  write_bind_tac ``:compile_env``
-    `\out. ^write_base_invariant P first last func (out with ce_imm_alloca := ghost.ce_imm_alloca) reserved` >>
-  conj_tac
-  >- (match_mp_tac (full_beta materialize_keeps_immutable) >>
-      match_mp_tac (full_beta write_step_materialize_runtime_params) >>
-      ntac 4 (conj_tac >- first_assum ACCEPT_TAC) >>
-      conj_tac >- (Cases_on `rb` >> Cases_on `has_rb` >> fs[optionTheory.IS_SOME_DEF]) >>
-      simp[]) >>
-  qx_gen_tac `registered` >> BETA_TAC >>
-  ho_match_mp_tac (full_beta (Q.INST [
-    `pre'` |-> `^write_base_invariant P first last func (registered with ce_imm_alloca := imm_opt) reserved`,
-    `post'` |-> `\u. ^write_base_invariant P first last func (registered with ce_imm_alloca := imm_opt) reserved`]
-    (INST_TYPE [alpha |-> ``:unit``] write_step_consequence))) >>
-  conj_tac >- ASM_REWRITE_TAC [] >> conj_tac
-  >- (`registered with <| ce_imm_alloca := imm_opt; ce_alloca_locals := T |> =
-        (registered with ce_imm_alloca := imm_opt) with ce_alloca_locals := T` by
-        simp[compile_env_component_equality] >>
-      pop_assum (fn th => PURE_REWRITE_TAC [th]) >>
-      mp_tac (full_beta (PURE_REWRITE_RULE [comp_ignore_bind_def]
-        (Q.INST [`ce` |-> `registered with ce_imm_alloca := imm_opt`,
-                 `env` |-> `ce:compile_env`, `ret` |-> `rt`, `key` |-> `nk:num`] write_step_internal_function_tail))) >>
-      impl_tac >- (ntac 2 (conj_tac >- first_assum ACCEPT_TAC) >> first_assum ACCEPT_TAC) >>
-      DISCH_THEN ACCEPT_TAC) >>
-  rpt gen_tac >> disch_tac >>
-  qexists_tac `registered with ce_imm_alloca := imm_opt` >> first_assum ACCEPT_TAC
-QED
-
-Triviality internal_prefix_capture_layout:
-  ^internal_entry_prefix first = ((rb,captured,rpc),st) ==>
-  IS_SOME rb = has_rb /\ MAP FST (FST captured) = MAP FST params
-Proof
-  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
-  Cases_on `has_rb` >>
-  simp[comp_bind_def, comp_return_def, pairTheory.ELIM_UNCURRY, optionTheory.IS_SOME_DEF] >>
-  strip_tac >> gvs[] >> simp[internal_param_decls_names]
-QED
-
 Triviality deploy_internal_cut_write_roots:
   compile_internal_function ce params has_rb nr nk tr view T cap stmts rt first = ((),last) /\
   fn_has_code first last func /\
@@ -13112,78 +12789,51 @@ Triviality deploy_internal_cut_write_roots:
 Proof
   CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
   disch_then (funpow 10 (CONJUNCTS_THEN2 ASSUME_TAC) ASSUME_TAC) >>
-  Cases_on `^internal_entry_prefix first` >>
-  rename1 `^internal_entry_prefix first = (captures,pre_fixed)` >>
-  PairCases_on `captures` >>
-  rename1 `_ = ((rb,captured,rpc),pre_fixed)` >>
-  drule internal_prefix_capture_layout >>
-  disch_then (CONJUNCTS_THEN ASSUME_TAC) >>
-  RULE_ASSUM_TAC full_beta >>
   `?imm_opt start.
     (if cap > 0 then
-      (?aid buf. compile_fixed_region_with_id cap pre_fixed = ((aid,buf),start) /\
+      (?aid buf. compile_fixed_region_with_id cap first = ((aid,buf),start) /\
          imm_opt = SOME buf.buf_operand)
-     else imm_opt = NONE /\ start = pre_fixed) /\
-    ^internal_body_for (rb,captured,rpc) imm_opt start = ((),last)` by
+     else imm_opt = NONE /\ start = first) /\
+    ^internal_after_fixed imm_opt start = ((),last)` by
     (qpat_assum `compile_internal_function ce params has_rb nr nk tr view T cap stmts rt first = _` mp_tac >>
-     PURE_REWRITE_TAC [compile_internal_function_actions] >> CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
-     ASM_SIMP_TAC bool_ss [Once comp_bind_def, pairTheory.UNCURRY, pairTheory.FST, pairTheory.SND, AND_CLAUSES] >>
+     PURE_REWRITE_TAC [compile_internal_function_actions, AND_CLAUSES] >>
+     CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
      Cases_on `cap > 0` >> PURE_ASM_REWRITE_TAC [COND_CLAUSES] >>
      ASM_SIMP_TAC bool_ss [comp_bind_assoc, fragFuelTheory.comp_bind_return]
-     >- (Cases_on `compile_fixed_region_with_id cap pre_fixed` >> PairCases_on `q` >>
+     >- (Cases_on `compile_fixed_region_with_id cap first` >> PairCases_on `q` >>
          ASM_SIMP_TAC bool_ss [Once comp_bind_def, pairTheory.UNCURRY, pairTheory.FST, pairTheory.SND] >>
-         simp[])
-     >> simp[]) >>
-  RULE_ASSUM_TAC full_beta >>
-  `∀ghost. ghost.ce_imm_alloca = imm_opt ==>
-   ^(inst [alpha |-> ``:unit``] write_step) last
-    (\issued st. ^write_base_invariant P first last func ghost (\v i. F) issued st /\
-       ^internal_captures_ready P func has_rb params (rb,captured,rpc) issued)
-    (^internal_body_for (rb,captured,rpc) imm_opt)
+         simp[]) >>
+     simp[]) >>
+  `^(inst [alpha |-> ``:unit``] write_step) last
+    (^write_base_invariant P first last func (^empty_runtime_write_env with ce_imm_alloca := imm_opt)
+      (\v i. F))
+    (^internal_after_fixed imm_opt)
     (\u issued st. ?out. ^write_base_invariant P first last func out (\v i. F) issued st)` by
-    (CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> gen_tac >> disch_tac >>
-     PURE_REWRITE_TAC [pairTheory.FST, pairTheory.SND] >>
-     match_mp_tac (PURE_REWRITE_RULE [pairTheory.FST, pairTheory.SND]
-       (full_beta (Q.INST [`reserved` |-> `\v:string i:instruction. F`] internal_body_write_step))) >>
-     ntac 9 (conj_tac >- first_assum ACCEPT_TAC) >> first_assum ACCEPT_TAC) >>
-  RULE_ASSUM_TAC (PURE_REWRITE_RULE [pairTheory.FST, pairTheory.SND] o full_beta) >>
+    (CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
+     match_mp_tac (full_beta (Q.INST [
+       `ghost` |-> `^empty_runtime_write_env with ce_imm_alloca := imm_opt`,
+       `reserved` |-> `\v:string i:instruction. F`] write_step_internal_after_fixed)) >>
+     ntac 6 (conj_tac >- first_assum ACCEPT_TAC) >> simp[]) >>
+  RULE_ASSUM_TAC full_beta >>
   `ci_mono start last` by
-    (qpat_assum `!ghost. ghost.ce_imm_alloca = imm_opt ==> _`
-      (qspec_then `^empty_runtime_write_env with ce_imm_alloca := imm_opt` mp_tac) >>
-     impl_tac >- simp[] >>
-     disch_then (qspec_then `start` mp_tac o CONJUNCT1) >>
-     ASM_REWRITE_TAC [pairTheory.SND]) >>
-  `ci_mono pre_fixed start` by
+    (qpat_assum `_ start = ((),last)` (fn run =>
+       qpat_assum `(!st. ci_mono st (SND (_ st))) /\ _`
+         (ACCEPT_TAC o PURE_REWRITE_RULE [run,pairTheory.SND] o Q.SPEC `start` o CONJUNCT1))) >>
+  `ci_mono first start` by
     (qpat_x_assum `if cap > 0 then _ else _` mp_tac >>
      Cases_on `cap > 0` >> PURE_ASM_REWRITE_TAC [COND_CLAUSES]
      >- (disch_then (qx_choosel_then [`aid`,`buf`] (CONJUNCTS_THEN2 ASSUME_TAC kall_tac)) >>
          drule fixed_region_instruction >> strip_tac >> first_assum ACCEPT_TAC) >>
      simp[ci_mono_refl]) >>
-  `ci_mono pre_fixed last` by
-    (match_mp_tac (Q.INST [`b` |-> `start:compile_state`] ci_mono_trans) >>
-     conj_tac >> first_assum ACCEPT_TAC) >>
-  mp_tac (full_beta (Q.SPEC `first` (full_beta internal_entry_prefix_nonpreserving))) >>
-  ASM_REWRITE_TAC [pairTheory.SND] >> disch_then (CONJUNCTS_THEN ASSUME_TAC) >>
   `ci_mono first last` by
-    (match_mp_tac (Q.INST [`b` |-> `pre_fixed:compile_state`] ci_mono_trans) >>
+    (match_mp_tac (Q.INST [`b` |-> `start:compile_state`] ci_mono_trans) >>
      conj_tac >> first_assum ACCEPT_TAC) >>
   `^write_root_invariant P first last func ^empty_runtime_write_env {} (\v i. F) first` by
     (CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> match_mp_tac (full_beta write_root_invariant_start) >>
      ntac 2 (conj_tac >- first_assum ACCEPT_TAC) >> simp[]) >>
-  RULE_ASSUM_TAC full_beta >>
-  mp_tac (full_beta (Q.INST [
-    `env` |-> `^empty_runtime_write_env`, `reserved` |-> `\v:string i:instruction. F`]
-    internal_entry_prefix_write_step)) >>
-  impl_tac >- (conj_tac >> first_assum ACCEPT_TAC) >>
-  disch_then (qspecl_then [`{}:string set`,`first`,`(rb,captured,rpc)`,`pre_fixed`] mp_tac o CONJUNCT2) >>
-  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> PURE_REWRITE_TAC [pairTheory.FST, pairTheory.SND] >>
-  impl_tac >- (ntac 2 (conj_tac >- first_assum ACCEPT_TAC) >> first_assum ACCEPT_TAC) >>
-  disch_then (qx_choose_then `pre_issued`
-      (CONJUNCTS_THEN2 kall_tac (CONJUNCTS_THEN ASSUME_TAC))) >>
   `?issued. ^write_root_invariant P first last func
-      (^empty_runtime_write_env with ce_imm_alloca := imm_opt) issued (\v i. F) start /\
-    ^internal_captures_ready P func has_rb params (rb,captured,rpc) issued` by
-    (CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> PURE_REWRITE_TAC [pairTheory.FST, pairTheory.SND] >>
+      (^empty_runtime_write_env with ce_imm_alloca := imm_opt) issued (\v i. F) start` by
+    (CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
      qpat_x_assum `if cap > 0 then _ else _` mp_tac >>
      Cases_on `cap > 0` >>
      FIRST [qpat_assum `cap > 0` (fn th => PURE_REWRITE_TAC [th, COND_CLAUSES]),
@@ -13191,15 +12841,20 @@ Proof
      >- (disch_then (qx_choosel_then [`aid`,`buf`]
            (CONJUNCTS_THEN2 ASSUME_TAC SUBST_ALL_TAC)) >>
          mp_tac (full_beta (Q.INST [
-           `ce` |-> `^empty_runtime_write_env`, `st` |-> `pre_fixed:compile_state`,
-           `issued` |-> `pre_issued:string set`, `next` |-> `start:compile_state`,
+           `ce` |-> `^empty_runtime_write_env`, `st` |-> `first:compile_state`,
+           `issued` |-> `{}:string set`, `next` |-> `start:compile_state`,
            `sz` |-> `cap:num`] issue_initial_fixed_region)) >>
          impl_tac
-         >- (ntac 5 (conj_tac >- first_assum ACCEPT_TAC) >>
+         >- (RULE_ASSUM_TAC full_beta >> ntac 4 (conj_tac >- first_assum ACCEPT_TAC) >>
+             conj_tac >- simp[added_insts_def] >>
              qx_gen_tac `v` >> disch_tac >> qx_gen_tac `i` >> strip_tac >>
              mp_tac (full_beta (Q.INST [`entry` |-> `start:compile_state`,
-               `start` |-> `pre_fixed:compile_state`] lowering_internal_immutable_base_output)) >>
-             impl_tac >- (ntac 4 (conj_tac >- first_assum ACCEPT_TAC) >> first_assum ACCEPT_TAC) >>
+               `start` |-> `first:compile_state`] lowering_internal_immutable_base_output)) >>
+             impl_tac
+             >- (conj_tac >- first_assum ACCEPT_TAC >>
+                 conj_tac >- first_assum ACCEPT_TAC >>
+                 conj_tac >- first_assum ACCEPT_TAC >>
+                 first_assum ACCEPT_TAC) >>
              disch_then (qspecl_then [`v`,`i`] match_mp_tac) >>
              conj_tac >- first_assum ACCEPT_TAC >> conj_tac
              >- (match_mp_tac rich_listTheory.MEM_DROP_IMP >>
@@ -13208,22 +12863,15 @@ Proof
                  qpat_assum `!j. MEM j (fn_insts func) ==> MEM j _` match_mp_tac >> first_assum ACCEPT_TAC) >>
              first_assum ACCEPT_TAC) >>
          disch_then (qx_choose_then `immvar` (CONJUNCTS_THEN2 SUBST_ALL_TAC ASSUME_TAC)) >>
-         qexists_tac `immvar INSERT pre_issued` >>
-         conj_tac >- first_assum ACCEPT_TAC >>
-         match_mp_tac (PURE_REWRITE_RULE [pairTheory.FST, pairTheory.SND] (full_beta (Q.INST [`entry` |-> `(rb,captured,rpc)`,
-           `issued` |-> `pre_issued:string set`] internal_capture_ready_mono))) >>
-         PURE_REWRITE_TAC [pairTheory.FST, pairTheory.SND] >>
-         conj_tac >- simp[SUBSET_DEF] >> first_assum ACCEPT_TAC) >>
+         qexists_tac `immvar INSERT {}:string set` >> first_assum ACCEPT_TAC) >>
      disch_then (CONJUNCTS_THEN SUBST_ALL_TAC) >>
-     qexists_tac `pre_issued` >>
+     qexists_tac `{}:string set` >>
      `^empty_runtime_write_env with ce_imm_alloca := NONE = ^empty_runtime_write_env` by
        simp[compile_env_component_equality] >>
-     pop_assum (fn th => PURE_REWRITE_TAC [th]) >> conj_tac >> first_assum ACCEPT_TAC) >>
-  RULE_ASSUM_TAC (PURE_REWRITE_RULE [pairTheory.FST, pairTheory.SND] o full_beta) >>
-  qpat_assum `!ghost. ghost.ce_imm_alloca = imm_opt ==> _`
-    (qspec_then `^empty_runtime_write_env with ce_imm_alloca := imm_opt` mp_tac) >>
-  impl_tac >- simp[] >>
-  disch_then (qspecl_then [`issued`,`start`,`()`,`last`] mp_tac o CONJUNCT2) >>
+     pop_assum (fn th => PURE_REWRITE_TAC [th]) >> RULE_ASSUM_TAC full_beta >> first_assum ACCEPT_TAC) >>
+  RULE_ASSUM_TAC full_beta >>
+  qpat_assum `(!st. ci_mono st (SND (_ st))) /\ _`
+    (qspecl_then [`issued`,`start`,`()`,`last`] mp_tac o CONJUNCT2) >>
   impl_tac >- ASM_SIMP_TAC bool_ss [pairTheory.FST, pairTheory.SND, ci_mono_refl] >>
   disch_then (qx_choose_then `seen` (CONJUNCTS_THEN2 kall_tac
     (qx_choose_then `out` ASSUME_TAC))) >>
