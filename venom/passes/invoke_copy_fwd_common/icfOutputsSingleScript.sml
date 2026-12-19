@@ -37,6 +37,31 @@ Proof
   strip_tac >> gvs[]
 QED
 
+Triviality writer_count_le_occurrences:
+  !code.
+  LENGTH (FILTER (\i. MEM v i.inst_outputs) code) <=
+  LENGTH (FLAT (MAP (\i. MAP (K i) (FILTER ($= v) i.inst_outputs)) code))
+Proof
+  Induct >> simp[LENGTH_APPEND] >> gen_tac >>
+  Cases_on `FILTER ($= v) h.inst_outputs` >>
+  gvs[GSYM MEM_FILTER, FILTER_EQ_NIL, EVERY_MEM] >> rw[] >>
+  gvs[EVERY_MEM] >> decide_tac
+QED
+
+Theorem icf_outputs_single_def_writer_filter:
+  icf_outputs_single_def ops fn /\ MEM i (fn_insts fn) /\
+  i.inst_opcode IN ops /\ MEM v i.inst_outputs ==>
+  FILTER (\j. MEM v j.inst_outputs) (fn_insts fn) = [i]
+Proof
+  simp[icf_outputs_single_def_lookup] >> strip_tac >>
+  `FLOOKUP (fn_var_defs fn) v = SOME [i]` by metis_tac[] >>
+  mp_tac (Q.SPEC `fn_insts fn` (Q.INST [`v` |-> `v`] writer_count_le_occurrences)) >>
+  simp[GSYM fn_var_defs_producers] >>
+  qabbrev_tac `writers = FILTER (\j. MEM v j.inst_outputs) (fn_insts fn)` >>
+  `MEM i writers` by simp[Abbr `writers`, MEM_FILTER] >>
+  Cases_on `writers` >> gvs[] >> Cases_on `t` >> gvs[]
+QED
+
 Triviality no_writer_output_occurrences:
   FILTER (\i. MEM v i.inst_outputs) code = [] ==>
   FLAT (MAP (\i. MAP (K i) (FILTER ($= v) i.inst_outputs)) code) = []
