@@ -4746,7 +4746,7 @@ QED
 
 Triviality checked_stmts_invoke_index:
   check_contract deploy layouts addr [(NONE,tops)] = SOME art /\
-  env.fn_sigs = art.cta_fn_sigs /\ type_stmts env ret ss = SOME next /\
+  env.fn_sigs = art.cta_fn_sigs /\ type_stmts env src_ret ss = SOME next /\
   ^index_environment tops deploy target ce /\
   lowering_context_ok unit.cu_context /\ MEM func unit.cu_context.ctx_functions /\
   (!nm. ^indexed_callee_package tops deploy target unit.cu_context nm) /\
@@ -4858,4 +4858,76 @@ Proof
   TRY (strip_tac >> gvs[comp_return_def, added_insts_empty] >> NO_TAC) >>
   Cases_on `compile_alloc_buffer (type_memory_bytes ce x) pc_end` >>
   simp[] >> strip_tac >> gvs[] >> drule added_insts_allocate >> strip_tac >> simp[mk_inst_def]
+QED
+
+Triviality index_nonreentrant_lock:
+  ci_mono st (SND (compile_nonreentrant_lock key trans view st)) /\
+  EVERY (\i. i.inst_opcode = INVOKE ==> Q i)
+    (added_insts st (SND (compile_nonreentrant_lock key trans view st)))
+Proof
+  conj_tac
+  >- (Cases_on `trans` >> Cases_on `view` >>
+      simp[contextTheory.compile_nonreentrant_lock_def] >>
+      rpt (FIRST [CHANGED_TAC (simp[ci_mono_emit_op, ci_mono_emit_void, ci_mono_comp_return]),
+        irule ci_mono_bind >> conj_tac, irule ci_mono_ignore_bind >> conj_tac, gen_tac])) >>
+  strip_assume_tac code_prefix_frame_primitives >>
+  `!op ops. symbolic_frame ^code_prefix_frame (emit_op op ops) /\
+             symbolic_frame ^code_prefix_frame (emit_void op ops)` by
+    simp[symbolic_frame_emit_op, symbolic_frame_emit_void] >>
+  irule opcode_preservation_invoke_suffix >>
+  simp[symbolic_frame_nonreentrant_lock,
+       no_invoke_opcode_rule loweringFunctionOpcodesTheory.opcode_every_nonreentrant_lock]
+QED
+
+val internal_index_body = ``\ce pc nr key trans view ss rt.
+  do (if nr then compile_nonreentrant_lock key trans view else comp_return ());
+     compile_stmts ce NoLoop (case rt of NONE => BaseT BoolT | SOME ty => ty) ss;
+     cs <- comp_get;
+     (if block_is_terminated cs then comp_return () else
+        do (if nr then compile_nonreentrant_unlock key trans view else comp_return ());
+           (case rt of NONE => emit_inst RET [pc] [] | SOME _ => emit_inst INVALID [] [])
+        od);
+     comp_return ()
+  od``;
+
+Triviality index_internal_body:
+  ^contained_unit_invokes func Q
+    (compile_stmts ce NoLoop (case rt of NONE => BaseT BoolT | SOME ty => ty) ss) ==>
+  ^contained_unit_invokes func Q (^internal_index_body ce pc nr key trans view ss rt)
+Proof
+  BETA_TAC >> strip_tac >> Cases_on `nr` >> Cases_on `rt` >>
+  fs[] >>
+  invoke_contained_steps_tac [index_nonreentrant_lock, return_emit_steps_invokes,
+                            added_insts_comp_get_every] >>
+  IF_CASES_TAC >> invoke_contained_steps_tac [return_emit_steps_invokes]
+QED
+
+Triviality index_internal_generator:
+  ^index_environment tops deploy target ce /\
+  (!inner. ^index_environment tops deploy target inner ==>
+    ^contained_unit_invokes func Q
+      (compile_stmts inner NoLoop (case rt of NONE => BaseT BoolT | SOME ty => ty) ss)) /\
+  compile_internal_function ce params has_rb nr key trans view ctor cap ss rt entry = ((),after) /\
+  fn_has_code entry after func ==>
+  EVERY (\i. i.inst_opcode = INVOKE ==> Q i) (added_insts entry after)
+Proof
+  BETA_TAC >> disch_then (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC) >>
+  qpat_x_assum `compile_internal_function _ _ _ _ _ _ _ _ _ _ _ _ = _` mp_tac >>
+  ONCE_REWRITE_TAC [compile_internal_function_entry_factorization] >>
+  simp_tac bool_ss [Once comp_bind_def] >>
+  Cases_on `compile_internal_function_entry ce params has_rb ctor cap rt entry` >>
+  PairCases_on `q` >> simp_tac std_ss [FST, SND, UNCURRY_DEF, LET_THM] >> disch_tac >>
+  drule_all (BETA_RULE index_internal_prologue) >> strip_tac >>
+  `^contained_unit_invokes func Q
+      (^internal_index_body (q0 with <|ce_imm_alloca := q2; ce_alloca_locals := T|>)
+        q1 nr key trans view ss rt)` by
+    (match_mp_tac index_internal_body >> BETA_TAC >>
+     qpat_x_assum `!inner. _ ==> !st. ci_mono _ (SND (compile_stmts inner _ _ _ _)) /\ _`
+       (qspec_then `q0 with <|ce_imm_alloca := q2; ce_alloca_locals := T|>` mp_tac) >>
+     simp[]) >>
+  pop_assum (mp_tac o Q.SPEC `r` o BETA_RULE) >> simp[] >> strip_tac >>
+  `cs_extends r after` by fs[ci_mono_def] >>
+  drule_all fn_has_code_split >> strip_tac >>
+  drule_all added_insts_append >> simp[EVERY_APPEND] >>
+  metis_tac[no_invoke_steps_imply_contained]
 QED
