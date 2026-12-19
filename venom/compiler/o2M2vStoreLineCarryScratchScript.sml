@@ -5,6 +5,7 @@ Theory o2M2vStoreLineCarryScratch
 Ancestors
   o2M2vStoreLineScratch simplifyCfgDefs simplifyCfgReachuses makeSsaDefs
   o1PassContract unitShapeDefs cfgWf irSupply venomFnScheduleRunner
+  algebraicOptDefs
 
 (* Hypotheses as simplify_cfg_o2_first_step's, plus the line at row 0. *)
 Theorem m2v_store_line_simplify_cfg_carry:
@@ -27,6 +28,19 @@ Theorem m2v_store_line_make_ssa_carry:
     make_ssa_current_fn s fn = (fn',s') /\
     m2v_store_line 1 fn ==>
     m2v_store_line 2 fn'
+Proof
+  cheat (* statement only *)
+QED
+
+(* AlgebraicOptimization, row 4 to 5: M loses the fold arm and W the
+   zero-offset copies. *)
+Theorem m2v_store_line_algebraic_opt_carry:
+  !s fn fn' s'.
+    wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn /\
+    ir_supply_covers_fn s fn /\ ir_supply_inst_ok s /\
+    ao_transform_function_supply s fn = (fn',s') /\
+    m2v_store_line 4 fn ==>
+    m2v_store_line 5 fn'
 Proof
   cheat (* statement only *)
 QED
