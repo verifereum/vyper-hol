@@ -6049,3 +6049,92 @@ Proof
       first_assum ACCEPT_TAC) >>
   simp_tac bool_ss [compile_external_function_body_def]
 QED
+
+Triviality runtime_index_external:
+  check_contract F layouts addr [(NONE,tops)] = SOME art /\
+  lowering_context_ok unit.cu_context /\ MEM func unit.cu_context.ctx_functions /\
+  (!nm. internal_label_ok nm ==> ^indexed_callee_package tops F target unit.cu_context nm) /\
+  (!i v. MEM i (fn_insts func) /\ i.inst_opcode <> ASSIGN /\ MEM v i.inst_outputs ==>
+    FILTER (\w. MEM v w.inst_outputs) (fn_insts func) = [i]) /\
+  MEM (mut,nr,rr,name,formals,defaults,ret,ss) (FST (classify_functions tops)) /\
+  package = set_external_package_target target
+    (package_external_fn tops tr keys (mut,nr,rr,name,formals,defaults,ret,ss)) ==>
+  ^contained_unit_invokes func (^runtime_invoke_index_at func)
+    (compile_external_fn_body (SND package))
+Proof
+  BETA_TAC >> disch_then (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC) >>
+  PairCases_on `package` >> simp_tac bool_ss [SND] >>
+  qpat_x_assum `(_,_,_,_,_,_,_,_,_,_,_) = set_external_package_target _ _`
+    (assume_tac o SYM) >>
+  drule (full_beta external_package_index_fields) >> strip_tac >> qpat_x_assum `package9 = ss` SUBST_ALL_TAC >> simp_tac bool_ss [] >>
+  match_mp_tac (SIMP_RULE bool_ss [] (full_beta (Q.INST [
+    `Q` |-> `^runtime_invoke_index_at func`] index_external_fn_body))) >>
+  match_mp_tac (SIMP_RULE bool_ss [] (full_beta (Q.INST [
+    `Q` |-> `^runtime_invoke_index_at func`,`tops` |-> `tops`,`target` |-> `target`]
+    external_body_index))) >>
+  conj_tac >- fs[] >>
+  gen_tac >> disch_tac >>
+  match_mp_tac (SIMP_RULE bool_ss [] (full_beta (Q.INST [
+    `addr` |-> `addr`,`art` |-> `art`,`layouts` |-> `layouts`,
+    `mut` |-> `mut`,`nr` |-> `nr`,`rr` |-> `rr`,`name` |-> `name`,
+    `args` |-> `formals`,`defaults` |-> `defaults`,`ret` |-> `ret`,
+    `ce` |-> `inner`,`ss` |-> `ss`,`tops` |-> `tops`,`target` |-> `target`,`unit` |-> `unit`]
+    external_source_body_index))) >>
+  fs[]
+QED
+
+Triviality runtime_index_group:
+  check_contract F layouts addr [(NONE,tops)] = SOME art /\
+  lowering_context_ok unit.cu_context /\ MEM func unit.cu_context.ctx_functions /\
+  (!nm. internal_label_ok nm ==> ^indexed_callee_package tops F target unit.cu_context nm) /\
+  (!i v. MEM i (fn_insts func) /\ i.inst_opcode <> ASSIGN /\ MEM v i.inst_outputs ==>
+    FILTER (\w. MEM v w.inst_outputs) (fn_insts func) = [i]) /\
+  MEM (mut,nr,rr,name,formals,defaults,ret,ss) (FST (classify_functions tops)) ==>
+  ^index_group_ok func (^runtime_invoke_index_at func)
+    (package_external_group tops target tr keys (mut,nr,rr,name,formals,defaults,ret,ss))
+Proof
+  BETA_TAC >> disch_then (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC) >>
+  simp_tac bool_ss [package_external_group_def, LET_THM] >>
+  Cases_on `NULL defaults` >> asm_simp_tac bool_ss [external_group_case_def]
+  >- (match_mp_tac (SIMP_RULE bool_ss [] (full_beta (Q.INST [
+        `addr` |-> `addr`,`art` |-> `art`,`layouts` |-> `layouts`,`unit` |-> `unit`,
+        `tops` |-> `tops`,`target` |-> `target`,`mut` |-> `mut`,`nr` |-> `nr`,
+        `rr` |-> `rr`,`name` |-> `name`,`formals` |-> `formals`,
+        `defaults` |-> `defaults`,`ret` |-> `ret`,`ss` |-> `ss`,
+        `tr` |-> `tr`,`keys` |-> `keys`,
+        `package` |-> `set_external_package_target target
+          (package_external_fn tops tr keys (mut,nr,rr,name,formals,defaults,ret,ss))`]
+        runtime_index_external))) >> fs[]) >>
+  qabbrev_tac `pkg = set_external_package_target target
+    (package_external_fn tops tr keys (mut,nr,rr,name,formals,defaults,ret,ss))` >>
+  PairCases_on `pkg` >>
+  RULE_ASSUM_TAC (REWRITE_RULE [markerTheory.Abbrev_def]) >>
+  qpat_x_assum `(_,_,_,_,_,_,_,_,_,_,_) = set_external_package_target _ _`
+    (assume_tac o SYM) >>
+  drule (full_beta external_package_index_fields) >> strip_tac >>
+  qpat_x_assum `pkg9 = ss` SUBST_ALL_TAC >>
+  simp_tac bool_ss [pair_case_thm, UNCURRY, FST, SND, external_group_case_def,
+    external_common_accessors, external_job_case_def] >>
+  rpt conj_tac
+  >- (match_mp_tac (full_beta (Q.INST [`deploy` |-> `F`,`addr` |-> `addr`,
+        `art` |-> `art`,`layouts` |-> `layouts`,`tops` |-> `tops`]
+        checked_internal_default_rows)) >> fs[])
+  >- (drule_all groupedEntryPackageTheory.checked_grouped_defaults_length >> strip_tac >>
+      drule_all (full_beta external_defaults_avoid_calls) >>
+      simp[EVERY_MAP, EVERY_MEM, FORALL_PROD, LENGTH_DROP, MEM_ZIP] >>
+      rpt strip_tac >> qpat_x_assum `!e. MEM e defaults ==> _`
+        (qspec_then `EL n defaults` mp_tac) >> gvs[EL_MEM]) >>
+  gen_tac >>
+  match_mp_tac (SIMP_RULE bool_ss [] (full_beta (Q.INST [
+    `Q` |-> `^runtime_invoke_index_at func`,`tops` |-> `tops`,`target` |-> `target`]
+    common_body_index))) >>
+  conj_tac >- fs[] >>
+  gen_tac >> disch_tac >>
+  match_mp_tac (SIMP_RULE bool_ss [] (full_beta (Q.INST [
+    `addr` |-> `addr`,`art` |-> `art`,`layouts` |-> `layouts`,
+    `mut` |-> `mut`,`nr` |-> `nr`,`rr` |-> `rr`,`name` |-> `name`,
+    `args` |-> `formals`,`defaults` |-> `defaults`,`ret` |-> `ret`,
+    `ce` |-> `inner`,`ss` |-> `ss`,`tops` |-> `tops`,`target` |-> `target`,`unit` |-> `unit`]
+    external_source_body_index))) >>
+  fs[]
+QED
