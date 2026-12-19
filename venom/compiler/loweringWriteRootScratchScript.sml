@@ -12442,3 +12442,31 @@ Proof
   qpat_assum `!i ops x. MEM i (added_insts first next) /\ _ ==> _`
     (qspecl_then [`inst`,`ops`,`v'`] mp_tac) >> metis_tac[]
 QED
+
+Triviality fcg_dfs_immutable_reservation:
+  !ctx todo seen graph.
+    fcg_dfs (install_immutable_reservation cap ctx) todo seen graph =
+    fcg_dfs ctx todo seen graph
+Proof
+  ho_match_mp_tac fcgDefsTheory.fcg_dfs_ind >>
+  rpt strip_tac >> PURE_ONCE_REWRITE_TAC [fcgDefsTheory.fcg_dfs_def] >>
+  fs[fcgDefsTheory.fcg_visit_def, install_immutable_reservation_def, LET_THM] >>
+  BasicProvers.EVERY_CASE_TAC >> fs[]
+QED
+
+Triviality reserve_immutables_ptr_params:
+  ctx_ptr_param_list (install_immutable_reservation cap ctx) = ctx_ptr_param_list ctx
+Proof
+  simp[FUN_EQ_THM, install_immutable_reservation_def, ctx_ptr_param_list_def]
+QED
+
+Triviality reserve_immutables_write_context:
+  lowering_context_ok (install_immutable_reservation cap ctx) = lowering_context_ok ctx
+Proof
+  PURE_REWRITE_TAC [lowering_context_ok_def, ptr_ok_check_def, reserve_immutables_ptr_params,
+    fcgDefsTheory.fcg_analyze_def, fcgDefsTheory.reachable_fcg_acyclic_def] >>
+  Cases_on `ctx.ctx_entry` >>
+  simp[fcg_dfs_immutable_reservation, install_immutable_reservation_def, ctx_fn_names_def,
+    wf_invoke_targets_check_def, forced_alloc_inputs_check_def, ctx_inst_ids_distinct_def,
+    unit_alloca_budget_def]
+QED
