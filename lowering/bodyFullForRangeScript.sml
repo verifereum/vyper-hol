@@ -94,13 +94,13 @@ Theorem range_body_static_transport_mods:
     module_body_inv mods src tops cenv cx /\
     stmts_exprs_ok (cenv with ce_var_type updated_by (id =+ SOME typ)) body /\
     IS_SOME (type_stmts (extend_local env id typ F) ret_ty body) /\
-    frame_ret_ok_full_mods F mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+    frame_ret_ok_full_mods retaint mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
       cx RetQ cenv ret_ty ==>
     same_frame cenv bc /\
     contract_inv mods exps ctx bc cx /\
     module_body_inv mods src tops bc cx /\
     stmts_exprs_ok bc body /\
-    frame_ret_ok_full_mods F mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+    frame_ret_ok_full_mods retaint mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
       cx RetQ bc ret_ty /\
     ?body_env'. type_stmts (extend_local env id typ F) ret_ty body = SOME body_env'
 Proof
@@ -111,7 +111,7 @@ Proof
   rpt (conj_tac >- first_assum ACCEPT_TAC) >>
   conj_tac >- (drule_all for_declare_stmts_exprs_ok >> simp[]) >>
   reverse conj_tac >- gvs[optionTheory.IS_SOME_EXISTS] >>
-  qpat_x_assum `frame_ret_ok_full_mods F _ _ _ _ _ _` mp_tac >>
+  qpat_x_assum `frame_ret_ok_full_mods retaint _ _ _ _ _ _` mp_tac >>
   pure_rewrite_tac[bodyFullPostsModsTheory.frame_ret_ok_full_mods_def] >>
   rpt strip_tac >> first_x_assum irule >>
   metis_tac[same_frame_trans]
@@ -126,13 +126,13 @@ Theorem range_body_static_transport:
      module_body_inv mods cenv.ce_module tops cenv cx) /\
     stmts_exprs_ok (cenv with ce_var_type updated_by (id =+ SOME typ)) body /\
     IS_SOME (type_stmts (extend_local env id typ F) ret_ty body) /\
-    frame_ret_ok_full_mods F mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+    frame_ret_ok_full_mods retaint mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
       cx RetQ cenv ret_ty ==>
     same_frame cenv bc /\
     (contract_inv mods exps ctx bc cx /\
      module_body_inv mods bc.ce_module tops bc cx) /\
     stmts_exprs_ok bc body /\
-    frame_ret_ok_full_mods F mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+    frame_ret_ok_full_mods retaint mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
       cx RetQ bc ret_ty /\
     ?body_env'. type_stmts (extend_local env id typ F) ret_ty body = SOME body_env'
 Proof
@@ -476,7 +476,7 @@ Theorem range_full_increment_path:
       SOME (mk_inst i3 JMP [Label cond_lbl] []) /\
     lookup_var cv s = SOME w /\ op_prov G (Var cv) = NONE /\
     op_taint tn (Var cv) = {} ==>
-    gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+    gas_origin_ptr_path retaint (D,lo,explicit,ctx,func,PG) (s,G,tn) []
       (OK (jump_to cond_lbl (update_var cv (w+1w) (update_var nv (w+1w) s))),
        DRESTRICT (DRESTRICT G (COMPL {nv})) (COMPL {cv}),
        tn with t_var := tn.t_var |+ (nv,{}) |+ (cv,{}))
@@ -500,7 +500,7 @@ Proof
      simp[Abbr `a`, Abbr `b`] >>
      rpt strip_tac >> Cases_on `j` >> gvs[] >>
      Cases_on `n` >> gvs[arithmeticTheory.ADD1]) >>
-  `inst_seq_ptr F D 0 ctx func PG G tn [a;b] s G2 tn2` by
+  `inst_seq_ptr retaint D 0 ctx func PG G tn [a;b] s G2 tn2` by
     suspend "checks" >>
   `run_inst_seq_mem_ok [a;b] s` by
     (simp[run_inst_seq_mem_ok_def] >>
@@ -519,7 +519,7 @@ Proof
      fs[Abbr `a`, Abbr `b`, mk_inst_def]) >>
   drule_all run_inst_seq_origin_ptr_lift >>
   disch_then (qspecl_then [`explicit`] strip_assume_tac) >>
-  `gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
+  `gas_origin_ptr_path retaint (D,lo,explicit,ctx,func,PG)
      (v with vs_inst_idx := s.vs_inst_idx + 2,G2,tn2) []
      (OK (jump_to cond_lbl (v with vs_inst_idx := s.vs_inst_idx + 2)),G2,tn2)` by
     (`allocas_below_fmp (v with vs_inst_idx := s.vs_inst_idx + 2) = allocas_below_fmp s` by
@@ -529,7 +529,7 @@ Proof
        arithmeticTheory.ADD1] >>
      metis_tac[]) >>
   fs[] >>
-  qpat_x_assum `gas_origin_ptr_path F _ (s,G,tn) _ _`
+  qpat_x_assum `gas_origin_ptr_path retaint _ (s,G,tn) _ _`
     (mp_then Any mp_tac gas_origin_ptr_path_append) >> simp[] >>
   disch_then drule >>
   simp[Abbr `v`, Abbr `u`, Abbr `G2`, Abbr `G1`, Abbr `tn2`, Abbr `tn1`,
@@ -537,7 +537,9 @@ Proof
 QED
 
 Resume range_full_increment_path[checks]:
-  simp[inst_seq_ptr_def] >>
+  `a.inst_opcode <> ALLOCA /\ b.inst_opcode <> ALLOCA` by
+    simp[Abbr `a`, Abbr `b`, mk_inst_def] >>
+  simp[inst_seq_ptr_def, mode_step_taint_non_alloca] >>
   `ptr_inst_ok D 0 0 ctx func G tn a s` by
     (simp[Abbr `a`] >> irule membership_increment_check >>
      simp[] >> conj_tac
@@ -747,7 +749,7 @@ Theorem range_full_body_lands_path:
       sj.cs_current_insts = sb.cs_current_insts ++
         [mk_inst sb.cs_next_id JMP [Label incr_lbl] []] /\
       fn_has_code sb sj func) ==>
-    gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+    gas_origin_ptr_path retaint (D,lo,explicit,ctx,func,PG) (s,G,tn) []
       (OK (if res = INL () then jump_to incr_lbl s else s),G,tn) /\
     (if res = INL () then jump_to incr_lbl s else s).vs_inst_idx = 0 /\
     (res = INR BreakException ==> s.vs_current_bb = exit_lbl) /\
@@ -778,7 +780,7 @@ Theorem range_full_nil_path[local]:
   u = update_var dv 1w s /\ v = (u with vs_inst_idx := SUC s.vs_inst_idx) /\
   G1 = step_prov PG G (mk_inst eid EQ [Var cv; Var ev] [dv]) u /\
   tn1 = step_taint (mk_inst eid EQ [Var cv; Var ev] [dv]) s u tn ==>
-  gas_origin_ptr_path F (D,lo,d,ctx,func,PG) (s,G,tn) []
+  gas_origin_ptr_path retaint (D,lo,d,ctx,func,PG) (s,G,tn) []
     (OK (jump_to yes u),G1,tn1)
 Proof
   strip_tac >>
@@ -792,56 +794,36 @@ Proof
      conj_tac >- metis_tac[] >>
      simp[GSYM mk_inst_def, step_inst_non_invoke] >>
      asm_rewrite_tac[update_var_def]) >>
-  `gas_origin_ptr_edge F (D,lo,d,ctx,func,PG) (s,G,tn) [] (OK v,G1,tn1)` by
-    (drule_at (Pat `ptr_inst_ok _ _ _ _ _ _ _ _ _`) straight_line_origin_ptr_edge >>
+  `gas_origin_ptr_edge retaint (D,lo,d,ctx,func,PG) (s,G,tn) [] (OK v,G1,tn1)` by
+    (drule_at (Pat `ptr_inst_ok _ _ _ _ _ _ _ _ _`) straight_line_origin_ptr_edge_mem_safe >>
      simp[mk_inst_def, is_terminator_def, inst_mem_below_frontier_def,
           inst_dload_in_section_def, source_memory_read_ranges_def,
-          source_memory_write_ranges_def]) >>
-  `gas_path_ptr_edge F D lo ctx func PG G1 tn1 v 0 G1 tn1
-    (OK (jump_to yes v))` by
-    suspend "branch" >>
-  `gas_origin_ptr_edge F (D,lo,d,ctx,func,PG) (v,G1,tn1) []
-    (OK (jump_to yes v),G1,tn1)` by suspend "origin" >>
-  `jump_to yes v = jump_to yes u /\ ~(jump_to yes v).vs_halted` by
-    simp[jump_to_def, update_var_def] >>
-  metis_tac[gas_origin_ptr_path_rules, APPEND]
-QED
-
-Resume range_full_nil_path[branch]:
+          source_memory_write_ranges_def, mem_safe_step_non_invoke,
+          dalloca_no_wrap_def, mode_step_taint_non_alloca] >>
+     disch_then (qspecl_then [`retaint`, `d`, `PG`] mp_tac) >> simp[]) >>
   `eval_operand (Var dv) v = SOME 1w /\ op_taint tn1 (Var dv) = {} /\
    allocas_from lo v /\ (ctx_has_dalloca ctx ==> allocas_below_fmp v) /\
    ~v.vs_halted /\ v.vs_current_bb = s.vs_current_bb /\
    v.vs_inst_idx = SUC s.vs_inst_idx` by
     (fs[update_var_def, eval_operand_def, lookup_var_def, FLOOKUP_UPDATE,
-          allocas_from_def, allocas_below_fmp_def, step_taint_def,
-          set_var_taint_def, out_taint_def, op_taint_def, mk_inst_def] >>
+        allocas_from_def, allocas_below_fmp_def, step_taint_def,
+        set_var_taint_def, out_taint_def, op_taint_def, mk_inst_def] >>
      metis_tac[]) >>
-  irule (SRULE [] (copy_jnz_counted_edge |> Q.INST [`b` |-> `T`])) >>
-  simp[] >> qexistsl [`jid`, `no`, `Var dv`] >>
-  fs[eval_operand_def, lookup_var_def, update_var_def, FLOOKUP_UPDATE,
-     step_taint_def, set_var_taint_def, out_taint_def, op_taint_def, mk_inst_def]
+  `gas_origin_ptr_path retaint (D,lo,d,ctx,func,PG) (v,G1,tn1) []
+      (OK (jump_to yes v),G1,tn1)` by
+    (irule (SRULE [] (Q.INST [`v` |-> `1w`]
+       decoderNavigationPtrTheory.jnz_origin_ptr_path)) >>
+     simp[] >> qexistsl_tac [`jid`, `no`, `Var dv`] >>
+     gvs[eval_operand_def, lookup_var_def, update_var_def, FLOOKUP_UPDATE]) >>
+  `jump_to yes v = jump_to yes u /\ ~v.vs_halted` by
+    simp[jump_to_def, update_var_def] >>
+  metis_tac[gas_origin_ptr_path_rules, APPEND]
 QED
-
-Resume range_full_nil_path[origin]:
-  pure_rewrite_tac[gas_origin_ptr_edge_def] >>
-  reverse conj_tac >- (pure_rewrite_tac[LENGTH] >> first_assum ACCEPT_TAC) >>
-  irule gas_path_mem_edge_zero_origin >>
-  `!fuel. mem_safe_step fuel ctx (mk_inst jid JNZ [Var dv; Label yes; Label no] []) v` by
-    simp[mem_safe_step_non_invoke, inst_mem_below_frontier_def,
-      inst_dload_in_section_def, source_memory_read_ranges_def,
-      source_memory_write_ranges_def, mk_inst_def] >>
-  qpat_x_assum `gas_path_ptr_edge F _ _ _ _ _ _ _ _ _ _ _ _` mp_tac >>
-  gvs[update_var_def] >>
-  simp[gas_path_ptr_edge_def, gas_path_mem_edge_def, is_terminator_def, mk_inst_def] >>
-  fs[mk_inst_def] >> metis_tac[]
-QED
-
-Finalise range_full_nil_path[local]
 
 (* The fixed condition/body-prefix path. All endpoints are chosen before any
    horizon: EQ, the false JNZ arm, then the clean counter store. *)
 Theorem range_entry_joint_path:
-  !func cenv bc ty body id tyv p sz ainst cv ev dv nv cond_lbl exit_lbl
+  !retaint func cenv bc ty body id tyv p sz ainst cv ev dv nv cond_lbl exit_lbl
       body_lbl incr_lbl j1 j2 j3 bbb i1 i2 i3 sb0 sb1 sj s n1 n2 k w G tn lo
       ctx D explicit PG.
     for_code func cenv bc ty body id tyv p sz ainst cv ev dv nv cond_lbl
@@ -855,7 +837,7 @@ Theorem range_entry_joint_path:
     op_prov G (Var ev) = NONE /\ lo <= w2n w /\ allocas_from lo s /\
     (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
     w2n w + 32 <= s.vs_alloca_next ==>
-    gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+    gas_origin_ptr_path retaint (D,lo,explicit,ctx,func,PG) (s,G,tn) []
       (OK
          (mstore (w2n w) (i2w (n1 + &k))
             (jump_to body_lbl
@@ -1015,14 +997,15 @@ Proof
      conj_tac >- metis_tac[] >>
      simp[GSYM mk_inst_def, step_inst_non_invoke] >>
      simp[Abbr `ue`, update_var_def]) >>
-  `gas_origin_ptr_edge F (D,lo,explicit,ctx,func,PG)
+  `gas_origin_ptr_edge retaint (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK se,Ge,te)` by
-    (drule_at (Pat `ptr_inst_ok _ _ _ _ _ _ _ _ _`) straight_line_origin_ptr_edge >>
+    (drule_at (Pat `ptr_inst_ok _ _ _ _ _ _ _ _ _`) straight_line_origin_ptr_edge_mem_safe >>
      simp[Abbr `ie`, Abbr `se`, Abbr `Ge`, Abbr `te`,
           get_instruction_def, mk_inst_def, is_terminator_def,
+          mem_safe_step_non_invoke, dalloca_no_wrap_def, mode_step_taint_non_alloca,
           inst_mem_below_frontier_def, inst_dload_in_section_def,
           source_memory_read_ranges_def, source_memory_write_ranges_def] >>
-     disch_then (qspecl_then [`explicit`,`PG`] mp_tac) >> simp[]) >>
+     disch_then (qspecl_then [`retaint`, `explicit`, `PG`] mp_tac) >> simp[]) >>
   `allocas_from lo se /\ (ctx_has_dalloca ctx ==> allocas_below_fmp se) /\
    ~se.vs_halted /\ se.vs_current_bb = cond_lbl /\ se.vs_inst_idx = 1 /\
    eval_operand (Var dv) se = SOME 0w` by
@@ -1033,7 +1016,7 @@ Proof
     simp[Abbr `te`, Abbr `ie`, step_taint_def, set_var_taint_def,
          out_taint_def, op_taint_def, mk_inst_def, FLOOKUP_UPDATE,
          eval_operand_def] >>
-  `gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
+  `gas_origin_ptr_path retaint (D,lo,explicit,ctx,func,PG)
       (se,Ge,te) [] (OK b,Ge,te)` by
     (simp[Abbr `b`] >>
      irule (SRULE [] (Q.INST [`v` |-> `0w`] decoderNavigationPtrTheory.jnz_origin_ptr_path)) >>
@@ -1072,15 +1055,16 @@ Proof
   `ptr_inst_ok D lo 0 ctx func Ge te im b` by
     (simp[Abbr `im`] >> irule ptr_inst_ok_mstore_tainted >>
      fs[] >> metis_tac[]) >>
-  `gas_origin_ptr_edge F (D,lo,explicit,ctx,func,PG)
+  `gas_origin_ptr_edge retaint (D,lo,explicit,ctx,func,PG)
       (b,Ge,te) [] (OK t,Gf,tt)` by
-    (drule_at (Pat `ptr_inst_ok _ _ _ _ _ _ _ _ _`) straight_line_origin_ptr_edge >>
+    (drule_at (Pat `ptr_inst_ok _ _ _ _ _ _ _ _ _`) straight_line_origin_ptr_edge_mem_safe >>
      simp[Abbr `im`, Abbr `t`, Abbr `Gf`, Abbr `tt`,
-          mk_inst_def, is_terminator_def, inst_mem_below_frontier_def,
+          mk_inst_def, is_terminator_def, mem_safe_step_non_invoke,
+          dalloca_no_wrap_def, mode_step_taint_non_alloca, inst_mem_below_frontier_def,
           inst_dload_in_section_def, source_memory_read_ranges_def,
           source_memory_write_ranges_def, fixed_source_write_range_def,
           eval_operand_def] >>
-     disch_then (qspecl_then [`explicit`,`PG`] mp_tac) >> simp[]) >>
+     disch_then (qspecl_then [`retaint`, `explicit`, `PG`] mp_tac) >> simp[]) >>
   fs[Abbr `tt`] >>
   conj_tac
   >- (irule fragGasOriginPtrLoopTheory.gas_origin_ptr_path_trans >>
@@ -1896,7 +1880,7 @@ Theorem range_full_nil:
     (!H. valid_horizon cx st0 H es.storage_trace ==> Inv H [] es G tn s) /\
     gas_admissible (eval_for cx tyv id body NONE []) ok es ==>
     ?t G1 tn1. !H. valid_horizon cx st0 H es.storage_trace ==>
-      gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,G1,tn1) /\
+      gas_origin_ptr_path retaint (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,G1,tn1) /\
       Done H (es with gas_obs := []) G1 tn1 t
 Proof
   strip_tac >> rpt gen_tac >> strip_tac >>
@@ -1936,7 +1920,7 @@ Proof
      irule (INST_TYPE [alpha |-> ``:256``]
        bodyFullSharedTheory.return_buf_sep_locals_kept) >>
      conj_tac
-     >- (qpat_assum `gas_origin_ptr_path F _ (s,G,tn) [] (OK _,G1,tn1)`
+     >- (qpat_assum `gas_origin_ptr_path retaint _ (s,G,tn) [] (OK _,G1,tn1)`
            (mp_then (Pos hd) mp_tac bodyFullSharedTheory.return_buf_allocas_path) >>
          disch_then (qspecl_then [`sb0`,`es`,`d`,`cenv`] mp_tac) >> simp[]) >>
      qexistsl_tac [`H`,`ctx`,`cx`,`es`,`func`,`s`,`sa`] >> simp[]) >>
@@ -2316,7 +2300,7 @@ Theorem range_full_body_entry:
            IS_SOME (FLOOKUP cenv.ce_module_vars key)) /\
     call_evaluation_safe cx
       (int_calls_stmt (For id typ (Range e1 e2) bound body)) /\
-    frame_ret_ok_full_mods F mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx RetQ cenv
+    frame_ret_ok_full_mods retaint mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx RetQ cenv
       ret_ty /\ evaluate_type (get_tenv cx) typ = SOME tyv /\
     stmt_env cenv lctx ret_ty (For id typ (Range e1 e2) bound body) sa =
     (cenv,sb) /\
@@ -2456,7 +2440,7 @@ Theorem range_full_body_entry:
              IS_SOME (FLOOKUP (extend_local env id typ F).bare_global_assignable key) ==>
              IS_SOME (FLOOKUP bc.ce_module_vars key)) /\
       call_evaluation_safe cx (int_calls_stmts body) /\
-      frame_ret_ok_full_mods F mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx RetQ bc
+      frame_ret_ok_full_mods retaint mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx RetQ bc
         ret_ty /\ local_ptrs_reserved bc sb0 /\ ~block_is_terminated sb0 /\
       (!H. dead_lo_ok H (DF H) lo bc cx) /\
       (!x z. bc.ce_return_buf = SOME (PtrVar (Var x) z) ==> not_fresh_at sb0 x) /\
@@ -2464,7 +2448,7 @@ Theorem range_full_body_entry:
       !st0 es0 s0 G0 tn0 n1 n2 N k a rs es s G tn w.
         n1 <= n2 /\ N = Num (n2 - n1) /\ N < dimword (:256) /\
         value_has_type tyv (IntV n1) /\ value_has_type tyv (IntV n2) /\
-        body_for_full_ok_mods F mods exps cx tyv id body
+        body_for_full_ok_mods retaint mods exps cx tyv id body
           (GENLIST (\j. Value (IntV (n1 + &j))) N) /\ k + LENGTH (a::rs) = N /\
         a::rs = GENLIST (\j. Value (IntV (n1 + &(k + j)))) (LENGTH (a::rs)) /\
         body_const_cells_agree mods cx env es /\
@@ -2503,7 +2487,7 @@ Theorem range_full_body_entry:
              storage_well_formed_on cx es (FST H) /\
              ghost_inv_at (DF H) lo d cenv cx es G tn s) /\
         gas_admissible (eval_for cx tyv id body NONE (a::rs)) (stmt_res_ok lctx) es ==>
-        a = Value (IntV (n1 + &k)) /\ k < N /\ body_stmts_full_ok_mods F mods exps cx body /\
+        a = Value (IntV (n1 + &k)) /\ k < N /\ body_stmts_full_ok_mods retaint mods exps cx body /\
         bind (read_result cx a) (\v. push_scope_with_var id tyv v)
           (es with gas_obs := []) =
         (INL (),
@@ -2649,7 +2633,7 @@ Theorem range_full_body_entry:
                     (update_var dv (bool_to_word F) s) tn))).t_mem ==>
            i IN tn0.t_mem) /\
         !H. valid_horizon cx st0 H es.storage_trace ==>
-            gas_origin_ptr_path F
+            gas_origin_ptr_path retaint
               (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG) (s,G,tn)
               []
               (OK
@@ -3304,7 +3288,7 @@ Resume range_full_body_entry[entry_runtime]:
      strip_tac >> first_x_assum drule >> simp[Abbr `sz`]) >>
   `k < Num (n2-n1) /\ Num (n2-n1) < dimword(:256)` by
     (qpat_assum `N = Num _` (SUBST1_TAC o SYM) >> simp[]) >>
-  `!D. gas_origin_ptr_path F (D,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  `!D. gas_origin_ptr_path retaint (D,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
        (s,G,tn) [] (OK t,Gf,tt) /\
        t.vs_current_bb = body_lbl /\ t.vs_inst_idx = 1 /\ ~t.vs_halted /\
        (!x. x <> dv ==> lookup_var x t = lookup_var x s) /\
@@ -3317,7 +3301,7 @@ Resume range_full_body_entry[entry_runtime]:
      `lookup_var cv s = SOME (i2w (n1 + &k))` by
        (qpat_assum `lookup_var cv s = SOME (i2w z)` mp_tac >> simp[Abbr `z`, NoAsms]) >>
      drule_all (REWRITE_RULE [LET_THM] range_entry_joint_path) >>
-     disch_then (qspecl_then [`D`,`gas_explicit_sites ctx shadow_ctx`,`PG`] mp_tac) >>
+     disch_then (qspecl_then [`retaint`, `D`, `gas_explicit_sites ctx shadow_ctx`, `PG`] mp_tac) >>
      simp[NoAsms, Abbr `t`, Abbr `u`, Abbr `b`, Abbr `se`, Abbr `ue`,
           Abbr `Gf`, Abbr `tt`, Abbr `Gb`, Abbr `tb`, Abbr `Ge`, Abbr `te`,
           Abbr `ie`, Abbr `ij`, Abbr `im`, Abbr `z`]) >>
@@ -3432,9 +3416,9 @@ Resume range_full_body_entry[entry_runtime]:
     simp[Abbr `t`, Abbr `u`, Abbr `b`, Abbr `se`, Abbr `ue`, mstore_def,
          jump_to_def, update_var_def] >>
   `tt.t_mem SUBSET tn.t_mem` by
-    (qpat_assum `!D. gas_origin_ptr_path F _ _ [] _ /\ _` (qspec_then `DF H0` strip_assume_tac) >>
+    (qpat_assum `!D. gas_origin_ptr_path retaint _ _ [] _ /\ _` (qspec_then `DF H0` strip_assume_tac) >>
      simp[SUBSET_DEF]) >>
-  qpat_assum `!D. gas_origin_ptr_path F _ _ [] _ /\ _`
+  qpat_assum `!D. gas_origin_ptr_path retaint _ _ [] _ /\ _`
     (qspec_then `DF H0` strip_assume_tac) >>
   `ep.scopes = (FEMPTY |+ (id,<|assignable := F; type := tyv;
       value := IntV z|>)) :: es.scopes` by
@@ -3484,7 +3468,7 @@ Resume range_full_body_entry[entry_runtime]:
        (fn inv => qpat_assum `MEM func ctx.ctx_functions`
          (ACCEPT_TAC o MATCH_MP bodyFullIfExpReachTheory.body_inv_no_phi_mods o CONJ inv))) >>
   `!fn inst v. frag_reachable ctx func t fn inst v ==> dalloca_fmp_headroom inst v` by
-    (qpat_assum `!D. gas_origin_ptr_path F _ (s,G,tn) [] (OK t,Gf,tt) /\ _`
+    (qpat_assum `!D. gas_origin_ptr_path retaint _ (s,G,tn) [] (OK t,Gf,tt) /\ _`
        (qspec_then `DF H0`
          (fn th => mp_then (Pos hd) mp_tac
            bodyFullIfExpReachTheory.gas_origin_ptr_path_dalloca_fmp_headroom (CONJUNCT1 th))) >>
@@ -3497,7 +3481,7 @@ Resume range_full_body_entry[entry_runtime]:
   rpt conj_tac >> simp[] >>
   IF (qmatch_goalsub_rename_tac `valid_horizon cx st0 _ es.storage_trace`)
     (qx_gen_tac `H` >> disch_tac >>
-     qpat_assum `!D. gas_origin_ptr_path F _ _ [] _ /\ _`
+     qpat_assum `!D. gas_origin_ptr_path retaint _ _ [] _ /\ _`
        (qspec_then `DF H` strip_assume_tac) >>
      qpat_assum `!H. valid_horizon _ _ H _ ==> stmt_state_rel H _ _ bc _ ep t /\ _`
        (qspec_then `H` mp_tac) >>
@@ -4020,7 +4004,7 @@ Theorem range_computed_rounds_step:
   ~s.vs_halted /\ alloca_history func s /\ allocas_from lo s /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
   ?G' tn'.
-    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+    (!D. gas_origin_ptr_path retaint (D,lo,explicit,ctx,func,PG) (s,G,tn) []
       (OK (update_var rv (b-a) s with vs_inst_idx := LENGTH st.cs_current_insts),G',tn')) /\
     alloca_history func (update_var rv (b-a) s with vs_inst_idx := LENGTH st.cs_current_insts) /\
     st.cs_current_bb = spre.cs_current_bb /\ ~not_fresh_at spre rv /\
@@ -4077,7 +4061,7 @@ Proof
      simp[update_var_def, arithmeticTheory.ADD1]) >>
   qspecl_then [`[i]`,`A`,`s`,`ctx`,`func`,
     `<|bb_label := st.cs_current_bb; bb_instructions := st.cs_current_insts ++ tail|>`,
-    `PG`,`G`,`tn`,`lo`,`explicit`] mp_tac (Q.INST [`retaint` |-> `F`] range_scalar_joint_lift) >>
+    `PG`,`G`,`tn`,`lo`,`explicit`] mp_tac range_scalar_joint_lift >>
   impl_tac >-
     (simp[] >> once_rewrite_tac[GSYM rich_listTheory.APPEND_ASSOC] >>
      simp[rich_listTheory.DROP_LENGTH_APPEND, rich_listTheory.IS_PREFIX_APPEND]) >>
@@ -4089,7 +4073,7 @@ Proof
   simp[] >> rpt conj_tac >> rpt strip_tac >>
   fs[Abbr `i`, GSYM arithmeticTheory.ADD1, mk_inst_def] >>
   qpat_assum `s.vs_inst_idx = LENGTH spre.cs_current_insts` (fn idx =>
-    qpat_assum `!D. gas_origin_ptr_path F _ (s,G,tn) [] _`
+    qpat_assum `!D. gas_origin_ptr_path retaint _ (s,G,tn) [] _`
       (qspec_then `D` (ACCEPT_TAC o REWRITE_RULE [idx])))
 QED
 
@@ -4662,9 +4646,9 @@ val range_full_round_statement = ``
            evaluation_state ->
            (string |-> num # num) # taint -> exec_result -> bool).
      es0.scopes <> ([] :(string |-> scope_entry) list) /\
-     gas_outcome_full_mods bool$F (DF0,lo0,d0,ctx0,func0,PG0) mods cx0 st0
+     gas_outcome_full_mods retaint (DF0,lo0,d0,ctx0,func0,PG0) mods cx0 st0
        (eval_stmts cx0 body0) (es0,s,G,tn) Q R ==>
-     gas_outcome_full_mods bool$F (DF0,lo0,d0,ctx0,func0,PG0) mods cx0 st0
+     gas_outcome_full_mods retaint (DF0,lo0,d0,ctx0,func0,PG0) mods cx0 st0
        (finally
           (try
              (ignore_bind (eval_stmts cx0 body0)
@@ -4745,7 +4729,7 @@ val range_full_round_statement = ``
            IS_SOME (FLOOKUP cenv.ce_module_vars key)) /\
     call_evaluation_safe cx
       (int_calls_stmt (For id typ (Range e1 e2) bound body)) /\
-    frame_ret_ok_full_mods bool$F mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx RetQ cenv
+    frame_ret_ok_full_mods retaint mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx RetQ cenv
       ret_ty /\ evaluate_type (get_tenv cx) typ = SOME tyv /\
     stmt_env cenv lctx ret_ty (For id typ (Range e1 e2) bound body) sa =
     (cenv,sb) /\
@@ -4911,7 +4895,7 @@ val range_full_round_statement = ``
              IS_SOME (FLOOKUP (extend_local env id typ F).bare_global_assignable key) ==>
              IS_SOME (FLOOKUP bc.ce_module_vars key)) /\
       call_evaluation_safe cx (int_calls_stmts body) /\
-      frame_ret_ok_full_mods bool$F mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx RetQ bc
+      frame_ret_ok_full_mods retaint mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx RetQ bc
         ret_ty /\ local_ptrs_reserved bc sb0 /\ ~block_is_terminated sb0 /\
       (!(H :(bool # 256 word # type_value) list # num list).
          dead_lo_ok H (DF H) lo bc cx) /\
@@ -4925,7 +4909,7 @@ val range_full_round_statement = ``
         n1 <= n2 /\ N = Num (n2 - n1) /\ N < dimword (:256) /\
         value_has_type tyv (IntV n1 :value) /\
         value_has_type tyv (IntV n2 :value) /\
-        body_for_full_ok_mods bool$F mods exps cx tyv id body
+        body_for_full_ok_mods retaint mods exps cx tyv id body
           (GENLIST (\(j :num). Value (IntV (n1 + ((&j) :int)) :value)) N) ==>
         !(cenv' :compile_env)
             (Inv :(bool # 256 word # type_value) list # num list ->
@@ -5055,7 +5039,7 @@ val range_full_round_statement = ``
                Inv H (a::rs) es G tn s) /\
             gas_admissible (eval_for cx tyv id body NONE (a::rs)) (stmt_res_ok lctx)
               es ==>
-            gas_outcome_full_mods bool$F
+            gas_outcome_full_mods retaint
               (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
               cenv.ce_modules cx st0
               (bind (read_result cx a)
@@ -5229,9 +5213,9 @@ Resume range_full_round_with_entry[entry_ctor]:
      fs[SUBSET_DEF]) >>
   `!bw cap. d = SOME (bw,cap) ==> allocas_from (w2n bw + cap) t` by
     (qpat_assum `!H. valid_horizon cx st0 H es.storage_trace ==>
-         gas_origin_ptr_path F _ (s,G,tn) [] (OK t,Gentry,tt) /\ _`
+         gas_origin_ptr_path retaint _ (s,G,tn) [] (OK t,Gentry,tt) /\ _`
        (drule_then strip_assume_tac) >>
-     qpat_assum `gas_origin_ptr_path F _ (s,G,tn) [] (OK t,Gentry,tt)`
+     qpat_assum `gas_origin_ptr_path retaint _ (s,G,tn) [] (OK t,Gentry,tt)`
        (mp_then (Pos hd) mp_tac bodyFullSharedTheory.return_buf_allocas_path) >>
      disch_then (qspecl_then [`sb0`,`es`,`d`,`cenv`] mp_tac) >>
      qpat_assum `return_buf_frame d cenv sb0 s` (fn frame =>
@@ -5274,12 +5258,12 @@ Resume range_full_round_with_entry[entry_ctor]:
      rpt conj_tac >> first_assum ACCEPT_TAC) >>
   `body_const_cells_agree mods cx (extend_local env id typ F) ep` by
     simp[body_const_cells_agree_extend_local, Abbr `ep`, body_const_cells_agree_state_updates] >>
-  `stmt_frag_full_mods F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  `stmt_frag_full_mods retaint (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
       cx (InLoop exit_lbl incr_lbl) RetQ bc (stmts_accesses mods body)
       (stmts_env bc (InLoop exit_lbl incr_lbl) ret_ty body)
       (stmts_env (gas_shadow_env T bc) (InLoop exit_lbl incr_lbl) ret_ty
          (MAP gas_shadow_stmt body)) (eval_stmts cx body) ep` by
-    (qpat_assum `body_stmts_full_ok_mods F mods exps cx body`
+    (qpat_assum `body_stmts_full_ok_mods retaint mods exps cx body`
        (irule o REWRITE_RULE [bodyFullPredsModsTheory.body_stmts_full_ok_mods_def]) >>
      rpt conj_tac >>
      FIRST [first_assum ACCEPT_TAC,
@@ -5287,7 +5271,7 @@ Resume range_full_round_with_entry[entry_ctor]:
             qexistsl_tac [`extend_local env id typ F`, `body_env'`] >>
               rpt conj_tac >> first_assum ACCEPT_TAC,
             qexistsl_tac [`bc.ce_module`, `tops`] >> first_assum ACCEPT_TAC]) >>
-  qpat_x_assum `stmt_frag_full_mods F _ _ _ _ _ _ _ _ _ _`
+  qpat_x_assum `stmt_frag_full_mods retaint _ _ _ _ _ _ _ _ _ _`
     (qspecl_then [`st0`, `sb0`, `sb1`, `shadow_sb0`, `shadow_sb1`,
                   `t`, `Gentry`, `tt`, `body_cenv`] mp_tac o
      PURE_ONCE_REWRITE_RULE [bodyFullPostsModsTheory.stmt_frag_full_mods_def]) >>
@@ -5312,20 +5296,20 @@ Resume range_full_round_with_entry[entry_ctor]:
   `bc.ce_modules = mods /\ cenv.ce_modules = mods` by
     (conj_tac >> irule contract_inv_cenv_modules >>
      qexistsl_tac [`ctx`,`cx`,`exps`] >> first_assum ACCEPT_TAC) >>
-  qpat_x_assum `gas_outcome_full_mods F _ bc.ce_modules _ _ _ _ _ _`
+  qpat_x_assum `gas_outcome_full_mods retaint _ bc.ce_modules _ _ _ _ _ _`
     (fn th => qpat_assum `bc.ce_modules = mods` (fn eq =>
       assume_tac (PURE_REWRITE_RULE [eq, bodyFullShadowBodyInvTheory.ghost_inv_at_mods_def,
                                      GSYM ghost_inv_at_def] th))) >>
   qmatch_asmsub_abbrev_tac
-    `gas_outcome_full_mods F _ mods _ _ (eval_stmts cx body) (ep,t,Gentry,tt) BQ BR` >>
+    `gas_outcome_full_mods retaint _ mods _ _ (eval_stmts cx body) (ep,t,Gentry,tt) BQ BR` >>
   qabbrev_tac `SourceQ = \H res ee Gb tb u.
     (?xs. !tail. eval_stmts cx body (ep with gas_obs := xs ++ tail) =
                 (res,ee with gas_obs := tail)) /\
     ee.gas_obs = [] /\ BQ H res ee Gb tb u` >>
-  `gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  `gas_outcome_full_mods retaint (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
      mods cx st0 (eval_stmts cx body) (ep,t,Gentry,tt) SourceQ BR` by
     (irule gas_outcome_full_mods_post_source >>
-     qpat_x_assum `gas_outcome_full_mods F _ mods _ _ _ _ BQ BR` (irule_at Any) >>
+     qpat_x_assum `gas_outcome_full_mods retaint _ mods _ _ _ _ BQ BR` (irule_at Any) >>
      simp[NoAsms, Abbr `SourceQ`] >> rpt strip_tac >> first_assum ACCEPT_TAC) >>
   `!bb. MEM bb func.fn_blocks ==> phi_prefix_length bb.bb_instructions = 0` by
     (qpat_assum `contract_inv mods exps ctx cenv cx`
@@ -5335,16 +5319,16 @@ Resume range_full_round_with_entry[entry_ctor]:
   qabbrev_tac `EnrichedQ = \H res ee Gb tb u.
     SourceQ H res ee Gb tb u /\
     (!fn inst z. frag_reachable ctx func u fn inst z ==> dalloca_fmp_headroom inst z)` >>
-  `gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  `gas_outcome_full_mods retaint (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
      mods cx st0 (eval_stmts cx body) (ep,t,Gentry,tt) EnrichedQ BR` by
     (irule gas_outcome_full_mods_post_path >>
-     qpat_x_assum `gas_outcome_full_mods F _ mods _ _ _ _ SourceQ BR` (irule_at Any) >>
+     qpat_x_assum `gas_outcome_full_mods retaint _ mods _ _ _ _ SourceQ BR` (irule_at Any) >>
      simp[NoAsms, Abbr `EnrichedQ`] >> rpt strip_tac >>
-     qpat_assum `gas_origin_ptr_path F _ (t,Gentry,tt) _ (OK _,_,_)`
+     qpat_assum `gas_origin_ptr_path retaint _ (t,Gentry,tt) _ (OK _,_,_)`
        (mp_then (Pos hd) mp_tac bodyFullIfExpReachTheory.gas_origin_ptr_path_dalloca_fmp_headroom) >>
      asm_rewrite_tac [] >> disch_then (drule_then ACCEPT_TAC)) >>
   asm "loop_cleanup" (drule_all_then (mk_asm "popped_outcome")) >>
-  `gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  `gas_outcome_full_mods retaint (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
      mods cx st0
      (finally (try (do eval_stmts cx body; return F od)
                    handle_loop_exception) pop_scope) (ep,t,Gentry,tt)
@@ -5598,7 +5582,7 @@ Resume range_full_round_with_entry[normal_suffix]:
   `ctx_has_dalloca ctx ==> allocas_below_fmp t'` by
     (qpat_assum `stmt_state_rel H ctx func cenv cx ee t'`
        (ACCEPT_TAC o MATCH_MP bodyFullHashKeccakFixedTheory.stmt_state_rel_allocas_below_fmp)) >>
-  `gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  `gas_origin_ptr_path retaint (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
        (t',G1,tn1) [] (OK at_incr,G1,tn1) /\
    at_incr.vs_inst_idx = 0 /\
    (landing_raw = INR BreakException ==> t'.vs_current_bb = exit_lbl) /\
@@ -5606,7 +5590,7 @@ Resume range_full_round_with_entry[normal_suffix]:
     (qpat_assum `stmt_lands (InLoop exit_lbl incr_lbl) sb1 rawH t'`
        (mp_then (Pos hd) mp_tac range_full_body_lands_path) >>
      disch_then (qspecl_then
-       [`ctx`,`func`,`sj`,`lo`,`DF H`,`gas_explicit_sites ctx shadow_ctx`,`PG`,`G1`,`tn1`]
+       [`retaint`,`ctx`,`func`,`sj`,`lo`,`DF H`,`gas_explicit_sites ctx shadow_ctx`,`PG`,`G1`,`tn1`]
        mp_tac) >>
      (impl_tac >-
        (`rawH = INL () ==> ~block_is_terminated sb1` by
@@ -5696,12 +5680,12 @@ Resume range_full_round_with_entry[backedge]:
      Cases_on `landing_raw = INL ()` >>
      pop_assum (fn th => simp[NoAsms, th, Abbr `at_incr`, jump_to_def, allocas_below_fmp_def]) >>
      POP_ASSUM_LIST (K ALL_TAC) >> metis_tac[]) >>
-  `gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  `gas_origin_ptr_path retaint (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
      (t',G1,tn1) []
      (OK (jump_to cond_lbl (update_var cv (countw+1w) (update_var nv (countw+1w) at_incr))),
       DRESTRICT (DRESTRICT G1 (COMPL {nv})) (COMPL {cv}),
       tn1 with t_var := tn1.t_var |+ (nv,{}) |+ (cv,{}))` by
-    (qpat_assum `gas_origin_ptr_path F _ (t',G1,tn1) [] (OK at_incr,G1,tn1)`
+    (qpat_assum `gas_origin_ptr_path retaint _ (t',G1,tn1) [] (OK at_incr,G1,tn1)`
         (mp_then (Pos hd) mp_tac gas_origin_ptr_path_append) >>
       simp[NoAsms] >> disch_then irule >>
       irule (SRULE [NoAsms] range_full_increment_path) >>
@@ -5714,7 +5698,7 @@ Resume range_full_round_with_entry[backedge]:
       qpat_assum `cv = STRING _ _` (SUBST1_TAC o SYM) >>
       rpt conj_tac >> first_assum ACCEPT_TAC) >>
   conj_tac >-
-    (qpat_assum `gas_origin_ptr_path F _ (t',G1,tn1) [] (OK (jump_to _ _),_,_)` mp_tac >>
+    (qpat_assum `gas_origin_ptr_path retaint _ (t',G1,tn1) [] (OK (jump_to _ _),_,_)` mp_tac >>
      qpat_assum `cond_lbl = fresh_label_output _ _` (fn cond_eq =>
        qpat_assum `cv = STRING _ _` (fn cv_eq =>
          qpat_assum `nv = STRING _ _` (fn nv_eq =>
@@ -5723,7 +5707,7 @@ Resume range_full_round_with_entry[backedge]:
   `!fn inst v. frag_reachable ctx func
       (jump_to cond_lbl (update_var cv (countw+1w) (update_var nv (countw+1w) at_incr)))
       fn inst v ==> dalloca_fmp_headroom inst v` by
-    (qpat_assum `gas_origin_ptr_path F _ (t',G1,tn1) [] (OK (jump_to _ _),_,_)`
+    (qpat_assum `gas_origin_ptr_path retaint _ (t',G1,tn1) [] (OK (jump_to _ _),_,_)`
        (mp_then (Pos hd) mp_tac bodyFullIfExpReachTheory.gas_origin_ptr_path_dalloca_fmp_headroom) >>
      asm_rewrite_tac []) >>
   `ret_pc_ok cenv sa t'` by
@@ -6011,7 +5995,7 @@ Resume range_full_round_with_entry[attach_prefix]:
            vyperStateTheory.push_scope_with_var_def, evaluation_state_component_equality]) >>
   qx_gen_tac `H` >> strip_tac >> BETA_TAC >> conj_tac
   >- (qpat_assum `!H. valid_horizon cx st0 H es.storage_trace ==>
-        gas_origin_ptr_path F _ (s,G,tn) [] (OK t,Gentry,tt) /\ _`
+        gas_origin_ptr_path retaint _ (s,G,tn) [] (OK t,Gentry,tt) /\ _`
       (qspec_then `H` mp_tac) >>
       (impl_tac >- (qpat_assum `ep.storage_trace = es.storage_trace`
                     (SUBST1_TAC o SYM) >> first_assum ACCEPT_TAC)) >>
@@ -6259,8 +6243,8 @@ Proof
                       (finally _ pop_scope) _ _ _`
     (fn transport => qpat_assum `cenv.ce_modules = mods`
       (fn eq => assume_tac (PURE_REWRITE_RULE [eq] transport))) >>
-  mp_tac (PURE_REWRITE_RULE [boolTheory.IMP_CLAUSES, boolTheory.AND_CLAUSES] (Q.INST [`keep_ctor` |-> `T`] range_full_round)) >>
-  impl_tac >- (conj_tac >- ACCEPT_TAC range_full_body_entry >>
+  mp_tac (PURE_REWRITE_RULE [boolTheory.IMP_CLAUSES, boolTheory.AND_CLAUSES] (Q.INST [`keep_ctor` |-> `T`, `retaint` |-> `F`] range_full_round)) >>
+  impl_tac >- (conj_tac >- ACCEPT_TAC (Q.INST [`retaint` |-> `F`] range_full_body_entry) >>
                rpt conj_tac >> first_assum ACCEPT_TAC) >>
   rangeForDriverLib.range_driver_layout_tac ALL_TAC >>
   rangeForDriverLib.range_driver_cases_tac (suspend "literal") (suspend "checked")
@@ -6712,7 +6696,8 @@ Resume compile_for_range_frag_full[checked_init]:
   rangeForDriverLib.range_computed_sub_reservations_tac >>
   rangeForDriverLib.range_computed_sub_returns_tac >>
   rangeForDriverLib.range_computed_sub_inputs_tac >>
-  rangeForDriverLib.range_computed_sub_tac range_computed_rounds_step >>
+  rangeForDriverLib.range_computed_sub_tac
+    (Q.INST [`retaint` |-> `F`] range_computed_rounds_step) >>
   rangeForDriverLib.range_computed_sub_frame_tac >>
   rangeForDriverLib.range_computed_sub_vars_tac >>
   rangeForDriverLib.range_computed_sub_rel_tac >>
