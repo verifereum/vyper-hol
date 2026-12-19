@@ -6454,7 +6454,7 @@ Resume compile_for_range_frag_full[literal_rounds]:
 QED
 
 fun range_bound_run_tac endpoint source entry_args ready =
-  sg (`expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx typ ` @
+  sg (`expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx typ ` @
       endpoint @ ` ` @ source) >-
     (qpat_assum (`body_expr_full_ok_mods mods exps cx ` @ endpoint)
        (mp_tac o ONCE_REWRITE_RULE [bodyFullPredsModsTheory.body_expr_full_ok_mods_def]) >>
