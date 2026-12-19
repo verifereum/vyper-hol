@@ -110,7 +110,7 @@ Proof
      qspec_then `LENGTH bs` assume_tac exprSimPropsTheory.le_word_size_mul >> decide_tac) >>
   drule_all raw_call_header_bytes_view >> strip_tac >>
   `b < dimword (:256)` by decide_tac >>
-  drule_all hash_data_prefix_run >> strip_tac >>
+  drule_all (SIMP_RULE bool_ss [] (Q.SPEC `F` hash_data_prefix_run)) >> strip_tac >>
   `ctx_has_dalloca ctx ==> allocas_below_fmp tD` by
     metis_tac[stmt_state_rel_allocas_below_fmp] >>
   `allocas_from lo tD /\ lo <= tD.vs_alloca_next` by

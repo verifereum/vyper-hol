@@ -302,25 +302,6 @@ Proof
   qpat_x_assum `t4 = t3` SUBST_ALL_TAC >> first_assum ACCEPT_TAC
 QED
 
-Theorem sha256_data_prefix_mem_ok:
-  emit_op MLOAD [ptr_op] sa = (len_op,sl) /\
-  emit_op ADD [ptr_op; Lit 32w] sl = (data_op,sm) /\
-  eval_operand ptr_op s = SOME (n2w b) /\
-  b < dimword (:256) /\ b + 32 <= s.vs_alloca_next ==>
-  run_inst_seq_mem_ok (emitted_insts sa sm) s
-Proof
-  simp[emit_op_def, comp_bind_def, comp_ignore_bind_def, comp_return_def, fresh_var_def,
-       fresh_id_def, emit_def] >> strip_tac >>
-  gvs[emitted_insts_def] >>
-  CONV_TAC (DEPTH_CONV (REWR_CONV (GSYM APPEND_ASSOC))) >>
-  simp[rich_listTheory.DROP_LENGTH_APPEND, Once run_inst_seq_mem_ok_def,
-       below_frontier_MLOAD, w2n_n2w] >>
-  simp[run_inst_seq_mem_ok_last, below_frontier_no_ranges] >>
-  simp[mk_inst_def] >> CASE_TAC >> simp[]
-QED
-
-(* Execution of the read prefix reuses the task-permitted overlay fact
-   exprSimHash.hash_data_prefix_run; this dependency carries its oracle tag. *)
 Theorem compile_sha256_bytes_mem_ok:
   compile_sha256_bytes ptr_op sa = (op,sb) /\
   eval_operand ptr_op s = SOME (n2w b) /\
@@ -336,15 +317,30 @@ Proof
   simp[builtinHashingTheory.compile_sha256_bytes_def, comp_bind_def,
        comp_ignore_bind_def, comp_return_def] >>
   rpt (pairarg_tac >> simp[]) >> disch_then (map_every assume_tac o CONJUNCTS) >>
-  rename1 `emit_op MLOAD [ptr_op] sa = (len_op,sl)` >>
-  rename1 `emit_op ADD [ptr_op; Lit 32w] sl = (data_op,sm)` >>
+  rename1 `emit_op ADD [ptr_op; Lit 32w] sa = (data_op,sl)` >>
+  rename1 `emit_op MLOAD [ptr_op] sl = (len_op,sm)` >>
   rename1 `compile_alloc_buffer 32 sm = (buf,sn)` >>
   rename1 `emit_void ASSERT _ _ = (u,sh)` >> Cases_on `u` >>
   qpat_x_assum `!base cap. _` (mk_asm "size") >>
-  drule_all hash_data_prefix_run >> strip_tac >>
-  rename1 `run_inst_seq (emitted_insts sa sm) s = OK prefix` >>
   `run_inst_seq_mem_ok (emitted_insts sa sm) s` by
-    (irule sha256_data_prefix_mem_ok >> metis_tac[]) >>
+    (qpat_assum `emit_op ADD [_; Lit 32w] sa = _`
+       (strip_assume_tac o MATCH_MP emitted_insts_emit_op) >>
+     qpat_assum `emit_op MLOAD [_] sl = _`
+       (strip_assume_tac o MATCH_MP emitted_insts_emit_op) >>
+     `emitted_insts sa sm = emitted_insts sa sl ++ emitted_insts sl sm` by
+       (irule emitted_insts_append >> simp[]) >>
+     qabbrev_tac `p = STRING #"%" (toString sa.cs_next_var)` >>
+     `step_inst_base (mk_inst sa.cs_next_id ADD [ptr_op; Lit 32w] [p]) s =
+      OK (update_var p (n2w b + 32w) s)` by
+       (irule emitHelperPropsTheory.step_ADD >> simp[eval_operand_def]) >>
+     `eval_operand ptr_op (update_var p (n2w b + 32w) s) = SOME (n2w b)` by
+       (Cases_on `ptr_op` >> gvs[Abbr `p`, eval_operand_def, lookup_var_update_var,
+         loweringStateRelDefsTheory.not_fresh_at_def]) >>
+     simp[run_inst_seq_mem_ok_cons, below_frontier_no_ranges] >>
+     simp[run_inst_seq_mem_ok_last, below_frontier_MLOAD, w2n_n2w,
+          arithmeticTheory.MOD_LESS, update_var_def, mk_inst_def]) >>
+  drule_all (SIMP_RULE bool_ss [] (Q.SPEC `T` hash_data_prefix_run)) >> strip_tac >>
+  rename1 `run_inst_seq (emitted_insts sa sm) s = OK prefix` >>
   `prefix.vs_allocas = s.vs_allocas /\
    prefix.vs_alloca_next = s.vs_alloca_next /\
    prefix.vs_memory = s.vs_memory` by
