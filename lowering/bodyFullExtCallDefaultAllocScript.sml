@@ -74,7 +74,8 @@ Proof
   `(ctx_has_dalloca ctx ==> allocas_below_fmp s)` by
     metis_tac[stmt_state_rel_allocas_below_fmp] >>
   drule_all (INST_TYPE [``:'b`` |-> ``:256``]
-    (SPEC_ALL alloc_buffer_origin_ptr_path_exact)) >>
+    (SPEC_ALL (REWRITE_RULE []
+      (Q.INST [`retaint` |-> `F`] alloc_buffer_origin_ptr_path_exact)))) >>
   disch_then (qspecl_then [`tn`, `explicit`, `PG`, `G`]
     (qx_choose_then `q` (qx_choose_then `w` (qx_choose_then `u`
       (qx_choose_then `Ga` (qx_choose_then `ta` strip_assume_tac)))))) >>

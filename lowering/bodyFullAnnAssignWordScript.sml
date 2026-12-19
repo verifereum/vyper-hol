@@ -348,7 +348,7 @@ Theorem annassign_word_full_runtime_preparation[local]:
   evaluate_type (get_tenv cx) (expr_type e) = SOME tyv /\
   cenv.ce_alloca_locals /\ FLOOKUP cenv.ce_vars id = NONE /\
   lookup_scopes id es.scopes = NONE /\ expr_body_pre_mods mods cenv' cx env e es /\
-  expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv' cx (expr_type e) e es /\
+  expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv' cx (expr_type e) e es /\
   gas_shadow_state sa shadow_sa /\ gas_shadow_context ctx shadow_ctx /\
   ctx_inst_ids_distinct ctx /\ gas_shadow_function func shadow_func /\
   MEM func ctx.ctx_functions /\ MEM shadow_func shadow_ctx.ctx_functions /\
@@ -513,7 +513,7 @@ Resume annassign_word_full_runtime_preparation[linked_rhs]:
     (drule annassign_admissible_rhs >> simp[]) >>
   qexistsl_tac [`w`, `t`, `Ga`, `tna`] >> simp[] >>
   conj_tac >- (qexists_tac `storage_trace_horizon es.storage_trace` >> simp[]) >>
-  qpat_x_assum `expr_sim_full _ _ _ _ _ _` mp_tac >>
+  qpat_x_assum `expr_sim_full F _ _ _ _ _ _` mp_tac >>
   rewrite_tac[expr_sim_full_def] >>
   disch_then (qspecl_then [`st0`,`a`,`b`,`shadow_a`,`shadow_b`,`op`,`t`,`Ga`,`tna`] mp_tac) >>
   (impl_tac >- (simp[] >> rpt conj_tac >> first_assum ACCEPT_TAC)) >>
@@ -709,7 +709,7 @@ Theorem annassign_word_full_execution_sep_kept:
   cenv.ce_alloca_locals /\ FLOOKUP cenv.ce_vars id = NONE /\
   lookup_scopes id es.scopes = NONE /\
   expr_sim_inv_mods mods cenv cx env es /\ expr_body_pre_mods mods cenv' cx env e es /\
-  expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv' cx (expr_type e) e es /\
+  expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv' cx (expr_type e) e es /\
   gas_shadow_state sa shadow_sa /\ gas_shadow_state sf shadow_sf /\
   gas_shadow_context ctx shadow_ctx /\ ctx_inst_ids_distinct ctx /\
   gas_shadow_function func shadow_func /\ MEM func ctx.ctx_functions /\
@@ -840,7 +840,7 @@ Theorem annassign_word_full_execution_sep:
   cenv.ce_alloca_locals /\ FLOOKUP cenv.ce_vars id = NONE /\
   lookup_scopes id es.scopes = NONE /\
   expr_sim_inv_mods mods cenv cx env es /\ expr_body_pre_mods mods cenv' cx env e es /\
-  expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv' cx (expr_type e) e es /\
+  expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv' cx (expr_type e) e es /\
   gas_shadow_state sa shadow_sa /\ gas_shadow_state sf shadow_sf /\
   gas_shadow_context ctx shadow_ctx /\ ctx_inst_ids_distinct ctx /\
   gas_shadow_function func shadow_func /\ MEM func ctx.ctx_functions /\

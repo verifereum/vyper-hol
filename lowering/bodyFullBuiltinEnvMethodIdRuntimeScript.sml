@@ -75,7 +75,7 @@ Theorem method_id_runtime_joint_outcome_from_suffix:
     expr_body_pre_mods mods cenv cx env (Builtin ann MethodId [e]) es /\
     method_id_literal e = NONE /\
     ann = BaseT (BytesT (if fixed then Fixed 4 else Dynamic 4)) /\
-    expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+    expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
       cenv cx (expr_type e) e es /\
     lower_value compile_expr cenv (expr_type e) e sa = (x,sm) /\
     lower_value compile_expr (gas_shadow_env T cenv) (expr_type e) (gas_shadow_expr e) shadow_sa = (x,ss) /\
@@ -163,7 +163,7 @@ Proof
           (qspecl_then [`ss`, `op`, `shadow_sb`] mp_tac o
            REWRITE_RULE [fragExecTheory.cs_appends_def]) >> simp[]) >>
      drule_all fragExecTheory.fn_has_code_split >> simp[]) >>
-  qpat_x_assum `expr_sim_full _ _ _ _ e es`
+  qpat_x_assum `expr_sim_full F _ _ _ _ e es`
     (mp_tac o REWRITE_RULE [expr_sim_full_def]) >>
   disch_then (qspecl_then [`st0`, `sa`, `sm`, `shadow_sa`, `ss`, `x`,
     `s0`, `G0`, `tn0`] mp_tac) >>
@@ -302,9 +302,9 @@ Theorem method_id_runtime_sim_full_from_suffix:
     body_const_cells_agree mods cx env es /\
     expr_body_pre_mods mods cenv cx env (Builtin ann MethodId [e]) es /\
     body_expr_full_ok_mods mods exps cx e /\ method_id_literal e = NONE ==>
-    expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+    expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
       cenv cx ty (Builtin ann MethodId [e]) es /\
-    expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+    expr_vv_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
       cenv cx ty (Builtin ann MethodId [e]) es
 Proof
   disch_tac >> rpt gen_tac >> strip_tac >>
@@ -320,7 +320,7 @@ Proof
        (mp_tac o MATCH_MP exprBodyPrePropsTheory.expr_body_pre_mods_well_typed) >>
      simp[cj 9 well_typed_expr_def] >>
      metis_tac[hash_builtin_types]) >>
-  `expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  `expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
      cenv cx (expr_type e) e es` by
     (qpat_x_assum `body_expr_full_ok_mods _ _ _ _` mp_tac >>
      simp[Once bodyFullPredsModsTheory.body_expr_full_ok_mods_def,

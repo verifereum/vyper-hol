@@ -11,7 +11,7 @@ Theorem raw_log_fixed_data_full:
       buf s1 sb ret_ty ty topics call_sa vv call_sb env es0.
     expr_body_pre_mods mods cenv cx env (Call ann RawLog es_call dflt) es0 /\
     MEM data es_call /\ expr_sim_inv_mods mods cenv cx env es /\
-    expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+    expr_sim_full bool$F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
       cenv cx (expr_type data) data es /\
     lower_value compile_expr cenv (expr_type data) data sd = (data_op,sm) /\
     lower_value compile_expr (gas_shadow_env T cenv) (expr_type data) (gas_shadow_expr data)

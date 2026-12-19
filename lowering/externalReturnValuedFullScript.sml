@@ -111,9 +111,9 @@ Theorem return_selected_valued_frag_full_core[local]:
   expr_sim_inv ce cx env es /\ stmt_exprs_ok ce (Return (SOME e)) /\
   IS_SOME (type_stmt env ret (Return (SOME e))) /\
   call_evaluation_safe cx (int_calls_expr e) /\
-  (!ty. expr_sim_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+  (!ty. expr_sim_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
           ce cx ty e es /\
-        expr_vv_sim_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+        expr_vv_sim_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
           ce cx ty e es) /\
   ce.ce_raw_return = lookup_raw_return_or_F (NONE:num option)
     tx.function_name External tops /\
@@ -172,7 +172,7 @@ Proof
   `!x sz. ce.ce_return_pc = SOME (PtrVar (Var x) sz) ==>
      not_fresh_at sa x` by simp[] >>
   qpat_x_assum `!ty. _` (qspec_then `ret` strip_assume_tac) >>
-  qpat_x_assum `expr_sim_full _ _ _ _ _ _` mp_tac >>
+  qpat_x_assum `expr_sim_full F _ _ _ _ _ _` mp_tac >>
   pure_rewrite_tac[expr_sim_full_def] >>
   disch_then (qspecl_then [`st0`, `sa`, `sm`, `shadow_sa`, `shadow_sm`,
                            `op`, `s0`, `G0`, `tn0`] mp_tac) >>
@@ -2669,9 +2669,9 @@ Theorem return_selected_valued_frag_full:
   expr_sim_inv ce cx env es /\ stmt_exprs_ok ce (Return (SOME e)) /\
   IS_SOME (type_stmt env ret (Return (SOME e))) /\
   call_evaluation_safe cx (int_calls_expr e) /\
-  (!ty. expr_sim_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+  (!ty. expr_sim_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
           ce cx ty e es /\
-        expr_vv_sim_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+        expr_vv_sim_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
           ce cx ty e es) /\
   ce.ce_raw_return = lookup_raw_return_or_F (NONE:num option)
     tx.function_name External tops /\
@@ -2724,9 +2724,9 @@ Theorem return_selected_valued_frag_full_nr:
   expr_sim_inv ce cx env es /\ stmt_exprs_ok ce (Return (SOME e)) /\
   IS_SOME (type_stmt env ret (Return (SOME e))) /\
   call_evaluation_safe cx (int_calls_expr e) /\
-  (!ty. expr_sim_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+  (!ty. expr_sim_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
           ce cx ty e es /\
-        expr_vv_sim_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+        expr_vv_sim_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
           ce cx ty e es) /\
   ce.ce_raw_return = lookup_raw_return_or_F (NONE:num option)
     tx.function_name External tops /\

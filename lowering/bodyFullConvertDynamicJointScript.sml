@@ -86,7 +86,7 @@ Theorem convert_dynamic_vv_sim_full:
   expr_body_pre_mods mods cenv cx env (TypeBuiltin ann Convert dst [e]) es /\
   body_expr_full_ok_mods mods exps cx e /\ is_bytestring_type (expr_type e) /\
   ~is_bytestring_type dst ==>
-  expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  expr_vv_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
     cenv cx ty (TypeBuiltin ann Convert dst [e]) es
 Proof
   strip_tac >>
@@ -128,9 +128,9 @@ Proof
   `fn_has_code sa sm func /\ fn_has_code shadow_sa shadow_sm shadow_func` by
     metis_tac[fragExecTheory.fn_has_code_split] >>
   `cenv_module_pins_mods mods cenv` by fs[bodyInvSplitTheory.contract_inv_def] >>
-  `expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  `expr_vv_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
      cenv cx (expr_type e) e es` by
-    (`expr_vv_sim_full_mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+    (`expr_vv_sim_full_mods F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
        cenv cx (expr_type e) e es` by
        (irule (cj 2 body_expr_full_ok_mods_simulations) >>
         qexistsl_tac [`env`,`exps`,`mods`,`cenv.ce_module`,`tops`] >> simp[]) >>

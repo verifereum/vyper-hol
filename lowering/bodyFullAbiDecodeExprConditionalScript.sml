@@ -130,8 +130,8 @@ Proof
 QED
 
 Theorem abi_decode_expr_sim_mods[local]:
-  expr_sim_full_mods (DF,lo,d,ctx,shadow_ctx,PG,fn,shadow_fn) ce cx ty e es <=>
-  expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,fn,shadow_fn) ce cx ty e es
+  expr_sim_full_mods F (DF,lo,d,ctx,shadow_ctx,PG,fn,shadow_fn) ce cx ty e es <=>
+  expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,fn,shadow_fn) ce cx ty e es
 Proof
   simp[expr_sim_full_mods_def, expr_sim_full_def, SF CONJ_ss]
 QED
@@ -142,7 +142,7 @@ Theorem abi_decode_operand_sim[local]:
   shadow_body_inv_mods mods exps ctx shadow_ctx /\
   body_const_cells_agree mods cx env es /\
   expr_body_pre_mods mods ce cx env e es ==>
-  expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,fn,shadow_fn) ce cx (expr_type e) e es
+  expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,fn,shadow_fn) ce cx (expr_type e) e es
 Proof
   rewrite_tac[GSYM abi_decode_expr_sim_mods] >>
   simp_tac bool_ss [Once bodyFullPredsModsTheory.body_expr_full_ok_mods_def] >>
@@ -169,14 +169,14 @@ Theorem abi_decode_singleton_vv_full[local]:
   expr_body_pre_mods mods ce cx env (TypeBuiltin ty (AbiDecode unwrap) ty [e]) es /\
   expr_type e = BaseT (BytesT (Dynamic n)) /\
   body_exprs_full_ok_mods mods exps cx [e] ==>
-  expr_vv_sim_full (DF,lo,delta,ctx,shadow_ctx,PG,func,shadow_func)
+  expr_vv_sim_full F (DF,lo,delta,ctx,shadow_ctx,PG,func,shadow_func)
     ce cx ty0 (TypeBuiltin ty (AbiDecode unwrap) ty [e]) es
 Proof
   disch_then (CONJUNCTS_THEN2 (mk_asm "guarded")
     (CONJUNCTS_THEN2 (mk_asm "selector") (map_every assume_tac o CONJUNCTS))) >>
   drule_then assume_tac abi_decode_operand_pre_mods >>
   drule_then assume_tac contract_inv_cenv_modules >>
-  `expr_sim_full (DF,lo,delta,ctx,shadow_ctx,PG,func,shadow_func)
+  `expr_sim_full F (DF,lo,delta,ctx,shadow_ctx,PG,func,shadow_func)
        ce cx (expr_type e) e es` by
     (irule abi_decode_operand_sim >>
      goal_assum (drule_at Any) >>
@@ -203,7 +203,7 @@ Proof
     (qpat_assum `gas_admissible (eval_expr _ (TypeBuiltin _ _ _ _)) _ _`
        (mp_tac o REWRITE_RULE [abi_decode_singleton_source]) >>
      disch_then (ACCEPT_TAC o MATCH_MP slice_gas_admissible_expr_head)) >>
-  qpat_x_assum `expr_sim_full _ _ _ _ e _`
+  qpat_x_assum `expr_sim_full F _ _ _ _ e _`
     (mp_tac o REWRITE_RULE [expr_sim_full_def]) >>
   disch_then (qspecl_then [`st0`,`sa`,`start`,`shadow_sa`,`shadow_start`,
     `data`,`s0`,`G0`,`tn0`] mp_tac) >>
@@ -382,9 +382,9 @@ Finalise abi_decode_singleton_vv_full[local]
 
 Theorem abi_decode_vv_sim_full_mods[local]:
   expr_type e = BaseT (BytesT (Dynamic n)) /\
-  expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,fn,shadow_fn)
+  expr_vv_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,fn,shadow_fn)
     ce cx cty (TypeBuiltin ty (AbiDecode unwrap) ty [e]) es ==>
-  expr_vv_sim_full_mods (DF,lo,d,ctx,shadow_ctx,PG,fn,shadow_fn)
+  expr_vv_sim_full_mods F (DF,lo,d,ctx,shadow_ctx,PG,fn,shadow_fn)
     ce cx cty (TypeBuiltin ty (AbiDecode unwrap) ty [e]) es
 Proof
   rewrite_tac[expr_vv_sim_full_mods_def, expr_vv_sim_full_def] >> strip_tac >>
@@ -417,7 +417,7 @@ Proof
      simp[vyperStateTheory.type_check_def,
           vyperContextTheory.type_builtin_args_length_ok_def,
           vyperStateTheory.assert_def, vyperStateTheory.return_def]) >>
-  `expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  `expr_vv_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
      cenv cx ty (TypeBuiltin typ (AbiDecode b) typ [e]) es'` by
     (irule abi_decode_singleton_vv_full >>
      conj_tac >- asm "guarded" ACCEPT_TAC >>

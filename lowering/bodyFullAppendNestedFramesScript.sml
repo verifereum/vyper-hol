@@ -359,7 +359,7 @@ Proof
     unitTransformDefs$dalloca_no_wrap i u` by
     (rpt strip_tac >> irule memSafeRunTheory.dalloca_no_wrap_non_dalloca >>
      `MEM i (emitted_insts st0 st3)` by simp[] >> fs[EVERY_MEM]) >>
-  drule_all run_inst_seq_abort_origin_ptr_uniform >> strip_tac >>
+  drule_all (Q.INST [`retaint` |-> `F`] run_inst_seq_abort_origin_ptr_uniform) >> strip_tac >>
   qexistsl_tac [`t`,`j`,`Gf`,`tf`] >> reverse conj_tac
   >- (asm_rewrite_tac[] >> rpt strip_tac >> metis_tac[]) >>
   rpt gen_tac >> first_x_assum irule >>

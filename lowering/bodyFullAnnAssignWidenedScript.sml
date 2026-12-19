@@ -160,7 +160,7 @@ Theorem annassign_widened_full_execution:
   (!sa ce r. declare_local old id typ sa = (ce,r) ==>
     (contract_inv mods exps ctx ce cx /\
      module_body_inv mods ce.ce_module tops ce cx) /\ expr_body_pre_mods mods ce cx env e es /\
-    expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+    expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
       ce cx (expr_type e) e es /\
     ~(lowered_value_type ce e = expr_type e \/
       is_bytestring_type (expr_type e) /\

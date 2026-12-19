@@ -286,7 +286,7 @@ Theorem annassign_memory_full_raw_rhs_from_entry:
     ghost_inv_at (DF H) lo d ce cx es Ga tna entry) /\
   ~entry.vs_halted /\ entry.vs_current_bb = a.cs_current_bb /\
   entry.vs_inst_idx = LENGTH a.cs_current_insts /\
-  expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) ce cx ty e es /\
+  expr_vv_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) ce cx ty e es /\
   FLOOKUP ce.ce_vars id = SOME (PtrVar (Var p) sz) /\
   lookup_scopes id es.scopes = NONE /\ not_fresh_at a p /\
   lookup_var p entry = SOME w /\ ptr_covers Ga tna p entry sz /\
@@ -357,7 +357,7 @@ Proof
     (`stmt_state_rel (storage_trace_horizon es.storage_trace) ctx func ce cx es entry` by
        metis_tac[vyperStorageFootprintTheory.storage_trace_domain_def] >>
      drule bodyFullHashKeccakFixedTheory.stmt_state_rel_allocas_below_fmp >> simp[]) >>
-  qpat_x_assum `expr_vv_sim_full _ _ _ _ _ _` mp_tac >>
+  qpat_x_assum `expr_vv_sim_full F _ _ _ _ _ _` mp_tac >>
   rewrite_tac[expr_vv_sim_full_def] >>
   disch_then (qspecl_then [`st0`,`a`,`b`,`shadow_a`,`shadow_b`,
     `vv`,`entry`,`Ga`,`tna`] mp_tac) >>
@@ -456,7 +456,7 @@ Theorem annassign_memory_full_physical_rhs_from_entry[local]:
     storage_trace_domain cx st0 es.storage_trace /\
     gas_admissible (eval_stmt cx (AnnAssign id typ e)) (stmt_res_ok lctx) es /\
     expr_body_pre_mods mods ce cx env e es /\
-    expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+    expr_vv_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
       ce cx (expr_type e) e es /\
     FLOOKUP ce.ce_vars id = SOME (PtrVar (Var p) sz) /\
     (!name. name <> id ==> FLOOKUP ce.ce_vars name = FLOOKUP old.ce_vars name) /\
@@ -609,7 +609,7 @@ Resume annassign_memory_full_physical_rhs_from_entry[split]:
     (`stmt_state_rel (storage_trace_horizon es.storage_trace) ctx func ce cx es entry` by
        metis_tac[vyperStorageFootprintTheory.storage_trace_domain_def] >>
      drule_then ACCEPT_TAC bodyFullHashKeccakFixedTheory.stmt_state_rel_allocas_below_fmp) >>
-  qpat_x_assum `expr_vv_sim_full _ _ _ _ _ _` mp_tac >>
+  qpat_x_assum `expr_vv_sim_full F _ _ _ _ _ _` mp_tac >>
   rewrite_tac[expr_vv_sim_full_def] >>
   disch_then (qspecl_then [`st0`,`a`,`sm`,`shadow_a`,`shadow_sm`,
     `vv`,`entry`,`Ga`,`tna`] mp_tac) >>
@@ -868,8 +868,8 @@ Theorem annassign_memory_full_execution:
   (!sa ce r ty. declare_local cenv id typ sa = (ce,r) ==>
     (contract_inv mods exps ctx ce cx /\
      module_body_inv mods ce.ce_module tops ce cx) /\ expr_body_pre_mods mods ce cx env e es /\
-    expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) ce cx ty e es /\
-    expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) ce cx ty e es) ==>
+    expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) ce cx ty e es /\
+    expr_vv_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) ce cx ty e es) ==>
   stmt_frag_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
     cx lctx RetQ cenv
     (bodyPtrDefs$stmts_accesses cenv.ce_modules [AnnAssign id typ e]) (stmt_env cenv lctx ret_ty (AnnAssign id typ e))
@@ -963,7 +963,7 @@ Resume annassign_memory_full_execution[empty]:
      qexistsl_tac [`env`, `typ`] >> simp[]) >>
   irule gasOutcomeFullZeroPrefixModsTheory.gas_outcome_full_mods_zero_prefix >>
   qexistsl_tac [`Ga`, `entry`, `tna`] >> simp[] >>
-  drule_at (Pat `expr_vv_sim_full _ _ _ _ _ _`)
+  drule_at (Pat `expr_vv_sim_full _ _ _ _ _ _ _`)
     annassign_memory_full_raw_rhs_from_entry >>
   disch_then (drule_at (Pat `alloca_frame _ _ _ _ _ _ _`)) >>
   disch_then (drule_at (Pat `ghost_kept_at _ _ _ _ _ _ _ _ _`)) >>
@@ -1142,7 +1142,7 @@ Resume annassign_memory_full_execution[ordinary]:
     (mp_then Any mp_tac th)) >>
   disch_then (fn th => qpat_assum `ghost_kept_at lo cenv es sa G0 tn0 s0 Ga tna`
     (mp_then Any mp_tac th)) >>
-  disch_then (fn th => qpat_assum `expr_vv_sim_full _ _ _ _ _ _`
+  disch_then (fn th => qpat_assum `expr_vv_sim_full F _ _ _ _ _ _`
     (mp_then Any mp_tac th)) >>
   disch_then (fn th => qpat_assum `expr_body_pre_mods mods cenv' cx env e es`
     (mp_then Any mp_tac th)) >>

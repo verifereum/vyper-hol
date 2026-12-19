@@ -1423,7 +1423,7 @@ Theorem pop_vv_full_of_target[local]:
     expr_body_pre_mods mods cenv cx env (Pop ann bt) es /\
     assign_target_place_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
       cenv cx env bt es ==>
-    expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+    expr_vv_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
       cenv cx ty (Pop ann bt) es
 Proof
   rpt gen_tac >> strip_tac >>
@@ -3918,7 +3918,7 @@ Proof
          simp[] >> qexistsl_tac [`exps`,`mods`,`tops`] >> simp[]) >>
      drule_all_then strip_assume_tac target_pre_of_pop_mods >>
      irule body_target_place_sim_full >> qexistsl_tac [`exps`,`mods`,`tops`] >> simp[]) >>
-  `expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  `expr_vv_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
      cenv cx ty (Pop v10 bt) es` by
     (irule pop_vv_full_of_target >> metis_tac[]) >>
   reverse conj_tac

@@ -186,14 +186,14 @@ Theorem subscript_nocopy_bind_full:
             cenv cx s0 tn0 t tn)
         (\H res ee gt r. expr_exit res r /\ halt_exit H cx ee res r /\
            (ctx_has_dalloca ctx ==> !s. r = Halt s ==> allocas_below_fmp s))) ==>
-    expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+    expr_vv_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
       cenv cx ty (Subscript ann e1 e2) es
 Proof
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
   drule_all_then strip_assume_tac linked_array_subscript_base_typed >>
   drule_all_then assume_tac linked_array_subscript_base_admissible >>
   (* Slot bases do not need a separate allocation bound. *)
-  `expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  `expr_vv_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
      cenv cx ty e1 es` by
     (Cases_on `array_slot_base cenv e1`
      >- (irule toplevel_slot_base_vv_full >>
@@ -234,7 +234,7 @@ Proof
     suspend "shadow_extends" >>
   `fn_has_code shadow_sa shadow_sm shadow_func` by
     (drule_all fn_has_code_split >> simp[]) >>
-  qpat_x_assum `expr_vv_sim_full _ _ _ _ e1 _`
+  qpat_x_assum `expr_vv_sim_full F _ _ _ _ e1 _`
     (mp_tac o REWRITE_RULE [expr_vv_sim_full_def]) >>
   disch_then (qspecl_then [`st0`, `sa`, `sm`, `shadow_sa`, `shadow_sm`,
                          `bvv`, `s0`, `G0`, `tn0`] mp_tac) >>
@@ -314,7 +314,7 @@ Resume subscript_nocopy_bind_full[after_base]:
      goal_assum (drule_at (Pat `eval_expr _ _ _ = _`)) >>
      goal_assum (drule_at (Pat `expr_body_pre_mods _ _ _ _ _ _`)) >> simp[]) >>
   `body_expr_full_ok_mods mods exps cx e2` by metis_tac[] >>
-  `expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx ty e2 mid` by
+  `expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx ty e2 mid` by
     (rewrite_tac[GSYM bodyFullPostsModsTheory.expr_sim_full_mods_widened] >>
      irule (cj 1 body_expr_full_ok_mods_simulations) >>
      qpat_assum `module_body_inv _ _ _ _ _` (irule_at Any) >>
@@ -353,7 +353,7 @@ Resume subscript_nocopy_bind_full[after_base]:
   `(!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sm x) /\
    (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sm x)` by
     metis_tac[freshWritesTheory.not_fresh_at_mono] >>
-  qpat_x_assum `expr_sim_full _ _ _ _ e2 _`
+  qpat_x_assum `expr_sim_full F _ _ _ _ e2 _`
     (mp_tac o REWRITE_RULE [expr_sim_full_def]) >>
   disch_then (qspecl_then [`st0`, `sm`, `st2`, `shadow_sm`, `shadow_st2`,
                          `iop`, `s`, `G1`, `tn1`] mp_tac) >>

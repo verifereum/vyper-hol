@@ -49,14 +49,14 @@ Theorem subscript_array_framed_memory_full:
       eval_expr cx e1 s <> (INL (PlaceR (StoragePlace tr slot vt)),t)) /\
     (!tv. evaluate_type (get_tenv cx) et = SOME tv ==> dynarray_free tv) /\
     (!ty st. vv_location (FST (compile_expr cenv ty e1 st)) = SOME LocMemory) ==>
-    expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+    expr_vv_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
       cenv cx ty (Subscript ann e1 e2) es
 Proof
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
   `~array_slot_base cenv e1` by
     metis_tac[exprSimTopLevelPropsTheory.array_slot_base_compile_location] >>
   drule_all_then assume_tac framed_memory_base_pre_mods >>
-  `expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  `expr_vv_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
     cenv cx ty e1 es` by
     (irule expr_vv_sim_full_mods_imp >>
      irule (cj 2 body_expr_full_ok_mods_simulations) >>
@@ -110,7 +110,7 @@ Proof
   `gas_admissible (eval_expr cx e1) expr_vv_res_ok es` by
     (irule bodyFullAssignAttrStorageSourceTheory.assign_attr_rhs_admissible_mods >>
      goal_assum (drule_at Any)) >>
-  qpat_x_assum `expr_vv_sim_full _ _ _ _ e1 _`
+  qpat_x_assum `expr_vv_sim_full F _ _ _ _ e1 _`
     (mp_tac o REWRITE_RULE [expr_vv_sim_full_def]) >>
   disch_then (qspecl_then [`st0`, `sa`, `sm`, `shadow_sa`, `shadow_sm`,
                           `bvv`, `s0`, `G0`, `tn0`] mp_tac) >>
@@ -170,7 +170,7 @@ Resume subscript_array_framed_memory_full[after_linked_base]:
     (irule exprSimSubscriptMapTheory.expr_subscript_pre_index_mods >>
      simp[] >> qexistsl [`ann`,`es`,`e1`] >> simp[]) >>
   `body_expr_full_ok_mods mods exps cx e2` by metis_tac[] >>
-  `expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx ty e2 mid` by
+  `expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx ty e2 mid` by
     (rewrite_tac[GSYM bodyFullPostsModsTheory.expr_sim_full_mods_widened] >>
      irule (cj 1 body_expr_full_ok_mods_simulations) >>
      qpat_assum `contract_inv _ _ _ _ _` (irule_at Any) >>
@@ -209,7 +209,7 @@ Resume subscript_array_framed_memory_full[after_linked_base]:
   `(!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sm x) /\
    (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sm x)` by
     metis_tac[freshWritesTheory.not_fresh_at_mono] >>
-  qpat_x_assum `expr_sim_full _ _ _ _ e2 _`
+  qpat_x_assum `expr_sim_full F _ _ _ _ e2 _`
     (mp_tac o REWRITE_RULE [expr_sim_full_def]) >>
   disch_then (qspecl_then [`st0`, `sm`, `st2`, `shadow_sm`, `shadow_st2`,
                           `iop`, `s`, `G1`, `tn1`] mp_tac) >>

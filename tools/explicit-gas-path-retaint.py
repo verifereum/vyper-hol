@@ -4,6 +4,7 @@
 import argparse
 import csv
 from dataclasses import dataclass, field
+import json
 from pathlib import Path
 import re
 import subprocess
@@ -127,7 +128,8 @@ def next_term(source: str, start: int) -> int:
 
 
 def applications(source: str, bare: list[int] | None = None,
-                 fragments: list[tuple[HolFragment, int]] | None = None) -> list[Application]:
+                 fragments: list[tuple[HolFragment, int]] | None = None,
+                 cone_modes: bool = False) -> list[Application]:
     # A stack alternates ML, HOL quotations or statements, and ML antiquotations.
     stack: list[HolFragment | int | None] = [None]
     declaration = None
@@ -189,7 +191,11 @@ def applications(source: str, bare: list[int] | None = None,
                 spelling = "retaint"
             else:
                 spelling = "bool$F" if local_binding or inherited_binding else "F"
-            uses.extend(Application(position, explicit, spelling) for position, explicit in frame.uses)
+            tactic_pattern = cone_modes and source[frame.start - 5:frame.start] == "Pat `"
+            for position, explicit in frame.uses:
+                argument = next_term(source, position)
+                tactic_mode = "_" if tactic_pattern and source[argument:argument + 2] == "_ " else spelling
+                uses.append(Application(position, explicit, tactic_mode))
         elif kind == "string":
             frame.skipped.append((token.start(), cursor, " "))
         elif kind == "anti" and token[0] == "^(":
@@ -200,7 +206,18 @@ def applications(source: str, bare: list[int] | None = None,
                 if bare is not None:
                     bare.append(cursor)
             else:
-                frame.uses.append((cursor, MODE.match(source, start) is not None))
+                mode_pattern = False
+                if source[start:start + 2] == "_ ":
+                    tactic_pattern = source[frame.start - 5:frame.start] == "Pat `"
+                    mode_pattern = (
+                        tactic_pattern and token[0] in {"inst_seq_ptr", "gas_origin_ptr_path"}
+                    )
+                    if cone_modes:
+                        mode_pattern |= token[0] in {"gas_origin_ptr_path", "gas_outcome_full_mods"}
+                        if tactic_pattern and token[0] in RANGE_RELATIONS[:4]:
+                            mode_pattern |= re.match(r"(?:_\s+){6}_(?![A-Za-z0-9_'])",
+                                                     source[start:]) is not None
+                frame.uses.append((cursor, mode_pattern or MODE.match(source, start) is not None))
     if len(stack) != 1:
         raise ValueError("unterminated HOL statement, quotation or antiquotation")
     return sorted(uses, key=lambda use: use.position)
@@ -222,23 +239,33 @@ expr_sim_full expr_vv_sim_full expr_sim_full_mods expr_vv_sim_full_mods
 frame_ret_ok_full_mods body_stmts_full_ok_mods body_for_full_ok_mods
 """.split()
 
+DISCIPLINE_RELATIONS = """
+frame_reachable frame_reachable_while ptr_discipline final_taint taint_within
+ghost_step ghost_block ghost_blocks ghost_run ptr_safe_step ptr_safe_block
+ptr_safe_blocks ptr_safe_run frames_ok ptr_point ptr_discipline_upto
+taint_within_upto ptr_discipline_rq_upto taint_within_rq_upto
+""".split()
+
 EDGE_USERS = set("""
 assignBasePtrBoundary bodyPtrBopAssert bodyPtrBopHashStep bodyPtrBopScalarProbe
 bodyPtrBytestringBuiltinsAllocation bodyPtrEnvBuiltinsHashStep
 bodyPtrEnvBuiltinsLen externalReturnRawJoint oracleCallStepPtr rawLogPtrInst
-reasonPrefixPtr
+reasonPrefixPtr entryChecksPassPtr bodyFullRawCallCallOrigin bodyPtrBytestringBuiltinsUintArithmetic
 """.split())
 
 ABORT_USERS = set("""
 appendStorageStaticPtr augAssignFullScalarAbort bodyFullAbiDecodePath
 bodyFullConvertBytesWordSuffix bodyFullSubscriptArrayCodeBounds
-calldataBytesRejectOrigin calldataCountGuardRejectOrigin
+calldataBytesRejectOrigin calldataCountGuardRejectOrigin bodyFullExtract32Suffix
+bodyFullAppendNestedFrames bodyFullConvertCastOrigin bodyFullConvertSignedClamp
 """.split())
 
 REACH_USERS = set("""
 frameJointTransition lowerDloadPtrAllocTransport lowerDloadPtrJointNext
 lowerDloadReachableDiscipline lowerDloadSafetyAdvance o1ContractSimplifyCfgSrcFrame
-o1FrameLockstep reachableFnSim
+o1FrameLockstep reachableFnSim lowerDloadSafetyAllocation lowerDloadPtrExpansionNext
+lowerDloadPtrTerminal ptrDisciplineAgree fmpStageCoverNormalize fmpStageCoverPointRetpc
+fmpStageCoverPointAlloc fmpStageBlockSim concretizeLayoutStageSimulation
 """.split())
 
 
@@ -257,6 +284,24 @@ def range_proofs(theory: str, source: str) -> str:
         name = "run_inst_seq_abort_origin_ptr_uniform"
         instance = f"(Q.INST [`retaint` |-> `F`] {name})"
         source = re.sub(rf"(?<!`F`\] ){name}\b", instance, source)
+    if theory in {"bodyFullBopWordAbort", "bodyPtrBopScalarOutcome"}:
+        name = "run_inst_seq_origin_ptr_abort_lift"
+        source = source.replace(f"drule_all {name}", f"drule_all (Q.INST [`retaint` |-> `F`] {name})")
+    if theory in {"bodyFullRawCallFailure", "bodyFullExtendSlotsPayload"}:
+        name = "ghost_step_non_invoke"
+        source = re.sub(rf"(?<!`F`\] ){name}\b", specialize(name), source)
+    if theory == "groupedSelectorStep":
+        source = source.replace(
+            "`w` |-> `v`, `iid` |-> `id'`, `bb` |-> `bb`] jnz_origin_ptr_path",
+            "`w` |-> `v`, `iid` |-> `id'`, `bb` |-> `bb`, `retaint` |-> `F`] jnz_origin_ptr_path",
+        )
+    if theory == "bodyFullExtendBounds" and "REWRITE_RULE [mode_step_taint_false]" not in source:
+        source = source.replace(
+            "(Q.INST [`retaint` |-> `F`] typed_copy_origin_ptr_emit_op_path))",
+            "(REWRITE_RULE [mode_step_taint_false]\n"
+            "      (Q.INST [`retaint` |-> `F`] typed_copy_origin_ptr_emit_op_path)))",
+            1,
+        )
     if theory in REACH_USERS:
         source = re.sub(
             r"(?<=irule )frame_reachable(?:_while)?_next\b|"
@@ -318,26 +363,47 @@ def range_targets(root: Path, stops: Path) -> list[str]:
     return paths
 
 
+def matching_files(root: Path, relations: list[str]) -> set[str]:
+    pattern = rf"(^|[^{IDENTIFIER}])({'|'.join(relations)})([^{IDENTIFIER}]|$)"
+    grep = subprocess.run(
+        ["git", "grep", "-zlE", pattern, "--", "*.sml"],
+        cwd=root, stdout=subprocess.PIPE, check=False,
+    )
+    if grep.returncode not in (0, 1):
+        grep.check_returncode()
+    return set(filter(None, grep.stdout.decode().split("\0")))
+
+
+def cone_targets(root: Path, plan: Path, relations: list[str]) -> list[str]:
+    nodes = json.loads(plan.read_text())["nodes"]
+    sources = {source["path"] for node in nodes for source in node["sources"]}
+    return sorted(sources & matching_files(root, relations))
+
+
 def main() -> None:
     global HOL
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("worktree", type=Path)
     parser.add_argument("--range-stops", type=Path)
+    parser.add_argument("--cone-plan", type=Path)
+    parser.add_argument("--dry-run", action="store_true")
     arguments = parser.parse_args()
     root = arguments.worktree.resolve()
-    if arguments.range_stops is not None:
-        relations = rf"(?<!{NAME})(?:{'|'.join(RANGE_RELATIONS)})(?!{NAME})"
-        HOL = re.compile(HOL.pattern.replace(RELATION, relations), re.MULTILINE)
-        paths = range_targets(root, arguments.range_stops)
+    proof_targets = (
+        set(range_targets(root, arguments.range_stops))
+        if arguments.range_stops is not None else set()
+    )
+    if arguments.cone_plan is not None:
+        names = RELATIONS + RANGE_RELATIONS + DISCIPLINE_RELATIONS
+        paths = cone_targets(root, arguments.cone_plan, names)
+    elif arguments.range_stops is not None:
+        names = RANGE_RELATIONS
+        paths = sorted(proof_targets)
     else:
-        pattern = rf"(^|[^{IDENTIFIER}])({'|'.join(RELATIONS)})([^{IDENTIFIER}]|$)"
-        grep = subprocess.run(
-            ["git", "grep", "-zlE", pattern, "--", "*.sml"],
-            cwd=root, stdout=subprocess.PIPE, check=False,
-        )
-        if grep.returncode not in (0, 1):
-            grep.check_returncode()
-        paths = grep.stdout.decode().split("\0")
+        names = RELATIONS
+        paths = sorted(matching_files(root, names))
+    relation_pattern = rf"(?<!{NAME})(?:{'|'.join(names)})(?!{NAME})"
+    HOL = re.compile(HOL.pattern.replace(RELATION, relation_pattern), re.MULTILINE)
 
     application_count = 0
     inserted_count = 0
@@ -347,20 +413,29 @@ def main() -> None:
         path = root / filename
         source = path.read_bytes().decode()
         try:
-            uses = applications(source)
+            uses = applications(source, cone_modes=arguments.cone_plan is not None)
             missing = [use for use in uses if not use.explicit]
             result = rewrite(source, missing)
-            checked = applications(result)
+            checked = applications(result, cone_modes=arguments.cone_plan is not None)
             if len(checked) != len(uses) or any(not use.explicit for use in checked):
                 raise ValueError("rewrite did not preserve and thread all applications")
         except ValueError as error:
             raise SystemExit(f"{filename}: {error}") from error
-        if arguments.range_stops is not None:
+        if filename in proof_targets:
             repaired = range_proofs(path.stem.removesuffix("Script"), result)
             proof_files += repaired != result
             result = repaired
         if result != source:
-            path.write_bytes(result.encode())
+            if not arguments.dry_run:
+                path.write_bytes(result.encode())
+            if arguments.cone_plan is not None:
+                print(f"{filename}\t{len(missing)}")
+                if arguments.dry_run:
+                    for use in missing:
+                        line = source.count("\n", 0, use.position) + 1
+                        row_end = source.find("\n", use.position)
+                        snippet = source[max(0, use.position - 40):row_end]
+                        print(f"  {line}: {snippet!r}")
             changed_files += 1
             for use in missing:
                 if use.spelling == "bool$F":

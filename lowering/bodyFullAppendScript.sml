@@ -4160,7 +4160,7 @@ Theorem body_append_local_nonword_frag_full:
   ~supported_stmt_expr_exists (unallocated_bare_global_root cenv env)
     (Append (NameTarget id) e) /\
   call_evaluation_safe cx (int_calls_stmt (Append (NameTarget id) e)) /\
-  frame_ret_ok_full_mods mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx RetQ cenv ret_ty ==>
+  frame_ret_ok_full_mods F mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx RetQ cenv ret_ty ==>
   stmt_frag_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
     cx lctx RetQ cenv
     (bodyPtrDefs$stmts_accesses cenv.ce_modules [Append (NameTarget id) e]) (stmt_env cenv lctx ret_ty (Append (NameTarget id) e))
@@ -4297,16 +4297,16 @@ Resume body_append_local_nonword_frag_full[rhs_setup]:
   `gas_admissible (bind (eval_expr cx e) (read_result cx)) expr_res_ok mid` by
     (irule bodyFullBopOperandEntryTheory.expr_body_pre_mods_value_admissible >>
      goal_assum (drule_at Any)) >>
-  `expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx elem e mid` by
+  `expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx elem e mid` by
     (qpat_assum `body_expr_full_ok_mods _ _ _ _`
        (strip_assume_tac o ONCE_REWRITE_RULE [bodyFullPredsModsTheory.body_expr_full_ok_mods_def]) >>
      qpat_x_assum `!DF lo d PG src tops ctx shadow_ctx func shadow_func cenv env ty es.
-       _ ==> expr_sim_full_mods _ _ _ _ _ _ /\ _`
+       _ ==> expr_sim_full_mods F _ _ _ _ _ _ /\ _`
        (qspecl_then [`DF`,`lo`,`d`,`PG`,`cenv.ce_module`,`tops`,`ctx`,`shadow_ctx`,
                      `func`,`shadow_func`,`cenv`,`env`,`elem`,`mid`] mp_tac) >>
      simp[bodyFullPostsModsTheory.expr_sim_full_mods_widened,
        exprSimAbiDecodeComposeTheory.abi_decode_pre_mods_gas_obs, body_const_cells_agree_state_updates]) >>
-  qpat_x_assum `expr_sim_full _ _ _ _ _ _` mp_tac >>
+  qpat_x_assum `expr_sim_full F _ _ _ _ _ _` mp_tac >>
   rewrite_tac[expr_sim_full_def] >>
   disch_then (qspecl_then [`st0`,`sa`,`sm`,`shadow_sa`,`shadow_sm`,`vop`,`s0`,`G0`,`tn0`] mp_tac) >>
   (impl_tac >- (
@@ -6014,7 +6014,7 @@ Theorem append_reference_index_ready[local]:
   shadow_body_inv_mods mods exps ctx shadow_ctx /\
   eval_target_reference cx bt (es with gas_obs := gs0) = (INL (pv,src),mid) ==>
   expr_sim_inv_mods mods cenv cx env mid /\
-  expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx (expr_type e) e mid
+  expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx (expr_type e) e mid
 Proof
   strip_tac >> drule append_eval_reference_project >> strip_tac >>
   `expr_sim_inv_mods mods cenv cx env mid` by
@@ -6060,7 +6060,7 @@ Theorem append_reference_index_full[local]:
   ~t1.vs_halted /\ alloca_history func t1 /\ (ctx_has_dalloca ctx ==> allocas_below_fmp t1) /\
   s0.vs_alloca_next <= t1.vs_alloca_next /\
   t1.vs_current_bb = sm.cs_current_bb /\ t1.vs_inst_idx = LENGTH sm.cs_current_insts /\
-  expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx (expr_type e) e mid /\
+  expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx (expr_type e) e mid /\
   lower_value compile_expr cenv (expr_type e) e sm = (iop,sn) /\
   lower_value compile_expr (gas_shadow_env T cenv) (expr_type e) (gas_shadow_expr e) shadow_sm =
     (iop,shadow_sn) /\
@@ -6100,7 +6100,7 @@ Proof
       (drule_then strip_assume_tac) >>
      drule_at (Pat `return_buf_frame _ _ _ _`) bodyMemoryDefsTheory.return_buf_frame_frame >> disch_then irule >>
      fs[target_post_def]) >>
-  qpat_x_assum `expr_sim_full _ _ _ _ _ _` (irule o REWRITE_RULE [expr_sim_full_def]) >>
+  qpat_x_assum `expr_sim_full F _ _ _ _ _ _` (irule o REWRITE_RULE [expr_sim_full_def]) >>
   simp[] >> rpt conj_tac
   >- metis_tac[local_ptrs_reserved_next_var]
   >- metis_tac[freshWritesTheory.not_fresh_at_mono]
@@ -7744,7 +7744,7 @@ Proof
     metis_tac[bodyFullIfExpReachTheory.body_inv_no_phi_mods] >>
   `eval_target_reference cx bt (es with gas_obs := gas_explicit marks s0.vs_gas_readings) =
       (INL (pv,src),mid)` by (irule append_reference_empty_gas_cut >> simp[]) >>
-  `expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx (expr_type e) e mid` by
+  `expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx (expr_type e) e mid` by
     (drule_all_then mp_tac append_reference_index_ready >> simp[]) >>
   drule_all_then assume_tac append_reference_index_full >>
   ho_match_mp_tac (BETA_RULE (Q.INST
@@ -10328,7 +10328,7 @@ Theorem body_append_nested_frag_full[local]:
          IS_SOME (FLOOKUP env.bare_global_assignable key) ==>
          IS_SOME (FLOOKUP cenv.ce_module_vars key)) /\
   call_evaluation_safe cx (int_calls_stmt (Append t e)) /\
-  frame_ret_ok_full_mods mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx RetQ cenv ret_ty ==>
+  frame_ret_ok_full_mods F mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx RetQ cenv ret_ty ==>
   stmt_frag_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
     cx lctx RetQ cenv
     (bodyPtrDefs$stmts_accesses cenv.ce_modules [Append t e]) (stmt_env cenv lctx ret_ty (Append t e))
@@ -10592,11 +10592,11 @@ Resume body_append_nested_frag_full[immutable_rhs]:
   `gas_admissible (bind (eval_expr cx e) (read_result cx)) expr_res_ok mid` by
     (irule bodyFullBopOperandEntryTheory.expr_body_pre_mods_value_admissible >>
      goal_assum (drule_at Any)) >>
-  `expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx elem e mid` by
+  `expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx elem e mid` by
     (qpat_assum `body_expr_full_ok_mods _ _ _ _`
        (strip_assume_tac o ONCE_REWRITE_RULE [bodyFullPredsModsTheory.body_expr_full_ok_mods_def]) >>
      qpat_x_assum `!DF lo d PG src tops ctx shadow_ctx func shadow_func cenv env ty es.
-       _ ==> expr_sim_full_mods _ _ _ _ _ _ /\ _`
+       _ ==> expr_sim_full_mods F _ _ _ _ _ _ /\ _`
        (qspecl_then [`DF`,`lo`,`d`,`PG`,`cenv.ce_module`,`tops`,`ctx`,`shadow_ctx`,
                      `func`,`shadow_func`,`cenv`,`env`,`elem`,`mid`] mp_tac) >>
      simp[bodyFullPostsModsTheory.expr_sim_full_mods_widened]) >>
@@ -10610,7 +10610,7 @@ Resume body_append_nested_frag_full[immutable_rhs]:
                   first_assum ACCEPT_TAC) >> strip_tac >>
      qpat_assum `imm_target_post H ctx func cenv cx es sa sp s0 mid _ _ _ _ _ target_state`
        (strip_assume_tac o REWRITE_RULE [bodyFullTargetDefsTheory.imm_target_post_def]) >> simp[]) >>
-  qpat_x_assum `expr_sim_full _ _ _ _ _ _` mp_tac >>
+  qpat_x_assum `expr_sim_full F _ _ _ _ _ _` mp_tac >>
   rewrite_tac[expr_sim_full_def] >>
   disch_then (qspecl_then [`st0`,`sp`,`sm`,`shadow_sp`,`shadow_sm`,`vop`,
     `target_state`,`Gm`,`tm`] mp_tac) >>
@@ -12374,11 +12374,11 @@ Resume body_append_nested_frag_full[linked_rhs]:
   `gas_admissible (bind (eval_expr cx e) (read_result cx)) expr_res_ok mid` by
     (irule bodyFullBopOperandEntryTheory.expr_body_pre_mods_value_admissible >>
      goal_assum (drule_at Any)) >>
-  `expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx elem e mid` by
+  `expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx elem e mid` by
     (qpat_assum `body_expr_full_ok_mods _ _ _ _`
        (strip_assume_tac o ONCE_REWRITE_RULE [bodyFullPredsModsTheory.body_expr_full_ok_mods_def]) >>
      qpat_x_assum `!DF lo d PG src tops ctx shadow_ctx func shadow_func cenv env ty es.
-       _ ==> expr_sim_full_mods _ _ _ _ _ _ /\ _`
+       _ ==> expr_sim_full_mods F _ _ _ _ _ _ /\ _`
        (qspecl_then [`DF`,`lo`,`d`,`PG`,`cenv.ce_module`,`tops`,`ctx`,`shadow_ctx`,
                      `func`,`shadow_func`,`cenv`,`env`,`elem`,`mid`] mp_tac) >>
      simp[bodyFullPostsModsTheory.expr_sim_full_mods_widened]) >>
@@ -12393,7 +12393,7 @@ Resume body_append_nested_frag_full[linked_rhs]:
        (qpat_assum `mid.storage_trace = _` (fn th => PURE_REWRITE_TAC[GSYM th]) >>
         first_assum ACCEPT_TAC)) >>
      strip_tac >> fs[loweringPostsTheory.target_post_def]) >>
-  qpat_x_assum `expr_sim_full _ _ _ _ _ _` mp_tac >>
+  qpat_x_assum `expr_sim_full F _ _ _ _ _ _` mp_tac >>
   rewrite_tac[expr_sim_full_def] >>
   disch_then (qspecl_then [`st0`,`sp`,`sm`,`shadow_sp`,`shadow_sm`,`vop`,
     `target_state`,`Gm`,`tm`] mp_tac) >>
@@ -13652,7 +13652,7 @@ Theorem body_append_storage_word_frag_full:
          IS_SOME (FLOOKUP env.bare_global_assignable key) ==>
          IS_SOME (FLOOKUP cenv.ce_module_vars key)) /\
   call_evaluation_safe cx (int_calls_stmt (Append (TopLevelNameTarget nid) e)) /\
-  frame_ret_ok_full_mods mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx RetQ cenv ret_ty ==>
+  frame_ret_ok_full_mods F mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx RetQ cenv ret_ty ==>
   stmt_frag_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
     cx lctx RetQ cenv
     (bodyPtrDefs$stmts_accesses cenv.ce_modules [Append (TopLevelNameTarget nid) e]) (stmt_env cenv lctx ret_ty (Append (TopLevelNameTarget nid) e))
@@ -13829,15 +13829,15 @@ QED
 Resume body_append_storage_word_frag_full[rhs_sim_mods]:
   `gas_admissible (bind (eval_expr cx e) (read_result cx)) expr_res_ok mid` by
     drule_then ACCEPT_TAC bodyFullBopOperandEntryTheory.expr_body_pre_mods_value_admissible >>
-  `expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx elem e mid` by
+  `expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx elem e mid` by
     (qpat_assum `body_expr_full_ok_mods _ _ _ _`
        (strip_assume_tac o ONCE_REWRITE_RULE [bodyFullPredsModsTheory.body_expr_full_ok_mods_def]) >>
      qpat_x_assum `!DF lo d PG src tops ctx shadow_ctx func shadow_func cenv env ty es.
-       _ ==> expr_sim_full_mods _ _ _ _ _ _ /\ _`
+       _ ==> expr_sim_full_mods F _ _ _ _ _ _ /\ _`
        (qspecl_then [`DF`,`lo`,`d`,`PG`,`cenv.ce_module`,`tops`,`ctx`,`shadow_ctx`,
                      `func`,`shadow_func`,`cenv`,`env`,`elem`,`mid`] mp_tac) >>
      simp[bodyFullPostsModsTheory.expr_sim_full_mods_widened]) >>
-  qpat_x_assum `expr_sim_full _ _ _ _ _ _` mp_tac >>
+  qpat_x_assum `expr_sim_full F _ _ _ _ _ _` mp_tac >>
   rewrite_tac[expr_sim_full_def] >>
   disch_then (qspecl_then [`st0`,`sa`,`sm`,`shadow_sa`,`shadow_sm`,`vop`,`s0`,`G0`,`tn0`] mp_tac) >>
   (impl_tac >- (simp[] >> first_assum ACCEPT_TAC)) >> strip_tac >>
@@ -14075,7 +14075,7 @@ Theorem body_append_storage_aggregate_frag_full[local]:
          IS_SOME (FLOOKUP env.bare_global_assignable key) ==>
          IS_SOME (FLOOKUP cenv.ce_module_vars key)) /\
   call_evaluation_safe cx (int_calls_stmt (Append (TopLevelNameTarget nid) e)) /\
-  frame_ret_ok_full_mods mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx RetQ cenv ret_ty ==>
+  frame_ret_ok_full_mods F mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx RetQ cenv ret_ty ==>
   stmt_frag_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
     cx lctx RetQ cenv
     (bodyPtrDefs$stmts_accesses cenv.ce_modules [Append (TopLevelNameTarget nid) e]) (stmt_env cenv lctx ret_ty (Append (TopLevelNameTarget nid) e))
@@ -14250,15 +14250,15 @@ Resume body_append_storage_aggregate_frag_full[rhs_code]:
   `gas_admissible (bind (eval_expr cx e) (read_result cx)) expr_res_ok mid` by
     (irule bodyFullBopOperandEntryTheory.expr_body_pre_mods_value_admissible >>
      goal_assum (drule_at Any)) >>
-  `expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx elem e mid` by
+  `expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx elem e mid` by
     (qpat_assum `body_expr_full_ok_mods _ _ _ _`
        (strip_assume_tac o ONCE_REWRITE_RULE [bodyFullPredsModsTheory.body_expr_full_ok_mods_def]) >>
      qpat_x_assum `!DF lo d PG src tops ctx shadow_ctx func shadow_func cenv env ty es.
-       _ ==> expr_sim_full_mods _ _ _ _ _ _ /\ _`
+       _ ==> expr_sim_full_mods F _ _ _ _ _ _ /\ _`
        (qspecl_then [`DF`,`lo`,`d`,`PG`,`cenv.ce_module`,`tops`,`ctx`,`shadow_ctx`,
                      `func`,`shadow_func`,`cenv`,`env`,`elem`,`mid`] mp_tac) >>
      simp[bodyFullPostsModsTheory.expr_sim_full_mods_widened]) >>
-  qpat_x_assum `expr_sim_full _ _ _ _ _ _` mp_tac >>
+  qpat_x_assum `expr_sim_full F _ _ _ _ _ _` mp_tac >>
   rewrite_tac[expr_sim_full_def] >>
   disch_then (qspecl_then [`st0`,`sa`,`sm`,`shadow_sa`,`shadow_sm`,`vop`,`s0`,`G0`,`tn0`] mp_tac) >>
   (impl_tac >- (simp[] >> first_assum ACCEPT_TAC)) >>

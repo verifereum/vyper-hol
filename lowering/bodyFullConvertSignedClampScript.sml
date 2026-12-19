@@ -186,7 +186,7 @@ Proof
        (gen_tac >> first_x_assum (qspecl_then [`D`,`s.vs_inst_idx`] mp_tac) >>
         simp[venomStateTheory.venom_state_component_equality]) >>
      `run_inst_seq (emitted_insts sa sb) s = Abort err u` by metis_tac[] >>
-     drule_all run_inst_seq_abort_origin_ptr_uniform >>
+     drule_all (Q.INST [`retaint` |-> `F`] run_inst_seq_abort_origin_ptr_uniform) >>
      disch_then (qx_choose_then `j` assume_tac) >>
      qexists `j` >> gen_tac >> first_x_assum irule >> simp[]) >>
   Cases_on `r` >> gvs[exec_result_map_def]

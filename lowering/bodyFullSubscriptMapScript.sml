@@ -175,15 +175,15 @@ fun mapping_index_sim_tac parent_res_ok =
   `bodyFullPredsMods$body_expr_full_ok_mods mods exps cx e2` by
     (qpat_assum `!s res t. _ ==> bodyFullPredsMods$body_expr_full_ok_mods _ _ _ _`
        drule >> simp[]) >>
-  `expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  `expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
       cenv cx (expr_type e2) e2 mid` by
-    (`bodyFullPostsMods$expr_sim_full_mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+    (`bodyFullPostsMods$expr_sim_full_mods F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
         cenv cx (expr_type e2) e2 mid` by
        (irule (cj 1 body_expr_full_ok_mods_simulations) >>
         metis_tac[]) >>
-     `bodyFullPostsMods$expr_sim_full_mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+     `bodyFullPostsMods$expr_sim_full_mods F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
         cenv cx (expr_type e2) e2 mid <=>
-      expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+      expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
         cenv cx (expr_type e2) e2 mid` by
        (irule bodySimFullMainWidenedFactsTheory.expr_sim_full_mods_wide >> metis_tac[]) >>
      metis_tac[]) >>
@@ -282,7 +282,7 @@ val mapping_run_index_tac =
      qpat_assum `gas_origin_ptr_path F _ (s0,G0,tn0) marks (OK s,G1,tn1)`
        (mp_then (Pos hd) mp_tac bodyFullIfExpReachTheory.gas_origin_ptr_path_dalloca_fmp_headroom) >>
      asm_rewrite_tac[]) >>
-  qpat_x_assum `expr_sim_full _ _ _ _ e2 _`
+  qpat_x_assum `expr_sim_full F _ _ _ _ e2 _`
     (mp_tac o REWRITE_RULE [expr_sim_full_def]) >>
   disch_then (qspecl_then [`st0`, `sm`, `sn`, `shadow_sm`, `shadow_sn`,
                           `key`, `s`, `G1`, `tn1`] mp_tac) >>
@@ -839,7 +839,7 @@ Theorem subscript_map_full:
     place_type cenv e1 = MapPT kt vt /\
     expr_map_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
       cenv cx ty e1 es ==>
-    expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+    expr_vv_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
       cenv cx ty (Subscript ann e1 e2) es
 Proof
   rpt gen_tac >> strip_tac >>

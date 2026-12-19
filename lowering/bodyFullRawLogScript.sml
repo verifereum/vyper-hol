@@ -57,7 +57,7 @@ Proof
   qx_genl_tac [`DF`,`lo`,`d`,`PG`,`src`,`tops`,`ctx`,`shadow_ctx`,`func`,
                `shadow_func`,`cenv`,`env`,`ty`,`start`] >> strip_tac >>
   `cenv.ce_module = src` by fs[bodyInvSplitTheory.module_body_inv_def] >>
-  `expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  `expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
      cenv cx ty (Call ann RawLog es dflt) start` by
     (irule raw_log_expr_sim_full >> simp[gas_shadow_stmt_lower_value_env] >>
      conj_tac

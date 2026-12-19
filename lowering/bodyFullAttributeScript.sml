@@ -30,9 +30,9 @@ val _ = Parse.hide "body";
 Theorem attribute_vv_sim_full:
   !DF lo d ctx shadow_ctx PG func shadow_func cenv cx env ty ann obj fld es.
     expr_body_pre_mods mods cenv cx env (Attribute ann obj fld) es /\
-    expr_vv_sim_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+    expr_vv_sim_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cenv cx ty obj es ==>
-    expr_vv_sim_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+    expr_vv_sim_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cenv cx ty (Attribute ann obj fld) es
 Proof
   rpt gen_tac >> strip_tac >> drule_then assume_tac attribute_pre_child_mods >>
@@ -62,7 +62,7 @@ Proof
     (drule_all fn_has_code_split >> simp[]) >>
   `gas_admissible (eval_expr cx obj) expr_vv_res_ok es` by
     (irule assign_attr_rhs_admissible_mods >> goal_assum (drule_at Any)) >>
-  qpat_x_assum `expr_vv_sim_full _ _ _ _ obj _`
+  qpat_x_assum `expr_vv_sim_full F _ _ _ _ obj _`
     (mp_tac o REWRITE_RULE [expr_vv_sim_full_def]) >>
   disch_then (qspecl_then [`st0`, `sa`, `sm`, `shadow_sa`, `shadow_sm`,
                           `bvv`, `s0`, `G0`, `tn0`] mp_tac) >>
@@ -604,14 +604,14 @@ Proof
   simp[Once bodyFullPredsModsTheory.body_expr_full_ok_mods_def] >>
   rpt gen_tac >> strip_tac >>
   drule_then assume_tac attribute_pre_child_mods >>
-  `expr_vv_sim_full_mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  `expr_vv_sim_full_mods F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
      cenv cx ty e es` by
     (qpat_assum `body_expr_full_ok_mods _ _ _ e`
        (strip_assume_tac o ONCE_REWRITE_RULE [bodyFullPredsModsTheory.body_expr_full_ok_mods_def]) >>
      metis_tac[]) >>
   `cenv_module_pins_mods mods cenv` by fs[contract_inv_def] >>
   drule_all expr_vv_sim_full_mods_wide >> strip_tac >>
-  `expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  `expr_vv_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
      cenv cx ty (Attribute v9 e id) es` by
     (irule attribute_vv_sim_full >> metis_tac[]) >>
   reverse conj_tac >- simp[] >>

@@ -69,7 +69,7 @@ Proof
        metis_tac[MEM_APPEND, MEM] >>
      irule dalloca_no_wrap_non_dalloca >>
      drule_all bop_word_scalar_memory_free >> fs[EVERY_MEM]) >>
-  drule_all run_inst_seq_origin_ptr_abort_lift >>
+  drule_all (Q.INST [`retaint` |-> `F`] run_inst_seq_origin_ptr_abort_lift) >>
   disch_then (qspecl_then [`explicit`, `PG`] strip_assume_tac) >>
   qexistsl_tac [`j`, `G'`, `tn'`] >> simp[] >> gen_tac >>
   irule gas_origin_ptr_path_from_no_dead >>

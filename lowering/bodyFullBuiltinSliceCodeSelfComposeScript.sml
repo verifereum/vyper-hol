@@ -132,8 +132,8 @@ Theorem slice_builtin_self_vv_full_from_tail:
     body_expr_full_ok_mods mods exps cx e /\ (contract_inv mods exps ctx cenv cx /\
      module_body_inv mods cenv.ce_module tops cenv cx) /\
     shadow_body_inv_mods mods exps ctx shadow_ctx  ==>
-    expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx ty e ee /\
-    expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx ty e ee) ==>
+    expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx ty e ee /\
+    expr_vv_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx ty e ee) ==>
   !DF lo d ctx shadow_ctx PG tops func shadow_func cenv env cx ty a n args es code_ty addr.
     (builtin_args_length_ok (Slice n) (LENGTH args) ==>
        case code_slice_source (Slice n) args of
@@ -149,7 +149,7 @@ Theorem slice_builtin_self_vv_full_from_tail:
     expr_body_pre_mods mods cenv cx env (Builtin a (Slice n) args) es /\
     code_slice_source (Slice n) args = SOME (code_ty,addr) /\
     is_self_code (Builtin code_ty (Acc Code) [addr]) ==>
-    expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+    expr_vv_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
       cenv cx ty (Builtin a (Slice n) args) es
 Proof
   disch_then (CONJUNCTS_THEN2 (mk_asm "tail_run") (mk_asm "child_run")) >>
@@ -161,7 +161,7 @@ Proof
     (drule expr_body_pre_mods_inv >> simp[]) >>
   `body_expr_full_ok_mods mods exps cx start` by
     fs[bodyFullPredsModsTheory.body_exprs_full_ok_mods_def] >>
-  `expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx ty start es` by
+  `expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx ty start es` by
     (asm "child_run" (irule o cj 1) >> simp[] >>
      conj_tac >- (qexists `tops` >> simp[]) >>
      qexistsl_tac [`a`, `addr`, `code_ty`, `env`, `es`, `len`, `n`, `start`] >> simp[]) >>
@@ -235,7 +235,7 @@ Proof
     (assume_tac o REWRITE_RULE [exprSimSliceSelfCodeTheory.slice_self_code_actions]) >>
   `gas_admissible (bind (eval_expr cx start) (read_result cx)) expr_res_ok es` by
     (irule slice_gas_admissible_expr_head >> goal_assum (drule_at Any)) >>
-  qpat_x_assum `expr_sim_full _ _ _ _ start _`
+  qpat_x_assum `expr_sim_full F _ _ _ _ start _`
     (mp_tac o REWRITE_RULE [expr_sim_full_def]) >>
   disch_then drule >> simp[] >>
   disch_then drule_all >> strip_tac >>
@@ -299,7 +299,7 @@ Proof
      qpat_assum `!tail. bind _ _ _ = _`
        (qspec_then `[]` (mp_tac o MATCH_MP vyperStatePreservationTheory.bind_split)) >>
      rpt (pop_assum kall_tac) >> simp[] >> metis_tac[]) >>
-  `expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  `expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
       cenv cx ty len mid` by
     (asm "child_run" (irule o cj 1) >> simp[] >>
      conj_tac >- (qexists `tops` >> simp[]) >>
@@ -356,7 +356,7 @@ Proof
          qpat_assum `!fn i v. frag_reachable ctx func s0 fn i v ==> _`
            (ACCEPT_TAC o MATCH_MP bodyFullIfExpReachTheory.gas_origin_ptr_path_dalloca_fmp_headroom o
             CONJ path o CONJ no_phi)))) >>
-  qpat_x_assum `expr_sim_full _ _ _ _ len _`
+  qpat_x_assum `expr_sim_full F _ _ _ _ len _`
     (mp_tac o REWRITE_RULE [expr_sim_full_def]) >>
   disch_then drule >> simp[] >>
   disch_then drule_all >> strip_tac >>

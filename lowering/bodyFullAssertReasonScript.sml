@@ -45,7 +45,7 @@ Theorem compile_assert_reason_frag_full_from_raise:
     ~supported_stmt_expr_exists (unallocated_bare_global_root cenv env)
       (Raise (RaiseReason e)) /\
     call_evaluation_safe cx (int_calls_stmt (Raise (RaiseReason e))) /\
-    frame_ret_ok_full_mods mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+    frame_ret_ok_full_mods F mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx RetQ cenv ret_ty ==>
     stmt_frag_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx lctx RetQ cenv
@@ -72,7 +72,7 @@ Theorem compile_assert_reason_frag_full_from_raise:
     ~supported_stmt_expr_exists (unallocated_bare_global_root cenv env)
       (Assert e (AssertReason se)) /\
     call_evaluation_safe cx (int_calls_stmt (Assert e (AssertReason se))) /\
-    frame_ret_ok_full_mods mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+    frame_ret_ok_full_mods F mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx RetQ cenv ret_ty ==>
     stmt_frag_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx lctx RetQ cenv
@@ -88,7 +88,7 @@ Proof
      fs[supportedStmtTraverseTheory.supported_stmt_expr_exists_def] >>
      first_assum ACCEPT_TAC) >>
   `expr_type e = BaseT BoolT` by fs[type_stmt_assert_reason] >>
-  `expr_sim_full_mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+  `expr_sim_full_mods F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
     cenv cx (BaseT BoolT) e es` by
     (qpat_x_assum `body_expr_full_ok_mods _ _ _ e` mp_tac >>
      simp[Once bodyFullPredsModsTheory.body_expr_full_ok_mods_def] >>
@@ -99,7 +99,7 @@ Proof
          `ctx`,`shadow_ctx`,`func`,`shadow_func`,`cenv`,`env`,`BaseT BoolT`,`es`] mp_tac) >>
      (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
      simp[] >> metis_tac[]) >>
-  `expr_sim_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+  `expr_sim_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
     cenv cx (BaseT BoolT) e es` by
     metis_tac[bodyFullPostsModsTheory.expr_sim_full_mods_widened] >>
   rewrite_tac[stmt_frag_full_def] >> rpt gen_tac >> strip_tac >>
@@ -109,7 +109,7 @@ Proof
     metis_tac[assert_reason_expr_admissible] >>
   `!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==>
     not_fresh_at sa x` by metis_tac[ret_pc_ok_def] >>
-  qpat_x_assum `expr_sim_full _ _ _ _ _ _` mp_tac >>
+  qpat_x_assum `expr_sim_full F _ _ _ _ _ _` mp_tac >>
   rewrite_tac[expr_sim_full_def] >>
   disch_then (qspecl_then [`st0`, `sa`, `s1`, `shadow_sa`, `t1`, `op`, `s0`,
     `G0`, `tn0`] mp_tac) >>
@@ -438,7 +438,7 @@ Theorem compile_assert_reason_frag_full:
     ~supported_stmt_expr_exists (unallocated_bare_global_root cenv env)
       (Assert e (AssertReason se)) /\
     call_evaluation_safe cx (int_calls_stmt (Assert e (AssertReason se))) /\
-    frame_ret_ok_full_mods mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+    frame_ret_ok_full_mods F mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx RetQ cenv ret_ty ==>
     stmt_frag_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx lctx RetQ cenv

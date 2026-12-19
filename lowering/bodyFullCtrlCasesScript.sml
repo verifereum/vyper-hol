@@ -126,7 +126,7 @@ Proof
     (strip_assume_tac o ONCE_REWRITE_RULE
       [bodyFullPredsModsTheory.body_expr_full_ok_mods_def]) >>
   qpat_x_assum `!DF lo d PG src tops ctx sc f sf ce en ty es.
-    _ ==> expr_sim_full_mods _ ce cx ty e es /\ _`
+    _ ==> expr_sim_full_mods F _ ce cx ty e es /\ _`
     (qspecl_then [`DF`,`lo`,`d`,`PG`,`src`,`tops`,`ctx`,`shadow_ctx`,
                   `func`,`shadow_func`,`cenv`,`env`,`BaseT BoolT`,`es`] mp_tac) >>
   simp[]
@@ -159,7 +159,7 @@ Proof
   qpat_x_assum `body_expr_full_ok_mods _ _ _ _`
     (strip_assume_tac o ONCE_REWRITE_RULE [body_expr_full_ok_mods_def]) >>
   qpat_x_assum `!DF lo d PG src tops ctx shadow_ctx func shadow_func cenv env ty es.
-    _ ==> expr_sim_full_mods _ _ _ _ _ _ /\ _`
+    _ ==> expr_sim_full_mods F _ _ _ _ _ _ /\ _`
     (qspecl_then [`DF`,`lo`,`d`,`PG`,`src`,`tops`,`ctx`,`shadow_ctx`,
                   `func`,`shadow_func`,`cenv`,`env`,`expr_type e`,`es`] mp_tac) >>
   simp[]
@@ -171,10 +171,10 @@ Theorem if_stmt_full_ok:
   !cx e ss1 ss2.
     (!s'' tv t s'3' x t'.
        eval_expr cx e s'' = (INL tv,t) /\ push_scope s'3' = (INL x,t') ==>
-       body_stmts_full_ok_mods mods exps cx ss1) /\
+       body_stmts_full_ok_mods F mods exps cx ss1) /\
     (!s'' tv t s'3' x t'.
        eval_expr cx e s'' = (INL tv,t) /\ push_scope s'3' = (INL x,t') ==>
-       body_stmts_full_ok_mods mods exps cx ss2) /\ body_expr_full_ok_mods mods exps cx e ==>
+       body_stmts_full_ok_mods F mods exps cx ss2) /\ body_expr_full_ok_mods mods exps cx e ==>
     body_stmt_full_ok_mods mods exps cx (If e ss1 ss2)
 Proof
   rpt gen_tac >> strip_tac >>
@@ -183,12 +183,12 @@ Proof
   rpt gen_tac >> strip_tac >>
   drule_all_then assume_tac if_stmt_condition_pre_mods >>
   `expr_type e = BaseT BoolT` by fs[Once type_stmt_def] >>
-  `expr_sim_full_mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+  `expr_sim_full_mods F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
      cenv cx (BaseT BoolT) e es` by
     (qpat_x_assum `body_expr_full_ok_mods _ _ _ _`
        (strip_assume_tac o ONCE_REWRITE_RULE [bodyFullPredsModsTheory.body_expr_full_ok_mods_def]) >>
      qpat_x_assum `!DF lo d PG src tops ctx sh fn sfn ce env ty st.
-       _ ==> expr_sim_full_mods _ ce cx ty e st /\ _` mp_tac >>
+       _ ==> expr_sim_full_mods F _ ce cx ty e st /\ _` mp_tac >>
      metis_tac[]) >>
   `MEM func ctx.ctx_functions ==>
     !bb. MEM bb func.fn_blocks ==> phi_prefix_length bb.bb_instructions = 0` by
@@ -211,7 +211,7 @@ Proof
   `?tv s1. eval_expr cx e (es with gas_obs := gs) = (INL tv, s1)` by
     (qpat_x_assum `bind (eval_expr _ _) _ _ = _` mp_tac >>
      simp[bind_def, AllCaseEqs()] >> metis_tac[]) >>
-  `body_stmts_full_ok_mods mods exps cx ss1 /\ body_stmts_full_ok_mods mods exps cx ss2` by
+  `body_stmts_full_ok_mods F mods exps cx ss1 /\ body_stmts_full_ok_mods F mods exps cx ss2` by
     (`push_scope es1 = (INL (), es1 with scopes := FEMPTY :: es1.scopes)` by
        simp[push_scope_def, return_def, evaluation_state_component_equality] >>
      metis_tac[]) >>
@@ -225,7 +225,7 @@ Proof
      irule body_const_cells_agree_expr_read >>
      goal_assum (drule_at (Pat `bind (eval_expr _ _) _ _ = _`)) >>
      fs[Once type_stmt_def]) >>
-  rpt (qpat_x_assum `body_stmts_full_ok_mods _ _ _ _`
+  rpt (qpat_x_assum `body_stmts_full_ok_mods F _ _ _ _`
          (strip_assume_tac o REWRITE_RULE [bodyFullPredsModsTheory.body_stmts_full_ok_mods_def])) >>
   `call_evaluation_safe cx (int_calls_stmts ss1) /\
    call_evaluation_safe cx (int_calls_stmts ss2)` by
@@ -254,9 +254,9 @@ QED
    head's typing and declaration give. *)
 Theorem stmts_cons_full_ok:
   !cx s ss.
-    (!s'' x t. eval_stmt cx s s'' = (INL x,t) ==> body_stmts_full_ok_mods mods exps cx ss) /\
+    (!s'' x t. eval_stmt cx s s'' = (INL x,t) ==> body_stmts_full_ok_mods F mods exps cx ss) /\
     body_stmt_full_ok_mods mods exps cx s ==>
-    body_stmts_full_ok_mods mods exps cx (s::ss)
+    body_stmts_full_ok_mods F mods exps cx (s::ss)
 Proof
   rpt gen_tac >> strip_tac >> simp[Once bodyFullPredsModsTheory.body_stmts_full_ok_mods_def] >>
   rpt gen_tac >> strip_tac >>
@@ -297,9 +297,9 @@ Proof
     (irule body_const_cells_agree_stmt >>
      goal_assum (drule_at (Pat `eval_stmt _ _ _ = _`)) >>
      goal_assum (drule_at (Pat `type_stmt _ _ _ = _`)) >> simp[]) >>
-  `frame_ret_ok_full_mods mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  `frame_ret_ok_full_mods F mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
      cx RetQ c ret_ty` by
-    (qpat_x_assum `frame_ret_ok_full_mods _ _ _ _ _ _` mp_tac >>
+    (qpat_x_assum `frame_ret_ok_full_mods F _ _ _ _ _ _` mp_tac >>
      rewrite_tac[bodyFullPostsModsTheory.frame_ret_ok_full_mods_def] >>
      rpt strip_tac >> first_x_assum irule >> simp[] >>
      metis_tac[same_frame_trans]) >>
@@ -310,7 +310,7 @@ Proof
     (simp[FUN_EQ_THM] >> Cases >> simp[unallocated_bare_global_root_def]) >>
   qpat_assum `contract_inv mods exps ctx c cx`
     (fn th => ONCE_REWRITE_TAC [MATCH_MP bodyInvCodePropsTheory.contract_inv_cenv_modules th]) >>
-  qpat_x_assum `!st t. _ ==> body_stmts_full_ok_mods _ _ _ _`
+  qpat_x_assum `!st t. _ ==> body_stmts_full_ok_mods F _ _ _ _`
     (drule_then (irule o REWRITE_RULE [bodyFullPredsModsTheory.body_stmts_full_ok_mods_def])) >>
   simp[] >> rpt conj_tac
   >- metis_tac[call_evaluation_safe_append_right]

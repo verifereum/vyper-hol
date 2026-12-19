@@ -10,7 +10,7 @@ Ancestors
   bodyPtrDefs
 
 Theorem modular_bind_read:
-  expr_sim_full (DF,lo,d,ctx,shctx,PG,func,shfunc) cenv cx ty e es /\
+  expr_sim_full F (DF,lo,d,ctx,shctx,PG,func,shfunc) cenv cx ty e es /\
   expr_sim_full_hypotheses (DF,lo,d,ctx,shctx,PG,func,shfunc)
     cenv cx ty e es (st0,sa,sb,sha,shb,x,s,G0,tn0) /\
   (!v. storage_trace_frame (next v : evaluation_state -> (value + exception) # evaluation_state)) /\
@@ -50,7 +50,7 @@ Proof
         (qspec_then `H` mp_tac) >> simp[])
   >- (simp[expr_sim_full_post_def] >> rpt gen_tac >> strip_tac >> simp[])
   >- (rpt gen_tac >> Cases_on `res` >> simp[expr_exit_def]) >>
-  qpat_x_assum `expr_sim_full _ _ _ _ _ _` mp_tac >>
+  qpat_x_assum `expr_sim_full F _ _ _ _ _ _` mp_tac >>
   simp[expr_sim_full_def, expr_sim_full_hypotheses_def, expr_sim_full_code_def,
        expr_sim_full_post_def, expr_sim_full_endpoint_def, FUN_EQ_THM,
        AC CONJ_ASSOC CONJ_COMM] >>

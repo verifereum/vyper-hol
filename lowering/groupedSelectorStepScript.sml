@@ -63,7 +63,7 @@ Proof
      (OK (jump_to lbl s1),G1,tn1)` by
     (rpt gen_tac >> mp_tac (Q.INST [`s` |-> `s1`, `G` |-> `G1`, `tn` |-> `tn1`,
        `cond` |-> `Var out`, `l1` |-> `yes`, `l2` |-> `no`,
-       `w` |-> `v`, `iid` |-> `id'`, `bb` |-> `bb`] jnz_origin_ptr_path) >>
+       `w` |-> `v`, `iid` |-> `id'`, `bb` |-> `bb`, `retaint` |-> `F`] jnz_origin_ptr_path) >>
      simp[Abbr `lbl`, Abbr `v`, bool_to_word_def]) >>
   `!D fuel. ptr_safe_blocks F D lo fuel ctx func PG
       (entry_prov func (jump_to lbl s1) G1)

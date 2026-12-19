@@ -30,7 +30,7 @@ Theorem calldata_slice_vv_sim_full:
     shadow_body_inv_mods mods exps ctx shadow_ctx /\
     body_const_cells_agree mods cx env es /\
     expr_body_pre_mods mods cenv cx env (Builtin ann (CalldataSlice n) args) es ==>
-    expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+    expr_vv_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
       cenv cx ty (Builtin ann (CalldataSlice n) args) es
 Proof
   rpt gen_tac >> strip_tac >>
@@ -90,7 +90,7 @@ Proof
   `lower_value compile_expr (gas_shadow_env T cenv) (BaseT (UintT 256))
      (gas_shadow_expr e) shadow_sa = (x,ss)` by
     (qpat_assum `expr_type e = _` (SUBST1_TAC o SYM) >> first_assum ACCEPT_TAC) >>
-  qpat_x_assum `expr_sim_full _ _ _ _ e es`
+  qpat_x_assum `expr_sim_full F _ _ _ _ e es`
     (mp_tac o REWRITE_RULE [expr_sim_full_def]) >>
   disch_then (qspecl_then [`st0`,`sa`,`sm`,`shadow_sa`,`ss`,`x`,`s0`,`G0`,`tn0`]
     mp_tac) >>
@@ -142,7 +142,7 @@ Proof
      qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> childQ H res mid G1 tn1 t /\ _`
        (qspec_then `H` mp_tac) >>
      (impl_tac >- first_assum ACCEPT_TAC) >> BETA_TAC >> strip_tac >> gvs[]) >>
-  qpat_x_assum `expr_vv_sim_full _ _ _ _ e es` kall_tac >>
+  qpat_x_assum `expr_vv_sim_full F _ _ _ _ e es` kall_tac >>
   qpat_x_assum `gas_outcome_full_mods F _ _ _ _ _ _ _ _` kall_tac >>
   `mid with gas_obs := [] = mid` by
     (qpat_assum `mid.gas_obs = []` (SUBST1_TAC o SYM) >> simp[]) >>
@@ -473,11 +473,11 @@ Theorem calldata_slice_expr_sim_full:
     shadow_body_inv_mods mods exps ctx shadow_ctx /\
     body_const_cells_agree mods cx env es /\
     expr_body_pre_mods mods cenv cx env (Builtin ann (CalldataSlice n) args) es ==>
-    expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+    expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
       cenv cx ty (Builtin ann (CalldataSlice n) args) es
 Proof
   rpt gen_tac >> strip_tac >>
-  `expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  `expr_vv_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
       cenv cx ty (Builtin ann (CalldataSlice n) args) es` by
     (irule calldata_slice_vv_sim_full >> simp[] >>
      qexistsl_tac [`env`,`exps`,`mods`,`tops`] >> simp[]) >>
@@ -515,7 +515,7 @@ Proof
   `evaluate_type (get_tenv cx) (post_value_type cenv slice) =
        SOME (BaseTV (BytesT (Dynamic m)))` by simp[] >>
   rewrite_tac[expr_sim_full_def] >> rpt gen_tac >> strip_tac >>
-  drule_at (Pat `expr_vv_sim_full _ _ _ _ _ _`) expr_sim_full_of_vv_with_unwrap_owner >>
+  drule_at (Pat `expr_vv_sim_full _ _ _ _ _ _ _`) expr_sim_full_of_vv_with_unwrap_owner >>
   disch_then (qspec_then `BaseTV (BytesT (Dynamic m))`
     (qspecl_then [`st0`,`sa`,`sb`,`shadow_sa`,`shadow_sb`,`op`,`s0`,`G0`,`tn0`] mp_tac)) >>
   (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >> strip_tac >>

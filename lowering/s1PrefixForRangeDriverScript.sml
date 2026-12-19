@@ -17,7 +17,12 @@ val _ = Parse.hide "body";
    Keep the remaining outer hypotheses and the invocation as in the full
    driver, using the named fragment precondition. *)
 local
-  val (args, rule) = strip_forall (concl compile_for_range_frag_full)
+  val weaker_statement =
+    Q.SPEC `F` compile_for_range_frag_full
+    |> PURE_ONCE_REWRITE_RULE [GSYM (CONJUNCT1 bodyFullPredsModsTheory.body_expr_full_ok_mods_def)]
+    |> PURE_ONCE_REWRITE_RULE [GSYM (CONJUNCT2 bodyFullPredsModsTheory.body_iterator_full_ok_mods_def)]
+    |> concl
+  val (args, rule) = strip_forall weaker_statement
   val (pre, full) = dest_imp rule
   val (head, actuals) = strip_comb full
   val _ = if same_const head ``stmt_frag_full`` then ()
@@ -27,11 +32,13 @@ local
       val (vars, conditional) = strip_forall clause
       val (ante, result) = dest_imp conditional
       val (pred, xs) = strip_comb result
-      val prefix =
-        if same_const pred ``body_for_full_ok_mods`` then ``body_for_prefix_ok``
-        else if same_const pred ``body_iterator_full_ok_mods`` then ``body_iterator_prefix_ok``
+      val (prefix, args) =
+        if same_const pred ``body_for_full_ok_mods`` then
+          (``body_for_prefix_ok``, List.drop (xs, 3))
+        else if same_const pred ``body_iterator_full_ok_mods`` then
+          (``body_iterator_prefix_ok``, List.drop (xs, 2))
         else raise Fail "Expected a guarded Range IH"
-    in list_mk_forall (vars, mk_imp (ante, list_mk_comb (prefix, List.drop (xs, 2)))) end
+    in list_mk_forall (vars, mk_imp (ante, list_mk_comb (prefix, args))) end
   val clauses = strip_conj pre
   val guards = List.take (List.drop (clauses, 4), 2)
   val [_,cfg,cx,lctx,retq,cenv,_,compiled,shadow,source,es] = actuals
@@ -41,7 +48,7 @@ local
   (* The prefix tree is single-module: fix the module list to [(NONE,tops)]. *)
   fun named name =
     case List.filter (fn v => #1 (dest_var v) = name)
-           (free_vars (concl compile_for_range_frag_full) @ args) of
+           (free_vars weaker_statement @ args) of
       [v] => v
     | _ => raise Fail ("Expected exactly one variable named " ^ name)
   val (mods, exps, tops) = (named "mods", named "exps", named "tops")
@@ -203,8 +210,8 @@ Proof
       (let val one = Q.INST [`mods` |-> `[(NONE,tops)]`, `exps` |-> `[]`] in
          rangeForDriverLib.range_driver_layout_tac
            (mp_tac (PURE_REWRITE_RULE [boolTheory.IMP_CLAUSES, boolTheory.AND_CLAUSES]
-             (Q.INST [`keep_ctor` |-> `F`] (one range_full_round_with_entry))) >>
-            impl_tac >- (conj_tac >- ACCEPT_TAC (one range_full_body_entry) >>
+             (Q.INST [`keep_ctor` |-> `F`, `retaint` |-> `F`] (one range_full_round_with_entry))) >>
+            impl_tac >- (conj_tac >- ACCEPT_TAC (Q.INST [`retaint` |-> `F`] (one range_full_body_entry)) >>
                          rpt conj_tac >> first_assum ACCEPT_TAC))
        end) >>
       range_driver_prefix_cons_tac >>
@@ -348,7 +355,7 @@ fun range_specialize_init_tac entry =
       `cx_tops cx`,`cx`,`st0`,`RetQ`,`cenv`,`env`,`es`,`sa`,`s0`,`G0`,`tn0`] @
       entry @ [`st`,`sb0`,`entry_lbl`,`cond_lbl`,`p`,`cv`,`ev`,
                `n`,`typ`,`tyv`,`n1`,`n2`,`sz`,`id`]) mp_tac
-    (Q.INST [`mods` |-> `[(NONE,tops)]`] range_full_init) >>
+    (Q.INST [`mods` |-> `[(NONE,tops)]`, `retaint` |-> `F`] range_full_init) >>
   simp[NoAsms, LET_THM];
 
 val range_abbrev_init_tac =
@@ -515,7 +522,8 @@ Resume range_frag_prefix_from_cons[checked_init]:
   rangeForDriverLib.range_computed_sub_reservations_tac >>
   rangeForDriverLib.range_computed_sub_returns_tac >>
   rangeForDriverLib.range_computed_sub_inputs_tac >>
-  rangeForDriverLib.range_computed_sub_tac range_computed_rounds_step >>
+  rangeForDriverLib.range_computed_sub_tac
+    (Q.INST [`retaint` |-> `F`] range_computed_rounds_step) >>
   rangeForDriverLib.range_computed_sub_frame_tac >>
   rangeForDriverLib.range_computed_sub_vars_tac >>
   rangeForDriverLib.range_computed_sub_rel_tac >>
@@ -523,8 +531,8 @@ Resume range_frag_prefix_from_cons[checked_init]:
   rangeForDriverLib.range_computed_sub_operands_tac >>
   rangeForDriverLib.range_computed_sub_anchor_tac >>
   rangeForDriverLib.range_computed_init_tac
-    (Q.INST [`mods` |-> `[(NONE,tops)]`] range_full_init) >>
-  rangeForDriverLib.range_computed_init_prefix_tac >>
+    (Q.INST [`mods` |-> `[(NONE,tops)]`, `retaint` |-> `F`] range_full_init) >>
+  rangeForDriverLib.range_computed_init_prefix_tac `F` >>
   rangeForDriverLib.range_computed_init_source_tac >>
   range_singleton_outcome_tac `init` >>
   drule_all_then (assume_tac o BETA_RULE)
@@ -558,8 +566,8 @@ QED
 
 val range_round_guards_tac =
   rangeForDriverLib.range_join_rounds_source_tac
-    `body_for_full_ok_mods [(NONE,tops)] [] cx tyv id body rs`
-    `!tenv s'' tyv t s'3' vs t' s'4' x t''. _ ==> body_for_full_ok_mods _ _ _ _ _ _ _` >>
+    `body_for_full_ok_mods F [(NONE,tops)] [] cx tyv id body rs`
+    `!tenv s'' tyv t s'3' vs t' s'4' x t''. _ ==> body_for_full_ok_mods F _ _ _ _ _ _ _` >>
   rangeForDriverLib.range_join_rounds_source_tac
     `body_for_prefix_ok cx tyv id body rs`
     `!tenv s'' tyv t s'3' vs t' s'4' x t''. _ ==> body_for_prefix_ok _ _ _ _ _`;

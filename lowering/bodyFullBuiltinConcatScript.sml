@@ -45,18 +45,18 @@ Theorem concat_sim_full:
     shadow_body_inv_mods mods exps ctx shadow_ctx /\
     body_const_cells_agree mods cx env es /\
     expr_body_pre_mods mods cenv cx env (Builtin a (Concat n) args) es ==>
-    expr_sim_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+    expr_sim_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cenv cx ty (Builtin a (Concat n) args) es /\
-    expr_vv_sim_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+    expr_vv_sim_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cenv cx ty (Builtin a (Concat n) args) es
 Proof
   rpt gen_tac >> strip_tac >>
-  `expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  `expr_vv_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
      cenv cx ty (Builtin a (Concat n) args) es` by suspend "vv" >>
   reverse conj_tac >- first_assum ACCEPT_TAC >>
   drule bodyFullBopRestWordSourceTheory.expr_body_pre_mods_type_evaluates >>
   simp[optionTheory.IS_SOME_EXISTS] >> disch_then (qx_choose_then `rty` assume_tac) >>
-  drule_at (Pat `expr_vv_sim_full _ _ _ _ _ _`)
+  drule_at (Pat `expr_vv_sim_full _ _ _ _ _ _ _`)
     (Q.INST [`rty` |-> `rty`] bodyFullOfVVTheory.expr_sim_full_of_vv_with_unwrap_owner) >>
   simp[] >> suspend "lower_value"
 QED

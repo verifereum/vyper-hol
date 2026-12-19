@@ -33,16 +33,16 @@ Theorem uint2str_builtin_sim_full:
     shadow_body_inv_mods mods exps ctx shadow_ctx /\
     body_const_cells_agree mods cx env es /\
     expr_body_pre_mods mods cenv cx env (Builtin ann (Uint2Str n) args) es ==>
-    expr_sim_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+    expr_sim_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cenv cx ty (Builtin ann (Uint2Str n) args) es /\
-    expr_vv_sim_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+    expr_vv_sim_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cenv cx ty (Builtin ann (Uint2Str n) args) es
 Proof
   rpt gen_tac >> strip_tac >>
   `well_typed_expr env (Builtin ann (Uint2Str n) args)` by
     metis_tac[exprBodyPrePropsTheory.expr_body_pre_mods_well_typed] >>
   drule uint2str_expr_types >> strip_tac >> gvs[] >>
-  `expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  `expr_vv_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
       cenv cx ty (Builtin (BaseT (StringT n)) (Uint2Str n) [e]) es` suffices_by
     (strip_tac >> simp[] >> irule expr_sim_full_of_vv >>
      `32 + 32 * word_size n < 2 ** 64` by
@@ -71,7 +71,7 @@ Proof
   `body_expr_full_ok_mods mods exps cx e` by
     (qpat_x_assum `builtin_args_length_ok _ _ ==> _` mp_tac >>
      simp[builtin_args_length_ok_def, bodyFullPredsModsTheory.body_exprs_full_ok_mods_def]) >>
-  `expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  `expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
     cenv cx ty e es` by
     (simp[GSYM bodyFullPostsModsTheory.expr_sim_full_mods_widened] >>
      qpat_x_assum `body_expr_full_ok_mods _ _ _ e` mp_tac >>
@@ -108,7 +108,7 @@ Proof
    fn_has_code shadow_sa ss shadow_func` by metis_tac[fn_has_code_split] >>
   `gas_admissible (bind (eval_expr cx e) (read_result cx)) expr_res_ok es` by
     metis_tac[bodyFullBopOperandEntryTheory.expr_body_pre_mods_value_admissible] >>
-  qpat_x_assum `expr_sim_full _ _ _ _ e es`
+  qpat_x_assum `expr_sim_full F _ _ _ _ e es`
     (mp_tac o REWRITE_RULE [expr_sim_full_def]) >>
   disch_then (qspecl_then [`st0`, `sa`, `sm`, `shadow_sa`, `ss`, `op`, `s0`, `G0`, `tn0`] mp_tac) >>
   (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >> disch_tac >>

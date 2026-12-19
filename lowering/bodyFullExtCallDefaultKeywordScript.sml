@@ -216,7 +216,7 @@ Resume extcall_operand_materialized_full[child]:
   `fn_has_code shadow_sa shadow_sm shadow_func` by
     (qspecl_then [`shadow_sa`,`shadow_sm`,`shadow_sb`,`shadow_func`] mp_tac
        fn_has_code_split >> fs[ci_mono_def]) >>
-  `expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  `expr_vv_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
       cenv cx (expr_type e) e es` by
     (`cenv_module_pins_mods mods cenv` by fs[bodyInvSplitTheory.contract_inv_def] >>
      drule_all bodySimFullMainWidenedFactsTheory.expr_vv_sim_full_mods_wide >>
@@ -227,7 +227,7 @@ Resume extcall_operand_materialized_full[child]:
   `gas_admissible (eval_expr cx e) expr_vv_res_ok es` by
     (irule forced_expr_admissible_raw >>
      drule expr_body_pre_mods_value_admissible >> simp[]) >>
-  qpat_x_assum `expr_vv_sim_full _ _ _ _ _ _`
+  qpat_x_assum `expr_vv_sim_full F _ _ _ _ _ _`
     (mp_tac o REWRITE_RULE [expr_vv_sim_full_def]) >>
   disch_then (qspecl_then
     [`st0`,`sa`,`sm`,`shadow_sa`,`shadow_sm`,`vv`,`s0`,`G0`,`tn0`] mp_tac) >>

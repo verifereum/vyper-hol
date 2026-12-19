@@ -114,7 +114,8 @@ Proof
   drule_all literal_alloc_buffer_run >> strip_tac >>
   qpat_assum `stmt_state_rel _ _ _ _ _ _ s`
     (assume_tac o MATCH_MP bodyFullHashKeccakFixedTheory.stmt_state_rel_allocas_below_fmp) >>
-  drule_all bodyFullAllocaFreshTheory.alloc_buffer_origin_ptr_path_with_raw_endpoint >>
+  drule_all (REWRITE_RULE [ptrDisciplineTheory.mode_step_taint_false]
+      (Q.INST [`retaint` |-> `F`] bodyFullAllocaFreshTheory.alloc_buffer_origin_ptr_path_with_raw_endpoint)) >>
   disch_then (qspecl_then [`tn`, `explicit`, `PG`, `G`]
     (qx_choosel_then [`dst`, `w'`, `z`, `Ga`, `tna`, `r`] strip_assume_tac)) >>
   `r = t` by

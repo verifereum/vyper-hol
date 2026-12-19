@@ -1660,12 +1660,12 @@ Theorem ifexp_vv_full_root_uniform:
   (!tvt. evaluate_type (get_tenv cx) t = SOME tvt /\ ~is_word_type t ==>
      type_memory_size tvt < 2 ** 64) /\
   evaluate_type (get_tenv cx) t = SOME rty /\
-  expr_sim_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func) cenv cx (BaseT BoolT) c es /\
+  expr_sim_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func) cenv cx (BaseT BoolT) c es /\
   (!gs v es1.
      bind (eval_expr cx c) (read_result cx) (es with gas_obs := gs) =
        (INL v,es1) ==>
-     expr_vv_sim_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func) cenv cx ty a es1 /\
-     expr_vv_sim_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func) cenv cx ty b es1 /\
+     expr_vv_sim_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func) cenv cx ty a es1 /\
+     expr_vv_sim_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func) cenv cx ty b es1 /\
      (!e gs' raw ee. (e = a \/ e = b) /\
        eval_expr cx e (es1 with gas_obs := gs') = (INL raw,ee) ==>
        eval_result_typed (env,cx,ee) raw (Type (expr_type e)) /\
@@ -1679,7 +1679,7 @@ Theorem ifexp_vv_full_root_uniform:
        value_has_type rty v' /\
        !ptv. evaluate_type (get_tenv cx) (post_value_type cenv e) = SOME ptv ==>
              value_has_type ptv v') ==>
-  expr_vv_sim_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func) cenv cx ty (IfExp t c a b) es
+  expr_vv_sim_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func) cenv cx ty (IfExp t c a b) es
 Proof
   strip_tac >> rewrite_tac[expr_vv_sim_full_def] >> rpt strip_tac >>
   `!ty' e. gas_shadow_compiles (compile_expr cenv ty' e)
@@ -1703,7 +1703,7 @@ Proof
      qexistsl [`cop`,`sc`,`shadow_sc`] >> simp[]) >>
   `gas_admissible (bind (eval_expr cx c) (read_result cx)) expr_res_ok es` by
     metis_tac[exprSimIfExpTheory.ifexp_root_condition_admissible] >>
-  qpat_x_assum `expr_sim_full _ _ _ _ c _`
+  qpat_x_assum `expr_sim_full F _ _ _ _ c _`
     (mp_tac o REWRITE_RULE [expr_sim_full_def]) >>
   disch_then (qspecl_then [`st0`,`sa`,`sc`,`shadow_sa`,`shadow_sc`,`cop`,`s0`,`G0`,`tn0`] mp_tac) >>
   (impl_tac >- (simp[] >> rpt conj_tac >> first_assum ACCEPT_TAC)) >> strip_tac >>
@@ -1778,10 +1778,10 @@ Resume ifexp_vv_full_root_uniform[condition_success]:
        fs[ptr_val_ok_def, is_word_type_def] >>
      drule_all ifexp_root_jnz_origin_path >> simp[]) >>
   `(!gs v es1. bind (eval_expr cx c) (read_result cx) (es with gas_obs := gs) =
-      (INL v,es1) ==> expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+      (INL v,es1) ==> expr_vv_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
         cenv cx ty (if sel then a else b) es1)` by
     (Cases_on `sel` >> simp[] >> metis_tac[]) >>
-  `expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  `expr_vv_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
         cenv cx ty (if sel then a else b) mid` by metis_tac[] >>
   `(!gs raw ee. eval_expr cx (if sel then a else b)
        (mid with gas_obs := gs) = (INL raw,ee) ==>
@@ -1877,7 +1877,7 @@ Resume ifexp_vv_full_root_uniform[selected_arm]:
   qpat_assum `compile_expr cenv ty (if sel then a else b) se = (av,sea)` (irule_at Any) >>
   qpat_assum `compile_expr _ _ (gas_shadow_expr _) shadow_se = _`
     (irule_at Any) >>
-  qpat_assum `expr_vv_sim_full _ _ _ _ (if sel then a else b) mid` (irule_at Any) >>
+  qpat_assum `expr_vv_sim_full F _ _ _ _ (if sel then a else b) mid` (irule_at Any) >>
   qexistsl [`sx`,`rty`,`aop`,`env`,`c`,`b`,`a`] >>
   `(!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at se x) /\
    (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at se x)` by

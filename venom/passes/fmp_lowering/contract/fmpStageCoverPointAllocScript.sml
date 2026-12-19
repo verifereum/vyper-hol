@@ -109,7 +109,7 @@ Proof
   `frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s) vs C stk PG
     (step_prov PG G inst s1) (step_taint inst s s1 tn) fn inst2
     (s1 with vs_inst_idx := SUC s.vs_inst_idx)` by
-    (irule frame_reachable_while_next >> simp[] >> metis_tac[]) >>
+    (irule (SIMP_RULE (srw_ss()) [] (Q.SPEC `F` frame_reachable_while_next)) >> simp[] >> metis_tac[]) >>
   `t1.vs_current_bb = t.vs_current_bb` by
     (qpat_assum `fmp_stage_rel _ _ _ _ _ _ F _ _ _ _ _ _ _ _ _`
        (mp_then Any mp_tac fmp_cov_frame_pos) >>

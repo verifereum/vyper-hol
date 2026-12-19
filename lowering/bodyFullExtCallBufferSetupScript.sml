@@ -201,7 +201,8 @@ Theorem extcall_request_buffer_setup:
 Proof
   strip_tac >>
   `ctx_has_dalloca ctx ==> allocas_below_fmp s` by metis_tac[] >>
-  drule_all (INST_TYPE [``:'b`` |-> ``:256``] (SPEC_ALL alloc_buffer_origin_ptr_path_exact)) >>
+  drule_all (INST_TYPE [``:'b`` |-> ``:256``] (SPEC_ALL (REWRITE_RULE []
+      (Q.INST [`retaint` |-> `F`] alloc_buffer_origin_ptr_path_exact)))) >>
   disch_then (qspecl_then [`tn`, `explicit`, `PG`, `G`]
     (qx_choose_then `q` (qx_choose_then `w` (qx_choose_then `u`
       (qx_choose_then `Gu` (qx_choose_then `tu` strip_assume_tac)))))) >>
@@ -281,7 +282,8 @@ Resume extcall_request_buffer_setup[tuple]:
     (qpat_assum `stmt_state_rel H0 ctx func cenv cx es v`
        (ACCEPT_TAC o MATCH_MP stmt_state_rel_allocas_below_fmp)) >>
   drule_all (Q.INST [`sa` |-> `sc`, `sb` |-> `sd`, `s` |-> `v`]
-    (INST_TYPE [``:'b`` |-> ``:256``] (SPEC_ALL alloc_buffer_origin_ptr_path_exact))) >>
+    (INST_TYPE [``:'b`` |-> ``:256``] (SPEC_ALL (REWRITE_RULE []
+      (Q.INST [`retaint` |-> `F`] alloc_buffer_origin_ptr_path_exact))))) >>
   disch_then (qspecl_then [`tv`, `explicit`, `PG`, `Gv`] strip_assume_tac) >>
   rename1 `lookup_var p tf = SOME z` >>
   `tf.vs_memory = v.vs_memory /\ tf.vs_halted = v.vs_halted /\

@@ -179,7 +179,7 @@ Proof
   `frame_reachable F vs0 C stk PG (step_prov PG G inst ss)
      (step_taint inst f.lf_src ss tn) f.lf_fn next
      (ss with vs_inst_idx := SUC f.lf_src.vs_inst_idx)` by
-    (irule frame_reachable_next >> drule ld_sync_source >>
+    (irule (SIMP_RULE (srw_ss()) [] (Q.SPEC `F` frame_reachable_next)) >> drule ld_sync_source >>
      simp[is_terminator_def] >> metis_tac[]) >>
   qpat_assum `ld_vars P A (f with <|lf_src := ss; lf_tgt := ts; lf_H := _; lf_tv := _|>)`
     (assume_tac o MATCH_MP
@@ -715,7 +715,7 @@ Proof
   `frame_reachable F vs0 C stk PG (step_prov PG G inst ss)
      (step_taint inst f.lf_src ss tn) f.lf_fn next sn` by
     (qpat_assum `sn = _` SUBST1_TAC >>
-     irule frame_reachable_next >> drule ld_sync_source >> strip_tac >>
+     irule (SIMP_RULE (srw_ss()) [] (Q.SPEC `F` frame_reachable_next)) >> drule ld_sync_source >> strip_tac >>
      gvs[is_terminator_def] >> qexists_tac `fuel` >> simp[]) >>
   `ld_vars P A' g` by
     (gvs[ld_vars_def] >> first_x_assum ACCEPT_TAC) >>

@@ -77,7 +77,7 @@ Proof
      `frame_reachable F vs C stk PG (step_prov PG G0 inst0 post)
        (step_taint inst0 s0 post tn0) fn inst2
        (post with vs_inst_idx := SUC s0.vs_inst_idx)` by
-       metis_tac[frame_reachable_next] >>
+       metis_tac[(SIMP_RULE (srw_ss()) [] (Q.SPEC `F` frame_reachable_next))] >>
      `~decode_stop G0 tn0 fn s0` by
        (mp_tac (Q.INST [`fn` |-> `fn`, `s` |-> `s0`, `inst` |-> `inst0`, `G` |-> `G0`,
                          `tn` |-> `tn0`] decodeStopReachTheory.decode_frame_window) >>
@@ -85,7 +85,7 @@ Proof
      `frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
        vs C stk PG (step_prov PG G0 inst0 post) (step_taint inst0 s0 post tn0) fn inst2
        (post with vs_inst_idx := SUC s0.vs_inst_idx)` by
-       (irule frame_reachable_while_next >> simp[] >> metis_tac[]) >>
+       (irule (SIMP_RULE (srw_ss()) [] (Q.SPEC `F` frame_reachable_while_next)) >> simp[] >> metis_tac[]) >>
      `~(post with vs_inst_idx := SUC s0.vs_inst_idx).vs_halted` by
        simp[Abbr `post`] >>
      `fmp_stage_rel D C' sm0 (w2n vs'.vs_initial_fmp)

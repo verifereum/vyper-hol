@@ -40,7 +40,7 @@ Proof
       first_x_assum drule_all >> strip_tac >>
       `step_inst fuel ctx inst s = step_inst fuel ctx' inst s`
         by metis_tac[ctx_agree_active_step] >>
-      simp[] >> irule frame_reachable_while_next >> metis_tac[])
+      simp[] >> irule (SIMP_RULE (srw_ss()) [] (Q.SPEC `F` frame_reachable_while_next)) >> metis_tac[])
   >- (rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
       first_x_assum drule_all >> strip_tac >>
       `step_inst fuel ctx inst s = step_inst fuel ctx' inst s`

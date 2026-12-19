@@ -247,9 +247,9 @@ Definition frame_ret_ok_full_pre_def:
       IS_SOME (type_stmt env ret_ty (Return eo)) /\
       call_evaluation_safe cx (int_calls_stmt (Return eo)) /\
       (!e ty. eo = SOME e ==>
-              expr_sim_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+              expr_sim_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
                 cenv' cx ty e es /\
-              expr_vv_sim_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+              expr_vv_sim_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
                 cenv' cx ty e es)
 End
 
@@ -347,7 +347,7 @@ Proof
 QED
 
 Theorem expr_sim_full_eq:
-  expr_sim_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+  expr_sim_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
     cenv cx ty e es <=>
     !st0 sa sb shadow_sa shadow_sb op s0 G0 tn0.
       expr_sim_full_pre (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
@@ -380,7 +380,7 @@ Proof
 QED
 
 Theorem expr_vv_sim_full_eq:
-  expr_vv_sim_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+  expr_vv_sim_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
     cenv cx ty e es <=>
     !st0 sa sb shadow_sa shadow_sb vv s0 G0 tn0.
       expr_vv_sim_full_pre (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)

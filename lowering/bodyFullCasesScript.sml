@@ -615,7 +615,7 @@ Theorem body_for_case_full:
        (INL tyv,t) /\ eval_iterator cx it s'3' = (INL (lsrc,vs),t') /\
        check (compatible_bound (Dynamic n) (LENGTH vs)) "For too long" s'4' =
        (INL x,t'') ==>
-       body_for_full_ok_mods mods exps cx tyv id body vs) /\
+       body_for_full_ok_mods F mods exps cx tyv id body vs) /\
     (!tenv s'' tyv t.
        tenv = get_tenv cx /\
        lift_option_type (evaluate_type tenv typ) "For evaluate_type" s'' =
@@ -673,7 +673,7 @@ Theorem body_intcall_case_full:
        ~MEM (src_id_opt,fn) cx.stk /\
        get_module_code cx src_id_opt = SOME ts /\
        lookup_callable_function cx.in_deploy fn ts = SOME (mut,nr,args,dflts,ret,ss) ==>
-       body_stmts_full_ok_mods mods exps (cx with stk updated_by CONS (src_id_opt,fn))
+       body_stmts_full_ok_mods F mods exps (cx with stk updated_by CONS (src_id_opt,fn))
          (subst_consts_stmts_mods (consts_env_mods mods) ss) /\
        body_exprs_full_ok_mods mods exps (cx with stk updated_by CONS (src_id_opt,fn))
          (DROP (LENGTH dflts - (LENGTH args - LENGTH es))
@@ -715,14 +715,14 @@ Proof
      drule (Q.ISPEC `body_exprs_full_ok_mods mods exps` intCallResultsPropsTheory.intcall_results_ih) >>
      disch_then drule_all >> simp[]) >>
   `~MEM (src_id_opt,fn) cx.stk ==>
-     body_stmts_full_ok_mods mods exps (cx with stk updated_by CONS (src_id_opt,fn))
+     body_stmts_full_ok_mods F mods exps (cx with stk updated_by CONS (src_id_opt,fn))
        (subst_consts_stmts_mods (consts_env_mods mods) ss) /\
      body_exprs_full_ok_mods mods exps (cx with stk updated_by CONS (src_id_opt,fn))
        (DROP (LENGTH dflts - (LENGTH args - LENGTH es))
          (subst_consts_exprs_mods (consts_env_mods mods) dflts))` by
     (strip_tac >>
      qpat_assum `!ts mut nr args dflts ret ss. _ ==>
-         body_stmts_full_ok_mods _ _ _ _ /\ body_exprs_full_ok_mods _ _ _ _`
+         body_stmts_full_ok_mods F _ _ _ _ /\ body_exprs_full_ok_mods _ _ _ _`
        (qspecl_then [`callee_tops`,`mut`,`nr`,`args`,`dflts`,`ret`,`ss`] mp_tac) >>
      simp[]) >>
   let
@@ -799,7 +799,7 @@ Proof
      `cenv`,`env`,`ty`,`es`] >> strip_tac >>
   `src = cenv.ce_module` by fs[bodyInvSplitTheory.module_body_inv_def] >>
   pop_assum SUBST_ALL_TAC >>
-  `expr_vv_sim_full (DF,lo,dframe,ctx,shadow_ctx,PG,func,shadow_func)
+  `expr_vv_sim_full F (DF,lo,dframe,ctx,shadow_ctx,PG,func,shadow_func)
      cenv cx ty (Call ann (RawCallTarget flags) args dflt) es` by
     (drule_all bodyFullRawCallTheory.raw_call_expr_vv_full >> simp[]) >>
   reverse conj_tac
@@ -834,7 +834,7 @@ Proof
      simp[vyperTypeExprSoundnessTheory.value_runtime_typed_def, vyperASTTheory.expr_type_def]) >>
   rewrite_tac[bodyFullPostsModsTheory.expr_sim_full_mods_widened, expr_sim_full_def] >>
   rpt strip_tac >>
-  drule_at (Pat `expr_vv_sim_full _ _ _ _ _ _`) bodyFullOfVVTheory.expr_sim_full_of_vv_with_unwrap_owner >>
+  drule_at (Pat `expr_vv_sim_full _ _ _ _ _ _ _`) bodyFullOfVVTheory.expr_sim_full_of_vv_with_unwrap_owner >>
   disch_then (qspec_then `rty`
     (qspecl_then [`st0`,`sa`,`sb`,`shadow_sa`,`shadow_sb`,`op`,`s0`,`G0`,`tn0`] mp_tac)) >>
   (impl_tac >-
@@ -889,7 +889,7 @@ Proof
     (irule return_some_expr_pre_main >>
      rpt (CHANGED_TAC (first_assum (irule_at Any))) >> first_assum ACCEPT_TAC) >>
   use_compile_env_accesses () >>
-  qpat_x_assum `frame_ret_ok_full_mods _ _ _ _ _ _`
+  qpat_x_assum `frame_ret_ok_full_mods F _ _ _ _ _ _`
     (qspecl_then [`cenv`,`env`,`lctx`,`SOME e`,`es`] mp_tac o
      REWRITE_RULE [bodyFullPostsModsTheory.frame_ret_ok_full_mods_def]) >>
   simp[same_frame_refl, gas_shadow_stmt_def] >> disch_then irule >>
@@ -962,7 +962,7 @@ Theorem selfdestruct_expr_full_from_interfaces:
     shadow_body_inv_mods mods exps ctx shadow_ctx /\
     body_const_cells_agree mods cx env es /\
     expr_body_pre_mods mods cenv cx env (Call ann SelfDestructTarget args dflt) es ==>
-    expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+    expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
       cenv cx ty (Call ann SelfDestructTarget args dflt) es
 Proof
   disch_then (mk_asm "source_contract") >>
@@ -971,12 +971,12 @@ Proof
   asm "source_contract" drule >> strip_tac >> gvs[] >>
   `expr_body_pre_mods mods cenv cx env e es` by
     (first_x_assum irule >> metis_tac[expr_body_pre_mods_inv]) >>
-  `expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  `expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
       cenv cx (expr_type e) e es` by
     (gvs[bodyFullPredsModsTheory.body_exprs_full_ok_mods_def] >>
-     `expr_sim_full_mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+     `expr_sim_full_mods F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
         cenv cx (expr_type e) e es /\
-      expr_vv_sim_full_mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+      expr_vv_sim_full_mods F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
         cenv cx (expr_type e) e es` suffices_by
        simp[bodyFullPostsModsTheory.expr_sim_full_mods_widened] >>
      qpat_x_assum `body_expr_full_ok_mods _ _ _ _`
@@ -1011,7 +1011,7 @@ Resume selfdestruct_expr_full_from_interfaces[compiler]:
     irule gasShadowCompileStmtHelpersTheory.gas_shadow_stmt_lower_value_env >>
   asm "layout_contract" drule_all >> strip_tac >>
   drule bodyFullBopOperandEntryTheory.expr_body_pre_mods_value_admissible >> strip_tac >>
-  qpat_x_assum `expr_sim_full _ _ _ _ e _` mp_tac >>
+  qpat_x_assum `expr_sim_full F _ _ _ _ e _` mp_tac >>
   rewrite_tac[expr_sim_full_def] >>
   disch_then (qspecl_then [`st0`, `sa`, `sm`, `shadow_sa`, `ssm`, `op'`,
     `s0`, `G0`, `tn0`] mp_tac) >>
@@ -1430,7 +1430,7 @@ Theorem selfdestruct_expr_full:
     shadow_body_inv_mods mods exps ctx shadow_ctx /\
     body_const_cells_agree mods cx env es /\
     expr_body_pre_mods mods cenv cx env (Call ann SelfDestructTarget args dflt) es ==>
-    expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+    expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
       cenv cx ty (Call ann SelfDestructTarget args dflt) es
 Proof
   mp_tac selfdestruct_expr_full_from_interfaces >>
@@ -1451,7 +1451,7 @@ Proof
   rpt gen_tac >> strip_tac >>
   `cenv.ce_module = src` by fs[bodyInvSplitTheory.module_body_inv_def] >> gvs[] >>
   rename1 `expr_body_pre_mods _ _ _ _ (Call ann SelfDestructTarget args dflt) est` >>
-  `expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  `expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
       cenv cx ty (Call ann SelfDestructTarget args dflt) est` by
     (mp_tac selfdestruct_expr_full_from_interfaces >>
      impl_tac >- (qspec_then `mods` ACCEPT_TAC selfdestruct_full_source_pre_mods) >>
@@ -1481,7 +1481,7 @@ QED
 (* The joint twin of body_stmts_cons_case_ptr_at (bodyPtrCtrlCases): bodyFullCtrlCases. *)
 
 Theorem body_stmts_nil_case_full:
-  !cx. body_stmts_full_ok_mods mods exps cx []
+  !cx. body_stmts_full_ok_mods F mods exps cx []
 Proof
   simp[bodyFullPredsModsTheory.body_stmts_full_ok_mods_def,
        bodyFullPostsModsTheory.stmt_frag_full_mods_widened] >>

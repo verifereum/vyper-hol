@@ -88,9 +88,9 @@ Theorem subscript_tuple_vv_sim_full_mods:
     expr_body_pre_mods mods cenv cx env (Subscript ann obj idx) es /\
     expr_type obj = TupleT tys /\ place_type cenv obj = ValPT (TupleT tys) /\
     post_value_type cenv obj = expr_type obj /\
-    expr_vv_sim_full_mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+    expr_vv_sim_full_mods F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
       cenv cx ty obj es ==>
-    expr_vv_sim_full_mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+    expr_vv_sim_full_mods F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
       cenv cx ty (Subscript ann obj idx) es
 Proof
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>

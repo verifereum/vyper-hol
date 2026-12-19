@@ -101,7 +101,7 @@ Theorem send_expr_sim_full:
     body_const_cells_agree mods cx env es /\
     expr_body_pre_mods mods cenv cx env (Call ann (Send has_gas) args dflt) es /\
     body_exprs_full_ok_mods mods exps cx args ==>
-    expr_sim_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+    expr_sim_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cenv cx ty (Call ann (Send has_gas) args dflt) es
 Proof
   rpt gen_tac >> strip_tac >>
@@ -314,7 +314,7 @@ Theorem send_expr_vv_sim_full:
     body_const_cells_agree mods cx env es /\
     expr_body_pre_mods mods cenv cx env (Call ann (Send has_gas) args dflt) es /\
     body_exprs_full_ok_mods mods exps cx args ==>
-    expr_vv_sim_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+    expr_vv_sim_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cenv cx ty (Call ann (Send has_gas) args dflt) es
 Proof
   rpt gen_tac >> strip_tac >>
@@ -327,7 +327,7 @@ Proof
   >- (gen_tac >>
       Cases_on `compile_expr cenv ty (Call NoneT (Send has_gas) args dflt) sa` >>
       drule compile_expr_send_stack >> simp[])
-  >~ [`expr_sim_full _ _ _ _ _ _`]
+  >~ [`expr_sim_full F _ _ _ _ _ _`]
   >- (irule send_expr_sim_full >> metis_tac[])
   >~ [`eval_expr _ _ _ = (INL _,_)`]
   >- metis_tac[eval_expr_send_value] >>

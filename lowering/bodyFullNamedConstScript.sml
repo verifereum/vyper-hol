@@ -149,8 +149,8 @@ QED
 
 Theorem named_const_vv_full[local]:
   well_typed_expr env (Builtin ann NamedConst [e]) /\
-  expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx ty e es ==>
-  expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  expr_vv_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx ty e es ==>
+  expr_vv_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
     cenv cx ty (Builtin ann NamedConst [e]) es
 Proof
   strip_tac >>
@@ -186,7 +186,7 @@ Proof
     (simp[NoAsms, Once gas_shadow_expr_def, gas_shadow_builtin_def] >>
      irule named_const_parent_compile >> fs[]) >>
   gvs[] >>
-  qpat_x_assum `expr_vv_sim_full _ _ _ _ e _`
+  qpat_x_assum `expr_vv_sim_full F _ _ _ _ e _`
     (mp_tac o REWRITE_RULE [expr_vv_sim_full_def]) >>
   disch_then (qspecl_then [`st0`,`sa`,`sb`,`shadow_sa`,`shadow_sb`,`raw`,`s0`,`G0`,`tn0`] mp_tac) >>
   (impl_tac >- (simp[] >> rpt conj_tac >> first_assum ACCEPT_TAC)) >>
@@ -225,13 +225,13 @@ Proof
     (irule bodyFullWordNotSourceTheory.expr_body_pre_mods_builtin_arg >>
      conj_tac >- metis_tac[expr_body_pre_mods_inv] >>
      qexistsl_tac [`ann`,`[e]`,`NamedConst`,`es`] >> simp[]) >>
-  `expr_sim_full_mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  `expr_sim_full_mods F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
       cenv cx ty e es /\
-   expr_vv_sim_full_mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+   expr_vv_sim_full_mods F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
       cenv cx ty e es` by
     (irule bodyFullExprModsProjectionTheory.body_expr_full_ok_mods_simulations >>
      qexistsl_tac [`env`,`exps`,`mods`,`src`,`tops`] >> simp[]) >>
-  `expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  `expr_vv_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
       cenv cx ty (Builtin ann NamedConst [e]) es` by
     (irule named_const_vv_full >> conj_tac
      >- (qexists_tac `env` >> simp[]) >>

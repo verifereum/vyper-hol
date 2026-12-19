@@ -71,9 +71,9 @@ Theorem method_id_literal_dynamic_sim_full_from_endpoint:
       ghost_kept_at lo cenv es sa G0 tn0 s0 G' tn') ==>
   !DF lo d ctx shadow_ctx PG func shadow_func cenv cx ty la l bs es.
     method_id_literal (Literal la l) = SOME bs ==>
-    expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx ty
+    expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx ty
       (Builtin (BaseT (BytesT (Dynamic 4))) MethodId [Literal la l]) es /\
-    expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx ty
+    expr_vv_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx ty
       (Builtin (BaseT (BytesT (Dynamic 4))) MethodId [Literal la l]) es
 Proof
   disch_then (mk_asm "endpoint" o SIMP_RULE (srw_ss())

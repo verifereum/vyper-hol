@@ -32,9 +32,9 @@ local
       val (static, result) = dest_imp rule
       val (layout_vars, pkg) = strip_exists result
     in (static_vars, static, layout_vars, pkg) end
-  val entry_statement = concl range_full_body_entry
+  val entry_statement = concl (Q.INST [`retaint` |-> `F`] range_full_body_entry)
   val (entry_static_vars, _, entry_layout_vars, entry) = boundary entry_statement
-  val (full_helpers, full_result) = dest_imp (concl (PURE_REWRITE_RULE [boolTheory.IMP_CLAUSES, boolTheory.AND_CLAUSES] (Q.INST [`keep_ctor` |-> `F`] range_full_round)))
+  val (full_helpers, full_result) = dest_imp (concl (PURE_REWRITE_RULE [boolTheory.IMP_CLAUSES, boolTheory.AND_CLAUSES] (Q.INST [`keep_ctor` |-> `F`, `retaint` |-> `F`] range_full_round)))
   val _ = require (List.exists (aconv entry_statement)
                     (strip_conj full_helpers)) "wrong full entry assumption"
   val (static_vars, static, layout_vars, full_pkg) = boundary full_result
@@ -79,7 +79,7 @@ local
   val _ = require (List.exists (aconv
     ``gas_admissible (eval_for ^cx ^tyv ^id ^body NONE (^a :: ^rs))
          (stmt_res_ok ^lctx) ^es``) (strip_conj cons_pre)) "wrong round guard"
-  val (_, [_,_,_,_,_,_,vs]) =
+  val (_, [_,_,_,_,_,_,_,vs]) =
     strip_comb (select (headed ``body_for_full_ok_mods``) (strip_conj geometry))
   (* The prefix tree is single-module: fix the module list to [(NONE,tops)]. *)
   val [mods, exps] = map (fn name => named name (free_vars entry_statement)) ["mods", "exps"]

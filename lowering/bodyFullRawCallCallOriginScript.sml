@@ -27,7 +27,7 @@ Proof
   PURE_REWRITE_TAC[gas_origin_ptr_edge_def] >> conj_tac
   >- (rewrite_tac[gas_origin_edge_def] >> conj_tac >- simp[] >>
       qexistsl_tac [`0`, `bb`, `i`, `OK u`] >> simp[gas_events_step_def]) >>
-  drule_all straight_line_ptr_edge >> simp[]
+  drule_all (SIMP_RULE (srw_ss()) [] (Q.INST [`retaint` |-> `F`] straight_line_ptr_edge)) >> simp[]
 QED
 
 Theorem raw_call_step_mem_safe_origin_full:

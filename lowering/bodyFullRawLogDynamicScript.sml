@@ -13,7 +13,7 @@ Ancestors
   bodyFullHashKeccakFixed[qualified,ignore_grammar]
 
 Theorem raw_log_dynamic_data_full:
-  expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  expr_sim_full bool$F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
     cenv cx (expr_type data) data es /\
   lower_value compile_expr cenv (expr_type data) data sa = (data_op,sm) /\
   lower_value compile_expr (gas_shadow_env T cenv) (expr_type data)
@@ -86,7 +86,7 @@ Theorem raw_log_dynamic_data_full:
     (\H res ee gt r. expr_exit res r /\ halt_exit H cx ee res r)
 Proof
   strip_tac >>
-  qpat_x_assum `expr_sim_full _ _ _ _ _ _`
+  qpat_x_assum `expr_sim_full bool$F _ _ _ _ _ _`
     (mp_tac o REWRITE_RULE [expr_sim_full_def]) >>
   disch_then (qspecl_then [`st0`, `sa`, `sm`, `shadow_sa`, `shadow_sm`,
     `data_op`, `s0`, `G0`, `tn0`] mp_tac) >>

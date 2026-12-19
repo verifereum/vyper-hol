@@ -88,7 +88,7 @@ Theorem raw_log_expr_sim_full:
   shadow_body_inv_mods mods exps ctx shadow_ctx /\
   body_const_cells_agree mods cx env es /\
   expr_body_pre_mods mods cenv cx env (Call ann RawLog args dflt) es ==>
-  expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
     cenv cx ty (Call ann RawLog args dflt) es
 Proof
   strip_tac >>
@@ -222,7 +222,7 @@ Resume raw_log_expr_sim_full[continuation]:
   `MAP FDOM es.scopes = MAP FDOM mid.scopes` by
     (qpat_assum `!tail. eval_exprs cx topics _ = _` (qspec_then `[]` assume_tac) >>
      drule eval_exprs_preserves_scopes_dom >> simp[]) >>
-  `expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  `expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
      cenv cx (expr_type data) data mid` by
     (simp[GSYM bodyFullPostsModsTheory.expr_sim_full_mods_widened] >>
      irule (cj 1 body_expr_full_ok_mods_simulations) >>

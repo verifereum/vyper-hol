@@ -231,7 +231,7 @@ Theorem subscript_array_framed_code_full:
        eval_expr cx e1 s <> (INL (PlaceR (StoragePlace tr slot vt)), t)) /\
     ~cenv.ce_is_ctor /\
     (!ty st. vv_location (FST (compile_expr cenv ty e1 st)) = SOME LocCode) ==>
-    expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+    expr_vv_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
       cenv cx ty (Subscript ann e1 e2) es
 Proof
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
@@ -240,7 +240,7 @@ Proof
      conj_tac >- (qexistsl_tac [`ARB`,`ty`] >> simp[]) >>
      conj_tac >- (qexistsl_tac [`bd`,`et`] >> simp[]) >>
      qexistsl_tac [`ann`,`e2`] >> simp[]) >>
-  `expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  `expr_vv_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
      cenv cx ty e1 es` by
     (irule expr_vv_sim_full_mods_imp >>
      irule (cj 2 (CONV_RULE (REWR_CONV IMP_CONJ_THM) body_expr_full_ok_mods_simulations)) >>
@@ -272,7 +272,7 @@ Proof
     (drule_all fn_has_code_split >> simp[]) >>
   `gas_admissible (eval_expr cx e1) expr_vv_res_ok es` by
     (drule code_array_base_vv_admissible >> simp[]) >>
-  qpat_x_assum `expr_vv_sim_full _ _ _ _ e1 _`
+  qpat_x_assum `expr_vv_sim_full F _ _ _ _ e1 _`
     (mp_tac o REWRITE_RULE [expr_vv_sim_full_def]) >>
   disch_then (qspecl_then [`st0`, `sa`, `sm`, `shadow_sa`, `shadow_sm`,
                           `bvv`, `s0`, `G0`, `tn0`] mp_tac) >>
@@ -358,7 +358,7 @@ Resume subscript_array_framed_code_full[after_base]:
     (irule expr_subscript_pre_index_mods >> simp[] >>
      qexistsl_tac [`ann`,`es`,`e1`] >> simp[]) >>
   `body_expr_full_ok_mods mods exps cx e2` by metis_tac[] >>
-  `expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx ty e2 mid` by
+  `expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx ty e2 mid` by
     (irule bop_operand_sim_full_mods >>
      qexistsl_tac [`env`,`exps`,`mods`,`cenv.ce_module`,`tops`] >> simp[]) >>
   `?shadow_st2. lower_value compile_expr (gas_shadow_env T cenv) ty (gas_shadow_expr e2)
@@ -394,7 +394,7 @@ Resume subscript_array_framed_code_full[after_base]:
   `(!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sm x) /\
    (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sm x)` by
     metis_tac[freshWritesTheory.not_fresh_at_mono] >>
-  qpat_x_assum `expr_sim_full _ _ _ _ e2 _`
+  qpat_x_assum `expr_sim_full F _ _ _ _ e2 _`
     (mp_tac o REWRITE_RULE [expr_sim_full_def]) >>
   disch_then (qspecl_then [`st0`, `sm`, `st2`, `shadow_sm`, `shadow_st2`,
                           `iop`, `s`, `G1`, `tn1`] mp_tac) >>

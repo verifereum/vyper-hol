@@ -108,7 +108,8 @@ Proof
     (qpat_assum `stmt_state_rel _ ctx func cenv cx ee t`
        (ACCEPT_TAC o MATCH_MP bodyFullHashKeccakFixedTheory.stmt_state_rel_allocas_below_fmp)) >>
   drule_all (INST_TYPE [``:'b`` |-> ``:256``]
-    (SPEC_ALL alloc_buffer_origin_ptr_path_exact)) >>
+    (SPEC_ALL (REWRITE_RULE []
+      (Q.INST [`retaint` |-> `F`] alloc_buffer_origin_ptr_path_exact)))) >>
   disch_then (qspecl_then [`tn`, `explicit`, `PG`, `G`]
     (qx_choose_then `q` (qx_choose_then `w` (qx_choose_then `a`
       (qx_choose_then `J` (qx_choose_then `tm` strip_assume_tac)))))) >>

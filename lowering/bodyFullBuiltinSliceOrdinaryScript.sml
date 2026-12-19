@@ -248,7 +248,7 @@ Theorem slice_builtin_none_vv_full_from_runs:
     body_const_cells_agree mods cx env es /\
     expr_body_pre_mods mods cenv cx env (Builtin a (Slice n) args) es /\
     code_slice_source (Slice n) args = NONE ==>
-    expr_vv_sim_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+    expr_vv_sim_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cenv cx ty (Builtin a (Slice n) args) es
 Proof
   disch_then (CONJUNCTS_THEN2 (mk_asm "dynamic_run")
@@ -263,7 +263,7 @@ Proof
   `expr_body_pre_mods mods cenv cx env src es` by
     (qpat_assum `!e mid. MEM e _ /\ _ ==> _`
        (qspecl_then [`src`,`es`] mp_tac) >> simp[]) >>
-  `expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  `expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
       cenv cx (expr_type src) src es` by
     (`body_expr_full_ok_mods mods exps cx src` by
        (qpat_assum `body_exprs_full_ok_mods mods exps cx [src;start;len]`
@@ -289,7 +289,7 @@ Proof
   `gas_admissible (bind (eval_expr cx src) (read_result cx)) expr_res_ok es` by
     (irule expr_body_pre_mods_gas_admissible >>
      goal_assum (drule_at Any)) >>
-  qpat_x_assum `expr_sim_full _ _ _ _ src _`
+  qpat_x_assum `expr_sim_full F _ _ _ _ src _`
     (mp_tac o REWRITE_RULE [expr_sim_full_def]) >>
   disch_then (qspecl_then [`st0`,`sa`,`st1`,`shadow_sa`,`shadow_s1`,
     `src_op`,`s0`,`G0`,`tn0`] mp_tac) >>
@@ -474,7 +474,7 @@ Proof
   `expr_body_pre_mods mods cenv cx env start mid` by
     (qpat_assum `!e ee. MEM e _ /\ _ ==> _`
        (qspecl_then [`start`,`mid`] mp_tac) >> simp[]) >>
-  `expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  `expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
       cenv cx ty start mid` by
     (`body_expr_full_ok_mods mods exps cx start` by
        (qpat_assum `body_exprs_full_ok_mods mods exps cx [start;len]`
@@ -498,7 +498,7 @@ Proof
   `gas_admissible (bind (eval_expr cx start) (read_result cx)) expr_res_ok mid` by
     (irule expr_body_pre_mods_gas_admissible >>
      first_assum (irule_at Any)) >>
-  qpat_x_assum `expr_sim_full _ _ _ _ start _`
+  qpat_x_assum `expr_sim_full F _ _ _ _ start _`
     (mp_tac o REWRITE_RULE [expr_sim_full_def]) >>
   disch_then (qspecl_then [`st0`,`sc`,`sd`,`shadow_sc`,`shadow_sd`,
     `start_op`,`capture_state`,`capture_G`,`capture_tn`] mp_tac) >>
@@ -585,7 +585,7 @@ Proof
   `expr_body_pre_mods mods cenv cx env len start_mid` by
     (qpat_assum `!e ee. MEM e _ /\ _ ==> _`
        (qspecl_then [`len`,`start_mid`] mp_tac) >> simp[]) >>
-  `expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  `expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
       cenv cx ty len start_mid` by
     (`body_expr_full_ok_mods mods exps cx len` by
        fs[bodyFullPredsModsTheory.body_exprs_full_ok_mods_def] >>
@@ -632,7 +632,7 @@ Proof
       `!H. valid_horizon _ _ H start_mid.storage_trace ==>
         stmt_state_rel H ctx func cenv cx start_mid start_state /\ _`
       `storage_trace_horizon start_mid.storage_trace` >>
-  qpat_x_assum `expr_sim_full _ _ _ _ len _`
+  qpat_x_assum `expr_sim_full F _ _ _ _ len _`
     (mp_tac o REWRITE_RULE [expr_sim_full_def]) >>
   disch_then (qspecl_then [`st0`,`sd`,`se`,`shadow_sd`,`shadow_se`,
     `len_op`,`start_state`,`start_G`,`start_tn`] mp_tac) >>
@@ -1271,7 +1271,7 @@ Resume slice_builtin_none_vv_full_from_runs[fixed_source]:
   `gas_admissible (bind (eval_expr cx src) (read_result cx)) expr_res_ok es` by
     (irule expr_body_pre_mods_gas_admissible >>
      goal_assum (drule_at Any)) >>
-  qpat_x_assum `expr_sim_full _ _ _ _ src _`
+  qpat_x_assum `expr_sim_full F _ _ _ _ src _`
     (mp_tac o REWRITE_RULE [expr_sim_full_def]) >>
   disch_then (qspecl_then [`st0`,`sa`,`st1`,`shadow_sa`,`shadow_s1`,
     `src_op`,`s0`,`G0`,`tn0`] mp_tac) >>
@@ -1467,7 +1467,7 @@ Resume slice_builtin_none_vv_full_from_runs[fixed_source]:
   `expr_body_pre_mods mods cenv cx env start mid` by
     (qpat_assum `!e ee. MEM e _ /\ _ ==> _`
        (qspecl_then [`start`,`mid`] mp_tac) >> simp[]) >>
-  `expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  `expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
       cenv cx ty start mid` by
     (`body_expr_full_ok_mods mods exps cx start` by
        (qpat_assum `body_exprs_full_ok_mods mods exps cx [start;len]`
@@ -1484,7 +1484,7 @@ Resume slice_builtin_none_vv_full_from_runs[fixed_source]:
   `gas_admissible (bind (eval_expr cx start) (read_result cx)) expr_res_ok mid` by
     (irule expr_body_pre_mods_gas_admissible >>
      first_assum (irule_at Any)) >>
-  qpat_x_assum `expr_sim_full _ _ _ _ start _`
+  qpat_x_assum `expr_sim_full F _ _ _ _ start _`
     (mp_tac o REWRITE_RULE [expr_sim_full_def]) >>
   disch_then (qspecl_then [`st0`,`sc`,`sd`,`shadow_sc`,`shadow_sd`,
     `start_op`,`captured`,`capture_G`,`capture_tn`] mp_tac) >>
@@ -1571,7 +1571,7 @@ Resume slice_builtin_none_vv_full_from_runs[fixed_source]:
   `expr_body_pre_mods mods cenv cx env len start_mid` by
     (qpat_assum `!e ee. MEM e _ /\ _ ==> _`
        (qspecl_then [`len`,`start_mid`] mp_tac) >> simp[]) >>
-  `expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  `expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
       cenv cx ty len start_mid` by
     (`body_expr_full_ok_mods mods exps cx len` by
        fs[bodyFullPredsModsTheory.body_exprs_full_ok_mods_def] >>
@@ -1614,7 +1614,7 @@ Resume slice_builtin_none_vv_full_from_runs[fixed_source]:
       `!H. valid_horizon _ _ H start_mid.storage_trace ==>
         stmt_state_rel H ctx func cenv cx start_mid start_state /\ _`
       `storage_trace_horizon start_mid.storage_trace` >>
-  qpat_x_assum `expr_sim_full _ _ _ _ len _`
+  qpat_x_assum `expr_sim_full F _ _ _ _ len _`
     (mp_tac o REWRITE_RULE [expr_sim_full_def]) >>
   disch_then (qspecl_then [`st0`,`sd`,`se`,`shadow_sd`,`shadow_se`,
     `len_op`,`start_state`,`start_G`,`start_tn`] mp_tac) >>
@@ -2221,7 +2221,7 @@ Theorem slice_builtin_none_vv_full:
     body_const_cells_agree mods cx env es /\
     expr_body_pre_mods mods cenv cx env (Builtin a (Slice n) args) es /\
     code_slice_source (Slice n) args = NONE ==>
-    expr_vv_sim_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+    expr_vv_sim_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cenv cx ty (Builtin a (Slice n) args) es
 Proof
   mp_tac slice_builtin_none_vv_full_from_runs >>

@@ -330,11 +330,11 @@ Theorem subscript_copied_bind_caller_frames:
              ce cx s0 tn0 t tn)
          (\H res ee gt r. expr_exit res r /\ halt_exit H cx ee res r /\
            (ctx_has_dalloca ctx ==> !t. r = Halt t ==> allocas_below_fmp t))) ==>
-    expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) ce cx ty (Subscript ann obj idx) es
+    expr_vv_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) ce cx ty (Subscript ann obj idx) es
 Proof
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
   drule_all_then assume_tac copied_array_subscript_base_pre_mods >>
-  `expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) ce cx ty obj es` by
+  `expr_vv_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) ce cx ty obj es` by
     (irule expr_vv_sim_full_mods_imp >>
      drule_all body_expr_full_ok_mods_simulations >> simp[]) >>
   simp[expr_vv_sim_full_def] >> rpt gen_tac >> strip_tac >>
@@ -352,7 +352,7 @@ Proof
     (imp_res_tac fn_has_code_split >> simp[]) >>
   `gas_admissible (eval_expr cx obj) expr_vv_res_ok es` by
     (drule bodyFullAssignAttrStorageSourceTheory.assign_attr_rhs_admissible_mods >> simp[]) >>
-  qpat_x_assum `expr_vv_sim_full _ _ _ _ obj _` (mp_tac o REWRITE_RULE [expr_vv_sim_full_def]) >>
+  qpat_x_assum `expr_vv_sim_full F _ _ _ _ obj _` (mp_tac o REWRITE_RULE [expr_vv_sim_full_def]) >>
   disch_then (qspecl_then [`st0`,`sa`,`sm`,`shadow_sa`,`shm`,`bvv`,`s0`,`G0`,`tn0`] mp_tac) >>
   (impl_tac >- (simp[] >> first_assum ACCEPT_TAC)) >> strip_tac >>
   qmatch_assum_abbrev_tac `gas_outcome_full_mods F _ _ _ _ _ _ baseQ baseR` >>
@@ -418,7 +418,7 @@ Resume subscript_copied_bind_caller_frames[base_success]:
     (qpat_assum `!s raw ee saved. eval_expr _ _ _ = _ /\ read_result _ _ _ = _ ==> _`
        drule_all >> simp[]) >>
   drule_all_then strip_assume_tac copied_array_subscript_index_pre_mods >>
-  `expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) ce cx ty idx mid` by
+  `expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) ce cx ty idx mid` by
     (drule_all body_expr_full_ok_mods_simulations >>
      simp[bodyFullPostsModsTheory.expr_sim_full_mods_widened]) >>
   `sa.cs_next_var <= sc.cs_next_var /\ sc.cs_next_var <= si.cs_next_var` by
@@ -432,7 +432,7 @@ Resume subscript_copied_bind_caller_frames[base_success]:
      irule freshWritesTheory.not_fresh_at_mono >> qexists `sa` >> simp[]) >>
   `gas_admissible (bind (eval_expr cx idx) (read_result cx)) expr_res_ok mid` by
     (drule bodyCreateOperandReplayTheory.expr_body_pre_mods_gas_admissible >> simp[]) >>
-  qpat_x_assum `expr_sim_full _ _ _ _ idx _` (mp_tac o REWRITE_RULE [expr_sim_full_def]) >>
+  qpat_x_assum `expr_sim_full F _ _ _ _ idx _` (mp_tac o REWRITE_RULE [expr_sim_full_def]) >>
   disch_then (qspecl_then [`st0`,`sc`,`si`,`shc`,`shi`,`iop`,`u`,`Gc`,`tnc`] mp_tac) >>
   (impl_tac >-
     (`!bb. MEM bb func.fn_blocks ==> phi_prefix_length bb.bb_instructions = 0` by

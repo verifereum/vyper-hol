@@ -336,8 +336,8 @@ Proof
     (irule contextCodegenRelPropsTheory.lookup_instruction_active >>
      qexists_tac `bb` >> simp[get_instruction_def]) >>
   qexists_tac `EL (SUC s.vs_inst_idx) bb.bb_instructions` >> simp[] >>
-  conj_tac >- (irule frame_reachable_next >> simp[] >> metis_tac[]) >>
-  irule frame_reachable_while_next >> simp[] >> metis_tac[]
+  conj_tac >- (irule (SIMP_RULE (srw_ss()) [] (Q.SPEC `F` frame_reachable_next)) >> simp[] >> metis_tac[]) >>
+  irule (SIMP_RULE (srw_ss()) [] (Q.SPEC `F` frame_reachable_while_next)) >> simp[] >> metis_tac[]
 QED
 
 (* The induction step: the source goes on at the next index, and the

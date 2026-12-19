@@ -72,7 +72,8 @@ Proof
   `ctx_has_dalloca ctx ==> allocas_below_fmp s` by
     (qpat_assum `stmt_state_rel H0 ctx fn cenv cx ee s`
       (ACCEPT_TAC o MATCH_MP bodyFullHashKeccakFixedTheory.stmt_state_rel_allocas_below_fmp)) >>
-  drule_all (Q.INST [`sa` |-> `sm`, `es` |-> `ee`] (INST_TYPE [``:'b`` |-> ``:256``] (SPEC_ALL alloc_buffer_origin_ptr_path_exact))) >>
+  drule_all (Q.INST [`sa` |-> `sm`, `es` |-> `ee`] (INST_TYPE [``:'b`` |-> ``:256``] (SPEC_ALL (REWRITE_RULE []
+      (Q.INST [`retaint` |-> `F`] alloc_buffer_origin_ptr_path_exact))))) >>
   disch_then (qspecl_then [`tn`, `explicit`, `PG`, `G`]
     (qx_choose_then `p` (qx_choose_then `w` (qx_choose_then `ready`
       (qx_choose_then `Gr` (qx_choose_then `tr` strip_assume_tac)))))) >>

@@ -259,7 +259,7 @@ Theorem augassign_nested_immutable_pre_full[local]:
            IS_SOME (FLOOKUP env.bare_global_assignable key) ==>
            IS_SOME (FLOOKUP cenv.ce_module_vars key)) /\
     call_evaluation_safe cx (int_calls_stmt (AugAssign aty t bop e)) /\
-    frame_ret_ok_full_mods mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+    frame_ret_ok_full_mods F mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx RetQ cenv ret_ty /\
     ~(?id. t = NameTarget id) /\
     ~(?id fld. t = AttributeTarget (NameTarget id) fld) /\
@@ -1019,7 +1019,7 @@ Theorem augassign_frag_full_pre:
            IS_SOME (FLOOKUP env.bare_global_assignable key) ==>
            IS_SOME (FLOOKUP cenv.ce_module_vars key)) /\
     call_evaluation_safe cx (int_calls_stmt (AugAssign aty t bop e)) /\
-    frame_ret_ok_full_mods mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+    frame_ret_ok_full_mods F mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx RetQ cenv ret_ty /\
     target_indices_pre_mods mods cenv cx env t /\
     (!s. expr_sim_inv_mods mods cenv cx env s ==>
@@ -1072,7 +1072,7 @@ Theorem augassign_ordinary_full[local]:
     ~supported_stmt_expr_exists (unallocated_bare_global_root cenv env)
       (AugAssign aty t bop e) /\
     call_evaluation_safe cx (int_calls_stmt (AugAssign aty t bop e)) /\
-    frame_ret_ok_full_mods mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+    frame_ret_ok_full_mods F mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx RetQ cenv ret_ty /\
     target_pre_mods mods cenv cx env t es /\
     (!st. expr_sim_inv_mods mods cenv cx env st ==>

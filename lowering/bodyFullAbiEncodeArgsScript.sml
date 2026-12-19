@@ -157,7 +157,7 @@ Theorem abi_encode_vv_full_from_packaging:
   (!s x t. type_check
       (type_builtin_args_length_ok (AbiEncode ensure mid) (LENGTH args))
       "TypeBuiltin args" s = (INL x,t) ==> body_exprs_full_ok_mods mods exps cx args) ==>
-  expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  expr_vv_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
     ce cx cty (TypeBuiltin ann (AbiEncode ensure mid) target args) es
 Proof
   strip_tac >>

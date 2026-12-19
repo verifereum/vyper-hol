@@ -23,14 +23,14 @@ Theorem compile_rest_word_membership_full:
   shadow_body_inv_mods mods exps ctx shadow_ctx /\
   body_const_cells_agree mods cx env es /\
   expr_body_pre_mods mods cenv cx env (Builtin ann (Bop bop) [e1;e2]) es ==>
-  expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
     cenv cx ty (Builtin ann (Bop bop) [e1;e2]) es
 Proof
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
   drule rest_word_first_pre_mods >> strip_tac >>
   `body_expr_full_ok_mods mods exps cx e1` by
     fs[Once bodyFullPredsModsTheory.body_exprs_full_ok_mods_def] >>
-  `expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  `expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
      cenv cx (expr_type e1) e1 es` by
     (qpat_assum `body_expr_full_ok_mods _ _ _ _`
        (strip_assume_tac o ONCE_REWRITE_RULE [bodyFullPredsModsTheory.body_expr_full_ok_mods_def]) >>
@@ -41,7 +41,7 @@ Proof
   drule_all rest_word_full_compile_layout >> strip_tac >>
   `gas_admissible (bind (eval_expr cx e1) (read_result cx)) expr_res_ok es` by
     metis_tac[bop_first_admissible] >>
-  qpat_x_assum `expr_sim_full _ _ _ _ e1 _` mp_tac >>
+  qpat_x_assum `expr_sim_full F _ _ _ _ e1 _` mp_tac >>
   rewrite_tac[expr_sim_full_def] >> disch_then drule_all >> strip_tac >>
   qmatch_assum_abbrev_tac `gas_outcome_full_mods F _ _ _ _ _ _ needleQ needleR` >>
   pure_once_rewrite_tac[REWRITE_RULE [ETA_AX] eval_expr_bop_bind] >>
@@ -79,7 +79,7 @@ Resume compile_rest_word_membership_full[after_needle]:
         fs[storage_trace_domain_def] >>
       `needleQ (storage_trace_horizon mid.storage_trace) (INL x) mid G1 tn1 t /\
        ~t.vs_halted /\ mid.gas_obs = []` by metis_tac[] >>
-      `expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+      `expr_vv_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
         cenv cx (expr_type e2) e2 mid` by
         (`mid with gas_obs := [] = mid` by
            simp[evaluation_state_component_equality] >>
@@ -87,18 +87,18 @@ Resume compile_rest_word_membership_full[after_needle]:
          `expr_body_pre_mods mods cenv cx env e2 mid` by fs[] >>
          qpat_assum `body_expr_full_ok_mods _ _ _ e2`
            (strip_assume_tac o ONCE_REWRITE_RULE [bodyFullPredsModsTheory.body_expr_full_ok_mods_def]) >>
-         qmatch_goalsub_abbrev_tac `expr_vv_sim_full cfg cenv cx ety e2 mid` >>
-         `expr_vv_sim_full_mods cfg cenv cx ety e2 mid <=>
-          expr_vv_sim_full cfg cenv cx ety e2 mid` by
+         qmatch_goalsub_abbrev_tac `expr_vv_sim_full F cfg cenv cx ety e2 mid` >>
+         `expr_vv_sim_full_mods F cfg cenv cx ety e2 mid <=>
+          expr_vv_sim_full F cfg cenv cx ety e2 mid` by
            (irule expr_vv_sim_full_mods_wide >> metis_tac[]) >>
          pop_assum (rewrite_tac o single o SYM) >>
          simp[Abbr `cfg`, Abbr `ety`] >>
          qpat_assum `!DF lo d PG src tops ctx shadow_ctx func shadow_func cenv env ty es.
-           _ ==> expr_sim_full_mods _ _ _ _ _ _ /\ expr_vv_sim_full_mods _ _ _ _ _ _`
+           _ ==> expr_sim_full_mods F _ _ _ _ _ _ /\ expr_vv_sim_full_mods F _ _ _ _ _ _`
            (mp_tac o SIMP_RULE bool_ss [FORALL_AND_THM, IMP_CONJ_THM]) >>
          disch_then strip_assume_tac >>
          qpat_assum `!DF lo d PG src tops ctx shadow_ctx func shadow_func cenv env ty es.
-           _ ==> expr_vv_sim_full_mods _ _ _ _ _ _` irule >>
+           _ ==> expr_vv_sim_full_mods F _ _ _ _ _ _` irule >>
          simp[] >> metis_tac[]) >>
       `gas_admissible (eval_expr cx e2) expr_vv_res_ok mid` by
         (qpat_assum `expr_body_pre_mods _ _ _ _ e2 _`
@@ -131,7 +131,7 @@ Resume compile_rest_word_membership_full[after_needle]:
          impl_tac >- first_assum ACCEPT_TAC >>
          impl_tac >- first_assum ACCEPT_TAC >>
          disch_then ACCEPT_TAC) >>
-      qpat_x_assum `expr_vv_sim_full _ _ _ _ _ _` mp_tac >>
+      qpat_x_assum `expr_vv_sim_full F _ _ _ _ _ _` mp_tac >>
       rewrite_tac[expr_vv_sim_full_def] >>
       disch_then (qspecl_then [`st0`, `s1`, `sm`, `sh1`, `shm`, `vv`, `t`, `G1`, `tn1`] mp_tac) >>
       (impl_tac >- (fs[Abbr `needleQ`] >> metis_tac[])) >> strip_tac >>

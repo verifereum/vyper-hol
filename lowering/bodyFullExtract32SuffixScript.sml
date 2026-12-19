@@ -253,7 +253,7 @@ Resume extract32_suffix_full[abort]:
   `EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode /\ i.inst_opcode <> GAS)
      (emitted_insts st3 st4 ++ emitted_insts st4 sb)` by simp[EVERY_APPEND] >>
   qspecl_then [`emitted_insts st3 sb`,`s`,`Revert_abort`,`t`,`ctx`,`func`,`bb`]
-    mp_tac run_inst_seq_abort_origin_ptr_uniform >>
+    mp_tac (Q.INST [`retaint` |-> `F`] run_inst_seq_abort_origin_ptr_uniform) >>
   (impl_tac >- (simp[] >> first_assum ACCEPT_TAC)) >>
   disch_then (qx_choose_then `j` assume_tac) >>
   irule gas_outcome_full_exit >> simp[] >>

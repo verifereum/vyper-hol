@@ -201,7 +201,7 @@ QED
 
 Resume convert_cast_origin_path[abort]:
   strip_tac >> drule_all convert_cast_abort_run >> strip_tac >>
-  drule_all run_inst_seq_abort_origin_ptr_uniform >> strip_tac >>
+  drule_all (Q.INST [`retaint` |-> `F`] run_inst_seq_abort_origin_ptr_uniform) >> strip_tac >>
   qexistsl [`tt with vs_inst_idx := j`,`H`,`th`] >> metis_tac[]
 QED
 

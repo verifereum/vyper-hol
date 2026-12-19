@@ -26,7 +26,7 @@ Theorem body_assign_local_memory_rhs_frontier:
   evaluate_type (get_tenv cx) (post_value_type cenv e) = SOME rty /\
   (!gs tv ee v. eval_expr cx e (es with gas_obs := gs) = (INL tv,ee) /\
      read_result cx tv ee = (INL v,ee) ==> value_has_type rty v) /\
-  expr_vv_sim_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+  expr_vv_sim_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
     cenv cx (expr_type e) e es /\
   compile_expr cenv (expr_type e) e sa = (vv,sV) /\
   unwrap_value cenv vv sV = (op,sB) /\
@@ -110,7 +110,7 @@ Proof
     metis_tac[cj 1 exprOperandVarTheory.compiler_compile_var] >>
   `gas_admissible (eval_expr cx e) expr_vv_res_ok es` by
     (irule exprSimMemorySourceTheory.forced_expr_admissible_raw >> simp[]) >>
-  qpat_x_assum `expr_vv_sim_full _ _ _ _ _ _`
+  qpat_x_assum `expr_vv_sim_full F _ _ _ _ _ _`
     (mp_tac o REWRITE_RULE [expr_vv_sim_full_def]) >>
   disch_then (qspecl_then
     [`st0`,`sa`,`sV`,`shadow_sa`,`shadow_sV`,`vv`,`s0`,`G0`,`tn0`] mp_tac) >>

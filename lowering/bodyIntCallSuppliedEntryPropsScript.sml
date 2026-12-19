@@ -40,7 +40,8 @@ Theorem supplied_entry_buffer[local]:
       ghost_inv_at (DF H') lo d ce cx es Ga tna t)
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
-  drule_all (INST_TYPE [``:'b`` |-> ``:256``] alloc_buffer_origin_ptr_path_exact) >>
+  drule_all (INST_TYPE [``:'b`` |-> ``:256``] (REWRITE_RULE []
+      (Q.INST [`retaint` |-> `F`] alloc_buffer_origin_ptr_path_exact))) >>
   disch_then (qspecl_then [`tn`,`explicit`,`PG`,`G`]
     (qx_choose_then `q` (qx_choose_then `w` (qx_choose_then `t`
        (qx_choose_then `Ga` (qx_choose_then `tna` strip_assume_tac)))))) >>

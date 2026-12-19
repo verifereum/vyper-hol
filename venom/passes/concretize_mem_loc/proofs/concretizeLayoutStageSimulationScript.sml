@@ -66,7 +66,7 @@ Proof
   >- (rpt strip_tac >> gvs[] >>
       irule frame_reachable_while_entry >> metis_tac[])
   >- (rpt strip_tac >> gvs[] >>
-      irule frame_reachable_while_next >> simp[] >> metis_tac[])
+      irule (SIMP_RULE (srw_ss()) [] (Q.SPEC `F` frame_reachable_while_next)) >> simp[] >> metis_tac[])
   >- (rpt strip_tac >> gvs[] >>
       rename1 `enters_block g t s1` >>
       `frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s) v C
@@ -556,7 +556,7 @@ Proof
      >- (rpt strip_tac >> gvs[] >>
          irule frame_reachable_entry >> metis_tac[])
      >- (rpt strip_tac >> gvs[] >>
-         irule frame_reachable_next >> metis_tac[])
+         irule (SIMP_RULE (srw_ss()) [] (Q.SPEC `F` frame_reachable_next)) >> metis_tac[])
      >- (rpt strip_tac >> gvs[] >>
          rename1 `enters_block g t s1` >>
          `frame_reachable F vs0 C (MAP (\d. d with cf_fn := unlift d.cf_fn) stk)
@@ -1246,7 +1246,7 @@ Proof
         >- (rpt strip_tac >> gvs[] >>
             irule frame_reachable_entry >> metis_tac[])
         >- (rpt strip_tac >> gvs[] >>
-            irule frame_reachable_next >> metis_tac[])
+            irule (SIMP_RULE (srw_ss()) [] (Q.SPEC `F` frame_reachable_next)) >> metis_tac[])
         >- (rpt strip_tac >> gvs[] >>
             rename1 `enters_block g t s1` >>
             `frame_reachable F vs0 C (MAP (\d. d with cf_fn := unlift d.cf_fn) stk)
@@ -2309,7 +2309,7 @@ Proof
      >- (rpt strip_tac >> gvs[] >>
          irule frame_reachable_entry >> metis_tac[])
      >- (rpt strip_tac >> gvs[] >>
-         irule frame_reachable_next >> metis_tac[])
+         irule (SIMP_RULE (srw_ss()) [] (Q.SPEC `F` frame_reachable_next)) >> metis_tac[])
      >- (rpt strip_tac >> gvs[] >>
          rename1 `enters_block g t s1` >>
          `frame_reachable F vs0 C (MAP (\d. d with cf_fn := unlift d.cf_fn) stk)

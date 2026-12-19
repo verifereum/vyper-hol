@@ -50,7 +50,7 @@ Theorem extract32_vv_full[local]:
   body_const_cells_agree mods cx env es /\
   expr_body_pre_mods mods cenv cx env (TypeBuiltin ann Extract32 ret [src;off]) es /\
   body_exprs_full_ok_mods mods exps cx [src;off] ==>
-  expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  expr_vv_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
     cenv cx ty (TypeBuiltin ann Extract32 ret [src;off]) es
 Proof
   strip_tac >> drule extract32_full_pre_shape >> strip_tac >> gvs[] >>
@@ -64,7 +64,7 @@ Proof
      simp[] >> metis_tac[exprBodyPrePropsTheory.expr_body_pre_mods_inv]) >>
   `body_expr_full_ok_mods mods exps cx src` by
     fs[Once bodyFullPredsModsTheory.body_expr_full_ok_mods_def] >>
-  `expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  `expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
      cenv cx (expr_type src) src es` by
     (rewrite_tac[GSYM bodyFullPostsModsTheory.expr_sim_full_mods_widened] >>
      drule_all bodyFullExprModsProjectionTheory.body_expr_full_ok_mods_simulations >> simp[]) >>
@@ -90,7 +90,7 @@ Proof
      qpat_assum `expr_type (gas_shadow_expr src) = _`
        (fn th => drule_all (REWRITE_RULE [th]
          (Q.INST [`src` |-> `gas_shadow_expr src`] extract32_compile_cuts))) >> simp[]) >>
-  qpat_x_assum `expr_sim_full _ _ _ _ src _`
+  qpat_x_assum `expr_sim_full F _ _ _ _ src _`
     (mp_tac o REWRITE_RULE [bodySimFullTheory.expr_sim_full_def]) >>
   disch_then (qspecl_then [`st0`, `sa`, `s1`, `shadow_sa`, `shadow_s1`,
     `src_op`, `s0`, `G0`, `tn0`] mp_tac) >>
@@ -218,7 +218,7 @@ Resume extract32_vv_full[offset_entry]:
     (irule body_const_cells_agree_expr_read >>
      qpat_assum `bind (eval_expr cx src) _ _ = (INL _,mid)` (irule_at Any) >>
      simp[] >> metis_tac[exprBodyPrePropsTheory.expr_body_pre_mods_well_typed]) >>
-  `expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx ty off mid` by
+  `expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx ty off mid` by
     (rewrite_tac[GSYM bodyFullPostsModsTheory.expr_sim_full_mods_widened] >>
      qpat_assum `expr_body_pre_mods _ _ _ _ off mid`
        (mp_then Any mp_tac bodyFullExprModsProjectionTheory.body_expr_full_ok_mods_simulations) >>
@@ -251,7 +251,7 @@ Resume extract32_vv_full[offset_entry]:
      qpat_assum `expr_type (gas_shadow_expr src) = _`
        (fn th => drule_all (REWRITE_RULE [th]
          (Q.INST [`src` |-> `gas_shadow_expr src`] extract32_compile_cuts))) >> simp[]) >>
-  qpat_x_assum `expr_sim_full _ _ _ _ off _`
+  qpat_x_assum `expr_sim_full F _ _ _ _ off _`
     (mp_tac o REWRITE_RULE [bodySimFullTheory.expr_sim_full_def]) >>
   disch_then (qspecl_then [`st0`,`s2`,`s3`,`shadow_s2`,`shadow_s3`,
     `off_op`,`u`,`G2`,`tn2`] mp_tac) >>
@@ -607,7 +607,7 @@ Proof
   `module_body_inv mods cenv.ce_module tops cenv cx` by
     fs[bodyInvSplitTheory.module_body_inv_def] >>
   `cenv_module_pins_mods mods cenv` by fs[bodyInvSplitTheory.contract_inv_def] >>
-  `expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  `expr_vv_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
      cenv cx ty (TypeBuiltin (BaseT bt) Extract32 (BaseT bt) [src;off]) st` by
     (irule extract32_vv_full >> rpt (first_assum (irule_at Any))) >>
   reverse conj_tac
@@ -629,8 +629,8 @@ Proof
        simp[vyperStateTheory.bind_def] >>
      drule_all bodyFullWordNotSourceTheory.expr_body_pre_mods_word_value >> simp[]) >>
   rewrite_tac[bodySimFullTheory.expr_sim_full_def] >> rpt strip_tac >>
-  qpat_assum `expr_vv_sim_full _ _ _ _ _ _`
-    (mp_then (Pat `expr_vv_sim_full _ _ _ _ _ _`) mp_tac
+  qpat_assum `expr_vv_sim_full F _ _ _ _ _ _`
+    (mp_then (Pat `expr_vv_sim_full _ _ _ _ _ _ _`) mp_tac
       (Q.INST [`rty` |-> `BaseTV bt`] (SPEC_ALL expr_sim_full_of_vv_with_unwrap_owner))) >>
   disch_then (qspecl_then
     [`bt`,`st0`,`sa`,`sb`,`shadow_sa`,`shadow_sb`,`op`,`s0`,`G0`,`tn0`] mp_tac) >>

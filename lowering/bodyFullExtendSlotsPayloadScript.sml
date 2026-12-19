@@ -374,7 +374,7 @@ Proof
   qpat_x_assum `_ \/ (?lbl. _)` strip_assume_tac >>
   gvs[gas_origin_ptr_edge_def,gas_origin_edge_def,gas_path_ptr_edge_def] >>
   conj_tac >> qexists_tac `fuel` >>
-  simp[ghost_step_non_invoke] >> metis_tac[]
+  simp[(SIMP_RULE (srw_ss()) [] (Q.INST [`retaint` |-> `F`] ghost_step_non_invoke))] >> metis_tac[]
 QED
 
 Theorem extend_slots_replay_offcut[local]:
@@ -503,7 +503,7 @@ Resume extend_slots_replay_edge[ordinary]:
    s.vs_inst_idx = t.vs_inst_idx` by fs[extend_slots_replay_state_def] >>
   `H = extend_slots_narrow (rlo,len) b n (step_prov PG G inst m) /\
    un = step_taint inst t m tn` by
-    metis_tac[ghost_step_non_invoke,pairTheory.PAIR_EQ] >>
+    metis_tac[(SIMP_RULE (srw_ss()) [] (Q.INST [`retaint` |-> `F`] ghost_step_non_invoke)),pairTheory.PAIR_EQ] >>
   simp[] >>
   conj_tac >- (irule extend_slots_replay_edge_intro >> simp[] >> metis_tac[]) >>
   conj_tac >-

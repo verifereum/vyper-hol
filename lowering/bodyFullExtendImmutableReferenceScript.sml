@@ -742,7 +742,7 @@ Resume immutable_reference_subscript_step[selected]:
   `body_expr_full_ok_mods mods exps cx e` by
     (fs[bodyFullPredsModsTheory.body_base_target_full_ok_mods_def] >> first_x_assum irule >>
      goal_assum (drule_at Any)) >>
-  `expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx (expr_type e) e mid1` by
+  `expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx (expr_type e) e mid1` by
     (qpat_assum `body_expr_full_ok_mods _ _ _ _`
        (strip_assume_tac o ONCE_REWRITE_RULE [bodyFullPredsModsTheory.body_expr_full_ok_mods_def]) >>
      fs[expr_sim_full_mods_widened] >> metis_tac[]) >>
@@ -777,7 +777,7 @@ Resume immutable_reference_subscript_step[index_run]:
     (irule local_ptrs_reserved_next_var >> qexists_tac `sa` >> simp[]) >>
   `return_buf_frame d cenv sm t1` by
     (irule bodyMemoryDefsTheory.return_buf_frame_frame >> qexistsl [`cenv`,`s0`,`sa`] >> simp[]) >>
-  qpat_x_assum `expr_sim_full _ _ _ _ _ _` (mp_tac o REWRITE_RULE [expr_sim_full_def]) >>
+  qpat_x_assum `expr_sim_full F _ _ _ _ _ _` (mp_tac o REWRITE_RULE [expr_sim_full_def]) >>
   disch_then (qspecl_then [`st0`,`sm`,`sn`,`shadow_sm`,`shadow_sn`,`iop`,`t1`,`G1`,`tn1`] mp_tac) >>
   impl_tac
   >- (asm_rewrite_tac[] >> rpt conj_tac

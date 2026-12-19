@@ -44,7 +44,7 @@ Proof
     (if i.inst_opcode = GAS then 1 else 0) (step_prov PG G i u)
     (step_taint i s u tn) (OK (u with vs_inst_idx := SUC s.vs_inst_idx))`
     suffices_by simp[] >>
-  irule straight_line_ptr_edge >> simp[] >> qexists_tac `bb` >> simp[]
+  irule (SIMP_RULE (srw_ss()) [] (Q.INST [`retaint` |-> `F`] straight_line_ptr_edge)) >> simp[] >> qexists_tac `bb` >> simp[]
 QED
 
 Theorem checks_mem_then[local]:

@@ -131,7 +131,7 @@ Theorem ec_arith_vv_from_tail_full:
     shadow_body_inv_mods mods exps ctx shadow_ctx /\
     body_const_cells_agree mods cx env es /\
     expr_body_pre_mods mods cenv cx env (Builtin a bt args) es ==>
-    expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+    expr_vv_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
       cenv cx ty (Builtin a bt args) es
 Proof
   disch_then (mk_asm "tail") >> rpt gen_tac >>
@@ -248,7 +248,7 @@ Resume ec_arith_vv_from_tail_full[head]:
      rpt strip_tac >> irule bodyLiteralWordOperandPreTheory.expr_body_pre_mods_builtin_arg >>
      qpat_assum `expr_body_pre_mods _ _ _ _ (Builtin _ _ _) _` (irule_at Any) >>
      simp[] >> Cases_on `bt = ECAdd` >> gvs[]) >>
-  `expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  `expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
       cenv cx (expr_type e1) e1 es` by
     (irule bodyFullBopOperandEntryTheory.bop_operand_sim_full_mods >>
      qpat_assum `module_body_inv _ _ _ _ _` (irule_at Any) >>
@@ -257,7 +257,7 @@ Resume ec_arith_vv_from_tail_full[head]:
   `gas_admissible (bind (eval_expr cx e1) (read_result cx)) expr_res_ok es` by
     (irule bodyFullBopOperandEntryTheory.expr_body_pre_mods_value_admissible >>
      goal_assum (drule_at Any)) >>
-  qpat_x_assum `expr_sim_full _ _ _ _ e1 _` mp_tac >>
+  qpat_x_assum `expr_sim_full F _ _ _ _ e1 _` mp_tac >>
   rewrite_tac[expr_sim_full_def] >>
   disch_then (qspecl_then [`st0`,`sa`,`s1`,`shadow_sa`,`shadow_s1`,`x`,
      `s0`,`G0`,`tn0`] mp_tac) >>
@@ -298,7 +298,7 @@ Resume ec_arith_vv_from_tail_full[second_entry]:
      DISCH_THEN ACCEPT_TAC) >>
   drule_all (REWRITE_RULE [exprSimAbiDecodeComposeTheory.abi_decode_pre_mods_gas_obs]
     bodyFullBopOperandEntryTheory.bop_second_operand_source_mods) >> strip_tac >>
-  `expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  `expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
       cenv cx (expr_type e2) e2 mid` by
     (irule bodyFullBopOperandEntryTheory.bop_operand_sim_full_mods >>
      qpat_assum `module_body_inv _ _ _ _ _` (irule_at Any) >>
@@ -339,7 +339,7 @@ Resume ec_arith_vv_from_tail_full[second_entry]:
     (rpt strip_tac >>
      qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> expr_post H _ _ _ _ e1 _ _ _ _ _ _ _ _ /\ _`
        (drule_then strip_assume_tac) >> fs[loweringPostsTheory.expr_post_def]) >>
-  qpat_x_assum `expr_sim_full _ _ _ _ e2 _` mp_tac >>
+  qpat_x_assum `expr_sim_full F _ _ _ _ e2 _` mp_tac >>
   rewrite_tac[expr_sim_full_def] >>
   disch_then (qspecl_then [`st0`,`s1`,`s2`,`shadow_s1`,`shadow_s2`,`y`,
      `t`,`G1`,`tn1`] mp_tac) >>
@@ -424,7 +424,7 @@ Theorem ec_arith_builtin_vv_sim_full:
     shadow_body_inv_mods mods exps ctx shadow_ctx /\
     body_const_cells_agree mods cx env es /\
     expr_body_pre_mods mods cenv cx env (Builtin a bt args) es ==>
-    expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+    expr_vv_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
       cenv cx ty (Builtin a bt args) es
 Proof
   match_mp_tac ec_arith_vv_from_tail_full >> rpt gen_tac >>
@@ -543,13 +543,13 @@ Theorem ec_arith_builtin_sim_full:
     shadow_body_inv_mods mods exps ctx shadow_ctx /\
     body_const_cells_agree mods cx env es /\
     expr_body_pre_mods mods cenv cx env (Builtin a bt args) es ==>
-    expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+    expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
       cenv cx ty (Builtin a bt args) es /\
-    expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+    expr_vv_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
       cenv cx ty (Builtin a bt args) es
 Proof
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
-  `expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  `expr_vv_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
      cenv cx ty (Builtin a bt args) es` by
     (irule ec_arith_builtin_vv_sim_full >> simp[] >> metis_tac[]) >>
   reverse conj_tac >- first_assum ACCEPT_TAC >>

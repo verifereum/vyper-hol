@@ -96,7 +96,8 @@ Proof
   `0 < dimword (:256)` by simp[wordsTheory.dimword_def] >>
   `ctx_has_dalloca ctx ==> allocas_below_fmp s` by
     metis_tac[stmt_state_rel_allocas_below_fmp] >>
-  drule_all (horizonTypeLib.at_horizon alloc_buffer_origin_ptr_path_exact) >>
+  drule_all (horizonTypeLib.at_horizon (REWRITE_RULE []
+      (Q.INST [`retaint` |-> `F`] alloc_buffer_origin_ptr_path_exact))) >>
   disch_then (qspecl_then [`tn`,`explicit`,`PG`,`G`] strip_assume_tac) >>
   rename1 `buf.buf_operand = Var p` >>
   rename1 `lookup_var p t = SOME w` >>

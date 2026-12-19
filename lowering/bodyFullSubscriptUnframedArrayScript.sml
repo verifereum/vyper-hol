@@ -196,7 +196,7 @@ Theorem subscript_unframed_array_vv_full:
        ((?n. bd = Fixed n) /\
         (!tv. evaluate_type (get_tenv cx) et = SOME tv ==> dynarray_free tv) /\
         !ty st. vv_location (FST (compile_expr cenv ty e1 st)) = SOME LocMemory))) ==>
-    expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+    expr_vv_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
       cenv cx ty (Subscript v8 e1 e2) es
 Proof
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>

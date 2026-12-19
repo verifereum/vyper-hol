@@ -26,7 +26,7 @@ Theorem annassign_frag_full_main:
   ~supported_stmt_expr_exists (unallocated_bare_global_root cenv env)
      (AnnAssign id typ e) /\
   call_evaluation_safe cx (int_calls_stmt (AnnAssign id typ e)) /\
-  frame_ret_ok_full_mods mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+  frame_ret_ok_full_mods F mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
     cx RetQ cenv ret_ty ==>
   stmt_frag_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
     cx lctx RetQ cenv

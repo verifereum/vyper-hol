@@ -22,7 +22,7 @@ Theorem raise_reason_frag_full_main:
   ~supported_stmt_expr_exists (unallocated_bare_global_root cenv env)
      (Raise (RaiseReason e)) /\
   call_evaluation_safe cx (int_calls_stmt (Raise (RaiseReason e))) /\
-  frame_ret_ok_full_mods mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+  frame_ret_ok_full_mods F mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
     cx RetQ cenv ret_ty ==>
   stmt_frag_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
     cx lctx RetQ cenv
@@ -56,7 +56,7 @@ Theorem assert_reason_frag_full_main:
   ~supported_stmt_expr_exists (unallocated_bare_global_root cenv env)
      (Assert e (AssertReason se)) /\
   call_evaluation_safe cx (int_calls_stmt (Assert e (AssertReason se))) /\
-  frame_ret_ok_full_mods mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+  frame_ret_ok_full_mods F mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
     cx RetQ cenv ret_ty ==>
   stmt_frag_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
     cx lctx RetQ cenv

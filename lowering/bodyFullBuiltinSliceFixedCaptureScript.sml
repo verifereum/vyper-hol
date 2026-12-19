@@ -63,7 +63,8 @@ Proof
   `fn_has_code sa sm func /\ fn_has_code sm sb func` by
     metis_tac[fn_has_code_split] >>
   mp_tac (Q.INST [`n` |-> `32`,`sb` |-> `sm`]
-    (INST_TYPE [alpha |-> ``:256``, beta |-> alpha] alloc_buffer_origin_ptr_path_with_raw_endpoint)) >>
+    (INST_TYPE [alpha |-> ``:256``, beta |-> alpha] (REWRITE_RULE [ptrDisciplineTheory.mode_step_taint_false]
+      (Q.INST [`retaint` |-> `F`] alloc_buffer_origin_ptr_path_with_raw_endpoint)))) >>
   (impl_tac >- simp[dimword_def]) >>
   disch_then (qx_choose_then `root` (qx_choose_then `p`
     (qx_choose_then `u` (qx_choose_then `G1`

@@ -23,7 +23,7 @@ Theorem bop_bytestring_selected_child_full_halt_kept:
     stmt_state_rel H ctx func cenv cx es s /\
     storage_well_formed_on cx es (FST H) /\
     ghost_inv_at (DF H) lo d cenv cx es G tn s) /\
-  expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
     cenv cx ty e es /\
   explicit = gas_explicit_sites ctx shadow_ctx /\
   (!m cb. bytestring_literal_hash e = NONE /\
@@ -78,7 +78,7 @@ Proof
        ptrDisciplineTheory.ctx_has_dalloca_def, listTheory.EXISTS_MEM] >>
      metis_tac[]) >>
   `ctx_has_dalloca ctx ==> allocas_below_fmp s` by metis_tac[] >>
-  qpat_x_assum `expr_sim_full _ _ _ _ _ _`
+  qpat_x_assum `expr_sim_full F _ _ _ _ _ _`
     (mp_tac o REWRITE_RULE [expr_sim_full_def]) >>
   simp[] >> strip_tac >> first_x_assum drule_all >> strip_tac >>
   qpat_x_assum `gas_outcome_full_mods F _ _ _ _ _ _ _ _`
@@ -106,7 +106,7 @@ Theorem bop_bytestring_selected_child_full_halt:
     stmt_state_rel H ctx func cenv cx es s /\
     storage_well_formed_on cx es (FST H) /\
     ghost_inv_at (DF H) lo d cenv cx es G tn s) /\
-  expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
     cenv cx ty e es /\
   explicit = gas_explicit_sites ctx shadow_ctx /\
   (!m cb. bytestring_literal_hash e = NONE /\

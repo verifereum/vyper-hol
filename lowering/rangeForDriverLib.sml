@@ -195,7 +195,7 @@ val range_checked_source_tac =
 (* Keep the full endpoint outcome available even in the prefix driver:
    the succeeding endpoint can only start after its normal replay. *)
 fun range_endpoint_full_tac endpoint source entry_args ready =
-  sg (`expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx typ ` @
+  sg (`expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx typ ` @
       endpoint @ ` ` @ source) >-
     (irule (cj 1 bodyFullSimProjectionTheory.body_expr_full_ok_simulations) >>
      conj_tac >- first_assum ACCEPT_TAC >>

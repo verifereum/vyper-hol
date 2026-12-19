@@ -1163,7 +1163,7 @@ Proof
      simp[Abbr `tt`]) >>
   `frame_reachable F vs C cs PG (step_prov PG G (EL k mid) s')
     (step_taint (EL k mid) s s' tn) f (EL (k+1) mid) ss` by
-    (qunabbrev_tac `ss` >> irule frame_reachable_next >>
+    (qunabbrev_tac `ss` >> irule (SIMP_RULE (srw_ss()) [] (Q.SPEC `F` frame_reachable_next)) >>
      simp[is_terminator_def] >> metis_tac[]) >>
   qexistsl [`s'`,`ss`,`tt`] >> simp[Abbr `ss`, Abbr `tt`] >>
   conj_tac >- suspend "support" >>

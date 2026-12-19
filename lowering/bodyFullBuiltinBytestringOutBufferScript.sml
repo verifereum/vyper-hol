@@ -53,7 +53,8 @@ Proof
     let
       fun horizon tm = is_forall tm andalso
         fst (dest_var (fst (dest_forall tm))) = "H'"
-      val provider = alloc_buffer_origin_ptr_path_with_raw_endpoint
+      val provider = (REWRITE_RULE [ptrDisciplineTheory.mode_step_taint_false]
+      (Q.INST [`retaint` |-> `F`] alloc_buffer_origin_ptr_path_with_raw_endpoint))
       val post = fst (dest_forall (find_term horizon (concl provider)))
       val target = fst (dest_forall (find_term horizon w))
       val formal = first (fn v => fst (dest_var v) = "H") (free_vars (concl provider))

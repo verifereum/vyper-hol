@@ -253,7 +253,7 @@ Resume body_append_local_primitive_full[rhs_full]:
      gvs[vyperStateTheory.bind_def]) >>
   `!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x` by
     fs[ret_pc_ok_def] >>
-  `expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  `expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
      cenv cx (expr_type e) e (es with gas_obs := [])` by
     (`body_const_cells_agree mods cx env (es with gas_obs := [])` by
        simp[body_const_cells_agree_state_updates] >>
@@ -263,12 +263,12 @@ Resume body_append_local_primitive_full[rhs_full]:
        (strip_assume_tac o ONCE_REWRITE_RULE
          [bodyFullPredsModsTheory.body_expr_full_ok_mods_def]) >>
      qpat_x_assum `!DF lo d PG src tops ctx shadow_ctx func shadow_func cenv env ty es.
-       _ ==> expr_sim_full_mods _ _ _ _ _ _ /\ _`
+       _ ==> expr_sim_full_mods F _ _ _ _ _ _ /\ _`
        (qspecl_then [`DF`,`lo`,`d`,`PG`,`src`,`tops`,`ctx`,`shadow_ctx`,
                      `func`,`shadow_func`,`cenv`,`env`,`expr_type e`,
                      `es with gas_obs := []`] mp_tac) >>
      simp[bodyFullPostsModsTheory.expr_sim_full_mods_widened]) >>
-  qpat_x_assum `expr_sim_full _ _ _ _ _ _` mp_tac >>
+  qpat_x_assum `expr_sim_full F _ _ _ _ _ _` mp_tac >>
   simp[expr_sim_full_def] >>
   disch_then (qspecl_then [`st0`, `sa`, `sm`, `shadow_sa`, `shadow_sm`,
                          `shadow_op`, `s0`, `G0`, `tn0`] mp_tac) >>

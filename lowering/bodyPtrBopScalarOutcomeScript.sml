@@ -240,7 +240,7 @@ Resume bop_scalar_suffix_outcome_ptr[abort]:
      disch_then drule >> Cases_on `i.inst_opcode` >>
      simp[unitTransformDefsTheory.dalloca_no_wrap_def]) >>
   `allocas_from 0 s` by simp[allocas_from_def] >>
-  drule_all run_inst_seq_origin_ptr_abort_lift >>
+  drule_all (Q.INST [`retaint` |-> `F`] run_inst_seq_origin_ptr_abort_lift) >>
   disch_then (qspecl_then [`{}`, `PG`] (qx_choose_then `j` assume_tac)) >>
   drule bop_scalar_seq_assert_abort_checked >>
   disch_then drule >> disch_then drule >> disch_then drule >>

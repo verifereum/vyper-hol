@@ -169,7 +169,7 @@ Proof
     (pure_rewrite_tac [concat_loop_ready_def] >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
   drule concat_loop_head_entry >>
   disch_then (map_every strip_assume_tac o CONJUNCTS) >>
-  qpat_x_assum `expr_sim_full _ _ _ _ _ _`
+  qpat_x_assum `expr_sim_full F _ _ _ _ _ _`
     (mp_tac o REWRITE_RULE [expr_sim_full_via_bundle]) >>
   disch_then (qspecl_then [`st0`,`sa`,`sc`,`shadow_sa`,`shadow_sc`,`op`,`s0`,`G0`,`tn0`] mp_tac) >>
   (impl_tac >- first_assum ACCEPT_TAC) >> strip_tac >>

@@ -242,7 +242,7 @@ Proof
               step_inst_non_invoke, exit_result_def]) >>
      simp[gas_path_ptr_edge_def] >> qexists_tac `0` >>
      simp[Abbr `copy`, Abbr `v`, is_terminator_def, gas_count_step_def,
-          ptr_safe_step_def, step_inst_non_invoke, ghost_step_non_invoke,
+          ptr_safe_step_def, step_inst_non_invoke, (SIMP_RULE (srw_ss()) [] (Q.INST [`retaint` |-> `F`] ghost_step_non_invoke)),
           exit_result_def]) >>
   `gas_origin_ptr_edge F (D,lo,explicit,ctx,func,PG)
     (v,step_prov PG G copy u,step_taint copy s u tn) []
