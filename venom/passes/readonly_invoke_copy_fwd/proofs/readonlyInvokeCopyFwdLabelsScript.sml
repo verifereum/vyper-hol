@@ -198,3 +198,26 @@ Proof
         (qspec_then `n` mp_tac o REWRITE_RULE [Once EVERY_EL]) >> simp[]) >>
   fs[EVERY_MEM] >> metis_tac[clear_nops_fn_insts_subset]
 QED
+
+Theorem ricf_transform_function_noninvoke_origin:
+  fn_inst_ids_distinct fn /\
+  MEM i (fn_insts (ricf_transform_function fn_meta ctx_fns rma fn)) /\
+  i.inst_opcode <> INVOKE ==>
+  MEM i (fn_insts fn)
+Proof
+  strip_tac >>
+  Cases_on `i.inst_opcode = NOP`
+  >- (qpat_x_assum `MEM i _` mp_tac >>
+      simp[ricf_transform_function_def] >>
+      qmatch_goalsub_abbrev_tac `OWHILE guard advance (T,ctx0,fn)` >>
+      Cases_on `OWHILE guard advance (T,ctx0,fn)` >> simp[] >>
+      rename1 `OWHILE guard advance _ = SOME result` >>
+      PairCases_on `result` >> rw[] >>
+      fs[fn_insts_clear_nops_filter, MEM_FILTER] >> fs[fn_insts_def]) >>
+  mp_tac (BETA_RULE (Q.INST [`P` |->
+    `\j. j.inst_opcode <> INVOKE /\ j.inst_opcode <> NOP ==> MEM j (fn_insts fn)`]
+    ricf_transform_function_every)) >>
+  simp[EVERY_MEM, ricf_inst_edit_def] >>
+  impl_tac >- (rpt strip_tac >> gvs[] >> metis_tac[]) >>
+  disch_then (qspec_then `i` mp_tac) >> simp[]
+QED
