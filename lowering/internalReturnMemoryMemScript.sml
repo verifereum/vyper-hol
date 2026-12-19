@@ -477,13 +477,13 @@ Theorem internal_return_memory_full_robust_taint:
     cenv.ce_module_var_type (cenv.ce_module,nm) = SOME ity /\
     evaluate_type (get_tenv cx) ity = SOME itv ==>
     regions_disjoint io (type_memory_size itv) (w2n bw) (type_memory_size tv)) /\
-  (!ety. expr_sim_full
+  (!ety. expr_sim_full retaint
      (DF,lo,SOME (bw,type_memory_size tv),ctx,shadow_ctx,PG,func,shadow_func)
      cenv cx ety e es /\
-   expr_vv_sim_full
+   expr_vv_sim_full retaint
      (DF,lo,SOME (bw,type_memory_size tv),ctx,shadow_ctx,PG,func,shadow_func)
      cenv cx ety e es) ==>
-  stmt_frag_full F
+  stmt_frag_full retaint
     (DF,lo,SOME (bw,type_memory_size tv),ctx,shadow_ctx,PG,func,shadow_func)
     cx lctx (\H v ee gt r.
       intret_mem_q H func ce cx tv bw v ee r /\
@@ -538,12 +538,12 @@ Proof
   `?pc. lookup_var rpc s0 = SOME pc /\ not_fresh_at sa rpc` by
     metis_tac[ret_pc_ok_def] >>
   qpat_x_assum `!ety. _` (qspec_then `ty` strip_assume_tac) >>
-  qpat_x_assum `expr_sim_full _ _ _ _ _ _` mp_tac >>
+  qpat_x_assum `expr_sim_full retaint _ _ _ _ _ _` mp_tac >>
   pure_rewrite_tac[expr_sim_full_def] >>
   disch_then (qspecl_then [`st0`, `sa`, `sm`, `shadow_sa`, `shadow_sm`,
                            `op`, `s0`, `G0`, `tn0`] mp_tac) >>
   (impl_tac >- (simp[] >> metis_tac[])) >> strip_tac >>
-  qpat_x_assum `gas_outcome_full_mods F _ _ _ _ _ _ _ _` (fn outcome =>
+  qpat_x_assum `gas_outcome_full_mods retaint _ _ _ _ _ _ _ _` (fn outcome =>
     qpat_assum `return_buf_frame _ cenv sa s0` (fn frame =>
       qpat_assum `return_buf_sep _ cenv es s0` (fn sep =>
         assume_tac (MATCH_MP gas_outcome_full_mods_return_buf_allocas
@@ -730,7 +730,7 @@ Proof
     `G` |-> `G1`, `tn` |-> `tn1`, `s` |-> `t`,
     `sw` |-> `a`, `xs` |-> `src`, `tenv` |-> `get_tenv cx`,
     `sty` |-> `lowered_value_type cenv e`, `sc` |-> `sc`,
-    `stv` |-> `stv`, `tv` |-> `tv`, `retaint` |-> `F`]
+    `stv` |-> `stv`, `tv` |-> `tv`]
       return_buffer_relayout_suffix) >>
   (impl_tac >- (
     drule_then strip_assume_tac return_site_copy_metadata >>
@@ -779,7 +779,7 @@ Proof
        (ACCEPT_TAC o EQ_MP eq))) >>
   disj1_tac >> qexists_tac `v` >> simp[] >>
   irule (Q.INST [`res` |-> `INR (ReturnException v)`, `ee` |-> `mid`]
-           gas_outcome_full_mods_exit) >>
+           gasOutcomeFullComposeTheory.gas_outcome_full_mods_exit) >>
   reverse conj_tac >- first_assum ACCEPT_TAC >>
   qexistsl_tac [`Gf`, `mid`, `r`, `tf`] >>
   simp[raise_def,exit_result_def,halt_exit_def] >>
@@ -943,10 +943,10 @@ Theorem internal_return_memory_relayout_robust_taint:
   IS_SOME (type_stmt env ty (Return (SOME e))) /\
   call_evaluation_safe cx (int_calls_stmt (Return (SOME e))) /\
   type_memory_size tv + 64 < dimword (:256) /\
-  expr_sim_full
+  expr_sim_full retaint
     (DF,lo,SOME (bw,type_memory_size tv),ctx,shadow_ctx,PG,func,shadow_func)
     cenv cx ty e es ==>
-  stmt_frag_full F
+  stmt_frag_full retaint
     (DF,lo,SOME (bw,type_memory_size tv),ctx,shadow_ctx,PG,func,shadow_func)
     cx lctx (\H v ee gt r.
       intret_mem_q H func ce cx tv bw v ee r /\
@@ -1004,12 +1004,12 @@ Proof
      not_fresh_at sa x` by metis_tac[ret_pc_ok_def] >>
   `?pc. lookup_var rpc s0 = SOME pc /\ not_fresh_at sa rpc` by
     metis_tac[ret_pc_ok_def] >>
-  qpat_x_assum `expr_sim_full _ _ _ _ _ _` mp_tac >>
+  qpat_x_assum `expr_sim_full retaint _ _ _ _ _ _` mp_tac >>
   pure_rewrite_tac[expr_sim_full_def] >>
   disch_then (qspecl_then [`st0`, `sa`, `sm`, `shadow_sa`, `shadow_sm`,
                            `op`, `s0`, `G0`, `tn0`] mp_tac) >>
   (impl_tac >- (simp[] >> metis_tac[])) >> strip_tac >>
-  qpat_x_assum `gas_outcome_full_mods F _ _ _ _ _ _ _ _` (fn outcome =>
+  qpat_x_assum `gas_outcome_full_mods retaint _ _ _ _ _ _ _ _` (fn outcome =>
     qpat_assum `return_buf_frame _ cenv sa s0` (fn frame =>
       qpat_assum `return_buf_sep _ cenv es s0` (fn sep =>
         assume_tac (MATCH_MP gas_outcome_full_mods_return_buf_allocas
@@ -1177,7 +1177,7 @@ Proof
     `G` |-> `G1`, `tn` |-> `tn1`, `s` |-> `t`,
     `sw` |-> `a`, `xs` |-> `src`, `tenv` |-> `get_tenv cx`,
     `sty` |-> `lowered_value_type cenv e`, `sc` |-> `sc`,
-    `stv` |-> `stv`, `tv` |-> `tv`, `retaint` |-> `F`]
+    `stv` |-> `stv`, `tv` |-> `tv`]
       return_buffer_relayout_suffix) >>
   (impl_tac >- (
     drule_then strip_assume_tac expr_sim_inv_mods_memory_layout >>
@@ -1216,7 +1216,7 @@ Proof
        (ACCEPT_TAC o EQ_MP eq))) >>
   disj1_tac >> qexists_tac `v` >> simp[] >>
   irule (Q.INST [`res` |-> `INR (ReturnException v)`, `ee` |-> `mid`]
-           gas_outcome_full_mods_exit) >>
+           gasOutcomeFullComposeTheory.gas_outcome_full_mods_exit) >>
   reverse conj_tac >- first_assum ACCEPT_TAC >>
   qexistsl_tac [`Gf`, `mid`, `r`, `tf`] >>
   simp[raise_def,exit_result_def,halt_exit_def] >>
@@ -1336,10 +1336,10 @@ Theorem internal_return_memory_full_robust:
     cenv.ce_module_var_type (cenv.ce_module,nm) = SOME ity /\
     evaluate_type (get_tenv cx) ity = SOME itv ==>
     regions_disjoint io (type_memory_size itv) (w2n bw) (type_memory_size tv)) /\
-  (!ety. expr_sim_full
+  (!ety. expr_sim_full F
      (DF,lo,SOME (bw,type_memory_size tv),ctx,shadow_ctx,PG,func,shadow_func)
      cenv cx ety e es /\
-   expr_vv_sim_full
+   expr_vv_sim_full F
      (DF,lo,SOME (bw,type_memory_size tv),ctx,shadow_ctx,PG,func,shadow_func)
      cenv cx ety e es) ==>
   stmt_frag_full F
@@ -1370,7 +1370,8 @@ Proof
   mp_tac (Q.SPECL
     [`DF`, `lo`, `ctx`, `shadow_ctx`, `PG`, `func`, `shadow_func`,
      `tops`, `cx`, `ce`, `cenv`, `env`, `es`, `ty`, `tv`, `e`,
-     `lctx`, `bw`, `rpc`, `rsz`] internal_return_memory_full_robust_taint) >>
+     `lctx`, `bw`, `rpc`, `rsz`]
+    (Q.INST [`retaint` |-> `F`] internal_return_memory_full_robust_taint)) >>
   impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >> simp[]
 QED
 
@@ -1399,10 +1400,10 @@ Theorem internal_return_memory_full:
     cenv.ce_module_var_type (cenv.ce_module,nm) = SOME ity /\
     evaluate_type (get_tenv cx) ity = SOME itv ==>
     regions_disjoint io (type_memory_size itv) (w2n bw) (type_memory_size tv)) /\
-  (!ety. expr_sim_full
+  (!ety. expr_sim_full F
      (DF,lo,SOME (bw,type_memory_size tv),ctx,shadow_ctx,PG,func,shadow_func)
      cenv cx ety e es /\
-   expr_vv_sim_full
+   expr_vv_sim_full F
      (DF,lo,SOME (bw,type_memory_size tv),ctx,shadow_ctx,PG,func,shadow_func)
      cenv cx ety e es) ==>
   stmt_frag_full F

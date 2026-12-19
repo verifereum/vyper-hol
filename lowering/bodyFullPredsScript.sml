@@ -328,9 +328,9 @@ Definition body_expr_full_ok_def:
       shadow_body_inv tops ctx shadow_ctx /\
       body_const_cells_agree [(NONE,tops)] cx env es /\
       expr_body_pre cenv cx env e es ==>
-      expr_sim_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+      expr_sim_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
         cenv cx ty e es /\
-      expr_vv_sim_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+      expr_vv_sim_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
         cenv cx ty e es) /\
     ((!a t n elems.
        e = Builtin a (MakeArray t n) elems /\

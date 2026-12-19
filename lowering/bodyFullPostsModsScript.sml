@@ -79,7 +79,7 @@ Definition vv_post_mods_def[nocompute]:
 End
 
 Definition expr_sim_full_mods_def[nocompute]:
-  expr_sim_full_mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+  expr_sim_full_mods retaint (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
     cenv cx ty e es <=>
     !st0 sa sb shadow_sa shadow_sb op s0 G0 tn0.
       lower_value compile_expr cenv ty e sa = (op, sb) /\
@@ -110,7 +110,7 @@ Definition expr_sim_full_mods_def[nocompute]:
         ghost_inv_at_mods (DF H) lo d cenv cx es G0 tn0 s0) /\ ~s0.vs_halted /\
       s0.vs_current_bb = sa.cs_current_bb /\
       s0.vs_inst_idx = LENGTH sa.cs_current_insts ==>
-      gas_outcome_full_mods F
+      gas_outcome_full_mods retaint
         (DF, lo, gas_explicit_sites ctx shadow_ctx, ctx, func, PG)
         cenv.ce_modules cx st0 (bind (eval_expr cx e) (read_result cx))
         (es, s0, G0, tn0)
@@ -135,7 +135,7 @@ Definition expr_sim_full_mods_def[nocompute]:
 End
 
 Definition expr_vv_sim_full_mods_def[nocompute]:
-  expr_vv_sim_full_mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+  expr_vv_sim_full_mods retaint (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
     cenv cx ty e es <=>
     !st0 sa sb shadow_sa shadow_sb vv s0 G0 tn0.
       compile_expr cenv ty e sa = (vv, sb) /\
@@ -165,7 +165,7 @@ Definition expr_vv_sim_full_mods_def[nocompute]:
         ghost_inv_at_mods (DF H) lo d cenv cx es G0 tn0 s0) /\ ~s0.vs_halted /\
       s0.vs_current_bb = sa.cs_current_bb /\
       s0.vs_inst_idx = LENGTH sa.cs_current_insts ==>
-      gas_outcome_full_mods F
+      gas_outcome_full_mods retaint
         (DF, lo, gas_explicit_sites ctx shadow_ctx, ctx, func, PG)
         cenv.ce_modules cx st0 (eval_expr cx e) (es, s0, G0, tn0)
         (\H res ee G tn t. ?tv. res = INL tv /\
@@ -378,9 +378,9 @@ Definition frame_ret_ok_full_mods_def[nocompute]:
       IS_SOME (type_stmt env ret_ty (Return eo)) /\
       call_evaluation_safe cx (int_calls_stmt (Return eo)) /\
       (!e ty. eo = SOME e ==>
-              expr_sim_full_mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+              expr_sim_full_mods F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
                 cenv' cx ty e es /\
-              expr_vv_sim_full_mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+              expr_vv_sim_full_mods F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
                 cenv' cx ty e es) ==>
       stmt_frag_full_mods F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
         cx lctx RetQ cenv' (stmts_accesses cenv'.ce_modules [Return eo])
@@ -580,7 +580,7 @@ Proof
 QED
 
 Theorem expr_sim_full_mods_widened:
-  expr_sim_full_mods cfg cenv cx ty e es <=> expr_sim_full cfg cenv cx ty e es
+  expr_sim_full_mods F cfg cenv cx ty e es <=> expr_sim_full F cfg cenv cx ty e es
 Proof
   PairCases_on `cfg` >>
   simp[expr_sim_full_mods_def, expr_sim_full_def, linked_dead_lo_ok,
@@ -599,16 +599,16 @@ QED
 
 Theorem expr_sim_full_mods_singleton:
   cenv.ce_modules = [(NONE,cx_tops cx)] /\ cenv.ce_module = NONE ==>
-  (expr_sim_full_mods cfg cenv cx ty e es <=>
-   expr_sim_full cfg cenv cx ty e es)
+  (expr_sim_full_mods F cfg cenv cx ty e es <=>
+   expr_sim_full F cfg cenv cx ty e es)
 Proof
   simp[expr_sim_full_mods_widened]
 QED
 
 Theorem expr_vv_sim_full_mods_singleton:
   cenv.ce_modules = [(NONE,cx_tops cx)] /\ cenv.ce_module = NONE ==>
-  (expr_vv_sim_full_mods cfg cenv cx ty e es <=>
-   expr_vv_sim_full cfg cenv cx ty e es)
+  (expr_vv_sim_full_mods F cfg cenv cx ty e es <=>
+   expr_vv_sim_full F cfg cenv cx ty e es)
 Proof
   strip_tac >> PairCases_on `cfg` >>
   simp[expr_vv_sim_full_mods_def, expr_vv_sim_full_def,

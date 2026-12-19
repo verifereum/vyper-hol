@@ -1400,9 +1400,9 @@ Theorem compile_return_word_int_frag_full_taint:
    stmt_exprs_ok cenv (Return (SOME e)) /\
    IS_SOME (type_stmt env ty (Return (SOME e))) /\
    call_evaluation_safe cx (int_calls_stmt (Return (SOME e))) /\
-   (!ety. expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+   (!ety. expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
             cenv cx ety e es /\
-          expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+          expr_vv_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
             cenv cx ety e es)
    ==>
    stmt_frag_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx lctx
@@ -1438,7 +1438,7 @@ Proof
   `!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==>
      not_fresh_at sa x` by metis_tac[ret_pc_ok_def] >>
   qpat_x_assum `!ety. _` (qspec_then `ty` strip_assume_tac) >>
-  qpat_x_assum `expr_sim_full _ _ _ _ _ _` mp_tac >>
+  qpat_x_assum `expr_sim_full F _ _ _ _ _ _` mp_tac >>
   pure_rewrite_tac[expr_sim_full_def] >>
   disch_then (qspecl_then [`st0`, `sa`, `sm`, `shadow_sa`, `shadow_sm`,
                            `shadow_op`, `s0`, `G0`, `tn0`] mp_tac) >>
@@ -1571,9 +1571,9 @@ Theorem compile_return_word_int_frag_full:
    stmt_exprs_ok cenv (Return (SOME e)) /\
    IS_SOME (type_stmt env ty (Return (SOME e))) /\
    call_evaluation_safe cx (int_calls_stmt (Return (SOME e))) /\
-   (!ety. expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+   (!ety. expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
             cenv cx ety e es /\
-          expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+          expr_vv_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
             cenv cx ety e es)
    ==>
    stmt_frag_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx lctx

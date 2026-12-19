@@ -56,8 +56,8 @@ QED
 Theorem expr_sim_full_mods_wide:
   cenv_module_pins_mods mods cenv /\
   module_body_inv mods src tops cenv cx ==>
-  (expr_sim_full_mods cfg cenv cx ty e es <=>
-   expr_sim_full cfg cenv cx ty e es)
+  (expr_sim_full_mods F cfg cenv cx ty e es <=>
+   expr_sim_full F cfg cenv cx ty e es)
 Proof
   strip_tac >> PairCases_on `cfg` >>
   simp[bodyFullPostsModsTheory.expr_sim_full_mods_def,
@@ -71,8 +71,8 @@ QED
 Theorem expr_vv_sim_full_mods_wide:
   cenv_module_pins_mods mods cenv /\
   module_body_inv mods src tops cenv cx ==>
-  (expr_vv_sim_full_mods cfg cenv cx ty e es <=>
-   expr_vv_sim_full cfg cenv cx ty e es)
+  (expr_vv_sim_full_mods F cfg cenv cx ty e es <=>
+   expr_vv_sim_full F cfg cenv cx ty e es)
 Proof
   strip_tac >> PairCases_on `cfg` >>
   drule_all immutable_holds_mods_body_entry >>
