@@ -1,7 +1,7 @@
 (* The selected entry registers exactly the arguments decoded from the
    incoming call, and hands their concrete and ghost states to the body. *)
 Theory dispatchedSelectedEndpoint
-Ancestors
+Ancestors entryRegistrationParameters
   dispatchedSelectedPreparation entryPtrSeamRegister
   selectedAcceptedDecoder selectedAcceptedSingleton selectedAcceptedFold
   defaultEntryEndpointAssembly externalEntryChecks fragGasPathFrameMem
