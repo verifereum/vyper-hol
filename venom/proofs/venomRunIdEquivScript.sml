@@ -194,7 +194,7 @@ Resume nonalloc_id_run_core[run]:
   simp[] >> rw[] >> first_x_assum irule >> simp[]
 QED
 
-Finalise nonalloc_id_run_core
+Finalise nonalloc_id_run_core[local]
 
 Theorem nonalloc_id_run_eq:
   (!fuel ctx inst s ctx' inst'.
