@@ -3,11 +3,12 @@ Ancestors
   o2SimplifyCfgPreWalkFields o2WalkInputInvariant o2UnitShapeDefs o2PassContract
   unitShapeDefs o1PassContract fmpRestoreCheck venomPipelineRunnerProps
   o2SimplifyCfgPreWalkFn o2SimplifyCfgPreWalkVisit o2ForwardingWalkInput o2DataLayout
+  o2ForwardingStageMap o2ForwardingFnShape o2RowCopyForwarding o2WalkInputStatements
   simplifyCfgDjumpDataOrigin simplifyCfgDefs simplifyCfgInvariant simplifyCfgPhiProps
   simplifyCfgPhiRepair o2ScfgDjumpLayout o2UnitShapeDefs o1ComposeSupport
   o1FnScheduleDecompHelpers venomFnScheduleRunnerProps venomCompilerWf
-  venomPipelineRunner venomFnScheduleRunner venomPassDispatcher venomInst venomWf
-  stackPlanTypes rich_list list pred_set
+  venomPipelineRunner venomFnScheduleRunner venomPassDispatcher venomInst venomWf venomExecProofs
+  venomFnInstsProofs stackPlanTypes rich_list list pred_set
 
 Triviality shape_o2_source_scfg_inputs:
   o1_source_unit_ok_at ShapeO2 unit /\ unit_defs_reach_uses unit ==>
@@ -108,20 +109,37 @@ Proof
   metis_tac[]
 QED
 
+val outputs_every = ``\P f. EVERY (\i. EVERY P i.inst_outputs) (fn_insts f)``
+
+Triviality nonterminator_subset_outputs:
+  fn_inst_wf g /\ ^outputs_every P f /\
+  set (FILTER (\i. ~is_terminator i.inst_opcode) (fn_insts g)) SUBSET
+    set (FILTER (\i. ~is_terminator i.inst_opcode) (fn_insts f)) ==>
+  ^outputs_every P g
+Proof
+  BETA_TAC >> simp_tac bool_ss [EVERY_MEM] >> rpt strip_tac >>
+  Cases_on `is_terminator i.inst_opcode`
+  >- (`inst_wf i` by metis_tac[fn_insts_mem_block, fn_inst_wf_def] >>
+      `i.inst_outputs = []` by metis_tac[terminator_no_outputs] >> fs[]) >>
+  fs[SUBSET_DEF, MEM_FILTER] >> metis_tac[]
+QED
+
 Triviality o2_simplify_cfg_walk_visit:
   walk_input_invariant unit supply /\ o1_ctx_shape_at ShapeO2 unit.cu_context /\
+  EVERY (^outputs_every P) unit.cu_context.ctx_functions /\
   EVERY (\f. fn_defs_reach_uses f /\ pre_fmp_syntax_ok f /\
     EVERY (\i. i.inst_opcode <> PHI) (fn_insts f)) unit.cu_context.ctx_functions /\
   run_configured_fn_passes execute_configured_fn_pass rp [CFP_Simple VP_SimplifyCFG]
     name unit supply = SOME (out,supply') ==>
   walk_input_invariant out supply' /\ o1_ctx_shape_at ShapeO2 out.cu_context /\
+  EVERY (^outputs_every P) out.cu_context.ctx_functions /\
   EVERY (\f. fn_defs_reach_uses f /\ pre_fmp_syntax_ok f /\
     EVERY (\i. i.inst_opcode <> PHI) (fn_insts f)) out.cu_context.ctx_functions /\
   !h. MEM h out.cu_context.ctx_functions ==>
     (h.fn_name = name /\ o1_fn_row 0 h) \/
     (h.fn_name <> name /\ MEM h unit.cu_context.ctx_functions)
 Proof
-  strip_tac >>
+  BETA_TAC >> strip_tac >>
   qpat_x_assum `walk_input_invariant _ _`
     (strip_assume_tac o REWRITE_RULE [walk_input_invariant_def]) >>
   drule_all o2_simplify_cfg_pre_walk_visit >> strip_tac >>
@@ -145,6 +163,15 @@ Proof
      set (FILTER (\i. ~is_terminator i.inst_opcode) (fn_insts f))` by
     (mp_tac (Q.INST [`ctx` |-> `unit.cu_context`, `f` |-> `f`] simplify_cfg_o2_pre_walk_fn) >>
      simp[simplify_cfg_fn_def]) >>
+  `EVERY (\i. EVERY P i.inst_outputs) (fn_insts g)` by
+    (irule (BETA_RULE nonterminator_subset_outputs) >>
+     fs[o1_fn_shape_at_def, EVERY_MEM] >> metis_tac[]) >>
+  `EVERY (\f. EVERY (\i. EVERY P i.inst_outputs) (fn_insts f))
+      out.cu_context.ctx_functions` by
+    (simp[EVERY_MAP, combinTheory.o_DEF] >>
+     simp_tac bool_ss [Once EVERY_MEM] >>
+     qx_gen_tac `h` >> strip_tac >> Cases_on `h.fn_name = name` >>
+     fs[EVERY_MEM] >> metis_tac[]) >>
   `set (unit_label_namespace out) SUBSET set (unit_label_namespace unit)` by
     metis_tac[replaced_visit_label_namespace] >>
   `unit_data_refs_ok out` by
@@ -187,9 +214,102 @@ QED
 
 val scfg_walk_pending = ``\pending unit supply.
   walk_input_invariant unit supply /\ o1_ctx_shape_at ShapeO2 unit.cu_context /\
+  EVERY (^outputs_every P) unit.cu_context.ctx_functions /\
   EVERY (\f. fn_defs_reach_uses f /\ pre_fmp_syntax_ok f /\
     EVERY (\i. i.inst_opcode <> PHI) (fn_insts f)) unit.cu_context.ctx_functions /\
   EVERY (\f. ~MEM f.fn_name pending ==> o1_fn_row 0 f) unit.cu_context.ctx_functions``
+
+Triviality o2_simplify_cfg_walk_input_outputs:
+  !P rp unit supply unit' supply'.
+    walk_input_invariant unit supply /\
+    o1_ctx_shape_at ShapeO2 unit.cu_context /\
+    o1_source_unit_ok_at ShapeO2 unit /\ unit_defs_reach_uses unit /\
+    EVERY (^outputs_every P) unit.cu_context.ctx_functions /\
+    run_pipeline_stage rp (PS_MapFunctions [CFP_Simple VP_SimplifyCFG])
+      unit supply = SOME (unit',supply') ==>
+    walk_input_invariant unit' supply' /\
+    o1_ctx_shape_at ShapeO2 unit'.cu_context /\
+    EVERY (o1_fn_row 0) unit'.cu_context.ctx_functions /\
+    EVERY (^outputs_every P) unit'.cu_context.ctx_functions
+Proof
+  BETA_TAC >> rpt gen_tac >> strip_tac >>
+  drule_all shape_o2_source_scfg_inputs >> strip_tac >>
+  mp_tac (BETA_RULE (Q.INST [`holds` |-> `^scfg_walk_pending`,
+    `rp` |-> `rp`, `passes` |-> `[CFP_Simple VP_SimplifyCFG]`]
+    run_named_fn_schedules_suffix_invariant)) >>
+  impl_tac
+  >- (rpt gen_tac >> strip_tac >> drule_all (BETA_RULE o2_simplify_cfg_walk_visit) >>
+      strip_tac >> simp[EVERY_MEM] >> rpt strip_tac >>
+      fs[EVERY_MEM] >> metis_tac[]) >>
+  disch_then (mp_tac o Q.SPECL [`ctx_fn_names unit.cu_context`, `unit`, `supply`,
+     `unit'`, `supply'`]) >>
+  fs[run_pipeline_stage_def, run_mapped_functions_def, ctx_fn_names_def,
+     EVERY_MEM, MEM_MAP] >>
+  metis_tac[]
+QED
+
+Triviality output_map_every:
+  MAP (\i. i.inst_outputs) (fn_insts g) = MAP (\i. i.inst_outputs) (fn_insts f) ==>
+  (^outputs_every P g <=> ^outputs_every P f)
+Proof
+  disch_then (mp_tac o AP_TERM ``EVERY (EVERY (P : string -> bool))``) >>
+  simp[EVERY_MAP, combinTheory.o_DEF]
+QED
+
+val forwarding_output_row = ``\ctx P f.
+  o1_fn_shape_at ShapeO2 ctx f /\ o1_fn_row 0 f /\ ^outputs_every P f``
+
+Triviality forwarding_stage_output_names:
+  o1_ctx_shape_at ShapeO2 unit.cu_context /\
+  EVERY (o1_fn_row 0) unit.cu_context.ctx_functions /\
+  EVERY (^outputs_every ok) unit.cu_context.ctx_functions /\
+  run_pipeline_stage rp
+    (PS_MapFunctions [CFP_Simple VP_InternalReturnCopyForwarding;
+                      CFP_Simple VP_ReadonlyInvokeArgCopyForwarding])
+    unit supply = SOME (out,supply') ==>
+  EVERY (^outputs_every ok) out.cu_context.ctx_functions /\
+  EVERY no_dret out.cu_context.ctx_functions
+Proof
+  BETA_TAC >> strip_tac >>
+  mp_tac (BETA_RULE (Q.INST [`P` |-> `^forwarding_output_row unit.cu_context ok`]
+    o2_forwarding_stage_map)) >>
+  asm_simp_tac bool_ss [] >> impl_tac
+  >- (rpt conj_tac
+      >- (rpt strip_tac >>
+          drule_all_then strip_assume_tac (BETA_RULE ircf_pre_walk_fn_shape) >>
+          mp_tac (BETA_RULE (Q.INST [`input_ctx` |-> `unit.cu_context`,
+            `f` |-> `fn`, `extra` |-> `K (K T)`] ircf_transform_shape_with)) >>
+          simp[] >> strip_tac >> simp[] >> metis_tac[BETA_RULE output_map_every])
+      >- (rpt strip_tac >>
+          drule_all_then strip_assume_tac (BETA_RULE ricf_pre_walk_fn_shape) >>
+          mp_tac (BETA_RULE (Q.INST [`input_ctx` |-> `unit.cu_context`,
+            `f` |-> `fn`, `extra` |-> `K (K T)`] ricf_transform_shape_with)) >>
+          simp[] >> strip_tac >> simp[] >> metis_tac[BETA_RULE output_map_every]) >>
+      fs[o1_ctx_shape_at_def, o1_fn_shape_at_def, EVERY_MEM] >> metis_tac[]) >>
+  simp[EVERY_MEM, o1_fn_shape_at_def] >> metis_tac[]
+QED
+
+Theorem o2_pre_inline_output_names:
+  !P rp unit supply out supply'.
+    walk_input_invariant unit supply /\
+    o1_ctx_shape_at ShapeO2 unit.cu_context /\
+    o1_source_unit_ok_at ShapeO2 unit /\ unit_defs_reach_uses unit /\
+    EVERY (^outputs_every P) unit.cu_context.ctx_functions /\
+    run_pipeline_stages rp
+      [PS_MapFunctions [CFP_Simple VP_SimplifyCFG];
+       PS_MapFunctions [CFP_Simple VP_InternalReturnCopyForwarding;
+                        CFP_Simple VP_ReadonlyInvokeArgCopyForwarding];
+       PS_MapFunctions [CFP_Simple VP_DretDesugar]]
+      unit supply = SOME (out,supply') ==>
+    EVERY (^outputs_every P) out.cu_context.ctx_functions
+Proof
+  BETA_TAC >> rpt gen_tac >> strip_tac >>
+  ntac 2 (drule run_pipeline_stages_cons_success >> strip_tac) >>
+  fs[run_pipeline_stages_def, AllCaseEqs()] >>
+  drule_all (BETA_RULE (SPEC_ALL o2_simplify_cfg_walk_input_outputs)) >> strip_tac >>
+  drule_all (BETA_RULE forwarding_stage_output_names) >> strip_tac >>
+  drule_all (SPEC_ALL dret_desugar_mapped_identity) >> simp[]
+QED
 
 Theorem o2_simplify_cfg_walk_input_carry:
   !rp unit supply unit' supply'.
@@ -203,18 +323,6 @@ Theorem o2_simplify_cfg_walk_input_carry:
     o1_ctx_shape_at ShapeO2 unit'.cu_context /\
     EVERY (o1_fn_row 0) unit'.cu_context.ctx_functions
 Proof
-  rpt gen_tac >> strip_tac >>
-  drule_all shape_o2_source_scfg_inputs >> strip_tac >>
-  mp_tac (BETA_RULE (Q.INST [`holds` |-> `^scfg_walk_pending`,
-    `rp` |-> `rp`, `passes` |-> `[CFP_Simple VP_SimplifyCFG]`]
-    run_named_fn_schedules_suffix_invariant)) >>
-  impl_tac
-  >- (rpt gen_tac >> strip_tac >> drule_all o2_simplify_cfg_walk_visit >> strip_tac >>
-      simp[EVERY_MEM] >> rpt strip_tac >>
-      fs[EVERY_MEM] >> metis_tac[]) >>
-  disch_then (mp_tac o Q.SPECL [`ctx_fn_names unit.cu_context`, `unit`, `supply`,
-     `unit'`, `supply'`]) >>
-  fs[run_pipeline_stage_def, run_mapped_functions_def, ctx_fn_names_def,
-     EVERY_MEM, MEM_MAP] >>
-  metis_tac[]
+  mp_tac (Q.SPEC `K (T : bool)` o2_simplify_cfg_walk_input_outputs) >>
+  simp[EVERY_MEM] >> metis_tac[]
 QED
