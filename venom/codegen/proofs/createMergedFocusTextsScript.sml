@@ -49,6 +49,7 @@ Ancestors
   asmOptOwnReadTraceRecordingExit asmWf asmDataEnv asmSymOwnStep
   asmFinalizerPrefixStatic e2eProducers gasFocusStaticPrefixDriver
   createExcuseWindowTrace createExitCorrectness requestCutGasCount
+  gasFocusCutGuards gasFocusSourceProvider gasFocusPacketCoverage
 
 (* On the merged head bf1a09d9a9: the selected replay's text with the focus
    third case, built from its stored statement there, and the proved T4 and
@@ -789,3 +790,473 @@ val () =
             Int.toString (length missing) ^ "\n");
      app (fn h => print ("  " ^ term_to_string h ^ "\n")) missing
   end;
+
+(* The focus third case with the code-end block below the excused index, and
+   the selection chain without its switch (plan session's ruling of
+   2026-12-19).  Texts only; statements read at bf1a09d9a9. *)
+
+(* The block is the window's per-visit code-end hypothesis at
+   unit := out.po_unit, verbatim; the guard lemma's hypothesis at
+   ctx := out.po_unit.cu_context and k := LENGTH s0.vs_requests is the same
+   term. *)
+fun is_code_end_line h = is_forall h andalso is_code_end (snd (strip_forall h));
+fun one label xs = case xs of [x] => x | _ => raise Fail (label ^ ": " ^ Int.toString (length xs));
+val window_block = one "window code-end line" (List.filter is_code_end_line (hyps window_at));
+val guard_at = Q.INST [`ctx` |-> `out.po_unit.cu_context`, `k` |-> `LENGTH (s0:venom_state).vs_requests`]
+  (SPEC_ALL requestCutGasCountTheory.request_cut_guard_before_j0);
+val guard_block = one "guard code-end line" (List.filter is_code_end_line (hyps guard_at));
+val () =
+  if aconv window_block guard_block
+  then print "BLOCK: THE WINDOW'S CODE-END HYPOTHESIS (unit := out.po_unit) IS aconv THE GUARD LEMMA'S (ctx := out.po_unit.cu_context, k := LENGTH s0.vs_requests)\n"
+  else raise Fail "block forms differ";
+
+val (tc_excuse, tc_halt) = dest_conj focus_third_case;
+val (tc_vars, tc_body) = strip_exists tc_excuse;
+val tc_parts = strip_conj tc_body;
+fun insert_after_forall x [] = raise Fail "no prior-visit line"
+  | insert_after_forall x (h :: t) =
+      if is_forall h then h :: x :: t else h :: insert_after_forall x t;
+val tc_parts_ce = insert_after_forall window_block tc_parts;
+val focus_third_case_ce = mk_conj (list_mk_exists (tc_vars, list_mk_conj tc_parts_ce), tc_halt);
+val () =
+  if length (List.filter is_forall tc_parts) = 1 andalso
+     all (fn v => tmem v tc_vars orelse tmem v (free_vars focus_third_case)) (free_vars window_block) andalso
+     all (fn v => tmem v tc_vars) (List.filter (fn v => mem (fst (dest_var v)) ["q0", "qs", "j0", "s0"]) (free_vars window_block)) andalso
+     length (free_vars focus_third_case_ce) = length (free_vars focus_third_case) andalso
+     aconv (mk_conj (list_mk_exists (tc_vars,
+              list_mk_conj (List.filter (not o aconv window_block) tc_parts_ce)), tc_halt)) focus_third_case
+  then print "focus_third_case_ce IS focus_third_case WITH ONE CONJUNCT ADDED INSIDE ITS TRACE, RIGHT AFTER THE PRIOR-VISIT LINE: THE BLOCK, ITS q0, qs, j0, s0 THE TRACE'S OWN BOUND ONES; NOTHING ELSE\n"
+  else raise Fail "third case with block not as built";
+val () = print_text "focus_third_case_ce" (close_tm focus_third_case_ce);
+val () = print_text "the block" (close_tm window_block);
+
+val reps = ref 0;
+fun swap_third old new t =
+  if aconv t old then (reps := !reps + 1; new)
+  else if is_comb t then mk_comb (swap_third old new (rator t), swap_third old new (rand t))
+  else if is_abs t then let val (v, b) = dest_abs t in mk_abs (v, swap_third old new b) end
+  else t;
+fun third_ce label n t =
+  let val () = reps := 0
+      val r = swap_third focus_third_case focus_third_case_ce t
+  in if !reps = n then r else raise Fail (label ^ ": " ^ Int.toString (!reps) ^ " third cases") end;
+fun third_back t = (reps := 0; swap_third focus_third_case_ce focus_third_case t);
+
+(* The switch: every (guarded \/ fin = asm_opt_finalizer) ==> P becomes P and
+   every (guarded \/ fin = asm_opt_finalizer) /\ P becomes P; clauses under
+   fin = asm_opt_finalizer alone are untouched. *)
+val guarded_v = mk_var ("guarded", bool);
+fun is_fin_eq x = is_eq x andalso is_var (lhs x) andalso fst (dest_var (lhs x)) = "fin" andalso
+  is_const (rhs x) andalso fst (dest_const (rhs x)) = "asm_opt_finalizer";
+fun is_guard_disj t = is_disj t andalso aconv (fst (dest_disj t)) guarded_v andalso
+  is_fin_eq (snd (dest_disj t));
+val freed = ref ([] : term list);
+fun unguard t =
+  if is_imp_only t andalso is_guard_disj (fst (dest_imp t)) then
+    (freed := snd (dest_imp t) :: !freed; unguard (snd (dest_imp t)))
+  else if is_conj t andalso is_guard_disj (fst (dest_conj t)) then
+    (freed := snd (dest_conj t) :: !freed; unguard (snd (dest_conj t)))
+  else if is_comb t then mk_comb (unguard (rator t), unguard (rand t))
+  else if is_abs t then let val (v, b) = dest_abs t in mk_abs (v, unguard b) end
+  else t;
+fun mentions_c name t = can (find_term (fn x => is_const x andalso fst (dest_const x) = name)) t;
+fun kind l =
+  if mentions_c "inst_dload_in_section" l then "data-load"
+  else if mentions_c "CODECOPY" l then "code-copy bound"
+  else if can (find_term (aconv ``Label "code_end"``)) l then "no code_end label / data length"
+  else "other";
+fun unswitch label t =
+  let val () = freed := []
+      val n = length (find_terms is_guard_disj t)
+      val r = unguard t
+      val lines = rev (!freed)
+  in if length lines = n andalso n > 0 andalso not (tmem guarded_v (free_vars r)) andalso
+        null (find_terms (aconv guarded_v) r)
+     then (print (label ^ ": " ^ Int.toString n ^ " CLAUSES LOSE (guarded \\/ fin = asm_opt_finalizer); guarded IS GONE; NOTHING ELSE CHANGES\n");
+           app (fn l => print ("  [" ^ kind l ^ "] " ^ term_to_string l ^ "\n")) lines;
+           r)
+     else raise Fail (label ^ ": switch removal")
+  end;
+
+val chain_stored = [
+  ("focus_walk_stopped_selection_own", concl gasFocusWalkInventoryReplayTheory.focus_walk_stopped_selection_own),
+  ("focus_uniform_frontier_for", concl gasFocusUniformStopTheory.focus_uniform_frontier_for),
+  ("focus_packet_coverage_for", concl gasFocusPacketCoverageTheory.focus_packet_coverage_for),
+  ("focus_cut_guard_or_stop_for", concl gasFocusCutGuardsTheory.focus_cut_guard_or_stop_for),
+  ("focus_source_cut_provider_for", concl gasFocusSourceProviderTheory.focus_source_cut_provider_for)];
+(* Byte copy of focus_current_witness_guard_for[local] at bf1a09d9a9, gasFocusCutGuardsScript.sml:341 *)
+val local_witness_guard = ``  cfg_norm_joint_cursors C8 C9 (schedules,current,saved)
+    (JointConfig stk8 PG8 G8 tn8 fn8 inst8 s8 oms8 om8 hs8 hist8)
+    (JointConfig stk9 PG9 G9 tn9 fn9 inst9 s9 oms9 om9 hs9 hist9) /\
+  generate_context_plan C9 = SOME cpl /\
+  n2w cpl.cp_initial_fmp = vs0.vs_initial_fmp /\
+  (!l. FLOOKUP vs0.vs_labels l = OPTION_MAP n2w (FLOOKUP asm_lo l)) /\
+  root_entry = vs0 with <|vs_prev_bb := NONE; vs_current_bb := lbl7; vs_inst_idx := 0|> /\
+  C8.ctx_entry = SOME nm /\ lookup_function nm C8.ctx_functions = SOME root_tf /\
+  fn_entry_label root_tf = SOME lbl7 /\
+  j < LENGTH (trace_blocks [] 0 N C8 root_tf root_entry) /\
+  EL j (trace_blocks [] 0 N C8 root_tf root_entry) = ((p,d,inst8.inst_id),fn8,inst8,s8) /\
+  EVERY (o1_fn_shape C8) C8.ctx_functions /\
+  dft_focus_packet_rel N C7 C8 root_sf root_tf root_entry (j,obs)
+    acts blocks calls ms_tab es_tab ks_tab rooted_eval p d
+    (JointConfig stk8 PG8 G8 tn8 fn8 inst8 s8 oms8 om8 hs8 hist8) raw_slots sites unused /\
+  FLOOKUP acts p = SOME (sf,fn8,inc,entry,order,res,nrest) /\
+  FLOOKUP blocks (p,d) =
+    SOME (bb,bt,ps,xs,ys,row_order,in_state,h0,body_entry,done,front,closed,brest) /\
+  src_inst = EL (LENGTH z) (DROP (phi_prefix_length bb.bb_instructions) bb.bb_instructions) /\
+  ((IS_SOME body_entry /\ q < LENGTH xs /\ EL q xs = inst8 /\
+    z = DROP (phi_prefix_length bb.bb_instructions) ps ++ TAKE q xs) \/
+   body_entry = NONE) /\
+  ~in_revert_forward fn9 s9 /\
+  raw_slots = Mcut ++ mr /\
+  LIST_REL (\slot w. slot = NONE \/ slot = SOME w) raw_slots raw /\
+  LENGTH Mcut = LENGTH Ecut /\ LENGTH Mcut < n /\
+  n <= LENGTH (gas_events_blocks f7 C7 root_sf (root_entry with vs_gas_readings := raw ++ [0w])) /\
+  (!F gs tail.
+    N <= F /\ LIST_REL (\slot w. slot = NONE \/ slot = SOME w) Mcut gs ==>
+    (?extra. Ecut = FST (rooted_eval F C7 levels
+      (root_entry with vs_gas_readings := gs ++ tail)) ++ extra) /\
+    (case SND (rooted_eval F C7 levels (root_entry with vs_gas_readings := gs ++ tail)) of
+       OK u => FST (rooted_eval F C7 levels (root_entry with vs_gas_readings := gs ++ tail)) = Ecut
+     | stopped =>
+         run_blocks F C7 root_sf (root_entry with vs_gas_readings := gs ++ tail) = stopped /\
+         gas_events_blocks F C7 root_sf (root_entry with vs_gas_readings := gs ++ tail) =
+           FST (rooted_eval F C7 levels (root_entry with vs_gas_readings := gs ++ tail)))) /\
+  (!F u.
+    N <= F /\
+    rooted_eval F C7 levels (root_entry with vs_gas_readings :=
+      TAKE (LENGTH Mcut) raw ++ (DROP (LENGTH Mcut) raw ++ [0w])) = (Ecut,OK u) ==>
+    raw_reachable (root_entry with vs_gas_readings :=
+      TAKE (LENGTH Mcut) raw ++ (DROP (LENGTH Mcut) raw ++ [0w])) C7 sf src_inst u /\
+    lowered_mem_fact cpl.cp_max_static_eom C7 sf src_inst u /\
+    ((guarded \/ fin = asm_opt_finalizer) ==>
+      code_end_offset_ok (\ctx fn i s. fn = sf /\ i = src_inst /\ s = u) C7) /\
+    (~in_revert_forward fn8 s8 ==> ~in_revert_forward sf u) /\
+    (inv_memory_observation inst8.inst_opcode ==>
+      (IS_SOME body_entry /\ decode_read_at sf src_inst u ==>
+       decode_read_at fn8 inst8 s8 \/ inst_mem_ranges inst8 s8 = []) /\
+      (!op. MEM op inst8.inst_operands ==> eval_operand op u = eval_operand op s8) /\
+      u.vs_initial_fmp = s8.vs_initial_fmp)) ==>
+  ~in_revert_forward fn9 s9 /\
+  (inst9.inst_opcode <> INVOKE /\ ~is_terminator inst9.inst_opcode ==>
+   (decode_read_at fn8 inst8 s8 \/ source_memory_reads_disjoint cpl inst9 s9) /\
+   context_source_memory_writes_disjoint cpl inst9 s9) /\
+  ((guarded \/ fin = asm_opt_finalizer) ==>
+   !dst x sz src off.
+     inst9.inst_opcode = CODECOPY /\ inst9.inst_operands = [dst; Var x; sz] /\
+     code_end_var fn9 x /\ eval_operand (Var x) s9 = SOME src /\
+     FLOOKUP asm_lo "code_end" = SOME off ==>
+     w2n (src - n2w off) < dimword (:256) DIV 2)``;
+(* Byte copy of focus_history_visit_cut[local] at bf1a09d9a9, gasFocusSourceProviderScript.sml:3925 *)
+val local_history_visit_cut = ``  C8.ctx_entry = SOME nm /\ lookup_function nm C8.ctx_functions = SOME root_tf /\
+  fn_entry_label root_tf = SOME lbl /\
+  root_entry = (vs0 with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>) /\
+  joint_trace vs0 C8 q80 evs8 qs8 (JointConfig stk8 PG8 G8 tn8 fn8 i8 s8 oms8 om8 hs8 hist8) /\
+  j = LENGTH evs8 /\
+  dft_focus_packet_rel N C7 C8 root_sf root_tf root_entry (j,obs)
+    acts blocks calls ms_tab es_tab ks_tab rooted_eval p d
+    (JointConfig stk8 PG8 G8 tn8 fn8 i8 s8 oms8 om8 hs8 hist8) raw_slots sites unused /\
+  (!raw sf src_inst u.
+    LIST_REL (\slot w. slot = NONE \/ slot = SOME w) raw_slots raw /\
+    raw_reachable (root_entry with vs_gas_readings := raw ++ [0w]) C7 sf src_inst u /\
+    gas_cut (MIN (LENGTH (markf (raw ++ [0w]))) (LENGTH (raw ++ [0w])))
+      (root_entry with vs_gas_readings := raw ++ [0w]) u ==>
+    lowered_mem_fact cpl.cp_max_static_eom C7 sf src_inst u /\
+    ((guarded \/ fin = asm_opt_finalizer) ==>
+      inst_dload_in_section src_inst u /\
+      code_end_offset_ok (\ctx fn i s. fn = sf /\ i = src_inst /\ s = u) C7)) ==>
+  !h. h < j ==>
+    ?a e tf inst visit_state stk PG G tn oms om hs hist.
+      EL h (TAKE j (trace_blocks [] 0 N C8 root_tf root_entry)) =
+        ((a,e,inst.inst_id),tf,inst,visit_state) /\
+      EL h (q80::qs8) = JointConfig stk PG G tn tf inst visit_state oms om hs hist /\
+      ?sf inc entry order res nrest bb bt ps xs ys rho in_state h0
+        body_entry count front closed brest.
+        FLOOKUP acts a = SOME (sf,tf,inc,entry,order,res,nrest) /\
+        FLOOKUP blocks (a,e) =
+          SOME (bb,bt,ps,xs,ys,rho,in_state,h0,body_entry,count,front,closed,brest) /\
+        get_instruction bt visit_state.vs_inst_idx = SOME inst /\
+        ((inv_memory_observation inst.inst_opcode \/ is_fallible inst \/
+          inst.inst_opcode = INVOKE) /\ ~in_revert_forward tf visit_state ==>
+          ?q z src_inst cuts levels Mcut Ecut Kcut mr er kr.
+            src_inst = EL (LENGTH z)
+              (DROP (phi_prefix_length bb.bb_instructions) bb.bb_instructions) /\
+            ((IS_SOME body_entry /\ LENGTH ps <= visit_state.vs_inst_idx /\
+              visit_state.vs_inst_idx - LENGTH ps < LENGTH rho /\
+              q = EL (visit_state.vs_inst_idx - LENGTH ps) rho /\ q < LENGTH xs /\
+              (a <> p \/ e <> d \/ visit_state <> s8 \/
+                (EVERY (\i. ~is_terminator i.inst_opcode) (TAKE q xs) /\
+                 (!r. r < q /\ (EL r xs).inst_opcode = INVOKE ==> MEM r (TAKE count rho)))) /\
+              (inv_memory_observation inst.inst_opcode \/ is_fallible inst \/
+                 inst.inst_opcode = INVOKE ==> EL q xs = inst) /\
+              z = DROP (phi_prefix_length bb.bb_instructions) ps ++ TAKE q xs) \/
+             (a = p /\ e = d /\ visit_state = s8 /\ body_entry = NONE /\
+              visit_state.vs_inst_idx < LENGTH ps /\ q = 0 /\
+              z = DROP (phi_prefix_length bb.bb_instructions) (TAKE visit_state.vs_inst_idx ps))) /\
+            MAP (\(ai,ds,ei,qi,zi). ai) cuts =
+              REVERSE (GENLIST (\i. DROP i a) (SUC (LENGTH a))) /\
+            LENGTH cuts = LENGTH levels /\
+            (!i ai ds ei qi zi.
+              i < LENGTH cuts /\ EL i cuts = (ai,ds,ei,qi,zi) ==>
+              ?sfi tfi inci enti orderi resi nresti bbi bti psi xsi ysi rhoi
+                ini hi bei counti fronti closedi resti later.
+                FLOOKUP acts ai = SOME (sfi,tfi,inci,enti,orderi,resi,nresti) /\
+                FLOOKUP blocks (ai,ei) =
+                  SOME (bbi,bti,psi,xsi,ysi,rhoi,ini,hi,bei,counti,fronti,closedi,resti) /\
+                orderi = ds ++ ei::later /\
+                (if SUC i = LENGTH cuts then
+                  ai = a /\ ei = e /\ qi = q /\ zi = z
+                else
+                  ?cid h b0 done_at_call child_entry ret.
+                    EL (SUC i) (MAP (\(aj,djs,ej,qj,zj). aj) cuts) = (ei,cid)::ai /\
+                    FLOOKUP calls (ai,ei,cid) =
+                      SOME (qi,h,b0,done_at_call,child_entry,ret) /\
+                    qi < LENGTH xsi /\ (EL qi xsi).inst_id = cid /\
+                    zi = DROP (phi_prefix_length bbi.bb_instructions) psi ++ TAKE qi xsi /\
+                    EVERY (\x. ~is_terminator x.inst_opcode) (TAKE qi xsi) /\
+                    (!r. r < qi /\ (EL r xsi).inst_opcode = INVOKE ==>
+                      MEM r done_at_call)) /\
+                EL i levels =
+                  (sfi,
+                   MAP (\f.
+                     (FST (THE (FLOOKUP blocks (ai,f))),f,
+                      DROP (phi_prefix_length
+                        (FST (THE (FLOOKUP blocks (ai,f)))).bb_instructions)
+                        (FST (THE (FLOOKUP blocks (ai,f)))).bb_instructions)) ds ++
+                     [(bbi,ei,zi)],
+                   if SUC i = LENGTH cuts then NONE else SOME (EL qi xsi))) /\
+            Mcut = FLAT (MAP (\(ai,ds,ei,qi,zi).
+              FLAT (MAP (\f. FLAT (THE (FLOOKUP ms_tab (ai,f)))) ds) ++
+              FLAT (TAKE qi (THE (FLOOKUP ms_tab (ai,ei))))) cuts) /\
+            Ecut = FLAT (MAP (\(ai,ds,ei,qi,zi).
+              FLAT (MAP (\f. FLAT (THE (FLOOKUP es_tab (ai,f)))) ds) ++
+              FLAT (TAKE qi (THE (FLOOKUP es_tab (ai,ei))))) cuts) /\
+            Kcut = FLAT (MAP (\(ai,ds,ei,qi,zi).
+              FLAT (MAP (\f. FLAT (THE (FLOOKUP ks_tab (ai,f)))) ds) ++
+              FLAT (TAKE qi (THE (FLOOKUP ks_tab (ai,ei))))) cuts) /\
+            raw_slots = Mcut ++ mr /\ sites = Ecut ++ er /\ (FLAT (MAP (\e. FLAT (THE (FLOOKUP ks_tab
+              ([],e)))) (FST (SND (SND (SND (SND (THE (FLOOKUP acts []))))))))) = Kcut ++ kr /\
+            LENGTH Mcut = LENGTH Ecut /\ LENGTH Mcut = LENGTH Kcut /\
+            (!F gs tail.
+              N <= F /\
+              LIST_REL (\slot w. slot = NONE \/ slot = SOME w) Mcut gs ==>
+              (?extra. Ecut = FST (rooted_eval F C7 levels
+                (root_entry with vs_gas_readings := gs ++ tail)) ++ extra) /\
+              (case SND (rooted_eval F C7 levels (root_entry with vs_gas_readings := gs ++ tail)) of
+                OK u =>
+                  FST (rooted_eval F C7 levels
+                    (root_entry with vs_gas_readings := gs ++ tail)) = Ecut /\
+                  u.vs_gas_readings = tail /\
+                  (?before after.
+                    trace_blocks [] 0 F C7 root_sf
+                      (root_entry with vs_gas_readings := gs ++ tail) =
+                      before ++ [((a,e,(EL (LENGTH z)
+                        (DROP (phi_prefix_length bb.bb_instructions)
+                          bb.bb_instructions)).inst_id),sf,
+                        EL (LENGTH z) (DROP (phi_prefix_length bb.bb_instructions)
+                          bb.bb_instructions),u)] ++ after /\
+                    trace_gas before = ZIP (Kcut,gs)) /\
+                  (!tail'. rooted_eval F C7 levels
+                    (root_entry with vs_gas_readings := gs ++ tail') =
+                      (Ecut,OK (u with vs_gas_readings := tail'))) /\
+                  (body_entry = NONE ==>
+                    u with vs_gas_readings := visit_state.vs_gas_readings = visit_state) /\
+                  (a = p /\ e = d /\ IS_SOME body_entry /\
+                   inv_memory_observation inst.inst_opcode /\ EL q xs = inst ==>
+                    (!op. MEM op inst.inst_operands ==>
+                      eval_operand op u = eval_operand op visit_state) /\
+                    u.vs_initial_fmp = visit_state.vs_initial_fmp)
+              | stopped =>
+                  run_blocks F C7 root_sf
+                    (root_entry with vs_gas_readings := gs ++ tail) = stopped /\
+                  gas_events_blocks F C7 root_sf
+                    (root_entry with vs_gas_readings := gs ++ tail) =
+                      FST (rooted_eval F C7 levels
+                        (root_entry with vs_gas_readings := gs ++ tail)))) /\
+            (!F gs tail n u.
+              N <= F /\ LIST_REL (\slot w. slot = NONE \/ slot = SOME w) Mcut gs /\
+              LENGTH Mcut < n /\
+              mem_inv (\ctx src_fn src_inst src_state.
+                gas_cut n (root_entry with vs_gas_readings := gs ++ tail) src_state ==>
+                  static_mem_ok cpl.cp_max_static_eom ctx src_fn src_inst src_state)
+                C7 (root_entry with vs_gas_readings := gs ++ tail) /\
+              rooted_eval F C7 levels (root_entry with vs_gas_readings := gs ++ tail) =
+                (Ecut,OK u) ==>
+              static_mem_ok cpl.cp_max_static_eom C7 sf src_inst u /\
+              ~in_revert_forward sf u /\
+              (inv_memory_observation src_inst.inst_opcode ==>
+                (!op. MEM op src_inst.inst_operands ==> eval_operand op u = eval_operand op visit_state) /\
+                u.vs_initial_fmp = visit_state.vs_initial_fmp)) /\
+            (!raw F u.
+              LIST_REL (\slot w. slot = NONE \/ slot = SOME w) raw_slots raw ==>
+              N <= F /\ LENGTH Mcut < MIN (LENGTH (markf (raw ++ [0w]))) (LENGTH (raw ++ [0w])) /\
+              rooted_eval F C7 levels (root_entry with vs_gas_readings := (TAKE (LENGTH Mcut) raw) ++
+                (DROP (LENGTH Mcut) raw ++ [0w])) = (Ecut,OK u) ==>
+              raw_reachable (root_entry with vs_gas_readings := (TAKE (LENGTH Mcut) raw) ++
+                (DROP (LENGTH Mcut) raw ++ [0w])) C7 sf src_inst u /\
+              gas_cut (MIN (LENGTH (markf (raw ++ [0w]))) (LENGTH (raw ++ [0w])))
+                (root_entry with vs_gas_readings := (TAKE (LENGTH Mcut) raw) ++
+                  (DROP (LENGTH Mcut) raw ++ [0w])) u /\
+              lowered_mem_fact cpl.cp_max_static_eom C7 sf src_inst u /\
+              u.vs_gas_readings = DROP (LENGTH Mcut) raw ++ [0w] /\
+              ((guarded \/ fin = asm_opt_finalizer) ==>
+                inst_dload_in_section src_inst u /\
+                code_end_offset_ok (\ctx fn i s. fn = sf /\ i = src_inst /\ s = u) C7) /\
+              (~in_revert_forward tf visit_state ==> ~in_revert_forward sf u) /\
+              (inv_memory_observation inst.inst_opcode ==>
+                (!op. MEM op inst.inst_operands ==> eval_operand op u = eval_operand op visit_state) /\
+                u.vs_initial_fmp = visit_state.vs_initial_fmp)))``;
+(* Byte copy of focus_joint_selectable_stop_or_guards_at[local] at bf1a09d9a9, gasFocusUniformStopScript.sml:665 *)
+val local_stop_test = ``  cfg_norm_joint_cursors C8 C9 (schedules,current,saved)
+    (JointConfig stk8 PG8 G8 tn8 fn8 inst8 s8 oms8 om8 hs8 hist8)
+    (JointConfig stk9 PG9 G9 tn9 fn9 inst9 s9 oms9 om9 hs9 hist9) /\
+  joint_trace vs0 C9 q90 evs9 qs9
+    (JointConfig stk9 PG9 G9 tn9 fn9 inst9 s9 oms9 om9 hs9 hist9) /\
+  C8.ctx_entry = SOME entry /\ o1_ctx_shape C9 /\ code_layout_valid vs0 /\
+  ((?post. step_inst 0 C9 inst9 s9 = OK post) \/
+   (inst9.inst_opcode <> PHI /\ ~is_param_opcode inst9.inst_opcode)) ==>
+  ((~in_revert_forward fn9 s9 /\
+    (inst9.inst_opcode <> INVOKE /\ ~is_terminator inst9.inst_opcode ==>
+      source_memory_reads_disjoint cpl inst9 s9 /\
+      context_source_memory_writes_disjoint cpl inst9 s9) /\
+    ((guarded \/ fin = asm_opt_finalizer) ==>
+      !dst x sz src off.
+        inst9.inst_opcode = CODECOPY /\ inst9.inst_operands = [dst; Var x; sz] /\
+        code_end_var fn9 x /\ eval_operand (Var x) s9 = SOME src /\
+        FLOOKUP asm_lo "code_end" = SOME off ==>
+        w2n (src - n2w off) < dimword (:256) DIV 2) /\
+    active_inst fn9 inst9 s9 /\
+    (inst9.inst_opcode = INVOKE ==>
+      ?nm ops callee args ent.
+        decode_invoke inst9 = SOME (nm,ops) /\
+        lookup_function nm C9.ctx_functions = SOME callee /\
+        eval_operands ops s9 = SOME args /\ setup_callee callee args s9 = SOME ent) /\
+    (inst9.inst_opcode <> INVOKE ==>
+      (?u. step_inst 0 C9 inst9 s9 = OK u /\ ~u.vs_halted) \/
+      (stk9 <> [] /\ ?ir u. step_inst 0 C9 inst9 s9 = IntRet ir u))) \/
+   ((inv_memory_observation inst8.inst_opcode \/ is_fallible inst8 \/
+     inst8.inst_opcode = INVOKE \/ is_terminator inst8.inst_opcode) /\
+    ((inst9 = inst8 /\ inst8.inst_opcode <> INVOKE /\
+       ((?u. step_inst fuel C8 inst8 s8 = Halt u) \/
+        (?ex u. step_inst fuel C8 inst8 s8 = Abort ex u)) /\
+       ((?u. step_inst 0 C9 inst9 s9 = Halt u) \/
+        (?ex u. step_inst 0 C9 inst9 s9 = Abort ex u)) /\
+       ~in_revert_forward fn9 s9 /\
+       visit_memory_guard cpl inst9 s9 /\
+       ((guarded \/ fin = asm_opt_finalizer) ==>
+         !dst x sz src off.
+           inst9.inst_opcode = CODECOPY /\ inst9.inst_operands = [dst; Var x; sz] /\
+           code_end_var fn9 x /\ eval_operand (Var x) s9 = SOME src /\
+           FLOOKUP asm_lo "code_end" = SOME off ==>
+           w2n (src - n2w off) < dimword (:256) DIV 2) /\
+       active_inst fn9 inst9 s9) \/
+     in_revert_forward fn9 s9 \/
+     (inst9.inst_opcode <> INVOKE /\ ~visit_memory_guard cpl inst9 s9) \/
+     ((guarded \/ fin = asm_opt_finalizer) /\
+      ?dst x sz src off.
+        inst9.inst_opcode = CODECOPY /\ inst9.inst_operands = [dst; Var x; sz] /\
+        code_end_var fn9 x /\ eval_operand (Var x) s9 = SOME src /\
+        FLOOKUP asm_lo "code_end" = SOME off /\
+        ~(w2n (src - n2w off) < dimword (:256) DIV 2)) \/
+     (inst9.inst_opcode = INVOKE /\
+      ~(?nm ops callee args ent.
+        decode_invoke inst9 = SOME (nm,ops) /\
+        lookup_function nm C9.ctx_functions = SOME callee /\
+        eval_operands ops s9 = SOME args /\ setup_callee callee args s9 = SOME ent)) \/
+     (inst9.inst_opcode <> INVOKE /\ ?err. step_inst 0 C9 inst9 s9 = Error err))))``;
+val chain_local = [
+  ("focus_joint_selectable_stop_or_guards_at[local]", local_stop_test),
+  ("focus_current_witness_guard_for[local]", local_witness_guard),
+  ("focus_history_visit_cut[local]", local_history_visit_cut)];
+val chain_texts = List.map (fn (n, t) =>
+  let val r = close_tm (unswitch n t) in print_text (n ^ ", NO SWITCH") r; (n, r) end)
+  (chain_stored @ chain_local);
+
+(* T1: the switch removed and its create disjunct on focus_third_case_ce. *)
+val t1_stored = concl gasFocusWalkInventoryReplayTheory.focus_stopped_filling_replay_for;
+val t1_new = third_ce "T1" 1 (unswitch "focus_stopped_filling_replay_for (T1)" t1_stored);
+val () =
+  if aconv (third_back t1_new) (unguard t1_stored) andalso !reps = 1
+  then print "T1: NEW = STORED WITH THE SWITCH REMOVED AS LISTED AND focus_third_case -> focus_third_case_ce IN ITS CREATE DISJUNCT; NOTHING ELSE\n"
+  else raise Fail "T1 not as built";
+val () = print_text "focus_stopped_filling_replay_for (T1), NEW" (close_tm t1_new);
+
+(* T4 and T5: their two data-load hypotheses lose fin = asm_opt_finalizer ==>,
+   and their third case is focus_third_case_ce. *)
+val undl = ref ([] : term list);
+fun undload t =
+  if is_imp_only t andalso is_fin_eq (fst (dest_imp t)) andalso
+     mentions_c "inst_dload_in_section" (snd (dest_imp t))
+  then (undl := snd (dest_imp t) :: !undl; undload (snd (dest_imp t)))
+  else if is_comb t then mk_comb (undload (rator t), undload (rand t))
+  else if is_abs t then let val (v, b) = dest_abs t in mk_abs (v, undload b) end
+  else t;
+fun producer_text label th =
+  let val stored = concl th
+      val () = undl := []
+      val unloaded = undload stored
+      val lines = rev (!undl)
+      val new = third_ce label 1 unloaded
+      val (sh, _) = dest_imp (body stored)
+      (* the first is the per-reading hypothesis, the second the !D
+         antecedent of the conclusion *)
+      val () = if length lines = 2 andalso
+                  List.exists (fn h => can (find_term (aconv (hd lines))) h) (strip_conj sh) andalso
+                  not (List.exists (fn h => can (find_term (aconv (List.nth (lines, 1)))) h) (strip_conj sh))
+               then () else raise Fail (label ^ ": data-load lines")
+      val () = if aconv (third_back new) unloaded andalso !reps = 1 then ()
+               else raise Fail (label ^ ": not as built")
+  in print (label ^ ": NEW = STORED (bf1a09d9a9) WITH fin = asm_opt_finalizer ==> DROPPED FROM ITS TWO DATA-LOAD HYPOTHESES AND focus_third_case -> focus_third_case_ce; NOTHING ELSE\n");
+     app (fn l => print ("  [now unguarded] " ^ term_to_string l ^ "\n")) lines;
+     print_text (label ^ ", NEW") (close_tm new);
+     close_tm new
+  end;
+val t4_new = producer_text "focus_producer_finalizer_own_exit (T4)"
+  gasFocusPrefixDriverTheory.focus_producer_finalizer_own_exit;
+val t5_new = producer_text "focus_producer_finalizer_static_own (T5)"
+  gasFocusStaticPrefixDriverTheory.focus_producer_finalizer_static_own;
+
+(* T6: the text built above on its stored statement, its two third cases on
+   focus_third_case_ce. *)
+val t6_ce = third_ce "T6" 2 t6_new;
+val () =
+  if aconv (third_back t6_ce) t6_new andalso !reps = 2 andalso
+     not (tmem guarded_v (free_vars t6_ce)) andalso
+     null (find_terms (fn x => is_imp_only x andalso is_fin_eq (fst (dest_imp x)) andalso
+                               mentions_c "inst_dload_in_section" (snd (dest_imp x))) t6_ce)
+  then print "T6: NEW = THE TEXT ABOVE WITH BOTH ITS focus_third_case -> focus_third_case_ce; NO SWITCH AND NO FINALISER-GUARDED DATA-LOAD CLAUSE IN IT; NOTHING ELSE\n"
+  else raise Fail "T6 not as built";
+val () = print_text "focus_finalizer_selected_request_replay_own (T6), NEW" (close_tm t6_ce);
+
+(* The closes against focus_third_case_ce: a hypothesis is given when a line
+   of the third case's trace is it (a per-visit line also gives each conjunct
+   of its conclusion; Q is matched), or when the producer takes it. *)
+fun third_lines_of tc = List.map (fn c => if is_exists c then snd (dest_exists c) else c)
+  (strip_conj (snd (strip_exists (fst (dest_conj tc)))));
+fun projections l =
+  let val (vs, b) = strip_forall l in
+    if is_imp_only b then
+      let val (a, c) = dest_imp b
+      in l :: List.map (fn c' => list_mk_forall (vs, mk_imp (a, c'))) (strip_conj c) end
+    else [l]
+  end;
+val ce_lines = List.concat (List.map projections (third_lines_of focus_third_case_ce));
+val () =
+  if List.exists (aconv window_block) (third_lines_of focus_third_case_ce)
+  then print "CODE-END: THE WINDOW'S CODE-END HYPOTHESIS IS A LINE OF focus_third_case_ce AS IS\n"
+  else raise Fail "code-end line not supplied";
+fun open_against label hs producer =
+  let val ph = strip_conj (fst (dest_imp (body producer)))
+      val missing = List.filter (fn h => not (List.exists (gives h) ce_lines) andalso not (mem_tm h ph)) hs
+  in print ("HYPOTHESES OF " ^ label ^ " NEITHER focus_third_case_ce NOR THE PRODUCER GIVES AS IS: " ^
+            Int.toString (length missing) ^ "\n");
+     app (fn h => print ("  " ^ term_to_string h ^ "\n")) missing
+  end;
+val () = open_against "call_create_excuse_frame_outcome (unit := out.po_unit; producer T5)"
+  (hyps window_at @ exit_extra @ count_extra) t5_new;
+val deploy_window_at = Q.INST [`unit` |-> `out.po_unit`] deploy_window;
+val () = open_against "deploy_create_excuse_outcome (unit := out.po_unit; producer T4 at es0 := shadow_head es)"
+  (hyps deploy_window_at @
+   List.map (Term.subst [``es0:execution_state`` |-> es_head]) (exit_extra @ count_extra) @
+   deploy_close_extra)
+  (Term.subst [``es0:execution_state`` |-> es_head] (body t4_new));
