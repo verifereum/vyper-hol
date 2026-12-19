@@ -6724,3 +6724,75 @@ Proof
   ntac 2 write_no_write_bind_tac >>
   abi_return_tac ``[dst; ip]:operand list``
 QED
+
+Triviality write_step_abi_dec_elems:
+  ALL_DISTINCT (state_insts last) /\ ^unique_nonassign_definitions func /\ ^abi_load opc /\
+  (!d s. ^abi_decode_step last (^abi_pre [d])
+    (compile_abi_decode_to_buf d s opc bop hi info) (\u. ^abi_pre [d])) /\
+  ^abi_decode_step last (^abi_pre [dst])
+    (compile_abi_decode_complex_elems dst src opc bop hi rest (ao + asz) (vo + msz))
+    (\u. ^abi_pre [dst]) ==>
+  ^abi_decode_step last (^abi_pre [dst])
+    (compile_abi_decode_complex_elems dst src opc bop hi ((info,asz,msz)::rest) ao vo)
+    (\u. ^abi_pre [dst])
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
+  disch_then (funpow 4 (CONJUNCTS_THEN2 ASSUME_TAC) ASSUME_TAC) >>
+  PURE_ONCE_REWRITE_TAC [abiEncoderTheory.compile_abi_decode_to_buf_def] >>
+  PURE_REWRITE_TAC [comp_ignore_bind_def, LET_THM] >> BETA_TAC >>
+  no_write_abi_decode_tac [no_write_abi_getelemptr] >>
+  abi_add_lit_tac ``[dst]:operand list`` `elem_dst` >>
+  abi_bind_tac ``:unit`` ``[dst]:operand list`` >>
+  conj_tac
+  >- (abi_keep_tac ``:unit`` ``[elem_dst]:operand list`` ``[dst]:operand list`` >>
+      first_assum MATCH_ACCEPT_TAC) >>
+  gen_tac >> first_assum ACCEPT_TAC
+QED
+
+fun abi_decode_ih_tac th =
+  FIRST [MATCH_MP_TAC th,
+    MATCH_MP_TAC (CONV_RULE (STRIP_QUANT_CONV (REWR_CONV AND_IMP_INTRO)) th)];
+
+Triviality write_step_abi_decode:
+  ALL_DISTINCT (state_insts last) /\ ^unique_nonassign_definitions func ==>
+  (!dst src opc bop hi info. ^abi_load opc ==> ^abi_decode_step last (^abi_pre [dst])
+    (compile_abi_decode_to_buf dst src opc bop hi info) (\u. ^abi_pre [dst])) /\
+  (!dst src opc bop hi elems ao vo. ^abi_load opc ==> ^abi_decode_step last (^abi_pre [dst])
+    (compile_abi_decode_complex_elems dst src opc bop hi elems ao vo) (\u. ^abi_pre [dst])) /\
+  (!dst src opc bop hi info asz msz ip cnt. ^abi_load opc ==> ^abi_decode_step last (^abi_pre [dst; ip])
+    (compile_abi_decode_dyn_loop dst src opc bop hi info asz msz ip cnt) (\u. ^abi_pre [dst; ip]))
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
+  disch_then (CONJUNCTS_THEN2 ASSUME_TAC ASSUME_TAC) >>
+  ho_match_mp_tac abiEncoderTheory.compile_abi_decode_to_buf_ind >>
+  rpt conj_tac >>
+  REPEAT (gen_tac ORELSE disch_then (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC)) >>
+  FIRST [
+    match_mp_tac (full_beta write_step_abi_dec_static) >> first_assum ACCEPT_TAC,
+    match_mp_tac (full_beta write_step_abi_dec_bytes) >>
+      conj_tac >- first_assum ACCEPT_TAC >> conj_tac >- first_assum ACCEPT_TAC >>
+      first_assum ACCEPT_TAC,
+    match_mp_tac (full_beta write_step_abi_dec_array) >>
+      conj_tac >- first_assum ACCEPT_TAC >> conj_tac >- first_assum ACCEPT_TAC >>
+      conj_tac >- first_assum ACCEPT_TAC >>
+      rpt gen_tac >> disch_tac >>
+      FIRST_ASSUM (fn th => abi_decode_ih_tac th >>
+        RULE_ASSUM_TAC (REWRITE_RULE [DE_MORGAN_THM, NOT_CLAUSES]) >> simp[] >>
+        qexists_tac `<|buf_operand := ip; buf_size := 32|>` >> simp[]),
+    match_mp_tac (full_beta write_step_abi_dec_loop) >>
+      conj_tac >- first_assum ACCEPT_TAC >> conj_tac >- first_assum ACCEPT_TAC >>
+      conj_tac >- first_assum ACCEPT_TAC >> rpt gen_tac >>
+      FIRST_ASSUM (fn th => abi_decode_ih_tac th >> simp[]),
+    match_mp_tac (full_beta write_step_abi_dec_elems) >>
+      conj_tac >- first_assum ACCEPT_TAC >> conj_tac >- first_assum ACCEPT_TAC >>
+      conj_tac >- first_assum ACCEPT_TAC >>
+      conj_tac >- (rpt gen_tac >> FIRST_ASSUM (fn th => abi_decode_ih_tac th >> simp[])) >>
+      FIRST_ASSUM (fn th => abi_decode_ih_tac th >> simp[]),
+    PURE_ONCE_REWRITE_TAC [abiEncoderTheory.compile_abi_decode_to_buf_def] >>
+    PURE_REWRITE_TAC [LET_THM, comp_ignore_bind_def] >> BETA_TAC >>
+    (abi_return_tac ``[dst]:operand list`` ORELSE
+     (IF_CASES_TAC
+      >- FIRST_ASSUM (fn th => close_write_tac (abi_decode_ih_tac th >> simp[])) >>
+      ntac 2 (no_write_abi_decode_tac []) >>
+      FIRST_ASSUM (fn th => close_write_tac (abi_decode_ih_tac th >> simp[]))))]
+QED
