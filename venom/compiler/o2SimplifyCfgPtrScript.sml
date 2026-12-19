@@ -8,6 +8,9 @@ Ancestors
   ptrDiscipline unitShapeDefs fmpRestoreCheck fmpRestoreEraseProps
   venomInstIdsProps fmpStepStructural pointerConfinedDefs memLocDefs
   finite_map sorting list pred_set
+  o1ContractMakeSsaPtrOk venomWeakSsaDefs simplifyCfgRetpc simplifyCfgBypassDataflow
+  simplifyCfgGraphShape simplifyCfgRepairDataflow cfgTransformProps cfgWf
+  o1LowerDloadClosure simplifyCfgOpaque pointerConfinedProps
 
 Theorem o2_scfg_reachuses_inv[local]:
   o1_fn_shape_at ShapeO2 C f /\ simplify_cfg_fn_ok f ==>
@@ -380,4 +383,600 @@ Proof
        (drule_all_then strip_assume_tac) >>
      drule_all terminator_ptr_static_rows >> simp[]) >>
   metis_tac[]
+QED
+
+(* Writer tests ignore PHI labels and see a singleton PHI as a copy. *)
+val copy_op = ``\i. i.inst_opcode = ASSIGN \/ i.inst_opcode = PHI``;
+
+val writer_test = ``\test.
+  (!i. test i ==> i.inst_outputs <> [] /\ ~is_terminator i.inst_opcode /\
+                   (i.inst_opcode = PHI ==> ?u. MEM (Var u) i.inst_operands)) /\
+  (!i j. ^copy_op i /\ ^copy_op j /\ i.inst_outputs = j.inst_outputs /\
+    (!u. MEM (Var u) i.inst_operands <=> MEM (Var u) j.inst_operands) ==>
+    (test i <=> test j))``;
+
+val collapse_shape = ``\f.
+  wf_ssa f /\ wf_function f /\ fn_inst_wf f /\ first_block_no_preds f /\
+  scfg_phi_safe f /\ fn_defs_reach_uses f /\ scfg_jnz_condition_ok f /\ all_reachable f``;
+
+Triviality writer_test_fix_phi:
+  ^writer_test test /\ inst_wf i ==>
+  (test (fix_phi_inst ps i) <=>
+   test (if i.inst_opcode = PHI then
+           i with inst_operands := filter_phi_ops ps i.inst_operands
+         else i))
+Proof
+  BETA_TAC >> strip_tac >> Cases_on `i.inst_opcode = PHI` >>
+  simp[fix_phi_inst_def] >>
+  `phi_well_formed (filter_phi_ops ps i.inst_operands)` by
+    (irule filter_phi_ops_well_formed >> fs[inst_wf_def]) >>
+  Cases_on `filter_phi_ops ps i.inst_operands` >> simp[]
+  >- (eq_tac >> strip_tac >>
+      qpat_x_assum `!i. test i ==> _` drule >> simp[]) >>
+  rename1 `filter_phi_ops ps i.inst_operands = label::tail` >>
+  Cases_on `tail` >- fs[phi_well_formed_def] >>
+  rename1 `filter_phi_ops ps i.inst_operands = label::value::rest` >>
+  Cases_on `rest` >> simp[] >>
+  qpat_x_assum `!i j. _` irule >> simp[] >>
+  Cases_on `label` >> Cases_on `value` >> fs[phi_well_formed_def]
+QED
+
+Triviality initial_writer_test:
+  ^writer_test test /\ wf_function f /\ fn_inst_wf f ==>
+  ((?i. MEM i (fn_insts (fix_all_phis (remove_unreachable_blocks f))) /\ test i) <=>
+   (?i. MEM i (fn_insts (reachable_fn f)) /\ test i))
+Proof
+  strip_tac >>
+  simp[retpc_initial_inst_mem, MEM_reachable_fn_insts, PULL_EXISTS] >>
+  `!bb i. MEM bb f.fn_blocks /\ MEM i bb.bb_instructions ==>
+    (test (fix_phi_inst (reachable_preds f bb.bb_label) i) <=>
+     test (reachable_inst f bb.bb_label i))` by
+    (rpt strip_tac >> simp[reachable_inst_def] >>
+     irule (BETA_RULE writer_test_fix_phi) >>
+     fs[fn_inst_wf_def, fn_insts_def, MEM_fn_insts_blocks_iff] >> metis_tac[]) >>
+  metis_tac[]
+QED
+
+Triviality fix_reachable_writer_test:
+  ^writer_test test /\ wf_ssa f /\ fn_inst_wf f ==>
+  ((?i. MEM i (fn_insts (fix_all_phis f)) /\ test i) <=>
+   (?i. MEM i (fn_insts f) /\ test i))
+Proof
+  BETA_TAC >> strip_tac >>
+  simp[fn_insts_def, MEM_fn_insts_blocks_iff, fix_all_phis_def, MEM_MAP,
+       PULL_EXISTS, fix_phis_in_block_mem] >>
+  `!bb i. MEM bb f.fn_blocks /\ MEM i bb.bb_instructions ==>
+    (test (fix_phi_inst (pred_labels f bb.bb_label) i) <=> test i)`
+    suffices_by metis_tac[] >>
+  rpt strip_tac >>
+  Cases_on `i.inst_opcode = PHI` >> simp[fix_phi_inst_non_phi] >>
+  `phi_edge_uses_wf f bb i` by
+    (fs[wf_ssa_def, def_dominates_uses_def] >> metis_tac[]) >>
+  `filter_phi_ops (pred_labels f bb.bb_label) i.inst_operands = i.inst_operands` by
+    (irule filter_phi_ops_all_preds >>
+     fs[phi_edge_uses_wf_def, pred_labels_edge] >> metis_tac[pairTheory.FST]) >>
+  `inst_wf i` by
+    (fs[fn_inst_wf_def, fn_insts_def, MEM_fn_insts_blocks_iff] >> metis_tac[]) >>
+  drule_all (BETA_RULE writer_test_fix_phi) >>
+  disch_then (qspec_then `pred_labels f bb.bb_label` mp_tac) >> simp[]
+QED
+
+Triviality writer_test_chain:
+  ^writer_test test /\ ^collapse_shape f /\
+  lookup_block a.bb_label f.fn_blocks = SOME a /\
+  lookup_block b.bb_label f.fn_blocks = SOME b /\ can_merge_blocks f a b /\
+  g = f with fn_blocks := update_succ_phi_labels b.bb_label a.bb_label
+        (replace_block a.bb_label (merge_blocks a b) (remove_block b.bb_label f.fn_blocks))
+        (bb_succs (merge_blocks a b)) ==>
+  ((?i. MEM i (fn_insts g) /\ test i) <=> (?i. MEM i (fn_insts f) /\ test i))
+Proof
+  BETA_TAC >> strip_tac >> gvs[] >>
+  irule retpc_chain_exists >> simp[] >>
+  rpt strip_tac >>
+  qpat_x_assum `!i j. _` irule >>
+  simp[subst_label_inst_def, MEM_MAP, subst_label_op_var]
+QED
+
+Triviality writer_test_bypass:
+  ^writer_test test /\ ^collapse_shape f /\
+  lookup_block a.bb_label f.fn_blocks = SOME a /\
+  lookup_block b.bb_label f.fn_blocks = SOME b /\ can_bypass_jump f a b /\
+  bb_succs b = [t] /\ lookup_block t f.fn_blocks = SOME target /\
+  phi_values_agree a.bb_label b.bb_label target.bb_instructions /\
+  do_merge_jump f a b lm = SOME (g,lm') ==>
+  ((?i. MEM i (fn_insts g) /\ test i) <=> (?i. MEM i (fn_insts f) /\ test i))
+Proof
+  BETA_TAC >> strip_tac >>
+  ho_match_mp_tac (BETA_RULE retpc_bypass_exists) >> simp[] >>
+  rpt strip_tac >> Cases_on `i.inst_outputs = []`
+  >- (qmatch_goalsub_abbrev_tac `test changed <=> test i` >>
+      `changed.inst_outputs = []` by
+        simp[Abbr `changed`, BETA_RULE retpc_bypass_output_fields] >>
+      metis_tac[]) >>
+  `inst_wf i` by
+    (fs[fn_inst_wf_def, fn_insts_def, MEM_fn_insts_blocks_iff] >> metis_tac[]) >>
+  `~is_terminator i.inst_opcode` by metis_tac[terminator_no_outputs] >>
+  `a.bb_label <> b.bb_label` by
+    metis_tac[can_bypass_jump_source_distinct] >>
+  `!bb j. MEM bb f.fn_blocks /\ MEM j bb.bb_instructions /\
+       j.inst_opcode = PHI ==> ALL_DISTINCT (MAP FST (phi_pairs j.inst_operands))` by
+    (fs[wf_ssa_def, def_dominates_uses_def, phi_edge_uses_wf_def] >> metis_tac[]) >>
+  drule_all (BETA_RULE retpc_bypass_data_fields) >> strip_tac >>
+  Cases_on `i.inst_opcode = PHI` >> gvs[] >>
+  qpat_x_assum `!i j. _` irule >> simp[]
+QED
+
+Triviality writer_test_try_bypass:
+  ^writer_test test /\ ^collapse_shape f /\
+  lookup_block a.bb_label f.fn_blocks = SOME a /\
+  try_bypass f lm a succs = (g,lm',T) ==>
+  ((?i. MEM i (fn_insts g) /\ test i) <=> (?i. MEM i (fn_insts f) /\ test i))
+Proof
+  BETA_TAC >> Induct_on `succs` >- simp[try_bypass_def] >>
+  strip_tac >> gvs[Once try_bypass_def, AllCaseEqs()] >> rpt strip_tac
+  >~ [`do_merge_jump _ _ _ _ = SOME _`] >-
+    (rename1 `can_bypass_jump f a b` >>
+     `bb_succs b = [HD (bb_succs b)]` by
+       (fs[can_bypass_jump_def, num_succs_def] >>
+        Cases_on `bb_succs b` >> gvs[] >>
+        rename1 `bb_succs b = _::tail` >> Cases_on `tail` >> gvs[]) >>
+     irule (BETA_RULE writer_test_bypass) >> simp[] >>
+     goal_assum (drule_at Any) >> simp[] >>
+     metis_tac[lookup_block_member_label]) >>
+  first_x_assum irule >> asm_rewrite_tac[] >> simp[]
+QED
+
+Triviality writer_test_collapse:
+  ^writer_test test /\ ^collapse_shape f ==>
+  ((?i. MEM i (fn_insts (FST (collapse_dfs f lm vis lbl))) /\ test i) <=>
+   (?i. MEM i (fn_insts f) /\ test i))
+Proof
+  BETA_TAC >> strip_tac >>
+  qabbrev_tac `present = \g. ?i. MEM i (fn_insts g) /\ test i` >>
+  qabbrev_tac `Q = \g. ^collapse_shape g /\ (present g <=> present f)` >>
+  `Q (FST (collapse_dfs f lm vis lbl))` suffices_by simp[Abbr `Q`, Abbr `present`] >>
+  mp_tac (BETA_RULE (Q.SPEC `Q` collapse_property_joint)) >>
+  impl_tac
+  >- (simp[Abbr `Q`, Abbr `present`] >> conj_tac
+      >- (rpt gen_tac >> strip_tac >>
+          qabbrev_tac `merged = func with fn_blocks :=
+            update_succ_phi_labels b.bb_label a.bb_label
+              (replace_block a.bb_label (merge_blocks a b) (remove_block b.bb_label func.fn_blocks))
+              (bb_succs (merge_blocks a b))` >>
+          `MEM a func.fn_blocks /\ MEM b func.fn_blocks` by
+            metis_tac[lookup_block_member_label] >>
+          `^collapse_shape merged` by
+            (BETA_TAC >> irule chain_merge_ssa_invariant_jnz >>
+             qexistsl_tac [`a`, `b`, `func`] >> simp[Abbr `merged`]) >>
+          RULE_ASSUM_TAC BETA_RULE >> simp[] >>
+          mp_tac (Q.INST [`f` |-> `func`, `g` |-> `merged`]
+                    (BETA_RULE writer_test_chain)) >>
+          impl_tac
+          >- (rpt conj_tac >> (first_assum ACCEPT_TAC ORELSE simp[Abbr `merged`])) >>
+          strip_tac >> irule EQ_TRANS >>
+          qexists_tac `?i. MEM i (fn_insts func) /\ test i` >>
+          simp[]) >>
+      rpt gen_tac >> strip_tac >>
+      `^collapse_shape func'` by
+        (BETA_TAC >> irule try_bypass_ssa_invariant_jnz >>
+         goal_assum (drule_at Any) >> simp[]) >>
+      RULE_ASSUM_TAC BETA_RULE >> simp[] >>
+      mp_tac (Q.INST [`f` |-> `func`, `g` |-> `func'`]
+                (BETA_RULE writer_test_try_bypass)) >>
+      impl_tac
+      >- (rpt conj_tac
+          >~ [`try_bypass _ _ _ _ = _`] >- (goal_assum (drule_at Any) >> simp[]) >>
+          first_assum ACCEPT_TAC) >>
+      strip_tac >> irule EQ_TRANS >>
+      qexists_tac `?i. MEM i (fn_insts func) /\ test i` >>
+      simp[]) >>
+  simp[Abbr `Q`]
+QED
+
+Triviality writer_test_round:
+  ^writer_test test /\ wf_function f /\ fn_inst_wf f /\ first_block_no_preds f /\
+  scfg_phi_safe f /\ scfg_jnz_condition_ok f /\ ssa_weak f /\
+  g = FST (simplify_cfg_round_with_labels f) ==>
+  ((?i. MEM i (fn_insts g) /\ test i) <=>
+   (?i. MEM i (fn_insts (reachable_fn f)) /\ test i))
+Proof
+  BETA_TAC >> strip_tac >>
+  Cases_on `fn_entry_label f` >-
+    fs[wf_function_def, fn_has_entry_def, fn_entry_label_def, entry_block_def, NULL_EQ] >>
+  rename1 `fn_entry_label f = SOME entry` >>
+  qabbrev_tac `ready = fix_all_phis (remove_unreachable_blocks f)` >>
+  drule scfg_phi_safe_entry >> strip_tac >>
+  `^collapse_shape ready` by
+    (BETA_TAC >>
+     mp_tac (Q.INST [`ready` |-> `ready`, `fn` |-> `f`,
+                    `pruned` |-> `remove_unreachable_blocks f`] scfg_prune_repair_ssa) >>
+     simp[Abbr `ready`]) >>
+  RULE_ASSUM_TAC BETA_RULE >>
+  Cases_on `collapse_dfs ready [] [] entry` >> PairCases_on `r` >>
+  `^collapse_shape q` by
+    (BETA_TAC >>
+     qspecl_then [`ready`, `[]`, `[]`, `entry`] mp_tac
+       (cj 1 collapse_ssa_invariant_joint_jnz) >> simp[]) >>
+  RULE_ASSUM_TAC BETA_RULE >>
+  `subst_block_labels_fn r0 q = q` by
+    (irule collapse_dfs_subst_identity_jnz >> simp[] >>
+     goal_assum (drule_at Any) >> simp[]) >>
+  `remove_unreachable_blocks q = q` by
+    (irule retpc_remove_normalized_identity >> fs[wf_function_def]) >>
+  `g = fix_all_phis q` by
+    (qpat_x_assum `g = _` SUBST1_TAC >>
+     simp[simplify_cfg_round_with_labels_def, GSYM (Abbr `ready`)] >>
+     Cases_on `r0 = []` >> simp[]) >>
+  `(?i. MEM i (fn_insts g) /\ test i) <=> (?i. MEM i (fn_insts q) /\ test i)` by
+    (qpat_assum `g = fix_all_phis q` (fn th => rewrite_tac[th]) >>
+     irule (BETA_RULE fix_reachable_writer_test) >>
+     rpt conj_tac >> (first_assum ACCEPT_TAC ORELSE simp[])) >>
+  `(?i. MEM i (fn_insts q) /\ test i) <=> (?i. MEM i (fn_insts ready) /\ test i)` by
+    (mp_tac (Q.INST [`f` |-> `ready`, `lm` |-> `[]`,
+                     `vis` |-> `[]`, `lbl` |-> `entry`]
+                (BETA_RULE writer_test_collapse)) >>
+     impl_tac >- (rpt conj_tac >> (first_assum ACCEPT_TAC ORELSE simp[])) >>
+     simp[]) >>
+  `(?i. MEM i (fn_insts ready) /\ test i) <=>
+   (?i. MEM i (fn_insts (reachable_fn f)) /\ test i)` by
+    (simp[Abbr `ready`] >> irule (BETA_RULE initial_writer_test) >>
+     rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  irule EQ_TRANS >> qexists_tac `?i. MEM i (fn_insts ready) /\ test i` >>
+  simp[]
+QED
+
+Triviality writer_test_iter:
+  !n f. ^writer_test test /\ ^collapse_shape f ==>
+  ((?i. MEM i (fn_insts (FST (simplify_cfg_iter_with_labels n f))) /\ test i) <=>
+   (?i. MEM i (fn_insts f) /\ test i))
+Proof
+  BETA_TAC >> Induct >- simp[simplify_cfg_iter_with_labels_def] >>
+  gen_tac >> strip_tac >>
+  Cases_on `simplify_cfg_round_with_labels f` >>
+  rename1 `simplify_cfg_round_with_labels f = (g,lm)` >>
+  `ssa_weak f` by metis_tac[wf_ssa_ssa_weak] >>
+  `^collapse_shape g` by
+    (BETA_TAC >>
+     mp_tac (Q.INST [`fn` |-> `f`, `out` |-> `g`] scfg_round_from_weak_ssa) >>
+     simp[] >> metis_tac[simplify_cfg_round_reachable, simplify_cfg_round_def, pairTheory.FST]) >>
+  RULE_ASSUM_TAC BETA_RULE >>
+  `reachable_fn f = f` by metis_tac[mssa_reachable_fn_identity] >>
+  `(?i. MEM i (fn_insts g) /\ test i) <=> (?i. MEM i (fn_insts f) /\ test i)` by
+    (mp_tac (Q.INST [`g` |-> `g`] (BETA_RULE writer_test_round)) >>
+     impl_tac >- (rpt conj_tac >> (first_assum ACCEPT_TAC ORELSE simp[])) >>
+     simp[]) >>
+  simp[simplify_cfg_iter_with_labels_def] >>
+  Cases_on `g.fn_blocks = f.fn_blocks` >> simp[] >>
+  Cases_on `simplify_cfg_iter_with_labels n g` >> simp[] >>
+  first_x_assum (qspec_then `g` mp_tac) >>
+  impl_tac >- (rpt conj_tac >> (first_assum ACCEPT_TAC ORELSE simp[])) >>
+  simp[]
+QED
+
+Triviality simplify_cfg_writer_test:
+  ^writer_test test /\ wf_function f /\ fn_inst_wf f /\ first_block_no_preds f /\
+  scfg_phi_safe f /\ scfg_jnz_condition_ok f /\ ssa_weak f ==>
+  ((?i. MEM i (fn_insts (simplify_cfg_fn f)) /\ test i) <=>
+   (?i. MEM i (fn_insts (reachable_fn f)) /\ test i))
+Proof
+  BETA_TAC >> strip_tac >>
+  `?n. LENGTH f.fn_blocks = SUC n` by
+    (Cases_on `f.fn_blocks` >> fs[wf_function_def, fn_has_entry_def]) >>
+  Cases_on `simplify_cfg_round_with_labels f` >>
+  rename1 `simplify_cfg_round_with_labels f = (g,lm)` >>
+  `(?i. MEM i (fn_insts g) /\ test i) <=> (?i. MEM i (fn_insts (reachable_fn f)) /\ test i)` by
+    (mp_tac (Q.INST [`g` |-> `g`] (BETA_RULE writer_test_round)) >>
+     impl_tac >- (rpt conj_tac >> (first_assum ACCEPT_TAC ORELSE simp[])) >>
+     simp[]) >>
+  simp[simplify_cfg_fn_def, simplify_cfg_fn_with_labels_def,
+       simplify_cfg_iter_with_labels_def] >>
+  Cases_on `g.fn_blocks = f.fn_blocks`
+  >- (fs[fn_insts_def] >> metis_tac[]) >>
+  simp[] >> Cases_on `simplify_cfg_iter_with_labels n g` >> simp[] >>
+  `^collapse_shape g` by
+    (BETA_TAC >>
+     mp_tac (Q.INST [`fn` |-> `f`, `out` |-> `g`] scfg_round_from_weak_ssa) >>
+     simp[] >> metis_tac[simplify_cfg_round_reachable, simplify_cfg_round_def, pairTheory.FST]) >>
+  RULE_ASSUM_TAC BETA_RULE >>
+  qspecl_then [`n`, `g`] mp_tac (BETA_RULE writer_test_iter) >>
+  impl_tac >- (rpt conj_tac >> (first_assum ACCEPT_TAC ORELSE simp[])) >>
+  simp[]
+QED
+
+(* Label substitution is restricted to the instructions actually rewritten
+   by the pass. In particular an INVOKE's callee label is preserved. *)
+val inst_rewrites = ``\p.
+  (!ps i. p i ==> p (fix_phi_inst ps i)) /\
+  (!a b i. p i /\ (i.inst_opcode = PHI \/ is_terminator i.inst_opcode) ==>
+     p (subst_label_inst a b i)) /\
+  (!a b i. p i ==> p (update_phi_bypass a b i)) /\
+  (!i. p i ==> p (canon_jnz_inst i)) /\
+  (!lm i. p i ==> p (subst_block_labels_inst lm i))``;
+
+Triviality filtered_round_every:
+  ^inst_rewrites p /\
+  (fn_entry_label f = NONE ==> EVERY p (fn_insts f)) /\
+  EVERY p (fn_insts (fix_all_phis (remove_unreachable_blocks f))) ==>
+  EVERY p (fn_insts (FST (simplify_cfg_round_with_labels f)))
+Proof
+  BETA_TAC >> strip_tac >>
+  `!h lm vis lbl. EVERY p (fn_insts h) ==>
+     EVERY p (fn_insts (FST (collapse_dfs h lm vis lbl)))` by
+    (ho_match_mp_tac collapse_dfs_preserves_predicate >>
+     conj_tac >> rpt strip_tac
+     >- (irule do_merge_jump_every >> metis_tac[]) >>
+     irule chain_merge_every >> metis_tac[]) >>
+  simp[simplify_cfg_round_with_labels_def] >>
+  Cases_on `fn_entry_label f` >> simp[] >>
+  Cases_on `collapse_dfs (fix_all_phis (remove_unreachable_blocks f)) [] [] x` >>
+  PairCases_on `r` >> simp[] >>
+  `EVERY p (fn_insts q)` by metis_tac[pairTheory.FST] >>
+  irule fix_all_phis_every >> simp[] >>
+  irule remove_unreachable_blocks_every >>
+  Cases_on `r0 = []` >> simp[] >>
+  irule subst_block_labels_fn_every >> simp[]
+QED
+
+Triviality filtered_iter_every:
+  ^inst_rewrites p ==>
+  !n f. EVERY p (fn_insts f) ==>
+    EVERY p (fn_insts (FST (simplify_cfg_iter_with_labels n f)))
+Proof
+  BETA_TAC >> strip_tac >> Induct >- simp[simplify_cfg_iter_with_labels_def] >>
+  rpt strip_tac >> Cases_on `simplify_cfg_round_with_labels f` >>
+  `EVERY p (fn_insts q)` by
+    (`EVERY p (fn_insts (FST (simplify_cfg_round_with_labels f)))`
+       suffices_by simp[] >>
+     irule (BETA_RULE filtered_round_every) >>
+     rpt conj_tac >> (first_assum ACCEPT_TAC ORELSE
+       metis_tac[fix_all_phis_every, remove_unreachable_blocks_every])) >>
+  simp[simplify_cfg_iter_with_labels_def] >>
+  Cases_on `q.fn_blocks = f.fn_blocks` >> simp[] >>
+  Cases_on `simplify_cfg_iter_with_labels n q` >>
+  first_x_assum (qspec_then `q` mp_tac) >> simp[]
+QED
+
+Triviality filter_phi_ops_idempotent:
+  !ps ops. filter_phi_ops ps (filter_phi_ops ps ops) = filter_phi_ops ps ops
+Proof
+  recInduct filter_phi_ops_ind >> rw[filter_phi_ops_def] >>
+  Cases_on `x` >> gvs[filter_phi_ops_def]
+QED
+
+Triviality simplify_cfg_reachable_every:
+  ^inst_rewrites p /\ wf_function f /\ EVERY p (fn_insts (reachable_fn f)) ==>
+  EVERY p (fn_insts (simplify_cfg_fn f))
+Proof
+  BETA_TAC >> strip_tac >>
+  `?n. LENGTH f.fn_blocks = SUC n` by
+     (Cases_on `f.fn_blocks` >> fs[wf_function_def, fn_has_entry_def]) >>
+  `fn_entry_label f <> NONE` by
+    (Cases_on `f.fn_blocks` >> fs[fn_entry_label_def, entry_block_def]) >>
+  `EVERY p (fn_insts (fix_all_phis (remove_unreachable_blocks f)))` by
+    (simp[EVERY_MEM, retpc_initial_inst_mem, PULL_EXISTS] >> rpt strip_tac >> gvs[] >>
+     `fix_phi_inst (reachable_preds f bb.bb_label) i =
+      fix_phi_inst (reachable_preds f bb.bb_label) (reachable_inst f bb.bb_label i)` by
+       simp[fix_phi_inst_def, reachable_inst_def, filter_phi_ops_idempotent, COND_RAND, COND_RATOR] >>
+     pop_assum SUBST1_TAC >>
+     metis_tac[MEM_reachable_fn_insts, EVERY_MEM]) >>
+  Cases_on `simplify_cfg_round_with_labels f` >>
+  `EVERY p (fn_insts q)` by
+    (`EVERY p (fn_insts (FST (simplify_cfg_round_with_labels f)))` suffices_by simp[] >>
+     irule (BETA_RULE filtered_round_every) >>
+     rpt conj_tac >> (first_assum ACCEPT_TAC ORELSE simp[])) >>
+  simp[simplify_cfg_fn_def, simplify_cfg_fn_with_labels_def,
+       simplify_cfg_iter_with_labels_def] >>
+  Cases_on `q.fn_blocks = f.fn_blocks` >- fs[fn_insts_def] >>
+  simp[] >> Cases_on `simplify_cfg_iter_with_labels n q` >> simp[] >>
+  mp_tac (BETA_RULE filtered_iter_every) >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  disch_then (qspecl_then [`n`, `q`] mp_tac) >> simp[]
+QED
+
+val var_subset = ``\i j. !v. MEM (Var v) i.inst_operands ==> MEM (Var v) j.inst_operands``;
+
+val ptr_inst_origin = ``\i j.
+  i = j \/
+  (j.inst_opcode = PHI /\
+   ((i.inst_opcode = NOP /\ i.inst_outputs = [] /\ i.inst_operands = []) \/
+    (^copy_op i /\ i.inst_outputs = j.inst_outputs /\ ^var_subset i j))) \/
+  (is_terminator i.inst_opcode /\ is_terminator j.inst_opcode /\ ^var_subset i j)``;
+
+Triviality ptr_inst_origin_trans:
+  ^ptr_inst_origin i j /\ ^ptr_inst_origin j k ==> ^ptr_inst_origin i k
+Proof
+  BETA_TAC >> strip_tac >> gvs[is_terminator_def] >> metis_tac[]
+QED
+
+Triviality ptr_inst_origin_fix:
+  ^ptr_inst_origin (fix_phi_inst ps i) i
+Proof
+  BETA_TAC >> Cases_on `i.inst_opcode = PHI` >> simp[fix_phi_inst_non_phi] >>
+  simp[fix_phi_inst_def] >>
+  Cases_on `filter_phi_ops ps i.inst_operands` >> simp[] >>
+  rename1 `filter_phi_ops ps i.inst_operands = a::rest` >>
+  Cases_on `rest` >> simp[]
+  >- metis_tac[MEM_filter_phi_ops, MEM] >>
+  rename1 `filter_phi_ops ps i.inst_operands = a::b::rest` >>
+  Cases_on `rest` >> simp[] >>
+  metis_tac[MEM_filter_phi_ops, MEM]
+QED
+
+Triviality ptr_inst_origin_label:
+  i.inst_opcode = PHI \/ is_terminator i.inst_opcode ==>
+  ^ptr_inst_origin (subst_label_inst a b i) i
+Proof
+  BETA_TAC >> simp[subst_label_inst_def, MEM_MAP, subst_label_op_var] >>
+  metis_tac[]
+QED
+
+Triviality ptr_inst_origin_bypass:
+  ^ptr_inst_origin (update_phi_bypass a b i) i
+Proof
+  BETA_TAC >> Cases_on `i.inst_opcode = PHI` >>
+  simp[update_phi_bypass_non_phi, update_phi_bypass_shape] >>
+  metis_tac[update_phi_bypass_var_subset]
+QED
+
+Triviality ptr_inst_origin_canon:
+  ^ptr_inst_origin (canon_jnz_inst i) i
+Proof
+  BETA_TAC >> Cases_on `canon_jnz_inst i = i` >> simp[] >>
+  drule canon_jnz_inst_changed >> strip_tac >> simp[is_terminator_def] >>
+  metis_tac[canon_jnz_inst_var_subset]
+QED
+
+Triviality ptr_inst_origin_labels:
+  ^ptr_inst_origin (subst_block_labels_inst lm i) i
+Proof
+  BETA_TAC >> Cases_on `is_block_label_opcode i.inst_opcode` >>
+  simp[subst_block_labels_inst_def, subst_label_map_inst_def, MEM_MAP,
+       subst_label_map_op_var_iff] >>
+  fs[is_block_label_opcode_def, is_terminator_def] >> metis_tac[subst_label_map_op_var_iff]
+QED
+
+val expand_origin =
+  qpat_x_assum `Abbrev (origin = _)` (SUBST1_TAC o REWRITE_RULE [markerTheory.Abbrev_def]) >>
+  BETA_TAC;
+
+Triviality simplify_cfg_reachable_inst_origin:
+  wf_function f /\ MEM i (fn_insts (simplify_cfg_fn f)) ==>
+  ?j. MEM j (fn_insts (reachable_fn f)) /\ ^ptr_inst_origin i j
+Proof
+  BETA_TAC >> strip_tac >>
+  qabbrev_tac `origin = ^ptr_inst_origin` >>
+  `!i j k. origin i j /\ origin j k ==> origin i k` by
+    (expand_origin >> rpt gen_tac >> MATCH_ACCEPT_TAC (BETA_RULE ptr_inst_origin_trans)) >>
+  `!i. origin i i` by simp[Abbr `origin`] >>
+  `!ps i. origin (fix_phi_inst ps i) i` by
+    (expand_origin >> rpt gen_tac >> MATCH_ACCEPT_TAC (BETA_RULE ptr_inst_origin_fix)) >>
+  `!a b i. i.inst_opcode = PHI \/ is_terminator i.inst_opcode ==>
+      origin (subst_label_inst a b i) i` by
+    (expand_origin >> rpt gen_tac >> MATCH_ACCEPT_TAC (BETA_RULE ptr_inst_origin_label)) >>
+  `!a b i. origin (update_phi_bypass a b i) i` by
+    (expand_origin >> rpt gen_tac >> MATCH_ACCEPT_TAC (BETA_RULE ptr_inst_origin_bypass)) >>
+  `!i. origin (canon_jnz_inst i) i` by
+    (expand_origin >> gen_tac >> MATCH_ACCEPT_TAC (BETA_RULE ptr_inst_origin_canon)) >>
+  `!lm i. origin (subst_block_labels_inst lm i) i` by
+    (expand_origin >> rpt gen_tac >> MATCH_ACCEPT_TAC (BETA_RULE ptr_inst_origin_labels)) >>
+  qabbrev_tac `p = \i. ?j. MEM j (fn_insts (reachable_fn f)) /\ origin i j` >>
+  `EVERY p (fn_insts (simplify_cfg_fn f))` suffices_by
+    (simp[EVERY_MEM, Abbr `p`] >> strip_tac >>
+     first_x_assum drule >> simp[Abbr `origin`]) >>
+  irule (BETA_RULE simplify_cfg_reachable_every) >>
+  simp[Abbr `p`, EVERY_MEM] >>
+  rpt conj_tac >> rpt strip_tac >> metis_tac[]
+QED
+
+Triviality terminator_not_copy_or_dalloca:
+  is_terminator op ==> op <> ASSIGN /\ op <> PHI /\ op <> DALLOCA
+Proof
+  Cases_on `op` >> simp[is_terminator_def]
+QED
+
+Triviality simplify_cfg_reachable_obs:
+  wf_function f ==> fn_obs (simplify_cfg_fn f) SUBSET fn_obs (reachable_fn f)
+Proof
+  strip_tac >> simp[SUBSET_DEF, IN_DEF] >>
+  `!g v. fn_obs g v ==> g = simplify_cfg_fn f ==> fn_obs (reachable_fn f) v`
+    suffices_by metis_tac[] >>
+  ho_match_mp_tac fn_obs_ind >> rpt conj_tac >> rpt strip_tac >> gvs[]
+  >- (drule_all simplify_cfg_reachable_inst_origin >> BETA_TAC >> strip_tac >>
+      gvs[] >> irule (CONJUNCT1 fn_obs_rules)
+      >- (qexists `inst` >> simp[]) >>
+      qexists `j` >>
+      metis_tac[terminator_not_copy_or_dalloca])
+  >- (drule_all simplify_cfg_reachable_inst_origin >> BETA_TAC >> strip_tac >>
+      gvs[is_terminator_def] >> irule (el 2 (CONJUNCTS fn_obs_rules)) >>
+      qexists `inst` >> simp[]) >>
+  drule_all simplify_cfg_reachable_inst_origin >> BETA_TAC >> strip_tac >>
+  gvs[is_terminator_def] >> irule (List.last (CONJUNCTS fn_obs_rules)) >>
+  metis_tac[]
+QED
+
+Triviality pointer_edge_writer_test:
+  ^writer_test
+    (\i. is_pointer_preserving_op i.inst_opcode /\ MEM (Var u) i.inst_operands /\
+         MEM v i.inst_outputs)
+Proof
+  BETA_TAC >> conj_tac
+  >- (rpt strip_tac >> Cases_on `i.inst_outputs` >> gvs[] >>
+      Cases_on `i.inst_opcode` >> gvs[is_pointer_preserving_op_def, is_terminator_def] >> metis_tac[]) >>
+  rpt strip_tac >> gvs[is_pointer_preserving_op_def] >> metis_tac[]
+QED
+
+Triviality ordinary_writer_test:
+  ~^copy_op i /\ ~is_terminator i.inst_opcode /\ i.inst_outputs <> [] ==>
+  ^writer_test ($= i)
+Proof
+  BETA_TAC >> strip_tac >> conj_tac >- (rpt strip_tac >> gvs[]) >>
+  rpt gen_tac >> strip_tac >> eq_tac >> strip_tac >> gvs[]
+QED
+
+Triviality pointer_closure_cong:
+  (!u v. (?i. MEM i (fn_insts f) /\ is_pointer_preserving_op i.inst_opcode /\
+               MEM (Var u) i.inst_operands /\ MEM v i.inst_outputs) <=>
+         (?i. MEM i (fn_insts g) /\ is_pointer_preserving_op i.inst_opcode /\
+               MEM (Var u) i.inst_operands /\ MEM v i.inst_outputs)) /\ FINITE roots ==>
+  pointer_derived_vars f roots = pointer_derived_vars g roots
+Proof
+  strip_tac >> irule SUBSET_ANTISYM >> conj_tac >>
+  irule pointer_derived_vars_least >> simp[SUBSET_DEF, roots_in_pointer_derived_vars] >>
+  rpt strip_tac >>
+  irule pointer_derived_vars_forward >> simp[] >> metis_tac[]
+QED
+
+Triviality simplify_cfg_reachable_pointer_graph:
+  wf_function f /\ fn_inst_wf f /\ first_block_no_preds f /\
+  scfg_phi_safe f /\ scfg_jnz_condition_ok f /\ ssa_weak f /\
+  g = simplify_cfg_fn f /\ r = reachable_fn f ==>
+  ptr_roots P g = ptr_roots P r /\ alloca_roots g = alloca_roots r /\
+  (!roots. FINITE roots ==> pointer_derived_vars g roots = pointer_derived_vars r roots)
+Proof
+  strip_tac >>
+  `!i v. (i.inst_opcode = ALLOCA \/ i.inst_opcode = DALLOCA \/ i.inst_opcode = PARAM) /\
+       inst_output i = SOME v ==>
+       (MEM i (fn_insts g) <=> MEM i (fn_insts r))` by
+    (rpt strip_tac >>
+     mp_tac (BETA_RULE (Q.INST [`test` |-> `($= i)`] simplify_cfg_writer_test)) >>
+     simp[] >>
+     `i.inst_outputs <> []` by fs[inst_output_def, AllCaseEqs()] >>
+     `^writer_test ($= i)` by
+       (irule ordinary_writer_test >> BETA_TAC >> simp[is_terminator_def]) >>
+     RULE_ASSUM_TAC BETA_RULE >>
+     metis_tac[]) >>
+  `g.fn_name = r.fn_name` by
+    (mp_tac (Q.INST [`func` |-> `f`] simplify_cfg_fn_metadata) >>
+     simp[fn_identity_metadata_eq_def, reachable_fn_def]) >>
+  `alloca_roots g = alloca_roots r` by
+    (simp[alloca_roots_def, EXTENSION] >> metis_tac[]) >>
+  simp[] >> conj_tac
+  >- (simp[ptr_roots_def, EXTENSION] >> metis_tac[]) >>
+  rpt strip_tac >> irule pointer_closure_cong >> simp[] >> rpt gen_tac >>
+  qabbrev_tac `test = \i. is_pointer_preserving_op i.inst_opcode /\
+    MEM (Var u) i.inst_operands /\ MEM v i.inst_outputs` >>
+  `^writer_test test` by
+    (qpat_x_assum `Abbrev (test = _)`
+       (SUBST1_TAC o REWRITE_RULE [markerTheory.Abbrev_def]) >>
+     BETA_TAC >> MATCH_ACCEPT_TAC (CONV_RULE (DEPTH_CONV BETA_CONV) pointer_edge_writer_test)) >>
+  mp_tac (BETA_RULE (Q.INST [`test` |-> `test`, `f` |-> `f`] simplify_cfg_writer_test)) >>
+  impl_tac >- (RULE_ASSUM_TAC BETA_RULE >>
+    qpat_x_assum `(!i. test i ==> _) /\ _` strip_assume_tac >>
+    rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  simp[Abbr `test`]
+QED
+
+Theorem simplify_cfg_reachable_pv_obs_agree:
+  wf_function fn /\ fn_inst_wf fn /\ first_block_no_preds fn /\
+  scfg_phi_safe fn /\ scfg_jnz_condition_ok fn /\ ssa_weak fn /\
+  first_block_no_phi fn /\ o2_ptr_ok P fn /\
+  v IN fn_obs (simplify_cfg_fn fn) ==>
+  v IN fn_obs (reachable_fn fn) /\
+  (v IN fn_pv P (simplify_cfg_fn fn) <=> v IN fn_pv P (reachable_fn fn))
+Proof
+  strip_tac >>
+  conj_tac >- metis_tac[simplify_cfg_reachable_obs, SUBSET_DEF] >>
+  mp_tac (Q.INST [`f` |-> `fn`, `g` |-> `simplify_cfg_fn fn`,
+    `r` |-> `reachable_fn fn`, `P` |-> `P`] simplify_cfg_reachable_pointer_graph) >>
+  simp[fn_pv_def, FINITE_ptr_roots]
 QED

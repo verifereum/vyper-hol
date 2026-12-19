@@ -1787,7 +1787,7 @@ Proof
   metis_tac[fn_phis_cover_preds_def, phi_pairs_resolve_phi_some]
 QED
 
-Triviality scfg_prune_repair_ssa:
+Theorem scfg_prune_repair_ssa:
   wf_function fn /\ fn_inst_wf fn /\ first_block_no_preds fn /\
   EVERY (\i. i.inst_opcode <> PHI) (HD fn.fn_blocks).bb_instructions /\
   scfg_jnz_condition_ok fn /\ ssa_weak fn /\
@@ -1866,7 +1866,7 @@ Proof
   metis_tac[fix_all_phis_jnz_condition_ok]
 QED
 
-Triviality scfg_round_from_weak_ssa:
+Theorem scfg_round_from_weak_ssa:
   wf_function fn /\ fn_inst_wf fn /\ first_block_no_preds fn /\
   scfg_phi_safe fn /\ scfg_jnz_condition_ok fn /\ ssa_weak fn /\
   out = FST (simplify_cfg_round_with_labels fn) ==>
