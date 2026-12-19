@@ -17,6 +17,28 @@ Definition le_configured_context_def:
        (calldataload_config,AddrSp_Calldata)]
 End
 
+(* The wrapper caches BP and aliases, but may rebuild DFG at every round. *)
+Theorem le_mk_load_context_projections[simp]:
+  (mk_load_context bp aliases dfg config).lctx_bp = bp /\
+  (mk_load_context bp aliases dfg config).lctx_aliases = aliases /\
+  (mk_load_context bp aliases dfg config).lctx_dfg = dfg /\
+  (mk_load_context bp aliases dfg config).lctx_config = config /\
+  (mk_load_context bp aliases dfg config).lctx_addr_space = config_addr_space config
+Proof
+  simp[mk_load_context_def]
+QED
+
+Theorem le_mk_load_context_configured:
+  MEM config [memory_config; transient_config; storage_config;
+              dload_config; calldataload_config] ==>
+  le_configured_context (mk_load_context bp aliases dfg config)
+Proof
+  simp[MEM] >> strip_tac >>
+  gvs[le_configured_context_def, config_addr_space_def,
+      memory_config_def, transient_config_def, storage_config_def,
+      dload_config_def, calldataload_config_def]
+QED
+
 Theorem le_keys_satisfy_empty[simp]:
   le_keys_satisfy Q NONE /\ le_keys_satisfy Q (SOME FEMPTY)
 Proof

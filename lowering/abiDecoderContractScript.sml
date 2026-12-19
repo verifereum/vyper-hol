@@ -240,35 +240,6 @@ Proof
 QED
 
 (* A single successful pure emission changes only the SSA map. *)
-Theorem abi_guard_emit_frame[local]:
-  emit_op opc ops st = (v,st') /\
-  (opc = ADD \/ opc = GT \/ opc = ISZERO) /\
-  run_inst_seq (emitted_insts st st') s = OK s' ==>
-  s'.vs_memory = s.vs_memory /\ s'.vs_call_ctx = s.vs_call_ctx /\
-  s'.vs_data_section = s.vs_data_section
-Proof
-  strip_tac >> drule emitted_insts_emit_op >> strip_tac >>
-  gvs[run_inst_seq_def] >>
-  qpat_x_assum `_ = OK s'` mp_tac >>
-  simp_tac (srw_ss()) [mk_inst_def] >>
-  simp_tac (srw_ss()) [step_inst_base_opcode_eqs] >>
-  simp[exec_pure2_def, exec_pure1_def, AllCaseEqs(), update_var_def] >>
-  rpt strip_tac >> gvs[]
-QED
-
-Theorem abi_decode_seq_compose[local]:
-  st1.cs_current_insts = st.cs_current_insts ++ emitted_insts st st1 /\
-  st2.cs_current_insts = st1.cs_current_insts ++ emitted_insts st1 st2 /\
-  run_inst_seq (emitted_insts st st1) s = OK s1 /\
-  run_inst_seq (emitted_insts st1 st2) s1 = OK s2 ==>
-  run_inst_seq (emitted_insts st st2) s = OK s2 /\
-  st2.cs_current_insts = st.cs_current_insts ++ emitted_insts st st2
-Proof
-  strip_tac >> drule_all emitted_insts_append >> strip_tac >>
-  conj_tac >- metis_tac[run_inst_seq_append] >>
-  simp[listTheory.APPEND_ASSOC]
-QED
-
 Theorem abi_decode_empty_bounded_sequence:
   compile_abi_decode_to_buf dst src opc base_op hi (DecComplex F []) st = ((),st') /\
   hi <> Lit 0w /\ fresh_vars_wrt st s /\
@@ -288,10 +259,18 @@ Proof
   gvs[WORD_ADD_0] >>
   `eval_operand src s1 = SOME p /\ eval_operand hi s1 = SOME h` by metis_tac[] >>
   `w2n p <= w2n p` by simp[] >>
-  drule_all compile_abi_decode_range_check_sequence >> strip_tac >>
   drule_all (SIMP_RULE (srw_ss()) []
     (Q.INST [`opc` |-> `ADD`] abi_decode_pure_emit_frame)) >> strip_tac >>
   imp_res_tac inst_extends_emit_op >>
+  Cases_on `opc = MLOAD` >> gvs[]
+  >- (`eval_operand hi s1 = SOME h` by metis_tac[] >>
+      drule_all compile_abi_decode_end_check_sequence >> strip_tac >>
+      imp_res_tac compile_abi_decode_end_check_shape >>
+      drule_all abi_decode_sequence_chain >> strip_tac >>
+      goal_assum (drule_at Any) >> simp[]) >>
+  `eval_operand src s1 = SOME p /\ eval_operand hi s1 = SOME h /\
+   w2n p <= w2n p` by metis_tac[arithmeticTheory.LESS_EQ_REFL] >>
+  drule_all compile_abi_decode_range_check_sequence >> strip_tac >>
   imp_res_tac compile_abi_decode_range_check_shape >>
   drule_all abi_decode_sequence_chain >> strip_tac >>
   goal_assum (drule_at Any) >> simp[]
@@ -315,8 +294,15 @@ Proof
   gvs[compile_abi_decode_to_buf_def, comp_bind_def, comp_ignore_bind_def,
       comp_return_def] >>
   pairarg_tac >> gvs[] >> pairarg_tac >> gvs[] >>
-  rename1 `compile_abi_decode_range_check src item_end hi c1 = ((),final)` >>
-  drule compile_abi_decode_range_check_fragment_shape >> strip_tac >>
+  rename1 `emit_op ADD [src; Lit 0w] st = (item_end,c1)` >>
+  rename1 `_ c1 = ((),final)` >>
+  `final.cs_blocks = c1.cs_blocks /\ final.cs_current_bb = c1.cs_current_bb /\
+   EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode)
+     (emitted_insts c1 final) /\ inst_extends c1 final` by
+    (Cases_on `opc = MLOAD` >> fs[] >>
+     metis_tac[compile_abi_decode_range_check_fragment_shape,
+               compile_abi_decode_end_check_fragment_shape]) >>
+  pop_assum strip_assume_tac >>
   qpat_x_assum `inst_extends c1 final` (assume_tac o REWRITE_RULE [inst_extends_def]) >>
   qpat_x_assum `emit_op _ _ _ = _` mp_tac >>
   simp[emit_op_def, comp_bind_def, comp_ignore_bind_def, comp_return_def, fresh_var_def,

@@ -71,15 +71,15 @@ Definition sym_steps_own_tbl_def:
       | r => r
 End
 
-(* asm_static_wf with the AsmDataLabel ban replaced: a data label names a
-   code label. *)
+(* asm_static_wf without the AsmDataLabel ban: a data label names a defined
+   symbol (a code label or a data-section header), as checked by the
+   assembler. *)
 Definition asm_static_wf_tbl_def:
   asm_static_wf_tbl p <=>
     asm_labels_unique p /\
     (!l. MEM (AsmLabel l) p ==> ~MEM (AsmDataHeader l) p) /\
     (!l. MEM l (asm_label_refs p) ==>
          MEM (AsmLabel l) p \/ MEM (AsmDataHeader l) p) /\
-    (!l. MEM (AsmDataLabel l) p ==> MEM (AsmLabel l) p) /\
     asm_data_at_end p /\
     asm_encoding_wf p /\
     (!i. i < LENGTH p /\ is_data_inst (EL i p) ==>

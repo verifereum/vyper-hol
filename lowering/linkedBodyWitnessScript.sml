@@ -93,7 +93,11 @@ Triviality linked_witness_closed_bodies:
 Proof
   rpt gen_tac >> Cases_on `src` >> Cases_on `in_deploy` >>
   simp[linked_mods_normalized, ALOOKUP_def, AllCaseEqs()] >>
-  rpt strip_tac >> gvs[check_function_body_in_mode_def] >> EVAL_TAC >>
+  strip_tac >> qpat_x_assum `tops = _` SUBST_ALL_TAC >>
+  qpat_x_assum `MEM (FunctionDecl _ _ _ _ _ _ _ _ _) _`
+    (mp_tac o SIMP_RULE bool_ss
+      [MEM, vyperASTTheory.toplevel_distinct, vyperASTTheory.toplevel_11]) >>
+  strip_tac >> asm_rewrite_tac[check_function_body_in_mode_def] >> EVAL_TAC >>
   simp[] >> EVAL_TAC
 QED
 

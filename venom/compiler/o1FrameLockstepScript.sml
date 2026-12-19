@@ -1369,7 +1369,7 @@ Resume frame_reachable_while_lockstep_alias[ret]:
   fs[ghost_rel_def] >> irule ret_ghost_rel >> qexists `sgF` >> simp[]
 QED
 
-Finalise frame_reachable_while_lockstep_alias
+Finalise frame_reachable_while_lockstep_alias[local]
 
 
 Theorem frame_reachable_while_lockstep_certified:
