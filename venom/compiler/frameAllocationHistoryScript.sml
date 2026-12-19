@@ -1,7 +1,7 @@
 (* Allocation syntax ownership at reachable current and suspended frames. *)
 Theory frameAllocationHistory
 Ancestors
-  allocationLookup o1LowerDloadOccurrence allocaFrontierBound contextCodegenRel venomExecProofs
+  allocationLookup o1LowerDloadOccurrence contextCodegenRel venomExecProofs
   venomExecSemantics venomState venomInstProofs1 finite_map list contextActiveInstProps
 
 Theorem occ_frame_reachable_allocation_syntax:

@@ -50,7 +50,8 @@ Proof
     (strip_tac >> drule bytestring_memory_bytes_positive >>
      disch_then (qspec_then `cenv` mp_tac) >> simp[]) >>
   `sb = sa` by
-    gvs[contextTheory.compile_store_memory_def, compile_copy_memory_zero] >>
+    gvs[contextTheory.compile_store_memory_def, contextTheory.same_memory_layout_def,
+        contextTheory.punnable_reflexive, compile_copy_memory_zero] >>
   gvs[] >> qexistsl_tac [`s`, `G`, `tn`] >>
   simp[gas_origin_ptr_path_rules, typed_copy_state_frame_def, typed_copy_frame_def,
        return_zero_wf_memory, venomStateTheory.venom_state_component_equality]

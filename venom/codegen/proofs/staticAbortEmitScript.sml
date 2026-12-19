@@ -86,8 +86,14 @@ Proof
   fs[generate_emit_ops_def, venom_to_evm_name_def] >>
   gvs[execute_plan_def, exec_stack_op_def] >>
   irule static_abort_terminal_step >> simp[]
+  >~ [`asm_block_at _ _ [AsmOp "SSTORE"]`]
   >- (qexists `"SSTORE"` >> simp[] >> EVAL_TAC >> simp[])
-  >- (qexists `"TSTORE"` >> simp[] >> EVAL_TAC >> simp[]) >>
+  >~ [`asm_block_at _ _ [AsmOp "TSTORE"]`]
+  >- (qexists `"TSTORE"` >> simp[] >> EVAL_TAC >> simp[])
+  >~ [`asm_block_at _ _ [AsmOp "CREATE"]`]
+  >- (qexists `"CREATE"` >> simp[] >> EVAL_TAC >> simp[])
+  >~ [`asm_block_at _ _ [AsmOp "CREATE2"]`]
+  >- (qexists `"CREATE2"` >> simp[] >> EVAL_TAC >> simp[]) >>
   `topics = 0 \/ topics = 1 \/ topics = 2 \/ topics = 3 \/ topics = 4` by decide_tac >>
   gvs[] >>
   qmatch_asmsub_abbrev_tac `AsmOp name` >>

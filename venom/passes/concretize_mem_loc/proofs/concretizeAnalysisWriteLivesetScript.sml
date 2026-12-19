@@ -5,6 +5,7 @@ Ancestors
   frameWriteOwnership frameActivationSeparation frameActivationCache frameIncomingArgument frameDemandOwnership
   concretizeAnalysisScanCoverage frameOriginCacheReach concretizePtrOrdering
   concretizeAnalysisLivenessPaths venomInst concretizePtrIncomingOrigins
+  concretizeAnalysisBoundary concretizeAnalysisWriteSafety
   frameOriginHistory frameOriginReachable ptrDiscipline o1PassContract
   concretizeMemLocDefs venomWf finite_map list arithmetic
   contextCodegenRel frameJointTrace unitTransformDefs frameJointTransition frameAllocationOwnership
@@ -14,6 +15,7 @@ Theorem concretize_write_owner_liveset_headroom_static:
     (o1_walk_view rpolicy 2) C C' /\ o1_ctx_shape C /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   callee_first names C.ctx_functions /\ ctx_inst_ids_distinct C /\ (o1_initial_state_ok vs0 /\ vs0.vs_fmp = vs0.vs_initial_fmp /\ code_layout_valid vs0) /\
+  EVERY pre_fmp_syntax_ok C.ctx_functions /\
   EVERY ssa_form C.ctx_functions /\ EVERY fn_defs_reach_uses C.ctx_functions /\
   ptr_discipline_upto lo ncut C vs0 /\ gas_cut ncut vs0 s /\ EVERY all_reachable C.ctx_functions /\
   o1_walk_view rpolicy 2 C' owner observed /\
@@ -71,13 +73,19 @@ Resume concretize_write_owner_liveset_headroom_static[local]:
   `?P. EVERY (fn_ptr_ok P) C.ctx_functions` by
     (fs[layout_cut_safe_def, ptr_discipline_upto_def, EVERY_MEM] >> metis_tac[]) >>
   `MEM fn C.ctx_functions` by metis_tac[ptrSafeRunTheory.frame_reachable_functions_member] >>
-  `wf_function fn /\ all_reachable fn /\ ssa_form fn` by metis_tac[EVERY_MEM] >>
+  `wf_function fn /\ all_reachable fn /\ pre_fmp_syntax_ok fn /\ ssa_form fn` by metis_tac[EVERY_MEM] >>
   `Allocation aid IN bp_bases
     (bp_analyze_fuel (concretize_memloc_fuel fn) (cfg_analyze fn) fn) v` by
     (drule_all origin_frame_current_production_coverage >> simp[]) >>
   `MEM (Allocation aid) (find_base_allocas_opt
     (bp_analyze_fuel (concretize_memloc_fuel fn) (cfg_analyze fn) fn)
     (inst_write_op inst))` by metis_tac[write_base_marked_key] >>
+  `~allocation_is_dynamic (dfg_build_function fn) (Allocation aid)` by
+    (drule_all frame_cached_alloca_not_dynamic >> simp[]) >>
+  `MEM (Allocation aid) (find_base_allocas_opt
+    (ml_static_ptrs (dfg_build_function fn)
+      (bp_analyze_fuel (concretize_memloc_fuel fn) (cfg_analyze fn) fn))
+    (inst_write_op inst))` by simp[find_base_allocas_opt_static_ptrs] >>
   gvs[activation_location_def] >>
   simp[context_mem_livesets_def, mem_liveness_analyze_fuel_def] >>
   pairarg_tac >> simp[] >>
@@ -127,28 +135,3 @@ Resume concretize_write_owner_liveset_headroom_static[dynamic]:
 QED
 
 Finalise concretize_write_owner_liveset_headroom_static
-
-Theorem concretize_write_owner_liveset:
-  ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\ o1_ctx_shape C /\
-  EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
-  callee_first names C.ctx_functions /\ ctx_inst_ids_distinct C /\ o1_run_state_ok vs0 /\
-  EVERY ssa_form C.ctx_functions /\ EVERY fn_defs_reach_uses C.ctx_functions /\
-  ptr_discipline_upto lo ncut C vs0 /\ gas_cut ncut vs0 s /\ EVERY all_reachable C.ctx_functions /\
-  o1_walk_view rpolicy 2 C' owner observed /\
-  joint_config_reachable vs0 C (JointConfig stk PG G tn fn inst s oms om hs h) /\
-  joint_transition C (JointConfig stk PG G tn fn inst s oms om hs h) ev qnext /\
-  ~in_revert_forward fn s /\
-  byte IN joint_writes (JointConfig stk PG G tn fn inst s oms om hs h) ev /\ lo <= byte /\
-  activation_cache (JointConfig stk PG G tn fn inst s oms om hs h) d owner aid (b,sz) /\
-  b <= byte /\ byte < b+sz /\
-  activation_location (JointConfig stk PG G tn fn inst s oms om hs h) d owner p ==>
-  ?addrs. FLOOKUP (context_mem_livesets (concretize_memloc_fuel owner)
-    observed.cu_context owner
-    (bp_analyze_fuel (concretize_memloc_fuel owner) (cfg_analyze owner) owner)
-    (cfg_analyze owner)) (Allocation aid) = SOME addrs /\ MEM p addrs
-Proof
-  rpt gen_tac >> mp_tac (SPEC_ALL concretize_write_owner_liveset_headroom_static) >>
-  pure_rewrite_tac[o1PassContractTheory.o1_run_state_ok_def] >>
-  tautLib.TAUT_TAC
-QED

@@ -282,6 +282,19 @@ Proof
   fs[memory_layout_rel_def] >> metis_tac[]
 QED
 
+Theorem compatible_memory_layout_rel:
+  (!ty tv. evaluate_type tenv ty = SOME tv ==>
+     type_memory_bytes cenv ty = type_memory_size tv) /\
+  same_memory_layout cenv src dst /\ arg_type_fits src dst /\
+  evaluate_type tenv src = SOME sv /\ evaluate_type tenv dst = SOME dv ==>
+  memory_layout_rel dv sv
+Proof
+  strip_tac >> irule equal_evaluated_memory_layout_rel >>
+  qpat_assum `!ty tv. _ ==> type_memory_bytes cenv ty = _`
+    (mp_tac o MATCH_MP compatible_evaluated_memory_layout) >>
+  metis_tac[]
+QED
+
 Theorem val_in_memory_same_evaluated_layout:
   evaluated_memory_layout src = evaluated_memory_layout dst /\
   value_has_type src v /\ value_has_type dst v /\

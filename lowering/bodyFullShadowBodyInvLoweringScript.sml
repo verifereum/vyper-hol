@@ -17,7 +17,7 @@ Ancestors
   vyperGetter publicGetterProps supportedNames supportedStmts supportedStmtTraverse
   supportedExprs vyperContext vyperTypeContract vyperTypeCallGraph typedCopyDomain
 Libs
-  monadsyntax
+  monadsyntax cv_transLib
 
 Theorem shadow_body_inv_from_internal_runs[local]:
   (if is_ctor then lower_vyper_deploy_unit tops rp bc = SOME unit
@@ -366,7 +366,10 @@ Proof
                           u.cu_context.ctx_functions) /\
                IS_SOME (lookup_function (internal_fn_label 2 "1.foo" [] F)
                           u.cu_context.ctx_functions)` by
-    (simp[Abbr `M`, Abbr `P`] >> EVAL_TAC) >>
+    (simp[Abbr `M`, Abbr `P`] >>
+     CONV_TAC (computeLib.compset_conv (computeLib.the_compset ())
+       [computeLib.Defs [cv_eval ``function_selector "bar" []``]]) >>
+     simp[wordsTheory.w2n_n2w] >> EVAL_TAC) >>
   Cases_on `lower_vyper_runtime_unit_mods M [] P` >>
   fs[optionTheory.IS_SOME_EXISTS]
 QED

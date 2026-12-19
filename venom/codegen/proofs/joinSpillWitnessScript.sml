@@ -12,6 +12,7 @@
 Theory joinSpillWitness
 Ancestors
   stackPlanGen planExec asmSem venomExecSemantics venomState venomInst fnPlanLineageReplay
+  dfgDefs
 Libs finite_mapLib sortingLib wordsLib
 
 val () = computeLib.upd_compset add_finite_map_compset;
@@ -107,8 +108,13 @@ fun timed name f x =
 (* Spill release now scans the allocator's occupied offset range, so
    kernel evaluation can execute it along with the rest of the planner. *)
 val plan_eval =
-  computeLib.CBV_CONV
-    (computeLib.set_skip (computeLib.the_compset ()) boolSyntax.conditional (SOME 1));
+  let
+    val lookup_none = GSYM (CONJUNCT1 (SPEC_ALL finite_mapTheory.flookup_thm))
+    val add_defs_lookup = REWRITE_RULE [lookup_none] dfgDefsTheory.dfg_add_defs_def
+    val cs = computeLib.add_thms [add_defs_lookup] (computeLib.the_compset ())
+  in
+    computeLib.CBV_CONV (computeLib.set_skip cs boolSyntax.conditional (SOME 1))
+  end;
 
 val plan_th = timed "plan" plan_eval ``OPTION_MAP (\cp. (cp.cp_initial_fmp,
                        context_plan_ops cp)) (generate_context_plan jp_ctx)``;

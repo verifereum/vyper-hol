@@ -21,7 +21,7 @@ Proof
   strip_tac >>
   `sty <> t` by (strip_tac >> gvs[same_memory_layout_def, punnable_reflexive]) >>
   `~tuple_memory_layout_eq t sty` by
-    metis_tac[exprSimIfExpCompatTheory.tuple_memory_layout_eq_same_layout] >>
+    metis_tac[memoryLayoutSourceTheory.tuple_memory_layout_eq_same_layout] >>
   Cases_on `is_bytestring_type t`
   >- (drule_all typedMemoryCopyTheory.typed_copy_bytestring_source >>
       strip_tac >>

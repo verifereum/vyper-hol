@@ -17,7 +17,7 @@ Ancestors
   robustCopyTransportPtr valueEncoding valueEncodingDefs codegenRel
   typedCopyOriginPtr layoutStoreProps memoryLayoutSource memoryLayoutRel
   memoryValueEncoding exprSimProps typedCopyOriginPtrDynArray
-  valueEncodingProofs list memoryValueFrame
+  valueEncodingProofs list memoryValueFrame exprSimLayoutTransport
 
 (* compile_copy_memory copies n bytes holding a robust value to a disjoint
    destination; the copy holds the value robustly. *)
@@ -279,7 +279,7 @@ Theorem compile_store_memory_origin_ptr_path:
        FLOOKUP Gf p = FLOOKUP G p /\ op_taint tnf (Var p) = op_taint tn (Var p))
 Proof
   disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
-  Cases_on `is_bytestring_type dty \/ (dty <> sty /\ ~tuple_memory_layout_eq dty sty)`
+  Cases_on `is_bytestring_type dty \/ ~same_memory_layout cenv sty dty`
   >- (`compile_store_memory_typed cenv (Var xd) dty (Var xs) sty sa = ((),sb)` by
         (Cases_on `is_bytestring_type dty`
          >- (`is_bytestring_type sty` by res_tac >>
@@ -293,15 +293,18 @@ Proof
       disch_then irule >> simp[] >>
       qexistsl_tac [`stv`, `tenv`] >> rpt conj_tac >>
       TRY (first_assum ACCEPT_TAC) >> fs[] >> decide_tac) >>
-  `~is_bytestring_type dty` by metis_tac[] >>
-  `memory_layout_key dty = memory_layout_key sty` by
-    metis_tac[bulk_store_layout_keys] >>
+  `~is_bytestring_type dty /\ same_memory_layout cenv sty dty` by fs[] >>
   `compile_copy_memory (Var xd) (Var xs) (type_memory_size dtv) sa = ((),sb)` by
     (qpat_x_assum `compile_store_memory _ _ _ _ _ _ = _` mp_tac >>
      qpat_x_assum `type_memory_bytes _ _ = _` (SUBST1_TAC o SYM) >>
      fs[contextTheory.compile_store_memory_def]) >>
+  `!ty tv. evaluate_type tenv ty = SOME tv ==>
+    type_memory_bytes cenv ty = type_memory_size tv` by
+    (rpt strip_tac >> irule typed_copy_memory_size >>
+     qexists_tac `tenv` >> simp[] >> metis_tac[]) >>
   `memory_layout_rel dtv stv` by
-    (irule memory_layout_key_evaluated >> metis_tac[]) >>
+    (fs[vyperTypeSystemTheory.type_widens_to_def] >>
+     metis_tac[compatible_memory_layout_rel, vyperTypeSystemTheory.arg_type_fits_refl]) >>
   `type_memory_size stv = type_memory_size dtv` by fs[memory_layout_rel_def] >>
   `val_footprint stv v <= type_memory_size dtv` by
     (qpat_x_assum `type_memory_size stv = _` (SUBST1_TAC o SYM) >>

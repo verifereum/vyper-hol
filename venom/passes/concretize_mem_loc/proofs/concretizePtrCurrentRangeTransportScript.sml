@@ -1,7 +1,7 @@
 Theory concretizePtrCurrentRangeTransport
 Ancestors
   concretizePtrObservationInterface concretizePtrWritePurity
-  concretizePtrOpaqueRetpc concretizePtrOwnershipErasure
+  concretizePtrOpaqueRetpc concretizePtrOwnershipErasure concretizeLayoutAccessGeometry
   ptrDiscipline memLocDefs pointerConfinedDefs
   contextCodegenRel codegenRel venomInst venomState
   list finite_map pred_set
@@ -255,10 +255,8 @@ Proof
      qpat_x_assum `mops = SOME ops` mp_tac >> simp[]) >>
   `ptr_nonopaque_operand fn ops.iao_ofst` by metis_tac[EVERY_MEM] >>
   `op_taint tn ops.iao_ofst = {}` by
-    (qpat_x_assum `taint_ok _ _ _ _` mp_tac >>
-     Cases_on `inst.inst_opcode` >>
-     gvs[mem_read_ops_def, mem_write_ops_def, AllCaseEqs()] >>
-     simp[taint_ok_def] >> metis_tac[]) >>
+    (irule (INST_TYPE [alpha |-> ``:ir_function``] memory_offset_taint_empty) >>
+     qexistsl [`fn`, `inst`, `src`] >> metis_tac[]) >>
   drule_all ptr_mixed_vars_eval >> simp[] >> strip_tac >>
   qexists_tac `w2n x` >> simp[] >> metis_tac[]
 QED

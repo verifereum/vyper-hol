@@ -5,13 +5,14 @@ Ancestors
   simplifyCfgLabelProps lowerDloadSupplyProofs
   concretizeMemLocTransitionProofs fmpLowerProps fmpLowerInvokeProps
   dretDesugarProofs dftStructural venomInst list fmpRestoreCheck
+  cseTransformProps[qualified]
   mmSupplyWfProofs[qualified,ignore_grammar]
   mmSupplyWalkWfProofs[qualified,ignore_grammar]
   mmScan[qualified]
   algebraicOptChainProofs[qualified,ignore_grammar]
   algebraicOptWfProofs[qualified,ignore_grammar]
   algebraicOptShapeProofs[qualified,ignore_grammar]
-  assignElimCorrectness[qualified,ignore_grammar]
+  assignElimStructure[qualified,ignore_grammar]
   rtaSupplyProofs[qualified,ignore_grammar]
 
 Theorem strip_dalloca_restores_scan[local]:
@@ -148,9 +149,11 @@ Triviality cse_iterate_blocks:
 Proof
   simp[cseDefsTheory.cse_iterate_def] >>
   ho_match_mp_tac WhileTheory.OWHILE_IND >>
-  simp[cseDefsTheory.cse_single_pass_def,
-       passTransformTheory.function_map_transform_def] >>
-  rpt strip_tac >> gvs[venomInstTheory.ir_function_component_equality]
+  rpt strip_tac >>
+  Cases_on `availExprDefs$avail_analyze fn` >>
+  gvs[cseDefsTheory.cse_single_pass_def,
+      passTransformTheory.function_map_transform_def,
+      venomInstTheory.ir_function_component_equality]
 QED
 
 Theorem execute_configured_fn_pass_effects:
@@ -423,7 +426,7 @@ Triviality ac_merge_inst_invoke:
   assertCombinerDefs$ac_merge_inst candidates merged s i = (merged',out,s') /\
   MEM j out /\ j.inst_opcode = INVOKE /\ j.inst_operands = Label name :: args ==> j = i
 Proof
-  simp[assertCombinerDefsTheory.ac_merge_inst_def, AllCaseEqs()] >>
+  simp[assertCombinerDefsTheory.ac_merge_inst_def, mk_inst_def, AllCaseEqs()] >>
   rpt strip_tac >> gvs[MEM] >>
   BasicProvers.EVERY_CASE_TAC >> gvs[]
 QED
@@ -1046,28 +1049,14 @@ Proof
   metis_tac[ao_offset_invoke_origin]
 QED
 
-Triviality assign_elim_inst_invoke_origin:
-  j = assignElimDefs$assign_elim_inst (passSharedDefs$phi_used_vars fn)
-    (dfAnalyzeDefs$df_at NONE (assignElimDefs$copy_prop_analyze fn) lbl idx) i /\
-  j.inst_opcode = INVOKE /\ j.inst_operands = Label name :: args ==>
-  i.inst_opcode = INVOKE /\ ?original. i.inst_operands = Label name :: original
-Proof
-  strip_tac >>
-  drule assignElimCorrectnessTheory.assign_elim_inst_label_operands >>
-  simp[] >> Cases_on `i.inst_operands` >> gvs[venomStateTheory.get_label_def] >>
-  Cases_on `h` >> gvs[venomStateTheory.get_label_def,
-       assignElimDefsTheory.assign_elim_inst_def] >>
-  Cases_on `i.inst_opcode = PHI` >> gvs[] >>
-  Cases_on `passSharedDefs$is_forwardable_assign (passSharedDefs$phi_used_vars fn) i` >>
-  gvs[passSharedDefsTheory.mk_nop_inst_def]
-QED
-
 Triviality cse_inst_origin:
-  j = cseDefs$cse_inst cutoff bb_ids canon (dfg,av) i /\
+  j = cseDefs$cse_inst cutoff bb_ids dfg snapshot i /\
   (j.inst_opcode = INVOKE \/ MEM (Label l) j.inst_operands) ==> j = i
 Proof
-  simp[cseDefsTheory.cse_inst_def, AllCaseEqs()] >>
-  rpt strip_tac >> BasicProvers.EVERY_CASE_TAC >>
+  strip_tac >>
+  mp_tac (Q.INST [`ids` |-> `bb_ids`, `inst` |-> `i`]
+    cseTransformPropsTheory.cse_inst_replay_cases) >>
+  strip_tac >>
   gvs[passSharedDefsTheory.mk_assign_inst_def, passSharedDefsTheory.mk_nop_inst_def]
 QED
 
@@ -1076,12 +1065,13 @@ Triviality cse_single_pass_origin:
   (j.inst_opcode = INVOKE \/ MEM (Label l) j.inst_operands) ==>
   MEM j (fn_insts fn)
 Proof
-  simp[cseDefsTheory.cse_single_pass_def, cseDefsTheory.cse_block_transform_def,
+  Cases_on `availExprDefs$avail_analyze fn` >> simp[cseDefsTheory.cse_single_pass_def] >>
+  simp[cseDefsTheory.cse_block_transform_def,
        passTransformTheory.function_map_transform_def,
        venomInstTheory.fn_insts_def, venomWfPropsTheory.fn_insts_blocks_flat,
-       MEM_FLAT, PULL_EXISTS, MEM_MAP, indexedListsTheory.MEM_MAPi] >>
+       MEM_FLAT, PULL_EXISTS, MEM_MAP] >>
   rpt strip_tac >> gvs[] >>
-  metis_tac[cse_inst_origin, EL_MEM]
+  metis_tac[cse_inst_origin]
 QED
 
 Triviality cse_iterate_origin:
@@ -1176,6 +1166,7 @@ Proof
 QED
 
 Theorem execute_configured_fn_pass_introduces_no_invoke_edges:
+  venomWf$fn_inst_wf fn /\
   execute_configured_fn_pass rpolicy pass unit s fn = SOME out ==>
   introduces_no_invoke_edges fn out.fpo_function
 Proof
@@ -1227,10 +1218,10 @@ Proof
            indexedListsTheory.MEM_MAPi, MEM_FLAT, PULL_EXISTS, MEM_MAP, MEM_FILTER] >>
       rpt strip_tac >> gvs[MEM_MAP, MEM_FILTER] >> metis_tac[assert_elim_inst_invoke, MEM_EL])
   >~ [`phiTransform$transform_function _`]
-  >- (simp[phiTransformTheory.transform_function_def,
-           phiTransformTheory.transform_block_def,
-           phiTransformTheory.transform_insts_def, MEM_FLAT, PULL_EXISTS, MEM_MAP, MEM_FILTER] >>
-      rpt strip_tac >> gvs[MEM_MAP, MEM_FILTER] >> metis_tac[phi_transform_inst_invoke])
+  >- (rpt strip_tac >>
+      metis_tac[phi_transform_inst_invoke,
+        SIMP_RULE (srw_ss()) [venomInstTheory.fn_insts_def, venomWfPropsTheory.fn_insts_blocks_flat]
+          phiTransformTheory.phi_transform_function_inst_mem])
   >~ [`literalsCodesizeDefs$lit_codesize_function _`]
   >- (simp[literalsCodesizeDefsTheory.lit_codesize_function_def,
            passTransformTheory.function_map_transform_def,
@@ -1294,15 +1285,9 @@ Proof
         ao_transform_function_supply_invoke) >>
       metis_tac[])
   >~ [`assignElimDefs$assign_elim_function _`]
-  >- (simp[assignElimDefsTheory.assign_elim_function_def,
-           passSharedDefsTheory.clear_nops_function_def,
-           passSharedDefsTheory.clear_nops_block_def,
-           passTransformTheory.analysis_function_transform_def,
-           passTransformTheory.analysis_block_transform_def,
-           passTransformTheory.function_map_transform_def,
-           MEM_FLAT, PULL_EXISTS, MEM_MAP, MEM_FILTER, indexedListsTheory.MEM_MAPi] >>
-      rpt strip_tac >> gvs[] >>
-      metis_tac[assign_elim_inst_invoke_origin, EL_MEM])
+  >- metis_tac[SIMP_RULE (srw_ss())
+       [venomInstTheory.fn_insts_def, venomWfPropsTheory.fn_insts_blocks_flat]
+       assignElimStructureTheory.assign_elim_function_invoke_origin]
   >~ [`mmTransformSupply$transform_function_supply _ _ = _`]
   >- (rw[] >>
       imp_res_tac (SIMP_RULE (srw_ss())

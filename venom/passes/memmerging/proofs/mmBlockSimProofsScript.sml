@@ -2,7 +2,7 @@
 Theory mmBlockSimProofs
 Ancestors
   mmCorrectnessProofs mmTraceProofs mmDloadProofs mmLocalScanProofs mmLocalPrefix
-  mmLocalStructureProofs
+  mmLocalStructureProofs unitMemInv
   mmSupplyWalkWfProofs mmSupplyWfProofs mmLocalPayloadExecutionProofs
   mmTransformSupply dftCorrectnessFinal passSimulationDefs passSimulationProofs
   stateEquiv stateEquivProofs cfgWf mmWfProofs venomInst venomWf irSupply list rich_list
@@ -52,7 +52,6 @@ Theorem mm_local_prefix_correct[local]:
   fn_entry_label (fn0 with fn_blocks := LUPDATE bb index fn0.fn_blocks) = fn_entry_label fn0 /\
   (!fuel ctx eom s L.
     fn_entry_state fn0 s /\ LENGTH s.vs_call_ctx.cc_calldata < dimword (:256) /\
-    eom < dimword (:256) /\
     (EL index fn0.fn_blocks).bb_label NOTIN L /\
     EVERY (\((p,d,id),f,i,t). p = [] ==> mm_mem_ok L eom ctx f i t)
       (trace_function fuel ctx fn0 s) /\
@@ -80,7 +79,7 @@ Proof
   simp[] >> strip_tac >> rpt gen_tac >> strip_tac >>
   Cases_on `k = 0`
   >- (gvs[mm_local_prefix_zero, LUPDATE_SAME] >>
-      qpat_assum `!fuel ctx eom s L. _ /\ _ /\ _ /\ _ /\ _ /\ _ ==> _`
+      qpat_assum `!fuel ctx eom s L. _ /\ _ /\ _ /\ _ /\ _ ==> _`
         (qspecl_then [`fuel`, `ctx`, `eom`, `s`, `L`] mp_tac) >> simp[]) >>
   qpat_assum `!fuel ctx eom s L. fn_entry_state fn0 s /\ _ ==> _`
     (qspecl_then [`fuel`, `ctx`, `eom`, `s`, `L`] mp_tac) >>
@@ -113,7 +112,6 @@ Theorem mm_local_supply_correct[local]:
   fn_entry_label (fn0 with fn_blocks := LUPDATE bb index fn0.fn_blocks) = fn_entry_label fn0 /\
   (!fuel ctx eom s L.
     fn_entry_state fn0 s /\ LENGTH s.vs_call_ctx.cc_calldata < dimword (:256) /\
-    eom < dimword (:256) /\
     (EL index fn0.fn_blocks).bb_label NOTIN L /\
     EVERY (\((p,d,id),f,i,t). p = [] ==> mm_mem_ok L eom ctx f i t)
       (trace_function fuel ctx fn0 s) /\
@@ -156,7 +154,7 @@ Theorem mm_dload_fold_correct[local]:
     FOLDL (mm_merge_dload
       (\_ st. (\(id,u). (\(v,t). (id,v,t)) (fresh_ir_var u)) (fresh_inst_id st)) index)
       (fn,supply) ids = (fn',supply') /\
-    fn_entry_state fn s /\ eom < dimword (:256) /\
+    fn_entry_state fn s /\
     EVERY (\((p,d,id),f,i,t). p = [] ==> mm_mem_ok L eom ctx f i t)
       (trace_function fuel ctx fn s) /\
     ~(?err. run_function fuel ctx fn s = Error err) ==>
@@ -221,7 +219,6 @@ Theorem mm_visit_correct[local]:
   supply_step (fn,supply) index = (fn',sk) /\
   (EL index fn.fn_blocks).bb_label NOTIN L /\
   fn_entry_state fn s /\ LENGTH s.vs_call_ctx.cc_calldata < dimword (:256) /\
-  eom < dimword (:256) /\
   EVERY (\((p,d,id),f,i,t). p = [] ==> mm_mem_ok L eom ctx f i t)
     (trace_function fuel ctx fn s) /\
   ~(?err. run_function fuel ctx fn s = Error err) ==>
@@ -283,7 +280,7 @@ Theorem mm_visit_fold_correct[local]:
   !indices fn supply fn' supply' L.
     fn_inst_wf fn /\ wf_function fn /\ wf_ssa fn /\ all_reachable fn /\
     ir_supply_covers_fn supply fn /\ fn_entry_state fn s /\
-    LENGTH s.vs_call_ctx.cc_calldata < dimword (:256) /\ eom < dimword (:256) /\
+    LENGTH s.vs_call_ctx.cc_calldata < dimword (:256) /\
     EVERY (\((p,d,id),f,i,t). p = [] ==> mm_mem_ok L eom ctx f i t)
       (trace_function fuel ctx fn s) /\
     ~(?err. run_function fuel ctx fn s = Error err) /\
@@ -337,9 +334,6 @@ Theorem mm_function_correct:
   fn_inst_wf fn /\ wf_function fn /\ wf_ssa fn /\ all_reachable fn /\
   ir_supply_covers_fn supply fn /\ fn_entry_state fn s /\
   LENGTH s.vs_call_ctx.cc_calldata < dimword (:256) /\
-  eom < dimword (:256) /\ reachability_closed Inv ctx /\
-  fn_entry_inv Inv ctx fn s /\
-  (!inst st. Inv ctx fn inst st ==> static_mem_ok eom ctx fn inst st) /\
   transform_function_supply supply fn = (fn', supply') ==>
   (?e. run_function fuel ctx fn s = Error e) \/
   lift_result (state_equiv UNIV) (execution_equiv UNIV) revert_equiv
@@ -348,11 +342,12 @@ Proof
   strip_tac >>
   Cases_on `?e. run_function fuel ctx fn s = Error e` >- simp[] >>
   disj2_tac >>
-  `EVERY (\((p,d,id),f,i,t). p = [] ==> mm_mem_ok {} eom ctx f i t)
+  `EVERY (\((p,d,id),f,i,t). p = [] ==> mm_mem_ok {} (2 * dimword (:256)) ctx f i t)
      (trace_function fuel ctx fn s)` by
-    (simp[mm_mem_ok_empty] >> metis_tac[mm_entry_trace_bound]) >>
+    (simp[mm_mem_ok_empty, mm_static_mem_ok_def, EVERY_MEM, pairTheory.FORALL_PROD] >>
+     metis_tac[SRULE [EVERY_MEM, pairTheory.FORALL_PROD] inst_mem_ranges_word_ceiling]) >>
   qspecl_then [`COUNT_LIST (LENGTH fn.fn_blocks)`, `fn`, `supply`, `fn'`, `supply'`, `{}`]
-    mp_tac mm_visit_fold_correct >>
+    mp_tac (Q.INST [`eom` |-> `2 * dimword (:256)`] mm_visit_fold_correct) >>
   impl_tac >- (asm_rewrite_tac[] >>
     simp[all_distinct_count_list, EVERY_MEM, MEM_COUNT_LIST,
       GSYM transform_function_supply_fold]) >>
@@ -396,9 +391,6 @@ Theorem mm_pass_correct:
   fn_inst_wf fn /\ wf_function fn /\ wf_ssa fn /\ all_reachable fn /\
   ir_supply_covers_fn supply fn /\ fn_entry_state fn s /\
   LENGTH s.vs_call_ctx.cc_calldata < dimword (:256) /\
-  eom < dimword (:256) /\ reachability_closed Inv ctx /\
-  fn_entry_inv Inv ctx fn s /\
-  (!inst st. Inv ctx fn inst st ==> static_mem_ok eom ctx fn inst st) /\
   transform_function_supply supply fn = (fn', supply') /\
   (?fuel. terminates (run_function fuel ctx fn s)) ==>
   pass_correct (state_equiv UNIV) (execution_equiv UNIV) revert_equiv

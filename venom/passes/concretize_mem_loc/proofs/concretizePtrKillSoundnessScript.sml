@@ -11,7 +11,7 @@ Theorem ptr_reachable_protected_byte_no_kill_static:
   EVERY (fn_ptr_ok P) ctx.ctx_functions /\ EVERY ssa_form ctx.ctx_functions /\
   EVERY fn_inst_wf ctx.ctx_functions /\
   EVERY (\f. EVERY inst_wf (fn_insts f)) ctx.ctx_functions /\
-  wf_function fn /\ all_reachable fn /\
+  wf_function fn /\ all_reachable fn /\ pre_fmp_syntax_ok fn /\
   ptr_bp_origins fn (bp_analyze_fuel (concretize_memloc_fuel fn) (cfg_analyze fn) fn) /\
   MEM inst (fn_insts fn) /\ ptr_discipline lo ctx vs /\
   o1_ctx_shape ctx /\
@@ -21,7 +21,8 @@ Theorem ptr_reachable_protected_byte_no_kill_static:
   (!off len. MEM (off,len) (source_memory_write_ranges inst s) ==>
     ~(off <= byte /\ byte < off + len)) ==>
   ~ptr_ml_can_kill (Allocation aid)
-    (bp_analyze_fuel (concretize_memloc_fuel fn) (cfg_analyze fn) fn)
+    (ml_static_ptrs (dfg_build_function fn)
+      (bp_analyze_fuel (concretize_memloc_fuel fn) (cfg_analyze fn) fn))
     (\a. if context_alloca_size fn imports a = 0 then NONE
          else SOME (context_alloca_size fn imports a)) inst
 Proof
@@ -51,30 +52,6 @@ Proof
   irule ptr_protected_byte_no_kill >>
   qexistsl [`G`, `b`, `byte`, `w`, `fn`, `lo`, `ops`, `s`, `sz`, `v`, `vals`] >>
   simp[arithmeticTheory.ADD_COMM]
-QED
-
-Theorem ptr_reachable_protected_byte_no_kill:
-  frame_reachable vs ctx stk PG G tn fn inst s /\ o1_run_state_ok vs /\
-  EVERY (fn_ptr_ok P) ctx.ctx_functions /\ EVERY ssa_form ctx.ctx_functions /\
-  EVERY fn_inst_wf ctx.ctx_functions /\
-  EVERY (\f. EVERY inst_wf (fn_insts f)) ctx.ctx_functions /\
-  wf_function fn /\ all_reachable fn /\
-  ptr_bp_origins fn (bp_analyze_fuel (concretize_memloc_fuel fn) (cfg_analyze fn) fn) /\
-  MEM inst (fn_insts fn) /\ ptr_discipline lo ctx vs /\
-  o1_ctx_shape ctx /\
-  FLOOKUP s.vs_allocas aid = SOME (b,sz) /\ b <= byte /\ byte < b + sz /\
-  step_inst fuel ctx inst s = OK s' /\ ~in_revert_forward fn s /\
-  ~MEM (Allocation aid) (MAP FST imports) /\
-  (!off len. MEM (off,len) (source_memory_write_ranges inst s) ==>
-    ~(off <= byte /\ byte < off + len)) ==>
-  ~ptr_ml_can_kill (Allocation aid)
-    (bp_analyze_fuel (concretize_memloc_fuel fn) (cfg_analyze fn) fn)
-    (\a. if context_alloca_size fn imports a = 0 then NONE
-         else SOME (context_alloca_size fn imports a)) inst
-Proof
-  rpt gen_tac >> mp_tac (SPEC_ALL ptr_reachable_protected_byte_no_kill_static) >>
-  pure_rewrite_tac[o1PassContractTheory.o1_run_state_ok_def] >>
-  tautLib.TAUT_TAC
 QED
 
 (* For chronological ordinary observations, ptr_chrono_ordinary_non_revert

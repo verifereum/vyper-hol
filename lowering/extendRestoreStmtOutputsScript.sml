@@ -195,6 +195,13 @@ Proof
   simp[compile_range_bound_checks_def] >> pointer_emit_tac []
 QED
 
+Triviality extend_stmt_empty_revert[simp]:
+  extend_pointer_outputs reserved compile_empty_revert
+Proof
+  irule extend_pointer_outputs_from_copy >>
+  simp[compile_empty_revert_def, extend_copy_outputs_bind]
+QED
+
 Theorem extend_stmt_pointer_outputs:
   (!ce lc ty s reserved. extend_pointer_outputs reserved (compile_stmt ce lc ty s)) /\
   (!ce lc ty ss reserved. extend_pointer_outputs reserved (compile_stmts ce lc ty ss))

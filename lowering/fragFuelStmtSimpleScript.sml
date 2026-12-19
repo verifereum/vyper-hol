@@ -445,7 +445,8 @@ Theorem fuel_ok_stmt_assert[local]:
 Proof
   rpt gen_tac >> Cases_on `r` >> simp_tac std_ss [compile_stmt_def] >>
   fuel_auto [fuel_ok_lower_value_compile_expr, fuel_ok_emit_inst_jnz,
-             fuel_ok_emit_inst_any, fuel_ok_compile_reason_message,
+             fuel_ok_emit_inst_any, fuel_ok_compile_empty_revert,
+             fuel_ok_compile_reason_message,
              fuel_ok_compile_revert_with_reason,
              fuel_ok_compile_revert_with_custom_error] >>
   simp[is_terminator_def]
@@ -456,7 +457,8 @@ Theorem fuel_ok_stmt_raise[local]:
     fuel_ok Wv {} E (compile_stmt cenv lctx ty (Raise r))
 Proof
   rpt gen_tac >> Cases_on `r` >> simp_tac std_ss [compile_stmt_def] >>
-  fuel_auto [fuel_ok_emit_inst_any, fuel_ok_compile_reason_message,
+  fuel_auto [fuel_ok_emit_inst_any, fuel_ok_compile_empty_revert,
+             fuel_ok_compile_reason_message,
              fuel_ok_compile_revert_with_reason,
              fuel_ok_compile_revert_with_custom_error] >>
   simp[is_terminator_def]

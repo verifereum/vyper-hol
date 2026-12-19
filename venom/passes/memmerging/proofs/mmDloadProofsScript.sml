@@ -14,7 +14,7 @@ Ancestors
   mmSupplySsaProofs venomInstructionLookup mmSupplyWalkWfProofs blockPrefixEquiv
   venomExecSemantics finite_map venomExecProofs rich_list
   removeUnusedProofs execEquivProps stateEquivProofs simplifyCfgFrameRf o1ContractCfgNorm
-  venomWfProps fnFrameStepsRevertForward dfgAnalysisProps mmScan mmTransform list option localPtrsProps unitShapeDefs
+  venomWfProps fnFrameStepsRevertForward dfgAnalysisProps mmScan mmTransform list option localPtrsProps unitShapeDefs cfgReachability
 
 (* The cached equality is used only where the producer is available.  In
    particular, mere presence of an old loop iteration's output is not a
@@ -1675,7 +1675,7 @@ Theorem mm_dload_single_visit_correct[local]:
   ir_supply_covers_fn supply fn' /\
   fn_entry_label fn' = fn_entry_label fn /\
   (!fuel ctx eom s.
-    fn_entry_state fn s /\ eom < dimword (:256) /\
+    fn_entry_state fn s /\
     EVERY (\((p,d,id),f,i,t). p = [] ==> mm_mem_ok L eom ctx f i t)
       (trace_function fuel ctx fn s) /\
     ~(?err. run_function fuel ctx fn s = Error err) ==>
@@ -2285,7 +2285,7 @@ Proof
   `fn_reachable fn' = fn_reachable fn /\ fn_dominates fn' = fn_dominates fn` by
     (simp_tac bool_ss [FUN_EQ_THM] >> simp[fn_reachable_def, fn_dominates_def]) >>
   `fn_labels fn' = fn_labels fn` by simp[venomInstTheory.fn_labels_def, MAP_MAP_o, combinTheory.o_DEF] >>
-  simp[cfgWfTheory.all_reachable_def, MEM_MAP, PULL_EXISTS]
+  metis_tac[cfg_preserves_all_reachable, pred_setTheory.SUBSET_REFL]
 QED
 
 Theorem mm_dload_find_prefix[local]:
@@ -3361,7 +3361,7 @@ Theorem mm_dload_multi_execution[local]:
   bt = (\b. b with bb_instructions := FLAT (MAP f b.bb_instructions)) /\
   fn' = fn with fn_blocks := MAP bt fn.fn_blocks /\ fn_entry_label fn' = fn_entry_label fn ==>
   !fuel ctx eom s.
-    fn_entry_state fn s /\ eom < dimword (:256) /\
+    fn_entry_state fn s /\
     EVERY (\((path,depth,key),g,op,st). path = [] ==> mm_mem_ok L eom ctx g op st)
       (trace_function fuel ctx fn s) /\
     ~(?err. run_function fuel ctx fn s = Error err) ==>
@@ -3790,8 +3790,9 @@ Proof
     (simp[FUN_EQ_THM, fn_cfg_edge_def, MEM_MAP, PULL_EXISTS, transform_block_dload_label] >>
      metis_tac[]) >>
   `fn_entry_label fn' = fn_entry_label fn` by simp[mm_dload_function_entry] >>
-  simp[venomInstTheory.fn_labels_def, MAP_MAP_o, combinTheory.o_DEF,
-       transform_block_dload_label, cfgWfTheory.all_reachable_def, fn_reachable_def, MEM_MAP, PULL_EXISTS]
+  `fn_labels fn' = fn_labels fn` by
+    simp[venomInstTheory.fn_labels_def, MAP_MAP_o, combinTheory.o_DEF, transform_block_dload_label] >>
+  metis_tac[cfg_preserves_all_reachable, pred_setTheory.SUBSET_REFL]
 QED
 
 Theorem mm_dload_multi_correct[local]:
@@ -3809,7 +3810,7 @@ Theorem mm_dload_multi_correct[local]:
   all_reachable fn' = all_reachable fn /\ fn_labels fn' = fn_labels fn /\
   fn_entry_label fn' = fn_entry_label fn /\
   (!fuel ctx eom s.
-    fn_entry_state fn s /\ eom < dimword (:256) /\
+    fn_entry_state fn s /\
     EVERY (\((p,d,key),g,i,t). p = [] ==> mm_mem_ok L eom ctx g i t)
       (trace_function fuel ctx fn s) /\
     ~(?err. run_function fuel ctx fn s = Error err) ==>
@@ -3856,7 +3857,7 @@ Theorem mm_merge_dload_correct:
   all_reachable fn' = all_reachable fn /\ fn_labels fn' = fn_labels fn /\
   fn_entry_label fn' = fn_entry_label fn /\
   (!fuel ctx eom s.
-    fn_entry_state fn s /\ eom < dimword (:256) /\
+    fn_entry_state fn s /\
     EVERY (\((p,d,key),g,i,t). p = [] ==> mm_mem_ok L eom ctx g i t)
       (trace_function fuel ctx fn s) /\
     ~(?err. run_function fuel ctx fn s = Error err) ==>
@@ -3925,7 +3926,7 @@ Theorem mm_dload_visit_correct:
   fn_inst_wf fn' /\ wf_function fn' /\ wf_ssa fn' /\ ir_supply_covers_fn supply' fn' /\
   all_reachable fn' /\ fn_labels fn' = fn_labels fn /\ fn_entry_label fn' = fn_entry_label fn /\
   (!fuel ctx eom s.
-    fn_entry_state fn s /\ eom < dimword (:256) /\
+    fn_entry_state fn s /\
     EVERY (\((p,d,key),g,i,t). p = [] ==> mm_mem_ok L eom ctx g i t)
       (trace_function fuel ctx fn s) /\
     ~(?err. run_function fuel ctx fn s = Error err) ==>

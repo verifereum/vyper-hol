@@ -1,7 +1,7 @@
 Theory jsonToVyperExpr
 Ancestors
   ASCIInumbers integer alist jsonAST vyperAST jsonToVyperType vyperConstEval
-  vyperOriginFold vyperPinFold
+  vyperOriginFold vyperPinFold vyperTypeSystem
 Libs
   intLib
 
@@ -493,8 +493,6 @@ Definition make_builtin_call_def:
         (create_keyword_order RawCreate (IS_SOME salt_opt) (LENGTH args) kwargs))
         (TAKE 1 args ++ [value_e] ++ DROP 1 args ++ salt_es) NONE)
     else if name = "shift" then
-      (* Only a shift Vyper folds is supported: a runtime shift() is rejected,
-         never read as a call to a function of that name. *)
       (case MAP origin_fold_value args of
        | [Literal _ (IntL i); Literal _ (IntL bits)] =>
            if -256 <= bits /\ bits <= 256 then
@@ -507,6 +505,7 @@ Definition make_builtin_call_def:
                 | Literal lty l => Literal lty l
                 | _ => rejected_expr)
            else rejected_expr
+       | [_; _] => Builtin ty Shift args
        | _ => rejected_expr)
     else if name = "abs" then fold_pin_constant (Builtin ty Abs args)
     else if name = "as_wei_value" then
@@ -1218,26 +1217,53 @@ Definition type_argument_def:
   type_argument _ _ = NONE
 End
 
-(* A JSON ABI import's declared Bytes/String bound is "..." rather than an
-   ABI bound. The callsite operand is already translated using its canonical
-   local declaration type; use that bound for the effective ABI signature. *)
+(* Keep fixed signature bounds and fill wildcards from the operand type. *)
 Definition external_argument_type_def:
-  external_argument_type sig_ctx JT_BytesUnbounded actual =
-    (case expr_type actual of
-     | BaseT (BytesT (Dynamic n)) => BaseT (BytesT (Dynamic n))
-     | _ => NoneT) ∧
-  external_argument_type sig_ctx JT_StringUnbounded actual =
-    (case expr_type actual of
-     | BaseT (StringT n) => BaseT (StringT n)
-     | _ => NoneT) ∧
-  external_argument_type sig_ctx ty actual = translate_type sig_ctx ty
+  (external_argument_type sig_ctx JT_BytesUnbounded actual =
+    case actual of
+    | BaseT (BytesT (Dynamic n)) => actual
+    | _ => NoneT) ∧
+  (external_argument_type sig_ctx JT_StringUnbounded actual =
+    case actual of
+    | BaseT (StringT n) => actual
+    | _ => NoneT) ∧
+  (external_argument_type sig_ctx (JT_DynArrayWildcard ty) actual =
+    case actual of
+    | ArrayT at (Dynamic n) =>
+        ArrayT (external_argument_type sig_ctx ty at) (Dynamic n)
+    | _ => NoneT) ∧
+  (external_argument_type sig_ctx (JT_DynArray ty n) actual =
+    case actual of
+    | ArrayT at (Dynamic _) =>
+        ArrayT (external_argument_type sig_ctx ty at) (Dynamic n)
+    | _ => ArrayT (translate_type sig_ctx ty) (Dynamic n)) ∧
+  (external_argument_type sig_ctx (JT_StaticArray ty n) actual =
+    case actual of
+    | ArrayT at (Fixed _) =>
+        ArrayT (external_argument_type sig_ctx ty at) (Fixed n)
+    | _ => ArrayT (translate_type sig_ctx ty) (Fixed n)) ∧
+  (external_argument_type sig_ctx (JT_Tuple tys) actual =
+    case actual of
+    | TupleT ats => TupleT (specialize_tuple_argument sig_ctx tys ats)
+    | _ => translate_type sig_ctx (JT_Tuple tys)) ∧
+  (external_argument_type sig_ctx ty actual = translate_type sig_ctx ty) ∧
+  (specialize_tuple_argument sig_ctx [] ats = []) ∧
+  (specialize_tuple_argument sig_ctx (ty::tys) [] =
+    translate_type sig_ctx ty :: specialize_tuple_argument sig_ctx tys []) ∧
+  (specialize_tuple_argument sig_ctx (ty::tys) (at::ats) =
+    external_argument_type sig_ctx ty at ::
+      specialize_tuple_argument sig_ctx tys ats)
+Termination
+  WF_REL_TAC `measure (λx. case x of
+    INL (_,ty,_) => json_type_size ty
+  | INR (_,tys,_) => list_size json_type_size tys)` >> simp[]
 End
 
 Definition external_argument_types_def:
   external_argument_types sig_ctx [] _ = [] ∧
   external_argument_types sig_ctx _ [] = [] ∧
   external_argument_types sig_ctx (ty::tys) (actual::args) =
-    external_argument_type sig_ctx ty actual ::
+    external_argument_type sig_ctx ty (expr_type actual) ::
     external_argument_types sig_ctx tys args
 End
 
@@ -1399,6 +1425,21 @@ Definition lookup_origin_pair_def:
     | NONE => NONE
 End
 
+(* A folded value is typed at its use site. Ordinary translation already
+   emits scalar literals and substitutes same-type values during lowering. *)
+Definition fold_origin_at_use_def:
+  fold_origin_at_use resolve ctx source ty original =
+    if ~resolve /\ expr_type original = ty then original else
+    case lookup_origin_pair ctx source of
+    | SOME (value, _) =>
+        let folded = origin_retype ty value in
+        if resolve \/
+           (arg_type_fits (expr_type value) ty /\
+            pin_literal_tree folded /\ expr_type folded = ty)
+        then folded else original
+    | NONE => original
+End
+
 (* The right operand r' (translated from r) of an in / not in.  Where the
    source names a constant array, or r' is an array the frontend folded
    from something other than a list literal (a subscript of a constant,
@@ -1466,11 +1507,8 @@ Definition translate_expr_with_policy_def:
      (JE_Name id tc src_id_opt ret_ty) =
     let ty = translate_type (expr_type_ctx ctx) ret_ty in
     if id = "self" then Builtin (BaseT AddressT) (Env SelfAddr) [] else
-    if resolve then
-      case lookup_origin_pair ctx (JE_Name id tc src_id_opt ret_ty) of
-      | SOME (value,origin) => origin_retype ty value
-      | NONE => make_name ctx ty id
-    else make_name ctx ty id) /\
+    fold_origin_at_use resolve ctx (JE_Name id tc src_id_opt ret_ty)
+      ty (make_name ctx ty id)) /\
 
   (* Special attributes: msg.*, block.*, tx.*, self.*, module.*, flag members *)
   (* attr_src_id_opt is from variable_reads on the outer Attribute (for self.x storage access) *)
@@ -1480,11 +1518,8 @@ Definition translate_expr_with_policy_def:
      (JE_Attribute e attr tc btn btc src jt) =
     let original = translate_attribute ctx e
       (translate_expr_with_policy resolve ctx e) attr tc btn btc src jt in
-    if resolve then
-      case lookup_origin_pair ctx (JE_Attribute e attr tc btn btc src jt) of
-      | SOME (value,origin) => origin_retype (translate_type (expr_type_ctx ctx) jt) value
-      | NONE => original
-    else original) /\
+    fold_origin_at_use resolve ctx (JE_Attribute e attr tc btn btc src jt)
+      (translate_type (expr_type_ctx ctx) jt) original) /\
 
   (* Subscript *)
   (* A tuple index is a compile-time value. *)
@@ -1787,11 +1822,12 @@ End
 
 Theorem translate_expr_def =
   PURE_REWRITE_RULE
-    [boolTheory.COND_CLAUSES, GSYM translate_expr_api_def,
+    [boolTheory.COND_CLAUSES, boolTheory.LET_THM, GSYM translate_expr_api_def,
      GSYM translate_expr_list_api_def, GSYM translate_kwargs_api_def,
      GSYM translate_origin_expr_api_def, GSYM translate_origin_list_api_def]
     (LIST_CONJ (map (GEN_ALL o Q.INST [`resolve` |-> `F`] o SPEC_ALL)
-      (CONJUNCTS translate_expr_with_policy_def)));
+      (CONJUNCTS translate_expr_with_policy_def)))
+  |> CONV_RULE (DEPTH_CONV BETA_CONV);
 
 
 (* ===== Assignment Target Translation ===== *)

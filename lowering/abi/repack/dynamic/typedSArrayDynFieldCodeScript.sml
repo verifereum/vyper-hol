@@ -10,10 +10,14 @@ Theorem compile_store_memory_array_dispatch:
   !cenv dst src dst_elem src_elem dst_bound src_bound.
     ArrayT dst_elem dst_bound <> ArrayT src_elem src_bound ==>
     compile_store_memory cenv src dst (ArrayT dst_elem dst_bound) (ArrayT src_elem src_bound) =
-    compile_store_memory_typed cenv dst (ArrayT dst_elem dst_bound) src (ArrayT src_elem src_bound)
+    if same_memory_layout cenv (ArrayT src_elem src_bound) (ArrayT dst_elem dst_bound) then
+      compile_copy_memory dst src (type_memory_bytes cenv (ArrayT dst_elem dst_bound))
+    else compile_store_memory_typed cenv dst (ArrayT dst_elem dst_bound) src
+      (ArrayT src_elem src_bound)
 Proof
-  rpt gen_tac >> DISCH_TAC >>
-  simp[compile_store_memory_def, is_word_type_def, is_bytestring_type_def, tuple_memory_layout_eq_def]
+  rpt gen_tac >>
+  Cases_on `same_memory_layout cenv (ArrayT src_elem src_bound) (ArrayT dst_elem dst_bound)` >>
+  simp[compile_store_memory_def, is_word_type_def, is_bytestring_type_def]
 QED
 
 Theorem emit_op_next_label:

@@ -25,7 +25,7 @@ Theorem ricf_located_copy_cert_activate_phase_guarded:
   FLOOKUP H sv = SOME (a,sid) /\ did IN ids /\ did <> sid /\
   occurrence_natural_geometry lo a U B stk s /\
   s.vs_alloca_next <= dimword (:256) /\
-  ricf_cert_core D ids stk PG G tn fn sites maps targets G0 tn0 cur curs s t /\
+  ricf_cert_core (ctx_has_dalloca C) D ids stk PG G tn fn sites maps targets G0 tn0 cur curs s t /\
   ricf_global_support_origins vs C ctx0 a fn U stk B E /\
   ricf_support_agree B E tn0 s t /\
   ricf_map_origins vs C ctx0 log stk PG G tn fn
@@ -45,7 +45,7 @@ Theorem ricf_located_copy_cert_activate_phase_guarded:
     step_inst_base (ricf_event_copy e (EL b fn.fn_blocks)) s =
       OK (mcopy db sb (w2n z) s) /\
     step_inst_base nop t = OK t /\
-    ricf_cert_core D ids stk PG G
+    ricf_cert_core (ctx_has_dalloca C) D ids stk PG G
       (if s.vs_prev_bb = NONE then un else entry_taint_vars fn s un)
       fn sites maps targets G0 un (cur UNION {(db,sb,w2n z)}) curs
       (mcopy db sb (w2n z) s) t /\
@@ -74,7 +74,8 @@ Proof
   `{i | db <= i /\ i < db+w2n z} SUBSET ircf_dead ids s stk` by
     (simp[SUBSET_DEF, ircf_dead_def, site_bytes_def] >> metis_tac[]) >>
   `!j i. j < LENGTH stk /\ db <= i /\ i < db+w2n z /\
-    i < (EL j stk).cf_state.vs_alloca_next ==>
+    (i < (EL j stk).cf_state.vs_alloca_next \/
+     (ctx_has_dalloca C /\ w2n (EL j stk).cf_state.vs_initial_fmp <= i)) ==>
     i IN ircf_dead ids (EL j stk).cf_state (DROP (SUC j) stk)` by
     metis_tac[ricf_copy_saved_observer_geometry, FST] >>
   gvs[eval_operands_def, eval_operand_def, AllCaseEqs()] >> (
@@ -110,7 +111,7 @@ Theorem ricf_located_copy_cert_activate_empty_phase:
   FLOOKUP H sv = SOME (a,sid) /\ did IN ids /\ did <> sid /\
   occurrence_natural_geometry lo a U B stk s /\
   s.vs_alloca_next <= dimword (:256) /\
-  ricf_cert_core D ids stk PG G tn fn sites maps targets G0 tn0 cur curs s t /\
+  ricf_cert_core (ctx_has_dalloca C) D ids stk PG G tn fn sites maps targets G0 tn0 cur curs s t /\
   ricf_global_support_origins vs C ctx0 a fn U stk B E /\
   ricf_support_agree B E tn0 s t /\
   ricf_map_origins vs C ctx0 log stk PG G tn fn
@@ -127,12 +128,16 @@ Theorem ricf_located_copy_cert_activate_empty_phase:
     step_inst_base (ricf_event_copy e (EL b fn.fn_blocks)) s =
       OK (mcopy db sb (w2n z) s) /\
     step_inst_base nop t = OK t /\
-    ricf_cert_core D ids stk PG G
+    ricf_cert_core (ctx_has_dalloca C) D ids stk PG G
       (if s.vs_prev_bb = NONE then un else entry_taint_vars fn s un)
       fn sites maps targets G0 un (cur UNION {(db,sb,w2n z)}) curs
       (mcopy db sb (w2n z) s) t /\
     ricf_support_agree B (E UNION {(a,did)}) un (mcopy db sb (w2n z) s) t
 Proof
   strip_tac >> irule ricf_located_copy_cert_activate_phase_guarded >>
-  fs[EVERY_MEM] >> metis_tac[NOT_IN_EMPTY]
+  fs[EVERY_MEM] >>
+  qpat_assum `~ctx_has_dalloca C` (fn th =>
+    qpat_assum `ricf_cert_core (ctx_has_dalloca C) _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
+      (assume_tac o PURE_REWRITE_RULE [EQF_INTRO th])) >>
+  metis_tac[NOT_IN_EMPTY]
 QED

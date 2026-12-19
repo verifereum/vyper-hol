@@ -56,23 +56,29 @@ Proof
   drule_at (Pat `compile_register_positional_args _ _ _ _ = _`)
     default_registration_singleton_stages >> simp[] >>
   strip_tac >>
-  `cs_extends st allocated` by metis_tac[loweringHaltTheory.compile_alloc_buffer_extends] >>
-  `cs_extends allocated after_head` by metis_tac[exprSimAccountsTheory.emit_op_extends_next_var] >>
-  `cs_extends after_head st1` by metis_tac[abiDecoderAppendTheory.cs_extends_abi_decode] >>
-  `fn_has_code st after_head fn /\ fn_has_code after_head st1 fn` by
+  qpat_assum `emit_op ADD _ st = _`
+    (mp_then Any strip_assume_tac
+      ctorDeployMemoryRunPtrPrefixRegisterAddressTheory.prefix_register_address_emit_shape) >>
+  `cs_extends after_head allocated` by metis_tac[loweringHaltTheory.compile_alloc_buffer_extends] >>
+  `cs_extends allocated st1` by metis_tac[abiDecoderAppendTheory.cs_extends_abi_decode] >>
+  `fn_has_code st allocated fn /\ fn_has_code allocated st1 fn` by
     (fs[default_registration_invariant_def] >>
      metis_tac[fragExecTheory.fn_has_code_split, compileEnvTheory.cs_extends_trans]) >>
+  `fn_has_code after_head allocated fn` by metis_tac[fragExecTheory.fn_has_code_split] >>
   `~tv_abi_dynamic tv` by
     (drule calldataSourceDecisionsTheory.calldata_coherent_offset >>
      simp[abiEncoderTheory.dec_info_needs_offset_def]) >>
   `cd_decode F s.vs_call_ctx.cc_calldata tv
      (w2n ((4w + n2w (off-4)):bytes32)) = SOME x` by
     suspend "decode" >>
-  `FLOOKUP s.vs_allocas st.cs_next_id = NONE` by
-    (fs[default_registration_invariant_def, default_registration_resources_def] >>
-     Cases_on `FLOOKUP s.vs_allocas st.cs_next_id` >> fs[] >> metis_tac[prim_recTheory.LESS_REFL]) >>
+  `FLOOKUP s.vs_allocas after_head.cs_next_id = NONE` by
+    (Cases_on `FLOOKUP s.vs_allocas after_head.cs_next_id` >> simp[] >>
+     fs[default_registration_invariant_def, default_registration_resources_def] >>
+     res_tac >> decide_tac) >>
   `compile_abi_decode_to_buf buf.buf_operand head CALLDATALOAD (Lit 0w) (Lit 0w)
-    (type_to_abi_dec_info ce.ce_struct_fields ce ty) after_head = ((),st1)` by simp[] >>
+    (type_to_abi_dec_info ce.ce_struct_fields ce ty) allocated = ((),st1)` by
+    (qpat_assum `type_to_abi_dec_info _ _ _ = DecPrimWord _` (fn eq => PURE_REWRITE_TAC [eq]) >>
+     first_assum ACCEPT_TAC) >>
   `alloca_inv s /\ alloca_frontier_inv_from k ctx fn site s /\
    k + unit_alloca_budget ctx < dimword (:256) /\
    allocas_from 0 s /\ 0 <= s.vs_alloca_next /\ alloca_history fn s /\
@@ -102,17 +108,17 @@ Proof
   fs[] >>
   `st.cs_next_var <= st1.cs_next_var /\ st.cs_next_id <= st1.cs_next_id` by
     metis_tac[registration_compile_counters] >>
-  `MEM (mk_inst st.cs_next_id ALLOCA [Lit 32w] [p]) (fn_insts fn) /\
-    st.cs_next_id < st1.cs_next_id` by
+  `MEM (mk_inst after_head.cs_next_id ALLOCA [Lit 32w] [p]) (fn_insts fn) /\
+    after_head.cs_next_id < st1.cs_next_id` by
     suspend "allocation" >>
   `default_registration_resources ctx fn site k st1 out u` by
     suspend "resources" >>
   `default_registration_owner fn ce1 st1 out H u ((name,ty),tv)
-    (x,Var p,s.vs_alloca_next,st.cs_next_id)` by
+    (x,Var p,s.vs_alloca_next,after_head.cs_next_id)` by
     (irule default_registration_bytes_owner >> simp[] >>
-     qexists_tac `mk_inst st.cs_next_id ALLOCA [Lit 32w] [p]` >>
+     qexists_tac `mk_inst after_head.cs_next_id ALLOCA [Lit 32w] [p]` >>
      simp[venomInstTheory.mk_inst_def]) >>
-  qexistsl [`out`,`H`,`u`,`(x,Var p,s.vs_alloca_next,st.cs_next_id)`] >>
+  qexistsl [`out`,`H`,`u`,`(x,Var p,s.vs_alloca_next,after_head.cs_next_id)`] >>
   simp[] >> suspend "invariant"
 QED
 
@@ -149,27 +155,21 @@ QED
 
 Resume default_registration_word_head[allocation]:
   markerLib.RESUME_TAC >>
-  drule loweringHaltTheory.compile_alloc_buffer_emission >> strip_tac >>
-  `fn_has_code st allocated fn` by
-    metis_tac[fragExecTheory.fn_has_code_split] >>
-  `fn_has_code sx allocated fn` by
-    metis_tac[fragExecTheory.fn_has_code_split] >>
-  drule_all loweringHaltTheory.emit_inst_fn_member >> strip_tac >>
-  `allocated.cs_next_id = st.cs_next_id + 1` by
-    (qpat_x_assum `emit_inst ALLOCA _ _ _ = _` mp_tac >>
-     simp[emitHelperTheory.emit_inst_def, compileEnvTheory.fresh_id_def,
-       compileEnvTheory.emit_def, compileEnvTheory.comp_bind_def,
-       compileEnvTheory.comp_return_def] >> strip_tac >> gvs[]) >>
+  drule_all entry_alloc_buffer_inst >> strip_tac >>
+  drule loweringHaltTheory.compile_alloc_buffer_parts >> strip_tac >>
   `allocated.cs_next_id <= st1.cs_next_id` by
-    (`after_head.cs_next_id <= st1.cs_next_id` by
-       (qpat_x_assum `compile_abi_decode_to_buf _ _ _ _ _ (DecPrimWord _) _ = _` mp_tac >>
-        POP_ASSUM_LIST (K all_tac) >>
-        metis_tac[cj 1 ci_mono_compile_abi_decode, ci_mono_def, pairTheory.SND]) >>
-     `allocated.cs_next_id <= after_head.cs_next_id` by
-       (qpat_x_assum `emit_op ADD _ allocated = _` mp_tac >>
-        POP_ASSUM_LIST (K all_tac) >>
-        metis_tac[ci_mono_emit_op, ci_mono_def, pairTheory.SND]) >> decide_tac) >>
-  gvs[venomInstTheory.mk_inst_def] >> decide_tac
+    (qpat_assum `compile_abi_decode_to_buf _ _ _ _ _ (DecPrimWord _) allocated = _` mp_tac >>
+     POP_ASSUM_LIST (K all_tac) >>
+     metis_tac[cj 1 ci_mono_compile_abi_decode, ci_mono_def, pairTheory.SND]) >>
+  `STRING #"%" (toString after_head.cs_next_var) = p` by
+    (qpat_assum `buf.buf_operand = Var p` (fn eq =>
+       qpat_assum `buf.buf_operand = Var (STRING #"%" _)`
+         (mp_tac o PURE_REWRITE_RULE [eq])) >> simp[]) >>
+  conj_tac >-
+    (qpat_assum `STRING #"%" (toString after_head.cs_next_var) = p` (fn eq =>
+       qpat_assum `MEM (mk_inst after_head.cs_next_id ALLOCA _ _) _`
+         (ACCEPT_TAC o PURE_REWRITE_RULE [eq]))) >>
+  fs[] >> decide_tac
 QED
 
 Resume default_registration_word_head[resources]:
@@ -178,17 +178,25 @@ Resume default_registration_word_head[resources]:
     (irule fmp_room_static_charge >> qexists_tac `s` >>
      `fmp_room ctx fn s` by
        fs[default_registration_invariant_def, default_registration_resources_def] >>
-     `out.vs_allocas = s.vs_allocas |+ (st.cs_next_id,(s.vs_alloca_next,32))` by
-       (simp_tac bool_ss [fmap_eq_flookup] >> qx_gen_tac `key` >> Cases_on `key = st.cs_next_id` >>
-        simp[FLOOKUP_UPDATE]) >>
+     `out.vs_allocas = s.vs_allocas |+ (after_head.cs_next_id,(s.vs_alloca_next,32))` by
+       (simp_tac bool_ss [fmap_eq_flookup] >> qx_gen_tac `key` >>
+        PURE_REWRITE_TAC [FLOOKUP_UPDATE] >> Cases_on `after_head.cs_next_id = key`
+        >- (qpat_x_assum `after_head.cs_next_id = key` (SUBST1_TAC o SYM) >>
+            PURE_REWRITE_TAC [REFL_CLAUSE, COND_CLAUSES] >> first_assum ACCEPT_TAC) >>
+        qpat_assum `after_head.cs_next_id <> key` (fn ne => PURE_REWRITE_TAC [ne, COND_CLAUSES]) >>
+        qpat_assum `!id. id <> after_head.cs_next_id ==> FLOOKUP out.vs_allocas id = _`
+          (qspec_then `key` irule) >>
+        metis_tac[]) >>
      qabbrev_tac `fresh = update_var p (n2w s.vs_alloca_next)
        (s with <|vs_allocas := out.vs_allocas; vs_alloca_next := out.vs_alloca_next|>)` >>
-     `exec_alloca (mk_inst st.cs_next_id ALLOCA [Lit 32w] [p]) s (32w:bytes32) = OK fresh` by
-       simp[Abbr `fresh`, venomExecSemanticsTheory.exec_alloca_def, venomInstTheory.mk_inst_def] >>
+     `exec_alloca (mk_inst after_head.cs_next_id ALLOCA [Lit 32w] [p]) s (32w:bytes32) = OK fresh` by
+       (qpat_assum `FLOOKUP s.vs_allocas after_head.cs_next_id = NONE` (fn th =>
+          simp[NoAsms, th, Abbr `fresh`, venomExecSemanticsTheory.exec_alloca_def,
+            venomInstTheory.mk_inst_def]) >> simp[]) >>
      `fresh.vs_alloca_next + pending_alloca_size fn fresh <=
        s.vs_alloca_next + pending_alloca_size fn s` by
        (irule exec_alloca_static_charge >>
-        qexistsl_tac [`mk_inst st.cs_next_id ALLOCA [Lit 32w] [p]`,`32w:bytes32`] >>
+        qexistsl_tac [`mk_inst after_head.cs_next_id ALLOCA [Lit 32w] [p]`,`32w:bytes32`] >>
         simp[venomInstTheory.mk_inst_def]) >>
      `out.vs_fmp = s.vs_fmp /\ out.vs_initial_fmp = s.vs_initial_fmp` by
        (qpat_assum `out = _` (fn eq => once_rewrite_tac[eq]) >> simp[]) >>
@@ -202,10 +210,13 @@ Resume default_registration_word_head[resources]:
   (irule default_registration_resources_transport >>
    simp[] >> qexistsl [`s`,`st`,`tn`] >> simp[] >>
    conj_tac
-   >- (rpt strip_tac >> Cases_on `id = st.cs_next_id` >> gvs[] >>
-       qexistsl [`mk_inst st.cs_next_id ALLOCA [Lit 32w] [p]`,`32w`] >> simp[venomInstTheory.mk_inst_def]) >>
+   >- (rpt strip_tac >> Cases_on `id = after_head.cs_next_id` >> gvs[] >>
+       qexistsl [`mk_inst after_head.cs_next_id ALLOCA [Lit 32w] [p]`,`32w`] >>
+       qpat_assum `after_head.cs_next_id = _` (fn eq => PURE_REWRITE_TAC [eq]) >>
+       qpat_assum `MEM (mk_inst _ ALLOCA [Lit 32w] [p]) _` mp_tac >>
+       simp[NoAsms, venomInstTheory.mk_inst_def, dimword_def]) >>
    conj_tac
-   >- (rpt strip_tac >> Cases_on `id = st.cs_next_id` >> gvs[]) >>
+   >- (rpt strip_tac >> Cases_on `id = after_head.cs_next_id` >> gvs[]) >>
    fs[default_registration_invariant_def])
 QED
 
@@ -217,9 +228,9 @@ Resume default_registration_word_head[invariant]:
         `out.vs_memory`,`out.vs_alloca_next`,`s`,`out.vs_vars`] >>
       fs[default_registration_invariant_def] >> metis_tac[]) >>
    `LIST_REL (default_registration_owner fn ce1 st1 out H u)
-     (ZIP (TAKE (LENGTH (owners++[(x,Var p,s.vs_alloca_next,st.cs_next_id)])) args,
-           TAKE (LENGTH (owners++[(x,Var p,s.vs_alloca_next,st.cs_next_id)])) all_tvs))
-     (owners++[(x,Var p,s.vs_alloca_next,st.cs_next_id)])` by
+     (ZIP (TAKE (LENGTH (owners++[(x,Var p,s.vs_alloca_next,after_head.cs_next_id)])) args,
+           TAKE (LENGTH (owners++[(x,Var p,s.vs_alloca_next,after_head.cs_next_id)])) all_tvs))
+     (owners++[(x,Var p,s.vs_alloca_next,after_head.cs_next_id)])` by
      suspend "owners" >>
    fs[default_registration_invariant_def, GSYM ADD1, DROP_SUC, TAKE_SUC] >>
    qpat_x_assum `tv::tvs = DROP _ _` (assume_tac o GSYM) >>
@@ -249,12 +260,16 @@ Resume default_registration_word_head[invariant]:
         by decide_tac >> metis_tac[]) >>
    conj_tac >- (first_assum ACCEPT_TAC) >>
    conj_tac >- (first_assum ACCEPT_TAC) >>
-   conj_tac
-   >- (`MEM (name,ty) args` by
-         (irule MEM_DROP_IMP >> qexists `LENGTH owners` >> simp[]) >>
-       `MEM name (MAP FST args)` by (simp[MEM_MAP] >> metis_tac[pairTheory.FST]) >>
-       irule pred_setTheory.ABSORPTION_RWT >> simp[]) >>
-   conj_tac >- (first_assum ACCEPT_TAC) >>
+   conj_tac >-
+     (qpat_assum `LIST_REL (default_registration_owner fn ce1 st1 out H u)
+         (ZIP (_ ++ [(name,ty)], _ ++ [tv])) _` mp_tac >>
+      qpat_assum `after_head.cs_next_id = _` (fn eq => PURE_REWRITE_TAC [eq, GSYM ADD1]) >> simp_tac bool_ss []) >>
+   conj_tac >-
+     (`MEM (name,ty) args` by
+        (irule MEM_DROP_IMP >> qexists `LENGTH owners` >> simp[]) >>
+      `MEM name (MAP FST args)` by (simp[MEM_MAP] >> metis_tac[pairTheory.FST]) >>
+      irule pred_setTheory.ABSORPTION_RWT >> simp[]) >>
+   conj_tac >- first_assum ACCEPT_TAC >>
    qpat_assum `ce1 = _` SUBST1_TAC >>
    qpat_x_assum `ce.ce_module = NONE` SUBST_ALL_TAC >>
    fs[loweringStateRelDefsTheory.storage_vars_rel_def,

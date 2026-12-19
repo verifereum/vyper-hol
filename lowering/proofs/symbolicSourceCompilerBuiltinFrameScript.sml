@@ -487,9 +487,9 @@ QED
 
 Theorem symbolic_frame_shift:
   (!opc args. symbolic_frame R (emit_op opc args)) ==>
-  symbolic_frame R (compile_shift x y s)
+  symbolic_frame R (compile_shift x y s signed_amount)
 Proof
-  strip_tac >> Cases_on `s` >> simp[compile_shift_def] >> frame_tac
+  strip_tac >> Cases_on `signed_amount` >> Cases_on `s` >> simp[compile_shift_def] >> frame_tac
 QED
 
 Theorem symbolic_frame_bytestring_src:
@@ -542,7 +542,7 @@ Theorem symbolic_frame_send:
   (!opc args. symbolic_frame R (emit_void opc args)) ==>
   symbolic_frame R (compile_send to_op v gas)
 Proof
-  strip_tac >> simp[compile_send_def]
+  strip_tac >> simp[compile_send_def, symbolic_frame_alloc_buffer]
 QED
 
 Theorem symbolic_frame_raw_revert:

@@ -3,7 +3,7 @@
  *
  * Public API for base pointer analysis consumers.
  * Re-exports some results from basePtrProofs via ACCEPT_TAC; the rest
- * (bp_process_block_sound, bp_eval_phis_sound, bp_handle_inst_phi_stable,
+ * (bp_eval_phis_sound, bp_handle_inst_phi_stable,
  * bp_derives_complete, bp_one_pass_unchanged_stable) live only there.
  * Soundness definitions (ptr_matches_var, bp_ptr_sound, bp_ptrs_bounded)
  * are in basePtrDefs.
@@ -14,7 +14,6 @@
  *
  * Soundness:
  *   bp_ptr_sound_init         — FEMPTY is trivially sound
- *   bp_handle_inst_sound      — transfer function preserves bp_ptr_sound
  *   bp_ptr_from_op_sound      — singleton pointer ⇒ exact runtime address
  *   bp_segment_from_ops_sound — alloca-backed mem_loc ⇒ runtime address
  *   bp_segment_from_ops_lit_offset — literal offset mem_loc (trivial)
@@ -58,7 +57,7 @@ QED
 Theorem bp_handle_inst_other_var:
   ∀result inst c r v.
     bp_handle_inst result inst = (c, r) ∧
-    inst_output inst ≠ SOME v ⇒
+    bp_inst_output inst ≠ SOME v ⇒
     bp_get_ptrs r v = bp_get_ptrs result v
 Proof
   ACCEPT_TAC basePtrProofsTheory.bp_handle_inst_other_var_proof
@@ -67,7 +66,7 @@ QED
 Theorem bp_handle_inst_no_output_unchanged:
   ∀result inst c r.
     bp_handle_inst result inst = (c, r) ∧
-    inst_output inst = NONE ⇒
+    bp_inst_output inst = NONE ⇒
     r = result
 Proof
   ACCEPT_TAC basePtrProofsTheory.bp_handle_inst_no_output_unchanged_proof
@@ -78,24 +77,6 @@ QED
 Theorem bp_ptr_sound_init:
   ∀s. bp_ptr_sound FEMPTY s
 Proof ACCEPT_TAC basePtrProofsTheory.bp_ptr_sound_init_proof
-QED
-
-Theorem bp_handle_inst_sound:
-  ∀bp inst c bp' fuel ctx s s'.
-    bp_ptr_sound bp s ∧
-    bp_handle_inst bp inst = (c, bp') ∧
-    step_inst fuel ctx inst s = OK s' ∧
-    inst_wf inst ∧
-    (∀out. inst_output inst = SOME out ⇒ bp_get_ptrs bp out = []) ∧
-    (inst_output inst = NONE ⇒ inst.inst_outputs = []) ∧
-    (∀v aid off. MEM (Ptr (Allocation aid) off) (bp_get_ptrs bp v) ⇒
-       FLOOKUP s'.vs_allocas aid = FLOOKUP s.vs_allocas aid) ∧
-    (∀v. inst.inst_opcode = PHI ∧
-         MEM v (MAP SND (phi_pairs inst.inst_operands)) ∧
-         IS_SOME (lookup_var v s) ⇒
-         bp_get_ptrs bp v ≠ []) ⇒
-    bp_ptr_sound bp' s'
-Proof ACCEPT_TAC basePtrProofsTheory.bp_handle_inst_sound_proof
 QED
 
 Theorem bp_ptr_from_op_sound:

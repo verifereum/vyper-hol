@@ -27,7 +27,7 @@ Definition ptr_activation_ready_def:
 End
 
 Theorem ptr_activation_operand_seed:
-  ptr_activation_ready dyn P site f /\
+  pre_fmp_syntax_ok f.cf_fn /\ ptr_activation_ready dyn P site f /\
   MEM (Var v) f.cf_inst.inst_operands /\ FLOOKUP f.cf_prov v = SOME site ==>
   ptr_activation_seed mems site f \/ MEM (SOME site) f.cf_params \/
   dyn <= FST site
@@ -44,6 +44,7 @@ QED
 Theorem ptr_ancestry_operand_seed:
   !stk f v.
   ptr_call_ancestry f.cf_params stk /\ ptr_activation_ready dyn P site f /\
+  pre_fmp_syntax_ok f.cf_fn /\ EVERY (\f. pre_fmp_syntax_ok f.cf_fn) stk /\
   EVERY (ptr_activation_ready dyn P site) stk /\
   MEM (Var v) f.cf_inst.inst_operands /\ FLOOKUP f.cf_prov v = SOME site ==>
   ptr_activation_seed mems site f \/
@@ -85,7 +86,7 @@ QED
 Theorem ptr_frame_operand_seed:
   frame_reachable vs0 ctx stk PG G tn fn inst s /\
   ptr_discipline lo ctx vs0 /\
-  EVERY wf_function ctx.ctx_functions /\
+  EVERY pre_fmp_syntax_ok ctx.ctx_functions /\ EVERY wf_function ctx.ctx_functions /\
   EVERY all_reachable ctx.ctx_functions /\
   EVERY ssa_form ctx.ctx_functions /\
   EVERY (fn_ptr_ok P) ctx.ctx_functions /\
@@ -114,64 +115,3 @@ Proof
   impl_tac >- (gvs[EVERY_MEM, ptr_activation_ready_def] >> metis_tac[]) >>
   metis_tac[]
 QED
-
-Theorem ptr_chrono_initializing_writer_seed:
-  ptr_chrono_history vs0 ctx h endpoint /\
-  h = pre ++ [a] ++ tail /\ tail <> [] /\
-  a.po_inst.inst_opcode = ALLOCA /\
-  step_inst fuel ctx a.po_inst a.po_state = OK sa' /\
-  x IN new_site_bytes a.po_state sa' /\ x NOTIN endpoint.po_taint.t_mem /\
-  ptr_discipline lo ctx vs0 /\ lo <= x /\
-  EVERY (\obs. ~in_revert_forward obs.po_fn obs.po_state) h /\
-  EVERY wf_function ctx.ctx_functions /\
-  EVERY all_reachable ctx.ctx_functions /\
-  EVERY ssa_form ctx.ctx_functions /\
-  EVERY (\f. EVERY inst_wf (fn_insts f)) ctx.ctx_functions ==>
-  ?k v b sz. LENGTH pre < k /\ k + 1 < LENGTH h /\
-    ptr_chrono_write ctx x (EL k h) /\
-    ptr_observation_reachable vs0 ctx (EL k h) /\
-    inst_write_op (EL k h).po_inst = SOME (Var v) /\
-    FLOOKUP (EL k h).po_prov v = SOME (b,sz) /\ b <= x /\ x < b + sz /\
-    ((?aid. FLOOKUP (EL k h).po_state.vs_allocas aid = SOME (b,sz) /\
-      ml_used_gen (Allocation aid)
-        (bp_analyze_fuel (concretize_memloc_fuel (EL k h).po_fn)
-          (cfg_analyze (EL k h).po_fn) (EL k h).po_fn) mems (EL k h).po_inst) \/
-     (?n aid w. n < LENGTH (EL k h).po_stack /\
-      FLOOKUP (EL n (EL k h).po_stack).cf_state.vs_allocas aid = SOME (b,sz) /\
-      MEM (Var w) (EL n (EL k h).po_stack).cf_inst.inst_operands /\
-      FLOOKUP (EL n (EL k h).po_stack).cf_prov w = SOME (b,sz) /\
-      ml_used_gen (Allocation aid)
-        (bp_analyze_fuel (concretize_memloc_fuel (EL n (EL k h).po_stack).cf_fn)
-          (cfg_analyze (EL n (EL k h).po_stack).cf_fn)
-          (EL n (EL k h).po_stack).cf_fn) mems (EL n (EL k h).po_stack).cf_inst) \/
-     dyn_floor ctx vs0 <= b)
-Proof
-  strip_tac >> drule_all ptr_chrono_fresh_write_index >> strip_tac >>
-  qpat_x_assum `h = _` kall_tac >>
-  `~in_revert_forward (EL k h).po_fn (EL k h).po_state` by
-    (`k < LENGTH h` by decide_tac >> fs[EVERY_EL]) >>
-  qpat_assum `ptr_discipline _ _ _` (strip_assume_tac o REWRITE_RULE [ptr_discipline_def]) >>
-  fs[ptr_observation_reachable_def] >>
-  `x IN range_bytes (source_memory_write_ranges (EL k h).po_inst (EL k h).po_state)` by
-    fs[ptr_chrono_write_def] >>
-  `source_memory_write_ranges (EL k h).po_inst (EL k h).po_state <> []` by
-    (strip_tac >> fs[range_bytes_def]) >>
-  drule_all_then strip_assume_tac concretizeLayoutCutSafeTheory.frame_reachable_write_while >>
-  `access_ok lo (EL k h).po_prov (EL k h).po_fn (EL k h).po_inst (EL k h).po_state` by
-    (qpat_assum `!stk PG G tn fn inst s. frame_reachable_while _ _ _ _ _ _ _ _ _ _ ==> _` drule >>
-     strip_tac >> gvs[ptr_state_ok_def]) >>
-  drule_all ptr_write_byte_selected_site >> strip_tac >>
-  qexistsl [`k`,`v`,`b`,`sz`] >> simp[ptr_observation_reachable_def] >>
-  `MEM (Var v) (EL k h).po_inst.inst_operands` by
-    (drule ptr_write_op_operand >> simp[]) >>
-  `EVERY (fn_ptr_ok P) ctx.ctx_functions` by
-    (gvs[EVERY_MEM] >> metis_tac[]) >>
-  irule (PURE_REWRITE_RULE [pairTheory.FST]
-    (Q.INST [`site` |-> `(b,sz)`] ptr_frame_operand_seed)) >>
-  rpt conj_tac >> metis_tac[]
-QED
-
-(* An allocating seed is in the writer activation or a suspended ancestor at
-   the chronological writer, not necessarily at the endpoint. Numeric byte
-   containment does not identify this aid with the earlier fresh allocation.
-   Non-revert coverage remains an explicit obligation for future consumers. *)

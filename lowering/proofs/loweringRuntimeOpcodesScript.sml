@@ -4,6 +4,7 @@ Ancestors
   moduleLowering compileEnv context emitHelper loweringShapeDefs loweringShapeProps
   venomInst list pair supportedStmtTraverse
   ctorCallFreeRules ctorCallFreeValues ctorCallFreeStmtReturns loweringFunctionOpcodes
+  intCallCallee[qualified] intCallPrologueShape[qualified]
 
 
 Definition package_body_avoids_def:
@@ -70,7 +71,8 @@ Proof
   Induct >> simp[compile_register_positional_args_def, every_state_insts_return] >>
   qx_gen_tac `arg` >> PairCases_on `arg` >> rpt gen_tac >> qid_spec_tac `st` >>
   simp[compile_register_positional_args_def] >>
-  preserve [UNDISCH opcode_every_alloc_buffer, UNDISCH opcode_every_decode_args]
+  preserve [] >>
+  rpt strip_tac >> irule outcomes_free_register_abi_arg >> simp[DISJ_IMP_THM]
 QED
 
 Theorem opcode_every_internal_param_decls:
@@ -107,7 +109,10 @@ Proof
   simp[compile_register_positional_args_def] >>
   rpt (CASE_TAC >> gvs[]) >>
   simp[comp_bind_def, comp_ignore_bind_def, comp_return_def] >>
-  rpt (pairarg_tac >> gvs[]) >> simp[]
+  rpt (pairarg_tac >> gvs[]) >>
+  qpat_x_assum `compile_register_abi_arg _ _ _ _ _ _ _ _ _ _ _ = _` mp_tac >>
+  simp[compile_register_abi_arg_def, comp_bind_def, comp_ignore_bind_def, comp_return_def] >>
+  rpt (pairarg_tac >> simp[]) >> strip_tac >> gvs[]
 QED
 
 Theorem register_kwarg_vars_defaults:
@@ -186,11 +191,51 @@ Proof
   TRY (qexists_tac `root`) >> simp[] >> metis_tac[]
 QED
 
-val preserve_internal_function = preserve [materialize_internal_params_defaults,
-  UNDISCH opcode_every_internal_param_decls,
-  UNDISCH opcode_every_materialize_internal_params,
-  UNDISCH opcode_every_alloc_buffer, UNDISCH opcode_every_fixed_region,
-  UNDISCH opcode_every_nonreentrant_lock, UNDISCH opcode_every_nonreentrant_unlock];
+Triviality opcode_every_internal_prologue_args:
+  (!opc. opc <> RETURNDATACOPY /\ opc <> INVOKE /\
+         opc <> CREATE /\ opc <> CREATE2 ==> P opc) ==>
+  !ce params idx st.
+    EVERY (\i. P i.inst_opcode) (state_insts st) ==>
+    EVERY (\i. P i.inst_opcode)
+      (state_insts (SND (compile_internal_prologue_args ce params idx st)))
+Proof
+  rpt strip_tac >> Cases_on `compile_internal_prologue_args ce params idx st` >>
+  drule intCallPrologueShapeTheory.compile_internal_prologue_args_shape >> strip_tac >>
+  gvs[state_insts_def, all_blocks_def, EVERY_APPEND, EVERY_MEM] >>
+  gen_tac >> disch_then (DISJ_CASES_THEN assume_tac)
+  >- (qpat_assum `!i. _ \/ _ ==> _` (qspec_then `i` mp_tac) >> simp[]) >>
+  qpat_assum `!i. MEM i new ==> _` drule >> strip_tac >>
+  qpat_assum `!opc. _ ==> P opc` irule >> simp[]
+QED
+
+Triviality internal_entry_defaults:
+  !ce params rb ctor imm ret st.
+    (FST (FST (intCallCallee$compile_internal_function_entry
+      ce params rb ctor imm ret st))).ce_func_defaults = ce.ce_func_defaults
+Proof
+  simp[intCallCalleeTheory.compile_internal_function_entry_def,
+       intCallCalleeTheory.compile_internal_prologue_def, comp_bind_def,
+       comp_ignore_bind_def, comp_return_def] >>
+  rpt gen_tac >> rpt (pairarg_tac >> gvs[]) >>
+  drule intCallPrologueShapeTheory.compile_internal_prologue_args_shape >>
+  strip_tac >> gvs[]
+QED
+
+Triviality opcode_every_internal_function_entry:
+  (!opc. opc <> RETURNDATACOPY /\ opc <> INVOKE /\
+         opc <> CREATE /\ opc <> CREATE2 ==> P opc) ==>
+  !ce params rb ctor imm ret st.
+    EVERY (\i. P i.inst_opcode) (state_insts st) ==>
+    EVERY (\i. P i.inst_opcode)
+      (state_insts (SND (intCallCallee$compile_internal_function_entry
+        ce params rb ctor imm ret st)))
+Proof
+  strip_tac >> rpt gen_tac >> qid_spec_tac `st` >>
+  simp[intCallCalleeTheory.compile_internal_function_entry_def,
+       intCallCalleeTheory.compile_internal_prologue_def] >>
+  preserve [UNDISCH opcode_every_internal_prologue_args,
+            UNDISCH opcode_every_alloc_buffer, UNDISCH opcode_every_fixed_region]
+QED
 
 Theorem opcode_every_internal_function:
   (!opc. opc <> RETURNDATACOPY /\ opc <> INVOKE /\
@@ -204,11 +249,22 @@ Theorem opcode_every_internal_function:
     EVERY (\i. P i.inst_opcode) (state_insts (SND (compile_internal_function ce params rb nr key trans view ctor imm fbody ret st)))
 Proof
   strip_tac >> strip_tac >> strip_tac >>
-  Cases_on `rb` >> simp[compile_internal_function_def]
-  >- (preserve_internal_function >> disch_tac >> qid_spec_tac `st` >>
-      preserve_internal_function) >>
-  preserve_internal_function >> disch_tac >> qid_spec_tac `st` >>
-  preserve_internal_function
+  once_rewrite_tac[intCallCalleeTheory.compile_internal_function_entry_factorization] >>
+  rpt strip_tac >> simp[Once comp_bind_def] >> pairarg_tac >> gvs[] >>
+  rename1 `intCallCallee$compile_internal_function_entry ce params rb ctor imm ret st =
+            (entry,start)` >>
+  `(FST entry).ce_func_defaults = ce.ce_func_defaults` by
+    metis_tac[internal_entry_defaults, FST] >>
+  `EVERY (\i. P i.inst_opcode) (state_insts start)` by
+    metis_tac[opcode_every_internal_function_entry, SND] >>
+  qpat_x_assum `intCallCallee$compile_internal_function_entry _ _ _ _ _ _ _ = _`
+    kall_tac >>
+  qpat_x_assum `EVERY _ (state_insts st)` kall_tac >>
+  qpat_x_assum `EVERY _ (state_insts start)` mp_tac >>
+  qid_spec_tac `start` >> qx_gen_tac `st` >>
+  preserve [UNDISCH opcode_every_nonreentrant_lock,
+            UNDISCH opcode_every_nonreentrant_unlock] >>
+  qpat_assum `!ce ty st. _ ==> _ ==> _` irule >> simp[]
 QED
 
 Theorem opcode_every_entry_checks:
@@ -219,6 +275,25 @@ Theorem opcode_every_entry_checks:
 Proof
   strip_tac >>
   simp[compile_entry_checks_def] >> preserve []
+QED
+
+Theorem opcode_every_external_fn_body:
+  (!opc. opc <> RETURNDATACOPY /\ opc <> INVOKE /\
+         opc <> CREATE /\ opc <> CREATE2 ==> P opc) ==>
+  (!ce ty ss st.
+    EVERY (\nd. ~supported_exprs_exists root (SND nd)) ce.ce_func_defaults ==>
+    ~supported_stmts_expr_exists root ss ==>
+    EVERY (\i. P i.inst_opcode) (state_insts st) ==> EVERY (\i. P i.inst_opcode) (state_insts (SND (compile_stmts ce NoLoop ty ss st)))) ==>
+  !pkg. external_package_avoids root (lbl:string,pkg) ==>
+  !st. EVERY (\i. P i.inst_opcode) (state_insts st) ==>
+    EVERY (\i. P i.inst_opcode) (state_insts (SND (compile_external_fn_body pkg st)))
+Proof
+  strip_tac >> strip_tac >> gen_tac >> strip_tac >> PairCases_on `pkg` >>
+  fs[external_package_avoids_def, package_body_avoids_def] >>
+  simp[compile_external_fn_body_def] >>
+  preserve [UNDISCH opcode_every_entry_checks] >>
+  rpt strip_tac >> irule (UNDISCH opcode_every_external_function_body) >> simp[] >>
+  qexists_tac `root` >> simp[]
 QED
 
 Theorem opcode_every_external_fn_bodies:
@@ -232,15 +307,13 @@ Theorem opcode_every_external_fn_bodies:
   !st. EVERY (\i. P i.inst_opcode) (state_insts st) ==>
     EVERY (\i. P i.inst_opcode) (state_insts (SND (compile_external_fn_bodies fns st)))
 Proof
-  strip_tac >>
-  strip_tac >> Induct >> simp[compile_external_fn_bodies_def, every_state_insts_return] >>
-  qx_gen_tac `fn` >> PairCases_on `fn` >>
-  simp[external_package_avoids_def, package_body_avoids_def] >> strip_tac >>
-  simp[compile_external_fn_bodies_def] >>
-  preserve [UNDISCH opcode_every_entry_checks,
-    UNDISCH opcode_every_external_function_body] >>
-  rpt strip_tac >> irule (UNDISCH opcode_every_external_function_body) >>
-  TRY (qexists_tac `root`) >> simp[] >> metis_tac[]
+  strip_tac >> strip_tac >> Induct
+  >- simp[compile_external_fn_bodies_def, every_state_insts_return] >>
+  qx_gen_tac `pkg` >> Cases_on `pkg` >> simp[compile_external_fn_bodies_def] >>
+  strip_tac >> preserve [] >>
+  rpt strip_tac >> rename1 `external_package_avoids root (lbl,params)` >>
+  irule (UNDISCH opcode_every_external_fn_body) >> simp[] >>
+  qexistsl_tac [`lbl`, `root`] >> simp[]
 QED
 
 Theorem opcode_every_internal_fn_bodies:
@@ -273,7 +346,7 @@ Proof
   strip_tac >>
   Induct >> simp[compile_selector_checks_def, every_state_insts_return] >>
   qx_gen_tac `sel` >> PairCases_on `sel` >> rpt gen_tac >> qid_spec_tac `st` >>
-  simp[compile_selector_checks_def] >> preserve []
+  simp[compile_selector_checks_def, compile_selector_case_def] >> preserve []
 QED
 
 Theorem opcode_every_selector_dispatch_linear:
@@ -283,8 +356,49 @@ Theorem opcode_every_selector_dispatch_linear:
     EVERY (\i. P i.inst_opcode) (state_insts (SND (compile_selector_dispatch_linear sels fb st)))
 Proof
   strip_tac >>
-  simp[compile_selector_dispatch_linear_def] >>
+  simp[compile_selector_dispatch_linear_def, compile_linear_dispatch_prefix_def] >>
   preserve [UNDISCH opcode_every_selector_checks]
+QED
+
+Theorem opcode_every_linear_fn_checks[local]:
+  (!opc. opc <> RETURNDATACOPY /\ opc <> INVOKE /\
+         opc <> CREATE /\ opc <> CREATE2 ==> P opc) ==>
+  (!ce ty ss st.
+    EVERY (\nd. ~supported_exprs_exists root (SND nd)) ce.ce_func_defaults ==>
+    ~supported_stmts_expr_exists root ss ==>
+    EVERY (\i. P i.inst_opcode) (state_insts st) ==> EVERY (\i. P i.inst_opcode) (state_insts (SND (compile_stmts ce NoLoop ty ss st)))) /\
+  EVERY (external_package_avoids root) exts ==>
+  !sels mid st. EVERY (\i. P i.inst_opcode) (state_insts st) ==>
+    EVERY (\i. P i.inst_opcode) (state_insts (SND (compile_linear_fn_checks mid sels exts st)))
+Proof
+  strip_tac >> strip_tac >> Induct
+  >- simp[compile_linear_fn_checks_def, every_state_insts_return] >>
+  qx_gen_tac `entry` >> Cases_on `entry` >> rpt gen_tac >>
+  once_rewrite_tac[compile_linear_fn_checks_def] >>
+  preserve [compile_selector_case_def] >>
+  rpt strip_tac >> rename1 `ALOOKUP exts lbl = SOME pkg` >>
+  irule (UNDISCH opcode_every_external_fn_body) >> simp[] >>
+  qexistsl_tac [`lbl`, `root`] >>
+  fs[EVERY_MEM] >> metis_tac[alistTheory.ALOOKUP_MEM]
+QED
+
+Theorem opcode_every_linear_dispatch_prefix:
+  (!opc. opc <> RETURNDATACOPY /\ opc <> INVOKE /\
+         opc <> CREATE /\ opc <> CREATE2 ==> P opc) ==>
+  !st. EVERY (\i. P i.inst_opcode) (state_insts st) ==>
+    EVERY (\i. P i.inst_opcode) (state_insts (SND (compile_linear_dispatch_prefix fb st)))
+Proof
+  strip_tac >> simp[compile_linear_dispatch_prefix_def] >> preserve []
+QED
+
+Theorem opcode_every_empty_revert:
+  (!opc. opc <> RETURNDATACOPY /\ opc <> INVOKE /\
+         opc <> CREATE /\ opc <> CREATE2 ==> P opc) ==>
+  !st. EVERY (\i. P i.inst_opcode) (state_insts st) ==>
+    EVERY (\i. P i.inst_opcode) (state_insts (SND (compile_empty_revert st)))
+Proof
+  strip_tac >> simp[stmtLoweringTheory.compile_empty_revert_def] >>
+  preserve [UNDISCH opcode_every_alloc_buffer]
 QED
 
 Theorem opcode_every_generate_runtime_linear:
@@ -301,12 +415,11 @@ Theorem opcode_every_generate_runtime_linear:
 Proof
   strip_tac >>
   strip_tac >> simp[compile_generate_runtime_def] >>
-  preserve [UNDISCH opcode_every_selector_dispatch_linear,
-    UNDISCH opcode_every_external_fn_bodies,
-    UNDISCH opcode_every_internal_fn_bodies,
-    UNDISCH opcode_every_fallback_body, fallback_package_avoids_def, package_body_avoids_def] >>
+  preserve [UNDISCH opcode_every_linear_dispatch_prefix, UNDISCH opcode_every_empty_revert,
+    UNDISCH opcode_every_internal_fn_bodies, UNDISCH opcode_every_fallback_body,
+    fallback_package_avoids_def, package_body_avoids_def] >>
   rpt strip_tac >>
-  FIRST [irule (UNDISCH opcode_every_external_fn_bodies),
+  FIRST [irule (UNDISCH opcode_every_linear_fn_checks),
          irule (UNDISCH opcode_every_internal_fn_bodies),
          irule (UNDISCH opcode_every_fallback_body)] >>
   TRY (qexists_tac `root`) >>

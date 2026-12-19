@@ -167,6 +167,7 @@ Proof
   Cases_on `is_bytestring_type ty` >>
   Cases_on `type_memory_bytes ce ty` >>
   simp[contextTheory.compile_store_memory_def,
+       contextTheory.same_memory_layout_def, contextTheory.punnable_reflexive,
        contextTheory.compile_store_bytestring_def,
        contextTheory.compile_bytestring_copy_len_def,
        contextTheory.compile_copy_memory_def,

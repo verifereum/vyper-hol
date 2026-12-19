@@ -16,6 +16,7 @@ Theorem ptr_cut_actual_writer_seed:
     (o1_walk_view rpolicy 2) C C' /\
   EVERY (\f. f.fn_eom = NONE) C.ctx_functions /\ o1_ctx_shape C /\
   EVERY all_reachable C.ctx_functions /\ EVERY ssa_form C.ctx_functions /\
+  EVERY pre_fmp_syntax_ok C.ctx_functions /\
   ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
   o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs /\
   ptr_discipline_upto lo n C vs /\ gas_cut n vs a.po_state /\

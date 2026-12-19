@@ -16,15 +16,8 @@ Proof
   rewrite_tac[compile_register_constructor_args_def] >>
   Cases_on `FLOOKUP ce.ce_vars h0` >> simp[] >>
   rename1 `_ = SOME loc` >> Cases_on `var_location_memory_size loc` >> simp[] >>
-  irule rb_bind_alloc_buffer_for >> BETA_TAC >>
-  qx_gen_tac `buf` >> simp[rb_buffer_ok_for_def] >> strip_tac >>
-  irule rb_bind_return_for >> BETA_TAC >>
-  rename1 `PtrVar buf.buf_operand bytes` >>
-  `rb_env_ok_for checks (ce with ce_vars updated_by
-      (\m. m |+ (h0,PtrVar buf.buf_operand bytes)))` by
-    metis_tac[rb_env_bind_local_for, rb_location_ok_for_def] >>
-  irule (Q.INST [`P` |-> `K T`] rb_step_ignore_bind_for) >>
-  simp[rb_compile_decode_args_for]
+  irule rb_step_bind_for >> qexists_tac `rb_env_ok_for checks` >>
+  simp[rb_compile_register_abi_arg_for]
 QED
 
 Theorem deploy_epilogue_checks[local]:

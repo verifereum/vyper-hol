@@ -113,30 +113,6 @@ QED
       fn_mems_used soundness. Those remain independent integration gates.
 *)
 
-Theorem bp_handle_inst_lookup_cong:
-  (!v. bp_get_ptrs r v = bp_get_ptrs s v) ==>
-  FST (bp_handle_inst r i) = FST (bp_handle_inst s i) /\
-  (!v. bp_get_ptrs (SND (bp_handle_inst r i)) v =
-       bp_get_ptrs (SND (bp_handle_inst s i)) v)
-Proof
-  strip_tac >>
-  `bp_get_ptrs r = bp_get_ptrs s` by simp[FUN_EQ_THM] >>
-  Cases_on `inst_output i` >> simp[bp_handle_inst_def] >>
-  Cases_on `i.inst_opcode` >> simp[bp_handle_inst_def, bp_get_ptrs_update]
-  >~ [`i.inst_opcode = PHI`]
-  >- (IF_CASES_TAC >> simp[bp_get_ptrs_update])
-  >~ [`i.inst_opcode = ASSIGN`]
-  >- (namedCases_on `i.inst_operands` ["", "a tl"] >> simp[] >>
-      Cases_on `tl` >> simp[] >>
-      Cases_on `a` >> simp[bp_get_ptrs_update]) >>
-  namedCases_on `i.inst_operands` ["", "a tl"] >> simp[] >>
-  namedCases_on `tl` ["", "b rest"] >> simp[] >>
-  Cases_on `rest` >> simp[] >>
-  Cases_on `a` >> simp[bp_get_ptrs_update] >>
-  Cases_on `b` >> simp[bp_get_ptrs_update] >>
-  rpt (IF_CASES_TAC >> simp[bp_get_ptrs_update])
-QED
-
 Theorem bp_process_block_lookup_cong:
   !xs r s. (!v. bp_get_ptrs r v = bp_get_ptrs s v) ==>
   FST (bp_process_block r xs) = FST (bp_process_block s xs) /\
@@ -144,7 +120,7 @@ Theorem bp_process_block_lookup_cong:
        bp_get_ptrs (SND (bp_process_block s xs)) v)
 Proof
   Induct >> simp[bp_process_block_def] >> rpt gen_tac >> strip_tac >>
-  drule bp_handle_inst_lookup_cong >>
+  drule bp_handle_inst_ptrs_ext >>
   disch_then (qspec_then `h` strip_assume_tac) >>
   first_x_assum (qspecl_then
     [`SND (bp_handle_inst r h)`, `SND (bp_handle_inst s h)`] mp_tac) >>

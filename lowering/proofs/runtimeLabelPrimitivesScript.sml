@@ -12,6 +12,14 @@ Proof
   simp[rb_emit_op_for, rb_step_return_for, rb_buffer_ok_for_def]
 QED
 
+Theorem rb_compile_empty_revert_for:
+  rb_step_for source_checks (K T) compile_empty_revert
+Proof
+  rewrite_tac[compile_empty_revert_def] >>
+  irule rb_step_bind_for >> qexists_tac `rb_buffer_ok_for source_checks` >>
+  simp[rb_compile_alloc_buffer_for, rb_buffer_ok_for_def, rb_emit_inst_for]
+QED
+
 Theorem rb_compile_imm_load_word_for:
   (rb_operand_ok_for source_checks) off /\
   (case imm of NONE => T | SOME op => (rb_operand_ok_for source_checks) op) ==>

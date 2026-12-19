@@ -1,7 +1,7 @@
 (* Discard an expression result without changing the linked run or its marks. *)
 Theory gasOutcomeExprStmtMods
 Ancestors
-  gasOutcomeFullMods gasExemptCertMods gasStorage
+  gasOutcomeFullMods gasExemptCertMods gasStorage staticWriteExit
   fragGasOriginPtr fragGasOrigin fragGasPath fragGasPathMem fragExec
   stmtSimExpr vyperInterpreter vyperState vyperStorageTrace
   vyperStorageFootprint list
@@ -45,7 +45,7 @@ Proof
   >- (gen_tac >> irule eval_expr_stmt_exception >> simp[]) >>
   rpt strip_tac >> res_tac >> gvs[exit_result_def] >> disj2_tac >>
   qpat_assum `!H res ee gt r. R _ _ _ _ _ ==> _`
-    (drule_then strip_assume_tac) >> gvs[]) >>
+    (drule_then strip_assume_tac) >> gvs[static_write_result_ok_inr]) >>
   disj2_tac >> disj2_tac >>
   qexistsl_tac [`err`,`ee`,`leaf`,`leaf_pg`,`leaf_g`,`leaf_tn`,`finish'`] >>
   conj_tac >- (irule gas_exempt_cert_mods_source_cong >>

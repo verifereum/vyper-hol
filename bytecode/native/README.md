@@ -298,6 +298,7 @@ The approximations:
   compare unequal there.
 - `ARB` is a fixed default value; in HOL it is unspecified.
 - Runtime functions replace these definitions, computing the same result:
+  - `o_f`, mapping values while preserving keys and binding order in both map representations;
   - `EL`, `LENGTH` and `GENLIST`, with ML lists and ints;
   - `APPEND`, `LENGTH` and `FLAT` at `char`, with the ML string functions;
   - `list_subset`, `ALL_DISTINCT` and `nub` at `string` and `num` elements,

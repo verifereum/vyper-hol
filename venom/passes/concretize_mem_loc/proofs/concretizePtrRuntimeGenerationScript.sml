@@ -15,7 +15,7 @@ Proof
 QED
 
 Theorem ptr_production_operand_gen:
-  fn_ptr_ok P fn /\ ssa_form fn /\ EVERY inst_wf (fn_insts fn) /\
+  fn_ptr_ok P fn /\ pre_fmp_syntax_ok fn /\ ssa_form fn /\ EVERY inst_wf (fn_insts fn) /\
   (!i. MEM i (fn_insts fn) ==> MEM i (bp_scan_insts fn cfg.cfg_dfs_pre)) /\
   MEM inst (fn_insts fn) /\ MEM (Var v) inst.inst_operands /\
   v IN pointer_derived_vars fn (ptr_bp_alloc_roots fn aid) ==>
@@ -31,7 +31,7 @@ Proof
 QED
 
 Theorem ptr_production_operand_used_seed:
-  fn_ptr_ok P fn /\ ssa_form fn /\ EVERY inst_wf (fn_insts fn) /\
+  fn_ptr_ok P fn /\ pre_fmp_syntax_ok fn /\ ssa_form fn /\ EVERY inst_wf (fn_insts fn) /\
   (!i. MEM i (fn_insts fn) ==> MEM i (bp_scan_insts fn cfg.cfg_dfs_pre)) /\
   MEM inst (fn_insts fn) /\ MEM (Var v) inst.inst_operands /\
   v IN pointer_derived_vars fn (ptr_bp_alloc_roots fn aid) ==>
@@ -39,27 +39,6 @@ Theorem ptr_production_operand_used_seed:
     (bp_analyze_fuel (concretize_memloc_fuel fn) cfg fn) mems inst
 Proof
   strip_tac >> drule_all ptr_production_operand_gen >> simp[ml_used_gen_def]
-QED
-
-Theorem ptr_history_write_used:
-  frame_history vs0 ctx stk PG G tn fn current s hs h /\
-  EVERY wf_function ctx.ctx_functions /\ wf_function fn /\ all_reachable fn /\
-  fn_ptr_ok P fn /\ ssa_form fn /\ EVERY inst_wf (fn_insts fn) /\
-  MEM (inst,ss) h /\ MEM inst (fn_insts fn) /\
-  inst_write_op inst = SOME (Var v) /\
-  v IN pointer_derived_vars fn (ptr_bp_alloc_roots fn aid) ==>
-  MEM (Allocation aid) (ml_lookup
-    (SND (ml_iterate_fuel (concretize_memloc_fuel fn)
-      (bp_analyze_fuel (concretize_memloc_fuel fn) (cfg_analyze fn) fn)
-      mems sizes pallocas (cfg_analyze fn) fn FEMPTY FEMPTY))
-    (s.vs_current_bb,s.vs_inst_idx))
-Proof
-  strip_tac >> irule ptr_history_current_used >>
-  drule_all ptr_history_cfg_analyze_ok >> strip_tac >>
-  simp[] >> first_assum (irule_at (Pos last)) >> simp[] >>
-  goal_assum (drule_at Any) >>
-  irule ptr_production_operand_used_seed >> simp[] >>
-  metis_tac[bp_scan_production_complete, ptr_write_op_operand]
 QED
 
 (* Reuse the checked two-call PARAM-store fixture, rather than duplicating it.

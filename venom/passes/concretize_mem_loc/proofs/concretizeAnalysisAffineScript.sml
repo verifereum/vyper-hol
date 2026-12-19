@@ -54,14 +54,12 @@ Theorem bp_add_right_base_transfer:
   inst_output inst = SOME out /\ inst.inst_opcode = ADD /\
   inst.inst_operands = [Var x; Var y] /\
   bp_get_ptrs r x = [] /\ bp_get_ptrs r y <> [] ==>
-  bp_bases (SND (bp_handle_inst r inst)) out = bp_bases r y
+  bp_bases (SND (bp_handle_inst r inst)) out = bp_bases r out UNION bp_bases r y
 Proof
-  rpt strip_tac >>
-  simp[bp_bases_def, bp_handle_inst_def, bp_get_ptrs_update,
-       MAP_MAP_o, o_DEF] >>
-  AP_TERM_TAC >> irule MAP_CONG >> simp[] >> Cases >>
-  rename1 `Ptr a off` >> Cases_on `off` >>
-  simp[offset_by_def, ptr_base_def]
+  strip_tac >> simp[bp_handle_inst_def, bp_inst_output_def, bp_bases_join] >>
+  simp[bp_bases_def, MAP_MAP_o, o_DEF] >>
+  AP_TERM_TAC >> AP_TERM_TAC >> irule MAP_CONG >> simp[] >>
+  Cases >> rename1 `Ptr a off` >> Cases_on `off` >> simp[offset_by_def, ptr_base_def]
 QED
 
 Theorem bp_affine_add_base_transfer:
@@ -69,7 +67,7 @@ Theorem bp_affine_add_base_transfer:
   bp_supported (fn_pv P fn) r /\ inst_output inst = SOME out /\
   inst.inst_opcode = ADD /\ inst.inst_operands = [Var x; Var y] /\
   bp_get_ptrs r x <> [] ==>
-  bp_bases (SND (bp_handle_inst r inst)) out = bp_bases r x
+  bp_bases (SND (bp_handle_inst r inst)) out = bp_bases r out UNION bp_bases r x
 Proof
   rpt strip_tac >> irule bp_add_base_transfer >> simp[] >>
   metis_tac[bp_supported_add_right_empty, bp_supported_def]
@@ -80,7 +78,7 @@ Theorem bp_affine_add_right_base_transfer:
   bp_supported (fn_pv P fn) r /\ inst_output inst = SOME out /\
   inst.inst_opcode = ADD /\ inst.inst_operands = [Var x; Var y] /\
   bp_get_ptrs r y <> [] ==>
-  bp_bases (SND (bp_handle_inst r inst)) out = bp_bases r y
+  bp_bases (SND (bp_handle_inst r inst)) out = bp_bases r out UNION bp_bases r y
 Proof
   rpt strip_tac >> irule bp_add_right_base_transfer >> simp[] >>
   metis_tac[bp_supported_add_left_empty, bp_supported_def]
@@ -91,7 +89,7 @@ Theorem bp_affine_sub_base_transfer:
   bp_supported (fn_pv P fn) r /\ inst_output inst = SOME out /\
   inst.inst_opcode = SUB /\ inst.inst_operands = [Var x; Var y] /\
   bp_get_ptrs r x <> [] ==>
-  bp_bases (SND (bp_handle_inst r inst)) out = bp_bases r x
+  bp_bases (SND (bp_handle_inst r inst)) out = bp_bases r out UNION bp_bases r x
 Proof
   rpt strip_tac >> irule bp_sub_base_transfer >> simp[] >>
   metis_tac[bp_supported_sub_right_empty]

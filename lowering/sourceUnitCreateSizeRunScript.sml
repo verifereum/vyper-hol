@@ -2,8 +2,9 @@
    terminating context run, not merely at a block-local execution. *)
 Theory sourceUnitCreateSizeRun
 Ancestors
-  sourceUnitExecutionMods sourceUnitExecution e2eModsDefs vyperInterpreter fragGasOrigin fragGasMode fragGasPathMem
-  fragExec
+  e2eModsSourceBoundary
+  sourceUnitExecutionMods sourceUnitExecution sourceUnitEntryRun
+  e2eModsDefs vyperInterpreter fragExec
 
 Theorem source_unit_create_size_run_mods:
   !shadow_ctx marks mods exps ret am tx unit vs.
@@ -32,22 +33,9 @@ Proof
   qpat_x_assum `!tail. call_external_trace _ _ _ _ = _`
     (qspec_then `[]` (assume_tac o SIMP_RULE (srw_ss()) [])) >>
   drule call_external_trace_result >> strip_tac >>
-  drule gas_origin_path_erase >> simp[gas_marked_path_def] >> strip_tac >>
-  drule gas_path_mem_exec >> strip_tac
-  >- metis_tac[exit_result_def] >>
-  qmatch_asmsub_abbrev_tac `run_from fuel unit.cu_context func s` >>
-  `?bb. lookup_block "__entry" func.fn_blocks = SOME bb` by
-    (Cases_on `lookup_block "__entry" func.fn_blocks` >> simp[] >>
-     qpat_x_assum `run_from _ _ _ _ = _` mp_tac >>
-     simp[Abbr `s`, run_from_def] >> metis_tac[exit_result_not_error]) >>
-  `phi_prefix_length bb.bb_instructions = 0` by metis_tac[] >>
-  `lookup_block s.vs_current_bb func.fn_blocks = SOME bb` by simp[Abbr `s`] >>
-  `s with vs_inst_idx := 0 = s` by simp[Abbr `s`] >>
-  qexists_tac `SUC fuel` >>
-  `run_context (SUC fuel) unit.cu_context vs =
-      run_blocks (SUC fuel) unit.cu_context func s` by
-    (qunabbrev_tac `s` >> irule run_context_run_blocks >> simp[]) >>
-  drule_all run_blocks_run_from_no_phi >> simp[]
+  drule_all gas_origin_entry_exit_run_context >>
+  disch_then (qx_choose_then `fuel` assume_tac) >>
+  qexists_tac `fuel` >> simp[]
 QED
 
 Theorem source_unit_create_size_run:

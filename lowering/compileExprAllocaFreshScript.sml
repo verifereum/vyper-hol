@@ -1500,7 +1500,11 @@ Proof
             simp[alloca_suffix_lower_value, alloca_suffix_emit_op,
                  alloca_suffix_emit_void, alloca_suffix_refl] >>
             rpt strip_tac >> simp[])) >>
-  simp[alloca_suffix_refl, alloca_suffix_lower_value]
+  simp[alloca_suffix_refl, alloca_suffix_lower_value, compile_send_def] >>
+  rpt (ho_match_mp_tac alloca_suffix_bind_floor >>
+       simp[alloca_suffix_alloc_buffer, alloca_suffix_emit_op, alloca_suffix_emit_void] >>
+       rpt strip_tac) >>
+  simp[alloca_suffix_alloc_buffer, alloca_suffix_emit_op, alloca_suffix_emit_void]
 QED
 
 Theorem alloca_suffix_multi_exprs_floor[local]:
@@ -2630,6 +2634,16 @@ Proof
        simp[alloca_suffix_emit_inst])
 QED
 
+Theorem alloca_suffix_shift[local]:
+  k <= a.cs_next_var ==>
+  alloca_suffix k a (SND (compile_shift v n signed signed_amount a))
+Proof
+  strip_tac >> Cases_on `signed_amount` >> Cases_on `signed` >>
+  simp[builtinMathTheory.compile_shift_def, alloca_suffix_emit_op] >>
+  rpt (rpt strip_tac >> simp[] >> irule alloca_suffix_bind_floor >>
+       simp[alloca_suffix_emit_op, alloca_suffix_select])
+QED
+
 Theorem alloca_suffix_builtin_body[local]:
   (!ce ty e a. k <= a.cs_next_var ==>
     alloca_suffix k a (SND (cfn ce ty e a))) ==>
@@ -2660,7 +2674,7 @@ Proof
             alloca_suffix_slice_calldata, alloca_suffix_blockhash,
             alloca_suffix_blobhash, alloca_suffix_addmod,
             alloca_suffix_mulmod, alloca_suffix_ceil, alloca_suffix_floor,
-            alloca_suffix_pow_mod256, alloca_suffix_ecrecover,
+            alloca_suffix_pow_mod256, alloca_suffix_shift, alloca_suffix_ecrecover,
             alloca_suffix_ecadd_points, alloca_suffix_ecmul_point,
             alloca_suffix_uint2str, alloca_suffix_bool_chain_ops,
             pairTheory.FORALL_PROD] >> rpt strip_tac) >>
@@ -2995,5 +3009,17 @@ Theorem store_bytestring_alloca_ids:
 Proof
   `alloca_suffix sa.cs_next_var sa (SND (compile_store_bytestring src dst sa))` by
     simp[alloca_suffix_store_bytestring] >>
+  fs[alloca_suffix_def, EVERY_MEM, frag_ids_def] >> metis_tac[]
+QED
+
+Theorem store_memory_typed_alloca_ids:
+  ci_mono sa (SND (compile_store_memory_typed ce dst dt src st sa)) /\
+  EVERY (\i. i.inst_opcode = ALLOCA ==>
+    i.inst_id < (SND (compile_store_memory_typed ce dst dt src st sa)).cs_next_id)
+    (added_insts sa (SND (compile_store_memory_typed ce dst dt src st sa)))
+Proof
+  `alloca_suffix sa.cs_next_var sa
+     (SND (compile_store_memory_typed ce dst dt src st sa))` by
+    simp[alloca_suffix_store_memory_typed] >>
   fs[alloca_suffix_def, EVERY_MEM, frag_ids_def] >> metis_tac[]
 QED

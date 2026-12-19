@@ -118,12 +118,12 @@ Theorem get_origins_copy_region:
 Proof
   ho_match_mp_tac get_origins_ind >> rpt conj_tac
   >- (rpt strip_tac >> qexists_tac `{}` >>
-      simp[get_origins_def, copy_region_empty])
+      simp[get_origins_set_eqs, copy_region_empty])
   >- (rpt strip_tac >> gvs[] >>
       Cases_on `dfg_lookup (dfg_build_function fn) v` >> gvs[]
       >- (first_x_assum (qspec_then `fn` mp_tac) >> simp[] >>
           disch_then (qx_choose_then `region` strip_assume_tac) >>
-          qexists_tac `region` >> once_rewrite_tac[get_origins_def] >> simp[] >>
+          qexists_tac `region` >> once_rewrite_tac[get_origins_set_eqs] >> simp[] >>
           conj_tac >- (irule copy_region_weaken >>
             qexists_tac `get_origins_list (dfg_build_function fn) V vars UNION
                          visited_copy_outputs fn V` >> simp[SUBSET_DEF]) >>
@@ -134,7 +134,7 @@ Proof
       disch_then (qx_choose_then `A` (CONJUNCTS_THEN assume_tac)) >>
       first_x_assum (qspec_then `fn` mp_tac) >> simp[] >>
       disch_then (qx_choose_then `B` strip_assume_tac) >>
-      qexists_tac `A UNION B` >> once_rewrite_tac[get_origins_def] >> simp[] >>
+      qexists_tac `A UNION B` >> once_rewrite_tac[get_origins_set_eqs] >> simp[] >>
       conj_tac >- (irule copy_region_weaken >>
         qexists_tac `(get_origins (dfg_build_function fn) V src UNION
                         visited_copy_outputs fn V) UNION
@@ -152,17 +152,17 @@ Resume get_origins_copy_region[instruction]:
   Cases_on `i.inst_opcode = PHI`
   >- (Cases_on `i.inst_id IN V`
       >- (qexists_tac `{}` >>
-          once_rewrite_tac[get_origins_def] >>
+          once_rewrite_tac[get_origins_set_eqs] >>
           simp[copy_region_empty, visited_copy_outputs_def] >>
           metis_tac[MEM]) >>
       Cases_on `CARD (get_origins_list (dfg_build_function fn)
                   (i.inst_id INSERT V) (phi_var_operands i.inst_operands)) > 1`
-      >- (qexists_tac `{}` >> once_rewrite_tac[get_origins_def] >>
+      >- (qexists_tac `{}` >> once_rewrite_tac[get_origins_set_eqs] >>
           simp[copy_region_empty]) >>
       gvs[] >> first_x_assum (qspec_then `fn` mp_tac) >> simp[] >>
       disch_then (qx_choose_then `region` (CONJUNCTS_THEN assume_tac)) >>
       qexists_tac `v INSERT region` >>
-      once_rewrite_tac[get_origins_def] >> simp[] >>
+      once_rewrite_tac[get_origins_set_eqs] >> simp[] >>
       irule copy_region_absorb >>
       conj_tac >- (qexists_tac `i` >> simp[] >>
                    gvs[SUBSET_DEF] >> metis_tac[]) >>
@@ -170,15 +170,15 @@ Resume get_origins_copy_region[instruction]:
       gvs[SUBSET_DEF] >> metis_tac[]) >>
   Cases_on `i.inst_opcode = ASSIGN`
   >- (Cases_on `i.inst_id IN V`
-      >- (qexists_tac `{}` >> once_rewrite_tac[get_origins_def] >>
+      >- (qexists_tac `{}` >> once_rewrite_tac[get_origins_set_eqs] >>
           simp[copy_region_empty, visited_copy_outputs_def] >>
           metis_tac[MEM]) >>
       Cases_on `assign_var_operand i`
-      >- (qexists_tac `{}` >> once_rewrite_tac[get_origins_def] >>
+      >- (qexists_tac `{}` >> once_rewrite_tac[get_origins_set_eqs] >>
           simp[copy_region_empty]) >>
       rename1 `assign_var_operand i = SOME u` >>
       Cases_on `dfg_lookup (dfg_build_function fn) u`
-      >- (qexists_tac `{v}` >> once_rewrite_tac[get_origins_def] >> simp[] >>
+      >- (qexists_tac `{v}` >> once_rewrite_tac[get_origins_set_eqs] >> simp[] >>
           simp[copy_region_def] >> qexists_tac `i` >> simp[]) >>
       rename1 `dfg_lookup _ u = SOME src` >>
       drule dfg_build_function_lookup_correct >> strip_tac >>
@@ -186,13 +186,13 @@ Resume get_origins_copy_region[instruction]:
       disch_then (qspec_then `fn` mp_tac) >> simp[] >>
       disch_then (qx_choose_then `region` (CONJUNCTS_THEN assume_tac)) >>
       qexists_tac `v INSERT region` >>
-      once_rewrite_tac[get_origins_def] >> simp[] >>
+      once_rewrite_tac[get_origins_set_eqs] >> simp[] >>
       irule copy_region_absorb >>
       conj_tac >- (qexists_tac `i` >> simp[] >>
                    gvs[SUBSET_DEF] >> metis_tac[]) >>
       irule copy_region_weaken >> goal_assum (drule_at Any) >>
       gvs[SUBSET_DEF] >> metis_tac[]) >>
-  qexists_tac `{}` >> once_rewrite_tac[get_origins_def] >>
+  qexists_tac `{}` >> once_rewrite_tac[get_origins_set_eqs] >>
   simp[copy_region_empty]
 QED
 
@@ -383,8 +383,8 @@ Proof
     metis_tac[phi_single_origin_boundary] >>
   `phi_var_operands inst.inst_operands <> []` by
     (strip_tac >>
-     fs[compute_origins_def, Once (cj 3 get_origins_def)] >>
-     gvs[cj 1 get_origins_def]) >>
+     fs[compute_origins_def, Once (cj 3 get_origins_set_eqs)] >>
+     gvs[cj 1 get_origins_set_eqs]) >>
   `phi_pairs inst.inst_operands <> []` by
     metis_tac[phi_var_operands_pairs, listTheory.MAP] >>
   `?p v. MEM (p,v) (phi_pairs inst.inst_operands)` by

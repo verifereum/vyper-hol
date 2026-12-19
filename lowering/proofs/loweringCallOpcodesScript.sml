@@ -93,12 +93,18 @@ Proof
       (state_insts (SND (lower_value cfn ce ety e st)))` by
     (rpt gen_tac >> strip_tac >> ho_match_mp_tac every_state_insts_lower_value >>
      simp[UNDISCH opcode_every_unwrap_value]) >>
+  `!addr value gas st. EVERY (\i. P i.inst_opcode) (state_insts st) ==>
+     EVERY (\i. P i.inst_opcode) (state_insts (SND (compile_send addr value gas st)))` by
+    (rpt gen_tac >> simp[compile_send_def, comp_bind_def] >> strip_tac >>
+     rpt (pairarg_tac >> gvs[]) >>
+     `P CALL /\ P ASSERT` by simp[] >>
+     metis_tac[UNDISCH opcode_every_alloc_buffer, opcode_every_emit_op,
+               opcode_every_emit_void, SND]) >>
   simp[compile_call_def] >> rpt strip_tac >>
   rpt (FIRST [pairarg_tac >> gvs[], IF_CASES_TAC >> gvs[],
     BasicProvers.FULL_CASE_TAC >> gvs[]]) >>
-  `P INVALID /\ P CALL /\ P ASSERT` by simp[] >>
-  metis_tac[opcode_every_emit_op, opcode_every_emit_void, opcode_every_emit_inst, SND]
-
+  `P INVALID` by simp[] >>
+  metis_tac[opcode_every_emit_inst, SND]
 QED
 
 Theorem opcode_every_raw_revert_data[local]:

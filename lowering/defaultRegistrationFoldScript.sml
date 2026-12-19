@@ -27,11 +27,12 @@ Proof
   Cases_on `var_location_memory_size x` >> simp[]
   >- (strip_tac >> qexistsl [`ce`,`st`] >>
       simp[compile_register_positional_args_def, comp_return_def]) >>
-  simp[comp_bind_def, comp_ignore_bind_def, comp_return_def] >>
-  rpt (pairarg_tac >> gvs[]) >> strip_tac >>
-  qexistsl [`ce with ce_vars updated_by (\m. m |+ (name,PtrVar buf.buf_operand x'))`,`cs''`] >>
-  simp[compile_register_positional_args_def, comp_bind_def,
-       comp_ignore_bind_def, comp_return_def]
+  simp[comp_bind_def] >>
+  pairarg_tac >> fs[] >>
+  strip_tac >>
+  rename1 `compile_register_abi_arg _ _ _ _ _ _ _ _ _ _ _ = (ce1, st1)` >>
+  qexistsl_tac [`ce1`, `st1`] >>
+  simp[compile_register_positional_args_def, comp_bind_def, comp_return_def]
 QED
 
 Theorem default_registration_joint_fold:

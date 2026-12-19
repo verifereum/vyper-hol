@@ -200,8 +200,9 @@ Proof
       pairarg_tac >> simp[] >> strip_tac >>
       drule emit_void_terminated >> simp[is_terminator_def]) >>
   Cases_on `dty = sty`
-  >- (simp[] >> metis_tac[compile_copy_memory_open]) >>
-  Cases_on `tuple_memory_layout_eq dty sty`
+  >- (gvs[same_memory_layout_def, punnable_reflexive] >>
+      metis_tac[compile_copy_memory_open]) >>
+  Cases_on `same_memory_layout cenv sty dty`
   >- (simp[] >> metis_tac[compile_copy_memory_open]) >>
   simp[] >> metis_tac[compile_store_memory_typed_open]
 QED

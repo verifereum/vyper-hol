@@ -202,6 +202,30 @@ Proof
   simp[]) >> call_invalid_tac
 QED
 
+Theorem runtime_sym_compile_send[local]:
+  EVERY runtime_sym_inst (state_insts s) /\
+  ~is_label_operand addr /\ ~is_label_operand amount /\
+  ~is_label_operand gas /\ compile_send addr amount gas s = (u,s') ==>
+  EVERY runtime_sym_inst (state_insts s')
+Proof
+  Cases_on `compile_alloc_buffer 0 s` >>
+  rename1 `compile_alloc_buffer 0 s = (args_buf,after_args)` >>
+  Cases_on `compile_alloc_buffer 0 after_args` >>
+  rename1 `compile_alloc_buffer 0 after_args = (ret_buf,after_ret)` >>
+  simp[compile_send_def, comp_bind_def] >> pairarg_tac >> simp[] >>
+  strip_tac >> gvs[] >>
+  qpat_assum `compile_alloc_buffer 0 s = _`
+    (mp_then Any mp_tac runtime_sym_alloc_buffer) >>
+  simp[] >> strip_tac >>
+  qpat_assum `compile_alloc_buffer 0 after_args = _`
+    (mp_then Any mp_tac runtime_sym_alloc_buffer) >>
+  simp[] >> strip_tac >>
+  qpat_assum `emit_op CALL _ _ = _` (mp_then Any mp_tac runtime_sym_emit_op) >>
+  simp[is_label_operand_def] >> strip_tac >>
+  qpat_assum `emit_void ASSERT _ _ = _` (mp_then Any mp_tac runtime_sym_emit_void) >>
+  simp[]
+QED
+
 Theorem runtime_sym_call_send:
   runtime_sym_lower_value_clause tops ==>
   !cfn ce rt ty has_gas es default s v s'.
@@ -238,13 +262,13 @@ Proof
   TRY (namedCases_on `gas_args` ["", "gas rest"]) >>
   TRY (Cases_on `rest`) >> simp[NoAsms, compile_call_def] >>
   TRY call_invalid_tac >>
-  ntac 4 (pairarg_tac >> simp[]) >>
+  ntac 3 (pairarg_tac >> simp[]) >>
   TRY (pairarg_tac >> simp[]) >> strip_tac >> gvs[] >>
   simp[runtime_sym_value_def, is_label_operand_def] >>
   lower_argument_tac `lower_value _ _ _ addr _ = _` >>
   lower_argument_tac `lower_value _ _ _ amount _ = _` >>
   TRY (lower_argument_tac `lower_value _ _ _ gas _ = _`) >>
-  qpat_assum `emit_op _ _ _ = _` (mp_then Any mp_tac runtime_sym_emit_op) >>
-  simp[is_label_operand_def] >> strip_tac >>
-  qpat_assum `emit_void _ _ _ = _` (mp_then Any mp_tac runtime_sym_emit_void) >> simp[]
+  qpat_assum `compile_send _ _ _ _ = _`
+    (mp_then Any mp_tac runtime_sym_compile_send) >>
+  simp[is_label_operand_def]
 QED

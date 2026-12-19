@@ -257,10 +257,10 @@ Definition compile_abi_encode_child_def:
         (* Pinned Vyper pre-zeros the final payload word, then copies only the
            length word and live data.  The copy overwrites the meaningful
            prefix while leaving the trailing ABI padding zeroed. *)
-        ceil_arg <- emit_op ADD [Lit 31w; len_op];
+        ceil_arg <- emit_op ADD [len_op; Lit 31w];
         last_word_offset <- emit_op AND
-          [Lit 0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFE0w;
-           ceil_arg];
+          [ceil_arg;
+           Lit 0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFE0w];
         last_word_ptr <- emit_op ADD [dst; last_word_offset];
         emit_void MSTORE [last_word_ptr; Lit 0w];
         copy_len <- emit_op ADD [Lit 32w; len_op];

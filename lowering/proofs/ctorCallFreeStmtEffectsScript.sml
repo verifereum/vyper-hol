@@ -115,14 +115,17 @@ Proof
   drule (UNDISCH outcomes_free_revert_with_custom_error) >> disch_then assume_tac >>
   rpt gen_tac >> Cases_on `ar` >>
   simp[supported_stmt_expr_exists_def, supported_assert_exists_def] >> strip_tac >>
-  simp[Once compile_stmt_def, opcode_every_emit_inst] >>
+  simp[Once compile_stmt_def, compile_empty_revert_def, opcode_every_emit_inst] >>
   rpt (FIRST [ho_match_mp_tac every_state_insts_bind >> conj_tac,
     ho_match_mp_tac every_state_insts_ignore_bind >> conj_tac,
     gen_tac, CHANGED_TAC (simp[every_state_insts_return,
       every_state_insts_fresh_label, every_state_insts_new_block,
-      opcode_every_emit_inst, (c7 [outcomes_free_alloc_buffer, outcomes_free_unwrap_value] outcomes_free_compile_revert_with_reason)]) ,
+      opcode_every_emit_inst,
+      (b7 outcomes_free_alloc_buffer),
+      (c7 [outcomes_free_alloc_buffer, outcomes_free_unwrap_value] outcomes_free_compile_revert_with_reason)]) ,
     qid_spec_tac `st` >> ho_match_mp_tac every_state_insts_lower_value >>
-      simp[(b7 outcomes_free_unwrap_value)]]) >> metis_tac[]
+      simp[(b7 outcomes_free_unwrap_value)]]) >>
+  metis_tac[]
 QED
 
 Theorem opcode_every_stmt_assert:
@@ -182,11 +185,11 @@ Proof
   drule (UNDISCH outcomes_free_revert_with_custom_error) >> disch_then assume_tac >>
   rpt gen_tac >> Cases_on `rr` >>
   simp[supported_stmt_expr_exists_def, supported_raise_exists_def] >> strip_tac >>
-  simp[Once compile_stmt_def, opcode_every_emit_inst] >>
+  simp[Once compile_stmt_def, compile_empty_revert_def, opcode_every_emit_inst] >>
   rpt (FIRST [ho_match_mp_tac every_state_insts_bind >> conj_tac,
     ho_match_mp_tac every_state_insts_ignore_bind >> conj_tac,
     gen_tac, CHANGED_TAC (simp[every_state_insts_return,
-      opcode_every_emit_inst, (c7 [outcomes_free_alloc_buffer, outcomes_free_unwrap_value] outcomes_free_compile_revert_with_reason)])]) >> metis_tac[]
+      opcode_every_emit_inst, (b7 outcomes_free_alloc_buffer), (c7 [outcomes_free_alloc_buffer, outcomes_free_unwrap_value] outcomes_free_compile_revert_with_reason)])]) >> metis_tac[]
 QED
 
 Theorem opcode_every_stmt_raise:

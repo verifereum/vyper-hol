@@ -3,7 +3,7 @@ Theory concretizeAnalysisCoverage
 Ancestors concretizeAnalysisBaseModel concretizeAnalysisScan singleWriterScan
   concretizeAnalysisSupport concretizeAnalysisBoundary concretizeMemLocDefs
   basePtrDefs basePtrProofs ptrDiscipline venomWf venomInst list pred_set
-  finite_map relation arithmetic mem2varProofs
+  finite_map relation arithmetic mem2varProofs fmpRestoreCheck
 
 Theorem bp_descriptor_stream_member:
   !is d. MEM d (bp_descriptor_stream is) <=>
@@ -14,9 +14,9 @@ Proof
 QED
 
 Theorem bp_descriptor_out:
-  bp_descriptor i = SOME d ==> inst_output i = SOME (sw_out d)
+  bp_descriptor i = SOME d ==> bp_inst_output i = SOME (sw_out d)
 Proof
-  Cases_on `inst_output i` >> simp[bp_descriptor_def] >>
+  Cases_on `bp_inst_output i` >> simp[bp_descriptor_def] >>
   Cases_on `i.inst_opcode` >> simp[bp_descriptor_def] >>
   simp[AllCaseEqs()] >> rpt strip_tac >> gvs[sw_out_def]
 QED
@@ -27,12 +27,11 @@ Theorem bp_descriptor_stream_consistent:
 Proof
   simp[sw_consistent_def, bp_descriptor_stream_member] >> rpt strip_tac >>
   `i = i'` suffices_by (strip_tac >> gvs[]) >>
-  `inst_output i = SOME (sw_out d)` by metis_tac[bp_descriptor_out] >>
-  `inst_output i' = SOME (sw_out d)` by metis_tac[bp_descriptor_out] >>
+  `bp_inst_output i = SOME (sw_out d)` by metis_tac[bp_descriptor_out] >>
+  `bp_inst_output i' = SOME (sw_out d)` by metis_tac[bp_descriptor_out] >>
   irule ssa_alloca_output_unique >>
-  conj_tac
-  >- (qexists `fn` >> gvs[EVERY_MEM]) >>
-  qexists `sw_out d` >> gvs[inst_output_def, AllCaseEqs()]
+  conj_tac >- (qexists `fn` >> gvs[EVERY_MEM]) >>
+  qexists `sw_out d` >> metis_tac[bp_inst_output_member]
 QED
 
 Theorem bp_scan_descriptor_consistent:
@@ -43,7 +42,7 @@ Proof
 QED
 
 Theorem bp_unconditional_descriptor_refines:
-  !n r. fn_ptr_ok P fn /\ ssa_form fn /\
+  !n r. fn_ptr_ok P fn /\ pre_fmp_syntax_ok fn /\ ssa_form fn /\
     bp_supported (fn_pv P fn) r /\
     sw_admissible (bp_descriptor_stream (bp_scan_insts fn order)) (bp_bases r) ==>
     bp_bases (bp_unconditional_passes n fn order r) =
@@ -69,7 +68,7 @@ Proof
 QED
 
 Theorem bp_iterate_descriptor_rounds:
-  fn_ptr_ok P fn /\ ssa_form fn ==>
+  fn_ptr_ok P fn /\ pre_fmp_syntax_ok fn /\ ssa_form fn ==>
   bp_bases (bp_iterate_fuel n fn order FEMPTY) =
   sw_rounds (bp_descriptor_stream (bp_scan_insts fn order)) n
 Proof
@@ -95,7 +94,7 @@ Proof
 QED
 
 Theorem bp_local_base_coverage:
-  fn_ptr_ok P fn /\ ssa_form fn /\
+  fn_ptr_ok P fn /\ pre_fmp_syntax_ok fn /\ ssa_form fn /\
   sw_seed (bp_descriptor_stream (bp_scan_insts fn order)) a x /\
   RTC (sw_edge (bp_descriptor_stream (bp_scan_insts fn order))) x v /\
   CARD (IMAGE sw_out (set (bp_descriptor_stream (bp_scan_insts fn order)))) <= n ==>
@@ -120,19 +119,19 @@ Theorem bp_descriptor_writer_bound:
   LENGTH (fn_insts fn)
 Proof
   `IMAGE sw_out (set (bp_descriptor_stream (bp_scan_insts fn order))) SUBSET
-   IMAGE (\i. THE (inst_output i)) (set (fn_insts fn))` by
+   IMAGE (\i. THE (bp_inst_output i)) (set (fn_insts fn))` by
     (simp[SUBSET_DEF, IN_IMAGE, bp_descriptor_stream_member] >> rpt strip_tac >>
      qexists `i` >> drule bp_descriptor_out >>
      simp[] >> metis_tac[bp_scan_insts_member]) >>
   irule arithmeticTheory.LE_TRANS >>
-  qexists `CARD (IMAGE (\i. THE (inst_output i)) (set (fn_insts fn)))` >>
+  qexists `CARD (IMAGE (\i. THE (bp_inst_output i)) (set (fn_insts fn)))` >>
   conj_tac >- (irule CARD_SUBSET >> simp[]) >>
   irule arithmeticTheory.LE_TRANS >> qexists `CARD (set (fn_insts fn))` >>
   simp[CARD_IMAGE_LE, CARD_LIST_TO_SET]
 QED
 
 Theorem bp_production_local_base_coverage:
-  fn_ptr_ok P fn /\ ssa_form fn /\
+  fn_ptr_ok P fn /\ pre_fmp_syntax_ok fn /\ ssa_form fn /\
   sw_seed (bp_descriptor_stream (bp_scan_insts fn order)) a x /\
   RTC (sw_edge (bp_descriptor_stream (bp_scan_insts fn order))) x v ==>
   a IN bp_bases (bp_iterate_fuel (concretize_memloc_fuel fn) fn order FEMPTY) v
@@ -146,7 +145,7 @@ Proof
 QED
 
 Theorem bp_analyze_production_local_base_coverage:
-  fn_ptr_ok P fn /\ ssa_form fn /\
+  fn_ptr_ok P fn /\ pre_fmp_syntax_ok fn /\ ssa_form fn /\
   sw_seed (bp_descriptor_stream (bp_scan_insts fn cfg.cfg_dfs_pre)) a x /\
   RTC (sw_edge (bp_descriptor_stream (bp_scan_insts fn cfg.cfg_dfs_pre))) x v ==>
   a IN bp_bases (bp_analyze_fuel (concretize_memloc_fuel fn) cfg fn) v
@@ -156,7 +155,7 @@ QED
 
 Theorem bp_local_base_path_coverage:
   !k x v. NRC (sw_edge (bp_descriptor_stream (bp_scan_insts fn order))) k x v ==>
-  fn_ptr_ok P fn /\ ssa_form fn /\
+  fn_ptr_ok P fn /\ pre_fmp_syntax_ok fn /\ ssa_form fn /\
   sw_seed (bp_descriptor_stream (bp_scan_insts fn order)) a x ==>
   a IN bp_bases (bp_iterate_fuel (SUC k) fn order FEMPTY) v
 Proof

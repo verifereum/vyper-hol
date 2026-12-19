@@ -256,7 +256,6 @@ Theorem mm_local_zero_function_correct:
     (EL index fn0.fn_blocks) = (bb',supply') /\
   fn' = fn0 with fn_blocks := LUPDATE bb' index fn0.fn_blocks /\
   fn_entry_state fn0 s /\ LENGTH s.vs_call_ctx.cc_calldata < dimword (:256) /\
-  eom < dimword (:256) /\
   EVERY (\((p,d,id),f,i,t). p = [] ==> mm_mem_ok L eom ctx f i t)
     (trace_function fuel ctx fn0 s) /\
   ~(?err. run_function fuel ctx fn0 s = Error err) ==>
@@ -397,7 +396,6 @@ Theorem mm_local_mode_function_correct:
   fn = fn0 with fn_blocks := LUPDATE bb index fn0.fn_blocks /\
   fn' = fn0 with fn_blocks := LUPDATE bb' index fn0.fn_blocks /\
   fn_entry_state fn s /\ LENGTH s.vs_call_ctx.cc_calldata < dimword (:256) /\
-  eom < dimword (:256) /\
   EVERY (\((p,d,id),f,i,t). p = [] ==> mm_mem_ok L eom ctx f i t)
     (trace_function fuel ctx fn s) /\
   ~(?err. run_function fuel ctx fn s = Error err) ==>

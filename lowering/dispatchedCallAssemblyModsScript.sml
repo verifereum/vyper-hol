@@ -3,7 +3,7 @@ Theory dispatchedCallAssemblyMods
 Ancestors
   dispatchedValuePrefix dispatchedSelectionMods dispatchedRejectCodeMods
   dispatchedRejectCertificateMods e2eModsDefs entryRejectCode sourceUnitExecutionMods
-  sourceValueRejection linkedRuntimeValueRejection
+  sourceValueRejection linkedRuntimeValueRejection linkedLinearSelectedCode
   vyperContext vyperInterpreter vyperState
 
 Theorem dispatched_call_correct_with_readings_mods:
@@ -41,6 +41,7 @@ Proof
   CONV_TAC Unwind.UNWIND_FORALL_CONV >> BETA_TAC >>
   disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
   Cases_on `classify_functions_unit mods exps` >> PairCases_on `r` >>
+  rename1 `classify_functions_unit mods exps = (exts,_,_,_,_)` >>
   qpat_x_assum `~EXISTS _ (FST _)` (assume_tac o REWRITE_RULE [pairTheory.FST]) >>
   drule_all (SIMP_RULE pure_ss [LET_THM] linked_dispatched_binding_route) >>
   disch_then (CONJUNCTS_THEN2 (qx_choose_then `env` assume_tac) assume_tac) >>
@@ -73,7 +74,12 @@ Proof
       qpat_assum `!os gobs. call_external_trace _ _ _ _ = _`
         (qspec_then `vs.vs_outcomes` assume_tac) >>
       irule linked_installed_reject_certificate >>
-      fs[] >> qexistsl_tac [`checked`,`de`,`ds`,`fl`,`mc`,`opened`,`selectors`] >> simp[]) >>
+      fs[] >>
+      qexistsl_tac [`checked`, `de`, `ds`, `fallback_open`, `fl`, `mc`, `mid`,
+        `opened`, `MAP (set_external_package_target rpolicy.rpol_target o
+          package_external_fn_unit mods T (K global_nonreentrant_slot)) exts`,
+        `selectors`] >>
+      simp[linked_linear_selector_coverage] >> first_assum ACCEPT_TAC) >>
   strip_tac >> qx_gen_tac `tail` >>
   qpat_x_assum `!os gobs. call_external_trace _ _ _ _ = _`
     (qspecl_then [`vs.vs_outcomes`, `gas_explicit [] vs.vs_gas_readings ++ tail`] assume_tac) >>

@@ -8,6 +8,7 @@ Theorem concretize_write_demand_activation_disjoint_headroom_static:
     (o1_walk_view rpolicy 2) C C' /\ o1_ctx_shape C /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   callee_first names C.ctx_functions /\ ctx_inst_ids_distinct C /\ (o1_initial_state_ok vs0 /\ vs0.vs_fmp = vs0.vs_initial_fmp /\ code_layout_valid vs0) /\
+  EVERY pre_fmp_syntax_ok C.ctx_functions /\
   EVERY ssa_form C.ctx_functions /\ EVERY fn_defs_reach_uses C.ctx_functions /\
   layout_cut_safe D lo ncut vs0 C q /\ EVERY all_reachable C.ctx_functions /\
   joint_trace vs0 C q0 es qs q /\ activation_depth q0 = 0 /\

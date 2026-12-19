@@ -17,7 +17,7 @@ Proof
 QED
 
 Theorem ptr_production_selected_read_seed:
-  fn_ptr_ok P fn /\ ssa_form fn /\ EVERY inst_wf (fn_insts fn) /\
+  fn_ptr_ok P fn /\ pre_fmp_syntax_ok fn /\ ssa_form fn /\ EVERY inst_wf (fn_insts fn) /\
   wf_function fn /\ all_reachable fn /\ MEM inst (fn_insts fn) /\
   MEM (Var v) inst.inst_operands /\
   (inst_read_op inst = SOME (Var v) \/ inst.inst_opcode = INVOKE) /\
@@ -48,7 +48,7 @@ Definition ptr_activation_read_seed_def:
 End
 
 Theorem ptr_activation_selected_read_seed:
-  ptr_activation_ready dyn P site f /\
+  pre_fmp_syntax_ok f.cf_fn /\ ptr_activation_ready dyn P site f /\
   MEM (Var v) f.cf_inst.inst_operands /\
   (inst_read_op f.cf_inst = SOME (Var v) \/ f.cf_inst.inst_opcode = INVOKE) /\
   FLOOKUP f.cf_prov v = SOME site ==>
@@ -69,6 +69,7 @@ QED
 Theorem ptr_ancestry_selected_read_seed:
   !stk f v.
   ptr_call_ancestry f.cf_params stk /\ ptr_activation_ready dyn P site f /\
+  pre_fmp_syntax_ok f.cf_fn /\ EVERY (\f. pre_fmp_syntax_ok f.cf_fn) stk /\
   EVERY (ptr_activation_ready dyn P site) stk /\
   MEM (Var v) f.cf_inst.inst_operands /\
   (inst_read_op f.cf_inst = SOME (Var v) \/ f.cf_inst.inst_opcode = INVOKE) /\
@@ -91,18 +92,21 @@ Proof
     metis_tac[ptr_call_ancestry_import] >>
   `ptr_call_ancestry h.cf_params stk /\ h.cf_inst.inst_opcode = INVOKE` by
     fs[ptr_call_ancestry_def] >>
-  qpat_x_assum `EVERY _ (h::stk)` mp_tac >>
-  simp[listTheory.EVERY_DEF] >> strip_tac >>
-  first_x_assum (qspecl_then [`h`,`w`] mp_tac) >> simp[] >> strip_tac
-  >- (TRY disj2_tac >> TRY disj1_tac >> qexistsl [`0`,`w`] >> simp[])
-  >- (TRY disj2_tac >> TRY disj1_tac >> qexistsl [`SUC n`,`w'`] >> simp[]) >>
-  gvs[]
+  fs[listTheory.EVERY_DEF] >>
+  first_x_assum (qspecl_then [`h`,`w`] mp_tac) >> simp[] >> strip_tac >>
+  disj2_tac >>
+  FIRST [
+    qpat_x_assum `ptr_activation_read_seed mems site h` assume_tac >>
+    qexistsl [`0`,`w`] >> simp[listTheory.EL],
+    qpat_x_assum `n < LENGTH stk` assume_tac >>
+    qexistsl [`SUC n`,`w'`] >> simp[listTheory.EL]
+  ]
 QED
 
 Theorem ptr_frame_selected_read_seed:
   frame_reachable vs0 ctx stk PG G tn fn inst s /\
   ptr_discipline lo ctx vs0 /\
-  EVERY wf_function ctx.ctx_functions /\
+  EVERY pre_fmp_syntax_ok ctx.ctx_functions /\ EVERY wf_function ctx.ctx_functions /\
   EVERY all_reachable ctx.ctx_functions /\
   EVERY ssa_form ctx.ctx_functions /\
   EVERY (fn_ptr_ok P) ctx.ctx_functions /\

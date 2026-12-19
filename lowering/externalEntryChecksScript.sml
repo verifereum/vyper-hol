@@ -8,7 +8,8 @@ Ancestors
   e2eDefs supportedProgram vyperLoweringCorrect rawReturnHeader
   entryChecksProps moduleLoweringProps entryDispatchProps supportedNames
   abiDecoderCounters context supportedDecls supportedExprForms
-  supportedStmts
+  groupedEntryCounters actualDecoderPackaging loweringPackageInsts venomExecProps
+  supportedStmts sorting alist
   vyperTypeSelectedEntrySoundness vyperTypeSystem
   vyperInterpreter vyperState vyperContext
   venomState venomExecSemantics venomWf
@@ -77,18 +78,10 @@ Theorem compile_register_positional_args_vars_mono:
   !args cenv offset.
     abi_decoder_vars_mono (compile_register_positional_args cenv args offset)
 Proof
-  Induct >> simp[compile_register_positional_args_def,
-                 abi_decoder_vars_mono_return] >>
-  gen_tac >> PairCases_on `h` >> rpt gen_tac >>
-  simp[compile_register_positional_args_def] >>
-  Cases_on `FLOOKUP cenv.ce_vars h0` >> simp[] >>
-  Cases_on `var_location_memory_size x` >> simp[] >>
-  ho_match_mp_tac abi_decoder_vars_mono_bind >> conj_tac
-  >- simp[abi_decoder_vars_mono_abi_alloc_buffer] >>
-  gen_tac >> ho_match_mp_tac abi_decoder_vars_mono_bind >> conj_tac
-  >- simp[abi_decoder_vars_mono_return] >>
-  gen_tac >> ho_match_mp_tac abi_decoder_vars_mono_ignore_bind >>
-  simp[compile_decode_args_vars_mono]
+  simp[abi_decoder_vars_mono_def] >>
+  rpt gen_tac >>
+  mp_tac (Q.SPECL [`args`,`cenv`,`offset`,`st`] compile_register_positional_args_ci_mono) >>
+  simp[ci_mono_def]
 QED
 
 Theorem compile_register_positional_args_next_var:
@@ -209,7 +202,8 @@ Proof
   Induct >> simp[MEM] >>
   gen_tac >> PairCases_on `h` >> rpt gen_tac >> strip_tac >>
   qpat_x_assum `compile_external_fn_bodies _ _ = _` mp_tac >>
-  simp_tac std_ss [compile_external_fn_bodies_def, comp_ignore_bind_def,
+  simp_tac std_ss [compile_external_fn_bodies_def, compile_external_fn_body_def, pairTheory.UNCURRY,
+       comp_ignore_bind_def,
                    comp_bind_def] >>
   Cases_on `new_block h0 sd` >>
   rename1 `new_block h0 sd = (old,s1)` >> simp[] >>
@@ -231,7 +225,8 @@ Proof
     (rev_drule compile_external_function_body_next_var >> simp[]) >>
   qexistsl_tac [`(h0,h1,h2,h3,h4,h5,h6,h7,h8,h9,h10)::pre`,
                  `post`, `sa`, `st`, `st'`, `sb`] >>
-  simp[compile_external_fn_bodies_def, comp_ignore_bind_def, comp_bind_def] >>
+  simp[compile_external_fn_bodies_def, compile_external_fn_body_def, pairTheory.UNCURRY,
+       comp_ignore_bind_def, comp_bind_def] >>
   decide_tac
 QED
 
@@ -350,57 +345,6 @@ Proof
   rewrite_tac[loweringShapeDefsTheory.shape_step_def] >>
   disch_then drule_all >>
   simp[loweringShapeDefsTheory.shape_extends_def]
-QED
-
-Theorem run_lowering_entry_function:
-  !selectors external_fns internal_fns fallback_fn rpolicy buckets metadata dense info unit.
-    run_lowering selectors external_fns internal_fns fallback_fn rpolicy
-      buckets metadata dense info "__entry" = SOME unit /\
-    EVERY (\(sel,lbl,z). isPREFIX "fn_" lbl) selectors /\
-    EVERY external_fn_shape_ok external_fns /\ fallback_shape_ok fallback_fn /\
-    EVERY internal_fn_shape_ok internal_fns /\
-    EVERY (\d. internal_label_ok (FST d)) (internal_fn_descriptors internal_fns) /\
-    ALL_DISTINCT (MAP FST (internal_fn_descriptors internal_fns)) ==>
-    ?se func.
-      (do fb <- fresh_label "fallback";
-          compile_selector_dispatch_linear (MAP (\(sel,lbl,z). (sel,lbl)) selectors) fb;
-          compile_external_fn_bodies external_fns;
-          new_block fb;
-          (case fallback_fn of
-             NONE => emit_inst REVERT [Lit 0w; Lit 0w] []
-           | SOME (ce,pay,nr,key,ut,iv,body,rt) =>
-               compile_fallback_body ce pay nr key ut iv body rt)
-       od) (initial_compile_state "__entry") = ((),se) /\
-      unit.cu_context.ctx_entry = SOME "__entry" /\
-      venomInst$lookup_function "__entry" unit.cu_context.ctx_functions = SOME func /\
-      func.fn_blocks = all_blocks se /\
-      func.fn_blocks <> [] /\ (HD func.fn_blocks).bb_label = "__entry"
-Proof
-  rpt gen_tac >> strip_tac >>
-  `lowering_policy_ok rpolicy` by
-    (qpat_x_assum `run_lowering _ _ _ _ _ _ _ _ _ _ = _` mp_tac >>
-     rw[vyperCompilerTheory.run_lowering_def]) >>
-  `rpolicy.rpol_frontend_dispatch = Linear` by
-    fs[vyperCompilerTheory.lowering_policy_ok_def] >>
-  Cases_on `compile_generate_runtime selectors external_fns internal_fns fallback_fn
-    Linear buckets metadata dense info (initial_compile_state "__entry")` >>
-  rename1 `_ = (u,sf)` >> Cases_on `u` >>
-  drule_all compile_generate_runtime_entry_shape >> strip_tac >>
-  `?fs. package_internal_blocks (internal_fn_descriptors internal_fns)
-     (entry_blocks ++ FLAT segs) = SOME (entry_blocks,fs)` by
-    (irule_at Any loweringShapePropsTheory.package_internal_blocks_segments >> simp[] >>
-     rewrite_tac[EVERY_MEM] >> rpt strip_tac >> BETA_TAC >>
-     irule loweringShapePropsTheory.internal_name_not_entry_label >>
-     gvs[EVERY_MEM]) >>
-  qexistsl_tac [`entry_st`, `mk_raw_function "__entry" entry_blocks`] >>
-  simp[] >>
-  qpat_x_assum `run_lowering _ _ _ _ _ _ _ _ _ _ = _` mp_tac >>
-  gvs[vyperCompilerTheory.run_lowering_def,
-      vyperCompilerTheory.extract_context_with_internals_def,
-      loweringShapeDefsTheory.all_blocks_def,
-      venomInstTheory.mk_venom_context_def, venomInstTheory.mk_raw_function_def,
-      venomInstTheory.lookup_function_def, FIND_thm] >>
-  strip_tac >> gvs[FIND_thm]
 QED
 
 Theorem external_checks_suffix_extends:
@@ -588,76 +532,66 @@ Theorem run_lowering_entry_function_labels:
     EVERY (\p. isPREFIX "fn_" (FST p)) external_fns /\
     EVERY (\d. internal_label_ok (FST d)) (internal_fn_descriptors internal_fns) ==>
     ?se func.
-      (do fb <- fresh_label "fallback";
-          compile_selector_dispatch_linear (MAP (\(sel,lbl,z). (sel,lbl)) selectors) fb;
-          compile_external_fn_bodies external_fns;
-          new_block fb;
-          (case fallback_fn of
-             NONE => emit_inst REVERT [Lit 0w; Lit 0w] []
-           | SOME (ce,pay,nr,key,ut,iv,fbody,rt) =>
-               compile_fallback_body ce pay nr key ut iv fbody rt)
-       od) (initial_compile_state "__entry") = ((),se) /\
+      compile_generate_runtime selectors external_fns [] fallback_fn Linear
+        buckets metadata dense info (initial_compile_state "__entry") = ((),se) /\
       unit.cu_context.ctx_entry = SOME "__entry" /\
       venomInst$lookup_function "__entry" unit.cu_context.ctx_functions = SOME func /\
-      func.fn_blocks = all_blocks se /\
+      func.fn_blocks = order_abi_encode_blocks (all_blocks se) /\
       func.fn_blocks <> [] /\ (HD func.fn_blocks).bb_label = "__entry"
 Proof
   rpt gen_tac >> strip_tac >>
-  `lowering_policy_ok rpolicy` by
-    (qpat_x_assum `run_lowering _ _ _ _ _ _ _ _ _ _ = _` mp_tac >>
-     rw[vyperCompilerTheory.run_lowering_def]) >>
   `rpolicy.rpol_frontend_dispatch = Linear` by
-    fs[vyperCompilerTheory.lowering_policy_ok_def] >>
-  qabbrev_tac `prefix =
-    do fb <- fresh_label "fallback";
-       compile_selector_dispatch_linear (MAP (\(sel,lbl,z). (sel,lbl)) selectors) fb;
-       compile_external_fn_bodies external_fns;
-       new_block fb;
-       (case fallback_fn of
-          NONE => emit_inst REVERT [Lit 0w; Lit 0w] []
-        | SOME (ce,pay,nr,key,ut,iv,fbody,rt) =>
-            compile_fallback_body ce pay nr key ut iv fbody rt)
-    od` >>
-  Cases_on `prefix (initial_compile_state "__entry")` >>
-  rename1 `_ = (u,se)` >> Cases_on `u` >>
-  Cases_on `compile_internal_fn_bodies internal_fns se` >>
+    fs[vyperCompilerTheory.run_lowering_def, vyperCompilerTheory.lowering_policy_ok_def,
+       AllCaseEqs()] >>
+  Cases_on `compile_generate_runtime selectors external_fns internal_fns fallback_fn
+    Linear buckets metadata dense info (initial_compile_state "__entry")` >>
   rename1 `_ = (u,sf)` >> Cases_on `u` >>
-  `compile_generate_runtime selectors external_fns internal_fns fallback_fn
-     Linear buckets metadata dense info (initial_compile_state "__entry") = ((),sf)` by
-    (`compile_generate_runtime selectors external_fns internal_fns fallback_fn
-        Linear buckets metadata dense info =
-      (do prefix; _ <- compile_internal_fn_bodies internal_fns; return () od)` by
-       simp[Abbr `prefix`, compile_generate_runtime_def,
-            comp_ignore_bind_def, comp_bind_assoc] >>
-     asm_rewrite_tac[] >>
-     simp[comp_ignore_bind_def, comp_bind_def, comp_return_def]) >>
-  `EVERY (\(sel,lbl). jump_label_ok lbl)
-     (MAP (\(sel,lbl,z). (sel,lbl)) selectors)` by
-    (gvs[EVERY_MAP, EVERY_MEM, FORALL_PROD,
-         loweringShapeDefsTheory.jump_label_ok_def] >> metis_tac[]) >>
-  `EVERY (\l. ~internal_label_ok l) (MAP (\bb. bb.bb_label) (all_blocks se)) /\
-   all_blocks se <> [] /\ (HD (all_blocks se)).bb_label = "__entry"` by
-    (qpat_assum `prefix _ = _` mp_tac >>
-     simp_tac std_ss [Abbr `prefix`] >> disch_tac >>
-     drule_at (Pat `_ _ = ((),_)`) runtime_entry_dispatch_code_labels >>
-     disch_then (qspec_then `mk_raw_function "__entry" (all_blocks se)` mp_tac) >>
-     simp[venomInstTheory.mk_raw_function_def] >> metis_tac[]) >>
+  drule runtime_external_internal_phase_split >> strip_tac >>
+  Cases_on `r` >>
+  drule_all compile_linear_runtime_entry_labels >> strip_tac >>
   qpat_x_assum `run_lowering _ _ _ _ _ _ _ _ _ _ = _` mp_tac >>
   simp[vyperCompilerTheory.run_lowering_def,
        vyperCompilerTheory.extract_context_with_internals_def,
        GSYM loweringShapeDefsTheory.all_blocks_def] >>
   strip_tac >> gvs[AllCaseEqs()] >>
-  `entry_blocks = all_blocks se` by
+  `entry_blocks = all_blocks entry_end` by
     (irule externalEntryShapeTheory.compile_internal_fn_bodies_entry_prefix >>
      goal_assum (drule_at Any) >> goal_assum (drule_at Any) >>
      Cases_on `internal_fns` >> simp[] >> PairCases_on `h` >>
      gvs[vyperCompilerTheory.internal_fn_descriptors_def, EVERY_MEM] >>
      qpat_x_assum `!d. _ ==> internal_label_ok (FST d)`
        (qspec_then `(h0,h3,h1.ce_returns_count)` mp_tac) >>
-     simp[] >> metis_tac[]) >>
-  qexists_tac `mk_raw_function "__entry" entry_blocks` >>
+     simp[MEM_MAP] >> metis_tac[]) >>
+  qexists_tac `mk_raw_function "__entry"
+    (order_abi_encode_blocks (all_blocks entry_end))` >>
   gvs[venomInstTheory.mk_venom_context_def, venomInstTheory.mk_raw_function_def,
-      venomInstTheory.lookup_function_def, FIND_thm]
+      venomInstTheory.lookup_function_def, FIND_thm, order_abi_encode_blocks_entry]
+QED
+
+Theorem run_lowering_entry_function:
+  !selectors external_fns internal_fns fallback_fn rpolicy buckets metadata dense info unit.
+    run_lowering selectors external_fns internal_fns fallback_fn rpolicy
+      buckets metadata dense info "__entry" = SOME unit /\
+    EVERY (\(sel,lbl,z). isPREFIX "fn_" lbl) selectors /\
+    EVERY external_fn_shape_ok external_fns /\ fallback_shape_ok fallback_fn /\
+    EVERY internal_fn_shape_ok internal_fns /\
+    EVERY (\d. internal_label_ok (FST d)) (internal_fn_descriptors internal_fns) /\
+    ALL_DISTINCT (MAP FST (internal_fn_descriptors internal_fns)) ==>
+    ?se func.
+      compile_generate_runtime selectors external_fns [] fallback_fn Linear
+        buckets metadata dense info (initial_compile_state "__entry") = ((),se) /\
+      unit.cu_context.ctx_entry = SOME "__entry" /\
+      venomInst$lookup_function "__entry" unit.cu_context.ctx_functions = SOME func /\
+      func.fn_blocks = order_abi_encode_blocks (all_blocks se) /\
+      func.fn_blocks <> [] /\ (HD func.fn_blocks).bb_label = "__entry"
+Proof
+  rpt gen_tac >> strip_tac >>
+  irule run_lowering_entry_function_labels >>
+  qpat_assum `run_lowering _ _ _ _ _ _ _ _ _ _ = _` (irule_at Any) >>
+  simp[EVERY_MEM] >> gen_tac >> strip_tac >>
+  qpat_x_assum `EVERY external_fn_shape_ok external_fns` mp_tac >>
+  simp_tac std_ss [EVERY_MEM] >> disch_then drule >>
+  PairCases_on `p` >> simp[loweringShapePropsTheory.external_fn_shape_ok_def]
 QED
 
 Theorem external_checks_code:
@@ -745,38 +679,79 @@ Proof
   qexistsl_tac [`st`, `st'`] >> simp[]
 QED
 
-Theorem run_lowering_entry_checks_code:
-  !selectors packages internal_fns fallback_fn rpolicy buckets metadata dense info unit
-   lbl ce args min_cds pay nr key ut iv fbody rt.
-    run_lowering selectors packages internal_fns fallback_fn rpolicy
-      buckets metadata dense info "__entry" = SOME unit /\
-    EVERY (\(sel,lbl,z). isPREFIX "fn_" lbl) selectors /\
-    EVERY external_fn_shape_ok packages /\ fallback_shape_ok fallback_fn /\
-    EVERY internal_fn_shape_ok internal_fns /\
-    EVERY (\d. internal_label_ok (FST d)) (internal_fn_descriptors internal_fns) /\
-    ALL_DISTINCT (MAP FST (internal_fn_descriptors internal_fns)) /\
-    ALL_DISTINCT (MAP FST packages) /\
-    MEM (lbl,ce,args,min_cds,pay,nr,key,ut,iv,fbody,rt) packages ==>
-    ?func fb sa sd st st'.
-      unit.cu_context.ctx_entry = SOME "__entry" /\
-      venomInst$lookup_function "__entry" unit.cu_context.ctx_functions = SOME func /\
-      func.fn_blocks <> [] /\ (HD func.fn_blocks).bb_label = "__entry" /\
-      fresh_label "fallback" (initial_compile_state "__entry") = (fb,sa) /\
-      compile_selector_dispatch_linear (MAP (\(sel,lbl,z). (sel,lbl)) selectors)
-        fb sa = ((),sd) /\ fn_has_code sa sd func /\
-      compile_entry_checks min_cds pay st = ((),st') /\ fn_has_code st st' func /\
-      st.cs_current_bb = lbl /\ st.cs_current_insts = [] /\
-      sd.cs_next_var <= st.cs_next_var
+Theorem linear_fn_checks_entry_occurrence[local]:
+  !sels mid packages lbl ce args mincd pay nr key ut iv fbody rt a b.
+    ALOOKUP packages lbl = SOME (ce,args,mincd,pay,nr,key,ut,iv,fbody,rt) /\
+    MEM lbl (MAP SND sels) /\
+    compile_linear_fn_checks mid sels packages a = ((),b) ==>
+    ?st st'. compile_entry_checks mincd pay st = ((),st') /\
+      ci_mono a st /\ cs_extends st' b /\
+      st.cs_current_bb = lbl /\ st.cs_current_insts = []
 Proof
-  rpt gen_tac >> strip_tac >>
-  drule_all run_lowering_entry_function >> strip_tac >>
-  `EVERY (\(sel,lbl). jump_label_ok lbl)
-     (MAP (\(sel,lbl,z). (sel,lbl)) selectors)` by
-    (gvs[EVERY_MAP, EVERY_MEM, pairTheory.FORALL_PROD,
-         loweringShapeDefsTheory.jump_label_ok_def] >> metis_tac[]) >>
-  drule_all runtime_entry_dispatch_code >> strip_tac >>
-  drule_all external_checks_code >> strip_tac >>
-  qexistsl_tac [`func`, `fb`, `sa`, `sd`, `st`, `st'`] >> simp[]
+  Induct >- simp[] >>
+  gen_tac >> PairCases_on `h` >> rpt gen_tac >> strip_tac >>
+  Cases_on `h1 = lbl`
+  >- (gvs[] >>
+      qpat_x_assum `compile_linear_fn_checks _ (_::_) _ _ = _` mp_tac >>
+      simp[Once compile_linear_fn_checks_def, comp_ignore_bind_def, comp_bind_def] >>
+      rpt (pairarg_tac >> gvs[]) >> strip_tac >>
+      drule compile_selector_case_phases >> strip_tac >>
+      qpat_x_assum `compile_external_fn_body _ _ = _` mp_tac >>
+      simp[compile_external_fn_body_def, comp_ignore_bind_def, comp_bind_def] >>
+      rpt (pairarg_tac >> gvs[]) >> strip_tac >>
+      rename1 `new_block lbl pre = (_,st)` >>
+      rename1 `compile_entry_checks mincd pay st = (_,st')` >>
+      rename1 `compile_external_function_body _ _ _ _ _ _ _ _ st' = (_,fin)` >>
+      rename1 `compile_linear_fn_checks mid sels packages cut = ((),b)` >>
+      `cs_extends st' fin` by
+        metis_tac[compile_external_function_body_ci_mono, pairTheory.SND, ci_mono_def] >>
+      `cs_extends cut b` by
+        (qspecl_then [`sels`, `packages`, `mid`, `K T`] mp_tac
+           compile_linear_fn_checks_labels >> simp[] >>
+         disch_then (qspec_then `cut` mp_tac) >> simp[]) >>
+      `st.cs_current_bb = lbl /\ st.cs_current_insts = []` by
+        (qpat_x_assum `new_block lbl _ = _` mp_tac >> simp[new_block_def] >>
+         strip_tac >> gvs[]) >>
+      qexistsl_tac [`st`, `st'`] >> simp[oneTheory.one] >>
+      metis_tac[cs_extends_trans, ci_mono_def]) >>
+  Cases_on `ALOOKUP packages h1`
+  >- (qpat_x_assum `compile_linear_fn_checks _ (_::_) _ _ = _` mp_tac >>
+      simp[Once compile_linear_fn_checks_def, comp_bind_def, comp_ignore_bind_def,
+           comp_return_def] >>
+      strip_tac >> first_x_assum drule >>
+      disch_then (qspecl_then [`mid`, `a`, `b`] mp_tac) >> fs[]) >>
+  qpat_x_assum `compile_linear_fn_checks _ (_::_) _ _ = _` mp_tac >>
+  simp[Once compile_linear_fn_checks_def, comp_ignore_bind_def, comp_bind_def] >>
+  rpt (pairarg_tac >> gvs[]) >> strip_tac >> fs[oneTheory.one] >>
+  rename1 `compile_selector_case mid h0 h1 (compile_external_fn_body pkg) a = ((),cut)` >>
+  drule compile_selector_case_phases >> strip_tac >>
+  `ci_mono a cut` by
+    metis_tac[compile_external_fn_body_ci_mono, pairTheory.SND, ci_mono_trans] >>
+  first_x_assum drule >>
+  disch_then (qspecl_then [`mid`, `cut`, `b`] mp_tac) >> fs[] >> strip_tac >>
+  qexistsl_tac [`st`, `st'`] >> simp[] >> metis_tac[ci_mono_trans]
+QED
+
+Theorem ordered_entry_fragment_code[local]:
+  cs_extends a b /\ cs_extends b se /\
+  func.fn_blocks = order_abi_encode_blocks (all_blocks se) /\
+  ALL_DISTINCT (fn_labels func) ==> fn_has_code a b func
+Proof
+  strip_tac >>
+  `!bb. MEM bb (all_blocks se) ==> lookup_block bb.bb_label func.fn_blocks = SOME bb` by
+    (rpt strip_tac >> irule venomExecPropsTheory.MEM_lookup_block >>
+     fs[venomInstTheory.fn_labels_def, order_abi_encode_blocks_mem]) >>
+  qpat_assum `cs_extends b se` (strip_assume_tac o MATCH_MP cs_extends_block_stream_labels) >>
+  PURE_REWRITE_TAC [fn_has_code_def] >> conj_tac
+  >- (rpt strip_tac >>
+      qpat_assum `!bb. MEM bb (all_blocks se) ==> _` irule >>
+      simp[MEM_REVERSE] >>
+      metis_tac[emitted_blocks_def, rich_listTheory.MEM_TAKE]) >>
+  rename1 `isPREFIX b.cs_current_insts current.bb_instructions` >>
+  qexists_tac `current` >>
+  `MEM current (all_blocks se)` by simp[] >>
+  qpat_assum `!bb. MEM bb (all_blocks se) ==> _` (drule_then assume_tac) >>
+  metis_tac[]
 QED
 
 Theorem run_lowering_entry_checks_code_labels:
@@ -788,34 +763,83 @@ Theorem run_lowering_entry_checks_code_labels:
     EVERY (\p. isPREFIX "fn_" (FST p)) packages /\
     EVERY (\d. internal_label_ok (FST d)) (internal_fn_descriptors internal_fns) /\
     ALL_DISTINCT (MAP FST packages) /\
+    MEM lbl (MAP (FST o SND) selectors) /\
     MEM (lbl,ce,args,min_cds,pay,nr,key,ut,iv,fbody,rt) packages ==>
-    ?func fb sa sd st st'.
+    ?func fb sa mid sd sx st st'.
       unit.cu_context.ctx_entry = SOME "__entry" /\
       venomInst$lookup_function "__entry" unit.cu_context.ctx_functions = SOME func /\
       func.fn_blocks <> [] /\ (HD func.fn_blocks).bb_label = "__entry" /\
       fresh_label "fallback" (initial_compile_state "__entry") = (fb,sa) /\
-      compile_selector_dispatch_linear (MAP (\(sel,lbl,z). (sel,lbl)) selectors)
-        fb sa = ((),sd) /\ fn_has_code sa sd func /\
+      compile_linear_dispatch_prefix fb sa = (mid,sd) /\
+      compile_linear_fn_checks mid (MAP (\(sel,k,z). (sel,k)) selectors)
+        packages sd = ((),sx) /\ fn_has_code sa sx func /\
       compile_entry_checks min_cds pay st = ((),st') /\ fn_has_code st st' func /\
       st.cs_current_bb = lbl /\ st.cs_current_insts = [] /\
       sd.cs_next_var <= st.cs_next_var
 Proof
   rpt gen_tac >> strip_tac >>
   drule_all run_lowering_entry_function_labels >> strip_tac >>
-  `EVERY (\(sel,lbl). jump_label_ok lbl)
-     (MAP (\(sel,lbl,z). (sel,lbl)) selectors)` by
-    (gvs[EVERY_MAP, EVERY_MEM, pairTheory.FORALL_PROD,
-         loweringShapeDefsTheory.jump_label_ok_def] >> metis_tac[]) >>
-  drule_all runtime_entry_dispatch_code_labels >> strip_tac >>
-  `isPREFIX "fn_" lbl` by (gvs[EVERY_MEM] >> metis_tac[pairTheory.FST]) >>
-  `~isPREFIX "@" lbl` by (Cases_on `lbl` >> gvs[]) >>
-  `~MEM lbl (MAP (\bb. bb.bb_label) (all_blocks sd))` by
-    (simp[MEM_MAP] >> rpt strip_tac >>
-     `lbl IN bound_labels sd` by
-       (gvs[loweringShapeDefsTheory.all_blocks_def, bound_labels_def, MEM_MAP] >>
-        metis_tac[]) >> metis_tac[]) >>
-  drule_all external_checks_labels_code >> strip_tac >>
-  qexistsl_tac [`func`, `fb`, `sa`, `sd`, `st`, `st'`] >> simp[]
+  drule compile_linear_runtime_phases >> strip_tac >>
+  `ALOOKUP packages lbl = SOME (ce,args,min_cds,pay,nr,key,ut,iv,fbody,rt)` by
+    metis_tac[alistTheory.ALOOKUP_ALL_DISTINCT_MEM] >>
+  `MAP SND (MAP (\(sel,k,z). (sel,k)) selectors) = MAP (FST o SND) selectors` by
+    (simp[MAP_MAP_o] >> AP_THM_TAC >> AP_TERM_TAC >> simp[FUN_EQ_THM, FORALL_PROD]) >>
+  drule linear_fn_checks_entry_occurrence >>
+  disch_then (qspecl_then
+    [`MAP (\(sel,k,z). (sel,k)) selectors`, `mid`, `sd`, `sx`] mp_tac) >>
+  simp[] >> strip_tac >>
+  `cs_extends sd sx` by
+    (qspecl_then [`MAP (\(sel,k,z). (sel,k)) selectors`, `packages`, `mid`, `K T`]
+       mp_tac compile_linear_fn_checks_labels >>
+     simp[] >> disch_then (qspec_then `sd` mp_tac) >> simp[]) >>
+  `cs_extends st st'` by
+    metis_tac[compile_entry_checks_ci_mono, ci_mono_def, pairTheory.SND] >>
+  `lowering_context_ok unit.cu_context` by
+    (qpat_x_assum `run_lowering _ _ _ _ _ _ _ _ _ _ = _` mp_tac >>
+     simp[vyperCompilerTheory.run_lowering_def] >> pairarg_tac >> simp[AllCaseEqs()] >>
+     strip_tac >> gvs[]) >>
+  drule vyperCompilerTheory.lowering_context_ok_bridge >> strip_tac >>
+  `MEM func unit.cu_context.ctx_functions` by metis_tac[venomInstTheory.lookup_function_MEM] >>
+  `ALL_DISTINCT (fn_labels func)` by (fs[EVERY_MEM] >> metis_tac[]) >>
+  `cs_extends sa sx /\ cs_extends st' se` by metis_tac[cs_extends_trans] >>
+  `fn_has_code sa sx func /\ fn_has_code st st' func` by
+    metis_tac[ordered_entry_fragment_code] >>
+  qexistsl_tac [`st`, `st'`] >> fs[ci_mono_def]
+QED
+
+Theorem run_lowering_entry_checks_code:
+  !selectors packages internal_fns fallback_fn rpolicy buckets metadata dense info unit
+   lbl ce args min_cds pay nr key ut iv fbody rt.
+    run_lowering selectors packages internal_fns fallback_fn rpolicy
+      buckets metadata dense info "__entry" = SOME unit /\
+    EVERY (\(sel,lbl,z). isPREFIX "fn_" lbl) selectors /\
+    EVERY external_fn_shape_ok packages /\ fallback_shape_ok fallback_fn /\
+    EVERY internal_fn_shape_ok internal_fns /\
+    EVERY (\d. internal_label_ok (FST d)) (internal_fn_descriptors internal_fns) /\
+    ALL_DISTINCT (MAP FST (internal_fn_descriptors internal_fns)) /\
+    ALL_DISTINCT (MAP FST packages) /\
+    MEM lbl (MAP (FST o SND) selectors) /\
+    MEM (lbl,ce,args,min_cds,pay,nr,key,ut,iv,fbody,rt) packages ==>
+    ?func fb sa mid sd sx st st'.
+      unit.cu_context.ctx_entry = SOME "__entry" /\
+      venomInst$lookup_function "__entry" unit.cu_context.ctx_functions = SOME func /\
+      func.fn_blocks <> [] /\ (HD func.fn_blocks).bb_label = "__entry" /\
+      fresh_label "fallback" (initial_compile_state "__entry") = (fb,sa) /\
+      compile_linear_dispatch_prefix fb sa = (mid,sd) /\
+      compile_linear_fn_checks mid (MAP (\(sel,k,z). (sel,k)) selectors)
+        packages sd = ((),sx) /\ fn_has_code sa sx func /\
+      compile_entry_checks min_cds pay st = ((),st') /\ fn_has_code st st' func /\
+      st.cs_current_bb = lbl /\ st.cs_current_insts = [] /\
+      sd.cs_next_var <= st.cs_next_var
+Proof
+  rpt gen_tac >> strip_tac >>
+  irule run_lowering_entry_checks_code_labels >>
+  qpat_assum `run_lowering _ _ _ _ _ _ _ _ _ _ = _` (irule_at Any) >>
+  qpat_assum `MEM (_,_,_,_,_,_,_,_,_,_,_) packages` (irule_at Any) >>
+  simp[EVERY_MEM] >> gen_tac >> strip_tac >>
+  qpat_x_assum `EVERY external_fn_shape_ok packages` mp_tac >>
+  simp_tac std_ss [EVERY_MEM] >> disch_then drule >>
+  PairCases_on `p` >> simp[loweringShapePropsTheory.external_fn_shape_ok_def]
 QED
 
 Theorem raw_external_name_key[local]:
@@ -897,7 +921,8 @@ Theorem linear_dispatch_entry_no_phi:
 Proof
   rpt gen_tac >> strip_tac >>
   qpat_x_assum `compile_selector_dispatch_linear _ _ _ = _` mp_tac >>
-  simp[compile_selector_dispatch_linear_def, comp_bind_def, comp_ignore_bind_def] >>
+  simp[compile_selector_dispatch_linear_def, compile_linear_dispatch_prefix_def,
+       comp_bind_def, comp_ignore_bind_def] >>
   rpt (pairarg_tac >> fs[]) >> strip_tac >>
   rename1 `emit_inst JMP _ _ a9 = (_,sd)` >>
   rename1 `compile_selector_checks _ _ a8 = (_,a9)` >>
@@ -1004,4 +1029,60 @@ Proof
   rpt gen_tac >> strip_tac >>
   irule entry_context_continuation >> simp[] >>
   qexistsl_tac [`bb`, `fuel`, `tt`] >> gvs[Abbr `ss`]
+QED
+
+Theorem runtime_external_selector_labels:
+  MAP (FST o SND) (build_selectors tenv fs) =
+  MAP FST (MAP (set_external_package_target target o package_external_fn source_tops tr keys) fs) /\
+  MAP FST (MAP (set_external_package_target target o package_external_fn source_tops tr keys) fs) =
+  MAP (\(mut,nr,rr,name,args,ds,ret,b). "fn_" ++ name) fs
+Proof
+  Induct_on `fs` >- simp[build_selectors_def] >>
+  gen_tac >> PairCases_on `h` >>
+  simp[build_selectors_def, compute_selector_def, package_external_fn_def,
+       set_external_package_target_def]
+QED
+
+Theorem runtime_ordinary_package_labels_distinct:
+  run_lowering sels exts ints fb policy bc mb db info "__entry" = SOME unit /\
+  EVERY (\(sel,k,z). isPREFIX "fn_" k) sels /\
+  EVERY (\p. isPREFIX "fn_" (FST p)) exts /\
+  MAP (FST o SND) sels = MAP FST exts /\
+  EVERY (\d. internal_label_ok (FST d)) (internal_fn_descriptors ints) ==>
+  ALL_DISTINCT (MAP FST exts)
+Proof
+  strip_tac >> drule_all run_lowering_entry_function_labels >>
+  strip_tac >>
+  drule compile_linear_runtime_phases >> strip_tac >>
+  `MAP SND (MAP (\(sel,k,z). (sel,k)) sels) = MAP FST exts` by
+    (qpat_x_assum `MAP (FST o SND) sels = _` (fn th => rewrite_tac[GSYM th]) >>
+     simp[MAP_MAP_o] >> AP_THM_TAC >> AP_TERM_TAC >> simp[FUN_EQ_THM, FORALL_PROD]) >>
+  `EVERY (\p. IS_SOME (ALOOKUP exts (SND p))) (MAP (\(sel,k,z). (sel,k)) sels)` by
+    (simp[EVERY_MEM] >> rpt gen_tac >> strip_tac >>
+     `MEM (SND p) (MAP FST exts)` by metis_tac[MEM_MAP] >>
+     Cases_on `ALOOKUP exts (SND p)` >> fs[ALOOKUP_NONE]) >>
+  drule_all compile_linear_fn_checks_occurrences >>
+  strip_tac >>
+  `lowering_context_ok unit.cu_context` by
+    (qpat_x_assum `run_lowering _ _ _ _ _ _ _ _ _ _ = _` mp_tac >>
+     simp[vyperCompilerTheory.run_lowering_def] >> pairarg_tac >> simp[AllCaseEqs()] >>
+     strip_tac >> gvs[]) >>
+  drule vyperCompilerTheory.lowering_context_ok_bridge >> strip_tac >>
+  `MEM func unit.cu_context.ctx_functions` by metis_tac[lookup_function_MEM] >>
+  `ALL_DISTINCT (MAP (\bb. bb.bb_label) func.fn_blocks)` by
+    (fs[EVERY_MEM, venomInstTheory.fn_labels_def] >> metis_tac[]) >>
+  `ALL_DISTINCT (MAP (\bb. bb.bb_label) (all_blocks se))` by
+    (qsuff_tac `PERM (MAP (\bb. bb.bb_label) func.fn_blocks)
+                    (MAP (\bb. bb.bb_label) (all_blocks se))`
+     >- metis_tac[ALL_DISTINCT_PERM] >>
+     asm_rewrite_tac[] >> irule PERM_MAP >> simp[order_abi_encode_blocks_perm]) >>
+  `cs_extends sd sx` by
+    (qspecl_then [`MAP (\(sel,k,z). (sel,k)) sels`, `exts`, `mid`, `K T`]
+       mp_tac compile_linear_fn_checks_labels >>
+     simp[] >> disch_then (qspec_then `sd` mp_tac) >> simp[]) >>
+  `ALL_DISTINCT (added_labels sd sx)` by
+    (qpat_assum `cs_extends sx se` (mp_tac o MATCH_MP loweringShapeDefsTheory.block_labels_cs_extends) >>
+     qpat_assum `cs_extends sd sx` (mp_tac o MATCH_MP loweringShapeDefsTheory.block_labels_cs_extends) >>
+     rpt strip_tac >> gvs[ALL_DISTINCT_APPEND]) >>
+  metis_tac[rich_listTheory.sublist_ALL_DISTINCT]
 QED

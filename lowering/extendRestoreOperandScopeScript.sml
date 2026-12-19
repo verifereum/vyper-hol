@@ -1507,6 +1507,22 @@ Proof
   simp[compile_bytestring_hash_def] >> strip_tac >> avoid_emit_tac []
 QED
 
+Triviality emit_avoids_operand_select[simp]:
+  cond <> Var v /\ yes <> Var v /\ no <> Var v ==>
+  emit_avoids_operand v (\x. x <> Var v) (builtinSimple$compile_select cond yes no)
+Proof
+  simp[builtinSimpleTheory.compile_select_def] >> strip_tac >> avoid_emit_tac []
+QED
+
+Triviality emit_avoids_operand_shift:
+  value <> Var v /\ bits <> Var v ==>
+  emit_avoids_operand v (\x. x <> Var v) (compile_shift value bits signed signed_amount)
+Proof
+  Cases_on `signed_amount` >> Cases_on `signed` >>
+  simp[builtinMathTheory.compile_shift_def] >>
+  strip_tac >> avoid_emit_tac [avoid_bind emit_avoids_operand_select]
+QED
+
 val builtin_avoid_binds = map avoid_bind (List.concat (map avoid_rules
   [emit_avoids_operand_acc, emit_avoids_operand_neg, emit_avoids_operand_binop,
    emit_avoids_operand_unwrap, emit_avoids_operand_bytestring_src,
@@ -1518,7 +1534,7 @@ val builtin_avoid_binds = map avoid_bind (List.concat (map avoid_rules
    emit_avoids_operand_curve_builtins, emit_avoids_operand_slices,
    emit_avoids_operand_uint2str, emit_avoids_operand_list_membership,
    emit_avoids_operand_multi_exprs, emit_avoids_operand_var_membership,
-   emit_avoids_operand_bytestring_hash]));
+   emit_avoids_operand_bytestring_hash, emit_avoids_operand_shift]));
 
 fun avoid_state_cond (asl,w) =
   let val (st,body) = dest_abs (rand w)
@@ -1579,13 +1595,6 @@ Proof
     map avoid_bind [emit_avoids_operand_alloc_buffer, emit_avoids_operand_unwrap,
       emit_avoids_operand_store_memory, emit_avoids_operand_store_bytestring]) (asl,w)) >>
   fs[cenv_avoids_operand_def, vv_avoids_operand_def]
-QED
-
-Triviality emit_avoids_operand_select[simp]:
-  cond <> Var v /\ yes <> Var v /\ no <> Var v ==>
-  emit_avoids_operand v (\x. x <> Var v) (builtinSimple$compile_select cond yes no)
-Proof
-  simp[builtinSimpleTheory.compile_select_def] >> strip_tac >> avoid_emit_tac []
 QED
 
 Triviality emit_avoids_operand_external_return[simp]:
@@ -1855,6 +1864,14 @@ Proof
   Cases_on `opt` >> simp[]
 QED
 
+Triviality emit_avoids_operand_send:
+  addr <> Var v /\ value <> Var v /\ gas <> Var v ==>
+  emit_avoids_operand v (K T) (compile_send addr value gas)
+Proof
+  simp[builtinSystemTheory.compile_send_def] >> strip_tac >>
+  avoid_emit_tac [avoid_bind emit_avoids_operand_alloc_buffer]
+QED
+
 val call_avoid_binds = map avoid_bind (List.concat (map avoid_rules
   [emit_avoids_operand_intcall_buffer, emit_avoids_operand_intcall_args,
    emit_avoids_operand_multi, emit_avoids_operand_multi_exprs,
@@ -1862,6 +1879,7 @@ val call_avoid_binds = map avoid_bind (List.concat (map avoid_rules
    emit_avoids_operand_ext_gas, emit_avoids_operand_external_call,
    emit_avoids_operand_raw_call_buffers, emit_avoids_operand_raw_call_finish,
    emit_avoids_operand_raw_revert, emit_avoids_operand_selfdestruct,
+   emit_avoids_operand_send,
    emit_avoids_operand_create_call, emit_avoids_operand_alloc_buffer,
    emit_avoids_operand_store_results]));
 
@@ -2449,6 +2467,13 @@ Proof
     (qspecl_then [`id`,`n`] mp_tac) >> simp[]
 QED
 
+Theorem emit_avoids_operand_empty_revert[simp]:
+  emit_avoids_operand v (K T) compile_empty_revert
+Proof
+  simp[compile_empty_revert_def] >>
+  avoid_emit_tac [avoid_bind emit_avoids_operand_alloc_buffer]
+QED
+
 val stmt_avoid_binds = map avoid_bind (List.concat (map avoid_rules
   [cj 1 emit_avoids_operand_compile_expr, emit_avoids_operand_stmt_exprs,
    emit_avoids_operand_compile_value,
@@ -2460,6 +2485,7 @@ val stmt_avoid_binds = map avoid_bind (List.concat (map avoid_rules
    emit_avoids_operand_extend_array, emit_avoids_operand_dynarray_append,
    emit_avoids_operand_iter_elem_copy, emit_avoids_operand_store_memory,
    emit_avoids_operand_alloc_buffer, emit_avoids_operand_reason_message,
+   emit_avoids_operand_empty_revert,
    emit_avoids_operand_revert_reason, emit_avoids_operand_revert_error,
    emit_avoids_operand_unlock, emit_avoids_operand_internal_return_env,
    emit_avoids_operand_external_return_stmt, emit_avoids_operand_range_checks,
@@ -2625,27 +2651,16 @@ Proof
   avoid_emit_tac []
 QED
 
-Triviality emit_avoids_operand_decode_destination:
-  cenv_avoids_operand v ce /\ FLOOKUP ce.ce_vars id = SOME loc /\
-  var_location_decode_operand loc = SOME dst ==> dst <> Var v
+Triviality emit_avoids_operand_register_abi_arg:
+  cenv_avoids_operand v ce /\ hi <> Var v ==>
+  emit_avoids_operand v (cenv_avoids_operand v)
+    (compile_register_abi_arg ce name prim dyn info bytes off opc hi adj)
 Proof
-  Cases_on `loc` >> simp[var_location_decode_operand_def] >>
-  strip_tac >> gvs[] >>
-  metis_tac[cenv_avoids_operand_local_ptr]
-QED
-
-Triviality emit_avoids_operand_decode_args:
-  !args offset. cenv_avoids_operand v ce /\ hi <> Var v ==>
-    emit_avoids_operand v (K T) (compile_decode_args ce args offset opc hi base_adj)
-Proof
-  Induct >> simp[compile_decode_args_def] >>
-  qx_gen_tac `arg` >> PairCases_on `arg` >>
-  simp[compile_decode_args_def] >> rpt strip_tac >>
-  Cases_on `arg1` >> Cases_on `arg2` >> simp[] >>
-  rpt (CHANGED_TAC (BasicProvers.TOP_CASE_TAC >> simp[])) >> gvs[] >>
-  imp_res_tac emit_avoids_operand_decode_destination >>
-  avoid_emit_tac (map avoid_bind [cj 1 emit_avoids_operand_abi_decode,
-    emit_avoids_operand_abi_clamp, emit_avoids_operand_arg_ptr_guard])
+  simp[compile_register_abi_arg_def, LET_THM] >> strip_tac >>
+  avoid_emit_tac (map avoid_bind [emit_avoids_operand_alloc_buffer,
+    emit_avoids_operand_arg_ptr_guard, cj 1 emit_avoids_operand_abi_decode]) >>
+  fs[cenv_avoids_operand_def, FLOOKUP_UPDATE] >>
+  rpt gen_tac >> IF_CASES_TAC >> simp[]
 QED
 
 Theorem emit_avoids_operand_positional_args:
@@ -2657,16 +2672,7 @@ Proof
   qx_gen_tac `arg` >> PairCases_on `arg` >>
   simp[compile_register_positional_args_def] >> rpt strip_tac >>
   rpt (CHANGED_TAC (BasicProvers.TOP_CASE_TAC >> simp[])) >> gvs[] >>
-  irule (avoid_bind emit_avoids_operand_alloc_buffer) >>
-  simp[fragFuelTheory.comp_bind_return] >> rpt strip_tac >>
-  rename1 `var_location_memory_size _ = SOME bytes` >>
-  rename1 `buf.buf_operand <> Var v` >>
-  `cenv_avoids_operand v
-     (ce with ce_vars updated_by (\m. m |+ (arg0, PtrVar buf.buf_operand bytes)))` by
-    (fs[cenv_avoids_operand_def, FLOOKUP_UPDATE] >>
-     rpt gen_tac >> IF_CASES_TAC >> simp[]) >>
-  irule (Q.INST [`P` |-> `K T`] emit_avoids_operand_ignore) >>
-  simp[emit_avoids_operand_decode_args]
+  irule (avoid_bind emit_avoids_operand_register_abi_arg) >> simp[]
 QED
 
 Theorem emit_avoids_operand_guarded_body:
@@ -2743,4 +2749,111 @@ Theorem emit_avoids_operand_constructor_epilogue:
 Proof
   simp[compile_constructor_epilogue_def] >> strip_tac >>
   avoid_emit_tac [avoid_bind emit_avoids_operand_alloc_buffer] >> fs[]
+QED
+
+Theorem emit_avoids_operand_selector_case:
+  method <> Var v /\ emit_avoids_operand v (K T) action ==>
+  emit_avoids_operand v (K T) (compile_selector_case method sel lbl action)
+Proof
+  strip_tac >> simp[compile_selector_case_def] >>
+  irule (avoid_bind emit_avoids_operand_emit_op) >> simp[] >>
+  gen_tac >> strip_tac >> BETA_TAC >>
+  irule (avoid_bind emit_avoids_operand_fresh_label) >> simp[] >>
+  rpt strip_tac >>
+  rpt (irule (Q.INST [`P` |-> `K T`] emit_avoids_operand_ignore) >> simp[])
+QED
+
+Triviality emit_avoids_operand_create_kwargs:
+  !specs. emit_avoids_operand v (EVERY (\(_,ptr,_,_). ptr <> Var v))
+    (compile_create_kwarg_allocas ce specs)
+Proof
+  Induct >> simp[compile_create_kwarg_allocas_def] >>
+  gen_tac >> PairCases_on `h` >> simp[compile_create_kwarg_allocas_def] >>
+  avoid_emit_tac [avoid_bind emit_avoids_operand_alloc_buffer] >>
+  irule emit_avoids_operand_bind >>
+  qexists_tac `EVERY (\(_,ptr,_,_). ptr <> Var v)` >> simp[]
+QED
+
+Triviality emit_avoids_operand_init_kwargs:
+  !vars off n hi. cenv_avoids_operand v ce /\
+    EVERY (\(_,ptr,_,_). ptr <> Var v) vars ==>
+    emit_avoids_operand v (K T) (compile_init_kwargs ce vars off n hi)
+Proof
+  Induct >> simp[compile_init_kwargs_def] >>
+  gen_tac >> PairCases_on `h` >> simp[compile_init_kwargs_def, LET_THM] >>
+  rpt strip_tac >> IF_CASES_TAC >> simp[] >>
+  avoid_emit_tac (map avoid_bind [emit_avoids_operand_arg_ptr_guard,
+    cj 1 emit_avoids_operand_abi_decode,
+    emit_avoids_operand_store_bytestring, cj 1 emit_avoids_operand_typed_copy]) >>
+  simp[cj 1 emit_avoids_operand_compile_expr, cj 1 emit_avoids_operand_abi_decode,
+       cj 1 emit_avoids_operand_typed_copy] >>
+  irule emit_avoids_operand_bind >> qexists_tac `\op. op <> Var v` >>
+  simp[cj 1 emit_avoids_operand_compile_expr, emit_avoids_operand_lower_value] >>
+  rpt strip_tac >>
+  irule emit_avoids_operand_bind >> qexists_tac `K T : unit -> bool` >> simp[] >>
+  rpt IF_CASES_TAC >> simp[cj 1 emit_avoids_operand_typed_copy]
+QED
+
+Triviality emit_avoids_operand_group_entries:
+  !entries. method <> Var v /\ cenv_avoids_operand v common.ec_env /\
+    EVERY (\(_,ptr,_,_). ptr <> Var v) vars ==>
+    emit_avoids_operand v (K T) (compile_group_entries method entries common vars off)
+Proof
+  Induct >> simp[compile_group_entries_def] >>
+  gen_tac >> PairCases_on `h` >> simp[Once compile_group_entries_def] >>
+  rpt strip_tac >>
+  irule (Q.INST [`P` |-> `K T`] emit_avoids_operand_ignore) >> simp[] >>
+  irule emit_avoids_operand_selector_case >> simp[compile_entry_point_kwargs_def] >>
+  rpt (irule (Q.INST [`P` |-> `K T`] emit_avoids_operand_ignore) >>
+       simp[emit_avoids_operand_entry_checks, emit_avoids_operand_init_kwargs])
+QED
+
+Definition external_job_avoids_operand_def:
+  external_job_avoids_operand v job <=>
+    case job of
+      ExternalLegacyJob (k,ce,args,cds,pay,nr,key,tr,vw,ss,rt) =>
+        cenv_avoids_operand v ce
+    | ExternalCommonJob common vars =>
+        cenv_avoids_operand v (compile_register_kwarg_vars common.ec_env vars)
+End
+
+Triviality register_kwarg_vars_avoids_operand:
+  !vars ce. cenv_avoids_operand v ce /\
+    EVERY (\(_,ptr,_,_). ptr <> Var v) vars ==>
+    cenv_avoids_operand v (compile_register_kwarg_vars ce vars)
+Proof
+  Induct >> simp[compile_register_kwarg_vars_def] >>
+  qx_gen_tac `var` >> PairCases_on `var` >>
+  simp[compile_register_kwarg_vars_def] >> rpt strip_tac >>
+  first_x_assum irule >> simp[cenv_avoids_operand_def, FLOOKUP_UPDATE] >>
+  rw[] >> fs[cenv_avoids_operand_def]
+QED
+
+Theorem emit_avoids_operand_external_groups:
+  !groups. method <> Var v /\
+    EVERY (\g. case g of
+        ExternalSingle sel (lbl,ce,args,cds,pay,nr,key,tr,vw,ss,rt) =>
+          cenv_avoids_operand v ce
+      | ExternalDefaults common entries specs off =>
+          cenv_avoids_operand v common.ec_env) groups ==>
+    emit_avoids_operand v (EVERY (external_job_avoids_operand v))
+      (compile_external_groups method groups)
+Proof
+  Induct >> simp[compile_external_groups_def] >>
+  Cases >-
+    (rename1 `ExternalSingle sel pkg` >> PairCases_on `sel` >> PairCases_on `pkg` >>
+     simp[compile_external_groups_def, compile_external_fn_body_def] >> strip_tac >>
+     irule (Q.INST [`P` |-> `K T`] emit_avoids_operand_ignore) >> simp[] >>
+     irule emit_avoids_operand_selector_case >> simp[] >>
+     irule (Q.INST [`P` |-> `K T`] emit_avoids_operand_ignore) >>
+     simp[emit_avoids_operand_entry_checks, emit_avoids_operand_external_body]) >>
+  simp[compile_external_groups_def] >> rpt strip_tac >>
+  irule emit_avoids_operand_bind >>
+  qexists_tac `EVERY (\(_,ptr,_,_). ptr <> Var v)` >>
+  simp[emit_avoids_operand_create_kwargs] >> rpt strip_tac >>
+  irule (Q.INST [`P` |-> `K T`] emit_avoids_operand_ignore) >>
+  simp[emit_avoids_operand_group_entries] >>
+  irule emit_avoids_operand_bind >>
+  qexists_tac `EVERY (external_job_avoids_operand v)` >>
+  simp[external_job_avoids_operand_def, register_kwarg_vars_avoids_operand]
 QED

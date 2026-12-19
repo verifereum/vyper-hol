@@ -4,7 +4,7 @@
  * Results agree outside the PHI outputs "$le_phi_<id>" the pass adds,
  * with memory compared up to trailing zero bytes, under
  * copy_elision_function_correct's premises plus freshness of that prefix
- * and no MEMTOP in fn or the functions it can call.
+ * and no MEMTOP in fn or the functions it can call, and no DALLOCA or BUMP in fn.
  *)
 
 Theory loadElimCorrectness
@@ -21,6 +21,7 @@ Theorem load_elim_function_correct:
     wf_ssa fn /\
     EVERY (\v. ~isPREFIX "$le_phi_" v) (fn_all_vars fn) /\
     (!inst. MEM inst (fn_insts fn) ==> inst.inst_opcode <> MEMTOP) /\
+    (!inst. MEM inst (fn_insts fn) ==> inst.inst_opcode <> DALLOCA /\ inst.inst_opcode <> BUMP) /\
     EVERY (\f. !inst. MEM inst (fn_insts f) ==> inst.inst_opcode <> MEMTOP)
       ctx.ctx_functions /\
     s.vs_inst_idx = 0 /\

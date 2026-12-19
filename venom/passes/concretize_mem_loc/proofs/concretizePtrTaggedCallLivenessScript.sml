@@ -6,18 +6,20 @@ Ancestors concretizePtrTaggedCallOrigins concretizePtrTaggedOrigins
   concretizePtrCallSeparation concretizePtrChronologicalDemand
   concretizePtrOwnerPath concretizePtrHistoryCfg concretizePtrProductionCoverage
   concretizeAnalysisLivenessTransfer concretizeAnalysisScanCoverage concretizeMemLocDefs
-  ptrDiscipline venomWf venomInst list rich_list finite_map arithmetic
+  staticLayoutAllocatorProofs ptrDiscipline venomWf venomInst list rich_list finite_map arithmetic
 
 Theorem ptr_tagged_owner_singleton_liveset[local]:
   ptr_chrono_history vs C h a /\ d <= LENGTH a.po_stack /\
   (ptr_owner_view d a).cf_fn = fn /\ wf_function fn /\
   ptr_history_cfg_ok fn (cfg_analyze fn) /\
   ml_used_gen key
-    (bp_analyze_fuel (concretize_memloc_fuel fn) (cfg_analyze fn) fn)
+    (ml_static_ptrs (dfg_build_function fn)
+      (bp_analyze_fuel (concretize_memloc_fuel fn) (cfg_analyze fn) fn))
     (\nm. incr_ssort alloc_to (MAP FST (callee_mems_used observed_ctx nm)))
     (ptr_owner_view d a).cf_inst /\
   ml_read_gen key
-    (bp_analyze_fuel (concretize_memloc_fuel fn) (cfg_analyze fn) fn)
+    (ml_static_ptrs (dfg_build_function fn)
+      (bp_analyze_fuel (concretize_memloc_fuel fn) (cfg_analyze fn) fn))
     (\nm. incr_ssort alloc_to (MAP FST (callee_mems_used observed_ctx nm)))
     (ptr_owner_view d a).cf_inst ==>
   ?xs. FLOOKUP (context_mem_livesets (concretize_memloc_fuel fn) observed_ctx fn
@@ -32,8 +34,7 @@ Proof
   qpat_assum `EL (LENGTH h - 1) h = a`
     (fn th => once_rewrite_tac[GSYM th]) >>
   irule ptr_owner_context_liveset >>
-  simp[] >> reverse conj_tac
-  >- (goal_assum $ drule_at Any) >>
+  simp[] >> reverse conj_tac >- metis_tac[] >>
   qexistsl [`LENGTH h - 1`, `LENGTH h - 1`] >>
   simp[] >> rpt strip_tac >>
   `k = LENGTH h - 1` by decide_tac >> gvs[]
@@ -44,6 +45,7 @@ Theorem ptr_source_tagged_owner_call_liveset:
   n < LENGTH a.po_stack /\ EL (SUC n) tokens = owner /\
   FLOOKUP TG v = SOME (owner,aid) /\ fn = (EL n a.po_stack).cf_fn /\
   fn_ptr_ok P fn /\ ssa_form fn /\ wf_function fn /\ all_reachable fn /\
+  pre_fmp_syntax_ok fn /\ ~allocation_is_dynamic (dfg_build_function fn) (Allocation aid) /\
   fn_inst_wf fn /\ EVERY inst_wf (fn_insts fn) /\
   ptr_history_cfg_ok fn (cfg_analyze fn) ==>
   ?xs. FLOOKUP (context_mem_livesets (concretize_memloc_fuel fn) observed_ctx fn
@@ -77,6 +79,7 @@ Proof
     simp[ptr_owner_view_def] >>
   qpat_assum `ptr_owner_view _ a = _` (fn th => once_rewrite_tac[GSYM th]) >>
   irule ptr_tagged_owner_singleton_liveset >>
+  asm_simp_tac bool_ss [ml_static_ptrs_generators] >>
   simp[ml_used_gen_def, ml_read_gen_def] >> metis_tac[]
 QED
 
@@ -95,7 +98,7 @@ Theorem ptr_output_tagged_ancestor_destination_separation_static:
   addr = ((EL n stk).cf_state.vs_current_bb,(EL n stk).cf_state.vs_inst_idx) /\
   o1_walk_view rpolicy 2 C' fn observed /\
   ctx_fn_names observed.cu_context = ctx_fn_names C /\
-  fn.fn_eom = NONE /\ fn_ptr_ok P fn /\
+  fn.fn_eom = NONE /\ fn_ptr_ok P fn /\ pre_fmp_syntax_ok fn /\
   wf_function fn /\ ptr_history_cfg_ok fn (cfg_analyze fn) /\
   concretize_function_fuel_in_context (concretize_memloc_fuel fn)
     observed.cu_context reserved fn = SOME fn' /\
@@ -115,6 +118,8 @@ Proof
   strip_tac >>
   `n < LENGTH (EL t h).po_stack /\ fn = (EL n (EL t h).po_stack).cf_fn` by
     metis_tac[] >>
+  `~allocation_is_dynamic (dfg_build_function fn) (Allocation aid)` by
+    metis_tac[static_alloca_item_not_dynamic] >>
   drule_all ptr_source_tagged_owner_call_liveset >>
   disch_then (qspec_then `observed.cu_context` strip_assume_tac) >>
   irule ptr_output_suspended_descendant_separation_static >>
@@ -141,7 +146,7 @@ Theorem ptr_output_tagged_ancestor_destination_separation:
   addr = ((EL n stk).cf_state.vs_current_bb,(EL n stk).cf_state.vs_inst_idx) /\
   o1_walk_view rpolicy 2 C' fn observed /\
   ctx_fn_names observed.cu_context = ctx_fn_names C /\
-  fn.fn_eom = NONE /\ fn_ptr_ok P fn /\
+  fn.fn_eom = NONE /\ fn_ptr_ok P fn /\ pre_fmp_syntax_ok fn /\
   wf_function fn /\ ptr_history_cfg_ok fn (cfg_analyze fn) /\
   concretize_function_fuel_in_context (concretize_memloc_fuel fn)
     observed.cu_context reserved fn = SOME fn' /\

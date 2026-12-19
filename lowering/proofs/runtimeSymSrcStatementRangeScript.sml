@@ -96,6 +96,7 @@ Proof
   fs[supported_iterator_exists_def] >>
   qpat_assum `!e. _` (qspec_then `start_e` (drule_all o SRULE [])) >> strip_tac >>
   qpat_x_assum `!e. _` (qspec_then `end_e` (drule_all o SRULE [])) >> strip_tac >>
+  drule_all (SRULE [] runtime_sym_range_rounds) >> strip_tac >>
   drule_all runtime_sym_declare_local >> strip_tac >>
   drule_all runtime_sym_emit_local_alloca >> strip_tac >>
   imp_res_tac runtime_sym_fresh_label >> gvs[] >>
@@ -106,7 +107,6 @@ Proof
   qpat_assum `emit_inst ASSIGN [start_op] _ _ = _`
     (mp_then Any (qspec_then `0` mp_tac) runtime_sym_emit_inst) >>
   (impl_tac >- simp[runtime_sym_ordinary_inst]) >> strip_tac >>
-  drule_all (SRULE [] runtime_sym_range_rounds) >> strip_tac >>
   drule_at (Pos last) (SRULE [] runtime_sym_range_checks) >>
   (impl_tac >- simp[]) >> strip_tac >>
   qpat_assum `emit_op ADD [start_op; rounds] _ = _`

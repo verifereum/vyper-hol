@@ -46,7 +46,7 @@ Proof
   drule fmp_join_target_info_needs_iff >> strip_tac >> metis_tac[]
 QED
 
-Theorem call_frame_witness[local]:
+Theorem call_frame_witness:
   fmp_frame_rel sm fmp0 raw0 eb elo lo T fn fn' PG G tv s t /\
   wf_function fn /\ ALL_DISTINCT (fn_labels fn') /\
   active_inst fn inst s /\ active_inst fn' inst' t /\
@@ -114,7 +114,7 @@ QED
 
 (* Why: target ids are distinct, so the target INVOKE with the source's id
    is the one any witness of the lowering puts there. *)
-Theorem call_witness_target[local]:
+Theorem call_witness_target:
   fmp_stage_lowered infos ctx runner fn fn' /\ wf_function fn /\
   fn_inst_ids_distinct fn' /\ active_inst fn inst s /\
   inst.inst_opcode = INVOKE /\
@@ -174,7 +174,7 @@ Proof
   metis_tac[lookup_function_MEM]
 QED
 
-Theorem call_witness_decode[local]:
+Theorem call_witness_decode:
   fmp_stage_lowered infos ctx runner fn fn' /\ fn.fn_fmp_signature = NONE /\
   MEM inst (fn_insts fn) /\ inst.inst_opcode = INVOKE /\
   decode_invoke inst = SOME (nm,ops) /\
@@ -464,7 +464,7 @@ Proof
   simp[fmp_stage_roots_def]
 QED
 
-Theorem call_decode_decision[local]:
+Theorem call_decode_decision:
   decode_invoke inst = SOME (nm,ops ++ if p then [Var x] else []) /\
   decode_invoke inst = SOME (nm,ops ++ if q then [Var y] else []) ==>
   (p <=> q)
@@ -495,7 +495,7 @@ Proof
   gvs[] >> metis_tac[]
 QED
 
-Theorem call_consumes_runner[local]:
+Theorem call_consumes_runner:
   fmp_stage_lowered infos ctx runner fn fn' /\
   wf_function fn /\ all_reachable fn /\ active_inst fn inst s /\
   inst.inst_opcode = INVOKE /\ decode_invoke inst = SOME (nm,ops) /\

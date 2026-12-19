@@ -413,6 +413,7 @@ val suite_fixtures = [
     "c10_assign_empty_struct", "c11_annassign_empty_fixed_array",
     "c12_annassign_empty_bytes_ret", "c13_in_const_array_empty_elem",
     "c14_assign_const_alias_empty", "dec_from_memory2", "e70_noData_live_mem2",
+    "dflt_narrower_dynarray",
     "empty_dynarr_local", "empty_string_ret", "enc_in_assign",
     "long_bytes_literal", "long_string_literal", "method_id_lit",
     "p06_local_append_struct", "p15_local_append_bytes",
@@ -881,21 +882,6 @@ fun visit u c =
 val translated_sources_ty = let
   val result_ty = snd (dom_rng (type_of ``translate_annotated_ast``))
 in fst (pairSyntax.dest_prod (optionSyntax.dest_option result_ty)) end;
-val has_rejected_expr_tm = let
-  val decode = cv_typeLib.to_term_for translated_sources_ty
-in
-  ``\sources. EXISTS (\(_, tops). EXISTS (\top.
-      case top of
-      | FunctionDecl _ _ _ _ _ _ defaults _ stmts =>
-          supported_exprs_exists ($= rejected_expr) defaults \/
-          supported_stmts_expr_exists ($= rejected_expr) stmts
-      | VariableDecl _ (Constant e gb) _ _ _ =>
-          supported_expr_exists ($= rejected_expr) e \/
-          (case gb of
-             SOME g => supported_expr_exists ($= rejected_expr) g
-           | NONE => F)
-      | _ => F) tops) (^decode sources)``
-end;
 val annotate_slots_tm = let
   val c = ``annotate_sources_slots``
   val sources_ty = fst (dom_rng (snd (dom_rng (type_of c))))
@@ -931,7 +917,6 @@ val entries = [
   ("compile", ``compile_vyper_o1 (K SOME)``),
   ("compile_asm_opt", ``compile_vyper_o1 asm_opt_finalizer``),
   ("compile_sparse", ``compile_vyper_dispatch_for_testing Sparse``),
-  ("has_rejected_expr", has_rejected_expr_tm),
   ("annotate_sources_slots", annotate_slots_tm),
   ("compile_mods", compile_mods_tm ``K SOME : assembly_finalizer``),
   ("compile_mods_asm_opt", compile_mods_tm ``asm_opt_finalizer``),

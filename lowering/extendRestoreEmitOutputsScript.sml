@@ -637,7 +637,7 @@ Proof
   pure_rewrite_tac[compile_call_def] >>
   explicit_emit_outputs [extend_emit_create_call, extend_emit_internal_call_args,
     extend_emit_ext_positional, extend_emit_ext_keywords, extend_emit_multi_exprs,
-    extend_emit_lower_value]
+    extend_emit_lower_value, builtinSystemTheory.compile_send_def]
 QED
 
 Theorem extend_emit_hashing[local,simp]:
@@ -771,6 +771,13 @@ Proof
   pure_rewrite_tac[compile_type_builtin_dispatch_body_def] >>
   explicit_emit_outputs [compile_abi_encode_args_def, builtinAbiTheory.lower_abi_encode_def,
     extend_emit_ext_positional, extend_emit_lower_value]
+QED
+
+Theorem extend_emit_shift[local,simp]:
+  extend_copy_outputs reserved (compile_shift value bits signed signed_amount)
+Proof
+  Cases_on `signed_amount` >> Cases_on `signed` >>
+  simp[builtinMathTheory.compile_shift_def] >> chain_emit_outputs []
 QED
 
 Theorem extend_emit_builtin[local]:

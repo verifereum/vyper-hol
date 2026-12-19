@@ -23,11 +23,7 @@
  *
  * Divergences from Python:
  *   - allocation uses inst_id (num) instead of instruction object
- *   - var_to_mem is (string, ptr set) fmap (string keys, not IRVariable)
- *   - only the PHI result is unioned with its recorded set and normalised
- *     (_add_possible_ptrs). ALLOCA/ADD/SUB/ASSIGN results already hold at
- *     most one pointer per allocation, and their pointer sets only grow
- *     because they are computed from operands whose sets only grow.
+ *   - var_to_mem is (string, ptr list) fmap (string keys, not IRVariable)
  *   - get_write_location / get_read_location take bp_result as explicit arg
  *)
 
@@ -46,12 +42,25 @@ End
 (* ===== Pointer Operations ===== *)
 
 (* Offset a pointer by a given amount.
- * If either offset is unknown, result offset is unknown. *)
+ * Exact when the sum fits in a word, unknown otherwise. *)
 Definition offset_by_def:
   offset_by (Ptr alloc (SOME base)) (SOME n) =
-    Ptr alloc (SOME (base + n)) ∧
+    (if base + n < 2 ** 256 then Ptr alloc (SOME (base + n))
+     else Ptr alloc NONE) ∧
   offset_by (Ptr alloc _) _ = Ptr alloc NONE
 End
+
+Theorem offset_by_dimword:
+  (offset_by (Ptr alloc (SOME k)) (SOME n) =
+     if k + n < dimword (:256) then Ptr alloc (SOME (k + n))
+     else Ptr alloc NONE) /\
+  offset_by (Ptr alloc (SOME k)) NONE = Ptr alloc NONE /\
+  offset_by (Ptr alloc NONE) delta = Ptr alloc NONE
+Proof
+  `dimword (:256) = 2 ** 256` by
+    REWRITE_TAC [wordsTheory.dimword_def, fcpLib.INDEX_CONV ``dimindex (:256)``] >>
+  asm_rewrite_tac[offset_by_def]
+QED
 
 (* Subtract from a pointer's offset.
  * Matches Python offset_by(-delta) for SUB instructions.
@@ -91,6 +100,14 @@ Definition ptr_from_alloca_def:
   ptr_from_alloca inst = Ptr (Allocation (inst.inst_id)) (SOME 0)
 End
 
+(* Pinned memory_location.py:28–30 classifies DALLOCA and BUMP as dynamic. *)
+Definition allocation_is_dynamic_def:
+  allocation_is_dynamic dfg (Allocation aid) <=>
+    case dfg_get_inst_by_id dfg aid of
+      SOME inst => MEM inst.inst_opcode [DALLOCA; BUMP]
+    | NONE => F
+End
+
 (* ===== Analysis State ===== *)
 
 (* Map from variable name to set of possible base pointers *)
@@ -106,80 +123,87 @@ End
 
 (* ===== Transfer Function ===== *)
 
-(* Process a single instruction, updating the pointer map.
- * Returns (changed, new_result).
+(* Pinned base_ptr_analysis.py:153–155 roots the first BUMP output. *)
+Definition bp_inst_output_def:
+  bp_inst_output inst =
+    if inst.inst_opcode = BUMP then oHD inst.inst_outputs else inst_output inst
+End
+
+Theorem bp_inst_output_empty[simp]:
+  inst.inst_outputs = [] ==> bp_inst_output inst = NONE
+Proof
+  simp[bp_inst_output_def, venomInstTheory.inst_output_def, listTheory.oHD_def]
+QED
+
+Theorem bp_inst_output_non_bump[simp]:
+  inst.inst_opcode <> BUMP ==> bp_inst_output inst = inst_output inst
+Proof
+  simp[bp_inst_output_def]
+QED
+
+(* Join with the pointers already recorded for the output, which may have
+ * more than one writer. Matches Python _add_possible_ptrs. *)
+Definition bp_add_possible_ptrs_def:
+  bp_add_possible_ptrs (result : bp_result) out ptrs =
+    if ptrs = [] then (F, result)
+    else
+      let original = bp_get_ptrs result out in
+      let joined = bp_normalize (original ++ ptrs) in
+        if joined = original then (F, result)
+        else (T, result |+ (out, joined))
+End
+
+(* Process a single instruction, returning (changed, result).
  * Matches Python _handle_inst. *)
 Definition bp_handle_inst_def:
   bp_handle_inst (result : bp_result) inst =
-    case inst_output inst of
+    case bp_inst_output inst of
       NONE => (F, result)
     | SOME out =>
-        let original = bp_get_ptrs result out in
-        let new_result =
+        let ptrs =
           case inst.inst_opcode of
-            (* alloca: fresh allocation at offset 0 *)
-            ALLOCA => result |+ (out, [ptr_from_alloca inst])
-            (* add/sub: pointer arithmetic. Matches Python (c58034a22).
-             * HOL semantic order: [lhs; rhs].
-             * Python stack order: rhs, lhs = inst.operands.
-             * Exact offset when one side is pointer + other is literal.
-             * Unknown offset when both are vars but one is pointer.
-             * SUB: only lhs can be pointer (ptr - offset). *)
+            ALLOCA => [ptr_from_alloca inst]
+          | DALLOCA => [ptr_from_alloca inst]
+          | BUMP => [ptr_from_alloca inst]
+            (* HOL operands are in semantic order [lhs; rhs]. *)
           | ADD =>
               (case inst.inst_operands of
                  [Var lhs; Lit rhs] =>
-                   let ptrs = bp_get_ptrs result lhs in
-                   if ptrs ≠ [] then
-                     result |+ (out, MAP (λp. offset_by p (SOME (w2n rhs))) ptrs)
-                   else result
+                   MAP (λp. offset_by p (SOME (w2n rhs))) (bp_get_ptrs result lhs)
                | [Lit lhs; Var rhs] =>
-                   let ptrs = bp_get_ptrs result rhs in
-                   if ptrs ≠ [] then
-                     result |+ (out, MAP (λp. offset_by p (SOME (w2n lhs))) ptrs)
-                   else result
+                   MAP (λp. offset_by p (SOME (w2n lhs))) (bp_get_ptrs result rhs)
                | [Var lhs; Var rhs] =>
                    let p_lhs = bp_get_ptrs result lhs in
                    let p_rhs = bp_get_ptrs result rhs in
-                   if p_lhs ≠ [] ∧ p_rhs = [] then
-                     result |+ (out, MAP (λp. offset_by p NONE) p_lhs)
-                   else if p_lhs = [] ∧ p_rhs ≠ [] then
-                     result |+ (out, MAP (λp. offset_by p NONE) p_rhs)
-                   else result
-               | _ => result)
+                   if p_rhs = [] then MAP (λp. offset_by p NONE) p_lhs
+                   else if p_lhs = [] then MAP (λp. offset_by p NONE) p_rhs
+                   else []
+               | [Var lhs; Label _] =>
+                   MAP (λp. offset_by p NONE) (bp_get_ptrs result lhs)
+               | [Label _; Var rhs] =>
+                   MAP (λp. offset_by p NONE) (bp_get_ptrs result rhs)
+               | _ => [])
           | SUB =>
               (case inst.inst_operands of
                  [Var lhs; Lit rhs] =>
-                   let ptrs = bp_get_ptrs result lhs in
-                   if ptrs ≠ [] then
-                     result |+ (out, MAP (λp. sub_offset_by p (SOME (w2n rhs))) ptrs)
-                   else result
+                   MAP (λp. sub_offset_by p (SOME (w2n rhs))) (bp_get_ptrs result lhs)
                | [Var lhs; Var rhs] =>
-                   let p_lhs = bp_get_ptrs result lhs in
-                   let p_rhs = bp_get_ptrs result rhs in
-                   if p_lhs ≠ [] ∧ p_rhs = [] then
-                     result |+ (out, MAP (λp. offset_by p NONE) p_lhs)
-                   else result
-               | _ => result)
-            (* phi: union of the pointers of all operands and of the
-             * recorded set, normalised.  The analysis is a dataflow over
-             * the instruction list, so the PHI needs its own transfer even
-             * though eval_phis executes PHIs at block entry. *)
+                   if bp_get_ptrs result rhs = [] then
+                     MAP (λp. offset_by p NONE) (bp_get_ptrs result lhs)
+                   else []
+               | [Var lhs; Label _] =>
+                   MAP (λp. offset_by p NONE) (bp_get_ptrs result lhs)
+               | _ => [])
           | PHI =>
               let vars = MAP SND (phi_pairs inst.inst_operands) in
-              let all_ptrs = bp_normalize
-                    (original ++ FLAT (MAP (bp_get_ptrs result) vars)) in
-              if all_ptrs = [] then result
-              else result |+ (out, all_ptrs)
-            (* assign: propagate pointers from source variable *)
+              FLAT (MAP (bp_get_ptrs result) vars)
           | ASSIGN =>
               (case inst.inst_operands of
-                 [Var src] => result |+ (out, bp_get_ptrs result src)
-               | _ => result)
-            (* all other opcodes: don't update pointer info *)
-          | _ => result
+                 [Var src] => bp_get_ptrs result src
+               | _ => [])
+          | _ => []
         in
-        let new_ptrs = bp_get_ptrs new_result out in
-        (new_ptrs ≠ original, new_result)
+        bp_add_possible_ptrs result out ptrs
 End
 
 (* ===== Block-Level Processing ===== *)
@@ -200,7 +224,7 @@ End
  * Returns (changed, result).
  * A PHI operand that is not yet known on this pass contributes no
  * pointers; the next pass adds it.  The iteration terminates: each
- * variable maps to at most one pointer per allocation, a PHI's set only
+ * variable maps to at most one pointer per allocation, each set only
  * grows, and an offset can only change from SOME n to NONE. *)
 Definition bp_one_pass_aux_def:
   bp_one_pass_aux fn result [] = (F, result) ∧
@@ -230,8 +254,8 @@ End
 (* ===== Completeness Specification ===== *)
 
 (* v is derived from allocation a through the instructions satisfying P: an
- * ALLOCA output, pointer arithmetic with a literal, ADD/SUB with a variable
- * that has no pointers, a copy, or a PHI operand.  These are the edges
+ * allocation output, pointer arithmetic with a literal, label or untracked
+ * variable, a copy, or a PHI operand. These are the edges
  * _handle_inst follows; an ADD or SUB of two tracked variables gets no
  * pointers in Python either, so it derives nothing.  The side condition on
  * the other operand refers to the analysis result bp. *)
@@ -239,6 +263,14 @@ Inductive bp_derives:
 [~alloca:]
   (∀bp P inst out.
      P inst ∧ inst.inst_opcode = ALLOCA ∧ inst_output inst = SOME out ⇒
+     bp_derives bp P out (Allocation inst.inst_id))
+[~dalloca:]
+  (∀bp P inst out.
+     P inst ∧ inst.inst_opcode = DALLOCA ∧ inst_output inst = SOME out ⇒
+     bp_derives bp P out (Allocation inst.inst_id))
+[~bump:]
+  (∀bp P inst out rest.
+     P inst ∧ inst.inst_opcode = BUMP ∧ inst.inst_outputs = out :: rest ⇒
      bp_derives bp P out (Allocation inst.inst_id))
 [~add_lit:]
   (∀bp P inst out x n a.
@@ -250,6 +282,17 @@ Inductive bp_derives:
   (∀bp P inst out x n a.
      P inst ∧ inst.inst_opcode = SUB ∧ inst_output inst = SOME out ∧
      inst.inst_operands = [Var x; Lit n] ∧
+     bp_derives bp P x a ⇒ bp_derives bp P out a)
+[~add_label:]
+  (∀bp P inst out x l a.
+     P inst ∧ inst.inst_opcode = ADD ∧ inst_output inst = SOME out ∧
+     (inst.inst_operands = [Var x; Label l] ∨
+      inst.inst_operands = [Label l; Var x]) ∧
+     bp_derives bp P x a ⇒ bp_derives bp P out a)
+[~sub_label:]
+  (∀bp P inst out x l a.
+     P inst ∧ inst.inst_opcode = SUB ∧ inst_output inst = SOME out ∧
+     inst.inst_operands = [Var x; Label l] ∧
      bp_derives bp P x a ⇒ bp_derives bp P out a)
 [~add_var:]
   (∀bp P inst out x y a.

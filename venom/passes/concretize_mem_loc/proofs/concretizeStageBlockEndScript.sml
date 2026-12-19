@@ -119,6 +119,7 @@ Theorem concretize_stage_owner_block_end:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
     (o1_walk_view rpolicy 2) C C' /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
+  EVERY pre_fmp_syntax_ok C.ctx_functions /\
   o1_ctx_shape C /\ (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\
                      code_layout_valid vs) /\
   ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
@@ -189,6 +190,10 @@ Resume concretize_stage_owner_block_end[entry_owned]:
      conj_tac >- fs[EVERY_MEM] >>
      drule_all ptr_frame_saved_allocation_size_static >> simp[]) >>
   drule_all concretize_local_cache_item >> strip_tac >>
+  `pre_fmp_syntax_ok f.cf_fn` by
+    (fs[EVERY_MEM] >> metis_tac[venomInstTheory.lookup_function_MEM]) >>
+  `~allocation_is_dynamic (dfg_build_function f.cf_fn) (Allocation aid)` by
+    metis_tac[static_alloca_item_not_dynamic] >>
   `?uses. FLOOKUP (context_mem_livesets (concretize_memloc_fuel f.cf_fn)
      observed.cu_context f.cf_fn
      (bp_analyze_fuel (concretize_memloc_fuel f.cf_fn) (cfg_analyze f.cf_fn) f.cf_fn)
@@ -220,6 +225,7 @@ Theorem concretize_stage_tagged_block_end:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
     (o1_walk_view rpolicy 2) C C' /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
+  EVERY pre_fmp_syntax_ok C.ctx_functions /\
   o1_ctx_shape C /\ (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\
                      code_layout_valid vs) /\
   ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\

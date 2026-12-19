@@ -555,11 +555,12 @@ Proof
   >- (strip_tac >> first_x_assum drule >> rw[] >> metis_tac[]) >>
   simp[comp_bind_def, comp_return_def, comp_ignore_bind_def] >>
   rpt (pairarg_tac >> gvs[]) >> strip_tac >>
-  first_x_assum drule >> strip_tac >> rpt conj_tac
-  >- (pop_assum kall_tac >> pop_assum kall_tac >> pop_assum SUBST1_TAC >>
-      simp[compileEnvTheory.compile_env_component_equality])
-  >- (rpt strip_tac >> gvs[FLOOKUP_UPDATE]) >>
-  rpt strip_tac >> first_x_assum drule >> rw[FLOOKUP_UPDATE] >> gvs[]
+  drule compile_register_abi_arg_phases >> strip_tac >>
+  first_x_assum drule >> strip_tac >>
+  qpat_x_assum `cenv' = _` (fn th => once_rewrite_tac[th]) >>
+  gvs[FLOOKUP_UPDATE] >>
+  rw[FLOOKUP_UPDATE] >> first_x_assum drule >>
+  Cases_on `h0 = n` >> simp[] >> metis_tac[]
 QED
 
 Theorem register_positional_args_immutable_layout[local]:
@@ -640,6 +641,7 @@ Proof
   >- (rpt strip_tac >> gvs[] >> metis_tac[]) >>
   simp[comp_bind_def, comp_return_def, comp_ignore_bind_def] >>
   rpt (pairarg_tac >> gvs[]) >>
+  drule compile_register_abi_arg_phases >> strip_tac >>
   drule loweringHaltTheory.compile_alloc_buffer_parts >> strip_tac >>
   Cases_on `MEM n (MAP FST args)`
   >- (rpt strip_tac >> last_x_assum drule >> disch_then irule >>

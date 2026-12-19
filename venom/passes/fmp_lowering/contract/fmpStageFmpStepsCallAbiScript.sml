@@ -83,6 +83,24 @@ Proof
   simp[fmp_stage_lowered_def] >> metis_tac[]
 QED
 
+Theorem fmp_stage_lowered_wf:
+  wf_function fn /\ first_block_no_phi fn /\
+  fmp_stage_lowered infos ctx runner fn fn' ==>
+  wf_function fn'
+Proof
+  strip_tac >> fs[fmp_stage_lowered_def] >>
+  `ir_supply_covers_fn sp (strip_dalloca_restores fn)` by
+    metis_tac[fmpRestoreEraseShapeTheory.fmp_strip_supply_covers] >>
+  `wf_function (strip_dalloca_restores fn) /\
+    first_block_no_phi (strip_dalloca_restores fn)` by
+    simp[fmpRestoreEraseShapeTheory.fmp_strip_wf_function,
+         fmpRestoreEraseShapeTheory.fmp_strip_first_block_no_phi] >>
+  `fmp_lower_function (strip_ctx_dalloca_restores ctx) sp
+    (strip_dalloca_restores fn) = SOME (fn',sp')` by
+    simp[fmp_lower_function_def] >>
+  drule_all fmp_lower_function_preserves_wf >> simp[]
+QED
+
 (* Why: the lowering keeps instruction ids distinct, so a target
    instruction is pinned by its id whichever witness of the lowering
    placed it. *)
@@ -93,19 +111,10 @@ Theorem fmp_call_target_wf:
   wf_function fn'
 Proof
   strip_tac >> drule_all fmp_call_actual_witness >> strip_tac >> gvs[] >>
-  `o1_fn_shape C fn` by
-    (gvs[fmp_stage_ctx_def, o1_ctx_shape_def, EVERY_MEM] >>
-     metis_tac[lookup_function_MEM]) >>
-  `o1_fn_shape observed.cu_context fn` by
-    (qpat_x_assum `o1_fn_shape C fn` mp_tac >>
-     simp[o1_fn_shape_def] >> rpt strip_tac >> metis_tac[]) >>
-  drule fmp_fn_pass_step_result >> strip_tac >> gvs[] >>
-  `o1_fn_shape (strip_ctx_dalloca_restores observed.cu_context)
-     (strip_dalloca_restores fn)` by
-    simp[fmpRestoreEraseShapeTheory.fmp_strip_ctx_shape_fn,
-         fmpRestoreEraseShapeTheory.fmp_strip_o1_fn_shape] >>
-  drule fmpRestoreEraseShapeTheory.fmp_strip_supply_covers >>
-  metis_tac[fmp_lower_function_wf_function]
+  `wf_function fn /\ first_block_no_phi fn` by
+    (fs[fmp_stage_ctx_def, o1_ctx_shape_def, EVERY_MEM] >>
+     metis_tac[lookup_function_MEM, o1_fn_shape_def]) >>
+  drule_all fmp_stage_lowered_wf >> simp[]
 QED
 
 Theorem fmp_call_lowered_signature_root:

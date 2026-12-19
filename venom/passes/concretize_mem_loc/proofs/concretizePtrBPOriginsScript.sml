@@ -2,12 +2,14 @@ Theory concretizePtrBPOrigins
 Ancestors
   pointerClosure pointerConfinedDefs basePtrDefs basePtrProofs venomInst
   finite_map pred_set list passSharedDefs concretizeMemLocDefs
-  concretizeAnalysisScan basePtrConvergenceOrbit
+  concretizeAnalysisScan basePtrConvergenceOrbit dfgCorrectnessProof
+  venomFnInstsProofs venomWf mmDfgProofs
 
 Definition ptr_bp_alloc_roots_def:
   ptr_bp_alloc_roots fn aid =
-    {out | ?inst. MEM inst (fn_insts fn) /\ inst.inst_opcode = ALLOCA /\
-                 inst.inst_id = aid /\ inst_output inst = SOME out}
+    {out | ?inst. MEM inst (fn_insts fn) /\
+                 MEM inst.inst_opcode [ALLOCA; DALLOCA; BUMP] /\
+                 inst.inst_id = aid /\ bp_inst_output inst = SOME out}
 End
 
 Definition ptr_bp_origins_def:
@@ -20,9 +22,23 @@ Theorem ptr_bp_alloc_roots_finite:
   FINITE (ptr_bp_alloc_roots fn aid)
 Proof
   irule SUBSET_FINITE_I >>
-  qexists `IMAGE THE (IMAGE inst_output (set (fn_insts fn)))` >>
+  qexists `IMAGE THE (IMAGE bp_inst_output (set (fn_insts fn)))` >>
   simp[ptr_bp_alloc_roots_def, SUBSET_DEF] >>
   metis_tac[optionTheory.THE_DEF]
+QED
+
+Theorem ptr_bp_alloc_roots_static:
+  wf_function fn /\
+  ~allocation_is_dynamic (dfg_build_function fn) (Allocation aid) ==>
+  ptr_bp_alloc_roots fn aid SUBSET alloca_roots fn
+Proof
+  simp[SUBSET_DEF, ptr_bp_alloc_roots_def, alloca_roots_def] >>
+  rpt strip_tac >>
+  `?i. dfg_get_inst_by_id (dfg_build_function fn) inst.inst_id = SOME i` by
+    metis_tac[dfg_build_function_ids_complete] >>
+  drule dfg_build_function_ids_sound >> strip_tac >>
+  `i = inst` by metis_tac[fn_insts_id_unique, wf_function_def, function_ids_key] >>
+  qexists `inst` >> gvs[allocation_is_dynamic_def]
 QED
 
 Theorem ptr_bp_origins_empty:
@@ -41,14 +57,28 @@ Proof
   rpt strip_tac >> Cases_on `v = out` >> gvs[] >> metis_tac[]
 QED
 
+Theorem ptr_bp_origins_join[local]:
+  ptr_bp_origins fn bp /\
+  (!aid off. MEM (Ptr (Allocation aid) off) ps ==>
+    out IN pointer_derived_vars fn (ptr_bp_alloc_roots fn aid)) ==>
+  ptr_bp_origins fn (SND (bp_add_possible_ptrs bp out ps))
+Proof
+  strip_tac >> simp[bp_add_possible_ptrs_def] >>
+  rpt IF_CASES_TAC >> simp[] >>
+  irule ptr_bp_origins_update >> simp[] >> rpt strip_tac >>
+  drule MEM_bp_normalize >> strip_tac >>
+  Cases_on `p` >> gvs[ptr_base_def] >>
+  metis_tac[ptr_bp_origins_def]
+QED
+
 Theorem ptr_bp_origin_root[local]:
-  MEM inst (fn_insts fn) /\ inst.inst_opcode = ALLOCA /\
-  inst_output inst = SOME out ==>
+  MEM inst (fn_insts fn) /\ MEM inst.inst_opcode [ALLOCA; DALLOCA; BUMP] /\
+  bp_inst_output inst = SOME out ==>
   out IN pointer_derived_vars fn (ptr_bp_alloc_roots fn inst.inst_id)
 Proof
   rpt strip_tac >>
   `out IN ptr_bp_alloc_roots fn inst.inst_id` by
-    (simp[ptr_bp_alloc_roots_def] >> metis_tac[]) >>
+    (simp[ptr_bp_alloc_roots_def] >> qexists `inst` >> fs[]) >>
   metis_tac[pointer_derived_vars_roots, ptr_bp_alloc_roots_finite, SUBSET_DEF]
 QED
 
@@ -69,9 +99,9 @@ Theorem ptr_bp_origin_map[local]:
   is_pointer_preserving_op inst.inst_opcode /\
   MEM (Var src) inst.inst_operands /\ inst_output inst = SOME out /\
   (!p. ptr_base (f p) = ptr_base p) ==>
-  ptr_bp_origins fn (bp |+ (out, MAP f (bp_get_ptrs bp src)))
+  ptr_bp_origins fn (SND (bp_add_possible_ptrs bp out (MAP f (bp_get_ptrs bp src))))
 Proof
-  rpt strip_tac >> irule ptr_bp_origins_update >> simp[] >>
+  rpt strip_tac >> irule ptr_bp_origins_join >> simp[] >>
   simp[MEM_MAP] >> rpt strip_tac >>
   rename1 `MEM p (bp_get_ptrs bp src)` >>
   `ptr_base p = Allocation aid` by metis_tac[ptr_base_def] >>
@@ -96,12 +126,13 @@ Theorem ptr_bp_handle_origins:
 Proof
   rpt strip_tac >>
   simp[bp_handle_inst_def] >>
-  Cases_on `inst_output inst` >> simp[] >>
-  Cases_on `inst.inst_opcode` >> simp[]
-  >~ [`inst.inst_opcode = ALLOCA`]
-  >- (irule ptr_bp_origins_update >> simp[] >>
-     simp[ptr_from_alloca_def] >> rpt strip_tac >> gvs[] >>
-     irule ptr_bp_origin_root >> simp[])
+  Cases_on `bp_inst_output inst` >> simp[] >>
+  Cases_on `MEM inst.inst_opcode [ALLOCA; DALLOCA; BUMP]`
+  >- (gvs[] >> irule ptr_bp_origins_join >>
+      simp[ptr_from_alloca_def] >> rpt strip_tac >> gvs[] >>
+      irule ptr_bp_origin_root >> simp[]) >>
+  `!out. bp_add_possible_ptrs bp out [] = (F,bp)` by simp[bp_add_possible_ptrs_def] >>
+  Cases_on `inst.inst_opcode` >> gvs[bp_inst_output_def]
   >~ [`inst.inst_opcode = ADD`] >- suspend "add"
   >~ [`inst.inst_opcode = SUB`] >- suspend "sub"
   >~ [`inst.inst_opcode = PHI`] >- suspend "phi"
@@ -111,7 +142,7 @@ QED
 Resume ptr_bp_handle_origins[assign]:
   Cases_on `inst.inst_operands` >> simp[] >>
   Cases_on `t` >> simp[] >> Cases_on `h` >> simp[] >>
-  irule ptr_bp_origins_update >> simp[] >> rpt strip_tac >>
+  irule ptr_bp_origins_join >> simp[] >> rpt strip_tac >>
   irule ptr_bp_origin_step >>
   simp[is_pointer_preserving_op_def] >>
   goal_assum (drule_at Any) >>
@@ -139,13 +170,8 @@ Resume ptr_bp_handle_origins[sub]:
 QED
 
 Resume ptr_bp_handle_origins[phi]:
-  IF_CASES_TAC >> simp[] >>
-  irule ptr_bp_origins_update >> simp[] >> rpt strip_tac >>
-  drule MEM_bp_normalize >>
-  simp[MEM_FLAT, MEM_MAP] >> rpt strip_tac >>
-  rename1 `ptr_base p = _` >> Cases_on `p` >> gvs[ptr_base_def]
-  >- metis_tac[ptr_bp_origins_def]
-  >> irule ptr_bp_origin_step >>
+  irule ptr_bp_origins_join >> simp[MEM_FLAT, MEM_MAP] >> rpt strip_tac >>
+  irule ptr_bp_origin_step >>
   goal_assum (drule_at Any) >>
   simp[is_pointer_preserving_op_def] >>
   qexists `SND y'` >> conj_tac

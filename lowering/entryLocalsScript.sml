@@ -50,14 +50,6 @@ Proof
   simp[ci_mono_def]
 QED
 
-Theorem emit_void_next_var[local]:
-  !opc ops st x st'.
-    emit_void opc ops st = (x, st') ==> st.cs_next_var <= st'.cs_next_var
-Proof
-  rpt strip_tac >> qspecl_then [`opc`, `ops`, `st`] mp_tac ci_mono_emit_void >>
-  simp[ci_mono_def]
-QED
-
 Theorem compile_abi_decode_to_buf_next_var[local]:
   !dst src opc base_op hi info st x st'.
     compile_abi_decode_to_buf dst src opc base_op hi info st = (x, st') ==>
@@ -67,20 +59,6 @@ Proof
   qspecl_then [`dst`, `src`, `opc`, `base_op`, `hi`, `info`, `st`] mp_tac
     (cj 1 ci_mono_compile_abi_decode) >>
   simp[ci_mono_def]
-QED
-
-Theorem compile_abi_clamp_basetype_next_var[local]:
-  !cl op st x st'.
-    compile_abi_clamp_basetype op cl st = (x, st') ==>
-    st.cs_next_var <= st'.cs_next_var
-Proof
-  Cases >> rpt gen_tac >>
-  simp[compile_abi_clamp_basetype_def, compile_abi_int_clamp_def,
-       compile_abi_bytes_clamp_def] >>
-  TRY (rename1 `if signed then _ else _` >> Cases_on `signed`) >>
-  simp[emit_op_def, emit_void_def, comp_bind_def, comp_ignore_bind_def,
-       comp_return_def, fresh_var_def, fresh_id_def, emit_def] >>
-  rpt strip_tac >> gvs[]
 QED
 
 Theorem compile_abi_arg_ptr_guard_next_var[local]:
@@ -95,33 +73,22 @@ Proof
   rpt strip_tac >> gvs[]
 QED
 
-Theorem compile_decode_args_next_var[local]:
-  !args cenv off opc hi adj st x st'.
-    compile_decode_args cenv args off opc hi adj st = (x, st') ==>
-    st.cs_next_var <= st'.cs_next_var
+Theorem register_abi_arg_allocation:
+  compile_register_abi_arg ce name prim dyn info msz off opc hi adj st = (ce',fin) ==>
+  ?buf alloc sa.
+    compile_alloc_buffer msz alloc = (buf,sa) /\
+    st.cs_next_var <= alloc.cs_next_var /\ sa.cs_next_var <= fin.cs_next_var /\
+    ce' = ce with ce_vars updated_by (\m. m |+ (name,PtrVar buf.buf_operand msz))
 Proof
-  Induct >- simp[compile_decode_args_def, comp_return_def] >>
-  PairCases >> rpt gen_tac >>
-  Cases_on `h1` >> Cases_on `h2` >>
-  Cases_on `FLOOKUP cenv.ce_vars h0` >>
-  simp[compile_decode_args_def, comp_bind_def, comp_ignore_bind_def,
+  Cases_on `dyn /\ ~prim` >>
+  simp[compile_register_abi_arg_def, comp_bind_def, comp_ignore_bind_def,
        comp_return_def, LET_THM] >>
-  simp[AllCaseEqs(), comp_bind_def, comp_ignore_bind_def, comp_return_def] >>
-  rpt strip_tac >> gvs[] >>
-  rpt (pairarg_tac >> gvs[]) >>
-  imp_res_tac emit_op_next_var >> imp_res_tac emit_void_next_var >>
-  imp_res_tac compile_abi_decode_to_buf_next_var >>
-  imp_res_tac compile_abi_clamp_basetype_next_var >>
-  imp_res_tac compile_abi_arg_ptr_guard_next_var >>
-  res_tac >> gvs[comp_return_def] >>
-  qmatch_asmsub_rename_tac `var_location_decode_operand loc` >>
-  Cases_on `var_location_decode_operand loc` >>
-  gvs[comp_bind_def, comp_ignore_bind_def, comp_return_def] >>
-  rpt (pairarg_tac >> gvs[]) >>
-  imp_res_tac emit_op_next_var >> imp_res_tac emit_void_next_var >>
+  rpt (pairarg_tac >> gvs[]) >> strip_tac >> gvs[] >>
+  imp_res_tac emit_op_next_var >>
   imp_res_tac compile_abi_decode_to_buf_next_var >>
   imp_res_tac compile_abi_arg_ptr_guard_next_var >>
-  res_tac >> gvs[] >> decide_tac
+  rename1 `compile_alloc_buffer msz alloc = (buf,allocated)` >>
+  qexistsl_tac [`buf`,`alloc`,`allocated`] >> simp[] >> decide_tac
 QED
 
 (* ===== Registration ===== *)
@@ -170,9 +137,7 @@ Proof
       strip_tac >> rw[] >> gvs[] >> metis_tac[])
 QED
 
-(* compile_register_positional_args and compile_register_constructor_args
-   differ only in where compile_decode_args reads, so one induction proves
-   both. *)
+(* Both entry kinds share compile_register_abi_arg. *)
 fun register_args_reserved_tac def =
   Induct
   >- (simp[def, comp_return_def, local_ptrs_reserved_def] >> metis_tac[]) >>
@@ -195,11 +160,12 @@ fun register_args_reserved_tac def =
   rename1 `var_location_memory_size loc = SOME msz` >>
   simp[comp_bind_def, comp_return_def, comp_ignore_bind_def] >>
   rpt (pairarg_tac >> gvs[]) >> strip_tac >>
-  drule compile_decode_args_next_var >> strip_tac >>
-  rename1 `compile_alloc_buffer msz st = (buf, sa)` >>
-  rename1 `compile_decode_args _ _ _ _ _ _ sa = ((), sb)` >>
-  qspecl_then [`cenv`, `h0`, `MAP FST args`, `msz`, `st`, `buf`, `sa`,
-               `sb`] mp_tac register_ptr_step >>
+  rename1 `compile_register_abi_arg _ _ _ _ _ _ _ _ _ _ _ = (_,decoded)` >>
+  drule register_abi_arg_allocation >> strip_tac >> gvs[] >>
+  `!p. not_fresh_at st p ==> not_fresh_at alloc p` by
+    (simp[not_fresh_at_def] >> decide_tac) >>
+  qspecl_then [`cenv`, `h0`, `MAP FST args`, `msz`, `alloc`, `buf`, `sa`,
+               `decoded`] mp_tac register_ptr_step >>
   impl_tac >- (simp[] >> metis_tac[]) >> strip_tac >>
   last_x_assum drule >> impl_tac >- (simp[] >> metis_tac[]) >> strip_tac >>
   conj_tac >- first_assum ACCEPT_TAC >>
@@ -260,6 +226,7 @@ Proof
   Cases_on `var_location_memory_size loc` >> simp[] >- metis_tac[] >>
   simp[comp_bind_def, comp_return_def, comp_ignore_bind_def] >>
   rpt (pairarg_tac >> gvs[]) >> strip_tac >>
+  drule register_abi_arg_allocation >> strip_tac >> gvs[] >>
   first_x_assum drule >> simp[]
 QED
 

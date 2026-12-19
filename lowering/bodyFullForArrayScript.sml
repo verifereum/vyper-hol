@@ -25,6 +25,7 @@ Ancestors
   gasOutcomeFullMods[qualified] bodySimFullMainWidenedFacts[qualified,ignore_grammar]
   gasOutcomeFullBindMods[qualified] gasExemptCertMods[qualified]
   forArrayIteratorSource linkedExprResultTyping[qualified]
+  logStoreDataOriginPtr[qualified]
   bodyFullAssignAttrStorageSource[qualified]
   vyperTypeInvariants[qualified] vyperTypeEvalCaseProofs[qualified]
 
@@ -1348,11 +1349,15 @@ Theorem for_memory_relayout_element_joint_frame:
     lookup_var xd t = SOME dw /\ ptr_covers Gf tnf xd t capacity
 Proof
   DISCH_THEN (map_every assume_tac o CONJUNCTS) >>
-  `compile_store_memory_typed c (Var xd) dty (Var xs) sty sa = ((),sb)` by
-    fs[compile_iter_elem_copy_def, compile_store_memory_def] >>
+  `compile_store_memory c (Var xs) (Var xd) dty sty sa = ((),sb)` by
+    fs[compile_iter_elem_copy_def] >>
+  `type_memory_bytes c dty = type_memory_size dtv` by
+    (irule typed_copy_memory_size >> qexists_tac `tenv` >> simp[] >>
+     metis_tac[]) >>
   `ptr_covers G tn xd s (type_memory_size dtv)` by
     (irule ptr_covers_mono >> qexists_tac `capacity` >> asm_rewrite_tac[]) >>
-  drule_all compile_store_memory_typed_origin_ptr_path >>
+  `is_bytestring_type dty ==> is_bytestring_type sty` by simp[] >>
+  drule_all logStoreDataOriginPtrTheory.compile_store_memory_origin_ptr_path >>
   disch_then (qspecl_then [`explicit`, `PG`] strip_assume_tac) >>
   qpat_assum `typed_copy_state_frame _ _ _ _ _`
     (strip_assume_tac o REWRITE_RULE [typed_copy_state_frame_def]) >>
@@ -1408,11 +1413,12 @@ Theorem for_memory_bulk_element_joint_frame:
     (n = 0 ==> sb = sa /\ t = s /\ Gf = G /\ tnf = tn)
 Proof
   DISCH_THEN (map_every assume_tac o CONJUNCTS) >>
+  `same_memory_layout c sty dty` by
+    (qpat_assum `dty = sty \/ tuple_memory_layout_eq dty sty` strip_assume_tac >>
+     simp[same_memory_layout_def, punnable_reflexive] >>
+     drule tuple_memory_layout_eq_same_layout >> simp[same_memory_layout_def]) >>
   `compile_copy_memory (Var xd) (Var xs) n sa = ((),sb)` by
-    (qpat_assum `n = type_memory_bytes c dty` SUBST1_TAC >>
-     qpat_x_assum `dty = sty \/ tuple_memory_layout_eq dty sty` DISJ_CASES_TAC >>
-     qpat_x_assum `compile_iter_elem_copy _ _ _ _ _ _ _ _ _ = _` mp_tac >>
-     simp[compile_iter_elem_copy_def, compile_store_memory_def]) >>
+    gvs[compile_iter_elem_copy_def, compile_store_memory_def] >>
   `memory_layout_rel dtv stv` by
     (irule memoryLayoutSourceTheory.memory_layout_key_evaluated >>
      qexistsl_tac [`sty`, `dty`, `tenv`] >>

@@ -76,11 +76,9 @@ Resume ac_live_emission_contract[removed]:
       Abort Revert_abort (revert_state (set_returndata [] s))` by
     (irule ac_assert_predicate >> metis_tac[]) >>
   `cert (SUC n) s` by metis_tac[ac_merge_runtime_laws_skip_assert] >>
-  `run_insts fuel ctx
-    [EL n xs with <|inst_opcode := NOP; inst_operands := []; inst_outputs := []|>] t = OK t` by
-    simp[run_insts_def, step_inst_non_invoke, step_inst_base_def] >>
   Cases_on `w = 0w` >>
-  gvs[ac_merge_live_def, ac_merge_revert_deferred_def, ac_merge_deferred_def] >>
+  gvs[run_insts_def, ac_merge_live_def, ac_merge_revert_deferred_def,
+      ac_merge_deferred_def] >>
   metis_tac[ac_abort_equiv_refl]
 QED
 Resume ac_live_emission_contract[equal]:
@@ -95,11 +93,7 @@ Resume ac_live_emission_contract[equal]:
     (irule step_assert_ok >> simp[bool_to_word_def] >> metis_tac[]) >>
   `cert (SUC n) s` by metis_tac[ac_merge_runtime_laws_skip_assert] >>
   Cases_on `more` >>
-  gvs[run_insts_def, ac_merge_live_def] >>
-  `step_inst fuel ctx
-      (EL n xs with <|inst_opcode := NOP; inst_operands := []; inst_outputs := []|>) t = OK t` by
-    simp[step_inst_non_invoke, step_inst_base_def] >>
-  simp[run_insts_def, ac_merge_live_def]
+  gvs[run_insts_def, ac_merge_live_def]
 QED
 Resume ac_live_emission_contract[generated]:
   drule_all ac_merge_runtime_laws_query >> strip_tac >>
@@ -117,11 +111,11 @@ Resume ac_live_emission_contract[generated]:
        (mp_then (Pos hd) mp_tac ac_or_iszero_frame) >>
      disch_then (qspecl_then [`ov`,`zv`,`0w`,`w`] mp_tac) >> simp[]) >>
   `run_insts fuel ctx
-    [instruction oi OR [p;q] [ov]; instruction zi ISZERO [Var ov] [zv]] t =
+    [instruction oi OR [q;p] [ov]; instruction zi ISZERO [Var ov] [zv]] t =
     OK (update_var zv (bool_to_word (w = 0w)) (update_var ov (word_or 0w w) t))` by
-    (qpat_assum `eval_operand p t = SOME 0w`
-       (mp_then (Pos hd) mp_tac ac_or_iszero_prefix) >>
-     simp[]) >>
+    (qspecl_then [`fuel`,`ctx`,`t`,`q`,`p`,`w`,`0w`,`oi`,`ov`,`zi`,`zv`]
+       mp_tac ac_or_iszero_prefix >>
+     simp[WORD_OR_CLAUSES]) >>
   Cases_on `more`
   >- suspend "generated_more"
   >> suspend "generated_last"
@@ -129,8 +123,7 @@ QED
 Resume ac_live_emission_contract[generated_more]:
   `run_insts fuel ctx out t =
     OK (update_var zv (bool_to_word (w = 0w)) (update_var ov (word_or 0w w) t))` by
-    (gvs[] >> pure_rewrite_tac[run_insts_three] >>
-     simp[run_insts_def, step_inst_non_invoke, step_inst_base_def]) >>
+    gvs[] >>
   Cases_on `w = 0w` >>
   gvs[ac_merge_live_def, ac_merge_revert_deferred_def, ac_merge_deferred_def,
       eval_operand_def, lookup_var_def, update_var_def, FLOOKUP_UPDATE] >>

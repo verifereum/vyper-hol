@@ -252,7 +252,7 @@ Proof
   >~ [`compile_stmt _ _ _ (If _ _ _)`] >- suspend "if"
   >~ [`compile_stmt _ _ _ (For _ _ (Range _ _) _ _)`] >- suspend "range"
   >~ [`compile_stmt _ _ _ (For _ _ (Array _) _ _)`] >- suspend "iter" >>
-  simp[Once compile_stmt_def, comp_ignore_bind_def] >>
+  simp[Once compile_stmt_def, comp_ignore_bind_def, compile_empty_revert_def] >>
   rpt (BETA_TAC >> match_mp_tac symbolic_frame_bind >> conj_tac >- simp[] >> gen_tac) >>
   simp[] >> suspend "cons"
 QED
@@ -382,6 +382,7 @@ Resume symbolic_frame_stmt_cond[range]:
   >- (Cases_on `start_e` >> simp[] >>
       Cases_on `end_e` >> simp[] >> rpt (BasicProvers.TOP_CASE_TAC >> simp[])) >>
   gen_tac >> BETA_TAC >>
+  rpt (BETA_TAC >> match_mp_tac symbolic_frame_bind >> conj_tac >- simp[] >> gen_tac) >> simp[] >>
   irule symbolic_frame_bind >> reverse conj_tac
   >- (Cases_on `start_e` >> simp[] >>
       Cases_on `end_e` >> simp[] >> rpt (BasicProvers.TOP_CASE_TAC >> simp[])) >>

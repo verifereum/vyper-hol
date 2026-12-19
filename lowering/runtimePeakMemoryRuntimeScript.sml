@@ -5,16 +5,19 @@ Ancestors
   runtimePeakMemoryArity runtimePeakMemorySourceGate runtimePeakMemoryCode
   runtimePeakMemoryControl runtimePeakMemoryStmtOps
   loweringRuntimeOpcodes compileVyper moduleLowering stmtLowering
-  compileEnv context emitHelper venomInst list finite_map
+  compileEnv context emitHelper venomInst list finite_map alist
+  intCallPrologueShape[qualified] fragFuel[qualified]
 
 fun windows_tac thms =
   rpt (FIRST [
     CHANGED_TAC (simp(thms @ [LET_THM, pairTheory.FORALL_PROD, pairTheory.UNCURRY_DEF,
       dalloca_windows_emit_helpers, dalloca_windows_new_block, dalloca_windows_get,
       dalloca_windows_fresh, dalloca_windows_return, dalloca_windows_entry_checks,
-      dalloca_windows_nonreentrant, dalloca_windows_alloc_buffer])),
+      dalloca_windows_nonreentrant, dalloca_windows_alloc_buffer,
+      dalloca_windows_empty_revert, compile_external_fn_body_def])),
     gen_tac, irule dalloca_windows_bind >> conj_tac,
     irule dalloca_windows_ignore_bind >> conj_tac,
+    irule dalloca_windows_selector_case,
     COND_CASES_TAC, BasicProvers.TOP_CASE_TAC]);
 
 Theorem dalloca_windows_guarded_body:
@@ -49,31 +52,37 @@ Proof
   windows_tac [dalloca_windows_guarded_body]
 QED
 
+Triviality dalloca_windows_internal_prologue_args:
+  preserves_dalloca_windows window (compile_internal_prologue_args ce params idx)
+Proof
+  rw[preserves_dalloca_windows_def] >>
+  drule intCallPrologueShapeTheory.compile_internal_prologue_args_shape >> strip_tac >>
+  fs[compiler_dalloca_windows_def] >>
+  irule dalloca_windows_append >> simp[] >>
+  irule dalloca_windows_without_dalloca >>
+  fs[EVERY_MEM] >> rpt strip_tac >> first_x_assum drule >> simp[]
+QED
+
 Theorem dalloca_windows_internal_function:
   (!env lc rt. env.ce_func_defaults = ce.ce_func_defaults ==>
      preserves_dalloca_windows window (compile_stmts env lc rt fbody)) ==>
   preserves_dalloca_windows window
     (compile_internal_function ce params buf nr key tr view ctor imm_size fbody ret)
 Proof
-  strip_tac >> Cases_on `nr` >>
-  simp[compile_internal_function_def, comp_ignore_bind_def] >> (
-    irule dalloca_windows_bind >> reverse conj_tac
-    >- (COND_CASES_TAC >> windows_tac []) >>
-    rpt gen_tac >> BETA_TAC >>
-    NTAC 6 (irule dalloca_windows_bind >> reverse conj_tac
-      >- windows_tac [dalloca_windows_internal_param_decls,
-                      compile_fixed_region_with_id_def, dalloca_windows_emit, mk_inst_def] >>
-      rpt gen_tac >> BETA_TAC) >>
-    match_mp_tac (Q.ISPEC `\env. env.ce_func_defaults = ce.ce_func_defaults`
-      (Q.GEN `P` dalloca_windows_bind_result)) >>
-    conj_tac >- simp[dalloca_windows_return] >>
-    conj_tac >- simp[comp_return_def] >>
-    gen_tac >> strip_tac >> BETA_TAC >>
-    match_mp_tac (Q.ISPEC `\env. env.ce_func_defaults = ce.ce_func_defaults`
-      (Q.GEN `P` dalloca_windows_bind_result)) >>
-    conj_tac >- simp[dalloca_windows_materialize_internal_params] >>
-    conj_tac >- fs[materialize_internal_params_defaults] >>
-    rpt strip_tac >> BETA_TAC >> windows_tac [] >> first_assum irule >> fs[])
+  strip_tac >>
+  simp[compile_internal_function_def, comp_ignore_bind_def,
+       fragFuelTheory.comp_bind_return] >>
+  NTAC 2 (irule dalloca_windows_bind >> reverse conj_tac
+    >- windows_tac [compile_fixed_region_with_id_def, dalloca_windows_emit, mk_inst_def] >>
+    rpt gen_tac >> BETA_TAC) >>
+  match_mp_tac (Q.ISPEC `\pr. (FST pr).ce_func_defaults = ce.ce_func_defaults`
+    (Q.GEN `P` dalloca_windows_bind_result)) >>
+  simp[dalloca_windows_internal_prologue_args] >> conj_tac
+  >- (gen_tac >> Cases_on `compile_internal_prologue_args ce params
+         (if buf then 1 else 0) st` >>
+      drule intCallPrologueShapeTheory.compile_internal_prologue_args_shape >>
+      strip_tac >> gvs[]) >>
+  rpt strip_tac >> windows_tac [] >> first_assum irule >> simp[]
 QED
 
 Theorem dalloca_windows_external_fn_bodies:
@@ -98,6 +107,27 @@ Proof
   simp[compile_internal_fn_bodies_def] >> strip_tac >> windows_tac []
 QED
 
+Theorem dalloca_windows_linear_fn_checks[local]:
+  !sels mid.
+    EVERY (\(lbl,ce,args,cds,pay,nr,key,tr,vw,fbody,rt).
+      preserves_dalloca_windows window
+        (compile_external_function_body ce args nr key tr vw fbody rt)) exts ==>
+    preserves_dalloca_windows window (compile_linear_fn_checks mid sels exts)
+Proof
+  Induct >> simp[compile_linear_fn_checks_def, dalloca_windows_return] >>
+  Cases >> rpt gen_tac >> strip_tac >>
+  simp[compile_linear_fn_checks_def] >>
+  irule dalloca_windows_ignore_bind >> conj_tac
+  >- (CASE_TAC >> simp[dalloca_windows_return] >>
+      irule dalloca_windows_selector_case >>
+      drule ALOOKUP_MEM >> strip_tac >>
+      qpat_x_assum `EVERY _ exts` (mp_tac o REWRITE_RULE [EVERY_MEM]) >>
+      disch_then drule >>
+      rename1 `compile_external_fn_body pkg` >> PairCases_on `pkg` >>
+      simp[compile_external_fn_body_def] >> strip_tac >> windows_tac []) >>
+  simp[]
+QED
+
 Theorem dalloca_windows_generate_runtime:
   EVERY (\(lbl,ce,args,cds,pay,nr,key,tr,vw,fbody,rt).
     preserves_dalloca_windows window
@@ -115,6 +145,7 @@ Proof
   TRY (rename1 `SOME pkg` >> PairCases_on `pkg`) >>
   simp[compile_generate_runtime_def] >> rpt strip_tac >>
   windows_tac [dalloca_windows_dispatch, dalloca_windows_external_fn_bodies,
+               dalloca_windows_linear_dispatch_prefix, dalloca_windows_linear_fn_checks,
                dalloca_windows_internal_fn_bodies]
 QED
 
@@ -142,7 +173,7 @@ Proof
   Induct >> simp[compile_group_entries_def, dalloca_windows_return] >>
   gen_tac >> PairCases_on `h` >>
   simp[compile_group_entries_def, compile_entry_point_kwargs_def] >> strip_tac >>
-  windows_tac [dalloca_windows_init_kwargs]
+  windows_tac [dalloca_windows_init_kwargs] >> first_assum irule >> simp[]
 QED
 
 Definition runtime_external_package_windows_def:
@@ -176,7 +207,7 @@ Theorem external_group_job_windows[local]:
 Proof
   Induct >> simp[compile_external_groups_def, comp_return_def] >>
   Cases_on `h`
-  >- (rename1 `ExternalSingle sel _` >> PairCases_on `sel` >>
+  >- (rename1 `ExternalSingle sel pkg` >> PairCases_on `sel` >> PairCases_on `pkg` >>
       simp[compile_external_groups_def, runtime_external_group_windows_def,
            comp_ignore_bind_def, comp_bind_def, comp_return_def] >>
       rpt gen_tac >> strip_tac >> rpt (pairarg_tac >> simp[]) >>
@@ -194,9 +225,9 @@ Theorem dalloca_windows_external_groups[local]:
 Proof
   Induct >> simp[compile_external_groups_def, dalloca_windows_return] >>
   Cases_on `h`
-  >- (rename1 `ExternalSingle sel _` >> PairCases_on `sel` >>
+  >- (rename1 `ExternalSingle sel pkg` >> PairCases_on `sel` >> PairCases_on `pkg` >>
       simp[compile_external_groups_def, runtime_external_group_windows_def] >>
-      rpt strip_tac >> windows_tac [dalloca_windows_selector_checks]) >>
+      rpt strip_tac >> fs[runtime_external_package_windows_def] >> windows_tac []) >>
   simp[compile_external_groups_def, runtime_external_group_windows_def] >>
   rpt strip_tac >>
   rename1 `compile_create_kwarg_allocas common.ec_env specs` >>
@@ -222,7 +253,7 @@ Theorem dalloca_windows_group_dispatch[local]:
   preserves_dalloca_windows window (compile_group_dispatch_linear groups fb)
 Proof
   strip_tac >> simp[compile_group_dispatch_linear_def] >>
-  windows_tac [dalloca_windows_external_groups]
+  windows_tac [dalloca_windows_external_groups, dalloca_windows_linear_dispatch_prefix]
 QED
 
 Theorem dalloca_windows_external_jobs[local]:

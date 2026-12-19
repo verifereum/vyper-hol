@@ -924,6 +924,31 @@ Proof
   simp[mstore_def, write_memory_with_expansion_def, copy_static_def, lookup_var_def]
 QED
 
+Theorem copy_offset_pair[local]:
+  compile_lit_byte_offset src off st = (sop,cs1) /\
+  compile_lit_byte_offset dst off cs1 = (dop,cs2) /\
+  copy_old_operand st src /\ copy_old_operand st dst /\
+  eval_operand src ss = SOME a /\ eval_operand dst ss = SOME b ==>
+  ?zz. copy_runtime_frame st ss cs2 zz /\
+    copy_old_operand cs2 sop /\ copy_old_operand cs2 dop /\
+    eval_operand sop zz = SOME (a + n2w off) /\
+    eval_operand dop zz = SOME (b + n2w off) /\
+    zz.vs_memory = ss.vs_memory
+Proof
+  strip_tac >> drule_all copy_runtime_offset >> strip_tac >>
+  rename1 `copy_runtime_frame st ss cs1 zz1` >>
+  `copy_old_operand cs1 dst` by
+    metis_tac[copy_old_operand_mono, copy_runtime_frame_def] >>
+  `eval_operand dst zz1 = SOME b` by metis_tac[copy_runtime_frame_operand] >>
+  qpat_x_assum `compile_lit_byte_offset src off st = _` kall_tac >>
+  drule_all copy_runtime_offset >> strip_tac >>
+  rename1 `copy_runtime_frame cs1 zz1 cs2 zz2` >>
+  qexists_tac `zz2` >> simp[] >>
+  conj_tac >- metis_tac[copy_runtime_frame_trans] >>
+  conj_tac >- metis_tac[copy_old_operand_mono, copy_runtime_frame_def] >>
+  metis_tac[copy_runtime_frame_operand]
+QED
+
 Theorem copy_runtime_one:
   immutable_copy_one F imm src dst off st = ((),st') /\
   copy_old_operand st src /\ copy_old_operand st dst /\
@@ -932,27 +957,20 @@ Theorem copy_runtime_one:
     s'.vs_memory = (immutable_word_transfer F F a b off s).vs_memory
 Proof
   simp[immutable_copy_one_def, immutable_comp_bind_cases] >> rpt strip_tac >>
-  drule_all copy_runtime_offset >> strip_tac >>
+  drule_all copy_offset_pair >> strip_tac >>
+  rename1 `copy_runtime_frame st s cs2 s2` >>
   drule_all copy_runtime_load >> strip_tac >>
-  `copy_runtime_frame st s st1' s''` by
-    metis_tac[copy_runtime_frame_trans] >>
-  `copy_old_operand st1' dst` by
+  rename1 `copy_runtime_frame cs2 s2 cs3 s3` >>
+  `copy_old_operand cs3 dst_op` by
     metis_tac[copy_old_operand_mono, copy_runtime_frame_def] >>
-  `eval_operand dst s'' = SOME b` by
-    metis_tac[copy_runtime_frame_operand] >>
-  qpat_x_assum `compile_lit_byte_offset src off st = _` kall_tac >>
-  drule_all copy_runtime_offset >> strip_tac >>
-  rename1 `copy_runtime_frame st1' s'' st1'' s3` >>
-  `copy_old_operand st1'' value` by
-    metis_tac[copy_old_operand_mono, copy_runtime_frame_def] >>
-  `eval_operand value s3 = SOME (immutable_copy_read F (a + n2w off) s')` by
+  `eval_operand dst_op s3 = SOME (b + n2w off)` by
     metis_tac[copy_runtime_frame_operand] >>
   drule_all copy_runtime_store >> strip_tac >>
   qexists_tac `mstore (w2n (b + n2w off))
-    (immutable_copy_read F (a + n2w off) s') s3` >>
+    (immutable_copy_read F (a + n2w off) s2) s3` >>
   conj_tac >- metis_tac[copy_runtime_frame_trans] >>
-  `s'.vs_data_section = s.vs_data_section` by
-    (qpat_x_assum `copy_runtime_frame st s st1 s'` mp_tac >>
+  `s2.vs_data_section = s.vs_data_section` by
+    (qpat_x_assum `copy_runtime_frame st s cs2 s2` mp_tac >>
      simp[copy_runtime_frame_def] >> strip_tac >>
      drule copy_static_fields >> simp[]) >>
   simp[immutable_word_transfer_def, immutable_copy_read_def, mstore_def,
@@ -969,30 +987,20 @@ Theorem copy_ctor_one:
     zz.vs_memory = (immutable_word_transfer F T a b off ss).vs_memory
 Proof
   simp[immutable_copy_one_def, immutable_comp_bind_cases] >> rpt strip_tac >>
-  rename1 `compile_lit_byte_offset src off st = (sop, cs1)` >>
-  rename1 `compile_imm_load_word T imm sop cs1 = (value, cs2)` >>
-  rename1 `compile_lit_byte_offset dst off cs2 = (dop, cs3)` >>
-  drule_all copy_runtime_offset >> strip_tac >>
-  rename1 `copy_runtime_frame st ss cs1 zz1` >>
-  `!region. imm = SOME region ==> eval_operand region zz1 = SOME 0w /\
-    copy_old_operand cs1 region` by
+  drule_all copy_offset_pair >> strip_tac >>
+  rename1 `copy_runtime_frame st ss cs2 zz2` >>
+  `!region. imm = SOME region ==> eval_operand region zz2 = SOME 0w /\
+    copy_old_operand cs2 region` by
     metis_tac[copy_runtime_frame_operand, copy_old_operand_mono, copy_runtime_frame_def] >>
   drule_all copy_ctor_load >> strip_tac >>
-  rename1 `copy_runtime_frame cs1 zz1 cs2 zz2` >>
-  `copy_runtime_frame st ss cs2 zz2` by metis_tac[copy_runtime_frame_trans] >>
-  `copy_old_operand cs2 dst` by
-    metis_tac[copy_old_operand_mono, copy_runtime_frame_def] >>
-  `eval_operand dst zz2 = SOME b` by metis_tac[copy_runtime_frame_operand] >>
-  qpat_x_assum `compile_lit_byte_offset src off st = _` kall_tac >>
-  drule_all copy_runtime_offset >> strip_tac >>
   rename1 `copy_runtime_frame cs2 zz2 cs3 zz3` >>
-  `copy_old_operand cs3 value` by
+  `copy_old_operand cs3 dst_op` by
     metis_tac[copy_old_operand_mono, copy_runtime_frame_def] >>
-  `eval_operand value zz3 = SOME (immutable_copy_read T (a + n2w off) zz1)` by
+  `eval_operand dst_op zz3 = SOME (b + n2w off)` by
     metis_tac[copy_runtime_frame_operand] >>
   drule_all copy_runtime_store >> strip_tac >>
   qexists_tac `mstore (w2n (b + n2w off))
-    (immutable_copy_read T (a + n2w off) zz1) zz3` >>
+    (immutable_copy_read T (a + n2w off) zz2) zz3` >>
   conj_tac >- metis_tac[copy_runtime_frame_trans] >>
   simp[immutable_word_transfer_def, immutable_copy_read_def, mload_def,
        mstore_def, write_memory_with_expansion_def]
@@ -1079,8 +1087,8 @@ Proof
        comp_bind_def, comp_ignore_bind_def] >>
   rpt (pairarg_tac >> gvs[]) >> strip_tac >>
   rename1 `compile_lit_byte_offset src off sa = (sop, s1)` >>
-  rename1 `emitHelper$emit_op DLOAD [sop] s1 = (v, s2)` >>
-  rename1 `compile_lit_byte_offset dst off s2 = (dop, s3)` >>
+  rename1 `compile_lit_byte_offset dst off s1 = (dop, s2)` >>
+  rename1 `emitHelper$emit_op DLOAD [sop] s2 = (v, s3)` >>
   rename1 `emitHelper$emit_void MSTORE [dop; v] s3 = (u, s4)` >>
   Cases_on `u` >>
   first_x_assum drule >> strip_tac >>
@@ -1142,8 +1150,8 @@ Proof
   simp[compile_imm_copy_to_memory_def, comp_bind_def, comp_ignore_bind_def] >>
   rpt (pairarg_tac >> gvs[]) >> strip_tac >>
   rename1 `compile_lit_byte_offset src off sa = (sop, cs1)` >>
-  rename1 `compile_imm_load_word T imm sop cs1 = (value, cs2)` >>
-  rename1 `compile_lit_byte_offset dst off cs2 = (dop, cs3)` >>
+  rename1 `compile_lit_byte_offset dst off cs1 = (dop, cs2)` >>
+  rename1 `compile_imm_load_word T imm sop cs2 = (value, cs3)` >>
   rename1 `emitHelper$emit_void MSTORE [dop; value] cs3 = (u, cs4)` >>
   Cases_on `u` >>
   first_x_assum drule >> strip_tac >>

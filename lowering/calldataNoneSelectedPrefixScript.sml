@@ -1,8 +1,8 @@
 (* Route a raw selector hit to the installed checks for that package. *)
 Theory calldataNoneSelectedPrefix
 Ancestors
-  calldataNoneMetadata entrySourcePackages entryRejectCode defaultDispatchRouting
-  entryPrefixPtr entryValueRevertPtr entryReachBodyFmp acceptedContextPhi
+  calldataNoneMetadata externalEntryChecks alist entrySourcePackages entryRejectCode defaultDispatchRouting
+  entryPrefixPtr entryPtrSeamPrefix runtimeBodyStartDefs entryValueRevertPtr entryReachBodyFmp acceptedContextPhi
   vyperLoweringCorrect vyperCompiler venomInstIdsProps fragExec
   fragGasOriginPtr ptrDiscipline moduleLoweringProps emitHelperProps
   vyperCalldata vyperInterpreter vyperTypeContract vyperTypeContractContext
@@ -118,55 +118,62 @@ Resume none_selected_check_prefix[lookup]:
 QED
 
 Resume none_selected_check_prefix[placement]:
+  `MAP (FST o SND) sels = MAP FST extpkgs` by
+    (qpat_assum `sels = _` SUBST1_TAC >>
+     qpat_assum `extpkgs = _` SUBST1_TAC >>
+     MATCH_ACCEPT_TAC (CONJUNCT1 runtime_external_selector_labels)) >>
+  `ALL_DISTINCT (MAP FST extpkgs)` by
+    (qpat_assum `extpkgs = _` SUBST1_TAC >>
+     simp[runtime_external_selector_labels] >>
+     drule classified_external_labels_distinct >>
+     simp[stringTheory.STRCAT_EQNS]) >>
+  `ALOOKUP extpkgs ("fn_" ++ name) = SOME (ce,pos,mincd,pay,nr,key,ut,iv,fbody,rt)` by
+    (simp[ALOOKUP_ALL_DISTINCT_MEM, stringTheory.STRCAT_EQNS] >>
+     fs[stringTheory.STRCAT_EQNS]) >>
+  `MEM ("fn_" ++ name) (MAP (FST o SND) sels)` by
+    (qpat_assum `MAP (FST o SND) sels = MAP FST extpkgs` SUBST1_TAC >>
+     PURE_REWRITE_TAC [MEM_MAP] >>
+     qexists_tac `("fn_" ++ name,ce,pos,mincd,pay,nr,key,ut,iv,fbody,rt)` >>
+     simp[]) >>
   drule_all run_lowering_selected_entry_code >>
-  disch_then (qx_choosel_then [`fallback`, `label_st`, `dispatch_st`,
+  disch_then (qx_choosel_then [`fallback`, `label_st`, `mid`, `dispatch_st`,
        `opened`, `checked`, `registered_env`, `registered`, `body_end`]
        strip_assume_tac) >>
-  `label_st.cs_next_var = 0` by
-    (qpat_assum `fresh_label _ _ = _`
-       (mp_tac o AP_TERM ``\p : string # compile_state. (SND p).cs_next_var``) >>
-     simp[NoAsms, fresh_label_def, initial_compile_state_def]) >>
   suspend "execution"
 QED
 
 Resume none_selected_check_prefix[execution]:
   qabbrev_tac `ss = vs with <|vs_prev_bb := NONE; vs_current_bb := "__entry";
     vs_inst_idx := 0|>` >>
-  `fresh_vars_wrt label_st ss /\ ~ss.vs_halted /\ allocas_from 0 ss /\
-     LENGTH ss.vs_call_ctx.cc_calldata < dimword (:256)` by
-    (drule_all initial_entry_dispatch_scalars >>
-     disch_then (qspecl_then [`0`, `"__entry"`, `label_st`] mp_tac) >>
-     simp[Abbr `ss`]) >>
-  `EVERY (\(sel,lbl). sel < 2 ** 32)
-    (MAP (\(sel,lbl,z). (sel,lbl)) sels)` by
-    (qspecl_then [`type_env tops`, `FST (classify_functions tops)`]
-       mp_tac linear_selectors_lt >> simp[]) >>
-  `linear_dispatch_target ss.vs_call_ctx.cc_calldata
-    (MAP (\(sel,lbl,z). (sel,lbl)) sels) fallback = "fn_" ++ name` by
-    (drule_all default_raw_selected_target >> simp[Abbr `ss`]) >>
-  `!bb. lookup_block ("fn_" ++ name) func.fn_blocks = SOME bb ==>
-    phi_prefix_length bb.bb_instructions = 0` by
-    (rpt strip_tac >> irule lowering_context_ok_block_phi >> metis_tac[]) >>
-  `ctx_has_dalloca unit.cu_context ==> allocas_below_fmp ss` by
-    (strip_tac >> irule initial_entry_allocas_below_fmp >>
-     goal_assum (drule_at Any) >> simp[Abbr `ss`,vars_pc_only_def]) >>
-  drule compile_selector_dispatch_linear_ptr_endpoint >>
-  disch_then (qspecl_then [`entry_taint`, `ss`, `0`, `func`] mp_tac) >>
-  disch_then (qspecl_then [`unit.cu_context`, `[]`, `FEMPTY`] mp_tac) >>
-  (impl_tac >- simp[Abbr `ss`]) >>
-  disch_then (qx_choosel_then [`t`,`dispatch_prov`,`dispatch_taint`] strip_assume_tac) >>
-  `fresh_vars_wrt opened t` by
-    (irule fresh_vars_wrt_mono >> qexists_tac `dispatch_st` >> simp[]) >>
+  `!fl. linear_dispatch_target vs.vs_call_ctx.cc_calldata
+    (MAP (\(sel,lbl,z). (sel,lbl))
+      (build_selectors (type_env tops) (FST (classify_functions tops)))) fl =
+    "fn_" ++ name` by
+    (gen_tac >> drule_all default_raw_selected_target >> simp[Abbr `ss`]) >>
+  mp_tac (Q.INST [`pkg` |->
+      `("fn_" ++ name,ce,pos,mincd,pay,nr,key,ut,iv,fbody,rt)`,
+      `efn` |-> `func`, `elbl` |-> `"__entry"`, `opened` |-> `opened`,
+      `fb` |-> `fallback`, `ds` |-> `label_st`, `mid` |-> `mid`,
+      `de` |-> `dispatch_st`, `rp` |-> `rpolicy`]
+    source_linear_selected_ptr_endpoint) >>
+  impl_tac >-
+    (qpat_x_assum `sels = _` SUBST_ALL_TAC >>
+     qpat_x_assum `extpkgs = _` SUBST_ALL_TAC >>
+     qpat_assum `linear_runtime_selected_open _ _ _ _ _ _` mp_tac >>
+     simp[stringTheory.STRCAT_EQNS] >>
+     fs[]) >>
+  disch_then (qx_choosel_then [`t`,`dispatch_prov`,`dispatch_taint`]
+    strip_assume_tac) >>
   `vars_pc_only vs t` by
     (irule vars_pc_only_trans >> qexists_tac `ss` >> simp[Abbr `ss`,vars_pc_only_def]) >>
   drule vars_pc_only_fields >> strip_tac >>
-  `ctx_has_dalloca unit.cu_context ==> allocas_below_fmp t` by
-    (qpat_assum `vars_pc_only ss t`
-      (mp_tac o AP_TERM ``allocas_below_fmp`` o REWRITE_RULE [vars_pc_only_def]) >>
-     qpat_assum `ctx_has_dalloca unit.cu_context ==> allocas_below_fmp ss` mp_tac >>
-     simp[NoAsms, allocas_below_fmp_def] >> tautLib.TAUT_TAC) >>
-  `allocas_from 0 t` by (drule vars_pc_only_allocas >> fs[allocas_from_def]) >>
-  drule_all compile_selector_dispatch_linear_layout >> strip_tac >>
+  `allocas_below_fmp t` by
+    (drule initial_entry_allocas_below_fmp >> disch_then irule >> simp[]) >>
+  `allocas_from 0 t` by
+    (drule vars_pc_only_allocas >> fs[initial_venom_state_rel_def, allocas_from_def]) >>
+  qpat_assum `linear_runtime_dispatch_prefix _ _ _ _`
+    (strip_assume_tac o REWRITE_RULE [linear_runtime_dispatch_prefix_def]) >>
+  drule_all compile_linear_dispatch_prefix_layout >> strip_tac >>
   `phi_prefix_length b0.bb_instructions = 0 /\
    entry_prov func ss FEMPTY = FEMPTY /\
    entry_taint_vars func ss entry_taint = entry_taint` by

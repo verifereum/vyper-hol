@@ -1,6 +1,6 @@
 Theory entryExtractionCodePredicate
 Ancestors
-  entryCodePredicate entryDallocaCoverage vyperCompiler venomInst unitShapeDefs list
+  entryCodePredicate entryDallocaCoverage vyperCompiler venomInst unitShapeDefs loweringPackageInsts list
 
 Theorem entry_code_split_blocks:
   split_blocks_at label blocks = SOME (prefix,suffix) /\
@@ -40,17 +40,12 @@ Theorem entry_code_extracted_context:
   entry_code_pred P st ==>
   !f. MEM f ctx.ctx_functions ==> EVERY P (fn_insts f)
 Proof
-  simp[extract_context_with_internals_def, entry_code_pred_def] >>
-  strip_tac >> gvs[AllCaseEqs()] >>
-  drule entry_code_package_blocks >>
-  disch_then (qspec_then `P` mp_tac) >>
-  simp[] >> strip_tac >>
-  gvs[mk_venom_context_def] >> rpt strip_tac >> gvs[]
-  >- (simp[fn_insts_def, mk_raw_function_def, EVERY_MEM,
-           MEM_fn_insts_blocks_iff] >>
-      qpat_x_assum `EVERY (\b. EVERY P b.bb_instructions) entry_blocks` mp_tac >>
-      simp[EVERY_MEM] >> metis_tac[]) >>
-  gvs[EVERY_MEM] >> metis_tac[]
+  strip_tac >>
+  `EVERY P (state_insts st)` by
+    (fs[entry_code_pred_def, loweringShapeDefsTheory.state_insts_def,
+        loweringShapeDefsTheory.all_blocks_def, EVERY_MEM, MEM_FLAT, MEM_MAP, MEM_APPEND] >>
+     metis_tac[]) >>
+  drule_all extract_context_with_internals_every >> simp[EVERY_MEM]
 QED
 
 Theorem entry_code_extracted_fmp_room:

@@ -34,7 +34,7 @@ Theorem grouped_default_omitted_cut:
     off 0 hi shlast = ((),shb) /\
   fn_has_code last sb fn /\ fn_has_code shlast shb shfn /\ gas_shadow_state last shlast /\
   LIST_REL (\(n,dst,ty,e) (aid,p,base,tv).
-    dst = Var p /\ runtime_constant_expr mods e /\ (expr_type e = ty \/ (is_bytes_or_string_type ty /\ type_widens_to (get_tenv cx) (expr_type e) ty)) /\
+    dst = Var p /\ runtime_constant_expr mods e /\ type_widens_to (get_tenv cx) (expr_type e) ty /\
     (!es'. expr_sim_inv (ce with ce_vars := FEMPTY) cx env es' ==>
       expr_body_pre (ce with ce_vars := FEMPTY) cx env e es') /\
     lower_value compile_expr (ce with ce_vars := FEMPTY) ty e =

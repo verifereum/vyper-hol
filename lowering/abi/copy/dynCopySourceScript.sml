@@ -6,18 +6,25 @@ Ancestors
   typedCopyStateFrame dynCopyProps memoryValueDefs typeLayoutProps typedCopyProducer typedCopyDomain checkedCopyAcyclic
   memoryLayoutDefs valueLoadProps valueEncoding vyperValue vyperTyping
   vyperTypeContract vyperContext compileVyper compileEnv context exprLoweringProps
-  fragBlockPath fragExec venomState list words arithmetic
+  memoryStoreCode memoryStoreProps memoryValueTyping
+  fragBlockPath fragExec instIdxIndep venomState list words arithmetic
 
 Theorem compile_store_memory_dynarray_dispatch:
   !cenv elem_ty src_capacity dst_capacity src dst.
     src_capacity < dst_capacity /\ acyclic_struct_metadata cenv.ce_struct_fields ==>
     compile_store_memory cenv src dst (ArrayT elem_ty (Dynamic dst_capacity))
       (ArrayT elem_ty (Dynamic src_capacity)) =
-    compile_copy_dynarray_typed cenv dst elem_ty dst_capacity src elem_ty
+    if same_memory_layout cenv (ArrayT elem_ty (Dynamic src_capacity))
+         (ArrayT elem_ty (Dynamic dst_capacity)) then
+      compile_copy_memory dst src 32
+    else compile_copy_dynarray_typed cenv dst elem_ty dst_capacity src elem_ty
 Proof
   rpt gen_tac >> strip_tac >> `src_capacity <> dst_capacity` by decide_tac >>
+  Cases_on `same_memory_layout cenv (ArrayT elem_ty (Dynamic src_capacity))
+    (ArrayT elem_ty (Dynamic dst_capacity))` >>
   simp[compile_store_memory_def, is_word_type_def, is_bytestring_type_def,
-    tuple_memory_layout_eq_def, Once compile_store_memory_typed_def]
+    Once compile_store_memory_typed_def] >>
+  gvs[same_memory_layout_def, type_memory_bytes_def, MULT_RIGHT_CANCEL]
 QED
 
 Theorem array_live_copy_bound:
@@ -75,8 +82,41 @@ Proof
     (irule array_live_copy_bound >> qexists_tac `src_capacity` >> fs[lowered_value_rel_def]) >>
   `src_capacity <= dst_capacity` by decide_tac >>
   qpat_x_assum `compile_store_memory _ _ _ _ _ _ = _` mp_tac >>
-  asm_simp_tac bool_ss [compile_store_memory_dynarray_dispatch] >> strip_tac >>
+  asm_simp_tac bool_ss [compile_store_memory_dynarray_dispatch] >>
+  Cases_on `same_memory_layout cenv (ArrayT elem_ty (Dynamic src_capacity))
+    (ArrayT elem_ty (Dynamic dst_capacity))` >> simp[] >> strip_tac
+  >- suspend "flat" >>
   mp_tac (Q.SPECL [`ctx`, `func`, `cenv`, `elem_ty`, `elem_tv`, `src_capacity`, `dst_capacity`,
     `vs`, `dst`, `src`, `cs`, `ret`, `cs'`, `ss`, `dst_addr`, `src_addr`]
     compile_copy_dynarray_path) >> simp[]
 QED
+
+Resume compile_store_memory_dynarray_widening_path[flat]:
+  `src_capacity <> dst_capacity` by decide_tac >>
+  `type_memory_size elem_tv = 0` by
+    gvs[same_memory_layout_def, type_memory_bytes_def, MULT_RIGHT_CANCEL] >>
+  `value_has_type (ArrayTV elem_tv (Dynamic src_capacity)) (ArrayV (DynArrayV vs)) /\
+   memory_value_rel (ArrayTV elem_tv (Dynamic src_capacity)) (ArrayV (DynArrayV vs))
+     (w2n src_addr) ss.vs_memory` by gvs[lowered_value_rel_def, is_word_type_def] >>
+  `LENGTH vs <= src_capacity` by fs[value_has_type_def] >>
+  `LENGTH vs <= dst_capacity` by decide_tac >>
+  `value_has_type (ArrayTV elem_tv (Dynamic dst_capacity)) (ArrayV (DynArrayV vs))` by
+    fs[value_has_type_def] >>
+  `memory_value_rel (ArrayTV elem_tv (Dynamic dst_capacity)) (ArrayV (DynArrayV vs))
+     (w2n src_addr) ss.vs_memory` by
+    (qpat_assum `memory_value_rel (ArrayTV elem_tv (Dynamic src_capacity)) _ _ _` mp_tac >>
+     simp_tac bool_ss [memory_value_rel_def]) >>
+  `val_wf (ArrayTV elem_tv (Dynamic dst_capacity)) (ArrayV (DynArrayV vs))` by
+    simp[value_has_type_val_wf] >>
+  `(32:num) < dimword(:256)` by simp[] >>
+  drule_all_then (qspec_then `ctx` strip_assume_tac) compile_copy_memory_path >>
+  `memory_value_rel (ArrayTV elem_tv (Dynamic dst_capacity)) (ArrayV (DynArrayV vs))
+     (w2n dst_addr) (memory_copy_result 32 dst_addr src_addr ss).vs_memory` by
+    (irule memory_copy_result_layout >> simp[type_memory_size_def]) >>
+  qexists_tac `(memory_copy_result 32 dst_addr src_addr ss)
+    with vs_inst_idx := LENGTH cs'.cs_current_insts` >>
+  simp[lowered_value_rel_def, is_word_type_def, eval_op_inst_idx] >>
+  rpt gen_tac >> DISCH_TAC >>
+  irule memory_copy_result_frame >> simp[]
+QED
+Finalise compile_store_memory_dynarray_widening_path

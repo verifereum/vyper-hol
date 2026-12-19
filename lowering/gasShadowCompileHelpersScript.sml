@@ -3,6 +3,7 @@ Ancestors
   gasShadowCompileConvert gasShadowCompileContext
   gasShadowCompileAbi gasShadowCompileCallSupport gasShadowCompileBuiltinCreate
   gasShadowCompileMembership gasShadowCompilePure gasShadowCompileExternal
+  gasShadowCompileBuiltinSystem
   exprLowering gasShadow gasShadowState compileEnv list vyperOriginFold vyperPinFold
   gasShadowCompileBase alist
 
@@ -1073,7 +1074,7 @@ Proof
   CONV_TAC (DEPTH_CONV ETA_CONV) >>
   rpt (match_mp_tac gas_shadow_compiles_bind >> conj_tac
        >- simp[gas_shadow_compiles_emit_inst, gas_shadow_compiles_emit_op,
-               gas_shadow_compiles_emit_void, gas_shadow_compiles_return] >> gen_tac >> BETA_TAC) >>
+               gas_shadow_compiles_return, gas_shadow_compiles_send] >> gen_tac >> BETA_TAC) >>
   simp[gas_shadow_compiles_return]
   in
     namedCases_on `args` ["", "addr rest"] >- finish >>

@@ -9,7 +9,7 @@ Ancestors
   abiDecoderLoop abiDecoderExecution abiDecoderContract abiDecoderReentry
   abiDecoderArrayBackedge ctorDeployLoweringEntryArrayOps
   abiDecoderRecursiveLoopContext abiDecoderTypedContract abiCanonicalHeadSize
-  ctorDeployLoweringEntryArrayFrame relation
+  ctorDeployLoweringEntryArrayFrame relation contractABIProps[qualified,ignore_grammar]
   ctorDeployMemoryRunPtrPrefixLoopElement ctorDeployMemoryRunPtrPrefixLoopClose
   ctorDeployMemoryRunMemEntryArrayBody ctorDeployMemoryRunMemEntryArraySteps
   ctorDeployMemoryRunMemEntryCompositeSetup ctorDeployMemoryRunMemEntryCompositeEdges rich_list
@@ -231,9 +231,12 @@ Proof
   `checked ==> alloca_history func s /\ w2n (n2w sb:bytes32) + 32 <= LENGTH s.vs_data_section` by
     (strip_tac >>
      `has_type (Array NONE (vyper_to_abi_type env ty)) (ListV avs)` by
-       fs[abi_decoder_metadata_def,vyperABITheory.vyper_to_abi_type_def,Excl "enc_def"] >>
+       (qpat_assum `abi_decoder_metadata _ _ (ArrayT _ _) _ _ _ _`
+          (mp_tac o PURE_REWRITE_RULE
+            [abi_decoder_metadata_def, vyperABITheory.vyper_to_abi_type_def]) >>
+        simp[Excl "enc_def"]) >>
      `32 <= LENGTH (enc (Array NONE (vyper_to_abi_type env ty)) (ListV avs))` by
-       (irule canonical_dynamic_array_head_min >> simp[contractABITheory.is_dynamic_def]) >>
+       (irule contractABIPropsTheory.canonical_dynamic_array_head_min >> simp[contractABITheory.is_dynamic_def]) >>
      `sb < dimword(:256)` by decide_tac >>
      fs[w2n_n2w,Excl "enc_def"] >> decide_tac) >>
   `abi_decode_loop_cfg func hdr st.cs_current_bb exit_lbl hid (Var slot_var) src DLOAD
@@ -1052,14 +1055,24 @@ Proof
     (qpat_x_assum `!mem. _` (qspec_then `X0.vs_memory` mp_tac) >> simp[]) >>
   `abi_decoder_operand_live next (Lit (0w:bytes32))` by
     simp[abi_decoder_operand_live_def] >>
+  `!opr w. abi_decoder_operand_live next opr /\ eval_operand opr initial = SOME w ==>
+      eval_operand opr X0 = SOME w` by
+    (Cases >> simp[abi_decoder_operand_live_def, eval_operand_def, IN_DEF] >>
+     rpt strip_tac >>
+     qpat_assum `!x w. abi_decoder_older_vars next x /\ _ ==> _` irule >>
+     asm_rewrite_tac[]) >>
   `abi_decoder_ranges DLOAD (Lit 0w) (Lit 0w) src (Var dst_var) 0 sb
      (LENGTH (enc (Array NONE (vyper_to_abi_type env ty)) (ListV avs)))
      d (type_memory_bytes ce (ArrayT ty (Dynamic maxn))) slot 32 X0` by
-    (fs[abi_decoder_ranges_def, eval_operand_def,Excl "enc_def"] >>
-     Cases_on `src` >>
-     fs[eval_operand_def,abi_decoder_operand_live_def,IN_DEF] >> metis_tac[]) >>
+    (qpat_assum `abi_decoder_ranges DLOAD _ _ src _ _ _ _ _ _ _ _ initial`
+       (MAP_EVERY assume_tac o CONJUNCTS o PURE_REWRITE_RULE [abi_decoder_ranges_def]) >>
+     `eval_operand src X0 = SOME (n2w sb)` by
+       (first_x_assum irule >> asm_rewrite_tac[]) >>
+     `eval_operand (Var dst_var) X0 = SOME (n2w d)` by
+       (first_x_assum irule >> asm_rewrite_tac[]) >>
+     simp[abi_decoder_ranges_def, eval_operand_def, Excl "enc_def"]) >>
   `eval_operand (Var slot_var) X0 = SOME (n2w slot)` by
-    (fs[eval_operand_def,abi_decoder_operand_live_def,IN_DEF] >> metis_tac[]) >>
+    (first_x_assum irule >> asm_rewrite_tac[]) >>
   `mem_bytes_at sb (LENGTH (enc (Array NONE (vyper_to_abi_type env ty)) (ListV avs)))
      X0.vs_data_section = enc (Array NONE (vyper_to_abi_type env ty)) (ListV avs)` by
     simp[Excl "enc_def"] >>

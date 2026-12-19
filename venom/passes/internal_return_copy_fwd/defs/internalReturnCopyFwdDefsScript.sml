@@ -83,7 +83,9 @@ Definition ircf_is_ret_buf_source_def:
                           (src_root : string)
                           (copy_inst_id : num)
                           (copy_idx : num) =
-    let aliases = icf_collect_aliases ctx.icf_dfg src_root in
+    case icf_collect_aliases ctx.icf_multi_defined ctx.icf_dfg src_root of
+      NONE => F
+    | SOME aliases =>
     let use_positions = icf_alias_use_positions ctx.icf_dfg aliases in
     let copy_seen = EXISTS (\(v, inst, (pos : num)).
       inst.inst_opcode = MCOPY /\ pos = 1 /\
@@ -132,8 +134,9 @@ Definition ircf_try_forward_def:
     (* HOL4 EVM order: [dst; src; size].  Python order: [size; src; dst]. *)
     case copy_inst.inst_operands of
       [Var dst; Var src; Lit size_val] =>
-             let dst_root = icf_assign_root ctx.icf_dfg {} dst in
-             let src_root = icf_assign_root ctx.icf_dfg {} src in
+             (case (icf_assign_root ctx.icf_multi_defined ctx.icf_dfg {} dst,
+                    icf_assign_root ctx.icf_multi_defined ctx.icf_dfg {} src) of
+                (SOME dst_root, SOME src_root) =>
              if dst_root = src_root then NONE else
              (case (dfg_get_def ctx.icf_dfg dst_root,
                     dfg_get_def ctx.icf_dfg src_root) of
@@ -147,7 +150,10 @@ Definition ircf_try_forward_def:
                             copy_inst.inst_id copy_idx
                   then NONE
                   else
-                  let dst_aliases = icf_collect_aliases ctx.icf_dfg dst_root in
+                  (case icf_collect_aliases ctx.icf_multi_defined ctx.icf_dfg
+                          dst_root of
+                     NONE => NONE
+                   | SOME dst_aliases =>
                   let use_positions =
                     icf_alias_use_positions ctx.icf_dfg dst_aliases in
                   (* Check all non-assign, non-copy uses are in same BB,
@@ -219,7 +225,8 @@ Definition ircf_try_forward_def:
                     (* No rewrite uses — just NOP the copy *)
                     SOME (MAPi (\i inst.
                       if i = copy_idx then mk_nop_inst inst
-                      else inst) insts)
+                      else inst) insts))
+              | _ => NONE)
               | _ => NONE)
     | _ => NONE
 End
@@ -290,9 +297,7 @@ Proof
                     ~icf_is_assign_output_use inst pos /\
                     (inst.inst_opcode = MCOPY ==> pos <> 0 \/
                      inst.inst_id <> (EL copy_idx bb.bb_instructions).inst_id))
-                    (icf_alias_use_positions ctx.icf_dfg
-                      (icf_collect_aliases ctx.icf_dfg
-                        (icf_assign_root ctx.icf_dfg {} dst))))))` >>
+                    (icf_alias_use_positions ctx.icf_dfg dst_aliases))))` >>
   simp[] >>
   pop_assum mp_tac >> simp[MEM_MAP, PULL_EXISTS, pairTheory.EXISTS_PROD] >>
   rpt strip_tac >>
@@ -323,19 +328,21 @@ QED
 Theorem ircf_try_forward_checks:
   !ctx bb k new_insts.
     ircf_try_forward ctx bb k = SOME new_insts ==>
-    ?dst src sz di si.
+    ?dst src sz dst_root src_root dst_aliases di si.
       (EL k bb.bb_instructions).inst_operands = [Var dst; Var src; Lit sz] /\
-      icf_assign_root ctx.icf_dfg {} dst <> icf_assign_root ctx.icf_dfg {} src /\
-      dfg_get_def ctx.icf_dfg (icf_assign_root ctx.icf_dfg {} dst) = SOME di /\
-      dfg_get_def ctx.icf_dfg (icf_assign_root ctx.icf_dfg {} src) = SOME si /\
+      icf_assign_root ctx.icf_multi_defined ctx.icf_dfg {} dst = SOME dst_root /\
+      icf_assign_root ctx.icf_multi_defined ctx.icf_dfg {} src = SOME src_root /\
+      dst_root <> src_root /\
+      dfg_get_def ctx.icf_dfg dst_root = SOME di /\
+      dfg_get_def ctx.icf_dfg src_root = SOME si /\
       icf_is_alloca di /\ icf_is_alloca si /\
       icf_matches_alloca_size di sz /\ icf_matches_alloca_size si sz /\
-      ircf_is_ret_buf_source ctx bb.bb_instructions
-        (icf_assign_root ctx.icf_dfg {} src)
+      ircf_is_ret_buf_source ctx bb.bb_instructions src_root
         (EL k bb.bb_instructions).inst_id k /\
+      icf_collect_aliases ctx.icf_multi_defined ctx.icf_dfg dst_root =
+        SOME dst_aliases /\
       (!v inst pos.
-        MEM (v,inst,pos) (icf_alias_use_positions ctx.icf_dfg
-          (icf_collect_aliases ctx.icf_dfg (icf_assign_root ctx.icf_dfg {} dst))) /\
+        MEM (v,inst,pos) (icf_alias_use_positions ctx.icf_dfg dst_aliases) /\
         ~icf_is_assign_output_use inst pos /\
         ~(inst.inst_opcode = MCOPY /\ pos = 0 /\
           inst.inst_id = (EL k bb.bb_instructions).inst_id) ==>
@@ -355,21 +362,22 @@ QED
 Theorem ircf_try_forward_update:
   !ctx bb k new_insts.
     ircf_try_forward ctx bb k = SOME new_insts ==>
-    ?dst src sz uses.
+    ?dst src sz dst_root src_root dst_aliases uses.
       (EL k bb.bb_instructions).inst_operands = [Var dst; Var src; Lit sz] /\
+      icf_assign_root ctx.icf_multi_defined ctx.icf_dfg {} dst = SOME dst_root /\
+      icf_assign_root ctx.icf_multi_defined ctx.icf_dfg {} src = SOME src_root /\
+      icf_collect_aliases ctx.icf_multi_defined ctx.icf_dfg dst_root =
+        SOME dst_aliases /\
       uses = FILTER (\(v,inst,pos).
         ~icf_is_assign_output_use inst pos /\
         ~(inst.inst_opcode = MCOPY /\ pos = 0 /\
           inst.inst_id = (EL k bb.bb_instructions).inst_id))
-        (icf_alias_use_positions ctx.icf_dfg
-          (icf_collect_aliases ctx.icf_dfg (icf_assign_root ctx.icf_dfg {} dst))) /\
+        (icf_alias_use_positions ctx.icf_dfg dst_aliases) /\
       new_insts = MAPi (\i inst.
         if i = k then mk_nop_inst inst
         else if MEM inst.inst_id (MAP (\(v,ri,pos). ri.inst_id) uses)
         then inst with inst_operands := MAP (\op. case op of
-          Var v => if v IN icf_collect_aliases ctx.icf_dfg
-                             (icf_assign_root ctx.icf_dfg {} dst)
-                   then Var (icf_assign_root ctx.icf_dfg {} src) else op
+          Var v => if v IN dst_aliases then Var src_root else op
         | _ => op) inst.inst_operands
         else inst) bb.bb_instructions
 Proof
@@ -380,17 +388,19 @@ QED
 Theorem ircf_is_ret_buf_source_uses:
   !ctx insts s cid k.
     ircf_is_ret_buf_source ctx insts s cid k ==>
-    ?iv j.
+    ?iv j aliases.
       iv.inst_opcode = INVOKE /\
       findi (\el. el.inst_id = iv.inst_id) insts = SOME j /\ j < k /\
+      icf_collect_aliases ctx.icf_multi_defined ctx.icf_dfg s = SOME aliases /\
       (!v inst pos.
-        MEM (v,inst,pos) (icf_alias_use_positions ctx.icf_dfg
-                          (icf_collect_aliases ctx.icf_dfg s)) ==>
+        MEM (v,inst,pos) (icf_alias_use_positions ctx.icf_dfg aliases) ==>
         icf_is_assign_output_use inst pos \/
         (inst.inst_opcode = MCOPY /\ pos = 1 /\ inst.inst_id = cid) \/
         (inst = iv /\ pos = 1))
 Proof
-  simp[ircf_is_ret_buf_source_def] >> rpt gen_tac >> strip_tac >>
+  simp[ircf_is_ret_buf_source_def] >> rpt gen_tac >>
+  Cases_on `icf_collect_aliases ctx.icf_multi_defined ctx.icf_dfg s` >>
+  simp[] >> strip_tac >>
   gvs[AllCaseEqs(), LENGTH_EQ_1] >>
   pairarg_tac >> gvs[AllCaseEqs()] >>
   `inv_inst.inst_opcode = INVOKE` by

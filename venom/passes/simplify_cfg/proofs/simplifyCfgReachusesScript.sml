@@ -811,20 +811,22 @@ Definition scfg_jnz_condition_ok_def:
       scfg_jnz_inst_ok inst
 End
 
+Theorem label_positions_ok_jnz_inst_ok:
+  label_positions_ok inst ==> scfg_jnz_inst_ok inst
+Proof
+  simp[scfg_jnz_inst_ok_def] >> strip_tac >>
+  qx_gen_tac `cond` >> qx_gen_tac `rest` >> strip_tac >>
+  qpat_x_assum `label_positions_ok inst` mp_tac >>
+  simp[label_positions_ok_def] >>
+  rpt (CASE_TAC >> gvs[])
+QED
+
 Theorem fn_shape_ok_jnz_condition_ok:
   fn_shape_ok fn ==> scfg_jnz_condition_ok fn
 Proof
-  simp[fn_shape_ok_def, scfg_jnz_condition_ok_def, EVERY_MEM] >>
-  rpt strip_tac >>
-  `inst_shape_ok inst` by
-    (fs[fn_insts_def, fn_insts_blocks_mem] >> metis_tac[]) >>
-  fs[inst_shape_ok_def, scfg_jnz_inst_ok_def] >> rpt strip_tac >>
-  qpat_x_assum `label_positions_ok inst` mp_tac >>
-  simp[label_positions_ok_def, AllCaseEqs()] >>
-  gvs[is_label_operand_def] >>
-  Cases_on `ops` >> simp[] >> Cases_on `h` >> simp[] >>
-  Cases_on `t` >> simp[] >> Cases_on `h` >> simp[] >>
-  Cases_on `t'` >> simp[]
+  simp[fn_shape_ok_def, scfg_jnz_condition_ok_def, EVERY_MEM,
+       fn_insts_def, fn_insts_blocks_mem, inst_shape_ok_def] >>
+  metis_tac[label_positions_ok_jnz_inst_ok]
 QED
 
 Theorem canon_jnz_inst_successors_mem:

@@ -636,7 +636,8 @@ Resume make_array_slot_full_bundled[zero_store]:
      POP_ASSUM_LIST (K all_tac) >> simp[]) >>
   `sb = sc` by
     (qpat_x_assum `compile_store_memory cenv src dst dty (lowered_value_type cenv e) sc = ((),sb)` mp_tac >>
-     simp[compile_store_memory_def,compile_copy_memory_def,comp_return_def]) >>
+     simp[compile_store_memory_def, same_memory_layout_def, punnable_reflexive,
+          compile_copy_memory_def, comp_return_def]) >>
   `!mem. mem_agree_outside tn'.t_mem z.vs_memory mem ==>
       val_in_memory dtv v (w2n sw) mem` by
     (qpat_assum `ptr_val_ok cx (post_value_type cenv e) v src G' tn' z`

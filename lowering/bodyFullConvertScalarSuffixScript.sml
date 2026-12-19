@@ -5,7 +5,7 @@ Ancestors
   freshWrites stateFrame instIdxIndep
   exprSimConvert exprSimConvertFromBytes bodyPtrTypeBuiltinsScalarChecks
   bodyPtrTypeBuiltinsScalarArithmetic convertScalarFlags
-  gasOutcomeFullCompose bodyFullPreds loweringPosts exprSimDefs
+  gasOutcomeFullCompose bodyFullPreds loweringPosts exprSimDefs staticWriteExit
   exprLoweringProps fragGasSeqPtr fragGasOriginPtr vyperAST venomState
 
 Theorem zero_convert_full_outcome:
@@ -67,8 +67,12 @@ Theorem scalar_convert_origin_path:
     (?msg. exc = Error (RuntimeError msg)) /\
     ?err t Gf tnf.
       (!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (Abort err t,Gf,tnf)) /\
-      (MEM fn ctx.ctx_functions /\ ALL_DISTINCT (FLAT (MAP fn_labels ctx.ctx_functions)) ==>
-       ~oversized_create_abort ctx (Abort err t))))
+      (MEM fn ctx.ctx_functions ==>
+       (ALL_DISTINCT (FLAT (MAP fn_labels ctx.ctx_functions)) ==>
+        ~oversized_create_abort ctx (Abort err t)) /\
+       (!(res : eval_result + exception) (H : (bool # bytes32 # type_value) list # num list)
+          target rqs. static_write_result_ok ctx res (Abort err t) /\
+          static_write_request_agreement H target ctx rqs (Abort err t)))))
 Proof
   strip_tac >>
   drule_all scalar_convert_typed_run >> strip_tac >>

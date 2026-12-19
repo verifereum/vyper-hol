@@ -12,7 +12,7 @@
 
 Theory exprOpenTerminals
 Ancestors
-  exprOpenPrimitives builtinAbi abiEncoder compileEnv venomInst context exprLowering emitHelper
+  exprOpenPrimitives builtinAbi abiEncoder builtinSystem compileEnv venomInst context exprLowering emitHelper
 
 Theorem lower_abi_encode_open:
   !mid maxlen encode sa v sb.
@@ -367,7 +367,9 @@ Theorem compile_send_open:
       default_ret sa = (vv,sb) ==> ~block_is_terminated sb
 Proof
   rpt gen_tac >> simp[compile_call_def] >> strip_tac >>
-  ntac 5 (pairarg_tac >> gvs[]) >>
+  ntac 3 (pairarg_tac >> gvs[]) >>
+  gvs[compile_send_def, comp_bind_def] >>
+  ntac 4 (pairarg_tac >> gvs[]) >>
   drule emit_void_terminated >> simp[is_terminator_def]
 QED
 

@@ -22,7 +22,9 @@ Ancestors
   e2eModsDefs sourceUnitExecutionMods vyperLoweringCorrect loweringStateRelDefs
   compileUnit vyperCalldata fragGasPathMem fragGasPathPtr ptrSafeRun
   venomExecSemantics venomState venomInst finite_map list pair arithmetic
-  groupedInternalLabels entryRejectCode loweringShapeDefs compileVyper ptrDiscipline
+  groupedInternalLabels entryRejectCode entryDispatchRevert[qualified]
+  loweringPackageInsts[qualified]
+  loweringShapeDefs compileVyper ptrDiscipline
   groupedDispatchPath fragGasEmitCtrl moduleLoweringProps fragExec
   compileUnitPackageShape loweringShapeProps loweringShapeSource rich_list
   entryPtrSeamRegister selectedAcceptedFold allocaFrontierBound allocaFrontierRoom
@@ -209,7 +211,8 @@ Resume lower_vyper_runtime_unit_reverts_mods[grouped_rejection]:
        (mp_tac o MATCH_MP block_labels_cs_extends) >>
      simp[] >> strip_tac >>
      Cases_on `all_blocks se` >>
-     gvs[fn_entry_label_def, entry_block_def]) >>
+     gvs[fn_entry_label_def, entry_block_def, NULL_EQ,
+         loweringPackageInstsTheory.order_abi_encode_blocks_entry]) >>
   drule_all run_grouped_lowering_dispatch_code >>
   disch_then (qx_choosel_then [`sf`,`fl`,`jobs`,`sd`,`sx`,`sn`,`se`] strip_assume_tac) >>
   `!label bb. venomInst$lookup_block label fn.fn_blocks = SOME bb ==>
@@ -658,7 +661,7 @@ Resume lower_vyper_runtime_unit_reverts_mods[grouped_rejection]:
              pure_rewrite_tac[GSYM LENGTH_NIL, GSYM eq]) >> simp[NoAsms]) >>
          first_assum ACCEPT_TAC) >>
       `LENGTH ds <= LENGTH args /\
-       LIST_REL (\t u. t = u \/ (is_bytes_or_string_type u /\ type_widens_to (type_env_all_modules mods) t u)) (MAP expr_type ds) (MAP SND (DROP npos args)) /\
+       LIST_REL (type_widens_to (type_env_all_modules mods)) (MAP expr_type ds) (MAP SND (DROP npos args)) /\
        EVERY (runtime_constant_expr mods) ds /\ well_typed_exprs (artifact_env art mods src) ds` by
         (qunabbrev_tac `npos` >>
          qpat_assum `Abbrev (ds = _)` (assume_tac o REWRITE_RULE [markerTheory.Abbrev_def]) >>
@@ -1581,7 +1584,7 @@ Resume lower_vyper_runtime_unit_reverts_mods[grouped_rejection]:
            rpt conj_tac >> first_assum ACCEPT_TAC) >>
         `MAP (\(n,_,ty,e). (n,ty,e)) vars = specs` by
           drule_then ACCEPT_TAC groupedKeywordDecodeTheory.compile_create_kwarg_allocas_preserves_specs >>
-        `!n dst ty e. MEM (n,dst,ty,e) vars ==> MEM (n,ty) args /\ (expr_type e = ty \/ (is_bytes_or_string_type ty /\ type_widens_to (get_tenv cx) (expr_type e) ty))` by
+        `!n dst ty e. MEM (n,dst,ty,e) vars ==> MEM (n,ty) args /\ type_widens_to (get_tenv cx) (expr_type e) ty` by
           (rpt gen_tac >> strip_tac >>
            `MEM (n,ty,e) (MAP (\(n,_,ty,e). (n,ty,e)) vars)` by
              (simp[NoAsms, MEM_MAP] >> qexists `(n,dst,ty,e)` >> simp[NoAsms] >>
@@ -1627,7 +1630,7 @@ Resume lower_vyper_runtime_unit_reverts_mods[grouped_rejection]:
            qpat_assum `no_sha256_exprs ds` mp_tac >>
            simp[NoAsms, constSubstTheory.no_sha256_collections, rich_listTheory.EVERY_DROP]) >>
         `LIST_REL (\(n,dst,ty,e) (aid,p,base,tv).
-           dst = Var p /\ runtime_constant_expr mods e /\ (expr_type e = ty \/ (is_bytes_or_string_type ty /\ type_widens_to (get_tenv cx) (expr_type e) ty)) /\
+           dst = Var p /\ runtime_constant_expr mods e /\ type_widens_to (get_tenv cx) (expr_type e) ty /\
            (!es'. expr_sim_inv_mods mods ce0 cx env es' ==> expr_body_pre_mods mods ce0 cx env e es') /\
            lower_value compile_expr ce0 ty e = lower_value compile_expr common.ec_env ty e /\
            lower_value compile_expr (gas_shadow_env T ce0) ty (gas_shadow_expr e) =
@@ -2942,8 +2945,8 @@ Resume lower_vyper_runtime_unit_reverts_mods[grouped_rejection]:
            qpat_assum `LENGTH args = LENGTH tvs` (fn len =>
              qpat_assum `EL i args = _` (fn el =>
                simp[NoAsms, lt, GSYM len, EL_ZIP, EL_MAP, LENGTH_MAP, el])))) >>
-      qabbrev_tac `pk = (lbl,ce,pos,mc,pay,nr,nk,tr,view,code,rt)` >>
-      `grp = ExternalSingle (cd_selector cd,lbl,selector_has_trailing_zeroes (cd_selector cd)) pk` by
+      `grp = ExternalSingle (cd_selector cd,lbl,selector_has_trailing_zeroes (cd_selector cd))
+        (lbl,ce,pos,mc,pay,nr,nk,tr,view,code,rt)` by
         (`abi_method_id (type_env_all_modules mods) name (MAP SND args) = cd_selector cd` by
            (qpat_assum `abi_method_id tenv name tys = _` mp_tac >>
             qpat_assum `tys = MAP SND pref` SUBST1_TAC >>
@@ -2958,177 +2961,26 @@ Resume lower_vyper_runtime_unit_reverts_mods[grouped_rejection]:
                     selectorCompilerPropsTheory.compute_selector_method_id])))) >>
       `calldata_method_id start.vs_call_ctx.cc_calldata = n2w (cd_selector cd)` by
         (qpat_assum `cd_selector cd = w2n _` (fn eq => simp[NoAsms, eq])) >>
-      drule_all grouped_dispatch_long_prelude_with_frame >>
-      disch_then (qspecl_then [`entry_taint`,`[]`,`FEMPTY`]
-        (qx_choosel_then [`mid`,`prep`,`cut`,`cut_block`,`before`,`Gb`,`tb`]
-           (map_every assume_tac o CONJUNCTS))) >>
-      `groups = pre ++ ExternalSingle
-         (cd_selector cd,lbl,selector_has_trailing_zeroes (cd_selector cd)) pk::post` by
-        (qpat_assum `grp = ExternalSingle _ _` (SUBST1_TAC o SYM) >> first_assum ACCEPT_TAC) >>
-      qpat_assum `groups = pre ++ ExternalSingle _ _ :: post` SUBST_ALL_TAC >>
-      drule_all compile_external_groups_selected_single_origin >>
-      disch_then (qspecl_then [`[]`,`Gb`]
-        (qx_choosel_then [`prefix_jobs`,`cmp`,`cmpend`,`hit`,`Gh`,`th`]
-           (map_every assume_tac o CONJUNCTS))) >>
-      drule_all compile_external_legacy_job_interval >>
-      disch_then (qx_choosel_then [`legacy_begin`,`legacy_end`,`jobs_pre`,`jobs_post`]
-        (map_every assume_tac o CONJUNCTS)) >>
-      `MEM (lbl,ce,pos,mc,pay,nr,nk,tr,view,code,rt) [pk]` by simp[NoAsms, Abbr `pk`] >>
-      drule_all entryCompileIntervalsTheory.external_fn_selected_check_intervals >>
-      disch_then (qx_choosel_then [`opened`,`checked`,`cef`,`registered`,`bodyend`] strip_assume_tac) >>
-      `ci_mono checked registered` by
-        (qpat_assum `compile_register_positional_args ce pos 4 checked = _` (fn eq =>
-           mp_tac (Q.SPECL [`pos`,`ce`,`4`,`checked`]
-             calldataRegistrationExecTheory.registration_compile_ci_mono) >> simp[NoAsms, eq])) >>
-      `cs_extends checked registered` by
-        (qpat_assum `ci_mono checked registered` mp_tac >> simp[NoAsms, exprLoweringPropsTheory.ci_mono_def]) >>
-      `cs_extends registered legacy_end` by
-        (irule cs_extends_trans >> qexists_tac `bodyend` >> conj_tac >> first_assum ACCEPT_TAC) >>
-      `cs_extends legacy_begin checked` by
-        (irule cs_extends_trans >> qexists_tac `opened` >> conj_tac >> first_assum ACCEPT_TAC) >>
-      `fn_has_code opened checked fn /\ fn_has_code checked registered fn` by
-        (qpat_assum `fn_has_code legacy_begin legacy_end fn`
-           (mp_then Any assume_tac fn_has_code_mid) >>
-         conj_tac >> first_assum irule >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
-      `EVERY group_entry_labels_ok post` by
-        (qpat_assum `EVERY group_entry_labels_ok (pre ++ ExternalSingle _ _ :: post)` mp_tac >>
-         simp[NoAsms, EVERY_APPEND]) >>
-      drule_all compile_external_groups_append_layout >>
-      disch_then (qx_choosel_then [`early_jobs`,`tail_jobs`,`split_at`] strip_assume_tac) >>
-      `split_at = cmp` by
-        (qpat_assum `compile_external_groups (Var mid) pre prep = (early_jobs,split_at)` mp_tac >>
-         qpat_assum `compile_external_groups (Var mid) pre prep = (prefix_jobs,cmp)`
-           (fn eq => simp[NoAsms, eq])) >>
-      qpat_assum `split_at = cmp` SUBST_ALL_TAC >>
-      drule_all compile_external_single_cons_layout >>
-      disch_then (qx_choosel_then [`later`,`remaining`] strip_assume_tac) >>
-      `later = cmpend` by
-        (qpat_assum `compile_selector_checks (Var mid) _ cmp = ((),later)` mp_tac >>
-         qpat_assum `compile_selector_checks (Var mid) _ cmp = ((),cmpend)`
-           (fn eq => simp[NoAsms, eq])) >>
-      qpat_assum `later = cmpend` SUBST_ALL_TAC >>
-      `ci_mono cmpend cut` by
-        (`cut = SND (compile_external_groups (Var mid) post cmpend)` by
-           (qpat_assum `compile_external_groups (Var mid) post cmpend = _`
-              (fn eq => simp[NoAsms, eq])) >>
-         pop_assum SUBST1_TAC >> irule groupedEntryCountersTheory.compile_external_groups_ci_mono) >>
-      `ci_mono cmp cmpend` by
-        (`cmpend = SND (compile_selector_checks (Var mid) [(cd_selector cd,lbl)] cmp)` by
-           (qpat_assum `compile_selector_checks (Var mid) _ cmp = ((),cmpend)`
-              (fn eq => simp[NoAsms, eq])) >>
-         pop_assum SUBST1_TAC >> irule groupedEntryCountersTheory.compile_selector_checks_ci_mono) >>
-      `ci_mono sd legacy_begin` by
-        (mp_tac (Q.SPECL [`jobs_pre`,`sd`] entryRejectAllocationIdsTheory.compile_external_jobs_ci_mono) >>
-         qpat_assum `compile_external_jobs jobs_pre sd = _` (fn eq => simp[NoAsms, eq])) >>
-      `ci_mono legacy_begin opened` by
-        (`pre' = []` by
-           (qpat_assum `[pk] = pre' ++ _` mp_tac >> Cases_on `pre'` >> simp[NoAsms]) >>
-         `before' = legacy_begin` by
-           (qpat_assum `compile_external_fn_bodies pre' legacy_begin = _` mp_tac >>
-            qpat_assum `pre' = []` SUBST1_TAC >>
-            simp[NoAsms, compile_external_fn_bodies_def, comp_return_def]) >>
-         mp_tac (Q.SPECL [`lbl`,`legacy_begin`] exprLoweringPropsTheory.ci_mono_new_block) >>
-         qpat_assum `before' = legacy_begin` SUBST_ALL_TAC >>
-         qpat_assum `new_block lbl legacy_begin = _` (fn eq => simp[NoAsms, eq])) >>
-      `ci_mono cmpend opened` by
-        (irule exprLoweringPropsTheory.ci_mono_trans >> qexists_tac `cut` >>
-         conj_tac >- first_assum ACCEPT_TAC >>
-         irule exprLoweringPropsTheory.ci_mono_trans >> qexists_tac `sd` >>
-         conj_tac >- first_assum ACCEPT_TAC >>
-         irule exprLoweringPropsTheory.ci_mono_trans >> qexists_tac `legacy_begin` >>
-         conj_tac >> first_assum ACCEPT_TAC) >>
-      `fresh_vars_wrt opened hit` by
-        (irule emitHelperPropsTheory.fresh_vars_wrt_mono >> qexists_tac `cmpend` >>
-         rpt conj_tac >> TRY (first_assum ACCEPT_TAC >> NO_TAC) >>
-         qpat_assum `ci_mono cmpend opened` mp_tac >>
-         simp[NoAsms, exprLoweringPropsTheory.ci_mono_def]) >>
-      `selected_registration_resources unit.cu_context fn ARB 0 opened hit` by
-        (qpat_assum `opened.cs_current_bb = lbl` (fn bb =>
-           qpat_assum `opened.cs_current_insts = []` (fn insts =>
-             simp[NoAsms, selected_registration_resources_def, bb, insts])) >>
-         rpt conj_tac >> TRY (first_assum ACCEPT_TAC >> NO_TAC) >>
-         rpt strip_tac >>
-         `id < cmp.cs_next_id` by
-           (qpat_assum `!id entry. FLOOKUP hit.vs_allocas id = SOME entry ==> id < cmp.cs_next_id`
-              (qspecl_then [`id`,`entry`] mp_tac) >> simp[]) >>
-         qpat_assum `ci_mono cmp cmpend` mp_tac >> qpat_assum `ci_mono cmpend opened` mp_tac >>
-         simp[NoAsms, exprLoweringPropsTheory.ci_mono_def] >> decide_tac) >>
-      `hit.vs_call_ctx = start.vs_call_ctx` by
-        (qpat_assum `selected_registration_frame before tb hit th` mp_tac >>
-         qpat_assum `selected_registration_frame start entry_taint before tb` mp_tac >>
-         simp[NoAsms, selected_registration_frame_def]) >>
-      `hit.vs_call_ctx.cc_calldata = cd` by
-        (qpat_assum `hit.vs_call_ctx = start.vs_call_ctx` SUBST1_TAC >> simp[Abbr `cd`]) >>
-      `LENGTH hit.vs_call_ctx.cc_calldata < dimword (:256) /\ 4 <= LENGTH hit.vs_call_ctx.cc_calldata` by
-        (qpat_assum `hit.vs_call_ctx = start.vs_call_ctx` SUBST1_TAC >> conj_tac >> first_assum ACCEPT_TAC) >>
-      `?z J tz. z.vs_returndata = [] /\
-        !D explicit. gas_origin_ptr_path (D,0,explicit,unit.cu_context,fn,[])
-          (hit,Gh,th) [] (Abort Revert_abort z,J,tz)` suffices_by
-        (disch_then (qx_choosel_then [`z`,`J`,`tz`] (map_every assume_tac o CONJUNCTS)) >>
-         qexistsl_tac [`fn`,`z`,`J`,`tz`,`[]`] >> rpt conj_tac >>
-         TRY (first_assum ACCEPT_TAC >> NO_TAC) >> qx_gen_tac `D` >>
-         irule fragGasOriginPtrLoopTheory.gas_origin_ptr_path_trans >> qexistsl_tac [`Gb`,`before`,`tb`] >>
-         conj_tac >- first_assum (qspecl_then [`D`,`EMPTY`] ACCEPT_TAC) >>
-         irule fragGasOriginPtrLoopTheory.gas_origin_ptr_path_trans >> qexistsl_tac [`Gh`,`hit`,`th`] >>
-         conj_tac >> first_assum (qspecl_then [`D`,`EMPTY`] ACCEPT_TAC)) >>
-      Cases_on `(~pay /\ hit.vs_call_ctx.cc_callvalue <> 0w) \/
-        (4 < mc /\ LENGTH hit.vs_call_ctx.cc_calldata < mc)`
-      >- (qpat_assum `selected_registration_resources unit.cu_context fn ARB 0 opened hit`
-            (map_every assume_tac o CONJUNCTS o REWRITE_RULE [selected_registration_resources_def]) >>
-          mp_tac (Q.INST [`ctx` |-> `unit.cu_context`, `m` |-> `mc`, `st` |-> `opened`,
-                          `last` |-> `checked`, `s` |-> `hit`, `lo` |-> `0`, `PG` |-> `[]`,
-                          `G` |-> `Gh`, `tn` |-> `th`]
-                    (SPEC_ALL entryChecksRejectJointTheory.compile_entry_checks_reject_joint)) >>
-          (impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC >> NO_TAC) >>
-            qpat_assum `ctx_has_dalloca unit.cu_context ==> allocas_below_fmp hit /\ _`
-              (fn h => simp[NoAsms, h]))) >>
-          disch_then ACCEPT_TAC) >>
-      (Q.SUBGOAL_THEN `mc <= LENGTH hit.vs_call_ctx.cc_calldata /\
-         (pay \/ hit.vs_call_ctx.cc_callvalue = 0w)` (map_every assume_tac o CONJUNCTS) >-
-        (reverse conj_tac
-         >- (qpat_assum `~((~pay /\ _) \/ _)` mp_tac >> simp[NoAsms, DE_MORGAN_THM]) >>
-         qpat_assum `~((~pay /\ _) \/ _)` mp_tac >>
-         simp[NoAsms, DE_MORGAN_THM, GSYM AND_IMP_INTRO] >>
-         disch_tac >>
-         qpat_assum `4 <= LENGTH hit.vs_call_ctx.cc_calldata` mp_tac >> decide_tac)) >>
-      `calldata_decode_args hit.vs_call_ctx.cc_calldata tvs 0 = NONE` by
-        (qpat_assum `LENGTH cd < _ \/ calldata_decode_args cd tvs 0 = NONE` mp_tac >>
-         qpat_assum `mc <= LENGTH hit.vs_call_ctx.cc_calldata` mp_tac >>
-         qpat_assum `mc = 4 + SUM (MAP tv_abi_size tvs)` (fn mc_eq =>
-           qpat_assum `hit.vs_call_ctx.cc_calldata = cd` (fn cc_eq =>
-             simp[NoAsms, mc_eq, cc_eq, GSYM arithmeticTheory.NOT_LESS]))) >>
-      (Q.SUBGOAL_THEN `mc <= 4 \/ mc <= LENGTH hit.vs_call_ctx.cc_calldata` assume_tac >-
-        (disj2_tac >> first_assum ACCEPT_TAC)) >>
-      mp_tac (Q.INST [`ctx` |-> `unit.cu_context`, `m` |-> `mc`, `sa` |-> `opened`,
-                      `sb` |-> `checked`, `s` |-> `hit`, `lo` |-> `0`, `PG` |-> `[]`,
-                      `site` |-> `ARB`, `G` |-> `Gh`, `tn` |-> `th`]
-                (SPEC_ALL grouped_default_checks_pass_origin)) >>
-      (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
-      disch_then (qx_choosel_then [`ready`,`Gr`,`trdy`] (map_every assume_tac o CONJUNCTS)) >>
-      `ready.vs_call_ctx = hit.vs_call_ctx` by
-        (qpat_assum `selected_registration_frame hit th ready trdy` mp_tac >>
-         simp[NoAsms, selected_registration_frame_def]) >>
-      `4 + SUM (MAP tv_abi_size tvs) <= LENGTH ready.vs_call_ctx.cc_calldata /\
-       LENGTH ready.vs_call_ctx.cc_calldata < dimword (:256) /\
-       calldata_decode_args ready.vs_call_ctx.cc_calldata tvs 0 = NONE` by
-        (qpat_assum `ready.vs_call_ctx = hit.vs_call_ctx` SUBST1_TAC >>
-         qpat_assum `mc = 4 + SUM (MAP tv_abi_size tvs)` (SUBST1_TAC o SYM) >>
-         rpt conj_tac >> first_assum ACCEPT_TAC) >>
-      `compile_register_positional_args ce (build_positional_args ce args) 4 checked = (cef,registered)` by
-        (qpat_assum `pos = build_positional_args ce args` (SUBST1_TAC o SYM) >> first_assum ACCEPT_TAC) >>
-      qpat_assum `selected_registration_resources unit.cu_context fn ARB 0 checked ready`
-        (map_every assume_tac o CONJUNCTS o REWRITE_RULE [selected_registration_resources_def]) >>
-      mp_tac (Q.INST [`ctx` |-> `unit.cu_context`, `env` |-> `tenv`, `site` |-> `ARB`,
-                      `s` |-> `ready`, `G` |-> `Gr`, `tn` |-> `trdy`,
-                      `sa` |-> `checked`, `sb` |-> `registered`]
-                callRejectMemoryTheory.coherent_registration_reject_path) >>
-      (impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC >> NO_TAC) >>
-        rpt gen_tac >> strip_tac >>
-        qpat_assum `!label bb. lookup_block label _ = SOME bb ==> _` (drule_then ACCEPT_TAC))) >>
-      disch_then (qx_choosel_then [`z`,`J`,`tz`] (map_every assume_tac o CONJUNCTS)) >>
-      qexistsl_tac [`z`,`J`,`tz`] >> conj_tac >- first_assum ACCEPT_TAC >>
-      rpt gen_tac >> irule fragGasOriginPtrLoopTheory.gas_origin_ptr_path_trans >>
-      qexistsl_tac [`Gr`,`ready`,`trdy`] >> conj_tac >> first_assum MATCH_ACCEPT_TAC) >>
+      mp_tac (Q.INST [`ctx` |-> `unit.cu_context`, `env` |-> `tenv`,
+        `s` |-> `start`, `site` |-> `ARB`, `m` |-> `mc`, `key` |-> `nk`,
+        `sel` |-> `cd_selector cd`, `tz` |-> `selector_has_trailing_zeroes (cd_selector cd)`,
+        `stmts` |-> `code`, `G` |-> `FEMPTY`, `tn` |-> `entry_taint`]
+        callRejectMemoryTheory.grouped_selected_legacy_job_origin) >>
+      (impl_tac
+       >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC >> NO_TAC)
+           >- (qpat_assum `groups = pre ++ grp::post` (fn split =>
+                 qpat_assum `grp = ExternalSingle _ _` (fn grp =>
+                 qpat_assum `lbl = "fn_" ++ name` (fn label =>
+                 qpat_assum `pos = build_positional_args ce args` (fn pos =>
+                   simp[NoAsms, split, grp, label, pos])))))
+           >> qpat_assum `LENGTH cd < _ \/ calldata_decode_args cd tvs 0 = NONE` mp_tac >>
+              qpat_assum `mc = 4 + _` (fn size =>
+              qpat_assum `start.vs_call_ctx = vs.vs_call_ctx` (fn cc =>
+                simp[NoAsms, size, cc, Abbr `cd`])))) >>
+      disch_then (qx_choosel_then [`z`,`J`,`tz`] strip_assume_tac) >>
+      qexistsl_tac [`fn`,`z`,`J`,`tz`,`[]`] >>
+      rpt conj_tac >> TRY (first_assum ACCEPT_TAC >> NO_TAC) >>
+      qx_gen_tac `D` >> first_assum (qspecl_then [`D`,`EMPTY`] ACCEPT_TAC)) >>
       `~list$EXISTS is_default_decl (main_module mods) /\
         exported_fallback mods exps = NONE` by
         (qpat_assum `calldata_dispatch_mods mods exps cd = NONE` mp_tac >>
@@ -3138,100 +2990,95 @@ Resume lower_vyper_runtime_unit_reverts_mods[grouped_rejection]:
       `fb = NONE` by drule_all_then ACCEPT_TAC linked_classified_fallback_absent >>
       `fall = NONE` by simp[Abbr `fall`, package_fallback_fn_unit_def,
                            set_fallback_package_target_def] >>
-      `emit_inst REVERT [Lit 0w; Lit 0w] [] sn = ((),se)` by fs[] >>
-      Cases_on `LENGTH cd < 4`
-      >- (
-          mp_tac (Q.INST [`ctx` |-> `unit.cu_context`,`s` |-> `start`,
-             `st` |-> `sf`,`st'` |-> `sd`,`fallback` |-> `fl`,`lo` |-> `0`,
-             `PG` |-> `[]`,`G` |-> `FEMPTY`,`tn` |-> `entry_taint`]
-             (SPEC_ALL grouped_dispatch_short_prelude)) >>
-          (impl_tac >-
-            (`LENGTH start.vs_call_ctx.cc_calldata < 4` by simp[Abbr `cd`] >>
-             conj_tac >- first_assum ACCEPT_TAC >>
-             simp[] >> qpat_assum `!label bb. venomInst$lookup_block label _ = SOME bb ==> _`
-               (qspec_then `fl` ACCEPT_TAC))) >>
-          disch_then (qx_choosel_then [`q`,`r`,`t`,`G`,`tn`] strip_assume_tac) >>
-          `allocas_from 0 t /\ allocas_below_fmp t` by
-            (qpat_assum `vars_pc_only start t`
-               (strip_assume_tac o SIMP_RULE (srw_ss())
-                 [vars_pc_only_def, venom_state_component_equality]) >>
-             fs[allocas_from_def, allocas_below_fmp_def]) >>
-          `!D. gas_origin_ptr_path (D,0,EMPTY,unit.cu_context,fn,[])
-             (t,G,tn) [] (Abort Revert_abort (revert_state (set_returndata [] t)),G,tn)` by
-            (gen_tac >> irule emit_abort_origin_ptr >> simp[] >>
-             qexistsl_tac [`REVERT`,`[Lit 0w; Lit 0w]`,`sn`,`se`] >>
-             simp[mk_inst_def, step_inst_base_opcode_eqs, eval_operand_def]) >>
-          qexistsl_tac [`fn`,`revert_state (set_returndata [] t)`,`G`,`tn`,`[]`] >>
-          simp[] >> conj_tac >- simp[revert_state_def, set_returndata_def] >>
-          gen_tac >>
-          qpat_assum `!D explicit. gas_origin_ptr_path _ (start,FEMPTY,entry_taint) _ _`
-            (qspecl_then [`D`,`EMPTY`] (mp_tac o MATCH_MP gas_origin_ptr_path_append)) >>
-          disch_then (qspecl_then [`t`,`G`,`tn`,`[]`,
-            `Abort Revert_abort (revert_state (set_returndata [] t))`,`G`,`tn`] mp_tac) >>
-          simp[] >> first_assum MATCH_ACCEPT_TAC) >>
-      `4 <= LENGTH start.vs_call_ctx.cc_calldata` by simp[Abbr `cd`, NOT_LESS] >>
+      `compile_empty_revert sn = ((),se)` by fs[] >>
       `?target. venomInst$lookup_block fl fn.fn_blocks = SOME target` by
-        (drule emitHelperPropsTheory.emit_inst_extends >> strip_tac >>
-         qpat_assum `fn_has_code sn se fn` (mp_tac o REWRITE_RULE [fn_has_code_def]) >>
-         simp[] >> strip_tac >> qexists_tac `bb` >> first_assum ACCEPT_TAC) >>
-      `EVERY (\group. case group of ExternalSingle (sel,lbl,tz) pkg =>
-         calldata_method_id start.vs_call_ctx.cc_calldata <> n2w sel
-       | ExternalDefaults common entries specs _ =>
-         FIND (\(sel,_,_,_). calldata_method_id start.vs_call_ctx.cc_calldata = n2w sel)
-           entries = NONE /\
-         EVERY (\(_,ty,_). type_memory_bytes common.ec_env ty < dimword (:256)) specs) groups`
-        suffices_by
-          (disch_tac >>
-           mp_tac (Q.INST [`ctx` |-> `unit.cu_context`,`s` |-> `start`,
-              `sa` |-> `sf`,`sb` |-> `sd`,`fallback` |-> `fl`,`lo` |-> `0`,
-              `site` |-> `ARB`,`PG` |-> `[]`,`G` |-> `FEMPTY`,`tn` |-> `entry_taint`]
-              (SPEC_ALL grouped_dispatch_missed_fallback_origin)) >>
-           (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
-           disch_then (qx_choosel_then [`mid`,`q`,`r`,`t`,`G`,`tn`] strip_assume_tac) >>
-           `!D. gas_origin_ptr_path (D,0,EMPTY,unit.cu_context,fn,[])
-              (t,G,tn) [] (Abort Revert_abort (revert_state (set_returndata [] t)),G,tn)` by
-             (gen_tac >> irule emit_abort_origin_ptr >> simp[] >>
-              qexistsl_tac [`REVERT`,`[Lit 0w; Lit 0w]`,`sn`,`se`] >>
-              simp[mk_inst_def, step_inst_base_opcode_eqs, eval_operand_def] >>
-              strip_tac >> first_x_assum drule >> simp[]) >>
-           qexistsl_tac [`fn`,`revert_state (set_returndata [] t)`,`G`,`tn`,`[]`] >>
-           simp[] >> conj_tac >- simp[revert_state_def, set_returndata_def] >>
-           gen_tac >>
-           qpat_assum `!D explicit. gas_origin_ptr_path _ (start,FEMPTY,entry_taint) _ _`
-             (qspecl_then [`D`,`EMPTY`] (mp_tac o MATCH_MP gas_origin_ptr_path_append)) >>
-           disch_then (qspecl_then [`t`,`G`,`tn`,`[]`,
-             `Abort Revert_abort (revert_state (set_returndata [] t))`,`G`,`tn`] mp_tac) >>
-           simp[] >> first_assum MATCH_ACCEPT_TAC) >>
-      `4 <= LENGTH cd` by simp[Abbr `cd`] >>
-      `FIND (\(nm,ts). abi_method_id (type_env_all_modules mods) nm ts = cd_selector cd)
-         (abi_deployed_signatures mods exps) = NONE` by fs[] >>
-      `~MEM (cd_selector cd) (MAP FST (grouped_selectors groups))` by
-        (simp[Abbr `groups`] >> strip_tac >>
-         qpat_assum `!ks id. MEM id _ ==> _` drule >>
-         disch_then (qx_choosel_then [`hit_key`,`nm`,`ts`,`pf`,`nk`] strip_assume_tac) >>
-         qpat_x_assum `hit_key = _` SUBST_ALL_TAC >>
-         qpat_assum `!src mut nr rr name args ds ret code pref k. MEM _ exts /\ _ ==> _`
-           drule_all >> strip_tac >>
-         qpat_assum `FIND _ (abi_deployed_signatures mods exps) = NONE`
-           (mp_tac o SIMP_RULE (srw_ss())
-             [mem2varBlockSimHelpersTheory.FIND_NONE_EVERY, EVERY_MEM,
-              combinTheory.o_DEF, FORALL_PROD]) >>
-         disch_then (qspecl_then [`nm`,`ts`] mp_tac) >> simp[]) >>
-      `EVERY (\group. case group of ExternalSingle (sel,lbl,tz) pkg =>
-         calldata_method_id start.vs_call_ctx.cc_calldata <> n2w sel
-       | ExternalDefaults common entries _ _ =>
-         FIND (\(sel,_,_,_). calldata_method_id start.vs_call_ctx.cc_calldata = n2w sel)
-           entries = NONE) groups` by
-        (irule groupedEntryPackageTheory.grouped_selector_misses >>
-         `w2n (calldata_method_id start.vs_call_ctx.cc_calldata) = cd_selector cd` by
-           (simp[GSYM calldataSelectorPropsTheory.cd_selector_method_id, Abbr `cd`]) >>
-         simp[Abbr `groups`]) >>
-      simp[EVERY_MEM] >> qx_gen_tac `g` >> strip_tac >>
-      qpat_assum `EVERY (\g. case g of ExternalSingle _ _ => _ | ExternalDefaults _ _ _ _ => _) groups`
-        (mp_tac o Q.SPEC `g` o REWRITE_RULE [EVERY_MEM]) >>
-      Cases_on `g` >> simp[] >>
-      qpat_assum `!common entries specs off. MEM (ExternalDefaults _ _ _ _) groups ==> _`
-        drule >> simp[EVERY_MEM]
+        (drule_all entryDispatchRevertTheory.installed_empty_revert_code >>
+         strip_tac >> qexists_tac `bb` >>
+         qpat_assum `sn.cs_current_bb = fl` (SUBST1_TAC o SYM) >>
+         first_assum ACCEPT_TAC) >>
+      Q.SUBGOAL_THEN
+        `?t G tn. t.vs_current_bb = fl /\ t.vs_inst_idx = 0 /\ ~t.vs_halted /\
+          allocas_from 0 t /\
+          (ctx_has_dalloca unit.cu_context ==>
+            allocas_below_fmp t /\ t.vs_alloca_next <= w2n t.vs_initial_fmp) /\
+          (!D explicit. gas_origin_ptr_path (D,0,explicit,unit.cu_context,fn,[])
+            (start,FEMPTY,entry_taint) [] (OK t,G,tn))`
+        (qx_choosel_then [`t`,`G`,`tn`] strip_assume_tac)
+      >- (Cases_on `LENGTH start.vs_call_ctx.cc_calldata < 4`
+          >- (mp_tac (Q.INST [`ctx` |-> `unit.cu_context`,`s` |-> `start`,
+                 `st` |-> `sf`,`st'` |-> `sd`,`fallback` |-> `fl`,`lo` |-> `0`,
+                 `PG` |-> `[]`,`G` |-> `FEMPTY`,`tn` |-> `entry_taint`]
+                 (SPEC_ALL grouped_dispatch_short_prelude)) >>
+              (impl_tac >-
+                (conj_tac >- first_assum ACCEPT_TAC >>
+                 simp[] >> qpat_assum `!label bb. venomInst$lookup_block label fn.fn_blocks = SOME bb ==> _`
+                   (qspecl_then [`fl`,`target`] (drule_then ACCEPT_TAC)))) >>
+              disch_then (qx_choosel_then [`q`,`r`,`t`,`G`,`tn`] strip_assume_tac) >>
+              qexistsl_tac [`t`,`G`,`tn`] >>
+              fs[vars_pc_only_def, venom_state_component_equality,
+                 allocas_from_def, allocas_below_fmp_def]) >>
+          `4 <= LENGTH start.vs_call_ctx.cc_calldata` by decide_tac >>
+          `EVERY (\group. case group of ExternalSingle (sel,lbl,tz) pkg =>
+             calldata_method_id start.vs_call_ctx.cc_calldata <> n2w sel
+           | ExternalDefaults common entries specs _ =>
+             FIND (\(sel,_,_,_). calldata_method_id start.vs_call_ctx.cc_calldata = n2w sel)
+               entries = NONE /\
+             EVERY (\(_,ty,_). type_memory_bytes common.ec_env ty < dimword (:256)) specs) groups`
+            suffices_by
+              (disch_tac >>
+               mp_tac (Q.INST [`ctx` |-> `unit.cu_context`,`s` |-> `start`,
+                  `sa` |-> `sf`,`sb` |-> `sd`,`fallback` |-> `fl`,`lo` |-> `0`,
+                  `site` |-> `ARB`,`PG` |-> `[]`,`G` |-> `FEMPTY`,`tn` |-> `entry_taint`]
+                  (SPEC_ALL grouped_dispatch_missed_fallback_origin)) >>
+               (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
+               disch_then (qx_choosel_then [`mid`,`q`,`r`,`t`,`G`,`tn`] strip_assume_tac) >>
+               qexistsl_tac [`t`,`G`,`tn`] >> simp[] >> strip_tac >>
+               qpat_assum `ctx_has_dalloca _ ==> _ /\ _ <= _` (drule_then strip_assume_tac) >>
+               simp[] >> decide_tac) >>
+          `4 <= LENGTH cd` by
+            (qpat_assum `start.vs_call_ctx = vs.vs_call_ctx` (fn cc =>
+               qpat_assum `4 <= LENGTH start.vs_call_ctx.cc_calldata` mp_tac >>
+               simp[NoAsms, cc, Abbr `cd`])) >>
+          `FIND (\(nm,ts). abi_method_id (type_env_all_modules mods) nm ts = cd_selector cd)
+             (abi_deployed_signatures mods exps) = NONE` by fs[] >>
+          `~MEM (cd_selector cd) (MAP FST (grouped_selectors groups))` by
+            (simp[Abbr `groups`] >> strip_tac >>
+             qpat_assum `!ks id. MEM id _ ==> _` drule >>
+             disch_then (qx_choosel_then [`hit_key`,`nm`,`ts`,`pf`,`nk`] strip_assume_tac) >>
+             qpat_x_assum `hit_key = _` SUBST_ALL_TAC >>
+             qpat_assum `!src mut nr rr name args ds ret code pref k. MEM _ exts /\ _ ==> _`
+               drule_all >> strip_tac >>
+             qpat_assum `FIND _ (abi_deployed_signatures mods exps) = NONE`
+               (mp_tac o SIMP_RULE (srw_ss())
+                 [mem2varBlockSimHelpersTheory.FIND_NONE_EVERY, EVERY_MEM,
+                  combinTheory.o_DEF, FORALL_PROD]) >>
+             disch_then (qspecl_then [`nm`,`ts`] mp_tac) >> simp[]) >>
+          `EVERY (\group. case group of ExternalSingle (sel,lbl,tz) pkg =>
+             calldata_method_id start.vs_call_ctx.cc_calldata <> n2w sel
+           | ExternalDefaults common entries _ _ =>
+             FIND (\(sel,_,_,_). calldata_method_id start.vs_call_ctx.cc_calldata = n2w sel)
+               entries = NONE) groups` by
+            (irule groupedEntryPackageTheory.grouped_selector_misses >>
+             `w2n (calldata_method_id start.vs_call_ctx.cc_calldata) = cd_selector cd` by
+               (simp[GSYM calldataSelectorPropsTheory.cd_selector_method_id, Abbr `cd`]) >>
+             simp[Abbr `groups`]) >>
+          simp[EVERY_MEM] >> qx_gen_tac `g` >> strip_tac >>
+          qpat_assum `EVERY (\g. case g of ExternalSingle _ _ => _ | ExternalDefaults _ _ _ _ => _) groups`
+            (mp_tac o Q.SPEC `g` o REWRITE_RULE [EVERY_MEM]) >>
+          Cases_on `g` >> simp[] >>
+          qpat_assum `!common entries specs off. MEM (ExternalDefaults _ _ _ _) groups ==> _`
+            drule >> simp[EVERY_MEM]) >>
+      mp_tac (Q.INST [`ctx` |-> `unit.cu_context`,`s` |-> `t`,`sa` |-> `sn`,
+        `sb` |-> `se`,`lo` |-> `0`,`PG` |-> `[]`,`G` |-> `G`,`tn` |-> `tn`]
+        entryDispatchRevertTheory.installed_empty_revert_entry) >>
+      (impl_tac >- asm_rewrite_tac[arithmeticTheory.ZERO_LESS_EQ]) >>
+      disch_then (qx_choosel_then [`z`,`J`,`tz`] strip_assume_tac) >>
+      qexistsl_tac [`fn`,`z`,`J`,`tz`,`[]`] >>
+      rpt conj_tac >> TRY (first_assum ACCEPT_TAC >> NO_TAC) >>
+      qx_gen_tac `D` >>
+      irule fragGasOriginPtrLoopTheory.gas_origin_ptr_path_trans >>
+      qexistsl_tac [`G`,`t`,`tn`] >>
+      conj_tac >> first_assum (qspecl_then [`D`,`EMPTY`] ACCEPT_TAC)
 QED
 
 Finalise lower_vyper_runtime_unit_reverts_mods

@@ -78,7 +78,7 @@ Triviality row22_model_default_syntax:
   MEM (mut,nr,rr,name,args,ds,ret,fbody) (FST (classify_functions tops)) /\
   cx = initial_evaluation_context am.sources am.layouts (tx with function_name := name) NONE ==>
   LENGTH ds <= LENGTH args /\
-  LIST_REL (\t u. t = u \/ (is_bytes_or_string_type u /\ type_widens_to (type_env_all_modules [(NONE,tops)]) t u)) (MAP expr_type ds) (MAP SND (DROP (LENGTH args - LENGTH ds) args)) /\
+  LIST_REL (type_widens_to (type_env_all_modules [(NONE,tops)])) (MAP expr_type ds) (MAP SND (DROP (LENGTH args - LENGTH ds) args)) /\
   EVERY (runtime_constant_expr [(NONE,tops)]) ds /\
   well_typed_exprs (artifact_env art [(NONE,tops)] NONE) ds /\
   (!e. MEM e ds ==> ~supported_expr_exists (const_name_root cx) e)
@@ -152,11 +152,11 @@ QED
 
 Triviality row22_model_spec_annotations:
   LENGTH ds <= LENGTH args /\
-  LIST_REL (\t u. t = u \/ (is_bytes_or_string_type u /\ type_widens_to (type_env_all_modules [(NONE,tops)]) t u)) (MAP expr_type ds) (MAP SND (DROP (LENGTH args - LENGTH ds) args)) /\
+  LIST_REL (type_widens_to (type_env_all_modules [(NONE,tops)])) (MAP expr_type ds) (MAP SND (DROP (LENGTH args - LENGTH ds) args)) /\
   MAP (\(n:string,_:operand,ty,e). (n,ty,e)) vars =
     MAP (\((n,ty),e). (n,ty,e)) (ZIP (DROP (LENGTH args - LENGTH ds) args,ds)) ==>
   !n dst ty e. MEM (n,dst,ty,e) vars ==>
-     MEM (n,ty) args /\ MEM e ds /\ (expr_type e = ty \/ (is_bytes_or_string_type ty /\ type_widens_to (type_env_all_modules [(NONE,tops)]) (expr_type e) ty))
+     MEM (n,ty) args /\ MEM e ds /\ type_widens_to (type_env_all_modules [(NONE,tops)]) (expr_type e) ty
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >> rpt gen_tac >> strip_tac >>
   `MEM (n,ty,e) (MAP (\(n,_,ty,e). (n,ty,e)) vars)` by
@@ -175,7 +175,7 @@ QED
 
 Triviality row22_model_slot_inputs:
   LIST_REL (^row22_kw_meta ce (type_env tops)) vspec slots /\
-  (!n dst ty e. MEM (n,dst,ty,e) vspec ==> MEM (n,ty) args /\ MEM e ds /\ (expr_type e = ty \/ (is_bytes_or_string_type ty /\ type_widens_to (get_tenv cx) (expr_type e) ty))) /\
+  (!n dst ty e. MEM (n,dst,ty,e) vspec ==> MEM (n,ty) args /\ MEM e ds /\ type_widens_to (get_tenv cx) (expr_type e) ty) /\
   EVERY (runtime_constant_expr [(NONE,tops)]) ds /\
   well_typed_exprs env ds /\ alloc_limits_exprs (ce with ce_vars := FEMPTY) ds /\
   (!e. MEM e ds ==> ~supported_expr_exists (const_name_root cx) e) /\
@@ -184,7 +184,7 @@ Triviality row22_model_slot_inputs:
   fn_allocs_ok tops (mut,(nr:bool),(rr:bool),(name:string),args,ds,ret,fbody) /\
   ALL_DISTINCT (FLAT (MAP (type_def_keys_toplevel (NONE:num option)) tops)) ==>
   LIST_REL (\(n,dst,ty,e) (aid,p,base,tv).
-    dst = Var p /\ runtime_constant_expr [(NONE,tops)] e /\ (expr_type e = ty \/ (is_bytes_or_string_type ty /\ type_widens_to (get_tenv cx) (expr_type e) ty)) /\
+    dst = Var p /\ runtime_constant_expr [(NONE,tops)] e /\ type_widens_to (get_tenv cx) (expr_type e) ty /\
     (!es'. expr_sim_inv (ce with ce_vars := FEMPTY) cx env es' ==>
       expr_body_pre (ce with ce_vars := FEMPTY) cx env e es') /\
     lower_value compile_expr (ce with ce_vars := FEMPTY) ty e = lower_value compile_expr ce ty e /\
@@ -221,7 +221,7 @@ Proof
   impl_tac >- metis_tac[cj 1 well_typed_expr_builtin_args_length] >> simp[] >>
   strip_tac >>
   qpat_assum `get_tenv cx = type_env tops` (fn env_eq =>
-    qpat_assum `expr_type e = ty \/ _` (assume_tac o PURE_REWRITE_RULE [env_eq])) >>
+    qpat_assum `type_widens_to (get_tenv cx) (expr_type e) ty` (assume_tac o PURE_REWRITE_RULE [env_eq])) >>
   simp[] >> rpt strip_tac >> irule runtime_constant_expr_body_pre >>
   simp[] >> metis_tac[exprSimSourceTheory.alloc_limits_exprs_mem]
 QED
@@ -299,7 +299,7 @@ Theorem row22_omitted_model_inputs:
     EVERY (runtime_constant_expr [(NONE,tops)]) (MAP (\(_,_,_,e). e) (DROP k vars)) /\
     no_sha256_exprs (MAP (\(_,_,_,e). e) (DROP k vars)) /\
     LIST_REL (\(n,dst,ty,e) (aid,p,base,tv).
-      dst = Var p /\ runtime_constant_expr [(NONE,tops)] e /\ (expr_type e = ty \/ (is_bytes_or_string_type ty /\ type_widens_to (get_tenv cx) (expr_type e) ty)) /\
+      dst = Var p /\ runtime_constant_expr [(NONE,tops)] e /\ type_widens_to (get_tenv cx) (expr_type e) ty /\
       (!es'. expr_sim_inv (ce with ce_vars := FEMPTY) cx env es' ==>
         expr_body_pre (ce with ce_vars := FEMPTY) cx env e es') /\
       lower_value compile_expr (ce with ce_vars := FEMPTY) ty e = lower_value compile_expr ce ty e /\
@@ -355,7 +355,7 @@ Proof
   mp_tac (SPEC_ALL row22_model_spec_annotations) >>
   impl_tac >- (rpt conj_tac >> metis_tac[]) >> strip_tac >>
   `!n dst ty e. MEM (n,dst,ty,e) (DROP k vars) ==>
-      MEM (n,ty) args /\ MEM e ds /\ (expr_type e = ty \/ (is_bytes_or_string_type ty /\ type_widens_to (get_tenv cx) (expr_type e) ty))` by
+      MEM (n,ty) args /\ MEM e ds /\ type_widens_to (get_tenv cx) (expr_type e) ty` by
     (rpt gen_tac >> disch_then (assume_tac o MATCH_MP MEM_DROP_IMP) >>
      qpat_assum `!n dst ty e. MEM (n,dst,ty,e) vars ==> _` (drule_then mp_tac) >> simp[]) >>
   drule_all row22_model_alloc_limits >> strip_tac >>
@@ -504,7 +504,7 @@ Theorem row22_omitted_seed_path_if_no_exempt:
     off 0 hi sha = ((),shb) /\
   fn_has_code sa sb fn /\ fn_has_code sha shb shfn /\ gas_shadow_state sa sha /\
   LIST_REL (\(n,dst,ty,e) (aid,p,base,tv).
-    dst = Var p /\ runtime_constant_expr [(NONE,src_tops)] e /\ (expr_type e = ty \/ (is_bytes_or_string_type ty /\ type_widens_to (get_tenv cx) (expr_type e) ty)) /\
+    dst = Var p /\ runtime_constant_expr [(NONE,src_tops)] e /\ type_widens_to (get_tenv cx) (expr_type e) ty /\
     (!es'. expr_sim_inv (ce with ce_vars := FEMPTY) cx env es' ==>
       expr_body_pre (ce with ce_vars := FEMPTY) cx env e es') /\
     lower_value compile_expr (ce with ce_vars := FEMPTY) ty e =

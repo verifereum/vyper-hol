@@ -74,7 +74,7 @@ Theorem compile_assign_memory_appends:
     cs_appends (compile_assign_value cenv dst LocMemory src F loc ty ty sz)
 Proof
   rpt gen_tac >>
-  simp[compile_assign_value_def, compile_store_memory_def] >>
+  simp[compile_assign_value_def, compile_store_memory_def, same_memory_layout_def, punnable_reflexive] >>
   Cases_on `loc = SOME LocMemory` >> simp[] >>
   Cases_on `is_word_type ty` >> simp[] >>
   Cases_on `is_bytestring_type ty` >>
@@ -425,7 +425,7 @@ Theorem compile_store_memory_same_no_gas[local]:
     compile_store_memory cenv src dst ty ty sa = ((),sb) ==>
     FILTER (\i. i.inst_opcode = GAS) (emitted_insts sa sb) = []
 Proof
-  rpt gen_tac >> simp[compile_store_memory_def] >>
+  rpt gen_tac >> simp[compile_store_memory_def, same_memory_layout_def, punnable_reflexive] >>
   Cases_on `is_word_type ty`
   >- (simp[emit_void_def, comp_bind_def, comp_ignore_bind_def,
            fresh_id_def, emit_def, comp_return_def] >> strip_tac >>
@@ -862,7 +862,7 @@ Theorem compile_store_memory_same_open[local]:
     compile_store_memory cenv src dst ty ty sa = ((),sb) ==>
     ~block_is_terminated sb
 Proof
-  rpt gen_tac >> simp[compile_store_memory_def] >>
+  rpt gen_tac >> simp[compile_store_memory_def, same_memory_layout_def, punnable_reflexive] >>
   Cases_on `is_word_type ty`
   >- (simp[] >> strip_tac >> drule emit_void_nonterminator_open >>
       simp[is_terminator_def]) >>

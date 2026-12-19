@@ -57,7 +57,8 @@ Proof
   Cases_on `p` >> rename1 `Ptr a off` >>
   Cases_on `q` >> rename1 `bp_ptr_le (Ptr a off) (Ptr b off2)` >>
   Cases_on `off` >> Cases_on `off2` >> Cases_on `d` >>
-  simp[bp_ptr_le_def, ptr_base_def, ptr_off_def, offset_by_def]
+  simp[bp_ptr_le_def, ptr_base_def, ptr_off_def, offset_by_dimword] >>
+  rpt strip_tac >> gvs[] >> IF_CASES_TAC >> simp[ptr_base_def, ptr_off_def]
 QED
 
 Theorem bp_ptr_le_sub_offset:

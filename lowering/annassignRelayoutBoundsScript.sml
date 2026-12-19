@@ -4,7 +4,7 @@ Theory annassignRelayoutBounds
 Ancestors
   placeTypedCopyRecursivePath placeMemoryCopyEffect loweringPosts context
   typedMemoryCopy venomState placeMemoryTypedPrimitive valueEncodingProps
-  memoryLayoutDefs memoryLayoutSource memoryLayoutRel memoryValueEncoding
+  memoryLayoutDefs memoryLayoutSource memoryLayoutRel memoryValueEncoding exprSimLayoutTransport
 
 Theorem compile_store_memory_relayout_effect:
   !cenv tenv dst dty src sty dtv stv v sa sb ctx func s dw sw.
@@ -35,7 +35,7 @@ Theorem compile_store_memory_relayout_effect:
         typed_copy_effect ctx func sa sb s t (w2n dw) (type_memory_size dtv)
 Proof
   rpt gen_tac >> disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
-  Cases_on `tuple_memory_layout_eq dty sty`
+  Cases_on `same_memory_layout cenv sty dty`
   >- suspend "layout" >>
   `compile_store_memory_typed cenv dst dty src sty sa = ((),sb)` by
     gvs[compile_store_memory_def] >>
@@ -47,18 +47,20 @@ Proof
   first_assum ACCEPT_TAC
 QED
 
-(* Tuples with equal layouts are copied in bulk; the source bytes, read at
-   the destination type, already hold the value. *)
+(* With equal layouts, the source bytes already hold the destination value. *)
 Resume compile_store_memory_relayout_effect[layout]:
   `type_memory_bytes cenv dty = type_memory_size dtv` by
     (irule typed_copy_memory_size >> simp[] >> qexists_tac `tenv` >>
      simp[] >> metis_tac[]) >>
   `compile_copy_memory dst src (type_memory_size dtv) sa = ((),sb)` by
     gvs[compile_store_memory_def] >>
-  `memory_layout_key dty = memory_layout_key sty` by
-    (Cases_on `dty` >> Cases_on `sty` >>
-     gvs[tuple_memory_layout_eq_def, memory_layout_key_tuple]) >>
-  `memory_layout_rel dtv stv` by metis_tac[memory_layout_key_evaluated] >>
+  `!ty tv. evaluate_type tenv ty = SOME tv ==>
+    type_memory_bytes cenv ty = type_memory_size tv` by
+    (rpt strip_tac >> irule typed_copy_memory_size >>
+     qexists_tac `tenv` >> simp[] >> metis_tac[]) >>
+  `memory_layout_rel dtv stv` by
+    (fs[vyperTypeSystemTheory.type_widens_to_def] >>
+     metis_tac[compatible_memory_layout_rel, vyperTypeSystemTheory.arg_type_fits_refl]) >>
   `val_in_memory dtv v (w2n sw) s.vs_memory` by
     (irule memory_value_rel_val_in_memory >> simp[] >>
      irule memory_layout_rel_value >> qexists_tac `stv` >> simp[] >>

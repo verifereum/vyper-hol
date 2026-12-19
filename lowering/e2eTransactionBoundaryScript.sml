@@ -11,6 +11,7 @@ Ancestors
   vfmExecutionProp vfmRunCall vfmTotalBalance vfmCalldataBound
   vfmReturndataBound vfmAccountFrame vfmSameFrame vfmStoragePredicates
   vfmProg[qualified,ignore_grammar] e2eDefs[qualified,ignore_grammar]
+  vfmTransactionFrame[qualified,ignore_grammar]
 
 Triviality initial_state_entry:
   initial_state dom static chainId ph blk accs tx = SOME s ==>
@@ -86,14 +87,9 @@ Theorem run_create_entry:
        s.rollback.accounts = transfer_value tx.from ctxt.msgParams.callee tx.value
          (increment_nonce ctxt.msgParams.callee (clear_storage ctxt.msgParams.callee acc)))
 Proof
-  strip_tac >>
-  Cases_on `initial_state dom static chainId ph blk accs tx` >>
-  gvs[run_create_def] >>
-  drule initial_state_entry >> strip_tac >>
-  Cases_on `tx.to` >>
-  gvs[AllCaseEqs(), initial_rollback_def, callee_from_tx_to_def, code_from_tx_def,
-      unused_gas_def, e2eDefsTheory.frame_fresh_def] >>
-  metis_tac[]
+  PURE_REWRITE_TAC[e2eDefsTheory.frame_fresh_def, GSYM CONJ_ASSOC] >>
+  ACCEPT_TAC (PURE_REWRITE_RULE [GSYM CONJ_ASSOC]
+    vfmTransactionFrameTheory.run_create_entry_fields)
 QED
 
 Theorem run_create_gas_budget:

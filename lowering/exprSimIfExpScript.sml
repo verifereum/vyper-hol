@@ -31,6 +31,7 @@ Ancestors
   allocLimitsProps[qualified]
   list rich_list finite_map marker exprSimHyps exprSimIfExpCompat exprSimLayoutTransport
   gasStorage vyperStorageTrace vyperStorageFootprint
+  memoryLayoutSource[qualified,ignore_grammar]
   fragExec  exprSimOps exprSimUnwrap freshWrites exprBopLowering loweringSlice
   vyperEvalExprPreservesScopesDom exprLowering emitHelperProps
   exprLoweringProps compileEnv loweringStateRelDefs context vyperAST vyperInterpreter vyperState
@@ -324,7 +325,7 @@ Theorem ifexp_typed_adapter_parts[local]:
     op = buf.buf_operand
 Proof
   strip_tac >>
-  `~tuple_memory_layout_eq t arm_ty` by metis_tac[tuple_memory_layout_eq_same_layout] >>
+  `~tuple_memory_layout_eq t arm_ty` by metis_tac[memoryLayoutSourceTheory.tuple_memory_layout_eq_same_layout] >>
   `t <> arm_ty` by (strip_tac >> gvs[same_memory_layout_def, punnable_reflexive]) >>
   gvs[compile_ifexp_arm_def, compile_store_memory_def,
       comp_bind_def, comp_ignore_bind_def, comp_return_def] >>

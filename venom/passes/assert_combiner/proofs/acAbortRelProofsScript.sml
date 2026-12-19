@@ -1,4 +1,4 @@
-(* Abort observations forget only the remaining GAS readings. *)
+(* A deferred abort can execute more GAS and ALLOCA instructions. *)
 Theory acAbortRelProofs
 Ancestors
   acBaseProofs assertCombinerDefs stateEquiv stateEquivProps stateFrame
@@ -7,14 +7,16 @@ Ancestors
 
 Definition ac_abort_equiv_def:
   ac_abort_equiv s t <=>
-    ?gs. execution_equiv UNIV s (t with vs_gas_readings := gs)
+    ?gs al an. execution_equiv UNIV s
+      (t with <| vs_gas_readings := gs; vs_allocas := al; vs_alloca_next := an |>)
 End
 
-(* A canonical frame removes precisely the approved extra field. *)
 Theorem ac_abort_equiv_frame:
   !s t. ac_abort_equiv s t <=>
-    (execution_frame s with vs_gas_readings := []) =
-    (execution_frame t with vs_gas_readings := [])
+    (execution_frame s with
+      <| vs_gas_readings := []; vs_allocas := FEMPTY; vs_alloca_next := 0 |>) =
+    (execution_frame t with
+      <| vs_gas_readings := []; vs_allocas := FEMPTY; vs_alloca_next := 0 |>)
 Proof
   rpt gen_tac >>
   simp[ac_abort_equiv_def, execution_equiv_def, execution_frame_def,
@@ -104,13 +106,23 @@ Proof
   metis_tac[ac_gas_step_abort_equiv, ac_effect_free_step_abort_equiv]
 QED
 
+Triviality ac_alloca_step_abort_equiv:
+  inst.inst_opcode = ALLOCA /\ step_inst fuel ctx inst s = OK t ==>
+  ac_abort_equiv s t
+Proof
+  strip_tac >>
+  gvs[step_inst_non_invoke, step_inst_base_def, exec_alloca_def,
+      AllCaseEqs(), LET_THM] >>
+  simp[ac_abort_equiv_frame, execution_frame_def, update_var_def]
+QED
+
 Theorem ac_safe_step_abort_equiv:
   !fuel ctx inst s t.
     ac_is_safe_between inst /\ step_inst fuel ctx inst s = OK t ==>
     ac_abort_equiv s t
 Proof
   metis_tac[ac_safe_between_effect_free_or_gas,
-            ac_effect_free_or_gas_step_abort_equiv]
+            ac_effect_free_or_gas_step_abort_equiv, ac_alloca_step_abort_equiv]
 QED
 
 Theorem ac_safe_step_revert_abort_equiv:

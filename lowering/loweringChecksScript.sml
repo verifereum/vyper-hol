@@ -18,7 +18,7 @@ Ancestors
   evalAssignmentOrderChecks evalCompilerSourceShape evalCompilerPopSubscriptOverlap
   evalCompilerSiblingScopeTypes
   (* Linked runtime dispatch and entry proofs. *)
-  defaultDispatchMods dispatchedCallAssemblyMods
+  defaultDispatchModsSize dispatchedCallAssemblyMods
   entryCreateNativeCut entryCreateReject loweringCreateSize
   (* exact Python parity for every retained raw-system and creation fixture *)
   evalCompilerRawSystem evalCompilerCreateBuiltins
@@ -51,7 +51,7 @@ Ancestors
   e2eBoundaryTest groupedDispatchProps rawReturnCopy
   (* compiled creation code and events *)
   vyperCreateMemoryTest vyperEventForwardStruct vyperEventArgumentLifetime
-  abiEmptyLogPath bodyFullLog
+  bodyFullLog
   (* ABI encode/decode edge cases and size boundaries *)
   abiDecodeBoundsTest abiDecodeAliasTest abiDecoderBytesEdges
   createSizeBoundaryTest
