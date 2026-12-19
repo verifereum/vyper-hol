@@ -13,6 +13,7 @@ Ancestors
   whitelistCheckerProgram loweringShapeSource supportedNames builtinSystem externalEntryShape
   ctxLookupAgreeHelpers bodyFullShadowInternalCode internalBlockPackagingProps
   bodyInternalFunctionIntervalProps loweringPackageInsts sorting
+  loweringRunnerInsts linkedDeployConstructorSource bodyFullShadowInternalRun
   symbolicSourceCompilerAbiFrame symbolicSourceCompilerBuiltinFrame
   symbolicSourceCompilerCallFrame loweringExtCallOpcodes
   vyperTypeContractContext constSubstMods supportedExprTraverse supportedTraverseFalse vyperTypeSystem option
@@ -8309,4 +8310,135 @@ Proof
       asm_simp_tac bool_ss []) >>
   qpat_assum `LENGTH (rotate_invoke_ops inst.inst_operands) = _` SUBST1_TAC >>
   first_assum (ACCEPT_TAC o SYM)
+QED
+
+Triviality linked_constructor_action_invoke_arity:
+  check_contract T layouts addr mods = SOME art /\
+  classify_functions_unit mods exps = (exts,ints,fb,SOME cf,imp_ctors) /\
+  set_constructor_package_target target
+    (package_constructor_unit mods T (K global_nonreentrant_slot) cf) =
+    (ce,args,pay,nr,key,tr,ss,rt) ==>
+  ^contained_unit_invokes func (^module_arity_at T mods layouts addr)
+    (compile_generate_deploy T n cap args 0 [] ce ss pay nr key tr)
+Proof
+  BETA_TAC >> disch_then (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC) >>
+  `?tops. ALOOKUP mods NONE = SOME tops` by
+    (drule check_contract_namespaces_ok >> simp[contract_namespaces_ok_def, IS_SOME_EXISTS]) >>
+  drule_all linked_deploy_constructor_source >> strip_tac >>
+  rename1 `MEM (FunctionDecl Deploy mut F F "__init__" formals [] NoneT stmts) tops` >>
+  `module_allocated layouts addr NONE tops` by
+    drule_all_then ACCEPT_TAC check_contract_main_module_allocated >>
+  `function_live layouts addr mods (live_functions layouts addr mods) (NONE,"__init__")` by
+    (irule module_allocated_function_live >> qexists_tac `tops` >> simp[]) >>
+  mp_tac (full_beta (Q.INST [`deploy` |-> `T`, `src` |-> `NONE:num option`,
+    `vis` |-> `Deploy`, `mut` |-> `mut`, `nr` |-> `F`, `raw` |-> `F`,
+    `name` |-> `"__init__"`, `formals` |-> `formals`, `defaults` |-> `[]:expr list`,
+    `ret` |-> `NoneT`, `stmts` |-> `stmts`, `addr` |-> `addr`,
+    `art` |-> `art`, `layouts` |-> `layouts`, `tops` |-> `tops`]
+      checked_module_body_invoke_sizes)) >>
+  impl_tac >- (rpt conj_tac >> (first_assum ACCEPT_TAC ORELSE simp[check_function_body_in_mode_def])) >>
+  disch_tac >>
+  qpat_x_assum `set_constructor_package_target _ _ = _` (mp_tac o SYM) >>
+  qpat_assum `cf = _` SUBST1_TAC >>
+  disch_then (strip_assume_tac o SIMP_RULE (srw_ss())
+    [package_constructor_unit_def, set_constructor_package_target_def, LET_THM]) >>
+  mp_tac (full_beta (Q.INST [`E` |-> `^module_index_env mods T`,
+    `Q` |-> `^module_arity_at T mods layouts addr`, `data_size` |-> `0n`]
+    index_deploy_generator_with_env)) >>
+  impl_tac
+  >- (conj_tac
+      >- (rpt gen_tac >>
+          simp[update_cenv_nonreentrant_def, build_compile_env_unit_def, LET_THM] >>
+          rpt (pairarg_tac >> simp[])) >>
+      gen_tac >> strip_tac >> qpat_assum `ss = _` SUBST1_TAC >>
+      qpat_assum `!ce lc rt. _` (match_mp_tac o SPEC_ALL) >> asm_rewrite_tac []) >>
+  simp_tac bool_ss []
+QED
+
+Theorem lower_vyper_deploy_module_invoke_arity:
+  check_contract T layouts addr mods = SOME art /\
+  lower_vyper_deploy_unit_mods mods exps rp bc = SOME unit ==>
+  ^reachable_invoke_arity_at unit.cu_context
+Proof
+  BETA_TAC >> strip_tac >>
+  Cases_on `classify_functions_unit mods exps` >> rename1 `_ = (exts,classified)` >>
+  PairCases_on `classified` >>
+  Cases_on `classified2`
+  >- (qpat_x_assum `lower_vyper_deploy_unit_mods _ _ _ _ = _` mp_tac >>
+      simp[lower_vyper_deploy_unit_mods_def, set_constructor_package_target_def,
+           AllCaseEqs(), EVERY_APPEND, LET_THM] >> strip_tac >>
+      `EVERY (\i. i.inst_opcode <> INVOKE) (state_insts (SND
+         (compile_generate_deploy F (LENGTH bc)
+          (compute_immutables_len_unit (get_struct_fields (make_struct_fields_map_mods mods)) mods)
+          [] 0 [] (ARB with ce_target := rp.rpol_target) [] F F 0 F
+          (initial_compile_state "__deploy"))))` by
+         (`(\_:unit. comp_return ()) = comp_return` by simp[FUN_EQ_THM, oneTheory.one] >>
+          asm_simp_tac bool_ss [compile_generate_deploy_def, compile_internal_fn_bodies_def,
+            comp_ignore_bind_def, exprSimAccountsTheory.comp_bind_comp_return] >>
+          mp_tac (full_beta (Q.INST [`Q` |-> `K F:instruction -> bool`,
+            `n` |-> `LENGTH (bc:byte list)`,
+            `cap` |-> `compute_immutables_len_unit
+              (get_struct_fields (make_struct_fields_map_mods mods)) mods`]
+            (contained_guard `T` index_simple_deploy_guarded))) >>
+          simp_tac bool_ss [combinTheory.K_THM] >>
+          disch_then (qspec_then `initial_compile_state "__deploy"` mp_tac) >>
+          simp[added_initial_insts, EVERY_MEM]) >>
+      drule_all run_deploy_lowering_every_inst >>
+      simp[EVERY_MEM, reachable_ctx_def, MEM_FILTER] >> metis_tac[]) >>
+  qabbrev_tac `extent = compute_immutables_len_unit
+     (get_struct_fields (make_struct_fields_map_mods mods)) mods` >>
+  qabbrev_tac `sources = order_internals_unit
+     (deploy_internal_order_unit (SOME x) (classified0 ++ classified3))
+     (classified0 ++ classified3)` >>
+  qabbrev_tac `packages = MAP (set_internal_package_target rp.rpol_target o
+     package_internal_fn_unit mods T (K global_nonreentrant_slot) T extent) sources` >>
+  qabbrev_tac `pkg = set_constructor_package_target rp.rpol_target
+    (package_constructor_unit mods T (K global_nonreentrant_slot) x)` >>
+  PairCases_on `pkg` >>
+  `run_deploy_lowering T rp bc extent pkg1 0 packages
+     pkg0 pkg6 pkg2 pkg3 pkg4 pkg5 "__deploy" = SOME unit` by
+    (qpat_x_assum `lower_vyper_deploy_unit_mods _ _ _ _ = _` mp_tac >>
+     qpat_assum `Abbrev ((_,_,_,_,_,_,_,_) = _)` (fn eq =>
+       simp[lower_vyper_deploy_unit_mods_def, Abbr `extent`, Abbr `sources`,
+         Abbr `packages`, GSYM (REWRITE_RULE [markerTheory.Abbrev_def] eq),
+         AllCaseEqs(), EVERY_APPEND, LET_THM])) >>
+  drule deploy_internal_run_labels >> strip_tac >>
+  rename1 `extract_context_with_internals "__deploy" packages final = SOME (ctx,data)` >>
+  `unit.cu_context.ctx_entry = SOME "__deploy"` by
+    (qpat_assum `unit.cu_context = _` SUBST1_TAC >>
+     qpat_x_assum `extract_context_with_internals _ _ _ = _` mp_tac >>
+     simp[extract_context_with_internals_def, install_immutable_reservation_def,
+          mk_venom_context_def, AllCaseEqs()] >> strip_tac >> gvs[mk_venom_context_def]) >>
+  qpat_assum `check_contract T layouts addr mods = SOME art` (fn checked =>
+    mp_tac (MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO] (full_beta (Q.INST [
+      `deploy` |-> `T`, `entry_name` |-> `"__deploy"`,
+      `out` |-> `unit.cu_context`, `ctx` |-> `ctx`,
+      `ints` |-> `classified0`, `fb` |-> `classified1`,
+      `ctor` |-> `SOME x`, `imp_ctors` |-> `classified3`,
+      `target` |-> `rp.rpol_target`,
+      `action` |-> `compile_generate_deploy T (LENGTH (bc:byte list)) extent pkg1 0 []
+        pkg0 pkg6 pkg2 pkg3 pkg4 pkg5`] packaged_module_reachable_invoke_arity))) checked)) >>
+  disch_then (mp_tac o SIMP_RULE bool_ss [AND_IMP_INTRO]) >>
+  impl_tac
+  >- (rpt conj_tac >> FIRST [
+      first_assum ACCEPT_TAC,
+      (qpat_assum `unit.cu_context = _` (fn eq =>
+         qpat_assum `lowering_context_ok unit.cu_context`
+           (ACCEPT_TAC o PURE_REWRITE_RULE [eq, reserve_immutables_write_context]))),
+      (simp[install_immutable_reservation_def] >> NO_TAC),
+      (simp[Abbr `sources`, order_internals_unit_mem, pairTheory.FORALL_PROD] >> NO_TAC),
+      (simp[Abbr `packages`, EVERY_MAP, EVERY_MEM, pairTheory.FORALL_PROD,
+        package_internal_fn_unit_def, set_internal_package_target_def, internal_label_ok_def,
+        internal_fn_label_def] >> NO_TAC),
+      qx_gen_tac `func` >>
+      mp_tac (full_beta (Q.INST [`art` |-> `art`, `exps` |-> `exps`,
+        `exts` |-> `exts`, `ints` |-> `classified0`, `fb` |-> `classified1`,
+        `imp_ctors` |-> `classified3`, `cf` |-> `x`, `target` |-> `rp.rpol_target`,
+        `n` |-> `LENGTH (bc:byte list)`, `cap` |-> `extent`, `func` |-> `func`,
+        `ce` |-> `pkg0`, `args` |-> `pkg1`, `pay` |-> `pkg2`, `nr` |-> `pkg3`,
+        `key` |-> `pkg4`, `tr` |-> `pkg5`, `ss` |-> `pkg6`, `rt` |-> `pkg7`,
+        `layouts` |-> `layouts`, `addr` |-> `addr`] linked_constructor_action_invoke_arity)) >>
+      impl_tac >- (rpt (conj_tac >- first_assum ACCEPT_TAC) >> fs[markerTheory.Abbrev_def]) >>
+      simp_tac bool_ss []]) >>
+  simp_tac bool_ss [CONJ_ASSOC]
 QED
