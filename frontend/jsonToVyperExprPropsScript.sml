@@ -15,23 +15,23 @@ Proof
 QED
 
 Theorem origin_retype_array_elem_evaluates[local]:
-  IS_SOME (evaluate_type FEMPTY (ArrayT ty bd)) ==>
+  IS_SOME (evaluate_type tenv (ArrayT ty bd)) ==>
   ?tv. evaluate_type tenv ty = SOME tv
 Proof
   strip_tac >>
   gvs[optionTheory.IS_SOME_EXISTS] >>
   drule evaluate_type_ArrayT_cases >>
-  metis_tac[evaluate_type_empty_context]
+  metis_tac[]
 QED
 
 Theorem origin_retype_tree_pure_mutual[local]:
-  (!ty e. pin_literal_tree e /\ pin_literal_tree (origin_retype ty e) /\
+  (!ty e. pin_literal_tree (get_tenv cx) F e /\ pin_literal_tree (get_tenv cx) F (origin_retype ty e) /\
     arg_type_fits (expr_type e) ty ==>
     eval_pure_expr cx st (origin_retype ty e) = eval_pure_expr cx st e) /\
-  (!ty es. pin_literal_trees es /\ pin_literal_trees (origin_retypes ty es) /\
+  (!ty es. pin_literal_trees (get_tenv cx) F es /\ pin_literal_trees (get_tenv cx) F (origin_retypes ty es) /\
     EVERY (\e. arg_type_fits (expr_type e) ty) es ==>
     eval_pure_exprs cx st (origin_retypes ty es) = eval_pure_exprs cx st es) /\
-  (!tys es. pin_literal_trees es /\ pin_literal_trees (origin_retype_tuple tys es) /\
+  (!tys es. pin_literal_trees (get_tenv cx) F es /\ pin_literal_trees (get_tenv cx) F (origin_retype_tuple tys es) /\
     arg_types_fit (MAP expr_type es) tys ==>
     eval_pure_exprs cx st (origin_retype_tuple tys es) = eval_pure_exprs cx st es)
 Proof
@@ -57,8 +57,8 @@ Proof
       is_self_codesize_def, evaluate_builtin_def, compatible_bound_def]
 QED
 
-Theorem origin_retype_tree_eval_eq:
-  pin_literal_tree e /\ pin_literal_tree (origin_retype ty e) /\
+Theorem origin_retype_context_tree_eval_eq:
+  pin_literal_tree (get_tenv cx) F e /\ pin_literal_tree (get_tenv cx) F (origin_retype ty e) /\
   arg_type_fits (expr_type e) ty ==>
   eval_expr cx (origin_retype ty e) st = eval_expr cx e st
 Proof
@@ -66,20 +66,37 @@ Proof
   `eval_pure_expr cx st (origin_retype ty e) = eval_pure_expr cx st e` by
     metis_tac[cj 1 origin_retype_tree_pure_mutual] >>
   `?v. eval_pure_expr cx st e = SOME (Value v)` by
-    metis_tac[pin_literal_tree_pure] >>
-  imp_res_tac pin_literal_tree_exact >>
+    metis_tac[pin_literal_tree_context_pure] >>
+  imp_res_tac pin_literal_tree_context_exact >>
   simp[]
 QED
 
-Theorem origin_fold_retype_eval_eq:
-  pin_literal_tree (origin_fold_value e) /\
-  pin_literal_tree (origin_retype ty (origin_fold_value e)) /\
+Theorem origin_fold_retype_context_eval_eq:
+  pin_literal_tree (get_tenv cx) F (origin_fold_value e) /\
+  pin_literal_tree (get_tenv cx) F (origin_retype ty (origin_fold_value e)) /\
   arg_type_fits (expr_type e) ty ==>
   eval_expr cx (origin_retype ty (origin_fold_value e)) st = eval_expr cx e st
 Proof
   strip_tac >>
-  metis_tac[origin_retype_tree_eval_eq, origin_fold_value_type,
-            origin_fold_value_tree_sound]
+  metis_tac[origin_retype_context_tree_eval_eq, origin_fold_value_type,
+            origin_fold_value_context_tree_sound]
+QED
+
+Theorem origin_retype_tree_eval_eq:
+  pin_literal_tree FEMPTY F e /\ pin_literal_tree FEMPTY F (origin_retype ty e) /\
+  arg_type_fits (expr_type e) ty ==>
+  eval_expr cx (origin_retype ty e) st = eval_expr cx e st
+Proof
+  metis_tac[origin_retype_context_tree_eval_eq, pin_literal_tree_empty_context]
+QED
+
+Theorem origin_fold_retype_eval_eq:
+  pin_literal_tree FEMPTY F (origin_fold_value e) /\
+  pin_literal_tree FEMPTY F (origin_retype ty (origin_fold_value e)) /\
+  arg_type_fits (expr_type e) ty ==>
+  eval_expr cx (origin_retype ty (origin_fold_value e)) st = eval_expr cx e st
+Proof
+  metis_tac[origin_fold_retype_context_eval_eq, pin_literal_tree_empty_context]
 QED
 
 Theorem fold_pin_constant_eval_eq:

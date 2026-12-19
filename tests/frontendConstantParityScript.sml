@@ -138,9 +138,9 @@ fun walk path ctx v =
   | _ => ();
 
 val ctx_ty = fst (dom_rng (type_of ``translate_expr``));
-fun module_ctx all_import_maps main_src_id nsid body constants origins = let
+fun module_ctx tenv all_import_maps main_src_id nsid body constants origins = let
   val ctx = rhs (concl (EVAL
-    ``expr_with_origins (module_expr_ctx ^all_import_maps ^main_src_id ^nsid ^body [] []
+    ``expr_with_origins (module_expr_ctx ^tenv ^all_import_maps ^main_src_id ^nsid ^body [] []
         ^constants) ^origins``))
 in Term.inst (match_type (type_of ctx) ctx_ty) ctx end;
 
@@ -168,24 +168,23 @@ fun check_ast path json =
           (_, [s, _, t]) => (s, t) | _ => raise Fail "module shape"
       val all_import_maps = rhs (concl (EVAL
         ``build_import_maps_from_indexes (build_import_compact_indexes ^imports)``))
-      val origins = rhs (concl (EVAL
-        ``evaluated_origin_constants
-          (LENGTH ^toplevels + SUM (MAP
-            (\m. case m of JImportedModule _ _ _ _ body => LENGTH body) ^imports))
-          ^all_import_maps ^main_src_id ^toplevels ^imports []``))
+      val inputs = rhs (concl (EVAL
+        ``folding_inputs (build_nominal_index ^toplevels ^imports)
+          ^all_import_maps ^main_src_id ^toplevels ^imports``))
+      val (tenv, origins) = pairSyntax.dest_pair inputs
       val constants = rhs (concl (EVAL ``scalar_origin_constants ^origins``))
       val imported = map (fn m => case strip_comb m of
           (_, [s, _, _, _, b]) => (intSyntax.int_of_term s, (s, b))
         | _ => raise Fail "import shape") (fst (listSyntax.dest_list imports))
       val () = Option.app (walk path
-        (module_ctx all_import_maps main_src_id ``NONE : num option`` toplevels constants origins))
+        (module_ctx tenv all_import_maps main_src_id ``NONE : num option`` toplevels constants origins))
         (field "ast" json)
       fun walk_import v =
         case field "source_id" v of
           SOME (JSON.INT s) =>
             (case List.find (fn (s', _) => s' = Arbint.fromLargeInt s) imported of
                SOME (_, (s_tm, body)) =>
-                 walk path (module_ctx all_import_maps main_src_id
+                 walk path (module_ctx tenv all_import_maps main_src_id
                    ``SOME (source_id_to_module_id ^s_tm)`` body constants origins) v
              | NONE => ())
         | _ => ()
@@ -216,7 +215,7 @@ fun verify_mixed_bytes_refusal path = let
               not (isSome (field "folded_value" source)) then ()
            else raise Fail "pin unexpectedly folded mixed bytes selector"
   val node = JSONDecode.decode jsonASTLib.json_expr source
-  val raw_ctx = rhs (concl (EVAL ``module_expr_ctx [] (0 : int) NONE [] [] [] []``))
+  val raw_ctx = rhs (concl (EVAL ``module_expr_ctx FEMPTY [] (0 : int) NONE [] [] [] []``))
   val ctx = Term.inst (match_type (type_of raw_ctx) ctx_ty) raw_ctx
   val got = pin_computed ctx node
   val () = if optionSyntax.is_none got then ()
