@@ -95,7 +95,8 @@ Proof
     simp[out_taint_def, eval_operand_def] >>
   `!tx sx. out_taint tx b sx = {}` by
     (rpt gen_tac >> simp[out_taint_def] >>
-     Cases_on `eval_operand off sx` >> simp[]) >>
+     Cases_on `eval_operand off sx` >>
+     Cases_on `eval_operand (Label "code_end") sx` >> simp[]) >>
   rpt conj_tac >>
   simp[Once step_taint_def, set_var_taint_def, store_taint_def,
        imm_taint_def, adopt_reset_def] >>

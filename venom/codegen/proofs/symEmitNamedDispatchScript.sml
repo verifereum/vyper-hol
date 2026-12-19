@@ -101,7 +101,7 @@ Proof
       qpat_x_assum `!dst src sz. _ ==> ?ss'. _` (qspecl_then [`dst`, `src`, `sz`] irule) >>
       fs[asmIRTheory.venom_to_evm_name_def, venomEffectsTheory.is_commutative_def,
          EVERY_MEM, MEM] >> metis_tac[]) >>
-  Cases_on `?op. inst.inst_opcode = ADD /\ inst.inst_operands = [op; Label "code_end"]`
+  Cases_on `?op. inst.inst_opcode = ADD /\ inst.inst_operands = [Label "code_end"; op]`
   >- (pop_assum (qx_choose_then `op` strip_assume_tac) >>
       drule_all named_code_end_add_selection_shape >>
       disch_then (CONJUNCTS_THEN2 (qx_choose_then `x` assume_tac) assume_tac) >>

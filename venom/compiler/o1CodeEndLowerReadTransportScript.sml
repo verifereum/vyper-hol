@@ -58,7 +58,7 @@ Proof
   strip_tac >>
   `h < LENGTH xs` by metis_tac[ld_prefix_bound] >>
   `?j op. h = SUC j /\ (EL j xs).inst_opcode = ADD /\
-    (EL j xs).inst_operands = [op; Label "code_end"] /\
+    (EL j xs).inst_operands = [Label "code_end"; op] /\
     (EL j xs).inst_outputs = [x] /\ op <> Label "code_end"` by
     metis_tac[lower_dload_copy_predecessor] >> gvs[] >>
   drule ld_prefix_predecessor >>

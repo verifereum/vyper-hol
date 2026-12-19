@@ -103,7 +103,7 @@ Proof
   qmatch_goalsub_abbrev_tac `op_taint uu (Var av)` >>
   `FLOOKUP HH av = SOME (bb,32)` by
     (simp[Abbr `HH`, step_prov_def, set_prov_def, out_prov_def] >>
-     Cases_on `first_prov (step_prov PH H0 a v') [off;Label "code_end"]` >>
+     Cases_on `first_prov (step_prov PH H0 a v') [Label "code_end";off]` >>
      gvs[step_prov_def, set_prov_def, out_prov_def, FLOOKUP_UPDATE, FLOOKUP_DRESTRICT]) >>
   `eval_operand (Var av) tt = SOME (n2w bb)` by
     gvs[Abbr `tt`, eval_operand_def, lookup_var_def, update_var_def, FLOOKUP_UPDATE] >>
@@ -225,7 +225,7 @@ Proof
   qmatch_goalsub_abbrev_tac `taint_ok g uu c tt` >>
   `FLOOKUP HH dst = SOME (bb,n)` by
     (simp[Abbr `HH`, step_prov_def, set_prov_def, out_prov_def] >>
-     Cases_on `first_prov H0 [off;Label "code_end"]` >>
+     Cases_on `first_prov H0 [Label "code_end";off]` >>
      simp[FLOOKUP_UPDATE, FLOOKUP_DRESTRICT]) >>
   `eval_operand (Var dst) tt = SOME p /\ eval_operand sz tt = SOME z` by
     (Cases_on `sz` >>

@@ -45,7 +45,7 @@ Proof
   strip_tac >> drule_all ld_bytes_completed_prefix >>
   disch_then (fn th => gvs[th]) >>
   `step_inst 0 C a t0 = OK (update_var av (x+y) t0)` by
-    (drule_all ld_macro_add_step >> simp[]) >>
+    (drule_all ld_macro_add_step >> simp[wordsTheory.WORD_ADD_COMM]) >>
   `(step_taint a t0 (update_var av (x+y) t0) u0).t_mem = u0.t_mem` by
     (irule (cj 1 ld_pure_taint_nonvar) >> simp[] >> metis_tac[]) >>
   qmatch_goalsub_abbrev_tac `step_taint c r z w` >>

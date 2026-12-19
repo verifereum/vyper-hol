@@ -321,7 +321,8 @@ Proof
     eval_operand (Label "code_end") t = SOME e /\ v1 = update_var cv (ox+e) t` by
     (qpat_x_assum `step_inst_base _ _ = _` kall_tac >>
      qpat_x_assum `step_inst_base _ _ = _` mp_tac >>
-     simp[step_inst_base_def, exec_pure2_def, AllCaseEqs()] >> metis_tac[]) >>
+     simp[step_inst_base_def, exec_pure2_def, AllCaseEqs()] >>
+     metis_tac[wordsTheory.WORD_ADD_COMM]) >>
   `?y z. eval_operand dst t = SOME y /\ eval_operand sz t = SOME z` by
     (qpat_x_assum `step_inst_base c t1 = OK v2` mp_tac >>
      simp[step_inst_base_def, AllCaseEqs()] >> strip_tac >>

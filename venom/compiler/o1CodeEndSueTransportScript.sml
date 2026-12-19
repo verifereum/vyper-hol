@@ -271,7 +271,7 @@ Theorem sue_codecopy_seed_back[local]:
   MEM v a.inst_outputs ==> MEM v s.irs_used_vars /\ code_end_var f v
 Proof
   strip_tac >> drule_all sue_codecopy_origins >> simp[] >> strip_tac >>
-  `?op. i.inst_operands = [op; Label "code_end"]` by
+  `?op. i.inst_operands = [Label "code_end"; op]` by
     fs[LIST_REL_CONS2] >>
   metis_tac[sue_supply_output_covered, code_end_var_rules]
 QED

@@ -136,7 +136,7 @@ Proof
   `v2 = update_var cv (x+e) (v1 with vs_inst_idx := SUC t.vs_inst_idx)` by
     (qpat_x_assum `step_inst_base b _ = _` mp_tac >>
      simp[step_inst_base_def, exec_pure2_def, eval_op_inst_idx, eval_operand_def, lookup_var_def] >>
-     gvs[eval_operand_def, lookup_var_def]) >>
+     gvs[eval_operand_def, lookup_var_def, wordsTheory.WORD_ADD_COMM]) >>
   qmatch_asmsub_abbrev_tac `step_inst_base c t2` >>
   `code_layout_valid t2 /\ eval_operand (Label "code_end") t2 = SOME e /\
    eval_operand (Var av) t2 = SOME p /\
@@ -560,7 +560,7 @@ Resume dload_four_step_boundary_fresh[before_copy]:
   `v2 = update_var cv (x+e) t1` by
     (qpat_x_assum `step_inst_base b t1 = OK v2` mp_tac >>
      simp[step_inst_base_def, exec_pure2_def] >>
-     gvs[eval_op_inst_idx, eval_operand_def]) >>
+     gvs[eval_op_inst_idx, eval_operand_def, wordsTheory.WORD_ADD_COMM]) >>
   `eval_operand (Var av) t2 = SOME (n2w bb) /\
    eval_operand (Var cv) t2 = SOME (x+e) /\
    eval_operand (Lit 32w) t2 = SOME 32w /\

@@ -421,7 +421,7 @@ Theorem owned_code_end_seed_origin:
 Proof
   Cases_on `ops` >> simp[] >> Cases_on `t` >> simp[] >>
   Cases_on `t'` >> simp[] >> rpt strip_tac >>
-  Cases_on `h'` >> gvs[] >>
+  Cases_on `h` >> gvs[] >>
   gvs[MEM_EL, LIST_REL_EL_EQN] >> metis_tac[EL_MEM]
 QED
 
@@ -443,7 +443,7 @@ Proof
                          | _ => b = a) i.inst_operands inst.inst_operands /\
         LIST_REL (\v m. (m,v) IN H) i.inst_outputs inst.inst_outputs` by
         metis_tac[] >>
-      `?a x. i.inst_operands = [a; Label "code_end"] /\
+      `?a x. i.inst_operands = [Label "code_end"; a] /\
         MEM x i.inst_outputs /\ (n,x) IN H` by
         metis_tac[owned_code_end_seed_origin] >>
       qexists `x` >> simp[] >> irule (cj 1 code_end_var_rules) >>

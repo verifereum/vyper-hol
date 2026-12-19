@@ -40,7 +40,7 @@ fun base_emit_with stable_tac g =
         inst_shape_ok_def, inst_jump_labels_ok_def, mk_inst_def,
         label_positions_ok_def, is_terminator_def, is_param_opcode_def,
         is_read0_opcode_def] >>
-   gvs[Abbr `pre`, plain_operand_def,
+   gvs[Abbr `pre`, plain_operand_def, unitShapeDefsTheory.operand_case_not_label,
        stackPlanTypesTheory.is_label_operand_def]) g;
 
 val base_emit_tac = base_emit_with

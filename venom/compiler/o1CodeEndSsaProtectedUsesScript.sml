@@ -37,7 +37,7 @@ Proof
   drule_all make_ssa_lockstep_phi_context >> strip_tac >>
   `fn_entry_label f = SOME eb.bb_label` by simp[fn_entry_label_def] >>
   `!x. code_end_var f x ==> ?d op. MEM d (fn_insts f) /\
-    d.inst_opcode = ADD /\ d.inst_operands = [op; Label "code_end"] /\
+    d.inst_opcode = ADD /\ d.inst_operands = [Label "code_end"; op] /\
     d.inst_outputs = [x] /\
     (!k. MEM k (fn_insts f) /\ MEM x k.inst_outputs ==> k = d) /\
     (!bb j. MEM bb f.fn_blocks /\ MEM j bb.bb_instructions /\
