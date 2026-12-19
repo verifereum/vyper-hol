@@ -7,7 +7,7 @@ Ancestors
   functionInlinerContract fcgDefs fcgAnalysisProps fmpLowerProps fmpAnalysisProps
   relation
   functionInlinerWf functionInlinerDefs ptrDiscipline unitShapeDefs venomInst
-  callLayoutDefs pointerConfinedDefs o1LowerDloadClosure o1PassContract venomWf
+  callLayoutDefs pointerConfinedDefs pointerConfinedProps o1LowerDloadClosure o1PassContract venomWf
   list option rich_list arithmetic pred_set words functionInlinerPhiTransport functionInlinerNamespace string irSupply
   cfgNormSupplySim cfgTransformProps fmpStepStructural fnPlanLineageDemand makeSsaCurrentCfg
   o1FnScheduleDecompHelpers simplifyCfgDataflow
@@ -5514,4 +5514,116 @@ Proof
   irule phi_prefix_not_phi >> simp[] >>
   `bb_well_formed bb` by metis_tac[lookup_block_MEM, wf_function_def] >>
   fs[bb_well_formed_def]
+QED
+
+Theorem reachable_ptr_root_subsets:
+  alloca_roots (reachable_fn fn) SUBSET alloca_roots fn /\
+  ptr_roots P (reachable_fn fn) SUBSET ptr_roots P fn
+Proof
+  `!i. MEM i (fn_insts (reachable_fn fn)) /\
+       (i.inst_opcode = ALLOCA \/ i.inst_opcode = DALLOCA \/
+        i.inst_opcode = PARAM) ==> MEM i (fn_insts fn)` by
+    (rpt strip_tac >> irule reachable_fn_insts_nonphi >> simp[]) >>
+  `(reachable_fn fn).fn_name = fn.fn_name` by simp[reachable_fn_def] >>
+  simp[ptr_roots_def, alloca_roots_def, SUBSET_DEF] >> metis_tac[]
+QED
+
+Theorem reachable_pointer_derived_subset:
+  FINITE roots /\ FINITE roots' /\ roots SUBSET roots' ==>
+  pointer_derived_vars (reachable_fn fn) roots SUBSET pointer_derived_vars fn roots'
+Proof
+  strip_tac >> irule pointer_derived_vars_least >> simp[] >>
+  reverse conj_tac
+  >- (irule SUBSET_TRANS >> qexists_tac `roots'` >>
+      simp[SUBSET_DEF, roots_in_pointer_derived_vars]) >>
+  rpt strip_tac >> drule reachable_fn_insts_mem >> strip_tac >>
+  irule pointer_derived_vars_forward >> simp[] >>
+  metis_tac[reachable_inst_fields]
+QED
+
+Theorem reachable_pred_membership:
+  MEM pred (reachable_preds fn lbl) <=>
+  fn_reachable fn pred /\ fn_cfg_edge fn pred lbl
+Proof
+  simp[reachable_preds_def, MEM_FILTER, MEM_MAP, fn_cfg_edge_def] >> metis_tac[]
+QED
+
+Theorem reachable_phi_operand:
+  phi_well_formed inst.inst_operands /\ inst.inst_opcode = PHI ==>
+  (MEM (Var u) (reachable_inst fn lbl inst).inst_operands <=>
+   ?pred. MEM pred (reachable_preds fn lbl) /\
+          MEM (pred,u) (phi_pairs inst.inst_operands))
+Proof
+  strip_tac >>
+  simp[reachable_inst_def, inline_retpc_reachable_phi_operands]
+QED
+
+Theorem reachable_seed_from_inst:
+  fn_inst_wf fn /\ MEM bb fn.fn_blocks /\ fn_reachable fn bb.bb_label /\
+  MEM inst bb.bb_instructions /\ MEM v inst.inst_outputs /\
+  (inst.inst_opcode = ALLOCA \/ inst.inst_opcode = DALLOCA \/
+   inst.inst_opcode = PARAM /\
+     ?idx. inst.inst_operands = [Lit idx] /\ w2n idx IN P fn.fn_name) ==>
+  v IN ptr_roots P (reachable_fn fn)
+Proof
+  strip_tac >>
+  `inst_wf inst` by metis_tac[fn_inst_wf_def] >>
+  `inst_output inst = SOME v` by
+    (fs[inst_wf_def] >> gvs[inst_output_def, LENGTH_EQ_NUM_compute]) >>
+  `MEM inst (fn_insts (reachable_fn fn))` by
+    (simp[MEM_reachable_fn_insts] >> qexistsl_tac [`bb`, `inst`] >>
+     simp[reachable_inst_fields]) >>
+  `(reachable_fn fn).fn_name = fn.fn_name` by simp[reachable_fn_def] >>
+  simp[ptr_roots_def, alloca_roots_def] >> metis_tac[]
+QED
+
+Theorem reachable_observation:
+  !g v. fn_obs g v ==> !fn. g = reachable_fn fn ==> fn_obs fn v
+Proof
+  ho_match_mp_tac fn_obs_ind >> rpt conj_tac >> rpt strip_tac >>
+  gvs[] >>
+  drule reachable_fn_insts_mem >> strip_tac >>
+  metis_tac[fn_obs_rules, reachable_inst_fields]
+QED
+
+Theorem reachable_observed_operand:
+  MEM bb fn.fn_blocks /\ fn_reachable fn bb.bb_label /\
+  MEM inst bb.bb_instructions /\
+  MEM (Var u) (reachable_inst fn bb.bb_label inst).inst_operands /\
+  MEM v inst.inst_outputs /\ v IN fn_obs (reachable_fn fn) ==>
+  u IN fn_obs (reachable_fn fn)
+Proof
+  strip_tac >> irule fn_obs_output_operand >>
+  qexistsl [`reachable_inst fn bb.bb_label inst`, `v`] >>
+  simp[reachable_inst_fields, MEM_reachable_fn_insts] >> metis_tac[]
+QED
+
+Theorem reachable_entry_nonphi:
+  wf_function fn /\ first_block_no_phi fn /\
+  MEM bb fn.fn_blocks /\ MEM inst bb.bb_instructions /\
+  fn_entry_label fn = SOME bb.bb_label ==> inst.inst_opcode <> PHI
+Proof
+  Cases_on `fn.fn_blocks` >>
+  gvs[fn_entry_label_def, entry_block_def, first_block_no_phi_def] >>
+  strip_tac >> `MEM h fn.fn_blocks /\ MEM bb fn.fn_blocks` by simp[] >>
+  `bb = h` by metis_tac[same_label_same_block] >> gvs[EVERY_MEM]
+QED
+
+Theorem reachable_ptr_propagate:
+  MEM bb fn.fn_blocks /\ fn_reachable fn bb.bb_label /\
+  MEM inst bb.bb_instructions /\ is_pointer_preserving_op inst.inst_opcode /\
+  MEM (Var u) (reachable_inst fn bb.bb_label inst).inst_operands /\
+  u IN fn_pv P (reachable_fn fn) /\ MEM v inst.inst_outputs ==>
+  v IN fn_pv P (reachable_fn fn)
+Proof
+  strip_tac >> irule fn_pv_forward >>
+  qexistsl_tac [`reachable_inst fn bb.bb_label inst`, `u`] >>
+  simp[reachable_inst_fields, MEM_reachable_fn_insts] >> metis_tac[]
+QED
+
+Theorem reachable_pv_subset:
+  fn_pv P (reachable_fn fn) SUBSET fn_pv P fn
+Proof
+  simp[fn_pv_def] >> irule reachable_pointer_derived_subset >>
+  simp[FINITE_ptr_roots, reachable_ptr_root_subsets]
 QED
