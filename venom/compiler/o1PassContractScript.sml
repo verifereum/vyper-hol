@@ -673,7 +673,7 @@ QED
    the dynamic-memory pointer at the run's initial free-memory pointer,
    as the entry state has it (FmpLowering seeds its pointer variable from
    vs_initial_fmp), and "code_end" bound to the code/data boundary
-   (code_layout_valid), which LowerDload's ADD [_; Label "code_end"]
+   (code_layout_valid), which LowerDload's ADD [Label "code_end"; _]
    reads.  The call is not static, as the entry state's call is
    (call_state_rel): under a static call SSTORE and the other state
    writes abort, and DFT, which does not order them against the reads

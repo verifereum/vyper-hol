@@ -103,7 +103,7 @@ Proof
 QED
 
 Theorem run_mapped_functions_structural:
-  run_mapped_functions rpolicy pass unit supply = SOME (unit',supply') ==>
+  run_mapped_functions rpolicy passes unit supply = SOME (unit',supply') ==>
   ctx_fn_names unit'.cu_context = ctx_fn_names unit.cu_context /\
   list_subset (unit_invoke_targets unit') (unit_invoke_targets unit)
 Proof
@@ -112,13 +112,16 @@ Proof
 QED
 
 Theorem run_pipeline_stage_structural:
+  (!threshold. stage <> PS_InlineFunctions threshold) /\
   run_pipeline_stage rpolicy stage unit supply = SOME (unit',supply') ==>
   ctx_fn_names unit'.cu_context = ctx_fn_names unit.cu_context /\
   list_subset (unit_invoke_targets unit') (unit_invoke_targets unit)
 Proof
   Cases_on `stage`
+  >~ [`run_pipeline_stage _ (PS_MapFunctions _)`]
   >- (simp[run_pipeline_stage_def] >>
       metis_tac[run_mapped_functions_structural])
+  >~ [`run_pipeline_stage _ (PS_InlineFunctions _)`] >- metis_tac[]
   >> simp[run_pipeline_stage_def,
           venomFnScheduleRunnerTheory.list_subset_def,
           listTheory.EVERY_MEM]
@@ -134,6 +137,7 @@ Proof
 QED
 
 Theorem run_pipeline_stages_structural:
+  EVERY (\stage. !threshold. stage <> PS_InlineFunctions threshold) stages /\
   run_pipeline_stages rpolicy stages unit supply = SOME (unit',supply') ==>
   ctx_fn_names unit'.cu_context = ctx_fn_names unit.cu_context /\
   list_subset (unit_invoke_targets unit') (unit_invoke_targets unit)
@@ -142,9 +146,10 @@ Proof
   >- simp[run_pipeline_stages_def,
           venomFnScheduleRunnerTheory.list_subset_def,
           listTheory.EVERY_MEM]
-  >> rpt strip_tac >> drule run_pipeline_stages_cons_success >> strip_tac >>
-  drule run_pipeline_stage_structural >> strip_tac >>
-  first_x_assum drule >> strip_tac
+  >> rpt strip_tac >> gvs[] >>
+  drule run_pipeline_stages_cons_success >> strip_tac >>
+  drule_all run_pipeline_stage_structural >> strip_tac >>
+  first_x_assum drule_all >> strip_tac
   >- metis_tac[]
   >> irule list_subset_trans >> metis_tac[]
 QED
