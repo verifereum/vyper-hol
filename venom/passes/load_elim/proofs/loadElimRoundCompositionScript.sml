@@ -104,6 +104,7 @@ Overload "le_round_closure" = “\original fn su.
   cfg_analyze fn = cfg_analyze original /\ fn_entry_label fn = fn_entry_label original /\
   EVERY (\i. i.inst_opcode <> MEMTOP) (fn_insts fn) /\
   le_round_name_bound original fn su /\ le_round_points original fn /\
+  le_round_preserves_allocations original fn /\
   (!pb v. MEM pb original.fn_blocks /\ def_available_at original pb NONE v ==>
     ?pb'. MEM pb' fn.fn_blocks /\ pb'.bb_label = pb.bb_label /\
       def_available_at fn pb' NONE v)”
@@ -114,9 +115,11 @@ Triviality le_round_closure_initial:
   le_round_name_bound fn fn su ==>
   le_round_closure fn fn su
 Proof
-  simp[] >> strip_tac >> reverse conj_tac >- metis_tac[] >>
-  rpt strip_tac >>
-  `ob = bb` by metis_tac[same_label_same_block] >> gvs[]
+  strip_tac >> drule le_round_preserves_allocations_refl >>
+  simp[] >> strip_tac >> rpt conj_tac
+  >- (rpt strip_tac >> `ob = bb` by metis_tac[same_label_same_block] >> gvs[])
+  >- first_assum ACCEPT_TAC >>
+  metis_tac[]
 QED
 
 Theorem le_round_disjoint:
@@ -130,6 +133,18 @@ Proof
   PairCases_on `r` >> drule le_collected_action_freshness >> strip_tac >>
   fs[le_round_name_bound_def, load_elim_one_fresh_def, load_elim_fresh_vars_def,
     SUBSET_DEF, IN_DISJOINT] >> metis_tac[]
+QED
+
+Triviality le_round_body_lengths:
+  wf_function fn /\ wf_function out /\
+  out = FST (load_elim_one su visit g result original fn) ==>
+  !bb tb. MEM bb fn.fn_blocks /\ MEM tb out.fn_blocks /\ bb.bb_label = tb.bb_label ==>
+    LENGTH bb.bb_instructions <= LENGTH tb.bb_instructions
+Proof
+  rpt strip_tac >>
+  `lookup_block bb.bb_label fn.fn_blocks = SOME bb /\
+   lookup_block bb.bb_label out.fn_blocks = SOME tb` by metis_tac[wf_lookup_block] >>
+  metis_tac[le_round_block_length]
 QED
 
 Triviality le_round_closure_step:
@@ -195,8 +210,20 @@ Proof
      rpt conj_tac >> first_assum ACCEPT_TAC) >>
   `fn_cfg_edge out = fn_cfg_edge fn` by
     (qpat_x_assum `out = _` SUBST1_TAC >> simp[FUN_EQ_THM, le_round_cfg_edge]) >>
+  `wf_function out` by metis_tac[le_round_preserves_wf_function] >>
+  `le_round_preserves_allocations fn out` by
+    (match_mp_tac (Q.INST [`ctx` |-> `visit`, `fn` |-> `fn`,
+       `g` |-> `cfg_analyze original`] le_round_preserves_allocations) >>
+     simp[] >> metis_tac[]) >>
+  `le_round_preserves_allocations original out` by
+    (mp_tac (Q.INST [`fn` |-> `fn`, `original` |-> `original`, `out` |-> `out`]
+       le_round_preserves_allocations_trans) >>
+     impl_tac
+     >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
+         >- metis_tac[] >- metis_tac[] >>
+         metis_tac[le_round_body_lengths]) >>
+     simp[]) >>
   rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
-  >~ [`wf_function out`] >- metis_tac[le_round_preserves_wf_function]
   >~ [`fn_inst_wf out`] >- metis_tac[le_round_preserves_fn_inst_wf]
   >~ [`fn_cfg_edge out = _`] >- metis_tac[]
   >~ [`fn_labels out = _`] >- metis_tac[le_round_labels]
@@ -294,12 +321,7 @@ Proof
   >- (`le_round_alignment C fn out s G` by metis_tac[] >>
       match_mp_tac (Q.INST [`fn` |-> `fn`, `H` |-> `H`, `G` |-> `G`] le_round_alignment_trans) >>
       rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
-      rpt strip_tac >>
-      `lookup_block bb.bb_label fn.fn_blocks = SOME bb` by
-        metis_tac[wf_lookup_block] >>
-      `lookup_block bb.bb_label out.fn_blocks = SOME tb` by
-        metis_tac[wf_lookup_block] >>
-      metis_tac[le_round_block_length]) >>
+      metis_tac[le_round_body_lengths]) >>
   irule le_padded_result_or_error_trans >> qexists `run_blocks fuel C fn s` >>
   conj_tac >> metis_tac[le_padded_result_widen, SUBSET_UNION]
 QED
