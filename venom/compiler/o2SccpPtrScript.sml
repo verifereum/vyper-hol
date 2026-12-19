@@ -1,7 +1,7 @@
 Theory o2SccpPtr
 Ancestors
   o2PtrRow o2PtrRowBase sccpDefs sccpConvergence sccpCorrectnessProofs sccpWeakSsa
-  dfAnalyzeDefs dfAnalyzeProofs dfOverwriteProofs worklistDefs
+  dfAnalyzeDefs dfAnalyzeProofs dfOverwriteProofs worklistDefs worklistWfProofs
   venomInst venomWf venomWfProps venomFnInstsProofs venomState venomExecProps
   passSharedDefs passTransform pointerConfinedDefs ptrDiscipline
   o1ContractMakeSsaPtrOk allocaRemapSSA basePtrConvergenceOrbit words
@@ -308,24 +308,37 @@ Triviality sccp_worklist_pointers_nonconstant:
   sccp_boundary_nonconstant (fn_pv P fn INTER fn_obs fn) st /\ st.ds_inst = FEMPTY
 Proof
   strip_tac >>
-  mp_tac (Q.SPECL [`fn`,
-    `\p. sccp_boundary_nonconstant (fn_pv P fn INTER fn_obs fn) (SND p) /\
-         (SND p).ds_inst = FEMPTY`]
-    sccp_worklist_induction) >>
-  impl_tac >- (
-    simp[] >> rpt strip_tac >>
-    `lbl IN FDOM st.ds_boundary` by fs[EVERY_MEM, SUBSET_DEF] >>
-    drule (REWRITE_RULE [GSYM AND_IMP_INTRO] sccp_worklist_step_eq) >>
-    disch_then (qspec_then `todo` mp_tac) >> simp[] >>
-    disch_then (qspec_then `fn` SUBST1_TAC) >>
-    IF_CASES_TAC >> simp[sccp_process_pointers_nonconstant, df_process_block_inst_unchanged]) >>
-  disch_then (qspec_then `
-    ((case fn_entry_label fn of NONE => [] | SOME lbl => [lbl]),
-     init_df_state sccp_bottom (fn_labels fn))` mp_tac) >>
-  `(init_df_state sccp_bottom (fn_labels fn)).ds_inst = FEMPTY` by
-    simp[init_df_state_def] >>
-  drule sccp_worklist_initial >>
-  simp[sccp_boundary_nonconstant_def, df_init_boundary]
+  qabbrev_tac `queue = case fn_entry_label fn of NONE => [] | SOME lbl => [lbl]` >>
+  qabbrev_tac `initial = init_df_state sccp_bottom (fn_labels fn)` >>
+  qabbrev_tac `changed =
+    \lbl old new. df_boundary sccp_bottom new lbl <> df_boundary sccp_bottom old lbl` >>
+  qabbrev_tac `process = df_process_block Forward sccp_bottom sccp_join sccp_transfer_inst
+    sccp_edge_transfer fn
+    (OPTION_MAP (\lbl. (lbl, sccp_bottom with sl_executable := T)) (fn_entry_label fn))
+    (cfg_analyze fn) fn.fn_blocks` >>
+  qabbrev_tac `deps = cfg_succs_of (cfg_analyze fn)` >>
+  qabbrev_tac `result = wl_iterate changed process deps queue initial` >>
+  `(?n. FST (FUNPOW (wl_step changed process deps) n (queue,initial)) = []) /\
+   (SND result).ds_inst = FEMPTY /\
+   WHILE (\p. FST p <> []) (sccp_worklist_step fn) (queue,initial) = result` by
+    (mp_tac (Q.SPECL [`fn`, `process`, `queue`, `initial`, `result`]
+       sccp_worklist_converges) >>
+     simp[Abbr `result`, Abbr `process`, Abbr `changed`, Abbr `deps`,
+          Abbr `queue`, Abbr `initial`]) >>
+  `sccp_boundary_nonconstant (fn_pv P fn INTER fn_obs fn) (SND result)` by
+    (qunabbrev_tac `result` >>
+     qspecl_then [`changed`, `process`, `deps`, `queue`, `initial`,
+       `\p. sccp_boundary_nonconstant (fn_pv P fn INTER fn_obs fn) (SND p)`]
+       mp_tac wl_iterate_exit_invariant >>
+     impl_tac
+     >- (BETA_TAC >> rpt conj_tac
+         >- (qexists_tac `n` >> first_assum ACCEPT_TAC)
+         >- simp[Abbr `initial`, sccp_boundary_nonconstant_def, df_init_boundary] >>
+         qx_gen_tac `work` >> PairCases_on `work` >> Cases_on `work0` >>
+         simp[wl_step_def] >> strip_tac >> IF_CASES_TAC >>
+         simp[Abbr `process`, sccp_process_pointers_nonconstant]) >>
+     simp[]) >>
+  simp[]
 QED
 
 Triviality sccp_populate_pointers_nonconstant:
