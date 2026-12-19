@@ -73,9 +73,9 @@ Proof
   simp[is_flippable_def, is_commutative_def, is_comparator_def] >>
   simp[inst_shape_ok_def, is_read0_opcode_def, label_positions_ok_def] >>
   Cases_on `inst.inst_operands` >> simp[] >>
-  Cases_on `t` >> simp[] >>
-  Cases_on `t'` >> simp[] >>
-  Cases_on `h'` >> simp[is_label_operand_def]
+  Cases_on `h` >> simp[is_label_operand_def] >>
+  Cases_on `t` >> simp[is_label_operand_def] >>
+  Cases_on `t'` >> simp[is_label_operand_def]
 QED
 
 Theorem dft_block_inst_shape_at:

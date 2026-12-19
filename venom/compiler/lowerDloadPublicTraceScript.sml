@@ -29,7 +29,8 @@ Proof
   simp[step_inst_non_invoke, Once step_inst_base_def, exec_pure2_def] >>
   strip_tac >> gvs[AllCaseEqs()] >>
   map_every Cases_on [`dest`, `len`] >>
-  gvs[eval_operand_def, lookup_var_def, update_var_def, FLOOKUP_UPDATE]
+  gvs[eval_operand_def, lookup_var_def, update_var_def, FLOOKUP_UPDATE,
+      wordsTheory.WORD_ADD_COMM]
 QED
 
 Theorem ld_dloadbytes_trace_operands:

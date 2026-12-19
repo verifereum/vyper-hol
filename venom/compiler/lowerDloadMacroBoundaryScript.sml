@@ -54,7 +54,7 @@ Proof
   simp[ld_target_prefix_empty] >>
   drule_all ld_macro_add_step >> disch_then (fn th => rewrite_tac[th]) >>
   Cases_on `eval_operand off t0` >>
-  Cases_on `eval_operand (Label "code_end") t0` >> simp[]
+  Cases_on `eval_operand (Label "code_end") t0` >> simp[wordsTheory.WORD_ADD_COMM]
 QED
 
 Theorem ld_macro_operand_pc:
@@ -347,7 +347,7 @@ Proof
         (irule ld_load_first_operands >> simp[] >>
          qpat_assum `ld_target_prefix _ _ _ _ _ _ _` (irule_at Any) >> simp[] >> metis_tac[]) >>
       gvs[] >> gvs[AllCaseEqs()] >>
-      goal_assum (drule_at Any) >> simp[] >> metis_tac[]) >>
+      goal_assum (drule_at Any) >> simp[wordsTheory.WORD_ADD_COMM]) >>
   strip_tac >>
   `eval_operand off r = eval_operand off t0` by
     (irule ld_load_first_operands >> simp[] >>
@@ -355,7 +355,7 @@ Proof
   `eval_operand (Label "code_end") r = eval_operand (Label "code_end") t0` by
     (irule ld_load_first_operands >> simp[] >>
          qpat_assum `ld_target_prefix _ _ _ _ _ _ _` (irule_at Any) >> simp[] >> metis_tac[]) >>
-  goal_assum (drule_at Any) >> simp[]
+  goal_assum (drule_at Any) >> simp[wordsTheory.WORD_ADD_COMM]
 QED
 
 Theorem ld_load_first_pointer:
@@ -570,7 +570,7 @@ Proof
   `eval_operand (Label "code_end") t = eval_operand (Label "code_end") t0` by
     (irule ld_load_first_operands >>
      qpat_assum `ld_target_prefix _ _ _ _ _ _ _` (irule_at Any) >> simp[]) >>
-  drule_all ld_macro_add_error >> simp[]
+  drule_all ld_macro_add_error >> simp[DISJ_COMM]
 QED
 
 Theorem ld_load_copy_no_error:
