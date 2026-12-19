@@ -20,7 +20,7 @@ Ancestors
   exprCallbackSupport ctorCallFreeOps loweringInvokeStagingScratch
   loweringWriteRootScratch loweringOutputFreshnessScratch structFieldsProps valueEncodingProps
   runtimeConstantSubstitutionProps ctorCallFreeRules constSubstCorrect whitelistCheckerConsts
-  actualDecoderPackaging loweringUnitInstructionCutScratch
+  actualDecoderPackaging loweringUnitInstructionCutScratch loweringInterleavedParamScratch allocaFrontierBound
 
 Triviality emitted_insts_same_blocks:
   same_blocks first last ==> added_insts first last = emitted_insts first last
@@ -182,32 +182,6 @@ Proof
          (cenv.ce_func_param_types (nsid_to_string func_id))`,
     `prefix`,`ret_count`,`info0`] >>
   simp[] >> metis_tac[intcall_invoke_between_stages]
-QED
-
-Triviality internal_param_decls_numbered:
-  !params k start result finish.
-    compile_internal_param_decls params k start = (result,finish) ==>
-    ci_mono start finish /\
-    LENGTH (added_insts start finish) = LENGTH params /\
-    EVERY (\inst. inst.inst_opcode = PARAM) (added_insts start finish) /\
-    param_insts_from k (added_insts start finish)
-Proof
-  Induct
-  >- simp[compile_internal_param_decls_def, comp_return_def, ci_mono_refl,
-          added_insts_def, param_insts_from_def] >>
-  Cases >> rpt gen_tac >>
-  simp[compile_internal_param_decls_def, comp_bind_def, comp_return_def] >>
-  rpt (pairarg_tac >> gvs[]) >> strip_tac >> gvs[] >>
-  rename1 `emit_op PARAM _ start = (_,next)` >>
-  rename1 `compile_internal_param_decls params _ next = (_,stop_state)` >>
-  drule added_insts_emit_op >> strip_tac >>
-  first_x_assum drule >> strip_tac >>
-  conj_tac
-  >- (fs[ci_mono_def] >> metis_tac[cs_extends_trans, arithmeticTheory.LESS_EQ_TRANS]) >>
-  `added_insts start stop_state = added_insts start next ++ added_insts next stop_state` by
-    (irule added_insts_append >> fs[ci_mono_def]) >>
-  simp[param_insts_from_def, param_inst_at_def, mk_inst_def, is_param_opcode_def,
-       arithmeticTheory.ADD1]
 QED
 
 val code_prefix_frame = ``\prefix (s:compile_state) (t:compile_state).
@@ -2114,58 +2088,6 @@ Proof
   qexists_tac `v` >> Cases_on `Var v = dst` >> simp[]
 QED
 
-Triviality materialize_internal_params_spills:
-  !caps ce st ce' finish.
-    materialize_internal_params ce caps st = (ce',finish) /\
-    ALL_DISTINCT (MAP FST caps) /\
-    EVERY (\c. ?offset size. FLOOKUP ce.ce_vars (FST c) = SOME (MemLoc offset size)) caps ==>
-    ci_mono st finish /\
-    !name op. MEM (name,T,op) caps ==>
-      ?i dst. MEM i (added_insts st finish) /\
-        i.inst_opcode = MSTORE /\ i.inst_operands = [dst; op]
-Proof
-  Induct
-  >- simp[materialize_internal_params_def, comp_return_def, ci_mono_refl] >>
-  PairCases >> rpt gen_tac >> strip_tac >>
-  fs[EVERY_MEM] >>
-  qmatch_asmsub_rename_tac `materialize_internal_params ce ((arg,stack,value)::caps) st` >>
-  `!dst cap_size item. MEM item caps ==> ?off sz.
-     FLOOKUP (ce.ce_vars |+ (arg,PtrVar dst cap_size)) (FST item) =
-       SOME (MemLoc off sz)` by
-    (rpt strip_tac >>
-     `FST item <> arg` by (fs[MEM_MAP] >> metis_tac[]) >>
-     simp[FLOOKUP_UPDATE] >> metis_tac[]) >>
-  Cases_on `stack` >> gvs[materialize_internal_params_def]
-  >- (qpat_x_assum `comp_bind _ _ st = _` mp_tac >>
-      simp[comp_bind_def, comp_ignore_bind_def] >>
-      pairarg_tac >> simp[] >> pairarg_tac >> simp[] >> strip_tac >>
-      rename1 `emit_op ALLOCA _ st = (dst,allocated)` >>
-      rename1 `emit_void MSTORE _ allocated = (u,stored)` >>
-      drule added_insts_emit_op >> strip_tac >>
-      drule added_insts_emit_void >> strip_tac >>
-      first_x_assum drule >> impl_tac >- simp[EVERY_MEM] >>
-      strip_tac >>
-      rename1 `ci_mono stored stop_state` >>
-      `cs_extends st allocated /\ cs_extends allocated stored /\
-       cs_extends stored stop_state` by fs[ci_mono_def] >>
-      `cs_extends allocated stop_state` by metis_tac[cs_extends_trans] >>
-      `added_insts st stop_state = added_insts st allocated ++
-          added_insts allocated stored ++ added_insts stored stop_state` by
-        (mp_tac (Q.INST [`a` |-> `st`, `b` |-> `allocated`, `c` |-> `stop_state`]
-           added_insts_append) >>
-         mp_tac (Q.INST [`a` |-> `allocated`, `b` |-> `stored`, `c` |-> `stop_state`]
-           added_insts_append) >>
-         simp[]) >>
-      conj_tac >- (fs[ci_mono_def] >>
-        metis_tac[cs_extends_trans, arithmeticTheory.LESS_EQ_TRANS]) >>
-      rpt gen_tac >> strip_tac
-      >- (gvs[] >> qexistsl_tac [`mk_inst allocated.cs_next_id MSTORE [Var q; op] []`,
-            `Var q`] >> simp[MEM_APPEND, mk_inst_def]) >>
-      first_x_assum drule >> strip_tac >>
-      simp[MEM_APPEND] >> metis_tac[]) >>
-  first_x_assum drule >> simp[EVERY_MEM] >> metis_tac[]
-QED
-
 Triviality checked_package_param_bindings:
   check_contract deploy layouts addr [(NONE,tops)] = SOME art /\
   MEM (FunctionDecl Internal mut nr raw name fargs defaults ret stmts) tops /\
@@ -2206,224 +2128,6 @@ Proof
      LENGTH (ce.ce_func_param_types name)` by
     (simp[omitted_defaults_def, LENGTH_DROP] >> decide_tac) >>
   simp[]
-QED
-
-Triviality internal_entry_prefix_captures:
-  compile_internal_entry_prefix ce params has_buf start =
-    ((captured_ce,caps,rpc),after_prefix) ==>
-  MAP (\cap. (FST cap,FST (SND cap))) caps = params /\
-  MAP FST caps = MAP FST params /\ captured_ce.ce_vars = ce.ce_vars /\
-  same_blocks start after_prefix /\ ci_mono start after_prefix
-Proof
-  Cases_on `has_buf` >>
-  simp[compile_internal_entry_prefix_def, comp_bind_def, comp_return_def,
-       comp_ignore_bind_def, emit_op_def, fresh_id_def, fresh_var_def, emit_def] >>
-  rpt (pairarg_tac >> gvs[]) >> strip_tac >>
-  PairCases_on `pr` >> gvs[] >>
-  drule internal_param_decls_projection >> strip_tac >>
-  fs[same_blocks_def, ci_mono_def, cs_extends_def] >>
-  metis_tac[rich_listTheory.IS_PREFIX_APPEND, APPEND_ASSOC]
-QED
-
-Triviality canonical_retpc_filters_users:
-  !users rpc body k.
-    EVERY (\i. i.inst_opcode = PARAM) users /\
-    rpc.inst_opcode = RETPC_PARAM /\
-    canonical_entry_params_from k (users ++ rpc::body) ==>
-    FILTER (\i. i.inst_opcode = PARAM) (users ++ rpc::body) = users
-Proof
-  Induct
-  >- (rpt gen_tac >> simp[] >> strip_tac >>
-      gvs[canonical_entry_params_from_def, FILTER_EQ_NIL, no_param_insts_def,
-          EVERY_MEM] >> metis_tac[is_param_opcode_def]) >>
-  rpt gen_tac >> simp[] >> strip_tac >>
-  gvs[canonical_entry_params_from_def] >> metis_tac[APPEND]
-QED
-
-Triviality captured_user_parameters_in_order:
-  compile_internal_entry_prefix ce params has_buf start =
-    ((captured_ce,caps,rpc),after_prefix) /\
-  fn_has_code start after_prefix func /\
-  start.cs_current_insts = [] /\
-  entry_block func = SOME bb /\ bb.bb_label = start.cs_current_bb /\
-  canonical_param_prefix func ==>
-  LENGTH (fn_user_param_insts func) = (if has_buf then 1 else 0) + LENGTH params /\
-  !k. k < (if has_buf then 1 else 0) + LENGTH params ==>
-    param_inst_at k (EL k (fn_user_param_insts func))
-Proof
-  strip_tac >>
-  drule_then strip_assume_tac internal_entry_prefix_captures >>
-  drule_then strip_assume_tac compile_internal_entry_prefix_shape >>
-  `lookup_block start.cs_current_bb func.fn_blocks = SOME bb` by
-    (Cases_on `func.fn_blocks` >> fs[entry_block_def, lookup_block_def, FIND_thm] >> gvs[]) >>
-  `after_prefix.cs_current_insts <<= bb.bb_instructions` by
-    fs[fn_has_code_def, same_blocks_def] >>
-  `?body_code. bb.bb_instructions = emitted_insts start after_prefix ++ body_code` by
-    (qpat_assum `start.cs_current_insts = []` (fn eq =>
-       simp_tac (srw_ss()) [NoAsms, emitted_insts_def, eq, GSYM IS_PREFIX_APPEND]) >>
-     first_assum ACCEPT_TAC) >>
-  qabbrev_tac `n = (if has_buf then 1 else 0) + LENGTH params` >>
-  qmatch_asmsub_abbrev_tac `emitted_insts start after_prefix = GENLIST gen n ++ [rpc_inst]` >>
-  `canonical_entry_params_from 0 bb.bb_instructions` by
-    (Cases_on `func.fn_blocks` >> gvs[entry_block_def, canonical_param_prefix_def]) >>
-  `bb.bb_instructions = GENLIST gen n ++ rpc_inst::body_code` by simp[] >>
-  `EVERY (\i. i.inst_opcode = PARAM) (GENLIST gen n)` by
-    simp[EVERY_GENLIST, Abbr `gen`, mk_inst_def] >>
-  `rpc_inst.inst_opcode = RETPC_PARAM` by simp[Abbr `rpc_inst`, mk_inst_def] >>
-  `fn_user_param_insts func = GENLIST gen n` by
-    (qpat_assum `entry_block func = SOME bb` (fn th =>
-       REWRITE_TAC [fn_user_param_insts_def, callLayoutDefsTheory.fn_entry_insts_def,
-                    th, optionTheory.option_case_def]) >> BETA_TAC >>
-     qpat_assum `bb.bb_instructions = GENLIST gen n ++ rpc_inst::body_code` SUBST1_TAC >>
-     irule canonical_retpc_filters_users >>
-     rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
-     qexists_tac `0` >> metis_tac[]) >>
-  simp[EL_GENLIST, Abbr `gen`,
-       param_inst_at_def, is_param_opcode_def, mk_inst_def]
-QED
-
-Triviality captured_stack_param_spill:
-  compile_internal_entry_prefix ce params has_buf start =
-    ((captured_ce,caps,rpc),after_prefix) /\
-  materialize_internal_params captured_ce caps before_spills =
-    (materialized_ce,after_spills) /\
-  fn_has_code start after_prefix func /\
-  fn_has_code before_spills after_spills func /\
-  ALL_DISTINCT (MAP FST params) /\
-  EVERY (\p. ?off sz. FLOOKUP ce.ce_vars (FST p) = SOME (MemLoc off sz)) params /\
-  j < LENGTH params /\ SND (EL j params) ==>
-  ?param spill v dst.
-    MEM param (fn_insts func) /\ param.inst_opcode = PARAM /\
-    param.inst_operands = [Lit (n2w ((if has_buf then 1 else 0) + j))] /\
-    param.inst_outputs = [v] /\
-    MEM spill (fn_insts func) /\ spill.inst_opcode = MSTORE /\
-    spill.inst_operands = [dst; Var v]
-Proof
-  strip_tac >>
-  drule_then strip_assume_tac internal_entry_prefix_captures >>
-  drule_then strip_assume_tac compile_internal_entry_prefix_shape >>
-  `LENGTH caps = LENGTH params` by
-    (qpat_x_assum `MAP FST caps = MAP FST params`
-       (mp_tac o AP_TERM (Term `LENGTH : string list -> num`)) >> simp[]) >>
-  `(FST (EL j caps),FST (SND (EL j caps))) = EL j params` by
-    (qpat_x_assum `MAP (\cap. _) caps = params`
-       (mp_tac o AP_TERM (Term `EL j : (string # bool) list -> string # bool`)) >>
-     simp[EL_MAP]) >>
-  qabbrev_tac `k = (if has_buf then 1 else 0) + j` >>
-  qabbrev_tac `v = STRING #"%" (toString (start.cs_next_var + k))` >>
-  `SND (SND (EL j caps)) = Var v` by
-    (qpat_x_assum `!i. i < LENGTH params ==> _` (qspec_then `j` mp_tac) >>
-     simp[Abbr `k`, Abbr `v`] >>
-     PURE_REWRITE_TAC [arithmeticTheory.ADD_ASSOC] >> simp[]) >>
-  `EL j caps = (FST (EL j params),T,Var v)` by
-    (qpat_x_assum `SND (EL j params)` mp_tac >>
-     qpat_x_assum `(FST (EL j caps),_) = EL j params` (mp_tac o SYM) >>
-     qpat_x_assum `SND (SND (EL j caps)) = Var v` mp_tac >>
-     Cases_on `EL j caps` >> rename1 `EL j caps = (name,parts)` >>
-     Cases_on `parts` >> simp[] >> metis_tac[pairTheory.FST, pairTheory.SND]) >>
-  `MEM (FST (EL j params),T,Var v) caps` by metis_tac[EL_MEM] >>
-  `EVERY (\p. ?off sz. FLOOKUP captured_ce.ce_vars (FST p) = SOME (MemLoc off sz)) caps` by
-    (fs[EVERY_MEM] >> metis_tac[MEM_MAP, MEM_MAP_f]) >>
-  drule materialize_internal_params_spills >> impl_tac >- fs[] >>
-  strip_tac >>
-  first_x_assum drule >> strip_tac >>
-  `k < (if has_buf then 1 else 0) + LENGTH params` by simp[Abbr `k`] >>
-  `MEM (mk_inst (start.cs_next_id + k) PARAM [Lit (n2w k)] [v]) (added_insts start after_prefix)` by
-    (simp[emitted_insts_same_blocks, MEM_GENLIST, MEM_APPEND] >>
-     disj1_tac >> qexists_tac `k` >> simp[Abbr `v`] >>
-     metis_tac[arithmeticTheory.ADD_COMM]) >>
-  `cs_extends start after_prefix /\ cs_extends before_spills after_spills` by fs[ci_mono_def] >>
-  `MEM (mk_inst (start.cs_next_id + k) PARAM [Lit (n2w k)] [v]) (fn_insts func)` by
-    metis_tac[added_insts_function_member] >>
-  qexistsl_tac [`mk_inst (start.cs_next_id + k) PARAM [Lit (n2w k)] [v]`,
-                `i`, `v`, `dst`] >>
-  simp[mk_inst_def] >> metis_tac[added_insts_function_member]
-QED
-
-Triviality internal_function_param_intervals:
-  compile_internal_function ce params has_buf nr key trans view ctor ilen
-    stmts ret_ty start = ((),end_fn) /\
-  fn_has_code start end_fn func ==>
-  ?captured_ce caps rpc after_prefix before_spills materialized_ce after_spills.
-    compile_internal_entry_prefix ce params has_buf start =
-      ((captured_ce,caps,rpc),after_prefix) /\
-    materialize_internal_params captured_ce caps before_spills =
-      (materialized_ce,after_spills) /\
-    fn_has_code start after_prefix func /\
-    fn_has_code before_spills after_spills func
-Proof
-  rewrite_tac[compile_internal_function_entry_factorization] >>
-  simp[compile_internal_function_entry_def, comp_bind_def, comp_ignore_bind_def,
-       comp_return_def, comp_get_def] >>
-  rpt (pairarg_tac >> gvs[]) >> strip_tac >>
-  rename1 `compile_internal_entry_prefix ce params has_buf start = (prefix,after_prefix)` >>
-  PairCases_on `prefix` >> fs[] >>
-  rename1 `materialize_internal_params captured_ce caps before_spills = (materialized_ce,after_spills)` >>
-  `cs_extends start after_prefix /\ cs_extends after_prefix before_spills /\ cs_extends before_spills after_spills` by
-    (rpt conj_tac
-     >- (drule internal_entry_prefix_captures >> simp[ci_mono_def])
-     >- (qpat_x_assum `_ after_prefix = (_,before_spills)` mp_tac >>
-         IF_CASES_TAC >> simp[comp_bind_def, comp_return_def] >>
-         rpt (pairarg_tac >> gvs[]) >> strip_tac >>
-         metis_tac[compile_fixed_region_with_id_labels, SND, cs_extends_refl]) >>
-     metis_tac[materialize_internal_params_labels, SND]) >>
-  rename1 `(if nr then compile_nonreentrant_lock key trans view else _) after_temp = ((),entered)` >>
-  rename1 `compile_stmts _ _ _ stmts entered = ((),after_stmts)` >>
-  `cs_extends after_spills after_temp` by
-    (qpat_x_assum `_ after_spills = ((),after_temp)` mp_tac >>
-     Cases_on `ret_ty` >> simp[comp_ignore_bind_def, comp_bind_def, comp_return_def] >>
-     rpt (FIRST [IF_CASES_TAC >> gvs[], pairarg_tac >> gvs[]]) >>
-     strip_tac >> gvs[cs_extends_refl] >>
-     Cases_on `compile_alloc_buffer (type_memory_bytes ce x) after_spills` >>
-     gvs[comp_ignore_bind_def, comp_bind_def, comp_return_def, cs_extends_refl] >>
-     metis_tac[compile_alloc_buffer_labels, SND, cs_extends_refl]) >>
-  `cs_extends after_temp entered /\ cs_extends entered after_stmts` by
-    (Cases_on `nr` >> fs[comp_return_def] >>
-     metis_tac[compile_nonreentrant_lock_labels, cj 2 compile_stmt_labels, cs_extends_refl, SND]) >>
-  `cs_extends after_stmts end_fn` by
-    (qpat_x_assum `(if block_is_terminated after_stmts then _ else _) after_stmts = ((),end_fn)` mp_tac >>
-     Cases_on `block_is_terminated after_stmts` >>
-     simp[comp_return_def, cs_extends_refl] >>
-     Cases_on `nr` >> Cases_on `ret_ty` >>
-     simp[comp_ignore_bind_def, comp_bind_def, comp_return_def] >>
-     rpt (pairarg_tac >> gvs[]) >> strip_tac >> gvs[cs_extends_refl] >>
-     metis_tac[cj 6 stmt_context_helpers_labels, emit_inst_labels,
-               cs_extends_trans, cs_extends_refl, SND]) >>
-  `fn_has_code start after_prefix func /\ fn_has_code before_spills after_spills func` by
-    metis_tac[fn_has_code_mid, cs_extends_trans, cs_extends_refl] >>
-  metis_tac[]
-QED
-
-Triviality internal_function_stack_param_spill:
-  compile_internal_function ce params has_buf nr key trans view ctor ilen
-    stmts ret_ty start = ((),end_fn) /\
-  fn_has_code start end_fn func /\
-  ALL_DISTINCT (MAP FST params) /\
-  EVERY (\p. ?off sz. FLOOKUP ce.ce_vars (FST p) = SOME (MemLoc off sz)) params /\
-  j < LENGTH params /\ SND (EL j params) ==>
-  ?param spill v dst.
-    MEM param (fn_insts func) /\ param.inst_opcode = PARAM /\
-    param.inst_operands = [Lit (n2w ((if has_buf then 1 else 0) + j))] /\
-    param.inst_outputs = [v] /\
-    MEM spill (fn_insts func) /\ spill.inst_opcode = MSTORE /\
-    spill.inst_operands = [dst; Var v]
-Proof
-  strip_tac >> drule_all internal_function_param_intervals >> strip_tac >>
-  drule_all captured_stack_param_spill >> simp[]
-QED
-
-Triviality internal_function_ordered_user_params:
-  compile_internal_function ce params has_buf nr key trans view ctor ilen
-    stmts ret_ty start = ((),end_fn) /\
-  fn_has_code start end_fn func /\ start.cs_current_insts = [] /\
-  entry_block func = SOME bb /\ bb.bb_label = start.cs_current_bb /\
-  canonical_param_prefix func ==>
-  LENGTH (fn_user_param_insts func) = (if has_buf then 1 else 0) + LENGTH params /\
-  !k. k < LENGTH (fn_user_param_insts func) ==>
-    param_inst_at k (EL k (fn_user_param_insts func))
-Proof
-  strip_tac >> drule_all internal_function_param_intervals >> strip_tac >>
-  drule_all captured_user_parameters_in_order >> simp[]
 QED
 
 Triviality ctx_ptr_param_index_bound:
@@ -2889,7 +2593,9 @@ Triviality checked_packaged_callee_layout:
     lock key trans view ctor ctor_extent packaged_stmts ret_ty entry = ((),after) /\
   fn_has_code entry after callee /\ entry.cs_current_insts = [] /\
   entry_block callee = SOME bb /\ bb.bb_label = entry.cs_current_bb /\
-  canonical_param_prefix callee ==>
+  LENGTH (fn_user_param_insts callee) = (if has_buf then 1 else 0) + LENGTH params /\
+  (!k. k < LENGTH (fn_user_param_insts callee) ==>
+     param_inst_at k (EL k (fn_user_param_insts callee))) ==>
   ?rc rb flags nret.
     ce.ce_func_info name = (rc,rb,flags) /\
     LENGTH flags = LENGTH (ce.ce_func_param_types name) /\
@@ -2902,7 +2608,6 @@ Triviality checked_packaged_callee_layout:
 Proof
   strip_tac >> drule_all checked_internal_package_call_layout >> strip_tac >>
   drule_all checked_internal_return_buffer_position >> strip_tac >>
-  drule_all internal_function_ordered_user_params >> strip_tac >>
   rename1 `ce.ce_func_info name = (returns_count,rb,flags)` >>
   qexistsl_tac [`returns_count`, `rb`, `flags`, `if has_buf then 1 else 0`] >>
   `LENGTH params = LENGTH flags` by simp[LENGTH_ZIP_MIN] >>
@@ -3154,7 +2859,9 @@ val indexed_callee_package = ``\tops deploy target ctx nm.
         lock key trans view ctor ctor_extent ss ret_ty entry = ((),after) /\
       fn_has_code entry after callee /\ entry.cs_current_insts = [] /\
       entry_block callee = SOME bb /\ bb.bb_label = entry.cs_current_bb /\
-      canonical_param_prefix callee``;
+      LENGTH (fn_user_param_insts callee) = (if has_buf then 1 else 0) + LENGTH params /\
+      (!k. k < LENGTH (fn_user_param_insts callee) ==>
+         param_inst_at k (EL k (fn_user_param_insts callee)))``;
 
 Triviality extracted_indexed_callee_package:
   compile_internal_fn_bodies packages start = ((),final) /\
@@ -3163,8 +2870,15 @@ Triviality extracted_indexed_callee_package:
   EVERY (\d. ~isPREFIX "@" (FST d) /\
     ~MEM (FST d) (MAP (\bb. bb.bb_label) (all_blocks start)))
     (internal_fn_descriptors packages) /\
-  EVERY (\f. ALL_DISTINCT (fn_labels f) /\ canonical_param_prefix f) ctx.ctx_functions /\
-  nm <> entry_name /\
+  lowering_context_ok ctx /\ nm <> entry_name /\
+  (!ce params has_buf nr key trans view ctor ilen ss ret_ty entry after cut users.
+     compile_internal_function ce params has_buf nr key trans view ctor ilen
+       ss ret_ty entry = ((),after) /\
+     cs_extends entry cut /\ cs_extends cut after /\
+     FILTER (\i. i.inst_opcode = PARAM) (added_insts entry cut) = users /\
+     LENGTH users = (if has_buf then 1 else 0) + LENGTH params /\
+     param_insts_from 0 users ==>
+     EVERY (\i. i.inst_opcode <> PARAM) (added_insts cut after)) /\
   packages = MAP (set_internal_package_target target o
     package_internal_fn tops use_trans key_map deploy imm_extent) sources /\
   (!src. MEM src sources ==> MEM src (FST (SND (classify_functions tops)))) ==>
@@ -3173,13 +2887,21 @@ Proof
   BETA_TAC >> strip_tac >> rpt strip_tac >>
   `MEM callee ctx.ctx_functions /\ callee.fn_name = nm` by
     metis_tac[lookup_function_MEM, lookup_function_result_name] >>
-  `ALL_DISTINCT (MAP (\bb. bb.bb_label) callee.fn_blocks) /\
-    canonical_param_prefix callee` by
-    (qpat_assum `EVERY _ ctx.ctx_functions`
-       (mp_tac o Q.SPEC `callee` o REWRITE_RULE [EVERY_MEM]) >>
-     simp[fn_labels_def]) >>
+  `ALL_DISTINCT (MAP (\bb. bb.bb_label) callee.fn_blocks)` by
+    (drule lowering_context_ok_bridge >> simp[EVERY_MEM, fn_labels_def] >> metis_tac[]) >>
+  `ALL_DISTINCT (fn_insts callee)` by
+    (drule lowering_context_ok_static_integrity >> strip_tac >>
+     drule_all ctx_inst_ids_distinct_fn >> disch_then (irule o MATCH_MP ALL_DISTINCT_MAP)) >>
   `callee.fn_name <> entry_name` by simp[] >>
   drule_all extract_internal_instruction_cut >> strip_tac >>
+  drule internal_function_ordered_user_params >>
+  disch_then (qspecl_then [`callee`, `bb`] mp_tac) >>
+  impl_tac
+  >- (asm_rewrite_tac[] >> rpt strip_tac >>
+      qpat_x_assum `!ce params has_buf nr key trans view ctor ilen ss ret_ty entry after cut users. _`
+        (qspecl_then [`ce`, `params`, `has_buf`, `nr`, `key`, `trans`, `view`,
+          `ctor`, `ilen`, `ss`, `ret`, `entry`, `after`, `cut`, `users`] mp_tac) >> simp[]) >>
+  strip_tac >>
   qpat_x_assum `MEM (_,_,_,_,_,_,_,_,_,_,_,_) packages` mp_tac >>
   simp[MEM_MAP, combinTheory.o_DEF] >> strip_tac >>
   rename1 `MEM selected sources` >>
