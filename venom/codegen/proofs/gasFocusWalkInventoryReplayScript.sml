@@ -1,6 +1,7 @@
 Theory gasFocusWalkInventoryReplay
 Ancestors
   decodeAbortDefs decodeStopReach[qualified]
+  focusExitCorrect[qualified,ignore_grammar]
   gasFocusUniformStop gasFocusPacketCoverage gasFocusJointProgress
   gasFocusOwnSetup gasFocusFalseCodegenContext gasFocusPlainFrameInitialStatic[qualified]
   fnPlanPlaceRevertPostamble asmSpliceOwn codegenLabelDisciplined asmSymOwnStep
@@ -6911,6 +6912,23 @@ val replay_frame_projection = ``
       ?entry pc_ret. fnFramePrefixEntry$entry_frame_plan_reloc asm_lo
         rpolicy out.po_unit cpl prog fn entry s ast ra pc_ret rest mem0``;
 
+fun at_replay_stop inputs th =
+  Q.SPECL ([`hist9`, `hs9`, `om9`, `oms9`, `s9`, `inst9`, `fn9`, `tn9`,
+           `G9`, `PG9`, `stk9`, `qs9`, `evs9`, `q90`, `vs0`,
+           `cpl.cp_max_static_eom`] @ inputs @ [`stage 9`]) th;
+
+fun replay_stop_lowered by_stop =
+  Q.SUBGOAL_THEN `o1_lowered_inv (stage 9) vs0`
+    (fn th => PURE_REWRITE_TAC [EQT_INTRO th, AND_CLAUSES])
+  >- (qpat_assum `_ ==> o1_lowered_inv (stage 9) vs0` MATCH_MP_TAC >> by_stop);
+
+val replay_decode_stop_lowered =
+  replay_stop_lowered
+    (drule_all_then (ASSUME_TAC o CONJUNCT2)
+       cfgNormCursorDecodeReadTheory.cfg_norm_joint_cursor_decode_read >>
+     MATCH_MP_TAC (at_replay_stop [] focusExitCorrectTheory.run_end_decode_read_stop) >>
+     rpt conj_tac >> first_assum ACCEPT_TAC);
+
 Theorem focus_stopped_filling_replay_for:
   o1PipelineCorrect$o1_pipeline rpolicy unit = SOME out /\
   o1_source_unit_ok unit /\ unit_entry_no_params unit /\
@@ -7369,7 +7387,8 @@ Theorem focus_stopped_filling_replay_for:
            (stage 7) fn inst (s with vs_gas_readings := ws)) /\
     (!fn inst s. raw_reachable vs0 (stage 8) fn inst s ==>
       ?p d. ev_reachable orc vs0 (stage 8) p d fn inst
-        (s with vs_gas_readings := vs0.vs_gas_readings))) \/
+        (s with vs_gas_readings := vs0.vs_gas_readings)) /\
+    o1_lowered_inv (stage 9) vs0) \/
   (vs0.vs_call_ctx.cc_static /\
    ctx_sim D unit.cu_context out.po_unit.cu_context
      (vs0 with <|vs_gas_readings := raw ++ [0w]; vs_fmp := fmp; vs_initial_fmp := fmp|>) vs0 /\
@@ -7520,6 +7539,18 @@ Proof
         (vs0 with <|vs_gas_readings := raw ++ [0w]; vs_fmp := fmp; vs_initial_fmp := fmp|>) =
           Abort ExHalt_abort u)` ASSUME_TAC
   >- suspend "static_finish" >>
+  `generate_context_plan (stage 9) = SOME cpl` by asm_rewrite_tac[] >>
+  qpat_assum `generate_context_plan (stage 9) = SOME cpl`
+    (ASSUME_TAC o CONJUNCT1 o
+       MATCH_MP contextPlanLayoutPropsTheory.generate_context_plan_spill_gap) >>
+  Q.SUBGOAL_THEN
+    `(!g j t. raw_reachable vs0 (stage 9) g j t ==>
+        (?n stk PG G tn oms om hs h.
+          n < LENGTH evs9 /\
+          EL n (q90::qs9) = JointConfig stk PG G tn g j t oms om hs h) \/
+        lowered_mem_fact cpl.cp_max_static_eom (stage 9) g j t) ==>
+      o1_lowered_inv (stage 9) vs0` ASSUME_TAC
+  >- suspend "run_end_lowered" >>
   Cases_on `in_revert_forward fn9 s9` >- suspend "forwarding" >>
   qpat_x_assum
     `( (?r r8. step_inst (N-d) (stage 8) inst8 s8 = r /\ _) \/ _)`
@@ -7527,6 +7558,17 @@ Proof
       PURE_REWRITE_RULE [ASSUME ``~in_revert_forward fn9 s9``, OR_CLAUSES])
   >- (qpat_x_assum `?r r8. step_inst (N-d) (stage 8) inst8 s8 = r /\ _`
         (qx_choosel_then [`r`, `r8`] (MAP_EVERY ASSUME_TAC o CONJUNCTS)) >>
+      replay_stop_lowered
+        (MATCH_MP_TAC (at_replay_stop [`cpl`] focusExitCorrectTheory.run_end_halting_or_error) >>
+         rpt (conj_tac >- first_assum ACCEPT_TAC) >>
+         conj_tac
+         >- (qpat_assum `(?u. step_inst 0 (stage 9) inst9 s9 = Halt u) \/ _`
+               (DISJ_CASES_THEN2
+                  (fn th => disj1_tac >> ACCEPT_TAC th)
+                  (fn th => disj2_tac >> disj1_tac >> ACCEPT_TAC th))) >>
+         qpat_assum `visit_memory_guard cpl inst9 s9` mp_tac >>
+         POP_ASSUM_LIST (K all_tac) >>
+         simp[visit_memory_guard_def] >> metis_tac[]) >>
       Q.SUBGOAL_THEN `(?u. r = Halt u) \/ (?ex u. r = Abort ex u)` ASSUME_TAC
       >- (qpat_assum `(?u. r = OK u /\ u.vs_halted) \/ _` mp_tac >>
           disch_then (DISJ_CASES_THEN2
@@ -7585,6 +7627,22 @@ Proof
         focus_cursor_invoke_setup) >>
       asm_rewrite_tac[])
   >> suspend "step_error"
+QED
+
+Resume focus_stopped_filling_replay_for[run_end_lowered]:
+  strip_tac >>
+  MATCH_MP_TAC (at_replay_stop [`cpl`]
+    focusExitCorrectTheory.joint_trace_run_end_gives_codegen_guards) >>
+  rpt (conj_tac >- first_assum ACCEPT_TAC) >>
+  reverse conj_tac >- first_assum ACCEPT_TAC >>
+  qpat_x_assum `?align old_cursors old_asm old_sym costs. LENGTH costs = LENGTH evs9 /\ _`
+    (qx_choosel_then [`align`, `old_cursors`, `old_asm`, `old_sym`, `costs`]
+      (MAP_EVERY ASSUME_TAC o CONJUNCTS)) >>
+  gen_tac >> disch_tac >>
+  qpat_assum `!k. k < LENGTH evs9 ==> align k <= j /\ _`
+    (qspec_then `k` (drule_then (mp_tac o List.last o CONJUNCTS))) >>
+  Cases_on `EL (align k) (q80::qs8)` >>
+  Cases_on `EL k (q90::qs9)` >> simp[] >> metis_tac[]
 QED
 
 Resume focus_stopped_filling_replay_for[terminal_suffix]:
@@ -8004,6 +8062,7 @@ Resume focus_stopped_filling_replay_for[memory_at_decode_read]:
   `decode_read_at fn8 inst8 s8` by
     (qpat_assum `decode_read_at sf inst8 u7 ==> decode_read_at fn8 inst8 s8`
       (drule_then ACCEPT_TAC)) >>
+  replay_decode_stop_lowered >>
   mp_tac (Q.INST [`C` |-> `stage 8`, `fn` |-> `fn8`, `s` |-> `s8`,
     `inst` |-> `inst8`, `root_fn` |-> `root_tf`, `lbl` |-> `lbl7`]
     focus_decode_read_recordings) >>
@@ -8075,10 +8134,20 @@ QED
 Resume focus_stopped_filling_replay_for[step_error]:
   qpat_x_assum `inst9.inst_opcode <> INVOKE /\ _`
     (CONJUNCTS_THEN2 ASSUME_TAC (qx_choose_then `err` ASSUME_TAC)) >>
-  Q.SUBGOAL_THEN `?dst sz. inst8.inst_opcode = CODECOPY /\
-     inst8.inst_operands = [dst; Label "runtime_begin"; sz] /\
-     FLOOKUP s8.vs_labels "runtime_begin" = NONE` ASSUME_TAC
+  Q.SUBGOAL_THEN
+    `(?dst sz. inst8.inst_opcode = CODECOPY /\
+       inst8.inst_operands = [dst; Label "runtime_begin"; sz] /\
+       FLOOKUP s8.vs_labels "runtime_begin" = NONE) /\
+     source_memory_reads_disjoint cpl inst9 s9 /\
+     context_source_memory_writes_disjoint cpl inst9 s9`
+    (MAP_EVERY ASSUME_TAC o CONJUNCTS)
   >- suspend "step_error_cursor" >>
+  replay_stop_lowered
+    (MATCH_MP_TAC (at_replay_stop [`cpl`] focusExitCorrectTheory.run_end_halting_or_error) >>
+     rpt (conj_tac >- first_assum ACCEPT_TAC) >>
+     conj_tac
+     >- (disj2_tac >> disj2_tac >> qexists_tac `err` >> first_assum ACCEPT_TAC) >>
+     strip_tac >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
   qpat_x_assum `?dst sz. inst8.inst_opcode = CODECOPY /\ _`
     (qx_choosel_then [`dst`,`sz`] (MAP_EVERY ASSUME_TAC o CONJUNCTS)) >>
   `inst8.inst_opcode <> INVOKE` by simp[] >>
@@ -8142,6 +8211,11 @@ Resume focus_stopped_filling_replay_for[step_error_cursor]:
     (drule_all_then strip_assume_tac gasFocusPacketCoverageTheory.cover_error_active_shape_reloc >>
      drule_all gasFocusPacketCoverageTheory.cover_noninvoke_runtime_error >>
      DISCH_THEN ACCEPT_TAC) >>
+  reverse conj_tac
+  >- (simp[source_memory_reads_disjoint_def, context_source_memory_writes_disjoint_def,
+            source_memory_read_ranges_def, codegenRelTheory.source_memory_write_ranges_def,
+            codegenRelTheory.sized_source_write_range_def, eval_operand_def] >>
+      Cases_on `eval_operand dst s9` >> simp[]) >>
   `~MEM inst9.inst_opcode [ASSIGN; JMP; JNZ; PHI]` by
     simp[NoAsms, ASSUME ``inst9.inst_opcode = CODECOPY``] >>
   drule_all_then assume_tac gasFocusPacketCoverageTheory.cover_cfg_joint_inst >>
@@ -8527,6 +8601,9 @@ Resume focus_stopped_filling_replay_for[forward_source_end]:
 QED
 
 Resume focus_stopped_filling_replay_for[forward_apply_end_cut]:
+  replay_stop_lowered
+    (MATCH_MP_TAC (at_replay_stop [] focusExitCorrectTheory.run_end_forwarding_stop) >>
+     rpt conj_tac >> first_assum ACCEPT_TAC) >>
   qabbrev_tac `endq = PRE (LENGTH xs)` >>
   qabbrev_tac `endz = DROP (phi_prefix_length bb.bb_instructions) ps ++ TAKE endq xs` >>
   qabbrev_tac `endinst = EL (LENGTH endz)
@@ -8711,7 +8788,8 @@ QED
 
 Resume focus_stopped_filling_replay_for[memory_before_visit]:
   Cases_on `decode_read_at fn8 inst8 s8`
-  >- (mp_tac (Q.INST [`C` |-> `stage 8`, `fn` |-> `fn8`, `s` |-> `s8`,
+  >- (replay_decode_stop_lowered >>
+      mp_tac (Q.INST [`C` |-> `stage 8`, `fn` |-> `fn8`, `s` |-> `s8`,
         `inst` |-> `inst8`, `root_fn` |-> `root_tf`, `lbl` |-> `lbl7`]
         focus_decode_read_recordings) >>
       impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
