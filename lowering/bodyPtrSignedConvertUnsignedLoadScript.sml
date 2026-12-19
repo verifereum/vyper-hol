@@ -144,7 +144,8 @@ Proof
     (OK ((update_var out (word_lsr w (w2n k)) s) with
       vs_inst_idx := SUC s.vs_inst_idx))` by
     (simp[mk_inst_def] >> irule (SRULE [mk_inst_def]
-       (Q.INST [`i` |-> `mk_inst id SHR [bits;data] [out]`]
+       (Q.INST [`i` |-> `mk_inst id SHR [bits;data] [out]`,
+                `retaint` |-> `F`]
          straight_line_ptr_edge)) >>
      simp[GSYM mk_inst_def, is_terminator_def]) >>
   drule (cj 2 gas_path_ptr_rules) >>
