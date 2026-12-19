@@ -163,11 +163,10 @@ Resume grouped_omitted_initializers[cons]:
     (fn result =>
        let
          val head = REWRITE_RULE [grouped_initializer_head_exit] result
-         val args = snd (strip_comb (concl head))
-         val (binders,body) = strip_abs (List.nth (args,6))
+         val (binders,body) = strip_abs (rand (rator (concl head)))
          val (v,post) = dest_exists body
          val P = list_mk_abs (hd binders :: v :: List.drop (binders,2),snd (dest_conj post))
-         val (exit_binders,exit_body) = strip_abs (List.nth (args,7))
+         val (exit_binders,exit_body) = strip_abs (rand (concl head))
          val (ex,exit_post) = dest_exists exit_body
          val R = list_mk_abs (hd exit_binders :: ex :: List.drop (exit_binders,2),
            snd (dest_conj exit_post))

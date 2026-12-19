@@ -155,12 +155,17 @@ Theorem checked_run_focus:
          (phi with vs_inst_idx := phi_prefix_length bb.bb_instructions,G,tn)
          (MAP (\key. key IN explicit) (gas_events_blocks fuel ctx func s)) focus)
 Proof
+  qabbrev_tac `retaint = F` >>
+  qpat_x_assum `Abbrev (retaint = F)` mp_tac >>
+  qid_spec_tac `retaint` >>
+  Ho_Rewrite.PURE_REWRITE_TAC
+    [markerTheory.Abbrev_def, IMP_CONJ_THM, GSYM RIGHT_FORALL_IMP_THM, FORALL_AND_THM] >>
   ho_match_mp_tac ptr_safe_defs_ind >> conj_tac >- suspend "step" >>
   conj_tac >- suspend "block" >> suspend "blocks"
 QED
 
 Resume checked_run_focus[step]:
-  rpt gen_tac >> strip_tac >> strip_tac >>
+  rpt strip_tac >> qpat_x_assum `retaint = F` SUBST_ALL_TAC >>
   Cases_on `inst.inst_opcode = INVOKE`
   >- (Cases_on `decode_invoke inst` >> fs[Once step_inst_def, exit_result_def] >>
       rename1 `decode_invoke inst = SOME call` >> PairCases_on `call` >> gvs[] >>
@@ -187,7 +192,7 @@ Resume checked_run_focus[step]:
       simp[gas_events_step_def] >> qexists_tac `focus` >>
       PairCases_on `focus` >>
       irule (cj 3 gas_origin_ptr_focus_rules) >>
-      simp[] >>
+      simp[ptrDisciplineTheory.callee_entry_taint_false] >>
       qexistsl_tac [`callee`,
         `phi with vs_inst_idx := phi_prefix_length entry_bb.bb_instructions`] >>
       simp[] >> conj_tac
@@ -205,7 +210,7 @@ Resume checked_run_focus[step]:
 QED
 
 Resume checked_run_focus[block]:
-  rpt gen_tac >> strip_tac >> strip_tac >>
+  rpt strip_tac >> qpat_x_assum `retaint = F` SUBST_ALL_TAC >>
   Cases_on `decode_stop G tn func s`
   >- (`?post. exec_block fuel ctx bb s = Abort Revert_abort post /\
                gas_events_block fuel ctx func.fn_name bb s = []` by
@@ -234,7 +239,7 @@ Resume checked_run_focus[block]:
 QED
 
 Resume checked_run_focus[blocks]:
-  rpt gen_tac >> strip_tac >> strip_tac >>
+  rpt strip_tac >> qpat_x_assum `retaint = F` SUBST_ALL_TAC >>
   namedCases_on `fuel` ["", "inner"] >- gvs[Once run_blocks_def, exit_result_def] >>
   Cases_on `lookup_block s.vs_current_bb func.fn_blocks`
   >- gvs[Once run_blocks_def, exit_result_def] >>

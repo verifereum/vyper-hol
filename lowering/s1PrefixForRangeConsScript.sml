@@ -58,7 +58,7 @@ local
   val inv_eq = select (fn p => is_eq p andalso aconv (lhs p) inv) (strip_conj invariants)
   val (cons_vars, cons_imp) = strip_forall cons_rule
   val (cons_pre, outcome) = dest_imp cons_imp
-  val (outcome_head, [params, _, cx, st0, source, states, _, _]) = strip_comb outcome
+  val (outcome_head, [_, params, _, cx, st0, source, states, _, _]) = strip_comb outcome
   val _ = require (same_const outcome_head ``gas_outcome_full_mods``) "wrong full conclusion"
   val lookup = fn n => named n (static_vars @ range_vars @ cons_vars)
   val a = lookup "a"
