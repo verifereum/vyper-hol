@@ -1,7 +1,7 @@
 Theory loadElimSites
 Ancestors
   loadElimDynRooted loadElimBPWriteHistory o2DynRootsDefs
-  basePtrDefs dfgDefs cfgDefs contextCodegenRel codegenRel memLocDefs
+  basePtrDefs dfgDefs dfgAnalysisProps cfgDefs contextCodegenRel codegenRel memLocDefs
   venomExecSemantics venomInst venomState venomWf finite_map words arithmetic
   dftGasFromListTraceDefs list
   concretizePtrBPOrigins concretizeMemLocDefs basePtrConvergence
@@ -150,4 +150,53 @@ Proof
   `MEM h (bp_get_ptrs (bp_analyze cfg fn) v)` by simp[] >>
   Cases_on `h` >> rename1 `Ptr alloc off` >> Cases_on `alloc` >>
   drule_all le_ptr_closure >> metis_tac[]
+QED
+
+Theorem le_normalize_pointer_derived:
+  !dfg visited op v.
+    dfg = dfg_build_function fn /\ wf_function fn /\ FINITE R /\
+    normalize_operand dfg visited op = Var v /\ v IN pointer_derived_vars fn R ==>
+    ?u. op = Var u /\ u IN pointer_derived_vars fn R
+Proof
+  recInduct normalize_operand_ind >> rpt conj_tac
+  >- (rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
+      Cases_on `MEM v visited` >- gvs[Once normalize_operand_def] >>
+      Cases_on `FLOOKUP dfg.dfg_defs v` >- gvs[Once normalize_operand_def] >>
+      rename1 `FLOOKUP dfg.dfg_defs v = SOME di` >>
+      reverse (Cases_on `di.inst_opcode = ASSIGN`)
+      >- gvs[Once normalize_operand_def] >>
+      Cases_on `di.inst_operands` >- gvs[Once normalize_operand_def] >>
+      Cases_on `t` >> gvs[Once normalize_operand_def] >>
+      `dfg_get_def (dfg_build_function fn) v = SOME di` by simp[dfg_get_def_def] >>
+      drule dfg_build_function_correct >> strip_tac >>
+      irule pointer_derived_vars_edge >> simp[] >>
+      qexistsl [`di`, `u`] >> simp[is_pointer_preserving_op_def])
+  >- simp[normalize_operand_def]
+  >- simp[normalize_operand_def]
+QED
+
+Theorem le_nonmemory_normalized_address_untracked:
+  wf_function fn /\ ssa_form fn /\ FINITE R /\
+  (!inst out rest.
+     MEM inst (fn_insts fn) /\
+     (inst.inst_opcode = ALLOCA \/ inst.inst_opcode = DALLOCA \/
+      inst.inst_opcode = BUMP) /\
+     inst.inst_outputs = out::rest ==> out IN R) /\
+  (!inst v rest.
+     MEM inst (fn_insts fn) /\
+     MEM inst.inst_opcode [SLOAD; SSTORE; TLOAD; TSTORE; CALLDATALOAD] /\
+     inst.inst_operands = Var v :: rest ==>
+     v NOTIN pointer_derived_vars fn R) /\
+  MEM inst (fn_insts fn) /\
+  MEM inst.inst_opcode [SLOAD; SSTORE; TLOAD; TSTORE; CALLDATALOAD] /\
+  inst.inst_operands = addr :: rest /\
+  normalize_operand (dfg_build_function fn) [] addr = Var v ==>
+  bp_get_ptrs (bp_analyze cfg fn) v = []
+Proof
+  strip_tac >> Cases_on `bp_get_ptrs (bp_analyze cfg fn) v` >> simp[] >>
+  `MEM h (bp_get_ptrs (bp_analyze cfg fn) v)` by simp[] >>
+  Cases_on `h` >> rename1 `Ptr alloc off` >> Cases_on `alloc` >>
+  drule_all le_ptr_closure >> strip_tac >>
+  mp_tac (Q.SPECL [`dfg_build_function fn`, `[]`, `addr`, `v`]
+    le_normalize_pointer_derived) >> simp[] >> metis_tac[]
 QED
