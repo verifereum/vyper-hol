@@ -2,7 +2,7 @@ Theory algebraicOptRangeConditionProofs
 Ancestors
   rangeAnalysisProofs rangeAnalysisDefs dfgAnalysis dfgAnalysisProps venomInst finite_map
   algebraicOptFreshnessProofs algebraicOptTraceProofs algebraicOptRangeProofs
-  venomExecSemantics venomState venomWf rich_list
+  venomExecSemantics venomState venomWf venomWfProps rangePassProofs rich_list
 
 (* Conditional interfaces: producer provenance is a separate obligation. *)
 Theorem ao_range_condition_assign_local:
@@ -454,11 +454,15 @@ Finalise ao_source_trace_branch_refine_sound
 
 Theorem ao_range_phis_sound:
   !fn bb s p.
-    wf_function fn /\
+    wf_function fn /\ wf_ssa fn /\ fn_inst_wf fn /\
     MEM bb.bb_label (cfg_analyze fn).cfg_dfs_pre /\
     lookup_block bb.bb_label fn.fn_blocks = SOME bb /\
     eval_phis s bb.bb_instructions = OK p /\
-    in_range_state (range_at_inst (range_analyze fn) bb.bb_label 0) s.vs_vars ==>
+    in_range_state (range_at_inst (range_analyze fn) bb.bb_label 0) s.vs_vars /\
+    (∀pred. s.vs_prev_bb = SOME pred ⇒
+       MEM pred (cfg_preds_of (cfg_analyze fn) bb.bb_label) ∧
+       in_range_state (range_edge_state (dfg_build_function fn) fn.fn_blocks
+         (range_analyze fn) pred bb.bb_label) s.vs_vars) ==>
     in_range_state (range_at_inst (range_analyze fn) bb.bb_label
       (phi_prefix_length bb.bb_instructions)) p.vs_vars
 Proof
@@ -466,6 +470,13 @@ Proof
   `range_sound (df_widen_at NONE (range_analyze fn) bb.bb_label 0) s` by
     (Cases_on `df_widen_at NONE (range_analyze fn) bb.bb_label 0` >>
      gvs[range_at_inst_def, range_sound_def, range_unwrap_def]) >>
+  `MEM bb fn.fn_blocks` by metis_tac[venomExecPropsTheory.lookup_block_MEM] >>
+  `EVERY inst_wf bb.bb_instructions` by
+    (fs[fn_inst_wf_def, listTheory.EVERY_MEM] >> metis_tac[]) >>
+  `∀v. LENGTH (FILTER (λi. MEM v i.inst_outputs) bb.bb_instructions) ≤ 1` by
+    (irule range_writer_count >> qexists_tac `fn` >> simp[] >>
+     fs[wf_ssa_def, ssa_form_def] >> rpt strip_tac >>
+     metis_tac[distinct_projection_member_eq]) >>
   drule_all eval_phis_range_sound >>
   Cases_on `df_widen_at NONE (range_analyze fn) bb.bb_label
     (phi_prefix_length bb.bb_instructions)` >>
