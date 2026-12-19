@@ -106,7 +106,8 @@ Theorem le_frozen_round_active_step:
   out = FST (load_elim_one su visit (cfg_analyze original) result original fn) /\
   le_frozen_lattice_sound C original fn (\h s aid. FLOOKUP s.vs_allocas aid) (\_ _ _. T)
     ctx.lctx_addr_space result s0 /\
-  le_latest_captures m ctx (cfg_analyze original) result actions es t /\
+  le_latest_captures m ctx (cfg_analyze original) result actions
+    (\_ s aid. FLOOKUP s.vs_allocas aid) (\_ _ _. T) es t /\
   le_round_name_bound original fn su /\
   DISJOINT G (set (fn_all_vars original) UNION set (fn_all_vars fn)) /\
   le_padded_control G (s with vs_inst_idx := 0) (t with vs_inst_idx := 0) /\
@@ -267,13 +268,15 @@ Theorem le_round_enter:
   le_padded_control G (u with vs_inst_idx := 0) (r with vs_inst_idx := 0) /\
   DISJOINT G (set (fn_all_vars original)) /\ DISJOINT G (set (fn_all_vars fn)) /\
   (!pa. MEM pa actions ==> pa.pa_phi_out IN G) /\
-  le_latest_captures m visit (cfg_analyze original) result actions h r /\
+  le_latest_captures m visit (cfg_analyze original) result actions
+    (\_ s aid. FLOOKUP s.vs_allocas aid) (\_ _ _. T) h r /\
   eval_phis u bb.bb_instructions = OK p ==>
   ?q. eval_phis r tb.bb_instructions = OK q /\
   le_round_history_pair fn out G (PhiOcc bb u p) (PhiOcc tb r q) /\
   le_round_position fn out G (p with vs_inst_idx := phi_prefix_length bb.bb_instructions)
     (q with vs_inst_idx := phi_prefix_length tb.bb_instructions) /\
-  le_latest_captures m visit (cfg_analyze original) result actions (h ++ [PhiOcc bb u p])
+  le_latest_captures m visit (cfg_analyze original) result actions
+    (\_ s aid. FLOOKUP s.vs_allocas aid) (\_ _ _. T) (h ++ [PhiOcc bb u p])
     (q with vs_inst_idx := phi_prefix_length tb.bb_instructions)
 Proof
   strip_tac >>
@@ -328,12 +331,14 @@ Triviality le_round_enter_match:
   le_padded_control G (u with vs_inst_idx := 0) (r with vs_inst_idx := 0) /\
   DISJOINT G (set (fn_all_vars original)) /\ DISJOINT G (set (fn_all_vars fn)) /\
   (!pa. MEM pa actions ==> pa.pa_phi_out IN G) /\
-  le_latest_captures m visit (cfg_analyze original) result actions h r /\
+  le_latest_captures m visit (cfg_analyze original) result actions
+    (\_ s aid. FLOOKUP s.vs_allocas aid) (\_ _ _. T) h r /\
   eval_phis u bb.bb_instructions = OK p /\ eval_phis r tb.bb_instructions = OK q ==>
   le_round_history_pair fn out G (PhiOcc bb u p) (PhiOcc tb r q) /\
   le_round_position fn out G (p with vs_inst_idx := phi_prefix_length bb.bb_instructions)
     (q with vs_inst_idx := phi_prefix_length tb.bb_instructions) /\
-  le_latest_captures m visit (cfg_analyze original) result actions (h ++ [PhiOcc bb u p])
+  le_latest_captures m visit (cfg_analyze original) result actions
+    (\_ s aid. FLOOKUP s.vs_allocas aid) (\_ _ _. T) (h ++ [PhiOcc bb u p])
     (q with vs_inst_idx := phi_prefix_length tb.bb_instructions)
 Proof
   strip_tac >>
@@ -380,7 +385,8 @@ Theorem le_frozen_round_position_step:
   le_round_position fn out G s t /\
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
   lookup_block t.vs_current_bb out.fn_blocks = SOME tb /\
-  le_latest_captures m visit (cfg_analyze original) result actions es t /\
+  le_latest_captures m visit (cfg_analyze original) result actions
+    (\_ s aid. FLOOKUP s.vs_allocas aid) (\_ _ _. T) es t /\
   active_inst out j t /\
   DISJOINT G (set (fn_all_vars original) UNION set (fn_all_vars fn)) ==>
   (is_terminator j.inst_opcode <=> is_terminator i.inst_opcode) /\
@@ -416,8 +422,9 @@ Proof
      qpat_x_assum `src = bb` SUBST_ALL_TAC >> decide_tac) >>
   `t.vs_inst_idx + LENGTH bb.bb_instructions = s.vs_inst_idx + LENGTH tb.bb_instructions` by
     metis_tac[optionTheory.SOME_11] >>
-  `le_latest_captures m ctx (cfg_analyze original) result actions es t` by
-    (qpat_assum `le_latest_captures m visit _ _ _ es t` mp_tac >>
+  `le_latest_captures m ctx (cfg_analyze original) result actions
+    (\_ s aid. FLOOKUP s.vs_allocas aid) (\_ _ _. T) es t` by
+    (qpat_assum `le_latest_captures m visit _ _ _ _ _ es t` mp_tac >>
      PURE_REWRITE_TAC[le_latest_captures_def] >> SIMP_TAC bool_ss [GSYM (ASSUME
        ``visit.lctx_addr_space = ctx.lctx_addr_space``)]) >>
   match_mp_tac (Q.INST [`C` |-> `C`, `original` |-> `original`, `fn` |-> `fn`, `out` |-> `out`,
@@ -471,12 +478,14 @@ Theorem le_frozen_round_history:
   ?es i s. le_occ_prefix C fn s0 es i s /\
     LIST_REL (le_round_history_pair fn out G) es tes /\
     le_round_position fn out G s t /\
-    le_latest_captures m visit (cfg_analyze original) result actions es t
+    le_latest_captures m visit (cfg_analyze original) result actions
+      (\_ s aid. FLOOKUP s.vs_allocas aid) (\_ _ _. T) es t
 Proof
   strip_tac >>
   qabbrev_tac `aligned = \tes (j:instruction) t. ?es i s. le_occ_prefix C fn s0 es i s /\
     LIST_REL (le_round_history_pair fn out G) es tes /\ le_round_position fn out G s t /\
-    le_latest_captures m visit (cfg_analyze original) result actions es t` >>
+    le_latest_captures m visit (cfg_analyze original) result actions
+      (\_ s aid. FLOOKUP s.vs_allocas aid) (\_ _ _. T) es t` >>
   `!c pass begin tes j t. le_occ_prefix c pass begin tes j t ==>
       c = C /\ pass = out /\ begin = t0 ==> aligned tes j t` suffices_by (fs[Abbr `aligned`] >> metis_tac[]) >>
   `le_configured_context visit /\ visit.lctx_addr_space = ctx.lctx_addr_space` by
@@ -489,7 +498,8 @@ Proof
      le_round_position fn out G s t /\
      lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
      lookup_block t.vs_current_bb out.fn_blocks = SOME tb /\
-     le_latest_captures m visit (cfg_analyze original) result actions es t /\
+     le_latest_captures m visit (cfg_analyze original) result actions
+       (\_ s aid. FLOOKUP s.vs_allocas aid) (\_ _ _. T) es t /\
      active_inst out j t /\ step_inst k C j t = OK v ==>
      ?u. step_inst k C i s = OK u /\
        (is_terminator i.inst_opcode <=> is_terminator j.inst_opcode) /\
@@ -497,6 +507,7 @@ Proof
        le_round_history_pair fn out G
          (StepOcc bb s.vs_inst_idx k s u) (StepOcc tb t.vs_inst_idx k t v) /\
        le_latest_captures m visit (cfg_analyze original) result actions
+         (\_ s aid. FLOOKUP s.vs_allocas aid) (\_ _ _. T)
          (es ++ [StepOcc bb s.vs_inst_idx k s u]) v` by suspend "matching_step" >>
   ho_match_mp_tac le_occ_prefix_strongind >> rpt conj_tac
   >- suspend "start" >- suspend "next" >> suspend "block"
@@ -534,6 +545,7 @@ Resume le_frozen_round_history[matching_step]:
        le_round_step_occ_pair) >>
      rpt conj_tac >> FIRST [first_assum ACCEPT_TAC, metis_tac[le_round_block_length]]) >>
   `le_latest_captures m visit (cfg_analyze original) result actions
+    (\_ s aid. FLOOKUP s.vs_allocas aid) (\_ _ _. T)
       (es ++ [StepOcc bb s.vs_inst_idx k s u]) v` suffices_by
     (strip_tac >> qexists `u` >> metis_tac[]) >>
   match_mp_tac (Q.INST [`G` |-> `G`, `fn` |-> `fn`, `run_ctx` |-> `C`, `fuel` |-> `k`,
@@ -616,7 +628,8 @@ Resume le_frozen_round_history[next]:
        metis_tac[le_occ_prefix_active, le_active_inst_lookup, optionTheory.SOME_11] >>
      rpt conj_tac >> FIRST [first_assum ACCEPT_TAC, metis_tac[markerTheory.Abbrev_def]]) >>
   qexistsl [`stepped`, `inext`, `sn`] >>
-  `le_latest_captures m visit (cfg_analyze original) result actions stepped tn` by
+  `le_latest_captures m visit (cfg_analyze original) result actions
+    (\_ s aid. FLOOKUP s.vs_allocas aid) (\_ _ _. T) stepped tn` by
     (match_mp_tac (Q.INST [`t` |-> `v`] le_latest_captures_lookup_transport) >>
      conj_tac >- metis_tac[markerTheory.Abbrev_def] >>
      SIMP_TAC (srw_ss()) [Abbr `tn`, lookup_var_def]) >>
@@ -957,7 +970,8 @@ Proof
   `actions = FST (collect_phi_actions su m visit (cfg_analyze original) result original fn)` by simp[] >>
   `DISJOINT G (set (fn_all_vars original)) /\ DISJOINT G (set (fn_all_vars fn))` by
     metis_tac[DISJOINT_SUBSET, SUBSET_UNION] >>
-  qabbrev_tac `captures = le_latest_captures m visit (cfg_analyze original) result actions` >>
+  qabbrev_tac `captures = le_latest_captures m visit (cfg_analyze original) result actions
+    (\_ s aid. FLOOKUP s.vs_allocas aid) (\_ _ _. T)` >>
   mp_tac (Q.INST [`C` |-> `C`, `fn` |-> `fn`, `out` |-> `out`, `s0` |-> `s0`, `G` |-> `G`,
     `captures` |-> `captures`] le_round_run) >>
   impl_tac

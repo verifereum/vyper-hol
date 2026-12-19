@@ -288,7 +288,8 @@ Theorem le_frozen_phi_load_read:
   actions = FST (collect_phi_actions su m visit (cfg_analyze original) result original fn) /\
   le_frozen_lattice_sound C original fn (\h s aid. FLOOKUP s.vs_allocas aid) (\_ _ _. T)
     ctx.lctx_addr_space result s0 /\
-  le_latest_captures m ctx (cfg_analyze original) result actions es t /\
+  le_latest_captures m ctx (cfg_analyze original) result actions
+    (\_ s aid. FLOOKUP s.vs_allocas aid) (\_ _ _. T) es t /\
   FLOOKUP (unwrap_load_lattice (df_at NONE result s.vs_current_bb n)) key = SOME vs /\
   1 < LENGTH vs /\ phi_action_lookup selected i.inst_id = SOME out /\
   set selected SUBSET set actions /\
@@ -313,11 +314,12 @@ Proof
   rename1 `es = before ++ PhiOcc join u p :: after` >>
   `?w. le_key_read ctx.lctx_addr_space key u = SOME w /\
       lookup_var pa.pa_phi_out t = SOME w` by
-    (qpat_x_assum `le_latest_captures _ _ _ _ _ _ _`
+    (qpat_x_assum `le_latest_captures _ _ _ _ _ _ _ _ _`
        (mp_tac o PURE_REWRITE_RULE [le_latest_captures_def]) >>
      disch_then (qspecl_then [`pa`, `key`, `s.vs_current_bb`, `i`, `recv`, `recv'`,
        `before`, `join`, `u`, `p`, `after`] mp_tac) >>
-     disch_then match_mp_tac >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
+     impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+     simp[SF ETA_ss] >> metis_tac[]) >>
   qpat_x_assum `le_frozen_lattice_sound _ _ _ _ _ _ _ _`
     (mp_tac o CONJUNCT1 o CONJUNCT2 o PURE_REWRITE_RULE [le_frozen_lattice_sound_def]) >>
   disch_then (qspecl_then [`es`, `i`, `s`, `bb`, `orig`, `n`, `key`, `vs`,
@@ -372,7 +374,8 @@ Theorem le_frozen_load_assign:
   actions = FST (collect_phi_actions su m visit (cfg_analyze original) result original fn) /\
   le_frozen_lattice_sound C original fn (\h s aid. FLOOKUP s.vs_allocas aid) (\_ _ _. T)
     ctx.lctx_addr_space result s0 /\
-  le_latest_captures m ctx (cfg_analyze original) result actions es t /\
+  le_latest_captures m ctx (cfg_analyze original) result actions
+    (\_ s aid. FLOOKUP s.vs_allocas aid) (\_ _ _. T) es t /\
   le_load_copy_graph ctx fn graph /\ le_copy_graph_sound graph es /\
   le_phi_sink_graph graph live names rename /\
   set (fn_all_vars original) SUBSET names /\ set (fn_all_vars fn) SUBSET names /\
@@ -487,7 +490,8 @@ Theorem le_frozen_visited_step:
   actions = FST (collect_phi_actions su m visit (cfg_analyze original) result original fn) /\
   le_frozen_lattice_sound C original fn (\h s aid. FLOOKUP s.vs_allocas aid) (\_ _ _. T)
     ctx.lctx_addr_space result s0 /\
-  le_latest_captures m ctx (cfg_analyze original) result actions es t /\
+  le_latest_captures m ctx (cfg_analyze original) result actions
+    (\_ s aid. FLOOKUP s.vs_allocas aid) (\_ _ _. T) es t /\
   le_load_copy_graph ctx fn graph /\ le_copy_graph_sound graph es /\
   le_phi_sink_graph graph live names rename /\ INJ rename names UNIV /\
   set (fn_all_vars original) SUBSET names /\ set (fn_all_vars fn) SUBSET names /\

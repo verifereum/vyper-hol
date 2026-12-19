@@ -4,27 +4,21 @@ Ancestors
   loadElimOccurrence loadElimKeyRead venomExecSemantics list rich_list
 
 Theorem le_latest_captures_phi:
-  le_latest_captures m ctx cfg result actions h r /\
+  le_latest_captures m ctx cfg result actions sites demanded h r /\
   (!pa. MEM pa actions /\ bb.bb_label <> pa.pa_join_lbl ==>
     lookup_var pa.pa_phi_out q = lookup_var pa.pa_phi_out r) /\
   (!pa key lbl inst su su'. MEM pa actions /\ bb.bb_label = pa.pa_join_lbl /\
     compute_phi_action su m cfg result key lbl inst = SOME (pa,su') ==>
-    ?w. le_key_read ctx.lctx_addr_space key u = SOME w /\
-      lookup_var pa.pa_phi_out q = SOME w) ==>
-  le_latest_captures m ctx cfg result actions (h ++ [PhiOcc bb u p]) q
+    ?w. lookup_var pa.pa_phi_out q = SOME w /\
+      (demanded h u key ==>
+       le_key_read_at (sites h u) ctx.lctx_addr_space key u = SOME w)) ==>
+  le_latest_captures m ctx cfg result actions sites demanded (h ++ [PhiOcc bb u p]) q
 Proof
   simp[le_latest_captures_def] >> rpt strip_tac >>
   qpat_x_assum `_ ++ [_] = _` mp_tac >>
   once_rewrite_tac[APPEND_EQ_APPEND] >> strip_tac >>
   gvs[APPEND_EQ_CONS] >>
-  first_x_assum irule >> simp[]
-  >- (conj_tac
-      >- (qexistsl [`bb'`, `p'`, `pre`] >> simp[] >> metis_tac[])
-      >> metis_tac[])
-  >- (conj_tac
-      >- (qexistsl [`bb'`, `p'`, `pre`] >> simp[])
-      >> metis_tac[])
-  >> metis_tac[]
+  first_x_assum irule >> simp[] >> metis_tac[]
 QED
 
 Theorem le_occ_prefix_actual_phis_captures:
@@ -42,17 +36,19 @@ Theorem le_occ_prefix_actual_phis_captures:
   padded_exec_equiv G u r /\ u.vs_prev_bb = r.vs_prev_bb /\ u.vs_labels = r.vs_labels /\
   DISJOINT G (set (fn_all_vars original)) /\ DISJOINT G (set (fn_all_vars fn)) /\
   (!pa. MEM pa actions ==> pa.pa_phi_out IN G) /\
-  le_latest_captures m ctx (cfg_analyze original) result actions h r ==>
+  le_latest_captures m ctx (cfg_analyze original) result actions
+    (\_ s aid. FLOOKUP s.vs_allocas aid) (\_ _ _. T) h r ==>
   ?q. eval_phis r tb.bb_instructions = OK q /\ padded_exec_equiv G p q /\
     q.vs_current_bb = r.vs_current_bb /\ q.vs_inst_idx = r.vs_inst_idx /\
     q.vs_prev_bb = r.vs_prev_bb /\ q.vs_labels = r.vs_labels /\
     le_latest_captures m ctx (cfg_analyze original) result actions
-      (h ++ [PhiOcc bb u p]) q
+      (\_ s aid. FLOOKUP s.vs_allocas aid) (\_ _ _. T) (h ++ [PhiOcc bb u p]) q
 Proof
   strip_tac >>
   `le_occ_prefix C fn s0 (h ++ PhiOcc bb u p :: []) i s` by simp[] >>
   drule_all le_frozen_entry_phi_batch >> strip_tac >>
   qexists_tac `q` >> simp[] >>
-  irule le_latest_captures_phi >> conj_tac >- gvs[] >>
+  irule le_latest_captures_phi >> conj_tac
+  >- (simp[SF ETA_ss] >> rpt strip_tac >> metis_tac[]) >>
   qexists_tac `r` >> gvs[]
 QED
