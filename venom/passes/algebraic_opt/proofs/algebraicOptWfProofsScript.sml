@@ -584,7 +584,7 @@ Proof
   simp[ao_post_flip_cmp_inst_shape]
 QED
 
-Theorem ao_post_flip_cmp_function_wf[local]:
+Theorem ao_post_flip_cmp_function_wf:
   wf_function (ao_post_flip_cmp_function fn) <=> wf_function fn
 Proof
   simp[wf_function_def, ao_post_flip_cmp_function_def,
@@ -592,37 +592,4 @@ Proof
        fn_inst_ids_distinct_def, MAP_MAP_o, combinTheory.o_DEF,
        ao_post_flip_cmp_inst_shape, MEM_MAP, ao_post_flip_cmp_block_shape] >>
   metis_tac[ao_post_flip_cmp_block_shape]
-QED
-
-Theorem ao_preserves_wf_function:
-  !sup fn fn' sup'.
-    wf_function fn /\
-    fn_inst_wf fn /\
-    EVERY o2_label_positions_ok (fn_insts fn) /\
-    ir_supply_inst_ok sup /\
-    ir_supply_covers_fn sup fn /\
-    ao_transform_function_supply sup fn = (fn', sup') ==>
-    wf_function fn'
-Proof
-  map_every qx_gen_tac [`s`, `fn`, `fn'`, `sfinal`] >> strip_tac >>
-  qpat_x_assum `ao_transform_function_supply _ _ = _` mp_tac >>
-  simp[ao_transform_function_supply_def] >>
-  qmatch_goalsub_abbrev_tac `dfg_build_function fn0` >>
-  qmatch_goalsub_abbrev_tac `ao_transform_blocks_supply (dfg_build_function fn0)
-    (range_analyze fn0) (ao_compute_fn_iszero_targets fn0) s bbs` >>
-  Cases_on `ao_transform_blocks_supply (dfg_build_function fn0) (range_analyze fn0)
-    (ao_compute_fn_iszero_targets fn0) s bbs` >>
-  rename1 `ao_transform_blocks_supply _ _ _ s bbs = (blocks,supply1)` >>
-  simp[] >>
-  qmatch_goalsub_abbrev_tac `ao_cmp_flip_function_supply dfg1 supply1 mid` >>
-  Cases_on `ao_cmp_flip_function_supply dfg1 supply1 mid` >>
-  rename1 `ao_cmp_flip_function_supply dfg1 supply1 mid = (compared,supply')` >>
-  simp[] >> disch_tac >> gvs[ao_post_flip_cmp_function_wf] >>
-  qspecl_then [`fn`, `fn0`, `s`, `blocks`, `supply1`, `fn0 with fn_blocks := blocks`]
-    mp_tac ao_main_function_wf_and_bound >>
-  impl_tac >- simp[Abbr `fn0`, Abbr `bbs`] >>
-  strip_tac >>
-  irule ao_cmp_flip_function_supply_well_formed >>
-  goal_assum (drule_at Any) >> simp[] >>
-  gvs[Abbr `fn0`, Abbr `mid`, Abbr `dfg1`] >> goal_assum (drule_at Any)
 QED
