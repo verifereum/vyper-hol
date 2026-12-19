@@ -6,19 +6,6 @@ Ancestors
   unitMemInv o1PassContract o1RequestContract venomPassSchedule
   o1DftStageSsa dftContractGas unitTransformDefs
 
-Theorem replay_exit_lowered_nonstatic[local]:
-  ~vs.vs_call_ctx.cc_static /\
-  (?eom. max_live_eom C = SOME eom /\
-    mem_inv (\ctx fn inst s. in_static_abort_prefix fn s \/
-      lowered_mem_fact eom ctx fn inst s) C vs) ==>
-  o1_lowered_inv C vs
-Proof
-  rw[o1_lowered_inv_def, mem_inv_raw_reachable] >>
-  qexists `eom` >> simp[] >> rpt strip_tac >>
-  drule_then assume_tac raw_reachable_call_ctx >>
-  first_x_assum drule >> simp[in_static_abort_prefix_def]
-QED
-
 (* Both compiler simulations meet at the same C7 context and gas filling. *)
 Theorem focus_v3_exit_from_replay_for:
   o1PipelineCorrect$o1_pipeline rpolicy unit = SOME out /\
@@ -56,7 +43,8 @@ Theorem focus_v3_exit_from_replay_for:
        (stage 7) fn inst (s with vs_gas_readings := ws)) /\
   (!fn inst s. raw_reachable vs0 (stage 8) fn inst s ==>
      ?p d. ev_reachable orc vs0 (stage 8) p d fn inst
-       (s with vs_gas_readings := vs0.vs_gas_readings)) ==>
+       (s with vs_gas_readings := vs0.vs_gas_readings)) /\
+  o1_lowered_inv (stage 9) vs0 ==>
   ctx_sim D unit.cu_context out.po_unit.cu_context
     (vs0 with <|vs_gas_readings := raw ++ [0w]; vs_fmp := fmp; vs_initial_fmp := fmp|>) vs0 /\
   (!fuel fuel' post tpost.
@@ -133,7 +121,9 @@ Proof
       conj_tac >- first_assum ACCEPT_TAC >>
       qexistsl [`stage 7`, `vs0 with vs_gas_readings := raw ++ [0w]`] >>
       rpt conj_tac >> first_assum ACCEPT_TAC) >>
-  reverse conj_tac >- metis_tac[replay_exit_lowered_nonstatic] >>
+  reverse conj_tac
+  >- (qpat_assum `stage 9 = _` (fn th => PURE_REWRITE_TAC [GSYM th]) >>
+      first_assum ACCEPT_TAC) >>
   strip_tac >> qpat_x_assum `fin = asm_opt_finalizer ==> _` drule >> strip_tac >>
   `vi.vs_code = vs0.vs_code /\ vi.vs_data_section = vs0.vs_data_section` by
     simp[Abbr `vi`, IgnAsm `vi = _`] >>

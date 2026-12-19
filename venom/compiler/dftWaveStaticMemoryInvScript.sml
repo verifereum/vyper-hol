@@ -245,38 +245,72 @@ Theorem dft_ev_lowered_inv_wave_static_abort_under_requests:
   C'.ctx_entry = C.ctx_entry /\ o1_ctx_shape C /\
   ctx_labels_bound C s.vs_labels /\ o1_initial_state_ok s /\
   s.vs_fmp = s.vs_initial_fmp /\ code_layout_valid s /\
+  s.vs_call_ctx.cc_static /\
   (!p d fn inst t. ev_reachable orc s C p d fn inst t /\ P t.vs_requests ==>
      (in_static_abort_prefix fn t \/ lowered_mem_fact eom C fn inst t)) ==>
   !p d fn inst t. ev_reachable orc s C' p d fn inst t /\ P t.vs_requests ==>
     (in_static_abort_prefix fn t \/ lowered_mem_fact eom C' fn inst t)
 Proof
-  strip_tac >> Cases_on `s.vs_call_ctx.cc_static`
-  >- (rpt strip_tac >> drule_all inv_wave_static_observation_classification >>
-      metis_tac[]) >>
-  `!p d fn inst t. ev_reachable orc s C p d fn inst t /\ P t.vs_requests ==>
-     lowered_mem_fact eom C fn inst t` by
-    (rpt strip_tac >>
-     `~t.vs_call_ctx.cc_static` by metis_tac[inv_ev_reachable_nonstatic] >>
-     metis_tac[in_static_abort_prefix_def]) >>
-  mp_tac (Q.INST [`C:venom_context` |-> `C`, `C':venom_context` |-> `C'`,
-                  `s:venom_state` |-> `s`, `orc` |-> `orc`, `eom` |-> `eom`, `P` |-> `P`]
-                 dft_ev_lowered_inv_under_requests) >>
-  simp[o1_run_state_ok_def] >> metis_tac[]
+  strip_tac >> rpt strip_tac >>
+  drule_all inv_wave_static_observation_classification >>
+  metis_tac[]
 QED
 
-Theorem dft_ev_lowered_inv_wave_static_abort:
+Theorem dft_ev_lowered_mem_violation_source_effect:
+  !t inst fn' d p eom orc s C' C.
   LIST_REL (\fn fn'. fn' = dft_fn fn) C.ctx_functions C'.ctx_functions /\
   LIST_REL dft_fn_rel C.ctx_functions C'.ctx_functions /\
   C'.ctx_entry = C.ctx_entry /\ o1_ctx_shape C /\
   ctx_labels_bound C s.vs_labels /\ o1_initial_state_ok s /\
   s.vs_fmp = s.vs_initial_fmp /\ code_layout_valid s /\
   (!p d fn inst t. ev_reachable orc s C p d fn inst t ==>
-     (in_static_abort_prefix fn t \/ lowered_mem_fact eom C fn inst t)) ==>
-  !p d fn inst t. ev_reachable orc s C' p d fn inst t ==>
-    (in_static_abort_prefix fn t \/ lowered_mem_fact eom C' fn inst t)
+     lowered_mem_fact eom C fn inst t) /\
+  ev_reachable orc s C' p d fn' inst (t with vs_gas_readings := s.vs_gas_readings) /\
+  ~lowered_mem_fact eom C' fn' inst t /\
+  (~s.vs_call_ctx.cc_static ==>
+   ~lowered_mem_fact eom C' fn' inst t ==>
+   !bb' m.
+     lookup_block t.vs_current_bb fn'.fn_blocks = SOME bb' /\
+     t.vs_inst_idx <= m /\ m < LENGTH bb'.bb_instructions /\
+     (EL m bb'.bb_instructions).inst_opcode = GAS /\
+     EVERY (\i. i.inst_opcode <> INVOKE)
+       (TAKE (m - t.vs_inst_idx) (DROP t.vs_inst_idx bb'.bb_instructions)) /\
+     LENGTH (FILTER (\i. i.inst_opcode = GAS)
+       (TAKE (m - t.vs_inst_idx) (DROP t.vs_inst_idx bb'.bb_instructions))) <
+       LENGTH t.vs_gas_readings ==>
+     orc (p,d,(EL m bb'.bb_instructions).inst_id) =
+     case DROP (LENGTH (FILTER (\i. i.inst_opcode = GAS)
+                  (TAKE (m - t.vs_inst_idx) (DROP t.vs_inst_idx bb'.bb_instructions))))
+               t.vs_gas_readings of
+       [] => 0w
+     | r :: _ => r) ==>
+  (in_static_abort_prefix fn' t /\
+   ?fn x0 s_x0. MEM fn C.ctx_functions /\ fn' = dft_fn fn /\
+     dft_fn_rel fn fn' /\ ev_reachable orc s C p d fn x0 s_x0 /\
+     active_inst fn x0 s_x0 /\
+     static_abort_terminal_opcode x0.inst_opcode /\
+     s_x0.vs_call_ctx.cc_static /\
+     IS_SOME (eval_operands x0.inst_operands s_x0)) \/
+  (~s.vs_call_ctx.cc_static /\
+   ?fn7 c sr. fn' = dft_fn fn7 /\ ev_reachable orc s C p d fn7 c sr /\
+     MEM c.inst_opcode [CREATE; CREATE2] /\
+     LENGTH sr.vs_requests <= LENGTH t.vs_requests /\
+     (ev_step orc p d 0 C c sr = Abort ExHalt_abort (halt_state (set_returndata [] sr)) \/
+      LENGTH sr.vs_requests = LENGTH t.vs_requests /\
+      ?u. ev_step orc p d 0 C c sr = OK u /\ LENGTH t.vs_requests < LENGTH u.vs_requests))
 Proof
-  mp_tac (Q.INST [`P` |-> `\xs:call_request list. T`] dft_ev_lowered_inv_wave_static_abort_under_requests) >>
-  simp[]
+  rpt gen_tac >> strip_tac >> Cases_on `s.vs_call_ctx.cc_static` >> simp[]
+  >- (`in_static_abort_prefix fn' (t with vs_gas_readings := s.vs_gas_readings) <=>
+       in_static_abort_prefix fn' t` by simp[in_static_abort_prefix_def] >>
+      drule_all inv_wave_static_observation_classification >>
+      simp[lowered_mem_fact_gas_readings] >> metis_tac[]) >>
+  disj2_tac >>
+  `~in_static_abort_prefix fn' t` by
+    (drule_all inv_ev_reachable_nonstatic >> simp[in_static_abort_prefix_def]) >>
+  mp_tac (Q.SPECL [`t`, `inst`, `fn'`, `d`, `p`, `eom`, `LENGTH t.vs_requests`,
+                  `orc`, `s`, `C'`, `C`] lowered_inv_under_requests) >>
+  impl_tac >- (simp[] >> metis_tac[]) >>
+  simp[] >> strip_tac >> qexistsl [`fn7`, `c`, `sr`] >> simp[]
 QED
 
 Theorem dft_ev_lowered_mem_violation_source_write_available:

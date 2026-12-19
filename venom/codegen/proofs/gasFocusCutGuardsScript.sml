@@ -230,7 +230,7 @@ Proof
       codegenRelTheory.source_memory_write_ranges_def]
 QED
 
-Theorem focus_current_point_ranges_for[local]:
+Theorem focus_current_point_ranges_for:
   cfg_norm_joint_cursors C8 C9 (schedules,current,saved)
     (JointConfig stk8 PG8 G8 tn8 fn8 inst8 s8 oms8 om8 hs8 h8)
     (JointConfig stk9 PG9 G9 tn9 fn9 inst9 s9 oms9 om9 hs9 h9) /\
@@ -383,8 +383,7 @@ Theorem focus_current_witness_guard_for[local]:
     raw_reachable (root_entry with vs_gas_readings :=
       TAKE (LENGTH Mcut) raw ++ (DROP (LENGTH Mcut) raw ++ [0w])) C7 sf src_inst u /\
     lowered_mem_fact cpl.cp_max_static_eom C7 sf src_inst u /\
-    ((guarded \/ fin = asm_opt_finalizer) ==>
-      code_end_offset_ok (\ctx fn i s. fn = sf /\ i = src_inst /\ s = u) C7) /\
+    (code_end_offset_ok (\ctx fn i s. fn = sf /\ i = src_inst /\ s = u) C7) /\
     (~in_revert_forward fn8 s8 ==> ~in_revert_forward sf u) /\
     (inv_memory_observation inst8.inst_opcode ==>
       (IS_SOME body_entry /\ decode_read_at sf src_inst u ==>
@@ -395,8 +394,7 @@ Theorem focus_current_witness_guard_for[local]:
   (inst9.inst_opcode <> INVOKE /\ ~is_terminator inst9.inst_opcode ==>
    (decode_read_at fn8 inst8 s8 \/ source_memory_reads_disjoint cpl inst9 s9) /\
    context_source_memory_writes_disjoint cpl inst9 s9) /\
-  ((guarded \/ fin = asm_opt_finalizer) ==>
-   !dst x sz src off.
+  (!dst x sz src off.
      inst9.inst_opcode = CODECOPY /\ inst9.inst_operands = [dst; Var x; sz] /\
      code_end_var fn9 x /\ eval_operand (Var x) s9 = SOME src /\
      FLOOKUP asm_lo "code_end" = SOME off ==>
@@ -433,8 +431,7 @@ Proof
       qpat_assum `n2w _ = vs0.vs_initial_fmp` (irule_at Any) >>
       qpat_assum `C8.ctx_entry = SOME nm` (irule_at Any) >>
       simp[] >> strip_tac >> qexistsl [`q`,`z`,`u`] >>
-      qpat_assum `src_inst = _` (SUBST1_TAC o SYM) >> simp[])
-  >> strip_tac >>
+      qpat_assum `src_inst = _` (SUBST1_TAC o SYM) >> simp[]) >>
   `IS_SOME body_entry ==> q < LENGTH xs /\ EL q xs = inst8 /\
     z = DROP (phi_prefix_length bb.bb_instructions) ps ++ TAKE q xs` by
     (Cases_on `body_entry` >> fs[]) >>
@@ -479,8 +476,7 @@ Theorem focus_cut_guard_or_stop_for:
     generate_context_plan out.po_unit.cu_context = SOME cpl /\
     codegen_assembly rpolicy out.po_unit = SOME prog /\
     fin IN accepted_finalizers /\ fin rpolicy prog = SOME prog' /\
-    ((guarded \/ fin = asm_opt_finalizer) ==>
-       (!fn inst. MEM fn unit.cu_context.ctx_functions /\ MEM inst (fn_insts fn) ==>
+    ((!fn inst. MEM fn unit.cu_context.ctx_functions /\ MEM inst (fn_insts fn) ==>
                   ~MEM (Label "code_end") inst.inst_operands) /\
        LENGTH vs0.vs_data_section < dimword (:256) DIV 2) /\
     (fin = asm_opt_finalizer ==>
@@ -503,8 +499,7 @@ Theorem focus_cut_guard_or_stop_for:
       32 * ctx_dload_count unit.cu_context <= w2n fmp /\
     (!gs. ?D f extra.
       dead_wf D /\
-      ((guarded \/ fin = asm_opt_finalizer) ==>
-         !fn inst s.
+      (!fn inst s.
            raw_reachable (vs0 with <|vs_gas_readings := gs; vs_fmp := fmp; vs_initial_fmp := fmp|>)
              unit.cu_context fn inst s /\
            gas_cut (MIN (LENGTH (markf gs)) (LENGTH gs))
@@ -684,8 +679,7 @@ Theorem focus_cut_guard_or_stop_for:
       [0w])) u /\
     lowered_mem_fact cpl.cp_max_static_eom (stage 7) sf src_inst u /\
     u.vs_gas_readings = (DROP (LENGTH Mcut) raw ++ [0w]) /\
-    ((guarded \/ fin = asm_opt_finalizer) ==>
-      inst_dload_in_section src_inst u /\
+    (inst_dload_in_section src_inst u /\
       code_end_offset_ok (\ctx fn i s. fn = sf /\ i = src_inst /\ s = u) (stage 7)) /\
     (~in_revert_forward fn8 s8 ==> ~in_revert_forward sf u) /\
     (IS_SOME body_entry /\ inv_memory_observation inst8.inst_opcode /\
@@ -698,8 +692,7 @@ Theorem focus_cut_guard_or_stop_for:
       (inst9.inst_opcode <> INVOKE /\ ~is_terminator inst9.inst_opcode ==>
        (decode_read_at fn8 inst8 s8 \/ source_memory_reads_disjoint cpl inst9 s9) /\
        context_source_memory_writes_disjoint cpl inst9 s9) /\
-      ((guarded \/ fin = asm_opt_finalizer) ==>
-       !dst x sz src off.
+      (!dst x sz src off.
          inst9.inst_opcode = CODECOPY /\ inst9.inst_operands = [dst; Var x; sz] /\
          code_end_var fn9 x /\ eval_operand (Var x) s9 = SOME src /\
          FLOOKUP asm_lo "code_end" = SOME off ==>
@@ -852,8 +845,7 @@ Theorem focus_cut_guard_or_stop_for:
       [0w])) u /\
     lowered_mem_fact cpl.cp_max_static_eom (stage 7) sf src_inst u /\
     u.vs_gas_readings = (DROP (LENGTH Mcut) raw ++ [0w]) /\
-    ((guarded \/ fin = asm_opt_finalizer) ==>
-      inst_dload_in_section src_inst u /\
+    (inst_dload_in_section src_inst u /\
       code_end_offset_ok (\ctx fn i s. fn = sf /\ i = src_inst /\ s = u) (stage 7)) /\
     (~in_revert_forward tf visit_state ==> ~in_revert_forward sf u) /\
     (inv_memory_observation inst.inst_opcode ==>
