@@ -1,5 +1,6 @@
 Theory o2ContractCfgNormCursorCalls
 Ancestors
+  o2DataLabelRefs
   o2CfgNormShape o2DataLayout o2CfgNormOneSplit o2CfgNormFrameFuel
   o2ContractCfgNormCursors cfgNormSupplySim
   o1PassLift venomExecSemantics venomInst venomState stateFrame calleeTransport

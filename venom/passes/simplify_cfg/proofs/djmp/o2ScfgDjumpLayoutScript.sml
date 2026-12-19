@@ -1,7 +1,7 @@
 Theory o2ScfgDjumpLayout
 Ancestors
   o2ScfgDjumpStickyShape o2UnitShapeDefs simplifyCfgWffn
-  o2DataLayout o2DataLayoutProofs o2ScfgDjumpInvariantDefs o2ScfgDjumpWitnessSteps simplifyCfgLabelProps
+  o2DataLabelRefs o2DataLayout o2DataLayoutProofs o2ScfgDjumpInvariantDefs o2ScfgDjumpWitnessSteps simplifyCfgLabelProps
   simplifyCfgStruct simplifyCfgDefs o1PassContract venomPassDispatcher
   venomCompilerWf unitLabelMapIdentity venomInst venomWf list rich_list
 
