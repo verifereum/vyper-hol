@@ -13,6 +13,7 @@ Ancestors
   simplifyCfgCorrectness fmpRestoreCheck fmpRestoreEraseProps venomExecProofs
   unitShapeDefs stackPlanTypes runtimeSymSrcData deploySymSrcData
   linkedRuntimeLabelReadiness linkedDeployLabelReadiness runtimeLabelInvariant vyperCompiler
+  invokeCopyFwdCommonDefs
 
 (* Statement review. The invariant is the only HOL definition here. *)
 val lowering_succeeds = ``\deploy mods exps rp runtime_bc unit.
@@ -113,11 +114,17 @@ val dret_desugar_mapped_identity = ``
       unit supply = SOME (unit',supply') ==>
     unit' = unit /\ supply' = supply``
 
+(* The writer premise unfolds icf_outputs_single_def {DALLOCA} from the
+   forwarding draft while its shared definition is outside this cone. *)
 val o2_inline_walk_input_carry = ``
   !rp threshold unit supply unit' supply'.
     walk_input_invariant unit supply /\
     inliner_shape_ok_at ShapeO2 unit.cu_context /\
     EVERY pre_fmp_syntax_ok (reachable_ctx unit.cu_context).ctx_functions /\
+    EVERY (\fn. !inst v. MEM inst (fn_insts fn) /\
+      inst.inst_opcode = DALLOCA /\ MEM v inst.inst_outputs ==>
+      v NOTIN icf_multi_defined_vars fn)
+      (reachable_ctx unit.cu_context).ctx_functions /\
     EVERY (\label. ~isPREFIX "inl" label) (unit_label_namespace unit) /\
     EVERY (\fn. EVERY (\var. ~isPREFIX "inl" var) (cfgTransform$fn_all_vars fn))
       (reachable_ctx unit.cu_context).ctx_functions /\
