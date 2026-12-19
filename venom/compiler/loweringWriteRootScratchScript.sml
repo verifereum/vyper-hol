@@ -6796,3 +6796,86 @@ Proof
       ntac 2 (no_write_abi_decode_tac []) >>
       FIRST_ASSUM (fn th => close_write_tac (abi_decode_ih_tac th >> simp[]))))]
 QED
+
+fun abi_base_step_tac ty kept =
+  ho_match_mp_tac (full_beta (Q.INST [
+    `pre` |-> `^write_base_invariant P first last func ce reserved`,
+    `post` |-> `\v. ^write_base_invariant P first last func ce reserved`,
+    `frame` |-> `\issued. ^abi_frame P func ^kept issued`]
+    (INST_TYPE [alpha |-> ty] write_step_keep_issued))) >>
+  conj_tac >| [ALL_TAC, MATCH_ACCEPT_TAC (GEN_ALL (full_beta abi_frame_mono))];
+
+fun abi_unwrap_tac kept =
+  abi_bind_tac ``:operand`` kept >> conj_tac
+  >- (abi_base_step_tac ``:operand`` kept >> match_mp_tac (full_beta write_step_unwrap_value) >> simp[]) >>
+  gen_tac;
+
+Triviality write_step_abi_encode_rows:
+  ALL_DISTINCT (state_insts last) /\ ^unique_nonassign_definitions func ==>
+  !rows dst cursor off. ^abi_decode_step last (^abi_pre [dst; cursor])
+    (compile_abi_encode_value_rows cenv dst cursor off rows) (\u. ^abi_pre [dst; cursor])
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> strip_tac >> Induct
+  >- (rpt gen_tac >> PURE_ONCE_REWRITE_TAC [exprLoweringTheory.compile_abi_encode_value_rows_def] >>
+      abi_return_tac ``[dst; cursor]:operand list``) >>
+  gen_tac >> PairCases_on `h` >> rpt gen_tac >>
+  PURE_ONCE_REWRITE_TAC [exprLoweringTheory.compile_abi_encode_value_rows_def] >>
+  PURE_REWRITE_TAC [comp_ignore_bind_def, LET_THM] >> BETA_TAC >>
+  abi_add_lit_tac ``[dst; cursor]:operand list`` `head_ptr` >>
+  abi_bind_tac ``:unit`` ``[dst; cursor]:operand list`` >>
+  conj_tac >| [ALL_TAC, gen_tac >> FIRST_ASSUM MATCH_ACCEPT_TAC] >>
+  IF_CASES_TAC
+  >- (abi_scalar_tac ``[head_ptr; dst; cursor]:operand list`` `tail_off` >>
+      abi_add_offset_tac ``[head_ptr; dst; cursor]:operand list`` `tail_ptr` >>
+      abi_unwrap_tac ``[tail_ptr; head_ptr; dst; cursor]:operand list`` >>
+      abi_bind_tac ``:operand`` ``[head_ptr; dst; cursor]:operand list`` >>
+      conj_tac
+      >- (abi_keep_tac ``:operand`` ``[tail_ptr]:operand list`` ``[head_ptr; dst; cursor]:operand list`` >>
+          match_mp_tac (full_beta (DISCH_ALL (SPEC_ALL (cj 2 (UNDISCH write_step_abi_encode))))) >> simp[]) >>
+      gen_tac >>
+      abi_store_tac ``[head_ptr; dst; cursor]:operand list`` >>
+      write_no_write_bind_tac >>
+      abi_consequence_tac ``:unit`` `^abi_pre [head_ptr; dst; cursor]`
+        `\u. ^abi_pre [head_ptr; dst; cursor]` >>
+      abi_emit_tac ``[head_ptr; dst; cursor]:operand list``) >>
+  abi_unwrap_tac ``[head_ptr; dst; cursor]:operand list`` >>
+  abi_keep_tac ``:unit`` ``[head_ptr]:operand list`` ``[dst; cursor]:operand list`` >>
+  abi_consequence_tac ``:unit`` `^write_at P first last func ce reserved head_ptr`
+    `\u. ^write_at P first last func ce reserved head_ptr` >>
+  match_mp_tac (full_beta write_step_store_memory) >> simp[]
+QED
+
+Triviality write_step_abi_encode_values:
+  ALL_DISTINCT (state_insts last) /\ ^unique_nonassign_definitions func ==>
+  ^abi_slot_step last (^abi_pre [dst])
+    (compile_abi_encode_values_to_buf cenv dst rows) (\v. ^abi_pre [dst])
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> strip_tac >>
+  PURE_REWRITE_TAC [exprLoweringTheory.compile_abi_encode_values_to_buf_def,
+    comp_ignore_bind_def, LET_THM] >> BETA_TAC >>
+  abi_allocate_tac ``[dst]:operand list`` `cursor` >>
+  abi_store_tac ``[cursor.buf_operand; dst]:operand list`` >>
+  abi_bind_tac ``:unit`` ``[cursor.buf_operand; dst]:operand list`` >>
+  conj_tac
+  >- (abi_consequence_tac ``:unit`` `^abi_pre [dst; cursor.buf_operand]`
+        `\u. ^abi_pre [dst; cursor.buf_operand]` >>
+      match_mp_tac (full_beta (DISCH_ALL (SPEC_ALL (UNDISCH write_step_abi_encode_rows)))) >> simp[]) >>
+  gen_tac >>
+  abi_consequence_tac ``:operand`` `^abi_pre [dst]` `\v. ^abi_pre [dst]` >>
+  ho_match_mp_tac (full_beta write_step_nonwriting) >> prove_nonwrite_tac
+QED
+
+Triviality write_step_abi_encode_payload:
+  ALL_DISTINCT (state_insts last) /\ ^unique_nonassign_definitions func ==>
+  ^abi_slot_step last (^abi_pre [dst])
+    (compile_abi_encode_payload cenv single vals tys dst) (\v. ^abi_pre [dst])
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> strip_tac >>
+  PURE_REWRITE_TAC [exprLoweringTheory.compile_abi_encode_payload_def, comp_ignore_bind_def] >>
+  BETA_TAC >> IF_CASES_TAC
+  >- (abi_unwrap_tac ``[dst]:operand list`` >>
+      IF_CASES_TAC
+      >- (abi_store_tac ``[dst]:operand list`` >> abi_return_tac ``[dst]:operand list``) >>
+      match_mp_tac (full_beta (DISCH_ALL (SPEC_ALL (cj 2 (UNDISCH write_step_abi_encode))))) >> simp[]) >>
+  match_mp_tac (full_beta write_step_abi_encode_values) >> simp[]
+QED
