@@ -1,6 +1,6 @@
 Theory o2DynRootsDefs
 Ancestors
-  ptrDiscipline dftGasFromListTraceDefs venomExecSemantics venomLayout
+  ptrDiscipline dftGasFromListTraceDefs venomExecSemantics contractABI
   venomInst venomState finite_map words list
 
 Datatype:
