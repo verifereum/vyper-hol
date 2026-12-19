@@ -64,15 +64,6 @@ Proof
   metis_tac[storage_agree_except_mono, pred_setTheory.EMPTY_SUBSET]
 QED
 
-Theorem imms_agree_except_empty[local]:
-  imms_agree_except
-    <| d_stor := K (K {}); d_trans := K (K {});
-       d_imm := K {}; d_ret := K {} |> i1 i2 ==>
-  imms_agree_except D i1 i2
-Proof
-  simp[imms_agree_except_def, word_agree_except_def] >> metis_tac[]
-QED
-
 Theorem request_agree_except_empty:
   request_agree_except
     <| d_stor := K (K {}); d_trans := K (K {});
@@ -615,19 +606,6 @@ QED
 (* The nine stage contexts of the walk, composed. *)
 
 (* The nine stage contexts of the walk, composed. *)
-Theorem gas_raw_variant_trans:
-  gas_variant s1 s2 /\ raw_variant fmp s2 s3 ==> raw_variant fmp s1 s3
-Proof
-  rw[raw_variant_def] >> metis_tac[gas_variant_trans]
-QED
-
-Theorem raw_gas_variant_trans:
-  raw_variant fmp s1 s2 /\ gas_variant s2 s3 ==> raw_variant fmp s1 s3
-Proof
-  rw[raw_variant_def, gas_variant_def] >>
-  gvs[venomStateTheory.venom_state_component_equality]
-QED
-
 Theorem raw_variant_run_state_ok:
   raw_variant fmp vs_in vs_out /\ o1_run_state_ok vs_out ==>
   o1_run_state_ok vs_in
@@ -635,12 +613,6 @@ Proof
   rw[raw_variant_def] >> drule gas_variant_run_state_ok >>
   disch_then irule >>
   gvs[o1_run_state_ok_def, o1_initial_state_ok_def, lowerDloadDefsTheory.code_layout_valid_def]
-QED
-
-Theorem gas_variant_initial_fmp:
-  gas_variant s s' ==> s'.vs_initial_fmp = s.vs_initial_fmp
-Proof
-  rw[gas_variant_def] >> pop_assum SUBST1_TAC >> simp[]
 QED
 
 (* The walk passes from FmpLowering on keep the static layout. *)
