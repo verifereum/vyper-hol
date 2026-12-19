@@ -22,6 +22,7 @@ Ancestors
   runtimeConstantSubstitutionProps ctorCallFreeRules constSubstCorrect whitelistCheckerConsts
   actualDecoderPackaging loweringUnitInstructionCutScratch loweringInterleavedParamScratch allocaFrontierBound
   ctorCallFreeMemory ctorCallFreeABI builtinBytes builtinAbi exprBopLowering
+  ctorCallFreeExpr ctorCallFreeBoolChain boolChainOperandsSupported exprLoweringEquations
 
 Triviality emitted_insts_same_blocks:
   same_blocks first last ==> added_insts first last = emitted_insts first last
@@ -3560,4 +3561,236 @@ Proof
     qexists_tac `HD args` >> simp[]) >>
   rename1 `SND (_ (parts:operand # operand) st)` >>
   PairCases_on `parts` >> simp[] >> builtin_contained_tac builtin_dispatch_steps
+QED
+
+Triviality invalid_expr_no_invoke:
+  ^contained_value_invokes func Q (invalid_expr_call ty)
+Proof
+  BETA_TAC >> simp[invalid_expr_call_def, LET_THM] >>
+  invoke_uncurry_tac >> simp[fixed_emit_no_invoke, ci_mono_refl, added_insts_empty]
+QED
+
+Triviality builtin_callback_operand_supported:
+  ^builtin_callback_operand args e /\ ~supported_exprs_exists R args ==>
+  ~supported_expr_exists R e
+Proof
+  simp[supported_exprs_exists_every, EXISTS_MEM] >> strip_tac
+  >- metis_tac[]
+  >- (qpat_x_assum `!x. ~MEM x args \/ _`
+        (qspec_then `Builtin ann (MakeArray et bd) es` mp_tac) >>
+      simp[supported_expr_exists_def, supported_exprs_exists_every, EXISTS_MEM] >>
+      metis_tac[])
+  >- (fs[is_extcode_characterization] >> gvs[extcode_addr_expr_def] >>
+      qpat_x_assum `!x. ~MEM x args \/ _`
+        (qspec_then `Builtin ann (Acc Code) [addr]` mp_tac) >>
+      simp[supported_expr_exists_def]) >>
+  mp_tac (Q.INST [`p` |-> `R`, `e` |-> `src`, `d` |-> `d`, `k` |-> `k`]
+    bool_chain_operands_supported) >>
+  impl_tac >- metis_tac[] >>
+  simp[EVERY_MEM] >> disch_then (qspec_then `e` mp_tac) >> simp[]
+QED
+
+Triviality contained_expr_child:
+  (!env aty e. E env /\ ~supported_expr_exists R e /\
+     expr_size e + cenv_defaults_size env < bound ==>
+     ^contained_value_invokes func Q (compile_expr env aty e)) /\
+  E ce /\ ~supported_expr_exists R child ==>
+  ^contained_value_invokes func Q
+     (expr_child_callback bound compile_expr ce ty child)
+Proof
+  BETA_TAC >> strip_tac >>
+  Cases_on `expr_size child + cenv_defaults_size ce < bound` >>
+  simp[expr_child_callback_def,
+       SIMP_RULE std_ss [FORALL_AND_THM] (BETA_RULE invalid_expr_no_invoke)] >>
+  rpt strip_tac >>
+  match_mp_tac (cj 2 (BETA_RULE invalid_expr_no_invoke)) >>
+  first_assum ACCEPT_TAC
+QED
+
+Triviality contained_expr_body_builtin:
+  ^contained_value_invokes func Q (bfn ce ann ty bi args) ==>
+  ^contained_value_invokes func Q
+    (compile_expr_body cfn bfn tfn ce ty (Builtin ann bi args))
+Proof
+  strip_tac >>
+  Cases_on `?at a bt b mt m. bi = AddMod /\ args = [Name at a; Name bt b; Name mt m]`
+  >- (gvs[compile_expr_body_def, expr_type_def] >>
+      MATCH_ACCEPT_TAC (cj 1 (BETA_RULE contained_named_modular_invokes))) >>
+  Cases_on `?at a bt b mt m. bi = MulMod /\ args = [Name at a; Name bt b; Name mt m]`
+  >- (gvs[compile_expr_body_def, expr_type_def] >>
+      MATCH_ACCEPT_TAC (cj 2 (BETA_RULE contained_named_modular_invokes))) >>
+  Cases_on `?at a bt b. bi = PowMod256 /\ args = [Name at a; Name bt b]`
+  >- (gvs[compile_expr_body_def, expr_type_def] >>
+      MATCH_ACCEPT_TAC (cj 3 (BETA_RULE contained_named_modular_invokes))) >>
+  drule_all compile_expr_body_builtin_default >>
+  disch_then (fn th => PURE_REWRITE_TAC [th]) >> first_assum ACCEPT_TAC
+QED
+
+Triviality contained_expr_body_noncall:
+  (!e aty. ~supported_expr_exists R e ==>
+    ^contained_value_invokes func Q (cfn ce aty e)) /\
+  (!ann bi args. ~supported_expr_exists R (Builtin ann bi args) ==>
+    ^contained_value_invokes func Q (bfn ce ann ty bi args)) /\
+  (!ann tb rt args. ~supported_expr_exists R (TypeBuiltin ann tb rt args) ==>
+    ^contained_value_invokes func Q (tfn ce ann ty tb rt args)) /\
+  (!ann target args d. e <> Call ann target args d) /\
+  ~supported_expr_exists R e ==>
+  ^contained_value_invokes func Q (compile_expr_body cfn bfn tfn ce ty e)
+Proof
+  strip_tac >> Cases_on `e` >> gvs[] >>
+  all_tac
+  >~ [`compile_expr_body _ _ _ _ _ (Name _ _)`] >-
+    (PURE_REWRITE_TAC [compile_expr_body_def, vyperASTTheory.expr_case_def, expr_type_def, LET_THM] >> BETA_TAC >>
+     MATCH_ACCEPT_TAC (cj 2 (BETA_RULE contained_literal_and_name_invokes)))
+  >~ [`compile_expr_body _ _ _ _ _ (Literal _ _)`] >-
+    (PURE_REWRITE_TAC [compile_expr_body_def, vyperASTTheory.expr_case_def, expr_type_def, LET_THM] >> BETA_TAC >>
+     MATCH_ACCEPT_TAC (cj 1 (BETA_RULE contained_literal_and_name_invokes)))
+  >~ [`compile_expr_body _ _ _ _ _ (TopLevelName _ _)`] >-
+    MATCH_ACCEPT_TAC (cj 1 (BETA_RULE contained_plain_expr_invokes))
+  >~ [`compile_expr_body _ _ _ _ _ (FlagMember _ _ _)`] >-
+    MATCH_ACCEPT_TAC (cj 2 (BETA_RULE contained_plain_expr_invokes))
+  >~ [`compile_expr_body _ _ _ _ _ (IfExp _ _ _ _)`] >-
+    (match_mp_tac (BETA_RULE contained_ifexp_invokes) >>
+     fs[supported_expr_exists_def] >> metis_tac[])
+  >~ [`compile_expr_body _ _ _ _ _ (StructLit _ _ _)`] >-
+    (match_mp_tac (BETA_RULE contained_struct_literal_invokes) >>
+     fs[supported_expr_exists_def, supported_fields_exists_every, EXISTS_MEM] >>
+     metis_tac[pairTheory.SND])
+  >~ [`compile_expr_body _ _ _ _ _ (Builtin _ _ _)`] >-
+    (match_mp_tac (BETA_RULE contained_expr_body_builtin) >> metis_tac[])
+  >~ [`compile_expr_body _ _ _ _ _ (Pop _ _)`] >-
+    (irule (BETA_RULE contained_pop_invokes) >> qexists_tac `R` >>
+     fs[supported_expr_exists_def]) >>
+  PURE_REWRITE_TAC [compile_expr_body_def, vyperASTTheory.expr_case_def, expr_type_def, LET_THM] >> BETA_TAC >>
+  simp[vyperASTTheory.expr_case_def]
+  >~ [`compile_subscript`] >-
+    (match_mp_tac (BETA_RULE contained_subscript_invokes) >>
+     fs[supported_expr_exists_def] >> metis_tac[])
+  >~ [`compile_attribute`] >-
+    (match_mp_tac (BETA_RULE contained_attribute_invokes) >>
+     fs[supported_expr_exists_def] >> metis_tac[]) >>
+  metis_tac[]
+QED
+
+val index_direct_calls = ``\E R func Q.
+  !ce ty target es dflt ann id (ret_ty:type) start result stop inst.
+    E ce /\ ~R (Call ty target es dflt) /\ target = IntCall ann id /\
+    compile_call compile_expr ce ty ret_ty target es dflt start = (result,stop) /\
+    fn_has_code start stop func /\
+    ^direct_invoke_cut ce id es start stop func inst ==> Q inst``;
+
+Triviality contained_expr_invokes_mutual:
+  ^index_direct_calls E R func Q /\
+  (!ce. E ce ==>
+    (!key. E (cenv_without_defaults ce key)) /\
+    EVERY (\row. ~supported_exprs_exists R (SND row)) ce.ce_func_defaults) /\
+  (!e. expr_short_builtin_root e ==> R e) ==>
+  ((!ce ty e st. E ce /\ ~supported_expr_exists R e ==>
+      ci_mono st (SND (compile_expr ce ty e st)) /\
+      (fn_has_code st (SND (compile_expr ce ty e st)) func ==>
+       EVERY (\i. i.inst_opcode = INVOKE ==> Q i)
+          (added_insts st (SND (compile_expr ce ty e st))))) /\
+   (!ce rt ty bi args st.
+      E ce /\ builtin_arity bi <= LENGTH args /\ ~supported_exprs_exists R args ==>
+      ci_mono st (SND (compile_builtin_dispatch ce rt ty bi args st)) /\
+      (fn_has_code st (SND (compile_builtin_dispatch ce rt ty bi args st)) func ==>
+       EVERY (\i. i.inst_opcode = INVOKE ==> Q i)
+         (added_insts st (SND (compile_builtin_dispatch ce rt ty bi args st))))) /\
+   (!ce vt ty tb rt args st.
+      E ce /\ type_builtin_arity tb <= LENGTH args /\ ~supported_exprs_exists R args ==>
+      ci_mono st (SND (compile_type_builtin_dispatch ce vt ty tb rt args st)) /\
+      (fn_has_code st (SND (compile_type_builtin_dispatch ce vt ty tb rt args st)) func ==>
+       EVERY (\i. i.inst_opcode = INVOKE ==> Q i)
+         (added_insts st (SND (compile_type_builtin_dispatch ce vt ty tb rt args st))))))
+Proof
+  strip_tac >> ho_match_mp_tac compile_expr_ind >> rpt conj_tac >>
+  rpt gen_tac >> strip_tac >> strip_tac
+  >- (Cases_on `?ann target es dflt. e = Call ann target es dflt`
+      >- (gvs[] >>
+          match_mp_tac (SPEC_ALL (BETA_RULE contained_call_from_smaller_exprs)) >>
+          rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
+          >- (rpt gen_tac >> strip_tac >>
+              qpat_x_assum `!e env ty st. _ ==> _ ==> ci_mono _ (SND (compile_expr _ _ _ _)) /\ _`
+                (qspecl_then [`child`,`env`,`aty`] mp_tac) >>
+              impl_tac
+              >- (qpat_x_assum `expr_size child + _ < _` mp_tac >>
+                  simp[expr_size_def] >> decide_tac) >>
+              simp[])
+          >- (qpat_x_assum `!ce. E ce ==> _` (qspec_then `ce` mp_tac) >> simp[])
+          >- (qpat_x_assum `!ce. E ce ==> _` (qspec_then `ce` mp_tac) >> simp[]) >>
+          map_every qx_gen_tac [`abstract`,`id`,`start`,`result`,`stop`,`inst`] >>
+          disch_then (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC) >>
+          qpat_x_assum `target = IntCall abstract id` SUBST_ALL_TAC >>
+          first_x_assum match_mp_tac >>
+          qexistsl_tac [`ce`,`ann`,`es`,`dflt`,`abstract`,`id`,`ty`,`start`,`result`,`stop`] >>
+          fs[supported_expr_exists_def] >>
+          qexistsl_tac [`after_return`,`after_supplied`,`before_invoke`,`after_invoke`,
+                        `prefix`,`supplied_ops`,`default_ops`] >>
+          simp[]) >>
+      `compile_expr ce ty e st =
+         compile_expr_body
+           (expr_child_callback (expr_size e + cenv_defaults_size ce) compile_expr)
+           (builtin_child_callback (expr_size e + cenv_defaults_size ce) compile_builtin_dispatch)
+           (type_child_callback (expr_size e + cenv_defaults_size ce) compile_type_builtin_dispatch)
+           ce ty e st` by
+         (simp[Once compile_expr_raw_def] >> CONV_TAC (DEPTH_CONV ETA_CONV) >> simp[]) >>
+      pop_assum SUBST1_TAC >>
+      irule (BETA_RULE (Q.INST [`R` |-> `R`] contained_expr_body_noncall)) >>
+      simp[Excl "expr_child_callback_def", Excl "builtin_child_callback_def",
+           Excl "type_child_callback_def"] >>
+      rpt conj_tac
+      >- (qpat_x_assum `~?ann target es dflt. _` mp_tac >> simp[]) >>
+      qexists_tac `R` >>
+      simp[Excl "expr_child_callback_def", Excl "builtin_child_callback_def",
+           Excl "type_child_callback_def"] >> rpt conj_tac
+      >- (rpt gen_tac >> strip_tac >> match_mp_tac (BETA_RULE (Q.INST [`E` |-> `E`,`R` |-> `R`] contained_expr_child)) >>
+          simp[] >> metis_tac[])
+      >- (rpt gen_tac >> strip_tac >>
+          `builtin_arity bi <= LENGTH args` by
+            (qpat_x_assum `!x. expr_short_builtin_root x ==> R x`
+               (qspec_then `Builtin ann bi args` mp_tac) >>
+             fs[expr_short_builtin_root_def, supported_expr_exists_def]) >>
+          simp[builtin_child_callback_def, expr_size_def] >>
+          gen_tac >>
+          qpat_x_assum `!es env rty aty op st. _ ==> _ ==> ci_mono _ (SND (compile_builtin_dispatch _ _ _ _ _ _)) /\ _`
+            (qspecl_then [`args`,`ce`,`ann`,`ty`,`bi`,`st`] mp_tac) >>
+          fs[supported_expr_exists_def, expr_size_def] >>
+          Cases_on `list_size expr_size args < expr_size e` >> simp[] >>
+          mp_tac (Q.INST [`ty` |-> `ann`,`func` |-> `func`,`Q` |-> `Q`]
+            (BETA_RULE invalid_expr_no_invoke)) >> simp[])
+      >> rpt gen_tac >> strip_tac >>
+      `type_builtin_arity tb <= LENGTH args` by
+        (qpat_x_assum `!x. expr_short_builtin_root x ==> R x`
+           (qspec_then `TypeBuiltin ann tb rt args` mp_tac) >>
+         fs[expr_short_builtin_root_def, supported_expr_exists_def]) >>
+      simp[type_child_callback_def, expr_size_def] >>
+      gen_tac >>
+      qpat_x_assum `!es env vty aty op rty st. _ ==> _ ==> ci_mono _ (SND (compile_type_builtin_dispatch _ _ _ _ _ _ _)) /\ _`
+        (qspecl_then [`args`,`ce`,`ann`,`ty`,`tb`,`rt`,`st`] mp_tac) >>
+      fs[supported_expr_exists_def, expr_size_def] >>
+          Cases_on `list_size expr_size args < expr_size e` >> simp[] >>
+          mp_tac (Q.INST [`ty` |-> `ann`,`func` |-> `func`,`Q` |-> `Q`]
+            (BETA_RULE invalid_expr_no_invoke)) >> simp[])
+  >- (`compile_builtin_dispatch ce rt ty bi args st =
+         compile_builtin_dispatch_body
+           (expr_child_callback (list_size expr_size args + cenv_defaults_size ce) compile_expr)
+           ce rt ty bi args st` by
+          (simp[Once compile_expr_raw_def] >> CONV_TAC (DEPTH_CONV ETA_CONV) >> simp[]) >>
+      pop_assum SUBST1_TAC >>
+      match_mp_tac (BETA_RULE contained_builtin_dispatch_invokes) >>
+      simp[Excl "expr_child_callback_def"] >> rpt gen_tac >> disch_tac >>
+      irule (BETA_RULE contained_expr_child) >> qexistsl_tac [`E`,`R`] >>
+      simp[] >>
+      irule builtin_callback_operand_supported >> qexists_tac `args` >> simp[])
+  >> `compile_type_builtin_dispatch ce vt ty tb rt args st =
+        compile_type_builtin_dispatch_body
+          (expr_child_callback (list_size expr_size args + cenv_defaults_size ce) compile_expr)
+          ce vt ty tb rt args st` by
+       (simp[Once compile_expr_raw_def] >> CONV_TAC (DEPTH_CONV ETA_CONV) >> simp[]) >>
+  pop_assum SUBST1_TAC >>
+  match_mp_tac (BETA_RULE contained_type_builtin_invokes) >>
+  simp[Excl "expr_child_callback_def"] >> rpt gen_tac >> disch_tac >>
+  irule (BETA_RULE contained_expr_child) >> qexistsl_tac [`E`,`R`] >>
+  simp[] >>
+  fs[supported_exprs_exists_every, EXISTS_MEM] >> metis_tac[]
 QED
