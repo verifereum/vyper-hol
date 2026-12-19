@@ -7513,3 +7513,21 @@ Proof
   asm_simp_tac bool_ss [lowering_stmt_invokes_internal, lowering_expr_invokes_internal] >>
   disch_then (MATCH_ACCEPT_TAC o cj 2 o SPEC_ALL)
 QED
+
+Triviality direct_invoke_physical_length:
+  ^direct_invoke_cut ce id es first last func inst ==>
+  LENGTH (rotate_invoke_ops inst.inst_operands) =
+    LENGTH es + LENGTH (omitted_defaults ce (nsid_to_string id) (LENGTH es)) +
+    (if FST (ce.ce_func_info (nsid_to_string id)) = 0 /\
+        0 < FST (SND (ce.ce_func_info (nsid_to_string id))) then 1 else 0) + 1
+Proof
+  BETA_TAC >> strip_tac >>
+  drule decode_rotate_invoke_length >>
+  qpat_assum `_ after_return = (supplied_ops,after_supplied)`
+    (assume_tac o MATCH_MP stage_args_length) >>
+  qpat_assum `_ after_supplied = (default_ops,before_invoke)`
+    (assume_tac o MATCH_MP stage_args_length) >>
+  Cases_on `returns_count = 0` >> Cases_on `0 < return_buf_size` >>
+  fs[] >> rpt (qpat_x_assum `?buf. _` strip_assume_tac >> gvs[]) >>
+  simp[]
+QED
