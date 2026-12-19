@@ -54,6 +54,15 @@ val lower_vyper_unit_djmp_entry_only = ``
     ^lowering_succeeds deploy mods exps rp runtime_bc unit ==>
     ^djmp_entry_only unit``
 
+val lower_vyper_unit_invoke_targets_internal = ``
+  !deploy mods exps rp runtime_bc unit.
+    ^lowering_succeeds deploy mods exps rp runtime_bc unit ==>
+    unit.cu_context.ctx_entry = SOME (if deploy then "__deploy" else "__entry") /\
+    (!fn inst. MEM fn unit.cu_context.ctx_functions /\ MEM inst (fn_insts fn) /\
+       inst.inst_opcode = INVOKE ==>
+       ?target args. inst.inst_operands = Label target :: args /\
+         isPREFIX "internal " target /\ MEM target (ctx_fn_names unit.cu_context))``
+
 val lower_vyper_unit_no_invoke_of_entry = ``
   !deploy mods exps rp runtime_bc unit.
     ^lowering_succeeds deploy mods exps rp runtime_bc unit ==>
@@ -325,6 +334,7 @@ val _ = List.app
    ("no_invoke_of_entry", no_invoke_of_entry),
    ("lowered_walk_facts", lowered_walk_facts),
    ("lower_vyper_unit_djmp_entry_only", lower_vyper_unit_djmp_entry_only),
+   ("lower_vyper_unit_invoke_targets_internal", lower_vyper_unit_invoke_targets_internal),
    ("lower_vyper_unit_no_invoke_of_entry", lower_vyper_unit_no_invoke_of_entry),
    ("o2_lowered_walk_input", o2_lowered_walk_input),
    ("o2_lowered_walk_input_linear", o2_lowered_walk_input_linear),
