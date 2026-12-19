@@ -21,7 +21,7 @@ Ancestors
   stateFrame venomExecSemantics venomExecProps venomExecProofs venomFnInstsProofs venomState venomWf venomWfProps
   memLocDefs list rich_list
   finite_map pred_set arithmetic
-  o2RootOccurrence
+  o2RootOccurrence loadElimSites loadElimOccurrenceRead loadElimExitCurrentness
 
 Definition le_frozen_lattice_sound_def:
   le_frozen_lattice_sound C original fn sites demanded space result s0 <=>
@@ -53,6 +53,27 @@ Definition le_frozen_lattice_sound_def:
         SOME [op] /\ demanded pre u key ==>
       ?w. le_key_read_at (sites pre u) space key u = SOME w /\ eval_operand op u = SOME w)
 End
+
+Theorem le_lattice_witness_terminator:
+  inst = EL n bb.bb_instructions /\ inst_wf inst /\
+  is_terminator inst.inst_opcode /\ step_inst fuel C inst s = OK t /\
+  ~t.vs_halted /\
+  le_lattice_witness ctx (le_occ_site dfg fn) graph key gen operand a h s g mid ==>
+  le_lattice_witness ctx (le_occ_site dfg fn) graph key gen operand a
+    (h ++ [StepOcc bb n fuel s t]) t g (mid ++ [StepOcc bb n fuel s t])
+Proof
+  strip_tac >>
+  qabbrev_tac `q = StepOcc bb n fuel s t` >>
+  `le_occ_site dfg fn (h ++ [q]) t = le_occ_site dfg fn h s` by
+    (fs[Abbr `q`] >> metis_tac[le_occ_site_terminator]) >>
+  `le_occ_keeps ctx.lctx_addr_space a q /\ le_occ_writes q = {}` by
+    (fs[Abbr `q`] >> metis_tac[le_occ_terminator_keeps]) >>
+  `le_key_address_at (le_occ_site dfg fn h s) ctx.lctx_addr_space key t =
+   le_key_address_at (le_occ_site dfg fn h s) ctx.lctx_addr_space key s` by
+    (Cases_on `key` >> simp[le_key_address_at_def] >>
+     metis_tac[le_terminator_operand]) >>
+  fs[le_lattice_witness_def] >> gvs[]
+QED
 
 Theorem le_frozen_point_key_var_source:
   wf_function fn /\ fn_inst_wf fn /\ le_reachable_ssa fn /\
