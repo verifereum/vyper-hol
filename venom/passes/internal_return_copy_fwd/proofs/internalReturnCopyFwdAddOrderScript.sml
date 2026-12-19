@@ -1,7 +1,8 @@
 Theory internalReturnCopyFwdAddOrder
 Ancestors
   internalReturnCopyFwdDefs internalReturnCopyFwdProofs invokeCopyFwdCommonDefs
-  passSharedDefs passSharedProps venomInst venomFnInstsProofs list indexedLists
+  passSharedDefs passSharedProps passSharedList icfOutputsSingle readonlyMemoryArgsProps
+  venomInst venomFnInstsProofs list indexedLists
 
 Triviality ircf_try_forward_every:
   (!i. P i ==> P (mk_nop_inst i)) /\
@@ -71,4 +72,27 @@ Proof
       fs[EVERY_MEM] >> metis_tac[]) >>
   IF_CASES_TAC >> simp[] >>
   gvs[EVERY_MEM] >> metis_tac[clear_nops_fn_insts_subset]
+QED
+
+Theorem ircf_transform_function_single_writers:
+  icf_outputs_single_def ops fn ==>
+  icf_outputs_single_def ops (ircf_transform_function metadata funcs rma fn)
+Proof
+  strip_tac >> simp[ircf_transform_function_def] >>
+  qabbrev_tac `ctx = icf_build_ctx metadata funcs rma fn` >> gvs[] >>
+  pairarg_tac >> simp[] >>
+  `new_blocks = MAP (\bb. SND (ircf_transform_block ctx bb)) fn.fn_blocks` by
+    (mp_tac (Q.ISPECL [`ircf_transform_block ctx`, `fn.fn_blocks`, `F`, `[]:basic_block list`]
+       FOLDL_block_pass_SND) >> fs[pairTheory.UNCURRY]) >>
+  `icf_outputs_single_def ops (fn with fn_blocks := new_blocks)` by
+    (irule icf_outputs_single_def_list_rel >> qexists_tac `fn` >>
+     simp[fn_insts_def, fn_insts_blocks_flat] >> irule list_rel_flat >>
+     simp[LIST_REL_MAP1, LIST_REL_MAP2] >>
+     irule LIST_REL_refl >> gen_tac >>
+     Cases_on `ircf_transform_block ctx x` >>
+     drule ircf_transform_block_cfg_compat >> simp[] >> rpt strip_tac >>
+     fs[LIST_REL_EL_EQN] >> rpt strip_tac >>
+     first_x_assum (qspec_then `n` mp_tac) >> simp[] >>
+     rw[icf_inst_cfg_compat_def, icf_inst_compat_def, mk_nop_inst_def] >> gvs[]) >>
+  IF_CASES_TAC >> simp[icf_outputs_single_def_clear_nops]
 QED
