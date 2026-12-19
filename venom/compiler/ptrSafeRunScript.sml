@@ -413,7 +413,7 @@ Theorem ghost_step_non_invoke:
   !fuel ctx PG G tn inst s s'.
     inst.inst_opcode <> INVOKE /\ step_inst fuel ctx inst s = OK s' ==>
     ghost_step retaint fuel ctx PG G tn inst s =
-    (step_prov PG G inst s', step_taint inst s s' tn)
+    (step_prov PG G inst s', mode_step_taint retaint inst s s' tn)
 Proof
   rw[Once ghost_step_def]
 QED
