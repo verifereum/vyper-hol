@@ -2045,6 +2045,34 @@ Proof
   fs[SUBSET_DEF]
 QED
 
+Triviality write_root_invariant_rebind_usable:
+  ^write_root_invariant P first last func ce issued reserved st /\
+  ^usable_write_operand P func issued opnd ==>
+  ^write_root_invariant P first last func
+    (ce with ce_vars := ce.ce_vars |+ (name,PtrVar opnd sz)) issued reserved st
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> strip_tac >>
+  `!nm loc. FLOOKUP (ce.ce_vars |+ (name,PtrVar opnd sz)) nm = SOME loc /\
+            var_location_loc loc = LocMemory ==>
+     ?p n. loc = PtrVar p n /\
+       (case p of
+          Var x => (x IN issued /\ x NOTIN fixed /\ ^one_origin P func x) \/
+            (!root. root IN ptr_roots P func ==> x NOTIN pointer_derived_vars func {root})
+        | _ => T)` by
+    (BETA_TAC >> rpt gen_tac >> Cases_on `name = nm` >> simp[FLOOKUP_UPDATE]
+     >- (strip_tac >> qexistsl_tac [`opnd`, `sz`] >> simp[] >>
+         Cases_on `opnd` >> simp[no_origin_iff_absent] >>
+         rename1 `Var v = Var _ ==> _` >>
+         Cases_on `v IN fn_pv P func` >> fs[] >>
+         qpat_x_assum `!a. a IN issued ==> _` (qspec_then `v` mp_tac) >> simp[]) >>
+     strip_tac >> qpat_x_assum `!key loc. FLOOKUP ce.ce_vars key = SOME loc /\ _ ==> _`
+       (qspecl_then [`nm`, `loc`] mp_tac) >> simp[]) >>
+  rule_assum_tac BETA_RULE >>
+  ntac 3 (conj_tac >- first_assum ACCEPT_TAC) >>
+  qexists_tac `fixed` >>
+  simp_tac (srw_ss()) [NoAsms] >> rpt conj_tac >> first_assum ACCEPT_TAC
+QED
+
 Triviality write_root_invariant_lookup_memory:
   ^write_root_invariant P first last func ce issued reserved st /\
   FLOOKUP ce.ce_vars name = SOME loc /\ var_location_loc loc = LocMemory ==>
@@ -2187,6 +2215,27 @@ Proof
   qpat_x_assum `_ = v` (SUBST_ALL_TAC o SYM) >>
   qpat_x_assum `st = next` SUBST_ALL_TAC >>
   qexists_tac `issued` >> simp[]
+QED
+
+val materialized_env = ``\ce:compile_env. ce with ce_vars :=
+  DRESTRICT ce.ce_vars {key | !offset size. FLOOKUP ce.ce_vars key <> SOME (MemLoc offset size)}``;
+
+Triviality materialized_env_ptr_update:
+  ^materialized_env (ce with ce_vars := ce.ce_vars |+ (name,PtrVar opnd sz)) =
+  ^materialized_env ce with ce_vars := (^materialized_env ce).ce_vars |+ (name,PtrVar opnd sz)
+Proof
+  BETA_TAC >> simp_tac bool_ss [compile_env_component_equality, compile_env_accfupds] >>
+  PURE_REWRITE_TAC [fmap_eq_flookup] >> qx_gen_tac `key` >>
+  Cases_on `key = name` >> simp[FLOOKUP_DRESTRICT, FLOOKUP_UPDATE]
+QED
+
+Triviality materialized_env_complete:
+  (!name offset size. FLOOKUP ce.ce_vars name <> SOME (MemLoc offset size)) ==>
+  ^materialized_env ce = ce
+Proof
+  BETA_TAC >> strip_tac >>
+  `DRESTRICT ce.ce_vars {key | !offset size. FLOOKUP ce.ce_vars key <> SOME (MemLoc offset size)} =
+   ce.ce_vars` by simp[fmap_eq_flookup, FLOOKUP_DRESTRICT] >> simp[]
 QED
 
 Triviality write_step_concat_stores:
