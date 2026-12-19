@@ -22,6 +22,7 @@ Ancestors
   memLocDefs list rich_list
   finite_map pred_set arithmetic
   o2RootOccurrence loadElimSites loadElimOccurrenceRead loadElimExitCurrentness
+  loadElimStaticPhiInputs
 
 Definition le_frozen_lattice_sound_def:
   le_frozen_lattice_sound C original fn sites demanded space result s0 <=>
@@ -765,6 +766,49 @@ Proof
           eval_operands_def]) >>
   pop_assum strip_assume_tac >> qexists_tac `s'` >> simp[] >>
   irule le_configured_redundant_store_state >> metis_tac[]
+QED
+
+Theorem le_frozen_predecessor_phi_operand:
+  wf_function original /\ fn_inst_wf original /\ le_reachable_ssa original /\
+  wf_function fn /\ fn_inst_wf fn /\ cfg_analyze fn = cfg_analyze original /\
+  fn_labels fn = fn_labels original /\ fn_entry_label fn = SOME s0.vs_current_bb /\
+  (!pb v. MEM pb original.fn_blocks /\ def_available_at original pb NONE v ==>
+    ?pb'. MEM pb' fn.fn_blocks /\ pb'.bb_label = pb.bb_label /\
+          def_available_at fn pb' NONE v) /\
+  le_occ_prefix C fn s0 (pre ++ PhiOcc bb u p :: suffix) i s /\ pre <> [] /\
+  le_configured_context ctx /\
+  compute_phi_action visit_supply m (cfg_analyze original) (load_analyze ctx original)
+    key lbl inst = SOME (pa,visit_supply') /\
+  bb.bb_label = pa.pa_join_lbl ==>
+  ?pred pairs v w.
+    u.vs_prev_bb = SOME pred /\
+    MEM pred (cfg_preds_of (cfg_analyze original) pa.pa_join_lbl) /\
+    pa.pa_phi_ops = mk_phi_ops_from_pairs pairs /\
+    MAP FST pairs = cfg_preds_of (cfg_analyze original) pa.pa_join_lbl /\
+    MEM (pred,v) pairs /\
+    FLOOKUP (unwrap_load_lattice
+      (df_boundary NONE (load_analyze ctx original) pred)) key = SOME [Var v] /\
+    lookup_var v u = SOME w
+Proof
+  strip_tac >>
+  `compute_phi_action visit_supply m (cfg_analyze fn) (load_analyze ctx original)
+    key lbl inst = SOME (pa,visit_supply')` by metis_tac[] >>
+  drule_all le_occ_prefix_phi_selected >> strip_tac >>
+  `MEM prev fn.fn_blocks` by metis_tac[lookup_block_MEM] >>
+  `?pb. lookup_block prev.bb_label original.fn_blocks = SOME pb` by
+    metis_tac[le_round_current_label_lookup] >>
+  `MEM pb original.fn_blocks /\ pb.bb_label = prev.bb_label` by
+    metis_tac[lookup_block_MEM, lookup_block_label] >>
+  `def_available_at original pb NONE v` by
+    (irule le_static_boundary_singleton_available >> simp[] >> metis_tac[]) >>
+  `def_available_at fn prev NONE v` by
+    (first_x_assum drule_all >> strip_tac >>
+     `lookup_block pb'.bb_label fn.fn_blocks = SOME pb'` by
+       (irule MEM_lookup_block >> fs[wf_function_def, venomInstTheory.fn_labels_def]) >>
+     `prev.bb_label = t.vs_current_bb` by metis_tac[lookup_block_label] >>
+     metis_tac[optionTheory.SOME_11]) >>
+  drule_all le_occ_prefix_boundary_operand_defined >> strip_tac >>
+  qexistsl [`prev.bb_label`, `pairs`, `v`, `w`] >> simp[] >> metis_tac[]
 QED
 
 Theorem le_frozen_predecessor_phi_value:
