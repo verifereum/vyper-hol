@@ -15,7 +15,7 @@ Theorem ld_load_normal_data_backward:
   ~in_revert_forward fn s /\ dload_offset_ok CS fn inst s /\
   (!v. off = Var v ==> v IN U) /\
   a.inst_opcode = ALLOCA /\ a.inst_operands = [Lit 32w] /\ a.inst_outputs = [av] /\
-  b.inst_opcode = ADD /\ b.inst_operands = [off;Label "code_end"] /\ b.inst_outputs = [bv] /\
+  b.inst_opcode = ADD /\ b.inst_operands = [Label "code_end";off] /\ b.inst_outputs = [bv] /\
   c.inst_opcode = CODECOPY /\ c.inst_operands = [Var av;Var bv;Lit 32w] /\ c.inst_outputs = [] /\
   d.inst_opcode = MLOAD /\ d.inst_operands = [Var av] /\ d.inst_outputs = [out] /\
   av <> bv /\ av NOTIN U /\ bv NOTIN U /\ av NOTIN V /\ bv NOTIN V /\
