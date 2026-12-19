@@ -1,191 +1,180 @@
 Theory loadElimRoundReachableSSA
 Ancestors
   loadElimStaticPointClosure loadElimStaticPhiClosure loadElimRoundUniqueness
+  loadElimRoundStructure
   loadElimStaticAvailability loadElimStaticPhiPlacement loadElimReachableSSA
-  loadElimTargetWrites loadElimOriginHelpers loadElimDefs loadElimPrependIndex passTransform
-  analysisSimDefs passSimulationDefs passSimulationProps passSharedDefs venomWf venomInst
-  venomExecSemantics venomExecProofs indexedLists list rich_list finite_map
-  loadElimActionSelection loadElimPhiCapture cfgAnalysisProps
+  loadElimTargetWrites loadElimOriginHelpers loadElimDefs loadElimKeyShapeInvariant
+  passSharedDefs venomWf venomInst venomExecSemantics venomExecProofs
+  codegenReadyCompute list rich_list finite_map pred_set
 
-Theorem le_prepend_member_cases:
-  MEM j (analysis_block_transform_prepend NONE result (load_phi_prepend actions)
-    (\ll i. [load_elim_inst ctx actions ll i]) bb).bb_instructions ==>
-  MEM j (phis_for_block actions bb.bb_label) \/
-  ?n. n < LENGTH bb.bb_instructions /\
-    j = load_elim_inst ctx actions (df_at NONE result bb.bb_label n)
-      (EL n bb.bb_instructions)
+Triviality le_round_unchanged_ordinary_available:
+  wf_function fn /\ fn_inst_wf fn /\ le_reachable_ssa fn /\ le_configured_context ctx /\
+  lookup_block lbl fn.fn_blocks = SOME bb /\ fn_reachable fn lbl /\
+  lookup_block lbl (FST (load_elim_one su ctx g result original fn)).fn_blocks = SOME tb /\
+  n < LENGTH bb.bb_instructions /\ (EL n bb.bb_instructions).inst_opcode <> PHI /\
+  MEM (Var v) (EL n bb.bb_instructions).inst_operands ==>
+  def_available_at (FST (load_elim_one su ctx g result original fn)) tb
+    (SOME (EL (LENGTH tb.bb_instructions - LENGTH bb.bb_instructions + n)
+      tb.bb_instructions)) v
 Proof
-  simp[analysis_block_transform_prepend_def, load_phi_prepend_def,
-    flat_mapi_singleton, MEM_APPEND] >> strip_tac >> simp[] >>
-  `MEM j (MAPi (\n i. load_elim_inst ctx actions
-      (df_at NONE result bb.bb_label n) i) bb.bb_instructions)` by
-    metis_tac[TAKE_DROP, MEM_APPEND] >>
-  gvs[MEM_MAPi] >> metis_tac[]
-QED
-
-Theorem le_non_phi_prefix_bound[local]:
-  !xs n. n < LENGTH xs /\ (EL n xs).inst_opcode <> PHI ==>
-    phi_prefix_length xs <= n
-Proof
-  Induct >> simp[phi_prefix_length_def] >>
-  Cases_on `n` >> simp[phi_prefix_length_def] >>
-  rpt strip_tac >> Cases_on `h.inst_opcode = PHI` >> gvs[]
-QED
-
-Theorem le_action_lookup_join_dominates:
-  wf_function fn /\ MEM bb fn.fn_blocks /\ n < LENGTH bb.bb_instructions /\
-  phi_action_lookup (collect_phi_actions (fn_max_inst_id fn) ctx
-    (cfg_analyze fn) (load_analyze ctx fn) fn)
-    (EL n bb.bb_instructions).inst_id = SOME out ==>
-  ?pa. MEM pa (collect_phi_actions (fn_max_inst_id fn) ctx
-    (cfg_analyze fn) (load_analyze ctx fn) fn) /\
-    pa.pa_phi_out = out /\ fn_dominates fn pa.pa_join_lbl bb.bb_label
-Proof
-  strip_tac >> drule_at (Pat `phi_action_lookup _ _ = _`)
-    le_collected_action_at_position >>
-  disch_then (qspecl_then [`n`, `bb`] mp_tac) >> simp[] >> strip_tac >>
-  drule le_compute_phi_action_certificate >> strip_tac >>
-  `lookup_block bb.bb_label fn.fn_blocks = SOME bb` by
-    (irule MEM_lookup_block >> gvs[wf_function_def, fn_labels_def]) >>
-  `n <= LENGTH bb.bb_instructions` by simp[] >>
-  `1 < LENGTH vs` by fs[arithmeticTheory.GREATER_DEF] >>
-  drule_all le_static_multivalue_join_dominates >> strip_tac >>
-  metis_tac[]
+  strip_tac >>
+  `MEM bb fn.fn_blocks /\ bb.bb_label = lbl` by metis_tac[lookup_block_MEM, lookup_block_label] >>
+  irule le_round_point_available >> simp[] >>
+  irule le_reachable_ssa_ordinary_available >> simp[EL_MEM]
 QED
 
 Theorem le_round_mapped_ordinary_available:
+  wf_function original /\ fn_inst_wf original /\ le_reachable_ssa original /\
   wf_function fn /\ fn_inst_wf fn /\ le_reachable_ssa fn /\
-  le_configured_context ctx /\ MEM bb fn.fn_blocks /\
-  fn_reachable fn bb.bb_label /\ n < LENGTH bb.bb_instructions /\
-  (EL n bb.bb_instructions).inst_opcode <> PHI /\
-  MEM (Var v) (load_elim_inst ctx
-    (collect_phi_actions (fn_max_inst_id fn) ctx (cfg_analyze fn)
-      (load_analyze ctx fn) fn)
-    (df_at NONE (load_analyze ctx fn) bb.bb_label n)
-    (EL n bb.bb_instructions)).inst_operands ==>
-  def_available_at (load_elim_one ctx (cfg_analyze fn) fn)
-    (analysis_block_transform_prepend NONE (load_analyze ctx fn)
-      (load_phi_prepend (collect_phi_actions (fn_max_inst_id fn) ctx
-        (cfg_analyze fn) (load_analyze ctx fn) fn))
-      (\ll i. [load_elim_inst ctx (collect_phi_actions (fn_max_inst_id fn) ctx
-        (cfg_analyze fn) (load_analyze ctx fn) fn) ll i]) bb)
-    (SOME (load_elim_inst ctx (collect_phi_actions (fn_max_inst_id fn) ctx
-      (cfg_analyze fn) (load_analyze ctx fn) fn)
-      (df_at NONE (load_analyze ctx fn) bb.bb_label n)
-      (EL n bb.bb_instructions))) v
+  le_configured_context snapshot /\ le_configured_context ctx /\
+  cfg_analyze fn = cfg_analyze original /\ fn_labels fn = fn_labels original /\
+  (!b ob. MEM b fn.fn_blocks /\ lookup_block b.bb_label original.fn_blocks = SOME ob ==>
+    LENGTH ob.bb_instructions <= LENGTH b.bb_instructions) /\
+  lookup_block lbl original.fn_blocks = SOME orig /\
+  lookup_block lbl fn.fn_blocks = SOME bb /\ fn_reachable fn lbl /\
+  out = FST (load_elim_one su ctx (cfg_analyze original)
+    (load_analyze snapshot original) original fn) /\
+  lookup_block lbl out.fn_blocks = SOME tb /\
+  actions = FST (collect_phi_actions su (MAX (fn_max_inst_id fn) (PRE su.irs_next_inst))
+    ctx (cfg_analyze original) (load_analyze snapshot original) original fn) /\
+  k < LENGTH orig.bb_instructions /\
+  n = LENGTH bb.bb_instructions - LENGTH orig.bb_instructions + k /\
+  (!w. def_available_at original orig (SOME (EL k orig.bb_instructions)) w ==>
+    def_available_at fn bb (SOME (EL n bb.bb_instructions)) w) /\
+  set selected SUBSET set actions /\
+  j = load_elim_inst (ctx with lctx_dfg := graph) selected
+    (df_at NONE (load_analyze snapshot original) lbl k) (EL n bb.bb_instructions) /\
+  j.inst_opcode <> PHI /\ MEM (Var v) j.inst_operands ==>
+  def_available_at out tb
+    (SOME (EL (LENGTH tb.bb_instructions - LENGTH bb.bb_instructions + n)
+      tb.bb_instructions)) v
 Proof
   strip_tac >>
-  `phi_prefix_length bb.bb_instructions <= n` by
-    metis_tac[le_non_phi_prefix_bound] >>
-  qabbrev_tac `actions = collect_phi_actions (fn_max_inst_id fn) ctx
-    (cfg_analyze fn) (load_analyze ctx fn) fn` >>
+  qpat_x_assum `out = FST _` SUBST_ALL_TAC >>
+  `MEM bb fn.fn_blocks /\ MEM orig original.fn_blocks /\
+   bb.bb_label = lbl /\ orig.bb_label = lbl` by metis_tac[lookup_block_MEM, lookup_block_label] >>
+  `LENGTH orig.bb_instructions <= LENGTH bb.bb_instructions` by metis_tac[] >>
+  `n < LENGTH bb.bb_instructions` by decide_tac >>
   qabbrev_tac `i = EL n bb.bb_instructions` >>
-  qabbrev_tac `ll = df_at NONE (load_analyze ctx fn) bb.bb_label n` >>
-  Cases_on `load_elim_inst ctx actions ll i = i`
-  >- (simp[NoAsms, Abbr `actions`, Abbr `ll`, Abbr `i`] >>
-      irule le_round_point_available >> simp[] >>
-      irule le_reachable_ssa_ordinary_available >> gvs[EL_MEM]) >>
-  drule_at (Pat `transformed <> inst`) load_elim_inst_changed >>
-  disch_then (qspecl_then [`ll`, `ctx`, `actions`] mp_tac) >> simp[] >> strip_tac
-  >- (gvs[mk_assign_inst_def] >>
-      `def_available_at fn bb (SOME i) v` by
-        (simp[Abbr `i`] >> irule le_static_singleton_point_available >>
-         simp[] >> metis_tac[]) >>
-      fs[Abbr `actions`, Abbr `ll`, Abbr `i`] >>
-      drule_all le_round_point_available >> simp[]) 
-  >- (gvs[mk_assign_inst_def] >>
-      `?pa. MEM pa actions /\ pa.pa_phi_out = phi_out /\
-        fn_dominates fn pa.pa_join_lbl bb.bb_label` by
-        (simp[Abbr `actions`] >> irule le_action_lookup_join_dominates >>
-         simp[Abbr `i`] >> metis_tac[]) >>
-      `fn_reachable fn pa.pa_join_lbl` by
-        metis_tac[fn_dominates_dom_reachable] >>
-      `?jb. lookup_block pa.pa_join_lbl fn.fn_blocks = SOME jb` by
-        (qpat_x_assum `fn_reachable fn pa.pa_join_lbl` mp_tac >>
-         pure_rewrite_tac[fn_reachable_def] >> strip_tac >>
-         qpat_x_assum `RTC _ _ pa.pa_join_lbl` mp_tac >>
-         once_rewrite_tac[relationTheory.RTC_CASES2] >> strip_tac
-         >- (gvs[fn_entry_label_def, entry_block_def] >>
-             Cases_on `fn.fn_blocks` >> gvs[] >>
-             rename1 `hd :: tl` >> qexists `hd` >>
-             irule MEM_lookup_block >> gvs[wf_function_def, fn_labels_def]) >>
-         fs[fn_cfg_edge_def, wf_function_def] >>
-         `MEM pa.pa_join_lbl (fn_labels fn)` by metis_tac[fn_succs_closed_def] >>
-         gvs[fn_labels_def, MEM_MAP] >> metis_tac[MEM_lookup_block]) >>
-      `MEM jb fn.fn_blocks /\ jb.bb_label = pa.pa_join_lbl` by
-        metis_tac[lookup_block_MEM, lookup_block_label] >>
-      `?phi. MEM phi (phis_for_block actions jb.bb_label) /\
-        MEM phi_out phi.inst_outputs` by
+  qabbrev_tac `visit = ctx with lctx_dfg := graph` >>
+  qabbrev_tac `ll = df_at NONE (load_analyze snapshot original) lbl k` >>
+  Cases_on `j = i`
+  >- (irule le_round_unchanged_ordinary_available >> fs[Abbr `i`] >> metis_tac[]) >>
+  `load_elim_inst visit selected ll i = j` by metis_tac[] >>
+  drule_all load_elim_inst_changed >> strip_tac
+  >- (rename1 `j = mk_assign_inst i copied` >>
+      `copied = Var v` by fs[mk_assign_inst_def] >>
+      `fn_reachable original lbl` by metis_tac[fn_reachable_cfg_analyze] >>
+      `def_available_at original orig (SOME (EL k orig.bb_instructions)) v` by
+        (irule le_static_singleton_point_available >> simp[] >>
+         fs[Abbr `ll`] >> metis_tac[]) >>
+      irule le_round_point_available >> simp[] >> metis_tac[])
+  >- (`v = phi_out` by fs[mk_assign_inst_def] >>
+      `MEM i bb.bb_instructions` by simp[Abbr `i`, EL_MEM] >>
+      `?pa. MEM pa actions /\ pa.pa_phi_out = v /\
+        fn_dominates fn pa.pa_join_lbl lbl` by
+        metis_tac[le_selected_phi_join_dominates] >>
+      `?phi. MEM phi (phis_for_block actions pa.pa_join_lbl) /\ MEM v phi.inst_outputs` by
         (simp[phis_for_block_def, MEM_MAP, MEM_FILTER] >>
          qexists `<|inst_id := pa.pa_phi_id; inst_opcode := PHI;
            inst_operands := pa.pa_phi_ops; inst_outputs := [pa.pa_phi_out]|>` >>
          simp[] >> metis_tac[]) >>
-      fs[Abbr `actions`, Abbr `ll`, Abbr `i`] >>
-      metis_tac[le_round_generated_output_available]) >>
-  gvs[mk_nop_inst_def]
+      irule le_round_generated_output_available >> simp[] >> metis_tac[]) >>
+  fs[mk_nop_inst_def]
 QED
 
 Theorem le_round_preserves_reachable_ssa:
+  wf_function original /\ fn_inst_wf original /\ le_reachable_ssa original /\
   wf_function fn /\ fn_inst_wf fn /\ le_reachable_ssa fn /\
-  le_configured_context ctx /\ ctx.lctx_dfg = dfg_build_function fn /\
-  (!pa i.
-    MEM pa (collect_phi_actions (fn_max_inst_id fn) ctx
-      (cfg_analyze fn) (load_analyze ctx fn) fn) /\
+  le_configured_context snapshot /\ le_configured_context ctx /\
+  cfg_analyze fn = cfg_analyze original /\ fn_labels fn = fn_labels original /\
+  (!b ob. MEM b fn.fn_blocks /\ lookup_block b.bb_label original.fn_blocks = SOME ob ==>
+    LENGTH ob.bb_instructions <= LENGTH b.bb_instructions) /\
+  (!lbl orig bb n v.
+    lookup_block lbl original.fn_blocks = SOME orig /\
+    lookup_block lbl fn.fn_blocks = SOME bb /\
+    n < LENGTH orig.bb_instructions /\
+    def_available_at original orig (SOME (EL n orig.bb_instructions)) v ==>
+    def_available_at fn bb (SOME (EL (LENGTH bb.bb_instructions -
+      LENGTH orig.bb_instructions + n) bb.bb_instructions)) v) /\
+  (!pb v. MEM pb original.fn_blocks /\ def_available_at original pb NONE v ==>
+    ?pb'. MEM pb' fn.fn_blocks /\ pb'.bb_label = pb.bb_label /\
+      def_available_at fn pb' NONE v) /\
+  (!pa i. MEM pa (FST (collect_phi_actions su
+    (MAX (fn_max_inst_id fn) (PRE su.irs_next_inst))
+      ctx (cfg_analyze original) (load_analyze snapshot original) original fn)) /\
     MEM i (fn_insts fn) ==> ~MEM pa.pa_phi_out i.inst_outputs) ==>
-  le_reachable_ssa (load_elim_one ctx (cfg_analyze fn) fn)
+  le_reachable_ssa (FST (load_elim_one su ctx (cfg_analyze original)
+    (load_analyze snapshot original) original fn))
 Proof
   strip_tac >>
-  qabbrev_tac `actions = collect_phi_actions (fn_max_inst_id fn) ctx
-    (cfg_analyze fn) (load_analyze ctx fn) fn` >>
-  qabbrev_tac `tr = analysis_block_transform_prepend NONE (load_analyze ctx fn)
-    (load_phi_prepend actions) (\ll i. [load_elim_inst ctx actions ll i])` >>
-  `!b. (tr b).bb_label = b.bb_label` by
-    simp[Abbr `tr`, analysis_block_transform_prepend_def] >>
-  `(load_elim_one ctx (cfg_analyze fn) fn).fn_blocks = MAP tr fn.fn_blocks` by
-    simp[load_elim_one_def, analysis_function_transform_prepend_def,
-      function_map_transform_def, Abbr `actions`, Abbr `tr`] >>
+  qabbrev_tac `result = load_analyze snapshot original` >>
+  qabbrev_tac `out = FST (load_elim_one su ctx (cfg_analyze original) result original fn)` >>
+  qabbrev_tac `actions = FST (collect_phi_actions su (MAX (fn_max_inst_id fn) (PRE su.irs_next_inst))
+    ctx (cfg_analyze original) result original fn)` >>
   simp[le_reachable_ssa_def] >> conj_tac
-  >- (irule le_round_preserves_ssa_form >>
+  >- (simp[Abbr `out`] >> irule le_round_preserves_ssa_form >>
       metis_tac[le_reachable_ssa_unique]) >>
+  `wf_function out` by metis_tac[le_round_preserves_wf_function] >>
+  `!tb. MEM tb out.fn_blocks ==> ?bb orig.
+    lookup_block tb.bb_label out.fn_blocks = SOME tb /\
+    lookup_block tb.bb_label fn.fn_blocks = SOME bb /\
+    lookup_block tb.bb_label original.fn_blocks = SOME orig /\ bb.bb_label = tb.bb_label` by
+    (rpt strip_tac >>
+     `MEM tb.bb_label (fn_labels fn)` by
+       (qpat_assum `Abbrev (out = _)` (assume_tac o REWRITE_RULE [markerTheory.Abbrev_def]) >>
+        metis_tac[le_round_labels, fn_labels_def, MEM_MAP]) >>
+     `?bb. MEM bb fn.fn_blocks /\ bb.bb_label = tb.bb_label` by
+       (fs[fn_labels_def, MEM_MAP] >> metis_tac[]) >>
+     `?orig. lookup_block bb.bb_label original.fn_blocks = SOME orig` by
+       metis_tac[le_round_current_label_lookup] >>
+     qexistsl [`bb`, `orig`] >> gvs[] >>
+     metis_tac[MEM_lookup_block, wf_function_def, fn_labels_def]) >>
+  `!tb j. MEM tb out.fn_blocks /\ MEM j tb.bb_instructions ==>
+    MEM j (phis_for_block actions tb.bb_label) \/
+    ?bb orig n.
+      lookup_block tb.bb_label out.fn_blocks = SOME tb /\
+      lookup_block tb.bb_label fn.fn_blocks = SOME bb /\
+      lookup_block tb.bb_label original.fn_blocks = SOME orig /\
+      bb.bb_label = tb.bb_label /\
+      n < LENGTH bb.bb_instructions /\
+      j = EL (LENGTH tb.bb_instructions - LENGTH bb.bb_instructions + n) tb.bb_instructions /\
+      (j = EL n bb.bb_instructions \/
+       ?k graph selected. n = LENGTH bb.bb_instructions - LENGTH orig.bb_instructions + k /\
+         k < LENGTH orig.bb_instructions /\ set selected SUBSET set actions /\
+         j = load_elim_inst (ctx with lctx_dfg := graph) selected
+                (df_at NONE result tb.bb_label k) (EL n bb.bb_instructions))` by
+    (rpt strip_tac >> first_x_assum drule >> strip_tac >>
+     mp_tac (Q.INST [`lbl` |-> `tb.bb_label`, `g` |-> `cfg_analyze original`]
+       le_round_member_coordinates) >>
+     impl_tac >- metis_tac[] >> strip_tac >> metis_tac[]) >>
   conj_tac
-  >- (rpt strip_tac >> gvs[MEM_MAP] >>
-      rename1 `MEM b fn.fn_blocks` >>
-      `MEM inst (phis_for_block actions b.bb_label) \/
-       ?n. n < LENGTH b.bb_instructions /\
-        inst = load_elim_inst ctx actions
-          (df_at NONE (load_analyze ctx fn) b.bb_label n)
-          (EL n b.bb_instructions)` by
-        (irule le_prepend_member_cases >> gvs[Abbr `tr`])
+  >- (rpt strip_tac >> first_x_assum drule_all >> strip_tac
       >- (drule phis_for_block_member >> strip_tac >> gvs[]) >>
-      gvs[] >>
-      `fn_reachable fn b.bb_label` by metis_tac[le_round_reachable] >>
-      ` (EL n b.bb_instructions).inst_opcode <> PHI` by
-        metis_tac[le_configured_phi_classification] >>
-      simp[Abbr `tr`, Abbr `actions`] >>
-      irule le_round_mapped_ordinary_available >> simp[]) >>
-  rpt gen_tac >> strip_tac >> gvs[MEM_MAP] >> rename1 `MEM b fn.fn_blocks` >>
-  `MEM inst (phis_for_block actions b.bb_label) \/
-   ?n. n < LENGTH b.bb_instructions /\
-    inst = load_elim_inst ctx actions
-      (df_at NONE (load_analyze ctx fn) b.bb_label n)
-      (EL n b.bb_instructions)` by
-    (irule le_prepend_member_cases >> gvs[Abbr `tr`])
-  >- ( `phi_edge_uses_wf (load_elim_one ctx (cfg_analyze fn) fn) (tr b) inst` by
-         (irule le_generated_phi_edge_uses_wf >> gvs[Abbr `actions`]) >>
-       fs[phi_edge_uses_wf_def] >>
-       conj_tac >- metis_tac[] >>
-       rpt strip_tac >>
-       qpat_x_assum `!pred v. MEM _ _ ==> _` drule >> strip_tac >>
-       qexists `pred_bb` >> gvs[MEM_MAP] >> metis_tac[]) >>
-  ` (EL n b.bb_instructions).inst_opcode = PHI` by
-    metis_tac[le_configured_phi_classification] >>
-  `inst = EL n b.bb_instructions` by
-    metis_tac[le_configured_phi_unchanged] >> gvs[] >>
-  `MEM (EL n b.bb_instructions) b.bb_instructions` by simp[EL_MEM] >>
-  conj_tac >- metis_tac[le_reachable_ssa_phi_shape] >>
-  conj_tac >- metis_tac[le_reachable_ssa_phi_distinct] >>
-  conj_tac >- metis_tac[le_reachable_ssa_phi_edges, le_round_cfg_edge] >>
-  rpt strip_tac >>
-  drule_all le_round_original_phi_reachable_input_available >> strip_tac >>
-  qexists `pb` >> gvs[MEM_MAP] >> metis_tac[]
+      rename1 `lookup_block tb.bb_label fn.fn_blocks = SOME live` >>
+      `fn_reachable fn tb.bb_label` by
+        (unabbrev_all_tac >> metis_tac[le_round_reachable]) >>
+      qpat_assum `inst = EL (LENGTH tb.bb_instructions - LENGTH live.bb_instructions + n)
+        tb.bb_instructions` SUBST1_TAC >>
+      unabbrev_all_tac
+      >- (irule le_round_unchanged_ordinary_available >> metis_tac[]) >>
+      irule le_round_mapped_ordinary_available >> metis_tac[]) >>
+  rpt gen_tac >> strip_tac >> rename1 `MEM inst tb.bb_instructions` >>
+  first_x_assum drule_all >> strip_tac >> unabbrev_all_tac
+  >- (`phi_edge_uses_wf (FST (load_elim_one su ctx (cfg_analyze original)
+        (load_analyze snapshot original) original fn)) tb inst` by
+        (irule le_generated_phi_edge_uses_wf >> metis_tac[]) >>
+      fs[phi_edge_uses_wf_def] >> metis_tac[]) >>
+  rename1 `lookup_block tb.bb_label fn.fn_blocks = SOME live` >>
+  `!d. le_configured_context (ctx with lctx_dfg := d)` by fs[le_configured_context_def] >>
+  `inst = EL n live.bb_instructions` by
+    metis_tac[le_configured_phi_classification, le_configured_phi_unchanged] >>
+  `MEM live fn.fn_blocks /\ MEM inst live.bb_instructions` by
+    metis_tac[lookup_block_MEM, EL_MEM] >>
+  (conj_tac >- metis_tac[le_reachable_ssa_phi_shape] >>
+   conj_tac >- metis_tac[le_reachable_ssa_phi_distinct] >>
+   conj_tac >- metis_tac[le_reachable_ssa_phi_edges, le_round_cfg_edge] >>
+   rpt strip_tac >>
+   drule_all le_round_original_phi_reachable_input_available >> strip_tac >>
+   metis_tac[])
 QED
