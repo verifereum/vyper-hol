@@ -783,40 +783,25 @@ Proof
   metis_tac[external_call_result_rel_frame]
 QED
 
-(* An ExHalt source run needs only the coarse exceptional S7 observation:
-   simulation preserves the abort shape, not necessarily the abort tag. *)
+(* Compose a source ExHalt run with an exceptional EVM frame outcome. *)
 Theorem call_at_horizon_static_abort_composition:
+  !vs ctx fuel gs am ret tx tops es' r es.
   run_call es = SOME (r,es') /\ ~frame_resource_starved es r es' /\
   external_return_type tops tx.function_name = ret /\
   external_call_result_rel
     (storage_trace_horizon
-      (source_storage_trace am tx (MAP SND (call_trace es)) gs))
-    tops ret tx (call_external (SOME (MAP SND (call_trace es))) gs am tx)
+       (source_storage_trace am tx (MAP SND (call_trace es)) gs)) tops ret tx
+    (call_external (SOME (MAP SND (call_trace es))) gs am tx)
     (run_context fuel ctx vs) /\
-  ctx_sim
-    (external_call_dead
-      (storage_trace_horizon
-        (source_storage_trace am tx (MAP SND (call_trace es)) gs))
-      tx (call_external (SOME (MAP SND (call_trace es))) gs am tx))
-    ctx ctx' vs vs' /\
+  (?exc out lgs. frame_outcome es r es' (SOME exc) out lgs) /\
   (!n. terminates (run_context n ctx vs) ==>
-    ?u. run_context n ctx vs = Abort ExHalt_abort u) /\
-  (!n a u. run_context n ctx' vs' = Abort a u ==>
-    ?r' es''. run_call es = SOME (r',es'') /\
-      (frame_resource_starved es r' es'' \/
-       ?exc out lgs. frame_outcome es r' es'' (SOME exc) out lgs)) ==>
+       ?u. run_context n ctx vs = Abort ExHalt_abort u) ==>
   call_result_rel_at gs tops am tx es r es'
 Proof
   rpt strip_tac >>
   drule external_call_result_rel_terminates >> strip_tac >>
   qpat_x_assum `!n. terminates _ ==> _` (qspec_then `fuel` mp_tac) >>
   simp[] >> strip_tac >>
-  qpat_x_assum `ctx_sim _ _ _ _ _` mp_tac >>
-  simp[ctx_sim_def] >> disch_then drule >> strip_tac >>
-  `?a u'. run_context fuel' ctx' vs' = Abort a u'` by
-    (Cases_on `run_context fuel' ctx' vs'` >> gvs[dead_result_rel_def]) >>
-  qpat_x_assum `!n a u. _` (qspecl_then [`fuel'`, `a`, `u'`] mp_tac) >>
-  simp[] >> strip_tac >> gvs[] >>
   qmatch_asmsub_abbrev_tac `external_call_result_rel _ _ _ _ src _` >>
   PairCases_on `src` >> gvs[call_result_rel_at_def] >>
   Cases_on `src0` >> gvs[external_call_result_rel_def] >>
@@ -1076,7 +1061,7 @@ Theorem vyper_call_correct_at_marks_own:
        mem_inv (\ctx fn inst s. inst_dload_in_section inst s /\
          s.vs_code = vs.vs_code /\ s.vs_data_section = vs.vs_data_section)
          unit.cu_context vs ==>
-       ctx_sim
+       (ctx_sim
          (cx_dead H (initial_evaluation_context am.sources am.layouts txp NONE))
          unit.cu_context out.po_unit.cu_context vs
          vs0 /\
@@ -1095,7 +1080,10 @@ Theorem vyper_call_correct_at_marks_own:
                      lowered_mem_ok eom (w2n s.vs_initial_fmp) ctx fn inst s)
              out.po_unit.cu_context vs0) /\
          !fuel. terminates (run_context fuel unit.cu_context vs) ==>
-                ?u. run_context fuel unit.cu_context vs = Abort ExHalt_abort u))) /\
+                ?u. run_context fuel unit.cu_context vs = Abort ExHalt_abort u))) \/
+      ((!fuel. terminates (run_context fuel unit.cu_context vs) ==>
+          ?u. run_context fuel unit.cu_context vs = Abort ExHalt_abort u) /\
+        ?r' es''. run_call es = SOME (r',es'') /\ ?exc rdata lgs. frame_outcome es r' es'' (SOME exc) rdata lgs)) /\
     source_unit_execution_correct_at marks tops ret am txp unit vs
     ==>
     ?r es'.
@@ -1190,7 +1178,11 @@ Proof
        (disch_tac >> first_assum ACCEPT_TAC >> NO_TAC),
        (qexistsl_tac [`am`, `rpolicy`, `tops`, `txp`] >> simp[] >> NO_TAC)]) >>
   Q.SUBGOAL_THEN
-  `ctx_sim D unit.cu_context out.po_unit.cu_context vs vs0 /\
+  `(ctx_sim D unit.cu_context out.po_unit.cu_context vs vs0 /\
+   (!fuel fuel' post tpost.
+      run_context fuel unit.cu_context vs = Abort Revert_abort post /\
+      run_context fuel' out.po_unit.cu_context vs0 = Abort Revert_abort tpost ==>
+      tpost.vs_returndata = post.vs_returndata) /\
    (fin = asm_opt_finalizer ==>
       code_end_offset_ok (\ctx fn inst s. raw_reachable vs0 ctx fn inst s /\
                           ~in_static_abort_prefix fn s) out.po_unit.cu_context) /\
@@ -1202,13 +1194,29 @@ Proof
                  lowered_mem_fact eom ctx fn inst s)
          out.po_unit.cu_context vs0) /\
      !n. terminates (run_context n unit.cu_context vs) ==>
-       ?u. run_context n unit.cu_context vs = Abort ExHalt_abort u))`
-    (CONJUNCTS_THEN2 assume_tac (CONJUNCTS_THEN2 assume_tac assume_tac))
+       ?u. run_context n unit.cu_context vs = Abort ExHalt_abort u))) \/
+   ((!n. terminates (run_context n unit.cu_context vs) ==>
+      ?u. run_context n unit.cu_context vs = Abort ExHalt_abort u) /\
+    ?r' es''. run_call es = SOME (r',es'') /\
+             ?exc rdata lgs. frame_outcome es r' es'' (SOME exc) rdata lgs)`
+    (DISJ_CASES_THEN (map_every assume_tac o CONJUNCTS) o
+      ONCE_REWRITE_RULE [DISJ_COMM])
   >-
     (fs[Abbr `D`] >>
      qpat_x_assum `!H. _ ==> _` (qspec_then `storage_trace_horizon obs` mp_tac) >>
      impl_tac >- (gvs[] >> metis_tac[]) >>
-     simp[lowered_mem_fact_def]) >>
+     disch_then (DISJ_CASES_THEN2
+       (fn th =>
+          disj1_tac >> assume_tac th >> gvs[lowered_mem_fact_def] >>
+          first_assum ACCEPT_TAC)
+       (fn th => disj2_tac >> ACCEPT_TAC th)))
+  >- (qpat_x_assum `?r' es''. run_call es = SOME (r',es'') /\ _`
+        strip_assume_tac >>
+      mp_tac (Q.INST
+        [`ctx` |-> `unit.cu_context`, `tx` |-> `txp`,
+         `gs` |-> `gas_explicit marks vs.vs_gas_readings ++ tail`]
+        (SPEC_ALL call_at_horizon_static_abort_composition)) >>
+      impl_tac >- (gvs[] >> metis_tac[]) >> gvs[]) >>
   `vs0.vs_initial_fmp = n2w cplan.cp_initial_fmp` by
     fs[opt_entry_state_own_def, entry_venom_state_def] >>
   qspec_then `tops` mp_tac
@@ -1278,11 +1286,25 @@ Proof
                   (strip_assume_tac o UNDISCH) >>
                 simp[] >> first_assum ACCEPT_TAC]) >>
      disch_then ACCEPT_TAC) >>
+  `?exc out lgs. frame_outcome es r es' (SOME exc) out lgs` by
+    (qpat_assum `!n. terminates (run_context n unit.cu_context vs) ==> _`
+       (qspec_then `fuel` mp_tac) >>
+     impl_tac >- first_assum ACCEPT_TAC >> strip_tac >>
+     qpat_assum `ctx_sim D unit.cu_context out.po_unit.cu_context vs vs0`
+       (mp_tac o Q.SPEC `fuel` o PURE_REWRITE_RULE [ctx_sim_def]) >>
+     impl_tac >- first_assum ACCEPT_TAC >>
+     disch_then (qx_choose_then `frame_fuel` assume_tac) >>
+     Q.SUBGOAL_THEN `?a u. run_context frame_fuel out.po_unit.cu_context vs0 = Abort a u`
+       (qx_choosel_then [`abort_tag`, `abort_state`] assume_tac)
+     >- (Cases_on `run_context frame_fuel out.po_unit.cu_context vs0` >>
+         gvs[dead_result_rel_def]) >>
+     qpat_assum `!n a u. run_context n out.po_unit.cu_context vs0 = Abort a u ==> _`
+       (qspecl_then [`frame_fuel`, `abort_tag`, `abort_state`] mp_tac) >>
+     simp[] >> strip_tac >> gvs[]) >>
   mp_tac (Q.INST
-    [`ctx` |-> `unit.cu_context`, `ctx'` |-> `out.po_unit.cu_context`,
-     `vs'` |-> `vs0`, `tx` |-> `txp`,
+    [`ctx` |-> `unit.cu_context`, `tx` |-> `txp`,
      `gs` |-> `gas_explicit marks vs.vs_gas_readings ++ tail`]
-    call_at_horizon_static_abort_composition) >>
+    (SPEC_ALL call_at_horizon_static_abort_composition)) >>
   impl_tac
   >- (gvs[Abbr `D`, cx_dead_def, external_call_dead_def,
           initial_evaluation_context_def] >> metis_tac[]) >> gvs[]
@@ -1588,7 +1610,7 @@ Theorem call_pipeline_gas_link:
               mem_inv (\ctx fn inst s. inst_dload_in_section inst s /\
                 s.vs_code = vs.vs_code /\ s.vs_data_section = vs.vs_data_section)
                 unit.cu_context vs ==>
-              ctx_sim
+              (ctx_sim
                 (cx_dead H (initial_evaluation_context am.sources am.layouts txp NONE))
                 unit.cu_context out.po_unit.cu_context vs
                 vs0 /\
@@ -1607,7 +1629,10 @@ Theorem call_pipeline_gas_link:
                             lowered_mem_ok eom (w2n s.vs_initial_fmp) ctx fn inst s)
                     out.po_unit.cu_context vs0) /\
                 !fuel. terminates (run_context fuel unit.cu_context vs) ==>
-                       ?u. run_context fuel unit.cu_context vs = Abort ExHalt_abort u))) /\
+                       ?u. run_context fuel unit.cu_context vs = Abort ExHalt_abort u))) \/
+             ((!fuel. terminates (run_context fuel unit.cu_context vs) ==>
+                 ?u. run_context fuel unit.cu_context vs = Abort ExHalt_abort u) /\
+               ?exc rdata lgs. frame_outcome es r es' (SOME exc) rdata lgs)) /\
            source_unit_execution_correct_at marks tops ret am txp unit vs)
 Proof
   rpt gen_tac >> strip_tac >>
@@ -1704,7 +1729,7 @@ Proof
   qpat_assum `raw_variant fmp vs vs0` (fn raw_variant_thm =>
     qpat_assum `source_unit_execution_correct_at marks _ _ _ _ unit vs` (fn cert =>
       rewrite_tac [raw_variant_thm, cert])) >>
-  qx_gen_tac `H` >> strip_tac >>
+  qx_gen_tac `H` >> strip_tac >> disj1_tac >>
   drule_all call_focus_callback_inputs >> strip_tac >>
   qpat_x_assum `!D. (?fr. terminates _) /\ _ ==> _`
     (qspec_then `cx_dead H (initial_evaluation_context am.sources am.layouts txp NONE)` mp_tac) >>
@@ -1770,7 +1795,7 @@ Theorem vyper_call_correct_from_gas_link:
                mem_inv (\ctx fn inst s. inst_dload_in_section inst s /\
                  s.vs_code = vs.vs_code /\ s.vs_data_section = vs.vs_data_section)
                  unit.cu_context vs ==>
-               ctx_sim
+               (ctx_sim
                  (cx_dead H (initial_evaluation_context am.sources am.layouts txp NONE))
                  unit.cu_context out.po_unit.cu_context vs
                  vs0 /\
@@ -1789,7 +1814,10 @@ Theorem vyper_call_correct_from_gas_link:
                              lowered_mem_ok eom (w2n s.vs_initial_fmp) ctx fn inst s)
                      out.po_unit.cu_context vs0) /\
                  !fuel. terminates (run_context fuel unit.cu_context vs) ==>
-                        ?u. run_context fuel unit.cu_context vs = Abort ExHalt_abort u))) /\
+                        ?u. run_context fuel unit.cu_context vs = Abort ExHalt_abort u))) \/
+              ((!fuel. terminates (run_context fuel unit.cu_context vs) ==>
+                  ?u. run_context fuel unit.cu_context vs = Abort ExHalt_abort u) /\
+                ?exc rdata lgs. frame_outcome es r es' (SOME exc) rdata lgs)) /\
             source_unit_execution_correct_at marks tops ret am txp unit vs))
     ==>
     frame_resource_starved es r es' \/

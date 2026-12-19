@@ -2006,12 +2006,9 @@ Triviality window_full_create_terminal:
        (window_budget bb s p) ss)
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
-  mp_tac (INST [
-    ``M:ir_function -> instruction -> venom_state -> bool`` |->
-      ``\fn i s. window_pin (window_pred cpl) j RQ SZ0 rq0 RD0 fn i s``,
-    ``fuel:num`` |-> ``0:num``,
-    ``C:venom_context`` |-> ``unit.cu_context``]
-    (INST_TYPE [alpha |-> ``:ir_function``] window_create_full_abort)) >>
+  mp_tac (Q.INST [
+    `M` |-> `\fn i s. window_pin (window_pred cpl) j RQ SZ0 rq0 RD0 fn i s`,
+    `fuel` |-> `0`, `C` |-> `unit.cu_context`] window_create_full_abort) >>
   BETA_TAC >> impl_tac >- gvs[] >>
   disch_then (CONJUNCTS_THEN2 assume_tac
     (CONJUNCTS_THEN2 assume_tac (qx_choose_then `post` assume_tac))) >>
@@ -2213,7 +2210,7 @@ Resume window_active_general[ordinary]:
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
   `m = LENGTH s'.vs_outcomes` by decide_tac >>
   mp_tac (Q.INST [`s'` |-> `s'`, `t` |-> `t`, `ts` |-> `ts`]
-    (INST_TYPE [alpha |-> ``:ir_function``] window_size_walk_advance)) >>
+    window_size_walk_advance) >>
   impl_tac >- (BETA_TAC >> fs[]) >>
   disch_then (CONJUNCTS_THEN2 assume_tac
     (qx_choose_then `t'` (map_every assume_tac o CONJUNCTS))) >>
@@ -2295,7 +2292,7 @@ Resume window_active_general[gas]:
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
   `~MEM inst.inst_opcode [ASSERT; ASSERT_UNREACHABLE]` by simp[] >>
   mp_tac (Q.INST [`s'` |-> `next`, `t` |-> `t`, `ts` |-> `ts`]
-    (INST_TYPE [alpha |-> ``:ir_function``] window_size_walk_advance)) >>
+    window_size_walk_advance) >>
   impl_tac >- (BETA_TAC >> fs[MEM]) >>
   disch_then (CONJUNCTS_THEN2 assume_tac
     (qx_choose_then `t'` (map_every assume_tac o CONJUNCTS))) >>
@@ -2329,7 +2326,7 @@ Resume window_active_general[read]:
     (map_every assume_tac o CONJUNCTS)) >>
   drule_all (Q.INST [
     `M` |-> `\fn inst s. window_pin (window_pred cpl) j RQ SZ0 rq0 RD0 fn inst s`]
-    (INST_TYPE [alpha |-> ``:ir_function``] window_read_walk)) >>
+    window_read_walk) >>
   disch_then (assume_tac o BETA_RULE) >>
   `!w. ?post bs.
     sym_steps_own p env own post (own_decode_read_result off read_size w mid) = SymOK bs /\
@@ -2448,7 +2445,7 @@ Resume window_active_general[covered]:
     set inst.inst_outputs SUBSET ts)` by
     (Cases_on `?x. MEM (Var x) inst.inst_operands /\ x IN tv` >> simp[Abbr `ts`]) >>
   mp_tac (Q.INST [`s'` |-> `s'`, `t` |-> `t`, `ts` |-> `ts`]
-    (INST_TYPE [alpha |-> ``:ir_function``] window_size_walk_advance)) >>
+    window_size_walk_advance) >>
   impl_tac >- (BETA_TAC >> fs[MEM]) >>
   disch_then (CONJUNCTS_THEN2 assume_tac
     (qx_choose_then `t'` (map_every assume_tac o CONJUNCTS))) >>
@@ -2770,14 +2767,10 @@ Proof
   drule_all create_halt_run_pin >>
   disch_then (qx_choosel_then [`RQ`,`SZ0`,`rq0`,`RD0`] strip_assume_tac) >>
   fs[] >>
-  mp_tac (INST [
-    ``M:ir_function -> instruction -> venom_state -> bool`` |->
-      ``\fn i s. decode_read_at fn i s \/ source_memory_reads_disjoint cpl i s``,
-    ``s:venom_state`` |-> ``window_state n pad s0``,
-    ``fn:ir_function`` |-> ``fn0:ir_function``,
-    ``tv:string set`` |-> ``{}:string set``,
-    ``SZ:bytes32`` |-> ``SZ0:bytes32``, ``rq:call_request`` |-> ``rq0:call_request``,
-    ``RD:bytes32 list`` |-> ``RD0:bytes32 list``] window_pin_observations) >>
+  mp_tac (Q.INST [
+    `M` |-> `\fn i s. decode_read_at fn i s \/ source_memory_reads_disjoint cpl i s`,
+    `s` |-> `window_state n pad s0`, `fn` |-> `fn0`, `tv` |-> `{}`,
+    `SZ` |-> `SZ0`, `rq` |-> `rq0`, `RD` |-> `RD0`] window_pin_observations) >>
   impl_tac >- simp[venom_state_fupdcanon] >>
   simp[] >> strip_tac >>
   conj_tac >- suspend "traces" >>

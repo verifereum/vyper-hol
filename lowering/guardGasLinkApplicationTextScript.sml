@@ -369,7 +369,7 @@ Proof
   qpat_x_assum `txp = _` (fn eq => PURE_REWRITE_TAC [GSYM eq]) >>
   asm_rewrite_tac[] >>
   conj_tac
-  >- (qx_gen_tac `H` >> strip_tac >>
+  >- (qx_gen_tac `H` >> strip_tac >> disj1_tac >>
       drule_all call_focus_callback_inputs >> strip_tac >>
       qpat_assum `!D. (?fr. terminates _) /\ _ ==> _`
         (qspec_then `cx_dead H (initial_evaluation_context am.sources am.layouts txp NONE)` mp_tac) >>

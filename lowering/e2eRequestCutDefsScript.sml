@@ -394,7 +394,7 @@ Definition call_guard_gas_link_stmt_def:
                   s.vs_code = vs.vs_code /\
                   s.vs_data_section = vs.vs_data_section)
                 unit.cu_context vs ==>
-              ctx_sim
+              (ctx_sim
                 (cx_dead H' (initial_evaluation_context am.sources am.layouts (tx with code := (opt_entry_state_own prog prog' cp es).vs_code) NONE))
                 unit.cu_context out.po_unit.cu_context vs
                 (opt_entry_state_own prog prog' cp es) /\
@@ -422,7 +422,10 @@ Definition call_guard_gas_link_stmt_def:
                             lowered_mem_ok eom (w2n s.vs_initial_fmp) ctx fn inst s)
                     out.po_unit.cu_context (opt_entry_state_own prog prog' cp es)) /\
                 !fuel. terminates (run_context fuel unit.cu_context vs) ==>
-                       ?u. run_context fuel unit.cu_context vs = Abort ExHalt_abort u))) /\
+                       ?u. run_context fuel unit.cu_context vs = Abort ExHalt_abort u))) \/
+              ((!fuel. terminates (run_context fuel unit.cu_context vs) ==>
+                        ?u. run_context fuel unit.cu_context vs = Abort ExHalt_abort u) /\
+               ?exc rdata lgs. frame_outcome es r es' (SOME exc) rdata lgs)) /\
            source_unit_execution_correct_at marks tops ret am (tx with code := (opt_entry_state_own prog prog' cp es).vs_code) unit vs /\
            !tail' res am' rqs obs obs_pre rq outcome sfx H.
              call_external_trace (SOME vs.vs_outcomes)

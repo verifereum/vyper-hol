@@ -297,11 +297,11 @@ Proof
        (mp_tac o MATCH_MP (SPEC_ALL native_window_chain_requests)) >>
      simp[]) >>
   qabbrev_tac `clipped = s0 with vs_outcomes := TAKE n s0.vs_outcomes` >>
-  `create_halt_run (\(_:ir_function) _ _. T) fn0 bb j {}
+  `create_halt_run (\_ _ _. T) fn0 bb j {}
     (clipped with vs_gas_readings := clipped.vs_gas_readings ++ pad)` by
     (irule create_halt_run_mono >> simp[] >> fs[Abbr `clipped`, venom_state_fupdcanon] >>
      metis_tac[]) >>
-  `create_halt_run (\(_:ir_function) _ _. T) fn0 bb j {} clipped` by
+  `create_halt_run (\_ _ _. T) fn0 bb j {} clipped` by
     (irule create_halt_run_unpad >> conj_tac
      >- simp[Abbr `clipped`] >>
      qexists_tac `pad` >> simp[]) >>

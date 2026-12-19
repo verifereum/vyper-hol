@@ -215,7 +215,7 @@ QED
 
 Resume walk_clip_real[assert]:
   `!st. get_instruction bb st.vs_inst_idx = SOME i /\ st.vs_inst_idx <> j ==>
-     (create_halt_run (\f i st. pinned M j RQ SZ f i st) (fn:ir_function) bb j tv st <=>
+     (create_halt_run (\f i st. pinned M j RQ SZ f i st) fn bb j tv st <=>
       (!e. step_inst_base i st <> Error e) /\
       create_halt_run (\f i st. pinned M j RQ SZ f i st) fn bb j tv (next_inst st))` by
     (gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>

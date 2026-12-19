@@ -460,9 +460,9 @@ Proof
   qpat_assum `vi.vs_outcomes = _` SUBST1_TAC >>
   qpat_assum `call_external _ gs am selected = (res,am',rqs)` SUBST1_TAC >>
   qpat_x_assum `source_result_ok res` mp_tac >>
-  Cases_on `res` >- simp[NoAsms, source_exempt_mods_def] >>
+  Cases_on `res` >- simp[NoAsms, e2eModsSourceBoundaryTheory.source_exempt_mods_def] >>
   rename1 `call_external _ gs am selected = (INR exc,am',rqs)` >>
-  Cases_on `exc` >> simp[NoAsms, source_exempt_mods_def,
+  Cases_on `exc` >> simp[NoAsms, e2eModsSourceBoundaryTheory.source_exempt_mods_def,
                         sourceExemptModsTheory.unspecified_behaviour_exempt_mods_def,
                         vyperBalanceOverflowTheory.source_result_ok_def] >>
   rename1 `call_external _ gs am selected = (INR (Error err),am',rqs)` >>
@@ -736,14 +736,18 @@ Proof
           (qspec_then `n` mp_tac) >> simp[terminates_def]) >>
      qspecl_then [`D`, `0`, `rpolicy`, `runtime_unit`, `runtime_out`, `vs`, `fmp`]
        mp_tac o1StaticPipelineCorrectTheory.run_venom_pipeline_correct_static_abort >>
-     impl_tac >- (rpt conj_tac >> FIRST_ASSUM ACCEPT_TAC) >>
+     impl_tac >- asm_rewrite_tac[] >>
      disch_then (qx_choose_then `vraw` strip_assume_tac) >>
-     qpat_assum `!vi. raw_variant _ vi vs ==> _` (drule_then strip_assume_tac) >>
+     qpat_assum `!vi. raw_variant _ vi vs ==> _`
+       (qspec_then `vraw` (drule_then strip_assume_tac)) >>
      rename1 `run_context raw_fuel runtime_unit.cu_context vraw = Abort Revert_abort s0` >>
-     qpat_x_assum `_ ==> ctx_sim D _ _ vraw vs /\ ctx_abort_rq D _ _ vraw vs /\ _`
-       mp_tac >>
+     qpat_x_assum `raw_unit_memory_ok _ vraw /\ _ ==> _` mp_tac >>
      impl_tac >- (rpt conj_tac >> FIRST_ASSUM ACCEPT_TAC) >>
-     disch_then (CONJUNCTS_THEN2 assume_tac (CONJUNCTS_THEN2 (K ALL_TAC) assume_tac)) >>
+     reverse (disch_then (DISJ_CASES_THEN (CONJUNCTS_THEN2 assume_tac assume_tac)))
+     >- (qpat_x_assum `!n. terminates (run_context n runtime_unit.cu_context vraw) ==>
+           ?u. run_context n runtime_unit.cu_context vraw = Abort ExHalt_abort u`
+           (qspec_then `raw_fuel` mp_tac) >>
+         asm_simp_tac (srw_ss()) [terminates_def]) >>
      `terminates (run_context raw_fuel runtime_unit.cu_context vraw)` by simp[terminates_def] >>
      `o1_lowered_inv runtime_out.po_unit.cu_context vs` by
        (qpat_x_assum `o1_lowered_inv _ _ \/ _`
@@ -1079,9 +1083,26 @@ Resume vyper_call_correct_guarded_mods[linked_runtime_replay_result]:
   Cases_on `source_exempt_mods mods (call_external (SOME vi.vs_outcomes) gs am selected)`
   >- (mp_tac (Q.INST_TYPE [`:'a` |-> `:256`, `:'b` |-> `:256`]
         vyper_call_correct_mods_linked_runtime_replay_result_lifted) >>
-      rpt (impl_tac >- first_assum ACCEPT_TAC) >>
-      (impl_tac >- (disch_tac >> rpt conj_tac >> first_assum ACCEPT_TAC)) >>
-      rpt (impl_tac >- first_assum ACCEPT_TAC) >>
+      rpt (impl_tac >- FIRST
+        [first_assum ACCEPT_TAC,
+         qpat_assum `(_ /\ (?H leaf leaf_pg leaf_g leaf_tn finish.
+            gas_origin_ptr_focus _ _ _ _)) \/ (?res am' rqs obs. _)` mp_tac >>
+         disch_then (DISJ_CASES_THEN2 (fn h => disj1_tac >> ACCEPT_TAC h)
+           (qx_choosel_then [`res`, `am'`, `rqs`, `trace`]
+             (CONJUNCTS_THEN2 assume_tac (DISJ_CASES_THEN assume_tac)))) >>
+         disj2_tac >> qexistsl_tac [`res`, `am'`, `rqs`, `trace`] >>
+         conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+         FIRST
+           [disj1_tac >>
+            qpat_assum `~selected.is_static /\ source_exempt_mods _ _ /\ _`
+              (ACCEPT_TAC o CONJUNCT2),
+            disj2_tac >>
+            qpat_x_assum `?result. exit_result result /\ _`
+              (qx_choose_then `result` (map_every assume_tac o CONJUNCTS)) >>
+            qexists_tac `result` >> rpt (conj_tac >- first_assum ACCEPT_TAC) >>
+            rpt gen_tac >> strip_tac >>
+            first_x_assum (drule_then strip_assume_tac) >> asm_rewrite_tac[]],
+         disch_tac >> rpt conj_tac >> first_assum ACCEPT_TAC]) >>
       DISCH_THEN ACCEPT_TAC) >>
   qpat_x_assum `!D. (?fr. terminates _) /\ _ ==> _ /\ ctx_abort_rq _ _ _ _ _ /\ _` kall_tac >>
   `initial_venom_state_rel_mods mods am selected vi` by
@@ -1275,9 +1296,30 @@ Resume vyper_call_correct_guarded_mods[linked_runtime_result_static_abort]:
      >- (qpat_x_assum `prog = _` kall_tac >>
          BETA_TAC >> simp[Abbr `vs`] >> first_assum ACCEPT_TAC) >>
      disch_then ACCEPT_TAC) >>
+  Q.SUBGOAL_THEN `?exc out lgs. frame_outcome es r es' (SOME exc) out lgs` assume_tac
+  >- (qpat_assum `!n. terminates (run_context n runtime_unit.cu_context vi) ==> _`
+       (qspec_then `raw_fuel` mp_tac) >>
+     impl_tac >- first_assum ACCEPT_TAC >> strip_tac >>
+     qpat_assum `ctx_sim D runtime_unit.cu_context runtime_out.po_unit.cu_context vi vs`
+       (mp_tac o Q.SPEC `raw_fuel` o PURE_REWRITE_RULE [ctx_sim_def]) >>
+     impl_tac >- first_assum ACCEPT_TAC >>
+     disch_then (qx_choose_then `frame_fuel` assume_tac) >>
+     Q.SUBGOAL_THEN `?a u. run_context frame_fuel runtime_out.po_unit.cu_context vs = Abort a u`
+       (qx_choosel_then [`abort_tag`, `abort_state`] assume_tac)
+     >- (qpat_x_assum `dead_result_rel D _ (run_context frame_fuel _ vs)` mp_tac >>
+         qpat_assum `run_context raw_fuel _ vi = Abort ExHalt_abort _`
+           (fn raw_abort => PURE_REWRITE_TAC [raw_abort]) >>
+         Cases_on `run_context frame_fuel runtime_out.po_unit.cu_context vs` >>
+         simp[NoAsms, dead_result_rel_def]) >>
+     qpat_assum `!n a u. run_context n runtime_out.po_unit.cu_context vs = Abort a u ==> _`
+       (qspecl_then [`frame_fuel`, `abort_tag`, `abort_state`] mp_tac) >>
+     qpat_assum `run_call es = SOME (r,es')` (fn call =>
+       qpat_assum `~frame_resource_starved es r es'` (fn unstarved =>
+         qpat_assum `run_context frame_fuel _ vs = Abort abort_tag abort_state`
+           (fn abort => simp[NoAsms, abort, call, unstarved])))) >>
   mp_tac (Q.INST [`tx` |-> `selected`, `ctx` |-> `runtime_unit.cu_context`,
-      `ctx'` |-> `runtime_out.po_unit.cu_context`, `vs` |-> `vi`, `vs'` |-> `vs`,
-      `fuel` |-> `raw_fuel`, `ret` |-> `external_return_type_mods mods exps selected.function_name`]
+      `vs` |-> `vi`, `fuel` |-> `raw_fuel`,
+      `ret` |-> `external_return_type_mods mods exps selected.function_name`]
     (SPEC_ALL linked_call_at_horizon_static_abort_composition)) >>
   qpat_assum `obs = _` (fn trace => PURE_REWRITE_TAC [GSYM trace]) >>
   impl_tac
@@ -6383,7 +6425,9 @@ val linked_ctor_replay_path_tac =
       (qspec_then `replay_h` (mp_tac o MATCH_MP fragGasOriginPtrTheory.gas_origin_ptr_path_append)) >>
     simp[NoAsms] >> disch_then irule >>
     (FIRST_ASSUM ACCEPT_TAC ORELSE FAIL_TAC "replay append")) >>
-  (FIRST_ASSUM ACCEPT_TAC ORELSE FAIL_TAC "replay post");
+  qpat_assum `(?t. body_out = OK t /\ _) \/ (exit_result body_out /\ _)`
+    (fn post => POP_ASSUM_LIST (K ALL_TAC) >> mp_tac post) >>
+  metis_tac[];
 
 (* Place the common constructor tail at the actual exit block. *)
 val linked_ctor_install_epilogue_exit_tac =
