@@ -1,43 +1,24 @@
 Theory o2PreWalkOpcodes
 Ancestors
-  cfgTransform icfOutputsSingle internalReturnCopyFwdAddOrder internalReturnCopyFwdSim
+  cfgTransform copyFwdLabels o2ForwardingStageMap o2RowCopyForwarding
   list mappedFnProperty
-  readonlyInvokeCopyFwdLabels readonlyInvokeCopyFwdPlan passSharedDefs
   simplifyCfgDefs simplifyCfgInvariant unitLabelMap
   unitShapeDefs o2UnitShapeDefs venomFnScheduleRunner venomPipelineRunnerProps
   venomInst venomPassDispatcher venomPipelineRunner venomWf
 
 val forwarding_opcodes = ``\fn.
-  fn_inst_ids_distinct fn /\ EVERY (\i. op_ok fn.fn_name i.inst_opcode) (fn_insts fn)``
+  wf_function fn /\ EVERY (\i. op_ok fn.fn_name i.inst_opcode) (fn_insts fn)``
 
-Triviality forwarding_passes_opcodes:
-  (!name. op_ok name NOP) /\ ^forwarding_opcodes f /\
-  run_configured_fn_pass_fold execute_configured_fn_pass rp
-    [CFP_Simple VP_InternalReturnCopyForwarding; CFP_Simple VP_ReadonlyInvokeArgCopyForwarding]
-    unit s f [] [] = SOME (g,labels,relabels,s') ==>
-  ^forwarding_opcodes g
+Triviality forwarding_opcode_projection:
+  (!opcode. opcode <> NOP /\ EVERY (\i. i.inst_opcode <> opcode) (fn_insts f) ==>
+            EVERY (\i. i.inst_opcode <> opcode) (fn_insts g)) /\
+  g.fn_name = f.fn_name /\ op_ok f.fn_name NOP /\
+  EVERY (\i. op_ok f.fn_name i.inst_opcode) (fn_insts f) ==>
+  EVERY (\i. op_ok g.fn_name i.inst_opcode) (fn_insts g)
 Proof
-  simp[run_configured_fn_pass_fold_def, execute_configured_fn_pass_def,
-       fn_pass_output_def, unitLabelMapTheory.resolve_label_map_def,
-       unitLabelMapTheory.resolve_label_entries_def, AllCaseEqs()] >>
-  strip_tac >> gvs[] >>
-  qmatch_goalsub_abbrev_tac `ricf_transform_function _ _ _ mid` >>
-  `fn_inst_ids_distinct mid` by
-    simp[Abbr `mid`, ircf_transform_function_inst_ids_distinct] >>
-  `mid.fn_name = f.fn_name` by
-    (simp[Abbr `mid`] >> metis_tac[ircf_transform_function_blocks]) >>
-  `EVERY (\i. op_ok f.fn_name i.inst_opcode) (fn_insts mid)` by
-    (simp[Abbr `mid`] >>
-     irule (BETA_RULE (Q.INST [`P` |-> `\i. op_ok f.fn_name i.inst_opcode`]
-       ircf_transform_function_every)) >>
-     simp[mk_nop_inst_def]) >>
-  conj_tac >-
-    (irule (cj 2 (Q.INST [`ops` |-> `{}`] ricf_transform_function_single_writers_and_ids)) >>
-     simp[icf_outputs_single_def_def]) >>
-  simp[ricf_transform_function_fn_name] >>
-  irule (BETA_RULE (Q.INST [`P` |-> `\i. op_ok f.fn_name i.inst_opcode`]
-    ricf_transform_function_every)) >>
-  simp[ricf_inst_edit_def] >> rpt strip_tac >> gvs[]
+  simp[EVERY_MEM] >> strip_tac >> qx_gen_tac `i` >> strip_tac >> CCONTR_TAC >>
+  qpat_x_assum `!opcode. _` (qspec_then `i.inst_opcode` mp_tac) >>
+  metis_tac[]
 QED
 
 Theorem o2_forwarding_stage_named_opcode_every:
@@ -48,29 +29,36 @@ Theorem o2_forwarding_stage_named_opcode_every:
     unit s = SOME (out,s') ==>
   EVERY ^forwarding_opcodes out.cu_context.ctx_functions
 Proof
-  strip_tac >>
-  mp_tac (Q.INST [`P` |-> `^forwarding_opcodes`,
-    `passes` |-> `[CFP_Simple VP_InternalReturnCopyForwarding;
-                   CFP_Simple VP_ReadonlyInvokeArgCopyForwarding]`]
-    run_pipeline_stage_preserves_fn_every) >>
-  BETA_TAC >> simp[] >> impl_tac >-
-    (conj_tac >-
-       (rpt gen_tac >> strip_tac >> drule_all (BETA_RULE forwarding_passes_opcodes) >> simp[]) >>
-     simp[fn_inst_ids_distinct_def, fn_insts_def, subst_label_map_fn_def,
-          subst_label_map_block_def, subst_label_map_inst_def, MAP_MAP_o, combinTheory.o_DEF,
-          subst_label_map_blocks_opcode_every]) >>
+  BETA_TAC >> strip_tac >>
+  mp_tac (BETA_RULE (Q.INST [`P` |->
+    `\fn. EVERY (\i. op_ok fn.fn_name i.inst_opcode) (fn_insts fn)`,
+    `supply` |-> `s`, `supply'` |-> `s'`] o2_forwarding_stage_map)) >>
+  simp[] >> impl_tac >-
+    (conj_tac >> rpt gen_tac >> strip_tac
+     >- (mp_tac (Q.INST [`f` |-> `fn`] ircf_transform_wf_cfg_opcodes) >>
+         simp[] >> strip_tac >>
+         `(ircf_transform_function meta fns rma fn).fn_name = fn.fn_name` by
+           (once_rewrite_tac[ircf_transform_function_with_blocks] >> simp[]) >>
+         mp_tac (Q.INST [`f` |-> `fn`, `g` |-> `ircf_transform_function meta fns rma fn`]
+           forwarding_opcode_projection) >> simp[])
+     >> mp_tac (Q.INST [`f` |-> `fn`] ricf_transform_wf_cfg_opcodes) >>
+     simp[] >> strip_tac >>
+     `(ricf_transform_function rule meta fns rma fn).fn_name = fn.fn_name` by
+       (once_rewrite_tac[ricf_transform_function_with_blocks] >> simp[]) >>
+     mp_tac (Q.INST [`f` |-> `fn`, `g` |-> `ricf_transform_function rule meta fns rma fn`]
+       forwarding_opcode_projection) >> simp[]) >>
   simp[]
 QED
 
 Theorem o2_forwarding_stage_opcode_every:
   op_ok NOP /\
-  EVERY (\fn. fn_inst_ids_distinct fn /\ EVERY (\i. op_ok i.inst_opcode) (fn_insts fn))
+  EVERY (\fn. wf_function fn /\ EVERY (\i. op_ok i.inst_opcode) (fn_insts fn))
     unit.cu_context.ctx_functions /\
   run_pipeline_stage rp
     (PS_MapFunctions
       [CFP_Simple VP_InternalReturnCopyForwarding; CFP_Simple VP_ReadonlyInvokeArgCopyForwarding])
     unit s = SOME (out,s') ==>
-  EVERY (\fn. fn_inst_ids_distinct fn /\ EVERY (\i. op_ok i.inst_opcode) (fn_insts fn))
+  EVERY (\fn. wf_function fn /\ EVERY (\i. op_ok i.inst_opcode) (fn_insts fn))
     out.cu_context.ctx_functions
 Proof
   mp_tac (BETA_RULE (Q.INST [`op_ok` |-> `\name opcode. opcode_ok opcode`]
