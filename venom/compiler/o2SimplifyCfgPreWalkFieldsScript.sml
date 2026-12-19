@@ -1,6 +1,6 @@
 Theory o2SimplifyCfgPreWalkFields
 Ancestors
-  o2SimplifyCfgPreWalkVisit o2PassContract o2DataLayoutProofs
+  o2SimplifyCfgPreWalkVisit o2PassContract o2DataLayout o2DataLayoutProofs
   o1ComposeSupport o1FnScheduleDecompHelpers venomPipelineRunnerProps
   venomCompilerWf venomFnScheduleRunnerProps venomFnScheduleRunner venomWf venomInst list pred_set
 
@@ -74,4 +74,37 @@ Proof
   `owner.fn_name <> f.fn_name` by metis_tac[lookup_unique_function_unique] >>
   `~MEM l (fn_labels f)` by metis_tac[unit_distinct_function_labels] >>
   qexists_tac `owner` >> simp[] >> metis_tac[]
+QED
+
+Theorem replaced_visit_label_namespace:
+  MEM f unit.cu_context.ctx_functions /\
+  set (fn_labels g) SUBSET set (fn_labels f) /\
+  out.cu_context = unit.cu_context with ctx_functions :=
+    MAP (\h. if h.fn_name = f.fn_name then g else h) unit.cu_context.ctx_functions ==>
+  set (unit_label_namespace out) SUBSET set (unit_label_namespace unit)
+Proof
+  simp[SUBSET_DEF, MEM_MAP, PULL_EXISTS] >> rpt strip_tac >>
+  rename1 `MEM old unit.cu_context.ctx_functions` >>
+  Cases_on `old.fn_name = f.fn_name` >> fs[] >> metis_tac[]
+QED
+
+Theorem data_refs_from_label_uses:
+  unit_data_refs_ok unit /\
+  set (unit_label_namespace out) SUBSET set (unit_label_namespace unit) /\
+  MAP (\ds. ds.ds_label) out.cu_data_segment = MAP (\ds. ds.ds_label) unit.cu_data_segment /\
+  (!l. ctx_djmp_listed out.cu_context l ==> MEM l (unit_data_label_refs out)) /\
+  (!fn inst l. MEM fn out.cu_context.ctx_functions /\ MEM inst (fn_insts fn) /\
+      MEM (Label l) (inst_value_operands inst) ==>
+    ?old_fn old_inst. MEM old_fn unit.cu_context.ctx_functions /\
+      MEM old_inst (fn_insts old_fn) /\ MEM (Label l) (inst_value_operands old_inst)) ==>
+  unit_data_refs_ok out
+Proof
+  strip_tac >>
+  `!l. (?ds. MEM ds out.cu_data_segment /\ ds.ds_label = l) <=>
+        (?ds. MEM ds unit.cu_data_segment /\ ds.ds_label = l)` by
+    (gen_tac >> qpat_assum `MAP _ _ = MAP _ _` (mp_tac o AP_TERM ``MEM (l : string)``) >>
+     simp[MEM_MAP] >> metis_tac[]) >>
+  fs[unit_data_refs_ok_def, SUBSET_DEF, Excl "MEM_unit_label_namespace",
+     Excl "MEM_unit_data_label_refs"] >>
+  rpt strip_tac >> metis_tac[]
 QED
