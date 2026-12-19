@@ -213,7 +213,8 @@ Proof
       step_taint (mk_inst a.cs_next_id ASSIGN [op] [out]) s (update_var out w s) tn)` by
     (mp_tac (Q.INST [`i` |-> `mk_inst a.cs_next_id ASSIGN [op] [out]`,
        `u` |-> `update_var out w s`] straight_line_origin_ptr_edge_mem_safe) >>
-     simp[mk_inst_def, is_terminator_def, memSafeRunTheory.mem_safe_step_non_invoke] >>
+     simp[mk_inst_def, is_terminator_def, memSafeRunTheory.mem_safe_step_non_invoke,
+          mode_step_taint_non_alloca] >>
      metis_tac[mk_inst_def]) >>
   `step_prov PG G (mk_inst a.cs_next_id ASSIGN [op] [out])
       (update_var out w s) = DRESTRICT G (COMPL {out})` by
@@ -380,7 +381,7 @@ Theorem typed_copy_origin_ptr_emit_op_path:
     t = (update_var out w s with vs_inst_idx := SUC s.vs_inst_idx) /\
     G' = step_prov PG G (mk_inst a.cs_next_id opc args [out])
       (update_var out w s) /\
-    tn' = step_taint (mk_inst a.cs_next_id opc args [out]) s
+    tn' = mode_step_taint retaint (mk_inst a.cs_next_id opc args [out]) s
       (update_var out w s) tn /\
     gas_origin_ptr_path retaint (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,G',tn') /\
     eval_operand op t = SOME w /\ t.vs_memory = s.vs_memory /\
@@ -408,7 +409,7 @@ Proof
     (qmatch_goalsub_abbrev_tac `step_prov PG G inst u` >>
      `gas_origin_ptr_edge retaint (D,lo,explicit,ctx,func,PG) (s,G,tn) []
        (OK (u with vs_inst_idx := SUC s.vs_inst_idx),
-        step_prov PG G inst u, step_taint inst s u tn)` by
+        step_prov PG G inst u, mode_step_taint retaint inst s u tn)` by
        (mp_tac (straight_line_origin_ptr_edge_mem_safe |> Q.INST [`i` |-> `inst`, `u` |-> `u`]) >>
         simp[Abbr `inst`, Abbr `u`, venomInstTheory.mk_inst_def] >>
         disch_then irule >>
@@ -420,7 +421,7 @@ Proof
      drule (cj 2 gas_origin_ptr_path_rules) >>
      disch_then (qspecl_then [`[]`,
        `OK (u with vs_inst_idx := SUC s.vs_inst_idx)`,
-       `step_prov PG G inst u`, `step_taint inst s u tn`] mp_tac) >> simp[]) >>
+       `step_prov PG G inst u`, `mode_step_taint retaint inst s u tn`] mp_tac) >> simp[]) >>
   simp[venomStateTheory.eval_operand_def, emitHelperPropsTheory.lookup_var_update_var,
        venomStateTheory.update_var_def, typed_copy_state_frame_def,
        venomStateTheory.lookup_var_def, venomStateTheory.venom_state_component_equality,
@@ -505,7 +506,7 @@ Proof
      asm_rewrite_tac[],
      disch_then (qx_choosel_then [`out`, `t`, `G'`, `tn'`] strip_assume_tac) >>
      qexistsl_tac [`out`, `t`, `G'`, `tn'`] >>
-     asm_rewrite_tac[]]) >>
+     fs[mode_step_taint_non_alloca, mk_inst_def]]) >>
   qpat_assum `!out. op = Var out ==> not_fresh_at b out` MATCH_MP_TAC >>
   asm_rewrite_tac[]
 QED
@@ -1118,7 +1119,7 @@ Proof
   `G1 = DRESTRICT G (COMPL {x}) /\
    tn1 = (tn with t_var := tn.t_var |+ (x,{}))` by
     (simp[step_prov_def, out_prov_def, set_prov_def, mk_inst_def] >>
-     simp[step_taint_def, mem_taint_def, step_writes_def, written_taint_def,
+     simp[mode_step_taint_non_alloca, step_taint_def, mem_taint_def, step_writes_def, written_taint_def,
        store_taint_def, imm_taint_def, adopt_reset_def, out_taint_def,
        range_bytes_def, set_var_taint_def, new_site_bytes_def, update_var_def,
        source_memory_write_ranges_def, taint_component_equality,
@@ -1163,7 +1164,7 @@ Resume typed_copy_origin_ptr_header_branch_path[branch]:
   `G2 = DRESTRICT G1 (COMPL {y}) /\
    tn2 = (tn1 with t_var := tn1.t_var |+ (y,{}))` by
     (simp[step_prov_def, out_prov_def, set_prov_def, mk_inst_def] >>
-     simp[step_taint_def, mem_taint_def, step_writes_def, written_taint_def,
+     simp[mode_step_taint_non_alloca, step_taint_def, mem_taint_def, step_writes_def, written_taint_def,
        store_taint_def, imm_taint_def, adopt_reset_def, out_taint_def,
        range_bytes_def, set_var_taint_def, new_site_bytes_def, update_var_def,
        source_memory_write_ranges_def, taint_component_equality,
