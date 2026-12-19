@@ -7,10 +7,10 @@ Theorem inst_seq_ptr_append:
   !xs s t G tn G1 tn1 G2 tn2 ys.
     EVERY (\i. ~is_terminator i.inst_opcode) xs /\
     run_inst_seq xs s = OK t /\
-    inst_seq_ptr F D lo ctx fn PG G tn xs s G1 tn1 /\
-    (!k. inst_seq_ptr F D lo ctx fn PG G1 tn1 ys
+    inst_seq_ptr retaint D lo ctx fn PG G tn xs s G1 tn1 /\
+    (!k. inst_seq_ptr retaint D lo ctx fn PG G1 tn1 ys
            (t with vs_inst_idx := k) G2 tn2) ==>
-    inst_seq_ptr F D lo ctx fn PG G tn (xs ++ ys) s G2 tn2
+    inst_seq_ptr retaint D lo ctx fn PG G tn (xs ++ ys) s G2 tn2
 Proof
   Induct_on `xs`
   >- (simp[run_inst_seq_def, inst_seq_ptr_def] >> rpt strip_tac >>
@@ -25,11 +25,11 @@ QED
 Theorem inst_seq_ptr_uniform_append:
   EVERY (\i. ~is_terminator i.inst_opcode) xs /\
   run_inst_seq xs s = OK t /\
-  (!k. inst_seq_ptr F D lo ctx fn PG G tn xs
+  (!k. inst_seq_ptr retaint D lo ctx fn PG G tn xs
          (s with vs_inst_idx := k) G1 tn1) /\
-  (!k. inst_seq_ptr F D lo ctx fn PG G1 tn1 ys
+  (!k. inst_seq_ptr retaint D lo ctx fn PG G1 tn1 ys
          (t with vs_inst_idx := k) G2 tn2) ==>
-  !k. inst_seq_ptr F D lo ctx fn PG G tn (xs ++ ys)
+  !k. inst_seq_ptr retaint D lo ctx fn PG G tn (xs ++ ys)
         (s with vs_inst_idx := k) G2 tn2
 Proof
   rpt strip_tac >> irule inst_seq_ptr_append >>
