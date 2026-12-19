@@ -6,7 +6,7 @@ Theory o1ContractMakeSsaPtrOk
 Ancestors
   ptrDiscipline pointerConfinedDefs pointerConfinedProps unitShapeDefs
   venomInst venomWf cfgWf o1PassContract makeSsaDefs makeSsaCurrentProps
-  makeSsaCurrentCfg makeSsaCurrentOrigin makeSsaCurrentWfSsa
+  makeSsaPresortShape makeSsaCurrentCfg makeSsaCurrentOrigin makeSsaCurrentWfSsa
   makeSsaCurrentInputOk makeSsaCurrentNonDegenerate
   allocaRemapSSA mem2varBlockSimHelpers
   venomWfProps fmpRestoreCheck fmpRestoreEraseProps makeSsaCurrentRestore
@@ -59,8 +59,7 @@ Theorem mssa_no_entry_edge:
   fn_entry_label fn' = SOME entry ==> !l. ~fn_cfg_edge fn' l entry
 Proof
   strip_tac >>
-  `ALL_DISTINCT (fn_labels fn)` by gvs[wf_function_def] >>
-  drule_all make_ssa_current_fn_cfg >> strip_tac >>
+  drule_all make_ssa_sorted_cfg >> strip_tac >>
   gvs[fn_entry_label_def, entry_block_def, AllCaseEqs()] >>
   gvs[first_block_no_preds_def, listTheory.EVERY_MEM, fn_cfg_edge_def] >>
   metis_tac[]
@@ -815,7 +814,7 @@ QED
    pointer operands (fn's clause and phi_pv_all_var fn), and has at least
    one (ASSIGN: origin; PHI: make_ssa_current_fn_phis_non_degenerate, and
    no PHI sits in the entry block: its pairs are CFG edges into the block,
-   make_ssa_current_fn_cfg, first_block_no_preds).
+   make_ssa_sorted_cfg, first_block_no_preds).
 
    Then each conjunct of fn_ptr_ok P fn' follows from fn's: per
    instruction through orig and forward inclusion; the LT/GT/EQ exemption

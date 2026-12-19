@@ -1,20 +1,9 @@
-(*
- * MakeSSA keeps every instruction's opcode but PHIs and the ASSIGNs and
- * NOPs its cleanup makes of them: each block keeps its label and its
- * other opcodes in order.  So a function's opcodes other than PHI, ASSIGN
- * and NOP are the same list before and after, which keeps the DLOAD count
- * and the absence of DALLOCA.
- *
- * TOP-LEVEL:
- *   make_ssa_current_fn_kept_opcodes - the opcode list besides PHI/ASSIGN/NOP
- *   make_ssa_current_fn_dload_count  - the number of DLOADs
- *   make_ssa_current_fn_no_dalloca   - no DALLOCA added
- *)
+(* MakeSSA preserves the DLOAD count and introduces no DALLOCA. *)
 Theory o1ContractMakeSsaSrcOpcodes
 Ancestors
   makeSsaCurrentProps makeSsaCurrentInduct makeSsaDefs
    cfgTransform venomInst list
-  venomExecProofs
+  venomExecProofs makeSsaOrder sorting
 
 (* The opcodes MakeSSA neither adds nor removes. *)
 Definition kept_opcode_def:
@@ -256,17 +245,22 @@ QED
 
 (* ===== The function ===== *)
 
-Theorem make_ssa_current_fn_key:
+Triviality make_ssa_presort_block_keys:
   ALL_DISTINCT (fn_labels fn) /\ make_ssa_current_fn s fn = (fn',s') ==>
-  MAP block_key fn'.fn_blocks = MAP block_key fn.fn_blocks
+  ?bbs. fn'.fn_blocks = MAP make_ssa_order_block bbs /\
+        MAP block_key bbs = MAP block_key fn.fn_blocks
 Proof
-  simp[make_ssa_current_fn_def] >> rpt CASE_TAC >> gvs[] >>
+  Cases_on `fn_entry_label fn`
+  >- (simp[make_ssa_current_fn_def] >> strip_tac >>
+      Cases_on `fn.fn_blocks` >> gvs[fn_entry_label_def, entry_block_def]) >>
+  simp[make_ssa_current_fn_def] >>
   pairarg_tac >> gvs[] >> pairarg_tac >> gvs[] >> rpt strip_tac >>
-  gvs[simplify_current_phis_if_key] >>
+  qexists_tac `simplify_current_phis_if (blocks_have_leading_phi fn.fn_blocks) bbs2` >>
+  simp[simplify_current_phis_if_key] >>
   drule add_phi_nodes_supply_key >> strip_tac >>
   `ALL_DISTINCT (MAP (\bb. bb.bb_label) bbs1)` by
     metis_tac[block_key_labels, fn_labels_def] >>
-  drule_all (CONJUNCT1 rename_current_blocks_key) >> simp[]
+  drule_all (CONJUNCT1 rename_current_blocks_key) >> gvs[]
 QED
 
 Theorem fn_insts_blocks_kept:
@@ -276,14 +270,19 @@ Proof
   Induct >> simp[fn_insts_blocks_def, FILTER_APPEND_DISTRIB, block_key_def]
 QED
 
-Theorem make_ssa_current_fn_kept_opcodes:
+Triviality make_ssa_kept_opcodes_perm:
   ALL_DISTINCT (fn_labels fn) /\ make_ssa_current_fn s fn = (fn',s') ==>
-  FILTER kept_opcode (MAP (\i. i.inst_opcode) (fn_insts fn')) =
-  FILTER kept_opcode (MAP (\i. i.inst_opcode) (fn_insts fn))
+  PERM (FILTER kept_opcode (MAP (\i. i.inst_opcode) (fn_insts fn')))
+       (FILTER kept_opcode (MAP (\i. i.inst_opcode) (fn_insts fn)))
 Proof
-  strip_tac >> drule_all make_ssa_current_fn_key >> strip_tac >>
-  simp[fn_insts_def, fn_insts_blocks_kept] >>
-  metis_tac[MAP_MAP_o]
+  strip_tac >> drule_all make_ssa_presort_block_keys >> strip_tac >>
+  `FILTER kept_opcode (MAP (\i. i.inst_opcode) (fn_insts_blocks bbs)) =
+   FILTER kept_opcode (MAP (\i. i.inst_opcode) (fn_insts fn))` by
+    (simp[fn_insts_def, fn_insts_blocks_kept] >> metis_tac[MAP_MAP_o]) >>
+  qpat_x_assum `_ = FILTER kept_opcode (MAP _ (fn_insts fn))`
+    (fn eq => rewrite_tac[GSYM eq]) >>
+  simp[fn_insts_def] >>
+  metis_tac[make_ssa_order_insts_perm, PERM_MAP, PERM_FILTER, PERM_SYM]
 QED
 
 Theorem kept_opcode_count:
@@ -299,9 +298,9 @@ Theorem make_ssa_current_fn_dload_count:
   LENGTH (FILTER (\i. i.inst_opcode = DLOAD) (fn_insts fn')) =
   LENGTH (FILTER (\i. i.inst_opcode = DLOAD) (fn_insts fn))
 Proof
-  strip_tac >> drule_all make_ssa_current_fn_kept_opcodes >>
+  strip_tac >> drule_all make_ssa_kept_opcodes_perm >>
   `kept_opcode DLOAD` by simp[kept_opcode_def] >>
-  simp[kept_opcode_count]
+  simp[kept_opcode_count] >> metis_tac[PERM_FILTER, PERM_LENGTH]
 QED
 
 Theorem make_ssa_current_fn_no_dalloca:
@@ -309,9 +308,10 @@ Theorem make_ssa_current_fn_no_dalloca:
   MEM inst (fn_insts fn') /\ inst.inst_opcode = DALLOCA ==>
   ?i. MEM i (fn_insts fn) /\ i.inst_opcode = DALLOCA
 Proof
-  strip_tac >> drule_all make_ssa_current_fn_kept_opcodes >> strip_tac >>
+  strip_tac >> drule_all make_ssa_kept_opcodes_perm >> strip_tac >>
   `MEM DALLOCA (FILTER kept_opcode (MAP (\i. i.inst_opcode) (fn_insts fn')))`
     by (simp[MEM_FILTER, MEM_MAP, kept_opcode_def] >> metis_tac[]) >>
-  pop_assum mp_tac >> asm_rewrite_tac[] >> simp[MEM_FILTER, MEM_MAP] >>
-  metis_tac[]
+  `MEM DALLOCA (FILTER kept_opcode (MAP (\i. i.inst_opcode) (fn_insts fn)))`
+    by metis_tac[PERM_MEM_EQ] >>
+  fs[MEM_FILTER, MEM_MAP] >> metis_tac[]
 QED

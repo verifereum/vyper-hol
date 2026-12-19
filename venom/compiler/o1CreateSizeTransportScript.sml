@@ -1,5 +1,6 @@
 Theory o1CreateSizeTransport
 Ancestors
+  o1ContractMakeSsaObs
   decodeStopReach[qualified] decodeAbortDefs[qualified]
   o1ContractCfgNormJointCursors o1ContractCfgNormCursors
   o1ContractCfgNorm cfgNormSupplySim cfgNormDefs
@@ -511,8 +512,9 @@ Triviality make_ssa_reached_create_size:
     eval_operand z s = SOME nbytes
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
-  `j.inst_opcode <> ASSIGN /\ j.inst_opcode <> NOP` by
-    (qpat_assum `(j.inst_opcode = CREATE /\ _) \/ _` strip_assume_tac >> simp[]) >>
+  `j.inst_opcode <> ASSIGN /\ j.inst_opcode <> NOP /\ ~is_pseudo j.inst_opcode` by
+    (qpat_assum `(j.inst_opcode = CREATE /\ _) \/ _` strip_assume_tac >>
+     simp[is_pseudo_def]) >>
   drule_all make_ssa_src_stage_observation >>
   disch_then (qx_choosel_then [`f`,`i`,`s`] strip_assume_tac) >>
   `s.vs_outcomes = t.vs_outcomes` by

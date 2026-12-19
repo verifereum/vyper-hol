@@ -128,7 +128,7 @@ Definition mm_static_mem_ok_def:
     EVERY (\(off,len). len = 0 \/ off + len <= eom) (inst_mem_ranges inst s)
 End
 
-Overload static_mem_ok = ``mmTraceProofs$mm_static_mem_ok``
+Overload static_mem_ok[local] = ``mmTraceProofs$mm_static_mem_ok``
 
 Definition mm_zero_write_def:
   mm_zero_write fn inst <=>
