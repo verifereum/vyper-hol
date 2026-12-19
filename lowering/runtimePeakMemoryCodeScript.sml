@@ -9,6 +9,7 @@ Ancestors
   loweringPackageInsts vyperCompiler
   lowerDloadPtrRawReachable venomExecProofs
   extendRestoreDecodeCopy extendRestoreWindowFrame extendRestoreEmitOutputs extendRestoreGeometry
+  extendRestoreCopyAssignment
   compilerInstructionSuffix loweringShapeProps[qualified]
   functionInlinerRestoreContract venomWfProps
   venomExecSemantics venomState extCallOracle words list rich_list arithmetic pred_set
@@ -1167,10 +1168,355 @@ Proof
   fs[mk_inst_def] >> metis_tac[LESS_EQ_REFL]
 QED
 
+Overload peak_copy_assignment_at =
+  ``\a labels input bb k.
+    extend_copy_assigned_at
+      (if bb.bb_label = a.cs_current_bb then input else labels bb.bb_label)
+      (if bb.bb_label = a.cs_current_bb then LENGTH a.cs_current_insts else 0)
+      bb.bb_instructions k``
+
+(* The entry variables of a reserved label are fixed across substeps
+   until the loop using those labels has been assembled. *)
+Definition peak_copy_assignment_def[local]:
+  peak_copy_assignment allowed pending input output a b <=>
+    cs_extends a b /\ compile_state_ok b /\
+    ?labels.
+      (!lbl. lbl IN allowed \/ ~MEM lbl (added_labels a b) ==>
+             labels lbl = pending lbl) /\
+      (!bb k. peak_new_position a b bb k ==>
+        let inst = EL k bb.bb_instructions in
+          (!v. MEM (Var v) inst.inst_operands ==>
+               peak_copy_assignment_at a labels input bb k v) /\
+          (!lbl. MEM lbl (extend_window_targets inst) ==>
+            (lbl IN allowed \/ MEM lbl (added_labels a b)) /\
+            !v. labels lbl v ==>
+              peak_copy_assignment_at a labels input bb (SUC k) v)) /\
+      (!v. output v ==>
+        peak_copy_assignment_at a labels input
+          <|bb_label := b.cs_current_bb; bb_instructions := b.cs_current_insts|>
+          (LENGTH b.cs_current_insts) v)
+End
+
+Theorem peak_bound_labels_append[local]:
+  cs_extends a b ==>
+  bound_labels b = bound_labels a UNION set (added_labels a b)
+Proof
+  strip_tac >> drule block_labels_cs_extends >>
+  disch_then (mp_tac o AP_TERM ``set : string list -> string set``) >>
+  simp[bound_labels_def, all_blocks_def, MAP_APPEND, MAP_REVERSE,
+       LIST_TO_SET_APPEND, UNION_COMM, EXTENSION] >> metis_tac[]
+QED
+
+Triviality peak_copy_assignment_new_label:
+  cs_extends b c /\ compile_state_ok c /\ MEM lbl (added_labels b c) ==>
+  lbl NOTIN bound_labels b
+Proof
+  strip_tac >>
+  `ALL_DISTINCT (MAP (\bb. bb.bb_label) (all_blocks c))` by
+    fs[compile_state_ok_def, all_blocks_def, MAP_APPEND, MAP_REVERSE,
+       ALL_DISTINCT_APPEND, MEM_REVERSE] >>
+  drule block_labels_cs_extends >>
+  disch_then SUBST_ALL_TAC >>
+  fs[ALL_DISTINCT_APPEND, bound_labels_def, EVERY_MEM, all_blocks_def,
+     MAP_APPEND, MAP_REVERSE, MEM_REVERSE] >>
+  metis_tac[]
+QED
+
+Triviality peak_copy_assignment_same_label:
+  k <= LENGTH bb.bb_instructions /\ bb'.bb_label = bb.bb_label /\
+  bb'.bb_instructions = bb.bb_instructions ++ suffix /\
+  labels' bb.bb_label = labels bb.bb_label ==>
+  (peak_copy_assignment_at a labels' input bb' k v <=>
+   peak_copy_assignment_at a labels input bb k v)
+Proof
+  strip_tac >> simp[extend_copy_assigned_at_append]
+QED
+
+Triviality peak_copy_assignment_later:
+  cs_extends a b /\ compile_state_ok b /\ cs_extends b c /\ compile_state_ok c /\
+  (bb.bb_label = b.cs_current_bb \/
+   MEM bb.bb_label (added_labels b c)) /\
+  (bb.bb_label = b.cs_current_bb ==>
+     LENGTH b.cs_current_insts <= k /\
+     isPREFIX b.cs_current_insts bb.bb_instructions) /\
+  (!lbl. lbl IN bound_labels b ==> labels lbl = first lbl) /\
+  (!lbl. MEM lbl (added_labels b c) ==> labels lbl = second lbl) /\
+  (!v. middle v ==> peak_copy_assignment_at a first input
+    <|bb_label := b.cs_current_bb; bb_instructions := b.cs_current_insts|>
+    (LENGTH b.cs_current_insts) v) /\
+  peak_copy_assignment_at b second middle bb k v ==>
+  peak_copy_assignment_at a labels input bb k v
+Proof
+  rpt (disch_then (CONJUNCTS_THEN2 ASSUME_TAC MP_TAC)) >> disch_tac >>
+  Cases_on `bb.bb_label = b.cs_current_bb`
+  >- (`b.cs_current_bb IN bound_labels b` by simp[bound_labels_def] >>
+      `labels bb.bb_label = first bb.bb_label` by metis_tac[] >>
+      `(if bb.bb_label = a.cs_current_bb then LENGTH a.cs_current_insts else 0) <=
+       LENGTH b.cs_current_insts` by
+        (IF_CASES_TAC >> simp[] >>
+         `b.cs_current_bb = a.cs_current_bb` by metis_tac[] >>
+         drule_all peak_same_current_prefix >> simp[IS_PREFIX_APPEND] >>
+         strip_tac >> simp[]) >>
+      fs[IS_PREFIX_APPEND] >>
+      irule extend_copy_assigned_at_compose >>
+      qexistsl_tac [`LENGTH b.cs_current_insts`,`middle`] >>
+      gvs[extend_copy_assigned_at_append]) >>
+  `a.cs_current_bb IN bound_labels b` by
+    (qpat_assum `cs_extends a b` (mp_tac o MATCH_MP peak_bound_labels_append) >>
+     simp[bound_labels_def]) >>
+  `bb.bb_label <> a.cs_current_bb` by metis_tac[peak_copy_assignment_new_label] >>
+  fs[]
+QED
+
 Definition peak_copy_action_def[local]:
   peak_copy_action m <=>
     !a. compile_state_ok a ==> peak_copy_step a (SND (m a))
 End
+
+Triviality peak_copy_assignment_transfer:
+  cs_extends a b /\ compile_state_ok b /\ cs_extends b c /\ compile_state_ok c /\
+  MEM bb (all_blocks c) /\ ~MEM bb b.cs_blocks /\
+  (bb.bb_label = b.cs_current_bb ==> LENGTH b.cs_current_insts <= k) /\
+  (!lbl. lbl IN bound_labels b ==> labels lbl = first lbl) /\
+  (!lbl. MEM lbl (added_labels b c) ==> labels lbl = second lbl) /\
+  (!v. middle v ==> peak_copy_assignment_at a first input
+    <|bb_label := b.cs_current_bb; bb_instructions := b.cs_current_insts|>
+    (LENGTH b.cs_current_insts) v) /\
+  peak_copy_assignment_at b second middle bb k v ==>
+  peak_copy_assignment_at a labels input bb k v
+Proof
+  strip_tac >>
+  match_mp_tac (Q.INST [`b` |-> `b`, `c` |-> `c`, `first` |-> `first`,
+    `second` |-> `second`, `middle` |-> `middle`] peak_copy_assignment_later) >>
+  `bb.bb_label = b.cs_current_bb \/ MEM bb.bb_label (added_labels b c)` by
+    metis_tac[peak_position_old_block] >>
+  asm_rewrite_tac[] >> strip_tac >>
+  qpat_assum `cs_extends b c` (strip_assume_tac o MATCH_MP peak_extend_current) >>
+  `bb = bb'` by metis_tac[peak_blocks_same_label] >>
+  simp[IS_PREFIX_APPEND] >> metis_tac[]
+QED
+
+Triviality peak_copy_assignment_compose:
+  peak_copy_assignment allowed pending input middle a b /\
+  peak_copy_assignment allowed pending middle output b c ==>
+  peak_copy_assignment allowed pending input output a c
+Proof
+  simp[peak_copy_assignment_def, LET_THM] >> strip_tac >>
+  rename1 `!lbl. (lbl IN allowed \/ ~MEM lbl (added_labels a b)) ==>
+                  first lbl = pending lbl` >>
+  rename1 `!lbl. (lbl IN allowed \/ ~MEM lbl (added_labels b c)) ==>
+                  second lbl = pending lbl` >>
+  `cs_extends a c` by metis_tac[cs_extends_trans] >>
+  `added_labels a c = added_labels a b ++ added_labels b c` by
+    metis_tac[peak_added_labels_append] >>
+  qabbrev_tac `labels = \lbl. if MEM lbl (added_labels b c) then second lbl else first lbl` >>
+  `!lbl. lbl IN allowed ==> labels lbl = pending lbl` by simp[Abbr `labels`] >>
+  `!lbl. lbl IN bound_labels b ==> labels lbl = first lbl` by
+    (rpt strip_tac >> `~MEM lbl (added_labels b c)` by
+       metis_tac[peak_copy_assignment_new_label] >>
+     simp[Abbr `labels`]) >>
+  `!lbl. MEM lbl (added_labels a b) ==> labels lbl = first lbl` by
+    (qpat_assum `cs_extends a b` (mp_tac o MATCH_MP peak_bound_labels_append) >>
+     strip_tac >> gen_tac >> strip_tac >>
+     `lbl IN bound_labels b` by simp[] >> metis_tac[]) >>
+  `!lbl. MEM lbl (added_labels b c) ==> labels lbl = second lbl` by
+    simp[Abbr `labels`] >>
+  simp[] >> qexists_tac `labels` >>
+  conj_tac >- (simp[Abbr `labels`] >> metis_tac[]) >>
+  conj_tac
+  >- (rpt gen_tac >> strip_tac >> Cases_on `peak_new_position b c bb k`
+      >- (`!j v. k <= j /\ peak_copy_assignment_at b second middle bb j v ==>
+                 peak_copy_assignment_at a labels input bb j v` by
+            (rpt strip_tac >>
+             match_mp_tac (Q.INST [`b` |-> `b`, `c` |-> `c`, `first` |-> `first`,
+               `second` |-> `second`, `middle` |-> `middle`] peak_copy_assignment_transfer) >>
+             fs[peak_new_position_def, all_blocks_def] >>
+             strip_tac >>
+             qpat_x_assum `_ = _ ==> LENGTH b.cs_current_insts <= _` mp_tac >>
+             fs[] >> strip_tac >>
+             irule LESS_EQ_TRANS >> qexists_tac `k` >> fs[]) >>
+          metis_tac[LESS_EQ_REFL, LESS_EQ_SUC_REFL]) >>
+      drule_all peak_new_position_split >> strip_tac >>
+      `old.bb_label IN bound_labels b` by
+        (fs[peak_new_position_def, bound_labels_def, all_blocks_def, MEM_MAP] >>
+         metis_tac[]) >>
+      `!j v. j <= LENGTH old.bb_instructions /\
+              peak_copy_assignment_at a first input old j v ==>
+              peak_copy_assignment_at a labels input bb j v` by
+        metis_tac[peak_copy_assignment_same_label] >>
+      `SUC k <= LENGTH old.bb_instructions` by fs[peak_new_position_def] >>
+      metis_tac[LESS_EQ_TRANS, LESS_EQ_SUC_REFL]) >>
+  gen_tac >> disch_tac >>
+  `peak_copy_assignment_at a labels input
+    <|bb_label := c.cs_current_bb; bb_instructions := c.cs_current_insts|>
+    (LENGTH c.cs_current_insts) v` suffices_by simp[] >>
+  match_mp_tac (Q.INST [`b` |-> `b`, `c` |-> `c`, `first` |-> `first`,
+    `second` |-> `second`, `middle` |-> `middle`] peak_copy_assignment_transfer) >>
+  simp[all_blocks_def] >> conj_tac
+  >- (strip_tac >>
+      `MEM <|bb_label := c.cs_current_bb; bb_instructions := c.cs_current_insts|>
+           c.cs_blocks` by metis_tac[peak_finished_blocks_extend] >>
+      qpat_assum `compile_state_ok c`
+        (mp_tac o CONJUNCT2 o REWRITE_RULE [compile_state_ok_def]) >>
+      simp[MEM_MAP] >> disj1_tac >> qexists_tac
+        `<|bb_label := c.cs_current_bb; bb_instructions := c.cs_current_insts|>` >>
+      simp[]) >>
+  strip_tac >>
+  drule_all peak_same_current_prefix >> simp[IS_PREFIX_APPEND] >>
+  strip_tac >> simp[]
+QED
+
+Triviality peak_copy_assignment_weaken_output:
+  peak_copy_assignment allowed pending input output a b /\
+  (!v. weaker v ==> output v) ==>
+  peak_copy_assignment allowed pending input weaker a b
+Proof
+  simp[peak_copy_assignment_def] >> metis_tac[]
+QED
+
+Triviality peak_copy_assignment_append_inst:
+  cs_extends a b /\ compile_state_ok b /\
+  b.cs_blocks = a.cs_blocks /\ b.cs_current_bb = a.cs_current_bb /\
+  b.cs_current_insts = a.cs_current_insts ++ [inst] /\
+  (!v. MEM (Var v) inst.inst_operands ==> input v) /\
+  (!lbl. MEM lbl (extend_window_targets inst) ==>
+    lbl IN allowed /\ !v. pending lbl v ==> input v \/ MEM v inst.inst_outputs) ==>
+  peak_copy_assignment allowed pending input
+    (\v. input v \/ MEM v inst.inst_outputs) a b
+Proof
+  strip_tac >>
+  drule_all peak_copy_same_block_inst >> strip_tac >>
+  simp[peak_copy_assignment_def] >> qexists_tac `pending` >> simp[] >>
+  conj_tac
+  >- (simp[peak_new_position_def, all_blocks_def] >>
+      rpt gen_tac >> strip_tac >> gvs[] >>
+      `k = LENGTH a.cs_current_insts` by decide_tac >>
+      asm_simp_tac (srw_ss()) [extend_copy_assigned_at_suc, EL_APPEND_EQN] >>
+      metis_tac[]) >>
+  simp[GSYM ADD1, extend_copy_assigned_at_suc, EL_APPEND_EQN]
+QED
+
+Definition peak_copy_assignment_action_def[local]:
+  peak_copy_assignment_action allowed pending input result m <=>
+    !a. compile_state_ok a ==>
+      peak_copy_assignment allowed pending input
+        (\v. input v \/ result (FST (m a)) v) a (SND (m a))
+End
+
+Triviality peak_copy_assignment_action_bind:
+  peak_copy_assignment_action allowed pending input middle m /\
+  (!x. peak_copy_assignment_action allowed pending
+         (\v. input v \/ middle x v) result (next x)) ==>
+  peak_copy_assignment_action allowed pending input result (comp_bind m next)
+Proof
+  simp[peak_copy_assignment_action_def] >> rpt strip_tac >>
+  Cases_on `m a` >> simp[comp_bind_def] >>
+  rename1 `m a = (x,b)` >>
+  `peak_copy_assignment allowed pending input (\v. input v \/ middle x v) a b` by
+    metis_tac[pairTheory.FST, pairTheory.SND] >>
+  `compile_state_ok b` by fs[peak_copy_assignment_def] >>
+  qpat_x_assum `!x a. _ ==> peak_copy_assignment _ _ _ _ a _`
+    (qspecl_then [`x`,`b`] mp_tac) >> simp[] >> strip_tac >>
+  `peak_copy_assignment allowed pending input
+    (\v. (input v \/ middle x v) \/ result (FST (next x b)) v)
+    a (SND (next x b))` by metis_tac[peak_copy_assignment_compose] >>
+  irule peak_copy_assignment_weaken_output >>
+  goal_assum (drule_at Any) >> metis_tac[]
+QED
+
+Triviality peak_copy_assignment_action_ignore:
+  peak_copy_assignment_action allowed pending input (\x v. F) m /\
+  peak_copy_assignment_action allowed pending input result next ==>
+  peak_copy_assignment_action allowed pending input result (comp_ignore_bind m next)
+Proof
+  rewrite_tac[comp_ignore_bind_def] >>
+  strip_tac >> irule peak_copy_assignment_action_bind >>
+  qexists_tac `\x v. F` >> simp[ETA_AX]
+QED
+
+Triviality peak_copy_assignment_same_code:
+  compile_state_ok b /\
+  b.cs_current_bb = a.cs_current_bb /\ b.cs_blocks = a.cs_blocks /\
+  b.cs_current_insts = a.cs_current_insts ==>
+  peak_copy_assignment allowed pending input input a b
+Proof
+  strip_tac >>
+  `all_blocks a = all_blocks b` by simp[all_blocks_def] >>
+  `added_labels a b = []` by simp[added_labels_def] >>
+  `cs_extends a b` by metis_tac[cs_extends_same_block, IS_PREFIX_REFL] >>
+  simp[peak_copy_assignment_def] >>
+  qexists_tac `pending` >>
+  simp[peak_new_position_def, extend_copy_assigned_at_def, all_blocks_def] >>
+  rpt strip_tac >> gvs[] >> decide_tac
+QED
+
+Triviality peak_copy_assignment_action_return[simp]:
+  peak_copy_assignment_action allowed pending input (\x v. F) (comp_return x)
+Proof
+  simp[peak_copy_assignment_action_def, comp_return_def, ETA_AX,
+       peak_copy_assignment_same_code]
+QED
+
+Triviality peak_copy_assignment_action_inst:
+  (!v. MEM (Var v) ops ==> input v) /\
+  (!id lbl. MEM lbl (extend_window_targets (mk_inst id opc ops outs)) ==>
+    lbl IN allowed /\ !v. pending lbl v ==> input v \/ MEM v outs) ==>
+  peak_copy_assignment_action allowed pending input (\x v. MEM v outs)
+    (emit_inst opc ops outs)
+Proof
+  simp[peak_copy_assignment_action_def] >> rpt strip_tac >>
+  irule (SIMP_RULE (srw_ss()) [mk_inst_def]
+    (Q.INST [`inst` |-> `mk_inst a.cs_next_id opc ops outs`]
+      peak_copy_assignment_append_inst)) >>
+  fs[emit_inst_def, comp_bind_def, fresh_id_def, emit_def, mk_inst_def,
+     cs_extends_same_block, IS_PREFIX_APPEND, compile_state_ok_def, bound_labels_def] >>
+  metis_tac[]
+QED
+
+Triviality peak_copy_assignment_action_op:
+  (!v. MEM (Var v) ops ==> input v) /\
+  opc <> JMP /\ opc <> JNZ /\ opc <> DJMP ==>
+  peak_copy_assignment_action allowed pending input (\x v. x = Var v)
+    (emit_op opc ops)
+Proof
+  simp[peak_copy_assignment_action_def, emit_op_def, comp_bind_def,
+       comp_ignore_bind_def, comp_return_def, fresh_id_def, fresh_var_def, emit_def] >>
+  rpt strip_tac >>
+  qabbrev_tac `out = STRING #"%" (toString a.cs_next_var)` >>
+  qmatch_goalsub_abbrev_tac `peak_copy_assignment _ _ _ _ a b` >>
+  `peak_copy_assignment allowed pending input
+     (\v. input v \/ MEM v (mk_inst a.cs_next_id opc ops [out]).inst_outputs)
+     a b` suffices_by simp[mk_inst_def, EQ_SYM_EQ] >>
+  match_mp_tac (Q.INST [`inst` |-> `mk_inst a.cs_next_id opc ops [out]`]
+    peak_copy_assignment_append_inst) >>
+  fs[Abbr `b`, mk_inst_def, cs_extends_same_block, IS_PREFIX_APPEND,
+     compile_state_ok_def, bound_labels_def] >>
+  Cases_on `opc` >> fs[loweringCallBudgetHistoryTheory.extend_window_targets_def]
+QED
+
+Triviality peak_copy_assignment_new_block:
+  compile_state_ok a /\ label_external a lbl /\
+  new_block lbl a = (old,b) ==>
+  peak_copy_assignment allowed pending input (pending lbl) a b
+Proof
+  strip_tac >> drule_all compile_state_ok_new_block >> strip_tac >>
+  `lbl <> a.cs_current_bb` by fs[label_external_def, bound_labels_def] >>
+  drule cs_extends_new_block >> strip_tac >>
+  simp[peak_copy_assignment_def] >> qexists_tac `pending` >>
+  gvs[new_block_def, all_blocks_def, peak_new_position_def,
+      extend_copy_assigned_at_def] >>
+  rpt gen_tac >> strip_tac >> gvs[]
+QED
+
+Triviality peak_copy_assignment_close_labels:
+  peak_copy_assignment (allowed UNION closed)
+    (\l. if l IN closed then inner l else pending l) input output a b /\
+  closed SUBSET set (added_labels a b) /\ DISJOINT allowed closed ==>
+  peak_copy_assignment allowed pending input output a b
+Proof
+  simp[peak_copy_assignment_def, SUBSET_DEF, IN_DISJOINT, IN_UNION] >>
+  metis_tac[]
+QED
 
 Theorem peak_copy_action_bind[local]:
   peak_copy_action m /\ (!x. peak_copy_action (f x)) ==>
@@ -1224,16 +1570,6 @@ Proof
   rewrite_tac[compile_store_bytestring_def, compile_bytestring_copy_len_def] >>
   rpt (FIRST [irule peak_copy_action_bind, irule peak_copy_action_ignore_bind] >>
        simp[] >> rpt gen_tac)
-QED
-
-Theorem peak_bound_labels_append[local]:
-  cs_extends a b ==>
-  bound_labels b = bound_labels a UNION set (added_labels a b)
-Proof
-  strip_tac >> drule block_labels_cs_extends >>
-  disch_then (mp_tac o AP_TERM ``set : string list -> string set``) >>
-  simp[bound_labels_def, all_blocks_def, MAP_APPEND, MAP_REVERSE,
-       LIST_TO_SET_APPEND, UNION_COMM, EXTENSION] >> metis_tac[]
 QED
 
 Theorem peak_copy_closed_preserves_external[local]:
