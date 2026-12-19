@@ -303,46 +303,43 @@ Definition m2v_inv_noix_def:
          lookup_var pvar s2 = SOME (mload (w2n addr) s1))
 End
 
-(* Tracks which promoted pvars have been set via dominating MSTOREs.
-   Two parts:
-   1. Cross-block: if a dominating block has MSTORE to ao, pvar is set
-   2. Same-block: if MSTORE to ao at j < idx in bb, pvar is set
-   Vacuously true at idx=0 IF no cross-block stores (which holds at fn entry). *)
 Definition m2v_pvars_set_def:
   m2v_pvars_set fn bb idx s <=>
     !ao pvar sz.
       MEM (ao,pvar,sz) (m2v_promo_list fn) /\ sz = 32 ==>
-      (* Cross-block domination: dominating block has a store *)
-      ((!store_bb store_inst.
-         MEM store_bb fn.fn_blocks /\
-         MEM store_inst store_bb.bb_instructions /\
-         store_inst.inst_opcode = MSTORE /\
-         MEM (Var ao) store_inst.inst_operands /\
-         fn_dominates fn store_bb.bb_label bb.bb_label /\
-         store_bb <> bb ==>
-         IS_SOME (lookup_var pvar s)) /\
-      (* Same-block: store before index *)
+      ((!path.
+          is_fn_path fn path /\ path <> [] /\
+          (?entry. fn_entry_label fn = SOME entry /\ HD path = entry) /\
+          LAST path = bb.bb_label ==>
+          ?k w_bb w_inst.
+            k < LENGTH path - 1 /\
+            MEM w_bb fn.fn_blocks /\ w_bb.bb_label = EL k path /\
+            MEM w_inst w_bb.bb_instructions /\
+            w_inst.inst_opcode = MSTORE /\ MEM (Var ao) w_inst.inst_operands) ==>
+       IS_SOME (lookup_var pvar s)) /\
       (!j. j < idx /\ j < LENGTH bb.bb_instructions /\
            (EL j bb.bb_instructions).inst_opcode = MSTORE /\
            MEM (Var ao) (EL j bb.bb_instructions).inst_operands ==>
-           IS_SOME (lookup_var pvar s)))
+           IS_SOME (lookup_var pvar s))
 End
 
-(* m2v_pvars_set at idx=0 with no cross-block stores *)
 Theorem m2v_pvars_set_init:
   !fn bb s.
     (!ao pvar sz.
        MEM (ao,pvar,sz) (m2v_promo_list fn) /\ sz = 32 ==>
-       !store_bb store_inst.
-         MEM store_bb fn.fn_blocks /\
-         MEM store_inst store_bb.bb_instructions /\
-         store_inst.inst_opcode = MSTORE /\
-         MEM (Var ao) store_inst.inst_operands /\
-         fn_dominates fn store_bb.bb_label bb.bb_label /\
-         store_bb <> bb ==>
-         IS_SOME (lookup_var pvar s)) ==>
+       (!path.
+          is_fn_path fn path /\ path <> [] /\
+          (?entry. fn_entry_label fn = SOME entry /\ HD path = entry) /\
+          LAST path = bb.bb_label ==>
+          ?k w_bb w_inst.
+            k < LENGTH path - 1 /\
+            MEM w_bb fn.fn_blocks /\ w_bb.bb_label = EL k path /\
+            MEM w_inst w_bb.bb_instructions /\
+            w_inst.inst_opcode = MSTORE /\ MEM (Var ao) w_inst.inst_operands) ==>
+       IS_SOME (lookup_var pvar s)) ==>
     m2v_pvars_set fn bb 0 s
-Proof rw[m2v_pvars_set_def]
+Proof
+  rw[m2v_pvars_set_def]
 QED
 
 (* m2v_pvars_set steps from idx to SUC idx *)
@@ -455,21 +452,28 @@ Theorem m2v_pvars_set_use_is_some:
     m2v_pvars_set fn bb i s ==>
     IS_SOME (lookup_var pvar s)
 Proof
-  rpt gen_tac >> strip_tac >>
-  drule_all m2v_promo_stores_dominate >> strip_tac >>
-  fs[m2v_stores_dominate_loads_def] >>
-  first_x_assum (qspecl_then [`bb`, `EL i bb.bb_instructions`] mp_tac) >>
-  (impl_tac >- (simp[MEM_EL] >> metis_tac[])) >>
-  disch_then (qx_choosel_then [`store_bb`,`store_inst`] strip_assume_tac) >>
-  (Cases_on `store_bb = bb`
-  >- (fs[] >> `j = i:num` by (irule wf_bb_EL_inj >> metis_tac[]) >>
-      gvs[m2v_pvars_set_def] >>
-      first_x_assum (qspecl_then [`ao`,`pvar`] mp_tac) >> simp[] >>
-      strip_tac >> first_x_assum (qspec_then `i'` mp_tac) >> simp[]) >>
-  fs[m2v_pvars_set_def] >>
-  first_x_assum (qspecl_then [`ao`,`pvar`] mp_tac) >> simp[] >>
-  strip_tac >>
-  first_x_assum (qspecl_then [`store_bb`,`store_inst`] mp_tac) >> simp[])
+  rpt gen_tac >> disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  `writes_on_all_paths
+     (\st. st.inst_opcode = MSTORE /\ MEM (Var ao) st.inst_operands)
+     fn bb (SOME (EL i bb.bb_instructions))` by
+    (drule_all m2v_promo_stores_dominate >>
+     simp[m2v_stores_dominate_loads_def] >>
+     disch_then irule >> simp[EL_MEM]) >>
+  qpat_x_assum `m2v_pvars_set _ _ _ _`
+    (mp_tac o Q.SPECL [`ao`, `pvar`, `32`] o REWRITE_RULE [m2v_pvars_set_def]) >>
+  simp[] >> strip_tac >>
+  Cases_on `?j. j < i /\ j < LENGTH bb.bb_instructions /\
+             (EL j bb.bb_instructions).inst_opcode = MSTORE /\
+             MEM (Var ao) (EL j bb.bb_instructions).inst_operands`
+  >- metis_tac[] >>
+  qpat_x_assum `(!path. is_fn_path fn path /\ _ ==> _) ==> _` irule >>
+  rpt strip_tac >> qpat_x_assum `writes_on_all_paths _ _ _ _`
+    (mp_tac o Q.SPEC `path` o REWRITE_RULE [writes_on_all_paths_def]) >>
+  impl_tac >- metis_tac[] >>
+  simp[] >> strip_tac
+  >- (qexistsl_tac [`k`, `w_bb`, `w_inst`] >> simp[]) >>
+  `j = i` by (irule wf_bb_EL_inj >> metis_tac[]) >>
+  metis_tac[]
 QED
 
 (* Backwards compatibility alias *)

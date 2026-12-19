@@ -7,7 +7,7 @@ Ancestors
   emitHelperProps valueEncoding vyperABI vyperValue venomState venomExecSemantics words list
   abiDecoderValidPrefix contractABI abiDecoderMemberInfos abiDecoderMembers abiValidMembers
   abiDecodeRanges arithmetic abiDecoderComplexExecute abiDecoderComplexGuard
-  abiDecoderComplexHead abiDecoderValidMemberCons abiDecoderValidMembersCorrect
+  abiDecoderComplexHead abiDecoderEmpty abiDecoderValidMemberCons abiDecoderValidMembersCorrect
   abiDecoderArraySetupInputs abiDecoderArraySetupCode abiDecoderArrayInitExec
   abiDecoderDynamicLoopSetup abiDecoderAllocation valueEncodingTyping abiDecoderStruct
   abiDecoderCoherence pair abiStaticDynarrayLayout valueEncodingProps vyperTyping
@@ -165,14 +165,30 @@ Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   drule_all abi_decoder_valid_complex_guard_inputs >> disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   drule abi_decoder_complex_trace >> strip_tac >>
-  rename1 `abi_decode_complex_head_guard src hi _ st = ((),middle)` >>
+  rename1 `(if opc = MLOAD then _ else _) st = ((),middle)` >>
   drule_all abi_decoder_complex_code >> strip_tac >>
   `middle.cs_next_var <= limit_st.cs_next_var /\ first <= abi_decoder_entry_floor middle` by
     (fs[abi_decoder_entry_floor_def, Excl "enc_def"] >> decide_tac) >>
-  mp_tac (Q.INST [`st'` |-> `middle`, `head_sz` |->
-    `FOLDR (\(_,asz,_) acc. asz + acc) 0 (abi_decoder_member_infos sf ce tys)`]
-    abi_decode_complex_head_guard_reach) >>
-  impl_tac >- asm_simp_tac bool_ss [] >> strip_tac >>
+  qabbrev_tac `heads = FOLDR (\(_,asz,_) acc. asz + acc) 0
+    (abi_decoder_member_infos sf ce tys)` >>
+  `?prepared. fresh_vars_wrt limit_st prepared /\
+    abi_decoder_address_frame st.cs_next_var initial prepared /\
+    prepared.vs_current_bb = middle.cs_current_bb /\
+    prepared.vs_inst_idx = LENGTH middle.cs_current_insts /\
+    ~prepared.vs_halted /\ abi_decode_sim ctx func initial prepared` by
+    (Cases_on `opc = MLOAD /\ hi <> Lit 0w`
+     >- (fs[] >>
+         `sb + heads <= hb` by decide_tac >>
+         drule_all abi_decode_complex_end_guard_reach >>
+         disch_then (qspec_then `ctx` ACCEPT_TAC)) >>
+     `abi_decode_complex_head_guard src hi heads st = ((),middle)` by
+       (Cases_on `opc = MLOAD` >> fs[] >>
+        `hi = Lit 0w` by metis_tac[] >>
+        gvs[abi_decode_complex_end_guard_def, abi_decode_complex_head_guard_def, comp_return_def]) >>
+     mp_tac (Q.INST [`st'` |-> `middle`, `head_sz` |-> `heads`]
+       abi_decode_complex_head_guard_reach) >>
+     impl_tac >- asm_simp_tac bool_ss [] >> metis_tac[]) >>
+  pop_assum strip_assume_tac >>
   rename1 `abi_decode_sim ctx func initial prepared` >>
   drule_all abi_decoder_address_frame_ranges >> strip_tac >>
   drule_all abi_decoder_address_frame_source >> disch_then (qspec_then `opc` assume_tac) >>

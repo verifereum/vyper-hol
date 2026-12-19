@@ -28,7 +28,7 @@ Theorem abi_malformed_constructor_traversal_child:
   child_sites = abi_malformed_scratch_sites child child_end func ==>
   !B L xs cp cd dstid live ceiling incoming.
     child_end.cs_next_var <= ceiling.cs_next_var /\
-    (case di of DecPrimWord clamp => cp+32 <= L | _ => T) ==>
+    (case di of DecPrimWord clamp => cp+32 <= L | _ => cp <= L) ==>
     frag_exec ctx child child_end
       (\v. v = incoming /\
         abi_malformed_entry H ctx func cenv cx es child child_sites dstid live

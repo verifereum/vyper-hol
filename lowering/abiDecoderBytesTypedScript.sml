@@ -80,23 +80,24 @@ Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   `abi_decode_load opc (n2w (src_base+sb) : bytes32) s = n2w (LENGTH bs)` by
     (irule canonical_bytes_count_load >> asm_simp_tac bool_ss []) >>
-  `base_op <> Lit 0w ==>
-     LENGTH bs+31 < dimword (:256) /\ src_base+sb < dimword (:256) /\
-     d+abi_decode_bytes_copy_size n < dimword (:256) /\
-     (src_base+sb+32+LENGTH bs <= d \/
-      d+abi_decode_bytes_copy_size n <= src_base+sb)` by metis_tac[] >>
+  `(opc <> MLOAD ==> sb < dimword (:256) /\ d < dimword (:256) /\
+      abi_decode_bytes_copy_size n < dimword (:256)) /\
+   (opc = MLOAD ==> src_base+sb < dimword (:256) /\
+      d+abi_decode_bytes_copy_size n < dimword (:256) /\
+      (src_base+sb+32+LENGTH bs <= d \/
+       d+abi_decode_bytes_copy_size n <= src_base+sb))` by simp[] >>
   drule_all abi_decode_bytes_sequence >> strip_tac >>
   rename1 `run_inst_seq (emitted_insts st st') s = OK t` >>
   `val_in_memory (BaseTV (BytesT (Dynamic n))) (vyperValue$BytesV bs) d t.vs_memory` by
-    (Cases_on `base_op = Lit 0w`
-     >- (`src_base = 0` by gvs[eval_operand_def, n2w_11] >>
-         gvs[] >> irule canonical_bytes_copied_layout >> asm_simp_tac bool_ss [] >>
-         qexistsl_tac [`abi_decode_bytes_copy_size n`, `sb`, `abi_decode_source opc s`] >>
-         asm_simp_tac bool_ss [GSYM (cj 2 abi_decoder_bytes_copy_size), LESS_EQ_REFL,
-           canonical_bytes_encoding] >> simp[]) >>
-     `opc = MLOAD` by metis_tac[] >> gvs[abi_decode_source_def] >>
-     irule canonical_bytes_runtime_copied_layout >>
-     qexistsl_tac [`src_base+sb`, `s.vs_memory`] >> simp[]) >>
+    (Cases_on `opc = MLOAD`
+     >- (gvs[abi_decode_source_def] >> irule canonical_bytes_runtime_copied_layout >>
+         qexistsl_tac [`src_base+sb`, `s.vs_memory`] >> simp[]) >>
+     `base_op = Lit 0w` by metis_tac[] >>
+     `src_base = 0` by gvs[eval_operand_def, n2w_11] >>
+     gvs[] >> irule canonical_bytes_copied_layout >> asm_simp_tac bool_ss [] >>
+     qexistsl_tac [`abi_decode_bytes_copy_size n`, `sb`, `abi_decode_source opc s`] >>
+     asm_simp_tac bool_ss [GSYM (cj 2 abi_decoder_bytes_copy_size), LESS_EQ_REFL,
+       canonical_bytes_encoding] >> simp[]) >>
   qexists_tac `t` >> simp[abi_decoder_post_def] >>
   irule abi_decoder_frame_from_output >> simp[]
 QED

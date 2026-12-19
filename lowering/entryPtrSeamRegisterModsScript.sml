@@ -15,7 +15,7 @@ Theorem linked_registration_endpoint_from_frame:
   storage_vars_rel cenv (initial_evaluation_context am.sources am.layouts tx src) /\
   transient_vars_rel cenv (initial_evaluation_context am.sources am.layouts tx src) /\
   ALL_DISTINCT (MAP FST args) /\
-  unit_alloca_budget ctx < dimword (:256) /\
+  unit_alloca_budget ctx < 2 ** 254 /\
   ~cenv.ce_is_ctor /\ cenv.ce_imm_alloca = NONE /\ cenv.ce_return_pc = NONE /\
   vs.vs_accounts = accounts_after_transfer tx am.accounts /\
   vs.vs_transient = am.tStorage /\ am.logs = [] /\ vs.vs_logs = [] /\
@@ -56,7 +56,8 @@ Theorem linked_registration_endpoint_from_frame:
 Proof
   strip_tac >> fs[vars_pc_only_def, venom_state_component_equality] >>
   mp_tac (SPEC_ALL linked_registration_endpoint_from_fields) >>
-  asm_simp_tac bool_ss [] >> disch_then irule >> first_assum ACCEPT_TAC
+  asm_simp_tac bool_ss [] >> disch_then irule >>
+  asm_simp_tac (srw_ss()) [] >> first_assum ACCEPT_TAC
 QED
 
 Theorem registration_actual_endpoint_relations_from_prefix_mods:

@@ -136,6 +136,7 @@ Proof
     (irule canonical_bytes_count_load >>
      asm_simp_tac bool_ss [abi_decode_source_def]) >>
   `abi_decode_source_opcode CALLDATALOAD` by simp[abi_decode_source_opcode_def] >>
+  `CALLDATALOAD <> MLOAD` by simp[] >>
   `abi_decode_bytes_copy_size m < dimword (:256)` by metis_tac[] >>
   drule_all (SRULE [wordsTheory.n2w_w2n, wordsTheory.w2n_lt]
     (Q.INST [`d` |-> `w2n (dw:bytes32)`] abi_decode_bytes_sentinel_sequence)) >> strip_tac >>

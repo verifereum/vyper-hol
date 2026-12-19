@@ -74,6 +74,7 @@ Theorem body_assign_residual_value_from_target:
       (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
       gas_admissible (eval_target_place cx t) target_place_res_ok mid /\
       return_buf_frame d cenv sa s0 /\ alloca_history func s0 /\
+      ghost_sites_placed ctx G0 s0 /\
       (ctx_has_dalloca ctx ==> allocas_below_fmp s0) /\
       (!fn inst s. frag_reachable ctx func s0 fn inst s ==> dalloca_fmp_headroom inst s) /\
       (!H. valid_horizon cx st0 H mid.storage_trace ==>
@@ -236,6 +237,7 @@ Resume body_assign_residual_value_from_target[rhs_landing]:
       local_ptrs_reserved cenv ss /\
       (!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at ss x) /\
       (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at ss x) /\
+      ghost_sites_placed ctx Gu u /\
       return_buf_frame d cenv ss u /\ alloca_history func u /\
       (ctx_has_dalloca ctx ==> allocas_below_fmp u) /\
       (!fn inst z. frag_reachable ctx func u fn inst z ==> dalloca_fmp_headroom inst z) /\
@@ -292,6 +294,34 @@ Resume body_assign_residual_value_from_target[snapshot]:
   disch_then (qspecl_then [`tops`,`shadow_ctx`,`PG`] mp_tac) >>
   (impl_tac >- (simp[] >> first_assum ACCEPT_TAC)) >>
   disch_then (qx_choosel_then [`u`,`Gu`,`tnu`,`uv`] (map_every assume_tac o CONJUNCTS)) >>
+  `ghost_sites_placed ctx Gu u` by
+    (`alloca_inv s` by
+       (qpat_assum `!H. valid_horizon cx st0 H mid.storage_trace ==> stmt_state_rel _ _ _ _ _ es s0 /\ _`
+          (qspec_then `storage_trace_horizon mid.storage_trace` mp_tac) >>
+        (impl_tac >- fs[storage_trace_domain_def]) >>
+        disch_then (ACCEPT_TAC o CONJUNCT2 o MATCH_MP stateRelProjTheory.stmt_state_rel_local_ptrs_alloca o
+                    CONJUNCT1 o REWRITE_RULE [vv_post_def] o cj 2)) >>
+     `EVERY (\i. i.inst_opcode <> PARAM) (added_insts sr ss)` by
+       (rewrite_tac[loweringShapeDefsTheory.added_insts_def, GSYM ctorCallFreeRulesTheory.state_inst_suffix_def] >>
+        mp_tac (Q.INST [`P` |-> `\opc. opc <> PARAM`, `allow_params` |-> `F`,
+          `prefix_len` |-> `LENGTH (state_insts sr)`, `ce` |-> `cenv`,
+          `copy` |-> `T`, `vv` |-> `vv_with_type (lowered_value_type cenv e) vv0`,
+          `st` |-> `sr`] ctorCallFreeValuesTheory.opcode_every_snapshot_vv) >>
+        simp[ctorCallFreeRulesTheory.state_inst_suffix_def, rich_listTheory.DROP_LENGTH_NIL]) >>
+     `cs_extends sr ss` by
+       (qpat_assum `compile_snapshot_vv _ _ _ sr = (vv,ss)` mp_tac >>
+        mp_tac (Q.SPECL [`cenv`, `T`, `vv_with_type (lowered_value_type cenv e) vv0`, `sr`]
+          exprLoweringPropsTheory.ci_mono_compile_snapshot_vv) >>
+        simp[ci_mono_def]) >>
+     qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path _ (s,G,tn) [] (OK u,Gu,tnu) /\ _`
+       (qspec_then `storage_trace_horizon mid.storage_trace` mp_tac) >>
+     (impl_tac >- fs[storage_trace_domain_def]) >>
+     disch_then (fn th =>
+       qpat_assum `contract_inv [(NONE,tops)] [] ctx cenv cx` (fn inv =>
+         mp_tac (MATCH_MP (MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO]
+           (Q.INST [`sa` |-> `sr`, `sb` |-> `ss`]
+             bodyGhostSiteFragmentTheory.ghost_sites_placed_compiled_fragment)) (CONJUNCT1 th)) inv))) >>
+     asm_rewrite_tac[]) >>
   `!H. valid_horizon cx st0 H mid.storage_trace ==>
     stmt_state_rel H ctx func cenv cx mid u /\ storage_well_formed_on cx mid (FST H) /\
     ghost_inv_at (DF H) lo d cenv cx mid Gu tnu u` by

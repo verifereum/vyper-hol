@@ -64,6 +64,7 @@ Theorem modular_sim_full_from_suffix:
           lookup_var q t' = lookup_var q t /\
           FLOOKUP G2 q = FLOOKUP G1 q /\
           op_taint tn2 (Var q) = op_taint tn1 (Var q)) /\
+        (ghost_sites_placed ctx G1 t ==> ghost_sites_placed ctx G2 t') /\
         ghost_kept_at lo cenv ee sm G1 tn1 t G2 tn2) /\
       (!H. valid_horizon cx st0 H ee.storage_trace ==>
         gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG)
@@ -310,7 +311,8 @@ Resume modular_sim_full_from_suffix[result]:
      simp[] >> conj_tac
      >- (strip_tac >>
          qpat_assum `val_to_w256 v3 <> 0w ==> _` (drule_then strip_assume_tac) >>
-         simp[bodyPtrDefsTheory.ctor_immutable_kept_def]) >>
+         simp[bodyPtrDefsTheory.ctor_immutable_kept_def] >>
+         first_assum (drule_then ACCEPT_TAC)) >>
      strip_tac >> qpat_assum `val_to_w256 v3 = 0w ==> _`
        (fn th => qpat_assum `val_to_w256 v3 = 0w`
          (fn wz => mp_tac (REWRITE_RULE [wz] (MP th wz)))) >>

@@ -39,6 +39,7 @@ Theorem bop_in_literal_operands_clean_full_halt:
          (shadow_xs,shadow_sb) ==> fn_has_code shadow_sa shadow_sb shadow_func) /\
     fn_inst_ids_distinct func /\ local_ptrs_reserved cenv sa /\
     (!fn inst s. frag_reachable ctx func s0 fn inst s ==> dalloca_fmp_headroom inst s) /\
+    ghost_sites_placed ctx G0 s0 /\
     (ctx_has_dalloca ctx ==> allocas_below_fmp s0) /\
     (!H. dead_lo_ok H (DF H) lo cenv cx) /\
     (!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
@@ -63,6 +64,7 @@ Theorem bop_in_literal_operands_clean_full_halt:
         (~EXISTS expr_has_effect args ==> pure_frame cenv func es sa s0 u) /\
         u.vs_current_bb = sb.cs_current_bb /\
         u.vs_inst_idx = LENGTH sb.cs_current_insts /\
+        ghost_sites_placed ctx G u /\
         alloca_history func u /\ s0.vs_alloca_next <= u.vs_alloca_next /\
         ghost_inv_at (DF H) lo d cenv cx ee G tn u /\
         ghost_kept_at lo cenv es sa G0 tn0 s0 G tn /\
@@ -223,6 +225,7 @@ Proof
         (~EXISTS expr_has_effect args ==> pure_frame cenv func mid s1 t1 u) /\
         u.vs_current_bb = sb.cs_current_bb /\
         u.vs_inst_idx = LENGTH sb.cs_current_insts /\
+        ghost_sites_placed ctx G u /\
         alloca_history func u /\ t1.vs_alloca_next <= u.vs_alloca_next /\
         ghost_inv_at (DF H) lo d cenv cx ee G tn u /\
         ghost_kept_at lo cenv mid s1 G1 tn1 t1 G tn /\
@@ -358,6 +361,7 @@ Theorem bop_in_literal_operands_clean_full:
          (shadow_xs,shadow_sb) ==> fn_has_code shadow_sa shadow_sb shadow_func) /\
     fn_inst_ids_distinct func /\ local_ptrs_reserved cenv sa /\
     (!fn inst s. frag_reachable ctx func s0 fn inst s ==> dalloca_fmp_headroom inst s) /\
+    ghost_sites_placed ctx G0 s0 /\
     (ctx_has_dalloca ctx ==> allocas_below_fmp s0) /\
     (!H. dead_lo_ok H (DF H) lo cenv cx) /\
     (!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\

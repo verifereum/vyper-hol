@@ -4,7 +4,7 @@ Theory fragGasOriginFmpTransport
 Ancestors
   fragGasOriginPtr fragGasPathPtr ptrDiscipline fragFuel instIdxIndep unitShapeDefs ctxLookupAgreeHelpers
   venomExecProofs gasEvents venomInst venomState list fragGasOrigin fragExec
-  venomExecSemantics rawFmpTransportDefs ptrSafeFmpTransport[qualified]
+  venomExecSemantics rawFmpTransportDefs fragGasPath ptrSafeRun ptrSafeFmpTransport[qualified]
 
 Theorem gas_events_fmp_update_under_execution:
   (!fuel ctx inst s p i e.
@@ -280,7 +280,18 @@ Theorem gas_origin_ptr_path_fmp_update_under_transport:
      ?r'. raw_fmp_result_rel p i e r r' /\
        gas_origin_ptr_edge (D,lo,explicit,ctx,fn,PG)
          (s with <|vs_fmp := p; vs_initial_fmp := i; vs_call_entry_fmp := e|>,G,tn)
-         marks (r',G',tn')) ==>
+         marks (r',G',tn')) /\
+  (!G tn s bb post G' tn'.
+     lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+     decode_stop G tn fn s /\ allocas_from lo s /\
+     (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
+     gas_path ctx fn s 0 (Abort Revert_abort post) /\
+     (?fuel. run_from fuel ctx fn s = Abort Revert_abort post /\
+             ghost_run fuel ctx fn PG G tn s = (G',tn')) ==>
+     ?r'. raw_fmp_result_rel p i e (Abort Revert_abort post) r' /\
+       gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+         (s with <|vs_fmp := p; vs_initial_fmp := i; vs_call_entry_fmp := e|>,G,tn)
+         [] (r',G',tn')) ==>
   !s G tn marks r G' tn'.
     gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) marks (r,G',tn') ==>
     ?r'. raw_fmp_result_rel p i e r r' /\
@@ -302,10 +313,15 @@ Proof
   >- (irule (cj 1 gas_origin_ptr_path_rules) >> simp[])
   >- (qpat_x_assum `!s G tn marks r G' tn'. gas_origin_ptr_edge _ _ _ _ ==> _`
         drule >> strip_tac >> gvs[] >>
-      metis_tac[cj 2 gas_origin_ptr_path_rules]) >>
-  qpat_x_assum `!s G tn marks r G' tn'. gas_origin_ptr_edge _ _ _ _ ==> _`
-    drule >> strip_tac >>
-  metis_tac[cj 3 gas_origin_ptr_path_rules, raw_fmp_result_rel_exit]
+      metis_tac[cj 2 gas_origin_ptr_path_rules])
+  >- (qpat_x_assum `!s G tn marks r G' tn'. gas_origin_ptr_edge _ _ _ _ ==> _`
+        drule >> strip_tac >>
+      metis_tac[cj 3 gas_origin_ptr_path_rules, raw_fmp_result_rel_exit]) >>
+  qpat_x_assum `!G tn s bb post G' tn'. _ ==> _`
+    (qspecl_then [`G`, `tn`, `s`, `bb`, `post`, `G'`, `tn'`] mp_tac) >>
+  simp[] >> impl_tac >- (qexists_tac `fuel` >> simp[]) >>
+  qpat_assum `Abort Revert_abort post = _` (once_rewrite_tac o single o GSYM) >>
+  simp[]
 QED
 
 Theorem gas_invoke_entry_fmp_update_under_transport:

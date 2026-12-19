@@ -4,7 +4,8 @@ Ancestors
   deployUnitExecution rawFmpTransport ptrSafeFmpTransport fragGasOriginFmpTransport
   rawFmpRecursiveTransport unitShapeDefs ctorDeployDefs venomExecSemantics
   venomState venomInst ptrDiscipline fragGasOrigin fragGasOriginPtr list ptrSafeRun
-  createSizeExit
+  createSizeExit decodeStopReach decodeAbortBlock fragGasPath fragGasMode fragGasPathMem fragExec
+  unitLabelMapIdentity venomExecProofs arithmetic
 
 Theorem deploy_venom_result_rel_raw_fmp_transport:
   raw_fmp_result_rel p i e r r' /\
@@ -46,6 +47,87 @@ Proof
     >- simp[eval_phis_fmp_update] >> goal_assum drule)) >> goal_assum drule
 QED
 
+Theorem gas_origin_ptr_stop_raw_fmp[local]:
+  EVERY (\fn. EVERY (\inst. raw_opcode_ok inst.inst_opcode /\
+    inst.inst_opcode <> DALLOCA) (fn_insts fn)) ctx.ctx_functions /\
+  EVERY (\inst. raw_opcode_ok inst.inst_opcode /\ inst.inst_opcode <> DALLOCA)
+    (fn_insts fn) /\
+  ~ctx_has_dalloca ctx /\
+  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+  decode_stop G tn fn s /\ allocas_from lo s /\
+  gas_path ctx fn s 0 (Abort Revert_abort post) /\
+  run_from fuel ctx fn s = Abort Revert_abort post /\
+  ghost_run fuel ctx fn PG G tn s = (G',tn') ==>
+  ?r'. raw_fmp_result_rel p i e (Abort Revert_abort post) r' /\
+    gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+      (s with <|vs_fmp := p; vs_initial_fmp := i; vs_call_entry_fmp := e|>,G,tn)
+      [] (r',G',tn')
+Proof
+  strip_tac >>
+  qabbrev_tac `t = s with <|vs_fmp := p; vs_initial_fmp := i; vs_call_entry_fmp := e|>` >>
+  `lookup_block t.vs_current_bb fn.fn_blocks = SOME bb /\
+   decode_stop G tn fn t /\ allocas_from lo t` by
+    (fs[Abbr`t`, SRULE [] decode_stop_fmp_fields, allocas_from_def] >>
+     first_assum ACCEPT_TAC) >>
+  `EVERY (\inst. raw_opcode_ok inst.inst_opcode /\ inst.inst_opcode <> DALLOCA)
+      bb.bb_instructions` by
+    (drule venomExecProofsTheory.lookup_block_MEM >> strip_tac >>
+     fs[EVERY_MEM, fn_insts_MEM] >> metis_tac[]) >>
+  `decode_abort_prefix_at bb s` by metis_tac[decode_stop_at_block] >>
+  `exec_block fuel ctx bb s = Abort Revert_abort post` by
+    (qpat_assum `decode_abort_prefix_at bb s`
+       (mp_tac o MATCH_MP (Q.INST [`fuel` |-> `fuel`, `ctx` |-> `ctx`]
+           decode_abort_prefix_exec_block)) >>
+     strip_tac >>
+     qpat_x_assum `run_from fuel ctx fn s = _` mp_tac >>
+     simp[run_from_def]) >>
+  `raw_fmp_result_rel p i e (Abort Revert_abort post) (run_from fuel ctx fn t)` by
+    (mp_tac (Q.SPECL [`p`, `i`, `e`]
+         (Q.SPECL [`fuel`, `ctx`, `bb`, `s`] (cj 2 run_defs_fmp_update))) >>
+     rw[Abbr`t`, run_from_def] >>
+     Cases_on `exec_block fuel ctx bb
+       (s with <|vs_fmp := p; vs_initial_fmp := i; vs_call_entry_fmp := e|>)` >> gvs[] >>
+     qexists_tac `e'` >> simp[]) >>
+  `ghost_run fuel ctx fn PG G tn t = (G',tn')` by
+    (simp[ghost_run_def] >>
+     qsuff_tac `ghost_block fuel ctx fn PG G tn bb t = ghost_block fuel ctx fn PG G tn bb s`
+     >- (qpat_x_assum `ghost_run fuel ctx fn PG G tn s = _` mp_tac >>
+         simp[ghost_run_def]) >>
+     simp[Abbr`t`] >> pure_rewrite_tac[venom_state_fupdcanon] >>
+     irule (cj 2 (SRULE [LET_THM] ghost_defs_fmp_update_under_execution)) >>
+     simp[SRULE [] run_defs_fmp_update, SRULE [] eval_phis_fmp_update,
+          SRULE [] setup_callee_fmp_update, step_inst_non_invoke,
+          SRULE [] step_inst_base_fmp_update] >>
+     gvs[EVERY_MEM] >> metis_tac[]) >>
+  `gas_origin_path T explicit ctx fn s [] (Abort Revert_abort post)` by
+    (drule_all decode_stop_at_block >> metis_tac[gas_path_decode_abort_origin]) >>
+  `?abort_post. raw_fmp_result_rel p i e (Abort Revert_abort post) (Abort Revert_abort abort_post) /\
+    gas_origin_path T explicit ctx fn t [] (Abort Revert_abort abort_post)` by
+    (drule_all gas_origin_path_raw_fmp >>
+     disch_then (qspecl_then [`p`, `i`, `e`] mp_tac) >>
+     simp[Abbr`t`] >> metis_tac[]) >>
+  rename1 `gas_origin_path T explicit ctx fn t [] (Abort Revert_abort abort_post)` >>
+  `gas_path ctx fn t 0 (Abort Revert_abort abort_post)` by
+    (qpat_assum `gas_origin_path T explicit ctx fn t [] _`
+       (mp_tac o MATCH_MP gas_origin_path_erase) >>
+     simp[gas_marked_path_def] >> metis_tac[gas_path_mem_exec]) >>
+  `?other_fuel. run_from other_fuel ctx fn t = Abort Revert_abort abort_post` by
+    (irule gas_path_exit >> simp[exit_result_def] >> metis_tac[]) >>
+  `run_from fuel ctx fn t = Abort Revert_abort abort_post` by
+    (`run_from (fuel + other_fuel) ctx fn t = run_from fuel ctx fn t` by
+       (irule gas_run_from_fuel_mono >> conj_tac
+        >- (qpat_x_assum `raw_fmp_result_rel _ _ _ _ (run_from _ _ _ _)` mp_tac >>
+            simp[] >> strip_tac >> simp[]) >>
+        qexists_tac `fuel` >> simp[]) >>
+     `run_from (fuel + other_fuel) ctx fn t = Abort Revert_abort abort_post` by
+       (irule gas_run_from_fuel_mono >> simp[] >>
+        qexists_tac `other_fuel` >> simp[]) >>
+     metis_tac[]) >>
+  qexists_tac `Abort Revert_abort abort_post` >> simp[] >>
+  irule (cj 4 gas_origin_ptr_path_rules) >> simp[] >>
+  qexists_tac `fuel` >> simp[]
+QED
+
 Theorem gas_origin_ptr_path_raw_fmp[local]:
   EVERY (\fn. EVERY (\inst. raw_opcode_ok inst.inst_opcode /\
     inst.inst_opcode <> DALLOCA) (fn_insts fn)) ctx.ctx_functions /\
@@ -57,8 +139,13 @@ Theorem gas_origin_ptr_path_raw_fmp[local]:
       (s with <|vs_fmp := p; vs_initial_fmp := i; vs_call_entry_fmp := e|>,G,tn)
       marks (r',G',tn')
 Proof
-  strip_tac >> irule gas_origin_ptr_path_fmp_update_under_transport >>
-  (conj_tac >- (rpt strip_tac >>
+  strip_tac >>
+  `~ctx_has_dalloca ctx` by
+    (gvs[ctx_has_dalloca_def, EXISTS_MEM, EVERY_MEM] >> metis_tac[]) >>
+  irule gas_origin_ptr_path_fmp_update_under_transport >>
+  rpt conj_tac
+  >- (rpt strip_tac >> irule gas_origin_ptr_stop_raw_fmp >> simp[] >> metis_tac[])
+  >- (rpt strip_tac >>
     irule gas_origin_ptr_edge_fmp_update_under_transport >>
     rpt conj_tac
     >- (rpt strip_tac >> pure_rewrite_tac[venom_state_fupdcanon] >>
@@ -84,7 +171,8 @@ Proof
         gvs[EVERY_MEM] >> metis_tac[])
     >- (rpt strip_tac >> irule (cj 1 run_defs_fmp_update) >>
         gvs[EVERY_MEM] >> metis_tac[])
-    >- simp[eval_phis_fmp_update] >> goal_assum drule)) >> goal_assum drule
+    >- simp[eval_phis_fmp_update] >> goal_assum drule) >>
+  goal_assum drule
 QED
 
 Theorem gas_origin_ptr_focus_raw_fmp[local]:

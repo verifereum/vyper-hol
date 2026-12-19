@@ -9,6 +9,7 @@ Ancestors
   extract32Certificate exprLoweringProps exprSimMemDefs loweringPosts
   bodyPtrDefs ptrDiscipline compileEnv venomState venomInst
   builtinBytes vyperInterpreter vyperTypeSystem vyperState loweringStateRelDefs list words
+  gasOriginGhostSitePlacement ghostSitePlacement
 
 Theorem extract32_suffix_success_frame[local]:
   compile_extract32_load l dp offset st3 = (raw,st4) /\
@@ -20,6 +21,7 @@ Theorem extract32_suffix_success_frame[local]:
   s.vs_current_bb = st3.cs_current_bb /\
   s.vs_inst_idx = LENGTH st3.cs_current_insts /\
   alloca_history func s /\ alloca_inv s /\
+  ghost_sites_placed ctx G s /\
   s0.vs_alloca_next <= s.vs_alloca_next /\
   stmt_state_rel H ctx func cenv cx ee s /\
   storage_well_formed_on cx ee (FST H) /\
@@ -111,7 +113,7 @@ Theorem extract32_suffix_full:
   eval_operand srcop s = SOME (n2w p) /\
   (!span. 0 < LENGTH bs /\ span <= LENGTH bs ==> ptr_covers G tn data s span) /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\ allocas_from lo s /\
-  fn_has_code st3 sb func /\ fn_inst_ids_distinct func /\
+  ghost_sites_placed ctx G s /\ fn_has_code st3 sb func /\ fn_inst_ids_distinct func /\
   local_ptrs_reserved cenv st3 /\ sa.cs_next_var <= st3.cs_next_var /\
   (!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at st3 x) /\
   (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at st3 x) /\
@@ -144,6 +146,7 @@ Theorem extract32_suffix_full:
       t.vs_current_bb = sb.cs_current_bb /\
       t.vs_inst_idx = LENGTH sb.cs_current_insts /\
       alloca_history func t /\ s0.vs_alloca_next <= t.vs_alloca_next /\
+      ghost_sites_placed ctx HG t /\
       ghost_inv_at (DF H) lo d cenv cx ee' HG th t /\
       ptr_vv_ok cx (post_value_type cenv (TypeBuiltin (BaseT bt) Extract32 (BaseT bt) [src;off]))
         tv (StackValue (BaseT bt) op) ee' HG th t /\
@@ -181,6 +184,14 @@ Proof
      mp_tac (Q.SPECL [`raw`,`BaseT bt`] extract32_read_clamp_basetype) >>
      simp[extract32_straight_read_frame_def] >> disch_then drule >>
      simp[EVERY_MEM] >> strip_tac >> rpt strip_tac >> first_x_assum drule >>
+     gvs[fresh_write_op_def]) >>
+  `EVERY (\ins. ins.inst_opcode <> PARAM) (emitted_insts st3 sb)` by
+    (mp_tac (Q.SPECL [`raw`,`BaseT bt`] extract32_read_clamp_basetype) >>
+     mp_tac (Q.SPECL [`Var len`,`Var data`,`offset`] extract32_read_load) >>
+     simp[extract32_straight_read_frame_def] >>
+     ntac 2 (disch_then drule >> strip_tac) >>
+     gvs[EVERY_APPEND, EVERY_MEM] >> rpt strip_tac >>
+     `fresh_write_op ins.inst_opcode \/ ins.inst_opcode = MLOAD` by metis_tac[] >>
      gvs[fresh_write_op_def]) >>
   `(ctx_has_dalloca ctx ==>
     !pre ins post u. emitted_insts st3 sb = pre ++ ins::post /\
@@ -233,6 +244,12 @@ Resume extract32_suffix_full[success]:
   simp[] >> strip_tac >>
   `op_prov HG op = NONE /\ op_taint th op = {}` by metis_tac[] >>
   `run_inst_seq (emitted_insts st3 sb) s = OK t` by metis_tac[] >>
+  `ghost_sites_placed ctx HG t` by
+    (drule_all extract32_tail_straight_noext >> strip_tac >>
+     irule inst_seq_ptr_ghost_sites_placed >>
+     qpat_assum `!D. inst_seq_ptr D lo ctx func PG G tn _ s HG th`
+       (qspec_then `DF H` (irule_at Any)) >>
+     gvs[EVERY_MEM, EVERY_APPEND] >> rpt strip_tac >> res_tac) >>
   `t.vs_memory = s.vs_memory` by
     (`t = s with vs_vars := t.vs_vars` by
        (irule (cj 1 extract32_suffix_readonly_frame) >> simp[] >> metis_tac[]) >>

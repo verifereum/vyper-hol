@@ -3,10 +3,11 @@ Ancestors
   requestCutReplayLockstep o1ContractMakeSsaPresort o1MakeSsaOrderRequests
   o1PassContract e2eRequestCutDefs ptrDiscipline contextCodegenRel
   o1FrameLockstep stateFrame venomExecSemantics venomWf list finite_map
+  makeSsaCurrentPlacementDefs
 
 Theorem make_ssa_stage_taint_rq_upto:
   ctx_pass_stage rp (CFP_Simple VP_MakeSSA) view C C' /\
-  o1_ctx_shape C /\ EVERY make_ssa_input_ok C.ctx_functions /\
+  o1_ctx_shape C /\ EVERY make_ssa_precondition C.ctx_functions /\
   vs.vs_vars = FEMPTY /\ ~vs.vs_halted /\
   taint_within_rq_upto D k C vs ==> taint_within_rq_upto D k C' vs
 Proof
@@ -34,7 +35,7 @@ QED
 
 Theorem make_ssa_stage_recording_pair:
   ctx_pass_stage rp (CFP_Simple VP_MakeSSA) view C C' /\
-  o1_ctx_shape C /\ EVERY make_ssa_input_ok C.ctx_functions /\
+  o1_ctx_shape C /\ EVERY make_ssa_precondition C.ctx_functions /\
   frame_reachable vs C' stk' PG G' tn' fn' i' t /\
   i'.inst_opcode <> INVOKE /\ step_inst fuel C' i' t = OK t' /\
   LENGTH t.vs_requests < LENGTH t'.vs_requests /\

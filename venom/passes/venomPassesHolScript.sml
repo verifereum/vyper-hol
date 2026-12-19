@@ -35,7 +35,7 @@ Ancestors
   (* algebraic optimization *)
   algebraicOpt algebraicOptWfSsa
   (* mem2var promotion *)
-  mem2var
+  mem2var mem2varDefiniteAssignment
   (* CFG structural passes *)
   tailMerge
   simplifyCfg

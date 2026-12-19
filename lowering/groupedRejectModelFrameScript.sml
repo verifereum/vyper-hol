@@ -146,7 +146,7 @@ Theorem row22_model_frame:
     (initial_state am [FEMPTY] with <|outcomes := SOME []; requests := []|>) = (INL (),es) /\
   selected_registration_frame vs entry_taint u tz /\
   selected_registration_resources ctx fn site 0 sa u /\
-  fn_inst_ids_distinct fn /\ unit_alloca_budget ctx < dimword (:256) /\
+  fn_inst_ids_distinct fn /\ unit_alloca_budget ctx < 2 ** 254 /\
   (ctx_has_dalloca ctx ==> unit_alloca_budget ctx <= w2n vs.vs_initial_fmp /\
     w2n vs.vs_initial_fmp < 2 ** 254) /\
   gas_origin_ptr_path (D,0,explicit,ctx,fn,[])

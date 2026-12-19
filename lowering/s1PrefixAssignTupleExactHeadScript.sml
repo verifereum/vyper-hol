@@ -14,6 +14,7 @@ Theorem tuple_assign_exact_store_head_prefix:
     (es,s0,G0,tn0) (tys,tvs,vs)
     (BaseTarget bt::todo,sty::tys_tail,tvs1,vi::vs_tail,op0::ops_tail,k,p)
     (cur,shadow_cur,src,u,Gu,tu) /\
+  ghost_sites_placed ctx Gu u /\
   body_tuple_target_full_ok cx (BaseTarget bt) vi /\
   body_tuple_target_prefix_ok cx (BaseTarget bt) vi /\
   body_inv tops ctx cenv cx /\ shadow_body_inv tops ctx shadow_ctx /\

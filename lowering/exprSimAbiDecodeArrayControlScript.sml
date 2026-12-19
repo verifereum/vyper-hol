@@ -16,14 +16,25 @@ Theorem abi_array_ready_position_ready:
     outer scratch sites idx slot ip st dst src base_op hi B bs p d n j vs s /\
   st.cs_current_insts = [] ==>
   abi_decode_position_loop_ready st.cs_current_bb ip src MLOAD base_op
-    B p (n2w slot) n j s
+    (B-abi_decode_source_origin base_op B) (abi_decode_source_origin base_op B+p)
+    (n2w slot) n j s
 Proof
   strip_tac >> drule abi_array_ready_loop_data >>
   simp_tac bool_ss [abi_array_loop_data_def] >> strip_tac >>
   drule abi_array_ready_entry >>
   simp_tac bool_ss [abi_decode_entry_def] >> strip_tac >>
   irule Lready_position_ready >>
-  simp[Lready_def] >> metis_tac[]
+  qexistsl_tac [`ctx`, `first`, `func`, `idx`, `origin`, `writes`] >>
+  asm_simp_tac bool_ss [Lready_def, LENGTH, NOT_CONS_NIL]
+QED
+
+Theorem abi_array_position_header_state[simp]:
+  abi_decode_position_header_state base_op hv
+    (B-abi_decode_source_origin base_op B) (abi_decode_source_origin base_op B+p) j n s =
+  abi_decode_position_header_state base_op hv B p j n s
+Proof
+  Cases_on `base_op = Lit 0w` >>
+  simp[abi_decode_position_header_state_def, abi_decode_source_origin_def]
 QED
 
 Theorem abi_array_ready_header_reach:
@@ -40,8 +51,8 @@ Proof
   strip_tac >> drule_all abi_array_ready_position_ready >> strip_tac >>
   drule abi_array_ready_loop_data >>
   simp_tac bool_ss [abi_array_loop_data_def, Ldata_def] >> strip_tac >>
-  irule Dreach_position_ready_header >>
-  simp[abi_decode_source_opcode_def] >> metis_tac[]
+  `abi_decode_source_opcode MLOAD` by simp[abi_decode_source_opcode_def] >>
+  drule_all Dreach_position_ready_header >> simp[]
 QED
 
 Theorem abi_array_header_memory_prefix:
@@ -318,17 +329,23 @@ Proof
     simp[Abbr `t`, jump_to_def, mstore_def, update_var_def, write_memory_with_expansion_def] >>
   `mload slot t = n2w(SUC j)` by
     simp[Abbr `t`, abi_decode_mload_jump, mload_mstore_same_proof] >>
-  `abi_decode_load MLOAD (n2w(B+p):bytes32) t = n2w n` by
-    (qpat_x_assum `abi_decode_load MLOAD _ s = _` (fn th => rewrite_tac[GSYM th]) >>
-     simp[abi_decode_load_def, w2n_n2w] >>
-     `B+p < dimword(:256)` by decide_tac >>
-     asm_simp_tac bool_ss [LESS_MOD] >>
+  `B-abi_decode_source_origin base_op B+(abi_decode_source_origin base_op B+p) = B+p` by
+    (Cases_on `base_op = Lit 0w` >> simp[abi_decode_source_origin_def]) >>
+  qpat_assum `B-abi_decode_source_origin base_op B+_ = B+p`
+    (fn eq => qpat_x_assum `abi_decode_load MLOAD _ s = _` (assume_tac o REWRITE_RULE [eq])) >>
+  `B+p < dimword(:256)` by decide_tac >>
+  `mload (B+p) t = mload (B+p) s` by
+    (simp_tac bool_ss [Abbr `t`, abi_decode_mload_jump, mload_def, LET_THM, GSYM mem_word_at_def] >>
      `mem_word_at (B+p) (mstore slot (n2w(SUC j))
         (update_var (STRING #"%" (toString next)) (n2w(SUC j)) s)).vs_memory =
-      mem_word_at (B+p) (update_var (STRING #"%" (toString next)) (n2w(SUC j)) s).vs_memory` by
+       mem_word_at (B+p) (update_var (STRING #"%" (toString next)) (n2w(SUC j)) s).vs_memory` by
        (irule mstore_mem_word_at_disjoint >> decide_tac) >>
-     fs[Abbr `t`, abi_decode_mload_jump, mload_def, mem_word_at_def, update_var_def]) >>
-  simp_tac bool_ss [abi_array_loop_data_def, Ldata_def] >>
+     asm_simp_tac (srw_ss()) [update_var_def, mem_word_at_def]) >>
+  `abi_decode_load MLOAD (n2w(B+p):bytes32) t = n2w n` by
+    (qpat_assum `abi_decode_load MLOAD (n2w(B+p):bytes32) s = _` mp_tac >>
+     simp_tac bool_ss [abi_decode_load_def, REFL_CLAUSE, COND_CLAUSES, w2n_n2w] >>
+     asm_simp_tac bool_ss [LESS_MOD]) >>
+  asm_simp_tac bool_ss [abi_array_loop_data_def, Ldata_def] >>
   fs[abi_decode_alloc_progress_def, EVERY_MEM] >> metis_tac[]
 QED
 
@@ -407,7 +424,8 @@ Proof
   `t.vs_memory = s.vs_memory /\ t.vs_allocas = s.vs_allocas /\
    t.vs_alloca_next = s.vs_alloca_next /\ ~t.vs_halted /\
    t.vs_current_bb = lbl /\ t.vs_inst_idx = 0` by
-    simp[Abbr `t`, abi_decode_position_header_state_def, jump_to_def, update_var_def] >>
+    (Cases_on `base_op = Lit 0w` >>
+     simp[Abbr `t`, abi_decode_position_header_state_def, jump_to_def, update_var_def]) >>
   `decode_site_effect ctx func first writes origin t` by
     metis_tac[decode_site_effect_trans, UNION_IDEMPOT] >>
   `decode_site_resources ctx func t` by metis_tac[decode_site_effect_resources] >>

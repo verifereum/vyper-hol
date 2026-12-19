@@ -16,7 +16,7 @@ Ancestors
   exprPtrUnwrapCodeCopyShape exprPtrCleanBufferPost bodyFullUnwrapCodeCtorRun
   bodyFullUnwrapCodeCtorSemantic bodyFullUnwrapCodeCtorFrame loweringStateRelDefs
   exprPtrUnwrapAllocSemantic exprSimStorageCopy localPtrsProps
-  exprSimIfExpWidenedProvenance
+  exprSimIfExpWidenedProvenance ghostSitePlacement
 Libs pureFrameLib
 
 
@@ -141,7 +141,8 @@ Theorem unwrap_code_copy_runtime_origin_ptr_lo_frame:
          lookup_var x z = lookup_var x s /\ FLOOKUP G' x = FLOOKUP G x /\
          op_taint tn' (Var x) = op_taint tn (Var x)) /\
     wb_frame cenv ee ee sb s z /\
-    ghost_kept_at lo cenv ee sb G tn s G' tn'
+    ghost_kept_at lo cenv ee sb G tn s G' tn' /\
+    (ghost_sites_placed ctx G s ==> ghost_sites_placed ctx G' z)
 Proof
   strip_tac >> gvs[] >>
   `valid_horizon cx st0 (storage_trace_horizon ee.storage_trace)
@@ -432,7 +433,8 @@ Theorem unwrap_code_copy_ctor_origin_ptr_lo_frame:
          lookup_var x z = lookup_var x s /\ FLOOKUP G' x = FLOOKUP G x /\
          op_taint tn' (Var x) = op_taint tn (Var x)) /\
     wb_frame cenv ee ee sb s z /\
-    ghost_kept_at lo cenv ee sb G tn s G' tn'
+    ghost_kept_at lo cenv ee sb G tn s G' tn' /\
+    (ghost_sites_placed ctx G s ==> ghost_sites_placed ctx G' z)
 Proof
   strip_tac >> gvs[] >>
   `valid_horizon cx st0 (storage_trace_horizon ee.storage_trace)
@@ -757,7 +759,8 @@ Theorem unwrap_code_copy_origin_ptr:
          lookup_var x z = lookup_var x s /\ FLOOKUP G' x = FLOOKUP G x /\
          op_taint tn' (Var x) = op_taint tn (Var x)) /\
     wb_frame cenv ee ee sb s z /\
-    ghost_kept_at lo cenv ee sb G tn s G' tn'
+    ghost_kept_at lo cenv ee sb G tn s G' tn' /\
+    (ghost_sites_placed ctx G s ==> ghost_sites_placed ctx G' z)
 Proof
   strip_tac >> Cases_on `cenv.ce_is_ctor`
   >- (drule_all unwrap_code_copy_ctor_origin_ptr >>

@@ -131,12 +131,15 @@ Theorem abi_decoder_array_setup_head:
     mk_inst st.cs_next_id MLOAD [ip] [STRING #"%" (toString st.cs_next_var)] :: rest
 Proof
   Cases_on `dec_info_needs_offset di` >> Cases_on `hi = Lit 0w` >>
-  Cases_on `base_op = Lit 0w` >>
-  simp[abi_decode_array_element_setup_def, abi_decode_indexed_address_def,
-    compile_abi_dec_addr_def, compile_abi_decode_range_check_def,
-    compile_abi_decode_dyn_elem_ptr_def, comp_bind_def, comp_ignore_bind_def,
-    comp_return_def, emit_op_def, emit_void_def, fresh_var_def, fresh_id_def, emit_def] >>
-  rpt strip_tac >> gvs[] >> pure_rewrite_tac [GSYM APPEND_ASSOC, APPEND] >> simp[]
+  Cases_on `base_op = Lit 0w` >> Cases_on `opc = MLOAD` >>
+  asm_rewrite_tac [abi_decode_array_element_setup_def, abi_decode_indexed_address_def,
+    compile_abi_decode_dyn_elem_ptr_def, compile_abi_dec_addr_def,
+    compile_abi_decode_range_check_def, compile_abi_decode_ptr_bound_def,
+    emit_op_def, emit_void_def] >>
+  simp_tac (srw_ss()) [comp_bind_def, comp_ignore_bind_def, comp_return_def,
+    fresh_var_def, fresh_id_def, emit_def, LET_THM] >>
+  disch_tac >> gvs[] >>
+  pure_rewrite_tac [GSYM APPEND_ASSOC, APPEND] >> simp[]
 QED
 
 Theorem abi_decoder_array_child_phi:

@@ -27,7 +27,8 @@ Definition make_tuple_buffer_def:
     base+cap <= s.vs_alloca_next /\
     (!name b n. local_region cenv ee.scopes s name b n ==>
          loweringStateRelDefs$regions_disjoint base cap b n) /\
-    alloca_history func s /\ sbase.vs_alloca_next <= s.vs_alloca_next /\
+    alloca_history func s /\ ghost_sites_placed ctx G s /\
+    sbase.vs_alloca_next <= s.vs_alloca_next /\
     (!a b. FLOOKUP sbase.vs_allocas a = SOME b ==> FLOOKUP s.vs_allocas a = SOME b) /\
     MAP FDOM ebase.scopes = MAP FDOM ee.scopes /\
     wb_frame cenv ebase ee csbase sbase s /\

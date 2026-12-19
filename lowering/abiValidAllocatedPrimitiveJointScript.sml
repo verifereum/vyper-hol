@@ -42,7 +42,11 @@ Proof
     enc (vyper_to_abi_type env ty) (dec (vyper_to_abi_type env ty) (DROP p xs))` by
     simp[abi_decode_source_def] >>
   qhdtm_assum `EVERY` (map_every assume_tac o CONJUNCTS o REWRITE_RULE [EVERY_DEF]) >>
-  drule_all abi_decoder_primitive_memory_reentry >> strip_tac >>
+  `eval_operand base_op s = SOME (0w:bytes32)` by simp[eval_operand_def] >>
+  `B+p < dimword (:256) /\ d < dimword (:256)` by
+    (fs[abi_malformed_allocated_window_def] >> decide_tac) >>
+  drule_all (SIMP_RULE bool_ss [ADD_CLAUSES]
+    (Q.INST [`B` |-> `0`] abi_decoder_primitive_memory_reentry)) >> strip_tac >>
   drule_all abi_decoder_word_reentry_code >> strip_tac >>
   drule_all abi_decoder_clamped_word_shape >> strip_tac >>
   `EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode)
@@ -87,12 +91,10 @@ QED
 Theorem abi_valid_allocated_primitive_joint_observations:
   type_to_abi_dec_info sf ce ty = DecPrimWord clamp /\
   abi_valid_allocated_entry H ce env sf ty tv v ctx func cenv cx es
-    st en (Var source) hi pos (Var output) B L xs p d dstid live ceiling s /\
+    st en (Lit 0w) hi (Var source) (Var output) B L xs p d dstid live ceiling s /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
-  abi_decode_ptr_window G tn s source (n2w B) L /\
+  abi_decode_ptr_window G tn s source (n2w (B+p)) (L-p) /\
   ptr_covers G tn output s (type_memory_bytes ce ty) /\
-  op_prov G pos = NONE /\ op_prov G hi = NONE /\
-  op_taint tn pos = {} /\ op_taint tn hi = {} /\
   allocas_from lo s /\ lo <= s.vs_alloca_next /\ alloca_history func s ==>
   !PG. ?t G' tn'.
     abi_valid_allocated_post tv v ctx func cenv cx es st en ceiling dstid
@@ -102,7 +104,7 @@ Theorem abi_valid_allocated_primitive_joint_observations:
     (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK t,G',tn')) /\
     ptr_covers G' tn' output t (type_memory_bytes ce ty) /\
-    abi_decode_ptr_window G' tn' t source (n2w B) L /\
+    abi_decode_ptr_window G' tn' t source (n2w (B+p)) (L-p) /\
     (!mem. mem_agree_outside tn'.t_mem t.vs_memory mem ==> val_in_memory tv v d mem) /\
     (!x. abi_decoder_operand_live st.cs_next_var (Var x) ==>
       FLOOKUP G' x = FLOOKUP G x /\ op_taint tn' (Var x) = op_taint tn (Var x)) /\
@@ -137,13 +139,13 @@ Proof
   `!i. B <= i /\ i < B+L ==> ~(d <= i /\ i < d+32)` by
     (`B+cap <= b \/ b+sz <= B` by metis_tac[abi_caller_allocation_separate] >>
      gvs[] >> decide_tac) >>
-  `compile_abi_decode_to_buf (Var output) pos MLOAD (Var source) hi
+  `compile_abi_decode_to_buf (Var output) (Var source) MLOAD (Lit 0w) hi
     (DecPrimWord clamp) st = ((),en) /\ lookup_var output s = SOME (n2w d) /\
-   not_fresh_at st output /\ w2n (n2w B:256 word) + L <= s.vs_alloca_next /\
-   w2n (n2w B:256 word) + p < dimword(:256) /\
+   not_fresh_at st output /\ w2n (n2w (B+p):256 word) + (L-p) <= s.vs_alloca_next /\
+   32 <= L-p /\
    w2n (n2w d:256 word) + 32 <= s.vs_alloca_next /\ ptr_covers G tn output s 32` by
-    gvs[eval_operand_def, abi_decoder_operand_live_def, abi_decoder_older_vars_def,
-        not_fresh_at_def, w2n_n2w, LESS_MOD] >>
+    (gvs[eval_operand_def, abi_decoder_operand_live_def, abi_decoder_older_vars_def,
+         not_fresh_at_def, w2n_n2w, LESS_MOD] >> decide_tac) >>
   drule_all abi_decode_allocated_word_success_joint >>
   disch_then (qspec_then `PG` strip_assume_tac) >>
   `t.vs_inst_idx = LENGTH en.cs_current_insts` by fs[abi_valid_allocated_post_def] >>
@@ -159,7 +161,7 @@ Proof
    lookup_var source t = lookup_var source s` by
     (`eval_operand (Var output) t = SOME (n2w d)` by
        (first_assum irule >> simp[]) >>
-     `eval_operand (Var source) t = SOME (n2w B)` by
+     `eval_operand (Var source) t = SOME (n2w (B+p))` by
        (first_assum irule >> simp[]) >>
      fs[eval_operand_def]) >>
   `tf.t_mem = tn.t_mem DIFF {i | d <= i /\ i < d+32}` by

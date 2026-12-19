@@ -4,6 +4,7 @@ Ancestors
   exprLoweringProps venomInst venomState list rich_list
   fragGasPath fragGasPathMem gasCount memSafeRun venomExecSemantics
   venomInstProofs arithmetic instIdxIndep ptrDiscipline unitTransformDefs
+  decodeAbortDefs
 
 Theorem gas_marked_path_step:
   !memory ctx func s bb i u n r.
@@ -71,6 +72,48 @@ Proof
   `DROP (SUC k) bb.bb_instructions = rest` by
     (qpat_x_assum `DROP _ _ = _` (mp_tac o Q.AP_TERM `DROP 1`) >>
      simp[DROP_DROP, ADD1]) >> simp[]
+QED
+
+Theorem pure_decode_run_zero_path:
+  !code s. pure_decode_run code s /\ ~s.vs_halted ==>
+  ?post. !ctx fn bb.
+    lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+    isPREFIX code (DROP s.vs_inst_idx bb.bb_instructions) ==>
+    gas_path ctx fn s 0 (Abort Revert_abort post)
+Proof
+  Induct >- simp[pure_decode_run_def] >>
+  rpt gen_tac >> strip_tac >>
+  qpat_x_assum `pure_decode_run (h::code) s`
+    (DISJ_CASES_TAC o ONCE_REWRITE_RULE [pure_decode_run_def])
+  >- (pop_assum (strip_assume_tac o REWRITE_RULE [decode_fault_at_def]) >>
+      qexists_tac `revert_state (set_returndata [] s)` >>
+      rpt gen_tac >> strip_tac >>
+      drule instruction_prefix_cursor >> strip_tac >>
+      `step_inst_base h s = Abort Revert_abort (revert_state (set_returndata [] s))` by
+        simp[step_inst_base_opcode_eqs] >>
+      mp_tac (Q.SPECL [`F`,`ctx`,`fn`,`s`,`bb`,`h`,`Revert_abort`,
+                       `revert_state (set_returndata [] s)`] gas_marked_path_abort) >>
+      simp[gas_marked_path_def, is_terminator_def]) >>
+  pop_assum (CONJUNCTS_THEN2 assume_tac (qx_choose_then `u` strip_assume_tac)) >>
+  `~is_terminator h.inst_opcode /\ h.inst_opcode <> INVOKE /\ h.inst_opcode <> GAS` by
+    (Q.SUBGOAL_THEN `pure_decode_opcode h.inst_opcode \/
+        MEM h.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT]`
+       (mp_tac o MATCH_MP decode_window_opcode_facts) >- fs[] >>
+     simp[]) >>
+  `step_inst 0 ARB h s = OK u` by simp[step_inst_non_invoke] >>
+  `~u.vs_halted /\ u.vs_current_bb = s.vs_current_bb` by
+    (conj_tac >- (drule_all step_preserves_halted >> simp[]) >>
+     drule_all step_preserves_control_flow >> simp[]) >>
+  first_x_assum (qspec_then `u with vs_inst_idx := SUC s.vs_inst_idx` mp_tac) >>
+  asm_simp_tac bool_ss [venom_state_accfupds] >>
+  disch_then (qx_choose_then `post` assume_tac) >>
+  qexists_tac `post` >> rpt gen_tac >> strip_tac >>
+  drule instruction_prefix_cursor >> strip_tac >>
+  `gas_path ctx fn (u with vs_inst_idx := SUC s.vs_inst_idx) 0
+       (Abort Revert_abort post)` by
+    (first_x_assum (qspecl_then [`ctx`,`fn`,`bb`] mp_tac) >> simp[]) >>
+  mp_tac (Q.SPECL [`F`,`ctx`,`fn`,`s`,`bb`,`h`,`u`,`0`,`Abort Revert_abort post`]
+    gas_marked_path_step) >> simp[gas_marked_path_def]
 QED
 
 (* A failing instruction ends the executed prefix. Reads in the unexecuted
