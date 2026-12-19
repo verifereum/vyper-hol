@@ -23,6 +23,7 @@ Ancestors
   worklistDefs worklistWfProofs
   simplifyCfgMergeStatic simplifyCfgBypassStatic simplifyCfgInvariant
   cfgTransform cfgTransformProps
+  affineFoldingCorrectness affineFoldingProofs dfgAnalysisProps
 
 (* ===== Common store-line transport ===== *)
 
@@ -2215,7 +2216,35 @@ Proof
   Cases_on `mem_write_ops r` >> simp[optionTheory.OPTREL_def] >> gvs[]
 QED
 
-(* ===== SCCP: allocations and their W copies are not integer constants ===== *)
+(* ===== Unique write-member producers (shared by SCCP and affine folding) ===== *)
+
+Theorem m2v_unique_def_owner[local]:
+  LENGTH (FILTER (\d. MEM v d.inst_outputs) (fn_insts fn)) = 1 /\
+  MEM i (fn_insts fn) /\ MEM j (fn_insts fn) /\
+  MEM v i.inst_outputs /\ MEM v j.inst_outputs ==> i = j
+Proof
+  simp[LENGTH_EQ_1] >> strip_tac >> rename1 `FILTER _ _ = [d]` >>
+  `MEM i [d] /\ MEM j [d]` by
+    (qpat_assum `FILTER _ _ = [d]` (pure_rewrite_tac o single o SYM) >> simp[MEM_FILTER]) >>
+  fs[]
+QED
+
+Theorem m2v_write_member_source[local]:
+  MEM a (fn_insts fn) /\ a.inst_opcode = ALLOCA /\
+  a.inst_outputs = [ao] /\ m2v_write_member k fn ao w /\
+  MEM i (fn_insts fn) /\ MEM w i.inst_outputs ==>
+  (i = a /\ w = ao) \/
+  (?u. i.inst_outputs = [w] /\ m2v_write_member k fn ao u /\
+       (i.inst_opcode = ASSIGN /\ i.inst_operands = [Var u] \/
+        k <= 4 /\
+        (i.inst_opcode = ADD /\
+          (i.inst_operands = [Var u; Lit 0w] \/ i.inst_operands = [Lit 0w; Var u]) \/
+         i.inst_opcode = SUB /\ i.inst_operands = [Var u; Lit 0w])))
+Proof
+  strip_tac >> qpat_x_assum `m2v_write_member _ _ _ _` mp_tac >>
+  simp[Once m2v_write_member_cases] >> strip_tac >>
+  metis_tac[m2v_unique_def_owner, MEM]
+QED
 
 Theorem m2v_write_member_defining_inst[local]:
   ~(k <= 4) /\ MEM a (fn_insts fn) /\ a.inst_opcode = ALLOCA /\
@@ -2224,21 +2253,10 @@ Theorem m2v_write_member_defining_inst[local]:
   i = a \/ (?u. i.inst_opcode = ASSIGN /\ i.inst_operands = [Var u] /\
                 i.inst_outputs = [w] /\ m2v_write_member k fn ao u)
 Proof
-  strip_tac >>
-  qpat_x_assum `m2v_write_member _ _ _ _` mp_tac >>
-  simp[Once m2v_write_member_cases] >> strip_tac
-  >- (gvs[LENGTH_EQ_1] >> disj1_tac >>
-      rename1 `FILTER _ _ = [d]` >>
-      `MEM a [d] /\ MEM i [d]` by
-        (qpat_assum `FILTER _ _ = [d]` (pure_rewrite_tac o single o SYM) >> simp[MEM_FILTER]) >>
-      fs[]) >>
-  gvs[LENGTH_EQ_1] >>
-  rename1 `FILTER _ _ = [d]` >>
-  rename1 `j.inst_opcode = ASSIGN` >>
-  `MEM j [d] /\ MEM i [d]` by
-    (qpat_assum `FILTER _ _ = [d]` (pure_rewrite_tac o single o SYM) >> simp[MEM_FILTER]) >>
-  gvs[] >> metis_tac[]
+  strip_tac >> drule_all m2v_write_member_source >> simp[] >> metis_tac[]
 QED
+
+(* ===== SCCP: allocations and their W copies are not integer constants ===== *)
 
 Theorem m2v_sccp_transfer_write_vars[local]:
   MEM a (fn_insts fn) /\ a.inst_opcode = ALLOCA /\ a.inst_outputs = [ao] /\
@@ -4453,6 +4471,398 @@ Proof
     simp[Abbr `P`, is_pseudo_def] >>
     `i.inst_opcode <> ASSIGN` by (strip_tac >> fs[memLocDefsTheory.mem_write_ops_def]) >>
     metis_tac[m2v_mem_write_not_pseudo])) >> simp[]
+QED
+
+(* ===== Affine folding ===== *)
+
+Theorem m2v_af_insts_map[local]:
+  fn_insts (af_transform_function fn) =
+    MAP (af_transform_inst (dfg_build_function fn) (af_compute_fn_var_info fn))
+      (fn_insts fn)
+Proof
+  simp[af_transform_function_def, fn_insts_def] >>
+  qmatch_goalsub_abbrev_tac `MAP (af_transform_block dfg info) blocks` >>
+  pop_assum kall_tac >> Induct_on `blocks` >>
+  simp[fn_insts_blocks_def, af_transform_block_def]
+QED
+
+Theorem m2v_af_step_cases[local]:
+  af_rewrite_inst dfg info i = SOME r ==>
+  ?v base imm lit.
+    (i.inst_opcode = ADD \/ i.inst_opcode = SUB) /\ i.inst_outputs = [v] /\
+    (if i.inst_opcode = ADD then af_extract_val_lit i
+     else af_extract_sub_val_lit i) = SOME (imm,lit) /\
+    vi_base (vi_lookup info (Var v)) = SOME base /\ base <> Var v /\
+    r.inst_outputs = [v] /\
+    ((r.inst_opcode = ASSIGN /\
+      r.inst_operands = [af_effective_base dfg {} imm base]) \/
+     (r.inst_opcode = ADD /\ ?w.
+      r.inst_operands = [Lit w; af_effective_base dfg {} imm base])) /\
+    ((vi_offset (vi_lookup info (Var v)) = 0w /\
+      (!e. af_effective_base dfg {} imm base = Var e ==>
+           vi_offset (vi_lookup info (Var e)) = 0w)) ==>
+     r.inst_opcode = ASSIGN)
+Proof
+  simp[af_rewrite_inst_def, AllCaseEqs()] >> rpt strip_tac >> gvs[vi_lookup_def] >>
+  metis_tac[wordsTheory.WORD_SUB_RZERO]
+QED
+
+Theorem m2v_af_extract_shape[local]:
+  (af_extract_val_lit i = SOME (src,lit) \/
+   af_extract_sub_val_lit i = SOME (src,lit)) ==>
+  MEM src i.inst_operands /\ ?w. lit = Lit w /\ MEM (Lit w) i.inst_operands
+Proof
+  rw[af_extract_val_lit_def, af_extract_sub_val_lit_def, AllCaseEqs()] >>
+  Cases_on `lit` >> gvs[passSharedDefsTheory.is_lit_op_def]
+QED
+
+Theorem m2v_af_unaffected[local]:
+  i.inst_opcode <> ADD /\ i.inst_opcode <> SUB ==>
+  af_transform_inst dfg info i = i
+Proof
+  simp[af_transform_inst_def, af_rewrite_inst_def]
+QED
+
+Theorem m2v_af_changed[local]:
+  af_transform_inst dfg info i = r /\ r <> i ==>
+  af_rewrite_inst dfg info i = SOME r
+Proof
+  Cases_on `af_rewrite_inst dfg info i` >> simp[af_transform_inst_def, AllCaseEqs()] >>
+  metis_tac[]
+QED
+
+Theorem m2v_af_inst_fixed_iff[local]:
+  i.inst_opcode <> ADD /\ i.inst_opcode <> SUB /\ i.inst_opcode <> ASSIGN ==>
+  (af_transform_inst dfg info src = i <=> src = i)
+Proof
+  strip_tac >> eq_tac >> strip_tac
+  >- (qpat_x_assum `af_transform_inst _ _ _ = _` mp_tac >>
+      simp[af_transform_inst_def, AllCaseEqs()] >>
+      metis_tac[affineFoldingProofsTheory.af_rewrite_inst_cases]) >>
+  gvs[m2v_af_unaffected]
+QED
+
+Theorem m2v_af_mem_fixed[local]:
+  i.inst_opcode <> ADD /\ i.inst_opcode <> SUB /\ i.inst_opcode <> ASSIGN ==>
+  (MEM i (fn_insts (af_transform_function fn)) <=> MEM i (fn_insts fn))
+Proof
+  simp[m2v_af_insts_map, MEM_MAP] >> metis_tac[m2v_af_inst_fixed_iff]
+QED
+
+Theorem m2v_af_cfg[local]:
+  fn_cfg_edge (af_transform_function fn) = fn_cfg_edge fn
+Proof
+  `!dfg info i. get_successors (af_transform_inst dfg info i) = get_successors i` by
+    (rpt gen_tac >> Cases_on `af_rewrite_inst dfg info i` >> simp[af_transform_inst_def] >>
+     drule af_rewrite_inst_cases >> strip_tac >> gvs[get_successors_def, is_terminator_def]) >>
+  irule o1MakeSsaCfgTheory.cfg_blocks_edges >>
+  simp[af_transform_function_def, MAP_MAP_o, combinTheory.o_DEF, MAP_EQ_f,
+       af_transform_block_def, simplifyCfgGraphShapeTheory.bb_succs_map_preserve]
+QED
+
+Theorem m2v_af_prefix[local]:
+  i.inst_opcode <> ADD /\ i.inst_opcode <> SUB /\ i.inst_opcode <> ASSIGN ==>
+  (fn_path_inst_before (af_transform_function fn) path j p i <=>
+   fn_path_inst_before fn path j p i)
+Proof
+  strip_tac >> Cases_on `p` >>
+  simp[fn_path_inst_before_def, af_transform_function_def, af_transform_block_def,
+       MEM_MAP, PULL_EXISTS, EL_MAP, m2v_af_inst_fixed_iff] >>
+  eq_tac >> rpt strip_tac >>
+  rename1 `idx < LENGTH b.bb_instructions` >> qexists_tac `b` >>
+  simp[EL_MAP, m2v_af_inst_fixed_iff] >>
+  qpat_x_assum `EL idx (MAP _ _) = i` mp_tac >>
+  simp[EL_MAP, m2v_af_inst_fixed_iff]
+QED
+
+Theorem m2v_af_site_transport[local]:
+  out = af_transform_function fn /\ MEM bb out.fn_blocks /\
+  j < LENGTH bb.bb_instructions /\
+  ((EL j bb.bb_instructions).inst_opcode = MLOAD \/
+   (EL j bb.bb_instructions).inst_opcode = RETURN) /\ is_fn_path out path ==>
+  is_fn_path fn path /\ fn_entry_label fn = fn_entry_label out /\
+  ?bb0. MEM bb0 fn.fn_blocks /\ bb0.bb_label = bb.bb_label /\
+    j < LENGTH bb0.bb_instructions /\
+    EL j bb0.bb_instructions = EL j bb.bb_instructions /\
+    (!i p. (i.inst_opcode = ALLOCA \/ (?ops. mem_write_ops i = SOME ops)) ==>
+      (fn_path_inst_before fn path j p i <=> fn_path_inst_before out path j p i))
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  qpat_x_assum `out = _` SUBST_ALL_TAC >>
+  `((EL j bb.bb_instructions).inst_opcode <> ADD /\
+    (EL j bb.bb_instructions).inst_opcode <> SUB /\
+    (EL j bb.bb_instructions).inst_opcode <> ASSIGN)` by (fs[] >> metis_tac[]) >>
+  qpat_x_assum `_ = MLOAD \/ _ = RETURN` kall_tac >> conj_tac
+  >- (`!p. is_fn_path (af_transform_function fn) p ==> is_fn_path fn p` suffices_by metis_tac[] >>
+      Induct >> simp[is_fn_path_def] >> Cases_on `p` >> simp[is_fn_path_def, m2v_af_cfg]) >>
+  conj_tac
+  >- (Cases_on `fn.fn_blocks` >>
+      simp[af_transform_function_def, fn_entry_label_def, entry_block_def, af_transform_block_def]) >>
+  qpat_x_assum `MEM bb _` mp_tac >>
+  simp[af_transform_function_def, MEM_MAP] >>
+  disch_then (qx_choose_then `b` strip_assume_tac) >>
+  gvs[af_transform_block_def, EL_MAP] >> qexists_tac `b` >> simp[] >>
+  conj_tac
+  >- (irule (iffLR m2v_af_inst_fixed_iff) >> simp[] >> metis_tac[]) >>
+  rpt strip_tac >>
+  `i.inst_opcode <> ADD /\ i.inst_opcode <> SUB /\ i.inst_opcode <> ASSIGN`
+    by (rpt conj_tac >> strip_tac >> gvs[memLocDefsTheory.mem_write_ops_def]) >>
+  drule m2v_af_prefix >> simp[af_transform_function_def]
+QED
+
+Theorem m2v_af_dfg_single_output[local]:
+  fn_inst_wf fn /\ dfg_get_def (dfg_build_function fn) v = SOME i /\
+  (i.inst_opcode = ASSIGN \/ i.inst_opcode = ADD) ==>
+  MEM i (fn_insts fn) /\ i.inst_outputs = [v]
+Proof
+  strip_tac >> drule dfg_build_function_correct >> strip_tac >> simp[] >>
+  `inst_wf i` by metis_tac[fn_inst_wf_def, mssa_mem_fn_insts] >>
+  `LENGTH i.inst_outputs = 1` by gvs[inst_wf_def] >>
+  Cases_on `i.inst_outputs` >> gvs[]
+QED
+
+Theorem m2v_af_walk_addr_back[local]:
+  !dfg seen cur target.
+    dfg = dfg_build_function fn /\ fn_inst_wf fn ==>
+    !v. af_effective_base dfg seen cur target = Var v ==>
+      ?u. cur = Var u /\
+          (m2v_addr_member 3 fn ao v ==> m2v_addr_member 3 fn ao u)
+Proof
+  ho_match_mp_tac af_effective_base_ind >> rpt gen_tac >> strip_tac >>
+  strip_tac >> ONCE_REWRITE_TAC[af_effective_base_def] >>
+  Cases_on `cur = target` >> gvs[] >>
+  Cases_on `cur` >> gvs[AllCaseEqs()] >> rpt strip_tac >> gvs[] >>
+  rename1 `dfg_get_def (dfg_build_function fn) dst = SOME prod` >>
+  rename1 `af_effective_base _ _ (Var src) _ = Var v` >>
+  `MEM prod (fn_insts fn) /\ prod.inst_outputs = [dst]` by
+    (irule m2v_af_dfg_single_output >> simp[])
+  >- (irule (cj 2 m2v_addr_member_rules) >> metis_tac[]) >>
+  `MEM (Var src) prod.inst_operands /\ ?w. MEM (Lit w) prod.inst_operands`
+    by metis_tac[m2v_af_extract_shape] >>
+  irule (cj 4 m2v_addr_member_rules) >> simp[] >>
+  qexistsl_tac [`prod`, `src`] >> simp[sccpDefsTheory.is_sccp_foldable_def] >>
+  qexists_tac `w` >> simp[]
+QED
+
+Theorem m2v_af_rewrite_addr[local]:
+  fn_inst_wf fn /\ MEM i (fn_insts fn) /\
+  af_rewrite_inst (dfg_build_function fn) info i = SOME r /\
+  r.inst_outputs = [v] /\ MEM (Var u) r.inst_operands /\
+  m2v_addr_member 3 fn ao u ==> m2v_addr_member 3 fn ao v
+Proof
+  strip_tac >> drule m2v_af_step_cases >> strip_tac >>
+  rename1 `vi_base (vi_lookup _ _) = SOME b` >>
+  `af_effective_base (dfg_build_function fn) {} imm b = Var u` by gvs[] >>
+  mp_tac (Q.SPECL [`dfg_build_function fn`,`{}`,`imm`,`b`] m2v_af_walk_addr_back) >>
+  simp[] >> disch_then (qx_choose_then `src` strip_assume_tac) >>
+  `MEM (Var src) i.inst_operands /\ ?w. MEM (Lit w) i.inst_operands` by
+    (gvs[] >> metis_tac[m2v_af_extract_shape]) >>
+  irule (cj 4 m2v_addr_member_rules) >> simp[] >>
+  qexistsl_tac [`i`,`src`] >> gvs[sccpDefsTheory.is_sccp_foldable_def] >> metis_tac[]
+QED
+
+Theorem m2v_af_transform_addr[local]:
+  fn_inst_wf fn /\ MEM r (fn_insts (af_transform_function fn)) /\
+  r.inst_outputs = [v] /\ MEM (Var u) r.inst_operands /\
+  (r.inst_opcode = ASSIGN /\ r.inst_operands = [Var u] \/ r.inst_opcode = PHI \/
+   is_sccp_foldable r.inst_opcode /\
+   (r.inst_opcode = ADD \/ r.inst_opcode = SUB ==> ?w. MEM (Lit w) r.inst_operands)) /\
+  m2v_addr_member 3 fn ao u ==> m2v_addr_member 3 fn ao v
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  qpat_x_assum `MEM r _` mp_tac >> simp[m2v_af_insts_map, MEM_MAP] >>
+  disch_then (qx_choose_then `i` strip_assume_tac) >>
+  Cases_on `r = i`
+  >- (gvs[]
+      >- (irule (cj 2 m2v_addr_member_rules) >> metis_tac[])
+      >- (irule (cj 3 m2v_addr_member_rules) >> metis_tac[]) >>
+      irule (cj 4 m2v_addr_member_rules) >> simp[] >> metis_tac[]) >>
+  `af_rewrite_inst (dfg_build_function fn) (af_compute_fn_var_info fn) i = SOME r`
+    by (irule m2v_af_changed >> metis_tac[]) >>
+  metis_tac[m2v_af_rewrite_addr]
+QED
+
+Theorem m2v_af_addr_back[local]:
+  fn_inst_wf fn /\ out = af_transform_function fn ==>
+  !v. m2v_addr_member 4 out ao v ==> m2v_addr_member 3 fn ao v
+Proof
+  strip_tac >> ho_match_mp_tac m2v_addr_member_ind >>
+  rpt conj_tac >> rpt strip_tac
+  >- simp[m2v_addr_member_rules] >>
+  irule m2v_af_transform_addr >> metis_tac[MEM]
+QED
+
+Theorem m2v_af_info_other[local]:
+  ~MEM v i.inst_outputs ==>
+  vi_lookup (af_compute_info_step info i) (Var v) = vi_lookup info (Var v)
+Proof
+  Cases_on `i.inst_outputs` >> simp[af_compute_info_step_def] >>
+  rename1 `i.inst_outputs = x::xs` >> Cases_on `xs` >> simp[af_compute_info_step_def] >>
+  rpt strip_tac >> BasicProvers.EVERY_CASE_TAC >> gvs[vi_lookup_def]
+QED
+
+Theorem m2v_af_info_zero_step[local]:
+  MEM a (fn_insts fn) /\ a.inst_opcode = ALLOCA /\ a.inst_outputs = [ao] /\
+  MEM i (fn_insts fn) /\
+  (!v. m2v_write_member 3 fn ao v ==>
+       ?b. vi_lookup info (Var v) = VarInfo (SOME b) 0w) ==>
+  !v. m2v_write_member 3 fn ao v ==>
+      ?b. vi_lookup (af_compute_info_step info i) (Var v) = VarInfo (SOME b) 0w
+Proof
+  strip_tac >> rpt gen_tac >> strip_tac >>
+  Cases_on `MEM v i.inst_outputs`
+  >- (drule_all m2v_write_member_source >> simp[] >> strip_tac
+      >- gvs[af_compute_info_step_def, vi_lookup_def] >>
+      `?b. vi_lookup info (Var u) = VarInfo (SOME b) 0w` by metis_tac[] >>
+      gvs[af_compute_info_step_def, transfer_assign_def] >>
+      simp[vi_lookup_def, transfer_sub_def, transfer_add_def]) >>
+  simp[m2v_af_info_other]
+QED
+
+Theorem m2v_af_info_zero_fold[local]:
+  !is info.
+  MEM a (fn_insts fn) /\ a.inst_opcode = ALLOCA /\ a.inst_outputs = [ao] /\
+  EVERY (\i. MEM i (fn_insts fn)) is /\
+  (!v. m2v_write_member 3 fn ao v ==>
+       ?b. vi_lookup info (Var v) = VarInfo (SOME b) 0w) ==>
+  !v. m2v_write_member 3 fn ao v ==>
+      ?b. vi_lookup (FOLDL af_compute_info_step info is) (Var v) = VarInfo (SOME b) 0w
+Proof
+  Induct >> simp[] >> rpt gen_tac >> strip_tac >>
+  first_x_assum (qspec_then `af_compute_info_step info h` mp_tac) >>
+  impl_tac >- (simp[] >> metis_tac[m2v_af_info_zero_step]) >> simp[]
+QED
+
+Theorem m2v_af_info_zero[local]:
+  MEM a (fn_insts fn) /\ a.inst_opcode = ALLOCA /\ a.inst_outputs = [ao] ==>
+  !v. m2v_write_member 3 fn ao v ==>
+      vi_offset (vi_lookup (af_compute_fn_var_info fn) (Var v)) = 0w
+Proof
+  strip_tac >> simp[af_compute_fn_var_info_def, af_compute_var_info_def] >>
+  mp_tac (Q.SPECL [`fn_insts fn`,`[]`] m2v_af_info_zero_fold) >>
+  simp[EVERY_MEM, vi_lookup_def] >> metis_tac[vi_offset_def, vi_lookup_def]
+QED
+
+Theorem m2v_af_unique_count[local]:
+  LENGTH (FILTER (\i. MEM v i.inst_outputs) (fn_insts (af_transform_function fn))) =
+  LENGTH (FILTER (\i. MEM v i.inst_outputs) (fn_insts fn))
+Proof
+  simp[m2v_af_insts_map, FILTER_MAP, combinTheory.o_DEF, af_transform_inst_outputs]
+QED
+
+Theorem m2v_af_walk_closed[local]:
+  LENGTH (FILTER (\d. MEM v d.inst_outputs) (fn_insts fn)) = 1 /\
+  MEM i (fn_insts fn) /\ i.inst_outputs = [v] /\ P v /\
+  (i.inst_opcode = ALLOCA \/ i.inst_opcode = SUB \/
+   ?u. (i.inst_opcode = ASSIGN /\ i.inst_operands = [Var u] \/
+        i.inst_opcode = ADD /\
+          (i.inst_operands = [Var u; Lit 0w] \/ i.inst_operands = [Lit 0w; Var u])) /\
+       !seen target. ?b.
+         af_effective_base (dfg_build_function fn) seen (Var u) target = Var b /\ P b) ==>
+  !seen target. ?b.
+    af_effective_base (dfg_build_function fn) seen (Var v) target = Var b /\ P b
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  `!prod. dfg_get_def (dfg_build_function fn) v = SOME prod ==> prod = i` by
+    (rpt strip_tac >> drule dfg_build_function_correct >> strip_tac >>
+     irule m2v_unique_def_owner >> metis_tac[MEM]) >>
+  rpt gen_tac >> ONCE_REWRITE_TAC[af_effective_base_def] >>
+  Cases_on `dfg_get_def (dfg_build_function fn) v` >> gvs[] >>
+  simp[af_extract_val_lit_def, passSharedDefsTheory.is_lit_op_def] >> metis_tac[]
+QED
+
+Theorem m2v_af_write_rebuild_offset[local]:
+  MEM i (fn_insts fn) /\ i.inst_outputs = [v] /\
+  LENGTH (FILTER (\d. MEM v d.inst_outputs) (fn_insts fn)) = 1 /\
+  (i.inst_opcode = ADD /\
+    (i.inst_operands = [Var u; Lit 0w] \/ i.inst_operands = [Lit 0w; Var u]) \/
+   i.inst_opcode = SUB /\ i.inst_operands = [Var u; Lit 0w]) /\
+  m2v_write_member 4 (af_transform_function fn) ao u /\
+  vi_offset (vi_lookup (af_compute_fn_var_info fn) (Var v)) = 0w /\
+  (!w. m2v_write_member 3 fn ao w ==>
+       vi_offset (vi_lookup (af_compute_fn_var_info fn) (Var w)) = 0w) /\
+  (!seen target. ?b. af_effective_base (dfg_build_function fn) seen (Var u) target = Var b /\
+                    m2v_write_member 3 fn ao b /\
+                    m2v_write_member 4 (af_transform_function fn) ao b) ==>
+  m2v_write_member 4 (af_transform_function fn) ao v
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  qabbrev_tac `dfg = dfg_build_function fn` >>
+  qabbrev_tac `info = af_compute_fn_var_info fn` >>
+  qabbrev_tac `r = af_transform_inst dfg info i` >>
+  `MEM r (fn_insts (af_transform_function fn))` by
+    (simp[m2v_af_insts_map, MEM_MAP] >> qexists_tac `i` >> simp[Abbr `r`, Abbr `dfg`, Abbr `info`]) >>
+  `r.inst_outputs = [v]` by simp[Abbr `r`, af_transform_inst_outputs] >>
+  `LENGTH (FILTER (\d. MEM v d.inst_outputs) (fn_insts (af_transform_function fn))) = 1`
+    by simp[m2v_af_unique_count] >>
+  Cases_on `r = i`
+  >- (irule (cj 3 m2v_write_member_rules) >> simp[] >> metis_tac[]) >>
+  `af_rewrite_inst dfg info i = SOME r` by
+    (irule m2v_af_changed >> simp[Abbr `r`]) >>
+  drule m2v_af_step_cases >>
+  disch_then (qx_choose_then `vv` (qx_choose_then `b` (qx_choose_then `imm`
+    (qx_choose_then `lit` (map_every assume_tac o CONJUNCTS))))) >>
+  `imm = Var u` by
+    (gvs[af_extract_val_lit_def, af_extract_sub_val_lit_def, passSharedDefsTheory.is_lit_op_def]) >>
+  `?w. af_effective_base dfg {} imm b = Var w /\ m2v_write_member 3 fn ao w /\
+       m2v_write_member 4 (af_transform_function fn) ao w` by metis_tac[] >>
+  `r.inst_opcode = ASSIGN` by fs[] >>
+  irule (cj 2 m2v_write_member_rules) >> simp[] >>
+  qexistsl_tac [`r`,`w`] >> gvs[]
+QED
+
+(* Quantifying both walk parameters keeps the induction hypothesis valid at
+   every ancestor the rewrite can reach, not just the immediate predecessor. *)
+Theorem m2v_af_write_walk[local]:
+  MEM a (fn_insts fn) /\ a.inst_opcode = ALLOCA /\ a.inst_outputs = [ao] ==>
+  !v. m2v_write_member 3 fn ao v ==>
+    m2v_write_member 4 (af_transform_function fn) ao v /\
+    (!seen target. ?b. af_effective_base (dfg_build_function fn) seen (Var v) target = Var b /\
+                      m2v_write_member 3 fn ao b /\
+                      m2v_write_member 4 (af_transform_function fn) ao b)
+Proof
+  strip_tac >>
+  `!v. m2v_write_member 3 fn ao v ==>
+       vi_offset (vi_lookup (af_compute_fn_var_info fn) (Var v)) = 0w`
+    by metis_tac[m2v_af_info_zero] >>
+  ho_match_mp_tac m2v_write_member_strongind >> conj_tac
+  >- (strip_tac >> conj_asm1_tac
+      >- (irule (cj 1 m2v_write_member_rules) >> simp[m2v_af_unique_count]) >>
+      rpt gen_tac >>
+      irule (BETA_RULE (Q.INST [`P` |-> `\w. m2v_write_member 3 fn ao w /\
+        m2v_write_member 4 (af_transform_function fn) ao w`] m2v_af_walk_closed)) >>
+      simp[cj 1 m2v_write_member_rules] >> qexists_tac `a` >> simp[]) >>
+  conj_tac
+  >- (rpt gen_tac >> strip_tac >>
+      rename1 `i.inst_operands = [Var src]` >> rename1 `i.inst_outputs = [dst]` >>
+      conj_asm1_tac
+      >- (irule (cj 2 m2v_write_member_rules) >> simp[m2v_af_unique_count] >>
+          qexistsl_tac [`i`,`src`] >> simp[m2v_af_insts_map, MEM_MAP] >>
+          qexists_tac `i` >> simp[m2v_af_unaffected]) >>
+      `m2v_write_member 3 fn ao dst` by
+        (irule (cj 2 m2v_write_member_rules) >> simp[] >> metis_tac[]) >>
+      rpt gen_tac >>
+      irule (BETA_RULE (Q.INST [`P` |-> `\w. m2v_write_member 3 fn ao w /\
+        m2v_write_member 4 (af_transform_function fn) ao w`] m2v_af_walk_closed)) >>
+      simp[] >> qexists_tac `i` >> simp[] >> qexists_tac `src` >> simp[]) >>
+  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  rename1 `i.inst_outputs = [dst]` >>
+  `m2v_write_member 3 fn ao dst` by
+    (irule (cj 3 m2v_write_member_rules) >> simp[] >> metis_tac[]) >>
+  conj_asm1_tac
+  >- (irule m2v_af_write_rebuild_offset >> simp[] >> metis_tac[]) >>
+  rpt gen_tac >>
+  irule (BETA_RULE (Q.INST [`P` |-> `\w. m2v_write_member 3 fn ao w /\
+     m2v_write_member 4 (af_transform_function fn) ao w`] m2v_af_walk_closed)) >>
+  simp[] >> qexists_tac `i` >> simp[] >> gvs[] >> metis_tac[]
+QED
+
+Theorem m2v_af_write_forward[local]:
+  MEM a (fn_insts fn) /\ a.inst_opcode = ALLOCA /\ a.inst_outputs = [ao] /\
+  out = af_transform_function fn ==>
+  !v. m2v_write_member 3 fn ao v ==> m2v_write_member 4 out ao v
+Proof
+  strip_tac >> rpt gen_tac >> strip_tac >> metis_tac[m2v_af_write_walk]
 QED
 
 (* Hypotheses as simplify_cfg_o2_first_step's, plus the line at row 0. *)
