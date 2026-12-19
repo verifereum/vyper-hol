@@ -87,6 +87,10 @@ Ancestors
   fcgPostorder[qualified,ignore_grammar]
   venomFnScheduleRunner[qualified,ignore_grammar]
   dftPacketReservedMask dftPacketWindowGas dftPacketReservedGas dftGasAheadDefs
+  cfgNormCursorDecodeRead[qualified,ignore_grammar]
+  requestCutCfgFrontierGuard[qualified,ignore_grammar]
+  jointTraceMemory[qualified,ignore_grammar] jointRequestCut[qualified,ignore_grammar]
+  requestCutTraceRoute[qualified,ignore_grammar] createHaltDefs
   finite_map list rich_list words arithmetic
 
 Theorem selection_reserve_window[local]:
@@ -7332,7 +7336,22 @@ Theorem focus_stopped_filling_replay_for:
   ((guarded \/ fin = asm_opt_finalizer) ==>
      mem_inv (\ctx fn inst s. inst_dload_in_section inst s /\
                s.vs_code = vs0.vs_code /\ s.vs_data_section = vs0.vs_data_section)
-       unit.cu_context (vs0 with <|vs_gas_readings := raw ++ [0w]; vs_fmp := fmp; vs_initial_fmp := fmp|>)) ==>
+       unit.cu_context (vs0 with <|vs_gas_readings := raw ++ [0w]; vs_fmp := fmp; vs_initial_fmp := fmp|>)) /\
+  (!gas_bb os.
+    inv_memory_observation inst8.inst_opcode /\ ~in_revert_forward fn8 s8 /\
+    lookup_block s8.vs_current_bb fn8.fn_blocks = SOME gas_bb ==>
+    gas_ahead_agree
+      (\key. case ALOOKUP (obs ++ ZIP
+         (FLAT (MAP (\e. FLAT (THE (FLOOKUP ks_tab ([],e))))
+           (FST (SND (SND (SND (SND (THE (FLOOKUP acts [])))))))),raw)) key of
+         NONE => 0w | SOME w => w) p d fn8
+      (s8 with <|vs_gas_readings := s8.vs_gas_readings ++
+         gas_pad
+           (\key. case ALOOKUP (obs ++ ZIP
+              (FLAT (MAP (\e. FLAT (THE (FLOOKUP ks_tab ([],e))))
+                (FST (SND (SND (SND (SND (THE (FLOOKUP acts [])))))))),raw)) key of
+              NONE => 0w | SOME w => w) p d gas_bb s8;
+         vs_outcomes := os|>)) ==>
   (?orc.
     (!fuel. gas_res_rel (run_context fuel (stage 7)
       (vs0 with vs_gas_readings := raw ++ [0w]))
@@ -7358,6 +7377,35 @@ Theorem focus_stopped_filling_replay_for:
      mem_inv (\ctx fn inst s. in_static_abort_prefix fn s \/
                lowered_mem_ok eom (w2n s.vs_initial_fmp) ctx fn inst s)
        out.po_unit.cu_context vs0) /\
+   (!fuel. terminates (run_context fuel unit.cu_context
+             (vs0 with <|vs_gas_readings := raw ++ [0w]; vs_fmp := fmp; vs_initial_fmp := fmp|>)) ==>
+           ?u. run_context fuel unit.cu_context
+                 (vs0 with <|vs_gas_readings := raw ++ [0w]; vs_fmp := fmp; vs_initial_fmp := fmp|>) =
+               Abort ExHalt_abort u)) \/
+  (~vs0.vs_call_ctx.cc_static /\
+   (?eom q0 evs qs qlast j0 stk0 PG0 G0 tn0 fn0 inst0 s0 oms0 om0 hs0 h0.
+     max_live_eom out.po_unit.cu_context = SOME eom /\
+     joint_trace vs0 out.po_unit.cu_context q0 evs qs qlast /\ j0 <= LENGTH evs /\
+     EL j0 (q0::qs) = JointConfig stk0 PG0 G0 tn0 fn0 inst0 s0 oms0 om0 hs0 h0 /\
+     (!i stk PG G tn fn inst s oms om hs h.
+        i < j0 /\ EL i (q0::qs) = JointConfig stk PG G tn fn inst s oms om hs h ==>
+        lowered_mem_fact eom out.po_unit.cu_context fn inst s /\ inst_create_size_ok inst s) /\
+     ~lowered_mem_fact eom out.po_unit.cu_context fn0 inst0 s0 /\
+     (?pad. create_halt_exempt
+       (\fn' i u. lowered_mem_fact eom out.po_unit.cu_context fn' i u /\
+            ((?pre supply entry stage gs f j u.
+                run_pipeline_stages rpolicy o1_pipeline_spec.ps_pre_walk_stages unit
+                  (init_ir_supply unit) = SOME (pre,supply) /\ pre.cu_context.ctx_entry = SOME entry /\
+                stage 0 = (prune_unit_fcg_unreachable pre (fcg_analyze pre.cu_context)).cu_context /\
+                (!k. k < LENGTH o1_fn_passes ==>
+                  ctx_pass_stage rpolicy (EL k o1_fn_passes) (o1_walk_view rpolicy k) (stage k) (stage (SUC k))) /\
+                (!k. k <= LENGTH o1_fn_passes ==> o1_ctx_shape (stage k)) /\
+                (!k. k <= LENGTH o1_fn_passes ==> EVERY (o1_fn_row k) (stage k).ctx_functions) /\
+                stage (LENGTH o1_fn_passes) = out.po_unit.cu_context /\
+                raw_reachable (vs0 with vs_gas_readings := gs) (stage 7) f j u /\
+                MEM j.inst_opcode [CREATE; CREATE2] /\ ~inst_create_size_ok j u) \/
+             inst_create_size_ok i u))
+       fn0 (s0 with vs_gas_readings := s0.vs_gas_readings ++ pad))) /\
    (!fuel. terminates (run_context fuel unit.cu_context
              (vs0 with <|vs_gas_readings := raw ++ [0w]; vs_fmp := fmp; vs_initial_fmp := fmp|>)) ==>
            ?u. run_context fuel unit.cu_context
@@ -8745,13 +8793,25 @@ Resume focus_stopped_filling_replay_for[memory_before_visit]:
        (mp_tac o cj 2 o REWRITE_RULE [mem_inv_raw_reachable]) >>
      disch_then (qspecl_then [`fn`,`inst`,`s with vs_gas_readings := tape`] mp_tac) >>
      simp[dftContractGasTheory.lowered_mem_fact_gas_readings]) >>
-  mp_tac (Q.INST [`C` |-> `stage 7`, `C'` |-> `stage 8`, `s` |-> `vs0`, `orc` |-> `orc`,
-     `fn'` |-> `fn8`, `inst` |-> `inst8`, `eom` |-> `cpl.cp_max_static_eom`,
-     `t` |-> `s8 with vs_gas_readings := vs0.vs_gas_readings`, `p` |-> `p`, `d` |-> `d`]
-     dftWaveStaticMemoryInvTheory.dft_ev_lowered_mem_violation_source_write_available) >>
-  impl_tac >- (rpt conj_tac >> (first_assum ACCEPT_TAC ORELSE simp[dftContractGasTheory.lowered_mem_fact_gas_readings])) >>
-  disch_then (CONJUNCTS_THEN2 ASSUME_TAC
-    (qx_choosel_then [`f_write`,`i_write`,`s_write`] (MAP_EVERY ASSUME_TAC o CONJUNCTS))) >>
+  mp_tac (Q.SPECL [`s8 with vs_gas_readings := []`, `inst8`, `fn8`, `d`, `p`,
+    `cpl.cp_max_static_eom`, `orc`, `vs0`, `stage 8`, `stage 7`]
+    dftWaveStaticMemoryInvTheory.dft_ev_lowered_mem_violation_source_effect) >>
+  impl_tac
+  >- (simp[NoAsms, dftContractGasTheory.lowered_mem_fact_gas_readings] >>
+      rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  disch_then (DISJ_CASES_THEN2
+    (CONJUNCTS_THEN2
+      (ASSUME_TAC o SIMP_RULE (srw_ss()) [in_static_abort_prefix_def])
+      (qx_choosel_then [`f_write`,`i_write`,`s_write`] (MAP_EVERY ASSUME_TAC o CONJUNCTS)))
+    (CONJUNCTS_THEN2 ASSUME_TAC
+      (qx_choosel_then [`create_fn`,`create_inst`,`create_state`]
+        (MAP_EVERY ASSUME_TAC o CONJUNCTS)) o SIMP_RULE (srw_ss()) []))
+  >- suspend "static_before_visit" >>
+  suspend "create_before_visit"
+QED
+
+Resume focus_stopped_filling_replay_for[static_before_visit]:
+  `in_static_abort_prefix fn8 s8` by fs[in_static_abort_prefix_def] >>
   `EVERY wf_function (stage 7).ctx_functions` by
     (qpat_assum `o1_ctx_shape (stage 7)`
        (ACCEPT_TAC o MATCH_MP dftContractGasTheory.o1_ctx_shape_wf_functions)) >>
@@ -8770,11 +8830,191 @@ Resume focus_stopped_filling_replay_for[memory_before_visit]:
        `orc` |-> `orc`, `fn` |-> `f_write`, `inst` |-> `i_write`, `t` |-> `s_write`]
        dftWaveStaticGasContractTheory.ev_reachable_static_write_exhalt) >>
      impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >> simp[]) >>
-  disj2_tac >>
+  disj2_tac >> disj1_tac >>
   qpat_assum `!kt u. Kcut = MAP FST _ ++ kt /\ _ ==> vs0.vs_call_ctx.cc_static /\ _`
     (qspecl_then [`key_tail`,`u`] mp_tac) >>
   (impl_tac >- (rpt conj_tac >> (first_assum ACCEPT_TAC ORELSE fs[in_static_abort_prefix_def]))) >>
   DISCH_THEN ACCEPT_TAC
+QED
+
+
+Resume focus_stopped_filling_replay_for[create_before_visit]:
+  disj2_tac >> disj2_tac >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  conj_tac >- suspend "create_excuse_trace" >>
+  suspend "create_source_exhalt"
+QED
+
+Resume focus_stopped_filling_replay_for[create_excuse_trace]:
+  Q.SUBGOAL_THEN
+    `!k. k < LENGTH (evs9:origin_event option list) ==>
+      case EL k (q90::qs9) of JointConfig stk PG G tn fn inst s oms om hs hist =>
+        lowered_mem_ok cpl.cp_max_static_eom (w2n s.vs_initial_fmp)
+          (stage 9) fn inst s`
+    ASSUME_TAC
+  >- (mp_tac (Q.INST [
+        `vs0` |-> `vs0`, `C` |-> `stage 9`, `q0` |-> `q90`,
+        `evs` |-> `evs9`, `qs` |-> `qs9`, `n` |-> `LENGTH (evs9:origin_event option list)`,
+        `q` |-> `JointConfig stk9 PG9 G9 tn9 fn9 inst9 s9 oms9 om9 hs9 hist9`,
+        `cpl` |-> `cpl`, `eom` |-> `cpl.cp_max_static_eom`]
+        jointTraceMemoryTheory.joint_trace_lowered_mem_ok_before) >>
+      qpat_assum `joint_trace vs0 (stage 9) q90 evs9 qs9 _`
+        (fn th => REWRITE_TAC [th]) >>
+      simp[NoAsms] >>
+      impl_tac
+      >- (rpt (conj_tac >- first_assum ACCEPT_TAC) >>
+          qpat_x_assum `?align old_cursors old_asm old_sym costs. LENGTH costs = LENGTH evs9 /\ _`
+            (qx_choosel_then [`align`,`old_cursors`,`old_asm`,`old_sym`,`costs`]
+              (map_every assume_tac o CONJUNCTS)) >>
+          gen_tac >> disch_tac >>
+          qpat_assum `!k. k < LENGTH evs9 ==> align k <= j /\ _`
+            (qspec_then `k` (drule_then (mp_tac o List.last o CONJUNCTS))) >>
+          Cases_on `EL (align k) (q80::qs8)` >>
+          Cases_on `EL k (q90::qs9)` >> simp[] >> metis_tac[]) >>
+      DISCH_THEN ACCEPT_TAC) >>
+  `~decode_read_at fn9 inst9 s9` by
+    (disch_tac >>
+     drule_all cfgNormCursorDecodeReadTheory.cfg_norm_joint_cursor_decode_read_back >>
+     strip_tac >> metis_tac[]) >>
+  `~lowered_mem_fact cpl.cp_max_static_eom (stage 9) fn9 inst9 s9` by
+    (disch_tac >>
+     drule_all_then strip_assume_tac
+       requestCutCfgFrontierGuardTheory.request_cut_cfg_guard_projection >>
+     `w2n s9.vs_initial_fmp = cpl.cp_initial_fmp` by
+       (qpat_assum `s8.vs_initial_fmp = s9.vs_initial_fmp` (SUBST1_TAC o SYM) >>
+        qpat_assum `s8.vs_initial_fmp = vs0.vs_initial_fmp` SUBST1_TAC >>
+        qpat_assum `vs0.vs_initial_fmp = n2w cpl.cp_initial_fmp` SUBST1_TAC >>
+        drule contextPlanLayoutPropsTheory.generate_context_plan_spill_gap >>
+        simp[LESS_MOD]) >>
+     `source_memory_reads_disjoint cpl inst9 s9 /\
+       context_source_memory_writes_disjoint cpl inst9 s9` by
+       (irule bounded_inst_mem_ranges_disjoint >>
+        qexistsl [`cpl.cp_max_static_eom`,`cpl.cp_initial_fmp`] >>
+        conj_tac
+        >- (gen_tac >> strip_tac >>
+            drule_then (qspec_then `r` mp_tac o List.last o CONJUNCTS)
+              contextPlanLayoutPropsTheory.generate_context_plan_spill_gap >>
+            simp[]) >>
+        qpat_assum `lowered_mem_fact _ (stage 9) fn9 inst9 s9` mp_tac >>
+        simp[NoAsms, lowered_mem_fact_def, lowered_mem_ok_def,
+          ASSUME ``~in_revert_forward fn9 s9``, ASSUME ``~decode_read_at fn9 inst9 s9``,
+          ASSUME ``w2n s9.vs_initial_fmp = cpl.cp_initial_fmp``]) >>
+     qpat_assum `~source_memory_reads_disjoint cpl inst9 s9 \/
+       ~context_source_memory_writes_disjoint cpl inst9 s9` mp_tac >>
+     simp[NoAsms,
+       ASSUME ``source_memory_reads_disjoint cpl inst9 s9``,
+       ASSUME ``context_source_memory_writes_disjoint cpl inst9 s9``]) >>
+  qpat_assum `stage 9 = out.po_unit.cu_context` (SUBST1_TAC o SYM) >>
+  qexistsl [`cpl.cp_max_static_eom`,`q90`,`evs9`,`qs9`,
+    `JointConfig stk9 PG9 G9 tn9 fn9 inst9 s9 oms9 om9 hs9 hist9`,
+    `LENGTH evs9`,`stk9`,`PG9`,`G9`,`tn9`,`fn9`,`inst9`,`s9`,
+    `oms9`,`om9`,`hs9`,`hist9`] >>
+  rpt conj_tac
+  >- first_assum ACCEPT_TAC
+  >- first_assum ACCEPT_TAC
+  >- simp[]
+  >- (drule_then ACCEPT_TAC joint_trace_endpoint)
+  >- (rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+      conj_tac
+      >- (qpat_assum `!k. k < LENGTH evs9 ==>
+           case EL k (q90::qs9) of JointConfig sk pg g tn0 f ins u os om0 hs0 hi =>
+             lowered_mem_ok _ _ _ f ins u`
+           (qspec_then `i` (drule_then mp_tac)) >>
+          simp[NoAsms, lowered_mem_fact_def,
+            ASSUME ``stage 9 = out.po_unit.cu_context``,
+            ASSUME ``EL i (q90::qs9) = JointConfig stk PG G tn fn inst s oms om hs h``]) >>
+      MATCH_MP_TAC (Q.SPECL [`vs0`,`stage 9`,`q90`,`evs9`,`qs9`,
+        `JointConfig stk9 PG9 G9 tn9 fn9 inst9 s9 oms9 om9 hs9 hist9`,
+        `i`,`stk`,`PG`,`G`,`tn`,`fn`,`inst`,`s`,`oms`,`om`,`hs`,`h`]
+        jointRequestCutTheory.joint_trace_create_size_ok) >>
+      rpt conj_tac >> first_assum ACCEPT_TAC)
+  >- first_assum ACCEPT_TAC >>
+  Q.SUBGOAL_THEN `?gas_bb. lookup_block s8.vs_current_bb fn8.fn_blocks = SOME gas_bb`
+    (qx_choose_then `gas_bb` ASSUME_TAC)
+  >- (qpat_assum `raw_reachable vs0 (stage 8) fn8 inst8 s8`
+       (mp_tac o MATCH_MP (SPEC_ALL contextRawReachableTheory.raw_reachable_active)) >>
+     POP_ASSUM_LIST (K all_tac) >>
+     simp[active_inst_def] >> strip_tac >>
+     Cases_on `lookup_block s8.vs_current_bb fn8.fn_blocks` >>
+     fs[cfgTransformPropsTheory.lookup_block_NONE, MEM_MAP] >> metis_tac[]) >>
+  qexists_tac `gas_pad orc p d gas_bb s8` >>
+  mp_tac (Q.INST [`supply` |-> `t`, `entry` |-> `nm`,
+     `h8` |-> `hist8`, `h9` |-> `hist9`, `bb` |-> `gas_bb`]
+    requestCutTraceRouteTheory.focus_create_exempt_at_padded_stop) >>
+  impl_tac
+  >- (rpt conj_tac >>
+      (first_assum ACCEPT_TAC ORELSE
+       (qpat_assum `!k. k < 9 ==> ctx_pass_stage _ _ _ _ _` mp_tac >>
+        simp[NoAsms, o1_fn_passes_def] >> NO_TAC) ORELSE
+       (simp[NoAsms, o1_fn_passes_def] >> gen_tac >> strip_tac >>
+        qpat_assum `!k. k <= 9 ==> o1_ctx_shape (stage k) /\ _`
+          (drule_then (fn th => FIRST (map ACCEPT_TAC (CONJUNCTS th))))) ORELSE
+       (qpat_assum `!gas_bb os. _ ==> gas_ahead_agree _ _ _ _ _` mp_tac >>
+        simp[NoAsms, Abbr `orc`, Abbr `Kroot`, focus_gas_oracle_def]))) >>
+  DISCH_THEN ACCEPT_TAC
+QED
+
+Resume focus_stopped_filling_replay_for[create_source_exhalt]:
+  `!fuel. trace_context fuel (stage 7) (vs0 with vs_gas_readings := raw ++ [0w]) =
+    trace_blocks [] 0 fuel (stage 7) root_sf (root_entry with vs_gas_readings := raw ++ [0w])` by
+    simp[trace_context_def, trace_function_def] >>
+  `!fuel. trace_agrees orc
+    (trace_context fuel (stage 7) (vs0 with vs_gas_readings := raw ++ [0w]))` by
+    (gen_tac >> Cases_on `fuel <= MAX N fr`
+     >- (mp_tac (Q.INST [`n` |-> `fuel`, `m` |-> `MAX N fr`,
+          `ctx` |-> `stage 7`, `s` |-> `vs0 with vs_gas_readings := raw ++ [0w]`]
+          dftGasFromListTracePrefixTheory.trace_context_prefix) >>
+         simp[NoAsms, ASSUME ``fuel <= MAX N fr``] >>
+         qpat_assum `trace_agrees orc (trace_context (MAX N fr) _ _)`
+           (fn th => disch_then (qx_choose_then `suffix` (mp_tac o C REWRITE_RULE th o single))) >>
+         simp[NoAsms, trace_agrees_def, dftGasFromListReadingsTheory.trace_gas_append,
+           EVERY_APPEND]) >>
+     `trace_blocks [] 0 fuel (stage 7) root_sf
+        (root_entry with vs_gas_readings := raw ++ [0w]) =
+      trace_blocks [] 0 (MAX N fr) (stage 7) root_sf
+        (root_entry with vs_gas_readings := raw ++ [0w])` by
+       (irule (cj 3 dftGasFromListTracePrefixTheory.trace_stable) >>
+        conj_tac
+        >- (qpat_assum `terminates (run_context (MAX N fr) (stage 7) _)` mp_tac >>
+            simp[NoAsms, run_context_def, run_function_def,
+              ASSUME ``(stage 7).ctx_entry = SOME nm``,
+              ASSUME ``lookup_function nm (stage 7).ctx_functions = SOME root_sf``,
+              ASSUME ``fn_entry_label root_sf = SOME lbl7``,
+              ASSUME ``root_entry = vs0 with
+                 <|vs_prev_bb := NONE; vs_current_bb := lbl7; vs_inst_idx := 0|>``,
+              venom_state_fupdcanon] >>
+            qmatch_goalsub_abbrev_tac `terminates rr` >>
+            Cases_on `rr` >> simp[NoAsms, terminates_def]) >>
+        qpat_assum `~(fuel <= MAX N fr)` mp_tac >> decide_tac) >>
+     qpat_assum `trace_agrees orc (trace_context (MAX N fr) _ _)` mp_tac >>
+     qpat_assum `!fuel. trace_context fuel (stage 7) _ = _`
+       (fn th => simp[NoAsms, th, ASSUME
+         ``trace_blocks [] 0 fuel (stage 7) root_sf
+            (root_entry with vs_gas_readings := raw ++ [0w]) =
+          trace_blocks [] 0 (MAX N fr) (stage 7) root_sf
+            (root_entry with vs_gas_readings := raw ++ [0w])``])) >>
+  `!fuel. gas_res_rel
+    (run_context fuel (stage 7) (vs0 with vs_gas_readings := raw ++ [0w]))
+    (ev_context orc fuel (stage 7) vs0)` by
+    (gen_tac >>
+     qpat_assum `!fuel. trace_agrees orc (trace_context fuel _ _)`
+       (qspec_then `fuel` (mp_tac o
+         MATCH_MP dftGasFromListRestoreTheory.restore_rel_gas_res o
+         Q.INST [`gs` |-> `vs0.vs_gas_readings`] o
+         MATCH_MP dftGasFromListReplayTheory.trace_context_replay)) >>
+     simp[NoAsms]) >>
+  mp_tac (Q.INST [`C` |-> `stage 7`, `C'` |-> `stage 8`, `vs'` |-> `vs0`,
+    `t` |-> `s8 with vs_gas_readings := vs0.vs_gas_readings`,
+    `inst` |-> `inst8`, `targetFn` |-> `fn8`, `eom` |-> `cpl.cp_max_static_eom`,
+    `orc` |-> `orc`, `p` |-> `p`, `d` |-> `d`, `rds` |-> `raw ++ [0w]`]
+    dftContractGasTheory.dft_replay_source_create_halt) >>
+  impl_tac
+  >- (rpt conj_tac >> (first_assum ACCEPT_TAC ORELSE
+       simp[o1_run_state_ok_def, dftContractGasTheory.lowered_mem_fact_gas_readings])) >>
+  disch_then (qspec_then `MAX N fr` (drule_then
+    (qx_choose_then `create_post` (assume_tac o CONJUNCT1)))) >>
+  qpat_assum `(?b u. run_context b (stage 7) _ = Abort ExHalt_abort u) ==> _` MATCH_MP_TAC >>
+  qexistsl [`MAX N fr`, `create_post`] >> first_assum ACCEPT_TAC
 QED
 
 Resume focus_stopped_filling_replay_for[offset_before_visit]:
@@ -8827,7 +9067,7 @@ Resume focus_stopped_filling_replay_for[offset_before_visit]:
        end))) >>
   qpat_assum `!fuel. terminates (ev_context orc fuel (stage 7) vs0) ==> _`
     (qspec_then `MAX N fr` (drule_then (qx_choose_then `u` ASSUME_TAC))) >>
-  disj2_tac >>
+  disj2_tac >> disj1_tac >>
   qpat_assum `!kt u. Kcut = MAP FST _ ++ kt /\ _ ==> vs0.vs_call_ctx.cc_static /\ _`
     (qspecl_then [`key_tail`,`u`] mp_tac) >>
   (impl_tac >- (rpt conj_tac >> (first_assum ACCEPT_TAC ORELSE fs[in_static_abort_prefix_def]))) >>
