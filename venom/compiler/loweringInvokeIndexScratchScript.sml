@@ -7531,3 +7531,24 @@ Proof
   fs[] >> rpt (qpat_x_assum `?buf. _` strip_assume_tac >> gvs[]) >>
   simp[]
 QED
+
+Triviality checked_call_source_arity_mods:
+  check_contract deploy layouts addr mods = SOME art /\
+  env.fn_sigs = art.cta_fn_sigs /\
+  well_typed_expr env (Call ty (IntCall ann (src,name)) supplied default_ret) ==>
+  ?tops vis mut nr raw formals defaults ret body.
+    ALOOKUP mods src = SOME tops /\
+    MEM (FunctionDecl vis mut nr raw name formals defaults ret body) tops /\
+    include_fn_sig deploy vis /\
+    function_live layouts addr mods (live_functions layouts addr mods) (src,name) /\
+    lookup_callable_function deploy name tops = SOME (mut,nr,formals,defaults,ret,body) /\
+    LENGTH supplied <= LENGTH formals /\
+    LENGTH formals - LENGTH defaults <= LENGTH supplied
+Proof
+  simp[well_typed_expr_def] >> strip_tac >>
+  qpat_x_assum `check_contract _ _ _ _ = _` mp_tac >>
+  simp[check_contract_def] >> strip_tac >> gvs[FLOOKUP_DRESTRICT_SOME] >>
+  drule_all build_contract_type_artifact_fn_sigs_declared_sound >>
+  simp[] >> strip_tac >> gvs[] >>
+  metis_tac[]
+QED
