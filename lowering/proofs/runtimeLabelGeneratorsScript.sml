@@ -197,19 +197,6 @@ Proof
   simp[rb_compile_guarded_body_for]
 QED
 
-Theorem rb_compile_internal_param_decls_for[local]:
-  !params idx. (rb_step_for source_checks) (\r. EVERY (\(name,stk,op). (rb_operand_ok_for source_checks) op) (FST r))
-    (compile_internal_param_decls params idx)
-Proof
-  Induct >> simp[compile_internal_param_decls_def, rb_step_return_for] >>
-  PairCases >> gen_tac >> rewrite_tac[compile_internal_param_decls_def] >>
-  irule rb_bind_emit_op_for >> BETA_TAC >> simp[] >> gen_tac >> strip_tac >>
-  irule rb_step_bind_for >>
-  qexists_tac `\r. EVERY (\(name,stk,op). (rb_operand_ok_for source_checks) op) (FST r)` >>
-  BETA_TAC >> reverse conj_tac >- simp[] >>
-  gen_tac >> strip_tac >> irule rb_step_return_for >> gvs[]
-QED
-
 Theorem rb_materialize_internal_params_for[local]:
   !params ce. (rb_env_ok_for source_checks) ce /\
     EVERY (\(name,stk,op). (rb_operand_ok_for source_checks) op) params ==>
@@ -225,6 +212,18 @@ Proof
   irule rb_bind_emit_op_for >> BETA_TAC >> simp[] >> gen_tac >> strip_tac >>
   irule (Q.INST [`P` |-> `K T`] rb_step_ignore_bind_for) >> conj_tac >- gvs[rb_emit_void_for] >>
   first_x_assum irule >> gvs[rb_env_bind_local_for, rb_location_ok_for_def]
+QED
+
+Theorem rb_compile_internal_prologue_args_for[local]:
+  !params ce idx. rb_env_ok_for source_checks ce ==>
+    rb_step_for source_checks (\r. rb_env_ok_for source_checks (FST r))
+      (compile_internal_prologue_args ce params idx)
+Proof
+  Induct >> simp[compile_internal_prologue_args_def, rb_step_return_for] >>
+  PairCases >> rpt gen_tac >> strip_tac >> rewrite_tac[compile_internal_prologue_args_def] >>
+  irule rb_bind_emit_op_for >> BETA_TAC >> simp[] >> gen_tac >> strip_tac >>
+  irule rb_step_bind_for >> qexists_tac `rb_env_ok_for source_checks` >>
+  simp[rb_materialize_internal_params_for]
 QED
 
 Theorem rb_compile_create_kwarg_allocas_for[local]:
@@ -449,19 +448,6 @@ Theorem rb_compile_internal_function_for[local]:
 Proof
   strip_tac >> rewrite_tac[compile_internal_function_def] >>
   irule rb_step_bind_for >>
-  qexists_tac `\v. case v of NONE => T | SOME op => (rb_operand_ok_for source_checks) op` >>
-  BETA_TAC >> reverse conj_tac
-  >- (IF_CASES_TAC >> simp[rb_step_return_for] >>
-      irule rb_bind_emit_op_for >> BETA_TAC >> simp[rb_step_return_for]) >>
-  qx_gen_tac `ret_buf` >> strip_tac >>
-  irule rb_bind_return_for >> BETA_TAC >>
-  irule rb_step_bind_for >>
-  qexists_tac `\r. EVERY (\(name,stk,op). (rb_operand_ok_for source_checks) op) (FST r)` >>
-  BETA_TAC >> reverse conj_tac >- simp[rb_compile_internal_param_decls_for] >>
-  qx_gen_tac `decls` >> strip_tac >>
-  ntac 2 (irule rb_bind_return_for >> BETA_TAC) >>
-  irule rb_bind_emit_op_for >> BETA_TAC >> simp[] >> qx_gen_tac `ret_pc` >> strip_tac >>
-  irule rb_step_bind_for >>
   qexists_tac `\v. case v of NONE => T | SOME op => rb_operand_ok_for source_checks op` >>
   BETA_TAC >> reverse conj_tac
   >- (IF_CASES_TAC >> simp[rb_step_return_for] >>
@@ -469,15 +455,20 @@ Proof
       qexists_tac `\ib. rb_buffer_ok_for source_checks (SND ib)` >>
       simp[rb_compile_fixed_region_with_id_for, rb_step_return_for, rb_buffer_ok_for_def]) >>
   qx_gen_tac `imm_opt` >> strip_tac >>
+  irule rb_step_bind_for >>
+  qexists_tac `\v. case v of NONE => T | SOME op => rb_operand_ok_for source_checks op` >>
+  BETA_TAC >> reverse conj_tac
+  >- (IF_CASES_TAC >> simp[rb_step_return_for] >>
+      irule rb_bind_emit_op_for >> BETA_TAC >> simp[rb_step_return_for]) >>
+  qx_gen_tac `ret_buf` >> strip_tac >>
   irule rb_bind_return_for >> BETA_TAC >>
-  irule rb_step_bind_for >> qexists_tac `(rb_env_ok_for source_checks)` >> BETA_TAC >>
-  reverse conj_tac
-  >- (irule rb_materialize_internal_params_for >> simp[] >>
-      Cases_on `ce.ce_return_buf`
-      >- (Cases_on `ret_buf` >> gvs[rb_env_ok_for_def, rb_location_ok_for_def] >> metis_tac[]) >>
-      rename1 `_ = SOME loc` >> Cases_on `loc` >> Cases_on `ret_buf` >>
-      gvs[rb_env_ok_for_def, rb_location_ok_for_def] >> metis_tac[]) >>
-  qx_gen_tac `env2` >> strip_tac >>
+  irule rb_step_bind_for >>
+  qexists_tac `\r. rb_env_ok_for source_checks (FST r)` >>
+  BETA_TAC >> reverse conj_tac >- simp[rb_compile_internal_prologue_args_for] >>
+  qx_gen_tac `params_result` >> strip_tac >>
+  irule rb_bind_return_for >> BETA_TAC >>
+  irule rb_bind_emit_op_for >> BETA_TAC >> simp[] >> qx_gen_tac `ret_pc` >> strip_tac >>
+  irule rb_bind_return_for >> BETA_TAC >>
   irule (Q.INST [`P` |-> `K T`] rb_step_ignore_bind_for) >> conj_tac
   >- (Cases_on `ret` >> simp[rb_step_return_for] >> IF_CASES_TAC >>
       simp[rb_step_return_for] >> irule rb_step_ignore_bind_for >> simp[rb_step_return_for] >>
@@ -486,7 +477,13 @@ Proof
   >- (IF_CASES_TAC >> simp[rb_compile_nonreentrant_lock_for, rb_step_return_for]) >>
   irule (Q.INST [`P` |-> `K T`] rb_step_ignore_bind_for) >> conj_tac
   >- (gvs[rb_stmt_contract_for_def] >> first_x_assum irule >>
-      simp[rb_loop_ok_for_def, rb_env_ok_for_def] >> Cases_on `imm_opt` >> gvs[rb_env_ok_for_def] >> metis_tac[]) >>
+      simp[rb_loop_ok_for_def, rb_env_ok_for_def] >>
+      Cases_on `ce.ce_return_buf`
+      >- (Cases_on `ret_buf` >> Cases_on `imm_opt` >> gvs[rb_env_ok_for_def, rb_location_ok_for_def] >>
+          metis_tac[]) >>
+      rename1 `ce.ce_return_buf = SOME loc` >> Cases_on `loc` >>
+      Cases_on `ret_buf` >> Cases_on `imm_opt` >>
+      gvs[rb_env_ok_for_def, rb_location_ok_for_def] >> metis_tac[]) >>
   irule rb_step_bind_for >> qexists_tac `K T` >> BETA_TAC >>
   reverse conj_tac >- simp[rb_step_for_def, comp_get_def] >>
   gen_tac >> strip_tac >> irule (Q.INST [`P` |-> `K T`] rb_step_ignore_bind_for) >> reverse conj_tac

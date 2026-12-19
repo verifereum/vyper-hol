@@ -1,9 +1,8 @@
 Theory o1CodeEndSsaProtectedUses
 Ancestors
-  o1ContractMakeSsaReplay
-  o1CodeEndSsaProtectedCleanup o1ContractMakeSsa o1PassContract
-  venomPassSchedule unitTransformDefs o1MakeSsaCfg
-  makeSsaCurrentLockstep makeSsaCurrentWfSsa codegenSymRel
+  o1ContractMakeSsaPresort o1ContractMakeSsaPresortDefs
+  o1CodeEndSsaProtectedCleanup o1LabelFlowRetention o1PassContract venomPassSchedule
+  makeSsaPresortLockstep makeSsaOrderCtx makeSsaOrder codegenSymRel
   venomInst venomWf list
 
 Theorem make_ssa_stage_protected_uses:
@@ -23,18 +22,23 @@ Theorem make_ssa_stage_protected_uses:
     MEM (Var x) i.inst_operands ==>
     i.inst_opcode = ASSIGN \/ i.inst_opcode = CODECOPY) C'.ctx_functions
 Proof
-  strip_tac >> drule make_ssa_stage_functions >> strip_tac >>
+  strip_tac >> drule_all make_ssa_stage_presort >> strip_tac >>
   simp[EVERY_EL] >> gen_tac >> strip_tac >>
+  `n < LENGTH C0.ctx_functions` by fs[] >>
   `n < LENGTH C.ctx_functions` by metis_tac[LIST_REL_LENGTH] >>
-  drule_all make_ssa_stage_el >> strip_tac >>
   qabbrev_tac `f = EL n C.ctx_functions` >>
-  qabbrev_tac `g = EL n C'.ctx_functions` >>
+  qabbrev_tac `g = EL n C0.ctx_functions` >>
   `MEM f C.ctx_functions` by simp[Abbr `f`, EL_MEM] >>
-  rename1 `make_ssa_current_fn supply f = (g,supply')` >>
+  `make_ssa_presort_run f g` by fs[Abbr `f`, Abbr `g`, LIST_REL_EL_EQN] >>
+  `make_ssa_input_ok f /\ fn_inst_wf f /\ wf_function f /\
+   first_block_no_preds f /\ first_block_no_phi f` by
+    metis_tac[o1_ctx_shape_def, o1_fn_shape_def, EVERY_MEM] >>
   `?eb. entry_block f = SOME eb` by
     (Cases_on `f.fn_blocks` >>
      fs[wf_function_def, fn_has_entry_def, entry_block_def]) >>
-  drule_all make_ssa_lockstep_phi_context >> strip_tac >>
+  qpat_x_assum `make_ssa_presort_run f g`
+    (strip_assume_tac o REWRITE_RULE [make_ssa_presort_run_def]) >>
+  drule_all make_ssa_presort_phi_context >> strip_tac >>
   `fn_entry_label f = SOME eb.bb_label` by simp[fn_entry_label_def] >>
   `!x. code_end_var f x ==> ?d op. MEM d (fn_insts f) /\
     d.inst_opcode = ADD /\ d.inst_operands = [op; Label "code_end"] /\
@@ -49,6 +53,10 @@ Proof
     fs[EVERY_MEM] >>
   drule code_end_ssa_context_protected_uses >>
   disch_then (qspecl_then [`g`, `eb.bb_label`] mp_tac) >>
-  simp[] >> strip_tac >> rpt strip_tac >> disj2_tac >>
-  first_x_assum irule >> simp[] >> qexists `x` >> simp[]
+  simp[] >> strip_tac >>
+  fs[Abbr `g`, EL_MAP, fn_insts_def] >>
+  rpt strip_tac >> disj2_tac >>
+  first_x_assum irule >> simp[] >> qexists `x` >> simp[] >>
+  irule code_end_var_instruction_subset >>
+  goal_assum (drule_at Any) >> simp[fn_insts_def]
 QED
