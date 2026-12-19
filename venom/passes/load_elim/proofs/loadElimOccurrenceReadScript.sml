@@ -2,7 +2,7 @@ Theory loadElimOccurrenceRead
 Ancestors
   loadElimOccurrence loadElimKeyReadOperational loadElimKeyRead
   loadElimNoWriteRead loadElimRetainedStore loadElimMemoryRel stepWriteFootprintBase
-  loadElimConfiguredGeneration
+  loadElimConfiguredGeneration loadElimAssignSemantics
   codegenRel venomEffects venomMemDefs venomExecProofs venomState
   venomExecSemantics words list rich_list arithmetic
 
@@ -67,6 +67,32 @@ Theorem le_read_address_occ_after:
 Proof
   Cases_on `e` >> simp[le_occ_after_def, le_occ_post_def] >>
   IF_CASES_TAC >> simp[]
+QED
+
+Theorem le_key_address_at_occ_after:
+  le_key_address_at sites space key (le_occ_after q) =
+  le_key_address_at sites space key (le_occ_post q)
+Proof
+  namedCases_on `key` ["op", "ml"] >> simp[le_key_address_at_def] >>
+  Cases_on `op` >> simp[eval_operand_def, le_occ_after_lookup] >>
+  Cases_on `q` >> simp[le_occ_after_def, le_occ_post_def, COND_RAND]
+QED
+
+Theorem le_occ_prefix_kept_key_address:
+  le_occ_prefix C fn s0 (pre ++ g::mid) i s /\
+  (!x. key = LK_Op (Var x) ==> EVERY (\q. x NOTIN le_occ_writes q) mid) /\
+  (!ml aid. key = LK_Loc ml /\ ml.ml_alloca = SOME (Allocation aid) ==>
+    sites' aid = sites aid) ==>
+  le_key_address_at sites' space key s = le_key_address_at sites space key (le_occ_after g)
+Proof
+  strip_tac >>
+  PURE_REWRITE_TAC[le_key_address_at_occ_after] >>
+  namedCases_on `key` ["op", "ml"]
+  >- (namedCases_on `op` ["lit", "x", "lab"] >>
+      simp[le_key_address_at_def, eval_operand_def]
+      >- metis_tac[le_occ_prefix_suffix_lookup] >>
+      metis_tac[le_occ_prefix_suffix_label, eval_operand_def]) >>
+  irule le_key_address_at_same_location >> metis_tac[]
 QED
 
 Theorem le_calldata_read_occ:
