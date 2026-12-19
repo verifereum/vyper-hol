@@ -149,7 +149,9 @@ Resume typed_copy_origin_ptr_sarray_fast_path[path]:
        inst.inst_opcode <> GAS` by
        simp[Abbr `inst`, venomInstTheory.mk_inst_def, venomInstTheory.is_terminator_def] >>
      drule_all straight_line_origin_ptr_edge_mem_safe >>
-     disch_then (mp_tac o SPEC_ALL) >> simp[Abbr `tf`]) >>
+     disch_then (mp_tac o SPEC_ALL) >>
+     simp[Abbr `tf`, Abbr `inst`, venomInstTheory.mk_inst_def,
+          mode_step_taint_non_alloca]) >>
   `~sc.vs_halted` by
     simp[Abbr `sc`, venomExecSemanticsTheory.mcopy_def,
          venomStateTheory.write_memory_with_expansion_def] >>
