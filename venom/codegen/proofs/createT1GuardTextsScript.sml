@@ -1640,23 +1640,34 @@ val () =
 val () = closed_line "t1_exit_final" t1_exit_final;
 val () = print_text "focus_stopped_filling_replay_for, final, run-end guards in the oracle branch (t1_exit_final)" t1_exit_final;
 
-(* 2. t2_exit_new, t3_exit_new: stored statements plus the conjunct as the
-   last hypothesis.  Neither statement has a guarded variable, so the
-   conjunct's guarded is a new universally quantified variable. *)
-fun exit_new label stored =
+(* 2. T2 and T3 with one more hypothesis, last, taken from the run-end
+   conclusion at C := stage 9 and their own fin and vs0.  Two forms:
+   _lowered is the conclusion's first conjunct alone (o1_lowered_inv); _fin
+   is the conclusion at guarded := F (the code-end line only under
+   fin = asm_opt_finalizer).  Both stored proofs read only o1_lowered_inv
+   from it: their code-end conclusions come from their own fin hypotheses. *)
+fun exit_with label stored conj_of describe =
   let val vs = free_vars stored
       val (h, c) = dest_imp stored
       val () = if List.exists (fn v => fst (dest_var v) = "guarded") vs then raise Fail (label ^ ": has guarded") else ()
-      val conj = run_end_at (mk_comb (named "stage" vs, ``9:num``)) (named "fin" vs) (mk_var ("guarded", bool)) (named "vs0" vs)
+      val conj = conj_of vs
       val new = close_tm (mk_imp (append_conj conj h, c))
       val (nh, nc) = dest_imp (body new)
-  in instance_line label conj;
-     if aconv (drop_conj conj nh) h then print (label ^ ": HYPOTHESES MINUS THE CONJUNCT aconv THE STORED HYPOTHESES\n") else raise Fail (label ^ ": hyps");
+  in describe label conj;
+     if aconv (drop_conj conj nh) h then print (label ^ ": HYPOTHESES MINUS THE NEW ONE aconv THE STORED HYPOTHESES\n") else raise Fail (label ^ ": hyps");
      if aconv nc c then print (label ^ ": CONCLUSION aconv THE STORED CONCLUSION (NO THIRD CASE)\n") else raise Fail (label ^ ": concl");
      closed_line label new;
-     print_text (label ^ ", run-end guards as a hypothesis") new;
+     print_text (label ^ ", run-end hypothesis") new;
      new
   end;
+fun run_end_stage9 guarded vs =
+  run_end_at (mk_comb (named "stage" vs, ``9:num``)) (named "fin" vs) guarded (named "vs0" vs);
+fun lowered_of vs = fst (dest_conj (run_end_stage9 F vs));
+fun lowered_line label conj =
+  if aconv conj (fst (dest_conj (run_end_at (lhand conj) (mk_var ("fin", type_of (named "fin" run_end_vars))) F (rand conj))))
+  then print (label ^ ": THE NEW HYPOTHESIS IS THE FIRST CONJUNCT OF joint_trace_run_end_gives_codegen_guards'S CONCLUSION (C := " ^
+              term_to_string (lhand conj) ^ ", vs0 := " ^ term_to_string (rand conj) ^ "): " ^ term_to_string conj ^ "\n")
+  else raise Fail (label ^ ": not the first conjunct");
 (* The stored statements, byte copies of gasFocusReplayExitScript.sml and
    gasFocusStaticReplayScript.sml (the same at fe4876e892 and on this base);
    createCodeEndInsideTexts checks the same bytes aconv the stored theorems
@@ -1777,8 +1788,10 @@ val t3_stored = ``
                  (vs0 with <|vs_gas_readings := raw ++ [0w]; vs_fmp := fmp; vs_initial_fmp := fmp|>) =
                Abort ExHalt_abort u))
 ``;
-val t2_exit_new = exit_new "focus_v3_exit_from_replay_for (t2_exit_new)" t2_stored;
-val t3_exit_new = exit_new "focus_static_replay_exit_for (t3_exit_new)" t3_stored;
+val t2_exit_lowered = exit_with "focus_v3_exit_from_replay_for (t2_exit_lowered)" t2_stored lowered_of lowered_line;
+val t3_exit_lowered = exit_with "focus_static_replay_exit_for (t3_exit_lowered)" t3_stored lowered_of lowered_line;
+val t2_exit_fin = exit_with "focus_v3_exit_from_replay_for (t2_exit_fin)" t2_stored (run_end_stage9 F) instance_line;
+val t3_exit_fin = exit_with "focus_static_replay_exit_for (t3_exit_fin)" t3_stored (run_end_stage9 F) instance_line;
 
 (* 3. select_exit_new.  The select-replay caller's padded text
    (createCodeEndInsideTextsScript.sml at 81b5851dca: new_text, the pad
@@ -1984,3 +1997,159 @@ val select_exit_new =
      print_text "focus_finalizer_select_replay_own, run-end guards in the oracle branch (select_exit_new)" new;
      new
   end;
+
+(* 4. joint_trace_run_end_gives_codegen_guards restated in place (plan
+   session's ruling of 2026-12-19, after the R1-R4 read): its per-visit
+   hypothesis and its conclusion stay; the end's five hypotheses (not an
+   INVOKE, halting, not in a forwarding, the end's guard, the end's
+   CODECOPY bound) give way to the widened end: every raw-reachable state
+   of C from vs0 is a trace visit below LENGTH evs, or satisfies
+   lowered_mem_fact eom and the code-end bound.  Then the widened end's
+   suppliers and the coverage statement for a stop that is not an end.
+   All of them live in focusExitCorrect. *)
+val wide_end_q = `
+    (!g j t. raw_reachable vs0 C g j t ==>
+      (?n stk' PG' G' tn' oms' om' hs' h'.
+         n < LENGTH evs /\
+         EL n (q0::qs) = JointConfig stk' PG' G' tn' g j t oms' om' hs' h') \/
+      (lowered_mem_fact eom C g j t /\
+       ((guarded \/ fin = asm_opt_finalizer) ==>
+         !dst x sz src off.
+           j.inst_opcode = CODECOPY /\ j.inst_operands = [dst; Var x; sz] /\
+           code_end_var g x /\ eval_operand (Var x) t = SOME src /\
+           FLOOKUP asm_lo "code_end" = SOME off ==>
+           w2n (src - n2w off) < dimword (:256) DIV 2)))`;
+fun quote_text (q : term quotation) = String.concat (map (fn QUOTE s => s | ANTIQUOTE _ => raise Fail "antiquote") q);
+val wide_end_s = quote_text wide_end_q;
+
+val run_end_wide = Term [QUOTE ("\
+\  !fin guarded h hs om oms s inst fn tn G PG stk qs evs q0 asm_lo vs0 eom cpl C.\n\
+\    o1_ctx_shape C /\\ generate_context_plan C = SOME cpl /\\\n\
+\    max_live_eom C = SOME eom /\\ vs0.vs_initial_fmp = n2w cpl.cp_initial_fmp /\\\n\
+\    (!l. FLOOKUP vs0.vs_labels l = OPTION_MAP n2w (FLOOKUP asm_lo l)) /\\\n\
+\    joint_trace vs0 C q0 evs qs (JointConfig stk PG G tn fn inst s oms om hs h) /\\\n\
+\    (!k. k < LENGTH evs ==>\n\
+\      case EL k (q0::qs) of JointConfig stk' PG' G' tn' fn' inst' s' oms' om' hs' h' =>\n\
+\        ~in_revert_forward fn' s' /\\\n\
+\        (inst'.inst_opcode <> INVOKE /\\ ~is_terminator inst'.inst_opcode ==>\n\
+\          source_memory_reads_disjoint cpl inst' s' /\\\n\
+\          context_source_memory_writes_disjoint cpl inst' s') /\\\n\
+\        ((guarded \\/ fin = asm_opt_finalizer) ==>\n\
+\          !dst x sz src off.\n\
+\            inst'.inst_opcode = CODECOPY /\\ inst'.inst_operands = [dst; Var x; sz] /\\\n\
+\            code_end_var fn' x /\\ eval_operand (Var x) s' = SOME src /\\\n\
+\            FLOOKUP asm_lo \"code_end\" = SOME off ==>\n\
+\            w2n (src - n2w off) < dimword (:256) DIV 2) /\\\n\
+\        active_inst fn' inst' s' /\\\n\
+\        (inst'.inst_opcode = INVOKE ==>\n\
+\          ?nm ops callee args ent.\n\
+\            decode_invoke inst' = SOME (nm,ops) /\\\n\
+\            lookup_function nm C.ctx_functions = SOME callee /\\\n\
+\            eval_operands ops s' = SOME args /\\ setup_callee callee args s' = SOME ent) /\\\n\
+\        (inst'.inst_opcode <> INVOKE ==>\n\
+\          (?u. step_inst 0 C inst' s' = OK u /\\ ~u.vs_halted) \\/\n\
+\          (stk' <> [] /\\ ?ir u. step_inst 0 C inst' s' = IntRet ir u))) /\\\n" ^ wide_end_s ^ " ==>\n\
+\    o1_lowered_inv C vs0 /\\\n\
+\    ((guarded \\/ fin = asm_opt_finalizer) ==> code_end_offset_ok (raw_reachable vs0) C)")];
+
+val () =
+  let val (vs, b) = strip_forall run_end_wide
+      val (h, c) = dest_imp b
+      val (h0, c0) = dest_imp run_end_body
+      val hs = strip_conj h
+      val hs0 = strip_conj h0
+      val kept0 = List.take (hs0, length hs0 - 5)
+      val removed = List.drop (hs0, length hs0 - 5)
+      val wide = List.last hs
+  in if length vs = length run_end_vars andalso ListPair.all (fn (a, b) => aconv a b) (vs, run_end_vars)
+     then print "run_end_wide: SAME QUANTIFIED VARIABLES, SAME ORDER, AS THE STORED LEMMA\n" else raise Fail "run_end_wide vars";
+     if aconv c c0 then print "run_end_wide: CONCLUSION aconv THE STORED CONCLUSION\n" else raise Fail "run_end_wide concl";
+     if aconv (list_mk_conj (List.take (hs, length hs - 1))) (list_mk_conj kept0)
+     then print "run_end_wide: HYPOTHESES MINUS THE WIDENED END aconv THE STORED HYPOTHESES MINUS THE FIVE REMOVED\n"
+     else raise Fail "run_end_wide hyps";
+     print ("run_end_wide: THE FIVE REMOVED (STORED, IN ORDER):\n" ^
+            String.concatWith "\n" (map (fn t => "  " ^ term_to_string t) removed) ^ "\n");
+     print ("run_end_wide: THE WIDENED END:\n  " ^ term_to_string wide ^ "\n");
+     closed_line "run_end_wide" run_end_wide;
+     print_text "joint_trace_run_end_gives_codegen_guards, restated (run_end_wide)" run_end_wide
+  end;
+
+fun wide_end_concl label t =
+  let val (vs, b) = strip_forall t
+      val c = snd (dest_imp b)
+      val (wvs, wb) = strip_forall run_end_wide
+      val wide = List.last (strip_conj (fst (dest_imp wb)))
+      val names = ["vs0", "C", "evs", "q0", "qs", "eom", "guarded", "fin", "asm_lo"]
+      val inst = map (fn n => named n wvs |-> named n vs) names
+  in if aconv c (subst inst wide)
+     then print (label ^ ": CONCLUSION IS run_end_wide'S WIDENED END, IN THE SAME VARIABLES\n")
+     else raise Fail (label ^ ": conclusion");
+     closed_line label t;
+     print_text label t
+  end;
+
+(* (iv) Coverage at a stop that is not an end: every raw-reachable state is
+   a visit at or below the stop, or ends a trace that runs on past the
+   stop and agrees with it there (the agreement of
+   cut_joint_trace_execution_agrees, jointRequestCut). *)
+val coverage_past_stop = ``
+  !vs0 C q0 evs qs q g j t.
+    EVERY wf_function C.ctx_functions /\
+    joint_trace vs0 C q0 evs qs q /\ raw_reachable vs0 C g j t ==>
+    (?n stk PG G tn oms om hs h.
+       n <= LENGTH evs /\ EL n (q0::qs) = JointConfig stk PG G tn g j t oms om hs h) \/
+    (?r0 fs rs stk PG G tn oms om hs h.
+       joint_trace vs0 C r0 fs rs (JointConfig stk PG G tn g j t oms om hs h) /\
+       LENGTH evs < LENGTH fs /\
+       (case (q,EL (LENGTH evs) (r0::rs)) of
+         (JointConfig a _ _ _ f i u _ _ _ _,
+          JointConfig b _ _ _ f' i' u' _ _ _ _) =>
+            MAP (\fr. (fr.cf_fn,fr.cf_inst,fr.cf_state)) a =
+            MAP (\fr. (fr.cf_fn,fr.cf_inst,fr.cf_state)) b /\
+            f = f' /\ i = i' /\ u = u'))``;
+val () = closed_line "coverage_past_stop" coverage_past_stop;
+val () = print_text "coverage past a stop (coverage_past_stop)" coverage_past_stop;
+
+(* (i) The halting or erroring end. *)
+val run_end_halting_or_error = Term [QUOTE ("\
+\  !fin guarded h hs om oms s inst fn tn G PG stk qs evs q0 asm_lo vs0 eom cpl C.\n\
+\    o1_ctx_shape C /\\ generate_context_plan C = SOME cpl /\\\n\
+\    max_live_eom C = SOME eom /\\ vs0.vs_initial_fmp = n2w cpl.cp_initial_fmp /\\\n\
+\    joint_trace vs0 C q0 evs qs (JointConfig stk PG G tn fn inst s oms om hs h) /\\\n\
+\    inst.inst_opcode <> INVOKE /\\\n\
+\    ((?u. step_inst 0 C inst s = Halt u) \\/ (?ex u. step_inst 0 C inst s = Abort ex u) \\/\n\
+\     (?err. step_inst 0 C inst s = Error err)) /\\\n\
+\    ((~is_terminator inst.inst_opcode \\/ MEM inst.inst_opcode [RETURN; REVERT]) ==>\n\
+\      source_memory_reads_disjoint cpl inst s /\\\n\
+\      context_source_memory_writes_disjoint cpl inst s) /\\\n\
+\    ((guarded \\/ fin = asm_opt_finalizer) ==>\n\
+\      !dst x sz src off.\n\
+\        inst.inst_opcode = CODECOPY /\\ inst.inst_operands = [dst; Var x; sz] /\\\n\
+\        code_end_var fn x /\\ eval_operand (Var x) s = SOME src /\\\n\
+\        FLOOKUP asm_lo \"code_end\" = SOME off ==>\n\
+\        w2n (src - n2w off) < dimword (:256) DIV 2) ==>\n" ^ wide_end_s)];
+val () = wide_end_concl "run_end_halting_or_error" run_end_halting_or_error;
+val () =
+  let val removed = List.drop (strip_conj (fst (dest_imp run_end_body)), length (strip_conj (fst (dest_imp run_end_body))) - 5)
+      val hs = strip_conj (fst (dest_imp (snd (strip_forall run_end_halting_or_error))))
+      val kept = [List.nth (removed, 0), List.nth (removed, 3), List.nth (removed, 4)]
+  in if List.all (fn r => List.exists (aconv r) hs) kept andalso not (List.exists (aconv (List.nth (removed, 2))) hs)
+     then print "run_end_halting_or_error: KEEPS THE STORED END'S INVOKE, GUARD AND BOUND LINES; ITS HALTING LINE GAINS THE ERROR DISJUNCT; THE NOT-IN-A-FORWARDING LINE IS DROPPED\n"
+     else raise Fail "halting supplier end lines"
+  end;
+
+(* (ii) The decode read stop. *)
+val run_end_decode_read_stop = Term [QUOTE ("\
+\  !fin guarded h hs om oms s inst fn tn G PG stk qs evs q0 asm_lo vs0 eom C.\n\
+\    o1_ctx_shape C /\\\n\
+\    joint_trace vs0 C q0 evs qs (JointConfig stk PG G tn fn inst s oms om hs h) /\\\n\
+\    decode_read_at fn inst s ==>\n" ^ wide_end_s)];
+val () = wide_end_concl "run_end_decode_read_stop" run_end_decode_read_stop;
+
+(* (iii) The revert forwarding stop. *)
+val run_end_forwarding_stop = Term [QUOTE ("\
+\  !fin guarded h hs om oms s inst fn tn G PG stk qs evs q0 asm_lo vs0 eom C.\n\
+\    o1_ctx_shape C /\\\n\
+\    joint_trace vs0 C q0 evs qs (JointConfig stk PG G tn fn inst s oms om hs h) /\\\n\
+\    in_revert_forward fn s ==>\n" ^ wide_end_s)];
+val () = wide_end_concl "run_end_forwarding_stop" run_end_forwarding_stop;
