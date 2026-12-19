@@ -5,6 +5,7 @@ Ancestors
   loadElimOccurrence loadElimLastWriter loadElimReachableSSA loadElimReachableNormalize
   loadElimExitCurrentness loadElimConfiguredGeneration venomMemProps
   loadElimTransferProvenance
+  loadElimKeyShapeInvariant loadElimDefs
   basePtrDefs dfgDefs dfgAnalysisProps cfgDefs contextCodegenRel codegenRel memLocDefs venomMemDefs
   venomExecSemantics venomExecProofs venomInst venomState venomWf finite_map words arithmetic rich_list
   dftGasFromListTraceDefs list
@@ -348,4 +349,50 @@ Proof
   drule_all le_ptr_closure >> strip_tac >>
   mp_tac (Q.SPECL [`dfg_build_function fn`, `[]`, `addr`, `v`]
     le_normalize_pointer_derived) >> simp[] >> metis_tac[]
+QED
+
+Triviality le_operand_memloc_untracked:
+  (!v. op = Var v ==> bp_get_ptrs bp v = []) ==>
+  (operand_to_memloc dfg bp space op).ml_alloca = NONE
+Proof
+  Cases_on `op` >> simp[operand_to_memloc_def, bp_segment_from_ops_def,
+    bp_ptr_from_op_def, ml_undefined_def]
+QED
+
+Theorem le_nonmemory_generation_untracked:
+  wf_function fn /\ ssa_form fn /\ FINITE R /\
+  (!inst out rest.
+     MEM inst (fn_insts fn) /\
+     (inst.inst_opcode = ALLOCA \/ inst.inst_opcode = DALLOCA \/
+      inst.inst_opcode = BUMP) /\
+     inst.inst_outputs = out::rest ==> out IN R) /\
+  (!inst v rest.
+     MEM inst (fn_insts fn) /\
+     MEM inst.inst_opcode le_nonmemory_opcodes /\
+     inst.inst_operands = Var v :: rest ==>
+     v NOTIN pointer_derived_vars fn R) /\
+  MEM inst (fn_insts fn) /\
+  ctx.lctx_dfg = dfg_build_function fn /\
+  ctx.lctx_bp = bp_analyze cfg fn /\
+  le_configured_context ctx /\ ctx.lctx_addr_space <> AddrSp_Memory /\
+  le_transfer_generates ctx inst key op ==>
+  (load_key_to_memloc ctx.lctx_dfg ctx.lctx_bp ctx.lctx_addr_space key).ml_alloca = NONE
+Proof
+  strip_tac >>
+  drule_all le_configured_generation_key_memloc >> strip_tac >>
+  `MEM inst.inst_opcode le_nonmemory_opcodes /\ ?a rest. inst.inst_operands = a::rest` by
+    (fs[le_transfer_generates_def] >>
+     imp_res_tac le_configured_load_opcode >>
+     imp_res_tac le_configured_store_opcode >>
+     gvs[le_nonmemory_opcodes_def]) >>
+  qpat_x_assum `load_key_to_memloc _ _ _ _ = _` SUBST1_TAC >>
+  irule le_operand_memloc_untracked >> simp[] >> rpt strip_tac
+  >- (mp_tac (Q.INST [`fn` |-> `fn`, `inst` |-> `inst`, `R` |-> `R`,
+                      `rest` |-> `rest`, `cfg` |-> `cfg`, `v` |-> `v`]
+        le_nonmemory_address_untracked) >> simp[] >>
+      disch_then irule >> conj_tac >> first_assum ACCEPT_TAC) >>
+  mp_tac (Q.INST [`fn` |-> `fn`, `inst` |-> `inst`, `R` |-> `R`,
+                  `rest` |-> `rest`, `cfg` |-> `cfg`, `v` |-> `v`, `addr` |-> `a`]
+    le_nonmemory_normalized_address_untracked) >> simp[] >>
+  disch_then irule >> conj_tac >> first_assum ACCEPT_TAC
 QED
