@@ -1,7 +1,7 @@
 Theory readonlyInvokeCopyFwdLabels
 Ancestors
   readonlyInvokeCopyFwdDefs readonlyInvokeCopyFwdPlan invokeCopyFwdCommonDefs icfOutputsSingle
-  venomInst venomWf venomFnInstsProofs passSharedDefs passSharedProps While list pair combin
+  venomInst venomWf venomFnInstsProofs passSharedDefs passSharedProps While list rich_list pair combin
 
 Triviality ricf_transform_invariant:
   keep fn /\
@@ -99,20 +99,33 @@ Proof
   res_tac >> fs[ricf_inst_edit_def, ricf_outputs_edit_def] >> metis_tac[]
 QED
 
-Theorem ricf_transform_function_single_writers:
+Theorem ricf_transform_function_single_writers_and_ids:
   fn_inst_ids_distinct fn /\ NOP NOTIN ops /\ icf_outputs_single_def ops fn ==>
-  icf_outputs_single_def ops (ricf_transform_function fn_meta ctx_fns rma fn)
+  icf_outputs_single_def ops (ricf_transform_function fn_meta ctx_fns rma fn) /\
+  fn_inst_ids_distinct (ricf_transform_function fn_meta ctx_fns rma fn)
 Proof
   `!f. fn_inst_ids_distinct f <=> ALL_DISTINCT (MAP (\i. i.inst_id) (fn_insts f))` by
     simp[fn_inst_ids_distinct_def, fn_insts_def, fn_insts_blocks_map_id] >>
   strip_tac >>
   irule (BETA_RULE (Q.INST [`keep` |-> `\cur.
       fn_inst_ids_distinct cur /\ icf_outputs_single_def ops cur`,
-    `out_ok` |-> `icf_outputs_single_def ops`] ricf_transform_invariant)) >>
-  simp[icf_outputs_single_def_clear_nops] >> rpt strip_tac >>
+    `out_ok` |-> `\cur. icf_outputs_single_def ops cur /\ fn_inst_ids_distinct cur`]
+      ricf_transform_invariant)) >>
+  simp[icf_outputs_single_def_clear_nops] >>
+  reverse conj_tac
+  >- (simp[fn_insts_clear_nops_filter] >>
+      metis_tac[sublist_ALL_DISTINCT, MAP_SUBLIST, FILTER_sublist]) >>
+  rpt strip_tac >>
   `ricf_round_certificate ctx cur (SND (ricf_function_step ctx cur))` by
     metis_tac[ricf_function_step_certificate] >>
   `ricf_function_edit cur (SND (ricf_function_step ctx cur))` by
     metis_tac[ricf_round_certificate_edit] >>
   metis_tac[ricf_function_edit_ids, ricf_certificate_single_writers]
+QED
+
+Theorem ricf_transform_function_single_writers:
+  fn_inst_ids_distinct fn /\ NOP NOTIN ops /\ icf_outputs_single_def ops fn ==>
+  icf_outputs_single_def ops (ricf_transform_function fn_meta ctx_fns rma fn)
+Proof
+  metis_tac[ricf_transform_function_single_writers_and_ids]
 QED

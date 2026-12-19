@@ -2,7 +2,7 @@ Theory internalReturnCopyFwdAddOrder
 Ancestors
   internalReturnCopyFwdDefs internalReturnCopyFwdProofs invokeCopyFwdCommonDefs
   passSharedDefs passSharedProps passSharedList icfOutputsSingle readonlyMemoryArgsProps
-  venomInst venomFnInstsProofs list indexedLists
+  venomInst venomWf venomFnInstsProofs venomInstIdsProps list rich_list indexedLists
 
 Triviality ircf_try_forward_every:
   (!i. P i ==> P (mk_nop_inst i)) /\
@@ -95,4 +95,29 @@ Proof
      first_x_assum (qspec_then `n` mp_tac) >> simp[] >>
      rw[icf_inst_cfg_compat_def, icf_inst_compat_def, mk_nop_inst_def] >> gvs[]) >>
   IF_CASES_TAC >> simp[icf_outputs_single_def_clear_nops]
+QED
+
+Theorem ircf_transform_function_inst_ids_distinct:
+  fn_inst_ids_distinct fn ==>
+  fn_inst_ids_distinct (ircf_transform_function metadata funcs rma fn)
+Proof
+  strip_tac >> simp[ircf_transform_function_def] >>
+  qabbrev_tac `ctx = icf_build_ctx metadata funcs rma fn` >> gvs[] >>
+  pairarg_tac >> simp[] >>
+  `new_blocks = MAP (\bb. SND (ircf_transform_block ctx bb)) fn.fn_blocks` by
+    (mp_tac (Q.ISPECL [`ircf_transform_block ctx`, `fn.fn_blocks`, `F`, `[]:basic_block list`]
+       FOLDL_block_pass_SND) >> fs[pairTheory.UNCURRY]) >>
+  `!bb. MAP (\i. i.inst_id) (SND (ircf_transform_block ctx bb)).bb_instructions =
+        MAP (\i. i.inst_id) bb.bb_instructions` by
+    (gen_tac >> Cases_on `ircf_transform_block ctx bb` >>
+     drule ircf_transform_block_cfg_compat >> strip_tac >>
+     drule_all LIST_REL_icf_inst_cfg_compat_bb_wf_succs >> simp[]) >>
+  `MAP (\i. i.inst_id) (fn_insts (fn with fn_blocks := new_blocks)) =
+    MAP (\i. i.inst_id) (fn_insts fn)` by
+    simp[fn_insts_def, fn_insts_blocks_map_id, MAP_MAP_o, combinTheory.o_DEF] >>
+  `!f. fn_inst_ids_distinct f <=> ALL_DISTINCT (MAP (\i. i.inst_id) (fn_insts f))` by
+    simp[fn_inst_ids_distinct_def, fn_insts_def, fn_insts_blocks_map_id] >>
+  IF_CASES_TAC >> fs[fn_insts_clear_nops_filter] >>
+  metis_tac[rich_listTheory.sublist_ALL_DISTINCT, rich_listTheory.MAP_SUBLIST,
+            rich_listTheory.FILTER_sublist]
 QED

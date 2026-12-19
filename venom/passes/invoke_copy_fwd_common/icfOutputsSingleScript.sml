@@ -132,14 +132,19 @@ Proof
   Induct >> simp[LENGTH_APPEND] >> rw[] >> simp[LENGTH_APPEND] >> decide_tac
 QED
 
+Theorem fn_insts_clear_nops_filter:
+  fn_insts (clear_nops_function fn) =
+    FILTER (\i. i.inst_opcode <> NOP) (fn_insts fn)
+Proof
+  simp[clear_nops_function_def, clear_nops_block_def, fn_insts_def,
+       fn_insts_blocks_flat, FILTER_FLAT, MAP_MAP_o, o_DEF]
+QED
+
 Theorem icf_outputs_single_def_clear_nops:
   icf_outputs_single_def ops fn ==>
   icf_outputs_single_def ops (clear_nops_function fn)
 Proof
-  `FILTER (\i. i.inst_opcode <> NOP) (fn_insts fn) =
-    fn_insts (clear_nops_function fn)` by
-    simp[clear_nops_function_def, clear_nops_block_def, fn_insts_def,
-         fn_insts_blocks_flat, FILTER_FLAT, MAP_MAP_o, o_DEF] >>
+  assume_tac (GSYM fn_insts_clear_nops_filter) >>
   simp[icf_outputs_single_def_lookup] >> strip_tac >> rpt gen_tac >> strip_tac >>
   `MEM inst (fn_insts fn)` by metis_tac[MEM_FILTER] >>
   first_x_assum drule_all >> strip_tac >>
