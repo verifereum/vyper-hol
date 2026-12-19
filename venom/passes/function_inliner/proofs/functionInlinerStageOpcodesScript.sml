@@ -257,3 +257,24 @@ Proof
       metis_tac[]) >>
   metis_tac[]
 QED
+
+Theorem run_inline_stage_original_label:
+  run_pipeline_stage rp (PS_InlineFunctions threshold) unit supply =
+    SOME (unit',supply') /\
+  MEM f unit'.cu_context.ctx_functions /\ MEM l (fn_labels f) /\ ~isPREFIX "inl" l ==>
+  ?old. MEM old unit.cu_context.ctx_functions /\ old.fn_name = f.fn_name /\
+        MEM l (fn_labels old)
+Proof
+  strip_tac >>
+  drule_at (Pat `run_pipeline_stage _ _ _ _ = _`) run_inline_stage_preserves_functions >>
+  disch_then (qspec_then `\g. MEM l (fn_labels g) ==>
+    ?old. MEM old unit.cu_context.ctx_functions /\ old.fn_name = g.fn_name /\
+          MEM l (fn_labels old)` mp_tac) >>
+  PURE_REWRITE_TAC [EVERY_MEM] >> CONV_TAC (DEPTH_CONV BETA_CONV) >> impl_tac
+  >- (conj_tac
+      >- (rpt gen_tac >> strip_tac >>
+          drule inline_one_site_name >> rpt strip_tac >>
+          drule_all inline_one_site_original_label >> metis_tac[]) >>
+      metis_tac[]) >>
+  metis_tac[]
+QED
