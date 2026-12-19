@@ -6748,3 +6748,45 @@ Proof
     (qspecl_then [`nm`, `callee`] mp_tac) >>
   asm_simp_tac bool_ss []
 QED
+
+val internal_invoke_prefix = ``\i.
+  i.inst_opcode = INVOKE ==>
+  ?nm args. i.inst_operands = Label nm :: args /\ isPREFIX "internal " nm``;
+
+Theorem intcall_invoke_prefix_from_staging:
+  compile_call compile_expr ce rt ty (IntCall ann id) supplied default_ret start =
+    (result,end_call) /\
+  (!flags tys st. EVERY ^internal_invoke_prefix
+    (added_insts st (SND (compile_stage_intcall_args compile_expr ce supplied flags tys st)))) /\
+  (!flags tys st. EVERY ^internal_invoke_prefix
+    (added_insts st (SND (compile_stage_intcall_args compile_expr
+      (cenv_without_defaults ce (nsid_to_string id))
+      (omitted_defaults ce (nsid_to_string id) (LENGTH supplied)) flags tys st)))) ==>
+  EVERY ^internal_invoke_prefix (added_insts start end_call)
+Proof
+  strip_tac >> drule intcall_invoke_origins_and_operands >> strip_tac >>
+  simp_tac bool_ss [EVERY_MEM] >> qx_gen_tac `inst` >> rpt strip_tac >>
+  qpat_x_assum `!i. MEM i (added_insts start end_call) /\ _ ==> _`
+    (qspec_then `inst` mp_tac) >>
+  impl_tac >- asm_rewrite_tac [] >>
+  strip_tac
+  >- (qpat_x_assum `!flags tys st. EVERY _ (added_insts st
+        (SND (compile_stage_intcall_args compile_expr ce supplied flags tys st)))`
+        (qspecl_then [`flags`, `arg_types`, `after_return`] mp_tac) >>
+      asm_simp_tac bool_ss [pairTheory.SND, EVERY_MEM] >> metis_tac[])
+  >- (qpat_x_assum `!flags tys st. EVERY _ (added_insts st
+        (SND (compile_stage_intcall_args compile_expr (cenv_without_defaults ce _) _ flags tys st)))`
+        (qspecl_then [`DROP (LENGTH supplied) flags`, `DROP (LENGTH supplied) arg_types`, `after_supplied`] mp_tac) >>
+      qpat_assum `defaults = omitted_defaults _ _ _` (fn th => PURE_REWRITE_TAC [GSYM th]) >>
+      asm_simp_tac bool_ss [pairTheory.SND, EVERY_MEM] >> metis_tac[]) >>
+  qpat_x_assum `inst = call_inst` SUBST_ALL_TAC >>
+  qpat_x_assum `decode_invoke call_inst = SOME _` mp_tac >>
+  Cases_on `call_inst.inst_operands` >>
+  asm_simp_tac bool_ss [decode_invoke_def, listTheory.list_case_def, optionTheory.NOT_NONE_SOME] >>
+  Cases_on `h` >>
+  simp_tac bool_ss [TypeBase.case_def_of ``:operand``, optionTheory.NOT_NONE_SOME,
+    optionTheory.SOME_11, pairTheory.PAIR_EQ] >>
+  strip_tac >>
+  qexistsl_tac [`s`,`t`] >>
+  asm_rewrite_tac [internal_fn_label_prefix]
+QED
