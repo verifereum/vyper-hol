@@ -255,6 +255,10 @@ Proof
   simp[added_insts_def, DROP_LENGTH_APPEND]
 QED
 
+val no_invoke_opcode_rule =
+  SIMP_RULE (srw_ss()) [DISJ_IMP_THM, FORALL_AND_THM] o
+  Q.INST [`prefix_len` |-> `0`, `allow_params` |-> `T`, `P` |-> `\opc. opc <> INVOKE`];
+
 Triviality staging_steps_no_invoke:
   (!ce vv st. EVERY (\i. i.inst_opcode <> INVOKE)
     (added_insts st (SND (unwrap_value ce vv st)))) /\
@@ -266,7 +270,7 @@ Proof
   rpt conj_tac >> rpt gen_tac >>
   irule (BETA_RULE (Q.INST [`P` |-> `\opc. opc <> INVOKE`] opcode_preservation_suffix)) >>
   simp(code_prefix_frame_staging_steps ::
-       map (SIMP_RULE (srw_ss()) [] o Q.INST [`P` |-> `\opc. opc <> INVOKE`])
+       map no_invoke_opcode_rule
          [opcode_every_unwrap_value, opcode_every_store_bytestring,
           opcode_every_store_memory])
 QED
@@ -511,7 +515,7 @@ Proof
     (simp[EVERY_MEM] >> metis_tac[]) >>
   first_x_assum irule >>
   irule (BETA_RULE (Q.INST [`P` |-> `\opc. opc <> INVOKE`] opcode_preservation_suffix)) >>
-  simp (map (SIMP_RULE (srw_ss()) [] o Q.INST [`P` |-> `\opc. opc <> INVOKE`])
+  simp (map no_invoke_opcode_rule
     [opcode_every_materialize_vv, opcode_every_snapshot_vv])
 QED
 
@@ -566,8 +570,7 @@ Proof
   first_x_assum irule >>
   irule (BETA_RULE (Q.INST [`P` |-> `\opc. opc <> INVOKE`] opcode_preservation_suffix)) >>
   conj_tac >-
-    simp[SIMP_RULE (srw_ss()) [] (Q.INST [`P` |-> `\opc. opc <> INVOKE`]
-         opcode_every_external_call_kwargs)] >>
+    simp[no_invoke_opcode_rule opcode_every_external_call_kwargs] >>
   strip_assume_tac code_prefix_frame_primitives >>
   strip_assume_tac code_prefix_frame_staging_steps >>
   strip_assume_tac code_prefix_frame_abi_steps >>
@@ -1038,7 +1041,7 @@ Proof
   simp[] >> rpt conj_tac >> rpt gen_tac >> irule opcode_preservation_invoke_suffix >>
   simp([symbolic_frame_abi_encode_values_to_buf, symbolic_frame_slot_to_memory,
         symbolic_frame_imm_copy] @
-    map (SIMP_RULE (srw_ss()) [] o Q.INST [`P` |-> `\opc. opc <> INVOKE`])
+    map no_invoke_opcode_rule
       [outcomes_free_abi_encode_values_to_buf, outcomes_free_slot_to_memory,
        opcode_every_imm_copy_to_memory])
 QED
@@ -1445,7 +1448,7 @@ Proof
   irule opcode_preservation_invoke_suffix >>
   conj_tac
   >- (rpt strip_tac >>
-      irule (BETA_RULE (Q.INST [`P` |-> `\opc. opc <> INVOKE`] outcomes_free_ifexp_arm)) >>
+      irule (no_invoke_opcode_rule outcomes_free_ifexp_arm) >>
       simp[]) >>
   strip_assume_tac code_prefix_frame_primitives >>
   strip_assume_tac code_prefix_frame_staging_steps >>
@@ -1722,7 +1725,7 @@ Proof
   strip_assume_tac code_prefix_frame_staging_steps >>
   simp[symbolic_frame_dynarray_pop, symbolic_frame_ptr_load, symbolic_frame_ptr_store,
     symbolic_frame_emit_op, symbolic_frame_emit_void,
-    BETA_RULE (Q.INST [`P` |-> `\opc. opc <> INVOKE`] outcomes_free_dynarray_pop)]
+    no_invoke_opcode_rule outcomes_free_dynarray_pop]
 QED
 
 Triviality contained_pop_invokes_guarded:
@@ -1761,16 +1764,14 @@ Proof
         symbolic_frame_store_byte_chunks, symbolic_frame_emit_op, symbolic_frame_emit_void,
         symbolic_frame_alloc_buffer,
         symbolic_frame_emit_inst,
-        SIMP_RULE (srw_ss()) [] (Q.INST [`P` |-> `\opc. opc <> INVOKE`]
-          outcomes_free_literal_vv)])
+        no_invoke_opcode_rule outcomes_free_literal_vv])
   >- (mp_tac (Q.SPECL [`ce`, `ty`, `Name ty id`, `st`]
         (cj 1 compile_expr_ci_mono)) >>
       simp[Once compile_expr_raw_def, compile_expr_body_def, expr_type_def]) >>
   strip_tac >> irule opcode_preservation_invoke_suffix >>
   strip_assume_tac code_prefix_frame_primitives >>
   simp[symbolic_frame_name_vv, symbolic_frame_emit_inst,
-    SIMP_RULE (srw_ss()) [] (Q.INST [`P` |-> `\opc. opc <> INVOKE`]
-      outcomes_free_name_vv)]
+    no_invoke_opcode_rule outcomes_free_name_vv]
 QED
 
 Triviality invoke_value_wrapper_state:
@@ -3203,10 +3204,6 @@ Proof
   qpat_x_assum `FST d = bb.bb_label` (fn eq => PURE_REWRITE_TAC [GSYM eq]) >>
   simp[]
 QED
-
-val no_invoke_opcode_rule =
-  SIMP_RULE (srw_ss()) [DISJ_IMP_THM, FORALL_AND_THM] o
-    Q.INST [`P` |-> `\opc. opc <> INVOKE`];
 
 Triviality type_builtin_operand_steps:
   (!v cv. ^contained_operand_invokes_guarded func Q (compile_type_convert v cv)) /\
@@ -5318,9 +5315,10 @@ Proof
   irule (full_beta (Q.INST [`P` |-> `\opc. ~is_param_opcode opc`]
     opcode_preservation_suffix)) >>
   simp[symbolic_frame_nonreentrant_lock, symbolic_frame_nonreentrant_unlock] >>
-  simp[full_beta (Q.INST [`P` |-> `\opc. ~is_param_opcode opc`]
-      loweringFunctionOpcodesTheory.outcomes_free_nonreentrant),
-    is_param_opcode_iff, DISJ_IMP_THM, FORALL_AND_THM]
+  simp[is_param_opcode_iff,
+    SIMP_RULE (srw_ss()) [is_param_opcode_iff, DISJ_IMP_THM, FORALL_AND_THM]
+      (Q.INST [`prefix_len` |-> `0`, `P` |-> `\opc. ~is_param_opcode opc`]
+        loweringFunctionOpcodesTheory.outcomes_free_nonreentrant)]
 QED
 
 
