@@ -1,5 +1,5 @@
 Theory entryPtrSeamRegisterMods
-Ancestors
+Ancestors dispatchEntryRelations
   entryModuleLocations entryPtrSeamRegister e2eModsDefs e2eDefs
   compileUnit compileVyper compileEnv constSubstMods
   vyperCompiler vyperLoweringCorrect exprLoweringProps loweringStateRelDefs

@@ -1,6 +1,6 @@
 (* A selector hit hands registration the calldata used to decode the source arguments. *)
 Theory dispatchedSelectedPreparation
-Ancestors
+Ancestors entryRegistrationParameters
   dispatchedSelectedFacts dispatchedSelectedPrefix externalEntryJoint
   registrationRejectMetadata entryPtrSeamRegister
   constSubst supportedDecls supportedProgram vyperTypeABI transfer words list
