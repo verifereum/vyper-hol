@@ -4395,3 +4395,86 @@ Proof
   invoke_contained_steps_tac [extend_copy_steps_invokes, BETA_RULE subscript_steps_no_invoke,
     ci_mono_unwrap_value, staging_steps_no_invoke, no_invoke_steps_imply_contained]
 QED
+
+Triviality contained_tuple_unpack_invokes:
+  (!bt. ~supported_target_exists R bt ==>
+    ^contained_pointer_invokes func Q (compile_get_target_ptr compile_expr ce bt)) ==>
+  !targets ty stage src. ~supported_assignments_exists R targets ==>
+    ^contained_unit_invokes func Q (compile_tuple_unpack ce ty stage targets src)
+Proof
+  BETA_TAC >> strip_tac >>
+  strip_assume_tac (BETA_RULE statement_fixed_steps_invokes) >>
+  `!targets tys vals. ~supported_assignments_exists R targets ==>
+    ^contained_unit_invokes func Q (compile_tuple_store_all ce tys targets vals)` by
+    (BETA_TAC >> Induct >> simp[supported_assignment_exists_def] >>
+     rpt gen_tac >> Cases_on `tys` >> Cases_on `vals` >>
+     simp[compile_tuple_store_all_def, added_insts_return_every] >>
+     rename1 `compile_tuple_store_all ce (ty::tys) (target::targets) (v::vals)` >>
+     Cases_on `target` >>
+     simp[supported_assignment_exists_def, compile_tuple_store_all_def] >> strip_tac >>
+     rpt (FIRST [CHANGED_TAC (invoke_contained_steps_tac [assignment_emit_steps_invokes]),
+       IF_CASES_TAC])) >>
+  rule_assum_tac BETA_RULE >>
+  rpt gen_tac >> strip_tac >> PURE_REWRITE_TAC [compile_tuple_unpack_def, LET_THM] >>
+  rpt (FIRST [CHANGED_TAC (invoke_contained_steps_tac [assignment_emit_steps_invokes]),
+    IF_CASES_TAC])
+QED
+
+val assignment_steps_tac =
+  rpt (FIRST [CHANGED_TAC (invoke_contained_steps_tac [
+    fragFuelTheory.comp_bind_return, assignment_emit_steps_invokes, BETA_RULE contained_extend_array_invokes,
+    materialization_no_invoke, BETA_RULE subscript_steps_no_invoke,
+    staging_steps_no_invoke, ci_mono_unwrap_value, ci_mono_compile_store_memory,
+    no_invoke_steps_imply_contained]),
+    split_index_step_case, IF_CASES_TAC]);
+
+Triviality contained_assignment_stmt_invokes:
+  (!e ty. ~supported_expr_exists R e ==> ^contained_value_invokes func Q (compile_expr ce ty e)) ==>
+  (!name vt e. ~supported_stmt_expr_exists R (AnnAssign name vt e) ==>
+    ^contained_unit_invokes func Q (compile_stmt ce lc ty (AnnAssign name vt e))) /\
+  (!tgt e. ~supported_stmt_expr_exists R (Assign tgt e) ==>
+    ^contained_unit_invokes func Q (compile_stmt ce lc ty (Assign tgt e))) /\
+  (!vt bt op e. ~supported_stmt_expr_exists R (AugAssign vt bt op e) ==>
+    ^contained_unit_invokes func Q (compile_stmt ce lc ty (AugAssign vt bt op e))) /\
+  (!bt e. ~supported_stmt_expr_exists R (Append bt e) ==>
+    ^contained_unit_invokes func Q (compile_stmt ce lc ty (Append bt e))) /\
+  (!bt e. ~supported_stmt_expr_exists R (Extend bt e) ==>
+    ^contained_unit_invokes func Q (compile_stmt ce lc ty (Extend bt e)))
+Proof
+  BETA_TAC >> strip_tac >>
+  `!e vt. ~supported_expr_exists R e ==> ^contained_operand_invokes func Q
+    (lower_value compile_expr ce vt e)` by
+    (BETA_TAC >> rpt gen_tac >> strip_tac >> irule contained_lower_value_invokes >> simp[]) >>
+  `!bt. ~supported_target_exists R bt ==>
+     ^contained_target_invokes func Q (compile_target_reference compile_expr ce bt)` by
+    (BETA_TAC >> rpt gen_tac >> strip_tac >>
+     irule (BETA_RULE contained_target_reference_invokes) >> qexists_tac `R` >> simp[]) >>
+  `!bt. ~supported_target_exists R bt ==>
+     ^contained_pointer_invokes func Q (compile_get_target_ptr compile_expr ce bt)` by
+    (BETA_TAC >> rpt gen_tac >> strip_tac >>
+     irule (BETA_RULE contained_target_pointer_invokes) >> qexists_tac `R` >> simp[]) >>
+  rule_assum_tac BETA_RULE >>
+  drule (BETA_RULE contained_tuple_unpack_invokes) >> strip_tac >>
+  strip_assume_tac (BETA_RULE contained_local_invokes) >>
+  strip_assume_tac (BETA_RULE statement_fixed_steps_invokes) >>
+  strip_assume_tac (BETA_RULE contained_empty_slots_invokes) >>
+  assume_tac (BETA_RULE contained_target_recheck_invokes) >>
+  rpt conj_tac
+  >- (rpt gen_tac >> simp[supported_stmt_expr_exists_def] >> strip_tac >>
+      PURE_ONCE_REWRITE_TAC [compile_stmt_def] >>
+      assignment_steps_tac)
+  >- (Cases >> rpt gen_tac >> simp[supported_stmt_expr_exists_def,
+        supported_assignment_exists_def] >> strip_tac >>
+      PURE_ONCE_REWRITE_TAC [compile_stmt_def] >>
+      assignment_steps_tac)
+  >- (rpt gen_tac >> simp[supported_stmt_expr_exists_def] >> strip_tac >>
+      PURE_ONCE_REWRITE_TAC [compile_stmt_def] >>
+      assignment_steps_tac >> BasicProvers.TOP_CASE_TAC >> fs[fixed_emit_no_invoke])
+  >- (rpt gen_tac >> simp[supported_stmt_expr_exists_def] >> strip_tac >>
+      PURE_ONCE_REWRITE_TAC [compile_stmt_def] >>
+      assignment_steps_tac) >>
+  rpt gen_tac >> simp[supported_stmt_expr_exists_def] >> strip_tac >>
+  PURE_ONCE_REWRITE_TAC [compile_stmt_def] >>
+  assignment_steps_tac >>
+  MATCH_ACCEPT_TAC (cj 2 (SPEC_ALL (BETA_RULE contained_extend_array_invokes)))
+QED
