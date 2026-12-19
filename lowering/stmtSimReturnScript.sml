@@ -1045,9 +1045,9 @@ Proof
 QED
 
 Theorem stmt_frag_full_retq_weaken:
-  stmt_frag_full ps cx lctx RetQ cenv accs m shadow_m source es /\
+  stmt_frag_full F ps cx lctx RetQ cenv accs m shadow_m source es /\
   (!H v ee gt r. RetQ H v ee gt r ==> RetQ' H v ee gt r) ==>
-  stmt_frag_full ps cx lctx RetQ' cenv accs m shadow_m source es
+  stmt_frag_full F ps cx lctx RetQ' cenv accs m shadow_m source es
 Proof
   PairCases_on `ps` >>
   pure_rewrite_tac[stmt_frag_full_def] >>
@@ -1065,7 +1065,7 @@ Theorem compile_return_none_int_frag_full_taint:
     cenv.ce_returns_count = 0 /\
     ((FST cenv.ce_nonreentrant /\ ~SND (SND (SND cenv.ce_nonreentrant))) ==>
       ~cx.txn.is_static) ==>
-    stmt_frag_full
+    stmt_frag_full F
       (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx lctx
       (\H v ee gt r. intret_q H func cenv cx ret_tv v ee r /\
@@ -1155,7 +1155,7 @@ Theorem compile_return_none_int_frag_full:
     cenv.ce_returns_count = 0 /\
     ((FST cenv.ce_nonreentrant /\ ~SND (SND (SND cenv.ce_nonreentrant))) ==>
       ~cx.txn.is_static) ==>
-    stmt_frag_full
+    stmt_frag_full F
       (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx lctx
       (\H v ee gt r. intret_q H func cenv cx ret_tv v ee r)
@@ -1405,7 +1405,7 @@ Theorem compile_return_word_int_frag_full_taint:
           expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
             cenv cx ety e es)
    ==>
-   stmt_frag_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx lctx
+   stmt_frag_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx lctx
      (\H v ee gt r. intret_q H func cenv cx tv v ee r /\
        !ir u. r = IntRet ir u /\
          ((FST cenv.ce_nonreentrant /\ ~SND (SND (SND cenv.ce_nonreentrant))) ==>
@@ -1576,7 +1576,7 @@ Theorem compile_return_word_int_frag_full:
           expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
             cenv cx ety e es)
    ==>
-   stmt_frag_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx lctx
+   stmt_frag_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx lctx
      (\H v ee gt r. intret_q H func cenv cx tv v ee r) cenv
      (bodyPtrDefs$stmts_accesses cenv.ce_modules [Return (SOME e)]) (stmt_env cenv lctx ty (Return (SOME e)))
      (stmt_env (gas_shadow_env T cenv) lctx ty (Return (SOME (gas_shadow_expr e))))

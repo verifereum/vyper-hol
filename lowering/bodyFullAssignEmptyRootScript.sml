@@ -263,7 +263,7 @@ Theorem assign_empty_immutable_fragment_linked:
   has_length_word (expr_type e) /\ is_empty_value_expr e /\
   compile_get_target_ptr compile_expr ce (TopLevelNameTarget (src,id)) =
     comp_return (Lit (n2w off),SOME LocCode,SOME (ValPT ity)) ==>
-  stmt_frag_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx lctx RetQ ce
+  stmt_frag_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx lctx RetQ ce
     (bodyPtrDefs$stmts_accesses ce.ce_modules [Assign (BaseTarget (TopLevelNameTarget (src,id))) e]) (stmt_env ce lctx ret_ty (Assign (BaseTarget (TopLevelNameTarget (src,id))) e))
     (stmt_env (gas_shadow_env T ce) lctx ret_ty
       (gas_shadow_stmt (Assign (BaseTarget (TopLevelNameTarget (src,id))) e)))

@@ -981,7 +981,7 @@ Proof
   qmatch_goalsub_rename_tac `stmts_env cenv lctx ret_ty branch` >>
   `body_stmts_full_ok cx branch /\ body_stmts_prefix_ok cx branch` by
     metis_tac[]
-  >>> SELECT_LT_THEN (Q.RENAME_TAC [`stmt_frag_full _ _ _ _ _ _ _ _ _ _ (* g *)`])
+  >>> SELECT_LT_THEN (Q.RENAME_TAC [`stmt_frag_full F _ _ _ _ _ _ _ _ _ _ (* g *)`])
         (qpat_assum `body_stmts_full_ok cx branch`
           (irule o MATCH_MP body_stmts_full_ok_apply))
   >>> SELECT_LT_THEN (Q.RENAME_TAC [`stmt_frag_prefix _ _ _ _ _ _ _ _ _ (* g *)`])
@@ -1046,7 +1046,7 @@ Proof
       eval_stmt cx s (es with gas_obs := gs) = (INL (),es1) /\
       stmt_env cenv lctx ret_ty s sa = (c,sm) /\
       cenv_top_ext cenv c es1.scopes ==>
-      stmt_frag_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx lctx RetQ c
+      stmt_frag_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx lctx RetQ c
         (bodyPtrDefs$stmts_accesses c.ce_modules ss)
         (stmts_env c lctx ret_ty ss)
         (stmts_env (gas_shadow_env T c) lctx ret_ty (MAP gas_shadow_stmt ss))

@@ -12,7 +12,7 @@ Ancestors
 Theorem compile_expr_stmt_frag_mods:
   expr_vv_sim_full_mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
     cenv cx (expr_type e) e es ==>
-  stmt_frag_full_mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  stmt_frag_full_mods F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
     cx lctx RetQ cenv (bodyPtrDefs$stmts_accesses cenv.ce_modules [Expr e]) (stmt_env cenv lctx ty (Expr e))
     (stmt_env (gas_shadow_env T cenv) lctx ty (gas_shadow_stmt (Expr e)))
     (eval_stmt cx (Expr e)) es

@@ -2281,7 +2281,7 @@ Theorem body_assign_tuple_targets_word_full:
                   type_place_target env
                     (AttributeTarget (TopLevelNameTarget nsid) fld) =
                     SOME (Type fty) /\ is_word_type fty)) gs ==>
-    stmt_frag_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+    stmt_frag_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx lctx RetQ cenv
       (bodyPtrDefs$stmts_accesses cenv.ce_modules [Assign (TupleTarget gs) e]) (stmt_env cenv lctx ret_ty (Assign (TupleTarget gs) e))
       (stmt_env (gas_shadow_env T cenv) lctx ret_ty (gas_shadow_stmt (Assign (TupleTarget gs) e)))
@@ -3103,7 +3103,7 @@ Theorem body_assign_tuple_locals_full:
                      0 < type_memory_bytes cenv ty) ids /\
     well_typed_atarget env (TupleTarget (MAP (BaseTarget o NameTarget) ids)) (lowered_value_type cenv e) /\
     lowered_value_type cenv e = expr_type e ==>
-    stmt_frag_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+    stmt_frag_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx lctx RetQ cenv
       (bodyPtrDefs$stmts_accesses cenv.ce_modules [Assign (TupleTarget (MAP (BaseTarget o NameTarget) ids)) e]) (stmt_env cenv lctx ret_ty (Assign (TupleTarget (MAP (BaseTarget o NameTarget) ids)) e))
       (stmt_env (gas_shadow_env T cenv) lctx ret_ty (gas_shadow_stmt (Assign (TupleTarget (MAP (BaseTarget o NameTarget) ids)) e)))
@@ -11624,7 +11624,7 @@ Theorem tuple_assign_exact_with_borrowed_frame[local]:
     lowered_value_type cenv e = expr_type e /\
     ~(?ids. gs = MAP (BaseTarget o NameTarget) ids /\ ids <> [] /\
             EVERY (\id. ?ty. FLOOKUP env.var_types id = SOME ty) ids) ==>
-    stmt_frag_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+    stmt_frag_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx lctx RetQ cenv
       (bodyPtrDefs$stmts_accesses cenv.ce_modules [Assign (TupleTarget gs) e]) (stmt_env cenv lctx ret_ty (Assign (TupleTarget gs) e))
       (stmt_env (gas_shadow_env T cenv) lctx ret_ty (gas_shadow_stmt (Assign (TupleTarget gs) e)))
@@ -12100,7 +12100,7 @@ Theorem body_assign_tuple_other_full:
     lowered_value_type cenv e = expr_type e /\
     ~(?ids. gs = MAP (BaseTarget o NameTarget) ids /\ ids <> [] /\
             EVERY (\id. ?ty. FLOOKUP env.var_types id = SOME ty) ids) ==>
-    stmt_frag_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+    stmt_frag_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx lctx RetQ cenv
       (bodyPtrDefs$stmts_accesses cenv.ce_modules [Assign (TupleTarget gs) e]) (stmt_env cenv lctx ret_ty (Assign (TupleTarget gs) e))
       (stmt_env (gas_shadow_env T cenv) lctx ret_ty (gas_shadow_stmt (Assign (TupleTarget gs) e)))
@@ -13700,7 +13700,7 @@ Theorem tuple_assign_widened_with_immutable_paths[local]:
       cx RetQ cenv ret_ty /\
     (lowered_value_type cenv e <> expr_type e \/
      ~well_typed_atarget env (TupleTarget gs) (lowered_value_type cenv e)) ==>
-    stmt_frag_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+    stmt_frag_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx lctx RetQ cenv
       (bodyPtrDefs$stmts_accesses cenv.ce_modules [Assign (TupleTarget gs) e]) (stmt_env cenv lctx ret_ty (Assign (TupleTarget gs) e))
       (stmt_env (gas_shadow_env T cenv) lctx ret_ty (gas_shadow_stmt (Assign (TupleTarget gs) e)))
@@ -17987,7 +17987,7 @@ Theorem body_assign_tuple_widened_full:
                      ~(?nsid. t = TopLevelNameTarget nsid)) gs /\
     (lowered_value_type cenv e <> expr_type e \/
      ~well_typed_atarget env (TupleTarget gs) (lowered_value_type cenv e)) ==>
-    stmt_frag_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+    stmt_frag_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx lctx RetQ cenv
       (bodyPtrDefs$stmts_accesses cenv.ce_modules [Assign (TupleTarget gs) e]) (stmt_env cenv lctx ret_ty (Assign (TupleTarget gs) e))
       (stmt_env (gas_shadow_env T cenv) lctx ret_ty (gas_shadow_stmt (Assign (TupleTarget gs) e)))
@@ -18032,7 +18032,7 @@ Theorem body_assign_tuple_nested_immutable_conditional[local]:
       cx RetQ cenv ret_ty /\
     EXISTS (\g. ?t. g = BaseTarget t /\ immutable_root cx t /\
                     ~(?nsid. t = TopLevelNameTarget nsid)) gs ==>
-    stmt_frag_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+    stmt_frag_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx lctx RetQ cenv
       (bodyPtrDefs$stmts_accesses cenv.ce_modules [Assign (TupleTarget gs) e]) (stmt_env cenv lctx ret_ty (Assign (TupleTarget gs) e))
       (stmt_env (gas_shadow_env T cenv) lctx ret_ty (gas_shadow_stmt (Assign (TupleTarget gs) e)))
@@ -18092,7 +18092,7 @@ Theorem body_assign_tuple_nested_immutable_full:
       cx RetQ cenv ret_ty /\
     EXISTS (\g. ?t. g = BaseTarget t /\ immutable_root cx t /\
                     ~(?nsid. t = TopLevelNameTarget nsid)) gs ==>
-    stmt_frag_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+    stmt_frag_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx lctx RetQ cenv
       (bodyPtrDefs$stmts_accesses cenv.ce_modules [Assign (TupleTarget gs) e]) (stmt_env cenv lctx ret_ty (Assign (TupleTarget gs) e))
       (stmt_env (gas_shadow_env T cenv) lctx ret_ty (gas_shadow_stmt (Assign (TupleTarget gs) e)))

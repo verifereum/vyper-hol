@@ -19,7 +19,7 @@ Libs
 Theorem compile_loop_jump_frag_full_action:
   !DF lo d ctx shadow_ctx PG func shadow_func cx lctx RetQ cenv ty st es shadow_action.
     (st = Break \/ st = Continue) ==>
-    stmt_frag_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+    stmt_frag_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx lctx RetQ cenv
       (bodyPtrDefs$stmts_accesses cenv.ce_modules [st]) (stmt_env cenv lctx ty st) shadow_action
       (eval_stmt cx st) es
@@ -130,7 +130,7 @@ QED
 Theorem compile_raise_frag_full_action:
   !DF lo d ctx shadow_ctx PG func shadow_func cx lctx RetQ cenv ty rk es shadow_action.
     (rk = RaiseBare \/ rk = RaiseUnreachable) ==>
-    stmt_frag_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+    stmt_frag_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx lctx RetQ cenv
       (bodyPtrDefs$stmts_accesses cenv.ce_modules [Raise rk]) (stmt_env cenv lctx ty (Raise rk)) shadow_action
       (eval_stmt cx (Raise rk)) es

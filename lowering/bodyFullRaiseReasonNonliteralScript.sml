@@ -44,7 +44,7 @@ Theorem compile_raise_reason_nonliteral_frag_full:
     frame_ret_ok_full_mods mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx RetQ cenv ret_ty /\
     (!ml str. e <> Literal (BaseT (StringT ml)) (StringL str)) ==>
-    stmt_frag_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+    stmt_frag_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx lctx RetQ cenv
       (bodyPtrDefs$stmts_accesses cenv.ce_modules [Raise (RaiseReason e)]) (stmt_env cenv lctx ret_ty (Raise (RaiseReason e)))
       (stmt_env (gas_shadow_env T cenv) lctx ret_ty (gas_shadow_stmt (Raise (RaiseReason e))))

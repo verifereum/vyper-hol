@@ -265,7 +265,7 @@ Theorem augassign_nested_immutable_pre_full[local]:
     ~(?id fld. t = AttributeTarget (NameTarget id) fld) /\
     immutable_root cx t /\ ~(?nsid. t = TopLevelNameTarget nsid) /\
     ~supported_stmt_expr_exists (const_name_root_mods mods) (AugAssign aty t bop e) ==>
-    stmt_frag_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+    stmt_frag_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx lctx RetQ cenv
       (bodyPtrDefs$stmts_accesses cenv.ce_modules [AugAssign aty t bop e]) (stmt_env cenv lctx ret_ty (AugAssign aty t bop e))
       (stmt_env (gas_shadow_env T cenv) lctx ret_ty (gas_shadow_stmt (AugAssign aty t bop e)))
@@ -1024,7 +1024,7 @@ Theorem augassign_frag_full_pre:
     target_indices_pre_mods mods cenv cx env t /\
     (!s. expr_sim_inv_mods mods cenv cx env s ==>
          expr_body_pre_mods mods cenv cx env e s) ==>
-    stmt_frag_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+    stmt_frag_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx lctx RetQ cenv
       (bodyPtrDefs$stmts_accesses cenv.ce_modules [AugAssign aty t bop e]) (stmt_env cenv lctx ret_ty (AugAssign aty t bop e))
       (stmt_env (gas_shadow_env T cenv) lctx ret_ty (gas_shadow_stmt (AugAssign aty t bop e)))
@@ -1077,7 +1077,7 @@ Theorem augassign_ordinary_full[local]:
     target_pre_mods mods cenv cx env t es /\
     (!st. expr_sim_inv_mods mods cenv cx env st ==>
           expr_body_pre_mods mods cenv cx env e st) ==>
-    stmt_frag_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+    stmt_frag_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx lctx RetQ cenv
       (bodyPtrDefs$stmts_accesses cenv.ce_modules [AugAssign aty t bop e]) (stmt_env cenv lctx ret_ty (AugAssign aty t bop e))
       (stmt_env (gas_shadow_env T cenv) lctx ret_ty (gas_shadow_stmt (AugAssign aty t bop e)))

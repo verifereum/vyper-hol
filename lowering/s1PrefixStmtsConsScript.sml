@@ -15,7 +15,7 @@ Theorem stmt_frag_prefix_cons_env:
    stmt ss es.
   (ctx_has_dalloca ctx /\ MEM func ctx.ctx_functions ==>
       !bb. MEM bb func.fn_blocks ==> phi_prefix_length bb.bb_instructions = 0) /\
-  stmt_frag_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+  stmt_frag_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx lctx RetQ cenv
       (bodyPtrDefs$stmts_accesses cenv.ce_modules [stmt]) (stmt_env cenv lctx ty stmt)
       (stmt_env (gas_shadow_env T cenv) lctx ty (gas_shadow_stmt stmt))
@@ -29,7 +29,7 @@ Theorem stmt_frag_prefix_cons_env:
        eval_stmt cx stmt (es with gas_obs := gs) = (INL (), es1) /\
        stmt_env cenv lctx ty stmt sa = (c, sm) /\
        cenv_top_ext cenv c es1.scopes ==>
-       stmt_frag_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+       stmt_frag_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
          cx lctx RetQ c
          (bodyPtrDefs$stmts_accesses c.ce_modules ss) (stmts_env c lctx ty ss)
          (stmts_env (gas_shadow_env T c) lctx ty (MAP gas_shadow_stmt ss))
@@ -101,7 +101,7 @@ Proof
      disch_then (qspecl_then [`st0`,`sa`,`sm`,`shadow_sa`,`shadow_sm`,
                              `s0`,`G0`,`tn0`,`c`] mp_tac) >>
      simp[] >> (impl_tac >- first_assum ACCEPT_TAC) >> simp[]) >>
-  qpat_x_assum `stmt_frag_full _ _ _ _ _ _ (stmt_env _ _ _ _) _ _ _` mp_tac >>
+  qpat_x_assum `stmt_frag_full F _ _ _ _ _ _ (stmt_env _ _ _ _) _ _ _` mp_tac >>
   simp[stmt_frag_full_def] >>
   disch_then (qspecl_then [`st0`,`sa`,`sm`,`shadow_sa`,`shadow_sm`,
                           `s0`,`G0`,`tn0`,`c`] mp_tac) >>

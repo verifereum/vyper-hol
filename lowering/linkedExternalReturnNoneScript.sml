@@ -16,7 +16,7 @@ Theorem linked_external_return_none_frag:
     cx.nonreentrant_slot = SOME global_nonreentrant_slot) /\
   external_return_type_mods mods exps cx.txn.function_name = NoneT /\
   tx_return_bytes_mods mods exps cx.txn NoneV [] ==>
-  stmt_frag_full_mods (DF,0,d,ctx,shadow_ctx,PG,func,shadow_func) cx lctx
+  stmt_frag_full_mods F (DF,0,d,ctx,shadow_ctx,PG,func,shadow_func) cx lctx
     (\H v ee gt r. ?us.
       safe_cast NoneTV v = SOME NoneV /\
       unlock_if_nr cx nr (is_view_mut mut) ee = (INL (),us) /\

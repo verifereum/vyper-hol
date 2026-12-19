@@ -166,7 +166,7 @@ Theorem annassign_widened_full_execution:
       is_bytestring_type (expr_type e) /\
       is_bytestring_type (lowered_value_type ce e) /\
       arg_type_fits (lowered_value_type ce e) (expr_type e))) ==>
-  stmt_frag_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  stmt_frag_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
     cx lctx RetQ old
     (bodyPtrDefs$stmts_accesses old.ce_modules [AnnAssign id typ e]) (stmt_env old lctx ret_ty (AnnAssign id typ e))
     (stmt_env (gas_shadow_env T old) lctx ret_ty (gas_shadow_stmt (AnnAssign id typ e)))

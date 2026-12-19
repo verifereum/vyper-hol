@@ -72,7 +72,7 @@ Theorem compile_raise_custom_frag_full_at_support:
     call_evaluation_safe cx (int_calls_stmt (Raise (RaiseCustomError err))) /\
     frame_ret_ok_full_mods mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx RetQ cenv ret_ty ==>
-    stmt_frag_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+    stmt_frag_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx lctx RetQ cenv
       (bodyPtrDefs$stmts_accesses cenv.ce_modules [Raise (RaiseCustomError err)]) (stmt_env cenv lctx ret_ty (Raise (RaiseCustomError err)))
       (stmt_env (gas_shadow_env T cenv) lctx ret_ty
@@ -493,7 +493,7 @@ Theorem compile_raise_custom_frag_full:
     call_evaluation_safe cx (int_calls_stmt (Raise (RaiseCustomError err))) /\
     frame_ret_ok_full_mods mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx RetQ cenv ret_ty ==>
-    stmt_frag_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+    stmt_frag_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx lctx RetQ cenv
       (bodyPtrDefs$stmts_accesses cenv.ce_modules [Raise (RaiseCustomError err)]) (stmt_env cenv lctx ret_ty (Raise (RaiseCustomError err)))
       (stmt_env (gas_shadow_env T cenv) lctx ret_ty

@@ -184,7 +184,7 @@ Theorem selected_word_return_frag_mods:
   is_word_type ty /\ evaluate_type (get_tenv cx) ty = SOME tv /\
   IS_SOME (type_stmt env ty (Return (SOME e))) /\
   expr_sim_full_mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx ty e es ==>
-  stmt_frag_full_mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx lctx
+  stmt_frag_full_mods F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx lctx
     (\H v ee gt r. intret_q H func cenv cx tv v ee r /\
       !ir u. r = IntRet ir u ==>
         immutable_frame_mods func cenv cx (ee with scopes := []) u /\

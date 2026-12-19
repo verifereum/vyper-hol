@@ -341,10 +341,10 @@ Definition stmt_frag_full_def:
 End
 
 Theorem stmt_frag_full_source_cong:
-  stmt_frag_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+  stmt_frag_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
     cx lctx RetQ cenv accs m shadow_m source es /\
   (!gs. source' (es with gas_obs := gs) = source (es with gas_obs := gs)) ==>
-  stmt_frag_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+  stmt_frag_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
     cx lctx RetQ cenv accs m shadow_m source' es
 Proof
   rewrite_tac[stmt_frag_full_def] >>
@@ -413,7 +413,7 @@ Definition frame_ret_ok_full_def:
                 cenv' cx ty e es /\
               expr_vv_sim_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
                 cenv' cx ty e es) ==>
-      stmt_frag_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+      stmt_frag_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
         cx lctx RetQ cenv' (stmts_accesses cenv'.ce_modules [Return eo])
         (stmt_env cenv' lctx ret_ty (Return eo))
         (stmt_env (gas_shadow_env T cenv') lctx ret_ty

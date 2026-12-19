@@ -34,7 +34,7 @@ Theorem assign_local_default_header_full:
   has_length_word (expr_type e) /\ is_empty_value_expr e /\
   (!gs. bind (eval_expr cx e) (read_result cx) (es with gas_obs := gs) =
            (INL (default_value ent.type), es with gas_obs := gs)) ==>
-  stmt_frag_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+  stmt_frag_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
     cx lctx RetQ cenv
     (bodyPtrDefs$stmts_accesses cenv.ce_modules [Assign (BaseTarget (NameTarget id)) e]) (stmt_env cenv lctx ret_ty (Assign (BaseTarget (NameTarget id)) e))
     (stmt_env (gas_shadow_env T cenv) lctx ret_ty

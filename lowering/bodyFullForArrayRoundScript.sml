@@ -582,7 +582,7 @@ Proof
   rpt gen_tac >> strip_tac >>
   rename1 `body_stmts_full_ok_mods mods exps cx stmts` >>
   drule_all_then (map_every assume_tac o CONJUNCTS) for_nonslot_array_body_exec_pre >>
-  `stmt_frag_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx
+  `stmt_frag_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx
     (InLoop exit incr) RetQ bc (stmts_accesses mods stmts)
     (stmts_env bc (InLoop exit incr) ret_ty stmts)
     (stmts_env (gas_shadow_env T bc) (InLoop exit incr) ret_ty (MAP gas_shadow_stmt stmts))
@@ -596,7 +596,7 @@ Proof
      >- (qexistsl_tac [`benv`,`env'`] >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
      conj_tac >- (qexistsl_tac [`bc.ce_module`,`tops`] >> first_assum ACCEPT_TAC) >>
      first_assum ACCEPT_TAC) >>
-  qpat_x_assum `stmt_frag_full _ _ _ _ _ _ _ _ _ _`
+  qpat_x_assum `stmt_frag_full F _ _ _ _ _ _ _ _ _ _`
     (mp_tac o REWRITE_RULE [stmt_frag_full_def]) >>
   disch_then (qspecl_then [`st0`,`sbCopy`,`sbBody`,`shadow_sbCopy`,
     `shadow_sbBody`,`s`,`G`,`tn`,`bc'`] mp_tac) >>

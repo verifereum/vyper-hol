@@ -32,7 +32,7 @@ Theorem compile_raise_reason_literal_frag_full_action:
     call_evaluation_safe cx (int_calls_stmt (Raise (RaiseReason (Literal (BaseT (StringT ml)) (StringL str))))) /\
     frame_ret_ok_full_mods mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx RetQ cenv ret_ty ==>
-    stmt_frag_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+    stmt_frag_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx lctx RetQ cenv
       (bodyPtrDefs$stmts_accesses cenv.ce_modules [Raise (RaiseReason (Literal (BaseT (StringT ml)) (StringL str)))]) (stmt_env cenv lctx ret_ty (Raise (RaiseReason (Literal (BaseT (StringT ml)) (StringL str)))))
       (shadow_m : compile_env compiler)

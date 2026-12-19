@@ -644,7 +644,7 @@ Proof
   `body_const_cells_agree mods cx envb eb` by
     simp[Abbr `envb`, Abbr `eb`] >>
   rename1 `body_stmts_full_ok_mods mods exps cx stmts` >>
-  `stmt_frag_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx
+  `stmt_frag_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx
     (InLoop exit incr) RetQ bc (stmts_accesses mods stmts)
     (stmts_env bc (InLoop exit incr) ret_ty stmts)
     (stmts_env (gas_shadow_env T bc) (InLoop exit incr) ret_ty (MAP gas_shadow_stmt stmts))
@@ -657,7 +657,7 @@ Proof
      >- (qexists_tac `bindings` >> asm_rewrite_tac[]) >>
      conj_tac >- (qexistsl_tac [`envb`,`env_b`] >> asm_rewrite_tac[]) >>
      qexistsl_tac [`bc.ce_module`,`tops`] >> asm_rewrite_tac[]) >>
-  qpat_x_assum `stmt_frag_full _ _ _ _ _ _ _ _ _ _`
+  qpat_x_assum `stmt_frag_full F _ _ _ _ _ _ _ _ _ _`
     (mp_tac o REWRITE_RULE [stmt_frag_full_def]) >>
   disch_then (qspecl_then [`st0`,`sb0`,`sb1`,`shadow_sb0`,
     `shadow_sb1`,`s`,`G`,`tn`,`bc1`] mp_tac) >>

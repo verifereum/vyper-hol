@@ -10,7 +10,7 @@ Theorem if_selected_outcome_mods:
   mid.gas_obs = [] /\
   (!tail. bind (eval_expr cx e) (read_result cx) (es with gas_obs := gs ++ tail) =
        (INL (BoolV b), mid with gas_obs := tail)) /\
-  stmt_frag_full_mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx lctx RetQ cenv
+  stmt_frag_full_mods F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx lctx RetQ cenv
     (bodyPtrDefs$stmts_accesses cenv.ce_modules (if b then yes else no)) (stmts_env cenv lctx ty (if b then yes else no))
     (stmts_env (gas_shadow_env T cenv) lctx ty
        (if b then MAP gas_shadow_stmt yes else MAP gas_shadow_stmt no))

@@ -339,7 +339,7 @@ Theorem selected_stack_return_frag_mods:
   IS_SOME (type_stmt env ty (Return (SOME e))) /\
   call_evaluation_safe cx (int_calls_stmt (Return (SOME e))) /\
   expr_sim_full_mods (DF,lo,NONE,ctx,shadow_ctx,PG,func,shadow_func) ce cx ty e es ==>
-  stmt_frag_full_mods (DF,lo,NONE,ctx,shadow_ctx,PG,func,shadow_func) cx lctx
+  stmt_frag_full_mods F (DF,lo,NONE,ctx,shadow_ctx,PG,func,shadow_func) cx lctx
     (\H v ee gt r. intret_q H func frame cx tv v ee r /\
       !ir u. r = IntRet ir u ==> immutable_frame_mods func frame cx (ee with scopes := []) u /\
         stor_taint_ok_at (DF H) (SND gt) u /\

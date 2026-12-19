@@ -15,7 +15,7 @@ Theorem compile_assert_frag_full_mods:
     expr_type e = BaseT BoolT /\
     expr_sim_full_mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
       cenv cx (BaseT BoolT) e es ==>
-    stmt_frag_full_mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+    stmt_frag_full_mods F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
       cx lctx RetQ cenv
       (bodyPtrDefs$stmts_accesses cenv.ce_modules [Assert e ak]) (stmt_env cenv lctx ty (Assert e ak))
       (stmt_env (gas_shadow_env T cenv) lctx ty (gas_shadow_stmt (Assert e ak)))

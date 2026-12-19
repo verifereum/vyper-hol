@@ -270,7 +270,7 @@ Proof
   rpt conj_tac
   >~ [`ctx_has_dalloca ctx /\ MEM func ctx.ctx_functions ==> _`]
   >- (strip_tac >> metis_tac[body_inv_no_phi_mods])
-  >~ [`stmt_frag_full_mods _ _ _ _ _ _ (stmt_env _ _ _ _) _ _ _`]
+  >~ [`stmt_frag_full_mods F _ _ _ _ _ _ (stmt_env _ _ _ _) _ _ _`]
   >- (drule_then (fn eq => ONCE_REWRITE_TAC [eq])
         bodyInvCodePropsTheory.contract_inv_cenv_modules >>
       qpat_assum `body_stmt_full_ok_mods _ _ _ _`

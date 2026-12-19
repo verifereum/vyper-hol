@@ -5227,7 +5227,7 @@ Resume range_full_round_with_entry[entry_ctor]:
      rpt conj_tac >> first_assum ACCEPT_TAC) >>
   `body_const_cells_agree mods cx (extend_local env id typ F) ep` by
     simp[body_const_cells_agree_extend_local, Abbr `ep`, body_const_cells_agree_state_updates] >>
-  `stmt_frag_full_mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  `stmt_frag_full_mods F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
       cx (InLoop exit_lbl incr_lbl) RetQ bc (stmts_accesses mods body)
       (stmts_env bc (InLoop exit_lbl incr_lbl) ret_ty body)
       (stmts_env (gas_shadow_env T bc) (InLoop exit_lbl incr_lbl) ret_ty
@@ -5240,7 +5240,7 @@ Resume range_full_round_with_entry[entry_ctor]:
             qexistsl_tac [`extend_local env id typ F`, `body_env'`] >>
               rpt conj_tac >> first_assum ACCEPT_TAC,
             qexistsl_tac [`bc.ce_module`, `tops`] >> first_assum ACCEPT_TAC]) >>
-  qpat_x_assum `stmt_frag_full_mods _ _ _ _ _ _ _ _ _ _`
+  qpat_x_assum `stmt_frag_full_mods F _ _ _ _ _ _ _ _ _ _`
     (qspecl_then [`st0`, `sb0`, `sb1`, `shadow_sb0`, `shadow_sb1`,
                   `t`, `Gentry`, `tt`, `body_cenv`] mp_tac o
      PURE_ONCE_REWRITE_RULE [bodyFullPostsModsTheory.stmt_frag_full_mods_def]) >>
@@ -6177,7 +6177,7 @@ Theorem compile_for_range_frag_full:
   frame_ret_ok_full_mods mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
     cx RetQ cenv ret_ty
  ) ==>
- stmt_frag_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+ stmt_frag_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
    cx lctx RetQ cenv
    (bodyPtrDefs$stmts_accesses cenv.ce_modules [For id typ (Range e1 e2) n body]) (stmt_env cenv lctx ret_ty (For id typ (Range e1 e2) n body))
    (stmt_env (gas_shadow_env T cenv) lctx ret_ty

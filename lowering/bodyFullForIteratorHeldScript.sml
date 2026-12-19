@@ -77,7 +77,7 @@ Theorem compile_for_storage_subplace_array_frag_full:
         (?tr kt vt slot.
            find_var_decl_by_name name ts = SOME (HashMapVarDecl tr kt vt,name) /\
            lookup_var_slot_from_layout cx tr src name = SOME slot))) ==>
-    stmt_frag_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+    stmt_frag_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx lctx RetQ cenv
       (bodyPtrDefs$stmts_accesses cenv.ce_modules [For id typ (Array e) n body]) (stmt_env cenv lctx ret_ty (For id typ (Array e) n body))
       (stmt_env (gas_shadow_env T cenv) lctx ret_ty (gas_shadow_stmt (For id typ (Array e) n body)))
@@ -253,7 +253,7 @@ Theorem compile_for_immutable_subplace_array_frag_full:
     (?tgt src name ts. loop_iterator_place e = SOME tgt /\
        target_root tgt = TopLevelNameTarget (src,name) /\
        ALOOKUP mods src = SOME ts /\ is_immutable_decl name ts) ==>
-    stmt_frag_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+    stmt_frag_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx lctx RetQ cenv
       (bodyPtrDefs$stmts_accesses cenv.ce_modules [For id typ (Array e) n body]) (stmt_env cenv lctx ret_ty (For id typ (Array e) n body))
       (stmt_env (gas_shadow_env T cenv) lctx ret_ty (gas_shadow_stmt (For id typ (Array e) n body)))

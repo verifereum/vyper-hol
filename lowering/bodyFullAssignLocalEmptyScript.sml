@@ -287,7 +287,7 @@ Theorem body_assign_local_memory_empty_full:
     ~is_word_type ty /\
     0 < type_memory_bytes cenv ty /\
     has_length_word (expr_type e) /\ is_empty_value_expr e ==>
-    stmt_frag_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+    stmt_frag_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx lctx RetQ cenv
       (bodyPtrDefs$stmts_accesses cenv.ce_modules [Assign (BaseTarget (NameTarget id)) e]) (stmt_env cenv lctx ret_ty (Assign (BaseTarget (NameTarget id)) e))
       (stmt_env (gas_shadow_env T cenv) lctx ret_ty

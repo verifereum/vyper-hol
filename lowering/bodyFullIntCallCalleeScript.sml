@@ -2518,7 +2518,7 @@ Theorem intcall_callee_buffered_return_relayout[local]:
       (!i. i < lo /\ i IN (SND gt).t_mem ==>
          imm_section_dead_mods ce (mem_bytes_at 0 lo u.vs_memory) i)) ==>
     RetQ H v ee gt r) ==>
-  stmt_frag_full
+  stmt_frag_full F
     (DF,lo,SOME (bw,type_memory_size tv),ctx,shadow_ctx,PG,func,shadow_func)
     cx lctx RetQ cenv
     (bodyPtrDefs$stmts_accesses cenv.ce_modules [Return (SOME e)]) (stmt_env cenv lctx ty (Return (SOME e)))
@@ -2710,10 +2710,10 @@ Proof
 QED
 
 Theorem intcall_return_retq_weaken[local]:
-  stmt_frag_full_mods (DF,lo,d,ctx,shctx,PG,func,shfunc)
+  stmt_frag_full_mods F (DF,lo,d,ctx,shctx,PG,func,shfunc)
     cx lctx Q ce accs m shm src es /\
   (!H v ee gt r. ee.scopes = [] /\ Q H v ee gt r ==> R H v ee gt r) ==>
-  stmt_frag_full_mods (DF,lo,d,ctx,shctx,PG,func,shfunc)
+  stmt_frag_full_mods F (DF,lo,d,ctx,shctx,PG,func,shfunc)
     cx lctx R ce accs m shm src es
 Proof
   pure_rewrite_tac[stmt_frag_full_mods_def] >> strip_tac >>
@@ -6510,7 +6510,7 @@ Proof
      disch_then match_mp_tac >>
      qpat_assum `nr /\ ~is_view_mut mut ==> ~cx.txn.is_static` mp_tac >>
      simp[NoAsms,is_view_mut_def,DE_MORGAN_THM])) >>
-  `stmt_frag_full_mods (DF,lo,ret_dest,ctx,shadow_ctx,MAP (op_prov G) arg_ops,callee,sf)
+  `stmt_frag_full_mods F (DF,lo,ret_dest,ctx,shadow_ctx,MAP (op_prov G) arg_ops,callee,sf)
       pushed NoLoop RetQ body_ce (stmts_accesses mods compiled_ss)
       (stmts_env body_ce NoLoop ret compiled_ss)
       (stmts_env (gas_shadow_env T body_ce) NoLoop ret (MAP gas_shadow_stmt compiled_ss))
@@ -6525,7 +6525,7 @@ Proof
      rpt conj_tac >> TRY (first_assum ACCEPT_TAC >> NO_TAC) >>
      qpat_assum `compiled_ss = subst_consts_stmts_mods _ _`
        (pure_rewrite_tac o single) >> first_assum ACCEPT_TAC) >>
-  `stmt_frag_full (DF,lo,ret_dest,ctx,shadow_ctx,MAP (op_prov G) arg_ops,callee,sf)
+  `stmt_frag_full F (DF,lo,ret_dest,ctx,shadow_ctx,MAP (op_prov G) arg_ops,callee,sf)
       pushed NoLoop RetQ body_ce (stmts_accesses mods compiled_ss)
       (stmts_env body_ce NoLoop ret compiled_ss)
       (stmts_env (gas_shadow_env T body_ce) NoLoop ret (MAP gas_shadow_stmt compiled_ss))
@@ -6536,7 +6536,7 @@ Proof
      >- (qpat_assum `compiled_ss = subst_consts_stmts_mods _ _`
            (pure_rewrite_tac o single) >> first_assum ACCEPT_TAC) >>
      rewrite_tac[GSYM stmt_frag_full_mods_widened] >> first_assum ACCEPT_TAC) >>
-  qpat_x_assum `stmt_frag_full _ _ _ _ _ _ _ _ _ _`
+  qpat_x_assum `stmt_frag_full F _ _ _ _ _ _ _ _ _ _`
     (mp_tac o REWRITE_RULE [bodySimFullTheory.stmt_frag_full_def]) >>
   disch_then (qspecl_then [`st0`,`a`,`b`,`aS`,`bS`,`at_body`,`Gl`,`tnl`,`body_out`] mp_tac) >>
   impl_tac >-

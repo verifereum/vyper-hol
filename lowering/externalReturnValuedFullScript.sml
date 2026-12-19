@@ -119,7 +119,7 @@ Theorem return_selected_valued_frag_full_core[local]:
     tx.function_name External tops /\
   cx.sources = am.sources /\ cx.layouts = am.layouts /\
   cx.txn.target = tx.target ==>
-  stmt_frag_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func) cx lctx
+  stmt_frag_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func) cx lctx
     (\H v ee gt r. ?tv v' us. evaluate_type (type_env tops) ret = SOME tv /\
       safe_cast tv v = SOME v' /\
       unlock_if_nr cx nr (is_view_mut mut) ee = (INL (),us) /\
@@ -2677,7 +2677,7 @@ Theorem return_selected_valued_frag_full:
     tx.function_name External tops /\
   cx.sources = am.sources /\ cx.layouts = am.layouts /\
   cx.txn.target = tx.target ==>
-  stmt_frag_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func) cx lctx
+  stmt_frag_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func) cx lctx
     (\H v ee gt r. ?tv v'. evaluate_type (type_env tops) ret = SOME tv /\
       safe_cast tv v = SOME v' /\
       external_call_result_rel H tops ret tx
@@ -2732,7 +2732,7 @@ Theorem return_selected_valued_frag_full_nr:
     tx.function_name External tops /\
   cx.sources = am.sources /\ cx.layouts = am.layouts /\
   cx.txn.target = tx.target ==>
-  stmt_frag_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func) cx lctx
+  stmt_frag_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func) cx lctx
     (\H v ee gt r. ?tv v' us. evaluate_type (type_env tops) ret = SOME tv /\
       safe_cast tv v = SOME v' /\
       unlock_if_nr cx nr (is_view_mut mut) ee = (INL (),us) /\

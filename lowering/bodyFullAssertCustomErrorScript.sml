@@ -55,7 +55,7 @@ Theorem compile_assert_custom_frag_full_from_raise:
     call_evaluation_safe cx (int_calls_stmt (Assert e (AssertCustomError err))) /\
     frame_ret_ok_full_mods mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx RetQ cenv ret_ty ==>
-    stmt_frag_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+    stmt_frag_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx lctx RetQ cenv
       (bodyPtrDefs$stmts_accesses cenv.ce_modules [Assert e (AssertCustomError err)]) (stmt_env cenv lctx ret_ty (Assert e (AssertCustomError err)))
       (stmt_env (gas_shadow_env T cenv) lctx ret_ty (gas_shadow_stmt (Assert e (AssertCustomError err))))
@@ -256,7 +256,7 @@ Resume compile_assert_custom_frag_full_from_raise[false]:
      Cases_on `q` >> gvs[]) >>
   `body_stmt_full_ok_mods mods exps cx (Raise (RaiseCustomError err))` by metis_tac[] >>
   drule_then assume_tac bodyInvCodePropsTheory.contract_inv_cenv_modules >>
-  `stmt_frag_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+  `stmt_frag_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
      cx lctx RetQ cenv (stmts_accesses cenv.ce_modules [Raise (RaiseCustomError err)])
      (stmt_env cenv lctx ret_ty (Raise (RaiseCustomError err)))
      (stmt_env (gas_shadow_env T cenv) lctx ret_ty
@@ -272,7 +272,7 @@ Resume compile_assert_custom_frag_full_from_raise[false]:
      >- (asm_rewrite_tac[] >> drule_then ACCEPT_TAC custom_error_raise_write_guard) >>
      disch_then (fn th => qpat_assum `cenv.ce_modules = mods`
        (fn eq => ACCEPT_TAC (PURE_REWRITE_RULE [GSYM eq] th)))) >>
-  qpat_x_assum `stmt_frag_full _ _ _ _ _ _ _ _ _ _` mp_tac >>
+  qpat_x_assum `stmt_frag_full F _ _ _ _ _ _ _ _ _ _` mp_tac >>
   rewrite_tac[stmt_frag_full_def] >>
   disch_then (qspecl_then [`st0`, `entry`, `last`, `sentry`, `slast`,
     `jump_to entry.cs_current_bb t`, `G1`, `tn1`, `cenv`] mp_tac) >>

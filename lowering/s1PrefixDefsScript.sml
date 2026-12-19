@@ -448,7 +448,7 @@ Proof
 QED
 
 Theorem stmt_frag_full_eq:
-  stmt_frag_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+  stmt_frag_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
     cx lctx RetQ cenv (accs : var_access list)
     m shadow_m
     source es <=>
@@ -505,7 +505,7 @@ Theorem frame_ret_ok_full_eq:
       frame_ret_ok_full_pre (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
         cx RetQ cenv ret_ty
         (cenv', env, lctx, eo, es) ==>
-      stmt_frag_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+      stmt_frag_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
         cx lctx RetQ cenv' (stmts_accesses cenv'.ce_modules [Return eo])
         (stmt_env cenv' lctx ret_ty (Return eo))
         (stmt_env (gas_shadow_env T cenv') lctx ret_ty

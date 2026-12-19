@@ -1108,7 +1108,7 @@ Theorem constructor_return_none_frag_full:
     (imm_len tops <> 0 ==>
        cenv.ce_imm_alloca = SOME imm /\
        (!x. imm = Var x ==> not_fresh_at st_epilogue x)) ==>
-    stmt_frag_full
+    stmt_frag_full F
       ((\H. deploy_dead H tops runtime_bc am tx), imm_len tops, NONE,
        ctx, shadow_ctx, [], func, shadow_func)
       cx lctx

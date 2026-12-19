@@ -12,7 +12,7 @@ Ancestors
 Theorem compile_loop_jump_frag_full_action_mods:
   !DF lo d ctx shadow_ctx PG func shadow_func cx lctx RetQ cenv ty st es shadow_action.
     (st = Break \/ st = Continue) ==>
-    stmt_frag_full_mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+    stmt_frag_full_mods F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx lctx RetQ cenv
       (bodyPtrDefs$stmts_accesses cenv.ce_modules [st]) (stmt_env cenv lctx ty st) shadow_action
       (eval_stmt cx st) es

@@ -718,7 +718,7 @@ Theorem body_assign_local_word_full:
       cx RetQ cenv ret_ty /\
     FLOOKUP env.var_types id = SOME ty /\
     is_word_type ty ==>
-    stmt_frag_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+    stmt_frag_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx lctx RetQ cenv
       (bodyPtrDefs$stmts_accesses cenv.ce_modules [Assign (BaseTarget (NameTarget id)) e]) (stmt_env cenv lctx ret_ty (Assign (BaseTarget (NameTarget id)) e))
       (stmt_env (gas_shadow_env T cenv) lctx ret_ty (gas_shadow_stmt (Assign (BaseTarget (NameTarget id)) e)))
@@ -1087,7 +1087,7 @@ Theorem body_assign_local_widened_full:
      is_bytestring_type (expr_type e) /\
      is_bytestring_type (lowered_value_type cenv e) /\
      arg_type_fits (lowered_value_type cenv e) (expr_type e)) ==>
-    stmt_frag_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+    stmt_frag_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx lctx RetQ cenv
       (bodyPtrDefs$stmts_accesses cenv.ce_modules [Assign (BaseTarget (NameTarget id)) e]) (stmt_env cenv lctx ret_ty (Assign (BaseTarget (NameTarget id)) e))
       (stmt_env (gas_shadow_env T cenv) lctx ret_ty (gas_shadow_stmt (Assign (BaseTarget (NameTarget id)) e)))
@@ -1962,7 +1962,7 @@ Theorem body_assign_toplevel_word_full:
     FLOOKUP env.bare_global_assignable nsid = NONE /\
     (?dty. type_place_target env (TopLevelNameTarget nsid) = SOME (Type dty) /\
            is_word_type dty) ==>
-    stmt_frag_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+    stmt_frag_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx lctx RetQ cenv
       (bodyPtrDefs$stmts_accesses cenv.ce_modules [Assign (BaseTarget (TopLevelNameTarget nsid)) e]) (stmt_env cenv lctx ret_ty (Assign (BaseTarget (TopLevelNameTarget nsid)) e))
       (stmt_env (gas_shadow_env T cenv) lctx ret_ty (gas_shadow_stmt (Assign (BaseTarget (TopLevelNameTarget nsid)) e)))
@@ -2560,7 +2560,7 @@ Theorem body_assign_attr_storage_full:
     type_place_target env (AttributeTarget (TopLevelNameTarget nsid) fld) =
       SOME (Type fty) /\
     is_word_type fty ==>
-    stmt_frag_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+    stmt_frag_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx lctx RetQ cenv
       (bodyPtrDefs$stmts_accesses cenv.ce_modules [Assign (BaseTarget (AttributeTarget (TopLevelNameTarget nsid) fld)) e]) (stmt_env cenv lctx ret_ty (Assign (BaseTarget (AttributeTarget (TopLevelNameTarget nsid) fld)) e))
       (stmt_env (gas_shadow_env T cenv) lctx ret_ty (gas_shadow_stmt (Assign (BaseTarget (AttributeTarget (TopLevelNameTarget nsid) fld)) e)))
@@ -3218,7 +3218,7 @@ Theorem body_assign_attr_local_full:
     FLOOKUP env.var_types id = SOME (StructT sid) /\
     attribute_type env.type_defs (StructT sid) fld = SOME fty /\
     is_word_type fty ==>
-    stmt_frag_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+    stmt_frag_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx lctx RetQ cenv
       (bodyPtrDefs$stmts_accesses cenv.ce_modules [Assign (BaseTarget (AttributeTarget (NameTarget id) fld)) e]) (stmt_env cenv lctx ret_ty (Assign (BaseTarget (AttributeTarget (NameTarget id) fld)) e))
       (stmt_env (gas_shadow_env T cenv) lctx ret_ty (gas_shadow_stmt (Assign (BaseTarget (AttributeTarget (NameTarget id) fld)) e)))
@@ -3727,7 +3727,7 @@ Theorem body_assign_local_memory_nonempty_full[local]:
      is_bytestring_type (lowered_value_type cenv e) /\
      arg_type_fits (lowered_value_type cenv e) (expr_type e)) /\
     ~(has_length_word (expr_type e) /\ is_empty_value_expr e) ==>
-    stmt_frag_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+    stmt_frag_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx lctx RetQ cenv
       (bodyPtrDefs$stmts_accesses cenv.ce_modules [Assign (BaseTarget (NameTarget id)) e]) (stmt_env cenv lctx ret_ty (Assign (BaseTarget (NameTarget id)) e))
       (stmt_env (gas_shadow_env T cenv) lctx ret_ty (gas_shadow_stmt (Assign (BaseTarget (NameTarget id)) e)))
@@ -4359,7 +4359,7 @@ Theorem body_assign_local_memory_full:
      is_bytestring_type (expr_type e) /\
      is_bytestring_type (lowered_value_type cenv e) /\
      arg_type_fits (lowered_value_type cenv e) (expr_type e)) ==>
-    stmt_frag_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+    stmt_frag_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx lctx RetQ cenv
       (bodyPtrDefs$stmts_accesses cenv.ce_modules [Assign (BaseTarget (NameTarget id)) e]) (stmt_env cenv lctx ret_ty (Assign (BaseTarget (NameTarget id)) e))
       (stmt_env (gas_shadow_env T cenv) lctx ret_ty (gas_shadow_stmt (Assign (BaseTarget (NameTarget id)) e)))
@@ -10094,7 +10094,7 @@ Theorem body_assign_slot_empty_full[local]:
   is_empty_value_expr e /\ is_slot_aggregate (expr_type e) /\
   (!H:(bool # 256 word # type_value) list # num list. !s.
      stmt_state_rel H ctx func cenv cx es s ==> target_in_slot_storage cenv t) ==>
-  stmt_frag_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+  stmt_frag_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
     cx lctx RetQ cenv
     (bodyPtrDefs$stmts_accesses cenv.ce_modules [Assign (BaseTarget t) e]) (stmt_env cenv lctx ret_ty (Assign (BaseTarget t) e))
     (stmt_env (gas_shadow_env T cenv) lctx ret_ty (gas_shadow_stmt (Assign (BaseTarget t) e)))
@@ -10348,7 +10348,7 @@ Theorem body_assign_other_empty_target_full[local]:
           lookup_var_slot_from_layout cx tr src id = SOME slot) /\
         type_place_target env t = SOME (Type fty) /\ is_word_type fty) /\
     has_length_word (expr_type e) /\ is_empty_value_expr e /\ ~immutable_root cx t ==>
-    stmt_frag_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+    stmt_frag_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx lctx RetQ cenv
       (bodyPtrDefs$stmts_accesses cenv.ce_modules [Assign (BaseTarget t) e]) (stmt_env cenv lctx ret_ty (Assign (BaseTarget t) e))
       (stmt_env (gas_shadow_env T cenv) lctx ret_ty (gas_shadow_stmt (Assign (BaseTarget t) e)))
@@ -10805,7 +10805,7 @@ Theorem body_assign_other_empty_immutable_full[local]:
         is_word_type fty) /\
     has_length_word (expr_type e) /\ is_empty_value_expr e /\ immutable_root cx t /\
     (?nsid. t = TopLevelNameTarget nsid) ==>
-    stmt_frag_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+    stmt_frag_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx lctx RetQ cenv
       (bodyPtrDefs$stmts_accesses cenv.ce_modules [Assign (BaseTarget t) e]) (stmt_env cenv lctx ret_ty (Assign (BaseTarget t) e))
       (stmt_env (gas_shadow_env T cenv) lctx ret_ty (gas_shadow_stmt (Assign (BaseTarget t) e)))
@@ -10989,7 +10989,7 @@ Theorem body_assign_other_immutable_frontier_bind[local]:
            halt_exit H cx ff res r /\
            (ctx_has_dalloca ctx ==>
             !s. (r = Halt s \/ ?ir. r = IntRet ir s) ==> allocas_below_fmp s))) ==>
-    stmt_frag_full_mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+    stmt_frag_full_mods F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx lctx RetQ cenv
       (bodyPtrDefs$stmts_accesses cenv.ce_modules [Assign (BaseTarget t) e]) (stmt_env cenv lctx ret_ty (Assign (BaseTarget t) e))
       (stmt_env (gas_shadow_env T cenv) lctx ret_ty (gas_shadow_stmt (Assign (BaseTarget t) e)))
@@ -15294,7 +15294,7 @@ Theorem body_assign_other_value_rhs_bind[local]:
           halt_exit H cx ee res r /\
           (ctx_has_dalloca ctx ==>
            !z. (r = Halt z \/ ?ir. r = IntRet ir z) ==> allocas_below_fmp z))) ==>
-    stmt_frag_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+    stmt_frag_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx lctx RetQ cenv
       (bodyPtrDefs$stmts_accesses cenv.ce_modules [Assign (BaseTarget t) e]) (stmt_env cenv lctx ret_ty (Assign (BaseTarget t) e))
       (stmt_env (gas_shadow_env T cenv) lctx ret_ty (gas_shadow_stmt (Assign (BaseTarget t) e)))
@@ -18973,7 +18973,7 @@ Theorem body_assign_other_nonempty_target_full[local]:
       (has_length_word (expr_type e) \/
        (is_slot_aggregate (expr_type e) /\ target_in_slot_storage cenv t))) /\
     ~immutable_root cx t ==>
-    stmt_frag_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+    stmt_frag_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx lctx RetQ cenv
       (bodyPtrDefs$stmts_accesses cenv.ce_modules [Assign (BaseTarget t) e]) (stmt_env cenv lctx ret_ty (Assign (BaseTarget t) e))
       (stmt_env (gas_shadow_env T cenv) lctx ret_ty (gas_shadow_stmt (Assign (BaseTarget t) e)))
@@ -19808,7 +19808,7 @@ Theorem body_assign_nested_empty_immutable_full:
     has_length_word (expr_type e) /\ is_empty_value_expr e /\ immutable_root cx t /\
     ~supported_stmt_expr_exists (const_name_root_mods mods) (Assign (BaseTarget t) e) /\
     ~(?nsid. t = TopLevelNameTarget nsid) ==>
-    stmt_frag_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+    stmt_frag_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx lctx RetQ cenv
       (bodyPtrDefs$stmts_accesses cenv.ce_modules [Assign (BaseTarget t) e]) (stmt_env cenv lctx ret_ty (Assign (BaseTarget t) e))
       (stmt_env (gas_shadow_env T cenv) lctx ret_ty (gas_shadow_stmt (Assign (BaseTarget t) e)))
@@ -20654,7 +20654,7 @@ Theorem body_assign_nested_nonempty_immutable_full:
     ~(has_length_word (expr_type e) /\ is_empty_value_expr e) /\
     immutable_root cx t /\ ~(?nsid. t = TopLevelNameTarget nsid) /\
     ~supported_stmt_expr_exists (const_name_root cx) (Assign (BaseTarget t) e) ==>
-    stmt_frag_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+    stmt_frag_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx lctx RetQ cenv
       (bodyPtrDefs$stmts_accesses cenv.ce_modules [Assign (BaseTarget t) e]) (stmt_env cenv lctx ret_ty (Assign (BaseTarget t) e))
       (stmt_env (gas_shadow_env T cenv) lctx ret_ty (gas_shadow_stmt (Assign (BaseTarget t) e)))
@@ -21021,7 +21021,7 @@ Theorem body_assign_linked_word_route[local]:
   lookup_var_slot_from_layout cx tr src id = SOME slot /\
   type_place_target env (TopLevelNameTarget (src,id)) = SOME (Type dty) /\
   is_word_type dty ==>
-  stmt_frag_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx lctx RetQ cenv
+  stmt_frag_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx lctx RetQ cenv
     (bodyPtrDefs$stmts_accesses cenv.ce_modules [Assign (BaseTarget (TopLevelNameTarget (src,id))) e]) (stmt_env cenv lctx ret_ty (Assign (BaseTarget (TopLevelNameTarget (src,id))) e))
     (stmt_env (gas_shadow_env T cenv) lctx ret_ty
       (gas_shadow_stmt (Assign (BaseTarget (TopLevelNameTarget (src,id))) e)))
@@ -21096,7 +21096,7 @@ Theorem body_assign_toplevel_copy_full:
     ~is_bytestring_type ty /\ (!elem n. ty <> ArrayT elem (Dynamic n)) /\
     0 < type_memory_bytes cenv ty /\
     expr_type e = ty /\ lowered_value_type cenv e = expr_type e ==>
-    stmt_frag_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+    stmt_frag_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx lctx RetQ cenv
       (bodyPtrDefs$stmts_accesses cenv.ce_modules [Assign (BaseTarget (TopLevelNameTarget nsid)) e]) (stmt_env cenv lctx ret_ty (Assign (BaseTarget (TopLevelNameTarget nsid)) e))
       (stmt_env (gas_shadow_env T cenv) lctx ret_ty (gas_shadow_stmt (Assign (BaseTarget (TopLevelNameTarget nsid)) e)))
@@ -21238,7 +21238,7 @@ Theorem body_assign_nonlocal_linked_full:
         FLOOKUP env.var_types id = SOME (StructT sid) /\
         attribute_type env.type_defs (StructT sid) fld = SOME fty /\
         is_word_type fty) ==>
-    stmt_frag_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+    stmt_frag_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx lctx RetQ cenv
       (bodyPtrDefs$stmts_accesses cenv.ce_modules [Assign (BaseTarget t) e]) (stmt_env cenv lctx ret_ty (Assign (BaseTarget t) e))
       (stmt_env (gas_shadow_env T cenv) lctx ret_ty (gas_shadow_stmt (Assign (BaseTarget t) e)))

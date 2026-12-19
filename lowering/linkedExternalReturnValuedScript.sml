@@ -2798,7 +2798,7 @@ Theorem return_valued_frag_full_mods:
     us.logs = ss.vs_logs /\
     LIST_REL (request_agree H cx.txn.target) us.requests ss.vs_requests ==>
     ReturnR H v us ss) ==>
-  stmt_frag_full_mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func) cx lctx
+  stmt_frag_full_mods F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func) cx lctx
     (\H v ee gt r. ?tv v' us ss.
       evaluate_type (get_tenv cx) ret = SOME tv /\
       safe_cast tv v = SOME v' /\

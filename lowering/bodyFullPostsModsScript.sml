@@ -382,7 +382,7 @@ Definition frame_ret_ok_full_mods_def[nocompute]:
                 cenv' cx ty e es /\
               expr_vv_sim_full_mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
                 cenv' cx ty e es) ==>
-      stmt_frag_full_mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+      stmt_frag_full_mods F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
         cx lctx RetQ cenv' (stmts_accesses cenv'.ce_modules [Return eo])
         (stmt_env cenv' lctx ret_ty (Return eo))
         (stmt_env (gas_shadow_env T cenv') lctx ret_ty
@@ -589,8 +589,8 @@ Proof
 QED
 
 Theorem stmt_frag_full_mods_widened:
-  stmt_frag_full_mods cfg cx lctx RetQ cenv accs m shadow_m source es <=>
-  stmt_frag_full cfg cx lctx RetQ cenv accs m shadow_m source es
+  stmt_frag_full_mods F cfg cx lctx RetQ cenv accs m shadow_m source es <=>
+  stmt_frag_full F cfg cx lctx RetQ cenv accs m shadow_m source es
 Proof
   PairCases_on `cfg` >>
   simp[stmt_frag_full_mods_def, stmt_frag_full_def, linked_dead_lo_ok,
@@ -640,8 +640,8 @@ QED
 
 Theorem stmt_frag_full_mods_singleton:
   cenv.ce_modules = [(NONE,cx_tops cx)] /\ cenv.ce_module = NONE ==>
-  (stmt_frag_full_mods cfg cx lctx RetQ cenv accs m shadow_m source es <=>
-   stmt_frag_full cfg cx lctx RetQ cenv accs m shadow_m source es)
+  (stmt_frag_full_mods F cfg cx lctx RetQ cenv accs m shadow_m source es <=>
+   stmt_frag_full F cfg cx lctx RetQ cenv accs m shadow_m source es)
 Proof
   simp[stmt_frag_full_mods_widened]
 QED

@@ -4298,7 +4298,7 @@ val linked_ctor_conditional_body_goal =
     frame_ret_ok_full_mods mods
       (DF,lo,d,deploy_unit.cu_context,shadow_unit.cu_context,PG,fn,shadow_fn)
       cx RetQ ctor_ce NoneT ==>
-    stmt_frag_full_mods
+    stmt_frag_full_mods F
       (DF,lo,d,deploy_unit.cu_context,shadow_unit.cu_context,PG,fn,shadow_fn)
       cx NoLoop RetQ ctor_ce
       (bodyPtrDefs$stmts_accesses ctor_ce.ce_modules cpkg6)
@@ -4322,7 +4322,7 @@ fun linked_ctor_body_except_frame_tac frame =
     frame_ret_ok_full_mods mods
       (DF,lo,disp,deploy_unit.cu_context,shadow_unit.cu_context,PG,fn,shadow_fn)
       cx RetQ ctor_ce NoneT ==>
-    stmt_frag_full_mods
+    stmt_frag_full_mods F
       (DF,lo,disp,deploy_unit.cu_context,shadow_unit.cu_context,PG,fn,shadow_fn)
       cx NoLoop RetQ ctor_ce
       (bodyPtrDefs$stmts_accesses ctor_ce.ce_modules cpkg6)
@@ -4343,7 +4343,7 @@ fun linked_ctor_body_except_frame_tac frame =
          (qpat_assum `get_tenv cx = type_env_all_modules mods` SUBST1_TAC >>
           FIRST_ASSUM ACCEPT_TAC) ORELSE simp[NoAsms])) >>
      qpat_assum `!DF lo d PG RetQ env env' bindings src_es.
-         _ ==> stmt_frag_full_mods _ cx NoLoop RetQ ctor_ce _ _ _ _ src_es` irule >>
+         _ ==> stmt_frag_full_mods F _ cx NoLoop RetQ ctor_ce _ _ _ _ src_es` irule >>
      rpt conj_tac >>
      FIRST [FIRST_ASSUM ACCEPT_TAC,
             qexists_tac `bindings` >> FIRST_ASSUM ACCEPT_TAC,
@@ -4353,9 +4353,9 @@ fun linked_ctor_body_except_frame_tac frame =
 val linked_ctor_body_at_return_frame_tac =
   qpat_assum `!DF lo disp PG RetQ gs.
     frame_ret_ok_full_mods mods _ cx RetQ ctor_ce NoneT ==>
-    stmt_frag_full_mods _ cx NoLoop RetQ ctor_ce _ _ _ _ _`
+    stmt_frag_full_mods F _ cx NoLoop RetQ ctor_ce _ _ _ _ _`
     (drule_then assume_tac) >>
-  qpat_x_assum `!gs. stmt_frag_full_mods
+  qpat_x_assum `!gs. stmt_frag_full_mods F
     (linked_ret_DF,imm_len_mods mods,NONE,deploy_unit.cu_context,
      shadow_unit.cu_context,[],fn,shadow_fn)
     cx NoLoop _ ctor_ce _ _ _ (eval_stmts cx cpkg6) _`

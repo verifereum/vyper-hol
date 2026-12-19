@@ -407,7 +407,7 @@ Theorem compile_return_stack_aggregate_frag_full_taint[local]:
             cenv cx ety e es /\
           expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
             cenv cx ety e es) ==>
-   stmt_frag_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx lctx
+   stmt_frag_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx lctx
      (\H v ee gt r. intret_q H func cenv cx tv v ee r /\
        !ir u. r = IntRet ir u /\
          ((FST cenv.ce_nonreentrant /\ ~SND (SND (SND cenv.ce_nonreentrant))) ==>

@@ -199,7 +199,7 @@ Resume range_cons_prefix[scoped_entry]:
 QED
 
 Resume range_cons_prefix[body_contracts]:
-  `stmt_frag_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  `stmt_frag_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
        cx (InLoop exit_lbl incr_lbl) RetQ bc
        (bodyPtrDefs$stmts_accesses [(NONE,tops)] body)
        (stmts_env bc (InLoop exit_lbl incr_lbl) ret_ty body)
@@ -227,7 +227,7 @@ Resume range_cons_prefix[body_contracts]:
      >- (simp[NoAsms, body_const_cells_agree_extend_local] >>
          rpt conj_tac >> first_assum ACCEPT_TAC) >>
      disch_then ACCEPT_TAC) >>
-  qpat_x_assum `stmt_frag_full _ _ _ _ _ _ _ _ _ _`
+  qpat_x_assum `stmt_frag_full F _ _ _ _ _ _ _ _ _ _`
     (qspecl_then [`st0`,`sb0`,`sb1`,`shadow_sb0`,`shadow_sb1`,`t`,`Gentry`,`tt`,`body_cenv`]
        mp_tac o PURE_ONCE_REWRITE_RULE [bodySimFullTheory.stmt_frag_full_def]) >>
   impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>

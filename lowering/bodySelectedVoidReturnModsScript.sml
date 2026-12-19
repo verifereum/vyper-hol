@@ -85,7 +85,7 @@ Theorem selected_void_return_frag_mods:
     stor_taint_ok_at (DF H) tf (return_unlock_state site s) /\
     !i. i < lo /\ i IN tf.t_mem ==>
       imm_section_dead_mods site (mem_bytes_at 0 lo (return_unlock_state site s).vs_memory) i) ==>
-  stmt_frag_full_mods (DF,lo,NONE,ctx,shadow_ctx,PG,func,shadow_func) cx lctx
+  stmt_frag_full_mods F (DF,lo,NONE,ctx,shadow_ctx,PG,func,shadow_func) cx lctx
     (\H v ee gt r. intret_q H func ce cx ret_tv v ee r /\
       !ir u. r = IntRet ir u ==> immutable_frame_mods func ce cx (ee with scopes := []) u /\
         stor_taint_ok_at (DF H) (SND gt) u /\

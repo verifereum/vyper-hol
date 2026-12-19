@@ -47,7 +47,7 @@ Theorem compile_assert_reason_frag_full_from_raise:
     call_evaluation_safe cx (int_calls_stmt (Raise (RaiseReason e))) /\
     frame_ret_ok_full_mods mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx RetQ cenv ret_ty ==>
-    stmt_frag_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+    stmt_frag_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx lctx RetQ cenv
       (bodyPtrDefs$stmts_accesses cenv.ce_modules [Raise (RaiseReason e)]) (stmt_env cenv lctx ret_ty (Raise (RaiseReason e)))
       (stmt_env (gas_shadow_env T cenv) lctx ret_ty (gas_shadow_stmt (Raise (RaiseReason e))))
@@ -74,7 +74,7 @@ Theorem compile_assert_reason_frag_full_from_raise:
     call_evaluation_safe cx (int_calls_stmt (Assert e (AssertReason se))) /\
     frame_ret_ok_full_mods mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx RetQ cenv ret_ty ==>
-    stmt_frag_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+    stmt_frag_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx lctx RetQ cenv
       (bodyPtrDefs$stmts_accesses cenv.ce_modules [Assert e (AssertReason se)]) (stmt_env cenv lctx ret_ty (Assert e (AssertReason se)))
       (stmt_env (gas_shadow_env T cenv) lctx ret_ty (gas_shadow_stmt (Assert e (AssertReason se))))
@@ -283,13 +283,13 @@ Resume compile_assert_reason_frag_full_from_raise[false]:
        (qspec_then `[]` assume_tac) >>
      irule body_const_cells_agree_expr_read >>
      goal_assum (drule_at (Pat `bind (eval_expr _ _) _ _ = _`)) >> simp[]) >>
-  `stmt_frag_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+  `stmt_frag_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
      cx lctx RetQ cenv (stmts_accesses cenv.ce_modules [Raise (RaiseReason se)])
      (stmt_env cenv lctx ret_ty (Raise (RaiseReason se)))
      (stmt_env (gas_shadow_env T cenv) lctx ret_ty (gas_shadow_stmt (Raise (RaiseReason se))))
      (eval_stmt cx (Raise (RaiseReason se))) (mid with gas_obs := [])` by
     (asm "producer" irule >> metis_tac[]) >>
-  qpat_x_assum `stmt_frag_full _ _ _ _ _ _ _ _ _ _` mp_tac >>
+  qpat_x_assum `stmt_frag_full F _ _ _ _ _ _ _ _ _ _` mp_tac >>
   rewrite_tac[stmt_frag_full_def] >>
   disch_then (qspecl_then [`st0`, `entry`, `last`, `sentry`, `slast`,
     `jump_to entry.cs_current_bb t`, `G1`, `tn1`, `cenv`] mp_tac) >>
@@ -440,7 +440,7 @@ Theorem compile_assert_reason_frag_full:
     call_evaluation_safe cx (int_calls_stmt (Assert e (AssertReason se))) /\
     frame_ret_ok_full_mods mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx RetQ cenv ret_ty ==>
-    stmt_frag_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+    stmt_frag_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx lctx RetQ cenv
       (bodyPtrDefs$stmts_accesses cenv.ce_modules [Assert e (AssertReason se)]) (stmt_env cenv lctx ret_ty (Assert e (AssertReason se)))
       (stmt_env (gas_shadow_env T cenv) lctx ret_ty (gas_shadow_stmt (Assert e (AssertReason se))))

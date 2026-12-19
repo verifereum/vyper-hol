@@ -469,14 +469,14 @@ Theorem compile_if_stmt_frag_full:
     (!gs b es1.
        bind (eval_expr cx c) (read_result cx) (es with gas_obs := gs) =
          (INL (BoolV b), es1) ==>
-       stmt_frag_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+       stmt_frag_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
          cx lctx RetQ cenv
          (bodyPtrDefs$stmts_accesses cenv.ce_modules (if b then ss1 else ss2)) (stmts_env cenv lctx ty (if b then ss1 else ss2))
          (stmts_env (gas_shadow_env T cenv) lctx ty
             (if b then MAP gas_shadow_stmt ss1 else MAP gas_shadow_stmt ss2))
          (eval_stmts cx (if b then ss1 else ss2))
          (es1 with scopes := FEMPTY :: es1.scopes)) ==>
-    stmt_frag_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+    stmt_frag_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx lctx RetQ cenv
       (bodyPtrDefs$stmts_accesses cenv.ce_modules [If c ss1 ss2]) (stmt_env cenv lctx ty (If c ss1 ss2))
       (stmt_env (gas_shadow_env T cenv) lctx ty

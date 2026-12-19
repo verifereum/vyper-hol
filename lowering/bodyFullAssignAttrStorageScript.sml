@@ -33,7 +33,7 @@ Theorem compile_assign_attr_storage_full:
     expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
       cenv cx (expr_type e) e es /\
     expr_body_pre_mods mods cenv cx env e es ==>
-    stmt_frag_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+    stmt_frag_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
       cx lctx RetQ cenv
       (bodyPtrDefs$stmts_accesses cenv.ce_modules [Assign (BaseTarget (AttributeTarget (TopLevelNameTarget (src,id)) fld)) e]) (stmt_env cenv lctx ty
         (Assign (BaseTarget (AttributeTarget (TopLevelNameTarget (src,id)) fld)) e))

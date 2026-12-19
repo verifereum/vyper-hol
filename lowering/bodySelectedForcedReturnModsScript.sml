@@ -135,7 +135,7 @@ Theorem selected_forced_return_frag_with_entry_mods:
           halt_exit H cx ee res r /\
           (ctx_has_dalloca ctx ==>
             !u. (r = Halt u \/ ?ir. r = IntRet ir u) ==> allocas_below_fmp u))) ==>
-    stmt_frag_full_mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx lctx RetQ cenv
+    stmt_frag_full_mods F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx lctx RetQ cenv
       (bodyPtrDefs$stmts_accesses cenv.ce_modules [Return (SOME e)]) (stmt_env cenv lctx ty (Return (SOME e)))
       (stmt_env (gas_shadow_env T cenv) lctx ty (Return (SOME (gas_shadow_expr e))))
       (eval_stmt cx (Return (SOME e))) es
@@ -250,7 +250,7 @@ Theorem selected_forced_return_frag_mods:
           halt_exit H cx ee res r /\
           (ctx_has_dalloca ctx ==>
             !u. (r = Halt u \/ ?ir. r = IntRet ir u) ==> allocas_below_fmp u))) ==>
-    stmt_frag_full_mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx lctx RetQ cenv
+    stmt_frag_full_mods F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx lctx RetQ cenv
       (bodyPtrDefs$stmts_accesses cenv.ce_modules [Return (SOME e)]) (stmt_env cenv lctx ty (Return (SOME e)))
       (stmt_env (gas_shadow_env T cenv) lctx ty (Return (SOME (gas_shadow_expr e))))
       (eval_stmt cx (Return (SOME e))) es

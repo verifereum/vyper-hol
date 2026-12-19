@@ -483,7 +483,7 @@ Theorem internal_return_memory_full_robust_taint:
    expr_vv_sim_full
      (DF,lo,SOME (bw,type_memory_size tv),ctx,shadow_ctx,PG,func,shadow_func)
      cenv cx ety e es) ==>
-  stmt_frag_full
+  stmt_frag_full F
     (DF,lo,SOME (bw,type_memory_size tv),ctx,shadow_ctx,PG,func,shadow_func)
     cx lctx (\H v ee gt r.
       intret_mem_q H func ce cx tv bw v ee r /\
@@ -946,7 +946,7 @@ Theorem internal_return_memory_relayout_robust_taint:
   expr_sim_full
     (DF,lo,SOME (bw,type_memory_size tv),ctx,shadow_ctx,PG,func,shadow_func)
     cenv cx ty e es ==>
-  stmt_frag_full
+  stmt_frag_full F
     (DF,lo,SOME (bw,type_memory_size tv),ctx,shadow_ctx,PG,func,shadow_func)
     cx lctx (\H v ee gt r.
       intret_mem_q H func ce cx tv bw v ee r /\
@@ -1342,7 +1342,7 @@ Theorem internal_return_memory_full_robust:
    expr_vv_sim_full
      (DF,lo,SOME (bw,type_memory_size tv),ctx,shadow_ctx,PG,func,shadow_func)
      cenv cx ety e es) ==>
-  stmt_frag_full
+  stmt_frag_full F
     (DF,lo,SOME (bw,type_memory_size tv),ctx,shadow_ctx,PG,func,shadow_func)
     cx lctx (\H v ee gt r.
       intret_mem_q H func ce cx tv bw v ee r /\
@@ -1405,7 +1405,7 @@ Theorem internal_return_memory_full:
    expr_vv_sim_full
      (DF,lo,SOME (bw,type_memory_size tv),ctx,shadow_ctx,PG,func,shadow_func)
      cenv cx ety e es) ==>
-  stmt_frag_full
+  stmt_frag_full F
     (DF,lo,SOME (bw,type_memory_size tv),ctx,shadow_ctx,PG,func,shadow_func)
     cx lctx (\H v ee gt r. intret_mem_q H func ce cx tv bw v ee r) cenv
     (bodyPtrDefs$stmts_accesses cenv.ce_modules [Return (SOME e)]) (stmt_env cenv lctx ty (Return (SOME e)))

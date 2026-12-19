@@ -97,7 +97,7 @@ Theorem for_array_prepared_expr_cut_frag_full:
          (!ir t. r = IntRet ir t ==>
            ctor_immutable_kept lo (bodyPtrDefs$stmts_accesses cenv.ce_modules
              [For id typ (Array e) n loop_body]) cenv cx s0 tn0 t (SND gt)))) ==>
-  stmt_frag_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx lctx RetQ cenv
+  stmt_frag_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx lctx RetQ cenv
     (bodyPtrDefs$stmts_accesses cenv.ce_modules [For id typ (Array e) n loop_body]) (stmt_env cenv lctx ret_ty (For id typ (Array e) n loop_body))
     (stmt_env (gas_shadow_env T cenv) lctx ret_ty (gas_shadow_stmt (For id typ (Array e) n loop_body)))
     (eval_stmt cx (For id typ (Array e) n loop_body)) es
