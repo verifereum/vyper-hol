@@ -12072,3 +12072,33 @@ Proof
   drule ptr_ok_check_sound >> PURE_REWRITE_TAC [EVERY_MEM] >> BETA_TAC >>
   disch_then (qspec_then `func` mp_tac) >> simp[]
 QED
+
+Triviality runtime_unit_internal_packages:
+  lower_vyper_runtime_unit_mods mods exps rp = SOME unit ==>
+  ?sources packages start final data.
+    packages = MAP (set_internal_package_target rp.rpol_target o
+      package_internal_fn_unit mods T (K global_nonreentrant_slot) F 0)
+      (sources:(num option # function_mutability # bool # bool # string #
+                (string # type) list # expr list # type # stmt list) list) /\
+    compile_internal_fn_bodies packages start = ((),final) /\
+    extract_context_with_internals "__entry" packages final = SOME (unit.cu_context,data) /\
+    EVERY (\bb. ~internal_label_ok bb.bb_label) (all_blocks start)
+Proof
+  simp[lower_vyper_runtime_unit_mods_def] >> pairarg_tac >> simp[] >>
+  disch_then (CONJUNCTS_THEN2 kall_tac mp_tac) >>
+  rename1 `classify_functions_unit _ _ = (exts,_,_,_,_)` >>
+  Cases_on `EXISTS (external_has_defaults o SND) exts` >> simp[] >|
+  [Cases_on `EVERY (external_defaults_no_sha256 o SND) exts` >> simp[] >>
+      strip_tac >>
+      drule_at (Pat `run_grouped_lowering _ _ _ _ _ = _`) grouped_internal_run_labels >>
+      impl_tac >- simp[EVERY_MAP, EVERY_MEM, package_external_group_unit_labels] >>
+      disch_then (qx_choosel_then [`start`,`final`,`data`] strip_assume_tac),
+   strip_tac >>
+      drule_at (Pat `run_lowering _ _ _ _ _ _ _ _ _ _ = _`) run_linear_lowering_index_cut >>
+      impl_tac >- simp[loweringShapePropsTheory.build_selectors_fn_labels] >>
+      disch_then (qx_choosel_then [`start`,`final`,`data`] strip_assume_tac)] >>
+  qexistsl_tac [`order_internals_unit
+    (runtime_internal_order_unit (exported_runtime_fns mods exps) (main_module mods) int_fns) int_fns`,
+    `start`,`final`,`data`] >>
+  simp[]
+QED
