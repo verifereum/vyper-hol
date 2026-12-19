@@ -3231,3 +3231,78 @@ Proof
       qexists_tac `func` >> first_assum ACCEPT_TAC) >>
   Cases_on `rt` >> simp[invoke_value_wrapper_state]
 QED
+
+Triviality contained_bool_chain_invokes:
+  !es. (!e. MEM e es ==> ^contained_value_invokes func Q (cfn ce (BaseT BoolT) e)) ==>
+    ^(inst [alpha |-> ``:unit``] contained_invokes) func Q
+      (compile_bool_chain_ops cfn ce is_and result exit es)
+Proof
+  Induct >- simp[Once compile_bool_chain_ops_def, added_insts_return_every] >>
+  gen_tac >> BETA_TAC >>
+  CONV_TAC (LAND_CONV (SIMP_CONV (srw_ss()) [MEM, DISJ_IMP_THM, FORALL_AND_THM])) >>
+  strip_tac >>
+  `^contained_operand_invokes func Q (lower_value cfn ce (BaseT BoolT) h)` by
+    (BETA_TAC >> irule contained_lower_value_invokes >> simp[]) >>
+  `^(inst [alpha |-> ``:unit``] contained_invokes) func Q
+       (compile_bool_chain_ops cfn ce is_and result exit es)` by
+    (first_x_assum mp_tac >> simp[]) >>
+  rule_assum_tac BETA_RULE >>
+  Cases_on `es` >> Cases_on `is_and` >>
+  simp[compile_bool_chain_ops_def] >>
+  invoke_contained_steps_tac []
+QED
+
+Triviality contained_scalar_builtin_steps:
+  (!v ty ce. ^contained_operand_invokes func Q (compile_invert v ty ce)) /\
+  (!v ty. ^contained_operand_invokes func Q (compile_neg v ty)) /\
+  (!v. ^contained_operand_invokes func Q (compile_builtin_abs v)) /\
+  (!item. ^contained_operand_invokes func Q (compile_env_var item)) /\
+  (!v. ^contained_operand_invokes func Q (compile_blockhash v)) /\
+  (!v. ^contained_operand_invokes func Q (compile_blobhash v)) /\
+  (!v d. ^contained_operand_invokes func Q (compile_ceil v d)) /\
+  (!v d. ^contained_operand_invokes func Q (compile_floor v d)) /\
+  (!v m d. ^contained_operand_invokes func Q (compile_as_wei_value_decimal v m d)) /\
+  (!v m sg. ^contained_operand_invokes func Q (compile_as_wei_value_int v m sg))
+Proof
+  BETA_TAC >> rpt conj_tac >> rpt gen_tac >> conj_tac
+  >~ [`ci_mono _ (SND (compile_invert _ _ _ _))`]
+  >- (Cases_on `ty` >> simp[compile_invert_def, ci_mono_emit_op])
+  >~ [`ci_mono _ (SND (compile_env_var _ _))`]
+  >- (Cases_on `item` >> simp[compile_env_var_def, ci_mono_emit_op] >>
+      rpt (FIRST [ho_match_mp_tac ci_mono_bind, conj_tac, gen_tac,
+        CHANGED_TAC (simp[ci_mono_emit_op])]))
+  >~ [`ci_mono _ (SND (compile_as_wei_value_int _ _ _ _))`]
+  >- (Cases_on `sg` >>
+      simp[builtinMiscTheory.compile_as_wei_value_int_def, ci_mono_comp_return] >>
+      rpt (FIRST [ho_match_mp_tac ci_mono_bind, ho_match_mp_tac ci_mono_ignore_bind,
+        conj_tac, gen_tac, IF_CASES_TAC,
+        CHANGED_TAC (simp[ci_mono_emit_op, ci_mono_emit_void, ci_mono_comp_return])]))
+  >~ [`ci_mono _ (SND (compile_as_wei_value_decimal _ _ _ _))`]
+  >- (simp[builtinMiscTheory.compile_as_wei_value_decimal_def] >>
+      rpt (FIRST [ho_match_mp_tac ci_mono_bind, ho_match_mp_tac ci_mono_ignore_bind,
+        conj_tac, gen_tac, IF_CASES_TAC,
+        CHANGED_TAC (simp[ci_mono_emit_op, ci_mono_emit_void, ci_mono_comp_return])])) >>
+  TRY (simp[compile_neg_def, builtinSimpleTheory.compile_builtin_abs_def,
+    builtinMiscTheory.compile_blockhash_def, builtinMiscTheory.compile_blobhash_def,
+    builtinMiscTheory.compile_ceil_def, builtinMiscTheory.compile_floor_def, LET_THM] >>
+    rpt (FIRST [ho_match_mp_tac ci_mono_bind, ho_match_mp_tac ci_mono_ignore_bind,
+      conj_tac, gen_tac, IF_CASES_TAC,
+      CHANGED_TAC (simp[ci_mono_emit_op, ci_mono_emit_void, ci_mono_comp_return,
+        ci_mono_compile_select]),
+      (fn g => if can (find_term (same_const ``type_bounds``) o snd) g
+               then (pairarg_tac >> simp[]) g else NO_TAC g)]) >> NO_TAC) >>
+  strip_tac >> irule no_invoke_steps_imply_contained >>
+  irule (BETA_RULE (Q.INST [`P` |-> `\opc. opc <> INVOKE`] opcode_preservation_suffix)) >>
+  simp(map no_invoke_opcode_rule
+    [outcomes_free_compile_invert, outcomes_free_compile_neg,
+     outcomes_free_compile_builtin_abs, outcomes_free_compile_env_var,
+     outcomes_free_compile_blockhash, outcomes_free_compile_blobhash,
+     outcomes_free_compile_ceil, outcomes_free_compile_floor,
+     outcomes_free_compile_as_wei_value_decimal, outcomes_free_compile_as_wei_value_int]) >>
+  simp(compile_state_component_equality :: index_prefix_frames @
+    map index_prefix_frame_rule
+      [symbolic_frame_invert, symbolic_frame_neg, symbolic_frame_builtin_abs,
+       symbolic_frame_env_var, symbolic_frame_blockhash, symbolic_frame_blobhash,
+       symbolic_frame_ceil, symbolic_frame_floor, symbolic_frame_as_wei_value_decimal,
+       symbolic_frame_as_wei_value_int])
+QED
