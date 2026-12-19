@@ -4,6 +4,9 @@ Ancestors
   basePtrDefs dfgDefs cfgDefs contextCodegenRel codegenRel memLocDefs
   venomExecSemantics venomInst venomState venomWf finite_map words arithmetic
   dftGasFromListTraceDefs list
+  concretizePtrBPOrigins concretizeMemLocDefs basePtrConvergence
+  pointerConfinedDefs lowerDloadPtrClosure dfgCorrectnessProof
+  venomFnInstsProofs mmDfgProofs pred_set
 
 Definition le_site_at_def:
   le_site_at dfg (vs : list_visit list) k aid =
@@ -87,4 +90,57 @@ Proof
        (irule MOD_UNIQUE >> qexists_tac `1` >> simp[] >> decide_tac) >>
      decide_tac) >>
   fs[LESS_MOD] >> decide_tac
+QED
+
+Triviality le_unbounded_bp_origins:
+  ssa_form fn ==> ptr_bp_origins fn (bp_analyze cfg fn)
+Proof
+  strip_tac >> irule (BETA_RULE (Q.SPECL
+    [`cfg`, `fn`, `ptr_bp_origins fn`] bp_analyze_invariant)) >>
+  simp[ptr_bp_origins_empty] >> rpt strip_tac >>
+  drule (Q.INST [`order` |-> `cfg.cfg_dfs_pre`] ptr_bp_iterate_origins) >>
+  disch_then (qspecl_then [`cfg`, `SUC 0`] mp_tac) >>
+  Cases_on `bp_one_pass fn cfg.cfg_dfs_pre r` >> simp[bp_iterate_fuel_def]
+QED
+
+Triviality le_dyn_alloc_roots_subset:
+  wf_function fn /\
+  (!inst out rest.
+     MEM inst (fn_insts fn) /\
+     (inst.inst_opcode = DALLOCA \/ inst.inst_opcode = BUMP) /\
+     inst.inst_outputs = out::rest ==> out IN R) /\
+  allocation_is_dynamic (dfg_build_function fn) (Allocation aid) ==>
+  ptr_bp_alloc_roots fn aid SUBSET R
+Proof
+  simp[SUBSET_DEF, ptr_bp_alloc_roots_def] >> rpt strip_tac >>
+  `?i. dfg_get_inst_by_id (dfg_build_function fn) inst.inst_id = SOME i` by
+    metis_tac[dfg_build_function_ids_complete] >>
+  drule dfg_build_function_ids_sound >> strip_tac >>
+  `i = inst` by metis_tac[fn_insts_id_unique, wf_function_def, function_ids_key] >>
+  `inst.inst_opcode = DALLOCA \/ inst.inst_opcode = BUMP` by
+    gvs[allocation_is_dynamic_def] >>
+  rename1 `bp_inst_output inst = SOME out` >>
+  `?rest. inst.inst_outputs = out::rest` by
+    (Cases_on `inst.inst_outputs` >>
+     gvs[bp_inst_output_def, inst_output_def, oHD_def] >>
+     Cases_on `t` >> gvs[]) >>
+  metis_tac[]
+QED
+
+Theorem le_dyn_ptr_closure:
+  ssa_form fn /\ wf_function fn /\ FINITE R /\
+  (!inst out rest.
+     MEM inst (fn_insts fn) /\
+     (inst.inst_opcode = DALLOCA \/ inst.inst_opcode = BUMP) /\
+     inst.inst_outputs = out::rest ==> out IN R) /\
+  allocation_is_dynamic (dfg_build_function fn) (Allocation aid) /\
+  MEM (Ptr (Allocation aid) off) (bp_get_ptrs (bp_analyze cfg fn) v) ==>
+  v IN pointer_derived_vars fn R
+Proof
+  strip_tac >> drule le_unbounded_bp_origins >>
+  simp[ptr_bp_origins_def] >> strip_tac >>
+  `v IN pointer_derived_vars fn (ptr_bp_alloc_roots fn aid)` by metis_tac[] >>
+  `ptr_bp_alloc_roots fn aid SUBSET R` by metis_tac[le_dyn_alloc_roots_subset] >>
+  mp_tac (Q.SPECL [`ptr_bp_alloc_roots fn aid`, `R`] pointer_derived_vars_mono) >>
+  simp[ptr_bp_alloc_roots_finite, SUBSET_DEF] >> metis_tac[]
 QED
