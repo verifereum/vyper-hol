@@ -14,6 +14,7 @@ Ancestors
   ctxLookupAgreeHelpers bodyFullShadowInternalCode internalBlockPackagingProps
   bodyInternalFunctionIntervalProps loweringPackageInsts sorting
   loweringRunnerInsts linkedDeployConstructorSource bodyFullShadowInternalRun
+  linkedGroupedDefaultSource defaultDispatchModsGetter
   symbolicSourceCompilerAbiFrame symbolicSourceCompilerBuiltinFrame
   symbolicSourceCompilerCallFrame loweringExtCallOpcodes
   vyperTypeContractContext constSubstMods supportedExprTraverse supportedTraverseFalse vyperTypeSystem option
@@ -8440,5 +8441,111 @@ Proof
         `layouts` |-> `layouts`, `addr` |-> `addr`] linked_constructor_action_invoke_arity)) >>
       impl_tac >- (rpt (conj_tac >- first_assum ACCEPT_TAC) >> fs[markerTheory.Abbrev_def]) >>
       simp_tac bool_ss []]) >>
+  simp_tac bool_ss [CONJ_ASSOC]
+QED
+
+Triviality exported_fallback_allocated_decl:
+  !exps src mut nr raw name args ds ret stmts.
+    EVERY (\(name,owner).
+      case ALOOKUP mods (SOME owner) of NONE => T
+      | SOME tops => module_allocated layouts addr (SOME owner) tops) exps /\
+    exported_fallback mods exps = SOME (src,(mut,nr,raw,name,args,ds,ret,stmts)) ==>
+    ?tops. ALOOKUP mods src = SOME tops /\ module_allocated layouts addr src tops /\
+      MEM (FunctionDecl External mut nr raw name args ds ret stmts) tops
+Proof
+  Induct >> simp[exported_fallback_def] >>
+  qx_gen_tac `export` >> PairCases_on `export` >> rpt gen_tac >>
+  simp_tac bool_ss [EVERY_DEF, UNCURRY, FST, SND] >> strip_tac >>
+  qpat_x_assum `exported_fallback _ (_::_) = _` mp_tac >>
+  simp_tac bool_ss [exported_fallback_def] >>
+  Cases_on `export0 = "__default__"` >> asm_simp_tac bool_ss []
+  >- (Cases_on `ALOOKUP mods (SOME export1)` >> fs[] >>
+      TRY (strip_tac >> first_x_assum irule >> simp[] >> NO_TAC) >>
+      rename1 `ALOOKUP mods (SOME export1) = SOME tops` >>
+      Cases_on `FOLDR classify_function ([],[],NONE,NONE) tops` >>
+      PairCases_on `r` >> rename1 `FOLDR classify_function _ _ = (es,is,fb,ct)` >>
+      Cases_on `fb` >> simp[] >> strip_tac >>
+      TRY (first_x_assum irule >> simp[] >> NO_TAC) >>
+      gvs[] >>
+      match_mp_tac loweringShapePropsTheory.classify_fold_fallback_mem >> simp[]) >>
+  metis_tac[]
+QED
+
+Triviality classified_fallback_live_source:
+  check_contract F layouts addr mods = SOME art /\
+  exports_ok layouts addr mods exps /\
+  classify_functions_unit mods exps =
+    (exts,ints,SOME (src,(mut,nr,raw,name,args,ds,ret,ss)),ctor,imp_ctors) ==>
+  ?tops defaults stmts.
+    ALOOKUP mods src = SOME tops /\
+    module_allocated layouts addr src tops /\
+    MEM (FunctionDecl External mut nr raw name args defaults ret stmts) tops /\
+    ss = subst_consts_stmts_mods (consts_env_mods mods) stmts
+Proof
+  strip_tac >>
+  `?main. ALOOKUP mods NONE = SOME main` by
+    (drule check_contract_namespaces_ok >> simp[contract_namespaces_ok_def, IS_SOME_EXISTS]) >>
+  qpat_x_assum `classify_functions_unit _ _ = _` mp_tac >>
+  simp[classify_functions_unit_def, main_module_def] >>
+  pairarg_tac >> simp[] >>
+  Cases_on `fb` >> simp[]
+  >- (Cases_on `exported_fallback mods exps` >> simp[] >> PairCases_on `x` >>
+      simp[] >> strip_tac >>
+      gvs[subst_consts_fn_mods_def] >>
+      fs[exports_ok_def] >>
+      drule_all exported_fallback_allocated_decl >> metis_tac[]) >>
+  PairCases_on `x` >> simp[] >> strip_tac >>
+  `FST (SND (SND (FOLDR classify_function ([],[],NONE,NONE) main))) =
+    SOME (x0,x1,x2,x3,x4,x5,x6,x7)` by simp[] >>
+  drule loweringShapePropsTheory.classify_fold_fallback_mem >> strip_tac >>
+  gvs[subst_consts_fn_mods_def] >>
+  `module_allocated layouts addr NONE main` by
+    drule_all_then ACCEPT_TAC check_contract_main_module_allocated >>
+  qexistsl_tac [`x5`,`x7`] >> simp[]
+QED
+
+Triviality checked_runtime_fallback_invokes:
+  check_contract F layouts addr mods = SOME art /\
+  exports_ok layouts addr mods exps /\
+  classify_functions_unit mods exps = (exts,ints,fb,ctor,imp_ctors) ==>
+  ^contained_unit_invokes func (^module_arity_at F mods layouts addr)
+    (^index_fallback_action
+      (set_fallback_package_target target
+        (package_fallback_fn_unit mods tr keys fb)))
+Proof
+  BETA_TAC >> strip_tac >>
+  Cases_on `fb`
+  >- (simp[package_fallback_fn_unit_def, set_fallback_package_target_def,
+        compile_empty_revert_def] >>
+      invoke_contained_steps_tac []) >>
+  PairCases_on `x` >>
+  drule_all classified_fallback_live_source >> strip_tac >>
+  `function_live layouts addr mods (live_functions layouts addr mods) (x0,x4)` by
+    (irule module_allocated_function_live >> qexists_tac `tops` >> simp[]) >>
+  qabbrev_tac `start_env = build_compile_env_unit mods x0 External x1 x4 x5 x7 x8 tr` >>
+  `^module_index_env mods F start_env` by
+    (BETA_TAC >> simp[Abbr `start_env`,build_compile_env_unit_def, LET_THM] >>
+     rpt (pairarg_tac >> simp[])) >>
+  qpat_assum `check_contract F layouts addr mods = SOME art` (fn checked =>
+    mp_tac (MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO] (full_beta
+      (Q.INST [`vis` |-> `External`, `deploy` |-> `F`, `src` |-> `x0`,
+        `mut` |-> `x1`, `nr` |-> `x2`, `raw` |-> `x3`, `name` |-> `x4`,
+        `formals` |-> `x5`, `ret` |-> `x7`, `func` |-> `func`]
+          checked_module_body_invoke_sizes))) checked)) >>
+  disch_then (mp_tac o SIMP_RULE bool_ss [AND_IMP_INTRO]) >>
+  impl_tac >- simp[check_function_body_in_mode_def] >>
+  disch_tac >>
+  qpat_assum `Abbrev (start_env = _)` (fn eq =>
+    simp_tac bool_ss [package_fallback_fn_unit_def, set_fallback_package_target_def,
+      LET_THM, optionTheory.option_case_def, pair_case_thm, UNCURRY, FST, SND,
+      GSYM (REWRITE_RULE [markerTheory.Abbrev_def] eq)]) >>
+  match_mp_tac (full_beta (Q.INST [
+    `Q` |-> `^module_arity_at F mods layouts addr`] fallback_body_index)) >>
+  qpat_assum `x8 = _` SUBST1_TAC >>
+  qmatch_goalsub_abbrev_tac `compile_stmts actual NoLoop body_ret _ _` >>
+  qpat_assum `!ce lc rt. _` (qspecl_then [`actual`,`NoLoop`,`body_ret`] mp_tac) >>
+  impl_tac
+  >- (rule_assum_tac BETA_RULE >> Cases_on `x7 = NoneT` >>
+      fs[Abbr `actual`,update_cenv_ret_abi_def, update_cenv_nonreentrant_def]) >>
   simp_tac bool_ss [CONJ_ASSOC]
 QED
