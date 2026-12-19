@@ -4,7 +4,7 @@ Ancestors
   makeSsaCurrentLockstepShape makeSsaCurrentCleanupBoundary makeSsaDefs
   venomInst venomExecSemantics list rich_list
 
-Theorem current_prefix_parts_property[local]:
+Theorem current_prefix_parts_property:
   !xs phis ord P.
   simplify_current_phi_prefix_parts xs = (phis,ord) /\
   (!inst. MEM inst xs /\ inst.inst_opcode = PHI ==> P (simplify_current_phi inst)) ==>
