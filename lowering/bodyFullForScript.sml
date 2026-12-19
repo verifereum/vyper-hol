@@ -31,7 +31,7 @@ Theorem compile_for_frag_full:
        (INL tyv,t) /\ eval_iterator cx it s'3' = (INL (lsrc,vs),t') /\
        check (compatible_bound (Dynamic n) (LENGTH vs)) "For too long" s'4' =
        (INL x,t'') ==>
-       body_for_full_ok_mods mods exps cx tyv id body vs) /\
+       body_for_full_ok_mods F mods exps cx tyv id body vs) /\
     (!tenv s'' tyv t.
        tenv = get_tenv cx /\
        lift_option_type (evaluate_type tenv typ) "For evaluate_type" s'' =
@@ -55,7 +55,7 @@ Theorem compile_for_frag_full:
            IS_SOME (FLOOKUP env.bare_global_assignable key) ==>
            IS_SOME (FLOOKUP cenv.ce_module_vars key)) /\
     call_evaluation_safe cx (int_calls_stmt (For id typ it n body)) /\
-    frame_ret_ok_full_mods mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+    frame_ret_ok_full_mods F mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx RetQ cenv ret_ty ==>
     stmt_frag_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx lctx RetQ cenv
@@ -69,7 +69,9 @@ Proof
 QED
 
 Resume compile_for_frag_full[range]:
-  irule bodyFullForRangeTheory.compile_for_range_frag_full >>
+  irule (Q.SPEC `F` bodyFullForRangeTheory.compile_for_range_frag_full
+    |> PURE_ONCE_REWRITE_RULE [GSYM (CONJUNCT1 bodyFullPredsModsTheory.body_expr_full_ok_mods_def)]
+    |> PURE_ONCE_REWRITE_RULE [GSYM (CONJUNCT2 bodyFullPredsModsTheory.body_iterator_full_ok_mods_def)]) >>
   conj_tac >- MATCH_ACCEPT_TAC for_full_exit_scopes_gas_obs >>
   conj_tac
   >- (rpt gen_tac >> strip_tac >>

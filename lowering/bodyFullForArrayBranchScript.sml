@@ -87,7 +87,7 @@ Theorem compile_for_nonslot_array_frag_full:
        (INL tyv,t) /\ eval_iterator cx (Array e) s'3' = (INL (src,vs),t') /\
        check (compatible_bound (Dynamic n) (LENGTH vs)) "For too long" s'4' =
        (INL x,t'') ==>
-       body_for_full_ok_mods mods exps cx tyv id body vs) /\
+       body_for_full_ok_mods F mods exps cx tyv id body vs) /\
     (!tenv s'' tyv t.
        tenv = get_tenv cx /\
        lift_option_type (evaluate_type tenv typ) "For evaluate_type" s'' =
@@ -114,7 +114,7 @@ Theorem compile_for_nonslot_array_frag_full:
      !tgt nid. loop_iterator_place e = SOME tgt ==> target_root tgt <> TopLevelNameTarget nid) /\
     stmt_loop_calls_ok mods (For id typ (Array e) n body) /\
     call_evaluation_safe cx (int_calls_stmt (For id typ (Array e) n body)) /\
-    frame_ret_ok_full_mods mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+    frame_ret_ok_full_mods F mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx RetQ cenv ret_ty ==>
     stmt_frag_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx lctx RetQ cenv
@@ -173,9 +173,9 @@ Resume compile_for_nonslot_array_frag_full[read]:
   `check (compatible_bound (Dynamic n) (LENGTH vs)) "For too long" = return ()` by
     simp[Abbr `vs`,compatible_bound_def,check_def,FUN_EQ_THM,vyperStateTheory.assert_def,
          return_def] >>
-  `body_for_full_ok_mods mods exps cx tyv id body' vs /\
+  `body_for_full_ok_mods F mods exps cx tyv id body' vs /\
    gas_admissible (eval_for cx tyv id body' NONE vs) (stmt_res_ok lctx) em` by
-    (qpat_assum `!vs. _ ==> body_for_full_ok_mods _ _ _ _ _ _ _ /\ _`
+    (qpat_assum `!vs. _ ==> body_for_full_ok_mods F _ _ _ _ _ _ _ /\ _`
        (qspec_then `vs` mp_tac) >>
      impl_tac >-
        (conj_tac >- (simp[NoAsms,Abbr `vs`] >> first_assum ACCEPT_TAC) >>

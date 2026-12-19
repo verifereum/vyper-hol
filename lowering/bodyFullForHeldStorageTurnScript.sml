@@ -34,7 +34,7 @@ Theorem for_held_storage_turn_kept:
          IS_SOME (FLOOKUP env.bare_global_assignable key) ==>
          IS_SOME (FLOOKUP c.ce_module_vars key)) /\
   call_evaluation_safe cx (int_calls_stmt (For id typ (Array e) n loop_body)) /\
-  frame_ret_ok_full_mods mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx RetQ c ret_ty /\
+  frame_ret_ok_full_mods F mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx RetQ c ret_ty /\
   c.ce_alloca_locals /\ local_ptrs_reserved c sa /\
   ret_pc_ok c sa s0 /\ return_buf_frame d c sa s0 /\ return_buf_sep d c em u /\
   (!H. dead_lo_ok H (DF H) lo c cx) /\
@@ -62,7 +62,7 @@ Theorem for_held_storage_turn_kept:
     (!tail. array_iterator_results cx (expr_type e) rv (em with gas_obs := tail) =
                   (INL vs,em with gas_obs := tail)) /\
     check (compatible_bound (Dynamic n) (LENGTH vs)) "For too long" em = (INL (),em) ==>
-    body_for_full_ok_mods mods exps cx tyv id loop_body vs /\
+    body_for_full_ok_mods F mods exps cx tyv id loop_body vs /\
     gas_admissible (eval_for cx tyv id loop_body cur vs) (stmt_res_ok lctx) em) /\
   expr_body_pre_mods mods c cx env e (es with gas_obs := obs) /\
   eval_expr cx e (es with gas_obs := obs) = (INL rv,em) ==>
@@ -99,7 +99,7 @@ Proof
       (PlaceR (StoragePlace tr loc (ArrayTV stv bd))) (em with gas_obs := tail) =
         (INL vs,em with gas_obs := tail)) /\
     check (compatible_bound (Dynamic n) (LENGTH vs)) "For too long" em = (INL (),em) ==>
-    body_for_full_ok_mods mods exps cx tyv id loop_body vs /\
+    body_for_full_ok_mods F mods exps cx tyv id loop_body vs /\
     gas_admissible (eval_for cx tyv id loop_body cur vs) (stmt_res_ok lctx) em` by
     (rpt gen_tac >> DISCH_THEN (map_every assume_tac o CONJUNCTS) >>
      qpat_assum `!tr slot vs cur. _ ==> _` (qspecl_then [`tr`,`loc`,`vs`,`cur`] mp_tac) >>
@@ -145,7 +145,7 @@ Theorem for_held_storage_turn:
          IS_SOME (FLOOKUP env.bare_global_assignable key) ==>
          IS_SOME (FLOOKUP c.ce_module_vars key)) /\
   call_evaluation_safe cx (int_calls_stmt (For id typ (Array e) n loop_body)) /\
-  frame_ret_ok_full_mods mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx RetQ c ret_ty /\
+  frame_ret_ok_full_mods F mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx RetQ c ret_ty /\
   c.ce_alloca_locals /\ local_ptrs_reserved c sa /\
   ret_pc_ok c sa s0 /\ return_buf_frame d c sa s0 /\ return_buf_sep d c em u /\
   (!H. dead_lo_ok H (DF H) lo c cx) /\
@@ -173,7 +173,7 @@ Theorem for_held_storage_turn:
     (!tail. array_iterator_results cx (expr_type e) rv (em with gas_obs := tail) =
                   (INL vs,em with gas_obs := tail)) /\
     check (compatible_bound (Dynamic n) (LENGTH vs)) "For too long" em = (INL (),em) ==>
-    body_for_full_ok_mods mods exps cx tyv id loop_body vs /\
+    body_for_full_ok_mods F mods exps cx tyv id loop_body vs /\
     gas_admissible (eval_for cx tyv id loop_body cur vs) (stmt_res_ok lctx) em) /\
   expr_body_pre_mods mods c cx env e (es with gas_obs := obs) /\
   eval_expr cx e (es with gas_obs := obs) = (INL rv,em) ==>

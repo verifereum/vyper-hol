@@ -59,7 +59,7 @@ Theorem compile_for_storage_array_frag_full:
          (INL (lsrc,vs),t') /\
        check (compatible_bound (Dynamic n) (LENGTH vs)) "For too long" s'4' =
          (INL x,t'') ==>
-       body_for_full_ok_mods mods exps cx tyv id body vs) /\
+       body_for_full_ok_mods F mods exps cx tyv id body vs) /\
     (!tenv s'' tyv t.
        tenv = get_tenv cx /\
        lift_option_type (evaluate_type tenv typ) "For evaluate_type" s'' =
@@ -88,7 +88,7 @@ Theorem compile_for_storage_array_frag_full:
            IS_SOME (FLOOKUP cenv.ce_module_vars key)) /\
     call_evaluation_safe cx (int_calls_stmt
       (For id typ (Array (TopLevelName (ArrayT sty bd) (src,name))) n body)) /\
-    frame_ret_ok_full_mods mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+    frame_ret_ok_full_mods F mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
       cx RetQ cenv ret_ty ==>
     stmt_frag_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
       cx lctx RetQ cenv
@@ -136,7 +136,7 @@ Proof
   `expr_type (TopLevelName (ArrayT sty bd) (src,name)) = ArrayT sty bd` by
     simp[expr_type_def] >>
   drule_then (fn guard =>
-    qpat_assum `!vs. _ ==> body_for_full_ok_mods _ _ _ _ _ _ _ /\ _`
+    qpat_assum `!vs. _ ==> body_for_full_ok_mods F _ _ _ _ _ _ _ /\ _`
       (assume_tac o REWRITE_RULE [guard]) >>
     rewrite_tac[guard]) for_storage_guard_agrees >>
   irule (PURE_REWRITE_RULE [IMP_CLAUSES]
@@ -161,11 +161,10 @@ Proof
   conj_tac >-
     (qexists_tac `exps` >>
      rpt gen_tac >> strip_tac >>
-     qpat_assum `!vs. _ ==> body_for_full_ok_mods _ _ _ _ _ _ _ /\ _`
+     qpat_assum `!vs. _ ==> body_for_full_ok_mods F _ _ _ _ _ _ _ /\ _`
        (qspecl_then [`vs`] mp_tac) >> simp[]) >>
   conj_tac >- (qexists_tac `tops` >> first_assum ACCEPT_TAC) >>
-  conj_tac >-
-    (qexistsl [`env`,`env'`,`ret_ty`,`sha`,`shadow_func`,`shb`] >>
-     rpt conj_tac >> first_assum ACCEPT_TAC) >>
-  first_assum ACCEPT_TAC
+  (rpt conj_tac >>> SELECT_LT (first_assum ACCEPT_TAC)) >>
+  qexistsl [`env`,`env'`,`ret_ty`,`sha`,`shadow_func`,`shb`] >>
+  rpt conj_tac >> first_assum ACCEPT_TAC
 QED

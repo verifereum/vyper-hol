@@ -325,7 +325,7 @@ QED
 
 Theorem for_captured_storage_head_widened_kept:
   !body.
-  0 < type_slot_size tyv /\ body_for_full_ok_mods c0.ce_modules exps cx tyv id body vs /\
+  0 < type_slot_size tyv /\ body_for_full_ok_mods F c0.ce_modules exps cx tyv id body vs /\
   id NOTIN FDOM env.var_types /\
   declare_local c0 id typ sd = (bc,st) /\ c0.ce_alloca_locals /\
   type_memory_bytes c0 typ < 2 ** 64 /\
@@ -490,13 +490,13 @@ Theorem for_captured_storage_head_widened_kept:
                  FLOOKUP z.vs_allocas aid = SOME b) /\
         bodyFullForArrayRound$nonslot_stage_at stage Gf tnf z /\
         eval_operand bop z = SOME slot /\ op_taint tnf bop = {} /\ a::rs = DROP k vs /\
-        body_stmts_full_ok_mods c0.ce_modules exps cx body /\
+        body_stmts_full_ok_mods F c0.ce_modules exps cx body /\
         gas_admissible (eval_stmts cx body) (stmt_res_ok (InLoop exit incr)) eb /\
         ctor_immutable_kept lo [] c0 cx s tn z tnf)
     (\H res ee gt r. F)
 Proof
   gen_tac >> DISCH_THEN (map_every assume_tac o CONJUNCTS) >>
-  rename1 `body_for_full_ok_mods c0.ce_modules exps cx tyv id loop_body vs` >>
+  rename1 `body_for_full_ok_mods F c0.ce_modules exps cx tyv id loop_body vs` >>
   mp_tac (Q.INST [`saCopy` |-> `sa`,`typ` |-> `sty`,`tyv` |-> `stv`]
     for_captured_storage_head_prefix) >>
   (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
@@ -529,13 +529,13 @@ Proof
   conj_tac >- (qexists `v` >> first_assum ACCEPT_TAC) >>
   qabbrev_tac `EB = \ee v. ee with scopes :=
     (FEMPTY |+ (id,<|assignable := F; type := tyv; value := v|>)) :: ee.scopes` >>
-  `body_stmts_full_ok_mods c0.ce_modules exps cx loop_body` by
+  `body_stmts_full_ok_mods F c0.ce_modules exps cx loop_body` by
     (reverse (Cases_on `k = 0`)
      >- (qpat_assum `k <> 0 ==> _` irule >> first_assum ACCEPT_TAC) >>
      `a::rs = vs` by
        (qpat_assum `a::rs = DROP k vs` mp_tac >>
         qpat_assum `k = 0` (fn th => simp[NoAsms,th])) >>
-     qpat_assum `body_for_full_ok_mods _ _ _ _ _ _ _`
+     qpat_assum `body_for_full_ok_mods F _ _ _ _ _ _ _`
        (MATCH_MP_TAC o REWRITE_RULE [bodyFullPredsModsTheory.body_for_full_ok_mods_def]) >>
      qpat_assum `a::rs = vs` (SUBST1_TAC o SYM) >>
      qexistsl [`ei`,`v`,`ei`] >> rewrite_tac [NOT_CONS_NIL, HD] >>

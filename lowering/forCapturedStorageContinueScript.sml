@@ -87,7 +87,7 @@ Theorem for_captured_storage_continue_rounds_cut_kept:
          IS_SOME (FLOOKUP env.bare_global_assignable key) ==>
          IS_SOME (FLOOKUP c.ce_module_vars key)) /\
   call_evaluation_safe cx (int_calls_stmt (For id typ (Array e) n loop_body)) /\
-  frame_ret_ok_full_mods mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx RetQ c ret_ty /\
+  frame_ret_ok_full_mods F mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx RetQ c ret_ty /\
   c.ce_alloca_locals /\ local_ptrs_reserved c sa /\
   ret_pc_ok c sa s0 /\ return_buf_frame d c sa s0 /\ return_buf_sep d c em u /\
   (!H. dead_lo_ok H (DF H) lo c cx) /\
@@ -116,7 +116,7 @@ Theorem for_captured_storage_continue_rounds_cut_kept:
                   (PlaceR (StoragePlace tr slot (ArrayTV stv bd))) (em with gas_obs := tail) =
                   (INL vs,em with gas_obs := tail)) /\
     check (compatible_bound (Dynamic n) (LENGTH vs)) "For too long" em = (INL (),em) ==>
-    body_for_full_ok_mods mods exps cx tyv id loop_body vs /\
+    body_for_full_ok_mods F mods exps cx tyv id loop_body vs /\
     gas_admissible (eval_for cx tyv id loop_body cur vs) (stmt_res_ok lctx) em) /\
   (!a rs ei s G tn bc bc1 env_b exit incr sb0 sb1 shadow_sb0 shadow_sb1
      idx p dst lvo len inst nb bop vs cur.
@@ -127,7 +127,7 @@ Theorem for_captured_storage_continue_rounds_cut_kept:
        EXISTS (occurs_abi_decode_target target o SND) mods) /\
     type_stmts (extend_local env id typ F) ret_ty loop_body = SOME env_b /\
     stmts_exprs_ok bc loop_body /\ call_evaluation_safe cx (int_calls_stmts loop_body) /\
-    frame_ret_ok_full_mods mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx RetQ bc ret_ty /\
+    frame_ret_ok_full_mods F mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx RetQ bc ret_ty /\
     stmts_env bc (InLoop exit incr) ret_ty loop_body sb0 = (bc1,sb1) /\
     stmts_env (gas_shadow_env T bc) (InLoop exit incr) ret_ty (MAP gas_shadow_stmt loop_body)
       shadow_sb0 = (gas_shadow_env T bc1,shadow_sb1) /\
@@ -472,11 +472,11 @@ Resume for_captured_storage_continue_rounds_cut_kept[source]:
   `cur = (if array_iter_rereads_length c bd (slot_loc tr) loop_body then
        SOME (PlaceR (StoragePlace tr slot (ArrayTV stv bd)),LENGTH vs)
      else NONE)` by simp[Abbr `cur`,Abbr `reread`] >>
-  `body_for_full_ok_mods mods exps cx tyv id loop_body vs /\
+  `body_for_full_ok_mods F mods exps cx tyv id loop_body vs /\
    gas_admissible (eval_for cx tyv id loop_body cur vs) (stmt_res_ok lctx) em` by
-    (qpat_assum `!vs cur. _ ==> body_for_full_ok_mods _ _ _ _ _ _ vs /\ _` irule >>
+    (qpat_assum `!vs cur. _ ==> body_for_full_ok_mods F _ _ _ _ _ _ vs /\ _` irule >>
      simp[return_def]) >>
-  `body_for_full_ok_mods c.ce_modules exps cx tyv id loop_body vs` by simp[] >>
+  `body_for_full_ok_mods F c.ce_modules exps cx tyv id loop_body vs` by simp[] >>
   suspend "rounds"
 QED
 
@@ -619,12 +619,12 @@ Resume for_captured_storage_continue_rounds_cut_kept[prepare_body]:
      qpat_assum `bc.ce_modules = c.ce_modules` (rewrite_tac o single) >>
      qpat_assum `!H. dead_lo_ok H (DF H) lo c cx`
        (qspec_then `H` (ACCEPT_TAC o REWRITE_RULE [dead_lo_ok_def]))) >>
-  `frame_ret_ok_full_mods mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx RetQ bc ret_ty` by suspend "ret_frame" >>
+  `frame_ret_ok_full_mods F mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx RetQ bc ret_ty` by suspend "ret_frame" >>
   suspend "source_body"
 QED
 
 Resume for_captured_storage_continue_rounds_cut_kept[ret_frame]:
-  qpat_assum `frame_ret_ok_full_mods mods _ _ _ c _`
+  qpat_assum `frame_ret_ok_full_mods F mods _ _ _ c _`
     (mk_asm "original_ret" o REWRITE_RULE [bodyFullPostsModsTheory.frame_ret_ok_full_mods_def]) >>
   rewrite_tac[bodyFullPostsModsTheory.frame_ret_ok_full_mods_def] >>
   rpt gen_tac >> strip_tac >> asm "original_ret" irule >>
@@ -1274,7 +1274,7 @@ Theorem for_captured_storage_continue_rounds_cut:
          IS_SOME (FLOOKUP env.bare_global_assignable key) ==>
          IS_SOME (FLOOKUP c.ce_module_vars key)) /\
   call_evaluation_safe cx (int_calls_stmt (For id typ (Array e) n loop_body)) /\
-  frame_ret_ok_full_mods mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx RetQ c ret_ty /\
+  frame_ret_ok_full_mods F mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx RetQ c ret_ty /\
   c.ce_alloca_locals /\ local_ptrs_reserved c sa /\
   ret_pc_ok c sa s0 /\ return_buf_frame d c sa s0 /\ return_buf_sep d c em u /\
   (!H. dead_lo_ok H (DF H) lo c cx) /\
@@ -1303,7 +1303,7 @@ Theorem for_captured_storage_continue_rounds_cut:
                   (PlaceR (StoragePlace tr slot (ArrayTV stv bd))) (em with gas_obs := tail) =
                   (INL vs,em with gas_obs := tail)) /\
     check (compatible_bound (Dynamic n) (LENGTH vs)) "For too long" em = (INL (),em) ==>
-    body_for_full_ok_mods mods exps cx tyv id loop_body vs /\
+    body_for_full_ok_mods F mods exps cx tyv id loop_body vs /\
     gas_admissible (eval_for cx tyv id loop_body cur vs) (stmt_res_ok lctx) em) /\
   (!a rs ei s G tn bc bc1 env_b exit incr sb0 sb1 shadow_sb0 shadow_sb1
      idx p dst lvo len inst nb bop vs cur.
@@ -1314,7 +1314,7 @@ Theorem for_captured_storage_continue_rounds_cut:
        EXISTS (occurs_abi_decode_target target o SND) mods) /\
     type_stmts (extend_local env id typ F) ret_ty loop_body = SOME env_b /\
     stmts_exprs_ok bc loop_body /\ call_evaluation_safe cx (int_calls_stmts loop_body) /\
-    frame_ret_ok_full_mods mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx RetQ bc ret_ty /\
+    frame_ret_ok_full_mods F mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx RetQ bc ret_ty /\
     stmts_env bc (InLoop exit incr) ret_ty loop_body sb0 = (bc1,sb1) /\
     stmts_env (gas_shadow_env T bc) (InLoop exit incr) ret_ty (MAP gas_shadow_stmt loop_body)
       shadow_sb0 = (gas_shadow_env T bc1,shadow_sb1) /\
@@ -1520,7 +1520,7 @@ Proof
      simp[body_inv_split_def, module_body_inv_def, alistTheory.ALOOKUP_def,
           cenv_module_pins_split_def, SF CONJ_ss]) >>
   `!ce. body_inv tops ctx ce cx ==>
-    (frame_ret_ok_full_mods [(NONE,tops)] (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+    (frame_ret_ok_full_mods F [(NONE,tops)] (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
        cx RetQ ce ret_ty <=>
      frame_ret_ok_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx RetQ ce ret_ty)` by
     (gen_tac >> disch_tac >> irule bodyFullPostsModsTheory.frame_ret_ok_full_mods_singleton >>
@@ -1601,7 +1601,7 @@ Theorem for_captured_storage_continue_full_mods_kept:
          IS_SOME (FLOOKUP env.bare_global_assignable key) ==>
          IS_SOME (FLOOKUP c.ce_module_vars key)) /\
   call_evaluation_safe cx (int_calls_stmt (For id typ (Array e) n loop_body)) /\
-  frame_ret_ok_full_mods mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx RetQ c ret_ty /\
+  frame_ret_ok_full_mods F mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx RetQ c ret_ty /\
   c.ce_alloca_locals /\ local_ptrs_reserved c sa /\
   ret_pc_ok c sa s0 /\ return_buf_frame d c sa s0 /\ return_buf_sep d c em u /\
   (!H. dead_lo_ok H (DF H) lo c cx) /\
@@ -1630,7 +1630,7 @@ Theorem for_captured_storage_continue_full_mods_kept:
                   (PlaceR (StoragePlace tr slot (ArrayTV stv bd))) (em with gas_obs := tail) =
                   (INL vs,em with gas_obs := tail)) /\
     check (compatible_bound (Dynamic n) (LENGTH vs)) "For too long" em = (INL (),em) ==>
-    body_for_full_ok_mods mods exps cx tyv id loop_body vs /\
+    body_for_full_ok_mods F mods exps cx tyv id loop_body vs /\
     gas_admissible (eval_for cx tyv id loop_body cur vs) (stmt_res_ok lctx) em) ==>
   gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
     mods cx st0
@@ -1760,7 +1760,7 @@ Theorem for_captured_storage_continue_full_mods:
          IS_SOME (FLOOKUP env.bare_global_assignable key) ==>
          IS_SOME (FLOOKUP c.ce_module_vars key)) /\
   call_evaluation_safe cx (int_calls_stmt (For id typ (Array e) n loop_body)) /\
-  frame_ret_ok_full_mods mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx RetQ c ret_ty /\
+  frame_ret_ok_full_mods F mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx RetQ c ret_ty /\
   c.ce_alloca_locals /\ local_ptrs_reserved c sa /\
   ret_pc_ok c sa s0 /\ return_buf_frame d c sa s0 /\ return_buf_sep d c em u /\
   (!H. dead_lo_ok H (DF H) lo c cx) /\
@@ -1789,7 +1789,7 @@ Theorem for_captured_storage_continue_full_mods:
                   (PlaceR (StoragePlace tr slot (ArrayTV stv bd))) (em with gas_obs := tail) =
                   (INL vs,em with gas_obs := tail)) /\
     check (compatible_bound (Dynamic n) (LENGTH vs)) "For too long" em = (INL (),em) ==>
-    body_for_full_ok_mods mods exps cx tyv id loop_body vs /\
+    body_for_full_ok_mods F mods exps cx tyv id loop_body vs /\
     gas_admissible (eval_for cx tyv id loop_body cur vs) (stmt_res_ok lctx) em) ==>
   gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
     mods cx st0

@@ -250,7 +250,8 @@ Resume for_captured_storage_initial_full_kept[alloca]:
   `(ctx_has_dalloca ctx ==> allocas_below_fmp sl)` by
     (qpat_assum `stmt_state_rel H0 _ _ _ _ _ sl`
       (ACCEPT_TAC o MATCH_MP stmt_state_rel_allocas_below_fmp)) >>
-  drule_all (INST_TYPE [beta |-> alpha] alloc_buffer_origin_ptr_path_exact) >>
+  drule_all (INST_TYPE [beta |-> alpha] (REWRITE_RULE []
+      (Q.INST [`retaint` |-> `F`] alloc_buffer_origin_ptr_path_exact))) >>
   disch_then (qspecl_then [`tnL`,`explicit`,`PG`,`GL`]
     (qx_choosel_then [`q`,`dst`,`a`,`Ga`,`ta`] strip_assume_tac)) >>
   suspend "stage"
