@@ -3273,6 +3273,33 @@ Proof
   first_assum (MATCH_ACCEPT_TAC o PURE_REWRITE_RULE [CONJ_ASSOC] o SPEC_ALL)
 QED
 
+Triviality write_step_materialize_all_internal_params:
+  ALL_DISTINCT (state_insts last) /\ ^unique_nonassign_definitions func /\
+  (!name off sz. FLOOKUP ce.ce_vars name = SOME (MemLoc off sz) ==> MEM name (MAP FST params)) ==>
+  ^(inst [alpha |-> ``:compile_env``] write_step) last
+    (^materialized_pre P first last func ce reserved params)
+    (materialize_internal_params ce params)
+    (\out. ^write_base_invariant P first last func out reserved)
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
+  disch_then (funpow 2 (CONJUNCTS_THEN2 ASSUME_TAC) ASSUME_TAC) >>
+  mp_tac (full_beta (Q.SPECL [`params`, `ce`]
+    (UNDISCH write_step_materialize_internal_params))) >>
+  disch_then (CONJUNCTS_THEN2 ASSUME_TAC ASSUME_TAC) >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  rpt gen_tac >> disch_then (funpow 2 (CONJUNCTS_THEN2 ASSUME_TAC) ASSUME_TAC) >>
+  `^materialized_env v = v` by
+    (match_mp_tac materialized_env_complete >>
+     irule materialize_internal_params_removes_memlocs >>
+     qexistsl_tac [`ce`, `next`, `params`, `st`] >> simp[]) >>
+  qpat_assum `!issued st out next. _ ==> _`
+    (qspecl_then [`issued`, `st`, `v`, `next`] mp_tac) >>
+  impl_tac >- (conj_tac >- first_assum ACCEPT_TAC >> conj_tac >> first_assum ACCEPT_TAC) >>
+  rule_assum_tac full_beta >>
+  qpat_x_assum `(v with ce_vars := _) = v` (fn th => PURE_REWRITE_TAC [th]) >>
+  simp[]
+QED
+
 Triviality drop_instruction_prefix:
   DROP (LENGTH xs + LENGTH ys) (xs ++ (ys ++ zs)) = zs
 Proof
