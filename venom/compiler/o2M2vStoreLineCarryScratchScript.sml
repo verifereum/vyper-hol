@@ -19,6 +19,76 @@ Ancestors
   algebraicOptSsaProofs algebraicOptCmpProvenanceProofs
   algebraicOptOffsetProofs algebraicOptChainProofs assignElimPassProofs
 
+(* ===== Common store-line transport ===== *)
+
+(* Recover the input guard and lift the particular output read prefix. The
+   writer callback applies to the witness obtained on that lifted prefix. *)
+Theorem m2v_store_line_transport[local]:
+  m2v_store_line k f /\
+  (!a ao.
+     MEM a (fn_insts g) /\ a.inst_opcode = ALLOCA /\
+     a.inst_outputs = [ao] /\ a.inst_operands = [Lit (32w : bytes32)] /\
+     (?st v x. MEM st (fn_insts g) /\ st.inst_opcode = MSTORE /\
+               st.inst_operands = [Var v; x] /\ m2v_addr_member l g ao v) ==>
+     (MEM a (fn_insts f) /\ a.inst_opcode = ALLOCA /\
+      a.inst_outputs = [ao] /\ a.inst_operands = [Lit (32w : bytes32)] /\
+      (?st v x. MEM st (fn_insts f) /\ st.inst_opcode = MSTORE /\
+                st.inst_operands = [Var v; x] /\ m2v_addr_member k f ao v)) /\
+     (!bb j v rest path.
+        MEM bb g.fn_blocks /\ j < LENGTH bb.bb_instructions /\
+        ((EL j bb.bb_instructions).inst_opcode = MLOAD \/
+         (EL j bb.bb_instructions).inst_opcode = RETURN) /\
+        (EL j bb.bb_instructions).inst_operands = Var v :: rest /\
+        m2v_addr_member l g ao v /\ is_fn_path g path /\ path <> [] /\
+        (?entry. fn_entry_label g = SOME entry /\ HD path = entry) /\
+        LAST path = bb.bb_label /\
+        (?p. fn_path_inst_before g path j p a) ==>
+        ?bb0 j0 v0 rest0 path0.
+          (MEM bb0 f.fn_blocks /\ j0 < LENGTH bb0.bb_instructions /\
+           ((EL j0 bb0.bb_instructions).inst_opcode = MLOAD \/
+            (EL j0 bb0.bb_instructions).inst_opcode = RETURN) /\
+           (EL j0 bb0.bb_instructions).inst_operands = Var v0 :: rest0 /\
+           m2v_addr_member k f ao v0 /\ is_fn_path f path0 /\ path0 <> [] /\
+           (?entry. fn_entry_label f = SOME entry /\ HD path0 = entry) /\
+           LAST path0 = bb0.bb_label /\
+           (?p. fn_path_inst_before f path0 j0 p a)) /\
+          (!q0 wi0 ops0 w0.
+             fn_path_inst_before f path0 j0 q0 wi0 /\
+             mem_write_ops wi0 = SOME ops0 /\ ops0.iao_ofst = Var w0 /\
+             m2v_write_member k f ao w0 ==>
+             ?q wi ops w.
+               fn_path_inst_before g path j q wi /\
+               mem_write_ops wi = SOME ops /\ ops.iao_ofst = Var w /\
+               m2v_write_member l g ao w))) ==>
+  m2v_store_line l g
+Proof
+  pure_rewrite_tac[m2v_store_line_def] >>
+  disch_then (CONJUNCTS_THEN2 (mk_asm "old_line") (mk_asm "pullback")) >>
+  map_every qx_gen_tac [`a`, `ao`] >> disch_tac >>
+  asm_x "pullback" (qspecl_then [`a`, `ao`] mp_tac) >>
+  (impl_tac >- first_assum ACCEPT_TAC) >>
+  disch_then (CONJUNCTS_THEN2 (mk_asm "guard") (mk_asm "prefix")) >>
+  asm_x "old_line" (qspecl_then [`a`, `ao`] mp_tac) >>
+  (impl_tac >- asm_x "guard" ACCEPT_TAC) >>
+  disch_then (mk_asm "old_read") >>
+  map_every qx_gen_tac [`bb`, `j`, `v`, `rest`, `path`] >> disch_tac >>
+  asm_x "prefix" (qspecl_then [`bb`, `j`, `v`, `rest`, `path`] mp_tac) >>
+  (impl_tac >- first_assum ACCEPT_TAC) >>
+  disch_then (REPEAT_TCL CHOOSE_THEN
+    (CONJUNCTS_THEN2 (mk_asm "read") (mk_asm "write"))) >>
+  asm_x "read" (fn rd => asm_x "old_read" (mp_tac o C MATCH_MP rd)) >>
+  disch_then (REPEAT_TCL CHOOSE_THEN
+    (fn wr => asm_x "write" (ACCEPT_TAC o C MATCH_MP wr)))
+QED
+
+Theorem m2v_write_offset_operand[local]:
+  mem_write_ops i = SOME ops ==> MEM ops.iao_ofst i.inst_operands
+Proof
+  strip_tac >>
+  mp_tac (Q.INST [`inst` |-> `i`, `inst'` |-> `i`, `f` |-> `I`]
+    mssa_write_offset_map) >> simp[optionTheory.OPTREL_def]
+QED
+
 (* Hypotheses as simplify_cfg_o2_first_step's, plus the line at row 0. *)
 Theorem m2v_store_line_simplify_cfg_carry:
   !fn.
