@@ -5918,3 +5918,74 @@ Proof
   conj_tac >- (match_mp_tac (full_beta write_step_store_or_copy) >> simp[]) >>
   MATCH_ACCEPT_TAC (GEN_ALL (full_beta usable_write_operand_mono))
 QED
+
+Triviality write_step_abi_bytes:
+  ALL_DISTINCT (state_insts last) /\ ^unique_nonassign_definitions func ==>
+  ^(inst [alpha |-> ``:operand``] write_step) last
+    (^write_at P first last func ce reserved dst)
+    (compile_abi_encode_to_buf dst src (AbiBytestring max_len))
+    (\v. ^write_at P first last func ce reserved dst)
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> strip_tac >>
+  PURE_ONCE_REWRITE_TAC [abiEncoderTheory.compile_abi_encode_child_def] >>
+  PURE_REWRITE_TAC [comp_ignore_bind_def] >> BETA_TAC >>
+  (ho_match_mp_tac (full_beta write_step_nonwriting_bind) >> conj_tac)
+  >- simp[no_write_emit_rule `MLOAD`] >>
+  qx_gen_tac `len_op` >> write_no_write_bind_tac >>
+  write_bind_tac ``:operand`` `\off issued st.
+    ^write_base_invariant P first last func ce reserved issued st /\
+    (^write_scalar P func issued off /\ ^usable_write_operand P func issued dst)` >>
+  conj_tac
+  >- (ho_match_mp_tac (full_beta (Q.INST [
+      `provides` |-> `\off issued. ^write_scalar P func issued off`,
+      `frame` |-> `\issued. ^usable_write_operand P func issued dst`]
+      (INST_TYPE [alpha |-> ``:operand``] write_step_keep_precondition))) >>
+     conj_tac
+     >- (ho_match_mp_tac (full_beta (Q.INST [
+          `pre'` |-> `^write_base_invariant P first last func ce reserved`,
+          `post'` |-> `\off issued st. ^write_base_invariant P first last func ce reserved issued st /\
+                                      ^write_scalar P func issued off`]
+          (INST_TYPE [alpha |-> ``:operand``] write_step_consequence))) >>
+         conj_tac >- SIMP_TAC bool_ss [] >> conj_tac >| [ALL_TAC, SIMP_TAC bool_ss []] >>
+         match_mp_tac (full_beta write_step_scalar) >>
+         simp[mk_inst_def, mem_write_ops_def, is_pointer_preserving_op_def]) >>
+     conj_tac >- SIMP_TAC bool_ss [] >>
+     MATCH_ACCEPT_TAC (GEN_ALL (full_beta usable_write_operand_mono))) >>
+  qx_gen_tac `off` >>
+  qabbrev_tac `pad = (do addr <- emit_op ADD [dst; off]; emit_void MSTORE [addr; Lit 0w] od)` >>
+  qabbrev_tac `tail =
+    do copy_len <- emit_op ADD [Lit 32w; len_op];
+       emit_void MCOPY [dst; src; copy_len];
+       mask <- emit_op NOT [Lit 31w];
+       ceil_arg2 <- emit_op ADD [len_op; Lit 31w];
+       rounded_len <- emit_op AND [ceil_arg2; mask];
+       emit_op ADD [rounded_len; Lit 32w]
+    od` >>
+  mp_tac (full_beta (Q.INST [
+    `pre` |-> `\issued st. ^write_base_invariant P first last func ce reserved issued st /\
+                           (^write_scalar P func issued off /\ ^usable_write_operand P func issued dst)`,
+    `midpost` |-> `^write_at P first last func ce reserved dst`,
+    `m` |-> `pad`, `tail` |-> `tail`,
+    `final` |-> `\u. ^write_at P first last func ce reserved dst`]
+    (INST_TYPE [alpha |-> ``:unit``, beta |-> ``:operand``] write_step_ignore_bind))) >>
+  impl_tac
+  >- (conj_tac
+      >- (qunabbrev_tac `pad` >>
+         ho_match_mp_tac (full_beta (Q.INST [
+           `pre'` |-> `\issued st. ^write_at P first last func ce reserved dst issued st /\
+                                  ^write_scalar P func issued off`,
+           `post'` |-> `\u. ^write_at P first last func ce reserved dst`]
+           (INST_TYPE [alpha |-> ``:unit``] write_step_consequence))) >>
+         conj_tac >- SIMP_TAC bool_ss [AC CONJ_ASSOC CONJ_COMM] >>
+         conj_tac >| [ALL_TAC, SIMP_TAC bool_ss []] >>
+         match_mp_tac (full_beta write_step_store_dynamic_offset) >> simp[]) >>
+      qunabbrev_tac `tail` >> PURE_REWRITE_TAC [comp_ignore_bind_def] >> BETA_TAC >>
+      write_no_write_bind_tac >>
+      write_bind_tac ``:unit`` `\u. ^write_at P first last func ce reserved dst` >>
+      conj_tac >- (match_mp_tac (full_beta write_step_store_or_copy) >> simp[]) >>
+      gen_tac >> ntac 3 write_no_write_bind_tac >>
+      ho_match_mp_tac (full_beta write_step_nonwriting) >> prove_nonwrite_tac) >>
+  qunabbrev_tac `pad` >> qunabbrev_tac `tail` >>
+  PURE_REWRITE_TAC [comp_ignore_bind_def, comp_bind_assoc] >> BETA_TAC >>
+  disch_then ACCEPT_TAC
+QED
