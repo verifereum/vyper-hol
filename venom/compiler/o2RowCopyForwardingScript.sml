@@ -415,22 +415,47 @@ Proof
   Cases_on `t` >> gvs[]
 QED
 
+Overload copy_row_unique_dalloca[local] = ``
+  \live v. ?d. MEM d (fn_insts live) /\ d.inst_opcode = DALLOCA /\
+               MEM v d.inst_outputs /\
+               (!i. MEM i (fn_insts live) /\ MEM v i.inst_outputs ==> i = d)``
+
 Triviality copy_row_alias_excludes_dalloca:
-  ssa_form live /\
+  copy_row_unique_dalloca live v /\
   dfg_get_def (dfg_build_function live) root = SOME allocation /\
   icf_is_alloca allocation /\
-  icf_collect_aliases md (dfg_build_function live) root = SOME aliases /\
-  v IN aliases ==>
-  ~(?i. MEM i (fn_insts live) /\ i.inst_opcode = DALLOCA /\ MEM v i.inst_outputs)
+  icf_collect_aliases md (dfg_build_function live) root = SOME aliases ==>
+  v NOTIN aliases
 Proof
   strip_tac >> CCONTR_TAC >> fs[] >>
   drule icf_collect_aliases_ircf_alias >> strip_tac >> gvs[] >>
   qpat_x_assum `ircf_alias _ _ _` (mp_tac o ONCE_REWRITE_RULE [ircf_alias_cases]) >>
   strip_tac
   >- (drule dfg_build_function_correct >> strip_tac >>
-      `i = allocation` by metis_tac[ssa_unique_output] >>
-      gvs[icf_is_alloca_def]) >>
-  `i = inst` by metis_tac[ssa_unique_output, MEM] >> gvs[]
+      `d = allocation` by metis_tac[] >>
+      qpat_x_assum `d = allocation` SUBST_ALL_TAC >>
+      fs[icf_is_alloca_def]) >>
+  `d = inst` by metis_tac[MEM] >>
+  qpat_x_assum `d = inst` SUBST_ALL_TAC >> fs[]
+QED
+
+Theorem ircf_try_forward_setfmp_single_writer:
+  ircf_try_forward ctx bb k = SOME xs /\
+  ctx.icf_dfg = dfg_build_function live /\
+  n < LENGTH bb.bb_instructions /\
+  (EL n bb.bb_instructions).inst_opcode = SETFMP /\
+  (EL n bb.bb_instructions).inst_operands = [Var v] /\
+  copy_row_unique_dalloca live v ==>
+  EL n xs = EL n bb.bb_instructions
+Proof
+  strip_tac >>
+  drule_then strip_assume_tac ircf_try_forward_prefix_and_copy >>
+  drule_then strip_assume_tac ircf_try_forward_checks >>
+  drule_then strip_assume_tac ircf_try_forward_update >>
+  gvs[] >>
+  `n <> k` by (strip_tac >> gvs[]) >>
+  `v NOTIN dst_aliases` by metis_tac[copy_row_alias_excludes_dalloca] >>
+  simp[EL_MAPi] >> IF_CASES_TAC >> fs[instruction_component_equality]
 QED
 
 Triviality ircf_copy_row_successors:
@@ -704,8 +729,9 @@ Proof
   `carry ==> !v. protected v ==> v NOTIN dst_aliases` by
     (rpt strip_tac >> fs[] >>
      qpat_x_assum `!v. protected v ==> _` drule >> strip_tac >>
-     drule_all_then mp_tac copy_row_alias_excludes_dalloca >> simp[] >>
-     metis_tac[]) >>
+     `copy_row_unique_dalloca live v` by
+       (qexists_tac `i` >> simp[] >> metis_tac[ssa_unique_output]) >>
+     metis_tac[copy_row_alias_excludes_dalloca]) >>
   `carry ==> ~retpc_var origin src_root /\ MEM src_root (fn_ir_vars origin) /\
         !v. v IN dst_aliases ==> ~retpc_var origin v` by
     (strip_tac >> fs[] >>
@@ -1458,11 +1484,10 @@ Proof
 QED
 
 Triviality copy_row_pre_ssa_init:
-  o1_fn_shape_at ShapeO2 input_ctx f /\ extra f (icf_build_ctx meta fns rma f) ==>
+  wf_function f /\ copy_row_shape_live f /\ extra f (icf_build_ctx meta fns rma f) ==>
   copy_row_live f T F (K F) extra f (icf_build_ctx meta fns rma f)
 Proof
-  strip_tac >> drule_then assume_tac copy_row_shape_init >>
-  fs[icf_build_ctx_def, o1_fn_shape_at_def, wf_function_def]
+  simp[icf_build_ctx_def, wf_function_def]
 QED
 
 Overload copy_row_pre_ssa_result[local] = ``
@@ -1481,7 +1506,7 @@ Overload copy_row_pre_ssa_result[local] = ``
 Triviality copy_row_pre_ssa_result_intro:
   copy_row_fn_edit f T F (K F) f g /\
   (?ctx. copy_row_live f T F (K F) extra g ctx) ==>
-  copy_row_pre_ssa_result f g extra
+  copy_row_pre_ssa_result f g extra /\ copy_row_shape_live g
 Proof
   BETA_TAC >> strip_tac >>
   `MAP (\i. i.inst_outputs) (fn_insts g) = MAP (\i. i.inst_outputs) (fn_insts f)` by
@@ -1498,11 +1523,12 @@ Proof
   first_assum ACCEPT_TAC
 QED
 
-Theorem ircf_transform_shape_with:
-  o1_fn_shape_at ShapeO2 input_ctx f /\
+Theorem ircf_transform_inst_shape_with:
+  wf_function f /\ copy_row_shape_live f /\
   extra f (icf_build_ctx meta fns rma f) /\
   copy_row_extra_ok extra ircf_copy_row_edit ==>
-  copy_row_pre_ssa_result f (ircf_transform_function meta fns rma f) extra
+  copy_row_pre_ssa_result f (ircf_transform_function meta fns rma f) extra /\
+  copy_row_shape_live (ircf_transform_function meta fns rma f)
 Proof
   BETA_TAC >> strip_tac >>
   drule_all_then (strip_assume_tac o SIMP_RULE bool_ss []) copy_row_pre_ssa_init >>
@@ -1515,11 +1541,12 @@ Proof
   simp[]
 QED
 
-Theorem ricf_transform_shape_with:
-  o1_fn_shape_at ShapeO2 input_ctx f /\
+Theorem ricf_transform_inst_shape_with:
+  wf_function f /\ copy_row_shape_live f /\
   extra f (icf_build_ctx meta fns rma f) /\
   copy_row_extra_ok extra (ricf_copy_row_edit rule) ==>
-  copy_row_pre_ssa_result f (ricf_transform_function rule meta fns rma f) extra
+  copy_row_pre_ssa_result f (ricf_transform_function rule meta fns rma f) extra /\
+  copy_row_shape_live (ricf_transform_function rule meta fns rma f)
 Proof
   BETA_TAC >> strip_tac >>
   drule_all_then (strip_assume_tac o SIMP_RULE bool_ss []) copy_row_pre_ssa_init >>
@@ -1530,6 +1557,32 @@ Proof
   disch_then (mp_tac o MATCH_MP (BETA_RULE copy_row_pre_ssa_result_intro) o
      (fn th => CONJ (CONJUNCT1 th) (CONJUNCT2 (CONJUNCT2 th))) o BETA_RULE) >>
   simp[]
+QED
+
+Theorem ircf_transform_shape_with:
+  o1_fn_shape_at ShapeO2 input_ctx f /\
+  extra f (icf_build_ctx meta fns rma f) /\
+  copy_row_extra_ok extra ircf_copy_row_edit ==>
+  copy_row_pre_ssa_result f (ircf_transform_function meta fns rma f) extra
+Proof
+  BETA_TAC >> strip_tac >>
+  drule_then assume_tac copy_row_shape_init >>
+  mp_tac (SPEC_ALL ircf_transform_inst_shape_with) >>
+  BETA_TAC >> RULE_ASSUM_TAC BETA_RULE >>
+  fs[o1_fn_shape_at_def] >> metis_tac[]
+QED
+
+Theorem ricf_transform_shape_with:
+  o1_fn_shape_at ShapeO2 input_ctx f /\
+  extra f (icf_build_ctx meta fns rma f) /\
+  copy_row_extra_ok extra (ricf_copy_row_edit rule) ==>
+  copy_row_pre_ssa_result f (ricf_transform_function rule meta fns rma f) extra
+Proof
+  BETA_TAC >> strip_tac >>
+  drule_then assume_tac copy_row_shape_init >>
+  mp_tac (SPEC_ALL ricf_transform_inst_shape_with) >>
+  BETA_TAC >> RULE_ASSUM_TAC BETA_RULE >>
+  fs[o1_fn_shape_at_def] >> metis_tac[]
 QED
 
 Overload copy_row_phi_result[local] = ``
