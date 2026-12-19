@@ -2598,6 +2598,67 @@ Proof
    fs[well_formed_type_def, vyperValueTheory.evaluate_type_def, is_word_type_def])
 QED
 
+val full_beta = CONV_RULE (TOP_DEPTH_CONV BETA_CONV);
+
+val pending_pointer_producers = ``\func vars.
+  {i | MEM i (fn_insts func) /\ ~ (set i.inst_outputs SUBSET set vars)}``;
+
+Triviality pending_pointer_producers_decrease:
+  pointer_use_step_step func vars = SOME next ==>
+  CARD (^pending_pointer_producers func next) < CARD (^pending_pointer_producers func vars)
+Proof
+  strip_tac >>
+  `set vars SUBSET set next /\ set (pointer_use_step func vars) SUBSET set next /\
+   (?v. MEM v (pointer_use_step func vars) /\ ~MEM v vars)` by
+    (qpat_x_assum `pointer_use_step_step _ _ = _` mp_tac >>
+     simp[pointer_use_step_step_def, AllCaseEqs(), SUBSET_DEF, MEM_FILTER,
+          FILTER_EQ_NIL, EVERY_MEM] >> strip_tac >>
+     qpat_x_assum `_ = next` (SUBST1_TAC o SYM) >> simp[MEM_FILTER]) >>
+  pop_assum strip_assume_tac >>
+  `?i. MEM i (fn_insts func) /\
+       ~ (set i.inst_outputs SUBSET set vars) /\ set i.inst_outputs SUBSET set next` by
+    (qpat_x_assum `MEM v (pointer_use_step func vars)` mp_tac >>
+     PURE_REWRITE_TAC [pointerClosureTheory.pointer_use_step_membership] >> strip_tac >>
+     qexists_tac `inst` >>
+     conj_tac >- metis_tac[allocaRemapSSATheory.mem_fn_insts_intro] >>
+     simp[SUBSET_DEF] >> conj_tac >- metis_tac[] >>
+     rpt strip_tac >>
+     `MEM x (pointer_use_step func vars)` by
+       (simp[pointerClosureTheory.pointer_use_step_membership] >> metis_tac[]) >>
+     fs[SUBSET_DEF]) >>
+  pop_assum strip_assume_tac >> BETA_TAC >> irule CARD_PSUBSET >> conj_tac
+  >- (irule SUBSET_FINITE >> qexists_tac `set (fn_insts func)` >> simp[SUBSET_DEF]) >>
+  fs[PSUBSET_DEF, SUBSET_DEF, EXTENSION] >> metis_tac[]
+QED
+
+Triviality pointer_use_fuel_reaches_closure:
+  !fuel vars. CARD (^pending_pointer_producers func vars) <= fuel ==>
+    pointer_use_step_step func (pointer_use_vars_fuel fuel func vars) = NONE
+Proof
+  BETA_TAC >> Induct
+  >- (simp[pointer_use_vars_fuel_def] >> strip_tac >>
+      Cases_on `pointer_use_step_step func vars` >> simp[] >>
+      drule (full_beta pending_pointer_producers_decrease) >> simp[]) >>
+  gen_tac >> strip_tac >>
+  Cases_on `pointer_use_step_step func vars` >> simp[pointer_use_vars_fuel_def] >>
+  drule (full_beta pending_pointer_producers_decrease) >> strip_tac >>
+  first_x_assum irule >> decide_tac
+QED
+
+Triviality pv_closure_resolves:
+  ?closure. pv_closure func vars = SOME closure /\
+    set closure = pointer_derived_vars func (set vars)
+Proof
+  `CARD (^pending_pointer_producers func vars) <= LENGTH (fn_insts func)` by
+    (BETA_TAC >> irule arithmeticTheory.LESS_EQ_TRANS >> qexists_tac `CARD (set (fn_insts func))` >>
+     simp[CARD_LIST_TO_SET] >> irule CARD_SUBSET >> simp[SUBSET_DEF]) >>
+  `pointer_use_step_step func (pointer_use_vars_fuel (LENGTH (fn_insts func) + 1) func vars) = NONE` by
+    (irule (full_beta pointer_use_fuel_reaches_closure) >> rule_assum_tac full_beta >> decide_tac) >>
+  qexists_tac `pointer_use_vars_fuel (LENGTH (fn_insts func) + 1) func vars` >>
+  conj_tac >- simp[pv_closure_def] >> ONCE_REWRITE_TAC [EQ_SYM_EQ] >>
+  irule pv_closure_set >> simp[pv_closure_def]
+QED
+
 Triviality typed_internal_call_occurrence:
   (!env e. well_typed_expr env e /\
      supported_expr_exists ($= (Call ty (IntCall ann callee) args dflt)) e ==>
