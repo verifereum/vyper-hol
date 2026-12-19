@@ -105,19 +105,6 @@ Definition pullback_or_stopped_def:
       frame_reachable_while Q vs C stk PG G tn fn i s /\ alloc_bound_ok s t
 End
 
-Definition stop_transfer_prefix_def:
-  stop_transfer_prefix Q vs C paired deleted B <=>
-    !stk PG G tn fn i s stk' PG' G' tn' fn' j t bb k.
-      frame_reachable_while Q vs C stk PG G tn fn i s /\
-      decode_stop G tn fn s /\ active_inst fn' j t /\
-      lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
-      s.vs_inst_idx <= k /\ k < LENGTH bb.bb_instructions /\
-      paired (EL k bb.bb_instructions) j /\
-      (!p. s.vs_inst_idx <= p /\ p < k ==> deleted fn (EL p bb.bb_instructions)) /\
-      B stk PG G tn fn i s stk' PG' G' tn' fn' j t ==>
-      decode_stop G' tn' fn' t
-End
-
 Theorem frame_pullback_rel:
   pullback_cases Q' vs' C' R ==>
   !stk' PG' G' tn' fn' j t.
