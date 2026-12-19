@@ -12470,3 +12470,88 @@ Proof
     wf_invoke_targets_check_def, forced_alloc_inputs_check_def, ctx_inst_ids_distinct_def,
     unit_alloca_budget_def]
 QED
+
+val constructor_body_suffix = ``\registered nr key tr view ctor_stmts runtime_sz imm_sz imm_alloca.
+  do (if nr then compile_nonreentrant_lock key tr view else return ());
+     exit_lbl <- fresh_label "ctor_exit";
+     compile_stmts (registered with ce_ctor_exit_label := SOME exit_lbl) NoLoop NoneT ctor_stmts;
+     cs <- comp_get;
+     (if block_is_terminated cs then return () else emit_inst JMP [Label exit_lbl] []);
+     new_block exit_lbl;
+     (if nr then compile_nonreentrant_unlock key tr view else return ());
+     compile_constructor_epilogue runtime_sz imm_sz imm_alloca
+  od``;
+
+Triviality write_step_constructor_body_suffix:
+  ALL_DISTINCT (state_insts last) /\ ^unique_nonassign_definitions func /\
+  fn_ptr_ok P func /\ ce.ce_alloca_locals ==>
+  ^(inst [alpha |-> ``:unit``] write_base_step) P first last func ce reserved
+    (^constructor_body_suffix ce nr key tr view ctor_stmts runtime_sz imm_sz imm_alloca)
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
+  disch_then (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC) >>
+  PURE_REWRITE_TAC [comp_ignore_bind_def] >>
+  write_base_bind_tac ``:unit`` >> conj_tac
+  >- (match_mp_tac (full_beta write_base_nonwriting) >> MATCH_ACCEPT_TAC (full_beta no_write_nonreentrant_entry)) >>
+  gen_tac >> BETA_TAC >>
+  write_bind_tac ``:string`` `\lbl. ^write_base_invariant P first last func ce reserved` >> conj_tac
+  >- (match_mp_tac (full_beta write_base_nonwriting) >> prove_nonwrite_tac) >>
+  qx_gen_tac `exit_lbl` >> BETA_TAC >>
+  write_base_bind_tac ``:unit`` >> conj_tac
+  >- (ho_match_mp_tac (full_beta (Q.INST [
+       `pre'` |-> `^write_base_invariant P first last func (ce with ce_ctor_exit_label := SOME exit_lbl) reserved`,
+       `post'` |-> `\u. ^write_base_invariant P first last func (ce with ce_ctor_exit_label := SOME exit_lbl) reserved`]
+       (INST_TYPE [alpha |-> ``:unit``] write_step_consequence))) >>
+      conj_tac >- SIMP_TAC (srw_ss()) [] >>
+      conj_tac
+      >- (match_mp_tac (full_beta write_step_compile_stmts) >>
+          ntac 3 (conj_tac >- first_assum ACCEPT_TAC) >> simp[]) >>
+      SIMP_TAC (srw_ss()) []) >>
+  gen_tac >> BETA_TAC >>
+  write_bind_tac ``:compile_state`` `\state. ^write_base_invariant P first last func ce reserved` >> conj_tac
+  >- (match_mp_tac (full_beta write_base_nonwriting) >> MATCH_ACCEPT_TAC (full_beta no_write_get)) >>
+  gen_tac >> BETA_TAC >>
+  write_base_bind_tac ``:unit`` >> conj_tac
+  >- (match_mp_tac (full_beta write_base_nonwriting) >> IF_CASES_TAC >> prove_nonwrite_tac) >>
+  gen_tac >> BETA_TAC >>
+  write_base_bind_tac ``:string`` >> conj_tac
+  >- (match_mp_tac (full_beta write_base_nonwriting) >> prove_nonwrite_tac) >>
+  gen_tac >> BETA_TAC >>
+  write_base_bind_tac ``:unit`` >> conj_tac
+  >- (match_mp_tac (full_beta write_base_nonwriting) >> MATCH_ACCEPT_TAC (full_beta no_write_external_return_unlock)) >>
+  gen_tac >> BETA_TAC >>
+  match_mp_tac (full_beta write_step_deploy_epilogue) >>
+  conj_tac >> first_assum ACCEPT_TAC
+QED
+
+Triviality write_step_constructor_after_fixed_base:
+  ALL_DISTINCT (state_insts last) /\ ^unique_nonassign_definitions func /\
+  fn_ptr_ok P func /\ ce.ce_alloca_locals ==>
+  ^(inst [alpha |-> ``:unit``] write_base_step) P first last func ce reserved
+    (do registered <- compile_register_constructor_args ce args 0 data_size;
+        ^constructor_body_suffix registered nr key tr view ctor_stmts runtime_sz imm_sz imm_alloca
+     od)
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
+  disch_then (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC) >>
+  match_mp_tac (full_beta (INST_TYPE [alpha |-> ``:unit``] write_step_restore_some_env)) >>
+  ho_match_mp_tac (full_beta (Q.INST [
+    `fact` |-> `\registered:compile_env. registered.ce_alloca_locals`,
+    `post` |-> `\out. ^write_base_invariant P first last func out reserved`]
+    (INST_TYPE [alpha |-> ``:compile_env``, beta |-> ``:unit``] write_step_bind_when))) >>
+  conj_tac
+  >- (mp_tac (full_beta write_step_register_constructor_args) >>
+      impl_tac >- (conj_tac >> first_assum ACCEPT_TAC) >>
+      disch_then (MATCH_ACCEPT_TAC o SPEC_ALL)) >>
+  conj_tac >- simp[register_args_keep_alloca_locals] >>
+  qx_gen_tac `registered` >> BETA_TAC >> disch_tac >>
+  ho_match_mp_tac (full_beta (Q.INST [
+    `post'` |-> `\u. ^write_base_invariant P first last func registered reserved`,
+    `pre'` |-> `^write_base_invariant P first last func registered reserved`]
+    (INST_TYPE [alpha |-> ``:unit``] write_step_consequence))) >>
+  conj_tac >- SIMP_TAC bool_ss [] >>
+  conj_tac
+  >- (match_mp_tac (full_beta write_step_constructor_body_suffix) >>
+      rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  gen_tac >> rpt gen_tac >> disch_tac >> qexists_tac `registered` >> first_assum ACCEPT_TAC
+QED
