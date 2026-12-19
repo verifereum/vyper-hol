@@ -40,7 +40,7 @@ Theorem concretize_run_contract_with_payload:
   o1_run_contract_gas_at_shape ShapeO1 rpolicy D fmp 2
 Proof
   simp[o1_run_contract_gas_at_shape_def, o1_stage_contract_gas_at_shape_def] >>
-  rpt gen_tac >> strip_tac >>
+  rpt gen_tac >> strip_tac >> fs[o1_run_state_ok_def] >>
   drule_all o1_concretize_revert_payload_witness >>
   disch_then (qx_choose_then `vi` strip_assume_tac) >>
   qexists_tac `vi` >> simp[] >> strip_tac >>
@@ -52,7 +52,7 @@ Theorem fmp_lowering_run_contract_with_payload:
   o1_run_contract_gas_at_shape ShapeO1 rpolicy D fmp 3
 Proof
   simp[o1_run_contract_gas_at_shape_def, o1_stage_contract_gas_at_shape_def] >>
-  rpt gen_tac >> strip_tac >>
+  rpt gen_tac >> strip_tac >> fs[o1_run_state_ok_def] >>
   drule_all o1_fmp_lowering_revert_payload_witness >>
   disch_then (qspec_then `fmp` (qx_choose_then `vi` strip_assume_tac)) >>
   qexists_tac `vi` >> simp[] >> strip_tac >>

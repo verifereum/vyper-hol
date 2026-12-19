@@ -216,7 +216,8 @@ QED
 
 Theorem o1_concretize_revert_payload_witness:
   ctx_pass_stage rp (EL 2 o1_fn_passes) (o1_walk_view rp 2) C C' /\
-  o1_ctx_shape C /\ o1_pre 2 C C' /\ o1_run_state_ok vo ==>
+  o1_ctx_shape C /\ o1_pre 2 C C' /\ o1_initial_state_ok vo /\
+  vo.vs_fmp = vo.vs_initial_fmp /\ code_layout_valid vo ==>
   ?vi. fmp_variant NONE vi vo /\
     !D. dead_wf D ==>
       (o1_inv D 2 C vi /\ fmp_variant_room NONE C' vo ==>
@@ -228,7 +229,7 @@ Theorem o1_concretize_revert_payload_witness:
 Proof
   strip_tac >>
   qexists_tac `vo` >> simp[fmp_variant_def, gas_variant_refl] >>
-  gen_tac >> strip_tac >> strip_tac >> fs[o1_run_state_ok_def] >>
+  gen_tac >> strip_tac >> strip_tac >>
   `!eom. max_live_eom C' = SOME eom ==> eom < 2 ** 254` by
     (fs[fmp_variant_room_def] >> metis_tac[]) >>
   `ctx_has_dalloca C ==> fmp_variant_room NONE C' vo` by simp[] >>
@@ -242,7 +243,8 @@ QED
 
 Theorem o1_fmp_lowering_revert_payload_witness:
   ctx_pass_stage rp (EL 3 o1_fn_passes) (o1_walk_view rp 3) C C' /\
-  o1_ctx_shape C /\ o1_pre 3 C C' /\ o1_run_state_ok vo ==>
+  o1_ctx_shape C /\ o1_pre 3 C C' /\ o1_initial_state_ok vo /\
+  vo.vs_fmp = vo.vs_initial_fmp /\ code_layout_valid vo ==>
   ?vi. fmp_variant (SOME fmp) vi vo /\
     !D. dead_wf D ==>
       (o1_inv D 3 C vi /\ fmp_variant_room (SOME fmp) C' vo ==>
@@ -252,7 +254,7 @@ Theorem o1_fmp_lowering_revert_payload_witness:
          ?t. run_context (pass_fuel (EL 3 o1_fn_passes) C' fuel) C' vo =
                Abort Revert_abort t /\ t.vs_returndata = s.vs_returndata))
 Proof
-  simp[o1_fn_passes_def, pass_fuel_def, fmp_variant_def, o1_run_state_ok_def] >>
+  simp[o1_fn_passes_def, pass_fuel_def, fmp_variant_def] >>
   strip_tac >>
   qexists_tac `vo with <|vs_fmp := fmp; vs_initial_fmp := fmp|>` >>
   conj_tac >- simp[raw_variant_def, gas_variant_def, venom_state_component_equality] >>
@@ -323,14 +325,14 @@ Theorem o1_run_contracts_revert_payload_all_dead[local]:
                t.vs_returndata = s.vs_returndata))
 Proof
   strip_tac >> Cases_on `k = 3`
-  >- (gvs[] >>
+  >- (gvs[o1_run_state_ok_def] >>
       drule_all o1_fmp_lowering_revert_payload_witness >>
       disch_then (qspec_then `fmp` (qx_choose_then `vi` strip_assume_tac)) >>
       qexists_tac `vi` >> simp[] >>
       gen_tac >> strip_tac >> strip_tac >>
       qpat_x_assum `!D. dead_wf D ==> _` (qspec_then `D` mp_tac) >> simp[]) >>
   Cases_on `k = 2`
-  >- (gvs[] >> drule_all o1_concretize_revert_payload_witness >> simp[]) >>
+  >- (gvs[o1_run_state_ok_def] >> drule_all o1_concretize_revert_payload_witness >> simp[]) >>
   Cases_on `k = 7`
   >- (gvs[] >> drule_all o1_dft_revert_payload_witness >>
       disch_then (qx_choose_then `vi` strip_assume_tac) >>
@@ -968,7 +970,9 @@ Proof
                      `rp` |-> `rpolicy`, `vo` |-> `v4`, `fmp` |-> `fmp`]
        o1_fmp_lowering_revert_payload_witness) >>
      impl_tac
-     >- (simp[] >> conj_tac
+     >- (qpat_assum `o1_run_state_ok v4`
+           (strip_assume_tac o REWRITE_RULE [o1_run_state_ok_def]) >>
+         simp[] >> conj_tac
          >- (qpat_assum `!k. k < LENGTH _ ==> ctx_pass_stage _ _ _ _ _`
                (qspec_then `3` mp_tac) >>
              simp_tac (srw_ss()) [ASSUME ``LENGTH o1_fn_passes = 9``]) >>
