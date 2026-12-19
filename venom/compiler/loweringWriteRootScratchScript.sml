@@ -3572,6 +3572,137 @@ Proof
   gen_tac >> match_mp_tac (full_beta write_step_ptr_store) >> simp[]
 QED
 
+
+Triviality no_write_tuple_load:
+  !tys off. ^(inst [alpha |-> ``:operand list``] no_write_step)
+    (compile_load_tuple_elements cenv src tys off)
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> Induct >> gen_tac >>
+  PURE_ONCE_REWRITE_TAC [stmtLoweringTheory.compile_load_tuple_elements_def] >>
+  PURE_REWRITE_TAC [LET_THM] >> BETA_TAC >>
+  rpt no_writes_tac
+QED
+
+Triviality no_write_return_unlock:
+  ^(inst [alpha |-> ``:unit``] no_write_step) (compile_return_unlock cenv)
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
+  PURE_REWRITE_TAC [stmtLoweringTheory.compile_return_unlock_def, LET_THM] >>
+  qabbrev_tac `guard = cenv.ce_nonreentrant` >> PairCases_on `guard` >>
+  ntac 3 (PURE_REWRITE_TAC [pairTheory.UNCURRY, pairTheory.FST, pairTheory.SND] >> BETA_TAC) >>
+  PURE_REWRITE_TAC [compile_nonreentrant_unlock_def] >>
+  rpt (FIRST [no_writes_step_tac, IF_CASES_TAC])
+QED
+
+val usable_return_buf = ``\P func ret_buf issued.
+  case ret_buf of NONE => T | SOME dst => ^usable_write_operand P func issued dst``;
+
+Triviality write_step_internal_return:
+  ALL_DISTINCT (state_insts last) /\ ^unique_nonassign_definitions func ==>
+  ^(inst [alpha |-> ``:unit``] write_step) last
+    (\issued st. ^write_base_invariant P first last func ce reserved issued st /\
+                 ^usable_return_buf P func ret_buf issued)
+    (compile_internal_return cenv ret_val rpc ret_count ty src_ty types ret_buf)
+    (\u. ^write_base_invariant P first last func ce reserved)
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> strip_tac >>
+  PURE_REWRITE_TAC [stmtLoweringTheory.compile_internal_return_def] >>
+  IF_CASES_TAC
+  >- (ho_match_mp_tac (full_beta (Q.INST [
+        `pre'` |-> `^write_base_invariant P first last func ce reserved`,
+        `post'` |-> `\u. ^write_base_invariant P first last func ce reserved`]
+        (INST_TYPE [alpha |-> ``:unit``] write_step_consequence))) >>
+      conj_tac >- simp[] >> conj_tac >| [ALL_TAC, simp[]] >>
+      match_mp_tac (full_beta write_base_nonwriting) >>
+      Cases_on `ret_val` >> PURE_REWRITE_TAC [optionTheory.option_case_def] >> BETA_TAC >>
+      rpt (FIRST [no_writes_step_tac, IF_CASES_TAC,
+                  close_write_tac (simp[full_beta no_write_tuple_load]), gen_tac]))
+  >- (Cases_on `ret_buf` >> Cases_on `ret_val` >>
+      PURE_REWRITE_TAC [optionTheory.option_case_def] >> BETA_TAC >>
+      FIRST
+        [close_write_tac (match_mp_tac (full_beta write_base_nonwriting) >>
+                          simp[full_beta no_write_primitives, mk_inst_def, mem_write_ops_def]),
+         (rename1 `compile_store_memory cenv value dst ty src_ty` >>
+          write_ignore_tac `^write_at P first last func ce reserved dst` >>
+          conj_tac >- (match_mp_tac (full_beta write_step_store_memory) >> simp[]) >>
+          ho_match_mp_tac (full_beta (Q.INST [
+            `pre'` |-> `^write_base_invariant P first last func ce reserved`,
+            `post'` |-> `\u. ^write_base_invariant P first last func ce reserved`]
+            (INST_TYPE [alpha |-> ``:unit``] write_step_consequence))) >>
+          conj_tac >- simp[] >> conj_tac >| [ALL_TAC, simp[]] >>
+          match_mp_tac (full_beta write_base_nonwriting) >>
+          simp[full_beta no_write_primitives, mk_inst_def, mem_write_ops_def]),
+         (ho_match_mp_tac (full_beta (Q.INST [
+            `pre'` |-> `^write_base_invariant P first last func ce reserved`,
+            `post'` |-> `\u. ^write_base_invariant P first last func ce reserved`]
+            (INST_TYPE [alpha |-> ``:unit``] write_step_consequence))) >>
+          conj_tac >- simp[] >> conj_tac >| [ALL_TAC, simp[]] >>
+          match_mp_tac (full_beta write_base_nonwriting) >>
+          simp[full_beta no_write_primitives, mk_inst_def, mem_write_ops_def])])
+QED
+
+
+Triviality write_step_get_return_buffer:
+  ^(inst [alpha |-> ``:operand option``] write_step) last
+    (^write_base_invariant P first last func ce reserved)
+    (case ce.ce_return_buf of
+       SOME (MemLoc rbuf_off _) =>
+         do buf_ptr <- emit_op MLOAD [Lit (n2w rbuf_off)]; return (SOME buf_ptr) od
+     | SOME (PtrVar buf_ptr _) => return (SOME buf_ptr)
+     | _ => return NONE)
+    (\rbuf issued st. ^write_base_invariant P first last func ce reserved issued st /\
+                     ^usable_return_buf P func rbuf issued)
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
+  Cases_on `ce.ce_return_buf` >>
+  TRY (rename1 `ce.ce_return_buf = SOME vl` >> Cases_on `vl`) >>
+  qpat_assum `ce.ce_return_buf = _`
+    (fn eq => ntac 2 (PURE_REWRITE_TAC [eq, optionTheory.option_case_def,
+        TypeBase.case_def_of ``:var_location``] >> BETA_TAC)) >>
+  FIRST
+    [(ho_match_mp_tac (full_beta (INST_TYPE [alpha |-> ``:operand option``] write_step_return_post)) >>
+      SIMP_TAC bool_ss [optionTheory.option_case_def] >>
+      rpt strip_tac >>
+      rename1 `ce.ce_return_buf = SOME (PtrVar dst sz)` >>
+      qpat_assum `!loc. SOME (PtrVar dst sz) = SOME loc ==> _`
+        (qspec_then `PtrVar dst sz` mp_tac) >> SIMP_TAC (srw_ss()) [] >> rpt strip_tac >> fs[]),
+     (conj_tac
+      >- (gen_tac >> ho_match_mp_tac ci_mono_bind >>
+          simp[ci_mono_emit_op, ci_mono_comp_return]) >>
+      rpt strip_tac >>
+      rename1 `ce.ce_return_buf = SOME (MemLoc off sz)` >>
+      qpat_assum `!loc. SOME (MemLoc off sz) = SOME loc ==> _`
+        (qspec_then `MemLoc off sz` mp_tac) >> SIMP_TAC (srw_ss()) [])]
+QED
+
+Triviality write_step_internal_return_from_env:
+  ALL_DISTINCT (state_insts last) /\ ^unique_nonassign_definitions func ==>
+  ^(inst [alpha |-> ``:unit``] write_step) last
+    (^write_base_invariant P first last func ce reserved)
+    (compile_internal_return_from_env ce ty src_ty val_op rpc)
+    (\u. ^write_base_invariant P first last func ce reserved)
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> strip_tac >>
+  PURE_REWRITE_TAC [stmtLoweringTheory.compile_internal_return_from_env_def] >>
+  write_ignore_tac `^write_base_invariant P first last func ce reserved` >> conj_tac
+  >- (match_mp_tac (full_beta write_base_nonwriting) >>
+      MATCH_ACCEPT_TAC (full_beta no_write_return_unlock)) >>
+  write_bind_tac ``:operand option`` `\rbuf issued st.
+    ^write_base_invariant P first last func ce reserved issued st /\
+    ^usable_return_buf P func rbuf issued` >>
+  conj_tac >- MATCH_ACCEPT_TAC (full_beta write_step_get_return_buffer) >>
+  qx_gen_tac `rbuf` >>
+  write_bind_tac ``:type list`` `\tys issued st.
+    ^write_base_invariant P first last func ce reserved issued st /\
+    ^usable_return_buf P func rbuf issued` >>
+  conj_tac
+  >- (MATCH_ACCEPT_TAC (full_beta (Q.INST [
+        `pre` |-> `\issued st. ^write_base_invariant P first last func ce reserved issued st /\
+                              ^usable_return_buf P func rbuf issued`]
+        (INST_TYPE [alpha |-> ``:type list``] write_step_return_frame)))) >>
+  gen_tac >> match_mp_tac (full_beta write_step_internal_return) >> simp[]
+QED
+
 Triviality write_step_store_multi_results:
   ALL_DISTINCT (state_insts last) /\ ^unique_nonassign_definitions func ==>
   !operands offset. ^(inst [alpha |-> ``:unit``] write_step) last
