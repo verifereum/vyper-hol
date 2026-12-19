@@ -1,5 +1,7 @@
 Theory gasFocusUniformStop
 Ancestors gasFocusPlainFrameInitialStatic[qualified] quantHeuristics[qualified,ignore_grammar]
+  dftCreateHaltPrefix[qualified,ignore_grammar]
+  dftGasInvObservationSetup[qualified,ignore_grammar]
   gasFocusJointProgress gasFocusProductionPacketCursorStatic gasFocusPlainEntry
   codegenEntryFacts[qualified] codegenEntrySim fnEntryParams fnFramePrefixStack
   fnPlanPlaceDfsBlock stackPlanGen fnPlanPlaceRevertPostamble
@@ -962,22 +964,6 @@ Proof
   metis_tac[dftRunRelTheory.dft_id_before_filter, id_before_asym]
 QED
 
-Theorem focus_ftrace_unique[local]:
-  !xs s u v. inv_ev_ftrace orc p d ctx xs s u /\
-    inv_ev_ftrace orc p d ctx xs s v ==> u = v
-Proof
-  Induct >> simp[Once inv_ev_ftrace_def] >>
-  simp[Once inv_ev_ftrace_def] >> rpt strip_tac >> gvs[] >>
-  qpat_x_assum `ev_step _ _ _ _ _ _ _ = OK _` mp_tac >>
-  rename1 `ev_step orc p d f ctx inst s = OK a` >> disch_tac >>
-  rename1 `ev_step orc p d g ctx inst s = OK b` >>
-  `ev_step orc p d (f + g) ctx inst s = OK a` by
-    (irule ev_step_fuel_extend >> simp[]) >>
-  `ev_step orc p d (g + f) ctx inst s = OK b` by
-    (irule ev_step_fuel_extend >> simp[]) >>
-  fs[arithmeticTheory.ADD_COMM] >> metis_tac[]
-QED
-
 (* The common list I is the executed intersection in source order.  An
    exchange in the stable partition of pre puts a consumed instruction
    before a missing one, so the schedule witnesses that inversion. *)
@@ -1041,7 +1027,7 @@ Proof
                dftScheduleOrderTheory.id_before_cons, dft_gas_swap_pair_sym, MEM]) >>
   `is_terminator i.inst_opcode ==> missing = [] /\ extra = []` by
     (strip_tac >> Cases_on `missing` >> Cases_on `extra` >> gvs[dft_gas_swap_pair_def]) >>
-  metis_tac[focus_ftrace_unique]
+  metis_tac[dftCreateHaltPrefixTheory.create_halt_ftrace_unique]
 QED
 
 Theorem focus_terminal_prefix_factor[local]:
@@ -2179,7 +2165,7 @@ Proof
      qpat_assum `body_entry = NONE ==> _` mp_tac >>
      qpat_assum `(IS_SOME body_entry /\ q = _ /\ _) \/ _` mp_tac >>
      POP_ASSUM_LIST (K ALL_TAC) >> Cases_on `body_entry` >> simp[] >>
-     metis_tac[focus_guarded_singleton,dftGasInvMemoryObservationTheory.inv_memory_observation_original,MEM])) >>
+     metis_tac[focus_guarded_singleton,dftGasInvObservationSetupTheory.inv_memory_observation_original,MEM])) >>
   ntac 2 (conj_tac >- first_assum ACCEPT_TAC) >>
   (conj_tac >- (qpat_x_assum `!i ai ds ei qi zi. _` mp_tac >>
     pure_rewrite_tac [pairTheory.pair_CASE_def] >> simp_tac bool_ss [])) >>

@@ -45,7 +45,7 @@ Proof
      drule PERM_MEM_EQ >> disch_then (qspec_then `i` mp_tac) >> simp[]) >>
   `wf_function fn /\ wf_ssa fn` by metis_tac[dft_fn_rel_def] >>
   drule_all inv_lookup_block_contract >> strip_tac >>
-  drule_all dftGasInvExtractionTheory.inv_lookup_missing_predecessors >>
+  drule_all dftGasInvTraceOrderTheory.inv_lookup_missing_predecessors >>
   strip_tac >>
   `dft_remaining_inv fn bb
     (FILTER (\i. ~MEM i consumed) srcpre ++
@@ -71,7 +71,7 @@ Proof
   `inv_ev_ftrace orc p d C
     (consumed ++ FILTER (\i. ~MEM i consumed) srcpre) s0 u` by
     metis_tac[inv_ev_trace_ftrace, inv_ev_ftrace_append] >>
-  drule_all dftGasInvExtractionTheory.inv_lookup_completed_sort >>
+  drule_all dftGasInvTraceOrderTheory.inv_lookup_completed_sort >>
   simp[inv_ev_ftrace_append] >> strip_tac >>
   rename1 `inv_ev_ftrace orc p d C srcpre s0 sS` >>
   `inv_ev_prefix orc p d C bb (LENGTH srcpre) s0 sS` by

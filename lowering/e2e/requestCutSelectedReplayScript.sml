@@ -1,5 +1,6 @@
 Theory requestCutSelectedReplay
 Ancestors
+  dftGasInvObservationSetup[qualified,ignore_grammar]
   requestCutAbortObservation[qualified] requestCutRetainedCodeEnd[qualified]
   gasFocusWalkInventoryReplay gasFocusJointProgress gasFocusOptLabelFlow
   gasFocusStaticReplay requestCutStoppedAssert requestCutHistoricalRecording
@@ -1278,7 +1279,7 @@ val replay_endpoint_visit =
 
 val replay_endpoint_native_stop =
   `~is_pseudo inst8.inst_opcode` by
-    (irule inv_memory_observation_nonpseudo >> first_assum ACCEPT_TAC) >>
+    (irule dftGasInvObservationSetupTheory.inv_memory_observation_nonpseudo >> first_assum ACCEPT_TAC) >>
   mp_tac (Q.INST [`C7` |-> `stage 7`, `C8` |-> `stage 8`, `packet` |-> `(j,obs)`,
     `stk` |-> `stk8`, `PG` |-> `PG8`, `G` |-> `G8`, `tn` |-> `tn8`,
     `fn` |-> `fn8`, `inst` |-> `inst8`, `s` |-> `s8`, `oms` |-> `oms8`,

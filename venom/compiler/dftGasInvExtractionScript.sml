@@ -10,67 +10,6 @@ Ancestors
   dftSsaPreserve dftPermSim venomWf dftWf
   staticAbortDefs dftGasInvCreateStop dftGasInvStaticResidualHalt dftGasSimLocalBoundary
 
-Theorem inv_completed_order_source:
-  id_before (srcpre ++ FILTER pred srcpost) x z ==>
-  id_before (srcpre ++ obs::srcpost) x z
-Proof
-  simp[dftSsaPreserveTheory.id_before_append,
-       dftSsaPreserveTheory.id_before_cons, MEM_FILTER] >>
-  metis_tac[dftRunRelTheory.dft_id_before_filter]
-QED
-
-Theorem inv_lookup_completed_sort:
-  dft_fn_rel fn fn' /\ MEM bb fn.fn_blocks /\
-  lookup_block name fn.fn_blocks = SOME bb /\
-  lookup_block name fn'.fn_blocks = SOME bb' /\
-  bb.bb_instructions = pseudos ++ (srcpre ++ obs::srcpost) /\
-  EVERY (\i. ~is_pseudo i.inst_opcode) (srcpre ++ obs::srcpost) /\
-  MAP (\i. i.inst_id) bb'.bb_instructions =
-    MAP (\i. i.inst_id) pseudos ++
-    MAP (\i. i.inst_id) (consumed ++ obs::later) /\
-  ALL_DISTINCT (srcpre ++ obs::srcpost) /\
-  PERM (consumed ++ obs::later) (srcpre ++ obs::srcpost) /\
-  inv_ev_ftrace orc p d ctx
-    (consumed ++ FILTER (\i. ~MEM i consumed) srcpre) s t ==>
-  inv_ev_ftrace orc p d ctx
-    (srcpre ++ FILTER (\i. MEM i consumed) srcpost) s t
-Proof
-  strip_tac >>
-  `ALL_DISTINCT (consumed ++ obs::later)` by metis_tac[ALL_DISTINCT_PERM] >>
-  `EVERY (\i. MEM i (srcpre ++ srcpost)) consumed` by
-    (gvs[ALL_DISTINCT_APPEND, EVERY_MEM] >> rpt strip_tac >>
-     drule PERM_MEM_EQ >> disch_then (qspec_then `i` mp_tac) >>
-     simp[] >> metis_tac[]) >>
-  `ALL_DISTINCT (srcpre ++ srcpost)` by gvs[ALL_DISTINCT_APPEND] >>
-  `PERM (consumed ++ FILTER (\i. ~MEM i consumed) srcpre)
-        (srcpre ++ FILTER (\i. MEM i consumed) srcpost)` by
-    (irule inv_completed_prefix_perm >> gvs[ALL_DISTINCT_APPEND]) >>
-  irule inv_ftrace_source_sort >> conj_tac
-  >- (gvs[ALL_DISTINCT_APPEND] >>
-      simp[ALL_DISTINCT_APPEND, FILTER_ALL_DISTINCT, MEM_FILTER] >> metis_tac[]) >>
-  qexists_tac `consumed ++ FILTER (\i. ~MEM i consumed) srcpre` >>
-  simp[] >> ntac 2 gen_tac >> strip_tac >>
-  `id_before (srcpre ++ obs::srcpost) x z` by
-    metis_tac[inv_completed_order_source] >>
-  `id_before (consumed ++ obs::later) z x` by
-    metis_tac[inv_completion_inversion] >>
-  `MEM x (srcpre ++ obs::srcpost) /\ MEM z (srcpre ++ obs::srcpost)` by
-    metis_tac[id_before_def, EL_MEM, arithmeticTheory.LESS_TRANS] >>
-  `id_before (MAP (\i. i.inst_id) bb.bb_instructions) x.inst_id z.inst_id /\
-   id_before (MAP (\i. i.inst_id) bb'.bb_instructions) z.inst_id x.inst_id` by
-    (`id_before (MAP (\i. i.inst_id) (srcpre ++ obs::srcpost))
-        x.inst_id z.inst_id /\
-      id_before (MAP (\i. i.inst_id) (consumed ++ obs::later))
-        z.inst_id x.inst_id` by
-       metis_tac[dftSsaPreserveTheory.id_before_map] >>
-     asm_rewrite_tac[MAP_APPEND] >>
-     metis_tac[id_before_append_right, MAP_APPEND]) >>
-  `MEM x bb.bb_instructions /\ MEM z bb.bb_instructions /\
-   ~is_pseudo x.inst_opcode /\ ~is_pseudo z.inst_opcode` by
-    (asm_rewrite_tac[MEM_APPEND] >> fs[EVERY_MEM] >> metis_tac[]) >>
-  drule_all inv_lookup_inversion_swap >> simp[]
-QED
-
 Triviality inv_lookup_unordered_predecessor_swaps:
   dft_fn_rel fn fn' /\ MEM bb fn.fn_blocks /\
   lookup_block name fn.fn_blocks = SOME bb /\
@@ -140,25 +79,6 @@ Proof
   simp[EVERY_CONJ] >> disch_tac >>
   simp[EVERY_MEM, MEM_FILTER] >>
   fs[EVERY_MEM] >> metis_tac[MEM_APPEND]
-QED
-
-Theorem inv_lookup_missing_predecessors:
-  dft_fn_rel fn fn' /\ MEM bb fn.fn_blocks /\
-  lookup_block name fn.fn_blocks = SOME bb /\
-  lookup_block name fn'.fn_blocks = SOME bb' /\
-  bb.bb_instructions = pseudos ++ (srcpre ++ obs::srcpost) /\
-  EVERY inst_shape_ok bb.bb_instructions /\
-  EVERY (\i. ~is_pseudo i.inst_opcode) (srcpre ++ obs::srcpost) /\
-  MAP (\i. i.inst_id) bb'.bb_instructions =
-    MAP (\i. i.inst_id) pseudos ++
-    MAP (\i. i.inst_id) (consumed ++ obs::later) /\
-  ALL_DISTINCT (srcpre ++ obs::srcpost) /\
-  PERM (consumed ++ obs::later) (srcpre ++ obs::srcpost) ==>
-  EVERY (\x. inst_shape_ok x /\ ~is_terminator x.inst_opcode /\
-    ~dft_must_order x obs) (FILTER (\i. ~MEM i consumed) srcpre)
-Proof
-  ACCEPT_TAC (PURE_REWRITE_RULE [inst_shape_ok_at_o1]
-    (Q.INST [`shape` |-> `ShapeO1`] inv_lookup_missing_predecessors_at))
 QED
 
 Theorem inv_lookup_missing_create_stop:

@@ -1,5 +1,6 @@
 Theory createWindowExitRequest
 Ancestors
+  dftGasInvObservationSetup[qualified,ignore_grammar]
   o1ContractCfgNormCursors o1ContractCfgNormJointCursors o1ContractCfgNorm
   cfgNormSupplySim venomExecProofs venomInst venomState venomWf list pair option
   createHaltRunPin createHaltRun createHaltDefs stateEquiv venomInstProofs1
@@ -694,7 +695,7 @@ Resume window_exit_request_agrees[source]:
 QED
 
 Resume window_exit_request_agrees[prefix]:
-  `~is_pseudo inst8.inst_opcode` by metis_tac[inv_memory_observation_nonpseudo] >>
+  `~is_pseudo inst8.inst_opcode` by metis_tac[dftGasInvObservationSetupTheory.inv_memory_observation_nonpseudo] >>
   mp_tac (Q.INST [`C` |-> `C7`, `C'` |-> `C8`, `initial` |-> `vs0`,
     `fn` |-> `fn7`, `fn'` |-> `fn8`, `bb` |-> `bb7`, `bb'` |-> `bb8`,
     `t` |-> `tOracle`, `targetobs` |-> `inst8`] inv_paired_prefix_cut) >>

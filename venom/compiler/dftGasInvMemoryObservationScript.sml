@@ -12,31 +12,6 @@ Ancestors
   o1PassContract unitShapeDefs venomExecSemantics venomExecProofs
   venomInst venomState venomWf contextCodegenRel list rich_list
 
-Theorem inv_memory_observation_nonpseudo:
-  inv_memory_observation opc ==> ~is_pseudo opc
-Proof
-  simp[inv_memory_observation_def] >> strip_tac >> gvs[is_pseudo_def]
-QED
-
-Theorem inv_flipped_memory_impossible[local]:
-  is_flippable i.inst_opcode ==> ~inv_memory_observation (flip_operands i).inst_opcode
-Proof
-  Cases_on `i.inst_opcode` >>
-  simp[is_flippable_def, is_commutative_def, is_comparator_def] >>
-  namedCases_on `i.inst_operands` ["", "a rest"] >> simp[flip_operands_def, inv_memory_observation_def] >>
-  namedCases_on `rest` ["", "b more"] >> simp[flip_operands_def, inv_memory_observation_def] >>
-  Cases_on `more` >>
-  simp[flip_operands_def, is_comparator_def, flip_comparison_opcode_def,
-       inv_memory_observation_def]
-QED
-
-Theorem inv_memory_observation_original:
-  from_block bi inst /\ inv_memory_observation inst.inst_opcode ==> MEM inst bi
-Proof
-  simp[from_block_def] >> strip_tac >> gvs[] >>
-  metis_tac[inv_flipped_memory_impossible]
-QED
-
 Theorem inv_reachable_memory_observation_crossed_requests:
   LIST_REL (\fn fn'. fn' = dft_fn fn) C.ctx_functions C'.ctx_functions /\
   LIST_REL dft_fn_rel C.ctx_functions C'.ctx_functions /\
@@ -370,7 +345,7 @@ Proof
      drule PERM_MEM_EQ >> disch_then (qspec_then `i` mp_tac) >> simp[]) >>
   `wf_function fn /\ wf_ssa fn` by metis_tac[dft_fn_rel_def] >>
   drule_all inv_lookup_block_contract >> strip_tac >>
-  drule_all dftGasInvExtractionTheory.inv_lookup_missing_predecessors >>
+  drule_all dftGasInvTraceOrderTheory.inv_lookup_missing_predecessors >>
   strip_tac >>
   `~t.vs_call_ctx.cc_static` by metis_tac[inv_ftrace_call_ctx] >>
   `dft_remaining_inv fn bb
@@ -388,7 +363,7 @@ Proof
   `inv_ev_ftrace orc p d C
     (consumed ++ FILTER (\i. ~MEM i consumed) srcpre) s0 u` by
     metis_tac[inv_ev_trace_ftrace, inv_ev_ftrace_append] >>
-  drule_all dftGasInvExtractionTheory.inv_lookup_completed_sort >>
+  drule_all dftGasInvTraceOrderTheory.inv_lookup_completed_sort >>
   simp[inv_ev_ftrace_append] >> strip_tac >>
   rename1 `inv_ev_ftrace orc p d C srcpre s0 sS` >>
   `inv_ev_prefix orc p d C bb (LENGTH srcpre) s0 sS` by

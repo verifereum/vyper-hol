@@ -1,5 +1,6 @@
 Theory requestCutDftStaticRequest
 Ancestors
+  dftGasInvTraceOrder[qualified,ignore_grammar]
   dftStaticAbortCompletion dftStaticAbortExtension dftStaticAbortTrace dftGasInvExtraction
   dftGasInvRequestFields dftGasInvCrossingProbe dftScheduleOrder dftRunRel
   dftGasOracleDefs o1PassContract unitShapeDefs contextCodegenRel
@@ -54,7 +55,7 @@ Proof
          disch_then (qspec_then `i` mp_tac) >> simp[]) >>
       drule_all inv_lookup_normalized_external_request_fields >> strip_tac >>
       qexistsl_tac [`fn`, `sS`] >> simp[]) >>
-  drule_all inv_lookup_missing_predecessors >>
+  drule_all dftGasInvTraceOrderTheory.inv_lookup_missing_predecessors >>
   simp[EVERY_MEM, MEM_FILTER] >> strip_tac >>
   `MEM x0 srcpre` by simp[MEM_APPEND] >>
   metis_tac[external_static_write_must_order]

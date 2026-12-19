@@ -1,5 +1,6 @@
 Theory gasFocusWalkInventoryReplay
 Ancestors
+  dftGasInvObservationSetup[qualified,ignore_grammar]
   decodeAbortDefs decodeStopReach[qualified]
   focusExitCorrect[qualified,ignore_grammar]
   gasFocusUniformStop gasFocusPacketCoverage gasFocusJointProgress
@@ -6227,7 +6228,7 @@ Proof
     (qpat_assum `EVERY (\i. is_pseudo i.inst_opcode) ps`
       (mp_tac o REWRITE_RULE [EVERY_EL]) >>
      qpat_assum `inst8 = EL s8.vs_inst_idx ps` SUBST1_TAC >> simp[]) >>
-  drule dftGasInvMemoryObservationTheory.inv_memory_observation_nonpseudo >> simp[]
+  drule dftGasInvObservationSetupTheory.inv_memory_observation_nonpseudo >> simp[]
 QED
 
 

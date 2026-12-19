@@ -1,5 +1,6 @@
 Theory dftFinitePacket
 Ancestors
+  dftGasInvObservationSetup[qualified,ignore_grammar]
   dftGasInvCrossingProbe dftGasFromListTraceDefs dftRunRel dftGasOracleDefs
   o1PassContract o2PassContract o2UnitShapeDefs frameJointTransition unitMemInv list rich_list
   dftGasFromListRestore dftGasToListReplay gasEvents finite_map pred_set
@@ -6884,7 +6885,7 @@ Proof
       `from_block [EL (EL (SUC n) sched) xs] inst'` by
         (fs[LIST_REL_EL_EQN] >> metis_tac[]) >>
       `EL (EL (SUC n) sched) xs = inst'` by
-        (drule_all dftGasInvMemoryObservationTheory.inv_memory_observation_original >> simp[]) >>
+        (drule_all dftGasInvObservationSetupTheory.inv_memory_observation_original >> simp[]) >>
       conj_tac >- simp[] >>
       irule dft_packet_memory_schedule_predecessors >>
       goal_assum (drule_at Any) >> simp[] >>
@@ -10532,7 +10533,7 @@ Resume dft_packet_retained_call_assemble_at[call_packet_assembly]:
          qpat_assum `0 < LENGTH cys` mp_tac >> POP_ASSUM_LIST (K all_tac) >>
          metis_tac[]) >>
       `EL (EL 0 crho) cxs = inst'` by
-        (drule_all dftGasInvMemoryObservationTheory.inv_memory_observation_original >> simp[MEM]) >>
+        (drule_all dftGasInvObservationSetupTheory.inv_memory_observation_original >> simp[MEM]) >>
       conj_tac >- first_assum ACCEPT_TAC >>
       `lookup_block cbb.bb_label csf.fn_blocks = SOME cbb /\
        lookup_block cbb.bb_label callee.fn_blocks = SOME cbt` by
