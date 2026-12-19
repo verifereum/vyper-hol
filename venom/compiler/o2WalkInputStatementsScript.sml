@@ -3,8 +3,9 @@ Ancestors
   compileUnit vyperTypeContract venomPipelineRunner venomCompilerWf
   o2DataLayout o2PassContract o2FunctionInlinerContract cfgTransform fcgDefs irSupply
   callLayoutDefs stackPlanGen string list arithmetic
-  o1FnScheduleDecompHelpers venomPipelineRunnerProps dretDesugarProofs
-  venomFnScheduleRunner venomFnScheduleRunnerProps venomPassDispatcher unitLabelMap
+  fcgPruning fcgPostorder fcgCorrectnessProof cfgHelpers ctxLookupAgree ctxLookupAgreeHelpers
+  o1ComposeSupport o1PassContract venomWf venomInst venomFnScheduleRunner
+  functionInlinerContract venomPipelineRunnerProps relation
 
 (* Statement review. The invariant is the only HOL definition here. *)
 val lowering_succeeds = ``\deploy mods exps rp runtime_bc unit.
@@ -330,66 +331,170 @@ val _ = List.app
    ("o2_pin_walk_input", o2_pin_walk_input)]
 
 
-Theorem apply_empty_unit_label_map[local]:
-  apply_unit_label_map [] unit = SOME unit
+Theorem reachable_callee_in_pruned_context[local]:
+  ctx_wf unit.cu_context /\
+  wf_invoke_targets
+    (prune_unit_fcg_unreachable unit (fcg_analyze unit.cu_context)).cu_context /\
+  fcg_is_reachable (fcg_analyze unit.cu_context) caller /\
+  fcg_callee_edge (fcg_analyze unit.cu_context) caller callee ==>
+  fcg_is_reachable (fcg_analyze unit.cu_context) callee
 Proof
-  `subst_label_map_op [] = I` by
-    (simp[FUN_EQ_THM] >> Cases >> simp[subst_label_map_op_def]) >>
-  `subst_label_map_inst [] = I` by
-    simp[FUN_EQ_THM, subst_label_map_inst_def] >>
-  `subst_label_map_block [] = I` by
-    simp[FUN_EQ_THM, subst_label_map_block_def] >>
-  `subst_label_map_fn [] = I` by
-    simp[FUN_EQ_THM, subst_label_map_fn_def] >>
-  `map_unit_data_item [] = I` by
-    (simp[FUN_EQ_THM] >> Cases >> simp[map_unit_data_item_def]) >>
-  `map_unit_data_section [] = I` by
-    simp[FUN_EQ_THM, map_unit_data_section_def] >>
-  simp[apply_unit_label_map_def, resolve_label_map_def, resolve_label_entries_def,
-       resolved_label_endpoints_valid_def, apply_resolved_unit_label_map_def,
-       venomCompilerTypesTheory.compilation_unit_component_equality]
+  strip_tac >>
+  `fn_directly_calls unit.cu_context caller callee` by
+    (irule fcg_analyze_callees_sound_proof >>
+     fs[fcg_callee_edge_def, fmap_lookup_list_fcg_callees]) >>
+  fs[fn_directly_calls_def] >>
+  `MEM func
+      (prune_unit_fcg_unreachable unit (fcg_analyze unit.cu_context)).cu_context.ctx_functions` by
+    (simp[MEM_prune_unit_fcg_unreachable_functions] >>
+     metis_tac[lookup_function_MEM, lookup_function_selected_name]) >>
+  fs[wf_invoke_targets_def] >>
+  qpat_x_assum `!func inst. _` (qspecl_then [`func`,`inst`] mp_tac) >>
+  simp[ctx_fn_names_def, prune_fcg_unreachable_names, MEM_FILTER]
 QED
 
-Theorem dret_desugar_configured_noop[local]:
-  EVERY no_dret unit.cu_context.ctx_functions /\
-  run_configured_fn_passes execute_configured_fn_pass rp
-    [CFP_Simple VP_DretDesugar] name unit supply = SOME (unit',supply') ==>
-  unit' = unit /\ supply' = supply
+(* Only reachable callers are required to have valid targets. *)
+Theorem walk_callee_first:
+  fcg = fcg_analyze unit.cu_context /\ ctx_wf unit.cu_context /\
+  wf_invoke_targets (prune_unit_fcg_unreachable unit fcg).cu_context /\
+  unit.cu_context.ctx_entry = SOME entry /\
+  reachable_fcg_acyclic unit.cu_context fcg ==>
+  ALL_DISTINCT (fcg_postorder fcg entry) /\
+  (!n. MEM n (fcg_postorder fcg entry) <=>
+       MEM n (ctx_fn_names (prune_unit_fcg_unreachable unit fcg).cu_context)) /\
+  callee_first (fcg_postorder fcg entry)
+    (prune_unit_fcg_unreachable unit fcg).cu_context.ctx_functions
 Proof
-  strip_tac >> drule run_configured_fn_passes_success >> strip_tac >>
-  drule lookup_unique_function_member >> strip_tac >>
-  `no_dret fn` by fs[EVERY_MEM] >>
-  qpat_x_assum `run_configured_fn_pass_fold _ _ _ _ _ _ _ _ = _` mp_tac >>
-  simp[run_configured_fn_pass_fold_def, execute_configured_fn_pass_dret,
-       dret_desugar_function_identity, resolve_label_map_def,
-       resolve_label_entries_def, AllCaseEqs()] >>
   strip_tac >> gvs[] >>
-  `MAP (\f. if f.fn_name = fn.fn_name then fn else f)
-       unit.cu_context.ctx_functions = MAP I unit.cu_context.ctx_functions` by
-    (irule MAP_CONG >> rw[] >> metis_tac[lookup_unique_function_unique]) >>
-  fs[MAP_ID] >>
-  drule lookup_unique_function_FILTER >> strip_tac >>
-  gvs[replace_unique_function_def, apply_empty_unit_label_map,
-      apply_unit_data_relabels_def]
+  conj_tac >- simp[fcg_postorder_all_distinct] >>
+  conj_tac
+  >- (`!n. RTC (fcg_callee_edge (fcg_analyze unit.cu_context)) entry n ==>
+              fcg_is_reachable (fcg_analyze unit.cu_context) n` by
+        (ho_match_mp_tac RTC_ALT_RIGHT_INDUCT >> conj_tac
+         >- simp[fcg_analyze_entry_reachable] >>
+         metis_tac[reachable_callee_in_pruned_context]) >>
+      simp[ctx_fn_names_def, prune_fcg_unreachable_names, MEM_FILTER] >>
+      gen_tac >> iff_tac
+      >- (simp[fcg_postorder_def] >> strip_tac >> drule dfs_post_walk_sound_thm >>
+          rewrite_tac[GSYM fcg_callee_edge_def, ETA_AX] >> strip_tac >>
+          metis_tac[fcg_analyze_reachable_in_context_proof, ctx_fn_names_def]) >>
+      strip_tac >>
+      drule_all fcg_analyze_reachable_sound_proof >> strip_tac >> gvs[] >>
+      drule_all fcg_path_callee_rtc >> simp[fcg_callee_rtc_def] >>
+      rw[fcg_postorder_def] >>
+      irule dfs_post_walk_complete >>
+      rewrite_tac[GSYM fcg_callee_edge_def, ETA_AX] >> first_assum ACCEPT_TAC) >>
+  simp[callee_first_def, MEM_prune_unit_fcg_unreachable_functions] >>
+  rpt strip_tac >>
+  `fn_directly_calls unit.cu_context g.fn_name callee` by
+    metis_tac[member_invoke_direct_call] >>
+  drule_all fcg_analyze_callees_complete_proof >> strip_tac >>
+  qpat_x_assum `reachable_fcg_acyclic _ _` mp_tac >>
+  simp[reachable_fcg_acyclic_def, EVERY_MEM] >>
+  fs[fcg_is_reachable_def] >> metis_tac[]
 QED
 
-Theorem dret_desugar_named_noop[local]:
-  !names unit supply unit' supply'.
-    EVERY no_dret unit.cu_context.ctx_functions /\
-    run_named_fn_schedules execute_configured_fn_pass rp
-      [CFP_Simple VP_DretDesugar] names unit supply = SOME (unit',supply') ==>
-    unit' = unit /\ supply' = supply
+Theorem prune_data_invariant[local]:
+  walk_input_invariant unit supply /\ unit.cu_context.ctx_entry = SOME entry ==>
+  unit_labels_wf (prune_unit_fcg_unreachable unit (fcg_analyze unit.cu_context)) /\
+  unit_data_refs_ok (prune_unit_fcg_unreachable unit (fcg_analyze unit.cu_context))
 Proof
-  Induct >- simp[run_named_fn_schedules_def] >>
-  rpt gen_tac >> strip_tac >>
-  drule run_named_fn_schedules_cons_success >> strip_tac >>
-  drule_all dret_desugar_configured_noop >> strip_tac >> gvs[] >>
+  strip_tac >> gvs[] >>
+  qabbrev_tac `walk = prune_unit_fcg_unreachable unit (fcg_analyze unit.cu_context)` >>
+  `!fn. MEM fn walk.cu_context.ctx_functions <=>
+         MEM fn unit.cu_context.ctx_functions /\
+         fcg_is_reachable (fcg_analyze unit.cu_context) fn.fn_name` by
+    simp[Abbr `walk`, MEM_prune_unit_fcg_unreachable_functions] >>
+  `walk.cu_data_segment = unit.cu_data_segment /\
+    unit_data_label_refs walk = unit_data_label_refs unit` by
+    simp[Abbr `walk`, unit_data_label_refs_def, prune_unit_fcg_unreachable_fields] >>
+  `!l. MEM l (unit_label_namespace walk) ==>
+        MEM l (unit_label_namespace unit)` by
+    (simp[] >> metis_tac[]) >>
+  fs[walk_input_invariant_def, Excl "MEM_unit_label_namespace"] >>
+  simp[unit_labels_wf_def, unit_data_labels_consistent_def] >>
+  rpt conj_tac
+  >- (fs[Abbr `walk`, unit_labels_wf_def, unit_label_namespace_def,
+         prune_unit_fcg_unreachable_def] >>
+      irule namespace_filter_distinct >> simp[])
+  >- (simp[EVERY_MEM, Excl "MEM_unit_data_label_refs"] >>
+      `fcg_is_reachable (fcg_analyze unit.cu_context) entry` by
+        metis_tac[fcg_analyze_entry_reachable] >>
+      simp[MEM_unit_data_label_refs] >> metis_tac[]) >>
+  fs[unit_data_refs_ok_def, Excl "MEM_unit_label_namespace",
+     Excl "MEM_unit_data_label_refs"] >>
+  rpt conj_tac
+  >- metis_tac[]
+  >- metis_tac[]
+  >- (rpt strip_tac >>
+      qpat_x_assum `!ds. MEM ds unit.cu_data_segment ==> _`
+        (qspec_then `ds` mp_tac) >> metis_tac[])
+  >- (rpt strip_tac >>
+      `ctx_djmp_listed unit.cu_context l` by
+        (fs[ctx_djmp_listed_def] >> metis_tac[]) >>
+      metis_tac[]) >>
+  rpt strip_tac >>
+  qpat_x_assum `!fn inst l. _ ==> ~MEM l (unit_label_namespace unit) /\ _`
+    (qspecl_then [`fn`,`inst`,`l`] mp_tac) >>
   metis_tac[]
 QED
 
-Theorem dret_desugar_mapped_identity:
-  ^dret_desugar_mapped_identity
+Theorem o2_pruned_walk_input:
+  ^o2_pruned_walk_input
 Proof
-  simp[run_pipeline_stage_def, run_mapped_functions_def] >>
-  metis_tac[dret_desugar_named_noop]
+  rpt gen_tac >> strip_tac >> gvs[] >>
+  drule_all prune_data_invariant >> strip_tac >>
+  `o1_ctx_shape_at ShapeO2
+     (prune_unit_fcg_unreachable pre (fcg_analyze pre.cu_context)).cu_context` by
+    fs[walk_input_invariant_def, reachable_ctx_def, prune_unit_fcg_unreachable_def] >>
+  `wf_invoke_targets
+     (prune_unit_fcg_unreachable pre (fcg_analyze pre.cu_context)).cu_context` by
+    (fs[o1_ctx_shape_at_def, o1_fn_shape_at_def, wf_invoke_targets_def,
+        fn_invoke_ok_def, EVERY_MEM] >>
+     rpt strip_tac >>
+     qpat_x_assum `!fn. MEM fn _ ==> wf_function fn /\ _`
+       (qspec_then `func` mp_tac) >>
+     simp[] >> metis_tac[]) >>
+  `ctx_wf pre.cu_context` by fs[walk_input_invariant_def] >>
+  drule_all (Q.INST [`unit` |-> `pre`, `fcg` |-> `fcg_analyze pre.cu_context`] walk_callee_first
+             |> SIMP_RULE bool_ss []) >>
+  fs[walk_input_invariant_def]
+QED
+
+Theorem run_stages_walk_input[local]:
+  !stages rp P unit supply pre pre_supply.
+    walk_input_invariant unit supply /\ P 0 unit /\
+    run_pipeline_stages rp stages unit supply = SOME (pre,pre_supply) /\
+    (!k u s u' s'. k < LENGTH stages /\ walk_input_invariant u s /\ P k u /\
+       run_pipeline_stage rp (EL k stages) u s = SOME (u',s') ==>
+       walk_input_invariant u' s' /\ P (SUC k) u') ==>
+    walk_input_invariant pre pre_supply /\ P (LENGTH stages) pre
+Proof
+  Induct >- simp[run_pipeline_stages_def] >>
+  rpt gen_tac >> strip_tac >>
+  drule run_pipeline_stages_cons_success >> strip_tac >>
+  qpat_assum `!k u s u' s'. _`
+    (qspecl_then [`0`,`unit`,`supply`,`unit1`,`supply1`] assume_tac) >>
+  `walk_input_invariant unit1 supply1 /\ P (SUC 0) unit1` by
+    (qpat_x_assum `_ ==> walk_input_invariant unit1 supply1 /\ _` mp_tac >>
+     impl_tac >- simp[LENGTH, EL] >>
+     simp[]) >>
+  qpat_x_assum `!rp P unit supply pre pre_supply. _` (qspecl_then
+    [`rp`,`\k. P (SUC k)`,`unit1`,`supply1`,`pre`,`pre_supply`] mp_tac) >>
+  pure_rewrite_tac[LENGTH] >> CONV_TAC (DEPTH_CONV BETA_CONV) >> disch_then irule >>
+  simp[] >> rpt strip_tac >>
+  qpat_x_assum `!k u s u' s'. _`
+    (qspecl_then [`SUC k`,`u`,`s`,`u'`,`s'`] mp_tac) >>
+  simp[]
+QED
+
+Theorem o2_walk_input:
+  ^o2_walk_input
+Proof
+  rpt gen_tac >> strip_tac >>
+  `walk_input_invariant unit (init_ir_supply unit)` by gvs[] >>
+  drule_all run_stages_walk_input >> strip_tac >>
+  drule_all o2_pruned_walk_input >> strip_tac >>
+  first_x_assum drule >>
+  fs[reachable_ctx_def, prune_unit_fcg_unreachable_def]
 QED
