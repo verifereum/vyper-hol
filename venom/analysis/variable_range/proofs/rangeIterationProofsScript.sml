@@ -1,7 +1,7 @@
 Theory rangeIterationProofs
 Ancestors
   rangeAnalysisDefs cfgAnalysisProps cfgDefs venomInst venomWf dfAnalyzeDefs dfAnalyzeWidenDefs
-  finite_map list While
+  finite_map list rich_list While dfAnalyzeProofs dfOverwriteProofs
 Libs
   pairLib
 
@@ -40,15 +40,13 @@ Proof
   simp[FLOOKUP_UPDATE]
 QED
 
-Triviality foldl_slots_other:
+Triviality foldl_slots_lookup:
   ∀is (im : (string # num, 'a) fmap) lbl v p i.
-    p ≠ lbl ⇒
     FLOOKUP (FOLDL (λm j. m |+ ((lbl,j),v)) im is) (p,i) =
-    FLOOKUP im (p,i)
+    if p = lbl ∧ MEM i is then SOME v else FLOOKUP im (p,i)
 Proof
-  Induct >> simp[] >> rpt strip_tac >>
-  first_x_assum (qspecl_then [`im |+ ((lbl,h),v)`, `lbl`, `v`, `p`, `i`] mp_tac) >>
-  simp[FLOOKUP_UPDATE]
+  Induct >> simp[] >> rpt gen_tac >>
+  rw[FLOOKUP_UPDATE] >> metis_tac[]
 QED
 
 Triviality fold_forward_range_some:
@@ -83,7 +81,7 @@ Proof
   simp[range_visit_def] >>
   pairarg_tac >>
   simp[df_widen_visits_def, df_widen_entry_def, df_widen_boundary_def,
-       df_widen_at_def, FLOOKUP_UPDATE, foldl_slots_other] >>
+       df_widen_at_def, FLOOKUP_UPDATE, foldl_slots_lookup] >>
   `FLOOKUP im (p,i) = FLOOKUP st.dws_inst (p,i)` by
     metis_tac[fold_forward_other, pairTheory.SND] >>
   simp[]
@@ -260,4 +258,68 @@ Proof
   `df_widen_visits (range_analyze fn) lbl ≠ 0` by
     metis_tac[range_final_visits] >>
   fs[range_fixpoint_P_def]
+QED
+
+Triviality fold_forward_point:
+  ∀instrs transfer lbl idx acc im i.
+    i ≤ LENGTH instrs ⇒
+    FLOOKUP (SND (df_fold_forward transfer lbl instrs idx acc im)) (lbl,idx+i) =
+    SOME (FOLDL (λv inst. transfer inst v) acc (TAKE i instrs))
+Proof
+  Induct >- (simp[df_fold_forward_def, FLOOKUP_UPDATE]) >>
+  rpt gen_tac >> Cases_on `i`
+  >- (simp[df_fold_forward_def] >>
+      Cases_on `df_fold_forward transfer lbl instrs (idx + 1)
+        (transfer h acc) (im |+ ((lbl,idx),acc))` >>
+      simp[] >> irule (SIMP_RULE std_ss [] df_fold_forward_preserves) >>
+      qexistsl_tac [`transfer h acc`, `q`, `idx+1`,
+         `im |+ ((lbl,idx),acc)`, `instrs`, `lbl`, `transfer`] >>
+      simp[FLOOKUP_UPDATE]) >>
+  simp[df_fold_forward_def, arithmeticTheory.ADD_CLAUSES] >>
+  rpt strip_tac >>
+  `SUC (idx + n) = idx + 1 + n` by decide_tac >>
+  metis_tac[]
+QED
+
+Triviality range_unknown_fold:
+  ∀bbs st bb out.
+    out = FOLDL (λs b.
+      s with <| dws_inst := FOLDL (λm i. m |+ ((b.bb_label,i),SOME FEMPTY)) s.dws_inst
+                                  (COUNT_LIST (LENGTH b.bb_instructions + 1));
+                 dws_entry := s.dws_entry |+ (b.bb_label,SOME FEMPTY);
+                 dws_boundary := s.dws_boundary |+ (b.bb_label,SOME FEMPTY) |>) st bbs ∧
+    (MEM bb bbs ∨
+       df_widen_entry NONE st bb.bb_label = SOME FEMPTY ∧
+       df_widen_boundary NONE st bb.bb_label = SOME FEMPTY ∧
+       (∀i. i ≤ LENGTH bb.bb_instructions ⇒
+            df_widen_at NONE st bb.bb_label i = SOME FEMPTY)) ⇒
+    df_widen_entry NONE out bb.bb_label = SOME FEMPTY ∧
+    df_widen_boundary NONE out bb.bb_label = SOME FEMPTY ∧
+    (∀i. i ≤ LENGTH bb.bb_instructions ⇒
+         df_widen_at NONE out bb.bb_label i = SOME FEMPTY)
+Proof
+  Induct >- simp[] >>
+  simp[FOLDL, MEM] >> rpt gen_tac >> strip_tac >>
+  first_x_assum irule >>
+  qexists_tac
+    `st with <| dws_inst := FOLDL (λm i. m |+ ((h.bb_label,i),SOME FEMPTY)) st.dws_inst
+                          (COUNT_LIST (LENGTH h.bb_instructions + 1));
+                dws_entry := st.dws_entry |+ (h.bb_label,SOME FEMPTY);
+                dws_boundary := st.dws_boundary |+ (h.bb_label,SOME FEMPTY) |>` >>
+  simp[df_widen_entry_def, df_widen_boundary_def, df_widen_at_def,
+       FLOOKUP_UPDATE, foldl_slots_lookup, MEM_COUNT_LIST] >>
+  gvs[df_widen_entry_def, df_widen_boundary_def, df_widen_at_def] >>
+  DISJ2_TAC >> Cases_on `h.bb_label = bb.bb_label` >> simp[] >>
+  rpt strip_tac >> IF_CASES_TAC >> simp[]
+QED
+
+Theorem range_unknown_block:
+  ∀fn bb. MEM bb fn.fn_blocks ⇒
+    df_widen_entry NONE (range_unknown fn) bb.bb_label = SOME FEMPTY ∧
+    df_widen_boundary NONE (range_unknown fn) bb.bb_label = SOME FEMPTY ∧
+    (∀i. i ≤ LENGTH bb.bb_instructions ⇒
+       df_widen_at NONE (range_unknown fn) bb.bb_label i = SOME FEMPTY)
+Proof
+  rpt strip_tac >>
+  metis_tac[range_unknown_def, range_unknown_fold]
 QED
