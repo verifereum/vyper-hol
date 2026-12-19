@@ -260,25 +260,53 @@ Proof
   metis_tac[]
 QED
 
+Theorem cut_index_before_recorded_stop[local]:
+  EVERY wf_function C.ctx_functions /\
+  joint_trace vs0 C q0 evs qs (JointConfig stk PG G tn fn inst s oms om hs h) /\
+  joint_trace vs0 C q1 evs' qs' q' /\
+  k < LENGTH s.vs_requests /\
+  j <= LENGTH evs' /\
+  EL j (q1::qs') = JointConfig stk1 PG1 G1 tn1 fn1 inst1 s1 oms1 om1 hs1 h1 /\
+  request_cut k s1 ==>
+  j < LENGTH evs
+Proof
+  strip_tac >> CCONTR_TAC >>
+  `LENGTH evs <= j /\ LENGTH evs <= LENGTH evs'` by decide_tac >>
+  qpat_assum `joint_trace vs0 C q0 evs qs _`
+    (assume_tac o MATCH_MP joint_trace_endpoint) >>
+  qspecl_then [`LENGTH (evs:origin_event option list)`, `q0`, `evs`, `qs`,
+    `JointConfig stk PG G tn fn inst s oms om hs h`, `q1`, `evs'`, `qs'`, `q'`]
+    mp_tac (Q.INST [`C` |-> `C:venom_context`] cut_joint_trace_execution_agrees) >>
+  impl_tac >- simp[] >>
+  Cases_on `EL (LENGTH evs) (q1::qs')` >> simp[] >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  rename1 `EL (LENGTH evs) (q1::qs') =
+    JointConfig mstk mPG mG mtn mfn mi mid moms mom mhs mh` >>
+  `mid.vs_requests <<= s1.vs_requests` by
+    (mp_tac (Q.INST [`q0` |-> `q1`, `es` |-> `evs'`, `qs` |-> `qs'`, `q` |-> `q'`,
+       `j` |-> `j:num`, `k` |-> `LENGTH (evs:origin_event option list)`,
+       `stk` |-> `mstk`, `PG` |-> `mPG`, `G` |-> `mG`, `tn` |-> `mtn`,
+       `fn` |-> `mfn`, `inst` |-> `mi`, `s` |-> `mid`, `oms` |-> `moms`,
+       `om` |-> `mom`, `hs` |-> `mhs`, `h` |-> `mh`,
+       `stk'` |-> `stk1`, `PG'` |-> `PG1`, `G'` |-> `G1`, `tn'` |-> `tn1`,
+       `fn'` |-> `fn1`, `inst'` |-> `inst1`, `t` |-> `s1`, `oms'` |-> `oms1`,
+       `om'` |-> `om1`, `hs'` |-> `hs1`, `h'` |-> `h1`]
+       (SPEC_ALL joint_trace_requests_prefix)) >> simp[]) >>
+  drule_then assume_tac IS_PREFIX_LENGTH >>
+  rpt disch_tac >> fs[request_cut_def] >> decide_tac
+QED
+
 Theorem request_cut_plain_trace_guards[local]:
   EVERY wf_function C.ctx_functions /\
-  mem_inv (\ctx fn i s. request_cut k s /\ ~in_static_abort_prefix fn s ==>
-                         lowered_mem_ok eom (w2n s.vs_initial_fmp) ctx fn i s) C vs0 /\
   code_end_offset_ok (\ctx fn i s.
     raw_reachable vs0 ctx fn i s /\ request_cut k s /\ ~in_static_abort_prefix fn s) C /\
   joint_trace vs0 C q0 evs qs qlast /\ j <= LENGTH evs /\
   EL j (q0::qs) = JointConfig stk PG G tn fn inst s oms om hs h /\
   request_cut k s /\ ~in_static_abort_prefix fn s ==>
-  lowered_mem_ok eom (w2n s.vs_initial_fmp) C fn inst s /\
   code_end_offset_ok (\c fn' inst' u. fn' = fn /\ inst' = inst /\ u = s) C
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   drule_all_then assume_tac request_cut_trace_visit_raw >>
-  conj_tac
-  >- (qpat_assum `mem_inv _ C vs0`
-        (mp_tac o CONJUNCT2 o BETA_RULE o REWRITE_RULE [mem_inv_raw_reachable]) >>
-      disch_then (qspecl_then [`fn`,`inst`,`s`] mp_tac) >>
-      simp[]) >>
   fs[code_end_offset_ok_def] >>
   rpt strip_tac >> gvs[] >>
   first_x_assum irule >>
@@ -328,27 +356,69 @@ fun finish_recording source_fn =
     (qpat_assum `stage 9 = out.po_unit.cu_context`
        (fn eq => PURE_REWRITE_TAC [GSYM eq]) >>
      first_assum ACCEPT_TAC) >>
-  qpat_x_assum `?bound. max_live_eom out.po_unit.cu_context = SOME bound /\
-        mem_inv _ out.po_unit.cu_context vs0`
-    (qx_choose_then `bound` (map_every assume_tac o CONJUNCTS)) >>
-  qexists_tac `bound` >> conj_tac >- first_assum ACCEPT_TAC >>
+  `o1_ctx_shape (stage 9)` by
+    (qpat_assum `!i. i <= 9 ==> o1_ctx_shape (stage i) /\ _`
+      (fn th => simp_tac (srw_ss()) [Q.SPEC `9` th])) >>
+  `generate_context_plan (stage 9) = SOME cpl` by
+    (qpat_assum `stage 9 = out.po_unit.cu_context` (fn eq => PURE_REWRITE_TAC [eq]) >>
+     first_assum ACCEPT_TAC) >>
+  `!m. m < LENGTH evs9 ==>
+    case EL m (q90::qs9) of JointConfig fs pg gl tn f i u os om hs hist =>
+      lowered_mem_ok eom (w2n u.vs_initial_fmp) (stage 9) f i u` by
+    (mp_tac (Q.INST [`C` |-> `stage 9`, `q0` |-> `q90`, `evs` |-> `evs9`,
+        `qs` |-> `qs9`, `n` |-> `LENGTH (evs9:origin_event option list)`,
+        `q` |-> `JointConfig stk9 PG9 G9 tn9 fn9 inst9 s9 oms9 om9 hs9 hist9`]
+       joint_trace_lowered_mem_ok_before) >>
+     impl_tac >-
+       (asm_simp_tac (srw_ss()) [] >> qx_gen_tac `m` >> strip_tac >>
+        qpat_assum `!m. m < LENGTH evs9 ==> align m <= j /\ _`
+          (qspec_then `m` (drule_then mp_tac)) >>
+        Cases_on `EL (align m) (q80::qs8)` >>
+        Cases_on `EL m (q90::qs9)` >>
+        simp[] >> strip_tac >> asm_rewrite_tac[]) >>
+     disch_then ACCEPT_TAC) >>
+  qexists_tac `eom` >> conj_tac
+  >- (qpat_assum `stage 9 = out.po_unit.cu_context` (fn eq => PURE_REWRITE_TAC [GSYM eq]) >>
+      first_assum ACCEPT_TAC) >>
   let
-    fun trace_guard use =
+    val introduce_visit =
       qx_genl_tac [`qt`,`et`,`ct`,`visit_last`,`ji`,`stkT`,`visit_guards`,`visit_global`,`visit_taint`,
                    `fnT`,`instT`,`sT`,`omsT`,`omT`,`hsT`,`histT`] >>
-      disch_then (map_every assume_tac o CONJUNCTS) >>
-      mp_tac (Q.INST [`C` |-> `out.po_unit.cu_context`, `eom` |-> `bound:num`,
-          `q0` |-> `qt`, `evs` |-> `et`, `qs` |-> `ct`, `qlast` |-> `visit_last`,
-          `j` |-> `ji:num`, `stk` |-> `stkT`, `PG` |-> `visit_guards`, `G` |-> `visit_global`,
-          `tn` |-> `visit_taint`, `fn` |-> `fnT`, `inst` |-> `instT`, `s` |-> `sT`,
-          `oms` |-> `omsT`, `om` |-> `omT`, `hs` |-> `hsT`, `h` |-> `histT`]
-        request_cut_plain_trace_guards) >>
-      impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
-      disch_then use
+      disch_then (map_every assume_tac o CONJUNCTS)
   in
     conj_tac
-    >- trace_guard (fn th => disj1_tac >> ACCEPT_TAC (CONJUNCT1 th)) >>
-    trace_guard (ACCEPT_TAC o CONJUNCT2)
+    >- (qpat_assum `stage 9 = out.po_unit.cu_context`
+          (fn eq => PURE_REWRITE_TAC [GSYM eq]) >>
+        introduce_visit >> disj1_tac >>
+        `ji < LENGTH evs9` by
+          (mp_tac (Q.INST [`C` |-> `stage 9`, `q0` |-> `q90`, `evs` |-> `evs9`,
+            `qs` |-> `qs9`, `stk` |-> `stk9`, `PG` |-> `PG9`, `G` |-> `G9`,
+            `tn` |-> `tn9`, `fn` |-> `fn9`, `inst` |-> `inst9`, `s` |-> `s9`,
+            `oms` |-> `oms9`, `om` |-> `om9`, `hs` |-> `hs9`, `h` |-> `hist9`,
+            `q1` |-> `qt`, `evs'` |-> `et`, `qs'` |-> `ct`, `q'` |-> `visit_last`,
+            `j` |-> `ji:num`, `stk1` |-> `stkT`, `PG1` |-> `visit_guards`,
+            `G1` |-> `visit_global`, `tn1` |-> `visit_taint`, `fn1` |-> `fnT`,
+            `inst1` |-> `instT`, `s1` |-> `sT`, `oms1` |-> `omsT`, `om1` |-> `omT`,
+            `hs1` |-> `hsT`, `h1` |-> `histT`] cut_index_before_recorded_stop) >>
+           impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+           disch_then ACCEPT_TAC) >>
+        qpat_assum `!m. m < LENGTH evs9 ==> case EL m (q90::qs9) of _ => _`
+          (qspec_then `ji` mp_tac) >>
+        mp_tac (Q.INST [`C` |-> `stage 9`]
+          (Q.SPECL [`ji`,`q90`,`evs9`,`qs9`,
+             `JointConfig stk9 PG9 G9 tn9 fn9 inst9 s9 oms9 om9 hs9 hist9`,
+             `qt`,`et`,`ct`,`visit_last`] cut_joint_trace_execution_agrees)) >>
+        impl_tac >- (asm_rewrite_tac [] >> decide_tac) >>
+        Cases_on `EL ji (q90::qs9)` >> simp[]) >>
+    introduce_visit >>
+    mp_tac (Q.INST [`C` |-> `out.po_unit.cu_context`,
+      `q0` |-> `qt`, `evs` |-> `et`, `qs` |-> `ct`, `qlast` |-> `visit_last`,
+      `j` |-> `ji:num`, `stk` |-> `stkT`, `PG` |-> `visit_guards`, `G` |-> `visit_global`,
+      `tn` |-> `visit_taint`, `fn` |-> `fnT`, `inst` |-> `instT`, `s` |-> `sT`,
+      `oms` |-> `omsT`, `om` |-> `omT`, `hs` |-> `hsT`, `h` |-> `histT`]
+      request_cut_plain_trace_guards) >>
+    impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+    disch_then ACCEPT_TAC
   end
 
 Theorem request_cut_joint_trace_raw[local]:
