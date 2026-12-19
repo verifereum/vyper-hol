@@ -24,14 +24,14 @@ Ancestors
   o2RootOccurrence
 
 Definition le_frozen_lattice_sound_def:
-  le_frozen_lattice_sound C original fn sites space result s0 <=>
+  le_frozen_lattice_sound C original fn sites demanded space result s0 <=>
     (!h i s bb orig n key op.
       le_occ_prefix C fn s0 h i s /\
       lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
       lookup_block s.vs_current_bb original.fn_blocks = SOME orig /\
       s.vs_inst_idx = LENGTH bb.bb_instructions - LENGTH orig.bb_instructions + n /\
       FLOOKUP (unwrap_load_lattice (df_at NONE result s.vs_current_bb n)) key =
-        SOME [op] ==>
+        SOME [op] /\ demanded h s key ==>
       ?w. le_key_read_at (sites h s) space key s = SOME w /\ eval_operand op s = SOME w) /\
     (!h i s bb orig n key vs pre join u p suffix.
       le_occ_prefix C fn s0 h i s /\
@@ -42,14 +42,15 @@ Definition le_frozen_lattice_sound_def:
         SOME vs /\ 1 < LENGTH vs /\
       h = pre ++ PhiOcc join u p :: suffix /\
       join.bb_label = find_join_block (cfg_analyze original) {} s.vs_current_bb /\
-      (!b x y. MEM (PhiOcc b x y) suffix ==> b.bb_label <> join.bb_label) ==>
+      (!b x y. MEM (PhiOcc b x y) suffix ==> b.bb_label <> join.bb_label) /\
+      demanded h s key ==>
       le_key_read_at (sites pre u) space key u = le_key_read_at (sites h s) space key s) /\
     (!h i s pre bb u p suffix pred key op.
       le_occ_prefix C fn s0 h i s /\
       h = pre ++ PhiOcc bb u p :: suffix /\ pre <> [] /\
       u.vs_prev_bb = SOME pred /\
       FLOOKUP (unwrap_load_lattice (df_boundary NONE result pred)) key =
-        SOME [op] ==>
+        SOME [op] /\ demanded pre u key ==>
       ?w. le_key_read_at (sites pre u) space key u = SOME w /\ eval_operand op u = SOME w)
 End
 
@@ -207,7 +208,7 @@ Theorem le_frozen_lattice_sound_initial:
   le_configured_context ctx /\ ctx.lctx_dfg = dfg_build_function fn /\
   (!v. bp_get_ptrs ctx.lctx_bp v = []) /\ wf_alias_sets ctx.lctx_aliases /\
   fn_entry_label fn = SOME s0.vs_current_bb ==>
-  le_frozen_lattice_sound C fn fn (\h s aid. FLOOKUP s.vs_allocas aid)
+  le_frozen_lattice_sound C fn fn (\h s aid. FLOOKUP s.vs_allocas aid) (\_ _ _. T)
     ctx.lctx_addr_space (load_analyze ctx fn) s0
 Proof
   strip_tac >>
@@ -224,6 +225,8 @@ Proof
       drule_all le_occ_latest_join_source_read >> simp[]) >>
   drule_all le_occ_prefix_phi_predecessor >> strip_tac >>
   `prev.bb_label = t.vs_current_bb` by metis_tac[lookup_block_label] >>
+  rename1 `FLOOKUP (unwrap_load_lattice (df_boundary NONE (load_analyze ctx fn) pred))
+    key = SOME [op]` >>
   `FLOOKUP (unwrap_load_lattice
       (df_boundary NONE (load_analyze ctx fn) t.vs_current_bb)) key = SOME [op]` by fs[] >>
   drule_all le_occ_prefix_exit_singleton_value_structural >> simp[]
@@ -392,7 +395,7 @@ Theorem le_frozen_aligned_singleton_current:
   le_configured_context ctx /\ ctx.lctx_dfg = dfg_build_function original /\
   fn_entry_label original = SOME os0.vs_current_bb /\
   le_frozen_lattice_sound C original original
-    (\h s aid. FLOOKUP s.vs_allocas aid) ctx.lctx_addr_space
+    (\h s aid. FLOOKUP s.vs_allocas aid) (\_ _ _. T) ctx.lctx_addr_space
     (load_analyze ctx original) os0 /\
   le_occ_prefix C original os0 oes oi os /\
   lookup_block os.vs_current_bb original.fn_blocks = SOME ob /\
@@ -422,7 +425,7 @@ Proof
   `eval_operand op os = eval_operand op s` by
     (irule le_padded_operand_agreement >> fs[padded_exec_equiv_def] >> metis_tac[]) >>
   drule_all le_padded_exec_key_read >> disch_then (qspec_then `ctx.lctx_addr_space` SUBST1_TAC) >>
-  qpat_x_assum `le_frozen_lattice_sound _ _ _ _ _ _ _`
+  qpat_x_assum `le_frozen_lattice_sound _ _ _ _ _ _ _ _`
     (mp_tac o CONJUNCT1 o REWRITE_RULE [le_frozen_lattice_sound_def]) >>
   disch_then (qspecl_then [`oes`, `oi`, `os`, `ob`, `ob`, `os.vs_inst_idx`, `key`, `op`] mp_tac) >>
   simp[SF ETA_ss]
@@ -727,10 +730,10 @@ QED
 Theorem le_frozen_predecessor_phi_value:
   wf_function fn /\ fn_inst_wf fn /\ cfg_analyze fn = cfg_analyze original /\
   le_occ_prefix C fn s0 (pre ++ PhiOcc bb u p :: suffix) i s /\ pre <> [] /\
-  le_frozen_lattice_sound C original fn sites space result s0 /\
+  le_frozen_lattice_sound C original fn sites demanded space result s0 /\
   compute_phi_action visit_supply m (cfg_analyze original) result key lbl inst =
     SOME (pa,visit_supply') /\
-  bb.bb_label = pa.pa_join_lbl ==>
+  bb.bb_label = pa.pa_join_lbl /\ demanded pre u key ==>
   ?pred pairs v w.
     u.vs_prev_bb = SOME pred /\
     MEM pred (cfg_preds_of (cfg_analyze original) pa.pa_join_lbl) /\
@@ -744,7 +747,7 @@ Proof
   drule_all le_occ_prefix_phi_predecessor >> strip_tac >>
   `MEM prev.bb_label (cfg_preds_of (cfg_analyze original) pa.pa_join_lbl)` by metis_tac[] >>
   drule_all le_compute_phi_action_selected >> strip_tac >>
-  qpat_x_assum `le_frozen_lattice_sound _ _ _ _ _ _ _` mp_tac >>
+  qpat_x_assum `le_frozen_lattice_sound _ _ _ _ _ _ _ _` mp_tac >>
   simp[le_frozen_lattice_sound_def] >> strip_tac >>
   `?w. le_key_read_at (sites pre u) space key u = SOME w /\ eval_operand (Var v) u = SOME w` by
     (qpat_x_assum `!i s pre bb u p suffix pred key op. _ ==> _`
@@ -764,7 +767,7 @@ Theorem le_frozen_singleton_visit_sound:
   i = EL k bb.bb_instructions /\
   le_configured_context ctx /\ ctx.lctx_dfg = dfg_build_function original /\
   (!v. bp_get_ptrs ctx.lctx_bp v = []) /\
-  le_frozen_lattice_sound C original fn (\h s aid. FLOOKUP s.vs_allocas aid)
+  le_frozen_lattice_sound C original fn (\h s aid. FLOOKUP s.vs_allocas aid) (\_ _ _. T)
     ctx.lctx_addr_space (load_analyze ctx original) s0 /\
   le_occ_prefix C fn s0 es j s /\
   le_load_copy_graph ctx fn graph /\ le_copy_graph_sound graph es /\
@@ -827,7 +830,7 @@ Resume le_frozen_singleton_visit_sound[key]:
 QED
 
 Resume le_frozen_singleton_visit_sound[singleton]:
-  qpat_x_assum `le_frozen_lattice_sound _ _ _ _ _ _ _`
+  qpat_x_assum `le_frozen_lattice_sound _ _ _ _ _ _ _ _`
     (mp_tac o CONJUNCT1 o REWRITE_RULE [le_frozen_lattice_sound_def]) >>
   disch_then (qspecl_then [`pre`, `i`, `u`, `bb`, `orig`, `n`, `key`, `op`] mp_tac) >>
   impl_tac
@@ -865,7 +868,7 @@ Theorem le_frozen_collected_graphs:
         LENGTH orig.bb_instructions + n) bb.bb_instructions)) v) /\
   le_configured_context ctx /\ ctx.lctx_dfg = dfg_build_function original /\
   (!v. bp_get_ptrs ctx.lctx_bp v = []) /\
-  le_frozen_lattice_sound C original fn (\h s aid. FLOOKUP s.vs_allocas aid)
+  le_frozen_lattice_sound C original fn (\h s aid. FLOOKUP s.vs_allocas aid) (\_ _ _. T)
     ctx.lctx_addr_space (load_analyze ctx original) s0 /\
   le_occ_prefix C fn s0 es i s /\
   names = set (fn_all_vars original) UNION set (fn_all_vars fn) /\
@@ -1103,7 +1106,7 @@ Theorem le_frozen_entry_phi_selected:
   fn_entry_label original = SOME s0.vs_current_bb /\
   le_occ_prefix C fn s0 (pre ++ PhiOcc bb u p :: suffix) i s /\
   result = load_analyze snapshot original /\
-  le_frozen_lattice_sound C original fn (\h s aid. FLOOKUP s.vs_allocas aid)
+  le_frozen_lattice_sound C original fn (\h s aid. FLOOKUP s.vs_allocas aid) (\_ _ _. T)
     ctx.lctx_addr_space result s0 /\
   actions = FST (collect_phi_actions su m ctx (cfg_analyze original) result original fn) /\
   MEM pa actions /\ bb.bb_label = pa.pa_join_lbl /\
@@ -1122,7 +1125,8 @@ Proof
      drule le_occ_prefix_phi_semantics >> strip_tac >>
      `bb.bb_label = s0.vs_current_bb` by metis_tac[lookup_block_label] >>
      metis_tac[le_collected_action_nonentry]) >>
-  drule_all le_frozen_predecessor_phi_value >> simp[] >> strip_tac >>
+  drule_all (SRULE [] (Q.INST [`demanded` |-> `\_ _ _. T`]
+    le_frozen_predecessor_phi_value)) >> simp[] >> strip_tac >>
   qpat_x_assum `le_key_read_at _ _ _ _ = _`
     (assume_tac o SIMP_RULE (srw_ss()) [le_key_read_at_allocas] o
      CONV_RULE (DEPTH_CONV ETA_CONV)) >>
@@ -1140,7 +1144,7 @@ Theorem le_frozen_entry_phi_batch:
   fn_entry_label original = SOME s0.vs_current_bb /\
   le_occ_prefix C fn s0 (pre ++ PhiOcc bb u p :: suffix) i s /\
   le_configured_context ctx /\ result = load_analyze snapshot original /\
-  le_frozen_lattice_sound C original fn (\h s aid. FLOOKUP s.vs_allocas aid)
+  le_frozen_lattice_sound C original fn (\h s aid. FLOOKUP s.vs_allocas aid) (\_ _ _. T)
     ctx.lctx_addr_space result s0 /\
   m = MAX (fn_max_inst_id fn) (PRE su.irs_next_inst) /\
   actions = FST (collect_phi_actions su m ctx (cfg_analyze original) result original fn) /\
@@ -1296,7 +1300,7 @@ Theorem le_frozen_lattice_sound_aligned:
   wf_function original /\ fn_inst_wf original /\ le_reachable_ssa original /\
   le_configured_context ctx /\ ctx.lctx_dfg = dfg_build_function original /\
   fn_entry_label original = SOME os0.vs_current_bb /\
-  le_frozen_lattice_sound C original original (\h s aid. FLOOKUP s.vs_allocas aid)
+  le_frozen_lattice_sound C original original (\h s aid. FLOOKUP s.vs_allocas aid) (\_ _ _. T)
     ctx.lctx_addr_space (load_analyze ctx original) os0 /\
   DISJOINT G (set (fn_all_vars original)) /\
   (!es i s. le_occ_prefix C fn s0 es i s ==>
@@ -1311,7 +1315,7 @@ Theorem le_frozen_lattice_sound_aligned:
       LIST_REL (\oe e. le_frozen_occ_coordinates original fn oe e /\
         padded_exec_equiv G (le_occ_pre oe) (le_occ_pre e) /\
         (le_occ_pre oe).vs_prev_bb = (le_occ_pre e).vs_prev_bb) oes es) ==>
-  le_frozen_lattice_sound C original fn (\h s aid. FLOOKUP s.vs_allocas aid)
+  le_frozen_lattice_sound C original fn (\h s aid. FLOOKUP s.vs_allocas aid) (\_ _ _. T)
     ctx.lctx_addr_space (load_analyze ctx original) s0
 Proof
   strip_tac >> simp[le_frozen_lattice_sound_def, SF ETA_ss] >>
@@ -1338,7 +1342,7 @@ Resume le_frozen_lattice_sound_aligned[join]:
   `le_key_read ctx.lctx_addr_space key u = le_key_read ctx.lctx_addr_space key ou /\
     le_key_read ctx.lctx_addr_space key s = le_key_read ctx.lctx_addr_space key os` by
     metis_tac[le_padded_exec_key_read] >>
-  qpat_x_assum `le_frozen_lattice_sound _ _ _ _ _ _ _`
+  qpat_x_assum `le_frozen_lattice_sound _ _ _ _ _ _ _ _`
     (mp_tac o CONJUNCT1 o CONJUNCT2 o REWRITE_RULE [le_frozen_lattice_sound_def]) >>
   simp[SF ETA_ss] >> disch_then irule >>
   conj_tac
@@ -1358,6 +1362,8 @@ Resume le_frozen_lattice_sound_aligned[join_key]:
 QED
 
 Resume le_frozen_lattice_sound_aligned[pred]:
+  rename1 `FLOOKUP (unwrap_load_lattice (df_boundary NONE (load_analyze ctx original) pred))
+    key = SOME [op]` >>
   rename1 `le_occ_prefix C fn s0 (pre ++ PhiOcc bb u p :: suffix) i s` >>
   drule_all le_frozen_aligned_phi_occurrence >> strip_tac >>
   rename1 `oes = opre ++ PhiOcc oj ou oq :: osuffix` >>
@@ -1374,7 +1380,7 @@ Resume le_frozen_lattice_sound_aligned[pred]:
   `eval_operand op u = eval_operand op ou` by
     (irule EQ_SYM >> irule (Q.INST [`V` |-> `G`] le_padded_operand_agreement) >>
      fs[padded_exec_equiv_def] >> metis_tac[]) >>
-  qpat_x_assum `le_frozen_lattice_sound _ _ _ _ _ _ _`
+  qpat_x_assum `le_frozen_lattice_sound _ _ _ _ _ _ _ _`
     (mp_tac o CONJUNCT2 o CONJUNCT2 o REWRITE_RULE [le_frozen_lattice_sound_def]) >>
   simp[SF ETA_ss] >> disch_then irule >>
   conj_tac >- (qexists_tac `pred` >> simp[]) >>

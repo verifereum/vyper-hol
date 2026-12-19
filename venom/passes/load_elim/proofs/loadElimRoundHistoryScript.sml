@@ -104,7 +104,7 @@ Theorem le_frozen_round_active_step:
   m = MAX (fn_max_inst_id fn) (PRE su.irs_next_inst) /\
   collect_phi_actions su m visit (cfg_analyze original) result original fn = (actions,su',blocks) /\
   out = FST (load_elim_one su visit (cfg_analyze original) result original fn) /\
-  le_frozen_lattice_sound C original fn (\h s aid. FLOOKUP s.vs_allocas aid)
+  le_frozen_lattice_sound C original fn (\h s aid. FLOOKUP s.vs_allocas aid) (\_ _ _. T)
     ctx.lctx_addr_space result s0 /\
   le_latest_captures m ctx (cfg_analyze original) result actions es t /\
   le_round_name_bound original fn su /\
@@ -257,7 +257,7 @@ Triviality le_round_enter:
   le_occ_prefix C fn s0 (h ++ [PhiOcc bb u p]) i
     (p with vs_inst_idx := phi_prefix_length bb.bb_instructions) /\
   le_configured_context visit /\ result = load_analyze ctx original /\
-  le_frozen_lattice_sound C original fn (\h s aid. FLOOKUP s.vs_allocas aid)
+  le_frozen_lattice_sound C original fn (\h s aid. FLOOKUP s.vs_allocas aid) (\_ _ _. T)
     visit.lctx_addr_space result s0 /\
   m = MAX (fn_max_inst_id fn) (PRE su.irs_next_inst) /\
   actions = FST (collect_phi_actions su m visit (cfg_analyze original) result original fn) /\
@@ -318,7 +318,7 @@ Triviality le_round_enter_match:
   le_occ_prefix C fn s0 (h ++ [PhiOcc bb u p]) i
     (p with vs_inst_idx := phi_prefix_length bb.bb_instructions) /\
   le_configured_context visit /\ result = load_analyze ctx original /\
-  le_frozen_lattice_sound C original fn (\h s aid. FLOOKUP s.vs_allocas aid)
+  le_frozen_lattice_sound C original fn (\h s aid. FLOOKUP s.vs_allocas aid) (\_ _ _. T)
     visit.lctx_addr_space result s0 /\
   m = MAX (fn_max_inst_id fn) (PRE su.irs_next_inst) /\
   actions = FST (collect_phi_actions su m visit (cfg_analyze original) result original fn) /\
@@ -370,7 +370,7 @@ Theorem le_frozen_round_position_step:
   m = MAX (fn_max_inst_id fn) (PRE su.irs_next_inst) /\
   collect_phi_actions su m visit (cfg_analyze original) result original fn = (actions,su',blocks) /\
   out = FST (load_elim_one su visit (cfg_analyze original) result original fn) /\
-  le_frozen_lattice_sound C original fn (\h s aid. FLOOKUP s.vs_allocas aid)
+  le_frozen_lattice_sound C original fn (\h s aid. FLOOKUP s.vs_allocas aid) (\_ _ _. T)
     ctx.lctx_addr_space result s0 /\
   le_round_name_bound original fn su /\
   ~s0.vs_call_ctx.cc_static /\
@@ -458,7 +458,7 @@ Theorem le_frozen_round_history:
   m = MAX (fn_max_inst_id fn) (PRE su.irs_next_inst) /\
   collect_phi_actions su m visit (cfg_analyze original) result original fn = (actions,su',blocks) /\
   out = FST (load_elim_one su visit (cfg_analyze original) result original fn) /\
-  le_frozen_lattice_sound C original fn (\h s aid. FLOOKUP s.vs_allocas aid)
+  le_frozen_lattice_sound C original fn (\h s aid. FLOOKUP s.vs_allocas aid) (\_ _ _. T)
     ctx.lctx_addr_space result s0 /\
   le_round_name_bound original fn su /\
   DISJOINT G (set (fn_all_vars original) UNION set (fn_all_vars fn)) /\
@@ -938,7 +938,7 @@ Theorem le_frozen_round_run:
   m = MAX (fn_max_inst_id fn) (PRE su.irs_next_inst) /\
   collect_phi_actions su m visit (cfg_analyze original) result original fn = (actions,su',blocks) /\
   out = FST (load_elim_one su visit (cfg_analyze original) result original fn) /\
-  le_frozen_lattice_sound C original fn (\h s aid. FLOOKUP s.vs_allocas aid)
+  le_frozen_lattice_sound C original fn (\h s aid. FLOOKUP s.vs_allocas aid) (\_ _ _. T)
     ctx.lctx_addr_space result s0 /\
   le_round_name_bound original fn su /\
   DISJOINT G (set (fn_all_vars original) UNION set (fn_all_vars fn)) /\
@@ -1161,11 +1161,11 @@ Theorem le_frozen_lattice_from_alignment:
   DISJOINT H (set (fn_all_vars original)) /\
   (!ob bb. MEM ob original.fn_blocks /\ MEM bb fn.fn_blocks /\ ob.bb_label = bb.bb_label ==>
     LENGTH ob.bb_instructions <= LENGTH bb.bb_instructions) ==>
-  le_frozen_lattice_sound C original fn (\h s aid. FLOOKUP s.vs_allocas aid)
+  le_frozen_lattice_sound C original fn (\h s aid. FLOOKUP s.vs_allocas aid) (\_ _ _. T)
     ctx.lctx_addr_space (load_analyze ctx original) s0
 Proof
   strip_tac >>
-  `le_frozen_lattice_sound C original original (\h s aid. FLOOKUP s.vs_allocas aid)
+  `le_frozen_lattice_sound C original original (\h s aid. FLOOKUP s.vs_allocas aid) (\_ _ _. T)
      ctx.lctx_addr_space (load_analyze ctx original) s0` by
     metis_tac[le_frozen_lattice_sound_initial] >>
   match_mp_tac (Q.INST [`G` |-> `H`, `os0` |-> `s0`]

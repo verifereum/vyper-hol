@@ -33,7 +33,7 @@ Theorem le_occ_prefix_actual_phis_captures:
   fn_entry_label original = SOME s0.vs_current_bb /\
   le_occ_prefix C fn s0 (h ++ [PhiOcc bb u p]) i s /\
   le_configured_context ctx /\ result = load_analyze snapshot original /\
-  le_frozen_lattice_sound C original fn (\h s aid. FLOOKUP s.vs_allocas aid)
+  le_frozen_lattice_sound C original fn (\h s aid. FLOOKUP s.vs_allocas aid) (\_ _ _. T)
     ctx.lctx_addr_space result s0 /\
   m = MAX (fn_max_inst_id fn) (PRE su.irs_next_inst) /\
   actions = FST (collect_phi_actions su m ctx (cfg_analyze original) result original fn) /\

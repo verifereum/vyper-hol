@@ -266,7 +266,7 @@ Proof
   `fn_entry_label fn = SOME s.vs_current_bb` by metis_tac[] >>
   `!ob bb. MEM ob original.fn_blocks /\ MEM bb fn.fn_blocks /\ ob.bb_label = bb.bb_label ==>
     LENGTH ob.bb_instructions <= LENGTH bb.bb_instructions` by metis_tac[] >>
-  `le_frozen_lattice_sound C original fn (\h s aid. FLOOKUP s.vs_allocas aid)
+  `le_frozen_lattice_sound C original fn (\h s aid. FLOOKUP s.vs_allocas aid) (\_ _ _. T)
      ctx.lctx_addr_space result s` by
     (SIMP_TAC bool_ss [Abbr `result`] >>
      match_mp_tac (Q.INST [`H` |-> `H`] le_frozen_lattice_from_alignment) >>

@@ -18,7 +18,7 @@ Theorem le_frozen_phi_load_read:
   s.vs_inst_idx = LENGTH bb.bb_instructions - LENGTH orig.bb_instructions + n /\
   result = load_analyze ctx original /\
   actions = FST (collect_phi_actions su m visit (cfg_analyze original) result original fn) /\
-  le_frozen_lattice_sound C original fn (\h s aid. FLOOKUP s.vs_allocas aid)
+  le_frozen_lattice_sound C original fn (\h s aid. FLOOKUP s.vs_allocas aid) (\_ _ _. T)
     ctx.lctx_addr_space result s0 /\
   le_latest_captures m ctx (cfg_analyze original) result actions es t /\
   FLOOKUP (unwrap_load_lattice (df_at NONE result s.vs_current_bb n)) key = SOME vs /\
@@ -50,7 +50,7 @@ Proof
      disch_then (qspecl_then [`pa`, `key`, `s.vs_current_bb`, `i`, `recv`, `recv'`,
        `before`, `join`, `u`, `p`, `after`] mp_tac) >>
      disch_then match_mp_tac >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
-  qpat_x_assum `le_frozen_lattice_sound _ _ _ _ _ _ _`
+  qpat_x_assum `le_frozen_lattice_sound _ _ _ _ _ _ _ _`
     (mp_tac o CONJUNCT1 o CONJUNCT2 o PURE_REWRITE_RULE [le_frozen_lattice_sound_def]) >>
   disch_then (qspecl_then [`es`, `i`, `s`, `bb`, `orig`, `n`, `key`, `vs`,
     `before`, `join`, `u`, `p`, `after`] mp_tac) >>
@@ -64,7 +64,7 @@ Theorem le_frozen_singleton_load_read:
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
   lookup_block s.vs_current_bb original.fn_blocks = SOME orig /\
   s.vs_inst_idx = LENGTH bb.bb_instructions - LENGTH orig.bb_instructions + n /\
-  le_frozen_lattice_sound C original fn (\h s aid. FLOOKUP s.vs_allocas aid)
+  le_frozen_lattice_sound C original fn (\h s aid. FLOOKUP s.vs_allocas aid) (\_ _ _. T)
     ctx.lctx_addr_space (load_analyze ctx original) s0 /\
   FLOOKUP (unwrap_load_lattice
     (df_at NONE (load_analyze ctx original) s.vs_current_bb n)) key = SOME [op] /\
@@ -80,7 +80,7 @@ Proof
         qexistsl [`orig`, `ctx`, `key`, `s.vs_current_bb`, `n`, `[op]`] >>
         fs[]) >>
      fs[DISJOINT_DEF, EXTENSION, padded_exec_equiv_def] >> metis_tac[]) >>
-  qpat_x_assum `le_frozen_lattice_sound _ _ _ _ _ _ _`
+  qpat_x_assum `le_frozen_lattice_sound _ _ _ _ _ _ _ _`
     (mp_tac o CONJUNCT1 o PURE_REWRITE_RULE [le_frozen_lattice_sound_def]) >>
   disch_then (qspecl_then [`es`, `i`, `s`, `bb`, `orig`, `n`, `key`, `op`] mp_tac) >>
   simp[SF ETA_ss] >> metis_tac[]
@@ -102,7 +102,7 @@ Theorem le_frozen_load_assign:
   (!v. bp_get_ptrs ctx.lctx_bp v = []) /\
   result = load_analyze ctx original /\
   actions = FST (collect_phi_actions su m visit (cfg_analyze original) result original fn) /\
-  le_frozen_lattice_sound C original fn (\h s aid. FLOOKUP s.vs_allocas aid)
+  le_frozen_lattice_sound C original fn (\h s aid. FLOOKUP s.vs_allocas aid) (\_ _ _. T)
     ctx.lctx_addr_space result s0 /\
   le_latest_captures m ctx (cfg_analyze original) result actions es t /\
   le_load_copy_graph ctx fn graph /\ le_copy_graph_sound graph es /\
@@ -217,7 +217,7 @@ Theorem le_frozen_visited_step:
   (!v. bp_get_ptrs ctx.lctx_bp v = []) /\ wf_alias_sets ctx.lctx_aliases /\
   result = load_analyze ctx original /\
   actions = FST (collect_phi_actions su m visit (cfg_analyze original) result original fn) /\
-  le_frozen_lattice_sound C original fn (\h s aid. FLOOKUP s.vs_allocas aid)
+  le_frozen_lattice_sound C original fn (\h s aid. FLOOKUP s.vs_allocas aid) (\_ _ _. T)
     ctx.lctx_addr_space result s0 /\
   le_latest_captures m ctx (cfg_analyze original) result actions es t /\
   le_load_copy_graph ctx fn graph /\ le_copy_graph_sound graph es /\
