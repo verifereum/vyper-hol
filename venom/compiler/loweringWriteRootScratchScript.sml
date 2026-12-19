@@ -5,7 +5,7 @@ Ancestors
   list pred_set finite_map words functionInlinerPtrCheck compilerInstructionSuffix pointerClosure
   lowerDloadPtrClosure allocaRemapSSA o1LowerDloadClosure stmtLoweringMono loweringShapeRules
   loweringOutputFreshnessScratch compileUnit compileVyper loweringPackageInsts sorting venomWf vyperCompiler
-  compileUnitPackageShape
+  compileUnitPackageShape loweringUnitInstructionCutScratch groupedInternalLabels ptrOkCheck
 
 val one_origin = ``\P func v.
   inline_ptr_single_root P func (Var v)``;
@@ -11422,4 +11422,68 @@ Proof
   simp[package_external_fn_unit_def, set_external_package_target_def] >>
   IF_CASES_TAC >>
   simp[update_cenv_ret_abi_def, update_cenv_nonreentrant_def, full_beta built_unit_runtime_write_env]
+QED
+
+Triviality packaged_entry_write_cut:
+  compile_internal_fn_bodies packages entry = ((),final) /\
+  extract_context_with_internals label packages final = SOME (ctx,data) /\
+  (packages <> [] ==> ~MEM (FST (HD packages)) (MAP (\bb. bb.bb_label) (all_blocks entry))) /\
+  state_insts first = [] /\ lowering_context_ok ctx ==>
+  ctx.ctx_functions <> [] /\
+  ALL_DISTINCT (state_insts entry) /\
+  fn_has_code first entry (HD ctx.ctx_functions) /\
+  (!inst. MEM inst (fn_insts (HD ctx.ctx_functions)) ==> MEM inst (added_insts first entry)) /\
+  fn_ptr_ok (\nm. set (ctx_ptr_param_list ctx nm)) (HD ctx.ctx_functions)
+Proof
+  disch_then (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC) >>
+  `EVERY (\func. ALL_DISTINCT (fn_labels func)) ctx.ctx_functions` by
+    (fs[lowering_context_ok_def, EVERY_MEM] >> metis_tac[]) >>
+  mp_tac (Q.INST [`origin` |-> `first:compile_state`, `start` |-> `entry:compile_state`,
+    `entry_name` |-> `label:string`] extract_entry_instruction_cut) >>
+  impl_tac >- (ntac 4 (conj_tac >- first_assum ACCEPT_TAC) >> first_assum ACCEPT_TAC) >>
+  disch_then (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC) >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  conj_tac
+  >- (`ctx_inst_ids_distinct ctx` by fs[lowering_context_ok_static_integrity] >>
+      `ALL_DISTINCT (state_insts final)` by
+        (qpat_assum `extract_context_with_internals _ _ _ = _`
+           (fn eq => qpat_assum `ctx_inst_ids_distinct ctx`
+             (ACCEPT_TAC o MATCH_MP extracted_state_instructions_distinct o CONJ eq))) >>
+      mp_tac (Q.SPECL [`packages`, `K T`] externalEntryShapeTheory.compile_internal_fn_bodies_labels) >>
+      simp[] >> disch_then (qspec_then `entry` mp_tac) >> simp[] >> strip_tac >>
+      drule state_insts_cs_extends >> strip_tac >> fs[ALL_DISTINCT_APPEND]) >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  conj_tac >- simp[] >>
+  `ptr_ok_check ctx` by fs[lowering_context_ok_def] >>
+  drule ptr_ok_check_sound >> PURE_REWRITE_TAC [EVERY_MEM] >> BETA_TAC >>
+  disch_then (qspec_then `HD ctx.ctx_functions` mp_tac) >>
+  Cases_on `ctx.ctx_functions` >> fs[]
+QED
+
+Triviality internal_packages_avoid_entry_blocks:
+  EVERY (\bb. ~internal_label_ok bb.bb_label) (all_blocks entry) /\
+  EVERY (\p. internal_label_ok (FST p)) packages /\ packages <> [] ==>
+  ~MEM (FST (HD packages)) (MAP (\bb. bb.bb_label) (all_blocks entry))
+Proof
+  Cases_on `packages` >> simp[EVERY_MEM, MEM_MAP] >> metis_tac[]
+QED
+
+Triviality unit_internal_packages_have_labels:
+  EVERY (\p. internal_label_ok (FST p))
+    (MAP (set_internal_package_target target o
+          package_internal_fn_unit mods tr nkeys ctor imm) fns)
+Proof
+  simp[EVERY_MAP, EVERY_MEM, combinTheory.o_DEF] >>
+  qx_gen_tac `sf` >> PairCases_on `sf` >>
+  SIMP_TAC bool_ss [package_internal_fn_unit_def, set_internal_package_target_def,
+    LET_THM, pairTheory.UNCURRY, pairTheory.FST, internal_label_ok_def, internal_fn_label_prefix]
+QED
+
+val empty_runtime_write_env = ``(ARB:compile_env) with
+  <| ce_vars := FEMPTY; ce_return_buf := NONE; ce_imm_alloca := NONE |>``;
+
+Triviality empty_runtime_write_env_fields:
+  ^empty_write_env ^empty_runtime_write_env
+Proof
+  simp[]
 QED
