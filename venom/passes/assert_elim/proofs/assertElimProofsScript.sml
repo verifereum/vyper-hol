@@ -30,7 +30,7 @@ Ancestors
   rangePassProofs
   stateEquiv
   stateEquivProps
-  valueRangeDefs
+  valueRangeDefs valueRangeProofs
   venomExecProofs
   venomExecProps
   venomExecSemantics
@@ -49,10 +49,10 @@ Libs
 Theorem in_range_excludes_zero_nonzero[local]:
   !r w. in_range r w /\ range_excludes_zero r ==> w <> 0w
 Proof
-  Cases_on `r` >> simp[in_range_def, range_excludes_zero_def] >>
-  rpt strip_tac >> gvs[] >>
-  CCONTR_TAC >> gvs[integer_wordTheory.word_0_w2i] >>
-  Omega.OMEGA_TAC
+  rpt strip_tac >> CCONTR_TAC >> gvs[] >>
+  Cases_on `r` >> fs[range_excludes_zero_def] >>
+  drule in_range_elim >> simp[integer_wordTheory.word_0_w2i] >>
+  intLib.ARITH_TAC
 QED
 
 (* ===== Per-instruction simulation ===== *)
