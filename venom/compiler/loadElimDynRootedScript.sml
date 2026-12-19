@@ -919,6 +919,47 @@ Proof
   fs[FILTER_EQ_NIL, EVERY_MEM]
 QED
 
+Triviality le_roots_at_count_stable:
+  k <= m /\ m < j /\ j <= LENGTH vs /\
+  FLOOKUP (roots_at vs k).re_counts aid = FLOOKUP (roots_at vs j).re_counts aid /\
+  EL m vs = (e,fn,inst,t) /\ inst.inst_id = aid ==>
+  dyn_alloc_site inst t = NONE
+Proof
+  strip_tac >>
+  qabbrev_tac `(P : list_visit -> bool) =
+    \(e',f',i',s'). i'.inst_id = aid /\ IS_SOME (dyn_alloc_site i' s')` >>
+  `LENGTH (FILTER P (TAKE k vs)) = LENGTH (FILTER P (TAKE j vs))` by
+    (qpat_x_assum `FLOOKUP _ aid = FLOOKUP _ aid` mp_tac >>
+     disch_then (mp_tac o AP_TERM ``\count:num option. option_CASE count 0 I``) >>
+     simp[roots_at_def, visit_roots_fields, dyn_root_fold_count, Abbr `P`]) >>
+  `~P (EL m vs)` by (irule filter_prefix_equal >> metis_tac[]) >>
+  gvs[Abbr `P`]
+QED
+
+Theorem le_roots_at_stable_sites:
+  j < LENGTH vs /\
+  FLOOKUP (roots_at vs k).re_counts aid = FLOOKUP (roots_at vs j).re_counts aid ==>
+  !m. k <= m /\ m <= j ==>
+    FLOOKUP (roots_at vs m).re_counts aid = FLOOKUP (roots_at vs k).re_counts aid /\
+    FLOOKUP (roots_at vs m).re_sites (aid,n) = FLOOKUP (roots_at vs k).re_sites (aid,n)
+Proof
+  strip_tac >> Induct >- (strip_tac >> `k = 0` by decide_tac >> gvs[]) >>
+  strip_tac >> Cases_on `k = SUC m` >- gvs[] >>
+  `k <= m /\ m <= j /\ m < j /\ m < LENGTH vs /\ j <= LENGTH vs` by decide_tac >>
+  qpat_x_assum `k <= m /\ m <= j ==> _` drule_all >> strip_tac >>
+  qabbrev_tac `visit = EL m vs` >> PairCases_on `visit` >>
+  `EL m vs = ((visit0,visit1,visit2),visit3,visit4,visit5)` by
+    fs[markerTheory.Abbrev_def] >>
+  `roots_at vs (SUC m) = visit_roots (gen_step visit4 visit5 (roots_at vs m)) (EL (SUC m) vs)` by
+    simp[roots_at_def, TAKE_SUC, FOLDL_APPEND, visit_step_def] >>
+  `visit4.inst_id = aid ==> dyn_alloc_site visit4 visit5 = NONE` by
+    (strip_tac >> irule le_roots_at_count_stable >>
+     qexistsl [`aid`, `(visit0,visit1,visit2)`, `visit3`, `j`, `k`, `m`, `vs`] >>
+     rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  Cases_on `dyn_alloc_site visit4 visit5` >>
+  gvs[visit_roots_fields, gen_step_def, FLOOKUP_UPDATE, pairTheory.PAIR_EQ]
+QED
+
 Theorem dyn_root_event_value:
   wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn /\ first_block_no_phi fn /\
   fn_entry_state fn s /\
