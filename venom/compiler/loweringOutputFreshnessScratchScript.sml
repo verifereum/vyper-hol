@@ -2980,3 +2980,36 @@ Proof
   disch_then (qx_choose_then `i` strip_assume_tac) >>
   qexistsl_tac [`v`, `i`] >> simp[]
 QED
+
+Theorem lowering_deploy_entry_output_state:
+  (has_ctor ==> ce.ce_alloca_locals) ==>
+  ^ordinary_output_state_ok {}
+    (SND (compile_generate_deploy has_ctor n imm args sz [] ce stmts pay nr nk tr
+           (initial_compile_state "__deploy")))
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> strip_tac >>
+  mp_tac (BETA_RULE (Q.INST [`protected` |-> `{}:string set`,
+    `reserved` |-> `{}:string set`, `internal_fns` |-> `[]`] output_state_generate_deploy)) >>
+  impl_tac >- first_assum ACCEPT_TAC >>
+  disch_then (qspec_then `initial_compile_state "__deploy"` match_mp_tac) >>
+  simp[initial_compile_state_insts]
+QED
+
+Theorem lowering_internal_entry_output_state:
+  ^ordinary_output_state_ok {} st /\
+  compile_internal_fn_bodies prefix st = ((),before) /\
+  new_block label before = (old,entry) ==>
+  ^ordinary_output_state_ok {} entry
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
+  disch_then (CONJUNCTS_THEN2 ASSUME_TAC (CONJUNCTS_THEN ASSUME_TAC)) >>
+  mp_tac (BETA_RULE (Q.SPEC `prefix` (BETA_RULE (Q.INST [`protected` |-> `{}:string set`,
+    `reserved` |-> `{}:string set`] output_state_internal_bodies)))) >>
+  disch_then (qspec_then `st` mp_tac) >> impl_tac >- first_assum ACCEPT_TAC >>
+  PURE_ASM_REWRITE_TAC [SND] >> disch_then ASSUME_TAC >>
+  `state_insts entry = state_insts before /\ before.cs_next_var <= entry.cs_next_var` by
+    gvs[new_block_def, state_insts_def, all_blocks_def, MAP_APPEND, FLAT_APPEND] >>
+  match_mp_tac (BETA_RULE (Q.INST [`st` |-> `before`, `protected` |-> `{}:string set`,
+    `reserved` |-> `{}:string set`] output_state_preserved_without_instructions)) >>
+  conj_tac >- first_assum ACCEPT_TAC >> conj_tac >> first_assum ACCEPT_TAC
+QED
