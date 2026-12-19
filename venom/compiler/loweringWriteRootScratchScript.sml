@@ -12266,3 +12266,13 @@ Proof
   simp[GSYM lower_vyper_runtime_unit_mods_singleton] >>
   MATCH_ACCEPT_TAC (full_beta runtime_unit_mods_write_roots)
 QED
+
+val lowering_deploy_write_single_root_statement = ``
+  lower_vyper_deploy_unit tops rpolicy runtime_bc = SOME unit /\
+  lowering_context_ok unit.cu_context ==>
+  EVERY (\func. EVERY (\inst. !ops. mem_write_ops inst = SOME ops ==>
+           inline_ptr_single_root
+             (\nm. set (ctx_ptr_param_list unit.cu_context nm))
+             func ops.iao_ofst)
+         (fn_insts func))
+        unit.cu_context.ctx_functions``;
