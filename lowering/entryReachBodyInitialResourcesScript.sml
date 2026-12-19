@@ -1,5 +1,5 @@
 Theory entryReachBodyInitialResources
-Ancestors
+Ancestors dispatchEntryCheckResources dispatchFrameDefs
   loweringStateRelDefs vyperLoweringCorrect actualEntryAllocationFrame abiAllocationHistory venomMemProps allocaFrontierBound moduleLoweringProps
   entryChecksProps fragExec fcgCorrectnessProof fcgPostorder fcgDefs allocaBudgetProps venomInstProofs1
   venomWf contextCodegenRel relation pred_set venomInst venomExecProofs vyperCompiler
@@ -32,9 +32,11 @@ Theorem entry_checks_start_allocation_resources:
 Proof
   strip_tac >>
   drule entry_initial_allocation_resources >>
-  drule vars_pc_only_allocas >>
-  drule entry_vars_pc_only_frontier >> rpt strip_tac >>
-  simp[] >> metis_tac[alloca_inv_empty, abi_alloca_history_empty]
+  disch_then (qspec_then `code` strip_assume_tac) >>
+  `dispatch_entry_frame 0 s s` by
+    fs[dispatch_entry_frame_zero, vars_pc_only_refl, initial_venom_state_rel_def] >>
+  drule_all_then strip_assume_tac entry_checks_start_allocation_resources_at >>
+  metis_tac[vars_pc_only_allocas]
 QED
 
 Theorem entry_checks_pass_allocation_resources:
@@ -67,27 +69,10 @@ Theorem entry_root_zero_frontier:
   s.vs_alloca_next = 0 ==> alloca_frontier_inv ctx fn inst s
 Proof
   strip_tac >>
-  `fn.fn_name = name` by metis_tac[lookup_function_result_name] >>
   `MEM fn ctx.ctx_functions` by metis_tac[lookup_function_MEM] >>
-  `fcg_is_reachable (fcg_analyze ctx) name` by
-    (irule fcg_analyze_reachable_complete_proof >>
-     simp[fcg_path_def, ctx_fn_names_def] >>
-     metis_tac[lookup_function_mem]) >>
-  simp[alloca_frontier_inv_def] >> conj_tac
-  >- (rpt strip_tac >>
-      `fcg_is_reachable (fcg_analyze ctx) g` by
-        metis_tac[reachable_fcg_acyclic_tc_rank,
-                  reachable_call_graph_acyclic_def] >>
-      metis_tac[reachable_fcg_acyclic_no_reachable_cycle,
-                reachable_call_graph_acyclic_def]) >>
-  drule remaining_alloca_budget_frame >>
-  disch_then (qspec_then `s` assume_tac) >>
-  mp_tac (Q.INST [`a` |-> `name`] call_targets_card) >>
-  simp_tac bool_ss [unit_alloca_budget_def, LET_THM] >> strip_tac >>
-  qmatch_goalsub_abbrev_tac `b * frame + r <= (1 + n) * frame` >>
-  `b * frame <= n * frame` by (irule LESS_MONO_MULT >> simp[Abbr `b`, Abbr `n`]) >>
-  `r <= frame` by simp[Abbr `r`, Abbr `frame`] >>
-  simp_tac bool_ss [RIGHT_ADD_DISTRIB, MULT_LEFT_1] >> decide_tac
+  mp_tac (SPEC_ALL entry_root_frontier_at) >>
+  fs[remaining_alloca_budget_frame, exprLoweringPropsTheory.unit_alloca_frame_def,
+     allocaFrontierRoomTheory.deploy_ctor_alloca_size_eq]
 QED
 
 Theorem entry_checks_root_frontier:
