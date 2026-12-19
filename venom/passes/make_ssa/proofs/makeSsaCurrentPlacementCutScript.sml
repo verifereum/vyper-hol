@@ -1,18 +1,9 @@
 Theory makeSsaCurrentPlacementCut
 Ancestors
+  makeSsaCurrentPlacementDefs
   makeSsaCurrentPlacement makeSsaCurrentPhiLocality makeSsaCurrentAnalysis
   makeSsaCurrentLastSite makeSsaCurrentFrontier cfgAnalysisProps
   makeSsaCurrentCutTokens makeSsaDefs venomInst list alist
-
-Definition current_actual_inserted_def:
-  current_actual_inserted fn v l <=>
-    ?roots. ALOOKUP (compute_defs (MAP THE (FILTER IS_SOME
-      (MAP (\lbl. lookup_block lbl fn.fn_blocks) (current_dom_postorder fn)))))
-      v = SOME roots /\
-      current_pruned_reach (current_frontier_map fn)
-        (select_current_live_in (blocks_have_leading_phi fn.fn_blocks)
-          (liveness_analyze fn) fn) v roots l
-End
 
 Definition current_exact_prefix_def:
   current_exact_prefix df pm li defs old new <=>

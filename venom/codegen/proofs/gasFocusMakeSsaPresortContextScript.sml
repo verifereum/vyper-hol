@@ -3,12 +3,13 @@ Ancestors
   gasEventsContext gasFocusMakeSsaSuccessor gasFocusMakeSsaPresortFinite
   o1ContractMakeSsaPresort o1FrameLockstep o1PassLift o1PassContract
   makeSsaPresortLockstep o1ContractMakeSsaPresortDefs makeSsaOrderCtx makeSsaDefs venomWf list option
+  makeSsaCurrentPlacementDefs
 
 Theorem make_ssa_presort_lookup_events:
-  o1_ctx_shape C /\ EVERY make_ssa_input_ok C.ctx_functions /\
+  o1_ctx_shape C /\ EVERY make_ssa_precondition C.ctx_functions /\
   C0.ctx_entry = C.ctx_entry /\ LIST_REL make_ssa_presort_run C.ctx_functions C0.ctx_functions ==>
   !nm. OPTREL (\f g. fn_entry_label g = fn_entry_label f /\
-    o1_fn_shape C f /\ make_ssa_input_ok f /\ make_ssa_presort_run f g)
+    o1_fn_shape C f /\ make_ssa_precondition f /\ make_ssa_presort_run f g)
     (lookup_function nm C.ctx_functions) (lookup_function nm C0.ctx_functions)
 Proof
   strip_tac >> drule_all make_ssa_presort_lockstep >>
@@ -22,7 +23,7 @@ Proof
 QED
 
 Theorem make_ssa_presort_context_events:
-  o1_ctx_shape C /\ EVERY make_ssa_input_ok C.ctx_functions /\
+  o1_ctx_shape C /\ EVERY make_ssa_precondition C.ctx_functions /\
   C0.ctx_entry = C.ctx_entry /\ LIST_REL make_ssa_presort_run C.ctx_functions C0.ctx_functions ==>
   !fuel nm fn fn0 st.
     lookup_function nm C.ctx_functions = SOME fn /\
