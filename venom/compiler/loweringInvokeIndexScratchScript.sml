@@ -7239,3 +7239,156 @@ Proof
   asm_simp_tac bool_ss [lowering_stmt_invokes_internal] >>
   disch_then (MATCH_ACCEPT_TAC o cj 2 o SPEC_ALL)
 QED
+
+Triviality raw_index_data_emits:
+  ci_mono st (SND (emit_data_section label st)) /\
+  EVERY P (added_insts st (SND (emit_data_section label st))) /\
+  ci_mono st (SND (emit_data_item item st)) /\
+  EVERY P (added_insts st (SND (emit_data_item item st)))
+Proof
+  Cases_on `st.cs_data_sections` >>
+  simp[emit_data_section_def, emit_data_item_def, ci_mono_def,
+       cs_extends_def, added_insts_empty, added_insts_def, state_insts_def,
+       all_blocks_def, rich_listTheory.DROP_LENGTH_NIL] >>
+  PURE_REWRITE_TAC [GSYM LENGTH_APPEND, rich_listTheory.DROP_LENGTH_NIL, EVERY_DEF]
+QED
+
+Triviality raw_index_fold_emits:
+  (!x. MEM x xs ==> ^raw_contained_unit_invokes func Q (f x)) /\
+  ^raw_contained_unit_invokes func Q init ==>
+  ^raw_contained_unit_invokes func Q
+    (FOLDL (\acc x. comp_ignore_bind acc (f x)) init xs)
+Proof
+  BETA_TAC >> qid_spec_tac `init` >> Induct_on `xs` >>
+  simp[] >> rpt gen_tac >> strip_tac >> first_x_assum irule >>
+  raw_body_invokes_tac []
+QED
+
+Triviality raw_index_selector_case:
+  ^raw_contained_unit_invokes func Q action ==>
+  ^raw_contained_unit_invokes func Q (compile_selector_case mid sel label action)
+Proof
+  BETA_TAC >> strip_tac >> PURE_REWRITE_TAC [compile_selector_case_def] >>
+  raw_body_invokes_tac []
+QED
+
+Triviality raw_index_selector_checks:
+  !sels. ^raw_contained_unit_invokes func Q (compile_selector_checks mid sels)
+Proof
+  BETA_TAC >> Induct >- simp[compile_selector_checks_def, added_insts_return_every] >>
+  gen_tac >> PairCases_on `h` >> simp[compile_selector_checks_def] >>
+  raw_body_invokes_tac [full_beta raw_index_selector_case]
+QED
+
+Triviality raw_index_sparse_bucket_search:
+  !sels. ^raw_contained_unit_invokes func Q (compile_sparse_bucket_search mid sels fall)
+Proof
+  BETA_TAC >> Induct >- simp[compile_sparse_bucket_search_def, fixed_emit_no_invoke] >>
+  gen_tac >> PairCases_on `h` >> simp[compile_sparse_bucket_search_def] >>
+  raw_body_invokes_tac []
+QED
+
+Triviality raw_index_create_buckets:
+  !labels buckets. ^raw_contained_unit_invokes func Q (create_bucket_blocks mid labels buckets fall)
+Proof
+  BETA_TAC >> Induct >- (Cases >> simp[create_bucket_blocks_def, added_insts_return_every]) >>
+  gen_tac >> Cases >- simp[create_bucket_blocks_def, added_insts_return_every] >>
+  rename1 `create_bucket_blocks mid (_::_) (bucket::_) fall` >> PairCases_on `bucket` >> simp[create_bucket_blocks_def] >>
+  raw_body_invokes_tac [full_beta raw_index_sparse_bucket_search]
+QED
+
+fun raw_index_fold_tac (goal as (_, w)) =
+  let
+    val fold = find_term (fn tm =>
+      let val (head, args) = strip_comb tm in
+        same_const head ``FOLDL`` andalso length args = 3
+      end) w
+    val reducer = hd (snd (strip_comb fold))
+    val (elem, action) = dest_abs (snd (dest_abs reducer))
+    val step = mk_abs (elem, rand action)
+    val callback = List.find (fn v => fst (dest_var v) = "f")
+      (free_vars (concl raw_index_fold_emits)) |> valOf
+    val types = match_type (type_of callback) (type_of step)
+  in
+    match_mp_tac (full_beta (INST [inst types callback |-> step]
+      (INST_TYPE types raw_index_fold_emits))) goal
+  end;
+
+Triviality raw_index_runtime_sparse:
+  ^raw_contained_unit_invokes func Q (compile_selector_dispatch_sparse sels n fall)
+Proof
+  BETA_TAC >> simp[compile_selector_dispatch_sparse_def, LET_THM] >>
+  raw_body_invokes_tac [raw_index_data_emits, full_beta raw_index_create_buckets,
+    full_beta raw_index_selector_checks] >>
+  raw_index_fold_tac >>
+  simp[raw_index_data_emits, added_insts_return_every]
+QED
+
+Triviality raw_index_dense_data:
+  !buckets. ^raw_contained_unit_invokes func Q (emit_dense_data_sections buckets n info)
+Proof
+  BETA_TAC >> Induct >> simp[emit_dense_data_sections_def, added_insts_return_every, LET_THM] >>
+  gen_tac >> raw_body_invokes_tac [raw_index_data_emits] >>
+  raw_index_fold_tac >>
+  simp[added_insts_return_every] >>
+  rpt gen_tac >> strip_tac >> Cases_on `info x` >>
+  PairCases_on `r` >> simp[LET_THM] >> raw_body_invokes_tac [raw_index_data_emits]
+QED
+
+Triviality raw_index_runtime_dense:
+  ^raw_contained_unit_invokes func Q
+    (compile_selector_dispatch_dense sels n metadata buckets info labels fall)
+Proof
+  BETA_TAC >> simp[compile_selector_dispatch_dense_def, LET_THM] >>
+  raw_body_invokes_tac [raw_index_data_emits, full_beta raw_index_dense_data] >>
+  raw_index_fold_tac >>
+  simp[added_insts_return_every] >>
+  rpt gen_tac >> strip_tac >> raw_body_invokes_tac [raw_index_data_emits]
+QED
+
+Triviality raw_index_linear_prefix:
+  ^(inst [alpha |-> ``:operand``] raw_contained_invokes) func Q
+    (compile_linear_dispatch_prefix fall)
+Proof
+  BETA_TAC >> simp[compile_linear_dispatch_prefix_def] >> raw_body_invokes_tac []
+QED
+
+Triviality raw_index_linear_checks:
+  ^raw_stmts_invokes_at ==>
+  !sels. ^raw_contained_unit_invokes func Q (compile_linear_fn_checks mid sels exts)
+Proof
+  BETA_TAC >> strip_tac >> assume_raw_body raw_index_external_fn_body >>
+  Induct >- simp[compile_linear_fn_checks_def, added_insts_return_every] >>
+  gen_tac >> PairCases_on `h` >> PURE_ONCE_REWRITE_TAC [compile_linear_fn_checks_def] >>
+  Cases_on `ALOOKUP exts h1` >> simp[] >>
+  raw_body_invokes_tac [compile_selector_case_def]
+QED
+
+Triviality raw_index_runtime:
+  ^raw_stmts_invokes_at ==>
+  ^raw_contained_unit_invokes func Q
+    (compile_generate_runtime sels exts internals fb strat n metadata buckets info)
+Proof
+  BETA_TAC >> strip_tac >>
+  assume_raw_body raw_index_linear_checks >>
+  assume_raw_body raw_index_external_bodies >>
+  assume_raw_body raw_index_internal_bodies >>
+  assume_raw_body raw_index_fallback >>
+  Cases_on `strat` >>
+  simp[compile_generate_runtime_def, LET_THM] >>
+  raw_body_invokes_tac [full_beta raw_index_linear_prefix,
+    full_beta raw_index_runtime_sparse, full_beta raw_index_runtime_dense]
+QED
+
+Theorem lowering_runtime_generator_invokes_internal:
+  !selectors externals internals fallback dispatch buckets metadata dense entry_info entry.
+    EVERY ^internal_invoke_prefix (state_insts (SND (compile_generate_runtime
+      selectors externals internals fallback dispatch buckets metadata dense
+      entry_info (initial_compile_state entry))))
+Proof
+  rpt gen_tac >> BETA_TAC >>
+  PURE_REWRITE_TAC [GSYM added_initial_insts] >>
+  mp_tac (GEN_ALL (full_beta (Q.INST [`Q` |-> `^raw_invoke_Q`] raw_index_runtime))) >>
+  asm_simp_tac bool_ss [lowering_stmt_invokes_internal] >>
+  disch_then (MATCH_ACCEPT_TAC o cj 2 o SPEC_ALL)
+QED
