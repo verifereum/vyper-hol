@@ -8,31 +8,87 @@ Ancestors
   loadElimAbsoluteKey loadElimGenerationSound loadElimOccurrenceRead dfgCorrectnessProof venomExecProps words pred_set
   loadElimReachableSSA loadElimOperandValidity loadElimNormalizeHelpers
   loadElimCopyGraph loadElimReachedNormalize loadElimSingletonAvailability
-  dfgDefs venomInst codegenReadyCompute arithmetic
+  dfgDefs venomInst codegenReadyCompute arithmetic loadElimAssignSemantics
   dfAnalyzeDefs cfgDefs cfgAnalysisProps venomWf venomExecProofs venomInstProps venomState
   sccpCorrectnessProofs simplifyCfgPhiSemantics simplifyCfgPhiRepair
   simplifyCfgStruct finite_map list rich_list
 
 Definition le_lattice_witness_def:
-  le_lattice_witness ctx original graph sites key r a h g mid <=>
-    ?pre bb n k u v ob op.
+  le_lattice_witness ctx sites graph key gen per a h s g mid <=>
+    ?pre bb n k u v.
       h = pre ++ g :: mid /\ g = StepOcc bb n k u v /\
-      lookup_block bb.bb_label original.fn_blocks = SOME ob /\
-      LENGTH bb.bb_instructions - LENGTH ob.bb_instructions <= n /\
-      EL n bb.bb_instructions =
-        EL (n + LENGTH ob.bb_instructions - LENGTH bb.bb_instructions) ob.bb_instructions /\
-      le_transfer_generates ctx (EL n bb.bb_instructions) key op /\
-      normalize_operand graph [] op = r /\
+      le_transfer_generates ctx (EL n bb.bb_instructions) key gen /\
+      normalize_operand graph [] gen = per /\
       eval_operand (HD (EL n bb.bb_instructions).inst_operands) u = SOME (n2w a) /\
       a < dimword (:256) /\
-      le_key_address_at (sites (pre ++ [g]) (le_occ_after g))
-        ctx.lctx_addr_space key (le_occ_after g) = SOME a /\
-      le_key_address_at (sites h (le_occ_after (LAST h)))
-        ctx.lctx_addr_space key (le_occ_after (LAST h)) = SOME a /\
-      EVERY (\q. !x. (r = Var x \/ key = LK_Op (Var x)) ==>
-        x NOTIN le_occ_writes q) mid /\
-      EVERY (le_occ_keeps ctx a) mid
+      le_key_address_at (sites (pre ++ [g]) (le_occ_after g)) ctx.lctx_addr_space key
+        (le_occ_after g) = SOME a /\
+      le_key_address_at (sites h s) ctx.lctx_addr_space key s = SOME a /\
+      EVERY (\q. !x. (per = Var x \/ key = LK_Op (Var x)) ==> x NOTIN le_occ_writes q) mid /\
+      EVERY (le_occ_keeps ctx.lctx_addr_space a) mid
 End
+
+Triviality le_generator_value_at_address:
+  le_configured_context ctx /\ le_transfer_generates ctx inst key gen /\
+  eval_operand (HD inst.inst_operands) u = SOME (n2w a) /\
+  a < dimword (:256) /\ step_inst k C inst u = OK v ==>
+  ?w. le_read_address ctx.lctx_addr_space a v = SOME w /\ eval_operand gen v = SOME w
+Proof
+  strip_tac >> fs[le_transfer_generates_def]
+  >- (drule_all le_configured_load_opcode >> strip_tac >>
+      `eval_operand addr u = SOME (n2w a)` by
+        (qpat_x_assum `eval_operand (HD _) _ = _` mp_tac >> asm_rewrite_tac[HD]) >>
+      drule_all le_generating_load_state >> simp[w2n_n2w, LESS_MOD] >> strip_tac >>
+      rename1 `v = update_var out value u` >> qexists_tac `value` >>
+      simp[eval_operand_def, lookup_var_def, update_var_def, FLOOKUP_UPDATE]) >>
+  drule_all le_configured_store_opcode >> strip_tac >>
+  `eval_operand addr u = SOME (n2w a)` by
+    (qpat_x_assum `eval_operand (HD _) _ = _` mp_tac >> asm_rewrite_tac[HD]) >>
+  drule_all le_generating_store_state >> simp[w2n_n2w, LESS_MOD] >> strip_tac >>
+  rename1 `eval_operand gen u = SOME w` >>
+  qexists_tac `w` >> simp[] >>
+  Cases_on `gen` >> fs[eval_operand_def, lookup_var_def]
+QED
+
+Theorem le_lattice_witness_value:
+  le_occ_prefix C fn s0 h i s /\ le_configured_context ctx /\
+  le_lattice_witness ctx sites dfg_empty key op op a h s g mid ==>
+  ?w. le_key_read_at (sites h s) ctx.lctx_addr_space key s = SOME w /\
+      eval_operand op s = SOME w
+Proof
+  strip_tac >> fs[le_lattice_witness_def] >>
+  qpat_x_assum `g = _` SUBST_ALL_TAC >>
+  qabbrev_tac `g = StepOcc bb n k u v` >>
+  `le_occ_valid C fn g` by (irule le_occ_prefix_member >> simp[] >> metis_tac[MEM_APPEND, MEM]) >>
+  `step_inst k C (EL n bb.bb_instructions) u = OK v` by
+    fs[Abbr `g`, le_occ_valid_def] >>
+  `?w. le_read_address ctx.lctx_addr_space a v = SOME w /\
+      eval_operand op v = SOME w` by metis_tac[le_generator_value_at_address] >>
+  `h = (pre ++ [g]) ++ mid` by simp[APPEND_ASSOC] >>
+  `le_read_address ctx.lctx_addr_space a s =
+      le_read_address ctx.lctx_addr_space a (le_occ_after g)` by
+    (mp_tac (Q.INST [`pre` |-> `pre ++ [g]`, `rest` |-> `mid`, `ext` |-> `[]`,
+       `space` |-> `ctx.lctx_addr_space`, `a` |-> `a`]
+       le_occ_keeps_read) >>
+     `h <> []` by simp[] >>
+     `s = le_occ_after (LAST h)` by metis_tac[le_occ_chain_end, le_occ_prefix_chain] >>
+     simp[GSYM (ASSUME ``h = (pre ++ [g]) ++ mid``), LAST_APPEND_CONS] >>
+     metis_tac[]) >>
+  `le_occ_prefix C fn s0 (pre ++ g::mid) i s` by
+    (qpat_assum `h = (pre ++ [g]) ++ mid`
+       (assume_tac o PURE_REWRITE_RULE[GSYM APPEND_ASSOC, APPEND]) >>
+     metis_tac[]) >>
+  `le_occ_post g = v` by simp[Abbr `g`, le_occ_post_def] >>
+  `eval_operand op s = eval_operand op v` by
+    (namedCases_on `op` ["lit", "x", "label"]
+     >- rewrite_tac[eval_operand_def]
+     >- (pure_rewrite_tac[eval_operand_def] >>
+         `EVERY (\q. x NOTIN le_occ_writes q) mid` by fs[EVERY_MEM] >>
+         metis_tac[le_occ_prefix_suffix_lookup]) >>
+     metis_tac[le_occ_prefix_suffix_label]) >>
+  qexists_tac `w` >>
+  gvs[le_key_read_at_def, le_read_address_occ_after]
+QED
 
 Definition le_homogeneous_retained_occ_def:
   (le_homogeneous_retained_occ ctx fn graph key r (StepOcc bb n fuel u t) <=>

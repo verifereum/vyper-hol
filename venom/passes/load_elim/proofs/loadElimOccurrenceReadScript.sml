@@ -1,7 +1,9 @@
 Theory loadElimOccurrenceRead
 Ancestors
   loadElimOccurrence loadElimKeyReadOperational loadElimKeyRead
+  loadElimNoWriteRead loadElimRetainedStore loadElimMemoryRel stepWriteFootprintBase
   codegenRel venomEffects venomMemDefs venomExecProofs venomState
+  venomExecSemantics words list rich_list arithmetic
 
 Definition le_space_write_ranges_def:
   le_space_write_ranges space inst s =
@@ -23,15 +25,14 @@ Definition le_space_write_ranges_def:
 End
 
 Definition le_occ_keeps_def:
-  (le_occ_keeps ctx a (PhiOcc bb u v) <=> T) /\
-  (le_occ_keeps ctx a (StepOcc bb n k u v) <=>
-     !eff. effect_of_addr_space ctx.lctx_addr_space = SOME eff /\
+  (le_occ_keeps space a (PhiOcc bb u v) <=> T) /\
+  (le_occ_keeps space a (StepOcc bb n k u v) <=>
+     !eff. effect_of_addr_space space = SOME eff /\
            eff IN write_effects (EL n bb.bb_instructions).inst_opcode ==>
        (EL n bb.bb_instructions).inst_opcode <> INVOKE /\
        !off len.
-         MEM (off,len)
-           (le_space_write_ranges ctx.lctx_addr_space (EL n bb.bb_instructions) u) ==>
-         regions_disjoint (off,len) (a,addr_space_word_scale ctx.lctx_addr_space))
+         MEM (off,len) (le_space_write_ranges space (EL n bb.bb_instructions) u) ==>
+         regions_disjoint (off,len) (a, addr_space_word_scale space))
 End
 
 (* Fixed-address reads ignore the bookkeeping changed at occurrence edges. *)
@@ -125,4 +126,132 @@ Theorem le_phi_read_occ_after:
 Proof
   rewrite_tac[le_read_address_occ_after] >>
   metis_tac[le_phi_read_occ]
+QED
+
+Triviality le_memory_read_disjoint_step:
+  step_inst k C inst u = OK v /\ inst.inst_opcode <> INVOKE /\
+  (!off len. MEM (off,len) (source_memory_write_ranges inst u) ==>
+     regions_disjoint (off,len) (a,32)) ==>
+  le_read_address AddrSp_Memory a v = le_read_address AddrSp_Memory a u
+Proof
+  strip_tac >> fs[step_inst_non_invoke] >>
+  `read_memory a 32 v = read_memory a 32 u` by
+    (irule LIST_EQ >> simp[read_memory_length] >> rpt strip_tac >>
+     simp[read_memory_read_byte] >> irule step_inst_base_OK_byte_frame >>
+     qexists_tac `inst` >> simp[] >> rpt strip_tac >>
+     res_tac >> fs[regions_disjoint_def] >> decide_tac) >>
+  fs[le_read_address_def, mload_def, read_memory_def]
+QED
+
+Triviality le_storage_or_transient_store_address:
+  (inst.inst_opcode = SSTORE \/ inst.inst_opcode = TSTORE) /\
+  step_inst k C inst u = OK v ==>
+  ?addr value w. inst.inst_operands = [addr;value] /\ eval_operand addr u = SOME w
+Proof
+  strip_tac >> qpat_x_assum `step_inst _ _ _ _ = _` mp_tac >>
+  simp[Once step_inst_def] >>
+  gvs[step_inst_base_opcode_eqs, exec_write2_def, AllCaseEqs(), PULL_EXISTS]
+QED
+
+Triviality le_occ_keep_step_read:
+  le_occ_valid C fn e /\ le_occ_keeps space a e /\ a < dimword (:256) ==>
+  le_read_address space a (le_occ_after e) =
+  le_read_address space a (le_occ_pre e)
+Proof
+  namedCases_on `e` ["bb n k u v", "bb u v"] >>
+  rewrite_tac[le_read_address_occ_after, le_occ_post_def, le_occ_pre_def] >>
+  strip_tac
+  >- suspend "step"
+  >> fs[le_occ_valid_def] >> metis_tac[le_read_address_phis]
+QED
+
+Resume le_occ_keep_step_read[step]:
+  qpat_x_assum `le_occ_valid _ _ _` mp_tac >>
+  simp[le_occ_valid_def] >> strip_tac >>
+  qabbrev_tac `inst = EL n bb.bb_instructions` >>
+  Cases_on `space` >>
+  fs[le_occ_keeps_def, effect_of_addr_space_def, Excl "le_read_address_spaces"] >| [
+    suspend "memory",
+    suspend "storage",
+    suspend "transient",
+    metis_tac[le_calldata_read_step],
+    simp[le_read_address_def],
+    metis_tac[le_data_read_step],
+    simp[le_read_address_def],
+    simp[le_read_address_def]
+  ]
+QED
+
+Resume le_occ_keep_step_read[memory]:
+  Cases_on `Eff_MEMORY IN write_effects inst.inst_opcode`
+  >- (irule le_memory_read_disjoint_step >> qexistsl [`C`, `inst`, `k`] >>
+      fs[le_space_write_ranges_def, addr_space_word_scale_def]) >>
+  metis_tac[le_memory_read_no_write_step]
+QED
+
+Resume le_occ_keep_step_read[storage]:
+  Cases_on `Eff_STORAGE IN write_effects inst.inst_opcode`
+  >- (Cases_on `inst.inst_opcode = SSTORE`
+      >- (drule_at (Pat `step_inst _ _ _ _ = OK _`) le_storage_or_transient_store_address >>
+          simp[Excl "le_read_address_spaces"] >> strip_tac >>
+          match_mp_tac (Q.INST [`ctx` |-> `C`, `inst` |-> `inst`, `fuel` |-> `k`,
+            `addr` |-> `addr`, `value` |-> `value`, `w` |-> `w`]
+            le_store_read_disjoint_step) >>
+          fs[le_space_write_ranges_def, addr_space_word_scale_def, regions_disjoint_def] >>
+          decide_tac) >>
+      fs[le_space_write_ranges_def, addr_space_word_scale_def, regions_disjoint_def] >>
+      decide_tac) >>
+  metis_tac[le_storage_read_no_write_step]
+QED
+
+Resume le_occ_keep_step_read[transient]:
+  Cases_on `Eff_TRANSIENT IN write_effects inst.inst_opcode`
+  >- (Cases_on `inst.inst_opcode = TSTORE`
+      >- (drule_at (Pat `step_inst _ _ _ _ = OK _`) le_storage_or_transient_store_address >>
+          simp[Excl "le_read_address_spaces"] >> strip_tac >>
+          match_mp_tac (Q.INST [`ctx` |-> `C`, `inst` |-> `inst`, `fuel` |-> `k`,
+            `addr` |-> `addr`, `value` |-> `value`, `w` |-> `w`]
+            le_store_read_disjoint_step) >>
+          fs[le_space_write_ranges_def, addr_space_word_scale_def, regions_disjoint_def] >>
+          decide_tac) >>
+      fs[le_space_write_ranges_def, addr_space_word_scale_def, regions_disjoint_def] >>
+      decide_tac) >>
+  metis_tac[le_transient_read_no_write_step]
+QED
+
+Finalise le_occ_keep_step_read
+
+Theorem le_occ_chain_end:
+  !es u v. le_occ_chain u es v /\ es <> [] ==>
+  v = le_occ_after (LAST es)
+Proof
+  Induct >> simp[le_occ_chain_def] >> Cases_on `es` >>
+  simp[le_occ_chain_def] >> metis_tac[le_occ_chain_def]
+QED
+
+Triviality le_occ_chain_keeps_read:
+  !es u v. le_occ_chain u es v /\ EVERY (le_occ_valid C fn) es /\
+  EVERY (le_occ_keeps space a) es /\ a < dimword (:256) ==>
+  le_read_address space a v = le_read_address space a u
+Proof
+  Induct >> simp[le_occ_chain_def] >> metis_tac[le_occ_keep_step_read]
+QED
+
+Theorem le_occ_keeps_read:
+  le_occ_prefix C fn s0 (pre ++ rest ++ ext) i s /\ pre <> [] /\ a < dimword (:256) /\
+  EVERY (le_occ_keeps space a) rest ==>
+  le_read_address space a (le_occ_after (LAST (pre ++ rest))) =
+  le_read_address space a (le_occ_after (LAST pre))
+Proof
+  strip_tac >>
+  drule le_occ_prefix_chain >>
+  PURE_REWRITE_TAC[APPEND_ASSOC, le_occ_chain_append] >>
+  disch_then (qx_choose_then `u` (CONJUNCTS_THEN2
+    (qx_choose_then `v` strip_assume_tac) assume_tac)) >>
+  `le_occ_chain s0 (pre ++ rest) u` by metis_tac[le_occ_chain_append] >>
+  drule le_occ_prefix_valid >> simp[] >> strip_tac >>
+  `le_occ_after (LAST pre) = v` by metis_tac[le_occ_chain_end] >>
+  `le_occ_after (LAST (pre ++ rest)) = u` by
+    (sym_tac >> irule le_occ_chain_end >> simp[] >> metis_tac[]) >>
+  metis_tac[le_occ_chain_keeps_read]
 QED
