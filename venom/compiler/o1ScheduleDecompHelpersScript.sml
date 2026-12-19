@@ -71,7 +71,8 @@ Theorem o1_ctx_shape_transport:
 Proof
   rpt strip_tac >> simp[o1_ctx_shape_def] >> conj_tac
   >- metis_tac[ctx_wf_names_entry, o1_ctx_shape_def]
-  >> gvs[EVERY_MEM] >> metis_tac[o1_fn_shape_ctx_eq]
+  >> gvs[EVERY_MEM] >> metis_tac[PURE_REWRITE_RULE [o2PassContractTheory.o1_fn_shape_at_o1]
+    (Q.INST [`shape` |-> `ShapeO1`] fnScheduleContextShapeTheory.o1_fn_shape_at_ctx_eq)]
 QED
 
 Theorem lookup_unique_function_member_iff:

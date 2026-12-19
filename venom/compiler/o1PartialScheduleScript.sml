@@ -15,6 +15,7 @@ Ancestors
   venomFnScheduleRunner venomFnScheduleRunnerProps venomPassDispatcher
   venomInst irSupply venomCompilerWf venomWf unitShapeDefs fcgDefs
   list rich_list o1ScheduleDecompHelpers o1FnScheduleDecompHelpers
+  fnScheduleReplaceProps
 
 
 (* ===== The whole schedule ===== *)
@@ -363,7 +364,8 @@ Theorem partial_schedule_shapes:
 Proof
   strip_tac >> drule partial_schedule_names >>
   drule partial_schedule_fields >> rpt strip_tac >>
-  gvs[EVERY_MEM] >> metis_tac[o1_fn_shape_ctx_eq]
+  gvs[EVERY_MEM] >> metis_tac[PURE_REWRITE_RULE [o2PassContractTheory.o1_fn_shape_at_o1]
+    (Q.INST [`shape` |-> `ShapeO1`] fnScheduleContextShapeTheory.o1_fn_shape_at_ctx_eq)]
 QED
 
 (* A function's new chain keeps its ids apart from every other chain:
@@ -482,7 +484,10 @@ Proof
      MEM id (fn_ir_inst_ids (LAST fs)) ==> ~MEM id (fn_ir_inst_ids h)` by
     (rpt strip_tac >> drule_all partial_schedule_last_apart >> simp[]) >>
   `o1_ctx_shape next.cu_context` by
-    (asm_rewrite_tac[] >> irule o1_ctx_shape_replace >>
+    (asm_rewrite_tac[] >>
+     irule (PURE_REWRITE_RULE
+       [o2PassContractTheory.o1_ctx_shape_at_o1, o2PassContractTheory.o1_fn_shape_at_o1]
+       (Q.INST [`shape` |-> `ShapeO1`] o1_ctx_shape_at_replace)) >>
      gvs[partial_schedule_def]) >>
   `LENGTH chains = LENGTH original.cu_context.ctx_functions` by
     gvs[partial_schedule_def] >>

@@ -137,3 +137,12 @@ Theorem relabel_label_cons:
 Proof
   simp[FUN_EQ_THM, relabel_label_def, pairTheory.FORALL_PROD]
 QED
+
+Theorem relabel_label_avoids_sources:
+  !rels l. ~MEM l (MAP FST rels) ==> relabel_label rels l = l
+Proof
+  Induct >> simp[] >> Cases_on `h` >> simp[] >> rpt strip_tac >>
+  rename1 `relabel_label ((source,target)::rels) l = l` >>
+  `relabel_label [(source,target)] l = l` by simp[relabel_label_def] >>
+  simp[Once relabel_label_cons]
+QED

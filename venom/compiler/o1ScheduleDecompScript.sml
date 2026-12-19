@@ -108,7 +108,9 @@ Proof
   simp[ctx_inst_ids_distinct_ir_ids, stage_ctx_def, stage_fns_def, MAP_MAP_o] >>
   match_mp_tac ALL_DISTINCT_FLAT_EL_apart >> conj_tac
   >- (simp[EVERY_MEM, MEM_MAP, PULL_EXISTS, MEM_EL] >> rpt strip_tac >>
-      irule o1_fn_shape_inst_ids >> qexists_tac `unit.cu_context` >>
+      irule (PURE_REWRITE_RULE [o2PassContractTheory.o1_fn_shape_at_o1]
+        (Q.INST [`shape` |-> `ShapeO1`] fnScheduleContextShapeTheory.o1_fn_shape_at_inst_ids)) >>
+      qexists_tac `unit.cu_context` >>
       irule chain_facts_shape >> metis_tac[]) >>
   simp[EL_MAP] >> rpt strip_tac >>
   `i < LENGTH chains /\ j < LENGTH chains` by simp[] >>
@@ -288,7 +290,10 @@ Proof
   strip_tac >>
   `!h. o1_fn_shape (stage_ctx unit.cu_context chains (SUC k)) h <=>
        o1_fn_shape unit.cu_context h` by
-    (gen_tac >> irule o1_fn_shape_ctx_eq >> simp[stage_ctx_def] >>
+    (gen_tac >>
+     irule (PURE_REWRITE_RULE [o2PassContractTheory.o1_fn_shape_at_o1]
+       (Q.INST [`shape` |-> `ShapeO1`] fnScheduleContextShapeTheory.o1_fn_shape_at_ctx_eq)) >>
+     simp[stage_ctx_def] >>
      `SUC k <= LENGTH passes` by simp[] >>
      drule_all stage_ctx_names >> simp[stage_ctx_def]) >>
   simp[walk_view_def] >> simp[stage_ctx_def] >>
