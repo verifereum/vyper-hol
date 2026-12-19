@@ -3436,21 +3436,68 @@ Proof
   simp[]
 QED
 
+val staging_assign_edge = ``\func src dst.
+  ?i. MEM i (fn_insts func) /\ i.inst_opcode = ASSIGN /\
+      i.inst_operands = [Var src] /\ i.inst_outputs = [dst]``;
+
 val lowering_mcopy_alloca_source_statement = ``
   (if deploy then lower_vyper_deploy_unit tops rpolicy runtime_bc
    else lower_vyper_runtime_unit tops rpolicy) = SOME unit /\
   lowering_context_ok unit.cu_context /\
   check_contract deploy layouts addr [(NONE,tops)] = SOME art ==>
-  !func inst dst src extent.
+  !func inst dst src extent alloc root.
     MEM func unit.cu_context.ctx_functions /\ MEM inst (fn_insts func) /\
     inst.inst_opcode = MCOPY /\ inst.inst_operands = [Var dst; src; extent] /\
-    (?root. root IN alloca_roots func /\
-      RTC (\a b. ?i. MEM i (fn_insts func) /\ i.inst_opcode = ASSIGN /\
-                       i.inst_outputs = [a] /\ i.inst_operands = [Var b])
-        dst root) ==>
+    MEM alloc (fn_insts func) /\ alloc.inst_opcode = ALLOCA /\
+    inst_output alloc = SOME root /\ RTC (^staging_assign_edge func) root dst ==>
     ?v. src = Var v /\
-        v IN fn_pv (\nm. set (ctx_ptr_param_list unit.cu_context nm)) func
+      !u. RTC (^staging_assign_edge func) u v ==>
+        u IN fn_pv (\nm. set (ctx_ptr_param_list unit.cu_context nm)) func
 ``;
+
+Triviality observed_pointer_assign_chain:
+  fn_ptr_ok P func ==>
+  !u v. RTC (^staging_assign_edge func) u v ==>
+    v IN fn_obs func /\ v IN fn_pv P func ==>
+    u IN fn_obs func /\ u IN fn_pv P func
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> strip_tac >>
+  ho_match_mp_tac RTC_INDUCT >> conj_tac >- simp[] >>
+  rpt gen_tac >>
+  disch_then (CONJUNCTS_THEN2 STRIP_ASSUME_TAC ASSUME_TAC) >>
+  disch_tac >>
+  rename1 `i.inst_operands = [Var src]` >>
+  rename1 `i.inst_outputs = [dst]` >>
+  `dst IN fn_obs func /\ dst IN fn_pv P func` by metis_tac[] >>
+  conj_tac >- (irule fn_obs_output_operand >> qexistsl_tac [`i`,`dst`] >> simp[]) >>
+  qpat_assum `fn_ptr_ok P func` (mp_tac o REWRITE_RULE [fn_ptr_ok_def]) >>
+  disch_then (funpow 5 (CONJUNCTS_THEN2 (K ALL_TAC))
+     (qspecl_then [`i`,`dst`] mp_tac)) >>
+  simp[]
+QED
+
+Triviality checked_mcopy_source_assign_chain:
+  lowering_context_ok ctx /\ MEM func ctx.ctx_functions /\
+  MEM inst (fn_insts func) /\ inst.inst_opcode = MCOPY /\
+  inst.inst_operands = [Var dst; Var src; extent] /\
+  src IN fn_pv (\nm. set (ctx_ptr_param_list ctx nm)) func ==>
+  !u. RTC (^staging_assign_edge func) u src ==>
+      u IN fn_pv (\nm. set (ctx_ptr_param_list ctx nm)) func
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> strip_tac >>
+  `ptr_ok_check ctx` by fs[lowering_context_ok_def] >>
+  drule ptr_ok_check_sound >> simp[EVERY_MEM] >>
+  disch_then (drule_then strip_assume_tac) >>
+  `src IN fn_obs func` by
+    (simp[IN_DEF] >> irule (el 1 (CONJUNCTS fn_obs_rules)) >>
+     qexists_tac `inst` >> simp[]) >>
+  rpt strip_tac >>
+  mp_tac (BETA_RULE (Q.INST [`P` |-> `\nm. set (ctx_ptr_param_list ctx nm)`]
+    observed_pointer_assign_chain)) >>
+  impl_tac >- first_assum ACCEPT_TAC >>
+  disch_then (qspecl_then [`u`,`src`] mp_tac) >>
+  simp[]
+QED
 
 Triviality run_linear_lowering_index_cut:
   run_lowering selectors exts packages fallback rpolicy bc mb dense info "__entry" = SOME unit /\
