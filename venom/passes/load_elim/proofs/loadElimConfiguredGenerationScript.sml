@@ -211,3 +211,21 @@ Proof
      simp[] >> metis_tac[]) >>
   gvs[mem_write_ops_def, source_memory_write_ranges_def, fixed_source_write_range_def]
 QED
+
+Theorem le_configured_unrooted_generation_range:
+  le_configured_context ctx /\ le_transfer_generates ctx inst key op /\
+  le_inst_operands_valid ctx.lctx_dfg inst s /\
+  eval_operand (HD inst.inst_operands) s = SOME w /\
+  (load_key_to_memloc ctx.lctx_dfg ctx.lctx_bp ctx.lctx_addr_space key).ml_alloca = NONE ==>
+  le_location_range sites (load_key_to_memloc ctx.lctx_dfg ctx.lctx_bp ctx.lctx_addr_space key)
+    (w2n w) (addr_space_word_scale ctx.lctx_addr_space)
+Proof
+  strip_tac >>
+  `MEM (HD inst.inst_operands) inst.inst_operands` by fs[le_transfer_generates_def] >>
+  drule_all le_inst_operands_valid_eval >> strip_tac >>
+  drule_all le_configured_generation_key_memloc >> strip_tac >>
+  qpat_x_assum `load_key_to_memloc _ _ _ _ = _` SUBST_ALL_TAC >>
+  irule le_operand_location_range >> simp[] >>
+  rpt strip_tac >> gvs[operand_to_memloc_def, basePtrDefsTheory.bp_segment_from_ops_def] >>
+  metis_tac[]
+QED
