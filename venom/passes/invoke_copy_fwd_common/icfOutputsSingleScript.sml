@@ -1,6 +1,7 @@
 Theory icfOutputsSingle
 Ancestors
-  invokeCopyFwdCommonDefs readonlyMemoryArgsOrigin finite_map list pred_set venomInst
+  invokeCopyFwdCommonDefs readonlyMemoryArgsOrigin finite_map list rich_list pred_set
+  combin passSharedDefs venomInst venomFnInstsProofs
 
 (* Every output of an instruction whose opcode is in ops has one definition
    in fn. *)
@@ -56,4 +57,71 @@ Proof
     fn_var_defs_producers)) >>
   imp_res_tac no_writer_output_occurrences >>
   simp[MAP_APPEND, FLAT_APPEND] >> CASE_TAC >> gvs[]
+QED
+
+Triviality writer_occurrences_rel_length:
+  !old new.
+    LIST_REL (\a b. b.inst_outputs = [] \/ b.inst_outputs = a.inst_outputs)
+      old new ==>
+    LENGTH (FLAT (MAP (\i. MAP (K i) (FILTER ($= v) i.inst_outputs)) new)) <=
+    LENGTH (FLAT (MAP (\i. MAP (K i) (FILTER ($= v) i.inst_outputs)) old))
+Proof
+  Induct >> Cases_on `new` >> simp[LENGTH_APPEND] >> rpt strip_tac >>
+  first_x_assum drule >> simp[] >> decide_tac
+QED
+
+Theorem icf_outputs_single_def_list_rel:
+  icf_outputs_single_def ops fn /\
+  LIST_REL (\a b. b.inst_outputs = [] \/ (b.inst_outputs = a.inst_outputs /\
+     (b.inst_opcode IN ops ==> b.inst_opcode = a.inst_opcode)))
+    (fn_insts fn) (fn_insts fn') ==>
+  icf_outputs_single_def ops fn'
+Proof
+  simp[icf_outputs_single_def_lookup, icf_outputs_single_def_def,
+       icf_multi_defined_vars_def] >> strip_tac >> rpt gen_tac >> strip_tac >>
+  `?old. MEM old (fn_insts fn) /\ old.inst_opcode = inst.inst_opcode /\
+         old.inst_outputs = inst.inst_outputs` by
+    (qpat_x_assum `MEM inst (fn_insts fn')`
+       (strip_assume_tac o REWRITE_RULE [MEM_EL]) >>
+     fs[LIST_REL_EL_EQN] >>
+     rename1 `n < LENGTH (fn_insts fn')` >>
+     qexists_tac `EL n (fn_insts fn)` >> conj_tac >- metis_tac[EL_MEM] >>
+     qpat_x_assum `!n. _` (qspec_then `n` mp_tac) >> simp[] >>
+     strip_tac >> gvs[]) >>
+  `FLOOKUP (fn_var_defs fn) v = SOME [old]` by metis_tac[] >>
+  `LIST_REL (\a b. b.inst_outputs = [] \/ b.inst_outputs = a.inst_outputs)
+    (fn_insts fn) (fn_insts fn')` by (fs[LIST_REL_EL_EQN] >> metis_tac[]) >>
+  `?defs. FLOOKUP (fn_var_defs fn') v = SOME defs /\ MEM inst defs` by
+    metis_tac[fn_var_defs_mem] >>
+  mp_tac (Q.SPECL [`fn_insts fn`, `fn_insts fn'`]
+    (Q.INST [`v` |-> `v`] writer_occurrences_rel_length)) >>
+  simp[GSYM fn_var_defs_producers] >> Cases_on `defs` >> gvs[] >>
+  Cases_on `t` >> gvs[]
+QED
+
+Triviality writer_occurrences_filter_length:
+  !code.
+  LENGTH (FLAT (MAP (\i. MAP (K i) (FILTER ($= v) i.inst_outputs)) (FILTER p code))) <=
+  LENGTH (FLAT (MAP (\i. MAP (K i) (FILTER ($= v) i.inst_outputs)) code))
+Proof
+  Induct >> simp[LENGTH_APPEND] >> rw[] >> simp[LENGTH_APPEND] >> decide_tac
+QED
+
+Theorem icf_outputs_single_def_clear_nops:
+  icf_outputs_single_def ops fn ==>
+  icf_outputs_single_def ops (clear_nops_function fn)
+Proof
+  `FILTER (\i. i.inst_opcode <> NOP) (fn_insts fn) =
+    fn_insts (clear_nops_function fn)` by
+    simp[clear_nops_function_def, clear_nops_block_def, fn_insts_def,
+         fn_insts_blocks_flat, FILTER_FLAT, MAP_MAP_o, o_DEF] >>
+  simp[icf_outputs_single_def_lookup] >> strip_tac >> rpt gen_tac >> strip_tac >>
+  `MEM inst (fn_insts fn)` by metis_tac[MEM_FILTER] >>
+  first_x_assum drule_all >> strip_tac >>
+  `?defs. FLOOKUP (fn_var_defs (clear_nops_function fn)) v = SOME defs /\ MEM inst defs` by
+    metis_tac[fn_var_defs_mem] >>
+  mp_tac (Q.SPEC `fn_insts fn` (Q.INST [`p` |-> `\i. i.inst_opcode <> NOP`,
+    `v` |-> `v`] writer_occurrences_filter_length)) >>
+  simp[GSYM fn_var_defs_producers] >> Cases_on `defs` >> gvs[] >>
+  Cases_on `t` >> gvs[]
 QED
