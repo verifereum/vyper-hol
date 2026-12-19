@@ -8,6 +8,7 @@ Ancestors memAliasProofs
   loadElimGenerationSound loadElimMemoryRel regularCallEmitSim passSharedDefs
   deadStoreElimCopySteps deadStoreElimExternalCopySteps
   deadStoreElimReturnDataCopySteps deadStoreElimAccountCopySteps
+  concretizePtrWriteClassification codegenRel venomInst list arithmetic
 
 Theorem le_invalidation_member_nonalias:
   !dfg.
@@ -180,6 +181,43 @@ Proof
      simp[read_memory_read_byte, read_byte_write_memory_with_expansion] >>
      fs[regions_disjoint_def] >> IF_CASES_TAC >> gvs[] >> decide_tac) >>
   gvs[mload_def, venomStateTheory.read_memory_def]
+QED
+
+Theorem le_copy_write_range_operands:
+  (is_copy_opcode inst.inst_opcode \/ inst.inst_opcode = EXTCODECOPY) /\
+  MEM (off,len) (source_memory_write_ranges inst s) ==>
+  ?ops sz x z.
+    mem_write_ops inst = SOME ops /\ ops.iao_size = SOME sz /\
+    eval_operand ops.iao_ofst s = SOME x /\ eval_operand sz s = SOME z /\
+    off = w2n x /\ len = w2n z /\
+    bp_get_write_location dfg bp inst AddrSp_Memory = bp_segment_from_ops dfg bp ops
+Proof
+  strip_tac >>
+  drule (iffLR ptr_source_write_classification) >>
+  simp[ptr_classified_write_range_def] >> strip_tac >>
+  fs[is_copy_opcode_def] >> gvs[] >>
+  simp[mem_write_ops_def, bp_get_write_location_def, write_effects_def,
+       is_raw_fmp_opcode_def]
+QED
+
+Theorem le_retained_key_ranges_disjoint:
+  wf_alias_sets aliases /\
+  key IN FDOM (load_invalidate dfg aliases bp space ll wk) /\
+  le_location_range sites (load_key_to_memloc dfg bp space key) a n /\
+  le_location_range sites (load_key_to_memloc dfg bp space wk) off len /\
+  0 < n /\
+  (!aid bid x z y w.
+    (load_key_to_memloc dfg bp space key).ml_alloca = SOME (Allocation aid) /\
+    (load_key_to_memloc dfg bp space wk).ml_alloca = SOME (Allocation bid) /\
+    aid <> bid /\ sites aid = SOME (x,z) /\ sites bid = SOME (y,w) ==>
+    regions_disjoint (x,z) (y,w)) ==>
+  regions_disjoint (off,len) (a,n)
+Proof
+  strip_tac >> Cases_on `len = 0` >- simp[regions_disjoint_def] >>
+  drule le_invalidation_member_nonalias >> strip_tac >>
+  `regions_disjoint (a,n) (off,len)` by
+    (irule le_site_nonalias_ranges >> metis_tac[DECIDE ``n <> 0n ==> 0 < n``]) >>
+  fs[regions_disjoint_def] >> metis_tac[]
 QED
 
 Triviality le_copy_step_destination:

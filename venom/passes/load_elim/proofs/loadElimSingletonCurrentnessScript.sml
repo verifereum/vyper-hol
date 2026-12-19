@@ -8,7 +8,8 @@ Ancestors
   dfAnalyzeDefs cfgDefs rich_list venomExecProofs venomExecProps
   loadElimDefs loadElimTransferProvenance dfgCorrectnessProof loadElimOperandValidity
   venomExecSemantics venomState venomEffects venomInst
-  finite_map list pred_set words passSharedProps venomWf
+  finite_map list pred_set words passSharedProps passSharedDefs venomWf venomMemDefs
+  memLocDefs arithmetic
 
 Theorem le_mutable_no_write_read:
   MEM (space,eff) [(AddrSp_Memory,Eff_MEMORY);
@@ -42,6 +43,81 @@ Proof
   strip_tac >> drule_all le_configured_load_opcode >>
   simp[] >> strip_tac >> gvs[write_effects_def, empty_effects_def]
 QED
+
+Theorem le_configured_retained_step_keeps:
+  inst = EL n bb.bb_instructions /\
+  le_configured_context ctx /\ inst_wf inst /\ wf_alias_sets ctx.lctx_aliases /\
+  FLOOKUP (unwrap_load_lattice (load_transfer ctx inst initial)) key = SOME ops /\
+  (!op. ops = [op] ==> ~le_transfer_generates ctx inst key op) /\
+  space = ctx.lctx_addr_space /\
+  rd = load_key_to_memloc ctx.lctx_dfg ctx.lctx_bp space key /\
+  (!wk off len.
+    key IN FDOM (load_invalidate ctx.lctx_dfg ctx.lctx_aliases ctx.lctx_bp space
+                    (unwrap_load_lattice initial) wk) /\
+    MEM (off,len) (le_space_write_ranges space inst s) /\ len <> 0 ==>
+    ?wr. wr = load_key_to_memloc ctx.lctx_dfg ctx.lctx_bp space wk /\
+      le_location_range sites rd a (addr_space_word_scale space) /\
+      le_location_range sites wr off len /\
+      (!aid bid x z y w. rd.ml_alloca = SOME (Allocation aid) /\
+        wr.ml_alloca = SOME (Allocation bid) /\ aid <> bid /\
+        sites aid = SOME (x,z) /\ sites bid = SOME (y,w) ==>
+        regions_disjoint (x,z) (y,w))) ==>
+  le_occ_keeps space a (StepOcc bb n fuel s t)
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  `!eff. effect_of_addr_space space = SOME eff ==>
+     MEM (space,eff) [(AddrSp_Memory,Eff_MEMORY);
+       (AddrSp_Storage,Eff_STORAGE); (AddrSp_Transient,Eff_TRANSIENT)]` by
+    (rpt strip_tac >> fs[le_configured_context_def] >>
+     gvs[memory_config_def, storage_config_def, transient_config_def,
+         dload_config_def, calldataload_config_def, effect_of_addr_space_def]) >>
+  rewrite_tac[le_occ_keeps_def, GSYM (ASSUME ``inst = EL n bb.bb_instructions``)] >>
+  gen_tac >> strip_tac >>
+  `MEM (space,eff) [(AddrSp_Memory,Eff_MEMORY);
+       (AddrSp_Storage,Eff_STORAGE); (AddrSp_Transient,Eff_TRANSIENT)]` by metis_tac[] >>
+  `MEM ctx.lctx_addr_space [AddrSp_Memory;AddrSp_Storage;AddrSp_Transient]` by
+    gvs[] >>
+  `eff IN write_effects inst.inst_opcode` by first_assum ACCEPT_TAC >>
+  `?wk. key IN FDOM (load_invalidate ctx.lctx_dfg ctx.lctx_aliases ctx.lctx_bp space
+                 (unwrap_load_lattice initial) wk) /\ inst.inst_opcode <> INVOKE` by
+    suspend "invalidation" >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  rpt strip_tac >> Cases_on `len = 0` >- simp[regions_disjoint_def] >>
+  `?wr. wr = load_key_to_memloc ctx.lctx_dfg ctx.lctx_bp space wk /\
+    le_location_range sites rd a (addr_space_word_scale space) /\
+    le_location_range sites wr off len /\
+    (!aid bid x z y w. rd.ml_alloca = SOME (Allocation aid) /\
+      wr.ml_alloca = SOME (Allocation bid) /\ aid <> bid /\
+      sites aid = SOME (x,z) /\ sites bid = SOME (y,w) ==>
+      regions_disjoint (x,z) (y,w))` by metis_tac[] >>
+  `0 < addr_space_word_scale space` by (Cases_on `space` >> simp[addr_space_word_scale_def]) >>
+  irule le_retained_key_ranges_disjoint >> metis_tac[]
+QED
+
+Resume le_configured_retained_step_keeps[invalidation]:
+  qpat_x_assum `space = ctx.lctx_addr_space` SUBST_ALL_TAC >>
+  Cases_on `inst.inst_opcode = ctx.lctx_config.lc_load`
+  >- (drule_all le_configured_load_no_mutable_write >> simp[]) >>
+  Cases_on `ctx.lctx_config.lc_store = SOME inst.inst_opcode`
+  >- (drule_all le_configured_store_opcode >> strip_tac >>
+      `inst.inst_opcode IN {MSTORE; MSTORE8; SSTORE; TSTORE}` by gvs[] >>
+      drule_all inst_wf_store_shape >> strip_tac >>
+      qexists_tac `load_get_write_key ctx.lctx_dfg ctx.lctx_bp ctx.lctx_addr_space
+         (normalize_operand ctx.lctx_dfg []) inst` >>
+      conj_tac
+      >- (irule le_retained_store_invalidation_member >>
+          rpt conj_tac >| [first_assum ACCEPT_TAC, qexistsl [`op1`, `op2`] >> simp[],
+            qexists_tac `ops` >> simp[], qexists_tac `inst.inst_opcode` >> simp[]]) >>
+      gvs[]) >>
+  drule_all le_configured_mutable_store_exists >> strip_tac >>
+  `inst.inst_opcode <> st` by metis_tac[] >>
+  drule_all le_retained_nonstore_effect >> strip_tac
+  >- gvs[] >>
+  qexists_tac `LK_Loc (bp_get_write_location ctx.lctx_dfg ctx.lctx_bp inst AddrSp_Memory)` >>
+  gvs[FLOOKUP_DEF] >> spose_not_then assume_tac >> fs[is_copy_opcode_def]
+QED
+
+Finalise le_configured_retained_step_keeps
 
 Theorem le_configured_retained_step_read_local:
   le_configured_context ctx /\

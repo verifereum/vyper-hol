@@ -2,6 +2,7 @@ Theory loadElimOccurrenceRead
 Ancestors
   loadElimOccurrence loadElimKeyReadOperational loadElimKeyRead
   loadElimNoWriteRead loadElimRetainedStore loadElimMemoryRel stepWriteFootprintBase
+  loadElimConfiguredGeneration
   codegenRel venomEffects venomMemDefs venomExecProofs venomState
   venomExecSemantics words list rich_list arithmetic
 
@@ -126,6 +127,22 @@ Theorem le_phi_read_occ_after:
 Proof
   rewrite_tac[le_read_address_occ_after] >>
   metis_tac[le_phi_read_occ]
+QED
+
+Theorem le_configured_store_write_range:
+  le_configured_context ctx /\
+  ctx.lctx_config.lc_store = SOME inst.inst_opcode /\
+  inst.inst_operands = [addr;value] /\
+  MEM (off,len) (le_space_write_ranges ctx.lctx_addr_space inst s) ==>
+  ?w. eval_operand addr s = SOME w /\
+      off = w2n w /\ len = addr_space_word_scale ctx.lctx_addr_space
+Proof
+  strip_tac >> drule_all le_configured_store_opcode >>
+  simp[] >> strip_tac >>
+  gvs[le_space_write_ranges_def, source_memory_write_ranges_def,
+      fixed_source_write_range_def, addr_space_word_scale_def] >>
+  Cases_on `eval_operand addr s` >> fs[] >>
+  Cases_on `eval_operand value s` >> fs[]
 QED
 
 Triviality le_memory_read_disjoint_step:
