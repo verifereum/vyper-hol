@@ -6863,3 +6863,63 @@ Proof
   qexistsl_tac [`s`,`t`] >>
   asm_rewrite_tac [internal_fn_label_prefix]
 QED
+
+Theorem expr_call_invoke_prefix_from_smaller_exprs:
+  (!child env aty st.
+    expr_size child + cenv_defaults_size env <
+      expr_size (Call ann target supplied default_ret) + cenv_defaults_size ce ==>
+    EVERY ^internal_invoke_prefix
+      (added_insts st (SND (compile_expr env aty child st)))) ==>
+  !st. EVERY ^internal_invoke_prefix
+    (added_insts st
+      (SND (compile_expr ce ty (Call ann target supplied default_ret) st)))
+Proof
+  disch_tac >>
+  Cases_on `?abstract id. target = IntCall abstract id`
+  >- (pop_assum (CHOOSE_THEN (CHOOSE_THEN SUBST_ALL_TAC)) >>
+      PURE_REWRITE_TAC [compile_expr_call] >>
+      gen_tac >>
+      Cases_on `compile_call compile_expr ce ann ty (IntCall abstract id) supplied default_ret st` >>
+      asm_simp_tac bool_ss [pairTheory.SND] >>
+      drule (BETA_RULE intcall_invoke_prefix_from_staging) >>
+      disch_then (fn th => match_mp_tac th) >>
+      conj_tac >> rpt gen_tac
+      >- (mp_tac (Q.SPECL
+           [`\i. ?nm args. i.inst_operands = Label nm :: args /\ isPREFIX "internal " nm`,
+            `compile_expr`, `ce`, `supplied`, `flags`, `tys`]
+           (BETA_RULE stage_intcall_invokes_from_exprs)) >>
+          simp_tac bool_ss [cj 1 compile_expr_ci_mono] >>
+          impl_tac
+          >- (rpt strip_tac >> first_x_assum irule >>
+              simp_tac bool_ss [arithmeticTheory.LT_ADD_RCANCEL] >>
+              irule call_callback_child_bound >>
+              simp[call_callback_children_def, MEM_APPEND]) >>
+          disch_then (qspec_then `st'` (ACCEPT_TAC o CONJUNCT2))) >>
+      mp_tac (Q.SPECL
+        [`\i. ?nm args. i.inst_operands = Label nm :: args /\ isPREFIX "internal " nm`,
+         `compile_expr`,
+         `cenv_without_defaults ce (nsid_to_string id)`,
+         `omitted_defaults ce (nsid_to_string id) (LENGTH (supplied:expr list))`, `flags`, `tys`]
+        (BETA_RULE stage_intcall_invokes_from_exprs)) >>
+      simp_tac bool_ss [cj 1 compile_expr_ci_mono] >>
+      impl_tac
+      >- (rpt strip_tac >> first_x_assum irule >>
+          drule omitted_default_bound >> simp[expr_size_def] >> decide_tac) >>
+      disch_then (qspec_then `st'` (ACCEPT_TAC o CONJUNCT2))) >>
+  `^(rhs (concl (SIMP_CONV bool_ss []
+     (subst [``raw_code:bool`` |-> ``T``] contained_value_invokes_guarded)))) func
+     (\i. ?nm args. i.inst_operands = Label nm :: args /\ isPREFIX "internal " nm)
+     (compile_call compile_expr ce ann ty target supplied default_ret)` by
+    (REPEAT (CHANGED_TAC BETA_TAC) >>
+     match_mp_tac (full_beta (Q.INST
+       [`Q` |-> `\i. ?nm args. i.inst_operands = Label nm :: args /\ isPREFIX "internal " nm`]
+       (contained_guard `T` contained_noninternal_call_invokes_guarded))) >>
+     simp_tac bool_ss [cj 1 compile_expr_ci_mono] >>
+     conj_tac >- metis_tac[] >>
+     rpt strip_tac >> first_x_assum irule >>
+     simp_tac bool_ss [arithmeticTheory.LT_ADD_RCANCEL] >>
+     irule call_callback_child_bound >>
+     fs[call_callback_children_def, MEM_APPEND] >> metis_tac[]) >>
+  rule_assum_tac full_beta >>
+  asm_simp_tac bool_ss [compile_expr_call]
+QED
