@@ -6471,3 +6471,60 @@ Proof
   drule bodyFullShadowInternalRunTheory.deploy_internal_run_labels >> strip_tac >>
   qexistsl_tac [`start`,`final`,`raw`,`data`] >> simp[]
 QED
+
+Triviality typed_constructor_package_index:
+  check_contract T layouts addr [(NONE,tops)] = SOME art /\
+  SND (SND (SND (classify_functions tops))) = SOME src /\
+  set_constructor_package_target target (package_constructor tops T keys src) =
+    (ce,args,pay,nr,key,tr,ss,rt) ==>
+  ^index_environment tops T target ce /\
+  ?env src_ret next. env.fn_sigs = art.cta_fn_sigs /\ type_stmts env src_ret ss = SOME next
+Proof
+  BETA_TAC >> strip_tac >> PairCases_on `src` >>
+  drule ctorDeployDefsTheory.classify_functions_ctor_mem >>
+  strip_tac >> fs[constSubstTheory.subst_consts_fn_def] >>
+  qpat_x_assum `set_constructor_package_target _ _ = _` mp_tac >>
+  simp[package_constructor_def, set_constructor_package_target_def, update_cenv_nonreentrant_def] >>
+  strip_tac >> conj_tac
+  >- (gvs[build_compile_env_def, LET_THM] >> rpt (pairarg_tac >> gvs[])) >>
+  drule_all (SIMP_RULE (srw_ss()) [] (Q.INST [
+    `vis` |-> `Deploy`,`env` |-> `function_entry_env art [(NONE,tops)] NONE Deploy formals`]
+    checked_compiled_function_typing)) >>
+  simp[IS_SOME_EXISTS] >> metis_tac[]
+QED
+
+Triviality deploy_entry_action_index:
+  check_contract T layouts addr [(NONE,tops)] = SOME art /\
+  lowering_context_ok unit.cu_context /\ MEM func unit.cu_context.ctx_functions /\
+  (!nm. internal_label_ok nm ==> ^indexed_callee_package tops T target unit.cu_context nm) /\
+  (!i v. MEM i (fn_insts func) /\ i.inst_opcode <> ASSIGN /\ MEM v i.inst_outputs ==>
+    FILTER (\w. MEM v w.inst_outputs) (fn_insts func) = [i]) ==>
+  ^contained_unit_invokes func (^deploy_invoke_index_at func)
+    (^deploy_index_action extent tops target bc (SND (SND (SND (classify_functions tops)))))
+Proof
+  BETA_TAC >> disch_then (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC) >>
+  Cases_on `SND (SND (SND (classify_functions tops)))` >>
+  simp_tac bool_ss [optionTheory.option_case_def]
+  >- MATCH_ACCEPT_TAC (SIMP_RULE bool_ss [] (full_beta (Q.INST [
+        `Q` |-> `^deploy_invoke_index_at func`] index_simple_deploy))) >>
+  qabbrev_tac `pkg = set_constructor_package_target target
+    (package_constructor tops T (K global_nonreentrant_slot) x)` >>
+  PairCases_on `pkg` >> simp_tac bool_ss [pair_case_thm, UNCURRY, LET_THM, FST, SND] >>
+  RULE_ASSUM_TAC (REWRITE_RULE [markerTheory.Abbrev_def]) >>
+  qpat_x_assum `(_,_,_,_,_,_,_,_) = set_constructor_package_target _ _`
+    (assume_tac o SYM) >>
+  drule_all (full_beta typed_constructor_package_index) >> strip_tac >>
+  simp_tac bool_ss [] >>
+  match_mp_tac (SIMP_RULE bool_ss [] (full_beta (Q.INST [
+    `Q` |-> `^deploy_invoke_index_at func`,`tops` |-> `tops`,`target` |-> `target`]
+    index_deploy_generator))) >>
+  RULE_ASSUM_TAC (SIMP_RULE bool_ss [] o full_beta) >>
+  conj_tac >- asm_simp_tac bool_ss [] >>
+  gen_tac >> disch_then (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC) >>
+  match_mp_tac (SIMP_RULE bool_ss [] (full_beta (Q.INST [
+    `addr` |-> `addr`,`art` |-> `art`,`layouts` |-> `layouts`,
+    `ce` |-> `inner`,`env` |-> `env`,`next` |-> `next`,`src_ret` |-> `src_ret`,
+    `ss` |-> `pkg6`,`tops` |-> `tops`,`deploy` |-> `T`,`target` |-> `target`,`unit` |-> `unit`]
+    checked_stmts_invoke_index))) >>
+  asm_simp_tac bool_ss []
+QED
