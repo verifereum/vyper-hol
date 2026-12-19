@@ -1307,27 +1307,35 @@ Triviality contained_call_from_smaller_exprs:
        expr_size (Call ty target es dflt) + cenv_defaults_size ce /\
      E env /\ ~supported_expr_exists R child ==>
      ^contained_value_invokes func Q (compile_expr env aty child)) /\
-  E ce /\ (!key. E (cenv_without_defaults ce key)) /\
-  ~supported_expr_exists R (Call ty target es dflt) /\
-  EVERY (\row. ~supported_exprs_exists R (SND row)) ce.ce_func_defaults /\
+  E ce /\ ~supported_expr_exists R (Call ty target es dflt) /\
+  (((!key. E (cenv_without_defaults ce key)) /\
+    EVERY (\row. ~supported_exprs_exists R (SND row)) ce.ce_func_defaults) \/
+   (!key supplied e. MEM e (omitted_defaults ce key supplied) ==>
+      ^contained_value_invokes func Q
+        (compile_expr (cenv_without_defaults ce key) (expr_type e) e))) /\
   (!ann id start result stop inst. target = IntCall ann id /\
       compile_call compile_expr ce ty ret_ty target es dflt start = (result,stop) /\
       fn_has_code start stop func /\
       ^direct_invoke_cut ce id es start stop func inst ==> Q inst) ==>
   ^contained_value_invokes func Q (compile_expr ce ret_ty (Call ty target es dflt))
 Proof
-  strip_tac >> match_mp_tac contained_invoke_at_call >> rpt conj_tac
+  disch_then (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC) >>
+  match_mp_tac contained_invoke_at_call >> rpt conj_tac
   >- (rpt gen_tac >> strip_tac >> first_x_assum irule >> simp[] >>
       conj_tac >- (drule_all call_callback_child_supported >> simp[]) >>
       drule call_callback_child_bound >> simp[])
-  >- (rpt gen_tac >> strip_tac >> first_x_assum irule >> simp[] >>
-      conj_tac
-      >- (drule omitted_default_source_row >> strip_tac >>
-          qpat_x_assum `EVERY _ ce.ce_func_defaults` mp_tac >>
-          simp[EVERY_MEM, supported_exprs_exists_every, EXISTS_MEM] >>
-          disch_then (qspec_then `(nsid_to_string id,ds)` mp_tac) >>
-          simp[] >> disch_then (qspec_then `e` mp_tac) >> simp[]) >>
-      drule omitted_default_bound >> simp[expr_size_def] >> decide_tac) >>
+  >- (rpt gen_tac >> strip_tac >>
+      qpat_x_assum `_ \/ (!key supplied e. _)` strip_assume_tac
+      >- (first_x_assum irule >> simp[] >>
+          conj_tac
+          >- (drule omitted_default_source_row >> strip_tac >>
+              qpat_x_assum `EVERY _ ce.ce_func_defaults` mp_tac >>
+              simp[EVERY_MEM, supported_exprs_exists_every, EXISTS_MEM] >>
+              disch_then (qspec_then `(nsid_to_string id,ds)` mp_tac) >>
+              simp[] >> disch_then (qspec_then `e` mp_tac) >> simp[]) >>
+          drule omitted_default_bound >> simp[expr_size_def] >> decide_tac) >>
+      qpat_x_assum `!key supplied e. MEM e (omitted_defaults ce key supplied) ==> _`
+        (qspecl_then [`nsid_to_string id`,`LENGTH es`,`e`] mp_tac) >> simp[]) >>
   first_assum ACCEPT_TAC
 QED
 
@@ -3685,8 +3693,11 @@ val index_direct_calls = ``\E R func Q.
 Triviality contained_expr_invokes_mutual:
   ^index_direct_calls E R func Q /\
   (!ce. E ce ==>
-    (!key. E (cenv_without_defaults ce key)) /\
-    EVERY (\row. ~supported_exprs_exists R (SND row)) ce.ce_func_defaults) /\
+    (((!key. E (cenv_without_defaults ce key)) /\
+      EVERY (\row. ~supported_exprs_exists R (SND row)) ce.ce_func_defaults) \/
+     (!key supplied e. MEM e (omitted_defaults ce key supplied) ==>
+        ^contained_value_invokes func Q
+          (compile_expr (cenv_without_defaults ce key) (expr_type e) e)))) /\
   (!e. expr_short_builtin_root e ==> R e) ==>
   ((!ce ty e st. E ce /\ ~supported_expr_exists R e ==>
       ci_mono st (SND (compile_expr ce ty e st)) /\
@@ -3719,7 +3730,6 @@ Proof
               >- (qpat_x_assum `expr_size child + _ < _` mp_tac >>
                   simp[expr_size_def] >> decide_tac) >>
               simp[])
-          >- (qpat_x_assum `!ce. E ce ==> _` (qspec_then `ce` mp_tac) >> simp[])
           >- (qpat_x_assum `!ce. E ce ==> _` (qspec_then `ce` mp_tac) >> simp[]) >>
           map_every qx_gen_tac [`abstract`,`id`,`start`,`result`,`stop`,`inst`] >>
           disch_then (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC) >>
