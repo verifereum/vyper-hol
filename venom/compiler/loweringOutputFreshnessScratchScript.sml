@@ -3013,3 +3013,39 @@ Proof
     `reserved` |-> `{}:string set`] output_state_preserved_without_instructions)) >>
   conj_tac >- first_assum ACCEPT_TAC >> conj_tac >> first_assum ACCEPT_TAC
 QED
+
+Triviality fixed_region_then_outputs:
+  ^ordinary_output_state_ok {} start /\
+  compile_fixed_region_with_id sz start = ((aid,buf),entry) /\
+  action entry = ((),last) /\
+  ci_mono entry last /\ (!protected. ^preserves_unit_outputs {} action) ==>
+  !v i. buf.buf_operand = Var v /\
+    MEM i (state_insts last) /\ MEM v i.inst_outputs ==>
+    i = mk_inst aid ASSIGN [Lit 0w] [v]
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
+  disch_then (funpow 4 (CONJUNCTS_THEN2 ASSUME_TAC) ASSUME_TAC) >>
+  mp_tac (BETA_RULE (Q.INST [`st` |-> `start:compile_state`,
+    `next` |-> `entry:compile_state`, `reserved` |-> `{}:string set`] protect_fixed_region_output)) >>
+  impl_tac >- (conj_tac >> first_assum ACCEPT_TAC) >>
+  disch_then (qx_choosel_then [`v`,`decl`] (funpow 3 (CONJUNCTS_THEN2 ASSUME_TAC) ASSUME_TAC)) >>
+  qpat_assum `!p st. _ ==> _` (qspecl_then [`{v}`,`entry`] mp_tac) >>
+  impl_tac >- first_assum ACCEPT_TAC >>
+  PURE_ASM_REWRITE_TAC [SND] >>
+  disch_then (funpow 3 (CONJUNCTS_THEN2 kall_tac) (qspec_then `v` mp_tac)) >>
+  simp_tac (srw_ss()) [] >>
+  strip_tac >>
+  `MEM decl (state_insts last)` by
+    (qpat_assum `ci_mono entry last` (mp_tac o REWRITE_RULE [ci_mono_def]) >>
+     disch_then (mp_tac o MATCH_MP state_insts_cs_extends o CONJUNCT1) >>
+     disch_then SUBST1_TAC >> PURE_REWRITE_TAC [MEM_APPEND] >> DISJ1_TAC >> first_assum ACCEPT_TAC) >>
+  `MEM v decl.inst_outputs` by
+    (qpat_assum `decl = mk_inst _ _ _ _` SUBST1_TAC >> simp[mk_inst_def]) >>
+  `decl = i` by
+    (qpat_assum `!j. MEM j (state_insts last) /\ MEM v j.inst_outputs ==> j = i`
+      (qspec_then `decl` match_mp_tac) >>
+     conj_tac >> first_assum ACCEPT_TAC) >>
+  rpt strip_tac >>
+  `i' = i` by metis_tac[] >>
+  metis_tac[]
+QED
