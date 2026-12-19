@@ -62,11 +62,11 @@ Theorem pow_mod256_sim_full_from_suffix:
        (~is_word_type (expr_type e) ==>
         !tvt. evaluate_type (get_tenv cx) (lowered_value_type cenv e) =
                 SOME tvt ==> type_memory_size tvt = 0) /\
-       expr_sim_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+       expr_sim_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
          cenv cx ty e es /\
        (!sa. ?t op sb. compile_expr cenv ty e sa = (StackValue t op,sb)) /\
        (!s tv s'. eval_expr cx e s = (INL tv,s') ==> ?v. tv = Value v) ==>
-       expr_vv_sim_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+       expr_vv_sim_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
          cenv cx ty e es) /\
     (builtin_args_length_ok PowMod256 (LENGTH args) ==> body_exprs_full_ok_mods mods exps cx args) /\
     (contract_inv mods exps ctx cenv cx /\
@@ -74,9 +74,9 @@ Theorem pow_mod256_sim_full_from_suffix:
     shadow_body_inv_mods mods exps ctx shadow_ctx /\
     body_const_cells_agree mods cx env es /\
     expr_body_pre_mods mods cenv cx env (Builtin a PowMod256 args) es ==>
-    expr_sim_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+    expr_sim_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cenv cx ty (Builtin a PowMod256 args) es /\
-    expr_vv_sim_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+    expr_vv_sim_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cenv cx ty (Builtin a PowMod256 args) es
 Proof
   disch_then (markerLib.mk_asm "suffix") >>
@@ -91,7 +91,7 @@ Proof
     (irule bodyFullWordNotSourceTheory.expr_body_pre_mods_builtin_arg >>
      conj_tac >- metis_tac[expr_body_pre_mods_inv] >>
      qexistsl [`BaseT (UintT 256)`, `[x0;x0']`, `PowMod256`, `es`] >> simp[]) >>
-  `expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  `expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
         cenv cx ty x0 es` by
     (irule bop_operand_sim_full_mods >>
      qexistsl [`env`, `exps`, `mods`, `cenv.ce_module`, `tops`] >>
@@ -151,7 +151,7 @@ Proof
            fragExecTheory.fn_has_code_split) >> strip_tac >>
          drule_all (Q.SPECL [`shadow_s1`,`shadow_s2`,`shadow_sb`,`shadow_func`]
            fragExecTheory.fn_has_code_split) >> simp[]) >>
-      qpat_x_assum `expr_sim_full _ _ _ _ x0 es`
+      qpat_x_assum `expr_sim_full F _ _ _ _ x0 es`
         (mp_tac o ONCE_REWRITE_RULE [expr_sim_full_def]) >>
       disch_then (qspecl_then [`st0`, `sa`, `s1`, `shadow_sa`, `shadow_s1`,
                               `x`, `s0`, `G0`, `tn0`] mp_tac) >>
@@ -202,7 +202,7 @@ Proof
          simp[] >> qexistsl [`BaseT (UintT 256)`, `[x0;x0']`, `PowMod256`, `es`] >> simp[]) >>
       drule_all (REWRITE_RULE [exprSimAbiDecodeComposeTheory.abi_decode_pre_mods_gas_obs]
         bop_second_operand_source_mods) >> strip_tac >>
-      `expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+      `expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
          cenv cx ty x0' mid` by
         (irule bop_operand_sim_full_mods >> metis_tac[]) >>
       `gas_admissible (bind (eval_expr cx x0') (read_result cx)) expr_res_ok mid` by
@@ -234,7 +234,7 @@ Proof
        (!z sz. cenv.ce_return_pc = SOME (PtrVar (Var z) sz) ==> not_fresh_at s1 z)` by
         (conj_tac >> rpt strip_tac >> irule loweringShapeDefsTheory.not_fresh_at_mono >>
          qexists `sa` >> simp[] >> metis_tac[]) >>
-      qpat_x_assum `expr_sim_full _ _ _ _ x0' mid`
+      qpat_x_assum `expr_sim_full F _ _ _ _ x0' mid`
         (mp_tac o ONCE_REWRITE_RULE [expr_sim_full_def]) >>
       disch_then (qspecl_then [`st0`,`s1`,`s2`,`shadow_s1`,`shadow_s2`,
                               `y`,`t`,`G1`,`tn1`] mp_tac) >>
@@ -264,7 +264,7 @@ Proof
       qpat_x_assum `!H. valid_horizon _ _ H fin.storage_trace ==> TailP _ _ _ _ _ _`
         mp_tac >> simp[Abbr `TailP`] >> strip_tac >>
       suspend "suffix") >>
-  qpat_x_assum `!DF lo d ctx shadow_ctx PG func shadow_func cenv cx ty e es. _ ==> expr_vv_sim_full _ _ _ _ _ _`
+  qpat_x_assum `!DF lo d ctx shadow_ctx PG func shadow_func cenv cx ty e es. _ ==> expr_vv_sim_full F _ _ _ _ _ _`
     match_mp_tac >>
   simp[vyperASTTheory.expr_type_def, compileEnvTheory.is_word_type_def] >>
   conj_tac
