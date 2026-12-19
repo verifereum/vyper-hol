@@ -604,15 +604,14 @@ Theorem fmp_code_end_var_backward:
       ~MEM (Label l) i.inst_operands) ==>
     code_end_var f x
 Proof
-  Induct_on `code_end_var` >> rpt strip_tac
-  >- (`MEM inst (fn_insts f)` by
-        (irule (CONJUNCT2 fmpCodeEndOriginPropsTheory.fmp_code_end_origin) >> metis_tac[]) >>
-      metis_tac[code_end_var_rules]) >>
-  rename1 `inst.inst_operands = [Var y]` >>
-  `code_end_var f y` by metis_tac[] >>
-  `MEM inst (fn_insts f)` by
-    (irule (CONJUNCT2 fmpCodeEndOriginPropsTheory.fmp_code_end_origin) >> metis_tac[]) >>
-  metis_tac[code_end_var_rules]
+  rpt strip_tac >>
+  `!y. code_end_var f y ==> ~fmpStepStack$fmp_dalloca_output f y` by
+    (rpt strip_tac >>
+     qpat_x_assum `fmpStepStack$fmp_dalloca_output f y`
+       (strip_assume_tac o REWRITE_RULE [fmpStepStackTheory.fmp_dalloca_output_def]) >>
+     drule_all code_end_var_def_inst >> simp[]) >>
+  drule fmpCodeEndOriginPropsTheory.fmp_code_end_var_backward_no_dalloca >>
+  disch_then (qspecl_then [`infos`, `ctx`, `runner`, `f`] mp_tac) >> simp[]
 QED
 
 Theorem fmp_lowered_protected_lifetime:

@@ -1,7 +1,7 @@
 Theory fmpCodeEndOriginProps
 Ancestors
   fmpStageRel fmpStageControlLayout fmpLowerDefs fmpLowerProps fmpStepOpaque
-  fmpStepLayout fmpStepRewriteOrigin fmpStepReclaim fmpLowerIndexedProps
+  fmpStepLayout fmpStepRewriteOrigin fmpStepReclaim fmpStepStack fmpLowerIndexedProps
   fmpRestoreEraseProps fmpEntryRootPhase fmpRestoreCheck codegenSymRel venomInst
   o1PassContract venomWf list rich_list finite_map
 
@@ -19,8 +19,8 @@ Theorem fmp_code_end_origin:
       ~MEM (Label l) i.inst_operands) /\
     MEM j (fn_insts g) /\
     ((j.inst_opcode = ADD /\ ?op. j.inst_operands = [Label "code_end"; op]) \/
-     (j.inst_opcode = ASSIGN /\ ssa_form f /\
-      ?y. j.inst_operands = [Var y] /\ code_end_var f y)) ==>
+     (j.inst_opcode = ASSIGN /\
+      ?y. j.inst_operands = [Var y] /\ ~fmp_dalloca_output f y)) ==>
     MEM j (fn_insts f))
 Proof
   conj_asm1_tac
@@ -92,6 +92,24 @@ Proof
   `FLOOKUP plan restore_point = SOME restore_base` by
     metis_tac[MEM_fmp_plan_to_alist] >>
   drule_all analyze_fmp_reclaims_output >> strip_tac >>
-  `MEM inst (fn_insts f)` by metis_tac[] >>
-  drule_all code_end_var_def_inst >> simp[]
+  gvs[fmp_dalloca_output_def] >> metis_tac[]
+QED
+
+Theorem fmp_code_end_var_backward_no_dalloca:
+  !g x. code_end_var g x ==> !infos ctx runner f.
+    fmp_stage_lowered infos ctx runner f g /\
+    (!i l. MEM i (fn_insts f) /\ i.inst_opcode = DALLOCA ==>
+      ~MEM (Label l) i.inst_operands) /\
+    (!y. code_end_var f y ==> ~fmp_dalloca_output f y) ==>
+    code_end_var f x
+Proof
+  Induct_on `code_end_var` >> rpt strip_tac
+  >- (`MEM inst (fn_insts f)` by
+        (irule (CONJUNCT2 fmp_code_end_origin) >> metis_tac[]) >>
+      metis_tac[code_end_var_rules]) >>
+  rename1 `inst.inst_operands = [Var y]` >>
+  `code_end_var f y` by metis_tac[] >>
+  `MEM inst (fn_insts f)` by
+    (irule (CONJUNCT2 fmp_code_end_origin) >> metis_tac[]) >>
+  metis_tac[code_end_var_rules]
 QED

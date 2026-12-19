@@ -2617,15 +2617,19 @@ Theorem focus_c4_code_end_var_backward[local]:
       ~MEM (Label l) i.inst_operands) /\
     middle_code_end_lifetime f ==> code_end_var f x
 Proof
-  Induct_on `code_end_var` >> rpt strip_tac
-  >- (`MEM inst (fn_insts f)` by
-        (irule (CONJUNCT2 fmpCodeEndOriginPropsTheory.fmp_code_end_origin) >> metis_tac[]) >>
-      metis_tac[code_end_var_rules]) >>
-  rename1 `inst.inst_operands = [Var y]` >>
-  `code_end_var f y` by metis_tac[] >>
-  `MEM (Var y) inst.inst_operands` by simp[MEM] >>
-  `MEM inst (fn_insts f)` by metis_tac[focus_c4_protected_uses_origin] >>
-  metis_tac[code_end_var_rules]
+  rpt strip_tac >>
+  `!y. code_end_var f y ==> ~fmpStepStack$fmp_dalloca_output f y` by
+    (rpt strip_tac >>
+     qpat_x_assum `fmpStepStack$fmp_dalloca_output f y`
+       (strip_assume_tac o REWRITE_RULE [fmpStepStackTheory.fmp_dalloca_output_def]) >>
+     qpat_assum `middle_code_end_lifetime f`
+       (mp_tac o REWRITE_RULE [middle_code_end_lifetime_def]) >>
+     disch_then drule >> strip_tac >>
+     qpat_assum `!k. MEM k (fn_insts f) /\ MEM _ k.inst_outputs ==> _`
+       (qspec_then `inst` mp_tac) >>
+     impl_tac >- simp[] >> disch_then SUBST_ALL_TAC >> gvs[]) >>
+  drule fmpCodeEndOriginPropsTheory.fmp_code_end_var_backward_no_dalloca >>
+  disch_then (qspecl_then [`infos`, `ctx`, `runner`, `f`] mp_tac) >> simp[]
 QED
 
 Theorem focus_c4_lowered_lifetime[local]:
