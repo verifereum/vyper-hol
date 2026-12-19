@@ -594,7 +594,7 @@ Proof
   metis_tac[ao_post_flip_cmp_block_shape]
 QED
 
-Theorem ao_preserves_wf_function_proof:
+Theorem ao_preserves_wf_function:
   !sup fn fn' sup'.
     wf_function fn /\
     fn_inst_wf fn /\

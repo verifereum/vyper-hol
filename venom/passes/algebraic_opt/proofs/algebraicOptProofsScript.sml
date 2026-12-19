@@ -66,7 +66,7 @@ QED
 (* Algebraic optimization, with inserted instructions named from the
    supply, preserves the result of a run from the function's entry, up to
    the variables it takes from the supply, unless the original run fails. *)
-Theorem ao_transform_function_correct_proof:
+Theorem ao_transform_function_correct:
   !fuel ctx fn s sup fn' sup'.
     wf_function fn /\
     wf_ssa fn /\
