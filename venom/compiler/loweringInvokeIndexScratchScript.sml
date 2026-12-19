@@ -23,6 +23,8 @@ Ancestors
   actualDecoderPackaging loweringUnitInstructionCutScratch loweringInterleavedParamScratch allocaFrontierBound
   ctorCallFreeMemory ctorCallFreeABI builtinBytes builtinAbi exprBopLowering
   ctorCallFreeExpr ctorCallFreeBoolChain boolChainOperandsSupported exprLoweringEquations
+  stmtLowering stmtLoweringMono symbolicSourceCompilerStmtFrame
+  ctorCallFreeStmtStorage ctorCallFreeStmtReturns ctorCallFreeStmtControl ctorCallFreeStmtLogs
 
 Triviality emitted_insts_same_blocks:
   same_blocks first last ==> added_insts first last = emitted_insts first last
@@ -3793,4 +3795,59 @@ Proof
   irule (BETA_RULE contained_expr_child) >> qexistsl_tac [`E`,`R`] >>
   simp[] >>
   fs[supported_exprs_exists_every, EXISTS_MEM] >> metis_tac[]
+QED
+
+val contained_unit_invokes = inst [alpha |-> ``:unit``] contained_invokes;
+val contained_env_invokes = inst [alpha |-> ``:compile_env``] contained_invokes;
+
+Triviality added_insts_comp_get_every:
+  ci_mono st (SND (comp_get st)) /\ EVERY P (added_insts st (SND (comp_get st)))
+Proof
+  simp[comp_get_def, ci_mono_refl, added_insts_empty]
+QED
+
+Triviality contained_local_invokes:
+  (!ce name ty. ^contained_env_invokes func Q (declare_local ce name ty)) /\
+  (!ce name. ^contained_unit_invokes func Q (emit_local_alloca ce name)) /\
+  (!lbl. ^contained_unit_invokes func Q (emit_jmp_if_not_terminated lbl))
+Proof
+  BETA_TAC >> rpt conj_tac >> rpt gen_tac
+  >- (simp[declare_local_def, LET_THM] >> IF_CASES_TAC >>
+      simp[added_insts_return_every] >>
+      invoke_contained_steps_tac [added_insts_fresh_var_every])
+  >- (simp[emit_local_alloca_def, added_insts_return_every, fixed_emit_no_invoke] >>
+      rpt BasicProvers.TOP_CASE_TAC >>
+      simp[added_insts_return_every, fixed_emit_no_invoke]) >>
+  simp[emit_jmp_if_not_terminated_def, added_insts_return_every, fixed_emit_no_invoke] >>
+  invoke_contained_steps_tac [added_insts_comp_get_every] >>
+  rename1 `block_is_terminated current` >> Cases_on `block_is_terminated current` >>
+  simp[added_insts_return_every, fixed_emit_no_invoke]
+QED
+
+Triviality declaration_env_invokes:
+  (!ce name ty st. E ce ==>
+     E (FST (declare_local ce name ty st))) /\
+  E ce /\ (!inner. E inner ==> ^contained_unit_invokes func Q (k inner)) ==>
+  ^contained_unit_invokes func Q (comp_bind (declare_stmt_local ce stmt) k)
+Proof
+  BETA_TAC >> strip_tac >> Cases_on `stmt` >>
+  simp[declare_stmt_local_def, fragFuelTheory.comp_bind_return] >>
+  TRY (first_x_assum match_mp_tac >> first_assum ACCEPT_TAC >> NO_TAC) >>
+  qx_gen_tac `st` >>
+  Cases_on `declare_local ce s t st` >>
+  rename1 `declare_local ce name ty st = (inner,declared)` >>
+  `E inner` by
+    (first_x_assum (qspecl_then [`ce`,`name`,`ty`,`st`] mp_tac) >> simp[]) >>
+  `ci_mono st declared /\ (fn_has_code st declared func ==>
+     EVERY (\i. i.inst_opcode = INVOKE ==> Q i) (added_insts st declared))` by
+    (mp_tac (Q.INST [`func` |-> `func`,`Q` |-> `Q`]
+       (cj 1 (BETA_RULE contained_local_invokes))) >>
+     disch_then (qspecl_then [`ce`,`name`,`ty`,`st`] mp_tac) >> simp[]) >>
+  Cases_on `k inner declared` >> rename1 `k inner declared = (u,finished)` >>
+  `ci_mono declared finished /\ (fn_has_code declared finished func ==>
+     EVERY (\i. i.inst_opcode = INVOKE ==> Q i) (added_insts declared finished))` by
+    (first_x_assum (qspec_then `inner` mp_tac) >> simp[] >>
+     disch_then (qspec_then `declared` mp_tac) >> simp[]) >>
+  simp[comp_bind_def] >>
+  irule added_insts_contained_join >> qexists_tac `declared` >> simp[]
 QED
