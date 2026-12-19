@@ -377,7 +377,7 @@ Resume typed_copy_origin_ptr_add_path[path]:
        simp[memSafeRunTheory.mem_safe_step_non_invoke] >>
      drule_all straight_line_origin_ptr_edge_mem_safe >>
      disch_then (mp_tac o SPEC_ALL) >> simp[Abbr `i`, mk_inst_def,
-       is_terminator_def]) >>
+       is_terminator_def, mode_step_taint_non_alloca]) >>
   drule (cj 2 gas_origin_ptr_path_rules) >>
   disch_then (qspec_then `[]` mp_tac) >>
   simp[] >> disch_then irule >>
