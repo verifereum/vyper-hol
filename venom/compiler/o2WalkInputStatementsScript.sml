@@ -8,6 +8,9 @@ Ancestors
   functionInlinerContract venomPipelineRunnerProps relation
   o1FnScheduleDecompHelpers dretDesugarProofs venomFnScheduleRunnerProps
   venomPassDispatcher unitLabelMap unitLabelMapEmpty simplifyCfgReachuses
+  o1ContractSimplifyCfgSrcStatic simplifyCfgInvariant simplifyCfgPhiProps
+  simplifyCfgShape simplifyCfgStruct simplifyCfgDefs simplifyCfgPhiRepair
+  simplifyCfgCorrectness fmpRestoreCheck fmpRestoreEraseProps venomExecProofs
 
 (* Statement review. The invariant is the only HOL definition here. *)
 val lowering_succeeds = ``\deploy mods exps rp runtime_bc unit.
@@ -287,25 +290,6 @@ val o2_walk_row_zero_draft = ``\(fn : ir_function).
   EVERY (\inst. inst.inst_opcode <> PHI) (fn_insts fn) /\
   pre_fmp_syntax_ok fn``
 
-val simplify_cfg_o2_first_step = ``
-  !fn.
-    wf_function fn /\ fn_inst_wf fn /\ first_block_no_preds fn /\
-    fn_defs_reach_uses fn /\
-    EVERY (\inst. inst.inst_opcode <> PHI) (fn_insts fn) /\
-    scfg_jnz_condition_ok fn ==>
-    wf_function (simplify_cfg_fn fn) /\ fn_inst_wf (simplify_cfg_fn fn) /\
-    first_block_no_preds (simplify_cfg_fn fn) /\
-    all_reachable (simplify_cfg_fn fn) /\ fn_defs_reach_uses (simplify_cfg_fn fn) /\
-    EVERY (\inst. inst.inst_opcode <> PHI) (fn_insts (simplify_cfg_fn fn))``
-
-val simplify_cfg_o2_pre_fmp_syntax_ok = ``
-  !fn.
-    wf_function fn /\ fn_inst_wf fn /\ first_block_no_preds fn /\
-    fn_defs_reach_uses fn /\
-    EVERY (\inst. inst.inst_opcode <> PHI) (fn_insts fn) /\
-    scfg_jnz_condition_ok fn /\ pre_fmp_syntax_ok fn ==>
-    pre_fmp_syntax_ok (simplify_cfg_fn fn)``
-
 val o2_pin_walk_input = ``
   !deploy mods exps rp runtime_bc unit layouts addr art threshold pre supply entry.
     ^lowering_succeeds deploy mods exps rp runtime_bc unit /\
@@ -357,10 +341,146 @@ val _ = List.app
    ("o2_inline_input_shape", o2_inline_input_shape),
    ("o2_pin_walk_rows", o2_pin_walk_rows),
    ("o2_walk_row_zero_draft", o2_walk_row_zero_draft),
-   ("simplify_cfg_o2_first_step", simplify_cfg_o2_first_step),
-   ("simplify_cfg_o2_pre_fmp_syntax_ok", simplify_cfg_o2_pre_fmp_syntax_ok),
    ("o2_pin_walk_input", o2_pin_walk_input)]
 
+Theorem simplify_cfg_no_phi_input[local]:
+  wf_function fn /\ fn_inst_wf fn /\ first_block_no_preds fn /\
+  fn_defs_reach_uses fn /\
+  EVERY (\inst. inst.inst_opcode <> PHI) (fn_insts fn) /\
+  scfg_jnz_condition_ok fn ==>
+  scfg_reachuses_inv fn /\ EVERY no_phis fn.fn_blocks
+Proof
+  strip_tac >>
+  `EVERY no_phis fn.fn_blocks` by
+    (fs[fn_insts_def, unitShapeDefsTheory.MEM_fn_insts_blocks_iff,
+        no_phis_def, EVERY_MEM] >>
+     metis_tac[]) >>
+  `MEM (HD fn.fn_blocks) fn.fn_blocks` by
+    (Cases_on `fn.fn_blocks` >> fs[wf_function_def, fn_has_entry_def]) >>
+  simp[scfg_reachuses_inv_def, scfg_phi_safe_def] >>
+  fs[no_phis_def, EVERY_MEM] >> metis_tac[]
+QED
+
+Theorem simplify_cfg_o2_first_step:
+  !fn.
+    wf_function fn /\ fn_inst_wf fn /\ first_block_no_preds fn /\
+    fn_defs_reach_uses fn /\
+    EVERY (\inst. inst.inst_opcode <> PHI) (fn_insts fn) /\
+    scfg_jnz_condition_ok fn ==>
+    wf_function (simplify_cfg_fn fn) /\ fn_inst_wf (simplify_cfg_fn fn) /\
+    first_block_no_preds (simplify_cfg_fn fn) /\
+    all_reachable (simplify_cfg_fn fn) /\ fn_defs_reach_uses (simplify_cfg_fn fn) /\
+    EVERY (\inst. inst.inst_opcode <> PHI) (fn_insts (simplify_cfg_fn fn))
+Proof
+  gen_tac >> strip_tac >>
+  drule_all simplify_cfg_no_phi_input >> strip_tac >>
+  `scfg_reachuses_inv (simplify_cfg_fn fn)` by
+    simp[simplify_cfg_fn_def, simplify_cfg_fn_with_labels_def,
+         simplify_cfg_iter_reachuses_inv] >>
+  fs[scfg_reachuses_inv_def, simplify_cfg_establishes_all_reachable,
+     simplify_cfg_fn_no_phi]
+QED
+
+Theorem collapse_dfs_no_fmp_returns[local]:
+  EVERY (\i. i.inst_opcode <> DRET /\ i.inst_opcode <> RETFMP) (fn_insts fn) ==>
+  EVERY (\i. i.inst_opcode <> DRET /\ i.inst_opcode <> RETFMP)
+    (fn_insts (FST (collapse_dfs fn lm visited entry)))
+Proof
+  strip_tac >>
+  irule (Q.INST [`P` |-> `\i. i.inst_opcode <> DRET /\ i.inst_opcode <> RETFMP`]
+    collapse_dfs_every) >>
+  simp[subst_label_inst_def, update_phi_bypass_opcode] >>
+  rpt strip_tac >>
+  mp_tac (Q.INST [`P` |-> `\op. op <> DRET /\ op <> RETFMP`, `inst` |-> `i`]
+    canon_jnz_inst_opcode_property) >> simp[]
+QED
+
+Theorem simplify_cfg_round_pre_fmp[local]:
+  scfg_reachuses_inv fn /\ EVERY no_phis fn.fn_blocks /\ pre_fmp_syntax_ok fn ==>
+  pre_fmp_syntax_ok (FST (simplify_cfg_round_with_labels fn))
+Proof
+  strip_tac >> Cases_on `fn_entry_label fn`
+  >- simp[simplify_cfg_round_with_labels_def] >>
+  rename1 `fn_entry_label fn = SOME entry` >>
+  qabbrev_tac `clean = remove_unreachable_blocks fn` >>
+  `EVERY no_phis clean.fn_blocks` by
+    simp[Abbr `clean`, remove_unreachable_blocks_no_phi] >>
+  `fix_all_phis clean = clean` by simp[fix_all_phis_no_phi_identity] >>
+  `scfg_collapse_inv clean` by
+    metis_tac[repair_reachable_collapse_inv] >>
+  `pre_fmp_syntax_ok clean` by
+    (simp[Abbr `clean`] >> irule remove_unreachable_pre_fmp_syntax_ok >>
+     fs[scfg_reachuses_inv_def]) >>
+  Cases_on `collapse_dfs clean [] [] entry` >> PairCases_on `r` >>
+  rename1 `collapse_dfs clean [] [] entry = (merged,labels,visited)` >>
+  `scfg_collapse_inv merged` by
+    (mp_tac (Q.SPECL [`clean`,`[]`,`[]`,`entry`] (cj 1 collapse_reachuses_inv_joint)) >>
+     simp[]) >>
+  `subst_block_labels_fn labels merged = merged` by
+    (irule subst_block_labels_fn_inactive >>
+     fs[scfg_collapse_inv_def, scfg_reachuses_inv_def] >>
+     `ALL_DISTINCT (fn_labels clean)` by fs[wf_function_def] >>
+     metis_tac[simplifyCfgStructTheory.collapse_dfs_sources_absent]) >>
+  `EVERY (\i. i.inst_opcode <> DRET /\ i.inst_opcode <> RETFMP) (fn_insts clean)` by
+    (simp[EVERY_MEM] >> rpt strip_tac >> drule_all pre_fmp_syntax_ok_opcode >>
+     simp[pre_fmp_opcode_def] >> metis_tac[]) >>
+  `EVERY (\i. i.inst_opcode <> DRET /\ i.inst_opcode <> RETFMP) (fn_insts merged)` by
+    (mp_tac (Q.INST [`fn` |-> `clean`, `lm` |-> `[]`, `visited` |-> `[]`]
+      collapse_dfs_no_fmp_returns) >> simp[]) >>
+  `pre_fmp_syntax_ok merged` by
+    (irule (Q.INST [`f` |-> `clean`] pre_fmp_syntax_ok_data_transfer) >>
+     simp[] >> rpt conj_tac
+     >- (rpt strip_tac
+         >- (drule terminator_opcode_cases >> strip_tac >>
+             gvs[pre_fmp_opcode_def, EVERY_MEM] >> metis_tac[]) >>
+         fs[scfg_collapse_inv_def, scfg_reachuses_inv_def, fn_inst_wf_def,
+            fn_insts_def, unitShapeDefsTheory.MEM_fn_insts_blocks_iff] >>
+         metis_tac[terminator_no_outputs])
+     >- fs[scfg_collapse_inv_def, scfg_reachuses_inv_def, wf_function_def] >>
+     mp_tac (Q.INST [`f` |-> `clean`, `lm` |-> `[]`, `vis` |-> `[]`,
+                     `lbl` |-> `entry`] collapse_dfs_data_insts) >>
+     simp[] >> strip_tac >> qexists_tac `clean` >> simp[] >>
+     fs[scfg_collapse_inv_def, scfg_reachuses_inv_def]) >>
+  `EVERY no_phis (remove_unreachable_blocks merged).fn_blocks` by
+    (irule remove_unreachable_blocks_no_phi >>
+     mp_tac (Q.INST [`fn` |-> `clean`, `lm` |-> `[]`, `vis` |-> `[]`,
+                      `lbl` |-> `entry`] collapse_dfs_no_phi) >> simp[]) >>
+  simp[simplify_cfg_round_with_labels_def, GSYM (Abbr `clean`),
+       fix_all_phis_no_phi_identity] >>
+  irule remove_unreachable_pre_fmp_syntax_ok >>
+  fs[scfg_collapse_inv_def, scfg_reachuses_inv_def]
+QED
+
+Theorem simplify_cfg_iter_pre_fmp[local]:
+  !n fn.
+    scfg_reachuses_inv fn /\ EVERY no_phis fn.fn_blocks /\ pre_fmp_syntax_ok fn ==>
+    pre_fmp_syntax_ok (FST (simplify_cfg_iter_with_labels n fn))
+Proof
+  Induct >- simp[simplify_cfg_iter_with_labels_def] >>
+  rpt strip_tac >> Cases_on `simplify_cfg_round_with_labels fn` >>
+  rename1 `simplify_cfg_round_with_labels fn = (next,labels)` >>
+  simp[Once simplify_cfg_iter_with_labels_def] >>
+  Cases_on `next.fn_blocks = fn.fn_blocks` >> simp[] >>
+  `scfg_reachuses_inv next /\ EVERY no_phis next.fn_blocks /\ pre_fmp_syntax_ok next` by
+    (mp_tac simplify_cfg_round_reachuses_inv >>
+     mp_tac simplify_cfg_round_no_phi >>
+     mp_tac simplify_cfg_round_pre_fmp >> simp[]) >>
+  Cases_on `simplify_cfg_iter_with_labels n next` >> simp[] >>
+  first_x_assum (qspec_then `next` mp_tac) >> simp[]
+QED
+
+Theorem simplify_cfg_o2_pre_fmp_syntax_ok:
+  !fn.
+    wf_function fn /\ fn_inst_wf fn /\ first_block_no_preds fn /\
+    fn_defs_reach_uses fn /\
+    EVERY (\inst. inst.inst_opcode <> PHI) (fn_insts fn) /\
+    scfg_jnz_condition_ok fn /\ pre_fmp_syntax_ok fn ==>
+    pre_fmp_syntax_ok (simplify_cfg_fn fn)
+Proof
+  rpt strip_tac >> drule_all simplify_cfg_no_phi_input >> strip_tac >>
+  simp[simplify_cfg_fn_def, simplify_cfg_fn_with_labels_def] >>
+  irule simplify_cfg_iter_pre_fmp >> simp[]
+QED
 
 Theorem reachable_callee_in_pruned_context[local]:
   ctx_wf unit.cu_context /\
