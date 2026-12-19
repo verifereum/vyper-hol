@@ -3245,7 +3245,7 @@ Proof
   TRY (irule inline_clone_label_positions >> simp[] >> NO_TAC)
   >- (`?lhs rhs. i.inst_operands = [lhs;rhs]` by fs[inst_wf_def, LENGTH_EQ_NUM_compute] >>
       rename1 `i.inst_operands = [lhs;rhs]` >>
-      Cases_on `lhs` >> gvs[clone_operand_def] >>
+      Cases_on `rhs` >> gvs[clone_operand_def] >>
       irule inline_clone_label_positions >> simp[inst_wf_def])
   >- (Cases_on `i.inst_operands` >> gvs[EVERY_MAP, SF ETA_ss])
   >- (`?dst source sz. i.inst_operands = [dst;source;sz]` by fs[inst_wf_def, LENGTH_EQ_NUM_compute] >>
@@ -4027,7 +4027,8 @@ Proof
   gvs[label_positions_ok_def] >>
   fs[inst_wf_def, LENGTH_EQ_NUM_compute] >>
   gvs[AllCaseEqs(), EVERY_MEM, stackPlanTypesTheory.is_label_operand_def] >>
-  rename1 `i.inst_operands = _ :: op :: _` >> Cases_on `op` >>
+  rename1 `i.inst_operands = first :: second :: _` >>
+  Cases_on `first` >> Cases_on `second` >>
   gvs[stackPlanTypesTheory.is_label_operand_def, reserved_label_def]
 QED
 
