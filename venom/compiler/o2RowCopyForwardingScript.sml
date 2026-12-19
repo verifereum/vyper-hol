@@ -1818,20 +1818,44 @@ Proof
 QED
 
 Triviality copy_walk_data_label:
-  LIST_REL (copy_walk_operand f carry) i.inst_operands j.inst_operands /\
-  j.inst_opcode = i.inst_opcode /\ fn_data_label_operand i l ==>
+  MAP get_label j.inst_operands = MAP get_label i.inst_operands /\
+  inst_shape_ok_at ShapeO2 j /\ j.inst_opcode = i.inst_opcode /\
+  fn_data_label_operand i l ==>
   fn_data_label_operand j l
 Proof
   simp[fn_data_label_operand_def] >> strip_tac >>
   Cases_on `j.inst_operands` >> fs[] >>
   Cases_on `t` >> fs[] >>
-  Cases_on `t'` >> fs[] >> gvs[]
+  Cases_on `t'` >> fs[] >> gvs[] >>
+  Cases_on `h` >> gvs[get_label_def, inst_shape_ok_at_def, o2_label_positions_ok_def] >>
+  Cases_on `h'` >> gvs[get_label_def]
 QED
 
-Triviality copy_walk_mem_labels:
+Theorem copy_walk_mem_labels:
   MEM (SOME l) (MAP get_label xs) <=> MEM (Label l) xs
 Proof
   Induct_on `xs` >> simp[] >> Cases_on `h` >> simp[get_label_def] >> metis_tac[]
+QED
+
+Theorem copy_row_inst_label_projection:
+  inst_shape_ok_at ShapeO2 j /\ inst_label_refs_ok_at ShapeO2 labels i /\
+  (i.inst_opcode = INVOKE ==>
+    ?l rest. i.inst_operands = Label l :: rest /\ MEM l names) /\
+  (j.inst_opcode = i.inst_opcode /\
+    MAP get_label j.inst_operands = MAP get_label i.inst_operands \/
+    i.inst_opcode = MCOPY /\ j = mk_nop_inst i) ==>
+  inst_label_refs_ok_at ShapeO2 labels j /\
+  (j.inst_opcode = INVOKE ==>
+    ?l rest. j.inst_operands = Label l :: rest /\ MEM l names)
+Proof
+  strip_tac
+  >- (conj_tac
+      >- (fs[inst_label_refs_ok_at_def] >> rpt strip_tac >>
+          `MEM (Label l) i.inst_operands` by metis_tac[copy_walk_mem_labels] >>
+          metis_tac[copy_walk_data_label]) >>
+      disch_tac >> fs[] >> Cases_on `j.inst_operands` >> fs[] >>
+      Cases_on `h` >> gvs[get_label_def]) >>
+  gvs[mk_nop_inst_def, inst_label_refs_ok_at_def]
 QED
 
 Triviality copy_row_inst_certificate:
@@ -1846,14 +1870,8 @@ Proof
     fs[walk_cert_inst_def] >>
     `MAP get_label j.inst_operands = MAP get_label i.inst_operands` by
       metis_tac[SIMP_RULE (srw_ss()) [] (Q.INST [`carry` |-> `T`] copy_walk_operand_list_labels)] >>
-    `inst_label_refs_ok_at ShapeO2 (fn_labels f) j` by
-      (gvs[inst_label_refs_ok_at_def] >> rpt strip_tac >>
-       `MEM (Label l) i.inst_operands` by metis_tac[copy_walk_mem_labels] >>
-       metis_tac[SIMP_RULE (srw_ss()) [] (Q.INST [`carry` |-> `T`] copy_walk_data_label)]) >>
-    `j.inst_opcode = INVOKE ==>
-       ?l rest. j.inst_operands = Label l :: rest /\ MEM l (ctx_fn_names ctx)` by
-      (disch_tac >> fs[] >> Cases_on `j.inst_operands` >> fs[] >> gvs[]) >>
-    fs[] >> metis_tac[]) >>
+    mp_tac (Q.INST [`names` |-> `ctx_fn_names ctx`, `labels` |-> `fn_labels f`]
+      copy_row_inst_label_projection) >> simp[]) >>
   gvs[walk_cert_inst_def, mk_nop_inst_def, inst_label_refs_ok_at_def, is_param_opcode_def]
 QED
 
@@ -1920,7 +1938,7 @@ Proof
   simp[]
 QED
 
-Triviality copy_row_first_block_no_phi:
+Theorem copy_row_first_block_no_phi:
   MAP copy_row_block_phis g.fn_blocks = MAP copy_row_block_phis f.fn_blocks /\
   f.fn_blocks <> [] /\ first_block_no_phi f ==>
   first_block_no_phi g

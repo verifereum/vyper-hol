@@ -32,11 +32,7 @@ Proof
   simp[MAP_MAP_o, combinTheory.o_DEF, unit_label_namespace_def, ETA_AX]
 QED
 
-Triviality mem_label_get_label:
-  MEM (Label l) ops <=> MEM (SOME l) (MAP get_label ops)
-Proof
-  Induct_on `ops` >> simp[] >> Cases_on `h` >> simp[get_label_def]
-QED
+val mem_label_get_label = GSYM copy_walk_mem_labels
 
 Triviality phi_value_label_projection:
   !xs ys. MAP get_label xs = MAP get_label ys ==>
