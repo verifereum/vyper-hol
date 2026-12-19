@@ -14,6 +14,37 @@ Ancestors bodyPtrDefs[qualified,ignore_grammar]
   stmtSimDeclMem bodyFullAllocaFresh stmtSimDecl stmtSimProps stmtLoweringMono gasOutcomeFullCompose vyperTypeEnvPreservation contextRawReachable unitTransformDefs freshWrites loweringHalt
   gasShadowCompileStmtHelpers gasShadowCompileStmtBase gasShadowCompileContext
   gasShadow gasShadowState loweringSlice emitHelper gasShadowCompileConvert exprLowering
+  bodyGhostSiteFragment compilerInstructionSuffix ctorCallFreeStmtStorage ctorCallFreeRules
+  loweringShapeDefs list
+
+Theorem ghost_sites_placed_compile_assign_value:
+  compile_assign_value ce dst loc value prim src_loc dty sty sz sa = ((),sb) /\
+  gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) marks (OK t,G',tn') /\
+  contract_inv mods exps ctx old cx /\ MEM func ctx.ctx_functions /\
+  alloca_inv s /\ ghost_sites_placed ctx G s /\ fn_has_code sa sb func /\
+  s.vs_current_bb = sa.cs_current_bb /\ s.vs_inst_idx = LENGTH sa.cs_current_insts /\
+  stmt_lands lctx sb (INL ()) t ==>
+  ghost_sites_placed ctx G' t
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  `ci_mono sa sb` by
+    (qpat_assum `compile_assign_value _ _ _ _ _ _ _ _ _ sa = _`
+       (fn th => POP_ASSUM_LIST (K all_tac) >> mp_tac th) >>
+     metis_tac[cj 1 ci_mono_stmt_helpers, pairTheory.SND]) >>
+  `EVERY (\i. i.inst_opcode <> PARAM) (added_insts sa sb)` by
+    (rewrite_tac[added_insts_def, GSYM state_inst_suffix_def] >>
+     mp_tac (Q.INST [`allow_params` |-> `F`, `P` |-> `\opc. opc <> PARAM`,
+       `prefix_len` |-> `LENGTH (state_insts sa)`, `st` |-> `sa`,
+       `value` |-> `value`, `src_loc` |-> `src_loc`]
+       (SPEC_ALL opcode_every_assign_value)) >>
+     simp[state_inst_suffix_def, DROP_LENGTH_NIL]) >>
+  qpat_assum `gas_origin_ptr_path _ _ _ _` (fn path =>
+    qpat_assum `contract_inv mods exps ctx old cx` (fn inv =>
+      mp_tac (MATCH_MP (MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO]
+        (Q.INST [`sa` |-> `sa`,`sb` |-> `sb`] ghost_sites_placed_compiled_fragment))
+        path) inv))) >>
+  fs[ci_mono_def,stmt_lands_def]
+QED
 
 (* The newly visible local is backed by its preserved allocation. For
    every other name the declaration keeps both the binding and the pointer. *)
@@ -763,6 +794,7 @@ Theorem annassign_full_rhs_from_entry_kept:
     entry.vs_inst_idx = LENGTH a.cs_current_insts /\
     entry with <|vs_vars := s0.vs_vars; vs_allocas := s0.vs_allocas;
       vs_alloca_next := s0.vs_alloca_next; vs_inst_idx := s0.vs_inst_idx|> = s0 /\
+    ghost_sites_placed ctx Ga entry /\
     alloca_history func entry /\ s0.vs_alloca_next <= entry.vs_alloca_next /\
     lookup_var p entry = SOME w /\ ptr_covers Ga tna p entry sz /\
     FLOOKUP entry.vs_allocas sa.cs_next_id = SOME (w2n w,sz) /\
@@ -794,6 +826,7 @@ Theorem annassign_full_rhs_from_entry_kept:
         ~u.vs_halted /\ mid.gas_obs = [] /\
         u.vs_current_bb = b.cs_current_bb /\
         u.vs_inst_idx = LENGTH b.cs_current_insts /\
+        ghost_sites_placed ctx G u /\
         alloca_history func u /\ (ctx_has_dalloca ctx ==> allocas_below_fmp u) /\
         entry.vs_alloca_next <= u.vs_alloca_next /\
         ghost_inv_at (DF H) lo d ce cx mid G tn u /\
@@ -970,6 +1003,7 @@ Theorem annassign_full_rhs_from_entry:
     entry with <|vs_vars := s0.vs_vars; vs_allocas := s0.vs_allocas;
       vs_alloca_next := s0.vs_alloca_next; vs_inst_idx := s0.vs_inst_idx|> = s0 /\
     alloca_history func entry /\ s0.vs_alloca_next <= entry.vs_alloca_next /\
+    ghost_sites_placed ctx Ga entry /\
     lookup_var p entry = SOME w /\ ptr_covers Ga tna p entry sz /\
     FLOOKUP entry.vs_allocas sa.cs_next_id = SOME (w2n w,sz) /\
     FLOOKUP Ga p = SOME (w2n w,sz) /\
@@ -1002,6 +1036,7 @@ Theorem annassign_full_rhs_from_entry:
         u.vs_inst_idx = LENGTH b.cs_current_insts /\
         alloca_history func u /\ (ctx_has_dalloca ctx ==> allocas_below_fmp u) /\
         entry.vs_alloca_next <= u.vs_alloca_next /\
+        ghost_sites_placed ctx G u /\
         ghost_inv_at (DF H) lo d ce cx mid G tn u /\
         ptr_val_ok cx (post_value_type ce e) v op G tn u /\
         (~is_word_type (post_value_type ce e) ==> ptr_buf_ok ce e op G u) /\
@@ -1078,7 +1113,9 @@ Theorem annassign_full_alloc_entry:
       entry.vs_inst_idx = LENGTH a.cs_current_insts /\
       entry with <|vs_vars := s0.vs_vars; vs_allocas := s0.vs_allocas;
         vs_alloca_next := s0.vs_alloca_next; vs_inst_idx := s0.vs_inst_idx|> = s0 /\
-      alloca_history func entry /\ s0.vs_alloca_next <= entry.vs_alloca_next /\
+      alloca_history func entry /\
+      (ghost_sites_placed ctx G0 s0 ==> ghost_sites_placed ctx Ga entry) /\
+      s0.vs_alloca_next <= entry.vs_alloca_next /\
       lookup_var p entry = SOME w /\ ptr_covers Ga tna p entry sz /\
       FLOOKUP entry.vs_allocas sa.cs_next_id = SOME (w2n w,sz) /\
       FLOOKUP Ga p = SOME (w2n w,sz) /\
@@ -1231,6 +1268,7 @@ Theorem annassign_full_alloc_rhs_prefix_kept:
     ret_pc_ok old sa s0 /\
     (!x cap. old.ce_return_buf = SOME (PtrVar (Var x) cap) ==>
       not_fresh_at sa x) /\
+    ghost_sites_placed ctx G0 s0 /\
     return_buf_frame d old sa s0 /\ alloca_history func s0 /\
     (!bb. MEM bb func.fn_blocks ==> phi_prefix_length bb.bb_instructions = 0) /\
     (!fn inst z. frag_reachable ctx func s0 fn inst z ==> dalloca_fmp_headroom inst z) /\
@@ -1263,6 +1301,7 @@ Theorem annassign_full_alloc_rhs_prefix_kept:
       entry with <|vs_vars := s0.vs_vars; vs_allocas := s0.vs_allocas;
         vs_alloca_next := s0.vs_alloca_next; vs_inst_idx := s0.vs_inst_idx|> = s0 /\
       alloca_history func entry /\ s0.vs_alloca_next <= entry.vs_alloca_next /\
+      ghost_sites_placed ctx Ga entry /\
       lookup_var p entry = SOME w /\ ptr_covers Ga tna p entry sz /\
       FLOOKUP entry.vs_allocas sa.cs_next_id = SOME (w2n w,sz) /\
       FLOOKUP Ga p = SOME (w2n w,sz) /\
@@ -1290,6 +1329,7 @@ Theorem annassign_full_alloc_rhs_prefix_kept:
           ~u.vs_halted /\ mid.gas_obs = [] /\
           u.vs_current_bb = b.cs_current_bb /\
           u.vs_inst_idx = LENGTH b.cs_current_insts /\
+          ghost_sites_placed ctx G u /\
           alloca_history func u /\ (ctx_has_dalloca ctx ==> allocas_below_fmp u) /\
           entry.vs_alloca_next <= u.vs_alloca_next /\
           ghost_inv_at (DF H) lo d ce cx mid G tn u /\
@@ -1339,7 +1379,15 @@ Proof
        qpat_assum `!fn inst z. frag_reachable ctx func s0 fn inst z ==> _` (fn safe =>
        ACCEPT_TAC (MATCH_MP bodyFullIfExpReachTheory.gas_origin_ptr_path_dalloca_fmp_headroom
          (LIST_CONJ [path,phi,safe]))))))) >>
-  drule_all annassign_full_rhs_from_entry_kept >> strip_tac >>
+  `ghost_sites_placed ctx Ga entry` by
+    (qpat_assum `ghost_sites_placed ctx G0 s0 ==> ghost_sites_placed ctx Ga entry`
+       (drule_then ACCEPT_TAC)) >>
+  qspecl_then [`DF`,`lo`,`d`,`PG`,`ctx`,`shadow_ctx`,`func`,`shadow_func`,
+    `old`,`ce`,`cx`,`es`,`id`,`typ`,`e`,`sa`,`r`,`a`,`b`,`shadow_a`,`shadow_b`,
+    `p`,`sz`,`op`,`s0`,`G0`,`tn0`,`lctx`,`st0`,`w`,`entry`,`Ga`,`tna`]
+    mp_tac annassign_full_rhs_from_entry_kept >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  strip_tac >>
   qexistsl_tac [`w`,`entry`,`Ga`,`tna`] >> asm_rewrite_tac[] >>
   gen_tac >> first_x_assum irule
 QED
@@ -1368,6 +1416,7 @@ Theorem annassign_full_alloc_rhs_prefix:
     (!x cap. old.ce_return_buf = SOME (PtrVar (Var x) cap) ==>
       not_fresh_at sa x) /\
     return_buf_frame d old sa s0 /\ alloca_history func s0 /\
+    ghost_sites_placed ctx G0 s0 /\
     (!bb. MEM bb func.fn_blocks ==> phi_prefix_length bb.bb_instructions = 0) /\
     (!fn inst z. frag_reachable ctx func s0 fn inst z ==> dalloca_fmp_headroom inst z) /\
     storage_trace_domain cx st0 es.storage_trace /\
@@ -1399,6 +1448,7 @@ Theorem annassign_full_alloc_rhs_prefix:
       entry with <|vs_vars := s0.vs_vars; vs_allocas := s0.vs_allocas;
         vs_alloca_next := s0.vs_alloca_next; vs_inst_idx := s0.vs_inst_idx|> = s0 /\
       alloca_history func entry /\ s0.vs_alloca_next <= entry.vs_alloca_next /\
+      ghost_sites_placed ctx Ga entry /\
       lookup_var p entry = SOME w /\ ptr_covers Ga tna p entry sz /\
       FLOOKUP entry.vs_allocas sa.cs_next_id = SOME (w2n w,sz) /\
       FLOOKUP Ga p = SOME (w2n w,sz) /\
@@ -1427,6 +1477,7 @@ Theorem annassign_full_alloc_rhs_prefix:
           u.vs_inst_idx = LENGTH b.cs_current_insts /\
           alloca_history func u /\ (ctx_has_dalloca ctx ==> allocas_below_fmp u) /\
           entry.vs_alloca_next <= u.vs_alloca_next /\
+          ghost_sites_placed ctx G u /\
           ghost_inv_at (DF H) lo d ce cx mid G tn u /\
           ptr_val_ok cx (post_value_type ce e) v op G tn u /\
           (~is_word_type (post_value_type ce e) ==> ptr_buf_ok ce e op G u) /\

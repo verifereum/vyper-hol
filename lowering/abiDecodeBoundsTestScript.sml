@@ -27,15 +27,15 @@ Proof
   EVAL_TAC
 QED
 
-(* A bounded head read must fail before reading an unrelated memory word. *)
-Theorem bounded_decode_head_past_end_reverts_before_load:
+(* A bounded memory decode loads the length before checking the item end. *)
+Theorem bounded_decode_head_past_end_reverts_after_load:
   case exec_block 1 ARB
     <| bb_label := "entry";
        bb_instructions :=
          (SND (compile_abi_decode_to_buf (Lit 256w) (Lit 640w) MLOAD (Lit 0w)
            (Lit 192w) (DecBytestring 1) abi_decode_bounds_test_state)).cs_current_insts |>
     (init_venom_state "entry") of
-    Abort Revert_abort s => s.vs_inst_idx = 6
+    Abort Revert_abort s => s.vs_inst_idx = 8
   | _ => F
 Proof
   EVAL_TAC

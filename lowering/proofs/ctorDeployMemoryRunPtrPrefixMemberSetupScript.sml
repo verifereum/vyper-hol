@@ -606,7 +606,10 @@ Theorem prefix_member_setup_zero_base_reentry:
   abi_decode_source_opcode opc /\
   eval_operand src s = SOME (n2w sb) /\ eval_operand dst s = SOME (n2w d) /\
   (dyn ==> abi_decode_load opc (n2w (sb + ao) : bytes32) s = n2w payload_off /\
-    sb + payload_off < dimword (:256)) /\
+    sb + payload_off < dimword (:256) /\
+    (hi = Lit 0w \/ ?bound. eval_operand hi s = SOME (n2w bound) /\
+      sb + payload_off <= bound /\ bound < dimword (:256))) /\
+  (dyn /\ hi <> Lit 0w ==> abi_decoder_operand_live st.cs_next_var hi) /\
   abi_decoder_operand_live st.cs_next_var src /\ abi_decoder_operand_live st.cs_next_var dst /\
   st'.cs_next_var <= limit_st.cs_next_var /\ fresh_vars_wrt limit_st s ==>
   ?t. run_inst_seq (emitted_insts st st') s = OK t /\
@@ -662,7 +665,8 @@ Proof
     abi_decode_load DLOAD (n2w (0 + (sb + ao)) : bytes32) s = n2w payload_off /\
     sb + payload_off < dimword (:256)` by
     (Cases_on `dyn` >> gvs[eval_operand_def, ADD_COMM]) >>
-  drule_all prefix_member_setup_zero_base_reentry >> strip_tac >>
+  drule_all (SIMP_RULE (srw_ss()) []
+    (Q.INST [`hi` |-> `Lit 0w`] prefix_member_setup_zero_base_reentry)) >> strip_tac >>
   gvs[] >>
   drule_all prefix_member_setup_ghost >>
   disch_then (qspecl_then [`fn`,`PG`,`D`] strip_assume_tac) >>

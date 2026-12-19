@@ -35,7 +35,7 @@ Ancestors
   (* algebraic optimization *)
   algebraicOpt algebraicOptWfSsa
   (* mem2var promotion *)
-  mem2var
+  mem2var mem2varDefiniteAssignment
   (* CFG structural passes *)
   tailMerge
   simplifyCfg
@@ -66,6 +66,7 @@ Ancestors
   assignElim
   cse cseWfSsa cseReachability
   sccp sccpWeakSsa
+  o2SimplifyCfgPtr[qualified,ignore_grammar] o2SccpPtr[qualified,ignore_grammar] o2AssignElimPtr[qualified,ignore_grammar]
   (* interprocedural *)
   functionInliner functionInlinerSiteInv
   functionInlinerNamespace functionInlinerPhiTransport functionInlinerSourcePrefix

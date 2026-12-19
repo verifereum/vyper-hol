@@ -1,6 +1,6 @@
 (* The data pointer following a slice buffer's allocation. *)
 Theory bodyFullBuiltinBytestringBuffer
-Ancestors
+Ancestors gasOriginGhostSitePlacement ghostSitePlacement
   bodyFullAllocaFresh bodyFullUnwrapRun bodyPtrBytestringBuiltinsBuffer
   bodyPtrBytestringBuiltinsAllocation typedCopyPtr fragExec fragExecMem fragExecPtr
   fragGasSeqPtr fragGasOriginPtr ptrSafetyTransport instMemFrontier
@@ -28,7 +28,8 @@ Theorem bytestring_data_offset_full_run:
     tn'.t_trans = tn.t_trans /\ tn'.t_imm = tn.t_imm /\
     (!x. not_fresh_at sa x ==>
        lookup_var x t = lookup_var x s /\ FLOOKUP G' x = FLOOKUP G x /\
-       op_taint tn' (Var x) = op_taint tn (Var x))
+       op_taint tn' (Var x) = op_taint tn (Var x)) /\
+    (ghost_sites_placed ctx G s ==> ghost_sites_placed ctx G' t)
 Proof
   strip_tac >>
   qabbrev_tac `i = mk_inst sa.cs_next_id ADD [Var root;Lit 32w] [data]` >>
@@ -80,7 +81,11 @@ Proof
       rpt strip_tac >> irule dalloca_no_wrap_non_dalloca >>
       qpat_x_assum `[_] = _ ++ _` (mp_tac o SYM) >>
       simp[APPEND_EQ_SING, Abbr `i`, mk_inst_def]) >>
-  simp[Abbr `u`, lookup_var_update_var, lookup_var_def, update_var_def,
+  `ghost_sites_placed ctx G s ==>
+   ghost_sites_placed ctx (step_prov PG G i u) u` by
+    (strip_tac >> irule ghost_sites_placed_step_base_no_alloca >>
+     simp[Abbr `i`,mk_inst_def] >> qexists_tac `s` >> fs[mk_inst_def]) >>
+  simp[ghost_sites_placed_inst_idx, Abbr `u`, lookup_var_update_var, lookup_var_def, update_var_def,
        FLOOKUP_UPDATE] >>
   conj_tac
   >- (fs[ptr_covers_def, lookup_var_def, update_var_def, FLOOKUP_UPDATE] >>

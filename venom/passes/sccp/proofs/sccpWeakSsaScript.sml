@@ -11,7 +11,7 @@ Overload sccp_rewrite[local] = ``\fn bb idx inst.
   then sccp_inst (df_at sccp_bottom (sccp_df_analyze fn) bb.bb_label idx).sl_vals inst
   else inst``
 
-Triviality sccp_block_image:
+Theorem sccp_block_image:
   sccp_function fn = SOME fn' ==>
   fn'.fn_blocks = MAP (\bb. bb with bb_instructions :=
     MAPi (sccp_rewrite fn bb) bb.bb_instructions) fn.fn_blocks
@@ -21,7 +21,7 @@ Proof
   irule MAP_CONG >> simp[analysis_block_transform_def, passSimulationPropsTheory.flat_mapi_singleton]
 QED
 
-Triviality const_subst_var_preimage:
+Theorem const_subst_var_preimage:
   const_subst_op vals op = Var v <=>
   op = Var v /\ !w. const_lookup vals v <> CL_Const w
 Proof
@@ -30,7 +30,7 @@ Proof
   Cases_on `u = v` >> gvs[] >> CASE_TAC >> simp[]
 QED
 
-Triviality sccp_rewrite_form:
+Theorem sccp_rewrite_form:
   fn_inst_wf fn /\ MEM inst (fn_insts fn) ==>
   (sccp_rewrite fn bb idx inst = inst \/
    sccp_rewrite fn bb idx inst =
@@ -77,7 +77,7 @@ Proof
   mp_tac (Q.INST [`inst` |-> `EL idx bb.bb_instructions`] sccp_rewrite_form) >> simp[]
 QED
 
-Triviality sccp_outputs_map:
+Theorem sccp_outputs_map:
   fn_inst_wf fn /\ sccp_function fn = SOME fn' ==>
   MAP (\i. i.inst_outputs) (fn_insts fn') =
   MAP (\i. i.inst_outputs) (fn_insts fn)

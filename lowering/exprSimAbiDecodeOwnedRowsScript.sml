@@ -15,10 +15,11 @@ Definition abi_decode_owned_rows_pre_def:
     EVERY (\(ei,ty,tv,asz,msz). abi_decode_owned_child_contract ce env ty tv) rows /\
     next <= st.cs_next_var /\ st.cs_next_var <= limit_st.cs_next_var /\
     EVERY (abi_decoder_operand_live st.cs_next_var) [dst;src;base_op;hi] /\
-    base_op <> Lit 0w /\ hi <> Lit 0w /\
-    eval_operand src s = SOME(n2w p) /\ eval_operand dst s = SOME(n2w d) /\
-    eval_operand base_op s = SOME(n2w B) /\
-    eval_operand hi s = SOME(n2w(LENGTH bs)) /\
+    hi <> Lit 0w /\
+    eval_operand dst s = SOME(n2w d) /\
+    eval_operand base_op s = SOME(n2w(B - abi_decode_source_origin base_op B)) /\
+    eval_operand src s = SOME(n2w(abi_decode_source_origin base_op B + p)) /\
+    eval_operand hi s = SOME(n2w(abi_decode_source_origin base_op B + LENGTH bs)) /\
     p < dimword(:256) /\ B+LENGTH bs < dimword(:256) /\
     bs = mem_bytes_at B (LENGTH bs) s.vs_memory /\
     B+LENGTH bs <= s.vs_alloca_next /\
@@ -53,14 +54,6 @@ Proof
 QED
 
 (* Empty scratch regions do not constrain their base addresses. *)
-Theorem abi_decode_empty_site_cover_probe[local]:
-  (!a. 10 <= a /\ a < 20 ==> a NOTIN {a:num | 30 <= a}) /\
-  {a:num | 15 <= a /\ a < 15+0} SUBSET {a | 30 <= a} /\
-  ~abi_footprint_disjoint 10 10 [(15,0)]
-Proof
-  simp[abiDecoderFrameTheory.abi_footprint_disjoint_def, SUBSET_DEF]
-QED
-
 Theorem abi_decode_owned_rows_head_pre:
   abi_decode_owned_rows_pre ctx func ce env limit_st next scratch sites
     st dst src base_op hi B bs p d ao vo ((ei,ty,tv,asz,msz)::rows) s ==>

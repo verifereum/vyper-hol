@@ -114,7 +114,8 @@ Resume place_store_value_static_exit[normalize]:
   `val_wf stv v /\ val_wf dtv v` by
     metis_tac[valueTypingMemoryPropsTheory.value_has_type_memory_wf] >>
   `s.vs_alloca_next < dimword (:256)` by
-    (fs[stmt_state_rel_def, alloca_room_def] >> decide_tac) >>
+    (fs[stmt_state_rel_def, alloca_room_def,
+         wordsTheory.dimword_def, venomLayoutTheory.dimindex_256] >> decide_tac) >>
   `w2n sw + type_memory_size stv <= s.vs_alloca_next /\
    (!aid b sz. FLOOKUP s.vs_allocas aid = SOME (b,sz) /\ sa.cs_next_id <= aid ==>
      w2n sw + type_memory_size stv <= b \/ b + sz <= w2n sw)` by

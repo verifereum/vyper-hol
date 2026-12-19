@@ -1,5 +1,6 @@
 Theory makeSsaCurrentPhiLocality
 Ancestors
+  makeSsaCurrentPlacementDefs
   livenessTransferProofs
   makeSsaCurrentPlacement makeSsaCurrentDefSupport makeSsaCurrentSelectedLive
   makeSsaCurrentDominanceBridge makeSsaCurrentFrontier

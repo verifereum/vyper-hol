@@ -50,6 +50,7 @@ Theorem body_assign_residual_target_write_prefix:
     gas_admissible (eval_target_place cx t) target_place_res_ok mid /\
     return_buf_frame d cenv sa u /\ alloca_history func u /\
     (ctx_has_dalloca ctx ==> allocas_below_fmp u) /\
+    ghost_sites_placed ctx Gu u /\
     (!fn inst s. frag_reachable ctx func u fn inst s ==> dalloca_fmp_headroom inst s) /\
     (!H. valid_horizon cx st0 H mid.storage_trace ==>
       stmt_state_rel H ctx func cenv cx mid u /\

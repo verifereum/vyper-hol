@@ -4,7 +4,7 @@
    dead bytes, then holds at every valid horizon. *)
 Theory bodyFullUnwrapWord
 Ancestors
-  bodyFullUnwrapIdentity bodyFullUnwrapRun fragGasOriginPtrDead exprPtrCtorImmStore
+  gasOriginGhostSitePlacement bodyFullUnwrapIdentity bodyFullUnwrapRun fragGasOriginPtrDead exprPtrCtorImmStore
   bodyFieldMemoryProps exprPtrUnwrapLoadSegment slotCopyExecution
   instMemFrontier fragExecMem exprPtrUnwrapCode exprPtrCodeCopySegments
   bodyImmutableUnwrapMemory immutableCopyExecution memSafeRun
@@ -246,7 +246,8 @@ Theorem unwrap_memory_word_origin_ptr_lo_frame:
          lookup_var x z = lookup_var x s /\ FLOOKUP G' x = FLOOKUP G x /\
          op_taint tn' (Var x) = op_taint tn (Var x)) /\
     wb_frame cenv ee ee sb s z /\
-    ghost_kept_at lo cenv ee sb G tn s G' tn'
+    ghost_kept_at lo cenv ee sb G tn s G' tn' /\
+    (ghost_sites_placed ctx G s ==> ghost_sites_placed ctx G' z)
 Proof
   strip_tac >> qpat_x_assum `vv = _` SUBST_ALL_TAC >> H0_TAC >>
   drule_all unwrap_memory_word_input >> strip_tac >>
@@ -300,6 +301,12 @@ Proof
      first_assum ACCEPT_TAC) >>
   `alloca_history func (u with vs_inst_idx := LENGTH sc.cs_current_insts)` by
     metis_tac[body_word_load_history] >>
+  `ghost_sites_placed ctx G s ==> ghost_sites_placed ctx Gf u` by
+    (strip_tac >>
+     qpat_assum `inst_seq_ptr _ lo ctx func PG G tn _ s Gf tnf`
+       (mp_tac o MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO]
+         inst_seq_ptr_ghost_sites_placed)) >> simp[] >>
+     simp[Abbr `inst`, mk_inst_def, is_terminator_def]) >>
   `!H. valid_horizon cx st0 H ee.storage_trace ==>
      expr_post H ctx func cenv cx e es sa sc s0 ee v op
        (u with vs_inst_idx := LENGTH sc.cs_current_insts)` by
@@ -347,9 +354,10 @@ Proof
       rpt strip_tac >>
       qpat_assum `!q. not_fresh_at sb q ==> q <> out` drule >>
       fs[lookup_var_def, FLOOKUP_UPDATE])
-  >> (irule ghost_kept_at_clean_suffix >>
+  >- (irule ghost_kept_at_clean_suffix >>
   qexistsl [`G`, `tn`] >> simp[ghost_kept_at_def] >>
   metis_tac[SUBSET_REFL])
+  >> simp[]
 QED
 
 Theorem unwrap_memory_word_origin_ptr =
@@ -433,7 +441,8 @@ Theorem unwrap_slot_word_origin_ptr_lo_frame:
          lookup_var x z = lookup_var x s /\ FLOOKUP G' x = FLOOKUP G x /\
          op_taint tn' (Var x) = op_taint tn (Var x)) /\
     wb_frame cenv ee ee sb s z /\
-    ghost_kept_at lo cenv ee sb G tn s G' tn'
+    ghost_kept_at lo cenv ee sb G tn s G' tn' /\
+    (ghost_sites_placed ctx G s ==> ghost_sites_placed ctx G' z)
 Proof
   disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
   qpat_x_assum `vv = _` SUBST_ALL_TAC >> H0_TAC >>
@@ -492,6 +501,12 @@ Proof
        emitted_alloca_history >>
      simp[Abbr `inst`, mk_inst_def] >> Cases_on `tr` >>
      simp[is_terminator_def]) >>
+  `ghost_sites_placed ctx G s ==> ghost_sites_placed ctx Gf u` by
+    (strip_tac >>
+     qpat_assum `inst_seq_ptr _ lo ctx func PG G tn _ s Gf tnf`
+       (mp_tac o MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO]
+         inst_seq_ptr_ghost_sites_placed)) >> simp[] >>
+     Cases_on `tr` >> simp[Abbr `inst`, mk_inst_def, is_terminator_def]) >>
   `!H. valid_horizon cx st0 H ee.storage_trace ==>
      expr_post H ctx func cenv cx e es sa sc s0 ee v op
        (u with vs_inst_idx := LENGTH sc.cs_current_insts)` by
@@ -539,9 +554,10 @@ Proof
       rpt strip_tac >>
       qpat_assum `!q. not_fresh_at sb q ==> q <> out` drule >>
       fs[lookup_var_def, FLOOKUP_UPDATE])
-  >> (irule ghost_kept_at_clean_suffix >>
+  >- (irule ghost_kept_at_clean_suffix >>
   qexistsl [`G`, `tn`] >> simp[ghost_kept_at_def] >>
   metis_tac[SUBSET_REFL])
+  >> simp[]
 QED
 
 Theorem unwrap_slot_word_origin_ptr =
@@ -623,7 +639,8 @@ Theorem unwrap_code_word_origin_ptr_lo_frame:
          lookup_var x z = lookup_var x s /\ FLOOKUP G' x = FLOOKUP G x /\
          op_taint tn' (Var x) = op_taint tn (Var x)) /\
     wb_frame cenv ee ee sb s z /\
-    ghost_kept_at lo cenv ee sb G tn s G' tn'
+    ghost_kept_at lo cenv ee sb G tn s G' tn' /\
+    (ghost_sites_placed ctx G s ==> ghost_sites_placed ctx G' z)
 Proof
   strip_tac >> qpat_x_assum `vv = _` SUBST_ALL_TAC >> H0_TAC >>
   drule_all vv_post_code_source >> strip_tac >>
@@ -692,6 +709,9 @@ Proof
   `sc.cs_current_bb = sb.cs_current_bb /\
    EVERY (\i. i.inst_opcode <> INVOKE /\ i.inst_opcode <> GAS /\
               ~is_terminator i.inst_opcode) (emitted_insts sb sc) /\
+   EVERY (\i. ~is_terminator i.inst_opcode /\ i.inst_opcode <> INVOKE /\
+      i.inst_opcode <> PARAM /\ (i.inst_opcode = DALLOCA ==> ctx_has_dalloca ctx))
+     (emitted_insts sb sc) /\
    EVERY (\i. i.inst_opcode <> DALLOCA) (emitted_insts sb sc)` by
     (qpat_x_assum `compile_imm_load_word T _ _ _ = _` mp_tac >>
      rpt (pop_assum kall_tac) >>
@@ -755,6 +775,12 @@ Proof
   `?tvt. evaluate_type (get_tenv cx) t = SOME tvt /\
          mload (w2n a) s = typed_val_to_w256 tvt v` by
     metis_tac[immutable_holds_iload] >>
+  `ghost_sites_placed ctx G s ==> ghost_sites_placed ctx Gf u` by
+    (strip_tac >>
+     qpat_assum `inst_seq_ptr _ lo ctx func PG G tn (emitted_insts sb sc) s Gf tnf`
+       (mp_tac o MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO]
+         inst_seq_ptr_ghost_sites_placed)) >> simp[] >>
+     first_assum ACCEPT_TAC) >>
   `!H. valid_horizon cx st0 H ee.storage_trace ==>
      expr_post H ctx func cenv cx e es sa sc s0 ee v op
        (u with vs_inst_idx := LENGTH sc.cs_current_insts)` by
@@ -802,9 +828,10 @@ Proof
       metis_tac[SUBSET_REFL])
   >- metis_tac[]
   >- (simp[wb_frame_def, locals_kept_mem] >> metis_tac[])
-  >> irule ghost_kept_at_clean_suffix >>
+  >- (irule ghost_kept_at_clean_suffix >>
   qexistsl [`G`, `tn`] >> simp[ghost_kept_at_def] >>
-  metis_tac[SUBSET_REFL]
+  metis_tac[SUBSET_REFL])
+  >> simp[]
 QED
 
 Resume unwrap_code_word_origin_ptr_lo_frame[runtime]:
@@ -860,6 +887,12 @@ Resume unwrap_code_word_origin_ptr_lo_frame[runtime]:
     (qspecl_then [`[inst]`, `sb`, `sc`, `s`, `u`] mp_tac
        emitted_alloca_history >>
      simp[Abbr `inst`, mk_inst_def, is_terminator_def]) >>
+  `ghost_sites_placed ctx G s ==> ghost_sites_placed ctx Gf u` by
+    (strip_tac >>
+     qpat_assum `inst_seq_ptr _ lo ctx func PG G tn _ s Gf tnf`
+       (mp_tac o MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO]
+         inst_seq_ptr_ghost_sites_placed)) >> simp[] >>
+     simp[Abbr `inst`, mk_inst_def, is_terminator_def]) >>
   `!H. valid_horizon cx st0 H ee.storage_trace ==>
      expr_post H ctx func cenv cx e es sa sc s0 ee v op
        (u with vs_inst_idx := LENGTH sc.cs_current_insts)` by
@@ -901,9 +934,10 @@ Resume unwrap_code_word_origin_ptr_lo_frame[runtime]:
       rpt strip_tac >>
       qpat_assum `!q. not_fresh_at sb q ==> q <> out` drule >>
       fs[lookup_var_def, FLOOKUP_UPDATE])
-  >> (irule ghost_kept_at_clean_suffix >>
+  >- (irule ghost_kept_at_clean_suffix >>
   qexistsl [`G`, `tn`] >> simp[ghost_kept_at_def] >>
   metis_tac[SUBSET_REFL])
+  >> simp[]
 QED
 
 Finalise unwrap_code_word_origin_ptr_lo_frame
@@ -990,7 +1024,8 @@ Theorem unwrap_word_value_origin_ptr_lo_frame:
          lookup_var x z = lookup_var x s /\ FLOOKUP G' x = FLOOKUP G x /\
          op_taint tn' (Var x) = op_taint tn (Var x)) /\
     wb_frame cenv ee ee sb s z /\
-    ghost_kept_at lo cenv ee sb G tn s G' tn'
+    ghost_kept_at lo cenv ee sb G tn s G' tn' /\
+    (ghost_sites_placed ctx G s ==> ghost_sites_placed ctx G' z)
 Proof
   strip_tac >> Cases_on `vv`
   >- (rename1 `StackValue t0 op0` >>

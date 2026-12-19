@@ -76,56 +76,6 @@ val owned_decoder_pre = ``\start finish dst src opc base_op hi d write_start siz
   EVERY (\(a,bytes). a+LENGTH bytes <= write_start \/ write_start+size <= a) protected /\
   (^owned_decoder_state) start s G tn``;
 
-(* Only the two scalar instructions of the bulk suffix. *)
-
-Theorem abi_decode_bulk_scalar_code[local]:
-  emit_op MUL [cnt;Lit (n2w msz)] sa = (copy_sz,sm) /\
-  emit_op ADD [src;Lit 32w] sm = (data,sb) ==>
-  bop_scalar_seq {x | not_fresh_at sa x}
-    (cnt INSERT src INSERT {op | ?w. op = Lit w})
-    (emitted_insts sa sb)
-    (data INSERT copy_sz INSERT cnt INSERT src INSERT {op | ?w. op = Lit w}) /\
-  EVERY (\i. i.inst_opcode <> ALLOCA) (emitted_insts sa sb) /\
-  inst_extends sa sb /\ cs_extends sa sb /\
-  sb.cs_current_bb = sa.cs_current_bb /\
-  sa.cs_next_var <= sb.cs_next_var /\ sa.cs_next_id <= sb.cs_next_id
-Proof
-  strip_tac >>
-  drule (Q.SPEC `MUL` emitted_insts_emit_op) >> strip_tac >>
-  drule (Q.SPEC `ADD` emitted_insts_emit_op) >> strip_tac >>
-  `emitted_insts sa sb = emitted_insts sa sm ++ emitted_insts sm sb` by
-    (irule emitted_insts_append >> simp[]) >>
-  conj_tac
-  >- (asm_rewrite_tac[] >> irule bop_scalar_seq_append >>
-      qexists_tac `copy_sz INSERT cnt INSERT src INSERT {op | ?w. op = Lit w}` >>
-      simp[] >> conj_tac >> irule bop_scalar_seq_single >>
-      simp[not_fresh_at_def, ASCIInumbersTheory.toString_inj]) >>
-  `sm.cs_blocks = sa.cs_blocks /\ sm.cs_current_bb = sa.cs_current_bb /\
-   sb.cs_blocks = sm.cs_blocks /\ sb.cs_current_bb = sm.cs_current_bb` by
-    metis_tac[emit_op_facts] >>
-  simp[mk_inst_def, inst_extends_def, cs_extends_def, IS_PREFIX_APPEND, APPEND_ASSOC]
-QED
-
-Theorem abi_decode_bulk_scalar_observed[local]:
-  emit_op MUL [cnt;Lit (n2w msz)] sa = (copy_sz,sm) /\
-  emit_op ADD [src;Lit 32w] sm = (data,sb) /\
-  ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\
-  s.vs_inst_idx = LENGTH sa.cs_current_insts /\
-  run_inst_seq (emitted_insts sa sb) s = OK t ==>
-  !obs. fn_has_code sa sb obs ==>
-    gas_path ctx obs s 0 (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts))
-Proof
-  strip_tac >>
-  drule (Q.SPEC `MUL` emitted_insts_emit_op) >> strip_tac >>
-  drule (Q.SPEC `ADD` emitted_insts_emit_op) >> strip_tac >>
-  `emitted_insts sa sb = emitted_insts sa sm ++ emitted_insts sm sb` by
-    (irule emitted_insts_append >> simp[]) >>
-  `sb.cs_current_bb = sa.cs_current_bb` by metis_tac[emit_op_facts] >>
-  mp_tac (Q.INST [`code` |-> `emitted_insts sa sb`]
-            abi_decode_finite_success_observed) >>
-  simp[mk_inst_def, is_terminator_def, APPEND_ASSOC]
-QED
-
 Theorem abi_decode_bulk_add_observed[local]:
   emit_op ADD [x;y] sa = (Var r,sb) /\
   eval_operand x s = SOME (n2w a) /\ eval_operand y s = SOME (n2w k) /\
@@ -164,11 +114,10 @@ Proof
 QED
 
 Theorem abi_decode_bulk_payload_cut[local]:
-  abi_decode_bulk_payload dst src cnt msz MLOAD (Var input) sa = ((),sf) ==>
-  ?sm sb sc sd copy_sz data source dest.
-    emit_op MUL [cnt;Lit (n2w msz)] sa = (copy_sz,sm) /\
-    emit_op ADD [src;Lit 32w] sm = (data,sb) /\
-    emit_op ADD [Var input;data] sb = (source,sc) /\
+  abi_decode_bulk_payload dst src cnt msz MLOAD (Lit 0w) sa = ((),sf) ==>
+  ?sb sc sd copy_sz source dest.
+    emit_op MUL [cnt;Lit (n2w msz)] sa = (copy_sz,sb) /\
+    emit_op ADD [src;Lit 32w] sb = (source,sc) /\
     emit_op ADD [dst;Lit 32w] sc = (dest,sd) /\
     emit_void MCOPY [dest;source;copy_sz] sd = ((),sf) /\
     cs_extends sa sb /\ cs_extends sb sc /\ cs_extends sc sd /\ cs_extends sd sf /\
@@ -176,54 +125,22 @@ Theorem abi_decode_bulk_payload_cut[local]:
     sc.cs_next_var <= sd.cs_next_var /\ sd.cs_next_var <= sf.cs_next_var
 Proof
   simp[abi_decode_bulk_payload_def, compile_abi_dec_addr_def, comp_bind_def,
-       abiDecoderCompositionTheory.abi_decode_copy_opcode_def] >>
+       abiDecoderCompositionTheory.abi_decode_copy_opcode_def, comp_return_def] >>
   pairarg_tac >> strip_tac >> gvs[] >>
-  ntac 3 (pairarg_tac >> gvs[]) >>
+  ntac 2 (pairarg_tac >> gvs[]) >>
   rename1 `emit_void MCOPY _ sd = ((),sf)` >>
   imp_res_tac emit_op_extends_next_var >>
   drule emitted_insts_emit_void >> strip_tac >>
-  conj_tac >- metis_tac[cs_extends_trans] >>
   `cs_extends sd sf` by
-    (qspecl_then [`MCOPY`, `[dst_data;src_addr;copy_sz]`, `sd`, `K T`]
+    (qspecl_then [`MCOPY`, `[dst_data;src_data;copy_sz]`, `sd`, `K T`]
        mp_tac externalEntryShapeTheory.emit_void_labels >> simp[]) >>
-  simp[] >> decide_tac
-QED
-
-Theorem abi_decode_array_bulk_scalar_run[local]:
-  emit_op MUL [cnt;Lit (n2w msz)] sa = (copy_sz,sm) /\
-  emit_op ADD [src;Lit 32w] sm = (data,sb) /\
-  eval_operand cnt s = SOME (n2w n) /\ eval_operand src s = SOME (n2w off) /\
-  abi_decoder_operand_live sa.cs_next_var src ==>
-  ?t. run_inst_seq (emitted_insts sa sb) s = OK t /\
-    eval_operand copy_sz t = SOME (n2w (n*msz)) /\
-    eval_operand data t = SOME (n2w (off+32))
-Proof
-  simp[emit_op_def, fresh_var_def, fresh_id_def, emit_def,
-       comp_bind_def, comp_ignore_bind_def, comp_return_def] >>
-  strip_tac >> gvs[] >>
-  `eval_operand src
-     (update_var (STRING #"%" (toString sa.cs_next_var)) (n2w (n*msz)) s) =
-   eval_operand src s` by
-    (irule exprSimWordBuiltinsTheory.eval_operand_update_not_fresh >>
-     qexists_tac `sa` >> simp[] >> rpt strip_tac >>
-     gvs[abi_decoder_operand_live_def, abi_decoder_older_vars_def, not_fresh_at_def]) >>
-  simp_tac (srw_ss()) [emitted_insts_def] >>
-  pure_rewrite_tac [GSYM APPEND_ASSOC] >>
-  simp_tac (srw_ss()) [DROP_LENGTH_APPEND] >>
-  gvs[MULT_COMM] >>
-  simp[run_inst_seq_def, step_inst_base_opcode_eqs, mk_inst_def,
-       exec_pure2_def, eval_operand_def, lookup_var_update_var,
-       ASCIInumbersTheory.toString_inj, word_mul_n2w, word_add_n2w,
-       MULT_COMM]
+  simp[]
 QED
 
 Theorem abi_decode_array_bulk_scalar_joint_effect[local]:
-  emit_op MUL [cnt;Lit (n2w msz)] sa = (copy_sz,sm) /\
-  emit_op ADD [src;Lit 32w] sm = (data,sb) /\
-  eval_operand cnt s = SOME (n2w n) /\ eval_operand src s = SOME (n2w off) /\
-  abi_decoder_operand_live sa.cs_next_var src /\
-  op_prov G cnt = NONE /\ op_prov G src = NONE /\
-  op_taint tn cnt = {} /\ op_taint tn src = {} /\
+  emit_op MUL [cnt;Lit (n2w msz)] sa = (copy_sz,sb) /\
+  eval_operand cnt s = SOME (n2w n) /\
+  op_prov G cnt = NONE /\ op_taint tn cnt = {} /\
   fn_has_code sa sb fn /\
   ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\
   s.vs_inst_idx = LENGTH sa.cs_current_insts /\
@@ -240,18 +157,23 @@ Theorem abi_decode_array_bulk_scalar_joint_effect[local]:
     (^owned_decoder_state) sb u Gf tnf /\
     u.vs_memory = s.vs_memory /\ u.vs_allocas = s.vs_allocas /\
     u.vs_alloca_next = s.vs_alloca_next /\
-    eval_operand copy_sz u = SOME (n2w (n*msz)) /\
-    eval_operand data u = SOME (n2w (off+32)) /\
-    op_prov Gf data = NONE /\ op_taint tnf data = {} /\
-    op_taint tnf copy_sz = {} /\
+    eval_operand copy_sz u = SOME (n2w (n*msz)) /\ op_taint tnf copy_sz = {} /\
     (!x. not_fresh_at sa x ==> lookup_var x u = lookup_var x s /\
         FLOOKUP Gf x = FLOOKUP G x /\ op_taint tnf (Var x) = op_taint tn (Var x)) /\
     tnf.t_mem = tn.t_mem
 Proof
   BETA_TAC >> disch_then (map_every assume_tac o CONJUNCTS) >>
-  drule_all abi_decode_bulk_scalar_code >> strip_tac >>
-  drule_all abi_decode_array_bulk_scalar_run >> strip_tac >>
-  `!op. op IN (cnt INSERT src INSERT {op | ?w. op = Lit w}) ==>
+  drule emitted_insts_emit_op >> strip_tac >>
+  qpat_x_assum `copy_sz = Var (STRING #"%" (toString sa.cs_next_var))` SUBST_ALL_TAC >>
+  qabbrev_tac `szv = STRING #"%" (toString sa.cs_next_var)` >>
+  `sb.cs_current_bb = sa.cs_current_bb /\ inst_extends sa sb` by
+    (drule emit_op_facts >> simp[inst_extends_def, IS_PREFIX_APPEND]) >>
+  `bop_scalar_seq {x | not_fresh_at sa x}
+    (cnt INSERT {op | ?w. op = Lit w}) (emitted_insts sa sb)
+    (Var szv INSERT cnt INSERT {op | ?w. op = Lit w})` by
+    (asm_rewrite_tac [] >> irule bop_scalar_seq_single >> simp[Abbr `szv`, not_fresh_at_def,
+      ASCIInumbersTheory.toString_inj]) >>
+  `!op. op IN (cnt INSERT {op | ?w. op = Lit w}) ==>
     op_prov G op = NONE /\ op_taint tn op = {}` by
     (simp[] >> rpt strip_tac >> gvs[op_prov_def, op_taint_def]) >>
   `allocas_from lo s` by metis_tac[ghost_inv_at_def] >>
@@ -260,42 +182,48 @@ Proof
      qexistsl [`V`,`ce`,`ctx`,`cx`,`es`,`fn`] >> simp[] >> rpt strip_tac >>
      qpat_assum `!H. V H ==> stmt_state_rel H _ _ _ _ _ _ /\ _`
        (drule_then (ACCEPT_TAC o CONJUNCT1))) >>
+  qabbrev_tac `mul_st = update_var szv (n2w (n*msz)) s` >>
+  `run_inst_seq (emitted_insts sa sb) s = OK mul_st` by
+    simp[Abbr `mul_st`, run_inst_seq_def, step_inst_base_opcode_eqs, mk_inst_def,
+      exec_pure2_def, eval_operand_def, word_mul_n2w] >>
   mp_tac (Q.INST [
-    `A` |-> `cnt INSERT src INSERT {op | ?w. op = Lit w}`,
-    `B` |-> `data INSERT copy_sz INSERT cnt INSERT src INSERT {op | ?w. op = Lit w}`]
+    `A` |-> `cnt INSERT {op | ?w. op = Lit w}`,
+    `B` |-> `Var szv INSERT cnt INSERT {op | ?w. op = Lit w}`,
+    `t` |-> `mul_st`]
     (BETA_RULE abi_decode_scalar_guard_success_joint_effect)) >>
-  (impl_tac >- (asm_rewrite_tac[] >> qexists_tac `inst` >> asm_rewrite_tac[])) >>
+  (impl_tac >- (simp[mk_inst_def] >> rpt strip_tac >>
+    first_assum (fn th => drule_all th >> disch_then ACCEPT_TAC))) >>
   strip_tac >>
   `!obs. fn_has_code sa sb obs ==> gas_path ctx obs s 0 (OK u)` by
-    (qpat_assum `u = t with vs_inst_idx := _` (fn th => once_rewrite_tac[th]) >>
-     mp_tac abi_decode_bulk_scalar_observed >> asm_rewrite_tac[]) >>
+    (qpat_assum `u = mul_st with vs_inst_idx := _` SUBST1_TAC >>
+     mp_tac (Q.INST [`code` |-> `emitted_insts sa sb`, `t` |-> `mul_st`]
+       abi_decode_finite_success_observed) >>
+     simp[mk_inst_def, is_terminator_def]) >>
   `u.vs_memory = s.vs_memory /\ u.vs_allocas = s.vs_allocas /\
-   u.vs_alloca_next = s.vs_alloca_next` by
-    (drule_all bodyPtrBopScalarOutcomeTheory.bop_scalar_seq_runtime_frame >> strip_tac >>
-     qpat_assum `u = t with vs_inst_idx := _` (fn th => once_rewrite_tac[th]) >>
-     qpat_assum `t = s with vs_vars := _` (fn th => once_rewrite_tac[th]) >> simp[]) >>
-  `eval_operand copy_sz u = SOME (n2w (n*msz)) /\
-   eval_operand data u = SOME (n2w (off+32))` by
-    (qpat_assum `u = t with vs_inst_idx := _` (fn th => once_rewrite_tac[th]) >>
-     simp[ghostPcTransportPtrTheory.eval_operand_inst_idx]) >>
-  qpat_assum `!op. op IN data INSERT copy_sz INSERT _ ==> _`
-    (fn th => map_every (fn opnd =>
-      qspec_then opnd (strip_assume_tac o SIMP_RULE (srw_ss()) []) th)
-      [`data`, `copy_sz`]) >>
+   u.vs_alloca_next = s.vs_alloca_next /\
+   eval_operand (Var szv) u = SOME (n2w (n*msz))` by
+    (qpat_assum `u = mul_st with vs_inst_idx := _` SUBST1_TAC >>
+     simp[ghostPcTransportPtrTheory.eval_operand_inst_idx, Abbr `mul_st`,
+       eval_operand_def, lookup_var_def, FLOOKUP_UPDATE]) >>
+  qpat_assum `!op. op IN Var szv INSERT _ ==> _`
+    (qspec_then `Var szv` (strip_assume_tac o SIMP_RULE (srw_ss()) [])) >>
   qexistsl_tac [`u`, `Gf`, `tnf`] >>
   asm_rewrite_tac[] >> qexists_tac `inst` >> asm_rewrite_tac[]
 QED
 
 val bulk_entry = ``
-  abi_decode_bulk_payload (Var dp) src cnt msz MLOAD (Var input) sa = ((),sf) /\
+  abi_decode_bulk_payload (Var dp) src cnt msz MLOAD (Lit 0w) sa = ((),sf) /\
   fn_has_code sa sf fn /\ fn_inst_ids_distinct fn /\
   local_ptrs_reserved ce sa /\ (?H. V H) /\
   ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\
   s.vs_inst_idx = LENGTH sa.cs_current_insts /\
   (^owned_decoder_state) sa s G tn /\
   lookup_var dp s = SOME (n2w d) /\ ptr_covers G tn dp s (32+n*msz) /\
-  eval_operand src s = SOME (n2w off) /\ eval_operand cnt s = SOME (n2w n) /\
-  op_prov G src = NONE /\ op_prov G cnt = NONE /\
+  eval_operand src s = SOME (n2w (w2n input_word+off)) /\
+  eval_operand cnt s = SOME (n2w n) /\
+  (?sp ib isz. src = Var sp /\ FLOOKUP G input = SOME (ib,isz) /\
+    FLOOKUP G sp = SOME (ib,isz)) /\
+  op_prov G cnt = NONE /\
   op_taint tn src = {} /\ op_taint tn cnt = {} /\
   abi_decoder_operand_live sa.cs_next_var (Var dp) /\
   abi_decoder_operand_live sa.cs_next_var (Var input) /\
@@ -357,12 +285,35 @@ Proof
 QED
 
 Resume abi_decode_array_bulk_joint_effect[source_address]:
-  qpat_assum `emit_op ADD [Var input;data] sb = (source,sc)`
+  qpat_x_assum `?sp ib isz. src = Var sp /\ _`
+    (qx_choosel_then [`source_var`,`ib`,`isz`] (map_every assume_tac o CONJUNCTS)) >>
+  qpat_x_assum `src = Var source_var` SUBST_ALL_TAC >>
+  qpat_assum `emit_op ADD [Var source_var;Lit 32w] sb = (source,sc)`
     (qx_choose_then `sp` (SUBST_ALL_TAC o CONJUNCT1) o MATCH_MP emit_op_facts) >>
-  `lookup_var input u = SOME input_word /\
-   ptr_covers Gb tnb input u (LENGTH input_bytes)` by
-    fs[abi_decode_ptr_window_def] >>
-  `op_taint tnb (Var input) = {}` by fs[ptr_covers_def] >>
+  `not_fresh_at sa source_var` by
+    fs[abi_decoder_operand_live_def, abi_decoder_older_vars_def, not_fresh_at_def] >>
+  qpat_assum `!x. not_fresh_at sa x ==> lookup_var x u = _ /\ _`
+    (qspec_then `source_var` (fn th => qpat_assum `not_fresh_at sa source_var`
+       (strip_assume_tac o MATCH_MP th))) >>
+  `lookup_var source_var u = SOME (n2w (w2n input_word+off))` by
+    (asm_rewrite_tac [] >>
+     qpat_assum `eval_operand (Var source_var) s = _`
+       (ACCEPT_TAC o REWRITE_RULE [eval_operand_def])) >>
+  `w2n input_word+off < dimword (:256)` by
+    (qpat_assum `off+32+n*msz <= LENGTH input_bytes` mp_tac >>
+     qpat_assum `w2n input_word+LENGTH input_bytes < dimword (:256)` mp_tac >>
+     POP_ASSUM_LIST (K ALL_TAC) >> decide_tac) >>
+  `ptr_covers Gb tnb source_var u (LENGTH input_bytes-off)` by
+    (qpat_assum `abi_decode_ptr_window Gb tnb u input input_word _` mp_tac >>
+     simp[NoAsms, abi_decode_ptr_window_def, ptr_covers_def] >>
+     strip_tac >>
+     `FLOOKUP Gb input = SOME (ib,isz)` by
+       (qpat_assum `!x. not_fresh_at sa x ==> lookup_var x u = _ /\ _`
+          (qspec_then `input` mp_tac) >> asm_simp_tac bool_ss []) >>
+     conj_tac >- asm_simp_tac bool_ss [] >>
+     qexistsl_tac [`n2w (w2n input_word+off)`,`ib`,`isz`] >>
+     gvs[w2n_n2w, LESS_MOD] >>
+     rpt conj_tac >> decide_tac) >>
   qpat_assum `?H. V H` (qx_choose_then `Hv` assume_tac) >>
   qpat_assum `!H. V H ==> stmt_state_rel H ctx fn ce cx es u /\ _`
     (qspec_then `Hv` mp_tac) >>
@@ -377,28 +328,30 @@ Resume abi_decode_array_bulk_joint_effect[source_address]:
     (qpat_assum `stmt_state_rel Hv ctx fn ce cx es u`
        (ACCEPT_TAC o MATCH_MP bodyFullHashKeccakFixedTheory.stmt_state_rel_allocas_below_fmp)) >>
   mp_tac (abi_decode_bulk_window_add_joint |> BETA_RULE |> Q.INST
-    [`dst` |-> `input`, `pos` |-> `data`, `sa` |-> `sb`, `sb` |-> `sc`,
+    [`dst` |-> `source_var`, `pos` |-> `Lit 32w`, `sa` |-> `sb`, `sb` |-> `sc`,
      `out` |-> `sp`, `s` |-> `u`, `G` |-> `Gb`, `tn` |-> `tnb`,
-     `b` |-> `input_word`, `q` |-> `off+32`,
-     `cap` |-> `LENGTH input_bytes`, `k` |-> `n*msz`]) >>
-  (impl_tac >- (asm_rewrite_tac[] >> decide_tac)) >>
+     `b` |-> `n2w (w2n (input_word:256 word)+off):256 word`, `q` |-> `32`,
+     `cap` |-> `LENGTH input_bytes-off`, `k` |-> `n*msz`]) >>
+  (impl_tac >-
+    (simp[eval_operand_def, op_taint_def, w2n_n2w, LESS_MOD] >> rpt strip_tac >>
+     first_assum (fn th => drule_all th >> disch_then ACCEPT_TAC))) >>
   pure_rewrite_tac [LET_THM] >> BETA_TAC >>
-  qabbrev_tac `vc = update_var sp (input_word + n2w (off+32)) u with
+  qabbrev_tac `vc = update_var sp (n2w (w2n input_word+off) + 32w) u with
                       vs_inst_idx := LENGTH sc.cs_current_insts` >>
   qpat_abbrev_tac `Gc = step_prov PG Gb _ _` >>
   qpat_abbrev_tac `tnc = step_taint _ u _ tnb` >>
   disch_then (map_every ASSUME_TAC o CONJUNCTS) >>
   `LENGTH sc.cs_current_insts = SUC u.vs_inst_idx` by
-    (qpat_assum `emit_op ADD [Var input;data] sb = (Var sp,sc)`
+    (qpat_assum `emit_op ADD [Var source_var;Lit 32w] sb = (Var sp,sc)`
        (mp_tac o MATCH_MP emitted_insts_emit_op) >> simp[]) >>
-  `input_word + n2w (off+32) = n2w (w2n input_word+(off+32))` by
-    simp[GSYM word_add_n2w] >>
+  `(n2w (w2n input_word+off) + 32w : 256 word) = n2w (w2n input_word+(off+32))` by
+    (PURE_REWRITE_TAC [word_add_n2w, ADD_ASSOC] >> REFL_TAC) >>
   `!obs. fn_has_code sb sc obs ==> gas_path ctx obs u 0 (OK vc)` by
     (mp_tac (abi_decode_bulk_add_observed |> Q.INST
        [`sa` |-> `sb`, `sb` |-> `sc`, `s` |-> `u`, `t` |-> `vc`,
-        `x` |-> `Var input`, `y` |-> `data`, `r` |-> `sp`,
-        `a` |-> `w2n (input_word:256 word)`, `k` |-> `off+32`]) >>
-     (impl_tac >- simp[eval_operand_def, Abbr `vc`]) >>
+        `x` |-> `Var source_var`, `y` |-> `Lit 32w`, `r` |-> `sp`,
+        `a` |-> `w2n (input_word:256 word)+off`, `k` |-> `32`]) >>
+     (impl_tac >- asm_simp_tac bool_ss [eval_operand_def, Abbr `vc`, GSYM ADD_ASSOC]) >>
      disch_then ACCEPT_TAC) >>
   suspend "destination_address"
 QED
@@ -463,7 +416,7 @@ QED
 Resume abi_decode_array_bulk_joint_effect[payload_copy]:
   `not_fresh_at sc sp /\ not_fresh_at sd dst` by
     (conj_tac
-     >- (qpat_assum `emit_op ADD [Var input;data] sb = (Var sp,sc)`
+     >- (qpat_assum `emit_op ADD [Var source_var;Lit 32w] sb = (Var sp,sc)`
            (mp_tac o MATCH_MP abi_decoder_operand_live_emit) >>
          simp[abi_decoder_operand_live_def, abi_decoder_older_vars_def,
               not_fresh_at_def]) >>
@@ -480,17 +433,12 @@ Resume abi_decode_array_bulk_joint_effect[payload_copy]:
   `ptr_covers Gd tnd sp vd (n*msz)` by
     (irule decoderGhostFramePtrTheory.ptr_covers_frame >>
      qexistsl_tac [`Gc`, `vc`, `tnc`] >> asm_rewrite_tac[]) >>
-  qpat_assum `emit_op MUL _ sa = (copy_sz,sm)`
+  qpat_assum `emit_op MUL _ sa = (copy_sz,sb)`
     (qx_choose_then `szv` (SUBST_ALL_TAC o CONJUNCT1) o MATCH_MP emit_op_facts) >>
-  `not_fresh_at sm szv` by
-    (qpat_assum `emit_op MUL _ sa = (Var szv,sm)`
+  `not_fresh_at sb szv` by
+    (qpat_assum `emit_op MUL _ sa = (Var szv,sb)`
        (mp_tac o MATCH_MP abi_decoder_operand_live_emit) >>
      simp[abi_decoder_operand_live_def, abi_decoder_older_vars_def, not_fresh_at_def]) >>
-  `sm.cs_next_var <= sb.cs_next_var` by
-    (qpat_assum `emit_op ADD [src;Lit 32w] sm = (data,sb)`
-       (mp_tac o MATCH_MP emitted_insts_emit_op) >> simp[]) >>
-  `not_fresh_at sb szv` by
-    (irule freshWritesTheory.not_fresh_at_mono >> qexists_tac `sm` >> simp[]) >>
   `not_fresh_at sc szv` by
     (irule freshWritesTheory.not_fresh_at_mono >> qexists_tac `sb` >> simp[]) >>
   `not_fresh_at sd szv` by

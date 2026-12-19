@@ -1,5 +1,6 @@
 Theory o1LabelFlowMiddleInsertion
 Ancestors
+  makeSsaCurrentPlacementDefs
   o1LabelFlowMiddleLive makeSsaCurrentPlacementCut makeSsaCurrentPlacement codegenSymRel
   makeSsaDefs venomInst o1PassContract list alist
 
