@@ -34,7 +34,7 @@ Theorem ao_main_block_suffix:
   !ys xs s r pre mid.
   ao_source_prefix ctx fn s0 n k F s /\
   wf_function fn /\ wf_ssa fn /\ fn_inst_wf fn /\
-  EVERY label_positions_ok (fn_insts fn) /\
+  EVERY o2_label_positions_ok (fn_insts fn) /\
   s0.vs_inst_idx = 0 /\ s0.vs_prev_bb = NONE /\
   fn_entry_label fn = SOME s0.vs_current_bb /\
   (!i x. MEM i (fn_insts fn) /\ MEM x i.inst_outputs ==> lookup_var x s0 = NONE) /\
