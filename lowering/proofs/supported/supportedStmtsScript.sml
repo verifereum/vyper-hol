@@ -120,12 +120,13 @@ Definition supported_log_def:
     | NONE => F)
 End
 
-(* Literal ranges have exactly Num(b-a), including zero. The other range
-   branch requires a positive checked bound. An array iterable has the loop
-   type as its element type and its bound at most the AST bound (exactly it
-   for a local fixed array): a local array, an immutable or constant array, a
-   storage or transient array declared at the iterated type, or another
-   supported array expression.
+(* Literal ranges have exactly Num(b-a), including zero. Other ranges need
+   a positive AST loop bound and must also satisfy the literal range rule
+   if constant substitution makes both endpoints integer literals.
+   For arrays, arg_type_fits must hold from the source element type to the
+   declared loop variable type. A local fixed array must have length equal
+   to the AST loop bound. For other arrays the source bound may be smaller
+   than or equal to the AST loop bound.
    - A storage or transient array is read like the compiled loop reads it:
      the length once at entry and element i from its slot in iteration i
      (#1268).

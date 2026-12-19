@@ -7,7 +7,7 @@
 
 Theory availExprProofs
 Ancestors
-  availExprDefs
+  availExprDefs rich_list
 
 (* ===== avail_add ===== *)
 
@@ -518,4 +518,83 @@ Theorem avail_fold_empty_latest_source:
                  ~avail_source_birth d e src i) post)
 Proof
   simp[avail_fold_latest_source]
+QED
+
+Definition avail_sublist_def:
+  avail_sublist (a : avail_exprs) b <=>
+    !expr xs. FLOOKUP a expr = SOME xs ==>
+      ?ys. FLOOKUP b expr = SOME ys /\ sublist xs ys
+End
+
+Theorem sublist_filter_weaken[local]:
+  (!x. p x ==> q x) /\ sublist xs ys ==>
+  sublist (FILTER p xs) (FILTER q ys)
+Proof
+  strip_tac >> pop_assum mp_tac >> qid_spec_tac `ys` >>
+  qid_spec_tac `xs` >> ho_match_mp_tac sublist_induct >>
+  simp[sublist_nil] >> conj_tac
+  >- (rpt strip_tac >>
+      qpat_x_assum `!x. p x ==> q x` (qspec_then `h` assume_tac) >>
+      Cases_on `p h` >> Cases_on `q h` >>
+      gvs[GSYM sublist_cons] >> irule sublist_cons_include >> simp[]) >>
+  rpt strip_tac >> Cases_on `q h` >> simp[] >>
+  irule sublist_cons_include >> simp[]
+QED
+
+Theorem avail_meet_two_lookup:
+  FLOOKUP (avail_meet_two a b) expr =
+    case (FLOOKUP a expr, FLOOKUP b expr) of
+      (SOME xs, SOME ys) => SOME (FILTER (\i. MEM i ys) xs)
+    | _ => NONE
+Proof
+  simp[avail_meet_two_def, finite_mapTheory.FLOOKUP_FUN_FMAP,
+       inter_fdom_finite, pred_setTheory.IN_INTER] >>
+  Cases_on `FLOOKUP a expr` >> Cases_on `FLOOKUP b expr` >>
+  fs[finite_mapTheory.FLOOKUP_DEF]
+QED
+
+Theorem avail_meet_two_sublist:
+  avail_sublist a a' /\ avail_sublist b b' ==>
+  avail_sublist (avail_meet_two a b) (avail_meet_two a' b')
+Proof
+  rw[avail_sublist_def, avail_meet_two_lookup] >>
+  Cases_on `FLOOKUP a expr` >> Cases_on `FLOOKUP b expr` >> fs[] >>
+  qpat_x_assum `!k vs. FLOOKUP a k = SOME vs ==> _` drule >>
+  qpat_x_assum `!k vs. FLOOKUP b k = SOME vs ==> _` drule >>
+  rpt strip_tac >> gvs[] >> irule sublist_filter_weaken >>
+  metis_tac[sublist_mem]
+QED
+
+Theorem avail_remove_effect_sublist[local]:
+  avail_sublist a b ==>
+  avail_sublist (avail_remove_effect a eff) (avail_remove_effect b eff)
+Proof
+  Cases_on `eff = empty_effects` >> simp[avail_remove_effect_def] >>
+  rw[avail_sublist_def, finite_mapTheory.FLOOKUP_DRESTRICT,
+     pred_setTheory.GSPECIFICATION] >>
+  gvs[finite_mapTheory.FLOOKUP_DEF] >> metis_tac[]
+QED
+
+Theorem avail_add_sublist[local]:
+  avail_sublist a b ==>
+  avail_sublist (avail_add a key inst) (avail_add b key inst)
+Proof
+  rw[avail_sublist_def] >>
+  Cases_on `expr = key`
+  >- (gvs[avail_add_def, finite_mapTheory.FLOOKUP_UPDATE] >>
+      Cases_on `FLOOKUP a expr` >> Cases_on `FLOOKUP b expr` >>
+      gvs[finite_mapTheory.FLOOKUP_UPDATE, rich_listTheory.sublist_refl,
+          rich_listTheory.sublist_member_sing,
+          GSYM rich_listTheory.sublist_suffix] >>
+      metis_tac[optionTheory.option_CLAUSES]) >>
+  gvs[avail_add_lookup_other] >> metis_tac[]
+QED
+
+Theorem avail_transfer_inst_sublist:
+  avail_sublist a b ==>
+  avail_sublist (avail_transfer_inst dfg inst a)
+                (avail_transfer_inst dfg inst b)
+Proof
+  rw[avail_transfer_inst_def] >>
+  metis_tac[avail_remove_effect_sublist, avail_add_sublist]
 QED

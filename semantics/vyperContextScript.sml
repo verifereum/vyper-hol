@@ -1,7 +1,7 @@
 Theory vyperContext
 Ancestors
   arithmetic alist combin option list finite_map pair rich_list
-  cv cv_std vfmState vfmCompute[ignore_grammar] sha2
+  cv cv_std expMod vfmState vfmCompute[ignore_grammar] sha2
   vyperAST vyperABI vyperMisc vyperNsidFmap vyperValue vyperValueOperation vyperStorage
 Libs
   cv_transLib wordsLib intLib
@@ -548,7 +548,7 @@ Definition evaluate_builtin_def:
     | PowMod256 =>
         (case vs of
          | [IntV base; IntV exp] =>
-             INL $ IntV $ &(vfmExecution$modexp (Num base) (Num exp) (2 ** 256) 1)
+             INL $ IntV $ &(expMod$exp_mod_binary (Num base) (Num exp) (2 ** 256))
          | _ => INR (TypeError "builtin"))
     | Floor =>
         (case vs of

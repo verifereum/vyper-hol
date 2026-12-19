@@ -209,7 +209,7 @@ Triviality process_changed_equiv[local]:
                      df_boundary bottom new lbl <> df_boundary bottom old lbl) in
     changed lbl st (process lbl st) <=> process lbl st <> st
 Proof
-  rw[dfAnalyzeDefsTheory.df_process_block_def,
+  rw[dfAnalyzeProofsTheory.df_process_block_accumulating,
      dfAnalyzeDefsTheory.df_boundary_def] >>
   pairarg_tac >> simp[] >> IF_CASES_TAC >> simp[] >>
   simp[dfAnalyzeDefsTheory.df_state_component_equality,
@@ -322,7 +322,7 @@ Triviality process_boundary_no_label[local]:
          (cfg_analyze fn) fn.fn_blocks lbl st)
 Proof
   rpt gen_tac >> strip_tac >>
-  simp[dfAnalyzeDefsTheory.df_process_block_def, LET_THM] >>
+  simp[dfAnalyzeProofsTheory.df_process_block_accumulating, LET_THM] >>
   pairarg_tac >> simp[] >>
   IF_CASES_TAC >- simp[] >>
   (* Changed case: boundary updated at lbl *)
@@ -360,56 +360,30 @@ Proof
   gvs[unwrap_copies_def]
 QED
 
-(* Adding SOME FEMPTY to boundary preserves no-label *)
-Triviality boundary_no_label_update_fempty[local]:
-  !st lbl.
-    boundary_no_label st ==>
-    boundary_no_label (st with ds_boundary := st.ds_boundary |+ (lbl, SOME FEMPTY))
-Proof
-  rpt gen_tac >> strip_tac >>
-  CONV_TAC (REWRITE_CONV [boundary_no_label_def]) >>
-  rpt gen_tac >>
-  simp[finite_mapTheory.FLOOKUP_UPDATE] >>
-  Cases_on `lbl' = lbl` >> simp[]
-  >- (strip_tac >> gvs[unwrap_copies_def])
-  >> strip_tac >> rpt gen_tac >> strip_tac >> gen_tac >>
-     qpat_x_assum `boundary_no_label _`
-       (mp_tac o REWRITE_RULE [boundary_no_label_def]) >>
-     disch_then (qspecl_then [`lbl'`, `v`] mp_tac) >>
-     impl_tac >- first_x_assum ACCEPT_TAC >>
-     disch_then (qspecl_then [`k`, `w`] mp_tac) >>
-     impl_tac >- first_x_assum ACCEPT_TAC >>
-     simp[]
-QED
-
 (* Worklist result has label-free boundaries and empty ds_inst *)
 Triviality copy_prop_wl_boundary_no_label[local]:
-  !fn pv entry_val cfg st0 st0' wl_result.
-    pv = phi_used_vars fn /\
-    entry_val = OPTION_MAP (\lbl. (lbl, SOME FEMPTY)) (fn_entry_label fn) /\
-    cfg = cfg_analyze fn /\
-    st0 = init_df_state NONE (MAP (\bb. bb.bb_label) fn.fn_blocks) /\
-    st0' = (case entry_val of NONE => st0
-             | SOME (lbl, v) =>
-                 st0 with ds_boundary := st0.ds_boundary |+ (lbl, v)) /\
-    wl_result = SND (wl_iterate
-      (\lbl (old:copy_lattice option df_state) new.
-         df_boundary NONE new lbl <> df_boundary NONE old lbl)
-      (df_process_block Forward NONE copy_prop_join copy_prop_transfer
-         copy_prop_edge_transfer pv entry_val cfg fn.fn_blocks)
-      (cfg_succs_of cfg) cfg.cfg_dfs_pre st0') ==>
-    boundary_no_label wl_result /\ wl_result.ds_inst = FEMPTY
+  !fn result.
+      result = SND (wl_iterate
+        (\lbl (old:copy_lattice option df_state) new.
+          df_boundary NONE new lbl <> df_boundary NONE old lbl)
+        (df_process_block Forward NONE copy_prop_join copy_prop_transfer
+          copy_prop_edge_transfer (phi_used_vars fn)
+          (OPTION_MAP (\lbl. (lbl, SOME FEMPTY)) (fn_entry_label fn))
+          (cfg_analyze fn) fn.fn_blocks)
+        (cfg_succs_of (cfg_analyze fn)) (cfg_analyze fn).cfg_dfs_pre
+        (init_df_state NONE (MAP (\bb. bb.bb_label) fn.fn_blocks))) ==>
+      boundary_no_label result /\ result.ds_inst = FEMPTY
 Proof
   rpt gen_tac >> strip_tac >> gvs[] >>
   qmatch_goalsub_abbrev_tac
-    `boundary_no_label (SND (wl_iterate changed process deps wl0 st0'))` >>
-  `copy_prop_measure_inv fn (SND (wl_iterate changed process deps wl0 st0')) /\
-   boundary_no_label (SND (wl_iterate changed process deps wl0 st0')) /\
-   (SND (wl_iterate changed process deps wl0 st0')).ds_inst = FEMPTY`
+    `boundary_no_label (SND (wl_iterate changed process deps wl0 st0))` >>
+  `copy_prop_measure_inv fn (SND (wl_iterate changed process deps wl0 st0)) /\
+   boundary_no_label (SND (wl_iterate changed process deps wl0 st0)) /\
+   (SND (wl_iterate changed process deps wl0 st0)).ds_inst = FEMPTY`
     suffices_by simp[] >>
   qspecl_then [
       `copy_prop_measure fn`, `copy_prop_measure_bound fn`, `changed`,
-      `process`, `deps`, `wl0`, `st0'`,
+      `process`, `deps`, `wl0`, `st0`,
       `\st:copy_lattice option df_state.
          copy_prop_measure_inv fn st /\ boundary_no_label st /\
          st.ds_inst = FEMPTY`,
@@ -436,20 +410,9 @@ Proof
     (rpt strip_tac >> simp[Abbr `process`]
      >- metis_tac[copy_prop_measure_inv_preserved]
      >> irule process_boundary_no_label >> simp[]) >>
-  `copy_prop_measure_inv fn st0'` by
-    (qunabbrev_tac `st0'` >>
-     mp_tac (SPEC_ALL copy_prop_measure_inv_initial) >>
-     Cases_on `fn_entry_label fn` >> simp[]) >>
-  `boundary_no_label st0'` by
-    (qunabbrev_tac `st0'` >>
-     Cases_on `fn_entry_label fn` >> simp[]
-     >- simp[init_boundary_no_label]
-     >> irule boundary_no_label_update_fempty >>
-        simp[init_boundary_no_label]) >>
-  `st0'.ds_inst = FEMPTY` by
-    (qunabbrev_tac `st0'` >>
-     Cases_on `fn_entry_label fn` >>
-     simp[dfAnalyzeDefsTheory.init_df_state_def]) >>
+  `copy_prop_measure_inv fn st0` by simp[Abbr`st0`, copy_prop_measure_inv_initial] >>
+  `boundary_no_label st0` by simp[Abbr`st0`, init_boundary_no_label] >>
+  `st0.ds_inst = FEMPTY` by simp[Abbr`st0`, dfAnalyzeDefsTheory.init_df_state_def] >>
   `!x. copy_prop_measure_inv fn x ==>
      copy_prop_measure fn x <= copy_prop_measure_bound fn` by
     (rpt strip_tac >> irule copy_prop_measure_bounded >>
@@ -472,7 +435,7 @@ Triviality copy_prop_analyze_inst_no_label[local]:
     !k0 w. FLOOKUP (unwrap_copies v') k0 = SOME w ==> !l. w <> Label l
 Proof
   rpt gen_tac >>
-  PURE_REWRITE_TAC [copy_prop_analyze_def, dfAnalyzeDefsTheory.df_analyze_def,
+  PURE_REWRITE_TAC [copy_prop_analyze_def, dfAnalyzeProofsTheory.df_analyze_accumulating,
                      LET_DEF] >> BETA_TAC >>
   qmatch_goalsub_abbrev_tac
     `df_populate_inst Forward NONE copy_prop_join

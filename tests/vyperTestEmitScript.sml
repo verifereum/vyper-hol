@@ -757,7 +757,7 @@ fun encoder (vars,expr) = (
   put " | _ => raise Fail \"constructor argument count\"");
 val constructors = List.filter TypeBase.is_constructor
   (List.concat (map constants
-    ["jsonAST","vyperTestRunner","vyperStateCheckpoint","contractABI","vyperAST"]));
+    ["jsonAST","vyperTestRunner","vyperStateCheckpoint","contractABI","vyperAST","extCallOracle"]));
 val () = put "structure JsonConstructors = struct\nopen RunTestML\nval nodes = [\n";
 val first_node = ref true;
 fun emit_constructor c = let

@@ -162,9 +162,9 @@ QED
 Theorem abi_static_length_static[simp]:
   !at. ~is_dynamic at ==> abi_static_length at = static_length at
 Proof
-  Cases >> simp[abi_static_length_def, head_lengths_static]
-  >~ [`Bytes b`] >- (Cases_on `b` >> simp[abi_static_length_def])
-  >~ [`Array b _`] >> Cases_on `b` >> gvs[abi_static_length_def]
+  Cases >> simp[vyperABITheory.abi_static_length_def, head_lengths_static]
+  >~ [`Bytes b`] >- (Cases_on `b` >> simp[vyperABITheory.abi_static_length_def])
+  >~ [`Array b _`] >> Cases_on `b` >> gvs[vyperABITheory.abi_static_length_def]
 QED
 
 (* Every encoding of a well-typed value contains the full head. *)
@@ -172,10 +172,10 @@ Theorem abi_static_length_le_enc:
   !at av. has_type at av ==> abi_static_length at <= LENGTH (enc at av)
 Proof
   rpt strip_tac >> Cases_on `is_dynamic at`
-  >- (Cases_on `at` >> gvs[abi_static_length_def]
-      >~ [`Bytes b`] >- (Cases_on `b` >> gvs[abi_static_length_def])
+  >- (Cases_on `at` >> gvs[vyperABITheory.abi_static_length_def]
+      >~ [`Bytes b`] >- (Cases_on `b` >> gvs[vyperABITheory.abi_static_length_def])
       >~ [`Array b t`]
-      >- (Cases_on `b` >> gvs[abi_static_length_def] >>
+      >- (Cases_on `b` >> gvs[vyperABITheory.abi_static_length_def] >>
           Cases_on `av` >> gvs[] >>
           rename1 `has_types (REPLICATE (LENGTH vs) t) vs` >>
           qspecl_then [`REPLICATE (LENGTH vs) t`, `vs`,

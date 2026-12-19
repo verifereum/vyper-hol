@@ -46,12 +46,12 @@ Proof
       Cases_on `MEM cx.txn.target am.pending_deletions`
       >- (simp[finalize_pending_deletions_def,
                GSYM lookup_account_def,
-               lookup_account_process_deletions_deleted,
+               vfmExecutionPropTheory.lookup_account_process_deletions_deleted,
                empty_account_state_def] >>
           irule (CONJUNCT1 slots_in_range_zero_reads) >>
           simp[read_slot_def, lookup_storage_def, empty_storage_def]) >>
       simp[finalize_pending_deletions_def,
            GSYM lookup_account_def,
-           lookup_account_process_deletions_other] >>
+           vfmExecutionPropTheory.lookup_account_process_deletions_other] >>
       simp[lookup_account_def])
 QED

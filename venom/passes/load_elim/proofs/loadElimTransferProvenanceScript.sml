@@ -2,6 +2,20 @@ Theory loadElimTransferProvenance
 Ancestors
   loadElimDefs finite_map list rich_list pred_set
 
+Theorem le_transfer_some:
+  ?m. load_transfer ctx inst ll = SOME m
+Proof
+  simp[load_transfer_def]
+QED
+
+Theorem le_transfer_fold_some:
+  !xs ll. ll <> NONE ==>
+    FOLDL (\a i. load_transfer ctx i a) ll xs <> NONE
+Proof
+  Induct >> simp[] >> rpt strip_tac >> first_x_assum irule >>
+  metis_tac[le_transfer_some, optionTheory.NOT_NONE_SOME]
+QED
+
 (* Syntactic generation only: no claim about a runtime operand value. *)
 Definition le_transfer_generates_def:
   le_transfer_generates ctx inst k v <=>

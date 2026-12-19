@@ -6,6 +6,7 @@ processes so compiler/test-package globals cannot leak between unittest modules.
 """
 
 import copy
+from dataclasses import asdict
 import importlib.util
 import os
 from pathlib import Path
@@ -81,7 +82,7 @@ class SnapshotStateTests(unittest.TestCase):
         self.logs = []
 
     def snapshot(self):
-        return capture(self.state, self.logs)
+        return asdict(capture(self.state, self.logs))
 
     def account(self, target=A):
         return next(row for row in self.snapshot()["accounts"]

@@ -3,7 +3,7 @@ Ancestors
   functionInlinerRestoreContract functionInlinerDecodeHeadroom
   extendRestoreGeometry extendRestoreCopyAssignment loweringCallBudgetHistory venomInst venomWf
   arithmetic list pred_set
-  simplifyCfgDefs venomInstIdsProps venomFnInstsProofs rich_list relation pointerConfinedProps
+  simplifyCfgDefs venomInstructionPositionProps venomFnInstsProofs rich_list relation pointerConfinedProps
 
 Theorem extend_decode_window_positions:
   extend_restore_ok fn.fn_blocks opening a mids closing r /\
@@ -323,38 +323,6 @@ Proof
   rpt strip_tac >> `p < LENGTH src` by decide_tac >> metis_tac[]
 QED
 
-Triviality distinct_block_instruction_positions:
-  !bbs. ALL_DISTINCT (FLAT (MAP (\b. b.bb_instructions) bbs)) ==>
-    !bb cb i j. MEM bb bbs /\ MEM cb bbs /\
-      i < LENGTH bb.bb_instructions /\ j < LENGTH cb.bb_instructions /\
-      EL i bb.bb_instructions = EL j cb.bb_instructions ==> bb = cb /\ i = j
-Proof
-  Induct >> simp[ALL_DISTINCT_APPEND] >> rpt strip_tac >> gvs[] >>
-  fs[MEM_FLAT, MEM_MAP] >> metis_tac[ALL_DISTINCT_EL_IMP, EL_MEM]
-QED
-
-Theorem inl_restore_same_position_ids:
-  fn_inst_ids_distinct fn /\ MEM bb fn.fn_blocks /\ MEM cb fn.fn_blocks /\
-  i < LENGTH bb.bb_instructions /\ j < LENGTH cb.bb_instructions /\
-  EL i bb.bb_instructions = EL j cb.bb_instructions ==>
-  bb = cb /\ i = j
-Proof
-  strip_tac >>
-  `ALL_DISTINCT (fn_insts fn)` by
-    metis_tac[fn_inst_ids_distinct_all_distinct, ALL_DISTINCT_MAP] >>
-  fs[fn_insts_def, fn_insts_blocks_flat] >>
-  metis_tac[distinct_block_instruction_positions]
-QED
-
-Theorem inl_restore_same_position:
-  wf_function fn /\ MEM bb fn.fn_blocks /\ MEM cb fn.fn_blocks /\
-  i < LENGTH bb.bb_instructions /\ j < LENGTH cb.bb_instructions /\
-  EL i bb.bb_instructions = EL j cb.bb_instructions ==>
-  bb = cb /\ i = j
-Proof
-  metis_tac[wf_function_def, inl_restore_same_position_ids]
-QED
-
 Theorem inl_restore_interior_as_positions:
   MEM i (inl_restore_interior opening a mids closing r) <=>
   ?bb k. k < LENGTH bb.bb_instructions /\ EL k bb.bb_instructions = i /\
@@ -402,7 +370,7 @@ Proof
         (qpat_x_assum `inl_restore_inside _ _ _ _ _ _ _` mp_tac >>
          Cases_on `opening = closing` >> fs[inl_restore_inside_def, EVERY_MEM] >>
          metis_tac[]) >>
-      metis_tac[inl_restore_same_position_ids]) >>
+      metis_tac[fn_inst_ids_distinct_position_unique]) >>
   metis_tac[]
 QED
 
@@ -519,5 +487,5 @@ Proof
    EVERY (\b. MEM b fn.fn_blocks) mids` by fs[extend_restore_ok_def] >>
   qpat_x_assum `!q. RTC _ _ q ==> _` (qspec_then `(lbl,k)` mp_tac) >>
   simp[] >> fs[get_instruction_def, AllCaseEqs()] >>
-  metis_tac[inl_restore_same_position, inl_restore_interior_position]
+  metis_tac[fn_inst_ids_distinct_position_unique, wf_function_def, inl_restore_interior_position]
 QED

@@ -238,19 +238,6 @@ Proof
   res_tac
 QED
 
-(* lookup_block lbl bbs = SOME bb ==> MEM bb bbs /\ bb.bb_label = lbl *)
-Triviality lookup_block_mem:
-  !lbl bbs bb. lookup_block lbl bbs = SOME bb ==> MEM bb bbs
-Proof
-  rw[venomInstTheory.lookup_block_def] >> drule venomInstTheory.FIND_MEM >> simp[]
-QED
-
-Triviality lookup_block_label:
-  !lbl bbs bb. lookup_block lbl bbs = SOME bb ==> bb.bb_label = lbl
-Proof
-  rw[venomInstTheory.lookup_block_def] >> drule venomInstTheory.FIND_P >> simp[]
-QED
-
 (* vardef_joined monotonicity: shrinking a boundary preserves joined ⊆. *)
 Triviality vardef_joined_boundary_mono:
   !fn st lbl new_bv lbl'.
@@ -320,8 +307,8 @@ Triviality vardef_process_eq:
       if new_bnd = df_boundary (fn_all_assignments fn) st lbl then st
       else st with ds_boundary := st.ds_boundary |+ (lbl, new_bnd)
 Proof
-  rw[dfAnalyzeDefsTheory.df_process_block_def,
-     dfAnalyzeDefsTheory.df_joined_val_def] >>
+  rw[dfAnalyzeProofsTheory.df_process_block_accumulating,
+     dfAnalyzeProofsTheory.df_joined_val_accumulating] >>
   simp_tac std_ss [LET_THM, dfAnalyzeDefsTheory.direction_case_def] >>
   rw[varDefDefsTheory.vardef_edge_transfer_def] >>
   simp[vardef_joined_def, LET_THM] >>
@@ -528,32 +515,14 @@ QED
 
 (* Initial state satisfies vardef_state_inv *)
 Triviality vardef_init_state_inv[local]:
-  !fn.
-    wf_function fn ==>
-    case OPTION_MAP (\lbl. (lbl, [] : string list)) (fn_entry_label fn) of
-      NONE => vardef_state_inv fn
-        (init_df_state (fn_all_assignments fn)
-           (MAP (\bb. bb.bb_label) fn.fn_blocks))
-    | SOME (lbl,v) => vardef_state_inv fn
-        (init_df_state (fn_all_assignments fn)
-           (MAP (\bb. bb.bb_label) fn.fn_blocks) with
-         ds_boundary :=
-           (init_df_state (fn_all_assignments fn)
-              (MAP (\bb. bb.bb_label) fn.fn_blocks)).ds_boundary |+ (lbl,v))
+  wf_function fn ==>
+  vardef_state_inv fn
+    (init_df_state (fn_all_assignments fn) (MAP (\bb. bb.bb_label) fn.fn_blocks))
 Proof
+  simp[vardef_state_inv_def, LET_THM, dfAnalyzeDefsTheory.init_df_state_def] >>
   rpt strip_tac >>
-  simp[vardef_state_inv_def, LET_THM,
-       dfAnalyzeDefsTheory.init_df_state_def,
-       venomInstTheory.fn_entry_label_def] >>
-  Cases_on `entry_block fn` >> simp[] >> rpt gen_tac >> strip_tac >> (
-    (* Both cases: decompose FLOOKUP |+ for SOME, then resolve v *)
-    TRY (qpat_x_assum `FLOOKUP (_ |+ _) _ = _`
-           (mp_tac o REWRITE_RULE [finite_mapTheory.FLOOKUP_UPDATE]) >>
-         IF_CASES_TAC >> simp[] >> strip_tac) >>
-    (* FLOOKUP(FOLDL ... FEMPTY labels) _ = SOME v => v = fn_all_assignments *)
-    imp_res_tac dfAnalyzeProofsTheory.foldl_fempty_val >>
-    simp[listTheory.all_distinct_nub,
-         venomInstTheory.fn_all_assignments_def])
+  imp_res_tac dfAnalyzeProofsTheory.foldl_fempty_val >> gvs[] >>
+  simp[listTheory.all_distinct_nub, venomInstTheory.fn_all_assignments_def]
 QED
 
 (* ===== Fixpoint ===== *)
@@ -584,6 +553,7 @@ Proof
                      `vardef_measure fn`,
                      `\lbl. MEM lbl (fn_labels fn)`] >>
       rpt conj_tac
+      >- simp[vardef_init_state_inv]
       >- rw[vardef_measure_bounded]
       >- (rpt strip_tac >> fs[] >>
           metis_tac[vardef_inv_preserved])
@@ -591,8 +561,7 @@ Proof
           metis_tac[vardef_measure_increases])
       >- (simp[listTheory.EVERY_MEM] >> rpt strip_tac >>
           metis_tac[cfgCorrectnessProofTheory.cfg_analyze_succ_labels])
-      >- metis_tac[dfs_pre_in_fn_labels]
-      >- metis_tac[vardef_init_state_inv])
+      >- metis_tac[dfs_pre_in_fn_labels])
   >>
   (* wl_deps_complete *)
   match_mp_tac (SIMP_RULE std_ss [LET_THM]
@@ -624,20 +593,20 @@ Proof
   >- (rpt strip_tac >>
       fs[dfHelperDefsTheory.list_intersect_def, listTheory.EVERY_MEM,
          listTheory.MEM_FILTER])
-  >- (Cases_on `fn_entry_label fn` >> simp[])
-  >> qexistsl_tac [`vardef_state_inv fn`, `vardef_measure_bound fn`,
+  >- (qexistsl_tac [`vardef_state_inv fn`, `vardef_measure_bound fn`,
                     `vardef_measure fn`,
                     `\lbl. MEM lbl (fn_labels fn)`] >>
-  rpt conj_tac
-  >- simp[vardef_measure_bounded]
-  >- metis_tac[vardef_inv_preserved]
-  >- metis_tac[vardef_measure_increases]
-  >- (simp[dfAnalyzeDefsTheory.direction_case_def] >>
-      rw[listTheory.EVERY_MEM] >>
-      metis_tac[cfgCorrectnessProofTheory.cfg_analyze_succ_labels])
-  >- (simp[dfAnalyzeDefsTheory.direction_case_def] >>
-      metis_tac[dfs_pre_in_fn_labels])
-  >- metis_tac[vardef_init_state_inv]
+      rpt conj_tac
+      >- simp[vardef_init_state_inv]
+      >- simp[vardef_measure_bounded]
+      >- metis_tac[vardef_inv_preserved]
+      >- metis_tac[vardef_measure_increases]
+      >- (simp[dfAnalyzeDefsTheory.direction_case_def] >>
+          rw[listTheory.EVERY_MEM] >>
+          metis_tac[cfgCorrectnessProofTheory.cfg_analyze_succ_labels])
+      >- (simp[dfAnalyzeDefsTheory.direction_case_def] >>
+          metis_tac[dfs_pre_in_fn_labels]))
+  >- (Cases_on `fn_entry_label fn` >> simp[])
 QED
 
 (* ===== Soundness helpers ===== *)
@@ -715,7 +684,7 @@ Proof
     `fn`, `lbl`, `bb`]
     mp_tac (SIMP_RULE std_ss [LET_THM] dfAnalyzePropsTheory.df_at_inter_transfer) >>
   simp[dfAnalyzeDefsTheory.direction_case_def,
-       dfAnalyzeDefsTheory.df_joined_val_def,
+       dfAnalyzeProofsTheory.df_joined_val_accumulating,
        varDefDefsTheory.vardef_edge_transfer_def,
        vardef_joined_def, vardef_analyze_unfold, LET_THM] >>
   Cases_on `fn_entry_label fn` >> simp[]
@@ -924,58 +893,31 @@ Proof
   metis_tac[cfgAnalysisPropsTheory.cfg_analyze_semantic_reachability]
 QED
 
-(* Entry boundary is always []: follows from boundary_fixpoint + entry at
-   position 0 being [] when no predecessors, or FOLDL of pred boundaries
-   (which all contain boundary(entry) = [] by induction on iterations).
-   Simplest proof: at fixpoint, boundary(entry) = list_intersect(boundary(entry),
-   df_at(entry, LENGTH instrs)). And entry_val gives boundary(entry) starts as [].
-   Since list_intersect([], x) = [], boundary stays [].
-   
-   Proof via wl_iterate_invariant with P = vardef_state_inv ∧ entry_boundary = []. *)
-
-Triviality vardef_entry_boundary_empty[local]:
-  !fn.
-    wf_function fn /\
-    fn.fn_blocks <> [] ==>
-    df_boundary (fn_all_assignments fn) (vardef_analyze fn)
-      (HD fn.fn_blocks).bb_label = []
+Triviality vardef_entry_boundary_assigned:
+  wf_function fn /\ fn.fn_blocks <> [] /\
+  MEM v (vardef_out_of fn (HD fn.fn_blocks).bb_label) ==>
+  var_assigned_in_block fn (HD fn.fn_blocks).bb_label v
 Proof
-  rpt strip_tac
-  >> `FLOOKUP (vardef_analyze fn).ds_boundary (HD fn.fn_blocks).bb_label = SOME []`
-       suffices_by simp[dfAnalyzeDefsTheory.df_boundary_def]
-  >> simp[varDefDefsTheory.vardef_analyze_def, dfAnalyzeDefsTheory.df_analyze_def, LET_THM]
-  >> qmatch_goalsub_abbrev_tac `wl_iterate changed process deps wl0 st0'`
-  >> `FLOOKUP (SND (wl_iterate changed process deps wl0 st0')).ds_boundary
-        (HD fn.fn_blocks).bb_label = SOME ([] : string list)`
-       suffices_by simp[df_populate_inst_boundary]
-  >> `(\st. vardef_state_inv fn st /\
-       FLOOKUP st.ds_boundary (HD fn.fn_blocks).bb_label = SOME ([] : string list))
-      (SND (wl_iterate changed process deps wl0 st0'))` suffices_by simp[]
-  >> unabbrev_all_tac
-  >> irule (SIMP_RULE std_ss [LET_THM]
-       dfAnalyzeProofsTheory.df_analyze_invariant_forward)
-  >> simp[] >> rpt conj_tac
-  >- ((* vardef_state_inv fn st0' *)
-      mp_tac (Q.SPEC `fn` vardef_init_state_inv) >>
-      Cases_on `fn_entry_label fn` >> simp[])
-  >- ((* FLOOKUP st0'.ds_boundary entry = SOME [] *)
-      `fn_entry_label fn = SOME (HD fn.fn_blocks).bb_label`
-        by simp[venomInstTheory.fn_entry_label_def,
-                venomInstTheory.entry_block_def, listTheory.NULL_EQ]
-      >> simp[dfAnalyzeDefsTheory.init_df_state_def,
-              finite_mapTheory.FLOOKUP_UPDATE])
-  >- ((* Q preserved *)
-      rpt gen_tac >> strip_tac >> conj_tac
-      >- metis_tac[vardef_inv_preserved]
-      >> rewrite_tac[vardef_process_eq] >> simp_tac std_ss [LET_THM]
-      >> pairarg_tac >> simp[]
-      >> IF_CASES_TAC >> simp[finite_mapTheory.FLOOKUP_UPDATE]
-      >> rw[dfAnalyzeDefsTheory.df_boundary_def,
-            dfHelperDefsTheory.list_intersect_def])
-  >- ((* measure *)
-      qexistsl_tac [`vardef_measure_bound fn`, `vardef_measure fn`]
-      >> simp[vardef_measure_bounded]
-      >> metis_tac[vardef_measure_increases])
+  rpt strip_tac >>
+  qabbrev_tac `entry = (HD fn.fn_blocks).bb_label` >>
+  `fn_entry_label fn = SOME entry` by
+    simp[Abbr`entry`, venomInstTheory.fn_entry_label_def,
+         venomInstTheory.entry_block_def, listTheory.NULL_EQ] >>
+  `MEM entry (cfg_analyze fn).cfg_dfs_pre` by
+    (irule reachable_in_dfs_pre >> simp[] >>
+     qunabbrev_tac `entry` >> irule entry_reachable >> simp[]) >>
+  `?bb. lookup_block entry fn.fn_blocks = SOME bb` by
+    (irule lookup_block_exists >> simp[] >>
+     simp[Abbr`entry`] >> Cases_on `fn.fn_blocks` >> fs[]) >>
+  `df_at (fn_all_assignments fn) (vardef_analyze fn) entry 0 = []` by
+    (drule_all vardef_at_inter >>
+     simp[vardef_joined_def, LET_THM, dfHelperDefsTheory.list_intersect_def]) >>
+  `MEM v (df_at (fn_all_assignments fn) (vardef_analyze fn) entry
+               (LENGTH bb.bb_instructions))` by
+    (irule vardef_boundary_in_output >> simp[] >>
+     fs[varDefDefsTheory.vardef_out_of_def]) >>
+  qspecl_then [`LENGTH bb.bb_instructions`, `fn`, `entry`, `bb`, `v`]
+    mp_tac vardef_df_at_unwind >> simp[]
 QED
 
 (* ===== Soundness ===== *)
@@ -998,10 +940,7 @@ Proof
   >> Cases_on `t` >> fs[]
   (* Base case: path = [entry] *)
   >- (
-    `vardef_out_of fn (HD fn.fn_blocks).bb_label = []` by
-      (simp[varDefDefsTheory.vardef_out_of_def]
-       >> metis_tac[vardef_entry_boundary_empty])
-    >> fs[]
+    irule vardef_entry_boundary_assigned >> simp[]
   )
   (* Step case: path = entry :: h' :: t' *)
   >> `MEM lbl (h'::t')` by

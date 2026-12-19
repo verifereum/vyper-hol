@@ -28,14 +28,12 @@ Ancestors
 
 (* ===== Effect Enumeration (deterministic) ===== *)
 
-(* Python iterates Flag enum members in definition order.
-   SET_TO_LIST has no specified order. This canonical enumeration
-   matches Python's Flag member order for faithfulness. *)
+(* The order in which DFT walks effects. *)
 Definition effects_to_list_def:
   effects_to_list effs =
     FILTER (\e. e IN effs)
-      [Eff_STORAGE; Eff_TRANSIENT; Eff_MEMORY; Eff_FMP;
-       Eff_IMMUTABLES; Eff_RETURNDATA; Eff_LOG; Eff_BALANCE; Eff_EXTCODE]
+      [Eff_STORAGE; Eff_TRANSIENT; Eff_MEMORY; Eff_IMMUTABLES;
+       Eff_RETURNDATA; Eff_LOG; Eff_BALANCE; Eff_EXTCODE; Eff_FMP]
 End
 
 (* ===== Producing Instruction Lookup ===== *)

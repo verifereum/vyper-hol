@@ -62,7 +62,7 @@ QED
 
 (* ===== Joined value at block boundary ===== *)
 
-(* Matches df_joined_val_def specialized to MCE parameters *)
+(* Matches df_joined_val specialized to MCE parameters *)
 Definition copy_fact_joined_def:
   copy_fact_joined (ctx : copy_elision_ctx) fn st lbl =
     df_joined_val Forward NONE (copy_fact_join ctx.ce_dfg)
@@ -327,7 +327,7 @@ Theorem cf_joined_inv[local]:
      | SOME fmap => FDOM fmap SUBSET set (fn_copy_locs loc_dfg ctx.ce_bp fn))
 Proof
   rpt strip_tac >>
-  simp[copy_fact_joined_def, df_joined_val_def, LET_THM,
+  simp[copy_fact_joined_def, dfAnalyzeProofsTheory.df_joined_val_accumulating, LET_THM,
        direction_case_def, copy_fact_edge_transfer_def,
        case_list_foldl] >>
   Cases_on `fn_entry_label fn` >> simp[]
@@ -366,19 +366,6 @@ Theorem cf_init_state_inv[local]:
 Proof
   simp[cf_state_inv_def, init_df_state_def, FDOM_FEMPTY] >>
   rpt strip_tac >>
-  imp_res_tac dfAnalyzeProofsTheory.foldl_fempty_val >> gvs[]
-QED
-
-Theorem cf_init_state_inv_entry[local]:
-  !ctx fn lbl loc_dfg.
-    cf_state_inv loc_dfg ctx.ce_bp fn
-      (init_df_state NONE (MAP (\bb. bb.bb_label) fn.fn_blocks) with
-         ds_boundary :=
-           (init_df_state NONE (MAP (\bb. bb.bb_label) fn.fn_blocks))
-             .ds_boundary |+ (lbl, SOME FEMPTY))
-Proof
-  simp[cf_state_inv_def, init_df_state_def, FLOOKUP_UPDATE, FDOM_FEMPTY] >>
-  rpt strip_tac >> Cases_on `lbl = lbl'` >> gvs[] >>
   imp_res_tac dfAnalyzeProofsTheory.foldl_fempty_val >> gvs[]
 QED
 
@@ -500,7 +487,7 @@ Triviality cf_process_eq[local]:
       if new_bnd = df_boundary NONE st lbl then st
       else st with ds_boundary := st.ds_boundary |+ (lbl, new_bnd)
 Proof
-  simp[df_process_block_def, copy_fact_joined_def]
+  simp[dfAnalyzeProofsTheory.df_process_block_accumulating, copy_fact_joined_def]
 QED
 
 (* ===== Join strict increase ===== *)
@@ -670,25 +657,11 @@ QED
 
 (* Initial invariant *)
 Theorem cf_measure_inv_initial:
-  !ctx fn.
-    fn_inst_wf fn ==>
-    (case OPTION_MAP (\lbl. (lbl, SOME FEMPTY)) (fn_entry_label fn) of
-       NONE =>
-         cf_measure_inv ctx fn
-           (init_df_state NONE (MAP (\bb. bb.bb_label) fn.fn_blocks))
-     | SOME (lbl, v) =>
-         cf_measure_inv ctx fn
-           (init_df_state NONE (MAP (\bb. bb.bb_label) fn.fn_blocks) with
-              ds_boundary :=
-                (init_df_state NONE
-                   (MAP (\bb. bb.bb_label) fn.fn_blocks)).ds_boundary |+
-                (lbl, v)))
+  fn_inst_wf fn ==>
+  cf_measure_inv ctx fn
+    (init_df_state NONE (MAP (\bb. bb.bb_label) fn.fn_blocks))
 Proof
-  rpt strip_tac >>
-  simp[cf_measure_inv_def, LET_THM] >>
-  Cases_on `fn_entry_label fn` >> simp[] >>
-  simp[init_df_state_def, FLOOKUP_UPDATE, FLOOKUP_DEF, FDOM_FUPDATE,
-       FDOM_FEMPTY, cf_init_state_inv, cf_init_state_inv_entry]
+  strip_tac >> simp[cf_measure_inv_def, LET_THM, init_df_state_def, cf_init_state_inv]
 QED
 
 (* ===== Monotonicity ===== *)
@@ -813,8 +786,7 @@ Proof
   BETA_TAC >> rpt conj_tac
   >- (rpt strip_tac >> fs[] >> metis_tac[cf_measure_monotone])
   >- (rpt strip_tac >> metis_tac[cf_inv_preserved])
-  >- (mp_tac (SPEC_ALL cf_measure_inv_initial) >>
-      Cases_on `fn_entry_label fn` >> simp[] >> metis_tac[])
+  >- simp[cf_measure_inv_initial]
   >- (rpt strip_tac >> irule cf_measure_bounded >> metis_tac[])
   >- (match_mp_tac (SIMP_RULE std_ss [LET_THM]
         dfAnalyzeProofsTheory.df_process_deps_complete_proof |>

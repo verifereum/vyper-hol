@@ -82,7 +82,7 @@ Proof
     (qpat_assum `source_world (next_source_machine _ _) _ = _`
        (fn eq => PURE_ONCE_REWRITE_TAC [GSYM eq]) >>
      irule deployed_mods_source_world >>
-     gvs[vfmProgTheory.lookup_account_process_deletions_other]) >>
+     gvs[vfmExecutionPropTheory.lookup_account_process_deletions_other]) >>
   qexistsl_tac [`gs`, `am'`, `rqs`] >>
   conj_tac >- first_assum ACCEPT_TAC >>
   conj_tac >- first_assum ACCEPT_TAC >>

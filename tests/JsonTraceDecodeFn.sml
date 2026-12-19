@@ -639,16 +639,59 @@ val state_checkpoint : term decoder =
                 (checkpoint_unique_array checkpoint_transient_less checkpoint_transient),
               field "logs" (array checkpoint_log)))
 
+val outcome_kind =
+  let fun kind name = constant {Thy="extCallOracle",Name=name} in
+    andThen (field "kind" string) (fn value =>
+      case value of
+        "call" => succeed (kind "MessageCall")
+      | "delegatecall" => succeed (kind "DelegateMessageCall")
+      | "create" => succeed (kind "CreateCall")
+      | "create2" => JSONDecode.map (curry mk_comb (kind "Create2Call"))
+                       (field "salt" checkpoint_topic)
+      | _ => fail "invalid outcome kind")
+  end
+
+val replay_outcome_ty = runner_type "replay_outcome"
+val replay_outcome =
+  checkpoint_object $
+  JSONDecode.map (fn ((kind,target,value,data),(static,created,success,returned),
+                      (accounts,transient,logs,deletions)) =>
+    mk_record (replay_outcome_ty,
+      [("observedKind",kind),("observedTarget",target),("observedValue",value),
+       ("observedData",data),("observedStatic",static),("observedCreated",created),
+       ("observedSuccess",success),("observedReturn",returned),
+       ("observedAccounts",mk_list (accounts,checkpoint_account_ty)),
+       ("observedTransient",mk_list (transient,transient_entry_ty)),
+       ("observedLogs",mk_list (logs,log_entry_ty)),
+       ("observedDeletions",mk_list (deletions,word_ty 160))])) $
+  tuple3 (tuple4 (outcome_kind,field "target" checkpoint_address,
+                  field "value" checkpoint_word_num,field "data" checkpoint_bytes),
+          tuple4 (field "static" booltm,field "created" checkpoint_address,
+                  field "success" booltm,field "return_data" checkpoint_bytes),
+          tuple4 (field "state" $ field "accounts"
+                    (checkpoint_unique_array checkpoint_address_less checkpoint_account),
+                  field "state" $ field "transient_storage"
+                    (checkpoint_unique_array checkpoint_transient_less checkpoint_transient),
+                  field "state" $ field "logs" (array checkpoint_log),
+                  field "deletions" (array checkpoint_address)))
+
+fun with_outcomes direct supplied body =
+  JSONDecode.map (fn (trace,NONE) => mk_comb (direct,trace)
+                   | (trace,SOME outcomes) =>
+                       list_mk_comb (runner_const supplied,
+                         [trace,mk_list (outcomes,replay_outcome_ty)])) $
+  tuple2 (body,fieldD "outcomes" (JSONDecode.map SOME (array replay_outcome)) NONE)
+
 val trace : term decoder =
   check rawObject checkpoint_trace_members "duplicate checkpoint member" $
   andThen (field "trace_type" string) (fn kind =>
     case kind of
-      "call" => JSONDecode.map (curry mk_comb Call_tm) call
+      "call" => with_outcomes Call_tm "SuppliedCall" call
     | "deployment" =>
         andThen (field "deployment_type" string) (fn deployment_kind =>
           if deployment_kind = "raw_bytecode" orelse deployment_kind = "ir"
           then JSONDecode.map (curry mk_comb RawDeployment_tm) raw_deployment
-          else JSONDecode.map (curry mk_comb Deployment_tm) deployment)
+          else with_outcomes Deployment_tm "SuppliedDeployment" deployment)
     | "clear_transient_storage" => succeed ClearTransientStorage_tm
     | "state_checkpoint" =>
         JSONDecode.map (curry mk_comb (runner_const "StateCheckpoint"))

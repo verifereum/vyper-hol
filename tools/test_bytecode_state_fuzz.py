@@ -36,6 +36,120 @@ class NativeProtocolTests(unittest.TestCase):
 @unittest.skipUnless(os.environ.get("VYPER_STATE_VYPER"),
                      "set VYPER_STATE_VYPER to a clean VYPER_PIN checkout for real integration")
 class StateDriverIntegrationTests(unittest.TestCase):
+    def test_supplied_outcomes_include_failed_calls_and_creation_collision(self) -> None:
+        source = self.directory / "outcomes.vy"
+        source.write_text(r"""
+stored: public(uint256)
+deployed_child: address
+
+@deploy
+def __init__():
+    self.deployed_child = raw_create(b"\x60\x00\x60\x00\xf3")
+
+@external
+def change(fail: bool):
+    self.stored += 1
+    assert not fail
+
+@external
+@view
+def reject():
+    assert self.stored == 0
+
+@external
+def run(payload: Bytes[32], nonce: uint256, fail: bool) -> bytes32:
+    target: address = create_copy_of(self)
+    ok: Bytes[36] = abi_encode(False, method_id=method_id("change(bool)"))
+    bad: Bytes[36] = abi_encode(True, method_id=method_id("change(bool)"))
+    assert raw_call(target, ok, revert_on_failure=False)
+    assert not raw_call(target, bad, revert_on_failure=False)
+    assert raw_call(target, ok, is_delegate_call=True, revert_on_failure=False)
+    assert not raw_call(target, bad, is_delegate_call=True, revert_on_failure=False)
+    assert raw_call(target, method_id("stored()"), is_static_call=True, revert_on_failure=False)
+    assert not raw_call(target, method_id("reject()"), is_static_call=True, revert_on_failure=False)
+    initcode: Bytes[5] = b"\x60\x00\x60\x00\xf3"
+    salt: bytes32 = convert(nonce, bytes32)
+    assert raw_create(initcode, salt=salt) != empty(address)
+    assert raw_create(initcode, salt=salt, revert_on_failure=False) == empty(address)
+    assert not fail
+    return sha256(payload)
+
+@external
+@view
+def elliptic(point: uint256[2]) -> uint256[2]:
+    return ecadd(point, [0, 0])
+
+@external
+@view
+def reject_elliptic():
+    point: uint256[4] = [1, 3, 0, 0]
+    raw_call(convert(6, address), abi_encode(point), is_static_call=True)
+
+@external
+@view
+def validate_elliptic(payload: Bytes[32], point: uint256[2]) -> uint256[2]:
+    assert sha256(payload) != empty(bytes32)
+    return ecadd(point, [0, 0])
+""")
+        calls = self.directory / "outcomes.json"
+        calls.write_text(json.dumps({"calls": [
+            {"function": "run", "args": ["0x6162", 1, False]},
+            {"function": "run", "args": ["0x6162", 2, True]},
+            {"function": "elliptic", "args": [[1, 2]]},
+            {"function": "reject_elliptic"},
+            {"function": "validate_elliptic", "args": ["0x6162", [1, 3]]},
+        ]}))
+        completed = self.fuzz("--source", str(source), "--calls", str(calls),
+                              "--out", str(self.output), "--supplied-outcomes")
+        self.assertEqual(completed.returncode, 0, completed.stdout + completed.stderr)
+        traces = json.loads((self.output / "state_000000/traces.json").read_text())
+        deploy, run, failed_run, ec_ok, ec_bad, rejected_early = [
+            trace for trace in traces if "outcomes" in trace
+        ]
+
+        def operations(trace: dict) -> list[tuple[str, bool, bool]]:
+            return [(row["kind"], row["static"], row["success"]) for row in trace["outcomes"]]
+
+        self.assertEqual(operations(deploy), [("create", False, True)])
+        self.assertEqual(operations(run), [
+            ("create", False, True), ("call", False, True), ("call", False, False),
+            ("delegatecall", False, True), ("delegatecall", False, False),
+            ("call", True, True), ("call", True, False), ("create2", False, True),
+            ("create2", False, False), ("call", True, True),
+        ])
+        self.assertEqual(operations(failed_run), operations(run)[:-1])
+        self.assertFalse(failed_run["call_succeeded"])
+        for trace, success in ((ec_ok, True), (ec_bad, False)):
+            self.assertEqual(operations(trace), [("call", True, success)])
+            self.assertEqual(int(trace["outcomes"][0]["target"], 16), 6)
+            self.assertEqual(trace["call_succeeded"], success)
+        self.assertEqual(operations(rejected_early), [
+            ("call", True, True), ("call", True, False),
+        ])
+        self.assertFalse(rejected_early["call_succeeded"])
+
+        outcomes = run["outcomes"]
+        wrong = outcomes.copy()
+        wrong[1] = wrong[1] | {"target": "0x" + "12" * 20}
+        rejected_outcomes = rejected_early["outcomes"]
+        wrong_prefix = [rejected_outcomes[0] | {"data": ""}, rejected_outcomes[1]]
+        for label, trace, rows in (
+            ("changed request", run, wrong),
+            ("extra outcome", run, outcomes + outcomes[-1:]),
+            ("missing outcome", run, outcomes[:-1]),
+            ("changed request before early rejection", rejected_early, wrong_prefix),
+            ("missing outcome in a failed frame", rejected_early, []),
+        ):
+            with self.subTest(label=label):
+                original = trace["outcomes"]
+                trace["outcomes"] = rows
+                rejected = subprocess.run([str(self.binary), "--live-storage"], input=json.dumps(traces),
+                                          cwd=self.directory, text=True, capture_output=True, timeout=10)
+                trace["outcomes"] = original
+                self.assertEqual(rejected.returncode, 1, rejected.stdout + rejected.stderr)
+                self.assertEqual(json.loads(rejected.stdout)["error"],
+                                 "RuntimeError: call outcome requests mismatch")
+
     def test_empty_raw_return_reaches_native_replay(self) -> None:
         source = self.directory / "raw.vy"
         source.write_text(

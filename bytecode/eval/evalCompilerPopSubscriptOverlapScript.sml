@@ -12,11 +12,12 @@
               nested_pop_target_rejected,
               nested_pop_target_constant_index_ok,
               internal_pop_overlap_runtime,
+              internal_pop_overlap_sparse_runtime,
               internal_pop_overlap_deploy,
               linked_internal_pop_overlap_runtime,
               linked_internal_pop_overlap_deploy. *)
 Theory evalCompilerPopSubscriptOverlap
-Ancestors compileUnit venomPipelineDriver alist integer_word
+Ancestors compileUnit dispatchForTesting venomPipelineDriver alist integer_word
 Libs finite_mapLib computeLib wordsLib cv_transLib
 
 val () = computeLib.upd_compset add_finite_map_compset
@@ -271,6 +272,16 @@ Theorem internal_pop_overlap_runtime:
   IS_SOME (lower_vyper_runtime_unit
     [internal_pop_overlap; internal_pop_overlap_entry NONE F] pop_overlap_policy) ∧
   lower_vyper_runtime_unit
+    [internal_pop_overlap; internal_pop_overlap_entry NONE T] pop_overlap_policy = NONE
+Proof
+  conj_tac >- EVAL_TAC >>
+  EVAL_TAC
+QED
+
+Theorem internal_pop_overlap_sparse_runtime:
+  IS_SOME (lower_vyper_runtime_unit_dispatch Sparse
+    [internal_pop_overlap; internal_pop_overlap_entry NONE F] pop_overlap_policy) ∧
+  lower_vyper_runtime_unit_dispatch Sparse
     [internal_pop_overlap; internal_pop_overlap_entry NONE T] pop_overlap_policy = NONE
 Proof
   conj_tac >- EVAL_TAC >>

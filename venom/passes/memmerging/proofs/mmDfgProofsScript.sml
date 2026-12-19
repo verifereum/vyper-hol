@@ -1,7 +1,7 @@
 Theory mmDfgProofs
 Ancestors
   mmTransform callLayoutDefs dfgCorrectnessProof allocaRemapSSA venomInstIdsProps
-  venomInst venomWf venomFnInstsProofs dfgDefs list finite_map sorting
+  venomInst venomWf venomFnInstsProofs dfgDefs list finite_map sorting dfgUpdateProps
 
 Definition mm_dfg_matches_def:
   mm_dfg_matches dfg insts <=>
@@ -13,19 +13,11 @@ Definition mm_dfg_matches_def:
        MEM i insts /\ i.inst_id = id)
 End
 
-Theorem mm_dfg_add_use[local]:
-  MEM i (dfg_get_uses (dfg_add_use dfg u j) v) <=>
-  MEM i (dfg_get_uses dfg v) \/ (v = u /\ i = j)
-Proof
-  simp[dfg_add_use_def] >> IF_CASES_TAC >- metis_tac[] >>
-  Cases_on `v = u` >> gvs[dfg_get_uses_def, FLOOKUP_UPDATE, DISJ_COMM]
-QED
-
 Theorem mm_dfg_add_uses[local]:
   !vs dfg. MEM i (dfg_get_uses (dfg_add_uses dfg vs j) v) <=>
     MEM i (dfg_get_uses dfg v) \/ (MEM v vs /\ i = j)
 Proof
-  Induct >> simp[dfg_add_uses_def, mm_dfg_add_use] >> metis_tac[]
+  Induct >> simp[dfg_add_uses_def, dfg_add_use_mem] >> metis_tac[]
 QED
 
 Theorem mm_dfg_add_defs_fields[local]:

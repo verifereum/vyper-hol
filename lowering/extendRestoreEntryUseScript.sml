@@ -1,5 +1,6 @@
 Theory extendRestoreEntryUse
 Ancestors
+  venomInstructionPositionProps
   extendRestoreCopyAssignment extendRestoreWindowFrame functionInlinerDecodeWindow functionInlinerRestoreDiscipline
   functionInlinerRestoreContract loweringCallBudgetHistory extendRestoreGeometry
   compileEnv loweringShapeDefs loweringStateRelDefs
@@ -158,7 +159,7 @@ Proof
   (conj_tac
   >- (simp_tac std_ss [pairTheory.UNCURRY_DEF] >>
       qexists_tac `bb` >> asm_rewrite_tac[] >>
-      metis_tac[inl_restore_interior_position, inl_restore_same_position])) >>
+      metis_tac[inl_restore_interior_position, fn_inst_ids_distinct_position_unique, wf_function_def])) >>
   `inst.inst_opcode <> PHI` by
     (fs[extend_restore_ok_def, inl_restore_interior_def, LET_THM, EVERY_MEM] >>
      metis_tac[]) >>
@@ -222,7 +223,7 @@ Proof
   `extend_window_cursor fn opening a mids closing r (lbl,k)` by
     (simp_tac std_ss [pairTheory.UNCURRY_DEF] >>
      qexists_tac `bb` >> asm_rewrite_tac[] >>
-     metis_tac[inl_restore_interior_position_ids, inl_restore_same_position_ids]) >>
+     metis_tac[inl_restore_interior_position_ids, fn_inst_ids_distinct_position_unique]) >>
   `!p. RTC (inl_restore_unwritten_edge fn v) (closing.bb_label,SUC r) p ==>
        extend_window_cursor fn opening a mids closing r p ==>
        ~available p v` suffices_by metis_tac[] >>

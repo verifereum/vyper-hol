@@ -147,7 +147,7 @@ Proof
      [IntV (&w2n va); IntV (&w2n vb)] =
      INL (IntV (&w2n (word_exp va vb)))` by
     simp[builtin_result_def, evaluate_builtin_def, word_exp_modexp,
-         dimword_def, modexp_lt] >>
+         dimword_def, expModTheory.exp_mod_binary_def, modexp_lt] >>
   qexistsl_tac [`z`, `step_prov PG G1 inst u`, `step_taint inst t u tn1`] >>
   simp[Abbr `z`, Abbr `u`, eval_operand_def, lookup_var_def,
        update_var_def, FLOOKUP_UPDATE, op_taint_def]

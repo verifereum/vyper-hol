@@ -5,7 +5,7 @@
 Theory vyperTypeBuiltins
 Ancestors
   list rich_list pred_set prim_rec arithmetic finite_map option pair sorting
-  words byte integer intExtension keccak vyperAST vyperValue vyperValueOperation vyperMisc
+  words byte integer intExtension expMod keccak vyperAST vyperValue vyperValueOperation vyperMisc
   vyperABI vyperInterpreter vyperState vyperContext vyperStorage
   vyperTyping vyperEncodeDecode vyperArith vyperTypeSystem vyperTypeInvariants vyperTypeValues
   vyperTypeBytesCrypto vyperTypeDefaults vyperTypeConversions vyperTypeABI vyperEvalBinop
@@ -161,9 +161,9 @@ QED
 
 (* Helper: modexp result < modulus when modulus > 0 *)
 Theorem modexp_lt:
-  !b e m a. 0 < m ==> vfmExecution$modexp b e m a < m
+  !b e m a. 0 < m ==> exp_mod_step b e m a < m
 Proof
-  simp[vfmExecutionTheory.modexp_exp]
+  simp[exp_mod_step_eqn]
 QED
 
 (* Helper: bounded_int_op never produces TypeError *)
@@ -1554,7 +1554,7 @@ Proof
   rpt strip_tac >>
   Cases_on `tvs` >> gvs[] >>
   gvs[value_has_type_def, evaluate_builtin_def] >>
-  simp[modexp_lt]
+  simp[exp_mod_binary_def, modexp_lt]
 QED
 
 

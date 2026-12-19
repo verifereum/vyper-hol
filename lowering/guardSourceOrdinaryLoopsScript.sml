@@ -201,7 +201,7 @@ Proof
   `storage_observations_ok cx H st_after.storage_trace` by
     (qpat_x_assum `!a b c d e f g h i j k l. _` kall_tac >>
      qpat_assum `st_after = _` (fn th => simp[th])) >>
-  Cases_on `lr` >> fs[return_def, AllCaseEqs()]
+  Cases_on `lr` >> fs[return_def]
   >- (Cases_on `x` >> fs[return_def]
       >- metis_tac[] >>
       suspend "continue") >>
