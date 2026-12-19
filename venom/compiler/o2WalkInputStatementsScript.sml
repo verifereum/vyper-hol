@@ -3,7 +3,7 @@ Ancestors
   compileUnit vyperTypeContract venomPipelineRunner venomCompilerWf
   o2DataLayout o2PassContract o2FunctionInlinerContract cfgTransform fcgDefs irSupply
   callLayoutDefs stackPlanGen string list arithmetic
-  fcgPruning fcgPostorder fcgCorrectnessProof cfgHelpers ctxLookupAgree ctxLookupAgreeHelpers
+  fcgPruning fcgPostorder fcgCorrectnessProof fcgBridge cfgHelpers ctxLookupAgree ctxLookupAgreeHelpers
   o1ComposeSupport o1PassContract venomWf venomInst venomFnScheduleRunner
   functionInlinerContract venomPipelineRunnerProps relation
   o1FnScheduleDecompHelpers dretDesugarProofs venomFnScheduleRunnerProps
@@ -829,4 +829,62 @@ Proof
                SIMP_RULE (srw_ss()) [] (Q.INST [`checks` |-> `({"code_end"}, F)`]
                  lower_vyper_deploy_unit_label_checks_mods)]) >>
   gvs[source_inst_ok_def, rb_operand_ok_for_def]
+QED
+
+Triviality data_label_operand_space:
+  unit_data_refs_ok unit /\
+  EVERY (\ds. ~isPREFIX "inl" ds.ds_label) unit.cu_data_segment /\
+  MEM fn unit.cu_context.ctx_functions /\ MEM g unit.cu_context.ctx_functions /\
+  MEM inst (fn_insts fn) /\ fn_data_label_operand inst l ==>
+  ~MEM l (fn_labels g) /\ ~isPREFIX "inl" l
+Proof
+  strip_tac >>
+  `MEM (Label l) (inst_value_operands inst)` by
+    (fs[fn_data_label_operand_def] >> gvs[inst_value_operands_def]) >>
+  fs[unit_data_refs_ok_def, Excl "MEM_unit_label_namespace"] >>
+  qpat_x_assum `!fn inst l. _ ==> ~MEM l (unit_label_namespace unit) /\ _`
+    (qspecl_then [`fn`,`inst`,`l`] mp_tac) >> simp[] >> strip_tac >>
+  gvs[fn_data_label_operand_def, reserved_label_def, EVERY_MEM] >> metis_tac[]
+QED
+
+Theorem o2_inline_input_shape:
+  ^o2_inline_input_shape
+Proof
+  BETA_TAC >> rpt gen_tac >> strip_tac >>
+  qabbrev_tac `C = unit.cu_context` >> qabbrev_tac `R = reachable_ctx C` >>
+  `!fn. MEM fn R.ctx_functions ==> MEM fn C.ctx_functions` by
+    simp[Abbr `R`, reachable_ctx_def, MEM_FILTER] >>
+  `R.ctx_entry = C.ctx_entry` by simp[Abbr `R`, reachable_ctx_def] >>
+  `!fn. MEM fn C.ctx_functions ==> wf_function fn /\
+     fn_defs_reach_uses fn /\ fn_phis_cover_preds fn` by
+    (fs[o1_ctx_shape_at_def, o1_fn_shape_at_def, o1_fn_row_def,
+        make_ssa_input_ok_def, EVERY_MEM] >> metis_tac[]) >>
+  `!fn. MEM fn R.ctx_functions ==> opaque_use_ok fn /\ retpc_shape_ok fn` by
+    (fs[o1_ctx_shape_at_def, o1_fn_shape_at_def, o2UnitShapeDefsTheory.fn_shape_ok_at_def, EVERY_MEM] >>
+     metis_tac[]) >>
+  fs[walk_input_invariant_def, Excl "MEM_unit_label_namespace"] >>
+  qpat_x_assum `Abbrev (R = reachable_ctx C)` (fn th =>
+    simp[inliner_shape_ok_at_def, SYM (REWRITE_RULE[markerTheory.Abbrev_def] th), EVERY_MEM]) >>
+  rpt conj_tac
+  >- fs[o1_ctx_shape_at_def]
+  >- fs[ctx_wf_def, ctx_distinct_fn_names_def, ctx_fn_names_def]
+  >- (rpt strip_tac >> fs[EVERY_FLAT, EVERY_MAP, EVERY_MEM, MEM_FLAT, MEM_MAP, PULL_EXISTS] >>
+      metis_tac[])
+  >- (rpt strip_tac >> fs[EVERY_MEM] >> metis_tac[])
+  >- (rpt strip_tac >>
+      `MEM other.fn_name (fn_labels other)` by
+        (`fn_entry_label other = SOME other.fn_name` by
+           (fs[o1_ctx_shape_at_def, o1_fn_shape_at_def,
+               o2UnitShapeDefsTheory.fn_shape_ok_at_def, EVERY_MEM] >> metis_tac[]) >>
+         pop_assum mp_tac >> Cases_on `other.fn_blocks` >>
+         simp[fn_entry_label_def, entry_block_def, fn_labels_def] >> metis_tac[]) >>
+      metis_tac[unit_labels_wf_namespace, unit_distinct_function_labels])
+  >- (fs[unit_invoke_targets_def, fn_invoke_targets_def, fcg_scan_function_def,
+          mem_get_invoke_targets, MEM_FLAT, MEM_MAP, PULL_EXISTS] >> metis_tac[])
+  >- metis_tac[]
+  >- metis_tac[]
+  >- (rpt gen_tac >> strip_tac >>
+      `MEM fn C.ctx_functions /\ MEM g C.ctx_functions` by metis_tac[] >>
+      fs[Abbr `C`] >>
+      metis_tac[SIMP_RULE (srw_ss()) [] data_label_operand_space])
 QED
