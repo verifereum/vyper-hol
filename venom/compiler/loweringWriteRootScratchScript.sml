@@ -11113,3 +11113,103 @@ Proof
   simp[update_cenv_ret_abi_def, update_cenv_nonreentrant_def,
        full_beta built_unit_runtime_write_env]
 QED
+
+Triviality write_step_group_entries:
+  ALL_DISTINCT (state_insts last) /\ ^unique_nonassign_definitions func /\ fn_ptr_ok P func /\
+  ^empty_write_env ce /\ ^empty_write_env common.ec_env /\
+  EVERY (\dst. MEM dst kept) (^kwarg_addresses vars) ==>
+  !entries. ^abi_decode_step last (^abi_pre kept)
+    (compile_group_entries method_id entries common vars off) (\u. ^abi_pre kept)
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
+  disch_then (funpow 5 (CONJUNCTS_THEN2 ASSUME_TAC) ASSUME_TAC) >>
+  Induct >- (PURE_REWRITE_TAC [moduleLoweringTheory.compile_group_entries_def] >>
+    abi_return_tac ``kept:operand list``) >>
+  qx_gen_tac `entry` >> PairCases_on `entry` >>
+  PURE_ONCE_REWRITE_TAC [moduleLoweringTheory.compile_group_entries_def] >>
+  PURE_REWRITE_TAC [moduleLoweringTheory.compile_entry_point_kwargs_def, comp_ignore_bind_def] >>
+  abi_bind_tac ``:unit`` ``kept:operand list`` >> conj_tac
+  >- (match_mp_tac (full_beta write_step_selector_case) >>
+      no_write_abi_decode_tac [no_write_entry_checks] >>
+      abi_bind_tac ``:unit`` ``kept:operand list`` >> conj_tac
+      >- (ho_match_mp_tac (full_beta (Q.INST [
+            `pre'` |-> `\issued st.
+              ^write_base_invariant P first last func common.ec_env reserved issued st /\
+              ^abi_frame P func kept issued`,
+            `post'` |-> `\u issued st.
+              ^write_base_invariant P first last func common.ec_env reserved issued st /\
+              ^abi_frame P func kept issued`]
+            (INST_TYPE [alpha |-> ``:unit``] write_step_consequence))) >>
+          conj_tac
+          >- (rpt gen_tac >> disch_then (CONJUNCTS_THEN ASSUME_TAC) >>
+              conj_tac
+              >- (match_mp_tac (full_beta (Q.INST [`ce` |-> `ce:compile_env`]
+                    write_root_invariant_empty_env)) >> conj_tac >> first_assum ACCEPT_TAC) >>
+              first_assum ACCEPT_TAC) >>
+          conj_tac
+          >- (mp_tac (full_beta (Q.INST [`ce` |-> `common.ec_env`, `hi` |-> `Lit 0w`]
+                (INST_TYPE [alpha |-> ``:operand``] write_step_init_kwargs))) >>
+              impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+              disch_then (qspecl_then [`vars`,`off`,`entry3`] match_mp_tac) >>
+              first_assum ACCEPT_TAC) >>
+          rpt gen_tac >> disch_then (CONJUNCTS_THEN ASSUME_TAC) >>
+          conj_tac >- (match_mp_tac (full_beta (Q.INST [`ce` |-> `common.ec_env`]
+                write_root_invariant_empty_env)) >> conj_tac >> first_assum ACCEPT_TAC) >>
+          first_assum ACCEPT_TAC) >>
+      gen_tac >> BETA_TAC >>
+      ho_match_mp_tac (full_beta write_step_nonwriting) >> prove_nonwrite_tac) >>
+  gen_tac >> BETA_TAC >> first_assum ACCEPT_TAC
+QED
+
+Triviality abi_frame_from_kept:
+  EVERY (\dst. MEM dst kept) ops /\ ^abi_frame P func kept issued ==>
+  ^abi_frame P func ops issued
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> simp[EVERY_MEM] >> metis_tac[]
+QED
+
+Triviality write_step_common_function_body:
+  ALL_DISTINCT (state_insts last) /\ ^unique_nonassign_definitions func /\ fn_ptr_ok P func /\
+  ^empty_write_env ce /\ ^runtime_write_env env /\ EVERY (\dst. MEM dst kept) (^kwarg_addresses vars) ==>
+  ^abi_decode_step last (^abi_pre kept)
+    (compile_common_function_body env args vars nr key tr view stmts ret) (\u. ^abi_pre kept)
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
+  disch_then (funpow 4 (CONJUNCTS_THEN2 ASSUME_TAC)
+    (CONJUNCTS_THEN2 (CONJUNCTS_THEN ASSUME_TAC) ASSUME_TAC)) >>
+  PURE_REWRITE_TAC [moduleLoweringTheory.compile_common_function_body_def, LET_THM] >>
+  BETA_TAC >> PURE_REWRITE_TAC [GSYM moduleLoweringTheory.compile_external_function_body_def] >>
+  qabbrev_tac `inner = compile_register_kwarg_vars env vars` >>
+  ho_match_mp_tac (full_beta (Q.INST [
+    `pre'` |-> `\issued st. ^write_base_invariant P first last func inner reserved issued st /\
+       ^abi_frame P func kept issued`,
+    `post'` |-> `\u issued st. ^write_base_invariant P first last func inner reserved issued st /\
+       ^abi_frame P func kept issued`]
+    (INST_TYPE [alpha |-> ``:unit``] write_step_consequence))) >>
+  conj_tac
+  >- (rpt gen_tac >> disch_then (CONJUNCTS_THEN ASSUME_TAC) >>
+      conj_tac
+      >- (qpat_assum `Abbrev _` (SUBST1_TAC o REWRITE_RULE [markerTheory.Abbrev_def]) >>
+          match_mp_tac (full_beta (Q.SPECL [`vars`,`env`] write_root_invariant_register_kwarg_vars)) >>
+          conj_tac
+          >- (match_mp_tac (full_beta (Q.INST [`ce` |-> `ce:compile_env`] write_root_invariant_empty_env)) >>
+              conj_tac >> first_assum ACCEPT_TAC) >>
+          match_mp_tac (full_beta (Q.INST [`kept` |-> `kept:operand list`] abi_frame_from_kept)) >>
+          conj_tac >> first_assum ACCEPT_TAC) >>
+      first_assum ACCEPT_TAC) >>
+  conj_tac
+  >- (ho_match_mp_tac (full_beta (Q.INST [
+        `pre` |-> `^write_base_invariant P first last func inner reserved`,
+        `post` |-> `\v. ^write_base_invariant P first last func inner reserved`,
+        `frame` |-> `\issued. ^abi_frame P func kept issued`]
+        (INST_TYPE [alpha |-> ``:unit``] write_step_keep_issued))) >>
+      conj_tac >| [ALL_TAC, MATCH_ACCEPT_TAC (GEN_ALL (full_beta abi_frame_mono))] >>
+      match_mp_tac (full_beta write_step_external_function_body) >>
+      ntac 3 (conj_tac >- first_assum ACCEPT_TAC) >>
+      qpat_assum `Abbrev _` (SUBST1_TAC o REWRITE_RULE [markerTheory.Abbrev_def]) >>
+      simp[kwarg_vars_keep_alloca_locals]) >>
+  rpt gen_tac >> disch_then (CONJUNCTS_THEN ASSUME_TAC) >>
+  conj_tac >- (match_mp_tac (full_beta (Q.INST [`ce` |-> `inner:compile_env`]
+        write_root_invariant_empty_env)) >> conj_tac >> first_assum ACCEPT_TAC) >>
+  first_assum ACCEPT_TAC
+QED

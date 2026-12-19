@@ -2507,7 +2507,7 @@ Proof
   simp[comp_bind_def, pairTheory.UNCURRY, abi_arg_keeps_alloca_locals]
 QED
 
-Triviality kwarg_vars_keep_alloca_locals:
+Theorem kwarg_vars_keep_alloca_locals:
   !vars ce. (compile_register_kwarg_vars ce vars).ce_alloca_locals = ce.ce_alloca_locals
 Proof
   Induct >- simp[compile_register_kwarg_vars_def] >>
