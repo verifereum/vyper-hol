@@ -1,7 +1,7 @@
 (* Raw positional execution, NOP removal, and the indexed recursive family. *)
 Theory readonlyInvokeCopyFwdExecutionAssembly
 Ancestors
-  readonlyInvokeCopyFwdZeroSite
+  readonlyInvokeCopyFwdZeroSite readonlyInvokeCopyFwdLabels
   readonlyInvokeCopyFwdExecutionForward
   readonlyInvokeCopyFwdExecutionSteps readonlyInvokeCopyFwdExecutionReturnBridge
   readonlyInvokeCopyFwdExecutionBoundary readonlyInvokeCopyFwdExecutionCoverage
@@ -15,30 +15,6 @@ Ancestors
   decodeStopReach decodeAbortDefs o1LowerDloadOccurrence
   venomWf contextCodegenRel ctxLookupAgreeHelpers venomExecProps venomExecProofs venomRetProps
   venomExecSemantics venomState venomInst list finite_map arithmetic
-
-Theorem ricf_inst_edit_phi[local]:
-  ricf_inst_edit inst target ==>
-  (target.inst_opcode = PHI <=> inst.inst_opcode = PHI)
-Proof
-  rw[ricf_inst_edit_def] >> gvs[]
-QED
-
-Theorem ricf_block_edit_well_formed:
-  ricf_block_edit bb tb /\ bb_well_formed bb ==> bb_well_formed tb
-Proof
-  strip_tac >> drule ricf_block_edit_EL >> strip_tac >>
-  `!i. i < LENGTH bb.bb_instructions ==>
-    (is_terminator (EL i tb.bb_instructions).inst_opcode <=>
-      is_terminator (EL i bb.bb_instructions).inst_opcode) /\
-    ((EL i tb.bb_instructions).inst_opcode = PHI <=>
-      (EL i bb.bb_instructions).inst_opcode = PHI)` by
-    metis_tac[ricf_inst_edit_terminator, ricf_inst_edit_phi] >>
-  `tb.bb_instructions <> [] /\ bb.bb_instructions <> []` by
-    (fs[bb_well_formed_def] >> metis_tac[LENGTH_NIL]) >>
-  `PRE (LENGTH bb.bb_instructions) < LENGTH bb.bb_instructions` by
-    (Cases_on `bb.bb_instructions` >> gvs[]) >>
-  gvs[bb_well_formed_def, LAST_EL] >> metis_tac[]
-QED
 
 (* Exported lookup/PHI facts are shared with Boundary, so there is only one
    induction proving that function edits preserve the positional block map. *)
