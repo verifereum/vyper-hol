@@ -23,7 +23,7 @@ Ancestors
   finite_map pred_set arithmetic
   o2RootOccurrence loadElimSites loadElimOccurrenceRead loadElimExitCurrentness
   loadElimStaticPhiInputs loadElimLatestRetention pointerConfinedDefs
-  basePtrDefs loadElimOperandValidity loadElimSingletonSuffix
+  basePtrDefs loadElimOperandValidity loadElimSingletonSuffix loadElimSingletonAvailability
 
 Definition le_frozen_lattice_sound_def:
   le_frozen_lattice_sound C original fn sites demanded space result s0 <=>
@@ -822,16 +822,16 @@ Theorem le_frozen_aligned_singleton_current:
   wf_function original /\ fn_inst_wf original /\ le_reachable_ssa original /\
   le_configured_context ctx /\ ctx.lctx_dfg = dfg_build_function original /\
   fn_entry_label original = SOME os0.vs_current_bb /\
-  le_frozen_lattice_sound C original original
-    (\h s aid. FLOOKUP s.vs_allocas aid) (\_ _ _. T) ctx.lctx_addr_space
+  le_frozen_lattice_sound C original original osites odemanded ctx.lctx_addr_space
     (load_analyze ctx original) os0 /\
   le_occ_prefix C original os0 oes oi os /\
   lookup_block os.vs_current_bb original.fn_blocks = SOME ob /\
   os.vs_inst_idx <= LENGTH ob.bb_instructions /\
   padded_exec_equiv G os s /\ DISJOINT G (set (fn_all_vars original)) /\
+  osites oes os = site /\ odemanded oes os key /\
   FLOOKUP (unwrap_load_lattice (df_at NONE (load_analyze ctx original)
     os.vs_current_bb os.vs_inst_idx)) key = SOME [op] ==>
-  ?w. le_key_read ctx.lctx_addr_space key s = SOME w /\ eval_operand op s = SOME w
+  ?w. le_key_read_at site ctx.lctx_addr_space key s = SOME w /\ eval_operand op s = SOME w
 Proof
   strip_tac >>
   `MEM ob original.fn_blocks /\ ob.bb_label = os.vs_current_bb` by
@@ -852,7 +852,9 @@ Proof
      fs[IN_DISJOINT] >> metis_tac[]) >>
   `eval_operand op os = eval_operand op s` by
     (irule le_padded_operand_agreement >> fs[padded_exec_equiv_def] >> metis_tac[]) >>
-  drule_all le_padded_exec_key_read >> disch_then (qspec_then `ctx.lctx_addr_space` SUBST1_TAC) >>
+  `le_key_read_at site ctx.lctx_addr_space key s =
+   le_key_read_at (osites oes os) ctx.lctx_addr_space key os` by
+    (irule le_padded_exec_key_read_at >> simp[] >> qexists `G` >> metis_tac[]) >>
   qpat_x_assum `le_frozen_lattice_sound _ _ _ _ _ _ _ _`
     (mp_tac o CONJUNCT1 o REWRITE_RULE [le_frozen_lattice_sound_def]) >>
   disch_then (qspecl_then [`oes`, `oi`, `os`, `ob`, `ob`, `os.vs_inst_idx`, `key`, `op`] mp_tac) >>
@@ -1954,10 +1956,19 @@ Theorem le_frozen_lattice_sound_aligned:
   wf_function original /\ fn_inst_wf original /\ le_reachable_ssa original /\
   le_configured_context ctx /\ ctx.lctx_dfg = dfg_build_function original /\
   fn_entry_label original = SOME os0.vs_current_bb /\
-  le_frozen_lattice_sound C original original (\h s aid. FLOOKUP s.vs_allocas aid) (\_ _ _. T)
+  le_frozen_lattice_sound C original original osites odemanded
     ctx.lctx_addr_space (load_analyze ctx original) os0 /\
   DISJOINT G (set (fn_all_vars original)) /\
-  (!es i s. le_occ_prefix C fn s0 es i s ==>
+  (!oe e. paired oe e ==>
+    le_frozen_occ_coordinates original fn oe e /\
+    padded_exec_equiv G (le_occ_pre oe) (le_occ_pre e) /\
+    (le_occ_pre oe).vs_prev_bb = (le_occ_pre e).vs_prev_bb) /\
+  (!oes es os s. LIST_REL paired oes es /\ padded_exec_equiv G os s ==>
+    osites oes os = sites es s /\
+    !key. demanded es s key ==> odemanded oes os key) /\
+  (!es i s. le_occ_prefix C fn s0 es i s /\
+    ((?key. demanded es s key) \/
+     ?pre bb u p key. es = pre ++ [PhiOcc bb u p] /\ pre <> [] /\ demanded pre u key) ==>
     ?oes oi os bb ob.
       le_occ_prefix C original os0 oes oi os /\
       lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
@@ -1966,42 +1977,63 @@ Theorem le_frozen_lattice_sound_aligned:
       s.vs_inst_idx = LENGTH bb.bb_instructions - LENGTH ob.bb_instructions +
         os.vs_inst_idx /\
       os.vs_inst_idx < LENGTH ob.bb_instructions /\ padded_exec_equiv G os s /\
-      LIST_REL (\oe e. le_frozen_occ_coordinates original fn oe e /\
-        padded_exec_equiv G (le_occ_pre oe) (le_occ_pre e) /\
-        (le_occ_pre oe).vs_prev_bb = (le_occ_pre e).vs_prev_bb) oes es) ==>
-  le_frozen_lattice_sound C original fn (\h s aid. FLOOKUP s.vs_allocas aid) (\_ _ _. T)
+      LIST_REL paired oes es) ==>
+  le_frozen_lattice_sound C original fn sites demanded
     ctx.lctx_addr_space (load_analyze ctx original) s0
 Proof
-  strip_tac >> simp[le_frozen_lattice_sound_def, SF ETA_ss] >>
-  rpt conj_tac >> rpt gen_tac >> strip_tac >>
-  qpat_assum `!es i s. le_occ_prefix _ _ _ es i s ==> _` drule >> strip_tac
-  >- suspend "point"
-  >- suspend "join" >>
-  suspend "pred"
+  strip_tac >>
+  `!oes es. LIST_REL paired oes es ==>
+    LIST_REL (\oe e. le_frozen_occ_coordinates original fn oe e /\
+      padded_exec_equiv G (le_occ_pre oe) (le_occ_pre e) /\
+      (le_occ_pre oe).vs_prev_bb = (le_occ_pre e).vs_prev_bb) oes es` by
+    (rpt strip_tac >> irule LIST_REL_mono >> goal_assum (drule_at Any) >> simp[]) >>
+  simp[le_frozen_lattice_sound_def] >> rpt conj_tac >> rpt gen_tac >> strip_tac
+  >- suspend "point" >- suspend "join" >> suspend "pred"
 QED
 
 Resume le_frozen_lattice_sound_aligned[point]:
+  qpat_assum `!es i s. le_occ_prefix C fn s0 es i s /\ _ ==> _`
+    (qspecl_then [`h`, `i`, `s`] mp_tac) >>
+  impl_tac >- metis_tac[] >> strip_tac >>
   `ob = orig /\ n = os.vs_inst_idx` by gvs[] >>
+  `osites oes os = sites h s /\ odemanded oes os key` by metis_tac[] >>
   gvs[] >> irule le_frozen_aligned_singleton_current >> simp[] >>
-  qexistsl [`C`, `G`, `ob`, `oes`, `oi`, `original`, `os`, `os0`] >> simp[]
+  qexistsl [`C`, `G`, `ob`, `odemanded`, `oes`, `oi`, `original`, `os`, `os0`, `osites`] >>
+  simp[]
 QED
 
 Resume le_frozen_lattice_sound_aligned[join]:
+  qpat_assum `!es i s. le_occ_prefix C fn s0 es i s /\ _ ==> _`
+    (qspecl_then [`pre ++ PhiOcc join u p :: suffix`, `i`, `s`] mp_tac) >>
+  impl_tac >- metis_tac[] >> strip_tac >>
   `ob = orig /\ n = os.vs_inst_idx` by gvs[] >>
+  `osites oes os = sites (pre ++ PhiOcc join u p :: suffix) s /\ odemanded oes os key` by metis_tac[] >>
   gvs[] >>
+  `LIST_REL (\oe e. le_frozen_occ_coordinates original fn oe e /\
+     padded_exec_equiv G (le_occ_pre oe) (le_occ_pre e) /\
+     (le_occ_pre oe).vs_prev_bb = (le_occ_pre e).vs_prev_bb)
+     oes (pre ++ PhiOcc join u p :: suffix)` by metis_tac[] >>
   drule_all le_frozen_aligned_phi_occurrence >> strip_tac >>
-  rename1 `le_key_read ctx.lctx_addr_space key u = le_key_read _ _ s` >>
   rename1 `oes = opre ++ PhiOcc oj ou oq :: osuffix` >>
+  `LIST_REL paired opre pre` by suspend "join_paired" >>
+  `osites opre ou = sites pre u` by metis_tac[] >>
   `!v. key = LK_Op (Var v) ==> v NOTIN G` by suspend "join_key" >>
-  `le_key_read ctx.lctx_addr_space key u = le_key_read ctx.lctx_addr_space key ou /\
-    le_key_read ctx.lctx_addr_space key s = le_key_read ctx.lctx_addr_space key os` by
-    metis_tac[le_padded_exec_key_read] >>
+  `le_key_read_at (sites pre u) ctx.lctx_addr_space key u =
+     le_key_read_at (osites opre ou) ctx.lctx_addr_space key ou /\
+   le_key_read_at (sites (pre ++ PhiOcc join u p :: suffix) s) ctx.lctx_addr_space key s =
+     le_key_read_at (osites oes os) ctx.lctx_addr_space key os` by
+    (conj_tac >> irule le_padded_exec_key_read_at >> simp[] >> metis_tac[]) >>
   qpat_x_assum `le_frozen_lattice_sound _ _ _ _ _ _ _ _`
     (mp_tac o CONJUNCT1 o CONJUNCT2 o REWRITE_RULE [le_frozen_lattice_sound_def]) >>
-  simp[SF ETA_ss] >> disch_then irule >>
-  conj_tac
-  >- (qexistsl [`ob`, `os.vs_inst_idx`, `ob`, `vs`] >> gvs[]) >>
-  qexistsl [`oi`, `oj`, `oq`, `opre`, `osuffix`] >> gvs[] >> metis_tac[]
+  disch_then (qspecl_then [`oes`, `oi`, `os`, `ob`, `ob`, `os.vs_inst_idx`, `key`, `vs`,
+    `opre`, `oj`, `ou`, `oq`, `osuffix`] mp_tac) >>
+  simp[] >> metis_tac[]
+QED
+
+Resume le_frozen_lattice_sound_aligned[join_paired]:
+  qpat_x_assum `LIST_REL paired oes _` mp_tac >>
+  qpat_assum `oes = _` (fn th => PURE_REWRITE_TAC [th]) >>
+  simp[LIST_REL_APPEND_EQ]
 QED
 
 Resume le_frozen_lattice_sound_aligned[join_key]:
@@ -2016,12 +2048,22 @@ Resume le_frozen_lattice_sound_aligned[join_key]:
 QED
 
 Resume le_frozen_lattice_sound_aligned[pred]:
-  rename1 `FLOOKUP (unwrap_load_lattice (df_boundary NONE (load_analyze ctx original) pred))
-    key = SOME [op]` >>
-  rename1 `le_occ_prefix C fn s0 (pre ++ PhiOcc bb u p :: suffix) i s` >>
+  `?j. le_occ_prefix C fn s0 (pre ++ [PhiOcc bb u p]) j
+     (p with vs_inst_idx := phi_prefix_length bb.bb_instructions)` by
+    metis_tac[le_occ_prefix_phi_split] >>
+  qpat_assum `!es i s. le_occ_prefix C fn s0 es i s /\ _ ==> _`
+    (qspecl_then [`pre ++ [PhiOcc bb u p]`, `j`,
+      `p with vs_inst_idx := phi_prefix_length bb.bb_instructions`] mp_tac) >>
+  impl_tac >- metis_tac[] >> strip_tac >>
+  `LIST_REL (\oe e. le_frozen_occ_coordinates original fn oe e /\
+     padded_exec_equiv G (le_occ_pre oe) (le_occ_pre e) /\
+     (le_occ_pre oe).vs_prev_bb = (le_occ_pre e).vs_prev_bb)
+     oes (pre ++ PhiOcc bb u p :: [])` by metis_tac[] >>
   drule_all le_frozen_aligned_phi_occurrence >> strip_tac >>
   rename1 `oes = opre ++ PhiOcc oj ou oq :: osuffix` >>
   `opre <> [] /\ ou.vs_prev_bb = SOME pred` by (Cases_on `opre` >> gvs[]) >>
+  `LIST_REL paired opre pre` by suspend "pred_paired" >>
+  `osites opre ou = sites pre u /\ odemanded opre ou key` by metis_tac[] >>
   `!v. key = LK_Op (Var v) ==> v NOTIN G` by suspend "pred_key" >>
   `!v. op = Var v ==> v NOTIN G` by
     (rpt strip_tac >>
@@ -2029,16 +2071,22 @@ Resume le_frozen_lattice_sound_aligned[pred]:
        (irule le_analyze_boundary_var_source >> simp[] >>
         qexistsl [`ctx`, `key`, `pred`, `[op]`] >> simp[]) >>
      fs[IN_DISJOINT] >> metis_tac[]) >>
-  `le_key_read ctx.lctx_addr_space key u = le_key_read ctx.lctx_addr_space key ou` by
-    metis_tac[le_padded_exec_key_read] >>
+  `le_key_read_at (sites pre u) ctx.lctx_addr_space key u =
+     le_key_read_at (osites opre ou) ctx.lctx_addr_space key ou` by
+    (irule le_padded_exec_key_read_at >> simp[] >> metis_tac[]) >>
   `eval_operand op u = eval_operand op ou` by
     (irule EQ_SYM >> irule (Q.INST [`V` |-> `G`] le_padded_operand_agreement) >>
      fs[padded_exec_equiv_def] >> metis_tac[]) >>
   qpat_x_assum `le_frozen_lattice_sound _ _ _ _ _ _ _ _`
     (mp_tac o CONJUNCT2 o CONJUNCT2 o REWRITE_RULE [le_frozen_lattice_sound_def]) >>
-  simp[SF ETA_ss] >> disch_then irule >>
-  conj_tac >- (qexists_tac `pred` >> simp[]) >>
-  qexistsl [`oj`, `oi`, `oq`, `opre`, `os`, `osuffix`] >> gvs[]
+  disch_then (qspecl_then [`oes`, `oi`, `os`, `opre`, `oj`, `ou`, `oq`, `osuffix`,
+    `pred`, `key`, `op`] mp_tac) >> simp[]
+QED
+
+Resume le_frozen_lattice_sound_aligned[pred_paired]:
+  qpat_x_assum `LIST_REL paired oes _` mp_tac >>
+  qpat_assum `oes = _` (fn th => PURE_REWRITE_TAC [th]) >>
+  simp[LIST_REL_APPEND_EQ]
 QED
 
 Resume le_frozen_lattice_sound_aligned[pred_key]:

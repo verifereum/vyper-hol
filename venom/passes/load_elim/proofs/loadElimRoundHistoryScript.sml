@@ -1402,21 +1402,21 @@ Proof
   `le_frozen_lattice_sound C original original (\h s aid. FLOOKUP s.vs_allocas aid) (\_ _ _. T)
      ctx.lctx_addr_space (load_analyze ctx original) s0` by
     metis_tac[le_frozen_lattice_sound_initial] >>
-  match_mp_tac (Q.INST [`G` |-> `H`, `os0` |-> `s0`]
-    le_frozen_lattice_sound_aligned) >>
-  rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
-  rpt gen_tac >> strip_tac >>
+  match_mp_tac (BETA_RULE (Q.INST [`G` |-> `H`, `os0` |-> `s0`,
+    `paired` |-> `le_round_history_pair original fn H`,
+    `osites` |-> `\_ s aid. FLOOKUP s.vs_allocas aid`,
+    `odemanded` |-> `\_ _ _. T`]
+    (INST_TYPE [``:'a`` |-> ``:num``] le_frozen_lattice_sound_aligned))) >>
+  rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
+  >- simp[le_padded_control_normalized]
+  >- simp[padded_exec_equiv_def, execution_frame_def, venom_state_component_equality] >>
+  rpt gen_tac >> simp[] >> strip_tac >>
   qpat_assum `le_round_alignment C original fn s0 H` drule >> strip_tac >>
   `os.vs_current_bb = s.vs_current_bb /\ padded_exec_equiv H os s` by
-    metis_tac[le_padded_control_normalized, le_round_padded_indices] >>
+    metis_tac[le_padded_control_normalized] >>
   `os.vs_inst_idx < LENGTH bb.bb_instructions` by
     metis_tac[le_occ_prefix_active, le_active_inst_lookup, optionTheory.SOME_11] >>
   `LENGTH bb.bb_instructions <= LENGTH tb.bb_instructions` by
     metis_tac[lookup_block_MEM, lookup_block_label] >>
-  qexistsl [`oes`, `oi`, `os`, `tb`, `bb`] >>
-  rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
-  >~ [`s.vs_inst_idx = _`] >- decide_tac >>
-  irule LIST_REL_mono >> goal_assum (drule_at Any) >>
-  rpt gen_tac >> strip_tac >>
-  metis_tac[le_padded_control_normalized, le_round_padded_indices]
+  qexistsl [`oes`, `oi`, `os`, `tb`, `bb`] >> simp[] >> decide_tac
 QED
