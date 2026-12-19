@@ -404,7 +404,7 @@ Proof
        (irule passSharedFrameTheory.eval_operand_agree >> simp[] >> metis_tac[EL_MEM]) >> fs[]) >>
   mp_tac (Q.INST [`i'` |-> `i`, `u` |-> `s`, `u1` |-> `u`]
     decode_window_step_operand_values) >>
-  impl_tac >- fs[MEM] >> strip_tac
+  impl_tac >- fs[MEM] >> simp[] >> strip_tac
   >- (qexists_tac `t` >> simp[]) >>
   rename1 `step_inst_base i t = OK (update_var out' r t)` >>
   qexists_tac `update_var out' r t` >>

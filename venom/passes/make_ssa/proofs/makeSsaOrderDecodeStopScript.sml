@@ -186,7 +186,9 @@ Proof
       rw[Once pure_decode_run_def]) >>
   pop_assum (CONJUNCTS_THEN2 assume_tac (qx_choose_then `s'` strip_assume_tac)) >>
   `?q'. step_inst_base h q = OK q' /\ order_decode_agree live s' q'` by
-    (irule order_decode_step >> simp[] >> qexists_tac `u` >> simp[]) >>
+    (irule order_decode_step >> simp[] >> conj_tac
+     >- (qexists_tac `u` >> simp[]) >>
+     metis_tac[]) >>
   `pure_decode_run prefix (q' with vs_inst_idx := SUC q.vs_inst_idx)` by
     (first_x_assum irule >> simp[] >> conj_tac >- metis_tac[MEM] >>
      qexists_tac `s' with vs_inst_idx := SUC u.vs_inst_idx` >> fs[lookup_var_def]) >>
