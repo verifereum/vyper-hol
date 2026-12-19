@@ -213,11 +213,12 @@ Proof
   simp[] >> metis_tac[ADD_COMM]
 QED
 
-Theorem le_padded_decode_assign_block:
+Triviality le_padded_decode_read_replay:
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
   decode_read_at fn i s /\
-  get_instruction tb t.vs_inst_idx = SOME (mk_assign_inst i src) /\
-  eval_operand src t = SOME w /\
+  get_instruction tb t.vs_inst_idx = SOME target /\
+  ~is_terminator target.inst_opcode /\
+  i.inst_outputs = [out] /\ step_inst fuel C target t = OK (update_var out w t) /\
   le_padded_control G (s with vs_inst_idx := 0) (t with vs_inst_idx := 0) /\
   (!inst v. MEM inst bb.bb_instructions /\ MEM (Var v) inst.inst_operands ==>
     v NOTIN G) /\
@@ -230,7 +231,10 @@ Theorem le_padded_decode_assign_block:
 Proof
   strip_tac >>
   drule_all decode_read_suffix >>
-  disch_then (qspecl_then [`fuel`, `C`] strip_assume_tac) >>
+  disch_then (qspecl_then [`fuel`, `C`]
+    (qx_choose_then `readout` (qx_choose_then `readword` strip_assume_tac))) >>
+  `readout = out` by metis_tac[CONS_11] >>
+  qpat_x_assum `readout = out` SUBST_ALL_TAC >>
   drule_all decode_read_exec_block >>
   disch_then (qspecl_then [`fuel`, `C`] strip_assume_tac) >>
   rename1 `exec_block fuel C bb s = Abort Revert_abort u` >>
@@ -255,10 +259,6 @@ Proof
          metis_tac[ADD_COMM]) >>
       fs[Abbr `next`] >> metis_tac[]) >>
   disch_then (qx_choose_then `v` strip_assume_tac) >>
-  `step_inst fuel C (mk_assign_inst i src) t = OK (update_var out w t)` by
-    metis_tac[mk_assign_inst_correct] >>
-  `~is_terminator (mk_assign_inst i src).inst_opcode` by
-    simp[mk_assign_inst_def, is_terminator_def] >>
   `exec_block fuel C tb
       (update_var out w t with vs_inst_idx := SUC t.vs_inst_idx) =
     Abort Revert_abort v` by fs[Abbr `next`] >>
@@ -273,6 +273,75 @@ Proof
   simp[Abbr `next`, revert_state_def, set_returndata_def, update_var_def,
       execution_frame_def, read_memory_def, venom_state_fupdcanon] >>
   strip_tac >> strip_tac >> gvs[read_memory_def]
+QED
+
+Theorem le_padded_decode_assign_block:
+  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+  decode_read_at fn i s /\
+  get_instruction tb t.vs_inst_idx = SOME (mk_assign_inst i src) /\
+  eval_operand src t = SOME w /\
+  le_padded_control G (s with vs_inst_idx := 0) (t with vs_inst_idx := 0) /\
+  (!inst v. MEM inst bb.bb_instructions /\ MEM (Var v) inst.inst_operands ==>
+    v NOTIN G) /\
+  (!n inst. get_instruction bb (SUC s.vs_inst_idx + n) = SOME inst /\
+    (pure_decode_opcode inst.inst_opcode \/ inst.inst_opcode = ASSERT) ==>
+    get_instruction tb (SUC t.vs_inst_idx + n) = SOME inst) ==>
+  ?u v. exec_block fuel C bb s = Abort Revert_abort u /\
+        exec_block fuel C tb t = Abort Revert_abort v /\
+        padded_exec_equiv UNIV u v
+Proof
+  strip_tac >>
+  drule_all decode_read_suffix >>
+  disch_then (qspecl_then [`fuel`, `C`] strip_assume_tac) >>
+  `step_inst fuel C (mk_assign_inst i src) t = OK (update_var out w t)` by
+    metis_tac[mk_assign_inst_correct] >>
+  `~is_terminator (mk_assign_inst i src).inst_opcode` by
+    simp[mk_assign_inst_def, is_terminator_def] >>
+  drule_all le_padded_decode_read_replay >> simp[]
+QED
+
+Theorem le_padded_decode_unchanged_block:
+  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+  decode_read_at fn i s /\
+  get_instruction tb t.vs_inst_idx = SOME i /\
+  EVERY (\f. EVERY (\j. j.inst_opcode <> MEMTOP) (fn_insts f)) C.ctx_functions /\
+  le_padded_control G (s with vs_inst_idx := 0) (t with vs_inst_idx := 0) /\
+  (!inst v. MEM inst bb.bb_instructions /\ MEM (Var v) inst.inst_operands ==>
+    v NOTIN G) /\
+  (!n inst. get_instruction bb (SUC s.vs_inst_idx + n) = SOME inst /\
+    (pure_decode_opcode inst.inst_opcode \/ inst.inst_opcode = ASSERT) ==>
+    get_instruction tb (SUC t.vs_inst_idx + n) = SOME inst) ==>
+  ?u v. exec_block fuel C bb s = Abort Revert_abort u /\
+        exec_block fuel C tb t = Abort Revert_abort v /\
+        padded_exec_equiv UNIV u v
+Proof
+  strip_tac >>
+  `get_instruction bb s.vs_inst_idx = SOME i /\
+    MEM i.inst_opcode [MLOAD; ILOAD; SHA3]` by
+    metis_tac[decode_read_at_def, optionTheory.SOME_11] >>
+  `MEM i bb.bb_instructions` by
+    (fs[get_instruction_def, AllCaseEqs()] >> metis_tac[EL_MEM]) >>
+  `i.inst_opcode <> MEMTOP /\ i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode` by
+    (qpat_x_assum `MEM i.inst_opcode _` mp_tac >> simp[] >> strip_tac >>
+     simp[is_terminator_def]) >>
+  `!v. MEM (Var v) i.inst_operands ==> lookup_var v s = lookup_var v t` by
+    (fs[le_padded_control_normalized, padded_exec_equiv_def] >> metis_tac[]) >>
+  drule_all decode_read_suffix >>
+  disch_then (qspecl_then [`fuel`, `C`] strip_assume_tac) >>
+  drule_all le_padded_same_step_normalized >>
+  disch_then (qspec_then `fuel` mp_tac) >>
+  Cases_on `step_inst fuel C i t` >> simp[lift_result_def] >> strip_tac >>
+  rename1 `step_inst fuel C i t = OK q` >>
+  `step_inst_base i t = OK q` by
+    (qpat_assum `i.inst_opcode <> INVOKE` (fn th =>
+       qpat_assum `step_inst fuel C i t = OK q`
+         (ACCEPT_TAC o REWRITE_RULE [MATCH_MP
+           (Q.SPECL [`fuel`, `C`, `i`, `t`] step_inst_non_invoke) th]))) >>
+  mp_tac (Q.INST [`inst` |-> `i`, `s` |-> `t`, `t` |-> `q`] decode_read_step_result) >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  disch_then (qx_choose_then `word` assume_tac) >>
+  `step_inst fuel C i t = OK (update_var out word t)` by metis_tac[] >>
+  drule_all le_padded_decode_read_replay >> simp[]
 QED
 
 Theorem le_frozen_phi_load_read:
