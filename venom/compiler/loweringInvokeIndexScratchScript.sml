@@ -25,7 +25,7 @@ Ancestors
   ctorCallFreeExpr ctorCallFreeBoolChain boolChainOperandsSupported exprLoweringEquations
   stmtLowering stmtLoweringMono symbolicSourceCompilerStmtFrame
   ctorCallFreeStmtStorage ctorCallFreeStmtReturns ctorCallFreeStmtControl ctorCallFreeStmtLogs ctorCallFreeStmtAssign
-  ctorCallFreeABIDecode entryArgPtrs entryStateRel loweringFunctionOpcodes
+  ctorCallFreeABIDecode entryArgPtrs entryStateRel loweringFunctionOpcodes groupedKeywordDecode
   loweringRuntimeOpcodes groupedInternalLabels compileUnit entryInternalPrologueAppend intCallPrologueStages intCallPrologueShape stmtSimReturn loweringCreateSource vyperTypeExprResult bodyIntCallDefaultSliceOccurrenceAccessMods
 
 Triviality emitted_insts_same_blocks:
@@ -5625,4 +5625,142 @@ Proof
      invoke_contained_steps_tac [BETA_RULE index_entry_checks] >>
      MATCH_ACCEPT_TAC (cj 2 (SPEC_ALL (full_beta index_entry_checks)))) >>
   first_assum ACCEPT_TAC
+QED
+
+
+val index_external_job_action = ``\job.
+  case job of
+  | ExternalLegacyJob package => compile_external_fn_body (SND package)
+  | ExternalCommonJob common vars =>
+
+         compile_common_function_body common.ec_env common.ec_pos_args vars
+           common.ec_nonreentrant common.ec_nkey common.ec_transient
+           common.ec_view common.ec_body common.ec_return
+      ``;
+
+val index_job_ok = ``\func Q job.
+  ^contained_unit_invokes func Q (^index_external_job_action job)``;
+
+Triviality index_external_jobs:
+  !jobs. EVERY (^index_job_ok func Q) jobs ==>
+    ^contained_unit_invokes func Q (compile_external_jobs jobs)
+Proof
+  BETA_TAC >> Induct >> simp[compile_external_jobs_def, added_insts_return_every] >>
+  gen_tac >> Cases_on `h` >> simp[compile_external_jobs_def] >> strip_tac >>
+  TRY (Cases_on `p` >> fs[compile_external_fn_bodies_def]) >>
+  invoke_contained_steps_tac []
+QED
+
+val index_group_ok = ``\func Q group.
+  case group of
+    ExternalSingle selector package =>
+      ^contained_unit_invokes func Q (compile_external_fn_body (SND package))
+  | ExternalDefaults common entries specs off =>
+      ^default_rows_ok common.ec_env /\
+      EVERY (\(name:string,ty,e). ~supported_expr_exists ^default_excluded_root e) specs /\
+      (!vars. ^index_job_ok func Q (ExternalCommonJob common vars))``;
+
+Triviality kwarg_allocas_index_rows:
+  EVERY (\(name:string,ty,e). ~supported_expr_exists ^default_excluded_root e) specs /\
+  compile_create_kwarg_allocas ce specs st = (vars,after) ==>
+  EVERY (\(name:string,_,_,e). ~supported_expr_exists ^default_excluded_root e) vars
+Proof
+  BETA_TAC >> strip_tac >> drule compile_create_kwarg_allocas_preserves_specs >>
+  disch_then (mp_tac o AP_TERM
+    ``EVERY (\(name:string,ty:type,e). ~supported_expr_exists ^default_excluded_root e)``) >>
+  fs[EVERY_MAP, combinTheory.o_DEF, FORALL_PROD, EVERY_MEM] >> metis_tac[]
+QED
+
+Triviality index_dispatch_group_actions:
+  !groups. EVERY (^index_group_ok func Q) groups ==>
+    ^(inst [alpha |-> ``:external_job list``] contained_invokes)
+      func Q (compile_external_groups mid groups) /\
+    (!st. EVERY (^index_job_ok func Q) (FST (compile_external_groups mid groups st)))
+Proof
+  BETA_TAC >> Induct >> simp[compile_external_groups_def, added_insts_return_every, comp_return_def, ci_mono_refl, added_insts_empty] >>
+  gen_tac >> Cases_on `h` >> simp[compile_external_groups_def] >> strip_tac
+  >- (qmatch_goalsub_rename_tac `compile_external_groups _ (ExternalSingle sel pkg::_)` >>
+      PairCases_on `sel` >> Cases_on `pkg` >>
+      fs[compile_external_groups_def] >> conj_tac
+      >- (ho_match_mp_tac added_insts_contained_ignore >> simp[] >>
+          match_mp_tac (full_beta index_external_selector_case) >> first_assum ACCEPT_TAC) >>
+      simp[comp_ignore_bind_def, comp_bind_def] >>
+      gen_tac >>
+      rpt (pairarg_tac >> fs[])) >>
+  conj_tac
+  >- (gen_tac >> simp_tac bool_ss [comp_bind_def] >>
+      Cases_on `compile_create_kwarg_allocas e.ec_env l0 st` >> simp[] >>
+      `ci_mono st r /\ (fn_has_code st r func ==> EVERY (\i. i.inst_opcode = INVOKE ==> Q i)
+          (added_insts st r))` by
+        (mp_tac (Q.SPECL [`l0`,`st`]
+          (full_beta (Q.INST [`ce` |-> `e.ec_env`] index_create_kwarg_allocas))) >> simp[]) >>
+      match_mp_tac (Q.INST [`b` |-> `r:compile_state`] added_insts_contained_join) >> simp[] >>
+      `EVERY (\(name:string,_,_,v). ~supported_expr_exists ^default_excluded_root v) q` by
+        (BETA_TAC >> match_mp_tac (full_beta (Q.INST [`ce` |-> `e.ec_env`,`specs` |-> `l0`,
+          `st` |-> `st`,`after` |-> `r`] kwarg_allocas_index_rows)) >> simp[]) >>
+      mp_tac (full_beta (Q.INST [`common` |-> `e`,`vars` |-> `q`,
+        `off` |-> `n`] index_group_entries)) >>
+      simp[] >> strip_tac >>
+      `^(inst [alpha |-> ``:external_job list``] contained_invokes) func Q
+         (do compile_group_entries mid l e q n;
+             jobs <- compile_external_groups mid groups;
+             comp_return (ExternalCommonJob e q::jobs) od)` by
+        (BETA_TAC >> invoke_contained_steps_tac []) >>
+      pop_assum (qspec_then `r` strip_assume_tac o full_beta) >> simp[]) >>
+  gen_tac >> simp[comp_bind_def, comp_ignore_bind_def, comp_return_def] >>
+  rpt (pairarg_tac >> fs[]) >>
+  rename1 `compile_external_groups mid groups before_jobs = (jobs,_)` >>
+  qpat_x_assum `!s. EVERY _ (FST (compile_external_groups _ _ s))`
+    (qspec_then `before_jobs` mp_tac) >> simp[]
+QED
+
+
+Triviality index_group_dispatch_linear:
+  EVERY (^index_group_ok func Q) groups ==>
+  ^(inst [alpha |-> ``:external_job list``] contained_invokes) func Q
+    (compile_group_dispatch_linear groups fb) /\
+  (!st. EVERY (^index_job_ok func Q) (FST (compile_group_dispatch_linear groups fb st)))
+Proof
+  BETA_TAC >> strip_tac >>
+  mp_tac (Q.GEN `mid` (Q.SPEC `groups` (full_beta index_dispatch_group_actions))) >>
+  impl_tac >- first_assum ACCEPT_TAC >>
+  disch_then (fn th => MAP_EVERY (ASSUME_TAC o Q.GEN `mid`) (CONJUNCTS (Q.SPEC `mid` th))) >>
+  PURE_REWRITE_TAC [compile_group_dispatch_linear_def] >>
+  conj_tac
+  >- (invoke_contained_steps_tac [BETA_RULE index_linear_dispatch_prefix] >>
+      MATCH_ACCEPT_TAC (cj 2 (SPEC_ALL (full_beta index_linear_dispatch_prefix)))) >>
+  gen_tac >> simp[comp_bind_def, comp_ignore_bind_def, comp_return_def] >>
+  rpt (pairarg_tac >> fs[]) >>
+  rename1 `compile_external_groups mid groups before_jobs = (jobs,_)` >>
+  qpat_x_assum `!mid s. EVERY _ (FST (compile_external_groups _ _ s))`
+    (qspecl_then [`mid`, `before_jobs`] mp_tac) >> simp[]
+QED
+
+Triviality index_runtime_grouped:
+  EVERY (^index_group_ok func Q) groups /\
+  ^contained_unit_invokes func Q (^index_fallback_action fb) ==>
+  ^contained_unit_invokes func Q (compile_generate_grouped_runtime groups [] fb)
+Proof
+  BETA_TAC >> strip_tac >>
+  PURE_REWRITE_TAC [compile_generate_grouped_runtime_def,compile_internal_fn_bodies_def] >>
+  ho_match_mp_tac added_insts_contained_bind >> conj_tac
+  >- simp[added_insts_fresh_label_every] >>
+  qx_gen_tac `fallback_lbl` >> gen_tac >>
+  mp_tac (full_beta (Q.INST [`fb` |-> `fallback_lbl:string`] index_group_dispatch_linear)) >>
+  impl_tac >- first_assum ACCEPT_TAC >>
+  Cases_on `compile_group_dispatch_linear groups fallback_lbl st` >>
+  disch_then (CONJUNCTS_THEN (qspec_then `st` mp_tac)) >>
+  simp[comp_bind_def] >> rpt (disch_then strip_assume_tac) >>
+  match_mp_tac (Q.INST [`b` |-> `r:compile_state`] added_insts_contained_join) >>
+  simp[] >>
+  `!s. ci_mono s (SND (compile_external_jobs q s)) /\
+       (fn_has_code s (SND (compile_external_jobs q s)) func ==>
+        EVERY (\i. i.inst_opcode = INVOKE ==> Q i)
+          (added_insts s (SND (compile_external_jobs q s))))` by
+     (match_mp_tac (SPEC_ALL (full_beta index_external_jobs)) >> first_assum ACCEPT_TAC) >>
+  `^contained_unit_invokes func Q
+    (do compile_external_jobs q; new_block fallback_lbl;
+        ^index_fallback_action fb; _ <- comp_return (); comp_return () od)` by
+    (BETA_TAC >> invoke_contained_steps_tac []) >>
+  pop_assum (qspec_then `r` mp_tac o full_beta) >> simp[]
 QED
