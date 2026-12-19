@@ -711,7 +711,7 @@ Resume abi_decode_bytes_short_head_stop[relocated]:
   fs[mk_inst_def]
 QED
 
-Finalise abi_decode_bytes_short_head_stop
+Finalise abi_decode_bytes_short_head_stop[local]
 
 (* A dynamic child inherits the bound checked by its parent in this block. *)
 Theorem abi_decode_ptr_bound_anchors_end:
