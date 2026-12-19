@@ -68,7 +68,8 @@ Proof
   strip_tac >>
   `ptr_inst_ok D lo 0 ctx fn G tn (mk_inst id DLOAD [a] [out]) s` by
     (irule ptr_inst_ok_code_load >> simp[]) >>
-  drule_at (Pat `ptr_inst_ok _ _ _ _ _ _ _ _ _`) straight_line_ptr_edge >>
+  drule_at (Pat `ptr_inst_ok _ _ _ _ _ _ _ _ _`)
+    (Q.INST [`retaint` |-> `F`] straight_line_ptr_edge) >>
   gvs[mk_inst_def, is_terminator_def, step_inst_base_opcode_eqs, exec_read1_def]
 QED
 
