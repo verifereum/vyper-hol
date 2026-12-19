@@ -1459,6 +1459,19 @@ Proof
   `fmp_room ctx func u` by
     (qspecl_then [`ctx`,`func`,`t`,`u`] mp_tac fmp_room_fields_cong >>
      simp[Abbr `u`]) >>
+  `step_prov PG G ins t = G |+ (out,(s.vs_alloca_next,w2n w)) /\
+   step_taint ins s t tn = tn with <| t_mem := tn.t_mem UNION
+       {i | s.vs_alloca_next <= i /\ i < s.vs_alloca_next + w2n w};
+       t_var := tn.t_var |+ (out,{}) |>` by
+    (qspecl_then [`sa.cs_next_id`, `w2n w`, `out`, `s`, `t`, `PG`, `G`, `tn`] mp_tac
+       allocationPtrTheory.fresh_alloca_ghost >>
+     simp[wordsTheory.w2n_lt, finite_mapTheory.FLOOKUP_DEF, Abbr `ins`]) >>
+  `mode_step_taint retaint ins s t tn = step_taint ins s t tn` by
+    (Cases_on `retaint` >>
+     simp[ptrDisciplineTheory.mode_step_taint_def, ptrDisciplineTheory.alloca_retaint_def,
+          Abbr `ins`, mk_inst_def, Abbr `t`, update_var_def, finite_mapTheory.FLOOKUP_UPDATE,
+          ptrDisciplineTheory.range_bytes_def,
+          GSYM pred_setTheory.UNION_ASSOC, pred_setTheory.UNION_IDEMPOT]) >>
   `!D explicit. gas_origin_ptr_path retaint (D,lo,explicit,ctx,func,PG) (s,G,tn) []
      (OK u,step_prov PG G ins t,step_taint ins s t tn)` by
     (`emitted_insts sa sb = [ins]` by simp[Abbr `ins`, Abbr `out`, Abbr `w`] >>
@@ -1477,13 +1490,6 @@ Proof
           memSafeRunTheory.inst_dload_in_section_def] >>
      impl_tac >- (rpt strip_tac >> Cases_on `pre` >> gvs[]) >>
      simp[]) >>
-  `step_prov PG G ins t = G |+ (out,(s.vs_alloca_next,w2n w)) /\
-   step_taint ins s t tn = tn with <| t_mem := tn.t_mem UNION
-       {i | s.vs_alloca_next <= i /\ i < s.vs_alloca_next + w2n w};
-       t_var := tn.t_var |+ (out,{}) |>` by
-    (qspecl_then [`sa.cs_next_id`, `w2n w`, `out`, `s`, `t`, `PG`, `G`, `tn`] mp_tac
-       allocationPtrTheory.fresh_alloca_ghost >>
-     simp[wordsTheory.w2n_lt, finite_mapTheory.FLOOKUP_DEF, Abbr `ins`]) >>
   `alloca_inv t` by metis_tac[allocaHistoryTheory.history_base_alloca_inv] >>
   `alloca_inv u` by simp[Abbr `u`, venomMemProofsTheory.alloca_inv_set_inst_idx] >>
   `!i v b sz. MEM i (fn_insts func) /\ i.inst_opcode = ALLOCA /\
@@ -1990,6 +1996,10 @@ Proof
      qpat_assum `emitted_insts _ _ = transient_lock_code _ _ _`
        (SUBST1_TAC o SYM) >>
      qpat_assum `emitted_insts _ _ = _ ++ _` SUBST1_TAC >> simp[]) >>
+  `EVERY (\i. i.inst_opcode <> ALLOCA) (emitted_insts sa sb)` by
+    (Cases_on `view` >> simp[transientLockPropsTheory.transient_lock_code_def]) >>
+  `!D. inst_seq_ptr retaint D lo ctx callee PG G tn (emitted_insts sa sb) s G' tn'` by
+    asm_simp_tac bool_ss [fragGasSeqPtrTheory.inst_seq_ptr_non_alloca] >>
   qexistsl_tac [`G'`,`tn'`] >> conj_tac >- first_assum MATCH_ACCEPT_TAC >>
   conj_tac
   >- (rpt strip_tac >>
@@ -2281,7 +2291,20 @@ Resume intcall_callee_protected_ghost_run_rules[step]:
   >- suspend "invoke" >>
   simp[ptrSafeRunTheory.ghost_step_def, pairTheory.FST, pairTheory.SND] >>
   qpat_x_assum `!retaint fuel ctx PG G tn inst s D lo func x u. _`
-    (drule_all_then ACCEPT_TAC)
+    (drule_all_then strip_assume_tac) >>
+  Cases_on `retaint` >>
+  simp[ptrDisciplineTheory.mode_step_taint_def, ptrDisciplineTheory.alloca_retaint_def] >>
+  Cases_on `inst.inst_opcode = ALLOCA` >> simp[] >>
+  Cases_on `FLOOKUP u.vs_allocas inst.inst_id` >> simp[] >>
+  rename1 `FLOOKUP u.vs_allocas inst.inst_id = SOME site` >>
+  PairCases_on `site` >>
+  `x NOTIN range_bytes [(site0,site1)]` by
+    (qpat_assum `ptr_byte_frame_inv (ctx,x) _ u`
+       (strip_assume_tac o REWRITE_RULE [ptr_byte_frame_inv_def]) >>
+     qpat_x_assum `!aid b sz. FLOOKUP u.vs_allocas aid = SOME (b,sz) ==> _`
+       (qspecl_then [`inst.inst_id`, `site0`, `site1`] mp_tac) >>
+     simp[ptrDisciplineTheory.range_bytes_def] >> decide_tac) >>
+  fs[ptrDisciplineTheory.op_taint_def]
 QED
 
 Resume intcall_callee_protected_ghost_run_rules[invoke]:
@@ -5523,7 +5546,14 @@ Proof
     (disch_tac >>
      `compile_nonreentrant_lock key T view prologue = ((),a)` by simp[] >>
      drule_then strip_assume_tac intcall_callee_lock_shape >>
-     irule intcall_callee_lock_path >> rpt conj_tac >>
+     `EVERY (\i. i.inst_opcode <> ALLOCA) (emitted_insts prologue a)` by
+       (drule_then assume_tac transientLockPropsTheory.compile_nonreentrant_lock_transient_code >>
+        Cases_on `view` >> simp[transientLockPropsTheory.transient_lock_code_def]) >>
+     qpat_assum `EVERY _ (emitted_insts prologue a)`
+       (fn no_alloca => irule (SIMP_RULE bool_ss
+         [fragGasSeqPtrTheory.inst_seq_ptr_non_alloca, no_alloca]
+         (Q.INST [`sa` |-> `prologue`, `sb` |-> `a`] intcall_callee_lock_path))) >>
+     rpt conj_tac >>
      (first_assum ACCEPT_TAC ORELSE (qexistsl_tac [`key`,`view`] >> simp[]))) >>
   `~nr ==> a = prologue` by
     (disch_tac >> qpat_x_assum `lock prologue = ((),a)` mp_tac >>

@@ -133,7 +133,7 @@ Proof
   drule gas_path_mem_exec >> simp[exit_result_def] >> strip_tac >>
   `runs_through ctx fn s t` by (simp[runs_through_def] >> metis_tac[]) >>
   `alloca_history fn t` by
-    (mp_tac (Q.INST [`G` |-> `FEMPTY`, `G'` |-> `G`, `PG` |-> `[]`,
+    (mp_tac (Q.INST [`retaint` |-> `F`, `G` |-> `FEMPTY`, `G'` |-> `G`, `PG` |-> `[]`,
        `lo` |-> `0`, `tn` |-> `entry_taint`, `tn'` |-> `tn`, `func` |-> `fn`,
        `u` |-> `t`] body_full_path_alloca_history) >>
      asm_rewrite_tac[]) >>

@@ -2521,7 +2521,7 @@ Proof
          POP_ASSUM_LIST (K all_tac) >>
          simp[exprSimDefsTheory.expr_res_ok_def,
               exprSimDefsTheory.expr_vv_res_ok_def]) >>
-      `expr_sim_full_mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+      `expr_sim_full_mods F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
          cenv cx (expr_type e) e esi` by
         (`body_expr_full_ok_mods mods exps cx e` by fs[Once bodyFullPredsModsTheory.body_exprs_full_ok_mods_def] >>
          `expr_body_pre_mods mods cenv cx tenv e esi` by fs[] >>
@@ -2529,7 +2529,7 @@ Proof
            (mp_tac o CONJUNCT1 o
              ONCE_REWRITE_RULE [bodyFullPredsModsTheory.body_expr_full_ok_mods_def]) >>
          disch_then drule_all >> simp[]) >>
-      qpat_x_assum `expr_sim_full_mods _ _ _ _ _ _`
+      qpat_x_assum `expr_sim_full_mods F _ _ _ _ _ _`
         (mp_tac o REWRITE_RULE [bodyFullPostsModsTheory.expr_sim_full_mods_def]) >>
       disch_then (qspec_then `st0` mp_tac) >>
       disch_then drule >> disch_then drule >>
@@ -3134,7 +3134,7 @@ Proof
      disch_then (qspecl_then [`INR exc`, `ee`] mp_tac) >>
      simp[] >> strip_tac >>
      qpat_x_assum `!err. P (INR err) ==> _` irule >> simp[]) >>
-  `expr_vv_sim_full_mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  `expr_vv_sim_full_mods F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
      cenv cx (expr_type e) e esi` by
     (`body_expr_full_ok_mods mods exps cx e` by fs[Once bodyFullPredsModsTheory.body_exprs_full_ok_mods_def] >>
      `expr_body_pre_mods mods cenv cx tenv e esi` by fs[] >>
@@ -3142,7 +3142,7 @@ Proof
        (mp_tac o CONJUNCT1 o
          ONCE_REWRITE_RULE [bodyFullPredsModsTheory.body_expr_full_ok_mods_def]) >>
      disch_then drule_all >> simp[]) >>
-  qpat_x_assum `expr_vv_sim_full_mods _ _ _ _ _ _`
+  qpat_x_assum `expr_vv_sim_full_mods F _ _ _ _ _ _`
     (mp_tac o REWRITE_RULE [bodyFullPostsModsTheory.expr_vv_sim_full_mods_def]) >>
   disch_then (qspec_then `st0` mp_tac) >>
   disch_then drule >> disch_then drule >> simp[] >>
@@ -3269,7 +3269,8 @@ Proof
     (drule bodyFullHashKeccakFixedTheory.stmt_state_rel_allocas_below_fmp >>
      simp[]) >>
   drule_all (INST_TYPE [``:'b`` |-> ``:256``]
-    bodyFullAllocaFreshTheory.alloc_buffer_origin_ptr_path_with_raw_endpoint) >>
+    (REWRITE_RULE [ptrDisciplineTheory.mode_step_taint_false]
+      (Q.INST [`retaint` |-> `F`] bodyFullAllocaFreshTheory.alloc_buffer_origin_ptr_path_with_raw_endpoint))) >>
   disch_then (qspecl_then [`tn1`,`gas_explicit_sites ctx shadow_ctx`,`PG`,`G1`]
     (qx_choose_then `aq` (qx_choose_then `aw` (qx_choose_then `at`
       (qx_choose_then `aG` (qx_choose_then `atn`
@@ -6361,7 +6362,8 @@ Proof
      Cases_on `view` >>
      fs[Abbr `code`, transientLockPropsTheory.transient_lock_code_def] >>
      gvs[emitHelperPropsTheory.mk_inst_opcode]) >>
-  drule_all fragGasCopyLoopTheory.run_inst_seq_abort_origin_ptr_uniform >>
+  drule_all (Q.INST [`retaint` |-> `F`]
+    fragGasCopyLoopTheory.run_inst_seq_abort_origin_ptr_uniform) >>
   strip_tac >>
   `!D. ?G' tn'. inst_seq_ptr F D 0 ctx fn PG G tn code s G' tn'` by
     (gen_tac >> simp[Abbr `code`] >>

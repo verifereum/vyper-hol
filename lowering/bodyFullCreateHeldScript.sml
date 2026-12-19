@@ -1195,7 +1195,8 @@ Proof
     `ctx` |-> `ctx`, `cx` |-> `cx`, `es` |-> `es`, `s` |-> `s`,
     `lo` |-> `lo`, `explicit` |-> `explicit`, `PG` |-> `PG`, `G` |-> `G`, `tn` |-> `tn`]
     (INST_TYPE [``:'a`` |-> ``:256``, ``:'b`` |-> ``:256``]
-      bodyFullAllocaFreshTheory.alloc_buffer_origin_ptr_path_exact)) >>
+      (REWRITE_RULE []
+      (Q.INST [`retaint` |-> `F`] bodyFullAllocaFreshTheory.alloc_buffer_origin_ptr_path_exact)))) >>
   (impl_tac >- asm_rewrite_tac[]) >>
   disch_then (qx_choosel_then [`p`,`w`,`u`,`Ga`,`ta`] strip_assume_tac) >>
   suspend "writes"
@@ -2271,12 +2272,12 @@ Theorem create_body_operand_cut_replay_kept[local]:
        (ctx_has_dalloca ctx ==> !z. r = Halt z ==> allocas_below_fmp z))
 Proof
   strip_tac >>
-  `expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  `expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
      cenv cx (expr_type e) e es` by
     (qpat_x_assum `body_expr_full_ok_mods _ _ _ _`
        (strip_assume_tac o ONCE_REWRITE_RULE [bodyFullPredsModsTheory.body_expr_full_ok_mods_def]) >>
      metis_tac[bodyFullPostsModsTheory.expr_sim_full_mods_widened]) >>
-  qpat_x_assum `expr_sim_full _ _ _ _ _ _` mp_tac >>
+  qpat_x_assum `expr_sim_full F _ _ _ _ _ _` mp_tac >>
   rewrite_tac[bodySimFullTheory.expr_sim_full_def] >>
   disch_then (qspecl_then [`st0`,`sa`,`sb`,`sh`,`shb`,`op`,`s`,`G`,`tn`] mp_tac) >>
   (impl_tac >- (rpt conj_tac >>
@@ -3304,7 +3305,7 @@ Theorem proxy_expr_sim_from_parts:
         ghost_kept_at lo cenv es sa G0 tn0 s0 G' tn')
       (\H res ee' gt r. expr_exit res r /\ halt_exit H cx ee' res r /\
          (ctx_has_dalloca ctx ==> !z. r = Halt z ==> allocas_below_fmp z))) ==>
-  expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
     cenv cx ty (Call ann (CreateTarget CreateMinimalProxy salted rof ks) args dflt) es
 Proof
   strip_tac >> drule proxy_pre_args >> strip_tac >> gvs[] >>
@@ -3994,7 +3995,7 @@ Proof
     (irule exprSimMemorySourceTheory.forced_expr_admissible_raw >>
      drule_then ACCEPT_TAC bodyCreateOperandReplayTheory.expr_body_pre_mods_gas_admissible) >>
   `cenv_module_pins_mods mods cenv` by fs[bodyInvSplitTheory.contract_inv_def] >>
-  `expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  `expr_vv_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
      cenv cx (expr_type e) e es` by
     (drule_all_then (fn th => rewrite_tac[GSYM th])
        bodySimFullMainWidenedFactsTheory.expr_vv_sim_full_mods_wide >>
@@ -4003,7 +4004,7 @@ Proof
      qpat_assum `!DF lo d PG src tops ctx shadow_ctx func shadow_func cenv env ty es. _ ==> _`
        (qspecl_then [`DF`,`lo`,`d`,`PG`,`cenv.ce_module`,`tops`,`ctx`,
          `shadow_ctx`,`func`,`shadow_func`,`cenv`,`env`,`expr_type e`,`es`] mp_tac) >> simp[]) >>
-  qpat_x_assum `expr_vv_sim_full _ _ _ _ _ _` mp_tac >>
+  qpat_x_assum `expr_vv_sim_full F _ _ _ _ _ _` mp_tac >>
   rewrite_tac[bodySimFullTheory.expr_vv_sim_full_def] >>
   disch_then (qspecl_then [`st0`,`sa`,`sb`,`sh`,`shb`,`vv`,`s0`,`G0`,`tn0`] mp_tac) >>
   (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >> strip_tac >>
@@ -8851,7 +8852,8 @@ Proof
   `stmt_state_rel H ctx func ce cx ee s` by metis_tac[] >>
   drule bodyFullHashKeccakFixedTheory.stmt_state_rel_allocas_below_fmp >> strip_tac >>
   drule_all (INST_TYPE [``:'b`` |-> ``:256``]
-    bodyFullAllocaFreshTheory.alloc_buffer_origin_ptr_path_exact) >>
+    (REWRITE_RULE []
+      (Q.INST [`retaint` |-> `F`] bodyFullAllocaFreshTheory.alloc_buffer_origin_ptr_path_exact))) >>
   disch_then (qspecl_then [`tn`,`explicit`,`PG`,`G`]
     (qx_choose_then `root` (qx_choose_then `w` (qx_choose_then `u`
       (qx_choose_then `Gu` (qx_choose_then `tu`
@@ -8949,7 +8951,7 @@ Resume create_mload_exit_edge[fallthrough]:
   `step_inst fuel ctx inst s = OK t` by metis_tac[] >>
   `ghost_step F fuel ctx PG G tn inst s =
      (step_prov PG G inst t, step_taint inst s t tn)` by
-    metis_tac[ghost_step_non_invoke] >>
+    metis_tac[SIMP_RULE (srw_ss()) [] (Q.INST [`retaint` |-> `F`] ghost_step_non_invoke)] >>
   `op_prov (step_prov PG G inst t) (Var x) = NONE` by
     (irule bodyPtrDefsTheory.step_prov_out_none >> simp[mk_inst_def,out_prov_def]) >>
   metis_tac[pairTheory.PAIR_EQ]
@@ -11262,7 +11264,7 @@ Resume blueprint_raw_args_cut_mods_kept[copy]:
     (irule exprSimMemorySourceTheory.forced_expr_admissible_raw >>
      drule_then ACCEPT_TAC linkedExprReadAdmissibleTheory.linked_expr_read_admissible) >>
   `cenv_module_pins_mods mods cenv` by fs[bodyInvSplitTheory.contract_inv_def] >>
-  `expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  `expr_vv_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
      cenv cx (expr_type e) e es` by
     (drule_all_then (fn th => rewrite_tac[GSYM th])
        bodySimFullMainWidenedFactsTheory.expr_vv_sim_full_mods_wide >>
@@ -11271,7 +11273,7 @@ Resume blueprint_raw_args_cut_mods_kept[copy]:
      qpat_assum `!DF lo d PG src tops ctx shadow_ctx func shadow_func cenv env ty es. _ ==> _`
        (qspecl_then [`DF`,`lo`,`d`,`PG`,`cenv.ce_module`,`tops`,`ctx`,
          `shadow_ctx`,`func`,`shadow_func`,`cenv`,`env`,`expr_type e`,`es`] mp_tac) >> simp[]) >>
-  qpat_x_assum `expr_vv_sim_full _ _ _ _ _ _` mp_tac >>
+  qpat_x_assum `expr_vv_sim_full F _ _ _ _ _ _` mp_tac >>
   rewrite_tac[bodySimFullTheory.expr_vv_sim_full_def] >>
   disch_then (qspecl_then [`st0`,`sa`,`sm`,`sh`,`shm`,`vv`,`s`,`G`,`tn`] mp_tac) >>
   (impl_tac >- (qpat_assum `expr_type e = _` (fn th => once_rewrite_tac[th]) >>
@@ -14206,7 +14208,8 @@ Proof
   qpat_assum `!H. valid_horizon _ _ H _ ==> _` (drule_then strip_assume_tac) >>
   drule bodyFullHashKeccakFixedTheory.stmt_state_rel_allocas_below_fmp >> strip_tac >>
   drule_all (INST_TYPE [``:'b`` |-> ``:256``]
-    bodyFullAllocaFreshTheory.alloc_buffer_origin_ptr_path_exact) >>
+    (REWRITE_RULE []
+      (Q.INST [`retaint` |-> `F`] bodyFullAllocaFreshTheory.alloc_buffer_origin_ptr_path_exact))) >>
   disch_then (qspecl_then [`tn`,`explicit`,`PG`,`G`]
     (qx_choosel_then [`root`,`w`,`u`,`Gu`,`tu`]
       (map_every assume_tac o CONJUNCTS))) >>
@@ -14573,7 +14576,8 @@ Proof
   qpat_assum `!H. valid_horizon _ _ H _ ==> _` (drule_then strip_assume_tac) >>
   drule bodyFullHashKeccakFixedTheory.stmt_state_rel_allocas_below_fmp >> strip_tac >>
   drule_all (INST_TYPE [``:'b`` |-> ``:256``]
-    bodyFullAllocaFreshTheory.alloc_buffer_origin_ptr_path_exact) >>
+    (REWRITE_RULE []
+      (Q.INST [`retaint` |-> `F`] bodyFullAllocaFreshTheory.alloc_buffer_origin_ptr_path_exact))) >>
   disch_then (qspecl_then [`tn`,`explicit`,`PG`,`G`]
     (qx_choosel_then [`root`,`w`,`u`,`Gu`,`tu`]
       (map_every assume_tac o CONJUNCTS))) >>
@@ -14965,7 +14969,8 @@ Proof
   qpat_assum `!H. valid_horizon _ _ H _ ==> _` (drule_then strip_assume_tac) >>
   drule bodyFullHashKeccakFixedTheory.stmt_state_rel_allocas_below_fmp >> strip_tac >>
   drule_all (INST_TYPE [``:'b`` |-> ``:256``]
-    bodyFullAllocaFreshTheory.alloc_buffer_origin_ptr_path_exact) >>
+    (REWRITE_RULE []
+      (Q.INST [`retaint` |-> `F`] bodyFullAllocaFreshTheory.alloc_buffer_origin_ptr_path_exact))) >>
   disch_then (qspecl_then [`tn`,`explicit`,`PG`,`G`]
     (qx_choosel_then [`root`,`w`,`u`,`Gu`,`tu`] (map_every assume_tac o CONJUNCTS))) >>
   qabbrev_tac `b = w2n (w:bytes32)` >>
@@ -16032,7 +16037,7 @@ Proof
     (irule exprSimMemorySourceTheory.forced_expr_admissible_raw >>
      drule_then ACCEPT_TAC linkedExprReadAdmissibleTheory.linked_expr_read_admissible) >>
   `cenv_module_pins_mods mods cenv` by fs[bodyInvSplitTheory.contract_inv_def] >>
-  `expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  `expr_vv_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
      cenv cx (expr_type code) code es` by
     (drule_all_then (fn th => rewrite_tac[GSYM th])
        bodySimFullMainWidenedFactsTheory.expr_vv_sim_full_mods_wide >>
@@ -16041,7 +16046,7 @@ Proof
      qpat_assum `!DF lo d PG src tops ctx shadow_ctx func shadow_func cenv env ty es. _ ==> _`
        (qspecl_then [`DF`,`lo`,`d`,`PG`,`cenv.ce_module`,`tops`,`ctx`,
          `shadow_ctx`,`func`,`shadow_func`,`cenv`,`env`,`expr_type code`,`es`] mp_tac) >> simp[]) >>
-  qpat_x_assum `expr_vv_sim_full _ _ _ _ _ _` mp_tac >>
+  qpat_x_assum `expr_vv_sim_full F _ _ _ _ _ _` mp_tac >>
   rewrite_tac[bodySimFullTheory.expr_vv_sim_full_def] >>
   disch_then (qspecl_then [`st0`,`sa`,`a`,`sh`,`sha`,`vv`,`s`,`G`,`tn`] mp_tac) >>
   (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >> strip_tac >>
