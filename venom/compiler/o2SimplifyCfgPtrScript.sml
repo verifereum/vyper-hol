@@ -12,7 +12,7 @@ Ancestors
   simplifyCfgGraphShape simplifyCfgRepairDataflow cfgTransformProps cfgWf
   o1LowerDloadClosure simplifyCfgOpaque pointerConfinedProps venomWfProps
   o2ReachablePtr allocaRemapSSA functionInlinerSiteShape venomExecSemantics
-  makeSsaOriginInsert
+  makeSsaOriginInsert simplifyCfgPhiLabels simplifyCfgPhiPreds
 
 Theorem o2_scfg_reachuses_inv[local]:
   o1_fn_shape_at ShapeO2 C f /\ simplify_cfg_fn_ok f ==>
@@ -593,10 +593,35 @@ Proof
   simp[Abbr `Q`]
 QED
 
+Triviality writer_repaired_collapse_shape:
+  ssa_form f /\ scfg_collapse_inv f /\ all_reachable f /\
+  (!i. MEM i (fn_insts f) /\ i.inst_opcode = PHI ==>
+       ALL_DISTINCT (MAP FST (phi_pairs i.inst_operands))) ==>
+  ^collapse_shape f
+Proof
+  BETA_TAC >> simp[scfg_collapse_inv_def, scfg_reachuses_inv_def] >>
+  strip_tac >> simp[] >>
+  irule reachable_defs_reach_uses_wf_ssa >> simp[] >>
+  rpt gen_tac >> strip_tac >>
+  `MEM inst (fn_insts f)` by metis_tac[mem_fn_insts_intro] >>
+  `inst_wf inst` by metis_tac[fn_inst_wf_fn_insts, EVERY_MEM] >>
+  `phi_well_formed inst.inst_operands` by gvs[inst_wf_def] >>
+  simp[] >> gen_tac >> eq_tac
+  >- (simp[fn_cfg_edge_def] >> strip_tac >>
+      rename1 `pb.bb_label = pred` >>
+      `fn_reachable f pb.bb_label /\ fn_reachable f bb.bb_label` by fs[all_reachable_def] >>
+      `?op. resolve_phi pred inst.inst_operands = SOME op` by
+        metis_tac[scfg_phi_safe_coverage] >>
+      `?u. op = Var u` by metis_tac[resolve_phi_well_formed] >>
+      metis_tac[resolve_phi_pair, pairTheory.FST]) >>
+  rw[pairTheory.EXISTS_PROD] >> metis_tac[scfg_phi_preds_edge]
+QED
+
 Triviality writer_test_round:
   ^writer_test test /\ wf_function f /\ fn_inst_wf f /\ first_block_no_preds f /\
   scfg_phi_safe f /\ scfg_jnz_condition_ok f /\ ssa_weak f /\
   g = FST (simplify_cfg_round_with_labels f) ==>
+  ^collapse_shape g /\
   ((?i. MEM i (fn_insts g) /\ test i) <=>
    (?i. MEM i (fn_insts (reachable_fn f)) /\ test i))
 Proof
@@ -605,12 +630,24 @@ Proof
     fs[wf_function_def, fn_has_entry_def, fn_entry_label_def, entry_block_def, NULL_EQ] >>
   rename1 `fn_entry_label f = SOME entry` >>
   qabbrev_tac `ready = fix_all_phis (remove_unreachable_blocks f)` >>
-  drule scfg_phi_safe_entry >> strip_tac >>
+  `scfg_reachuses_inv f /\ ssa_form f` by fs[scfg_reachuses_inv_def, ssa_weak_def] >>
   `^collapse_shape ready` by
-    (BETA_TAC >>
-     mp_tac (Q.INST [`ready` |-> `ready`, `fn` |-> `f`,
-                    `pruned` |-> `remove_unreachable_blocks f`] scfg_prune_repair_ssa) >>
-     simp[Abbr `ready`]) >>
+    (BETA_TAC >> irule (BETA_RULE writer_repaired_collapse_shape) >>
+     simp[Abbr `ready`, fix_all_phis_ssa, remove_unreachable_blocks_ssa,
+          repair_reachable_collapse_inv] >>
+     `!i. MEM i (fn_insts f) /\ i.inst_opcode = PHI ==>
+          ALL_DISTINCT (MAP FST (phi_pairs i.inst_operands))` by
+       (fs[ssa_weak_def, fn_insts_def, MEM_fn_insts_blocks_iff] >> metis_tac[]) >>
+     conj_tac
+     >- (mp_tac (Q.INST [`f` |-> `remove_unreachable_blocks f`]
+              (BETA_RULE simplifyCfgPhiLabelsTheory.fix_all_phis_phi_distinct)) >>
+         impl_tac
+         >- (conj_tac
+             >- metis_tac[fn_inst_wf_fn_insts, remove_unreachable_blocks_fn_inst_wf] >>
+             mp_tac (BETA_RULE remove_unreachable_blocks_phi_distinct) >> simp[]) >>
+         simp[]) >>
+     metis_tac[fix_all_phis_all_reachable, remove_unreachable_blocks_reachable,
+               remove_unreachable_blocks_wf]) >>
   RULE_ASSUM_TAC BETA_RULE >>
   Cases_on `collapse_dfs ready [] [] entry` >> PairCases_on `r` >>
   `^collapse_shape q` by
@@ -627,6 +664,10 @@ Proof
     (qpat_x_assum `g = _` SUBST1_TAC >>
      simp[simplify_cfg_round_with_labels_def, GSYM (Abbr `ready`)] >>
      Cases_on `r0 = []` >> simp[]) >>
+  conj_tac
+  >- (qpat_assum `g = fix_all_phis q` SUBST1_TAC >>
+      mp_tac (Q.INST [`fn` |-> `q`] simplify_cfg_round_entry_ssa_invariant_jnz) >>
+      simp[] >> fs[]) >>
   `(?i. MEM i (fn_insts g) /\ test i) <=> (?i. MEM i (fn_insts q) /\ test i)` by
     (qpat_assum `g = fix_all_phis q` (fn th => rewrite_tac[th]) >>
      irule (BETA_RULE fix_reachable_writer_test) >>
@@ -655,16 +696,13 @@ Proof
   Cases_on `simplify_cfg_round_with_labels f` >>
   rename1 `simplify_cfg_round_with_labels f = (g,lm)` >>
   `ssa_weak f` by metis_tac[wf_ssa_ssa_weak] >>
-  `^collapse_shape g` by
-    (BETA_TAC >>
-     mp_tac (Q.INST [`fn` |-> `f`, `out` |-> `g`] scfg_round_from_weak_ssa) >>
-     simp[] >> metis_tac[simplify_cfg_round_reachable, simplify_cfg_round_def, pairTheory.FST]) >>
-  RULE_ASSUM_TAC BETA_RULE >>
   `reachable_fn f = f` by metis_tac[mssa_reachable_fn_identity] >>
-  `(?i. MEM i (fn_insts g) /\ test i) <=> (?i. MEM i (fn_insts f) /\ test i)` by
+  `^collapse_shape g /\
+   ((?i. MEM i (fn_insts g) /\ test i) <=> (?i. MEM i (fn_insts f) /\ test i))` by
     (mp_tac (Q.INST [`g` |-> `g`] (BETA_RULE writer_test_round)) >>
      impl_tac >- (rpt conj_tac >> (first_assum ACCEPT_TAC ORELSE simp[])) >>
      simp[]) >>
+  RULE_ASSUM_TAC BETA_RULE >>
   simp[simplify_cfg_iter_with_labels_def] >>
   Cases_on `g.fn_blocks = f.fn_blocks` >> simp[] >>
   Cases_on `simplify_cfg_iter_with_labels n g` >> simp[] >>
@@ -684,7 +722,8 @@ Proof
     (Cases_on `f.fn_blocks` >> fs[wf_function_def, fn_has_entry_def]) >>
   Cases_on `simplify_cfg_round_with_labels f` >>
   rename1 `simplify_cfg_round_with_labels f = (g,lm)` >>
-  `(?i. MEM i (fn_insts g) /\ test i) <=> (?i. MEM i (fn_insts (reachable_fn f)) /\ test i)` by
+  `^collapse_shape g /\
+   ((?i. MEM i (fn_insts g) /\ test i) <=> (?i. MEM i (fn_insts (reachable_fn f)) /\ test i))` by
     (mp_tac (Q.INST [`g` |-> `g`] (BETA_RULE writer_test_round)) >>
      impl_tac >- (rpt conj_tac >> (first_assum ACCEPT_TAC ORELSE simp[])) >>
      simp[]) >>
@@ -693,10 +732,6 @@ Proof
   Cases_on `g.fn_blocks = f.fn_blocks`
   >- (fs[fn_insts_def] >> metis_tac[]) >>
   simp[] >> Cases_on `simplify_cfg_iter_with_labels n g` >> simp[] >>
-  `^collapse_shape g` by
-    (BETA_TAC >>
-     mp_tac (Q.INST [`fn` |-> `f`, `out` |-> `g`] scfg_round_from_weak_ssa) >>
-     simp[] >> metis_tac[simplify_cfg_round_reachable, simplify_cfg_round_def, pairTheory.FST]) >>
   RULE_ASSUM_TAC BETA_RULE >>
   qspecl_then [`n`, `g`] mp_tac (BETA_RULE writer_test_iter) >>
   impl_tac >- (rpt conj_tac >> (first_assum ACCEPT_TAC ORELSE simp[])) >>
