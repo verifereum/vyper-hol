@@ -13,7 +13,7 @@ Ancestors
   simplifyCfgCorrectness fmpRestoreCheck fmpRestoreEraseProps venomExecProofs
   unitShapeDefs stackPlanTypes runtimeSymSrcData deploySymSrcData
   linkedRuntimeLabelReadiness linkedDeployLabelReadiness runtimeLabelInvariant vyperCompiler
-  icfOutputsSingle
+  icfOutputsSingle paramLayout
 
 (* Statement review. The invariant is the only HOL definition here. *)
 val lowering_succeeds = ``\deploy mods exps rp runtime_bc unit.
@@ -186,8 +186,18 @@ val o2_walk_input_from_lowering = ``
     (!n. MEM n names <=> MEM n (ctx_fn_names walk.cu_context)) /\
     callee_first names walk.cu_context.ctx_functions``
 
-(* The remaining inliner inputs are carried separately from entry layout. *)
+val inline_entry_param_layout = ``\(unit : compilation_unit).
+  EVERY param_layout_ok (reachable_ctx unit.cu_context).ctx_functions /\
+  (!caller inst callee args.
+     MEM caller (reachable_ctx unit.cu_context).ctx_functions /\
+     MEM inst (fn_insts caller) /\
+     MEM callee (reachable_ctx unit.cu_context).ctx_functions /\
+     inst.inst_opcode = INVOKE /\ inst.inst_operands = Label callee.fn_name :: args ==>
+     LENGTH (rotate_invoke_ops inst.inst_operands) =
+       LENGTH (FILTER (\i. is_param_opcode i.inst_opcode) (fn_entry_insts callee)))``
+
 val inline_support = ``\(unit : compilation_unit).
+  ^inline_entry_param_layout unit /\
   EVERY (\label. ~isPREFIX "inl" label) (unit_label_namespace unit) /\
   EVERY (\fn. EVERY (\var. ~isPREFIX "inl" var) (cfgTransform$fn_all_vars fn))
     (reachable_ctx unit.cu_context).ctx_functions /\
@@ -211,17 +221,6 @@ val inline_support = ``\(unit : compilation_unit).
   (?rank : string -> num.
      !caller callee. fn_directly_calls (reachable_ctx unit.cu_context) caller callee ==>
                      rank callee < rank caller)``
-
-(* Open row for review. Both clauses depend on the current prefix form. *)
-val inline_entry_param_layout = ``\(unit : compilation_unit).
-  EVERY canonical_param_prefix (reachable_ctx unit.cu_context).ctx_functions /\
-  (!caller inst callee args.
-     MEM caller (reachable_ctx unit.cu_context).ctx_functions /\
-     MEM inst (fn_insts caller) /\
-     MEM callee (reachable_ctx unit.cu_context).ctx_functions /\
-     inst.inst_opcode = INVOKE /\ inst.inst_operands = Label callee.fn_name :: args ==>
-     LENGTH (rotate_invoke_ops inst.inst_operands) =
-       LENGTH (get_params (fn_entry_insts callee)))``
 
 val o2_lowered_inline_support = ``
   !deploy mods exps rp runtime_bc unit layouts addr art.
@@ -266,11 +265,9 @@ val o2_inline_input_shape = ``
     o1_ctx_shape_at ShapeO2 unit.cu_context /\
     EVERY (o1_fn_row 0) unit.cu_context.ctx_functions /\
     EVERY (\inst. inst.inst_opcode <> PHI)
-      (FLAT (MAP fn_insts unit.cu_context.ctx_functions)) /\
-    ^inline_entry_param_layout unit ==>
+      (FLAT (MAP fn_insts unit.cu_context.ctx_functions)) ==>
     inliner_shape_ok_at ShapeO2 unit.cu_context``
 
-(* The displayed index-3 bridge has the open inline_entry_param_layout row. *)
 val o2_pin_walk_rows = ``\k (u : compilation_unit).
   case k of
     0 => o1_source_unit_ok_at ShapeO2 u /\ unit_defs_reach_uses u /\
