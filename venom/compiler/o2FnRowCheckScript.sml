@@ -40,7 +40,7 @@ Definition o2_fn_row_def:
     (k = 2 \/ (10 <= k /\ k <= 17) \/ (39 <= k /\ k <= 58) ==>
        fn_pseudos_prefix fn) /\
     (* R11 no ALLOCA after ConcretizeMemLoc, up to SingleUseExpansion *)
-    (37 <= k /\ k <= 57 ==>
+    (37 <= k ==>
        EVERY (\inst. inst.inst_opcode <> ALLOCA) (fn_insts fn)) /\
     (* R12 canonical parameter prefix from FmpLowering to FmpPrune *)
     (38 <= k /\ k <= 55 ==> canonical_param_prefix fn) /\
