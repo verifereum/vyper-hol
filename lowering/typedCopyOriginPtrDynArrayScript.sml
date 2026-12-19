@@ -202,10 +202,11 @@ Proof
        arithmeticTheory.NOT_LESS]) >>
   qabbrev_tac `Gf = DRESTRICT (DRESTRICT G (COMPL {v1})) (COMPL {v2})` >>
   qabbrev_tac `tnf = tn with t_var := tn.t_var |+ (v1,{}) |+ (v2,{})` >>
-  `inst_seq_ptr F
+  `inst_seq_ptr retaint
       (<| d_stor := K (K {}); d_trans := K (K {}); d_imm := K {};
           d_ret := K {} |>) lo ctx func PG G tn [i1;i2;i3] s Gf tnf` by
-    (simp[inst_seq_ptr_def, Abbr `i1`, Abbr `i2`, Abbr `i3`,
+    (simp[inst_seq_ptr_def, mode_step_taint_non_alloca,
+      Abbr `i1`, Abbr `i2`, Abbr `i3`,
       venomExecSemanticsTheory.step_inst_base_opcode_eqs, venomInstTheory.mk_inst_def,
       venomExecSemanticsTheory.exec_pure1_def, venomExecSemanticsTheory.exec_pure2_def,
       venomStateTheory.eval_operand_def, emitHelperPropsTheory.lookup_var_update_var,
@@ -736,11 +737,12 @@ Proof
          venomStateTheory.eval_operand_def, venomInstTheory.mk_inst_def] >>
   `gas_origin_ptr_path retaint cx (s,G,tn) []
      (OK (u with vs_inst_idx := SUC s.vs_inst_idx),gf,tf)` by
-    (simp[NoAsms, Abbr `cx`, Abbr `gf`, Abbr `tf`, Abbr `inst`] >>
+    (simp[NoAsms, Abbr `cx`, Abbr `gf`, Abbr `tf`, Abbr `inst`,
+          venomInstTheory.mk_inst_def] >>
      irule (SRULE [venomInstTheory.mk_inst_def, mode_step_taint_non_alloca]
        (Q.INST [`opc` |-> `MLOAD`] typed_copy_emit_inst_origin_ptr_path_mem_safe)) >>
      simp[venomInstTheory.is_terminator_def] >>
-     gvs[]) >>
+     gvs[venomInstTheory.mk_inst_def]) >>
   qexistsl [`u with vs_inst_idx := SUC s.vs_inst_idx`, `gf`, `tf`] >>
   simp[Abbr `u`, venomStateTheory.update_var_def,
        venomStateTheory.eval_operand_def, venomStateTheory.lookup_var_def,
@@ -881,7 +883,7 @@ Proof
     tf.t_imm = tn.t_imm /\ tf.t_stor = tn.t_stor /\ tf.t_trans = tn.t_trans /\
     tf.t_mem = (tn.t_mem DIFF {i | w2n dw <= i /\ i < w2n dw+n}) UNION
       {w2n dw+i | i < n /\ w2n sw+i IN tn.t_mem}` by suspend "copy_ghost" >>
-  `inst_seq_ptr F
+  `inst_seq_ptr retaint
     (<|d_stor := K (K {}); d_trans := K (K {}); d_imm := K {}; d_ret := K {}|>)
     lo ctx func PG G tn [i1;i2] s g1 tf` by suspend "ptr" >>
   `!pre i post v. [i1;i2] = pre ++ i::post /\
@@ -930,14 +932,16 @@ Resume typed_copy_origin_ptr_dynarray_fast_data_path[copy_ghost]:
 QED
 
 Resume typed_copy_origin_ptr_dynarray_fast_data_path[ptr]:
-  simp[Once inst_seq_ptr_def] >>
+  `i1.inst_opcode <> ALLOCA /\ i2.inst_opcode <> ALLOCA` by
+    simp[Abbr `i1`, Abbr `i2`, venomInstTheory.mk_inst_def] >>
+  simp[Once inst_seq_ptr_def, mode_step_taint_non_alloca] >>
   conj_tac >- suspend "ptr_mul" >>
   `step_inst_base i2 (s1 with vs_inst_idx := SUC s.vs_inst_idx) =
     OK (u with vs_inst_idx := SUC s.vs_inst_idx)` by
     (simp[instIdxIndepTheory.step_inst_inst_idx_indep, Abbr `i2`,
       venomInstTheory.mk_inst_def, venomInstTheory.is_terminator_def] >>
      simp[instIdxIndepTheory.exec_result_map_def]) >>
-  simp[inst_seq_ptr_def, Abbr `tf`] >>
+  simp[inst_seq_ptr_def, mode_step_taint_non_alloca, Abbr `tf`] >>
   suspend "ptr_copy"
 QED
 Resume typed_copy_origin_ptr_dynarray_fast_data_path[mem]:
