@@ -101,6 +101,17 @@ Definition le_homogeneous_retained_occ_def:
     FLOOKUP (unwrap_load_lattice (df_at NONE (load_analyze ctx fn) bb.bb_label 0)) key = SOME vs)
 End
 
+Definition le_retained_key_occ_def:
+  (le_retained_key_occ ctx fn key accept (StepOcc bb n fuel u t) <=>
+    ?vs. vs <> [] /\ EVERY accept vs /\
+    FLOOKUP (unwrap_load_lattice (df_at NONE (load_analyze ctx fn) bb.bb_label n)) key = SOME vs /\
+    FLOOKUP (unwrap_load_lattice (df_at NONE (load_analyze ctx fn) bb.bb_label (SUC n))) key = SOME vs /\
+    (!op. ~le_transfer_generates ctx (EL n bb.bb_instructions) key op)) /\
+  (le_retained_key_occ ctx fn key accept (PhiOcc bb u t) <=>
+    ?vs. vs <> [] /\ EVERY accept vs /\
+    FLOOKUP (unwrap_load_lattice (df_at NONE (load_analyze ctx fn) bb.bb_label 0)) key = SOME vs)
+End
+
 Theorem le_analyze_list_step[local]:
   wf_function fn /\
   is_fixpoint (df_process_block Forward NONE load_join load_transfer
@@ -119,9 +130,9 @@ Proof
   gvs[] >> drule le_transfer_lookup_origin >> simp[]
 QED
 
-Theorem le_occ_prefix_homogeneous_suffix:
+Theorem le_occ_prefix_generation_suffix:
   !C fn s0 es i s. le_occ_prefix C fn s0 es i s ==>
-  !ctx graph key vs r.
+  !ctx key vs accept.
   wf_function fn /\ fn_inst_wf fn /\ le_configured_context ctx /\
   ctx.lctx_dfg = dfg_build_function fn /\
   fn_entry_label fn = SOME s0.vs_current_bb /\
@@ -131,14 +142,14 @@ Theorem le_occ_prefix_homogeneous_suffix:
     (load_analyze ctx fn) /\
   FLOOKUP (unwrap_load_lattice
     (df_at NONE (load_analyze ctx fn) s.vs_current_bb s.vs_inst_idx)) key = SOME vs /\
-  vs <> [] /\ EVERY (\op. normalize_operand graph [] op = r) vs ==>
+  vs <> [] /\ EVERY accept vs ==>
   ?pre bb n fuel u t suffix op.
     es = pre ++ StepOcc bb n fuel u t :: suffix /\
     le_transfer_generates ctx (EL n bb.bb_instructions) key op /\
-    normalize_operand graph [] op = r /\
+    accept op /\
     FLOOKUP (unwrap_load_lattice
       (df_at NONE (load_analyze ctx fn) bb.bb_label (SUC n))) key = SOME [op] /\
-    EVERY (le_homogeneous_retained_occ ctx fn graph key r) suffix
+    EVERY (le_retained_key_occ ctx fn key accept) suffix
 Proof
   ho_match_mp_tac le_occ_prefix_strongind >> rpt conj_tac
   >- suspend "start"
@@ -146,7 +157,7 @@ Proof
   >> suspend "block"
 QED
 
-Resume le_occ_prefix_homogeneous_suffix[start]:
+Resume le_occ_prefix_generation_suffix[start]:
   rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
   `p.vs_current_bb = s0.vs_current_bb` by
     metis_tac[eval_phis_preserves_current_bb] >>
@@ -161,7 +172,7 @@ Resume le_occ_prefix_homogeneous_suffix[start]:
     (irule le_analyze_entry_no_lookup >> simp[] >> metis_tac[]) >> gvs[]
 QED
 
-Resume le_occ_prefix_homogeneous_suffix[next]:
+Resume le_occ_prefix_generation_suffix[next]:
   rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
   `u.vs_current_bb = s.vs_current_bb` by metis_tac[step_preserves_control_flow] >>
   `bb.bb_label = s.vs_current_bb` by metis_tac[lookup_block_label] >>
@@ -178,14 +189,14 @@ Resume le_occ_prefix_homogeneous_suffix[next]:
   `FLOOKUP (unwrap_load_lattice
      (df_at NONE (load_analyze ctx fn) s.vs_current_bb s.vs_inst_idx)) key = SOME vs` by
     (drule_at (Pat `FLOOKUP _ _ = SOME _`) le_analyze_list_step >> simp[] >> metis_tac[]) >>
-  first_x_assum (qspecl_then [`ctx`, `graph`, `key`, `vs`, `r`] mp_tac) >>
+  first_x_assum (qspecl_then [`ctx`, `key`, `vs`, `accept`] mp_tac) >>
   impl_tac >- simp[] >> strip_tac >>
   qexistsl [`pre`, `bb'`, `n`, `fuel`, `u'`, `t`,
     `suffix ++ [StepOcc bb s.vs_inst_idx k s u]`, `op`] >>
-  simp[le_homogeneous_retained_occ_def, APPEND_ASSOC] >> metis_tac[]
+  simp[le_retained_key_occ_def, APPEND_ASSOC] >> metis_tac[]
 QED
 
-Resume le_occ_prefix_homogeneous_suffix[block]:
+Resume le_occ_prefix_generation_suffix[block]:
   rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
   `MEM s.vs_current_bb (cfg_analyze fn).cfg_dfs_pre` by
     metis_tac[le_occ_prefix_dfs] >>
@@ -223,7 +234,7 @@ Resume le_occ_prefix_homogeneous_suffix[block]:
      s.vs_current_bb (LENGTH bb.bb_instructions))) key = SOME zs` by
     simp[unwrap_load_lattice_def] >>
   `zs <> []` by metis_tac[le_analyze_point_lookup_nonempty] >>
-  `EVERY (\op. normalize_operand graph [] op = r) zs` by
+  `EVERY accept zs` by
     (gvs[EVERY_MEM] >> metis_tac[]) >>
   `SUC s.vs_inst_idx = LENGTH bb.bb_instructions` by
     (`bb_well_formed bb` by metis_tac[wf_function_bb_well_formed, lookup_block_MEM] >>
@@ -235,15 +246,49 @@ Resume le_occ_prefix_homogeneous_suffix[block]:
   `FLOOKUP (unwrap_load_lattice
      (df_at NONE (load_analyze ctx fn) s.vs_current_bb s.vs_inst_idx)) key = SOME zs` by
     (drule_at (Pat `FLOOKUP _ _ = SOME _`) le_analyze_list_step >> simp[] >> metis_tac[]) >>
-  first_x_assum (qspecl_then [`ctx`, `graph`, `key`, `zs`, `r`] mp_tac) >>
+  first_x_assum (qspecl_then [`ctx`, `key`, `zs`, `accept`] mp_tac) >>
   impl_tac >- simp[] >> strip_tac >>
   qexistsl [`pre`, `bb'`, `n`, `fuel`, `u'`, `t`,
     `suffix ++ [StepOcc bb s.vs_inst_idx k s u; PhiOcc next u p]`, `op`] >>
-  simp[le_homogeneous_retained_occ_def, APPEND_ASSOC] >>
+  simp[le_retained_key_occ_def, APPEND_ASSOC] >>
   conj_tac >- gvs[unwrap_load_lattice_def] >>
   metis_tac[lookup_block_label]
 QED
-Finalise le_occ_prefix_homogeneous_suffix
+Finalise le_occ_prefix_generation_suffix
+
+Triviality le_homogeneous_retained_key_occ:
+  le_homogeneous_retained_occ ctx fn graph key r e <=>
+  le_retained_key_occ ctx fn key (\op. normalize_operand graph [] op = r) e
+Proof
+  Cases_on `e` >> simp[le_homogeneous_retained_occ_def, le_retained_key_occ_def]
+QED
+
+Theorem le_occ_prefix_homogeneous_suffix:
+  !C fn s0 es i s. le_occ_prefix C fn s0 es i s ==>
+  !ctx graph key vs r.
+  wf_function fn /\ fn_inst_wf fn /\ le_configured_context ctx /\
+  ctx.lctx_dfg = dfg_build_function fn /\
+  fn_entry_label fn = SOME s0.vs_current_bb /\
+  is_fixpoint (df_process_block Forward NONE load_join load_transfer
+    load_edge_transfer ctx (OPTION_MAP (\l. (l,SOME FEMPTY)) (fn_entry_label fn))
+    (cfg_analyze fn) fn.fn_blocks) (cfg_analyze fn).cfg_dfs_pre
+    (load_analyze ctx fn) /\
+  FLOOKUP (unwrap_load_lattice
+    (df_at NONE (load_analyze ctx fn) s.vs_current_bb s.vs_inst_idx)) key = SOME vs /\
+  vs <> [] /\ EVERY (\op. normalize_operand graph [] op = r) vs ==>
+  ?pre bb n fuel u t suffix op.
+    es = pre ++ StepOcc bb n fuel u t :: suffix /\
+    le_transfer_generates ctx (EL n bb.bb_instructions) key op /\
+    normalize_operand graph [] op = r /\
+    FLOOKUP (unwrap_load_lattice
+      (df_at NONE (load_analyze ctx fn) bb.bb_label (SUC n))) key = SOME [op] /\
+    EVERY (le_homogeneous_retained_occ ctx fn graph key r) suffix
+Proof
+  rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
+  drule le_occ_prefix_generation_suffix >>
+  disch_then (qspecl_then [`ctx`, `key`, `vs`, `\op. normalize_operand graph [] op = r`] mp_tac) >>
+  simp[EVERY_MEM, le_homogeneous_retained_key_occ]
+QED
 
 Theorem le_homogeneous_step_presence:
   le_homogeneous_retained_occ ctx fn graph key r (StepOcc bb n fuel u t) ==>

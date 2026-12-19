@@ -64,6 +64,38 @@ Proof
   Cases_on `le_key_address space key s` >> simp[]
 QED
 
+Theorem le_occ_prefix_exit_singleton_lookup:
+  le_occ_prefix C fn s0 es i s /\
+  wf_function fn /\ fn_inst_wf fn /\ le_configured_context ctx /\
+  fn_entry_label fn = SOME s0.vs_current_bb /\
+  is_fixpoint (df_process_block Forward NONE load_join load_transfer
+    load_edge_transfer ctx (OPTION_MAP (\l. (l,SOME FEMPTY)) (fn_entry_label fn))
+    (cfg_analyze fn) fn.fn_blocks) (cfg_analyze fn).cfg_dfs_pre
+    (load_analyze ctx fn) /\
+  is_terminator i.inst_opcode /\
+  FLOOKUP (unwrap_load_lattice
+    (df_boundary NONE (load_analyze ctx fn) s.vs_current_bb)) key = SOME [op] ==>
+  FLOOKUP (unwrap_load_lattice
+    (df_at NONE (load_analyze ctx fn) s.vs_current_bb s.vs_inst_idx)) key = SOME [op]
+Proof
+  strip_tac >>
+  `active_inst fn i s` by metis_tac[le_occ_prefix_active] >>
+  drule_all le_active_terminator_end >> strip_tac >>
+  `MEM s.vs_current_bb (cfg_analyze fn).cfg_dfs_pre` by
+    metis_tac[le_occ_prefix_dfs] >>
+  `FLOOKUP (unwrap_load_lattice (df_at NONE (load_analyze ctx fn)
+    s.vs_current_bb (LENGTH bb.bb_instructions))) key = SOME [op]` by
+    (irule le_analyze_singleton_exit >> simp[] >> metis_tac[]) >>
+  `FLOOKUP (unwrap_load_lattice (df_at NONE (load_analyze ctx fn)
+    s.vs_current_bb s.vs_inst_idx)) key = SOME [op]` by
+    (`FLOOKUP (unwrap_load_lattice (df_at NONE (load_analyze ctx fn)
+        s.vs_current_bb s.vs_inst_idx)) key = SOME [op] \/
+      le_transfer_generates ctx (EL s.vs_inst_idx bb.bb_instructions) key op` by
+       (irule le_analyze_singleton_step >> simp[] >> metis_tac[]) >>
+     metis_tac[le_configured_terminator_no_generation]) >>
+  simp[]
+QED
+
 Theorem le_occ_prefix_exit_singleton_current:
   le_occ_prefix C fn s0 es i s /\
   wf_function fn /\ fn_inst_wf fn /\ le_reachable_ssa fn /\
@@ -83,20 +115,7 @@ Theorem le_occ_prefix_exit_singleton_current:
   le_key_read ctx.lctx_addr_space key u = eval_operand op u
 Proof
   strip_tac >>
-  `active_inst fn i s` by metis_tac[le_occ_prefix_active] >>
-  drule_all le_active_terminator_end >> strip_tac >>
-  `MEM s.vs_current_bb (cfg_analyze fn).cfg_dfs_pre` by
-    metis_tac[le_occ_prefix_dfs] >>
-  `FLOOKUP (unwrap_load_lattice (df_at NONE (load_analyze ctx fn)
-    s.vs_current_bb (LENGTH bb.bb_instructions))) key = SOME [op]` by
-    (irule le_analyze_singleton_exit >> simp[] >> metis_tac[]) >>
-  `FLOOKUP (unwrap_load_lattice (df_at NONE (load_analyze ctx fn)
-    s.vs_current_bb s.vs_inst_idx)) key = SOME [op]` by
-    (`FLOOKUP (unwrap_load_lattice (df_at NONE (load_analyze ctx fn)
-        s.vs_current_bb s.vs_inst_idx)) key = SOME [op] \/
-      le_transfer_generates ctx (EL s.vs_inst_idx bb.bb_instructions) key op` by
-       (irule le_analyze_singleton_step >> simp[] >> metis_tac[]) >>
-     metis_tac[le_configured_terminator_no_generation]) >>
+  drule_all le_occ_prefix_exit_singleton_lookup >> strip_tac >>
   `le_key_read ctx.lctx_addr_space key s = eval_operand op s` by
     (irule le_occ_prefix_singleton_current >> simp[] >>
      qexistsl [`C`, `es`, `fn`, `i`, `s0`] >> simp[] >> metis_tac[]) >>
