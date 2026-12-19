@@ -1,16 +1,7 @@
 Theory makeSsaCurrentPlacement
 Ancestors
+  makeSsaCurrentPlacementDefs
   makeSsaDefs makeSsaCurrentProps venomInst list alist
-
-Definition current_frontier_edge_def:
-  current_frontier_edge df d f <=>
-    ?fs. ALOOKUP df d = SOME fs /\ MEM f fs
-End
-
-Definition current_placement_live_def:
-  current_placement_live li v f <=>
-    ?vs. ALOOKUP li f = SOME vs /\ MEM v vs
-End
 
 Definition current_phi_prefix_def:
   current_phi_prefix pm vars old new <=>
@@ -242,15 +233,6 @@ Proof
   irule current_var_prefix_list_then >>
   goal_assum $ drule_at Any >> goal_assum $ drule_at Any >> simp[]
 QED
-
-Inductive current_pruned_reach:
-  (!d f. MEM d roots /\ current_frontier_edge df d f /\
-     current_placement_live li v f ==>
-     current_pruned_reach df li v roots f) /\
-  (!d f. current_pruned_reach df li v roots d /\
-     current_frontier_edge df d f /\ current_placement_live li v f ==>
-     current_pruned_reach df li v roots f)
-End
 
 Definition current_pruned_closed_def:
   current_pruned_closed df li v roots inserted <=>

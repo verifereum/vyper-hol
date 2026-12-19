@@ -1,5 +1,6 @@
 Theory o1ContractMakeSsaPtrPos
 Ancestors
+  makeSsaCurrentPlacementDefs
   makeSsaCurrentLockstep makeSsaDefs makeSsaCurrentProps
   makeSsaCurrentCfg makeSsaCurrentRevertForward o1FrameLockstep
   ptrDiscipline contextCodegenRel o1PassContract venomWf venomInst
@@ -10,7 +11,7 @@ Ancestors
 Theorem make_ssa_lockstep_revert:
   lockstep_sim L C C' fn fn' (make_ssa_pos fn fn') R /\
   R T (inst,s) sg (inst',s') /\
-  make_ssa_input_ok fn /\ fn_inst_wf fn /\ wf_function fn /\
+  make_ssa_precondition fn /\ fn_inst_wf fn /\ wf_function fn /\
   first_block_no_preds fn /\ first_block_no_phi fn /\
   ir_supply_covers_fn t fn /\ ir_supply_inst_ok t /\
   make_ssa_current_fn t fn = (fn',t') ==>

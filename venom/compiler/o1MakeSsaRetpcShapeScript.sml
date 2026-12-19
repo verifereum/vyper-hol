@@ -1,5 +1,6 @@
 Theory o1MakeSsaRetpcShape
 Ancestors
+  makeSsaCurrentPlacementDefs
   o1MakeSsaRetpcTransport o1MakeSsaRequiredUses o1ContractMakeSsaPtrOk
   unitShapeDefs o1PassContract venomWf venomInst makeSsaCurrentNonDegenerate
   cfgNormBase cfgWf list
@@ -57,7 +58,7 @@ Proof
 QED
 
 Theorem make_ssa_current_fn_retpc_shape_ok:
-  make_ssa_input_ok fn /\ fn_inst_wf fn /\ wf_function fn /\
+  make_ssa_precondition fn /\ fn_inst_wf fn /\ wf_function fn /\
   first_block_no_preds fn /\ first_block_no_phi fn /\ retpc_shape_ok fn /\
   ir_supply_covers_fn s fn /\ ir_supply_inst_ok s /\
   make_ssa_current_fn s fn = (g,s') ==> retpc_shape_ok g
@@ -71,7 +72,7 @@ Proof
   `!y. retpc_full_required g y ==> retpc_var g y` by
     (rpt strip_tac >> irule make_ssa_current_fn_retpc_full_required >> metis_tac[]) >>
   `reachable_fn g = g` by (irule mssa_reachable_output_identity >> metis_tac[]) >>
-  `all_reachable fn` by fs[make_ssa_input_ok_def] >>
+  `all_reachable fn` by fs[make_ssa_precondition_def] >>
   `!bb inst. MEM bb g.fn_blocks /\ MEM inst bb.bb_instructions /\
     fn_entry_label g = SOME bb.bb_label ==> inst.inst_opcode <> PHI` by
     (rpt gen_tac >> strip_tac >> irule mssa_entry_no_phi >> metis_tac[]) >>

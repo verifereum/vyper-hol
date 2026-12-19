@@ -1,5 +1,6 @@
 Theory makeSsaCurrentEdgeTransport
 Ancestors livenessTransferProofs
+  makeSsaCurrentPlacementDefs
   makeSsaCurrentDemand makeSsaCurrentAnalysis makeSsaCurrentDemandDominance
   venomExecProps cfgWf venomWf venomInst list
   makeSsaCurrentWfSsa makeSsaCurrentDemandedCut makeSsaCurrentPathBridge
