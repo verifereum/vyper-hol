@@ -2,7 +2,7 @@ Theory loweringInvokeOriginScratch
 Ancestors
   list rich_list compileUnit moduleLowering loweringShapeDefs
   venomInst venomExecSemantics callLayoutDefs functionInlinerContract
-  functionInlinerDefs vyperTypeContract loweringInvokeIndexScratch
+  functionInlinerDefs vyperTypeContract loweringInvokeIndexScratch loweringRunnerInsts o2WalkInputStatements venomWf
 
 val lowering_succeeds = ``\deploy mods exps rp runtime_bc unit.
   (if deploy then lower_vyper_deploy_unit_mods mods exps rp runtime_bc
@@ -61,4 +61,39 @@ Proof
   BETA_TAC >>
   simp_tac bool_ss [lowering_runtime_generator_invokes_internal,
     lowering_grouped_generator_invokes_internal, lowering_deploy_generator_invokes_internal]
+QED
+
+fun lift_generator_invokes run runner generator =
+  simp_tac bool_ss [Abbr `P`] >>
+  qpat_assum run (fn eq =>
+    match_mp_tac (BETA_RULE (MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO] runner) eq))) >>
+  MATCH_ACCEPT_TAC (BETA_RULE generator);
+
+Triviality lower_vyper_unit_invoke_prefix:
+  ^lowering_succeeds deploy mods exps rp runtime_bc unit ==>
+  EVERY (\fn. EVERY ^invoke_targets_internal (fn_insts fn)) unit.cu_context.ctx_functions
+Proof
+  BETA_TAC >> qabbrev_tac `P = ^invoke_targets_internal` >>
+  Cases_on `deploy` >> simp[]
+  >- (simp[lower_vyper_deploy_unit_mods_def] >> pairarg_tac >> simp[] >>
+      pairarg_tac >> simp[bool_case_eq] >> strip_tac >>
+      lift_generator_invokes `run_deploy_lowering _ _ _ _ _ _ _ _ _ _ _ _ _ _ = _`
+        run_deploy_lowering_every_inst lowering_deploy_generator_invokes_internal) >>
+  simp[lower_vyper_runtime_unit_mods_def] >> pairarg_tac >> simp[bool_case_eq] >>
+  strip_tac
+  >- lift_generator_invokes `run_grouped_lowering _ _ _ _ _ = _`
+       run_grouped_lowering_every_inst lowering_grouped_generator_invokes_internal >>
+  lift_generator_invokes `run_lowering _ _ _ _ _ _ _ _ _ _ = _`
+    run_lowering_every_inst lowering_runtime_generator_invokes_internal
+QED
+
+Theorem lower_vyper_unit_invoke_targets_internal:
+  ^lower_vyper_unit_invoke_targets_internal
+Proof
+  rpt gen_tac >> BETA_TAC >> strip_tac >>
+  drule (BETA_RULE lowered_unit_entry_and_call_targets) >> strip_tac >>
+  drule (BETA_RULE lower_vyper_unit_invoke_prefix) >>
+  qpat_x_assum `wf_invoke_targets _` (assume_tac o PURE_REWRITE_RULE [wf_invoke_targets_def]) >>
+  simp_tac bool_ss [EVERY_MEM] >>
+  rpt strip_tac >> res_tac >> gvs[] >> metis_tac[]
 QED
