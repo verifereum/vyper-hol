@@ -3,7 +3,7 @@ Ancestors
   loadElimKeyRead memAliasProps mem2varBlockSimHelpers deadStoreElimProofs
   venomMemDefs venomEffects words venomInstProps
   basePtrDefs memLocDefs venomState memoryCopyElisionSound loadElimDefs venomInst
-  venomExecSemantics venomExecProofs
+  venomExecSemantics venomExecProofs loadElimBPWriteHistory cfgDefs venomWf arithmetic
 
 Theorem le_memory_read_nonalias_store:
   wf_alias_sets aliases /\ ~ma_may_alias aliases readloc writeloc /\
@@ -252,4 +252,69 @@ Theorem le_data_read_phis:
 Proof
   strip_tac >> drule eval_phis_only_updates_vs_vars >>
   disch_then SUBST1_TAC >> simp[]
+QED
+
+Triviality le_fixed_segment_key_shape:
+  ssa_form fn /\ bp = bp_analyze (cfg_analyze fn) fn /\
+  ops.iao_size = SOME (Lit (n2w (addr_space_word_scale space))) /\
+  bp_segment_from_ops dfg bp ops = ml ==>
+  le_rooted_key space
+    (if use_loc then if ml_is_fixed ml then LK_Loc ml else LK_Op op else LK_Op op)
+Proof
+  strip_tac >> qpat_x_assum `bp = bp_analyze _ _` SUBST_ALL_TAC >>
+  reverse (Cases_on `use_loc`) >- simp[le_rooted_key_def] >>
+  reverse (Cases_on `ml_is_fixed ml`) >- simp[le_rooted_key_def] >>
+  `addr_space_word_scale space < dimword (:256)` by
+    (Cases_on `space` >> simp[addr_space_word_scale_def, dimword_def]) >>
+  Cases_on `ops.iao_ofst` >>
+  gvs[bp_segment_from_ops_def, ml_is_fixed_def, ml_undefined_def,
+      le_rooted_key_def, w2n_lt, LESS_MOD] >>
+  rename1 `ops.iao_ofst = Var v` >>
+  Cases_on `bp_ptr_from_op (bp_analyze (cfg_analyze fn) fn) (Var v)` >>
+  Cases_on `bp_may_include_untracked_root dfg (bp_analyze (cfg_analyze fn) fn) [] v` >>
+  gvs[] >> rename1 `bp_ptr_from_op (bp_analyze (cfg_analyze fn) fn) (Var v) = SOME p` >>
+  Cases_on `p` >> gvs[] >>
+  rename1 `IS_SOME offset` >> Cases_on `offset` >> gvs[] >>
+  rename1 `bp_ptr_from_op (bp_analyze (cfg_analyze fn) fn) (Var v) =
+    SOME (Ptr alloc (SOME off))` >>
+  `MEM (Ptr alloc (SOME off)) (bp_get_ptrs (bp_analyze (cfg_analyze fn) fn) v)` by
+    (qpat_x_assum `bp_ptr_from_op _ _ = _` mp_tac >>
+     simp[bp_ptr_from_op_def, AllCaseEqs()]) >>
+  metis_tac[le_bp_fixed_offset_in_word]
+QED
+
+Theorem le_configured_read_rooted_key:
+  ssa_form fn /\ bp = bp_analyze (cfg_analyze fn) fn /\
+  MEM (inst.inst_opcode,space)
+    [(MLOAD,AddrSp_Memory); (SLOAD,AddrSp_Storage);
+     (TLOAD,AddrSp_Transient); (CALLDATALOAD,AddrSp_Calldata)] /\
+  inst.inst_operands = [addr] ==>
+  le_rooted_key space (load_get_read_key dfg bp space norm inst)
+Proof
+  strip_tac >> drule_all le_configured_read_location >> strip_tac >>
+  simp[load_get_read_key_def] >>
+  irule le_fixed_segment_key_shape >> simp[] >>
+  qexistsl_tac [`dfg`, `fn`] >>
+  qexists_tac `<|iao_ofst := addr;
+    iao_size := SOME (Lit (n2w (addr_space_word_scale space)));
+    iao_max_size := SOME (Lit (n2w (addr_space_word_scale space)))|>` >>
+  gvs[]
+QED
+
+Theorem le_configured_write_rooted_key:
+  ssa_form fn /\ bp = bp_analyze (cfg_analyze fn) fn /\
+  MEM (inst.inst_opcode,space)
+    [(MSTORE,AddrSp_Memory); (SSTORE,AddrSp_Storage);
+     (TSTORE,AddrSp_Transient)] /\
+  inst.inst_operands = [addr;value] ==>
+  le_rooted_key space (load_get_write_key dfg bp space norm inst)
+Proof
+  strip_tac >> drule_all le_configured_write_location >> strip_tac >>
+  simp[load_get_write_key_def] >>
+  irule le_fixed_segment_key_shape >> simp[] >>
+  qexistsl_tac [`dfg`, `fn`] >>
+  qexists_tac `<|iao_ofst := addr;
+    iao_size := SOME (Lit (n2w (addr_space_word_scale space)));
+    iao_max_size := SOME (Lit (n2w (addr_space_word_scale space)))|>` >>
+  gvs[]
 QED
