@@ -6789,6 +6789,7 @@ Theorem focus_static_replay_invariants[local]:
   o1_ctx_shape C7 /\ EVERY wf_ssa C7.ctx_functions /\ o1_ctx_shape C8 /\
   ctx_labels_bound C7 vs0.vs_labels /\ o1_initial_state_ok vs0 /\
   vs0.vs_fmp = vs0.vs_initial_fmp /\ code_layout_valid vs0 /\
+  vs0.vs_call_ctx.cc_static /\
   (!fn inst t. raw_reachable vs0 C8 fn inst t /\ ~in_static_abort_prefix fn t ==>
     ?p d. ev_reachable orc vs0 C8 p d fn inst
       (t with vs_gas_readings := vs0.vs_gas_readings)) /\
@@ -6821,10 +6822,13 @@ Proof
         o cj 2 o BETA_RULE o REWRITE_RULE [mem_inv_raw_reachable])) >>
   `!p d fn inst t. ev_reachable orc vs0 C8 p d fn inst t ==>
       in_static_abort_prefix fn t \/ lowered_mem_fact eom C8 fn inst t` by
-    (mp_tac (Q.INST [`C` |-> `C7`, `C'` |-> `C8`, `s` |-> `vs0`]
-       dftWaveStaticMemoryInvTheory.dft_ev_lowered_inv_wave_static_abort) >>
-     impl_tac >- (rpt (conj_tac >- first_assum ACCEPT_TAC) >> metis_tac[]) >>
-     DISCH_THEN ACCEPT_TAC) >>
+    (rpt gen_tac >> disch_tac >>
+     Cases_on `lowered_mem_fact eom C8 fn inst t`
+     >- (disj2_tac >> first_assum ACCEPT_TAC) >>
+     disj1_tac >>
+     drule_all_then (ACCEPT_TAC o CONJUNCT1)
+       (Q.INST [`C` |-> `C7`, `C'` |-> `C8`, `s` |-> `vs0`]
+         dftWaveStaticMemoryInvTheory.dft_static_lowered_mem_violation_source_write)) >>
   conj_tac >- suspend "offset" >>
   conj_tac >- suspend "max_live_eom" >>
   `mem_inv (\ctx fn i s. in_static_abort_prefix fn s \/
