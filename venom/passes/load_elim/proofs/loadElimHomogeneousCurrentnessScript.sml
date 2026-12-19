@@ -50,11 +50,11 @@ Proof
   Cases_on `gen` >> fs[eval_operand_def, lookup_var_def]
 QED
 
-Theorem le_lattice_witness_value:
-  le_occ_prefix C fn s0 h i s /\ le_configured_context ctx /\
-  le_lattice_witness ctx sites dfg_empty key op op a h s g mid ==>
-  ?w. le_key_read_at (sites h s) ctx.lctx_addr_space key s = SOME w /\
-      eval_operand op s = SOME w
+Theorem le_lattice_witness_value_at_cut:
+  le_occ_prefix C fn s0 (h ++ ext) i s /\ obs = le_occ_after (LAST h) /\
+  le_configured_context ctx /\ le_lattice_witness ctx sites dfg_empty key op op a h obs g mid ==>
+  ?w. le_key_read_at (sites h obs) ctx.lctx_addr_space key obs = SOME w /\
+      eval_operand op obs = SOME w
 Proof
   strip_tac >> fs[le_lattice_witness_def] >>
   qpat_x_assum `g = _` SUBST_ALL_TAC >>
@@ -65,29 +65,49 @@ Proof
   `?w. le_read_address ctx.lctx_addr_space a v = SOME w /\
       eval_operand op v = SOME w` by metis_tac[le_generator_value_at_address] >>
   `h = (pre ++ [g]) ++ mid` by simp[APPEND_ASSOC] >>
-  `le_read_address ctx.lctx_addr_space a s =
+  `le_read_address ctx.lctx_addr_space a obs =
       le_read_address ctx.lctx_addr_space a (le_occ_after g)` by
-    (mp_tac (Q.INST [`pre` |-> `pre ++ [g]`, `rest` |-> `mid`, `ext` |-> `[]`,
+    (mp_tac (Q.INST [`pre` |-> `pre ++ [g]`, `rest` |-> `mid`, `ext` |-> `ext`,
        `space` |-> `ctx.lctx_addr_space`, `a` |-> `a`]
        le_occ_keeps_read) >>
-     `h <> []` by simp[] >>
-     `s = le_occ_after (LAST h)` by metis_tac[le_occ_chain_end, le_occ_prefix_chain] >>
      simp[GSYM (ASSUME ``h = (pre ++ [g]) ++ mid``), LAST_APPEND_CONS] >>
      metis_tac[]) >>
-  `le_occ_prefix C fn s0 (pre ++ g::mid) i s` by
-    (qpat_assum `h = (pre ++ [g]) ++ mid`
-       (assume_tac o PURE_REWRITE_RULE[GSYM APPEND_ASSOC, APPEND]) >>
-     metis_tac[]) >>
+  `le_occ_chain s0 h obs` by
+    (`h <> []` by simp[] >>
+     drule le_occ_prefix_chain >> PURE_ONCE_REWRITE_TAC[le_occ_chain_append] >> strip_tac >>
+     metis_tac[le_occ_chain_end]) >>
+  `le_occ_chain (le_occ_after g) mid obs /\ EVERY (le_occ_valid C fn) mid` by
+    (conj_tac
+     >- (qpat_x_assum `le_occ_chain s0 h obs` mp_tac >>
+         qpat_assum `h = (pre ++ [g]) ++ mid`
+           (fn th => PURE_REWRITE_TAC[th, GSYM APPEND_ASSOC, APPEND]) >>
+         PURE_ONCE_REWRITE_TAC[le_occ_chain_append] >>
+         PURE_REWRITE_TAC[le_occ_chain_def] >> metis_tac[]) >>
+     drule le_occ_prefix_valid >> simp[]) >>
   `le_occ_post g = v` by simp[Abbr `g`, le_occ_post_def] >>
-  `eval_operand op s = eval_operand op v` by
+  `eval_operand op obs = eval_operand op v` by
     (namedCases_on `op` ["lit", "x", "label"]
      >- rewrite_tac[eval_operand_def]
      >- (pure_rewrite_tac[eval_operand_def] >>
          `EVERY (\q. x NOTIN le_occ_writes q) mid` by fs[EVERY_MEM] >>
-         metis_tac[le_occ_prefix_suffix_lookup]) >>
-     metis_tac[le_occ_prefix_suffix_label]) >>
+         metis_tac[le_occ_chain_lookup, le_occ_after_lookup]) >>
+     drule_all le_occ_chain_labels >>
+     fs[Abbr `g`, le_occ_after_def, eval_operand_def, COND_RAND]) >>
   qexists_tac `w` >>
   gvs[le_key_read_at_def, le_read_address_occ_after]
+QED
+
+Theorem le_lattice_witness_value:
+  le_occ_prefix C fn s0 h i s /\ le_configured_context ctx /\
+  le_lattice_witness ctx sites dfg_empty key op op a h s g mid ==>
+  ?w. le_key_read_at (sites h s) ctx.lctx_addr_space key s = SOME w /\
+      eval_operand op s = SOME w
+Proof
+  strip_tac >>
+  `h <> []` by fs[le_lattice_witness_def] >>
+  `s = le_occ_after (LAST h)` by metis_tac[le_occ_chain_end, le_occ_prefix_chain] >>
+  mp_tac (Q.INST [`ext` |-> `[]`, `obs` |-> `s`] le_lattice_witness_value_at_cut) >>
+  simp[] >> metis_tac[]
 QED
 
 Definition le_homogeneous_retained_occ_def:
