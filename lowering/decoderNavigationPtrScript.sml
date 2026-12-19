@@ -529,7 +529,7 @@ Theorem calldata_load_frag_ptr_origin_core_joint_exact:
     eval_operand src s = SOME a /\ op_taint tn src = {} ==>
     ?HG u.
       (!D lower ctx' func. allocas_from lower s /\ ~ctx_has_dalloca ctx' ==>
-        !k. inst_seq_ptr D lower ctx' func PG G tn [mk_inst id CALLDATALOAD [src] [out]]
+        !k. inst_seq_ptr F D lower ctx' func PG G tn [mk_inst id CALLDATALOAD [src] [out]]
           (s with vs_inst_idx := k) HG u) /\
       frag_exec_ptr H cx ctx PG sa sb
         (\g z v. g = G /\ z = tn /\ v = s)
@@ -657,7 +657,7 @@ Theorem calldata_load_frag_ptr_origin_core_joint:
     eval_operand src s = SOME a /\ op_taint tn src = {} ==>
     ?HG u.
       (!D lower ctx' func. allocas_from lower s /\ ~ctx_has_dalloca ctx' ==>
-        !k. inst_seq_ptr D lower ctx' func PG G tn [mk_inst id CALLDATALOAD [src] [out]]
+        !k. inst_seq_ptr F D lower ctx' func PG G tn [mk_inst id CALLDATALOAD [src] [out]]
           (s with vs_inst_idx := k) HG u) /\
       frag_exec_ptr H cx ctx PG sa sb
         (\g z v. g = G /\ z = tn /\ v = s)
@@ -951,7 +951,7 @@ Theorem emit_calldata_load_endpoint_ptr_origin_core_joint_frame:
     run_inst_seq (emitted_insts sa sb) s = OK t ==>
     ?HG u.
       (!D lower ctx' func. allocas_from lower s /\ ~ctx_has_dalloca ctx' ==>
-        !k. inst_seq_ptr D lower ctx' func PG G tn (emitted_insts sa sb)
+        !k. inst_seq_ptr F D lower ctx' func PG G tn (emitted_insts sa sb)
           (s with vs_inst_idx := k) HG u) /\
       (?vars. t = s with vs_vars := vars) /\
       op_taint u out = {} /\ op_prov HG out = NONE /\
@@ -1000,7 +1000,7 @@ Theorem emit_calldata_load_endpoint_ptr_origin_core_joint:
     run_inst_seq (emitted_insts sa sb) s = OK t ==>
     ?HG u.
       (!D lower ctx' func. allocas_from lower s /\ ~ctx_has_dalloca ctx' ==>
-        !k. inst_seq_ptr D lower ctx' func PG G tn (emitted_insts sa sb)
+        !k. inst_seq_ptr F D lower ctx' func PG G tn (emitted_insts sa sb)
           (s with vs_inst_idx := k) HG u) /\
       (?vars. t = s with vs_vars := vars) /\
       op_taint u out = {} /\ op_prov HG out = NONE /\

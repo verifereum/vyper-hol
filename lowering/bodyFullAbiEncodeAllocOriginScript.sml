@@ -134,7 +134,7 @@ Proof
      fs[stmt_state_rel_def, fmp_room_def, allocas_below_fmp_def,
         venomMemDefsTheory.alloca_inv_def, venomMemDefsTheory.alloca_next_valid_def] >>
      rpt strip_tac >> res_tac >> decide_tac) >>
-  `!D. inst_seq_ptr D lo ctx func PG G tn [ins] s
+  `!D. inst_seq_ptr F D lo ctx func PG G tn [ins] s
          (step_prov PG G ins t) (step_taint ins s t tn)` by
     (gen_tac >> simp[inst_seq_ptr_def] >>
      irule ptr_inst_ok_lower_bound_transport >> simp[] >>

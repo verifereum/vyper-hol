@@ -14,7 +14,7 @@ Theorem emit_count_comparison_endpoint_ptr_origin_core_joint:
   run_inst_seq (emitted_insts sa sb) s = OK t ==>
   ?HG u.
     (!D lower ctx' func. allocas_from lower s /\ ~ctx_has_dalloca ctx' ==>
-      !k. inst_seq_ptr D lower ctx' func PG G tn (emitted_insts sa sb)
+      !k. inst_seq_ptr F D lower ctx' func PG G tn (emitted_insts sa sb)
         (s with vs_inst_idx := k) HG u) /\
     (!D lower explicit ctx' func.
       fn_has_code sa sb func /\ allocas_from lower s /\ (ctx_has_dalloca ctx' ==> allocas_below_fmp s) /\
@@ -91,7 +91,7 @@ Proof
      simp[Abbr `HG`, Abbr `u`, Abbr `inst`, Abbr `out`, mk_inst_def,
        is_terminator_def, update_var_def]) >>
   `!D lower ctx' func. allocas_from lower s /\ ~ctx_has_dalloca ctx' ==>
-    !k. inst_seq_ptr D lower ctx' func PG G tn (emitted_insts sa sb)
+    !k. inst_seq_ptr F D lower ctx' func PG G tn (emitted_insts sa sb)
       (s with vs_inst_idx := k) HG u` by
     (rpt gen_tac >> strip_tac >> gen_tac >>
      `step_inst_base inst (s with vs_inst_idx := k) = OK (t with vs_inst_idx := k)` by
@@ -182,7 +182,7 @@ Theorem emit_count_comparison_endpoint_joint_core:
   run_inst_seq (emitted_insts sa sb) s = OK t ==>
   ?HG u.
     (!D lower ctx' func. allocas_from lower s /\ ~ctx_has_dalloca ctx' ==>
-      !k. inst_seq_ptr D lower ctx' func PG G tn (emitted_insts sa sb)
+      !k. inst_seq_ptr F D lower ctx' func PG G tn (emitted_insts sa sb)
         (s with vs_inst_idx := k) HG u) /\
     (!D lower explicit ctx' func.
       ~s.vs_halted /\ fn_has_code sa sb func /\ allocas_from lower s /\

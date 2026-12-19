@@ -437,7 +437,7 @@ Theorem toplevel_copy_source_seq_ptr:
   u1 = u with vs_inst_idx := SUC s.vs_inst_idx /\
   step_inst_base j u1 = OK t /\
   Gf = step_prov PG G1 j t /\ tnf = step_taint j u1 t tn1 ==>
-  inst_seq_ptr D 0 ctx fn PG G tn [i;j] s Gf tnf
+  inst_seq_ptr F D 0 ctx fn PG G tn [i;j] s Gf tnf
 Proof
   strip_tac >>
   `ptr_inst_ok D 0 0 ctx fn G tn i s` by
@@ -559,7 +559,7 @@ Theorem toplevel_copy_destination_seq_ptr:
   v1 = v with vs_inst_idx := SUC u1.vs_inst_idx /\
   step_inst_base z v1 = OK t /\
   Gf = step_prov PG G2 z t /\ tnf = step_taint z v1 t tn2 ==>
-  inst_seq_ptr D 0 ctx fn PG G tn [i;j;z] s Gf tnf
+  inst_seq_ptr F D 0 ctx fn PG G tn [i;j;z] s Gf tnf
 Proof
   strip_tac >>
   `ptr_inst_ok D 0 0 ctx fn G tn i s` by
@@ -622,7 +622,7 @@ Theorem toplevel_copy_increment_seq_ptr:
   u1 = u with vs_inst_idx := SUC s.vs_inst_idx /\
   step_inst_base j u1 = OK t /\
   Gf = step_prov PG G1 j t /\ tnf = step_taint j u1 t tn1 ==>
-  inst_seq_ptr D 0 ctx fn PG G tn [i;j] s Gf tnf
+  inst_seq_ptr F D 0 ctx fn PG G tn [i;j] s Gf tnf
 Proof
   strip_tac >>
   `ptr_inst_ok D 0 0 ctx fn G tn i s` by
@@ -662,7 +662,7 @@ Theorem toplevel_copy_source_counted_ptr:
     (OK (r with vs_inst_idx := s.vs_inst_idx + 2))
 Proof
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
-  `inst_seq_ptr D 0 ctx fn PG G tn [i;j] s Gf tnf` by
+  `inst_seq_ptr F D 0 ctx fn PG G tn [i;j] s Gf tnf` by
     (irule toplevel_copy_source_seq_ptr >> metis_tac[]) >>
   `EVERY (\k. k.inst_opcode <> INVOKE /\ ~is_terminator k.inst_opcode)
      [i;j] /\ LENGTH (FILTER (\k. k.inst_opcode = GAS) [i;j]) = 0` by
@@ -687,7 +687,7 @@ Theorem toplevel_copy_body_safe:
     mk_inst (id+5) ADD [Var cv;Lit 1w] [nv];
     mk_inst (id+6) ASSIGN [Var nv] [cv]] /\
   run_inst_seq code s = OK r ==>
-  ?Gf tnf. inst_seq_ptr D 0 ctx fn PG G tn code s Gf tnf
+  ?Gf tnf. inst_seq_ptr F D 0 ctx fn PG G tn code s Gf tnf
 Proof
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
   drule toplevel_copy_inv_source >> strip_tac >>
@@ -1146,7 +1146,7 @@ QED
 Theorem toplevel_copy_seq_register_frame:
   !code G tn s Gf tnf.
     EVERY (\i. ~MEM x i.inst_outputs) code /\
-    inst_seq_ptr D 0 ctx fn PG G tn code s Gf tnf ==>
+    inst_seq_ptr F D 0 ctx fn PG G tn code s Gf tnf ==>
     FLOOKUP Gf x = FLOOKUP G x /\
     op_taint tnf (Var x) = op_taint tn (Var x)
 Proof
@@ -1165,7 +1165,7 @@ Theorem toplevel_copy_body_register_frame:
     mk_inst (id+4) MSTORE [Var dv;Var vv] [];
     mk_inst (id+5) ADD [Var cv;Lit 1w] [nv];
     mk_inst (id+6) ASSIGN [Var nv] [cv]] /\
-  inst_seq_ptr D 0 ctx fn PG G tn code s Gf tnf ==>
+  inst_seq_ptr F D 0 ctx fn PG G tn code s Gf tnf ==>
   !x. ~MEM x [cv;sv;vv;mv;dv;nv] ==>
     FLOOKUP Gf x = FLOOKUP G x /\
     op_taint tnf (Var x) = op_taint tn (Var x)
@@ -1185,7 +1185,7 @@ Theorem toplevel_copy_body_source_clean:
     mk_inst (id+6) ASSIGN [Var nv] [cv]] /\
   (!x. src = Var x ==> ~MEM x [cv;sv;vv;mv;dv;nv]) /\
   op_taint tn src = {} /\
-  inst_seq_ptr D 0 ctx fn PG G tn code s Gf tnf ==>
+  inst_seq_ptr F D 0 ctx fn PG G tn code s Gf tnf ==>
   op_taint tnf src = {}
 Proof
   strip_tac >> drule toplevel_copy_body_register_frame >>
@@ -1208,7 +1208,7 @@ Theorem toplevel_copy_body_destination_covers:
     mk_inst (id+5) ADD [Var cv;Lit 1w] [nv];
     mk_inst (id+6) ASSIGN [Var nv] [cv]] /\
   run_inst_seq code s = OK r /\
-  inst_seq_ptr D 0 ctx fn PG G tn code s Gf tnf ==>
+  inst_seq_ptr F D 0 ctx fn PG G tn code s Gf tnf ==>
   ptr_covers Gf tnf dst r (32*n)
 Proof
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
@@ -1221,7 +1221,7 @@ QED
 Theorem toplevel_copy_seq_storage_frame:
   !code G tn s Gf tnf.
     EVERY (\i. MEM i.inst_opcode [ADD;MUL;ASSIGN;SLOAD;TLOAD;MSTORE]) code /\
-    inst_seq_ptr D 0 ctx fn PG G tn code s Gf tnf ==>
+    inst_seq_ptr F D 0 ctx fn PG G tn code s Gf tnf ==>
     tnf.t_stor = tn.t_stor /\ tnf.t_trans = tn.t_trans /\ tnf.t_imm = tn.t_imm
 Proof
   Induct_on `code` >> simp[inst_seq_ptr_def] >>
@@ -1241,7 +1241,7 @@ Theorem toplevel_copy_body_storage_frame:
     mk_inst (id+4) MSTORE [Var dv;Var vv] [];
     mk_inst (id+5) ADD [Var cv;Lit 1w] [nv];
     mk_inst (id+6) ASSIGN [Var nv] [cv]] /\
-  inst_seq_ptr D 0 ctx fn PG G tn code s Gf tnf ==>
+  inst_seq_ptr F D 0 ctx fn PG G tn code s Gf tnf ==>
   tnf.t_stor = tn.t_stor /\ tnf.t_trans = tn.t_trans /\ tnf.t_imm = tn.t_imm
 Proof
   strip_tac >>
@@ -1254,7 +1254,7 @@ Theorem toplevel_copy_counter_suffix_ghost:
   FLOOKUP G cv = NONE /\ op_taint tn (Var cv) = {} /\ cv <> nv /\
   run_inst_seq [mk_inst id ADD [Var cv;Lit 1w] [nv];
     mk_inst (id+1) ASSIGN [Var nv] [cv]] s = OK r /\
-  inst_seq_ptr D 0 ctx fn PG G tn
+  inst_seq_ptr F D 0 ctx fn PG G tn
     [mk_inst id ADD [Var cv;Lit 1w] [nv];
      mk_inst (id+1) ASSIGN [Var nv] [cv]] s Gf tnf ==>
   FLOOKUP Gf cv = NONE /\ op_taint tnf (Var cv) = {}
@@ -1277,7 +1277,7 @@ Proof
   `step_inst_base j u1 = OK (update_var cv (w+1w) u1)` by
     simp[Abbr `j`, Abbr `u1`, Abbr `u`, step_inst_base_opcode_eqs, exec_read1_def,
          mk_inst_def, eval_operand_def, lookup_var_def, update_var_def, FLOOKUP_UPDATE] >>
-  qpat_x_assum `inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _` mp_tac >>
+  qpat_x_assum `inst_seq_ptr F _ _ _ _ _ _ _ _ _ _ _` mp_tac >>
   simp[inst_seq_ptr_def] >> strip_tac >>
   gvs[] >> simp[Abbr `i`, Abbr `j`] >>
   irule toplevel_counter_assign_ghost >>
@@ -1288,9 +1288,9 @@ Theorem toplevel_copy_seq_split:
   !pre s t G tn Gf tnf.
     EVERY (\i. ~is_terminator i.inst_opcode) pre /\
     run_inst_seq pre s = OK t /\
-    inst_seq_ptr D 0 ctx fn PG G tn (pre ++ post) s Gf tnf ==>
-    ?Gm tnm. inst_seq_ptr D 0 ctx fn PG G tn pre s Gm tnm /\
-      inst_seq_ptr D 0 ctx fn PG Gm tnm post
+    inst_seq_ptr F D 0 ctx fn PG G tn (pre ++ post) s Gf tnf ==>
+    ?Gm tnm. inst_seq_ptr F D 0 ctx fn PG G tn pre s Gm tnm /\
+      inst_seq_ptr F D 0 ctx fn PG Gm tnm post
         (t with vs_inst_idx := s.vs_inst_idx + LENGTH pre) Gf tnf
 Proof
   Induct_on `pre`
@@ -1336,7 +1336,7 @@ Theorem toplevel_copy_body_counter_ghost:
     mk_inst (id+5) ADD [Var cv;Lit 1w] [nv];
     mk_inst (id+6) ASSIGN [Var nv] [cv]] /\
   run_inst_seq code s = OK r /\
-  inst_seq_ptr D 0 ctx fn PG G tn code s Gf tnf ==>
+  inst_seq_ptr F D 0 ctx fn PG G tn code s Gf tnf ==>
   FLOOKUP Gf cv = NONE /\ op_taint tnf (Var cv) = {}
 Proof
   strip_tac >>
@@ -1349,8 +1349,8 @@ Proof
      gvs[Abbr `pre`, mk_inst_def, is_terminator_def] >> metis_tac[]) >>
   `?t. run_inst_seq pre s = OK t /\ run_inst_seq post t = OK r` by
     (irule toplevel_copy_run_split >> metis_tac[]) >>
-  `?Gm tnm. inst_seq_ptr D 0 ctx fn PG G tn pre s Gm tnm /\
-    inst_seq_ptr D 0 ctx fn PG Gm tnm post
+  `?Gm tnm. inst_seq_ptr F D 0 ctx fn PG G tn pre s Gm tnm /\
+    inst_seq_ptr F D 0 ctx fn PG Gm tnm post
       (t with vs_inst_idx := s.vs_inst_idx + LENGTH pre) Gf tnf` by
     (irule toplevel_copy_seq_split >> metis_tac[]) >>
   `FLOOKUP Gm cv = NONE /\ op_taint tnm (Var cv) = {}` by
@@ -1364,7 +1364,7 @@ Proof
     mk_inst ((id+5)+1) ASSIGN [Var nv] [cv]]` by
     gvs[Abbr `post`] >>
   `cv <> nv` by gvs[] >>
-  qpat_x_assum `inst_seq_ptr _ _ _ _ _ _ _ post _ _ _` mp_tac >>
+  qpat_x_assum `inst_seq_ptr F _ _ _ _ _ _ _ post _ _ _` mp_tac >>
   asm_rewrite_tac[] >> strip_tac >>
   qpat_x_assum `run_inst_seq post (_ with vs_inst_idx := _) = _` mp_tac >>
   asm_rewrite_tac[] >> strip_tac >>
@@ -1387,7 +1387,7 @@ QED
 Theorem toplevel_copy_seq_memory_frame:
   !code G tn s Gf tnf.
     EVERY (\i. MEM i.inst_opcode [ADD;MUL;ASSIGN;SLOAD;TLOAD]) code /\
-    inst_seq_ptr D 0 ctx fn PG G tn code s Gf tnf ==>
+    inst_seq_ptr F D 0 ctx fn PG G tn code s Gf tnf ==>
     tnf.t_mem = tn.t_mem
 Proof
   Induct_on `code` >> simp[inst_seq_ptr_def] >>
@@ -1402,7 +1402,7 @@ QED
 Theorem toplevel_copy_source_prefix_ghost:
   (loc = LocStorage \/ loc = LocTransient) /\
   eval_operand src s = SOME a /\ lookup_var cv s = SOME c /\
-  inst_seq_ptr D 0 ctx fn PG G tn
+  inst_seq_ptr F D 0 ctx fn PG G tn
     [mk_inst id ADD [src;Var cv] [sv];
      mk_inst (id+1) (if loc = LocStorage then SLOAD else TLOAD) [Var sv] [vv]]
     s Gf tnf ==>
@@ -1424,7 +1424,7 @@ Proof
       step_inst_base_opcode_eqs, mk_inst_def, exec_read1_def, eval_operand_def,
       lookup_var_def, update_var_def, FLOOKUP_UPDATE, copy_runtime_word_def,
       sload_def, tload_def, contract_storage_def, contract_transient_def]) >>
-  qpat_x_assum `inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _` mp_tac >>
+  qpat_x_assum `inst_seq_ptr F _ _ _ _ _ _ _ _ _ _ _` mp_tac >>
   simp[inst_seq_ptr_def] >> strip_tac >> gvs[] >>
   `eval_operand (Var sv) u = SOME (a+c)` by
     simp[Abbr `u`, eval_operand_def, lookup_var_def, update_var_def, FLOOKUP_UPDATE] >>
@@ -1441,7 +1441,7 @@ Theorem toplevel_copy_store_middle_ghost:
   lookup_var vv s = SOME z /\
   lookup_var cv s = SOME (n2w k) /\ lookup_var dst s = SOME (n2w b) /\
   b + 32*k < dimword (:256) /\
-  inst_seq_ptr D 0 ctx fn PG G tn
+  inst_seq_ptr F D 0 ctx fn PG G tn
     [mk_inst id MUL [Var cv;Lit 32w] [mv];
      mk_inst (id+1) ADD [Var dst;Var mv] [dv];
      mk_inst (id+2) MSTORE [Var dv;Var vv] []] s Gf tnf ==>
@@ -1472,7 +1472,7 @@ Proof
           step_inst_base_opcode_eqs, exec_write2_def, mk_inst_def, eval_operands_def,
           eval_operand_def, lookup_var_def, update_var_def, FLOOKUP_UPDATE] >>
      gvs[lookup_var_def] >> REFL_TAC) >>
-  qpat_x_assum `inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _` mp_tac >>
+  qpat_x_assum `inst_seq_ptr F _ _ _ _ _ _ _ _ _ _ _` mp_tac >>
   simp[inst_seq_ptr_def] >> strip_tac >> gvs[] >>
   `u.vs_allocas = s.vs_allocas /\ u.vs_fmp = s.vs_fmp /\
    v.vs_allocas = u1.vs_allocas /\ v.vs_fmp = u1.vs_fmp` by
@@ -1560,7 +1560,7 @@ Theorem toplevel_copy_body_memory_ghost:
     mk_inst (id+5) ADD [Var cv;Lit 1w] [nv];
     mk_inst (id+6) ASSIGN [Var nv] [cv]] /\
   run_inst_seq code s = OK r /\
-  inst_seq_ptr D 0 ctx fn PG G tn code s Gf tnf ==>
+  inst_seq_ptr F D 0 ctx fn PG G tn code s Gf tnf ==>
   tnf.t_mem = (tn.t_mem DIFF toplevel_copy_word_region b k) UNION
     toplevel_copy_word_taint loc a b tn0 k
 Proof
@@ -1581,8 +1581,8 @@ Proof
      gvs[Abbr `pre`, Abbr `rest`, mk_inst_def, is_terminator_def]) >>
   `?t. run_inst_seq pre s = OK t /\ run_inst_seq rest t = OK r` by
     (irule toplevel_copy_run_split >> metis_tac[]) >>
-  `?Gm tnm. inst_seq_ptr D 0 ctx fn PG G tn pre s Gm tnm /\
-    inst_seq_ptr D 0 ctx fn PG Gm tnm rest
+  `?Gm tnm. inst_seq_ptr F D 0 ctx fn PG G tn pre s Gm tnm /\
+    inst_seq_ptr F D 0 ctx fn PG Gm tnm rest
       (t with vs_inst_idx := s.vs_inst_idx + LENGTH pre) Gf tnf` by
     (irule toplevel_copy_seq_split >> metis_tac[]) >>
   `tnm.t_mem = tn.t_mem` by
@@ -1599,9 +1599,9 @@ Proof
      (impl_tac >- simp[]) >> simp[]) >>
   `op_taint tnm (Var vv) =
     key_taint (toplevel_copy_source_taint loc tn) (a+n2w k)` by
-    (qpat_assum `inst_seq_ptr _ _ _ _ _ _ _ pre _ _ _` mp_tac >>
+    (qpat_assum `inst_seq_ptr F _ _ _ _ _ _ _ pre _ _ _` mp_tac >>
      qpat_assum `pre = _` (fn th => pure_rewrite_tac[th]) >> disch_tac >>
-     drule_at (Pat `inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _`)
+     drule_at (Pat `inst_seq_ptr F _ _ _ _ _ _ _ _ _ _ _`)
        toplevel_copy_source_prefix_ghost >> simp[]) >>
   qabbrev_tac `s1 = t with vs_inst_idx := s.vs_inst_idx + LENGTH pre` >>
   qabbrev_tac `mid = TAKE 3 rest` >>
@@ -1618,8 +1618,8 @@ Proof
   `?u. run_inst_seq mid s1 = OK u /\
     run_inst_seq post u = OK (r with vs_inst_idx := s.vs_inst_idx + LENGTH pre)` by
     (irule toplevel_copy_run_split >> metis_tac[]) >>
-  `?Gh tnh. inst_seq_ptr D 0 ctx fn PG Gm tnm mid s1 Gh tnh /\
-    inst_seq_ptr D 0 ctx fn PG Gh tnh post
+  `?Gh tnh. inst_seq_ptr F D 0 ctx fn PG Gm tnm mid s1 Gh tnh /\
+    inst_seq_ptr F D 0 ctx fn PG Gh tnh post
       (u with vs_inst_idx := s1.vs_inst_idx + LENGTH mid) Gf tnf` by
     (irule toplevel_copy_seq_split >> metis_tac[]) >>
   `tnf.t_mem = tnh.t_mem` by
@@ -1631,9 +1631,9 @@ Proof
      qpat_assum `code = _::_` (fn th => pure_rewrite_tac[th]) >> simp[]) >>
   `tnh.t_mem = (tnm.t_mem DIFF toplevel_copy_word_region b k) UNION
     {b+32*k+j | j IN op_taint tnm (Var vv)}` by
-    (qpat_assum `inst_seq_ptr _ _ _ _ _ _ _ mid _ _ _` mp_tac >>
+    (qpat_assum `inst_seq_ptr F _ _ _ _ _ _ _ mid _ _ _` mp_tac >>
      qpat_assum `mid = _` (fn th => pure_rewrite_tac[th]) >> disch_tac >>
-     drule_at (Pat `inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _`)
+     drule_at (Pat `inst_seq_ptr F _ _ _ _ _ _ _ _ _ _ _`)
        toplevel_copy_store_middle_ghost >>
      disch_then (qspecl_then [`copy_runtime_word loc s (a+n2w k)`, `k`, `b`] mp_tac) >>
      (impl_tac >- (simp[Abbr `s1`, toplevel_copy_lookup_cursor] >>
@@ -1662,7 +1662,7 @@ Theorem toplevel_copy_body_ptr:
     mk_inst (id+5) ADD [Var cv;Lit 1w] [nv];
     mk_inst (id+6) ASSIGN [Var nv] [cv]] /\
   run_inst_seq code s = OK r ==>
-  ?Gf tnf. inst_seq_ptr D 0 ctx fn PG G tn code s Gf tnf /\
+  ?Gf tnf. inst_seq_ptr F D 0 ctx fn PG G tn code s Gf tnf /\
     toplevel_copy_inv cv ds dst src loc a b n s0 G0 tn0 (k+1) Gf tnf r
 Proof
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>

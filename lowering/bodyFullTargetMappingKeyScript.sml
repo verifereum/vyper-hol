@@ -62,7 +62,7 @@ Theorem mapping_key_prefix_checked[local]:
     (!x. not_fresh_at sa x ==> lookup_var x t = lookup_var x s) /\
     run_inst_seq_mem_ok (emitted_insts sa sb) s /\
     (!D lo. allocas_from lo s ==>
-      inst_seq_ptr D lo ctx func PG G tn (emitted_insts sa sb) s HG tm) /\
+      inst_seq_ptr F D lo ctx func PG G tn (emitted_insts sa sb) s HG tm) /\
     op_taint tm hashed = {} /\ op_prov HG hashed = NONE /\
     tm.t_mem = tn.t_mem /\ tm.t_stor = tn.t_stor /\
     tm.t_trans = tn.t_trans /\ tm.t_imm = tn.t_imm /\

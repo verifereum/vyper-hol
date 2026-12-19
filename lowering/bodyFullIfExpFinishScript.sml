@@ -20,7 +20,7 @@ Theorem ifexp_assign_seq_origin_ptr[local]:
   sb.cs_current_insts = sa.cs_current_insts ++ code /\
   ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\
   s.vs_inst_idx = LENGTH sa.cs_current_insts /\
-  inst_seq_ptr D lo ctx func PG G tn code s G' tn' /\
+  inst_seq_ptr F D lo ctx func PG G tn code s G' tn' /\
   run_inst_seq code s = OK q ==>
   gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
     (OK (q with vs_inst_idx := LENGTH sb.cs_current_insts),G',tn')
@@ -74,7 +74,7 @@ Theorem ifexp_assign_seq_ghost_frame[local]:
     ghost_inv_at D lo d cenv cx ee G tn s /\
     ghost_kept_at lo cenv es sa G0 tn0 s0 G tn /\
     sa.cs_next_var <= protect.cs_next_var ==>
-    ?G' tn'. (!k. inst_seq_ptr D lo ctx func PG G tn code
+    ?G' tn'. (!k. inst_seq_ptr F D lo ctx func PG G tn code
         (s with vs_inst_idx := k) G' tn') /\
       ghost_inv_at D lo d cenv cx ee G' tn' q /\
       ghost_kept_at lo cenv es sa G0 tn0 s0 G' tn' /\
@@ -121,7 +121,7 @@ Proof
         exec_pure1_def, instIdxIndepTheory.eval_op_inst_idx] >>
       `update_var out w (s with vs_inst_idx := k) = u with vs_inst_idx := k` by
         simp[Abbr `u`, update_var_def] >>
-      qpat_assum `!k. inst_seq_ptr D lo ctx func PG Gu tu code _ G' tn'`
+      qpat_assum `!k. inst_seq_ptr F D lo ctx func PG Gu tu code _ G' tn'`
         (qspec_then `SUC k` mp_tac) >>
       simp[Abbr `Gu`, Abbr `tu`, ghostPcTransportPtrTheory.step_prov_inst_idx,
         ghostPcTransportPtrTheory.step_taint_inst_idx] >>
@@ -173,11 +173,11 @@ Proof
   drule_all (Q.INST [`D` |-> `DF H`] ifexp_assign_seq_ghost_frame) >>
   disch_then (qspecl_then [`func`,`PG`]
     (qx_choose_then `GH` (qx_choose_then `tnH` strip_assume_tac))) >>
-  `inst_seq_ptr (DF H0) lo ctx func PG G tn code s G' tn'` by
-    (qpat_assum `!k. inst_seq_ptr (DF H0) lo ctx func PG G tn code _ G' tn'`
+  `inst_seq_ptr F (DF H0) lo ctx func PG G tn code s G' tn'` by
+    (qpat_assum `!k. inst_seq_ptr F (DF H0) lo ctx func PG G tn code _ G' tn'`
        (qspec_then `s.vs_inst_idx` (ACCEPT_TAC o SIMP_RULE (srw_ss()) []))) >>
-  `inst_seq_ptr (DF H) lo ctx func PG G tn code s GH tnH` by
-    (qpat_assum `!k. inst_seq_ptr (DF H) lo ctx func PG G tn code _ GH tnH`
+  `inst_seq_ptr F (DF H) lo ctx func PG G tn code s GH tnH` by
+    (qpat_assum `!k. inst_seq_ptr F (DF H) lo ctx func PG G tn code _ GH tnH`
        (qspec_then `s.vs_inst_idx` (ACCEPT_TAC o SIMP_RULE (srw_ss()) []))) >>
   `GH = G' /\ tnH = tn'` by
     metis_tac[inst_seq_ptr_ghost_unique] >>

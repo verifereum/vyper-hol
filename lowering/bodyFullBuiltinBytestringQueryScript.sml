@@ -54,7 +54,7 @@ Proof
    step_taint i s u tn = tn with t_var := tn.t_var |+ (out,{})` by
     (simp[Abbr `i`] >> irule external_size_ghost >>
      simp[Abbr `u`, update_var_def]) >>
-  `!D. inst_seq_ptr D lo ctx func PG G tn [i] s
+  `!D. inst_seq_ptr F D lo ctx func PG G tn [i] s
      (DRESTRICT G (COMPL {out})) (tn with t_var := tn.t_var |+ (out,{}))` by
     (gen_tac >> simp[inst_seq_ptr_def] >>
      irule ptr_inst_ok_lower_bound_transport >> simp[] >>

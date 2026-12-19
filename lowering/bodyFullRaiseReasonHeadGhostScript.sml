@@ -40,7 +40,7 @@ Theorem reason_head_lo_frame:
   (!k. k < 2 ==> not_local_ptr cenv es.scopes ("%" ++ toString (v+k))) /\
   64+M < dimword (:256) /\
   run_inst_seq (reason_head id v M) s = OK t /\
-  inst_seq_ptr D lo ctx func PG G tn (reason_head id v M) s Gf tnf /\
+  inst_seq_ptr F D lo ctx func PG G tn (reason_head id v M) s Gf tnf /\
   allocas_from lo s /\ lo <= s.vs_alloca_next ==>
   allocas_from lo t /\ lo <= t.vs_alloca_next /\
   mem_bytes_at 0 lo t.vs_memory = mem_bytes_at 0 lo s.vs_memory /\
@@ -49,7 +49,7 @@ Proof
   strip_tac >> drule_all reason_head_allocas_from >> strip_tac >>
   `reason_head id v M = revert_reason_prefix id v M` by
     simp[reason_head_def, revert_reason_prefix_def] >>
-  fs[] >> drule_at (Pat `inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _`)
+  fs[] >> drule_at (Pat `inst_seq_ptr F _ _ _ _ _ _ _ _ _ _ _`)
     revert_reason_prefix_memory_effects >> disch_then drule >>
   disch_then (qspec_then `t` mp_tac) >> impl_tac >- simp[ADD_COMM] >> strip_tac >>
   `lo <= b /\ lo <= c` by
@@ -73,7 +73,7 @@ Theorem reason_head_ghost_kept_at:
   ghost_kept_at lo cenv es sa Gi ti s0 G tn /\
   allocas_from lo s /\ lo <= s.vs_alloca_next /\
   run_inst_seq (reason_head id v M) s = OK t /\
-  inst_seq_ptr D lo ctx func PG G tn (reason_head id v M) s Gf tnf ==>
+  inst_seq_ptr F D lo ctx func PG G tn (reason_head id v M) s Gf tnf ==>
   ghost_kept_at lo cenv es sa Gi ti s0 Gf tnf
 Proof
   strip_tac >>
@@ -84,7 +84,7 @@ Proof
     (fs[ghost_kept_zero, ghost_kept_at_def] >> metis_tac[]) >>
   `reason_head id v M = revert_reason_prefix id v M` by
     simp[reason_head_def, revert_reason_prefix_def] >> fs[] >>
-  drule_at (Pat `inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _`)
+  drule_at (Pat `inst_seq_ptr F _ _ _ _ _ _ _ _ _ _ _`)
     revert_reason_prefix_ghost_kept >> disch_then drule >>
   disch_then (drule_at (Pat `ghost_kept _ _ _ _ _ _ _ _`)) >>
   disch_then (qspec_then `t` mp_tac) >>
@@ -109,7 +109,7 @@ Theorem reason_head_ghost_inv_at:
      !k. k < 3 ==> x <> "%" ++ toString (v+k)) /\
   64+M < dimword (:256) /\ ghost_inv_at D lo d cenv cx es G tn s /\
   run_inst_seq (reason_head id v M) s = OK t /\
-  inst_seq_ptr D lo ctx func PG G tn (reason_head id v M) s Gf tnf ==>
+  inst_seq_ptr F D lo ctx func PG G tn (reason_head id v M) s Gf tnf ==>
   ghost_inv_at D lo d cenv cx es Gf tnf t
 Proof
   strip_tac >>
@@ -127,7 +127,7 @@ Proof
      drule run_inst_seq_four_endpoint >>
      simp[step_alloca_eq, step_add_eq, step_mstore_eq, AllCaseEqs()] >>
      rpt strip_tac >> gvs[update_var_def, mstore_def]) >>
-  drule_at (Pat `inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _`)
+  drule_at (Pat `inst_seq_ptr F _ _ _ _ _ _ _ _ _ _ _`)
     revert_reason_prefix_memory_effects >> disch_then drule >>
   disch_then (qspec_then `t` mp_tac) >> impl_tac >- simp[ADD_COMM] >> strip_tac >>
   qpat_x_assum `ghost_inv_at _ _ _ _ _ _ _ _ _` mp_tac >>

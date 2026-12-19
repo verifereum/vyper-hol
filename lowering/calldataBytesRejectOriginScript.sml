@@ -67,7 +67,7 @@ Proof
   qabbrev_tac `tn2 = step_taint i1 s1 s2 tn1` >>
   qabbrev_tac `H = step_prov PG G2 i2 s3` >>
   qabbrev_tac `u = step_taint i2 s2 s3 tn2` >>
-  `!D. inst_seq_ptr D lower ctx fn PG G tn [i0;i1;i2;i3;i4] initial H u` by
+  `!D. inst_seq_ptr F D lower ctx fn PG G tn [i0;i1;i2;i3;i4] initial H u` by
     suspend "ptr" >>
   `run_inst_seq_mem_ok [i0;i1;i2;i3;i4] initial` by
     suspend "mem" >>

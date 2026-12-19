@@ -202,7 +202,7 @@ Proof
        arithmeticTheory.NOT_LESS]) >>
   qabbrev_tac `Gf = DRESTRICT (DRESTRICT G (COMPL {v1})) (COMPL {v2})` >>
   qabbrev_tac `tnf = tn with t_var := tn.t_var |+ (v1,{}) |+ (v2,{})` >>
-  `inst_seq_ptr
+  `inst_seq_ptr F
       (<| d_stor := K (K {}); d_trans := K (K {}); d_imm := K {};
           d_ret := K {} |>) lo ctx func PG G tn [i1;i2;i3] s Gf tnf` by
     (simp[inst_seq_ptr_def, Abbr `i1`, Abbr `i2`, Abbr `i3`,
@@ -878,7 +878,7 @@ Proof
     tf.t_imm = tn.t_imm /\ tf.t_stor = tn.t_stor /\ tf.t_trans = tn.t_trans /\
     tf.t_mem = (tn.t_mem DIFF {i | w2n dw <= i /\ i < w2n dw+n}) UNION
       {w2n dw+i | i < n /\ w2n sw+i IN tn.t_mem}` by suspend "copy_ghost" >>
-  `inst_seq_ptr
+  `inst_seq_ptr F
     (<|d_stor := K (K {}); d_trans := K (K {}); d_imm := K {}; d_ret := K {}|>)
     lo ctx func PG G tn [i1;i2] s g1 tf` by suspend "ptr" >>
   `!pre i post v. [i1;i2] = pre ++ i::post /\

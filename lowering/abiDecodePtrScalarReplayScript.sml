@@ -10,7 +10,7 @@ Theorem scalar_seq_success_replay_ptr:
   ~ctx_has_dalloca ctx /\ run_inst_seq code s = OK u /\ ~s.vs_halted /\
   lookup_block s.vs_current_bb func.fn_blocks = SOME bb /\
   isPREFIX code (DROP s.vs_inst_idx bb.bb_instructions) ==>
-  ?G' tn'. inst_seq_ptr D 0 ctx func PG G tn code s G' tn' /\
+  ?G' tn'. inst_seq_ptr F D 0 ctx func PG G tn code s G' tn' /\
     gas_path_ptr F D 0 ctx func PG G tn s 0 G' tn'
       (OK (u with vs_inst_idx := s.vs_inst_idx + LENGTH code)) /\
     u = s with vs_vars := u.vs_vars /\

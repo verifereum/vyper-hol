@@ -24,7 +24,7 @@ Theorem code_copy_range_ptr:
   allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
   ?Gf tnf t.
     copy_runtime_frame sa s sb t /\
-    (!k. inst_seq_ptr D lo ctx fn PG G tn (emitted_insts sa sb)
+    (!k. inst_seq_ptr F D lo ctx fn PG G tn (emitted_insts sa sb)
       (s with vs_inst_idx := k) Gf tnf) /\
     tnf.t_mem = tn.t_mem DIFF {j | w2n b+off <= j /\ j < w2n b+off+32*n} /\
     tnf.t_stor = tn.t_stor /\ tnf.t_trans = tn.t_trans /\ tnf.t_imm = tn.t_imm /\
@@ -85,7 +85,7 @@ Theorem code_copy_range_code_cursor:
   fn_has_code sa sb fn /\ copy_runtime_frame sa s sb t /\ ~s.vs_halted /\
   s.vs_current_bb = sa.cs_current_bb /\
   s.vs_inst_idx = LENGTH sa.cs_current_insts /\
-  (!k. inst_seq_ptr D lo ctx fn PG G tn (emitted_insts sa sb)
+  (!k. inst_seq_ptr F D lo ctx fn PG G tn (emitted_insts sa sb)
     (s with vs_inst_idx := k) Gf tnf) ==>
   gas_path_ptr F D lo ctx fn PG G tn s 0 Gf tnf
     (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts)) /\

@@ -348,16 +348,16 @@ Resume body_assign_local_memory_flat_copy_effect[path]:
   gen_tac >>
   `~ctx_has_dalloca (ctx with ctx_functions := [])` by simp[ctx_has_dalloca_def] >>
   `op_taint tn (Lit (n2w n)) = {}` by simp[op_taint_def] >>
-  `inst_seq_ptr D 0 (ctx with ctx_functions := []) func PG G tn
+  `inst_seq_ptr F D 0 (ctx with ctx_functions := []) func PG G tn
      (emitted_insts sa sb) u G tnf /\ run_inst_seq (emitted_insts sa sb) u = OK sf` by
     (mp_tac (Q.SPECL [`D`,`ctx with ctx_functions := []`,`func`,`PG`,`G`,`tn`,`u`,
                        `sa.cs_next_id`,`xd`,`xs`,`Lit (n2w n)`,`sw`,`dw`,`n2w n`]
        assignTuplePtrLocalFixedCopyTheory.mcopy_operand_seq_ptr) >>
      simp[Abbr `tnf`, Abbr `sf`] >> gvs[]) >>
-  `inst_seq_ptr D 0 ctx func PG G tn (emitted_insts sa sb) u G tnf` by
+  `inst_seq_ptr F D 0 ctx func PG G tn (emitted_insts sa sb) u G tnf` by
     (irule fragGasSeqPtrContextTheory.inst_seq_ptr_restore_ctx >>
      simp[mk_inst_def,is_terminator_def,is_alloca_op_def]) >>
-  `inst_seq_ptr D lo ctx func PG G tn (emitted_insts sa sb) u G tnf` by
+  `inst_seq_ptr F D lo ctx func PG G tn (emitted_insts sa sb) u G tnf` by
     ((irule fragGasCopySeqLiftPropsTheory.inst_seq_ptr_lower_bound_transport >>
      simp[mk_inst_def] >> qexists_tac `0` >> simp[] >> (gvs[mk_inst_def, fragGasCopySeqLiftPropsTheory.inst_seq_ptr_lower_bound_transport]))) >>
   `EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode)

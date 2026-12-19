@@ -15,7 +15,7 @@ Theorem scalar_emit_fixed_certificate:
   op_taint tn x = {} /\ op_taint tn y = {} /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
   run_inst_seq (emitted_insts sa sb) s = OK t ==>
   ?H th.
-    inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb) s H th /\
+    inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb) s H th /\
     op_prov H out = NONE /\ op_taint th out = {} /\
     (!op. op_prov G op = NONE /\ op_taint tn op = {} ==>
       op_prov H op = NONE /\ op_taint th op = {}) /\
@@ -110,7 +110,7 @@ Theorem convert_bool_decimal_fixed_certificate:
   op_prov G x = NONE /\ op_taint tn x = {} /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
   run_inst_seq (emitted_insts sa sb) s = OK t ==>
   ?H th.
-    inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb) s H th /\
+    inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb) s H th /\
     op_prov H out = NONE /\ op_taint th out = {} /\
     (!op. op_prov G op = NONE /\ op_taint tn op = {} ==>
       op_prov H op = NONE /\ op_taint th op = {}) /\
@@ -228,7 +228,7 @@ Theorem convert_bytes_int_fixed_certificate:
   (run_inst_seq (emitted_insts sa sb) s = OK t \/
    run_inst_seq (emitted_insts sa sb) s = Abort err t) ==>
   ?H th.
-    inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb) s H th /\
+    inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb) s H th /\
     op_prov H out = NONE /\ op_taint th out = {} /\
     (!p. not_fresh_at sa p ==> FLOOKUP H p = FLOOKUP G p /\
       op_taint th (Var p) = op_taint tn (Var p)) /\
@@ -422,7 +422,7 @@ Theorem convert_bytes_decimal_fixed_certificate:
   (run_inst_seq (emitted_insts sa sb) s = OK t \/
    run_inst_seq (emitted_insts sa sb) s = Abort err t) ==>
   ?H th.
-    inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb) s H th /\
+    inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb) s H th /\
     op_prov H out = NONE /\ op_taint th out = {} /\
     (!p. not_fresh_at sa p ==> FLOOKUP H p = FLOOKUP G p /\
       op_taint th (Var p) = op_taint tn (Var p)) /\
@@ -467,7 +467,7 @@ Proof
         [RIGHT_AND_OVER_OR, LEFT_AND_OVER_OR, DISJ_IMP_THM] scalar_double_check_certificate))] >>
       disch_then (qspecl_then [`fn`,`PG`,`D`]
         (qx_choose_then `H` (qx_choose_then `th` strip_assume_tac))) >>
-      qmatch_asmsub_abbrev_tac `inst_seq_ptr D 0 ctx fn PG G1 tn1 ys _ H th` >>
+      qmatch_asmsub_abbrev_tac `inst_seq_ptr F D 0 ctx fn PG G1 tn1 ys _ H th` >>
       qexistsl_tac [`H`,`th`] >>
       (conj_tac
        >- (qpat_x_assum `_ \/ _` kall_tac >>

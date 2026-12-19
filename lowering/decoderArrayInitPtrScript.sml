@@ -80,7 +80,7 @@ Theorem calldata_count_guard_endpoint_ptr_origin_core_joint:
       !fuel. ptr_safe_run F D lower fuel ctx' func PG G tn s) /\
     (alloca_inv s ==> run_inst_seq_mem_ok (emitted_insts sa sb) s /\ alloca_inv t) /\
     (!D lower ctx' func. allocas_from lower s /\ ~ctx_has_dalloca ctx' ==>
-      !k. inst_seq_ptr D lower ctx' func PG G tn (emitted_insts sa sb)
+      !k. inst_seq_ptr F D lower ctx' func PG G tn (emitted_insts sa sb)
         (s with vs_inst_idx := k) HG u)
 Proof
   strip_tac >>
@@ -237,7 +237,7 @@ Resume calldata_count_guard_endpoint_ptr_origin_core_joint[guard_frames]:
   `(alloca_inv s ==> run_inst_seq_mem_ok (emitted_insts sa sb) s /\ alloca_inv t)` by
     suspend "guard_memory" >>
   `!D lower ctx' func. allocas_from lower s /\ ~ctx_has_dalloca ctx' ==>
-    !k. inst_seq_ptr D lower ctx' func PG G tn (emitted_insts sa sb)
+    !k. inst_seq_ptr F D lower ctx' func PG G tn (emitted_insts sa sb)
       (s with vs_inst_idx := k) H3 u3` by
     suspend "guard_checks" >>
   qexistsl_tac [`H3`,`u3`] >>
@@ -256,7 +256,7 @@ Resume calldata_count_guard_endpoint_ptr_origin_core_joint[guard_frames]:
     qpat_x_assum `alloca_inv s ==> run_inst_seq_mem_ok _ s /\ _`
       (assume_tac o PURE_REWRITE_RULE [eq, APPEND_ASSOC]) >>
     qpat_x_assum `!D lower ctx' func. allocas_from lower s /\ _ ==>
-      !k. inst_seq_ptr D lower ctx' func PG G tn _ _ H3 u3`
+      !k. inst_seq_ptr F D lower ctx' func PG G tn _ _ H3 u3`
       (assume_tac o PURE_REWRITE_RULE [eq, APPEND_ASSOC])) >>
   pure_rewrite_tac [APPEND_ASSOC] >>
   fs[lookup_var_def] >> rpt strip_tac >> metis_tac[]
@@ -369,11 +369,11 @@ Resume calldata_count_guard_endpoint_ptr_origin_core_joint[guard_checks]:
   `allocas_from lower s1 /\ allocas_from lower s2 /\ allocas_from lower s3` by
     (rpt conj_tac >> PURE_REWRITE_TAC[allocas_from_def] >>
      first_assum (ACCEPT_TAC o SIMP_RULE (srw_ss()) [allocas_from_def])) >>
-  `!k. inst_seq_ptr D lower ctx' func PG H2 u2
+  `!k. inst_seq_ptr F D lower ctx' func PG H2 u2
     (emitted_insts c2 c3 ++ emitted_insts c3 sb) (s2 with vs_inst_idx := k) H3 u3` by
     (irule inst_seq_ptr_uniform_append >> reverse conj_tac >- simp[] >>
      qexistsl_tac [`H3`,`s3`,`u3`] >> simp[] >> metis_tac[]) >>
-  `!k. inst_seq_ptr D lower ctx' func PG H1 u1
+  `!k. inst_seq_ptr F D lower ctx' func PG H1 u1
     (emitted_insts c1 c2 ++ (emitted_insts c2 c3 ++ emitted_insts c3 sb))
     (s1 with vs_inst_idx := k) H3 u3` by
     (irule inst_seq_ptr_uniform_append >> reverse conj_tac >- simp[] >>
@@ -406,7 +406,7 @@ Theorem calldata_count_guard_endpoint_joint_core:
   ?HG u.
     (alloca_inv s ==> run_inst_seq_mem_ok (emitted_insts sa sb) s /\ alloca_inv t) /\
     (!D lower ctx' func. allocas_from lower s /\ ~ctx_has_dalloca ctx' ==>
-      !k. inst_seq_ptr D lower ctx' func PG G tn (emitted_insts sa sb)
+      !k. inst_seq_ptr F D lower ctx' func PG G tn (emitted_insts sa sb)
         (s with vs_inst_idx := k) HG u) /\
     (!D lower explicit ctx' func.
       ~s.vs_halted /\ fn_has_code sa sb func /\ allocas_from lower s /\
@@ -470,7 +470,7 @@ Theorem calldata_count_guard_endpoint_ptr_core_joint:
   ?HG u.
     (alloca_inv s ==> run_inst_seq_mem_ok (emitted_insts sa sb) s /\ alloca_inv t) /\
     (!D lower ctx' func. allocas_from lower s /\ ~ctx_has_dalloca ctx' ==>
-      !k. inst_seq_ptr D lower ctx' func PG G tn (emitted_insts sa sb)
+      !k. inst_seq_ptr F D lower ctx' func PG G tn (emitted_insts sa sb)
         (s with vs_inst_idx := k) HG u) /\
     op_taint u cnt = {} /\ op_prov HG cnt = NONE /\
     frag_exec_ptr H cx ctx PG sa sb
@@ -601,7 +601,7 @@ Theorem calldata_array_header_endpoint_ptr_origin_core_joint:
   ?HG u. (alloca_inv s /\ d + totalbytes <= s.vs_alloca_next ==>
       run_inst_seq_mem_ok (emitted_insts sa sb) s /\ alloca_inv t) /\
     (!D lower ctx' func. allocas_from lower s /\ ~ctx_has_dalloca ctx' ==>
-      !k. inst_seq_ptr D lower ctx' func PG G tn (emitted_insts sa sb)
+      !k. inst_seq_ptr F D lower ctx' func PG G tn (emitted_insts sa sb)
         (s with vs_inst_idx := k) HG u) /\
     (!D lower explicit ctx' func.
       fn_has_code sa sb func /\ allocas_from lower s /\ (ctx_has_dalloca ctx' ==> allocas_below_fmp s) /\
@@ -869,7 +869,7 @@ Theorem calldata_array_header_endpoint_joint_core:
     (alloca_inv s /\ d + totalbytes <= s.vs_alloca_next ==>
       run_inst_seq_mem_ok (emitted_insts sa sb) s /\ alloca_inv t) /\
     (!D lower ctx' func. allocas_from lower s /\ ~ctx_has_dalloca ctx' ==>
-      !k. inst_seq_ptr D lower ctx' func PG G tn (emitted_insts sa sb)
+      !k. inst_seq_ptr F D lower ctx' func PG G tn (emitted_insts sa sb)
         (s with vs_inst_idx := k) HG u) /\
     (!D lower explicit ctx' func.
       ~s.vs_halted /\ fn_has_code sa sb func /\ allocas_from lower s /\
@@ -912,7 +912,7 @@ Theorem calldata_array_header_endpoint_joint:
     (alloca_inv s /\ d + totalbytes <= s.vs_alloca_next ==>
       run_inst_seq_mem_ok (emitted_insts sa sb) s /\ alloca_inv t) /\
     (!D lower ctx' func. allocas_from lower s /\ ~ctx_has_dalloca ctx' ==>
-      !k. inst_seq_ptr D lower ctx' func PG G tn (emitted_insts sa sb)
+      !k. inst_seq_ptr F D lower ctx' func PG G tn (emitted_insts sa sb)
         (s with vs_inst_idx := k) HG u) /\
     (!D lower explicit ctx' func.
       ~s.vs_halted /\ fn_has_code sa sb func /\ allocas_from lower s /\
@@ -948,7 +948,7 @@ Theorem calldata_array_header_endpoint_ptr_core_joint:
     (alloca_inv s /\ d + totalbytes <= s.vs_alloca_next ==>
       run_inst_seq_mem_ok (emitted_insts sa sb) s /\ alloca_inv t) /\
     (!D lower ctx' func. allocas_from lower s /\ ~ctx_has_dalloca ctx' ==>
-      !k. inst_seq_ptr D lower ctx' func PG G tn (emitted_insts sa sb)
+      !k. inst_seq_ptr F D lower ctx' func PG G tn (emitted_insts sa sb)
         (s with vs_inst_idx := k) HG u) /\
     frag_exec_ptr H cx ctx PG sa sb
     (\g z v. g = G /\ z = tn /\ v = s)

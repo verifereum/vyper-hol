@@ -136,13 +136,13 @@ Proof
       d_imm := K {}; d_ret := K {}|>`]) >>
   disch_then (qspecl_then [`fn`, `PG`] strip_assume_tac) >>
   `lo <= s.vs_alloca_next` by fs[] >>
-  `inst_seq_ptr <|d_stor := K (K {}); d_trans := K (K {});
+  `inst_seq_ptr F <|d_stor := K (K {}); d_trans := K (K {});
       d_imm := K {}; d_ret := K {}|> lo ctx fn PG G tn
       (emitted_insts sa sb) s G' tn'` by
     (irule instSeqPtrLoTheory.inst_seq_ptr_zero_to_lo >> simp[] >>
      qexists_tac `<|d_stor := K (K {}); d_trans := K (K {});
        d_imm := K {}; d_ret := K {}|>` >> simp[]) >>
-  qpat_x_assum `inst_seq_ptr _ 0 _ _ _ _ _ _ _ _ _` kall_tac >>
+  qpat_x_assum `inst_seq_ptr F _ 0 _ _ _ _ _ _ _ _ _` kall_tac >>
   `EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode /\
       i.inst_opcode <> GAS) (emitted_insts sa sb)` by
     metis_tac[bodyPtrBopScalarSeqTheory.bop_scalar_seq_opcodes] >>
@@ -451,15 +451,15 @@ Proof
   drule_all (abiDecodePtrReadTheory.abi_decode_ptr_relative_load |>
     Q.INST [`D` |-> `ARB`, `PG` |-> `PG`]) >>
   disch_then (qspec_then `PG` strip_assume_tac) >>
-  `!D. inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sc) s G' tn'` by
+  `!D. inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sc) s G' tn'` by
     (gen_tac >>
      drule_all (abiDecodePtrReadTheory.abi_decode_ptr_relative_load |>
        Q.INST [`D` |-> `D`, `PG` |-> `PG`]) >>
      disch_then (qspecl_then [`PG`, `D`] strip_assume_tac) >>
-     qpat_assum `inst_seq_ptr ARB _ _ _ _ _ _ _ _ _ _`
+     qpat_assum `inst_seq_ptr F ARB _ _ _ _ _ _ _ _ _ _`
        (mp_then Any mp_tac fragGasSeqPtrTheory.inst_seq_ptr_ghost_unique) >>
      disch_then drule >> simp[] >> strip_tac >> gvs[]) >>
-  `!D. inst_seq_ptr D lo ctx fn PG G tn (emitted_insts sa sc) s G' tn'` by
+  `!D. inst_seq_ptr F D lo ctx fn PG G tn (emitted_insts sa sc) s G' tn'` by
     (gen_tac >> irule instSeqPtrLoTheory.inst_seq_ptr_zero_to_lo >>
      simp[] >> qexists_tac `D` >> simp[]) >>
   `emit_op ADD [Var input;pos] sa = (addr,sb)` by
@@ -496,9 +496,9 @@ Proof
   `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
      (s,G,tn) [] (OK t,G',tn')` by
     (gen_tac >>
-     qpat_x_assum `inst_seq_ptr ARB _ _ _ _ _ _ _ _ _ _` kall_tac >>
-     qpat_x_assum `!D. inst_seq_ptr D 0 _ _ _ _ _ _ _ _ _` kall_tac >>
-     qpat_x_assum `!D. inst_seq_ptr D lo _ _ _ _ _ _ _ _ _`
+     qpat_x_assum `inst_seq_ptr F ARB _ _ _ _ _ _ _ _ _ _` kall_tac >>
+     qpat_x_assum `!D. inst_seq_ptr F D 0 _ _ _ _ _ _ _ _ _` kall_tac >>
+     qpat_x_assum `!D. inst_seq_ptr F D lo _ _ _ _ _ _ _ _ _`
        (qspec_then `D` assume_tac) >>
      drule_all fragGasOriginPtrLoopTheory.emitted_origin_ptr_path >>
      disch_then (qspec_then `explicit` mp_tac) >> asm_rewrite_tac[]) >>

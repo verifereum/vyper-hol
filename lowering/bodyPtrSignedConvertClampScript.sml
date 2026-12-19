@@ -139,7 +139,7 @@ Theorem scalar_iszero_certificate:
   op_taint tn x = {} /\ op_taint tn y = {} /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
   run_inst_seq [mk_inst id opc [x;y] [a];
                 mk_inst (id+1) ISZERO [Var a] [b]] s = OK t ==>
-  inst_seq_ptr D 0 ctx fn PG G tn
+  inst_seq_ptr F D 0 ctx fn PG G tn
     [mk_inst id opc [x;y] [a]; mk_inst (id+1) ISZERO [Var a] [b]] s
     (DRESTRICT (DRESTRICT G (COMPL {a})) (COMPL {b}))
     (tn with t_var := tn.t_var |+ (a,{}) |+ (b,{}))
@@ -185,7 +185,7 @@ QED
 Theorem clamp_assert_certificate:
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\ op_taint tn op = {} /\
   eval_operand op s = SOME w ==>
-  inst_seq_ptr D 0 ctx fn PG G tn [mk_inst id ASSERT [op] []] s G tn
+  inst_seq_ptr F D 0 ctx fn PG G tn [mk_inst id ASSERT [op] []] s G tn
 Proof
   strip_tac >> simp[inst_seq_ptr_def] >> conj_tac
   >- (irule ptr_inst_ok_assert >> goal_assum (drule_at Any) >> simp[]) >>
@@ -203,7 +203,7 @@ Theorem scalar_iszero_assert_certificate:
   op_taint tn x = {} /\ op_taint tn y = {} /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
   run_inst_seq [mk_inst id opc [x;y] [a];
                 mk_inst (id+1) ISZERO [Var a] [b]] s = OK t ==>
-  inst_seq_ptr D 0 ctx fn PG G tn
+  inst_seq_ptr F D 0 ctx fn PG G tn
     ([mk_inst id opc [x;y] [a]; mk_inst (id+1) ISZERO [Var a] [b]] ++
      [mk_inst (id+2) ASSERT [Var b] []]) s
     (DRESTRICT (DRESTRICT G (COMPL {a})) (COMPL {b}))
@@ -274,7 +274,7 @@ Theorem int_clamp_unsigned_fixed_certificate:
   (run_inst_seq (emitted_insts sa sb) s = OK t \/
    run_inst_seq (emitted_insts sa sb) s = Abort err t) ==>
   ?H th.
-    inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb) s H th /\
+    inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb) s H th /\
     out = x /\ op_prov H out = NONE /\ op_taint th out = {} /\
     (!p. not_fresh_at sa p ==> FLOOKUP H p = FLOOKUP G p /\
       op_taint th (Var p) = op_taint tn (Var p)) /\
@@ -301,7 +301,7 @@ Theorem scalar_iszero_clean_frame_certificate:
   run_inst_seq [mk_inst id opc [x;y] [a];
                 mk_inst (id+1) ISZERO [Var a] [b]] s = OK t ==>
   ?H th.
-    (!k. inst_seq_ptr D 0 ctx fn PG G tn
+    (!k. inst_seq_ptr F D 0 ctx fn PG G tn
       [mk_inst id opc [x;y] [a]; mk_inst (id+1) ISZERO [Var a] [b]]
       (s with vs_inst_idx := k) H th) /\
     op_prov H (Var b) = NONE /\ op_taint th (Var b) = {} /\
@@ -334,7 +334,7 @@ Theorem scalar_clean_frame_certificate:
   op_taint tn x = {} /\ op_taint tn y = {} /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
   run_inst_seq [mk_inst id opc [x;y] [z]] s = OK t ==>
   ?H th.
-    (!k. inst_seq_ptr D 0 ctx fn PG G tn [mk_inst id opc [x;y] [z]]
+    (!k. inst_seq_ptr F D 0 ctx fn PG G tn [mk_inst id opc [x;y] [z]]
       (s with vs_inst_idx := k) H th) /\
     op_prov H (Var z) = NONE /\ op_taint th (Var z) = {} /\
     (!op. op_prov G op = NONE /\ op_taint tn op = {} ==>
@@ -374,10 +374,10 @@ QED
 Theorem checked_prefix_assert_certificate:
   EVERY (\i. ~is_terminator i.inst_opcode) xs /\
   run_inst_seq xs s = OK t /\
-  (!k. inst_seq_ptr D 0 ctx fn PG G tn xs (s with vs_inst_idx := k) H th) /\
+  (!k. inst_seq_ptr F D 0 ctx fn PG G tn xs (s with vs_inst_idx := k) H th) /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp t) /\ op_taint th op = {} /\
   eval_operand op t = SOME w ==>
-  inst_seq_ptr D 0 ctx fn PG G tn (xs ++ [mk_inst id ASSERT [op] []]) s H th
+  inst_seq_ptr F D 0 ctx fn PG G tn (xs ++ [mk_inst id ASSERT [op] []]) s H th
 Proof
   strip_tac >> irule inst_seq_ptr_append >> simp[] >>
   qexistsl_tac [`H`,`th`] >> reverse conj_tac
@@ -436,7 +436,7 @@ Theorem scalar_double_checked_prefix:
                mk_inst (id+3) ISZERO [Var c] [d]] u = OK v /\
   run_inst_seq [mk_inst (id+4) AND [Var b; Var d] [e]] v = OK w ==>
   ?H th.
-    (!k. inst_seq_ptr D 0 ctx fn PG G tn
+    (!k. inst_seq_ptr F D 0 ctx fn PG G tn
       [mk_inst id opc1 [x; Lit lo] [a];
        mk_inst (id+1) ISZERO [Var a] [b];
        mk_inst (id+2) opc2 [x; Lit hi] [c];
@@ -517,7 +517,7 @@ Theorem scalar_double_check_uniform_certificate:
      mk_inst (id+2) opc2 [x;Lit upper] [c]; mk_inst (id+3) ISZERO [Var c] [d];
      mk_inst (id+4) AND [Var b;Var d] [e]; mk_inst (id+5) ASSERT [Var e] []] s = Abort err t) ==>
   ?H th.
-    (!D q. inst_seq_ptr D 0 ctx fn PG G tn
+    (!D q. inst_seq_ptr F D 0 ctx fn PG G tn
       [mk_inst id opc1 [x;Lit lower] [a]; mk_inst (id+1) ISZERO [Var a] [b];
        mk_inst (id+2) opc2 [x;Lit upper] [c]; mk_inst (id+3) ISZERO [Var c] [d];
        mk_inst (id+4) AND [Var b;Var d] [e]; mk_inst (id+5) ASSERT [Var e] []]
@@ -592,7 +592,7 @@ Theorem scalar_double_check_certificate:
      mk_inst (id+2) opc2 [x; Lit hi] [c]; mk_inst (id+3) ISZERO [Var c] [d];
      mk_inst (id+4) AND [Var b; Var d] [e]; mk_inst (id+5) ASSERT [Var e] []] s = Abort err t) ==>
   ?H th.
-    inst_seq_ptr D 0 ctx fn PG G tn
+    inst_seq_ptr F D 0 ctx fn PG G tn
       [mk_inst id opc1 [x; Lit lo] [a]; mk_inst (id+1) ISZERO [Var a] [b];
        mk_inst (id+2) opc2 [x; Lit hi] [c]; mk_inst (id+3) ISZERO [Var c] [d];
        mk_inst (id+4) AND [Var b; Var d] [e]; mk_inst (id+5) ASSERT [Var e] []] s H th /\
@@ -615,7 +615,7 @@ Theorem int_clamp_signed_fixed_certificate:
   (run_inst_seq (emitted_insts sa sb) s = OK t \/
    run_inst_seq (emitted_insts sa sb) s = Abort err t) ==>
   ?H th.
-    inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb) s H th /\
+    inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb) s H th /\
     out = x /\ op_prov H out = NONE /\ op_taint th out = {} /\
     (!p. not_fresh_at sa p ==> FLOOKUP H p = FLOOKUP G p /\
       op_taint th (Var p) = op_taint tn (Var p)) /\
@@ -636,7 +636,7 @@ Theorem int_clamp_fixed_certificate:
   (run_inst_seq (emitted_insts sa sb) s = OK t \/
    run_inst_seq (emitted_insts sa sb) s = Abort err t) ==>
   ?H th.
-    inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb) s H th /\
+    inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb) s H th /\
     out = x /\ op_prov H out = NONE /\ op_taint th out = {} /\
     (!p. not_fresh_at sa p ==> FLOOKUP H p = FLOOKUP G p /\
       op_taint th (Var p) = op_taint tn (Var p)) /\

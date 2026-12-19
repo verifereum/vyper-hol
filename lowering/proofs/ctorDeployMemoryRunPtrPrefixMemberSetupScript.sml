@@ -149,7 +149,7 @@ Theorem prefix_member_static_pair:
        ptr_safe_block F D lo fuel ctx fn PG H qt bb
          (t with vs_inst_idx := s.vs_inst_idx+2) ==>
        ptr_safe_block F D lo fuel ctx fn PG G tn bb s) /\
-    (!D'. inst_seq_ptr D' lo ctx fn PG G tn
+    (!D'. inst_seq_ptr F D' lo ctx fn PG G tn
        [mk_inst iid ADD [src;off] [x];
         mk_inst (iid+1) ADD [Var dst;Lit vo] [y]] s H qt)
 Proof
@@ -182,7 +182,7 @@ Proof
      >- (simp[Abbr `s1`] >> irule slot_copy_step_add >> simp[]) >>
      simp[Abbr `s2`] >> irule slot_copy_step_add >> simp[]) >>
   `t = s2` by gvs[run_inst_seq_def] >>
-  `!D'. inst_seq_ptr D' lo ctx fn PG G tn
+  `!D'. inst_seq_ptr F D' lo ctx fn PG G tn
      [mk_inst iid ADD [src;off] [x];
       mk_inst (iid+1) ADD [Var dst;Lit vo] [y]] s G2 q2` by
     (gen_tac >>
@@ -249,7 +249,7 @@ Proof
          pop_assum strip_assume_tac >> pop_assum SUBST_ALL_TAC >> simp[]) >>
      simp[inst_seq_ptr_def]) >>
   qexistsl_tac [`G2`,`q2`] >>
-  qpat_x_assum `!D'. inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _`
+  qpat_x_assum `!D'. inst_seq_ptr F _ _ _ _ _ _ _ _ _ _ _`
     (fn th => pure_rewrite_tac[th, AND_CLAUSES, FORALL_SIMP]) >>
   simp[Abbr `G2`, Abbr `q2`, Abbr `q1`, Abbr `s2`, Abbr `s1`,
        set_prov_def, FLOOKUP_UPDATE, op_taint_def, eval_operand_def,
@@ -290,7 +290,7 @@ Theorem prefix_member_offset_pair:
        ptr_safe_block F D lo fuel ctx fn PG H qt bb
          (t with vs_inst_idx := s.vs_inst_idx+2) ==>
        ptr_safe_block F D lo fuel ctx fn PG G tn bb s) /\
-    (!D'. inst_seq_ptr D' lo ctx fn PG G tn
+    (!D'. inst_seq_ptr F D' lo ctx fn PG G tn
        [mk_inst iid ADD [src;Lit ao] [x];
         mk_inst (iid+1) DLOAD [Var x] [y]] s H qt)
 Proof
@@ -325,7 +325,7 @@ Proof
    (?w. eval_operand (Var y) t = SOME w)` by
     simp[Abbr `s2`, Abbr `s1`, eval_operand_def, lookup_var_def,
          update_var_def, FLOOKUP_UPDATE] >>
-  `!D'. inst_seq_ptr D' lo ctx fn PG G tn
+  `!D'. inst_seq_ptr F D' lo ctx fn PG G tn
      [mk_inst iid ADD [src;Lit ao] [x];
       mk_inst (iid+1) DLOAD [Var x] [y]] s
      (DRESTRICT G1 (COMPL {y})) (q1 with t_var := q1.t_var |+ (y,{}))` by
@@ -383,7 +383,7 @@ Proof
          pop_assum strip_assume_tac >> pop_assum SUBST_ALL_TAC >> simp[]) >>
      simp[inst_seq_ptr_def]) >>
   qexistsl_tac [`DRESTRICT G1 (COMPL {y})`,`q1 with t_var := q1.t_var |+ (y,{})`] >>
-  qpat_x_assum `!D'. inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _`
+  qpat_x_assum `!D'. inst_seq_ptr F _ _ _ _ _ _ _ _ _ _ _`
     (fn th => pure_rewrite_tac[th, AND_CLAUSES, FORALL_SIMP]) >>
   simp[Abbr `q1`, op_taint_def, FLOOKUP_UPDATE, FLOOKUP_DRESTRICT] >>
   conj_tac >-
@@ -423,7 +423,7 @@ Theorem prefix_member_setup_static_pair:
        ptr_safe_block F D lo fuel ctx fn PG H qt bb
          (t with vs_inst_idx := s.vs_inst_idx + LENGTH (emitted_insts st middle)) ==>
        ptr_safe_block F D lo fuel ctx fn PG G tn bb s) /\
-    (!D'. inst_seq_ptr D' lo ctx fn PG G tn (emitted_insts st middle) s H qt)
+    (!D'. inst_seq_ptr F D' lo ctx fn PG G tn (emitted_insts st middle) s H qt)
 Proof
   strip_tac >> drule prefix_member_setup_code >> simp[] >> strip_tac >> gvs[] >>
   `dst <> "%" ++ toString st.cs_next_var /\
@@ -477,7 +477,7 @@ Theorem prefix_member_setup_dynamic_pair:
        ptr_safe_block F D lo fuel ctx fn PG H qt bb
          (t with vs_inst_idx := s.vs_inst_idx + LENGTH (emitted_insts st middle)) ==>
        ptr_safe_block F D lo fuel ctx fn PG G tn bb s) /\
-    (!D'. inst_seq_ptr D' lo ctx fn PG G tn (emitted_insts st middle) s H qt)
+    (!D'. inst_seq_ptr F D' lo ctx fn PG G tn (emitted_insts st middle) s H qt)
 Proof
   strip_tac >> drule prefix_member_setup_code >> simp[] >> strip_tac >> gvs[] >>
   qabbrev_tac `x = "%" ++ toString st.cs_next_var` >>
@@ -524,7 +524,7 @@ Proof
   drule_at (Pat `run_inst_seq _ _ = _`) prefix_member_static_pair >>
   disch_then drule_all >>
   disch_then (qspecl_then [`fn`,`PG`,`D`] strip_assume_tac) >>
-  `!D'. inst_seq_ptr D' lo ctx fn PG G tn
+  `!D'. inst_seq_ptr F D' lo ctx fn PG G tn
      [mk_inst st.cs_next_id ADD [src;Lit (n2w ao)] [x];
       mk_inst (st.cs_next_id+1) DLOAD [Var x] [y];
       mk_inst (st.cs_next_id+2) ADD [src;Var y] [z];
@@ -539,10 +539,10 @@ Proof
      drule_all inst_seq_ptr_append >>
      disch_then (fn th => once_rewrite_tac[th]) >>
      qexistsl_tac [`H`,`qt`] >> conj_tac >- simp[] >>
-     qpat_x_assum `!D'. inst_seq_ptr _ _ _ _ _ H qt _ _ _ _` mp_tac >>
+     qpat_x_assum `!D'. inst_seq_ptr F _ _ _ _ _ H qt _ _ _ _` mp_tac >>
      simp[Abbr `u2`, GSYM ADD_ASSOC]) >>
   qexistsl_tac [`H'`,`qt'`] >>
-  qpat_assum `!D'. inst_seq_ptr _ _ _ _ _ G tn _ s H' qt'`
+  qpat_assum `!D'. inst_seq_ptr F _ _ _ _ _ G tn _ s H' qt'`
     (fn th => pure_rewrite_tac[th, AND_CLAUSES, FORALL_SIMP]) >>
   fs[Abbr `z`, Abbr `w`] >>
   conj_tac >-
@@ -592,7 +592,7 @@ Theorem prefix_member_setup_ghost:
        ptr_safe_block F D lo fuel ctx fn PG H qt bb
          (t with vs_inst_idx := s.vs_inst_idx + LENGTH (emitted_insts st middle)) ==>
        ptr_safe_block F D lo fuel ctx fn PG G tn bb s) /\
-    (!D'. inst_seq_ptr D' lo ctx fn PG G tn (emitted_insts st middle) s H qt)
+    (!D'. inst_seq_ptr F D' lo ctx fn PG G tn (emitted_insts st middle) s H qt)
 Proof
   strip_tac >> Cases_on `dyn`
   >- (irule prefix_member_setup_dynamic_pair >> metis_tac[]) >>
@@ -652,7 +652,7 @@ Theorem prefix_member_setup_pair:
        ptr_safe_block F D lo fuel ctx fn PG H qt bb
          (t with vs_inst_idx := s.vs_inst_idx + LENGTH (emitted_insts st middle)) ==>
        ptr_safe_block F D lo fuel ctx fn PG G tn bb s) /\
-    (!D'. inst_seq_ptr D' lo ctx fn PG G tn (emitted_insts st middle) s H qt)
+    (!D'. inst_seq_ptr F D' lo ctx fn PG G tn (emitted_insts st middle) s H qt)
 Proof
   strip_tac >>
   `abi_decode_source_opcode DLOAD` by simp[abi_decode_source_opcode_def] >>

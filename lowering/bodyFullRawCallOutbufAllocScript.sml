@@ -152,7 +152,7 @@ Resume raw_call_outbuf_alloc_joint[path]:
     (simp[run_inst_seq_mem_ok_last] >> conj_tac
      >- (irule below_frontier_no_ranges >> simp[Abbr `ins`, mk_inst_def]) >>
      simp[Abbr `ins`, mk_inst_def, memSafeRunTheory.inst_dload_in_section_def]) >>
-  `inst_seq_ptr D lo ctx func PG G tn [ins] s G1 tn1` by
+  `inst_seq_ptr F D lo ctx func PG G tn [ins] s G1 tn1` by
     (simp[inst_seq_ptr_def, Abbr `G1`, Abbr `tn1`] >>
      irule ptr_inst_ok_lower_bound_transport >> simp[] >>
      qexists_tac `0` >> simp[Abbr `ins`, ptr_inst_ok_alloca]) >>

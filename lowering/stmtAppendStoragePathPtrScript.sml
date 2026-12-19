@@ -55,7 +55,7 @@ Theorem run_inst_seq_abort_zero_path_ptr:
     isPREFIX code (DROP s.vs_inst_idx bb.bb_instructions) /\
     EVERY (\i. i.inst_opcode <> GAS /\ i.inst_opcode <> INVOKE /\
                ~is_terminator i.inst_opcode) code /\
-    inst_seq_ptr D lo ctx fn PG G tn code s G' tn' /\
+    inst_seq_ptr F D lo ctx fn PG G tn code s G' tn' /\
     run_inst_seq code s = Abort a t ==>
     ?j. gas_path_ptr F D lo ctx fn PG G tn s 0 G' tn'
           (Abort a (t with vs_inst_idx := j))
@@ -120,7 +120,7 @@ Proof
        (irule emitted_insts_append >> fs[inst_extends_def]) >>
      simp[run_inst_seq_append_err]) >>
   drule_all emitted_inst_seq_ptr_uniform_abort_extend >> strip_tac >>
-  `inst_seq_ptr D 0 ctx func PG G tn (emitted_insts sb sf) s G' tn'` by
+  `inst_seq_ptr F D 0 ctx func PG G tn (emitted_insts sb sf) s G' tn'` by
     (first_x_assum (qspec_then `s.vs_inst_idx` mp_tac) >> simp[]) >>
   `EVERY (\i. i.inst_opcode <> GAS /\ i.inst_opcode <> INVOKE /\
       ~is_terminator i.inst_opcode) (emitted_insts sb sf)` by fs[EVERY_MEM] >>
@@ -215,7 +215,7 @@ Resume append_storage_word_success_path_ptr[compose]:
   `run_inst_seq (emitted_insts sb sf) s = OK t'` by
     (irule run_inst_seq_compose_ok >> qexistsl_tac [`t`, `s3`] >> simp[]) >>
   drule_all emitted_inst_seq_ptr_uniform_compose >> strip_tac >>
-  `inst_seq_ptr D 0 ctx func PG G tn (emitted_insts sb sf) s G9 tn9` by
+  `inst_seq_ptr F D 0 ctx func PG G tn (emitted_insts sb sf) s G9 tn9` by
     (first_x_assum (qspec_then `s.vs_inst_idx` mp_tac) >> simp[]) >>
   `EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode)
      (emitted_insts sb sf)` by fs[EVERY_MEM] >>

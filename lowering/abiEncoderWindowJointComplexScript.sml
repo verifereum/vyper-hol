@@ -481,7 +481,7 @@ Resume compile_abi_encode_to_buf_complex_window_joint[member_source_path]:
      irule append_scalar_inst_check >>
      asm_simp_tac (srw_ss()) [update_var_def] >>
      rpt strip_tac >> gvs[op_taint_def]) >>
-  `!D. inst_seq_ptr D lo ctx func PG Gu tu [source_inst] u Gs ts` by
+  `!D. inst_seq_ptr F D lo ctx func PG Gu tu [source_inst] u Gs ts` by
     (gen_tac >> pure_rewrite_tac[inst_seq_ptr_def] >>
      qpat_assum `step_inst_base source_inst u = OK source_raw`
        (fn th => pure_rewrite_tac[th]) >>
@@ -528,12 +528,12 @@ Resume compile_abi_encode_to_buf_complex_window_joint[member_source_path]:
      `run_inst_seq [source_inst] u = OK source_raw` by
        (qpat_assum `step_inst_base source_inst u = OK source_raw`
           (fn th => simp[NoAsms, run_inst_seq_def, th])) >>
-     `inst_seq_ptr D lo ctx func PG Gu tu [source_inst] u Gs ts` by metis_tac[] >>
+     `inst_seq_ptr F D lo ctx func PG Gu tu [source_inst] u Gs ts` by metis_tac[] >>
      map_every (fn pat => qpat_assum pat mp_tac)
        [`~u.vs_halted`, `lookup_block u.vs_current_bb func.fn_blocks = SOME bb`,
         `isPREFIX [source_inst] (DROP u.vs_inst_idx bb.bb_instructions)`,
         `EVERY _ [source_inst]`, `run_inst_seq_mem_ok [source_inst] u`,
-        `inst_seq_ptr D lo ctx func PG Gu tu [source_inst] u Gs ts`,
+        `inst_seq_ptr F D lo ctx func PG Gu tu [source_inst] u Gs ts`,
         `run_inst_seq [source_inst] u = OK source_raw`,
         `u.vs_inst_idx + 1 = LENGTH prepared.cs_current_insts`,
         `Abbrev (source_inst = _)`] >>
@@ -768,7 +768,7 @@ Resume compile_abi_encode_to_buf_complex_window_joint[member_head_path]:
      irule append_scalar_inst_check >>
      asm_simp_tac (srw_ss()) [update_var_def] >>
      rpt strip_tac >> gvs[op_taint_def]) >>
-  `!D. inst_seq_ptr D lo ctx func PG Gs ts [head_inst] us Gh th` by
+  `!D. inst_seq_ptr F D lo ctx func PG Gs ts [head_inst] us Gh th` by
     (gen_tac >> pure_rewrite_tac[inst_seq_ptr_def] >>
      qpat_assum `step_inst_base head_inst us = OK head_raw`
        (fn th => pure_rewrite_tac[th]) >>
@@ -816,12 +816,12 @@ Resume compile_abi_encode_to_buf_complex_window_joint[member_head_path]:
      `run_inst_seq [head_inst] us = OK head_raw` by
        (qpat_assum `step_inst_base head_inst us = OK head_raw`
           (fn th => simp[NoAsms, run_inst_seq_def, th])) >>
-     `inst_seq_ptr D lo ctx func PG Gs ts [head_inst] us Gh th` by metis_tac[] >>
+     `inst_seq_ptr F D lo ctx func PG Gs ts [head_inst] us Gh th` by metis_tac[] >>
      map_every (fn pat => qpat_assum pat mp_tac)
        [`~us.vs_halted`, `lookup_block us.vs_current_bb func.fn_blocks = SOME head_bb`,
         `isPREFIX [head_inst] (DROP us.vs_inst_idx head_bb.bb_instructions)`,
         `EVERY _ [head_inst]`, `run_inst_seq_mem_ok [head_inst] us`,
-        `inst_seq_ptr D lo ctx func PG Gs ts [head_inst] us Gh th`,
+        `inst_seq_ptr F D lo ctx func PG Gs ts [head_inst] us Gh th`,
         `run_inst_seq [head_inst] us = OK head_raw`,
         `us.vs_inst_idx + 1 = LENGTH ready.cs_current_insts`,
         `Abbrev (head_inst = _)`] >>
@@ -4273,7 +4273,7 @@ Resume compile_abi_encode_to_buf_complex_window_joint[parent_dynamic]:
         irule wordLoadStorePtrTheory.ptr_inst_ok_mload >>
         conj_tac >- (first_assum ACCEPT_TAC) >>
         first_assum ACCEPT_TAC) >>
-     `inst_seq_ptr D lo ctx func PG Gv tv [ld] v Gload tt` by
+     `inst_seq_ptr F D lo ctx func PG Gv tv [ld] v Gload tt` by
        (`step_inst_base ld v=OK raw_load` by
           (qpat_assum `raw_load=update_var q (mload slot v) v`
              (fn th => pure_rewrite_tac [th]) >> first_assum ACCEPT_TAC) >>

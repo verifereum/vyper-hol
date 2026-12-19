@@ -274,7 +274,7 @@ Proof
      Cases_on `step_inst_base si u` >> simp_tac (srw_ss()) []) >>
   `step_inst_base si u = OK raw` by
     metis_tac[markerTheory.Abbrev_def] >>
-  `!D. inst_seq_ptr D lo ctx func PG G tn [ai;si] s Ga tf` by
+  `!D. inst_seq_ptr F D lo ctx func PG G tn [ai;si] s Ga tf` by
     (gen_tac >>
      `step_inst_base si (u with vs_inst_idx := SUC s.vs_inst_idx) =
        OK (raw with vs_inst_idx := SUC s.vs_inst_idx)` by
@@ -328,7 +328,7 @@ Proof
        simp[Abbr `ai`, Abbr `si`, mk_inst_def, is_terminator_def] >>
      `run_inst_seq [ai;si] s = OK raw` by
        metis_tac[markerTheory.Abbrev_def] >>
-     `inst_seq_ptr D lo ctx func PG G tn [ai;si] s Ga tf` by metis_tac[] >>
+     `inst_seq_ptr F D lo ctx func PG G tn [ai;si] s Ga tf` by metis_tac[] >>
      `(ptrDiscipline$ctx_has_dalloca ctx ==>
        !pre i post u. [ai;si] = pre ++ i::post /\
          run_inst_seq pre s = OK u ==> unitTransformDefs$dalloca_no_wrap i u)` by
@@ -1098,7 +1098,7 @@ Proof
      simp_tac (srw_ss()) [mk_inst_def] >>
      POP_ASSUM_LIST (K ALL_TAC) >>
      simp[instIdxIndepTheory.exec_result_map_def]) >>
-  `!D. inst_seq_ptr D lo ctx func PG G tn [ai;mi;si] s Gm tf` by
+  `!D. inst_seq_ptr F D lo ctx func PG G tn [ai;mi;si] s Gm tf` by
     (map_every (fn pat => qpat_assum pat mp_tac)
        [`step_inst_base ai s = OK u`,
         `step_inst_base mi (u with vs_inst_idx := _) = _`,
@@ -1142,7 +1142,7 @@ Proof
        simp[Abbr `ai`, Abbr `mi`, Abbr `si`, mk_inst_def, is_terminator_def] >>
      `run_inst_seq [ai;mi;si] s = OK raw` by
        metis_tac[markerTheory.Abbrev_def] >>
-     `inst_seq_ptr D lo ctx func PG G tn [ai;mi;si] s Gm tf` by metis_tac[] >>
+     `inst_seq_ptr F D lo ctx func PG G tn [ai;mi;si] s Gm tf` by metis_tac[] >>
      `(ptrDiscipline$ctx_has_dalloca ctx ==>
        !pre i post u. [ai;mi;si] = pre ++ i::post /\
          run_inst_seq pre s = OK u ==> unitTransformDefs$dalloca_no_wrap i u)` by
@@ -1518,7 +1518,7 @@ Proof
        simp[Abbr `i2`, Abbr `i3`, mk_inst_def, is_terminator_def] >>
      asm_simp_tac bool_ss [instIdxIndepTheory.step_inst_inst_idx_indep,
        instIdxIndepTheory.exec_result_map_def]) >>
-  `!D. inst_seq_ptr D lo ctx func PG G tn [i1;i2;i3] s G3 tn3` by
+  `!D. inst_seq_ptr F D lo ctx func PG G tn [i1;i2;i3] s G3 tn3` by
     (gen_tac >>
      pure_rewrite_tac[inst_seq_ptr_def] >>
      qpat_assum `step_inst_base i1 s = OK u` (fn th => pure_rewrite_tac[th]) >>
@@ -1570,7 +1570,7 @@ Proof
         qpat_assum `emitted_insts st en = _` mp_tac >>
         POP_ASSUM_LIST (K ALL_TAC) >>
         simp[window_pure_seq_def, window_seq_def] >> metis_tac[]) >>
-     `inst_seq_ptr D lo ctx func PG G tn [i1;i2;i3] s G3 tn3` by metis_tac[] >>
+     `inst_seq_ptr F D lo ctx func PG G tn [i1;i2;i3] s G3 tn3` by metis_tac[] >>
      `(ptrDiscipline$ctx_has_dalloca ctx ==>
        !pre i post u. [i1;i2;i3] = pre ++ i::post /\
          run_inst_seq pre s = OK u ==> unitTransformDefs$dalloca_no_wrap i u)` by
@@ -1840,7 +1840,7 @@ Proof
        simp[Abbr `i2`, Abbr `i3`, mk_inst_def, is_terminator_def] >>
      asm_simp_tac bool_ss [instIdxIndepTheory.step_inst_inst_idx_indep,
        instIdxIndepTheory.exec_result_map_def]) >>
-  `!D. inst_seq_ptr D lo ctx func PG G tn [i1;i2;i3] s G3 tn3` by
+  `!D. inst_seq_ptr F D lo ctx func PG G tn [i1;i2;i3] s G3 tn3` by
     (gen_tac >>
      pure_rewrite_tac[inst_seq_ptr_def] >>
      qpat_assum `step_inst_base i1 s = OK u` (fn th => pure_rewrite_tac[th]) >>
@@ -1911,7 +1911,7 @@ Proof
      `s.vs_inst_idx + 3 = LENGTH en.cs_current_insts` by simp[] >>
      `EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode) [i1;i2;i3]` by
        simp[Abbr `i1`, Abbr `i2`, Abbr `i3`, mk_inst_def, is_terminator_def] >>
-     `inst_seq_ptr D lo ctx func PG G tn [i1;i2;i3] s G3 tn3` by metis_tac[] >>
+     `inst_seq_ptr F D lo ctx func PG G tn [i1;i2;i3] s G3 tn3` by metis_tac[] >>
      `(ptrDiscipline$ctx_has_dalloca ctx ==>
        !pre i post u. [i1;i2;i3] = pre ++ i::post /\
          run_inst_seq pre s = OK u ==> unitTransformDefs$dalloca_no_wrap i u)` by
@@ -2182,7 +2182,7 @@ Proof
        contextCodegenRelTheory.source_memory_read_ranges_def,
        codegenRelTheory.source_memory_write_ranges_def,
        codegenRelTheory.fixed_source_write_range_def, w2n_n2w]) >>
-  `!D j. inst_seq_ptr D lo ctx func PG G tn [bai;bsi]
+  `!D j. inst_seq_ptr F D lo ctx func PG G tn [bai;bsi]
     (s with vs_inst_idx := j) bg2 bt2` by
     (qpat_assum `!D j. ptr_inst_ok D lo 0 ctx func G tn bai _` mp_tac >>
      qpat_assum `!D j. ptr_inst_ok D lo 0 ctx func bg1 bt1 bsi _` mp_tac >>
@@ -2216,11 +2216,11 @@ Proof
      qpat_assum `~s.vs_halted` mp_tac >>
      qpat_assum `run_inst_seq [bai;bsi] s = OK br2` mp_tac >>
      qpat_assum `run_inst_seq_mem_ok [bai;bsi] s` mp_tac >>
-     qpat_assum `!D j. inst_seq_ptr D lo ctx func PG G tn [bai;bsi] _ bg2 bt2` mp_tac >>
+     qpat_assum `!D j. inst_seq_ptr F D lo ctx func PG G tn [bai;bsi] _ bg2 bt2` mp_tac >>
      qpat_assum `Abbrev (bai = _)` mp_tac >> qpat_assum `Abbrev (bsi = _)` mp_tac >>
      qpat_assum `Abbrev (back_prefix = _)` mp_tac >>
      POP_ASSUM_LIST (K ALL_TAC) >> rpt strip_tac >>
-     `inst_seq_ptr D lo ctx func PG G tn [bai;bsi] s bg2 bt2` by
+     `inst_seq_ptr F D lo ctx func PG G tn [bai;bsi] s bg2 bt2` by
        (first_x_assum (qspecl_then [`D`, `s.vs_inst_idx`] mp_tac) >> simp[]) >>
      `(ptrDiscipline$ctx_has_dalloca ctx ==>
        !pre i post u. [bai;bsi] = pre ++ i::post /\

@@ -218,7 +218,7 @@ Resume reason_encoder_prefix_path_ptr[path]:
      rpt (qpat_x_assum `step_inst_base _ _ = OK _` mp_tac) >>
      POP_ASSUM_LIST (K all_tac) >> rpt strip_tac >>
      simp[Abbr `code`, run_inst_seq_def]) >>
-  `inst_seq_ptr D 0 ctx func PG G tn code s G3 tn4` by
+  `inst_seq_ptr F D 0 ctx func PG G tn code s G3 tn4` by
     suspend "checks" >>
   `?bb. lookup_block s.vs_current_bb func.fn_blocks = SOME bb /\
     isPREFIX code (DROP s.vs_inst_idx bb.bb_instructions)` by

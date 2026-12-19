@@ -14,7 +14,7 @@ Theorem slot_void_origin_path[local]:
   s.vs_inst_idx = LENGTH sa.cs_current_insts /\
   opc <> INVOKE /\ ~is_terminator opc /\ opc <> GAS /\
   run_inst_seq_mem_ok (emitted_insts sa sb) s /\
-  inst_seq_ptr D lo ctx fn PG G tn (emitted_insts sa sb) s Gf tf /\
+  inst_seq_ptr F D lo ctx fn PG G tn (emitted_insts sa sb) s Gf tf /\
   step_inst_base (mk_inst sa.cs_next_id opc ops []) s = OK q ==>
   gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
     (OK (q with vs_inst_idx := LENGTH sb.cs_current_insts),Gf,tf)
@@ -82,7 +82,7 @@ Proof
          `Lit (n2w n)`,`a`,`b`,`n2w n`] mcopy_operand_ghost_frame) >>
      simp[Abbr `i`, Abbr `r`, Abbr `tf`]) >>
   `tf.t_imm = tn.t_imm` by simp[Abbr `tf`, Abbr `i`, step_taint_def, imm_taint_def, mk_inst_def] >>
-  `!D. inst_seq_ptr D lo ctx fn PG G tn (emitted_insts sa sb) s G tf` by
+  `!D. inst_seq_ptr F D lo ctx fn PG G tn (emitted_insts sa sb) s G tf` by
     (gen_tac >> simp[inst_seq_ptr_def, Abbr `tf`] >>
      irule ptr_inst_ok_lower_bound_transport >> simp[] >>
      qexists_tac `0` >> simp[Abbr `i`] >> Cases_on `n = 0`
@@ -145,7 +145,7 @@ Proof
     (mp_tac (Q.INST [`value` |-> `op`, `id` |-> `sa.cs_next_id`,
        `a` |-> `b`, `w` |-> `typed_val_to_w256 tv v`] mstore_raw_ghost_frame) >>
      simp[Abbr `tf`, Abbr `i`, Abbr `r`]) >>
-  `!D. inst_seq_ptr D lo ctx fn PG G tn (emitted_insts sa sb) s G tf` by
+  `!D. inst_seq_ptr F D lo ctx fn PG G tn (emitted_insts sa sb) s G tf` by
     (gen_tac >> simp[inst_seq_ptr_def, Abbr `tf`] >>
      irule ptr_inst_ok_lower_bound_transport >> simp[] >> qexists_tac `0` >>
      simp[Abbr `i`, ptr_inst_ok_mstore]) >>

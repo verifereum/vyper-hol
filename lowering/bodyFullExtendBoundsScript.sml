@@ -342,10 +342,10 @@ Proof
   `run_inst_seq_mem_ok (emitted_insts a b) s` by
     (irule ctor_length_read_mem_ok >> qexistsl_tac [`arg`,`imm`,`Var out`,`w`] >>
      simp[] >> decide_tac) >>
-  `inst_seq_ptr D lo ctx func PG G tn (emitted_insts a b) s Gf tf` by
+  `inst_seq_ptr F D lo ctx func PG G tn (emitted_insts a b) s Gf tf` by
     (`s with vs_inst_idx := s.vs_inst_idx = s` by
        simp[venom_state_component_equality] >>
-     qpat_assum `!k. inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _`
+     qpat_assum `!k. inst_seq_ptr F _ _ _ _ _ _ _ _ _ _ _`
        (qspec_then `s.vs_inst_idx` assume_tac) >> fs[]) >>
   qabbrev_tac `t = u with vs_inst_idx := LENGTH b.cs_current_insts` >>
   `gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,Gf,tf)` by

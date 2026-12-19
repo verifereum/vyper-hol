@@ -84,8 +84,8 @@ Proof
   drule_all bop_scalar_seq_run >>
   disch_then (fn th => assume_tac th >>
     qspecl_then [`func`, `PG`, `ARB`] strip_assume_tac th) >>
-  rename1 `inst_seq_ptr _ 0 ctx func PG G tn _ sn Gf tnf` >>
-  `!D. inst_seq_ptr D 0 ctx func PG G tn (emitted_insts sa sb) sn Gf tnf` by
+  rename1 `inst_seq_ptr F _ 0 ctx func PG G tn _ sn Gf tnf` >>
+  `!D. inst_seq_ptr F D 0 ctx func PG G tn (emitted_insts sa sb) sn Gf tnf` by
     (gen_tac >>
      qpat_assum `!fn PG D. _` (qspecl_then [`func`, `PG`, `D`] strip_assume_tac) >>
      metis_tac[inst_seq_ptr_ghost_unique]) >>

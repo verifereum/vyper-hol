@@ -12,7 +12,7 @@ Theorem raw_log_dynamic_sequence_path:
   s.vs_current_bb = sm.cs_current_bb /\ s.vs_inst_idx = LENGTH sm.cs_current_insts /\
   run_inst_seq (emitted_insts sm s2) s = OK t /\
   run_inst_seq_mem_ok (emitted_insts sm s2) s /\
-  inst_seq_ptr D lo ctx func PG G tn (emitted_insts sm s2) s G1 tn1 /\
+  inst_seq_ptr F D lo ctx func PG G tn (emitted_insts sm s2) s G1 tn1 /\
   (let i = mk_inst s2.cs_next_id LOG
      (Lit (n2w (LENGTH ops)) :: REVERSE ops ++ [len_op;ptr_op]) [] in
    step_inst_base i t = OK v /\ inst_mem_below_frontier i t /\
@@ -84,7 +84,7 @@ Proof
           step_inst_inst_idx_indep, exec_result_map_def, is_terminator_def,
           allocas_from_def, allocas_below_fmp_def] >>
      rpt strip_tac >> simp[] >> metis_tac[]) >>
-  `inst_seq_ptr D lo ctx func PG G tn (emitted_insts sm s2 ++ [i]) s G1 tn1` by
+  `inst_seq_ptr F D lo ctx func PG G tn (emitted_insts sm s2 ++ [i]) s G1 tn1` by
     (irule inst_seq_ptr_append_ok >> simp[] >> qexistsl [`G1`,`tn1`] >> simp[] >>
      simp[inst_seq_ptr_def, step_inst_inst_idx_indep, exec_result_map_def,
           Abbr `i`, mk_inst_def, is_terminator_def] >>

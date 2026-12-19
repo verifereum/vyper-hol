@@ -125,10 +125,10 @@ Proof
   `run_inst_seq_mem_ok [mk_inst sa.cs_next_id MLOAD [Var counter] [out]] s` by
     (drule emit_mload_mem_ok >>
      disch_then (qspec_then `s` mp_tac) >> simp[eval_operand_def]) >>
-  `inst_seq_ptr <|d_stor := K (K {}); d_trans := K (K {});
+  `inst_seq_ptr F <|d_stor := K (K {}); d_trans := K (K {});
       d_imm := K {}; d_ret := K {}|> 0 ctx fn PG G tn
       [mk_inst sa.cs_next_id MLOAD [Var counter] [out]] s G' tn'` by
-    (qpat_x_assum `!k. inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _`
+    (qpat_x_assum `!k. inst_seq_ptr F _ _ _ _ _ _ _ _ _ _ _`
       (qspec_then `s.vs_inst_idx` mp_tac) >> simp[]) >>
   qexistsl_tac [`t`, `G'`, `tn'`] >>
   conj_tac >- asm_rewrite_tac[] >>

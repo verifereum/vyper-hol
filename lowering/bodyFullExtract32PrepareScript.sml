@@ -22,7 +22,7 @@ Theorem extract32_prepare_checks[local]:
     run_inst_seq [mk_inst id MLOAD [Var src] [len];
       mk_inst (id+1) ADD [Var src; Lit 32w] [data]] s = OK u /\
     (!D lo. allocas_from lo s ==>
-      inst_seq_ptr D lo ctx func PG G tn
+      inst_seq_ptr F D lo ctx func PG G tn
         [mk_inst id MLOAD [Var src] [len];
          mk_inst (id+1) ADD [Var src; Lit 32w] [data]] s G2 tn2) /\
     lookup_var len u = SOME (mload (w2n a) s) /\

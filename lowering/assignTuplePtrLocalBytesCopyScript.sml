@@ -9,11 +9,11 @@ Ancestors
 Theorem inst_seq_ptr_append_run:
   !xs s t G tn G1 tn1 ys G2 tn2.
     EVERY (\i. ~is_terminator i.inst_opcode) xs /\
-    inst_seq_ptr D lo ctx fn PG G tn xs s G1 tn1 /\ 
+    inst_seq_ptr F D lo ctx fn PG G tn xs s G1 tn1 /\ 
     run_inst_seq xs s = OK t /\
-    inst_seq_ptr D lo ctx fn PG G1 tn1 ys
+    inst_seq_ptr F D lo ctx fn PG G1 tn1 ys
       (t with vs_inst_idx := s.vs_inst_idx + LENGTH xs) G2 tn2 ==>
-    inst_seq_ptr D lo ctx fn PG G tn (xs ++ ys) s G2 tn2
+    inst_seq_ptr F D lo ctx fn PG G tn (xs ++ ys) s G2 tn2
 Proof
   Induct >- simp[inst_seq_ptr_def, run_inst_seq_def] >>
   rpt gen_tac >> Cases_on `step_inst_base h s` >>
@@ -30,7 +30,7 @@ Theorem mload_clean_seq_ptr:
     (!i. w2n a <= i /\ i < w2n a + 32 ==> i NOTIN tn.t_mem) ==>
     ?G' tn' t.
       run_inst_seq [mk_inst id MLOAD [Var src] [out]] s = OK t /\
-      inst_seq_ptr D 0 ctx fn PG G tn
+      inst_seq_ptr F D 0 ctx fn PG G tn
         [mk_inst id MLOAD [Var src] [out]] s G' tn' /\
       t = update_var out (mload (w2n a) s) s /\
       op_taint tn' (Var out) = {} /\
@@ -73,7 +73,7 @@ Theorem copy_len_binop_seq_ptr:
     op_taint tn left = {} /\ op_taint tn right = {} ==>
     ?G' tn' t.
       run_inst_seq [mk_inst id opc [left;right] [out]] s = OK t /\
-      inst_seq_ptr D 0 ctx fn PG G tn
+      inst_seq_ptr F D 0 ctx fn PG G tn
         [mk_inst id opc [left;right] [out]] s G' tn' /\
       t = update_var out (f a b) s /\
       op_taint tn' (Var out) = {} /\
@@ -104,13 +104,13 @@ Theorem inst_seq_ptr_append_normalized:
   EVERY (\i. ~is_terminator i.inst_opcode) ys /\
   run_inst_seq xs s = OK (t with vs_inst_idx := s.vs_inst_idx) /\
   t.vs_inst_idx = s.vs_inst_idx + LENGTH xs /\
-  inst_seq_ptr D 0 ctx fn PG G tn xs s G1 tn1 /\
+  inst_seq_ptr F D 0 ctx fn PG G tn xs s G1 tn1 /\
   run_inst_seq ys t = OK (u with vs_inst_idx := t.vs_inst_idx) /\
   u.vs_inst_idx = t.vs_inst_idx + LENGTH ys /\
-  inst_seq_ptr D 0 ctx fn PG G1 tn1 ys t G2 tn2 ==>
+  inst_seq_ptr F D 0 ctx fn PG G1 tn1 ys t G2 tn2 ==>
   run_inst_seq (xs ++ ys) s = OK (u with vs_inst_idx := s.vs_inst_idx) /\
   u.vs_inst_idx = s.vs_inst_idx + LENGTH (xs ++ ys) /\
-  inst_seq_ptr D 0 ctx fn PG G tn (xs ++ ys) s G2 tn2
+  inst_seq_ptr F D 0 ctx fn PG G tn (xs ++ ys) s G2 tn2
 Proof
   strip_tac >> conj_tac
   >- (qpat_assum `run_inst_seq xs s = _`
@@ -134,7 +134,7 @@ Theorem emit_mload_clean_normalized_ptr:
       OK (t with vs_inst_idx := s.vs_inst_idx) /\
     t.vs_inst_idx = LENGTH sb.cs_current_insts /\
     t.vs_current_bb = s.vs_current_bb /\
-    inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb) s G' tn' /\
+    inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb) s G' tn' /\
     lookup_var out t = SOME (mload (w2n a) s) /\
     op_taint tn' (Var out) = {} /\
     t.vs_memory = s.vs_memory /\ tn'.t_mem = tn.t_mem /\
@@ -171,7 +171,7 @@ Theorem emit_copy_len_binop_normalized_ptr:
       OK (t with vs_inst_idx := s.vs_inst_idx) /\
     t.vs_inst_idx = LENGTH sb.cs_current_insts /\
     t.vs_current_bb = s.vs_current_bb /\
-    inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb) s G' tn' /\
+    inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb) s G' tn' /\
     lookup_var out t = SOME (f a b) /\ op_taint tn' (Var out) = {} /\
     t.vs_memory = s.vs_memory /\ tn'.t_mem = tn.t_mem /\
     tn'.t_stor = tn.t_stor /\ tn'.t_trans = tn.t_trans /\

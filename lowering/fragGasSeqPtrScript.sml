@@ -27,12 +27,12 @@ Ancestors
    before it), and (G', tn') is the ghost where the run stops: past the
    last instruction, or at the one that fails. *)
 Definition inst_seq_ptr_def:
-  (inst_seq_ptr D lo ctx fn PG G tn [] s G' tn' <=> G' = G /\ tn' = tn) /\
-  (inst_seq_ptr D lo ctx fn PG G tn (i::is) s G' tn' <=>
+  (inst_seq_ptr retaint D lo ctx fn PG G tn [] s G' tn' <=> G' = G /\ tn' = tn) /\
+  (inst_seq_ptr retaint D lo ctx fn PG G tn (i::is) s G' tn' <=>
      ptr_inst_ok D lo 0 ctx fn G tn i s /\
      case step_inst_base i s of
        OK u =>
-         inst_seq_ptr D lo ctx fn PG (step_prov PG G i u)
+         inst_seq_ptr retaint D lo ctx fn PG (step_prov PG G i u)
            (step_taint i s u tn) is
            (u with vs_inst_idx := SUC s.vs_inst_idx) G' tn'
      | _ => G' = G /\ tn' = tn)
@@ -42,8 +42,8 @@ End
    mask the check uses. *)
 Theorem inst_seq_ptr_ghost_unique:
   !is s G tn g1 t1 g2 t2.
-  inst_seq_ptr D1 lo ctx fn PG G tn is s g1 t1 /\
-  inst_seq_ptr D2 lo ctx fn PG G tn is s g2 t2 ==>
+  inst_seq_ptr F D1 lo ctx fn PG G tn is s g1 t1 /\
+  inst_seq_ptr F D2 lo ctx fn PG G tn is s g2 t2 ==>
   g1 = g2 /\ t1 = t2
 Proof
   Induct >> simp[inst_seq_ptr_def] >> rpt gen_tac >>
@@ -128,7 +128,7 @@ Theorem run_inst_seq_gas_path_ptr:
     lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
     isPREFIX code (DROP s.vs_inst_idx bb.bb_instructions) /\
     EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode) code /\
-    inst_seq_ptr D lo ctx fn PG G tn code s G' tn' /\
+    inst_seq_ptr F D lo ctx fn PG G tn code s G' tn' /\
     run_inst_seq code s = OK t ==>
     gas_path_ptr F D lo ctx fn PG G tn s
       (LENGTH (FILTER (\i. i.inst_opcode = GAS) code)) G' tn'
@@ -162,7 +162,7 @@ Theorem run_inst_seq_abort_gas_path_ptr:
     lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
     isPREFIX code (DROP s.vs_inst_idx bb.bb_instructions) /\
     EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode) code /\
-    inst_seq_ptr D lo ctx fn PG G tn code s G' tn' /\
+    inst_seq_ptr F D lo ctx fn PG G tn code s G' tn' /\
     run_inst_seq code s = Abort a t ==>
     ?n j. gas_path_ptr F D lo ctx fn PG G tn s n G' tn'
             (Abort a (t with vs_inst_idx := j))
@@ -395,7 +395,7 @@ Theorem sha_zero_origin_abort:
       !pre i post u. code = pre ++ i::post /\
         run_inst_seq pre s = OK u ==>
         unitTransformDefs$dalloca_no_wrap i u) /\
-    inst_seq_ptr D lo ctx fn PG G tn code s G' tn' /\
+    inst_seq_ptr F D lo ctx fn PG G tn code s G' tn' /\
     run_inst_seq code s = Abort a t ==>
     ?j. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
       (Abort a (t with vs_inst_idx := j),G',tn')
@@ -498,7 +498,7 @@ Theorem run_inst_seq_gas_origin_ptr_path_mem_safe:
     EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode) code /\
     (!pre i post u. code = pre ++ i::post /\
       run_inst_seq pre s = OK u ==> mem_safe_step 0 ctx i u) /\
-    inst_seq_ptr D lo ctx func PG G tn code s G' tn' /\
+    inst_seq_ptr retaint D lo ctx func PG G tn code s G' tn' /\
     run_inst_seq code s = OK t ==>
     gas_origin_ptr_path retaint (D, lo, explicit, ctx, func, PG) (s, G, tn)
       (MAP (\i. (func.fn_name, i.inst_id) IN explicit)
@@ -565,7 +565,7 @@ Theorem run_inst_seq_gas_origin_ptr_path:
       !pre i post u. code = pre ++ i::post /\
         run_inst_seq pre s = OK u ==>
         unitTransformDefs$dalloca_no_wrap i u) /\
-    inst_seq_ptr D lo ctx func PG G tn code s G' tn' /\
+    inst_seq_ptr retaint D lo ctx func PG G tn code s G' tn' /\
     run_inst_seq code s = OK t ==>
     gas_origin_ptr_path retaint (D, lo, explicit, ctx, func, PG) (s, G, tn)
       (MAP (\i. (func.fn_name, i.inst_id) IN explicit)
@@ -588,7 +588,7 @@ Theorem run_inst_seq_ptr_continuation:
     lookup_block s.vs_current_bb func.fn_blocks = SOME bb /\
     isPREFIX code (DROP s.vs_inst_idx bb.bb_instructions) /\
     EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode) code /\
-    inst_seq_ptr D lo ctx func PG G tn code s G' tn' /\
+    inst_seq_ptr F D lo ctx func PG G tn code s G' tn' /\
     run_inst_seq code s = OK t /\
     ptr_safe_run F D lo fuel ctx func PG G' tn'
       (t with vs_inst_idx := s.vs_inst_idx + LENGTH code) ==>
@@ -626,7 +626,7 @@ QED
 
 Theorem inst_seq_ptr_invariant:
   !code s G tn G' tn' R.
-    inst_seq_ptr D lo ctx fn PG G tn code s G' tn' /\ R G tn /\
+    inst_seq_ptr F D lo ctx fn PG G tn code s G' tn' /\ R G tn /\
     (!i u v H q. MEM i code /\ R H q /\ step_inst_base i u = OK v ==>
       R (step_prov PG H i v) (step_taint i u v q)) ==>
     R G' tn'

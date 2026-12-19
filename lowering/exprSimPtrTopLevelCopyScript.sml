@@ -104,7 +104,7 @@ Theorem toplevel_load_store_seq_ptr:
   u1 = u with vs_inst_idx := SUC s.vs_inst_idx /\
   step_inst_base j u1 = OK t /\
   Gf = step_prov PG G1 j t /\ tnf = step_taint j u1 t tn1 ==>
-  inst_seq_ptr D 0 ctx fn PG G tn [i;j] s Gf tnf
+  inst_seq_ptr F D 0 ctx fn PG G tn [i;j] s Gf tnf
 Proof
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
   `ptr_covers G1 tn1 dst u 32` by
@@ -140,7 +140,7 @@ Theorem toplevel_load_store_counted_ptr:
     (OK (r with vs_inst_idx := s.vs_inst_idx + 2))
 Proof
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
-  `inst_seq_ptr D 0 ctx fn PG G tn [i;j] s Gf tnf` by
+  `inst_seq_ptr F D 0 ctx fn PG G tn [i;j] s Gf tnf` by
     metis_tac[toplevel_load_store_seq_ptr] >>
   `EVERY (\k. k.inst_opcode <> INVOKE /\ ~is_terminator k.inst_opcode)
      [i;j] /\ LENGTH (FILTER (\k. k.inst_opcode = GAS) [i;j]) = 0` by

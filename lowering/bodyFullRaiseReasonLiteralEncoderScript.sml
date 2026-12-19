@@ -124,7 +124,7 @@ Resume reason_literal_encoder_origin_ptr[resources]:
   `!x k. (mk_ptr (Var p) LocMemory).ptr_operand = Var x /\ k < 3 ==>
     x <> STRING #"%" (toString (sm.cs_next_var+k))` by
     (simp[mk_ptr_def] >> rpt strip_tac >> fs[not_fresh_at_def]) >>
-  `!D. inst_seq_ptr D lo ctx func PG G tn
+  `!D. inst_seq_ptr F D lo ctx func PG G tn
     (reason_head sm.cs_next_id sm.cs_next_var M) s Gh thn` by metis_tac[] >>
   `vv_post (storage_trace_horizon es.storage_trace) ctx func cenv cx
     (Literal (BaseT (StringT ml)) (StringL str)) es sa sm s0 es

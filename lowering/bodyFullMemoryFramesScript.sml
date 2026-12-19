@@ -323,7 +323,7 @@ Resume body_full_alloc_buffer_path[path]:
   `ctx_has_dalloca ctx ==> allocas_below_fmp s` by
     (qpat_assum `stmt_state_rel H ctx func cenv cx es s`
        (mp_tac o MATCH_MP stmt_state_rel_allocas_below_fmp) >> simp[]) >>
-  `inst_seq_ptr D lo ctx func PG G tn [inst] s G1 tn1` by
+  `inst_seq_ptr F D lo ctx func PG G tn [inst] s G1 tn1` by
     (simp[inst_seq_ptr_def,Abbr `G1`,Abbr `tn1`,Abbr `inst`] >>
      simp[ptr_inst_ok_def,access_ok_def,taint_ok_def,mk_inst_def,
           source_memory_write_ranges_def,source_memory_read_ranges_def,

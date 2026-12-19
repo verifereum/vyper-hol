@@ -94,7 +94,7 @@ Theorem convert_signed_decimal_suffix_origin_path:
   run_inst_seq (emitted_insts sa sb) s = r /\
   ((?u. r = OK u) \/ (?err u. r = Abort err u)) ==>
   ?t Gf tnf.
-    (!D q. inst_seq_ptr D lo ctx fn PG G tn (emitted_insts sa sb)
+    (!D q. inst_seq_ptr F D lo ctx fn PG G tn (emitted_insts sa sb)
       (s with vs_inst_idx := q) Gf tnf) /\
     (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
       (exec_result_map (\u. t) r,Gf,tnf)) /\
@@ -116,7 +116,7 @@ Theorem convert_signed_decimal_suffix_origin_path:
     tnf.t_trans = tn.t_trans /\ tnf.t_imm = tn.t_imm
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
-  `?H th. (!D q. inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb)
+  `?H th. (!D q. inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb)
     (s with vs_inst_idx := q) H th) /\
     op_prov H x = NONE /\ op_taint th x = {} /\
     (!p. ~MEM p [a;b;c;d;e] ==> FLOOKUP H p = FLOOKUP G p /\
@@ -127,7 +127,7 @@ Proof
   `EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode /\
       i.inst_opcode <> GAS) (emitted_insts sa sb)` by
     simp[mk_inst_def, is_terminator_def] >>
-  `!D q. inst_seq_ptr D lo ctx fn PG G tn (emitted_insts sa sb)
+  `!D q. inst_seq_ptr F D lo ctx fn PG G tn (emitted_insts sa sb)
       (s with vs_inst_idx := q) H th` by
     (rpt gen_tac >> irule bodyFullAllocGenericTheory.inst_seq_ptr_lower_bound_from_alloca_next >>
      simp[allocas_from_def] >>
@@ -171,7 +171,7 @@ Proof
       (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
       (OK (u with vs_inst_idx := s.vs_inst_idx + LENGTH (emitted_insts sa sb)),H,th)` by
     (rpt gen_tac >> disch_tac >>
-     `inst_seq_ptr D lo ctx fn PG G tn (emitted_insts sa sb) s H th` by
+     `inst_seq_ptr F D lo ctx fn PG G tn (emitted_insts sa sb) s H th` by
        (first_x_assum (qspecl_then [`D`,`s.vs_inst_idx`] mp_tac) >>
         simp[venomStateTheory.venom_state_component_equality]) >>
      `EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode)
@@ -182,7 +182,7 @@ Proof
       gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
         (Abort err (u with vs_inst_idx := j),H,th)` by
     (rpt gen_tac >> disch_tac >>
-     `!D. inst_seq_ptr D lo ctx fn PG G tn (emitted_insts sa sb) s H th` by
+     `!D. inst_seq_ptr F D lo ctx fn PG G tn (emitted_insts sa sb) s H th` by
        (gen_tac >> first_x_assum (qspecl_then [`D`,`s.vs_inst_idx`] mp_tac) >>
         simp[venomStateTheory.venom_state_component_equality]) >>
      `run_inst_seq (emitted_insts sa sb) s = Abort err u` by metis_tac[] >>
@@ -208,7 +208,7 @@ Theorem convert_signed_clamp_origin_path:
   run_inst_seq (emitted_insts sa sb) s = r /\
   ((?u. r = OK u) \/ (?err u. r = Abort err u)) ==>
   ?t Gf tnf.
-    (!D q. inst_seq_ptr D lo ctx fn PG G tn (emitted_insts sa sb)
+    (!D q. inst_seq_ptr F D lo ctx fn PG G tn (emitted_insts sa sb)
       (s with vs_inst_idx := q) Gf tnf) /\
     (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
       (exec_result_map (\u. t) r,Gf,tnf)) /\

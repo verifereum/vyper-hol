@@ -371,7 +371,7 @@ Theorem abi_decode_bytes_member_prefix_ptr:
     fn_has_code c5 sb func /\ inst_extends sa c5 /\ same_blocks sa c5 /\
     run_inst_seq (emitted_insts sa c5) s =
       OK (s5 with vs_inst_idx := s.vs_inst_idx) /\
-    inst_seq_ptr D 0 ctx func PG G tn (emitted_insts sa c5) s G5 tn5 /\
+    inst_seq_ptr F D 0 ctx func PG G tn (emitted_insts sa c5) s G5 tn5 /\
     ~s5.vs_halted /\ s5.vs_current_bb = c5.cs_current_bb /\
     s5.vs_inst_idx = LENGTH c5.cs_current_insts /\ fresh_vars_wrt c5 s5 /\
     abi_decode_ptr_window G5 tn5 s5 src b h /\
@@ -414,7 +414,7 @@ Proof
   `ctx_has_dalloca ctx ==> allocas_below_fmp s` by simp[] >>
   drule_all bop_scalar_seq_run >>
   disch_then (qspecl_then [`func`, `PG`, `D`] strip_assume_tac) >>
-  qmatch_asmsub_abbrev_tac `inst_seq_ptr D 0 ctx func PG G tn
+  qmatch_asmsub_abbrev_tac `inst_seq_ptr F D 0 ctx func PG G tn
     (emitted_insts sa c1) s H tm` >>
   suspend "head_frame"
 QED
@@ -471,7 +471,7 @@ Resume abi_decode_bytes_member_prefix_ptr[head_frame]:
   drule_all (abi_decode_ptr_relative_load |> Q.INST [`G` |-> `H`, `tn` |-> `tm`,
     `s` |-> `s1`, `D` |-> `D`, `PG` |-> `PG`]) >>
   disch_then (qspecl_then [`PG`, `D`] strip_assume_tac) >>
-  qmatch_asmsub_abbrev_tac `inst_seq_ptr D 0 ctx func PG H tm
+  qmatch_asmsub_abbrev_tac `inst_seq_ptr F D 0 ctx func PG H tm
     (emitted_insts c1 c3) s1 Hr tr` >>
   suspend "loaded"
 QED
@@ -563,7 +563,7 @@ Resume abi_decode_bytes_member_prefix_ptr[count_ptr]:
 QED
 
 Resume abi_decode_bytes_member_prefix_ptr[payload]:
-  qmatch_asmsub_abbrev_tac `inst_seq_ptr D 0 ctx func PG Hr tr
+  qmatch_asmsub_abbrev_tac `inst_seq_ptr F D 0 ctx func PG Hr tr
     (emitted_insts c3 c4) t Hl tl` >>
   qabbrev_tac `s4 = sl with vs_inst_idx := LENGTH c4.cs_current_insts` >>
   `not_fresh_at c3 src /\ not_fresh_at c3 dst` by
@@ -685,7 +685,7 @@ Resume abi_decode_bytes_member_prefix_ptr[payload]:
     [`G` |-> `Hl`, `tn` |-> `tl`, `s` |-> `s4`, `t` |-> `sp`]) >>
   disch_then (qspecl_then [`LENGTH c5.cs_current_insts`, `func`, `PG`, `D`]
     strip_assume_tac) >>
-  qmatch_asmsub_abbrev_tac `inst_seq_ptr D 0 ctx func PG Hl tl
+  qmatch_asmsub_abbrev_tac `inst_seq_ptr F D 0 ctx func PG Hl tl
     (emitted_insts c4 c5) s4 Hp tp` >>
   qabbrev_tac `s5 = sp with vs_inst_idx := LENGTH c5.cs_current_insts` >>
   `not_fresh_at c4 src /\ not_fresh_at c4 dst /\ not_fresh_at c4 ar` by
@@ -790,17 +790,17 @@ Resume abi_decode_bytes_member_prefix_ptr[compose]:
    s5.vs_inst_idx = s4.vs_inst_idx + LENGTH (emitted_insts c4 c5)` by
     simp[Abbr `s1`, Abbr `s4`, Abbr `s5`] >>
   drule_all inst_seq_ptr_append_normalized >> strip_tac >>
-  qpat_x_assum `inst_seq_ptr _ _ _ _ _ Hr tr (emitted_insts c3 c4) _ _ _` kall_tac >>
+  qpat_x_assum `inst_seq_ptr F _ _ _ _ _ Hr tr (emitted_insts c3 c4) _ _ _` kall_tac >>
   `EVERY (\i. ~is_terminator i.inst_opcode)
      (emitted_insts c3 c4 ++ emitted_insts c4 c5)` by simp[EVERY_APPEND] >>
-  qpat_assum `inst_seq_ptr _ _ _ _ _ H tm (emitted_insts c1 c3) _ _ _`
+  qpat_assum `inst_seq_ptr F _ _ _ _ _ H tm (emitted_insts c1 c3) _ _ _`
     (mp_then Any mp_tac inst_seq_ptr_append_normalized) >>
   disch_then drule_all >> strip_tac >>
-  qpat_x_assum `inst_seq_ptr _ _ _ _ _ H tm (emitted_insts c1 c3) _ _ _` kall_tac >>
+  qpat_x_assum `inst_seq_ptr F _ _ _ _ _ H tm (emitted_insts c1 c3) _ _ _` kall_tac >>
   `EVERY (\i. ~is_terminator i.inst_opcode)
      (emitted_insts c1 c3 ++ (emitted_insts c3 c4 ++ emitted_insts c4 c5))`
     by simp[EVERY_APPEND] >>
-  qpat_assum `inst_seq_ptr _ _ _ _ _ G tn (emitted_insts sa c1) s H tm`
+  qpat_assum `inst_seq_ptr F _ _ _ _ _ G tn (emitted_insts sa c1) s H tm`
     (mp_then Any mp_tac inst_seq_ptr_append_normalized) >>
   disch_then drule_all >> strip_tac >>
   `inst_extends sa c3` by

@@ -19,7 +19,7 @@ Theorem unsigned_loader_fixed_frame_raw:
     mk_inst m MUL [Var sub;Lit 8w] [bits];
     mk_inst r SHR [Var bits;Var data] [dst]] s = OK t ==>
   ?HG th.
-    (!q. inst_seq_ptr D 0 ctx fn PG G tn
+    (!q. inst_seq_ptr F D 0 ctx fn PG G tn
       [mk_inst i MLOAD [Var src] [len];
        mk_inst j ADD [Var src;Lit 32w] [dp];
        mk_inst k MLOAD [Var dp] [data];
@@ -89,7 +89,7 @@ Theorem unsigned_loader_fixed_frame:
   (!x. w2n a <= x /\ x < w2n a+32+n ==> x NOTIN tn.t_mem) /\
   run_inst_seq (emitted_insts sa sb) s = OK t ==>
   ?HG th.
-    (!q. inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb)
+    (!q. inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb)
       (s with vs_inst_idx := q) HG th) /\
     op_prov HG out = NONE /\ op_taint th out = {} /\
     op_prov HG bits = NONE /\ op_taint th bits = {} /\
@@ -137,7 +137,7 @@ Proof
   disch_then (qspecl_then [`fn`,`PG`,`D`]
     (qx_choose_then `HG` (qx_choose_then `th` strip_assume_tac))) >>
   drule_all unsigned_loader_shape_fresh >> strip_tac >>
-  `inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb) s HG th` by
+  `inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb) s HG th` by
     (first_x_assum (qspec_then `s.vs_inst_idx` mp_tac) >> simp[]) >>
   `EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode)
     (emitted_insts sa sb)` by simp[mk_inst_def, is_terminator_def] >>

@@ -190,7 +190,7 @@ Theorem toplevel_slot_copy_backedge_joint[local]:
   bb.bb_instructions = slot_copy_body_insts cs src (Var root) load /\
   run_inst_seq (TAKE 7 bb.bb_instructions) s = OK t /\
   run_inst_seq_mem_ok (TAKE 7 bb.bb_instructions) s /\
-  inst_seq_ptr D lo ctx fn PG G tn (TAKE 7 bb.bb_instructions) s Gf tnf /\
+  inst_seq_ptr F D lo ctx fn PG G tn (TAKE 7 bb.bb_instructions) s Gf tnf /\
   t.vs_current_bb = s.vs_current_bb /\ allocas_from lo t /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp t) ==>
   gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
@@ -205,7 +205,7 @@ Proof
      qpat_x_assum `EVERY _ _` mp_tac >> simp[]) >>
   `gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
     (OK (t with vs_inst_idx := 7),Gf,tnf)` by
-    (drule_at (Pat `inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _`)
+    (drule_at (Pat `inst_seq_ptr F _ _ _ _ _ _ _ _ _ _ _`)
        (Q.INST [`retaint` |-> `F`] run_inst_seq_gas_origin_ptr_path) >>
      disch_then (qspecl_then [`explicit`, `t`, `bb`] mp_tac) >>
      (impl_tac >-
@@ -264,12 +264,12 @@ Proof
   qpat_x_assum `eval_operand src s = SOME p` assume_tac >>
   drule_all copy_generated_body_segment >>
   disch_then (qspecl_then [`fn`, `PG`, `ARB`] strip_assume_tac) >>
-  `!D. inst_seq_ptr D lo ctx fn PG G tn
+  `!D. inst_seq_ptr F D lo ctx fn PG G tn
     (TAKE 7 (slot_copy_body_insts cs src (Var root) load)) s Gf tnf` by
     (gen_tac >> qpat_x_assum `eval_operand src s = SOME p` assume_tac >>
   drule_all copy_generated_body_segment >>
      disch_then (qspecl_then [`fn`, `PG`, `D`] strip_assume_tac) >>
-     `!ix. inst_seq_ptr D lo ctx fn PG G tn
+     `!ix. inst_seq_ptr F D lo ctx fn PG G tn
        (TAKE 7 (slot_copy_body_insts cs src (Var root) load))
        (s with vs_inst_idx := ix) Gf tnf` by
        metis_tac[inst_seq_ptr_ghost_unique] >>

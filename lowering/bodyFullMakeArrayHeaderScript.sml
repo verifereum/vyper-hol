@@ -51,7 +51,7 @@ Proof
      simp[venomStateTheory.eval_operand_def] >>
      disch_then (qspecl_then [`n2w base`,`sm.cs_next_id`,`s`] mp_tac) >>
      simp[wordsTheory.w2n_n2w]) >>
-  qpat_x_assum `!D. inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _` (qspec_then `ARB` mp_tac) >>
+  qpat_x_assum `!D. inst_seq_ptr F _ _ _ _ _ _ _ _ _ _ _` (qspec_then `ARB` mp_tac) >>
   simp[fragGasSeqPtrTheory.inst_seq_ptr_def] >> strip_tac >>
   `t = mstore base (n2w len) s with vs_inst_idx := LENGTH sh.cs_current_insts` by
     (qpat_x_assum `run_inst_seq _ _ = _` mp_tac >>

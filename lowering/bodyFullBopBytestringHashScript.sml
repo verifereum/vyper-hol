@@ -247,8 +247,8 @@ Proof
   disch_then (fn th => assume_tac th >>
     qspecl_then [`func`, `PG`, `DF (storage_trace_horizon ee.storage_trace)`]
       strip_assume_tac th) >>
-  rename1 `inst_seq_ptr _ 0 ctx func PG HG un _ t HGf unf` >>
-  `!D. inst_seq_ptr D 0 ctx func PG HG un
+  rename1 `inst_seq_ptr F _ 0 ctx func PG HG un _ t HGf unf` >>
+  `!D. inst_seq_ptr F D 0 ctx func PG HG un
      [mk_inst aId ADD [Var p; Lit 32w] [q];
       mk_inst lId MLOAD [Var p] [l];
       mk_inst hId SHA3 [Var q; Var l] [h']] t HGf unf` by
@@ -258,11 +258,11 @@ Proof
      `G' = HGf /\ tn' = unf` by metis_tac[inst_seq_ptr_ghost_unique] >>
      gvs[]) >>
   `unf.t_imm = un.t_imm` by
-    (qpat_assum `inst_seq_ptr _ 0 _ _ _ _ _ _ _ HGf unf`
+    (qpat_assum `inst_seq_ptr F _ 0 _ _ _ _ _ _ _ HGf unf`
        (mp_then Any mp_tac inst_seq_ptr_immutable_frame) >>
      simp[mk_inst_def]) >>
   `allocas_from lo t` by gvs[ghost_inv_at_def] >>
-  `!D. inst_seq_ptr D lo ctx func PG HG un
+  `!D. inst_seq_ptr F D lo ctx func PG HG un
      [mk_inst aId ADD [Var p; Lit 32w] [q];
       mk_inst lId MLOAD [Var p] [l];
       mk_inst hId SHA3 [Var q; Var l] [h']] t HGf unf` by

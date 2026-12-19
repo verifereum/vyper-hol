@@ -10,14 +10,14 @@ Theorem copy_initial_path:
   bb.bb_instructions = cs.cs_current_insts ++ slot_copy_init_insts cs /\
   s.vs_inst_idx = LENGTH cs.cs_current_insts /\
   run_inst_seq [mk_inst cs.cs_next_id ASSIGN [Lit 0w] [slot_copy_var cs 0]] s = OK t /\
-  inst_seq_ptr D lo ctx fn PG G tn
+  inst_seq_ptr F D lo ctx fn PG G tn
     [mk_inst cs.cs_next_id ASSIGN [Lit 0w] [slot_copy_var cs 0]] s G1 tn1 /\
   t = update_var (slot_copy_var cs 0) 0w s /\
   allocas_from lo t /\ (ctx_has_dalloca ctx ==> allocas_below_fmp t) ==>
   gas_path_ptr F D lo ctx fn PG G tn s 0 G1 tn1 (OK (slot_copy_initial cs s))
 Proof
   strip_tac >>
-  drule_at (Pat `inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _`) run_inst_seq_gas_path_ptr >>
+  drule_at (Pat `inst_seq_ptr F _ _ _ _ _ _ _ _ _ _ _`) run_inst_seq_gas_path_ptr >>
   disch_then (qspecl_then [`t`, `bb`] mp_tac) >>
   (impl_tac >- simp[slot_copy_init_insts_def, mk_inst_def, is_terminator_def,
                    DROP_LENGTH_APPEND]) >>

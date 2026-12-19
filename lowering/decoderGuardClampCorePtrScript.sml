@@ -41,7 +41,7 @@ Theorem emit_clamp_scalar_endpoint_ptr_origin_core_joint:
   run_inst_seq (emitted_insts sa sb) s = OK t ==>
   ?HG u.
     (!D lower ctx' func. allocas_from lower s /\ ~ctx_has_dalloca ctx' ==>
-      !k. inst_seq_ptr D lower ctx' func PG G tn (emitted_insts sa sb)
+      !k. inst_seq_ptr F D lower ctx' func PG G tn (emitted_insts sa sb)
         (s with vs_inst_idx := k) HG u) /\
     (!D lower explicit ctx' func.
       fn_has_code sa sb func /\ allocas_from lower s /\ (ctx_has_dalloca ctx' ==> allocas_below_fmp s) /\
@@ -192,7 +192,7 @@ Theorem emit_clamp_scalar_endpoint_joint_core:
   run_inst_seq (emitted_insts sa sb) s = OK t ==>
   ?HG u.
     (!D lower ctx' func. allocas_from lower s /\ ~ctx_has_dalloca ctx' ==>
-      !k. inst_seq_ptr D lower ctx' func PG G tn (emitted_insts sa sb)
+      !k. inst_seq_ptr F D lower ctx' func PG G tn (emitted_insts sa sb)
         (s with vs_inst_idx := k) HG u) /\
     (!D lower explicit ctx' func.
       ~s.vs_halted /\ fn_has_code sa sb func /\ allocas_from lower s /\
@@ -255,7 +255,7 @@ Theorem emit_assert_endpoint_ptr_origin_core_joint:
   op_taint tn op = {} /\ op_prov G op = NONE /\
   run_inst_seq (emitted_insts sa sb) s = OK t ==>
   (!D lower ctx' func. allocas_from lower s /\ ~ctx_has_dalloca ctx' ==>
-    !k. inst_seq_ptr D lower ctx' func PG G tn (emitted_insts sa sb)
+    !k. inst_seq_ptr F D lower ctx' func PG G tn (emitted_insts sa sb)
       (s with vs_inst_idx := k) G tn) /\
   (!D lower explicit ctx' func.
       fn_has_code sa sb func /\ allocas_from lower s /\ (ctx_has_dalloca ctx' ==> allocas_below_fmp s) /\
@@ -370,7 +370,7 @@ Theorem emit_assert_endpoint_joint_core:
   op_taint tn op = {} /\ op_prov G op = NONE /\
   run_inst_seq (emitted_insts sa sb) s = OK t ==>
   (!D lower ctx' func. allocas_from lower s /\ ~ctx_has_dalloca ctx' ==>
-    !k. inst_seq_ptr D lower ctx' func PG G tn (emitted_insts sa sb)
+    !k. inst_seq_ptr F D lower ctx' func PG G tn (emitted_insts sa sb)
       (s with vs_inst_idx := k) G tn) /\
   frag_exec_ptr H cx ctx PG sa sb
     (\g z v. g = G /\ z = tn /\ v = s)

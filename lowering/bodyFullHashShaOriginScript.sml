@@ -20,7 +20,7 @@ Theorem sha_gas_head_origin_abort:
       !pre i post u. (mk_inst id GAS [] [gv]::code) = pre ++ i::post /\
         run_inst_seq pre s = OK u ==>
         unitTransformDefs$dalloca_no_wrap i u) /\
-    inst_seq_ptr D lo ctx fn PG G tn (mk_inst id GAS [] [gv]::code) s G' tn' /\
+    inst_seq_ptr F D lo ctx fn PG G tn (mk_inst id GAS [] [gv]::code) s G' tn' /\
     run_inst_seq (mk_inst id GAS [] [gv]::code) s = Abort a t ==>
     ?j. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) [F]
       (Abort a (t with vs_inst_idx := j),G',tn')
@@ -79,7 +79,7 @@ Theorem sha_one_prefix_gas_abort:
     !pre i post u. (h::mk_inst id GAS [] [gv]::code) = pre ++ i::post /\
       run_inst_seq pre s = OK u ==>
       unitTransformDefs$dalloca_no_wrap i u) /\
-  inst_seq_ptr D lo ctx fn PG G tn (h::mk_inst id GAS [] [gv]::code) s G' tn' /\
+  inst_seq_ptr F D lo ctx fn PG G tn (h::mk_inst id GAS [] [gv]::code) s G' tn' /\
   run_inst_seq (h::mk_inst id GAS [] [gv]::code) s = Abort a t ==>
   ?j. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) [F]
     (Abort a (t with vs_inst_idx := j),G',tn')

@@ -59,7 +59,7 @@ Theorem scalar_drop_fresh_path:
   s.vs_inst_idx = LENGTH sa.cs_current_insts /\
   run_inst_seq (emitted_insts sa sb) (drop_fresh sa s) = OK u /\
   eval_operand dst u = SOME w /\
-  (!k. inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb)
+  (!k. inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb)
     (drop_fresh sa s with vs_inst_idx := k) G' tn') ==>
   ?t. gas_path_ptr F D 0 ctx fn PG G tn s 0 G' tn' (OK t) /\
     (t with <|vs_vars := s.vs_vars; vs_inst_idx := s.vs_inst_idx|>) = s /\
@@ -73,7 +73,7 @@ Proof
     (emitted_insts sa sb)` by (gvs[EVERY_MEM] >> metis_tac[]) >>
   `EVERY (\i. ~is_terminator i.inst_opcode) (emitted_insts sa sb)` by
     (irule membership_scalar_nonterminators >> simp[]) >>
-  `!k. inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb)
+  `!k. inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb)
     (s with vs_inst_idx := k) G' tn'` by
     (gen_tac >> irule scalar_sequence_check_vars_ext >>
      conj_tac >- simp[] >>
@@ -115,7 +115,7 @@ Theorem literal_typed_clean_run:
   ?u G' tn'.
     run_inst_seq (emitted_insts sm sb) (drop_fresh sm s) = OK u /\
     eval_operand dst u = SOME (bool_to_word (if bop = In then MEM v vs else ~MEM v vs)) /\
-    (!k. inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sm sb)
+    (!k. inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sm sb)
       (drop_fresh sm s with vs_inst_idx := k) G' tn') /\
     op_prov G' dst = NONE /\ op_taint tn' dst = {} /\
     (tn' with t_var := tn.t_var) = tn /\

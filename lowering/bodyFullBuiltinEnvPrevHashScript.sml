@@ -57,7 +57,7 @@ Proof
   gen_tac >> strip_tac >>
   `stmt_state_rel H ctx func cenv cx es s0 /\
    ghost_inv_at (DF H) lo d cenv cx es G0 tn0 s0` by metis_tac[] >>
-  `inst_seq_ptr (DF H) lo ctx func PG G0 tn0 (emitted_insts sa sb) s0 G' tn' /\
+  `inst_seq_ptr F (DF H) lo ctx func PG G0 tn0 (emitted_insts sa sb) s0 G' tn' /\
    ghost_inv_at (DF H) lo d cenv cx es G' tn'
      (t with vs_inst_idx := LENGTH sb.cs_current_insts)` by metis_tac[] >>
   conj_tac

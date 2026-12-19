@@ -143,7 +143,7 @@ Theorem memory_hash_seq_checks:
   G2 = step_prov PG G1 (mk_inst aid ADD [Var root; Lit 32w] [dst]) v /\
   tn2 = step_taint (mk_inst aid ADD [Var root; Lit 32w] [dst]) u v tn1 /\
   step_inst_base (mk_inst hid SHA3 [Var dst; Var len] [out]) v = OK t ==>
-  inst_seq_ptr D 0 ctx fn PG G tn code s
+  inst_seq_ptr F D 0 ctx fn PG G tn code s
     (step_prov PG G2 (mk_inst hid SHA3 [Var dst; Var len] [out]) t)
     (step_taint (mk_inst hid SHA3 [Var dst; Var len] [out]) v t tn2)
 Proof
@@ -288,7 +288,7 @@ Proof
   qexistsl_tac [`step_prov PG G2 (mk_inst hid SHA3 [Var dst; Var len] [out]) t`,
     `step_taint (mk_inst hid SHA3 [Var dst; Var len] [out]) v t tn2`] >>
   conj_tac
-  >- (`inst_seq_ptr D 0 ctx fn PG G tn code s
+  >- (`inst_seq_ptr F D 0 ctx fn PG G tn code s
         (step_prov PG G2 (mk_inst hid SHA3 [Var dst; Var len] [out]) t)
         (step_taint (mk_inst hid SHA3 [Var dst; Var len] [out]) v t tn2)` by
         (drule_at (Pat `_ = [_;_;_]`) memory_hash_seq_checks >>

@@ -25,7 +25,7 @@ Theorem method_id_selector_ghosts[local]:
     (!x. not_fresh_at sa x ==> FLOOKUP G' x = FLOOKUP G x /\
       op_taint tn' (Var x) = op_taint tn (Var x)) /\
     (!D lo. ghost_inv_at D lo d cenv cx ee G tn s ==>
-      inst_seq_ptr D lo ctx fn PG G tn (emitted_insts sa sb) s G' tn' /\
+      inst_seq_ptr F D lo ctx fn PG G tn (emitted_insts sa sb) s G' tn' /\
       ghost_inv_at D lo d cenv cx ee G' tn'
         (t with vs_inst_idx := s.vs_inst_idx + LENGTH (emitted_insts sa sb)))
 Proof
@@ -191,7 +191,7 @@ Resume method_id_selector_full_run[exterior]:
   simp[venom_state_component_equality]
 QED
 Resume method_id_selector_full_run[path]:
-  `inst_seq_ptr (DF H) lo ctx func PG G tn (emitted_insts sa sb) s G' tn'` by metis_tac[] >>
+  `inst_seq_ptr F (DF H) lo ctx func PG G tn (emitted_insts sa sb) s G' tn'` by metis_tac[] >>
   `isPREFIX (emitted_insts sa sb) (DROP s.vs_inst_idx bb.bb_instructions)` by
     simp[IS_PREFIX_APPEND] >>
   `EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode) (emitted_insts sa sb)` by

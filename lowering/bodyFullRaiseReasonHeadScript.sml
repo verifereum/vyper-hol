@@ -23,7 +23,7 @@ Theorem reason_head_origin_ptr_path:
   ?t Gf tnf B TP.
     run_inst_seq (reason_head id v M) s = OK t /\
     run_inst_seq_mem_ok (reason_head id v M) s /\
-    (!D. inst_seq_ptr D lo ctx func PG G tn (reason_head id v M) s Gf tnf /\
+    (!D. inst_seq_ptr F D lo ctx func PG G tn (reason_head id v M) s Gf tnf /\
       gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
         (OK (t with vs_inst_idx := s.vs_inst_idx + 4),Gf,tnf)) /\
     lookup_var ("%" ++ toString v) t = SOME (n2w B) /\
@@ -58,15 +58,15 @@ Proof
   `reason_head id v M = revert_reason_prefix id v M` by
     simp[reason_head_def, revert_reason_prefix_def] >>
   fs[] >>
-  `?Gf tnf. inst_seq_ptr ARB 0 ctx func PG G tn
+  `?Gf tnf. inst_seq_ptr F ARB 0 ctx func PG G tn
      (reason_head id v M) s Gf tnf` by
     (drule_at (Pat `run_inst_seq _ _ = _`) revert_reason_prefix_checked_path >>
      simp[] >> metis_tac[]) >>
-  `!D. inst_seq_ptr D 0 ctx func PG G tn (reason_head id v M) s Gf tnf` by
+  `!D. inst_seq_ptr F D 0 ctx func PG G tn (reason_head id v M) s Gf tnf` by
     (gen_tac >>
      drule_at (Pat `run_inst_seq _ _ = _`) revert_reason_prefix_checked_path >>
      simp[] >> metis_tac[inst_seq_ptr_ghost_unique]) >>
-  `!D. inst_seq_ptr D lo ctx func PG G tn (reason_head id v M) s Gf tnf` by
+  `!D. inst_seq_ptr F D lo ctx func PG G tn (reason_head id v M) s Gf tnf` by
     (gen_tac >> irule inst_seq_ptr_zero_to_lo >> simp[] >>
      qexists_tac `D` >> simp[]) >>
   `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
@@ -119,10 +119,10 @@ Proof
      qabbrev_tac `tn2 = step_taint im s1 s2 tn1` >>
      qabbrev_tac `tn3 = step_taint ip s2 s3 tn2` >>
      `tnf = step_taint it s3 t tn3` by
-       (`inst_seq_ptr ARB 0 ctx func PG G tn [ia;im;ip;it] s Gf tnf` by
+       (`inst_seq_ptr F ARB 0 ctx func PG G tn [ia;im;ip;it] s Gf tnf` by
            simp[Abbr `ia`, Abbr `im`, Abbr `ip`, Abbr `it`, GSYM revert_reason_prefix_def] >>
         irule (cj 2 inst_seq_ptr_four_endpoint) >>
-        goal_assum (drule_at (Pat `inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _`)) >>
+        goal_assum (drule_at (Pat `inst_seq_ptr F _ _ _ _ _ _ _ _ _ _ _`)) >>
         simp[Abbr `ia`, Abbr `im`, Abbr `ip`, Abbr `it`, Abbr `tn1`,
              Abbr `tn2`, Abbr `tn3`, mk_inst_def, is_terminator_def] >>
         qexistsl_tac [`s2`,`s3`,`t`] >> fs[mk_inst_def, AC ADD_ASSOC ADD_COMM]) >>

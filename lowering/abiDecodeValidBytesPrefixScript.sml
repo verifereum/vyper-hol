@@ -151,7 +151,7 @@ Theorem abi_decode_bytes_addr_load[local]:
   ?u H tm.
     run_inst_seq (emitted_insts sh sp ++ emitted_insts sp sl) s = OK u /\
     run_inst_seq_mem_ok (emitted_insts sh sp ++ emitted_insts sp sl) s /\
-    inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sh sp ++ emitted_insts sp sl) s H tm /\
+    inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sh sp ++ emitted_insts sp sl) s H tm /\
     abi_decode_ptr_window H tm u ar (n2w (B+p)) (32+c) /\
     not_fresh_at sl ar /\ not_fresh_at sl cnt /\
     op_prov H (Var cnt) = NONE /\ op_taint tm (Var cnt) = {} /\
@@ -211,7 +211,7 @@ Resume abi_decode_bytes_addr_load[load]:
     fs[EVERY_CONJ] >>
   qabbrev_tac `u = w with vs_inst_idx := s.vs_inst_idx` >>
   `run_inst_seq (emitted_insts sh sp ++ emitted_insts sp sl) s = OK u /\
-   inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sh sp ++ emitted_insts sp sl) s Gf' tnf'` by
+   inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sh sp ++ emitted_insts sp sl) s Gf' tnf'` by
     (simp[Abbr `u`] >> qunabbrev_tac `vp` >> conj_tac
      >- (drule_all run_inst_seq_append_advanced >> simp[update_var_def]) >>
      irule bop_inst_seq_ptr_append >> conj_tac >- simp[] >>
@@ -260,7 +260,7 @@ Theorem abi_decode_bytes_scalar_cut[local]:
   ?H u.
     EVERY (\i. ~is_terminator i.inst_opcode) code /\
     run_inst_seq_mem_ok code s /\
-    inst_seq_ptr D 0 ctx fn PG G tn code (s with vs_inst_idx := pc) H u /\
+    inst_seq_ptr F D 0 ctx fn PG G tn code (s with vs_inst_idx := pc) H u /\
     (!op. op IN C ==> op_prov H op = NONE /\ op_taint u op = {}) /\
     (t with vs_vars := s.vs_vars) = s /\
     (!x. x IN R ==> lookup_var x t = lookup_var x s /\
@@ -285,7 +285,7 @@ Proof
      asm_rewrite_tac[]) >>
   drule_all bop_scalar_seq_run >>
   disch_then (qspecl_then [`fn`,`PG`,`D`] strip_assume_tac) >>
-  rename1 `inst_seq_ptr _ _ _ _ _ _ _ _ _ H u` >>
+  rename1 `inst_seq_ptr F _ _ _ _ _ _ _ _ _ H u` >>
   qexistsl_tac [`H`,`u`] >> simp[lookup_var_def, ptrDisciplineTheory.op_taint_def] >>
   fs[venom_state_component_equality]
 QED
@@ -311,7 +311,7 @@ Theorem abi_decode_valid_bytes_prefix_certificate:
     run_inst_seq (emitted_insts sa cm) s = OK (m with vs_inst_idx := s.vs_inst_idx) /\
     EVERY (\i. ~is_terminator i.inst_opcode) (emitted_insts sa cm) /\
     run_inst_seq_mem_ok (emitted_insts sa cm) s /\
-    inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa cm) s H u /\
+    inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa cm) s H u /\
     fresh_vars_wrt cm m /\ not_fresh_at cm ar /\ not_fresh_at cm cv /\
     not_fresh_at cm src /\ not_fresh_at cm dst /\
     eval_operand cnt m = SOME (n2w c) /\ op_prov H cnt = NONE /\ op_taint u cnt = {} /\
@@ -361,7 +361,7 @@ Proof
                                     ptrDisciplineTheory.op_taint_def]) >>
   `?Gh th.
       EVERY (\i. ~is_terminator i.inst_opcode) hc /\
-      run_inst_seq_mem_ok hc s /\ inst_seq_ptr D 0 ctx fn PG G tn hc s Gh th /\
+      run_inst_seq_mem_ok hc s /\ inst_seq_ptr F D 0 ctx fn PG G tn hc s Gh th /\
       op_prov Gh head = NONE /\ op_taint th head = {} /\
       (h with vs_vars := s.vs_vars) = s /\
       (!x. not_fresh_at sa x ==> lookup_var x h = lookup_var x s /\
@@ -370,7 +370,7 @@ Proof
       th.t_trans = tn.t_trans /\ th.t_imm = tn.t_imm` by
     (drule_all abi_decode_bytes_scalar_cut >>
      disch_then (qspecl_then [`s.vs_inst_idx`,`fn`,`PG`,`D`] strip_assume_tac) >>
-     rename1 `inst_seq_ptr _ _ _ _ _ _ _ hc _ Gh th` >>
+     rename1 `inst_seq_ptr F _ _ _ _ _ _ _ hc _ Gh th` >>
      qpat_assum `!op. op IN C ==> _` (drule_then strip_assume_tac) >>
      qexistsl_tac [`Gh`,`th`] >> gvs[]) >>
   qabbrev_tac `hi_state = h with vs_inst_idx := s.vs_inst_idx + LENGTH hc` >>
@@ -412,7 +412,7 @@ Proof
   drule_all abi_decode_bytes_addr_load >>
   qpat_assum `Abbrev (lc = _)` (fn th => rewrite_tac[GSYM (REWRITE_RULE [markerTheory.Abbrev_def] th)]) >>
   disch_then (qspecl_then [`fn`,`PG`,`D`] strip_assume_tac) >>
-  rename1 `inst_seq_ptr _ _ _ _ _ _ _ lc _ Gl tl` >>
+  rename1 `inst_seq_ptr F _ _ _ _ _ _ _ lc _ Gl tl` >>
   rename1 `run_inst_seq lc hi_state = OK li` >>
   `li = l with vs_inst_idx := s.vs_inst_idx + LENGTH hc` by
     (qpat_x_assum `run_inst_seq lc hi_state = OK li` mp_tac >>
@@ -467,10 +467,10 @@ Resume abi_decode_valid_bytes_prefix_certificate[join]:
     (irule run_inst_seq_mem_ok_append >> simp[]) >>
   `run_inst_seq_mem_ok ((hc ++ lc) ++ tc) s` by
     (irule run_inst_seq_mem_ok_append >> simp[]) >>
-  `inst_seq_ptr D 0 ctx fn PG G tn (hc ++ lc) s Gl tl` by
+  `inst_seq_ptr F D 0 ctx fn PG G tn (hc ++ lc) s Gl tl` by
     ((irule bop_inst_seq_ptr_append >> conj_tac >- simp[] >>
      qexistsl_tac [`Gh`,`h`,`th`] >> fs[Abbr `hi_state`] >> (metis_tac[Abbr `hi_state`, bop_inst_seq_ptr_append]))) >>
-  `inst_seq_ptr D 0 ctx fn PG G tn ((hc ++ lc) ++ tc) s H u` by
+  `inst_seq_ptr F D 0 ctx fn PG G tn ((hc ++ lc) ++ tc) s H u` by
     (irule bop_inst_seq_ptr_append >> conj_tac >- simp[] >>
      qexistsl_tac [`Gl`,`l`,`tl`] >> simp[]) >>
   `t.vs_inst_idx = s.vs_inst_idx` by fs[venom_state_component_equality] >>

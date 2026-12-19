@@ -469,9 +469,9 @@ Proof
        (ACCEPT_TAC o MATCH_MP bodyFullHashKeccakFixedTheory.stmt_state_rel_allocas_below_fmp)) >>
   drule_all assignTuplePtrLocalBytesCopyTheory.mload_clean_seq_ptr >>
   disch_then (qspecl_then [`ARB`, `func`, `PG`, `sa.cs_next_id`, `out`] strip_assume_tac) >>
-  rename1 `inst_seq_ptr ARB 0 ctx func PG G tn _ s Gf tnf` >>
+  rename1 `inst_seq_ptr F ARB 0 ctx func PG G tn _ s Gf tnf` >>
   rename1 `run_inst_seq _ s = OK sf` >>
-  `!D. inst_seq_ptr D 0 ctx func PG G tn
+  `!D. inst_seq_ptr F D 0 ctx func PG G tn
       [mk_inst sa.cs_next_id MLOAD [Var ov] [out]] s Gf tnf` by
     (gen_tac >> drule_all assignTuplePtrLocalBytesCopyTheory.mload_clean_seq_ptr >>
      disch_then (qspecl_then [`D`, `func`, `PG`, `sa.cs_next_id`, `out`] strip_assume_tac) >>
@@ -505,12 +505,12 @@ Proof
   disch_then (qspecl_then [`sa.cs_next_id+1`, `func`, `PG`, `ARB`] strip_assume_tac) >>
   `B < dimword (:256)` by decide_tac >>
   `w2n (n2w B : bytes32) = B` by simp[] >>
-  `!D. inst_seq_ptr D 0 ctx func PG Gf tnf
+  `!D. inst_seq_ptr F D 0 ctx func PG Gf tnf
       [mk_inst (sa.cs_next_id+1) MSTORE [Var bv;Var out] []] ss Gf tn'` by
     (gen_tac >> drule_all wordLoadStorePtrTheory.mstore_seq_ptr >>
      disch_then (qspecl_then [`sa.cs_next_id+1`, `func`, `PG`, `D`] strip_assume_tac) >>
      gvs[inst_seq_ptr_def]) >>
-  `!D. inst_seq_ptr D 0 ctx func PG G tn (emitted_insts sa sb) s Gf tn'` by
+  `!D. inst_seq_ptr F D 0 ctx func PG G tn (emitted_insts sa sb) s Gf tn'` by
     (gen_tac >> simp[] >>
      irule (SRULE [listTheory.APPEND] (Q.SPEC
        `[mk_inst sa.cs_next_id MLOAD [Var ov] [out]]`
@@ -541,7 +541,7 @@ Proof
   qabbrev_tac `raw = mstore B (n2w k) (update_var out (n2w k) s)` >>
   `run_inst_seq (emitted_insts sa sb) s = OK raw` by
     simp[Abbr `raw`, Abbr `out`] >>
-  `!D. inst_seq_ptr D lo ctx func PG G tn (emitted_insts sa sb) s Gf tn'` by
+  `!D. inst_seq_ptr F D lo ctx func PG G tn (emitted_insts sa sb) s Gf tn'` by
     (gen_tac >> irule inst_seq_ptr_zero_to_lo >>
      simp[] >> qexists `D` >> simp[]) >>
   `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []

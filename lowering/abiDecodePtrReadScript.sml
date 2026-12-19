@@ -72,7 +72,7 @@ Theorem abi_decode_ptr_address:
   p <= h /\ w2n b+h < dimword(:256) ==>
   ?out t G' tn'. addr = Var out /\ not_fresh_at sb out /\
     gas_path_ptr F D 0 ctx func PG G tn s 0 G' tn' (OK t) /\
-    inst_seq_ptr D 0 ctx func PG G tn (emitted_insts sa sb) s G' tn' /\
+    inst_seq_ptr F D 0 ctx func PG G tn (emitted_insts sa sb) s G' tn' /\
     run_inst_seq (emitted_insts sa sb) s =
       OK (t with vs_inst_idx := s.vs_inst_idx) /\
     abi_decode_ptr_window G' tn' t out (b+n2w p) (h-p) /\
@@ -146,7 +146,7 @@ Theorem abi_decode_ptr_relative_load:
   p+32 <= h /\ w2n b+h < dimword(:256) ==>
   ?out t G' tn'. v = Var out /\ not_fresh_at sc out /\
     gas_path_ptr F D 0 ctx func PG G tn s 0 G' tn' (OK t) /\
-    inst_seq_ptr D 0 ctx func PG G tn (emitted_insts sa sc) s G' tn' /\
+    inst_seq_ptr F D 0 ctx func PG G tn (emitted_insts sa sc) s G' tn' /\
     run_inst_seq (emitted_insts sa sc) s =
       OK (t with vs_inst_idx := s.vs_inst_idx) /\
     lookup_var out t = SOME (mload (w2n b+p) s) /\
@@ -211,7 +211,7 @@ Resume abi_decode_ptr_relative_load[load_finish]:
   simp[] >> strip_tac >>
   `run_inst_seq (emitted_insts sb sc) u =
     OK (tf with vs_inst_idx := u.vs_inst_idx) /\
-    inst_seq_ptr D 0 ctx func PG H tm (emitted_insts sb sc) u Hf tmf` by
+    inst_seq_ptr F D 0 ctx func PG H tm (emitted_insts sb sc) u Hf tmf` by
     (simp[Abbr `tf`, Abbr `Hf`, Abbr `tmf`] >>
      simp[update_var_def, venom_state_component_equality]) >>
   qpat_assum `emit_op MLOAD _ _ = _`

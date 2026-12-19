@@ -254,7 +254,7 @@ Resume calldata_exact_bytes_joint_limit[accepted]:
   pop_assum SUBST_ALL_TAC >>
   drule_all calldata_bytes_sequence_frame >>
   simp_tac (srw_ss()) [] >> strip_tac >>
-  qpat_assum `!D. inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _`
+  qpat_assum `!D. inst_seq_ptr F _ _ _ _ _ _ _ _ _ _ _`
     (qspec_then `ARB` assume_tac) >>
   `!name. not_fresh_at st name ==>
     FLOOKUP G' name = FLOOKUP G name /\

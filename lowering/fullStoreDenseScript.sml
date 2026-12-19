@@ -18,7 +18,7 @@ Theorem dense_single_inst_seq_ptr:
   (!x. dst = Var x ==> x <> tmp) /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
   ~s.vs_call_ctx.cc_static ==>
   !D func PG id tr.
-  inst_seq_ptr D 0 ctx func PG G tn
+  inst_seq_ptr F D 0 ctx func PG G tn
     [mk_inst id MLOAD [Var root] [tmp];
      mk_inst (id+1) (if tr then TSTORE else SSTORE) [dst;Var tmp] []] s
     (DRESTRICT G (COMPL {tmp}))
@@ -89,7 +89,7 @@ Proof
   `eval_operand dst (update_var tmp (mload (w2n a) s) s) = SOME k` by
     (Cases_on `dst` >> gvs[eval_operand_def, lookup_var_def,
       update_var_def, FLOOKUP_UPDATE]) >>
-  drule_at (Pat `inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _`) run_inst_seq_origin_ptr_lift >>
+  drule_at (Pat `inst_seq_ptr F _ _ _ _ _ _ _ _ _ _ _`) run_inst_seq_origin_ptr_lift >>
   disch_then (qspecl_then [`(if tr then tstore else sstore) k (mload (w2n a) s)
     (update_var tmp (mload (w2n a) s) s)`, `lo`, `explicit`] mp_tac) >>
   fs[mk_inst_def, is_terminator_def] >>

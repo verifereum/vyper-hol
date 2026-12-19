@@ -58,7 +58,7 @@ Theorem prefix_complete_array_index_pair:
   ip = Var iv ==>
   ?t p H qt.
     run_inst_seq (emitted_insts st st') s = OK t /\
-    (!D'. inst_seq_ptr D' lo ctx func PG G tn (emitted_insts st st') s H qt) /\
+    (!D'. inst_seq_ptr F D' lo ctx func PG G tn (emitted_insts st st') s H qt) /\
     (^Ok) k ctx func site ids D N d outsz
       st.cs_next_var limit_st tv vs st.cs_next_id p s 0 0 t /\
     FLOOKUP H iv = SOME (p,32) /\
@@ -209,7 +209,7 @@ Proof
      `EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode /\
         i.inst_opcode <> GAS) (emitted_insts st st')` by
        simp[mk_inst_def, is_terminator_def] >>
-     `inst_seq_ptr D lo ctx func PG G tn (emitted_insts st st') s H qt` by
+     `inst_seq_ptr F D lo ctx func PG G tn (emitted_insts st st') s H qt` by
        (mp_tac (Q.INST [`iid` |-> `st.cs_next_id`, `cnt` |-> `n`, `limit` |-> `maxn`,
           `fn` |-> `func`, `a` |-> `n2w sb`, `ys` |-> `[]`, `G'` |-> `H`, `tn'` |-> `qt`]
           ctorDeployMemoryRunPtrPrefixCopyRunTheory.prefix_copy_count_success_ptr) >>
@@ -356,7 +356,7 @@ Proof
        i.inst_opcode <> GAS) (emitted_insts st st')` by
        simp[mk_inst_def,is_terminator_def] >>
      qx_gen_tac `Dchecked` >> gen_tac >>
-     qpat_assum `!K. inst_seq_ptr K lo ctx func PG G tn _ s H qt`
+     qpat_assum `!K. inst_seq_ptr F K lo ctx func PG G tn _ s H qt`
        (qspec_then `Dchecked` assume_tac) >>
      irule fragGasOriginPtrLoopTheory.emitted_origin_ptr_path >>
      (conj_tac >- first_assum ACCEPT_TAC) >>
@@ -472,7 +472,7 @@ Proof
           simp[mk_inst_def] >>
         rpt strip_tac >> fs[EVERY_APPEND, memSafeRunTheory.dalloca_no_wrap_non_dalloca]) >>
      qx_gen_tac `Dchecked` >> gen_tac >>
-     qpat_assum `!K. inst_seq_ptr K lo ctx func PG G tn _ s H qt`
+     qpat_assum `!K. inst_seq_ptr F K lo ctx func PG G tn _ s H qt`
        (qspec_then `Dchecked` assume_tac) >>
      irule fragGasOriginPtrLoopTheory.emitted_origin_ptr_path >>
      (conj_tac >- first_assum ACCEPT_TAC) >>

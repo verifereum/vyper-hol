@@ -97,13 +97,13 @@ Proof
   drule_all abi_decode_clamp_runtime >> strip_tac
   >- (drule_all (bop_scalar_seq_run |> Q.INST [`D` |-> `<|d_stor := K (K {}); d_trans := K (K {}); d_imm := K {}; d_ret := K {}|>`]) >>
       disch_then (qspecl_then [`fn`, `PG`] strip_assume_tac) >>
-      `inst_seq_ptr <|d_stor := K (K {}); d_trans := K (K {});
+      `inst_seq_ptr F <|d_stor := K (K {}); d_trans := K (K {});
          d_imm := K {}; d_ret := K {}|> lo ctx fn PG G tn
          (emitted_insts sa sb) s G' tn'` by
         (irule inst_seq_ptr_zero_to_lo >> simp[] >>
          qexists_tac `<|d_stor := K (K {}); d_trans := K (K {});
            d_imm := K {}; d_ret := K {}|>` >> simp[]) >>
-      qpat_x_assum `inst_seq_ptr _ 0 _ _ _ _ _ _ _ _ _` kall_tac >>
+      qpat_x_assum `inst_seq_ptr F _ 0 _ _ _ _ _ _ _ _ _` kall_tac >>
       drule_all emitted_origin_ptr_path >>
       disch_then (qspec_then `explicit` assume_tac) >>
       qexistsl_tac [`OK (t with vs_inst_idx := LENGTH sb.cs_current_insts)`, `G'`, `tn'`] >>
@@ -122,13 +122,13 @@ Proof
       simp[lookup_var_def, eval_operand_def])
   >> drule_all (calldataClampPtrTheory.scalar_seq_abort_replay_ptr |> Q.INST [`D` |-> `<|d_stor := K (K {}); d_trans := K (K {}); d_imm := K {}; d_ret := K {}|>`]) >>
   disch_then (qspecl_then [`fn`, `PG`] strip_assume_tac) >>
-  `inst_seq_ptr <|d_stor := K (K {}); d_trans := K (K {});
+  `inst_seq_ptr F <|d_stor := K (K {}); d_trans := K (K {});
       d_imm := K {}; d_ret := K {}|> lo ctx fn PG G tn
       (emitted_insts sa sb) s G' tn'` by
     (irule inst_seq_ptr_zero_to_lo >> simp[] >>
      qexists_tac `<|d_stor := K (K {}); d_trans := K (K {});
        d_imm := K {}; d_ret := K {}|>` >> simp[]) >>
-  qpat_x_assum `inst_seq_ptr _ 0 _ _ _ _ _ _ _ _ _` kall_tac >>
+  qpat_x_assum `inst_seq_ptr F _ 0 _ _ _ _ _ _ _ _ _` kall_tac >>
   drule_all abi_decode_emitted_abort_origin_ptr_path >>
   disch_then (qspec_then `explicit` strip_assume_tac) >>
   qexistsl_tac [`Abort Revert_abort (t with vs_inst_idx := j)`, `G'`, `tn'`] >>

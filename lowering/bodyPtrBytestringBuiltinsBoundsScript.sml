@@ -154,10 +154,10 @@ Theorem slice_scalar_seq_cons:
   (!op. MEM op ops ==> op_prov G op = NONE /\ op_taint tn op = {}) /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
   step_inst_base (mk_inst id opc ops [out]) s = OK (update_var out w s) /\
-  inst_seq_ptr D 0 ctx fn PG (DRESTRICT G (COMPL {out}))
+  inst_seq_ptr F D 0 ctx fn PG (DRESTRICT G (COMPL {out}))
     (tn with t_var := tn.t_var |+ (out,{})) code
     ((update_var out w s) with vs_inst_idx := SUC s.vs_inst_idx) G' tn' ==>
-  inst_seq_ptr D 0 ctx fn PG G tn ((mk_inst id opc ops [out])::code) s G' tn'
+  inst_seq_ptr F D 0 ctx fn PG G tn ((mk_inst id opc ops [out])::code) s G' tn'
 Proof
   strip_tac >>
   `!op. MEM op ops ==> op_prov G op = NONE` by metis_tac[] >>
@@ -229,7 +229,7 @@ QED
 
 Theorem slice_assert_seq:
   op_taint tn op = {} /\ eval_operand op s = SOME w /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
-  inst_seq_ptr D 0 ctx fn PG G tn [mk_inst id ASSERT [op] []] s G tn
+  inst_seq_ptr F D 0 ctx fn PG G tn [mk_inst id ASSERT [op] []] s G tn
 Proof
   strip_tac >> Cases_on `w = 0w`
   >- (`step_inst_base (mk_inst id ASSERT [op] []) s =
@@ -265,7 +265,7 @@ Theorem compile_assert_slice_bounds_ghost_sequence:
     (!z. op = Var z ==> not_fresh_at sa z)) /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
   names = GENLIST (\j. STRING #"%" (toString (sa.cs_next_var + j))) 5 ==>
-  inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb) s
+  inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb) s
     (FOLDL (\g x. DRESTRICT g (COMPL {x})) G names)
     (tn with t_var := tn.t_var |++ MAP (\x. (x,{})) names)
 Proof
@@ -480,7 +480,7 @@ Proof
     op_prov G op = NONE /\ op_taint tn op = {} /\
     (!z. op = Var z ==> not_fresh_at sa z)` by metis_tac[] >>
   qabbrev_tac `names = GENLIST (\j. STRING #"%" (toString (sa.cs_next_var + j))) 5` >>
-  `inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb) s
+  `inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb) s
     (FOLDL (\g x. DRESTRICT g (COMPL {x})) G names)
     (tn with t_var := tn.t_var |++ MAP (\x. (x,{})) names)` by
     (irule compile_assert_slice_bounds_ghost_sequence >> simp[Abbr `names`] >>
@@ -595,7 +595,7 @@ Proof
     op_prov G op = NONE /\ op_taint tn op = {} /\
     (!z. op = Var z ==> not_fresh_at sa z)` by metis_tac[] >>
   qabbrev_tac `names = GENLIST (\j. STRING #"%" (toString (sa.cs_next_var + j))) 5` >>
-  `inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb) s
+  `inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb) s
     (FOLDL (\g x. DRESTRICT g (COMPL {x})) G names)
     (tn with t_var := tn.t_var |++ MAP (\x. (x,{})) names)` by
     (irule compile_assert_slice_bounds_ghost_sequence >> metis_tac[]) >>

@@ -53,12 +53,12 @@ Proof
   qpat_x_assum `!H. valid_horizon _ _ H _ ==> _`
     (drule_then strip_assume_tac) >>
   `run_inst_seq [gi;ci] s = OK v` by gvs[run_inst_seq_def] >>
-  `?g t. inst_seq_ptr (DF H) lo ctx func PG G tn [gi;ci;ai] s g t` by
+  `?g t. inst_seq_ptr F (DF H) lo ctx func PG G tn [gi;ci;ai] s g t` by
     (irule suffix_checked >> metis_tac[]) >>
-  `inst_seq_ptr (DF H) lo ctx func PG G tn [gi;ci;ai] s G2 tn2` by
+  `inst_seq_ptr F (DF H) lo ctx func PG G tn [gi;ci;ai] s G2 tn2` by
     (drule_all suffix_final_ghost >> metis_tac[]) >>
   `run_inst_seq_mem_ok [gi;ci;ai] s` by suspend "memory" >>
-  `inst_seq_ptr (DF H) lo ctx func PG G tn [gi;ci] s G2 tn2` by
+  `inst_seq_ptr F (DF H) lo ctx func PG G tn [gi;ci] s G2 tn2` by
     gvs[inst_seq_ptr_def, step_inst_inst_idx_indep, exec_result_map_def,
         mk_inst_def, is_terminator_def] >>
   `run_inst_seq_mem_ok [gi;ci] s` by
@@ -99,7 +99,7 @@ Proof
      drule fragGasSeqAbortTheory.instruction_prefix_cursor >>
      gvs[ADD1]) >>
   `ptr_inst_ok (DF H) lo 0 ctx func G2 tn2 ai w` by
-    (qpat_x_assum `inst_seq_ptr _ _ _ _ _ _ _ [gi;ci;ai] _ G2 tn2` mp_tac >>
+    (qpat_x_assum `inst_seq_ptr F _ _ _ _ _ _ _ [gi;ci;ai] _ G2 tn2` mp_tac >>
      gvs[inst_seq_ptr_def, step_inst_inst_idx_indep, exec_result_map_def,
          mk_inst_def, is_terminator_def, Abbr `w`, ADD1]) >>
   `step_inst_base ai w = Abort Revert_abort (revert_state (set_returndata [] w))` by
@@ -180,7 +180,7 @@ Proof
   strip_tac >> gen_tac >> strip_tac >>
   qpat_x_assum `!H. valid_horizon _ _ H _ ==> _`
     (drule_then strip_assume_tac) >>
-  `inst_seq_ptr (DF H) lo ctx func PG G tn [gi;ci] s
+  `inst_seq_ptr F (DF H) lo ctx func PG G tn [gi;ci] s
      (step_prov PG G gi u) (step_taint gi s u tn)` by
     (irule suffix_abort_checked >> simp[] >>
      qexistsl [`addr`,`an`,`cv`,`dst`,`gv`,`id`,`rn`,`src`,`wi`] >>

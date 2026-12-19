@@ -144,8 +144,8 @@ Theorem immutable_direct_sequence_ptr:
   !code s t G tn Gf tnf.
     EVERY (\i. MEM i.inst_opcode [ADD; MLOAD; ISTORE]) code /\
     vars_ext s t /\ (?u. run_inst_seq code s = OK u) /\
-    inst_seq_ptr D lo ctx fn PG G tn code s Gf tnf ==>
-    inst_seq_ptr D lo ctx fn PG G tn code t Gf tnf
+    inst_seq_ptr F D lo ctx fn PG G tn code s Gf tnf ==>
+    inst_seq_ptr F D lo ctx fn PG G tn code t Gf tnf
 Proof
   Induct >- simp[inst_seq_ptr_def] >>
   rpt gen_tac >> pure_rewrite_tac[EVERY_DEF, BETA_THM] >> strip_tac >>
@@ -155,7 +155,7 @@ Proof
   rename1 `step_inst_base h s = OK v` >>
   qpat_x_assum `(\i. _) h` (assume_tac o BETA_RULE) >>
   drule_all immutable_direct_step_ext >> strip_tac >>
-  qpat_x_assum `inst_seq_ptr _ _ _ _ _ _ _ (_::_) _ _ _` mp_tac >>
+  qpat_x_assum `inst_seq_ptr F _ _ _ _ _ _ _ (_::_) _ _ _` mp_tac >>
   pure_rewrite_tac[inst_seq_ptr_def] >> asm_rewrite_tac[] >> strip_tac >>
   drule_all immutable_direct_ptr_step >> strip_tac >>
   drule_all immutable_direct_step_ghosts >> strip_tac >>
@@ -295,7 +295,7 @@ Proof
                        allocas_below_fmp_def,venom_state_accfupds] >> metis_tac[]) >>
   `fresh_vars_wrt sa (drop_fresh sa s)` by simp[varsExtTheory.fresh_vars_wrt_drop_fresh] >>
   `!D. ?Gf tf.
-     inst_seq_ptr D lo ctx func PG G tn (emitted_insts sa sb) s Gf tf /\
+     inst_seq_ptr F D lo ctx func PG G tn (emitted_insts sa sb) s Gf tf /\
      EVERY (\i. MEM i.inst_opcode [ADD; MLOAD; ISTORE]) (emitted_insts sa sb) /\
      (!x. x IN tf.t_mem <=>
         if off <= x /\ x < off+32*n then a+(x-off) IN tn.t_mem else x IN tn.t_mem) /\
@@ -303,7 +303,7 @@ Proof
      (!p. not_fresh_at sa p ==> FLOOKUP Gf p = FLOOKUP G p /\
           op_taint tf (Var p) = op_taint tn (Var p))` by suspend "ghosts" >>
   qpat_assum `!D. ?Gf tf. _` (qspec_then `ARB:dead` strip_assume_tac) >>
-  `!D. inst_seq_ptr D lo ctx func PG G tn (emitted_insts sa sb) s Gf tf` by
+  `!D. inst_seq_ptr F D lo ctx func PG G tn (emitted_insts sa sb) s Gf tf` by
     (gen_tac >> qpat_assum `!D. ?Gf tf. _` (qspec_then `D` strip_assume_tac) >>
      `Gf' = Gf /\ tf' = tf` by
        (MATCH_MP_TAC (Q.INST [`D1` |-> `D`,`D2` |-> `ARB:dead`,
@@ -336,7 +336,7 @@ Proof
   reverse conj_tac
   >- metis_tac[ADD_COMM] >>
   gen_tac >>
-  qpat_assum `!D. inst_seq_ptr D lo ctx func PG G tn _ _ _ _`
+  qpat_assum `!D. inst_seq_ptr F D lo ctx func PG G tn _ _ _ _`
     (qspec_then `D` assume_tac) >>
   mp_tac (Q.INST [`D` |-> `D`,`lo` |-> `lo`,`PG` |-> `PG`,
      `explicit` |-> `explicit`]
@@ -360,7 +360,7 @@ Resume immutable_copy_words_path[ghosts]:
   conj_tac >- fs[immutable_execution_frame_def] >>
   `(drop_fresh sa s with vs_inst_idx := (drop_fresh sa s).vs_inst_idx) =
     drop_fresh sa s` by simp[venom_state_component_equality] >>
-  qpat_assum `!pc. inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _`
+  qpat_assum `!pc. inst_seq_ptr F _ _ _ _ _ _ _ _ _ _ _`
     (qspec_then `(drop_fresh sa s).vs_inst_idx` mp_tac) >>
   pop_assum (fn th => rewrite_tac[th])
 QED

@@ -40,7 +40,7 @@ Proof
     metis_tac[exact_scalar_clamp_opcodes] >>
   `run_inst_seq_mem_ok (emitted_insts sa sb) s` by
     metis_tac[compile_abi_clamp_basetype_mem_ok] >>
-  `?H u. inst_seq_ptr (ARB : dead) 0 ctx fn PG G tn (emitted_insts sa sb) s H u /\
+  `?H u. inst_seq_ptr F (ARB : dead) 0 ctx fn PG G tn (emitted_insts sa sb) s H u /\
     u.t_mem = tn.t_mem /\ u.t_stor = tn.t_stor /\
     u.t_trans = tn.t_trans /\ u.t_imm = tn.t_imm /\
     (!x. x IN R ==> FLOOKUP H x = FLOOKUP G x /\
@@ -52,13 +52,13 @@ Proof
     (rpt strip_tac >> irule memSafeRunTheory.dalloca_no_wrap_non_dalloca >>
      qpat_x_assum `EVERY _ _` mp_tac >> simp[EVERY_APPEND]) >>
   `?j. !D lo explicit PG G tn HG th.
-    inst_seq_ptr D lo ctx fn PG G tn (emitted_insts sa sb) s HG th ==>
+    inst_seq_ptr F D lo ctx fn PG G tn (emitted_insts sa sb) s HG th ==>
     gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
       (Abort a (t with vs_inst_idx := j),HG,th)` by
     (irule run_inst_seq_abort_origin_ptr_uniform >>
      fs[EVERY_MEM] >> metis_tac[]) >>
   qexistsl_tac [`j`, `H`, `u`] >> simp[] >> rpt gen_tac >>
-  `?H' u'. inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb) s H' u'` by
+  `?H' u'. inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb) s H' u'` by
     metis_tac[abi_decode_clamp_abort_ptr] >>
   `H' = H /\ u' = u` by metis_tac[inst_seq_ptr_ghost_unique] >> gvs[] >>
   first_x_assum irule >>

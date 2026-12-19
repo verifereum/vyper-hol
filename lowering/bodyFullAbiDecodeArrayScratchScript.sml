@@ -369,7 +369,7 @@ Resume abi_decode_array_scratch_loop_entry_horizon_joint[alloc_frame]:
   `ctx_has_dalloca ctx ==>
     allocas_below_fmp (u with vs_inst_idx := SUC s.vs_inst_idx)` by
     simp[ptrDisciplineTheory.allocas_below_fmp_def] >>
-  `!D. inst_seq_ptr D lo ctx fn PG G tn [al;st] s Gf tnf` by
+  `!D. inst_seq_ptr F D lo ctx fn PG G tn [al;st] s Gf tnf` by
     (gen_tac >>
      `ptr_inst_ok D lo 0 ctx fn G tn al s` by
        (irule (Q.INST [`lo0` |-> `0`] ptrSafetyTransportTheory.ptr_inst_ok_lower_bound_transport) >>

@@ -17,7 +17,7 @@ Theorem bytestring_slice_bounds_prefix_check[local]:
     (!z. op = Var z ==> not_fresh_at sa z)) /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
   names = GENLIST (\j. STRING #"%" (toString (sa.cs_next_var+j))) 5 ==>
-  inst_seq_ptr D 0 ctx func PG G tn
+  inst_seq_ptr F D 0 ctx func PG G tn
     (TAKE 5 (emitted_insts sa sb)) s
     (FOLDL (\g x. DRESTRICT g (COMPL {x})) G names)
     (tn with t_var := tn.t_var |++ MAP (\x. (x,{})) names)
@@ -118,7 +118,7 @@ Proof
   qabbrev_tac `names = GENLIST (\j. STRING #"%" (toString (sa.cs_next_var+j))) 5` >>
   qabbrev_tac `G' = FOLDL (\g x. DRESTRICT g (COMPL {x})) G names` >>
   qabbrev_tac `tn' = tn with t_var := tn.t_var |++ MAP (\x. (x,{})) names` >>
-  `!D. inst_seq_ptr D lo ctx func PG G tn
+  `!D. inst_seq_ptr F D lo ctx func PG G tn
       (TAKE 5 (emitted_insts sa sb)) s G' tn'` by
     (gen_tac >> irule inst_seq_ptr_zero_to_lo >> simp[] >>
      qexists_tac `D` >> simp[] >>

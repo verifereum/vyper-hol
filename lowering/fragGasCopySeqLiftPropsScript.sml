@@ -9,8 +9,8 @@ Theorem inst_seq_ptr_lower_bound_transport:
   !code s G tn G' tn'.
     lo0 <= lo /\ allocas_from lo s /\
     EVERY (\i. i.inst_opcode <> INVOKE /\ i.inst_opcode <> ALLOCA) code /\
-    inst_seq_ptr D lo0 ctx fn PG G tn code s G' tn' ==>
-    inst_seq_ptr D lo ctx fn PG G tn code s G' tn'
+    inst_seq_ptr F D lo0 ctx fn PG G tn code s G' tn' ==>
+    inst_seq_ptr F D lo ctx fn PG G tn code s G' tn'
 Proof
   Induct >> simp[inst_seq_ptr_def] >> rpt gen_tac >> strip_tac >>
   conj_tac >- (irule ptr_inst_ok_lower_bound_transport >> metis_tac[]) >>
@@ -59,7 +59,7 @@ Theorem run_inst_seq_origin_ptr_lift:
       run_inst_seq pre s = OK u ==>
       unitTransformDefs$dalloca_no_wrap i u) /\
   allocas_from lo s /\
-  inst_seq_ptr D 0 ctx func PG G tn code s G' tn' /\
+  inst_seq_ptr F D 0 ctx func PG G tn code s G' tn' /\
   run_inst_seq code s = OK t ==>
   gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
     (OK (t with vs_inst_idx := s.vs_inst_idx + LENGTH code),G',tn') /\
@@ -73,7 +73,7 @@ Proof
   reverse conj_tac >- metis_tac[run_inst_seq_allocas_from] >>
   `FILTER (\i. i.inst_opcode = GAS) code = []` by
     (simp[FILTER_EQ_NIL] >> fs[EVERY_MEM]) >>
-  `inst_seq_ptr D lo ctx func PG G tn code s G' tn'` by
+  `inst_seq_ptr F D lo ctx func PG G tn code s G' tn'` by
     (irule inst_seq_ptr_lower_bound_transport >> simp[] >>
      qexists_tac `0` >> simp[]) >>
   `gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn)

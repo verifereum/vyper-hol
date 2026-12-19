@@ -78,7 +78,7 @@ Theorem allocated_word_relative_load[local]:
   ?r G2 tn2.
     run_inst_seq (emitted_insts sa c1 ++ emitted_insts c1 c2) s = OK r /\
     run_inst_seq_mem_ok (emitted_insts sa c1 ++ emitted_insts c1 c2) s /\
-    (!D. inst_seq_ptr D 0 ctx fn PG G tn
+    (!D. inst_seq_ptr F D 0 ctx fn PG G tn
       (emitted_insts sa c1 ++ emitted_insts c1 c2) s G2 tn2) /\
     r.vs_inst_idx = s.vs_inst_idx /\ r.vs_halted = s.vs_halted /\
     r.vs_current_bb = s.vs_current_bb /\ c2.cs_current_bb = sa.cs_current_bb /\
@@ -195,7 +195,7 @@ Theorem allocated_word_clamp_cut[local]:
   fn_has_code c2 c3 fn /\ fn_inst_ids_distinct fn /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp r) /\ ~r.vs_halted /\ r.vs_current_bb = c2.cs_current_bb ==>
   ?G3 tn3.
-    (!D. inst_seq_ptr D 0 ctx fn PG G2 tn2 (emitted_insts c2 c3)
+    (!D. inst_seq_ptr F D 0 ctx fn PG G2 tn2 (emitted_insts c2 c3)
       (r with vs_inst_idx := LENGTH c2.cs_current_insts) G3 tn3) /\
     run_inst_seq_mem_ok (emitted_insts c2 c3) r /\
     EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode /\
@@ -259,7 +259,7 @@ Theorem allocated_word_store_cut[local]:
   run_inst_seq_mem_ok (emitted_insts c3 sb) u /\
   EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode /\
               i.inst_opcode <> ALLOCA /\ i.inst_opcode <> GAS) (emitted_insts c3 sb) /\
-  !D. inst_seq_ptr D 0 ctx fn PG G3 tn3 (emitted_insts c3 sb)
+  !D. inst_seq_ptr F D 0 ctx fn PG G3 tn3 (emitted_insts c3 sb)
     (u with vs_inst_idx := LENGTH c3.cs_current_insts) G3
     (tn3 with t_mem := tn3.t_mem DIFF {i | w2n dw <= i /\ i < w2n dw + 32})
 Proof
@@ -359,14 +359,14 @@ Proof
   `run_inst_seq_mem_ok (pre ++ (cl ++ post)) s` by
     (irule bodyLiteralBufferMemoryTheory.run_inst_seq_mem_ok_append_run >>
      conj_tac >- first_assum ACCEPT_TAC >> qexists `r` >> simp[]) >>
-  `!D. inst_seq_ptr D 0 ctx fn PG G2 tn2 (cl ++ post)
+  `!D. inst_seq_ptr F D 0 ctx fn PG G2 tn2 (cl ++ post)
          (r with vs_inst_idx := LENGTH c2.cs_current_insts) G3 tf` by
     ((`EVERY (\i. ~is_terminator i.inst_opcode) cl` by fs[EVERY_MEM] >>
      gen_tac >> irule inst_seq_ptr_append_run >>
      conj_tac >- first_assum ACCEPT_TAC >>
      qexistsl [`G3`,`u with vs_inst_idx := LENGTH c2.cs_current_insts`,`tn3`] >>
      simp[run_inst_seq_inst_idx, exec_result_map_def] >> (gvs[EVERY_MEM, run_inst_seq_inst_idx, exec_result_map_def, inst_seq_ptr_append_run]))) >>
-  `!D. inst_seq_ptr D 0 ctx fn PG G tn (pre ++ (cl ++ post)) s G3 tf` by
+  `!D. inst_seq_ptr F D 0 ctx fn PG G tn (pre ++ (cl ++ post)) s G3 tf` by
     ((`EVERY (\i. ~is_terminator i.inst_opcode) pre` by fs[EVERY_MEM] >>
      gen_tac >> irule inst_seq_ptr_append_run >>
      conj_tac >- first_assum ACCEPT_TAC >>

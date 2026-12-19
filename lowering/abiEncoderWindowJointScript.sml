@@ -330,7 +330,7 @@ Proof
     (s,G,tn) []
     (OK (raw with vs_inst_idx := LENGTH en.cs_current_insts),G',tn')` by
     (gen_tac >>
-     qpat_assum `!D. inst_seq_ptr D _ _ _ _ _ _ _ _ _ _`
+     qpat_assum `!D. inst_seq_ptr F D _ _ _ _ _ _ _ _ _ _`
        (qspec_then `D` assume_tac) >>
      mp_tac (Q.SPECL [`emitted_insts st en`, `s`, `raw`, `G`, `tn`,
        `G'`, `tn'`, `ctx`, `func`, `bb`] (Q.INST [`retaint` |-> `F`] run_inst_seq_gas_origin_ptr_path)) >>

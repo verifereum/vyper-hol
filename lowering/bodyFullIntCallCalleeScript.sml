@@ -818,7 +818,7 @@ Proof
      `emitted_insts sa sb = [mk_inst sa.cs_next_id ASSIGN [Lit 0w]
          [STRING #"%" (toString sa.cs_next_var)]]` by
        simp[emitted_insts_def, rich_listTheory.DROP_LENGTH_APPEND] >>
-     qpat_assum `!D. inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _ /\ _`
+     qpat_assum `!D. inst_seq_ptr F _ _ _ _ _ _ _ _ _ _ _ /\ _`
        (qspec_then `D` strip_assume_tac) >>
      `EVERY (\i. MEM i.inst_opcode [PARAM; RETPC_PARAM; ASSIGN] /\
        ?idx out. i.inst_operands = [Lit idx] /\ i.inst_outputs = [out])
@@ -1695,11 +1695,11 @@ QED
 Theorem intcall_callee_lock_ptr_seq[local]:
   allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\ key_taint tn.t_trans (n2w key) = {} ==>
   ?G' tn'. !D.
-    inst_seq_ptr D lo ctx func PG G tn
+    inst_seq_ptr F D lo ctx func PG G tn
       (transient_lock_code key view st) s G' tn'
 Proof
   strip_tac >>
-  `!D. ?G' tn'. inst_seq_ptr D lo ctx func PG G tn
+  `!D. ?G' tn'. inst_seq_ptr F D lo ctx func PG G tn
       (transient_lock_code key view st) s G' tn'` suffices_by
     (strip_tac >> first_assum (qspec_then `DF0` strip_assume_tac) >>
      metis_tac[fragGasSeqPtrTheory.inst_seq_ptr_ghost_unique]) >>
@@ -1824,7 +1824,7 @@ Proof
 QED
 
 Theorem intcall_callee_lock_success_ghost_fields[local]:
-  inst_seq_ptr D lo ctx fn PG G tn (transient_lock_code key view st) s Gl tnl /\
+  inst_seq_ptr F D lo ctx fn PG G tn (transient_lock_code key view st) s Gl tnl /\
   tload (n2w key) s <> 1w /\ (~view ==> ~s.vs_call_ctx.cc_static) ==>
   (!x. not_fresh_at st x ==>
        FLOOKUP Gl x = FLOOKUP G x /\ op_taint tnl (Var x) = op_taint tn (Var x)) /\
@@ -1837,7 +1837,7 @@ Proof
    OK (update_var (STRING #"%" (toString st.cs_next_var)) (tload (n2w key) s) s)` by
     (irule transientLockPropsTheory.step_TLOAD >> simp[eval_operand_def]) >>
   Cases_on `view` >> fs[] >>
-  qpat_x_assum `inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _` mp_tac >>
+  qpat_x_assum `inst_seq_ptr F _ _ _ _ _ _ _ _ _ _ _` mp_tac >>
   simp[transientLockPropsTheory.transient_lock_code_def,
        fragGasSeqPtrTheory.inst_seq_ptr_def, intcall_callee_lock_steps,
        venomExecSemanticsTheory.bool_to_word_def] >>
@@ -1961,7 +1961,7 @@ Theorem intcall_callee_lock_path[local]:
   ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\
   s.vs_inst_idx = LENGTH sa.cs_current_insts /\
   allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\ key_taint tn.t_trans (n2w key) = {} ==>
-  ?G' tn'. (!D. inst_seq_ptr D lo ctx callee PG G tn (emitted_insts sa sb) s G' tn') /\
+  ?G' tn'. (!D. inst_seq_ptr retaint D lo ctx callee PG G tn (emitted_insts sa sb) s G' tn') /\
     (!u. run_inst_seq (emitted_insts sa sb) s = OK u ==>
          !D explicit. gas_origin_ptr_path retaint (D,lo,explicit,ctx,callee,PG) (s,G,tn) []
            (OK (u with vs_inst_idx := LENGTH sb.cs_current_insts),G',tn')) /\
@@ -1971,7 +1971,7 @@ Theorem intcall_callee_lock_path[local]:
 Proof
   strip_tac >>
   drule_then assume_tac transientLockPropsTheory.compile_nonreentrant_lock_transient_code >>
-  `?G' tn'. !D. inst_seq_ptr D lo ctx callee PG G tn (emitted_insts sa sb) s G' tn'` by
+  `?G' tn'. !D. inst_seq_ptr F D lo ctx callee PG G tn (emitted_insts sa sb) s G' tn'` by
     (simp[] >> irule intcall_callee_lock_ptr_seq >> simp[]) >>
   `EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode /\ i.inst_opcode <> GAS)
      (emitted_insts sa sb)` by
@@ -4312,7 +4312,7 @@ Proof
   `!D explicit. gas_origin_ptr_path retaint (D,lo,explicit,ctx,callee,MAP (op_prov G) arg_ops)
        (entered,FEMPTY,ptrDiscipline$callee_entry_taint retaint G tn callee inst) [] (OK at_capture,Gcap,tncap)` by
     (rpt gen_tac >>
-     qpat_assum `!D. inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _ /\ _`
+     qpat_assum `!D. inst_seq_ptr F _ _ _ _ _ _ _ _ _ _ _ /\ _`
        (qspec_then `D` (qspecl_then [`explicit`, `retaint`] ACCEPT_TAC o CONJUNCT2))) >>
   `at_capture = captured with vs_inst_idx := LENGTH capture.cs_current_insts` by
     (qpat_assum `Abbrev (at_capture = _)` (rewrite_tac o single o REWRITE_RULE [markerTheory.Abbrev_def]) >>
@@ -4371,7 +4371,7 @@ Proof
      qpat_x_assum `setup_callee callee argv t = SOME setup` mp_tac >>
      simp[venomExecSemanticsTheory.setup_callee_def] >>
      disch_then (SUBST1_TAC o SYM) >> simp[]) >>
-  qpat_assum `!D. inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _ /\ _`
+  qpat_assum `!D. inst_seq_ptr F _ _ _ _ _ _ _ _ _ _ _ /\ _`
     (qspec_then `DF (storage_trace_horizon es1.storage_trace)` (assume_tac o CONJUNCT1)) >>
   drule_all compile_internal_entry_prefix_ghost_outputs >> strip_tac >>
   drule_then assume_tac compile_internal_entry_prefix_capture_code >>
@@ -5512,7 +5512,7 @@ Proof
     (mp_tac (Q.INST [`s` |-> `at_pro`, `func` |-> `callee`]
        intcall_callee_alloca_room) >> simp[]) >>
   `nr ==> ?Gl tnl.
-     (!D. inst_seq_ptr D lo ctx callee (MAP (op_prov G) arg_ops)
+     (!D. inst_seq_ptr F D lo ctx callee (MAP (op_prov G) arg_ops)
         Gpro tnpro (emitted_insts prologue a) at_pro Gl tnl) /\
      (!u. run_inst_seq (emitted_insts prologue a) at_pro = OK u ==>
        !D explicit. gas_origin_ptr_path retaint (D,lo,explicit,ctx,callee,MAP (op_prov G) arg_ops)
@@ -5643,7 +5643,7 @@ Proof
         MAP (op_prov G) arg_ops)
        (entered,FEMPTY,ptrDiscipline$callee_entry_taint retaint G tn callee inst) []
        (OK (u with vs_inst_idx := LENGTH a.cs_current_insts),Gl,tnl)) /\
-     (!D. inst_seq_ptr D lo ctx callee (MAP (op_prov G) arg_ops)
+     (!D. inst_seq_ptr F D lo ctx callee (MAP (op_prov G) arg_ops)
         Gpro tnpro (emitted_insts prologue a) at_pro Gl tnl) /\
      (!H. valid_horizon cx st0 H locked.storage_trace ==>
            state_rel H callee body_ce cx locked u)` by
@@ -5815,7 +5815,7 @@ Proof
          `ghost_inv_at (DF H) lo ret_dest body_ce cx es1 Gpro tnpro at_pro` by
            (first_assum irule >> first_assum ACCEPT_TAC) >>
          drule_then assume_tac transientLockPropsTheory.compile_nonreentrant_lock_transient_code >>
-         `inst_seq_ptr (DF H) lo ctx callee (MAP (op_prov G) arg_ops)
+         `inst_seq_ptr F (DF H) lo ctx callee (MAP (op_prov G) arg_ops)
            Gpro tnpro (transient_lock_code key view prologue) at_pro Gl tnl` by
            (qpat_assum `emitted_insts prologue a = transient_lock_code _ _ _`
               (pure_rewrite_tac o single o SYM) >>
@@ -5861,7 +5861,7 @@ Proof
               (pure_rewrite_tac o single o SYM) >>
             simp[NoAsms, venom_state_component_equality]) >>
          `Gl = Gpro /\ tnl = tnpro` by
-           (qpat_assum `!D. inst_seq_ptr D _ _ _ _ Gpro tnpro _ at_pro Gl tnl`
+           (qpat_assum `!D. inst_seq_ptr F D _ _ _ _ Gpro tnpro _ at_pro Gl tnl`
               (qspec_then `DF H` mp_tac) >>
             qpat_assum `a = prologue` (pure_rewrite_tac o single) >>
             simp[NoAsms, exprLoweringPropsTheory.emitted_insts_refl,

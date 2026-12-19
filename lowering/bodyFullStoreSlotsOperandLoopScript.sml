@@ -45,7 +45,7 @@ Proof
   `run_inst_seq_mem_ok [mk_inst id EQ [Var cv;count] [tv]] s` by
     (simp[run_inst_seq_mem_ok_last, inst_dload_in_section_def, mk_inst_def] >>
      irule below_frontier_no_ranges >> simp[]) >>
-  `inst_seq_ptr D 0 ctx func PG G tn
+  `inst_seq_ptr F D 0 ctx func PG G tn
     [mk_inst id EQ [Var cv;count] [tv]] s
     (step_prov PG G (mk_inst id EQ [Var cv;count] [tv])
       (update_var tv (bool_to_word (a = b)) s))
@@ -133,7 +133,7 @@ QED
 
 Theorem copy_body_scalar_counter[local]:
   ALL_DISTINCT [cv;mv;sv;vv;dv;nv] /\ FLOOKUP G cv = NONE /\
-  inst_seq_ptr D lo ctx fn PG G tn
+  inst_seq_ptr F D lo ctx fn PG G tn
     [mk_inst id MUL [Var cv;Lit 32w] [mv];
      mk_inst (id+1) ADD [Var x;Var mv] [sv];
      mk_inst (id+2) MLOAD [Var sv] [vv];
@@ -146,7 +146,7 @@ Theorem copy_body_scalar_counter[local]:
 Proof
   strip_tac >>
   ntac 7
-    (qpat_x_assum `inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _` mp_tac >>
+    (qpat_x_assum `inst_seq_ptr F _ _ _ _ _ _ _ _ _ _ _` mp_tac >>
      simp[Once inst_seq_ptr_def] >>
      qmatch_goalsub_abbrev_tac `step_inst_base inst state` >>
      Cases_on `step_inst_base inst state` >> simp[] >> strip_tac >>
@@ -294,7 +294,7 @@ Theorem copy_operand_body_runtime[local]:
   lookup_block s.vs_current_bb func.fn_blocks = SOME bb /\
   isPREFIX (code ++ [mk_inst (id+7) JMP [Label hdr] []])
     (DROP s.vs_inst_idx bb.bb_instructions) /\
-  inst_seq_ptr D 0 ctx func PG G tn code s Gf tnf ==>
+  inst_seq_ptr F D 0 ctx func PG G tn code s Gf tnf ==>
   ?t. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,Gf,tnf) /\
     store_copy_frame sa loc b k sbase (i+1) t /\
     eval_operand (Var cv) t = SOME (n2w (i+1)) /\ allocas_from lo t /\
@@ -385,7 +385,7 @@ Proof
   drule_all memory_copy_body_ptr >>
   disch_then (qspecl_then [`id`,`D`,`func`,`PG`] strip_assume_tac) >>
   `FLOOKUP Gf cv = NONE` by (drule_all copy_body_scalar_counter >> simp[]) >>
-  `inst_seq_ptr D 0 ctx func PG G tn code s Gf tnf` by simp[] >>
+  `inst_seq_ptr F D 0 ctx func PG G tn code s Gf tnf` by simp[] >>
   `eval_operand (Var x) s = SOME b` by simp[eval_operand_def] >>
   drule_all copy_operand_body_runtime >>
   disch_then (qspec_then `explicit` strip_assume_tac) >>

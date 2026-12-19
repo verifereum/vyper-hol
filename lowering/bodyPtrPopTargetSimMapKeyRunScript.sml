@@ -58,7 +58,7 @@ Theorem map_key_triple:
     op_taint tn (Var x) = {} /\
     (!i. b <= i /\ i < b+32+n ==> i NOTIN tn.t_mem) /\
     mem_word_at b s.vs_memory = n2w n /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
-    inst_seq_ptr D 0 ctx fn PG G tn
+    inst_seq_ptr F D 0 ctx fn PG G tn
       [mk_inst ia ADD [Var x;Lit 32w] [p];
        mk_inst il MLOAD [Var x] [l];
        mk_inst ih SHA3 [Var p;Var l] [h]] s
@@ -151,7 +151,7 @@ Theorem map_key_inst_seq:
     op_taint tn (Var x) = {} /\
     (!i. b <= i /\ i < b+32+n ==> i NOTIN tn.t_mem) /\
     mem_word_at b s.vs_memory = n2w n /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
-    ?G' tn'. inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb) s G' tn' /\
+    ?G' tn'. inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb) s G' tn' /\
       op_taint tn' op = {} /\ op_prov G' op = NONE /\
       tn'.t_mem = tn.t_mem /\ tn'.t_stor = tn.t_stor /\
       tn'.t_trans = tn.t_trans /\ tn'.t_imm = tn.t_imm /\

@@ -24,7 +24,7 @@ Theorem storage_copy_body_ptr_run:
        mk_inst (id+6) ASSIGN [Var nv] [cv]] ==>
   !func PG D. ?r Gf tnf.
     run_inst_seq code s = OK r /\
-    inst_seq_ptr D 0 ctx func PG G tn code s Gf tnf /\
+    inst_seq_ptr F D 0 ctx func PG G tn code s Gf tnf /\
     run_inst_seq_mem_ok code s /\
     EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode /\
               i.inst_opcode <> ALLOCA /\ i.inst_opcode <> GAS) code /\

@@ -14,7 +14,7 @@ Theorem literal_bytelike_full_path:
   ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\
   s.vs_inst_idx = LENGTH sa.cs_current_insts /\
   run_inst_seq (emitted_insts sa sb) s = OK t /\
-  inst_seq_ptr D lo ctx func PG G tn (emitted_insts sa sb) s G' tn' ==>
+  inst_seq_ptr F D lo ctx func PG G tn (emitted_insts sa sb) s G' tn' ==>
   gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
     (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts),G',tn') /\
   alloca_history func (t with vs_inst_idx := LENGTH sb.cs_current_insts) /\
@@ -94,7 +94,7 @@ Theorem literal_bytelike_full_endpoint:
   (!H. valid_horizon cx st0 H es.storage_trace ==>
     stmt_state_rel H ctx func cenv cx es s /\
     storage_well_formed_on cx es (FST H) /\
-    inst_seq_ptr (DF H) lo ctx func PG G tn (emitted_insts sa sb) s G' tn') ==>
+    inst_seq_ptr F (DF H) lo ctx func PG G tn (emitted_insts sa sb) s G' tn') ==>
   !H. valid_horizon cx st0 H es.storage_trace ==>
     gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (s,G,tn) []
       (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts),G',tn') /\

@@ -68,7 +68,7 @@ Proof
   strip_tac >> drule_all bytestring_word_count_run >> strip_tac >>
   drule bytestring_word_count_shape >> strip_tac >>
   `?Gf tnf.
-    inst_seq_ptr D lo ctx func PG G tn (emitted_insts sa sm) s Gf tnf /\
+    inst_seq_ptr F D lo ctx func PG G tn (emitted_insts sa sm) s Gf tnf /\
     op_taint tnf cnt = {} /\ op_prov Gf cnt = NONE /\
     (!x. not_fresh_at sa x ==> FLOOKUP Gf x = FLOOKUP G x /\
       op_taint tnf (Var x) = op_taint tn (Var x)) /\
@@ -92,7 +92,7 @@ Resume body_assign_immutable_bytes_header_joint_fresh[ghosts]:
   qabbrev_tac `v0 = STRING #"%" (toString sa.cs_next_var)` >>
   qabbrev_tac `v1 = STRING #"%" (toString (sa.cs_next_var + 1))` >>
   qabbrev_tac `v2 = STRING #"%" (toString (sa.cs_next_var + 2))` >>
-  qmatch_goalsub_abbrev_tac `inst_seq_ptr _ _ _ _ _ _ _ [i0;i1;i2] _ _ _` >>
+  qmatch_goalsub_abbrev_tac `inst_seq_ptr F _ _ _ _ _ _ _ [i0;i1;i2] _ _ _` >>
   qabbrev_tac `u0 = update_var v0 (n2w len) s` >>
   qabbrev_tac `q0 = u0 with vs_inst_idx := SUC s.vs_inst_idx` >>
   qabbrev_tac `G0 = step_prov PG G i0 u0` >>
@@ -390,7 +390,7 @@ Proof
        (strip_assume_tac o REWRITE_RULE [IS_PREFIX_APPEND]) >> simp[]) >>
   qabbrev_tac `G1 = step_prov PG G i0 u0` >>
   qabbrev_tac `tn1 = step_taint i0 q u0 tn` >>
-  `inst_seq_ptr D 0 ctx func PG G tn [i0] q G1 tn1` by
+  `inst_seq_ptr F D 0 ctx func PG G tn [i0] q G1 tn1` by
     simp[inst_seq_ptr_def, Abbr `G1`, Abbr `tn1`] >>
   `run_inst_seq [i0] q = OK u0` by simp[run_inst_seq_def] >>
   `EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode /\
@@ -670,7 +670,7 @@ Proof
   qabbrev_tac `u0 = update_var cv 0w s0` >>
   qabbrev_tac `G1 = step_prov PG G0 i0 u0` >>
   qabbrev_tac `tn1 = step_taint i0 s0 u0 tn0` >>
-  `inst_seq_ptr D 0 ctx func PG G0 tn0 [i0] s0 G1 tn1` by
+  `inst_seq_ptr F D 0 ctx func PG G0 tn0 [i0] s0 G1 tn1` by
     simp[inst_seq_ptr_def, Abbr `G1`, Abbr `tn1`] >>
   `run_inst_seq [i0] s0 = OK u0` by simp[run_inst_seq_def] >>
   `EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode /\
@@ -739,7 +739,7 @@ Theorem body_assign_immutable_loop_mul_segment[local]:
   allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
   ?Gf tnf t.
     run_inst_seq [mk_inst id MUL [arg;Lit 32w] [out]] s = OK t /\
-    (!k. inst_seq_ptr D lo ctx fn PG G tn
+    (!k. inst_seq_ptr F D lo ctx fn PG G tn
       [mk_inst id MUL [arg;Lit 32w] [out]]
       (s with vs_inst_idx := k) Gf tnf) /\
     t = update_var out (a * 32w) s /\
@@ -788,7 +788,7 @@ Theorem body_assign_immutable_loop_load_segment[local]:
   ?Gf tnf t.
     run_inst_seq [mk_inst id ADD [Var root;offset] [addr];
       mk_inst (id+1) MLOAD [Var addr] [value]] s = OK t /\
-    inst_seq_ptr D lo ctx fn PG G tn
+    inst_seq_ptr F D lo ctx fn PG G tn
       [mk_inst id ADD [Var root;offset] [addr];
        mk_inst (id+1) MLOAD [Var addr] [value]] s Gf tnf /\
     t = update_var value (mload (w2n (a+n2w off)) s)
@@ -806,7 +806,7 @@ Proof
   strip_tac >>
   `?G1 tn1 u.
      run_inst_seq [mk_inst id ADD [Var root;offset] [addr]] s = OK u /\
-     inst_seq_ptr D lo ctx fn PG G tn
+     inst_seq_ptr F D lo ctx fn PG G tn
        [mk_inst id ADD [Var root;offset] [addr]] s G1 tn1 /\
      u = update_var addr (a+n2w off) s /\ ptr_covers G1 tn1 addr u 32 /\
      tn1.t_mem = tn.t_mem /\ tn1.t_stor = tn.t_stor /\
@@ -824,7 +824,7 @@ Proof
       exec_read1_def, mk_inst_def, eval_operand_def] >>
      gvs[lookup_var_def, update_var_def, FLOOKUP_UPDATE]) >>
   `?Gf tnf.
-     (!k. inst_seq_ptr D lo ctx fn PG G1 tn1
+     (!k. inst_seq_ptr F D lo ctx fn PG G1 tn1
        [mk_inst (id+1) MLOAD [Var addr] [value]]
        (u with vs_inst_idx := k) Gf tnf) /\
      op_taint tnf (Var value) = mem_word_taint tn1.t_mem (w2n w) /\
@@ -875,7 +875,7 @@ Theorem body_assign_immutable_loop_store_segment[local]:
     run_inst_seq (case imm of NONE => [mk_inst id ISTORE [dst;Var v] []]
       | SOME region => [mk_inst id ADD [region;dst] [tmp];
                         mk_inst (id+1) ISTORE [Var tmp;Var v] []]) s = OK t /\
-    (!k. inst_seq_ptr D lo ctx fn PG G tn
+    (!k. inst_seq_ptr F D lo ctx fn PG G tn
       (case imm of NONE => [mk_inst id ISTORE [dst;Var v] []]
        | SOME region => [mk_inst id ADD [region;dst] [tmp];
                          mk_inst (id+1) ISTORE [Var tmp;Var v] []])
@@ -1083,7 +1083,7 @@ Proof
     fs[ALL_DISTINCT_APPEND] >>
   `?Ga ta qa.
      run_inst_seq [mk_inst ib MUL [Var cv;Lit 32w] [sx]] q = OK qa /\
-     (!k. inst_seq_ptr D lo ctx func PG G tn
+     (!k. inst_seq_ptr F D lo ctx func PG G tn
        [mk_inst ib MUL [Var cv;Lit 32w] [sx]]
        (q with vs_inst_idx := k) Ga ta) /\
      qa = update_var sx ((n2w j)*32w) q /\
@@ -1108,7 +1108,7 @@ Proof
   `?Gb tb qb.
      run_inst_seq [mk_inst (ib+1) ADD [Var root;Var sx] [sp];
        mk_inst ((ib+1)+1) MLOAD [Var sp] [value]] qa1 = OK qb /\
-     inst_seq_ptr D lo ctx func PG Ga ta
+     inst_seq_ptr F D lo ctx func PG Ga ta
        [mk_inst (ib+1) ADD [Var root;Var sx] [sp];
         mk_inst ((ib+1)+1) MLOAD [Var sp] [value]] qa1 Gb tb /\
      qb = update_var value (mload (w2n (a+n2w (32*j))) qa1)
@@ -1132,7 +1132,7 @@ Proof
     (fs[ALL_DISTINCT, Abbr `qa1`, lookup_var_def, update_var_def, FLOOKUP_UPDATE]) >>
   `?Gc tc qc.
      run_inst_seq [mk_inst (ib+3) MUL [Var cv;Lit 32w] [dx]] qb = OK qc /\
-     (!k. inst_seq_ptr D lo ctx func PG Gb tb
+     (!k. inst_seq_ptr F D lo ctx func PG Gb tb
        [mk_inst (ib+3) MUL [Var cv;Lit 32w] [dx]]
        (qb with vs_inst_idx := k) Gc tc) /\
      qc = update_var dx ((n2w j)*32w) qb /\
@@ -1240,7 +1240,7 @@ Proof
      simp[Abbr `qf`, run_inst_seq_def, step_inst_base_opcode_eqs,
           mk_inst_def, exec_pure2_def, eval_operand_def, word_add_n2w]) >>
   `?Gf tf.
-     (!k. inst_seq_ptr D lo ctx func PG Ge te
+     (!k. inst_seq_ptr F D lo ctx func PG Ge te
        [mk_inst ci ADD [Var cv;Lit 1w] [nc]]
        (qe with vs_inst_idx := k) Gf tf) /\
      op_taint tf (Var nc) = {} /\ op_prov Gf (Var nc) = NONE /\
@@ -1258,7 +1258,7 @@ Proof
          update_var_def, FLOOKUP_UPDATE] >>
   `?Gg tg qg.
      run_inst_seq [mk_inst (ci+1) ASSIGN [Var nc] [cv]] qf1 = OK qg /\
-     inst_seq_ptr D lo ctx func PG Gf tf
+     inst_seq_ptr F D lo ctx func PG Gf tf
        [mk_inst (ci+1) ASSIGN [Var nc] [cv]] qf1 Gg tg /\
      qg = update_var cv (n2w (j+1)) qf1 /\ op_taint tg (Var cv) = {} /\
      tg.t_mem = tf.t_mem /\ tg.t_stor = tf.t_stor /\
@@ -1276,7 +1276,7 @@ Proof
     simp[step_inst_base_opcode_eqs, mk_inst_def] >>
   `Gg = step_prov PG Gf (mk_inst (ci+1) ASSIGN [Var nc] [cv]) qg` by
     (qpat_x_assum `qg = update_var _ _ _` kall_tac >>
-     qpat_x_assum `inst_seq_ptr D lo ctx func PG Gf tf _ qf1 Gg tg` mp_tac >>
+     qpat_x_assum `inst_seq_ptr F D lo ctx func PG Gf tf _ qf1 Gg tg` mp_tac >>
      simp[inst_seq_ptr_def]) >>
   `op_prov Gg (Var cv) = NONE` by
     simp[bodyPtrIfExpAssignFrameTheory.assign_result_prov] >>
@@ -1346,11 +1346,11 @@ Proof
                       mk_inst (ib+1+1) MLOAD [Var sp] [value]]` >>
   qabbrev_tac `m2 = [mk_inst (ib+3) MUL [Var cv;Lit 32w] [dx]]` >>
   qabbrev_tac `ad = [mk_inst (ib+4) ADD [dst;Var dx] [dp]]` >>
-  `inst_seq_ptr D lo ctx func PG G tn m1 q Ga ta` by
+  `inst_seq_ptr F D lo ctx func PG G tn m1 q Ga ta` by
     (`q with vs_inst_idx := q.vs_inst_idx = q` by
        simp[venom_state_component_equality] >>
      pop_assum (fn eq =>
-       qpat_assum `!k. inst_seq_ptr _ _ _ _ _ G tn m1 _ Ga ta`
+       qpat_assum `!k. inst_seq_ptr F _ _ _ _ _ G tn m1 _ Ga ta`
          (qspec_then `q.vs_inst_idx` (ACCEPT_TAC o REWRITE_RULE [eq])))) >>
   `qa.vs_inst_idx = 0` by simp[update_var_def] >>
   `(qa with vs_inst_idx := q.vs_inst_idx + LENGTH m1) = qa1` by
@@ -1366,7 +1366,7 @@ Proof
            SUBST1_TAC >>
          qpat_assum `run_inst_seq ld qa1 = OK qb` ACCEPT_TAC) >>
      simp[]) >>
-  `inst_seq_ptr D lo ctx func PG G tn (m1 ++ ld) q Gb tb` by
+  `inst_seq_ptr F D lo ctx func PG G tn (m1 ++ ld) q Gb tb` by
     (irule inst_seq_ptr_append_ok >>
      conj_tac >- simp[Abbr `m1`, mk_inst_def, is_terminator_def] >>
      qexistsl [`Ga`,`qa`,`ta`] >>
@@ -1374,39 +1374,39 @@ Proof
      conj_tac >- first_assum ACCEPT_TAC >>
      qpat_assum `(qa with vs_inst_idx := q.vs_inst_idx + LENGTH m1) = qa1`
        SUBST1_TAC >>
-     qpat_assum `inst_seq_ptr _ _ _ _ _ Ga ta ld qa1 _ _` ACCEPT_TAC) >>
+     qpat_assum `inst_seq_ptr F _ _ _ _ _ Ga ta ld qa1 _ _` ACCEPT_TAC) >>
   qabbrev_tac `p3 = m1 ++ ld` >>
   `EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode) p3 /\
    EVERY (\i. ~is_terminator i.inst_opcode) m2` by
     simp[Abbr `p3`, Abbr `m1`, Abbr `ld`, Abbr `m2`, mk_inst_def, is_terminator_def] >>
   `run_inst_seq m2 ((qb with vs_inst_idx := 0) with
        vs_inst_idx := q.vs_inst_idx + LENGTH p3) = OK (qc with vs_inst_idx := 3) /\
-   inst_seq_ptr D lo ctx func PG Gb tb m2 ((qb with vs_inst_idx := 0) with
+   inst_seq_ptr F D lo ctx func PG Gb tb m2 ((qb with vs_inst_idx := 0) with
        vs_inst_idx := q.vs_inst_idx + LENGTH p3) Gc tc` by
     (`q.vs_inst_idx + LENGTH p3 = 3` by simp[Abbr `p3`, Abbr `m1`, Abbr `ld`] >>
      qpat_assum `q.vs_inst_idx + LENGTH p3 = 3` SUBST1_TAC >>
      conj_tac
      >- simp[run_inst_seq_inst_idx, exec_result_map_def] >>
-     qpat_assum `!k. inst_seq_ptr _ _ _ _ _ Gb tb m2 _ Gc tc`
+     qpat_assum `!k. inst_seq_ptr F _ _ _ _ _ Gb tb m2 _ Gc tc`
        (qspec_then `3` mp_tac) >> simp[NoAsms]) >>
   `run_inst_seq (p3 ++ m2) q = OK (qc with vs_inst_idx := 0) /\
-   inst_seq_ptr D lo ctx func PG G tn (p3 ++ m2) q Gc tc` by
+   inst_seq_ptr F D lo ctx func PG G tn (p3 ++ m2) q Gc tc` by
     ((qpat_assum `run_inst_seq p3 q = _`
        (mp_then (Pat `run_inst_seq xs s = OK t`) mp_tac logInstSeqPtrTheory.successful_seq_ptr_append) >>
      disch_then (drule_at (Pat `run_inst_seq ys _ = OK u`) o SPEC_ALL) >>
-     disch_then (drule_at (Pat `inst_seq_ptr _ _ _ _ _ _ _ p3 _ _ _`) o SPEC_ALL) >>
+     disch_then (drule_at (Pat `inst_seq_ptr F _ _ _ _ _ _ _ p3 _ _ _`) o SPEC_ALL) >>
      simp[] >> (metis_tac[logInstSeqPtrTheory.successful_seq_ptr_append]))) >>
   (* Join the checked segments, advancing only the instruction cursor at each cut. *)
   `!xs ys u v H tm K tk.
       EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode) xs /\
       EVERY (\i. ~is_terminator i.inst_opcode) ys /\
       run_inst_seq xs q = OK (u with vs_inst_idx := q.vs_inst_idx) /\
-      inst_seq_ptr D lo ctx func PG G tn xs q H tm /\
+      inst_seq_ptr F D lo ctx func PG G tn xs q H tm /\
       run_inst_seq ys u = OK v /\
-      inst_seq_ptr D lo ctx func PG H tm ys
+      inst_seq_ptr F D lo ctx func PG H tm ys
         (u with vs_inst_idx := q.vs_inst_idx + LENGTH xs) K tk ==>
       run_inst_seq (xs ++ ys) q = OK (v with vs_inst_idx := q.vs_inst_idx) /\
-      inst_seq_ptr D lo ctx func PG G tn (xs ++ ys) q K tk` by
+      inst_seq_ptr F D lo ctx func PG G tn (xs ++ ys) q K tk` by
     ((POP_ASSUM_LIST (K ALL_TAC) >> rpt strip_tac
      >- (`run_inst_seq ys ((u with vs_inst_idx := q.vs_inst_idx) with
                vs_inst_idx := q.vs_inst_idx + LENGTH xs) =
@@ -1418,31 +1418,31 @@ Proof
      qexistsl [`H`,`u with vs_inst_idx := q.vs_inst_idx`,`tm`] >> simp[] >> (gvs[run_inst_seq_inst_idx, exec_result_map_def, EVERY_MEM, logInstSeqPtrTheory.run_inst_seq_append_advanced, inst_seq_ptr_append_ok]))) >>
   qabbrev_tac `p4 = p3 ++ m2` >>
   `q.vs_inst_idx + LENGTH p4 = 4` by simp[Abbr `p4`, Abbr `p3`, Abbr `m1`, Abbr `ld`, Abbr `m2`] >>
-  `inst_seq_ptr D lo ctx func PG Gc tc ad
+  `inst_seq_ptr F D lo ctx func PG Gc tc ad
       (qc with vs_inst_idx := q.vs_inst_idx + LENGTH p4) Gd td` by
     (qpat_assum `q.vs_inst_idx + LENGTH p4 = 4` SUBST1_TAC >>
-     qpat_assum `!k. inst_seq_ptr _ _ _ _ _ Gc tc ad _ Gd td`
+     qpat_assum `!k. inst_seq_ptr F _ _ _ _ _ Gc tc ad _ Gd td`
        (qspec_then `4` ACCEPT_TAC)) >>
   `run_inst_seq (p4 ++ ad) q = OK (qd with vs_inst_idx := 0) /\
-   inst_seq_ptr D lo ctx func PG G tn (p4 ++ ad) q Gd td` by
+   inst_seq_ptr F D lo ctx func PG G tn (p4 ++ ad) q Gd td` by
     (qpat_assum `!xs ys u v H tm K tk. _ ==> _` (qspecl_then [`p4`,`ad`,`qc`,`qd`] mp_tac) >>
-     disch_then (drule_at (Pat `inst_seq_ptr _ _ _ _ _ G tn p4 _ _ _`) o SPEC_ALL) >>
-     disch_then (drule_at (Pat `inst_seq_ptr _ _ _ _ _ Gc tc ad _ _ _`) o SPEC_ALL) >>
+     disch_then (drule_at (Pat `inst_seq_ptr F _ _ _ _ _ G tn p4 _ _ _`) o SPEC_ALL) >>
+     disch_then (drule_at (Pat `inst_seq_ptr F _ _ _ _ _ Gc tc ad _ _ _`) o SPEC_ALL) >>
      simp[] >>
      simp[Abbr `p4`, Abbr `p3`, Abbr `m1`, Abbr `ld`, Abbr `m2`, Abbr `ad`, mk_inst_def, is_terminator_def]) >>
   qabbrev_tac `p5 = p4 ++ ad` >>
   `q.vs_inst_idx + LENGTH p5 = 5` by
     simp[Abbr `p5`, Abbr `p4`, Abbr `p3`, Abbr `m1`, Abbr `ld`, Abbr `m2`, Abbr `ad`] >>
-  `inst_seq_ptr D lo ctx func PG Gd td stores
+  `inst_seq_ptr F D lo ctx func PG Gd td stores
      (qd with vs_inst_idx := q.vs_inst_idx + LENGTH p5) Ge te` by
     (qpat_assum `q.vs_inst_idx + LENGTH p5 = 5` SUBST1_TAC >>
-     qpat_assum `!k. inst_seq_ptr _ _ _ _ _ Gd td stores _ Ge te`
+     qpat_assum `!k. inst_seq_ptr F _ _ _ _ _ Gd td stores _ Ge te`
        (qspec_then `5` ACCEPT_TAC)) >>
   `run_inst_seq (p5 ++ stores) q = OK (qe with vs_inst_idx := 0) /\
-   inst_seq_ptr D lo ctx func PG G tn (p5 ++ stores) q Ge te` by
+   inst_seq_ptr F D lo ctx func PG G tn (p5 ++ stores) q Ge te` by
     (qpat_assum `!xs ys u v H tm K tk. _ ==> _` (qspecl_then [`p5`,`stores`,`qd`,`qe`] mp_tac) >>
-     disch_then (drule_at (Pat `inst_seq_ptr _ _ _ _ _ G tn p5 _ _ _`) o SPEC_ALL) >>
-     disch_then (drule_at (Pat `inst_seq_ptr _ _ _ _ _ Gd td stores _ _ _`) o SPEC_ALL) >>
+     disch_then (drule_at (Pat `inst_seq_ptr F _ _ _ _ _ G tn p5 _ _ _`) o SPEC_ALL) >>
+     disch_then (drule_at (Pat `inst_seq_ptr F _ _ _ _ _ Gd td stores _ _ _`) o SPEC_ALL) >>
      simp[] >>
      Cases_on `imm` >>
      simp[Abbr `p5`, Abbr `p4`, Abbr `p3`, Abbr `m1`, Abbr `ld`, Abbr `m2`,
@@ -1454,9 +1454,9 @@ Proof
     (Cases_on `imm` >>
      simp[Abbr `pS`, Abbr `p5`, Abbr `p4`, Abbr `p3`, Abbr `m1`, Abbr `ld`,
           Abbr `m2`, Abbr `ad`, Abbr `stores`, Abbr `ci`]) >>
-  `inst_seq_ptr D lo ctx func PG Ge te inc
+  `inst_seq_ptr F D lo ctx func PG Ge te inc
      (qe with vs_inst_idx := q.vs_inst_idx + LENGTH pS) Gf tf` by
-    (qpat_assum `!k. inst_seq_ptr _ _ _ _ _ Ge te inc _ Gf tf`
+    (qpat_assum `!k. inst_seq_ptr F _ _ _ _ _ Ge te inc _ Gf tf`
        (qspec_then `q.vs_inst_idx + LENGTH pS` ACCEPT_TAC)) >>
   `EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode) pS` by
     (Cases_on `imm` >>
@@ -1465,10 +1465,10 @@ Proof
   `EVERY (\i. ~is_terminator i.inst_opcode) inc` by
     simp[NoAsms, Abbr `inc`, mk_inst_def, is_terminator_def] >>
   `run_inst_seq (pS ++ inc) q = OK (qf with vs_inst_idx := 0) /\
-   inst_seq_ptr D lo ctx func PG G tn (pS ++ inc) q Gf tf` by
+   inst_seq_ptr F D lo ctx func PG G tn (pS ++ inc) q Gf tf` by
     (qpat_assum `!xs ys u v H tm K tk. _ ==> _` (qspecl_then [`pS`,`inc`,`qe`,`qf`] mp_tac) >>
-     disch_then (drule_at (Pat `inst_seq_ptr _ _ _ _ _ G tn pS _ _ _`) o SPEC_ALL) >>
-     disch_then (drule_at (Pat `inst_seq_ptr _ _ _ _ _ Ge te inc _ _ _`) o SPEC_ALL) >>
+     disch_then (drule_at (Pat `inst_seq_ptr F _ _ _ _ _ G tn pS _ _ _`) o SPEC_ALL) >>
+     disch_then (drule_at (Pat `inst_seq_ptr F _ _ _ _ _ Ge te inc _ _ _`) o SPEC_ALL) >>
      simp[]) >>
   qabbrev_tac `pI = pS ++ inc` >>
   `((qf with vs_inst_idx := 0) with vs_inst_idx := q.vs_inst_idx + LENGTH pI) = qf1` by
@@ -1479,7 +1479,7 @@ Proof
    EVERY (\i. ~is_terminator i.inst_opcode) setc` by
     simp[Abbr `pI`, EVERY_APPEND, Abbr `inc`, Abbr `setc`, mk_inst_def, is_terminator_def] >>
   `run_inst_seq (pI ++ setc) q = OK (qg with vs_inst_idx := 0) /\
-   inst_seq_ptr D lo ctx func PG G tn (pI ++ setc) q Gg tg` by
+   inst_seq_ptr F D lo ctx func PG G tn (pI ++ setc) q Gg tg` by
     (conj_tac
      >- (qpat_assum `run_inst_seq pI q = _`
           (mp_then (Pat `run_inst_seq _ _ = _`) mp_tac
@@ -1590,7 +1590,7 @@ Proof
   `gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (q,G,tn) [] (OK endp,Gg,tg)` by
     (qpat_assum `run_inst_seq code q = _`
        (mp_then (Pat `run_inst_seq _ _ = _`) mp_tac (Q.INST [`retaint` |-> `F`] fragGasSeqPtrTheory.run_inst_seq_gas_origin_ptr_path_mem_safe)) >>
-     disch_then (drule_at (Pat `inst_seq_ptr _ _ _ _ _ G tn code q _ _`) o SPEC_ALL) >>
+     disch_then (drule_at (Pat `inst_seq_ptr F _ _ _ _ _ G tn code q _ _`) o SPEC_ALL) >>
      disch_then (qspecl_then [`explicit`,`bbB`] mp_tac) >>
      simp[Abbr `endp`] >> disch_then match_mp_tac >>
      pure_rewrite_tac[GSYM APPEND_ASSOC, APPEND] >> first_assum ACCEPT_TAC) >>

@@ -14,7 +14,7 @@ Theorem offset_add_joint[local]:
   lookup_block s.vs_current_bb func.fn_blocks = SOME bb /\
   isPREFIX [mk_inst id ADD [op;Lit off] [out]]
     (DROP s.vs_inst_idx bb.bb_instructions) /\
-  inst_seq_ptr ARB 0 ctx func PG G tn
+  inst_seq_ptr F ARB 0 ctx func PG G tn
     [mk_inst id ADD [op;Lit off] [out]] s Gf tf ==>
   (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
     (OK ((update_var out (a+off) s) with vs_inst_idx := SUC s.vs_inst_idx),Gf,tf)) /\
@@ -24,7 +24,7 @@ Proof
   `step_inst_base (mk_inst id ADD [op;Lit off] [out]) s =
     OK (update_var out (a+off) s)` by
     simp[step_inst_base_opcode_eqs, mk_inst_def, exec_pure2_def, eval_operand_def] >>
-  `!D. inst_seq_ptr D 0 ctx func PG G tn
+  `!D. inst_seq_ptr F D 0 ctx func PG G tn
     [mk_inst id ADD [op;Lit off] [out]] s Gf tf` by
     (gvs[fragGasSeqPtrTheory.inst_seq_ptr_def] >> rpt gen_tac >>
      irule (cj 1 typed_copy_origin_ptr_binop_checks) >>
@@ -100,7 +100,7 @@ Proof
   `step_inst_base (mk_inst sa.cs_next_id ADD [left;Lit (n2w off)] [out]) s =
      OK (update_var out (a+n2w off) s)` by
     simp[step_inst_base_opcode_eqs, mk_inst_def, exec_pure2_def, eval_operand_def] >>
-  `inst_seq_ptr ARB 0 ctx func PG G tn
+  `inst_seq_ptr F ARB 0 ctx func PG G tn
      [mk_inst sa.cs_next_id ADD [left;Lit (n2w off)] [out]] s
      (step_prov PG G (mk_inst sa.cs_next_id ADD [left;Lit (n2w off)] [out])
        (update_var out (a+n2w off) s))
@@ -113,7 +113,7 @@ Proof
   `s.vs_current_bb = sa.cs_current_bb` by metis_tac[] >>
   drule_all bop_suffix_placement >> strip_tac >>
   drule_all offset_add_joint >> strip_tac >>
-  qmatch_asmsub_abbrev_tac `inst_seq_ptr ARB 0 ctx func PG G tn
+  qmatch_asmsub_abbrev_tac `inst_seq_ptr F ARB 0 ctx func PG G tn
     [mk_inst _ ADD _ [out]] s Gf tf` >>
   qexistsl [`update_var out (a+n2w off) s with vs_inst_idx := SUC s.vs_inst_idx`,
     `step_prov PG G (mk_inst sa.cs_next_id ADD [left;Lit (n2w off)] [out])

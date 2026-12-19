@@ -15,7 +15,7 @@ Theorem bop_hash_run_checked:
   iL = mk_inst lId MLOAD [Var p] [l] /\
   iH = mk_inst hId SHA3 [Var q; Var l] [h] /\
   run_inst_seq [iA;iL;iH] s = OK t ==>
-  ?G' tn'. inst_seq_ptr D 0 ctx fn PG G tn [iA;iL;iH] s G' tn' /\
+  ?G' tn'. inst_seq_ptr F D 0 ctx fn PG G tn [iA;iL;iH] s G' tn' /\
     op_prov G' (Var h) = NONE /\ op_taint tn' (Var h) = {} /\
     tn'.t_mem = tn.t_mem /\ tn'.t_stor = tn.t_stor /\ tn'.t_trans = tn.t_trans /\
     (!x. x <> q /\ x <> l /\ x <> h ==>

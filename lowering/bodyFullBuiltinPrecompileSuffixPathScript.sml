@@ -75,9 +75,9 @@ Proof
     (irule precompile_suffix_mem_ok >> metis_tac[]) >>
   `run_inst_seq [gi;ci] s = OK v` by
     gvs[run_inst_seq_def] >>
-  `?g t. inst_seq_ptr D lo ctx func PG G tn [gi;ci;ai] s g t` by
+  `?g t. inst_seq_ptr F D lo ctx func PG G tn [gi;ci;ai] s g t` by
     (irule suffix_checked >> metis_tac[]) >>
-  `inst_seq_ptr D lo ctx func PG G tn [gi;ci;ai] s G2 tn2` by
+  `inst_seq_ptr F D lo ctx func PG G tn [gi;ci;ai] s G2 tn2` by
     (drule_all suffix_final_ghost >> metis_tac[]) >>
   `EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode)
      [gi;ci;ai]` by simp[mk_inst_def, is_terminator_def] >>

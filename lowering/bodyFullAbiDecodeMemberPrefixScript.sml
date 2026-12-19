@@ -371,12 +371,12 @@ Proof
           ptrDisciplineTheory.set_prov_def, ptrDisciplineTheory.out_prov_def,
           ptrDisciplineTheory.first_prov_def, ptrDisciplineTheory.op_prov_def,
           mk_inst_def, FLOOKUP_UPDATE]) >>
-  `!D. inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb) s Gf tnf` by
+  `!D. inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb) s Gf tnf` by
     (gen_tac >>
      drule_all (abi_decode_ptr_output_address |> Q.INST [`D` |-> `D`, `PG` |-> `PG`]) >>
      disch_then (qspecl_then [`fn`, `PG`, `D`] mp_tac) >>
      simp[LET_THM, Abbr `Gf`, Abbr `tnf`, Abbr `u`]) >>
-  `!D. inst_seq_ptr D lo ctx fn PG G tn (emitted_insts sa sb) s Gf tnf` by
+  `!D. inst_seq_ptr F D lo ctx fn PG G tn (emitted_insts sa sb) s Gf tnf` by
     (gen_tac >> irule inst_seq_ptr_zero_to_lo >>
      simp[] >> qexists_tac `D` >> simp[]) >>
   drule emitted_insts_emit_op >> strip_tac >>
@@ -407,9 +407,9 @@ Proof
     (drule emit_op_facts >> strip_tac >>
      simp[Abbr `t`, Abbr `u`, update_var_def]) >>
   gen_tac >>
-  qpat_x_assum `inst_seq_ptr ARB _ _ _ _ _ _ _ _ _ _` kall_tac >>
-  qpat_x_assum `!D. inst_seq_ptr D 0 _ _ _ _ _ _ _ _ _` kall_tac >>
-  qpat_x_assum `!D. inst_seq_ptr D lo _ _ _ _ _ _ _ _ _`
+  qpat_x_assum `inst_seq_ptr F ARB _ _ _ _ _ _ _ _ _ _` kall_tac >>
+  qpat_x_assum `!D. inst_seq_ptr F D 0 _ _ _ _ _ _ _ _ _` kall_tac >>
+  qpat_x_assum `!D. inst_seq_ptr F D lo _ _ _ _ _ _ _ _ _`
     (qspec_then `D` assume_tac) >>
   drule_all emitted_origin_ptr_path >>
   disch_then (qspec_then `explicit` mp_tac) >>

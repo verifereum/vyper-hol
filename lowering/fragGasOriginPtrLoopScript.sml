@@ -188,9 +188,9 @@ Theorem inst_seq_ptr_cons_step:
   inst.inst_opcode <> INVOKE /\ step_inst 0 ctx inst s = OK t /\
   ptr_safe_step F D lo 0 ctx func PG G tn inst s /\
   ghost_step F 0 ctx PG G tn inst s = (H,qt) /\
-  inst_seq_ptr D lo ctx func PG H qt ys
+  inst_seq_ptr F D lo ctx func PG H qt ys
     (t with vs_inst_idx := SUC s.vs_inst_idx) G' tn' ==>
-  inst_seq_ptr D lo ctx func PG G tn (inst::ys) s G' tn'
+  inst_seq_ptr F D lo ctx func PG G tn (inst::ys) s G' tn'
 Proof
   strip_tac >>
   `step_inst_base inst s = OK t` by gvs[step_inst_non_invoke] >>
@@ -210,9 +210,9 @@ Theorem prefix_trace_inst_seq_ptr_indexed[local]:
         ((u j) with vs_inst_idx := k + j) /\
       ghost_step F 0 ctx PG (g j) (q j) (EL j xs)
         ((u j) with vs_inst_idx := k + j) = (g (SUC j), q (SUC j))) /\
-    inst_seq_ptr D lo ctx func PG (g (LENGTH xs)) (q (LENGTH xs)) ys
+    inst_seq_ptr F D lo ctx func PG (g (LENGTH xs)) (q (LENGTH xs)) ys
       ((u (LENGTH xs)) with vs_inst_idx := k + LENGTH xs) G' tn' ==>
-    inst_seq_ptr D lo ctx func PG (g 0) (q 0) (xs ++ ys)
+    inst_seq_ptr F D lo ctx func PG (g 0) (q 0) (xs ++ ys)
       ((u 0) with vs_inst_idx := k) G' tn'
 Proof
   Induct >- simp[] >>
@@ -256,9 +256,9 @@ Theorem prefix_trace_inst_seq_ptr:
         ((u j) with vs_inst_idx := s.vs_inst_idx + j) /\
       ghost_step F 0 ctx PG (g j) (q j) (EL j xs)
         ((u j) with vs_inst_idx := s.vs_inst_idx + j) = (g (SUC j), q (SUC j))) /\
-    inst_seq_ptr D lo ctx func PG (g (LENGTH xs)) (q (LENGTH xs)) ys
+    inst_seq_ptr F D lo ctx func PG (g (LENGTH xs)) (q (LENGTH xs)) ys
       ((u (LENGTH xs)) with vs_inst_idx := s.vs_inst_idx + LENGTH xs) G' tn' ==>
-    inst_seq_ptr D lo ctx func PG (g 0) (q 0) (xs ++ ys) s G' tn'
+    inst_seq_ptr F D lo ctx func PG (g 0) (q 0) (xs ++ ys) s G' tn'
 Proof
   rpt strip_tac >>
   `s with vs_inst_idx := s.vs_inst_idx = s` by
@@ -282,7 +282,7 @@ Theorem emitted_origin_ptr_path:
     !pre i post u. emitted_insts st st' = pre ++ i::post /\
       run_inst_seq pre s = OK u ==>
       unitTransformDefs$dalloca_no_wrap i u) /\
-  inst_seq_ptr D lo ctx func PG G tn (emitted_insts st st') s H qt /\
+  inst_seq_ptr retaint D lo ctx func PG G tn (emitted_insts st st') s H qt /\
   run_inst_seq (emitted_insts st st') s = OK t ==>
   gas_origin_ptr_path F (D, lo, explicit, ctx, func, PG) (s, G, tn) []
     (OK (t with vs_inst_idx := LENGTH st'.cs_current_insts), H, qt)

@@ -155,13 +155,13 @@ Resume raw_call_header_joint[path]:
     (gen_tac >> strip_tac >>
      qpat_x_assum `!i. _ ==> i NOTIN tn.t_mem` irule >> decide_tac) >>
   gen_tac >>
-  `inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts s2 s4) s G4 tn4` by
+  `inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts s2 s4) s G4 tn4` by
     (simp[Abbr `G4`, Abbr `tn4`] >>
      irule bodyPtrHashBuiltinsShaPrefixTheory.hash_bytes_prepare_inst_seq >>
      simp[] >> qexistsl_tac [`b`, `LENGTH bs`] >> simp[] >> decide_tac) >>
   `EVERY (\i. i.inst_opcode <> INVOKE /\ i.inst_opcode <> ALLOCA)
       (emitted_insts s2 s4)` by simp[mk_inst_def] >>
-  `inst_seq_ptr D lo ctx fn PG G tn (emitted_insts s2 s4) s G4 tn4` by
+  `inst_seq_ptr F D lo ctx fn PG G tn (emitted_insts s2 s4) s G4 tn4` by
     (irule fragGasCopySeqLiftPropsTheory.inst_seq_ptr_lower_bound_transport >>
      conj_tac >- first_assum ACCEPT_TAC >>
      conj_tac >- first_assum ACCEPT_TAC >>

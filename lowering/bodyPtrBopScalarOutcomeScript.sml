@@ -95,7 +95,7 @@ Theorem bop_scalar_binop_success_ghost_path:
   (!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
   (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
   es'.scopes = es.scopes ==>
-  ?G' tn'. inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb) s G' tn' /\
+  ?G' tn'. inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb) s G' tn' /\
     gas_path_ptr F D 0 ctx fn PG G tn s 0 G' tn'
       (OK (t with vs_inst_idx := s.vs_inst_idx + LENGTH (emitted_insts sa sb))) /\
     op_prov G' op = NONE /\ op_taint tn' op = {} /\
@@ -163,7 +163,7 @@ Proof
 QED
 
 Resume bop_scalar_suffix_outcome_ptr[success]:
-  `?G' tn'. inst_seq_ptr (D H0) 0 ctx fn PG G tn (emitted_insts sa sb) s G' tn' /\
+  `?G' tn'. inst_seq_ptr F (D H0) 0 ctx fn PG G tn (emitted_insts sa sb) s G' tn' /\
       gas_path_ptr F (D H0) 0 ctx fn PG G tn s 0 G' tn'
         (OK (t with vs_inst_idx := s.vs_inst_idx + LENGTH (emitted_insts sa sb))) /\
       op_prov G' op = NONE /\ op_taint tn' op = {} /\
@@ -179,7 +179,7 @@ Resume bop_scalar_suffix_outcome_ptr[success]:
     `OK (t with vs_inst_idx := s.vs_inst_idx + LENGTH (emitted_insts sa sb))`] >>
   conj_tac >- simp[] >> qx_gen_tac `H2` >> strip_tac >>
   `ghost_inv H2 d cenv cx es G tn s` by metis_tac[] >>
-  `?G2 tn2. inst_seq_ptr (D H2) 0 ctx fn PG G tn (emitted_insts sa sb) s G2 tn2 /\
+  `?G2 tn2. inst_seq_ptr F (D H2) 0 ctx fn PG G tn (emitted_insts sa sb) s G2 tn2 /\
       gas_path_ptr F (D H2) 0 ctx fn PG G tn s 0 G2 tn2
         (OK (t with vs_inst_idx := s.vs_inst_idx + LENGTH (emitted_insts sa sb))) /\
       op_prov G2 op = NONE /\ op_taint tn2 op = {} /\
@@ -247,7 +247,7 @@ Resume bop_scalar_suffix_outcome_ptr[abort]:
   disch_then drule >>
   disch_then (drule_at (Pat `step_inst_base _ _ = _`)) >> simp[] >>
   disch_then (qspecl_then [`fn`,`PG`,`D H0`] strip_assume_tac) >>
-  rename1 `inst_seq_ptr (D H0) 0 ctx fn PG G tn _ s Ga tna` >>
+  rename1 `inst_seq_ptr F (D H0) 0 ctx fn PG G tn _ s Ga tna` >>
   rewrite_tac[gas_outcome_ptr_def] >> qexists_tac `[]` >>
   disj2_tac >> disj1_tac >> rewrite_tac[gas_summary_ptr_at_def] >>
   qexistsl_tac [`INR (Error (RuntimeError m))`, `es`, `Ga`, `tna`,
@@ -258,10 +258,10 @@ Resume bop_scalar_suffix_outcome_ptr[abort]:
   disch_then drule >>
   disch_then (drule_at (Pat `step_inst_base _ _ = _`)) >> simp[] >>
   disch_then (qspecl_then [`fn`,`PG`,`D H2`] strip_assume_tac) >>
-  rename1 `inst_seq_ptr (D H2) 0 ctx fn PG G tn _ s Gb tnb` >>
+  rename1 `inst_seq_ptr F (D H2) 0 ctx fn PG G tn _ s Gb tnb` >>
   `Gb = Ga /\ tnb = tna` by metis_tac[inst_seq_ptr_ghost_unique] >>
   gvs[expr_exit_def, exit_result_def] >>
-  first_x_assum (drule_at (Pat `inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _`)) >>
+  first_x_assum (drule_at (Pat `inst_seq_ptr F _ _ _ _ _ _ _ _ _ _ _`)) >>
   disch_then (mp_tac o MATCH_MP gas_origin_ptr_path_projections) >> simp[]
 QED
 Finalise bop_scalar_suffix_outcome_ptr

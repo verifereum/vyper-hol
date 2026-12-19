@@ -149,7 +149,7 @@ Proof
 QED
 
 Resume target_add_suffix_full[parts]:
-  `inst_seq_ptr (DF H) lo ctx func PG G tn [inst] t
+  `inst_seq_ptr F (DF H) lo ctx func PG G tn [inst] t
      (step_prov PG G inst u0) (step_taint inst t u0 tn)` by
     (simp[inst_seq_ptr_def] >> simp[Abbr `inst`] >>
      irule ptr_inst_ok_copy_arith >> simp[op_taint_def]) >>

@@ -49,7 +49,7 @@ Theorem prefix_member_setup_pair_shift:
     scratch_base+N <= (t with vs_inst_idx := LENGTH middle.cs_current_insts).vs_alloca_next /\
     (t with vs_inst_idx := LENGTH middle.cs_current_insts).vs_outcomes = s.vs_outcomes /\ (t with vs_inst_idx := LENGTH middle.cs_current_insts).vs_tx_ctx = s.vs_tx_ctx /\
     (t with vs_inst_idx := LENGTH middle.cs_current_insts).vs_block_ctx = s.vs_block_ctx /\ (t with vs_inst_idx := LENGTH middle.cs_current_insts).vs_gas_readings = s.vs_gas_readings /\
-    (!D'. inst_seq_ptr D' lo ctx fn PG G tn (emitted_insts st middle) s H qt)
+    (!D'. inst_seq_ptr F D' lo ctx fn PG G tn (emitted_insts st middle) s H qt)
 Proof
   strip_tac >>
   `EVERY (\i. abi_decoder_reentry_opcode i.inst_opcode) (emitted_insts st middle)` by

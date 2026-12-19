@@ -83,7 +83,7 @@ Theorem default_bytes_guard_uniform_sequence:
   eval_operand src s = SOME w /\ 4 <= w2n w /\
   op_prov G src = NONE /\ op_taint tn src = {} /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
   ?H u.
-    (!D. inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb) s H u) /\
+    (!D. inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb) s H u) /\
     op_prov H src = NONE /\ op_taint u src = {} /\
     u.t_mem = tn.t_mem /\ u.t_stor = tn.t_stor /\
     u.t_trans = tn.t_trans /\ u.t_imm = tn.t_imm /\
@@ -121,7 +121,7 @@ Theorem scalar_inst_seq_ptr_pullback:
     (!j. j < LENGTH code ==>
       get_instruction bb (s.vs_inst_idx+j) = SOME (EL j code)) /\
     run_inst_seq code s = OK raw /\
-    inst_seq_ptr D lo ctx fn PG G tn code s H u /\
+    inst_seq_ptr F D lo ctx fn PG G tn code s H u /\
     (!fuel. ptr_safe_run F D lo fuel ctx fn PG H u
       (raw with vs_inst_idx := s.vs_inst_idx + LENGTH code)) ==>
     !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s
@@ -242,7 +242,7 @@ Resume default_bytes_guard_prelude[origin]:
   >- (qpat_assum `ctx_has_dalloca ctx ==> !pre i post z. _` mp_tac >> simp[]) >>
   irule inst_seq_ptr_lower_bound_transport >>
   simp[mk_inst_def] >> qexists `0` >>
-  qpat_x_assum `!D. inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _` (qspec_then `D` mp_tac) >>
+  qpat_x_assum `!D. inst_seq_ptr F _ _ _ _ _ _ _ _ _ _ _` (qspec_then `D` mp_tac) >>
   simp[mk_inst_def]
 QED
 Resume default_bytes_guard_prelude[pullback]:
@@ -270,7 +270,7 @@ Resume default_bytes_guard_prelude[pullback]:
       metis_tac[bodyPtrBopAssertTheory.bop_assert_success_state]) >>
   irule inst_seq_ptr_lower_bound_transport >> simp[mk_inst_def] >>
   qexists `0` >>
-  qpat_x_assum `!D. inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _`
+  qpat_x_assum `!D. inst_seq_ptr F _ _ _ _ _ _ _ _ _ _ _`
     (qspec_then `D` mp_tac) >> simp[mk_inst_def]
 QED
 Finalise default_bytes_guard_prelude

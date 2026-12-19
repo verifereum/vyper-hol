@@ -1126,7 +1126,7 @@ Proof
           Abbr `iz`, mk_inst_def,
           contextCodegenRelTheory.source_memory_read_ranges_def,
           codegenRelTheory.source_memory_write_ranges_def, w2n_n2w]) >>
-     `!D j. inst_seq_ptr D lo ctx func PG hg ht [ld;lt;iz]
+     `!D j. inst_seq_ptr F D lo ctx func PG hg ht [ld;lt;iz]
        (u with vs_inst_idx := j) g3 t3` by
        (qpat_assum `!D j. ptr_inst_ok D lo 0 ctx func hg ht ld _` mp_tac >>
         qpat_assum `!D j. ptr_inst_ok D lo 0 ctx func g1 t1 lt _` mp_tac >>
@@ -1176,13 +1176,13 @@ Proof
         qpat_assum `u.vs_inst_idx = 0` mp_tac >>
         qpat_assum `run_inst_seq [ld;lt;iz] u = OK r3` mp_tac >>
         qpat_assum `run_inst_seq_mem_ok [ld;lt;iz] u` mp_tac >>
-        qpat_assum `!D j. inst_seq_ptr D lo ctx func PG hg ht [ld;lt;iz] _ g3 t3` mp_tac >>
+        qpat_assum `!D j. inst_seq_ptr F D lo ctx func PG hg ht [ld;lt;iz] _ g3 t3` mp_tac >>
         qpat_assum `Abbrev (ld = _)` mp_tac >>
         qpat_assum `Abbrev (lt = _)` mp_tac >>
         qpat_assum `Abbrev (iz = _)` mp_tac >>
         qpat_assum `Abbrev (hbb = _)` mp_tac >>
         POP_ASSUM_LIST (K ALL_TAC) >> rpt strip_tac >>
-        `inst_seq_ptr D lo ctx func PG hg ht [ld;lt;iz] u g3 t3` by
+        `inst_seq_ptr F D lo ctx func PG hg ht [ld;lt;iz] u g3 t3` by
           (first_x_assum (qspecl_then [`D`, `u.vs_inst_idx`] mp_tac) >> simp[]) >>
         mp_tac (Q.SPECL [`[ld;lt;iz]`, `u`, `r3`, `hg`, `ht`, `g3`, `t3`,
           `ctx`, `func`, `hbb`] (Q.INST [`retaint` |-> `F`] run_inst_seq_gas_origin_ptr_path)) >>
@@ -1984,7 +1984,7 @@ Proof
           memSafeRunTheory.inst_dload_in_section_def,
           contextCodegenRelTheory.source_memory_read_ranges_def,
           codegenRelTheory.source_memory_write_ranges_def, w2n_n2w]) >>
-     `!D j. inst_seq_ptr D lo ctx func PG hg ht [ai0;ai1;ai2;ai3;ai4;ai5;ai6]
+     `!D j. inst_seq_ptr F D lo ctx func PG hg ht [ai0;ai1;ai2;ai3;ai4;ai5;ai6]
        (hu with vs_inst_idx := j) ag7 at7` by
        (
         qpat_assum `!D j. ptr_inst_ok D lo 0 ctx func hg ht ai0 _` mp_tac >>
@@ -2056,7 +2056,7 @@ Proof
         qpat_assum `run_inst_seq (emitted_insts body_st addressed) hu = OK ar7` mp_tac >>
         qpat_assum `emitted_insts body_st addressed = _` mp_tac >>
         qpat_assum `run_inst_seq_mem_ok [ai0;ai1;ai2;ai3;ai4;ai5;ai6] hu` mp_tac >>
-        qpat_assum `!D j. inst_seq_ptr D lo ctx func PG hg ht _ _ ag7 at7` mp_tac >>
+        qpat_assum `!D j. inst_seq_ptr F D lo ctx func PG hg ht _ _ ag7 at7` mp_tac >>
         qpat_assum `Abbrev (ai0 = _)` mp_tac >>
         qpat_assum `Abbrev (ai1 = _)` mp_tac >>
         qpat_assum `Abbrev (ai2 = _)` mp_tac >>
@@ -2065,7 +2065,7 @@ Proof
         qpat_assum `Abbrev (ai5 = _)` mp_tac >>
         qpat_assum `Abbrev (ai6 = _)` mp_tac >>
         POP_ASSUM_LIST (K ALL_TAC) >> rpt strip_tac >>
-        `inst_seq_ptr D lo ctx func PG hg ht [ai0;ai1;ai2;ai3;ai4;ai5;ai6] hu ag7 at7` by
+        `inst_seq_ptr F D lo ctx func PG hg ht [ai0;ai1;ai2;ai3;ai4;ai5;ai6] hu ag7 at7` by
           (first_x_assum (qspecl_then [`D`, `hu.vs_inst_idx`] mp_tac) >> simp[]) >>
         qpat_x_assum `emitted_insts body_st addressed = _` SUBST_ALL_TAC >>
         mp_tac (Q.SPECL [`[ai0;ai1;ai2;ai3;ai4;ai5;ai6]`, `hu`, `ar7`,
@@ -3747,7 +3747,7 @@ Proof
           contextCodegenRelTheory.source_memory_read_ranges_def] >>
         gen_tac >> Cases_on `op = Var a4` >> fs[] >>
         Cases_on `op = offset` >> fs[]) >>
-     `!D. inst_seq_ptr D lo ctx func PG ag7 at7 [ti1;ti2] addr_s tg2 tt2` by
+     `!D. inst_seq_ptr F D lo ctx func PG ag7 at7 [ti1;ti2] addr_s tg2 tt2` by
        (gen_tac >>
         qpat_assum `!D j. ptr_inst_ok D lo 0 ctx func ag7 at7 ti1 _` mp_tac >>
         qpat_assum `!D j. ptr_inst_ok D lo 0 ctx func tg1 tt1 ti2 _` mp_tac >>
@@ -3802,7 +3802,7 @@ Proof
         qpat_assum `window_pure_seq addressed prepared addr_s tail_raw` mp_tac >>
         qpat_assum `emitted_insts addressed prepared = [ti1;ti2]` mp_tac >>
         qpat_assum `run_inst_seq_mem_ok [ti1;ti2] addr_s` mp_tac >>
-        qpat_assum `!D. inst_seq_ptr D lo ctx func PG ag7 at7 _ _ tg2 tt2` mp_tac >>
+        qpat_assum `!D. inst_seq_ptr F D lo ctx func PG ag7 at7 _ _ tg2 tt2` mp_tac >>
         qpat_assum `addr_s.vs_inst_idx = LENGTH addressed.cs_current_insts` mp_tac >>
         qpat_assum `prepared.cs_current_insts = addressed.cs_current_insts ++ [ti1;ti2]` mp_tac >>
         qpat_assum `Abbrev (ti1 = _)` mp_tac >>
@@ -3812,7 +3812,7 @@ Proof
         `run_inst_seq [ti1;ti2] addr_s = OK tail_raw` by
           (fs[abiEncoderWindowSequenceTheory.window_pure_seq_def,
              abiEncoderWindowSequenceTheory.window_seq_def] >> metis_tac[]) >>
-        `inst_seq_ptr D lo ctx func PG ag7 at7 [ti1;ti2] addr_s tg2 tt2` by metis_tac[] >>
+        `inst_seq_ptr F D lo ctx func PG ag7 at7 [ti1;ti2] addr_s tg2 tt2` by metis_tac[] >>
         mp_tac (Q.SPECL [`[ti1;ti2]`, `addr_s`, `tail_raw`,
           `ag7`, `at7`, `tg2`, `tt2`, `ctx`, `func`, `tbb`]
           (Q.INST [`retaint` |-> `F`] run_inst_seq_gas_origin_ptr_path)) >>
@@ -6048,7 +6048,7 @@ Proof
        codegenRelTheory.source_memory_write_ranges_def,
        codegenRelTheory.fixed_source_write_range_def,
        update_var_def, w2n_n2w, LESS_MOD]) >>
-  `!D. inst_seq_ptr D lo ctx func PG exitG exittn
+  `!D. inst_seq_ptr F D lo ctx func PG exitG exittn
     [ex1;ex2;ex3] exit_s eg3 et3` by
     (gen_tac >>
      qpat_assum `!D j. ptr_inst_ok D lo 0 ctx func exitG exittn ex1 _` mp_tac >>
@@ -6117,7 +6117,7 @@ Proof
      qpat_assum `window_pure_seq exit_st loop_end exit_s scalar_raw` mp_tac >>
      qpat_assum `emitted_insts exit_st loop_end = [ex1;ex2;ex3]` mp_tac >>
      qpat_assum `run_inst_seq_mem_ok [ex1;ex2;ex3] exit_s` mp_tac >>
-     qpat_assum `!D. inst_seq_ptr D lo ctx func PG exitG exittn _ _ eg3 et3` mp_tac >>
+     qpat_assum `!D. inst_seq_ptr F D lo ctx func PG exitG exittn _ _ eg3 et3` mp_tac >>
      qpat_assum `exit_s.vs_inst_idx = LENGTH exit_st.cs_current_insts` mp_tac >>
      qpat_assum `loop_end.cs_current_insts = exit_st.cs_current_insts ++ [ex1;ex2;ex3]` mp_tac >>
      map_every (fn q => qpat_assum q mp_tac)
@@ -6127,7 +6127,7 @@ Proof
      `run_inst_seq [ex1;ex2;ex3] exit_s = OK scalar_raw` by
        (fs[abiEncoderWindowSequenceTheory.window_pure_seq_def,
          abiEncoderWindowSequenceTheory.window_seq_def] >> metis_tac[]) >>
-     `inst_seq_ptr D lo ctx func PG exitG exittn [ex1;ex2;ex3] exit_s eg3 et3` by
+     `inst_seq_ptr F D lo ctx func PG exitG exittn [ex1;ex2;ex3] exit_s eg3 et3` by
        metis_tac[] >>
      mp_tac (Q.SPECL [`[ex1;ex2;ex3]`, `exit_s`, `scalar_raw`,
        `exitG`, `exittn`, `eg3`, `et3`, `ctx`, `func`, `exit_bb`]
@@ -6660,7 +6660,7 @@ Proof
        codegenRelTheory.fixed_source_write_range_def,
        update_var_def, mstore_def, write_memory_with_expansion_def,
        w2n_n2w, LESS_MOD]) >>
-  `!D. inst_seq_ptr D lo ctx func PG eg3 et3
+  `!D. inst_seq_ptr F D lo ctx func PG eg3 et3
     [pf1;pf2;pf3;pf4] scalar_s pfg4 pft4` by
     (gen_tac >>
      map_every (fn q => qpat_assum q mp_tac)
@@ -6741,7 +6741,7 @@ Proof
         `window_seq loop_end en scalar_s finish_raw`,
         `emitted_insts loop_end en = [pf1;pf2;pf3;pf4]`,
         `run_inst_seq_mem_ok [pf1;pf2;pf3;pf4] scalar_s`,
-        `!D. inst_seq_ptr D lo ctx func PG eg3 et3 _ _ pfg4 pft4`,
+        `!D. inst_seq_ptr F D lo ctx func PG eg3 et3 _ _ pfg4 pft4`,
         `scalar_s.vs_inst_idx = LENGTH loop_end.cs_current_insts`,
         `en.cs_current_insts = loop_end.cs_current_insts ++ [pf1;pf2;pf3;pf4]`,
         `Abbrev (pf1 = _)`, `Abbrev (pf2 = _)`,
@@ -6749,7 +6749,7 @@ Proof
      POP_ASSUM_LIST (K ALL_TAC) >> rpt strip_tac >>
      `run_inst_seq [pf1;pf2;pf3;pf4] scalar_s = OK finish_raw` by
        (fs[abiEncoderWindowSequenceTheory.window_seq_def] >> metis_tac[]) >>
-     `inst_seq_ptr D lo ctx func PG eg3 et3 [pf1;pf2;pf3;pf4] scalar_s pfg4 pft4` by
+     `inst_seq_ptr F D lo ctx func PG eg3 et3 [pf1;pf2;pf3;pf4] scalar_s pfg4 pft4` by
        metis_tac[] >>
      mp_tac (Q.SPECL [`[pf1;pf2;pf3;pf4]`, `scalar_s`, `finish_raw`,
        `eg3`, `et3`, `pfg4`, `pft4`, `ctx`, `func`, `parent_bb`]

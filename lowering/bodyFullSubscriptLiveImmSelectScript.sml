@@ -693,8 +693,8 @@ Proof
    ~t.vs_halted` by
     (drule run_inst_seq_preserves_entry_control >>
      (impl_tac >- fs[listTheory.EVERY_MEM]) >> simp[]) >>
-  `inst_seq_ptr D lo ctx func PG G tn (emitted_insts sa sb) s Gf tnf` by
-    (qpat_x_assum `!k. inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _`
+  `inst_seq_ptr F D lo ctx func PG G tn (emitted_insts sa sb) s Gf tnf` by
+    (qpat_x_assum `!k. inst_seq_ptr F _ _ _ _ _ _ _ _ _ _ _`
        (qspec_then `s.vs_inst_idx` mp_tac) >> simp[]) >>
   `gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
       (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts),Gf,tnf)` by

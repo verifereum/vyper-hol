@@ -14,7 +14,7 @@ Theorem emit_op_raw_checked_ptr:
     OK (update_var out w s)) ==>
   !out. op = Var out ==>
     run_inst_seq (emitted_insts sa sb) s = OK (update_var out w s) /\
-    inst_seq_ptr D lo ctx func PG G tn (emitted_insts sa sb) s
+    inst_seq_ptr F D lo ctx func PG G tn (emitted_insts sa sb) s
       (step_prov PG G (mk_inst sa.cs_next_id opc args [out]) (update_var out w s))
       (step_taint (mk_inst sa.cs_next_id opc args [out]) s (update_var out w s) tn)
 Proof

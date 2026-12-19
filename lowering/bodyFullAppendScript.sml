@@ -1758,7 +1758,7 @@ Theorem append_nested_storage_success_path:
     (!x. not_fresh_at sm x ==> lookup_var x u = lookup_var x t) /\
     run_inst_seq (emitted_insts sm sb) t = OK u /\
     run_inst_seq_mem_ok (emitted_insts sm sb) t /\
-    inst_seq_ptr D lo ctx func PG G tn (emitted_insts sm sb) t Gf tf /\
+    inst_seq_ptr F D lo ctx func PG G tn (emitted_insts sm sb) t Gf tf /\
     EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode /\
                i.inst_opcode <> ALLOCA /\ i.inst_opcode <> GAS)
       (emitted_insts sm sb) /\
@@ -1823,7 +1823,7 @@ Resume append_nested_storage_success_path[compose]:
      qexistsl_tac [`t'`, `s3`] >> simp[]) >>
   drule_all emittedSeqComposePtrTheory.emitted_inst_seq_ptr_uniform_compose >>
   strip_tac >>
-  `inst_seq_ptr D 0 ctx func PG G tn (emitted_insts sm sb) t G9 tn9` by
+  `inst_seq_ptr F D 0 ctx func PG G tn (emitted_insts sm sb) t G9 tn9` by
     (first_x_assum (qspec_then `t.vs_inst_idx` mp_tac) >> simp[]) >>
   suspend "lift"
 QED
@@ -1836,7 +1836,7 @@ Resume append_nested_storage_success_path[lift]:
      drule bodyMemAppendFactsTheory.append_storage_word_suffix_footprint_mem >>
      simp[EVERY_MEM] >> strip_tac >> gen_tac >> disch_tac >>
      first_x_assum drule >> strip_tac >> gvs[]) >>
-  `inst_seq_ptr D lo ctx func PG G tn (emitted_insts sm sb) t G9 tn9` by
+  `inst_seq_ptr F D lo ctx func PG G tn (emitted_insts sm sb) t G9 tn9` by
     (irule fragGasCopySeqLiftPropsTheory.inst_seq_ptr_lower_bound_transport >>
      simp[] >> qexists_tac `0` >> simp[] >> metis_tac[]) >>
   `EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode)
@@ -1920,7 +1920,7 @@ Theorem append_nested_storage_abort_path:
     ?r j. u = r with vs_inst_idx := j /\
       run_inst_seq (emitted_insts sm sb) t = Abort Revert_abort r /\
       run_inst_seq_mem_ok (emitted_insts sm sb) t /\
-      (!D. inst_seq_ptr D lo ctx func PG G tn (emitted_insts sm sb) t Gf tf) /\
+      (!D. inst_seq_ptr F D lo ctx func PG G tn (emitted_insts sm sb) t Gf tf) /\
       EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode /\
                  i.inst_opcode <> ALLOCA /\ i.inst_opcode <> GAS)
         (emitted_insts sm sb) /\
@@ -1950,7 +1950,7 @@ Proof
     simp[exprLoweringPropsTheory.run_inst_seq_append_err] >>
   drule_all emittedSeqComposePtrTheory.emitted_inst_seq_ptr_uniform_abort_extend >>
   strip_tac >>
-  `inst_seq_ptr
+  `inst_seq_ptr F
       <|d_stor := K (K {}); d_trans := K (K {}); d_imm := K {}; d_ret := K {}|>
       0 ctx func PG G tn (emitted_insts sm sb) t G' tn'` by
     (first_x_assum (qspec_then `t.vs_inst_idx` mp_tac) >> simp[]) >>
@@ -1965,7 +1965,7 @@ Resume append_nested_storage_abort_path[lift]:
      drule bodyMemAppendFactsTheory.append_storage_word_suffix_footprint_mem >>
      simp[EVERY_MEM] >> strip_tac >> gen_tac >> disch_tac >>
      first_x_assum drule >> strip_tac >> gvs[]) >>
-  `!D. inst_seq_ptr D lo ctx func PG G tn (emitted_insts sm sb) t G' tn'` by
+  `!D. inst_seq_ptr F D lo ctx func PG G tn (emitted_insts sm sb) t G' tn'` by
     (gen_tac >>
      irule fragGasCopySeqLiftPropsTheory.inst_seq_ptr_lower_bound_transport >>
      simp[] >> qexists_tac `0` >> simp[] >>
@@ -1973,7 +1973,7 @@ Resume append_nested_storage_abort_path[lift]:
      simp[ptrDisciplineTheory.allocas_from_def] >> qexists_tac
        `<|d_stor := K (K {}); d_trans := K (K {}); d_imm := K {}; d_ret := K {}|>` >>
      simp[] >> metis_tac[]) >>
-  `inst_seq_ptr D lo ctx func PG G tn (emitted_insts sm sb) t G' tn'` by simp[] >>
+  `inst_seq_ptr F D lo ctx func PG G tn (emitted_insts sm sb) t G' tn'` by simp[] >>
   `EVERY (\i. i.inst_opcode <> GAS /\ i.inst_opcode <> INVOKE /\
       ~is_terminator i.inst_opcode) (emitted_insts sm sb)` by
     (qpat_assum `EVERY (\i. _ /\ _ /\ _ /\ _) (emitted_insts sm sb)` mp_tac >>
@@ -2281,7 +2281,7 @@ Resume append_nested_storage_cont_framed[source_success]:
   drule_all append_nested_storage_success_path >>
   disch_then (qspecl_then [`PG`, `G`, `DF (storage_trace_horizon mid.storage_trace)`]
     strip_assume_tac) >>
-  `!D. inst_seq_ptr D lo ctx func PG G tn (emitted_insts sm sb) t Gf tf` by
+  `!D. inst_seq_ptr F D lo ctx func PG G tn (emitted_insts sm sb) t Gf tf` by
     (gen_tac >> drule_all append_nested_storage_success_path >>
      disch_then (qspecl_then [`PG`, `G`, `D`] strip_assume_tac) >>
      metis_tac[fragGasSeqPtrTheory.inst_seq_ptr_ghost_unique]) >>

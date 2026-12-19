@@ -3522,7 +3522,7 @@ Theorem tuple_immutable_read_segment[local]:
     run_inst_seq (emitted_insts sa sb) s = OK u /\
     sb.cs_current_insts = sa.cs_current_insts ++ emitted_insts sa sb /\
     same_blocks sa sb /\ sa.cs_next_var <= sb.cs_next_var /\
-    (!k. inst_seq_ptr D lo ctx fn PG G tn (emitted_insts sa sb)
+    (!k. inst_seq_ptr F D lo ctx fn PG G tn (emitted_insts sa sb)
       (s with vs_inst_idx := k) Gf tf) /\
     EVERY (\i. MEM i.inst_opcode [ADD; MLOAD; ISTORE]) (emitted_insts sa sb) /\
     copy_old_operand sb v /\ (?value. eval_operand v u = SOME value) /\
@@ -3541,7 +3541,7 @@ Proof
   drule_all exprPtrCodeCopyOffsetTheory.code_copy_source_offset >>
   disch_then (qspecl_then [`fn`,`PG`,`G`,`D`] strip_assume_tac) >>
   rename1 `copy_runtime_frame sa s sm t` >>
-  `inst_seq_ptr D lo ctx fn PG G tn (emitted_insts sa sm) s Gf tnf` by
+  `inst_seq_ptr F D lo ctx fn PG G tn (emitted_insts sa sm) s Gf tnf` by
     (first_x_assum (qspec_then `s.vs_inst_idx` mp_tac) >> simp[]) >>
   `off < capacity` by decide_tac >>
   drule_all (Q.INST [`n` |-> `32`] exprPtrCodeCopyOffsetTheory.code_copy_destination_coverage) >>
@@ -3591,7 +3591,7 @@ Theorem tuple_immutable_copy_one_segment[local]:
     same_blocks sa sb /\ sa.cs_next_var <= sb.cs_next_var /\
     (u with <|vs_vars := s.vs_vars; vs_memory := s.vs_memory;
               vs_immutables := s.vs_immutables|>) = s /\
-    (!k. inst_seq_ptr D lo ctx fn PG G tn (emitted_insts sa sb)
+    (!k. inst_seq_ptr F D lo ctx fn PG G tn (emitted_insts sa sb)
       (s with vs_inst_idx := k) Gf tf) /\
     EVERY (\i. MEM i.inst_opcode [ADD; MLOAD; ISTORE]) (emitted_insts sa sb) /\
     (!x. x IN tf.t_mem <=>
@@ -3678,7 +3678,7 @@ Theorem tuple_immutable_copy_range_segment[local]:
     run_inst_seq (emitted_insts sa sb) s = OK u /\
     sb.cs_current_insts = sa.cs_current_insts ++ emitted_insts sa sb /\
     same_blocks sa sb /\ sa.cs_next_var <= sb.cs_next_var /\
-    (!k. inst_seq_ptr D lo ctx fn PG G tn (emitted_insts sa sb)
+    (!k. inst_seq_ptr F D lo ctx fn PG G tn (emitted_insts sa sb)
       (s with vs_inst_idx := k) Gf tf) /\
     EVERY (\i. MEM i.inst_opcode [ADD; MLOAD; ISTORE]) (emitted_insts sa sb) /\
     (!x. x IN tf.t_mem <=>
@@ -3813,10 +3813,10 @@ Proof
     (fs[FILTER_EQ_NIL, EVERY_MEM] >> rpt strip_tac >>
      qpat_assum `!i. MEM i _ ==> i.inst_opcode = ADD \/ _`
        (drule_then strip_assume_tac) >> fs[is_terminator_def]) >>
-  `inst_seq_ptr D lo ctx fn PG G tn (emitted_insts sa sb) s Gf tf` by
+  `inst_seq_ptr F D lo ctx fn PG G tn (emitted_insts sa sb) s Gf tf` by
     (`s with vs_inst_idx := LENGTH sa.cs_current_insts = s` by
        simp[venom_state_component_equality] >>
-     qpat_assum `!z. inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _`
+     qpat_assum `!z. inst_seq_ptr F _ _ _ _ _ _ _ _ _ _ _`
        (qspec_then `LENGTH sa.cs_current_insts` mp_tac) >>
      simp[] >> metis_tac[venom_state_component_equality]) >>
   `EVERY (\i. i.inst_opcode <> DALLOCA) (emitted_insts sa sb)` by

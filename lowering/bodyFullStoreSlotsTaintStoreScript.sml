@@ -12,7 +12,7 @@ Theorem storage_tainted_singleton[local]:
   ~s.vs_call_ctx.cc_static ==>
   run_inst_seq [mk_inst id (if tr then TSTORE else SSTORE) [addr;op] []] s =
     OK (if tr then tstore slot w s else sstore slot w s) /\
-  inst_seq_ptr D 0 ctx func PG G tn
+  inst_seq_ptr F D 0 ctx func PG G tn
     [mk_inst id (if tr then TSTORE else SSTORE) [addr;op] []] s G
     (if tr then tn with t_trans := key_update tn.t_trans slot (op_taint tn op)
      else tn with t_stor := key_update tn.t_stor slot (op_taint tn op))

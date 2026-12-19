@@ -62,12 +62,12 @@ QED
 Resume literal_buffer_full_vv[posts]:
   qpat_assum `!H. valid_horizon _ _ H _ ==> _ /\ _ /\ _`
     (qspec_then `H` (fn th => mp_tac th >> impl_tac >- simp[] >> strip_tac)) >>
-  qpat_assum `!H. valid_horizon _ _ H _ ==> inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _ /\ _`
+  qpat_assum `!H. valid_horizon _ _ H _ ==> inst_seq_ptr F _ _ _ _ _ _ _ _ _ _ _ /\ _`
     (qspec_then `H` (fn th => mp_tac th >> impl_tac >- simp[] >> strip_tac)) >>
   `!H. valid_horizon cx st0 H es.storage_trace ==>
     stmt_state_rel H ctx func cenv cx es s0 /\
     storage_well_formed_on cx es (FST H) /\
-    inst_seq_ptr (DF H) lo ctx func PG G0 tn0 (emitted_insts sa sb) s0 G' tn'`
+    inst_seq_ptr F (DF H) lo ctx func PG G0 tn0 (emitted_insts sa sb) s0 G' tn'`
     by metis_tac[] >>
   drule_all (SPEC_ALL (SIMP_RULE (srw_ss() ++ ARITH_ss) []
     literal_bytelike_full_endpoint)) >>

@@ -16,7 +16,7 @@ Theorem revert_reason_prefix_checked_path:
     (DROP s.vs_inst_idx bb.bb_instructions) /\
   run_inst_seq (revert_reason_prefix id v ms) s = OK t ==>
   ?Gf tnf.
-    inst_seq_ptr D 0 ctx func PG G tn
+    inst_seq_ptr F D 0 ctx func PG G tn
       (revert_reason_prefix id v ms) s Gf tnf /\
     gas_path_ptr F D 0 ctx func PG G tn s 0 Gf tnf
       (OK (t with vs_inst_idx := s.vs_inst_idx + 4))
@@ -27,7 +27,7 @@ Proof
     (qpat_x_assum `run_inst_seq _ _ = _` mp_tac >>
      simp[revert_reason_prefix_def, Once run_inst_seq_def, AllCaseEqs()] >>
      metis_tac[]) >>
-  `?Gf tnf. inst_seq_ptr D 0 ctx func PG G tn
+  `?Gf tnf. inst_seq_ptr F D 0 ctx func PG G tn
       (revert_reason_prefix id v ms) s Gf tnf` by
     (simp[revert_reason_prefix_def] >>
      irule alloca_store_offset_alloca_checks >>

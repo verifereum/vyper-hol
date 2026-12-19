@@ -104,7 +104,7 @@ Proof
    (qpat_assum `!H. valid_horizon _ _ H _ ==> _`
       (qspec_then `storage_trace_horizon mid.storage_trace` mp_tac) >>
     (impl_tac >- simp[]) >> strip_tac >> fs[ghost_inv_at_def]) >>
- `!D. inst_seq_ptr D lo ctx func PG G tn (emitted_insts sm sh) s
+ `!D. inst_seq_ptr F D lo ctx func PG G tn (emitted_insts sm sh) s
     (DRESTRICT (DRESTRICT G (COMPL {len}) |+ (dst,(base',cap))) (COMPL {out}))
     (tn with t_var := tn.t_var |+ (len,{}) |+ (dst,{}) |+ (out,{}))` by suspend "pointer" >>
  suspend "endpoint"

@@ -49,7 +49,7 @@ Theorem prefix_scalar_bool_success:
     ((!fuel. ptr_safe_run F D lo fuel ctx fn PG H qt
       (t with vs_inst_idx := s.vs_inst_idx+5)) ==>
      !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s) /\
-    (!D'. inst_seq_ptr D' lo ctx fn PG G tn (emitted_insts st st') s H qt)
+    (!D'. inst_seq_ptr F D' lo ctx fn PG G tn (emitted_insts st st') s H qt)
 Proof
   strip_tac >>
   `emitted_insts st st' =
@@ -99,7 +99,7 @@ Theorem prefix_scalar_bool_ghost:
     ((!fuel. ptr_safe_run F D lo fuel ctx fn PG H qt
       (t with vs_inst_idx := LENGTH st'.cs_current_insts)) ==>
      !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s) /\
-    (!D'. inst_seq_ptr D' lo ctx fn PG G tn (emitted_insts st st') s H qt)
+    (!D'. inst_seq_ptr F D' lo ctx fn PG G tn (emitted_insts st st') s H qt)
 Proof
   strip_tac >> drule prefix_scalar_bool_shape >> strip_tac >>
   `?bb. lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\

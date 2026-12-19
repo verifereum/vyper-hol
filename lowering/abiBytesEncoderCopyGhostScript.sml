@@ -24,7 +24,7 @@ Theorem bytes_encoder_copy_ghosts:
   (ctx_has_dalloca ctx ==> allocas_below_fmp a) /\ allocas_from lo a /\
   run_inst_seq (TAKE 3 (DROP 4 (bytestring_encoder_insts id N (Var dst) (Var src)))) a = OK b ==>
   ?H tm.
-    (!D k. inst_seq_ptr D lo ctx func PG G tn
+    (!D k. inst_seq_ptr F D lo ctx func PG G tn
       (TAKE 3 (DROP 4 (bytestring_encoder_insts id N (Var dst) (Var src))))
       (a with vs_inst_idx := k) H tm) /\
     ptr_covers H tm dst b (32+contractABI$ceil32 n) /\

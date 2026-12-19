@@ -108,8 +108,8 @@ Theorem pop_full_ghost_cursor_unique[local]:
   !code s t G tn H tm H' tm' k.
     EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode) code /\
     run_inst_seq code s = OK t /\
-    inst_seq_ptr D1 lo ctx fn PG G tn code s H tm /\
-    inst_seq_ptr D2 lo ctx fn PG G tn code (s with vs_inst_idx := k) H' tm' ==>
+    inst_seq_ptr F D1 lo ctx fn PG G tn code s H tm /\
+    inst_seq_ptr F D2 lo ctx fn PG G tn code (s with vs_inst_idx := k) H' tm' ==>
     H' = H /\ tm' = tm
 Proof
   Induct >> simp[run_inst_seq_def, inst_seq_ptr_def] >>
@@ -176,7 +176,7 @@ Theorem pop_full_memory_load[local]:
   ?u G' tn'.
     u = update_var out (mload (w2n w) s) s /\
     step_inst_base (mk_inst id MLOAD [Var p] [out]) s = OK u /\
-    (!D. inst_seq_ptr D lo ctx fn PG G tn
+    (!D. inst_seq_ptr F D lo ctx fn PG G tn
       [mk_inst id MLOAD [Var p] [out]] s G' tn') /\
     op_taint tn' (Var out) = {} /\ op_prov G' (Var out) = NONE /\
     tn'.t_mem = tn.t_mem /\ tn'.t_stor = tn.t_stor /\
@@ -208,8 +208,8 @@ Theorem pop_full_memory_load_uniform[local]:
   ptr_covers G tn p s 32 /\ lookup_var p s = SOME w /\
   mem_word_taint tn.t_mem (w2n w) = {} /\
   allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
-  inst_seq_ptr D0 lo ctx fn PG G tn [mk_inst id MLOAD [Var p] [out]] s H tm ==>
-  !D k. inst_seq_ptr D lo ctx fn PG G tn
+  inst_seq_ptr F D0 lo ctx fn PG G tn [mk_inst id MLOAD [Var p] [out]] s H tm ==>
+  !D k. inst_seq_ptr F D lo ctx fn PG G tn
     [mk_inst id MLOAD [Var p] [out]] (s with vs_inst_idx := k) H tm
 Proof
   rpt strip_tac >>
@@ -235,7 +235,7 @@ Theorem pop_full_bool_pair[local]:
   run_inst_seq [mk_inst id ISZERO [x] [a];
     mk_inst (id+1) ISZERO [Var a] [b]] s = OK t ==>
   ?G' tn'.
-    (!D. inst_seq_ptr D lo ctx fn PG G tn
+    (!D. inst_seq_ptr F D lo ctx fn PG G tn
       [mk_inst id ISZERO [x] [a]; mk_inst (id+1) ISZERO [Var a] [b]] s G' tn') /\
     op_prov G' (Var b) = NONE /\ op_taint tn' (Var b) = {} /\
     tn'.t_mem = tn.t_mem /\ tn'.t_stor = tn.t_stor /\
@@ -303,7 +303,7 @@ Theorem pop_full_memory_prefix[local]:
     mk_inst (id+1) ISZERO [Var x0] [x1];
     mk_inst (id+2) ISZERO [Var x1] [x2]] s = OK v ==>
   ?G' tn'.
-    (!D. inst_seq_ptr D lo ctx fn PG G tn
+    (!D. inst_seq_ptr F D lo ctx fn PG G tn
       [mk_inst id MLOAD [Var p] [x0];
        mk_inst (id+1) ISZERO [Var x0] [x1];
        mk_inst (id+2) ISZERO [Var x1] [x2]] s G' tn') /\
@@ -370,7 +370,7 @@ Theorem pop_full_scalar_step[local]:
   step_inst_base (mk_inst id opc ops [out]) s = OK u /\
   allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
   ?G' tn'.
-    (!D. inst_seq_ptr D lo ctx fn PG G tn [mk_inst id opc ops [out]] s G' tn') /\
+    (!D. inst_seq_ptr F D lo ctx fn PG G tn [mk_inst id opc ops [out]] s G' tn') /\
     op_prov G' (Var out) = NONE /\ op_taint tn' (Var out) = {} /\
     tn'.t_mem = tn.t_mem /\ tn'.t_stor = tn.t_stor /\
     tn'.t_trans = tn.t_trans /\ tn'.t_imm = tn.t_imm /\
@@ -404,7 +404,7 @@ Theorem pop_full_scalar_sequence[local]:
   (!op. op IN A ==> op_prov G op = NONE /\ op_taint tn op = {}) /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\ allocas_from lo s /\ run_inst_seq code s = OK t ==>
   ?G' tn'.
-    (!D. inst_seq_ptr D lo ctx fn PG G tn code s G' tn') /\
+    (!D. inst_seq_ptr F D lo ctx fn PG G tn code s G' tn') /\
     (!op. op IN B ==> op_prov G' op = NONE /\ op_taint tn' op = {}) /\
     tn'.t_mem = tn.t_mem /\ tn'.t_stor = tn.t_stor /\
     tn'.t_trans = tn.t_trans /\ tn'.t_imm = tn.t_imm /\
@@ -412,7 +412,7 @@ Theorem pop_full_scalar_sequence[local]:
       op_taint tn' (Var x) = op_taint tn (Var x))
 Proof
   strip_tac >>
-  `!D. ?H tm. inst_seq_ptr D 0 ctx fn PG G tn code s H tm /\
+  `!D. ?H tm. inst_seq_ptr F D 0 ctx fn PG G tn code s H tm /\
     (!op. op IN B ==> op_prov H op = NONE /\ op_taint tm op = {}) /\
     tm.t_mem = tn.t_mem /\ tm.t_stor = tn.t_stor /\
     tm.t_trans = tn.t_trans /\ tm.t_imm = tn.t_imm /\
@@ -440,7 +440,7 @@ Theorem pop_full_memory_scalar_chunk[local]:
       mk_inst (id+1) ISZERO [Var x1] [x2];
       mk_inst (id+2) ASSERT [Var x2] [];
       mk_inst (id+3) SUB [Var x0; Lit 1w] [x3]] s = OK u /\
-    (!D. inst_seq_ptr D lo ctx fn PG G tn
+    (!D. inst_seq_ptr F D lo ctx fn PG G tn
       [mk_inst id ISZERO [Var x0] [x1];
        mk_inst (id+1) ISZERO [Var x1] [x2];
        mk_inst (id+2) ASSERT [Var x2] [];
@@ -484,12 +484,12 @@ Theorem pop_full_memory_scalar_chunk_uniform[local]:
   lookup_var x0 s = SOME n /\ n <> 0w /\
   op_prov G (Var x0) = NONE /\ op_taint tn (Var x0) = {} /\
   allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
-  inst_seq_ptr D0 lo ctx fn PG G tn
+  inst_seq_ptr F D0 lo ctx fn PG G tn
     [mk_inst id ISZERO [Var x0] [x1];
      mk_inst (id+1) ISZERO [Var x1] [x2];
      mk_inst (id+2) ASSERT [Var x2] [];
      mk_inst (id+3) SUB [Var x0; Lit 1w] [x3]] s H tm ==>
-  !D k. inst_seq_ptr D lo ctx fn PG G tn
+  !D k. inst_seq_ptr F D lo ctx fn PG G tn
     [mk_inst id ISZERO [Var x0] [x1];
      mk_inst (id+1) ISZERO [Var x1] [x2];
      mk_inst (id+2) ASSERT [Var x2] [];
@@ -520,7 +520,7 @@ Theorem pop_full_add_step[local]:
   ?u G' tn'.
     u = update_var out (a+b) s /\
     step_inst_base (mk_inst id ADD [left;right] [out]) s = OK u /\
-    (!D. inst_seq_ptr D lo ctx fn PG G tn
+    (!D. inst_seq_ptr F D lo ctx fn PG G tn
       [mk_inst id ADD [left;right] [out]] s G' tn') /\
     op_prov G' (Var out) = first_prov G [left;right] /\
     op_taint tn' (Var out) = {} /\
@@ -553,8 +553,8 @@ Theorem pop_full_add_step_uniform[local]:
   op_taint tn left = {} /\ op_taint tn right = {} /\
   eval_operand left s = SOME a /\ eval_operand right s = SOME b /\
   allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
-  inst_seq_ptr D0 lo ctx fn PG G tn [mk_inst id ADD [left;right] [out]] s H tm ==>
-  !D k. inst_seq_ptr D lo ctx fn PG G tn
+  inst_seq_ptr F D0 lo ctx fn PG G tn [mk_inst id ADD [left;right] [out]] s H tm ==>
+  !D k. inst_seq_ptr F D lo ctx fn PG G tn
     [mk_inst id ADD [left;right] [out]] (s with vs_inst_idx := k) H tm
 Proof
   rpt strip_tac >>
@@ -579,8 +579,8 @@ Theorem pop_full_scalar_step_uniform[local]:
   EVERY (\op. op_taint tn op = {} /\ op_prov G op = NONE) ops /\
   step_inst_base (mk_inst id opc ops [out]) s = OK u /\
   allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
-  inst_seq_ptr D0 lo ctx fn PG G tn [mk_inst id opc ops [out]] s H tm ==>
-  !D k. inst_seq_ptr D lo ctx fn PG G tn
+  inst_seq_ptr F D0 lo ctx fn PG G tn [mk_inst id opc ops [out]] s H tm ==>
+  !D k. inst_seq_ptr F D lo ctx fn PG G tn
     [mk_inst id opc ops [out]] (s with vs_inst_idx := k) H tm
 Proof
   rpt strip_tac >>
@@ -658,7 +658,7 @@ Theorem pop_full_memory_store[local]:
   allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
   step_inst_base (mk_inst id MSTORE [Var p; value] []) s =
     OK (mstore (w2n a) w s) /\
-  (!D. inst_seq_ptr D lo ctx fn PG G tn
+  (!D. inst_seq_ptr F D lo ctx fn PG G tn
     [mk_inst id MSTORE [Var p; value] []] s G tn)
 Proof
   strip_tac >>
@@ -678,7 +678,7 @@ Theorem pop_full_memory_store_uniform[local]:
   eval_operand value s = SOME w /\ op_taint tn value = {} /\
   mem_word_taint tn.t_mem (w2n a) = {} /\
   allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
-  !D k. inst_seq_ptr D lo ctx fn PG G tn
+  !D k. inst_seq_ptr F D lo ctx fn PG G tn
     [mk_inst id MSTORE [Var p; value] []] (s with vs_inst_idx := k) G tn
 Proof
   rpt strip_tac >>
@@ -700,7 +700,7 @@ Theorem pop_full_memory_address_tail[local]:
     run_inst_seq [mk_inst j ADD [Var p;Lit 32w] [x4];
       mk_inst (j+1) MUL [Var x3;Lit (n2w esz)] [x5];
       mk_inst (j+2) ADD [Var x4;Var x5] [x6]] s = OK u /\
-    (!D k. inst_seq_ptr D lo ctx fn PG G tn
+    (!D k. inst_seq_ptr F D lo ctx fn PG G tn
       [mk_inst j ADD [Var p;Lit 32w] [x4];
        mk_inst (j+1) MUL [Var x3;Lit (n2w esz)] [x5];
        mk_inst (j+2) ADD [Var x4;Var x5] [x6]]
@@ -751,15 +751,15 @@ Proof
   (impl_tac >- simp[]) >> strip_tac >>
   rename1 `op_prov H (Var x6) = first_prov G'' [Var x4;Var x5]` >>
   rename1 `op_taint tm (Var x6) = {}` >>
-  `!D k. inst_seq_ptr D lo ctx fn PG G tn
+  `!D k. inst_seq_ptr F D lo ctx fn PG G tn
     [mk_inst j ADD [Var p;Lit 32w] [x4]] (s with vs_inst_idx := k) G' tn'` by
     (rpt gen_tac >> irule pop_full_add_step_uniform >>
      simp[eval_operand_def, op_taint_def]) >>
-  `!D k. inst_seq_ptr D lo ctx fn PG G' tn'
+  `!D k. inst_seq_ptr F D lo ctx fn PG G' tn'
     [mk_inst (j+1) MUL [Var x3;Lit (n2w esz)] [x5]]
     (s1 with vs_inst_idx := k) G'' tn''` by
     (metis_tac[pop_full_scalar_step_uniform]) >>
-  `!D k. inst_seq_ptr D lo ctx fn PG G'' tn''
+  `!D k. inst_seq_ptr F D lo ctx fn PG G'' tn''
     [mk_inst (j+2) ADD [Var x4;Var x5] [x6]]
     (s2 with vs_inst_idx := k) H tm` by
     (metis_tac[pop_full_add_step_uniform]) >>
@@ -801,7 +801,7 @@ Theorem pop_full_memory_checked_run[local]:
   allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
   ?u G' tn'.
     run_inst_seq (memory_pop_insts (Var p) id esz x0 x1 x2 x3 x4 x5 x6) s = OK u /\
-    (!D. inst_seq_ptr D lo ctx fn PG G tn
+    (!D. inst_seq_ptr F D lo ctx fn PG G tn
       (memory_pop_insts (Var p) id esz x0 x1 x2 x3 x4 x5 x6) s G' tn') /\
     op_prov G' (Var x6) = op_prov G (Var p) /\ op_taint tn' (Var x6) = {} /\
     tn'.t_mem = tn.t_mem /\ tn'.t_stor = tn.t_stor /\
@@ -861,17 +861,17 @@ Proof
   disch_then (qspecl_then [`id+6`, `fn`, `esz`, `PG`] strip_assume_tac) >>
   rename1 `op_prov H (Var x6) = op_prov G'' (Var p)` >>
   rename1 `op_taint tm (Var x6) = {}` >>
-  `!D k. inst_seq_ptr D lo ctx fn PG G tn
+  `!D k. inst_seq_ptr F D lo ctx fn PG G tn
     [mk_inst id MLOAD [Var p] [x0]] (s with vs_inst_idx := k) G' tn'` by
     metis_tac[pop_full_memory_load_uniform] >>
-  `!D k. inst_seq_ptr D lo ctx fn PG G' tn'
+  `!D k. inst_seq_ptr F D lo ctx fn PG G' tn'
     [mk_inst (id+1) ISZERO [Var x0] [x1];
      mk_inst (id+1+1) ISZERO [Var x1] [x2];
      mk_inst (id+1+2) ASSERT [Var x2] [];
      mk_inst (id+1+3) SUB [Var x0;Lit 1w] [x3]]
     (s1 with vs_inst_idx := k) G'' tn''` by
     metis_tac[pop_full_memory_scalar_chunk_uniform] >>
-  `!D k. inst_seq_ptr D lo ctx fn PG G'' tn''
+  `!D k. inst_seq_ptr F D lo ctx fn PG G'' tn''
     [mk_inst (id+5) MSTORE [Var p;Var x3] []]
     (u with vs_inst_idx := k) G'' tn''` by
     metis_tac[pop_full_memory_store_uniform] >>
@@ -888,11 +888,11 @@ Proof
    EVERY (\i. ~is_terminator i.inst_opcode) chunk /\
    EVERY (\i. ~is_terminator i.inst_opcode) store` by
     simp[Abbr `load`, Abbr `chunk`, Abbr `store`, mk_inst_def, is_terminator_def] >>
-  `!D k. inst_seq_ptr D lo ctx fn PG G'' tn'' (store ++ tail)
+  `!D k. inst_seq_ptr F D lo ctx fn PG G'' tn'' (store ++ tail)
     (u with vs_inst_idx := k) H tm` by metis_tac[inst_seq_ptr_uniform_append] >>
-  `!D k. inst_seq_ptr D lo ctx fn PG G' tn' (chunk ++ (store ++ tail))
+  `!D k. inst_seq_ptr F D lo ctx fn PG G' tn' (chunk ++ (store ++ tail))
     (s1 with vs_inst_idx := k) H tm` by metis_tac[inst_seq_ptr_uniform_append] >>
-  `!D k. inst_seq_ptr D lo ctx fn PG G tn
+  `!D k. inst_seq_ptr F D lo ctx fn PG G tn
     (load ++ (chunk ++ (store ++ tail))) (s with vs_inst_idx := k) H tm` by
     metis_tac[inst_seq_ptr_uniform_append] >>
   qexistsl_tac [`u'`, `H`, `tm`] >>
@@ -955,7 +955,7 @@ Proof
         qpat_x_assum `_ = _ ++ i::_` (mp_tac o Q.AP_TERM `MEM i`) >>
         simp[] >> disch_then (REPEAT_TCL DISJ_CASES_THEN SUBST1_TAC) >>
         simp[dalloca_no_wrap_def,mk_inst_def]) >>
-     qpat_assum `!D. inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _`
+     qpat_assum `!D. inst_seq_ptr F _ _ _ _ _ _ _ _ _ _ _`
        (qspec_then `D` assume_tac) >>
      drule_all run_inst_seq_gas_origin_ptr_path >>
      simp[mk_inst_def]) >>
@@ -995,7 +995,7 @@ Theorem pop_full_storage_load[local]:
   ?u G' tn'.
     u = update_var out (if tr then tload slot s else sload slot s) s /\
     step_inst_base (mk_inst id (if tr then TLOAD else SLOAD) [hdr] [out]) s = OK u /\
-    (!D k. inst_seq_ptr D lo ctx fn PG G tn
+    (!D k. inst_seq_ptr F D lo ctx fn PG G tn
       [mk_inst id (if tr then TLOAD else SLOAD) [hdr] [out]]
       (s with vs_inst_idx := k) G' tn') /\
     op_prov G' (Var out) = NONE /\ op_taint tn' (Var out) = {} /\
@@ -1038,7 +1038,7 @@ Theorem pop_full_storage_store[local]:
   eval_operand hdr s = SOME slot /\ lookup_var x s = SOME w /\
   op_taint tn hdr = {} /\ op_taint tn (Var x) = {} /\
   allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\ ~s.vs_call_ctx.cc_static ==>
-  !D k. inst_seq_ptr D lo ctx fn PG G tn
+  !D k. inst_seq_ptr F D lo ctx fn PG G tn
     [mk_inst id (if tr then TSTORE else SSTORE) [hdr;Var x] []]
     (s with vs_inst_idx := k) G
     (if tr then tn with t_trans := key_update tn.t_trans slot {}
@@ -1080,7 +1080,7 @@ Theorem pop_full_storage_address_tail[local]:
     run_inst_seq [mk_inst id ADD [hdr;Lit 1w] [x4];
       mk_inst (id+1) MUL [Var x3;Lit (n2w esz)] [x5];
       mk_inst (id+2) ADD [Var x4;Var x5] [x6]] s = OK u /\
-    (!D k. inst_seq_ptr D lo ctx fn PG G tn
+    (!D k. inst_seq_ptr F D lo ctx fn PG G tn
       [mk_inst id ADD [hdr;Lit 1w] [x4];
        mk_inst (id+1) MUL [Var x3;Lit (n2w esz)] [x5];
        mk_inst (id+2) ADD [Var x4;Var x5] [x6]]
@@ -1109,7 +1109,7 @@ Proof
     simp[Abbr `code`,mk_inst_def] >>
   drule_all pop_full_scalar_sequence >>
   disch_then (qspecl_then [`fn`,`PG`] strip_assume_tac) >>
-  `!D k. inst_seq_ptr D lo ctx fn PG G tn code
+  `!D k. inst_seq_ptr F D lo ctx fn PG G tn code
       (s with vs_inst_idx := k) G' tn'` by
     (rpt gen_tac >>
      `run_inst_seq code (s with vs_inst_idx := k) =
@@ -1146,7 +1146,7 @@ Theorem pop_full_storage_checked_run[local]:
   allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\ ~s.vs_call_ctx.cc_static ==>
   ?u G' tn'.
     run_inst_seq (nested_pop_suffix hdr tr id esz x0 x1 x2 x3 x4 x5 x6) s = OK u /\
-    (!D. inst_seq_ptr D lo ctx fn PG G tn
+    (!D. inst_seq_ptr F D lo ctx fn PG G tn
       (nested_pop_suffix hdr tr id esz x0 x1 x2 x3 x4 x5 x6) s G' tn') /\
     op_prov G' (Var x6) = NONE /\ op_taint tn' (Var x6) = {} /\
     tn'.t_mem = tn.t_mem /\
@@ -1199,7 +1199,7 @@ Proof
     else tn2 with t_stor := key_update tn2.t_stor slot {}` >>
   `step_inst_base (mk_inst (id+5) (if tr then TSTORE else SSTORE) [hdr;Var x3] [])
     s2 = OK s3` by simp[nested_pop_step_store,Abbr `s3`] >>
-  `!D k. inst_seq_ptr D lo ctx fn PG G2 tn2
+  `!D k. inst_seq_ptr F D lo ctx fn PG G2 tn2
     [mk_inst (id+5) (if tr then TSTORE else SSTORE) [hdr;Var x3] []]
     (s2 with vs_inst_idx := k) G2 tm` by
     (qunabbrev_tac `tm` >> irule pop_full_storage_store >> simp[]) >>
@@ -1220,7 +1220,7 @@ Proof
     (SPEC_ALL pop_full_storage_address_tail)) >>
   (impl_tac >- (simp[] >> fs[] >> metis_tac[])) >>
   disch_then (qx_choosel_then [`u`,`G3`,`tn3`] strip_assume_tac) >>
-  `!D k. inst_seq_ptr D lo ctx fn PG G1 tn1
+  `!D k. inst_seq_ptr F D lo ctx fn PG G1 tn1
     [mk_inst (id+1) ISZERO [Var x0] [x1];
      mk_inst (id+1+1) ISZERO [Var x1] [x2];
      mk_inst (id+1+2) ASSERT [Var x2] [];
@@ -1246,11 +1246,11 @@ Proof
      load ++ (chunk ++ (store ++ tail))` by
     simp[nested_pop_suffix_def,Abbr `load`,Abbr `chunk`,Abbr `store`,Abbr `tail`,
       arithmeticTheory.ADD_ASSOC] >>
-  `!D k. inst_seq_ptr D lo ctx fn PG G2 tn2 (store ++ tail)
+  `!D k. inst_seq_ptr F D lo ctx fn PG G2 tn2 (store ++ tail)
      (s2 with vs_inst_idx := k) G3 tn3` by metis_tac[inst_seq_ptr_uniform_append] >>
-  `!D k. inst_seq_ptr D lo ctx fn PG G1 tn1 (chunk ++ (store ++ tail))
+  `!D k. inst_seq_ptr F D lo ctx fn PG G1 tn1 (chunk ++ (store ++ tail))
      (s1 with vs_inst_idx := k) G3 tn3` by metis_tac[inst_seq_ptr_uniform_append] >>
-  `!D k. inst_seq_ptr D lo ctx fn PG G tn (load ++ (chunk ++ (store ++ tail)))
+  `!D k. inst_seq_ptr F D lo ctx fn PG G tn (load ++ (chunk ++ (store ++ tail)))
      (s with vs_inst_idx := k) G3 tn3` by metis_tac[inst_seq_ptr_uniform_append] >>
   qexistsl_tac [`u`,`G3`,`tn3`] >>
   conj_tac >- metis_tac[run_inst_seq_append] >>
@@ -1261,7 +1261,7 @@ Proof
       simp[venom_state_component_equality] >>
     qpat_assum `(s with vs_inst_idx := s.vs_inst_idx) = s`
       (fn cursor_eq =>
-        qpat_assum `!D k. inst_seq_ptr D lo ctx fn PG G tn
+        qpat_assum `!D k. inst_seq_ptr F D lo ctx fn PG G tn
           (load ++ (chunk ++ (store ++ tail))) _ G3 tn3`
           (qspecl_then [`D`,`s.vs_inst_idx`]
             (ACCEPT_TAC o REWRITE_RULE [cursor_eq])))) >>
@@ -1325,7 +1325,7 @@ Proof
     (simp[Abbr `prefix`,Once run_inst_seq_def] >>
      qpat_assum `u = update_var x0 0w s` (fn th => PURE_REWRITE_TAC [GSYM th]) >>
      first_assum ACCEPT_TAC) >>
-  `!D. inst_seq_ptr D lo ctx func PG G tn prefix s G2 tn2` by
+  `!D. inst_seq_ptr F D lo ctx func PG G tn prefix s G2 tn2` by
     (gen_tac >>
      `prefix = [mk_inst id (if tr then TLOAD else SLOAD) [hdr] [x0]] ++
        [mk_inst (id+1) ISZERO [Var x0] [x1];
@@ -1336,10 +1336,10 @@ Proof
      simp[run_inst_seq_def] >>
      qpat_assum `u = update_var x0 0w s` (fn th => PURE_REWRITE_TAC [GSYM th]) >>
      conj_tac
-     >- (qpat_assum `!D k. inst_seq_ptr D lo ctx func PG G tn _ _ G1 tn1`
+     >- (qpat_assum `!D k. inst_seq_ptr F D lo ctx func PG G tn _ _ G1 tn1`
            (qspecl_then [`D`,`s.vs_inst_idx`]
              (ACCEPT_TAC o SIMP_RULE (srw_ss()) []))) >>
-     qpat_assum `!D. inst_seq_ptr D lo ctx func PG G1 tn1 _ _ G2 tn2`
+     qpat_assum `!D. inst_seq_ptr F D lo ctx func PG G1 tn1 _ _ G2 tn2`
        (qspec_then `D` (ACCEPT_TAC o REWRITE_RULE [arithmeticTheory.ADD1]))) >>
   qexistsl_tac [`revert_state (set_returndata []
     (v with vs_inst_idx := s.vs_inst_idx+3))`,`G2`,`tn2`] >>
@@ -1361,7 +1361,7 @@ Proof
         Cases_on `tr` >> simp[Abbr `prefix`] >>
         disch_then (REPEAT_TCL DISJ_CASES_THEN SUBST1_TAC) >>
         simp[dalloca_no_wrap_def,mk_inst_def]) >>
-     qpat_assum `!D. inst_seq_ptr _ _ _ _ _ _ _ prefix _ _ _`
+     qpat_assum `!D. inst_seq_ptr F _ _ _ _ _ _ _ prefix _ _ _`
        (qspec_then `D` assume_tac) >>
      drule_all run_inst_seq_gas_origin_ptr_path >>
      Cases_on `tr` >> simp[Abbr `prefix`,mk_inst_def]) >>
@@ -2614,7 +2614,7 @@ Resume pop_vv_full_of_target[memory_suffix]:
         simp[memory_pop_insts_def] >>
         disch_then (REPEAT_TCL DISJ_CASES_THEN SUBST1_TAC) >>
         simp[dalloca_no_wrap_def,mk_inst_def]) >>
-     qpat_assum `!D. inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _`
+     qpat_assum `!D. inst_seq_ptr F _ _ _ _ _ _ _ _ _ _ _`
        (qspec_then `D` assume_tac) >>
      drule_all run_inst_seq_gas_origin_ptr_path >>
      simp[memory_pop_insts_def, mk_inst_def]) >>
@@ -3127,7 +3127,7 @@ Proof
   (impl_tac >- (simp[Abbr `lenw`] >> fs[])) >>
 
   disch_then (qx_choosel_then [`s2`,`G2`,`tn2`] strip_assume_tac) >>
-  `!D k. inst_seq_ptr D lo ctx func PG G1 tn1
+  `!D k. inst_seq_ptr F D lo ctx func PG G1 tn1
     [mk_inst (id+1) ISZERO [Var x0] [x1];
      mk_inst (id+1+1) ISZERO [Var x1] [x2];
      mk_inst (id+1+2) ASSERT [Var x2] [];
@@ -3151,7 +3151,7 @@ Resume pop_full_storage_static_path[prefix]:
     (Cases_on `tr` >> simp[Abbr `load`,Abbr `chunk`,mk_inst_def,is_terminator_def]) >>
   `run_inst_seq prefix s = OK s2` by
     metis_tac[run_inst_seq_append] >>
-  `!D k. inst_seq_ptr D lo ctx func PG G tn prefix
+  `!D k. inst_seq_ptr F D lo ctx func PG G tn prefix
     (s with vs_inst_idx := k) G2 tn2` by
     (simp[Abbr `prefix`] >> metis_tac[inst_seq_ptr_uniform_append]) >>
   `prefix = TAKE 5 (nested_pop_suffix hdr tr id esz x0 x1 x2 x3 x4 x5 x6)` by
@@ -3166,11 +3166,11 @@ Resume pop_full_storage_static_path[prefix]:
         rpt conj_tac >> irule below_frontier_no_ranges >> simp[mk_inst_def]) >>
      `EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode) prefix` by
        (Cases_on `tr` >> simp[Abbr `prefix`,Abbr `load`,Abbr `chunk`,mk_inst_def,is_terminator_def]) >>
-     `inst_seq_ptr D lo ctx func PG G tn prefix s G2 tn2` by
+     `inst_seq_ptr F D lo ctx func PG G tn prefix s G2 tn2` by
        (`(s with vs_inst_idx := s.vs_inst_idx) = s` by
           simp[venom_state_component_equality] >>
         qpat_assum `(s with vs_inst_idx := s.vs_inst_idx) = s`
-          (fn eq => qpat_assum `!D k. inst_seq_ptr _ _ _ _ _ G tn prefix _ _ _`
+          (fn eq => qpat_assum `!D k. inst_seq_ptr F _ _ _ _ _ G tn prefix _ _ _`
             (qspecl_then [`D`,`s.vs_inst_idx`]
               (ACCEPT_TAC o REWRITE_RULE [eq])))) >>
      `isPREFIX prefix (DROP s.vs_inst_idx bb.bb_instructions)` by metis_tac[] >>
@@ -3565,7 +3565,7 @@ Resume pop_vv_full_of_target[storage_positive]:
         Cases_on `tr` >> simp[nested_pop_suffix_def] >>
         disch_then (REPEAT_TCL DISJ_CASES_THEN SUBST1_TAC) >>
         simp[dalloca_no_wrap_def,mk_inst_def]) >>
-     qpat_assum `!D. inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _`
+     qpat_assum `!D. inst_seq_ptr F _ _ _ _ _ _ _ _ _ _ _`
        (qspec_then `D` assume_tac) >>
      drule_all run_inst_seq_gas_origin_ptr_path >>
      Cases_on `tr` >> simp[nested_pop_suffix_def,mk_inst_def]) >>

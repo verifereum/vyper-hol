@@ -114,7 +114,7 @@ Proof
        ptrDisciplineTheory.op_taint_def, finite_mapTheory.FLOOKUP_UPDATE,
        finite_mapTheory.FLOOKUP_DRESTRICT]) >>
   qmatch_asmsub_abbrev_tac `fn_has_code sa sc func` >>
-  `!D. inst_seq_ptr D lo ctx func PG G tn (emitted_insts sa sc) s Gf tf` by
+  `!D. inst_seq_ptr F D lo ctx func PG G tn (emitted_insts sa sc) s Gf tf` by
     suspend "checks" >>
   qabbrev_tac `code = emitted_insts sa sc` >>
   `code =
@@ -184,7 +184,7 @@ Resume raw_call_bytes_success_full_path[checks]:
     ptrDisciplineTheory.set_var_taint_def, ptrDisciplineTheory.out_taint_def,
     ptrDisciplineTheory.adopt_reset_def, ptrDisciplineTheory.store_taint_def,
     ptrDisciplineTheory.imm_taint_def, mk_inst_def, update_var_def] >>
-  qmatch_goalsub_abbrev_tac `inst_seq_ptr D lo ctx func PG G0 tn0 _ s0 Gf tf` >>
+  qmatch_goalsub_abbrev_tac `inst_seq_ptr F D lo ctx func PG G0 tn0 _ s0 Gf tf` >>
   qabbrev_tac `C =
     [mk_inst (sa.cs_next_id+1) LT [Var a0;Lit (n2w n)] [a1];
      mk_inst (sa.cs_next_id+2) XOR [Var a0;Lit (n2w n)] [a2];
@@ -197,7 +197,7 @@ Resume raw_call_bytes_success_full_path[checks]:
     (qpat_assum `ctx_has_dalloca ctx ==> allocas_below_fmp s` mp_tac >>
      simp[NoAsms, Abbr `s0`, update_var_def, ptrDisciplineTheory.allocas_below_fmp_def] >>
      tautLib.TAUT_TAC) >>
-  `?H tm. inst_seq_ptr D lo ctx func PG G0 tn0 C s0 H tm` by
+  `?H tm. inst_seq_ptr F D lo ctx func PG G0 tn0 C s0 H tm` by
     (irule scalar_code_inst_seq_ptr_lo >>
      simp[Abbr `s0`, ptrDisciplineTheory.allocas_from_def] >>
      conj_tac >- (fs[ptrDisciplineTheory.allocas_from_def] >> metis_tac[]) >>
@@ -208,7 +208,7 @@ Resume raw_call_bytes_success_full_path[checks]:
        ptrDisciplineTheory.allocas_from_def]) >>
   pop_assum strip_assume_tac >>
   `H = Gf /\ tm = tp` by (
-    qpat_x_assum `inst_seq_ptr _ _ _ _ _ _ _ C _ _ _` mp_tac >>
+    qpat_x_assum `inst_seq_ptr F _ _ _ _ _ _ _ C _ _ _` mp_tac >>
     simp[Abbr `C`, Abbr `s0`, inst_seq_ptr_def,
       venomExecSemanticsTheory.step_inst_base_opcode_eqs,
       mk_inst_def, venomExecSemanticsTheory.exec_pure2_def, eval_operand_def,
@@ -404,7 +404,7 @@ Resume raw_call_bytes_success_full_path[middlejoin]:
       lookup_var_def, finite_mapTheory.FLOOKUP_UPDATE, update_var_def]) >>
   `EVERY (\i. ~is_terminator i.inst_opcode) C` by
     simp[Abbr `C`, mk_inst_def, is_terminator_def] >>
-  `inst_seq_ptr D lo ctx func PG G0 tn0
+  `inst_seq_ptr F D lo ctx func PG G0 tn0
     (C ++ [mk_inst (sa.cs_next_id+5) MSTORE [Var p;Var a4] []]) s0 Gf tf`
     suffices_by simp[Abbr `C`, mk_inst_def] >>
   irule instSeqComposePtrTheory.inst_seq_ptr_append >>

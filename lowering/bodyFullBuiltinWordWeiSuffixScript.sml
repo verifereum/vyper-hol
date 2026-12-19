@@ -38,7 +38,7 @@ Theorem as_wei_value_prefix_ghosts:
   op_prov G v = NONE /\ op_taint tn v = {} /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
   allocas_from lo s /\ lo <= s.vs_alloca_next ==>
   ?G' tn'.
-    (!D. inst_seq_ptr D lo ctx fn PG G tn xs s G' tn') /\
+    (!D. inst_seq_ptr F D lo ctx fn PG G tn xs s G' tn') /\
     (!t. run_inst_seq xs s = OK t ==>
       (!x. x IN {z | v = Var z} UNION
         set (FLAT (MAP (\i. i.inst_outputs) xs)) ==>
@@ -60,7 +60,7 @@ Proof
     (rpt strip_tac >> first_x_assum irule >> simp[] >>
      qexistsl_tac [`i`, `post ++ ys`] >> simp[]) >>
   `?G' tn'.
-    inst_seq_ptr
+    inst_seq_ptr F
       (<|d_stor := K (K {}); d_trans := K (K {});
          d_imm := K {}; d_ret := K {}|>) 0 ctx fn PG G tn
       xs s G' tn' /\
@@ -128,7 +128,7 @@ Theorem as_wei_value_canonical_ghosts:
   op_prov G v = NONE /\ op_taint tn v = {} /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
   allocas_from lo s /\ lo <= s.vs_alloca_next ==>
   ?G' tn'.
-    (!D. inst_seq_ptr D lo ctx fn PG G tn (emitted_insts sa sb) s G' tn') /\
+    (!D. inst_seq_ptr F D lo ctx fn PG G tn (emitted_insts sa sb) s G' tn') /\
     (!t. run_inst_seq (emitted_insts sa sb) s = OK t ==>
       op_prov G' op = NONE /\ op_taint tn' op = {} /\
       tn'.t_mem = tn.t_mem /\ tn'.t_stor = tn.t_stor /\

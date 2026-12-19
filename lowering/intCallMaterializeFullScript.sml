@@ -48,7 +48,7 @@ Theorem materialize_stack_seq_ptr:
     lo <= s.vs_alloca_next /\
     (ctx_has_dalloca ctx ==> allocas_below_fmp s /\
       s.vs_alloca_next + pending_alloca_size func s <= w2n s.vs_initial_fmp) ==>
-    !D. inst_seq_ptr D lo ctx func PG G tn
+    !D. inst_seq_ptr F D lo ctx func PG G tn
       [mk_inst id ALLOCA [Lit (n2w region_size)] [dst];
        mk_inst (id+1) MSTORE [Var dst; Var src] []] s
       (step_prov PG
@@ -127,7 +127,7 @@ Theorem materialize_stack_seq_ptr_cursors:
     lo <= s.vs_alloca_next /\
     (ctx_has_dalloca ctx ==> allocas_below_fmp s /\
       s.vs_alloca_next + pending_alloca_size func s <= w2n s.vs_initial_fmp) ==>
-    !D k. inst_seq_ptr D lo ctx func PG G tn
+    !D k. inst_seq_ptr F D lo ctx func PG G tn
       [mk_inst id ALLOCA [Lit (n2w region_size)] [dst];
        mk_inst (id+1) MSTORE [Var dst; Var src] []]
       (s with vs_inst_idx := k)
@@ -502,7 +502,7 @@ Proof
       run_inst_seq code s = OK us /\ run_inst_seq_mem_ok code s /\
       EVERY (\i. i.inst_opcode <> INVOKE /\ i.inst_opcode <> GAS /\
                  ~is_terminator i.inst_opcode /\ i.inst_opcode <> DALLOCA) code /\
-      (!D k. inst_seq_ptr D lo ctx func PG G tn code
+      (!D k. inst_seq_ptr F D lo ctx func PG G tn code
         (s with vs_inst_idx := k) J qt) /\
       (ctx_has_dalloca ctx ==> allocas_below_fmp us /\
         us.vs_alloca_next + pending_alloca_size func us <= w2n us.vs_initial_fmp) /\
@@ -542,8 +542,8 @@ Proof
   qexistsl_tac [`J`, `qt`] >> conj_tac
   >- (first_assum ACCEPT_TAC) >> conj_tac
   >- (first_assum ACCEPT_TAC) >> gen_tac >>
-  `inst_seq_ptr D lo ctx func PG G tn code s J qt` by
-    (qpat_x_assum `!D k. inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _`
+  `inst_seq_ptr F D lo ctx func PG G tn code s J qt` by
+    (qpat_x_assum `!D k. inst_seq_ptr F _ _ _ _ _ _ _ _ _ _ _`
        (qspecl_then [`D`, `s.vs_inst_idx`] mp_tac) >> simp[]) >>
   mp_tac (Q.SPECL [`code`, `st`, `st'`, `s`, `t`, `G`, `tn`, `J`, `qt`]
     bodyFullUnwrapRunTheory.emitted_origin_ptr_path) >> simp[] >>
@@ -707,7 +707,7 @@ Resume materialize_params_full[stack_finish]:
 QED
 
 Resume materialize_params_full[stack_pointer]:
-  `!D k. inst_seq_ptr D lo ctx func PG J qt
+  `!D k. inst_seq_ptr F D lo ctx func PG J qt
     [mk_inst cs.cs_next_id ALLOCA [Lit (n2w sz)] [dst];
      mk_inst (cs.cs_next_id+1) MSTORE [Var dst;Var p] []]
     (us with vs_inst_idx := k) J2 qt2` by

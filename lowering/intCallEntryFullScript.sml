@@ -57,7 +57,7 @@ Theorem internal_capture_seq_ptr:
                 inst.inst_outputs = [out]) code /\
     allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
     run_inst_seq code s = OK t ==>
-    ?G' tn'. !D. inst_seq_ptr D lo ctx func PG G tn code s G' tn'
+    ?G' tn'. !D. inst_seq_ptr F D lo ctx func PG G tn code s G' tn'
 Proof
   Induct >- simp[inst_seq_ptr_def] >>
   rpt gen_tac >> strip_tac >>
@@ -96,7 +96,7 @@ Theorem internal_capture_seq_ghost_frame:
       MEM inst.inst_opcode [PARAM; RETPC_PARAM; ASSIGN] /\
       ?idx out. inst.inst_operands = [Lit idx] /\
                 inst.inst_outputs = [out]) code /\
-    inst_seq_ptr D lo ctx func PG G tn code s G' tn' ==>
+    inst_seq_ptr F D lo ctx func PG G tn code s G' tn' ==>
     tn'.t_mem = tn.t_mem /\ tn'.t_stor = tn.t_stor /\
     tn'.t_trans = tn.t_trans /\ tn'.t_imm = tn.t_imm /\
     !x. (!inst. MEM inst code ==> ~MEM x inst.inst_outputs) ==>
@@ -141,7 +141,7 @@ Theorem internal_capture_seq_output:
                 inst.inst_outputs = [out]) code /\
     ALL_DISTINCT (FLAT (MAP (\inst. inst.inst_outputs) code)) /\
     run_inst_seq code s = OK t /\
-    inst_seq_ptr D lo ctx func PG G tn code s G' tn' ==>
+    inst_seq_ptr F D lo ctx func PG G tn code s G' tn' ==>
     !inst idx out.
       MEM inst code /\ inst.inst_operands = [Lit idx] /\
       inst.inst_outputs = [out] ==>
@@ -212,7 +212,7 @@ Theorem compile_internal_entry_prefix_ghost_outputs:
   (if has_rb then 1 else 0) + LENGTH params <= LENGTH s.vs_params /\
   LENGTH s.vs_params < dimword (:256) /\
   run_inst_seq (emitted_insts sa sb) s = OK t /\
-  inst_seq_ptr D lo ctx func PG G tn (emitted_insts sa sb) s G' tn' ==>
+  inst_seq_ptr F D lo ctx func PG G tn (emitted_insts sa sb) s G' tn' ==>
   (op_prov G' rpc = NONE /\ op_taint tn' rpc = {}) /\
   (!i. i < (if has_rb then 1 else 0) + LENGTH params ==>
     FLOOKUP G' (STRING #"%" (toString (sa.cs_next_var + i))) =
@@ -267,7 +267,7 @@ Theorem internal_capture_seq_origin_ptr_path:
   lookup_block s.vs_current_bb func.fn_blocks = SOME bb /\
   isPREFIX code (DROP s.vs_inst_idx bb.bb_instructions) /\
   run_inst_seq code s = OK t /\
-  (!D. inst_seq_ptr D lo ctx func PG G tn code s G' tn') ==>
+  (!D. inst_seq_ptr retaint D lo ctx func PG G tn code s G' tn') ==>
   !D explicit.
     gas_origin_ptr_path retaint (D, lo, explicit, ctx, func, PG) (s, G, tn) []
       (OK (t with vs_inst_idx := s.vs_inst_idx + LENGTH code), G', tn')
@@ -339,7 +339,7 @@ Theorem compile_internal_entry_prefix_joint:
           lookup_var p t =
             SOME (EL ((if has_rb then 1 else 0) + i) s.vs_params)) /\
     (!p. not_fresh_at sa p ==> lookup_var p t = lookup_var p s) /\
-    !D. inst_seq_ptr D lo ctx func PG G tn (emitted_insts sa sb) s G' tn' /\
+    !D. inst_seq_ptr F D lo ctx func PG G tn (emitted_insts sa sb) s G' tn' /\
       !explicit retaint.
         gas_origin_ptr_path retaint (D, lo, explicit, ctx, func, PG) (s,G,tn) []
           (OK (t with vs_inst_idx :=
@@ -394,7 +394,7 @@ Theorem compile_internal_fixed_region_joint:
     op_prov G' buf.buf_operand = NONE /\ op_taint tn' buf.buf_operand = {} /\
     tn'.t_mem = tn.t_mem /\ tn'.t_stor = tn.t_stor /\
     tn'.t_trans = tn.t_trans /\ tn'.t_imm = tn.t_imm /\
-    !D. inst_seq_ptr D lo ctx func PG G tn (emitted_insts sa sb) s G' tn' /\
+    !D. inst_seq_ptr F D lo ctx func PG G tn (emitted_insts sa sb) s G' tn' /\
       !explicit retaint.
         gas_origin_ptr_path retaint (D, lo, explicit, ctx, func, PG) (s,G,tn) []
           (OK (t with vs_inst_idx :=
@@ -415,7 +415,7 @@ Proof
     `s` |-> `s`, `u` |-> `t`, `tn` |-> `tn`, `PG` |-> `PG`, `G` |-> `G`]
     (SPEC_ALL internal_capture_step_ghost)) >>
   (impl_tac >- simp[Abbr `inst`, mk_inst_def]) >> strip_tac >>
-  `!D. inst_seq_ptr D lo ctx func PG G tn (emitted_insts sa sb) s
+  `!D. inst_seq_ptr F D lo ctx func PG G tn (emitted_insts sa sb) s
      (set_prov G [out] NONE) (tn with t_var := tn.t_var |+ (out,{}))` by
     (gen_tac >> simp[inst_seq_ptr_def] >>
      irule internal_capture_inst_ptr >> simp[Abbr `inst`, mk_inst_def]) >>

@@ -47,7 +47,7 @@ Theorem alloca_store_literal_checks:
       s.vs_alloca_next + n <= w2n s.vs_initial_fmp)) /\
   step_inst_base (mk_inst id ALLOCA [Lit (n2w n)] [out]) s = OK s1 ==>
   ?Gf tnf a.
-    inst_seq_ptr D 0 ctx fn PG G tn
+    inst_seq_ptr F D 0 ctx fn PG G tn
       [mk_inst id ALLOCA [Lit (n2w n)] [out];
        mk_inst (id+1) MSTORE [Var out; Lit value] []] s Gf tnf /\
     lookup_var out s1 = SOME a /\
@@ -72,7 +72,7 @@ Proof
      out s1 32` by
     (fs[ptr_covers_def] >> metis_tac[LESS_EQ_TRANS]) >>
   simp[Once inst_seq_ptr_def, ptr_inst_ok_alloca] >>
-  qmatch_goalsub_abbrev_tac `inst_seq_ptr _ _ _ _ _ g1 t1 _ s2 _ _` >>
+  qmatch_goalsub_abbrev_tac `inst_seq_ptr F _ _ _ _ _ g1 t1 _ s2 _ _` >>
   `ptr_inst_ok D 0 0 ctx fn g1 t1
      (mk_inst (id+1) MSTORE [Var out; Lit value] []) s2` by
     (irule ptr_inst_ok_mstore >>
@@ -184,7 +184,7 @@ Theorem add_zero_checks:
   ptr_covers G tn src s n /\ lookup_var src s = SOME a /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
   ?Gf tnf.
-    inst_seq_ptr D 0 ctx fn PG G tn
+    inst_seq_ptr F D 0 ctx fn PG G tn
       [mk_inst id ADD [Var src; Lit 0w] [dst]] s Gf tnf /\
     ptr_covers Gf tnf dst (update_var dst a s) n /\
     tnf.t_mem = tn.t_mem /\
@@ -213,7 +213,7 @@ Theorem mload_clean_cell_checks:
   (!i. w2n a <= i /\ i < w2n a+32 ==> i NOTIN tn.t_mem) /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
   ?Gf tnf.
-    inst_seq_ptr D 0 ctx fn PG G tn
+    inst_seq_ptr F D 0 ctx fn PG G tn
       [mk_inst id MLOAD [Var src] [dst]] s Gf tnf /\
     op_taint tnf (Var dst) = {} /\ tnf.t_mem = tn.t_mem /\
     (!x C. x <> dst /\ ptr_covers G tn x s C ==>
@@ -269,7 +269,7 @@ Theorem alias_pair_load_checks:
      mk_inst (id+1) ADD [Var p; Lit 0w] [ap];
      mk_inst (id+2) MLOAD [Var cell] [dst]] s = OK t ==>
   ?Gf tnf.
-    inst_seq_ptr D 0 ctx fn PG G tn
+    inst_seq_ptr F D 0 ctx fn PG G tn
       [mk_inst id ADD [Var q; Lit 0w] [aq];
        mk_inst (id+1) ADD [Var p; Lit 0w] [ap];
        mk_inst (id+2) MLOAD [Var cell] [dst]] s Gf tnf /\
@@ -290,14 +290,14 @@ Proof
         mk_inst (id+2) MLOAD [Var cell] [dst]] s =
        OK (update_var dst (mload (w2n A) s) (update_var ap P (update_var aq Q s)))`
        by (irule alias_pair_load_run >> simp[]) >> fs[]) >>
-  qmatch_goalsub_abbrev_tac `inst_seq_ptr _ _ _ _ _ _ _ [i;j;k] _ _ _` >>
+  qmatch_goalsub_abbrev_tac `inst_seq_ptr F _ _ _ _ _ _ _ [i;j;k] _ _ _` >>
   `ptr_inst_ok D 0 0 ctx fn G tn i s` by
     (simp[Abbr `i`] >> irule ptr_inst_ok_copy_len_binop >> simp[op_taint_def]) >>
   `step_inst_base i s = OK (update_var aq Q s)` by
     (simp[Abbr `i`, mk_inst_def] >> asm_simp_tac bool_ss [step_inst_base_opcode_eqs, instruction_accfupds, combinTheory.K_THM, opcode_case_def, venomInstTheory.instruction_accessors] >>
      simp[exec_pure2_def, eval_operand_def, WORD_ADD_0]) >>
   simp[Once inst_seq_ptr_def] >>
-  qmatch_goalsub_abbrev_tac `inst_seq_ptr _ _ _ _ _ g1 t1 _ s1 _ _` >>
+  qmatch_goalsub_abbrev_tac `inst_seq_ptr F _ _ _ _ _ g1 t1 _ s1 _ _` >>
   `t1.t_mem = tn.t_mem` by
     simp[Abbr `t1`, Abbr `i`, cj 2 copy_len_binop_ghost_frame] >>
   `ptr_covers g1 t1 cell s1 32` by
@@ -323,7 +323,7 @@ Resume alias_pair_load_checks[second]:
     (simp[Abbr `j`, mk_inst_def] >> asm_simp_tac bool_ss [step_inst_base_opcode_eqs, instruction_accfupds, combinTheory.K_THM, opcode_case_def, venomInstTheory.instruction_accessors] >>
      simp[exec_pure2_def, eval_operand_def, WORD_ADD_0]) >>
   simp[Once inst_seq_ptr_def] >>
-  qmatch_goalsub_abbrev_tac `inst_seq_ptr _ _ _ _ _ g2 t2 _ s2 _ _` >>
+  qmatch_goalsub_abbrev_tac `inst_seq_ptr F _ _ _ _ _ g2 t2 _ s2 _ _` >>
   `t2.t_mem = tn.t_mem` by
     simp[Abbr `t2`, Abbr `j`, cj 2 copy_len_binop_ghost_frame] >>
   `ptr_covers g2 t2 cell s2 32` by
@@ -419,7 +419,7 @@ Theorem mstore_clean_checks:
   eval_operand value s = SOME w /\ op_taint tn value = {} /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
   ?Gf tnf.
-    inst_seq_ptr D 0 ctx fn PG G tn
+    inst_seq_ptr F D 0 ctx fn PG G tn
       [mk_inst id MSTORE [Var dst;value] []] s Gf tnf /\
     (!i. w2n a <= i /\ i < w2n a+32 ==> i NOTIN tnf.t_mem) /\
     tnf.t_mem SUBSET tn.t_mem /\
@@ -470,13 +470,13 @@ Theorem revert_abi_tail_checks:
   buf <> retptr /\ szvar <> retptr /\ retptr <> retlen /\
   (!i. w2n a + 28 <= i /\ i < w2n a + 32 + k ==> i NOTIN tn.t_mem) /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
-  ?Gf tnf. inst_seq_ptr D 0 ctx fn PG G tn
+  ?Gf tnf. inst_seq_ptr F D 0 ctx fn PG G tn
     [mk_inst id ADD [Var buf;Lit 28w] [retptr];
      mk_inst (id+1) ADD [Lit 4w;Var szvar] [retlen];
      mk_inst (id+2) REVERT [Var retptr;Var retlen] []] s Gf tnf
 Proof
   strip_tac >>
-  qmatch_goalsub_abbrev_tac `inst_seq_ptr _ _ _ _ _ _ _ [i;j;l] _ _ _` >>
+  qmatch_goalsub_abbrev_tac `inst_seq_ptr F _ _ _ _ _ _ _ [i;j;l] _ _ _` >>
   `op_taint tn (Var buf) = {}` by fs[ptr_covers_def] >>
   `ptr_inst_ok D 0 0 ctx fn G tn i s` by
     (simp[Abbr `i`] >> irule ptr_inst_ok_copy_len_binop >> simp[op_taint_def]) >>
@@ -484,7 +484,7 @@ Proof
     (simp[Abbr `i`, mk_inst_def] >> asm_simp_tac bool_ss [step_inst_base_opcode_eqs, instruction_accfupds, combinTheory.K_THM, opcode_case_def, venomInstTheory.instruction_accessors] >>
      simp[exec_pure2_def, eval_operand_def]) >>
   simp[Once inst_seq_ptr_def] >>
-  qmatch_goalsub_abbrev_tac `inst_seq_ptr _ _ _ _ _ g1 t1 _ s1 _ _` >>
+  qmatch_goalsub_abbrev_tac `inst_seq_ptr F _ _ _ _ _ g1 t1 _ s1 _ _` >>
   `ptr_covers g1 t1 retptr s1 (k+4)` by
     (simp[Abbr `g1`, Abbr `t1`, Abbr `s1`, Abbr `i`] >>
      irule typed_copy_loop_dynamic_offset_covers >> simp[eval_operand_def] >>
@@ -508,7 +508,7 @@ Resume revert_abi_tail_checks[length]:
     (simp[Abbr `j`, mk_inst_def] >> asm_simp_tac bool_ss [step_inst_base_opcode_eqs, instruction_accfupds, combinTheory.K_THM, opcode_case_def, venomInstTheory.instruction_accessors] >>
      simp[exec_pure2_def, eval_operand_def, GSYM word_add_n2w, WORD_ADD_COMM]) >>
   simp[Once inst_seq_ptr_def] >>
-  qmatch_goalsub_abbrev_tac `inst_seq_ptr _ _ _ _ _ g2 t2 _ s2 _ _` >>
+  qmatch_goalsub_abbrev_tac `inst_seq_ptr F _ _ _ _ _ g2 t2 _ s2 _ _` >>
   `ptr_covers g2 t2 retptr s2 (k+4)` by
     (simp[Abbr `g2`, Abbr `t2`, Abbr `s2`] >>
      irule ptr_covers_step_frame >>
@@ -555,7 +555,7 @@ Theorem zero_pad_copy_checks:
   w2n a+R < dimword(:256) /\ 32+L < dimword(:256) /\
   dst <> endvar /\ src <> endvar /\ lenvar <> endvar /\
   dst <> countvar /\ src <> countvar /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
-  ?Gf tnf. inst_seq_ptr D 0 ctx fn PG G tn
+  ?Gf tnf. inst_seq_ptr F D 0 ctx fn PG G tn
     [mk_inst id ADD [Var dst;Var rounded] [endvar];
      mk_inst (id+1) MSTORE [Var endvar;Lit 0w] [];
      mk_inst (id+2) ADD [Lit 32w;Var lenvar] [countvar];
@@ -571,8 +571,8 @@ Theorem zero_pad_copy_checks:
         (!C. ptr_covers G tn x s C ==> ptr_covers Gf tnf x t C)))
 Proof
   strip_tac >>
-  qmatch_goalsub_abbrev_tac `inst_seq_ptr _ _ _ _ _ _ _ code s _ _` >>
-  `?Gf tnf. inst_seq_ptr D 0 ctx fn PG G tn code s Gf tnf` by
+  qmatch_goalsub_abbrev_tac `inst_seq_ptr F _ _ _ _ _ _ _ code s _ _` >>
+  `?Gf tnf. inst_seq_ptr F D 0 ctx fn PG G tn code s Gf tnf` by
     suspend "checks" >>
   qexistsl_tac [`Gf`, `tnf`] >> simp[] >>
   rpt gen_tac >> strip_tac >> gen_tac >> strip_tac >>
@@ -591,7 +591,7 @@ QED
 
 Resume zero_pad_copy_checks[checks]:
   simp[Abbr `code`] >>
-  qmatch_goalsub_abbrev_tac `inst_seq_ptr _ _ _ _ _ _ _ [i;j;k;l] _ _ _` >>
+  qmatch_goalsub_abbrev_tac `inst_seq_ptr F _ _ _ _ _ _ _ [i;j;k;l] _ _ _` >>
   `op_taint tn (Var dst) = {}` by fs[ptr_covers_def] >>
   `ptr_inst_ok D 0 0 ctx fn G tn i s` by
     (simp[Abbr `i`] >> irule ptr_inst_ok_copy_len_binop >> simp[]) >>
@@ -599,7 +599,7 @@ Resume zero_pad_copy_checks[checks]:
     (simp[Abbr `i`, mk_inst_def] >> asm_simp_tac bool_ss [step_inst_base_opcode_eqs, instruction_accfupds, combinTheory.K_THM, opcode_case_def, venomInstTheory.instruction_accessors] >>
      simp[exec_pure2_def, eval_operand_def]) >>
   simp[Once inst_seq_ptr_def] >>
-  qmatch_goalsub_abbrev_tac `inst_seq_ptr _ _ _ _ _ g1 t1 _ s1 _ _` >>
+  qmatch_goalsub_abbrev_tac `inst_seq_ptr F _ _ _ _ _ g1 t1 _ s1 _ _` >>
   `ptr_covers g1 t1 endvar s1 32` by
     (simp[Abbr `g1`, Abbr `t1`, Abbr `s1`, Abbr `i`] >>
      irule typed_copy_loop_dynamic_offset_covers >> simp[eval_operand_def] >>
@@ -626,7 +626,7 @@ Resume zero_pad_copy_checks[store]:
   `step_inst_base j s1 = OK (mstore (w2n (a+n2w R)) 0w s1)` by
     (simp[Abbr `j`] >> irule slotCopyExecutionTheory.slot_copy_step_store >> simp[eval_operand_def]) >>
   simp[Once inst_seq_ptr_def] >>
-  qmatch_goalsub_abbrev_tac `inst_seq_ptr _ _ _ _ _ g2 t2 _ s2 _ _` >>
+  qmatch_goalsub_abbrev_tac `inst_seq_ptr F _ _ _ _ _ g2 t2 _ s2 _ _` >>
   `!x C. ptr_covers g1 t1 x s1 C ==> ptr_covers g2 t2 x s2 C` by
     (rpt strip_tac >> simp[Abbr `g2`, Abbr `t2`, Abbr `s2`] >>
      irule ptr_covers_step_frame >>
@@ -659,7 +659,7 @@ Resume zero_pad_copy_checks[copy]:
     (simp[Abbr `k`, mk_inst_def] >> asm_simp_tac bool_ss [step_inst_base_opcode_eqs, instruction_accfupds, combinTheory.K_THM, opcode_case_def, venomInstTheory.instruction_accessors] >>
      simp[exec_pure2_def, eval_operand_def, GSYM word_add_n2w, WORD_ADD_COMM]) >>
   simp[Once inst_seq_ptr_def] >>
-  qmatch_goalsub_abbrev_tac `inst_seq_ptr _ _ _ _ _ g3 t3 _ s3 _ _` >>
+  qmatch_goalsub_abbrev_tac `inst_seq_ptr F _ _ _ _ _ g3 t3 _ s3 _ _` >>
   `!x C. x <> countvar /\ ptr_covers g2 t2 x s2 C ==>
      ptr_covers g3 t3 x s3 C` by
     (rpt strip_tac >> simp[Abbr `g3`, Abbr `t3`, Abbr `s3`] >>
@@ -690,7 +690,7 @@ Theorem round_ceil32_checks:
   op_taint tn (Var lenvar) = {} /\ L+63 < dimword(:256) /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
   ?Gf tnf.
-    inst_seq_ptr D 0 ctx fn PG G tn
+    inst_seq_ptr F D 0 ctx fn PG G tn
       [mk_inst id ADD [Var lenvar;Lit 31w] [tmp];
        mk_inst (id+1) AND [Var tmp;
          Lit 0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffe0w]
@@ -709,14 +709,14 @@ Theorem round_ceil32_checks:
         (!C. ptr_covers G tn x s C ==> ptr_covers Gf tnf x t C)))
 Proof
   strip_tac >>
-  qmatch_goalsub_abbrev_tac `inst_seq_ptr _ _ _ _ _ _ _ [i;j] _ _ _` >>
+  qmatch_goalsub_abbrev_tac `inst_seq_ptr F _ _ _ _ _ _ _ [i;j] _ _ _` >>
   `ptr_inst_ok D 0 0 ctx fn G tn i s` by
     (simp[Abbr `i`] >> irule ptr_inst_ok_copy_len_binop >> simp[op_taint_def]) >>
   `step_inst_base i s = OK (update_var tmp (n2w L+31w) s)` by
     (simp[Abbr `i`, mk_inst_def] >> asm_simp_tac bool_ss [step_inst_base_opcode_eqs, instruction_accfupds, combinTheory.K_THM, opcode_case_def, venomInstTheory.instruction_accessors] >>
      simp[exec_pure2_def, eval_operand_def]) >>
   simp[Once inst_seq_ptr_def] >>
-  qmatch_goalsub_abbrev_tac `inst_seq_ptr _ _ _ _ _ g1 t1 _ s1 _ _` >>
+  qmatch_goalsub_abbrev_tac `inst_seq_ptr F _ _ _ _ _ g1 t1 _ s1 _ _` >>
   `op_taint t1 (Var tmp) = {} /\ t1.t_mem = tn.t_mem` by
     simp[Abbr `t1`, Abbr `i`, copy_len_binop_ghost_frame] >>
   `lookup_var tmp s1 = SOME (n2w L+31w)` by
@@ -780,7 +780,7 @@ Theorem store_load_clean_checks:
   eval_operand value s = SOME w /\ op_taint tn value = {} /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
   ?Gf tnf.
-    inst_seq_ptr D 0 ctx fn PG G tn
+    inst_seq_ptr F D 0 ctx fn PG G tn
       [mk_inst id MSTORE [Var cell;value] [];
        mk_inst (id+1) MLOAD [Var cell] [dst]] s Gf tnf /\
     op_taint tnf (Var dst) = {} /\
@@ -794,13 +794,13 @@ Theorem store_load_clean_checks:
         (!C. ptr_covers G tn x s C ==> ptr_covers Gf tnf x t C)))
 Proof
   strip_tac >>
-  qmatch_goalsub_abbrev_tac `inst_seq_ptr _ _ _ _ _ _ _ [i;j] _ _ _` >>
+  qmatch_goalsub_abbrev_tac `inst_seq_ptr F _ _ _ _ _ _ _ [i;j] _ _ _` >>
   `ptr_inst_ok D 0 0 ctx fn G tn i s` by
     (simp[Abbr `i`] >> irule ptr_inst_ok_mstore >> simp[]) >>
   `step_inst_base i s = OK (mstore (w2n a) w s)` by
     (simp[Abbr `i`] >> irule slotCopyExecutionTheory.slot_copy_step_store >> simp[eval_operand_def]) >>
   simp[Once inst_seq_ptr_def] >>
-  qmatch_goalsub_abbrev_tac `inst_seq_ptr _ _ _ _ _ g1 t1 _ s1 _ _` >>
+  qmatch_goalsub_abbrev_tac `inst_seq_ptr F _ _ _ _ _ g1 t1 _ s1 _ _` >>
   `ptr_covers g1 t1 cell s1 32` by
     (simp[Abbr `g1`, Abbr `t1`, Abbr `s1`] >>
      irule ptr_covers_step_frame >>
@@ -876,7 +876,7 @@ Theorem clean_add_checks:
   eval_operand left s = SOME a /\ eval_operand right s = SOME b /\
   op_taint tn left = {} /\ op_taint tn right = {} /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
-  ?Gf tnf. inst_seq_ptr D 0 ctx fn PG G tn
+  ?Gf tnf. inst_seq_ptr F D 0 ctx fn PG G tn
     [mk_inst id ADD [left;right] [out]] s Gf tnf /\
     op_taint tnf (Var out) = {} /\
     (!t. run_inst_seq [mk_inst id ADD [left;right] [out]] s = OK t ==>

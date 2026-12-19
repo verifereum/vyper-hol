@@ -215,8 +215,8 @@ Proof
   rename1 `copy_runtime_frame sa s sb raw` >>
   `run_inst_seq (emitted_insts sa sb) s = OK raw /\
     sb.cs_current_bb = sa.cs_current_bb` by fs[copy_runtime_frame_def, same_blocks_def] >>
-  `inst_seq_ptr emptyDead lo ctx func PG G tn (emitted_insts sa sb) s Gf tnf` by
-    (qpat_assum `!k. inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _`
+  `inst_seq_ptr F emptyDead lo ctx func PG G tn (emitted_insts sa sb) s Gf tnf` by
+    (qpat_assum `!k. inst_seq_ptr F _ _ _ _ _ _ _ _ _ _ _`
        (qspec_then `s.vs_inst_idx`
          (ACCEPT_TAC o REWRITE_RULE [venom_state_fupdselfid]))) >>
   `gas_origin_ptr_path F (emptyDead,lo,explicit,ctx,func,PG) (s,G,tn) []

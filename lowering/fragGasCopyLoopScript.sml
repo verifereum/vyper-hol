@@ -42,7 +42,7 @@ Theorem run_inst_seq_abort_origin_ptr_uniform:
         unitTransformDefs$dalloca_no_wrap i u) /\
     run_inst_seq code s = Abort a t ==>
     ?j. !D lo explicit PG G tn HG th.
-      inst_seq_ptr D lo ctx func PG G tn code s HG th ==>
+      inst_seq_ptr F D lo ctx func PG G tn code s HG th ==>
       gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
         (Abort a (t with vs_inst_idx := j),HG,th)
 Proof
@@ -65,7 +65,7 @@ Theorem run_inst_seq_origin_ptr_abort_lift:
   allocas_from lo s /\
   run_inst_seq code s = Abort a t ==>
   ?j. !D G tn G' tn'.
-    inst_seq_ptr D 0 ctx func PG G tn code s G' tn' ==>
+    inst_seq_ptr F D 0 ctx func PG G tn code s G' tn' ==>
     gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (Abort a (t with vs_inst_idx := j),G',tn')
 Proof
@@ -216,7 +216,7 @@ Proof
   qabbrev_tac `u0 = update_var cv 0w s` >>
   qabbrev_tac `G1 = step_prov PG G i0 u0` >>
   qabbrev_tac `tn1 = step_taint i0 s u0 tn` >>
-  `inst_seq_ptr D 0 ctx func PG G tn [i0] s G1 tn1` by
+  `inst_seq_ptr F D 0 ctx func PG G tn [i0] s G1 tn1` by
     simp[inst_seq_ptr_def, Abbr `G1`, Abbr `tn1`] >>
   `run_inst_seq [i0] s = OK u0` by simp[run_inst_seq_def] >>
   `EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode /\
@@ -479,7 +479,7 @@ Theorem memory_copy_body_ptr:
   eval_operand (Var cv) s = SOME (n2w i) /\ op_taint tn (Var cv) = {} /\
   i < n /\ w2n b + 32*n < dimword (:256) /\ ~s.vs_call_ctx.cc_static ==>
   !id D fn PG. ?Gf tnf.
-    inst_seq_ptr D 0 ctx fn PG G tn
+    inst_seq_ptr F D 0 ctx fn PG G tn
       [mk_inst id MUL [Var cv;Lit 32w] [mv];
        mk_inst (id+1) ADD [Var x;Var mv] [sv];
        mk_inst (id+2) MLOAD [Var sv] [vv];
@@ -755,7 +755,7 @@ Proof
      irule below_frontier_no_ranges >> simp[]) >>
   qabbrev_tac `i0 = mk_inst id ASSIGN [Lit 0w] [cv]` >>
   qabbrev_tac `u0 = update_var cv 0w s` >>
-  `inst_seq_ptr D 0 ctx func PG G tn [i0] s
+  `inst_seq_ptr F D 0 ctx func PG G tn [i0] s
      (step_prov PG G i0 u0) (step_taint i0 s u0 tn)` by
     simp[inst_seq_ptr_def] >>
   `run_inst_seq [i0] s = OK u0` by simp[run_inst_seq_def] >>
@@ -825,7 +825,7 @@ Proof
   qabbrev_tac `u = update_var tv (bool_to_word (m = n)) s` >>
   qabbrev_tac `G1 = step_prov PG G i0 u` >>
   qabbrev_tac `tn1 = step_taint i0 s u tn` >>
-  `inst_seq_ptr D 0 ctx func PG G tn [i0] s G1 tn1` by
+  `inst_seq_ptr F D 0 ctx func PG G tn [i0] s G1 tn1` by
     simp[inst_seq_ptr_def, Abbr `G1`, Abbr `tn1`] >>
   `run_inst_seq [i0] s = OK u` by simp[run_inst_seq_def] >>
   `EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode /\

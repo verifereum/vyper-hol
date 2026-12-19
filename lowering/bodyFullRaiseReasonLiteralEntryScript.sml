@@ -25,7 +25,7 @@ Theorem reason_literal_entry_source_family:
     run_inst_seq (emitted_insts sa sb) s = OK t /\
     buf.buf_operand = Var p /\
     !H. valid_horizon cx st0 H es.storage_trace ==>
-      inst_seq_ptr (DF H) lo ctx func PG G tn (emitted_insts sa sb) s Gf tnf /\
+      inst_seq_ptr F (DF H) lo ctx func PG G tn (emitted_insts sa sb) s Gf tnf /\
       expr_post H ctx func cenv cx (Literal (BaseT (StringT ml)) (StringL str))
         es sa sb s es (StringV str) (Var p)
         (t with vs_inst_idx := LENGTH sb.cs_current_insts) /\
@@ -197,9 +197,9 @@ Proof
   qpat_x_assum `t' = t` SUBST_ALL_TAC >>
   `G' = Gf /\ tn' = tnf` by
     (irule inst_seq_ptr_ghost_unique >>
-     qpat_assum `!H. valid_horizon _ _ H _ ==> inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _ /\ _`
+     qpat_assum `!H. valid_horizon _ _ H _ ==> inst_seq_ptr F _ _ _ _ _ _ _ _ _ _ _ /\ _`
        (drule_then strip_assume_tac) >>
-     `inst_seq_ptr (DF (storage_trace_horizon es.storage_trace)) lo ctx func PG G tn
+     `inst_seq_ptr F (DF (storage_trace_horizon es.storage_trace)) lo ctx func PG G tn
        (emitted_insts sa sb) s G' tn'` by
        (irule inst_seq_ptr_zero_to_lo >>
         qpat_assum `!H. valid_horizon _ _ H _ ==> stmt_state_rel _ _ _ _ _ _ _ /\ _`
@@ -284,7 +284,7 @@ Proof
   conj_tac >- suspend "annotatedptr" >>
   conj_tac >- suspend "buf" >>
   gen_tac >> strip_tac >>
-  qpat_assum `!H. valid_horizon _ _ H _ ==> inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _ /\ _`
+  qpat_assum `!H. valid_horizon _ _ H _ ==> inst_seq_ptr F _ _ _ _ _ _ _ _ _ _ _ /\ _`
     (drule_then strip_assume_tac) >>
   conj_tac >- suspend "path" >>
   conj_tac >- first_assum ACCEPT_TAC >> suspend "inv"
@@ -376,7 +376,7 @@ Resume reason_literal_message_full_entry[actualptr]:
 QED
 
 Resume reason_literal_message_full_entry[annotatedptr]:
-  qpat_assum `!H. valid_horizon _ _ H _ ==> inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _ /\ _`
+  qpat_assum `!H. valid_horizon _ _ H _ ==> inst_seq_ptr F _ _ _ _ _ _ _ _ _ _ _ /\ _`
     (drule_then strip_assume_tac) >> first_assum ACCEPT_TAC
 QED
 

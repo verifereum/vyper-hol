@@ -819,7 +819,7 @@ Resume rest_word_membership_segment_init_prefix_joint[assigns]:
     (irule fragExecMemTheory.run_inst_seq_mem_ok_every >>
      simp[Abbr `code`, inst_mem_below_frontier_def, inst_dload_in_section_def,
           source_memory_read_ranges_def, source_memory_write_ranges_def, mk_inst_def]) >>
-  `inst_seq_ptr D lo ctx fn PG G tn code e G2 tn2` by suspend "init_seq_ptr" >>
+  `inst_seq_ptr F D lo ctx fn PG G tn code e G2 tn2` by suspend "init_seq_ptr" >>
   `~e.vs_halted /\ e.vs_inst_idx = 0` by simp[jump_to_def] >>
   `isPREFIX code (DROP e.vs_inst_idx entry_bb.bb_instructions) /\
    EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode) code` by

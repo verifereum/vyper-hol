@@ -182,7 +182,7 @@ Theorem prefix_loop_index_slot_pair:
     mk_inst (aid+1) MSTORE [Var ip;Lit 0w] []] s = OK t /\
   FLOOKUP t.vs_allocas aid = SOME (p,32) /\ p < dimword (:256) ==>
   ?H qt.
-    (!D'. inst_seq_ptr D' lo ctx fn PG G tn [mk_inst aid ALLOCA [Lit 32w] [ip];
+    (!D'. inst_seq_ptr F D' lo ctx fn PG G tn [mk_inst aid ALLOCA [Lit 32w] [ip];
        mk_inst (aid+1) MSTORE [Var ip;Lit 0w] []] s H qt) /\
     FLOOKUP H ip = SOME (p,32) /\
     eval_operand (Var ip) t = SOME (n2w p) /\ op_taint qt (Var ip) = {} /\
@@ -220,7 +220,7 @@ Proof
   drule_all (SRULE [] prefix_loop_slot_zero_pair) >>
   disch_then (qspecl_then [`aid+1`,`fuel`,`fn`,`PG`,`D`] mp_tac) >>
   simp[] >> strip_tac >>
-  `!D'. inst_seq_ptr D' lo ctx fn PG G tn [mk_inst aid ALLOCA [Lit 32w] [ip];
+  `!D'. inst_seq_ptr F D' lo ctx fn PG G tn [mk_inst aid ALLOCA [Lit 32w] [ip];
      mk_inst (aid+1) MSTORE [Var ip;Lit 0w] []] s H
      (step_taint (mk_inst (aid+1) MSTORE [Var ip;Lit 0w] []) a t q)` by
     suspend "forward" >>
@@ -382,7 +382,7 @@ Theorem prefix_loop_index_slot_run:
   get_instruction bb (SUC s.vs_inst_idx) =
     SOME (mk_inst (aid+1) MSTORE [Var ip;Lit 0w] []) ==>
   ?H qt.
-    (!D'. inst_seq_ptr D' lo ctx fn PG G tn [mk_inst aid ALLOCA [Lit 32w] [ip];
+    (!D'. inst_seq_ptr F D' lo ctx fn PG G tn [mk_inst aid ALLOCA [Lit 32w] [ip];
        mk_inst (aid+1) MSTORE [Var ip;Lit 0w] []] s H qt) /\
     FLOOKUP H ip = SOME (p,32) /\
     eval_operand (Var ip) t = SOME (n2w p) /\ op_taint qt (Var ip) = {} /\

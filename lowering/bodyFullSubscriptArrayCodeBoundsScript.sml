@@ -82,7 +82,7 @@ Proof
     (simp[Abbr `A`] >> metis_tac[]) >>
   qabbrev_tac `D0 = <|d_stor := K (K {}); d_trans := K (K {});
                       d_imm := K {}; d_ret := K {}|>` >>
-  `?Gf tnf. inst_seq_ptr D0 0 ctx func PG G tn code s Gf tnf` by
+  `?Gf tnf. inst_seq_ptr F D0 0 ctx func PG G tn code s Gf tnf` by
     (irule scalar_code_inst_seq_ptr >> metis_tac[]) >>
   drule_all scalar_seq_metadata_frame >> strip_tac >>
   `!q. not_fresh_at sa q ==> ~MEM q (FLAT (MAP (\i. i.inst_outputs) code))` by

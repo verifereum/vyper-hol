@@ -243,7 +243,7 @@ Proof
     (irule fragExecMemTheory.run_inst_seq_mem_ok_every >>
      simp[Abbr `code`, inst_mem_below_frontier_def, inst_dload_in_section_def,
           source_memory_read_ranges_def, source_memory_write_ranges_def, mk_inst_def]) >>
-  `inst_seq_ptr D lo ctx fn PG G tn code s G1 tn1` by suspend "ptr" >>
+  `inst_seq_ptr F D lo ctx fn PG G tn code s G1 tn1` by suspend "ptr" >>
   `lookup_block s.vs_current_bb fn.fn_blocks = SOME entry_bb /\
    isPREFIX code (DROP s.vs_inst_idx entry_bb.bb_instructions) /\
    EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode) code` by
@@ -295,7 +295,7 @@ Resume rest_word_membership_bounded_capacity_joint[ptr]:
        mk_inst_def, eval_operand_def, lookup_var_def, update_var_def,
        FLOOKUP_UPDATE, bool_to_word_def, exec_pure2_def, exec_pure1_def,
        eval_operands_def, wordsTheory.w2n_n2w] >>
-  `inst_seq_ptr D 0 ctx fn PG G tn code s G1 tn1` by
+  `inst_seq_ptr F D 0 ctx fn PG G tn code s G1 tn1` by
     (simp[Abbr `code`] >>
      irule (SRULE [GSYM arithmeticTheory.ADD_ASSOC]
        (Q.INST [`id` |-> `sa.cs_next_id+3`]

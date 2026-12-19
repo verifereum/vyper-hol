@@ -20,7 +20,7 @@ Theorem hash_sha256_tail_success_check:
     (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
     mem_bytes_at (w2n w) (w2n n) s.vs_memory = bs /\
     s.vs_outcomes = outcome::rest /\ outcome.co_success ==>
-    inst_seq_ptr D 0 ctx fn PG G tn
+    inst_seq_ptr F D 0 ctx fn PG G tn
       [mk_inst i0 GAS [] [gv];
        mk_inst i1 STATICCALL [Var gv;Lit 2w;Var p;len;Var q;Lit 32w] [sv];
        mk_inst i2 ASSERT [Var sv] []; mk_inst i3 MLOAD [Var q] [out]] s
@@ -71,7 +71,7 @@ Resume hash_sha256_tail_success_check[finish]:
    lookup_var sv t = SOME 1w /\ eval_operand (Var q) t = SOME r` by
     gvs[Abbr `t`, update_var_def, write_memory_with_expansion_def,
       eval_operand_def, lookup_var_def, FLOOKUP_UPDATE] >>
-  `inst_seq_ptr D 0 ctx fn PG Gg tg
+  `inst_seq_ptr F D 0 ctx fn PG Gg tg
     [mk_inst i1 STATICCALL [Var gv;Lit 2w;Var p;len;Var q;Lit 32w] [sv];
      mk_inst i2 ASSERT [Var sv] []; mk_inst i3 MLOAD [Var q] [out]] sg
     (DRESTRICT (DRESTRICT Gg (COMPL {sv})) (COMPL {out}))
@@ -119,7 +119,7 @@ Theorem hash_sha256_tail_success_path:
     mem_bytes_at (w2n w) (w2n n) s.vs_memory = bs /\
     s.vs_outcomes = outcome::rest /\ outcome.co_success ==>
     ?t. run_inst_seq code s = OK t /\
-      inst_seq_ptr D 0 ctx fn PG G tn code s
+      inst_seq_ptr F D 0 ctx fn PG G tn code s
         (DRESTRICT G (COMPL {gv;sv;out}))
         (tn with <|t_var := tn.t_var |+ (gv,{}) |+ (sv,{}) |+ (out,{});
           t_mem := tn.t_mem DIFF range_bytes [(w2n r,32)]|>) /\
@@ -135,7 +135,7 @@ Proof
   simp[] >> rpt conj_tac
   >~ [`eval_operand _ _ = SOME _ (* g *)`]
   >- simp[eval_operand_def, lookup_var_def, update_var_def, FLOOKUP_UPDATE]
-  >~ [`inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _ (* g *)`]
+  >~ [`inst_seq_ptr F _ _ _ _ _ _ _ _ _ _ _ (* g *)`]
   >- (irule (SRULE [] hash_sha256_tail_success_check) >> simp[] >> metis_tac[]) >>
   qmatch_goalsub_abbrev_tac `OK (t with vs_inst_idx := s.vs_inst_idx+4)` >>
   qabbrev_tac `code = [mk_inst i0 GAS [] [gv];
@@ -144,7 +144,7 @@ Proof
   `run_inst_seq code s = OK t` by
     (simp[Abbr `code`, Abbr `t`] >>
      irule (SRULE [] sha256_tail_run) >> simp[] >> metis_tac[]) >>
-  `inst_seq_ptr D 0 ctx fn PG G tn code s
+  `inst_seq_ptr F D 0 ctx fn PG G tn code s
     (DRESTRICT G (COMPL {gv;sv;out}))
     (tn with <|t_var := tn.t_var |+ (gv,{}) |+ (sv,{}) |+ (out,{});
       t_mem := tn.t_mem DIFF range_bytes [(w2n r,32)]|>)` by
@@ -169,7 +169,7 @@ Theorem hash_sha256_tail_abort_check:
         (s.vs_transient s.vs_call_ctx.cc_address) /\
     (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
     ~(?outcome rest. s.vs_outcomes = outcome::rest /\ outcome.co_success) ==>
-    inst_seq_ptr D 0 ctx fn PG G tn
+    inst_seq_ptr F D 0 ctx fn PG G tn
       [mk_inst i0 GAS [] [gv];
        mk_inst i1 STATICCALL [Var gv;Lit 2w;Var p;len;Var q;Lit 32w] [sv];
        mk_inst i2 ASSERT [Var sv] []; mk_inst i3 MLOAD [Var q] [out]] s
@@ -227,7 +227,7 @@ Resume hash_sha256_tail_abort_check[finish]:
    lookup_var sv t = SOME 0w` by
     gvs[Abbr `t`, update_var_def, write_memory_with_expansion_def,
       lookup_var_def, FLOOKUP_UPDATE] >>
-  `inst_seq_ptr D 0 ctx fn PG Gg tg
+  `inst_seq_ptr F D 0 ctx fn PG Gg tg
     [mk_inst i1 STATICCALL [Var gv;Lit 2w;Var p;len;Var q;Lit 32w] [sv];
      mk_inst i2 ASSERT [Var sv] []; mk_inst i3 MLOAD [Var q] [out]] sg
     (DRESTRICT Gg (COMPL {sv}))
@@ -311,7 +311,7 @@ Theorem hash_inst_seq_abort_zero_path:
     isPREFIX code (DROP s.vs_inst_idx bb.bb_instructions) /\
     EVERY (\i. i.inst_opcode <> GAS /\ i.inst_opcode <> INVOKE /\
       ~is_terminator i.inst_opcode) code /\
-    inst_seq_ptr D lo ctx fn PG G tn code s G' tn' /\
+    inst_seq_ptr F D lo ctx fn PG G tn code s G' tn' /\
     run_inst_seq code s = Abort a t ==>
     ?j. gas_path_ptr F D lo ctx fn PG G tn s 0 G' tn'
       (Abort a (t with vs_inst_idx := j))
@@ -343,7 +343,7 @@ Theorem hash_gas_head_abort_path:
     isPREFIX (mk_inst id GAS [] [gv]::code) (DROP s.vs_inst_idx bb.bb_instructions) /\
     EVERY (\i. i.inst_opcode <> GAS /\ i.inst_opcode <> INVOKE /\
       ~is_terminator i.inst_opcode) code /\
-    inst_seq_ptr D lo ctx fn PG G tn (mk_inst id GAS [] [gv]::code) s G' tn' /\
+    inst_seq_ptr F D lo ctx fn PG G tn (mk_inst id GAS [] [gv]::code) s G' tn' /\
     run_inst_seq (mk_inst id GAS [] [gv]::code) s = Abort a t ==>
     ?j. gas_path_ptr F D lo ctx fn PG G tn s 1 G' tn'
       (Abort a (t with vs_inst_idx := j))
@@ -393,7 +393,7 @@ Theorem hash_sha256_tail_abort_path:
     isPREFIX code (DROP s.vs_inst_idx bb.bb_instructions) /\
     ~(?outcome rest. s.vs_outcomes = outcome::rest /\ outcome.co_success) ==>
     ?t j. run_inst_seq code s = Abort (if s.vs_outcomes = [] then ExHalt_abort else Revert_abort) t /\
-      inst_seq_ptr D 0 ctx fn PG G tn code s
+      inst_seq_ptr F D 0 ctx fn PG G tn code s
         (if s.vs_outcomes = [] then DRESTRICT G (COMPL {gv})
          else DRESTRICT G (COMPL {gv;sv}))
         (if s.vs_outcomes = [] then tn with t_var := tn.t_var |+ (gv,{})
@@ -410,7 +410,7 @@ Proof
     mk_inst i1 STATICCALL [Var gv;Lit 2w;Var p;len;Var q;Lit 32w] [sv];
     mk_inst i2 ASSERT [Var sv] []; mk_inst i3 MLOAD [Var q] [out]] s =
     Abort (if s.vs_outcomes = [] then ExHalt_abort else Revert_abort) t` by (irule sha256_tail_fail >> simp[] >> metis_tac[]) >>
-  `inst_seq_ptr D 0 ctx fn PG G tn
+  `inst_seq_ptr F D 0 ctx fn PG G tn
     [mk_inst i0 GAS [] [gv];
      mk_inst i1 STATICCALL [Var gv;Lit 2w;Var p;len;Var q;Lit 32w] [sv];
      mk_inst i2 ASSERT [Var sv] []; mk_inst i3 MLOAD [Var q] [out]] s

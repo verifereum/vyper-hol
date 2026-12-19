@@ -40,7 +40,7 @@ Theorem sha_setup_gas_origin_abort[local]:
     !pre i post u. (prefix ++ mk_inst id GAS [] [gv]::code) = pre ++ i::post /\
       run_inst_seq pre s = OK u ==>
       unitTransformDefs$dalloca_no_wrap i u) /\
-  inst_seq_ptr D lo ctx fn PG G tn (prefix ++ mk_inst id GAS [] [gv]::code) s G' tn' /\
+  inst_seq_ptr F D lo ctx fn PG G tn (prefix ++ mk_inst id GAS [] [gv]::code) s G' tn' /\
   run_inst_seq (prefix ++ mk_inst id GAS [] [gv]::code) s = Abort a t ==>
   ?j. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) [F]
     (Abort a (t with vs_inst_idx := j),G',tn')
@@ -112,7 +112,7 @@ Theorem sha_setup_gas_origin_abort_uniform:
       run_inst_seq pre s = OK u ==>
       unitTransformDefs$dalloca_no_wrap i u) /\
   (!H. valid_horizon cx st0 H obs ==>
-    inst_seq_ptr (DF H) lo ctx fn PG G tn
+    inst_seq_ptr F (DF H) lo ctx fn PG G tn
       (prefix ++ mk_inst id GAS [] [gv]::code) s G' tn') /\
   run_inst_seq (prefix ++ mk_inst id GAS [] [gv]::code) s = Abort a t ==>
   ?j. !H. valid_horizon cx st0 H obs ==>
@@ -122,12 +122,12 @@ Proof
   strip_tac >>
   `valid_horizon cx st0 (storage_trace_horizon obs) obs` by
     fs[storage_trace_domain_def] >>
-  `inst_seq_ptr (DF (storage_trace_horizon obs)) lo ctx fn PG G tn
+  `inst_seq_ptr F (DF (storage_trace_horizon obs)) lo ctx fn PG G tn
     (prefix ++ mk_inst id GAS [] [gv]::code) s G' tn'` by metis_tac[] >>
   drule_all (Q.INST [`D` |-> `DF (storage_trace_horizon obs)`]
     sha_setup_gas_origin_abort) >> strip_tac >> qexists_tac `j` >>
   rpt strip_tac >>
-  `inst_seq_ptr (DF H) lo ctx fn PG G tn
+  `inst_seq_ptr F (DF H) lo ctx fn PG G tn
     (prefix ++ mk_inst id GAS [] [gv]::code) s G' tn'` by metis_tac[] >>
   drule_all (Q.INST [`D` |-> `DF H`] sha_setup_gas_origin_abort) >>
   disch_then (qx_choose_then `k` assume_tac) >>

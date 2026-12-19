@@ -34,7 +34,7 @@ Proof
      drule_all bop_scalar_seq_outputs >> strip_tac >>
      conj_tac >- (irule below_frontier_no_ranges >> gvs[]) >>
      irule inst_dload_in_section_other >> gvs[]) >>
-  `inst_seq_ptr D 0 ctx fn PG G tn code s G' tn'` by
+  `inst_seq_ptr F D 0 ctx fn PG G tn code s G' tn'` by
     (drule_all bop_scalar_seq_run >>
      disch_then (qspecl_then [`fn`, `PG`, `D`] strip_assume_tac) >>
      metis_tac[inst_seq_ptr_ghost_unique]) >>

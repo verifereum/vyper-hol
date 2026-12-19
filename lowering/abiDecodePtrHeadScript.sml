@@ -73,7 +73,7 @@ Theorem abi_decode_getelemptr_success_ptr:
   p = w2n (z + n2w off) /\ p+32 <= h /\ w2n b+h < dimword(:256) /\
   run_inst_seq (emitted_insts sa sb) s = OK u ==>
   ?out G' tn'. v = Var out /\ not_fresh_at sb out /\
-    inst_seq_ptr D 0 ctx func PG G tn (emitted_insts sa sb) s G' tn' /\
+    inst_seq_ptr F D 0 ctx func PG G tn (emitted_insts sa sb) s G' tn' /\
     gas_path_ptr F D 0 ctx func PG G tn s 0 G' tn'
       (OK (u with vs_inst_idx := LENGTH sb.cs_current_insts)) /\
     lookup_var out u = SOME (z + mload (w2n b+p) s) /\
@@ -148,7 +148,7 @@ Resume abi_decode_getelemptr_success_ptr[phases]:
   drule_all abi_decode_selection_prefix_ptr >>
   disch_then (qspecl_then [`PG`, `D`] strip_assume_tac) >>
   rename1 `eval_operand offset s2 = SOME (mload (w2n b+p) s)` >>
-  qmatch_asmsub_abbrev_tac `inst_seq_ptr D 0 ctx func PG G tn
+  qmatch_asmsub_abbrev_tac `inst_seq_ptr F D 0 ctx func PG G tn
     (emitted_insts sa c3) s H2 tm2` >>
   `emitted_insts sa c3 = emitted_insts sa c1 ++ emitted_insts c1 c3` by
     (irule emitted_insts_append >> fs[inst_extends_def]) >>
@@ -181,7 +181,7 @@ Resume abi_decode_getelemptr_success_ptr[phases]:
     simp[Abbr `un`] >>
   drule_all abi_decode_scalar_compile_replay_ptr >>
   disch_then (qspecl_then [`PG`, `D`] strip_assume_tac) >>
-  qmatch_asmsub_abbrev_tac `inst_seq_ptr D 0 ctx func PG H2 tm2
+  qmatch_asmsub_abbrev_tac `inst_seq_ptr F D 0 ctx func PG H2 tm2
     (emitted_insts c3 sb) s2 Hfinal tk` >>
   suspend "compose"
 QED
@@ -195,11 +195,11 @@ Resume abi_decode_getelemptr_success_ptr[compose]:
      rpt strip_tac >> fs[]) >>
   `s2.vs_inst_idx = s.vs_inst_idx + LENGTH (emitted_insts sa c3)` by
     (qpat_x_assum `s2.vs_inst_idx = s.vs_inst_idx + _` mp_tac >> simp[]) >>
-  `inst_seq_ptr D 0 ctx func PG G tn (emitted_insts sa sb) s Hfinal tk` by
-    (qpat_x_assum `inst_seq_ptr _ _ _ _ _ _ _ (emitted_insts sa c3) _ _ _` mp_tac >>
+  `inst_seq_ptr F D 0 ctx func PG G tn (emitted_insts sa sb) s Hfinal tk` by
+    (qpat_x_assum `inst_seq_ptr F _ _ _ _ _ _ _ (emitted_insts sa c3) _ _ _` mp_tac >>
      disch_then assume_tac >>
      drule_all inst_seq_ptr_append_normalized >> strip_tac >>
-     qpat_x_assum `inst_seq_ptr _ _ _ _ _ _ _ (_ ++ _) _ _ _` mp_tac >> simp[APPEND_ASSOC]) >>
+     qpat_x_assum `inst_seq_ptr F _ _ _ _ _ _ _ (_ ++ _) _ _ _` mp_tac >> simp[APPEND_ASSOC]) >>
   drule_all abi_decode_position_suffix_result >> strip_tac >>
   suspend "values"
 QED

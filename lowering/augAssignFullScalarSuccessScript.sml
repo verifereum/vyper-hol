@@ -20,7 +20,7 @@ Theorem augassign_scalar_success_uniform:
   EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode /\
              i.inst_opcode <> ALLOCA /\ i.inst_opcode <> GAS) code ==>
   ?G' tn'.
-    (!D. inst_seq_ptr D 0 ctx func PG G tn code s G' tn') /\
+    (!D. inst_seq_ptr F D 0 ctx func PG G tn code s G' tn') /\
     (!D lo explicit. allocas_from lo s ==>
       gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
         (OK (t with vs_inst_idx := s.vs_inst_idx + LENGTH code),G',tn') /\
@@ -43,12 +43,12 @@ Proof
      qpat_x_assum `scalar_shape i` mp_tac >>
      simp[scalar_shape_def, scalar_binary_def, scalar_unary_def] >>
      rpt strip_tac >> gvs[]) >>
-  `?H tm. inst_seq_ptr ARB 0 ctx func PG G tn code s H tm` by
+  `?H tm. inst_seq_ptr F ARB 0 ctx func PG G tn code s H tm` by
     (irule scalar_code_inst_seq_ptr_lo >>
      simp[allocas_from_def] >> qexists `A` >> simp[]) >>
-  `!D. inst_seq_ptr D 0 ctx func PG G tn code s H tm` by
+  `!D. inst_seq_ptr F D 0 ctx func PG G tn code s H tm` by
     (gen_tac >>
-     `?J tj. inst_seq_ptr D 0 ctx func PG G tn code s J tj` by
+     `?J tj. inst_seq_ptr F D 0 ctx func PG G tn code s J tj` by
        (irule scalar_code_inst_seq_ptr_lo >>
         simp[allocas_from_def] >> qexists `A` >> simp[]) >>
      metis_tac[inst_seq_ptr_ghost_unique]) >>
@@ -56,7 +56,7 @@ Proof
   conj_tac >- simp[] >>
   conj_tac >-
     (rpt gen_tac >> disch_tac >>
-     `inst_seq_ptr D 0 ctx func PG G tn code s H tm` by simp[] >>
+     `inst_seq_ptr F D 0 ctx func PG G tn code s H tm` by simp[] >>
      drule_all run_inst_seq_origin_ptr_lift >> simp[]) >>
   `!v. v IN A UNION BIGUNION (set (MAP (\i. set i.inst_outputs) code)) ==>
        op_prov H (Var v) = NONE /\ op_taint tm (Var v) = {}` by

@@ -28,7 +28,7 @@ Theorem abi_decode_valid_bytes_pruned_certificate:
   regions_disjoint B L d cap ==>
   ?Gf tf.
     run_inst_seq_mem_ok (emitted_insts sa en) s /\
-    inst_seq_ptr
+    inst_seq_ptr F
       <| d_stor := K (K {}); d_trans := K (K {}); d_imm := K {}; d_ret := K {} |>
       0 ctx fn PG G tn (emitted_insts sa en) s Gf tf /\
     abi_decode_ptr_window Gf tf raw src (n2w B) L /\

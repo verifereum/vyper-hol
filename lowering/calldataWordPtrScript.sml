@@ -228,7 +228,7 @@ Theorem calldata_word_overwrite_prefix_uniform_origin_joint:
   ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\
   s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
   ?s' G' tn'.
-    (!D. inst_seq_ptr D lo ctx fn PG G tn (emitted_insts sa sb) s G' tn') /\
+    (!D. inst_seq_ptr F D lo ctx fn PG G tn (emitted_insts sa sb) s G' tn') /\
     s' = actual with vs_inst_idx := LENGTH sb.cs_current_insts /\
     run_inst_seq (emitted_insts sa sb) s = OK (s' with vs_inst_idx := s.vs_inst_idx) /\
     ~s'.vs_halted /\ s'.vs_current_bb = sb.cs_current_bb /\
@@ -447,7 +447,7 @@ Resume calldata_word_overwrite_prefix_uniform_origin_joint[ghost_sequence]:
   `s2 with vs_inst_idx := s1.vs_inst_idx + LENGTH (emitted_insts c1 c2) = s2` by
     simp[venom_state_component_equality] >>
   gen_tac >>
-  `inst_seq_ptr D lo ctx fn PG H u
+  `inst_seq_ptr F D lo ctx fn PG H u
      (emitted_insts c1 c2 ++ emitted_insts c2 sb) s1 H' u'` by
     (irule inst_seq_ptr_append_ok >> simp[] >>
      qexistsl_tac [`G'`, `tn'`] >> simp[] >>
@@ -511,7 +511,7 @@ Theorem calldata_word_overwrite_prefix_uniform_seq:
   ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\
   s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
   ?s' G' tn'.
-    (!D. inst_seq_ptr D lo ctx fn PG G tn (emitted_insts sa sb) s G' tn') /\
+    (!D. inst_seq_ptr F D lo ctx fn PG G tn (emitted_insts sa sb) s G' tn') /\
     s' = actual with vs_inst_idx := LENGTH sb.cs_current_insts /\
     run_inst_seq (emitted_insts sa sb) s = OK (s' with vs_inst_idx := s.vs_inst_idx) /\
     ~s'.vs_halted /\ s'.vs_current_bb = sb.cs_current_bb /\

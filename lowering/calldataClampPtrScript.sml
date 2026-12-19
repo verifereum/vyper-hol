@@ -274,7 +274,7 @@ Theorem calldata_clamp_overwrite_prefix_uniform_origin_joint:
   ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\
   s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
   ?s' G' tn'.
-    (!D. inst_seq_ptr D lo ctx fn PG G tn (emitted_insts sa sb) s G' tn') /\
+    (!D. inst_seq_ptr F D lo ctx fn PG G tn (emitted_insts sa sb) s G' tn') /\
     run_inst_seq (emitted_insts sa sb) s =
       OK (s' with vs_inst_idx := s.vs_inst_idx) /\
     ~s'.vs_halted /\ s'.vs_current_bb = sb.cs_current_bb /\
@@ -376,7 +376,7 @@ Resume calldata_clamp_overwrite_prefix_uniform_origin_joint[ghost_frames]:
     (rpt strip_tac >> simp[Abbr `G3`, Abbr `G2`, Abbr `G1`,
        Abbr `tn3`, Abbr `tn2`, Abbr `tn1`, Abbr `i0`, Abbr `i1`, Abbr `i2`,
        mk_inst_def, step_prov_other_output, step_taint_other_output]) >>
-  `!D. inst_seq_ptr D lo ctx fn PG G tn (emitted_insts sa sb) s G3 tn3` by
+  `!D. inst_seq_ptr F D lo ctx fn PG G tn (emitted_insts sa sb) s G3 tn3` by
     suspend "sequence" >>
   suspend "endpoint"
 QED
@@ -604,7 +604,7 @@ Theorem calldata_clamp_overwrite_prefix_uniform_joint:
       FLOOKUP G' x = FLOOKUP G x /\ op_taint tn' (Var x) = op_taint tn (Var x)) /\
     (!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG G' tn' s') ==>
      !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s) /\
-    (!D. inst_seq_ptr D lo ctx fn PG G tn (emitted_insts sa sb) s G' tn') /\
+    (!D. inst_seq_ptr F D lo ctx fn PG G tn (emitted_insts sa sb) s G' tn') /\
     (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
       (s,G,tn) [] (OK s',G',tn'))
 Proof
@@ -641,7 +641,7 @@ Theorem calldata_clamp_overwrite_prefix_uniform_seq:
       FLOOKUP G' x = FLOOKUP G x /\ op_taint tn' (Var x) = op_taint tn (Var x)) /\
     (!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG G' tn' s') ==>
      !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s) /\
-    (!D. inst_seq_ptr D lo ctx fn PG G tn (emitted_insts sa sb) s G' tn')
+    (!D. inst_seq_ptr F D lo ctx fn PG G tn (emitted_insts sa sb) s G' tn')
 Proof
   strip_tac >>
   `ctx_has_dalloca ctx ==> allocas_below_fmp s` by simp[] >>
@@ -853,7 +853,7 @@ Theorem scalar_seq_abort_replay_ptr:
   bop_scalar_seq R A code B /\
   (!op. op IN A ==> op_prov G op = NONE /\ op_taint tn op = {}) /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\ run_inst_seq code s = Abort a t ==>
-  ?G' tn'. inst_seq_ptr D 0 ctx fn PG G tn code s G' tn' /\
+  ?G' tn'. inst_seq_ptr F D 0 ctx fn PG G tn code s G' tn' /\
     tn'.t_mem = tn.t_mem /\ tn'.t_stor = tn.t_stor /\
     tn'.t_trans = tn.t_trans /\ tn'.t_imm = tn.t_imm /\
     (!x. x IN R ==> FLOOKUP G' x = FLOOKUP G x /\
@@ -882,7 +882,7 @@ Theorem abi_decode_clamp_abort_ptr:
   op_prov G value = NONE /\ op_taint tn value = {} /\
   (!x. x IN R ==> not_fresh_at sa x) /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\ run_inst_seq (emitted_insts sa sb) s = Abort a t ==>
-  ?G' tn'. inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb) s G' tn' /\
+  ?G' tn'. inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb) s G' tn' /\
     tn'.t_mem = tn.t_mem /\ tn'.t_stor = tn.t_stor /\
     tn'.t_trans = tn.t_trans /\ tn'.t_imm = tn.t_imm /\
     (!x. x IN R ==> FLOOKUP G' x = FLOOKUP G x /\

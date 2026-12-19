@@ -18,7 +18,7 @@ Theorem compile_store_bytestring_inst_seq_ptr:
   (!i. w2n a <= i /\ i < w2n a + 32 ==> i NOTIN tn.t_mem) /\
   allocas_from lo s /\ lo <= s.vs_alloca_next /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
   ?Gf tnf.
-    inst_seq_ptr
+    inst_seq_ptr F
       (<|d_stor := K (K {}); d_trans := K (K {});
          d_imm := K {}; d_ret := K {}|>) lo ctx func PG G tn
       (emitted_insts sa sb) s Gf tnf /\
@@ -423,7 +423,7 @@ Proof
      qpat_x_assum `32 + 32 * word_size len < _` mp_tac >>
      pure_rewrite_tac[vfmConstantsTheory.word_size_def] >> decide_tac) >>
   `?Gf tnf.
-     inst_seq_ptr
+     inst_seq_ptr F
        (<|d_stor := K (K {}); d_trans := K (K {});
           d_imm := K {}; d_ret := K {}|>) lo ctx func PG G tn
        (emitted_insts sa sb) state Gf tnf /\

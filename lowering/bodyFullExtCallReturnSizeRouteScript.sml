@@ -237,12 +237,12 @@ Proof
   drule abiDecodeScalarRunSafetyTheory.abi_decode_scalar_run_safe >> disch_then (qspec_then `u` strip_assume_tac) >>
   drule_all bop_scalar_seq_run >>
   disch_then (qspecl_then [`func`,`PG`,`ARB`] strip_assume_tac) >>
-  rename1 `inst_seq_ptr ARB 0 ctx func PG G1 tn1 _ u G2 tn2` >>
+  rename1 `inst_seq_ptr F ARB 0 ctx func PG G1 tn1 _ u G2 tn2` >>
   qexistsl_tac [`G2`,`tn2`] >> reverse conj_tac
   >- (simp[] >> rpt strip_tac >> fs[op_taint_def] >> metis_tac[]) >>
   irule size_route_path_append >> goal_assum (drule_at Any) >>
   qx_gen_tac `D` >>
-  `?gD tnD. inst_seq_ptr D 0 ctx func PG G1 tn1 (emitted_insts m b) u gD tnD` by
+  `?gD tnD. inst_seq_ptr F D 0 ctx func PG G1 tn1 (emitted_insts m b) u gD tnD` by
     (drule_all bop_scalar_seq_run >>
      disch_then (qspecl_then [`func`,`PG`,`D`] strip_assume_tac) >> metis_tac[]) >>
   `gD = G2 /\ tnD = tn2` by metis_tac[inst_seq_ptr_ghost_unique] >>
@@ -301,7 +301,7 @@ Proof
      drule_all bop_scalar_seq_outputs >> strip_tac >> gvs[]) >>
   drule_all run_inst_seq_origin_ptr_abort_lift >>
   disch_then (qspecl_then [`explicit`,`PG`] (qx_choose_then `j` assume_tac)) >>
-  `!D. ?G2 tn2. inst_seq_ptr D 0 ctx func PG G1 tn1
+  `!D. ?G2 tn2. inst_seq_ptr F D 0 ctx func PG G1 tn1
      (prefix ++ [mk_inst id opc [needle] []]) u G2 tn2` by
     (qx_gen_tac `D` >>
      `opc = ASSERT \/ opc = ASSERT_UNREACHABLE` suffices_by
@@ -314,10 +314,10 @@ Proof
       (qx_choose_then `G2` (qx_choose_then `tn2` assume_tac)) th) >>
   qexistsl_tac [`v with vs_inst_idx := j`,`G2`,`tn2`] >>
   irule size_route_path_append >> goal_assum (drule_at Any) >> qx_gen_tac `D` >>
-  qpat_assum `!D. ?gD tnD. inst_seq_ptr D 0 _ _ _ _ _ _ _ gD tnD`
+  qpat_assum `!D. ?gD tnD. inst_seq_ptr F D 0 _ _ _ _ _ _ _ gD tnD`
     (qspec_then `D` (qx_choose_then `gD` (qx_choose_then `tnD` assume_tac))) >>
   `gD = G2 /\ tnD = tn2` by metis_tac[inst_seq_ptr_ghost_unique] >>
-  qpat_assum `!D G tn G' tn'. inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _ ==> _`
+  qpat_assum `!D G tn G' tn'. inst_seq_ptr F _ _ _ _ _ _ _ _ _ _ _ ==> _`
     (qspecl_then [`D`,`G1`,`tn1`,`G2`,`tn2`] mp_tac) >>
   gvs[venom_state_fupdfupds, combinTheory.o_DEF]
 QED

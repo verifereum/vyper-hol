@@ -30,7 +30,7 @@ Theorem iszero_pair_certificate:
   run_inst_seq [mk_inst id ISZERO [x] [a];
                 mk_inst (id+1) ISZERO [Var a] [b]] s = OK t ==>
   ?H th.
-    inst_seq_ptr D 0 ctx fn PG G tn
+    inst_seq_ptr F D 0 ctx fn PG G tn
       [mk_inst id ISZERO [x] [a];
        mk_inst (id+1) ISZERO [Var a] [b]] s H th /\
     H = DRESTRICT (DRESTRICT G (COMPL {a})) (COMPL {b}) /\
@@ -69,7 +69,7 @@ Theorem convert_bool_fixed_certificate:
   compile_type_convert x ConvToBool sa = (out,sb) /\
   op_taint tn x = {} /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
   run_inst_seq (emitted_insts sa sb) s = OK t ==>
-  ?H th. inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb) s H th /\
+  ?H th. inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb) s H th /\
     op_prov H out = NONE /\ op_taint th out = {} /\
     (!p. not_fresh_at sa p ==>
       FLOOKUP H p = FLOOKUP G p /\

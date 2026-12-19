@@ -183,10 +183,10 @@ QED
 
 Theorem inst_seq_ptr_lower_bound_from_alloca_next:
   !code s G tn Gf tnf.
-    inst_seq_ptr D lo0 ctx fn PG G tn code s Gf tnf /\
+    inst_seq_ptr F D lo0 ctx fn PG G tn code s Gf tnf /\
     lo0 <= lo /\ allocas_from lo s /\ lo <= s.vs_alloca_next /\
     EVERY (\i. i.inst_opcode <> INVOKE) code ==>
-    inst_seq_ptr D lo ctx fn PG G tn code s Gf tnf
+    inst_seq_ptr F D lo ctx fn PG G tn code s Gf tnf
 Proof
   Induct >> simp[inst_seq_ptr_def] >> rpt gen_tac >> strip_tac >>
   conj_tac
@@ -243,7 +243,7 @@ Proof
     compile_store_bytestring_seq_ptr) >>
   disch_then (qspecl_then [`fn`, `PG`] strip_assume_tac) >>
   qexistsl_tac [`Gf`, `tnf`, `sf`] >> simp[] >> gen_tac >>
-  `inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb) s Gf tnf` by
+  `inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb) s Gf tnf` by
     (irule inst_seq_ptr_restore_ctx >> simp[] >>
      drule_all (Q.SPECL [`D`, `ctx with ctx_functions := []`, `fn`, `PG`]
        compile_store_bytestring_seq_ptr) >>
@@ -251,7 +251,7 @@ Proof
      metis_tac[inst_seq_ptr_ghost_unique]) >>
   `EVERY (\i. i.inst_opcode <> INVOKE) (emitted_insts sa sb)` by
     gvs[listTheory.EVERY_MEM] >>
-  `inst_seq_ptr D lo ctx fn PG G tn (emitted_insts sa sb) s Gf tnf` by
+  `inst_seq_ptr F D lo ctx fn PG G tn (emitted_insts sa sb) s Gf tnf` by
     (irule inst_seq_ptr_lower_bound_from_alloca_next >>
      simp[] >> qexists_tac `0` >>
      gvs[bytes_copy_insts_def, mk_inst_def]) >>

@@ -86,7 +86,7 @@ Resume u2s_compare_joint_transition[path]:
   `FLOOKUP G (u2s_var a 0) = NONE /\ op_taint tn (Var (u2s_var a 0)) = {}` by simp[] >>
   `run_inst_seq [u2s_inst a iid EQ [Var (u2s_var a 0); Lit 0w] [u2s_var a k]] s = OK u` by
     (simp[Abbr `u`] >> irule u2s_eq_run >> simp[]) >>
-  `!D. inst_seq_ptr D lo ctx fn PG G tn
+  `!D. inst_seq_ptr F D lo ctx fn PG G tn
     [u2s_inst a iid EQ [Var (u2s_var a 0); Lit 0w] [u2s_var a k]] s G1 tn1` by
     (gen_tac >> simp[u2s_inst_def, Abbr `G1`, Abbr `tn1`] >>
      irule u2s_clean_scalar_seq_cons >>
@@ -286,7 +286,7 @@ Resume u2s_setup_joint_transition[path]:
      first_assum (ACCEPT_TAC o MATCH_MP bodyFullHashKeccakFixedTheory.stmt_state_rel_allocas_below_fmp)) >>
   `run_inst_seq (TAKE 3 (u2s_setup a op (Var p))) s = OK u` by
     (simp[Abbr `u`] >> irule u2s_setup_run >> simp[eval_operand_def]) >>
-  `!D. inst_seq_ptr D lo ctx fn PG G tn (TAKE 3 (u2s_setup a op (Var p))) s G1 tn1` by
+  `!D. inst_seq_ptr F D lo ctx fn PG G tn (TAKE 3 (u2s_setup a op (Var p))) s G1 tn1` by
     (gen_tac >> simp[u2s_setup_def, u2s_inst_def] >>
      irule u2s_clean_assign_seq_cons >>
      simp[Abbr `G1`, Abbr `tn1`, u2s_step_assign] >>

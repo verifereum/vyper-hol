@@ -12,7 +12,7 @@ Theorem hash_store_sha3_seq_ptr:
     ptr_covers G tn p s 32 /\ lookup_var p s = SOME a /\
     eval_operand value s = SOME v /\ op_taint tn value = {} /\
     m <= 32 /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
-    ?G' tn'. inst_seq_ptr D 0 ctx fn PG G tn
+    ?G' tn'. inst_seq_ptr F D 0 ctx fn PG G tn
       [mk_inst sid MSTORE [Var p;value] [];
        mk_inst hid SHA3 [Var p;Lit (n2w m)] [out]] s G' tn'
 Proof
@@ -51,7 +51,7 @@ Theorem hash_alloc_store_sha3_seq_ptr:
     eval_operand value t = SOME v /\
     op_taint (step_taint (mk_inst aid ALLOCA [Lit 32w] [p]) s t tn) value = {} /\
     m <= 32 ==>
-    ?G' tn'. inst_seq_ptr D 0 ctx fn PG G tn
+    ?G' tn'. inst_seq_ptr F D 0 ctx fn PG G tn
       [mk_inst aid ALLOCA [Lit 32w] [p];
        mk_inst sid MSTORE [Var p;value] [];
        mk_inst hid SHA3 [Var p;Lit (n2w m)] [out]] s G' tn'
@@ -138,7 +138,7 @@ Theorem hash_alloc_store_sha3_counted:
     run_inst_seq [mk_inst aid ALLOCA [Lit 32w] [p];
        mk_inst sid MSTORE [Var p;value] [];
        mk_inst hid SHA3 [Var p;Lit (n2w m)] [out]] s = OK u ==>
-    ?G' tn'. inst_seq_ptr D 0 ctx fn PG G tn
+    ?G' tn'. inst_seq_ptr F D 0 ctx fn PG G tn
       [mk_inst aid ALLOCA [Lit 32w] [p];
        mk_inst sid MSTORE [Var p;value] [];
        mk_inst hid SHA3 [Var p;Lit (n2w m)] [out]] s G' tn' /\
@@ -158,7 +158,7 @@ QED
 
 Theorem hash_inst_seq_triple_endpoint:
   !D lo ctx fn PG G tn i1 i2 i3 s t1 t2 u G3 tn3.
-    inst_seq_ptr D lo ctx fn PG G tn [i1;i2;i3] s G3 tn3 /\
+    inst_seq_ptr F D lo ctx fn PG G tn [i1;i2;i3] s G3 tn3 /\
     step_inst_base i1 s = OK t1 /\
     step_inst_base i2 (t1 with vs_inst_idx := SUC s.vs_inst_idx) = OK t2 /\
     step_inst_base i3 (t2 with vs_inst_idx := SUC (SUC s.vs_inst_idx)) = OK u ==>
@@ -172,7 +172,7 @@ QED
 
 Theorem hash_inst_seq_triple_endpoint_raw:
   !D lo ctx fn PG G tn i1 i2 i3 s t1 t2 u G3 tn3.
-    inst_seq_ptr D lo ctx fn PG G tn [i1;i2;i3] s G3 tn3 /\
+    inst_seq_ptr F D lo ctx fn PG G tn [i1;i2;i3] s G3 tn3 /\
     ~is_terminator i2.inst_opcode /\ ~is_terminator i3.inst_opcode /\
     step_inst_base i1 s = OK t1 /\ step_inst_base i2 t1 = OK t2 /\
     step_inst_base i3 t2 = OK u ==>

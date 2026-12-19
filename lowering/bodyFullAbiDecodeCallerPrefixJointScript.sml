@@ -98,7 +98,7 @@ Proof
   drule_all (Q.SPECL [`ARB`, `ctx`, `fn`, `PG`] emit_mload_clean_seq_ptr) >>
   disch_then (qspecl_then [`fn`, `PG`] strip_assume_tac) >>
   rename1 `run_inst_seq (emitted_insts st sa) s = OK raw_load` >>
-  rename1 `inst_seq_ptr ARB 0 ctx fn PG G tn (emitted_insts st sa) s Gl tnl` >>
+  rename1 `inst_seq_ptr F ARB 0 ctx fn PG G tn (emitted_insts st sa) s Gl tnl` >>
   `not_fresh_at st data_var` by
     fs[abi_decoder_operand_live_def, abi_decoder_older_vars_def, not_fresh_at_def] >>
   qabbrev_tac `mid = raw_load with vs_inst_idx := LENGTH sa.cs_current_insts` >>
@@ -148,7 +148,7 @@ Proof
      `PG`, `Gl`, `ARB`] mp_tac) >>
   (impl_tac >- simp[]) >> strip_tac >>
   rename1 `run_inst_seq (emitted_insts sa sb) mid = OK (t with vs_inst_idx := mid.vs_inst_idx)` >>
-  rename1 `inst_seq_ptr ARB 0 ctx fn PG Gl tnl (emitted_insts sa sb) mid Gp tnp` >>
+  rename1 `inst_seq_ptr F ARB 0 ctx fn PG Gl tnl (emitted_insts sa sb) mid Gp tnp` >>
   `sa.cs_current_insts = st.cs_current_insts ++ emitted_insts st sa /\
    sb.cs_current_insts = sa.cs_current_insts ++ emitted_insts sa sb /\
    EVERY (\i. ~is_terminator i.inst_opcode) (emitted_insts st sa) /\
@@ -187,7 +187,7 @@ Proof
     (qpat_assum `run_inst_seq (emitted_insts st sa) s = OK raw_load` mp_tac >>
      simp[run_inst_seq_def, AllCaseEqs()] >> gvs[run_inst_seq_def, AllCaseEqs()]) >>
   `step_prov PG G il raw_load = Gl /\ step_taint il s raw_load tn = tnl` by
-    (qpat_assum `inst_seq_ptr ARB 0 ctx fn PG G tn (emitted_insts st sa) _ _ _` mp_tac >>
+    (qpat_assum `inst_seq_ptr F ARB 0 ctx fn PG G tn (emitted_insts st sa) _ _ _` mp_tac >>
      qpat_assum `emitted_insts st sa = [il]`
        (fn th => pure_once_rewrite_tac[th]) >>
      qpat_assum `step_inst_base il s = OK raw_load`
@@ -228,8 +228,8 @@ Resume abi_decode_caller_prefix_joint[origin]:
   `ptr_inst_ok (DF horizon) lo 0 ctx fn Gl tnl ia mid` by
     (simp[Abbr `ia`, NoAsms] >> irule bodyPtrEnvBuiltinsEdgesTheory.ptr_inst_ok_scalar_builtin_at >>
      simp[IgnAsm `mid = _ with vs_inst_idx := _`, DISJ_IMP_THM, FORALL_AND_THM]) >>
-  `inst_seq_ptr (DF horizon) lo ctx fn PG G tn (emitted_insts st sb) s Gp tnp` by
-    (qpat_x_assum `inst_seq_ptr ARB 0 ctx fn PG G tn (emitted_insts st sb) _ _ _` mp_tac >>
+  `inst_seq_ptr F (DF horizon) lo ctx fn PG G tn (emitted_insts st sb) s Gp tnp` by
+    (qpat_x_assum `inst_seq_ptr F ARB 0 ctx fn PG G tn (emitted_insts st sb) _ _ _` mp_tac >>
      qpat_x_assum `ptr_inst_ok (DF horizon) lo 0 ctx fn Gl tnl ia mid` mp_tac >>
      simp[inst_seq_ptr_def]) >>
   `OK t = OK ((t with vs_inst_idx := s.vs_inst_idx)

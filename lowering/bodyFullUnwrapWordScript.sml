@@ -272,7 +272,7 @@ Proof
   qspecl_then [`not_fresh_at sb`, `u`, `out`, `sb.cs_next_id`, `func`, `src`, D0_Q]
     mp_tac (Q.GENL [`P`, `t`, `out`, `id`, `fn`, `p`, `D`] ctor_mload_segment) >>
   impl_tac >- (simp[] >> metis_tac[]) >> strip_tac >>
-  `inst_seq_ptr ^(Parse.Term D0_Q) lo ctx func PG G tn [inst] s Gf tnf` by
+  `inst_seq_ptr F ^(Parse.Term D0_Q) lo ctx func PG G tn [inst] s Gf tnf` by
     (first_x_assum (qspec_then `s.vs_inst_idx` mp_tac) >>
      `s with vs_inst_idx := s.vs_inst_idx = s` by
        simp[venom_state_component_equality] >>
@@ -467,7 +467,7 @@ Proof
      qmatch_goalsub_abbrev_tac `run_inst_seq [i0] s` >>
      simp[run_inst_seq_def] >> Cases_on `step_inst_base i0 s` >> simp[]) >>
   `Gf = step_prov PG G inst u /\ tnf = step_taint inst s u tn` by
-    (qpat_x_assum `inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _` mp_tac >>
+    (qpat_x_assum `inst_seq_ptr F _ _ _ _ _ _ _ _ _ _ _` mp_tac >>
      simp[inst_seq_ptr_def, Abbr `inst`]) >>
   `slot_copy_word (if tr then TLOAD else SLOAD) s a =
      if tr then tload a s else sload a s` by
@@ -724,7 +724,7 @@ Proof
    u.vs_accounts = s.vs_accounts /\ u.vs_transient = s.vs_transient /\
    u.vs_immutables = s.vs_immutables` by
     fs[state_frame_def, venom_state_component_equality] >>
-  `inst_seq_ptr ^(Parse.Term D0_Q) lo ctx func PG G tn (emitted_insts sb sc) s Gf tnf` by
+  `inst_seq_ptr F ^(Parse.Term D0_Q) lo ctx func PG G tn (emitted_insts sb sc) s Gf tnf` by
     (first_x_assum (qspec_then `s.vs_inst_idx` mp_tac) >>
      `s with vs_inst_idx := s.vs_inst_idx = s` by
        simp[venom_state_component_equality] >>
@@ -834,7 +834,7 @@ Resume unwrap_code_word_origin_ptr_lo_frame[runtime]:
     mp_tac (Q.GENL [`P`, `t`, `out`, `id`, `fn`, `arg`, `D`]
               code_copy_load_segment) >>
   impl_tac >- (simp[] >> metis_tac[]) >> strip_tac >>
-  `inst_seq_ptr ^(Parse.Term D0_Q) lo ctx func PG G tn [inst] s Gf tnf` by
+  `inst_seq_ptr F ^(Parse.Term D0_Q) lo ctx func PG G tn [inst] s Gf tnf` by
     (first_x_assum (qspec_then `s.vs_inst_idx` mp_tac) >>
      `s with vs_inst_idx := s.vs_inst_idx = s` by
        simp[venom_state_component_equality] >>

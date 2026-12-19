@@ -12724,7 +12724,7 @@ Proof
      simp[varsExtTheory.drop_fresh_def, allocas_from_def, allocas_below_fmp_def] >> (metis_tac[varsExtTheory.drop_fresh_def, allocas_from_def, allocas_below_fmp_def]))) >>
   `!D. ?Gs ts r.
      immutable_execution_frame su (drop_fresh su s) sb r /\
-     (!pc. inst_seq_ptr D lo ctx func PG G tn (emitted_insts su sb)
+     (!pc. inst_seq_ptr F D lo ctx func PG G tn (emitted_insts su sb)
           (drop_fresh su s with vs_inst_idx := pc) Gs ts) /\
      EVERY (\i. MEM i.inst_opcode [ADD; MLOAD; ISTORE]) (emitted_insts su sb) /\
      (!x. x IN ts.t_mem <=>
@@ -12754,7 +12754,7 @@ Proof
      simp[w2n_n2w, LESS_MOD]) >>
   `EVERY (\i. MEM i.inst_opcode [ADD; MLOAD; ISTORE]) (emitted_insts su sb) /\
    !D. ?Gs ts.
-     inst_seq_ptr D lo ctx func PG G tn (emitted_insts su sb) s Gs ts /\
+     inst_seq_ptr F D lo ctx func PG G tn (emitted_insts su sb) s Gs ts /\
      (!x. x IN ts.t_mem <=>
         if off <= x /\ x < off + 32*n then a + (x-off) IN tn.t_mem
         else x IN tn.t_mem) /\
@@ -12770,11 +12770,11 @@ Proof
        (irule immutable_direct_sequence_ptr >> simp[] >>
         qexists `drop_fresh su s` >> simp[varsExtTheory.vars_ext_drop_fresh] >>
         conj_tac >- fs[immutable_execution_frame_def] >>
-        qpat_x_assum `!pc. inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _`
+        qpat_x_assum `!pc. inst_seq_ptr F _ _ _ _ _ _ _ _ _ _ _`
           (qspec_then `(drop_fresh su s).vs_inst_idx` mp_tac) >> simp[]) >>
      asm_rewrite_tac[]) >>
   qpat_assum `!D. ?Gs ts. _` (qspec_then `DF (storage_trace_horizon ee.storage_trace)` strip_assume_tac) >>
-  `!D. inst_seq_ptr D lo ctx func PG G tn (emitted_insts su sb) s Gs ts` by
+  `!D. inst_seq_ptr F D lo ctx func PG G tn (emitted_insts su sb) s Gs ts` by
     ((gen_tac >> qpat_assum `!D. ?Gs ts. _` (qspec_then `D` strip_assume_tac) >>
      drule_all inst_seq_ptr_ghost_unique >> simp[] >> (metis_tac[inst_seq_ptr_ghost_unique]))) >>
   `run_inst_seq_mem_ok (emitted_insts su sb) s` by
@@ -12806,7 +12806,7 @@ Proof
      irule dalloca_no_wrap_non_dalloca >> simp[]) >>
   `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
      (s,G,tn) [] (OK q,Gs,ts)` by
-    (gen_tac >> qpat_assum `!D. inst_seq_ptr D lo ctx func PG G tn _ _ _ _`
+    (gen_tac >> qpat_assum `!D. inst_seq_ptr F D lo ctx func PG G tn _ _ _ _`
        (qspec_then `D` assume_tac) >>
      `lookup_block s.vs_current_bb func.fn_blocks = SOME bb /\
       isPREFIX (emitted_insts su sb) (DROP s.vs_inst_idx bb.bb_instructions)` by simp[] >>
@@ -13985,7 +13985,7 @@ Theorem body_assign_word_store_segment[local]:
   EVERY (\i. i.inst_opcode <> INVOKE /\ i.inst_opcode <> GAS /\
     ~is_terminator i.inst_opcode) (emitted_insts su sb) /\
   ?Gf tf u. run_inst_seq (emitted_insts su sb) s = OK u /\
-    (!k. inst_seq_ptr D lo ctx func PG G tn (emitted_insts su sb)
+    (!k. inst_seq_ptr F D lo ctx func PG G tn (emitted_insts su sb)
       (s with vs_inst_idx := k) Gf tf) /\
     tf.t_mem = tn.t_mem DIFF {j | off <= j /\ j < off + 32} /\
     tf.t_stor = tn.t_stor /\ tf.t_trans = tn.t_trans /\
@@ -14059,8 +14059,8 @@ Proof
   qx_gen_tac `D'` >>
   asm "segment" (qspecl_then [`func`,`PG`,`D'`] strip_assume_tac) >>
   `Gf' = Gf /\ tf' = tf` by
-    (qpat_assum `!k. inst_seq_ptr D' _ _ _ _ _ _ _ _ Gf' tf'` (qspec_then `0` mp_tac) >>
-     qpat_assum `!k. inst_seq_ptr D _ _ _ _ _ _ _ _ Gf tf` (qspec_then `0` mp_tac) >>
+    (qpat_assum `!k. inst_seq_ptr F D' _ _ _ _ _ _ _ _ Gf' tf'` (qspec_then `0` mp_tac) >>
+     qpat_assum `!k. inst_seq_ptr F D _ _ _ _ _ _ _ _ Gf tf` (qspec_then `0` mp_tac) >>
      POP_ASSUM_LIST (K ALL_TAC) >> metis_tac[inst_seq_ptr_ghost_unique]) >>
   `u' = u` by metis_tac[exec_result_11] >>
   `run_inst_seq_mem_ok (emitted_insts su sb) s` by
@@ -14084,7 +14084,7 @@ Proof
      simp[EVERY_APPEND]) >>
   qpat_x_assum `Gf' = Gf` SUBST_ALL_TAC >>
   qpat_x_assum `tf' = tf` SUBST_ALL_TAC >>
-  qpat_assum `!k. inst_seq_ptr D' _ _ _ _ _ _ _ _ Gf tf`
+  qpat_assum `!k. inst_seq_ptr F D' _ _ _ _ _ _ _ _ Gf tf`
     (qspec_then `s.vs_inst_idx`
       (ACCEPT_TAC o REWRITE_RULE [venomStateTheory.venom_state_fupdselfid]))
 QED

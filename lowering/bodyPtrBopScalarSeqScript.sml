@@ -108,7 +108,7 @@ Theorem bop_scalar_seq_run:
   bop_scalar_seq R A code B /\
   (!op. op IN A ==> op_prov G op = NONE /\ op_taint tn op = {}) /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\ run_inst_seq code s = OK t ==>
-  ?G' tn'. inst_seq_ptr D 0 ctx fn PG G tn code s G' tn' /\
+  ?G' tn'. inst_seq_ptr F D 0 ctx fn PG G tn code s G' tn' /\
     (!op. op IN B ==> op_prov G' op = NONE /\ op_taint tn' op = {}) /\
     tn'.t_mem = tn.t_mem /\ tn'.t_stor = tn.t_stor /\
     tn'.t_trans = tn.t_trans /\ tn'.t_imm = tn.t_imm /\
@@ -158,7 +158,7 @@ Resume bop_scalar_seq_run[assert]:
   rename1 `step_inst_base _ s = OK u` >>
   `u = s` by metis_tac[bop_assert_success_state] >>
   qpat_x_assum `u = s` SUBST_ALL_TAC >>
-  qmatch_goalsub_abbrev_tac `inst_seq_ptr D 0 ctx fn PG G tn (i::code)` >>
+  qmatch_goalsub_abbrev_tac `inst_seq_ptr F D 0 ctx fn PG G tn (i::code)` >>
   `ptr_inst_ok D 0 0 ctx fn G tn i s` by
     (simp[Abbr `i`] >> irule bop_assert_ptr_inst_ok >>
      simp[] >> metis_tac[]) >>
@@ -173,7 +173,7 @@ Resume bop_scalar_seq_run[assert]:
     simp[exprPtrUnwrapFramesTheory.copy_allocas_inst_idx] >>
   qpat_x_assum `!R A B s t G tn. _` (drule_at Any) >> disch_then drule >>
   disch_then drule >> disch_then drule >> strip_tac >>
-  rename1 `inst_seq_ptr D 0 ctx fn PG G tn code (s with vs_inst_idx := _) Gf tf` >>
+  rename1 `inst_seq_ptr F D 0 ctx fn PG G tn code (s with vs_inst_idx := _) Gf tf` >>
   qexistsl_tac [`Gf`, `tf`] >>
   simp[Once inst_seq_ptr_def] >> gvs[Abbr `i`]
 QED
@@ -186,7 +186,7 @@ Theorem bop_scalar_seq_path:
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\ run_inst_seq code s = OK t /\
   ~s.vs_halted /\ lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
   isPREFIX code (DROP s.vs_inst_idx bb.bb_instructions) ==>
-  ?G' tn'. inst_seq_ptr D 0 ctx fn PG G tn code s G' tn' /\
+  ?G' tn'. inst_seq_ptr F D 0 ctx fn PG G tn code s G' tn' /\
     gas_path_ptr F D 0 ctx fn PG G tn s 0 G' tn'
       (OK (t with vs_inst_idx := s.vs_inst_idx + LENGTH code)) /\
     (!op. op IN B ==> op_prov G' op = NONE /\ op_taint tn' op = {}) /\
@@ -210,10 +210,10 @@ Theorem bop_inst_seq_ptr_append:
   !prefix s t G tn G1 tn1 suffix G2 tn2.
   EVERY (\i. ~is_terminator i.inst_opcode) prefix /\
   run_inst_seq prefix s = OK t /\
-  inst_seq_ptr D lo ctx fn PG G tn prefix s G1 tn1 /\
-  inst_seq_ptr D lo ctx fn PG G1 tn1 suffix
+  inst_seq_ptr F D lo ctx fn PG G tn prefix s G1 tn1 /\
+  inst_seq_ptr F D lo ctx fn PG G1 tn1 suffix
     (t with vs_inst_idx := s.vs_inst_idx + LENGTH prefix) G2 tn2 ==>
-  inst_seq_ptr D lo ctx fn PG G tn (prefix ++ suffix) s G2 tn2
+  inst_seq_ptr F D lo ctx fn PG G tn (prefix ++ suffix) s G2 tn2
 Proof
   Induct
   >- (simp[run_inst_seq_def, inst_seq_ptr_def] >> rpt strip_tac >> gvs[]) >>
@@ -239,7 +239,7 @@ Theorem bop_scalar_seq_assert_abort_checked:
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\ run_inst_seq prefix s = OK t /\ op IN B /\
   (opc = ASSERT \/ opc = ASSERT_UNREACHABLE) /\
   step_inst_base (mk_inst id opc [op] []) t = Abort a v ==>
-  ?G' tn'. inst_seq_ptr D 0 ctx fn PG G tn
+  ?G' tn'. inst_seq_ptr F D 0 ctx fn PG G tn
       (prefix ++ [mk_inst id opc [op] []]) s G' tn' /\
     (!op. op IN B ==> op_prov G' op = NONE /\ op_taint tn' op = {}) /\
     tn'.t_mem = tn.t_mem /\ tn'.t_stor = tn.t_stor /\
@@ -300,7 +300,7 @@ Proof
      disch_then (qspec_then `[mk_inst id opc [op] []]` mp_tac) >>
      simp[run_inst_seq_def]) >>
   gvs[] >>
-  drule_at (Pat `inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _`)
+  drule_at (Pat `inst_seq_ptr F _ _ _ _ _ _ _ _ _ _ _`)
     run_inst_seq_abort_gas_path_ptr >>
   disch_then (drule_at (Pat `run_inst_seq _ _ = _`)) >>
   disch_then (qspec_then `bb` mp_tac) >>

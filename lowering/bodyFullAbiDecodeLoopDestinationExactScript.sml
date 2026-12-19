@@ -165,7 +165,7 @@ Proof
      strip_tac >>
      simp[Abbr `s1`, Abbr `u1`, update_var_def, allocas_from_def]) >>
   `lo <= s.vs_alloca_next` by fs[] >>
-  `!D. inst_seq_ptr D lo ctx fn PG G tn (emitted_insts sa c1) s G1 tn1` by
+  `!D. inst_seq_ptr F D lo ctx fn PG G tn (emitted_insts sa c1) s G1 tn1` by
     (gen_tac >> irule inst_seq_ptr_zero_to_lo >>
      simp[] >> qexists_tac `D` >>
      drule_all (abiDecodePtrBytesTailTheory.abi_decode_ptr_output_address |>
@@ -184,7 +184,7 @@ Proof
         simp[mk_inst_def, is_terminator_def, run_inst_seq_mem_ok_def,
           instMemFrontierTheory.below_frontier_no_ranges] >>
         BasicProvers.TOP_CASE_TAC >> simp[]) >>
-     qpat_assum `!D. inst_seq_ptr D lo _ _ _ _ _ _ _ _ _`
+     qpat_assum `!D. inst_seq_ptr F D lo _ _ _ _ _ _ _ _ _`
        (qspec_then `D` assume_tac) >>
      `c1.cs_current_bb = sa.cs_current_bb` by
        (qpat_assum `emit_op ADD _ sa = _` (mp_tac o MATCH_MP emit_op_facts) >>
@@ -285,7 +285,7 @@ Proof
     (qpat_assum `emit_op ADD _ c2 = _` (mp_tac o MATCH_MP emit_op_facts) >>
      strip_tac >> simp[Abbr `s3`, Abbr `u3`, update_var_def, allocas_from_def]) >>
   `lo <= s2.vs_alloca_next` by simp[] >>
-  `!D. inst_seq_ptr D lo ctx fn PG G2 tn2 (emitted_insts c2 sb) s2 G3 tn3` by
+  `!D. inst_seq_ptr F D lo ctx fn PG G2 tn2 (emitted_insts c2 sb) s2 G3 tn3` by
     (gen_tac >> irule inst_seq_ptr_zero_to_lo >>
      simp[] >> qexists_tac `D` >>
      drule_all (abiDecodePtrBytesTailTheory.abi_decode_ptr_output_address |>
@@ -304,7 +304,7 @@ Proof
         simp[mk_inst_def, is_terminator_def, run_inst_seq_mem_ok_def,
           instMemFrontierTheory.below_frontier_no_ranges] >>
         BasicProvers.TOP_CASE_TAC >> simp[]) >>
-     qpat_assum `!D. inst_seq_ptr D lo _ _ _ G2 _ _ _ _ _`
+     qpat_assum `!D. inst_seq_ptr F D lo _ _ _ G2 _ _ _ _ _`
        (qspec_then `D` assume_tac) >>
      `sb.cs_current_bb = c2.cs_current_bb` by
        (qpat_assum `emit_op ADD _ c2 = _` (mp_tac o MATCH_MP emit_op_facts) >>

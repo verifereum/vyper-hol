@@ -141,7 +141,7 @@ Resume rest_word_membership_ctor_header_full_joint[none]:
   `ptr_inst_ok (DF H) lo 0 ctx fn (G H) (TF H) ins s` by
     suspend "none_check" >>
   qexistsl_tac [`g`, `tn`] >> conj_tac
-  >- (`inst_seq_ptr (DF H) lo ctx fn PG (G H) (TF H) code s g tn` by
+  >- (`inst_seq_ptr F (DF H) lo ctx fn PG (G H) (TF H) code s g tn` by
         (`step_inst_base ins s = OK u` by
           simp[Abbr `ins`, mk_inst_def, step_inst_base_opcode_eqs, exec_read1_def] >>
          pure_asm_rewrite_tac[inst_seq_ptr_def] >> simp[] >> metis_tac[]) >>
@@ -241,7 +241,7 @@ Resume rest_word_membership_ctor_header_full_joint[some_finish]:
     simp[instIdxIndepTheory.step_inst_inst_idx_indep,
       instIdxIndepTheory.exec_result_map_def, Abbr `li`, mk_inst_def, is_terminator_def] >>
   qexistsl_tac [`g`, `tn`] >> conj_tac
-  >- (`inst_seq_ptr (DF H) lo ctx fn PG (G H) (TF H) code s g tn` by
+  >- (`inst_seq_ptr F (DF H) lo ctx fn PG (G H) (TF H) code s g tn` by
         (pure_asm_rewrite_tac[inst_seq_ptr_def] >> simp[] >> metis_tac[]) >>
       `EVERY (\ins. ins.inst_opcode <> INVOKE /\ ~is_terminator ins.inst_opcode) code /\
        FILTER (\ins. ins.inst_opcode = GAS) code = []` by
@@ -387,7 +387,7 @@ Resume rest_word_membership_ctor_header_const_full_joint[none]:
   `step_prov PG G ins u = g /\ step_taint ins s u TF = tn` by suspend "none_ghost" >>
   `ptr_inst_ok (DF H) lo 0 ctx fn G TF ins s` by suspend "none_check" >>
   conj_tac
-  >- (`inst_seq_ptr (DF H) lo ctx fn PG G TF code s g tn` by
+  >- (`inst_seq_ptr F (DF H) lo ctx fn PG G TF code s g tn` by
         (`step_inst_base ins s = OK u` by
           simp[Abbr `ins`, mk_inst_def, step_inst_base_opcode_eqs, exec_read1_def] >>
          pure_asm_rewrite_tac[inst_seq_ptr_def] >> simp[] >> metis_tac[]) >>
@@ -486,7 +486,7 @@ Resume rest_word_membership_ctor_header_const_full_joint[some_finish]:
     simp[instIdxIndepTheory.step_inst_inst_idx_indep,
       instIdxIndepTheory.exec_result_map_def, Abbr `li`, mk_inst_def, is_terminator_def] >>
   conj_tac
-  >- (`inst_seq_ptr (DF H) lo ctx fn PG G TF code s g tn` by
+  >- (`inst_seq_ptr F (DF H) lo ctx fn PG G TF code s g tn` by
         (pure_asm_rewrite_tac[inst_seq_ptr_def] >> simp[] >> metis_tac[]) >>
       `EVERY (\ins. ins.inst_opcode <> INVOKE /\ ~is_terminator ins.inst_opcode) code /\
        FILTER (\ins. ins.inst_opcode = GAS) code = []` by

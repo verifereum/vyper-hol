@@ -142,7 +142,7 @@ Proof
      `ptr_inst_ok D lo 0 ctx func G1 tn1 inst prepared` by
        ((irule (ptr_inst_ok_lower_bound_transport |> Q.INST [`lo0` |-> `0`]) >>
         simp[Abbr `inst`] >> irule ptr_inst_ok_mstore >> simp[] >> (metis_tac[Abbr `inst`, ptr_inst_ok_lower_bound_transport |> Q.INST [`lo0` |-> `0`], ptr_inst_ok_mstore]))) >>
-     `inst_seq_ptr D lo ctx func PG G1 tn1 (emitted_insts middle sb) prepared G1 tn2` by
+     `inst_seq_ptr F D lo ctx func PG G1 tn1 (emitted_insts middle sb) prepared G1 tn2` by
        simp[inst_seq_ptr_def, Abbr `tn2`] >>
      irule fragGasOriginPtrLoopTheory.emitted_origin_ptr_path >>
      simp[] >> qexists_tac `middle` >>
@@ -191,7 +191,7 @@ Theorem abi_decode_array_position_load_cut[local]:
   p+32 <= L /\ B+L < dimword (:256) /\ B+L <= s.vs_alloca_next ==>
   ?G2 tn2 u.
     run_inst_seq (emitted_insts sa sc) s = OK u /\
-    inst_seq_ptr D 0 ctx func PG G tn (emitted_insts sa sc) s G2 tn2 /\
+    inst_seq_ptr F D 0 ctx func PG G tn (emitted_insts sa sc) s G2 tn2 /\
     run_inst_seq_mem_ok (emitted_insts sa sc) s /\
     (u with vs_vars := s.vs_vars) = s /\
     abi_decode_ptr_window G2 tn2 u source (n2w B) L /\
@@ -263,7 +263,7 @@ Proof
   `run_inst_seq (emitted_insts sa sc) s = OK u` by
     (qunabbrev_tac `u` >> qunabbrev_tac `vpc` >>
      drule_all run_inst_seq_append_advanced >> simp[]) >>
-  `inst_seq_ptr D 0 ctx func PG G tn (emitted_insts sa sc) s G2 tn2` by
+  `inst_seq_ptr F D 0 ctx func PG G tn (emitted_insts sa sc) s G2 tn2` by
     (qunabbrev_tac `vpc` >> drule_all bop_inst_seq_ptr_append >> simp[]) >>
   `run_inst_seq_mem_ok (emitted_insts sa sb) s` by
     (irule attr_add_prefix_mem_ok >> metis_tac[]) >>
@@ -496,7 +496,7 @@ Theorem abi_decode_scalar_run_frame[local]:
   bop_scalar_seq R A code C /\ run_inst_seq code s = OK u /\
   (!op. op IN A ==> op_prov G op = NONE /\ op_taint tn op = {}) /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
-  ?H th. inst_seq_ptr D 0 ctx func PG G tn code s H th /\
+  ?H th. inst_seq_ptr F D 0 ctx func PG G tn code s H th /\
     run_inst_seq_mem_ok code s /\ u = s with vs_vars := u.vs_vars /\
     (!op. op IN C ==> op_prov H op = NONE /\ op_taint th op = {}) /\
     (!x. x IN R ==> lookup_var x u = lookup_var x s /\
@@ -526,7 +526,7 @@ Theorem abi_decode_dynarray_position_prefix_fresh_ptr[local]:
   op_taint tn pos = {} /\ op_taint tn hi = {} /\
   p+32 <= L /\ B+L < dimword (:256) /\ B+L <= s.vs_alloca_next ==>
   ?ar H th. addr = Var ar /\
-    inst_seq_ptr D 0 ctx func PG G tn (emitted_insts sa sb) s H th /\
+    inst_seq_ptr F D 0 ctx func PG G tn (emitted_insts sa sb) s H th /\
     run_inst_seq_mem_ok (emitted_insts sa sb) s /\
     abi_decode_ptr_window H th u source (n2w B) L /\
     abi_decode_ptr_window H th u ar (n2w (B+p)) 32 /\
@@ -608,7 +608,7 @@ Resume abi_decode_dynarray_position_prefix_fresh_ptr[load_and_tail]:
   `run_inst_seq_mem_ok b s1` by
     ((qpat_assum `run_inst_seq_mem_ok _ s1pc` mp_tac >>
      simp[Abbr `b`, Abbr `s1pc`, run_inst_seq_mem_ok_inst_idx] >> (metis_tac[Abbr `b`, Abbr `s1pc`, run_inst_seq_mem_ok_inst_idx]))) >>
-  `inst_seq_ptr D 0 ctx func PG G tn (a ++ b) s G2 tn2` by
+  `inst_seq_ptr F D 0 ctx func PG G tn (a ++ b) s G2 tn2` by
     (qunabbrev_tac `s1pc` >> qunabbrev_tac `b` >>
      drule_all bop_inst_seq_ptr_append >> simp[]) >>
   `run_inst_seq_mem_ok (a ++ b) s /\ run_inst_seq (a ++ b) s = OK s2` by
@@ -644,7 +644,7 @@ Resume abi_decode_dynarray_position_prefix_fresh_ptr[tail]:
      qpat_assum `EVERY _ c`
        (mp_then Any (fn th => pure_rewrite_tac[th]) fragExecTheory.run_inst_seq_inst_idx) >>
      qpat_assum `run_inst_seq c s2 = OK u` (fn th => rewrite_tac[th, exec_result_map_def]) >> (simp[exec_result_map_def]))) >>
-  `?G3 tn3. inst_seq_ptr D 0 ctx func PG G2 tn2 c entry G3 tn3 /\
+  `?G3 tn3. inst_seq_ptr F D 0 ctx func PG G2 tn2 c entry G3 tn3 /\
      (!x. not_fresh_at st3 x ==> lookup_var x u = lookup_var x s2 /\
        FLOOKUP G3 x = FLOOKUP G2 x /\ op_taint tn3 (Var x) = op_taint tn2 (Var x)) /\
      tn3.t_mem = tn2.t_mem /\ tn3.t_stor = tn2.t_stor /\
@@ -661,7 +661,7 @@ Resume abi_decode_dynarray_position_prefix_fresh_ptr[tail]:
      disch_then (qspecl_then [`func`, `PG`, `D`] strip_assume_tac) >>
      qexistsl_tac [`H`, `th`] >>
      simp[] >> fs[Abbr `R2`, Abbr `entry`, lookup_var_def]) >>
-  `inst_seq_ptr D 0 ctx func PG G tn ((a ++ b) ++ c) s G3 tn3` by
+  `inst_seq_ptr F D 0 ctx func PG G tn ((a ++ b) ++ c) s G3 tn3` by
     (qunabbrev_tac `entry` >>
      `EVERY (\i. ~is_terminator i.inst_opcode) (a ++ b)` by simp[] >>
      drule_all bop_inst_seq_ptr_append >> simp[]) >>
@@ -756,7 +756,7 @@ Proof
   `EVERY (\i. i.inst_opcode <> INVOKE /\ i.inst_opcode <> ALLOCA) (emitted_insts sa sb) /\
    EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode /\ i.inst_opcode <> GAS)
      (emitted_insts sa sb)` by fs[EVERY_MEM] >>
-  `inst_seq_ptr
+  `inst_seq_ptr F
     <|d_stor := K (K {}); d_trans := K (K {}); d_imm := K {}; d_ret := K {}|>
     lo ctx func PG G tn (emitted_insts sa sb) s H th` by
     (irule (fragGasCopySeqLiftPropsTheory.inst_seq_ptr_lower_bound_transport |> Q.INST [`lo0` |-> `0`]) >> simp[]) >>

@@ -52,7 +52,7 @@ Theorem method_id_literal_dynamic_sim_full_from_endpoint:
     (!x. not_fresh_at sa x ==> FLOOKUP G' x = FLOOKUP G0 x /\
        FLOOKUP tn'.t_var x = FLOOKUP tn0.t_var x) /\
     (!H. valid_horizon cx st0 H es.storage_trace ==>
-       inst_seq_ptr (DF H) lo ctx func PG G0 tn0 (emitted_insts sa sb) s0 G' tn' /\
+       inst_seq_ptr F (DF H) lo ctx func PG G0 tn0 (emitted_insts sa sb) s0 G' tn' /\
        stmt_state_rel H ctx func cenv cx es u) ==>
     !H. valid_horizon cx st0 H es.storage_trace ==>
       vv_post H ctx func cenv cx
@@ -157,11 +157,11 @@ Proof
           vfmConstantsTheory.word_size_def, dimword_def] >>
      disch_then drule_all >> simp[]) >>
   (conj_tac
-   >- (`inst_seq_ptr (DF H) lo ctx func PG G0 tn0
+   >- (`inst_seq_ptr F (DF H) lo ctx func PG G0 tn0
          (emitted_insts sa cs') s0 G' tn'` by
-        (qpat_assum `!H. valid_horizon _ _ H _ ==> inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _ /\ _`
+        (qpat_assum `!H. valid_horizon _ _ H _ ==> inst_seq_ptr F _ _ _ _ _ _ _ _ _ _ _ /\ _`
            (drule_then strip_assume_tac) >> first_assum ACCEPT_TAC) >>
-      drule_at (Pat `inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _`)
+      drule_at (Pat `inst_seq_ptr F _ _ _ _ _ _ _ _ _ _ _`)
         (Q.INST [`retaint` |-> `F`] run_inst_seq_gas_origin_ptr_path) >>
       disch_then (qspec_then `gas_explicit_sites ctx shadow_ctx` mp_tac) >>
       simp[] >> disch_then irule >> simp[] >>

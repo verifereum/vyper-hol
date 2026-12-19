@@ -75,9 +75,9 @@ Proof
   (impl_tac >- simp[]) >>
   disch_then (qx_choose_then `HG` (qx_choose_then `tm` strip_assume_tac)) >>
   `HG = H /\ tm = th` by
-    (qpat_assum `!k. inst_seq_ptr ARB _ _ _ _ _ _ _ _ H th`
+    (qpat_assum `!k. inst_seq_ptr F ARB _ _ _ _ _ _ _ _ H th`
        (qspec_then `s.vs_inst_idx` mp_tac) >>
-     qpat_assum `!k. inst_seq_ptr ARB _ _ _ _ _ _ _ _ HG tm`
+     qpat_assum `!k. inst_seq_ptr F ARB _ _ _ _ _ _ _ _ HG tm`
        (qspec_then `s.vs_inst_idx` mp_tac) >>
      qpat_assum `emitted_insts sa sb = _` mp_tac >>
      POP_ASSUM_LIST (K ALL_TAC) >> simp[] >>
@@ -110,13 +110,13 @@ Proof
        `p`,`32`,`capacity`,`n`,`Lit 32w`]
        mp_tac pointer_offset_covers >>
      (impl_tac >- simp[eval_operand_def,op_taint_def]) >> simp[]) >>
-  `!D. inst_seq_ptr D 0 ctx func PG G tn (emitted_insts sa sb) s H th` by
+  `!D. inst_seq_ptr F D 0 ctx func PG G tn (emitted_insts sa sb) s H th` by
     (gen_tac >>
      drule_all compile_bytestring_src_fixed_frame >>
      disch_then (qspecl_then [`D`,`func`,`PG`] strip_assume_tac) >>
-     qpat_x_assum `!k. inst_seq_ptr D _ _ _ _ _ _ _ _ _ _`
+     qpat_x_assum `!k. inst_seq_ptr F D _ _ _ _ _ _ _ _ _ _`
        (qspec_then `s.vs_inst_idx` mp_tac) >>
-     qpat_assum `!k. inst_seq_ptr ARB _ _ _ _ _ _ (emitted_insts sa sb) _ H th`
+     qpat_assum `!k. inst_seq_ptr F ARB _ _ _ _ _ _ (emitted_insts sa sb) _ H th`
        (qspec_then `s.vs_inst_idx` mp_tac) >>
      POP_ASSUM_LIST (K ALL_TAC) >> simp[] >>
      metis_tac[inst_seq_ptr_ghost_unique]) >>
@@ -135,7 +135,7 @@ Proof
          simp[EVERY_APPEND,venomInstTheory.mk_inst_def]) >>
       conj_tac >- (drule compile_bytestring_src_mem_ok >> simp[eval_operand_def]) >>
       irule inst_seq_ptr_zero_to_lo >> simp[] >> qexists_tac `D` >>
-      qpat_assum `!D. inst_seq_ptr D 0 ctx func PG G tn (emitted_insts sa sb) s H th`
+      qpat_assum `!D. inst_seq_ptr F D 0 ctx func PG G tn (emitted_insts sa sb) s H th`
         (qspec_then `D` mp_tac) >>
       qpat_assum `emitted_insts sa sb = _` mp_tac >>
       POP_ASSUM_LIST (K ALL_TAC) >> simp[]

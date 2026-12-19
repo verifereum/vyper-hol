@@ -49,7 +49,7 @@ Proof
   gvs[immutable_execution_frame_def, Excl "GSYM"] >>
   rename1 `run_inst_seq (emitted_insts sa sb) s = OK u` >>
   rename1 `tf.t_stor = tn.t_stor` >>
-  rename1 `inst_seq_ptr D lo ctx fn PG G tn _ _ Gf tf` >>
+  rename1 `inst_seq_ptr F D lo ctx fn PG G tn _ _ Gf tf` >>
   `w2n a + 32 <= s.vs_alloca_next` by decide_tac >>
   drule_all bodyImmutableStoreMemoryTheory.immutable_store_word_mem_ok >> strip_tac >>
   `sb.cs_current_bb = sa.cs_current_bb` by fs[same_blocks_def] >>
@@ -63,7 +63,7 @@ Proof
     (fs[FILTER_EQ_NIL, EVERY_MEM] >> gen_tac >> disch_tac >>
      qpat_assum `!i. MEM i _ ==> i.inst_opcode = ADD \/ _`
        (drule_then strip_assume_tac) >> simp[]) >>
-  `inst_seq_ptr D lo ctx fn PG G tn (emitted_insts sa sb) s Gf tf` by
+  `inst_seq_ptr F D lo ctx fn PG G tn (emitted_insts sa sb) s Gf tf` by
     (first_x_assum (qspec_then `s.vs_inst_idx` mp_tac) >> simp[]) >>
   `(ctx_has_dalloca ctx ==>
      !pre i post u. emitted_insts sa sb = pre ++ i::post /\

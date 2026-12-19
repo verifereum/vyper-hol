@@ -384,13 +384,13 @@ Resume body_append_local_primitive_full[append_suffix]:
   drule_all (Q.INST [`D` |-> `DF (storage_trace_horizon mid.storage_trace)`,
                      `fn` |-> `func`, `PG` |-> `PG`] append_memory_word_ptr) >>
   disch_then (qspecl_then [`mid`, `func`, `PG`, `DF`] strip_assume_tac) >>
-  `!D k. inst_seq_ptr D lo ctx func PG G1 tn1
+  `!D k. inst_seq_ptr F D lo ctx func PG G1 tn1
        (emitted_insts sm sb) (t with vs_inst_idx := k) Gf tnf` by
     (rpt gen_tac >>
      drule_all append_memory_word_ptr >>
      disch_then (qspecl_then [`func`, `PG`, `D`] strip_assume_tac) >>
-     qpat_x_assum `!k. inst_seq_ptr (DF _) _ _ _ _ _ _ _ _ _ _` mp_tac >>
-     qpat_x_assum `!k. inst_seq_ptr D _ _ _ _ _ _ _ _ _ _` mp_tac >>
+     qpat_x_assum `!k. inst_seq_ptr F (DF _) _ _ _ _ _ _ _ _ _ _` mp_tac >>
+     qpat_x_assum `!k. inst_seq_ptr F D _ _ _ _ _ _ _ _ _ _` mp_tac >>
      rpt (pop_assum kall_tac) >>
      metis_tac[fragGasSeqPtrTheory.inst_seq_ptr_ghost_unique]) >>
   `mload (w2n bp) t = n2w (LENGTH vs)` by
@@ -485,7 +485,7 @@ Resume body_append_local_primitive_full[append_full]:
        ptr_inst_ok D lo 0 ctx func Gb tnb i2 (u1 with vs_inst_idx := j1) /\
        Gf = Gb /\ tnf = tnb` by
     (gen_tac >>
-     qpat_assum `!D k. inst_seq_ptr D _ _ _ _ _ _ _ _ _ _`
+     qpat_assum `!D k. inst_seq_ptr F D _ _ _ _ _ _ _ _ _ _`
        (qspecl_then [`D`, `t.vs_inst_idx`] mp_tac) >>
      qpat_assum `emitted_insts sm sb = _` (fn th => pure_rewrite_tac[th]) >>
      simp[fragGasSeqPtrTheory.inst_seq_ptr_def,
@@ -617,7 +617,7 @@ Resume body_append_local_primitive_full[append_success]:
          rpt (pop_assum kall_tac) >> disch_then SUBST1_TAC >>
          simp[EVERY_APPEND] >> rpt strip_tac >> fs[]) >>
      conj_tac >- (qexists_tac `bb` >> metis_tac[]) >>
-     qpat_assum `!D k. inst_seq_ptr D _ _ _ _ _ _ _ _ _ _`
+     qpat_assum `!D k. inst_seq_ptr F D _ _ _ _ _ _ _ _ _ _`
        (qspecl_then [`D`, `t.vs_inst_idx`] mp_tac) >> simp[NoAsms]) >>
   `env_consistent env cx mid` by
     (drule exprBodyPrePropsTheory.expr_sim_inv_mods_env >> simp[]) >>

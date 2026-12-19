@@ -39,7 +39,7 @@ Proof
   rpt gen_tac >> strip_tac >> drule_all hash_keccak_bytes_inst_seq >>
   disch_then (qspecl_then [`ARB`, `fn`, `PG`] strip_assume_tac) >>
   qexistsl_tac [`G'`, `tn'`] >> simp[] >> gen_tac >>
-  `inst_seq_ptr D lo ctx fn PG G tn (emitted_insts sa sb) s G' tn'` by
+  `inst_seq_ptr F D lo ctx fn PG G tn (emitted_insts sa sb) s G' tn'` by
     (drule_all hash_keccak_bytes_inst_seq >>
      disch_then (qspecl_then [`D`, `fn`, `PG`] strip_assume_tac) >>
      `G' = G'' /\ tn' = tn''` by metis_tac[inst_seq_ptr_ghost_unique] >>

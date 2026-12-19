@@ -277,10 +277,10 @@ Proof
   disch_then (qspecl_then [`func`,`PG`,`G`,`ARB`] strip_assume_tac) >>
   rename1 `run_inst_seq (emitted_insts st0 st3) s = OK t` >>
   rename1 `op_taint tf lop = {}` >>
-  rename1 `!k. inst_seq_ptr ARB 0 (ctx with ctx_functions := []) func PG G tn
+  rename1 `!k. inst_seq_ptr F ARB 0 (ctx with ctx_functions := []) func PG G tn
     (emitted_insts st0 st3) (s with vs_inst_idx := k) Gf tf` >>
   drule_all append_guard_conditional_code >> strip_tac >>
-  `!D. inst_seq_ptr D 0 ctx func PG G tn (emitted_insts st0 st3) s Gf tf`
+  `!D. inst_seq_ptr F D 0 ctx func PG G tn (emitted_insts st0 st3) s Gf tf`
     by suspend "pointer" >>
   `?bb. lookup_block s.vs_current_bb func.fn_blocks = SOME bb /\
     isPREFIX (emitted_insts st0 st3) (DROP s.vs_inst_idx bb.bb_instructions)`
@@ -343,10 +343,10 @@ Proof
   disch_then (qspecl_then [`func`,`PG`,`G`,`ARB`] strip_assume_tac) >>
   rename1 `run_inst_seq (emitted_insts st0 st3) s = Abort Revert_abort t` >>
   rename1 `op_taint tf lop = {}` >>
-  rename1 `!k. inst_seq_ptr ARB 0 (ctx with ctx_functions := []) func PG G tn
+  rename1 `!k. inst_seq_ptr F ARB 0 (ctx with ctx_functions := []) func PG G tn
     (emitted_insts st0 st3) (s with vs_inst_idx := k) Gf tf` >>
   drule_all append_guard_conditional_code >> strip_tac >>
-  `!D. inst_seq_ptr D 0 ctx func PG G tn (emitted_insts st0 st3) s Gf tf`
+  `!D. inst_seq_ptr F D 0 ctx func PG G tn (emitted_insts st0 st3) s Gf tf`
     by suspend "pointer" >>
   `?bb. lookup_block s.vs_current_bb func.fn_blocks = SOME bb /\
     isPREFIX (emitted_insts st0 st3) (DROP s.vs_inst_idx bb.bb_instructions)`

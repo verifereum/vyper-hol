@@ -78,7 +78,7 @@ Proof
   drule_all compile_log_topic_ops_seq_ptr >>
   disch_then (fn th =>
     qspecl_then [`PG`, `ARB`] strip_assume_tac th >>
-    `!D. inst_seq_ptr D 0 ctx func PG G tn (emitted_insts sm sb) s Gf tnf` by
+    `!D. inst_seq_ptr F D 0 ctx func PG G tn (emitted_insts sm sb) s Gf tnf` by
       (gen_tac >> qspecl_then [`PG`, `D`] strip_assume_tac th >>
        metis_tac[inst_seq_ptr_ghost_unique])) >>
   `stmt_state_rel H ctx func cenv cx es t` by
@@ -92,7 +92,7 @@ Proof
   `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
      (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts),Gf,tnf)` by
     (gen_tac >>
-     `inst_seq_ptr D lo ctx func PG G tn (emitted_insts sm sb) s Gf tnf` by
+     `inst_seq_ptr F D lo ctx func PG G tn (emitted_insts sm sb) s Gf tnf` by
        (irule inst_seq_ptr_zero_to_lo >> simp[] >> qexists_tac `D` >> simp[]) >>
      irule fragGasOriginPtrLoopTheory.emitted_origin_ptr_path >> simp[] >>
      qexists_tac `sm` >> simp[] >>
@@ -308,10 +308,10 @@ Proof
                       is_terminator_def, run_inst_seq_def])) >>
   `step_prov PG G inst t = G /\ step_taint inst s t tn = tn` by
     simp[Abbr `inst`, Abbr `t`, log_ghost] >>
-  `inst_seq_ptr D 0 ctx func PG G tn [inst] s G tn` by
+  `inst_seq_ptr F D 0 ctx func PG G tn [inst] s G tn` by
     (drule_all inst_seq_ptr_singleton >>
      disch_then (qspec_then `PG` mp_tac) >> asm_simp_tac bool_ss []) >>
-  `inst_seq_ptr D lo ctx func PG G tn [inst] s G tn` by
+  `inst_seq_ptr F D lo ctx func PG G tn [inst] s G tn` by
     (irule inst_seq_ptr_zero_to_lo >> simp[] >> qexists_tac `D` >> simp[]) >>
   `run_inst_seq_mem_ok (emitted_insts sa sb) s` by
     (irule compile_log_emit_mem_ok >> metis_tac[]) >>
@@ -325,7 +325,7 @@ Proof
   `run_inst_seq (emitted_insts sa sb) s = OK t` by
     (qpat_assum `emitted_insts sa sb = [inst]` (fn th => rewrite_tac[th]) >>
      first_assum ACCEPT_TAC) >>
-  `inst_seq_ptr D lo ctx func PG G tn (emitted_insts sa sb) s G tn` by
+  `inst_seq_ptr F D lo ctx func PG G tn (emitted_insts sa sb) s G tn` by
     (qpat_assum `emitted_insts sa sb = [inst]` (fn th => rewrite_tac[th]) >>
      first_assum ACCEPT_TAC) >>
   `EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode /\

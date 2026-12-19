@@ -80,7 +80,7 @@ Proof
           source_memory_write_ranges_def]) >>
   `step_prov PG G inst u = G` by
     simp[Abbr `inst`, step_prov_def, set_prov_def, mk_inst_def, DRESTRICT_UNIV] >>
-  `inst_seq_ptr D lo ctx func PG G tn [inst] s G tn'` by
+  `inst_seq_ptr F D lo ctx func PG G tn [inst] s G tn'` by
     simp[inst_seq_ptr_def, Abbr `tn'`] >>
   `run_inst_seq_mem_ok [inst] s` by simp[run_inst_seq_mem_ok_def] >>
   `EVERY (\i. i.inst_opcode <> INVOKE /\ i.inst_opcode <> GAS /\

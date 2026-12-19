@@ -39,7 +39,7 @@ Theorem assign_base_bytes_mload_seq:
     lookup_var src s = SOME a /\
     (!i. w2n a <= i /\ i < w2n a + 32 ==> i NOTIN tn.t_mem) ==>
     ?G' tn' u.
-      (!k. inst_seq_ptr D 0 ctx fn PG G tn
+      (!k. inst_seq_ptr F D 0 ctx fn PG G tn
         [mk_inst id MLOAD [Var src] [out]] (s with vs_inst_idx := k) G' tn') /\
       run_inst_seq [mk_inst id MLOAD [Var src] [out]] s = OK u /\
       u = update_var out (mload (w2n a) s) s /\
@@ -88,7 +88,7 @@ Theorem assign_base_bytes_binop_seq:
     op_prov G left = NONE /\ op_prov G right = NONE /\
     (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
     ?G' tn' u.
-      (!k. inst_seq_ptr D 0 ctx fn PG G tn
+      (!k. inst_seq_ptr F D 0 ctx fn PG G tn
         [mk_inst id opc [left;right] [out]] (s with vs_inst_idx := k) G' tn') /\
       run_inst_seq [mk_inst id opc [left;right] [out]] s = OK u /\
       u = update_var out (f a b) s /\
@@ -141,7 +141,7 @@ Theorem assign_base_bytes_not_seq:
     eval_operand x s = SOME a /\ op_taint tn x = {} /\
     op_prov G x = NONE /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
     ?G' tn' u.
-      (!k. inst_seq_ptr D 0 ctx fn PG G tn
+      (!k. inst_seq_ptr F D 0 ctx fn PG G tn
         [mk_inst id NOT [x] [out]] (s with vs_inst_idx := k) G' tn') /\
       run_inst_seq [mk_inst id NOT [x] [out]] s = OK u /\
       u = update_var out (~a) s /\
@@ -193,11 +193,11 @@ Theorem assign_base_bytes_not_cons:
       (!p. p <> out ==> FLOOKUP G1 p = FLOOKUP G p /\
         op_taint tn1 (Var p) = op_taint tn (Var p)) ==>
       ?G2 tn2.
-        (!k. inst_seq_ptr D 0 ctx fn PG G1 tn1 code
+        (!k. inst_seq_ptr F D 0 ctx fn PG G1 tn1 code
           (update_var out (~a) s with vs_inst_idx := k) G2 tn2) /\
         Q G2 tn2) ==>
     ?G2 tn2.
-      (!k. inst_seq_ptr D 0 ctx fn PG G tn
+      (!k. inst_seq_ptr F D 0 ctx fn PG G tn
         (mk_inst id NOT [x] [out]::code)
         (s with vs_inst_idx := k) G2 tn2) /\ Q G2 tn2
 Proof
@@ -230,11 +230,11 @@ Theorem assign_base_bytes_binop_cons:
       (!p. p <> out ==> FLOOKUP G1 p = FLOOKUP G p /\
         op_taint tn1 (Var p) = op_taint tn (Var p)) ==>
       ?G2 tn2.
-        (!k. inst_seq_ptr D 0 ctx fn PG G1 tn1 code
+        (!k. inst_seq_ptr F D 0 ctx fn PG G1 tn1 code
           (update_var out (f a b) s with vs_inst_idx := k) G2 tn2) /\
         Q G2 tn2) ==>
     ?G2 tn2.
-      (!k. inst_seq_ptr D 0 ctx fn PG G tn
+      (!k. inst_seq_ptr F D 0 ctx fn PG G tn
         (mk_inst id opc [left;right] [out]::code)
         (s with vs_inst_idx := k) G2 tn2) /\ Q G2 tn2
 Proof
@@ -267,11 +267,11 @@ Theorem assign_base_bytes_mload_cons:
       (!p. p <> out ==> FLOOKUP G1 p = FLOOKUP G p /\
         op_taint tn1 (Var p) = op_taint tn (Var p)) ==>
       ?G2 tn2.
-        (!k. inst_seq_ptr D 0 ctx fn PG G1 tn1 code
+        (!k. inst_seq_ptr F D 0 ctx fn PG G1 tn1 code
           (update_var out (mload (w2n a) s) s with vs_inst_idx := k) G2 tn2) /\
         Q G2 tn2) ==>
     ?G2 tn2.
-      (!k. inst_seq_ptr D 0 ctx fn PG G tn
+      (!k. inst_seq_ptr F D 0 ctx fn PG G tn
         (mk_inst id MLOAD [Var src] [out]::code)
         (s with vs_inst_idx := k) G2 tn2) /\ Q G2 tn2
 Proof
@@ -294,7 +294,7 @@ Theorem assign_base_bytes_prefix_checked:
     lookup_var src s = SOME a /\ ALL_DISTINCT [x;m;y;z;r] /\
     (!i. w2n a <= i /\ i < w2n a + 32 ==> i NOTIN tn.t_mem) ==>
     ?G' tn'.
-      (!k. inst_seq_ptr D 0 ctx fn PG G tn
+      (!k. inst_seq_ptr F D 0 ctx fn PG G tn
         [mk_inst id MLOAD [Var src] [x];
          mk_inst (id+1) NOT [Lit 31w] [m];
          mk_inst (id+2) ADD [Var x; Lit 31w] [y];
@@ -360,7 +360,7 @@ Proof
   drule assign_base_bytes_prefix_code >> strip_tac >>
   drule_all assign_base_bytes_prefix_checked >>
   disch_then (qspecl_then [`D`, `fn`, `PG`, `sa.cs_next_id`] strip_assume_tac) >>
-  `inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb) s G' tn'` by
+  `inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb) s G' tn'` by
     (first_x_assum (qspec_then `s.vs_inst_idx` mp_tac) >> simp[]) >>
   `EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode)
     (emitted_insts sa sb)` by simp[mk_inst_def, is_terminator_def] >>

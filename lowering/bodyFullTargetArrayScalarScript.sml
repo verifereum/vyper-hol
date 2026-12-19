@@ -54,8 +54,8 @@ Theorem array_scalar_cons_ptr[local]:
       op_prov H op = NONE /\ op_taint tm op = {}) /\
     (!v. MEM v ins.inst_outputs ==>
       op_prov H (Var v) = NONE /\ op_taint tm (Var v) = {}) ==>
-    ?G' tn'. inst_seq_ptr D lo ctx func PG H tm code u G' tn') ==>
-  ?G' tn'. inst_seq_ptr D lo ctx func PG G tn (ins::code) s G' tn'
+    ?G' tn'. inst_seq_ptr F D lo ctx func PG H tm code u G' tn') ==>
+  ?G' tn'. inst_seq_ptr F D lo ctx func PG G tn (ins::code) s G' tn'
 Proof
   strip_tac >>
   `ptr_inst_ok D lo 0 ctx func G tn ins s` by
@@ -74,7 +74,7 @@ Theorem array_bounds_check_ptr_exists[local]:
   op_prov G idx = NONE /\ op_prov G len = NONE /\
   op_taint tn idx = {} /\ op_taint tn len = {} /\
   allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
-  ?G' tn'. inst_seq_ptr D lo ctx func PG G tn (emitted_insts sa sb) s G' tn'
+  ?G' tn'. inst_seq_ptr F D lo ctx func PG G tn (emitted_insts sa sb) s G' tn'
 Proof
   Cases_on `sgn` >>
   simp[array_bounds_check_def, array_bounds_valid_def,
@@ -168,7 +168,7 @@ QED
 
 Theorem array_bounds_check_metadata[local]:
   array_bounds_check idx len sgn sa = ((),sb) /\
-  inst_seq_ptr D lo ctx func PG G tn (emitted_insts sa sb) s H tm ==>
+  inst_seq_ptr F D lo ctx func PG G tn (emitted_insts sa sb) s H tm ==>
   (!x. not_fresh_at sa x ==>
     FLOOKUP H x = FLOOKUP G x /\
     FLOOKUP tm.t_var x = FLOOKUP tn.t_var x) /\
@@ -204,7 +204,7 @@ Theorem array_bounds_check_joint_ok:
   ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\
   s.vs_inst_idx = LENGTH sa.cs_current_insts /\
   run_inst_seq_mem_ok (emitted_insts sa sb) s /\
-  inst_seq_ptr D lo ctx func PG G tn (emitted_insts sa sb) s G' tn' ==>
+  inst_seq_ptr F D lo ctx func PG G tn (emitted_insts sa sb) s G' tn' ==>
   ?t. run_inst_seq (emitted_insts sa sb) s = OK t /\
     gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
       (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts),G',tn') /\
@@ -248,7 +248,7 @@ Theorem array_elem_ptr_joint:
   ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\
   s.vs_inst_idx = LENGTH sa.cs_current_insts /\
   run_inst_seq_mem_ok (emitted_insts sa sb) s /\
-  inst_seq_ptr D lo ctx func PG G tn (emitted_insts sa sb) s G' tn' ==>
+  inst_seq_ptr F D lo ctx func PG G tn (emitted_insts sa sb) s G' tn' ==>
   ?t. run_inst_seq (emitted_insts sa sb) s = OK t /\
     gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
       (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts),G',tn') /\
@@ -282,7 +282,7 @@ Theorem array_abort_joint_run[local]:
       !pre i post u. code = pre ++ i::post /\
         run_inst_seq pre s = OK u ==>
         unitTransformDefs$dalloca_no_wrap i u) /\
-    inst_seq_ptr D lo ctx func PG G tn code s G' tn' /\
+    inst_seq_ptr F D lo ctx func PG G tn code s G' tn' /\
     run_inst_seq code s = Abort a t ==>
     ?j. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
           (Abort a (t with vs_inst_idx := j),G',tn')
@@ -304,7 +304,7 @@ Theorem array_bounds_check_joint_abort:
   ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\
   s.vs_inst_idx = LENGTH sa.cs_current_insts /\
   run_inst_seq_mem_ok (emitted_insts sa sb) s /\
-  inst_seq_ptr D lo ctx func PG G tn (emitted_insts sa sb) s G' tn' ==>
+  inst_seq_ptr F D lo ctx func PG G tn (emitted_insts sa sb) s G' tn' ==>
   ?t j. run_inst_seq (emitted_insts sa sb) s = Abort Revert_abort t /\
     gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
       (Abort Revert_abort (t with vs_inst_idx := j),G',tn')
@@ -332,7 +332,7 @@ Theorem array_bounds_check_certified:
   op_taint tn idx = {} /\ op_taint tn len = {} /\
   allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
   run_inst_seq_mem_ok (emitted_insts sa sb) s /\
-  ?G' tn'. inst_seq_ptr D lo ctx func PG G tn (emitted_insts sa sb) s G' tn' /\
+  ?G' tn'. inst_seq_ptr F D lo ctx func PG G tn (emitted_insts sa sb) s G' tn' /\
     tn'.t_mem = tn.t_mem /\ tn'.t_stor = tn.t_stor /\
     tn'.t_trans = tn.t_trans /\ tn'.t_imm = tn.t_imm /\
     (!x. not_fresh_at sa x ==>
@@ -347,7 +347,7 @@ Proof
   strip_tac >>
   `run_inst_seq_mem_ok (emitted_insts sa sb) s` by
     metis_tac[array_bounds_check_mem_ok] >> simp[] >>
-  `?G' tn'. inst_seq_ptr D lo ctx func PG G tn (emitted_insts sa sb) s G' tn'`
+  `?G' tn'. inst_seq_ptr F D lo ctx func PG G tn (emitted_insts sa sb) s G' tn'`
     by (irule array_bounds_check_ptr_exists >> metis_tac[]) >>
   qexistsl_tac [`G'`, `tn'`] >> simp[] >>
   drule_all array_bounds_check_metadata >> strip_tac >> simp[] >>
@@ -379,8 +379,8 @@ Theorem array_address_cons_ptr[local]:
     allocas_from lo u /\ (ctx_has_dalloca ctx ==> allocas_below_fmp u) /\
     (!op. op_taint tn op = {} ==> op_taint tm op = {}) /\
     op_taint tm (Var out) = {} ==>
-    ?G' tn'. inst_seq_ptr D lo ctx func PG H tm code u G' tn') ==>
-  ?G' tn'. inst_seq_ptr D lo ctx func PG G tn
+    ?G' tn'. inst_seq_ptr F D lo ctx func PG H tm code u G' tn') ==>
+  ?G' tn'. inst_seq_ptr F D lo ctx func PG G tn
     (mk_inst id opc [left;right] [out]::code) s G' tn'
 Proof
   strip_tac >>
@@ -399,7 +399,7 @@ Theorem array_elem_ptr_exists[local]:
   array_elem_ptr bop idx dyn ws esz sa = (p,sb) /\
   op_taint tn bop = {} /\ op_taint tn idx = {} /\
   allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
-  ?G' tn'. inst_seq_ptr D lo ctx func PG G tn (emitted_insts sa sb) s G' tn'
+  ?G' tn'. inst_seq_ptr F D lo ctx func PG G tn (emitted_insts sa sb) s G' tn'
 Proof
   Cases_on `dyn` >>
   simp[array_elem_ptr_def, emit_op_def, comp_bind_def, comp_ignore_bind_def,
@@ -428,11 +428,11 @@ QED
 Theorem array_address_cons_success[local]:
   run_inst_seq (ins::code) s = OK t /\
   EVERY (\i. ~is_terminator i.inst_opcode) code /\ 
-  inst_seq_ptr D lo ctx func PG G tn (ins::code) s H tm ==>
+  inst_seq_ptr F D lo ctx func PG G tn (ins::code) s H tm ==>
   ?u. step_inst_base ins s = OK u /\
     run_inst_seq code (u with vs_inst_idx := SUC s.vs_inst_idx) =
       OK (t with vs_inst_idx := SUC s.vs_inst_idx) /\
-    inst_seq_ptr D lo ctx func PG (step_prov PG G ins u) (step_taint ins s u tn)
+    inst_seq_ptr F D lo ctx func PG (step_prov PG G ins u) (step_taint ins s u tn)
       code (u with vs_inst_idx := SUC s.vs_inst_idx) H tm
 Proof
   simp[run_inst_seq_def, inst_seq_ptr_def] >> strip_tac >>
@@ -446,7 +446,7 @@ Theorem array_elem_ptr_nonalias_metadata[local]:
   (!x. bop = Var x ==> not_fresh_at sa x) /\ op_prov G idx = NONE /\
   op_taint tn bop = {} /\ op_taint tn idx = {} /\
   run_inst_seq (emitted_insts sa sb) s = OK t /\
-  inst_seq_ptr D lo ctx func PG G tn (emitted_insts sa sb) s H tm ==>
+  inst_seq_ptr F D lo ctx func PG G tn (emitted_insts sa sb) s H tm ==>
   op_prov H p = op_prov G bop /\ op_taint tm p = {}
 Proof
   Cases_on `dyn` >>
@@ -476,7 +476,7 @@ Theorem array_elem_ptr_output_metadata[local]:
   fresh_vars_wrt sa s /\ op_prov G idx = NONE /\
   op_taint tn bop = {} /\ op_taint tn idx = {} /\
   run_inst_seq (emitted_insts sa sb) s = OK t /\
-  inst_seq_ptr D lo ctx func PG G tn (emitted_insts sa sb) s H tm ==>
+  inst_seq_ptr F D lo ctx func PG G tn (emitted_insts sa sb) s H tm ==>
   op_prov H p = op_prov G bop /\ op_taint tm p = {}
 Proof
   strip_tac >>
@@ -496,7 +496,7 @@ Theorem array_elem_ptr_certified:
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
   run_inst_seq_mem_ok (emitted_insts sa sb) s /\
   ?t H tm. run_inst_seq (emitted_insts sa sb) s = OK t /\
-    inst_seq_ptr D lo ctx func PG G tn (emitted_insts sa sb) s H tm /\
+    inst_seq_ptr F D lo ctx func PG G tn (emitted_insts sa sb) s H tm /\
     op_taint tm p = {} /\ op_prov H p = op_prov G bop /\
     tm.t_mem = tn.t_mem /\ tm.t_stor = tn.t_stor /\
     tm.t_trans = tn.t_trans /\ tm.t_imm = tn.t_imm /\
@@ -512,7 +512,7 @@ Proof
    run_inst_seq_mem_ok (emitted_insts sa sb) s` by
     metis_tac[array_elem_ptr_shape_mem] >> simp[] >>
   drule_all array_elem_ptr_run >> strip_tac >>
-  `?H tm. inst_seq_ptr D lo ctx func PG G tn (emitted_insts sa sb) s H tm`
+  `?H tm. inst_seq_ptr F D lo ctx func PG G tn (emitted_insts sa sb) s H tm`
     by (irule array_elem_ptr_exists >> metis_tac[]) >>
   qexistsl_tac [`ss'`, `H`, `tm`] >> simp[] >>
   drule_all array_elem_ptr_output_metadata >> strip_tac >> simp[] >>
@@ -569,7 +569,7 @@ Theorem array_elem_ptr_nonalias_uniform:
   op_prov G idx = NONE /\ allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
   run_inst_seq_mem_ok (emitted_insts sa sb) s /\
   ?t H tm. run_inst_seq (emitted_insts sa sb) s = OK t /\
-    (!D. inst_seq_ptr D lo ctx func PG G tn (emitted_insts sa sb) s H tm) /\
+    (!D. inst_seq_ptr F D lo ctx func PG G tn (emitted_insts sa sb) s H tm) /\
     op_taint tm p = {} /\ op_prov H p = op_prov G bop /\
     tm.t_mem = tn.t_mem /\ tm.t_stor = tn.t_stor /\
     tm.t_trans = tn.t_trans /\ tm.t_imm = tn.t_imm /\
@@ -584,11 +584,11 @@ Proof
    run_inst_seq_mem_ok (emitted_insts sa sb) s` by
     metis_tac[array_elem_ptr_shape_mem] >> simp[] >>
   drule_all array_elem_ptr_nonalias_run >> strip_tac >>
-  `?H tm. inst_seq_ptr ARB lo ctx func PG G tn (emitted_insts sa sb) s H tm`
+  `?H tm. inst_seq_ptr F ARB lo ctx func PG G tn (emitted_insts sa sb) s H tm`
     by (irule array_elem_ptr_exists >> metis_tac[]) >>
-  `!D. inst_seq_ptr D lo ctx func PG G tn (emitted_insts sa sb) s H tm` by
+  `!D. inst_seq_ptr F D lo ctx func PG G tn (emitted_insts sa sb) s H tm` by
     (gen_tac >>
-     `?H' tm'. inst_seq_ptr D lo ctx func PG G tn (emitted_insts sa sb) s H' tm'`
+     `?H' tm'. inst_seq_ptr F D lo ctx func PG G tn (emitted_insts sa sb) s H' tm'`
        by (irule array_elem_ptr_exists >> metis_tac[]) >>
      metis_tac[inst_seq_ptr_ghost_unique]) >>
   qexistsl [`t`, `H`, `tm`] >> simp[] >>
@@ -689,7 +689,7 @@ Proof
   drule_all array_bounds_check_nonalias_run >> strip_tac >>
   `run_inst_seq_mem_ok (emitted_insts sa sb) s` by
     metis_tac[array_bounds_check_mem_ok] >>
-  `?H tm. inst_seq_ptr
+  `?H tm. inst_seq_ptr F
     <|d_stor := K (K {}); d_trans := K (K {}); d_imm := K {}; d_ret := K {}|>
     lo ctx func PG G tn (emitted_insts sa sb) s H tm` by
     (irule array_bounds_check_ptr_exists >> metis_tac[]) >>

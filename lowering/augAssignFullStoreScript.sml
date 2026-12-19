@@ -48,7 +48,7 @@ Proof
   drule_all emit_storage_store_ptr >>
   disch_then (qspecl_then [`func`, `PG`, `G`, `D`] assume_tac) >>
   qpat_x_assum `emitted_insts sa sb = _` SUBST_ALL_TAC >>
-  `inst_seq_ptr D lo ctx func PG G tn [inst] s G un` by
+  `inst_seq_ptr F D lo ctx func PG G tn [inst] s G un` by
     (irule inst_seq_ptr_zero_to_lo >> simp[Abbr `un`] >>
      qexists_tac `D` >> fs[]) >>
   `ptr_inst_ok D lo 0 ctx func G tn inst s /\

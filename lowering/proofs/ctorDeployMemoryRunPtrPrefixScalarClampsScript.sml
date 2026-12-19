@@ -857,7 +857,7 @@ Theorem prefix_scalar_word_success:
     ((!fuel. ptr_safe_run F D lo fuel ctx fn PG H qt
       (end with vs_inst_idx := s.vs_inst_idx+5)) ==>
      !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s) /\
-    (!D'. inst_seq_ptr D' lo ctx fn PG G tn xs s H qt)
+    (!D'. inst_seq_ptr F D' lo ctx fn PG G tn xs s H qt)
 Proof
   strip_tac >>
   qabbrev_tac `w = word_of_bytes T (0w:bytes32)
@@ -898,7 +898,7 @@ Proof
     (simp[Abbr `qt`, Abbr `q2`, Abbr `q1`, Abbr `q0`, Abbr `u`,
           Abbr `t`, Abbr `r`, Abbr `l`] >>
      irule (SRULE [LET_THM] prefix_scalar_word_frames) >> simp[]) >>
-  `!D'. inst_seq_ptr D' lo ctx fn PG G tn xs s H qt` by
+  `!D'. inst_seq_ptr F D' lo ctx fn PG G tn xs s H qt` by
     (gen_tac >>
      qabbrev_tac `jj = mk_inst (iid+1)
        (if signed then SIGNEXTEND else if left then SHL else SHR) [Lit n;Var x] [y]` >>
@@ -1069,7 +1069,7 @@ Theorem prefix_scalar_checked_ghost:
     ((!fuel. ptr_safe_run F D lo fuel ctx fn PG H qt
       (t with vs_inst_idx := LENGTH st'.cs_current_insts)) ==>
      !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s) /\
-    (!D'. inst_seq_ptr D' lo ctx fn PG G tn (emitted_insts st st') s H qt)
+    (!D'. inst_seq_ptr F D' lo ctx fn PG G tn (emitted_insts st st') s H qt)
 Proof
   disch_then (CONJUNCTS_THEN2 assume_tac strip_assume_tac) >>
   drule_at (Pat `compile_abi_decode_to_buf _ _ _ _ _ _ _ = _`)

@@ -75,7 +75,7 @@ QED
 Theorem word_neg_checked_sequence:
   eval_operand v s = SOME w /\ op_taint tn v = {} /\
   allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
-  ?G' tn'. inst_seq_ptr D lo ctx fn PG G tn
+  ?G' tn'. inst_seq_ptr F D lo ctx fn PG G tn
     [mk_inst id SGT [v; Lit bound] [x];
      mk_inst (id + 1) ASSERT [Var x] [];
      mk_inst (id + 2) SUB [Lit 0w; v] [y]] s G' tn'
@@ -87,7 +87,7 @@ Proof
   drule word_neg_sgt_step >>
   disch_then (qspecl_then [`x`, `id`, `bound`] assume_tac) >>
   simp[Once inst_seq_ptr_def] >>
-  qmatch_goalsub_abbrev_tac `inst_seq_ptr _ _ _ _ _ G1 tn1 _ s1` >>
+  qmatch_goalsub_abbrev_tac `inst_seq_ptr F _ _ _ _ _ G1 tn1 _ s1` >>
   `op_taint tn1 (Var x) = {}` by
     (simp[Abbr `tn1`] >> irule word_arithmetic_output_clean >> simp[mk_inst_def]) >>
   `allocas_from lo s1` by
@@ -101,7 +101,7 @@ Proof
   drule word_neg_assert_step >> disch_then (qspec_then `id + 1` assume_tac) >>
   simp[Once inst_seq_ptr_def] >>
   reverse (Cases_on `w > bound`) >> simp[] >>
-  qmatch_goalsub_abbrev_tac `inst_seq_ptr _ _ _ _ _ G2 tn2 _ s2` >>
+  qmatch_goalsub_abbrev_tac `inst_seq_ptr F _ _ _ _ _ G2 tn2 _ s2` >>
 
   `op_taint tn1 v = {}` by
     (Cases_on `v` >> simp[op_taint_def] >>
@@ -128,7 +128,7 @@ QED
 Theorem word_neg_emitted_checked:
   compile_neg v ty sa = (op,sb) /\ eval_operand v s = SOME w /\
   op_taint tn v = {} /\ allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
-  ?G' tn'. inst_seq_ptr D lo ctx fn PG G tn (emitted_insts sa sb) s G' tn'
+  ?G' tn'. inst_seq_ptr F D lo ctx fn PG G tn (emitted_insts sa sb) s G' tn'
 Proof
   strip_tac >> drule word_neg_emitted_insts >> strip_tac >>
   asm_rewrite_tac[] >> irule word_neg_checked_sequence >>

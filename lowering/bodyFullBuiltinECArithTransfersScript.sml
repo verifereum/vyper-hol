@@ -100,14 +100,14 @@ Proof
      OK (v with vs_inst_idx := SUC s.vs_inst_idx)` by
     simp[Abbr `i2`, Abbr `v`, step_inst_base_opcode_eqs,
          exec_write2_def, eval_operand_def, lookup_var_def, mstore_def] >>
-  `!D. inst_seq_ptr D lo ctx func PG G tn [i1;i2] s Gu tv` by
+  `!D. inst_seq_ptr F D lo ctx func PG G tn [i1;i2] s Gu tv` by
     (gen_tac >> simp[inst_seq_ptr_def, Abbr `tv`]) >>
   qexistsl_tac [`t with vs_inst_idx := s.vs_inst_idx + 2`, `Gu`, `tv`] >>
   conj_tac
   >- (gen_tac >>
       `EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode)
         (emitted_insts sa sb)` by simp[Abbr `i1`, Abbr `i2`, mk_inst_def, is_terminator_def] >>
-      `inst_seq_ptr D lo ctx func PG G tn (emitted_insts sa sb) s Gu tv` by simp[] >>
+      `inst_seq_ptr F D lo ctx func PG G tn (emitted_insts sa sb) s Gu tv` by simp[] >>
       `(ctx_has_dalloca ctx ==>
         !pre i post u. emitted_insts sa sb = pre ++ i::post /\
           run_inst_seq pre s = OK u ==> unitTransformDefs$dalloca_no_wrap i u)` by
@@ -217,7 +217,7 @@ Proof
     simp[Abbr `i2`, Abbr `w`, Abbr `v`, step_inst_base_opcode_eqs,
          exec_read1_def, bind_outputs_def, eval_operand_def, lookup_var_def,
          update_var_def, FLOOKUP_UPDATE, mload_def] >>
-  `!D. inst_seq_ptr D lo ctx func PG G tn [i1;i2] s Gw tw` by
+  `!D. inst_seq_ptr F D lo ctx func PG G tn [i1;i2] s Gw tw` by
     (gen_tac >> simp[inst_seq_ptr_def, Abbr `tw`, Abbr `Gw`]) >>
   `run_inst_seq [i1;i2] s = OK w` by simp[run_inst_seq_def] >>
   `run_inst_seq_mem_ok [i1;i2] s` by
@@ -234,7 +234,7 @@ Proof
   >- (gen_tac >>
       `EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode)
         (emitted_insts sa sm)` by simp[Abbr `i1`, Abbr `i2`, mk_inst_def, is_terminator_def] >>
-      `inst_seq_ptr D lo ctx func PG G tn (emitted_insts sa sm) s Gw tw /\
+      `inst_seq_ptr F D lo ctx func PG G tn (emitted_insts sa sm) s Gw tw /\
        run_inst_seq_mem_ok (emitted_insts sa sm) s /\
        run_inst_seq (emitted_insts sa sm) s = OK w /\
        isPREFIX (emitted_insts sa sm) (DROP s.vs_inst_idx bb.bb_instructions)` by simp[] >>

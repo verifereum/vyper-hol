@@ -404,7 +404,7 @@ Theorem prefix_loop_element_dynamic_uniform_pair:
   run_inst_seq [mk_inst iid DLOAD [head] [x];
     mk_inst (iid+1) ADD [base_op;Var x] [y]] s = OK t ==>
   ?H qt.
-    (!D' k. inst_seq_ptr D' lo ctx fn PG G tn
+    (!D' k. inst_seq_ptr F D' lo ctx fn PG G tn
        [mk_inst iid DLOAD [head] [x]; mk_inst (iid+1) ADD [base_op;Var x] [y]]
        (s with vs_inst_idx := k) H qt) /\
     op_taint qt (Var y) = {} /\
@@ -438,7 +438,7 @@ Proof
     (simp[Abbr `s2`] >> irule slotCopyExecutionTheory.slot_copy_step_add >>
      simp[Abbr `s1`,eval_operand_def,lookup_var_def,update_var_def,FLOOKUP_UPDATE]) >>
   `t = s2` by gvs[run_inst_seq_def] >>
-  `!D' k. inst_seq_ptr D' lo ctx fn PG G tn
+  `!D' k. inst_seq_ptr F D' lo ctx fn PG G tn
      [mk_inst iid DLOAD [head] [x]; mk_inst (iid+1) ADD [base_op;Var x] [y]]
      (s with vs_inst_idx := k)
      (set_prov g1 [y] (first_prov g1 [base_op;Var x]))
@@ -538,12 +538,12 @@ Theorem prefix_loop_element_arith_seq_cons[local]:
   eval_operand a s = SOME (u:bytes32) /\ eval_operand b s = SOME v /\
   op_taint tn a = {} /\ op_taint tn b = {} /\
   allocas_from (lo:num) s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
-  inst_seq_ptr D lo ctx fn PG
+  inst_seq_ptr F D lo ctx fn PG
     (set_prov G [x] (if opc = ADD then first_prov G [a;b] else NONE))
     (tn with t_var := tn.t_var |+ (x,{})) rest
     ((update_var x (if opc = ADD then u+v else u*v) s)
       with vs_inst_idx := SUC s.vs_inst_idx) H qt ==>
-  inst_seq_ptr D lo ctx fn PG G tn
+  inst_seq_ptr F D lo ctx fn PG G tn
     (mk_inst iid opc [a;b] [x]::rest) s H qt
 Proof
   strip_tac >>
@@ -575,7 +575,7 @@ Theorem prefix_loop_element_indexed_uniform_pair:
      mk_inst (iid+1) MUL [idx;Lit stride] [y];
      mk_inst (iid+2) ADD [Var x;Var y] [z]] s = OK t ==>
   ?H qt.
-    (!D' k. inst_seq_ptr D' lo ctx fn PG G tn
+    (!D' k. inst_seq_ptr F D' lo ctx fn PG G tn
        [mk_inst iid ADD [dst;Lit 32w] [x];
         mk_inst (iid+1) MUL [idx;Lit stride] [y];
         mk_inst (iid+2) ADD [Var x;Var y] [z]]
@@ -616,7 +616,7 @@ Proof
      simp[Abbr `s3`] >> irule slotCopyExecutionTheory.slot_copy_step_add >>
      gvs[Abbr `s2`,Abbr `s1`,eval_operand_def,lookup_var_def,update_var_def,FLOOKUP_UPDATE,ALL_DISTINCT]) >>
   `t = s3` by gvs[run_inst_seq_def] >>
-  `!D' k. inst_seq_ptr D' lo ctx fn PG G tn
+  `!D' k. inst_seq_ptr F D' lo ctx fn PG G tn
      [mk_inst iid ADD [dst;Lit 32w] [x];
       mk_inst (iid+1) MUL [idx;Lit stride] [y];
       mk_inst (iid+2) ADD [Var x;Var y] [z]]
@@ -724,7 +724,7 @@ Theorem prefix_loop_indexed_compiled_uniform_pair:
   op_prov G base_op = prov /\ allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
   run_inst_seq (emitted_insts st st') s = OK t ==>
   ?H qt.
-    (!D' k. inst_seq_ptr D' lo ctx fn PG G tn (emitted_insts st st')
+    (!D' k. inst_seq_ptr F D' lo ctx fn PG G tn (emitted_insts st st')
        (s with vs_inst_idx := k) H qt) /\
     op_prov H address = prov /\ op_taint qt address = {} /\
     eval_operand address t = SOME (d+32w+j*n2w stride) /\
@@ -785,7 +785,7 @@ Theorem prefix_loop_dynamic_compiled_uniform_pair:
   allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
   run_inst_seq (emitted_insts st st') s = OK t ==>
   ?H qt.
-    (!D' k. inst_seq_ptr D' lo ctx fn PG G tn (emitted_insts st st')
+    (!D' k. inst_seq_ptr F D' lo ctx fn PG G tn (emitted_insts st st')
        (s with vs_inst_idx := k) H qt) /\
     op_taint qt address = {} /\
     eval_operand address t = SOME (c+abi_decode_load DLOAD a s) /\
@@ -837,7 +837,7 @@ Theorem prefix_loop_mload_compiled_uniform_pair:
   allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
   run_inst_seq (emitted_insts st st') s = OK t ==>
   ?H qt.
-    (!D' k. inst_seq_ptr D' lo ctx fn PG G tn (emitted_insts st st')
+    (!D' k. inst_seq_ptr F D' lo ctx fn PG G tn (emitted_insts st st')
        (s with vs_inst_idx := k) H qt) /\
     op_taint qt loaded = {} /\ eval_operand loaded t = SOME (mload (w2n p) s) /\
     qt.t_mem = tn.t_mem /\ qt.t_stor = tn.t_stor /\
@@ -868,7 +868,7 @@ Proof
     `0`,`fn`,`PG`,`D`] mp_tac) >> simp[LET_THM] >> strip_tac >>
   `t = update_var ("%" ++ toString st.cs_next_var) (mload (w2n p) s) s` by
     fs[run_inst_seq_def] >>
-  `!D' k. inst_seq_ptr D' lo ctx fn PG G tn
+  `!D' k. inst_seq_ptr F D' lo ctx fn PG G tn
      [mk_inst st.cs_next_id MLOAD [Var ip] ["%" ++ toString st.cs_next_var]]
      (s with vs_inst_idx := k)
      (DRESTRICT G (COMPL {"%" ++ toString st.cs_next_var}))
@@ -1001,7 +1001,7 @@ Theorem prefix_loop_optional_compiled_uniform_pair:
   allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
   run_inst_seq (emitted_insts st st') s = OK t ==>
   ?H qt.
-    (!D' k. inst_seq_ptr D' lo ctx fn PG G tn (emitted_insts st st')
+    (!D' k. inst_seq_ptr F D' lo ctx fn PG G tn (emitted_insts st st')
        (s with vs_inst_idx := k) H qt) /\
     op_taint qt address = {} /\
     qt.t_mem = tn.t_mem /\ qt.t_stor = tn.t_stor /\
@@ -1040,7 +1040,7 @@ Theorem prefix_loop_element_setup_uniform_pair:
   allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
   run_inst_seq (emitted_insts st c4) s = OK t ==>
   ?H qt.
-    (!D' k. inst_seq_ptr D' lo ctx fn PG G tn (emitted_insts st c4)
+    (!D' k. inst_seq_ptr F D' lo ctx fn PG G tn (emitted_insts st c4)
        (s with vs_inst_idx := k) H qt) /\
     op_taint qt idx = {} /\ op_taint qt child_src = {} /\
     op_taint qt child_dst = {} /\ op_prov H child_dst = prov /\
@@ -1152,7 +1152,7 @@ Proof
     (qpat_x_assum `EVERY _ (emitted_insts st c4)` mp_tac >>
      qpat_x_assum `emitted_insts st c4 = _` SUBST1_TAC >>
      simp_tac std_ss [EVERY_APPEND] >> rpt strip_tac >> simp[]) >>
-  `!D' k. inst_seq_ptr D' lo ctx fn PG G tn (emitted_insts st c4)
+  `!D' k. inst_seq_ptr F D' lo ctx fn PG G tn (emitted_insts st c4)
      (s with vs_inst_idx := k) H4 q4` by
     (rpt gen_tac >>
      qspecl_then [`emitted_insts c2 c3`,`emitted_insts c3 c4`,`s2`,`s3`,
@@ -1174,7 +1174,7 @@ Proof
      qpat_x_assum `emitted_insts st c4 = _` SUBST1_TAC >>
      simp_tac std_ss [APPEND_ASSOC]) >>
   qexistsl [`H4`,`q4`] >> simp[] >>
-  conj_tac >- (qpat_x_assum `!D' k. inst_seq_ptr D' lo ctx fn PG G tn (emitted_insts st c4) _ H4 q4` mp_tac >> simp[]) >>
+  conj_tac >- (qpat_x_assum `!D' k. inst_seq_ptr F D' lo ctx fn PG G tn (emitted_insts st c4) _ H4 q4` mp_tac >> simp[]) >>
   conj_tac
   >- (gen_tac >> disch_tac >>
       `not_fresh_at c1 v /\ not_fresh_at c2 v /\ not_fresh_at c3 v` by
@@ -1225,7 +1225,7 @@ Theorem prefix_loop_element_setup_labels_pair:
   allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
   ?t H qt.
     run_inst_seq (emitted_insts st st') s = OK t /\
-    (!D' k. inst_seq_ptr D' lo ctx fn PG G tn (emitted_insts st st')
+    (!D' k. inst_seq_ptr F D' lo ctx fn PG G tn (emitted_insts st st')
        (s with vs_inst_idx := k) H qt) /\
     eval_operand idx t = SOME (n2w (LENGTH pre)) /\
     eval_operand child_src t = SOME (n2w (sb + abi_array_child_offset NONE

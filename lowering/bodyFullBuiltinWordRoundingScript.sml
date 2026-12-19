@@ -204,7 +204,7 @@ Proof
     t.vs_immutables = s.vs_immutables /\
     tn'.t_mem = tn.t_mem /\ tn'.t_stor = tn.t_stor /\
     tn'.t_trans = tn.t_trans /\ tn'.t_imm = tn.t_imm /\
-    (!D. inst_seq_ptr D lo ctx fn PG G tn
+    (!D. inst_seq_ptr F D lo ctx fn PG G tn
       (emitted_insts sa sb) s G' tn')` by suspend "ghosts" >>
   qexistsl_tac [`t with vs_inst_idx := s.vs_inst_idx + LENGTH (emitted_insts sa sb)`,
                 `G'`, `tn'`] >>
@@ -229,7 +229,7 @@ Proof
            (mp_tac o REWRITE_RULE [EVERY_MEM]) >> simp[MEM_APPEND]) >>
       `run_inst_seq_mem_ok (emitted_insts sa sb) s` by
         metis_tac[rounding_suffix_mem_ok] >>
-      `inst_seq_ptr (DF H) lo ctx fn PG G tn (emitted_insts sa sb) s G' tn'` by simp[] >>
+      `inst_seq_ptr F (DF H) lo ctx fn PG G tn (emitted_insts sa sb) s G' tn'` by simp[] >>
       drule_all run_inst_seq_gas_origin_ptr_path >> simp[]) >>
   irule ghost_inv_at_exterior_frame >>
   qexistsl_tac [`G`, `es`, `s`, `sa`, `tn`] >>

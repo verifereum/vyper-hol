@@ -134,7 +134,7 @@ Theorem method_id_output_buffer_full_run:
     ghost_kept_at lo cenv es sa G tn s G' tn' /\
     (!H. valid_horizon cx st0 H es.storage_trace ==>
       stmt_state_rel H ctx func cenv cx es z /\
-      inst_seq_ptr (DF H) lo ctx func PG G tn (emitted_insts sa sb) s G' tn' /\
+      inst_seq_ptr F (DF H) lo ctx func PG G tn (emitted_insts sa sb) s G' tn' /\
       gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG)
         (s,G,tn) [] (OK z,G',tn') /\
       ghost_inv_at (DF H) lo d cenv cx es G' tn' z)
@@ -300,7 +300,7 @@ Resume method_id_output_buffer_full_run[pointer_sequence]:
     (qpat_assum `ctx_has_dalloca ctx ==> allocas_below_fmp u` mp_tac >>
      simp[NoAsms, Abbr `ud`, Abbr `uh`, mstore_def, update_var_def, allocas_below_fmp_def] >>
      tautLib.TAUT_TAC) >>
-  `!D. inst_seq_ptr D 0 ctx func PG G tn
+  `!D. inst_seq_ptr F D 0 ctx func PG G tn
       [mk_inst sa.cs_next_id ALLOCA [Lit 64w] [q];
        mk_inst sm.cs_next_id MSTORE [Var q; Lit 4w] [];
        mk_inst sh.cs_next_id ADD [Var q; Lit 32w] [r];
@@ -348,7 +348,7 @@ Resume method_id_output_buffer_full_run[execution_path]:
     (qpat_x_assum `!H. _ ==> ghost_inv_at _ _ _ _ _ _ _ _ _`
        (qspec_then `storage_trace_horizon es.storage_trace` mp_tac) >>
      simp[bodyPtrDefsTheory.ghost_inv_at_def]) >>
-  `!D. inst_seq_ptr D lo ctx func PG G tn (emitted_insts sa sb) s G2 tn4` by
+  `!D. inst_seq_ptr F D lo ctx func PG G tn (emitted_insts sa sb) s G2 tn4` by
     (gen_tac >> qpat_x_assum `q = STRING _ _` kall_tac >>
      qpat_x_assum `emitted_insts sa sb = emitted_insts sa sm ++ _` kall_tac >>
      qpat_x_assum `sm.cs_next_id = _` kall_tac >>
@@ -414,7 +414,7 @@ Resume method_id_output_buffer_full_run[memory_safety]:
        (rpt strip_tac >> irule memSafeRunTheory.dalloca_no_wrap_non_dalloca >>
         qpat_x_assum `EVERY (\i. i.inst_opcode <> DALLOCA) _` mp_tac >>
         simp[EVERY_APPEND]) >>
-     `inst_seq_ptr D lo ctx func PG G tn (emitted_insts sa sb) s G2 tn4` by simp[] >>
+     `inst_seq_ptr F D lo ctx func PG G tn (emitted_insts sa sb) s G2 tn4` by simp[] >>
      `isPREFIX (emitted_insts sa sb) (DROP s.vs_inst_idx bb.bb_instructions)` by
        metis_tac[] >>
      drule_all run_inst_seq_gas_origin_ptr_path >> simp[mk_inst_def]) >>
@@ -596,7 +596,7 @@ Resume method_id_output_buffer_full_run[endpoint_post]:
      simp[ptr_mem_ok_def, lookup_var_def, eval_operand_def]) >>
   `!H. valid_horizon cx st0 H es.storage_trace ==>
     stmt_state_rel H ctx func cenv cx es (t with vs_inst_idx := LENGTH sb.cs_current_insts) /\
-    inst_seq_ptr (DF H) lo ctx func PG G tn (emitted_insts sa sb) s G2 tn4 /\
+    inst_seq_ptr F (DF H) lo ctx func PG G tn (emitted_insts sa sb) s G2 tn4 /\
     gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (s,G,tn) []
       (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts),G2,tn4) /\
     ghost_inv_at (DF H) lo d cenv cx es G2 tn4

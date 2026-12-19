@@ -17,7 +17,7 @@ Theorem default_word_decode_ghost_sequence:
   ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\
   s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
   ?H u.
-    (!D. inst_seq_ptr D lo ctx fn PG G tn (emitted_insts sa sb) s H u) /\
+    (!D. inst_seq_ptr F D lo ctx fn PG G tn (emitted_insts sa sb) s H u) /\
     ptr_covers H u p (actual with vs_inst_idx := LENGTH sb.cs_current_insts) 32 /\
     (!i. w2n dw <= i /\ i < w2n dw + 32 ==> i NOTIN u.t_mem) /\
     u.t_mem SUBSET tn.t_mem /\
@@ -49,7 +49,7 @@ Theorem default_word_decode_origin:
   ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\
   s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
   ?H u.
-    (!D. inst_seq_ptr D lo ctx fn PG G tn (emitted_insts sa sb) s H u) /\
+    (!D. inst_seq_ptr F D lo ctx fn PG G tn (emitted_insts sa sb) s H u) /\
     (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
       (s,G,tn) []
       (OK (actual with vs_inst_idx := LENGTH sb.cs_current_insts),H,u)) /\

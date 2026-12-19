@@ -135,7 +135,7 @@ Theorem prefix_scalar_complete_shift_code:
         val_in_memory tv v d mem)) /\
     ((!fuel. ptr_safe_run F D lo fuel ctx func PG H qt (actual with vs_inst_idx := LENGTH st'.cs_current_insts)) ==>
      !fuel. ptr_safe_run F D lo fuel ctx func PG G tn initial) /\
-    (!D'. inst_seq_ptr D' lo ctx func PG G tn (emitted_insts st st') initial H qt)
+    (!D'. inst_seq_ptr F D' lo ctx func PG G tn (emitted_insts st st') initial H qt)
 Proof
   strip_tac >>
   drule_all prefix_scalar_complete_shift >>
@@ -202,7 +202,7 @@ Theorem prefix_canonical_member_setup_complete_shift_code:
     (t with vs_inst_idx := LENGTH middle.cs_current_insts).vs_outcomes = s.vs_outcomes /\ (t with vs_inst_idx := LENGTH middle.cs_current_insts).vs_tx_ctx = s.vs_tx_ctx /\
     (t with vs_inst_idx := LENGTH middle.cs_current_insts).vs_block_ctx = s.vs_block_ctx /\ (t with vs_inst_idx := LENGTH middle.cs_current_insts).vs_gas_readings = s.vs_gas_readings /\
     (t with vs_inst_idx := LENGTH middle.cs_current_insts).vs_code = s.vs_code /\
-    (!D'. inst_seq_ptr D' lo ctx fn PG G tn (emitted_insts st middle) s H qt)
+    (!D'. inst_seq_ptr F D' lo ctx fn PG G tn (emitted_insts st middle) s H qt)
 Proof
   strip_tac >> drule_all prefix_canonical_member_setup_complete_shift >>
   disch_then (qspecl_then [`PG`,`D`] mp_tac) >> simp[LET_THM] >> strip_tac >>

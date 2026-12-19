@@ -14,7 +14,7 @@ Theorem code_copy_runtime_store:
   allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
   ?Gf tnf t.
     copy_runtime_frame sa s sb t /\
-    (!k. inst_seq_ptr D lo ctx fn PG G tn (emitted_insts sa sb)
+    (!k. inst_seq_ptr F D lo ctx fn PG G tn (emitted_insts sa sb)
       (s with vs_inst_idx := k) Gf tnf) /\
     tnf.t_mem = tn.t_mem DIFF {j | w2n addr <= j /\ j < w2n addr + 32} /\
     tnf.t_stor = tn.t_stor /\ tnf.t_trans = tn.t_trans /\ tnf.t_imm = tn.t_imm /\

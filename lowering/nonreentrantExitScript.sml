@@ -79,7 +79,7 @@ Proof
   `run_inst_seq code s = OK t` by
     (Cases_on `nr /\ ~iv` >>
      gvs[Abbr `code`, Abbr `t`, run_inst_seq_def, literal_tstore_step]) >>
-  `!D. inst_seq_ptr D lo ctx func PG G tn code s G tn1` by
+  `!D. inst_seq_ptr F D lo ctx func PG G tn code s G tn1` by
     (gen_tac >> Cases_on `nr /\ ~iv` >>
      gvs[Abbr `code`, Abbr `tn1`, inst_seq_ptr_def] >>
      mp_tac (Q.INST [`ss` |-> `s`, `key` |-> `n2w nkey`,

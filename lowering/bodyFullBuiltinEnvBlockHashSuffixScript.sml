@@ -237,7 +237,7 @@ Proof
       update_var_def, allocas_from_def] >>
     fs[allocas_from_def] >> metis_tac[]) >>
  `!D lo. allocas_from lo s ==>
-    inst_seq_ptr D lo ctx func PG G tn [j1;j2;j3;j4] s G4 tn4` by
+    inst_seq_ptr F D lo ctx func PG G tn [j1;j2;j3;j4] s G4 tn4` by
    (map_every qx_gen_tac [`D0`,`lo0`] >> strip_tac >>
     `ptr_inst_ok D0 lo0 0 ctx func G tn j1 s` by metis_tac[] >>
     `~is_terminator j2.inst_opcode /\ ~is_terminator j3.inst_opcode /\
@@ -269,7 +269,7 @@ Proof
     `allocas_from lo s` by
       (qpat_x_assum `!H. valid_horizon _ _ _ _ ==> _` drule >>
        simp[ghost_inv_at_def]) >>
-    `inst_seq_ptr (DF H) lo ctx func PG G tn [j1;j2;j3;j4] s G4 tn4` by metis_tac[] >>
+    `inst_seq_ptr F (DF H) lo ctx func PG G tn [j1;j2;j3;j4] s G4 tn4` by metis_tac[] >>
     `isPREFIX [j1;j2;j3;j4] (DROP s.vs_inst_idx bb.bb_instructions)` by
       simp[IS_PREFIX_APPEND] >>
     `EVERY (\j. j.inst_opcode <> INVOKE /\ ~is_terminator j.inst_opcode) [j1;j2;j3;j4]` by
@@ -405,7 +405,7 @@ Proof
     simp[exec_result_map_def]) >>
  `~word_lt (n2w n:bytes32) (n2w cx.txn.block_number - 256w) ==>
    !D lo. allocas_from lo s ==>
-    inst_seq_ptr D lo ctx func PG G tn [j1;j2;j3;j4;j5;j6] s G6 tn6` by
+    inst_seq_ptr F D lo ctx func PG G tn [j1;j2;j3;j4;j5;j6] s G6 tn6` by
    (strip_tac >> map_every qx_gen_tac [`D0`,`lo0`] >> strip_tac >>
     `ptr_inst_ok D0 lo0 0 ctx func G tn j1 s` by metis_tac[] >>
     `~is_terminator j2.inst_opcode /\ ~is_terminator j3.inst_opcode /\
@@ -425,7 +425,7 @@ Proof
     `allocas_from lo s` by
       (qpat_x_assum `!H. valid_horizon _ _ _ _ ==> _ /\ _ /\ _` drule >>
        simp[ghost_inv_at_def]) >>
-    `inst_seq_ptr (DF H) lo ctx func PG G tn [j1;j2;j3;j4;j5;j6] s G6 tn6` by metis_tac[] >>
+    `inst_seq_ptr F (DF H) lo ctx func PG G tn [j1;j2;j3;j4;j5;j6] s G6 tn6` by metis_tac[] >>
     `isPREFIX [j1;j2;j3;j4;j5;j6] (DROP s.vs_inst_idx bb.bb_instructions)` by
       simp[IS_PREFIX_APPEND] >>
     `EVERY (\j. j.inst_opcode <> INVOKE /\ ~is_terminator j.inst_opcode) [j1;j2;j3;j4;j5;j6]` by
@@ -568,7 +568,7 @@ Resume blockhash_full_suffix[success]:
       exec_result_map_def] >>
     simp[access_ok_def, taint_ok_def, Abbr `j8`, mk_inst_def,
       contextCodegenRelTheory.source_memory_read_ranges_def, source_memory_write_ranges_def]) >>
- `!D lo1. allocas_from lo1 s ==> inst_seq_ptr D lo1 ctx func PG G6 tn6
+ `!D lo1. allocas_from lo1 s ==> inst_seq_ptr F D lo1 ctx func PG G6 tn6
     [j7;j8] v6 G8 tn8` by
    (rpt gen_tac >> strip_tac >>
     `ptr_inst_ok D lo1 0 ctx func G6 tn6 j7 v6 /\
@@ -582,7 +582,7 @@ Resume blockhash_full_suffix[success]:
     `allocas_from lo s` by
       (qpat_x_assum `!H. valid_horizon _ _ _ _ ==> _ /\ _ /\ _` drule >>
        simp[ghost_inv_at_def]) >>
-    `inst_seq_ptr (DF H) lo ctx func PG G6 tn6 [j7;j8] v6 G8 tn8` by metis_tac[] >>
+    `inst_seq_ptr F (DF H) lo ctx func PG G6 tn6 [j7;j8] v6 G8 tn8` by metis_tac[] >>
     `isPREFIX [j7;j8] (DROP v6.vs_inst_idx bb.bb_instructions)` by
       (qspecl_then [`6`,`s.vs_inst_idx`,`bb.bb_instructions`] mp_tac DROP_DROP_T >>
        simp[] >> strip_tac >>

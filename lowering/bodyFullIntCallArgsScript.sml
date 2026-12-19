@@ -5935,7 +5935,7 @@ Theorem intcall_args_capture_path[local]:
           op_taint tn' (Var p) = {}) /\
     tn'.t_mem = tn.t_mem /\ tn'.t_stor = tn.t_stor /\
     tn'.t_trans = tn.t_trans /\ tn'.t_imm = tn.t_imm /\
-    (!D. inst_seq_ptr D lo ctx callee PG G tn (emitted_insts entry cap_end)
+    (!D. inst_seq_ptr F D lo ctx callee PG G tn (emitted_insts entry cap_end)
            entered G' tn' /\
       !explicit retaint. gas_origin_ptr_path retaint (D,lo,explicit,ctx,callee,PG) (entered,G,tn) []
         (OK (t with vs_inst_idx := LENGTH cap_end.cs_current_insts),G',tn'))
@@ -5955,7 +5955,7 @@ Proof
    isPREFIX (emitted_insts entry cap_end) (DROP entered.vs_inst_idx bb.bb_instructions)` by simp[] >>
   drule_all intCallEntryFullTheory.compile_internal_entry_prefix_joint >>
   disch_then (qspecl_then [`tn`, `PG`, `G`] strip_assume_tac) >>
-  qpat_assum `!D. inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _ /\ _`
+  qpat_assum `!D. inst_seq_ptr F _ _ _ _ _ _ _ _ _ _ _ /\ _`
     (qspec_then `(ARB : dead)` (assume_tac o CONJUNCT1)) >>
   drule intCallCalleeTheory.compile_internal_entry_prefix_capture_code >> strip_tac >>
   drule_all intCallEntryFullTheory.internal_capture_seq_ghost_frame >> strip_tac >>
@@ -5979,10 +5979,10 @@ Proof
        simp[NoAsms, th, AC arithmeticTheory.ADD_ASSOC arithmeticTheory.ADD_COMM])) >>
   qexistsl [`t`, `G'`, `tn'`, `x`] >>
   rpt (conj_tac >- first_assum ACCEPT_TAC) >> gen_tac >>
-  qpat_assum `!D. inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _ /\ _`
+  qpat_assum `!D. inst_seq_ptr F _ _ _ _ _ _ _ _ _ _ _ /\ _`
     (qspec_then `D` (strip_assume_tac o CONJUNCT1)) >>
   conj_tac >- first_assum ACCEPT_TAC >>
-  qpat_assum `!D. inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _ /\ _`
+  qpat_assum `!D. inst_seq_ptr F _ _ _ _ _ _ _ _ _ _ _ /\ _`
     (qspec_then `D` (mp_tac o CONJUNCT2)) >>
   qpat_assum `entered.vs_inst_idx + LENGTH (emitted_insts entry cap_end) = _`
     SUBST1_TAC >> simp[NoAsms]
@@ -6041,7 +6041,7 @@ Proof
   `EVERY (\i. MEM i.inst_opcode [PARAM; RETPC_PARAM; ASSIGN] /\
        ?idx x. i.inst_operands = [Lit idx] /\ i.inst_outputs = [x])
      (emitted_insts sa sb)` by simp[Abbr `fi`, venomInstTheory.mk_inst_def] >>
-  qpat_assum `!D. inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _ /\ _`
+  qpat_assum `!D. inst_seq_ptr F _ _ _ _ _ _ _ _ _ _ _ /\ _`
     (qspec_then `(ARB : dead)` (assume_tac o CONJUNCT1)) >>
   drule_all intCallEntryFullTheory.internal_capture_seq_ghost_frame >> strip_tac >>
   `!p. not_fresh_at sa p ==>
@@ -6064,7 +6064,7 @@ Proof
   >- (rpt strip_tac >> irule freshWritesTheory.not_fresh_at_mono >>
       qexists `sa` >> simp[])
   >> rpt gen_tac >>
-  qpat_x_assum `!D. inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _ /\ _`
+  qpat_x_assum `!D. inst_seq_ptr F _ _ _ _ _ _ _ _ _ _ _ /\ _`
     (qspec_then `D` (qspecl_then [`explicit`, `retaint`] mp_tac o CONJUNCT2)) >> simp[]
 QED
 
@@ -6248,7 +6248,7 @@ Proof
   qunabbrev_tac `tn_start` >>
   qexistsl [`fixed`, `Gf`, `tnf`, `mr`] >>
   rpt (conj_tac >- first_assum ACCEPT_TAC) >> rpt gen_tac >>
-  qpat_assum `!D. inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _ /\ _`
+  qpat_assum `!D. inst_seq_ptr F _ _ _ _ _ _ _ _ _ _ _ /\ _`
     (qspec_then `D` (qspecl_then [`explicit`, `retaint`] assume_tac o CONJUNCT2)) >>
   drule fragGasOriginPtrTheory.gas_origin_ptr_path_append >>
   disch_then (qspecl_then [`captured`, `G'`, `tn'`, `[]`]
@@ -6363,14 +6363,14 @@ Proof
      gvs[emitHelperPropsTheory.mk_inst_opcode]) >>
   drule_all fragGasCopyLoopTheory.run_inst_seq_abort_origin_ptr_uniform >>
   strip_tac >>
-  `!D. ?G' tn'. inst_seq_ptr D 0 ctx fn PG G tn code s G' tn'` by
+  `!D. ?G' tn'. inst_seq_ptr F D 0 ctx fn PG G tn code s G' tn'` by
     (gen_tac >> simp[Abbr `code`] >>
      irule transientLockPtrTheory.transient_lock_abort_ptr_ghost >> simp[]) >>
-  qpat_assum `!D. ?G' tn'. inst_seq_ptr D 0 _ _ _ _ _ _ _ G' tn'`
+  qpat_assum `!D. ?G' tn'. inst_seq_ptr F D 0 _ _ _ _ _ _ _ G' tn'`
     (qspec_then `ARB` (qx_choose_then `J` (qx_choose_then `tj` assume_tac))) >>
-  `!D. inst_seq_ptr D lo ctx fn PG G tn code s J tj` by
+  `!D. inst_seq_ptr F D lo ctx fn PG G tn code s J tj` by
     (gen_tac >>
-     qpat_assum `!D. ?G' tn'. inst_seq_ptr D 0 _ _ _ _ _ _ _ G' tn'`
+     qpat_assum `!D. ?G' tn'. inst_seq_ptr F D 0 _ _ _ _ _ _ _ G' tn'`
        (qspec_then `D` (qx_choose_then `J1` (qx_choose_then `tk` assume_tac))) >>
      `J1 = J /\ tk = tj` by
        (irule fragGasSeqPtrTheory.inst_seq_ptr_ghost_unique >> metis_tac[]) >>

@@ -46,7 +46,7 @@ Proof
             `tn with t_var := tn.t_var |+ (out,{})`] >>
   conj_tac
   >- (rpt gen_tac >>
-      `inst_seq_ptr D 0 ctx func PG G tn
+      `inst_seq_ptr F D 0 ctx func PG G tn
          [mk_inst sa.cs_next_id ADD [ov;Lit 32w] [out]] s
          (step_prov PG G (mk_inst sa.cs_next_id ADD [ov;Lit 32w] [out])
             (update_var out (w+32w) s))
@@ -54,7 +54,7 @@ Proof
         (irule (SRULE [] (DISCH_ALL
            (Q.SPEC `s.vs_inst_idx` (UNDISCH_ALL clean_add_checked_uniform)))) >>
          simp[op_taint_def, eval_operand_def]) >>
-      `inst_seq_ptr D lo ctx func PG G tn
+      `inst_seq_ptr F D lo ctx func PG G tn
          [mk_inst sa.cs_next_id ADD [ov;Lit 32w] [out]] s
          (step_prov PG G (mk_inst sa.cs_next_id ADD [ov;Lit 32w] [out])
             (update_var out (w+32w) s))

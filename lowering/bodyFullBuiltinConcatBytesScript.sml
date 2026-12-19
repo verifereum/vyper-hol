@@ -100,7 +100,7 @@ Proof
    srcbase < dimword (:256) /\ srcbase+32 < dimword (:256) /\
    LENGTH bs < dimword (:256) /\ B+32+k < dimword (:256)` by decide_tac >>
   `?Gf tnf.
-    inst_seq_ptr D 0 ctx func PG G tn (emitted_insts sa sb) s Gf tnf /\
+    inst_seq_ptr F D 0 ctx func PG G tn (emitted_insts sa sb) s Gf tnf /\
     tnf.t_mem SUBSET tn.t_mem /\ tnf.t_stor = tn.t_stor /\
     tnf.t_trans = tn.t_trans /\ tnf.t_imm = tn.t_imm /\
     (!z. not_fresh_at sa z ==>
@@ -110,7 +110,7 @@ Proof
       i NOTIN tnf.t_mem)` by
     (irule concat_bytes_seq_ptr >> simp[] >>
      qexistsl_tac [`bsz`,`dp`,`oq`,`sp`,`n2w srcbase`] >> gvs[arithmeticTheory.ADD_COMM]) >>
-  `inst_seq_ptr D lo ctx func PG G tn (emitted_insts sa sb) s Gf tnf` by
+  `inst_seq_ptr F D lo ctx func PG G tn (emitted_insts sa sb) s Gf tnf` by
     (irule inst_seq_ptr_zero_to_lo >> simp[] >> qexists_tac `D` >> simp[]) >>
   drule concat_bytes_step_run >> disch_then (qspec_then `s` mp_tac) >>
   simp[eval_operand_def] >> strip_tac >>

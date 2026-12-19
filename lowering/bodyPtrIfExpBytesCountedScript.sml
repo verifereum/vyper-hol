@@ -58,7 +58,7 @@ Theorem copy_len_binop_seq_ptr:
     op_taint tn left = {} /\ op_taint tn right = {} /\
     (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
     ?Gf tnf.
-      inst_seq_ptr D 0 ctx fn PG G tn
+      inst_seq_ptr F D 0 ctx fn PG G tn
         [mk_inst id opc [left;right] [tmp]] s Gf tnf /\
       op_taint tnf (Var tmp) = {} /\
       tnf.t_mem = tn.t_mem /\ tnf.t_stor = tn.t_stor /\
@@ -82,7 +82,7 @@ Theorem mload_clean_seq_ptr:
     lookup_var src s = SOME a /\
     (!i. w2n a <= i /\ i < w2n a + 32 ==> i NOTIN tn.t_mem) ==>
     ?Gf tnf.
-      inst_seq_ptr D 0 ctx fn PG G tn
+      inst_seq_ptr F D 0 ctx fn PG G tn
         [mk_inst id MLOAD [Var src] [tmp]] s Gf tnf /\
       op_prov Gf (Var tmp) = NONE /\
       op_taint tnf (Var tmp) = {} /\
@@ -115,7 +115,7 @@ Theorem emit_copy_len_binop_seq_ptr:
     op_taint tn left = {} /\ op_taint tn right = {} /\
     (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
     ?Gf tnf sf.
-      inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb) s Gf tnf /\
+      inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb) s Gf tnf /\
       run_inst_seq (emitted_insts sa sb) s = OK sf /\
       lookup_var out sf = SOME (f a b) /\
       (sf with vs_vars := s.vs_vars) = s /\
@@ -134,7 +134,7 @@ Proof
          fresh_id_def, emit_def, comp_return_def, not_fresh_at_def,
          emitted_insts_def, DROP_APPEND1] >> metis_tac[arithmeticTheory.LESS_EQ_REFL]) >>
   `?Gf tnf.
-     inst_seq_ptr D 0 ctx fn PG G tn
+     inst_seq_ptr F D 0 ctx fn PG G tn
        [mk_inst sa.cs_next_id opc [left;right] [out]] s Gf tnf /\
      op_taint tnf (Var out) = {} /\
      tnf.t_mem = tn.t_mem /\ tnf.t_stor = tn.t_stor /\
@@ -155,10 +155,10 @@ Theorem inst_seq_ptr_append_run:
     EVERY (\i. ~is_terminator i.inst_opcode) code /\
     run_inst_seq code s = OK t ==>
     !G tn G1 tn1 G2 tn2 tail.
-      inst_seq_ptr D lo ctx fn PG G tn code s G1 tn1 /\
-      inst_seq_ptr D lo ctx fn PG G1 tn1 tail
+      inst_seq_ptr F D lo ctx fn PG G tn code s G1 tn1 /\
+      inst_seq_ptr F D lo ctx fn PG G1 tn1 tail
         (t with vs_inst_idx := s.vs_inst_idx + LENGTH code) G2 tn2 ==>
-      inst_seq_ptr D lo ctx fn PG G tn (code ++ tail) s G2 tn2
+      inst_seq_ptr F D lo ctx fn PG G tn (code ++ tail) s G2 tn2
 Proof
   Induct >- simp[run_inst_seq_def, inst_seq_ptr_def] >>
   rpt gen_tac >> strip_tac >>
@@ -177,7 +177,7 @@ Theorem emit_mload_clean_seq_ptr:
     lookup_var src s = SOME a /\
     (!i. w2n a <= i /\ i < w2n a + 32 ==> i NOTIN tn.t_mem) ==>
     ?Gf tnf sf.
-      inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb) s Gf tnf /\
+      inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb) s Gf tnf /\
       run_inst_seq (emitted_insts sa sb) s = OK sf /\
       lookup_var out sf = SOME (mload (w2n a) s) /\
       (sf with vs_vars := s.vs_vars) = s /\
@@ -197,7 +197,7 @@ Proof
          fresh_id_def, emit_def, comp_return_def, not_fresh_at_def,
          emitted_insts_def, DROP_APPEND1] >> metis_tac[arithmeticTheory.LESS_EQ_REFL]) >>
   `?Gf tnf.
-     inst_seq_ptr D 0 ctx fn PG G tn
+     inst_seq_ptr F D 0 ctx fn PG G tn
        [mk_inst sa.cs_next_id MLOAD [Var src] [out]] s Gf tnf /\
      op_prov Gf (Var out) = NONE /\
      op_taint tnf (Var out) = {} /\
@@ -241,7 +241,7 @@ Definition clean_emitted_prefix_def:
   clean_emitted_prefix D ctx fn PG sa sb out w s G tn <=>
     EVERY (\i. ~is_terminator i.inst_opcode) (emitted_insts sa sb) /\
     ?Gf tnf sf.
-      inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb) s Gf tnf /\
+      inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb) s Gf tnf /\
       run_inst_seq (emitted_insts sa sb) s = OK sf /\
       eval_operand out sf = SOME w /\
       (sf with vs_vars := s.vs_vars) = s /\
@@ -306,7 +306,7 @@ Proof
   `step_inst_base (mk_inst sm.cs_next_id opc [operand;Lit k] [out]) t =
      OK (update_var out (f w k) t)` by
     (irule copy_len_binop_step >> simp[eval_operand_def]) >>
-  `inst_seq_ptr D 0 ctx fn PG G tn
+  `inst_seq_ptr F D 0 ctx fn PG G tn
      (emitted_insts sa sm ++ emitted_insts sm sb) s G2 tn2` by
     (irule inst_seq_ptr_append_run >> metis_tac[]) >>
   conj_tac >- (simp[mk_inst_def] >> metis_tac[is_terminator_def]) >>
@@ -348,9 +348,9 @@ QED
 
 Theorem inst_seq_ptr_cons_step[local]:
   step_inst_base i s = OK u /\ s' = u with vs_inst_idx := SUC s.vs_inst_idx /\
-  inst_seq_ptr D lo ctx fn PG G tn [i] s G1 tn1 /\
-  inst_seq_ptr D lo ctx fn PG G1 tn1 tail s' G2 tn2 ==>
-  inst_seq_ptr D lo ctx fn PG G tn (i::tail) s G2 tn2
+  inst_seq_ptr F D lo ctx fn PG G tn [i] s G1 tn1 /\
+  inst_seq_ptr F D lo ctx fn PG G1 tn1 tail s' G2 tn2 ==>
+  inst_seq_ptr F D lo ctx fn PG G tn (i::tail) s G2 tn2
 Proof
   rpt strip_tac >> gvs[inst_seq_ptr_def]
 QED
@@ -398,7 +398,7 @@ Theorem copy_len_round_seq_ptr:
     lookup_var v1 x = SOME w /\ op_taint tn (Var v1) = {} /\
     v1 <> m /\ m <> v2 /\ (ctx_has_dalloca ctx ==> allocas_below_fmp x) ==>
     ?Gf tnf.
-      inst_seq_ptr D 0 ctx fn PG G tn
+      inst_seq_ptr F D 0 ctx fn PG G tn
         [mk_inst id NOT [Lit 31w] [m];
          mk_inst (id+1) ADD [Var v1; Lit 31w] [v2];
          mk_inst (id+2) AND [Var v2; Var m] [v3];
@@ -515,7 +515,7 @@ Proof
   qpat_x_assum `clean_emitted_prefix _ _ _ _ _ _ _ _ _ _ _`
     (strip_assume_tac o REWRITE_RULE [clean_emitted_prefix_def]) >>
   rename1 `run_inst_seq (emitted_insts sa s1) s = OK t` >>
-  rename1 `inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa s1) s G1 tn1` >>
+  rename1 `inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa s1) s G1 tn1` >>
   `lookup_var v1 t = SOME w` by fs[eval_operand_def] >>
   `lookup_var v1 (t with vs_inst_idx :=
       s.vs_inst_idx + LENGTH (emitted_insts sa s1)) = SOME w` by
@@ -581,7 +581,7 @@ Theorem compile_bytestring_copy_len_seq_ptr:
     lookup_var src s = SOME a /\
     (!i. w2n a <= i /\ i < w2n a + 32 ==> i NOTIN tn.t_mem) ==>
     ?Gf tnf sf.
-      inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb) s Gf tnf /\
+      inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb) s Gf tnf /\
       run_inst_seq (emitted_insts sa sb) s = OK sf /\
       eval_operand count sf =
         SOME ((mload (w2n a) s + 31w && i2w (-32)) + 32w) /\
@@ -605,7 +605,7 @@ Theorem mcopy_operand_seq_ptr:
     eval_operand count_op s = SOME n /\ op_taint tn count_op = {} /\
     ptr_covers G tn dst s (w2n n) /\ ptr_covers G tn src s (w2n n) /\
     (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
-    inst_seq_ptr D 0 ctx fn PG G tn
+    inst_seq_ptr F D 0 ctx fn PG G tn
       [mk_inst id MCOPY [Var dst;Var src;count_op] []] s G
       (step_taint (mk_inst id MCOPY [Var dst;Var src;count_op] []) s
         (mcopy (w2n b) (w2n a) (w2n n) s) tn)
@@ -627,7 +627,7 @@ Theorem emit_mcopy_operand_seq_ptr:
     ptr_covers G tn dst s (w2n n) /\ ptr_covers G tn src s (w2n n) /\
     (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
     ?tnf.
-      inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb) s G tnf /\
+      inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb) s G tnf /\
       run_inst_seq (emitted_insts sa sb) s =
         OK (mcopy (w2n b) (w2n a) (w2n n) s) /\
       tnf.t_var = tn.t_var /\ tnf.t_stor = tn.t_stor /\
@@ -674,7 +674,7 @@ Theorem clean_emitted_prefix_mcopy:
     ptr_covers G tn src s n /\ ptr_covers G tn dst s n /\
     n < dimword (:256) /\ ~ctx_has_dalloca ctx ==>
     ?Gf tnf sf.
-      inst_seq_ptr D 0 ctx fn PG G tn
+      inst_seq_ptr F D 0 ctx fn PG G tn
         (emitted_insts sa sm ++ emitted_insts sm sb) s Gf tnf /\
       run_inst_seq (emitted_insts sa sm ++ emitted_insts sm sb) s = OK sf /\
       sf.vs_memory = (mcopy (w2n b) (w2n a) n s).vs_memory /\
@@ -705,7 +705,7 @@ Proof
   `step_inst_base (mk_inst sm.cs_next_id MCOPY [Var dst;Var src;count_op] []) t =
      OK (mcopy (w2n b) (w2n a) n t)` by
     (PURE_ONCE_REWRITE_TAC[step_inst_base_def] >> simp[mk_inst_def, eval_operand_def]) >>
-  `inst_seq_ptr D 0 ctx fn PG G1 tn1 (emitted_insts sm sb)
+  `inst_seq_ptr F D 0 ctx fn PG G1 tn1 (emitted_insts sm sb)
      (t with vs_inst_idx := s.vs_inst_idx + LENGTH (emitted_insts sa sm)) G1 tn2` by
     (gvs[inst_seq_ptr_def] >>
      gvs[step_inst_inst_idx_indep, mk_inst_def, is_terminator_def, exec_result_map_def] >>
@@ -733,7 +733,7 @@ Theorem compile_store_bytestring_seq_ptr:
     ptr_covers G tn src s n /\ ptr_covers G tn dst s n /\
     (!i. w2n a <= i /\ i < w2n a + 32 ==> i NOTIN tn.t_mem) ==>
     ?Gf tnf sf.
-      inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb) s Gf tnf /\
+      inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb) s Gf tnf /\
       run_inst_seq (emitted_insts sa sb) s = OK sf /\
       tnf.t_imm = tn.t_imm /\ sf.vs_call_ctx = s.vs_call_ctx /\
       sf.vs_accounts = s.vs_accounts /\ sf.vs_transient = s.vs_transient /\

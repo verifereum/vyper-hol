@@ -100,7 +100,7 @@ Proof
       venomStateTheory.lookup_var_def, finite_mapTheory.FLOOKUP_DRESTRICT,
       finite_mapTheory.FLOOKUP_UPDATE] >>
      gvs[ptr_covers_def, venomStateTheory.lookup_var_def, op_taint_def] >> metis_tac[]) >>
-  `inst_seq_ptr
+  `inst_seq_ptr F
     (<|d_stor := K (K {}); d_trans := K (K {}); d_imm := K {}; d_ret := K {}|>)
     lo ctx func PG G tn [ld;st] s G2 tn2` by
     (qpat_x_assum `_ \/ _` kall_tac >>

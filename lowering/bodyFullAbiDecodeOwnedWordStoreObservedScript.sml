@@ -58,7 +58,7 @@ Proof
          (mstore (w2n dw) w s) /\
    u = step_taint (mk_inst sa.cs_next_id MSTORE [Var dst;value] []) s
          (mstore (w2n dw) w s) tn` by
-    (qpat_x_assum `!D. inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _`
+    (qpat_x_assum `!D. inst_seq_ptr F _ _ _ _ _ _ _ _ _ _ _`
        (qspec_then `ARB` mp_tac) >> simp[inst_seq_ptr_def]) >>
   `!tv v. type_memory_size tv = 32 /\ val_wf tv v /\
      val_in_memory tv v (w2n dw) t.vs_memory ==>

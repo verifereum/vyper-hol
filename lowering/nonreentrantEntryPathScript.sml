@@ -133,7 +133,7 @@ Theorem nonreentrant_lock_paths:
   (!b. ~((n2w nkey,b) IN tn.t_trans)) ==>
   ?u G' tn'.
     run_inst_seq (transient_lock_code nkey iv sa) s = OK u /\
-    (!D. inst_seq_ptr D 0 ctx func [] G tn
+    (!D. inst_seq_ptr F D 0 ctx func [] G tn
       (transient_lock_code nkey iv sa) s G' tn') /\
     tn'.t_mem = tn.t_mem /\ tn'.t_stor = tn.t_stor /\
     tn'.t_trans = tn.t_trans /\ tn'.t_imm = tn.t_imm /\
@@ -156,7 +156,7 @@ Proof
   mp_tac (Q.INST [`D` |-> `ARB:dead`, `PG` |-> `[]`,
     `ss` |-> `s`, `st` |-> `sa`]
     (SPEC_ALL transient_lock_code_ptr_frame)) >> simp[] >> strip_tac >>
-  `!D. inst_seq_ptr D 0 ctx func [] G tn
+  `!D. inst_seq_ptr F D 0 ctx func [] G tn
     (transient_lock_code nkey iv sa) s G' tn'` by
     (gen_tac >>
      mp_tac (Q.INST [`PG` |-> `[]`, `ss` |-> `s`, `st` |-> `sa`]
@@ -586,7 +586,7 @@ Proof
     (SPEC_ALL transient_lock_abort_ptr_ghost)) >>
   (impl_tac >- fs[]) >>
   disch_then (qx_choose_then `G'` (qx_choose_then `tn'` assume_tac)) >>
-  `!D. inst_seq_ptr D 0 ctx func [] G_reg tn_reg
+  `!D. inst_seq_ptr F D 0 ctx func [] G_reg tn_reg
     (transient_lock_code nkey (mut = View) sa) s_reg G' tn'` by
     (gen_tac >>
      mp_tac (Q.INST [`PG` |-> `[]`, `ss` |-> `s_reg`, `st` |-> `sa`,

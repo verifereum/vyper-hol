@@ -54,7 +54,7 @@ Theorem reason_literal_buffer_ptr_run:
     buf.buf_operand = Var p /\ not_fresh_at sh p /\
     (!x. not_fresh_at sa x ==> not_fresh_at sh x) /\
     run_inst_seq (emitted_insts sa sb) s = OK t /\
-    inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb) s G' tn' /\
+    inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb) s G' tn' /\
     stmt_state_rel H ctx func cenv cx es u /\ u.vs_memory = s.vs_memory /\
     FLOOKUP u.vs_allocas sa.cs_next_id = SOME (b,32+32*word_size ml) /\
     (!aid entry. FLOOKUP s.vs_allocas aid = SOME entry ==>
@@ -123,7 +123,7 @@ Resume reason_literal_buffer_ptr_run[payload]:
   `?t G' tn'.
     run_inst_seq (emitted_insts sm sh ++
       [mk_inst sh.cs_next_id MSTORE [Var p; Lit (n2w (LENGTH bs))] []]) uh = OK t /\
-    inst_seq_ptr D 0 ctx fn PG Ga ta
+    inst_seq_ptr F D 0 ctx fn PG Ga ta
       (emitted_insts sm sh ++
       [mk_inst sh.cs_next_id MSTORE [Var p; Lit (n2w (LENGTH bs))] []]) uh G' tn' /\
     tn'.t_mem = ta.t_mem DIFF {i | b <= i /\ i < b+32+32*word_size (LENGTH bs)} /\
@@ -183,7 +183,7 @@ Theorem reason_literal_buffer_ptr_path:
   s.vs_current_bb = sa.cs_current_bb /\
   s.vs_inst_idx = LENGTH sa.cs_current_insts /\
   run_inst_seq (emitted_insts sa sb) s = OK t /\
-  inst_seq_ptr D 0 ctx func PG G tn (emitted_insts sa sb) s G' tn' ==>
+  inst_seq_ptr F D 0 ctx func PG G tn (emitted_insts sa sb) s G' tn' ==>
   gas_path_ptr F D 0 ctx func PG G tn s 0 G' tn'
     (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts)) /\
   t.vs_current_bb = sb.cs_current_bb

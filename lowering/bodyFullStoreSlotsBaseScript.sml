@@ -43,7 +43,7 @@ Proof
   `run_inst_seq_mem_ok [mk_inst id SHR [Lit 5w;sum] [out]] s` by
     (simp[run_inst_seq_mem_ok_last, inst_dload_in_section_def, mk_inst_def] >>
      irule below_frontier_no_ranges >> simp[]) >>
-  `inst_seq_ptr D 0 ctx func PG G tn
+  `inst_seq_ptr F D 0 ctx func PG G tn
     [mk_inst id SHR [Lit 5w;sum] [out]] s
     (step_prov PG G (mk_inst id SHR [Lit 5w;sum] [out]) (update_var out (w >>> 5) s))
     (step_taint (mk_inst id SHR [Lit 5w;sum] [out]) s (update_var out (w >>> 5) s) tn)` by

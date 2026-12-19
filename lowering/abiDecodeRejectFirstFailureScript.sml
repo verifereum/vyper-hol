@@ -502,15 +502,15 @@ Proof
      drule_all bodyPtrBopScalarOutcomeTheory.bop_scalar_seq_outputs >>
      disch_then (mp_tac o CONJUNCT1) >> simp[] >> strip_tac >> simp[]) >>
   `?j. !D lower explicit PG G tn H th.
-     inst_seq_ptr D lower ctx func PG G tn cut s H th ==>
+     inst_seq_ptr F D lower ctx func PG G tn cut s H th ==>
      gas_origin_ptr_path F (D,lower,explicit,ctx,func,PG)
        (s,G,tn) [] (Abort Revert_abort (t with vs_inst_idx := j),H,th)` by
     (irule run_inst_seq_abort_origin_ptr_uniform >> fs[EVERY_MEM] >> metis_tac[]) >>
-  `!D. ?H th. inst_seq_ptr D 0 ctx func PG G tn cut s H th` by
+  `!D. ?H th. inst_seq_ptr F D 0 ctx func PG G tn cut s H th` by
     (gen_tac >> qunabbrev_tac `cut` >>
      drule_at (Pat `run_inst_seq _ _ = OK _`) bop_scalar_seq_assert_abort_checked >>
      strip_tac >> metis_tac[]) >>
-  qpat_assum `!D. ?H th. inst_seq_ptr D 0 _ _ _ _ _ _ _ H th`
+  qpat_assum `!D. ?H th. inst_seq_ptr F D 0 _ _ _ _ _ _ _ H th`
     (qspec_then `ARB:dead` (qx_choose_then `G'` (qx_choose_then `tn'` assume_tac))) >>
   qexistsl_tac [`t with vs_inst_idx := j`, `G'`, `tn'`] >> simp[] >>
   rpt gen_tac >> first_x_assum irule >>
@@ -551,7 +551,7 @@ Proof
   qexistsl_tac [`G'`, `tn'`] >> simp[] >> conj_tac
   >- (rpt strip_tac >> fs[lookup_var_def, op_taint_def]) >>
   rpt gen_tac >>
-  `inst_seq_ptr D 0 ctx func PG G tn (emitted_insts sa sb) s G' tn'` by
+  `inst_seq_ptr F D 0 ctx func PG G tn (emitted_insts sa sb) s G' tn'` by
     (drule_all bop_scalar_seq_run >>
      disch_then (qspecl_then [`func`, `PG`, `D`] strip_assume_tac) >>
      metis_tac[inst_seq_ptr_ghost_unique]) >>

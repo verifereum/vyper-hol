@@ -20,7 +20,7 @@ Theorem emit_mcopy_normalized_ptr:
       OK (t with vs_inst_idx := s.vs_inst_idx) /\
     t.vs_inst_idx = LENGTH sb.cs_current_insts /\
     t.vs_current_bb = s.vs_current_bb /\
-    inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb) s G tn' /\
+    inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb) s G tn' /\
     t = (mcopy (w2n b) (w2n a) (w2n n) s with
       vs_inst_idx := LENGTH sb.cs_current_insts) /\
     tn' = step_taint
@@ -60,7 +60,7 @@ Theorem emit_mcopy_frames_normalized_ptr:
       OK (t with vs_inst_idx := s.vs_inst_idx) /\
     t.vs_inst_idx = LENGTH sb.cs_current_insts /\
     t.vs_current_bb = s.vs_current_bb /\
-    inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb) s G tn' /\
+    inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb) s G tn' /\
     t.vs_memory = (mcopy (w2n b) (w2n a) n s).vs_memory /\
     (!p. lookup_var p t = lookup_var p s /\
       op_taint tn' (Var p) = op_taint tn (Var p)) /\
@@ -109,7 +109,7 @@ Theorem compile_store_bytestring_normalized_ptr:
       OK (t with vs_inst_idx := s.vs_inst_idx) /\
     t.vs_inst_idx = LENGTH sb.cs_current_insts /\
     t.vs_current_bb = s.vs_current_bb /\
-    inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb) s Gf tnf /\
+    inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb) s Gf tnf /\
     t.vs_memory = (mcopy (w2n b) (w2n a) n s).vs_memory /\
     (!i. ~(w2n b <= i /\ i < w2n b + n) ==>
       mem_bytes_at i 1 t.vs_memory = mem_bytes_at i 1 s.vs_memory) /\
@@ -133,7 +133,7 @@ Proof
   `ctx_has_dalloca ctx ==> allocas_below_fmp s` by simp[] >>
   drule_all compile_bytestring_copy_len_normalized_ptr >>
   disch_then (qspecl_then [`fn`, `PG`, `D`] strip_assume_tac) >>
-  rename1 `inst_seq_ptr D 0 ctx fn PG G tn _ s G1 tn1` >>
+  rename1 `inst_seq_ptr F D 0 ctx fn PG G tn _ s G1 tn1` >>
   rename1 `eval_operand count_op s1 = SOME _` >>
   `eval_operand count_op s1 = SOME (n2w n)` by
     (qspec_then `len` mp_tac buffer_round_size >> fs[word_size_def]) >>
@@ -158,7 +158,7 @@ Proof
      fs[allocas_below_fmp_def] >> first_assum ACCEPT_TAC) >>
   drule_all emit_mcopy_frames_normalized_ptr >>
   disch_then (qspecl_then [`fn`, `PG`, `D`] strip_assume_tac) >>
-  rename1 `inst_seq_ptr D 0 ctx fn PG G1 tn1 _ s1 G1 tn2` >>
+  rename1 `inst_seq_ptr F D 0 ctx fn PG G1 tn1 _ s1 G1 tn2` >>
   rename1 `t2.vs_memory = (mcopy _ _ _ s1).vs_memory` >>
   drule_all emitted_insts_join_normalized_ptr >> strip_tac >>
   qexistsl_tac [`G1`, `tn2`, `t2`] >>
@@ -184,7 +184,7 @@ Theorem compile_store_bytestring_run_frames_ptr:
   (!i. w2n a <= i /\ i < w2n a + 32 ==> i NOTIN tn.t_mem) /\
   run_inst_seq (emitted_insts sa sb) s = OK u ==>
   ?Gf tnf.
-    inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb) s Gf tnf /\
+    inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb) s Gf tnf /\
     u.vs_memory = (mcopy (w2n b) (w2n a) n s).vs_memory /\
     (!i. ~(w2n b <= i /\ i < w2n b + n) ==>
       mem_bytes_at i 1 u.vs_memory = mem_bytes_at i 1 s.vs_memory) /\

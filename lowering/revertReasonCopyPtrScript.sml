@@ -60,7 +60,7 @@ Theorem mcopy_prefix_checked:
   (!i. w2n b <= i /\ i < w2n b+k ==> i NOTIN tn.t_mem) /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
   ?Gf tnf.
-    inst_seq_ptr D 0 ctx fn PG G tn
+    inst_seq_ptr F D 0 ctx fn PG G tn
       [mk_inst id MCOPY [Var dst;Var src;count_op] []] s Gf tnf /\
     (!i. w2n a <= i /\ i < w2n a+k ==> i NOTIN tnf.t_mem) /\
     (!x C. ptr_covers G tn x s C ==>
@@ -92,7 +92,7 @@ Theorem revert_reason_copy_checks:
   (!k. k < 5 ==> src <> STRING #"%" (toString (v+k)) /\
                     dst <> STRING #"%" (toString (v+k))) /\
   L+63 < dimword(:256) /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
-  ?Gf tnf. inst_seq_ptr D 0 ctx fn PG G tn
+  ?Gf tnf. inst_seq_ptr F D 0 ctx fn PG G tn
     (revert_reason_copy id v (Var dst) (Var src)) s Gf tnf /\
     (!i. w2n b <= i /\ i < w2n b+32 ==> i NOTIN tnf.t_mem) /\
     tnf.t_mem =
@@ -100,7 +100,7 @@ Theorem revert_reason_copy_checks:
       {w2n b+d | d < 32+contractABI$ceil32 L /\ w2n a+d IN tn.t_mem}
 Proof
   strip_tac >> simp[revert_reason_copy_def] >>
-  qmatch_goalsub_abbrev_tac `inst_seq_ptr _ _ _ _ _ _ _ [i;j;k;l;m;n] _ _ _` >>
+  qmatch_goalsub_abbrev_tac `inst_seq_ptr F _ _ _ _ _ _ _ [i;j;k;l;m;n] _ _ _` >>
   `ptr_covers G tn src s 32` by
     (fs[ptr_covers_def] >> metis_tac[arithmeticTheory.LESS_EQ_TRANS,
                                    arithmeticTheory.LESS_EQ_ADD]) >>
@@ -109,7 +109,7 @@ Proof
   `step_inst_base i s = OK (update_var (STRING #"%" (toString v)) (n2w L) s)` by
     (simp[Abbr `i`] >> simp[step_inst_base_opcode_eqs, mk_inst_def, exec_read1_def, eval_operand_def]) >>
   simp[Once inst_seq_ptr_def] >>
-  qmatch_goalsub_abbrev_tac `inst_seq_ptr _ _ _ _ _ g1 t1 _ s1 _ _` >>
+  qmatch_goalsub_abbrev_tac `inst_seq_ptr F _ _ _ _ _ g1 t1 _ s1 _ _` >>
   `ctx_has_dalloca ctx ==> allocas_below_fmp s1` by
     simp[Abbr `s1`, exprPtrUnwrapFramesTheory.copy_allocas_inst_idx,
          exprPtrUnwrapFramesTheory.copy_allocas_update] >>
@@ -140,7 +140,7 @@ Resume revert_reason_copy_checks[mask]:
      (update_var (STRING #"%" (toString (v+1))) (~31w) s1)` by
     (simp[Abbr `j`] >> simp[step_inst_base_opcode_eqs, mk_inst_def, exec_pure1_def, eval_operand_def]) >>
   simp[Once inst_seq_ptr_def] >>
-  qmatch_goalsub_abbrev_tac `inst_seq_ptr _ _ _ _ _ g2 t2 _ s2 _ _` >>
+  qmatch_goalsub_abbrev_tac `inst_seq_ptr F _ _ _ _ _ g2 t2 _ s2 _ _` >>
   `ctx_has_dalloca ctx ==> allocas_below_fmp s2` by
     simp[Abbr `s2`, exprPtrUnwrapFramesTheory.copy_allocas_inst_idx,
          exprPtrUnwrapFramesTheory.copy_allocas_update] >>
@@ -172,7 +172,7 @@ Resume revert_reason_copy_checks[controls]:
     (simp[Abbr `k`] >> simp[step_inst_base_opcode_eqs, mk_inst_def, exec_pure2_def, eval_operand_def, Abbr `s2`, Abbr `s1`,
           update_var_def, lookup_var_def, FLOOKUP_UPDATE, ASCIInumbersTheory.toString_11]) >>
   simp[Once inst_seq_ptr_def] >>
-  qmatch_goalsub_abbrev_tac `inst_seq_ptr _ _ _ _ _ g3 t3 _ s3 _ _` >>
+  qmatch_goalsub_abbrev_tac `inst_seq_ptr F _ _ _ _ _ g3 t3 _ s3 _ _` >>
   `ctx_has_dalloca ctx ==> allocas_below_fmp s3` by
     simp[Abbr `s3`, exprPtrUnwrapFramesTheory.copy_allocas_inst_idx,
          exprPtrUnwrapFramesTheory.copy_allocas_update] >>
@@ -218,7 +218,7 @@ Resume revert_reason_copy_checks[rounded]:
     (simp[Abbr `l`] >> simp[step_inst_base_opcode_eqs, mk_inst_def, exec_pure2_def, eval_operand_def, Abbr `s3`, Abbr `s2`,
           update_var_def, lookup_var_def, FLOOKUP_UPDATE, ASCIInumbersTheory.toString_11]) >>
   simp[Once inst_seq_ptr_def] >>
-  qmatch_goalsub_abbrev_tac `inst_seq_ptr _ _ _ _ _ g4 t4 _ s4 _ _` >>
+  qmatch_goalsub_abbrev_tac `inst_seq_ptr F _ _ _ _ _ g4 t4 _ s4 _ _` >>
   `ctx_has_dalloca ctx ==> allocas_below_fmp s4` by
     simp[Abbr `s4`, exprPtrUnwrapFramesTheory.copy_allocas_inst_idx,
          exprPtrUnwrapFramesTheory.copy_allocas_update] >>
@@ -251,7 +251,7 @@ Resume revert_reason_copy_checks[count]:
     (simp[Abbr `m`] >> simp[step_inst_base_opcode_eqs, mk_inst_def, exec_pure2_def, eval_operand_def, Abbr `s4`,
           update_var_def, lookup_var_def, FLOOKUP_UPDATE, word_add_n2w, ADD_COMM]) >>
   simp[Once inst_seq_ptr_def] >>
-  qmatch_goalsub_abbrev_tac `inst_seq_ptr _ _ _ _ _ g5 t5 _ s5 _ _` >>
+  qmatch_goalsub_abbrev_tac `inst_seq_ptr F _ _ _ _ _ g5 t5 _ s5 _ _` >>
   `ctx_has_dalloca ctx ==> allocas_below_fmp s5` by
     simp[Abbr `s5`, exprPtrUnwrapFramesTheory.copy_allocas_inst_idx,
          exprPtrUnwrapFramesTheory.copy_allocas_update] >>
@@ -352,7 +352,7 @@ QED
 
 Theorem inst_seq_ptr_live_pointer_frame:
   run_inst_seq code s = OK t /\
-  inst_seq_ptr D lo ctx fn PG G tn code s Gf tnf /\
+  inst_seq_ptr F D lo ctx fn PG G tn code s Gf tnf /\
   EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode /\
              ~MEM x i.inst_outputs) code /\ ptr_covers G tn x s C ==>
   lookup_var x t = lookup_var x s /\ ptr_covers Gf tnf x t C
@@ -367,7 +367,7 @@ QED
 
 Theorem revert_reason_copy_live_pointer_frame:
   run_inst_seq (revert_reason_copy id v q op) s = OK t /\
-  inst_seq_ptr D lo ctx fn PG G tn (revert_reason_copy id v q op) s Gf tnf /\
+  inst_seq_ptr F D lo ctx fn PG G tn (revert_reason_copy id v q op) s Gf tnf /\
   (!k. k < 5 ==> x <> STRING #"%" (toString (v+k))) /\
   ptr_covers G tn x s C ==>
   lookup_var x t = lookup_var x s /\ ptr_covers Gf tnf x t C

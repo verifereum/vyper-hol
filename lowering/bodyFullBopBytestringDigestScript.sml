@@ -55,12 +55,12 @@ Proof
   drule_all bop_scalar_seq_run >>
   disch_then (fn th => assume_tac th >>
     qspecl_then [`func`, `PG`, `ARB`] strip_assume_tac th) >>
-  rename1 `inst_seq_ptr _ 0 ctx func PG G tn _ s Gf tnf` >>
-  `!D. inst_seq_ptr D 0 ctx func PG G tn (emitted_insts sa sb) s Gf tnf` by
+  rename1 `inst_seq_ptr F _ 0 ctx func PG G tn _ s Gf tnf` >>
+  `!D. inst_seq_ptr F D 0 ctx func PG G tn (emitted_insts sa sb) s Gf tnf` by
     (gen_tac >>
      qpat_assum `!fn PG D. _` (qspecl_then [`func`, `PG`, `D`] strip_assume_tac) >>
      `G' = Gf /\ tn' = tnf` by metis_tac[inst_seq_ptr_ghost_unique] >> gvs[]) >>
-  `!D. inst_seq_ptr D lo ctx func PG G tn (emitted_insts sa sb) s Gf tnf` by
+  `!D. inst_seq_ptr F D lo ctx func PG G tn (emitted_insts sa sb) s Gf tnf` by
     (gen_tac >> irule inst_seq_ptr_lower_bound_transport >>
      reverse conj_tac >- (simp[] >> qexists_tac `0` >> simp[]) >>
      fs[EVERY_MEM] >> rpt strip_tac >>
@@ -89,9 +89,9 @@ Proof
   `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
       (OK (raw with vs_inst_idx := LENGTH sb.cs_current_insts),Gf,tnf)` by
     (gen_tac >>
-     qpat_x_assum `inst_seq_ptr ARB 0 _ _ _ _ _ _ _ _ _` kall_tac >>
-     qpat_x_assum `!D. inst_seq_ptr D 0 _ _ _ _ _ _ _ _ _` kall_tac >>
-     qpat_x_assum `!D. inst_seq_ptr D lo _ _ _ _ _ _ _ _ _`
+     qpat_x_assum `inst_seq_ptr F ARB 0 _ _ _ _ _ _ _ _ _` kall_tac >>
+     qpat_x_assum `!D. inst_seq_ptr F D 0 _ _ _ _ _ _ _ _ _` kall_tac >>
+     qpat_x_assum `!D. inst_seq_ptr F D lo _ _ _ _ _ _ _ _ _`
        (qspec_then `D` assume_tac) >>
      drule_all run_inst_seq_gas_origin_ptr_path >> simp[]) >>
   qexistsl_tac [`raw`, `raw with vs_inst_idx := LENGTH sb.cs_current_insts`, `Gf`, `tnf`] >>

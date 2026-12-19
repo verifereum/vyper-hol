@@ -1674,7 +1674,7 @@ Resume for_memory_word_element_joint_frame[path]:
   `ptr_inst_ok D lo 0 ctx func G1 tn1 st p` by
     (qpat_assum `Abbrev (st = _)` (rewrite_tac o single o REWRITE_RULE [markerTheory.Abbrev_def]) >>
      irule exprPtrUnwrapCopyEdgesTheory.ptr_inst_ok_mstore_tainted >> simp[]) >>
-  `inst_seq_ptr D lo ctx func PG G tn [ld;st] s G1 tn2` by
+  `inst_seq_ptr F D lo ctx func PG G tn [ld;st] s G1 tn2` by
     (once_rewrite_tac[fragGasSeqPtrTheory.inst_seq_ptr_def] >>
      qpat_assum `step_inst_base ld s = OK u` (fn th => rewrite_tac[th, venomExecSemanticsTheory.exec_result_case_def] >> BETA_TAC) >>
      map_every (fn q => qpat_assum q (rewrite_tac o single o SYM o REWRITE_RULE [markerTheory.Abbrev_def]))
@@ -1687,7 +1687,7 @@ Resume for_memory_word_element_joint_frame[path]:
         `step_prov _ _ st _ = _`, `step_taint st p _ _ = _`]) >>
   `sb.cs_current_bb = sa.cs_current_bb` by (gvs[same_blocks_def]) >>
   drule_all fn_has_code_code >> strip_tac >>
-  `inst_seq_ptr D lo ctx func PG G tn (emitted_insts sa sb) s G1 tn2` by
+  `inst_seq_ptr F D lo ctx func PG G tn (emitted_insts sa sb) s G1 tn2` by
     (qpat_assum `emitted_insts sa sb = _` (rewrite_tac o single) >> first_assum ACCEPT_TAC) >>
   `MAP (\i. (func.fn_name,i.inst_id) IN explicit)
        (FILTER (\i. i.inst_opcode = GAS) (emitted_insts sa sb)) = []` by

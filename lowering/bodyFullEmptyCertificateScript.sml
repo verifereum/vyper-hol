@@ -46,7 +46,7 @@ Theorem empty_buffer_indexed_frames:
     (!x k. cenv.ce_return_buf = SOME (PtrVar (Var x) k) ==> not_fresh_at sa x) /\
     (!x k. cenv.ce_return_pc = SOME (PtrVar (Var x) k) ==> not_fresh_at sa x) /\
     run_inst_seq (emitted_insts sa sb) s = OK t /\
-    inst_seq_ptr D lo ctx func PG G tn (emitted_insts sa sb) s Gf tnf ==>
+    inst_seq_ptr F D lo ctx func PG G tn (emitted_insts sa sb) s Gf tnf ==>
     ghost_inv_at D lo d cenv cx es Gf tnf t /\
     ghost_kept_at lo cenv es sa G tn s Gf tnf
 Proof
@@ -107,7 +107,7 @@ Resume empty_buffer_indexed_frames[finish]:
     metis_tac[ghost_inv_at_def] >>
   qpat_x_assum `!D lo. _` (qspecl_then [`D`, `lo`] mp_tac) >>
   simp[] >> strip_tac >>
-  qpat_x_assum `inst_seq_ptr D lo ctx func PG G tn _ s Gf tnf` mp_tac >>
+  qpat_x_assum `inst_seq_ptr F D lo ctx func PG G tn _ s Gf tnf` mp_tac >>
   asm_rewrite_tac[inst_seq_ptr_def] >>
   simp[GSYM markerTheory.Abbrev_def] >> strip_tac >>
   `Gf = Gf' /\ tnf = tnf'` by metis_tac[inst_seq_ptr_ghost_unique] >>
@@ -203,7 +203,7 @@ Theorem empty_buffer_uniform_run_kept:
         gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
           (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts),Gf,tnf)) /\
       (!D lo. allocas_from lo s /\ lo <= s.vs_alloca_next ==>
-        inst_seq_ptr D lo ctx func PG G tn (emitted_insts sa sb) s Gf tnf)
+        inst_seq_ptr F D lo ctx func PG G tn (emitted_insts sa sb) s Gf tnf)
 Proof
   rpt gen_tac >> strip_tac >>
   drule_all empty_buffer_compile_prefix >> strip_tac >>
@@ -218,7 +218,7 @@ Proof
     gvs[run_inst_seq_def, AllCaseEqs()] >>
   `!i. i < s.vs_alloca_next /\ i IN tn'.t_mem ==> i IN tn.t_mem` by
     (`tn' = step_taint (mk_inst sa.cs_next_id ALLOCA [Lit (n2w sz)] [p]) s u tn` by
-       (qpat_assum `inst_seq_ptr ARB 0 _ _ _ _ _ _ _ _ tn'` mp_tac >>
+       (qpat_assum `inst_seq_ptr F ARB 0 _ _ _ _ _ _ _ _ tn'` mp_tac >>
         qpat_assum `emitted_insts sa sm = [_]` (fn code =>
           qpat_assum `step_inst_base (mk_inst _ ALLOCA _ _) s = OK u`
             (fn run => simp[NoAsms, code, inst_seq_ptr_def, run]))) >>
@@ -268,7 +268,7 @@ Proof
      gvs[run_inst_seq_def, exec_result_map_def]) >>
   rename1 `ptr_covers finalG tk p v sz` >>
   `!D lo. allocas_from lo s /\ lo <= s.vs_alloca_next ==>
-    inst_seq_ptr D lo ctx func PG G tn (emitted_insts sa sb) s finalG tk` by
+    inst_seq_ptr F D lo ctx func PG G tn (emitted_insts sa sb) s finalG tk` by
     suspend "sequence" >>
   `EVERY (\i. i.inst_opcode <> DALLOCA) (emitted_insts sm sb)` by
     (Cases_on `header` >> fs[]
@@ -308,8 +308,8 @@ Resume empty_buffer_uniform_run_kept[sequence]:
     (qpat_assum `stmt_state_rel _ ctx func cenv cx es s`
        (mp_tac o MATCH_MP bodyFullHashKeccakFixedTheory.stmt_state_rel_allocas_below_fmp) >>
      simp[]) >>
-  `inst_seq_ptr D 0 ctx func PG G tn (emitted_insts sa sb) s finalG tk` by
-    (qpat_x_assum `inst_seq_ptr ARB 0 _ _ _ _ _ _ _ _ _` mp_tac >>
+  `inst_seq_ptr F D 0 ctx func PG G tn (emitted_insts sa sb) s finalG tk` by
+    (qpat_x_assum `inst_seq_ptr F ARB 0 _ _ _ _ _ _ _ _ _` mp_tac >>
      simp[inst_seq_ptr_def, ptr_inst_ok_alloca] >> strip_tac >> gvs[] >>
      first_x_assum irule >> simp[allocas_from_def]) >>
   irule inst_seq_ptr_zero_to_lo >> simp[] >> qexists_tac `D` >> gvs[]
@@ -355,7 +355,7 @@ Theorem empty_buffer_uniform_run:
         gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
           (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts),Gf,tnf)) /\
       (!D lo. allocas_from lo s /\ lo <= s.vs_alloca_next ==>
-        inst_seq_ptr D lo ctx func PG G tn (emitted_insts sa sb) s Gf tnf)
+        inst_seq_ptr F D lo ctx func PG G tn (emitted_insts sa sb) s Gf tnf)
 Proof
   rpt gen_tac >> strip_tac >>
   drule_all empty_buffer_uniform_run_kept >>
@@ -406,7 +406,7 @@ Proof
   rpt strip_tac >>
   `stmt_state_rel H ctx func cenv cx es s /\
    ghost_inv_at (DF H) lo d cenv cx es G tn s` by metis_tac[] >>
-  `inst_seq_ptr (DF H) lo ctx func PG G tn (emitted_insts sa sb) s Gf tnf` by
+  `inst_seq_ptr F (DF H) lo ctx func PG G tn (emitted_insts sa sb) s Gf tnf` by
     (first_x_assum irule >> metis_tac[ghost_inv_at_def]) >>
   `ghost_inv_at (DF H) lo d cenv cx es Gf tnf t /\
    ghost_kept_at lo cenv es sa G tn s Gf tnf` by

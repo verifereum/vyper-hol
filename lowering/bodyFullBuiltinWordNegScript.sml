@@ -83,7 +83,7 @@ Theorem word_neg_inst_seq_ptr:
   compile_neg x ty sa = (op,sb) /\
   op_taint tn x = {} /\ allocas_from lo s /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
-  ?G' tn'. !D. inst_seq_ptr D lo ctx fn PG G tn
+  ?G' tn'. !D. inst_seq_ptr F D lo ctx fn PG G tn
     (emitted_insts sa sb) s G' tn'
 Proof
   strip_tac >> drule word_neg_emission >> strip_tac >>
@@ -98,7 +98,7 @@ Proof
   Cases_on `eval_operand x s` >>
   simp[exec_pure2_def, eval_operand_def] >>
   qmatch_goalsub_abbrev_tac `?G' tn'. !D.
-    inst_seq_ptr D lo ctx fn PG G1 tn1 code s1 G' tn'` >>
+    inst_seq_ptr F D lo ctx fn PG G1 tn1 code s1 G' tn'` >>
   `op_taint tn1 x = {} /\
    op_taint tn1 (Var (STRING #"%" (toString sa.cs_next_var))) = {}` by
     (simp[Abbr `tn1`, step_taint_def, op_taint_def, set_var_taint_def,
@@ -120,7 +120,7 @@ Proof
   namedCases_on `eval_operand (Var (STRING #"%" (toString sa.cs_next_var))) s1`
     ["", "cond"] >> simp[] >> Cases_on `cond = 0w` >> simp[] >>
   qmatch_goalsub_abbrev_tac `?G' tn'. !D.
-    inst_seq_ptr D lo ctx fn PG G2 tn2 code2 s2 G' tn'` >>
+    inst_seq_ptr F D lo ctx fn PG G2 tn2 code2 s2 G' tn'` >>
   `op_taint tn2 x = {}` by
     (Cases_on `x` >>
      gvs[Abbr `tn2`, step_taint_def, op_taint_def, set_var_taint_def,
@@ -195,7 +195,7 @@ Theorem word_neg_success_origin:
   ?t G' tn'.
     run_inst_seq (emitted_insts sa sb) s = OK t /\
     eval_operand op t = SOME (0w - w) /\
-    !D. inst_seq_ptr D lo ctx func PG G tn (emitted_insts sa sb) s G' tn' /\
+    !D. inst_seq_ptr F D lo ctx func PG G tn (emitted_insts sa sb) s G' tn' /\
       gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
         (OK (t with vs_inst_idx := s.vs_inst_idx + LENGTH (emitted_insts sa sb)),
          G',tn')
@@ -217,7 +217,7 @@ Proof
      qpat_x_assum `EVERY (\i. i.inst_opcode <> DALLOCA) _` mp_tac >>
      simp[EVERY_APPEND]) >>
   drule word_neg_memory_safe >> strip_tac >>
-  `inst_seq_ptr D lo ctx func PG G tn (emitted_insts sa sb) s G' tn'` by simp[] >>
+  `inst_seq_ptr F D lo ctx func PG G tn (emitted_insts sa sb) s G' tn'` by simp[] >>
   `run_inst_seq_mem_ok (emitted_insts sa sb) s` by simp[] >>
   drule_all run_inst_seq_gas_origin_ptr_path >> simp[]
 QED
@@ -294,7 +294,7 @@ QED
 
 Theorem word_neg_ghost_register_frame:
   compile_neg x ty sa = (op,sb) /\
-  inst_seq_ptr D lo ctx fn PG G tn (emitted_insts sa sb) s G' tn' ==>
+  inst_seq_ptr F D lo ctx fn PG G tn (emitted_insts sa sb) s G' tn' ==>
   !z. not_fresh_at sa z ==>
     FLOOKUP G' z = FLOOKUP G z /\
     op_taint tn' (Var z) = op_taint tn (Var z)
@@ -338,7 +338,7 @@ QED
 
 Theorem word_neg_taint_exterior:
   compile_neg x ty sa = (op,sb) /\
-  inst_seq_ptr D lo ctx fn PG G tn (emitted_insts sa sb) s G' tn' ==>
+  inst_seq_ptr F D lo ctx fn PG G tn (emitted_insts sa sb) s G' tn' ==>
   tn'.t_mem = tn.t_mem /\ tn'.t_stor = tn.t_stor /\
   tn'.t_trans = tn.t_trans /\ tn'.t_imm = tn.t_imm
 Proof
@@ -414,7 +414,7 @@ QED
 Theorem word_neg_ghost_frame:
   compile_neg x ty sa = (op,sb) /\
   run_inst_seq (emitted_insts sa sb) s = OK t /\
-  inst_seq_ptr D lo ctx fn PG G tn (emitted_insts sa sb) s G' tn' /\
+  inst_seq_ptr F D lo ctx fn PG G tn (emitted_insts sa sb) s G' tn' /\
   ghost_inv_at D lo d cenv cx es G tn s /\ local_ptrs_reserved cenv sa /\
   (!z sz. cenv.ce_return_buf = SOME (PtrVar (Var z) sz) ==>
           not_fresh_at sa z) /\
@@ -438,7 +438,7 @@ QED
 Theorem word_neg_result_clean:
   compile_neg x ty sa = (op,sb) /\ op_prov G x = NONE /\
   run_inst_seq (emitted_insts sa sb) s = OK t /\
-  inst_seq_ptr D lo ctx fn PG G tn (emitted_insts sa sb) s G' tn' ==>
+  inst_seq_ptr F D lo ctx fn PG G tn (emitted_insts sa sb) s G' tn' ==>
   op_taint tn' op = {} /\ op_prov G' op = NONE
 Proof
   strip_tac >> drule word_neg_emission >> strip_tac >>
@@ -497,7 +497,7 @@ Theorem word_neg_success_ghost_origin:
 Proof
   strip_tac >> drule_all word_neg_success_origin >>
   disch_then (qspecl_then [`explicit`, `PG`, `G`] strip_assume_tac) >>
-  `inst_seq_ptr (DF (storage_trace_horizon trace)) lo ctx func PG G tn
+  `inst_seq_ptr F (DF (storage_trace_horizon trace)) lo ctx func PG G tn
      (emitted_insts sa sb) s G' tn'` by simp[] >>
   drule_all word_neg_result_clean >> strip_tac >>
   drule_all word_neg_runtime_frame >> strip_tac >>

@@ -499,7 +499,7 @@ Proof
      simp[Abbr `a`, Abbr `b`] >>
      rpt strip_tac >> Cases_on `j` >> gvs[] >>
      Cases_on `n` >> gvs[arithmeticTheory.ADD1]) >>
-  `inst_seq_ptr D 0 ctx func PG G tn [a;b] s G2 tn2` by
+  `inst_seq_ptr F D 0 ctx func PG G tn [a;b] s G2 tn2` by
     suspend "checks" >>
   `run_inst_seq_mem_ok [a;b] s` by
     (simp[run_inst_seq_mem_ok_def] >>
@@ -2003,7 +2003,7 @@ Theorem range_scalar_joint_lift:
     isPREFIX code (DROP s.vs_inst_idx bb.bb_instructions) /\
     run_inst_seq_mem_ok code s ==>
     ?G' tn' j.
-      (!D. inst_seq_ptr D 0 ctx func PG G tn code s G' tn') /\
+      (!D. inst_seq_ptr F D 0 ctx func PG G tn code s G' tn') /\
       (!v. ~MEM v (FLAT (MAP (\i. i.inst_outputs) code)) ==>
         FLOOKUP G' v = FLOOKUP G v /\
         FLOOKUP tn'.t_var v = FLOOKUP tn.t_var v /\
@@ -2021,12 +2021,12 @@ Theorem range_scalar_joint_lift:
           (s,G,tn) [] (Abort a (t with vs_inst_idx := j),G',tn'))
 Proof
   rpt gen_tac >> strip_tac >>
-  `!D. ?H tm. inst_seq_ptr D 0 ctx func PG G tn code s H tm` by
+  `!D. ?H tm. inst_seq_ptr F D 0 ctx func PG G tn code s H tm` by
     (gen_tac >> irule scalar_code_inst_seq_ptr_lo >>
      simp[allocas_from_def] >> qexists_tac `A` >> simp[]) >>
   qpat_assum `!D. ?H tm. _`
     (qspec_then `ARB` (qx_choosel_then [`G'`, `tn'`] assume_tac)) >>
-  `!D. inst_seq_ptr D 0 ctx func PG G tn code s G' tn'` by
+  `!D. inst_seq_ptr F D 0 ctx func PG G tn code s G' tn'` by
     (gen_tac >> first_x_assum (qspec_then `D` strip_assume_tac) >>
      metis_tac[inst_seq_ptr_ghost_unique]) >>
   drule_all scalar_seq_metadata_frame_lo >> strip_tac >>
@@ -3698,7 +3698,7 @@ Proof
           Abbr `u4`, Abbr `u3`, Abbr `u1`, Abbr `bad1`, Abbr `bad2`,
           GSYM arithmeticTheory.ADD_ASSOC]) >>
   `?G' tn' j.
-    (!D. inst_seq_ptr D 0 ctx func PG GA tnA code s G' tn') /\
+    (!D. inst_seq_ptr F D 0 ctx func PG GA tnA code s G' tn') /\
     (!v. ~MEM v (FLAT (MAP (\i. i.inst_outputs) code)) ==>
       FLOOKUP G' v = FLOOKUP GA v /\
       FLOOKUP tn'.t_var v = FLOOKUP tnA.t_var v /\

@@ -71,7 +71,7 @@ Proof
      simp_tac bool_ss [ifexp_materialize_mstore_ghost]) >>
   `tn' = step_taint (mk_inst sc.cs_next_id MSTORE [Var oq; Lit 0w] []) s raw tn` by
     (qpat_assum `Abbrev (tn' = _)` (ACCEPT_TAC o REWRITE_RULE [markerTheory.Abbrev_def])) >>
-  `!D. inst_seq_ptr D lo ctx func PG G tn
+  `!D. inst_seq_ptr F D lo ctx func PG G tn
       [mk_inst sc.cs_next_id MSTORE [Var oq; Lit 0w] []] s G tn'` by
     (gen_tac >> pure_rewrite_tac[inst_seq_ptr_def] >>
      asm_rewrite_tac[] >> simp_tac (srw_ss()) [Once inst_seq_ptr_def, ifexp_materialize_mstore_ghost]) >>

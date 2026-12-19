@@ -126,7 +126,7 @@ Proof
        codegenRelTheory.fixed_source_write_range_def, eval_operand_def, Abbr `s1`, update_var_def] >>
      gvs[eval_operand_def, lookup_var_def]) >>
   gen_tac >>
-  `inst_seq_ptr D lo ctx func PG G tn [ld;wr] s G2 tn2` by
+  `inst_seq_ptr F D lo ctx func PG G tn [ld;wr] s G2 tn2` by
     (simp[inst_seq_ptr_def] >> conj_tac >-
       (irule ptr_inst_ok_lower_bound_transport >>
        conj_tac >- simp[] >> qexists_tac `0` >>
@@ -494,7 +494,7 @@ Resume compile_abi_encode_to_buf_copy_window_joint[copy_path]:
      qpat_x_assum `run_inst_seq [copy_inst] s = _` mp_tac >>
      pure_rewrite_tac[run_inst_seq_def] >>
      Cases_on `step_inst_base copy_inst s` >> simp[]) >>
-  `inst_seq_ptr D lo ctx func PG G tn [copy_inst] s G tn2` by
+  `inst_seq_ptr F D lo ctx func PG G tn [copy_inst] s G tn2` by
     simp[inst_seq_ptr_def, Abbr `tn2`] >>
   `EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode) [copy_inst] /\
    FILTER (\i. i.inst_opcode = GAS) [copy_inst] = []` by

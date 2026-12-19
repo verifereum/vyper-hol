@@ -148,7 +148,7 @@ Proof
     (simp[run_inst_seq_mem_ok_last] >> conj_tac
      >- (irule below_frontier_no_ranges >> simp[Abbr `ins`, mk_inst_def]) >>
      simp[Abbr `ins`, mk_inst_def, memSafeRunTheory.inst_dload_in_section_def]) >>
-  `!D. inst_seq_ptr D lo ctx func PG G tn [ins] s
+  `!D. inst_seq_ptr F D lo ctx func PG G tn [ins] s
          (step_prov PG G ins t) (step_taint ins s t tn)` by
     (gen_tac >> simp[inst_seq_ptr_def] >>
      irule ptr_inst_ok_lower_bound_transport >> simp[] >>

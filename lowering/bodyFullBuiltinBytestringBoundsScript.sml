@@ -35,14 +35,14 @@ Proof
   qabbrev_tac `names = GENLIST (\j. STRING #"%" (toString (sa.cs_next_var+j))) 5` >>
   qabbrev_tac `G' = FOLDL (\g x. DRESTRICT g (COMPL {x})) G names` >>
   qabbrev_tac `tn' = tn with t_var := tn.t_var |++ MAP (\x. (x,{})) names` >>
-  `!D. inst_seq_ptr D 0 ctx func PG G tn
+  `!D. inst_seq_ptr F D 0 ctx func PG G tn
      (emitted_insts sa sb) s G' tn'` by
     (gen_tac >> simp[Abbr `G'`, Abbr `tn'`] >>
      irule compile_assert_slice_bounds_ghost_sequence >>
      simp[Abbr `names`] >>
      qexistsl_tac [`start`,`limit`,`len`,`wa`,`wl`,`wn`] >>
      simp[] >> metis_tac[MEM]) >>
-  `!D. inst_seq_ptr D lo ctx func PG G tn
+  `!D. inst_seq_ptr F D lo ctx func PG G tn
      (emitted_insts sa sb) s G' tn'` by
     (gen_tac >> irule inst_seq_ptr_zero_to_lo >> simp[] >>
      qexists_tac `D` >> simp[]) >>

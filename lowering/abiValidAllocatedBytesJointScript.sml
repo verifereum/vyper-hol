@@ -117,7 +117,7 @@ Proof
      (emitted_insts st en)` by fs[EVERY_MEM] >>
   qabbrev_tac `empty_dead = <|d_stor := K (K {}); d_trans := K (K {});
                              d_imm := K {}; d_ret := K {}|>` >>
-  `inst_seq_ptr empty_dead 0 ctx func PG G tn (emitted_insts st en) s Gf tf` by
+  `inst_seq_ptr F empty_dead 0 ctx func PG G tn (emitted_insts st en) s Gf tf` by
     (irule abi_decode_ptr_sequence_reentry_result >> metis_tac[]) >>
   drule_all abi_valid_allocated_bytes_run_post >> simp_tac bool_ss [LET_THM] >>
   disch_then (map_every assume_tac o CONJUNCTS) >>

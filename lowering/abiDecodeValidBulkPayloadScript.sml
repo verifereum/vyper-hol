@@ -55,7 +55,7 @@ Proof
   `{d+i | i < k /\ b+i IN tn.t_mem} = {}` by
     (simp[EXTENSION, GSYM IMP_DISJ_THM] >> rpt strip_tac >>
      first_x_assum irule >> decide_tac) >>
-  `!D. inst_seq_ptr D 0 ctx func PG G tn (emitted_insts sa sb) s G tf` by
+  `!D. inst_seq_ptr F D 0 ctx func PG G tn (emitted_insts sa sb) s G tf` by
     (simp[inst_seq_ptr_def, Abbr `tf`] >>
      irule fragExecPtrTheory.ptr_inst_ok_mcopy_operand >>
      simp[SF SFY_ss, w2n_n2w]) >>
@@ -75,7 +75,7 @@ Proof
        (qpat_assum `emitted_insts sa sb = [mk_inst _ _ _ _]` (SUBST1_TAC o SYM) >>
         qpat_assum `emitted_insts sa sb = pre ++ i::post` SUBST1_TAC >> simp[]) >>
      fs[mk_inst_def]) >>
-  `inst_seq_ptr D 0 ctx func PG G tn (emitted_insts sa sb) s G tf` by simp[] >>
+  `inst_seq_ptr F D 0 ctx func PG G tn (emitted_insts sa sb) s G tf` by simp[] >>
   drule_all (cj 1 run_inst_seq_origin_ptr_lift) >> simp[]
 QED
 

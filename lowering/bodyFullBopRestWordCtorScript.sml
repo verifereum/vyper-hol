@@ -100,7 +100,7 @@ Theorem rest_word_membership_ctor_prefix_checked:
        ["%" ++ toString (sa.cs_next_var+4+q+delta)] ++
        (if IS_SOME imm then ["%" ++ toString (sa.cs_next_var+5+q+delta)] else []) ++
        [dst]) /\
-    inst_seq_ptr D lo ctx fn PG Gs Ts code s g tn /\
+    inst_seq_ptr F D lo ctx fn PG Gs Ts code s g tn /\
     membership_loop_frame sa G0 T0 s0 g tn (u with vs_inst_idx := 2+delta+width) /\
     membership_loop_registers sa i 0w g tn (u with vs_inst_idx := 2+delta+width) /\
     ~u.vs_halted /\ allocas_from lo u /\
@@ -543,7 +543,7 @@ Resume rest_word_membership_ctor_prefix_checked[spine]:
      simp[Abbr `mulins`, Abbr `p`, Abbr `skipins`, Abbr `addins`, Abbr `immins`,
        Abbr `loadins`, Abbr `ib`, Abbr `lname`, Abbr `aname`,
        Abbr `iname`, Abbr `oname`, Abbr `offname`]) >>
-  `inst_seq_ptr D lo ctx fn PG Gs Ts code s gv tv` by
+  `inst_seq_ptr F D lo ctx fn PG Gs Ts code s gv tv` by
     (qpat_x_assum `code = _` (fn th => rewrite_tac[th]) >>
      Cases_on `0 < skip` >> Cases_on `IS_SOME imm` >>
      fs[Abbr `so`, Abbr `go`, Abbr `to`, Abbr `sl`, Abbr `gl`, Abbr `tl`,

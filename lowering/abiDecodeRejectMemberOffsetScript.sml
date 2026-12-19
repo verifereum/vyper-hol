@@ -185,7 +185,7 @@ Proof
   qexistsl [`G'`,`tn'`] >> simp[] >> reverse conj_tac
   >- (rpt strip_tac >> fs[lookup_var_def, op_taint_def]) >>
   rpt gen_tac >>
-  `inst_seq_ptr D 0 ctx func PG G tn (emitted_insts sa sb) s G' tn'` by
+  `inst_seq_ptr F D 0 ctx func PG G tn (emitted_insts sa sb) s G' tn'` by
     (qpat_assum `!fn PG D. _` (qspecl_then [`func`,`PG`,`D`] strip_assume_tac) >>
      metis_tac[inst_seq_ptr_ghost_unique]) >>
   drule_all run_inst_seq_origin_ptr_lift >> simp[]

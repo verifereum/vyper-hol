@@ -12,7 +12,7 @@ Theorem copy_slot_load_segment:
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
   ?Gf tnf t.
     run_inst_seq [mk_inst id load [arg] [out]] s = OK t /\
-    inst_seq_ptr D lo ctx fn PG G tn [mk_inst id load [arg] [out]]
+    inst_seq_ptr F D lo ctx fn PG G tn [mk_inst id load [arg] [out]]
       s Gf tnf /\
     t = update_var out (slot_copy_word load s key) s /\
     op_taint tnf (Var out) =

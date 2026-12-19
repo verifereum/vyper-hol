@@ -11,14 +11,14 @@ Theorem copy_generated_backedge_path:
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
   bb.bb_instructions = slot_copy_body_insts cs src (Var root) load /\
   run_inst_seq (TAKE 7 bb.bb_instructions) s = OK t /\
-  inst_seq_ptr D lo ctx fn PG G tn (TAKE 7 bb.bb_instructions) s Gf tnf /\
+  inst_seq_ptr F D lo ctx fn PG G tn (TAKE 7 bb.bb_instructions) s Gf tnf /\
   t.vs_current_bb = s.vs_current_bb /\ allocas_from lo t /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp t) ==>
   gas_path_ptr F D lo ctx fn PG G tn s 0 Gf tnf
     (OK (jump_to (slot_copy_cond cs) (t with vs_inst_idx := 7)))
 Proof
   disch_then (CONJUNCTS_THEN2 assume_tac strip_assume_tac) >>
-  drule_at (Pat `inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _`) run_inst_seq_gas_path_ptr >>
+  drule_at (Pat `inst_seq_ptr F _ _ _ _ _ _ _ _ _ _ _`) run_inst_seq_gas_path_ptr >>
   disch_then (qspecl_then [`t`, `bb`] mp_tac) >>
   (impl_tac
    >- fs[slot_copy_body_insts_def, TAKE_def, mk_inst_def, is_terminator_def]) >>
@@ -84,13 +84,13 @@ Proof
   rev_drule_all copy_generated_body_segment >>
   disch_then (qspecl_then [`fn`, `PG`, `D`] strip_assume_tac) >>
   rename1 `run_inst_seq _ s = OK t` >>
-  rename1 `inst_seq_ptr D lo ctx fn PG G tn _ _ G1 tn1` >>
+  rename1 `inst_seq_ptr F D lo ctx fn PG G tn _ _ G1 tn1` >>
   qexistsl [`G1`, `tn1`, `t`] >> conj_tac >- simp[] >>
   conj_tac
   >- (irule copy_generated_backedge_path >>
       `t.vs_current_bb = s.vs_current_bb` by simp[update_var_def, mstore_def] >>
       asm_rewrite_tac[] >> qexistsl [`bb`, `load`, `root`, `src`] >>
-      qpat_x_assum `!ix. inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _`
+      qpat_x_assum `!ix. inst_seq_ptr F _ _ _ _ _ _ _ _ _ _ _`
         (qspec_then `s.vs_inst_idx` assume_tac) >> gvs[]) >>
   qpat_x_assum `t = _` kall_tac >>
   fs[jump_to_def, allocas_from_def, allocas_below_fmp_def,

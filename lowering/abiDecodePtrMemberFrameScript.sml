@@ -44,7 +44,7 @@ Theorem abi_decode_ptr_copy_windows:
       OK (t with vs_inst_idx := s.vs_inst_idx) /\
     t.vs_inst_idx = LENGTH sb.cs_current_insts /\
     t.vs_current_bb = s.vs_current_bb /\
-    inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb) s G tn' /\
+    inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb) s G tn' /\
     abi_decode_ptr_window G tn' t dst b k /\
     abi_decode_ptr_window G tn' t src a h /\
     (!i. ~(w2n b <= i /\ i < w2n b+k) ==>
@@ -135,7 +135,7 @@ Theorem abi_decode_ptr_store_windows:
       OK (t with vs_inst_idx := s.vs_inst_idx) /\
     t.vs_inst_idx = LENGTH sb.cs_current_insts /\
     t.vs_current_bb = s.vs_current_bb /\
-    inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb) s G tn' /\
+    inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb) s G tn' /\
     abi_decode_ptr_window G tn' t dst b 32 /\
     abi_decode_ptr_window G tn' t src a h /\
     abi_decode_ptr_write_frame tn s tn' t (w2n b) 32 /\

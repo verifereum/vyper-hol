@@ -1141,9 +1141,9 @@ Proof
      strip_tac >>
      `X0 with vs_inst_idx := LENGTH st.cs_current_insts = X0` by
        simp[venom_state_component_equality] >>
-     `!D'. inst_seq_ptr D' lo ctx func PG X1 X2 (emitted_insts st middle) X0 H qt` by
+     `!D'. inst_seq_ptr F D' lo ctx func PG X1 X2 (emitted_insts st middle) X0 H qt` by
        (gen_tac >>
-        qpat_assum `!D' k. inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _`
+        qpat_assum `!D' k. inst_seq_ptr F _ _ _ _ _ _ _ _ _ _ _`
           (qspecl_then [`D'`,`LENGTH st.cs_current_insts`] mp_tac) >>
         pop_assum (fn th => rewrite_tac[th])) >>
      simp[Abbr `prepared`] >> rpt strip_tac >>

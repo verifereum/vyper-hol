@@ -1009,7 +1009,7 @@ Resume target_subscript_prehash_lit_tail[path]:
     (rpt strip_tac >> irule memSafeRunTheory.dalloca_no_wrap_non_dalloca >>
      `MEM i code` by simp[listTheory.MEM_APPEND] >> gvs[venomInstTheory.mk_inst_def]) >>
   `run_inst_seq_mem_ok code s` by suspend "memchecks" >>
-  `inst_seq_ptr (DF H) lo ctx func PG G tn code s HG tm` by suspend "pointer" >>
+  `inst_seq_ptr F (DF H) lo ctx func PG G tn code s HG tm` by suspend "pointer" >>
   irule bodyFullUnwrapRunTheory.emitted_origin_ptr_path >>
   conj_tac >- first_assum ACCEPT_TAC >>
   qexistsl_tac [`code`,`sa`] >> rpt conj_tac >> TRY (first_assum ACCEPT_TAC)

@@ -23,7 +23,7 @@ Theorem run_inst_seq_abort_origin_ptr_cursor:
                get_instruction bb u.vs_inst_idx = SOME i /\
                step_inst_base i u = Abort a (t with vs_inst_idx := j)) /\
         (!D lo explicit PG G tn HG th.
-          inst_seq_ptr D lo ctx func PG G tn code s HG th ==>
+          inst_seq_ptr retaint D lo ctx func PG G tn code s HG th ==>
           gas_origin_ptr_path retaint (D,lo,explicit,ctx,func,PG) (s,G,tn) []
             (Abort a (t with vs_inst_idx := j),HG,th))
 Proof

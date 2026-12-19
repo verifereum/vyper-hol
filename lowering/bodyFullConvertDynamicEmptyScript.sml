@@ -128,14 +128,14 @@ QED
 Resume bytes_word_empty_convert_origin_path[path]:
   `EVERY (\i. ~is_terminator i.inst_opcode) (emitted_insts sa sm)` by
     (drule dynamic_writes_fresh_path_opcodes >> simp[EVERY_APPEND, EVERY_MEM] >> metis_tac[]) >>
-  `!D q. inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb)
+  `!D q. inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb)
     (s with vs_inst_idx := q) H th` by
     (gen_tac >> qpat_assum `emitted_insts sa sb = _ ++ _` (fn eq => once_rewrite_tac[eq]) >>
      irule inst_seq_ptr_uniform_append >> reverse conj_tac >- simp[] >>
      qexistsl_tac [`G1`,`u`,`tn1`] >> simp[]) >>
-  `!D. inst_seq_ptr D lo ctx fn PG G tn (emitted_insts sa sb) s H th` by
+  `!D. inst_seq_ptr F D lo ctx fn PG G tn (emitted_insts sa sb) s H th` by
     (gen_tac >> irule inst_seq_ptr_zero_to_lo >> simp[] >> qexists_tac `D` >>
-     simp[] >> qpat_x_assum `!D q. inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb) _ H th`
+     simp[] >> qpat_x_assum `!D q. inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb) _ H th`
        (qspecl_then [`D`,`s.vs_inst_idx`] mp_tac) >> simp[]) >>
   drule dynamic_writes_fresh_path_opcodes >> strip_tac >>
   `EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode)
@@ -159,7 +159,7 @@ Resume bytes_word_empty_convert_origin_path[path]:
   `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
     (OK (sf with vs_inst_idx := s.vs_inst_idx + LENGTH (emitted_insts sa sb)),H,th)` by
     (gen_tac >>
-     `inst_seq_ptr D lo ctx fn PG G tn (emitted_insts sa sb) s H th` by metis_tac[] >>
+     `inst_seq_ptr F D lo ctx fn PG G tn (emitted_insts sa sb) s H th` by metis_tac[] >>
      drule_all run_inst_seq_gas_origin_ptr_path >> simp[]) >>
   qexistsl_tac [`sf with vs_inst_idx := s.vs_inst_idx + LENGTH (emitted_insts sa sb)`,`H`,`th`] >>
   simp[eval_operand_def, lookup_var_def] >>

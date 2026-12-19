@@ -169,7 +169,7 @@ Theorem raw_call_tuple_length_cut[local]:
   ?u G1 tn1.
     run_inst_seq (emitted_insts sa s4) s = OK u /\
     stmt_state_rel H ctx func cenv cx es u /\ wb_frame cenv es0 es sf s0 u /\
-    (!D. inst_seq_ptr D lo ctx func PG G tn (emitted_insts sa s4) s G1 tn1) /\
+    (!D. inst_seq_ptr F D lo ctx func PG G tn (emitted_insts sa s4) s G1 tn1) /\
     ptr_covers G1 tn1 x u (32 + ((n+31) DIV 32)*32) /\
     (!mem. mem_agree_outside tn1.t_mem u.vs_memory mem ==>
       val_in_memory (BaseTV (BytesT (Dynamic n)))
@@ -396,7 +396,7 @@ Theorem raw_call_tuple_alloc_transport[local]:
          op_taint (step_taint (mk_inst sa.cs_next_id ALLOCA [Lit (n2w k)] [p]) s u tn) op = op_taint tn op) /\
     (!mem. mem_agree_outside (step_taint (mk_inst sa.cs_next_id ALLOCA [Lit (n2w k)] [p]) s u tn).t_mem
       u.vs_memory mem ==> val_in_memory tv v a mem) /\
-    (!D j. inst_seq_ptr D lo ctx func PG G tn [(mk_inst sa.cs_next_id ALLOCA [Lit (n2w k)] [p])] (s with
+    (!D j. inst_seq_ptr F D lo ctx func PG G tn [(mk_inst sa.cs_next_id ALLOCA [Lit (n2w k)] [p])] (s with
       vs_inst_idx := j) (step_prov PG G (mk_inst sa.cs_next_id ALLOCA [Lit (n2w k)] [p]) u) (step_taint
       (mk_inst sa.cs_next_id ALLOCA [Lit (n2w k)] [p]) s u tn))
 Proof
@@ -552,7 +552,7 @@ Theorem raw_call_positive_tuple_ghosts[local]:
     ghost_kept_at lo cenv es0 sf G0 tn0 s0 Gf tnf /\
     (!D. ghost_inv_at D lo dep cenv cx es G tn s ==>
       ghost_inv_at D lo dep cenv cx es Gf tnf t) /\
-    (!D. inst_seq_ptr D lo ctx func PG G tn (emitted_insts sa sb) s Gf tnf) /\
+    (!D. inst_seq_ptr F D lo ctx func PG G tn (emitted_insts sa sb) s Gf tnf) /\
     ctor_immutable_kept lo [] cenv cx s tn t tnf /\
     ?p b. result = Var p /\ lookup_var p t = SOME (n2w b) /\
       b < dimword (:256) /\
@@ -784,15 +784,15 @@ Proof
           (impl_tac >- (rpt conj_tac >> (first_assum ACCEPT_TAC ORELSE
        (simp_tac bool_ss [LET_THM] >> first_assum ACCEPT_TAC)))) >>
      simp[]) >>
-  `!D. inst_seq_ptr D lo ctx func PG G tn (emitted_insts sa s5) s G2 tn2` by
+  `!D. inst_seq_ptr F D lo ctx func PG G tn (emitted_insts sa s5) s G2 tn2` by
     (gen_tac >> qpat_assum `emitted_insts sa s5 = _` SUBST1_TAC >>
      irule instSeqComposePtrTheory.inst_seq_ptr_append_ok >>
      conj_tac >- first_assum ACCEPT_TAC >>
      qexistsl_tac [`G1`,`u`,`tn1`] >>
      conj_tac >- first_assum ACCEPT_TAC >>
-     conj_tac >- (qpat_assum `!D. inst_seq_ptr D _ _ _ _ _ _ (emitted_insts sa s4) _ _ _` irule) >>
+     conj_tac >- (qpat_assum `!D. inst_seq_ptr F D _ _ _ _ _ _ (emitted_insts sa s4) _ _ _` irule) >>
      qpat_assum `emitted_insts s4 s5 = [i]` SUBST1_TAC >>
-     qpat_assum `!D j. inst_seq_ptr D _ _ _ _ _ _ [i] _ _ _` irule) >>
+     qpat_assum `!D j. inst_seq_ptr F D _ _ _ _ _ _ [i] _ _ _` irule) >>
   `ctor_immutable_kept lo [] cenv cx u tn1 u2 tn2` by
     (irule logStoreDataOriginPtrTheory.ctor_immutable_kept_bytewise >>
      `u2.vs_memory = u.vs_memory` by
@@ -823,8 +823,8 @@ Proof
       conj_tac >- first_assum ACCEPT_TAC >>
       qexistsl_tac [`G2`,`u2`,`tn2`] >>
       conj_tac >- first_assum ACCEPT_TAC >>
-      conj_tac >- (qpat_assum `!D. inst_seq_ptr D _ _ _ _ _ _ (emitted_insts sa s5) _ _ _` irule) >>
-      qpat_assum `!D. inst_seq_ptr D _ _ _ _ _ _ (emitted_insts s5 sb) _ _ _` mp_tac >>
+      conj_tac >- (qpat_assum `!D. inst_seq_ptr F D _ _ _ _ _ _ (emitted_insts sa s5) _ _ _` irule) >>
+      qpat_assum `!D. inst_seq_ptr F D _ _ _ _ _ _ (emitted_insts s5 sb) _ _ _` mp_tac >>
       simp_tac bool_ss [Abbr `k`]) >>
   conj_tac >- first_assum ACCEPT_TAC >>
   qexistsl_tac [`p`,`b`] >> rpt conj_tac
@@ -990,7 +990,7 @@ Proof
          qpat_assum `EVERY (\i. i.inst_opcode <> DALLOCA) code` mp_tac >>
          qpat_assum `code = _ ++ _` (pure_once_rewrite_tac o single) >>
          simp_tac (srw_ss()) [EVERY_APPEND]) >>
-      qpat_assum `!D. inst_seq_ptr D _ _ _ _ _ _ _ _ _ _`
+      qpat_assum `!D. inst_seq_ptr F D _ _ _ _ _ _ _ _ _ _`
         (qspec_then `D` assume_tac) >>
       drule_all fragGasSeqPtrTheory.run_inst_seq_gas_origin_ptr_path >>
       simp[])

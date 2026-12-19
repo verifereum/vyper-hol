@@ -70,7 +70,7 @@ Theorem map_scratch_store_hash_checked:
     lookup_var p s = SOME (n2w b) /\ FLOOKUP G p = SOME (root,cap) /\
     root <= b /\ b+64 <= root+cap /\ b+64 < dimword (:256) /\
     op_taint tn (Var p) = {} /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
-    inst_seq_ptr D 0 ctx fn PG G tn
+    inst_seq_ptr F D 0 ctx fn PG G tn
       [mk_inst is MSTORE [Var p;base] [];
        mk_inst ip ADD [Var p;Lit 32w] [q];
        mk_inst ik MSTORE [Var q;key] [];
@@ -273,7 +273,7 @@ Theorem map_scratch_tail_certificate:
   run_inst_seq [mk_inst is MSTORE [Var p;slot] [];
     mk_inst ip ADD [Var p;Lit 32w] [q]; mk_inst ik MSTORE [Var q;key] [];
     mk_inst ih SHA3 [Var p;Lit 64w] [h]] s = OK t ==>
-  ?G' tn'. (!k. inst_seq_ptr D 0 ctx fn PG G tn
+  ?G' tn'. (!k. inst_seq_ptr F D 0 ctx fn PG G tn
     [mk_inst is MSTORE [Var p;slot] []; mk_inst ip ADD [Var p;Lit 32w] [q];
      mk_inst ik MSTORE [Var q;key] []; mk_inst ih SHA3 [Var p;Lit 64w] [h]]
       (s with vs_inst_idx := k) G' tn') /\
@@ -364,7 +364,7 @@ Theorem map_scratch_prefix_certificate:
   (!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
   (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
   run_inst_seq code s = OK t ==>
-  ?G' tn'. inst_seq_ptr D 0 ctx fn PG G tn code s G' tn' /\
+  ?G' tn'. inst_seq_ptr F D 0 ctx fn PG G tn code s G' tn' /\
     ghost_inv H d cenv cx es G' tn' t /\ ghost_kept cenv es sa G tn s G' tn' /\
     op_taint tn' (Var h) = {} /\ op_prov G' (Var h) = NONE /\
     (!x. not_fresh_at sa x ==> FLOOKUP G' x = FLOOKUP G x /\
@@ -400,7 +400,7 @@ QED
 Resume map_scratch_prefix_certificate[allocation_frame]:
   drule_all alloca_step_frame_effects >>
   disch_then (qspecl_then [`PG`, `G`, `tn`] strip_assume_tac) >>
-  qpat_x_assum `inst_seq_ptr _ _ _ _ _ _ _ [_] _ _ _` mp_tac >>
+  qpat_x_assum `inst_seq_ptr F _ _ _ _ _ _ _ [_] _ _ _` mp_tac >>
   simp[inst_seq_ptr_def] >> strip_tac >>
   qspecl_then [`ia`, `64w`, `p`, `s`] strip_assume_tac step_alloca_frame >>
   gvs[] >> Cases_on `slot` >> Cases_on `key` >>
@@ -409,7 +409,7 @@ Resume map_scratch_prefix_certificate[allocation_frame]:
 QED
 
 Resume map_scratch_prefix_certificate[checks]:
-  qpat_x_assum `inst_seq_ptr _ _ _ _ _ _ _ [_] _ _ _`
+  qpat_x_assum `inst_seq_ptr F _ _ _ _ _ _ _ [_] _ _ _`
     (strip_assume_tac o SRULE [inst_seq_ptr_def]) >>
   PURE_ONCE_REWRITE_TAC[inst_seq_ptr_def] >> gvs[]
 QED
@@ -449,7 +449,7 @@ Proof
   `~not_fresh_at sa p /\ ~not_fresh_at sa q /\ ~not_fresh_at sa h /\
    (!x. base_op = Var x ==> x <> p) /\
    (!x. key = Var x ==> x <> p /\ x <> q)` by metis_tac[] >>
-  `?G' tn'. inst_seq_ptr D 0 ctx func PG G tn (emitted_insts sa sb) s G' tn' /\
+  `?G' tn'. inst_seq_ptr F D 0 ctx func PG G tn (emitted_insts sa sb) s G' tn' /\
     ghost_inv H d cenv cx es G' tn' t /\ ghost_kept cenv es sa G tn s G' tn' /\
     op_taint tn' (Var h) = {} /\ op_prov G' (Var h) = NONE /\
     (!x. not_fresh_at sa x ==> FLOOKUP G' x = FLOOKUP G x /\

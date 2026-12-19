@@ -8,7 +8,7 @@ Ancestors wordLoadStorePtr revertReasonPrefixPtr ghostObservationPtr decoderGhos
 
 Theorem inst_seq_ptr_other_output_frame:
   !is D lo ctx func PG G tn s Gf tnf x.
-    inst_seq_ptr D lo ctx func PG G tn is s Gf tnf /\
+    inst_seq_ptr F D lo ctx func PG G tn is s Gf tnf /\
     EVERY (\i. ~MEM x i.inst_outputs) is ==>
     FLOOKUP Gf x = FLOOKUP G x /\
     op_taint tnf (Var x) = op_taint tn (Var x)
@@ -21,7 +21,7 @@ QED
 
 Theorem inst_seq_ptr_nonmemory_taint_frame:
   !is D lo ctx func PG G tn s Gf tnf.
-    inst_seq_ptr D lo ctx func PG G tn is s Gf tnf /\
+    inst_seq_ptr F D lo ctx func PG G tn is s Gf tnf /\
     EVERY (\i. i.inst_opcode <> CALL /\ i.inst_opcode <> DELEGATECALL /\
       i.inst_opcode <> CREATE /\ i.inst_opcode <> CREATE2 /\
       i.inst_opcode <> SSTORE /\ i.inst_opcode <> TSTORE /\
@@ -36,7 +36,7 @@ Proof
 QED
 
 Theorem revert_reason_prefix_ghost_observations:
-  inst_seq_ptr D lo ctx func PG G tn (revert_reason_prefix id vn ms) s Gf tnf ==>
+  inst_seq_ptr F D lo ctx func PG G tn (revert_reason_prefix id vn ms) s Gf tnf ==>
   (!x. (!k. k < 3 ==> x <> STRING #"%" (toString (vn+k))) ==>
     FLOOKUP Gf x = FLOOKUP G x /\
     op_taint tnf (Var x) = op_taint tn (Var x)) /\
@@ -169,7 +169,7 @@ Theorem alloca_store_offset_alloca_memory_taint_bound:
   step_inst_base (mk_inst (id+3) ALLOCA [Lit (n2w sz)] [q]) s3 = OK t /\
   FLOOKUP s1.vs_allocas id = SOME (b,n) /\
   FLOOKUP t.vs_allocas (id+3) = SOME (c,sz) /\
-  inst_seq_ptr D lo ctx func PG G tn
+  inst_seq_ptr F D lo ctx func PG G tn
     [mk_inst id ALLOCA [Lit (n2w n)] [out];
      mk_inst (id+1) MSTORE [Var out; Lit value] [];
      mk_inst (id+2) ADD [Var out; Lit off] [p];
@@ -178,7 +178,7 @@ Theorem alloca_store_offset_alloca_memory_taint_bound:
     {i | b <= i /\ i < b+n} UNION {i | c <= i /\ i < c+sz}
 Proof
   strip_tac >>
-  qmatch_asmsub_abbrev_tac `inst_seq_ptr D lo ctx func PG G tn [i;j;k;l] s Gf tnf` >>
+  qmatch_asmsub_abbrev_tac `inst_seq_ptr F D lo ctx func PG G tn [i;j;k;l] s Gf tnf` >>
   qabbrev_tac `tn1 = step_taint i s s1 tn` >>
   qabbrev_tac `tn2 = step_taint j s1 s2 tn1` >>
   qabbrev_tac `tn3 = step_taint k s2 s3 tn2` >>
@@ -241,7 +241,7 @@ Theorem alloca_store_offset_alloca_run_memory_effects:
      mk_inst (id+1) MSTORE [Var out; Lit value] [];
      mk_inst (id+2) ADD [Var out; Lit off] [p];
      mk_inst (id+3) ALLOCA [Lit (n2w sz)] [q]] s = OK t /\
-  inst_seq_ptr D lo ctx func PG G tn
+  inst_seq_ptr F D lo ctx func PG G tn
     [mk_inst id ALLOCA [Lit (n2w n)] [out];
      mk_inst (id+1) MSTORE [Var out; Lit value] [];
      mk_inst (id+2) ADD [Var out; Lit off] [p];
@@ -286,7 +286,7 @@ Theorem revert_reason_prefix_memory_effects:
   (!k. k < 2 ==> not_local_ptr cenv es.scopes (STRING #"%" (toString (v+k)))) /\
   64+ms < dimword (:256) /\
   run_inst_seq (revert_reason_prefix id v ms) s = OK t /\
-  inst_seq_ptr D lo ctx func PG G tn (revert_reason_prefix id v ms) s Gf tnf ==>
+  inst_seq_ptr F D lo ctx func PG G tn (revert_reason_prefix id v ms) s Gf tnf ==>
   ?b c. b+(64+ms) < dimword (:256) /\ c+ms < dimword (:256) /\
     FLOOKUP t.vs_allocas id = SOME (b,64+ms) /\
     FLOOKUP t.vs_allocas (id+3) = SOME (c,ms) /\
@@ -413,7 +413,7 @@ Theorem revert_reason_prefix_ptr_vv_nonmemory:
   p.ptr_location <> LocMemory /\
   (!k. k < 3 ==> p.ptr_operand <> Var (STRING #"%" (toString (v+k)))) /\
   run_inst_seq (revert_reason_prefix id v ms) s = OK t /\
-  inst_seq_ptr D lo ctx func PG G tn (revert_reason_prefix id v ms) s Gf tnf ==>
+  inst_seq_ptr F D lo ctx func PG G tn (revert_reason_prefix id v ms) s Gf tnf ==>
   ptr_vv_ok cx ty tv (LocatedValue ty' p) es Gf tnf t
 Proof
   strip_tac >> drule revert_reason_prefix_ghost_observations >> strip_tac >>
@@ -436,7 +436,7 @@ Theorem revert_reason_prefix_old_ptr_covers:
   ptr_covers G tn x s sz /\
   (!k. k < 3 ==> x <> STRING #"%" (toString (v+k))) /\
   run_inst_seq (revert_reason_prefix id v ms) s = OK t /\
-  inst_seq_ptr D lo ctx func PG G tn (revert_reason_prefix id v ms) s Gf tnf ==>
+  inst_seq_ptr F D lo ctx func PG G tn (revert_reason_prefix id v ms) s Gf tnf ==>
   ptr_covers Gf tnf x t sz
 Proof
   strip_tac >> drule revert_reason_prefix_ghost_observations >> strip_tac >>
@@ -450,7 +450,7 @@ Theorem revert_reason_prefix_return_frame:
      cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==>
      !k. k < 3 ==> x <> STRING #"%" (toString (v+k))) /\
   run_inst_seq (revert_reason_prefix id v ms) s = OK t /\
-  inst_seq_ptr D lo ctx func PG G tn (revert_reason_prefix id v ms) s Gf tnf ==>
+  inst_seq_ptr F D lo ctx func PG G tn (revert_reason_prefix id v ms) s Gf tnf ==>
   return_buf_ptr d cenv Gf tnf t /\
   (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==>
     op_taint tnf (Var x) = {}) /\ stor_taint_ok H cx tnf t
@@ -481,7 +481,7 @@ Theorem revert_reason_prefix_ghost_inv:
      !k. k < 3 ==> x <> STRING #"%" (toString (v+k))) /\
   64+ms < dimword (:256) /\ ghost_inv H d cenv cx es G tn s /\
   run_inst_seq (revert_reason_prefix id v ms) s = OK t /\
-  inst_seq_ptr D lo ctx func PG G tn (revert_reason_prefix id v ms) s Gf tnf ==>
+  inst_seq_ptr F D lo ctx func PG G tn (revert_reason_prefix id v ms) s Gf tnf ==>
   ghost_inv H d cenv cx es Gf tnf t
 Proof
   strip_tac >>
@@ -529,7 +529,7 @@ Theorem revert_reason_prefix_ghost_kept:
   (!aid site. FLOOKUP s0.vs_allocas aid = SOME site ==> FLOOKUP s.vs_allocas aid = SOME site) /\
   ghost_kept cenv es sa G0 tn0 s0 G tn /\
   run_inst_seq (revert_reason_prefix id v ms) s = OK t /\
-  inst_seq_ptr D lo ctx func PG G tn (revert_reason_prefix id v ms) s Gf tnf ==>
+  inst_seq_ptr F D lo ctx func PG G tn (revert_reason_prefix id v ms) s Gf tnf ==>
   ghost_kept cenv es sa G0 tn0 s0 Gf tnf
 Proof
   strip_tac >>

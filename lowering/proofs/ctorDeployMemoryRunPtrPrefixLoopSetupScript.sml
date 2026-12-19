@@ -291,7 +291,7 @@ Theorem prefix_loop_count_header_pair_interior:
   isPREFIX (emitted_insts st st') (DROP s.vs_inst_idx bb.bb_instructions) ==>
   ?t H qt.
     run_inst_seq (emitted_insts st st') s = OK t /\
-    (!D'. inst_seq_ptr D' lo ctx fn PG G tn (emitted_insts st st') s H qt) /\
+    (!D'. inst_seq_ptr F D' lo ctx fn PG G tn (emitted_insts st st') s H qt) /\
     eval_operand cnt t = SOME (abi_decode_load DLOAD a s) /\
     mem_word_at d t.vs_memory = abi_decode_load DLOAD a s /\
     fresh_vars_wrt limit_st t /\ abi_decode_frame d 32 s t /\

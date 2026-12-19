@@ -414,7 +414,7 @@ Resume slice_memory_tail_full_mods[source_offset]:
      simp[NoAsms,Abbr `zc`,ptrDisciplineTheory.allocas_below_fmp_def,
        venomExecSemanticsTheory.mcopy_def,venomStateTheory.write_memory_with_expansion_def] >>
      POP_ASSUM_LIST (K ALL_TAC) >> metis_tac[]) >>
-  `!D. inst_seq_ptr D 0 ctx func PG G3 tn3 [copy_inst] za G3 tn4 /\
+  `!D. inst_seq_ptr F D 0 ctx func PG G3 tn3 [copy_inst] za G3 tn4 /\
     run_inst_seq [copy_inst] za = OK zc` by
     (gen_tac >>
      mp_tac (Q.SPECL [`D`,`ctx`,`func`,`PG`,`G3`,`tn3`,`za`,`se.cs_next_id`,
@@ -494,7 +494,7 @@ Resume slice_memory_tail_full_mods[mcopy_checked]:
   `op_taint tn2 (Var src) = {}` by
     (qpat_assum `ptr_covers G2 tn2 src v (LENGTH bs)`
        (ACCEPT_TAC o CONJUNCT1 o REWRITE_RULE[bodyPtrDefsTheory.ptr_covers_def])) >>
-  `!D. inst_seq_ptr D 0 ctx func PG G2 tn2
+  `!D. inst_seq_ptr F D 0 ctx func PG G2 tn2
       [offset_inst;copy_inst;store_inst] v G3 tm` by
     (gen_tac >> simp[fragGasSeqPtrTheory.inst_seq_ptr_def,
        instIdxIndepTheory.step_inst_inst_idx_indep,
@@ -507,7 +507,7 @@ Resume slice_memory_tail_full_mods[mcopy_checked]:
         simp[]) >>
      simp[Abbr `store_inst`] >> irule fragExecPtrTheory.ptr_inst_ok_mstore >> simp[]) >>
   `lo <= v.vs_alloca_next` by decide_tac >>
-  `!D. inst_seq_ptr D lo ctx func PG G2 tn2
+  `!D. inst_seq_ptr F D lo ctx func PG G2 tn2
       [offset_inst;copy_inst;store_inst] v G3 tm` by
     (gen_tac >> irule instSeqPtrLoTheory.inst_seq_ptr_zero_to_lo >> simp[] >>
      qexists_tac `D` >> simp[]) >>

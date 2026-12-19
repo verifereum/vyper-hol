@@ -22,7 +22,7 @@ Theorem append_memory_success_prefix[local]:
     run_inst_seq [mk_inst id MLOAD [Var p] [lv];
       mk_inst (id+1) LT [Var lv; Lit (n2w cap)] [ov];
       mk_inst (id+2) ASSERT [Var ov] []] s = OK t /\
-    (!k. inst_seq_ptr D lo ctx fn PG G tn
+    (!k. inst_seq_ptr F D lo ctx fn PG G tn
       [mk_inst id MLOAD [Var p] [lv];
        mk_inst (id+1) LT [Var lv; Lit (n2w cap)] [ov];
        mk_inst (id+2) ASSERT [Var ov] []]
@@ -147,7 +147,7 @@ Theorem append_memory_success_tail[local]:
       mk_inst (id+3) MSTORE [Var ep;vop] [];
       mk_inst (id+4) ADD [Var lv;Lit 1w] [nv];
       mk_inst (id+5) MSTORE [Var p;Var nv] []] s = OK t /\
-    (!k. inst_seq_ptr D lo ctx fn PG G tn
+    (!k. inst_seq_ptr F D lo ctx fn PG G tn
       [mk_inst id ADD [Var p;Lit 32w] [dv];
        mk_inst (id+1) MUL [Var lv;Lit 32w] [offv];
        mk_inst (id+2) ADD [Var dv;Var offv] [ep];
@@ -168,7 +168,7 @@ Proof
    w2n bp+32 < dimword (:256)` by decide_tac >>
   `?G1 tn1 s1.
     run_inst_seq [mk_inst id ADD [Var p;Lit 32w] [dv]] s = OK s1 /\
-    inst_seq_ptr D lo ctx fn PG G tn [mk_inst id ADD [Var p;Lit 32w] [dv]] s G1 tn1 /\
+    inst_seq_ptr F D lo ctx fn PG G tn [mk_inst id ADD [Var p;Lit 32w] [dv]] s G1 tn1 /\
     s1 = update_var dv (bp+32w) s /\ ptr_covers G1 tn1 dv s1 (32*cap) /\
     tn1.t_mem = tn.t_mem /\ tn1.t_stor = tn.t_stor /\
     tn1.t_trans = tn.t_trans /\ tn1.t_imm = tn.t_imm /\
@@ -184,9 +184,9 @@ Proof
       (s with vs_inst_idx := k)` by
     (gen_tac >> irule ptr_inst_ok_copy_arith >>
      gvs[ptr_covers_def, op_taint_def, allocas_from_def] >> metis_tac[]) >>
-  `!k. inst_seq_ptr D lo ctx fn PG G tn [mk_inst id ADD [Var p;Lit 32w] [dv]]
+  `!k. inst_seq_ptr F D lo ctx fn PG G tn [mk_inst id ADD [Var p;Lit 32w] [dv]]
       (s with vs_inst_idx := k) G1 tn1` by
-    (qpat_x_assum `inst_seq_ptr _ _ _ _ _ _ _ _ s _ _` mp_tac >>
+    (qpat_x_assum `inst_seq_ptr F _ _ _ _ _ _ _ _ s _ _` mp_tac >>
      simp[inst_seq_ptr_def] >> strip_tac >> gen_tac >>
      `~is_terminator (mk_inst id ADD [Var p;Lit 32w] [dv]).inst_opcode` by
        simp[mk_inst_def, is_terminator_def] >>
@@ -219,7 +219,7 @@ Proof
        simp[mk_inst_def, is_terminator_def] >>
      simp[step_inst_inst_idx_indep, exec_result_map_def] >>
      gvs[op_taint_def, op_prov_def, exec_result_map_def]) >>
-  `!k. inst_seq_ptr D lo ctx fn PG G1 tn1 [mulinst]
+  `!k. inst_seq_ptr F D lo ctx fn PG G1 tn1 [mulinst]
       (s1 with vs_inst_idx := k) G2 tn2` by
     (gen_tac >>
      `~is_terminator mulinst.inst_opcode` by
@@ -248,7 +248,7 @@ Proof
     (gvs[ALL_DISTINCT] >> decide_tac) >>
   `?G3 tn3 s3.
     run_inst_seq [mk_inst (id+2) ADD [Var dv;Var offv] [ep]] s2 = OK s3 /\
-    inst_seq_ptr D lo ctx fn PG G2 tn2 [mk_inst (id+2) ADD [Var dv;Var offv] [ep]] s2 G3 tn3 /\
+    inst_seq_ptr F D lo ctx fn PG G2 tn2 [mk_inst (id+2) ADD [Var dv;Var offv] [ep]] s2 G3 tn3 /\
     s3 = update_var ep ((bp+32w)+n2w (32*L)) s2 /\ ptr_covers G3 tn3 ep s3 32 /\
     tn3.t_mem = tn2.t_mem /\ tn3.t_stor = tn2.t_stor /\
     tn3.t_trans = tn2.t_trans /\ tn3.t_imm = tn2.t_imm /\
@@ -257,7 +257,7 @@ Proof
     allocas_from lo s3 /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s3) /\
     (!x c. x <> ep /\ ptr_covers G2 tn2 x s2 c ==> ptr_covers G3 tn3 x s3 c)` by
     (irule copy_offset_segment >> simp[] >> qexists_tac `32*cap` >> simp[] >> metis_tac[]) >>
-  `!k. inst_seq_ptr D lo ctx fn PG G2 tn2
+  `!k. inst_seq_ptr F D lo ctx fn PG G2 tn2
     [mk_inst (id+2) ADD [Var dv;Var offv] [ep]]
     (s2 with vs_inst_idx := k) G3 tn3` by suspend "element_add_uniform" >>
   `eval_operand (Var ep) s3 = SOME (bp+32w+n2w (32*L))` by
@@ -269,7 +269,7 @@ Proof
   drule_all (copy_store_segment |> Q.INST [`id` |-> `id+3`, `v` |-> `vop`]) >>
   disch_then (qspecl_then [`id`,`fn`,`PG`,`D`]
     (qx_choosel_then [`G4`,`tn4`,`s4`] strip_assume_tac)) >>
-  `!k. inst_seq_ptr D lo ctx fn PG G3 tn3
+  `!k. inst_seq_ptr F D lo ctx fn PG G3 tn3
      [mk_inst (id+3) MSTORE [Var ep;vop] []]
      (s3 with vs_inst_idx := k) G4 tn4` by suspend "element_store_uniform" >>
   `lookup_var lv s4 = SOME (n2w L) /\ op_prov G4 (Var lv) = NONE /\
@@ -286,7 +286,7 @@ Proof
           exec_pure2_def, eval_operand_def] >> gvs[]) >>
   `G5 = DRESTRICT G4 (COMPL {nv}) /\
    tn5 = tn4 with t_var := tn4.t_var |+ (nv,{})` by suspend "increment_ghost" >>
-  `!k. inst_seq_ptr D lo ctx fn PG G4 tn4 [incinst]
+  `!k. inst_seq_ptr F D lo ctx fn PG G4 tn4 [incinst]
       (s4 with vs_inst_idx := k) G5 tn5` by suspend "increment_uniform" >>
   `ptr_covers G1 tn1 p s1 (32*(1+cap))` by (gvs[ALL_DISTINCT] >> metis_tac[]) >>
   `ptr_covers G2 tn2 p s2 (32*(1+cap))` by
@@ -316,7 +316,7 @@ Proof
      `id` |-> `id+5`]) >>
   impl_tac >- simp[] >>
   disch_then (qx_choosel_then [`G6`,`tn6`,`s6`] strip_assume_tac) >>
-  `!k. inst_seq_ptr D lo ctx fn PG G5 tn5
+  `!k. inst_seq_ptr F D lo ctx fn PG G5 tn5
      [mk_inst (id+5) MSTORE [Var p;Var nv] []]
      (s5 with vs_inst_idx := k) G6 tn6` by suspend "header_store_uniform" >>
   qexistsl [`G6`,`tn6`,`s6`] >>
@@ -355,7 +355,7 @@ Resume append_memory_success_tail[element_add_uniform]:
      gvs[ptr_covers_def, op_taint_def, allocas_from_def] >> metis_tac[]) >>
   `step_inst_base (mk_inst (id+2) ADD [Var dv;Var offv] [ep]) s2 = OK s3` by
     (gvs[run_inst_seq_def] >> gvs[AllCaseEqs()]) >>
-  qpat_x_assum `inst_seq_ptr _ _ _ _ _ _ _ _ s2 _ _` mp_tac >>
+  qpat_x_assum `inst_seq_ptr F _ _ _ _ _ _ _ _ s2 _ _` mp_tac >>
   simp[inst_seq_ptr_def] >> strip_tac >> gen_tac >>
   `~is_terminator (mk_inst (id+2) ADD [Var dv;Var offv] [ep]).inst_opcode` by
     simp[mk_inst_def, is_terminator_def] >>
@@ -369,7 +369,7 @@ Resume append_memory_success_tail[element_store_uniform]:
      gvs[ptr_covers_def, lookup_var_def, allocas_from_def] >> metis_tac[]) >>
   `step_inst_base (mk_inst (id+3) MSTORE [Var ep;vop] []) s3 = OK s4` by
     (gvs[run_inst_seq_def] >> gvs[AllCaseEqs()]) >>
-  qpat_x_assum `inst_seq_ptr _ _ _ _ _ _ _ _ s3 _ _` mp_tac >>
+  qpat_x_assum `inst_seq_ptr F _ _ _ _ _ _ _ _ s3 _ _` mp_tac >>
   simp[inst_seq_ptr_def] >> strip_tac >> gen_tac >>
   `~is_terminator (mk_inst (id+3) MSTORE [Var ep;vop] []).inst_opcode` by
     simp[mk_inst_def, is_terminator_def] >>
@@ -383,7 +383,7 @@ Resume append_memory_success_tail[header_store_uniform]:
      gvs[ptr_covers_def, lookup_var_def, allocas_from_def] >> metis_tac[]) >>
   `step_inst_base (mk_inst (id+5) MSTORE [Var p;Var nv] []) s5 = OK s6` by
     (gvs[run_inst_seq_def] >> gvs[AllCaseEqs()]) >>
-  qpat_x_assum `inst_seq_ptr _ _ _ _ _ _ _ _ s5 _ _` mp_tac >>
+  qpat_x_assum `inst_seq_ptr F _ _ _ _ _ _ _ _ s5 _ _` mp_tac >>
   simp[inst_seq_ptr_def] >> strip_tac >> gen_tac >>
   `~is_terminator (mk_inst (id+5) MSTORE [Var p;Var nv] []).inst_opcode` by
     simp[mk_inst_def, is_terminator_def] >>
@@ -455,7 +455,7 @@ Theorem append_memory_word_ptr:
   w2n bp+32*(1+cap) <= dimword (:256) /\
   allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
   ?Gf tnf.
-    (!k. inst_seq_ptr D lo ctx fn PG G tn (emitted_insts sa sf)
+    (!k. inst_seq_ptr F D lo ctx fn PG G tn (emitted_insts sa sf)
       (s with vs_inst_idx := k) Gf tnf) /\
     tnf.t_mem SUBSET tn.t_mem /\
     tnf.t_stor = tn.t_stor /\ tnf.t_trans = tn.t_trans /\
@@ -636,7 +636,7 @@ Resume append_memory_word_ptr[success_uniform]:
   qexistsl [`H`,`t`,`tm`] >>
   conj_tac >- first_assum ACCEPT_TAC >>
   reverse conj_tac >- first_assum ACCEPT_TAC >>
-  qpat_x_assum `!k. inst_seq_ptr _ _ _ _ _ H tm _ _ Hf tmf` mp_tac >>
+  qpat_x_assum `!k. inst_seq_ptr F _ _ _ _ _ H tm _ _ Hf tmf` mp_tac >>
   simp[NoAsms]
 QED
 

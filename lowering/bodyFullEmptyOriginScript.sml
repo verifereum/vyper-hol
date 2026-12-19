@@ -21,7 +21,7 @@ Theorem empty_buffer_tail_effects:
     (if header then 32 <= sz else sz MOD 32 = 0) /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
     ?t Gf tnf. run_inst_seq (emitted_insts sa sb) s = OK t /\
       (!D lo. allocas_from lo s /\ lo <= s.vs_alloca_next ==>
-        inst_seq_ptr D lo ctx func PG G tn (emitted_insts sa sb) s Gf tnf) /\
+        inst_seq_ptr F D lo ctx func PG G tn (emitted_insts sa sb) s Gf tnf) /\
       lookup_var p t = SOME w /\ ptr_covers Gf tnf p t sz /\
       tnf.t_mem = tn.t_mem DIFF
         {a | w2n w <= a /\ a < w2n w+(if header then 32 else sz)} /\
@@ -84,7 +84,7 @@ Proof
       (u with vs_inst_idx := SUC s.vs_inst_idx) = OK v /\
     (!D lo. allocas_from lo (u with vs_inst_idx := SUC s.vs_inst_idx) /\
       lo <= u.vs_alloca_next ==>
-      inst_seq_ptr D lo ctx func PG G' tn' (emitted_insts sm sb)
+      inst_seq_ptr F D lo ctx func PG G' tn' (emitted_insts sm sb)
         (u with vs_inst_idx := SUC s.vs_inst_idx) K tk) /\
     lookup_var p v = SOME w /\ ptr_covers K tk p v sz /\
     tk.t_mem = tn'.t_mem DIFF
@@ -125,11 +125,11 @@ Resume empty_buffer_origin_run[tail]:
   qexistsl_tac [`t'`, `Gf`, `tnf`] >> gvs[]
 QED
 Resume empty_buffer_origin_run[path]:
-  `inst_seq_ptr D 0 ctx func PG G tn (emitted_insts sa sb) s finalG tk` by
-    (qpat_x_assum `inst_seq_ptr ARB 0 _ _ _ _ _ _ _ _ _` mp_tac >>
+  `inst_seq_ptr F D 0 ctx func PG G tn (emitted_insts sa sb) s finalG tk` by
+    (qpat_x_assum `inst_seq_ptr F ARB 0 _ _ _ _ _ _ _ _ _` mp_tac >>
      simp[inst_seq_ptr_def, ptr_inst_ok_alloca] >> strip_tac >> gvs[] >>
      first_x_assum irule >> simp[allocas_from_def]) >>
-  `inst_seq_ptr D lo ctx func PG G tn (emitted_insts sa sb) s finalG tk` by
+  `inst_seq_ptr F D lo ctx func PG G tn (emitted_insts sa sb) s finalG tk` by
     (irule inst_seq_ptr_zero_to_lo >> simp[] >> qexists_tac `D` >> gvs[]) >>
   `sb.cs_current_insts = sa.cs_current_insts ++ emitted_insts sa sb` by
     (qpat_x_assum `isPREFIX sa.cs_current_insts sb.cs_current_insts` mp_tac >>

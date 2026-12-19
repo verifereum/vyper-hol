@@ -129,7 +129,7 @@ Proof
        [`R` |-> `\H u. FLOOKUP u.t_var name = FLOOKUP tn.t_var name`]
        |> BETA_RULE) >>
      conj_tac >- simp[] >>
-     qpat_assum `!D. inst_seq_ptr D lower ctx fn PG G tn _ initial G' tn'`
+     qpat_assum `!D. inst_seq_ptr F D lower ctx fn PG G tn _ initial G' tn'`
        (qspec_then `ARB` assume_tac) >>
      goal_assum (drule_at Any) >> rpt strip_tac >>
      qpat_x_assum `FLOOKUP q.t_var name = _` (fn th => rewrite_tac [GSYM th]) >>

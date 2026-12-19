@@ -201,7 +201,7 @@ Theorem calldata_bytestring_overwrite_endpoint_core_uniform_origin_sequence:
     tn'.t_mem SUBSET tn.t_mem /\
     (!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG G' tn' s') ==>
      !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s) /\
-    (!D. inst_seq_ptr D lo ctx fn PG G tn (emitted_insts sa sb) s G' tn') /\
+    (!D. inst_seq_ptr F D lo ctx fn PG G tn (emitted_insts sa sb) s G' tn') /\
     (alloca_inv s /\ w2n dw + C <= s.vs_alloca_next ==>
       alloca_inv s' /\
       !D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
@@ -416,7 +416,7 @@ Proof
     (simp[Abbr `tn5`] >> irule decoder_step_taint_memory_no_new_site >>
      simp[Abbr `i4`, written_taint_def, mk_inst_def]) >>
   `tn5.t_mem SUBSET tn.t_mem` by metis_tac[SUBSET_TRANS] >>
-  `!D. inst_seq_ptr D lo ctx fn PG G tn [i0;i1;i2;i3;i4] s G5 tn5` by
+  `!D. inst_seq_ptr F D lo ctx fn PG G tn [i0;i1;i2;i3;i4] s G5 tn5` by
     (gen_tac >> suspend "bytes_ptr") >>
   `w2n dw + C <= s.vs_alloca_next ==>
      !D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
@@ -770,7 +770,7 @@ Theorem calldata_bytestring_overwrite_endpoint_core_uniform_sequence_joint:
     tn'.t_mem SUBSET tn.t_mem /\
     (!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG G' tn' s') ==>
      !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s) /\
-    (!D. inst_seq_ptr D lo ctx fn PG G tn (emitted_insts sa sb) s G' tn') /\
+    (!D. inst_seq_ptr F D lo ctx fn PG G tn (emitted_insts sa sb) s G' tn') /\
     (alloca_inv s /\ w2n dw + C <= s.vs_alloca_next ==>
       alloca_inv s' /\
       !D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)

@@ -12,8 +12,8 @@ Ancestors
 Theorem raw_log_dynamic_prepare_endpoints:
   emit_op MLOAD [data_op] sm = (len_op,s1) /\
   emit_op ADD [data_op;Lit 32w] s1 = (ptr_op,s2) /\
-  inst_seq_ptr D lo ctx func PG G tn (emitted_insts sm s2) s G1 tn1 /\
-  inst_seq_ptr D' lo ctx func PG G tn (emitted_insts sm s2) s G2 tn2 ==>
+  inst_seq_ptr F D lo ctx func PG G tn (emitted_insts sm s2) s G1 tn1 /\
+  inst_seq_ptr F D' lo ctx func PG G tn (emitted_insts sm s2) s G2 tn2 ==>
   G1 = G2 /\ tn1 = tn2
 Proof
   strip_tac >>

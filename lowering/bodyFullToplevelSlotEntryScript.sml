@@ -23,7 +23,7 @@ Theorem toplevel_slot_copy_initial_path[local]:
   bb.bb_instructions = cs.cs_current_insts ++ slot_copy_init_insts cs /\
   s.vs_inst_idx = LENGTH cs.cs_current_insts /\
   run_inst_seq [mk_inst cs.cs_next_id ASSIGN [Lit 0w] [slot_copy_var cs 0]] s = OK t /\
-  inst_seq_ptr D lo ctx fn PG G tn
+  inst_seq_ptr F D lo ctx fn PG G tn
     [mk_inst cs.cs_next_id ASSIGN [Lit 0w] [slot_copy_var cs 0]] s G1 tn1 /\
   t = update_var (slot_copy_var cs 0) 0w s /\
   allocas_from lo t /\ (ctx_has_dalloca ctx ==> allocas_below_fmp t) ==>
@@ -31,7 +31,7 @@ Theorem toplevel_slot_copy_initial_path[local]:
     (OK (slot_copy_initial cs s),G1,tn1)
 Proof
   strip_tac >>
-  drule_at (Pat `inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _`) (Q.INST [`retaint` |-> `F`] run_inst_seq_gas_origin_ptr_path) >>
+  drule_at (Pat `inst_seq_ptr F _ _ _ _ _ _ _ _ _ _ _`) (Q.INST [`retaint` |-> `F`] run_inst_seq_gas_origin_ptr_path) >>
   disch_then (qspecl_then [`explicit`,`t`,`bb`] mp_tac) >>
   (impl_tac >- simp[slot_copy_init_insts_def, mk_inst_def, is_terminator_def,
     DROP_LENGTH_APPEND, eval_operand_def, run_inst_seq_mem_ok_def, step_inst_base_opcode_eqs, inst_mem_below_frontier_def,
@@ -100,7 +100,7 @@ Proof
       gvs[slot_copy_initial_def, allocas_from_def, allocas_below_fmp_def,
           jump_to_def, update_var_def] >> metis_tac[]) >>
   rpt gen_tac >>
-  `inst_seq_ptr D lo ctx fn PG G tn
+  `inst_seq_ptr F D lo ctx fn PG G tn
     [mk_inst cs.cs_next_id ASSIGN [Lit 0w] [slot_copy_var cs 0]] s Gf tnf` by
     (gvs[inst_seq_ptr_def] >> simp[ptr_inst_ok_copy_assign, eval_operand_def, op_taint_def]) >>
   irule toplevel_slot_copy_initial_path >> simp[] >> metis_tac[]

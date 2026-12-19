@@ -17,7 +17,7 @@ Theorem augassign_scalar_abort_uniform:
   run_inst_seq_mem_ok code s /\
   run_inst_seq code s = Abort a t ==>
   ?j G' tn'.
-    (!D. inst_seq_ptr D 0 ctx func PG G tn code s G' tn') /\
+    (!D. inst_seq_ptr F D 0 ctx func PG G tn code s G' tn') /\
     (!D lo explicit. allocas_from lo s ==>
       gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
         (s,G,tn) [] (Abort a (t with vs_inst_idx := j),G',tn')) /\
@@ -29,12 +29,12 @@ Theorem augassign_scalar_abort_uniform:
     tn'.t_trans = tn.t_trans /\ tn'.t_imm = tn.t_imm
 Proof
   strip_tac >>
-  `?G' tn'. inst_seq_ptr ARB 0 ctx func PG G tn code s G' tn'` by
+  `?G' tn'. inst_seq_ptr F ARB 0 ctx func PG G tn code s G' tn'` by
     (irule scalar_code_inst_seq_ptr_lo >>
      simp[allocas_from_def] >> qexists `A` >> simp[]) >>
-  `!D. inst_seq_ptr D 0 ctx func PG G tn code s G' tn'` by
+  `!D. inst_seq_ptr F D 0 ctx func PG G tn code s G' tn'` by
     (gen_tac >>
-     `?H tm. inst_seq_ptr D 0 ctx func PG G tn code s H tm` by
+     `?H tm. inst_seq_ptr F D 0 ctx func PG G tn code s H tm` by
        (irule scalar_code_inst_seq_ptr_lo >>
         simp[allocas_from_def] >> qexists `A` >> simp[]) >>
      metis_tac[inst_seq_ptr_ghost_unique]) >>
