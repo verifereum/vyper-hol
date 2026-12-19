@@ -45,6 +45,7 @@ Ancestors
   bodyForRangeRouteMods bodyForRangeSourceMods
   bodyFullForArrayComposeMods gasOutcomeInitialDomainMods bodyRangeEndpointPre
   bodyCreateOperandReplay[qualified,ignore_grammar]
+  bodyPtrBytestringBuiltinsWindowGhost[qualified,ignore_grammar]
   bodyFullWordNotSource[qualified,ignore_grammar]
   bodyForScopeMods[qualified,ignore_grammar]
 Libs rangeForDriverLib rangeRoundEntryLib[qualified]
@@ -4285,6 +4286,24 @@ Proof
        (qspecl_then [`x`,`z`] mp_tac o REWRITE_RULE[ret_pc_ok_def]) >> simp[]) >>
   qpat_assum `stmt_state_rel _ ctx func cenv cx ea s`
     (mp_then Any strip_assume_tac stmt_state_rel_local_ptrs_alloca) >>
+  `lo <= w2n (w :256 word)` by
+    (qpat_assum `allocas_from lo sA`
+       (mp_tac o Q.SPECL [`st.cs_next_id`, `w2n (w :256 word)`, `sz`] o
+        REWRITE_RULE [allocas_from_def]) >> simp[]) >>
+  `!nm b z. local_region cenv ea.scopes sA nm b z <=>
+             local_region cenv ea.scopes s nm b z` by
+    (rpt gen_tac >> irule local_region_lookup_cong >>
+     fs[local_ptrs_reserved_def] >> metis_tac[]) >>
+  `!nm b z. local_region cenv ea.scopes s nm b z ==>
+     !i. b <= i /\ i < b+z /\ i IN tnA.t_mem ==> i IN tnE.t_mem` by
+    (rpt gen_tac >> strip_tac >>
+     `b + z <= s.vs_alloca_next` by
+       (drule_all body_local_region_frontier >> simp[]) >>
+     `loweringStateRelDefs$regions_disjoint (w2n w) sz b z` by
+       (qpat_assum `!name b len. local_region _ _ sA _ _ _ ==> _`
+          (qspecl_then [`nm`, `b`, `z`] mp_tac) >> simp[]) >>
+     rpt strip_tac >> qpat_assum `!i. i IN tnA.t_mem <=> _` (qspec_then `i` mp_tac) >>
+     fs[loweringStateRelDefsTheory.regions_disjoint_def] >> decide_tac) >>
   `!H. valid_horizon cx st0 H ea.storage_trace ==>
     stmt_state_rel H ctx func cenv cx ea sA /\
     storage_well_formed_on cx ea (FST H) /\
@@ -4296,13 +4315,27 @@ Proof
      disch_then (map_every assume_tac o CONJUNCTS) >>
      conj_tac >- (qpat_assum `!H. stmt_state_rel H ctx func cenv cx ea s ==> _`
         irule >> first_assum ACCEPT_TAC) >>
-     simp[] >> irule bodyFullAllocaFreshTheory.alloc_buffer_ghost_inv_at_locals >>
-     conj_tac >- first_assum ACCEPT_TAC >>
-     qexistsl_tac [`GE`, `w2n w + sz`, `func`, `s`, `st`, `tnE`] >> simp[]) >>
-  `lo <= w2n (w :256 word)` by
-    (qpat_assum `allocas_from lo sA`
-       (mp_tac o Q.SPECL [`st.cs_next_id`, `w2n (w :256 word)`, `sz`] o
-        REWRITE_RULE [allocas_from_def]) >> simp[]) >>
+     simp[] >>
+     `stor_taint_ok_at (DF H) tnA sA` by
+       (qpat_assum `sA with <|vs_vars := _; vs_allocas := _;
+            vs_alloca_next := _; vs_inst_idx := _|> = s`
+          (strip_assume_tac o SIMP_RULE (srw_ss()) [venom_state_component_equality]) >>
+        qpat_assum `ghost_inv_at (DF H) _ _ _ _ _ _ _ s`
+          (assume_tac o cj 4 o REWRITE_RULE [ghost_inv_at_def]) >>
+        fs[stor_taint_ok_at_def]) >>
+     mp_tac (Q.INST [
+       `D` |-> `DF (H : (bool # 256 word # type_value) list # num list)`,
+       `lo` |-> `lo`, `d` |-> `d`,
+       `cenv` |-> `cenv`, `cx` |-> `cx`, `es` |-> `ea`, `es'` |-> `ea`,
+       `s` |-> `s`, `s'` |-> `sA`, `G` |-> `GE`, `HG` |-> `GA`,
+       `tn` |-> `tnE`, `tm` |-> `tnA`, `fn` |-> `func`, `sa` |-> `st`]
+       bodyPtrBytestringBuiltinsWindowGhostTheory.ghost_inv_at_local_window_transport) >>
+     impl_tac >-
+       (simp[] >> rpt conj_tac >> rpt strip_tac
+        >- (qpat_assum `!nm b z. local_region _ _ s _ _ _ ==> _`
+              (qspecl_then [`name`, `b`, `len`] mp_tac) >> simp[]) >>
+        `F` suffices_by simp[] >> decide_tac) >>
+     disch_then ACCEPT_TAC) >>
   mp_tac (Q.INST [`H` |-> `storage_trace_horizon ea.storage_trace`,
     `ctx` |-> `ctx`, `func` |-> `func`, `cenv` |-> `cenv`, `cx` |-> `cx`,
     `es` |-> `ea`, `sa` |-> `st`, `s` |-> `s`, `t` |-> `sA`,
