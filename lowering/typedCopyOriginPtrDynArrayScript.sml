@@ -18,7 +18,7 @@ Theorem typed_copy_emit_inst_origin_ptr_path_mem_safe:
   gas_origin_ptr_path retaint (D,lo,explicit,ctx,func,PG) (s,G,tn) []
     (OK (u with vs_inst_idx := SUC s.vs_inst_idx),
      step_prov PG G (mk_inst sa.cs_next_id opc args outs) u,
-     step_taint (mk_inst sa.cs_next_id opc args outs) s u tn)
+     mode_step_taint retaint (mk_inst sa.cs_next_id opc args outs) s u tn)
 Proof
   strip_tac >> drule emitHelperPropsTheory.emit_inst_extends >> strip_tac >>
   drule_all fragExecTheory.fn_has_code_same_block >> strip_tac >>
@@ -28,7 +28,7 @@ Proof
   `gas_origin_ptr_edge retaint (D,lo,explicit,ctx,func,PG) (s,G,tn) []
     (OK (u with vs_inst_idx := SUC s.vs_inst_idx),
      step_prov PG G (mk_inst sa.cs_next_id opc args outs) u,
-     step_taint (mk_inst sa.cs_next_id opc args outs) s u tn)` by
+     mode_step_taint retaint (mk_inst sa.cs_next_id opc args outs) s u tn)` by
     (mp_tac (straight_line_origin_ptr_edge_mem_safe |> Q.INST
        [`i` |-> `mk_inst sa.cs_next_id opc args outs`]) >>
      simp[venomInstTheory.mk_inst_def] >>
@@ -55,7 +55,7 @@ Theorem typed_copy_emit_inst_origin_ptr_path:
   gas_origin_ptr_path retaint (D,lo,explicit,ctx,func,PG) (s,G,tn) []
     (OK (u with vs_inst_idx := SUC s.vs_inst_idx),
      step_prov PG G (mk_inst sa.cs_next_id opc args outs) u,
-     step_taint (mk_inst sa.cs_next_id opc args outs) s u tn)
+     mode_step_taint retaint (mk_inst sa.cs_next_id opc args outs) s u tn)
 Proof
   strip_tac >>
   `memSafeRun$mem_safe_step 0 ctx (mk_inst sa.cs_next_id opc args outs) s` by
@@ -338,7 +338,8 @@ Resume typed_copy_origin_ptr_offset_path[offset]:
         `args` |-> `[Var x; Lit (n2w k)]`, `outs` |-> `[r]`,
         `D` |-> `<| d_stor := K (K {}); d_trans := K (K {});
                      d_imm := K {}; d_ret := K {} |>`]) >>
-     simp[Abbr `i`, Abbr `a0`] >> disch_then irule >>
+     simp[Abbr `i`, Abbr `a0`, venomInstTheory.mk_inst_def,
+          mode_step_taint_non_alloca] >> disch_then irule >>
      simp[venomInstTheory.is_terminator_def] >> rpt conj_tac
      >~ [`inst_mem_below_frontier _ _`] >-
        simp[unitTransformDefsTheory.inst_mem_below_frontier_def,
@@ -475,7 +476,8 @@ Resume typed_copy_origin_ptr_dyn_data_path[store_path]:
      `args` |-> `[Var xd; Var lv]`, `outs` |-> `[]`,
      `D` |-> `<| d_stor := K (K {}); d_trans := K (K {});
                   d_imm := K {}; d_ret := K {} |>`]) >>
-  simp[] >> disch_then irule >>
+  simp[venomInstTheory.mk_inst_def, mode_step_taint_non_alloca] >>
+  disch_then irule >>
   simp[emit_inst_def, GSYM emit_void_def, venomInstTheory.is_terminator_def] >>
   rpt conj_tac
   >~ [`mem_safe_step _ _ _ _`] >- suspend "store_mem"
@@ -735,7 +737,8 @@ Proof
   `gas_origin_ptr_path retaint cx (s,G,tn) []
      (OK (u with vs_inst_idx := SUC s.vs_inst_idx),gf,tf)` by
     (simp[NoAsms, Abbr `cx`, Abbr `gf`, Abbr `tf`, Abbr `inst`] >>
-     irule typed_copy_emit_inst_origin_ptr_path_mem_safe >>
+     irule (SRULE [venomInstTheory.mk_inst_def, mode_step_taint_non_alloca]
+       (Q.INST [`opc` |-> `MLOAD`] typed_copy_emit_inst_origin_ptr_path_mem_safe)) >>
      simp[venomInstTheory.is_terminator_def] >>
      gvs[]) >>
   qexistsl [`u with vs_inst_idx := SUC s.vs_inst_idx`, `gf`, `tf`] >>
