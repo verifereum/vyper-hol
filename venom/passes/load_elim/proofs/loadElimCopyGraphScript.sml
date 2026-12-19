@@ -5,6 +5,7 @@ Ancestors
   loadElimActionFreshness
   passSharedDefs simplifyCfgLabelProps dfgAnalysisProps dfgDefs venomWf venomWfProps
   loadElimBPEmpty loadElimKeyReadOperational basePtrDefs loadElimAssignSemantics
+  loadElimRootDominance concretizeAnalysisScan basePtrConvergenceTransfer
   cfgTransform cfgTransformProofs venomFnInstsProofs venomExecProps venomState venomInst
   finite_map list pred_set
 
@@ -422,6 +423,35 @@ Resume le_visit_graph_cases[load]:
   rpt strip_tac >> gvs[] >> metis_tac[]
 QED
 Finalise le_visit_graph_cases
+
+Theorem le_analyzed_load_output_untracked:
+  ssa_form original /\ le_configured_context ctx /\
+  ctx.lctx_bp = bp_analyze (cfg_analyze original) original /\
+  MEM i (fn_insts original) /\ i.inst_opcode = ctx.lctx_config.lc_load /\
+  i.inst_outputs = [v] ==>
+  bp_get_ptrs ctx.lctx_bp v = []
+Proof
+  CCONTR_TAC >> fs[] >>
+  `i.inst_opcode <> PHI /\ i.inst_opcode <> BUMP` by
+    gvs[le_configured_context_def, memory_config_def, storage_config_def,
+        transient_config_def, dload_config_def, calldataload_config_def] >>
+  `bp_inst_output i = SOME v` by simp[bp_inst_output_def, inst_output_def] >>
+  drule_all (Q.INST [`bp` |-> `ctx.lctx_bp`,
+    `cfg` |-> `cfg_analyze original`, `fn` |-> `original`] le_bp_analyze_nonphi_write) >>
+  strip_tac >>
+  qpat_x_assum `bp_write _ _ _` mp_tac >> simp[Once bp_write_cases] >>
+  gvs[le_configured_context_def, memory_config_def, storage_config_def,
+      transient_config_def, dload_config_def, calldataload_config_def]
+QED
+
+Theorem le_analyzed_tracked_var_source:
+  ssa_form fn /\ bp_get_ptrs (bp_analyze (cfg_analyze fn) fn) v <> [] ==>
+  MEM v (fn_all_vars fn)
+Proof
+  strip_tac >> drule_all le_bp_analyze_scanned_output >> strip_tac >>
+  drule bp_scan_insts_member >> simp[fn_insts_def, fn_insts_blocks_mem] >>
+  metis_tac[inst_output_in_fn_all_vars]
+QED
 
 Theorem le_visit_preserves_tracked_defs:
   ctx.lctx_config.lc_load <> ASSIGN /\ ctx.lctx_config.lc_load <> INVOKE /\
