@@ -2,6 +2,7 @@ Theory rangeIterationProofs
 Ancestors
   rangeAnalysisDefs cfgAnalysisProps cfgDefs venomInst venomWf dfAnalyzeDefs dfAnalyzeWidenDefs
   finite_map list rich_list While dfAnalyzeProofs dfOverwriteProofs
+  venomExecProofs venomExecSemantics rangeEvalDefs
 Libs
   pairLib
 
@@ -241,7 +242,7 @@ QED
 
 (* On termination, each reachable block has the facts of a settled visit.
    The alternative state is the all-unknown fallback. *)
-Theorem range_fixpoint:
+Triviality range_settled_visit:
   ∀fn lbl. wf_function fn ∧ MEM lbl (cfg_analyze fn).cfg_dfs_pre ⇒
     range_analyze fn = range_unknown fn ∨
     ∃before.
@@ -315,11 +316,174 @@ QED
 
 Theorem range_unknown_block:
   ∀fn bb. MEM bb fn.fn_blocks ⇒
-    df_widen_entry NONE (range_unknown fn) bb.bb_label = SOME FEMPTY ∧
-    df_widen_boundary NONE (range_unknown fn) bb.bb_label = SOME FEMPTY ∧
+    df_widen_entry NONE (range_unknown fn : range_state option df_widen_state) bb.bb_label = SOME FEMPTY ∧
+    df_widen_boundary NONE (range_unknown fn : range_state option df_widen_state) bb.bb_label = SOME FEMPTY ∧
     (∀i. i ≤ LENGTH bb.bb_instructions ⇒
-       df_widen_at NONE (range_unknown fn) bb.bb_label i = SOME FEMPTY)
+       df_widen_at NONE (range_unknown fn : range_state option df_widen_state) bb.bb_label i = SOME FEMPTY)
 Proof
   rpt strip_tac >>
   metis_tac[range_unknown_def, range_unknown_fold]
+QED
+
+Triviality range_visit_points:
+  ∀cfg dfg bbs lbl st bb j e next.
+    lookup_block lbl bbs = SOME bb ∧
+    j = range_block_entry cfg dfg bbs st lbl (df_widen_visits st lbl + 1) ∧
+    e = range_phi_writes dfg bbs st lbl bb.bb_instructions j ∧
+    next = range_visit cfg dfg bbs lbl st ⇒
+    df_widen_entry NONE next lbl = SOME j ∧
+    df_widen_boundary NONE next lbl =
+      FOLDL (λv inst. range_transfer_opt (dfg,bbs) inst v)
+        (SOME e) bb.bb_instructions ∧
+    (∀i. i ≤ LENGTH bb.bb_instructions ⇒
+       df_widen_at NONE next lbl i =
+         if i < phi_prefix_length bb.bb_instructions then SOME j
+         else FOLDL (λv inst. range_transfer_opt (dfg,bbs) inst v)
+                (SOME e) (TAKE i bb.bb_instructions))
+Proof
+  rpt gen_tac >> strip_tac >>
+  simp[range_visit_def] >> pairarg_tac >>
+  simp[df_widen_entry_def, df_widen_boundary_def, df_widen_at_def,
+       FLOOKUP_UPDATE, foldl_slots_lookup, MEM_COUNT_LIST] >>
+  conj_tac
+  >- metis_tac[df_fold_forward_final, pairTheory.FST] >>
+  rpt strip_tac >> IF_CASES_TAC >> simp[] >>
+  `FLOOKUP im (lbl,i) = SOME (FOLDL (λv inst. range_transfer_opt (dfg,bbs) inst v)
+      (SOME e) (TAKE i bb.bb_instructions))` by
+    (mp_tac (Q.SPECL [`bb.bb_instructions`, `range_transfer_opt (dfg,bbs)`,
+       `lbl`, `0`, `SOME e`, `st.dws_inst`, `i`]
+       (INST_TYPE [alpha |-> ``:instruction``, beta |-> ``:range_state option``,
+                   gamma |-> ``:string``] fold_forward_point)) >>
+     fs[]) >>
+  simp[]
+QED
+
+Triviality fold_range_some:
+  ∀instrs ctx rs.
+    ∃v. FOLDL (λv inst. range_transfer_opt ctx inst v) (SOME rs) instrs = SOME v
+Proof
+  Induct >> simp[] >> rpt gen_tac >>
+  `range_transfer_opt ctx h (SOME rs) =
+     SOME (range_evaluate_inst (FST ctx) h rs)` by simp[range_transfer_opt_def] >>
+  simp[]
+QED
+
+Triviality phi_prefix_fold:
+  ∀instrs ctx rs.
+    FOLDL (λv inst. range_transfer_opt ctx inst v) (SOME rs)
+      (TAKE (phi_prefix_length instrs) instrs) = SOME rs
+Proof
+  Induct >> simp[phi_prefix_length_def] >> rpt gen_tac >>
+  IF_CASES_TAC >> simp[] >>
+  `range_transfer_opt ctx h (SOME rs) = SOME rs` by
+    simp[range_transfer_opt_def, range_evaluate_inst_def] >>
+  simp[]
+QED
+
+Triviality range_visit_block_facts:
+  ∀cfg dfg bbs lbl st bb j e next.
+    lookup_block lbl bbs = SOME bb ∧
+    j = range_block_entry cfg dfg bbs st lbl (df_widen_visits st lbl + 1) ∧
+    e = range_phi_writes dfg bbs st lbl bb.bb_instructions j ∧
+    next = range_visit cfg dfg bbs lbl st ⇒
+    df_widen_at NONE next lbl 0 = SOME j ∧
+    df_widen_entry NONE next lbl = SOME j ∧
+    df_widen_at NONE next lbl (phi_prefix_length bb.bb_instructions) = SOME e ∧
+    df_widen_at NONE next lbl (LENGTH bb.bb_instructions) =
+      df_widen_boundary NONE next lbl ∧
+    (∀i. i ≤ LENGTH bb.bb_instructions ⇒
+       ∃rs. df_widen_at NONE next lbl i = SOME rs) ∧
+    (∀i. i < LENGTH bb.bb_instructions ∧ (EL i bb.bb_instructions).inst_opcode ≠ PHI ⇒
+       df_widen_at NONE next lbl (SUC i) =
+       range_transfer_opt (dfg,bbs) (EL i bb.bb_instructions)
+         (df_widen_at NONE next lbl i))
+Proof
+  rpt gen_tac >> strip_tac >>
+  mp_tac (Q.SPECL [`cfg`, `dfg`, `bbs`, `lbl`, `st`, `bb`,
+                  `j`, `e`, `next`] range_visit_points) >>
+  impl_tac >- simp[] >> strip_tac >>
+  `phi_prefix_length bb.bb_instructions ≤ LENGTH bb.bb_instructions` by
+    simp[phi_prefix_length_le] >>
+  rpt conj_tac
+  >- (qpat_assum `∀i. _ ⇒ df_widen_at NONE next lbl i = _`
+      (qspec_then `0` mp_tac) >>
+      simp[] >> Cases_on `bb.bb_instructions` >>
+      gvs[phi_prefix_length_def, range_phi_writes_def] >> rw[] >> gvs[])
+  >- first_assum ACCEPT_TAC
+  >- (qpat_assum `∀i. _ ⇒ df_widen_at NONE next lbl i = _`
+      (qspec_then `phi_prefix_length bb.bb_instructions` mp_tac) >>
+      simp[phi_prefix_fold])
+  >- (qpat_assum `∀i. _ ⇒ df_widen_at NONE next lbl i = _`
+      (qspec_then `LENGTH bb.bb_instructions` mp_tac) >>
+      simp[])
+  >- (rpt strip_tac >>
+      qpat_assum `∀i. _ ⇒ df_widen_at NONE next lbl i = _`
+        (qspec_then `i` mp_tac) >>
+      simp[] >> IF_CASES_TAC >> simp[fold_range_some]) >>
+  rpt strip_tac >>
+  `¬(i < phi_prefix_length bb.bb_instructions)` by
+    metis_tac[phi_prefix_length_el_phi] >>
+  `SUC i ≤ LENGTH bb.bb_instructions ∧
+   ¬(SUC i < phi_prefix_length bb.bb_instructions)` by decide_tac >>
+  qpat_assum `∀i. _ ⇒ df_widen_at NONE next lbl i = _`
+    (fn th => mp_tac (Q.SPEC `i` th) >> mp_tac (Q.SPEC `SUC i` th)) >>
+  simp[] >>
+  `TAKE (SUC i) bb.bb_instructions =
+   TAKE i bb.bb_instructions ++ [EL i bb.bb_instructions]` by
+    simp[GSYM SNOC_APPEND, SNOC_EL_TAKE] >>
+  simp[FOLDL_APPEND]
+QED
+
+(* The position equations and the predecessor snapshot used for PHI and
+   successor soundness. They also hold with the conservative fallback. *)
+Theorem range_fixpoint:
+  ∀fn lbl bb.
+    wf_function fn ∧ MEM lbl (cfg_analyze fn).cfg_dfs_pre ∧
+    lookup_block lbl fn.fn_blocks = SOME bb ⇒
+    df_widen_at NONE (range_analyze fn) lbl 0 =
+      df_widen_entry NONE (range_analyze fn) lbl ∧
+    df_widen_at NONE (range_analyze fn) lbl (LENGTH bb.bb_instructions) =
+      df_widen_boundary NONE (range_analyze fn) lbl ∧
+    (∀i. i ≤ LENGTH bb.bb_instructions ⇒
+       ∃rs. df_widen_at NONE (range_analyze fn) lbl i = SOME rs) ∧
+    (∀i. i < LENGTH bb.bb_instructions ∧ (EL i bb.bb_instructions).inst_opcode ≠ PHI ⇒
+       df_widen_at NONE (range_analyze fn) lbl (SUC i) = SOME FEMPTY ∨
+       df_widen_at NONE (range_analyze fn) lbl (SUC i) =
+         range_transfer_opt (dfg_build_function fn,fn.fn_blocks) (EL i bb.bb_instructions)
+           (df_widen_at NONE (range_analyze fn) lbl i)) ∧
+    (range_analyze fn = range_unknown fn ∨
+     ∃before j e.
+       j = range_block_entry (cfg_analyze fn) (dfg_build_function fn) fn.fn_blocks
+             before lbl (df_widen_visits before lbl + 1) ∧
+       e = range_phi_writes (dfg_build_function fn) fn.fn_blocks before lbl bb.bb_instructions j ∧
+       df_widen_at NONE (range_analyze fn) lbl 0 = SOME j ∧
+       df_widen_at NONE (range_analyze fn) lbl (phi_prefix_length bb.bb_instructions) = SOME e ∧
+       (∀p. MEM p (cfg_preds_of (cfg_analyze fn) lbl) ⇒
+            df_widen_boundary NONE (range_analyze fn) p = df_widen_boundary NONE before p))
+Proof
+  rpt gen_tac >> strip_tac >>
+  `bb.bb_label = lbl ∧ MEM bb fn.fn_blocks` by
+    metis_tac[lookup_block_label, lookup_block_MEM] >>
+  mp_tac (Q.SPECL [`fn`, `lbl`] range_settled_visit) >>
+  impl_tac >- simp[] >> simp_tac std_ss [LET_THM] >> strip_tac
+  >- (mp_tac (Q.SPECL [`fn`, `bb`] range_unknown_block) >>
+      simp[] >> strip_tac >> gvs[]) >>
+  qabbrev_tac `j = range_block_entry (cfg_analyze fn) (dfg_build_function fn)
+      fn.fn_blocks before lbl (df_widen_visits before lbl + 1)` >>
+  qabbrev_tac `e = range_phi_writes (dfg_build_function fn) fn.fn_blocks
+      before lbl bb.bb_instructions j` >>
+  qabbrev_tac `next = range_visit (cfg_analyze fn) (dfg_build_function fn)
+      fn.fn_blocks lbl before` >>
+  mp_tac (Q.SPECL [`cfg_analyze fn`, `dfg_build_function fn`,
+      `fn.fn_blocks`, `lbl`, `before`, `bb`, `j`, `e`, `next`]
+      range_visit_block_facts) >>
+  impl_tac >- simp[Abbr `j`, Abbr `e`, Abbr `next`] >>
+  strip_tac >>
+  rpt conj_tac
+  >- metis_tac[]
+  >- metis_tac[]
+  >- metis_tac[]
+  >- metis_tac[] >>
+  DISJ2_TAC >> qexists_tac `before` >>
+  simp[Abbr `j`, Abbr `e`] >> metis_tac[]
 QED
