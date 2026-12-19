@@ -265,3 +265,49 @@ Proof
   qpat_x_assum `args_end.cs_current_insts = _` SUBST1_TAC >>
   simp[FILTER_APPEND, param_insts_from_append] >> gvs[]
 QED
+
+Theorem internal_function_ordered_user_params:
+  compile_internal_function ce params has_buf nr key trans view ctor ilen
+    stmts ret_ty start = ((),end_fn) /\
+  fn_has_code start end_fn func /\ start.cs_current_insts = [] /\
+  entry_block func = SOME entry /\ entry.bb_label = start.cs_current_bb /\
+  ALL_DISTINCT (fn_insts func) /\
+  (!inst. MEM inst (fn_insts func) <=> MEM inst (added_insts start end_fn)) /\
+  (!cut users. cs_extends start cut /\ cs_extends cut end_fn /\
+     FILTER (\i. i.inst_opcode = PARAM) (added_insts start cut) = users /\
+     LENGTH users = (if has_buf then 1 else 0) + LENGTH params /\
+     param_insts_from 0 users ==>
+     EVERY (\i. i.inst_opcode <> PARAM) (added_insts cut end_fn)) ==>
+  LENGTH (fn_user_param_insts func) = (if has_buf then 1 else 0) + LENGTH params /\
+  !k. k < LENGTH (fn_user_param_insts func) ==>
+    param_inst_at k (EL k (fn_user_param_insts func))
+Proof
+  strip_tac >> drule_all internal_function_user_param_prefix >> strip_tac >>
+  `EVERY (\i. i.inst_opcode <> PARAM) (added_insts cut end_fn)` by
+    (first_x_assum match_mp_tac >> qexists_tac `users` >> simp[]) >>
+  `FILTER (\i. i.inst_opcode = PARAM) (added_insts start end_fn) = users` by
+    (drule_all added_insts_append >> disch_then SUBST1_TAC >>
+     simp[FILTER_APPEND, FILTER_EQ_NIL]) >>
+  `?rest. func.fn_blocks = entry::rest` by
+    (Cases_on `func.fn_blocks` >> gvs[entry_block_def]) >>
+  `ALL_DISTINCT (fn_user_param_insts func) /\
+   !inst. MEM inst (fn_user_param_insts func) ==> MEM inst users` by
+    (simp[fn_user_param_insts_def, fn_entry_insts_def] >>
+     conj_tac
+     >- (irule FILTER_ALL_DISTINCT >>
+         qpat_x_assum `ALL_DISTINCT (fn_insts func)` mp_tac >>
+         simp[fn_insts_def, fn_insts_blocks_def, ALL_DISTINCT_APPEND]) >>
+     qx_gen_tac `inst` >> simp[MEM_FILTER] >> strip_tac >>
+     qpat_assum `FILTER _ (added_insts start end_fn) = users` (SUBST1_TAC o SYM) >>
+     simp[MEM_FILTER] >>
+     `MEM inst (fn_insts func)` by
+       (PURE_REWRITE_TAC [fn_insts_def] >>
+        qpat_assum `func.fn_blocks = _` SUBST1_TAC >> simp[fn_insts_blocks_def, MEM_APPEND]) >>
+     metis_tac[]) >>
+  `fn_user_param_insts func = users` by
+    (qpat_x_assum `isPREFIX users _` (strip_assume_tac o
+       REWRITE_RULE [rich_listTheory.IS_PREFIX_APPEND]) >>
+     rename1 `fn_user_param_insts func = users ++ suffix` >>
+     Cases_on `suffix` >> gvs[ALL_DISTINCT_APPEND, MEM_APPEND] >> metis_tac[]) >>
+  simp[] >> metis_tac[SIMP_RULE bool_ss [arithmeticTheory.ADD_CLAUSES] (Q.SPEC `0` (Q.SPEC `users` param_insts_from_at)), arithmeticTheory.ADD_COMM]
+QED
