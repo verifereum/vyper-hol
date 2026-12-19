@@ -3,6 +3,8 @@ Ancestors
   loadElimOccurrence loadElimKeyReadOperational loadElimKeyRead
   loadElimNoWriteRead loadElimRetainedStore loadElimMemoryRel stepWriteFootprintBase
   loadElimConfiguredGeneration loadElimAssignSemantics
+  loadElimTransferProvenance loadElimKeyShapeInvariant loadElimDefs
+  passSharedProps venomWf
   codegenRel venomEffects venomMemDefs venomExecProofs venomState
   venomExecSemantics words list rich_list arithmetic
 
@@ -169,6 +171,27 @@ Proof
       fixed_source_write_range_def, addr_space_word_scale_def] >>
   Cases_on `eval_operand addr s` >> fs[] >>
   Cases_on `eval_operand value s` >> fs[]
+QED
+
+Theorem le_configured_store_write_generation:
+  le_configured_context ctx /\ inst_wf inst /\
+  ctx.lctx_config.lc_store = SOME inst.inst_opcode /\
+  MEM (a,len) (le_space_write_ranges ctx.lctx_addr_space inst s) ==>
+  ?value. le_transfer_generates ctx inst
+            (load_get_write_key ctx.lctx_dfg ctx.lctx_bp ctx.lctx_addr_space
+              (normalize_operand ctx.lctx_dfg []) inst) value /\
+    len = addr_space_word_scale ctx.lctx_addr_space /\ a < dimword (:256) /\
+    eval_operand (HD inst.inst_operands) s = SOME (n2w a)
+Proof
+  strip_tac >>
+  drule_all le_configured_store_opcode >> strip_tac >>
+  `inst.inst_opcode IN {MSTORE; MSTORE8; SSTORE; TSTORE}` by gvs[] >>
+  drule_all inst_wf_store_shape >> strip_tac >>
+  drule_all le_configured_store_write_range >> strip_tac >>
+  `inst.inst_opcode <> ctx.lctx_config.lc_load` by
+    (strip_tac >> drule_all le_configured_load_opcode >> gvs[]) >>
+  qexists_tac `op2` >> simp[le_transfer_generates_def, w2n_lt] >>
+  metis_tac[]
 QED
 
 Triviality le_memory_read_disjoint_step:
