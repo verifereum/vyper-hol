@@ -6645,3 +6645,82 @@ Proof
   Cases_on `opc` >> PURE_REWRITE_TAC [TypeBase.case_def_of ``:opcode``] >>
   abi_emit_tac ``kept:operand list`` >> rpt gen_tac >> disch_then (SUBST1_TAC o SYM) >> first_assum ACCEPT_TAC
 QED
+
+val abi_decode_step = inst [alpha |-> ``:unit``] write_step;
+
+Triviality write_step_abi_dec_bytes:
+  ALL_DISTINCT (state_insts last) /\ ^unique_nonassign_definitions func /\ ^abi_load opc ==>
+  ^abi_decode_step last (^abi_pre [dst])
+    (compile_abi_decode_to_buf dst src opc bop hi (DecBytestring maxlen)) (\u. ^abi_pre [dst])
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
+  disch_then (funpow 2 (CONJUNCTS_THEN2 ASSUME_TAC) ASSUME_TAC) >>
+  PURE_ONCE_REWRITE_TAC [abiEncoderTheory.compile_abi_decode_to_buf_def] >>
+  PURE_REWRITE_TAC [comp_ignore_bind_def, LET_THM] >> BETA_TAC >>
+  ntac 7 (no_write_abi_decode_tac []) >>
+  IF_CASES_TAC
+  >- (match_mp_tac (full_beta write_step_abi_decode_copy) >> simp[]) >>
+  ntac 2 write_no_write_bind_tac >>
+  abi_scalar_tac ``[dst]:operand list`` `data_sz` >>
+  abi_add_offset_tac ``[dst]:operand list`` `last_word` >>
+  abi_store_tac ``[last_word; dst]:operand list`` >>
+  write_no_write_bind_tac >>
+  abi_consequence_tac ``:unit`` `^abi_pre [dst]` `\u. ^abi_pre [dst]` >>
+  abi_emit_tac ``[dst]:operand list``
+QED
+
+Triviality write_step_abi_dec_array:
+  ALL_DISTINCT (state_insts last) /\ ^unique_nonassign_definitions func /\ ^abi_load opc /\
+  (!ip cnt. (dyn \/ dec_info_needs_clamp info) ==>
+    ^abi_decode_step last (^abi_pre [dst; ip])
+      (compile_abi_decode_dyn_loop dst src opc bop hi info asz msz ip cnt)
+      (\u. ^abi_pre [dst; ip])) ==>
+  ^abi_decode_step last (^abi_pre [dst])
+    (compile_abi_decode_to_buf dst src opc bop hi (DecDynArray info asz msz dyn maxcount))
+    (\u. ^abi_pre [dst])
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
+  disch_then (funpow 3 (CONJUNCTS_THEN2 ASSUME_TAC) ASSUME_TAC) >>
+  PURE_ONCE_REWRITE_TAC [abiEncoderTheory.compile_abi_decode_to_buf_def] >>
+  PURE_REWRITE_TAC [comp_ignore_bind_def, LET_THM] >> BETA_TAC >>
+  ntac 8 (no_write_abi_decode_tac []) >>
+  abi_store_tac ``[dst]:operand list`` >>
+  IF_CASES_TAC
+  >- (ntac 2 write_no_write_bind_tac >> no_write_abi_decode_tac [] >>
+      abi_add_lit_tac ``[dst]:operand list`` `dst_data` >>
+      ho_match_mp_tac (full_beta (Q.INST [
+        `pre'` |-> `^abi_pre [dst_data; dst]`, `post'` |-> `\u. ^abi_pre [dst_data; dst]`]
+        (INST_TYPE [alpha |-> ``:unit``] write_step_consequence))) >>
+      conj_tac >- SIMP_TAC bool_ss [] >>
+      conj_tac >| [ALL_TAC, SIMP_TAC bool_ss [EVERY_DEF, CONJ_ASSOC]] >>
+      match_mp_tac (full_beta write_step_abi_decode_copy) >> simp[]) >>
+  abi_allocate_tac ``[dst]:operand list`` `i_buf` >>
+  abi_store_tac ``[i_buf.buf_operand; dst]:operand list`` >>
+  abi_consequence_tac ``:unit`` `^abi_pre [dst; i_buf.buf_operand]`
+    `\u. ^abi_pre [dst; i_buf.buf_operand]` >>
+  FIRST_ASSUM guarded_write_step_tac
+QED
+
+Triviality write_step_abi_dec_loop:
+  ALL_DISTINCT (state_insts last) /\ ^unique_nonassign_definitions func /\ ^abi_load opc /\
+  (!d s. ^abi_decode_step last (^abi_pre [d])
+    (compile_abi_decode_to_buf d s opc bop hi info) (\u. ^abi_pre [d])) ==>
+  ^abi_decode_step last (^abi_pre [dst; ip])
+    (compile_abi_decode_dyn_loop dst src opc bop hi info asz msz ip cnt) (\u. ^abi_pre [dst; ip])
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
+  disch_then (funpow 3 (CONJUNCTS_THEN2 ASSUME_TAC) ASSUME_TAC) >>
+  PURE_ONCE_REWRITE_TAC [abiEncoderTheory.compile_abi_decode_to_buf_def] >>
+  PURE_REWRITE_TAC [comp_ignore_bind_def, LET_THM] >> BETA_TAC >>
+  ntac 17 (no_write_abi_decode_tac [no_write_abi_dyn_elem_ptr]) >>
+  abi_add_lit_tac ``[dst; ip]:operand list`` `dst_data` >>
+  abi_scalar_tac ``[dst_data; dst; ip]:operand list`` `dst_off` >>
+  abi_add_offset_tac ``[dst_data; dst; ip]:operand list`` `elem_dst` >>
+  abi_bind_tac ``:unit`` ``[dst; ip]:operand list`` >>
+  conj_tac >- (abi_keep_tac ``:unit`` ``[elem_dst]:operand list`` ``[dst; ip]:operand list`` >>
+    first_assum MATCH_ACCEPT_TAC) >>
+  gen_tac >> write_no_write_bind_tac >>
+  abi_store_tac ``[dst; ip]:operand list`` >>
+  ntac 2 write_no_write_bind_tac >>
+  abi_return_tac ``[dst; ip]:operand list``
+QED
