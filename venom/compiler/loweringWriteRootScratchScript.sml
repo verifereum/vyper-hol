@@ -5616,3 +5616,222 @@ Proof
       match_mp_tac (full_beta write_step_store_or_copy) >> simp[]) >>
   match_mp_tac (full_beta write_step_store_memory) >> simp[]
 QED
+
+val usable_stage = ``\P func issued (stage:operand option).
+  case stage of NONE => T | SOME p => ^usable_write_operand P func issued p``;
+
+Triviality write_step_iter_store_at:
+  ALL_DISTINCT (state_insts last) /\ ^unique_nonassign_definitions func ==>
+  ^(inst [alpha |-> ``:unit``] write_step) last
+    (\issued st. ^write_at P first last func ce reserved dst issued st /\
+      ^usable_stage P func issued staged)
+    (case staged of
+       NONE => compile_iter_elem_copy cenv src dst bytes loc slot dst_ty elem_ty
+     | SOME p =>
+         do compile_iter_elem_copy cenv src p bytes loc slot elem_ty elem_ty;
+            compile_store_memory cenv p dst dst_ty elem_ty
+         od)
+    (\u. ^write_at P first last func ce reserved dst)
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> strip_tac >>
+  Cases_on `staged` >> PURE_REWRITE_TAC [optionTheory.option_case_def] >> BETA_TAC >> PURE_REWRITE_TAC [AND_CLAUSES]
+  >- (match_mp_tac (full_beta write_step_iter_elem_copy) >>
+      conj_tac >> first_assum ACCEPT_TAC) >>
+  rename1 `compile_iter_elem_copy cenv src stage _ _ _ _ _` >>
+  PURE_REWRITE_TAC [comp_ignore_bind_def] >>
+  write_bind_tac ``:unit`` `\u. ^write_at P first last func ce reserved dst` >>
+  conj_tac
+  >- (ho_match_mp_tac (full_beta (Q.INST [
+       `pre'` |-> `\issued st. ^write_at P first last func ce reserved stage issued st /\
+              ^usable_write_operand P func issued dst`,
+       `post'` |-> `\u issued st. ^write_at P first last func ce reserved stage issued st /\
+              ^usable_write_operand P func issued dst`]
+       (INST_TYPE [alpha |-> ``:unit``] write_step_consequence))) >>
+      conj_tac >- SIMP_TAC bool_ss [AC CONJ_ASSOC CONJ_COMM] >>
+      conj_tac >| [ALL_TAC, SIMP_TAC bool_ss [AC CONJ_ASSOC CONJ_COMM]] >>
+      ho_match_mp_tac (full_beta (Q.INST [
+        `pre` |-> `^write_at P first last func ce reserved stage`,
+        `post` |-> `\u. ^write_at P first last func ce reserved stage`,
+        `frame` |-> `\issued. ^usable_write_operand P func issued dst`]
+        (INST_TYPE [alpha |-> ``:unit``] write_step_keep_issued))) >>
+      conj_tac
+      >- (match_mp_tac (full_beta write_step_iter_elem_copy) >> simp[]) >>
+      MATCH_ACCEPT_TAC (GEN_ALL (full_beta usable_write_operand_mono))) >>
+  gen_tac >> match_mp_tac (full_beta write_step_store_memory) >> simp[]
+QED
+
+Triviality write_step_iter_store:
+  ALL_DISTINCT (state_insts last) /\ ^unique_nonassign_definitions func ==>
+  ^(inst [alpha |-> ``:unit``] write_step) last
+    (\issued st. ^write_base_invariant P first last func ce reserved issued st /\
+      ^usable_stage P func issued staged)
+    (case FLOOKUP ce.ce_vars name of
+       SOME (MemLoc off _) =>
+         (case staged of
+            NONE => compile_iter_elem_copy cenv src (Lit (n2w off)) bytes loc slot dst_ty elem_ty
+          | SOME p =>
+              do compile_iter_elem_copy cenv src p bytes loc slot elem_ty elem_ty;
+                 compile_store_memory cenv p (Lit (n2w off)) dst_ty elem_ty
+              od)
+     | SOME (PtrVar dst _) =>
+         (case staged of
+            NONE => compile_iter_elem_copy cenv src dst bytes loc slot dst_ty elem_ty
+          | SOME p =>
+              do compile_iter_elem_copy cenv src p bytes loc slot elem_ty elem_ty;
+                 compile_store_memory cenv p dst dst_ty elem_ty
+              od)
+     | _ => emit_void INVALID [])
+    (\u. ^write_base_invariant P first last func ce reserved)
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> strip_tac >>
+  Cases_on `FLOOKUP ce.ce_vars name` >>
+  PURE_ASM_REWRITE_TAC [optionTheory.option_case_def] >> BETA_TAC >>
+  TRY (rename1 `FLOOKUP ce.ce_vars name = SOME binding` >>
+    Cases_on `binding` >> PURE_REWRITE_TAC [TypeBase.case_def_of ``:var_location``] >> BETA_TAC) >>
+  TRY (close_write_tac
+    (ho_match_mp_tac (full_beta (Q.INST [
+       `pre'` |-> `^write_base_invariant P first last func ce reserved`,
+       `post'` |-> `\u. ^write_base_invariant P first last func ce reserved`]
+       (INST_TYPE [alpha |-> ``:unit``] write_step_consequence))) >>
+     conj_tac >- SIMP_TAC bool_ss [] >> conj_tac >| [ALL_TAC, SIMP_TAC bool_ss []] >>
+     match_mp_tac (full_beta write_base_nonwriting) >> prove_nonwrite_tac))
+  >- (rename1 `FLOOKUP ce.ce_vars name = SOME (MemLoc off sz)` >>
+      ho_match_mp_tac (full_beta (Q.INST [
+        `pre'` |-> `\issued st. ^write_at P first last func ce reserved (Lit (n2w off)) issued st /\
+              ^usable_stage P func issued staged`,
+        `post'` |-> `\u. ^write_at P first last func ce reserved (Lit (n2w off))`]
+        (INST_TYPE [alpha |-> ``:unit``] write_step_consequence))) >>
+      conj_tac >- simp[] >> conj_tac >| [ALL_TAC, SIMP_TAC bool_ss []] >>
+      match_mp_tac (full_beta write_step_iter_store_at) >> simp[]) >>
+  rename1 `FLOOKUP ce.ce_vars name = SOME (PtrVar dst sz)` >>
+  ho_match_mp_tac (full_beta (Q.INST [
+    `pre'` |-> `\issued st. ^write_at P first last func ce reserved dst issued st /\
+          ^usable_stage P func issued staged`,
+    `post'` |-> `\u. ^write_at P first last func ce reserved dst`]
+    (INST_TYPE [alpha |-> ``:unit``] write_step_consequence))) >>
+  conj_tac
+  >- (rpt gen_tac >> disch_then (CONJUNCTS_THEN2 ASSUME_TAC ASSUME_TAC) >>
+      conj_tac >| [ALL_TAC, first_assum ACCEPT_TAC] >>
+      conj_tac >- first_assum ACCEPT_TAC >>
+      mp_tac (full_beta (Q.INST [`name` |-> `name`, `loc` |-> `PtrVar dst sz`]
+        write_root_invariant_lookup_memory)) >>
+      impl_tac >- (conj_tac >- first_assum ACCEPT_TAC >> simp[var_location_loc_def]) >>
+      simp[]) >>
+  conj_tac >| [ALL_TAC, SIMP_TAC bool_ss []] >>
+  match_mp_tac (full_beta write_step_iter_store_at) >> simp[]
+QED
+
+Triviality write_step_optional_iter_buffer:
+  ALL_DISTINCT (state_insts last) /\ ^unique_nonassign_definitions func ==>
+  ^(inst [alpha |-> ``:operand option``] write_step) last
+    (^write_base_invariant P first last func ce reserved)
+    (if stage_needed then
+       do buf <- compile_alloc_buffer bytes; return (SOME buf.buf_operand) od
+     else return NONE)
+    (\stage issued st. ^write_base_invariant P first last func ce reserved issued st /\
+      ^usable_stage P func issued stage)
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> strip_tac >> IF_CASES_TAC
+  >- (write_bind_tac ``:buffer`` `\buf. ^write_at P first last func ce reserved buf.buf_operand` >>
+      conj_tac >- (match_mp_tac (full_beta write_step_alloc_buffer) >> simp[]) >>
+      gen_tac >> ho_match_mp_tac (full_beta write_step_return_post) >> simp[]) >>
+  ho_match_mp_tac (full_beta write_step_return_post) >> simp[]
+QED
+
+Triviality no_write_iter_length:
+  ^(inst [alpha |-> ``:operand``] no_write_step)
+    (if dynamic then compile_ptr_load ctor imm loc src else return (Lit (n2w cnt)))
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> IF_CASES_TAC >> prove_nonwrite_tac
+QED
+
+Triviality no_write_iter_bound:
+  ^(inst [alpha |-> ``:unit``] no_write_step)
+    (if dynamic then
+       do invalid <- emit_op GT [len; Lit (n2w cnt)];
+          valid <- emit_op ISZERO [invalid];
+          emit_void ASSERT [valid]
+       od
+     else return ())
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
+  rpt no_write_arithmetic_step_tac
+QED
+
+Triviality no_write_iter_done:
+  ^(inst [alpha |-> ``:operand``] no_write_step)
+    (if reread then
+       do current_len <- compile_ptr_load ctor imm loc src;
+          in_bounds <- emit_op LT [Var idx; current_len];
+          past_end <- emit_op ISZERO [in_bounds];
+          emit_op OR [at_end; past_end]
+       od
+     else return at_end)
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> IF_CASES_TAC >| [ALL_TAC, prove_nonwrite_tac] >>
+  match_mp_tac (full_beta no_write_bind) >>
+  conj_tac >- MATCH_ACCEPT_TAC (full_beta no_write_ptr_load) >>
+  gen_tac >> BETA_TAC >> rpt no_write_arithmetic_step_tac
+QED
+
+Triviality no_write_iter_offset:
+  ^(inst [alpha |-> ``:operand``] no_write_step)
+    (if off > 0 then emit_op ADD [Lit (n2w off); idx_off] else return idx_off)
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> IF_CASES_TAC >> prove_nonwrite_tac
+QED
+
+Triviality write_step_array_loop:
+  ALL_DISTINCT (state_insts last) /\ ^unique_nonassign_definitions func /\
+  ce.ce_alloca_locals /\
+  (^(inst [alpha |-> ``:vyper_value``] write_step) last
+    (^write_base_invariant P first last func ce reserved)
+    (compile_expr ce (expr_type arr_e) arr_e) (\v. ^write_base_invariant P first last func ce reserved)) /\
+  (!inner exit_lbl incr_lbl. inner.ce_alloca_locals ==>
+    ^(inst [alpha |-> ``:unit``] write_step) last
+      (^write_base_invariant P first last func inner reserved)
+      (compile_stmts inner (InLoop exit_lbl incr_lbl) ty stmts)
+      (\v. ^write_base_invariant P first last func inner reserved)) ==>
+  ^(inst [alpha |-> ``:unit``] write_step) last
+    (^write_base_invariant P first last func ce reserved)
+    (compile_stmt ce lc ty (For name fty (Array arr_e) bound stmts))
+    (\v. ^write_base_invariant P first last func ce reserved)
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
+  disch_then (funpow 4 (CONJUNCTS_THEN2 ASSUME_TAC) ASSUME_TAC) >>
+  PURE_ONCE_REWRITE_TAC [stmtLoweringTheory.compile_stmt_def] >>
+  PURE_REWRITE_TAC [LET_THM] >> BETA_TAC >>
+  write_bind_tac ``:vyper_value`` `\v. ^write_base_invariant P first last func ce reserved` >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  gen_tac >> REPEAT (CHANGED_TAC (PURE_REWRITE_TAC [fragFuelTheory.comp_bind_return] >> BETA_TAC)) >>
+  write_bind_tac ``:operand`` `\v. ^write_base_invariant P first last func ce reserved` >>
+  conj_tac
+  >- (match_mp_tac (full_beta write_base_nonwriting) >>
+      MATCH_ACCEPT_TAC (full_beta no_write_iter_length)) >>
+  gen_tac >> ho_match_mp_tac (full_beta write_step_allocated_scope) >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  qx_gen_tac `inner` >> disch_tac >>
+  PURE_REWRITE_TAC [comp_ignore_bind_def] >> BETA_TAC >>
+  write_bind_tac ``:operand option``
+    `\stage issued st. ^write_base_invariant P first last func inner reserved issued st /\
+        ^usable_stage P func issued stage` >>
+  conj_tac >- (match_mp_tac (full_beta write_step_optional_iter_buffer) >> simp[]) >>
+  qx_gen_tac `staged` >>
+  ntac 9 write_no_write_bind_tac >>
+  ho_match_mp_tac (full_beta write_step_nonwriting_bind) >> conj_tac
+  >- MATCH_ACCEPT_TAC (full_beta no_write_iter_bound) >>
+  gen_tac >> ntac 3 write_no_write_bind_tac >>
+  ho_match_mp_tac (full_beta write_step_nonwriting_bind) >> conj_tac
+  >- MATCH_ACCEPT_TAC (full_beta no_write_iter_done) >>
+  gen_tac >> ntac 2 write_no_write_bind_tac >>
+  PURE_REWRITE_TAC [fragFuelTheory.comp_bind_return] >> BETA_TAC >>
+  write_no_write_bind_tac >>
+  ho_match_mp_tac (full_beta write_step_nonwriting_bind) >> conj_tac
+  >- MATCH_ACCEPT_TAC (full_beta no_write_iter_offset) >>
+  gen_tac >> write_no_write_bind_tac >>
+  write_bind_tac ``:unit`` `\u. ^write_base_invariant P first last func inner reserved` >>
+  conj_tac >- (match_mp_tac (full_beta (PURE_REWRITE_RULE [comp_ignore_bind_def] write_step_iter_store)) >> simp[]) >>
+  rpt (FIRST [write_control_tac ``inner:compile_env`` [FIRST_ASSUM guarded_write_step_tac], gen_tac])
+QED
