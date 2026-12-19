@@ -6,7 +6,7 @@ Ancestors
   venomExecSemantics relation
   ptrOkCheck vyperCompiler ptrDiscipline pointerConfinedDefs o1LowerDloadClosure memLocDefs
   pred_set words finite_map linkedStructMemorySize
-  loweringParamPrefix supportedStmtTraverseFalse linkedNsidProps
+  loweringParamPrefix supportedStmtTraverseFalse linkedNsidProps linkedGroupedDefaultSyntax whitelistLinkedBodyCallSites
   vyperTypeContractStaticMaps vyperAST alist
   symbolicSourceCompilerFrame symbolicSourceCompilerCopyFrame symbolicSourceCompilerExprFrame
   ctorCallFreeValues intCallCallee intCallLookup bodyFullIntCallReturnMetadata
@@ -1394,9 +1394,10 @@ Triviality contained_call_from_smaller_exprs:
   E ce /\ ~supported_expr_exists R (Call ty target es dflt) /\
   (((!key. E (cenv_without_defaults ce key)) /\
     EVERY (\row. ~supported_exprs_exists R (SND row)) ce.ce_func_defaults) \/
-   (!key supplied e. MEM e (omitted_defaults ce key supplied) ==>
+   (!ann id e. target = IntCall ann id /\
+      MEM e (omitted_defaults ce (nsid_to_string id) (LENGTH es)) ==>
       ^contained_value_invokes func Q
-        (compile_expr (cenv_without_defaults ce key) (expr_type e) e))) /\
+        (compile_expr (cenv_without_defaults ce (nsid_to_string id)) (expr_type e) e))) /\
   (!ann id start result stop inst. target = IntCall ann id /\
       compile_call compile_expr ce ty ret_ty target es dflt start = (result,stop) /\
       fn_has_code start stop func /\
@@ -1409,7 +1410,7 @@ Proof
       conj_tac >- (drule_all call_callback_child_supported >> simp[]) >>
       drule call_callback_child_bound >> simp[])
   >- (rpt gen_tac >> strip_tac >>
-      qpat_x_assum `_ \/ (!key supplied e. _)` strip_assume_tac
+      qpat_x_assum `_ \/ (!ann id e. _)` strip_assume_tac
       >- (first_x_assum irule >> simp[] >>
           conj_tac
           >- (drule omitted_default_source_row >> strip_tac >>
@@ -1418,8 +1419,8 @@ Proof
               disch_then (qspec_then `(nsid_to_string id,ds)` mp_tac) >>
               simp[] >> disch_then (qspec_then `e` mp_tac) >> simp[]) >>
           drule omitted_default_bound >> simp[expr_size_def] >> decide_tac) >>
-      qpat_x_assum `!key supplied e. MEM e (omitted_defaults ce key supplied) ==> _`
-        (qspecl_then [`nsid_to_string id`,`LENGTH es`,`e`] mp_tac) >> simp[]) >>
+      qpat_x_assum `!ann id e. target = IntCall ann id /\ _ ==> _`
+        (qspecl_then [`ann`,`id`,`e`] mp_tac) >> simp[]) >>
   first_assum ACCEPT_TAC
 QED
 
@@ -3814,9 +3815,10 @@ Triviality contained_expr_invokes_mutual:
   (!ce. E ce ==>
     (((!key. E (cenv_without_defaults ce key)) /\
       EVERY (\row. ~supported_exprs_exists R (SND row)) ce.ce_func_defaults) \/
-     (!key supplied e. MEM e (omitted_defaults ce key supplied) ==>
+     (!ty ann id es dflt e. ~R (Call ty (IntCall ann id) es dflt) /\
+        MEM e (omitted_defaults ce (nsid_to_string id) (LENGTH es)) ==>
         ^contained_value_invokes func Q
-          (compile_expr (cenv_without_defaults ce key) (expr_type e) e)))) /\
+          (compile_expr (cenv_without_defaults ce (nsid_to_string id)) (expr_type e) e)))) /\
   (!e. expr_short_builtin_root e ==> R e) ==>
   ((!ce ty e st. E ce /\ ~supported_expr_exists R e ==>
       ci_mono st (SND (compile_expr ce ty e st)) /\
@@ -3849,7 +3851,12 @@ Proof
               >- (qpat_x_assum `expr_size child + _ < _` mp_tac >>
                   simp[expr_size_def] >> decide_tac) >>
               simp[])
-          >- (qpat_x_assum `!ce. E ce ==> _` (qspec_then `ce` mp_tac) >> simp[]) >>
+          >- (qpat_x_assum `!ce. E ce ==> _` (qspec_then `ce` mp_tac) >> simp[] >>
+              strip_tac >- simp[] >> disj2_tac >>
+              qx_genl_tac [`abstract`,`qualified`,`default_expr`] >> strip_tac >>
+              qpat_x_assum `!ty ann id es dflt e. ~R (Call ty (IntCall ann id) es dflt) /\ _ ==> _`
+                (qspecl_then [`ann`,`abstract`,`qualified`,`es`,`dflt`,`default_expr`] mp_tac) >>
+              fs[supported_expr_exists_def]) >>
           map_every qx_gen_tac [`abstract`,`id`,`start`,`result`,`stop`,`inst`] >>
           disch_then (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC) >>
           qpat_x_assum `target = IntCall abstract id` SUBST_ALL_TAC >>
@@ -4910,8 +4917,8 @@ Proof
   impl_tac
   >- (conj_tac >- first_assum ACCEPT_TAC >>
       conj_tac >-
-        (rpt gen_tac >> strip_tac >> disj2_tac >> rpt gen_tac >> disch_tac >>
-         match_mp_tac (BETA_RULE contained_call_free_defaults) >>
+        (rpt gen_tac >> strip_tac >> disj2_tac >> rpt gen_tac >> strip_tac >>
+         match_mp_tac (BETA_RULE (Q.INST [`supplied` |-> `LENGTH (es:expr list)`] contained_call_free_defaults)) >>
          conj_tac
          >- (irule (BETA_RULE checked_internal_default_rows) >>
              qexistsl_tac [`addr`,`art`,`deploy`,`layouts`,`tops`] >> fs[]) >>
@@ -7812,4 +7819,145 @@ Proof
   qpat_assum `ce.ce_func_info = _` (fn eq => PURE_REWRITE_TAC [eq]) >>
   qpat_assum `build_func_info_mods _ _ _ = _` (fn eq => PURE_REWRITE_TAC [eq]) >>
   Cases_on `ret` >> fs[compute_func_info_def, arithmeticTheory.GREATER_DEF]
+QED
+
+Triviality checked_module_default_avoids_calls:
+  check_contract deploy layouts addr mods = SOME art /\ env.fn_sigs = art.cta_fn_sigs /\
+  well_typed_expr env (Call ty (IntCall ann (src,name)) supplied default_ret) /\
+  ^module_index_env mods deploy ce /\
+  MEM e (omitted_defaults ce (nsid_to_string (src,name)) (LENGTH supplied)) ==>
+  ~supported_expr_exists ^default_excluded_root e
+Proof
+  BETA_TAC >> disch_then (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC) >>
+  drule_all checked_call_source_arity_mods >> strip_tac >>
+  drule check_contract_namespaces_ok >> strip_tac >>
+  drule_all default_selected_table >> disch_tac >>
+  Cases_on `vis = Internal`
+  >- (gvs[] >>
+      `check_function_body_in_mode ce.ce_is_ctor Internal` by simp[check_function_body_in_mode_def] >>
+      drule_all check_contract_function_body_MEM >>
+      simp[check_function_body_def] >> strip_tac >>
+      `MEM e (subst_consts_exprs_mods (consts_env_mods mods) defaults)` by
+        (qpat_x_assum `MEM e (omitted_defaults _ _ _)` mp_tac >>
+         simp[omitted_defaults_def] >> metis_tac[MEM_DROP_IMP]) >>
+      `~supported_expr_exists expr_call_root e` by
+         (match_mp_tac (Q.INST [`mods` |-> `mods`]
+             (Q.SPEC `expr_call_root` (cj 1 runtime_constant_expr_avoids_call))) >>
+          simp[] >>
+          `!ds. subst_consts_exprs_mods (consts_env_mods mods) ds =
+             MAP (subst_consts_expr_mods (consts_env_mods mods)) ds` by
+            (Induct >> simp[subst_consts_expr_mods_def]) >>
+          qpat_x_assum `MEM e (subst_consts_exprs_mods _ _)`
+            (fn mem => qpat_assum `!ds. subst_consts_exprs_mods _ ds = _`
+              (fn subst => strip_assume_tac (SIMP_RULE (srw_ss()) [subst, MEM_MAP] mem))) >>
+          gvs[] >> irule subst_qualified_runtime_constant >>
+          conj_tac >- (drule checked_const_mods_constant >> simp[]) >>
+          fs[EVERY_MEM]) >>
+      qabbrev_tac `denv = defaults_env (function_entry_env art mods src Internal formals)` >>
+      `well_typed_expr denv e` by fs[frame_well_typed_exprs_every, EVERY_MEM] >>
+      `type_stmt denv NoneT (Expr e) = SOME denv` by
+        simp[type_stmt_def, well_typed_expr_not_hashmap_place] >>
+      drule (cj 1 type_stmt_no_short_builtin) >>
+      simp[supported_stmt_expr_exists_def, supported_expr_exists_disj]) >>
+  qpat_x_assum `MEM e (omitted_defaults _ _ _)` mp_tac >> simp[omitted_defaults_def]
+QED
+
+Triviality declared_local_keeps_module_index_env:
+  ^module_index_env mods deploy ce ==>
+  ^module_index_env mods deploy (FST (declare_local ce name ty st))
+Proof
+  BETA_TAC >> strip_tac >>
+  Cases_on `ce.ce_alloca_locals` >> Cases_on `ty` >> simp[declare_local_def, LET_THM] >>
+  TRY (rename1 `ArrayT _ n` >> Cases_on `n` >> simp[]) >>
+  simp[comp_bind_def, comp_return_def, fresh_var_def]
+QED
+
+val module_invoke_size_at =
+  let
+    val rhs = snd (dest_imp (concl checked_module_invoke_size));
+    fun var name = valOf (List.find (fn v => fst (dest_var v) = name) (free_vars rhs))
+  in list_mk_abs (map var ["inst", "src", "name"], rhs) end;
+
+val module_arity_at = ``\deploy mods layouts addr inst.
+  ?src name. ^module_invoke_size_at inst src name``;
+
+Triviality checked_body_module_invoke_sizes:
+  check_contract deploy layouts addr mods = SOME art ==>
+  ^index_direct_calls (^module_index_env mods deploy) (^index_excluded_root art) func
+    (^module_arity_at deploy mods layouts addr)
+Proof
+  BETA_TAC >> strip_tac >> rpt gen_tac >>
+  disch_then (funpow 5 (CONJUNCTS_THEN2 ASSUME_TAC) ASSUME_TAC) >>
+  rename1 `_ = IntCall abstract qualified` >>
+  qpat_x_assum `_ = IntCall abstract qualified` SUBST_ALL_TAC >>
+  PairCases_on `qualified` >>
+  rule_assum_tac BETA_RULE >> BETA_TAC >>
+  qpat_x_assum `~(expr_short_builtin_root _ \/ _)` mp_tac >>
+  simp[expr_short_builtin_root_def] >> strip_tac >>
+  qexistsl_tac [`qualified0`,`qualified1`] >>
+  mp_tac (full_beta (Q.INST [`src` |-> `qualified0`, `name` |-> `qualified1`,
+    `ty` |-> `ty`, `ann` |-> `abstract`, `supplied` |-> `es`, `default_ret` |-> `dflt`,
+    `art` |-> `art`, `env` |-> `env`, `ce` |-> `ce`, `func` |-> `func`,
+    `first` |-> `start`, `last` |-> `stop`] checked_module_invoke_size)) >>
+  impl_tac >- (rpt conj_tac >> (first_assum ACCEPT_TAC ORELSE fs[])) >> simp[]
+QED
+
+Triviality checked_module_expr_invoke_sizes:
+  check_contract deploy layouts addr mods = SOME art /\
+  ^module_index_env mods deploy ce /\ ~supported_expr_exists (^index_excluded_root art) e ==>
+  ^contained_value_invokes func (^module_arity_at deploy mods layouts addr) (compile_expr ce ty e)
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> strip_tac >>
+  mp_tac (full_beta (Q.INST [`E` |-> `^module_index_env mods deploy`,
+    `R` |-> `^index_excluded_root art`, `Q` |-> `^module_arity_at deploy mods layouts addr`]
+    contained_expr_invokes_mutual)) >>
+  impl_tac
+  >- (conj_tac >- (match_mp_tac (full_beta checked_body_module_invoke_sizes) >> simp[]) >>
+      conj_tac
+      >- (qx_gen_tac `call_env` >> strip_tac >> disj2_tac >>
+          qx_genl_tac [`call_ty`,`abstract`,`id`,`args`,`default_ret`,`default_expr`] >>
+          PairCases_on `id` >> strip_tac >>
+          qpat_x_assum `~(expr_short_builtin_root _ \/ _)` mp_tac >>
+          simp[expr_short_builtin_root_def] >> strip_tac >>
+          drule_all (full_beta checked_module_default_avoids_calls) >> strip_tac >>
+          mp_tac (full_beta (Q.INST [`E` |-> `K T:compile_env -> bool`,
+            `R` |-> `^default_excluded_root`, `Q` |-> `^module_arity_at deploy mods layouts addr`]
+            contained_expr_invokes_mutual)) >>
+          simp[combinTheory.K_THM, expr_call_root_def] >>
+          disch_then (qspecl_then [`cenv_without_defaults call_env (nsid_to_string (id0,id1))`,
+            `expr_type default_expr`, `default_expr`] mp_tac o cj 1) >>
+          PURE_REWRITE_TAC [GSYM expr_call_root_def, ETA_AX] >>
+          fs[supported_expr_exists_disj]) >>
+      simp[]) >>
+  disch_then (qspecl_then [`ce`,`ty`,`e`] mp_tac o cj 1) >> simp[]
+QED
+
+Triviality checked_module_stmts_invoke_sizes:
+  check_contract deploy layouts addr mods = SOME art /\
+  ^module_index_env mods deploy ce /\
+  env.fn_sigs = art.cta_fn_sigs /\
+  type_stmts env src_ret ss = SOME next ==>
+  ^contained_unit_invokes func (^module_arity_at deploy mods layouts addr)
+    (compile_stmts ce lc rt ss)
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> strip_tac >>
+  drule_all (full_beta typed_stmts_avoid_bad_index_roots) >> disch_tac >>
+  mp_tac (full_beta (Q.INST [`E` |-> `^module_index_env mods deploy`,
+    `R` |-> `^index_excluded_root art`, `Q` |-> `^module_arity_at deploy mods layouts addr`]
+    contained_stmt_invokes_mutual)) >>
+  impl_tac
+  >- (conj_tac
+      >- (rpt gen_tac >> strip_tac >>
+          match_mp_tac (full_beta (Q.INST [`art` |-> `art`]
+            checked_module_expr_invoke_sizes)) >> simp[]) >>
+      rpt gen_tac >> strip_tac >>
+      match_mp_tac (full_beta declared_local_keeps_module_index_env) >> simp[]) >>
+  disch_then (qspecl_then [`ce`,`lc`,`rt`,`ss`] mp_tac o cj 2) >> simp[]
+QED
+
+Triviality module_index_initial_env:
+  ^module_index_env mods (vis = Deploy)
+    (build_compile_env_unit mods src vis mut name formals rt ss trans)
+Proof
+  BETA_TAC >> simp[build_compile_env_unit_def] >> rpt (pairarg_tac >> simp[])
 QED
