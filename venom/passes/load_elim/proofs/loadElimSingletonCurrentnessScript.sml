@@ -52,6 +52,11 @@ Theorem le_configured_retained_step_keeps:
   space = ctx.lctx_addr_space /\
   rd = load_key_to_memloc ctx.lctx_dfg ctx.lctx_bp space key /\
   (!wk off len.
+    (ctx.lctx_config.lc_store = SOME inst.inst_opcode /\
+     wk = load_get_write_key ctx.lctx_dfg ctx.lctx_bp space
+            (normalize_operand ctx.lctx_dfg []) inst \/
+     space = AddrSp_Memory /\ (is_copy_opcode inst.inst_opcode \/ inst.inst_opcode = EXTCODECOPY) /\
+     wk = LK_Loc (bp_get_write_location ctx.lctx_dfg ctx.lctx_bp inst AddrSp_Memory)) /\
     key IN FDOM (load_invalidate ctx.lctx_dfg ctx.lctx_aliases ctx.lctx_bp space
                     (unwrap_load_lattice initial) wk) /\
     MEM (off,len) (le_space_write_ranges space inst s) /\ len <> 0 ==>
@@ -78,20 +83,25 @@ Proof
   `MEM ctx.lctx_addr_space [AddrSp_Memory;AddrSp_Storage;AddrSp_Transient]` by
     gvs[] >>
   `eff IN write_effects inst.inst_opcode` by first_assum ACCEPT_TAC >>
-  `?wk. key IN FDOM (load_invalidate ctx.lctx_dfg ctx.lctx_aliases ctx.lctx_bp space
-                 (unwrap_load_lattice initial) wk) /\ inst.inst_opcode <> INVOKE` by
-    suspend "invalidation" >>
-  conj_tac >- first_assum ACCEPT_TAC >>
-  rpt strip_tac >> Cases_on `len = 0` >- simp[regions_disjoint_def] >>
-  `?wr. wr = load_key_to_memloc ctx.lctx_dfg ctx.lctx_bp space wk /\
-    le_location_range sites rd a (addr_space_word_scale space) /\
-    le_location_range sites wr off len /\
-    (!aid bid x z y w. rd.ml_alloca = SOME (Allocation aid) /\
-      wr.ml_alloca = SOME (Allocation bid) /\ aid <> bid /\
-      sites aid = SOME (x,z) /\ sites bid = SOME (y,w) ==>
-      regions_disjoint (x,z) (y,w))` by metis_tac[] >>
-  `0 < addr_space_word_scale space` by (Cases_on `space` >> simp[addr_space_word_scale_def]) >>
-  irule le_retained_key_ranges_disjoint >> metis_tac[]
+  sg `?wk. (ctx.lctx_config.lc_store = SOME inst.inst_opcode /\
+          wk = load_get_write_key ctx.lctx_dfg ctx.lctx_bp space
+                 (normalize_operand ctx.lctx_dfg []) inst \/
+          space = AddrSp_Memory /\ (is_copy_opcode inst.inst_opcode \/ inst.inst_opcode = EXTCODECOPY) /\
+          wk = LK_Loc (bp_get_write_location ctx.lctx_dfg ctx.lctx_bp inst AddrSp_Memory)) /\
+        key IN FDOM (load_invalidate ctx.lctx_dfg ctx.lctx_aliases ctx.lctx_bp space
+                     (unwrap_load_lattice initial) wk) /\ inst.inst_opcode <> INVOKE`
+  >- suspend "invalidation" >>
+  (conj_tac >- first_assum ACCEPT_TAC >>
+   rpt strip_tac >> Cases_on `len = 0` >- simp[regions_disjoint_def] >>
+   `?wr. wr = load_key_to_memloc ctx.lctx_dfg ctx.lctx_bp space wk /\
+     le_location_range sites rd a (addr_space_word_scale space) /\
+     le_location_range sites wr off len /\
+     (!aid bid x z y w. rd.ml_alloca = SOME (Allocation aid) /\
+       wr.ml_alloca = SOME (Allocation bid) /\ aid <> bid /\
+       sites aid = SOME (x,z) /\ sites bid = SOME (y,w) ==>
+       regions_disjoint (x,z) (y,w))` by metis_tac[] >>
+   `0 < addr_space_word_scale space` by (Cases_on `space` >> simp[addr_space_word_scale_def]) >>
+   irule le_retained_key_ranges_disjoint >> metis_tac[])
 QED
 
 Resume le_configured_retained_step_keeps[invalidation]:
@@ -104,7 +114,7 @@ Resume le_configured_retained_step_keeps[invalidation]:
       drule_all inst_wf_store_shape >> strip_tac >>
       qexists_tac `load_get_write_key ctx.lctx_dfg ctx.lctx_bp ctx.lctx_addr_space
          (normalize_operand ctx.lctx_dfg []) inst` >>
-      conj_tac
+      conj_tac >- simp[] >> conj_tac
       >- (irule le_retained_store_invalidation_member >>
           rpt conj_tac >| [first_assum ACCEPT_TAC, qexistsl [`op1`, `op2`] >> simp[],
             qexists_tac `ops` >> simp[], qexists_tac `inst.inst_opcode` >> simp[]]) >>
