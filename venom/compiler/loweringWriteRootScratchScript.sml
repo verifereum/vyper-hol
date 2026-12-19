@@ -4512,6 +4512,60 @@ Proof
   disch_then (qspecl_then [`(sz + 31) DIV 32`, `0`] ACCEPT_TAC)
 QED
 
+Triviality write_step_annassign:
+  ALL_DISTINCT (state_insts last) /\ ^unique_nonassign_definitions func /\ fn_ptr_ok P func /\
+  ^(inst [alpha |-> ``:vyper_value``] write_step) last
+    (^write_base_invariant P first last func
+      (ce with ce_vars := ce.ce_vars |+ (name,PtrVar (Var v) sz)) reserved)
+    (compile_expr (ce with ce_vars := ce.ce_vars |+ (name,PtrVar (Var v) sz)) (expr_type e) e)
+    (\r. ^write_base_invariant P first last func
+      (ce with ce_vars := ce.ce_vars |+ (name,PtrVar (Var v) sz)) reserved) ==>
+  ^(inst [alpha |-> ``:unit``] write_step) last
+    (^write_base_invariant P first last func ce reserved)
+    (compile_stmt (ce with ce_vars := ce.ce_vars |+ (name,PtrVar (Var v) sz))
+      lctx ret_ty (AnnAssign name ty e))
+    (\u. ^write_base_invariant P first last func
+      (ce with ce_vars := ce.ce_vars |+ (name,PtrVar (Var v) sz)) reserved)
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
+  disch_then (funpow 3 (CONJUNCTS_THEN2 ASSUME_TAC) ASSUME_TAC) >>
+  qabbrev_tac `local_env = ce with ce_vars := ce.ce_vars |+ (name,PtrVar (Var v) sz)` >>
+  `FLOOKUP local_env.ce_vars name = SOME (PtrVar (Var v) sz)` by
+    simp[Abbr `local_env`, FLOOKUP_UPDATE] >>
+  PURE_REWRITE_TAC [stmtLoweringTheory.compile_stmt_def, LET_THM] >> BETA_TAC >>
+  PURE_ASM_REWRITE_TAC [TypeBase.case_def_of ``:var_location``,
+                        optionTheory.option_case_def] >> BETA_TAC >>
+  write_ignore_tac `^write_base_invariant P first last func local_env reserved` >>
+  conj_tac
+  >- (qunabbrev_tac `local_env` >>
+      match_mp_tac (full_beta write_step_declared_local_alloca) >> simp[]) >>
+  write_bind_tac ``:vyper_value`` `\vv. ^write_base_invariant P first last func local_env reserved` >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  qx_gen_tac `vv` >>
+  write_bind_tac ``:operand`` `\v. ^write_base_invariant P first last func local_env reserved` >>
+  conj_tac
+  >- (IF_CASES_TAC >- write_base_return_tac >>
+      match_mp_tac (full_beta write_step_unwrap_value) >> simp[]) >>
+  qx_gen_tac `value` >>
+  PURE_REWRITE_TAC [fragFuelTheory.comp_bind_return] >> BETA_TAC >>
+  PURE_REWRITE_TAC [TypeBase.case_def_of ``:var_location``] >> BETA_TAC >>
+  ho_match_mp_tac (full_beta (Q.INST [
+    `pre'` |-> `^write_at P first last func local_env reserved (Var v)`,
+    `post'` |-> `\u. ^write_at P first last func local_env reserved (Var v)`]
+    (INST_TYPE [alpha |-> ``:unit``] write_step_consequence))) >>
+  conj_tac
+  >- (BETA_TAC >> rpt gen_tac >> disch_tac >> conj_tac >- first_assum ACCEPT_TAC >>
+      mp_tac (full_beta (Q.INST [`name` |-> `name`,
+        `loc` |-> `PtrVar (Var v) sz`, `ce` |-> `local_env`]
+        write_root_invariant_lookup_memory)) >>
+      impl_tac >- (conj_tac >- first_assum ACCEPT_TAC >> simp[var_location_loc_def]) >>
+      simp[]) >>
+  conj_tac >| [ALL_TAC, SIMP_TAC bool_ss []] >>
+  IF_CASES_TAC
+  >- (match_mp_tac (full_beta write_step_store_or_copy) >> simp[]) >>
+  match_mp_tac (full_beta write_step_assign_value) >> simp[]
+QED
+
 Triviality no_write_fresh_vars:
   !n. ^(inst [alpha |-> ``:string list``] no_write_step) (fresh_vars n)
 Proof
