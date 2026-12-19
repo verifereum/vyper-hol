@@ -295,6 +295,27 @@ Proof
   Induct >> simp[le_occ_visits_def] >> Cases_on `h` >> simp[le_occ_visits_def]
 QED
 
+Theorem le_occ_visits_at:
+  !h k. k < LENGTH (le_occ_visits h) ==>
+  ?pre bb n fuel u v tail.
+    h = pre ++ StepOcc bb n fuel u v :: tail /\
+    LENGTH (le_occ_visits pre) = k /\
+    EL k (le_occ_visits h) = (EL n bb.bb_instructions,u)
+Proof
+  Induct >- simp[le_occ_visits_def] >>
+  qx_gen_tac `q` >>
+  namedCases_on `q` ["bb n fuel u v", "bb u v"] >>
+  simp[le_occ_visits_def] >> rpt gen_tac >> strip_tac
+  >- (Cases_on `k`
+      >- (qexistsl [`[]`, `bb`, `n`, `fuel`, `u`, `v`, `h`] >>
+          simp[le_occ_visits_def]) >>
+      fs[] >> first_x_assum drule >> strip_tac >>
+      qexists_tac `StepOcc bb n fuel u v :: pre` >>
+      simp[le_occ_visits_def] >> metis_tac[]) >>
+  first_x_assum drule >> strip_tac >>
+  qexists_tac `PhiOcc bb u v :: pre` >> simp[le_occ_visits_def] >> metis_tac[]
+QED
+
 Triviality le_occ_prefix_trace_cursor:
   !C fn s0 es i s. le_occ_prefix C fn s0 es i s ==>
     wf_function fn /\ fn_entry_state fn s0 ==>
