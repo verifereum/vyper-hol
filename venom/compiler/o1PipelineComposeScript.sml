@@ -393,7 +393,7 @@ QED
 Theorem o1_mapped_pass_sim:
   o1_step_contract rpolicy pass /\
   (!view. o1_stage_contract rpolicy D pass view no_pre stage_inv stage_inv') /\
-  run_mapped_functions rpolicy pass unit s = SOME (unit', s') /\
+  run_mapped_functions rpolicy [pass] unit s = SOME (unit', s') /\
   o1_ctx_shape unit.cu_context /\
   ALL_DISTINCT (unit_label_namespace unit) /\ ir_supply_inst_ok s ==>
   o1_ctx_shape unit'.cu_context /\ unit_labels_wf unit' /\
@@ -425,12 +425,12 @@ Proof
   `ctx_pass_stage rpolicy (CFP_Simple VP_SimplifyCFG) any_view
      unit.cu_context mid.cu_context /\
    o1_ctx_shape mid.cu_context /\ unit_labels_wf mid /\ ir_supply_inst_ok t` by
-    (qpat_assum `run_mapped_functions _ (CFP_Simple VP_SimplifyCFG) _ _ = _`
+    (qpat_assum `run_mapped_functions _ [CFP_Simple VP_SimplifyCFG] _ _ = _`
        (mp_then (Pat `run_mapped_functions _ _ _ _ = _`) mp_tac mapped_pass_stage) >>
      simp[o1_contract_simplify_cfg_pre_walk]) >>
   `ctx_pass_stage rpolicy (CFP_Simple VP_DretDesugar) any_view
      mid.cu_context pre.cu_context` by
-    (qpat_assum `run_mapped_functions _ (CFP_Simple VP_DretDesugar) _ _ = _`
+    (qpat_assum `run_mapped_functions _ [CFP_Simple VP_DretDesugar] _ _ = _`
        (mp_then (Pat `run_mapped_functions _ _ _ _ = _`) mp_tac mapped_pass_stage) >>
      simp[o1_contract_dret_desugar_pre_walk, unit_labels_wf_namespace]) >>
   `pre.cu_context = mid.cu_context` by metis_tac[dret_desugar_stage_identity] >>
