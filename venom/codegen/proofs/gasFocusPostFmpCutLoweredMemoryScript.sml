@@ -1,6 +1,7 @@
 (* Transport cut-guarded lowered memory through the post-FMP stages. *)
 Theory gasFocusPostFmpCutLoweredMemory
 Ancestors
+  makeSsaCurrentPlacementDefs makeSsaCurrentInputOk
   o1SafeUpto o1ContractMakeSsa o1ContractSimplifyCfg o1ContractSue
   o1PassLift o1PassContract unitMemInv unitTransformDefs
 
@@ -17,6 +18,8 @@ Theorem post_fmp_stages_cut_lowered_memory:
   mem_inv (\ctx fn inst s. gas_cut n vs s ==> lowered_mem_fact eom ctx fn inst s) C7 vs
 Proof
   strip_tac >>
+  `EVERY make_ssa_precondition C4.ctx_functions` by
+    fs[listTheory.EVERY_MEM, make_ssa_input_ok_iff_precondition] >>
   `vs.vs_vars = FEMPTY /\ ~vs.vs_halted` by
     fs[o1_initial_state_ok_def] >>
   `mem_corr_closed_rf

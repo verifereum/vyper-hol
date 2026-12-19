@@ -1,8 +1,27 @@
 Theory makeSsaCurrentPrefixCopyOccurrence
 Ancestors
-  makeSsaCurrentPrefixSuffixOwner makeSsaCurrentWfSsa
+  makeSsaCurrentWfSsa
   makeSsaCurrentLockstepShape makeSsaCurrentCleanupBoundary makeSsaDefs
   venomInst venomExecSemantics list rich_list
+
+Theorem current_prefix_parts_property:
+  !xs phis ord P.
+  simplify_current_phi_prefix_parts xs = (phis,ord) /\
+  (!inst. MEM inst xs /\ inst.inst_opcode = PHI ==> P (simplify_current_phi inst)) ==>
+  EVERY P (TAKE (phi_prefix_length xs - LENGTH phis) ord)
+Proof
+  Induct >- simp[simplify_current_phi_prefix_parts_def, phi_prefix_length_def] >>
+  rpt gen_tac >> Cases_on `h.inst_opcode = PHI`
+  >- (simp[simplify_current_phi_prefix_parts_def, phi_prefix_length_def] >>
+      Cases_on `simplify_current_phi_prefix_parts xs` >>
+      Cases_on `(simplify_current_phi h).inst_opcode = PHI` >>
+      simp[] >> rpt strip_tac >> gvs[] >>
+      drule simplify_current_phi_prefix_partition >> strip_tac >>
+      qpat_x_assum `LENGTH phis + LENGTH copies = phi_prefix_length xs`
+        (SUBST_ALL_TAC o SYM) >>
+      gvs[GSYM arithmeticTheory.ADD1] >> first_x_assum irule >> metis_tac[]) >>
+  simp[simplify_current_phi_prefix_parts_def, phi_prefix_length_def]
+QED
 
 Theorem current_prefix_cleaned_copy_occurrence:
   current_wf_phi_context s fn renamed s' A H events /\
@@ -14,9 +33,8 @@ Theorem current_prefix_cleaned_copy_occurrence:
   (EL k bb.bb_instructions).inst_opcode = ASSIGN /\
   (EL k bb.bb_instructions).inst_outputs = [d] /\
   (EL k bb.bb_instructions).inst_operands = [Var src] ==>
-  ?q v. q < LENGTH new.bb_instructions /\
+  ?q. q < LENGTH new.bb_instructions /\
     (EL q new.bb_instructions).inst_opcode = PHI /\
-    current_wf_inserted_phi_at A renamed h q v /\
     (EL q new.bb_instructions).inst_outputs = [d] /\
     simplify_current_phi (EL q new.bb_instructions) =
       (EL q new.bb_instructions) with
@@ -63,10 +81,6 @@ Proof
   gvs[EL_APPEND_EQN] >>
   `q < LENGTH new.bb_instructions` by gvs[] >>
   qpat_x_assum `new.bb_instructions = first::rest` (SUBST_ALL_TAC o SYM) >>
-  `?v. current_wf_inserted_phi_at A renamed h q v` by
-    (drule_all current_wf_phi_occurrence_provenance >> strip_tac
-     >- metis_tac[] >>
-     drule_all current_wf_original_phi_retained >> strip_tac >> gvs[]) >>
   drule_all current_wf_phi_occurrence_cleanup_cases >> strip_tac >> gvs[] >>
   metis_tac[]
 QED
@@ -80,9 +94,8 @@ Theorem current_prefix_cleaned_copy_source_cases:
   (EL k bb.bb_instructions).inst_opcode = ASSIGN /\
   (EL k bb.bb_instructions).inst_outputs = [d] /\
   (EL k bb.bb_instructions).inst_operands = [Var src] ==>
-  ?q v. q < LENGTH new.bb_instructions /\
+  ?q. q < LENGTH new.bb_instructions /\
     (EL q new.bb_instructions).inst_opcode = PHI /\
-    current_wf_inserted_phi_at A renamed h q v /\
     (EL q new.bb_instructions).inst_outputs = [d] /\
     simplify_current_phi (EL q new.bb_instructions) =
       (EL q new.bb_instructions) with
@@ -95,7 +108,7 @@ Theorem current_prefix_cleaned_copy_source_cases:
        simplify_current_phi (EL r new.bb_instructions) = EL r new.bb_instructions))
 Proof
   strip_tac >> drule_all current_prefix_cleaned_copy_occurrence >> strip_tac >>
-  qexistsl_tac [`q`, `v`] >> simp[] >>
+  qexists_tac `q` >> simp[] >>
   drule_all current_wf_phi_occurrence_cleanup_cases >> strip_tac >> gvs[] >>
   gvs[instruction_component_equality] >> metis_tac[]
 QED

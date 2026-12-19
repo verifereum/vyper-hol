@@ -4,7 +4,7 @@ Ancestors
   vyperLoweringCorrect deployUnitProducers linkedRawUnitShape
   loweringCallBudgetHistory loweringBudgetDallocaWindows dretDesugarDefs
   venomInst venomState list arithmetic words
-  functionInlinerScopedRoom[qualified] functionInlinerBlueprintSuffix[qualified]
+  functionInlinerScopedRoom[qualified]
   loweringBudgetPathDeterminism[qualified] loweringBudgetStoreRecorder[qualified]
   runtimePeakMemoryCode[qualified] dallocaCreateGeometry[qualified]
   decodeAbortDefs[qualified] fragExec[qualified] rich_list[qualified]
@@ -118,47 +118,12 @@ Proof
       qexistsl_tac [`bb`, `[i; mk_inst copy_id CALLDATACOPY [Var y; Lit 0w; Var x] []]`,
                     `call`, `rest`] >>
       fs[mk_inst_def, is_terminator_def])
-  >- (qpat_x_assum `create_copy_dalloca_window _ _ _`
-        (strip_assume_tac o PURE_REWRITE_RULE
-          [runtimePeakMemoryCodeTheory.create_copy_dalloca_window_def]) >>
-      drule runtimePeakMemoryCodeTheory.create_copy_dalloca_chunk_parts >>
-      strip_tac >>
-      `i = alloc` by gvs[EL_APPEND_EQN] >>
-      `DROP 6 chunk = middle ++ [effect]` by
-        (`chunk = (prologue ++ [alloc]) ++ (middle ++ [effect])` by simp[APPEND_ASSOC] >>
-         `LENGTH (prologue ++ [alloc]) = 6` by simp[] >>
-         pop_assum (fn th => ONCE_REWRITE_TAC [GSYM th]) >>
-         pop_assum (fn th => ONCE_REWRITE_TAC [th]) >>
-         REWRITE_TAC [rich_listTheory.DROP_LENGTH_APPEND]) >>
-      drule runtimePeakMemoryCodeTheory.create_copy_dalloca_chunk_opcodes >>
-      strip_tac >>
-      rename1 `MAP _ chunk = [EXTCODESIZE; ASSERT; SHL; OR; ADD; DALLOCA;
-                              MSTORE; ADD; EXTCODECOPY; ADD; ADD; create_op]` >>
-      `MAP (\j. j.inst_opcode) (middle ++ [effect]) =
-       [MSTORE; ADD; EXTCODECOPY; ADD; ADD; create_op]` by
-        (qpat_assum `DROP 6 chunk = _` (fn th => REWRITE_TAC [GSYM th]) >>
-         simp[MAP_DROP, DROP_def]) >>
-      `EVERY (\j. j.inst_opcode <> ASSERT) middle` by
-        (qpat_assum `MAP _ (middle ++ [effect]) = _`
-           (mp_tac o AP_TERM ``EVERY (\opc:opcode. opc <> ASSERT)``) >>
-         fs[EVERY_MAP, EVERY_APPEND]) >>
-      `DROP s.vs_inst_idx bb.bb_instructions = i :: (middle ++ effect :: suffix)` by
-        (`bb.bb_instructions = (prefix ++ prologue) ++ (i :: (middle ++ effect :: suffix))` by
-           simp[APPEND_ASSOC] >>
-         `s.vs_inst_idx = LENGTH (prefix ++ prologue)` by simp[] >>
-         pop_assum (fn th => ONCE_REWRITE_TAC [th]) >>
-         pop_assum (fn th => ONCE_REWRITE_TAC [th]) >>
-         REWRITE_TAC [rich_listTheory.DROP_LENGTH_APPEND]) >>
+  >- (drule runtimePeakMemoryCodeTheory.create_copy_dalloca_window_parts >> strip_tac >>
       qexistsl_tac [`bb`, `i :: middle`, `effect`, `suffix`] >>
       fs[EVERY_MEM, is_terminator_def] >> metis_tac[])
   >- (drule dallocaCreateGeometryTheory.create_blueprint_dalloca_window_parts >>
-      strip_tac >> drule_all functionInlinerBlueprintSuffixTheory.inl_blueprint_chunk_middle >>
-      strip_tac >>
-      qexistsl_tac [`bb`, `i :: middle`, `effect`, `suffix`] >>
-      simp[is_terminator_def] >>
-      fs[EVERY_MEM] >> rpt strip_tac >>
-      qpat_assum `!j. MEM j middle ==> _ = EXTCODECOPY \/ _ = ADD \/ _ = MCOPY` drule >>
-      simp[is_terminator_def])
+      strip_tac >> qexistsl_tac [`bb`, `i :: middle`, `effect`, `suffix`] >>
+      fs[EVERY_MEM, is_terminator_def] >> metis_tac[])
 QED
 
 Triviality inl_decoder_position_past_effect:

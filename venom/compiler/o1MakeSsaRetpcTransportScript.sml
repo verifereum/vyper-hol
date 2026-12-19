@@ -1,5 +1,6 @@
 Theory o1MakeSsaRetpcTransport
 Ancestors o1ContractMakeSsaPtrOk o1MakeSsaRequiredUses unitShapeDefs list
+  makeSsaCurrentPlacementDefs
   venomWf cfgWf makeSsaCurrentInputOk o1PassContract o1MakeSsaClosure pred_set
 
 Theorem mssa_retpc_definition_cases:
@@ -141,7 +142,7 @@ Proof
 QED
 
 Theorem make_ssa_current_fn_retpc_full_required:
-  make_ssa_input_ok fn /\ fn_inst_wf fn /\ wf_function fn /\
+  make_ssa_precondition fn /\ fn_inst_wf fn /\ wf_function fn /\
   first_block_no_preds fn /\ first_block_no_phi fn /\ retpc_shape_ok fn /\
   ir_supply_covers_fn s fn /\ ir_supply_inst_ok s /\
   make_ssa_current_fn s fn = (g,s') ==>
@@ -163,7 +164,7 @@ Proof
 QED
 
 Theorem make_ssa_current_fn_retpc_reachable_required:
-  make_ssa_input_ok fn /\ fn_inst_wf fn /\ wf_function fn /\
+  make_ssa_precondition fn /\ fn_inst_wf fn /\ wf_function fn /\
   first_block_no_preds fn /\ first_block_no_phi fn /\ retpc_shape_ok fn /\
   ir_supply_covers_fn s fn /\ ir_supply_inst_ok s /\
   make_ssa_current_fn s fn = (g,s') ==>
@@ -200,7 +201,7 @@ Resume make_ssa_current_fn_retpc_reachable_required[return]:
      `?bb. MEM bb fn.fn_blocks /\ MEM inst bb.bb_instructions` by
        (gvs[venomInstTheory.fn_insts_def, MEM_fn_insts_blocks_iff] >> metis_tac[]) >>
      qexistsl_tac [`bb`, `inst`] >>
-     gvs[make_ssa_input_ok_def, all_reachable_def, reachable_inst_def]) >>
+     gvs[make_ssa_precondition_def, all_reachable_def, reachable_inst_def]) >>
   `retpc_var fn (orig y)` by
     (irule reachable_retpc_var >>
      gvs[retpc_shape_ok_def] >>
@@ -213,7 +214,7 @@ QED
 Finalise make_ssa_current_fn_retpc_reachable_required
 
 Theorem make_ssa_current_fn_retpc_required_exclusions:
-  make_ssa_input_ok fn /\ fn_inst_wf fn /\ wf_function fn /\
+  make_ssa_precondition fn /\ fn_inst_wf fn /\ wf_function fn /\
   first_block_no_preds fn /\ first_block_no_phi fn /\ retpc_shape_ok fn /\
   ir_supply_covers_fn s fn /\ ir_supply_inst_ok s /\
   make_ssa_current_fn s fn = (g,s') ==>
