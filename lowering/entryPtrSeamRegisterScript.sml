@@ -346,51 +346,6 @@ Proof
   qexists_tac `tvs` >> asm_rewrite_tac[]
 QED
 
-Theorem registration_owned_entry_inputs:
-  lower_vyper_runtime_unit tops rpolicy = SOME unit /\
-  supported_program tops /\ source_typing_ok tops am tx /\
-  valid_vyper_call tops tx vs.vs_call_ctx.cc_calldata ret /\
-  initial_venom_state_rel tops am tx vs /\
-  lookup_function NONE tx.function_name External tops =
-    SOME (mut,F,args,[],ret,fbody) /\
-  bind_arguments (type_env tops) args tx.args = SOME scope /\
-  set_external_package_target target
-    (package_external_fn tops ut nk (mut,F,rr,tx.function_name,args,[],ret,fbody)) =
-    (lbl,ce,pos,mincd,pay,nr',key,ut',iv,fbody',rt) /\
-  vars_pc_only (vs with <| vs_prev_bb := NONE; vs_current_bb := elbl;
-    vs_inst_idx := 0 |>) s /\
-  lookup_function "__entry" unit.cu_context.ctx_functions = SOME fn /\
-  ~ctx_has_dalloca unit.cu_context ==>
-  ALL_DISTINCT (MAP FST args) /\ pos = build_positional_args ce args /\
-  dec_cenv_agrees ce (type_env tops) /\
-  (!k. ~MEM k (MAP FST args) ==> FLOOKUP ce.ce_vars k = NONE) /\
-  s.vs_allocas = FEMPTY /\ s.vs_alloca_next = 0 /\ s.vs_memory = [] /\
-  alloca_inv s /\ allocas_from 0 s /\ s.vs_call_ctx = vs.vs_call_ctx /\
-  alloca_frontier_inv unit.cu_context fn site s /\
-  unit_alloca_budget unit.cu_context < dimword (:256) /\
-  (!label bb. lookup_block label fn.fn_blocks = SOME bb ==>
-    phi_prefix_length bb.bb_instructions = 0) /\
-  calldata_encodes (type_env tops) tx.function_name (MAP SND args)
-    tx.args vs.vs_call_ctx.cc_calldata /\
-  LENGTH vs.vs_call_ctx.cc_calldata < dimword (:256) /\
-  ?tvs.
-    LIST_REL (\ty tv. evaluate_type (type_env tops) ty = SOME tv)
-      (MAP SND args) tvs /\
-    LIST_REL (abi_decoder_coherent ce (type_env tops) ce.ce_struct_fields)
-      (MAP SND args) tvs /\
-    LIST_REL value_has_type tvs tx.args /\
-    (!i. i < LENGTH args ==> ?off.
-      FLOOKUP ce.ce_vars (FST (EL i args)) =
-        SOME (MemLoc off (type_memory_size (EL i tvs)))) /\
-    (!i. i < LENGTH args ==>
-      type_memory_size (EL i tvs) < dimword (:256))
-Proof
-  strip_tac >>
-  drule_all valid_vyper_call_selected_calldata >> strip_tac >>
-  drule_all (Q.INST [`nr` |-> `F`] registration_owned_entry_inputs_nr) >>
-  disch_then (qspec_then `site` ACCEPT_TAC)
-QED
-
 (* A selected argument occupies its canonical tuple window, including dynamic
    tails.  This source-only interface is independent of execution resources. *)
 Theorem registration_calldata_argument:
