@@ -1,10 +1,11 @@
 Theory loadElimDynRooted
 Ancestors
-  loadElimTraceOccurrences loadElimDynArith loadElimRootDominance
+  loadElimTraceOccurrences loadElimFrameVisits loadElimDynArith loadElimRootDominance
   loadElimHistoryHelpers simplifyCfgAvailability singleUseExpansionSupplySim loadElimOccurrence loadElimLastWriter loadElimOperationalHistory loadElimReachableSSA loadElimOccurrenceCoverage loadElimNormalizedCuts
   concretizeAnalysisScan basePtrConvergenceTransfer basePtrProofs basePtrDefs dfgDefs cfgDefs o1FrameLockstep staticLayoutAllocatorProofs
   o1PassContract o1PassLift o2DynRootsDefs venomExecSemantics venomExecProofs cfgNormBase frameCfgBoundary venomFnInstsProofs venomInstProofs
-  ptrDiscipline venomInst venomState venomWf finite_map list rich_list words arithmetic pred_set
+  ptrDiscipline venomInst venomInstIdsProps venomState venomWf
+  finite_map list rich_list words arithmetic pred_set
 
 Definition le_dyn_value_def:
   le_dyn_value fn (vs : list_visit list) k <=>
@@ -770,4 +771,181 @@ Proof
   `le_dyn_fresh_at fn (roots_at vs k) bb inst` by
     metis_tac[le_dyn_fresh_available] >>
   fs[le_dyn_fresh_at_def, le_dyn_tracked_def] >> metis_tac[]
+QED
+
+Triviality visit_roots_fields:
+  (visit_roots R visit).re_counts = R.re_counts /\
+  (visit_roots R visit).re_sites = R.re_sites
+Proof
+  PairCases_on `visit` >>
+  simp[visit_roots_def, entry_roots_def] >>
+  rpt CASE_TAC >> simp[]
+QED
+
+Theorem dyn_root_fold_count:
+  !vs aid.
+  option_CASE (FLOOKUP (FOLDL visit_step empty_roots vs).re_counts aid) 0 I =
+  LENGTH (FILTER (\(e',f',i',s'). i'.inst_id = aid /\
+                              IS_SOME (dyn_alloc_site i' s')) vs)
+Proof
+  Induct_on `vs` using SNOC_INDUCT
+  >- simp[empty_roots_def] >>
+  simp[SNOC_APPEND, FOLDL_APPEND, FILTER_APPEND_DISTRIB] >>
+  rpt gen_tac >>
+  rename1 `visit_step (FOLDL visit_step empty_roots vs) visit` >>
+  PairCases_on `visit` >>
+  simp[visit_step_def, gen_step_def] >>
+  Cases_on `dyn_alloc_site visit4 visit5` >>
+  simp[visit_roots_fields, FLOOKUP_UPDATE] >>
+  Cases_on `visit4.inst_id = aid` >> simp[]
+QED
+
+Theorem dyn_root_fold_site:
+  !vs aid n b z.
+  FLOOKUP (FOLDL visit_step empty_roots vs).re_sites (aid,n) = SOME (b,z) ==>
+  ?i ea fa ia sa.
+    i < LENGTH vs /\ EL i vs = (ea,fa,ia,sa) /\ ia.inst_id = aid /\
+    dyn_alloc_site ia sa = SOME (b,z) /\
+    LENGTH (FILTER (\(e',f',i',s'). i'.inst_id = aid /\
+                                IS_SOME (dyn_alloc_site i' s'))
+                   (TAKE (SUC i) vs)) = n
+Proof
+  Induct_on `vs` using SNOC_INDUCT
+  >- simp[empty_roots_def] >>
+  simp[SNOC_APPEND, FOLDL_APPEND] >>
+  rpt gen_tac >>
+  rename1 `visit_step (FOLDL visit_step empty_roots vs) visit` >>
+  PairCases_on `visit` >>
+  simp[visit_step_def] >>
+  Cases_on `dyn_alloc_site visit4 visit5` >>
+  simp[gen_step_def, visit_roots_fields, FLOOKUP_UPDATE, dyn_root_fold_count] >>
+  rpt strip_tac >>
+  gvs[AllCaseEqs()]
+  >~ [`LENGTH (FILTER _ (TAKE _ _)) = SUC (LENGTH (FILTER _ vs))`]
+  >- (qexists_tac `LENGTH vs` >>
+      simp[EL_APPEND_EQN, TAKE_APPEND, TAKE_LENGTH_TOO_LONG, FILTER_APPEND_DISTRIB, ADD1]) >>
+  first_x_assum drule >> strip_tac >>
+  qexists_tac `i` >>
+  simp[EL_APPEND_EQN, TAKE_APPEND1] >>
+  metis_tac[]
+QED
+
+Triviality filter_prefix_equal:
+  n <= j /\ j < k /\ k <= LENGTH xs /\
+  LENGTH (FILTER P (TAKE n xs)) = LENGTH (FILTER P (TAKE k xs)) ==>
+  ~P (EL j xs)
+Proof
+  strip_tac >>
+  `n <= k` by decide_tac >>
+  `LENGTH (FILTER P (DROP n (TAKE k xs))) = 0` by
+    (mp_tac (Q.SPECL [`n`, `TAKE k xs`] TAKE_DROP) >>
+     disch_then (mp_tac o AP_TERM ``\ys. LENGTH (FILTER P ys)``) >>
+     simp[Excl "TAKE_DROP", FILTER_APPEND_DISTRIB, TAKE_TAKE_T]) >>
+  `FILTER P (DROP n (TAKE k xs)) = []` by metis_tac[LENGTH_NIL] >>
+  `j - n < LENGTH (DROP n (TAKE k xs)) /\ j - n + n = j` by
+    (simp[LENGTH_TAKE] >> decide_tac) >>
+  `MEM (EL j xs) (DROP n (TAKE k xs))` by
+    (simp[MEM_EL] >> qexists_tac `j - n` >>
+     simp[EL_DROP, EL_TAKE, LENGTH_TAKE]) >>
+  fs[FILTER_EQ_NIL, EVERY_MEM]
+QED
+
+Theorem dyn_root_event_value:
+  wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn /\ first_block_no_phi fn /\
+  fn_entry_state fn s /\
+  le_dyn_arith_ok fn (frame_visits [] (trace_function fuel X fn s)) /\
+  vs = frame_visits [] (trace_function fuel X fn s) /\
+  k < LENGTH vs /\ EL k vs = (e,fn,inst,t) /\
+  bp_ptr_from_op (bp_analyze (cfg_analyze fn) fn) (Var v) =
+    SOME (Ptr (Allocation aid) off) /\
+  ~bp_may_include_untracked_root (dfg_build_function fn)
+     (bp_analyze (cfg_analyze fn) fn) [] v /\
+  allocation_is_dynamic (dfg_build_function fn) (Allocation aid) /\
+  lookup_var v t = SOME w ==>
+  ?i n ea ia sa b z.
+    i < k /\ EL i vs = (ea,fn,ia,sa) /\ ia.inst_id = aid /\
+    dyn_alloc_site ia sa = SOME (b,z) /\
+    FLOOKUP (roots_at vs k).re_vars v = SOME (aid,n) /\
+    LENGTH (FILTER (\(e',f',i',s'). i'.inst_id = aid /\ IS_SOME (dyn_alloc_site i' s'))
+                   (TAKE (SUC i) vs)) = n /\
+    (inst.inst_opcode <> PHI /\ MEM (Var v) inst.inst_operands ==>
+     !j ej ij sj. i < j /\ j < k /\ EL j vs = (ej,fn,ij,sj) /\
+       ij.inst_id = aid ==> dyn_alloc_site ij sj = NONE) /\
+    !d. off = SOME d ==> w = n2w (b + d)
+Proof
+  strip_tac >>
+  `le_dyn_rooted fn vs` by metis_tac[le_dyn_rooted_trace] >>
+  `le_dyn_value fn vs k /\ le_dyn_fresh fn vs k` by fs[le_dyn_rooted_def] >>
+  qpat_x_assum `le_dyn_value fn vs k` mp_tac >>
+  simp[le_dyn_value_def] >>
+  disch_then drule_all >> strip_tac >>
+  `FLOOKUP (FOLDL visit_step empty_roots (TAKE k vs)).re_sites (aid,n) =
+      SOME (b,z)` by fs[roots_at_def, visit_roots_fields] >>
+  drule dyn_root_fold_site >> strip_tac >>
+  `i < k` by metis_tac[LENGTH_TAKE, LESS_IMP_LESS_OR_EQ] >>
+  `EL i vs = (ea,fa,ia,sa)` by metis_tac[EL_TAKE] >>
+  `MEM (ea,fa,ia,sa) vs` by metis_tac[EL_MEM, LESS_TRANS] >>
+  `fa = fn` by metis_tac[le_frame_visits_insts] >>
+  `SUC i <= k` by simp[] >>
+  fs[TAKE_TAKE_T] >>
+  sg `inst.inst_opcode <> PHI /\ MEM (Var v) inst.inst_operands ==>
+      !j ej ij sj. i < j /\ j < k /\ EL j vs = (ej,fn,ij,sj) /\
+      ij.inst_id = aid ==> dyn_alloc_site ij sj = NONE`
+  >- (strip_tac >>
+      `?bb. lookup_block t.vs_current_bb fn.fn_blocks = SOME bb /\
+            t.vs_inst_idx < LENGTH bb.bb_instructions /\
+            EL t.vs_inst_idx bb.bb_instructions = inst` by
+        (drule_all le_frame_visits_execution >> strip_tac >>
+         first_x_assum drule >> strip_tac >> gvs[] >> metis_tac[]) >>
+      `MEM bb fn.fn_blocks` by metis_tac[lookup_block_MEM] >>
+      `MEM inst bb.bb_instructions` by metis_tac[EL_MEM] >>
+      `def_available_at fn bb (SOME inst) v` by
+        (fs[wf_ssa_def, def_dominates_uses_def] >> metis_tac[]) >>
+      `FLOOKUP (roots_at vs k).re_counts aid = SOME n` by
+        (qpat_x_assum `le_dyn_fresh fn vs k` mp_tac >>
+         simp[le_dyn_fresh_def] >> disch_then drule_all >> simp[]) >>
+      `LENGTH (FILTER (\(e',f',i',s'). i'.inst_id = aid /\
+                IS_SOME (dyn_alloc_site i' s')) (TAKE k vs)) = n` by
+        (mp_tac (Q.SPECL [`TAKE k vs`, `aid`] dyn_root_fold_count) >>
+         fs[roots_at_def, visit_roots_fields]) >>
+      rpt strip_tac >>
+      qabbrev_tac `(P : list_visit -> bool) = \(e',f',i',s'). i'.inst_id = aid /\
+                             IS_SOME (dyn_alloc_site i' s')` >>
+      `~P (EL j vs)` by
+        (irule filter_prefix_equal >>
+         qexistsl_tac [`k`, `SUC i`] >> gvs[LESS_IMP_LESS_OR_EQ]) >>
+      gvs[Abbr`P`]) >>
+  qexistsl_tac [`i`, `ea`, `ia`, `sa`, `b`, `z`] >>
+  gvs[] >> first_assum ACCEPT_TAC
+QED
+
+Theorem dyn_root_event_no_visit:
+  wf_function fn /\ fn_entry_state fn s /\
+  vs = frame_visits [] (trace_function fuel X fn s) /\
+  k < LENGTH vs /\ EL i vs = (ea,fn,ia,sa) /\
+  ia.inst_id = aid /\ IS_SOME (dyn_alloc_site ia sa) /\
+  (!j ej ij sj. i < j /\ j < k /\ EL j vs = (ej,fn,ij,sj) /\
+     ij.inst_id = aid ==> dyn_alloc_site ij sj = NONE) ==>
+  !j ej ij sj. i < j /\ j < k /\ EL j vs = (ej,fn,ij,sj) ==>
+    ij.inst_id <> aid
+Proof
+  rpt strip_tac >>
+  `i < LENGTH vs /\ j < LENGTH vs /\ SUC j < LENGTH vs` by decide_tac >>
+  `MEM (ea,fn,ia,sa) vs /\ MEM (ej,fn,ij,sj) vs` by metis_tac[EL_MEM] >>
+  `MEM ia (fn_insts fn) /\ MEM ij (fn_insts fn)` by
+    metis_tac[le_frame_visits_insts] >>
+  `ij = ia` by metis_tac[wf_function_def, fn_inst_ids_distinct_inj] >>
+  `dyn_alloc_site ij sj = NONE` by metis_tac[] >>
+  `MEM ij.inst_opcode [DALLOCA; BUMP]` by
+    (Cases_on `ia.inst_opcode = DALLOCA` >>
+     Cases_on `ia.inst_opcode = BUMP` >>
+     gvs[dyn_alloc_site_def]) >>
+  `?fuel' u. step_inst fuel' X ij sj = OK u` by
+    (drule_all le_frame_visits_execution >> strip_tac >>
+     qpat_x_assum `!j. j < LENGTH vs ==> _` (qspec_then `j` mp_tac) >>
+     simp[] >> metis_tac[]) >>
+  fs[] >>
+  qpat_x_assum `step_inst _ _ _ _ = OK _` mp_tac >>
+  simp[step_inst_non_invoke, Once step_inst_base_def, AllCaseEqs()] >>
+  rpt strip_tac >> gvs[dyn_alloc_site_def]
 QED

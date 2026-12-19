@@ -60,6 +60,7 @@ Ancestors
   (* memory passes *)
   loadElim o2DynRootsDefs loadElimRootDominance loadElimFrameVisits loadElimTableRootFresh
   loadElimDynArith loadElimTraceOccurrences loadElimDynRooted
+  o2HistoryTraceBridge loadElimStaticRooted
   deadStoreElim
   memoryCopyElision
   mmSsaCarries
