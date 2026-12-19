@@ -19,6 +19,7 @@ Ancestors
   ctorCallFreeABIEncode ctorCallFreeStmtStorage exprSimSend exprCallBounds exprCallbackContracts
   exprCallbackSupport ctorCallFreeOps loweringInvokeStagingScratch
   loweringWriteRootScratch loweringOutputFreshnessScratch structFieldsProps valueEncodingProps
+  runtimeConstantSubstitutionProps ctorCallFreeRules constSubstCorrect whitelistCheckerConsts
 
 Triviality emitted_insts_same_blocks:
   same_blocks first last ==> added_insts first last = emitted_insts first last
@@ -2486,6 +2487,64 @@ Proof
   qexistsl_tac [`defaults`, `stmts`] >> simp[constSubstTheory.subst_consts_fn_def]
 QED
 
+Triviality runtime_constant_expr_avoids_call:
+  (!p e. p = expr_call_root /\ runtime_constant_expr mods e ==>
+     ~supported_expr_exists p e) /\
+  (!p t. p = expr_call_root /\ F ==> ~supported_target_exists p t) /\
+  (!p es. p = expr_call_root /\ EVERY (runtime_constant_expr mods) es ==>
+     ~supported_exprs_exists p es) /\
+  (!p opt. p = expr_call_root /\ F ==> ~supported_opt_exists p opt) /\
+  (!p fs. p = expr_call_root /\ EVERY (runtime_constant_expr mods) (MAP SND fs) ==>
+     ~supported_fields_exists p fs)
+Proof
+  ho_match_mp_tac supported_expr_exists_ind >>
+  rw[runtime_constant_expr_def, supported_expr_exists_def, expr_call_root_def] >>
+  fs[EVERY_MEM] >> metis_tac[constant_expr_runtime_constant]
+QED
+
+Triviality checked_source_function_body:
+  check_contract deploy layouts addr [(NONE,tops)] = SOME art /\
+  MEM (FunctionDecl vis mut nr raw name formals defaults ret stmts) tops /\
+  (vis <> Deploy \/ deploy) ==>
+  check_function_body layouts addr [(NONE,tops)] art NONE vis mut nr formals defaults ret stmts
+Proof
+  disch_then (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC) >> Cases_on `deploy` >> fs[]
+  >- (match_mp_tac (Q.INST [`fn` |-> `name`, `raw` |-> `raw`, `ts` |-> `tops`]
+        check_contract_deploy_function_body_MEM) >> simp[]) >>
+  match_mp_tac (Q.INST [`fn` |-> `name`, `raw` |-> `raw`, `ts` |-> `tops`,
+                       `src` |-> `NONE:num option`]
+    check_contract_runtime_function_body_MEM) >> simp[] >>
+  mp_tac (Q.INST [`in_deploy` |-> `F`, `art` |-> `art`,
+                  `mods` |-> `[(NONE,tops)]`, `ts` |-> `tops`]
+    check_contract_main_module_allocated) >> simp[]
+QED
+
+Triviality checked_internal_defaults_avoid_call:
+  check_contract deploy layouts addr [(NONE,tops)] = SOME art ==>
+  EVERY (\row. ~supported_exprs_exists expr_call_root (SND row)) (build_func_defaults tops)
+Proof
+  strip_tac >>
+  `!mut nr rr name fargs ds ret ss.
+     MEM (FunctionDecl Internal mut nr rr name fargs ds ret ss) tops ==>
+     EVERY (runtime_constant_expr [(NONE,tops)]) ds` by
+    (rpt gen_tac >> strip_tac >>
+     drule_all (SIMP_RULE (srw_ss()) [] (Q.INST [`vis` |-> `Internal`]
+       checked_source_function_body)) >> simp[check_function_body_def]) >>
+  `!id r. ALOOKUP (module_consts_env tops []) id = SOME r ==>
+     constant_expr [(NONE,tops)] r` by
+    (rpt strip_tac >> irule checked_module_consts_env_replacement_constant >> simp[] >>
+     metis_tac[]) >>
+  simp[build_func_defaults_def, EVERY_MAP, EVERY_MEM, pairTheory.FORALL_PROD] >>
+  rpt gen_tac >> strip_tac >> gvs[MEM_MAP] >> PairCases_on `y` >> gvs[] >>
+  drule (iffLR (SPEC_ALL loweringShapePropsTheory.MEM_classify_internal)) >> strip_tac >>
+  gvs[constSubstTheory.subst_consts_fn_def] >>
+  match_mp_tac (Q.INST [`mods` |-> `[(NONE,tops)]`]
+    (Q.SPEC `expr_call_root` (cj 3 runtime_constant_expr_avoids_call))) >>
+  simp[subst_consts_exprs_map, EVERY_MAP, EVERY_MEM, MEM_MAP] >>
+  rpt strip_tac >> gvs[] >> irule subst_const_runtime_constant >> simp[] >>
+  res_tac >> fs[EVERY_MEM] >> first_assum ACCEPT_TAC
+QED
+
 Triviality checked_call_source_decl:
   check_contract deploy layouts addr [(NONE,tops)] = SOME art /\
   env.fn_sigs = art.cta_fn_sigs /\
@@ -2518,17 +2577,8 @@ Triviality checked_compiled_function_typing:
   IS_SOME (type_stmts env ret (subst_consts_stmts (module_consts_env tops []) stmts)) /\
   well_typed_exprs (defaults_env env) (subst_consts_exprs (module_consts_env tops []) defaults)
 Proof
-  strip_tac >>
-  `check_function_body layouts addr [(NONE,tops)] art NONE vis mut nr formals defaults ret stmts` by
-    (Cases_on `deploy` >> fs[]
-     >- (match_mp_tac (Q.INST [`fn` |-> `name`, `raw` |-> `raw`, `ts` |-> `tops`]
-           check_contract_deploy_function_body_MEM) >> simp[]) >>
-     match_mp_tac (Q.INST [`fn` |-> `name`, `raw` |-> `raw`, `ts` |-> `tops`,
-                          `src` |-> `NONE:num option`]
-       check_contract_runtime_function_body_MEM) >> simp[] >>
-     mp_tac (Q.INST [`in_deploy` |-> `F`, `art` |-> `art`,
-                     `mods` |-> `[(NONE,tops)]`, `ts` |-> `tops`]
-       check_contract_main_module_allocated) >> simp[]) >>
+  disch_then (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC) >>
+  drule_all checked_source_function_body >> strip_tac >>
   fs[check_function_body_def, consts_env_mods_singleton, subst_consts_mods_singleton,
      whitelistCheckerDeclsTheory.function_entry_env_fn_sigs, vyperTypeSystemTheory.defaults_env_def] >>
   gvs[]
