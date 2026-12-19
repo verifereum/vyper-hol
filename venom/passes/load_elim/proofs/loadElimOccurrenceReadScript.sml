@@ -128,6 +128,36 @@ Proof
   metis_tac[le_occ_chain_kept_key_address]
 QED
 
+Theorem le_occ_join_kept_key_address:
+  h = (front ++ g :: mid) ++ PhiOcc join u p :: suffix /\
+  le_occ_prefix C fn s0 h i s /\
+  (!x. key = LK_Op (Var x) ==>
+    EVERY (\q. x NOTIN le_occ_writes q) (mid ++ PhiOcc join u p :: suffix)) /\
+  (!ml aid. key = LK_Loc ml /\ ml.ml_alloca = SOME (Allocation aid) ==>
+    sites h s aid = sites (front ++ [g]) (le_occ_after g) aid /\
+    sites (front ++ g :: mid) u aid = sites (front ++ [g]) (le_occ_after g) aid) /\
+  le_key_address_at (sites (front ++ [g]) (le_occ_after g))
+    space key (le_occ_after g) = SOME a ==>
+  le_key_address_at (sites h s) space key s = SOME a /\
+  le_key_address_at (sites (front ++ g :: mid) u) space key u = SOME a
+Proof
+  strip_tac >>
+  `h = front ++ g :: (mid ++ PhiOcc join u p :: suffix)` by simp[] >>
+  conj_tac
+  >- (irule EQ_TRANS >> irule_at Any le_occ_prefix_kept_key_address >>
+      qexistsl [`sites (front ++ [g]) (le_occ_after g)`, `s0`, `front`,
+        `mid ++ PhiOcc join u p :: suffix`, `i`, `g`, `fn`, `C`] >>
+      simp[] >> metis_tac[]) >>
+  `le_occ_chain (le_occ_after g) mid u` by
+    (drule le_occ_prefix_chain >>
+     simp[le_occ_chain_append, le_occ_chain_def, le_occ_pre_def] >> metis_tac[]) >>
+  `EVERY (le_occ_valid C fn) mid` by
+    (drule le_occ_prefix_valid >> simp[]) >>
+  irule EQ_TRANS >> irule_at Any le_occ_chain_kept_key_address >>
+  qexistsl [`le_occ_after g`, `sites (front ++ [g]) (le_occ_after g)`, `mid`, `fn`, `C`] >>
+  simp[] >> metis_tac[EVERY_APPEND]
+QED
+
 Theorem le_calldata_read_occ:
   le_occ_valid C fn e ==>
   le_read_address AddrSp_Calldata a (le_occ_post e) =
