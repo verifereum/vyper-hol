@@ -135,3 +135,91 @@ Proof
   disj2_tac >> qexists_tac `root_def` >> simp[] >>
   qexists_tac `j` >> simp[] >> decide_tac
 QED
+
+val block_output_positions = ``\old new.
+  old.bb_label = new.bb_label /\
+  MAP (\i. i.inst_outputs) old.bb_instructions =
+    MAP (\i. i.inst_outputs) new.bb_instructions``
+
+Triviality block_output_positions_el:
+  MAP (\i. i.inst_outputs) old.bb_instructions =
+    MAP (\i. i.inst_outputs) new.bb_instructions ==>
+  LENGTH old.bb_instructions = LENGTH new.bb_instructions /\
+  !i. i < LENGTH old.bb_instructions ==>
+      (EL i old.bb_instructions).inst_outputs = (EL i new.bb_instructions).inst_outputs
+Proof
+  simp[LIST_EQ_REWRITE, EL_MAP] >> metis_tac[]
+QED
+
+Triviality same_cfg_def_on_all_paths:
+  fn_inst_ids_distinct f /\ MEM bb f.fn_blocks /\
+  LIST_REL ^block_output_positions f.fn_blocks g.fn_blocks /\
+  ^block_output_positions bb cb /\
+  (!path. is_fn_path f path = is_fn_path g path) /\ fn_entry_label f = fn_entry_label g /\
+  (case index of NONE => T | SOME j => j < LENGTH bb.bb_instructions) /\
+  def_on_all_paths f bb (OPTION_MAP (\j. EL j bb.bb_instructions) index) v ==>
+  def_on_all_paths g cb (OPTION_MAP (\j. EL j cb.bb_instructions) index) v
+Proof
+  BETA_TAC >> strip_tac >> drule block_output_positions_el >> strip_tac >>
+  simp[def_on_all_paths_def] >> rpt strip_tac >>
+  qpat_x_assum `def_on_all_paths f bb _ v`
+    (mp_tac o Q.SPEC `path` o REWRITE_RULE [def_on_all_paths_def]) >>
+  impl_tac >- (RULE_ASSUM_TAC BETA_RULE >> metis_tac[]) >>
+  strip_tac
+  >- (drule_all LIST_REL_MEM_IMP >> BETA_TAC >> strip_tac >>
+      rename1 `MEM mapped g.fn_blocks` >>
+      `?pos. pos < LENGTH def_bb.bb_instructions /\
+             EL pos def_bb.bb_instructions = def_inst` by metis_tac[MEM_EL] >>
+      pop_assum strip_assume_tac >>
+      drule block_output_positions_el >> strip_tac >>
+      disj1_tac >> qexistsl_tac [`k`, `mapped`, `EL pos mapped.bb_instructions`] >>
+      simp[EL_MEM] >> metis_tac[]) >>
+  `MEM v (EL i cb.bb_instructions).inst_outputs` by metis_tac[] >>
+  disj2_tac >> qexists_tac `i` >> simp[] >>
+  Cases_on `index` >> gvs[] >>
+  `j = x` by metis_tac[inst_ids_el_eq] >>
+  qexists_tac `x` >> simp[]
+QED
+
+Theorem icf_definite_assignment_from_positional_edits:
+  fn_inst_ids_distinct f /\ fn_defs_reach_uses f /\
+  LIST_REL ^block_output_positions f.fn_blocks g.fn_blocks /\
+  fn_cfg_edge f = fn_cfg_edge g /\ fn_entry_label f = fn_entry_label g /\
+  (!bb cb j. MEM bb f.fn_blocks /\ MEM cb g.fn_blocks /\
+    ^block_output_positions bb cb /\ j < LENGTH bb.bb_instructions ==>
+    if (EL j cb.bb_instructions).inst_opcode = PHI then
+      EL j cb.bb_instructions = EL j bb.bb_instructions
+    else
+      !v. MEM (Var v) (EL j cb.bb_instructions).inst_operands ==>
+          def_on_all_paths f bb (SOME (EL j bb.bb_instructions)) v) ==>
+  fn_defs_reach_uses g
+Proof
+  BETA_TAC >> strip_tac >>
+  `!path. is_fn_path f path = is_fn_path g path` by
+    (Induct >> simp[is_fn_path_def] >> Cases_on `path` >> fs[is_fn_path_def]) >>
+  simp[fn_defs_reach_uses_def] >> rpt gen_tac >> strip_tac >>
+  drule_all LIST_REL_MEM_IMP_R >> BETA_TAC >> strip_tac >>
+  rename1 `MEM old f.fn_blocks` >>
+  drule block_output_positions_el >> strip_tac >>
+  `?j. j < LENGTH old.bb_instructions /\ EL j bb.bb_instructions = inst` by
+    (fs[MEM_EL] >> metis_tac[]) >>
+  pop_assum strip_assume_tac >>
+  `MEM (EL j old.bb_instructions) old.bb_instructions` by simp[EL_MEM] >>
+  Cases_on `inst.inst_opcode = PHI` >> simp[]
+  >- (rpt strip_tac >>
+      `EL j old.bb_instructions = inst` by metis_tac[] >>
+      `?old_pred. MEM old_pred f.fn_blocks /\ ^block_output_positions old_pred pred_bb` by
+        (mp_tac (Q.ISPECL [`f.fn_blocks`, `g.fn_blocks`, `^block_output_positions`, `pred_bb : basic_block`]
+          LIST_REL_MEM_IMP_R) >> asm_simp_tac bool_ss []) >>
+      pop_assum strip_assume_tac >>
+      `def_on_all_paths f old_pred NONE v` by
+        (RULE_ASSUM_TAC BETA_RULE >> fs[fn_defs_reach_uses_def] >> metis_tac[]) >>
+      mp_tac (Q.INST [`index` |-> `NONE`, `bb` |-> `old_pred`, `cb` |-> `pred_bb`]
+        same_cfg_def_on_all_paths) >>
+      simp[] >> metis_tac[]) >>
+  rpt strip_tac >>
+  `def_on_all_paths f old (SOME (EL j old.bb_instructions)) v` by metis_tac[] >>
+  mp_tac (Q.INST [`index` |-> `SOME j`, `bb` |-> `old`, `cb` |-> `bb`]
+    same_cfg_def_on_all_paths) >>
+  simp[] >> metis_tac[]
+QED
