@@ -33,7 +33,7 @@ Definition inst_seq_ptr_def:
      case step_inst_base i s of
        OK u =>
          inst_seq_ptr retaint D lo ctx fn PG (step_prov PG G i u)
-           (step_taint i s u tn) is
+           (mode_step_taint retaint i s u tn) is
            (u with vs_inst_idx := SUC s.vs_inst_idx) G' tn'
      | _ => G' = G /\ tn' = tn)
 End
