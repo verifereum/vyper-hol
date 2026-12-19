@@ -202,7 +202,7 @@ Theorem body_assign_tuple_offset_add_path[local]:
       (update_var out (w+n2w off) s) /\
     tf = step_taint (mk_inst sa.cs_next_id ADD [Var root;Lit (n2w off)] [out]) s
       (update_var out (w+n2w off) s) tn /\
-    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
+    (!D. gas_origin_ptr_path retaint (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK t,Gf,tf)) /\
     lookup_var out t = SOME (w+n2w off) /\ ptr_covers Gf tf out t n /\
     ~t.vs_halted /\ t.vs_current_bb = sb.cs_current_bb /\
@@ -232,11 +232,11 @@ Proof
        (update_var out (w+n2w off) s) /\
      tf = step_taint (mk_inst sa.cs_next_id ADD [Var root;Lit (n2w off)] [out]) s
        (update_var out (w+n2w off) s) tn /\
-     gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,Gf,tf) /\
+     gas_origin_ptr_path retaint (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,Gf,tf) /\
      ~t.vs_halted /\ t.vs_current_bb = sb.cs_current_bb /\
      t.vs_inst_idx = LENGTH sb.cs_current_insts` by
     (gen_tac >>
-     drule_all ((Q.INST [`retaint` |-> `F`] typed_copy_origin_ptr_binop_path) |> Q.INST
+     drule_all ((Q.INST [`retaint` |-> `retaint`] typed_copy_origin_ptr_binop_path) |> Q.INST
        [`opc` |-> `ADD`, `w` |-> `x+y`] |> SRULE []) >>
      simp[eval_operand_def,op_taint_def] >>
      disch_then (qspecl_then [`0`,`0`,`explicit`,`PG`,`G`,`D`] mp_tac) >>
@@ -361,7 +361,7 @@ Theorem body_assign_tuple_mload_path[local]:
       (update_var out (mload (w2n w) s) s) /\
     tf = step_taint (mk_inst sa.cs_next_id MLOAD [Var root] [out]) s
       (update_var out (mload (w2n w) s) s) tn /\
-    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
+    (!D. gas_origin_ptr_path retaint (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK t,Gf,tf)) /\
     lookup_var out t = SOME (mload (w2n w) s) /\
     op_taint tf (Var out) = {} /\ op_prov Gf (Var out) = NONE /\
@@ -391,7 +391,7 @@ Proof
       contextCodegenRelTheory.source_memory_read_ranges_def,
       codegenRelTheory.source_memory_write_ranges_def,
       memSafeRunTheory.inst_dload_in_section_def,venomInstTheory.mk_inst_def,eval_operand_def] >>
-  `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+  `!D. gas_origin_ptr_path retaint (D,lo,explicit,ctx,func,PG) (s,G,tn) []
     (OK (update_var out (mload (w2n w) s) s with vs_inst_idx := SUC s.vs_inst_idx),
      step_prov PG G (mk_inst sa.cs_next_id MLOAD [Var root] [out])
        (update_var out (mload (w2n w) s) s),
@@ -405,8 +405,8 @@ Proof
      `MLOAD <> INVOKE /\ MLOAD <> GAS /\ MLOAD <> DALLOCA /\
         ~is_terminator MLOAD` by
        simp[venomInstTheory.is_terminator_def] >>
-     drule_all (Q.INST [`retaint` |-> `F`] typed_copy_origin_ptr_emit_op_path) >>
-     disch_then (qspecl_then [`0`,`0`,`explicit`,`PG`] mp_tac) >>
+     drule_all (Q.INST [`retaint` |-> `retaint`] typed_copy_origin_ptr_emit_op_path) >>
+     disch_then (qspecl_then [`retaint`,`0`,`0`,`explicit`,`PG`] mp_tac) >>
      gvs[] >> metis_tac[update_var_def]) >>
   gnvs[] >>
   conj_tac >- metis_tac[typed_copy_emit_op_fresh] >>
@@ -440,7 +440,7 @@ Theorem body_assign_tuple_load_all_core[local]:
     s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
     LENGTH elems = LENGTH tys /\ sa.cs_next_var <= sb.cs_next_var /\
     ?t Gf tf.
-      (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
+      (!D. gas_origin_ptr_path retaint (D,lo,explicit,ctx,func,PG)
         (s,G,tn) [] (OK t,Gf,tf)) /\
       run_inst_seq (emitted_insts sa sb) s = OK (t with vs_inst_idx := s.vs_inst_idx) /\
       ~t.vs_halted /\ t.vs_current_bb = sb.cs_current_bb /\
@@ -485,7 +485,7 @@ Proof
   `off + type_memory_bytes cenv h <= capacity` by decide_tac >>
   `w2n w + capacity < dimword (:256)` by decide_tac >>
   drule_all body_assign_tuple_offset_add_path >>
-  disch_then (qspecl_then [`explicit`,`PG`] strip_assume_tac) >>
+  disch_then (qspecl_then [`retaint`,`explicit`,`PG`] strip_assume_tac) >>
   `run_inst_seq (emitted_insts sa sm) s =
      OK (t with vs_inst_idx := s.vs_inst_idx)` by
     (drule emitted_insts_emit_op >> strip_tac >>
@@ -497,7 +497,7 @@ Proof
      simp[venom_state_component_equality,update_var_def]) >>
   `?x u GH th.
      v = Var x /\ not_fresh_at sh x /\
-     (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
+     (!D. gas_origin_ptr_path retaint (D,lo,explicit,ctx,func,PG)
        (s,G,tn) [] (OK u,GH,th)) /\
      run_inst_seq (emitted_insts sa sh) s =
        OK (u with vs_inst_idx := s.vs_inst_idx) /\
@@ -532,7 +532,7 @@ Proof
            (simp[allocas_from_def,allocas_below_fmp_def,update_var_def] >>
             fs[allocas_from_def,allocas_below_fmp_def] >> metis_tac[]) >>
          drule_all body_assign_tuple_mload_path >>
-         disch_then (qspecl_then [`explicit`,`PG`] strip_assume_tac) >>
+         disch_then (qspecl_then [`retaint`,`explicit`,`PG`] strip_assume_tac) >>
          `run_inst_seq (emitted_insts sm sh) (t with vs_inst_idx := s.vs_inst_idx) =
             OK (t' with vs_inst_idx := s.vs_inst_idx)` by
            (qpat_assum `emit_op MLOAD _ _ = _`
@@ -548,7 +548,7 @@ Proof
          qexistsl_tac [`out'`,`t'`,`Gf'`,`tf'`] >>
          simp[] >>
          conj_tac >- (gen_tac >>
-           qpat_assum `!D. gas_origin_ptr_path F _ (s,G,tn) _ (OK t,Gf,tf)`
+           qpat_assum `!D. gas_origin_ptr_path retaint _ (s,G,tn) _ (OK t,Gf,tf)`
              (qspec_then `D` (mp_then Any (irule o SRULE [])
                fragGasOriginPtrTheory.gas_origin_ptr_path_append)) >> simp[]) >>
          conj_tac >- (irule emitHelperPropsTheory.run_inst_seq_compose_ok >>
@@ -604,7 +604,7 @@ Proof
   conj_tac >- decide_tac >>
   qexistsl_tac [`z`,`Gf'`,`tf'`] >> simp[] >>
   conj_tac >- (gen_tac >>
-    qpat_assum `!D. gas_origin_ptr_path F _ (s,G,tn) _ (OK u,GH,th)`
+    qpat_assum `!D. gas_origin_ptr_path retaint _ (s,G,tn) _ (OK u,GH,th)`
       (qspec_then `D` (mp_then Any (irule o SRULE [])
         fragGasOriginPtrTheory.gas_origin_ptr_path_append)) >> simp[]) >>
   conj_tac >- (irule emitHelperPropsTheory.run_inst_seq_compose_ok >>
@@ -643,7 +643,7 @@ Theorem body_assign_tuple_load_all_path:
   s.vs_current_bb = sa.cs_current_bb /\ s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
   LENGTH elems = LENGTH tys /\ local_ptrs_reserved cenv sb /\
   ?t Gf tf.
-    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
+    (!D. gas_origin_ptr_path retaint (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK t,Gf,tf)) /\
     run_inst_seq (emitted_insts sa sb) s = OK (t with vs_inst_idx := s.vs_inst_idx) /\
     ~t.vs_halted /\ t.vs_current_bb = sb.cs_current_bb /\
@@ -692,7 +692,7 @@ Proof
     (rpt strip_tac >> metis_tac[tuple_word_member_clean]) >>
   `off + SUM (MAP (type_memory_bytes cenv) tys) <= capacity` by simp[] >>
   drule_all body_assign_tuple_load_all_core >>
-  disch_then (qspecl_then [`explicit`,`PG`] strip_assume_tac) >>
+  disch_then (qspecl_then [`retaint`,`explicit`,`PG`] strip_assume_tac) >>
   drule compile_tuple_load_all_values >>
   disch_then (qspecl_then [`s`,`w`] mp_tac) >>
   (impl_tac >- simp[eval_operand_def]) >> strip_tac >>
@@ -2256,7 +2256,7 @@ Theorem body_assign_tuple_targets_word_full:
            IS_SOME (FLOOKUP env.bare_global_assignable key) ==>
            IS_SOME (FLOOKUP cenv.ce_module_vars key)) /\
     call_evaluation_safe cx (int_calls_stmt (Assign (TupleTarget gs) e)) /\
-    frame_ret_ok_full_mods mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+    frame_ret_ok_full_mods F mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx RetQ cenv ret_ty /\
     well_typed_atarget env (TupleTarget gs) (lowered_value_type cenv e) /\
     lowered_value_type cenv e = expr_type e /\
@@ -2297,7 +2297,7 @@ Proof
   drule_then assume_tac bodyInvCodePropsTheory.contract_inv_cenv_modules >>
   `expr_body_pre_mods mods cenv cx env e es` by
     (drule_all bodyAssignCallSupportTheory.assign_rhs_pre_at_support >> simp[]) >>
-  `expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  `expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
       cenv cx (TupleT tys) e es` by
     (rewrite_tac[GSYM bodyFullPostsModsTheory.expr_sim_full_mods_widened] >>
      irule (cj 1 bodyFullExprModsProjectionTheory.body_expr_full_ok_mods_simulations) >>
@@ -2344,7 +2344,7 @@ Proof
   `!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x` by
     fs[loweringPostsTheory.ret_pc_ok_def] >>
   drule_then assume_tac bodyCreateOperandReplayTheory.expr_body_pre_mods_gas_admissible >>
-  qpat_x_assum `expr_sim_full _ _ _ _ _ _`
+  qpat_x_assum `expr_sim_full F _ _ _ _ _ _`
     (drule_all_then assume_tac o REWRITE_RULE [expr_sim_full_def]) >>
   drule_all_then assume_tac gas_outcome_full_mods_return_buf_allocas >>
   pop_assum (fn th => pop_assum kall_tac >> assume_tac (BETA_RULE th)) >>
@@ -2653,7 +2653,8 @@ Proof
       (Q.INST [`capacity` |-> `type_memory_size_list tvs`, `tvs` |-> `tvs`,
         `vs` |-> `vs`, `G` |-> `Gu`, `tn` |-> `nu`, `s` |-> `u`,
         `w` |-> `w`, `es` |-> `mid`, `explicit` |-> `gas_explicit_sites ctx shadow_ctx`,
-        `PG` |-> `PG`] (INST_TYPE [alpha |-> ``:256``] body_assign_tuple_load_all_path))) >>
+        `PG` |-> `PG`, `retaint` |-> `F`]
+        (INST_TYPE [alpha |-> ``:256``] body_assign_tuple_load_all_path))) >>
   disch_then (qspecl_then [`w`,`vs`,`u`,`tvs`,`shadow_ctx`,`nu`,`mid`,`lo`,
     `func`,`cx`,`ctx`,`PG`,`Gu`] mp_tac) >>
   (impl_tac >- (simp[] >> rpt conj_tac >> first_assum ACCEPT_TAC)) >>
@@ -3096,7 +3097,7 @@ Theorem body_assign_tuple_locals_full:
            IS_SOME (FLOOKUP env.bare_global_assignable key) ==>
            IS_SOME (FLOOKUP cenv.ce_module_vars key)) /\
     call_evaluation_safe cx (int_calls_stmt (Assign (TupleTarget (MAP (BaseTarget o NameTarget) ids)) e)) /\
-    frame_ret_ok_full_mods mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+    frame_ret_ok_full_mods F mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx RetQ cenv ret_ty /\
     ids <> [] /\
     EVERY (\id. ?ty. FLOOKUP env.var_types id = SOME ty /\
@@ -10088,7 +10089,8 @@ Proof
   HEADGOAL (
     qpat_assum `stage_buf.buf_operand = Var root` SUBST_ALL_TAC >>
     drule_at (Pat `compile_tuple_load_all _ _ _ _ _ = _`)
-      (INST_TYPE [alpha |-> ``:256``] body_assign_tuple_load_all_path)) >>>
+      (Q.INST [`retaint` |-> `F`]
+        (INST_TYPE [alpha |-> ``:256``] body_assign_tuple_load_all_path))) >>>
   HEADGOAL (disch_then (drule_at (Pat `ptr_covers _ _ _ _ _`))) >>>
   HEADGOAL (disch_then (drule_at (Pat `lookup_var _ _ = _`))) >>>
   HEADGOAL (disch_then (drule_at (Pat `values_have_types _ _`))) >>>
@@ -10475,7 +10477,8 @@ Proof
     qpat_assum `root_b <= w2n w` mp_tac >> decide_tac) >>>
   HEADGOAL (
     drule_at (Pat `compile_tuple_load_all _ _ _ _ _ = _`)
-      (INST_TYPE [alpha |-> ``:256``] body_assign_tuple_load_all_path) >>
+      (Q.INST [`retaint` |-> `F`]
+        (INST_TYPE [alpha |-> ``:256``] body_assign_tuple_load_all_path)) >>
     disch_then (drule_at (Pat `ptr_covers G' tn' x v _`)) >>
     disch_then (drule_at (Pat `lookup_var x v = SOME w`)) >>
     disch_then (drule_at (Pat `values_have_types _ _`)) >>
@@ -11618,7 +11621,7 @@ Theorem tuple_assign_exact_with_borrowed_frame[local]:
            IS_SOME (FLOOKUP env.bare_global_assignable key) ==>
            IS_SOME (FLOOKUP cenv.ce_module_vars key)) /\
     call_evaluation_safe cx (int_calls_stmt (Assign (TupleTarget gs) e)) /\
-    frame_ret_ok_full_mods mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+    frame_ret_ok_full_mods F mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx RetQ cenv ret_ty /\
     well_typed_atarget env (TupleTarget gs) (lowered_value_type cenv e) /\
     lowered_value_type cenv e = expr_type e /\
@@ -11638,7 +11641,7 @@ Proof
   drule_then assume_tac bodyInvCodePropsTheory.contract_inv_cenv_modules >>
   `expr_body_pre_mods mods cenv cx env e es` by
     (drule_all bodyAssignCallSupportTheory.assign_rhs_pre_at_support >> simp[]) >>
-  `expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  `expr_vv_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
        cenv cx (TupleT tys) e es` by
     (`cenv_module_pins_mods mods cenv` by fs[bodyInvSplitTheory.contract_inv_def] >>
      drule_all_then (fn th => PURE_REWRITE_TAC [GSYM th])
@@ -11658,7 +11661,7 @@ Proof
   `!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x` by
     fs[ret_pc_ok_def] >>
   drule_then assume_tac bodyCreateOperandReplayTheory.expr_body_pre_mods_gas_admissible >>
-  drule_at (Pat `expr_vv_sim_full _ _ _ _ _ _`)
+  drule_at (Pat `expr_vv_sim_full F _ _ _ _ _ _`)
     bodyFullOfVVTheory.expr_sim_full_of_vv_with_unwrap_owner >>
   disch_then (qspec_then `rty`
     (qspecl_then [`st0`,`sa`,`su`,`shadow_sa`,`shadow_su`,`op`,`s0`,`G0`,`tn0`] mp_tac)) >>
@@ -12092,7 +12095,7 @@ Theorem body_assign_tuple_other_full:
            IS_SOME (FLOOKUP env.bare_global_assignable key) ==>
            IS_SOME (FLOOKUP cenv.ce_module_vars key)) /\
     call_evaluation_safe cx (int_calls_stmt (Assign (TupleTarget gs) e)) /\
-    frame_ret_ok_full_mods mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+    frame_ret_ok_full_mods F mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx RetQ cenv ret_ty /\
     ~EXISTS (\g. ?t. g = BaseTarget t /\ immutable_root cx t /\
                      ~(?nsid. t = TopLevelNameTarget nsid)) gs /\
@@ -12539,7 +12542,7 @@ Proof
   mp_tac (Q.INST [`root` |-> `us`, `off` |-> `0`, `sa` |-> `sl`,
     `sb` |-> `ss`, `s` |-> `u`, `w` |-> `uw`, `G` |-> `Gu`, `tn` |-> `tu`,
     `es` |-> `ee`, `explicit` |-> `gas_explicit_sites ctx shadow_ctx`,
-    `capacity` |-> `type_memory_size_list tvs`]
+    `capacity` |-> `type_memory_size_list tvs`, `retaint` |-> `F`]
     (INST_TYPE [``:'a`` |-> ``:256``] body_assign_tuple_load_all_path)) >>
   impl_tac >- simp[] >>
   disch_then (CONJUNCTS_THEN2 assume_tac (CONJUNCTS_THEN2 assume_tac
@@ -13696,7 +13699,7 @@ Theorem tuple_assign_widened_with_immutable_paths[local]:
            IS_SOME (FLOOKUP env.bare_global_assignable key) ==>
            IS_SOME (FLOOKUP cenv.ce_module_vars key)) /\
     call_evaluation_safe cx (int_calls_stmt (Assign (TupleTarget gs) e)) /\
-    frame_ret_ok_full_mods mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+    frame_ret_ok_full_mods F mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx RetQ cenv ret_ty /\
     (lowered_value_type cenv e <> expr_type e \/
      ~well_typed_atarget env (TupleTarget gs) (lowered_value_type cenv e)) ==>
@@ -13711,7 +13714,7 @@ Proof
     metis_tac[bodyInvCodePropsTheory.contract_inv_cenv_modules] >>
   `expr_body_pre_mods mods cenv cx env e es` by
     (drule_all bodyAssignCallSupportTheory.assign_rhs_pre_at_support >> simp[]) >>
-  `expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  `expr_vv_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
        cenv cx (expr_type e) e es` by
     (`cenv_module_pins_mods mods cenv` by fs[bodyInvSplitTheory.contract_inv_def] >>
      drule_all_then (fn th => PURE_REWRITE_TAC [GSYM th])
@@ -13730,7 +13733,7 @@ Proof
     not_fresh_at sa x` by fs[ret_pc_ok_def] >>
   `gas_admissible (bind (eval_expr cx e) (read_result cx)) expr_res_ok es` by
     (drule_then ACCEPT_TAC bodyCreateOperandReplayTheory.expr_body_pre_mods_gas_admissible) >>
-  drule_at (Pat `expr_vv_sim_full _ _ _ _ _ _`)
+  drule_at (Pat `expr_vv_sim_full F _ _ _ _ _ _`)
     bodyFullOfVVTheory.expr_sim_full_of_vv_with_unwrap_owner >>
   disch_then (qspec_then `rty`
     (qspecl_then [`st0`,`sa`,`su`,`shadow_sa`,`shadow_su`,`op`,`s0`,`G0`,`tn0`] mp_tac)) >>
@@ -17981,7 +17984,7 @@ Theorem body_assign_tuple_widened_full:
            IS_SOME (FLOOKUP env.bare_global_assignable key) ==>
            IS_SOME (FLOOKUP cenv.ce_module_vars key)) /\
     call_evaluation_safe cx (int_calls_stmt (Assign (TupleTarget gs) e)) /\
-    frame_ret_ok_full_mods mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+    frame_ret_ok_full_mods F mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx RetQ cenv ret_ty /\
     ~EXISTS (\g. ?t. g = BaseTarget t /\ immutable_root cx t /\
                      ~(?nsid. t = TopLevelNameTarget nsid)) gs /\
@@ -18028,7 +18031,7 @@ Theorem body_assign_tuple_nested_immutable_conditional[local]:
            IS_SOME (FLOOKUP env.bare_global_assignable key) ==>
            IS_SOME (FLOOKUP cenv.ce_module_vars key)) /\
     call_evaluation_safe cx (int_calls_stmt (Assign (TupleTarget gs) e)) /\
-    frame_ret_ok_full_mods mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+    frame_ret_ok_full_mods F mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx RetQ cenv ret_ty /\
     EXISTS (\g. ?t. g = BaseTarget t /\ immutable_root cx t /\
                     ~(?nsid. t = TopLevelNameTarget nsid)) gs ==>
@@ -18088,7 +18091,7 @@ Theorem body_assign_tuple_nested_immutable_full:
            IS_SOME (FLOOKUP env.bare_global_assignable key) ==>
            IS_SOME (FLOOKUP cenv.ce_module_vars key)) /\
     call_evaluation_safe cx (int_calls_stmt (Assign (TupleTarget gs) e)) /\
-    frame_ret_ok_full_mods mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+    frame_ret_ok_full_mods F mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx RetQ cenv ret_ty /\
     EXISTS (\g. ?t. g = BaseTarget t /\ immutable_root cx t /\
                     ~(?nsid. t = TopLevelNameTarget nsid)) gs ==>
