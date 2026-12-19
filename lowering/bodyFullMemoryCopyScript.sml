@@ -128,7 +128,8 @@ Resume body_full_memory_copy_frame_path[path]:
      `mem_safe_step 0 ctx inst s` by simp[mem_safe_step_non_invoke] >>
      drule_all straight_line_origin_ptr_edge_mem_safe >>
      disch_then (qspecl_then [`retaint`, `explicit`, `PG`] mp_tac) >>
-     simp[Abbr `inst`,Abbr `tf`,mk_inst_def,is_terminator_def]) >>
+     simp[Abbr `inst`,Abbr `tf`,mk_inst_def,is_terminator_def,
+          mode_step_taint_non_alloca]) >>
   `~sc.vs_halted` by simp[Abbr `sc`,mcopy_def,write_memory_with_expansion_def] >>
   `LENGTH sb.cs_current_insts = SUC s.vs_inst_idx` by simp[] >>
   drule (cj 2 gas_origin_ptr_path_rules) >> simp[] >> disch_then irule >>
