@@ -539,7 +539,7 @@ Proof
   qpat_assum `!s t G tn G' tn' ctx func bb. _ ==> gas_origin_ptr_path retaint _ _ _ _`
     (qspecl_then [`u with vs_inst_idx := SUC s.vs_inst_idx`,
       `t with vs_inst_idx := SUC s.vs_inst_idx`, `step_prov PG G h u`,
-      `step_taint h s u tn`, `G'`, `tn'`, `ctx`, `func`, `bb`] mp_tac) >>
+      `mode_step_taint retaint h s u tn`, `G'`, `tn'`, `ctx`, `func`, `bb`] mp_tac) >>
   simp[run_inst_seq_inst_idx, exec_result_map_def] >>
   (impl_tac >-
     (pure_once_rewrite_tac[GSYM APPEND_ASSOC] >>
@@ -548,7 +548,7 @@ Proof
   `gas_origin_ptr_edge retaint (D, lo, explicit, ctx, func, PG) (s, G, tn)
     (if h.inst_opcode = GAS then [(func.fn_name, h.inst_id) IN explicit] else [])
     (OK (u with vs_inst_idx := SUC s.vs_inst_idx),
-     step_prov PG G h u, step_taint h s u tn)` by
+     step_prov PG G h u, mode_step_taint retaint h s u tn)` by
     (irule straight_line_origin_ptr_edge_mem_safe >> simp[]) >>
   drule (cj 2 gas_origin_ptr_path_rules) >> disch_then drule >>
   Cases_on `h.inst_opcode = GAS` >> simp[ADD1]
@@ -616,7 +616,7 @@ Proof
     (simp[Once ptr_safe_step_def] >> metis_tac[ptr_inst_ok_fuel]) >>
   `ghost_step F fuel ctx PG G tn h s =
      (step_prov PG G h u, step_taint h s u tn)` by
-    metis_tac[ghost_step_non_invoke] >>
+    simp[Once ghost_step_def] >>
   `lookup_block u.vs_current_bb func.fn_blocks = SOME bb` by simp[] >>
   fs[ptr_safe_run_def] >>
   once_rewrite_tac[ptr_safe_block_def] >>
