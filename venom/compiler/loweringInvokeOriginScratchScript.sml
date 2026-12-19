@@ -2,7 +2,7 @@ Theory loweringInvokeOriginScratch
 Ancestors
   list rich_list compileUnit moduleLowering loweringShapeDefs
   venomInst venomExecSemantics callLayoutDefs functionInlinerContract
-  functionInlinerDefs vyperTypeContract
+  functionInlinerDefs vyperTypeContract loweringInvokeIndexScratch
 
 val lowering_succeeds = ``\deploy mods exps rp runtime_bc unit.
   (if deploy then lower_vyper_deploy_unit_mods mods exps rp runtime_bc
@@ -54,3 +54,11 @@ val _ =
         lower_vyper_unit_invoke_physical_arity]
   then ()
   else raise Fail "Unexpected free variables in module-list INVOKE statements";
+
+Theorem lowering_generators_invoke_targets_internal:
+  ^lowering_generators_invoke_targets_internal
+Proof
+  BETA_TAC >>
+  simp_tac bool_ss [lowering_runtime_generator_invokes_internal,
+    lowering_grouped_generator_invokes_internal, lowering_deploy_generator_invokes_internal]
+QED

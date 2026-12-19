@@ -7163,7 +7163,7 @@ Triviality raw_index_entry_bodies:
        (compile_external_function_body ce args nr key tr view ss rt)) /\
   (!ce args vars nr key tr view ss rt.
      ^raw_contained_unit_invokes func Q
-       (compile_common_function_body ce args vars nr key tr view ss rt)) /\
+       (compile_common_function_body ce args (vars:(string # operand # type # expr) list) nr key tr view ss rt)) /\
   (!ce pay nr key tr view ss rt.
      ^raw_contained_unit_invokes func Q
        (compile_fallback_body ce pay nr key tr view ss rt))
@@ -7390,5 +7390,126 @@ Proof
   PURE_REWRITE_TAC [GSYM added_initial_insts] >>
   mp_tac (GEN_ALL (full_beta (Q.INST [`Q` |-> `^raw_invoke_Q`] raw_index_runtime))) >>
   asm_simp_tac bool_ss [lowering_stmt_invokes_internal] >>
+  disch_then (MATCH_ACCEPT_TAC o cj 2 o SPEC_ALL)
+QED
+
+fun assume_raw_parts th =
+  FIRST_ASSUM (strip_assume_tac o SIMP_RULE bool_ss [FORALL_AND_THM] o MATCH_MP (GEN_ALL (full_beta th)));
+
+val raw_expr_invokes_at = ``!ce ty e st. ci_mono st (SND (compile_expr ce ty e st)) /\
+  EVERY (\i. i.inst_opcode = INVOKE ==> Q i)
+    (added_insts st (SND (compile_expr ce ty e st)))``;
+
+Triviality raw_index_init_kwargs:
+  ^raw_expr_invokes_at ==>
+  !vars off n. ^raw_contained_unit_invokes func Q (compile_init_kwargs ce (vars:(string # operand # type # expr) list) off n (hi:operand))
+Proof
+  BETA_TAC >> strip_tac >>
+  `!ce ty e. ^(inst [alpha |-> ``:operand``] raw_contained_invokes)
+      func Q (lower_value compile_expr ce ty e)` by
+    (BETA_TAC >> rpt gen_tac >>
+     match_mp_tac (SPEC_ALL (contained_guard `T` contained_lower_value_invokes_guarded)) >>
+     simp[]) >>
+  pop_assum (assume_tac o SIMP_RULE bool_ss [FORALL_AND_THM] o full_beta) >>
+  Induct >- simp[compile_init_kwargs_def, added_insts_return_every] >>
+  gen_tac >> PairCases_on `h` >> rpt gen_tac >>
+  PURE_ONCE_REWRITE_TAC [compile_init_kwargs_def] >>
+  simp_tac bool_ss [LET_THM, compile_abi_arg_ptr_guard_def] >>
+  raw_body_invokes_tac (store_and_unwrap_contained @
+    [ci_mono_compile_store_bytestring, fixed_emit_no_invoke,
+     MATCH_MP no_invoke_steps_imply_contained (SPEC_ALL (cj 2 staging_steps_no_invoke)),
+     BETA_RULE (contained_guard `T` register_decoder_no_invoke_guarded)])
+QED
+
+Triviality raw_index_entry_kwargs:
+  ^raw_expr_invokes_at ==>
+  ^raw_contained_unit_invokes func Q (compile_entry_point_kwargs ce (vars:(string # operand # type # expr) list) off n label)
+Proof
+  BETA_TAC >> strip_tac >> assume_raw_parts raw_index_init_kwargs >>
+  simp[compile_entry_point_kwargs_def] >> raw_body_invokes_tac []
+QED
+
+Triviality raw_index_create_kwarg_allocas:
+  !specs. ^(inst [alpha |-> ``:(string # operand # type # expr) list``] raw_contained_invokes)
+    func Q (compile_create_kwarg_allocas ce specs)
+Proof
+  BETA_TAC >> Induct >- simp[compile_create_kwarg_allocas_def, added_insts_return_every] >>
+  gen_tac >> PairCases_on `h` >> simp[compile_create_kwarg_allocas_def] >>
+  raw_body_invokes_tac []
+QED
+
+Triviality raw_index_group_entries:
+  ^raw_expr_invokes_at ==>
+  !entries. ^raw_contained_unit_invokes func Q
+    (compile_group_entries mid entries common (vars:(string # operand # type # expr) list) off)
+Proof
+  BETA_TAC >> strip_tac >> assume_raw_parts raw_index_entry_kwargs >>
+  Induct >- simp[compile_group_entries_def, added_insts_return_every] >>
+  gen_tac >> PairCases_on `h` >> PURE_ONCE_REWRITE_TAC [compile_group_entries_def] >>
+  raw_body_invokes_tac [compile_selector_case_def, full_beta raw_index_entry_checks]
+QED
+
+Triviality raw_index_external_groups:
+  ^raw_stmts_invokes_at /\ ^raw_expr_invokes_at ==>
+  !groups. ^(inst [alpha |-> ``:external_job list``] raw_contained_invokes)
+    func Q (compile_external_groups mid groups)
+Proof
+  BETA_TAC >> strip_tac >>
+  assume_raw_parts raw_index_external_fn_body >>
+  assume_raw_parts raw_index_group_entries >>
+  Induct >- simp[compile_external_groups_def, added_insts_return_every] >>
+  gen_tac >> Cases_on `h`
+  >- (rename1 `compile_external_groups _ (ExternalSingle sel pkg::_)` >>
+      PairCases_on `sel` >> Cases_on `pkg` >>
+      PURE_ONCE_REWRITE_TAC [compile_external_groups_def] >>
+      raw_body_invokes_tac [compile_selector_case_def]) >>
+  PURE_ONCE_REWRITE_TAC [compile_external_groups_def] >>
+  raw_body_invokes_tac [full_beta raw_index_create_kwarg_allocas]
+QED
+
+Triviality raw_index_external_jobs:
+  ^raw_stmts_invokes_at ==>
+  !jobs. ^raw_contained_unit_invokes func Q (compile_external_jobs jobs)
+Proof
+  BETA_TAC >> strip_tac >>
+  assume_raw_parts raw_index_external_bodies >>
+  assume_raw_parts raw_index_entry_bodies >>
+  Induct >- simp[compile_external_jobs_def, added_insts_return_every] >>
+  gen_tac >> Cases_on `h` >> PURE_ONCE_REWRITE_TAC [compile_external_jobs_def] >>
+  raw_body_invokes_tac []
+QED
+
+Triviality raw_index_group_dispatch:
+  ^raw_stmts_invokes_at /\ ^raw_expr_invokes_at ==>
+  ^(inst [alpha |-> ``:external_job list``] raw_contained_invokes)
+    func Q (compile_group_dispatch_linear groups fallback)
+Proof
+  BETA_TAC >> disch_tac >>
+  assume_raw_parts raw_index_external_groups >>
+  simp[compile_group_dispatch_linear_def] >>
+  raw_body_invokes_tac [full_beta raw_index_linear_prefix]
+QED
+
+Triviality raw_index_grouped:
+  ^raw_stmts_invokes_at /\ ^raw_expr_invokes_at ==>
+  ^raw_contained_unit_invokes func Q (compile_generate_grouped_runtime groups internals fb)
+Proof
+  BETA_TAC >> disch_then (fn th => assume_tac th >> strip_assume_tac th) >>
+  assume_raw_parts raw_index_group_dispatch >>
+  assume_raw_parts raw_index_external_jobs >>
+  assume_raw_parts raw_index_internal_bodies >>
+  assume_raw_parts raw_index_fallback >>
+  simp[compile_generate_grouped_runtime_def] >> raw_body_invokes_tac []
+QED
+
+Theorem lowering_grouped_generator_invokes_internal:
+  !groups internals fallback entry.
+    EVERY ^internal_invoke_prefix (state_insts (SND (compile_generate_grouped_runtime
+      groups internals fallback (initial_compile_state entry))))
+Proof
+  rpt gen_tac >> BETA_TAC >>
+  PURE_REWRITE_TAC [GSYM added_initial_insts] >>
+  mp_tac (GEN_ALL (full_beta (Q.INST [`Q` |-> `^raw_invoke_Q`] raw_index_grouped))) >>
+  asm_simp_tac bool_ss [lowering_stmt_invokes_internal, lowering_expr_invokes_internal] >>
   disch_then (MATCH_ACCEPT_TAC o cj 2 o SPEC_ALL)
 QED
