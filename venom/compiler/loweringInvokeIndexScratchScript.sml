@@ -5547,3 +5547,82 @@ Proof
   RULE_ASSUM_TAC (SIMP_RULE bool_ss [] o full_beta) >>
   fs[]
 QED
+
+
+Triviality call_free_expression_index:
+  ^default_rows_ok ce /\ ~supported_expr_exists ^default_excluded_root e ==>
+  ^contained_value_invokes func Q (compile_expr ce ty e)
+Proof
+  BETA_TAC >> strip_tac >>
+  mp_tac (full_beta (Q.INST [`E` |-> `^default_rows_ok`,
+                            `R` |-> `^default_excluded_root`]
+    contained_expr_invokes_mutual)) >>
+  impl_tac
+  >- (rpt conj_tac
+      >- simp[expr_call_root_def]
+      >- (rpt strip_tac >> disj1_tac >> simp[full_beta default_rows_without_key])
+      >> simp[]) >>
+  disch_then (qspecl_then [`ce`,`ty`,`e`] match_mp_tac o cj 1) >>
+  simp[]
+QED
+
+Triviality index_init_kwargs:
+  ^default_rows_ok ce ==>
+  !vars off n. EVERY (\(name:string,_,_,e). ~supported_expr_exists ^default_excluded_root e) vars ==>
+    ^contained_unit_invokes func Q (compile_init_kwargs ce vars off n (hi:operand))
+Proof
+  BETA_TAC >> strip_tac >> Induct >>
+  simp[compile_init_kwargs_def, added_insts_return_every] >>
+  qx_gen_tac `item` >> PairCases_on `item` >> rpt gen_tac >> strip_tac >>
+  fs[pair_case_thm, UNCURRY] >>
+  PURE_ONCE_REWRITE_TAC [compile_init_kwargs_def] >>
+  Cases_on `n = 0` >> simp[]
+  >- (`^contained_value_invokes func Q (compile_expr ce item2 item3)` by
+       (BETA_TAC >> match_mp_tac (full_beta call_free_expression_index) >> simp[]) >>
+      `^contained_operand_invokes func Q (lower_value compile_expr ce item2 item3)` by
+       (BETA_TAC >> irule (full_beta contained_lower_value_invokes) >> first_assum (ACCEPT_TAC o full_beta)) >>
+      pop_assum (assume_tac o full_beta) >>
+      rpt (FIRST [CHANGED_TAC (invoke_contained_steps_tac (return_emit_steps_invokes ::
+        ci_mono_compile_store_bytestring ::
+        MATCH_MP no_invoke_steps_imply_contained (SPEC_ALL (cj 2 staging_steps_no_invoke)) ::
+        store_and_unwrap_contained)),
+                   IF_CASES_TAC])) >>
+  PURE_REWRITE_TAC [compile_abi_arg_ptr_guard_def] >>
+  rpt (FIRST [CHANGED_TAC (invoke_contained_steps_tac
+         [BETA_RULE register_decoder_no_invoke]), IF_CASES_TAC]) >>
+  MATCH_ACCEPT_TAC (cj 2 (SPEC_ALL (SIMP_RULE (srw_ss()) []
+    (full_beta (Q.INST [`opc` |-> `CALLDATALOAD`] register_decoder_no_invoke)))))
+QED
+
+Triviality index_create_kwarg_allocas:
+  !specs. ^(inst [alpha |-> ``:(string # operand # type # expr) list``] contained_invokes)
+    func Q (compile_create_kwarg_allocas ce specs)
+Proof
+  BETA_TAC >> Induct >> simp[compile_create_kwarg_allocas_def, added_insts_return_every] >>
+  gen_tac >> PairCases_on `h` >> simp[compile_create_kwarg_allocas_def] >>
+  invoke_contained_steps_tac []
+QED
+
+Triviality index_group_entries:
+  ^default_rows_ok common.ec_env /\
+  EVERY (\(name:string,_,_,e). ~supported_expr_exists ^default_excluded_root e) vars ==>
+  !entries. ^contained_unit_invokes func Q (compile_group_entries mid entries common vars off)
+Proof
+  BETA_TAC >> strip_tac >>
+  `!n. ^contained_unit_invokes func Q
+       (compile_entry_point_kwargs common.ec_env vars off n common.ec_common_label)` by
+    (BETA_TAC >> gen_tac >> simp[compile_entry_point_kwargs_def] >>
+     mp_tac (full_beta (Q.INST [`ce` |-> `common.ec_env`, `hi` |-> `Lit 0w`] index_init_kwargs)) >>
+     simp[] >> disch_then (qspecl_then [`vars`,`off`,`n`] mp_tac) >>
+     simp[] >> strip_tac >> invoke_contained_steps_tac []) >>
+  pop_assum (assume_tac o full_beta) >>
+  Induct >> simp[compile_group_entries_def, added_insts_return_every] >>
+  gen_tac >> PairCases_on `h` >>
+  PURE_ONCE_REWRITE_TAC [compile_group_entries_def] >>
+  ho_match_mp_tac added_insts_contained_ignore >>
+  conj_tac >-
+    (match_mp_tac (full_beta index_external_selector_case) >>
+     invoke_contained_steps_tac [BETA_RULE index_entry_checks] >>
+     MATCH_ACCEPT_TAC (cj 2 (SPEC_ALL (full_beta index_entry_checks)))) >>
+  first_assum ACCEPT_TAC
+QED
