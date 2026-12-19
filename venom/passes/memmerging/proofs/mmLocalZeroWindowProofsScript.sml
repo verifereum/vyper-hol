@@ -693,9 +693,13 @@ Proof
       (INST_TYPE [alpha |-> ``:instruction``] capture_fold)),
     BETA_RULE (Q.INST [`cap` |-> `mm_zero_target_write rs`]
       (INST_TYPE [alpha |-> ``:instruction``] capture_fold))] >>
-  irule mm_zero_window_same_write_geometry >> simp[] >>
+  irule mm_zero_window_same_write_geometry >> asm_simp_tac std_ss [] >>
   qexistsl [`addr`,`groups`,`width`] >>
-  simp[mm_zero_window_capture_mem] >>
+  pure_rewrite_tac[
+    BETA_RULE (ISPEC ``mm_zero_source_write addr width dfg``
+      (Q.GEN `cap` mm_zero_window_capture_mem)),
+    BETA_RULE (ISPEC ``mm_zero_target_write rs``
+      (Q.GEN `cap` mm_zero_window_capture_mem))] >>
   `EVERY (mm_zero_group_geometry addr width) groups` by
     (simp[EVERY_MEM] >> fs[EVERY_MEM] >> metis_tac[]) >>
   asm_rewrite_tac[] >> conj_tac

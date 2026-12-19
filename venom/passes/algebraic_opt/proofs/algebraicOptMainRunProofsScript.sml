@@ -9,7 +9,7 @@ Ancestors
 Theorem ao_main_run_block:
   ao_source_prefix ctx fn s0 n (SUC k) T s /\
   wf_function fn /\ wf_ssa fn /\ fn_inst_wf fn /\
-  EVERY label_positions_ok (fn_insts fn) /\
+  EVERY o2_label_positions_ok (fn_insts fn) /\
   s0.vs_inst_idx = 0 /\ s0.vs_prev_bb = NONE /\
   fn_entry_label fn = SOME s0.vs_current_bb /\
   (!i x. MEM i (fn_insts fn) /\ MEM x i.inst_outputs ==> lookup_var x s0 = NONE) /\
@@ -77,7 +77,7 @@ Theorem ao_main_run_blocks:
   !fuel s r.
   ao_source_prefix ctx fn s0 n fuel T s /\
   wf_function fn /\ wf_ssa fn /\ fn_inst_wf fn /\
-  EVERY label_positions_ok (fn_insts fn) /\
+  EVERY o2_label_positions_ok (fn_insts fn) /\
   s0.vs_inst_idx = 0 /\ s0.vs_prev_bb = NONE /\
   fn_entry_label fn = SOME s0.vs_current_bb /\
   (!i x. MEM i (fn_insts fn) /\ MEM x i.inst_outputs ==> lookup_var x s0 = NONE) /\
@@ -126,7 +126,7 @@ Finalise ao_main_run_blocks
 Theorem ao_main_transform_blocks_supply_run:
   !fn sup bbs sup' s fuel ctx.
   wf_function fn /\ wf_ssa fn /\ fn_inst_wf fn /\
-  EVERY label_positions_ok (fn_insts fn) /\
+  EVERY o2_label_positions_ok (fn_insts fn) /\
   ir_supply_inst_ok sup /\ ir_supply_covers_fn sup fn /\
   ao_transform_blocks_supply (dfg_build_function fn) (range_analyze fn)
     (ao_compute_fn_iszero_targets fn) sup fn.fn_blocks = (bbs,sup') /\

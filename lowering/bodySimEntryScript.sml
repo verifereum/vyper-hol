@@ -20,7 +20,7 @@
 Theory bodySimEntry
 Ancestors
   loweringStateRelDefs list finite_map bodySim compileEnv compileVyper moduleLowering
-  intCallCallee supportedDecls supportedProgram vyperTypeInvariants
+  intCallCallee intCallPrologueShape supportedDecls supportedProgram vyperTypeInvariants
   immutableLocationProps immutableSectionRel immutableRelation option pair
   bodyStorageMetadata structFieldsProps bodyInvSplit bodyInvCodeProps
   bodySimModsProps compileUnit vyperTypeContract vyperTypeContractStaticMaps alist
@@ -111,24 +111,6 @@ Proof
   rpt (pairarg_tac >> simp[]) >> strip_tac >> gvs[]
 QED
 
-Theorem materialize_internal_params_body_inv[local]:
-  !caps cenv st cenv' st'.
-    body_inv tops ctx cenv cx /\
-    materialize_internal_params cenv caps st = (cenv',st') ==>
-    body_inv tops ctx cenv' cx
-Proof
-  Induct >- simp[materialize_internal_params_def, comp_return_def] >>
-  PairCases >> rpt gen_tac >> simp[Once materialize_internal_params_def] >>
-  Cases_on `h1` >> simp[LET_THM] >>
-  BasicProvers.TOP_CASE_TAC >> simp[] >>
-  TRY (BasicProvers.TOP_CASE_TAC >> simp[]) >>
-  rpt (BasicProvers.TOP_CASE_TAC >> simp[]) >>
-  simp[comp_bind_def, comp_return_def, comp_ignore_bind_def] >>
-  rpt (pairarg_tac >> gvs[]) >> rpt strip_tac >>
-  first_x_assum irule >>
-  goal_assum (drule_at Any) >> simp[]
-QED
-
 Theorem compile_internal_prologue_body_inv:
   !cenv params has_rb ret_type st cenv' rpc st'.
     body_inv tops ctx cenv cx /\
@@ -139,12 +121,8 @@ Proof
   rpt gen_tac >>
   simp[compile_internal_prologue_def, comp_bind_def, comp_return_def,
        comp_ignore_bind_def] >>
-  rpt (pairarg_tac >> gvs[]) >> rpt strip_tac >>
-  gvs[] >>
-  drule_at (Pat `materialize_internal_params _ _ _ = _`)
-    materialize_internal_params_body_inv >>
-  disch_then (qspecl_then [`tops`, `cx`, `ctx`] mp_tac) >>
-  simp[]
+  rpt (pairarg_tac >> gvs[]) >> strip_tac >>
+  drule compile_internal_prologue_args_shape >> strip_tac >> gvs[]
 QED
 
 (* A compile env that binds only parameters, with a type environment that
@@ -294,10 +272,8 @@ Proof
   simp[compile_internal_prologue_def, comp_bind_def, comp_return_def,
        comp_ignore_bind_def] >>
   rpt (pairarg_tac >> gvs[]) >> strip_tac >>
-  PairCases_on `params_result` >> fs[] >>
-  dxrule internal_param_decls_projection >> strip_tac >>
-  rpt BasicProvers.VAR_EQ_TAC >>
-  drule_all materialize_internal_params_bound >> strip_tac >> gvs[] >>
+  drule internal_prologue_args_bindings >> strip_tac >>
+  CCONTR_TAC >> gvs[] >>
   gvs[Abbr `ce`] >> drule build_compile_env_bound >> simp[]
 QED
 

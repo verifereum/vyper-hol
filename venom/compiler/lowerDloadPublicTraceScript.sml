@@ -8,7 +8,7 @@ Ancestors lowerDloadMemoryWritePointEffect[qualified] contextActiveInstProps
 
 Theorem ld_dloadbytes_prefix_observations:
   X = [<|inst_id := ai; inst_opcode := ADD;
-         inst_operands := [off; Label "code_end"]; inst_outputs := [z]|>;
+         inst_operands := [Label "code_end"; off]; inst_outputs := [z]|>;
        <|inst_id := ci; inst_opcode := CODECOPY;
          inst_operands := [dest; Var z; len]; inst_outputs := []|>] /\
   dest <> Var z /\ len <> Var z /\
@@ -29,12 +29,13 @@ Proof
   simp[step_inst_non_invoke, Once step_inst_base_def, exec_pure2_def] >>
   strip_tac >> gvs[AllCaseEqs()] >>
   map_every Cases_on [`dest`, `len`] >>
-  gvs[eval_operand_def, lookup_var_def, update_var_def, FLOOKUP_UPDATE]
+  gvs[eval_operand_def, lookup_var_def, update_var_def, FLOOKUP_UPDATE,
+      wordsTheory.WORD_ADD_COMM]
 QED
 
 Theorem ld_dloadbytes_trace_operands:
   X = [<|inst_id := ai; inst_opcode := ADD;
-         inst_operands := [off; Label "code_end"]; inst_outputs := [z]|>;
+         inst_operands := [Label "code_end"; off]; inst_outputs := [z]|>;
        <|inst_id := ci; inst_opcode := CODECOPY;
          inst_operands := [dest; Var z; len]; inst_outputs := []|>] /\
   dest <> Var z /\ len <> Var z /\
@@ -64,7 +65,7 @@ Theorem ld_dloadbytes_supply_temporary:
   lower_dload_inst_supply supply inst = (X,rest) ==>
   ?ai ci z. X =
     [<|inst_id := ai; inst_opcode := ADD;
-       inst_operands := [off;Label "code_end"]; inst_outputs := [z]|>;
+       inst_operands := [Label "code_end";off]; inst_outputs := [z]|>;
      <|inst_id := ci; inst_opcode := CODECOPY;
        inst_operands := [dest;Var z;len]; inst_outputs := []|>] /\
     ~MEM z supply.irs_used_vars /\ dest <> Var z /\ len <> Var z
@@ -228,7 +229,7 @@ Theorem ld_dloadbytes_envelope_temporary:
   inst.inst_opcode = DLOADBYTES /\ inst.inst_operands = [dest;off;len] ==>
   ?ai ci z. X =
     [<|inst_id := ai; inst_opcode := ADD;
-       inst_operands := [off;Label "code_end"]; inst_outputs := [z]|>;
+       inst_operands := [Label "code_end";off]; inst_outputs := [z]|>;
      <|inst_id := ci; inst_opcode := CODECOPY;
        inst_operands := [dest;Var z;len]; inst_outputs := []|>] /\
     ~MEM z (fn_ir_vars fn) /\ dest <> Var z /\ len <> Var z
@@ -251,7 +252,7 @@ Theorem ld_dload_supply_temporary:
     [<|inst_id := ai; inst_opcode := ALLOCA;
        inst_operands := [Lit 32w]; inst_outputs := [a]|>;
      <|inst_id := zi; inst_opcode := ADD;
-       inst_operands := [off;Label "code_end"]; inst_outputs := [z]|>;
+       inst_operands := [Label "code_end";off]; inst_outputs := [z]|>;
      <|inst_id := ci; inst_opcode := CODECOPY;
        inst_operands := [Var a;Var z;Lit 32w]; inst_outputs := []|>;
      <|inst_id := mi; inst_opcode := MLOAD;
@@ -275,7 +276,7 @@ Theorem ld_dload_envelope_temporary:
     [<|inst_id := ai; inst_opcode := ALLOCA;
        inst_operands := [Lit 32w]; inst_outputs := [a]|>;
      <|inst_id := zi; inst_opcode := ADD;
-       inst_operands := [off;Label "code_end"]; inst_outputs := [z]|>;
+       inst_operands := [Label "code_end";off]; inst_outputs := [z]|>;
      <|inst_id := ci; inst_opcode := CODECOPY;
        inst_operands := [Var a;Var z;Lit 32w]; inst_outputs := []|>;
      <|inst_id := mi; inst_opcode := MLOAD;
@@ -328,7 +329,7 @@ QED
 Theorem ld_dload_trace_offset:
   (EL 0 X).inst_opcode = ALLOCA /\ (EL 0 X).inst_outputs = [a] /\
   (EL 1 X).inst_opcode = ADD /\
-  (EL 1 X).inst_operands = [off; Label "code_end"] /\
+  (EL 1 X).inst_operands = [Label "code_end"; off] /\
   off <> Var a /\ ld_prefix C' fn' X p 3 t0 t ==>
   ?ow basew. eval_operand off t0 = SOME ow /\
     eval_operand (Label "code_end") t0 = SOME basew
@@ -423,7 +424,7 @@ Theorem ld_sync_dloadbytes_trace_evaluations_static:
   ld_prefix C' fn' X p 1 t0 t1 /\ step_inst fuel C' (EL 1 X) t1 = OK u ==>
   ?ai ci z dw dw' ow nw basew.
     X = [<|inst_id := ai; inst_opcode := ADD;
-           inst_operands := [off;Label "code_end"]; inst_outputs := [z]|>;
+           inst_operands := [Label "code_end";off]; inst_outputs := [z]|>;
          <|inst_id := ci; inst_opcode := CODECOPY;
            inst_operands := [dest;Var z;len]; inst_outputs := []|>] /\
     ~MEM z (fn_ir_vars fn) /\
@@ -550,7 +551,7 @@ Theorem ld_sync_dloadbytes_trace_evaluations:
   ld_prefix C' fn' X p 1 t0 t1 /\ step_inst fuel C' (EL 1 X) t1 = OK u ==>
   ?ai ci z dw dw' ow nw basew.
     X = [<|inst_id := ai; inst_opcode := ADD;
-           inst_operands := [off;Label "code_end"]; inst_outputs := [z]|>;
+           inst_operands := [Label "code_end";off]; inst_outputs := [z]|>;
          <|inst_id := ci; inst_opcode := CODECOPY;
            inst_operands := [dest;Var z;len]; inst_outputs := []|>] /\
     ~MEM z (fn_ir_vars fn) /\

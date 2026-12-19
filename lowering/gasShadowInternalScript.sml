@@ -4,6 +4,7 @@ Ancestors
   gasShadowModuleOps gasShadowModuleDefs gasShadowCompileStmt
   gasShadowCompileStmtBase gasShadowCompileStmtOps gasShadowCompileContext
   gasShadowCompileBase gasShadowState moduleLowering compileEnv
+  gasShadowPrologue
 
 Theorem gas_shadow_compiles_env_materialize_internal_params:
   !ps ce. gas_shadow_compiles_env sd (materialize_internal_params ce ps)
@@ -41,14 +42,21 @@ Proof
     >- (rpt IF_CASES_TAC >>
         simp[gas_shadow_compiles_bind, gas_shadow_compiles_return,
              gas_shadow_compiles_emit_op,
-             gas_shadow_compiles_internal_param_decls,
              gas_shadow_compiles_fixed_region_with_id]) >> gen_tac) >>
+  irule gas_shadow_compiles_bind_mapped >>
+  qexists_tac `\p. (gas_shadow_env sd (FST p), SND p)` >>
+  reverse conj_tac >- simp[gas_shadow_internal_prologue_args,
+                         gas_shadow_compiles_env_materialize_internal_params] >>
+  gen_tac >> BETA_TAC >> simp[] >>
+  ho_match_mp_tac gas_shadow_compiles_bind >> conj_tac
+  >- simp[gas_shadow_compiles_return] >>
+  gen_tac >>
+  ho_match_mp_tac gas_shadow_compiles_bind >> conj_tac
+  >- simp[gas_shadow_compiles_emit_op] >>
+  gen_tac >>
   ho_match_mp_tac gas_shadow_compiles_env_bind >> conj_tac
   >- (irule gas_shadow_compiles_env_return >>
       rw[gas_shadow_env_def, compile_env_component_equality]) >>
-  gen_tac >>
-  ho_match_mp_tac gas_shadow_compiles_env_bind >> conj_tac
-  >- simp[gas_shadow_compiles_env_materialize_internal_params] >>
   gen_tac >>
   ho_match_mp_tac gas_shadow_compiles_bind >> conj_tac
   >- (Cases_on `ret` >> simp[gas_shadow_compiles_return] >>
