@@ -20,16 +20,21 @@ Proof
       dload_config_def, calldataload_config_def]
 QED
 
+Triviality le_revert_forward_opcode:
+  revert_forward_pair bb k j /\ k <= n /\ n <= j /\ get_instruction bb n = SOME i ==>
+  MEM i.inst_opcode [RETURNDATACOPY; REVERT; ASSIGN]
+Proof
+  strip_tac >> fs[revert_forward_pair_def] >>
+  Cases_on `n = k` >> Cases_on `n = j` >> gvs[] >>
+  `k < n /\ n < j` by decide_tac >> metis_tac[]
+QED
+
 Theorem le_configured_revert_forward_unchanged:
   le_configured_context ctx /\ revert_forward_pair bb k j /\
   k <= n /\ n <= j /\ get_instruction bb n = SOME i ==>
   load_elim_inst ctx actions ll i = i
 Proof
-  strip_tac >> fs[revert_forward_pair_def] >>
-  `i.inst_opcode = RETURNDATACOPY \/ i.inst_opcode = REVERT \/
-   i.inst_opcode = ASSIGN` by
-    (Cases_on `n = k` >> Cases_on `n = j` >> gvs[] >>
-     `k < n /\ n < j` by decide_tac >> metis_tac[]) >>
+  strip_tac >> drule_all le_revert_forward_opcode >> strip_tac >>
   irule load_elim_inst_unchanged >>
   gvs[le_configured_context_def, memory_config_def, storage_config_def,
       transient_config_def, dload_config_def, calldataload_config_def]
@@ -144,17 +149,14 @@ Proof
     (simp[Abbr `i`, get_instruction_def, EL_MEM] >> decide_tac) >>
   `get_instruction tb (t.vs_inst_idx + k') = SOME i` by metis_tac[] >>
   qexists_tac `i` >> simp[] >>
-  `i.inst_opcode = RETURNDATACOPY \/ i.inst_opcode = REVERT \/ i.inst_opcode = ASSIGN` by
-    (fs[revert_forward_pair_def] >>
-     Cases_on `s.vs_inst_idx + k' = k` >> Cases_on `s.vs_inst_idx + k' = j` >>
-     gvs[] >>
-     `k < k' + s.vs_inst_idx /\ k' + s.vs_inst_idx < j` by decide_tac >>
-     metis_tac[]) >>
+  `MEM i.inst_opcode [RETURNDATACOPY; REVERT; ASSIGN]` by
+    (irule le_revert_forward_opcode >> qexistsl [`bb`, `j`, `k`, `s.vs_inst_idx + k'`] >>
+     simp[] >> decide_tac) >>
   `!v. MEM (Var v) i.inst_operands ==> v NOTIN G` by metis_tac[] >>
   `k' = j - s.vs_inst_idx ==> is_terminator i.inst_opcode` by
     (strip_tac >>
      `k' + s.vs_inst_idx = j` by decide_tac >>
-     fs[revert_forward_pair_def, is_terminator_def] >> metis_tac[optionTheory.SOME_11]) >>
+     gvs[revert_forward_pair_def, is_terminator_def]) >>
   gvs[]
 QED
 
@@ -403,6 +405,83 @@ Proof
   `step_inst fuel C i t = OK (update_var out word t)` by metis_tac[] >>
   drule_all le_padded_decode_read_replay >> simp[]
 QED
+
+Theorem le_round_body_rewrites_exempt_abort:
+  le_round_body_rewrites fn out /\
+  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+  lookup_block s.vs_current_bb out.fn_blocks = SOME tb /\
+  LENGTH bb.bb_instructions <= LENGTH tb.bb_instructions /\
+  t.vs_inst_idx + LENGTH bb.bb_instructions = s.vs_inst_idx + LENGTH tb.bb_instructions /\
+  mem_check_exempt fn i s /\
+  le_padded_control G (s with vs_inst_idx := 0) (t with vs_inst_idx := 0) /\
+  EVERY (\f. EVERY (\j. j.inst_opcode <> MEMTOP) (fn_insts f)) C.ctx_functions /\
+  (!j v. MEM j bb.bb_instructions /\ MEM (Var v) j.inst_operands ==> v NOTIN G) /\
+  (!op. get_instruction tb t.vs_inst_idx = SOME (mk_assign_inst i op) ==>
+    ?w. eval_operand op t = SOME w) ==>
+  (?e e'. exec_block fuel C bb s = Error e /\ exec_block fuel C tb t = Error e') \/
+  ?reason u v. exec_block fuel C bb s = Abort reason u /\
+               exec_block fuel C tb t = Abort reason v /\ padded_exec_equiv UNIV u v
+Proof
+  strip_tac >>
+  `!n j. get_instruction bb (s.vs_inst_idx + n) = SOME j ==>
+    ?j'. get_instruction tb (t.vs_inst_idx + n) = SOME j' /\ le_round_inst_rewrite j j'` by
+    (rpt strip_tac >> irule le_round_body_rewrite_at >>
+     qexistsl [`bb`, `fn`, `s.vs_current_bb`, `s.vs_inst_idx + n`, `out`] >>
+     conj_tac >- first_assum ACCEPT_TAC >> simp[] >> decide_tac) >>
+  fs[mem_check_exempt_def]
+  >- suspend "forward" >> suspend "decode"
+QED
+
+Resume le_round_body_rewrites_exempt_abort[forward]:
+  `?k last. revert_forward_pair bb k last /\
+     (s.vs_inst_idx = k \/ s.vs_inst_idx = last)` by
+    (fs[in_revert_forward_def, revert_forward_at_def] >> metis_tac[optionTheory.SOME_11]) >>
+  `k <= s.vs_inst_idx` by fs[revert_forward_pair_def] >>
+  `!n j. s.vs_inst_idx + n <= last /\ get_instruction bb (s.vs_inst_idx + n) = SOME j ==>
+     get_instruction tb (t.vs_inst_idx + n) = SOME j` by
+    (rpt strip_tac >>
+     `MEM j.inst_opcode [RETURNDATACOPY; REVERT; ASSIGN]` by
+       (irule le_revert_forward_opcode >> qexistsl [`bb`, `last`, `k`, `s.vs_inst_idx + n`] >>
+        simp[] >> decide_tac) >>
+     qpat_assum `!n j. get_instruction bb (n + s.vs_inst_idx) = SOME j ==> _`
+       (qspecl_then [`n`, `j`] mp_tac) >>
+     impl_tac >- metis_tac[ADD_COMM] >> strip_tac >> gvs[]) >>
+  match_mp_tac (Q.INST [`k` |-> `k`, `j` |-> `last`] le_padded_revert_forward_abort) >>
+  rpt conj_tac >> FIRST [first_assum ACCEPT_TAC, metis_tac[]]
+QED
+
+Resume le_round_body_rewrites_exempt_abort[decode]:
+  `!n j. get_instruction bb (SUC s.vs_inst_idx + n) = SOME j /\
+    (pure_decode_opcode j.inst_opcode \/ j.inst_opcode = ASSERT) ==>
+    get_instruction tb (SUC t.vs_inst_idx + n) = SOME j` by suspend "suffix" >>
+  `get_instruction bb s.vs_inst_idx = SOME i /\ MEM i.inst_opcode [MLOAD; ILOAD; SHA3]` by
+    (fs[decode_read_at_def] >> metis_tac[optionTheory.SOME_11]) >>
+  `get_instruction tb t.vs_inst_idx = SOME i \/
+   ?op. get_instruction tb t.vs_inst_idx = SOME (mk_assign_inst i op)` by
+    (qpat_assum `!n j. get_instruction bb (n + s.vs_inst_idx) = SOME j ==> _`
+      (qspecl_then [`0`, `i`] mp_tac) >> impl_tac >- simp[] >> strip_tac >> gvs[] >>
+     metis_tac[]) >>
+  (disj2_tac >> qexists `Revert_abort`)
+  >- (match_mp_tac (Q.INST [`G` |-> `G`, `fn` |-> `fn`, `i` |-> `i`]
+        le_padded_decode_unchanged_block) >>
+      rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  qpat_assum `!op. get_instruction tb t.vs_inst_idx = _ ==> _` drule >> strip_tac >>
+  match_mp_tac (Q.INST [`G` |-> `G`, `fn` |-> `fn`, `i` |-> `i`, `src` |-> `op`,
+    `w` |-> `w`] le_padded_decode_assign_block) >>
+  rpt conj_tac >> first_assum ACCEPT_TAC
+QED
+
+Resume le_round_body_rewrites_exempt_abort[suffix]:
+  rpt strip_tac >>
+  (qpat_assum `!n j. get_instruction bb (n + s.vs_inst_idx) = _ ==> _`
+     (qspecl_then [`SUC n`, `j`] mp_tac) >>
+   `SUC n + s.vs_inst_idx = SUC s.vs_inst_idx + n /\
+    SUC n + t.vs_inst_idx = SUC t.vs_inst_idx + n` by decide_tac >>
+   impl_tac >- asm_rewrite_tac[] >>
+   qpat_assum `SUC n + t.vs_inst_idx = _` (fn th => PURE_REWRITE_TAC [th]) >>
+   strip_tac >> gvs[pure_decode_opcode_def, operand_only_opcode_def])
+QED
+Finalise le_round_body_rewrites_exempt_abort
 
 Theorem le_frozen_phi_load_read:
   wf_function original /\ wf_function fn /\ fn_inst_wf fn /\
