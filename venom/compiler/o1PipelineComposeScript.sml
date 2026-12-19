@@ -190,6 +190,65 @@ Proof
          o1_initial_state_ok_def] >> metis_tac[]
 QED
 
+Theorem o1_concretize_revert_payload_witness:
+  ctx_pass_stage rp (EL 2 o1_fn_passes) (o1_walk_view rp 2) C C' /\
+  o1_ctx_shape C /\ o1_pre 2 C C' /\ o1_run_state_ok vo ==>
+  ?vi. fmp_variant NONE vi vo /\
+    !D. dead_wf D ==>
+      (o1_inv D 2 C vi /\ fmp_variant_room NONE C' vo ==>
+       ctx_sim_fuel (pass_fuel (EL 2 o1_fn_passes) C') D C C' vi vo /\
+       o1_inv D (SUC 2) C' vo /\
+       (!fuel s. run_context fuel C vi = Abort Revert_abort s ==>
+         ?t. run_context (pass_fuel (EL 2 o1_fn_passes) C' fuel) C' vo =
+               Abort Revert_abort t /\ t.vs_returndata = s.vs_returndata))
+Proof
+  strip_tac >>
+  qexists_tac `vo` >> simp[fmp_variant_def, gas_variant_refl] >>
+  gen_tac >> strip_tac >> strip_tac >> fs[o1_run_state_ok_def] >>
+  `!eom. max_live_eom C' = SOME eom ==> eom < 2 ** 254` by
+    (fs[fmp_variant_room_def] >> metis_tac[]) >>
+  `ctx_has_dalloca C ==> fmp_variant_room NONE C' vo` by simp[] >>
+  drule_all o1ContractConcretizeTheory.o1_static_stage_concretize_mem_loc_headroom >>
+  strip_tac >> simp[] >>
+  fs[o1_pre_def] >> rpt strip_tac >>
+  irule (Q.INST [`k` |-> `2`] o1_deterministic_row_revert_payload) >>
+  simp[o1_fn_passes_def] >>
+  qexistsl_tac [`C`, `D`, `rp`] >> fs[o1_fn_passes_def]
+QED
+
+Theorem o1_fmp_lowering_revert_payload_witness:
+  ctx_pass_stage rp (EL 3 o1_fn_passes) (o1_walk_view rp 3) C C' /\
+  o1_ctx_shape C /\ o1_pre 3 C C' /\ o1_run_state_ok vo ==>
+  ?vi. fmp_variant (SOME fmp) vi vo /\
+    !D. dead_wf D ==>
+      (o1_inv D 3 C vi /\ fmp_variant_room (SOME fmp) C' vo ==>
+       ctx_sim_fuel (pass_fuel (EL 3 o1_fn_passes) C') D C C' vi vo /\
+       o1_inv D (SUC 3) C' vo /\
+       (!fuel s. run_context fuel C vi = Abort Revert_abort s ==>
+         ?t. run_context (pass_fuel (EL 3 o1_fn_passes) C' fuel) C' vo =
+               Abort Revert_abort t /\ t.vs_returndata = s.vs_returndata))
+Proof
+  simp[o1_fn_passes_def, pass_fuel_def, fmp_variant_def, o1_run_state_ok_def] >>
+  strip_tac >>
+  qexists_tac `vo with <|vs_fmp := fmp; vs_initial_fmp := fmp|>` >>
+  conj_tac >- simp[raw_variant_def, gas_variant_def, venom_state_component_equality] >>
+  gen_tac >> strip_tac >> strip_tac >>
+  `o1_static_inv D C (vo with <|vs_fmp := fmp; vs_initial_fmp := fmp|>)` by
+    fs[o1_inv_def] >>
+  mp_tac (Q.INST
+    [`rpolicy` |-> `rp`, `vs'` |-> `vo`,
+     `vs` |-> `vo with <|vs_fmp := fmp; vs_initial_fmp := fmp|>`]
+    fmp_stage_installed_root_room) >>
+  impl_tac >- simp[] >>
+  strip_tac >>
+  drule_all o1_static_stage_fmp_lowering_fixed >>
+  disch_then (qspec_then `fmp` strip_assume_tac) >>
+  qpat_x_assum `_ ==> ctx_sim_fuel _ _ _ _ _ _ /\ _` mp_tac >>
+  impl_tac >- metis_tac[] >>
+  strip_tac >> fs[arithmeticTheory.ADD1] >>
+  rpt strip_tac >> drule_all fmp_lowering_stage_revert_payload >> simp[]
+QED
+
 (* ===== Source shape ===== *)
 
 Theorem raw_opcode_ok_not_raw_fmp[local]:
@@ -291,7 +350,7 @@ QED
 Theorem o1_mapped_pass_sim:
   o1_step_contract rpolicy pass /\
   (!view. o1_stage_contract rpolicy D pass view no_pre stage_inv stage_inv') /\
-  run_mapped_functions rpolicy pass unit s = SOME (unit', s') /\
+  run_mapped_functions rpolicy [pass] unit s = SOME (unit', s') /\
   o1_ctx_shape unit.cu_context /\
   ALL_DISTINCT (unit_label_namespace unit) /\ ir_supply_inst_ok s ==>
   o1_ctx_shape unit'.cu_context /\ unit_labels_wf unit' /\
@@ -323,12 +382,12 @@ Proof
   `ctx_pass_stage rpolicy (CFP_Simple VP_SimplifyCFG) any_view
      unit.cu_context mid.cu_context /\
    o1_ctx_shape mid.cu_context /\ unit_labels_wf mid /\ ir_supply_inst_ok t` by
-    (qpat_assum `run_mapped_functions _ (CFP_Simple VP_SimplifyCFG) _ _ = _`
+    (qpat_assum `run_mapped_functions _ [CFP_Simple VP_SimplifyCFG] _ _ = _`
        (mp_then (Pat `run_mapped_functions _ _ _ _ = _`) mp_tac mapped_pass_stage) >>
      simp[o1_contract_simplify_cfg_pre_walk]) >>
   `ctx_pass_stage rpolicy (CFP_Simple VP_DretDesugar) any_view
      mid.cu_context pre.cu_context` by
-    (qpat_assum `run_mapped_functions _ (CFP_Simple VP_DretDesugar) _ _ = _`
+    (qpat_assum `run_mapped_functions _ [CFP_Simple VP_DretDesugar] _ _ = _`
        (mp_then (Pat `run_mapped_functions _ _ _ _ = _`) mp_tac mapped_pass_stage) >>
      simp[o1_contract_dret_desugar_pre_walk, unit_labels_wf_namespace]) >>
   `pre.cu_context = mid.cu_context` by metis_tac[dret_desugar_stage_identity] >>

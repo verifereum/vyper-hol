@@ -91,7 +91,12 @@ Proof
      qpat_x_assum `!f'. _` (qspec_then `f` mp_tac) >> simp[] >>
      impl_tac
      >- (conj_tac
-         >- (simp[EVERY_MEM] >>
+         >- (simp[EVERY_MEM] >> rpt gen_tac >>
+             disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+             `pass = CFP_Simple VP_SimplifyCFG \/
+              pass = CFP_Simple VP_DretDesugar` by
+               (qpat_x_assum `MEM pass passes` mp_tac >>
+                qpat_x_assum `passes = _ \/ _` mp_tac >> rw[] >> gvs[]) >>
              metis_tac[execute_o1_pre_walk_opcode_absence]) >>
          fs[EVERY_MEM] >> metis_tac[]) >>
      simp[]) >>
@@ -112,14 +117,21 @@ QED
 
 Theorem execute_pre_walk_leaf_opcodes[local]:
   (op = RETURNDATACOPY \/ op = CREATE \/ op = CREATE2) /\
-  MEM (PS_MapFunctions pass) o1_pipeline_spec.ps_pre_walk_stages /\
+  MEM (PS_MapFunctions passes) o1_pipeline_spec.ps_pre_walk_stages /\
+  MEM pass passes /\
   execute_configured_fn_pass rp pass u s f = SOME out /\
   EVERY (\i. i.inst_opcode <> op /\ i.inst_opcode <> INVOKE)
     (fn_insts f) ==>
   EVERY (\i. i.inst_opcode <> op /\ i.inst_opcode <> INVOKE)
     (fn_insts out.fpo_function)
 Proof
-  simp[o1_pipeline_spec_def, EVERY_MEM] >>
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  `pass = CFP_Simple VP_SimplifyCFG \/ pass = CFP_Simple VP_DretDesugar` by
+    (qpat_x_assum `MEM pass passes` mp_tac >>
+     qpat_x_assum `MEM (PS_MapFunctions _) _` mp_tac >>
+     simp[o1_pipeline_spec_def] >> rw[] >> gvs[]) >>
+  qpat_x_assum `EVERY _ (fn_insts f)` (mp_tac o REWRITE_RULE [EVERY_MEM]) >>
+  REWRITE_TAC [EVERY_MEM] >> BETA_TAC >>
   metis_tac[execute_o1_pre_walk_opcode_absence]
 QED
 
@@ -148,7 +160,9 @@ Proof
   qpat_x_assum `op = _ \/ _` mp_tac >> gvs[] >> disch_tac >>
   `ctx_wf unit.cu_context` by fs[unit_wf_def, venom_wf_def] >>
   `ctx_wf pre_unit.cu_context` by
-    metis_tac[run_pipeline_stages_ctx_wf] >>
+    metis_tac[SRULE [o1_pipeline_spec_def]
+      (Q.INST [`stages` |-> `o1_pipeline_spec.ps_pre_walk_stages`]
+        run_pipeline_stages_ctx_wf)] >>
   `pre_unit.cu_context.ctx_entry = SOME efn.fn_name` by
     metis_tac[run_pipeline_stages_entry] >>
   drule_at (Pat `run_pipeline_stages _ _ _ _ = _`)

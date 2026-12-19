@@ -291,6 +291,17 @@ Definition init_ir_supply_def:
   |>
 End
 
+Definition ir_supply_join_def:
+  ir_supply_join s1 s2 = <|
+    irs_next_inst := MAX s1.irs_next_inst s2.irs_next_inst;
+    irs_next_var := MAX s1.irs_next_var s2.irs_next_var;
+    irs_next_label := MAX s1.irs_next_label s2.irs_next_label;
+    irs_used_inst_ids := s1.irs_used_inst_ids ++ s2.irs_used_inst_ids;
+    irs_used_vars := s1.irs_used_vars ++ s2.irs_used_vars;
+    irs_used_labels := s1.irs_used_labels ++ s2.irs_used_labels
+  |>
+End
+
 Definition fresh_inst_id_def:
   fresh_inst_id s =
     (s.irs_next_inst,
