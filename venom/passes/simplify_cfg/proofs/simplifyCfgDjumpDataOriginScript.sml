@@ -1,6 +1,8 @@
 Theory simplifyCfgDjumpDataOrigin
 Ancestors
   simplifyCfgBypassDataflow simplifyCfgShape simplifyCfgDefs simplifyCfgInvariant
+  simplifyCfgMapInvariant simplifyCfgReachuses simplifyCfgPhiProps simplifyCfgPhiRepair
+  simplifyCfgStruct simplifyCfgLabelProps o1ContractSimplifyCfgSrcStatic
   venomFnInstsProofs venomWf cfgTransform rich_list list pred_set
 
 val listed_targets_in = ``\repr allowed inst. inst.inst_opcode = DJMP ==>
@@ -49,6 +51,105 @@ Proof
   rename1 `MEM before_inst source.bb_instructions` >>
   `^listed_targets_in repr allowed before_inst` by
     (fs[EVERY_MEM] >> metis_tac[MEM_fn_insts]) >>
-  rpt (COND_CASES_TAC >> gvs[combinTheory.I_DEF]) >>
-  metis_tac[listed_targets_subst, listed_targets_canon, listed_targets_phi_bypass]
+  qpat_x_assum `^listed_targets_in repr allowed before_inst` mp_tac >>
+  qpat_x_assum `repr b.bb_label = repr target` mp_tac >>
+  POP_ASSUM_LIST (K ALL_TAC) >>
+  rpt COND_CASES_TAC >> simp_tac bool_ss [combinTheory.I_THM] >>
+  strip_tac >> strip_tac >>
+  rpt (FIRST [match_mp_tac (BETA_RULE listed_targets_phi_bypass),
+              match_mp_tac (BETA_RULE listed_targets_canon)]) >>
+  FIRST [first_assum ACCEPT_TAC,
+         match_mp_tac (BETA_RULE listed_targets_subst) >> asm_rewrite_tac []]
+QED
+
+val respects_events = ``\(repr : string -> 'a) events. EVERY (\(old,new). repr old = repr new) events``
+
+Triviality collapse_preserves_listed_target_representatives:
+  scfg_collapse_inv f /\ EVERY (^listed_targets_in repr allowed) (fn_insts f) /\
+  collapse_dfs f [] [] entry = (g,events,visited) /\ ^respects_events repr events ==>
+  EVERY (^listed_targets_in repr allowed) (fn_insts g)
+Proof
+  BETA_TAC >> strip_tac >>
+  mp_tac (BETA_RULE (Q.INST [`Q` |-> `\fn lm. scfg_collapse_inv fn /\
+    (^respects_events repr lm ==> EVERY (^listed_targets_in repr allowed) (fn_insts fn))`]
+      simplifyCfgMapInvariantTheory.collapse_dfs_preserves_map_predicate_joint)) >>
+  impl_tac
+  >- (conj_tac
+      >- (map_every qx_gen_tac [`source`, `lm`, `a`, `b`, `target`, `lm'`] >>
+          strip_tac >> conj_tac >- metis_tac[do_merge_jump_collapse_inv] >>
+          strip_tac >>
+          `wf_function source` by fs[scfg_collapse_inv_def, scfg_reachuses_inv_def] >>
+          `ALL_DISTINCT (fn_labels source)` by fs[wf_function_def] >>
+          drule_all do_merge_jump_event_labels >> strip_tac >>
+          irule (BETA_RULE bypass_preserves_listed_target_representatives) >>
+          qexistsl_tac [`a`, `b`, `source`, `lm`, `lm'`] >>
+          fs[])
+      >> rpt gen_tac >> strip_tac >> conj_tac
+      >- metis_tac[chain_merge_collapse_inv, lookup_block_member_label] >>
+      strip_tac >> irule (BETA_RULE (Q.INST [`P` |-> `^listed_targets_in repr allowed`]
+                                chain_merge_every)) >>
+      fs[subst_label_inst_def]) >>
+  disch_then (mp_tac o Q.SPECL [`f`, `[]`, `[]`, `entry`] o cj 1) >> simp[]
+QED
+
+Triviality round_preserves_listed_target_representatives:
+  scfg_reachuses_inv f /\ EVERY no_phis f.fn_blocks /\
+  EVERY (^listed_targets_in repr allowed) (fn_insts f) /\
+  simplify_cfg_round_with_labels f = (g,events) /\ ^respects_events repr events ==>
+  EVERY (^listed_targets_in repr allowed) (fn_insts g)
+Proof
+  strip_tac >> Cases_on `fn_entry_label f` >> fs[simplify_cfg_round_with_labels_def] >>
+  rename1 `fn_entry_label f = SOME entry` >>
+  qabbrev_tac `clean = remove_unreachable_blocks f` >>
+  `EVERY no_phis clean.fn_blocks` by simp[Abbr `clean`, remove_unreachable_blocks_no_phi] >>
+  `fix_all_phis clean = clean` by simp[fix_all_phis_no_phi_identity] >>
+  `scfg_collapse_inv clean` by metis_tac[repair_reachable_collapse_inv] >>
+  `EVERY (^listed_targets_in repr allowed) (fn_insts clean)` by
+    (simp[Abbr `clean`] >> irule remove_unreachable_blocks_every >> simp[]) >>
+  Cases_on `collapse_dfs clean [] [] entry` >> PairCases_on `r` >>
+  rename1 `collapse_dfs clean [] [] entry = (merged,log,visited)` >>
+  gvs[EVERY_REVERSE] >>
+  `EVERY (^listed_targets_in repr allowed) (fn_insts merged)` by
+    (BETA_TAC >> irule (BETA_RULE collapse_preserves_listed_target_representatives) >>
+     qexistsl_tac [`entry`, `log`, `clean`, `visited`] >> simp[]) >>
+  `scfg_collapse_inv merged` by
+    (mp_tac (Q.SPECL [`clean`, `[]`, `[]`, `entry`] (cj 1 collapse_reachuses_inv_joint)) >>
+     simp[]) >>
+  `EVERY no_phis merged.fn_blocks` by metis_tac[collapse_dfs_no_phi, pairTheory.FST] >>
+  `subst_block_labels_fn log merged = merged` by
+    (irule subst_block_labels_fn_inactive >>
+     fs[scfg_collapse_inv_def, scfg_reachuses_inv_def] >>
+     `ALL_DISTINCT (fn_labels clean)` by fs[wf_function_def] >>
+     metis_tac[simplifyCfgStructTheory.collapse_dfs_sources_absent]) >>
+  gvs[remove_unreachable_blocks_no_phi, fix_all_phis_no_phi_identity] >>
+  irule remove_unreachable_blocks_every >> simp[]
+QED
+
+Triviality iter_preserves_listed_target_representatives:
+  !n f g events. scfg_reachuses_inv f /\ EVERY no_phis f.fn_blocks /\
+  EVERY (^listed_targets_in repr allowed) (fn_insts f) /\
+  simplify_cfg_iter_with_labels n f = (g,events) /\ ^respects_events repr events ==>
+  EVERY (^listed_targets_in repr allowed) (fn_insts g)
+Proof
+  Induct >- simp[simplify_cfg_iter_with_labels_def] >>
+  rpt gen_tac >> strip_tac >>
+  Cases_on `simplify_cfg_round_with_labels f` >>
+  rename1 `simplify_cfg_round_with_labels f = (mid,log)` >>
+  fs[simplify_cfg_iter_with_labels_def] >>
+  Cases_on `mid.fn_blocks = f.fn_blocks` >> gvs[] >>
+  Cases_on `simplify_cfg_iter_with_labels n mid` >> gvs[EVERY_APPEND] >>
+  `scfg_reachuses_inv mid /\ EVERY no_phis mid.fn_blocks` by
+    metis_tac[simplify_cfg_round_reachuses_inv, simplify_cfg_round_no_phi, pairTheory.FST] >>
+  `EVERY (^listed_targets_in repr allowed) (fn_insts mid)` by
+    metis_tac[round_preserves_listed_target_representatives] >>
+  first_x_assum irule >> metis_tac[]
+QED
+
+Theorem simplify_cfg_preserves_listed_target_representatives:
+  scfg_reachuses_inv f /\ EVERY no_phis f.fn_blocks /\
+  EVERY (^listed_targets_in repr allowed) (fn_insts f) /\
+  simplify_cfg_fn_with_labels f = (g,events) /\ ^respects_events repr events ==>
+  EVERY (^listed_targets_in repr allowed) (fn_insts g)
+Proof
+  simp[simplify_cfg_fn_with_labels_def] >> metis_tac[iter_preserves_listed_target_representatives]
 QED
