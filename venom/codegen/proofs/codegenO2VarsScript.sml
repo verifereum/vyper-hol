@@ -1,6 +1,6 @@
 Theory codegenO2Vars
 Ancestors
-  venomInst venomState words list
+  stackPlanTypes venomInst venomState words list
 
 (* The variables holding label l's address plus a delta, at O2: an OFFSET's
    output (z: its delta is 0w), an ADD of label l and a non-label operand in
