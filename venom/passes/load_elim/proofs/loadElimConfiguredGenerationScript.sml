@@ -3,6 +3,7 @@ Ancestors
   loadElimGenerationSound loadElimKeyShapeInvariant loadElimTransferProvenance
   loadElimOperandValidity loadElimKeyReadOperational loadElimKeyRead
   dfgCorrectnessProof loadElimDefs venomExecSemantics venomState list words finite_map
+  memLocDefs codegenRel contextCodegenRel
 
 Theorem le_configured_load_opcode:
   le_configured_context ctx /\ inst.inst_opcode = ctx.lctx_config.lc_load ==>
@@ -153,4 +154,27 @@ Proof
   drule_all le_generating_store_state >> strip_tac >>
   qexists_tac `w2n w` >> simp[w2n_lt] >>
   metis_tac[le_key_address_at_store_bindings]
+QED
+
+Theorem le_configured_memory_generation_range:
+  le_configured_context ctx /\ ctx.lctx_addr_space = AddrSp_Memory /\
+  le_transfer_generates ctx inst key op /\ step_inst fuel C inst s = OK t /\
+  eval_operand (HD inst.inst_operands) s = SOME w ==>
+  (inst.inst_opcode = MLOAD /\
+   (?ops. mem_read_ops inst = SOME ops /\ ops.iao_ofst = HD inst.inst_operands) /\
+   source_memory_read_ranges inst s = [(w2n w,32)]) \/
+  (inst.inst_opcode = MSTORE /\
+   (?ops. mem_write_ops inst = SOME ops /\ ops.iao_ofst = HD inst.inst_operands) /\
+   source_memory_write_ranges inst s = [(w2n w,32)])
+Proof
+  strip_tac >> fs[le_transfer_generates_def]
+  >- (drule_all le_configured_load_opcode >> strip_tac >>
+      gvs[mem_read_ops_def, source_memory_read_ranges_def]) >>
+  drule_all le_configured_store_opcode >> strip_tac >> gvs[] >>
+  `eval_operand addr s = SOME w` by fs[] >>
+  `?value. eval_operand op s = SOME value` by
+    (mp_tac (Q.INST [`space` |-> `AddrSp_Memory`,
+                     `value` |-> `op`, `ctx` |-> `C`] le_generating_store_state) >>
+     simp[] >> metis_tac[]) >>
+  gvs[mem_write_ops_def, source_memory_write_ranges_def, fixed_source_write_range_def]
 QED
