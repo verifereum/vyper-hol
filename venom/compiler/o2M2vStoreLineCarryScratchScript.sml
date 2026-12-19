@@ -1,6 +1,6 @@
-(* Scratch: carries of the Mem2Var store line across the first two walk
-   passes, SimplifyCFG (position 1, row 0 to 1) and MakeSSA (position 2,
-   row 1 to 2).  Statements only. *)
+(* Carries of the Mem2Var store line across rows 0 through 8 of the O2 walk.
+   The proof machinery transports reads and entry paths back to the input,
+   then transports the input writer witness forward to the output. *)
 Theory o2M2vStoreLineCarryScratch
 Ancestors
   o2M2vStoreLineScratch simplifyCfgDefs simplifyCfgReachuses makeSsaDefs
@@ -651,10 +651,19 @@ Proof
   qexistsl_tac [`d'`, `latest_current_name rs srcv`] >> simp[]
 QED
 
+Theorem m2v_mem_write_opcode[local]:
+  mem_write_ops i = SOME ops ==>
+  MEM i.inst_opcode [ALLOCA;MLOAD;RETURN;MSTORE;MSTORE8;ISTORE;MCOPY;CALLDATACOPY;
+    DLOADBYTES;CODECOPY;RETURNDATACOPY;EXTCODECOPY;CALL;DELEGATECALL;STATICCALL]
+Proof
+  Cases_on `i.inst_opcode` >> simp[memLocDefsTheory.mem_write_ops_def]
+QED
+
 Theorem m2v_mem_write_not_pseudo[local]:
   mem_write_ops inst = SOME ops ==> ~is_pseudo inst.inst_opcode
 Proof
-  Cases_on `inst.inst_opcode` >> simp[memLocDefsTheory.mem_write_ops_def, is_pseudo_def]
+  strip_tac >> drule m2v_mem_write_opcode >> simp[] >>
+  strip_tac >> simp[is_pseudo_def]
 QED
 
 Theorem m2v_rename_operands_map[local]:
@@ -2173,14 +2182,6 @@ Proof
   qexistsl_tac [`u`,`rest0`] >> simp[] >> metis_tac[m2v_ao_offset_addr_back]
 QED
 
-Theorem m2v_ao_writer_opcode[local]:
-  mem_write_ops i = SOME ops ==>
-  MEM i.inst_opcode [ALLOCA;MLOAD;RETURN;MSTORE;MSTORE8;ISTORE;MCOPY;CALLDATACOPY;
-    DLOADBYTES;CODECOPY;RETURNDATACOPY;EXTCODECOPY;CALL;DELEGATECALL;STATICCALL]
-Proof
-  Cases_on `i.inst_opcode` >> simp[memLocDefsTheory.mem_write_ops_def]
-QED
-
 Theorem m2v_ao_memory_write_forward[local]:
   wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn /\
   EVERY o2_label_positions_ok (fn_insts fn) /\ ir_supply_covers_fn s fn /\ ir_supply_inst_ok s /\
@@ -2201,7 +2202,7 @@ Proof
   `ssa_form (ao_post_flip_cmp_function after)` by metis_tac[] >>
   `m2v_write_member 5 fn' ao w` by
     (drule_all m2v_ao_write_forward >> simp[]) >>
-  drule m2v_ao_writer_opcode >> strip_tac >>
+  drule m2v_mem_write_opcode >> strip_tac >>
   qabbrev_tac `r = ao_resolve_iszero_inst (ao_compute_fn_iszero_targets fn0) i` >>
   `MEM r (fn_insts fn')` by
     (simp[Abbr `r`] >> drule_all m2v_ao_memory_pair >>
@@ -5428,7 +5429,7 @@ Theorem m2v_ae_writer_image[local]:
 Proof
   strip_tac >>
   `i.inst_opcode <> ASSIGN /\ i.inst_opcode <> PHI` by
-    (drule m2v_ao_writer_opcode >> simp[] >> strip_tac >> simp[]) >>
+    (drule m2v_mem_write_opcode >> simp[] >> strip_tac >> simp[]) >>
   `~is_forwardable_assign pv i` by (strip_tac >> drule assign_elim_forwardable_shape >> simp[]) >>
   simp[] >>
   `OPTREL (\a b. a.iao_ofst = subst_op_map m b.iao_ofst /\ MEM b.iao_ofst i.inst_operands)
