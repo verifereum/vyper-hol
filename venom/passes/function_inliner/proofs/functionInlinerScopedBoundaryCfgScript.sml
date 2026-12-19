@@ -88,7 +88,7 @@ Proof
   disch_then ACCEPT_TAC
 QED
 
-Triviality inl_first_cut_phis_projection:
+Theorem inl_first_cut_phis_projection:
   !is s post f G H tn discarded.
     eval_phis s is = OK post /\
     inl_frame_projection discarded f s G H tn.t_var /\
