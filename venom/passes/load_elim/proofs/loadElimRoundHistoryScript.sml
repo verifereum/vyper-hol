@@ -220,6 +220,13 @@ Overload "le_round_preserves_allocations" = ``
         j = EL (LENGTH tb.bb_instructions - LENGTH bb.bb_instructions + n) tb.bb_instructions in
     (MEM i.inst_opcode [DALLOCA; BUMP] \/ MEM j.inst_opcode [DALLOCA; BUMP]) ==> i = j``
 
+Theorem le_round_preserves_allocations_refl:
+  wf_function fn ==> le_round_preserves_allocations fn fn
+Proof
+  strip_tac >> rpt gen_tac >> strip_tac >>
+  `bb = tb` by metis_tac[same_label_same_block] >> simp[]
+QED
+
 Theorem le_round_preserves_allocations:
   wf_function fn /\ wf_function out /\ le_configured_context ctx /\
   out = FST (load_elim_one su ctx g result original fn) ==>
@@ -241,6 +248,34 @@ Proof
      simp[Abbr `i`, Abbr `j`]) >>
   fs[] >> imp_res_tac le_configured_load_opcode >>
   imp_res_tac loadElimConfiguredGenerationTheory.le_configured_store_opcode >> gvs[]
+QED
+
+Theorem le_round_preserves_allocations_trans:
+  wf_function fn /\ fn_labels original = fn_labels fn /\
+  (!ob bb. MEM ob original.fn_blocks /\ MEM bb fn.fn_blocks /\ ob.bb_label = bb.bb_label ==>
+    LENGTH ob.bb_instructions <= LENGTH bb.bb_instructions) /\
+  (!bb tb. MEM bb fn.fn_blocks /\ MEM tb out.fn_blocks /\ bb.bb_label = tb.bb_label ==>
+    LENGTH bb.bb_instructions <= LENGTH tb.bb_instructions) /\
+  le_round_preserves_allocations original fn /\ le_round_preserves_allocations fn out ==>
+  le_round_preserves_allocations original out
+Proof
+  strip_tac >> qx_genl_tac [`ob`, `tb`, `n`] >> strip_tac >>
+  `?bb. lookup_block ob.bb_label fn.fn_blocks = SOME bb` by
+    metis_tac[le_round_current_label_lookup] >>
+  `MEM bb fn.fn_blocks /\ ob.bb_label = bb.bb_label /\ bb.bb_label = tb.bb_label` by
+    metis_tac[lookup_block_MEM, lookup_block_label] >>
+  `LENGTH ob.bb_instructions <= LENGTH bb.bb_instructions /\
+    LENGTH bb.bb_instructions <= LENGTH tb.bb_instructions` by metis_tac[] >>
+  qabbrev_tac `k = LENGTH bb.bb_instructions - LENGTH ob.bb_instructions + n` >>
+  `k < LENGTH bb.bb_instructions /\
+    LENGTH tb.bb_instructions - LENGTH bb.bb_instructions + k =
+      LENGTH tb.bb_instructions - LENGTH ob.bb_instructions + n` by
+    (fs[Abbr `k`] >> decide_tac) >>
+  qpat_x_assum `le_round_preserves_allocations original fn`
+    (qspecl_then [`ob`, `bb`, `n`] mp_tac) >>
+  qpat_x_assum `le_round_preserves_allocations fn out`
+    (qspecl_then [`bb`, `tb`, `k`] mp_tac) >>
+  simp[GSYM markerTheory.Abbrev_def] >> metis_tac[]
 QED
 
 Triviality le_padded_dyn_alloc_site:
