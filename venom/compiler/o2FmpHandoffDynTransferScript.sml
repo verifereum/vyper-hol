@@ -31,14 +31,14 @@ QED
 
 Theorem fmp_dyn_visit_map_prefix:
   a < LENGTH vs /\ SND (SND (SND (EL a vs))) = pt.fdp_target /\
-  (o2FmpLoweringHandoffDefs$roots_at vs k).re_sites = (o2FmpLoweringHandoffDefs$roots_at vs a).re_sites /\
-  fmp_dyn_generation_map fr pt (o2FmpLoweringHandoffDefs$roots_at vs a) rmap /\
+  (o2DynRootsDefs$roots_at vs k).re_sites = (o2DynRootsDefs$roots_at vs a).re_sites /\
+  fmp_dyn_generation_map fr pt (o2DynRootsDefs$roots_at vs a) rmap /\
   (!m r gen. k <= m /\ m < j /\ m < LENGTH vs /\
-    o2FmpLoweringHandoffDefs$gen_access (o2FmpLoweringHandoffDefs$roots_at vs m) (EL m vs) gen r ==>
-    fmp_dyn_live_generation fr pt (o2FmpLoweringHandoffDefs$roots_at vs a) gen) /\
+    o2FmpLoweringHandoffDefs$gen_access (o2DynRootsDefs$roots_at vs m) (EL m vs) gen r ==>
+    fmp_dyn_live_generation fr pt (o2DynRootsDefs$roots_at vs a) gen) /\
   (!gen c z. o2FmpLoweringHandoffDefs$gen_demanded vs j gen /\
-    FLOOKUP (o2FmpLoweringHandoffDefs$roots_at vs a).re_sites gen = SOME (c,z) ==>
-    fmp_dyn_live_generation fr pt (o2FmpLoweringHandoffDefs$roots_at vs a) gen) ==>
+    FLOOKUP (o2DynRootsDefs$roots_at vs a).re_sites gen = SOME (c,z) ==>
+    fmp_dyn_live_generation fr pt (o2DynRootsDefs$roots_at vs a) gen) ==>
   fmp_dyn_visit_map fr pt vs k a rmap
 Proof
   strip_tac >> simp[fmp_dyn_visit_map_def] >>
@@ -51,10 +51,10 @@ Theorem fmp_dyn_kept_mapped:
   fmp_handoff_frame_pre fr pt.fdp_restored D pt.fdp_prefix pt.fdp_sites
     pt.fdp_lo pt.fdp_floor pt.fdp_prov pt.fdp_taint pt.fdp_inst
     (fmp_handoff_align pt.fdp_source pt.fdp_target) pt.fdp_target /\
-  fmp_dyn_generation_map fr pt (o2FmpLoweringHandoffDefs$roots_at vs k) rmap /\
+  fmp_dyn_generation_map fr pt (o2DynRootsDefs$roots_at vs k) rmap /\
   (!gen c z. o2FmpLoweringHandoffDefs$gen_demanded vs (SUC k) gen /\
-    FLOOKUP (o2FmpLoweringHandoffDefs$roots_at vs k).re_sites gen = SOME (c,z) ==>
-    fmp_dyn_live_generation fr pt (o2FmpLoweringHandoffDefs$roots_at vs k) gen) ==>
+    FLOOKUP (o2DynRootsDefs$roots_at vs k).re_sites gen = SOME (c,z) ==>
+    fmp_dyn_live_generation fr pt (o2DynRootsDefs$roots_at vs k) gen) ==>
   fmp_dyn_visit_map fr pt vs k k rmap
 Proof
   strip_tac >>
@@ -81,11 +81,11 @@ Theorem fmp_dyn_kept_map_suc:
   next.fdp_source.vs_inst_idx = SUC pt.fdp_source.vs_inst_idx /\
   next.fdp_prov = step_prov fr.hfr_params pt.fdp_prov pt.fdp_inst post /\
   next.fdp_sites = pt.fdp_sites /\ pt.fdp_inst.inst_opcode <> SETFMP /\
-  o2FmpLoweringHandoffDefs$dyn_alloc_site pt.fdp_inst pt.fdp_target = NONE /\
-  fmp_dyn_generation_map fr pt (o2FmpLoweringHandoffDefs$roots_at vs k) rmap ==>
-  fmp_dyn_generation_map fr next (o2FmpLoweringHandoffDefs$roots_at vs (SUC k)) rmap /\
-  !gen. fmp_dyn_live_generation fr next (o2FmpLoweringHandoffDefs$roots_at vs (SUC k)) gen ==>
-        fmp_dyn_live_generation fr pt (o2FmpLoweringHandoffDefs$roots_at vs k) gen
+  o2DynRootsDefs$dyn_alloc_site pt.fdp_inst pt.fdp_target = NONE /\
+  fmp_dyn_generation_map fr pt (o2DynRootsDefs$roots_at vs k) rmap ==>
+  fmp_dyn_generation_map fr next (o2DynRootsDefs$roots_at vs (SUC k)) rmap /\
+  !gen. fmp_dyn_live_generation fr next (o2DynRootsDefs$roots_at vs (SUC k)) gen ==>
+        fmp_dyn_live_generation fr pt (o2DynRootsDefs$roots_at vs k) gen
 Proof
   DISCH_THEN (map_every assume_tac o CONJUNCTS) >>
   drule_all fmp_dyn_roots_at_in_block >> strip_tac >>
@@ -97,17 +97,17 @@ QED
 
 Theorem fmp_dyn_demanded_between:
   k <= j /\
-  (o2FmpLoweringHandoffDefs$roots_at vs k).re_sites SUBMAP
-    (o2FmpLoweringHandoffDefs$roots_at vs j).re_sites /\
-  (!gen. fmp_dyn_live_generation fr next (o2FmpLoweringHandoffDefs$roots_at vs j) gen /\
-         gen IN FDOM (o2FmpLoweringHandoffDefs$roots_at vs k).re_sites ==>
-         fmp_dyn_live_generation fr pt (o2FmpLoweringHandoffDefs$roots_at vs k) gen) /\
+  (o2DynRootsDefs$roots_at vs k).re_sites SUBMAP
+    (o2DynRootsDefs$roots_at vs j).re_sites /\
+  (!gen. fmp_dyn_live_generation fr next (o2DynRootsDefs$roots_at vs j) gen /\
+         gen IN FDOM (o2DynRootsDefs$roots_at vs k).re_sites ==>
+         fmp_dyn_live_generation fr pt (o2DynRootsDefs$roots_at vs k) gen) /\
   (!gen c z. o2FmpLoweringHandoffDefs$gen_demanded vs j gen /\
-    FLOOKUP (o2FmpLoweringHandoffDefs$roots_at vs j).re_sites gen = SOME (c,z) ==>
-    fmp_dyn_live_generation fr next (o2FmpLoweringHandoffDefs$roots_at vs j) gen) /\
+    FLOOKUP (o2DynRootsDefs$roots_at vs j).re_sites gen = SOME (c,z) ==>
+    fmp_dyn_live_generation fr next (o2DynRootsDefs$roots_at vs j) gen) /\
   o2FmpLoweringHandoffDefs$gen_demanded vs j gen /\
-  FLOOKUP (o2FmpLoweringHandoffDefs$roots_at vs k).re_sites gen = SOME (c,z) ==>
-  fmp_dyn_live_generation fr pt (o2FmpLoweringHandoffDefs$roots_at vs k) gen
+  FLOOKUP (o2DynRootsDefs$roots_at vs k).re_sites gen = SOME (c,z) ==>
+  fmp_dyn_live_generation fr pt (o2DynRootsDefs$roots_at vs k) gen
 Proof
   simp[SUBMAP_FLOOKUP_EQN] >> strip_tac >>
   first_x_assum (qspecl_then [`gen`,`(c,z)`] mp_tac) >> simp[] >>
@@ -121,11 +121,11 @@ Definition fmp_dyn_certified_visit_def:
       (pt.fdp_target = SND (SND (SND (EL k vs))) ==> a = k) /\
       !event i t c z.
         EL k vs = (event,fr.hfr_fn',i,t) /\ i.inst_opcode = BUMP /\
-        o2FmpLoweringHandoffDefs$dyn_alloc_site i t = SOME (c,z) ==>
+        o2DynRootsDefs$dyn_alloc_site i t = SOME (c,z) ==>
         pt.fdp_inst.inst_opcode = DALLOCA /\
         FLOOKUP rmap
           (i.inst_id, SUC (option_CASE
-             (FLOOKUP (o2FmpLoweringHandoffDefs$roots_at vs k).re_counts i.inst_id) 0 I)) =
+             (FLOOKUP (o2DynRootsDefs$roots_at vs k).re_counts i.inst_id) 0 I)) =
           SOME (w2n pt.fdp_source.vs_fmp,z)
 End
 
@@ -135,8 +135,8 @@ Definition fmp_dyn_mapped_suffix_def:
       rmap SUBMAP rmap' /\
       (!m. k <= m /\ m < LENGTH vs ==> fmp_dyn_certified_visit fr D vs m rmap') /\
       (!gen c z. o2FmpLoweringHandoffDefs$gen_demanded vs k gen /\
-        FLOOKUP (o2FmpLoweringHandoffDefs$roots_at vs k).re_sites gen = SOME (c,z) ==>
-        fmp_dyn_live_generation fr pt (o2FmpLoweringHandoffDefs$roots_at vs k) gen)
+        FLOOKUP (o2DynRootsDefs$roots_at vs k).re_sites gen = SOME (c,z) ==>
+        fmp_dyn_live_generation fr pt (o2DynRootsDefs$roots_at vs k) gen)
 End
 
 Theorem fmp_dyn_mapped_suffix_end:
@@ -153,12 +153,12 @@ Theorem fmp_dyn_mapped_suffix_prepend:
   (!rmap'.
     rmap1 SUBMAP rmap' /\
     (!gen c z. o2FmpLoweringHandoffDefs$gen_demanded vs j gen /\
-      FLOOKUP (o2FmpLoweringHandoffDefs$roots_at vs j).re_sites gen = SOME (c,z) ==>
-      fmp_dyn_live_generation fr next (o2FmpLoweringHandoffDefs$roots_at vs j) gen) ==>
+      FLOOKUP (o2DynRootsDefs$roots_at vs j).re_sites gen = SOME (c,z) ==>
+      fmp_dyn_live_generation fr next (o2DynRootsDefs$roots_at vs j) gen) ==>
     (!m. k <= m /\ m < j /\ m < LENGTH vs ==> fmp_dyn_certified_visit fr D vs m rmap') /\
     (!gen c z. o2FmpLoweringHandoffDefs$gen_demanded vs k gen /\
-      FLOOKUP (o2FmpLoweringHandoffDefs$roots_at vs k).re_sites gen = SOME (c,z) ==>
-      fmp_dyn_live_generation fr pt (o2FmpLoweringHandoffDefs$roots_at vs k) gen)) ==>
+      FLOOKUP (o2DynRootsDefs$roots_at vs k).re_sites gen = SOME (c,z) ==>
+      fmp_dyn_live_generation fr pt (o2DynRootsDefs$roots_at vs k) gen)) ==>
   fmp_dyn_mapped_suffix fr D vs k pt rmap
 Proof
   simp[fmp_dyn_mapped_suffix_def] >>
@@ -174,14 +174,14 @@ QED
 Theorem fmp_dyn_mapped_suffix_kept:
   k < LENGTH vs /\ EL k vs = (ev,fr.hfr_fn',pt.fdp_inst,pt.fdp_target) /\
   pt.fdp_inst.inst_opcode <> BUMP /\ fmp_dyn_visit fr D pt (EL k vs) /\
-  fmp_dyn_generation_map fr pt (o2FmpLoweringHandoffDefs$roots_at vs k) rmap /\
+  fmp_dyn_generation_map fr pt (o2DynRootsDefs$roots_at vs k) rmap /\
   fmp_dyn_mapped_suffix fr D vs (SUC k) next rmap /\
   ((!gen c z. o2FmpLoweringHandoffDefs$gen_demanded vs (SUC k) gen /\
-      FLOOKUP (o2FmpLoweringHandoffDefs$roots_at vs (SUC k)).re_sites gen = SOME (c,z) ==>
-      fmp_dyn_live_generation fr next (o2FmpLoweringHandoffDefs$roots_at vs (SUC k)) gen) ==>
+      FLOOKUP (o2DynRootsDefs$roots_at vs (SUC k)).re_sites gen = SOME (c,z) ==>
+      fmp_dyn_live_generation fr next (o2DynRootsDefs$roots_at vs (SUC k)) gen) ==>
    !gen c z. o2FmpLoweringHandoffDefs$gen_demanded vs (SUC k) gen /\
-      FLOOKUP (o2FmpLoweringHandoffDefs$roots_at vs k).re_sites gen = SOME (c,z) ==>
-      fmp_dyn_live_generation fr pt (o2FmpLoweringHandoffDefs$roots_at vs k) gen) ==>
+      FLOOKUP (o2DynRootsDefs$roots_at vs k).re_sites gen = SOME (c,z) ==>
+      fmp_dyn_live_generation fr pt (o2DynRootsDefs$roots_at vs k) gen) ==>
   fmp_dyn_mapped_suffix fr D vs k pt rmap
 Proof
   DISCH_THEN (map_every assume_tac o CONJUNCTS) >>
@@ -267,13 +267,13 @@ QED
 
 Theorem fmp_dyn_quiet_visit_map:
   a < LENGTH vs /\ SND (SND (SND (EL a vs))) = pt.fdp_target /\
-  (o2FmpLoweringHandoffDefs$roots_at vs k).re_sites = (o2FmpLoweringHandoffDefs$roots_at vs a).re_sites /\
-  fmp_dyn_generation_map fr pt (o2FmpLoweringHandoffDefs$roots_at vs a) rmap /\
+  (o2DynRootsDefs$roots_at vs k).re_sites = (o2DynRootsDefs$roots_at vs a).re_sites /\
+  fmp_dyn_generation_map fr pt (o2DynRootsDefs$roots_at vs a) rmap /\
   (!m gen r. k <= m /\ m < j /\ m < LENGTH vs ==>
-    ~o2FmpLoweringHandoffDefs$gen_access (o2FmpLoweringHandoffDefs$roots_at vs m) (EL m vs) gen r) /\
+    ~o2FmpLoweringHandoffDefs$gen_access (o2DynRootsDefs$roots_at vs m) (EL m vs) gen r) /\
   (!gen c z. o2FmpLoweringHandoffDefs$gen_demanded vs j gen /\
-    FLOOKUP (o2FmpLoweringHandoffDefs$roots_at vs a).re_sites gen = SOME (c,z) ==>
-    fmp_dyn_live_generation fr pt (o2FmpLoweringHandoffDefs$roots_at vs a) gen) ==>
+    FLOOKUP (o2DynRootsDefs$roots_at vs a).re_sites gen = SOME (c,z) ==>
+    fmp_dyn_live_generation fr pt (o2DynRootsDefs$roots_at vs a) gen) ==>
   fmp_dyn_visit_map fr pt vs k a rmap
 Proof
   strip_tac >> irule (Q.INST [`j` |-> `j`] fmp_dyn_visit_map_prefix) >>
@@ -287,12 +287,12 @@ Theorem fmp_dyn_mapped_suffix_fresh:
   (s = pt.fdp_target ==> a = k) /\
   fmp_dyn_visit fr D pt (EL k vs) /\ inst.inst_opcode <> BUMP /\
   mem_read_ops inst = NONE /\ mem_write_ops inst = NONE /\
-  fmp_dyn_generation_map fr pt (o2FmpLoweringHandoffDefs$roots_at vs a) rmap /\
-  (o2FmpLoweringHandoffDefs$roots_at vs a).re_sites = (o2FmpLoweringHandoffDefs$roots_at vs k).re_sites /\
-  (o2FmpLoweringHandoffDefs$roots_at vs (SUC k)).re_sites = (o2FmpLoweringHandoffDefs$roots_at vs k).re_sites /\
-  (!gen. fmp_dyn_live_generation fr next (o2FmpLoweringHandoffDefs$roots_at vs (SUC k)) gen ==>
-    fmp_dyn_live_generation fr pt (o2FmpLoweringHandoffDefs$roots_at vs a) gen /\
-    fmp_dyn_live_generation fr pt (o2FmpLoweringHandoffDefs$roots_at vs k) gen) /\
+  fmp_dyn_generation_map fr pt (o2DynRootsDefs$roots_at vs a) rmap /\
+  (o2DynRootsDefs$roots_at vs a).re_sites = (o2DynRootsDefs$roots_at vs k).re_sites /\
+  (o2DynRootsDefs$roots_at vs (SUC k)).re_sites = (o2DynRootsDefs$roots_at vs k).re_sites /\
+  (!gen. fmp_dyn_live_generation fr next (o2DynRootsDefs$roots_at vs (SUC k)) gen ==>
+    fmp_dyn_live_generation fr pt (o2DynRootsDefs$roots_at vs a) gen /\
+    fmp_dyn_live_generation fr pt (o2DynRootsDefs$roots_at vs k) gen) /\
   fmp_dyn_mapped_suffix fr D vs (SUC k) next rmap ==>
   fmp_dyn_mapped_suffix fr D vs k pt rmap
 Proof
@@ -301,7 +301,7 @@ Proof
   simp[] >> qexists_tac `next` >> simp[] >>
   rpt gen_tac >> DISCH_THEN (map_every assume_tac o CONJUNCTS) >>
   `!m gen r. k <= m /\ m < SUC k /\ m < LENGTH vs ==>
-    ~o2FmpLoweringHandoffDefs$gen_access (o2FmpLoweringHandoffDefs$roots_at vs m) (EL m vs) gen r` by
+    ~o2FmpLoweringHandoffDefs$gen_access (o2DynRootsDefs$roots_at vs m) (EL m vs) gen r` by
     (rpt strip_tac >> `m = k` by decide_tac >> gvs[] >>
      metis_tac[fmp_dyn_no_gen_access]) >>
   `fmp_dyn_visit_map fr pt vs k a rmap'` by
@@ -323,9 +323,9 @@ Theorem fmp_dyn_visited_roots_step:
     (SND (SND (SND (EL (SUC k) vs)))).vs_current_bb /\
   (SND (SND (SND (EL k vs)))).vs_inst_idx <
     (SND (SND (SND (EL (SUC k) vs)))).vs_inst_idx ==>
-  o2FmpLoweringHandoffDefs$roots_at vs (SUC k) =
-    o2FmpLoweringHandoffDefs$gen_step (FST (SND (SND (EL k vs))))
-      (SND (SND (SND (EL k vs)))) (o2FmpLoweringHandoffDefs$roots_at vs k)
+  o2DynRootsDefs$roots_at vs (SUC k) =
+    o2DynRootsDefs$gen_step (FST (SND (SND (EL k vs))))
+      (SND (SND (SND (EL k vs)))) (o2DynRootsDefs$roots_at vs k)
 Proof
   qabbrev_tac `here = EL k vs` >> qabbrev_tac `there = EL (SUC k) vs` >>
   PairCases_on `here` >> PairCases_on `there` >>
@@ -348,14 +348,14 @@ Theorem fmp_dyn_bump_live_back:
   next.fdp_source.vs_inst_idx = SUC pt.fdp_source.vs_inst_idx /\
   pt.fdp_inst.inst_opcode = DALLOCA /\ pt.fdp_inst.inst_outputs = [out] /\
   bump.inst_outputs = [out;fr.hfr_runner] /\ out <> fr.hfr_runner /\
-  o2FmpLoweringHandoffDefs$dyn_alloc_site bump t = SOME (c,z) /\
+  o2DynRootsDefs$dyn_alloc_site bump t = SOME (c,z) /\
   gen <> (bump.inst_id,SUC (option_CASE (FLOOKUP R.re_counts bump.inst_id) 0 I)) /\
-  fmp_dyn_live_generation fr next (o2FmpLoweringHandoffDefs$gen_step bump t R) gen ==>
+  fmp_dyn_live_generation fr next (o2DynRootsDefs$gen_step bump t R) gen ==>
   fmp_dyn_live_generation fr pt R gen
 Proof
   simp[fmp_dyn_live_generation_def] >> rpt strip_tac >>
-  qpat_x_assum `FLOOKUP (o2FmpLoweringHandoffDefs$gen_step _ _ _).re_vars _ = _` mp_tac >>
-  simp[o2FmpLoweringHandoffDefsTheory.gen_step_def, FLOOKUP_UPDATE, FLOOKUP_DRESTRICT] >>
+  qpat_x_assum `FLOOKUP (o2DynRootsDefs$gen_step _ _ _).re_vars _ = _` mp_tac >>
+  simp[o2DynRootsDefsTheory.gen_step_def, FLOOKUP_UPDATE, FLOOKUP_DRESTRICT] >>
   IF_CASES_TAC >> simp[] >> strip_tac >>
   qexists_tac `v` >> simp[] >> mp_tac (Q.INST [`v` |-> `v`] fmp_dyn_live_back) >>
   simp[] >> metis_tac[]
@@ -380,18 +380,18 @@ Theorem fmp_dyn_map_after_fresh_prefix:
   (FST (SND (SND (EL k vs)))).inst_opcode <> PHI /\
   (SND (SND (SND (EL k vs)))).vs_current_bb = next.fdp_target.vs_current_bb /\
   (SND (SND (SND (EL k vs)))).vs_inst_idx < next.fdp_target.vs_inst_idx /\
-  o2FmpLoweringHandoffDefs$dyn_alloc_site (FST (SND (SND (EL k vs))))
+  o2DynRootsDefs$dyn_alloc_site (FST (SND (SND (EL k vs))))
     (SND (SND (SND (EL k vs)))) = NONE /\
   (!v. MEM v (fn_ir_vars fr.hfr_fn) ==> ~MEM v (FST (SND (SND (EL k vs)))).inst_outputs) ==>
-  (o2FmpLoweringHandoffDefs$roots_at vs (SUC k)).re_sites = (o2FmpLoweringHandoffDefs$roots_at vs k).re_sites /\
+  (o2DynRootsDefs$roots_at vs (SUC k)).re_sites = (o2DynRootsDefs$roots_at vs k).re_sites /\
   !v. MEM v (fn_ir_vars fr.hfr_fn) ==>
-    FLOOKUP (o2FmpLoweringHandoffDefs$roots_at vs (SUC k)).re_vars v =
-    FLOOKUP (o2FmpLoweringHandoffDefs$roots_at vs k).re_vars v
+    FLOOKUP (o2DynRootsDefs$roots_at vs (SUC k)).re_vars v =
+    FLOOKUP (o2DynRootsDefs$roots_at vs k).re_vars v
 Proof
   DISCH_THEN (map_every assume_tac o CONJUNCTS) >>
   mp_tac (Q.INST [`k` |-> `k`, `vs` |-> `vs`, `pt` |-> `pt`, `fr` |-> `fr`, `D` |-> `D`]
     fmp_dyn_visited_roots_step) >>
-  simp[o2FmpLoweringHandoffDefsTheory.gen_step_def, FLOOKUP_set_prov]
+  simp[o2DynRootsDefsTheory.gen_step_def, FLOOKUP_set_prov]
 QED
 
 Theorem fmp_dyn_generation_map_fresh:
