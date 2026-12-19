@@ -294,12 +294,20 @@ val o2_pin_walk_rows = ``\k (u : compilation_unit).
            (reachable_ctx u.cu_context).ctx_functions
   | _ => F``
 
-(* Proposed first-walk row. Reachability belongs to MakeSSA's input.
-   The pre-FMP conjunct follows the held row-1 text. *)
+val o2_walk_no_params_in_tail = ``\(fn : ir_function).
+  EVERY (\bb. no_param_insts bb.bb_instructions) (TL fn.fn_blocks)``
+
+val o2_walk_add_label_first = ``\(fn : ir_function).
+  EVERY (\inst. inst.inst_opcode = ADD ==>
+    ~?op l. inst.inst_operands = [op; Label l]) (fn_insts fn)``
+
+(* Reachability belongs to MakeSSA's input. *)
 val o2_walk_row_zero_draft = ``\(fn : ir_function).
   fn_defs_reach_uses fn /\
   EVERY (\inst. inst.inst_opcode <> PHI) (fn_insts fn) /\
-  pre_fmp_syntax_ok fn``
+  pre_fmp_syntax_ok fn /\
+  ^o2_walk_no_params_in_tail fn /\
+  ^o2_walk_add_label_first fn``
 
 val o2_pin_walk_input = ``
   !deploy mods exps rp runtime_bc unit layouts addr art threshold pre supply entry.
@@ -320,7 +328,7 @@ val o2_pin_walk_input = ``
       names = fcg_postorder (fcg_analyze pre.cu_context) entry /\
       o1_ctx_shape_at ShapeO2 walk.cu_context /\
       unit_labels_wf walk /\ unit_data_refs_ok walk /\ ir_supply_inst_ok supply /\
-      EVERY (\fn. fn_defs_reach_uses fn /\ pre_fmp_syntax_ok fn) walk.cu_context.ctx_functions /\
+      EVERY ^o2_walk_row_zero_draft walk.cu_context.ctx_functions /\
       ALL_DISTINCT names /\ (!n. MEM n names <=> MEM n (ctx_fn_names walk.cu_context)) /\
       callee_first names walk.cu_context.ctx_functions``
 
@@ -352,6 +360,8 @@ val _ = List.app
    ("o2_forwarding_inline_support", o2_forwarding_inline_support),
    ("o2_inline_input_shape", o2_inline_input_shape),
    ("o2_pin_walk_rows", o2_pin_walk_rows),
+   ("o2_walk_no_params_in_tail", o2_walk_no_params_in_tail),
+   ("o2_walk_add_label_first", o2_walk_add_label_first),
    ("o2_walk_row_zero_draft", o2_walk_row_zero_draft),
    ("o2_pin_walk_input", o2_pin_walk_input)]
 
