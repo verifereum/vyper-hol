@@ -1049,7 +1049,7 @@ Theorem ctor_checked_dyn_elem_ptr_mem_ok:
   run_inst_seq_mem_ok (emitted_insts st st') s
 Proof
   Cases_on `hi = Lit 0w` >>
-  simp[compile_abi_decode_dyn_elem_ptr_def, compile_abi_dec_addr_def, compile_abi_decode_range_check_def, comp_bind_def, comp_ignore_bind_def,
+  simp[compile_abi_decode_dyn_elem_ptr_def, compile_abi_dec_addr_def, compile_abi_decode_ptr_bound_def, compile_abi_decode_range_check_def, comp_bind_def, comp_ignore_bind_def,
     comp_return_def, emit_op_def, emit_void_def, fresh_var_def, fresh_id_def,
     emit_def, emitted_insts_def] >> strip_tac >> gvs[] >>
   pure_rewrite_tac[GSYM APPEND_ASSOC, DROP_LENGTH_APPEND, APPEND] >>
@@ -1083,7 +1083,7 @@ Theorem ctor_checked_dyn_elem_ptr_extends:
   inst_extends st st'
 Proof
   Cases_on `hi = Lit 0w` >>
-  simp[compile_abi_decode_dyn_elem_ptr_def, compile_abi_dec_addr_def, compile_abi_decode_range_check_def, comp_bind_def, comp_ignore_bind_def,
+  simp[compile_abi_decode_dyn_elem_ptr_def, compile_abi_dec_addr_def, compile_abi_decode_ptr_bound_def, compile_abi_decode_range_check_def, comp_bind_def, comp_ignore_bind_def,
     comp_return_def, emit_op_def, emit_void_def, fresh_var_def, fresh_id_def,
     emit_def] >> strip_tac >> gvs[] >>
   simp[inst_extends_def, IS_PREFIX_APPEND, emitted_insts_def, DROP_LENGTH_APPEND]
@@ -1280,7 +1280,8 @@ Proof
      Cases_on `dec_info_needs_offset (type_to_abi_dec_info sf ce ty)` >>
      Cases_on `hi = Lit 0w` >>
      simp[abi_decode_array_element_setup_def, abi_decode_indexed_address_def,
-       compile_abi_decode_dyn_elem_ptr_def, compile_abi_dec_addr_def, compile_abi_decode_range_check_def, comp_bind_def, comp_ignore_bind_def,
+       compile_abi_decode_dyn_elem_ptr_def, compile_abi_dec_addr_def, compile_abi_decode_range_check_def,
+       compile_abi_decode_ptr_bound_def, comp_bind_def, comp_ignore_bind_def,
        comp_return_def, emit_op_def, emit_void_def, fresh_var_def, fresh_id_def,
        emit_def, emitted_insts_def] >>
      strip_tac >> gvs[] >> pure_rewrite_tac[GSYM APPEND_ASSOC, APPEND] >>

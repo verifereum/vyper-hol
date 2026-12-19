@@ -81,6 +81,7 @@ Theorem bool_chain_used_default_bind_prefix:
       (INL dvs,es with gas_obs := tail)) /\
     storage_trace_domain pushed st0 es.storage_trace /\
     gas_admissible (next (svs ++ dvs)) P es /\
+    ghost_sites_placed ctx G s /\
     (!H. valid_horizon pushed st0 H es.storage_trace ==>
       intcall_args_stage_post
         (DF,lo,d,ctx,func,ce,pushed,tenv with current_src := NONE,

@@ -1,6 +1,7 @@
 (* Constructor copy execution: raw endpoints and counted path endpoints. *)
 Theory bodyFullUnwrapCodeCtorRun
 Ancestors
+  gasOriginGhostSitePlacement
   bodyFullUnwrapCodeRuntimeRun exprPtrCtorCodeLoad bodyImmutableUnwrapMemory exprSimMemUnwrap
   bodyFullUnwrapRun exprSimCopy exprLoweringProps fragGasSeqPtr fragGasOriginPtr
   compileEnv context venomState venomInst entrySinkExtraction list ptrDiscipline
@@ -43,7 +44,8 @@ Theorem code_copy_ctor_range_origin_ptr:
       op_taint tnf (Var p) = op_taint tn (Var p)) /\
     allocas_from lo t /\ (ctx_has_dalloca ctx ==> allocas_below_fmp t) /\
     (!p sz. not_fresh_at sa p /\ ptr_covers G tn p s sz ==>
-      ptr_covers Gf tnf p t sz)
+      ptr_covers Gf tnf p t sz) /\
+    (ghost_sites_placed ctx G s ==> ghost_sites_placed ctx Gf t)
 Proof
   strip_tac >>
   drule_all code_copy_ctor_range_ptr >>
@@ -81,7 +83,18 @@ Proof
   `gas_origin_ptr_path (D, lo, explicit, ctx, func, PG) (s, G, tn) []
      (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts), Gf, tnf)` by
     (irule emitted_origin_ptr_path >> metis_tac[]) >>
-  qexistsl [`Gf`, `tnf`, `t`] >> simp[]
+  `EVERY (\i. ~is_terminator i.inst_opcode /\ i.inst_opcode <> INVOKE /\
+     i.inst_opcode <> PARAM /\ (i.inst_opcode = DALLOCA ==> ctx_has_dalloca ctx))
+       (emitted_insts sa sb) /\
+   EVERY (\i. i.inst_opcode <> ALLOCA /\ i.inst_opcode <> DALLOCA)
+       (emitted_insts sa sb)` by
+    (fs[emitted_insts_def, DROP_LENGTH_APPEND, EVERY_MEM] >> rpt strip_tac >>
+     first_x_assum drule >> strip_tac >> gvs[is_terminator_def]) >>
+  qexistsl [`Gf`, `tnf`, `t`] >> simp[] >>
+  strip_tac >>
+  qpat_assum `inst_seq_ptr _ lo ctx func PG G tn (emitted_insts sa sb) s Gf tnf`
+    (mp_tac o MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO]
+      inst_seq_ptr_ghost_sites_placed)) >> simp[]
 QED
 
 Theorem ctor_code_copy_origin_execution:
@@ -126,7 +139,8 @@ Theorem ctor_code_copy_origin_execution:
     s.vs_alloca_next <= z.vs_alloca_next /\ allocas_from lo z /\
     w2n d + nb <= z.vs_alloca_next /\
     (!x. not_fresh_at sb x ==> lookup_var x z = lookup_var x s /\
-       FLOOKUP HG x = FLOOKUP G x /\ op_taint tf (Var x) = op_taint tn (Var x))
+       FLOOKUP HG x = FLOOKUP G x /\ op_taint tf (Var x) = op_taint tn (Var x)) /\
+    (ghost_sites_placed ctx G s ==> ghost_sites_placed ctx HG z)
 Proof
   strip_tac >> Cases_on `n = 0`
   >- (gvs[] >>
@@ -210,6 +224,12 @@ Proof
     (simp[Abbr `d`] >> Cases_on `FLOOKUP s.vs_allocas sb.cs_next_id` >>
      fs[buffer_allocation_base_def, allocas_from_def] >>
      PairCases_on `x` >> fs[] >> metis_tac[]) >>
+  `ghost_sites_placed ctx G s ==> ghost_sites_placed ctx Gf a` by
+    (strip_tac >>
+     `alloca_inv s` by fs[stmt_state_rel_def] >>
+     drule_then (qspecl_then [`ctx`, `G`, `PG`, `SUC s.vs_inst_idx`] mp_tac)
+       (Q.GENL [`ctx`, `G`, `PG`, `j`] ghost_sites_placed_alloca) >>
+     simp[]) >>
   qpat_assum `buf.buf_operand = Var root` (fn th =>
     qpat_x_assum `compile_imm_copy_to_memory _ _ _ _ _ _ _ = _`
       (assume_tac o REWRITE_RULE [th])) >>

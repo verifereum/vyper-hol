@@ -3,6 +3,7 @@ Theory s1PrefixBodyStartEvidence
 Ancestors
   s1PrefixSelectedFrag loweringRuntimeCorrect externalCallSelected
   s1PrefixDefs fragGasOriginPtr bodyPtrDefs loweringPosts bodySimFull vyperStorageFootprint
+  gasOriginGhostSitePlacement venomMemProps[qualified] vyperLoweringCorrect[qualified]
 
 Theorem runtime_prefix_body_start_evidence:
   lower_vyper_runtime_unit tops rpolicy = SOME unit /\
@@ -94,6 +95,18 @@ Proof
       qpat_x_assum `compiled_body = _` SUBST_ALL_TAC >>
       qpat_x_assum `RetQ = _`
         (assume_tac o ONCE_REWRITE_RULE [GSYM markerTheory.Abbrev_def]) >>
+      `ghost_sites_placed unit.cu_context G_b s_b` by
+        (qpat_assum `storage_trace_domain cx (initial_state am []) es_lock.storage_trace`
+           (assume_tac o REWRITE_RULE [storage_trace_domain_def]) >>
+         qpat_assum `!H. valid_horizon cx (initial_state am []) H es_lock.storage_trace ==> _`
+           (drule_then (map_every assume_tac o CONJUNCTS)) >>
+         `alloca_inv entry` by
+           (irule venomMemPropsTheory.alloca_inv_empty >>
+            fs[Abbr `entry`, vyperLoweringCorrectTheory.initial_venom_state_rel_def]) >>
+         qpat_assum `gas_origin_ptr_path _ (entry,FEMPTY,entry_taint) _ (OK s_b,G_b,tn_b)`
+           (mp_tac o MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO]
+                                 gas_origin_ptr_path_empty_ghost_sites_placed)) >>
+         simp[]) >>
       qexistsl_tac [`shadow_func`,`cenv`,`RetQ`,`sl`,`sb`,`shadow_sl`,
         `shadow_sb`,`s_b`,`G_b`,`tn_b`,`cenv'`] >>
       rpt conj_tac >> asm_simp_tac std_ss []

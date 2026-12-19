@@ -4,7 +4,7 @@ Ancestors
   abiValidDecodedMetadata abiValidStatic abiDecoderCoherence abiDecoderTypedContract
   abiDecoderRange abiDecoderContract abiDecoderReentry compileEnv valueEncoding venomState arithmetic
   abiValidBytes abiValidSingletonBytes abiValidSingletonSetup abiDecoderValidBytes abiDecoderBytes
-  abiDecoderSingletonSetup abiDecoderReservation abiEncoder emitHelperProps abiDecoderWrapped
+  abiDecoderMemorySingletonSetup abiDecoderSingletonSetup abiDecoderReservation abiEncoder emitHelperProps abiDecoderWrapped
   abiDecoderWrappedBytesFragment abiDecoderBytesTyped abiDecoderTypedCompose abiDecoderGuards
   abiDecoderReentryPointer exprLoweringProps emitHelper venomExecSemantics venomInst rich_list
 
@@ -138,7 +138,7 @@ QED
 
 Theorem abi_valid_wrapped_bytes_child_pre:
   abi_valid_wrapped_bytes_pre n at bs payload st src dst base_op hi B sb d s /\
-  (base_op <> Lit 0w ==> B + sb + LENGTH bs <= d \/
+  (B + sb + LENGTH bs <= d \/
     d + abi_decode_bytes_copy_size n <= B + sb) /\
   eval_operand child_src t = SOME (n2w (sb + abi_head_word bs)) /\
   eval_operand child_dst t = SOME (n2w d) /\ fresh_vars_wrt st' t /\
@@ -158,10 +158,9 @@ Proof
     fs[abi_decode_source_def, Excl "dec_def", Excl "vyper_decode_valid_enc_def"] >>
   `32 + LENGTH payload <= LENGTH (DROP (abi_head_word bs) bs)` by
     (drule_all abi_valid_bytes_decode >> simp[]) >>
-  `base_op <> Lit 0w ==> B + (sb + abi_head_word bs) + 32 + LENGTH payload <= d \/
+  `B + (sb + abi_head_word bs) + 32 + LENGTH payload <= d \/
      d + abi_decode_bytes_copy_size n <= B + (sb + abi_head_word bs)` by
-    (strip_tac >> qpat_x_assum `base_op <> Lit 0w ==> _` drule >>
-     fs[LENGTH_DROP] >> decide_tac) >>
+    (fs[LENGTH_DROP] >> decide_tac) >>
   `eval_operand base_op t = SOME (n2w B)` by metis_tac[] >>
   asm_simp_tac bool_ss [abi_decoder_valid_bytes_pre_def, abi_decode_source_opcode_def] >>
   Cases_on `hi = Lit 0w` >> simp[] >>
@@ -170,9 +169,9 @@ Proof
 QED
 
 Theorem abi_valid_wrapped_bytes_setup:
-  abi_decode_singleton_setup dst src MLOAD base_op hi st = ((child_src,child_dst),st') /\
+  abi_decode_memory_singleton_setup dst src base_op hi st = ((child_src,child_dst),st') /\
   abi_valid_wrapped_bytes_pre n at bs payload st src dst base_op hi B sb d s /\
-  (base_op <> Lit 0w ==> B + sb + LENGTH bs <= d \/
+  (B + sb + LENGTH bs <= d \/
     d + abi_decode_bytes_copy_size n <= B + sb) ==>
   ?t. run_inst_seq (emitted_insts st st') s = OK t /\
     abi_decoder_valid_bytes_pre n at (DROP (abi_head_word bs) bs) payload
@@ -183,10 +182,10 @@ Theorem abi_valid_wrapped_bytes_setup:
     t.vs_allocas = s.vs_allocas /\ t.vs_alloca_next = s.vs_alloca_next /\
     inst_extends st st'
 Proof
-  strip_tac >> drule abi_valid_wrapped_bytes_setup_pre >> strip_tac >>
-  drule_all abi_valid_singleton_setup_sequence >> strip_tac >>
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >> drule abi_valid_wrapped_bytes_setup_pre >> strip_tac >>
+  drule_all abi_decode_memory_singleton_setup_sequence >> strip_tac >>
   `abi_decode_source_opcode MLOAD` by simp[abi_decode_source_opcode_def] >>
-  drule_all abi_decode_singleton_setup_shape >> strip_tac >>
+  drule abi_decode_memory_singleton_setup_shape >> strip_tac >>
   `EVERY (\i. ~is_terminator i.inst_opcode /\ ~is_alloca_op i.inst_opcode)
     (emitted_insts st st')` by fs[listTheory.EVERY_CONJ] >>
   drule_all abi_decode_sequence_allocation_frame >> strip_tac >>
@@ -202,7 +201,7 @@ Theorem abi_valid_wrapped_bytes_sequence:
   compile_abi_decode_to_buf dst src MLOAD base_op hi
     (DecComplex T [(DecBytestring n,32,mem_sz)]) st = ((),st') /\
   abi_valid_wrapped_bytes_pre n at bs payload st src dst base_op hi B sb d s /\
-  (base_op <> Lit 0w ==> B + sb + LENGTH bs <= d \/
+  (B + sb + LENGTH bs <= d \/
     d + abi_decode_bytes_copy_size n <= B + sb) ==>
   ?t. run_inst_seq (emitted_insts st st') s = OK t /\
     val_in_memory (BaseTV (BytesT (Dynamic n))) (vyperValue$BytesV payload) d t.vs_memory /\
@@ -212,20 +211,24 @@ Theorem abi_valid_wrapped_bytes_sequence:
     fresh_vars_wrt st' t /\ t.vs_halted = s.vs_halted /\
     (!op w. eval_operand op s = SOME w ==> eval_operand op t = SOME w)
 Proof
-  strip_tac >> qpat_x_assum `compile_abi_decode_to_buf _ _ _ _ _ _ _ = _` mp_tac >>
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >> qpat_x_assum `compile_abi_decode_to_buf _ _ _ _ _ _ _ = _` mp_tac >>
   asm_simp_tac bool_ss [abi_decode_wrapped_bytes_phases, comp_bind_def, LET_THM] >>
   pairarg_tac >> strip_tac >>
-  rename1 `abi_decode_singleton_setup dst src MLOAD base_op hi st = (child_ops,c1)` >>
-  PairCases_on `child_ops` >> gvs[] >>
-  rename1 `abi_decode_singleton_setup dst src MLOAD base_op hi st = ((child_src,child_dst),c1)` >>
+  rename1 `abi_decode_memory_singleton_setup dst src base_op hi st = (child_ops,c1)` >>
+  PairCases_on `child_ops` >> gnvs[] >>
+  rename1 `abi_decode_memory_singleton_setup dst src base_op hi st = ((child_src,child_dst),c1)` >>
   `compile_abi_decode_to_buf child_dst child_src MLOAD base_op hi (DecBytestring n) c1 =
     ((),st')` by
     (qpat_x_assum `_ = ((),st')` mp_tac >> asm_simp_tac bool_ss [pairTheory.UNCURRY_DEF]) >>
-  drule_all (SIMP_RULE bool_ss [GSYM ADD_ASSOC] abi_valid_wrapped_bytes_setup) >> strip_tac >>
-  rename1 `run_inst_seq (emitted_insts st c1) s = OK mid` >>
-  drule_all (SIMP_RULE bool_ss []
-    (Q.INST [`opc` |-> `MLOAD`] abi_decoder_valid_bytes_sequence)) >> strip_tac >>
-  rename1 `run_inst_seq (emitted_insts c1 st') mid = OK t` >>
+  mp_tac (Q.INST [`n` |-> `n`, `at` |-> `at`, `bs` |-> `bs`,
+    `payload` |-> `payload`, `B` |-> `B`, `sb` |-> `sb`, `d` |-> `d`,
+    `s` |-> `s`, `st'` |-> `c1`, `child_src` |-> `child_src`,
+    `child_dst` |-> `child_dst`] abi_valid_wrapped_bytes_setup) >>
+  impl_tac >- asm_simp_tac bool_ss [GSYM ADD_ASSOC] >>
+  disch_then (qx_choose_then `mid` (MAP_EVERY assume_tac o CONJUNCTS)) >>
+  drule_all (SIMP_RULE (srw_ss()) []
+    (Q.INST [`opc` |-> `MLOAD`] abi_decoder_valid_bytes_sequence)) >>
+  disch_then (qx_choose_then `t` (MAP_EVERY assume_tac o CONJUNCTS)) >>
   `abi_decode_source_opcode MLOAD` by simp[abi_decode_source_opcode_def] >>
   drule_all abi_decoder_bytes_shape >> strip_tac >>
   `inst_extends c1 st'` by

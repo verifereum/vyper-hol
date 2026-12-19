@@ -226,6 +226,7 @@ val (cut_pre, origin_post) = dest_imp (snd (strip_forall
   (concl abi_decode_caller_setup_origin_observed)));
 val (cut_witnesses, cut_core) = strip_exists origin_post;
 val cut_r = hd cut_witnesses;
+val cut_observer = ``frag_relabel_observer st final L ids fn id``;
 val cut_extra = ``
   cs_extends st final /\ cs_extends ready final /\ fn_has_code st final fn /\
   st.cs_blocks <> final.cs_blocks /\ st.cs_current_bb = final.cs_current_bb /\
@@ -233,17 +234,16 @@ val cut_extra = ``
   ~MEM L (MAP (\bb. bb.bb_label) (emitted_blocks st final)) /\
   EVERY (\i. ~MEM (Label L) i.inst_operands) (frag_code st final) /\
   frag_gas_free (start_relabel L ids st) (start_swap st L ids final) /\
-  fn_has_code (start_relabel L ids st) (start_swap st L ids final) obs /\
-  fn_inst_ids_distinct obs /\
-  (!i. MEM i (fn_insts obs) /\ i.inst_opcode <> STOP /\ i.inst_opcode <> NOP ==>
+  fn_has_code (start_relabel L ids st) (start_swap st L ids final) ^cut_observer /\
+  fn_inst_ids_distinct ^cut_observer /\
+  (!i. MEM i (fn_insts ^cut_observer) /\ i.inst_opcode <> STOP /\ i.inst_opcode <> NOP ==>
        MEM i (fn_insts fn)) /\
-  (!i. MEM i (fn_insts obs) ==> i.inst_opcode <> INVOKE) /\
-  (!bb. lookup_block final.cs_current_bb obs.fn_blocks = SOME bb ==>
+  (!i. MEM i (fn_insts ^cut_observer) ==> i.inst_opcode <> INVOKE) /\
+  (!bb. lookup_block final.cs_current_bb (^cut_observer).fn_blocks = SOME bb ==>
         phi_prefix_length bb.bb_instructions = 0)``;
 val cut_post = list_mk_exists (cut_witnesses, ``^cut_core /\
-  (^setup_shadow) ctx obs L st.cs_current_bb (LENGTH ready.cs_current_insts) s ^cut_r``);
-val cut_stmt = ``let obs = frag_relabel_observer st final L ids fn id in
-  (^cut_pre /\ ^cut_extra) ==> ^cut_post``;
+  (^setup_shadow) ctx ^cut_observer L st.cs_current_bb (LENGTH ready.cs_current_insts) s ^cut_r``);
+val cut_stmt = ``(^cut_pre /\ ^cut_extra) ==> ^cut_post``;
 
 Theorem abi_decode_caller_setup_cut:
   ^(list_mk_forall (free_vars cut_stmt, cut_stmt))
@@ -268,7 +268,7 @@ Proof
       (qx_choose_then `t` (map_every assume_tac o CONJUNCTS)))
   >- (disj2_tac >> first_assum ACCEPT_TAC) >>
   disj1_tac >> qexists `t` >>
-  qpat_x_assum `?output input. ~t.vs_halted /\ _`
+  qpat_x_assum `?output input. op_prov _ (Var input) = _ /\ _`
     (qx_choose_then `output` (qx_choose_then `input` (map_every assume_tac o CONJUNCTS))) >>
   simp[]
 QED

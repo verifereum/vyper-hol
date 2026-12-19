@@ -99,12 +99,20 @@ QED
 
 Theorem abi_decode_complex_phases:
   compile_abi_decode_to_buf dst src opc base_op hi (DecComplex dyn infos) =
-    do abi_decode_complex_head_guard src hi (FOLDR (\(_,asz,_) acc. asz + acc) 0 infos);
-       compile_abi_decode_complex_elems dst src opc base_op hi infos 0 0
-    od
+    if hi = Lit 0w then
+      compile_abi_decode_complex_elems dst src opc base_op hi infos 0 0
+    else
+      do item_end <- emit_op ADD [src; Lit (n2w (FOLDR (\(_,asz,_) acc. asz + acc) 0 infos))];
+         if opc = MLOAD then
+           compile_abi_decode_end_check item_end hi
+         else
+           compile_abi_decode_range_check src item_end hi;
+         compile_abi_decode_complex_elems dst src opc base_op hi infos 0 0
+      od
 Proof
+  (* opcode-aligned phase normalization *)
   Cases_on `hi = Lit 0w` >>
-  asm_simp_tac bool_ss [FUN_EQ_THM, Once compile_abi_decode_to_buf_def, abi_decode_complex_head_guard_def,
-    abi_decode_le_guard_def, comp_bind_def, comp_ignore_bind_def, comp_return_def, LET_THM] >>
+  asm_simp_tac bool_ss [FUN_EQ_THM, Once compile_abi_decode_to_buf_def,
+    comp_bind_def, comp_ignore_bind_def, comp_return_def, LET_THM] >>
   rpt gen_tac >> rpt (pairarg_tac >> gvs[])
 QED

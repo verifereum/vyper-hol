@@ -363,7 +363,7 @@ Proof
   simp[decode_abort_prefix_overwrite_fmp_fields]
 QED
 
-Triviality decode_stop_fmp_fields:
+Theorem decode_stop_fmp_fields:
   decode_stop G tn fn
     (s with <|vs_fmp := p; vs_initial_fmp := i; vs_call_entry_fmp := e|>) <=>
   decode_stop G tn fn s

@@ -1,7 +1,6 @@
 Theory bodyFullAbiDecodeRuntimeLoopBoundary
 Ancestors
    bodyFullAbiDecodeLoopHeaderExact
-  bodyFullHashKeccakFixed[qualified,ignore_grammar]
   decoderNavigationPtr abiDecoderComposition loweringStateRelDefs
   typedMemoryCopy bodyPtrDefs ptrDiscipline venomInst venomState
   freshWrites list pair arithmetic rich_list
@@ -26,7 +25,10 @@ Proof
     (qpat_assum `allocas_from lo s` mp_tac >> simp[NoAsms,allocas_from_def,jump_to_def]) >>
   asm_rewrite_tac[CONJUNCT1 abi_decode_jump_observations,typed_copy_lookup_var_jump] >>
   simp_tac (srw_ss()) [jump_to_def] >>
-  asm_rewrite_tac[]
+  asm_rewrite_tac[] >>
+  qpat_assum `ctx_has_dalloca ctx ==> allocas_below_fmp s` mp_tac >>
+  POP_ASSUM_LIST (K ALL_TAC) >>
+  simp_tac (srw_ss()) [allocas_below_fmp_def] >> metis_tac[]
 QED
 
 Theorem abi_decode_loop_entry_jump_joint:
@@ -45,16 +47,13 @@ Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   qpat_x_assum `srcbase = w2n input_word` SUBST_ALL_TAC >>
   qpat_x_assum `ip = Var counter` SUBST_ALL_TAC >>
-  `allocas_from lo sin /\ (ctx_has_dalloca ctx ==> allocas_below_fmp sin)` by
+  `allocas_from lo sin` by
     (qpat_assum `?H. V H` (qx_choose_then `hh` assume_tac) >>
      qpat_assum `!H. V H ==> stmt_state_rel _ _ _ _ _ _ _ /\ _`
        (qspec_then `hh` (drule_then strip_assume_tac)) >>
      qpat_assum `ghost_inv_at _ lo _ _ _ _ _ _ sin`
        (map_every assume_tac o CONJUNCTS o REWRITE_RULE [ghost_inv_at_def]) >>
-     conj_tac >- first_assum ACCEPT_TAC >>
-     qpat_assum `stmt_state_rel hh ctx fn ce cx es sin`
-       (mp_tac o MATCH_MP bodyFullHashKeccakFixedTheory.stmt_state_rel_allocas_below_fmp) >>
-     REWRITE_TAC []) >>
+     first_assum ACCEPT_TAC) >>
   conj_tac
   >- (rpt strip_tac >> irule decoderNavigationPtrTheory.jump_origin_ptr_path >>
       asm_rewrite_tac[] >>
@@ -65,7 +64,26 @@ Proof
   conj_tac
   >- (irule (BETA_RULE abi_decode_loop_resource_jump) >>
       qpat_x_assum `?p. Var dst = Var p /\ _` (strip_assume_tac o SRULE []) >>
-      asm_rewrite_tac[]) >>
+      asm_rewrite_tac[] >> conj_tac
+      >- (qpat_x_assum `?sp hp p q b cap. src = Var sp /\ hi = Var hp /\ _`
+             (qx_choosel_then [`sp`,`hp`,`p`,`q`,`b`,`cap`]
+               (map_every assume_tac o CONJUNCTS)) >>
+          `w2n input_word+srcoff < dimword (:256) /\
+           w2n input_word+h < dimword (:256) /\ q < dimword (:256)` by
+            (map_every (fn pat => qpat_assum pat mp_tac)
+               [`srcoff+32+n*asz <= h`, `h <= LENGTH input_bytes`,
+                `q <= w2n input_word+LENGTH input_bytes`,
+                `w2n input_word+LENGTH input_bytes < dimword (:256)`] >>
+             POP_ASSUM_LIST (K ALL_TAC) >> decide_tac) >>
+          `w2n input_word+srcoff = p /\ w2n input_word+h = q` by
+            (conj_tac
+             >- (Q.UNDISCH_TAC `eval_operand src sin = SOME (n2w p)` >>
+                 asm_simp_tac bool_ss [optionTheory.SOME_11, wordsTheory.n2w_11, LESS_MOD]) >>
+             Q.UNDISCH_TAC `eval_operand hi sin = SOME (n2w q)` >>
+             asm_simp_tac bool_ss [optionTheory.SOME_11, wordsTheory.n2w_11, LESS_MOD]) >>
+          qexistsl [`sp`,`hp`,`b`,`cap`] >> asm_rewrite_tac[]) >>
+      qpat_assum `abi_decode_end_operand Gin tnin src hi`
+        (ACCEPT_TAC o CONJUNCT2 o PURE_REWRITE_RULE [abi_decode_end_operand_def])) >>
   simp[jump_to_def,typed_copy_lookup_var_jump]
 QED
 
