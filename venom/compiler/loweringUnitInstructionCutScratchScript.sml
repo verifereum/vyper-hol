@@ -34,6 +34,48 @@ Proof
   metis_tac[]
 QED
 
+Triviality compile_internal_segments_through_final:
+  !packages start final.
+    compile_internal_fn_bodies packages start = ((),final) ==>
+    ?segments.
+      all_blocks final = all_blocks start ++ FLAT segments /\
+      LIST_REL
+        (\(label,ce,params,has_buf,nr,key,trans,view,ctor,ilen,ss,ret) segment.
+          segment <> [] /\ (HD segment).bb_label = label /\
+          EVERY (\bb. isPREFIX "@" bb.bb_label) (TL segment) /\
+          ?before old entry after.
+            new_block label before = (old,entry) /\
+            compile_internal_function ce params has_buf nr key trans view ctor ilen
+              ss ret entry = ((),after) /\
+            cs_extends entry after /\ cs_extends after final /\
+            all_blocks after = all_blocks before ++ segment)
+        packages segments
+Proof
+  Induct >- simp[compile_internal_fn_bodies_def, comp_return_def] >>
+  qx_gen_tac `h` >> PairCases_on `h` >> rpt gen_tac >>
+  Cases_on `new_block h0 start` >> rename1 `new_block h0 start = (old,entry)` >>
+  Cases_on `compile_internal_function h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 entry` >>
+  rename1 `compile_internal_function _ _ _ _ _ _ _ _ _ _ _ entry = (u,after)` >>
+  Cases_on `u` >>
+  simp[Once compile_internal_fn_bodies_def, comp_ignore_bind_def, comp_bind_def] >>
+  strip_tac >> first_x_assum drule >> strip_tac >>
+  `cs_extends after final` by
+    (mp_tac (Q.SPECL [`packages`, `K T`] compile_internal_fn_bodies_labels) >>
+     simp[EVERY_MEM] >> disch_then (qspec_then `after` mp_tac) >> simp[]) >>
+  qspecl_then [`h1`, `h2`, `h3`, `h4`, `h5`, `h6`, `h7`, `h8`,
+               `h9`, `h10`, `h11`, `entry`] mp_tac compile_internal_function_labels >>
+  simp[] >> strip_tac >>
+  drule cs_extends_block_stream_labels >> strip_tac >>
+  `REVERSE entry.cs_blocks = all_blocks start /\ entry.cs_current_bb = h0` by
+    gvs[new_block_def, all_blocks_def, LET_THM] >>
+  qexists_tac `(bb::tail)::segments` >>
+  gvs[APPEND_ASSOC] >> conj_tac
+  >- (qpat_x_assum `EVERY (isPREFIX "@") _` mp_tac >>
+      qpat_x_assum `MAP _ tail = _` (assume_tac o SYM) >>
+      simp[EVERY_MAP]) >>
+  qexistsl_tac [`start`, `old`, `entry`, `after`] >> simp[]
+QED
+
 Theorem extract_internal_instruction_cut:
   compile_internal_fn_bodies packages start = ((),final) /\
   extract_context_with_internals entry_name packages final = SOME (ctx,data) /\
@@ -48,11 +90,12 @@ Theorem extract_internal_instruction_cut:
     compile_internal_function ce params has_buf nr key trans view ctor ilen
       ss ret entry = ((),after) /\
     fn_has_code entry after func /\ entry.cs_current_insts = [] /\
+    cs_extends after final /\
     entry_block func = SOME bb /\ bb.bb_label = entry.cs_current_bb /\
     (!inst. MEM inst (fn_insts func) <=> MEM inst (added_insts entry after))
 Proof
   strip_tac >>
-  drule compile_internal_fn_bodies_label_segments >> strip_tac >>
+  drule compile_internal_segments_through_final >> strip_tac >>
   `LENGTH (internal_fn_descriptors packages) = LENGTH packages` by
     simp[internal_fn_descriptors_map] >>
   `LENGTH packages = LENGTH segments` by metis_tac[LIST_REL_LENGTH] >>
@@ -100,12 +143,10 @@ QED
 Theorem extract_entry_instruction_cut:
   compile_internal_fn_bodies packages start = ((),final) /\
   extract_context_with_internals entry_name packages final = SOME (ctx,data) /\
-  ALL_DISTINCT (MAP FST (internal_fn_descriptors packages)) /\
-  EVERY (\d. ~isPREFIX "@" (FST d) /\
-    ~MEM (FST d) (MAP (\bb. bb.bb_label) (all_blocks start)))
-    (internal_fn_descriptors packages) /\
+  (packages <> [] ==> ~MEM (FST (HD packages))
+    (MAP (\bb. bb.bb_label) (all_blocks start))) /\
   state_insts origin = [] /\
-  ALL_DISTINCT (MAP (\bb. bb.bb_label) (all_blocks start)) ==>
+  EVERY (\func. ALL_DISTINCT (fn_labels func)) ctx.ctx_functions ==>
   ctx.ctx_functions <> [] /\
   (HD ctx.ctx_functions).fn_name = entry_name /\
   fn_has_code origin start (HD ctx.ctx_functions) /\
@@ -113,21 +154,18 @@ Theorem extract_entry_instruction_cut:
     MEM inst (added_insts origin start))
 Proof
   strip_tac >>
-  drule compile_internal_labels >> strip_tac >>
-  rename1 `all_blocks final = all_blocks start ++ FLAT segments` >>
-  drule_all (Q.SPECL [`internal_fn_descriptors packages`, `segments`,
-    `all_blocks start`, `isPREFIX "@"`] package_internal_blocks_separated_segments) >>
-  strip_tac >>
   qpat_x_assum `extract_context_with_internals _ _ _ = _` mp_tac >>
-  simp[extract_context_with_internals_def, GSYM all_blocks_def] >>
-  strip_tac >> gvs[mk_venom_context_def] >>
-  simp[mk_raw_function_def] >>
+  simp[extract_context_with_internals_def, GSYM all_blocks_def, AllCaseEqs()] >>
+  strip_tac >> gvs[mk_venom_context_def, mk_raw_function_def] >>
+  drule_all compile_internal_fn_bodies_entry_prefix >> disch_then SUBST_ALL_TAC >>
+  fs[fn_labels_def, mk_raw_function_def] >>
   conj_tac
   >- (irule fn_has_code_ordered_blocks >>
+      conj_tac >- simp[] >>
       `PERM (MAP (\bb. bb.bb_label) (order_abi_encode_blocks (all_blocks start)))
             (MAP (\bb. bb.bb_label) (all_blocks start))` by
         (irule PERM_MAP >> simp[order_abi_encode_blocks_perm]) >>
-      conj_tac >- (simp[] >> metis_tac[ALL_DISTINCT_PERM]) >>
+      `ALL_DISTINCT (MAP (\bb. bb.bb_label) (all_blocks start))` by metis_tac[ALL_DISTINCT_PERM] >>
       qexists_tac `all_blocks start` >> simp[] >>
       simp[fn_has_code_def, all_blocks_def] >> conj_tac
       >- (rpt strip_tac >> irule venomExecPropsTheory.MEM_lookup_block >>
