@@ -5,7 +5,7 @@ Ancestors
   compilerInstructionSuffix loweringShapeDefs intCallStep intCallResult moduleLowering
   venomExecSemantics relation
   ptrOkCheck vyperCompiler ptrDiscipline pointerConfinedDefs o1LowerDloadClosure memLocDefs
-  pred_set words finite_map
+  pred_set words finite_map linkedStructMemorySize
   vyperTypeContractStaticMaps vyperAST alist
   symbolicSourceCompilerFrame symbolicSourceCompilerCopyFrame symbolicSourceCompilerExprFrame
   ctorCallFreeValues intCallCallee intCallLookup bodyFullIntCallReturnMetadata
@@ -5460,22 +5460,20 @@ val physical_index_callees = ``\ctx.
     LENGTH (FILTER (\i. is_param_opcode i.inst_opcode) (fn_entry_insts callee)) =
       LENGTH (fn_user_param_insts callee) + 1``;
 
-Triviality checked_index_physical_parameter_count:
-  ^stmt_no_param_suffix /\ lowering_context_ok ctx /\
-  (!nm. internal_label_ok nm ==> ^indexed_callee_package tops deploy target ctx nm) ==>
-  ^physical_index_callees ctx
+Triviality internal_call_entry_parameter_count:
+  ^stmt_no_param_suffix /\
+  compile_internal_function ce params has_buf nr key trans view ctor ilen
+    ss ret entry = ((),after) /\
+  fn_has_code entry after callee /\ entry.cs_current_insts = [] /\
+  entry_block callee = SOME bb /\ bb.bb_label = entry.cs_current_bb /\
+  (!i. MEM i (fn_insts callee) ==> MEM i (added_insts entry after)) /\
+  ALL_DISTINCT (fn_insts callee) ==>
+  LENGTH (FILTER (\i. is_param_opcode i.inst_opcode) (fn_entry_insts callee)) =
+    (if has_buf then 1 else 0) + LENGTH params + 1
 Proof
-  BETA_TAC >> disch_then (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC) >>
-  rpt gen_tac >> strip_tac >>
-  qpat_x_assum `!nm. internal_label_ok nm ==> _` (qspec_then `nm` mp_tac) >>
-  asm_simp_tac bool_ss [] >>
-  disch_then (qspec_then `callee` mp_tac) >> asm_simp_tac bool_ss [] >> strip_tac >>
+  BETA_TAC >> strip_tac >>
   drule_all after_retpc_parameter_free >> strip_tac >>
   drule_all internal_function_parameter_prefix_with_retpc >> strip_tac >>
-  `ALL_DISTINCT (fn_insts callee)` by
-    (`MEM callee ctx.ctx_functions` by metis_tac[lookup_function_MEM] >>
-     drule lowering_context_ok_static_integrity >> strip_tac >>
-     drule_all ctx_inst_ids_distinct_fn >> disch_then (irule o MATCH_MP ALL_DISTINCT_MAP)) >>
   `fn_entry_insts callee = bb.bb_instructions` by
     simp[callLayoutDefsTheory.fn_entry_insts_def] >>
   `ALL_DISTINCT (fn_entry_insts callee) /\
@@ -5483,7 +5481,7 @@ Proof
     (qpat_assum `fn_entry_insts callee = _` SUBST1_TAC >>
      Cases_on `callee.fn_blocks` >>
      gvs[entry_block_def, fn_insts_def, fn_insts_blocks_def, ALL_DISTINCT_APPEND]) >>
-  `LENGTH (fn_user_param_insts callee) + 1 <=
+  `(if has_buf then 1 else 0) + LENGTH params + 1 <=
      LENGTH (FILTER (\i. is_param_opcode i.inst_opcode) (fn_entry_insts callee))` by
     (simp[FILTER_APPEND] >> decide_tac) >>
   `LENGTH (FILTER (\i. is_param_opcode i.inst_opcode) (fn_entry_insts callee)) <=
@@ -5498,10 +5496,26 @@ Proof
      metis_tac[]) >>
   irule arithmeticTheory.LESS_EQUAL_ANTISYM >>
   conj_tac >- first_assum ACCEPT_TAC >>
-  qpat_assum `LENGTH (fn_user_param_insts callee) = _` (fn th => PURE_REWRITE_TAC [th]) >>
   qpat_assum `LENGTH (FILTER (\i. is_param_opcode i.inst_opcode) (added_insts entry after)) = _`
     (fn th => PURE_REWRITE_TAC [GSYM th]) >>
   first_assum ACCEPT_TAC
+QED
+
+Triviality checked_index_physical_parameter_count:
+  ^stmt_no_param_suffix /\ lowering_context_ok ctx /\
+  (!nm. internal_label_ok nm ==> ^indexed_callee_package tops deploy target ctx nm) ==>
+  ^physical_index_callees ctx
+Proof
+  BETA_TAC >> disch_then (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC) >>
+  rpt gen_tac >> strip_tac >>
+  qpat_x_assum `!nm. internal_label_ok nm ==> _` (qspec_then `nm` mp_tac) >>
+  asm_simp_tac bool_ss [] >>
+  disch_then (qspec_then `callee` mp_tac) >> asm_simp_tac bool_ss [] >> strip_tac >>
+  `ALL_DISTINCT (fn_insts callee)` by
+    (`MEM callee ctx.ctx_functions` by metis_tac[lookup_function_MEM] >>
+     drule lowering_context_ok_static_integrity >> strip_tac >>
+     drule_all ctx_inst_ids_distinct_fn >> disch_then (irule o MATCH_MP ALL_DISTINCT_MAP)) >>
+  drule_all internal_call_entry_parameter_count >> simp[]
 QED
 
 Triviality register_decoder_no_invoke_guarded:
@@ -7550,5 +7564,27 @@ Proof
   simp[check_contract_def] >> strip_tac >> gvs[FLOOKUP_DRESTRICT_SOME] >>
   drule_all build_contract_type_artifact_fn_sigs_declared_sound >>
   simp[] >> strip_tac >> gvs[] >>
+  metis_tac[]
+QED
+
+Triviality checked_module_return_bytes_positive:
+  check_contract deploy layouts addr mods = SOME art /\
+  ALOOKUP mods src = SOME tops /\
+  MEM (FunctionDecl vis mut nr raw name args defaults ret stmts) tops /\
+  ce.ce_struct_fields = make_struct_fields_map_mods mods /\ ret <> NoneT ==>
+  0 < type_memory_bytes ce ret
+Proof
+  strip_tac >>
+  `MEM (src,tops) mods` by metis_tac[ALOOKUP_MEM] >>
+  drule_all check_contract_function_return_type >> strip_tac >> fs[] >>
+  drule assignable_type_well_formed >> simp[well_formed_type_def, IS_SOME_EXISTS] >>
+  disch_then (qx_choose_then `tv` assume_tac) >>
+  `type_memory_bytes ce ret = type_memory_size tv` by
+    (irule make_struct_fields_map_mods_memory_size >>
+     qexistsl_tac [`deploy`, `type_env_all_modules mods`, `mods`] >>
+     simp[] >> drule check_contract_namespaces_ok >> simp[]) >>
+  simp[] >>
+  irule (cj 1 type_memory_size_pos) >>
+  irule assignable_type_slot_size_pos >>
   metis_tac[]
 QED
