@@ -312,29 +312,3 @@ Proof
   impl_tac >- (simp[] >> metis_tac[]) >>
   simp[] >> strip_tac >> qexistsl [`fn7`, `c`, `sr`] >> simp[]
 QED
-
-Theorem dft_ev_lowered_mem_violation_source_write_available:
-  LIST_REL (\fn fn'. fn' = dft_fn fn) C.ctx_functions C'.ctx_functions /\
-  LIST_REL dft_fn_rel C.ctx_functions C'.ctx_functions /\
-  C'.ctx_entry = C.ctx_entry /\ o1_ctx_shape C /\
-  ctx_labels_bound C s.vs_labels /\ o1_initial_state_ok s /\
-  s.vs_fmp = s.vs_initial_fmp /\ code_layout_valid s /\
-  (!p d fn inst t. ev_reachable orc s C p d fn inst t ==>
-     lowered_mem_fact eom C fn inst t) /\
-  ev_reachable orc s C' p d fn' inst t /\
-  ~lowered_mem_fact eom C' fn' inst t ==>
-  in_static_abort_prefix fn' t /\
-  ?fn x0 s_x0. MEM fn C.ctx_functions /\ fn' = dft_fn fn /\
-    dft_fn_rel fn fn' /\ ev_reachable orc s C p d fn x0 s_x0 /\
-    active_inst fn x0 s_x0 /\
-    static_abort_terminal_opcode x0.inst_opcode /\
-    s_x0.vs_call_ctx.cc_static /\
-    IS_SOME (eval_operands x0.inst_operands s_x0)
-Proof
-  strip_tac >> Cases_on `s.vs_call_ctx.cc_static`
-  >- (drule_all inv_wave_static_observation_classification >> metis_tac[]) >>
-  mp_tac (Q.INST [`C:venom_context` |-> `C`, `C':venom_context` |-> `C'`,
-                  `s:venom_state` |-> `s`, `orc` |-> `orc`, `eom` |-> `eom`]
-                 dft_ev_lowered_inv) >>
-  simp[o1_run_state_ok_def] >> metis_tac[]
-QED

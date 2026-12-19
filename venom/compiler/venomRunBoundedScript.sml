@@ -1,5 +1,5 @@
 (* The Venom run's resource bound, for the sufficient-gas theorems: the
- * stages S6b (run_venom_pipeline_run_bounded) produce it and S7g
+ * stages S6b (run_venom_pipeline_run_bounded_static_abort) produce it and S7g
  * (codegen_gas_sufficient) consumes it.
  *
  * TOP-LEVEL:
