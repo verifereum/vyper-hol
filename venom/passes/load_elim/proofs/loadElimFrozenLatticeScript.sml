@@ -199,6 +199,73 @@ Proof
   simp[] >> rpt conj_tac >> first_assum ACCEPT_TAC
 QED
 
+Theorem le_nonmemory_singleton_witness:
+  wf_function fn /\ fn_inst_wf fn /\ le_reachable_ssa fn /\ ssa_form fn /\ FINITE R /\
+  (!inst out rest.
+    MEM inst (fn_insts fn) /\
+    (inst.inst_opcode = ALLOCA \/ inst.inst_opcode = DALLOCA \/ inst.inst_opcode = BUMP) /\
+    inst.inst_outputs = out::rest ==> out IN R) /\
+  (!inst v rest.
+    MEM inst (fn_insts fn) /\ MEM inst.inst_opcode le_nonmemory_opcodes /\
+    inst.inst_operands = Var v :: rest ==> v NOTIN pointer_derived_vars fn R) /\
+  le_configured_context ctx /\ ctx.lctx_addr_space <> AddrSp_Memory /\
+  ctx.lctx_dfg = dfg_build_function fn /\ ctx.lctx_bp = bp_analyze (cfg_analyze fn) fn /\
+  wf_alias_sets ctx.lctx_aliases /\ fn_entry_label fn = SOME s0.vs_current_bb /\
+  le_occ_prefix C fn s0 h i s /\
+  FLOOKUP (unwrap_load_lattice
+    (df_at NONE (load_analyze ctx fn) s.vs_current_bb s.vs_inst_idx)) key = SOME [op] ==>
+  ?a g mid. le_lattice_witness ctx
+    (sites : le_occurrence list -> venom_state -> num -> (num # num) option)
+    dfg_empty key op op a h s g mid
+Proof
+  strip_tac >>
+  `is_fixpoint (df_process_block Forward NONE load_join load_transfer
+    load_edge_transfer ctx (OPTION_MAP (\l. (l,SOME FEMPTY)) (fn_entry_label fn))
+    (cfg_analyze fn) fn.fn_blocks) (cfg_analyze fn).cfg_dfs_pre
+    (load_analyze ctx fn)` by metis_tac[le_analyze_accumulating_fixpoint] >>
+  match_mp_tac (Q.INST [`C` |-> `C`, `fn` |-> `fn`, `s0` |-> `s0`, `i` |-> `i`]
+    le_occ_prefix_singleton_generator_witness) >> simp[] >>
+  conj_tac >- metis_tac[le_occ_step_operands_valid] >>
+  qx_genl_tac [`pre`, `bb`, `n`, `fuel`, `u`, `t`, `mid`] >> strip_tac >>
+  qabbrev_tac `g = StepOcc bb n fuel u t` >>
+  `MEM (StepOcc bb n fuel u t) h` by simp[] >>
+  `le_occ_valid C fn (StepOcc bb n fuel u t)` by metis_tac[le_occ_prefix_member] >>
+  `step_inst fuel C (EL n bb.bb_instructions) u = OK t` by fs[le_occ_valid_def] >>
+  drule_all le_configured_generation_evaluates_address >> strip_tac >>
+  `EVERY (le_retained_key_occ ctx fn key (\_. T)) mid` by
+    (simp[EVERY_MEM] >> rpt strip_tac >>
+     match_mp_tac (Q.INST [`C` |-> `C`, `h` |-> `h`, `s0` |-> `s0`, `i` |-> `i`,
+       `op` |-> `op`, `s` |-> `s`] le_occ_singleton_retains_key) >>
+     fs[EVERY_MEM] >> metis_tac[MEM_APPEND, MEM]) >>
+  `le_occ_prefix C fn s0 (pre ++ StepOcc bb n fuel u t :: mid) i s` by
+    (qpat_assum `h = _` (fn eq =>
+       qpat_assum `le_occ_prefix C fn s0 h i s` (mp_tac o REWRITE_RULE [eq])) >>
+     qpat_assum `Abbrev (g = _)`
+       (fn th => PURE_ONCE_REWRITE_TAC[REWRITE_RULE [markerTheory.Abbrev_def] th]) >>
+     PURE_REWRITE_TAC[GSYM APPEND_ASSOC, APPEND] >> simp[]) >>
+  drule_all le_nonmemory_generated_range_kept >> strip_tac >>
+  `le_inst_operands_valid ctx.lctx_dfg (EL n bb.bb_instructions) u` by
+    metis_tac[le_occ_step_operands_valid] >>
+  drule_all le_configured_unrooted_generation_range >>
+  disch_then (qspec_then `sites (pre ++ [g]) (le_occ_after g)` assume_tac) >>
+  `!ml. key = LK_Loc ml ==>
+    le_location_range (sites (pre ++ [g]) (le_occ_after g)) ml
+      (w2n w) (addr_space_word_scale ctx.lctx_addr_space) /\ ml.ml_alloca = NONE` by
+    (rpt strip_tac >> gvs[load_key_to_memloc_def]) >>
+  `!x. key = LK_Op (Var x) ==> ~MEM x (EL n bb.bb_instructions).inst_outputs` by
+    (drule_all le_occ_step_static >> strip_tac >> metis_tac[le_generator_key_output_separate]) >>
+  qspec_then `sites (pre ++ [g]) (le_occ_after g)` mp_tac
+    (Q.GEN `sites` (Q.INST [`inst` |-> `EL n bb.bb_instructions`, `s` |-> `u`]
+      le_configured_generation_address_at)) >>
+  impl_tac >- (simp[] >> metis_tac[optionTheory.SOME_11]) >>
+  strip_tac >>
+  `w2n w = a` by gvs[wordsTheory.w2n_n2w, LESS_MOD] >>
+  `le_occ_post g = t` by simp[Abbr `g`, le_occ_post_def] >>
+  simp[GSYM (REWRITE_RULE [markerTheory.Abbrev_def] (ASSUME ``Abbrev (g = StepOcc bb n fuel u t)``)),
+    le_key_address_at_occ_after] >>
+  metis_tac[load_key_to_memloc_def, optionTheory.NOT_SOME_NONE, optionTheory.SOME_11]
+QED
+
 Theorem le_frozen_point_key_var_source:
   wf_function fn /\ fn_inst_wf fn /\ le_reachable_ssa fn /\
   le_configured_context ctx /\ ctx.lctx_dfg = dfg_build_function fn /\

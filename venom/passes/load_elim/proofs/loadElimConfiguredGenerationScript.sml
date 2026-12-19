@@ -56,6 +56,18 @@ Proof
   gvs[AllCaseEqs()] >> metis_tac[]
 QED
 
+Theorem le_configured_generation_evaluates_address:
+  le_configured_context ctx /\ le_transfer_generates ctx inst key op /\
+  step_inst fuel C inst s = OK t ==>
+  ?w. eval_operand (HD inst.inst_operands) s = SOME w
+Proof
+  strip_tac >> fs[le_transfer_generates_def]
+  >- (drule_all le_configured_load_opcode >> strip_tac >>
+      drule_all le_generating_load_address_exists >> simp[]) >>
+  drule_all le_configured_store_opcode >> strip_tac >>
+  drule_all le_generating_store_address_exists >> simp[]
+QED
+
 Theorem le_configured_generation_read_local:
   le_configured_context ctx /\ (!v. bp_get_ptrs ctx.lctx_bp v = []) /\
   le_inst_operands_valid ctx.lctx_dfg inst s /\

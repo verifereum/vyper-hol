@@ -135,6 +135,32 @@ Proof
   fs[le_retained_key_occ_def] >> metis_tac[]
 QED
 
+Theorem le_occ_singleton_retains_key:
+  wf_function fn /\ fn_inst_wf fn /\ fn_entry_label fn = SOME s0.vs_current_bb /\
+  le_occ_prefix C fn s0 h i s /\ MEM e h /\
+  is_fixpoint (df_process_block Forward NONE load_join load_transfer
+    load_edge_transfer ctx (OPTION_MAP (\l. (l,SOME FEMPTY)) (fn_entry_label fn))
+    (cfg_analyze fn) fn.fn_blocks) (cfg_analyze fn).cfg_dfs_pre
+    (load_analyze ctx fn) /\
+  le_singleton_retained_occ ctx fn key op e ==>
+  le_retained_key_occ ctx fn key (\_. T) e
+Proof
+  strip_tac >> namedCases_on `e` ["bb n fuel u t", "bb u t"]
+  >- (drule_all le_occ_step_dfs >> strip_tac >>
+      `le_occ_valid C fn (StepOcc bb n fuel u t)` by metis_tac[le_occ_prefix_member] >>
+      `lookup_block bb.bb_label fn.fn_blocks = SOME bb /\ n < LENGTH bb.bb_instructions` by
+        (fs[le_occ_valid_def] >> metis_tac[lookup_block_label]) >>
+      drule_all le_analyze_step_transfer >> strip_tac >>
+      fs[le_singleton_retained_occ_def, le_retained_key_occ_def] >>
+      rpt strip_tac >>
+      drule le_transfer_generates_lookup >>
+      disch_then (qspec_then `df_at NONE (load_analyze ctx fn) bb.bb_label n`
+        assume_tac) >>
+      gvs[]) >>
+  fs[le_singleton_retained_occ_def, le_retained_key_occ_def] >>
+  qexists_tac `[op]` >> simp[]
+QED
+
 Theorem le_retained_key_occ_no_write:
   wf_function fn /\ fn_inst_wf fn /\ le_reachable_ssa fn /\
   le_configured_context ctx /\ ctx.lctx_dfg = dfg_build_function fn /\
