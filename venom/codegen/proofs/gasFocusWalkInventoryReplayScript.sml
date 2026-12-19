@@ -92,6 +92,7 @@ Ancestors
   requestCutCfgFrontierGuard[qualified,ignore_grammar]
   jointTraceMemory[qualified,ignore_grammar] jointRequestCut[qualified,ignore_grammar]
   requestCutTraceRoute[qualified,ignore_grammar] createHaltDefs
+  e2eRequestCutDefs[qualified,ignore_grammar]
   finite_map list rich_list words arithmetic
 
 Theorem selection_reserve_window[local]:
@@ -6928,6 +6929,42 @@ val replay_decode_stop_lowered =
        cfgNormCursorDecodeReadTheory.cfg_norm_joint_cursor_decode_read >>
      MATCH_MP_TAC (at_replay_stop [] focusExitCorrectTheory.run_end_decode_read_stop) >>
      rpt conj_tac >> first_assum ACCEPT_TAC);
+
+Theorem focus_trace_code_end_before[local]:
+  joint_trace vs0 ctx q0 evs qs qlast /\
+  EVERY wf_function ctx.ctx_functions /\
+  (!l. FLOOKUP vs0.vs_labels l = OPTION_MAP n2w (FLOOKUP asm_lo l)) /\
+  j0 <= LENGTH evs /\
+  (!i stk PG G tn fn inst s oms om hs h.
+     i < LENGTH evs /\
+     EL i (q0::qs) = JointConfig stk PG G tn fn inst s oms om hs h ==>
+     !dst x sz src off.
+       inst.inst_opcode = CODECOPY /\ inst.inst_operands = [dst; Var x; sz] /\
+       code_end_var fn x /\ eval_operand (Var x) s = SOME src /\
+       FLOOKUP asm_lo "code_end" = SOME off ==>
+       w2n (src - n2w off) < dimword (:256) DIV 2) ==>
+  !i stk PG G tn fn inst s oms om hs h.
+    i < j0 /\
+    EL i (q0::qs) = JointConfig stk PG G tn fn inst s oms om hs h /\
+    e2eRequestCutDefs$request_cut (LENGTH s0.vs_requests) s /\
+    ~in_static_abort_prefix fn s ==>
+    code_end_offset_ok (\c fn' inst' u. fn' = fn /\ inst' = inst /\ u = s) ctx
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  `i < LENGTH evs` by decide_tac >>
+  `i <= LENGTH evs` by decide_tac >>
+  `joint_config_reachable vs0 ctx (JointConfig stk PG G tn fn inst s oms om hs h)` by
+    (drule_all_then mp_tac
+       (Q.INST [`k` |-> `i`] joint_trace_reachable_at) >> asm_rewrite_tac[]) >>
+  drule_all_then (assume_tac o MATCH_MP (SPEC_ALL raw_reachable_labels))
+    frameRawProjectionTheory.joint_config_raw >>
+  qpat_assum `!i stk PG G tn fn inst s oms om hs h. _ ==> !dst x sz src off. _`
+    (qspecl_then [`i`,`stk`,`PG`,`G`,`tn`,`fn`,`inst`,`s`,`oms`,`om`,`hs`,`h`] mp_tac) >>
+  asm_rewrite_tac[code_end_offset_ok_def] >>
+  qpat_assum `!l. FLOOKUP vs0.vs_labels l = _` (qspec_then `"code_end"` mp_tac) >>
+  Cases_on `FLOOKUP asm_lo "code_end"` >> simp[] >> metis_tac[]
+QED
 
 Theorem focus_stopped_filling_replay_for:
   o1PipelineCorrect$o1_pipeline rpolicy unit = SOME out /\
