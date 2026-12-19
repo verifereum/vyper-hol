@@ -6528,3 +6528,108 @@ Proof
     checked_stmts_invoke_index))) >>
   asm_simp_tac bool_ss []
 QED
+
+Triviality deploy_unit_invoke_index:
+  ^stmt_no_param_suffix /\
+  lower_vyper_deploy_unit tops rpolicy runtime_bc = SOME unit /\
+  lowering_context_ok unit.cu_context /\
+  check_contract T layouts addr [(NONE,tops)] = SOME art ==>
+  !func inst.
+    MEM func unit.cu_context.ctx_functions /\ MEM inst (fn_insts func) /\
+    inst.inst_opcode = INVOKE ==> ^deploy_invoke_index_at func inst
+Proof
+  BETA_TAC >> disch_then (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC) >>
+  drule user_parameter_suffix_from_statements >> disch_tac >>
+  qabbrev_tac `extent = compute_immutables_len (get_struct_fields (make_struct_fields_map tops)) tops` >>
+  qpat_assum `Abbrev (extent = _)`
+    (assume_tac o REWRITE_RULE [markerTheory.Abbrev_def]) >>
+  drule_all (full_beta deploy_index_runner_cut) >>
+  disch_then (qx_choosel_then [`start`,`final`,`raw`,`data`,`sources`]
+    (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC)) >>
+  qabbrev_tac `packages = MAP (set_internal_package_target rpolicy.rpol_target o
+    package_internal_fn tops T (K global_nonreentrant_slot) T extent) sources` >>
+  qpat_assum `Abbrev (packages = _)`
+    (assume_tac o REWRITE_RULE [markerTheory.Abbrev_def]) >>
+  `lowering_context_ok raw /\
+    unit.cu_context.ctx_functions = raw.ctx_functions /\
+    ctx_ptr_param_list unit.cu_context = ctx_ptr_param_list raw` by
+    (qpat_assum `unit.cu_context = install_immutable_reservation _ _`
+       (fn eq => qpat_assum `lowering_context_ok unit.cu_context`
+          (mp_tac o REWRITE_RULE [eq, reserve_immutables_write_context]) >>
+          PURE_REWRITE_TAC [eq, reserve_immutables_ptr_params]) >>
+     simp_tac bool_ss [install_immutable_reservation_def, venom_context_accfupds]) >>
+  `!src. MEM src sources ==> MEM src (FST (SND (classify_functions tops)))` by
+    (qpat_assum `sources = _` SUBST1_TAC >>
+     Cases_on `SND (SND (SND (classify_functions tops)))` >> simp[]) >>
+  `ALL_DISTINCT sources` by
+    (qpat_assum `sources = _` SUBST1_TAC >>
+     Cases_on `classify_functions tops` >> PairCases_on `r` >>
+     drule_all checked_ordered_sources >> Cases_on `r2` >> simp[]) >>
+  `~internal_label_ok "__deploy"` by simp[internal_label_ok_def] >>
+  `lower_vyper_deploy_unit_mods [(NONE,tops)] [] rpolicy runtime_bc = SOME unit` by
+    simp[lower_vyper_deploy_unit_mods_singleton] >>
+  drule lowering_deploy_unique_nonassign_outputs >> disch_tac >>
+  `EVERY (\p. internal_label_ok (FST p)) packages` by
+    (qpat_assum `packages = MAP _ _` (fn eq => PURE_REWRITE_TAC [eq]) >>
+     MATCH_ACCEPT_TAC internal_index_packages_have_labels) >>
+  mp_tac (full_beta (Q.INST [
+    `deploy` |-> `T`,`target` |-> `rpolicy.rpol_target`,
+    `tops` |-> `tops`,`unit` |-> `<|cu_context := raw; cu_data_segment := unit.cu_data_segment|>`,
+    `layouts` |-> `layouts`,`addr` |-> `addr`,`art` |-> `art`,
+    `packages` |-> `packages`,`sources` |-> `sources`,`extent` |-> `extent`,
+    `tr` |-> `T`,`keys` |-> `K global_nonreentrant_slot`,`entry_name` |-> `"__deploy"`,
+    `start` |-> `start`,`final` |-> `final`,`data` |-> `data`] checked_index_packages)) >>
+  simp_tac (srw_ss()) [] >>
+  impl_tac >- (ntac 9 (conj_tac >- first_assum ACCEPT_TAC) >>
+    qpat_assum `!ce params has_buf nr key trans view ctor ilen ss ret_ty entry after cut users. _`
+      (ACCEPT_TAC o SIMP_RULE (srw_ss()) [])) >>
+  disch_then (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC) >>
+  RULE_ASSUM_TAC (SIMP_RULE bool_ss [] o full_beta) >> simp_tac bool_ss [] >>
+  qx_genl_tac [`func`,`inst`] >> strip_tac >>
+  `!i v. MEM i (fn_insts func) /\ i.inst_opcode <> ASSIGN /\ MEM v i.inst_outputs ==>
+    FILTER (\w. MEM v w.inst_outputs) (fn_insts func) = [i]` by
+    (qpat_x_assum `!f i v. MEM f unit.cu_context.ctx_functions /\ _ ==> _`
+      (qspec_then `func` mp_tac) >> asm_simp_tac bool_ss []) >>
+  `MEM func raw.ctx_functions` by metis_tac[] >>
+  Cases_on `func.fn_name = "__deploy"`
+  >- (mp_tac (full_beta (Q.INST [
+        `ctx` |-> `raw`,`packages` |-> `packages`,`data` |-> `data`,
+        `Q` |-> `^deploy_invoke_index_at func`,`func` |-> `func`,
+        `entry_name` |-> `"__deploy"`,`start` |-> `start`,`final` |-> `final`,
+        `action` |-> `^deploy_index_action extent tops rpolicy.rpol_target runtime_bc
+          (SND (SND (SND (classify_functions tops))))`] index_extracted_entry)) >>
+      simp_tac bool_ss [] >>
+      impl_tac
+      >- (rpt (conj_tac >- first_assum ACCEPT_TAC) >>
+          mp_tac (full_beta (Q.INST [
+            `addr` |-> `addr`,`art` |-> `art`,`layouts` |-> `layouts`,`unit` |-> `unit`,
+            `tops` |-> `tops`,`target` |-> `rpolicy.rpol_target`,`func` |-> `func`,
+            `extent` |-> `extent`,`bc` |-> `runtime_bc`] deploy_entry_action_index)) >>
+          qpat_assum `unit.cu_context.ctx_functions = raw.ctx_functions`
+            (fn eq => PURE_REWRITE_TAC [eq]) >>
+          simp_tac bool_ss [] >>
+          impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+          simp_tac bool_ss []) >>
+      PURE_ONCE_REWRITE_TAC [EVERY_MEM] >>
+      disch_then (qspec_then `inst` mp_tac) >> asm_simp_tac bool_ss [LENGTH_APPEND]) >>
+  qpat_x_assum `!func. MEM func raw.ctx_functions /\ _ ==> EVERY _ _`
+    (qspec_then `func` mp_tac) >>
+  impl_tac >- asm_simp_tac bool_ss [] >>
+  PURE_ONCE_REWRITE_TAC [EVERY_MEM] >>
+  disch_then (qspec_then `inst` mp_tac) >>
+  qpat_assum `unit.cu_context.ctx_functions = raw.ctx_functions`
+    (fn fs_eq => qpat_assum `ctx_ptr_param_list unit.cu_context = ctx_ptr_param_list raw`
+      (fn ptr_eq => PURE_REWRITE_TAC [fs_eq,ptr_eq])) >>
+  qpat_assum `MEM inst (fn_insts func)` (fn mem => qpat_assum `inst.inst_opcode = INVOKE`
+    (fn opc => simp_tac bool_ss [mem,opc]))
+QED
+
+Theorem lowering_invoke_index:
+  ^stmt_no_param_suffix ==> ^lowering_invoke_index_statement
+Proof
+  strip_tac >> Cases_on `deploy` >> simp_tac bool_ss [] >>
+  (disch_then (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC) >>
+   FIRST (map (match_mp_tac o SIMP_RULE bool_ss [] o full_beta)
+     [deploy_unit_invoke_index, runtime_unit_invoke_index]) >>
+   rpt conj_tac >> first_assum ACCEPT_TAC)
+QED
