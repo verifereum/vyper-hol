@@ -138,10 +138,10 @@ Definition body_iterator_full_ok_mods_def[nocompute]:
 End
 
 Definition body_for_full_ok_mods_def[nocompute]:
-  body_for_full_ok_mods mods exps cx (tyv : type_value) (nm : identifier)
+  body_for_full_ok_mods retaint mods exps cx (tyv : type_value) (nm : identifier)
     body (vs : eval_result list) <=>
     (?s v t. vs <> [] /\ read_result cx (HD vs) s = (INL v,t)) ==>
-    body_stmts_full_ok_mods F mods exps cx body
+    body_stmts_full_ok_mods retaint mods exps cx body
 End
 
 Definition body_base_target_full_ok_mods_def[nocompute]:
@@ -407,7 +407,7 @@ QED
 
 Theorem body_for_full_ok_mods_singleton:
   ALOOKUP cx.sources cx.txn.target = SOME [(NONE,tops)] ==>
-  (body_for_full_ok_mods [(NONE,tops)] [] cx tyv nm body vs <=>
+  (body_for_full_ok_mods F [(NONE,tops)] [] cx tyv nm body vs <=>
      body_for_full_ok cx tyv nm body vs)
 Proof
   strip_tac >>

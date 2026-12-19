@@ -145,9 +145,9 @@ QED
 
 Theorem range_full_body_ih:
   !cx tyv id body n1 N.
-    body_for_full_ok_mods mods exps cx tyv id body
+    body_for_full_ok_mods retaint mods exps cx tyv id body
       (GENLIST (\j. Value (IntV (n1 + &j))) N) /\ 0 < N ==>
-    body_stmts_full_ok_mods F mods exps cx body
+    body_stmts_full_ok_mods retaint mods exps cx body
 Proof
   rpt gen_tac >> Cases_on `N` >>
   simp[GENLIST_CONS, bodyFullPredsModsTheory.body_for_full_ok_mods_def,
@@ -240,7 +240,7 @@ Theorem range_cons_source_pre:
        EXISTS (occurs_abi_decode_target target o SND) mods) /\
     call_evaluation_safe cx
       (int_calls_stmt (For id typ (Range e1 e2) bound body)) /\
-    body_for_full_ok_mods mods exps cx tyv id body
+    body_for_full_ok_mods retaint mods exps cx tyv id body
       (GENLIST (\j. Value (IntV (n1 + &j))) N) /\
     k + LENGTH (a::rs) = N /\
     a::rs = GENLIST (\j. Value (IntV (n1 + &(k+j)))) (LENGTH (a::rs)) /\
@@ -248,7 +248,7 @@ Theorem range_cons_source_pre:
     gas_admissible (eval_for cx tyv id body NONE (a::rs)) (stmt_res_ok lctx) es
     ==>
     a = Value (IntV (n1 + &k)) /\ k < N /\
-    body_stmts_full_ok_mods F mods exps cx body /\
+    body_stmts_full_ok_mods retaint mods exps cx body /\
     (?body_env'. type_stmts (extend_local env id typ F) ret_ty body =
                   SOME body_env') /\
     id NOTIN FDOM env.var_types /\
@@ -1571,27 +1571,34 @@ Proof
     drule_all >> simp[]
 QED
 
-(* Allocation leaves all existing bytes unchanged; newly tainted bytes start
-   beyond every old allocation, including reused allocation sites. *)
-Theorem range_alloca_full_frame:
+Triviality range_alloca_full_frame:
   stmt_state_rel H ctx func cenv cx es s /\
   local_ptrs_reserved cenv sa /\ t.vs_memory = s.vs_memory /\
   (!x. not_fresh_at sa x ==> lookup_var x t = lookup_var x s) /\
-  (!i. i IN tn'.t_mem ==> i IN tn.t_mem \/ s.vs_alloca_next <= i) ==>
+  (!aid b len. aid < sa.cs_next_id /\ FLOOKUP s.vs_allocas aid = SOME (b,len) ==>
+     loweringStateRelDefs$regions_disjoint alloc_base alloc_size b len) /\
+  lo <= s.vs_alloca_next /\ lo <= alloc_base /\
+  (!i. i IN tn'.t_mem ==>
+       i IN tn.t_mem \/ s.vs_alloca_next <= i \/
+       (alloc_base <= i /\ i < alloc_base + alloc_size)) ==>
   alloca_frame cenv es sa s cenv es t /\
+  ctor_immutable_kept lo [] cenv cx s tn t tn' /\
   (!aid off sz i.
      FLOOKUP s.vs_allocas aid = SOME (off,sz) /\ aid < sa.cs_next_id /\
-     (!name b len. local_region cenv es.scopes s name b len ==>
-                     off + sz <= b \/ b + len <= off) /\
      off <= i /\ i < off + sz /\ i IN tn'.t_mem ==> i IN tn.t_mem)
 Proof
-  strip_tac >> conj_tac
-  >- (irule alloca_frame_of_mem_frame >> simp[] >> metis_tac[]) >>
+  strip_tac >> rpt conj_tac
+  >- (irule alloca_frame_of_mem_frame >> simp[] >> metis_tac[])
+  >- (simp[ctor_immutable_kept_def] >> rpt strip_tac >>
+       qpat_assum `!i. i IN tn'.t_mem ==> _` (drule_then strip_assume_tac) >>
+       decide_tac) >>
   drule stmt_state_rel_local_ptrs_alloca >>
   simp[alloca_inv_def, alloca_next_valid_def] >> strip_tac >>
   rpt gen_tac >> strip_tac >>
   `off + sz <= s.vs_alloca_next` by metis_tac[] >>
-  `~(s.vs_alloca_next <= i)` by decide_tac >> metis_tac[]
+  `loweringStateRelDefs$regions_disjoint alloc_base alloc_size off sz` by metis_tac[] >>
+  qpat_assum `!i. i IN tn'.t_mem ==> _` (drule_then strip_assume_tac) >>
+  fs[loweringStateRelDefsTheory.regions_disjoint_def] >> decide_tac
 QED
 
 (* The checked entry's scalar prefix, including both exact revert endpoints. *)
@@ -2453,7 +2460,7 @@ Theorem range_full_body_entry:
       !st0 es0 s0 G0 tn0 n1 n2 N k a rs es s G tn w.
         n1 <= n2 /\ N = Num (n2 - n1) /\ N < dimword (:256) /\
         value_has_type tyv (IntV n1) /\ value_has_type tyv (IntV n2) /\
-        body_for_full_ok_mods mods exps cx tyv id body
+        body_for_full_ok_mods F mods exps cx tyv id body
           (GENLIST (\j. Value (IntV (n1 + &j))) N) /\ k + LENGTH (a::rs) = N /\
         a::rs = GENLIST (\j. Value (IntV (n1 + &(k + j)))) (LENGTH (a::rs)) /\
         body_const_cells_agree mods cx env es /\
@@ -4243,7 +4250,8 @@ Proof
         `[mk_inst (st.cs_next_id + 1) JMP [Label entry_lbl] []]`] >> simp[]) >>
   drule_then strip_assume_tac loweringHaltTheory.compile_alloc_buffer_insts >>
   drule_all (INST_TYPE [beta |-> alpha]
-    bodyFullAllocaFreshTheory.alloc_buffer_origin_ptr_path_exact) >>
+    (REWRITE_RULE []
+      (Q.INST [`retaint` |-> `F`] bodyFullAllocaFreshTheory.alloc_buffer_origin_ptr_path_exact))) >>
   disch_then (qspecl_then [`tnE`, `explicit`, `PG`, `GE`]
     (qx_choosel_then [`q`, `w`, `sA`, `GA`, `tnA`] strip_assume_tac)) >>
   `q = p` by fs[] >> qpat_x_assum `q = p` SUBST_ALL_TAC >>
@@ -4291,10 +4299,18 @@ Proof
      simp[] >> irule bodyFullAllocaFreshTheory.alloc_buffer_ghost_inv_at_locals >>
      conj_tac >- first_assum ACCEPT_TAC >>
      qexistsl_tac [`GE`, `w2n w + sz`, `func`, `s`, `st`, `tnE`] >> simp[]) >>
-  `alloca_frame cenv ea st s cenv ea sA` by
-    (irule (INST_TYPE [alpha |-> ``:256``] (cj 1 range_alloca_full_frame)) >> simp[] >>
-     conj_tac >- (qexistsl_tac [`tnE`, `tnA`] >> simp[SF DISJ_ss] >> metis_tac[]) >>
-     qexistsl_tac [`storage_trace_horizon ea.storage_trace`, `ctx`, `cx`, `func`] >> simp[]) >>
+  `lo <= w2n (w :256 word)` by
+    (qpat_assum `allocas_from lo sA`
+       (mp_tac o Q.SPECL [`st.cs_next_id`, `w2n (w :256 word)`, `sz`] o
+        REWRITE_RULE [allocas_from_def]) >> simp[]) >>
+  mp_tac (Q.INST [`H` |-> `storage_trace_horizon ea.storage_trace`,
+    `ctx` |-> `ctx`, `func` |-> `func`, `cenv` |-> `cenv`, `cx` |-> `cx`,
+    `es` |-> `ea`, `sa` |-> `st`, `s` |-> `s`, `t` |-> `sA`,
+    `tn` |-> `tnE`, `tn'` |-> `tnA`, `lo` |-> `lo`,
+    `alloc_base` |-> `w2n (w :256 word)`, `alloc_size` |-> `sz`]
+    (INST_TYPE [alpha |-> ``:256``] range_alloca_full_frame)) >>
+  impl_tac >- (simp[] >> metis_tac[]) >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
   `alloca_frame cenv es sa s0 cenv ea sA` by
     (irule alloca_frame_trans >> metis_tac[]) >>
   `s0.vs_alloca_next <= sA.vs_alloca_next /\
@@ -4308,18 +4324,13 @@ Proof
      (!nm b z'. local_region cenv es.scopes s0 nm b z' ==> off+z <= b \/ b+z' <= off) /\
      off <= i /\ i < off+z /\ i IN tnA.t_mem ==> i IN tn0.t_mem` by
     (rpt gen_tac >> strip_tac >>
-     `off + z <= s.vs_alloca_next` by
-       (qpat_assum `alloca_inv s` (mp_tac o REWRITE_RULE [alloca_inv_def, alloca_next_valid_def]) >>
-        strip_tac >> first_x_assum (qspecl_then [`aid`, `off`, `z`] mp_tac) >> simp[]) >>
+     `FLOOKUP s.vs_allocas aid = SOME (off,z) /\ aid < st.cs_next_id` by
+       (conj_tac >- metis_tac[] >> decide_tac) >>
      `i IN tnE.t_mem` by
-       (qpat_assum `!i. i IN tnA.t_mem <=> _` (qspec_then `i` mp_tac) >>
-        `~(s.vs_alloca_next <= i)` by decide_tac >> simp[]) >>
+       (qpat_assum `!aid off sz i. _ ==> i IN tnE.t_mem` irule >>
+        metis_tac[]) >>
      qpat_assum `!aid off z i. _ ==> i IN tn0.t_mem` (qspecl_then [`aid`,`off`,`z`,`i`] mp_tac) >>
      impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >> disch_then ACCEPT_TAC) >>
-  `ctor_immutable_kept lo [] cenv cx s tnE sA tnA` by
-    (simp[ctor_immutable_kept_def] >> rpt strip_tac >>
-     `~(s.vs_alloca_next <= i)` by decide_tac >>
-     qpat_assum `!i. i IN tnA.t_mem <=> _` (qspec_then `i` mp_tac) >> simp[]) >>
   qexists_tac `w` >>
   qpat_x_assum `(n1 <= n2 /\ _) \/ _` strip_assume_tac
   >- suspend "literal_init"
@@ -4878,7 +4889,7 @@ val range_full_round_statement = ``
         n1 <= n2 /\ N = Num (n2 - n1) /\ N < dimword (:256) /\
         value_has_type tyv (IntV n1 :value) /\
         value_has_type tyv (IntV n2 :value) /\
-        body_for_full_ok_mods mods exps cx tyv id body
+        body_for_full_ok_mods bool$F mods exps cx tyv id body
           (GENLIST (\(j :num). Value (IntV (n1 + ((&j) :int)) :value)) N) ==>
         !(cenv' :compile_env)
             (Inv :(bool # 256 word # type_value) list # num list ->
@@ -6151,7 +6162,7 @@ Theorem compile_for_range_frag_full:
     lift_option_type (evaluate_type tenv typ) "For evaluate_type" s'' =
       (INL tyv,t) /\ eval_iterator cx (Range e1 e2) s'3' = (INL (NONE,vs),t') /\
     check (compatible_bound (Dynamic n) (LENGTH vs)) "For too long" s'4' =
-      (INL x,t'') ==> body_for_full_ok_mods mods exps cx tyv id body vs) /\
+      (INL x,t'') ==> body_for_full_ok_mods F mods exps cx tyv id body vs) /\
   (!tenv s'' tyv t.
     tenv = get_tenv cx /\
     lift_option_type (evaluate_type tenv typ) "For evaluate_type" s'' =
@@ -6307,8 +6318,8 @@ fun defer_exists_conv tm =
 
 val range_join_rounds_source_tac =
   rangeForDriverLib.range_join_rounds_source_tac
-    `body_for_full_ok_mods mods exps cx tyv id body rs`
-    `!tenv s'' tyv t s'3' vs t' s'4' x t''. _ ==> body_for_full_ok_mods _ _ _ _ _ _ _`;
+    `body_for_full_ok_mods F mods exps cx tyv id body rs`
+    `!tenv s'' tyv t s'3' vs t' s'4' x t''. _ ==> body_for_full_ok_mods F _ _ _ _ _ _ _`;
 
 val range_join_rounds_post_tac =
   irule gas_outcome_full_mods_post_mono >>
