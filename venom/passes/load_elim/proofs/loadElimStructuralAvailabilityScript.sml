@@ -7,7 +7,7 @@ Ancestors
   loadElimOccurrencePredecessor loadElimAssignSemantics venomExecProofs
   loadElimAbsoluteKey loadElimKeyRead loadElimKeyReadOperational
   venomExecSemantics venomState venomInst finite_map list rich_list venomWf
-  o2RootOccurrence
+  o2RootOccurrence singleUseExpansionSupplySim loadElimLastWriter
 
 Theorem le_occ_prefix_singleton_current_structural:
   le_occ_prefix C fn s0 es i s /\
@@ -47,6 +47,29 @@ Proof
   strip_tac >> drule_all le_occ_prefix_annotate >> strip_tac >>
   irule le_occ_prefix_singleton_current_structural >>
   metis_tac[]
+QED
+
+Theorem le_occ_prefix_boundary_operand_defined:
+  wf_function fn /\ fn_inst_wf fn /\ fn_entry_label fn = SOME s0.vs_current_bb /\
+  le_occ_prefix C fn s0 h inst s /\ lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+  is_terminator inst.inst_opcode /\ step_inst fuel C inst s = OK t /\
+  def_available_at fn bb NONE v ==>
+  ?w. lookup_var v t = SOME w
+Proof
+  strip_tac >>
+  `active_inst fn inst s` by metis_tac[le_occ_prefix_active] >>
+  drule_all le_active_terminator_end >> strip_tac >>
+  `inst = LAST bb.bb_instructions` by
+    (gvs[] >> Cases_on `bb.bb_instructions` >> gvs[LAST_EL]) >>
+  `def_available_at fn bb (SOME inst) v` by
+    metis_tac[sue_available_before_terminator, lookup_block_MEM] >>
+  `inst.inst_opcode <> PHI` by
+    (strip_tac >> gvs[is_terminator_def]) >>
+  drule_all le_occ_available_last_writer >> strip_tac >>
+  drule_all le_occ_valid_writer_defined >> strip_tac >>
+  `eval_operand (Var v) t = eval_operand (Var v) s` by
+    metis_tac[le_terminator_operand] >>
+  fs[eval_operand_def, optionTheory.IS_SOME_EXISTS] >> metis_tac[]
 QED
 
 Theorem le_occ_prefix_exit_singleton_current_structural:
