@@ -277,7 +277,8 @@ Proof
     by metis_tac[joint_trace_endpoint] >>
   disj2_tac >> gvs[lowered_mem_fact_def] >>
   Cases_on `~is_terminator inst.inst_opcode \/ MEM inst.inst_opcode [RETURN; REVERT]`
-  >- (drule_then strip_assume_tac generate_context_plan_spill_gap >>
+  >- (drule_then (CONJUNCTS_THEN2 assume_tac (assume_tac o CONJUNCT1))
+        generate_context_plan_spill_gap >>
       drule_then (CONJUNCTS_THEN2 assume_tac assume_tac) generate_context_plan_spill_coverage >>
       `w2n s.vs_initial_fmp = cpl.cp_initial_fmp` by
         (drule raw_reachable_initial_fmp >> simp[LESS_MOD]) >>

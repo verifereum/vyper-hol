@@ -63,7 +63,8 @@ Proof
         (irule normal_terminator_mem_ranges_empty >> simp[] >>
          qexists_tac `C` >> metis_tac[]) >>
       simp[lowered_mem_ok_def]) >>
-  drule_then strip_assume_tac generate_context_plan_spill_gap >>
+  drule_then (CONJUNCTS_THEN2 assume_tac (assume_tac o CONJUNCT1))
+    generate_context_plan_spill_gap >>
   drule_then (CONJUNCTS_THEN2 assume_tac assume_tac)
     generate_context_plan_spill_coverage >>
   `eom = cpl.cp_max_static_eom` by metis_tac[optionTheory.SOME_11] >>

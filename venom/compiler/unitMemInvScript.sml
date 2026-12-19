@@ -246,8 +246,6 @@ QED
 Theorem disjoint_ranges_lowered_mem_ok:
   source_memory_reads_disjoint cp inst s /\
   context_source_memory_writes_disjoint cp inst s /\
-  (!r. MEM r cp.cp_regions /\ r.sr_spill_base < r.sr_spill_end ==>
-       eom <= r.sr_spill_base /\ r.sr_spill_end <= fmp) /\
   (!i. eom <= i /\ i < fmp ==>
        ?r. MEM r cp.cp_regions /\ r.sr_spill_base <= i /\ i < r.sr_spill_end) /\
   (fmp = 0 \/ eom < fmp) ==>

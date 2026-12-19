@@ -346,9 +346,10 @@ QED
 Resume native_window_rtc_clip[terminal]:
   `!a b. RTC (\x y. block_step bb x = (OK y,F)) a b ==> a.vs_inst_idx <= b.vs_inst_idx` by
     (ho_match_mp_tac RTC_INDUCT >> BETA_TAC >> conj_tac >- simp[] >>
-     rpt strip_tac >> drule_then assume_tac block_step_continue_inst_idx >> decide_tac) >>
+     rpt strip_tac >>
+     drule_then assume_tac (REWRITE_RULE [ADD1] venomExecProofsTheory.block_step_increments_idx) >> decide_tac) >>
   `u.vs_inst_idx = s.vs_inst_idx + 1` by
-    (drule_then mp_tac block_step_continue_inst_idx >> simp[]) >>
+    (drule_then mp_tac (REWRITE_RULE [ADD1] venomExecProofsTheory.block_step_increments_idx) >> simp[]) >>
   first_x_assum drule >> simp[]
 QED
 

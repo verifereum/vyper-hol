@@ -4,12 +4,6 @@ Ancestors
   stateEquiv instIdxIndep gasCount venomInst venomEffects list rich_list relation
   pair option words arithmetic createHaltDefs createHaltRunPin
 
-Theorem block_step_continue_inst_idx:
-  block_step bb a = (OK u, F) ==> u.vs_inst_idx = a.vs_inst_idx + 1
-Proof
-  rewrite_tac[GSYM ADD1] >> MATCH_ACCEPT_TAC block_step_increments_idx
-QED
-
 Overload result_error[local] =
   ``\(r:exec_result). case r of Error e => SOME e | _ => NONE``
 
@@ -171,7 +165,7 @@ Proof
      disch_then (CONJUNCTS_THEN2 (qx_choosel_then [`i`,`u`] strip_assume_tac) assume_tac) >>
      qexists_tac `i` >>
      fs[MEM, next_inst_def, ADD1, update_var_inst_idx] >>
-     (conj_tac >- metis_tac[block_step_continue_inst_idx]) >>
+     (conj_tac >- metis_tac[REWRITE_RULE [ADD1] venomExecProofsTheory.block_step_increments_idx]) >>
      metis_tac[block_step_continue_gas]) >>
   conj_tac >- decide_tac >>
   `x.vs_inst_idx < z.vs_inst_idx` by decide_tac >>
@@ -255,7 +249,8 @@ Proof
     fs[next_inst_def, venom_state_fupdcanon, MEM, ADD1]) >>
   rename1 `block_step bb s = (OK u,done)` >>
   Cases_on `done` >> simp[] >>
-  drule_then assume_tac block_step_continue_inst_idx >>
+  drule_then assume_tac
+    (REWRITE_RULE [ADD1] venomExecProofsTheory.block_step_increments_idx) >>
   drule_all_then assume_tac block_step_continue_gas >>
   Cases_on `i.inst_opcode = CREATE \/ i.inst_opcode = CREATE2`
   >- (simp[] >> rpt strip_tac >> metis_tac[]) >>

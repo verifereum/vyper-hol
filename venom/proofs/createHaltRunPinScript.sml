@@ -36,7 +36,7 @@ Proof
   simp[next_inst_def, lookup_var_def, state_frame_def, venom_state_component_equality]
 QED
 
-Triviality pin_agree_operand:
+Theorem pin_agree_operand:
   agrees_outside tv s t /\ ~uses_taint i tv /\ MEM op i.inst_operands ==>
   eval_operand op s = eval_operand op t
 Proof
