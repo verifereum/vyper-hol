@@ -5,7 +5,7 @@ Ancestors
 (* The suffix's endpoint is fixed before quantifying over horizons. *)
 
 Theorem gas_outcome_full_mods_zero_suffix_mono:
-  gas_outcome_full_mods F (DF, lo, explicit, ctx, func, PG) mods cx st0 source
+  gas_outcome_full_mods retaint (DF, lo, explicit, ctx, func, PG) mods cx st0 source
     (es, s, G, tn) Q R /\
   (!res ee G1 tn1 t.
      storage_trace_domain cx st0 ee.storage_trace /\
@@ -13,15 +13,15 @@ Theorem gas_outcome_full_mods_zero_suffix_mono:
           Q H res ee G1 tn1 t) ==>
      ?u G2 tn2.
        !H. valid_horizon cx st0 H ee.storage_trace ==>
-         gas_origin_ptr_path F (DF H, lo, explicit, ctx, func, PG)
+         gas_origin_ptr_path retaint (DF H, lo, explicit, ctx, func, PG)
            (t, G1, tn1) [] (OK u, G2, tn2) /\
          Q' H res ee G2 tn2 u) /\
   (!H res ee gt r. R H res ee gt r ==> R' H res ee gt r) ==>
-  gas_outcome_full_mods F (DF, lo, explicit, ctx, func, PG) mods cx st0 source
+  gas_outcome_full_mods retaint (DF, lo, explicit, ctx, func, PG) mods cx st0 source
     (es, s, G, tn) Q' R'
 Proof
   strip_tac >>
-  qpat_x_assum `gas_outcome_full_mods F _ _ _ _ _ _ _ _`
+  qpat_x_assum `gas_outcome_full_mods retaint _ _ _ _ _ _ _ _`
     (strip_assume_tac o ONCE_REWRITE_RULE [gas_outcome_full_mods_def])
   >~ [`gas_bad_storage_at _ _ _ _ _ _`]
   >- (rewrite_tac[gas_outcome_full_mods_def] >> qexists_tac `marks` >>
@@ -51,11 +51,11 @@ Proof
   impl_tac >- simp[] >> strip_tac >> fs[exit_result_def] >>
   qexistsl_tac [`res`, `ee`, `OK u`, `G2`, `tn2`] >> simp[] >>
   rpt strip_tac >>
-  qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path F _ _ marks _`
+  qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path retaint _ _ marks _`
     (qspec_then `H` (drule_then assume_tac)) >>
-  qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path F _ _ [] _ /\ _`
+  qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path retaint _ _ [] _ /\ _`
     (qspec_then `H` (drule_then strip_assume_tac)) >> simp[] >>
-  qpat_assum `gas_origin_ptr_path F _ (s,G,tn) marks _`
+  qpat_assum `gas_origin_ptr_path retaint _ (s,G,tn) marks _`
     (mp_tac o MATCH_MP gas_origin_ptr_path_append) >>
   simp[] >> disch_then drule >> simp[]
 QED
