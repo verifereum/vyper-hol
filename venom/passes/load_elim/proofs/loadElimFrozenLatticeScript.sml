@@ -22,7 +22,8 @@ Ancestors
   memLocDefs list rich_list
   finite_map pred_set arithmetic
   o2RootOccurrence loadElimSites loadElimOccurrenceRead loadElimExitCurrentness
-  loadElimStaticPhiInputs loadElimLatestRetention
+  loadElimStaticPhiInputs loadElimLatestRetention pointerConfinedDefs
+  basePtrDefs loadElimOperandValidity loadElimSingletonSuffix
 
 Definition le_frozen_lattice_sound_def:
   le_frozen_lattice_sound C original fn sites demanded space result s0 <=>
@@ -144,6 +145,58 @@ Proof
   >- (qexistsl [`pre'`, `bb`, `n`, `fuel`, `u'`, `t`, `l`, `op`] >>
       PURE_REWRITE_TAC[GSYM APPEND_ASSOC, APPEND] >> gvs[]) >>
   metis_tac[MEM_APPEND, MEM]
+QED
+
+Theorem le_nonmemory_generated_range_kept:
+  wf_function fn /\ fn_inst_wf fn /\ le_reachable_ssa fn /\ ssa_form fn /\ FINITE R /\
+  (!inst out rest.
+    MEM inst (fn_insts fn) /\
+    (inst.inst_opcode = ALLOCA \/ inst.inst_opcode = DALLOCA \/ inst.inst_opcode = BUMP) /\
+    inst.inst_outputs = out::rest ==> out IN R) /\
+  (!inst v rest.
+    MEM inst (fn_insts fn) /\ MEM inst.inst_opcode le_nonmemory_opcodes /\
+    inst.inst_operands = Var v :: rest ==> v NOTIN pointer_derived_vars fn R) /\
+  le_configured_context ctx /\ ctx.lctx_addr_space <> AddrSp_Memory /\
+  ctx.lctx_dfg = dfg_build_function fn /\ ctx.lctx_bp = bp_analyze (cfg_analyze fn) fn /\
+  wf_alias_sets ctx.lctx_aliases /\ fn_entry_label fn = SOME s0.vs_current_bb /\
+  is_fixpoint (df_process_block Forward NONE load_join load_transfer
+    load_edge_transfer ctx (OPTION_MAP (\l. (l,SOME FEMPTY)) (fn_entry_label fn))
+    (cfg_analyze fn) fn.fn_blocks) (cfg_analyze fn).cfg_dfs_pre
+    (load_analyze ctx fn) /\
+  le_occ_prefix C fn s0 (pre ++ StepOcc bb n fuel u t :: mid) i s /\
+  le_transfer_generates ctx (EL n bb.bb_instructions) key gen /\
+  eval_operand (HD (EL n bb.bb_instructions).inst_operands) u = SOME w /\
+  EVERY (le_retained_key_occ ctx fn key accept) mid ==>
+  (load_key_to_memloc ctx.lctx_dfg ctx.lctx_bp ctx.lctx_addr_space key).ml_alloca = NONE /\
+  EVERY (le_occ_keeps ctx.lctx_addr_space (w2n w)) mid
+Proof
+  strip_tac >>
+  `MEM (StepOcc bb n fuel u t) (pre ++ StepOcc bb n fuel u t :: mid)` by simp[] >>
+  drule_all le_occ_step_static >> strip_tac >>
+  `MEM (EL n bb.bb_instructions) (fn_insts fn)` by
+    (metis_tac[MEM_fn_insts, EL_MEM]) >>
+  `le_inst_operands_valid ctx.lctx_dfg (EL n bb.bb_instructions) u` by
+    metis_tac[le_occ_step_operands_valid] >>
+  drule_all le_nonmemory_generation_untracked >> strip_tac >> simp[] >>
+  drule_all le_configured_unrooted_generation_range >>
+  disch_then (qspec_then `\_ : num. NONE : (num # num) option` assume_tac) >>
+  simp[EVERY_MEM] >> qx_gen_tac `q` >> strip_tac >>
+  reverse (namedCases_on `q` ["qb j k x y", "qb x y"])
+  >- simp[le_occ_keeps_def] >>
+  `MEM (StepOcc qb j k x y) (pre ++ StepOcc bb n fuel u t :: mid)` by simp[] >>
+  `le_retained_key_occ ctx fn key accept (StepOcc qb j k x y)` by fs[EVERY_MEM] >>
+  `MEM (EL j qb.bb_instructions) (fn_insts fn)` by
+    (drule_all (Q.INST [`bb` |-> `qb`, `n` |-> `j`, `fuel` |-> `k`, `u` |-> `x`,
+       `t` |-> `y`] le_occ_step_static) >> strip_tac >>
+     metis_tac[MEM_fn_insts, EL_MEM]) >>
+  `le_inst_operands_valid ctx.lctx_dfg (EL j qb.bb_instructions) x` by
+    metis_tac[le_occ_step_operands_valid] >>
+  drule_all le_occ_retained_transfer >> strip_tac >>
+  match_mp_tac (Q.INST [`R` |-> `R`, `cfg` |-> `cfg_analyze fn`, `fn` |-> `fn`,
+    `initial` |-> `df_at NONE (load_analyze ctx fn) qb.bb_label j`,
+    `inst` |-> `EL j qb.bb_instructions`, `key` |-> `key`, `ops` |-> `ops`,
+    `sites` |-> `\_ : num. NONE : (num # num) option`] le_nonmemory_retained_step_keeps) >>
+  simp[] >> rpt conj_tac >> first_assum ACCEPT_TAC
 QED
 
 Theorem le_frozen_point_key_var_source:
