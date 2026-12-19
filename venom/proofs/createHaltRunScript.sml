@@ -683,10 +683,16 @@ Proof
   gvs[block_step_def, next_inst_def]
 QED
 
-Triviality halt_next_clip:
+Theorem halt_next_clip:
   next_inst (halt_clip_state n s) = halt_clip_state n (next_inst s)
 Proof
   simp[next_inst_def, venom_state_component_equality]
+QED
+
+Theorem clip_update:
+  update_var v w (halt_clip_state n s) = halt_clip_state n (update_var v w s)
+Proof
+  simp[update_var_def, venom_state_component_equality]
 QED
 
 Triviality halt_run_clip:
@@ -777,7 +783,7 @@ Proof
       qx_gen_tac `word` >>
       `update_var out word (halt_clip_state n u) =
        halt_clip_state n (update_var out word u)` by
-        simp[update_var_def, venom_state_component_equality] >>
+        simp[clip_update] >>
       qpat_x_assum `!post ts k. _`
         (qspecl_then [`update_var out word u`, `out INSERT tv`, `n`] mp_tac) >>
       impl_tac >- simp[update_var_inst_idx] >> simp[update_var_def]) >>

@@ -104,17 +104,7 @@ Proof
   simp[next_inst_def]
 QED
 
-Triviality clip_next[simp]:
-  next_inst (unclip_state n s) = unclip_state n (next_inst s)
-Proof
-  simp[next_inst_def, venom_state_fupdcanon]
-QED
-
-Triviality clip_update[simp]:
-  update_var v w (unclip_state n s) = unclip_state n (update_var v w s)
-Proof
-  simp[update_var_def, venom_state_fupdcanon]
-QED
+val _ = augment_srw_ss [rewrites [halt_next_clip, clip_update]];
 
 Triviality block_step_no_error:
   get_instruction bb s.vs_inst_idx = SOME i ==>
