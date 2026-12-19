@@ -2940,9 +2940,10 @@ Triviality invoke_classified_source_package:
   MEM src (FST (SND (classify_functions tops))) /\
   package_internal_fn tops use_trans key_map deploy imm_extent src = pkg /\
   FST pkg = internal_fn_label (build_func_ids 0 tops name) name types deploy ==>
-  MEM (FunctionDecl Internal mut nr (FST (SND (SND src))) name fargs defaults ret stmts) tops /\
-  src = subst_consts_fn (module_consts_env tops [])
-    (mut,nr,FST (SND (SND src)),name,fargs,defaults,ret,stmts)
+  ?source_raw.
+    MEM (FunctionDecl Internal mut nr source_raw name fargs defaults ret stmts) tops /\
+    src = subst_consts_fn (module_consts_env tops [])
+      (mut,nr,source_raw,name,fargs,defaults,ret,stmts)
 Proof
   PairCases_on `src` >> simp[] >> strip_tac >>
   drule (iffLR loweringShapePropsTheory.MEM_classify_internal) >> strip_tac >>
@@ -2953,7 +2954,7 @@ Proof
      `vis <> External` by (Cases_on `vis` >> fs[include_fn_sig_def]) >>
      metis_tac[build_func_ids_11, function_visibility_distinct]) >>
   gvs[] >>
-  drule_all checked_internal_callable >> strip_tac >> gvs[]
+  drule_all checked_internal_callable >> strip_tac >> gvs[] >> metis_tac[]
 QED
 
 val lowering_invoke_index_statement = ``
@@ -3156,6 +3157,86 @@ Proof
     (Q.X_CHOOSE_THEN `at_arg` (Q.X_CHOOSE_THEN `vv` (Q.X_CHOOSE_THEN `after_expr` strip_assume_tac))) >>
   qexistsl_tac [`at_arg`, `vv`, `after_expr`] >>
   rpt conj_tac >> (REFL_TAC ORELSE first_assum ACCEPT_TAC)
+QED
+
+val indexed_callee_package = ``\tops deploy ctx nm.
+  !callee. lookup_function nm ctx.ctx_functions = SOME callee ==>
+    ?src use_trans key_map imm_extent callee_ce params has_buf lock key trans
+     view ctor ctor_extent ss ret_ty entry after bb.
+      MEM src (FST (SND (classify_functions tops))) /\
+      package_internal_fn tops use_trans key_map deploy imm_extent src =
+        (nm,callee_ce,params,has_buf,lock,key,trans,view,ctor,ctor_extent,ss,ret_ty) /\
+      compile_internal_function callee_ce params has_buf lock key trans view ctor ctor_extent
+        ss ret_ty entry = ((),after) /\
+      fn_has_code entry after callee /\ entry.cs_current_insts = [] /\
+      entry_block callee = SOME bb /\ bb.bb_label = entry.cs_current_bb /\
+      canonical_param_prefix callee``;
+
+Triviality checked_typed_invoke_index_at:
+  check_contract deploy layouts addr [(NONE,tops)] = SOME art /\
+  env.fn_sigs = art.cta_fn_sigs /\
+  well_typed_expr env (Call ty (IntCall ann (src,name)) supplied default_ret) /\
+  ce.ce_func_ids = build_func_ids 0 tops /\
+  ce.ce_func_param_types = build_func_param_types tops /\
+  ce.ce_func_info = build_func_info (get_struct_fields (make_struct_fields_map tops)) tops /\
+  ce.ce_func_defaults = build_func_defaults tops /\ ce.ce_is_ctor = deploy /\
+  lowering_context_ok unit.cu_context /\
+  MEM func unit.cu_context.ctx_functions /\ MEM inst (fn_insts func) /\
+  inst.inst_opcode = INVOKE /\
+  compile_call compile_expr ce ret_ty ty (IntCall ann (src,name))
+    supplied default_ret start = (call_vv,end_call) /\
+  fn_has_code start end_call func /\
+  ^direct_invoke_cut ce (src,name) supplied start end_call func inst /\
+  nm = internal_fn_label (ce.ce_func_ids name) name (ce.ce_func_param_types name) deploy /\
+  ^indexed_callee_package tops deploy unit.cu_context nm /\
+  (!i v. MEM i (fn_insts func) /\ i.inst_opcode <> ASSIGN /\ MEM v i.inst_outputs ==>
+    FILTER (\w. MEM v w.inst_outputs) (fn_insts func) = [i]) ==>
+  ^invoke_index_at func inst
+Proof
+  BETA_TAC >> disch_then (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC) >>
+  drule_all checked_call_source_decl >> strip_tac >>
+  qpat_x_assum `src = NONE` SUBST_ALL_TAC >>
+  `nsid_to_string (NONE,name) = name` by simp[nsid_to_string_def] >>
+  drule lowering_context_ok_integrity >> strip_tac >>
+  drule_all invoke_target_resolves_uniquely >> strip_tac >>
+  `decode_invoke inst = SOME (label,rest)` by simp[decode_invoke_def] >>
+  `?args. decode_invoke inst = SOME (nm,args)` by
+    (qpat_assum `?after_return after_supplied before_invoke after_invoke. _` strip_assume_tac >>
+     Cases_on `deploy` >> gvs[nsid_to_string_def]) >>
+  `label = nm` by metis_tac[optionTheory.SOME_11, pairTheory.PAIR_EQ] >>
+  `lookup_function nm unit.cu_context.ctx_functions = SOME callee` by metis_tac[] >>
+  qpat_x_assum `!callee. lookup_function nm _ = _ ==> _` drule >> strip_tac >>
+  mp_tac (Q.INST [`pkg` |-> `(nm,callee_ce,params,has_buf,lock,key,trans,view,
+      ctor,ctor_extent,ss,ret_ty')`, `types` |-> `ce.ce_func_param_types name`,
+      `fargs` |-> `formals`]
+    invoke_classified_source_package) >>
+  impl_tac >- simp[] >> strip_tac >>
+  qpat_x_assum `src = subst_consts_fn _ _` SUBST_ALL_TAC >>
+  qpat_x_assum `package_internal_fn _ _ _ _ _ (subst_consts_fn _ _) = _`
+    (assume_tac o REWRITE_RULE [constSubstTheory.subst_consts_fn_def]) >>
+  drule_all checked_packaged_callee_layout >> strip_tac >>
+  drule_all checked_internal_default_row >> strip_tac >>
+  `ce.ce_func_param_types name = MAP SND formals` by
+    (drule check_contract_function_names_distinct >> strip_tac >>
+     metis_tac[build_func_param_types_distinct, function_visibility_distinct]) >>
+  `LENGTH supplied + LENGTH (omitted_defaults ce name (LENGTH supplied)) =
+     LENGTH (ce.ce_func_param_types name)` by
+    (irule (cj 1 omitted_defaults_complete_arity) >>
+     simp[] >>
+     qexists_tac `subst_consts_exprs (module_consts_env tops []) defaults` >>
+     simp[loweringShapePropsTheory.subst_consts_exprs_length] >> decide_tac) >>
+  rename1 `ce.ce_func_info name = (callee_rc,callee_rb,callee_flags)` >>
+  mp_tac (BETA_RULE (Q.INST [`key` |-> `name`, `func_id` |-> `(NONE,name)`,
+    `ty` |-> `ARB`, `default_ret` |-> `ARB`,
+    `returns_count` |-> `callee_rc`, `return_buf_size` |-> `callee_rb`,
+    `flags` |-> `callee_flags`]
+    direct_invoke_index_at)) >>
+  impl_tac
+  >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+      TRY (simp[nsid_to_string_def] >> NO_TAC) >>
+      qpat_assum `compile_call compile_expr _ _ _ _ _ _ _ = _` mp_tac >>
+      PURE_REWRITE_TAC [compile_call_def] >> disch_tac >> first_assum ACCEPT_TAC) >>
+  simp[]
 QED
 
 val lowering_mcopy_alloca_source_statement = ``
