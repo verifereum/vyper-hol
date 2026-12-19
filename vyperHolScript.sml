@@ -46,6 +46,7 @@ Ancestors
   codegenRequestPrefix callTraceFrame guardPushProjections
   gasFocusParentProofs gasFocusStaticPrefixDriver
   gasFocusConcretizeGhostCutHistory gasFocusConcretizeCutFrameSupport
+  ptrForwardRevertTaintProps[qualified,ignore_grammar]
   fnStaticAbortSim
   contextStaticAbortRel
   (* lowering: ABI correctness, target/place steps, typed copies and hashing,

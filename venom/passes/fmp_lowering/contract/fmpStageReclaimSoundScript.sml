@@ -2074,11 +2074,7 @@ QED
 Theorem fmp_source_entry_vars[local]:
   enters_block fn u t /\ u.vs_prev_bb = NONE ==> t.vs_vars = u.vs_vars
 Proof
-  simp[enters_block_def] >> rpt strip_tac >>
-  qpat_x_assum `eval_phis _ _ = OK _` mp_tac >>
-  Cases_on `bb.bb_instructions` >> simp[eval_phis_def] >>
-  Cases_on `h.inst_opcode = PHI` >> simp[eval_phis_def] >>
-  strip_tac >> gvs[eval_one_phi_def, AllCaseEqs()]
+  rw[enters_block_def] >> drule_all eval_phis_no_prev >> simp[]
 QED
 
 Theorem fmp_source_reachable_mark_bound[local]:
@@ -2473,6 +2469,34 @@ Proof
 QED
 
 
+Theorem source_frame_sites_bounds:
+  source_frame_sites lo stk PG G fn s ==>
+  lo <= fmp_frame_base lo stk /\ fmp_frame_base lo stk <= w2n s.vs_fmp /\
+  EVERY (\h. !b z. h = SOME (b,z) /\ 0 < z ==> b + z <= fmp_frame_base lo stk) PG /\
+  (!bb v b z. lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+    MEM v (live_vars_at (liveness_analyze (strip_dalloca_restores fn))
+           s.vs_current_bb (fmp_erased_index bb.bb_instructions s.vs_inst_idx)) /\
+    FLOOKUP G v = SOME (b,z) /\ 0 < z ==> b + z <= w2n s.vs_fmp)
+Proof
+  simp[source_frame_sites_def, source_live_sites_def, source_live_def, source_index_def,
+       EVERY_MEM, param_sites_def, FORALL_PROD] >> rpt strip_tac >> gvs[] >> metis_tac[]
+QED
+
+Theorem source_frame_sites_cuts:
+  source_frame_sites lo stk PG G fn s /\
+  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+  fmp_base_analyze (fn_insts (strip_dalloca_restores fn)) = SOME env /\
+  fmp_reclaim_states infos (strip_dalloca_restores fn) = SOME states ==>
+  ?st. df_at NONE states s.vs_current_bb
+         (fmp_erased_index bb.bb_instructions s.vs_inst_idx) = SOME st /\
+       fmp_source_site_cuts (strip_dalloca_restores fn) env (fmp_frame_base lo stk)
+         (live_vars_at (liveness_analyze (strip_dalloca_restores fn)) s.vs_current_bb
+           (fmp_erased_index bb.bb_instructions s.vs_inst_idx)) G s st.frs_stack
+Proof
+  simp[source_frame_sites_def, source_live_def, source_index_def] >>
+  strip_tac >> first_x_assum drule_all >> simp[]
+QED
+
 Theorem fmp_source_frame_cut_witness_upto:
   ctx_pass_stage rpolicy (CFP_Simple VP_FmpLowering) (o1_walk_view rpolicy 3) C C' /\
   o1_ctx_shape C /\ EVERY (o1_fn_row 3) C.ctx_functions /\
@@ -2496,9 +2520,7 @@ Proof
   strip_tac >> drule fmp_frame_sites_with_cuts >>
   disch_then (qspecl_then [`rpolicy`, `C'`, `n`] mp_tac) >>
   (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >> strip_tac >>
-  qpat_x_assum `source_frame_sites _ _ _ _ _ _` mp_tac >>
-  simp[source_frame_sites_def, source_live_def, source_index_def] >>
-  strip_tac >> first_x_assum drule_all >> simp[]
+  drule_all source_frame_sites_cuts >> simp[]
 QED
 
 Theorem fmp_source_frame_cut_witness:

@@ -69,19 +69,6 @@ Proof
   metis_tac[]
 QED
 
-Theorem fmp_setup_callee_active[local]:
-  wf_function g /\ setup_callee g args s = SOME cs ==>
-  ?ei. active_inst g ei cs
-Proof
-  Cases_on `g.fn_blocks` >> simp[setup_callee_def] >> strip_tac >>
-  rename1 `g.fn_blocks = bb::bbs` >>
-  `bb.bb_instructions <> []` by
-    (fs[wf_function_def, bb_well_formed_def] >> metis_tac[]) >>
-  Cases_on `bb.bb_instructions` >> gvs[active_inst_def] >>
-  rename1 `bb.bb_instructions = ei::rest` >>
-  qexists_tac `bb` >> simp[]
-QED
-
 Theorem fmp_pushed_gas_reachable[local]:
   (!zs. ?stk_zs. stack_gas_variant stk stk_zs /\
      frame_reachable (fmp_src_root vs' fmp (p ++ zs)) X stk_zs PG G tn
@@ -160,7 +147,7 @@ Proof
   fs[EL_APPEND_EQN, ld_shared_agree_def, fmp_src_root_def]
 QED
 
-Theorem frame_reachable_internal_entry_fields[local]:
+Theorem frame_reachable_internal_entry_fields:
   EVERY wf_function C.ctx_functions /\
   frame_reachable vs C (f::stk) PG G tn fn inst s /\ fn_entry_state fn s ==>
   s.vs_fmp = f.cf_state.vs_fmp /\ LENGTH PG = LENGTH s.vs_params /\ G = FEMPTY

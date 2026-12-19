@@ -41,7 +41,7 @@ Proof
      irule ordinary_operand_not_retpc >> simp[] >>
      qexists_tac `inst` >> fs[MEM] >>
      metis_tac[active_inst_mem_fn_insts]) >>
-  `ricf_opaque_frame_agree fn D (ircf_dead (ricf_original_copy_ids C) s stk) sites
+  `ricf_opaque_frame_agree (ctx_has_dalloca C) fn D (ircf_dead (ricf_original_copy_ids C) s stk) sites
     (ricf_complete_params PG s.vs_params) G tn s t /\
    ricf_heterogeneous_map_origins vs C stk PG G tn fn inst s U B sites` by
     fs[ricf_execution_invariant_def] >>

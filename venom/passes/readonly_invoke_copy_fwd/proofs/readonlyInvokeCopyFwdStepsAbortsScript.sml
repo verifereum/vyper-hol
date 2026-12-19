@@ -10,7 +10,7 @@ Theorem ricf_static_effect_abort:
   s.vs_call_ctx.cc_static /\ t.vs_call_ctx.cc_static /\
   IS_SOME (eval_operands inst.inst_operands s) /\
   IS_SOME (eval_operands inst.inst_operands t) ==>
-  ricf_control_result D ids stk PG fn sites maps targets H un cur curs
+  ricf_control_result dyn D ids stk PG fn sites maps targets H un cur curs
     (step_inst_base inst s) (step_inst_base inst t)
 Proof
   strip_tac >> fs[MEM] >>
@@ -27,7 +27,7 @@ Theorem ricf_static_call_abort:
     IS_SOME (eval_operand op s) /\ IS_SOME (eval_operand op t)) /\
   eval_operand value s = SOME v /\ eval_operand value t = SOME v' /\
   v <> 0w /\ v' <> 0w ==>
-  ricf_control_result D ids stk PG fn sites maps targets H un cur curs
+  ricf_control_result dyn D ids stk PG fn sites maps targets H un cur curs
     (step_inst_base inst s) (step_inst_base inst t)
 Proof
   strip_tac >>

@@ -21,6 +21,7 @@ Ancestors
   e2eGuardedLifecycle[qualified,ignore_grammar]
   e2eModsLifecycle e2eModsDeployed
   e2eO2Result[qualified,ignore_grammar]
+  e2eO2StaticExit[qualified,ignore_grammar]
   e2eCodeFrame ownSymSrcUnit
   e2eCallTraceBound
   runtimeSymSrcDynarrayAppend runtimeSymSrcModuleArgPreservation runtimeSymSrcRuntimeBoundary runtimeSymSrcStatements

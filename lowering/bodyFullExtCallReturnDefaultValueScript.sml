@@ -321,7 +321,7 @@ Theorem extcall_return_full_default_value:
          (!i. i < lo ==>
            mem_bytes_at i 1 t'.vs_memory = mem_bytes_at i 1 t.vs_memory /\
            (i IN tn'.t_mem ==> i IN tn.t_mem))) \/
-         (exit_result r /\ create_size_exit_ok ctx res r /\ expr_exit res r)))
+         ((?z. r = Abort Revert_abort z) /\ expr_exit res r)))
 Proof
   rpt gen_tac >> strip_tac >>
   gvs[comp_bind_def] >> pairarg_tac >> gvs[] >>

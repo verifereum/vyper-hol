@@ -22,9 +22,7 @@ Proof
   `(transform_function fn).fn_name = fn.fn_name` by
     simp[transform_function_def, ir_function_accfupds] >>
   `fn_entry_label (transform_function fn) = fn_entry_label fn` by
-    (simp[transform_function_def,
-          GSYM passTransformTheory.function_map_transform_def] >>
-     irule fmt_preserves_entry_label >> simp[transform_block_label]) >>
+    simp[phiSsaTheory.phi_transform_entry_label] >>
   simp[fn_bisim_fuel_def, fn_entry_state_def] >> rpt strip_tac >>
   rename1 `frame_result_rel (run_blocks k cx fn st) _` >>
   qspecl_then [`k`, `cx`, `fn`, `st`] mp_tac phi_elim_pass_correct >>

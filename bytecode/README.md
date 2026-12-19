@@ -46,6 +46,8 @@ current series contains:
   base reads, or makes a risky call.
 - `5470-constant-use-site-fold.patch`, vyperlang/vyper#5470 (open): each
   folded constant use has its own type.
+- `5478-unsigned-shift.patch`, vyperlang/vyper#5478: `shift` with an unsigned
+  amount emits a left shift.
 - `5493-allocation-ties.patch`, vyperlang/vyper#5493 (open): Venom
   breaks memory allocation ties by liveness discovery order at every
   optimization level.

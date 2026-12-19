@@ -3,36 +3,37 @@ Theory venomPassesHol
 Ancestors
   venomPassDispatcherProps
   (* phi elimination *)
-  phiElim o2ContractPhiElimination
+  phiElim o2ContractPhiElimination phiElimReachability
   (* revert-to-assert *)
-  rta
+  rta rtaWeakSsa
   (* simple rewrite passes *)
   assertElim
   overflowElim
   literalsCodesize
-  removeUnused
-  concretizeMemLoc
+  removeUnused removeUnusedCarries
+  concretizeMemLoc concretizeReachability
   (* FmpLowering stage proof *)
   ctxSealAgree
   fmpStageReclaimSound
   fmpStageOpSteps
   fmpStageFmpSteps
   fmpStageBlockSim
-  o2FmpLoweringContext o2FmpInvokeSplice
+  o2FmpLoweringContext o2FmpInvokeSplice o2FmpBlockEntry o2FmpBlockExit o2FmpBackward
+  o2FmpHandoffDynProof
   (* FmpPrune (O2/O3/Os) *)
   fmpPruneSim
   (* lower dload/dloadbytes *)
   lowerDload
   (* branch optimization *)
-  branchOpt
+  branchOpt branchOptCarries
   (* single use expansion *)
   singleUseExpansion
   (* assert combiner *)
-  assertCombiner
+  assertCombiner acReachability
   (* affine folding *)
-  affineFolding o2ContractAffineFolding
+  affineFolding o2ContractAffineFolding affineFoldingWfSsa
   (* algebraic optimization *)
-  algebraicOpt
+  algebraicOpt algebraicOptWfSsa
   (* mem2var promotion *)
   mem2var
   (* CFG structural passes *)
@@ -57,10 +58,11 @@ Ancestors
   loadElim
   deadStoreElim
   memoryCopyElision
+  mmSsaCarries
   (* dataflow-driven passes *)
   assignElim
-  cse
-  sccp
+  cse cseWfSsa cseReachability
+  sccp sccpWeakSsa
   (* interprocedural *)
   functionInliner functionInlinerSiteInv
   functionInlinerNamespace functionInlinerPhiTransport functionInlinerSourcePrefix
@@ -87,7 +89,7 @@ Ancestors
   o1LabelFlowOwnWalk
   o1LabelFlowOwnCompose
   (* symbolic layout and label flow through the O1 pipeline *)
-  o1CodeEndOffset o1LabelFlowCompose o1SymStaticPipeline o1SymStaticData
+  o1CodeEndOffset o2FmpProtectedLifetime o1LabelFlowCompose o1SymStaticPipeline o1SymStaticData
   o1LabelFlowOwnLate
   (* symbolic assembly finalizers and their codegen correctness bridge *)
   asmOptNonemptyFinalizer codegenAsmOpt
