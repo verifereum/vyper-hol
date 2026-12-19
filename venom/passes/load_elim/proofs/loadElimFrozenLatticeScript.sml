@@ -76,6 +76,41 @@ Proof
   fs[le_lattice_witness_def] >> gvs[]
 QED
 
+Theorem le_occ_predecessor_singleton_witness:
+  wf_function fn /\ fn_inst_wf fn /\ le_configured_context ctx /\
+  fn_entry_label fn = SOME s0.vs_current_bb /\
+  is_fixpoint (df_process_block Forward NONE load_join load_transfer
+    load_edge_transfer ctx (OPTION_MAP (\l. (l,SOME FEMPTY)) (fn_entry_label fn))
+    (cfg_analyze fn) fn.fn_blocks) (cfg_analyze fn).cfg_dfs_pre
+    (load_analyze ctx fn) /\
+  le_occ_prefix C fn s0 (pre ++ PhiOcc bb u p :: suffix) i s /\ pre <> [] /\
+  u.vs_prev_bb = SOME pred /\
+  FLOOKUP (unwrap_load_lattice (df_boundary NONE (load_analyze ctx fn) pred)) key = SOME [op] /\
+  (!front prev j t k.
+    pre = front ++ [StepOcc prev t.vs_inst_idx k t u] /\
+    le_occ_prefix C fn s0 front j t /\ is_terminator j.inst_opcode /\
+    FLOOKUP (unwrap_load_lattice (df_at NONE (load_analyze ctx fn)
+      t.vs_current_bb t.vs_inst_idx)) key = SOME [op] ==>
+    ?a g mid. le_lattice_witness ctx (le_occ_site dfg fn) dfg_empty key op op a front t g mid) ==>
+  ?a g mid. le_lattice_witness ctx (le_occ_site dfg fn) dfg_empty key op op a pre u g mid
+Proof
+  strip_tac >>
+  drule_all le_occ_prefix_phi_predecessor >> strip_tac >>
+  `t.vs_current_bb = pred` by metis_tac[lookup_block_label, optionTheory.SOME_11] >>
+  `FLOOKUP (unwrap_load_lattice (df_boundary NONE (load_analyze ctx fn) t.vs_current_bb))
+    key = SOME [op]` by metis_tac[] >>
+  drule_all le_occ_prefix_exit_singleton_lookup >> strip_tac >>
+  qpat_x_assum `!front prev j t k. _`
+    (qspecl_then [`front`, `prev`, `j`, `t`, `k`] mp_tac) >>
+  impl_tac >- simp[] >> strip_tac >>
+  `active_inst fn j t` by metis_tac[le_occ_prefix_active] >>
+  `j = EL t.vs_inst_idx prev.bb_instructions` by
+    metis_tac[le_active_inst_lookup, optionTheory.SOME_11] >>
+  `inst_wf j` by (fs[fn_inst_wf_def, active_inst_def] >> metis_tac[MEM_EL]) >>
+  qexistsl [`a`, `g`, `mid ++ [StepOcc prev t.vs_inst_idx k t u]`] >>
+  fs[] >> irule le_lattice_witness_terminator >> simp[] >> metis_tac[]
+QED
+
 Theorem le_occ_latest_join_generation:
   wf_function fn /\ fn_inst_wf fn /\ le_reachable_ssa fn /\
   le_configured_context ctx /\ ctx.lctx_dfg = dfg_build_function fn /\
