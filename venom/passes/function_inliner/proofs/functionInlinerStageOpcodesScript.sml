@@ -48,40 +48,33 @@ Proof
   gvs[fix_inline_phis_opcodes]
 QED
 
-Theorem inline_sites_opcodes[local]:
+Theorem inline_sites_every[local]:
+  (!caller callee site ist out ist'. P caller /\ P callee /\
+    inline_one_site caller callee site ist = SOME (out,ist') ==> P out) ==>
   !sites reach callee fns ist.
-    P ASSIGN /\ P JMP /\
-    EVERY (\inst. P inst.inst_opcode) (fn_insts callee) /\
-    EVERY (\fn. EVERY (\inst. P inst.inst_opcode) (fn_insts fn)) fns ==>
-    EVERY (\fn. EVERY (\inst. P inst.inst_opcode) (fn_insts fn))
+    P callee /\ EVERY P fns ==>
+    EVERY P
       (FST (FOLDL (\(fs,st) site. inline_at_site reach callee site.inst_id fs st)
         (fns,ist) sites))
 Proof
-  Induct >- simp[] >> rpt gen_tac >> strip_tac >>
+  strip_tac >> Induct >- simp[] >> rpt gen_tac >> strip_tac >>
   simp[] >>
   Cases_on `inline_at_site reach callee h.inst_id fns ist` >>
   qpat_x_assum `!r c fs st. _ ==> _` irule >> simp[] >>
   simp[EVERY_MEM] >> rpt strip_tac >>
   drule_all inline_at_site_function_origin >> strip_tac >>
-  gvs[] >- (fs[EVERY_MEM] >> metis_tac[]) >>
-  `EVERY (\i. P i.inst_opcode) (fn_insts src) /\
-   EVERY (\i. P i.inst_opcode) (fn_insts callee)` by
-    (fs[EVERY_MEM] >> metis_tac[]) >>
-  `EVERY (\i. P i.inst_opcode) (fn_insts fn)` by
-    metis_tac[inline_one_site_opcodes] >>
-  fs[EVERY_MEM] >> metis_tac[]
+  gvs[EVERY_MEM] >> metis_tac[]
 QED
 
-Theorem function_inliner_round_opcodes[local]:
+Theorem function_inliner_round_every[local]:
   function_inliner_round ctx walk threshold ist = SOME (out,walk',ist') /\
-  P ASSIGN /\ P JMP /\
-  EVERY (\fn. EVERY (\inst. P inst.inst_opcode) (fn_insts fn))
-    ctx.ctx_functions ==>
-  EVERY (\fn. EVERY (\inst. P inst.inst_opcode) (fn_insts fn))
-    out.ctx_functions
+  (!caller callee site ist out ist'. P caller /\ P callee /\
+    inline_one_site caller callee site ist = SOME (out,ist') ==> P out) /\
+  EVERY P ctx.ctx_functions ==>
+  EVERY P out.ctx_functions
 Proof
   simp[function_inliner_round_def, AllCaseEqs()] >> rpt strip_tac >> gvs[] >>
-  `EVERY (\i. P i.inst_opcode) (fn_insts callee)` by
+  `P callee` by
     (drule venomInstTheory.lookup_function_MEM >> strip_tac >>
      qpat_assum `EVERY _ ctx.ctx_functions`
        (qspec_then `callee` mp_tac o REWRITE_RULE[EVERY_MEM]) >>
@@ -89,27 +82,38 @@ Proof
   fs[inline_candidate_def] >>
   qabbrev_tac `reach = (fcg_analyze ctx).fcg_reachable` >>
   qabbrev_tac `sites = fcg_get_call_sites (fcg_analyze ctx) callee.fn_name` >>
-  qspecl_then [`sites`, `reach`, `callee`, `ctx.ctx_functions`, `ist`]
-    mp_tac inline_sites_opcodes >>
+  drule inline_sites_every >>
+  disch_then (qspecl_then [`sites`, `reach`, `callee`, `ctx.ctx_functions`, `ist`] mp_tac) >>
   Cases_on `FOLDL (\(fs,st) site. inline_at_site reach callee site.inst_id fs st)
     (ctx.ctx_functions,ist) sites` >>
   gvs[remove_function_def, EVERY_MEM, MEM_FILTER] >>
   rpt strip_tac >> res_tac
 QED
 
-Theorem function_inliner_loop_opcodes[local]:
+Theorem function_inliner_loop_every[local]:
+  (!caller callee site ist out ist'. P caller /\ P callee /\
+    inline_one_site caller callee site ist = SOME (out,ist') ==> P out) ==>
   !fuel ctx walk threshold ist.
-    P ASSIGN /\ P JMP /\
-    EVERY (\fn. EVERY (\inst. P inst.inst_opcode) (fn_insts fn))
-      ctx.ctx_functions ==>
-    EVERY (\fn. EVERY (\inst. P inst.inst_opcode) (fn_insts fn))
-      (function_inliner_loop fuel ctx walk threshold ist).ctx_functions
+    EVERY P ctx.ctx_functions ==>
+    EVERY P (function_inliner_loop fuel ctx walk threshold ist).ctx_functions
 Proof
-  Induct >- simp[function_inliner_loop_def] >>
+  strip_tac >> Induct >- simp[function_inliner_loop_def] >>
   rpt strip_tac >> simp[function_inliner_loop_def] >>
   Cases_on `function_inliner_round ctx walk threshold ist` >> gvs[] >>
   PairCases_on `x` >> simp[] >>
-  first_x_assum irule >> metis_tac[function_inliner_round_opcodes]
+  first_x_assum irule >> drule_all function_inliner_round_every >> simp[]
+QED
+
+Theorem run_inline_stage_preserves_functions:
+  (!caller callee site ist out ist'. P caller /\ P callee /\
+    inline_one_site caller callee site ist = SOME (out,ist') ==> P out) /\
+  EVERY P unit.cu_context.ctx_functions /\
+  run_pipeline_stage rp (PS_InlineFunctions threshold) unit supply =
+    SOME (unit',supply') ==>
+  EVERY P unit'.cu_context.ctx_functions
+Proof
+  simp[run_pipeline_stage_def, function_inliner_ctx_def] >> rpt strip_tac >> gvs[] >>
+  drule function_inliner_loop_every >> simp[]
 QED
 
 Theorem run_inline_stage_selected_opcodes:
@@ -122,6 +126,45 @@ Theorem run_inline_stage_selected_opcodes:
     EVERY (\fn. EVERY (\inst. P inst.inst_opcode) (fn_insts fn))
       unit'.cu_context.ctx_functions
 Proof
-  simp[run_pipeline_stage_def, function_inliner_ctx_def] >>
-  metis_tac[function_inliner_loop_opcodes]
+  rpt strip_tac >>
+  drule_at (Pat `run_pipeline_stage _ _ _ _ = _`) run_inline_stage_preserves_functions >>
+  disch_then (qspec_then `\f. EVERY (\i. P i.inst_opcode) (fn_insts f)` mp_tac) >>
+  simp[] >>
+  metis_tac[inline_one_site_opcodes]
+QED
+
+Theorem inline_one_site_add_label_first[local]:
+  EVERY (\i. i.inst_opcode = ADD ==>
+    ~?op l. i.inst_operands = [op; Label l]) (fn_insts caller) /\
+  EVERY (\i. i.inst_opcode = ADD ==>
+    ~?op l. i.inst_operands = [op; Label l]) (fn_insts callee) /\
+  inline_one_site caller callee site ist = SOME (out,ist') ==>
+  EVERY (\i. i.inst_opcode = ADD ==>
+    ~?op l. i.inst_operands = [op; Label l]) (fn_insts out)
+Proof
+  simp[EVERY_MEM] >> rpt strip_tac >>
+  `i.inst_opcode <> ASSIGN /\ i.inst_opcode <> JMP /\ i.inst_opcode <> PHI` by simp[] >>
+  drule_all inline_one_site_nonsynth_origin >> strip_tac >- metis_tac[] >>
+  fs[MAP_EQ_CONS] >> rename1 `Label l = clone_operand _ _ last` >>
+  Cases_on `last` >> gvs[clone_operand_def, AllCaseEqs()] >> metis_tac[]
+QED
+
+Theorem run_inline_stage_add_label_first:
+  EVERY (\fn. EVERY (\i. i.inst_opcode = ADD ==>
+    ~?op l. i.inst_operands = [op; Label l]) (fn_insts fn))
+    unit.cu_context.ctx_functions /\
+  run_pipeline_stage rp (PS_InlineFunctions threshold) unit supply =
+    SOME (unit',supply') ==>
+  EVERY (\fn. EVERY (\i. i.inst_opcode = ADD ==>
+    ~?op l. i.inst_operands = [op; Label l]) (fn_insts fn))
+    unit'.cu_context.ctx_functions
+Proof
+  strip_tac >>
+  drule_at (Pat `run_pipeline_stage _ _ _ _ = _`) run_inline_stage_preserves_functions >>
+  disch_then (qspec_then `\f. EVERY (\i. i.inst_opcode = ADD ==>
+    ~?op l. i.inst_operands = [op; Label l]) (fn_insts f)` mp_tac) >> simp[] >>
+  impl_tac
+  >- (rpt strip_tac >> drule_all (SIMP_RULE bool_ss [NOT_EXISTS_THM]
+        inline_one_site_add_label_first) >> simp[]) >>
+  simp[]
 QED
