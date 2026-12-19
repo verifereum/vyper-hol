@@ -73,7 +73,7 @@ Theorem straight_line_ptr_edge:
   step_inst_base i s = OK u ==>
   gas_path_ptr_edge retaint D lo ctx fn PG G tn s
     (if i.inst_opcode = GAS then 1 else 0)
-    (step_prov PG G i u) (step_taint i s u tn)
+    (step_prov PG G i u) (mode_step_taint retaint i s u tn)
     (OK (u with vs_inst_idx := SUC s.vs_inst_idx))
 Proof
   strip_tac >>
@@ -101,7 +101,7 @@ Proof
      (if i.inst_opcode = GAS then 1 else 0)
      (step_prov PG G i u) (step_taint i s u tn)
      (OK (u with vs_inst_idx := SUC s.vs_inst_idx))` by
-    metis_tac[straight_line_ptr_edge] >>
+    metis_tac[SRULE [] (Q.INST [`retaint` |-> `F`] straight_line_ptr_edge)] >>
   drule (cj 2 gas_path_ptr_rules) >> disch_then drule >> simp[]
 QED
 
