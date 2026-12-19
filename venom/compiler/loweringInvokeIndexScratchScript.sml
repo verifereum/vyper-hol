@@ -6191,3 +6191,111 @@ Proof
         runtime_index_external)) >> impl_tac >- fs[] >> simp_tac bool_ss []) >>
   first_assum (ACCEPT_TAC o SIMP_RULE bool_ss [] o full_beta)
 QED
+
+Triviality index_extracted_entry:
+  compile_internal_fn_bodies packages start = ((),final) /\
+  extract_context_with_internals entry_name packages final = SOME (ctx,data) /\
+  EVERY (\p. internal_label_ok (FST p)) packages /\
+  EVERY (\bb. ~internal_label_ok bb.bb_label) (all_blocks start) /\
+  lowering_context_ok ctx /\ MEM func ctx.ctx_functions /\ func.fn_name = entry_name /\
+  action (initial_compile_state entry_name) = ((),start) /\
+  ^contained_unit_invokes func Q action ==>
+  EVERY (\i. i.inst_opcode = INVOKE ==> Q i) (fn_insts func)
+Proof
+  BETA_TAC >> disch_then (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC) >>
+  `EVERY (\f. ALL_DISTINCT (fn_labels f)) ctx.ctx_functions` by
+    (drule lowering_context_ok_bridge >> simp[EVERY_MEM] >> metis_tac[]) >>
+  `func = HD ctx.ctx_functions` by
+    (drule extract_context_internal_names >>
+     Cases_on `ctx.ctx_functions` >> fs[lowering_context_ok_def, ctx_fn_names_def] >>
+     metis_tac[MEM_MAP]) >>
+  mp_tac (Q.INST [`origin` |-> `initial_compile_state entry_name`]
+    (SPEC_ALL extract_entry_instruction_cut)) >>
+  impl_tac
+  >- (simp[initial_compile_state_insts] >> strip_tac >>
+      Cases_on `packages` >> gvs[MEM_MAP, EVERY_MEM] >> metis_tac[]) >>
+  qpat_assum `func = HD ctx.ctx_functions` (fn eq => PURE_REWRITE_TAC [GSYM eq]) >>
+  strip_tac >>
+  qpat_x_assum `!st. ci_mono _ (SND (action _)) /\ _`
+    (qspec_then `initial_compile_state entry_name` mp_tac) >>
+  simp[EVERY_MEM] >> metis_tac[]
+QED
+
+Triviality runtime_unit_invoke_index:
+  ^stmt_no_param_suffix /\
+  lower_vyper_runtime_unit tops rpolicy = SOME unit /\
+  lowering_context_ok unit.cu_context /\
+  check_contract F layouts addr [(NONE,tops)] = SOME art ==>
+  !func inst.
+    MEM func unit.cu_context.ctx_functions /\ MEM inst (fn_insts func) /\
+    inst.inst_opcode = INVOKE ==> ^runtime_invoke_index_at func inst
+Proof
+  BETA_TAC >> disch_then (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC) >>
+  drule user_parameter_suffix_from_statements >> disch_tac >>
+  drule runtime_index_runner_cut >>
+  disch_then (qx_choosel_then [`start`,`final`,`data`,`action`]
+    (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC)) >>
+  qabbrev_tac `sources = order_internals
+    (runtime_internal_order tops (FST (SND (classify_functions tops))))
+    (FST (SND (classify_functions tops)))` >>
+  qabbrev_tac `packages = MAP (set_internal_package_target rpolicy.rpol_target o
+    package_internal_fn tops T (K global_nonreentrant_slot) F 0) sources` >>
+  `!src. MEM src sources ==> MEM src (FST (SND (classify_functions tops)))` by
+    (qunabbrev_tac `sources` >> simp[]) >>
+  `ALL_DISTINCT sources` by
+    (qunabbrev_tac `sources` >> Cases_on `classify_functions tops` >>
+     PairCases_on `r` >> drule_all checked_ordered_sources >> simp[]) >>
+  `~internal_label_ok "__entry"` by simp[internal_label_ok_def] >>
+  `(lower_vyper_runtime_unit_mods [(NONE,tops)] [] rpolicy = SOME unit)` by
+    simp[lower_vyper_runtime_unit_mods_singleton] >>
+  drule lowering_runtime_unique_nonassign_outputs >> disch_tac >>
+  qpat_assum `Abbrev (packages = _)`
+    (assume_tac o REWRITE_RULE [markerTheory.Abbrev_def]) >>
+  `EVERY (\p. internal_label_ok (FST p)) packages` by
+    (qpat_assum `packages = MAP _ _` (fn eq => PURE_REWRITE_TAC [eq]) >>
+     simp[EVERY_MAP, EVERY_MEM, combinTheory.o_DEF] >>
+     qx_gen_tac `src` >> PairCases_on `src` >>
+     simp_tac bool_ss [set_internal_package_target_def, package_internal_fn_def, LET_THM,
+          pairTheory.UNCURRY, pairTheory.FST, internal_label_ok_def, internal_fn_label_prefix]) >>
+  mp_tac (full_beta (Q.INST [
+    `deploy` |-> `F`,`target` |-> `rpolicy.rpol_target`,
+    `tops` |-> `tops`,`unit` |-> `unit`,`layouts` |-> `layouts`,`addr` |-> `addr`,`art` |-> `art`,
+    `packages` |-> `packages`,`sources` |-> `sources`,`extent` |-> `0:num`,
+    `tr` |-> `T`,`keys` |-> `K global_nonreentrant_slot`,`entry_name` |-> `"__entry"`,
+    `start` |-> `start`,`final` |-> `final`,`data` |-> `data`] checked_index_packages)) >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  disch_then (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC) >>
+  RULE_ASSUM_TAC (SIMP_RULE bool_ss [] o full_beta) >> simp_tac bool_ss [] >>
+  qx_genl_tac [`func`,`inst`] >> strip_tac >>
+  `!i v. MEM i (fn_insts func) /\ i.inst_opcode <> ASSIGN /\ MEM v i.inst_outputs ==>
+    FILTER (\w. MEM v w.inst_outputs) (fn_insts func) = [i]` by
+    (qpat_x_assum `!f i v. MEM f unit.cu_context.ctx_functions /\ _ ==> _`
+      (qspec_then `func` mp_tac) >> asm_simp_tac bool_ss []) >>
+  Cases_on `func.fn_name = "__entry"`
+  >- (mp_tac (full_beta (Q.INST [
+        `ctx` |-> `unit.cu_context`,`packages` |-> `packages`,`data` |-> `data`,
+        `Q` |-> `^runtime_invoke_index_at func`,`func` |-> `func`,
+        `entry_name` |-> `"__entry"`,`start` |-> `start`,`final` |-> `final`,
+        `action` |-> `action`] index_extracted_entry)) >>
+      simp_tac bool_ss [] >>
+      impl_tac
+      >- (rpt (conj_tac >- first_assum ACCEPT_TAC) >>
+          qpat_x_assum `action = _ \/ _` strip_assume_tac >>
+          (mp_tac (full_beta (Q.INST [
+            `addr` |-> `addr`,`art` |-> `art`,`layouts` |-> `layouts`,`unit` |-> `unit`,
+            `tops` |-> `tops`,`target` |-> `rpolicy.rpol_target`,`tr` |-> `T`,
+            `keys` |-> `K global_nonreentrant_slot`,`func` |-> `func`,
+            `fb` |-> `set_fallback_package_target rpolicy.rpol_target
+              (package_fallback_fn tops T (K global_nonreentrant_slot)
+                (FST (SND (SND (classify_functions tops)))))`,
+            `action` |-> `action`,`sels` |-> `build_selectors (type_env tops) (FST (classify_functions tops))`,
+            `info` |-> `info`] runtime_entry_action_index)) >>
+          simp_tac bool_ss [] >> impl_tac >- asm_simp_tac bool_ss [] >> simp_tac bool_ss [])) >>
+      PURE_ONCE_REWRITE_TAC [EVERY_MEM] >>
+      disch_then (qspec_then `inst` mp_tac) >> asm_simp_tac bool_ss []) >>
+  qpat_x_assum `!func. MEM func unit.cu_context.ctx_functions /\ _ ==> EVERY _ _`
+    (qspec_then `func` mp_tac) >>
+  impl_tac >- asm_simp_tac bool_ss [] >>
+  PURE_ONCE_REWRITE_TAC [EVERY_MEM] >>
+  disch_then (qspec_then `inst` mp_tac) >> asm_simp_tac bool_ss []
+QED
