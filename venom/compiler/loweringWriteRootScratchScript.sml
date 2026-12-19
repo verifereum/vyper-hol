@@ -12016,3 +12016,59 @@ Proof
   ntac 2 (conj_tac >- first_assum ACCEPT_TAC) >>
   simp[]
 QED
+
+Triviality packaged_internal_write_cut:
+  compile_internal_fn_bodies packages start = ((),final) /\
+  extract_context_with_internals entry_name packages final = SOME (ctx,data) /\
+  EVERY (\p. internal_label_ok (FST p)) packages /\
+  EVERY (\bb. ~internal_label_ok bb.bb_label) (all_blocks start) /\
+  lowering_context_ok ctx /\ MEM func ctx.ctx_functions /\
+  func.fn_name <> entry_name ==>
+  ?ce params has_buf nr key tr view ctor ilen ss ret entry after.
+    MEM (func.fn_name,ce,params,has_buf,nr,key,tr,view,ctor,ilen,ss,ret) packages /\
+    compile_internal_function ce params has_buf nr key tr view ctor ilen
+      ss ret entry = ((),after) /\
+    fn_has_code entry after func /\
+    (!inst. MEM inst (fn_insts func) ==> MEM inst (added_insts entry after)) /\
+    ALL_DISTINCT (state_insts after) /\
+    fn_ptr_ok (\nm. set (ctx_ptr_param_list ctx nm)) func
+Proof
+  disch_then (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC) >>
+  `ALL_DISTINCT (MAP FST (internal_fn_descriptors packages))` by
+    (drule bodyFullShadowInternalCodeTheory.extract_context_internal_names >>
+     `ALL_DISTINCT (MAP (\f. f.fn_name) ctx.ctx_functions)` by
+       fs[lowering_context_ok_def, ctx_fn_names_def] >>
+     strip_tac >> fs[]) >>
+  `EVERY (\d. ~isPREFIX "@" (FST d) /\
+      ~MEM (FST d) (MAP (\bb. bb.bb_label) (all_blocks start)))
+      (internal_fn_descriptors packages)` by
+    (PURE_REWRITE_TAC [bodyFullShadowInternalCodeTheory.internal_fn_descriptors_map,
+       EVERY_MAP] >> PURE_REWRITE_TAC [EVERY_MEM] >> BETA_TAC >>
+     qx_gen_tac `p` >> disch_tac >>
+     qpat_assum `EVERY (\p. internal_label_ok (FST p)) packages`
+       (mp_tac o Q.SPEC `p` o REWRITE_RULE [EVERY_MEM]) >>
+     PairCases_on `p` >> PURE_REWRITE_TAC [pairTheory.UNCURRY, pairTheory.FST] >>
+     impl_tac >- first_assum ACCEPT_TAC >>
+     strip_tac >> conj_tac
+     >- (Cases_on `p0` >> fs[internal_label_ok_def]) >>
+     fs[EVERY_MEM, MEM_MAP] >> metis_tac[]) >>
+  `ALL_DISTINCT (MAP (\bb. bb.bb_label) func.fn_blocks)` by
+    (fs[lowering_context_ok_def, EVERY_MEM] >> metis_tac[fn_labels_def]) >>
+  drule_all extract_internal_instruction_cut >>
+  disch_then (qx_choosel_then [`ce`,`params`,`has_buf`,`nr`,`key`,`tr`,`view`,
+    `ctor`,`ilen`,`ss`,`ret`,`entry`,`after`,`bb`] strip_assume_tac) >>
+  qexistsl_tac [`ce`,`params`,`has_buf`,`nr`,`key`,`tr`,`view`,
+    `ctor`,`ilen`,`ss`,`ret`,`entry`,`after`] >>
+  ntac 3 (conj_tac >- first_assum ACCEPT_TAC) >>
+  conj_tac >- simp[] >>
+  conj_tac
+  >- (`ctx_inst_ids_distinct ctx` by fs[lowering_context_ok_static_integrity] >>
+      `ALL_DISTINCT (state_insts final)` by
+        (qpat_assum `extract_context_with_internals _ _ _ = _`
+           (fn eq => qpat_assum `ctx_inst_ids_distinct ctx`
+             (ACCEPT_TAC o MATCH_MP extracted_state_instructions_distinct o CONJ eq))) >>
+      drule state_insts_cs_extends >> strip_tac >> fs[ALL_DISTINCT_APPEND]) >>
+  `ptr_ok_check ctx` by fs[lowering_context_ok_def] >>
+  drule ptr_ok_check_sound >> PURE_REWRITE_TAC [EVERY_MEM] >> BETA_TAC >>
+  disch_then (qspec_then `func` mp_tac) >> simp[]
+QED
