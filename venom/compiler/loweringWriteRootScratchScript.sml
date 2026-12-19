@@ -223,32 +223,6 @@ Proof
   gvs[]
 QED
 
-Triviality scalar_dynarray_element:
-  (!i. MEM i (fn_insts func) /\ MEM data_var i.inst_outputs ==>
-       i = mk_inst data_id ADD [Lit base_word; Lit overhead] [data_var]) /\
-  (!i. MEM i (fn_insts func) /\ MEM index_var i.inst_outputs ==>
-       i = mk_inst index_id MUL [len; Lit elem_width] [index_var]) /\
-  (!i. MEM i (fn_insts func) /\ MEM addr_var i.inst_outputs ==>
-       i = mk_inst addr_id ADD [Var data_var; Var index_var] [addr_var]) ==>
-  addr_var NOTIN fn_pv P func
-Proof
-  strip_tac >>
-  `data_var NOTIN fn_pv P func` by
-    (irule scalar_output >>
-     qexists_tac `mk_inst data_id ADD [Lit base_word; Lit overhead] [data_var]` >>
-     conj_tac >- first_assum ACCEPT_TAC >>
-     simp[NoAsms, mk_inst_def]) >>
-  `index_var NOTIN fn_pv P func` by
-    (irule scalar_output >>
-     qexists_tac `mk_inst index_id MUL [len; Lit elem_width] [index_var]` >>
-     conj_tac >- first_assum ACCEPT_TAC >>
-     simp[NoAsms, mk_inst_def, is_pointer_preserving_op_def]) >>
-  irule scalar_output >>
-  qexists_tac `mk_inst addr_id ADD [Var data_var; Var index_var] [addr_var]` >>
-  conj_tac >- first_assum ACCEPT_TAC >>
-  simp[mk_inst_def, is_pointer_preserving_op_def, DISJ_IMP_THM]
-QED
-
 Triviality one_origin_preserving_output:
   MEM inst (fn_insts func) /\ is_pointer_preserving_op inst.inst_opcode /\
   MEM (Var base_var) inst.inst_operands /\ MEM dst_var inst.inst_outputs /\
@@ -3495,6 +3469,109 @@ Proof
   Cases_on `transient` >> fs[] >> rpt (first_assum (fn th => close_write_tac (match_mp_tac th >> simp[])))
 QED
 
+
+Triviality write_step_dynarray_element_store:
+  ALL_DISTINCT (state_insts last) /\ ^unique_nonassign_definitions func /\ fn_ptr_ok P func ==>
+  ^(inst [alpha |-> ``:unit``] write_step) last
+    (^write_at P first last func ce reserved elem_addr)
+    (if prim then compile_ptr_store cenv.ce_is_ctor cenv.ce_imm_alloca loc elem_addr value
+     else if loc = LocMemory then
+       do compile_store_memory cenv value elem_addr dst_ty src_ty; return () od
+     else if loc = LocCode then
+       compile_imm_store_words cenv.ce_imm_alloca value elem_addr (elem_size DIV ws) 0
+     else compile_store_slots cenv value elem_addr dst_ty (loc = LocTransient))
+    (\u. ^write_at P first last func ce reserved elem_addr)
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> strip_tac >>
+  IF_CASES_TAC >- (match_mp_tac (full_beta write_step_ptr_store) >> simp[]) >>
+  IF_CASES_TAC
+  >- (write_ignore_tac `^write_at P first last func ce reserved elem_addr` >>
+      conj_tac >- (match_mp_tac (full_beta write_step_store_memory) >> simp[]) >>
+      MATCH_ACCEPT_TAC (full_beta (Q.INST [
+        `pre` |-> `^write_at P first last func ce reserved elem_addr`]
+        (INST_TYPE [alpha |-> ``:unit``] write_step_return_frame)))) >>
+  IF_CASES_TAC
+  >- (mp_tac (full_beta (Q.INST [
+          `imm` |-> `cenv.ce_imm_alloca`, `src` |-> `value`, `dst` |-> `elem_addr`,
+          `frame` |-> `\issued. ^usable_write_operand P func issued elem_addr`]
+          write_step_immutable_store_words)) >>
+       impl_tac >- first_assum ACCEPT_TAC >>
+       disch_then (qspecl_then [`elem_size DIV ws`, `0`] ACCEPT_TAC)) >>
+  match_mp_tac (full_beta (Q.INST [
+    `frame` |-> `\issued. ^usable_write_operand P func issued elem_addr`]
+    (INST_TYPE [alpha |-> ``:unit``] write_step_nonwriting))) >>
+  MATCH_ACCEPT_TAC (full_beta (CONJUNCT1 no_write_store_slots))
+QED
+
+Triviality write_step_dynarray_append:
+  ALL_DISTINCT (state_insts last) /\ ^unique_nonassign_definitions func /\ fn_ptr_ok P func ==>
+  ^(inst [alpha |-> ``:unit``] write_step) last
+    (^write_at P first last func ce reserved arr)
+    (compile_dynarray_append cenv arr value ws elem_size dst_ty src_ty cap prim loc)
+    (\u. ^write_at P first last func ce reserved arr)
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> strip_tac >>
+  qabbrev_tac `address = \len.
+    do data_ptr <- emit_op ADD [arr; Lit (n2w ws)];
+       offset <- emit_op MUL [len; Lit (n2w elem_size)];
+       emit_op ADD [data_ptr; offset]
+    od` >>
+  qabbrev_tac `store_element = \elem_addr.
+    if prim then compile_ptr_store cenv.ce_is_ctor cenv.ce_imm_alloca loc elem_addr value
+    else if loc = LocMemory then
+      do compile_store_memory cenv value elem_addr dst_ty src_ty; return () od
+    else if loc = LocCode then
+      compile_imm_store_words cenv.ce_imm_alloca value elem_addr (elem_size DIV ws) 0
+    else compile_store_slots cenv value elem_addr dst_ty (loc = LocTransient)` >>
+  `compile_dynarray_append cenv arr value ws elem_size dst_ty src_ty cap prim loc =
+    do len <- compile_ptr_load cenv.ce_is_ctor cenv.ce_imm_alloca loc arr;
+       good <- emit_op LT [len; Lit (n2w cap)];
+       emit_void ASSERT [good];
+       (do elem_addr <- address len; store_element elem_addr od);
+       new_len <- emit_op ADD [len; Lit 1w];
+       compile_ptr_store cenv.ce_is_ctor cenv.ce_imm_alloca loc arr new_len
+    od` by
+    (qunabbrev_tac `address` >> qunabbrev_tac `store_element` >>
+     PURE_REWRITE_TAC [exprLoweringTheory.compile_dynarray_append_def, LET_THM,
+                       comp_ignore_bind_def, comp_bind_assoc] >> BETA_TAC >>
+     ntac 2 (PURE_REWRITE_TAC [comp_bind_assoc] >> BETA_TAC) >> REFL_TAC) >>
+  pop_assum SUBST1_TAC >>
+  ho_match_mp_tac (full_beta write_step_nonwriting_bind) >> conj_tac
+  >- MATCH_ACCEPT_TAC (full_beta no_write_ptr_load) >>
+  qx_gen_tac `len` >>
+  ho_match_mp_tac (full_beta write_step_nonwriting_bind) >> conj_tac
+  >- MATCH_ACCEPT_TAC (no_write_emit_rule `LT`) >>
+  gen_tac >>
+  write_ignore_tac `^write_at P first last func ce reserved arr` >> conj_tac
+  >- (match_mp_tac (full_beta (Q.INST [
+        `frame` |-> `\issued. ^usable_write_operand P func issued arr`]
+        (INST_TYPE [alpha |-> ``:unit``] write_step_nonwriting))) >>
+      simp[full_beta no_write_emit_void, mk_inst_def, mem_write_ops_def]) >>
+  write_ignore_tac `^write_at P first last func ce reserved arr` >> conj_tac
+  >- (ho_match_mp_tac (full_beta (Q.INST [
+        `provides` |-> `\elem_addr issued. ^usable_write_operand P func issued elem_addr`,
+        `frame` |-> `\issued. ^usable_write_operand P func issued arr`,
+        `invariant` |-> `^write_base_invariant P first last func ce reserved`]
+        (INST_TYPE [alpha |-> ``:operand``, beta |-> ``:unit``] write_step_bind_restore_frame))) >>
+      conj_tac
+      >- (qunabbrev_tac `address` >> BETA_TAC >>
+          write_bind_tac ``:operand`` `\d. ^write_at P first last func ce reserved d` >>
+          conj_tac >- (match_mp_tac (full_beta write_step_add_literal) >> simp[]) >>
+          gen_tac >> match_mp_tac (full_beta write_step_scaled_address) >> simp[]) >>
+      conj_tac >| [ALL_TAC, MATCH_ACCEPT_TAC (GEN_ALL (full_beta usable_write_operand_mono))] >>
+      qx_gen_tac `v` >> qunabbrev_tac `store_element` >> BETA_TAC >>
+      ho_match_mp_tac (full_beta (Q.INST [
+        `pre'` |-> `\issued st. ^write_base_invariant P first last func ce reserved issued st /\
+                            ^usable_write_operand P func issued v`,
+        `post'` |-> `\u. ^write_at P first last func ce reserved v`]
+        (INST_TYPE [alpha |-> ``:unit``] write_step_consequence))) >>
+      conj_tac >- simp[] >> conj_tac >| [ALL_TAC, simp[]] >>
+      match_mp_tac (full_beta write_step_dynarray_element_store) >> simp[]) >>
+  ho_match_mp_tac (full_beta write_step_nonwriting_bind) >> conj_tac
+  >- MATCH_ACCEPT_TAC (no_write_emit_rule `ADD`) >>
+  gen_tac >> match_mp_tac (full_beta write_step_ptr_store) >> simp[]
+QED
+
 Triviality write_step_store_multi_results:
   ALL_DISTINCT (state_insts last) /\ ^unique_nonassign_definitions func ==>
   !operands offset. ^(inst [alpha |-> ``:unit``] write_step) last
@@ -3824,59 +3901,4 @@ Proof
   rule_assum_tac full_beta >>
   qpat_x_assum `(v with ce_vars := _) = v` (fn th => PURE_REWRITE_TAC [th]) >>
   simp[]
-QED
-
-Triviality drop_instruction_prefix:
-  DROP (LENGTH xs + LENGTH ys) (xs ++ (ys ++ zs)) = zs
-Proof
-  simp[rich_listTheory.DROP_APPEND, rich_listTheory.DROP_LENGTH_APPEND]
-QED
-
-Triviality write_root_invariant_append_literal_dynarray:
-  ^write_root_invariant P first last func ce issued reserved before_emit /\
-  compile_dynarray_append ce (Lit base_word) val_op ws sz dst_ty src_ty cap T LocMemory
-    before_emit = ((),after_emit) /\
-  ci_mono after_emit last /\
-  (!i j v. MEM i (added_insts before_emit after_emit) /\ i.inst_opcode <> ASSIGN /\
-    MEM v i.inst_outputs /\ MEM j (fn_insts func) /\ MEM v j.inst_outputs ==> j = i) ==>
-  ^write_root_invariant P first last func ce issued reserved after_emit
-Proof
-  BETA_TAC >> disch_then (CONJUNCTS_THEN2 ASSUME_TAC STRIP_ASSUME_TAC) >>
-  `ci_mono before_emit after_emit` by
-    (mp_tac (Q.SPECL [`ce`, `Lit base_word`, `val_op`, `ws`, `sz`,
-        `dst_ty`, `src_ty`, `cap`, `T`, `LocMemory`, `before_emit`]
-        ci_mono_compile_dynarray_append) >> simp[]) >>
-  match_mp_tac (BETA_RULE (Q.INST [`before_emit` |-> `before_emit`]
-    write_root_invariant_append)) >>
-  conj_tac >- first_assum ACCEPT_TAC >>
-  simp[] >>
-  qpat_x_assum `compile_dynarray_append _ _ _ _ _ _ _ _ _ _ _ = _` mp_tac >>
-  simp[exprLoweringTheory.compile_dynarray_append_def, compile_ptr_load_def, compile_ptr_store_def,
-       comp_bind_def, comp_ignore_bind_def, pairTheory.UNCURRY, emit_op_eq, emit_void_eq] >>
-  disch_then (SUBST_ALL_TAC o SYM) >>
-  qpat_x_assum `!i j v. MEM i (added_insts _ _) /\ _ ==> _` mp_tac >>
-  simp[added_insts_def, state_insts_def, all_blocks_def, FLAT_APPEND, APPEND_ASSOC] >>
-  PURE_REWRITE_TAC [GSYM APPEND_ASSOC, drop_instruction_prefix, APPEND] >>
-  disch_tac >>
-  rpt gen_tac >> PURE_REWRITE_TAC [MEM] >>
-  disch_then (fn th =>
-    mp_tac (CONJUNCT2 th) >>
-    REPEAT_TCL DISJ_CASES_THEN
-      (fn eq => if aconv (concl eq) boolSyntax.F then CONTR_TAC eq else SUBST1_TAC eq)
-      (CONJUNCT1 th)) >>
-  simp[mk_inst_def, mem_write_ops_def] >>
-  strip_tac >> gvs[] >>
-  qmatch_goalsub_abbrev_tac `inline_ptr_single_root P func (Var addr)` >>
-  `addr NOTIN fn_pv P func` suffices_by
-    (strip_tac >> simp[] >> irule (BETA_RULE scalar_one_origin) >> simp[]) >>
-  irule scalar_dynarray_element >>
-  qexistsl_tac [`before_emit.cs_next_id + 5`, `base_word`,
-    `before_emit.cs_next_id + 3`, `STRING #"%" (toString (before_emit.cs_next_var + 2))`,
-    `n2w sz`, `before_emit.cs_next_id + 4`, `STRING #"%" (toString (before_emit.cs_next_var + 3))`,
-    `Var (STRING #"%" (toString before_emit.cs_next_var))`, `n2w ws`] >>
-  qpat_x_assum `Abbrev (addr = _)` (SUBST_ALL_TAC o SYM o REWRITE_RULE [markerTheory.Abbrev_def]) >>
-  rpt conj_tac >> gen_tac >> strip_tac >>
-  qpat_assum `!i j v. _ ==> j = i`
-    irule >>
-  rpt conj_tac >> simp_tac (srw_ss()) [mk_inst_def] >> first_assum ACCEPT_TAC
 QED
