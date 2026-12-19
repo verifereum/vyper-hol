@@ -6138,3 +6138,56 @@ Proof
     external_source_body_index))) >>
   fs[]
 QED
+
+Triviality runtime_entry_action_index:
+  check_contract F layouts addr [(NONE,tops)] = SOME art /\
+  lowering_context_ok unit.cu_context /\ MEM func unit.cu_context.ctx_functions /\
+  (!nm. internal_label_ok nm ==> ^indexed_callee_package tops F target unit.cu_context nm) /\
+  (!i v. MEM i (fn_insts func) /\ i.inst_opcode <> ASSIGN /\ MEM v i.inst_outputs ==>
+    FILTER (\w. MEM v w.inst_outputs) (fn_insts func) = [i]) /\
+  fb = set_fallback_package_target target
+    (package_fallback_fn tops tr keys (FST (SND (SND (classify_functions tops))))) /\
+  (action = compile_generate_grouped_runtime
+      (MAP (package_external_group tops target tr keys) (FST (classify_functions tops))) [] fb \/
+   action = compile_generate_runtime sels
+      (MAP (set_external_package_target target o package_external_fn tops tr keys)
+         (FST (classify_functions tops))) [] fb Linear 0 0 [] info) ==>
+  ^contained_unit_invokes func (^runtime_invoke_index_at func) action
+Proof
+  BETA_TAC >> disch_then (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC) >>
+  `^contained_unit_invokes func (^runtime_invoke_index_at func) (^index_fallback_action fb)` by
+    (BETA_TAC >> simp_tac bool_ss [] >> mp_tac (SIMP_RULE bool_ss [] (full_beta (Q.INST [
+      `addr` |-> `addr`,`art` |-> `art`,`layouts` |-> `layouts`,`unit` |-> `unit`,
+      `tops` |-> `tops`,`target` |-> `target`,`tr` |-> `tr`,`keys` |-> `keys`,`fb` |-> `fb`,`func` |-> `func`]
+      runtime_index_fallback))) >> impl_tac >- fs[] >> asm_simp_tac bool_ss []) >>
+  qpat_x_assum `action = _ \/ _` (DISJ_CASES_THEN SUBST1_TAC) >>
+  simp_tac bool_ss []
+  >- (match_mp_tac (SIMP_RULE bool_ss [] (full_beta (Q.INST [
+        `Q` |-> `^runtime_invoke_index_at func`] index_runtime_grouped))) >>
+      conj_tac >| [
+        simp_tac bool_ss [EVERY_MAP, combinTheory.o_DEF] >>
+        PURE_ONCE_REWRITE_TAC [EVERY_MEM] >>
+        qx_gen_tac `src` >> PairCases_on `src` >> strip_tac >>
+        mp_tac (full_beta (Q.INST [
+          `addr` |-> `addr`,`art` |-> `art`,`layouts` |-> `layouts`,`unit` |-> `unit`,
+          `tops` |-> `tops`,`target` |-> `target`,`tr` |-> `tr`,`keys` |-> `keys`,
+          `func` |-> `func`,`mut` |-> `src0`,`nr` |-> `src1`,`rr` |-> `src2`,`name` |-> `src3`,
+          `formals` |-> `src4`,`defaults` |-> `src5`,`ret` |-> `src6`,`ss` |-> `src7`]
+          runtime_index_group)) >> impl_tac >- fs[] >> simp_tac bool_ss [],
+        first_assum (ACCEPT_TAC o SIMP_RULE bool_ss [] o full_beta)]) >>
+  match_mp_tac (SIMP_RULE bool_ss [] (full_beta (Q.INST [
+    `Q` |-> `^runtime_invoke_index_at func`] index_runtime_linear))) >>
+  conj_tac
+  >- (simp_tac bool_ss [EVERY_MAP, combinTheory.o_DEF] >>
+        PURE_ONCE_REWRITE_TAC [EVERY_MEM] >>
+      qx_gen_tac `src` >> PairCases_on `src` >> strip_tac >>
+      mp_tac (full_beta (Q.INST [
+        `addr` |-> `addr`,`art` |-> `art`,`layouts` |-> `layouts`,`unit` |-> `unit`,
+        `tops` |-> `tops`,`target` |-> `target`,`tr` |-> `tr`,`keys` |-> `keys`,`func` |-> `func`,
+        `mut` |-> `src0`,`nr` |-> `src1`,`rr` |-> `src2`,`name` |-> `src3`,
+        `formals` |-> `src4`,`defaults` |-> `src5`,`ret` |-> `src6`,`ss` |-> `src7`,
+        `package` |-> `set_external_package_target target
+          (package_external_fn tops tr keys (src0,src1,src2,src3,src4,src5:expr list,src6,src7))`]
+        runtime_index_external)) >> impl_tac >- fs[] >> simp_tac bool_ss []) >>
+  first_assum (ACCEPT_TAC o SIMP_RULE bool_ss [] o full_beta)
+QED
