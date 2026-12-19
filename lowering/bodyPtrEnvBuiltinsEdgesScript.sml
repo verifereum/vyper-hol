@@ -105,7 +105,8 @@ Proof
     (irule ptr_inst_ok_scalar_builtin >> simp[]) >>
   `opc <> INVOKE /\ ~is_terminator opc` by
     (gvs[MEM] >> simp[is_terminator_def]) >>
-  drule_at (Pat `step_inst_base _ _ = _`) straight_line_ptr_edge >>
+  drule_at (Pat `step_inst_base _ _ = _`)
+    (Q.INST [`retaint` |-> `F`] straight_line_ptr_edge) >>
   simp[mk_inst_def] >> disch_then irule >> gvs[mk_inst_def]
 QED
 
