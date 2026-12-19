@@ -2,7 +2,8 @@ Theory loweringInterleavedParamScratch
 Ancestors
   compilerInstructionSuffix intCallPrologueShape moduleLowering compileEnv
   emitHelperProps exprLoweringProps loweringShapeDefs callLayoutDefs
-  venomInst finite_map list rich_list pair
+  venomInst finite_map list rich_list pair fragExec externalEntryShape
+  intCallCallee intCallPrologueStages entryInternalPrologueAppend
 
 Triviality materialize_one_param_slice:
   materialize_internal_params ce [(name,stack,arg)] st = (reg,mid) ==>
@@ -91,4 +92,95 @@ Proof
   disch_then (qspec_then `n` mp_tac) >>
   fs[] >> strip_tac >>
   qexistsl_tac [`v'`,`spill`,`dst`] >> simp[MEM_APPEND]
+QED
+
+Triviality param_insts_from_at:
+  !insts k j. param_insts_from k insts /\ j < LENGTH insts ==>
+    param_inst_at (k + j) (EL j insts)
+Proof
+  Induct >> simp[param_insts_from_def] >> rpt gen_tac >>
+  Cases_on `j` >> simp[arithmeticTheory.ADD_CLAUSES] >> strip_tac >>
+  first_x_assum (qspecl_then [`SUC k`,`n`] mp_tac) >> simp[arithmeticTheory.ADD_CLAUSES]
+QED
+
+Triviality internal_function_entry_cut:
+  compile_internal_function ce params has_rb nr key trans view ctor ilen
+    stmts rt st = ((),last) ==>
+  ?ce2 pc imm after.
+    compile_internal_function_entry ce params has_rb ctor ilen rt st =
+      ((ce2,pc,imm),after) /\ cs_extends after last
+Proof
+  ONCE_REWRITE_TAC [compile_internal_function_entry_factorization] >>
+  SIMP_TAC bool_ss [comp_ignore_bind_def, comp_bind_assoc] >>
+  qabbrev_tac `entry = compile_internal_function_entry ce params has_rb ctor ilen rt st` >>
+  PairCases_on `entry` >>
+  ASM_SIMP_TAC bool_ss [Once comp_bind_def, pairTheory.UNCURRY, LET_THM] >>
+  PURE_REWRITE_TAC [pairTheory.FST, pairTheory.SND] >>
+  Cases_on `(if nr then compile_nonreentrant_lock key trans view else comp_return ()) entry3` >>
+  ASM_SIMP_TAC bool_ss [Once comp_bind_def, pairTheory.UNCURRY, LET_THM] >>
+  rename1 `(if nr then _ else _) entry3 = (u,locked)` >>
+  Cases_on `compile_stmts (entry0 with <|ce_imm_alloca := entry2; ce_alloca_locals := T|>)
+    NoLoop (case rt of NONE => BaseT BoolT | SOME ty => ty) stmts locked` >>
+  ASM_SIMP_TAC bool_ss [Once comp_bind_def, pairTheory.UNCURRY, LET_THM] >>
+  rename1 `compile_stmts _ _ _ _ locked = (u2,after_body)` >>
+  PURE_REWRITE_TAC [Once comp_bind_def, comp_get_def, pairTheory.UNCURRY, LET_THM] >> BETA_TAC >>
+  Cases_on `(if block_is_terminated after_body then comp_return () else
+      do (if nr then compile_nonreentrant_unlock key trans view else comp_return ());
+         (case rt of NONE => emit_inst RET [entry1] [] | SOME _ => emit_inst INVALID [] [])
+      od) after_body` >>
+  ASM_SIMP_TAC bool_ss [comp_ignore_bind_def, Once comp_bind_def,
+    pairTheory.UNCURRY, LET_THM, comp_return_def, pairTheory.FST, pairTheory.SND] >>
+  disch_tac >> qexistsl_tac [`entry0`,`entry1`,`entry2`,`entry3`] >>
+  conj_tac >- REFL_TAC >>
+  `cs_extends entry3 locked` by
+    (Cases_on `nr` >> fs[comp_return_def] >>
+     metis_tac[compile_nonreentrant_lock_labels, pairTheory.SND, cs_extends_refl]) >>
+  `cs_extends locked after_body` by
+    metis_tac[CONJUNCT2 compile_stmt_labels, pairTheory.SND] >>
+  `cs_extends after_body last` by
+    (Cases_on `block_is_terminated after_body` >> fs[comp_return_def, cs_extends_refl] >>
+     Cases_on `rt` >>
+     qpat_x_assum `SND (comp_bind _ _ after_body) = last` mp_tac >>
+     PURE_REWRITE_TAC [comp_bind_def, LET_THM, TypeBase.case_def_of ``:type option``] >> BETA_TAC >>
+     Cases_on `(if nr then compile_nonreentrant_unlock key trans view else comp_return ()) after_body` >>
+     ASM_SIMP_TAC bool_ss [pairTheory.UNCURRY, LET_THM] >> disch_tac >>
+     Cases_on `nr` >> fs[comp_return_def, cs_extends_refl] >>
+     metis_tac[List.nth (CONJUNCTS stmt_context_helpers_labels,5), emit_inst_labels,
+       cs_extends_trans, cs_extends_refl, pairTheory.SND]) >>
+  metis_tac[cs_extends_trans]
+QED
+
+Theorem internal_function_stack_param_spill:
+  compile_internal_function ce params has_buf nr key trans view ctor ilen
+    stmts ret_ty start = ((),end_fn) /\
+  fn_has_code start end_fn func /\
+  ALL_DISTINCT (MAP FST params) /\
+  EVERY (\p. ?off sz. FLOOKUP ce.ce_vars (FST p) = SOME (MemLoc off sz)) params /\
+  j < LENGTH params /\ SND (EL j params) ==>
+  ?param spill v dst.
+    MEM param (fn_insts func) /\ param.inst_opcode = PARAM /\
+    param.inst_operands = [Lit (n2w ((if has_buf then 1 else 0) + j))] /\
+    param.inst_outputs = [v] /\
+    MEM spill (fn_insts func) /\ spill.inst_opcode = MSTORE /\
+    spill.inst_operands = [dst; Var v]
+Proof
+  strip_tac >> drule internal_function_entry_cut >> strip_tac >>
+  drule compile_internal_function_entry_stages >> strip_tac >>
+  drule_all cs_extends_internal_entry_stages >> strip_tac >>
+  rename1 `compile_internal_prologue_args ce params _ rb_end = (pr,args_end)` >>
+  `fn_has_code rb_end args_end func` by
+    metis_tac[fn_has_code_mid, cs_extends_trans] >>
+  drule interleaved_prologue_user_params >>
+  disch_then (funpow 3 (CONJUNCTS_THEN2 ASSUME_TAC) MP_TAC) >>
+  impl_tac >- simp[] >>
+  disch_then (qspec_then `j` mp_tac) >> impl_tac >- simp[] >>
+  disch_then (qx_choosel_then [`p`,`v`,`spill`,`dst`]
+    (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC)) >>
+  `MEM p (FILTER (\i. i.inst_opcode = PARAM) (added_insts rb_end args_end))` by
+    (qpat_assum `p = _` SUBST1_TAC >> irule EL_MEM >> simp[]) >>
+  `param_inst_at ((if has_buf then 1 else 0) + j) p` by
+    (qpat_assum `p = _` SUBST1_TAC >> irule param_insts_from_at >> simp[]) >>
+  qexistsl_tac [`p`,`spill`,`v`,`dst`] >>
+  fs[MEM_FILTER, param_inst_at_def] >>
+  metis_tac[added_insts_function_member]
 QED
