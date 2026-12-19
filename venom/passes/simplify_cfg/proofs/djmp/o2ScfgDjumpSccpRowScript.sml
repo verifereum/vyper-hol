@@ -5,6 +5,7 @@ Ancestors
   o2ScfgDjumpSccpO2Shape o2ScfgDjumpSccpShape o2ScfgDjumpSccp sccpWeakSsa
   o2ScfgOpcodeAbsenceEarly o2ScfgOpcodeAbsenceLocal o2ScfgOpcodeAbsenceFrame o2ScfgOpcodeAbsenceSsa
   o2ScfgOpcodeAbsenceCfg o2ScfgOpcodeAbsenceMemMerge o2ScfgOpcodeAbsenceAlgebraic
+  o2ScfgOpcodeAbsenceLoadElim
   copyFwdOpcodes list
 
 Theorem o2_sccp_row:
@@ -80,7 +81,11 @@ Proof
       (first_assum (mp_tac o MATCH_MP (at_opcode opcode scfg_opcode_absence_simplify)) >>
        fs[] >> NO_TAC) ::
       map (fn th => drule_all_then ACCEPT_TAC (at_opcode opcode th)) direct @
-      map (fn th => irule (at_opcode opcode th) >> first_assum ACCEPT_TAC) forwarding
+      map (fn th => irule (at_opcode opcode th) >> first_assum ACCEPT_TAC) forwarding @
+      [(qpat_assum `load_elim_function_supplied s f = (_, _)` (fn _ =>
+          mp_tac (Q.INST [`su` |-> `s`, `fn` |-> `f`]
+            (at_opcode opcode scfg_opcode_absence_load_elim))) >>
+        fs[] >> NO_TAC)]
   in
     FIRST (cases `MEMTOP` @ cases `DJMP`)
   end
