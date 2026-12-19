@@ -1,0 +1,90 @@
+Theory loadElimSites
+Ancestors
+  loadElimDynRooted loadElimBPWriteHistory o2DynRootsDefs
+  basePtrDefs dfgDefs cfgDefs contextCodegenRel codegenRel memLocDefs
+  venomExecSemantics venomInst venomState venomWf finite_map words arithmetic
+  dftGasFromListTraceDefs list
+
+Definition le_site_at_def:
+  le_site_at dfg (vs : list_visit list) k aid =
+    if allocation_is_dynamic dfg (Allocation aid) then
+      OPTION_BIND (FLOOKUP (roots_at vs k).re_counts aid)
+        (\n. FLOOKUP (roots_at vs k).re_sites (aid,n))
+    else
+      case EL k vs of (e,f,inst,s) => FLOOKUP s.vs_allocas aid
+End
+
+Definition le_static_ids_def:
+  le_static_ids fn =
+    {inst.inst_id | MEM inst (fn_insts fn) /\ inst.inst_opcode = ALLOCA}
+End
+
+Definition le_static_sites_ok_def:
+  le_static_sites_ok fn vs k <=>
+    !aid b z. aid IN le_static_ids fn /\
+      (case EL k vs of (e,f,inst,t) => FLOOKUP t.vs_allocas aid) = SOME (b,z) ==>
+      b + z < dimword (:256) /\
+      (!aid' b' z'. aid' IN le_static_ids fn /\ aid' <> aid /\
+         (case EL k vs of (e,f,inst,t) => FLOOKUP t.vs_allocas aid') = SOME (b',z') ==>
+         b + z <= b' \/ b' + z' <= b) /\
+      (!a n b' z'. FLOOKUP (roots_at vs k).re_sites (a,n) = SOME (b',z') ==>
+         b + z <= b')
+End
+
+Definition le_static_access_ok_def:
+  le_static_access_ok fn inst t <=>
+    ~mem_check_exempt fn inst t ==>
+    !ops v aid off len.
+      (mem_write_ops inst = SOME ops /\ MEM (off,len) (source_memory_write_ranges inst t) \/
+       mem_read_ops inst = SOME ops /\ MEM (off,len) (source_memory_read_ranges inst t)) /\
+      len <> 0 /\ ops.iao_ofst = Var v /\
+      EXISTS (\p. ?delta. p = Ptr (Allocation aid) delta)
+        (bp_get_ptrs (bp_analyze (cfg_analyze fn) fn) v) /\
+      ~allocation_is_dynamic (dfg_build_function fn) (Allocation aid) ==>
+      ?b z. FLOOKUP t.vs_allocas aid = SOME (b,z) /\ b <= off /\ off + len <= b + z
+End
+
+Theorem le_dynamic_site_value_at:
+  le_dyn_rooted fn vs /\ k < LENGTH vs /\ EL k vs = (e,fn,inst,s) /\
+  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+  def_available_at fn bb (SOME inst) v /\
+  dfg = dfg_build_function fn /\ bp = bp_analyze (cfg_analyze fn) fn /\
+  bp_ptr_from_op bp (Var v) = SOME (Ptr (Allocation aid) off) /\
+  ~bp_may_include_untracked_root dfg bp [] v /\
+  allocation_is_dynamic dfg (Allocation aid) /\ lookup_var v s = SOME w ==>
+  ?n b z. FLOOKUP (roots_at vs k).re_vars v = SOME (aid,n) /\
+    FLOOKUP (roots_at vs k).re_counts aid = SOME n /\
+    le_site_at dfg vs k aid = SOME (b,z) /\
+    (!d. off = SOME d ==> w = n2w (b + d))
+Proof
+  simp[le_dyn_rooted_def, le_site_at_def] >> strip_tac >>
+  first_x_assum drule >>
+  simp[le_dyn_value_def, le_dyn_fresh_def] >> strip_tac >>
+  `?n b z. FLOOKUP (roots_at vs k).re_vars v = SOME (aid,n) /\
+     FLOOKUP (roots_at vs k).re_sites (aid,n) = SOME (b,z) /\
+     (!d. off = SOME d ==> w = n2w (b + d))` by metis_tac[] >>
+  `FLOOKUP (roots_at vs k).re_counts aid = SOME n` by metis_tac[] >>
+  qexistsl_tac [`n`, `b`, `z`] >> simp[]
+QED
+
+Theorem le_fixed_offset_within_site:
+  ssa_form fn /\ bp = bp_analyze (cfg_analyze fn) fn /\
+  bp_ptr_from_op bp (Var v) = SOME (Ptr (Allocation aid) (SOME d)) /\
+  w = (n2w (b + d) : 256 word) /\ b <= w2n w /\
+  w2n w + len <= b + z /\ b + z <= dimword (:256) ==>
+  w2n w = b + d /\ d + len <= z
+Proof
+  strip_tac >>
+  `MEM (Ptr (Allocation aid) (SOME d)) (bp_get_ptrs bp v)` by
+    (qpat_x_assum `bp_ptr_from_op _ _ = _` mp_tac >>
+     simp[bp_ptr_from_op_def, AllCaseEqs()]) >>
+  `d < dimword (:256)` by metis_tac[le_bp_fixed_offset_in_word] >>
+  qabbrev_tac `limit = dimword (:256)` >>
+  `w2n w = (b + d) MOD limit` by simp[Abbr `limit`] >>
+  `b + d < limit` by
+    (CCONTR_TAC >>
+     `(b + d) MOD limit = b + d - limit` by
+       (irule MOD_UNIQUE >> qexists_tac `1` >> simp[] >> decide_tac) >>
+     decide_tac) >>
+  fs[LESS_MOD] >> decide_tac
+QED
