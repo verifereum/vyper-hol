@@ -694,11 +694,20 @@ Theorem focus_joint_selectable_stop_or_guards_at[local]:
      inst8.inst_opcode = INVOKE \/ is_terminator inst8.inst_opcode) /\
     ((inst9 = inst8 /\ inst8.inst_opcode <> INVOKE /\
        ((?u. step_inst fuel C8 inst8 s8 = Halt u) \/
-        (?ex u. step_inst fuel C8 inst8 s8 = Abort ex u))) \/
+        (?ex u. step_inst fuel C8 inst8 s8 = Abort ex u)) /\
+       ((?u. step_inst 0 C9 inst9 s9 = Halt u) \/
+        (?ex u. step_inst 0 C9 inst9 s9 = Abort ex u)) /\
+       ~in_revert_forward fn9 s9 /\
+       visit_memory_guard cpl inst9 s9 /\
+       ((guarded \/ fin = asm_opt_finalizer) ==>
+         !dst x sz src off.
+           inst9.inst_opcode = CODECOPY /\ inst9.inst_operands = [dst; Var x; sz] /\
+           code_end_var fn9 x /\ eval_operand (Var x) s9 = SOME src /\
+           FLOOKUP asm_lo "code_end" = SOME off ==>
+           w2n (src - n2w off) < dimword (:256) DIV 2) /\
+       active_inst fn9 inst9 s9) \/
      in_revert_forward fn9 s9 \/
-     (inst9.inst_opcode <> INVOKE /\ ~is_terminator inst9.inst_opcode /\
-      (~source_memory_reads_disjoint cpl inst9 s9 \/
-       ~context_source_memory_writes_disjoint cpl inst9 s9)) \/
+     (inst9.inst_opcode <> INVOKE /\ ~visit_memory_guard cpl inst9 s9) \/
      ((guarded \/ fin = asm_opt_finalizer) /\
       ?dst x sz src off.
         inst9.inst_opcode = CODECOPY /\ inst9.inst_operands = [dst; Var x; sz] /\
@@ -721,8 +730,11 @@ Proof
   qmatch_goalsub_abbrev_tac `~in_revert_forward fn9 s9 /\ spill /\ opt /\ rest` >>
   qabbrev_tac `gate = (inv_memory_observation inst8.inst_opcode \/ is_fallible inst8 \/
     inst8.inst_opcode = INVOKE \/ is_terminator inst8.inst_opcode)` >>
-  Cases_on `~in_revert_forward fn9 s9 /\ spill /\ opt`
-  >- (qpat_x_assum `~in_revert_forward fn9 s9 /\ spill /\ opt` strip_assume_tac >>
+  qabbrev_tac `mem_ok = (inst9.inst_opcode = INVOKE \/ visit_memory_guard cpl inst9 s9)` >>
+  Cases_on `~in_revert_forward fn9 s9 /\ mem_ok /\ opt`
+  >- (qpat_x_assum `~in_revert_forward fn9 s9 /\ mem_ok /\ opt`
+        (map_every assume_tac o CONJUNCTS) >>
+      `spill` by fs[Abbr `mem_ok`, Abbr `spill`, visit_memory_guard_def] >>
       Cases_on `inst9.inst_opcode = INVOKE`
       >- (`gate` by (qpat_x_assum `inst9 = inst8 \/ _` strip_assume_tac >> gvs[Abbr `gate`]) >>
           simp[Abbr `rest`] >> metis_tac[]) >>
@@ -730,7 +742,15 @@ Proof
       disch_then (qspec_then `fuel`
         (DISJ_CASES_THEN2 assume_tac (DISJ_CASES_THEN2 assume_tac assume_tac)))
       >- simp[Abbr `rest`]
-      >- (simp[Abbr `gate`] >> metis_tac[]) >>
+      >- (qpat_x_assum `inst9 = inst8 /\ _` (map_every assume_tac o CONJUNCTS) >>
+          `visit_memory_guard cpl inst9 s9` by fs[Abbr `mem_ok`] >>
+          `(?u. step_inst 0 C9 inst9 s9 = Halt u) \/
+           (?ex u. step_inst 0 C9 inst9 s9 = Abort ex u)` by
+            (drule_all focus_joint_cursor_native_result >>
+             disch_then (qspec_then `fuel` mp_tac) >>
+             Cases_on `step_inst fuel C8 inst8 s8` >>
+             Cases_on `step_inst 0 C9 inst9 s9` >> fs[stateEquivTheory.lift_result_def]) >>
+          simp[Abbr `gate`, Abbr `opt`] >> metis_tac[]) >>
       `gate` by
         (spose_not_then assume_tac >>
          `ctx_labels_bound C9 s9.vs_labels` by (irule focus_cursor_labels_bound >> metis_tac[]) >>
@@ -745,11 +765,11 @@ Proof
         inst8.inst_opcode = INVOKE \/ is_terminator inst8.inst_opcode)` by
        (qpat_x_assum `~gate` mp_tac >> simp[Abbr `gate`]) >>
      drule_all_then strip_assume_tac focus_ungated_current_guards >>
-     qpat_x_assum `~(~in_revert_forward fn9 s9 /\ spill /\ opt)` mp_tac >>
-     simp[Abbr `spill`,Abbr `opt`]) >>
+     qpat_x_assum `~(~in_revert_forward fn9 s9 /\ mem_ok /\ opt)` mp_tac >>
+     simp[Abbr `mem_ok`, Abbr `opt`, visit_memory_guard_def]) >>
   disj2_tac >> simp[] >>
-  qpat_x_assum `~(~in_revert_forward fn9 s9 /\ spill /\ opt)` mp_tac >>
-  simp[Abbr `spill`,Abbr `opt`,NOT_FORALL_THM] >> metis_tac[]
+  qpat_x_assum `~(~in_revert_forward fn9 s9 /\ mem_ok /\ opt)` mp_tac >>
+  simp[Abbr `mem_ok`, Abbr `opt`, NOT_FORALL_THM] >> metis_tac[]
 QED
 
 Theorem focus_ledger_pairs_snoc[local]:
@@ -3002,11 +3022,17 @@ Theorem focus_uniform_frontier_for:
       (!F gs tail. N <= F /\ LIST_REL (\slot w. slot = NONE \/ slot = SOME w)
           raw_slots gs ==>
         ?extra. sites = gas_events_blocks F (stage 7) root_sf
-          (root_entry with vs_gas_readings := gs ++ tail) ++ extra)) \/
+          (root_entry with vs_gas_readings := gs ++ tail) ++ extra) /\
+        inst9.inst_opcode <> INVOKE /\
+        ((?u. step_inst 0 (stage 9) inst9 s9 = Halt u) \/ (?ex u. step_inst 0 (stage 9) inst9 s9 = Abort ex u)) /\
+        ~in_revert_forward fn9 s9 /\ visit_memory_guard cpl inst9 s9 /\
+        ((guarded \/ fin = asm_opt_finalizer) ==>
+          !dst x sz src off. inst9.inst_opcode = CODECOPY /\
+            inst9.inst_operands = [dst; Var x; sz] /\ code_end_var fn9 x /\
+            eval_operand (Var x) s9 = SOME src /\ FLOOKUP asm_lo "code_end" = SOME off ==>
+            w2n (src - n2w off) < dimword (:256) DIV 2)) \/
     in_revert_forward fn9 s9 \/
-    (inst9.inst_opcode <> INVOKE /\ ~is_terminator inst9.inst_opcode /\
-     (~source_memory_reads_disjoint cpl inst9 s9 \/
-      ~context_source_memory_writes_disjoint cpl inst9 s9)) \/
+    (inst9.inst_opcode <> INVOKE /\ ~visit_memory_guard cpl inst9 s9) \/
     ((guarded \/ fin = asm_opt_finalizer) /\
       ?dst x sz src off. inst9.inst_opcode = CODECOPY /\
         inst9.inst_operands = [dst; Var x; sz] /\ code_end_var fn9 x /\
@@ -3266,7 +3292,8 @@ Resume focus_uniform_frontier_for[stop]:
       qpat_assum `dft_focus_packet_rel N _ _ _ _ _ (j,obs)
         acts blocks calls ms_tab es_tab ks_tab rooted_eval p d _ raw_slots sites unused`
         (mp_then Any mp_tac focus_same_inventory_terminal_stop) >>
-      (impl_tac >- (conj_tac >> (simp[]))) >> simp_tac bool_ss []) >>
+      (impl_tac >- (conj_tac >> simp[])) >> simp_tac bool_ss [] >>
+      disch_then (map_every assume_tac o CONJUNCTS) >> asm_rewrite_tac[]) >>
   POP_ASSUM_LIST (K ALL_TAC) >> simp_tac bool_ss [] >> metis_tac[]
 QED
 

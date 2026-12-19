@@ -9,7 +9,8 @@ Ancestors
   unitShapeDefs unitMemInv ptrDiscipline lowerDloadDefs venomPassSchedule
   venomState venomInst venomExecSemantics staticAbortDefs list rich_list
   requestCutTraceRoute jointRequestCut frameJointTransition venomRunBounded
-  createHaltRun venomWf
+  createHaltRun venomWf dftStaticContextSim dftStaticRequestSim dftGasRequestRel
+  o1CtxShapeProps venomRetProps
 
 Theorem ctx_sim_abort_rq_I_trans[local]:
   dead_wf D /\
@@ -289,49 +290,6 @@ Proof
   strip_tac >> first_assum ACCEPT_TAC
 QED
 
-Theorem o1_cfg_norm_after_dft_static_abort[local]:
-  ctx_pass_stage rp (CFP_Simple VP_CFGNormalization) view C8 C9 /\
-  o1_ctx_shape C8 /\ EVERY wf_ssa C8.ctx_functions /\
-  dead_wf D /\ o1_initial_state_ok vs_out /\
-  ctx_sim_fuel I D C7 C8 v7 vs_out /\ ctx_abort_rq D C7 C8 v7 vs_out /\
-  (o1_lowered_inv C8 vs_out \/
-   ((?eom. max_live_eom C8 = SOME eom /\
-      mem_inv (\ctx fn inst s. in_static_abort_prefix fn s \/
-                lowered_mem_fact eom ctx fn inst s) C8 vs_out) /\
-    !fuel. terminates (run_context fuel C7 v7) ==>
-           ?u. run_context fuel C7 v7 = Abort ExHalt_abort u)) ==>
-  ctx_sim_fuel (cfg_norm_fuel C9) D C7 C9 v7 vs_out /\
-  ctx_abort_rq D C7 C9 v7 vs_out /\
-  (o1_lowered_inv C9 vs_out \/
-   ((?eom. max_live_eom C9 = SOME eom /\
-      mem_inv (\ctx fn inst s. in_static_abort_prefix fn s \/
-                lowered_mem_fact eom ctx fn inst s) C9 vs_out) /\
-    !fuel. terminates (run_context fuel C7 v7) ==>
-           ?u. run_context fuel C7 v7 = Abort ExHalt_abort u))
-Proof
-  disch_then (fn th => map_every ASSUME_TAC (CONJUNCTS th)) >>
-  `ctx_sim_fuel (cfg_norm_fuel C9) D C8 C9 vs_out vs_out /\
-   ctx_abort_rq D C8 C9 vs_out vs_out` by
-    (conj_tac
-     >- (rw[ctx_sim_fuel_def] >> irule cfg_norm_stage_run_fuel >>
-         fs[o1_initial_state_ok_def] >> metis_tac[]) >>
-     irule ctx_bisim_ctx_abort_rq >> fs[o1_initial_state_ok_def] >>
-     metis_tac[cfg_norm_stage_bisim, ctx_pass_stage_def]) >>
-  `ctx_sim_fuel (cfg_norm_fuel C9 o I) D C7 C9 v7 vs_out` by
-    (irule ctx_sim_fuel_trans >> metis_tac[]) >>
-  conj_tac >- metis_tac[combinTheory.I_o_ID] >>
-  conj_tac >- metis_tac[ctx_abort_rq_trans] >>
-  `max_live_eom C9 = max_live_eom C8` by metis_tac[cfg_norm_stage_max_live_eom] >>
-  qpat_x_assum `o1_lowered_inv C8 vs_out \/ _` strip_assume_tac
-  >- (disj1_tac >> fs[o1_lowered_inv_def] >>
-      irule cfg_norm_stage_mem_inv >>
-      fs[o1_initial_state_ok_def] >>
-      metis_tac[mem_corr_closed_rf_lowered_mem_fact]) >>
-  disj2_tac >> fs[] >>
-  irule cfg_norm_stage_mem_inv_lowered_abort >>
-  fs[o1_initial_state_ok_def] >> metis_tac[]
-QED
-
 Theorem o1_walk_dft_exit_static_abort_fixed:
   ctx_pass_stage rp (CFP_Simple VP_DFT) dft_view C7 C8 /\ o1_pre 7 C7 C8 /\
   ctx_pass_stage rp (CFP_Simple VP_CFGNormalization) cfg_view C8 C9 /\
@@ -345,55 +303,92 @@ Theorem o1_walk_dft_exit_static_abort_fixed:
   (!fuel. gas_res_rel
     (run_context fuel C7 (vs_out with vs_gas_readings := rds))
     (ev_context orc fuel C7 vs_out)) /\
-  (!fuel. gas_res_rel (run_context fuel C8 vs_out) (ev_context orc fuel C8 vs_out)) /\
-  (!p d fn inst t. ev_reachable orc vs_out C7 p d fn inst t ==>
-     ?ws. raw_reachable (vs_out with vs_gas_readings := rds) C7 fn inst
-              (t with vs_gas_readings := ws)) /\
-  (!fn inst t. raw_reachable vs_out C8 fn inst t ==>
-     ?p d. ev_reachable orc vs_out C8 p d fn inst
-              (t with vs_gas_readings := vs_out.vs_gas_readings)) /\
-  o1_lowered_inv C7 (vs_out with vs_gas_readings := rds) ==>
+  (!fuel. gas_res_rel (run_context fuel C8 vs_out) (ev_context orc fuel C8 vs_out)) ==>
   ctx_sim_fuel (cfg_norm_fuel C9) D C7 C9 (vs_out with vs_gas_readings := rds) vs_out /\
   (!fuel fuel' post tpost.
      run_context fuel C7 (vs_out with vs_gas_readings := rds) = Abort Revert_abort post /\
      run_context fuel' C9 vs_out = Abort Revert_abort tpost ==>
      tpost.vs_returndata = post.vs_returndata) /\
-  ctx_abort_rq D C7 C9 (vs_out with vs_gas_readings := rds) vs_out /\
-  (o1_lowered_inv C9 vs_out \/
-   ((?eom. max_live_eom C9 = SOME eom /\
-      mem_inv (\ctx fn inst s. in_static_abort_prefix fn s \/
-                lowered_mem_fact eom ctx fn inst s) C9 vs_out) /\
-    !fuel. terminates (run_context fuel C7 (vs_out with vs_gas_readings := rds)) ==>
-           ?u. run_context fuel C7 (vs_out with vs_gas_readings := rds) = Abort ExHalt_abort u))
+  ctx_abort_rq D C7 C9 (vs_out with vs_gas_readings := rds) vs_out
 Proof
   strip_tac >> drule_all dft_stage_fn_rel >> strip_tac >>
   `EVERY wf_ssa C8.ctx_functions` by
     (irule dft_stage_wf_ssa >> metis_tac[]) >>
   `ctx_labels_bound C7 vs_out.vs_labels` by
     (irule dft_ctx_labels_bound >> simp[]) >>
-  `C8.ctx_global_reserved = C7.ctx_global_reserved` by
-    fs[ctx_pass_stage_def] >>
-  mp_tac (Q.INST [`C` |-> `C7`, `C'` |-> `C8`, `vs'` |-> `vs_out`,
-    `D` |-> `D`, `rds` |-> `rds`, `orc` |-> `orc`]
-    dft_ctx_replay_gas_wave_static_abort) >>
-  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
-  simp[] >> disch_then (map_every assume_tac o CONJUNCTS) >>
-  drule_all o1_cfg_norm_after_dft_static_abort >>
-  disch_then (map_every assume_tac o CONJUNCTS) >>
-  simp[] >> rpt strip_tac >>
-  `?mid. run_context fuel C8 vs_out = Abort Revert_abort mid` by
-    (qpat_x_assum `ctx_sim_fuel I D C7 C8 _ _` mp_tac >>
-     simp[ctx_sim_fuel_def] >> disch_then (qspec_then `fuel` mp_tac) >>
-     simp[passSimulationDefsTheory.terminates_def] >>
-     Cases_on `run_context fuel C8 vs_out` >> simp[dead_result_rel_def]) >>
-  `mid.vs_returndata = post.vs_returndata` by
-    (first_x_assum irule >> metis_tac[]) >>
-  `?dst. run_context (cfg_norm_fuel C9 fuel) C9 vs_out = Abort Revert_abort dst /\
-         dst.vs_returndata = mid.vs_returndata` by
-    (irule cfg_norm_stage_revert_payload >>
-     fs[o1_initial_state_ok_def] >> metis_tac[]) >>
-  `tpost = dst` by (irule run_context_revert_unique >> metis_tac[]) >>
-  simp[]
+  `ctx_sim_fuel I D C7 C8 (vs_out with vs_gas_readings := rds) vs_out /\
+   (!fuel fuel' post tpost.
+     run_context fuel C7 (vs_out with vs_gas_readings := rds) = Abort Revert_abort post /\
+     run_context fuel' C8 vs_out = Abort Revert_abort tpost ==>
+     tpost.vs_returndata = post.vs_returndata) /\
+   ctx_abort_rq D C7 C8 (vs_out with vs_gas_readings := rds) vs_out` by
+   (conj_tac
+   >- (rw[ctx_sim_fuel_def] >>
+       irule gas_dft_dead_result >>
+       simp[run_context_not_ok, o1_ctx_shape_no_intret] >>
+       qexistsl [`ev_context orc fuel C7 vs_out`, `ev_context orc fuel C8 vs_out`] >>
+       simp[] >> irule dft_ev_context_sim_static >> simp[] >>
+       metis_tac[gas_res_rel_terminates]) >>
+   conj_tac
+   >- (rpt gen_tac >> strip_tac >>
+       qpat_x_assum `!n. gas_res_rel (run_context n C7 _) _`
+         (qspec_then `fuel` mp_tac) >>
+       simp[gas_res_rel_abort] >> strip_tac >>
+       rename1 `ev_context orc fuel C7 vs_out = Abort Revert_abort a` >>
+       `?b. ev_context orc fuel C8 vs_out = Abort Revert_abort b /\
+            b.vs_returndata = a.vs_returndata` by
+         (irule dft_ev_context_revert_payload >> qexists_tac `C7` >> simp[] >>
+          first_assum ACCEPT_TAC) >>
+       qpat_x_assum `!n. gas_res_rel (run_context n C8 _) _`
+         (qspec_then `fuel` mp_tac) >>
+       simp[gas_res_rel_abort] >> strip_tac >>
+       rename1 `run_context fuel C8 vs_out = Abort Revert_abort dst` >>
+       `dst.vs_returndata = post.vs_returndata` by
+         fs[gas_variant_def, venom_state_component_equality] >>
+       `dst = tpost` suffices_by (disch_then (SUBST1_TAC o SYM) >> simp[]) >>
+       irule run_context_revert_unique >> metis_tac[]) >>
+   rw[ctx_abort_rq_def] >>
+   qpat_x_assum `!fuel. gas_res_rel (run_context fuel C7 _) _`
+     (qspec_then `fuel` mp_tac) >>
+   simp[] >> disch_tac >>
+   `terminates (ev_context orc fuel C7 vs_out)` by
+     (irule gas_res_rel_terminates >> goal_assum (drule_at Any) >>
+      simp[passSimulationDefsTheory.terminates_def]) >>
+   `dft_rq_res_rel D (ev_context orc fuel C7 vs_out)
+                      (ev_context orc fuel C8 vs_out)` by
+     (irule dft_ev_context_sim_rq_static >> simp[] >> metis_tac[]) >>
+   drule (cj 1 gas_res_rel_abort_requests) >> strip_tac >>
+   gvs[dft_rq_res_rel_abort] >>
+   qpat_x_assum `!fuel. gas_res_rel (run_context fuel C8 _) _`
+     (qspec_then `fuel` mp_tac) >>
+   simp[gas_res_rel_abort] >> strip_tac >>
+   qexists_tac `fuel` >>
+   metis_tac[gas_variant_requests]) >>
+  `ctx_sim_fuel (cfg_norm_fuel C9) D C8 C9 vs_out vs_out /\
+   ctx_abort_rq D C8 C9 vs_out vs_out` by
+    (conj_tac
+     >- (rw[ctx_sim_fuel_def] >> irule cfg_norm_stage_run_fuel >>
+         fs[o1_initial_state_ok_def] >> metis_tac[]) >>
+     irule ctx_bisim_ctx_abort_rq >> fs[o1_initial_state_ok_def] >>
+     metis_tac[cfg_norm_stage_bisim, ctx_pass_stage_def]) >>
+  `ctx_sim_fuel (cfg_norm_fuel C9 o I) D C7 C9 (vs_out with vs_gas_readings := rds) vs_out` by
+    (irule ctx_sim_fuel_trans >> metis_tac[]) >>
+  conj_tac >- fs[combinTheory.I_o_ID] >>
+  conj_tac >- (rpt strip_tac >>
+    `?mid. run_context fuel C8 vs_out = Abort Revert_abort mid` by
+      (qpat_x_assum `ctx_sim_fuel I D C7 C8 _ _` mp_tac >>
+       simp[ctx_sim_fuel_def] >> disch_then (qspec_then `fuel` mp_tac) >>
+       simp[passSimulationDefsTheory.terminates_def] >>
+       Cases_on `run_context fuel C8 vs_out` >> simp[dead_result_rel_def]) >>
+    `mid.vs_returndata = post.vs_returndata` by
+      (first_x_assum irule >> metis_tac[]) >>
+    `?dst. run_context (cfg_norm_fuel C9 fuel) C9 vs_out = Abort Revert_abort dst /\
+           dst.vs_returndata = mid.vs_returndata` by
+      (irule cfg_norm_stage_revert_payload >>
+       fs[o1_initial_state_ok_def] >> metis_tac[]) >>
+    `tpost = dst` by (irule run_context_revert_unique >> metis_tac[]) >>
+    simp[]) >>
+  metis_tac[ctx_abort_rq_trans]
 QED
 
 Theorem o1_walk_stages_sim_static_abort:

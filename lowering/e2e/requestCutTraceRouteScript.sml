@@ -6,6 +6,10 @@ Ancestors
   o1ContractCfgNormJointTraceCursors requestCutCfgWindowEvidence
   o1PassContract o1PassLift frameJointTrace frameRawProjection
   concretizePtrCoverageStaticMemReachability requestCutOracleFrames extCallOracle
+  dftWaveStaticGasContract dftGasOracleDefs dftGasAheadDefs dftGasInvCrossingProbe
+  dftDefs dftRunRel lowerDloadDefs irSupply
+  o1DftStageSsa requestCutCfgFrontierGuard createHaltRun contextRawReachable
+  venomPipelineRunner fcgDefs fcgPruning venomWf
   list arithmetic
 
 Theorem o1_stage8_wf_functions:
@@ -240,3 +244,168 @@ Resume cfg_norm_create_exempt_join[assemble]:
 QED
 
 Finalise cfg_norm_create_exempt_join
+
+Theorem focus_create_exempt_at_padded_stop:
+  run_pipeline_stages rpolicy o1_pipeline_spec.ps_pre_walk_stages unit
+    (init_ir_supply unit) = SOME (pre,supply) /\ pre.cu_context.ctx_entry = SOME entry /\
+  stage 0 = (prune_unit_fcg_unreachable pre (fcg_analyze pre.cu_context)).cu_context /\
+  (!k. k < LENGTH o1_fn_passes ==>
+    ctx_pass_stage rpolicy (EL k o1_fn_passes) (o1_walk_view rpolicy k)
+      (stage k) (stage (SUC k))) /\
+  (!k. k <= LENGTH o1_fn_passes ==> o1_ctx_shape (stage k)) /\
+  (!k. k <= LENGTH o1_fn_passes ==> EVERY (o1_fn_row k) (stage k).ctx_functions) /\
+  LIST_REL (\fn fn'. fn' = dft_fn fn) (stage 7).ctx_functions (stage 8).ctx_functions /\
+  LIST_REL dft_fn_rel (stage 7).ctx_functions (stage 8).ctx_functions /\
+  (stage 8).ctx_entry = (stage 7).ctx_entry /\
+  ctx_labels_bound (stage 7) vs0.vs_labels /\ o1_initial_state_ok vs0 /\
+  vs0.vs_fmp = vs0.vs_initial_fmp /\ code_layout_valid vs0 /\
+  ~vs0.vs_call_ctx.cc_static /\
+  (!a e fn inst s. ev_reachable orc vs0 (stage 7) a e fn inst s ==>
+    lowered_mem_fact cpl.cp_max_static_eom (stage 7) fn inst s) /\
+  (!a e fn inst s. ev_reachable orc vs0 (stage 7) a e fn inst s ==>
+    ?ws. raw_reachable (vs0 with vs_gas_readings := raw ++ [0w]) (stage 7)
+      fn inst (s with vs_gas_readings := ws)) /\
+  ev_reachable orc vs0 (stage 8) p d fn8 inst8 (s8 with vs_gas_readings := vs0.vs_gas_readings) /\
+  ~lowered_mem_fact cpl.cp_max_static_eom (stage 8) fn8 inst8 s8 /\
+  cfg_norm_joint_cursors (stage 8) (stage 9) (schedules,current,saved)
+    (JointConfig stk8 PG8 G8 tn8 fn8 inst8 s8 oms8 om8 hs8 h8)
+    (JointConfig stk9 PG9 G9 tn9 fn9 inst9 s9 oms9 om9 hs9 h9) /\
+  raw_reachable vs0 (stage 9) fn9 inst9 s9 /\
+  ~lowered_mem_fact cpl.cp_max_static_eom (stage 9) fn9 inst9 s9 /\
+  inv_memory_observation inst9.inst_opcode /\
+  lookup_block s8.vs_current_bb fn8.fn_blocks = SOME bb /\
+  (!gas_bb os.
+    inv_memory_observation inst8.inst_opcode /\ ~in_revert_forward fn8 s8 /\
+    lookup_block s8.vs_current_bb fn8.fn_blocks = SOME gas_bb ==>
+    gas_ahead_agree orc p d fn8
+      (s8 with <|vs_gas_readings := s8.vs_gas_readings ++ gas_pad orc p d gas_bb s8;
+                 vs_outcomes := os|>)) ==>
+  create_halt_exempt
+    (\fn' i u. lowered_mem_fact cpl.cp_max_static_eom (stage 9) fn' i u /\
+      ((?pre supply entry stage' gs f j u.
+          run_pipeline_stages rpolicy o1_pipeline_spec.ps_pre_walk_stages unit
+            (init_ir_supply unit) = SOME (pre,supply) /\ pre.cu_context.ctx_entry = SOME entry /\
+          stage' 0 = (prune_unit_fcg_unreachable pre (fcg_analyze pre.cu_context)).cu_context /\
+          (!k. k < LENGTH o1_fn_passes ==>
+            ctx_pass_stage rpolicy (EL k o1_fn_passes) (o1_walk_view rpolicy k)
+              (stage' k) (stage' (SUC k))) /\
+          (!k. k <= LENGTH o1_fn_passes ==> o1_ctx_shape (stage' k)) /\
+          (!k. k <= LENGTH o1_fn_passes ==> EVERY (o1_fn_row k) (stage' k).ctx_functions) /\
+          stage' (LENGTH o1_fn_passes) = stage 9 /\
+          raw_reachable (vs0 with vs_gas_readings := gs) (stage' 7) f j u /\
+          MEM j.inst_opcode [CREATE; CREATE2] /\ ~inst_create_size_ok j u) \/
+       inst_create_size_ok i u)) fn9
+    (s9 with vs_gas_readings := s9.vs_gas_readings ++ gas_pad orc p d bb s8)
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  `LENGTH o1_fn_passes = 9` by simp[o1_fn_passes_def] >>
+  qpat_assum `!k. k <= LENGTH o1_fn_passes ==> o1_ctx_shape _`
+    (fn th => map_every (assume_tac o SIMP_RULE (srw_ss()) [o1_fn_passes_def] o
+      (fn n => Q.SPEC n th)) [`7`, `8`, `9`]) >>
+  qpat_assum `!k. k < LENGTH o1_fn_passes ==> ctx_pass_stage _ _ _ _ _`
+    (fn th => map_every (assume_tac o SIMP_RULE (srw_ss()) [o1_fn_passes_def] o
+      (fn n => Q.SPEC n th)) [`7`, `8`]) >>
+  `o1_pre 7 (stage 7) (stage 8) /\ EVERY wf_ssa (stage 7).ctx_functions` by
+    (qpat_assum `!k. k <= LENGTH o1_fn_passes ==> EVERY (o1_fn_row k) _`
+       (fn th => map_every (assume_tac o SIMP_RULE (srw_ss())
+         [o1_fn_passes_def] o (fn n => Q.SPEC n th)) [`7`, `8`]) >>
+     simp[o1_pre_def] >>
+     qpat_assum `EVERY (o1_fn_row 7) (stage 7).ctx_functions` mp_tac >>
+     simp[NoAsms, o1_fn_row_def, EVERY_MEM] >> metis_tac[]) >>
+  drule_all_then assume_tac dft_stage_wf_ssa >>
+  `~in_revert_forward fn9 s9 /\ inst_mem_ranges inst9 s9 <> []` by
+    (qpat_assum `~lowered_mem_fact _ (stage 9) fn9 inst9 s9` mp_tac >>
+     simp[NoAsms, lowered_mem_fact_def, lowered_mem_ok_def] >>
+     Cases_on `inst_mem_ranges inst9 s9` >> simp[]) >>
+  drule_all_then (assume_tac o CONJUNCT1) request_cut_cfg_guard_projection >>
+  `~in_revert_forward fn8 s8` by
+    (qpat_assum `~lowered_mem_fact _ (stage 8) fn8 inst8 s8` mp_tac >>
+     simp[NoAsms, lowered_mem_fact_def, lowered_mem_ok_def]) >>
+  qabbrev_tac `pad = gas_pad orc p d bb s8` >>
+  qabbrev_tac `s8_pad = s8 with vs_gas_readings := s8.vs_gas_readings ++ pad` >>
+  qabbrev_tac `s9_pad = s9 with vs_gas_readings := s9.vs_gas_readings ++ pad` >>
+  `gas_ahead_agree orc p d fn8 s8_pad` by
+    (`s8_pad = s8 with <|vs_gas_readings := s8.vs_gas_readings ++ gas_pad orc p d bb s8;
+                         vs_outcomes := s8.vs_outcomes|>` by
+       simp[Abbr `s8_pad`, Abbr `pad`, venom_state_component_equality] >>
+     pop_assum SUBST1_TAC >>
+     qpat_assum `!gas_bb os. _ ==> gas_ahead_agree _ _ _ _ _`
+       (qspecl_then [`bb`,`s8.vs_outcomes`] MATCH_MP_TAC) >> simp[]) >>
+  qabbrev_tac `X = ?f j w.
+    raw_reachable (vs0 with vs_gas_readings := raw ++ [0w]) (stage 7) f j w /\
+    MEM j.inst_opcode [CREATE; CREATE2] /\ ~inst_create_size_ok j w` >>
+  suspend "dft"
+QED
+
+Resume focus_create_exempt_at_padded_stop[dft]:
+  `create_halt_exempt
+     (\fn' i u. lowered_mem_fact cpl.cp_max_static_eom (stage 8) fn' i u /\
+                (X \/ inst_create_size_ok i u)) fn8 s8_pad` by
+    (mp_tac (Q.INST [`C` |-> `stage 7`, `C'` |-> `stage 8`, `s` |-> `vs0`,
+       `t` |-> `s8_pad`, `orc` |-> `orc`, `rds` |-> `raw ++ [0w]`,
+       `targetFn` |-> `fn8`, `inst` |-> `inst8`, `eom` |-> `cpl.cp_max_static_eom`,
+       `p` |-> `p`, `d` |-> `d`] dft_wave_create_exempt) >>
+     qpat_assum `Abbrev (X = _)`
+       (fn th => PURE_REWRITE_TAC [GSYM (REWRITE_RULE [markerTheory.Abbrev_def] th)]) >>
+     impl_tac
+     >- (rpt (conj_tac >- first_assum ACCEPT_TAC) >>
+         simp[Abbr `s8_pad`, venom_state_fupdcanon, lowered_mem_fact_gas_readings]) >>
+     DISCH_THEN ACCEPT_TAC) >>
+  suspend "cfg"
+QED
+
+Resume focus_create_exempt_at_padded_stop[cfg]:
+  qabbrev_tac `k = MAX (LENGTH s8.vs_requests + LENGTH s8.vs_outcomes)
+                       (LENGTH s9.vs_requests + LENGTH s9.vs_outcomes)` >>
+  `LENGTH s8.vs_requests <= k /\ LENGTH s8.vs_outcomes <= k - LENGTH s8.vs_requests /\
+   LENGTH s9.vs_requests + LENGTH s9.vs_outcomes <= k` by
+    (simp[Abbr `k`, MAX_DEF] >> decide_tac) >>
+  `~in_static_abort_prefix fn9 s9` by
+    (drule raw_reachable_call_ctx >> simp[in_static_abort_prefix_def]) >>
+  `(s8 with <|vs_gas_readings := s8.vs_gas_readings ++ pad;
+              vs_outcomes := TAKE (k - LENGTH s8.vs_requests) s8.vs_outcomes|>) = s8_pad` by
+    simp[TAKE_LENGTH_TOO_LONG, Abbr `s8_pad`, venom_state_component_equality] >>
+  `create_halt_exempt
+     (\fn' i u. lowered_mem_fact cpl.cp_max_static_eom (stage 9) fn' i u /\
+                (X \/ inst_create_size_ok i u)) fn9 s9_pad` by
+    (irule create_halt_exempt_full_outcomes >> qexists_tac `k` >>
+     conj_tac >- simp[Abbr `s9_pad`] >>
+     mp_tac (Q.INST [`C8` |-> `stage 8`, `C9` |-> `stage 9`, `k` |-> `k`,
+       `view` |-> `o1_walk_view rpolicy 8`,
+       `X` |-> `X`, `pad` |-> `pad`, `eom` |-> `cpl.cp_max_static_eom`]
+       request_cut_window_evidence_cfg_norm) >>
+     impl_tac
+     >- (rpt (conj_tac >- first_assum ACCEPT_TAC) >> simp[]) >>
+     simp[GSYM lowered_mem_fact_def, Abbr `s9_pad`, venom_state_fupdcanon]) >>
+  suspend "cause"
+QED
+
+Resume focus_create_exempt_at_padded_stop[cause]:
+  qpat_assum `raw_reachable vs0 (stage 9) fn9 inst9 s9`
+    (assume_tac o CONJUNCT1 o MATCH_MP (SPEC_ALL raw_reachable_members)) >>
+  `fn_inst_wf fn9` by
+    (qpat_assum `o1_ctx_shape (stage 9)`
+       (mp_tac o CONJUNCT2 o CONJUNCT2 o REWRITE_RULE [o1_ctx_shape_def]) >>
+     simp[EVERY_MEM, o1_fn_shape_def]) >>
+  irule create_halt_exempt_mono >>
+  conj_tac
+  >- (qpat_assum `fn_inst_wf fn9` mp_tac >>
+      POP_ASSUM_LIST (K ALL_TAC) >> simp[fn_inst_wf_def, EVERY_MEM] >> metis_tac[]) >>
+  qpat_assum `create_halt_exempt _ fn9 s9_pad`
+    (EXISTS_TAC o hd o snd o strip_comb o concl) >>
+  qpat_assum `Abbrev (s9_pad = _)` (SUBST1_TAC o SYM o REWRITE_RULE [markerTheory.Abbrev_def]) >>
+  reverse conj_tac >- first_assum ACCEPT_TAC >>
+  BETA_TAC >>
+  qpat_assum `Abbrev (X = _)` (fn th => PURE_REWRITE_TAC [REWRITE_RULE [markerTheory.Abbrev_def] th]) >>
+  rpt gen_tac >>
+  disch_then (CONJUNCTS_THEN2 ASSUME_TAC (DISJ_CASES_THEN2
+    (qx_choosel_then [`f7`,`j7`,`w7`] (map_every assume_tac o CONJUNCTS)) ASSUME_TAC))
+  >- (conj_tac >- first_assum ACCEPT_TAC >>
+      disj1_tac >>
+      qexistsl [`pre`,`supply`,`entry`,`stage`,`raw ++ [0w]`,`f7`,`j7`,`w7`] >>
+      asm_rewrite_tac[]) >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  disj2_tac >> first_assum ACCEPT_TAC
+QED
+
+Finalise focus_create_exempt_at_padded_stop
