@@ -2328,6 +2328,85 @@ Proof
   MATCH_ACCEPT_TAC (full_beta (cj 5 no_write_primitives))
 QED
 
+Triviality no_write_lit_byte_offset:
+  ^(inst [alpha |-> ``:operand``] no_write_step) (compile_lit_byte_offset src off)
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
+  Cases_on `src` >> Cases_on `off = 0` >>
+  simp[compile_lit_byte_offset_def, added_insts_return_every, no_write_emit_rule `ADD`]
+QED
+
+Triviality write_step_lit_byte_offset:
+  ALL_DISTINCT (state_insts last) /\ ^unique_nonassign_definitions func ==>
+  ^(inst [alpha |-> ``:operand``] write_step) last
+    (^write_at P first last func ce reserved dst)
+    (compile_lit_byte_offset dst off)
+    (\v. ^write_at P first last func ce reserved v)
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> strip_tac >>
+  Cases_on `?w. dst = Lit w`
+  >- (pop_assum (Q.X_CHOOSE_THEN `w` SUBST_ALL_TAC) >>
+      simp_tac (srw_ss()) [compile_lit_byte_offset_def] >> IF_CASES_TAC >>
+      simp[comp_return_def, ci_mono_refl] >> rpt gen_tac >>
+      disch_then (CONJUNCTS_THEN2 ASSUME_TAC kall_tac) >>
+      qexists_tac `issued` >> simp[]) >>
+  `compile_lit_byte_offset dst off = compile_with_byte_offset dst off` by
+    (Cases_on `dst` >> fs[compile_lit_byte_offset_def, compile_with_byte_offset_def]) >>
+  pop_assum SUBST1_TAC >> match_mp_tac (full_beta write_step_byte_offset) >> simp[]
+QED
+
+Triviality write_step_immutable_copy_to_memory:
+  ALL_DISTINCT (state_insts last) /\ ^unique_nonassign_definitions func ==>
+  !n off. ^(inst [alpha |-> ``:unit``] write_step) last
+    (^write_at P first last func ce reserved dst)
+    (compile_imm_copy_to_memory ctor imm src dst n off)
+    (\u. ^write_at P first last func ce reserved dst)
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> strip_tac >> Induct
+  >- (PURE_REWRITE_TAC [compile_imm_copy_to_memory_def] >> write_at_return_tac) >>
+  qx_gen_tac `off` >> PURE_ONCE_REWRITE_TAC [compile_imm_copy_to_memory_def] >>
+  ho_match_mp_tac (full_beta write_step_nonwriting_bind) >> conj_tac
+  >- MATCH_ACCEPT_TAC (full_beta no_write_lit_byte_offset) >>
+  qx_gen_tac `src_op` >>
+  qabbrev_tac `copy = do dst_op <- compile_lit_byte_offset dst off;
+                        loaded <- compile_imm_load_word ctor imm src_op;
+                        emit_void MSTORE [dst_op; loaded]
+                     od` >>
+  `^(inst [alpha |-> ``:unit``] write_step) last
+    (^write_at P first last func ce reserved dst) copy
+    (\u. ^write_at P first last func ce reserved dst)` by
+    (qunabbrev_tac `copy` >> CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
+     ho_match_mp_tac (full_beta (Q.INST [
+       `provides` |-> `\d issued. ^usable_write_operand P func issued d`,
+       `frame` |-> `\issued. ^usable_write_operand P func issued dst`,
+       `invariant` |-> `\issued st. ^write_root_invariant P first last func ce issued reserved st`]
+       (INST_TYPE [alpha |-> ``:operand``, beta |-> ``:unit``] write_step_bind_restore_frame))) >>
+     conj_tac >- (match_mp_tac (full_beta write_step_lit_byte_offset) >> simp[]) >>
+     conj_tac >| [ALL_TAC, MATCH_ACCEPT_TAC (GEN_ALL (full_beta usable_write_operand_mono))] >>
+     qx_gen_tac `dst_op` >>
+     ho_match_mp_tac (full_beta write_step_nonwriting_bind) >> conj_tac
+     >- MATCH_ACCEPT_TAC (full_beta (PURE_REWRITE_RULE [compile_ptr_load_def]
+          (Q.INST [`loc` |-> `LocCode`] no_write_ptr_load))) >>
+     gen_tac >> ho_match_mp_tac (full_beta (Q.INST [
+       `pre'` |-> `^write_at P first last func ce reserved dst_op`,
+       `post'` |-> `\u. ^write_at P first last func ce reserved dst_op`]
+       (INST_TYPE [alpha |-> ``:unit``] write_step_consequence))) >>
+     conj_tac >- simp[] >> conj_tac >| [ALL_TAC, simp[]] >>
+     match_mp_tac (full_beta write_step_store_or_copy) >> simp[]) >>
+  mp_tac (full_beta (Q.INST [
+    `pre` |-> `^write_at P first last func ce reserved dst`,
+    `midpost` |-> `^write_at P first last func ce reserved dst`,
+    `final` |-> `\u. ^write_at P first last func ce reserved dst`,
+    `m` |-> `copy`, `tail` |-> `compile_imm_copy_to_memory ctor imm src dst n (off + 32)`]
+    (INST_TYPE [alpha |-> ``:unit``, beta |-> ``:unit``] write_step_ignore_bind))) >>
+  impl_tac
+  >- (conj_tac >- first_assum (ACCEPT_TAC o full_beta) >>
+      first_assum (qspec_then `off + 32` ACCEPT_TAC)) >>
+  qunabbrev_tac `copy` >>
+  PURE_REWRITE_TAC [comp_ignore_bind_def, comp_bind_assoc] >> BETA_TAC >>
+  PURE_REWRITE_TAC [comp_bind_assoc] >> BETA_TAC >> DISCH_THEN ACCEPT_TAC
+QED
+
 
 
 
