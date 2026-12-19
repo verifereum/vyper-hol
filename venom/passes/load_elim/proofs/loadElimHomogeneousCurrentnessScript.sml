@@ -8,9 +8,31 @@ Ancestors
   loadElimAbsoluteKey loadElimGenerationSound loadElimOccurrenceRead dfgCorrectnessProof venomExecProps words pred_set
   loadElimReachableSSA loadElimOperandValidity loadElimNormalizeHelpers
   loadElimCopyGraph loadElimReachedNormalize loadElimSingletonAvailability
+  dfgDefs venomInst codegenReadyCompute arithmetic
   dfAnalyzeDefs cfgDefs cfgAnalysisProps venomWf venomExecProofs venomInstProps venomState
   sccpCorrectnessProofs simplifyCfgPhiSemantics simplifyCfgPhiRepair
   simplifyCfgStruct finite_map list rich_list
+
+Definition le_lattice_witness_def:
+  le_lattice_witness ctx original graph sites key r a h g mid <=>
+    ?pre bb n k u v ob op.
+      h = pre ++ g :: mid /\ g = StepOcc bb n k u v /\
+      lookup_block bb.bb_label original.fn_blocks = SOME ob /\
+      LENGTH bb.bb_instructions - LENGTH ob.bb_instructions <= n /\
+      EL n bb.bb_instructions =
+        EL (n + LENGTH ob.bb_instructions - LENGTH bb.bb_instructions) ob.bb_instructions /\
+      le_transfer_generates ctx (EL n bb.bb_instructions) key op /\
+      normalize_operand graph [] op = r /\
+      eval_operand (HD (EL n bb.bb_instructions).inst_operands) u = SOME (n2w a) /\
+      a < dimword (:256) /\
+      le_key_address_at (sites (pre ++ [g]) (le_occ_after g))
+        ctx.lctx_addr_space key (le_occ_after g) = SOME a /\
+      le_key_address_at (sites h (le_occ_after (LAST h)))
+        ctx.lctx_addr_space key (le_occ_after (LAST h)) = SOME a /\
+      EVERY (\q. !x. (r = Var x \/ key = LK_Op (Var x)) ==>
+        x NOTIN le_occ_writes q) mid /\
+      EVERY (le_occ_keeps ctx a) mid
+End
 
 Definition le_homogeneous_retained_occ_def:
   (le_homogeneous_retained_occ ctx fn graph key r (StepOcc bb n fuel u t) <=>
@@ -184,6 +206,38 @@ Theorem le_homogeneous_phi_presence:
     (df_at NONE (load_analyze ctx fn) bb.bb_label 0)) key = SOME vs
 Proof
   simp[le_homogeneous_retained_occ_def] >> metis_tac[]
+QED
+
+Triviality le_empty_graph_retained_singleton:
+  wf_function fn /\ fn_inst_wf fn /\ fn_entry_label fn = SOME s0.vs_current_bb /\
+  le_occ_prefix C fn s0 es i s /\ MEM e es /\
+  le_homogeneous_retained_occ ctx fn dfg_empty key op e ==>
+  le_singleton_retained_occ ctx fn key op e
+Proof
+  strip_tac >>
+  `!x. normalize_operand dfg_empty [] x = x` by
+    (Cases >> simp[normalize_operand_def, dfg_empty_def]) >>
+  `!bb n vs. MEM bb fn.fn_blocks /\ fn_reachable fn bb.bb_label /\
+      n <= LENGTH bb.bb_instructions /\
+      FLOOKUP (unwrap_load_lattice (df_at NONE (load_analyze ctx fn)
+        bb.bb_label n)) key = SOME vs /\ EVERY (\x. x = op) vs ==> vs = [op]` by
+    (rpt strip_tac >>
+     `lookup_block bb.bb_label fn.fn_blocks = SOME bb` by
+       (irule MEM_lookup_block >> gvs[wf_function_def, fn_labels_def]) >>
+     `MEM bb.bb_label (cfg_analyze fn).cfg_dfs_pre` by
+       (drule fn_reachable_cfg_analyze >> strip_tac >>
+        drule cfg_analyze_reachable_sets >> simp[EXTENSION] >> metis_tac[]) >>
+     irule le_analyze_point_singleton_selection >> fs[EVERY_MEM] >> metis_tac[MEM]) >>
+  namedCases_on `e` ["bb n fuel u t", "bb u t"]
+  >- (drule_all le_occ_step_static >> strip_tac >>
+      `n <= LENGTH bb.bb_instructions` by decide_tac >>
+      fs[le_homogeneous_retained_occ_def, le_singleton_retained_occ_def] >>
+      qpat_x_assum `!bb n vs. _ ==> vs = [op]`
+        (qspecl_then [`bb`, `n`, `vs`] mp_tac) >> simp[]) >>
+  drule_all le_occ_phi_static >> strip_tac >>
+  fs[le_homogeneous_retained_occ_def, le_singleton_retained_occ_def] >>
+  qpat_x_assum `!bb n vs. _ ==> vs = [op]`
+    (qspecl_then [`bb`, `0`, `vs`] mp_tac) >> simp[]
 QED
 
 Theorem le_homogeneous_occ_value_no_write:
