@@ -9537,3 +9537,209 @@ Proof
      write_base_program_tac [] []) >>
   write_base_program_tac [] write_expr_body_rules
 QED
+
+Triviality no_write_small_builtins:
+  ^(inst [alpha |-> ``:operand``] no_write_step) (compile_env_var item) /\
+  ^(inst [alpha |-> ``:operand``] no_write_step) (compile_invert v ty ce) /\
+  ^(inst [alpha |-> ``:operand``] no_write_step) (compile_neg v ty) /\
+  ^(inst [alpha |-> ``:operand``] no_write_step) (compile_builtin_len ctor imm v loc) /\
+  ^(inst [alpha |-> ``:operand``] no_write_step) compile_builtin_calldatasize /\
+  ^(inst [alpha |-> ``:operand``] no_write_step) (compile_builtin_abs v)
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
+  rpt conj_tac >| [
+    Cases_on `item` >> PURE_REWRITE_TAC [exprLoweringTheory.compile_env_var_def] >>
+      rpt no_write_abi_basic_tac,
+    Cases_on `ty` >> PURE_REWRITE_TAC [exprLoweringTheory.compile_invert_def, LET_THM] >>
+      BETA_TAC >> prove_nonwrite_tac,
+    Cases_on `type_bounds ty` >> PURE_ASM_REWRITE_TAC [exprLoweringTheory.compile_neg_def,
+      LET_THM, pairTheory.UNCURRY, comp_ignore_bind_def] >> BETA_TAC >> rpt no_write_abi_basic_tac,
+    PURE_REWRITE_TAC [builtinSimpleTheory.compile_builtin_len_def] >>
+      MATCH_ACCEPT_TAC (full_beta no_write_ptr_load),
+    PURE_REWRITE_TAC [builtinSimpleTheory.compile_builtin_calldatasize_def] >> prove_nonwrite_tac,
+    PURE_REWRITE_TAC [builtinSimpleTheory.compile_builtin_abs_def, comp_ignore_bind_def] >>
+      rpt (MATCH_ACCEPT_TAC (full_beta no_write_select) ORELSE no_write_abi_basic_tac)]
+QED
+
+Triviality no_write_builtin_math:
+  ^(inst [alpha |-> ``:operand``] no_write_step) (compile_blockhash v) /\
+  ^(inst [alpha |-> ``:operand``] no_write_step) (compile_blobhash v) /\
+  ^(inst [alpha |-> ``:operand``] no_write_step) (compile_addmod v a b) /\
+  ^(inst [alpha |-> ``:operand``] no_write_step) (compile_mulmod v a b) /\
+  ^(inst [alpha |-> ``:operand``] no_write_step) (compile_pow_mod256 v a) /\
+  ^(inst [alpha |-> ``:operand``] no_write_step) (compile_floor v divisor) /\
+  ^(inst [alpha |-> ``:operand``] no_write_step) (compile_ceil v divisor) /\
+  ^(inst [alpha |-> ``:operand``] no_write_step) (compile_shift v a signed signed_amount) /\
+  ^(inst [alpha |-> ``:operand``] no_write_step) (compile_as_wei_value_int v mult signed) /\
+  ^(inst [alpha |-> ``:operand``] no_write_step) (compile_as_wei_value_decimal v mult divisor)
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
+  PURE_REWRITE_TAC [builtinMathTheory.compile_addmod_def, builtinMathTheory.compile_mulmod_def,
+    builtinMathTheory.compile_pow_mod256_def, builtinMathTheory.compile_shift_def,
+    builtinMiscTheory.compile_blockhash_def, builtinMiscTheory.compile_blobhash_def,
+    builtinMiscTheory.compile_floor_def, builtinMiscTheory.compile_ceil_def,
+    builtinMiscTheory.compile_as_wei_value_int_def, builtinMiscTheory.compile_as_wei_value_decimal_def,
+    LET_THM, comp_ignore_bind_def] >> BETA_TAC >>
+  rpt conj_tac >>
+  rpt (MATCH_ACCEPT_TAC (full_beta no_write_select) ORELSE no_write_abi_basic_tac)
+QED
+
+Triviality write_step_address_accessor:
+  ALL_DISTINCT (state_insts last) /\ ^unique_nonassign_definitions func /\
+  (!ty e. ^write_child_step P first last func ce reserved (cfn ce ty e)) ==>
+  ^(inst [alpha |-> ``:operand``] write_base_step) P first last func ce reserved
+    (compile_acc cfn ce e item)
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
+  disch_then (funpow 2 (CONJUNCTS_THEN2 ASSUME_TAC) ASSUME_TAC) >>
+  Cases_on `item` >> PURE_REWRITE_TAC [exprLoweringTheory.compile_acc_def] >>
+  write_base_program_tac [] [close_write_tac (write_lower_child_tac REFL_CLAUSE)]
+QED
+
+Triviality no_write_bytestring_src:
+  ^(inst [alpha |-> ``:operand # operand``] no_write_step) (compile_bytestring_src src)
+Proof
+  BETA_TAC >> PURE_REWRITE_TAC [builtinBytesTheory.compile_bytestring_src_def] >>
+  rpt no_write_abi_basic_tac
+QED
+
+Triviality no_write_slice_bounds:
+  ^(inst [alpha |-> ``:unit``] no_write_step) (compile_assert_slice_bounds start len bound)
+Proof
+  BETA_TAC >> PURE_REWRITE_TAC [builtinBytesTheory.compile_assert_slice_bounds_def] >>
+  rpt no_write_abi_basic_tac
+QED
+
+Triviality no_write_extract32_load:
+  ^(inst [alpha |-> ``:operand``] no_write_step) (compile_extract32_load len src off)
+Proof
+  BETA_TAC >> PURE_REWRITE_TAC [builtinBytesTheory.compile_extract32_load_def, comp_ignore_bind_def] >>
+  rpt (MATCH_ACCEPT_TAC (full_beta no_write_slice_bounds) ORELSE no_write_abi_basic_tac)
+QED
+
+
+Triviality write_step_slice_out_buf:
+  ALL_DISTINCT (state_insts last) /\ ^unique_nonassign_definitions func ==>
+  ^(inst [alpha |-> ``:operand # operand``] write_step) last (^write_base_invariant P first last func ce reserved)
+    (compile_slice_out_buf out_size) (\v. ^abi_pre [FST v; SND v])
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> strip_tac >>
+  PURE_REWRITE_TAC [builtinBytesTheory.compile_slice_out_buf_def, fragFuelTheory.comp_bind_return] >>
+  BETA_TAC >>
+  abi_consequence_tac ``:operand # operand`` `^abi_pre []` `\v. ^abi_pre [FST v; SND v]` >>
+  abi_allocate_tac ``[]:operand list`` `buf` >>
+  abi_add_lit_tac ``[buf.buf_operand]:operand list`` `data` >>
+  PURE_REWRITE_TAC [EVERY_DEF, pairTheory.FST, pairTheory.SND] >>
+  ho_match_mp_tac (full_beta write_step_return_post) >>
+  SIMP_TAC bool_ss [pairTheory.FST, pairTheory.SND, AC CONJ_ASSOC CONJ_COMM]
+QED
+
+val write_slice_result_tac =
+  abi_store_tac ``[dst; data]:operand list`` >>
+  abi_store_tac ``[dst; data]:operand list`` >>
+  abi_base_tac ``:operand`` >>
+  abi_return_tac ``[]:operand list``;
+
+Triviality write_step_slice_data:
+  ALL_DISTINCT (state_insts last) /\ ^unique_nonassign_definitions func ==>
+  ^(inst [alpha |-> ``:operand``] write_base_step) P first last func ce reserved
+    (compile_slice_data len src off length_op out_size)
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> strip_tac >>
+  abi_base_tac ``:operand`` >>
+  PURE_REWRITE_TAC [builtinBytesTheory.compile_slice_data_def, comp_ignore_bind_def] >>
+  rpt (CHANGED_TAC (PURE_REWRITE_TAC [fragFuelTheory.comp_bind_return] >> BETA_TAC)) >>
+  no_write_abi_decode_tac [no_write_slice_bounds] >>
+  abi_allocate_tac ``[]:operand list`` `buf` >>
+  abi_add_lit_tac ``[buf.buf_operand]:operand list`` `data` >>
+  write_no_write_bind_tac >>
+  (abi_store_tac ``[data; buf.buf_operand]:operand list`` >>
+   abi_store_tac ``[data; buf.buf_operand]:operand list`` >>
+   abi_base_tac ``:operand`` >>
+   abi_return_tac ``[]:operand list``)
+QED
+
+val write_slice_source_tac =
+  write_base_bind_tac ``:operand`` >>
+  conj_tac
+  >- (match_mp_tac (full_beta write_base_nonwriting) >> prove_nonwrite_tac) >>
+  gen_tac >>
+  write_base_bind_tac ``:unit`` >>
+  conj_tac
+  >- (match_mp_tac (full_beta write_base_nonwriting) >>
+      MATCH_ACCEPT_TAC (full_beta no_write_slice_bounds)) >>
+  gen_tac >>
+  write_bind_tac ``:operand # operand`` `\v. ^abi_pre [FST v; SND v]` >>
+  conj_tac >- write_base_rule_tac write_step_slice_out_buf >>
+  qx_gen_tac `out` >> PairCases_on `out` >>
+  PURE_REWRITE_TAC [pairTheory.UNCURRY, pairTheory.FST, pairTheory.SND] >> BETA_TAC >>
+  rename1 `emit_void MSTORE [dst; length_op]` >>
+  FIRST [rename1 `emit_void CALLDATACOPY [data; _; length_op]`,
+    rename1 `emit_void CODECOPY [data; _; length_op]`,
+    rename1 `emit_void EXTCODECOPY [_; data; _; length_op]`] >>
+  write_slice_result_tac;
+
+Triviality write_step_slice_sources:
+  ALL_DISTINCT (state_insts last) /\ ^unique_nonassign_definitions func ==>
+  ^(inst [alpha |-> ``:operand``] write_base_step) P first last func ce reserved
+    (compile_slice_calldata off length_op out_size) /\
+  ^(inst [alpha |-> ``:operand``] write_base_step) P first last func ce reserved
+    (compile_slice_code off length_op out_size) /\
+  ^(inst [alpha |-> ``:operand``] write_base_step) P first last func ce reserved
+    (compile_slice_extcode addr off length_op out_size)
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> strip_tac >>
+  PURE_REWRITE_TAC [builtinBytesTheory.compile_slice_calldata_def,
+    builtinBytesTheory.compile_slice_code_def, builtinBytesTheory.compile_slice_extcode_def,
+    comp_ignore_bind_def] >>
+  conj_tac >- write_slice_source_tac >>
+  conj_tac >- write_slice_source_tac >>
+  write_slice_source_tac
+QED
+
+Triviality no_write_keccak_bytes:
+  ^(inst [alpha |-> ``:operand``] no_write_step) (compile_keccak256_bytes src)
+Proof
+  BETA_TAC >> PURE_REWRITE_TAC [builtinHashingTheory.compile_keccak256_bytes_def] >>
+  rpt no_write_abi_basic_tac
+QED
+
+Triviality write_step_method_id_hash:
+  ALL_DISTINCT (state_insts last) /\ ^unique_nonassign_definitions func ==>
+  ^(inst [alpha |-> ``:operand``] write_base_step) P first last func ce reserved
+    (compile_method_id_hash ty arg)
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> strip_tac >>
+  Cases_on `ty` >>
+  TRY (rename1 `compile_method_id_hash (BaseT bt) _` >> Cases_on `bt`) >>
+  TRY (rename1 `compile_method_id_hash (BaseT (BytesT bs)) _` >> Cases_on `bs`) >>
+  PURE_REWRITE_TAC [builtinHashingTheory.compile_method_id_hash_def] >>
+  FIRST [write_base_rule_tac (cj 2 (UNDISCH write_step_keccak_words) |> DISCH_ALL),
+    (match_mp_tac (full_beta write_base_nonwriting) >>
+      MATCH_ACCEPT_TAC (full_beta no_write_keccak_bytes))]
+QED
+
+Triviality write_step_method_id_runtime:
+  ALL_DISTINCT (state_insts last) /\ ^unique_nonassign_definitions func ==>
+  ^(inst [alpha |-> ``:operand``] write_base_step) P first last func ce reserved
+    (compile_method_id_runtime ty arg bytes4)
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> strip_tac >>
+  abi_base_tac ``:operand`` >>
+  PURE_REWRITE_TAC [builtinHashingTheory.compile_method_id_runtime_def, comp_ignore_bind_def] >>
+  rpt (CHANGED_TAC (PURE_REWRITE_TAC [fragFuelTheory.comp_bind_return] >> BETA_TAC)) >>
+  abi_bind_tac ``:operand`` ``[]:operand list`` >>
+  conj_tac
+  >- (abi_consequence_tac ``:operand`` `^write_base_invariant P first last func ce reserved`
+        `\v. ^write_base_invariant P first last func ce reserved` >>
+      write_base_rule_tac write_step_method_id_hash) >>
+  gen_tac >>
+  ntac 2 (no_write_abi_decode_tac []) >>
+  IF_CASES_TAC >- abi_return_tac ``[]:operand list`` >>
+  abi_allocate_tac ``[]:operand list`` `buf` >>
+  abi_store_tac ``[buf.buf_operand]:operand list`` >>
+  abi_add_lit_tac ``[buf.buf_operand]:operand list`` `dst` >>
+  abi_store_tac ``[dst; buf.buf_operand]:operand list`` >>
+  abi_base_tac ``:operand`` >>
+  abi_return_tac ``[]:operand list``
+QED
