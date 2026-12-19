@@ -22,7 +22,7 @@ Ancestors
   memLocDefs list rich_list
   finite_map pred_set arithmetic
   o2RootOccurrence loadElimSites loadElimOccurrenceRead loadElimExitCurrentness
-  loadElimStaticPhiInputs
+  loadElimStaticPhiInputs loadElimLatestRetention
 
 Definition le_frozen_lattice_sound_def:
   le_frozen_lattice_sound C original fn sites demanded space result s0 <=>
@@ -74,6 +74,41 @@ Proof
     (Cases_on `key` >> simp[le_key_address_at_def] >>
      metis_tac[le_terminator_operand]) >>
   fs[le_lattice_witness_def] >> gvs[]
+QED
+
+Theorem le_occ_latest_join_generation:
+  wf_function fn /\ fn_inst_wf fn /\ le_reachable_ssa fn /\
+  le_configured_context ctx /\ ctx.lctx_dfg = dfg_build_function fn /\
+  wf_alias_sets ctx.lctx_aliases /\
+  fn_entry_label fn = SOME s0.vs_current_bb /\
+  is_fixpoint (df_process_block Forward NONE load_join load_transfer
+    load_edge_transfer ctx (OPTION_MAP (\l. (l,SOME FEMPTY)) (fn_entry_label fn))
+    (cfg_analyze fn) fn.fn_blocks) (cfg_analyze fn).cfg_dfs_pre
+    (load_analyze ctx fn) /\
+  le_occ_prefix C fn s0 (pre ++ PhiOcc join u p :: suffix) i s /\
+  find_join_block (cfg_analyze fn) {} s.vs_current_bb = join.bb_label /\
+  FLOOKUP (unwrap_load_lattice (df_at NONE (load_analyze ctx fn)
+    s.vs_current_bb s.vs_inst_idx)) key = SOME ops /\ 1 < LENGTH ops /\
+  (!b x y. MEM (PhiOcc b x y) suffix ==> b.bb_label <> join.bb_label) ==>
+  ?front bb n fuel x y mid gen.
+    pre = front ++ StepOcc bb n fuel x y :: mid /\
+    le_transfer_generates ctx (EL n bb.bb_instructions) key gen /\
+    EVERY (le_retained_key_occ ctx fn key (\_. T)) (mid ++ PhiOcc join u p :: suffix)
+Proof
+  strip_tac >>
+  drule_all le_occ_latest_join_multivalue_retention >> strip_tac >>
+  drule le_occ_prefix_generation_suffix >>
+  disch_then (qspecl_then [`ctx`, `key`, `ops`, `\_. T`] mp_tac) >>
+  impl_tac >- (Cases_on `ops` >> gvs[]) >> strip_tac >>
+  `~MEM (StepOcc bb n fuel u' t) (PhiOcc join u p :: suffix)` by
+    (strip_tac >> first_x_assum drule >> simp[]) >>
+  `pre' ++ [StepOcc bb n fuel u' t] ++ suffix' = pre ++ PhiOcc join u p :: suffix` by
+    (PURE_REWRITE_TAC[GSYM APPEND_ASSOC, APPEND] >> metis_tac[]) >>
+  qpat_x_assum `pre' ++ [_] ++ suffix' = _` mp_tac >>
+  PURE_ONCE_REWRITE_TAC[APPEND_EQ_APPEND_MID] >> strip_tac
+  >- (qexistsl [`pre'`, `bb`, `n`, `fuel`, `u'`, `t`, `l`, `op`] >>
+      PURE_REWRITE_TAC[GSYM APPEND_ASSOC, APPEND] >> gvs[]) >>
+  metis_tac[MEM_APPEND, MEM]
 QED
 
 Theorem le_frozen_point_key_var_source:
