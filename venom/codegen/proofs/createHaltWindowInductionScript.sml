@@ -909,7 +909,7 @@ Proof
   measureInduct_on `j - s0.vs_inst_idx` >>
   rpt gen_tac >> strip_tac >> rpt gen_tac >>
   disch_then (map_every assume_tac o CONJUNCTS) >>
-  drule create_halt_run_index_le >> strip_tac >>
+  drule createHaltRunTheory.create_halt_run_index_le >> strip_tac >>
   drule pin_run_fetch >> disch_then (qx_choose_then `i` assume_tac) >>
   Cases_on `s0.vs_inst_idx = j`
   >- (drule_all pin_run_terminal >> simp[] >> strip_tac >>
@@ -955,7 +955,7 @@ Proof
   qid_spec_tac `tv` >>
   measureInduct_on `j - s.vs_inst_idx` >>
   rpt gen_tac >> strip_tac >> rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
-  drule create_halt_run_index_le >> strip_tac >>
+  drule createHaltRunTheory.create_halt_run_index_le >> strip_tac >>
   drule pin_run_fetch >> disch_then (qx_choose_then `inst` assume_tac) >>
   Cases_on `s.vs_inst_idx = j`
   >- (drule_all pin_run_terminal >> simp[] >> strip_tac >> fs[]) >>
@@ -990,17 +990,6 @@ Proof
   simp[GSYM DROP_DROP_T] >> metis_tac[IS_PREFIX_TRANS]
 QED
 
-Triviality window_lookup_active:
-  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
-  get_instruction bb s.vs_inst_idx = SOME inst ==>
-  active_inst fn inst s
-Proof
-  strip_tac >>
-  drule lookup_block_MEM >> strip_tac >>
-  drule lookup_block_label >> strip_tac >>
-  gvs[active_inst_def, get_instruction_def, AllCaseEqs()] >> metis_tac[]
-QED
-
 Triviality window_entry_next_block:
   entry_frame_symbolic_plan_own lo env own rp unit cpl p fn entry s a
     ra pc_ret rest mem0 ret srest labs ss /\
@@ -1022,12 +1011,12 @@ Triviality window_entry_next_block:
 Proof
   strip_tac >>
   drule pin_run_fetch >> simp[NoAsms] >> disch_then (qx_choose_then `inst` assume_tac) >>
-  drule_all window_lookup_active >> strip_tac >>
+  drule_all contextCodegenRelPropsTheory.lookup_instruction_active >> strip_tac >>
   `entry_frame_plan_reloc lo rp unit cpl p fn entry s a ra pc_ret rest mem0` by
     fs[entry_frame_symbolic_plan_own_def] >>
   drule_all entry_frame_active_param_reloc >> strip_tac >>
   `s.vs_inst_idx < j` by
-    (drule create_halt_run_index_le >> simp[NoAsms] >> strip_tac >>
+    (drule createHaltRunTheory.create_halt_run_index_le >> simp[NoAsms] >> strip_tac >>
      Cases_on `s.vs_inst_idx = j`
      >- (`(window_state n pad s).vs_inst_idx = j /\
            get_instruction bb (window_state n pad s).vs_inst_idx = SOME inst` by fs[] >>
@@ -1133,12 +1122,6 @@ Proof
   fs[MEM, LET_THM, inst_create_size_ok_def]
 QED
 
-Triviality window_agree_next:
-  window_agree tv s t ==> window_agree tv (next_inst s) (next_inst t)
-Proof
-  simp[next_inst_def, lookup_var_def, state_frame_def, venom_state_component_equality]
-QED
-
 Triviality window_agree_success:
   window_agree tv s t /\ inst_wf inst /\
   step_inst_base inst s = OK a /\ step_inst_base inst t = OK b /\
@@ -1207,7 +1190,7 @@ Proof
       strip_assume_tac (MATCH_MP halt_step_ok (CONJ fetch step)))) >>
   qpat_x_assum `s' = next_inst _` SUBST_ALL_TAC >>
   qpat_x_assum `t' = next_inst _` SUBST_ALL_TAC >>
-  irule window_agree_next >>
+  irule pin_agree_next >>
   rename1 `step_inst_base inst s = OK post` >>
   rename1 `step_inst_base inst t = OK actual_post` >>
   mp_tac (Q.INST [`inst` |-> `inst`, `s` |-> `s`, `t` |-> `t`,
@@ -1362,7 +1345,7 @@ Proof
     ~MEM inst.inst_opcode [ASSERT; ASSERT_UNREACHABLE]` by fs[MEM] >>
   drule_all pin_run_plain >> strip_tac >>
   drule_all window_step_fetch >> strip_tac >>
-  drule_all window_lookup_active >> strip_tac >>
+  drule_all contextCodegenRelPropsTheory.lookup_instruction_active >> strip_tac >>
   drule_all halt_step_ok >> strip_tac >>
   `inst.inst_opcode <> INVOKE` by (strip_tac >> fs[write_effects_def, all_effects_def]) >>
   `~MEM inst.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT; ASSERT_UNREACHABLE]` by fs[MEM] >>
@@ -1542,7 +1525,7 @@ Triviality window_assert_counted:
       ra rest mem0 ret srest labs ss')
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
-  drule_all window_lookup_active >> strip_tac >>
+  drule_all contextCodegenRelPropsTheory.lookup_instruction_active >> strip_tac >>
   `get_instruction bb (window_state n pad s).vs_inst_idx = SOME inst /\
     (window_state n pad s).vs_inst_idx <> j` by simp[] >>
   drule_all pin_run_assert >> strip_tac >>
@@ -1644,14 +1627,6 @@ Proof
     read_memory_def, venom_returndata_read_byte, expanded_slice_padded_range]
 QED
 
-Triviality window_create_step_dispatch:
-  sym_step_own p env own (AsmOp "CREATE") s = sym_step_concrete "CREATE" s /\
-  sym_step_own p env own (AsmOp "CREATE2") s = sym_step_concrete "CREATE2" s
-Proof
-  simp[sym_step_own_eq, sym_step_def, sym_step_op_def,
-       asmSemTheory.dup_table_def, asmSemTheory.swap_table_def]
-QED
-
 Triviality window_create_record_at:
   asm_sym_rel_own lo p env own mid c /\
   venom_asm_terminal_rel s mid /\
@@ -1681,7 +1656,7 @@ Proof
     (simp[mem_labels_hit_def, in_mem_range_def] >> metis_tac[ADD_COMM]) >>
   Cases_on `mid.as_call_ctx.cc_static \/ w2n SZ > 2 * max_code_size` >>
   PURE_REWRITE_TAC [numLib.num_CONV ``1:num``] >>
-  simp[sym_steps_own_def, window_create_step_dispatch] >>
+  simp[sym_steps_own_def, asmOwnReadTraceClosureTheory.own_create_step] >>
   simp[sym_step_concrete_def, asm_op_arity_def, asm_op_arity_table_def,
        OPT_MMAP_def, sval_val_def] >>
   simp[asm_op_mem_reads_def, asmSemTheory.log_table_def] >>
@@ -1765,7 +1740,7 @@ Proof
   `step_inst 0 unit.cu_context inst (window_state n pad s) = Abort ExHalt_abort u` by
     (qpat_x_assum `block_step bb w = _` mp_tac >>
      simp[block_step_def, AllCaseEqs(), step_inst_non_invoke, Abbr `w`]) >>
-  drule_all window_lookup_active >> strip_tac >>
+  drule_all contextCodegenRelPropsTheory.lookup_instruction_active >> strip_tac >>
   qpat_x_assum `focus_s7_symbolic_context_own _ _ _`
     (strip_assume_tac o SIMP_RULE bool_ss [focus_s7_symbolic_context_own_def]) >>
   qpat_x_assum `active_frame_symbolic_plan_own _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
@@ -2091,9 +2066,9 @@ Proof
   measureInduct_on `j - s.vs_inst_idx` >>
   rpt gen_tac >> strip_tac >> rpt gen_tac >>
   disch_then (map_every assume_tac o CONJUNCTS) >>
-  drule create_halt_run_index_le >> simp[NoAsms] >> strip_tac >>
+  drule createHaltRunTheory.create_halt_run_index_le >> simp[NoAsms] >> strip_tac >>
   drule pin_run_fetch >> simp[NoAsms] >> disch_then (qx_choose_then `inst` assume_tac) >>
-  drule_all window_lookup_active >> strip_tac >>
+  drule_all contextCodegenRelPropsTheory.lookup_instruction_active >> strip_tac >>
   drule_all window_step_fetch >> strip_tac >>
   drule_all window_pin_observations >> disch_then (assume_tac o CONJUNCT1) >>
   `s.vs_requests <<= RQ` by fs[] >>
@@ -2248,7 +2223,7 @@ Resume window_active_general[assert]:
   `create_halt_run (\fn i u. inst_create_size_ok i u) fn bb j {} (next_inst t)` by
     (drule_all (Q.INST [`s` |-> `t`] pin_run_assert) >> simp[NoAsms]) >>
   `window_agree tv (next_inst s) (next_inst t)` by
-    (match_mp_tac window_agree_next >> BETA_TAC >> fs[]) >>
+    (match_mp_tac pin_agree_next >> BETA_TAC >> fs[]) >>
   qpat_assum `n = LENGTH (next_inst s).vs_outcomes /\ pad = [] ==> _` mp_tac >>
   impl_tac >- simp[next_inst_def] >>
   disch_then (qspecl_then [`next_inst t`,`h`] mp_tac) >>

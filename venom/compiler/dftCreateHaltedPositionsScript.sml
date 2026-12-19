@@ -264,7 +264,7 @@ Proof
     metis_tac[wf_fn_block_inst_ids_distinct] >>
   `tOracle.vs_inst_idx <= j` by
     (qpat_x_assum `tOracle = _` SUBST_ALL_TAC >>
-     drule create_halt_run_index_le >> simp[NoAsms]) >>
+     drule createHaltRunTheory.create_halt_run_index_le >> simp[NoAsms]) >>
   `MEM x bb.bb_instructions /\ MEM x (inst::later)` by suspend "source_member" >>
   `?jx. tOracle.vs_inst_idx <= jx /\ jx < LENGTH bb'.bb_instructions /\
         EL jx bb'.bb_instructions = x` by suspend "source_index" >>

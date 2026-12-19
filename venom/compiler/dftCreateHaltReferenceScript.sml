@@ -5,17 +5,6 @@ Ancestors
   venomExecSemantics venomInstProofs1 venomInst venomState
   list rich_list sorting arithmetic
 
-Triviality halt_reference_step_index:
-  i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode /\
-  ev_step orc p d fuel C i s = OK u ==>
-  ev_step orc p d fuel C i (s with vs_inst_idx := n) =
-    OK (u with vs_inst_idx := n)
-Proof
-  strip_tac >> Cases_on `i.inst_opcode = GAS`
-  >- simp[ev_step_gas_index] >>
-  gvs[ev_step_ordinary, step_inst_non_invoke, step_inst_inst_idx_indep, exec_result_map_def]
-QED
-
 Triviality halt_reference_filter_asserts:
   !xs s t n.
     EVERY (\i. i.inst_opcode <> INVOKE) xs /\
@@ -37,7 +26,7 @@ Proof
       simp[venom_state_fupdcanon]) >>
   fs[MEM] >> simp[Once inv_ev_ftrace_def] >>
   `ev_step orc p d fuel C h (s with vs_inst_idx := n) = OK (u with vs_inst_idx := n)` by
-    metis_tac[halt_reference_step_index] >>
+    metis_tac[dftGasInvOracleExchangeTheory.inv_ev_noninvoke_ok_idx] >>
   goal_assum (drule_at Any) >>
   simp[venom_state_fupdcanon] >>
   first_x_assum (qspecl_then [`u with vs_inst_idx := SUC s.vs_inst_idx`, `t`, `SUC n`] mp_tac) >>
@@ -72,7 +61,7 @@ Proof
      rpt gen_tac >> strip_tac >>
      `id_before (front ++ ws ++ back) x z /\ id_before source z x` by
        (rpt (qpat_x_assum `id_before _ _ _` mp_tac) >>
-        simp[Abbr `ordered`] >> metis_tac[inv_id_before_filter_reflect]) >>
+        simp[Abbr `ordered`] >> metis_tac[dftRunRelTheory.dft_id_before_filter]) >>
      `MEM x source /\ MEM z source /\
       ~is_pseudo x.inst_opcode /\ ~is_pseudo z.inst_opcode` by
        (fs[EVERY_MEM] >> metis_tac[id_before_mem]) >>

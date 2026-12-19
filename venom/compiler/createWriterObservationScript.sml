@@ -1,4 +1,4 @@
-Theory createWriterObservationCheck
+Theory createWriterObservation
 Ancestors
   dftGasInvCallerExtract dftGasInvMemoryObservation dftGasInvCrossingProbe
   requestCutNativeEventCover dftGasOracleDefs dftRunRel dftScheduleOrder dftDefs

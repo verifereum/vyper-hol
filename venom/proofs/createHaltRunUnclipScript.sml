@@ -13,11 +13,7 @@ Overload pinned[local] =
     (st.vs_inst_idx = j ==>
        st.vs_requests = RQ /\ eval_operand (EL 2 i.inst_operands) st = SOME SZ)``
 
-Triviality eval_operand_outcomes_only[simp]:
-  eval_operand op (s with vs_outcomes := os) = eval_operand op s
-Proof
-  simp[operand_outcomes_update]
-QED
+val _ = augment_srw_ss [rewrites [operand_outcomes_update]];
 
 Triviality clip_ok_full:
   step_inst_base i (unclip_state n s) = OK v ==>

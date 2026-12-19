@@ -227,7 +227,7 @@ Resume inv_static_normalized_source_completion_oracle[write_inversion]:
           dftSsaPreserveTheory.id_before_cons, MEM_FILTER] >>
      rpt (pop_assum kall_tac) >>
      strip_tac >- simp[]
-     >- (drule inv_id_before_filter_reflect >>
+     >- (drule dftRunRelTheory.dft_id_before_filter >>
          simp[dftSsaPreserveTheory.id_before_append,
               dftSsaPreserveTheory.id_before_cons] >> metis_tac[]) >>
      metis_tac[]) >>

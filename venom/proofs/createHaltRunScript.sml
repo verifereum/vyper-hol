@@ -349,10 +349,10 @@ Proof
   strip_tac >> gvs[block_step_def, step_inst_base_opcode_eqs, AllCaseEqs()]
 QED
 
-Triviality halt_run_order:
-  create_halt_run M fn bb j tv s ==> s.vs_inst_idx <= j
+Theorem create_halt_run_index_le:
+  !tv s. create_halt_run M fn bb j tv s ==> s.vs_inst_idx <= j
 Proof
-  qid_spec_tac `tv` >>
+  rpt gen_tac >> qid_spec_tac `tv` >>
   measureInduct_on `LENGTH bb.bb_instructions - s.vs_inst_idx` >>
   rpt strip_tac >>
   qpat_x_assum `create_halt_run M _ _ _ _ s`
@@ -698,7 +698,7 @@ Proof
   strip_tac >> gen_tac >>
   measureInduct_on `LENGTH bb.bb_instructions - s.vs_inst_idx` >>
   rpt strip_tac >>
-  drule halt_run_order >> strip_tac >>
+  drule create_halt_run_index_le >> strip_tac >>
   Cases_on `get_instruction bb s.vs_inst_idx` >-
     (qpat_x_assum `create_halt_run M _ _ _ _ s`
        (mp_tac o ONCE_REWRITE_RULE [create_halt_run_def]) >> simp[]) >>

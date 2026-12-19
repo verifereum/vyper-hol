@@ -117,7 +117,7 @@ Proof
   drule_all run_context_uniform_fuel >>
   disch_then (qx_choose_then `fuel` assume_tac) >>
   qspecl_then [`imm_len tops`, `rpolicy`, `dunit`, `dout`, `cplan`, `fuel`]
-    mp_tac run_venom_pipeline_run_bounded_static_abort >>
+    mp_tac run_venom_pipeline_run_bounded >>
   impl_tac >- simp[] >> disch_then (qx_choosel_then [`fuel'`, `M`] assume_tac) >>
   qspecl_then [`rpolicy`, `dout.po_unit`, `cplan`, `prog`, `prog'`, `fuel'`, `M`,
                `code_deposit_cost * max_code_size`] mp_tac

@@ -405,7 +405,7 @@ Proof
      `MEM bb fn9.fn_blocks` by metis_tac[lookup_block_MEM] >>
      fs[supply_norm_inv_def, fn_inst_wf_def, EVERY_MEM] >> metis_tac[]) >>
   `s9.vs_inst_idx <= j` by
-    (drule create_halt_run_index_le >> simp[]) >>
+    (drule createHaltRunTheory.create_halt_run_index_le >> simp[]) >>
   `j < LENGTH bb.bb_instructions /\ MEM (EL j bb.bb_instructions).inst_opcode [CREATE; CREATE2]` by
     (mp_tac (Q.INST [`n` |-> `j:num`, `fn` |-> `fn9:ir_function`,
          `s` |-> `clip_window k pad s9`, `tv` |-> `{}:string set`,

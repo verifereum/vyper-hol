@@ -7,7 +7,7 @@
  * No compiler hook or final-unit check is changed to obtain output shape.
  * S4 supplies the lowered output invariant at its chosen input oracle;
  * S5 consumes that same output invariant for codegen.
- * run_venom_pipeline_run_bounded_static_abort (S6b) is the output's resource bound,
+ * run_venom_pipeline_run_bounded (S6b) is the output's resource bound,
  * which codegen's gas proof consumes.
  *)
 Theory o1PipelineCorrect

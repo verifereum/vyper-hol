@@ -118,14 +118,6 @@ Proof
   first_x_assum drule >> simp[] >> metis_tac[inv_ev_step_call_ctx]
 QED
 
-Theorem inv_id_before_filter_reflect:
-  !xs. id_before (FILTER pred xs) x z ==> id_before xs x z
-Proof
-  Induct >- simp[id_before_def] >>
-  gen_tac >> Cases_on `pred h` >>
-  simp[dftSsaPreserveTheory.id_before_cons, MEM_FILTER] >> metis_tac[]
-QED
-
 Theorem inv_completion_inversion:
   ALL_DISTINCT (srcpre ++ obs::srcpost) /\
   PERM (consumed ++ obs::later) (srcpre ++ obs::srcpost) /\
@@ -138,7 +130,7 @@ Proof
   simp[dftSsaPreserveTheory.id_before_append] >> strip_tac
   >- simp[dftSsaPreserveTheory.id_before_append]
   >- (`id_before (srcpre ++ obs::srcpost) z x` by
-        metis_tac[inv_id_before_filter_reflect,
+        metis_tac[dftRunRelTheory.dft_id_before_filter,
                   dftSsaPreserveTheory.id_before_append] >>
       metis_tac[id_before_asym]) >>
   `MEM x srcpre /\ ~MEM x consumed` by gvs[MEM_FILTER] >>
@@ -160,7 +152,7 @@ Proof
   simp[dftSsaPreserveTheory.id_before_append] >> strip_tac
   >- simp[dftSsaPreserveTheory.id_before_append]
   >- (`id_before (srcpre ++ srcpost) z x` by
-        metis_tac[inv_id_before_filter_reflect,
+        metis_tac[dftRunRelTheory.dft_id_before_filter,
                   dftSsaPreserveTheory.id_before_append] >>
       metis_tac[id_before_asym]) >>
   `MEM x srcpre /\ ~MEM x consumed` by gvs[MEM_FILTER] >>
@@ -200,7 +192,7 @@ Proof
   `id_before (srcpre ++ srcpost) x z` by
     (qpat_x_assum `id_before (srcpre ++ _) x z` mp_tac >>
      simp[dftSsaPreserveTheory.id_before_append, MEM_FILTER] >>
-     metis_tac[inv_id_before_filter_reflect]) >>
+     metis_tac[dftRunRelTheory.dft_id_before_filter]) >>
   `id_before (consumed ++ later) z x` by
     metis_tac[inv_partial_completion_inversion] >>
   `MEM x (srcpre ++ srcpost) /\ MEM z (srcpre ++ srcpost)` by

@@ -197,7 +197,7 @@ Proof
   measureInduct_on `LENGTH bb.bb_instructions - s.vs_inst_idx` >>
   rpt strip_tac >>
   `s.vs_inst_idx <= j` by
-    (drule_then (mp_tac o SIMP_RULE (srw_ss()) []) create_halt_run_index_le >> simp[]) >>
+    (drule_then (mp_tac o SIMP_RULE (srw_ss()) []) createHaltRunTheory.create_halt_run_index_le >> simp[]) >>
   Cases_on `get_instruction bb s.vs_inst_idx`
   >- (qpat_x_assum `create_halt_run M _ _ _ _ _`
         (mp_tac o ONCE_REWRITE_RULE [create_halt_run_def]) >> simp[]) >>

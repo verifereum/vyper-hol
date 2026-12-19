@@ -63,18 +63,18 @@ Proof
      simp[Excl "FILTER"] >>
      rpt strip_tac >>
      `id_before (sp ++ i::ss) z x` by
-       (irule id_before_append_right >> metis_tac[inv_id_before_filter_reflect]) >>
+       (irule id_before_append_right >> metis_tac[dftRunRelTheory.dft_id_before_filter]) >>
      `id_before (tp ++ i::ts) x z` suffices_by
        metis_tac[dft_gas_swap_pair_sym] >>
      `MEM x tp /\ ~MEM z tp` by
        (qpat_x_assum `id_before (extra ++ remaining) x z` mp_tac >>
         simp[dftSsaPreserveTheory.id_before_append] >> strip_tac
         >- (`id_before ss x z` by
-              metis_tac[inv_id_before_filter_reflect, markerTheory.Abbrev_def] >>
+              metis_tac[dftRunRelTheory.dft_id_before_filter, markerTheory.Abbrev_def] >>
             metis_tac[dftSsaPreserveTheory.id_before_append,
                       dftSsaPreserveTheory.id_before_cons, id_before_asym])
         >- (`id_before (i::ss) x z` by
-              metis_tac[inv_id_before_filter_reflect, markerTheory.Abbrev_def] >>
+              metis_tac[dftRunRelTheory.dft_id_before_filter, markerTheory.Abbrev_def] >>
             metis_tac[dftSsaPreserveTheory.id_before_append, id_before_asym]) >>
         metis_tac[]) >>
      `MEM z (sp ++ i::ss)` by metis_tac[id_before_mem] >>
@@ -103,13 +103,13 @@ Proof
        (qpat_x_assum `id_before (sp ++ extra) z x` mp_tac >>
         simp[dftSsaPreserveTheory.id_before_append, Abbr `extra`,
              dftSsaPreserveTheory.id_before_cons, MEM_FILTER] >>
-        metis_tac[inv_id_before_filter_reflect]) >>
+        metis_tac[dftRunRelTheory.dft_id_before_filter]) >>
      `id_before (tp ++ i::ts) x z` suffices_by metis_tac[dft_gas_swap_pair_sym] >>
      `id_before tp x z \/ id_before sp x z \/ (MEM x tp /\ ~MEM z tp)` by
        (qpat_x_assum `id_before (target_pre ++ source_only) x z` mp_tac >>
         simp[Once dftSsaPreserveTheory.id_before_append, Abbr `target_pre`,
              Abbr `source_only`, MEM_FILTER] >>
-        metis_tac[inv_id_before_filter_reflect]) >>
+        metis_tac[dftRunRelTheory.dft_id_before_filter]) >>
      `~id_before sp x z` by
        metis_tac[dftSsaPreserveTheory.id_before_append, id_before_asym] >>
      `MEM z (tp ++ i::ts)` by metis_tac[id_before_mem] >>
@@ -304,13 +304,6 @@ Proof
   drule PERM_LENGTH >> simp[] >> rpt strip_tac >> simp[LENGTH_FILTER_LEQ]
 QED
 
-Triviality halt_clip_eval_operands:
-  !ops. (!op. MEM op ops ==> eval_operand op s = eval_operand op r) ==>
-        eval_operands ops s = eval_operands ops r
-Proof
-  Induct >> simp[eval_operands_def]
-QED
-
 Theorem create_halt_clip_exhalt:
   MEM i.inst_opcode [CREATE; CREATE2] /\
   s.vs_call_ctx = r.vs_call_ctx /\
@@ -322,7 +315,7 @@ Theorem create_halt_clip_exhalt:
 Proof
   strip_tac >>
   `eval_operands i.inst_operands s = eval_operands i.inst_operands r` by
-    metis_tac[halt_clip_eval_operands] >>
+    metis_tac[venomStateTheory.eval_operands_agree] >>
   fs[MEM] >> gvs[] >>
   qpat_x_assum `step_inst_base i s = _` mp_tac >>
   with_opcode_clause simp >>

@@ -2,7 +2,7 @@ Theory requestCutAbortObservation
 Ancestors
   requestCutEventAbort requestCutNativeEventCover dftStaticAbortCompletion dftStaticAbortExtension dftStaticAbortTrace
   dftGasOracleInv[qualified] dftDecodePairedRead[qualified]
-  createWriterObservationCheck dftGasSimLocalBoundary dftDefs venomEffects
+  createWriterObservation dftGasSimLocalBoundary dftDefs venomEffects
   decodeAbortDefs[qualified]
   dftGasInvMemoryObservation dftGasToListReachBoundary dftGasOracleDefs
   dftContractGas dftRunRel dftWf dftCorrectness o1PassContract unitShapeDefs

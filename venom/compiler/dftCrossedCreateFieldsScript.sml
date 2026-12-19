@@ -107,13 +107,13 @@ Resume crossed_create_prefix_comparison[source]:
   irule inv_ftrace_source_sort >> conj_tac >- first_assum ACCEPT_TAC >>
   qexists_tac `FILTER keep sp` >> simp[] >>
   rpt gen_tac >> strip_tac >>
-  `id_before sp z x` by metis_tac[inv_id_before_filter_reflect] >>
+  `id_before sp z x` by metis_tac[dftRunRelTheory.dft_id_before_filter] >>
   `id_before (tp ++ y::ts) x z` by
     (qpat_x_assum `id_before (common ++ se) x z` mp_tac >>
      simp[id_before_append, Abbr `common`, Abbr `se`, MEM_FILTER] >>
      rpt strip_tac
-     >- metis_tac[inv_id_before_filter_reflect, id_before_append]
-     >- metis_tac[inv_id_before_filter_reflect, id_before_asym] >>
+     >- metis_tac[dftRunRelTheory.dft_id_before_filter, id_before_append]
+     >- metis_tac[dftRunRelTheory.dft_id_before_filter, id_before_asym] >>
      `MEM z (tp ++ y::ts)` by metis_tac[PERM_MEM_EQ, id_before_mem, MEM_APPEND] >>
      metis_tac[id_before_append, MEM_APPEND, MEM]) >>
   metis_tac[id_before_append, dft_gas_swap_pair_sym]
@@ -123,11 +123,11 @@ Resume crossed_create_prefix_comparison[target]:
   irule inv_ftrace_source_sort >> conj_tac >- first_assum ACCEPT_TAC >>
   qexists_tac `FILTER keep tp` >> simp[] >>
   rpt gen_tac >> strip_tac >>
-  `id_before tp z x` by metis_tac[inv_id_before_filter_reflect] >>
+  `id_before tp z x` by metis_tac[dftRunRelTheory.dft_id_before_filter] >>
   `MEM x sp /\ ~MEM z sp` by
     (qpat_x_assum `id_before (common ++ te) x z` mp_tac >>
      simp[id_before_append, Abbr `common`, Abbr `te`, MEM_FILTER] >>
-     metis_tac[inv_id_before_filter_reflect, id_before_asym]) >>
+     metis_tac[dftRunRelTheory.dft_id_before_filter, id_before_asym]) >>
   `MEM z (sp ++ y::ss)` by metis_tac[PERM_MEM_EQ, id_before_mem, MEM_APPEND] >>
   metis_tac[id_before_append, MEM_APPEND, MEM]
 QED

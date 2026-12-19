@@ -413,7 +413,7 @@ Proof
         qpat_x_assum `!n. terminates (run_context n runtime_unit.cu_context vcode) ==> _`
           (qspec_then `n` mp_tac) >> simp[terminates_def]) >>
      qspecl_then [`D`, `0`, `rpolicy`, `runtime_unit`, `runtime_out`, `vs`, `fmp`]
-       mp_tac o1StaticPipelineCorrectTheory.run_venom_pipeline_correct_static_abort >>
+       mp_tac o1StaticPipelineCorrectTheory.run_venom_pipeline_correct >>
      impl_tac >- asm_rewrite_tac[] >>
      disch_then (qx_choose_then `vraw` strip_assume_tac) >>
      qpat_assum `!vi. raw_variant _ vi vs ==> _`
@@ -2260,7 +2260,7 @@ val linked_deploy_reject_code_end_tac =
 val linked_deploy_reject_sim_tac =
   qspecl_then [`D`, `imm_len_mods mods`, `rpolicy`, `deploy_unit`,
                 `deploy_out`, `vs`, `fmp`]
-    mp_tac o1StaticPipelineCorrectTheory.run_venom_pipeline_correct_static_abort >>
+    mp_tac o1StaticPipelineCorrectTheory.run_venom_pipeline_correct >>
   impl_tac >- fs[o1_run_state_ok_def] >>
   disch_then (qx_choose_then `vrun` strip_assume_tac) >>
   qpat_assum `!vi. raw_variant _ vi vs ==> _` (drule_then strip_assume_tac) >>
@@ -10547,7 +10547,7 @@ Resume e2e_deploy_correctness_mods[linked_empty_deploy_s4]:
      metis_tac[dftGasInvOracleFrameTheory.raw_reachable_call_ctx]) >>
   qspecl_then [`D`, `imm_len_mods mods`, `rpolicy`, `deploy_unit`,
                 `deploy_out`, `vs`, `fmp`]
-    mp_tac o1StaticPipelineCorrectTheory.run_venom_pipeline_correct_static_abort >>
+    mp_tac o1StaticPipelineCorrectTheory.run_venom_pipeline_correct >>
   impl_tac >- fs[o1_run_state_ok_def] >>
   disch_then (qx_choose_then `vrun` strip_assume_tac) >>
   qpat_assum `!vi. raw_variant _ vi vs ==> _` (drule_then strip_assume_tac) >>
@@ -11278,7 +11278,7 @@ Proof
     lower_vyper_deploy_unit_uniform_fuel_mods >>
   qspecl_then [`imm_len_mods mods`, `rpolicy`, `deploy_unit`, `deploy_out`,
                `cplan`, `fuel`]
-    mp_tac o1StaticPipelineCorrectTheory.run_venom_pipeline_run_bounded_static_abort >>
+    mp_tac o1StaticPipelineCorrectTheory.run_venom_pipeline_run_bounded >>
   impl_tac >- asm_rewrite_tac[] >>
   disch_then (qx_choosel_then [`fuel'`, `M`] assume_tac) >>
   `deploy_state_rel_mods mods exps (assemble prog') am tx es` by fs[] >>
@@ -11448,7 +11448,7 @@ Resume e2e_deploy_gas_sufficient_mods[linked_deploy_gas_raw_ready]:
         BETA_RULE o REWRITE_RULE [o1PipelineCorrectTheory.o1_pipeline_def]) >>
      simp[venomCompilerWfTheory.unit_wf_def, venomWfTheory.venom_wf_def, EVERY_MEM]) >>
   qspecl_then [`imm_len_mods mods`, `rpolicy`, `deploy_unit`, `deploy_out`, `vs`, `fmp`]
-    mp_tac o1StaticPipelineCorrectTheory.run_venom_pipeline_fuel_static_abort >>
+    mp_tac o1StaticPipelineCorrectTheory.run_venom_pipeline_fuel >>
   impl_tac >- (rpt conj_tac >> FIRST [first_assum ACCEPT_TAC,
     strip_tac >> first_assum ACCEPT_TAC]) >>
   disch_then (qx_choose_then `vi` strip_assume_tac) >>
@@ -12502,7 +12502,7 @@ Resume vyper_call_gas_sufficient_mods[linked_runtime_gas_bound]:
      simp_tac bool_ss [code_end_offset_ok_def, in_static_abort_prefix_def] >>
      metis_tac[dftGasInvOracleFrameTheory.raw_reachable_call_ctx]) >>
   qspecl_then [`0`, `rpolicy`, `runtime_unit`, `runtime_out`, `vs`, `fmp`]
-    mp_tac o1StaticPipelineCorrectTheory.run_venom_pipeline_fuel_static_abort >>
+    mp_tac o1StaticPipelineCorrectTheory.run_venom_pipeline_fuel >>
   impl_tac >- (rpt conj_tac >> FIRST [first_assum ACCEPT_TAC,
     strip_tac >> first_assum ACCEPT_TAC]) >>
   disch_then (qx_choose_then `vi` strip_assume_tac) >>

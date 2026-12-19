@@ -4,7 +4,7 @@ Ancestors
   asmOptOwnPruneUnreachable asmSymPcOwn asmSymPc asmSpliceOwn asmSymSem asmSem asmIR
   staticAbortProtectedActualPrefix asmSymOwnCode asmWf arithmetic rich_list list words
 
-Triviality own_create_step:
+Theorem own_create_step:
   sym_step_own p env own (AsmOp "CREATE") s = sym_step_concrete "CREATE" s /\
   sym_step_own p env own (AsmOp "CREATE2") s = sym_step_concrete "CREATE2" s
 Proof

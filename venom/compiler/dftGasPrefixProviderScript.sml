@@ -2351,7 +2351,7 @@ Resume native_successful_prefix_union_core[deleted_orders]:
   conj_tac >- gvs[] >>
   asm_rewrite_tac[] >> conj_tac
   >- (rpt strip_tac >> first_x_assum irule >> conj_tac
-      >- metis_tac[dftGasInvTraceOrderTheory.inv_id_before_filter_reflect] >>
+      >- metis_tac[dftRunRelTheory.dft_id_before_filter] >>
       simp_tac (srw_ss()) [APPEND, id_before_cons] >> simp[]) >>
   simp_tac (srw_ss()) [MEM_FILTER] >> rpt strip_tac >>
   first_x_assum irule >> simp[] >> qexists_tac `q` >> simp[]

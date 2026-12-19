@@ -760,7 +760,7 @@ Proof
   qexistsl_tac [`i`,`j`] >> simp[EL_MAP]
 QED
 
-Theorem dft_id_before_filter[local]:
+Theorem dft_id_before_filter:
   !xs. id_before (FILTER P xs) a b ==> id_before xs a b
 Proof
   Induct >> simp[dft_id_before_cons] >> gen_tac >>

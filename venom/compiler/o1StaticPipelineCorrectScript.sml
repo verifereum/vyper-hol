@@ -650,7 +650,7 @@ QED
 
 Finalise o1_pipeline_stage_facts_static_abort
 
-Theorem run_venom_pipeline_fuel_static_abort:
+Theorem run_venom_pipeline_fuel:
   !lo rpolicy unit out vs_out fmp.
     o1_pipeline rpolicy unit = SOME out /\ o1_source_unit_ok unit /\
     unit_entry_no_params unit /\ unit_defs_reach_uses unit /\
@@ -758,7 +758,7 @@ Proof
   disch_then ACCEPT_TAC
 QED
 
-Theorem run_venom_pipeline_correct_static_abort:
+Theorem run_venom_pipeline_correct:
   !D lo rpolicy unit out vs_out fmp.
     o1_pipeline rpolicy unit = SOME out /\ o1_source_unit_ok unit /\
     unit_entry_no_params unit /\ unit_defs_reach_uses unit /\
@@ -828,7 +828,7 @@ Theorem run_venom_pipeline_correct_static_abort:
            ?u. run_context n unit.cu_context vs_in = Abort ExHalt_abort u)
 Proof
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
-  drule_all run_venom_pipeline_fuel_static_abort >>
+  drule_all run_venom_pipeline_fuel >>
   disch_then (qx_choose_then `vs_in` strip_assume_tac) >>
   qexists_tac `vs_in` >> conj_tac >- first_assum ACCEPT_TAC >>
   disch_then (map_every assume_tac o CONJUNCTS) >>
@@ -841,7 +841,7 @@ Proof
   DISJ2_TAC >> rpt conj_tac >> first_assum ACCEPT_TAC
 QED
 
-Theorem run_venom_pipeline_run_bounded_static_abort:
+Theorem run_venom_pipeline_run_bounded:
   !lo rpolicy unit out cp fuel.
     o1_pipeline rpolicy unit = SOME out /\
     generate_context_plan out.po_unit.cu_context = SOME cp ==>
@@ -915,7 +915,7 @@ Proof
   rpt gen_tac >> strip_tac >>
   qexistsl [`cfg_norm_fuel out.po_unit.cu_context fuel`, `2 * dimword (:256)`] >>
   rpt gen_tac >> strip_tac >>
-  drule_all run_venom_pipeline_fuel_static_abort >>
+  drule_all run_venom_pipeline_fuel >>
   disch_then (qx_choose_then `vi` strip_assume_tac) >>
   qpat_x_assum `!vs_in. raw_variant fmp vs_in vs_out ==> _`
     (qspec_then `vi` mp_tac) >>
@@ -929,7 +929,7 @@ Proof
   DISJ2_TAC >> qexists_tac `vi` >> asm_rewrite_tac []
 QED
 
-Resume run_venom_pipeline_run_bounded_static_abort[bounded]:
+Resume run_venom_pipeline_run_bounded[bounded]:
   DISJ1_TAC >>
   `terminates (run_context (cfg_norm_fuel out.po_unit.cu_context fuel)
                  out.po_unit.cu_context vs_out)` by
@@ -943,7 +943,7 @@ Resume run_venom_pipeline_run_bounded_static_abort[bounded]:
   metis_tac[venom_run_bounded_word_ceiling]
 QED
 
-Finalise run_venom_pipeline_run_bounded_static_abort
+Finalise run_venom_pipeline_run_bounded
 
 Theorem o1_pipeline_pre_dft_raw_code_end_offset_fixed:
   o1PipelineCorrect$o1_pipeline rpolicy unit = SOME out /\ o1_source_unit_ok unit /\

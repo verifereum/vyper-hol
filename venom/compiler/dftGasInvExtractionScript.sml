@@ -16,7 +16,7 @@ Theorem inv_completed_order_source:
 Proof
   simp[dftSsaPreserveTheory.id_before_append,
        dftSsaPreserveTheory.id_before_cons, MEM_FILTER] >>
-  metis_tac[inv_id_before_filter_reflect]
+  metis_tac[dftRunRelTheory.dft_id_before_filter]
 QED
 
 Theorem inv_lookup_completed_sort:

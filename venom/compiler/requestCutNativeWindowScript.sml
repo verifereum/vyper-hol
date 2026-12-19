@@ -204,7 +204,7 @@ Proof
       `F` suffices_by simp[] >> decide_tac) >>
   fs[Abbr `clipped`] >>
   `s.vs_inst_idx < j` by
-    (drule_then (mp_tac o SIMP_RULE (srw_ss()) []) create_halt_run_index_le >> decide_tac) >>
+    (drule_then (mp_tac o SIMP_RULE (srw_ss()) []) createHaltRunTheory.create_halt_run_index_le >> decide_tac) >>
   drule_all_then strip_assume_tac native_window_clip_step >>
   `lookup_block (next_inst post).vs_current_bb fn.fn_blocks = SOME bb` by simp[] >>
   suspend "advance"
@@ -216,7 +216,7 @@ Resume native_window_chain[endpoint]:
   `get_instruction bb t.vs_inst_idx = SOME inst'` by
     (drule_all_then strip_assume_tac active_inst_lookup_distinct >> gvs[]) >>
   `t.vs_inst_idx <= j` by
-    (drule_then (mp_tac o SIMP_RULE (srw_ss()) []) create_halt_run_index_le >> simp[]) >>
+    (drule_then (mp_tac o SIMP_RULE (srw_ss()) []) createHaltRunTheory.create_halt_run_index_le >> simp[]) >>
   Cases_on `t.vs_inst_idx = j` >- gvs[] >>
   `t.vs_inst_idx < j` by decide_tac >>
   `step_inst_base inst' t = OK t'` by
@@ -338,7 +338,7 @@ Proof
   rename1 `step_inst_base i s = OK post` >>
   Cases_on `s.vs_inst_idx = j` >- suspend "terminal" >>
   `s.vs_inst_idx < j` by
-    (drule_then (mp_tac o SIMP_RULE (srw_ss()) []) create_halt_run_index_le >> decide_tac) >>
+    (drule_then (mp_tac o SIMP_RULE (srw_ss()) []) createHaltRunTheory.create_halt_run_index_le >> decide_tac) >>
   drule_all_then strip_assume_tac native_window_clip_step >>
   first_x_assum irule >> fs[next_inst_def] >> qexists_tac `ts` >> simp[next_inst_def]
 QED

@@ -541,13 +541,6 @@ Overload agrees_words[local] = ``\orc. EVERY (\(e,w). orc e = w)``
 Overload agrees_visits[local] =
   ``\orc. EVERY (\((p,d,id),fn,i,s). gas_ahead_agree orc p d fn s)``
 
-Triviality ahead_intret_term:
-  step_inst_base i s = IntRet ret t ==> is_terminator i.inst_opcode
-Proof
-  strip_tac >> drule step_inst_base_intret_opcodes >>
-  strip_tac >> simp[is_terminator_def]
-QED
-
 Triviality ahead_trace_covers:
   (!p d fuel ctx fn i s.
     EVERY wf_function ctx.ctx_functions /\
@@ -618,7 +611,7 @@ Resume ahead_trace_covers[block]:
       `step_inst fuel ctx i s = OK u` by simp[step_inst_non_invoke] >>
       drule_all step_preserves_control_flow >> strip_tac >>
       irule ahead_successor_agree >> gvs[] >> metis_tac[]) >>
-  gvs[] >> metis_tac[ahead_intret_term]
+  gvs[] >> metis_tac[step_inst_base_no_intret]
 QED
 
 Resume ahead_trace_covers[blocks]:

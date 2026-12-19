@@ -2202,7 +2202,7 @@ Proof
                     d_imm := K UNIV; d_ret := K UNIV|>` >>
   `dead_wf D` by simp[Abbr `D`, dead_wf_def] >>
   qspecl_then [`0`, `rpolicy`, `unit`, `out`, `vs`, `fmp`]
-    mp_tac run_venom_pipeline_fuel_static_abort >>
+    mp_tac run_venom_pipeline_fuel >>
   impl_tac >- fs[o1_run_state_ok_def] >>
   disch_then (qx_choose_then `vi` strip_assume_tac) >>
   qpat_assum `!vi. raw_variant fmp vi vs ==> _` (drule_then strip_assume_tac) >>
@@ -2477,7 +2477,7 @@ Proof
      qpat_x_assum `!fuel. terminates (run_context fuel unit.cu_context vcode) ==> _`
        (qspec_then `fuel` mp_tac) >> simp[terminates_def]) >>
   qspecl_then [`D0`, `0`, `rpolicy`, `unit`, `out`, `vs`, `fmp`]
-    mp_tac run_venom_pipeline_correct_static_abort >>
+    mp_tac run_venom_pipeline_correct >>
   impl_tac >- asm_rewrite_tac[] >>
   disch_then (qx_choose_then `vs_in` strip_assume_tac) >>
   qpat_assum `!vi. raw_variant _ vi vs ==> _`

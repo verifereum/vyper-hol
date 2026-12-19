@@ -1358,7 +1358,7 @@ Proof
      simp_tac bool_ss [code_end_offset_ok_def, in_static_abort_prefix_def] >>
      metis_tac[dftGasInvOracleFrameTheory.raw_reachable_call_ctx]) >>
   qspecl_then [`0`, `rpolicy`, `unit`, `out`, `vs`, `fmp`]
-    mp_tac run_venom_pipeline_fuel_static_abort >>
+    mp_tac run_venom_pipeline_fuel >>
   impl_tac >- (rpt conj_tac >> FIRST [first_assum ACCEPT_TAC,
     strip_tac >> first_assum ACCEPT_TAC]) >>
   disch_then (qx_choose_then `vi` strip_assume_tac) >>
@@ -1702,7 +1702,7 @@ Proof
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
   `~vs.vs_call_ctx.cc_static` by fs[o1_run_state_ok_def] >>
   qspecl_then [`imm_len tops`, `rpolicy`, `dunit`, `dout`, `vs`, `fmp`]
-    mp_tac run_venom_pipeline_fuel_static_abort >>
+    mp_tac run_venom_pipeline_fuel >>
   impl_tac >- (fs[o1_run_state_ok_def] >> rpt conj_tac >> FIRST_ASSUM ACCEPT_TAC) >>
   disch_then (qx_choose_then `vs_in` (map_every assume_tac o CONJUNCTS)) >>
   qpat_assum `!vi. raw_variant _ vi vs ==> _`
@@ -2311,7 +2311,7 @@ Proof
   drule_all run_context_uniform_fuel >>
   disch_then (qx_choose_then `fuel` assume_tac) >>
   qspecl_then [`imm_len tops`, `rpolicy`, `dunit`, `dout`, `cplan`, `fuel`]
-    mp_tac run_venom_pipeline_run_bounded_static_abort >>
+    mp_tac run_venom_pipeline_run_bounded >>
   impl_tac >- simp[] >>
   disch_then (qx_choosel_then [`fuel'`, `M`] assume_tac) >>
   qspecl_then [`policy`, `tops`, `deploy_bc`, `runtime_bc`, `rpolicy`, `dunit`,

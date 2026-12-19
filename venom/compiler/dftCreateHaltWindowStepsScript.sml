@@ -124,13 +124,6 @@ Proof
 QED
 
 
-Triviality window_eval_operands_cong:
-  !ops. (!op. MEM op ops ==> eval_operand op s = eval_operand op r) ==>
-  eval_operands ops s = eval_operands ops r
-Proof
-  Induct >> simp[eval_operands_def]
-QED
-
 Theorem create_halt_window_create_abort:
   MEM i.inst_opcode [CREATE; CREATE2] /\
   s.vs_call_ctx = r.vs_call_ctx /\ s.vs_outcomes = r.vs_outcomes /\
@@ -140,7 +133,7 @@ Theorem create_halt_window_create_abort:
 Proof
   strip_tac >>
   `eval_operands i.inst_operands s = eval_operands i.inst_operands r` by
-    metis_tac[window_eval_operands_cong] >>
+    metis_tac[venomStateTheory.eval_operands_agree] >>
   fs[MEM] >> gvs[] >>
   with_opcode_clause simp >>
   simp[exec_create_abort_iff] >>

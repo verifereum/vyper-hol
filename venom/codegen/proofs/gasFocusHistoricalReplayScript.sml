@@ -46,7 +46,7 @@ Proof
      rpt gen_tac >> strip_tac >>
      `id_before (pre ++ i::post) x z` by
        (`id_before (pre ++ post) x z` by
-          (irule inv_id_before_filter_reflect >> qexists `\x. MEM x consumed` >>
+          (irule dftRunRelTheory.dft_id_before_filter >> qexists `\x. MEM x consumed` >>
            simp[Abbr `shared`, Abbr `extra`, FILTER_APPEND_DISTRIB]) >>
         fs[dftSsaPreserveTheory.id_before_append, dftScheduleOrderTheory.id_before_cons]) >>
      `id_before (consumed ++ i::later) z x` by simp[dftSsaPreserveTheory.id_before_append] >>

@@ -78,7 +78,7 @@ STAGES = [
     ("S2", "vyperLoweringCorrect", "lower_vyper_runtime_unit_source_unit_ok"),
     ("S3", "loweringMemCorrect", "lower_vyper_runtime_unit_memory_ok"),
     ("S3d", "loweringMemCorrect", "lower_vyper_runtime_unit_dload_offset_ok"),
-    ("S4", "o1StaticPipelineCorrect", "run_venom_pipeline_correct_static_abort"),
+    ("S4", "o1StaticPipelineCorrect", "run_venom_pipeline_correct"),
     ("S5", "o1PipelineCorrect", "o1_pipeline_memory_obligations"),
     ("S5", "e2eProducers", "o1_pipeline_memory_obligations_raw"),
     ("S6", "o1PipelineCorrect", "run_venom_pipeline_output_shape"),
