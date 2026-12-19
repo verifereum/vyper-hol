@@ -4174,3 +4174,77 @@ Proof
   rpt (FIRST [CHANGED_TAC (invoke_contained_steps_tac [return_emit_steps_invokes]),
     IF_CASES_TAC])
 QED
+
+Triviality local_env_invokes:
+  (!ce name ty st. E ce ==> E (FST (declare_local ce name ty st))) /\
+  E ce /\ (!inner. E inner ==> ^contained_unit_invokes func Q (k inner)) ==>
+  ^contained_unit_invokes func Q (comp_bind (declare_local ce name ty) k)
+Proof
+  strip_tac >>
+  mp_tac (Q.INST [`stmt` |-> `AnnAssign name ty e`] declaration_env_invokes) >>
+  simp[declare_stmt_local_def]
+QED
+
+fun split_index_step_case (asl,g) =
+  let
+    val result = find_term (fn tm =>
+      case total dest_comb tm of
+        SOME (opn,arg) => same_const opn ``SND`` andalso
+          can (TypeBase.dest_case o rator) arg
+      | NONE => false) g
+    val (_,scrut,_) = TypeBase.dest_case (rator (rand result))
+  in
+    (FULL_STRUCT_CASES_TAC (ISPEC scrut (TypeBase.nchotomy_of (type_of scrut))) >> fs[]) (asl,g)
+  end;
+
+fun loop_invokes_tac thms =
+  let
+    val rewrites = map BETA_RULE [contained_local_invokes, statement_fixed_steps_invokes,
+                                 subscript_steps_no_invoke, staging_steps_no_invoke]
+    val exact = map (MATCH_ACCEPT_TAC o cj 2 o SPEC_ALL)
+      (List.concat (map CONJUNCTS (List.take (rewrites,2))))
+  in
+    rpt (FIRST [
+      (irule (BETA_RULE local_env_invokes) >> qexists_tac `E` >> simp[] >>
+       rpt gen_tac >> disch_tac),
+      CHANGED_TAC (simp (rewrites @ thms @ [fixed_emit_no_invoke, added_insts_return_every,
+        added_insts_fresh_label_every, added_insts_fresh_var_every, added_insts_new_block_every,
+        LET_THM, ci_mono_compile_store_memory, no_invoke_steps_imply_contained])),
+      (ho_match_mp_tac added_insts_contained_bind ORELSE irule added_insts_contained_bind) >> conj_tac,
+      (ho_match_mp_tac added_insts_contained_ignore ORELSE irule added_insts_contained_ignore) >> conj_tac,
+      gen_tac, FIRST exact])
+  end;
+
+Triviality contained_range_stmt_invokes:
+  (!ce name ty st. E ce ==> E (FST (declare_local ce name ty st))) /\
+  E ce /\
+  ^contained_value_invokes func Q (compile_expr ce fty start_e) /\
+  ^contained_value_invokes func Q (compile_expr ce fty end_e) /\
+  (!inner exit incr. E inner ==> ^contained_unit_invokes func Q
+    (compile_stmts inner (InLoop exit incr) ty ss)) ==>
+  ^contained_unit_invokes func Q
+    (compile_stmt ce lc ty (For id fty (Range start_e end_e) bound ss))
+Proof
+  strip_tac >>
+  `^contained_operand_invokes func Q (lower_value compile_expr ce fty start_e) /\
+   ^contained_operand_invokes func Q (lower_value compile_expr ce fty end_e)` by
+    (BETA_TAC >> rule_assum_tac BETA_RULE >> conj_tac >>
+     match_mp_tac contained_lower_value_invokes >> simp[]) >>
+  rule_assum_tac BETA_RULE >>
+  BETA_TAC >> PURE_ONCE_REWRITE_TAC [compile_stmt_def] >> simp[LET_THM] >>
+  rpt (FIRST [CHANGED_TAC (loop_invokes_tac []),
+    split_index_step_case, IF_CASES_TAC])
+QED
+
+Triviality contained_array_stmt_invokes:
+  (!ce name ty st. E ce ==> E (FST (declare_local ce name ty st))) /\
+  E ce /\
+  ^contained_value_invokes func Q (compile_expr ce (expr_type e) e) /\
+  (!inner exit incr. E inner ==> ^contained_unit_invokes func Q
+    (compile_stmts inner (InLoop exit incr) ty ss)) ==>
+  ^contained_unit_invokes func Q (compile_stmt ce lc ty (For id fty (Array e) bound ss))
+Proof
+  BETA_TAC >> strip_tac >> PURE_ONCE_REWRITE_TAC [compile_stmt_def] >> simp[LET_THM] >>
+  rpt (FIRST [CHANGED_TAC (loop_invokes_tac []),
+    split_index_step_case, IF_CASES_TAC])
+QED
