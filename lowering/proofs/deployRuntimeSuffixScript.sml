@@ -44,7 +44,7 @@ Proof
 QED
 
 Theorem deploy_mapped_runtime_suffix[local]:
-  run_mapped_functions rpolicy pass unit supply = SOME (unit',supply') /\
+  run_mapped_functions rpolicy passes unit supply = SOME (unit',supply') /\
   (?pre. unit.cu_data_segment = pre ++
     [<|ds_label := "runtime_begin"; ds_items := [DataBytes bytes]|>]) ==>
   ?pre'. unit'.cu_data_segment = pre' ++
@@ -72,8 +72,9 @@ Theorem deploy_stage_runtime_suffix[local]:
   ?pre'. unit'.cu_data_segment = pre' ++
     [<|ds_label := "runtime_begin"; ds_items := [DataBytes bytes]|>]
 Proof
-  Cases_on `stage` >> simp[run_pipeline_stage_def] >>
-  metis_tac[deploy_mapped_runtime_suffix]
+  Cases_on `stage` >> simp[run_pipeline_stage_def]
+  >~ [`run_mapped_functions`] >- metis_tac[deploy_mapped_runtime_suffix] >>
+  rpt strip_tac >> gvs[]
 QED
 
 Theorem deploy_stages_runtime_suffix[local]:
