@@ -192,7 +192,7 @@ Resume concretize_stage_frame_ptr_ok_static[closing_revert]:
   `DISJOINT (range_bytes (source_memory_read_ranges inst s)) tn.t_mem` by
     (mp_tac (Q.INST [`C` |-> `C'`, `j` |-> `s.vs_inst_idx`,
       `a` |-> `ptr_observe stk PG G tn fn inst s`]
-      concretizePtrForwardingTaintHistoryTheory.ptr_chrono_forward_revert_range_clean) >>
+      ptrForwardRevertTaintPropsTheory.ptr_chrono_forward_revert_range_clean) >>
      (impl_tac >- (simp[ptr_observe_def] >>
        rpt conj_tac >> first_assum ACCEPT_TAC)) >>
      simp[ptr_observe_def]) >>

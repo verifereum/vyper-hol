@@ -3,7 +3,7 @@ Ancestors
   o1PassContract o1MakeSsaFrontier o1MakeSsaFormats makeSsaCurrentCfg
   makeSsaCurrentInduct cfgTransform simplifyCfgDefs venomInst unitShapeDefs
   cfgAnalysisProps makeSsaDefs list simplifyCfgStruct cfgCorrectnessProof
-  venomPassDispatcher venomWf makeSsaCurrentFrontier unitLabelMapIdentity
+  makeSsaOrder venomPassDispatcher venomWf makeSsaCurrentFrontier unitLabelMapIdentity
 
 Theorem rename_current_operands_label_mem[local]:
   !ops. MEM (Label l) (rename_current_operands rs ops) = MEM (Label l) ops
@@ -179,6 +179,7 @@ Proof
   qpat_x_assum `make_ssa_current_fn _ _ = _` mp_tac >>
   simp[make_ssa_current_fn_def] >>
   pairarg_tac >> gvs[] >> pairarg_tac >> gvs[] >> strip_tac >> gvs[] >>
+  simp[EVERY_MAP, make_ssa_order_block_every_inst] >>
   irule simplify_current_phis_if_label_absent >>
   drule (CONJUNCT1 rename_current_blocks_label_absent) >> disch_then irule >>
   irule add_phi_nodes_supply_label_absent >>

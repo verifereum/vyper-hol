@@ -8,7 +8,7 @@
 
 Theory venomPipelineRunner
 Ancestors
-  venomFnScheduleRunner
+  venomFnScheduleRunner functionInlinerDefs
 
 Definition run_named_fn_schedules_def:
   run_named_fn_schedules runner rpolicy passes [] unit supply =
@@ -21,14 +21,18 @@ Definition run_named_fn_schedules_def:
 End
 
 Definition run_mapped_functions_def:
-  run_mapped_functions rpolicy pass unit supply =
-    run_named_fn_schedules execute_configured_fn_pass rpolicy [pass]
+  run_mapped_functions rpolicy passes unit supply =
+    run_named_fn_schedules execute_configured_fn_pass rpolicy passes
       (ctx_fn_names unit.cu_context) unit supply
 End
 
 Definition run_pipeline_stage_def:
-  run_pipeline_stage rpolicy (PS_MapFunctions pass) unit supply =
-    run_mapped_functions rpolicy pass unit supply /\
+  run_pipeline_stage rpolicy (PS_MapFunctions passes) unit supply =
+    run_mapped_functions rpolicy passes unit supply /\
+  run_pipeline_stage rpolicy (PS_InlineFunctions threshold) unit supply =
+    (let unit' = unit with cu_context :=
+                   function_inliner_ctx threshold unit.cu_context in
+       SOME (unit', ir_supply_join supply (init_ir_supply unit'))) /\
   run_pipeline_stage rpolicy PS_DiscardAnalyses unit supply =
     SOME (unit,supply)
 End

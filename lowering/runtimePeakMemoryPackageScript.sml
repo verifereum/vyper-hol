@@ -12,6 +12,7 @@ Ancestors
   externalEntryChecks[qualified] externalEntryShape[qualified]
   groupedEntryCounters[qualified] entryCompileIntervals[qualified]
   fragExec exprLoweringProps loweringPackageInsts sorting alist
+  intCallPrologueShape[qualified]
 
 Theorem runtime_packaged_stmt_target_step:
   (!chunk. raw_call_dalloca_chunk chunk 1 ==> window chunk 1) /\
@@ -695,25 +696,13 @@ Proof
   runtime_region_tac []
 QED
 
-Theorem runtime_region_internal_decls[local]:
-  !params idx s. compile_state_ok s ==>
-    peak_target_region_step w {} {} s (SND (compile_internal_param_decls params idx s))
+Triviality runtime_region_internal_prologue_args:
+  !params ce idx s. compile_state_ok s ==>
+    peak_target_region_step w {} {} s (SND (compile_internal_prologue_args ce params idx s))
 Proof
-  Induct >> simp[compile_internal_param_decls_def, runtime_step_return] >>
-  Cases >> simp[compile_internal_param_decls_def] >> runtime_region_tac []
-QED
-
-Theorem runtime_materialize_exit[local]:
-  !params ce st.
-    (FST (materialize_internal_params ce params st)).ce_ctor_exit_label =
-    ce.ce_ctor_exit_label
-Proof
-  Induct >> simp[materialize_internal_params_def, comp_return_def] >>
-  gen_tac >> PairCases_on `h` >> rpt gen_tac >>
-  simp[materialize_internal_params_def] >>
-  rpt (CASE_TAC >> gvs[]) >>
-  simp[comp_bind_def, comp_ignore_bind_def, comp_return_def] >>
-  rpt (pairarg_tac >> gvs[]) >> simp[]
+  Induct >> simp[compile_internal_prologue_args_def, runtime_step_return] >>
+  Cases >> simp[compile_internal_prologue_args_def] >>
+  runtime_region_tac [runtime_region_materialize_params]
 QED
 
 Theorem runtime_region_locking:
@@ -806,21 +795,19 @@ Theorem packaged_region_internal_body:
       (SND (compile_internal_function ce params buf nr key tr view ctor_mode ilen fbody ret st))
 Proof
   rpt strip_tac >> simp[compile_internal_function_def, fragFuelTheory.comp_bind_return] >>
-  (irule runtime_bind >> simp[] >> reverse conj_tac >- runtime_region_tac []) >>
+  irule runtime_bind >> simp[runtime_region_internal_immutable_base] >>
   rpt strip_tac >>
-  (irule runtime_bind >> simp[runtime_region_internal_decls]) >>
+  irule runtime_bind >> simp[] >>
+  reverse conj_tac >- runtime_region_tac [] >>
   rpt strip_tac >>
-  (irule runtime_bind >> simp[runtime_step_emit, peak_extend_window_targets_mk_inst]) >>
-  rpt strip_tac >>
-  (irule runtime_bind >> simp[runtime_region_internal_immutable_base]) >>
-  rpt strip_tac >>
-  irule runtime_step_bind_result >> simp[runtime_region_materialize_params] >>
+  irule runtime_step_bind_result >> simp[runtime_region_internal_prologue_args] >>
   strip_tac >>
-  runtime_region_tac [runtime_region_locking, runtime_region_alloc_buffer,
-    loweringRuntimeOpcodesTheory.materialize_internal_params_defaults, runtime_materialize_exit] >>
+  qmatch_goalsub_abbrev_tac `compile_internal_prologue_args ce params idx start` >>
+  Cases_on `compile_internal_prologue_args ce params idx start` >> gvs[] >>
+  drule intCallPrologueShapeTheory.compile_internal_prologue_args_shape >> strip_tac >>
+  runtime_region_tac [runtime_region_locking, runtime_region_alloc_buffer] >>
   fs[runtime_step_return, runtime_region_alloc_buffer, runtime_step_emit,
-     runtime_step_get, peak_extend_window_targets_mk_inst,
-     loweringRuntimeOpcodesTheory.materialize_internal_params_defaults, runtime_materialize_exit]
+     runtime_step_get, peak_extend_window_targets_mk_inst]
 QED
 
 Theorem runtime_region_internal_body[local]:

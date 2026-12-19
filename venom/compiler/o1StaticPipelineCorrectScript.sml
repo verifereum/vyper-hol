@@ -1,6 +1,7 @@
 (* The static pipeline reuses one walk input through both pre-walk stages. *)
 Theory o1StaticPipelineCorrect
 Ancestors
+  o1MakeSsaArityBack
   o1CodeEndWalkCompose o1CodeEndSourceTransport o1CodeEndDftTransport
   o1DftStageSsa dftContractGas dftGasOracleFromList dftGasOracleToList dftGasOracleDefs
   o1StaticPipelineCompose o1PipelineCorrect o1LabelStages o1PipelineCompose
@@ -120,6 +121,10 @@ Proof
              simp[o1_fn_passes_def]) >>
          qpat_x_assum `!k fn inst. _` (qspec_then `7` mp_tac) >>
          simp[o1_fn_passes_def]) >> simp[]) >>
+  qexists_tac `vi` >> simp[] >> strip_tac >>
+  `ctx_invoke_param_arity_ok (stage 0)` by
+    (irule (Q.INST [`rp` |-> `rpolicy`] o1_walk_stage_zero_invoke_param_arity) >>
+     fs[o1_walk_src_inv_def, o1_src_inv_def, o1_walk_view_def] >> metis_tac[]) >>
   gvs[o1_inv_def] >> metis_tac[]
 QED
 
@@ -221,6 +226,9 @@ Proof
    o1_walk_src_inv D pre.cu_context vs_in` by
     (first_x_assum (qspecl_then [`D`, `vs_in`] mp_tac) >> simp[]) >>
   drule_all o1_pre_walk_prune_static_abort >> strip_tac >>
+  `ctx_invoke_param_arity_ok (stage 0)` by
+    (irule (Q.INST [`rp` |-> `rpolicy`] o1_walk_stage_zero_invoke_param_arity) >>
+     fs[o1_walk_src_inv_def, o1_src_inv_def, o1_walk_view_def] >> metis_tac[]) >>
   `o1_inv D 0 (stage 0) vs_in` by
     (simp[o1_inv_def] >> metis_tac[o1_walk_callee_first]) >>
   mp_tac (Q.INST [`rpolicy` |-> `rpolicy`, `stage` |-> `stage`, `D` |-> `D`,

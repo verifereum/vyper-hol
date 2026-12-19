@@ -56,6 +56,7 @@ Definition translate_type_def:
      against the callsite before use as a canonical ABI signature. *)
   (translate_type ctx JT_StringUnbounded = NoneT) ∧
   (translate_type ctx JT_BytesUnbounded = NoneT) ∧
+  (translate_type ctx (JT_DynArrayWildcard _) = NoneT) ∧
   (translate_type ctx (JT_StaticArray vt len) =
     ArrayT (translate_type ctx vt) (Fixed len)) ∧
   (translate_type ctx (JT_DynArray vt len) =
@@ -161,6 +162,9 @@ Definition inferred_type_consistent_def:
   (inferred_type_consistent ctx (ArrayT ty (Dynamic n))
       (JT_DynArray inferred n') =
     (n = n' ∧ inferred_type_consistent ctx ty inferred)) ∧
+  (inferred_type_consistent ctx (ArrayT ty (Dynamic n))
+      (JT_DynArrayWildcard inferred) =
+    inferred_type_consistent ctx ty inferred) ∧
   (inferred_type_consistent ctx (TupleT tys) (JT_Tuple inferred) =
     LIST_REL (inferred_type_consistent ctx) tys inferred) ∧
   (inferred_type_consistent ctx (StructT (ns, name))
