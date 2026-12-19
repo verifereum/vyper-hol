@@ -12,14 +12,19 @@ Overload retpc_return[local] =
 Overload retpc_use_from[local] =
   ``\fn i. !v. retpc_var fn v /\ MEM (Var v) i.inst_operands ==> retpc_use_ok i v``
 
+Overload retpc_chain_writer[local] =
+  ``\fn i. i.inst_opcode = RETPC_PARAM \/
+    ((i.inst_opcode = ASSIGN \/ i.inst_opcode = PHI) /\
+      ?v. retpc_var fn v /\ MEM (Var v) i.inst_operands)``
+
 Theorem retpc_frame_forward[local]:
   !fn v. retpc_var fn v ==> !dst.
-  (!i. retpc_writer fn i /\ MEM i (fn_insts fn) ==> MEM i (fn_insts dst)) ==>
+  (!i. retpc_chain_writer fn i /\ MEM i (fn_insts fn) ==> MEM i (fn_insts dst)) ==>
   retpc_var dst v
 Proof
   `(!fn v. copy_phi_var RETPC_PARAM fn v ==>
      copy_phi_var RETPC_PARAM fn v /\
-     !dst. (!i. retpc_writer fn i /\ MEM i (fn_insts fn) ==> MEM i (fn_insts dst)) ==>
+     !dst. (!i. retpc_chain_writer fn i /\ MEM i (fn_insts fn) ==> MEM i (fn_insts dst)) ==>
        copy_phi_var RETPC_PARAM dst v)` suffices_by simp[retpc_var_def] >>
   Induct_on `copy_phi_var` >> rpt strip_tac >> gvs[MEM] >>
   metis_tac[retpc_var_def, MEM, copy_phi_var_rules]
@@ -27,12 +32,19 @@ QED
 
 Theorem retpc_frame_backward[local]:
   !dst v. retpc_var dst v ==> !fn.
-  (!i. retpc_writer fn i /\ MEM i (fn_insts dst) ==> MEM i (fn_insts fn)) ==>
+  (!i. retpc_chain_writer fn i /\ MEM i (fn_insts dst) ==> MEM i (fn_insts fn)) ==>
   retpc_var fn v
 Proof
   simp[retpc_var_def] >> Induct_on `copy_phi_var` >> rpt strip_tac >> gvs[MEM] >>
   `MEM inst (fn_insts fn)` by metis_tac[retpc_var_def, MEM] >>
   metis_tac[copy_phi_var_rules]
+QED
+
+Theorem retpc_chain_writers_unchanged:
+  (!i. retpc_chain_writer fn i ==> (MEM i (fn_insts dst) <=> MEM i (fn_insts fn))) ==>
+  !v. retpc_var dst v <=> retpc_var fn v
+Proof
+  metis_tac[retpc_frame_forward, retpc_frame_backward]
 QED
 
 Theorem retpc_frame_transport:
@@ -49,7 +61,7 @@ Proof
         (mp_tac o AP_TERM ``MEM (i:instruction)``) >>
       asm_simp_tac bool_ss [MEM_FILTER]) >>
   `!v. retpc_var dst v <=> retpc_var fn v` by
-    metis_tac[retpc_frame_forward, retpc_frame_backward] >>
+    (irule retpc_chain_writers_unchanged >> metis_tac[]) >>
   simp[retpc_shape_ok_def, opaque_use_ok_def] >>
   rpt conj_tac
   >- (fs[EVERY_MEM] >> metis_tac[])
