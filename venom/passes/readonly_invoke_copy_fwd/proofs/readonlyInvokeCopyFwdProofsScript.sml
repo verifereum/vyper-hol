@@ -1,11 +1,9 @@
 (*
  * Readonly Invoke Arg Copy Forwarding — Proofs
  *
- * Proves the fold form of the block pass, function-name preservation, and
- * a concrete non-vacuity witness (ricf_witness_ctx) for ricf_pass_correct
- * (readonlyInvokeCopyFwdSim): every premise holds, readonly_mem_analyze
- * infers a readonly parameter, and ricf forwards a pre-invoke staging
- * MCOPY.
+ * Proves the fold form of the block pass and function-name preservation.
+ * In ricf_witness_ctx, readonly_mem_analyze infers a readonly parameter
+ * and the pass forwards a pre-invoke staging MCOPY.
  *)
 
 Theory readonlyInvokeCopyFwdProofs
@@ -20,7 +18,7 @@ Ancestors
   readonlyInvokeCopyFwdStepsErrors readonlyInvokeCopyFwdStepsHash
   readonlyInvokeCopyFwdStepsMemoryAll readonlyInvokeCopyFwdStepsSelfdestruct
   readonlyInvokeCopyFwdStepsValues
-  readonlyInvokeCopyFwdPlan readonlyInvokeCopyFwdSim readonlyInvokeCopyFwdDefs internalReturnCopyFwdDefs invokeCopyFwdCommonDefs
+  readonlyInvokeCopyFwdPlan readonlyInvokeCopyFwdDefs internalReturnCopyFwdDefs invokeCopyFwdCommonDefs
   copyForwardingBlockDefs
   readonlyMemoryArgsProps readonlyMemoryArgsDefs callLayoutDefs dfgDefs
   memLocDefs o1PassContract ptrDiscipline unitTransformDefs copyFwdEquiv
@@ -786,9 +784,9 @@ Proof
         (simp[MIN_DEF] >> rw[] >> decide_tac) >> decide_tac)
 QED
 
-(* Every premise of ricf_pass_correct holds on ricf_witness_ctx, and the pass
-   changes it.  D treats every storage, transient, immutable and return-data
-   byte as dead, as o1_pipeline_correct instantiates it. *)
+(* The pass changes ricf_witness_ctx. D treats every storage, transient,
+   immutable and return-data byte as dead, as o1_pipeline_correct
+   instantiates it. *)
 Theorem ricf_pass_correct_nonvacuity:
   ?D lo vs.
     o1_ctx_shape ricf_witness_ctx /\

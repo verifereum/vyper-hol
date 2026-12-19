@@ -1,10 +1,9 @@
 (*
  * Internal Return Copy Forwarding — Proofs
  *
- * Proves CFG compatibility and wf_function preservation of the transform,
- * and a concrete non-vacuity witness (ircf_witness_ctx) for
- * ircf_pass_correct (internalReturnCopyFwdSim): every premise holds and ircf
- * forwards a post-invoke return-buffer MCOPY, eliminating the copy.
+ * Proves CFG compatibility and wf_function preservation of the transform.
+ * The pass forwards a post-invoke return-buffer MCOPY in ircf_witness_ctx,
+ * eliminating the copy.
  *)
 
 Theory internalReturnCopyFwdProofs
@@ -848,9 +847,9 @@ Proof
   >- EVAL_TAC
 QED
 
-(* Every premise of ircf_pass_correct holds on ircf_witness_ctx, and the pass
-   changes it.  D treats every storage, transient, immutable and return-data
-   byte as dead, as o1_pipeline_correct instantiates it. *)
+(* The pass changes ircf_witness_ctx. D treats every storage, transient,
+   immutable and return-data byte as dead, as o1_pipeline_correct
+   instantiates it. *)
 Theorem ircf_pass_correct_nonvacuity:
   ?D lo vs.
     o1_ctx_shape ircf_witness_ctx /\
