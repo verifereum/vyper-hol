@@ -1260,3 +1260,56 @@ val () = open_against "deploy_create_excuse_outcome (unit := out.po_unit; produc
    List.map (Term.subst [``es0:execution_state`` |-> es_head]) (exit_extra @ count_extra) @
    deploy_close_extra)
   (Term.subst [``es0:execution_state`` |-> es_head] (body t4_new));
+
+(* The select caller: its two data-load hypotheses lose
+   fin = asm_opt_finalizer ==> as in T4 and T5, the code-end label conjunct
+   of its label block leaves that block as its own unguarded hypothesis, and
+   its create arm is focus_third_case_ce. *)
+val select_stored = concl gasFocusPrefixDriverTheory.focus_finalizer_select_replay_own;
+val fin_eq_tm = one "fin equation" (op_mk_set aconv (find_terms is_fin_eq select_stored));
+fun reguard lines t =
+  if mem_tm t lines then mk_imp (fin_eq_tm, t)
+  else if is_comb t then mk_comb (reguard lines (rator t), reguard lines (rand t))
+  else if is_abs t then let val (v, b) = dest_abs t in mk_abs (v, reguard lines b) end
+  else t;
+val () = undl := [];
+val select_unloaded = undload select_stored;
+val select_dload = rev (!undl);
+val (sel_vs, sel_b) = strip_forall select_unloaded;
+val (sel_a, sel_c) = dest_imp sel_b;
+val sel_hs = strip_conj sel_a;
+fun is_label_line t = is_forall t andalso can (find_term (aconv ``Label "code_end"``)) t;
+fun is_label_block h = is_imp_only h andalso is_fin_eq (fst (dest_imp h)) andalso
+  List.exists is_label_line (strip_conj (snd (dest_imp h)));
+val sel_block = one "select label block" (List.filter is_label_block sel_hs);
+val sel_parts = strip_conj (snd (dest_imp sel_block));
+val sel_label = one "code-end label line" (List.filter is_label_line sel_parts);
+val sel_block_rest =
+  mk_imp (fin_eq_tm, list_mk_conj (List.filter (not o is_label_line) sel_parts));
+fun swap_hyps f t =
+  let val (vs, b) = strip_forall t
+      val (a, c) = dest_imp b
+  in list_mk_forall (vs, mk_imp (list_mk_conj (f (strip_conj a)), c)) end;
+fun split_block hs = List.concat (List.map (fn h =>
+  if aconv h sel_block then [sel_block_rest, sel_label] else [h]) hs);
+fun join_block [] = []
+  | join_block [h] = [h]
+  | join_block (h :: h' :: hs) =
+      if aconv h sel_block_rest andalso aconv h' sel_label then sel_block :: join_block hs
+      else h :: join_block (h' :: hs);
+val select_new = third_ce "select" 1 (swap_hyps split_block select_unloaded);
+val () =
+  if length select_dload = 2 andalso
+     mem_tm (mk_imp (fin_eq_tm, hd select_dload)) (List.concat (List.map
+       (fn h => find_terms is_imp_only h) (strip_conj (fst (dest_imp (body select_stored)))))) andalso
+     aconv (reguard select_dload (swap_hyps join_block (third_back select_new))) select_stored andalso
+     !reps = 1
+  then print "focus_finalizer_select_replay_own (select): NEW = STORED (bf1a09d9a9) WITH fin = asm_opt_finalizer ==> DROPPED FROM ITS TWO DATA-LOAD HYPOTHESES, THE CODE-END LABEL CONJUNCT TAKEN OUT OF ITS fin-GUARDED LABEL BLOCK AS ITS OWN UNGUARDED HYPOTHESIS RIGHT AFTER THAT BLOCK, AND focus_third_case -> focus_third_case_ce; NOTHING ELSE\n"
+  else raise Fail "select not as built";
+val () = app (fn l => print ("  [now unguarded, data load] " ^ term_to_string l ^ "\n")) select_dload;
+val () = print ("  [now unguarded, code-end label] " ^ term_to_string sel_label ^ "\n");
+val () = print ("  [still under fin, rest of the label block] " ^ term_to_string sel_block_rest ^ "\n");
+val () = app (fn x => print ("  [still under fin, elsewhere] " ^ term_to_string x ^ "\n"))
+  (List.filter (fn x => not (aconv x sel_block_rest))
+     (find_terms (fn x => is_imp_only x andalso is_fin_eq (fst (dest_imp x))) select_new));
+val () = print_text "focus_finalizer_select_replay_own (select), NEW" (close_tm select_new);
