@@ -6543,3 +6543,105 @@ Proof
       conj_tac >- (conj_tac >> first_assum MATCH_ACCEPT_TAC) >>
       gen_tac >> first_assum MATCH_ACCEPT_TAC]
 QED
+
+val abi_load = ``\opc. opc = CALLDATALOAD \/ opc = DLOAD \/ opc = MLOAD``;
+
+Triviality no_write_abi_load:
+  ^abi_load opc ==>
+  ^(inst [alpha |-> ``:operand``] no_write_step) (emit_op opc [src])
+Proof
+  BETA_TAC >>
+  disch_then (REPEAT_TCL DISJ_CASES_THEN SUBST1_TAC) >>
+  simp (map no_write_emit_rule [`CALLDATALOAD`, `DLOAD`, `MLOAD`])
+QED
+
+val no_write_abi_basic_tac = FIRST [
+  prove_nonwrite_tac,
+  close_write_tac (match_mp_tac (full_beta no_write_abi_load) >> first_assum ACCEPT_TAC),
+  match_mp_tac (full_beta no_write_bind) >> conj_tac,
+  (gen_tac >> BETA_TAC), IF_CASES_TAC];
+
+Triviality no_write_abi_dec_addr:
+  ^(inst [alpha |-> ``:operand``] no_write_step) (compile_abi_dec_addr bop pos)
+Proof
+  BETA_TAC >> PURE_REWRITE_TAC [abiEncoderTheory.compile_abi_dec_addr_def] >>
+  rpt no_write_abi_basic_tac
+QED
+
+Triviality no_write_abi_range_check:
+  ^(inst [alpha |-> ``:unit``] no_write_step) (compile_abi_decode_range_check low high bound)
+Proof
+  BETA_TAC >> PURE_REWRITE_TAC [abiEncoderTheory.compile_abi_decode_range_check_def,
+    comp_ignore_bind_def] >> BETA_TAC >> rpt no_write_abi_basic_tac
+QED
+
+val no_write_abi_read_tac = FIRST [
+  MATCH_ACCEPT_TAC (full_beta no_write_abi_dec_addr),
+  MATCH_ACCEPT_TAC (full_beta no_write_abi_range_check),
+  no_write_abi_basic_tac];
+
+Triviality no_write_abi_getelemptr:
+  ^abi_load opc ==>
+  ^(inst [alpha |-> ``:operand``] no_write_step)
+    (compile_getelemptr_abi src dyn off opc bop hi)
+Proof
+  BETA_TAC >> disch_tac >>
+  PURE_REWRITE_TAC [abiEncoderTheory.compile_getelemptr_abi_def, comp_ignore_bind_def] >>
+  BETA_TAC >> rpt no_write_abi_read_tac
+QED
+
+Triviality no_write_abi_dyn_elem_ptr:
+  ^abi_load opc ==>
+  ^(inst [alpha |-> ``:operand``] no_write_step)
+    (compile_abi_decode_dyn_elem_ptr opc bop elem src hi sz)
+Proof
+  BETA_TAC >> disch_tac >>
+  PURE_REWRITE_TAC [abiEncoderTheory.compile_abi_decode_dyn_elem_ptr_def,
+    comp_ignore_bind_def] >> BETA_TAC >>
+  rpt no_write_abi_read_tac
+QED
+
+Triviality no_write_abi_clamp:
+  ^(inst [alpha |-> ``:unit``] no_write_step) (compile_abi_clamp_basetype value clamp)
+Proof
+  BETA_TAC >> Cases_on `clamp` >>
+  PURE_REWRITE_TAC [abiEncoderTheory.compile_abi_clamp_basetype_def,
+    abiEncoderTheory.compile_abi_int_clamp_def, abiEncoderTheory.compile_abi_bytes_clamp_def,
+    LET_THM] >> BETA_TAC >>
+  rpt no_write_abi_read_tac
+QED
+
+fun no_write_abi_decode_tac extra =
+  ho_match_mp_tac (full_beta write_step_nonwriting_bind) >> conj_tac
+  >- rpt (FIRST (map (fn th => close_write_tac (match_mp_tac (full_beta th) >> first_assum ACCEPT_TAC) ORELSE
+      MATCH_ACCEPT_TAC (full_beta th)) extra @ [no_write_abi_read_tac])) >>
+  gen_tac >> BETA_TAC;
+
+Triviality write_step_abi_dec_static:
+  ^abi_load opc ==>
+  ^(inst [alpha |-> ``:unit``] write_step) last (^abi_pre [dst])
+    (compile_abi_decode_to_buf dst src opc bop hi (DecPrimWord clamp))
+    (\u. ^abi_pre [dst])
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> disch_tac >>
+  PURE_ONCE_REWRITE_TAC [abiEncoderTheory.compile_abi_decode_to_buf_def] >>
+  PURE_REWRITE_TAC [abiEncoderTheory.compile_abi_decode_static_def, comp_ignore_bind_def] >>
+  BETA_TAC >>
+  no_write_abi_decode_tac [] >> no_write_abi_decode_tac [] >>
+  no_write_abi_decode_tac [no_write_abi_clamp] >>
+  abi_emit_tac ``[dst]:operand list``
+QED
+
+Triviality write_step_abi_decode_copy:
+  MEM dst kept ==>
+  ^(inst [alpha |-> ``:unit``] write_step) last (^abi_pre kept)
+    (case opc of
+       CALLDATALOAD => emit_void CALLDATACOPY [dst; src; len]
+     | DLOAD => emit_void DLOADBYTES [dst; src; len]
+     | _ => emit_void MCOPY [dst; src; len])
+    (\u. ^abi_pre kept)
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> disch_tac >>
+  Cases_on `opc` >> PURE_REWRITE_TAC [TypeBase.case_def_of ``:opcode``] >>
+  abi_emit_tac ``kept:operand list`` >> rpt gen_tac >> disch_then (SUBST1_TAC o SYM) >> first_assum ACCEPT_TAC
+QED
