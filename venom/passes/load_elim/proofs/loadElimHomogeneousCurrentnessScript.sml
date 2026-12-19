@@ -135,6 +135,23 @@ Proof
   fs[le_retained_key_occ_def] >> metis_tac[]
 QED
 
+Theorem le_retained_key_occ_no_write:
+  wf_function fn /\ fn_inst_wf fn /\ le_reachable_ssa fn /\
+  le_configured_context ctx /\ ctx.lctx_dfg = dfg_build_function fn /\
+  fn_entry_label fn = SOME s0.vs_current_bb /\
+  is_fixpoint (df_process_block Forward NONE load_join load_transfer
+    load_edge_transfer ctx (OPTION_MAP (\l. (l,SOME FEMPTY)) (fn_entry_label fn))
+    (cfg_analyze fn) fn.fn_blocks) (cfg_analyze fn).cfg_dfs_pre
+    (load_analyze ctx fn) /\
+  le_occ_prefix C fn s0 h i s /\ MEM e h /\
+  le_retained_key_occ ctx fn (LK_Op (Var v)) accept e ==>
+  v NOTIN le_occ_writes e
+Proof
+  strip_tac >> irule le_present_occ_key_no_write >>
+  qexistsl [`C`, `ctx`, `h`, `fn`, `i`, `s`, `s0`] >>
+  Cases_on `e` >> gvs[le_retained_key_occ_def] >> metis_tac[]
+QED
+
 Theorem le_analyze_list_step[local]:
   wf_function fn /\
   is_fixpoint (df_process_block Forward NONE load_join load_transfer
