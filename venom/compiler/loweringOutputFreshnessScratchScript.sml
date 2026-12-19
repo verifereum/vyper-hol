@@ -26,17 +26,25 @@ val nonassign_output_identity = ``\code.
   !i j v. MEM i code /\ MEM j code /\ i.inst_opcode <> ASSIGN /\
     MEM v i.inst_outputs /\ MEM v j.inst_outputs ==> j = i``;
 
+val protected_outputs = ``\protected reserved code.
+  !v. v IN protected ==>
+    ?i. MEM i code /\ MEM v i.inst_outputs /\
+        !j. MEM j code /\ MEM v j.inst_outputs ==> j = i /\ v NOTIN reserved``;
+
 val output_state_ok = ``\reserved st.
   ^nonassign_output_identity (state_insts st) /\
   (!i v. MEM i (state_insts st) /\ MEM v i.inst_outputs ==> not_fresh_at st v) /\
   (!v. v IN reserved ==> not_fresh_at st v /\
-    !i. MEM i (state_insts st) /\ MEM v i.inst_outputs ==> i.inst_opcode = ASSIGN)``;
+    !i. MEM i (state_insts st) /\ MEM v i.inst_outputs ==> i.inst_opcode = ASSIGN) /\
+  ^protected_outputs protected reserved (state_insts st)``;
+
+val ordinary_output_state_ok = subst [``protected:string set`` |-> ``{}:string set``] output_state_ok;
 
 val preserves_outputs = ``\reserved (m:'a compiler).
   !st. ^output_state_ok reserved st ==> ^output_state_ok reserved (SND (m st))``;
 
 Triviality output_state_initial:
-  ^output_state_ok {} (initial_compile_state name)
+  ^ordinary_output_state_ok {} (initial_compile_state name)
 Proof
   simp[initial_compile_state_insts]
 QED
@@ -151,7 +159,7 @@ Proof
     simp_tac (srw_ss()) [NoAsms, comp_bind_def, pairTheory.UNCURRY_DEF, LET_THM, th]) >>
   qpat_x_assum `!v s. _ ==> _` (qspecl_then [`value`, `mid`] match_mp_tac) >>
   qpat_x_assum `!s. _ ==> _` (qspec_then `st` mp_tac) >>
-  qpat_assum `m st = _` (fn th => simp_tac (srw_ss()) [NoAsms, th]) >>
+  qpat_assum `m st = _` (fn th => PURE_REWRITE_TAC [th, SND]) >>
   disch_then match_mp_tac >> first_assum ACCEPT_TAC
 QED
 
@@ -261,7 +269,7 @@ Triviality output_state_declared_alloca:
 Proof
   BETA_TAC >> disch_then (CONJUNCTS_THEN2 ASSUME_TAC
     (CONJUNCTS_THEN2 ASSUME_TAC MP_TAC)) >>
-  simp[declare_local_def, fresh_var_def, comp_bind_def, comp_return_def, LET_THM] >>
+  simp[NoAsms, ASSUME ``ce.ce_alloca_locals``, declare_local_def, fresh_var_def, comp_bind_def, comp_return_def, LET_THM] >>
   disch_then (CONJUNCTS_THEN (SUBST_ALL_TAC o SYM)) >>
   simp[NoAsms, emit_local_alloca_def, FLOOKUP_UPDATE] >>
   simp[NoAsms, emit_inst_eq] >>
@@ -306,22 +314,64 @@ fun split_action_tac (goal as (_, concl)) =
       end
   end handle HOL_ERR _ => NO_TAC goal;
 
-fun guarded_induction_hypothesis th =
+fun action_head act = fst (strip_comb act);
+
+fun rule_action_conclusion th =
+  let
+    fun drop_args tm =
+      if is_forall tm andalso type_of (fst (dest_forall tm)) <> ``:compile_state``
+      then drop_args (snd (dest_forall tm))
+      else tm
+  in action_head (preserving_action (drop_args (concl th))) end;
+
+fun matching_preservation_tac lemmas =
+  let
+    val rules = List.mapPartial (fn th =>
+      SOME (rule_action_conclusion th, th) handle HOL_ERR _ => NONE) (map BETA_RULE lemmas)
+  in
+    fn (goal as (_, target)) =>
+      let val head = action_head (preserving_action target) in
+        FIRST (List.mapPartial (fn (c, th) =>
+          if aconv head c orelse (is_const head andalso is_const c andalso same_const head c) then SOME (MATCH_ACCEPT_TAC th) else NONE) rules) goal
+      end handle HOL_ERR _ => NO_TAC goal
+  end;
+
+fun guarded_induction_hypothesis th (goal as (_, target)) =
   let
     val (_, result) = dest_imp (snd (strip_forall (concl th)))
+    val c = rule_action_conclusion (ASSUME result)
+    val head = action_head (preserving_action target)
   in
-    if is_forall result then MATCH_MP_TAC th else NO_TAC
-  end handle HOL_ERR _ => NO_TAC;
+    if same_const c head then MATCH_MP_TAC th goal else NO_TAC goal
+  end handle HOL_ERR _ => NO_TAC goal;
+
+fun on_preserving_action head tac (goal as (_, target)) =
+  if same_const head (action_head (preserving_action target)) then tac goal else NO_TAC goal
+  handle HOL_ERR _ => NO_TAC goal;
+
+fun preserving_bind_tac (goal as (_, target)) =
+  let val action = preserving_action target in
+    if same_const (action_head action) ``comp_bind`` then
+      if same_const (lhand action) ``fresh_var`` then
+        (ho_match_mp_tac (BETA_RULE output_state_reserving_bind) >> gen_tac) goal
+      else
+        ((ho_match_mp_tac (BETA_RULE output_state_bind) >> conj_tac) >|
+         [ALL_TAC, gen_tac]) goal
+    else NO_TAC goal
+  end handle HOL_ERR _ => NO_TAC goal;
+
+fun solve_output_tac tac goal ctxt =
+  case tac goal ctxt of
+    solved as ([], _) => solved
+  | _ => NO_TAC goal ctxt;
 
 fun preserve_outputs_with_tac steps lemmas =
   REPEAT (FIRST (steps @ [FIRST_ASSUM MATCH_ACCEPT_TAC,
-    ho_match_mp_tac (BETA_RULE output_state_reserving_bind) >> gen_tac,
-    (ho_match_mp_tac (BETA_RULE output_state_bind) >> conj_tac) >|
-      [ALL_TAC, gen_tac],
-    FIRST (map (MATCH_ACCEPT_TAC o BETA_RULE) (lemmas @
-      output_state_emit_multi :: output_state_emit_op ::
-      CONJUNCTS output_state_primitives)),
-    ho_match_mp_tac (BETA_RULE output_state_emit_inst) >> simp[EVERY_MEM],
+    preserving_bind_tac,
+    matching_preservation_tac (lemmas @ output_state_emit_multi :: output_state_emit_op ::
+      CONJUNCTS output_state_primitives),
+    on_preserving_action ``emit_inst``
+      (ho_match_mp_tac (BETA_RULE output_state_emit_inst) >> simp[EVERY_MEM]),
     split_action_tac,
     FIRST_ASSUM (fn th => guarded_induction_hypothesis th >>
       RULE_ASSUM_TAC (SIMP_RULE (srw_ss()) [DE_MORGAN_THM, NOT_CLAUSES]) >>
@@ -586,10 +636,20 @@ Triviality output_state_abi_encode:
 Proof
   BETA_TAC >> ho_match_mp_tac compile_abi_encode_child_ind >> rpt conj_tac >>
   REPEAT strip_compiler_args_tac >>
-  PURE_ONCE_REWRITE_TAC [compile_abi_encode_child_def] >>
-  preserve_outputs_tac (CONJUNCTS output_state_abi_encode_helpers @ memory_outputs) >>
-  FIRST_ASSUM guarded_induction_hypothesis >> simp[] >>
-  qexists_tac `dyn_ptr_alloc` >> simp[]
+  PURE_ONCE_REWRITE_TAC [compile_abi_encode_child_def]
+  >- preserve_outputs_tac (CONJUNCTS output_state_abi_encode_helpers @ memory_outputs)
+  >- preserve_outputs_tac (CONJUNCTS output_state_abi_encode_helpers @ memory_outputs)
+  >- preserve_outputs_tac (CONJUNCTS output_state_abi_encode_helpers @ memory_outputs)
+  >- preserve_outputs_tac (CONJUNCTS output_state_abi_encode_helpers @ memory_outputs)
+  >- (preserve_outputs_tac (CONJUNCTS output_state_abi_encode_helpers @ memory_outputs) >>
+      FIRST_ASSUM guarded_induction_hypothesis >> simp[] >>
+      qexists_tac `dyn_ptr_alloc` >> simp[])
+  >- preserve_outputs_tac (CONJUNCTS output_state_abi_encode_helpers @ memory_outputs)
+  >- preserve_outputs_with_tac [
+        FIRST_ASSUM (fn th => solve_output_tac (guarded_induction_hypothesis th >>
+          simp[] >> TRY (qexists_tac `dyn_ptr_alloc` >> simp[])))]
+      (CONJUNCTS output_state_abi_encode_helpers @ memory_outputs) >>
+  preserve_outputs_tac (CONJUNCTS output_state_abi_encode_helpers @ memory_outputs)
 QED
 
 Triviality output_state_abi_clamp:
@@ -1056,8 +1116,11 @@ fun package_outputs_tac packaged =
         mp_tac (Q.INST [`unit` |-> `<| cu_context := ^packaged; cu_data_segment := [] |>`] rule)
       end);
 
+val preserves_ordinary_outputs =
+  subst [``protected:string set`` |-> ``{}:string set``] preserves_outputs;
+
 Triviality output_state_run_lowering:
-  ^(inst [alpha |-> ``:unit``] preserves_outputs) {}
+  ^(inst [alpha |-> ``:unit``] preserves_ordinary_outputs) {}
     (compile_generate_runtime selectors external_fns internal_fns fallback
       rpolicy.rpol_frontend_dispatch buckets metadata dense entry_info) /\
   run_lowering selectors external_fns internal_fns fallback rpolicy
@@ -1075,7 +1138,7 @@ Proof
 QED
 
 Triviality output_state_run_grouped_lowering:
-  ^(inst [alpha |-> ``:unit``] preserves_outputs) {}
+  ^(inst [alpha |-> ``:unit``] preserves_ordinary_outputs) {}
     (compile_generate_grouped_runtime groups internal_fns fallback) /\
   run_grouped_lowering groups internal_fns fallback rpolicy entry = SOME unit ==>
   ^unique_nonassign_outputs unit
@@ -1091,7 +1154,7 @@ Proof
 QED
 
 Triviality output_state_run_deploy_lowering:
-  ^(inst [alpha |-> ``:unit``] preserves_outputs) {}
+  ^(inst [alpha |-> ``:unit``] preserves_ordinary_outputs) {}
     (compile_generate_deploy has_ctor (LENGTH bytecode) imm ctor_args data_size
       internal_fns ce stmts pay nr nk ut) /\
   run_deploy_lowering has_ctor rpolicy bytecode imm ctor_args data_size internal_fns
@@ -1839,7 +1902,8 @@ Proof
         vyperASTTheory.expr_case_def, vyperASTTheory.builtin_case_def,
         vyperASTTheory.expr_type_def, listTheory.list_case_def, LET_THM] >>
       rpt conj_tac >> body_outputs_tac (CONJUNCTS output_state_modular_names)) >>
-  ASM_SIMP_TAC bool_ss [compile_expr_body_builtin_dispatch] >>
+  qpat_assum `~names_builtin _ _` (fn th =>
+    PURE_REWRITE_TAC [MATCH_MP compile_expr_body_builtin_dispatch th]) >>
   first_assum MATCH_ACCEPT_TAC
 QED
 
@@ -2846,4 +2910,73 @@ Proof
   qpat_x_assum `set_constructor_package_target _ _ = _`
     (mp_tac o Q.AP_TERM `FST`) >>
   simp[] >> disch_then (SUBST1_TAC o SYM) >> simp[]
+QED
+
+Triviality protect_fixed_region_output:
+  ^ordinary_output_state_ok reserved st /\
+  compile_fixed_region_with_id sz st = ((aid,buf),next) ==>
+  ?v inst. buf.buf_operand = Var v /\
+    inst = mk_inst aid ASSIGN [Lit 0w] [v] /\
+    MEM inst (state_insts next) /\
+    ^(subst [``protected:string set`` |-> ``{v}:string set``] output_state_ok) reserved next
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
+  disch_then (CONJUNCTS_THEN2 ASSUME_TAC ASSUME_TAC) >>
+  mp_tac (BETA_RULE (Q.SPEC `st` (BETA_RULE (Q.INST [
+    `sz` |-> `sz`, `protected` |-> `{}:string set`] output_state_fixed_region)))) >>
+  impl_tac >- first_assum ACCEPT_TAC >>
+  PURE_ASM_REWRITE_TAC [SND] >>
+  disch_then (funpow 3 (CONJUNCTS_THEN2 ASSUME_TAC) (K ALL_TAC)) >>
+  qabbrev_tac `v = STRING #"%" (toString st.cs_next_var)` >>
+  qabbrev_tac `inst = mk_inst aid ASSIGN [Lit 0w] [v]` >>
+  `buf.buf_operand = Var v` by
+    (drule (SPEC_ALL compile_fixed_region_with_id_result) >> simp[Abbr `v`]) >>
+  `state_insts next = state_insts st ++ [inst]` by
+    (qpat_assum `compile_fixed_region_with_id _ _ = _` mp_tac >>
+     simp[NoAsms, compile_fixed_region_with_id_def, fresh_id_def, fresh_var_def, emit_def,
+       comp_bind_def, comp_ignore_bind_def, comp_return_def, Abbr `inst`, Abbr `v`] >>
+     strip_tac >> qpat_assum `_ = next` (SUBST1_TAC o SYM) >>
+     simp[state_insts_def, all_blocks_def, FLAT_APPEND, APPEND_ASSOC]) >>
+  qexistsl_tac [`v`, `inst`] >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  conj_tac >- simp[Abbr `inst`] >>
+  conj_tac >- simp[] >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  `v NOTIN reserved /\ (!i. MEM i (state_insts st) ==> ~MEM v i.inst_outputs)` by
+    (qunabbrev_tac `v` >>
+     match_mp_tac (BETA_RULE (Q.INST [`n` |-> `st.cs_next_var`,
+       `protected` |-> `{}:string set`] fresh_name_free)) >>
+     conj_tac >- first_assum ACCEPT_TAC >> simp[]) >>
+  PURE_ASM_REWRITE_TAC [IN_SING, MEM_APPEND, MEM] >>
+  `MEM v inst.inst_outputs` by simp[Abbr `inst`, mk_inst_def] >>
+  gen_tac >> disch_then SUBST1_TAC >> qexists_tac `inst` >> metis_tac[]
+QED
+
+Theorem lowering_fixed_region_stmts_output:
+  ^ordinary_output_state_ok {} st /\
+  compile_fixed_region_with_id sz st = ((aid,buf),entry) /\ ce.ce_alloca_locals /\
+  compile_stmts ce lc ty stmts entry = ((),last) ==>
+  ?v i. buf.buf_operand = Var v /\ MEM i (state_insts last) /\ MEM v i.inst_outputs /\
+        !j. MEM j (state_insts last) /\ MEM v j.inst_outputs ==> j = i
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
+  disch_then (funpow 3 (CONJUNCTS_THEN2 ASSUME_TAC) ASSUME_TAC) >>
+  mp_tac (BETA_RULE (Q.INST [`next` |-> `entry`, `reserved` |-> `{}:string set`]
+    protect_fixed_region_output)) >>
+  impl_tac >- (conj_tac >> first_assum ACCEPT_TAC) >>
+  disch_then (qx_choose_then `v` (qx_choose_then `fixed_inst`
+    (funpow 3 (CONJUNCTS_THEN2 ASSUME_TAC) ASSUME_TAC))) >>
+  mp_tac (BETA_RULE (Q.SPECL [`ce`, `lc`, `ty`, `stmts`, `{}:string set`]
+    (BETA_RULE (Q.INST [`protected` |-> `{v}:string set`]
+      (cj 2 (BETA_RULE output_state_statements)))))) >>
+  impl_tac >- first_assum ACCEPT_TAC >>
+  disch_then (qspec_then `entry` mp_tac) >>
+  impl_tac >- first_assum ACCEPT_TAC >>
+  PURE_ASM_REWRITE_TAC [SND] >>
+  disch_then (funpow 3 (CONJUNCTS_THEN2 (K ALL_TAC)) (qspec_then `v` mp_tac)) >>
+  simp[IN_SING] >>
+  disch_then (qx_choose_then `i` strip_assume_tac) >>
+  qexistsl_tac [`v`, `i`] >> simp[]
 QED
