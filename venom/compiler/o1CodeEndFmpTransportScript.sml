@@ -1,5 +1,6 @@
 Theory o1CodeEndFmpTransport
 Ancestors
+  o2UnitShapeProps[qualified,ignore_grammar]
   fmpCodeEndOriginProps[qualified,ignore_grammar]
   fmpStageBlockSimCode fmpStageKeptPointOrigin
   requestCutFmpOperand
@@ -576,25 +577,6 @@ Proof
   simp[TAKE_APPEND1, DROP_APPEND1, APPEND_ASSOC]
 QED
 
-Theorem fn_shape_ok_at_dalloca_label_free:
-  fn_shape_ok_at shape fn ==>
-  !i l. MEM i (fn_insts fn) /\ i.inst_opcode = DALLOCA ==>
-    ~MEM (Label l) i.inst_operands
-Proof
-  rpt strip_tac >>
-  `inst_shape_ok_at shape i` by
-    (Cases_on `shape` >> fs[fn_shape_ok_at_def, fn_shape_ok_def, EVERY_MEM]) >>
-  `inst_shape_ok_at ShapeO2 i` by
-    (Cases_on `shape` >> metis_tac[inst_shape_ok_at_o2_from_o1]) >>
-  qpat_x_assum `inst_shape_ok_at ShapeO2 i` mp_tac >>
-  simp[inst_shape_ok_at_def, is_read0_opcode_def] >>
-  simp[Once o2_label_positions_ok_def] >>
-  simp[Once label_positions_ok_def] >>
-  rpt (CASE_TAC >> gvs[]) >>
-  simp[EXISTS_MEM, combinTheory.o_DEF] >>
-  qexists_tac `Label l` >> simp[stackPlanTypesTheory.is_label_operand_def]
-QED
-
 (* No inserted ADD seeds a code-end variable. A restore reads a DALLOCA
    output, which cannot have a code-end definition in the source SSA. *)
 Theorem fmp_code_end_var_backward:
@@ -729,7 +711,7 @@ Proof
   `(fn_is_context_entry ctx0 f ==> entry_fn_no_params f) /\
    wf_function f /\ fn_inst_ids_distinct g` by fs[o1_fn_shape_def, wf_function_def] >>
   `fn_shape_ok_at ShapeO1 f` by fs[o1_fn_shape_def] >>
-  drule fn_shape_ok_at_dalloca_label_free >> strip_tac >>
+  drule o2UnitShapePropsTheory.fn_shape_ok_at_dalloca_label_free >> strip_tac >>
   mp_tac (Q.INST [`f` |-> `f`, `g` |-> `g`, `ctx` |-> `ctx0`,
     `infos` |-> `infos0`, `runner` |-> `runner0`] fmp_lowered_protected_lifetime) >>
   simp[] >>
@@ -757,7 +739,7 @@ Proof
           drule_all fmp_stage_frame_facts >> strip_tac >>
           drule_all fmp_stage_actual_witness >> strip_tac >>
           `fn_shape_ok_at ShapeO1 fn` by fs[o1_fn_shape_def] >>
-          drule fn_shape_ok_at_dalloca_label_free >> strip_tac >>
+          drule o2UnitShapePropsTheory.fn_shape_ok_at_dalloca_label_free >> strip_tac >>
           `code_end_var fn x` by
             (drule fmp_code_end_var_backward >>
              disch_then (qspecl_then [`infos0`, `ctx0`, `runner0`, `fn`] mp_tac) >> simp[]) >>

@@ -5,6 +5,7 @@ Ancestors
   gasFocusFmpCutFieldMemory[qualified,ignore_grammar] contextActiveInstProps
   gasFocusLowerDloadControlEntryExact[qualified,ignore_grammar]
   o1CodeEndFmpTransport[qualified,ignore_grammar]
+  o2UnitShapeProps[qualified,ignore_grammar]
   o1CodeEndSimplifyCfgTransport[qualified,ignore_grammar]
   o1CodeEndSsaTransport[qualified,ignore_grammar]
   o1CodeEndSueTransport[qualified,ignore_grammar]
@@ -541,7 +542,7 @@ Proof
         (simp[o2UnitShapeDefsTheory.fn_shape_ok_at_o1] >>
          `MEM fn C3.ctx_functions` by metis_tac[lookup_function_MEM] >>
          fs[o1_ctx_shape_def, EVERY_MEM, o1_fn_shape_def]) >>
-      drule o1CodeEndFmpTransportTheory.fn_shape_ok_at_dalloca_label_free >> strip_tac >>
+      drule o2UnitShapePropsTheory.fn_shape_ok_at_dalloca_label_free >> strip_tac >>
       `code_end_var fn x` by
         (drule o1CodeEndFmpTransportTheory.fmp_code_end_var_backward >> metis_tac[]) >>
       `IS_SOME (lookup_var x s)` by fs[] >>
@@ -2705,7 +2706,7 @@ Proof
   `fn_shape_ok_at ShapeO1 src` by
     fs[o2UnitShapeDefsTheory.fn_shape_ok_at_o1, o1_ctx_shape_def,
        EVERY_MEM, o1_fn_shape_def] >>
-  drule o1CodeEndFmpTransportTheory.fn_shape_ok_at_dalloca_label_free >> strip_tac >>
+  drule o2UnitShapePropsTheory.fn_shape_ok_at_dalloca_label_free >> strip_tac >>
   irule focus_c4_lowered_lifetime >> conj_tac
   >- (fs[o1_ctx_shape_def, EVERY_MEM, o1_fn_shape_def, wf_function_def] >> metis_tac[]) >>
   qexistsl [`observed.cu_context`, `src`, `infos`, `runner`] >>
