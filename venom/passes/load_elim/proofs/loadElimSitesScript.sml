@@ -5,8 +5,7 @@ Ancestors
   venomExecSemantics venomInst venomState venomWf finite_map words arithmetic
   dftGasFromListTraceDefs list
   concretizePtrBPOrigins concretizeMemLocDefs basePtrConvergence
-  pointerConfinedDefs lowerDloadPtrClosure dfgCorrectnessProof
-  venomFnInstsProofs mmDfgProofs pred_set
+  pointerConfinedDefs lowerDloadPtrClosure pred_set
 
 Definition le_site_at_def:
   le_site_at dfg (vs : list_visit list) k aid =
@@ -103,44 +102,52 @@ Proof
   Cases_on `bp_one_pass fn cfg.cfg_dfs_pre r` >> simp[bp_iterate_fuel_def]
 QED
 
-Triviality le_dyn_alloc_roots_subset:
-  wf_function fn /\
+Theorem le_ptr_closure:
+  ssa_form fn /\ FINITE R /\
   (!inst out rest.
      MEM inst (fn_insts fn) /\
-     (inst.inst_opcode = DALLOCA \/ inst.inst_opcode = BUMP) /\
+     (inst.inst_opcode = ALLOCA \/ inst.inst_opcode = DALLOCA \/
+      inst.inst_opcode = BUMP) /\
      inst.inst_outputs = out::rest ==> out IN R) /\
-  allocation_is_dynamic (dfg_build_function fn) (Allocation aid) ==>
-  ptr_bp_alloc_roots fn aid SUBSET R
-Proof
-  simp[SUBSET_DEF, ptr_bp_alloc_roots_def] >> rpt strip_tac >>
-  `?i. dfg_get_inst_by_id (dfg_build_function fn) inst.inst_id = SOME i` by
-    metis_tac[dfg_build_function_ids_complete] >>
-  drule dfg_build_function_ids_sound >> strip_tac >>
-  `i = inst` by metis_tac[fn_insts_id_unique, wf_function_def, function_ids_key] >>
-  `inst.inst_opcode = DALLOCA \/ inst.inst_opcode = BUMP` by
-    gvs[allocation_is_dynamic_def] >>
-  rename1 `bp_inst_output inst = SOME out` >>
-  `?rest. inst.inst_outputs = out::rest` by
-    (Cases_on `inst.inst_outputs` >>
-     gvs[bp_inst_output_def, inst_output_def, oHD_def] >>
-     Cases_on `t` >> gvs[]) >>
-  metis_tac[]
-QED
-
-Theorem le_dyn_ptr_closure:
-  ssa_form fn /\ wf_function fn /\ FINITE R /\
-  (!inst out rest.
-     MEM inst (fn_insts fn) /\
-     (inst.inst_opcode = DALLOCA \/ inst.inst_opcode = BUMP) /\
-     inst.inst_outputs = out::rest ==> out IN R) /\
-  allocation_is_dynamic (dfg_build_function fn) (Allocation aid) /\
   MEM (Ptr (Allocation aid) off) (bp_get_ptrs (bp_analyze cfg fn) v) ==>
   v IN pointer_derived_vars fn R
 Proof
   strip_tac >> drule le_unbounded_bp_origins >>
   simp[ptr_bp_origins_def] >> strip_tac >>
   `v IN pointer_derived_vars fn (ptr_bp_alloc_roots fn aid)` by metis_tac[] >>
-  `ptr_bp_alloc_roots fn aid SUBSET R` by metis_tac[le_dyn_alloc_roots_subset] >>
+  `ptr_bp_alloc_roots fn aid SUBSET R` by
+    (simp[SUBSET_DEF, ptr_bp_alloc_roots_def] >> rpt strip_tac >>
+     rename1 `bp_inst_output inst = SOME out` >>
+     `?rest. inst.inst_outputs = out::rest` by
+       (Cases_on `inst.inst_outputs` >>
+        gvs[bp_inst_output_def, inst_output_def, oHD_def] >>
+        Cases_on `t` >> gvs[]) >>
+     metis_tac[]) >>
   mp_tac (Q.SPECL [`ptr_bp_alloc_roots fn aid`, `R`] pointer_derived_vars_mono) >>
   simp[ptr_bp_alloc_roots_finite, SUBSET_DEF] >> metis_tac[]
+QED
+
+Theorem le_nonmemory_address_untracked:
+  ssa_form fn /\ FINITE R /\
+  (!inst out rest.
+     MEM inst (fn_insts fn) /\
+     (inst.inst_opcode = ALLOCA \/ inst.inst_opcode = DALLOCA \/
+      inst.inst_opcode = BUMP) /\
+     inst.inst_outputs = out::rest ==> out IN R) /\
+  (* no tracked memory pointer is the address operand of a storage, transient or
+     calldata load or store *)
+  (!inst v rest.
+     MEM inst (fn_insts fn) /\
+     MEM inst.inst_opcode [SLOAD; SSTORE; TLOAD; TSTORE; CALLDATALOAD] /\
+     inst.inst_operands = Var v :: rest ==>
+     v NOTIN pointer_derived_vars fn R) /\
+  MEM inst (fn_insts fn) /\
+  MEM inst.inst_opcode [SLOAD; SSTORE; TLOAD; TSTORE; CALLDATALOAD] /\
+  inst.inst_operands = Var v :: rest ==>
+  bp_get_ptrs (bp_analyze cfg fn) v = []
+Proof
+  strip_tac >> Cases_on `bp_get_ptrs (bp_analyze cfg fn) v` >> simp[] >>
+  `MEM h (bp_get_ptrs (bp_analyze cfg fn) v)` by simp[] >>
+  Cases_on `h` >> rename1 `Ptr alloc off` >> Cases_on `alloc` >>
+  drule_all le_ptr_closure >> metis_tac[]
 QED

@@ -1,6 +1,6 @@
 Theory loadElimKeyReadOperational
 Ancestors
-  loadElimKeyRead memAliasProps mem2varBlockSimHelpers deadStoreElimProofs
+  loadElimKeyRead memAliasProps memAliasProofs mem2varBlockSimHelpers deadStoreElimProofs
   venomMemDefs venomEffects words venomInstProps
   basePtrDefs memLocDefs venomState memoryCopyElisionSound loadElimDefs venomInst
   venomExecSemantics venomExecProofs loadElimBPWriteHistory cfgDefs venomWf arithmetic
@@ -317,4 +317,96 @@ Proof
     iao_size := SOME (Lit (n2w (addr_space_word_scale space)));
     iao_max_size := SOME (Lit (n2w (addr_space_word_scale space)))|>` >>
   gvs[]
+QED
+
+Definition le_location_range_def:
+  le_location_range sites ml a n <=>
+    (ml.ml_size = NONE \/ ml.ml_size = SOME n) /\
+    case ml.ml_alloca of
+      NONE => (!off. ml.ml_offset = SOME off ==> a = off)
+    | SOME (Allocation aid) =>
+        ?b z. sites aid = SOME (b,z) /\
+              (!off. ml.ml_offset = SOME off ==> a = b + off) /\
+              b <= a /\ a + n <= b + z
+End
+
+Theorem le_site_nonalias_ranges:
+  wf_alias_sets aliases /\ ~ma_may_alias aliases rd wr /\
+  le_location_range sites rd a n /\ le_location_range sites wr b m /\
+  0 < n /\ 0 < m /\
+  (!aid bid x z y w.
+     rd.ml_alloca = SOME (Allocation aid) /\ wr.ml_alloca = SOME (Allocation bid) /\
+     aid <> bid /\ sites aid = SOME (x,z) /\ sites bid = SOME (y,w) ==>
+     regions_disjoint (x,z) (y,w)) ==>
+  regions_disjoint (a,n) (b,m)
+Proof
+  strip_tac >>
+  `~may_overlap rd wr` by metis_tac[ma_may_alias_iff] >>
+  `rd.ml_size <> SOME 0 /\ wr.ml_size <> SOME 0` by
+    fs[le_location_range_def] >>
+  Cases_on `rd.ml_alloca` >-
+    (Cases_on `wr.ml_alloca` >-
+       (Cases_on `rd.ml_offset` >> Cases_on `wr.ml_offset` >>
+        gvs[may_overlap_def, le_location_range_def, LET_THM, regions_disjoint_def] >>
+        res_tac >> decide_tac) >>
+     fs[may_overlap_def]) >>
+  Cases_on `wr.ml_alloca` >- fs[may_overlap_def] >>
+  rename1 `rd.ml_alloca = SOME ralloc` >>
+  rename1 `wr.ml_alloca = SOME walloc` >>
+  Cases_on `ralloc` >> Cases_on `walloc` >>
+  rename1 `rd.ml_alloca = SOME (Allocation rid)` >>
+  rename1 `wr.ml_alloca = SOME (Allocation wid)` >>
+  Cases_on `rid = wid` >-
+    (Cases_on `rd.ml_offset` >> Cases_on `wr.ml_offset` >>
+     gvs[may_overlap_def, le_location_range_def, LET_THM, regions_disjoint_def] >>
+     res_tac >> decide_tac) >>
+  gvs[le_location_range_def, regions_disjoint_def] >> res_tac >> gvs[] >> decide_tac
+QED
+
+Triviality le_fixed_range_key_address:
+  le_location_range sites ml (w2n (w:256 word)) (addr_space_word_scale space) /\
+  ml_is_fixed ml ==>
+  le_key_address_at sites space (LK_Loc ml) s = SOME (w2n w)
+Proof
+  strip_tac >>
+  Cases_on `ml.ml_offset` >> Cases_on `ml.ml_size` >> fs[ml_is_fixed_def] >>
+  Cases_on `ml.ml_alloca`
+  >- gvs[le_location_range_def, le_key_address_at_def, w2n_lt] >>
+  rename1 `ml.ml_alloca = SOME alloc` >> Cases_on `alloc` >>
+  gvs[le_location_range_def] >> metis_tac[le_key_address_at_bound_location]
+QED
+
+Theorem le_configured_read_key_address_at:
+  MEM (inst.inst_opcode,space)
+    [(MLOAD,AddrSp_Memory); (SLOAD,AddrSp_Storage);
+     (TLOAD,AddrSp_Transient); (CALLDATALOAD,AddrSp_Calldata)] /\
+  inst.inst_operands = [addr] /\ eval_operand (norm addr) s = SOME w /\
+  (ml_is_fixed (bp_get_read_location dfg bp inst space) ==>
+   le_location_range sites (bp_get_read_location dfg bp inst space)
+     (w2n w) (addr_space_word_scale space)) ==>
+  le_key_address_at sites space (load_get_read_key dfg bp space norm inst) s =
+  SOME (w2n w)
+Proof
+  strip_tac >> simp[load_get_read_key_def] >>
+  Cases_on `use_memloc_for_read space` >>
+  Cases_on `ml_is_fixed (bp_get_read_location dfg bp inst space)` >>
+  simp[CONJUNCT1 le_key_address_at_def] >>
+  metis_tac[le_fixed_range_key_address]
+QED
+
+Theorem le_configured_write_key_address_at:
+  MEM (inst.inst_opcode,space)
+    [(MSTORE,AddrSp_Memory); (SSTORE,AddrSp_Storage); (TSTORE,AddrSp_Transient)] /\
+  inst.inst_operands = [addr;value] /\ eval_operand (norm addr) s = SOME w /\
+  (ml_is_fixed (bp_get_write_location dfg bp inst space) ==>
+   le_location_range sites (bp_get_write_location dfg bp inst space)
+     (w2n w) (addr_space_word_scale space)) ==>
+  le_key_address_at sites space (load_get_write_key dfg bp space norm inst) s =
+  SOME (w2n w)
+Proof
+  strip_tac >> simp[load_get_write_key_def] >>
+  Cases_on `use_memloc_for_write space` >>
+  Cases_on `ml_is_fixed (bp_get_write_location dfg bp inst space)` >>
+  simp[CONJUNCT1 le_key_address_at_def] >>
+  metis_tac[le_fixed_range_key_address]
 QED

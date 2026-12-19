@@ -4,6 +4,12 @@ Ancestors
   simplifyCfgSimTools o1PassLift contextCodegenRel venomExecProps venomInstProps venomExecProofs
   venomExecSemantics venomInst venomWf list
 
+Definition le_occ_nonexempt_def:
+  (le_occ_nonexempt fn (StepOcc bb n k s t) <=>
+    ~mem_check_exempt fn (EL n bb.bb_instructions) s) /\
+  (le_occ_nonexempt fn (PhiOcc bb s t) <=> T)
+End
+
 Definition le_occ_route_def:
   le_occ_route [] = [] /\
   le_occ_route (StepOcc bb n k s t :: es) = le_occ_route es /\
