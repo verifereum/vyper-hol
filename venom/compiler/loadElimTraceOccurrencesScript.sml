@@ -1,7 +1,7 @@
 Theory loadElimTraceOccurrences
 Ancestors
   loadElimFrameVisits loadElimOccurrence o2DynRootsDefs contextCodegenRel
-  venomExecProofs venomInst venomState list rich_list
+  o2HistoryTraceBridge venomExecProofs venomInst venomState list rich_list arithmetic
 
 Definition le_occ_root_step_def:
   le_occ_root_step fn R (StepOcc bb n fuel s t) =
@@ -27,6 +27,87 @@ Proof
   Induct >> simp[le_occ_roots_ok_def] >> metis_tac[]
 QED
 
+Overload aligned_visits[local] =
+  “\fn vs history. !k. k < LENGTH history ==>
+     k < LENGTH vs /\ ?e. EL k vs =
+       (e,fn,FST (EL k history),SND (EL k history))”
+
+Triviality aligned_visits_snoc:
+  aligned_visits fn vs (history ++ [(i,s)]) <=>
+  aligned_visits fn vs history /\
+  LENGTH history < LENGTH vs /\
+  ?e. EL (LENGTH history) vs = (e,fn,i,s)
+Proof
+  simp[EL_APPEND_EQN,
+       DECIDE “!k n:num. k < n + 1 <=> k < n \/ k = n”] >>
+  eq_tac >> rpt strip_tac >> res_tac >> simp[] >>
+  first_x_assum (qspec_then `LENGTH history` mp_tac) >> simp[]
+QED
+
+Triviality le_trace_roots_next:
+  k < LENGTH vs /\ EL k vs = (e,fn,i,s) /\
+  EL (SUC k) vs = (e',fn,j,t) ==>
+  roots_at vs (SUC k) =
+    visit_roots (gen_step i s (roots_at vs k)) (e',fn,j,t)
+Proof
+  strip_tac >> simp[roots_at_def, TAKE_SUC, FOLDL_APPEND, visit_step_def]
+QED
+
+Triviality le_trace_entry_roots:
+  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+  eval_phis s bb.bb_instructions = OK p ==>
+  visit_roots R (e,fn,i,p with vs_inst_idx := phi_prefix_length bb.bb_instructions) =
+    entry_roots fn p R
+Proof
+  strip_tac >>
+  `p.vs_current_bb = s.vs_current_bb` by metis_tac[eval_phis_preserves_current_bb] >>
+  simp[visit_roots_def, block_entry_visit_def, entry_roots_def]
+QED
+
+Theorem le_occ_prefix_root_indices[local]:
+  !C fn s0 es i s. le_occ_prefix C fn s0 es i s ==>
+  !fuel vs.
+    wf_function fn /\ fn_entry_state fn s0 /\
+    vs = frame_visits [] (trace_function fuel C fn s0) /\
+    aligned_visits fn vs (le_occ_visits es ++ [(i,s)]) ==>
+    roots_at vs (LENGTH (le_occ_visits es)) =
+      FOLDL (le_occ_root_step fn) empty_roots es
+Proof
+  ho_match_mp_tac le_occ_prefix_strongind >> rpt conj_tac >>
+  rpt gen_tac >> strip_tac >> rpt gen_tac >>
+  PURE_REWRITE_TAC[le_occ_visits_append, le_occ_visits_def, APPEND] >>
+  REWRITE_TAC[aligned_visits_snoc] >>
+  simp[GSYM ADD1] >>
+  strip_tac
+  >- (gvs[roots_at_def, le_occ_root_step_def] >>
+      irule le_trace_entry_roots >> metis_tac[])
+  >> `roots_at vs (LENGTH (le_occ_visits es)) =
+        FOLDL (le_occ_root_step fn) empty_roots es` by
+       (qpat_x_assum `!fuel vs. _ ==> _` (qspecl_then [`fuel`,`vs`] mp_tac) >>
+        simp[aligned_visits_snoc] >> metis_tac[])
+  >> drule_all le_trace_roots_next
+  >> simp[FOLDL_APPEND, le_occ_root_step_def, GSYM ADD1]
+  >- (drule_all le_frame_visits_execution >> strip_tac >>
+      qpat_x_assum `!j. _ < LENGTH vs ==> _`
+        (qspec_then `LENGTH (le_occ_visits es)` mp_tac) >>
+      impl_tac >- first_assum ACCEPT_TAC >>
+      strip_tac >> gvs[visit_roots_def])
+  >> strip_tac >>
+  irule le_trace_entry_roots >> metis_tac[]
+QED
+
+Theorem le_occ_prefix_roots_at:
+  le_occ_prefix C fn s0 es i s /\ wf_function fn /\ fn_entry_state fn s0 /\
+  vs = frame_visits [] (trace_function fuel C fn s0) /\ vs = prefix ++ suffix /\
+  LIST_REL (\(i,u) (e,g,j,t). g = fn /\ i = j /\ u = t)
+    (le_occ_visits es ++ [(i,s)]) prefix ==>
+  roots_at vs (LENGTH (le_occ_visits es)) =
+    FOLDL (le_occ_root_step fn) empty_roots es
+Proof
+  strip_tac >> irule le_occ_prefix_root_indices >>
+  metis_tac[frame_history_trace_prefix_index]
+QED
+
 Theorem le_frame_visits_active[local]:
   wf_function fn /\ fn_entry_state fn s0 /\
   vs = frame_visits [] (trace_function fuel C fn s0) /\
@@ -45,9 +126,7 @@ Theorem le_visit_root_entry[local]:
          u = (t with vs_inst_idx := phi_prefix_length bb.bb_instructions) /\
          !R e i. visit_roots R (e,fn,i,u) = entry_roots fn t R
 Proof
-  rw[enters_block_def] >>
-  `s_phi.vs_current_bb = s.vs_current_bb` by metis_tac[eval_phis_preserves_current_bb] >>
-  simp[visit_roots_def, block_entry_visit_def, entry_roots_def] >> metis_tac[]
+  rw[enters_block_def] >> metis_tac[le_trace_entry_roots]
 QED
 
 Theorem le_frame_visits_occurrence:
