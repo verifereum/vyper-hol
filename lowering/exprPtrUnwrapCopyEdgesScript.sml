@@ -80,7 +80,8 @@ Proof
   strip_tac >>
   `ptr_inst_ok D lo 0 ctx fn G tn (mk_inst id load [a] [out]) s` by
     (irule ptr_inst_ok_slot_load >> simp[]) >>
-  drule_at (Pat `ptr_inst_ok _ _ _ _ _ _ _ _ _`) straight_line_ptr_edge >>
+  drule_at (Pat `ptr_inst_ok _ _ _ _ _ _ _ _ _`)
+    (Q.INST [`retaint` |-> `F`] straight_line_ptr_edge) >>
   gvs[mk_inst_def, is_terminator_def, step_inst_base_opcode_eqs,
       exec_read1_def, slot_copy_word_def]
 QED
@@ -180,6 +181,7 @@ Proof
         Cases_on `op` >> gvs[]) >>
      simp[GSYM mk_inst_def, step_inst_non_invoke] >>
      asm_rewrite_tac[update_var_def]) >>
-  drule_at (Pat `ptr_inst_ok _ _ _ _ _ _ _ _ _`) straight_line_ptr_edge >>
+  drule_at (Pat `ptr_inst_ok _ _ _ _ _ _ _ _ _`)
+    (Q.INST [`retaint` |-> `F`] straight_line_ptr_edge) >>
   simp[mk_inst_def, is_terminator_def]
 QED
