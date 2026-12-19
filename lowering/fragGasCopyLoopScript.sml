@@ -47,7 +47,7 @@ Theorem run_inst_seq_abort_origin_ptr_uniform:
         (Abort a (t with vs_inst_idx := j),HG,th)
 Proof
   rpt gen_tac >> strip_tac >>
-  drule_all run_inst_seq_abort_origin_ptr_cursor >> strip_tac >>
+  drule_all (Q.INST [`retaint` |-> `F`] run_inst_seq_abort_origin_ptr_cursor) >> strip_tac >>
   qexists_tac `j` >> simp[]
 QED
 

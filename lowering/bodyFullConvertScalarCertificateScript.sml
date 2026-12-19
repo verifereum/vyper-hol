@@ -231,7 +231,7 @@ Proof
     (gen_tac >> irule bodyFullAllocGenericTheory.inst_seq_ptr_lower_bound_from_alloca_next >> simp[] >> qexists `0` >> simp[]) >>
   `lookup_block s.vs_current_bb fn.fn_blocks = SOME bb` by simp[] >>
   `isPREFIX (emitted_insts sa sb) (DROP s.vs_inst_idx bb.bb_instructions)` by simp[] >>
-  drule_all run_inst_seq_abort_origin_ptr_cursor >> strip_tac >>
+  drule_all (Q.INST [`retaint` |-> `F`] run_inst_seq_abort_origin_ptr_cursor) >> strip_tac >>
   `writes_fresh sa (emitted_insts sa sb)` by metis_tac[straight_fresh_def] >>
   qexistsl [`H`,`th`,`j`] >> simp[exec_result_map_def] >>
   rpt strip_tac >> drule_all fetched_fresh_write_abort_not_oversized >> simp[]
