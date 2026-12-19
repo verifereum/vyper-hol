@@ -2490,7 +2490,7 @@ Proof
   rpt (pairarg_tac >> simp[])
 QED
 
-Triviality register_args_keep_alloca_locals:
+Theorem register_args_keep_alloca_locals:
   (!args ce off st.
     (FST (compile_register_positional_args ce args off st)).ce_alloca_locals = ce.ce_alloca_locals) /\
   (!args ce off sz st.
