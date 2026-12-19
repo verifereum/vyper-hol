@@ -418,6 +418,15 @@ Proof
   simp[callee_entry_taint_def]
 QED
 
+Definition alloca_retaint_def:
+  alloca_retaint retaint inst s' tn =
+    if retaint /\ inst.inst_opcode = ALLOCA then
+      case FLOOKUP s'.vs_allocas inst.inst_id of
+        SOME site => tn with t_mem := tn.t_mem UNION range_bytes [site]
+      | NONE => tn
+    else tn
+End
+
 Definition taint_le_def:
   taint_le mem_le small large <=>
     mem_le small.t_mem large.t_mem /\
@@ -597,6 +606,24 @@ Definition step_taint_def:
        t_imm := imm_taint tn inst s |>
 End
 
+Definition mode_step_taint_def:
+  mode_step_taint retaint inst s s' tn =
+    alloca_retaint retaint inst s' (step_taint inst s s' tn)
+End
+
+Theorem mode_step_taint_false[simp]:
+  mode_step_taint F inst s s' tn = step_taint inst s s' tn
+Proof
+  simp[mode_step_taint_def, alloca_retaint_def]
+QED
+
+Theorem mode_step_taint_non_alloca:
+  inst.inst_opcode <> ALLOCA ==>
+  mode_step_taint retaint inst s s' tn = step_taint inst s s' tn
+Proof
+  simp[mode_step_taint_def, alloca_retaint_def]
+QED
+
 (* PHIs read the taint before the block, in parallel. *)
 Definition phi_taint_def:
   phi_taint prev T0 inst =
@@ -648,7 +675,7 @@ Inductive frame_reachable:
      step_inst fuel ctx inst s = OK s' /\
      active_inst fn inst' (s' with vs_inst_idx := SUC s.vs_inst_idx) ==>
      frame_reachable retaint vs0 ctx stk PG (step_prov PG G inst s')
-       (step_taint inst s s' tn) fn inst'
+       (mode_step_taint retaint inst s s' tn) fn inst'
        (s' with vs_inst_idx := SUC s.vs_inst_idx))
 [~block:]
   (!vs0 ctx stk PG G tn fn inst inst' s s' s1 fuel.
@@ -706,7 +733,7 @@ Inductive frame_reachable_while:
      step_inst fuel ctx inst s = OK s' /\
      active_inst fn inst' (s' with vs_inst_idx := SUC s.vs_inst_idx) ==>
      frame_reachable_while retaint Q vs0 ctx stk PG (step_prov PG G inst s')
-       (step_taint inst s s' tn) fn inst'
+       (mode_step_taint retaint inst s s' tn) fn inst'
        (s' with vs_inst_idx := SUC s.vs_inst_idx))
 [~block:]
   (!Q vs0 ctx stk PG G tn fn inst inst' s s' s1 fuel.

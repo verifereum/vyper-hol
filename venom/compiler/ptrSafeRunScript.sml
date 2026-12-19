@@ -119,7 +119,7 @@ Definition ghost_defs:
                            DRESTRICT tn.t_var (COMPL (set inst.inst_outputs)))
     else
       case step_inst fuel ctx inst s of
-        OK s' => (step_prov PG G inst s', step_taint inst s s' tn)
+        OK s' => (step_prov PG G inst s', mode_step_taint retaint inst s s' tn)
       | _ => (G, tn))
   /\
   (ghost_block retaint fuel ctx fn PG G tn bb s =
