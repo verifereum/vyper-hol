@@ -11649,3 +11649,78 @@ Proof
         rpt conj_tac >> first_assum ACCEPT_TAC)) >>
   DISCH_THEN ACCEPT_TAC
 QED
+
+val issued_return_pointer = ``\P func issued opnd.
+  ?v. opnd = Var v /\ v IN issued /\ v IN fn_pv P func /\ ^one_origin P func v``;
+
+val internal_return_environment = ``\env (rb:operand option) pc.
+  env with
+    <| ce_return_buf :=
+         (case (rb,env.ce_return_buf) of (SOME opnd,SOME (MemLoc _ rb_size)) =>
+            SOME (PtrVar opnd rb_size)
+          | _ => env.ce_return_buf);
+       ce_return_pc := SOME (PtrVar pc 0) |>``;
+
+Triviality write_root_invariant_install_return_env:
+  ^write_base_invariant P first last func ce reserved issued st /\
+  (!name opnd sz. FLOOKUP env.ce_vars name <> SOME (PtrVar opnd sz)) /\
+  env.ce_imm_alloca = NONE /\
+  ((rb = NONE /\ env.ce_return_buf = NONE) \/
+   ?opnd offset rb_size. rb = SOME opnd /\ env.ce_return_buf = SOME (MemLoc offset rb_size) /\
+      ^issued_return_pointer P func issued opnd) ==>
+  ^write_base_invariant P first last func (^internal_return_environment env rb pc) reserved issued st
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
+  disch_then (CONJUNCTS_THEN2 STRIP_ASSUME_TAC
+    (CONJUNCTS_THEN2 ASSUME_TAC (CONJUNCTS_THEN2 ASSUME_TAC ASSUME_TAC))) >>
+  ntac 3 (conj_tac >- first_assum ACCEPT_TAC) >>
+  qexists_tac `fixed` >>
+  ntac 5 (conj_tac >- first_assum ACCEPT_TAC) >>
+  conj_tac >- simp[] >> conj_tac
+  >- (pop_assum (DISJ_CASES_THEN2 STRIP_ASSUME_TAC STRIP_ASSUME_TAC)
+      >- simp[] >>
+      fs[] >> rpt strip_tac >> gvs[] >>
+      qpat_assum `!x. x IN issued ==> _` (qspec_then `v` mp_tac) >>
+      simp[] >> metis_tac[]) >>
+  conj_tac >- simp[] >>
+  first_assum ACCEPT_TAC
+QED
+
+Triviality optional_return_pointer_mono:
+  issued SUBSET seen /\ OPTION_ALL (^issued_return_pointer P func issued) rb ==>
+  OPTION_ALL (^issued_return_pointer P func seen) rb
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
+  Cases_on `rb` >> simp[SUBSET_DEF] >> metis_tac[]
+QED
+
+Triviality write_step_emit_internal_return_param:
+  ALL_DISTINCT (state_insts last) /\ ^unique_nonassign_definitions func /\
+  (has_ret_buf ==> 0 IN P func.fn_name) ==>
+  ^(inst [alpha |-> ``:operand option``] write_step) last
+    (^write_base_invariant P first last func ce reserved)
+    (if has_ret_buf then
+       do opnd <- emit_op PARAM [Lit 0w]; return (SOME opnd) od
+     else return NONE)
+    (\rb issued st. ^write_base_invariant P first last func ce reserved issued st /\
+                    OPTION_ALL (^issued_return_pointer P func issued) rb)
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
+  disch_then (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC) >>
+  IF_CASES_TAC
+  >- (`0 IN P func.fn_name` by metis_tac[] >>
+      write_bind_tac ``:operand``
+        `\opnd issued st. ^write_base_invariant P first last func ce reserved issued st /\
+          ^issued_return_pointer P func issued opnd` >>
+      conj_tac
+      >- (mp_tac (full_beta (Q.INST [`idx` |-> `0w`] write_step_param)) >>
+          impl_tac >- (conj_tac >> first_assum ACCEPT_TAC) >>
+          `w2n (0w:bytes32) = 0` by simp[] >>
+          PURE_ASM_REWRITE_TAC [COND_CLAUSES, IMP_CLAUSES]) >>
+      gen_tac >> BETA_TAC >>
+      ho_match_mp_tac (full_beta write_step_return_with_post) >>
+      PURE_REWRITE_TAC [optionTheory.OPTION_ALL_def] >> BETA_TAC >>
+      SIMP_TAC bool_ss []) >>
+  ho_match_mp_tac (full_beta write_step_return_with_post) >>
+  SIMP_TAC bool_ss [optionTheory.OPTION_ALL_def]
+QED
