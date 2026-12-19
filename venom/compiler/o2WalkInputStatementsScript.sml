@@ -11,6 +11,8 @@ Ancestors
   o1ContractSimplifyCfgSrcStatic simplifyCfgInvariant simplifyCfgPhiProps
   simplifyCfgShape simplifyCfgStruct simplifyCfgDefs simplifyCfgPhiRepair
   simplifyCfgCorrectness fmpRestoreCheck fmpRestoreEraseProps venomExecProofs
+  unitShapeDefs stackPlanTypes runtimeSymSrcData deploySymSrcData
+  linkedRuntimeLabelReadiness runtimeLabelInvariant
 
 (* Statement review. The invariant is the only HOL definition here. *)
 val lowering_succeeds = ``\deploy mods exps rp runtime_bc unit.
@@ -691,4 +693,79 @@ Theorem dret_desugar_mapped_identity:
 Proof
   simp[run_pipeline_stage_def, run_mapped_functions_def] >>
   metis_tac[dret_desugar_named_noop]
+QED
+
+Theorem o1_value_label_sites[local]:
+  label_positions_ok inst /\ inst.inst_opcode <> PHI /\
+  MEM (Label l) (inst_value_operands inst) ==>
+  MEM (Label l) inst.inst_operands /\ (l = "code_end" \/ l = "runtime_begin")
+Proof
+  Cases_on `inst.inst_opcode` >>
+  simp[label_positions_ok_def, inst_value_operands_def] >> strip_tac >>
+  gvs[CasePreds ["list", "operand"], EVERY_MEM, is_label_operand_def] >>
+  res_tac >> gvs[is_label_operand_def] >>
+  Cases_on `inst.inst_operands` >>
+  gvs[DISJ_IMP_THM, FORALL_AND_THM, is_label_operand_def]
+QED
+
+Theorem o1_source_label_space[local]:
+  o1_source_unit_ok unit ==>
+  (!l. reserved_label l ==> ~MEM l (unit_label_namespace unit)) /\
+  (!fn inst. MEM fn unit.cu_context.ctx_functions /\ MEM inst (fn_insts fn) ==>
+     inst.inst_opcode <> DJMP /\ inst.inst_opcode <> PHI /\ label_positions_ok inst)
+Proof
+  strip_tac >>
+  `!fn. MEM fn unit.cu_context.ctx_functions ==> fn_shape_ok fn` by
+    fs[o1_source_unit_ok_def, unit_shape_ok_def, EVERY_MEM] >>
+  conj_tac
+  >- (simp[fn_labels_def, MEM_MAP, PULL_EXISTS] >>
+      fs[fn_shape_ok_def, EVERY_MEM] >> metis_tac[]) >>
+  rpt gen_tac >> strip_tac >>
+  `inst_shape_ok inst` by
+    (res_tac >> fs[fn_shape_ok_def, EVERY_MEM] >> metis_tac[]) >>
+  `raw_opcode_ok inst.inst_opcode \/ inst.inst_opcode = SETFMP` by
+    (fs[o1_source_unit_ok_def, EVERY_MEM] >> metis_tac[]) >>
+  fs[inst_shape_ok_def, raw_opcode_ok_def] >> gvs[]
+QED
+
+Theorem lowered_linear_data_facts:
+  ^lowering_succeeds deploy mods exps rp runtime_bc unit /\ o1_source_unit_ok unit ==>
+  unit_data_refs_ok unit /\ unit_data_label_refs unit = [] /\
+  EVERY (\ds. ~isPREFIX "inl" ds.ds_label) unit.cu_data_segment
+Proof
+  strip_tac >> drule o1_source_label_space >> strip_tac >>
+  `~MEM "code_end" (unit_label_namespace unit) /\
+   ~MEM "revert" (unit_label_namespace unit) /\
+   ~MEM "runtime_begin" (unit_label_namespace unit)` by
+    (rpt conj_tac >> qpat_assum `!l. reserved_label l ==> _` irule >>
+     simp[reserved_label_def]) >>
+  `!l. ctx_djmp_listed unit.cu_context l ==> F` by
+    (simp[ctx_djmp_listed_def] >> metis_tac[]) >>
+  `!fn inst l. MEM fn unit.cu_context.ctx_functions /\ MEM inst (fn_insts fn) /\
+     MEM (Label l) (inst_value_operands inst) ==>
+     MEM (Label l) inst.inst_operands /\ (l = "code_end" \/ l = "runtime_begin")` by
+    metis_tac[o1_value_label_sites] >>
+  Cases_on `deploy` >> gvs[Excl "MEM_unit_label_namespace"]
+  >- (`unit.cu_data_segment =
+         [<|ds_label := "runtime_begin"; ds_items := [DataBytes runtime_bc]|>]` by
+        (qpat_x_assum `lower_vyper_deploy_unit_mods _ _ _ _ = _` mp_tac >>
+         simp[lower_vyper_deploy_unit_mods_def] >>
+         pairarg_tac >> simp[] >> pairarg_tac >> simp[bool_case_eq] >>
+         strip_tac >> drule_then ACCEPT_TAC run_deploy_lowering_data) >>
+      simp[unit_data_refs_ok_def, unit_data_label_refs_def,
+           data_section_label_refs_def, data_item_label_refs_def,
+           isPREFIX_THM, Excl "MEM_unit_label_namespace"] >>
+      metis_tac[]) >>
+  `unit.cu_data_segment = []` by
+    (qpat_x_assum `lower_vyper_runtime_unit_mods _ _ _ = _` mp_tac >>
+     simp[lower_vyper_runtime_unit_mods_def] >>
+     pairarg_tac >> simp[bool_case_eq] >> strip_tac >> gvs[] >>
+     metis_tac[run_grouped_lowering_data_empty, run_lowering_data_empty]) >>
+  `!fn inst. MEM fn unit.cu_context.ctx_functions /\ MEM inst (fn_insts fn) ==>
+     ~MEM (Label "runtime_begin") inst.inst_operands` by
+    (rpt strip_tac >> drule_all (Q.INST [`source_checks` |-> `({"runtime_begin"}, F)`]
+      lower_vyper_runtime_unit_label_checks_mods) >>
+     simp[source_inst_ok_def, rb_operand_ok_legacy, rb_operand_ok_def, EVERY_MEM]) >>
+  simp[unit_data_refs_ok_def, unit_data_label_refs_def, Excl "MEM_unit_label_namespace"] >>
+  metis_tac[]
 QED
