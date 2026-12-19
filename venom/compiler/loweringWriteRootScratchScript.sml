@@ -2969,6 +2969,75 @@ Proof
   match_mp_tac (full_beta write_step_address_add) >> simp[]
 QED
 
+
+Triviality write_step_scaled_address:
+  ALL_DISTINCT (state_insts last) /\ ^unique_nonassign_definitions func ==>
+  ^(inst [alpha |-> ``:operand``] write_step) last
+    (^write_at P first last func ce reserved dst)
+    (do off <- emit_op MUL [index; Lit width];
+        emit_op ADD [dst; off]
+     od)
+    (\addr. ^write_at P first last func ce reserved addr)
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> strip_tac >>
+  write_bind_tac ``:operand`` `\off issued st.
+    ^write_root_invariant P first last func ce issued reserved st /\
+    (^write_scalar P func issued off /\ ^usable_write_operand P func issued dst)` >>
+  conj_tac
+  >- (ho_match_mp_tac (full_beta (Q.INST [
+        `invariant` |-> `\issued st. ^write_root_invariant P first last func ce issued reserved st`,
+        `frame` |-> `\issued. ^usable_write_operand P func issued dst`,
+        `provides` |-> `\v issued. ^write_scalar P func issued v`]
+        (INST_TYPE [alpha |-> ``:operand``] write_step_keep_precondition))) >>
+      conj_tac
+      >- (ho_match_mp_tac (full_beta (Q.INST [
+            `pre'` |-> `\issued st. ^write_root_invariant P first last func ce issued reserved st`,
+            `post'` |-> `\v issued st. ^write_root_invariant P first last func ce issued reserved st /\
+              ^write_scalar P func issued v`]
+            (INST_TYPE [alpha |-> ``:operand``] write_step_consequence))) >>
+          conj_tac >- simp[] >> conj_tac >| [ALL_TAC, simp[]] >>
+          match_mp_tac (full_beta write_step_scalar) >>
+          simp[mk_inst_def, mem_write_ops_def, is_pointer_preserving_op_def]) >>
+      conj_tac >- simp[] >>
+      MATCH_ACCEPT_TAC (GEN_ALL (full_beta usable_write_operand_mono))) >>
+  qx_gen_tac `off` >>
+  mp_tac (full_beta (Q.INST [`base_op` |-> `dst`, `offset` |-> `off`]
+    write_step_address_add)) >>
+  impl_tac >- simp[] >> PURE_REWRITE_TAC [GSYM CONJ_ASSOC] >>
+  DISCH_THEN ACCEPT_TAC
+QED
+
+Triviality write_step_array_subscript:
+  ALL_DISTINCT (state_insts last) /\ ^unique_nonassign_definitions func /\
+  ^(inst [alpha |-> ``:operand``] no_write_step) (loader array_base) ==>
+  ^(inst [alpha |-> ``:operand``] write_step) last
+    (^write_at P first last func ce reserved array_base)
+    (compile_array_subscript array_base idx dynamic static_count scale elem_size signed loader)
+    (\addr. ^write_at P first last func ce reserved addr)
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> strip_tac >>
+  Cases_on `dynamic` >> Cases_on `signed` >>
+  PURE_REWRITE_TAC [exprLoweringTheory.compile_array_subscript_def, COND_CLAUSES,
+                    LET_THM, comp_ignore_bind_def] >> BETA_TAC >>
+  ntac 7 (ho_match_mp_tac (full_beta write_step_nonwriting_bind) >>
+    conj_tac >-
+      (first_assum ACCEPT_TAC ORELSE
+       simp (full_beta no_write_primitives :: full_beta no_write_emit_void ::
+             mk_inst_def :: mem_write_ops_def ::
+             map no_write_emit_rule [`SLT`, `LT`, `ISZERO`, `OR`])) >>
+    gen_tac) >>
+  write_bind_tac ``:operand`` `\ptr. ^write_at P first last func ce reserved ptr` >>
+  conj_tac >>
+  FIRST [gen_tac >> match_mp_tac (full_beta write_step_scaled_address) >> simp[],
+         match_mp_tac (full_beta write_step_add_literal) >> simp[],
+         SIMP_TAC bool_ss [comp_return_def, pairTheory.SND, pairTheory.PAIR_EQ, ci_mono_refl] >>
+         rpt gen_tac >> disch_then (CONJUNCTS_THEN2
+           (CONJUNCTS_THEN2 ASSUME_TAC ASSUME_TAC) STRIP_ASSUME_TAC) >>
+         qexists_tac `issued` >> ASM_REWRITE_TAC [SUBSET_REFL] >>
+         gen_tac >> disch_tac >>
+         qpat_assum `!v. array_base = Var v ==> _` drule >> simp[]]
+QED
+
 Triviality write_step_store_multi_results:
   ALL_DISTINCT (state_insts last) /\ ^unique_nonassign_definitions func ==>
   !operands offset. ^(inst [alpha |-> ``:unit``] write_step) last
