@@ -63,6 +63,49 @@ Proof
   qexists_tac `LENGTH fs` >> simp[] >> metis_tac[]
 QED
 
+Theorem coverage_past_stop:
+  !vs0 C q0 evs qs q g j t.
+    EVERY wf_function C.ctx_functions /\
+    joint_trace vs0 C q0 evs qs q /\ raw_reachable vs0 C g j t ==>
+    (?n stk PG G tn oms om hs h.
+       n <= LENGTH evs /\ EL n (q0::qs) = JointConfig stk PG G tn g j t oms om hs h) \/
+    (?r0 fs rs stk PG G tn oms om hs h.
+       joint_trace vs0 C r0 fs rs (JointConfig stk PG G tn g j t oms om hs h) /\
+       LENGTH evs < LENGTH fs /\
+       (case (q,EL (LENGTH evs) (r0::rs)) of
+         (JointConfig a _ _ _ f i u _ _ _ _,
+          JointConfig b _ _ _ f' i' u' _ _ _ _) =>
+            MAP (\fr. (fr.cf_fn,fr.cf_inst,fr.cf_state)) a =
+            MAP (\fr. (fr.cf_fn,fr.cf_inst,fr.cf_state)) b /\
+            f = f' /\ i = i' /\ u = u'))
+Proof
+  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  drule raw_reachable_joint_trace >>
+  disch_then (qx_choosel_then
+    [`r0`, `fs`, `rs`, `stk`, `PG`, `G`, `tn`, `oms`, `om`, `hs`, `h`]
+    assume_tac) >>
+  qabbrev_tac `r = JointConfig stk PG G tn g j t oms om hs h` >>
+  Cases_on `LENGTH fs <= LENGTH evs`
+  >- (disj1_tac >>
+      `EL (LENGTH fs) (r0::rs) = r` by metis_tac[joint_trace_endpoint] >>
+      qspecl_then [`LENGTH (fs:origin_event option list)`,
+        `q0`, `evs`, `qs`, `q`, `r0`, `fs`, `rs`, `r`]
+        mp_tac cut_joint_trace_execution_agrees >>
+      impl_tac >- simp[] >>
+      Cases_on `EL (LENGTH fs) (q0::qs)` >> simp[Abbr `r`] >> strip_tac >>
+      qexists_tac `LENGTH fs` >> simp[] >> metis_tac[]) >>
+  disj2_tac >>
+  qexistsl [`r0`, `fs`, `rs`, `stk`, `PG`, `G`, `tn`, `oms`, `om`, `hs`, `h`] >>
+  conj_tac >- simp[Abbr `r`] >>
+  `LENGTH evs < LENGTH fs` by decide_tac >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  `EL (LENGTH evs) (q0::qs) = q` by metis_tac[joint_trace_endpoint] >>
+  qspecl_then [`LENGTH (evs:origin_event option list)`,
+    `q0`, `evs`, `qs`, `q`, `r0`, `fs`, `rs`, `r`]
+    mp_tac cut_joint_trace_execution_agrees >>
+  simp[]
+QED
+
 Theorem joint_trace_run_end_gives_codegen_guards:
   !fin guarded h hs om oms s inst fn tn G PG stk qs evs q0 asm_lo vs0 eom cpl C.
     o1_ctx_shape C /\ generate_context_plan C = SOME cpl /\
