@@ -3306,3 +3306,141 @@ Proof
        symbolic_frame_ceil, symbolic_frame_floor, symbolic_frame_as_wei_value_decimal,
        symbolic_frame_as_wei_value_int])
 QED
+
+Triviality contained_acc_invokes:
+  ^contained_value_invokes func Q (cfn ce (BaseT AddressT) e) ==>
+  ^contained_operand_invokes func Q (compile_acc cfn ce e item)
+Proof
+  BETA_TAC >> strip_tac >>
+  `^contained_operand_invokes func Q (lower_value cfn ce (BaseT AddressT) e)` by
+    (BETA_TAC >> irule contained_lower_value_invokes >> simp[]) >>
+  rule_assum_tac BETA_RULE >> Cases_on `item` >>
+  simp[compile_acc_def, LET_THM] >>
+  rpt (FIRST [invoke_uncurry_tac, IF_CASES_TAC, gen_tac,
+    CHANGED_TAC (simp[fixed_emit_no_invoke, ci_mono_refl, added_insts_empty])])
+QED
+
+Triviality builtin_buffer_and_hash_no_invoke:
+  (!a b n. ^operand_no_invoke Q (compile_slice_calldata a b n)) /\
+  (!a b n. ^operand_no_invoke Q (compile_slice_code a b n)) /\
+  (!a b c n. ^operand_no_invoke Q (compile_slice_extcode a b c n)) /\
+  (!a b c d n. ^operand_no_invoke Q (compile_slice_data a b c d n)) /\
+  (!v digits n. ^operand_no_invoke Q (compile_uint2str v digits n)) /\
+  (!t v b. ^operand_no_invoke Q (compile_method_id_runtime t v b)) /\
+  (!p. ^operand_no_invoke Q (compile_keccak256_bytes p)) /\
+  (!v m. ^operand_no_invoke Q (compile_keccak256_bytesm v m)) /\
+  (!v. ^operand_no_invoke Q (compile_keccak256_word v)) /\
+  (!p. ^operand_no_invoke Q (compile_sha256_bytes p)) /\
+  (!v m. ^operand_no_invoke Q (compile_sha256_bytesm v m)) /\
+  (!v. ^operand_no_invoke Q (compile_sha256_word v)) /\
+  (!a b c d. ^operand_no_invoke Q (compile_ecrecover a b c d)) /\
+  (!p q. ^operand_no_invoke Q (compile_ecadd_points p q)) /\
+  (!p s. ^operand_no_invoke Q (compile_ecmul_point p s))
+Proof
+  BETA_TAC >> rpt conj_tac >> rpt gen_tac >>
+  simp[builtinBytesTheory.compile_slice_calldata_def, builtinBytesTheory.compile_slice_code_def,
+    builtinBytesTheory.compile_slice_extcode_def, builtinBytesTheory.compile_slice_data_def,
+    builtinBytesTheory.compile_slice_out_buf_def, builtinBytesTheory.compile_assert_slice_bounds_def,
+    builtinStringsTheory.compile_uint2str_def, builtinSimpleTheory.compile_select_def,
+    builtinHashingTheory.compile_method_id_runtime_def, builtinHashingTheory.compile_method_id_hash_def,
+    builtinHashingTheory.compile_keccak256_bytes_def, builtinHashingTheory.compile_keccak256_bytesm_def,
+    builtinHashingTheory.compile_keccak256_word_def, builtinHashingTheory.compile_sha256_bytes_def,
+    builtinHashingTheory.compile_sha256_bytesm_def, builtinHashingTheory.compile_sha256_word_def,
+    builtinMiscTheory.compile_ecrecover_def, builtinMiscTheory.compile_ecadd_points_def,
+    builtinMiscTheory.compile_ecmul_point_def, LET_THM] >>
+  rpt (FIRST [
+    CHANGED_TAC (invoke_free_steps_tac [added_insts_fresh_var_every, pairTheory.FORALL_PROD,
+      pairTheory.UNCURRY_DEF, subscript_steps_no_invoke]), IF_CASES_TAC])
+  >~ [`compile_method_id_hash t v`]
+  >- (Cases_on `t` >> simp[builtinHashingTheory.compile_method_id_hash_def] >>
+      TRY (rename1 `BaseT bt` >> Cases_on `bt` >>
+        simp[builtinHashingTheory.compile_method_id_hash_def]) >>
+      TRY (rename1 `BytesT bound` >> Cases_on `bound` >>
+        simp[builtinHashingTheory.compile_method_id_hash_def]) >>
+      simp[builtinHashingTheory.compile_keccak256_bytes_def,
+        builtinHashingTheory.compile_keccak256_bytesm_def] >>
+      invoke_free_steps_tac []) >>
+  PairCases_on `v` >> simp[] >> invoke_free_steps_tac []
+QED
+
+Triviality builtin_fixed_operands_no_invoke:
+  (!x n signed amount. ^operand_no_invoke Q (compile_shift x n signed amount)) /\
+  (!ce v loc. ^operand_no_invoke Q (compile_builtin_len ce.ce_is_ctor ce.ce_imm_alloca v loc)) /\
+  ^operand_no_invoke Q compile_builtin_calldatasize /\
+  (!a b c. ^operand_no_invoke Q (compile_addmod a b c)) /\
+  (!a b c. ^operand_no_invoke Q (compile_mulmod a b c)) /\
+  (!a b. ^operand_no_invoke Q (compile_pow_mod256 a b))
+Proof
+  BETA_TAC >> rpt conj_tac >> rpt gen_tac >>
+  simp[builtinMathTheory.compile_shift_def, builtinSimpleTheory.compile_select_def,
+    builtinSimpleTheory.compile_builtin_len_def, builtinSimpleTheory.compile_builtin_calldatasize_def,
+    builtinMathTheory.compile_addmod_def, builtinMathTheory.compile_mulmod_def,
+    builtinMathTheory.compile_pow_mod256_def, BETA_RULE subscript_steps_no_invoke, LET_THM] >>
+  rpt (FIRST [
+    CHANGED_TAC (invoke_free_steps_tac [added_insts_fresh_var_every, BETA_RULE subscript_steps_no_invoke]),
+    IF_CASES_TAC])
+QED
+
+Triviality binary_arithmetic_no_invoke:
+  ^operand_no_invoke Q (compile_binop bop x y ty bx ey)
+Proof
+  BETA_TAC >> Cases_on `bop` >> simp[compile_binop_def] >>
+  TRY (qmatch_goalsub_abbrev_tac `compile_safe_pow _ _ _ bx ey` >>
+       Cases_on `bx` >> Cases_on `ey`) >>
+  simp[compile_safe_add_def, compile_safe_sub_def, compile_safe_mul_def,
+    compile_safe_div_def, compile_safe_mod_def, compile_safe_decimal_div_def,
+    compile_safe_pow_def, compile_mul_overflow_check_def, compile_compare_def,
+    wrap_truncate_def, clamp_and_return_def, compile_clamp_def,
+    builtinSimpleTheory.compile_select_def, LET_THM] >>
+  rpt (FIRST [
+    CHANGED_TAC (invoke_free_steps_tac []),
+    IF_CASES_TAC,
+    (fn g => if can (find_term (same_const ``type_bounds``) o snd) g
+             then (pairarg_tac >> simp[]) g else NO_TAC g)])
+QED
+
+Triviality membership_folds_no_invoke:
+  (!xs needle. ^(inst [alpha |-> ``:operand list``] contained_invokes) func Q
+    (emit_membership_eqs needle xs)) /\
+  (!xs res. ^operand_no_invoke Q (fold_membership_or res xs)) /\
+  (!xs res. ^operand_no_invoke Q (fold_membership_and res xs))
+Proof
+  BETA_TAC >> rpt conj_tac >> Induct >>
+  simp[emit_membership_eqs_def, fold_membership_or_def, fold_membership_and_def,
+    added_insts_return_every] >>
+  rpt gen_tac >> invoke_contained_steps_tac [] >> invoke_free_steps_tac []
+QED
+
+Triviality array_membership_loop_no_invoke:
+  (!addr. ^operand_no_invoke Q (loader addr)) ==>
+  ^operand_no_invoke Q
+    (compile_array_membership_loop needle arr len elem_sz base_off loader bound isin)
+Proof
+  BETA_TAC >> strip_tac >> Cases_on `bound` >>
+  simp[compile_array_membership_loop_def, LET_THM] >>
+  rpt (FIRST [CHANGED_TAC (invoke_free_steps_tac [added_insts_fresh_var_every]), IF_CASES_TAC])
+QED
+
+Triviality builtin_membership_no_invoke:
+  (!xs v. ^contained_operand_invokes func Q (compile_list_membership_in v xs)) /\
+  (!xs v. ^contained_operand_invokes func Q (compile_list_membership_notin v xs)) /\
+  (!ce v vv ty isin. ^operand_no_invoke Q (compile_var_array_membership ce v vv ty isin))
+Proof
+  BETA_TAC >> rpt conj_tac >> rpt gen_tac
+  >- (simp[compile_list_membership_in_def] >>
+      rpt (FIRST [CHANGED_TAC (invoke_contained_steps_tac [BETA_RULE membership_folds_no_invoke]),
+        CASE_TAC, CHANGED_TAC (simp[added_insts_return_every, BETA_RULE membership_folds_no_invoke])]) >>
+      strip_tac >> irule (cj 2 (cj 1 (BETA_RULE membership_folds_no_invoke))) >>
+      qexists_tac `func` >> first_assum ACCEPT_TAC)
+  >- (simp[compile_list_membership_notin_def] >>
+      rpt (FIRST [CHANGED_TAC (invoke_contained_steps_tac [BETA_RULE membership_folds_no_invoke]),
+        CASE_TAC, CHANGED_TAC (simp[added_insts_return_every, BETA_RULE membership_folds_no_invoke])]) >>
+      strip_tac >> irule (cj 2 (cj 1 (BETA_RULE membership_folds_no_invoke))) >>
+      qexists_tac `func` >> first_assum ACCEPT_TAC) >>
+  simp[compile_var_array_membership_def, LET_THM] >>
+  Cases_on `ty` >> simp[] >>
+  invoke_free_steps_tac
+    [BETA_RULE subscript_steps_no_invoke, BETA_RULE array_membership_loop_no_invoke] >>
+  rename1 `case bound of Fixed _ => F | Dynamic _ => T` >>
+  Cases_on `bound` >> simp[added_insts_return_every, BETA_RULE subscript_steps_no_invoke]
+QED
