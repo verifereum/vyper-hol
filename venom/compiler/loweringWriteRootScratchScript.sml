@@ -3831,20 +3831,7 @@ Proof
   `^(inst [alpha |-> ``:unit``] write_step) last (^write_at P first last func ce reserved dst)
     store_current (\u. ^write_at P first last func ce reserved dst)` by
     (qunabbrev_tac `store_current` >> CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
-     ho_match_mp_tac (full_beta (Q.INST [
-       `provides` |-> `\p issued. ^usable_write_operand P func issued p`,
-       `frame` |-> `\issued. ^usable_write_operand P func issued dst`,
-       `invariant` |-> `^write_base_invariant P first last func ce reserved`]
-       (INST_TYPE [alpha |-> ``:operand``, beta |-> ``:unit``] write_step_bind_restore_frame))) >>
-     conj_tac >- (match_mp_tac (full_beta write_step_add_literal) >> simp[]) >>
-     conj_tac >| [ALL_TAC, MATCH_ACCEPT_TAC (GEN_ALL (full_beta usable_write_operand_mono))] >>
-     qx_gen_tac `p` >>
-     ho_match_mp_tac (full_beta (Q.INST [
-       `pre'` |-> `^write_at P first last func ce reserved p`,
-       `post'` |-> `\u. ^write_at P first last func ce reserved p`]
-       (INST_TYPE [alpha |-> ``:unit``] write_step_consequence))) >>
-     conj_tac >- simp[] >> conj_tac >| [ALL_TAC, simp[]] >>
-     match_mp_tac (full_beta write_step_store_or_copy) >> simp[]) >>
+     match_mp_tac (full_beta write_step_store_literal_offset) >> simp[]) >>
   mp_tac (full_beta (Q.INST [
     `pre` |-> `^write_at P first last func ce reserved dst`,
     `midpost` |-> `^write_at P first last func ce reserved dst`,
@@ -3856,6 +3843,44 @@ Proof
       first_assum (qspec_then `offset + 32` ACCEPT_TAC)) >>
   qunabbrev_tac `store_current` >>
   PURE_REWRITE_TAC [comp_ignore_bind_def, comp_bind_assoc] >> BETA_TAC >> DISCH_THEN ACCEPT_TAC
+QED
+
+Triviality write_step_zero_words:
+  ALL_DISTINCT (state_insts last) /\ ^unique_nonassign_definitions func ==>
+  !n. ^(inst [alpha |-> ``:unit``] write_step) last
+    (^write_at P first last func ce reserved dst)
+    (compile_zero_words dst n)
+    (\u. ^write_at P first last func ce reserved dst)
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> strip_tac >> Induct
+  >- (PURE_REWRITE_TAC [builtinSimpleTheory.compile_zero_words_def] >>
+      write_at_return_tac) >>
+  PURE_REWRITE_TAC [builtinSimpleTheory.compile_zero_words_def] >>
+  write_ignore_tac `^write_at P first last func ce reserved dst` >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  match_mp_tac (full_beta write_step_store_literal_offset) >> simp[]
+QED
+
+Triviality write_step_empty_buffer:
+  ALL_DISTINCT (state_insts last) /\ ^unique_nonassign_definitions func ==>
+  ^(inst [alpha |-> ``:buffer``] write_step) last
+    (^write_base_invariant P first last func ce reserved)
+    (compile_builtin_empty_complex sz length_word)
+    (\buf. ^write_at P first last func ce reserved buf.buf_operand)
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> strip_tac >>
+  PURE_REWRITE_TAC [builtinSimpleTheory.compile_builtin_empty_complex_def, LET_THM] >>
+  write_bind_tac ``:buffer`` `\buf. ^write_at P first last func ce reserved buf.buf_operand` >>
+  conj_tac >- (match_mp_tac (full_beta write_step_alloc_buffer) >> simp[]) >>
+  qx_gen_tac `buf` >>
+  PURE_REWRITE_TAC [fragFuelTheory.comp_bind_return] >> BETA_TAC >>
+  Cases_on `length_word` >> PURE_REWRITE_TAC [COND_CLAUSES, LET_THM] >> BETA_TAC >>
+  write_ignore_tac `^write_at P first last func ce reserved buf.buf_operand` >>
+  (conj_tac >- FIRST [
+     match_mp_tac (full_beta write_step_store_or_copy) >> simp[],
+     match_mp_tac (full_beta write_step_zero_words) >> simp[]]) >>
+  ho_match_mp_tac (full_beta (INST_TYPE [alpha |-> ``:buffer``] write_step_return_post)) >>
+  SIMP_TAC bool_ss []
 QED
 
 Triviality no_write_fresh_vars:
