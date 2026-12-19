@@ -39,6 +39,7 @@ Ancestors
   (* CFG structural passes *)
   tailMerge
   simplifyCfg
+  o2ScfgDjumpEqualFuel
   o1SimplifyCfgGasEvents
   cfgNorm
   o1ContractCfgNormCursorBlocks
@@ -47,6 +48,7 @@ Ancestors
   o1ContractCfgNormJointCursors
   (* O2 data-section layout and the split-DJMP CFGNormalization stage *)
   o2CfgNormCorrectness
+  o2ScfgDjumpLayout
   o2ContractCfgNormCursorCalls o2ContractCfgNormCursorProjection
   o2ContractCfgNormCursorReturns o2ContractCfgNormJointCursors
   (* O2 instruction shape, pass contracts and data-reference obligation *)
@@ -74,6 +76,7 @@ Ancestors
   functionInlinerLoweredSeedHistory functionInlinerBlueprintSuffix
   (* configured pipeline runner structural guarantees *)
   venomPipelineRunnerProps venomPipelineData
+  o2ScfgOpcodeChain
   (* dead function traversal *)
   dftCorrectnessFinal
   dftGasPrefixProvider

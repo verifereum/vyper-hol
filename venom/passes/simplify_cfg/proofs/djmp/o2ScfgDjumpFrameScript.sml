@@ -19,15 +19,6 @@ Proof
       venom_state_component_equality]
 QED
 
-Triviality padded_exec_equiv_mid_frame:
-  padded_exec_equiv G s t ==> mid_frame_eq s t
-Proof
-  strip_tac >> simp[mid_frame_eq_def] >> conj_tac
-  >- metis_tac[padded_exec_equiv_read_byte] >>
-  gvs[padded_exec_equiv_def, execution_frame_def, fmp_prune_normalize_def,
-      venom_state_component_equality]
-QED
-
 Triviality mid_res_trans:
   mid_res r q /\ mid_res q z ==> mid_res r z
 Proof
@@ -52,12 +43,17 @@ Triviality padded_result_mid_res:
   (!u. r <> OK u) /\ terminates r ==> terminates q /\ mid_res r q
 Proof
   `!s t. padded_exec_equiv G s t ==>
-    s.vs_returndata = t.vs_returndata /\ s.vs_requests = t.vs_requests` by
-    (rw[padded_exec_equiv_def] >>
-     drule execution_frame_fields >> simp[]) >>
+    mid_frame_eq s t /\ s.vs_returndata = t.vs_returndata /\
+    s.vs_requests = t.vs_requests` by
+    (rpt gen_tac >> strip_tac >> conj_tac
+     >- (simp[mid_frame_eq_def] >> conj_tac
+         >- metis_tac[padded_exec_equiv_read_byte] >>
+         gvs[padded_exec_equiv_def, execution_frame_def, fmp_prune_normalize_def,
+             venom_state_component_equality]) >>
+     fs[padded_exec_equiv_def] >> drule execution_frame_fields >> simp[]) >>
   Cases_on `r` >> Cases_on `q` >>
   simp[terminates_def, lift_result_def, mid_res_def] >>
-  metis_tac[padded_exec_equiv_mid_frame]
+  metis_tac[]
 QED
 
 Theorem scfg_equal_fuel_forward_finish:

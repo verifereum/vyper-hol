@@ -1,5 +1,6 @@
 Theory o2ScfgDjumpStickyShape
 Ancestors
+  cfgNormBase
   o2ScfgDjumpMergeRun o2ScfgDjumpBypassRun simplifyCfgMergePaths
   simplifyCfgCleanup simplifyCfgReachuses simplifyCfgPhiRepair
   o1PassLift simplifyCfgSimTools
@@ -133,15 +134,6 @@ Proof
   gvs[djmp_lists_def] >> metis_tac[optionTheory.SOME_11]
 QED
 
-Triviality same_last_succs:
-  out.bb_instructions <> [] /\ old.bb_instructions <> [] /\
-  LAST out.bb_instructions = LAST old.bb_instructions ==>
-  bb_succs out = bb_succs old
-Proof
-  Cases_on `out.bb_instructions` >> Cases_on `old.bb_instructions` >>
-  simp[bb_succs_def]
-QED
-
 Triviality merge_last_from_source:
   wf_function f /\ lookup_block a.bb_label f.fn_blocks = SOME a /\
   lookup_block b.bb_label f.fn_blocks = SOME b /\ can_merge_blocks f a b /\
@@ -261,12 +253,12 @@ Proof
       mp_tac (Q.INST [`p` |-> `b.bb_label`, `old` |-> `b`] merge_last_from_source) >>
       asm_rewrite_tac[] >> strip_tac >> qexistsl [`b.bb_label`, `b`] >>
       gvs[is_djmp_block_def] >>
-      metis_tac[optionTheory.SOME_11, same_last_succs, wf_function_def, bb_well_formed_def]) >>
+      metis_tac[optionTheory.SOME_11, bb_succs_nonempty, wf_function_def, bb_well_formed_def]) >>
   `?old. lookup_block d f.fn_blocks = SOME old /\ old.bb_instructions <> []` by
     metis_tac[retained_block] >>
   drule_all merge_last_from_source >> simp[] >> strip_tac >>
   qexistsl [`d`, `old`] >> gvs[is_djmp_block_def] >>
-  metis_tac[optionTheory.SOME_11, same_last_succs]
+  metis_tac[optionTheory.SOME_11, bb_succs_nonempty]
 QED
 
 Triviality fn_succ_into_entry:
@@ -378,14 +370,15 @@ Proof
     (fs[is_djmp_block_def, LAST_MAP] >>
      Cases_on `bb.bb_label = a.bb_label` >> Cases_on `target = a.bb_label` >>
      Cases_on `bb.bb_label = target` >>
-     gvs[combinTheory.I_DEF, subst_label_inst_def, update_phi_bypass_opcode]) >>
+     gvs[combinTheory.I_DEF, subst_label_inst_def, update_phi_bypass_opcode,
+         canon_jnz_djmp_opcode]) >>
   `d <> a.bb_label` by
     (strip_tac >> fs[is_djmp_block_def] >> metis_tac[optionTheory.SOME_11]) >>
   `d <> b.bb_label` by metis_tac[] >>
   drule_all bypass_last_unmodified >> strip_tac >>
   `out.bb_instructions <> [] /\ LAST out.bb_instructions = LAST bb.bb_instructions` by
     metis_tac[is_djmp_block_def, optionTheory.SOME_11] >>
-  `bb_succs out = bb_succs bb` by metis_tac[same_last_succs] >>
+  `bb_succs out = bb_succs bb` by metis_tac[bb_succs_nonempty] >>
   simp[is_djmp_block_def]
 QED
 

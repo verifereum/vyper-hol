@@ -1,16 +1,11 @@
 Theory o2ScfgOpcodeAbsenceMemMerge
 Ancestors
+  makeSsaCurrentProps
   venomInst unitShapeDefs ctxLookupAgreeHelpers
   mmTransform mmTransformSupply mmScan list rich_list pair
 
 Overload opcode_absent[local] = ``\excluded is. EVERY (\i. i.inst_opcode <> excluded) is``
 Overload blocks_opcode_absent[local] = ``\excluded bbs. EVERY (\bb. opcode_absent excluded bb.bb_instructions) bbs``
-
-Triviality fold_preserves:
-  !P advance xs acc. (!x a. P a ==> P (advance a x)) /\ P acc ==> P (FOLDL advance acc xs)
-Proof
-  ntac 2 gen_tac >> Induct >> simp[] >> metis_tac[]
-QED
 
 Triviality mm_apply_inst_opcode_absence:
   (excluded = MEMTOP \/ excluded = DJMP) /\
@@ -86,7 +81,8 @@ Proof
   `opcode_absent excluded (FST (FOLDL (mm_apply_copy_group
        (\m reps. apply_groups_inst_supply m [] reps) mode)
        (acc0.bb_instructions,acc1,acc2) (scan_block acc1 mode acc0).ss_flushed))` by
-    (irule (BETA_RULE (Q.ISPEC `\a. opcode_absent excluded (FST a)` fold_preserves)) >>
+    (irule (BETA_RULE (Q.ISPEC `\a. opcode_absent excluded (FST a)`
+       (Q.GEN `P` (SPEC_ALL FOLDL_preserves)))) >>
      gvs[mm_copy_group_opcode_absence]) >>
   gvs[]
 QED
@@ -171,7 +167,8 @@ Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   qsuff_tac `blocks_opcode_absent excluded (FST (g,s')).fn_blocks` >- simp[] >>
   qpat_x_assum `FOLDL _ _ _ = _` (SUBST1_TAC o SYM) >>
-  irule (BETA_RULE (Q.ISPEC `\a. blocks_opcode_absent excluded (FST a).fn_blocks` fold_preserves)) >>
+  irule (BETA_RULE (Q.ISPEC `\a. blocks_opcode_absent excluded (FST a).fn_blocks`
+    (Q.GEN `P` (SPEC_ALL FOLDL_preserves)))) >>
   simp[pairTheory.FORALL_PROD] >> rpt gen_tac >> strip_tac >>
   IF_CASES_TAC >> simp[] >>
   pairarg_tac >> gvs[] >> CASE_TAC >> gvs[] >>

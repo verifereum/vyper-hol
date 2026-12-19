@@ -1,5 +1,6 @@
 Theory o2ScfgDjumpSccp
 Ancestors
+  venomPipelineRunnerProps cfgNormBase cfgTransformProps
   o2ScfgDjumpSccpFixed o2ScfgDjumpSccpLattice o2ScfgDjumpInvariantDefs
   o1PassContract venomPassDispatcher sccpCorrectnessProofs sccpProofsBase
   sccpDefs dfAnalyzeDefs simplifyCfgDefs simplifyCfgStruct passSharedDefs
@@ -554,15 +555,6 @@ Proof
   qexistsl_tac [`sccp_ins_image f d m i`, `op`] >> simp[]
 QED
 
-Triviality sccp_split_index:
-  !(xs:instruction list) n. n < LENGTH xs ==>
-    xs = TAKE n xs ++ EL n xs :: DROP (SUC n) xs
-Proof
-  Induct >> simp[] >> gen_tac >> Cases >> simp[TAKE_def, EL_CONS] >>
-  rename1 `k < LENGTH xs ==> _` >>
-  first_x_assum (qspec_then `k` mp_tac) >> simp[]
-QED
-
 Triviality sccp_cds_local_image:
   scfg_sccp_input f g /\ lookup_block d f.fn_blocks = SOME db /\
   reachable g d /\ n < LENGTH db.bb_instructions /\ EL n db.bb_instructions = i /\
@@ -601,7 +593,7 @@ Proof
   qexistsl_tac [`d`, `sccp_transform_block f db`, `TAKE n (out:instruction list)`,
     `DROP (SUC n) (out:instruction list)`, `sccp_ins_image f d m ci`, `v`] >>
   simp[] >> conj_tac
-  >- (mp_tac (Q.SPECL [`out:instruction list`, `n`] sccp_split_index) >>
+  >- (mp_tac (Q.INST [`names` |-> `out:instruction list`, `i` |-> `n`] list_split_at_EL) >>
       fs[LET_THM, Once APPEND_ASSOC_CONS]) >>
   simp[MEM_EL] >> qexists_tac `m` >> simp[EL_TAKE]
 QED
@@ -975,12 +967,6 @@ Proof
   metis_tac[sccp_last]
 QED
 
-Triviality sccp_bb_succs_last:
-  bb.bb_instructions <> [] ==> bb_succs bb = REVERSE (nub (get_successors (LAST bb.bb_instructions)))
-Proof
-  Cases_on `bb.bb_instructions` >> simp[bb_succs_def]
-QED
-
 Triviality sccp_fixed_terminators:
   t.inst_opcode = JMP \/ t.inst_opcode = DJMP ==>
   (sccp_ins_image f b n t).inst_opcode = t.inst_opcode /\
@@ -1019,10 +1005,10 @@ Proof
   qexists_tac `sccp_transform_block f xb` >>
   drule_all sccp_lookup_block >> strip_tac >>
   `MEM b (get_successors (LAST xb.bb_instructions))` by
-    (qpat_x_assum `MEM b (bb_succs xb)` mp_tac >> simp[sccp_bb_succs_last]) >>
+    (qpat_x_assum `MEM b (bb_succs xb)` mp_tac >> simp[bb_succs_nonempty]) >>
   drule sccp_last_index >> disch_then (qspec_then `f` strip_assume_tac))
-  >- simp[sccp_bb_succs_last, sccp_fixed_terminators]
-  >- simp[sccp_bb_succs_last, sccp_fixed_terminators] >>
+  >- simp[bb_succs_nonempty, sccp_fixed_terminators]
+  >- simp[bb_succs_nonempty, sccp_fixed_terminators] >>
   `sel_dep l f c \/ cds_check l f c` by metis_tac[] >>
   rename1 `(LAST xb.bb_instructions).inst_operands = [c; u; v]` >>
   mp_tac (Q.INST [`lbl` |-> `a`, `bb` |-> `xb`,
@@ -1030,13 +1016,7 @@ Proof
   qpat_x_assum `LAST (sccp_transform_block f xb).bb_instructions = _` kall_tac >>
   simp[] >> strip_tac >>
   `fn_entry_label g = fn_entry_label f` by metis_tac[scfg_sccp_entry] >>
-  simp[sccp_bb_succs_last] >> metis_tac[]
-QED
-
-Triviality sccp_reachable_rtc:
-  reachable f a /\ RTC (fn_succ f) a b ==> reachable f b
-Proof
-  simp[reachable_def] >> metis_tac[RTC_TRANSITIVE, transitive_def]
+  simp[bb_succs_nonempty] >> metis_tac[]
 QED
 
 Triviality sccp_clean_rtc:
@@ -1054,7 +1034,7 @@ Proof
   `reachable f x` by metis_tac[scfg_sccp_reachable_subset] >>
   `fn_defs_reach_uses f` by metis_tac[wf_ssa_defs_reach_uses] >>
   `fn_succ g x y` by metis_tac[scfg_sccp_stable_edge] >>
-  `reachable g y` by metis_tac[sccp_reachable_rtc, RTC_SINGLE] >>
+  `reachable g y` by metis_tac[reachable_trans, RTC_SINGLE] >>
   qexists_tac `y` >> simp[] >>
   conj_tac >- metis_tac[scfg_sccp_stable_edge_image] >>
   rpt strip_tac >>
@@ -1078,7 +1058,7 @@ Proof
     !xb. lookup_block x g.fn_blocks = SOME xb ==> asserts_cds l g xb.bb_instructions)
     entry b` by metis_tac[sccp_clean_rtc] >>
   `reachable g b` by
-    (irule sccp_reachable_rtc >> qexists_tac `entry` >> simp[] >>
+    (irule reachable_trans >> qexists_tac `entry` >> simp[] >>
      qpat_x_assum `RTC _ entry b` mp_tac >> match_mp_tac RTC_MONOTONE >>
      simp[stable_edge_def, fn_succ_def] >> metis_tac[]) >>
   simp[] >>
@@ -1106,7 +1086,7 @@ Proof
     metis_tac[sccp_lookup_block] >>
   qexistsl_tac [`sccp_transform_block f bb`, `TAKE n out`, `DROP (SUC n) out`] >>
   simp[] >> conj_tac
-  >- (mp_tac (Q.SPECL [`out:instruction list`, `n`] sccp_split_index) >>
+  >- (mp_tac (Q.INST [`names` |-> `out:instruction list`, `i` |-> `n`] list_split_at_EL) >>
       simp[LET_THM, Once (GSYM APPEND_ASSOC)]) >>
   qpat_x_assum `bb.bb_instructions = _` kall_tac >>
   `n <= LENGTH bb.bb_instructions` by decide_tac >>
@@ -1156,7 +1136,7 @@ Proof
      qpat_x_assum `sccp_ins_image f bb.bb_label _ i = _`
        (mp_tac o AP_TERM ``instruction_inst_opcode``) >>
      simp[mk_nop_inst_def] >> fs[]) >>
-  qexists_tac `bb` >> simp[sccp_bb_succs_last, scfg_sccp_same_successors] >>
+  qexists_tac `bb` >> simp[bb_succs_nonempty, scfg_sccp_same_successors] >>
   qpat_x_assum `inst_wf i` mp_tac >> simp[inst_wf_def] >>
   strip_tac >>
   `!st. MAP (const_subst_op st) label_ops = label_ops` by
@@ -1174,7 +1154,7 @@ Triviality sccp_djmp_list_edge:
   djmp_lists f d b ==> fn_succ f d b
 Proof
   rw[djmp_lists_def, fn_succ_def] >>
-  simp[sccp_bb_succs_last, get_successors_mem_label, is_terminator_def]
+  simp[bb_succs_nonempty, get_successors_mem_label, is_terminator_def]
 QED
 
 Triviality sccp_jmp_out_image:
@@ -1196,7 +1176,7 @@ Proof
   rpt strip_tac >>
   rename1 `fn_succ g x y` >>
   `x NOTIN P` by gvs[] >>
-  `reachable g y` by metis_tac[sccp_reachable_rtc, RTC_SINGLE] >>
+  `reachable g y` by metis_tac[reachable_trans, RTC_SINGLE] >>
   `fn_succ f x y` by metis_tac[scfg_sccp_succ_subset] >>
   irule (CONJUNCT2 (SPEC_ALL RTC_RULES)) >> qexists_tac `y` >> simp[]
 QED
@@ -1291,8 +1271,8 @@ Proof
   `lookup_block b g.fn_blocks = SOME (sccp_transform_block f bb)` by
     metis_tac[sccp_lookup_block] >>
   `fn_succ g b e` by
-    (simp[fn_succ_def, sccp_bb_succs_last, get_successors_mem_label, is_terminator_def]) >>
-  `reachable g e` by metis_tac[sccp_reachable_rtc, RTC_SINGLE] >>
+    (simp[fn_succ_def, bb_succs_nonempty, get_successors_mem_label, is_terminator_def]) >>
+  `reachable g e` by metis_tac[reachable_trans, RTC_SINGLE] >>
   conj_tac >-
     (`bb.bb_label = b` by metis_tac[lookup_block_member_label] >>
      `LAST (sccp_transform_block f bb).bb_instructions =
@@ -1396,7 +1376,7 @@ Proof
       `djmp_anchored l f d` by metis_tac[] >>
       `reachable g d /\ fn_succ g d nm` by
         metis_tac[sccp_anchor_reachable, sccp_djmp_list_edge] >>
-      metis_tac[sccp_reachable_rtc, RTC_SINGLE]) >>
+      metis_tac[reachable_trans, RTC_SINGLE]) >>
   simp[] >> rpt strip_tac >>
   `djmp_sticky l f P p` by metis_tac[] >>
   irule sccp_sticky_image >> simp[] >> qexistsl_tac [`P`, `f`] >> simp[]

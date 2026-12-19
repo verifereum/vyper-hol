@@ -51,13 +51,6 @@ Proof
   >> metis_tac[]
 QED
 
-Triviality scfg_djmp_init_boundary:
-  df_boundary sccp_bottom (init_df_state sccp_bottom ls) k = sccp_bottom
-Proof
-  simp[init_df_state_def, df_boundary_def] >>
-  rpt CASE_TAC >> drule foldl_init_flookup >> simp[]
-QED
-
 val forward_reach_class = let
   val rule = INST_TYPE [alpha |-> ``:sccp_lattice df_state``, beta |-> ``:string``]
     wl_iterate_invariant_process_restricted
@@ -91,7 +84,8 @@ Proof
       >- (irule scfg_djmp_sccp_process_class >> metis_tac[reachable_dfs_pre]) >>
       simp[sccp_process_eq] >> pairarg_tac >> simp[] >> IF_CASES_TAC >> simp[])
   >- (drule sccp_worklist_initial >> simp[])
-  >- simp[trial_class_state_reach_def, scfg_djmp_init_boundary]
+  >- (simp[trial_class_state_reach_def, init_df_state_def, df_boundary_def] >>
+      rpt CASE_TAC >> drule foldl_init_flookup >> simp[])
   >- simp[init_df_state_def]
   >- (rpt strip_tac >> irule sccp_measure_bounded >> fs[sccp_measure_inv_def])
   >- (Cases_on `fn_entry_label f` >>
