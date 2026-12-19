@@ -71,7 +71,7 @@ Theorem ao_transform_function_correct_proof:
     wf_function fn /\
     wf_ssa fn /\
     fn_inst_wf fn /\
-    EVERY label_positions_ok (fn_insts fn) /\
+    EVERY o2_label_positions_ok (fn_insts fn) /\
     ir_supply_inst_ok sup /\
     ir_supply_covers_fn sup fn /\
     ao_transform_function_supply sup fn = (fn', sup') /\
@@ -109,7 +109,7 @@ Proof
   `wf_function fn0` by (irule ao_offset_function_well_formed >> qexists_tac `fn` >> simp[Abbr `fn0`]) >>
   `wf_ssa fn0` by (irule ao_offset_function_ssa >> qexists_tac `fn` >> simp[Abbr `fn0`]) >>
   `fn_inst_wf fn0` by (irule ao_offset_function_inst_wf >> qexists_tac `fn` >> simp[Abbr `fn0`]) >>
-  `EVERY label_positions_ok (fn_insts fn0)` by
+  `EVERY o2_label_positions_ok (fn_insts fn0)` by
     (qspecl_then [`fn`, `fn0`] mp_tac ao_offset_function_label_contract >> simp[Abbr `fn0`]) >>
   `ir_supply_covers_fn supply fn0` by
     (irule ao_offset_function_coverage >> qexists_tac `fn` >> simp[Abbr `fn0`]) >>

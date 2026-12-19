@@ -516,7 +516,7 @@ QED
 Theorem ao_main_function_wf_and_bound:
   !fn fn0 s bbs s1 mid.
     wf_function fn /\
-    EVERY label_positions_ok (fn_insts fn) /\
+    EVERY o2_label_positions_ok (fn_insts fn) /\
     ir_supply_covers_fn s fn /\
     fn0 = fn with fn_blocks :=
       MAP (\bb. bb with bb_instructions :=
@@ -598,7 +598,7 @@ Theorem ao_preserves_wf_function_proof:
   !sup fn fn' sup'.
     wf_function fn /\
     fn_inst_wf fn /\
-    EVERY label_positions_ok (fn_insts fn) /\
+    EVERY o2_label_positions_ok (fn_insts fn) /\
     ir_supply_inst_ok sup /\
     ir_supply_covers_fn sup fn /\
     ao_transform_function_supply sup fn = (fn', sup') ==>
