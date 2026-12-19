@@ -335,30 +335,6 @@ Definition ricf_block_step_def:
             (T, cur_bb with bb_instructions := new_insts)
 End
 
-(* Original header before the scratch arity and return projection adaptation.
-Theorem ricf_pass_block_eq_foldl:
-  !ctx bb.
-    ricf_pass_block ctx bb =
-    FOLDL (ricf_block_step ctx) (F, bb)
-      (COUNT_LIST (LENGTH bb.bb_instructions))
-*)
-(* TEMPORARILY CHEATED - scratch definition-change break count
-Proof
-  rw[ricf_pass_block_def, ricf_block_step_def] >>
-  AP_THM_TAC >> AP_THM_TAC >> AP_TERM_TAC >>
-  simp[FUN_EQ_THM, pairTheory.FORALL_PROD, ricf_block_step_def]
-QED
-*)
-Theorem ricf_pass_block_eq_foldl:
-  !rule ctx fn pre post bb.
-    (\(changed, _, new_bb). (changed, new_bb))
-      (ricf_pass_block rule ctx fn pre post bb) =
-    FOLDL (ricf_block_step rule ctx fn pre post) (F, bb)
-      (COUNT_LIST (LENGTH bb.bb_instructions))
-Proof
-  cheat
-QED
-
 Theorem ricf_block_step_certificate:
   !rule ctx fn pre post c bb i. ?es.
     ricf_block_trace bb es (SND (ricf_block_step rule ctx fn pre post (c,bb) i)) /\
@@ -398,99 +374,6 @@ Proof
   first_x_assum (qspecl_then [`changed`, `next_bb`] strip_assume_tac) >>
   qexists_tac `es ++ es'` >> simp[] >>
   metis_tac[ricf_block_trace_append]
-QED
-
-(* Original header before the scratch arity and return projection adaptation.
-Theorem ricf_pass_block_certificate:
-  !ctx bb. ?es.
-    ricf_block_trace bb es (SND (ricf_pass_block ctx bb)) /\
-    EVERY (\e. e.rfe_ctx = ctx) es
-*)
-(* TEMPORARILY CHEATED - scratch definition-change break count
-Proof
-  simp[ricf_pass_block_eq_foldl, ricf_block_fold_certificate]
-QED
-*)
-Theorem ricf_pass_block_certificate:
-  !rule ctx fn pre post bb. ?es.
-    ricf_block_trace bb es (SND (SND (ricf_pass_block rule ctx fn pre post bb))) /\
-    EVERY (\e. e.rfe_ctx = ctx) es
-Proof
-  cheat
-QED
-
-(* Original header before the scratch arity and return projection adaptation.
-Theorem ricf_function_step_certificate:
-  !ctx fn. ricf_round_certificate ctx fn (SND (ricf_function_step ctx fn))
-*)
-(* TEMPORARILY CHEATED - scratch definition-change break count
-Proof
-  rpt gen_tac >>
-  simp[ricf_function_step_def, ricf_round_certificate_def] >>
-  pairarg_tac >> simp[] >>
-  qexists_tac `new_blocks` >> simp[] >>
-  `new_blocks = MAP (\bb. SND (ricf_pass_block ctx bb)) fn.fn_blocks` by
-    (mp_tac (Q.ISPECL [`ricf_pass_block ctx`, `fn.fn_blocks`, `F`, `[]:basic_block list`]
-       invokeCopyFwdCommonDefsTheory.FOLDL_block_pass_SND) >>
-     fs[pairTheory.UNCURRY]) >>
-  simp[LIST_REL_MAP2] >> irule LIST_REL_refl >>
-  simp[ricf_pass_block_certificate]
-QED
-*)
-Theorem ricf_function_step_certificate:
-  !rule ctx fn. ricf_round_certificate ctx fn (SND (SND (ricf_function_step rule ctx fn)))
-Proof
-  cheat
-QED
-
-(* Original header before the scratch arity adaptation.
-Theorem ricf_transform_function_certificate:
-  !fn_meta ctx_fns rma fn.
-    ricf_full_alloca_copies fn /\
-    ricf_no_derived_mutable_sibling fn /\ ricf_src_alloca fn ==>
-    ricf_function_plan (icf_build_ctx fn_meta ctx_fns rma fn) fn
-      (ricf_transform_function fn_meta ctx_fns rma fn)
-*)
-(* TEMPORARILY CHEATED - scratch definition-change break count
-Proof
-  rpt gen_tac >> strip_tac >>
-  simp[ricf_transform_function_def] >>
-  qmatch_goalsub_abbrev_tac `OWHILE G step_fn (T,ctx0,fn)` >>
-  Cases_on `OWHILE G step_fn (T,ctx0,fn)`
-  >- simp[ricf_function_plan_identity] >>
-  PairCases_on `x` >> simp[] >>
-  `ricf_function_trace ctx0 fn x2` by
-    (mp_tac (WhileTheory.OWHILE_INV_IND
-       |> INST_TYPE [alpha |-> ``:bool # icf_ctx # ir_function``]
-       |> Q.INST [`P` |-> `\(c,ctx,cur). ctx = (ctx0 with icf_dfg := dfg_build_function cur) /\ ricf_function_trace ctx0 fn cur`]
-       |> Q.SPECL [`G`,`step_fn`,`(T,ctx0,fn)`]) >>
-     impl_tac
-     >- (conj_tac
-         >- simp[Abbr `ctx0`, invokeCopyFwdCommonDefsTheory.icf_build_ctx_def,
-                 ricf_function_trace_nil] >>
-         rpt gen_tac >> PairCases_on `x` >>
-         simp[Abbr `G`, Abbr `step_fn`] >> strip_tac >>
-         gvs[] >>
-         Cases_on `ricf_function_step (ctx0 with icf_dfg := dfg_build_function x2') x2'` >>
-         rename1 `ricf_function_step _ _ = (changed,new_fn)` >>
-         Cases_on `changed` >> gvs[] >>
-         irule ricf_function_trace_trans >> goal_assum drule >>
-         irule ricf_function_trace_cons >>
-         qexists_tac `new_fn` >> simp[ricf_function_trace_nil] >>
-         qspecl_then [`ctx0 with icf_dfg := dfg_build_function x2'`, `x2'`]
-           mp_tac ricf_function_step_certificate >> simp[]) >>
-     disch_then (qspec_then `(x0,x1,x2)` mp_tac) >> simp[]) >>
-  simp[ricf_function_plan_def] >> qexists_tac `x2` >> simp[]
-QED
-*)
-Theorem ricf_transform_function_certificate:
-  !rule fn_meta ctx_fns rma fn.
-    ricf_full_alloca_copies fn /\
-    ricf_no_derived_mutable_sibling fn /\ ricf_src_alloca fn ==>
-    ricf_function_plan (icf_build_ctx fn_meta ctx_fns rma fn) fn
-      (ricf_transform_function rule fn_meta ctx_fns rma fn)
-Proof
-  cheat
 QED
 
 Theorem ricf_sites_fold_readonly[local]:
@@ -1256,55 +1139,6 @@ QED
 
 (* The positional edit interface ends BEFORE NOP clearing.  Final block
    labels survive clearing, whereas final instruction indices need not. *)
-(* Original header before the scratch arity adaptation.
-Theorem ricf_transform_function_edit_interface:
-  ricf_full_alloca_copies fn /\
-  ricf_no_derived_mutable_sibling fn /\ ricf_src_alloca fn /\
-  ssa_form fn /\ ALL_DISTINCT (MAP (\inst. inst.inst_id) (fn_insts fn)) ==>
-  ?mid.
-    ricf_function_trace (icf_build_ctx fn_meta ctx_fns rma fn) fn mid /\
-    ricf_function_edit fn mid /\
-    LIST_REL ricf_outputs_edit (fn_insts fn) (fn_insts mid) /\
-    (!md visited v. icf_assign_root md (dfg_build_function fn) visited v =
-                 icf_assign_root md (dfg_build_function mid) visited v) /\
-    (!md op. icf_assign_root_op md (dfg_build_function fn) op =
-          icf_assign_root_op md (dfg_build_function mid) op) /\
-    (!md root. icf_collect_aliases md (dfg_build_function fn) root =
-            icf_collect_aliases md (dfg_build_function mid) root) /\
-    ricf_transform_function fn_meta ctx_fns rma fn =
-      if mid.fn_blocks <> fn.fn_blocks then clear_nops_function mid else mid
-*)
-(* TEMPORARILY CHEATED - scratch definition-change break count
-Proof
-  strip_tac >> drule_all ricf_transform_function_certificate >>
-  disch_then (qspecl_then [`fn_meta`,`ctx_fns`,`rma`] mp_tac) >>
-  simp[ricf_function_plan_def] >> strip_tac >> qexists_tac `mid` >>
-  metis_tac[ricf_function_trace_edit, ricf_function_trace_outputs,
-            ricf_function_trace_assign_root, ricf_function_trace_assign_root_op,
-            ricf_function_trace_collect_aliases]
-QED
-*)
-Theorem ricf_transform_function_edit_interface:
-  !rule.
-  ricf_full_alloca_copies fn /\
-  ricf_no_derived_mutable_sibling fn /\ ricf_src_alloca fn /\
-  ssa_form fn /\ ALL_DISTINCT (MAP (\inst. inst.inst_id) (fn_insts fn)) ==>
-  ?mid.
-    ricf_function_trace (icf_build_ctx fn_meta ctx_fns rma fn) fn mid /\
-    ricf_function_edit fn mid /\
-    LIST_REL ricf_outputs_edit (fn_insts fn) (fn_insts mid) /\
-    (!md visited v. icf_assign_root md (dfg_build_function fn) visited v =
-                 icf_assign_root md (dfg_build_function mid) visited v) /\
-    (!md op. icf_assign_root_op md (dfg_build_function fn) op =
-          icf_assign_root_op md (dfg_build_function mid) op) /\
-    (!md root. icf_collect_aliases md (dfg_build_function fn) root =
-            icf_collect_aliases md (dfg_build_function mid) root) /\
-    ricf_transform_function rule fn_meta ctx_fns rma fn =
-      if mid.fn_blocks <> fn.fn_blocks then clear_nops_function mid else mid
-Proof
-  cheat
-QED
-
 
 Theorem ricf_call_function_position:
   ricf_function_edit original round /\
