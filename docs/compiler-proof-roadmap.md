@@ -482,12 +482,15 @@ stages. It exercises:
 
 ## Milestone 3: Pipeline leg (O1)
 
-**Owner: Milestone 3 / o1PipelineCorrect, S4 and S6.** Inputs are
-`o1PassContract.dead_result_rel`, `ctx_sim`, `dead_wf`,
-`raw_unit_memory_ok`, and `unitShapeDefs.o1_source_unit_ok` / `unit_shape_ok`.
-S4 is forward simulation from **one initial state**: each terminating raw run
-has a terminating output at possibly different fuel; success preserves
-`observable_equiv` (including requests), abort preserves REVERT only; the
+**Owner: Milestone 3 / o1StaticPipelineCorrect (S4) and o1PipelineCorrect (S6).**
+S4 uses `dead_wf`, `raw_unit_memory_ok` and `unitShapeDefs.o1_source_unit_ok`.
+S6 produces `unit_shape_ok`.
+The ordinary and static-prefix S4 cases give forward simulation from
+**one initial state** using `ctx_sim` and `o1PassContract.dead_result_rel`.
+Each terminating raw run has a terminating output at
+possibly different fuel; success preserves `observable_equiv` (including
+requests), abort preserves REVERT only. The halting-create case gives a joint
+trace to a halting-create exemption and source exceptional halt on termination. The
 revert bytes come from the companion
 `o1StaticPipelineCorrect.run_venom_pipeline_fuel` (when both runs revert,
 the output's `vs_returndata` equals the source's). S6 must produce output shape without

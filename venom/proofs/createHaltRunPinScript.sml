@@ -418,3 +418,22 @@ Proof
   strip_tac >> irule create_halt_run_mono >> asm_rewrite_tac[] >>
   qexistsl [`pin_predicate M j RQ SZ`,`tv`] >> simp[]
 QED
+
+Theorem gas_count_advance:
+  get_instruction bb s.vs_inst_idx = SOME i /\
+  u.vs_inst_idx = s.vs_inst_idx + 1 /\ s.vs_inst_idx < j ==>
+  LENGTH (FILTER (\i. i.inst_opcode = GAS)
+    (TAKE (j - s.vs_inst_idx) (DROP s.vs_inst_idx bb.bb_instructions))) =
+  LENGTH (FILTER (\i. i.inst_opcode = GAS)
+    (TAKE (j - u.vs_inst_idx) (DROP u.vs_inst_idx bb.bb_instructions))) +
+  (if i.inst_opcode = GAS then 1 else 0)
+Proof
+  strip_tac >>
+  `DROP s.vs_inst_idx bb.bb_instructions = i :: DROP u.vs_inst_idx bb.bb_instructions` by
+    (qpat_x_assum `get_instruction _ _ = _` mp_tac >>
+     simp[get_instruction_def, AllCaseEqs(), DROP_CONS_EL, ADD1]) >>
+  `j - s.vs_inst_idx = SUC (j - u.vs_inst_idx)` by decide_tac >>
+  qpat_assum `j - s.vs_inst_idx = _` (fn th => PURE_REWRITE_TAC[th]) >>
+  qpat_assum `DROP s.vs_inst_idx _ = _` (fn th => PURE_REWRITE_TAC[th]) >>
+  Cases_on `i.inst_opcode = GAS` >> pop_assum (fn th => simp_tac (srw_ss()) [th, ADD1])
+QED

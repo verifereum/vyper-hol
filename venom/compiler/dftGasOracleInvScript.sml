@@ -1,9 +1,9 @@
 (*
- * DFT keeps the lowered memory fact (o1PassContract's lowered_mem_fact) on
- * the oracle-reachable states (dftGasOracleDefs) of one oracle and initial
- * state: every memory access C' reaches, C reaches at the same event frame
- * with the same operand values. DFT preserves revert forwarding and
- * pairs decoder reads in the failing prefix.
+ * For one oracle and initial state, each reachable scheduled memory
+ * observation has either a source observation at
+ * the same event frame with the same operand values, including paired decoder
+ * reads, or an earlier source CREATE/CREATE2 that halts exceptionally in
+ * the same block.
  *)
 Theory dftGasOracleInv
 Ancestors dftGasInvFlexibleTrace[qualified]

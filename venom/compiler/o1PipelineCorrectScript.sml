@@ -1,14 +1,18 @@
 (*
  * The three planned O1 producers, PLAN §5.8 S4-S6.
- * S4 and S6 follow from the per-pass contracts (o1ContractTheorems) by the
- * composition in o1PipelineCompose. Each contract theorem comes from its
- * pass theory. S5 follows from the
+ * S4 (o1StaticPipelineCorrect) and S6 follow from the per-pass contracts
+ * (o1ContractTheorems) by the pipeline composition. Each contract theorem
+ * comes from its pass theory. S5 follows from the
  * output's memory invariant and the generated plan's spill layout.
  * No compiler hook or final-unit check is changed to obtain output shape.
- * S4 supplies the lowered output invariant at its chosen input oracle;
- * S5 consumes that same output invariant for codegen.
- * run_venom_pipeline_run_bounded (S6b) is the output's resource bound,
- * which codegen's gas proof consumes.
+ * The ordinary and static-prefix S4 cases give forward simulation. The
+ * ordinary case supplies the lowered output invariant at its chosen input
+ * oracle; S5 consumes that invariant for codegen. The static-prefix case
+ * supplies memory facts outside the prefix, and the halting-create case
+ * supplies a joint trace to the exemption. The latter two cases give source
+ * exceptional halt on termination.
+ * o1StaticPipelineCorrect.run_venom_pipeline_run_bounded (S6b) is the
+ * output's resource bound, which codegen's gas proof consumes.
  *)
 Theory o1PipelineCorrect
 Ancestors
@@ -25,7 +29,7 @@ Definition o1_pipeline_def:
     run_venom_pipeline (K T) (K T) (K T) rpolicy o1_pipeline_spec unit
 End
 
-(* ===== S4: semantic forward simulation ===== *)
+(* ===== S4: supporting facts ===== *)
 
 (* No DALLOCA, stated per instruction. *)
 Theorem every_no_dalloca:

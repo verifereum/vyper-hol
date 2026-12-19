@@ -58,63 +58,6 @@ Proof
   gvs[eval_operand_def, lookup_var_def]
 QED
 
-Theorem selected_stop_codecopy_paired_visit:
-  cfg_norm_joint_cursors C8 C9 (schedules,current,saved)
-    (JointConfig stk8 PG8 G8 tn8 fn8 inst8 s8 oms8 om8 hs8 h8)
-    (JointConfig stk9 PG9 G9 tn9 fn9 inst9 s9 oms9 om9 hs9 h9) /\
-  LIST_REL (\f g. g = dft_fn f) C7.ctx_functions C8.ctx_functions /\
-  LIST_REL dft_fn_rel C7.ctx_functions C8.ctx_functions /\
-  C8.ctx_entry = C7.ctx_entry /\ o1_ctx_shape C7 /\
-  ctx_labels_bound C7 vs0.vs_labels /\ o1_initial_state_ok vs0 /\
-  vs0.vs_fmp = vs0.vs_initial_fmp /\ code_layout_valid vs0 /\
-  (?fn7 u ws. raw_reachable v7 C7 fn7 inst8 (u with vs_gas_readings := ws) /\
-    ~in_revert_forward fn7 u /\ fn8 = dft_fn fn7 /\
-    u.vs_current_bb = s8.vs_current_bb /\ ev_reachable orc vs0 C7 p d fn7 inst8 u) /\
-  (!fn7 u. ev_reachable orc vs0 C7 p d fn7 inst8 u ==> LENGTH u.vs_requests <= k) /\
-  ev_reachable orc vs0 C8 p d fn8 inst8 (s8 with vs_gas_readings := vs0.vs_gas_readings) /\
-  inst9.inst_opcode = CODECOPY /\ inst9.inst_operands = [dst; Var x; sz] /\
-  code_end_var fn9 x /\ eval_operand (Var x) s9 = SOME src ==>
-  ?fn7 u. raw_reachable v7 C7 fn7 inst9 u /\ code_end_var fn7 x /\
-    eval_operand (Var x) u = SOME src /\ u.vs_labels = s9.vs_labels /\
-    u.vs_requests = s9.vs_requests
-Proof
-  disch_then (map_every assume_tac o CONJUNCTS) >>
-  qpat_x_assum `?fn7 u ws. raw_reachable v7 C7 fn7 inst8 _ /\ _`
-    (qx_choosel_then [`fn7`, `u`, `ws`] (map_every assume_tac o CONJUNCTS)) >>
-  `MEM (Var x) inst9.inst_operands` by simp[] >>
-  drule_all_then (map_every assume_tac o CONJUNCTS) request_cut_cfg_codecopy >>
-  qpat_x_assum `inst8 = inst9` SUBST_ALL_TAC >>
-  qpat_assum `ev_reachable orc vs0 C7 p d fn7 inst9 u`
-    (assume_tac o MATCH_MP ev_reachable_function_member) >>
-  `o1_fn_shape C7 fn7` by fs[o1_ctx_shape_def, EVERY_MEM] >>
-  `EVERY label_positions_ok (fn_insts fn7)` by
-    fs[o1_fn_shape_def, fn_shape_ok_def, EVERY_MEM, inst_shape_ok_def] >>
-  `code_end_var fn7 x` by metis_tac[dft_code_end_var_reflect] >>
-  mp_tac (Q.INST [`initial` |-> `vs0`, `src` |-> `fn7`, `dst` |-> `fn8`,
-    `t` |-> `s8 with vs_gas_readings := vs0.vs_gas_readings`, `inst` |-> `inst9`]
-    request_cut_retained_abort_observation) >>
-  impl_tac >- (simp[inv_memory_observation_def] >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
-  disch_then (CONJUNCTS_THEN2 (qspec_then `Var x` mp_tac)
-    (CONJUNCTS_THEN2 (K all_tac) (qx_choose_then `extra` (map_every assume_tac o CONJUNCTS)))) >>
-  simp[eval_operand_def, lookup_var_def] >> disch_then assume_tac >>
-  `extra = []` by fs[write_effects_def] >>
-  `u.vs_requests = s8.vs_requests` by fs[] >>
-  `u.vs_labels = s8.vs_labels` by
-    (map_every (fn pat => qpat_assum pat (mp_tac o MATCH_MP ev_reachable_labels))
-       [`ev_reachable orc vs0 C7 p d fn7 inst9 u`,
-        `ev_reachable orc vs0 C8 p d fn8 inst9 (s8 with vs_gas_readings := vs0.vs_gas_readings)`] >>
-     simp[]) >>
-  drule_then assume_tac cfg_norm_joint_cursor_execution_frame >>
-  `s8.vs_requests = s9.vs_requests /\ s8.vs_labels = s9.vs_labels` by
-    (conj_tac
-     >- (qpat_assum `execution_frame s8 = execution_frame s9`
-           (mp_tac o AP_TERM ``\s. s.vs_requests``) >> simp_tac (srw_ss()) [execution_frame_def]) >>
-     qpat_assum `execution_frame s8 = execution_frame s9`
-       (mp_tac o AP_TERM ``\s. s.vs_labels``) >> simp_tac (srw_ss()) [execution_frame_def]) >>
-  qexistsl_tac [`fn7`, `u with vs_gas_readings := ws`] >>
-  fs[eval_operand_def, lookup_var_def]
-QED
-
 Theorem selected_stop_codecopy:
   cfg_norm_joint_cursors C8 C9 (schedules,current,saved)
     (JointConfig stk8 PG8 G8 tn8 fn8 inst8 s8 oms8 om8 hs8 h8)

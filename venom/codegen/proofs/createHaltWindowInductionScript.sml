@@ -838,19 +838,6 @@ Overload window_pin[local] =
            (if inst.inst_opcode = CREATE then NONE
             else eval_operand (EL 3 inst.inst_operands) s) = rq)``
 
-Triviality window_gas_count_step:
-  get_instruction bb s.vs_inst_idx = SOME inst /\
-  s.vs_inst_idx < j /\ t.vs_inst_idx = SUC s.vs_inst_idx ==>
-  window_gas_count bb j s = window_gas_count bb j t + (if inst.inst_opcode = GAS then 1 else 0)
-Proof
-  strip_tac >>
-  `s.vs_inst_idx < LENGTH bb.bb_instructions /\ EL s.vs_inst_idx bb.bb_instructions = inst` by
-    fs[get_instruction_def, AllCaseEqs()] >>
-  `j - s.vs_inst_idx = SUC (j - SUC s.vs_inst_idx)` by decide_tac >>
-  asm_simp_tac (srw_ss()) [Once DROP_CONS_EL] >>
-  Cases_on `inst.inst_opcode = GAS` >> simp[]
-QED
-
 Triviality window_block_step_budget:
   get_instruction bb s.vs_inst_idx = SOME inst /\ block_step bb s = (OK t,F) /\
   inst.inst_opcode <> INVOKE ==>
@@ -977,7 +964,7 @@ Proof
       simp[next_inst_def, ADD1] >> strip_tac >>
       `window_gas_count bb j s = window_gas_count bb j (next_inst s)` by
         (drule_at (Pat `get_instruction _ _ = _`)
-           (Q.INST [`t` |-> `next_inst s`] window_gas_count_step) >>
+           (Q.INST [`u` |-> `next_inst s`] (REWRITE_RULE [GSYM ADD1] gas_count_advance)) >>
          fs[MEM, next_inst_def, ADD1]) >>
       fs[next_inst_def]) >>
   drule_all pin_run_plain >> strip_tac >>
@@ -986,7 +973,7 @@ Proof
   drule_all window_block_step_budget >> strip_tac >>
   drule block_step_increments_idx >> strip_tac >>
   first_x_assum drule_all >> strip_tac >>
-  drule_all window_gas_count_step >> strip_tac >>
+  drule_all (REWRITE_RULE [GSYM ADD1] gas_count_advance) >> strip_tac >>
   simp[GSYM DROP_DROP_T] >> metis_tac[IS_PREFIX_TRANS]
 QED
 
@@ -1046,7 +1033,7 @@ Resume window_entry_next_block[step]:
   `window_gas_count bb j (next_inst post) = window_gas_count bb j s` by
     (`j - s.vs_inst_idx <> 0` by decide_tac >>
      `(next_inst post).vs_inst_idx = SUC s.vs_inst_idx` by fs[next_inst_def, ADD1] >>
-     drule_all window_gas_count_step >> simp[]) >>
+     drule_all (REWRITE_RULE [GSYM ADD1] gas_count_advance) >> simp[]) >>
   qexistsl_tac [`next_inst post`, `ts`, `inst`] >>
   gvs[block_step_def, next_inst_def, ADD1]
 QED
@@ -1360,7 +1347,7 @@ Proof
   `inst.inst_opcode <> GAS` by fs[MEM] >>
   drule_all step_inst_base_gas_readings >> strip_tac >>
   `(next_inst post).vs_inst_idx = SUC s.vs_inst_idx` by fs[next_inst_def, ADD1] >>
-  drule_all window_gas_count_step >> strip_tac >>
+  drule_all (REWRITE_RULE [GSYM ADD1] gas_count_advance) >> strip_tac >>
   qexistsl_tac [`steps`, `a'`, `ss'`, `next_inst post`, `m`, `ts`] >>
   fs[block_step_def, next_inst_def, ADD1] >> first_assum ACCEPT_TAC
 QED
@@ -1860,7 +1847,7 @@ Triviality window_fields_step:
   window_fields bb j s SZ rq RD SZ0 rq0 ==>
   window_fields bb j t SZ rq RD SZ0 rq0
 Proof
-  strip_tac >> drule_all window_gas_count_step >> strip_tac >>
+  strip_tac >> drule_all (REWRITE_RULE [GSYM ADD1] gas_count_advance) >> strip_tac >>
   Cases_on `inst.inst_opcode = GAS` >> fs[] >>
   Cases_on `s.vs_gas_readings` >> fs[] >>
   simp[DROP_DROP_T, ADD_COMM]
