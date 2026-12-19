@@ -472,7 +472,7 @@ Proof
   `body_expr_full_ok_mods mods exps cx e` by
     fs[bodyFullPredsModsTheory.body_iterator_full_ok_mods_def] >>
   `cenv_module_pins_mods mods c` by fs[bodyInvSplitTheory.contract_inv_def] >>
-  `expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  `expr_vv_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
      c cx (expr_type e) e es` by
     (drule_all bodySimFullMainWidenedFactsTheory.expr_vv_sim_full_mods_wide >>
      disch_then (fn th => rewrite_tac[GSYM th]) >>
@@ -480,15 +480,15 @@ Proof
        (strip_assume_tac o ONCE_REWRITE_RULE
           [bodyFullPredsModsTheory.body_expr_full_ok_mods_def]) >>
      qpat_assum `!DF lo d PG src tops ctx shadow_ctx func shadow_func cenv env ty es.
-          _ ==> expr_sim_full_mods _ _ _ _ _ _ /\ expr_vv_sim_full_mods _ _ _ _ _ _`
+          _ ==> expr_sim_full_mods F _ _ _ _ _ _ /\ expr_vv_sim_full_mods F _ _ _ _ _ _`
        (mp_tac o SIMP_RULE bool_ss [FORALL_AND_THM, IMP_CONJ_THM]) >>
      disch_then strip_assume_tac >>
      qpat_assum `!DF lo d PG src tops ctx shadow_ctx func shadow_func cenv env ty es.
-          _ ==> expr_vv_sim_full_mods _ _ _ _ _ _` irule >>
+          _ ==> expr_vv_sim_full_mods F _ _ _ _ _ _` irule >>
      simp[] >> metis_tac[]) >>
   qpat_assum `expr_writes_ok (\_. F) e` (fn write_free =>
     simp[write_free] >>
-    qpat_x_assum `expr_vv_sim_full _ _ _ _ _ _`
+    qpat_x_assum `expr_vv_sim_full F _ _ _ _ _ _`
       (mp_tac o SIMP_RULE (srw_ss()) [expr_vv_sim_full_def, write_free])) >>
   disch_then (qspecl_then [`st0`, `sa`, `sb`, `shadow_sa`, `shadow_sb`,
                             `vv`, `s`, `G`, `tn`] mp_tac) >>
@@ -1677,11 +1677,12 @@ Resume for_memory_word_element_joint_frame[path]:
   `inst_seq_ptr F D lo ctx func PG G tn [ld;st] s G1 tn2` by
     (once_rewrite_tac[fragGasSeqPtrTheory.inst_seq_ptr_def] >>
      qpat_assum `step_inst_base ld s = OK u` (fn th => rewrite_tac[th, venomExecSemanticsTheory.exec_result_case_def] >> BETA_TAC) >>
+     rewrite_tac[mode_step_taint_false] >>
      map_every (fn q => qpat_assum q (rewrite_tac o single o SYM o REWRITE_RULE [markerTheory.Abbrev_def]))
        [`Abbrev (p = _)`, `Abbrev (G1 = _)`, `Abbrev (tn1 = _)`] >>
      once_rewrite_tac[fragGasSeqPtrTheory.inst_seq_ptr_def] >>
      qpat_assum `step_inst_base st p = OK _` (fn th => rewrite_tac[th, venomExecSemanticsTheory.exec_result_case_def] >> BETA_TAC) >>
-     rewrite_tac[fragGasSeqPtrTheory.inst_seq_ptr_def] >>
+     rewrite_tac[fragGasSeqPtrTheory.inst_seq_ptr_def, mode_step_taint_false] >>
      map_every (fn q => qpat_assum q (rewrite_tac o single))
        [`ptr_inst_ok _ _ _ _ _ _ _ ld s`, `ptr_inst_ok _ _ _ _ _ _ _ st p`,
         `step_prov _ _ st _ = _`, `step_taint st p _ _ = _`]) >>
