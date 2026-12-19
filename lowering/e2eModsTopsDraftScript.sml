@@ -2561,13 +2561,22 @@ val linked_deploy_reject_code_end_tac =
 val linked_deploy_reject_sim_tac =
   qspecl_then [`D`, `imm_len_mods mods`, `rpolicy`, `deploy_unit`,
                 `deploy_out`, `vs`, `fmp`]
-    mp_tac o1PipelineCorrectTheory.run_venom_pipeline_correct >>
-  impl_tac >- (rpt conj_tac >> FIRST_ASSUM ACCEPT_TAC) >>
+    mp_tac o1StaticPipelineCorrectTheory.run_venom_pipeline_correct_static_abort >>
+  impl_tac >- fs[o1_run_state_ok_def] >>
   disch_then (qx_choose_then `vrun` strip_assume_tac) >>
   qpat_assum `!vi. raw_variant _ vi vs ==> _` (drule_then strip_assume_tac) >>
-  qpat_x_assum `_ ==> ctx_sim D _ _ vrun vs /\ _` mp_tac >>
+  qpat_x_assum `raw_unit_memory_ok _ vrun /\ _ ==> _` mp_tac >>
   impl_tac >- asm_rewrite_tac[] >>
-  disch_then strip_assume_tac >>
+  reverse (disch_then (DISJ_CASES_THEN (CONJUNCTS_THEN2 assume_tac assume_tac)))
+  >- (qpat_x_assum `!n. terminates (run_context n deploy_unit.cu_context vrun) ==> _`
+        (qspec_then `1` mp_tac) >>
+      asm_simp_tac (srw_ss()) [terminates_def]) >>
+  `o1_lowered_inv deploy_out.po_unit.cu_context vs` by
+    (qpat_x_assum `o1_lowered_inv _ _ \/ _`
+       (DISJ_CASES_THEN2 ACCEPT_TAC STRIP_ASSUME_TAC) >>
+     qpat_x_assum `!n. terminates (run_context n deploy_unit.cu_context vrun) ==> _`
+       (qspec_then `1` mp_tac) >>
+     asm_simp_tac (srw_ss()) [terminates_def]) >>
   `?opt_fuel post. run_context opt_fuel deploy_out.po_unit.cu_context vs =
                    Abort Revert_abort post` by
     (qpat_assum `ctx_sim D _ _ vrun vs` (mp_tac o PURE_REWRITE_RULE [ctx_sim_def]) >>
@@ -10730,13 +10739,22 @@ Resume e2e_deploy_correctness_mods[linked_empty_deploy_s4]:
      metis_tac[dftGasInvOracleFrameTheory.raw_reachable_call_ctx]) >>
   qspecl_then [`D`, `imm_len_mods mods`, `rpolicy`, `deploy_unit`,
                 `deploy_out`, `vs`, `fmp`]
-    mp_tac o1PipelineCorrectTheory.run_venom_pipeline_correct >>
-  impl_tac >- (rpt conj_tac >> FIRST_ASSUM ACCEPT_TAC) >>
+    mp_tac o1StaticPipelineCorrectTheory.run_venom_pipeline_correct_static_abort >>
+  impl_tac >- fs[o1_run_state_ok_def] >>
   disch_then (qx_choose_then `vrun` strip_assume_tac) >>
   qpat_assum `!vi. raw_variant _ vi vs ==> _` (drule_then strip_assume_tac) >>
-  qpat_x_assum `_ ==> ctx_sim D _ _ vrun vs /\ _` mp_tac >>
+  qpat_x_assum `raw_unit_memory_ok _ vrun /\ _ ==> _` mp_tac >>
   impl_tac >- asm_rewrite_tac[] >>
-  disch_then strip_assume_tac >>
+  reverse (disch_then (DISJ_CASES_THEN (CONJUNCTS_THEN2 assume_tac assume_tac)))
+  >- (qpat_x_assum `!n. terminates (run_context n deploy_unit.cu_context vrun) ==> _`
+        (qspec_then `1` mp_tac) >>
+      asm_simp_tac (srw_ss()) [terminates_def]) >>
+  `o1_lowered_inv deploy_out.po_unit.cu_context vs` by
+    (qpat_x_assum `o1_lowered_inv _ _ \/ _`
+       (DISJ_CASES_THEN2 ACCEPT_TAC STRIP_ASSUME_TAC) >>
+     qpat_x_assum `!n. terminates (run_context n deploy_unit.cu_context vrun) ==> _`
+       (qspec_then `1` mp_tac) >>
+     asm_simp_tac (srw_ss()) [terminates_def]) >>
   qpat_x_assum `ctx_sim D _ _ vrun vs` (mp_tac o REWRITE_RULE [ctx_sim_def]) >>
   disch_then (qspec_then `1` mp_tac) >>
   simp[terminates_def] >>
@@ -12458,13 +12476,22 @@ Resume e2e_deploy_gas_sufficient_mods[linked_empty_deploy_gas_shadow]:
      metis_tac[dftGasInvOracleFrameTheory.raw_reachable_call_ctx]) >>
   qspecl_then [`D`, `imm_len_mods mods`, `rpolicy`, `deploy_unit`,
                 `deploy_out`, `vs`, `fmp`]
-    mp_tac o1PipelineCorrectTheory.run_venom_pipeline_correct >>
-  impl_tac >- (rpt conj_tac >> FIRST_ASSUM ACCEPT_TAC) >>
+    mp_tac o1StaticPipelineCorrectTheory.run_venom_pipeline_correct_static_abort >>
+  impl_tac >- fs[o1_run_state_ok_def] >>
   disch_then (qx_choose_then `vrun` strip_assume_tac) >>
   qpat_assum `!vi. raw_variant _ vi vs ==> _ /\ _ /\ taint_within _ _ vi /\ _` (drule_then strip_assume_tac) >>
-  qpat_x_assum `_ ==> ctx_sim D _ _ vrun vs /\ _` mp_tac >>
+  qpat_x_assum `raw_unit_memory_ok _ vrun /\ _ ==> _` mp_tac >>
   impl_tac >- asm_rewrite_tac[] >>
-  disch_then strip_assume_tac >>
+  reverse (disch_then (DISJ_CASES_THEN (CONJUNCTS_THEN2 assume_tac assume_tac)))
+  >- (qpat_x_assum `!n. terminates (run_context n deploy_unit.cu_context vrun) ==> _`
+        (qspec_then `1` mp_tac) >>
+      asm_simp_tac (srw_ss()) [terminates_def]) >>
+  `o1_lowered_inv deploy_out.po_unit.cu_context vs` by
+    (qpat_x_assum `o1_lowered_inv _ _ \/ _`
+       (DISJ_CASES_THEN2 ACCEPT_TAC STRIP_ASSUME_TAC) >>
+     qpat_x_assum `!n. terminates (run_context n deploy_unit.cu_context vrun) ==> _`
+       (qspec_then `1` mp_tac) >>
+     asm_simp_tac (srw_ss()) [terminates_def]) >>
   qpat_x_assum `ctx_sim D _ _ vrun vs` (mp_tac o REWRITE_RULE [ctx_sim_def]) >>
   disch_then (qspec_then `1` mp_tac) >>
   simp[terminates_def] >>
