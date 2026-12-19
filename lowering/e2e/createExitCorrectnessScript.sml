@@ -109,7 +109,7 @@ Theorem deploy_correct_excuse_close:
    LENGTH RQ = LENGTH (call_requests (shadow_head es))) ∧
   wf_state es ∧ es.contexts = (entry,rb)::rest ∧
   entry.msgParams.outputTo = Code a ∧ run_call (shadow_head es) = SOME (r0,final) ∧
-  ((∃m. exc = Error (RuntimeError m)) ∨ exc = AssertException "UNREACHABLE") ⇒
+  ((∃e. exc = Error e ∧ ∀d. e ≠ RevertData d) ∨ exc = AssertException "UNREACHABLE") ⇒
   ∃r es'. run_call es = SOME (r,es') ∧
     exception_outcome_rel exc es r es'
 Proof
@@ -120,7 +120,7 @@ Proof
      asm_rewrite_tac[]) >>
   drule_all deploy_shadow_exception >> strip_tac >>
   qexistsl_tac [`r0`, `es'`] >>
-  qpat_x_assum `(∃m. exc = Error (RuntimeError m)) ∨ _` strip_assume_tac >>
+  qpat_x_assum `(∃e. exc = Error e ∧ ∀d. e ≠ RevertData d) ∨ _` strip_assume_tac >>
   gvs[exception_outcome_rel_def] >> metis_tac[]
 QED
 
@@ -150,7 +150,7 @@ Theorem deploy_excuse_close_unmet_count:
        (sym_init E)) ∧ run_call (shadow_head es) = SOME (r0,final) ∧
   wf_state es ∧ es.contexts = (entry,rb)::rest ∧
   entry.msgParams.outputTo = Code a ∧
-  ((∃m. exc = Error (RuntimeError m)) ∨ exc = AssertException "UNREACHABLE") ⇒
+  ((∃e. exc = Error e ∧ ∀d. e ≠ RevertData d) ∨ exc = AssertException "UNREACHABLE") ⇒
   ∃r es'.
     run_call es = SOME (r,es') ∧
     exception_outcome_rel exc es r es'
@@ -161,6 +161,6 @@ Proof
   impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
   strip_tac >> drule_all deploy_shadow_exception >> strip_tac >>
   qexistsl_tac [`r0`, `es'`] >>
-  qpat_x_assum `(∃m. exc = Error (RuntimeError m)) ∨ _` strip_assume_tac >>
+  qpat_x_assum `(∃e. exc = Error e ∧ ∀d. e ≠ RevertData d) ∨ _` strip_assume_tac >>
   gvs[exception_outcome_rel_def] >> metis_tac[]
 QED
