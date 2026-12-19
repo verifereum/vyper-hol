@@ -4345,6 +4345,70 @@ Proof
   conj_tac >> first_assum ACCEPT_TAC
 QED
 
+Triviality write_step_snapshot_value:
+  ALL_DISTINCT (state_insts last) /\ ^unique_nonassign_definitions func ==>
+  ^(inst [alpha |-> ``:vyper_value``] write_step) last
+    (^write_base_invariant P first last func ce reserved)
+    (compile_snapshot_vv cenv copy vv)
+    (\v. ^write_base_invariant P first last func ce reserved)
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> strip_tac >>
+  PURE_REWRITE_TAC [exprLoweringTheory.compile_snapshot_vv_def] >>
+  IF_CASES_TAC
+  >- (write_bind_tac ``:operand`` `\v. ^write_base_invariant P first last func ce reserved` >>
+      conj_tac >- (match_mp_tac (full_beta write_step_unwrap_value) >> simp[]) >>
+      gen_tac >> write_base_return_tac) >>
+  Cases_on `copy` >> PURE_REWRITE_TAC [COND_CLAUSES]
+  >- (write_bind_tac ``:operand`` `\v. ^write_base_invariant P first last func ce reserved` >>
+      conj_tac >- (match_mp_tac (full_beta write_step_materialize_value) >> simp[]) >>
+      gen_tac >> write_base_return_tac) >>
+  write_base_return_tac
+QED
+
+Triviality write_step_word_copy_to_code:
+  fn_ptr_ok P func ==>
+  ^(inst [alpha |-> ``:string``] write_step) last
+    (^write_at P first last func ce reserved dst)
+    (compile_word_copy_loop_base src dst cnt LocMemory LocCode ctor imm)
+    (\v. ^write_at P first last func ce reserved dst)
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> strip_tac >>
+  PURE_REWRITE_TAC [compile_word_copy_loop_base_def, LET_THM, comp_ignore_bind_def,
+                    word_scale_def, REFL_CLAUSE, COND_CLAUSES] >> BETA_TAC >>
+  PURE_REWRITE_TAC [REFL_CLAUSE, COND_CLAUSES] >>
+  ntac 10 write_no_write_bind_tac >>
+  ntac 3 (ho_match_mp_tac (full_beta write_step_nonwriting_bind) >> conj_tac
+    >- simp[full_beta no_write_ptr_load, full_beta no_write_scaled_source_offset] >> gen_tac) >>
+  ho_match_mp_tac (full_beta (Q.INST [
+    `post` |-> `\u. ^write_at P first last func ce reserved dst`]
+    (INST_TYPE [alpha |-> ``:unit``, beta |-> ``:string``] write_step_bind))) >>
+  conj_tac >-
+    (PURE_REWRITE_TAC [compile_ptr_store_def] >> Cases_on `ctor` >>
+     PURE_REWRITE_TAC [COND_CLAUSES]
+     >- (ho_match_mp_tac (full_beta write_step_immutable_word_store) >> simp[]) >>
+     ho_match_mp_tac (full_beta write_step_nonwriting) >>
+     simp[full_beta no_write_emit_void, mk_inst_def, mem_write_ops_def]) >>
+  gen_tac >> ntac 3 write_no_write_bind_tac >>
+  ho_match_mp_tac (full_beta write_step_nonwriting) >> simp[full_beta no_write_primitives]
+QED
+
+Triviality write_step_store_immutable_bytestring:
+  fn_ptr_ok P func ==>
+  ^(inst [alpha |-> ``:unit``] write_step) last
+    (^write_at P first last func ce reserved dst)
+    (compile_store_immutable_bytestring imm src dst)
+    (\u. ^write_at P first last func ce reserved dst)
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> strip_tac >>
+  PURE_REWRITE_TAC [compile_store_immutable_bytestring_def] >>
+  ho_match_mp_tac (full_beta write_step_nonwriting_bind) >>
+  conj_tac >- MATCH_ACCEPT_TAC (full_beta no_write_bytestring_word_count) >>
+  gen_tac >>
+  write_ignore_tac `^write_at P first last func ce reserved dst` >>
+  conj_tac >- (match_mp_tac (full_beta write_step_word_copy_to_code) >> simp[]) >>
+  write_at_return_tac
+QED
+
 Triviality no_write_fresh_vars:
   !n. ^(inst [alpha |-> ``:string list``] no_write_step) (fresh_vars n)
 Proof
