@@ -5989,3 +5989,59 @@ Proof
   PURE_REWRITE_TAC [comp_ignore_bind_def, comp_bind_assoc] >> BETA_TAC >>
   disch_then ACCEPT_TAC
 QED
+
+Triviality write_step_scalar_with_frame:
+  ALL_DISTINCT (state_insts last) /\ ^unique_nonassign_definitions func /\
+  ^scalar_emit P func opc ops /\ (!a b. a SUBSET b /\ frame a ==> frame b) ==>
+  ^(inst [alpha |-> ``:operand``] write_step) last
+    (\issued st. ^write_base_invariant P first last func ce reserved issued st /\ frame issued)
+    (emit_op opc ops)
+    (\v issued st. ^write_base_invariant P first last func ce reserved issued st /\
+      (^write_scalar P func issued v /\ frame issued))
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> strip_tac >>
+  ho_match_mp_tac (full_beta (Q.INST [
+    `frame` |-> `frame`,
+    `provides` |-> `\v issued. ^write_scalar P func issued v`,
+    `invariant` |-> `^write_base_invariant P first last func ce reserved`]
+    (INST_TYPE [alpha |-> ``:operand``] write_step_keep_precondition))) >>
+  conj_tac
+  >- (ho_match_mp_tac (full_beta (Q.INST [
+       `pre'` |-> `^write_base_invariant P first last func ce reserved`,
+       `post'` |-> `\v issued st. ^write_base_invariant P first last func ce reserved issued st /\
+                          ^write_scalar P func issued v`]
+       (INST_TYPE [alpha |-> ``:operand``] write_step_consequence))) >>
+      conj_tac >- SIMP_TAC bool_ss [] >> conj_tac >| [ALL_TAC, SIMP_TAC bool_ss []] >>
+      match_mp_tac (full_beta write_step_scalar) >> simp[]) >>
+  conj_tac >- SIMP_TAC bool_ss [] >>
+  first_assum ACCEPT_TAC
+QED
+
+Triviality write_step_add_with_frame:
+  ALL_DISTINCT (state_insts last) /\ ^unique_nonassign_definitions func /\
+  (!a b. a SUBSET b /\ frame a ==> frame b) ==>
+  ^(inst [alpha |-> ``:operand``] write_step) last
+    (\issued st. ^write_base_invariant P first last func ce reserved issued st /\
+      (^write_scalar P func issued off /\ ^usable_write_operand P func issued dst /\ frame issued))
+    (emit_op ADD [dst; off])
+    (\v issued st. ^write_base_invariant P first last func ce reserved issued st /\
+      (^usable_write_operand P func issued v /\ frame issued))
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
+  disch_then (funpow 2 (CONJUNCTS_THEN2 ASSUME_TAC) ASSUME_TAC) >>
+  ho_match_mp_tac (full_beta (Q.INST [
+    `frame` |-> `frame`,
+    `provides` |-> `\v issued. ^usable_write_operand P func issued v`,
+    `invariant` |-> `^write_base_invariant P first last func ce reserved`]
+    (INST_TYPE [alpha |-> ``:operand``] write_step_keep_precondition))) >>
+  conj_tac
+  >- (ho_match_mp_tac (full_beta (Q.INST [
+       `pre'` |-> `\issued st. (^write_base_invariant P first last func ce reserved issued st /\
+                         ^write_scalar P func issued off) /\ ^usable_write_operand P func issued dst`,
+       `post'` |-> `\v. ^write_at P first last func ce reserved v`]
+       (INST_TYPE [alpha |-> ``:operand``] write_step_consequence))) >>
+      conj_tac >- SIMP_TAC bool_ss [CONJ_ASSOC] >> conj_tac >| [ALL_TAC, SIMP_TAC bool_ss []] >>
+      match_mp_tac (full_beta write_step_address_add) >> simp[]) >>
+  conj_tac >- SIMP_TAC bool_ss [] >>
+  first_assum ACCEPT_TAC
+QED
