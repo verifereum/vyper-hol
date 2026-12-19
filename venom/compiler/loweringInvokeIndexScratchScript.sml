@@ -6892,37 +6892,6 @@ Proof
   Cases_on `h` >> simp[rotate_invoke_ops_def]
 QED
 
-Theorem lowering_invoke_physical_arity:
-  ^stmt_no_param_suffix ==> ^lowering_index_unit ==>
-  !func inst nm args callee.
-    MEM func unit.cu_context.ctx_functions /\ MEM inst (fn_insts func) /\
-    inst.inst_opcode = INVOKE /\ decode_invoke inst = SOME (nm,args) /\
-    lookup_function nm unit.cu_context.ctx_functions = SOME callee ==>
-    LENGTH (rotate_invoke_ops inst.inst_operands) =
-    LENGTH (FILTER (\i. is_param_opcode i.inst_opcode) (fn_entry_insts callee))
-Proof
-  disch_then (fn suffix => disch_then (fn lowered =>
-    CONJUNCTS_THEN2 ASSUME_TAC ASSUME_TAC
-      (MP (MP (full_beta lowering_invoke_index_and_callee_counts) suffix) lowered))) >>
-  qx_genl_tac [`func`,`inst`,`nm`,`args`,`callee`] >>
-  disch_then (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC) >>
-  drule decode_rotate_invoke_length >> disch_tac >>
-  qpat_x_assum `!func inst. _` (qspecl_then [`func`,`inst`] mp_tac) >>
-  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
-  strip_tac >>
-  `internal_label_ok nm /\ LENGTH args = LENGTH (fn_user_param_insts callee)` by
-    (qpat_x_assum `decode_invoke inst = SOME (nm',args')` mp_tac >>
-     qpat_x_assum `lookup_function nm' _ = SOME callee'` mp_tac >>
-     qpat_x_assum `LENGTH args' = LENGTH (fn_user_param_insts callee')` mp_tac >>
-     qpat_x_assum `nm' = internal_fn_label _ _ _ _` mp_tac >>
-     qpat_assum `decode_invoke inst = SOME (nm,args)` (fn th => PURE_REWRITE_TAC [th]) >>
-     simp_tac bool_ss [optionTheory.SOME_11, PAIR_EQ] >>
-     rpt strip_tac >> gvs[internal_label_ok_def, internal_fn_label_prefix]) >>
-  qpat_x_assum `!nm callee. internal_label_ok nm /\ _ ==> _`
-    (qspecl_then [`nm`, `callee`] mp_tac) >>
-  asm_simp_tac bool_ss []
-QED
-
 val internal_invoke_prefix = ``\i.
   i.inst_opcode = INVOKE ==>
   ?nm args. i.inst_operands = Label nm :: args /\ isPREFIX "internal " nm``;
@@ -8807,4 +8776,157 @@ Proof
   impl_tac
   >- (gen_tac >> qpat_assum `!ce lc rt. _` (match_mp_tac o SPEC_ALL) >> simp[]) >>
   simp[]
+QED
+
+Triviality module_runtime_entry_actions:
+  check_contract F layouts addr mods = SOME art /\
+  exports_ok layouts addr mods exps /\
+  EVERY (no_neg_exp_expr o SND) (consts_env_mods mods) /\
+  classify_functions_unit mods exps = (exts,ints,fb,ctor,imp_ctors) /\
+  fallback = set_fallback_package_target target
+    (package_fallback_fn_unit mods T (K global_nonreentrant_slot) fb) /\
+  externals = MAP (set_external_package_target target o
+    package_external_fn_unit mods T (K global_nonreentrant_slot)) exts /\
+  groups = MAP (package_external_group_unit mods target T (K global_nonreentrant_slot)) exts ==>
+  (!func. ^contained_unit_invokes func (^module_arity_at F mods layouts addr)
+    (compile_generate_runtime sels externals [] fallback Linear 0 0 [] info)) /\
+  (!func. ^contained_unit_invokes func (^module_arity_at F mods layouts addr)
+    (compile_generate_grouped_runtime groups [] fallback))
+Proof
+  BETA_TAC >> disch_then (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC) >>
+  `!func. ^contained_unit_invokes func (^module_arity_at F mods layouts addr)
+     (^index_fallback_action fallback)` by
+    (qx_gen_tac `func` >> CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
+     qpat_assum `fallback = _` SUBST1_TAC >>
+     drule_all (full_beta (Q.INST [`target` |-> `target`, `tr` |-> `T`,
+       `keys` |-> `K global_nonreentrant_slot`] checked_runtime_fallback_invokes)) >>
+     disch_then (qspecl_then [`target`, `func`] ACCEPT_TAC)) >>
+  `!func.
+     EVERY (\p. ^contained_unit_invokes func (^module_arity_at F mods layouts addr)
+       (compile_external_fn_body (SND p))) externals /\
+     EVERY (^index_group_ok func (^module_arity_at F mods layouts addr)) groups` by
+    (qx_gen_tac `func` >> CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
+     asm_simp_tac bool_ss [EVERY_MAP] >> conj_tac >>
+     PURE_ONCE_REWRITE_TAC [EVERY_MEM] >>
+     qx_gen_tac `row` >> PairCases_on `row` >> strip_tac >>
+     drule_all (full_beta (Q.INST [`target` |-> `target`, `tr` |-> `T`,
+       `keys` |-> `K global_nonreentrant_slot`] checked_runtime_external_packages)) >>
+     disch_then (qspecl_then [`target`, `func`] (fn th =>
+       simp_tac bool_ss [combinTheory.o_THM] >>
+       CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
+       FIRST [ACCEPT_TAC (CONJUNCT1 th), ACCEPT_TAC (CONJUNCT2 th)]))) >>
+  pop_assum (assume_tac o full_beta) >>
+  RULE_ASSUM_TAC full_beta >>
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
+  conj_tac >> qx_gen_tac `func`
+  >- (match_mp_tac (full_beta (Q.INST [
+        `Q` |-> `^module_arity_at F mods layouts addr`] index_runtime_linear)) >>
+      qpat_assum `!func. EVERY _ externals /\ _` (assume_tac o CONJUNCT1 o Q.SPEC `func`) >>
+      qpat_assum `!func st. ci_mono _ _ /\ _` (assume_tac o Q.SPEC `func`) >>
+      asm_simp_tac bool_ss []) >>
+  match_mp_tac (full_beta (Q.INST [
+    `Q` |-> `^module_arity_at F mods layouts addr`] index_runtime_grouped)) >>
+  qpat_assum `!func. EVERY _ externals /\ _` (assume_tac o CONJUNCT2 o Q.SPEC `func`) >>
+  qpat_assum `!func st. ci_mono _ _ /\ _` (assume_tac o Q.SPEC `func`) >>
+  asm_simp_tac bool_ss []
+QED
+
+Theorem lower_vyper_runtime_module_invoke_arity:
+  check_contract F layouts addr mods = SOME art /\
+  exports_ok layouts addr mods exps /\
+  lower_vyper_runtime_unit_mods mods exps rp = SOME unit ==>
+  ^reachable_invoke_arity_at unit.cu_context
+Proof
+  BETA_TAC >> strip_tac >>
+  Cases_on `classify_functions_unit mods exps` >>
+  rename1 `_ = (exts,classified)` >> PairCases_on `classified` >>
+  qabbrev_tac `sources = order_internals_unit
+    (runtime_internal_order_unit (exported_runtime_fns mods exps) (main_module mods) classified0)
+    classified0` >>
+  qabbrev_tac `packages = MAP (set_internal_package_target rp.rpol_target o
+    package_internal_fn_unit mods T (K global_nonreentrant_slot) F 0) sources` >>
+  qabbrev_tac `fallback = set_fallback_package_target rp.rpol_target
+    (package_fallback_fn_unit mods T (K global_nonreentrant_slot) classified1)` >>
+  qabbrev_tac `externals = MAP (set_external_package_target rp.rpol_target o
+    package_external_fn_unit mods T (K global_nonreentrant_slot)) exts` >>
+  qabbrev_tac `groups = MAP (package_external_group_unit mods rp.rpol_target
+    T (K global_nonreentrant_slot)) exts` >>
+  qabbrev_tac `sels = build_selectors (type_env_all_modules mods) (MAP SND exts)` >>
+  qabbrev_tac `info = build_dense_entry_info sels externals` >>
+  Q.SUBGOAL_THEN `EVERY (no_neg_exp_expr o SND) (consts_env_mods mods) /\
+    (run_grouped_lowering groups packages fallback rp "__entry" = SOME unit \/
+     run_lowering sels externals packages fallback rp 0 0 [] info "__entry" = SOME unit)`
+    (CONJUNCTS_THEN ASSUME_TAC)
+  >- (qpat_x_assum `lower_vyper_runtime_unit_mods _ _ _ = _` mp_tac >>
+     simp[lower_vyper_runtime_unit_mods_def, LET_THM, AllCaseEqs(),
+       Abbr `info`, Abbr `sels`, Abbr `groups`, Abbr `externals`, Abbr `fallback`,
+       Abbr `packages`, Abbr `sources`] >> metis_tac[]) >>
+  `EVERY (\p. internal_label_ok (FST p)) packages` by
+    simp[Abbr `packages`, EVERY_MAP, EVERY_MEM, pairTheory.FORALL_PROD,
+      package_internal_fn_unit_def, set_internal_package_target_def, internal_label_ok_def,
+      internal_fn_label_def] >>
+  mp_tac (full_beta (Q.INST [`target` |-> `rp.rpol_target`,
+    `ints` |-> `classified0`, `fb` |-> `classified1`, `ctor` |-> `classified2`,
+    `imp_ctors` |-> `classified3`, `mods` |-> `mods`, `exps` |-> `exps`,
+    `art` |-> `art`, `layouts` |-> `layouts`, `addr` |-> `addr`,
+    `fallback` |-> `fallback`, `externals` |-> `externals`, `groups` |-> `groups`,
+    `sels` |-> `sels`, `info` |-> `info`] module_runtime_entry_actions)) >>
+  impl_tac
+  >- (rpt conj_tac >> (first_assum ACCEPT_TAC ORELSE
+      simp[Abbr `fallback`, Abbr `externals`, Abbr `groups`])) >>
+  strip_tac >>
+  `?action start final data.
+    action (initial_compile_state "__entry") = ((),start) /\
+    compile_internal_fn_bodies packages start = ((),final) /\
+    extract_context_with_internals "__entry" packages final = SOME (unit.cu_context,data) /\
+    lowering_context_ok unit.cu_context /\
+    EVERY (\bb. ~internal_label_ok bb.bb_label) (all_blocks start) /\
+    (!func. ^contained_unit_invokes func (^module_arity_at F mods layouts addr) action)` by
+    (CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
+     qpat_x_assum `run_grouped_lowering _ _ _ _ _ = _ \/ _` strip_assume_tac
+     >- (`EVERY group_entry_labels_ok groups` by
+           simp[Abbr `groups`, EVERY_MAP, package_external_group_unit_labels] >>
+         drule_all grouped_internal_run_labels >> strip_tac >>
+         qexistsl_tac [`compile_generate_grouped_runtime groups [] fallback`,
+           `start`, `final`, `data`] >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
+     drule runtime_internal_run_labels >>
+     impl_tac
+     >- (rpt conj_tac
+         >- simp[Abbr `sels`, loweringShapePropsTheory.build_selectors_fn_labels]
+         >- simp[Abbr `externals`, EVERY_MAP, EVERY_MEM, pairTheory.FORALL_PROD,
+              package_external_fn_unit_def, set_external_package_target_def,
+              IS_PREFIX_APPEND] >>
+         PURE_REWRITE_TAC [internal_fn_descriptors_map, EVERY_MAP] >>
+         PURE_ONCE_REWRITE_TAC [EVERY_MEM] >>
+         qx_gen_tac `pkg` >> PairCases_on `pkg` >> strip_tac >>
+         qpat_assum `EVERY _ packages`
+           (mp_tac o Q.SPEC `(pkg0,pkg1,pkg2,pkg3,pkg4,pkg5,pkg6,pkg7,pkg8,pkg9,pkg10,pkg11)` o
+             REWRITE_RULE [EVERY_MEM]) >>
+         asm_simp_tac bool_ss [combinTheory.o_THM, UNCURRY, FST, SND]) >>
+     strip_tac >>
+     qexistsl_tac [`compile_generate_runtime sels externals [] fallback Linear 0 0 [] info`,
+       `start`, `final`, `data`] >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  `unit.cu_context.ctx_entry = SOME "__entry"` by
+    (qpat_x_assum `extract_context_with_internals _ _ _ = _` mp_tac >>
+     simp[extract_context_with_internals_def, mk_venom_context_def, AllCaseEqs()] >>
+     strip_tac >>
+     qpat_assum `_ = unit.cu_context` (SUBST1_TAC o SYM) >> simp[]) >>
+  qpat_assum `check_contract F layouts addr mods = SOME art` (fn checked =>
+    mp_tac (MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO] (full_beta (Q.INST [
+      `deploy` |-> `F`, `entry_name` |-> `"__entry"`,
+      `out` |-> `unit.cu_context`, `ctx` |-> `unit.cu_context`,
+      `ints` |-> `classified0`, `fb` |-> `classified1`,
+      `ctor` |-> `classified2`, `imp_ctors` |-> `classified3`,
+      `target` |-> `rp.rpol_target`, `extent` |-> `0n`, `action` |-> `action`,
+      `start` |-> `start`, `final` |-> `final`, `data` |-> `data`,
+      `packages` |-> `packages`, `sources` |-> `sources`]
+      packaged_module_reachable_invoke_arity))) checked)) >>
+  disch_then (mp_tac o SIMP_RULE bool_ss [AND_IMP_INTRO]) >>
+  impl_tac
+  >- (rpt conj_tac >> FIRST [
+      first_assum (ACCEPT_TAC o full_beta),
+      (simp_tac bool_ss [] >> NO_TAC),
+      (simp[Abbr `sources`, order_internals_unit_mem, pairTheory.FORALL_PROD] >> NO_TAC),
+      (simp[Abbr `packages`] >> NO_TAC)]) >>
+  simp_tac bool_ss [CONJ_ASSOC]
 QED

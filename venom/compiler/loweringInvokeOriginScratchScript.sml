@@ -98,3 +98,13 @@ Proof
   simp_tac bool_ss [EVERY_MEM] >>
   rpt strip_tac >> res_tac >> gvs[] >> metis_tac[]
 QED
+
+Theorem lower_vyper_unit_invoke_physical_arity:
+  ^lower_vyper_unit_invoke_physical_arity
+Proof
+  rpt gen_tac >> BETA_TAC >> Cases_on `deploy` >> simp_tac bool_ss [] >> strip_tac
+  >- (drule_all lower_vyper_deploy_module_invoke_arity >>
+      simp_tac bool_ss []) >>
+  drule_all lower_vyper_runtime_module_invoke_arity >>
+  simp_tac bool_ss []
+QED
