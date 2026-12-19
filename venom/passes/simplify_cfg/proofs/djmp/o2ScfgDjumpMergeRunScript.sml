@@ -116,7 +116,7 @@ Resume chain_block_match[phis_ok]:
   qexistsl_tac [`scfg_chain_block a b bb`, `q`] >> simp[]
 QED
 
-Finalise chain_block_match
+Finalise chain_block_match[local]
 
 Triviality chain_run_a_next:
   wf_function f /\ fn_inst_wf f /\
