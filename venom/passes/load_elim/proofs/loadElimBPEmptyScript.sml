@@ -128,15 +128,6 @@ Proof
   metis_tac[le_bp_empty_pass]
 QED
 
-Theorem le_df_iterate_one_step:
-  f (f x) = f x ==> df_iterate f x = f x
-Proof
-  strip_tac >> simp[df_iterate_def]
-  >> once_rewrite_tac[WHILE]
-  >> Cases_on `f x = x` >> simp[]
-  >> once_rewrite_tac[WHILE] >> simp[]
-QED
-
 Theorem le_bp_analyze_empty:
   (!bb inst. MEM bb fn.fn_blocks /\ MEM inst bb.bb_instructions ==>
              inst.inst_opcode <> ALLOCA /\ inst.inst_opcode <> DALLOCA /\ inst.inst_opcode <> BUMP) ==>
