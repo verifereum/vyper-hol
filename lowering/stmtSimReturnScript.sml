@@ -1045,9 +1045,9 @@ Proof
 QED
 
 Theorem stmt_frag_full_retq_weaken:
-  stmt_frag_full F ps cx lctx RetQ cenv accs m shadow_m source es /\
+  stmt_frag_full retaint ps cx lctx RetQ cenv accs m shadow_m source es /\
   (!H v ee gt r. RetQ H v ee gt r ==> RetQ' H v ee gt r) ==>
-  stmt_frag_full F ps cx lctx RetQ' cenv accs m shadow_m source es
+  stmt_frag_full retaint ps cx lctx RetQ' cenv accs m shadow_m source es
 Proof
   PairCases_on `ps` >>
   pure_rewrite_tac[stmt_frag_full_def] >>
@@ -1178,9 +1178,9 @@ Proof
 QED
 
 Theorem frame_ret_ok_full_retq_weaken[local]:
-  frame_ret_ok_full_mods mods ps cx RetQ cenv ty /\
+  frame_ret_ok_full_mods F mods ps cx RetQ cenv ty /\
   (!H v ee gt r. RetQ H v ee gt r ==> RetQ' H v ee gt r) ==>
-  frame_ret_ok_full_mods mods ps cx RetQ' cenv ty
+  frame_ret_ok_full_mods F mods ps cx RetQ' cenv ty
 Proof
   PairCases_on `ps` >> pure_rewrite_tac[frame_ret_ok_full_mods_def] >>
   strip_tac >> rpt gen_tac >> strip_tac >>
@@ -1196,7 +1196,7 @@ Theorem internal_frame_ret_none_full_taint:
     cenv.ce_returns_count = 0 /\
     ((FST cenv.ce_nonreentrant /\ ~SND (SND (SND cenv.ce_nonreentrant))) ==>
       ~cx.txn.is_static) ==>
-    frame_ret_ok_full_mods mods
+    frame_ret_ok_full_mods F mods
       (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func) cx
       (\H v ee gt r. intret_q H func cenv cx ret_tv v ee r /\
         !ir u. r = IntRet ir u /\
@@ -1246,7 +1246,7 @@ Theorem internal_frame_ret_none_full:
     cenv.ce_returns_count = 0 /\
     ((FST cenv.ce_nonreentrant /\ ~SND (SND (SND cenv.ce_nonreentrant))) ==>
       ~cx.txn.is_static) ==>
-    frame_ret_ok_full_mods mods
+    frame_ret_ok_full_mods F mods
       (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func) cx
       (\H v ee gt r. intret_q H func cenv cx ret_tv v ee r) cenv NoneT
 Proof
@@ -1357,12 +1357,12 @@ Theorem return_word_suffix_origin_ptr_taint:
       tn'.t_stor = tn.t_stor /\ tn'.t_trans SUBSET tn.t_trans /\
       tn'.t_imm = tn.t_imm) /\
     !D.
-    gas_origin_ptr_path F (D, lo, explicit, ctx, func, PG) (s, G, tn) []
+    gas_origin_ptr_path retaint (D, lo, explicit, ctx, func, PG) (s, G, tn) []
       (IntRet <| iret_values := [w]; iret_adopt_fmp := NONE |>
          (return_unlock_state cenv s), G', tn')
 Proof
   strip_tac >>
-  mp_tac (Q.INST [`sa` |-> `sm`, `retaint` |-> `F`] return_unlock_origin_ptr_taint) >>
+  mp_tac (Q.INST [`sa` |-> `sm`, `retaint` |-> `retaint`] return_unlock_origin_ptr_taint) >>
   impl_tac >- fs[] >> strip_tac >>
   qexistsl_tac [`G'`, `tn'`] >> simp[] >> gen_tac >>
   drule compile_return_unlock_shape >> strip_tac >>
@@ -1379,7 +1379,7 @@ Proof
      rpt strip_tac >> fs[allocas_from_def, lookup_var_def] >> metis_tac[]) >>
   `op_taint tn' op = {} /\ op_taint tn' (Var rpc) = {}` by
     (Cases_on `op` >> fs[op_taint_def]) >>
-  `gas_origin_ptr_path F (D, lo, explicit, ctx, func, PG) (s1, G', tn') []
+  `gas_origin_ptr_path retaint (D, lo, explicit, ctx, func, PG) (s1, G', tn') []
      (IntRet <| iret_values := [w]; iret_adopt_fmp := NONE |> s1, G', tn')` by
     (irule (Q.INST [`ops` |-> `[op]`] emitted_ret_origin_ptr) >>
      simp[eval_operands_def] >>
@@ -1502,7 +1502,7 @@ Resume compile_return_word_int_frag_full_taint[word_return_suffix]:
      fs[call_ctx_rel_def, ghost_inv_at_def]) >>
   drule_all return_word_suffix_origin_ptr_taint >>
   disch_then (strip_assume_tac o
-    Q.INST [`tn` |-> `tn1`, `G` |-> `G1`,
+    Q.INST [`tn` |-> `tn1`, `G` |-> `G1`, `retaint` |-> `F`,
             `explicit` |-> `gas_explicit_sites ctx shadow_ctx`] o SPEC_ALL) >>
   `ctor_immutable_kept lo (stmts_accesses cenv.ce_modules [Return (SOME e)])
      cenv cx s0 tn0 (return_unlock_state cenv t) tn'` by
@@ -1604,7 +1604,7 @@ Theorem internal_frame_ret_word_full_taint:
     is_word_type ty /\ evaluate_type (get_tenv cx) ty = SOME tv /\
     ((FST cenv.ce_nonreentrant /\ ~SND (SND (SND cenv.ce_nonreentrant))) ==>
       ~cx.txn.is_static) ==>
-    frame_ret_ok_full_mods mods
+    frame_ret_ok_full_mods F mods
       (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func) cx
       (\H v ee gt r. intret_q H func cenv cx tv v ee r /\
         !ir u. r = IntRet ir u /\
@@ -1661,7 +1661,7 @@ Theorem internal_frame_ret_word_full:
     is_word_type ty /\ evaluate_type (get_tenv cx) ty = SOME tv /\
     ((FST cenv.ce_nonreentrant /\ ~SND (SND (SND cenv.ce_nonreentrant))) ==>
       ~cx.txn.is_static) ==>
-    frame_ret_ok_full_mods mods
+    frame_ret_ok_full_mods F mods
       (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func) cx
       (\H v ee gt r. intret_q H func cenv cx tv v ee r) cenv ty
 Proof
