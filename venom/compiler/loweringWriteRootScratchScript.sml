@@ -13083,3 +13083,150 @@ Proof
   rpt gen_tac >> disch_tac >>
   qexists_tac `registered with ce_imm_alloca := imm_opt` >> first_assum ACCEPT_TAC
 QED
+
+Triviality internal_prefix_capture_layout:
+  ^internal_entry_prefix first = ((rb,captured,rpc),st) ==>
+  IS_SOME rb = has_rb /\ MAP FST (FST captured) = MAP FST params
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
+  Cases_on `has_rb` >>
+  simp[comp_bind_def, comp_return_def, pairTheory.ELIM_UNCURRY, optionTheory.IS_SOME_DEF] >>
+  strip_tac >> gvs[] >> simp[internal_param_decls_names]
+QED
+
+Triviality deploy_internal_cut_write_roots:
+  compile_internal_function ce params has_rb nr nk tr view T cap stmts rt first = ((),last) /\
+  fn_has_code first last func /\
+  (!inst. MEM inst (fn_insts func) ==> MEM inst (added_insts first last)) /\
+  ALL_DISTINCT (state_insts last) /\ ^unique_nonassign_definitions func /\ fn_ptr_ok P func /\
+  (!name opnd sz. FLOOKUP ce.ce_vars name <> SOME (PtrVar opnd sz)) /\
+  ce.ce_imm_alloca = NONE /\
+  (if has_rb then ?off sz. ce.ce_return_buf = SOME (MemLoc off sz)
+   else ce.ce_return_buf = NONE) /\
+  (!name off sz. FLOOKUP ce.ce_vars name = SOME (MemLoc off sz) ==> MEM name (MAP FST params)) /\
+  ^(subst [``entry:compile_state`` |-> ``first:compile_state``]
+    (snd (dest_imp (concl lowering_internal_entry_output_state)))) ==>
+  ^function_write_roots P func
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
+  disch_then (funpow 10 (CONJUNCTS_THEN2 ASSUME_TAC) ASSUME_TAC) >>
+  Cases_on `^internal_entry_prefix first` >>
+  rename1 `^internal_entry_prefix first = (captures,pre_fixed)` >>
+  PairCases_on `captures` >>
+  rename1 `_ = ((rb,captured,rpc),pre_fixed)` >>
+  drule internal_prefix_capture_layout >>
+  disch_then (CONJUNCTS_THEN ASSUME_TAC) >>
+  RULE_ASSUM_TAC full_beta >>
+  `?imm_opt start.
+    (if cap > 0 then
+      (?aid buf. compile_fixed_region_with_id cap pre_fixed = ((aid,buf),start) /\
+         imm_opt = SOME buf.buf_operand)
+     else imm_opt = NONE /\ start = pre_fixed) /\
+    ^internal_body_for (rb,captured,rpc) imm_opt start = ((),last)` by
+    (qpat_assum `compile_internal_function ce params has_rb nr nk tr view T cap stmts rt first = _` mp_tac >>
+     PURE_REWRITE_TAC [compile_internal_function_actions] >> CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
+     ASM_SIMP_TAC bool_ss [Once comp_bind_def, pairTheory.UNCURRY, pairTheory.FST, pairTheory.SND, AND_CLAUSES] >>
+     Cases_on `cap > 0` >> PURE_ASM_REWRITE_TAC [COND_CLAUSES] >>
+     ASM_SIMP_TAC bool_ss [comp_bind_assoc, fragFuelTheory.comp_bind_return]
+     >- (Cases_on `compile_fixed_region_with_id cap pre_fixed` >> PairCases_on `q` >>
+         ASM_SIMP_TAC bool_ss [Once comp_bind_def, pairTheory.UNCURRY, pairTheory.FST, pairTheory.SND] >>
+         simp[])
+     >> simp[]) >>
+  RULE_ASSUM_TAC full_beta >>
+  `∀ghost. ghost.ce_imm_alloca = imm_opt ==>
+   ^(inst [alpha |-> ``:unit``] write_step) last
+    (\issued st. ^write_base_invariant P first last func ghost (\v i. F) issued st /\
+       ^internal_captures_ready P func has_rb params (rb,captured,rpc) issued)
+    (^internal_body_for (rb,captured,rpc) imm_opt)
+    (\u issued st. ?out. ^write_base_invariant P first last func out (\v i. F) issued st)` by
+    (CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> gen_tac >> disch_tac >>
+     PURE_REWRITE_TAC [pairTheory.FST, pairTheory.SND] >>
+     match_mp_tac (PURE_REWRITE_RULE [pairTheory.FST, pairTheory.SND]
+       (full_beta (Q.INST [`reserved` |-> `\v:string i:instruction. F`] internal_body_write_step))) >>
+     ntac 9 (conj_tac >- first_assum ACCEPT_TAC) >> first_assum ACCEPT_TAC) >>
+  RULE_ASSUM_TAC (PURE_REWRITE_RULE [pairTheory.FST, pairTheory.SND] o full_beta) >>
+  `ci_mono start last` by
+    (qpat_assum `!ghost. ghost.ce_imm_alloca = imm_opt ==> _`
+      (qspec_then `^empty_runtime_write_env with ce_imm_alloca := imm_opt` mp_tac) >>
+     impl_tac >- simp[] >>
+     disch_then (qspec_then `start` mp_tac o CONJUNCT1) >>
+     ASM_REWRITE_TAC [pairTheory.SND]) >>
+  `ci_mono pre_fixed start` by
+    (qpat_x_assum `if cap > 0 then _ else _` mp_tac >>
+     Cases_on `cap > 0` >> PURE_ASM_REWRITE_TAC [COND_CLAUSES]
+     >- (disch_then (qx_choosel_then [`aid`,`buf`] (CONJUNCTS_THEN2 ASSUME_TAC kall_tac)) >>
+         drule fixed_region_instruction >> strip_tac >> first_assum ACCEPT_TAC) >>
+     simp[ci_mono_refl]) >>
+  `ci_mono pre_fixed last` by
+    (match_mp_tac (Q.INST [`b` |-> `start:compile_state`] ci_mono_trans) >>
+     conj_tac >> first_assum ACCEPT_TAC) >>
+  mp_tac (full_beta (Q.SPEC `first` (full_beta internal_entry_prefix_nonpreserving))) >>
+  ASM_REWRITE_TAC [pairTheory.SND] >> disch_then (CONJUNCTS_THEN ASSUME_TAC) >>
+  `ci_mono first last` by
+    (match_mp_tac (Q.INST [`b` |-> `pre_fixed:compile_state`] ci_mono_trans) >>
+     conj_tac >> first_assum ACCEPT_TAC) >>
+  `^write_root_invariant P first last func ^empty_runtime_write_env {} (\v i. F) first` by
+    (CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> match_mp_tac (full_beta write_root_invariant_start) >>
+     ntac 2 (conj_tac >- first_assum ACCEPT_TAC) >> simp[]) >>
+  RULE_ASSUM_TAC full_beta >>
+  mp_tac (full_beta (Q.INST [
+    `env` |-> `^empty_runtime_write_env`, `reserved` |-> `\v:string i:instruction. F`]
+    internal_entry_prefix_write_step)) >>
+  impl_tac >- (conj_tac >> first_assum ACCEPT_TAC) >>
+  disch_then (qspecl_then [`{}:string set`,`first`,`(rb,captured,rpc)`,`pre_fixed`] mp_tac o CONJUNCT2) >>
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> PURE_REWRITE_TAC [pairTheory.FST, pairTheory.SND] >>
+  impl_tac >- (ntac 2 (conj_tac >- first_assum ACCEPT_TAC) >> first_assum ACCEPT_TAC) >>
+  disch_then (qx_choose_then `pre_issued`
+      (CONJUNCTS_THEN2 kall_tac (CONJUNCTS_THEN ASSUME_TAC))) >>
+  `?issued. ^write_root_invariant P first last func
+      (^empty_runtime_write_env with ce_imm_alloca := imm_opt) issued (\v i. F) start /\
+    ^internal_captures_ready P func has_rb params (rb,captured,rpc) issued` by
+    (CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> PURE_REWRITE_TAC [pairTheory.FST, pairTheory.SND] >>
+     qpat_x_assum `if cap > 0 then _ else _` mp_tac >>
+     Cases_on `cap > 0` >>
+     FIRST [qpat_assum `cap > 0` (fn th => PURE_REWRITE_TAC [th, COND_CLAUSES]),
+       qpat_assum `~(cap > 0)` (fn th => PURE_REWRITE_TAC [th, COND_CLAUSES])]
+     >- (disch_then (qx_choosel_then [`aid`,`buf`]
+           (CONJUNCTS_THEN2 ASSUME_TAC SUBST_ALL_TAC)) >>
+         mp_tac (full_beta (Q.INST [
+           `ce` |-> `^empty_runtime_write_env`, `st` |-> `pre_fixed:compile_state`,
+           `issued` |-> `pre_issued:string set`, `next` |-> `start:compile_state`,
+           `sz` |-> `cap:num`] issue_initial_fixed_region)) >>
+         impl_tac
+         >- (ntac 5 (conj_tac >- first_assum ACCEPT_TAC) >>
+             qx_gen_tac `v` >> disch_tac >> qx_gen_tac `i` >> strip_tac >>
+             mp_tac (full_beta (Q.INST [`entry` |-> `start:compile_state`,
+               `start` |-> `pre_fixed:compile_state`] lowering_internal_immutable_base_output)) >>
+             impl_tac >- (ntac 4 (conj_tac >- first_assum ACCEPT_TAC) >> first_assum ACCEPT_TAC) >>
+             disch_then (qspecl_then [`v`,`i`] match_mp_tac) >>
+             conj_tac >- first_assum ACCEPT_TAC >> conj_tac
+             >- (match_mp_tac rich_listTheory.MEM_DROP_IMP >>
+                 qexists_tac `LENGTH (state_insts first)` >>
+                 PURE_REWRITE_TAC [GSYM added_insts_def] >>
+                 qpat_assum `!j. MEM j (fn_insts func) ==> MEM j _` match_mp_tac >> first_assum ACCEPT_TAC) >>
+             first_assum ACCEPT_TAC) >>
+         disch_then (qx_choose_then `immvar` (CONJUNCTS_THEN2 SUBST_ALL_TAC ASSUME_TAC)) >>
+         qexists_tac `immvar INSERT pre_issued` >>
+         conj_tac >- first_assum ACCEPT_TAC >>
+         match_mp_tac (PURE_REWRITE_RULE [pairTheory.FST, pairTheory.SND] (full_beta (Q.INST [`entry` |-> `(rb,captured,rpc)`,
+           `issued` |-> `pre_issued:string set`] internal_capture_ready_mono))) >>
+         PURE_REWRITE_TAC [pairTheory.FST, pairTheory.SND] >>
+         conj_tac >- simp[SUBSET_DEF] >> first_assum ACCEPT_TAC) >>
+     disch_then (CONJUNCTS_THEN SUBST_ALL_TAC) >>
+     qexists_tac `pre_issued` >>
+     `^empty_runtime_write_env with ce_imm_alloca := NONE = ^empty_runtime_write_env` by
+       simp[compile_env_component_equality] >>
+     pop_assum (fn th => PURE_REWRITE_TAC [th]) >> conj_tac >> first_assum ACCEPT_TAC) >>
+  RULE_ASSUM_TAC (PURE_REWRITE_RULE [pairTheory.FST, pairTheory.SND] o full_beta) >>
+  qpat_assum `!ghost. ghost.ce_imm_alloca = imm_opt ==> _`
+    (qspec_then `^empty_runtime_write_env with ce_imm_alloca := imm_opt` mp_tac) >>
+  impl_tac >- simp[] >>
+  disch_then (qspecl_then [`issued`,`start`,`()`,`last`] mp_tac o CONJUNCT2) >>
+  impl_tac >- ASM_SIMP_TAC bool_ss [pairTheory.FST, pairTheory.SND, ci_mono_refl] >>
+  disch_then (qx_choose_then `seen` (CONJUNCTS_THEN2 kall_tac
+    (qx_choose_then `out` ASSUME_TAC))) >>
+  match_mp_tac (full_beta (Q.INST [`ce` |-> `out:compile_env`,
+    `issued` |-> `seen:string set`, `reserved` |-> `\v:string i:instruction. F`]
+    final_write_root_invariant)) >>
+  conj_tac >> first_assum ACCEPT_TAC
+QED
