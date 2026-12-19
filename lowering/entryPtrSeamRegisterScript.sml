@@ -198,30 +198,13 @@ Theorem registration_empty_frontier:
   alloca_frontier_inv ctx fn site s /\ unit_alloca_budget ctx < dimword (:256)
 Proof
   strip_tac >> drule_all ctorDeployMemoryFrontierTheory.lowered_unit_entry_facts >> strip_tac >>
-  `fn.fn_name = name /\ MEM fn ctx.ctx_functions` by
-    metis_tac[lookup_function_result_name, lookup_function_MEM] >>
-  `fcg_is_reachable (fcg_analyze ctx) name` by
-    (irule fcgCorrectnessProofTheory.fcg_analyze_reachable_complete_proof >>
-     simp[fcgDefsTheory.fcg_path_def, venomInstTheory.ctx_fn_names_def] >>
-     metis_tac[lookup_function_mem]) >>
   reverse conj_tac
   >- metis_tac[lowering_context_ok_alloca_budget] >>
-  simp[allocaFrontierBoundTheory.alloca_frontier_inv_def] >> conj_tac
-  >- (rpt strip_tac >>
-      `reachable_fcg_acyclic ctx (fcg_analyze ctx)` by
-        fs[lowering_context_ok_def] >>
-      `fcg_is_reachable (fcg_analyze ctx) g` by
-        metis_tac[fcgPostorderTheory.reachable_fcg_acyclic_tc_rank] >>
-      metis_tac[fcgPostorderTheory.reachable_fcg_acyclic_no_reachable_cycle]) >>
-  simp_tac bool_ss [unit_alloca_budget_def, LET_THM] >>
-  qmatch_goalsub_abbrev_tac `CARD below * frame + r <= (1+n)*frame` >>
-  `r <= frame` by
-    simp[Abbr `r`, Abbr `frame`, allocaFrontierBoundTheory.remaining_alloca_budget_frame] >>
-  `CARD below <= n` by
-    simp[Abbr `below`, Abbr `n`, allocaFrontierBoundTheory.call_targets_card] >>
-  `CARD below * frame <= n * frame` by (irule arithmeticTheory.LESS_MONO_MULT >> simp[]) >>
-  full_simp_tac bool_ss [arithmeticTheory.RIGHT_ADD_DISTRIB,
-    arithmeticTheory.MULT_LEFT_1] >> decide_tac
+  `MEM fn ctx.ctx_functions` by metis_tac[lookup_function_MEM] >>
+  mp_tac (Q.INST [`inst` |-> `site`] (SPEC_ALL entry_root_frontier_at)) >>
+  fs[allocaFrontierBoundTheory.remaining_alloca_budget_frame,
+     exprLoweringPropsTheory.unit_alloca_frame_def,
+     allocaFrontierRoomTheory.deploy_ctor_alloca_size_eq]
 QED
 
 Theorem registration_runtime_acceptance:
@@ -338,10 +321,11 @@ Theorem registration_owned_entry_inputs_nr:
 Proof
   strip_tac >>
   drule registration_runtime_acceptance >> strip_tac >>
-  drule_all registration_external_allocs_ok >> strip_tac >>
+  drule_all registration_external_allocs_ok >>
+  disch_then (qx_choose_then `raw_return` assume_tac) >>
   drule_all registration_initial_ptr_resources_zero >> strip_tac >>
   (mp_tac (Q.INST [`lo` |-> `0`] (SPEC_ALL registration_owned_entry_inputs_nr_at)) >>
-   impl_tac >- (asm_simp_tac (srw_ss()) [] >> qexists_tac `rr'` >> first_assum ACCEPT_TAC)) >>
+   impl_tac >- (asm_simp_tac (srw_ss()) [] >> qexists_tac `raw_return` >> first_assum ACCEPT_TAC)) >>
   strip_tac >> asm_rewrite_tac[] >>
   qexists_tac `tvs` >> asm_rewrite_tac[]
 QED

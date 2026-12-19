@@ -1,6 +1,7 @@
 Theory dispatchEntryRelationsMods
 Ancestors
   dispatchFrameDefs entryModuleLocations dispatchEntryRelations e2eModsDefs e2eDefs
+  linkedRawUnitShape
   compileUnit compileVyper compileEnv constSubstMods
   vyperCompiler vyperLoweringCorrect exprLoweringProps loweringStateRelDefs
   entryStateRel allocaFrontierRoom allocaFrontierBound[qualified]
@@ -25,20 +26,6 @@ Proof
   qpat_assum `!src name off sz. immutable_region_mods _ src name off sz ==> ?tv v. _`
     (drule_then strip_assume_tac) >>
   gvs[] >> metis_tac[]
-QED
-
-Theorem linked_runtime_unit_alloca_budget[local]:
-  lower_vyper_runtime_unit_mods mods exps rpolicy = SOME unit ==>
-  unit_alloca_budget unit.cu_context < dimword (:256)
-Proof
-  Cases_on `classify_functions_unit mods exps` >>
-  rename1 `classify_functions_unit mods exps = classified` >>
-  PairCases_on `classified` >>
-  rename1 `classify_functions_unit mods exps = (exts,ints,fb,cf,ctors)` >>
-  simp[lower_vyper_runtime_unit_mods_def, bool_case_eq] >> strip_tac >>
-  irule lowering_context_ok_alloca_budget >>
-  Cases_on `EXISTS (external_has_defaults o SND) exts` >> gvs[] >>
-  metis_tac[run_grouped_lowering_context, run_lowering_context_ok]
 QED
 
 Theorem linked_external_registration_fields[local]:
@@ -249,7 +236,8 @@ Proof
      simp[initial_evaluation_context_def] >> metis_tac[]) >>
   `ALL_DISTINCT (MAP FST args)` by
     (drule_all linked_selected_parameter_names >> simp[]) >>
-  drule linked_runtime_unit_alloca_budget >> strip_tac >>
+  drule_then strip_assume_tac lower_vyper_runtime_unit_raw_shape_mods >>
+  drule_then assume_tac lowering_context_ok_alloca_budget >>
   drule_all linked_registration_endpoint_from_fields >> simp[]
 QED
 
