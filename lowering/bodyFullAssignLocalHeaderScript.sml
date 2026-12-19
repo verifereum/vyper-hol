@@ -176,7 +176,8 @@ Resume assign_local_default_header_full[endpoint]:
      irule mstore_mem_bytes_at_disjoint >> simp[]) >>
   simp[stmt_lands_def, stmtSimPropsTheory.cenv_top_ext_refl,
        stmt_state_rel_start_gas_obs, alloca_frame_gas_obs] >>
-  gvs[pred_setTheory.SUBSET_DEF]
+  gvs[pred_setTheory.SUBSET_DEF,ghost_sites_placed_def,mstore_def] >>
+  first_assum ACCEPT_TAC
 QED
 
 

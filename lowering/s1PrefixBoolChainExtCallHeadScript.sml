@@ -3,8 +3,10 @@ Theory s1PrefixBoolChainExtCallHead
 Ancestors
   s1PrefixPreds s1PrefixOfVV s1PrefixDefs
   s1PrefixExtCallRequestStage s1PrefixExtCallCallStage s1PrefixExtCallReturnTrace
+  unitShapeDefs
+  bodyFullAbiDecodeCallerEntry[qualified,ignore_grammar]
   bodyFullExtCallReadyReturn bodyFullExtCallReturn abiDecodeValidJoint
-  abiDecodeRejectJoint exprSimExtCallCase bodyFullExprCore bodySim bodyInvCodeProps
+  exprSimExtCallCase bodyFullExprCore bodySim bodyInvCodeProps
   bodyFullPreds exprSimSource vyperInterpreter vyperAST vyperState list rich_list
 
 Theorem extcall_head_vv_prefix:
@@ -40,6 +42,9 @@ Proof
   drule_all_then assume_tac exprBodyPrePropsTheory.body_inv_expr_body_pre_mods >>
   pure_rewrite_tac[expr_vv_sim_prefix_def, expr_vv_sim_full_pre_def] >>
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  `ALL_DISTINCT (fn_labels func) /\ retpc_shape_ok func /\ opaque_use_ok func` by
+    (simp_tac bool_ss [venomInstTheory.fn_labels_def] >>
+     drule_all_then ACCEPT_TAC bodyFullAbiDecodeCallerEntryTheory.abi_decode_caller_function_shape) >>
   ho_match_mp_tac (GEN_ALL extcall_request_prefix) >>
   qexistsl [`vv`,`ty`,`tops`,`shadow_sb`,`shadow_sa`,`shadow_func`,`sb`,`sa`,
             `env`,`d`,`cenv`] >>
@@ -49,12 +54,11 @@ Proof
   qexists `\H res ee G tn t. T` >>
   rpt (conj_tac >- first_assum ACCEPT_TAC) >> conj_tac
   >- (rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
-      mp_tac (Q.INST [`mods` |-> `[(NONE,tops)]`] extcall_return_full) >>
+      mp_tac (Q.INST [`mods` |-> `[(NONE,tops)]`] extcall_return_full_lo_frame) >>
       (impl_tac >- (rpt gen_tac >> MATCH_ACCEPT_TAC abi_valid_allocated_joint)) >>
-      (impl_tac >- (rpt gen_tac >> MATCH_ACCEPT_TAC abi_malformed_allocated_joint)) >>
       disch_then (fn th =>
         mp_tac (Q.INST [`mods` |-> `[(NONE,tops)]`] extcall_ready_return_outcome) >>
-        (impl_tac >- (rpt gen_tac >> MATCH_ACCEPT_TAC (SPEC_ALL th)))) >>
+        (impl_tac >- (MATCH_ACCEPT_TAC th))) >>
       disch_then (fn th =>
         qpat_assum `cenv.ce_modules = _` (fn pin =>
           irule gasOutcomeFullTheory.gas_outcome_full_post_mono >>

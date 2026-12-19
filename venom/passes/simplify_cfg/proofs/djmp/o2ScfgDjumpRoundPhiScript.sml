@@ -1,5 +1,6 @@
 Theory o2ScfgDjumpRoundPhi
 Ancestors
+  simplifyCfgPhiRepair
   o2ScfgDjumpPhiFixups o2ScfgDjumpBypassShape o2ScfgDjumpRoundShape simplifyCfgReferences simplifyCfgPhiShape simplifyCfgGraphShape
   simplifyCfgShape simplifyCfgDefs simplifyCfgInvariant simplifyCfgStruct
   simplifyCfgWfssa simplifyCfgChainDataflow cfgTransformProps cfgTransform
@@ -144,12 +145,6 @@ Proof
   metis_tac[]
 QED
 
-Triviality pred_labels_cfg_edge:
-  MEM l (pred_labels f x) <=> fn_cfg_edge f l x
-Proof
-  simp[pred_labels_mem, fn_cfg_edge_def]
-QED
-
 Theorem chain_merge_phi_labels_preds:
   wf_function f /\ fn_inst_wf f /\ fn_phi_labels_preds f /\
   lookup_block a.bb_label f.fn_blocks = SOME a /\
@@ -159,7 +154,7 @@ Theorem chain_merge_phi_labels_preds:
     (bb_succs (merge_blocks a b))) ==>
   fn_phi_labels_preds g
 Proof
-  pure_rewrite_tac[fn_phi_labels_preds_def, GSYM pred_labels_cfg_edge] >>
+  pure_rewrite_tac[fn_phi_labels_preds_def, GSYM pred_labels_edge] >>
   strip_tac >>
   mp_tac (Q.INST [`f` |-> `f`, `a` |-> `a`, `b` |-> `b`, `g` |-> `g`] chain_merge_phi_preds) >>
   impl_tac
@@ -175,7 +170,7 @@ Theorem do_merge_jump_phi_labels_preds_o2:
   do_merge_jump f a b lm = SOME (g,lm') ==>
   fn_phi_labels_preds g
 Proof
-  pure_rewrite_tac[fn_phi_labels_preds_def, GSYM pred_labels_cfg_edge] >>
+  pure_rewrite_tac[fn_phi_labels_preds_def, GSYM pred_labels_edge] >>
   strip_tac >>
   mp_tac (Q.INST [`f` |-> `f`, `a` |-> `a`, `b` |-> `b`, `g` |-> `g`] do_merge_jump_phi_preds_o2) >>
   impl_tac
@@ -238,7 +233,7 @@ Proof
   `subst_block_labels_fn lm post = post` by
     (irule simplifyCfgReferencesTheory.phi_preds_subst_block_labels_identity >>
      fs[wf_function_def, EVERY_MEM, fn_phi_labels_preds_def,
-        GSYM pred_labels_cfg_edge, pairTheory.FORALL_PROD] >>
+        GSYM pred_labels_edge, pairTheory.FORALL_PROD] >>
      rpt conj_tac >> first_assum ACCEPT_TAC) >>
   simp[] >> irule fix_all_phis_o2_label_positions_ok >>
   metis_tac[remove_unreachable_blocks_fn_inst_wf,

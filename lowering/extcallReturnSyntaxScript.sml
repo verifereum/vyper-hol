@@ -131,6 +131,22 @@ Proof
   ntac 5 (id_db return_id_trace_emit_op) >> simp id_simps
 QED
 
+Theorem return_id_trace_ptr_bound[local]:
+  !st. return_id_trace st (SND (compile_abi_decode_ptr_bound ptr_op parent_op hi st))
+Proof
+  rewrite_tac[compile_abi_decode_ptr_bound_def] >>
+  ntac 4 (id_db return_id_trace_emit_op) >>
+  simp id_simps
+QED
+
+Theorem return_id_trace_end_check[local]:
+  !st. return_id_trace st (SND (compile_abi_decode_end_check end_op hi st))
+Proof
+  rewrite_tac[compile_abi_decode_end_check_def] >>
+  ntac 2 (id_db return_id_trace_emit_op) >>
+  simp id_simps
+QED
+
 Theorem return_id_trace_clamp:
   !c v st. return_id_trace st (SND (compile_abi_clamp_basetype v c st))
 Proof
@@ -154,11 +170,12 @@ Theorem return_id_trace_getelemptr:
     (SND (compile_getelemptr_abi src dyn off opc base_op hi st))
 Proof
   rewrite_tac[compile_getelemptr_abi_def] >>
-  id_db return_id_trace_emit_op >> Cases_on `dyn` >> simp[return_id_trace_return] >>
-  id_db return_id_trace_addr >> ntac 2 (id_db return_id_trace_emit_op) >>
+  id_db return_id_trace_emit_op >> Cases_on `dyn` >>
+  simp[return_id_trace_return] >>
+  id_db return_id_trace_addr >>
+  ntac 2 (id_db return_id_trace_emit_op) >>
   ho_match_mp_tac return_id_trace_ignore_bind >> conj_tac
-  >- (IF_CASES_TAC >> simp[return_id_trace_return] >>
-      ntac 2 (id_db return_id_trace_emit_op) >> simp id_simps) >>
+  >- (IF_CASES_TAC >> simp[return_id_trace_return, return_id_trace_ptr_bound]) >>
   simp[return_id_trace_return]
 QED
 
@@ -167,10 +184,12 @@ Theorem return_id_trace_dyn_elem_ptr:
     (SND (compile_abi_decode_dyn_elem_ptr opc base_op src data hi sz st))
 Proof
   rewrite_tac[compile_abi_decode_dyn_elem_ptr_def] >>
-  id_db return_id_trace_addr >> ntac 2 (id_db return_id_trace_emit_op) >>
+  id_db return_id_trace_addr >>
+  ntac 2 (id_db return_id_trace_emit_op) >>
   ho_match_mp_tac return_id_trace_ignore_bind >> conj_tac
   >- (IF_CASES_TAC >> simp[return_id_trace_return] >>
-      ntac 2 (id_db return_id_trace_emit_op) >> id_dib return_id_trace_emit_void >>
+      rpt gen_tac >> id_dib return_id_trace_ptr_bound >>
+      IF_CASES_TAC >> simp[return_id_trace_return] >>
       id_db return_id_trace_emit_op >> simp[return_id_trace_range]) >>
   simp[return_id_trace_return]
 QED
@@ -206,14 +225,17 @@ Resume return_id_trace_decoder_mutual[bytes]:
       id_db return_id_trace_emit_op >> id_dib return_id_trace_range >>
       simp[return_id_trace_return]) >>
   rpt strip_tac >> id_db return_id_trace_addr >>
-  ntac 3 (id_db return_id_trace_emit_op) >> id_dib return_id_trace_emit_void >>
+  ntac 3 (id_db return_id_trace_emit_op) >>
+  id_dib return_id_trace_emit_void >>
   ho_match_mp_tac return_id_trace_ignore_bind >> conj_tac
   >- (IF_CASES_TAC >> simp[return_id_trace_return] >>
+      IF_CASES_TAC >> simp[]
+      >- (ntac 2 (id_db return_id_trace_emit_op) >> simp[return_id_trace_end_check]) >>
       id_db return_id_trace_emit_op >> simp[return_id_trace_range]) >>
   rpt strip_tac >> IF_CASES_TAC
-  >- (Cases_on `opc` >> simp id_simps) >>
-  ntac 4 (id_db return_id_trace_emit_op) >> id_dib return_id_trace_emit_void >>
-  id_db return_id_trace_emit_op >> simp id_simps
+  >- (ntac 6 (id_db return_id_trace_emit_op) >> id_dib return_id_trace_emit_void >>
+      simp id_simps) >>
+  Cases_on `opc` >> simp id_simps
 QED
 Resume return_id_trace_decoder_mutual[array]:
   rewrite_tac[Once compile_abi_decode_to_buf_def] >> rpt gen_tac >>
@@ -222,23 +244,31 @@ Resume return_id_trace_decoder_mutual[array]:
       id_db return_id_trace_emit_op >> id_dib return_id_trace_range >>
       simp[return_id_trace_return]) >>
   rpt strip_tac >> id_db return_id_trace_addr >>
-  ntac 3 (id_db return_id_trace_emit_op) >> id_dib return_id_trace_emit_void >>
+  ntac 3 (id_db return_id_trace_emit_op) >>
+  id_dib return_id_trace_emit_void >>
   ho_match_mp_tac return_id_trace_ignore_bind >> conj_tac
   >- (IF_CASES_TAC >> simp[return_id_trace_return] >>
+      IF_CASES_TAC >> simp[]
+      >- (ntac 3 (id_db return_id_trace_emit_op) >> simp[return_id_trace_end_check]) >>
       ntac 2 (id_db return_id_trace_emit_op) >> simp[return_id_trace_range]) >>
-  rpt strip_tac >> id_db return_id_trace_emit_op >> id_dib return_id_trace_emit_void >>
+  rpt strip_tac >> id_db return_id_trace_emit_op >>
+  id_dib return_id_trace_emit_void >>
   simp_tac pure_ss [LET_THM] >> BETA_TAC >> IF_CASES_TAC >> gvs[]
-  >- (ntac 2 (id_db return_id_trace_emit_op) >> id_db return_id_trace_addr >>
-      id_db return_id_trace_emit_op >> Cases_on `opc` >> simp id_simps) >>
+  >- (ntac 2 (id_db return_id_trace_emit_op) >>
+      id_db return_id_trace_addr >> id_db return_id_trace_emit_op >>
+      Cases_on `opc` >> simp id_simps) >>
   id_db return_id_trace_alloc_buffer >> id_dib return_id_trace_emit_void >>
-  first_x_assum irule
+  first_x_assum irule >> simp[]
 QED
 Resume return_id_trace_decoder_mutual[complex]:
   rewrite_tac[Once compile_abi_decode_to_buf_def] >>
   simp_tac pure_ss [LET_THM] >> BETA_TAC >> IF_CASES_TAC
   >- (first_x_assum (qspec_then `FOLDR (\(_,abi_sz,_) acc. abi_sz + acc) 0 elems` mp_tac) >>
       simp[]) >>
-  id_db return_id_trace_emit_op >> id_dib return_id_trace_range >>
+  id_db return_id_trace_emit_op >>
+  ho_match_mp_tac return_id_trace_ignore_bind >> conj_tac
+  >- (IF_CASES_TAC >> simp[return_id_trace_end_check, return_id_trace_range]) >>
+  rpt strip_tac >>
   first_x_assum (qspec_then `FOLDR (\(_,abi_sz,_) acc. abi_sz + acc) 0 elems` mp_tac) >>
   simp[]
 QED

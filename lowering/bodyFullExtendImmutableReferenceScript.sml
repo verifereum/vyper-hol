@@ -205,6 +205,7 @@ Triviality immutable_reference_attribute_step:
             alloca_history func t /\ (ctx_has_dalloca ctx ==> allocas_below_fmp t) /\
             s0.vs_alloca_next <= t.vs_alloca_next /\
             ghost_inv_at (DF H) lo d cenv cx ee G tn t /\
+            ghost_sites_placed ctx G t /\
             target_ptr_ok cenv (PlaceR (ImmutablePlace src id path)) rb G tn t /\
             op_prov G (FST rb) = NONE /\
             (!itv iv. ~target_through_dynarray cenv bt /\
@@ -235,6 +236,7 @@ Triviality immutable_reference_attribute_step:
         alloca_history func t /\ (ctx_has_dalloca ctx ==> allocas_below_fmp t) /\
         s0.vs_alloca_next <= t.vs_alloca_next /\
         ghost_inv_at (DF H) lo d cenv cx ee G tn t /\
+        ghost_sites_placed ctx G t /\
         target_ptr_ok cenv (PlaceR (ImmutablePlace src id path)) r G tn t /\
         op_prov G (FST r) = NONE /\
         (!itv iv. ~target_through_dynarray cenv (AttributeTarget bt fld) /\
@@ -565,6 +567,7 @@ Triviality immutable_reference_subscript_step:
   (!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
   (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
   return_buf_frame d cenv sa s0 /\
+  ghost_sites_placed ctx G0 s0 /\
   (!fn inst s. frag_reachable ctx func s0 fn inst s ==> dalloca_fmp_headroom inst s) /\
   (!H. valid_horizon cx st0 H es.storage_trace ==> stmt_state_rel H ctx func cenv cx es s0) /\
   (!bty sm shadow_sm rb anc.
@@ -588,6 +591,7 @@ Triviality immutable_reference_subscript_step:
             alloca_history func t /\ (ctx_has_dalloca ctx ==> allocas_below_fmp t) /\
             s0.vs_alloca_next <= t.vs_alloca_next /\
             ghost_inv_at (DF H) lo d cenv cx ee G tn t /\
+            ghost_sites_placed ctx G t /\
             target_ptr_ok cenv (PlaceR (ImmutablePlace src id path)) rb G tn t /\
             op_prov G (FST rb) = NONE /\
             (!itv iv. ~target_through_dynarray cenv bt /\
@@ -618,6 +622,7 @@ Triviality immutable_reference_subscript_step:
         alloca_history func t /\ (ctx_has_dalloca ctx ==> allocas_below_fmp t) /\
         s0.vs_alloca_next <= t.vs_alloca_next /\
         ghost_inv_at (DF H) lo d cenv cx ee G tn t /\
+        ghost_sites_placed ctx G t /\
         target_ptr_ok cenv (PlaceR (ImmutablePlace src id path)) r G tn t /\
         op_prov G (FST r) = NONE /\
         (!itv iv. ~target_through_dynarray cenv (SubscriptTarget bt e) /\
@@ -1012,7 +1017,8 @@ Resume immutable_reference_subscript_step[tail_sim]:
        target_ptr_ok cenv (PlaceR (ImmutablePlace src id (path ++ [sub])))
          (dst,SOME LocCode,SOME (ValPT et)) J tj u /\
        op_prov J dst = NONE /\ ghost_kept_at lo cenv mid2 sn G2 tn2 t2 J tj /\
-       u.vs_memory = t2.vs_memory /\ tj.t_mem = tn2.t_mem` >>
+       u.vs_memory = t2.vs_memory /\ tj.t_mem = tn2.t_mem /\
+       (ghost_sites_placed ctx G2 t2 ==> ghost_sites_placed ctx J u)` >>
   qabbrev_tac `selR = \(H:(bool # bytes32 # type_value) list # num list) (res:place + exception) fin
        (gt:(string |-> num # num) # taint) r. expr_exit res r /\ halt_exit H cx fin res r /\
        (ctx_has_dalloca ctx ==> !q. r = Halt q ==> allocas_below_fmp q)` >>
@@ -1187,6 +1193,8 @@ Resume immutable_reference_subscript_step[endpoint_frame]:
           MAP_APPEND, FLAT_APPEND, MEM_APPEND, MEM_FLAT, MEM_MAP] >>
      metis_tac[]) >>
   `s0.vs_alloca_next <= u.vs_alloca_next` by decide_tac >>
+  `ghost_sites_placed ctx J u` by
+    (qpat_assum `ghost_sites_placed ctx G2 t2 ==> _` (drule_then ACCEPT_TAC)) >>
   qexists_tac `tags ++ [last_tag]` >>
   rpt (conj_tac >- first_assum ACCEPT_TAC) >>
   conj_tac >-
@@ -1403,6 +1411,7 @@ Theorem body_imm_target_reference_sim_full:
        gas_admissible (eval_target_place cx bt) target_place_res_ok es /\
        return_buf_frame d cenv sa s0 /\ alloca_history func s0 /\
        (ctx_has_dalloca ctx ==> allocas_below_fmp s0) /\
+       ghost_sites_placed ctx G0 s0 /\
        (!fn inst s. frag_reachable ctx func s0 fn inst s ==> dalloca_fmp_headroom inst s) /\
        (!H. valid_horizon cx st0 H es.storage_trace ==>
          stmt_state_rel H ctx func cenv cx es s0 /\
@@ -1422,6 +1431,7 @@ Theorem body_imm_target_reference_sim_full:
            alloca_history func t /\ (ctx_has_dalloca ctx ==> allocas_below_fmp t) /\
            s0.vs_alloca_next <= t.vs_alloca_next /\
            ghost_inv_at (DF H) lo d cenv cx ee G tn t /\
+           ghost_sites_placed ctx G t /\
            target_ptr_ok cenv (PlaceR (ImmutablePlace place_src place_id path)) r G tn t /\
            op_prov G (FST r) = NONE /\
            (!itv iv. ~target_through_dynarray cenv bt /\

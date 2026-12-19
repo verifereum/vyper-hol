@@ -1,19 +1,11 @@
 Theory o2ScfgDjumpStickyFrame
 Ancestors
+  cfgNormBase
   o2ScfgDjumpAnchors o2ScfgDjumpInvariantDefs o2ScfgDjumpWitnessClass o2ScfgDjumpWitnessSteps
   simplifyCfgDefs simplifyCfgStruct simplifyCfgBypassDataflow simplifyCfgChainDataflow
   simplifyCfgGraphShape simplifyCfgWfssa simplifyCfgLabelProps simplifyCfgShape
   cfgTransformProps passSimulationProps venomWf venomInst venomState venomExecProps cfgTransform
   o2UnitShapeDefs unitShapeDefs stackPlanTypes list rich_list pred_set
-
-Triviality same_last_successors:
-  out.bb_instructions <> [] /\ old.bb_instructions <> [] /\
-  LAST out.bb_instructions = LAST old.bb_instructions ==>
-  bb_succs out = bb_succs old
-Proof
-  Cases_on `out.bb_instructions` >> Cases_on `old.bb_instructions` >>
-  simp[bb_succs_def]
-QED
 
 Theorem merge_lookup_combined:
   wf_function f /\ MEM a f.fn_blocks /\ MEM b f.fn_blocks /\ can_merge_blocks f a b /\
@@ -94,13 +86,13 @@ Proof
       `LAST out.bb_instructions = LAST b.bb_instructions` by
         (gvs[LAST_MAP, LAST_APPEND_NOT_NIL] >> metis_tac[is_terminator_not_phi]) >>
       `out.bb_instructions <> []` by fs[MAP_EQ_NIL, APPEND_eq_NIL] >>
-      metis_tac[same_last_successors, sticky_s1]) >>
+      metis_tac[bb_succs_nonempty, sticky_s1]) >>
   drule_all merge_lookup_unmerged >>
   disch_then (qx_choose_then `out` (qx_choose_then `edit` strip_assume_tac)) >>
   `LAST out.bb_instructions = LAST old.bb_instructions` by
     (fs[LAST_MAP] >> metis_tac[is_terminator_not_phi]) >>
   `out.bb_instructions <> []` by fs[MAP_EQ_NIL] >>
-  metis_tac[same_last_successors, sticky_s1]
+  metis_tac[bb_succs_nonempty, sticky_s1]
 QED
 
 Theorem bypass_sticky_s1:
@@ -125,5 +117,5 @@ Proof
   `LAST out.bb_instructions = LAST old.bb_instructions` by
     (fs[LAST_MAP] >> metis_tac[is_terminator_not_phi]) >>
   `out.bb_instructions <> []` by fs[MAP_EQ_NIL] >>
-  metis_tac[same_last_successors, sticky_s1]
+  metis_tac[bb_succs_nonempty, sticky_s1]
 QED

@@ -160,8 +160,8 @@ Theorem runtime_sym_getelemptr_abi:
 Proof
   Cases_on `dyn`
   >- (Cases_on `hi = Lit 0w` >>
-      simp[compile_getelemptr_abi_def, comp_bind_def, comp_ignore_bind_def,
-           comp_return_def] >>
+      simp[compile_getelemptr_abi_def, compile_abi_decode_ptr_bound_def,
+           comp_bind_def, comp_ignore_bind_def, comp_return_def] >>
       ntac 4 (pairarg_tac >> simp[])
       >- (strip_tac >> gvs[] >>
           rev_dxrule runtime_sym_emit_op_result >> simp[is_label_operand_def] >> strip_tac >>
@@ -171,7 +171,7 @@ Proof
       rpt (pairarg_tac >> gvs[]) >> strip_tac >> gvs[] >>
       rev_dxrule runtime_sym_emit_op_result >> simp[is_label_operand_def] >> strip_tac >>
       drule_all runtime_sym_abi_dec_addr >> strip_tac >>
-      ntac 4 (rev_dxrule runtime_sym_emit_op_result >> simp[] >> strip_tac) >>
+      ntac 6 (rev_dxrule runtime_sym_emit_op_result >> simp[] >> strip_tac) >>
       rev_dxrule runtime_sym_emit_void_result >> simp[]) >>
   simp[compile_getelemptr_abi_def, comp_bind_def, comp_return_def] >>
   pairarg_tac >> simp[] >> strip_tac >> gvs[] >>
@@ -186,13 +186,13 @@ Theorem runtime_sym_abi_decode_dyn_elem_ptr:
   compile_abi_decode_dyn_elem_ptr opc bop elem src hi sz s = (v,s') ==>
   EVERY runtime_sym_inst (state_insts s') /\ ~is_label_operand v
 Proof
-  Cases_on `hi = Lit 0w` >>
-  simp[compile_abi_decode_dyn_elem_ptr_def, comp_bind_def,
-       comp_ignore_bind_def, comp_return_def] >>
+  Cases_on `hi = Lit 0w` >> Cases_on `opc = MLOAD` >>
+  simp[compile_abi_decode_dyn_elem_ptr_def, compile_abi_decode_ptr_bound_def,
+       comp_bind_def, comp_ignore_bind_def, comp_return_def] >>
   rpt (pairarg_tac >> gvs[]) >> strip_tac >> gvs[] >>
   drule_all runtime_sym_abi_dec_addr >> strip_tac >>
   ntac 2 (rev_dxrule runtime_sym_emit_op_result >> simp[] >> strip_tac) >>
-  ntac 2 (rev_dxrule runtime_sym_emit_op_result >> simp[] >> strip_tac) >>
+  ntac 4 (rev_dxrule runtime_sym_emit_op_result >> simp[] >> strip_tac) >>
   rev_dxrule runtime_sym_emit_void_result >> simp[] >> strip_tac >>
   rev_dxrule runtime_sym_emit_op_result >> simp[is_label_operand_def] >> strip_tac >>
   drule_all runtime_sym_abi_decode_range_check >> simp[]

@@ -2,7 +2,7 @@
 Theory s1PrefixForCapturedStorageContinue
 Ancestors
   forCapturedStorageContinue forCapturedStorageStagesMods forIterCondition
-  loweringPosts bodyFullForExprCut
+  loweringPosts bodyFullForExprCut ptrDiscipline
   s1PrefixForCapturedStorageRound s1PrefixForRounds
   s1PrefixForStorage s1PrefixForHandlers s1PrefixPreds s1PrefixCompose
   s1PrefixFrame s1PrefixDefs stmtSimForRounds vyperInterpreter vyperState vyperStorageTrace
@@ -51,6 +51,7 @@ Theorem for_captured_storage_continue_prefix:
   frame_ret_ok_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx RetQ c ret_ty /\
   c.ce_alloca_locals /\ local_ptrs_reserved c sa /\
   ret_pc_ok c sa s0 /\ return_buf_frame d c sa s0 /\ return_buf_sep d c em u /\
+  ghost_sites_placed ctx Gu u /\
   (!H. dead_lo_ok H (DF H) lo c cx) /\
   (!fn inst t. frag_reachable ctx func u fn inst t ==> dalloca_fmp_headroom inst t) /\
   ce_locals_declared c env /\ locals_alloc_ok c env /\ expr_body_pre c cx env e es /\

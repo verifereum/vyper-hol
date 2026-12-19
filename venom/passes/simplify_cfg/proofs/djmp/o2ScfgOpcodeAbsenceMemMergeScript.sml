@@ -1,16 +1,11 @@
 Theory o2ScfgOpcodeAbsenceMemMerge
 Ancestors
+  makeSsaCurrentProps
   venomInst unitShapeDefs ctxLookupAgreeHelpers
   mmTransform mmTransformSupply mmScan list rich_list pair
 
 Overload opcode_absent[local] = ``\excluded is. EVERY (\i. i.inst_opcode <> excluded) is``
 Overload blocks_opcode_absent[local] = ``\excluded bbs. EVERY (\bb. opcode_absent excluded bb.bb_instructions) bbs``
-
-Triviality fold_preserves:
-  !P advance xs acc. (!x a. P a ==> P (advance a x)) /\ P acc ==> P (FOLDL advance acc xs)
-Proof
-  ntac 2 gen_tac >> Induct >> simp[] >> metis_tac[]
-QED
 
 Triviality mm_apply_inst_opcode_absence:
   (excluded = MEMTOP \/ excluded = DJMP) /\
@@ -83,12 +78,13 @@ Triviality mm_mode_opcode_absence:
 Proof
   PairCases_on `acc` >> simp[mm_transform_mode_def] >>
   pairarg_tac >> simp[] >> strip_tac >>
-  `opcode_absent excluded (FST (FOLDL (mm_apply_copy_group
+  qabbrev_tac `keeps_opcode = \(a : instruction list # dfg_analysis # ir_supply).
+    opcode_absent excluded (FST a)` >>
+  `keeps_opcode (FOLDL (mm_apply_copy_group
        (\m reps. apply_groups_inst_supply m [] reps) mode)
-       (acc0.bb_instructions,acc1,acc2) (scan_block acc1 mode acc0).ss_flushed))` by
-    (irule (BETA_RULE (Q.ISPEC `\a. opcode_absent excluded (FST a)` fold_preserves)) >>
-     gvs[mm_copy_group_opcode_absence]) >>
-  gvs[]
+       (acc0.bb_instructions,acc1,acc2) (scan_block acc1 mode acc0).ss_flushed)` by
+    (irule FOLDL_preserves >> gvs[Abbr `keeps_opcode`, mm_copy_group_opcode_absence]) >>
+  gvs[Abbr `keeps_opcode`]
 QED
 
 Triviality mm_block_opcode_absence:
@@ -171,8 +167,14 @@ Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   qsuff_tac `blocks_opcode_absent excluded (FST (g,s')).fn_blocks` >- simp[] >>
   qpat_x_assum `FOLDL _ _ _ = _` (SUBST1_TAC o SYM) >>
-  irule (BETA_RULE (Q.ISPEC `\a. blocks_opcode_absent excluded (FST a).fn_blocks` fold_preserves)) >>
-  simp[pairTheory.FORALL_PROD] >> rpt gen_tac >> strip_tac >>
+  qmatch_goalsub_abbrev_tac `FOLDL walk_step initial indices` >>
+  qabbrev_tac `keeps_opcode = \(a : ir_function # ir_supply).
+    blocks_opcode_absent excluded (FST a).fn_blocks` >>
+  `keeps_opcode (FOLDL walk_step initial indices)`
+    suffices_by simp[Abbr `keeps_opcode`] >>
+  irule FOLDL_preserves >>
+  simp[Abbr `keeps_opcode`, Abbr `walk_step`, Abbr `initial`, pairTheory.FORALL_PROD] >>
+  rpt gen_tac >> strip_tac >>
   IF_CASES_TAC >> simp[] >>
   pairarg_tac >> gvs[] >> CASE_TAC >> gvs[] >>
   FIRST (map (fn op_tm => drule_all_then strip_assume_tac

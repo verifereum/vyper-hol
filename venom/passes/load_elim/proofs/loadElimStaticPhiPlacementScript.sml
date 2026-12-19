@@ -1,9 +1,9 @@
 Theory loadElimStaticPhiPlacement
 Ancestors
   loadElimPointReachability loadElimJoinPlacement loadElimOriginHelpers
-  loadElimPhiCapture loadElimDefs codegenReadyCompute cfgAnalysisProps cfgDefs
+  loadElimPhiCapture loadElimRoundStructure loadElimDefs codegenReadyCompute cfgAnalysisProps cfgDefs
   simplifyCfgDataflow venomWf venomInst venomExecProofs dfAnalyzeDefs
-  list finite_map pred_set
+  venomWfProps list rich_list finite_map pred_set
 
 Theorem le_static_multivalue_join_dominates:
   wf_function fn /\ lookup_block lbl fn.fn_blocks = SOME bb /\
@@ -42,32 +42,77 @@ Proof
 QED
 
 Theorem le_collected_phi_join_dominates_origin:
-  wf_function fn /\
-  MEM pa (collect_phi_actions max_id ctx (cfg_analyze fn)
-    (load_analyze ctx fn) fn) ==>
-  ?bb idx inst key vs.
-    MEM bb fn.fn_blocks /\ idx < LENGTH bb.bb_instructions /\
-    EL idx bb.bb_instructions = inst /\
-    key = load_get_read_key ctx.lctx_dfg ctx.lctx_bp ctx.lctx_addr_space
-      (normalize_operand ctx.lctx_dfg []) inst /\
+  wf_function original /\ fn_labels fn = fn_labels original /\
+  MEM pa (FST (collect_phi_actions su max_id ctx (cfg_analyze original)
+    (load_analyze snapshot original) original fn)) ==>
+  ?bb orig idx inst key vs visit_dfg visit_supply visit_supply'.
+    MEM bb fn.fn_blocks /\
+    lookup_block bb.bb_label original.fn_blocks = SOME orig /\
+    idx < LENGTH orig.bb_instructions /\
+    EL idx (DROP (LENGTH bb.bb_instructions - LENGTH orig.bb_instructions)
+      bb.bb_instructions) = inst /\
+    key = load_get_read_key visit_dfg ctx.lctx_bp ctx.lctx_addr_space
+      (normalize_operand visit_dfg []) inst /\
     FLOOKUP (unwrap_load_lattice
-      (df_at NONE (load_analyze ctx fn) bb.bb_label idx)) key = SOME vs /\
+      (df_at NONE (load_analyze snapshot original) bb.bb_label idx)) key = SOME vs /\
     1 < LENGTH vs /\
-    compute_phi_action max_id (cfg_analyze fn) (load_analyze ctx fn)
-      key bb.bb_label inst = SOME pa /\
-    fn_dominates fn pa.pa_join_lbl bb.bb_label /\
-    fn_entry_label fn <> SOME pa.pa_join_lbl
+    compute_phi_action visit_supply max_id (cfg_analyze original)
+      (load_analyze snapshot original) key bb.bb_label inst = SOME (pa,visit_supply') /\
+    fn_dominates original pa.pa_join_lbl bb.bb_label /\
+    fn_entry_label original <> SOME pa.pa_join_lbl
 Proof
   strip_tac >> drule collect_phi_actions_member >> strip_tac >>
   drule le_compute_phi_action_certificate >> strip_tac >>
-  `lookup_block bb.bb_label fn.fn_blocks = SOME bb` by
-    (irule MEM_lookup_block >> gvs[wf_function_def, fn_labels_def]) >>
-  `fn_dominates fn pa.pa_join_lbl bb.bb_label /\
-   fn_entry_label fn <> SOME pa.pa_join_lbl` by
-    (`idx <= LENGTH bb.bb_instructions` by simp[] >>
-     `1 < LENGTH vs` by fs[arithmeticTheory.GREATER_DEF] >>
-     drule_all le_static_multivalue_join_dominates >> simp[]) >>
-  qexistsl [`bb`, `idx`, `inst`,
-    `load_get_read_key ctx.lctx_dfg ctx.lctx_bp ctx.lctx_addr_space
-      (normalize_operand ctx.lctx_dfg []) inst`, `vs`] >> simp[]
+  drule_all le_round_current_label_lookup >> strip_tac >> gvs[] >>
+  `idx < LENGTH orig.bb_instructions` by decide_tac >>
+  `idx <= LENGTH orig.bb_instructions /\ 1 < LENGTH vs` by
+    fs[arithmeticTheory.GREATER_DEF] >>
+  drule_all le_static_multivalue_join_dominates >> strip_tac >>
+  qexistsl [`bb`, `orig`, `idx`, `vs`,
+    `visit_dfg`, `visit_supply`, `visit_supply'`] >> simp[]
+QED
+
+Theorem le_selected_phi_join_dominates:
+  wf_function original /\ wf_function fn /\ fn_labels fn = fn_labels original /\
+  cfg_analyze fn = cfg_analyze original /\
+  (!b o'. MEM b fn.fn_blocks /\ lookup_block b.bb_label original.fn_blocks = SOME o' ==>
+    LENGTH o'.bb_instructions <= LENGTH b.bb_instructions) /\
+  MEM bb fn.fn_blocks /\ MEM inst bb.bb_instructions /\
+  set selected SUBSET set (FST (collect_phi_actions su max_id ctx
+    (cfg_analyze original) (load_analyze snapshot original) original fn)) /\
+  phi_action_lookup selected inst.inst_id = SOME out ==>
+  ?pa. MEM pa (FST (collect_phi_actions su max_id ctx
+    (cfg_analyze original) (load_analyze snapshot original) original fn)) /\
+    pa.pa_phi_out = out /\ fn_dominates fn pa.pa_join_lbl bb.bb_label
+Proof
+  strip_tac >> drule phi_action_lookup_member >> strip_tac >>
+  `MEM pa (FST (collect_phi_actions su max_id ctx
+    (cfg_analyze original) (load_analyze snapshot original) original fn))` by
+    fs[SUBSET_DEF] >>
+  drule_all le_collected_phi_join_dominates_origin >> strip_tac >>
+  drule compute_phi_action_origin >> strip_tac >>
+  rename1 `EL idx (DROP _ origin.bb_instructions) = src` >>
+  `LENGTH orig.bb_instructions <= LENGTH origin.bb_instructions` by metis_tac[] >>
+  `MEM src origin.bb_instructions` by
+    (qpat_assum `EL idx (DROP _ origin.bb_instructions) = src` (fn th => REWRITE_TAC [GSYM th]) >>
+     irule MEM_DROP_IMP >>
+     qexists `LENGTH origin.bb_instructions - LENGTH orig.bb_instructions` >>
+     irule EL_MEM >> simp[] >> decide_tac) >>
+  `ALL_DISTINCT (FLAT (MAP (\b. MAP (\i. i.inst_id) b.bb_instructions)
+     fn.fn_blocks))` by fs[wf_function_def, fn_inst_ids_distinct_def] >>
+  `origin = bb` by
+    (drule distinct_projection_member_eq >>
+     disch_then (qspecl_then [`origin`, `bb`, `inst.inst_id`] mp_tac) >>
+     simp[MEM_MAP] >> metis_tac[]) >>
+  qpat_x_assum `origin = bb` SUBST_ALL_TAC >>
+  `fn_cfg_edge fn = fn_cfg_edge original` by
+    (simp[FUN_EQ_THM] >> metis_tac[fn_cfg_edge_cfg_analyze]) >>
+  `fn_entry_label fn = fn_entry_label original` by
+    (Cases_on `fn.fn_blocks` >> Cases_on `original.fn_blocks` >>
+     gvs[fn_entry_label_def, entry_block_def, fn_labels_def]) >>
+  `!path. is_fn_path fn path <=> is_fn_path original path` by
+    (Induct >> simp[is_fn_path_def] >> Cases_on `path` >> simp[is_fn_path_def]) >>
+  qexists `pa` >> conj_tac >- first_assum ACCEPT_TAC >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  fs[fn_dominates_def, fn_reachable_def]
 QED

@@ -42,16 +42,6 @@ Proof
   simp[word_of_bytes_pad_encode_roundtrip, compute_divides, n2w_11, LESS_MOD]
 QED
 
-Theorem static_table_slot_has_label[local]:
-  asm_static_wf_tbl p /\
-  MEM (h,k,l) (data_label_slots "" 0 (FILTER is_data_inst p)) ==>
-  MEM (AsmLabel l) p
-Proof
-  strip_tac >>
-  drule_then mp_tac data_label_slots_mem_label >>
-  fs[MEM_FILTER, asm_static_wf_tbl_def]
-QED
-
 Theorem table_bytes_at_slot[local]:
   sym_table_lo_ok lo p env /\
   MEM (h,k,l) (data_label_slots "" 0 (FILTER is_data_inst p)) /\
@@ -67,31 +57,27 @@ Proof
 QED
 
 Theorem matching_table_slot_label[local]:
-  asm_static_wf_tbl p /\ code_labels_agree_at ShapeO2 p lo /\
   sym_table_lo_ok lo p env /\
-  MEM (h,k,l) (data_label_slots "" 0 (FILTER is_data_inst p)) /\
+  (!key. FLOOKUP lo key = SOME off ==> key = l) /\
   MEM (h',k',l') (data_label_slots "" 0 (FILTER is_data_inst p)) /\
-  h' IN FDOM env /\ FLOOKUP lo l = SOME off /\
+  h' IN FDOM env /\
   off < 2 ** (8 * symbol_size) /\
   TAKE symbol_size (DROP k' (env ' h')) =
     pad_bytes symbol_size (encode_num_bytes off) ==>
   l' = l
 Proof
   strip_tac >>
-  `MEM (AsmLabel l) p /\ MEM (AsmLabel l') p` by
-    (metis_tac[static_table_slot_has_label]) >>
   qpat_x_assum `sym_table_lo_ok _ _ _` mp_tac >>
   simp[sym_table_lo_ok_def] >>
   disch_then (qspecl_then [`h'`, `k'`, `l'`] mp_tac) >> simp[] >>
   disch_then (qx_choose_then `off'` strip_assume_tac) >>
   `off' = off` by (irule table_bytes_offset_inj >> simp[]) >>
-  fs[code_labels_agree_at_def, FLOOKUP_DEF] >>
   metis_tac[]
 QED
 
 Theorem sym_table_dest_at_slot[local]:
-  asm_static_wf_tbl p /\ code_labels_agree_at ShapeO2 p lo /\
   sym_table_lo_ok lo p env /\
+  (!key. FLOOKUP lo key = SOME off ==> key = l) /\
   MEM (h,k,l) (data_label_slots "" 0 (FILTER is_data_inst p)) /\
   h IN FDOM env /\ FLOOKUP lo l = SOME off ==>
   sym_table_dest p env (n2w off) = INDEX_OF (AsmLabel l) p
@@ -114,8 +100,8 @@ Proof
 QED
 
 Theorem sym_table_jump_step:
-  asm_static_wf_tbl p /\ code_labels_agree_at ShapeO2 p lo /\
-  asm_sym_rel_own_at ShapeO2 lo p env own cs ss /\
+  sym_table_lo_ok lo p env /\ MEM (AsmLabel l) p /\
+  (!key. FLOOKUP lo key = SOME off ==> key = l) /\
   MEM (h,k,l) (data_label_slots "" 0 (FILTER is_data_inst p)) /\ h IN FDOM env /\
   FLOOKUP lo l = SOME off /\ ss.sym_stack = Val (n2w off) :: stk /\
   ss.sym_base.as_pc < LENGTH p /\ EL ss.sym_base.as_pc p = AsmOp "JUMP" ==>
@@ -125,10 +111,7 @@ Theorem sym_table_jump_step:
                        sym_stack := stk |>)
 Proof
   strip_tac >>
-  fs[asm_sym_rel_own_at_def] >>
   drule_all_then assume_tac sym_table_dest_at_slot >>
-  `MEM (AsmLabel l) p` by
-    (metis_tac[static_table_slot_has_label]) >>
   Cases_on `INDEX_OF (AsmLabel l) p` >>
   gvs[INDEX_OF_eq_NONE] >>
   rewrite_tac[ONE, sym_steps_own_tbl_def] >>

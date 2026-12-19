@@ -84,7 +84,8 @@ Proof
   `st.cs_next_var < limit_st.cs_next_var` by decide_tac >>
   drule_all abi_decoder_register_update >> strip_tac >>
   `p < dimword(:256)` by
-    (fs[decode_site_resources_def, alloca_room_def] >> decide_tac) >>
+    (fs[decode_site_resources_def, alloca_room_def,
+         wordsTheory.dimword_def, venomLayoutTheory.dimindex_256] >> decide_tac) >>
   drule abi_decode_index_site_insts >> strip_tac >>
   `run_inst_seq (emitted_insts st st') s = OK (mstore p 0w allocated)` by
     (qpat_x_assum `emitted_insts _ _ = _` (fn th => rewrite_tac[th]) >>

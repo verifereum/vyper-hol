@@ -3,14 +3,16 @@ Theory s1PrefixBoolChainLiteralExtCall
 Ancestors
   s1PrefixLiteralWord s1PrefixPreds s1PrefixOfVV s1PrefixDefs
   s1PrefixExtCallRequestStage s1PrefixExtCallCallStage s1PrefixExtCallReturnTrace
+  unitShapeDefs
+  bodyFullAbiDecodeCallerEntry[qualified,ignore_grammar]
   bodyFullExtCallReadyReturn bodyFullExtCallReturn abiDecodeValidJoint
-  abiDecodeRejectJoint exprSimExtCallCase bodyFullExprCore bodySim bodyInvCodeProps
+  exprSimExtCallCase bodyFullExprCore bodySim bodyInvCodeProps
   bodyFullPreds bodyFullExprsListFacts exprSimSource vyperInterpreter vyperAST vyperState list
 
 (* The two external-call lemmas leave the module list free; this proof uses
    them at the single-module list, fixed before they are assumed. *)
 val extcall_return_full_one =
-  Q.INST [`mods` |-> `[(NONE,tops)]`] extcall_return_full;
+  Q.INST [`mods` |-> `[(NONE,tops)]`] extcall_return_full_lo_frame;
 val extcall_ready_return_outcome_one =
   Q.INST [`mods` |-> `[(NONE,tops)]`] extcall_ready_return_outcome;
 
@@ -31,6 +33,9 @@ Proof
   `body_expr_prefix_ok cx (Literal (BaseT AddressT) lit)` by
     simp[Once body_expr_prefix_ok_def, literal_word_value_prefix, literal_vv_prefix] >>
   drule body_inv_contract >> strip_tac >>
+  `ALL_DISTINCT (fn_labels func) /\ retpc_shape_ok func /\ opaque_use_ok func` by
+    (simp_tac bool_ss [venomInstTheory.fn_labels_def] >>
+     drule_all_then ACCEPT_TAC bodyFullAbiDecodeCallerEntryTheory.abi_decode_caller_function_shape) >>
   drule contractInvContextPropsTheory.contract_inv_singleton_source_modules >> strip_tac >>
   drule contract_inv_cenv_modules >> strip_tac >>
   drule body_inv_main_code >> strip_tac >>
@@ -51,10 +56,9 @@ Proof
   >- (rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
       mp_tac extcall_return_full_one >>
       (impl_tac >- (rpt gen_tac >> MATCH_ACCEPT_TAC abi_valid_allocated_joint)) >>
-      (impl_tac >- (rpt gen_tac >> MATCH_ACCEPT_TAC abi_malformed_allocated_joint)) >>
       disch_then (fn th =>
         mp_tac extcall_ready_return_outcome_one >>
-        (impl_tac >- (rpt gen_tac >> MATCH_ACCEPT_TAC (SPEC_ALL th)))) >>
+        (impl_tac >- (MATCH_ACCEPT_TAC th))) >>
       pure_rewrite_tac[gasOutcomeFullTheory.gas_outcome_full_singleton_def] >>
       qpat_assum `cx_tops cx = tops` (fn th => PURE_ONCE_REWRITE_TAC [th]) >>
       qpat_assum `cenv.ce_modules = [(NONE,tops)]`

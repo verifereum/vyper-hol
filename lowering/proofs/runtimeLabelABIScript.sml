@@ -92,6 +92,28 @@ Proof
   simp[rb_compile_abi_dec_addr_for]
 QED
 
+val rb_decode_emit =
+  irule rb_bind_emit_op_for >> BETA_TAC >> simp[] >> gen_tac >> strip_tac;
+
+Theorem rb_compile_abi_decode_ptr_bound_for[local]:
+  rb_operand_ok_for source_checks ptr_op /\ rb_operand_ok_for source_checks parent_op /\
+  rb_operand_ok_for source_checks hi ==>
+  rb_step_for source_checks (K T) (compile_abi_decode_ptr_bound ptr_op parent_op hi)
+Proof
+  strip_tac >> pure_rewrite_tac[compile_abi_decode_ptr_bound_def] >>
+  ntac 3 rb_decode_emit >>
+  irule rb_bind_emit_op_for >> BETA_TAC >> simp[rb_emit_void_for]
+QED
+
+Theorem rb_compile_abi_decode_end_check_for[local]:
+  rb_operand_ok_for source_checks end_op /\ rb_operand_ok_for source_checks hi ==>
+  rb_step_for source_checks (K T) (compile_abi_decode_end_check end_op hi)
+Proof
+  strip_tac >> pure_rewrite_tac[compile_abi_decode_end_check_def] >>
+  rb_decode_emit >>
+  irule rb_bind_emit_op_for >> BETA_TAC >> simp[rb_emit_void_for]
+QED
+
 Theorem rb_compile_getelemptr_abi_for[local]:
   (rb_operand_ok_for source_checks) src /\ (rb_operand_ok_for source_checks) bop /\ (rb_operand_ok_for source_checks) hi /\
   (opc = CODECOPY ==> ~SND source_checks) ==>
@@ -104,9 +126,7 @@ Proof
   irule rb_bind_emit_op_for >> BETA_TAC >> simp[] >> gen_tac >> strip_tac >>
   irule rb_bind_emit_op_for >> BETA_TAC >> simp[] >> gen_tac >> strip_tac >>
   irule (Q.INST [`P` |-> `K T`] rb_step_ignore_bind_for) >> reverse conj_tac >- simp[rb_step_return_for] >>
-  Cases_on `hi = Lit 0w` >> simp[rb_step_return_for] >>
-  irule rb_bind_emit_op_for >> BETA_TAC >> simp[] >> gen_tac >> strip_tac >>
-  irule rb_bind_emit_op_for >> BETA_TAC >> simp[rb_emit_void_for]
+  Cases_on `hi = Lit 0w` >> simp[rb_step_return_for, rb_compile_abi_decode_ptr_bound_for]
 QED
 
 Theorem rb_compile_abi_decode_dyn_elem_ptr_for[local]:
@@ -122,9 +142,9 @@ Proof
   irule rb_bind_emit_op_for >> BETA_TAC >> simp[] >> gen_tac >> strip_tac >>
   irule (Q.INST [`P` |-> `K T`] rb_step_ignore_bind_for) >> reverse conj_tac >- simp[rb_step_return_for] >>
   Cases_on `hi = Lit 0w` >> simp[rb_step_return_for] >>
-  irule rb_bind_emit_op_for >> BETA_TAC >> simp[] >> gen_tac >> strip_tac >>
-  irule rb_bind_emit_op_for >> BETA_TAC >> simp[] >> gen_tac >> strip_tac >>
-  irule (Q.INST [`P` |-> `K T`] rb_step_ignore_bind_for) >> conj_tac >- simp[rb_emit_void_for] >>
+  irule (Q.INST [`P` |-> `K T`] rb_step_ignore_bind_for) >> conj_tac
+  >- simp[rb_compile_abi_decode_ptr_bound_for] >>
+  Cases_on `opc = MLOAD` >> simp[rb_step_return_for] >>
   irule rb_bind_emit_op_for >> BETA_TAC >> simp[rb_compile_abi_decode_range_check_for]
 QED
 
@@ -349,7 +369,9 @@ Resume rb_abi_decode_for[complex]:
   pure_rewrite_tac[Once compile_abi_decode_to_buf_def, LET_THM] >> BETA_TAC >>
   IF_CASES_TAC >- metis_tac[] >>
   irule rb_bind_emit_op_for >> BETA_TAC >> simp[] >> gen_tac >> strip_tac >>
-  irule (Q.INST [`P` |-> `K T`] rb_step_ignore_bind_for) >> conj_tac >- simp[rb_compile_abi_decode_range_check_for] >>
+  irule (Q.INST [`P` |-> `K T`] rb_step_ignore_bind_for) >> conj_tac
+  >- (IF_CASES_TAC >> simp[rb_compile_abi_decode_range_check_for,
+                           rb_compile_abi_decode_end_check_for]) >>
   metis_tac[]
 QED
 
@@ -379,14 +401,14 @@ Resume rb_abi_decode_for[bytes]:
   irule (Q.INST [`P` |-> `K T`] rb_step_ignore_bind_for) >> conj_tac >- simp[rb_emit_void_for] >>
   irule (Q.INST [`P` |-> `K T`] rb_step_ignore_bind_for) >> conj_tac >- (
     IF_CASES_TAC >> simp[rb_step_return_for] >>
+    IF_CASES_TAC >> simp[]
+    >- (rb_decode_emit >>
+        irule rb_bind_emit_op_for >> BETA_TAC >> simp[rb_compile_abi_decode_end_check_for]) >>
     irule rb_bind_emit_op_for >> BETA_TAC >> simp[rb_compile_abi_decode_range_check_for]) >>
-  IF_CASES_TAC >- (Cases_on `opc` >> simp[rb_emit_void_for]) >>
-  irule rb_bind_emit_op_for >> BETA_TAC >> simp[] >> gen_tac >> strip_tac >>
-  irule rb_bind_emit_op_for >> BETA_TAC >> simp[] >> gen_tac >> strip_tac >>
-  irule rb_bind_emit_op_for >> BETA_TAC >> simp[] >> gen_tac >> strip_tac >>
-  irule rb_bind_emit_op_for >> BETA_TAC >> simp[] >> gen_tac >> strip_tac >>
-  irule (Q.INST [`P` |-> `K T`] rb_step_ignore_bind_for) >> conj_tac >- simp[rb_emit_void_for] >>
-  irule rb_bind_emit_op_for >> BETA_TAC >> simp[rb_emit_void_for]
+  IF_CASES_TAC
+  >- (ntac 6 rb_decode_emit >>
+      irule (Q.INST [`P` |-> `K T`] rb_step_ignore_bind_for) >> simp[rb_emit_void_for]) >>
+  Cases_on `opc` >> simp[rb_emit_void_for]
 QED
 
 Resume rb_abi_decode_for[array]:
@@ -405,7 +427,10 @@ Resume rb_abi_decode_for[array]:
   irule (Q.INST [`P` |-> `K T`] rb_step_ignore_bind_for) >> conj_tac >- simp[rb_emit_void_for] >>
   irule (Q.INST [`P` |-> `K T`] rb_step_ignore_bind_for) >> conj_tac >- (
     IF_CASES_TAC >> simp[rb_step_return_for] >>
-    irule rb_bind_emit_op_for >> BETA_TAC >> simp[] >> gen_tac >> strip_tac >>
+    IF_CASES_TAC >> simp[]
+    >- (ntac 2 rb_decode_emit >>
+        irule rb_bind_emit_op_for >> BETA_TAC >> simp[rb_compile_abi_decode_end_check_for]) >>
+    rb_decode_emit >>
     irule rb_bind_emit_op_for >> BETA_TAC >> simp[rb_compile_abi_decode_range_check_for]) >>
   irule rb_bind_emit_op_for >> BETA_TAC >> simp[] >> gen_tac >> strip_tac >>
   irule (Q.INST [`P` |-> `K T`] rb_step_ignore_bind_for) >> conj_tac >- simp[rb_emit_void_for] >>

@@ -68,17 +68,17 @@ Proof
   qexists_tac `t` >> gvs[word_add_n2w] >> metis_tac[]
 QED
 
-(* Bounded member navigation: the emitted pointer followed by its no-wrap guard. *)
+(* Bounded member navigation checks the pointer against both bounds. *)
 Theorem abi_decode_bounded_member_phases:
   hi <> Lit 0w ==>
   compile_getelemptr_abi src T off opc base_op hi =
     do member_op <- compile_getelemptr_abi src T off opc base_op (Lit 0w);
-       abi_decode_ge_guard member_op src;
+       compile_abi_decode_ptr_bound member_op src hi;
        return member_op
     od
 Proof
   strip_tac >>
-  simp[FUN_EQ_THM, compile_getelemptr_abi_def, abi_decode_ge_guard_def,
+  simp[FUN_EQ_THM, compile_getelemptr_abi_def,
        comp_bind_def, comp_ignore_bind_def, comp_return_def] >>
   rpt gen_tac >> rpt (pairarg_tac >> gvs[])
 QED
@@ -88,7 +88,10 @@ Theorem abi_decode_dynamic_member_pointer:
   abi_decode_source_opcode opc /\ eval_operand src s = SOME (n2w sb) /\
   eval_operand base_op s = SOME (n2w src_base) /\
   abi_decode_load opc (n2w (src_base + (sb + off)) : bytes32) s = n2w payload_off /\
-  sb + payload_off < dimword (:256) /\ fresh_vars_wrt st s ==>
+  (hi = Lit 0w \/
+   ?hb. eval_operand hi s = SOME (n2w hb) /\
+        sb + payload_off <= hb /\ hb < dimword (:256)) /\
+  fresh_vars_wrt st s ==>
   ?t. run_inst_seq (emitted_insts st st') s = OK t /\
     eval_operand member_op t = SOME (n2w (sb + payload_off)) /\ fresh_vars_wrt st' t /\
     (!op w. eval_operand op s = SOME w ==> eval_operand op t = SOME w) /\
@@ -104,20 +107,20 @@ Proof
     comp_ignore_bind_def, comp_return_def, LET_THM] >>
   pairarg_tac >> strip_tac >> gvs[] >> pairarg_tac >> gvs[] >>
   rename1 `compile_getelemptr_abi src T off opc base_op (Lit 0w) st = (member_op,c1)` >>
-  rename1 `abi_decode_ge_guard member_op src c1 = (guard_result,st')` >>
+  rename1 `compile_abi_decode_ptr_bound member_op src hi c1 = (guard_result,st')` >>
   Cases_on `guard_result` >> gvs[] >>
   mp_tac (Q.INST [`st'` |-> `c1`] abi_decode_dynamic_member_pointer_sentinel) >>
   impl_tac >- fs[] >> strip_tac >>
   rename1 `run_inst_seq (emitted_insts st c1) s = OK s1` >>
   `eval_operand src s1 = SOME (n2w sb)` by metis_tac[] >>
-  `sb < dimword (:256)` by decide_tac >>
-  `w2n (n2w sb : bytes32) <= w2n (n2w (sb + payload_off) : bytes32)` by
+  rename1 `eval_operand hi s = SOME (n2w hb)` >>
+  `eval_operand hi s1 = SOME (n2w hb)` by metis_tac[] >>
+  `sb < dimword (:256) /\ sb + payload_off < dimword (:256)` by decide_tac >>
+  `w2n (n2w sb : bytes32) <= w2n (n2w (sb + payload_off) : bytes32) /\
+   w2n (n2w (sb + payload_off) : bytes32) <= w2n (n2w hb : bytes32)` by
     simp[w2n_n2w] >>
-  mp_tac (Q.INST [`st` |-> `c1`, `s` |-> `s1`, `a` |-> `member_op`, `b` |-> `src`,
-    `va` |-> `(n2w (sb + payload_off) : bytes32)`, `vb` |-> `(n2w sb : bytes32)`]
-    abi_decode_ge_guard_sequence) >> impl_tac >- fs[] >> strip_tac >>
+  drule_all compile_abi_decode_ptr_bound_sequence >> strip_tac >>
   rename1 `run_inst_seq (emitted_insts c1 st') s1 = OK t` >>
-  drule abi_decode_ge_guard_shape >> strip_tac >>
   drule_all abi_decode_sequence_chain >> strip_tac >>
   qexists_tac `t` >> gvs[] >> metis_tac[]
 QED
