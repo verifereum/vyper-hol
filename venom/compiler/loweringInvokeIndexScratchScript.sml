@@ -4969,15 +4969,15 @@ Proof
 QED
 
 Triviality index_internal_prologue:
-  ^index_environment tops deploy target ce /\
   compile_internal_function_entry ce params has_rb ctor cap rt st = ((bound,pc,imm),after) ==>
-  ^index_environment tops deploy target bound /\
+  (?vars rb. bound = ce with <|ce_vars := vars; ce_return_buf := rb;
+                              ce_return_pc := SOME (PtrVar pc 0)|>) /\
   cs_extends st after /\
   EVERY (\i. i.inst_opcode <> INVOKE) (added_insts st after)
 Proof
   BETA_TAC >> strip_tac >> drule compile_internal_function_entry_stages >> strip_tac >>
   drule compile_internal_prologue_args_shape >> strip_tac >>
-  conj_tac >- simp[] >>
+  conj_tac >- (qexists_tac `vars` >> simp[] >> metis_tac[]) >>
   drule_all cs_extends_internal_entry_stages >> strip_tac >>
   conj_tac >- metis_tac[cs_extends_trans] >>
   `added_insts st after = added_insts st reserved ++ added_insts reserved rb_end ++
@@ -5051,9 +5051,10 @@ Proof
   IF_CASES_TAC >> invoke_contained_steps_tac [return_emit_steps_invokes]
 QED
 
-Triviality index_internal_generator:
-  ^index_environment tops deploy target ce /\
-  (!inner. ^index_environment tops deploy target inner ==>
+Triviality index_internal_generator_with_env:
+  (!vars rb pc imm. E (ce with <|ce_vars := vars; ce_return_buf := rb;
+      ce_return_pc := SOME (PtrVar pc 0); ce_imm_alloca := imm; ce_alloca_locals := T|>)) /\
+  (!inner. E inner ==>
     ^contained_unit_invokes func Q
       (compile_stmts inner NoLoop (case rt of NONE => BaseT BoolT | SOME ty => ty) ss)) /\
   compile_internal_function ce params has_rb nr key trans view ctor cap ss rt entry = ((),after) /\
@@ -5066,19 +5067,38 @@ Proof
   simp_tac bool_ss [Once comp_bind_def] >>
   Cases_on `compile_internal_function_entry ce params has_rb ctor cap rt entry` >>
   PairCases_on `q` >> simp_tac std_ss [FST, SND, UNCURRY_DEF, LET_THM] >> disch_tac >>
-  drule_all (BETA_RULE index_internal_prologue) >> strip_tac >>
+  drule index_internal_prologue >> strip_tac >>
   `^contained_unit_invokes func Q
       (^internal_index_body (q0 with <|ce_imm_alloca := q2; ce_alloca_locals := T|>)
         q1 nr key trans view ss rt)` by
     (match_mp_tac index_internal_body >> BETA_TAC >>
      qpat_x_assum `!inner. _ ==> !st. ci_mono _ (SND (compile_stmts inner _ _ _ _)) /\ _`
        (qspec_then `q0 with <|ce_imm_alloca := q2; ce_alloca_locals := T|>` mp_tac) >>
+     impl_tac
+     >- (qpat_assum `q0 = _` SUBST1_TAC >>
+         qpat_assum `!vars rb pc imm. _`
+           (qspecl_then [`vars`,`rb`,`q1`,`q2`] mp_tac) >> simp[]) >>
      simp[]) >>
   pop_assum (mp_tac o Q.SPEC `r` o BETA_RULE) >> simp[] >> strip_tac >>
   `cs_extends r after` by fs[ci_mono_def] >>
   drule_all fn_has_code_split >> strip_tac >>
   drule_all added_insts_append >> simp[EVERY_APPEND] >>
   metis_tac[no_invoke_steps_imply_contained]
+QED
+
+Triviality index_internal_generator:
+  ^index_environment tops deploy target ce /\
+  (!inner. ^index_environment tops deploy target inner ==>
+    ^contained_unit_invokes func Q
+      (compile_stmts inner NoLoop (case rt of NONE => BaseT BoolT | SOME ty => ty) ss)) /\
+  compile_internal_function ce params has_rb nr key trans view ctor cap ss rt entry = ((),after) /\
+  fn_has_code entry after func ==>
+  EVERY (\i. i.inst_opcode = INVOKE ==> Q i) (added_insts entry after)
+Proof
+  BETA_TAC >> strip_tac >>
+  match_mp_tac (full_beta (Q.INST [`E` |-> `^index_environment tops deploy target`]
+    index_internal_generator_with_env)) >>
+  simp[]
 QED
 
 Triviality typed_internal_package_body:
@@ -7770,7 +7790,7 @@ Triviality checked_module_invoke_size:
   ?tops vis mut nr raw formals defaults ret body args.
     ALOOKUP mods src = SOME tops /\
     MEM (FunctionDecl vis mut nr raw name formals defaults ret body) tops /\
-    vis <> External /\
+    vis <> External /\ check_function_body_in_mode deploy vis /\
     function_live layouts addr mods (live_functions layouts addr mods) (src,name) /\
     decode_invoke inst = SOME
       (internal_fn_label (build_func_ids_mods 0 mods (nsid_to_string (src,name)))
@@ -7783,7 +7803,8 @@ Triviality checked_module_invoke_size:
 Proof
   BETA_TAC >> disch_then (funpow 4 (CONJUNCTS_THEN2 STRIP_ASSUME_TAC) ASSUME_TAC) >>
   drule_all checked_call_source_arity_mods >> strip_tac >>
-  `vis <> External` by (Cases_on `vis` >> fs[include_fn_sig_def]) >>
+  `vis <> External /\ check_function_body_in_mode deploy vis` by
+    (Cases_on `vis` >> fs[include_fn_sig_def, check_function_body_in_mode_def]) >>
   drule check_contract_namespaces_ok >> strip_tac >>
   drule_all selected_function_tables >>
   disch_then (qspec_then `get_struct_fields (make_struct_fields_map_mods mods)` strip_assume_tac) >>
@@ -7808,6 +7829,7 @@ Proof
   rename1 `MEM (FunctionDecl vis mut nr raw name formals defaults ret stmts) tops` >>
   qexistsl_tac [`tops`,`vis`,`mut`,`nr`,`raw`,`formals`,`defaults`,`ret`,`stmts`,
     `prefix ++ supplied_ops ++ default_ops`] >>
+  conj_tac >- first_assum ACCEPT_TAC >>
   conj_tac >- first_assum ACCEPT_TAC >>
   conj_tac >- first_assum ACCEPT_TAC >>
   conj_tac >- first_assum ACCEPT_TAC >>
