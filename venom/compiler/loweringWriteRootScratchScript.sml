@@ -3918,20 +3918,21 @@ Proof
   gen_tac >> match_mp_tac (full_beta write_step_store_memory) >> simp[]
 QED
 
-fun write_aggregate_member_tac member tail result_ty post =
+fun write_aggregate_member_tac member tail mem_tac =
   mp_tac (full_beta (Q.INST [
     `pre` |-> `^write_at P first last func ce reserved buf`,
     `midpost` |-> `^write_at P first last func ce reserved buf`,
-    `final` |-> post, `m` |-> member, `tail` |-> tail]
-    (INST_TYPE [alpha |-> ``:unit``, beta |-> result_ty] write_step_ignore_bind))) >>
+    `final` |-> `\v. ^write_at P first last func ce reserved buf`,
+    `m` |-> member, `tail` |-> tail]
+    (INST_TYPE [alpha |-> ``:unit``, beta |-> ``:operand``] write_step_ignore_bind))) >>
   impl_tac
   >- (conj_tac
       >- (match_mp_tac (full_beta write_step_store_aggregate_member) >>
           conj_tac >- first_assum ACCEPT_TAC >>
           conj_tac >- first_assum ACCEPT_TAC >>
-          first_assum match_mp_tac >> simp[MEM]) >>
+          first_assum match_mp_tac >> mem_tac) >>
       first_assum (irule o SPEC_ALL) >>
-      gen_tac >> disch_tac >> first_assum match_mp_tac >> simp[MEM]) >>
+      gen_tac >> disch_tac >> first_assum match_mp_tac >> mem_tac) >>
   REPEAT (CHANGED_TAC (PURE_REWRITE_TAC [comp_ignore_bind_def, comp_bind_assoc] >>
                        BETA_TAC)) >> DISCH_THEN ACCEPT_TAC;
 
@@ -3961,7 +3962,103 @@ Proof
         compile_store_memory cenv v dst ty (lowered_value_type cenv h)
      od`
     `compile_make_array_elems cfn cenv es ty elem_sz length_word buf (idx + 1)`
-    ``:operand`` `\v. ^write_at P first last func ce reserved buf`
+    (simp[MEM])
+QED
+
+Triviality write_step_make_array:
+  ALL_DISTINCT (state_insts last) /\ ^unique_nonassign_definitions func /\
+  (!e. MEM e es ==> ^(inst [alpha |-> ``:vyper_value``] write_step) last
+    (^write_base_invariant P first last func ce reserved) (cfn cenv (expr_type e) e)
+    (\v. ^write_base_invariant P first last func ce reserved)) ==>
+  ^(inst [alpha |-> ``:operand``] write_step) last
+    (^write_at P first last func ce reserved buf)
+    (compile_make_array cfn cenv es ty elem_sz length_word buf)
+    (\v. ^write_at P first last func ce reserved buf)
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
+  disch_then (funpow 2 (CONJUNCTS_THEN2 ASSUME_TAC) ASSUME_TAC) >>
+  PURE_REWRITE_TAC [exprLoweringTheory.compile_make_array_def] >>
+  write_ignore_tac `^write_at P first last func ce reserved buf` >> conj_tac
+  >- (Cases_on `length_word` >> PURE_REWRITE_TAC [COND_CLAUSES]
+      >- (match_mp_tac (full_beta write_step_store_or_copy) >> simp[]) >>
+      write_at_return_tac) >>
+  mp_tac (full_beta write_step_make_array_elems) >>
+  impl_tac >- (conj_tac >> first_assum ACCEPT_TAC) >>
+  disch_then (qspecl_then [`es`, `0`] match_mp_tac) >>
+  first_assum ACCEPT_TAC
+QED
+
+Triviality write_step_make_tuple:
+  ALL_DISTINCT (state_insts last) /\ ^unique_nonassign_definitions func ==>
+  !es tys off.
+    (!e. MEM e es ==> ^(inst [alpha |-> ``:vyper_value``] write_step) last
+      (^write_base_invariant P first last func ce reserved) (cfn cenv (expr_type e) e)
+      (\v. ^write_base_invariant P first last func ce reserved)) ==>
+    ^(inst [alpha |-> ``:operand``] write_step) last
+      (^write_at P first last func ce reserved buf)
+      (compile_make_tuple cfn cenv es tys buf off)
+      (\v. ^write_at P first last func ce reserved buf)
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> strip_tac >> Induct
+  >- (PURE_REWRITE_TAC [exprLoweringTheory.compile_make_tuple_def, MEM, IMP_CLAUSES, FORALL_SIMP] >>
+      MATCH_ACCEPT_TAC (full_beta (Q.INST [
+        `pre` |-> `^write_at P first last func ce reserved buf`]
+        (INST_TYPE [alpha |-> ``:operand``] write_step_return_frame)))) >>
+  qx_gen_tac `e` >> Cases_on `tys`
+  >- (gen_tac >> disch_tac >> PURE_REWRITE_TAC [exprLoweringTheory.compile_make_tuple_def] >>
+      MATCH_ACCEPT_TAC (full_beta (Q.INST [
+        `pre` |-> `^write_at P first last func ce reserved buf`]
+        (INST_TYPE [alpha |-> ``:operand``] write_step_return_frame)))) >>
+  rename1 `compile_make_tuple cfn cenv (e::es) (ty::tys)` >>
+  qx_gen_tac `off` >> disch_tac >>
+  PURE_REWRITE_TAC [exprLoweringTheory.compile_make_tuple_def, LET_THM] >>
+  BETA_TAC >>
+  write_aggregate_member_tac
+    `do vv <- cfn cenv (expr_type e) e;
+        dst <- emit_op ADD [buf; Lit (n2w off)];
+        v <- unwrap_value cenv vv;
+        compile_store_memory cenv v dst ty (lowered_value_type cenv e)
+     od`
+    `compile_make_tuple cfn cenv es tys buf (off + type_memory_bytes cenv ty)`
+    (simp[MEM])
+QED
+
+Triviality write_step_struct_lit:
+  ALL_DISTINCT (state_insts last) /\ ^unique_nonassign_definitions func ==>
+  !fields off.
+    (!e. MEM e (MAP SND fields) ==>
+      ^(inst [alpha |-> ``:vyper_value``] write_step) last
+        (^write_base_invariant P first last func ce reserved) (cfn cenv (expr_type e) e)
+        (\v. ^write_base_invariant P first last func ce reserved)) ==>
+    ^(inst [alpha |-> ``:operand``] write_step) last
+      (^write_at P first last func ce reserved buf)
+      (compile_struct_lit cfn cenv ty fields buf off)
+      (\v. ^write_at P first last func ce reserved buf)
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> strip_tac >> Induct
+  >- (PURE_REWRITE_TAC [exprLoweringTheory.compile_struct_lit_def, MAP, MEM, IMP_CLAUSES, FORALL_SIMP] >>
+      MATCH_ACCEPT_TAC (full_beta (Q.INST [
+        `pre` |-> `^write_at P first last func ce reserved buf`]
+        (INST_TYPE [alpha |-> ``:operand``] write_step_return_frame)))) >>
+  Cases_on `h` >>
+  rename1 `compile_struct_lit cfn cenv ty ((nm,e)::fields)` >>
+  qx_gen_tac `off` >> disch_tac >>
+  PURE_ONCE_REWRITE_TAC [exprLoweringTheory.compile_struct_lit_def] >>
+  PURE_REWRITE_TAC [LET_THM] >> BETA_TAC >>
+  qabbrev_tac `fi = ALOOKUP
+    (get_struct_fields cenv.ce_struct_fields
+      (case ty of StructT n => nsid_to_string n | _ => "")) nm` >>
+  write_aggregate_member_tac
+    `do vv <- cfn cenv (expr_type e) e;
+        dst <- emit_op ADD [buf; Lit (n2w off)];
+        v <- unwrap_value cenv vv;
+        compile_store_memory cenv v dst
+          (case (fi : (type # num) option) of SOME (fty, sz) => fty | NONE => expr_type e)
+          (lowered_value_type cenv e)
+     od`
+    `compile_struct_lit cfn cenv ty fields buf
+       (off + (case (fi : (type # num) option) of SOME (fty, sz) => sz | NONE => 32))`
+    (simp[MEM])
 QED
 
 Triviality no_write_fresh_vars:
