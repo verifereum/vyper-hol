@@ -12901,3 +12901,103 @@ Proof
   rpt gen_tac >> disch_then (CONJUNCTS_THEN2 (CONJUNCTS_THEN ASSUME_TAC) ASSUME_TAC) >>
   rpt conj_tac >> first_assum ACCEPT_TAC
 QED
+
+val no_pointer_preserving_emit = ``\(act:'a compiler).
+  !st. ci_mono st (SND (act st)) /\
+    EVERY (\i. ~is_pointer_preserving_op i.inst_opcode) (added_insts st (SND (act st)))``;
+
+Triviality no_pointer_preserving_emit_bind:
+  ^no_pointer_preserving_emit act /\
+  (!x. ^(inst [alpha |-> beta] no_pointer_preserving_emit) (k x)) ==>
+  ^(inst [alpha |-> beta] no_pointer_preserving_emit) (comp_bind act k)
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> strip_tac >> gen_tac >>
+  Cases_on `act st` >> rename1 `act st = (x,mid)` >>
+  qpat_assum `act st = (x,mid)` (fn run =>
+    qpat_assum `!st. ci_mono st (SND (act st)) /\ _`
+      (qspec_then `st` (strip_assume_tac o REWRITE_RULE [run, pairTheory.SND]))) >>
+  qpat_assum `!x st. _` (qspecl_then [`x`,`mid`] strip_assume_tac) >>
+  ASM_SIMP_TAC bool_ss [comp_bind_def, pairTheory.UNCURRY, LET_THM, pairTheory.FST, pairTheory.SND] >>
+  conj_tac >- (match_mp_tac (Q.INST [`b` |-> `mid:compile_state`] ci_mono_trans) >>
+    conj_tac >> first_assum ACCEPT_TAC) >>
+  `added_insts st (SND (k x mid)) =
+    added_insts st mid ++ added_insts mid (SND (k x mid))` by
+    (match_mp_tac added_insts_append >> fs[ci_mono_def]) >>
+  simp[]
+QED
+
+Triviality no_pointer_preserving_emit_return:
+  ^no_pointer_preserving_emit (comp_return out)
+Proof
+  simp[ci_mono_refl, added_insts_return_every, comp_return_def]
+QED
+
+Triviality no_pointer_preserving_emit_op:
+  ~is_pointer_preserving_op opc ==>
+  ^(inst [alpha |-> ``:operand``] no_pointer_preserving_emit) (emit_op opc ops)
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> strip_tac >> gen_tac >>
+  Cases_on `emit_op opc ops st` >>
+  drule added_insts_emit_op >> disch_then strip_assume_tac >> simp[mk_inst_def]
+QED
+
+fun no_pointer_emit_tac g =
+  FIRST [MATCH_ACCEPT_TAC (full_beta no_pointer_preserving_emit_return),
+    (match_mp_tac (full_beta no_pointer_preserving_emit_op) >>
+      simp[is_pointer_preserving_op_def]),
+    (match_mp_tac (full_beta no_pointer_preserving_emit_bind) >> conj_tac),
+    (gen_tac >> BETA_TAC)] g;
+
+Triviality internal_param_decls_nonpreserving:
+  !params idx. ^(inst [alpha |-> ``:(string # bool # operand) list # num``] no_pointer_preserving_emit)
+    (compile_internal_param_decls params idx)
+Proof
+  BETA_TAC >> Induct
+  >- (PURE_REWRITE_TAC [moduleLoweringTheory.compile_internal_param_decls_def] >>
+      rpt no_pointer_emit_tac) >>
+  gen_tac >> PairCases_on `h` >>
+  PURE_ONCE_REWRITE_TAC [moduleLoweringTheory.compile_internal_param_decls_def] >>
+  rpt (FIRST [first_assum (MATCH_ACCEPT_TAC o SPEC_ALL), no_pointer_emit_tac])
+QED
+
+Triviality internal_entry_prefix_nonpreserving:
+  ^(inst [alpha |-> ``:operand option # ((string # bool # operand) list # num) # operand``]
+      no_pointer_preserving_emit) ^internal_entry_prefix
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
+  Cases_on `has_rb` >> PURE_ASM_REWRITE_TAC [COND_CLAUSES] >>
+  rpt (FIRST [MATCH_ACCEPT_TAC (SPEC_ALL (full_beta internal_param_decls_nonpreserving)),
+    no_pointer_emit_tac])
+QED
+
+Triviality write_root_invariant_immutable_from_prior:
+  ^write_root_invariant P first last func ce issued reserved st /\
+  ^write_root_invariant P first last func reg seen reserved next /\ issued SUBSET seen ==>
+  ^write_root_invariant P first last func (reg with ce_imm_alloca := ce.ce_imm_alloca) seen reserved next
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
+  disch_then (CONJUNCTS_THEN2 ASSUME_TAC (CONJUNCTS_THEN ASSUME_TAC)) >>
+  qpat_x_assum `ci_mono first next /\ _ /\ _ /\ ?other. _`
+    (funpow 3 (CONJUNCTS_THEN2 ASSUME_TAC) (qx_choose_then `other` STRIP_ASSUME_TAC)) >>
+  ntac 3 (conj_tac >- first_assum ACCEPT_TAC) >>
+  qexists_tac `other` >>
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
+  PURE_REWRITE_TAC [compile_env_accfupds, combinTheory.K_THM] >>
+  ntac 7 (conj_tac >- first_assum ACCEPT_TAC) >> conj_tac
+  >- (qx_gen_tac `immop` >> disch_tac >>
+      qpat_x_assum `ci_mono first st /\ _ /\ _ /\ ?fixed. _`
+        (funpow 3 (CONJUNCTS_THEN2 kall_tac) (qx_choose_then `fixed` STRIP_ASSUME_TAC)) >>
+      qpat_assum `!opnd. ce.ce_imm_alloca = SOME opnd ==> _`
+        (qspec_then `immop` mp_tac) >>
+      impl_tac >- first_assum ACCEPT_TAC >>
+      disch_then (qx_choose_then `v` (CONJUNCTS_THEN2 ASSUME_TAC ASSUME_TAC)) >>
+      qexists_tac `v` >> conj_tac >- first_assum ACCEPT_TAC >>
+      `v IN issued` by metis_tac[SUBSET_DEF] >>
+      `v IN seen` by metis_tac[SUBSET_DEF] >>
+      qpat_assum `!x. x IN issued ==> _` (qspec_then `v` mp_tac) >>
+      impl_tac >- first_assum ACCEPT_TAC >>
+      qpat_assum `!x. x IN seen ==> _` (qspec_then `v` mp_tac) >>
+      impl_tac >- first_assum ACCEPT_TAC >>
+      metis_tac[]) >>
+  first_assum ACCEPT_TAC
+QED
