@@ -2,7 +2,7 @@ Theory loweringInvokeOriginScratch
 Ancestors
   list rich_list compileUnit moduleLowering loweringShapeDefs
   venomInst venomExecSemantics callLayoutDefs functionInlinerContract
-  functionInlinerDefs
+  functionInlinerDefs vyperTypeContract
 
 val lowering_succeeds = ``\deploy mods exps rp runtime_bc unit.
   (if deploy then lower_vyper_deploy_unit_mods mods exps rp runtime_bc
@@ -37,8 +37,9 @@ val lowering_generators_invoke_targets_internal = ``
       payable nonreentrant key transient (initial_compile_state entry)))))``;
 
 val lower_vyper_unit_invoke_physical_arity = ``
-  !deploy mods exps rp runtime_bc unit.
-    ^lowering_succeeds deploy mods exps rp runtime_bc unit ==>
+  !deploy mods exps rp runtime_bc unit layouts addr art.
+    ^lowering_succeeds deploy mods exps rp runtime_bc unit /\
+    check_contract deploy layouts addr mods = SOME art ==>
     !fn inst nm args callee.
       MEM fn (reachable_ctx unit.cu_context).ctx_functions /\
       MEM inst (fn_insts fn) /\ inst.inst_opcode = INVOKE /\
