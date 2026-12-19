@@ -588,7 +588,7 @@ Proof
          disch_then (qspecl_then [`sbuf`, `Gbuf`, `tnbuf`, `[F]`,
            `Abort ExHalt_abort tabort`, `Ga`, `tna`] mp_tac) >> simp[]) >>
       (fn (asl,goal) => let
-         val actualSource = List.nth (snd (strip_comb goal),4);
+         val actualSource = List.nth (snd (strip_comb goal),5);
          val th = gas_outcome_full_mods_intro;
          val sv = valOf (List.find (fn v => fst (dest_var v) = "source") (free_vars (concl th)));
          val typed = INST_TYPE (match_type (type_of sv) (type_of actualSource)) th;
@@ -1194,7 +1194,7 @@ Proof
         (case vfmExecution$ecrecover wh (w2n wv) (w2n wr) (w2n ws) of
           NONE => 0w | SOME addr => addr)` >>
       (fn (asl,goal) => let
-         val actualSource = List.nth (snd (strip_comb goal),4);
+         val actualSource = List.nth (snd (strip_comb goal),5);
          val th = gas_outcome_full_mods_intro;
          val sv = valOf (List.find (fn v => fst (dest_var v) = "source")
            (free_vars (concl th)));
@@ -1343,7 +1343,7 @@ Proof
      disch_then (qspecl_then [`sbuf`, `Gbuf`, `tnbuf`, `[F]`,
        `Abort Revert_abort tabort`, `Ga`, `tna`] mp_tac) >> simp[]) >>
   (fn (asl,goal) => let
-     val actualSource = List.nth (snd (strip_comb goal),4);
+     val actualSource = List.nth (snd (strip_comb goal),5);
      val th = gas_outcome_full_mods_intro;
      val sv = valOf (List.find (fn v => fst (dest_var v) = "source") (free_vars (concl th)));
      val typed = INST_TYPE (match_type (type_of sv) (type_of actualSource)) th;
