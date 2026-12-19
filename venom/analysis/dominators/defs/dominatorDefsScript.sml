@@ -247,7 +247,10 @@ Definition dom_analyze_def:
     let dom_sets = dom_sets_of fn st in
     let order = cfg.cfg_dfs_post in
     let idom = compute_idom order entry_opt dom_sets labels in
-    let dominated = compute_dominated idom labels in
+    (* compute_dominated prepends children. Keep labels outside the CFG walk
+       in the input and feed the walked labels in reverse postorder. *)
+    let dominated = compute_dominated idom
+      (FILTER (λlbl. ~MEM lbl order) labels ++ REVERSE order) in
     let fuel = LENGTH labels in
     let df = compute_df cfg idom order fuel in
     <| da_dominators := dom_sets;

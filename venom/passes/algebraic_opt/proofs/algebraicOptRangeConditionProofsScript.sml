@@ -400,7 +400,7 @@ Theorem ao_source_trace_branch_refine_sound:
   !ctx fn trace k s t bb term rs.
     trace <> [] /\ ao_source_trace ctx fn trace /\ LAST trace = (k,F,s) /\
     wf_function fn /\ wf_ssa fn /\ fn_inst_wf fn /\
-    EVERY label_positions_ok (fn_insts fn) /\
+    EVERY o2_label_positions_ok (fn_insts fn) /\
     (!inst x. MEM inst (fn_insts fn) /\ MEM x inst.inst_outputs ==>
       lookup_var x (SND (SND (HD trace))) = NONE) /\
     lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\

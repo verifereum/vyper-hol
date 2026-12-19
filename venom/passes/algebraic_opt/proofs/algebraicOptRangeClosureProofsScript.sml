@@ -128,7 +128,7 @@ Theorem ao_source_prefix_range_edge_sound[local]:
   !ctx fn s0 n k phase s.
     ao_source_prefix ctx fn s0 n k phase s ==>
     wf_function fn /\ wf_ssa fn /\ fn_inst_wf fn /\
-    EVERY label_positions_ok (fn_insts fn) /\
+    EVERY o2_label_positions_ok (fn_insts fn) /\
     s0.vs_inst_idx = 0 /\ s0.vs_prev_bb = NONE /\
     fn_entry_label fn = SOME s0.vs_current_bb /\
     (!inst x. MEM inst (fn_insts fn) /\ MEM x inst.inst_outputs ==>
@@ -232,7 +232,7 @@ Theorem ao_source_prefix_range_sound:
   !ctx fn s0 n k phase s.
     ao_source_prefix ctx fn s0 n k phase s ==>
     wf_function fn /\ wf_ssa fn /\ fn_inst_wf fn /\
-    EVERY label_positions_ok (fn_insts fn) /\
+    EVERY o2_label_positions_ok (fn_insts fn) /\
     s0.vs_inst_idx = 0 /\ s0.vs_prev_bb = NONE /\
     fn_entry_label fn = SOME s0.vs_current_bb /\
     (!inst x. MEM inst (fn_insts fn) /\ MEM x inst.inst_outputs ==>
@@ -247,7 +247,7 @@ Theorem ao_source_prefix_operand_range_sound:
   !ctx fn s0 n k phase s op w.
     ao_source_prefix ctx fn s0 n k phase s /\
     wf_function fn /\ wf_ssa fn /\ fn_inst_wf fn /\
-    EVERY label_positions_ok (fn_insts fn) /\
+    EVERY o2_label_positions_ok (fn_insts fn) /\
     s0.vs_inst_idx = 0 /\ s0.vs_prev_bb = NONE /\
     fn_entry_label fn = SOME s0.vs_current_bb /\
     (!inst x. MEM inst (fn_insts fn) /\ MEM x inst.inst_outputs ==>

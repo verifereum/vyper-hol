@@ -1,6 +1,6 @@
 Theory algebraicOptRangeProofs
 Ancestors
-  rangeAnalysisDefs rangeAnalysisProofs rangePassProofs rangeIterationProofs algebraicOptDefs venomExecSemantics unitShapeDefs
+  rangeAnalysisDefs rangeAnalysisProofs rangePassProofs rangeIterationProofs algebraicOptDefs venomExecSemantics unitShapeDefs o2UnitShapeDefs
   passSimulationDefs dfgAnalysisProps dfAnalyzeWidenDefs dfAnalyzeDefs finite_map
   venomFnInstsProofs list
 
@@ -531,12 +531,14 @@ End
 
 Theorem ao_range_source_jnz_distinct:
   !fn inst c t f.
-    EVERY label_positions_ok (fn_insts fn) /\
+    EVERY o2_label_positions_ok (fn_insts fn) /\
     MEM inst (fn_insts fn) /\
     inst.inst_opcode = JNZ /\
     inst.inst_operands = [c;Label t;Label f] ==> t <> f
 Proof
   rpt strip_tac >>
-  `label_positions_ok inst` by gvs[listTheory.EVERY_MEM] >>
-  gvs[unitShapeDefsTheory.label_positions_ok_def]
+  `o2_label_positions_ok inst` by gvs[listTheory.EVERY_MEM] >>
+  qpat_x_assum `o2_label_positions_ok inst` mp_tac >>
+  simp[Once o2_label_positions_ok_def] >>
+  simp[unitShapeDefsTheory.label_positions_ok_def]
 QED

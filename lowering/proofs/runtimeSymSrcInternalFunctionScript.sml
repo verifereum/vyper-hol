@@ -110,6 +110,23 @@ Proof
   metis_tac[runtime_sym_nonreentrant_lock]
 QED
 
+Theorem runtime_sym_internal_prologue_args[local]:
+  !params ce idx s pr t.
+    runtime_sym_env tops ce /\ EVERY runtime_sym_inst (state_insts s) /\
+    compile_internal_prologue_args ce params idx s = (pr,t) ==>
+    runtime_sym_env tops (FST pr) /\ EVERY runtime_sym_inst (state_insts t)
+Proof
+  Induct >> simp[compile_internal_prologue_args_def, comp_return_def] >>
+  gen_tac >> PairCases_on `h` >> rpt gen_tac >>
+  simp[compile_internal_prologue_args_def, comp_bind_def] >>
+  rpt (pairarg_tac >> simp[]) >> strip_tac >>
+  drule_at (Pat `emit_op _ _ _ = _`) runtime_sym_emit_op >>
+  simp[is_label_operand_def] >> strip_tac >>
+  drule_at (Pat `materialize_internal_params _ _ _ = _`)
+    runtime_sym_materialize_internal_params >> simp[] >> strip_tac >>
+  first_x_assum irule >> metis_tac[]
+QED
+
 Theorem runtime_sym_internal_function:
   !ce tops bindings body ret params has_buf nr key trans view ctor len s u s'.
   runtime_sym_env tops ce /\ supported_stmts tops bindings body /\
@@ -131,22 +148,30 @@ Proof
   rpt gen_tac >> simp[compile_internal_function_def, comp_bind_def, comp_ignore_bind_def,
        comp_return_def] >>
   rpt (pairarg_tac >> simp[]) >> strip_tac >>
+  drule_all runtime_sym_internal_immutable_param >> strip_tac >>
   drule_all runtime_sym_internal_return_param >> strip_tac >>
-  PairCases_on `params_result` >>
-  drule_all runtime_sym_internal_param_decls >> strip_tac >>
+  drule_all runtime_sym_internal_prologue_args >> strip_tac >>
   drule_at (Pat `emit_op _ _ _ = _`) runtime_sym_emit_op >>
   simp[is_label_operand_def] >> strip_tac >>
-  drule_all runtime_sym_internal_immutable_param >> strip_tac >>
-  qmatch_asmsub_abbrev_tac `materialize_internal_params ce1` >>
-  `runtime_sym_env tops ce1` by
-    (simp[Abbr `ce1`] >> irule runtime_sym_internal_return_env >> simp[]) >>
-  fs[] >> drule_all runtime_sym_materialize_internal_params >> strip_tac >>
+  qmatch_asmsub_abbrev_tac `compile_stmts body_env NoLoop` >>
+  `runtime_sym_env tops body_env` by
+    (simp[Abbr `body_env`] >>
+     qpat_assum `runtime_sym_env tops ce` mp_tac >>
+     qpat_assum `runtime_sym_env tops (FST params_result)` mp_tac >>
+     qpat_assum `!op. imm_opt = SOME op ==> _` mp_tac >>
+     qpat_assum `!op. return_buf_var = SOME op ==> _` mp_tac >>
+     qpat_assum `~is_label_operand return_pc` mp_tac >>
+     rpt (pop_assum kall_tac) >>
+     Cases_on `return_buf_var`
+     >- (simp[runtime_sym_env_def, runtime_sym_loc_def] >> metis_tac[]) >>
+     Cases_on `ce.ce_return_buf`
+     >- (simp[runtime_sym_env_def, runtime_sym_loc_def] >> metis_tac[]) >>
+     Cases_on `x'` >> simp[runtime_sym_env_def, runtime_sym_loc_def] >> metis_tac[]) >>
   drule_all runtime_sym_internal_temp_alloc >> strip_tac >>
-  `runtime_sym_env tops (cenv2 with <| ce_imm_alloca := imm_opt; ce_alloca_locals := T |>)` by
-    (irule runtime_sym_internal_body_env >> simp[]) >>
   drule_all runtime_sym_internal_lock >> strip_tac >>
+  fs[oneTheory.one] >>
   qpat_x_assum `!ce'. runtime_sym_stmts_contract _ _ _ ce' _ _ _`
-    (qspec_then `cenv2 with <| ce_imm_alloca := imm_opt; ce_alloca_locals := T |>` mp_tac) >>
+    (qspec_then `body_env` mp_tac) >>
   simp[runtime_sym_stmts_contract_def, runtime_sym_loop_def] >>
   disch_then drule_all >> strip_tac >>
   drule runtime_sym_internal_suffix >>

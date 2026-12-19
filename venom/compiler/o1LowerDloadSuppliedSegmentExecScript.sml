@@ -9,14 +9,14 @@ Theorem ld_copy_load_exact:
   eval_operand off s = SOME x /\
   FLOOKUP s.vs_vars av = SOME p /\ av <> bv /\
   FLOOKUP s.vs_labels "code_end" = SOME e ==>
-  let bs = TAKE 32 (DROP (w2n (x+e)) s.vs_code ++ REPLICATE 32 0w);
-      s2 = update_var bv (x+e) s;
-      s3 = write_memory_with_expansion (w2n p) bs s2;
-      s4 = update_var out (word_of_bytes T (0w:bytes32) bs) s3
-  in
+  !bs s2 s3 s4.
+    bs = TAKE 32 (DROP (w2n (x+e)) s.vs_code ++ REPLICATE 32 0w) /\
+    s2 = update_var bv (x+e) s /\
+    s3 = write_memory_with_expansion (w2n p) bs s2 /\
+    s4 = update_var out (word_of_bytes T (0w:bytes32) bs) s3 ==>
     step_inst fuel C
       <|inst_id := add_id; inst_opcode := ADD;
-        inst_operands := [off; Label "code_end"]; inst_outputs := [bv]|> s = OK s2 /\
+        inst_operands := [Label "code_end"; off]; inst_outputs := [bv]|> s = OK s2 /\
     step_inst fuel C
       <|inst_id := copy_id; inst_opcode := CODECOPY;
         inst_operands := [Var av; Var bv; Lit 32w]; inst_outputs := []|> s2 = OK s3 /\
@@ -24,7 +24,8 @@ Theorem ld_copy_load_exact:
       <|inst_id := load_id; inst_opcode := MLOAD;
         inst_operands := [Var av]; inst_outputs := [out]|> s3 = OK s4
 Proof
-  strip_tac >> drule_all lower_dload_copy_load_microsteps >>
+  strip_tac >> rpt gen_tac >> strip_tac >> gvs[] >>
+  drule_all lower_dload_copy_load_microsteps >>
   disch_then (qspec_then `out` mp_tac) >>
   CONV_TAC (DEPTH_CONV wordsLib.SIZES_CONV) >>
   simp[step_inst_non_invoke, step_inst_base_opcode_eqs,
@@ -138,7 +139,7 @@ Resume ld_supply_dload_exact[tail]:
   `w2n (n2w addr:bytes32) = addr` by simp[] >>
   qpat_x_assum `bs = _` (fn th => rewrite_tac[th]) >>
   qpat_x_assum `w2n _ = addr` (fn th => once_rewrite_tac[GSYM th]) >>
-  drule_all (BETA_RULE (PURE_REWRITE_RULE [LET_THM] ld_copy_load_exact)) >>
+  drule_all (SIMP_RULE bool_ss [] ld_copy_load_exact) >>
   disch_then irule
 QED
 Finalise ld_supply_dload_exact
