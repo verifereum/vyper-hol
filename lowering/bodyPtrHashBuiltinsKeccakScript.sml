@@ -51,7 +51,7 @@ Proof
   qexists `update_var out (word_of_bytes T 0w (Keccak_256_w64 bs)) s` >>
   conj_tac >- simp[] >>
   simp[mk_inst_def] >>
-  irule (Q.INST [`i` |-> `mk_inst id SHA3 [Var p; len] [out]`]
+  irule (Q.INST [`retaint` |-> `F`, `i` |-> `mk_inst id SHA3 [Var p; len] [out]`]
     straight_line_ptr_edge |> SRULE [mk_inst_def]) >>
   simp[GSYM mk_inst_def, is_terminator_def] >>
   irule hash_sha3_inst_ok >> metis_tac[]
