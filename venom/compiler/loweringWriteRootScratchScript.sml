@@ -11984,10 +11984,10 @@ Proof
   simp[loweringShapePropsTheory.static_loc_def]
 QED
 
-Triviality runtime_internal_package_write_env:
-  set_internal_package_target target (package_internal_fn_unit mods tr nkeys F 0 sf) =
+Triviality internal_package_write_env:
+  set_internal_package_target target (package_internal_fn_unit mods tr nkeys is_ctor cap sf) =
     (nm,env,params,has_ret_buf,nr,key,ut,view,ctor,imm,stmts,ret) ==>
-  ~ctor /\
+  ctor = is_ctor /\
   (!name opnd sz. FLOOKUP env.ce_vars name <> SOME (PtrVar opnd sz)) /\
   env.ce_imm_alloca = NONE /\
   (if has_ret_buf then ?off sz. env.ce_return_buf = SOME (MemLoc off sz)
@@ -12044,7 +12044,9 @@ Triviality packaged_internal_write_cut:
   EVERY (\bb. ~internal_label_ok bb.bb_label) (all_blocks start) /\
   lowering_context_ok ctx /\ MEM func ctx.ctx_functions /\
   func.fn_name <> entry_name ==>
-  ?ce params has_buf nr key tr view ctor ilen ss ret entry after.
+  ?ce params has_buf nr key tr view ctor ilen ss ret entry after prefix prior old.
+    compile_internal_fn_bodies prefix start = ((),prior) /\
+    new_block func.fn_name prior = (old,entry) /\
     MEM (func.fn_name,ce,params,has_buf,nr,key,tr,view,ctor,ilen,ss,ret) packages /\
     compile_internal_function ce params has_buf nr key tr view ctor ilen
       ss ret entry = ((),after) /\
@@ -12074,12 +12076,12 @@ Proof
      fs[EVERY_MEM, MEM_MAP] >> metis_tac[]) >>
   `ALL_DISTINCT (MAP (\bb. bb.bb_label) func.fn_blocks)` by
     (fs[lowering_context_ok_def, EVERY_MEM] >> metis_tac[fn_labels_def]) >>
-  drule_all extract_internal_instruction_cut >>
+  drule_all extract_internal_instruction_cut_with_prefix >>
   disch_then (qx_choosel_then [`ce`,`params`,`has_buf`,`nr`,`key`,`tr`,`view`,
-    `ctor`,`ilen`,`ss`,`ret`,`entry`,`after`,`bb`] strip_assume_tac) >>
+    `ctor`,`ilen`,`ss`,`ret`,`entry`,`after`,`bb`,`prefix`,`prior`,`old`] strip_assume_tac) >>
   qexistsl_tac [`ce`,`params`,`has_buf`,`nr`,`key`,`tr`,`view`,
-    `ctor`,`ilen`,`ss`,`ret`,`entry`,`after`] >>
-  ntac 3 (conj_tac >- first_assum ACCEPT_TAC) >>
+    `ctor`,`ilen`,`ss`,`ret`,`entry`,`after`,`prefix`,`prior`,`old`] >>
+  ntac 5 (conj_tac >- first_assum ACCEPT_TAC) >>
   conj_tac >- simp[] >>
   conj_tac
   >- (`ctx_inst_ids_distinct ctx` by fs[lowering_context_ok_static_integrity] >>
@@ -12123,11 +12125,11 @@ Proof
   simp[]
 QED
 
-Triviality runtime_internal_member_write_env:
+Triviality internal_member_write_env:
   MEM (nm,env,params,has_ret_buf,nr,key,ut,view,ctor,imm,stmts,ret)
     (MAP (set_internal_package_target target o
-          package_internal_fn_unit mods tr nkeys F 0) sources) ==>
-  ~ctor /\
+          package_internal_fn_unit mods tr nkeys is_ctor cap) sources) ==>
+  ctor = is_ctor /\
   (!name opnd sz. FLOOKUP env.ce_vars name <> SOME (PtrVar opnd sz)) /\
   env.ce_imm_alloca = NONE /\
   (if has_ret_buf then ?off sz. env.ce_return_buf = SOME (MemLoc off sz)
@@ -12138,8 +12140,8 @@ Proof
   PURE_REWRITE_TAC [MEM_MAP, combinTheory.o_DEF] >> BETA_TAC >>
   strip_tac >>
   qpat_assum `(_,_,_,_,_,_,_,_,_,_,_,_) =
-      set_internal_package_target _ (package_internal_fn_unit _ _ _ F 0 _)`
-    (ACCEPT_TAC o PURE_REWRITE_RULE [MEM_MAP] o MATCH_MP runtime_internal_package_write_env o SYM)
+      set_internal_package_target _ (package_internal_fn_unit _ _ _ _ _ _)`
+    (ACCEPT_TAC o PURE_REWRITE_RULE [MEM_MAP] o MATCH_MP internal_package_write_env o SYM)
 QED
 
 Triviality runtime_internal_roots_from_package:
@@ -12157,7 +12159,7 @@ Triviality runtime_internal_roots_from_package:
 Proof
   CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
   disch_then (funpow 6 (CONJUNCTS_THEN2 ASSUME_TAC) ASSUME_TAC) >>
-  drule runtime_internal_member_write_env >>
+  drule internal_member_write_env >>
   disch_then (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC) >>
   `compile_internal_function env params has_ret_buf nr key ut view F imm stmts ret entry =
     ((),after)` by fs[] >>
@@ -13229,4 +13231,14 @@ Proof
     `issued` |-> `seen:string set`, `reserved` |-> `\v:string i:instruction. F`]
     final_write_root_invariant)) >>
   conj_tac >> first_assum ACCEPT_TAC
+QED
+
+Triviality constructor_package_write_env:
+  set_constructor_package_target target (package_constructor_unit mods tr nkeys constructor) =
+    (ce,args,pay,nr,nk,trans,stmts,ret) ==> ce.ce_alloca_locals /\ ^empty_write_env ce
+Proof
+  PairCases_on `constructor` >>
+  simp[package_constructor_unit_def, set_constructor_package_target_def, update_cenv_nonreentrant_def] >>
+  disch_tac >> gvs[] >>
+  simp[build_compile_env_unit_def, pairTheory.UNCURRY, built_unit_without_ptrvars]
 QED
