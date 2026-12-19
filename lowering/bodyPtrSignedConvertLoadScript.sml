@@ -42,7 +42,7 @@ Proof
     (OK ((update_var out (mload (w2n a) s) s) with
       vs_inst_idx := SUC s.vs_inst_idx))` by
     (simp[mk_inst_def] >> irule (SRULE [mk_inst_def]
-       (Q.INST [`i` |-> `mk_inst id MLOAD [Var src] [out]`]
+       (Q.INST [`retaint` |-> `F`, `i` |-> `mk_inst id MLOAD [Var src] [out]`]
          straight_line_ptr_edge)) >>
      simp[GSYM mk_inst_def, ptr_inst_ok_mload, step_MLOAD, eval_operand_def,
           is_terminator_def]) >>
