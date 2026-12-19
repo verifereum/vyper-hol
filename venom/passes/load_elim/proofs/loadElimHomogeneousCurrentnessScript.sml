@@ -112,6 +112,29 @@ Definition le_retained_key_occ_def:
     FLOOKUP (unwrap_load_lattice (df_at NONE (load_analyze ctx fn) bb.bb_label 0)) key = SOME vs)
 End
 
+Theorem le_occ_retained_transfer:
+  wf_function fn /\ fn_inst_wf fn /\ fn_entry_label fn = SOME s0.vs_current_bb /\
+  le_occ_prefix C fn s0 h i s /\ MEM (StepOcc bb n fuel u t) h /\
+  is_fixpoint (df_process_block Forward NONE load_join load_transfer
+    load_edge_transfer ctx (OPTION_MAP (\l. (l,SOME FEMPTY)) (fn_entry_label fn))
+    (cfg_analyze fn) fn.fn_blocks) (cfg_analyze fn).cfg_dfs_pre
+    (load_analyze ctx fn) /\
+  le_retained_key_occ ctx fn key accept (StepOcc bb n fuel u t) ==>
+  inst_wf (EL n bb.bb_instructions) /\
+  ?ops. FLOOKUP (unwrap_load_lattice (load_transfer ctx (EL n bb.bb_instructions)
+    (df_at NONE (load_analyze ctx fn) bb.bb_label n))) key = SOME ops /\
+    (!op. ops = [op] ==> ~le_transfer_generates ctx (EL n bb.bb_instructions) key op)
+Proof
+  strip_tac >>
+  `le_occ_valid C fn (StepOcc bb n fuel u t)` by metis_tac[le_occ_prefix_member] >>
+  drule_all le_occ_step_wf >> strip_tac >> simp[] >>
+  drule_all le_occ_step_dfs >> strip_tac >>
+  `lookup_block bb.bb_label fn.fn_blocks = SOME bb /\ n < LENGTH bb.bb_instructions` by
+    (fs[le_occ_valid_def] >> metis_tac[lookup_block_label]) >>
+  drule_all le_analyze_step_transfer >> strip_tac >>
+  fs[le_retained_key_occ_def] >> metis_tac[]
+QED
+
 Theorem le_analyze_list_step[local]:
   wf_function fn /\
   is_fixpoint (df_process_block Forward NONE load_join load_transfer
