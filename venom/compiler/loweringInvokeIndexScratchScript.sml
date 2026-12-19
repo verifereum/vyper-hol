@@ -6,7 +6,7 @@ Ancestors
   venomExecSemantics relation
   ptrOkCheck vyperCompiler ptrDiscipline pointerConfinedDefs o1LowerDloadClosure memLocDefs
   pred_set words finite_map linkedStructMemorySize
-  loweringParamPrefix supportedStmtTraverseFalse
+  loweringParamPrefix supportedStmtTraverseFalse linkedNsidProps
   vyperTypeContractStaticMaps vyperAST alist
   symbolicSourceCompilerFrame symbolicSourceCompilerCopyFrame symbolicSourceCompilerExprFrame
   ctorCallFreeValues intCallCallee intCallLookup bodyFullIntCallReturnMetadata
@@ -7550,4 +7550,266 @@ Proof
   irule (cj 1 type_memory_size_pos) >>
   irule assignable_type_slot_size_pos >>
   metis_tac[]
+QED
+
+Triviality arg_metadata_src_fold:
+  !tops info params result.
+    (!v m n raw f a d r b.
+       MEM (FunctionDecl v m n raw f a d r b) tops /\ v <> External /\
+       nsid_to_string (src,f) = key ==> a = args /\ r = ret) ==>
+      build_func_info_src sft src tops info key =
+        (if (?v m n raw f a d r b. MEM (FunctionDecl v m n raw f a d r b) tops /\ v <> External /\
+          nsid_to_string (src,f) = key) then compute_func_info (\s. MAP (FST o SND) (sft s)) ret
+                       (type_mem_bytes sft ret) (MAP SND args) else info key) /\
+      build_func_param_types_src src tops params key =
+        (if (?v m n raw f a d r b. MEM (FunctionDecl v m n raw f a d r b) tops /\ v <> External /\
+          nsid_to_string (src,f) = key) then MAP SND args else params key) /\
+      build_func_return_type_src src tops result key =
+        (if (?v m n raw f a d r b. MEM (FunctionDecl v m n raw f a d r b) tops /\ v <> External /\
+          nsid_to_string (src,f) = key) then ret else result key)
+Proof
+  Induct
+  >- simp[build_func_info_src_def, build_func_param_types_src_def,
+          build_func_return_type_src_def] >>
+  Cases >> rpt gen_tac >> disch_tac >>
+  pure_rewrite_tac[build_func_info_src_def, build_func_param_types_src_def,
+                   build_func_return_type_src_def, LET_THM, MEM] >>
+  SIMP_TAC bool_ss [vyperASTTheory.toplevel_case_def, vyperASTTheory.toplevel_distinct,
+                    vyperASTTheory.toplevel_11, COND_RATOR] >>
+  `!v m n raw f a d r b. MEM (FunctionDecl v m n raw f a d r b) tops /\
+       v <> External /\ nsid_to_string (src,f) = key ==> a = args /\ r = ret` by
+    (rpt gen_tac >> strip_tac >>
+     qpat_assum `MEM (FunctionDecl _ _ _ _ _ _ _ _ _) tops` mp_tac >>
+     metis_tac[MEM]) >>
+  qpat_x_assum `!info params result. _ ==> _`
+    (qspecl_then [`info`,`params`,`result`] mp_tac) >>
+  (impl_tac >- first_assum ACCEPT_TAC) >>
+  disch_then (strip_assume_tac o SIMP_RULE bool_ss [LET_THM]) >>
+  SIMP_TAC bool_ss [RIGHT_AND_OVER_OR, EXISTS_OR_THM] >>
+  qpat_x_assum `build_func_info_src _ _ _ _ _ = _` SUBST1_TAC >>
+  qpat_x_assum `build_func_param_types_src _ _ _ _ = _` SUBST1_TAC >>
+  qpat_x_assum `build_func_return_type_src _ _ _ _ = _` SUBST1_TAC >>
+  SIMP_TAC bool_ss [] >>
+  rename1 `if vis = External then _ else _` >>
+  rename1 `key = nsid_to_string (src,name)` >>
+  Cases_on `vis = External`
+  >- (pop_assum (fn th => SIMP_TAC bool_ss [th])) >>
+  Cases_on `key = nsid_to_string (src,name)`
+  >- (qmatch_goalsub_rename_tac
+        `if key = nsid_to_string (src,name) then
+           compute_func_info _ ret' _ (MAP SND args') else _` >>
+      `args' = args /\ ret' = ret` by metis_tac[MEM] >>
+      qpat_x_assum `!v m n raw f a d r b. _` kall_tac >>
+      qpat_x_assum `!v m n raw f a d r b. _` kall_tac >> simp[]) >>
+  qpat_x_assum `!v m n raw f a d r b. _` kall_tac >>
+  qpat_x_assum `!v m n raw f a d r b. _` kall_tac >>
+  simp[Once EQ_SYM_EQ]
+QED
+
+Triviality arg_metadata_mods_fold:
+  !mods.
+    (!src tops v m n raw f a d r b.
+       MEM (src,tops) mods /\ MEM (FunctionDecl v m n raw f a d r b) tops /\
+       v <> External /\ nsid_to_string (src,f) = key ==> a = args /\ r = ret) ==>
+      build_func_info_mods sft mods key =
+        (if (?src tops v m n raw f a d r b. MEM (src,tops) mods /\
+          MEM (FunctionDecl v m n raw f a d r b) tops /\ v <> External /\
+          nsid_to_string (src,f) = key) then compute_func_info (\s. MAP (FST o SND) (sft s)) ret
+                       (type_mem_bytes sft ret) (MAP SND args) else (0,0,[])) /\
+      build_func_param_types_mods mods key = (if (?src tops v m n raw f a d r b. MEM (src,tops) mods /\
+        MEM (FunctionDecl v m n raw f a d r b) tops /\ v <> External /\
+        nsid_to_string (src,f) = key) then MAP SND args else []) /\
+      build_func_return_type_mods mods key = (if (?src tops v m n raw f a d r b. MEM (src,tops) mods /\
+        MEM (FunctionDecl v m n raw f a d r b) tops /\ v <> External /\
+        nsid_to_string (src,f) = key) then ret else NoneT)
+Proof
+  Induct
+  >- simp[build_func_info_mods_def, build_func_param_types_mods_def,
+          build_func_return_type_mods_def] >>
+  Cases >> rpt gen_tac >>
+  rename1 `build_func_info_mods _ ((owner,decls)::mods) _` >> disch_tac >>
+  `!src tops v m n raw f a d r b.
+       MEM (src,tops) mods /\ MEM (FunctionDecl v m n raw f a d r b) tops /\
+       v <> External /\ nsid_to_string (src,f) = key ==> a = args /\ r = ret`
+     by metis_tac[MEM] >>
+  `!v m n raw f a d r b. MEM (FunctionDecl v m n raw f a d r b) decls /\
+       v <> External /\ nsid_to_string (owner,f) = key ==> a = args /\ r = ret`
+     by metis_tac[MEM] >>
+  first_x_assum (drule_then (strip_assume_tac o SIMP_RULE bool_ss [LET_THM])) >>
+  drule arg_metadata_src_fold >>
+  disch_then (qspecl_then [`sft`, `build_func_info_mods sft mods`,
+    `build_func_param_types_mods mods`, `build_func_return_type_mods mods`] mp_tac) >>
+  disch_then (strip_assume_tac o SIMP_RULE bool_ss [LET_THM]) >>
+  rpt (PRED_ASSUM boolSyntax.is_forall kall_tac) >>
+  ASM_SIMP_TAC bool_ss [build_func_info_mods_def, build_func_param_types_mods_def,
+     build_func_return_type_mods_def, LET_THM, MEM, PAIR_EQ,
+     RIGHT_AND_OVER_OR, EXISTS_OR_THM] >>
+  qabbrev_tac `hit = ?v m n raw f a d r b.
+    MEM (FunctionDecl v m n raw f a d r b) decls /\ v <> External /\
+    nsid_to_string (owner,f) = key` >>
+  Cases_on `hit` >> simp[]
+QED
+
+Triviality qualified_function_row_unique:
+  contract_namespaces_ok deploy mods /\ ALOOKUP mods src = SOME tops /\
+  MEM (FunctionDecl vis mut nr rr name args dflts ret ss) tops /\
+  MEM (owner,decls) mods /\ MEM (FunctionDecl v m n raw f a ds r b) decls /\
+  nsid_to_string (owner,f) = nsid_to_string (src,name) ==>
+  FunctionDecl v m n raw f a ds r b = FunctionDecl vis mut nr rr name args dflts ret ss
+Proof
+  strip_tac >>
+  `MEM (src,tops) mods` by (drule ALOOKUP_MEM >> simp[]) >>
+  `!s ts v m n raw f a ds r b. MEM (s,ts) mods /\
+    MEM (FunctionDecl v m n raw f a ds r b) ts ==> ~MEM #"." f` by
+    (qpat_assum `contract_namespaces_ok _ _` (strip_assume_tac o REWRITE_RULE [contract_namespaces_ok_def]) >>
+     rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+     qpat_assum `EVERY (\(_,tls). EVERY _ tls) mods`
+       (mp_tac o REWRITE_RULE [EVERY_MEM, FORALL_PROD]) >>
+     disch_then (qspec_then `(s,ts)` mp_tac) >>
+     simp[] >> disch_then drule >> simp[]) >>
+  `(owner,f) = (src,name)` by (irule nsid_to_string_dot_free_injective >> simp[] >> metis_tac[]) >>
+  `ALL_DISTINCT (MAP FST mods)` by fs[contract_namespaces_ok_def] >>
+  `owner = src /\ f = name` by fs[] >>
+  qpat_x_assum `owner = src` SUBST_ALL_TAC >> qpat_x_assum `f = name` SUBST_ALL_TAC >>
+  `ALOOKUP mods src = SOME decls` by (irule ALOOKUP_ALL_DISTINCT_MEM >> simp[]) >>
+  `decls = tops` by fs[] >> qpat_x_assum `decls = tops` SUBST_ALL_TAC >>
+  `ALL_DISTINCT (FLAT (MAP (self_member_keys_toplevel src) tops))` by
+    (irule vyperTypeContractTheory.contract_keys_module_distinct >> qexists_tac `mods` >>
+     fs[contract_namespaces_ok_def]) >>
+  qpat_assum `ALL_DISTINCT (FLAT (MAP _ tops))`
+    (mp_then Any mp_tac venomFnInstsProofsTheory.all_distinct_flat_map_unique) >>
+  disch_then (qspecl_then [`FunctionDecl v m n raw name a ds r b`,
+    `FunctionDecl vis mut nr rr name args dflts ret ss`,`(src,name)`] mp_tac) >>
+  simp[self_member_keys_toplevel_def]
+QED
+
+Triviality selected_function_tables:
+  contract_namespaces_ok deploy mods /\
+  ALOOKUP mods src = SOME tops /\
+  MEM (FunctionDecl vis mut nr raw name args ds ret ss) tops /\
+  vis <> External ==>
+    build_func_info_mods sft mods (nsid_to_string (src,name)) =
+      compute_func_info (\s. MAP (FST o SND) (sft s)) ret
+        (type_mem_bytes sft ret) (MAP SND args) /\
+    build_func_param_types_mods mods (nsid_to_string (src,name)) = MAP SND args /\
+    build_func_return_type_mods mods (nsid_to_string (src,name)) = ret
+Proof
+  strip_tac >> simp[] >>
+  `MEM (src,tops) mods` by metis_tac[ALOOKUP_MEM] >>
+  `?s ts v m n raw' f a d r b.
+     MEM (s,ts) mods /\ MEM (FunctionDecl v m n raw' f a d r b) ts /\
+     v <> External /\ nsid_to_string (s,f) = nsid_to_string (src,name)` suffices_by
+    (disch_tac >>
+     qspec_then `mods` mp_tac (Q.INST [`key` |-> `nsid_to_string (src,name)`]
+       arg_metadata_mods_fold) >>
+     (impl_tac >- (rpt gen_tac >> strip_tac >> drule_all_then mp_tac qualified_function_row_unique >> simp[])) >>
+     simp[]) >>
+  qexistsl [`src`,`tops`,`vis`,`mut`,`nr`,`raw`,`name`,`args`,`ds`,`ret`,`ss`] >> simp[]
+QED
+
+Triviality default_source_row:
+  !mods src mut nr rr name args dflts ret ss.
+    MEM (src,mut,nr,rr,name,args,dflts,ret,ss) (unit_internal_fns mods) <=>
+    ?tops. MEM (src,tops) mods /\ MEM (FunctionDecl Internal mut nr rr name args dflts ret ss) tops
+Proof
+  Induct >- simp[unit_internal_fns_def] >>
+  qx_gen_tac `h` >> PairCases_on `h` >>
+  simp[unit_internal_fns_def] >> pairarg_tac >> gvs[] >>
+  simp[MEM_MAP, EXISTS_PROD] >>
+  qspec_then `h1` mp_tac loweringShapePropsTheory.classify_fold_internal >> simp[] >> metis_tac[]
+QED
+
+Triviality default_selected_table:
+  contract_namespaces_ok deploy mods /\ ALOOKUP mods src = SOME tops /\
+  MEM (FunctionDecl vis mut nr rr name args dflts ret ss) tops ==>
+  ALOOKUP (build_func_defaults_mods mods) (nsid_to_string (src,name)) =
+    if vis = Internal then SOME (subst_consts_exprs_mods (consts_env_mods mods) dflts) else NONE
+Proof
+  strip_tac >> qabbrev_tac `key = nsid_to_string (src,name)` >>
+  `!ds. MEM (key,ds) (build_func_defaults_mods mods) ==>
+    vis = Internal /\ ds = subst_consts_exprs_mods (consts_env_mods mods) dflts` by
+    (simp[build_func_defaults_mods_def,MEM_MAP,EXISTS_PROD,fn_decl_name_def,
+          subst_consts_fn_mods_def,default_source_row] >>
+     rpt gen_tac >> strip_tac >> qunabbrev_tac `key` >>
+     qpat_x_assum `nsid_to_string (src,name) = _` (assume_tac o SYM) >>
+     drule_all_then mp_tac qualified_function_row_unique >> simp[]) >>
+  Cases_on `ALOOKUP (build_func_defaults_mods mods) key`
+  >- (spose_not_then assume_tac >> fs[] >>
+      `MEM (key,subst_consts_exprs_mods (consts_env_mods mods) dflts)
+        (build_func_defaults_mods mods)` by
+        (simp[build_func_defaults_mods_def,MEM_MAP] >>
+         qexists_tac `(src,mut,nr,rr,name,args,dflts,ret,ss)` >>
+         simp[Abbr `key`,fn_decl_name_def,subst_consts_fn_mods_def,default_source_row] >>
+         qexists_tac `tops` >> simp[] >> drule ALOOKUP_MEM >> simp[]) >>
+      fs[ALOOKUP_NONE,MEM_MAP] >> metis_tac[FST]) >>
+  drule ALOOKUP_MEM >> strip_tac >> first_x_assum drule >> simp[]
+QED
+
+val module_index_env = ``\mods deploy ce.
+  ce.ce_func_ids = build_func_ids_mods 0 mods /\
+  ce.ce_func_param_types = build_func_param_types_mods mods /\
+  ce.ce_struct_fields = make_struct_fields_map_mods mods /\
+  ce.ce_func_info = build_func_info_mods
+    (get_struct_fields (make_struct_fields_map_mods mods)) mods /\
+  ce.ce_func_defaults = build_func_defaults_mods mods /\
+  ce.ce_is_ctor = deploy``;
+
+Triviality checked_module_invoke_size:
+  check_contract deploy layouts addr mods = SOME art /\
+  env.fn_sigs = art.cta_fn_sigs /\
+  well_typed_expr env (Call ty (IntCall ann (src,name)) supplied default_ret) /\
+  ^module_index_env mods deploy ce /\
+  ^direct_invoke_cut ce (src,name) supplied first last func inst ==>
+  ?tops vis mut nr raw formals defaults ret body args.
+    ALOOKUP mods src = SOME tops /\
+    MEM (FunctionDecl vis mut nr raw name formals defaults ret body) tops /\
+    vis <> External /\
+    function_live layouts addr mods (live_functions layouts addr mods) (src,name) /\
+    decode_invoke inst = SOME
+      (internal_fn_label (build_func_ids_mods 0 mods (nsid_to_string (src,name)))
+        (nsid_to_string (src,name)) (MAP SND formals) deploy,args) /\
+    LENGTH (rotate_invoke_ops inst.inst_operands) =
+      LENGTH formals +
+      (if returns_stack_count
+         (\s. MAP (FST o SND) (get_struct_fields (make_struct_fields_map_mods mods) s))
+         ret = 0 /\ ret <> NoneT then 1 else 0) + 1
+Proof
+  BETA_TAC >> disch_then (funpow 4 (CONJUNCTS_THEN2 STRIP_ASSUME_TAC) ASSUME_TAC) >>
+  drule_all checked_call_source_arity_mods >> strip_tac >>
+  `vis <> External` by (Cases_on `vis` >> fs[include_fn_sig_def]) >>
+  drule check_contract_namespaces_ok >> strip_tac >>
+  drule_all selected_function_tables >>
+  disch_then (qspec_then `get_struct_fields (make_struct_fields_map_mods mods)` strip_assume_tac) >>
+  drule_all default_selected_table >> disch_tac >>
+  `vis <> Internal ==> defaults = []` by
+    (disch_tac >> `vis = Deploy` by (Cases_on `vis` >> fs[]) >> gvs[] >>
+     `MEM (src,tops) mods` by metis_tac[ALOOKUP_MEM] >>
+     drule_all check_contract_function_header >> Cases_on `defaults` >> simp[function_header_ok_def]) >>
+  `!ds. LENGTH (subst_consts_exprs_mods (consts_env_mods mods) ds) = LENGTH ds` by
+    (Induct >> simp[subst_consts_expr_mods_def]) >>
+  `LENGTH supplied + LENGTH (omitted_defaults ce (nsid_to_string (src,name))
+     (LENGTH supplied)) = LENGTH formals` by
+    (Cases_on `vis = Internal` >> fs[omitted_defaults_def, LENGTH_DROP] >> decide_tac) >>
+  `ret <> NoneT ==> 0 < type_mem_bytes
+     (get_struct_fields (make_struct_fields_map_mods mods)) ret` by
+    (disch_tac >>
+     qpat_assum `ce.ce_struct_fields = _` (fn eq =>
+       PURE_REWRITE_TAC [GSYM eq, type_mem_bytes_type_memory_bytes]) >>
+     drule_all checked_module_return_bytes_positive >> simp[]) >>
+  drule (full_beta direct_invoke_physical_length) >> disch_tac >>
+  qpat_x_assum `?after_return after_supplied before_invoke after_invoke. _` strip_assume_tac >>
+  rename1 `MEM (FunctionDecl vis mut nr raw name formals defaults ret stmts) tops` >>
+  qexistsl_tac [`tops`,`vis`,`mut`,`nr`,`raw`,`formals`,`defaults`,`ret`,`stmts`,
+    `prefix ++ supplied_ops ++ default_ops`] >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  conj_tac >- fs[] >>
+  qpat_x_assum `LENGTH (rotate_invoke_ops _) = _` SUBST1_TAC >>
+  qpat_assum `LENGTH supplied + LENGTH (omitted_defaults _ _ _) = _`
+    (fn eq => PURE_REWRITE_TAC [eq]) >>
+  qpat_assum `ce.ce_func_info = _` (fn eq => PURE_REWRITE_TAC [eq]) >>
+  qpat_assum `build_func_info_mods _ _ _ = _` (fn eq => PURE_REWRITE_TAC [eq]) >>
+  Cases_on `ret` >> fs[compute_func_info_def, arithmeticTheory.GREATER_DEF]
 QED
