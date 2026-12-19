@@ -534,14 +534,14 @@ Proof
   irule int_div_le_mono_denom >> intLib.ARITH_TAC
 QED
 
-Triviality range_as_constant_word:
+Theorem range_as_constant_word:
   ∀r w c. in_range r w ∧ vr_as_constant r = SOME c ⇒ w = i2w c
 Proof
   Cases >> simp[vr_as_constant_def] >> rpt strip_tac >>
   gvs[REWRITE_RULE [vr_constant_def] in_range_constant_word]
 QED
 
-Triviality range_wrapped_constant:
+Theorem range_wrapped_constant:
   ∀r w d. in_range r w ∧ OPTION_MAP wrap256 (vr_as_constant r) = SOME d ⇒
     d = &w2n w
 Proof
