@@ -9770,13 +9770,6 @@ val linked_ctor_registration_tac =
   linked_ctor_formal_pointers_tac >>
   linked_ctor_formal_types_tac;
 
-val linked_ctor_flag_tables_tac =
-  linked_ctor_flags_tac >>
-  linked_ctor_flag_fold_tac >>
-  linked_ctor_flag_index_helpers_tac >>
-  linked_ctor_flag_namespace_tac >>
-  linked_ctor_flag_member_tac;
-
 val linked_ctor_expr_roots_tac =
   (linked_ctor_const_name_free_tac >- (linked_ctor_const_name_free_body_tac >>
     (linked_ctor_const_key_tac >- linked_ctor_const_key_member_tac) >>
@@ -10058,7 +10051,11 @@ Resume e2e_deploy_correctness_mods_linked_present_deploy_accepted_value_body_lif
     map_every qexists_tac [`sec`, `sec'`] >> rpt conj_tac >> FIRST_ASSUM ACCEPT_TAC)) >>
   linked_ctor_expr_metadata_tac >>
   linked_ctor_struct_fields_tac >>
-  linked_ctor_flag_tables_tac >>
+  linked_ctor_flags_tac >>
+  linked_ctor_flag_fold_tac >>
+  linked_ctor_flag_index_helpers_tac >>
+  linked_ctor_flag_namespace_tac >>
+  linked_ctor_flag_member_tac >>
   linked_ctor_expr_roots_tac >>
   linked_ctor_source_observation_tac ``es:execution_state`` >>
   linked_ctor_observed_env_tac ``es:execution_state`` >>
@@ -12002,7 +11999,11 @@ Resume e2e_deploy_gas_sufficient_mods_linked_present_deploy_gas_accepted_value_b
   linked_ctor_registration_tac >>
   linked_ctor_expr_metadata_tac >>
   linked_ctor_struct_fields_tac >>
-  linked_ctor_flag_tables_tac >>
+  linked_ctor_flags_tac >>
+  linked_ctor_flag_fold_tac >>
+  linked_ctor_flag_index_helpers_tac >>
+  linked_ctor_flag_namespace_tac >>
+  linked_ctor_flag_member_tac >>
   linked_ctor_expr_roots_tac >>
   linked_ctor_source_observation_tac ``eg:execution_state`` >>
   linked_ctor_observed_env_tac ``eg:execution_state`` >>
