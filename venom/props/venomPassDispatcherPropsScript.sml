@@ -5,6 +5,7 @@ Ancestors
   simplifyCfgLabelProps lowerDloadSupplyProofs
   concretizeMemLocTransitionProofs fmpLowerProps fmpLowerInvokeProps
   dretDesugarProofs dftStructural venomInst list fmpRestoreCheck
+  copyFwdLabels
   cseTransformProps[qualified]
   mmSupplyWfProofs[qualified,ignore_grammar]
   mmSupplyWalkWfProofs[qualified,ignore_grammar]
@@ -174,7 +175,21 @@ Proof
       gvs[venomInstTheory.fn_identity_metadata_eq_def,
           venomInstTheory.fn_static_input_eq_def,
           venomInstTheory.fn_static_layout_eq_def,
-          venomInstTheory.fn_fmp_convention_eq_def]) >>
+          venomInstTheory.fn_fmp_convention_eq_def])
+  >~ [`internalReturnCopyFwdDefs$ircf_transform_function _ _ _ _`]
+  >- (once_rewrite_tac
+        [ircf_transform_function_with_blocks] >>
+      simp[venomInstTheory.fn_identity_metadata_eq_def,
+           venomInstTheory.fn_static_input_eq_def,
+           venomInstTheory.fn_static_layout_eq_def,
+           venomInstTheory.fn_fmp_convention_eq_def])
+  >~ [`readonlyInvokeCopyFwdDefs$ricf_transform_function _ _ _ _`]
+  >- (once_rewrite_tac
+        [ricf_transform_function_with_blocks] >>
+      simp[venomInstTheory.fn_identity_metadata_eq_def,
+           venomInstTheory.fn_static_input_eq_def,
+           venomInstTheory.fn_static_layout_eq_def,
+           venomInstTheory.fn_fmp_convention_eq_def]) >>
   imp_res_tac concretize_function_fuel_metadata_transition >>
   imp_res_tac concretize_function_fuel_in_context_metadata_transition >>
   imp_res_tac concretize_function_fuel_sets_eom >>
@@ -1173,7 +1188,11 @@ Proof
   Cases_on `pass` >> TRY (rename1 `CFP_Simple tag` >> Cases_on `tag`) >>
   gvs[execute_configured_fn_pass_def, fn_pass_output_def, introduces_no_invoke_edges_def,
       AllCaseEqs()] >>
-  strip_tac >> gvs[] >>
+  strip_tac >> gvs[]
+  >~ [`internalReturnCopyFwdDefs$ircf_transform_function _ _ _ _`]
+  >- simp[ircf_preserves_labels, EVERY_MEM]
+  >~ [`readonlyInvokeCopyFwdDefs$ricf_transform_function _ _ _ _`]
+  >- simp[ricf_preserves_labels, EVERY_MEM] >>
   imp_res_tac concretize_function_fuel_invoke_targets >>
   imp_res_tac concretize_function_fuel_in_context_invoke_targets >>
   imp_res_tac cfg_norm_function_supply_invoke_labels_subset >>

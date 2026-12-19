@@ -53,7 +53,7 @@ Theorem sue_label_positions_projection_nf:
   | (JNZ, [a; SOME t; SOME f]) => a = NONE /\ t <> f
   | (PHI, ops) => T
   | (INVOKE, SOME l :: args) => EVERY (\a. a = NONE) args
-  | (ADD, [a; SOME l]) => l = "code_end" /\ a = NONE
+  | (ADD, [SOME l; a]) => l = "code_end" /\ a = NONE
   | (CODECOPY, [a; SOME l; b]) => l = "runtime_begin" /\ a = NONE /\ b = NONE
   | (_, ops) => EVERY (\a. a = NONE) ops
 Proof
