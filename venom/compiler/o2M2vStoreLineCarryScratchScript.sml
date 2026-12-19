@@ -5516,6 +5516,100 @@ Proof
   metis_tac[]
 QED
 
+(* Match the old cut using the read's preimage, then use the same
+   filtered-ID correspondence in both directions on that cut. *)
+Theorem m2v_ao_cut_by_id[local]:
+  wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn /\
+  EVERY o2_label_positions_ok (fn_insts fn) /\ ir_supply_covers_fn s fn /\
+  ao_transform_function_supply s fn = (fn',s') /\
+  MEM bb fn'.fn_blocks /\ j < LENGTH bb.bb_instructions /\
+  MEM r (fn_insts fn) /\ r.inst_id = (EL j bb.bb_instructions).inst_id /\
+  is_fn_path fn' path /\ path <> [] /\ LAST path = bb.bb_label ==>
+  wf_function fn' /\ fn_entry_label fn = fn_entry_label fn' /\ is_fn_path fn path /\
+  ?bb0 j0. MEM bb0 fn.fn_blocks /\ j0 < LENGTH bb0.bb_instructions /\
+     LAST path = bb0.bb_label /\ EL j0 bb0.bb_instructions = r /\
+     (!i q. fn_path_inst_before fn path j0 q i ==>
+         ?p i'. fn_path_inst_before fn' path j p i' /\ i'.inst_id = i.inst_id) /\
+     (!i q. fn_path_inst_before fn' path j q i /\ i.inst_id < s.irs_next_inst ==>
+         ?p i'. fn_path_inst_before fn path j0 p i' /\ i'.inst_id = i.inst_id) /\
+     (!i. MEM i (fn_insts fn) ==> i.inst_id < s.irs_next_inst)
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  drule_all m2v_ao_site_transport >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  qabbrev_tac `P = \i:instruction. i.inst_id < s.irs_next_inst` >>
+  `!i. MEM i (fn_insts fn) ==> P i` by fs[Abbr `P`, EVERY_MEM] >>
+  `!b. MEM b fn.fn_blocks ==> FILTER P b.bb_instructions = b.bb_instructions` by
+    (simp[FILTER_EQ_ID, EVERY_MEM] >> metis_tac[mssa_mem_fn_insts]) >>
+  `LIST_REL (\b b'. b.bb_label = b'.bb_label /\
+      MAP instruction_inst_id (FILTER P b'.bb_instructions) =
+      MAP instruction_inst_id (FILTER P b.bb_instructions)) fn.fn_blocks fn'.fn_blocks` by
+    (fs[LIST_REL_EL_EQN] >> rpt strip_tac >>
+     `n < LENGTH fn.fn_blocks` by decide_tac >>
+     `FILTER P (EL n fn.fn_blocks).bb_instructions = (EL n fn.fn_blocks).bb_instructions` by
+       metis_tac[EL_MEM] >> fs[Abbr `P`]) >>
+  qpat_x_assum `LIST_REL (\b c. b.bb_label = c.bb_label /\
+       MAP instruction_inst_id (FILTER P c.bb_instructions) = MAP instruction_inst_id b.bb_instructions)
+       fn.fn_blocks fn'.fn_blocks` kall_tac >>
+  `!b. MEM b fn.fn_blocks ==> ?b'. MEM b' fn'.fn_blocks /\ b'.bb_label = b.bb_label /\
+      MAP instruction_inst_id (FILTER P b'.bb_instructions) =
+      MAP instruction_inst_id (FILTER P b.bb_instructions)` by
+    (rpt strip_tac >> drule_all LIST_REL_MEM_IMP >> metis_tac[]) >>
+  `!b'. MEM b' fn'.fn_blocks ==> ?b. MEM b fn.fn_blocks /\ b.bb_label = b'.bb_label /\
+      MAP instruction_inst_id (FILTER P b.bb_instructions) =
+      MAP instruction_inst_id (FILTER P b'.bb_instructions)` by
+    (rpt strip_tac >> drule_all LIST_REL_MEM_IMP_R >> metis_tac[]) >>
+  `?bb0. MEM bb0 fn.fn_blocks /\ bb0.bb_label = bb.bb_label /\
+      MAP instruction_inst_id (FILTER P bb.bb_instructions) =
+      MAP instruction_inst_id (FILTER P bb0.bb_instructions)` by metis_tac[] >>
+  `P (EL j bb.bb_instructions) /\ P r` by (fs[Abbr `P`] >> metis_tac[]) >>
+  `MEM (EL j bb.bb_instructions) bb.bb_instructions` by simp[EL_MEM] >>
+  `?ri. MEM ri bb0.bb_instructions /\ P ri /\ ri.inst_id = r.inst_id` by
+    (drule_all m2v_filtered_ids_member >> metis_tac[]) >>
+  `ri = r` by
+    (irule venomInstIdsPropsTheory.fn_inst_ids_distinct_inj >> conj_tac >- simp[] >>
+     qexists `fn` >> fs[wf_function_def] >> metis_tac[mssa_mem_fn_insts]) >>
+  `?j0. j0 < LENGTH bb0.bb_instructions /\ EL j0 bb0.bb_instructions = r` by
+    metis_tac[MEM_EL] >>
+  `fn_inst_ids_distinct fn /\ fn_inst_ids_distinct fn' /\
+   ALL_DISTINCT (fn_labels fn) /\ ALL_DISTINCT (fn_labels fn')` by fs[wf_function_def] >>
+  `LAST path = bb0.bb_label /\ P (EL j0 bb0.bb_instructions)` by (simp[] >> metis_tac[]) >>
+  `is_fn_path fn path` by metis_tac[] >>
+  simp[] >> qexistsl [`bb0`,`j0`] >> simp[] >> conj_tac
+  >- (rpt strip_tac >> Cases_on `q` >>
+      `P i` by metis_tac[m2v_path_inst_member] >>
+      `(EL j0 bb0.bb_instructions).inst_id = (EL j bb.bb_instructions).inst_id` by simp[] >>
+      drule_all (Q.INST [`P` |-> `P`, `f` |-> `fn`, `g` |-> `fn'`] m2v_path_before_by_id) >>
+      metis_tac[]) >>
+  rpt strip_tac >> Cases_on `q` >>
+  `P i` by simp[Abbr `P`] >>
+  `(EL j bb.bb_instructions).inst_id = (EL j0 bb0.bb_instructions).inst_id` by simp[] >>
+  `bb.bb_label = bb0.bb_label` by simp[] >>
+  drule_all (Q.INST [`P` |-> `P`, `f` |-> `fn'`, `g` |-> `fn`] m2v_path_before_by_id) >>
+  metis_tac[]
+QED
+
+Theorem m2v_ao_guard_back[local]:
+  wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn /\
+  EVERY o2_label_positions_ok (fn_insts fn) /\ ir_supply_covers_fn s fn /\ ir_supply_inst_ok s /\
+  ao_transform_function_supply s fn = (fn',s') /\
+  MEM a (fn_insts fn') /\ a.inst_opcode = ALLOCA /\ a.inst_operands = [Lit (32w:bytes32)] /\
+  (?st v x. MEM st (fn_insts fn') /\ st.inst_opcode = MSTORE /\
+            st.inst_operands = [Var v; x] /\ m2v_addr_member 5 fn' ao v) ==>
+  MEM a (fn_insts fn) /\
+  (?st v x. MEM st (fn_insts fn) /\ st.inst_opcode = MSTORE /\
+            st.inst_operands = [Var v; x] /\ m2v_addr_member 4 fn ao v)
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >> conj_tac
+  >- (`MEM a.inst_opcode [ALLOCA;MSTORE;MLOAD;RETURN]` by simp[] >>
+      drule_all m2v_ao_memory_addr_back >> simp[] >> metis_tac[]) >>
+  qpat_x_assum `?st v x. _` strip_assume_tac >>
+  `MEM st.inst_opcode [ALLOCA;MSTORE;MLOAD;RETURN]` by simp[] >>
+  drule_all m2v_ao_memory_addr_back >>
+  disch_then (qx_choose_then `i` (map_every assume_tac o CONJUNCTS)) >>
+  qpat_x_assum `!ao v rest. st.inst_operands = _ /\ _ ==> _`
+    (qspecl_then [`ao`,`v`,`[x]`] mp_tac) >> simp[LENGTH_EQ_1] >> metis_tac[]
+QED
+
 (* Hypotheses as simplify_cfg_o2_first_step's, plus the line at row 0. *)
 Theorem m2v_store_line_simplify_cfg_carry:
   !fn.
@@ -5525,7 +5619,11 @@ Theorem m2v_store_line_simplify_cfg_carry:
     m2v_store_line 0 fn ==>
     m2v_store_line 1 (simplify_cfg_fn fn)
 Proof
-  cheat (* statement only *)
+  gen_tac >> strip_tac >>
+  match_mp_tac (Q.INST [`f` |-> `fn`, `k` |-> `0`] m2v_store_line_transport) >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  match_mp_tac (Q.INST [`f` |-> `fn`, `k` |-> `0`, `l` |-> `1`]
+    m2v_scfg_line_interface) >> simp[]
 QED
 
 (* AlgebraicOptimization, row 4 to 5: M loses the fold arm and W the
@@ -5539,7 +5637,38 @@ Theorem m2v_store_line_algebraic_opt_carry:
     m2v_store_line 4 fn ==>
     m2v_store_line 5 fn'
 Proof
-  cheat (* statement only *)
+  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  match_mp_tac (Q.INST [`f` |-> `fn`, `k` |-> `4`] m2v_store_line_transport) >>
+  conj_tac >- first_assum ACCEPT_TAC >> rpt gen_tac >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  drule_all m2v_ao_guard_back >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  conj_tac >- simp[] >> qpat_x_assum `MEM a (fn_insts fn')` kall_tac >>
+  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  `MEM (EL j bb.bb_instructions) (fn_insts fn')` by metis_tac[mssa_mem_fn_insts, EL_MEM] >>
+  `MEM (EL j bb.bb_instructions).inst_opcode [ALLOCA;MSTORE;MLOAD;RETURN]` by fs[] >>
+  drule_all m2v_ao_memory_addr_back >>
+  disch_then (qx_choose_then `r` (map_every assume_tac o CONJUNCTS)) >>
+  qpat_x_assum `!ao v rest. (EL j bb.bb_instructions).inst_operands = _ /\ _ ==> _`
+    (qspecl_then [`ao`,`v`,`rest`] mp_tac) >> (impl_tac >- simp[]) >>
+  disch_then (qx_choose_then `u` (qx_choose_then `tail` (map_every assume_tac o CONJUNCTS))) >>
+  drule_all m2v_ao_cut_by_id >>
+  disch_then (CONJUNCTS_THEN2 assume_tac (CONJUNCTS_THEN2 assume_tac (CONJUNCTS_THEN2 assume_tac
+    (qx_choose_then `bb0` (qx_choose_then `j0` (map_every assume_tac o CONJUNCTS)))))) >>
+  qexistsl [`bb0`,`j0`,`u`,`tail`,`path`] >> conj_tac
+  >- (`?p i. fn_path_inst_before fn path j0 p i /\ i.inst_id = a.inst_id` by metis_tac[] >>
+      `i = a` by
+        (irule venomInstIdsPropsTheory.fn_inst_ids_distinct_inj >> conj_tac >- simp[] >>
+         qexists `fn` >> fs[wf_function_def] >> metis_tac[m2v_path_inst_member]) >>
+      simp[] >> metis_tac[]) >>
+  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  `MEM wi0 (fn_insts fn)` by metis_tac[m2v_path_inst_member] >>
+  drule_all m2v_ao_memory_write_forward >>
+  disch_then (qx_choose_then `img` (qx_choose_then `nops` (map_every assume_tac o CONJUNCTS))) >>
+  `?q wi. fn_path_inst_before fn' path j q wi /\ wi.inst_id = wi0.inst_id` by metis_tac[] >>
+  `wi = img` by
+    (irule venomInstIdsPropsTheory.fn_inst_ids_distinct_inj >> conj_tac >- simp[] >>
+     qexists `fn'` >> fs[wf_function_def] >> metis_tac[m2v_path_inst_member]) >>
+  qexistsl [`q`,`img`,`nops`,`w0`] >> simp[] >> metis_tac[]
 QED
 
 (* PhiElimination, row 2 to 3. *)
@@ -5549,7 +5678,31 @@ Theorem m2v_store_line_phi_elim_carry:
     m2v_store_line 2 fn ==>
     m2v_store_line 3 (phiTransform$transform_function fn)
 Proof
-  cheat (* statement only *)
+  gen_tac >> strip_tac >>
+  match_mp_tac (Q.INST [`f` |-> `fn`, `k` |-> `2`] m2v_store_line_transport) >>
+  conj_tac >- first_assum ACCEPT_TAC >> rpt gen_tac >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  `!v. m2v_addr_member 3 (phiTransform$transform_function fn) ao v ==>
+       m2v_addr_member 2 fn ao v` by
+    (mp_tac (Q.INST [`l` |-> `3`, `k` |-> `2`] m2v_phi_addr_back) >> simp[]) >>
+  `MEM a (fn_insts fn)` by
+    (mp_tac (Q.INST [`j` |-> `a`, `fn` |-> `fn`] m2v_phi_inst_origin) >> simp[]) >>
+  conj_tac
+  >- (simp[] >> qpat_x_assum `?st v x. _` strip_assume_tac >>
+      `MEM st (fn_insts fn)` by
+        (mp_tac (Q.INST [`j` |-> `st`, `fn` |-> `fn`] m2v_phi_inst_origin) >> simp[]) >>
+      qexistsl [`st`,`v`,`x`] >> simp[]) >>
+  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  drule_all (Q.INST [`out` |-> `phiTransform$transform_function fn`] m2v_phi_site_transport
+    |> SIMP_RULE (srw_ss()) []) >>
+  disch_then (CONJUNCTS_THEN2 assume_tac (CONJUNCTS_THEN2 assume_tac
+    (qx_choose_then `bb0` (qx_choose_then `j0` (map_every assume_tac o CONJUNCTS))))) >>
+  qexistsl [`bb0`,`j0`,`v`,`rest`,`path`] >> conj_tac
+  >- (simp[] >> metis_tac[]) >>
+  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  `?q. fn_path_inst_before (phiTransform$transform_function fn) path j q wi0` by metis_tac[] >>
+  qexistsl [`q`,`wi0`,`ops0`,`w0`] >> simp[] >>
+  mp_tac (Q.INST [`k` |-> `2`, `l` |-> `3`] m2v_phi_write_forward) >> simp[]
 QED
 
 (* AffineFolding, row 3 to 4. *)
@@ -5559,7 +5712,32 @@ Theorem m2v_store_line_affine_folding_carry:
     m2v_store_line 3 fn ==>
     m2v_store_line 4 (af_transform_function fn)
 Proof
-  cheat (* statement only *)
+  gen_tac >> strip_tac >>
+  match_mp_tac (Q.INST [`f` |-> `fn`, `k` |-> `3`] m2v_store_line_transport) >>
+  conj_tac >- first_assum ACCEPT_TAC >> rpt gen_tac >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  `!v. m2v_addr_member 4 (af_transform_function fn) ao v ==>
+       m2v_addr_member 3 fn ao v` by
+    (match_mp_tac m2v_af_addr_back >> simp[]) >>
+  `MEM a (fn_insts fn)` by
+    (mp_tac (Q.INST [`i` |-> `a`, `fn` |-> `fn`] m2v_af_mem_fixed) >> simp[]) >>
+  conj_tac
+  >- (simp[] >> qpat_x_assum `?st v x. _` strip_assume_tac >>
+      `MEM st (fn_insts fn)` by
+        (mp_tac (Q.INST [`i` |-> `st`, `fn` |-> `fn`] m2v_af_mem_fixed) >> simp[]) >>
+      qexistsl [`st`,`v`,`x`] >> simp[]) >>
+  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  drule_all (Q.INST [`out` |-> `af_transform_function fn`] m2v_af_site_transport
+    |> SIMP_RULE (srw_ss()) []) >>
+  disch_then (CONJUNCTS_THEN2 assume_tac (CONJUNCTS_THEN2 assume_tac
+    (qx_choose_then `bb0` (map_every assume_tac o CONJUNCTS)))) >>
+  qexistsl [`bb0`,`j`,`v`,`rest`,`path`] >> conj_tac
+  >- (simp[] >> metis_tac[]) >>
+  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  qexistsl [`q0`,`wi0`,`ops0`,`w0`] >> simp[] >> conj_tac
+  >- metis_tac[] >>
+  irule (Q.INST [`fn` |-> `fn`] m2v_af_write_forward) >> qexists `a` >> simp[]
+  >> (metisTools.METIS_TAC [])
 QED
 
 (* SCCP, row 5 to 6. *)
@@ -5570,7 +5748,29 @@ Theorem m2v_store_line_sccp_carry:
     m2v_store_line 5 fn ==>
     m2v_store_line 6 fn'
 Proof
-  cheat (* statement only *)
+  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  match_mp_tac (Q.INST [`f` |-> `fn`, `k` |-> `5`] m2v_store_line_transport) >>
+  conj_tac >- first_assum ACCEPT_TAC >> rpt gen_tac >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  drule_all m2v_sccp_guard_back >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  `!bb n w c. m2v_write_member 5 fn ao w ==>
+    const_lookup (df_at sccp_bottom (sccp_df_analyze fn) bb n).sl_vals w <> CL_Const c` by
+    (rpt gen_tac >> strip_tac >> drule_all m2v_sccp_write_vars_not_const >> simp[]) >>
+  conj_tac >- simp[] >>
+  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  drule_all m2v_sccp_site_transport >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  drule_all (Q.INST [`ni` |-> `EL j bb.bb_instructions`, `nb` |-> `bb`] m2v_sccp_read_site
+    |> SIMP_RULE (srw_ss()) []) >>
+  disch_then (qx_choose_then `bb0` (qx_choose_then `tail` (map_every assume_tac o CONJUNCTS))) >>
+  qexistsl [`bb0`,`j`,`v`,`tail`,`path`] >> conj_tac
+  >- (simp[] >> metis_tac[m2v_sccp_addr_back, m2v_sccp_alloca_before]) >>
+  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  `!b n c. const_lookup (df_at sccp_bottom (sccp_df_analyze fn) b n).sl_vals w0 <> CL_Const c`
+    by metis_tac[] >>
+  drule_all m2v_sccp_writer_before >>
+  disch_then (qx_choose_then `ni` (qx_choose_then `nops` (map_every assume_tac o CONJUNCTS))) >>
+  qexistsl [`q0`,`ni`,`nops`,`w0`] >> simp[] >>
+  drule_all m2v_sccp_write_forward >> simp[]
 QED
 
 (* SimplifyCFG, row 6 to 7: the input is in weak SSA with PHIs. *)
@@ -5581,7 +5781,11 @@ Theorem m2v_store_line_simplify_cfg_phi_carry:
     m2v_store_line 6 fn ==>
     m2v_store_line 7 (simplify_cfg_fn fn)
 Proof
-  cheat (* statement only *)
+  gen_tac >> strip_tac >>
+  match_mp_tac (Q.INST [`f` |-> `fn`, `k` |-> `6`] m2v_store_line_transport) >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  match_mp_tac (Q.INST [`f` |-> `fn`, `k` |-> `6`, `l` |-> `7`]
+    m2v_scfg_line_interface) >> fs[ssa_weak_def]
 QED
 
 (* AssignElimination, row 7 to 8. *)
@@ -5592,5 +5796,24 @@ Theorem m2v_store_line_assign_elim_carry:
     m2v_store_line 7 fn ==>
     m2v_store_line 8 (assign_elim_function fn)
 Proof
-  cheat (* statement only *)
+  gen_tac >> strip_tac >>
+  match_mp_tac (Q.INST [`f` |-> `fn`, `k` |-> `7`] m2v_store_line_transport) >>
+  conj_tac >- first_assum ACCEPT_TAC >> rpt gen_tac >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  drule_all m2v_ae_guard_back >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  conj_tac >- simp[] >>
+  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  drule_all (Q.INST [`ni` |-> `EL j bb.bb_instructions`, `nb` |-> `bb`] m2v_ae_site_transport
+    |> SIMP_RULE (srw_ss()) []) >>
+  disch_then (qx_choose_then `bb0` (qx_choose_then `j0` (qx_choose_then `u` (qx_choose_then `tail`
+    (map_every assume_tac o CONJUNCTS))))) >>
+  qexistsl [`bb0`,`j0`,`u`,`tail`,`path`] >> conj_tac
+  >- (simp[] >> metis_tac[]) >>
+  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  `?q wi ops. fn_path_inst_before (assign_elim_function fn) path j q wi /\
+    mem_write_ops wi = SOME ops /\ ops.iao_ofst = subst_op_map (assign_elim_copies fn) (Var w0)`
+    by metis_tac[] >>
+  drule_all m2v_ae_write_forward >>
+  disch_then (qx_choose_then `w` (map_every assume_tac o CONJUNCTS)) >>
+  qexistsl [`q`,`wi`,`ops`,`w`] >> simp[]
 QED
