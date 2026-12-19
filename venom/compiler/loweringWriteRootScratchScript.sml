@@ -4838,6 +4838,86 @@ Proof
   SIMP_TAC bool_ss []
 QED
 
+Triviality write_step_copy_to_buffer:
+  MEM opc [MCOPY; CALLDATACOPY; DLOADBYTES; CODECOPY; RETURNDATACOPY] ==>
+  ^(inst [alpha |-> ``:unit``] write_step) last
+    (^write_at P first last func ce reserved dst)
+    (emit_void opc [dst; src; len])
+    (\u. ^write_at P first last func ce reserved dst)
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
+  disch_then (STRIP_ASSUME_TAC o SIMP_RULE (srw_ss()) [MEM]) >>
+  ho_match_mp_tac (full_beta (Q.INST [
+    `frame` |-> `\issued. ^usable_write_operand P func issued dst`]
+    write_step_emit_void)) >>
+  simp[mk_inst_def, mem_write_ops_def]
+QED
+
+Triviality write_step_deploy_epilogue:
+  ALL_DISTINCT (state_insts last) /\ ^unique_nonassign_definitions func ==>
+  ^(inst [alpha |-> ``:unit``] write_step) last
+    (^write_base_invariant P first last func ce reserved)
+    (compile_constructor_epilogue runtime_sz imm_sz imm_buf)
+    (\u. ^write_base_invariant P first last func ce reserved)
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> strip_tac >>
+  PURE_REWRITE_TAC [moduleLoweringTheory.compile_constructor_epilogue_def, LET_THM] >>
+  BETA_TAC >> IF_CASES_TAC
+  >- (write_bind_tac ``:operand`` `\dst. ^write_at P first last func ce reserved dst` >>
+      conj_tac >- (match_mp_tac (full_beta write_step_literal_alloca) >> simp[]) >>
+      qx_gen_tac `dst` >>
+      qabbrev_tac `copy_imm =
+        do at <- emit_op ADD [dst; Lit (n2w runtime_sz)];
+           emit_void MCOPY [at; imm_buf; Lit (n2w imm_sz)] od` >>
+      `^(inst [alpha |-> ``:unit``] write_step) last (^write_at P first last func ce reserved dst)
+        copy_imm (\u. ^write_at P first last func ce reserved dst)` by
+        (qunabbrev_tac `copy_imm` >> CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
+         ho_match_mp_tac (full_beta write_step_add_literal_bind) >>
+         ntac 2 (conj_tac >- first_assum ACCEPT_TAC) >>
+         gen_tac >> match_mp_tac (full_beta write_step_copy_to_buffer) >> simp[]) >>
+      mp_tac (full_beta (Q.INST [
+        `pre` |-> `^write_at P first last func ce reserved dst`,
+        `midpost` |-> `^write_at P first last func ce reserved dst`,
+        `final` |-> `\u. ^write_base_invariant P first last func ce reserved`,
+        `m` |-> `copy_imm`,
+        `tail` |-> `do emit_void CODECOPY [dst; Label "runtime_begin"; Lit (n2w runtime_sz)];
+                       emit_inst RETURN [dst; Lit (n2w (runtime_sz + imm_sz))] [] od`]
+        (INST_TYPE [alpha |-> ``:unit``, beta |-> ``:unit``] write_step_ignore_bind))) >>
+      impl_tac
+      >- (conj_tac >- first_assum (ACCEPT_TAC o full_beta) >>
+          write_ignore_tac `^write_at P first last func ce reserved dst` >>
+          conj_tac >- (match_mp_tac (full_beta write_step_copy_to_buffer) >> simp[]) >>
+          forget_write_address_tac ``:unit`` >>
+          match_mp_tac (full_beta write_base_nonwriting) >>
+          simp[full_beta no_write_primitives, mk_inst_def, mem_write_ops_def]) >>
+      qunabbrev_tac `copy_imm` >>
+      REPEAT (CHANGED_TAC (PURE_REWRITE_TAC [comp_ignore_bind_def, comp_bind_assoc] >> BETA_TAC)) >>
+      DISCH_THEN ACCEPT_TAC) >>
+  allocate_write_buffer_tac `buf` >>
+  write_ignore_tac `^write_at P first last func ce reserved buf.buf_operand` >>
+  conj_tac >- (match_mp_tac (full_beta write_step_copy_to_buffer) >> simp[]) >>
+  forget_write_address_tac ``:unit`` >>
+  match_mp_tac (full_beta write_base_nonwriting) >>
+  simp[full_beta no_write_primitives, mk_inst_def, mem_write_ops_def]
+QED
+
+Triviality write_step_simple_deploy:
+  ALL_DISTINCT (state_insts last) /\ ^unique_nonassign_definitions func ==>
+  ^(inst [alpha |-> ``:unit``] write_step) last
+    (^write_base_invariant P first last func ce reserved)
+    (compile_simple_deploy runtime_sz imm_sz)
+    (\u. ^write_base_invariant P first last func ce reserved)
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> strip_tac >>
+  PURE_REWRITE_TAC [moduleLoweringTheory.compile_simple_deploy_def, LET_THM] >> BETA_TAC >>
+  allocate_write_buffer_tac `buf` >>
+  write_ignore_tac `^write_at P first last func ce reserved buf.buf_operand` >>
+  conj_tac >- (match_mp_tac (full_beta write_step_copy_to_buffer) >> simp[]) >>
+  forget_write_address_tac ``:unit`` >>
+  match_mp_tac (full_beta write_base_nonwriting) >>
+  simp[full_beta no_write_primitives, mk_inst_def, mem_write_ops_def]
+QED
+
 Triviality no_write_fresh_vars:
   !n. ^(inst [alpha |-> ``:string list``] no_write_step) (fresh_vars n)
 Proof
