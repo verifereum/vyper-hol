@@ -185,6 +185,73 @@ Proof
   IF_CASES_TAC >> simp[] >> intLib.ARITH_TAC
 QED
 
+Theorem in_range_signed_bounds:
+  ∀lo hi w. in_range (VR_Range lo hi) w ∧ hi ≤ INT256_MAX ⇒
+    lo ≤ w2i w ∧ w2i w ≤ hi
+Proof
+  rpt strip_tac >>
+  drule in_range_elim >>
+  mp_tac (Q.SPEC `w` word_readings_256) >>
+  rpt strip_tac >> intLib.ARITH_TAC
+QED
+
+Theorem in_range_unsigned_bounds:
+  ∀lo hi w. in_range (VR_Range lo hi) w ∧ 0 ≤ lo ⇒
+    lo ≤ &w2n w ∧ &w2n w ≤ hi
+Proof
+  rpt strip_tac >>
+  drule in_range_elim >>
+  mp_tac (Q.SPEC `w` word_readings_256) >>
+  rpt strip_tac >> intLib.ARITH_TAC
+QED
+
+Theorem in_range_repr:
+  ∀lo hi w. in_range (VR_Range lo hi) w ⇒
+    ∃n. lo ≤ n ∧ n ≤ hi ∧ INT256_MIN ≤ n ∧ n ≤ UINT256_MAX_int ∧
+        w = i2w n
+Proof
+  rpt strip_tac >>
+  drule in_range_elim >> strip_tac >>
+  mp_tac (Q.SPEC `w` word_readings_256) >>
+  simp[INT256_MIN_def, INT256_MAX_def, UINT256_MAX_def,
+       integer_wordTheory.INT_MIN_def, integer_wordTheory.INT_MAX_def,
+       integer_wordTheory.UINT_MAX_def, wordsTheory.INT_MIN_def,
+       dimword_def, dim256] >>
+  rpt strip_tac
+  >- (qexists_tac `w2i w` >> simp[] >> intLib.ARITH_TAC)
+  >- (qexists_tac `w2i w` >> simp[] >> intLib.ARITH_TAC)
+  >- (qexists_tac `&w2n w` >> simp[i2w_w2n] >> intLib.ARITH_TAC)
+  >> qexists_tac `&w2n w` >> simp[i2w_w2n] >> intLib.ARITH_TAC
+QED
+
+Theorem in_range_iv_repr:
+  ∀lo hi n. lo ≤ n ∧ n ≤ hi ∧ INT256_MIN ≤ n ∧ n ≤ UINT256_MAX_int ⇒
+    in_range (vr_iv lo hi) (i2w n)
+Proof
+  rpt strip_tac >>
+  `¬(lo > hi)` by intLib.ARITH_TAC >>
+  simp[vr_iv_def] >>
+  Cases_on `n ≤ INT256_MAX`
+  >- (irule in_range_signed_intro >>
+      `w2i (i2w n : 256 word) = n` by
+        (irule w2i_i2w >> fs[INT256_MIN_def, INT256_MAX_def]) >>
+      simp[]) >>
+  irule in_range_unsigned_intro >>
+  `&w2n (i2w n : 256 word) = n` by
+    (simp[w2n_i2w] >>
+     irule integerTheory.INT_LESS_MOD >>
+     fs[INT256_MAX_def, UINT256_MAX_def, integer_wordTheory.INT_MAX_def,
+        integer_wordTheory.UINT_MAX_def, wordsTheory.INT_MIN_def, dimword_def,
+        dim256] >> intLib.ARITH_TAC) >>
+  simp[]
+QED
+
+Theorem in_range_constant_word:
+  ∀v w. in_range (vr_constant v) w ⇒ w = i2w v
+Proof
+  simp[in_range_constant] >> metis_tac[i2w_w2i, i2w_w2n]
+QED
+
 Triviality meet_shared_reading:
   ∀lo1 hi1 lo2 hi2 (w : 256 word).
     ((lo1 ≤ w2i w ∧ w2i w ≤ hi1 ∧ lo2 ≤ w2i w ∧ w2i w ≤ hi2) ∨
