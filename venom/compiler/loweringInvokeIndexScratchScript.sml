@@ -24,7 +24,7 @@ Ancestors
   ctorCallFreeMemory ctorCallFreeABI builtinBytes builtinAbi exprBopLowering
   ctorCallFreeExpr ctorCallFreeBoolChain boolChainOperandsSupported exprLoweringEquations
   stmtLowering stmtLoweringMono symbolicSourceCompilerStmtFrame
-  ctorCallFreeStmtStorage ctorCallFreeStmtReturns ctorCallFreeStmtControl ctorCallFreeStmtLogs
+  ctorCallFreeStmtStorage ctorCallFreeStmtReturns ctorCallFreeStmtControl ctorCallFreeStmtLogs ctorCallFreeStmtAssign
   loweringRuntimeOpcodes stmtSimReturn
 
 Triviality emitted_insts_same_blocks:
@@ -4247,4 +4247,85 @@ Proof
   BETA_TAC >> strip_tac >> PURE_ONCE_REWRITE_TAC [compile_stmt_def] >> simp[LET_THM] >>
   rpt (FIRST [CHANGED_TAC (loop_invokes_tac []),
     split_index_step_case, IF_CASES_TAC])
+QED
+
+Triviality code_prefix_frame_word_copy:
+  (!src dst n sl dl ctor imm. symbolic_frame ^code_prefix_frame
+    (compile_word_copy_loop_base src dst n sl dl ctor imm)) /\
+  (!src dst n sl dl ctor. symbolic_frame ^code_prefix_frame
+    (compile_word_copy_loop src dst n sl dl ctor))
+Proof
+  strip_assume_tac code_prefix_frame_primitives >>
+  `!op args outs. symbolic_frame ^code_prefix_frame (emit_inst op args outs)` by
+    simp[symbolic_frame_emit_inst] >>
+  fs[compile_state_component_equality, symbolic_frame_word_copy,
+     symbolic_frame_word_copy_base, symbolic_frame_ptr_load, symbolic_frame_ptr_store,
+     symbolic_frame_emit_void, symbolic_frame_emit_op, symbolic_frame_emit_inst]
+QED
+
+Triviality code_prefix_frame_store_slots:
+  (!ce src slot ty tr. symbolic_frame ^code_prefix_frame (compile_store_slots ce src slot ty tr)) /\
+  (!ce src dst ty cnt tr. symbolic_frame ^code_prefix_frame
+     (compile_copy_elements_to_slots ce src dst ty cnt tr))
+Proof
+  strip_assume_tac code_prefix_frame_primitives >>
+  strip_assume_tac code_prefix_frame_word_copy >>
+  `!p. symbolic_frame ^code_prefix_frame (compile_bytestring_word_count p)` by
+    simp[symbolic_frame_emit_op, symbolic_frame_bytes_word_count] >>
+  mp_tac (Q.ISPEC `^code_prefix_frame` (Q.GEN `R` symbolic_frame_store_slots)) >>
+  simp[symbolic_frame_emit_op, symbolic_frame_emit_void, symbolic_frame_emit_inst,
+       symbolic_frame_storage_copy, symbolic_frame_lit_offset]
+QED
+
+Triviality assignment_emit_steps_invokes:
+  (!ce dst loc v p src dt sty n st. ci_mono st
+      (SND (compile_assign_value ce dst loc v p src dt sty n st)) /\
+    EVERY (\i. i.inst_opcode = INVOKE ==> Q i)
+      (added_insts st (SND (compile_assign_value ce dst loc v p src dt sty n st)))) /\
+  (!ce a b ws sz ty sty cap prim loc st. ci_mono st
+      (SND (compile_dynarray_append ce a b ws sz ty sty cap prim loc st)) /\
+    EVERY (\i. i.inst_opcode = INVOKE ==> Q i)
+      (added_insts st (SND (compile_dynarray_append ce a b ws sz ty sty cap prim loc st)))) /\
+  (!ce a ts off st. ci_mono st (SND (compile_tuple_load_all ce a ts off st)) /\
+    EVERY (\i. i.inst_opcode = INVOKE ==> Q i)
+      (added_insts st (SND (compile_tuple_load_all ce a ts off st))))
+Proof
+  strip_assume_tac code_prefix_frame_primitives >>
+  strip_assume_tac code_prefix_frame_staging_steps >>
+  strip_assume_tac code_prefix_frame_word_copy >>
+  strip_assume_tac code_prefix_frame_store_slots >>
+  `!op args. symbolic_frame ^code_prefix_frame (emit_op op args) /\
+             symbolic_frame ^code_prefix_frame (emit_void op args)` by
+    simp[symbolic_frame_emit_op, symbolic_frame_emit_void] >>
+  `!op args outs. symbolic_frame ^code_prefix_frame (emit_inst op args outs)` by
+    simp[symbolic_frame_emit_inst] >>
+  `!ce dst dt src sty. symbolic_frame ^code_prefix_frame
+     (compile_store_memory_typed ce dst dt src sty)` by
+    (mp_tac (Q.ISPEC `^code_prefix_frame` (Q.GEN `R` symbolic_frame_typed_copy_mutual)) >>
+     simp[symbolic_frame_byte_offset, symbolic_frame_copy_dynamic,
+          symbolic_frame_store_bytestring, symbolic_frame_copy_memory]) >>
+  `!ce dst loc v p src dt sty n. symbolic_frame ^code_prefix_frame
+      (compile_assign_value ce dst loc v p src dt sty n)` by
+    (rpt gen_tac >> Cases_on `loc` >> simp[compile_assign_value_def, comp_ignore_bind_def, LET_THM] >>
+     rpt (FIRST [ho_match_mp_tac symbolic_frame_bind >> conj_tac, gen_tac,
+                 CHANGED_TAC (fs[compile_state_component_equality, symbolic_frame_alloc_buffer,
+                                 symbolic_frame_store_immutable_bytes, symbolic_frame_copy_memory]),
+                 IF_CASES_TAC])) >>
+  `!p b. symbolic_frame ^code_prefix_frame (compile_load_memory p b)` by
+    (rpt gen_tac >> Cases_on `b` >> fs[contextTheory.compile_load_memory_def, compile_state_component_equality]) >>
+  simp[ci_mono_stmt_helpers, ci_mono_list_helpers, ci_mono_compile_dynarray_append] >>
+  rpt conj_tac >> rpt gen_tac >> irule opcode_preservation_invoke_suffix >>
+  fs([compile_state_component_equality, symbolic_frame_dynarray_append, symbolic_frame_ptr_load, symbolic_frame_ptr_store,
+        symbolic_frame_tuple_load_all] @
+       map no_invoke_opcode_rule [opcode_every_assign_value, outcomes_free_dynarray_append,
+          opcode_every_tuple_load_all, opcode_every_store_memory, opcode_every_store_slots])
+QED
+
+Triviality contained_target_recheck_invokes:
+  !ancestors. ^contained_unit_invokes func Q (compile_recheck_target ce ancestors)
+Proof
+  BETA_TAC >> Induct >> simp[exprLoweringTheory.compile_recheck_target_def, added_insts_return_every] >>
+  gen_tac >> PairCases_on `h` >> simp[exprLoweringTheory.compile_recheck_target_def] >>
+  rpt (FIRST [CHANGED_TAC (invoke_contained_steps_tac [BETA_RULE subscript_steps_no_invoke]),
+    IF_CASES_TAC])
 QED
