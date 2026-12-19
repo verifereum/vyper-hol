@@ -4409,6 +4409,109 @@ Proof
   write_at_return_tac
 QED
 
+Triviality write_step_typed_assignment_source:
+  ALL_DISTINCT (state_insts last) /\ ^unique_nonassign_definitions func ==>
+  ^(inst [alpha |-> ``:operand``] write_step) last
+    (^write_base_invariant P first last func ce reserved)
+    (if ~prim /\ ty <> src_ty /\ ~(is_bytestring_type ty /\ is_bytestring_type src_ty) then
+       do norm <- compile_alloc_buffer sz;
+          compile_store_memory_typed cenv norm.buf_operand ty src src_ty;
+          return norm.buf_operand
+       od
+     else return src)
+    (\v. ^write_base_invariant P first last func ce reserved)
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> strip_tac >>
+  IF_CASES_TAC >| [ALL_TAC, write_base_return_tac] >>
+  allocate_write_buffer_tac `norm` >>
+  match_mp_tac (full_beta write_step_at_return_after) >>
+  mp_tac (full_beta write_step_typed_memory) >>
+  impl_tac >- (conj_tac >> first_assum ACCEPT_TAC) >>
+  disch_then (MATCH_ACCEPT_TAC o CONJUNCT1)
+QED
+
+Triviality write_step_memory_assignment_copy:
+  ALL_DISTINCT (state_insts last) /\ ^unique_nonassign_definitions func ==>
+  ^(inst [alpha |-> ``:unit``] write_step) last
+    (^write_at P first last func ce reserved dst)
+    (do buf <- compile_alloc_buffer (type_memory_bytes cenv src_ty);
+        compile_copy_memory buf.buf_operand src (type_memory_bytes cenv src_ty);
+        compile_store_memory cenv buf.buf_operand dst ty src_ty
+     od)
+    (\u. ^write_at P first last func ce reserved dst)
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> strip_tac >>
+  write_bind_tac ``:buffer`` `\buf issued st.
+    ^write_at P first last func ce reserved buf.buf_operand issued st /\
+    ^usable_write_operand P func issued dst` >>
+  conj_tac
+  >- (ho_match_mp_tac (full_beta (Q.INST [
+        `frame` |-> `\issued. ^usable_write_operand P func issued dst`]
+        (INST_TYPE [alpha |-> ``:buffer``] write_step_keep_issued))) >>
+      conj_tac >- (match_mp_tac (full_beta write_step_alloc_buffer) >> simp[]) >>
+      MATCH_ACCEPT_TAC (GEN_ALL (full_beta usable_write_operand_mono))) >>
+  qx_gen_tac `buf` >>
+  write_ignore_tac `\issued st.
+    ^write_at P first last func ce reserved buf.buf_operand issued st /\
+    ^usable_write_operand P func issued dst` >>
+  conj_tac
+  >- (ho_match_mp_tac (full_beta (Q.INST [
+        `frame` |-> `\issued. ^usable_write_operand P func issued dst`]
+        (INST_TYPE [alpha |-> ``:unit``] write_step_keep_issued))) >>
+      conj_tac >- MATCH_ACCEPT_TAC (full_beta write_step_copy_memory) >>
+      MATCH_ACCEPT_TAC (GEN_ALL (full_beta usable_write_operand_mono))) >>
+  ho_match_mp_tac (full_beta (Q.INST [
+    `pre'` |-> `^write_at P first last func ce reserved dst`,
+    `post'` |-> `\u. ^write_at P first last func ce reserved dst`]
+    (INST_TYPE [alpha |-> ``:unit``] write_step_consequence))) >>
+  conj_tac >- SIMP_TAC bool_ss [] >>
+  conj_tac >- (match_mp_tac (full_beta write_step_store_memory) >> simp[]) >>
+  SIMP_TAC bool_ss []
+QED
+
+Triviality write_step_assign_value:
+  ALL_DISTINCT (state_insts last) /\ ^unique_nonassign_definitions func /\ fn_ptr_ok P func ==>
+  ^(inst [alpha |-> ``:unit``] write_step) last
+    (^write_at P first last func ce reserved dst)
+    (compile_assign_value cenv dst loc src prim src_loc ty src_ty sz)
+    (\u. ^write_at P first last func ce reserved dst)
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
+  disch_then (funpow 2 (CONJUNCTS_THEN2 ASSUME_TAC) ASSUME_TAC) >>
+  Cases_on `loc` >>
+  PURE_REWRITE_TAC [stmtLoweringTheory.compile_assign_value_def,
+                    TypeBase.case_def_of ``:data_location``, LET_THM] >> BETA_TAC
+  >- (IF_CASES_TAC >- (match_mp_tac (full_beta write_step_store_or_copy) >> simp[]) >>
+      IF_CASES_TAC
+      >- (PURE_REWRITE_TAC [fragFuelTheory.comp_bind_return] >> BETA_TAC >>
+          match_mp_tac (full_beta write_step_memory_assignment_copy) >> simp[]) >>
+      match_mp_tac (full_beta write_step_store_memory) >> simp[]) >>
+  all_tac >~ [`emit_inst INVALID [] []`] >-
+    (PURE_REWRITE_TAC [comp_ignore_bind_def] >>
+     write_no_write_bind_tac >> write_at_return_tac) >>
+  (write_bind_tac ``:operand`` `\v. ^write_at P first last func ce reserved dst` >>
+   conj_tac
+   >- (match_mp_tac (full_beta write_step_operand_frame) >>
+       match_mp_tac (full_beta write_step_typed_assignment_source) >> simp[]) >>
+   qx_gen_tac `value` >> IF_CASES_TAC) >>
+  (FIRST [close_write_tac (ho_match_mp_tac (full_beta write_step_nonwriting) >>
+      simp[full_beta no_write_emit_void, mk_inst_def, mem_write_ops_def,
+           full_beta (cj 1 no_write_store_slots)]),
+    close_write_tac (ho_match_mp_tac (full_beta write_step_immutable_word_store) >>
+      first_assum ACCEPT_TAC),
+    ALL_TAC]) >>
+  IF_CASES_TAC >- (match_mp_tac (full_beta write_step_store_immutable_bytestring) >> simp[]) >>
+  IF_CASES_TAC
+  >- (write_no_write_bind_tac >> ho_match_mp_tac (full_beta write_step_immutable_word_store) >>
+      first_assum ACCEPT_TAC) >>
+  mp_tac (full_beta (Q.INST [
+    `imm` |-> `cenv.ce_imm_alloca`, `src` |-> `value:operand`,
+    `frame` |-> `\issued. ^usable_write_operand P func issued dst`]
+    write_step_immutable_store_words)) >>
+  impl_tac >- first_assum ACCEPT_TAC >>
+  disch_then (qspecl_then [`(sz + 31) DIV 32`, `0`] ACCEPT_TAC)
+QED
+
 Triviality no_write_fresh_vars:
   !n. ^(inst [alpha |-> ``:string list``] no_write_step) (fresh_vars n)
 Proof
