@@ -82,21 +82,6 @@ Proof
   metis_tac[accounts_agree_from_empty, transient_agree_except_empty]
 QED
 
-Theorem dead_result_rel_empty[local]:
-  dead_result_rel
-    <| d_stor := K (K {}); d_trans := K (K {});
-       d_imm := K {}; d_ret := K {} |> r1 r2 ==>
-  dead_result_rel D r1 r2
-Proof
-  Cases_on `r1` >> Cases_on `r2` >> simp[dead_result_rel_def] >>
-  rpt strip_tac
-  >- metis_tac[accounts_agree_from_empty]
-  >- metis_tac[transient_agree_except_empty]
-  >- metis_tac[imms_agree_except_empty] >>
-  qpat_x_assum `LIST_REL _ _ _` mp_tac >>
-  match_mp_tac LIST_REL_mono >> simp[request_agree_except_empty]
-QED
-
 (* ===== Simulations compose ===== *)
 
 Theorem ctx_sim_trans:
@@ -678,59 +663,6 @@ QED
 val ctx_sim_fuel_trans_I =
   SIMP_RULE (srw_ss()) [combinTheory.I_o_ID]
     (Q.INST [`f` |-> `I`] ctx_sim_fuel_trans);
-
-Theorem gas_stages_compose_revert_payload_all_dead[local]:
-  !n. m < n /\ n <= LENGTH o1_fn_passes /\
-  (!k vo. m <= k /\ k < n /\ o1_run_state_ok vo ==>
-     ?vi. gas_variant vi vo /\
-       !D. dead_wf D ==> Inv D k (stage k) vi ==>
-        ctx_sim_fuel (pass_fuel (EL k o1_fn_passes) (stage (SUC k))) D
-          (stage k) (stage (SUC k)) vi vo /\
-        Inv D (SUC k) (stage (SUC k)) vo /\
-        (!fuel s. run_context fuel (stage k) vi = Abort Revert_abort s ==>
-          ?t. run_context (pass_fuel (EL k o1_fn_passes) (stage (SUC k)) fuel)
-                (stage (SUC k)) vo = Abort Revert_abort t /\
-                t.vs_returndata = s.vs_returndata)) ==>
-  !vo. o1_run_state_ok vo ==>
-    ?vi. gas_variant vi vo /\
-      !D. dead_wf D ==> Inv D m (stage m) vi ==>
-       ctx_sim_fuel (pass_fuel (EL (PRE n) o1_fn_passes) (stage n)) D
-         (stage m) (stage n) vi vo /\ Inv D n (stage n) vo /\
-       (!fuel s. run_context fuel (stage m) vi = Abort Revert_abort s ==>
-         ?t. run_context (pass_fuel (EL (PRE n) o1_fn_passes) (stage n) fuel)
-               (stage n) vo = Abort Revert_abort t /\
-               t.vs_returndata = s.vs_returndata)
-Proof
-  Induct >> rpt strip_tac >- fs[] >>
-  Cases_on `m = n` >- (gvs[] >> first_x_assum irule >> simp[]) >>
-  qpat_x_assum `m < n /\ _ ==> _` mp_tac >>
-  (impl_tac >- (simp[] >> rpt strip_tac >> first_x_assum irule >> simp[])) >>
-  strip_tac >>
-  qpat_x_assum `!k vo. m <= k /\ k < SUC n /\ _ ==> _`
-    (qspecl_then [`n`, `vo`] mp_tac) >>
-  impl_tac >- fs[] >>
-  disch_then (qx_choose_then `b` strip_assume_tac) >>
-  `o1_run_state_ok b` by metis_tac[gas_variant_run_state_ok] >>
-  qpat_x_assum `!vo. o1_run_state_ok vo ==> _`
-    (qspec_then `b` mp_tac) >> simp[] >>
-  disch_then (qx_choose_then `vi` strip_assume_tac) >>
-  qexists_tac `vi` >> conj_tac >- metis_tac[gas_variant_trans] >>
-  gen_tac >> strip_tac >> strip_tac >>
-  `pass_fuel (EL (PRE n) o1_fn_passes) (stage n) = I` by
-    (irule pass_fuel_walk_I >> fs[o1_fn_passes_def] >> Cases_on `n` >> fs[]) >>
-  qpat_x_assum `!D. dead_wf D ==> Inv D m _ _ ==> _`
-    (qspec_then `D` mp_tac) >> simp[] >> strip_tac >>
-  qpat_x_assum `!D. dead_wf D ==> Inv D n _ _ ==> _`
-    (qspec_then `D` mp_tac) >> simp[] >> strip_tac >>
-  simp[prim_recTheory.PRE] >> conj_tac
-  >- (irule ctx_sim_fuel_trans_I >> metis_tac[]) >>
-  rpt strip_tac >>
-  qpat_x_assum `!fuel s. run_context fuel (stage m) vi = _ ==> _`
-    (drule_then strip_assume_tac) >>
-  qpat_x_assum `!fuel s. run_context fuel (stage n) b = _ ==> _`
-    (drule_then strip_assume_tac) >>
-  metis_tac[]
-QED
 
 (* The chosen raw input precedes the choice of dead bytes. *)
 (* ===== The pipeline ===== *)
