@@ -87,7 +87,9 @@ Theorem dfg_build_insts_rev_well_formed:
 Proof
   Induct_on `insts` >> rw[dfg_build_insts_rev_def] >>
   first_x_assum match_mp_tac >>
-  metis_tac[dfg_add_inst_well_formed]
+  simp[dfg_set_inst_by_id_def] >> irule well_formed_dfg_update_ids >>
+  irule dfg_add_defs_well_formed >>
+  simp[dfg_add_uses_preserve_wf, EVERY_MEM, MEM_FILTER]
 QED
 
 Theorem dfg_build_insts_well_formed:
@@ -108,15 +110,21 @@ QED
    Def-source correctness
    -------------------------------------------------------------------------- *)
 
+Theorem dfg_add_defs_get_def[local]:
+  !vs dfg inst v.
+    dfg_get_def (dfg_add_defs dfg vs inst) v =
+    if MEM v vs then SOME inst else dfg_get_def dfg v
+Proof
+  Induct >> simp[dfg_add_defs_def] >> rpt gen_tac >>
+  Cases_on `v = h` >> simp[dfg_get_def_def, FLOOKUP_UPDATE]
+QED
+
 Theorem dfg_add_defs_lookup:
   !dfg vs inst v inst'.
     dfg_get_def (dfg_add_defs dfg vs inst) v = SOME inst' ==>
     dfg_get_def dfg v = SOME inst' \/ (inst' = inst /\ MEM v vs)
 Proof
-  Induct_on `vs` >> rw[dfg_add_defs_def] >>
-  first_x_assum drule >>
-  simp[dfg_get_def_def, FLOOKUP_UPDATE] >>
-  Cases_on `h = v` >> simp[] >> metis_tac[]
+  rw[dfg_add_defs_get_def] >> simp[]
 QED
 
 Theorem dfg_add_inst_get_def:
@@ -138,6 +146,12 @@ Proof
   metis_tac[dfg_add_inst_get_def, dfg_add_defs_lookup, dfg_add_uses_get_def]
 QED
 
+Theorem dfg_set_inst_by_id_get_def[local,simp]:
+  dfg_get_def (dfg_set_inst_by_id dfg inst) v = dfg_get_def dfg v
+Proof
+  simp[dfg_set_inst_by_id_def, dfg_get_def_def]
+QED
+
 Theorem dfg_build_insts_rev_correct:
   !insts dfg v inst.
     dfg_get_def (dfg_build_insts_rev dfg insts) v = SOME inst ==>
@@ -147,8 +161,7 @@ Proof
   Induct_on `insts` >> rw[dfg_build_insts_rev_def] >>
   first_x_assum drule >>
   disch_then strip_assume_tac >- (
-    drule dfg_add_inst_lookup >> simp[] >>
-    strip_tac >> metis_tac[]
+    gvs[dfg_add_defs_get_def, dfg_add_uses_get_def, MEM_FILTER, AllCaseEqs()]
   ) >>
   metis_tac[]
 QED
@@ -256,55 +269,11 @@ Proof
   >- (first_x_assum match_mp_tac >> fs[])
 QED
 
-(* --- dfg_add_inst: uses soundness/completeness, ids --- *)
-
-Theorem dfg_add_inst_uses_sound[local]:
-  !dfg inst0 u w.
-    MEM u (dfg_get_uses (dfg_add_inst dfg inst0) w) ==>
-    MEM u (dfg_get_uses dfg w) \/
-    (u = inst0 /\ MEM w (operand_vars inst0.inst_operands))
+Theorem dfg_set_inst_and_defs_uses[local,simp]:
+  dfg_get_uses (dfg_set_inst_by_id (dfg_add_defs dfg vs inst) inst) w =
+  dfg_get_uses dfg w
 Proof
-  rw[dfg_add_inst_def, LET_THM] >>
-  `(dfg_add_defs (dfg_add_uses dfg (operand_vars inst0.inst_operands) inst0)
-     inst0.inst_outputs inst0).dfg_uses =
-   (dfg_add_uses dfg (operand_vars inst0.inst_operands) inst0).dfg_uses` by
-    metis_tac[dfg_add_defs_uses] >>
-  fs[dfg_get_uses_def] >>
-  `MEM u (dfg_get_uses (dfg_add_uses dfg (operand_vars inst0.inst_operands) inst0) w)` by
-    fs[dfg_get_uses_def] >>
-  drule dfg_add_uses_sound >> fs[dfg_get_uses_def]
-QED
-
-Theorem dfg_add_inst_uses_preserve[local]:
-  !dfg inst0 u w.
-    MEM u (dfg_get_uses dfg w) ==>
-    MEM u (dfg_get_uses (dfg_add_inst dfg inst0) w)
-Proof
-  rw[dfg_add_inst_def, LET_THM, dfg_get_uses_def] >>
-  `(dfg_add_defs (dfg_add_uses dfg (operand_vars inst0.inst_operands) inst0)
-     inst0.inst_outputs inst0).dfg_uses =
-   (dfg_add_uses dfg (operand_vars inst0.inst_operands) inst0).dfg_uses` by
-    metis_tac[dfg_add_defs_uses] >>
-  fs[] >>
-  `MEM u (dfg_get_uses (dfg_add_uses dfg (operand_vars inst0.inst_operands) inst0) w)` by
-    (irule dfg_add_uses_preserve >> fs[dfg_get_uses_def]) >>
-  fs[dfg_get_uses_def]
-QED
-
-Theorem dfg_add_inst_uses_intro[local]:
-  !dfg inst0 w.
-    MEM w (operand_vars inst0.inst_operands) ==>
-    MEM inst0 (dfg_get_uses (dfg_add_inst dfg inst0) w)
-Proof
-  rw[dfg_add_inst_def, LET_THM, dfg_get_uses_def] >>
-  `(dfg_add_defs (dfg_add_uses dfg (operand_vars inst0.inst_operands) inst0)
-     inst0.inst_outputs inst0).dfg_uses =
-   (dfg_add_uses dfg (operand_vars inst0.inst_operands) inst0).dfg_uses` by
-    metis_tac[dfg_add_defs_uses] >>
-  fs[] >>
-  `MEM inst0 (dfg_get_uses (dfg_add_uses dfg (operand_vars inst0.inst_operands) inst0) w)` by
-    (irule dfg_add_uses_intro >> fs[]) >>
-  fs[dfg_get_uses_def]
+  simp[dfg_get_uses_def, dfg_set_inst_by_id_def, dfg_add_defs_uses]
 QED
 
 Theorem dfg_add_uses_ids[local]:
@@ -325,49 +294,13 @@ Proof
   Cases_on `id = inst0.inst_id` >> fs[]
 QED
 
-Theorem dfg_add_inst_ids_intro[local]:
-  !dfg inst0.
-    dfg_get_inst_by_id (dfg_add_inst dfg inst0) inst0.inst_id = SOME inst0
+Theorem dfg_set_inst_and_uses_defs_id[local,simp]:
+  dfg_get_inst_by_id
+    (dfg_set_inst_by_id (dfg_add_defs (dfg_add_uses dfg us inst) vs inst) inst) id =
+  if inst.inst_id = id then SOME inst else dfg_get_inst_by_id dfg id
 Proof
-  rw[dfg_add_inst_def, LET_THM, dfg_get_inst_by_id_def] >>
-  fs[dfg_add_defs_ids, dfg_add_uses_ids, FLOOKUP_UPDATE]
-QED
-
-Theorem dfg_add_inst_ids_preserve[local]:
-  !dfg inst0 id inst.
-    dfg_get_inst_by_id dfg id = SOME inst ==>
-    dfg_get_inst_by_id (dfg_add_inst dfg inst0) id = SOME inst \/
-    id = inst0.inst_id
-Proof
-  rw[dfg_add_inst_def, LET_THM, dfg_get_inst_by_id_def] >>
-  fs[dfg_add_defs_ids, dfg_add_uses_ids, FLOOKUP_UPDATE] >>
-  Cases_on `id = inst0.inst_id` >> fs[]
-QED
-
-(* --- dfg_add_defs completeness --- *)
-
-Theorem dfg_add_defs_preserve[local]:
-  !vs dfg inst v inst'.
-    dfg_get_def dfg v = SOME inst' ==>
-    ?inst''. dfg_get_def (dfg_add_defs dfg vs inst) v = SOME inst''
-Proof
-  Induct >> rw[dfg_add_defs_def] >>
-  first_x_assum match_mp_tac >>
-  rw[dfg_get_def_def, FLOOKUP_UPDATE] >>
-  Cases_on `v = h` >> fs[dfg_get_def_def]
-QED
-
-Theorem dfg_add_defs_complete[local]:
-  !vs dfg inst v.
-    MEM v vs ==> ?inst'. dfg_get_def (dfg_add_defs dfg vs inst) v = SOME inst'
-Proof
-  Induct >> rw[dfg_add_defs_def]
-  >- (irule dfg_add_defs_preserve >>
-      rw[dfg_get_def_def, FLOOKUP_UPDATE])
-  >- (first_x_assum drule >> simp[])
-  >- (irule dfg_add_defs_preserve >>
-      simp[dfg_get_def_def, FLOOKUP_DEF]) >>
-  first_x_assum drule >> simp[]
+  simp[dfg_get_inst_by_id_def, dfg_set_inst_by_id_def, dfg_add_defs_ids,
+       dfg_add_uses_ids, FLOOKUP_UPDATE]
 QED
 
 (* --------------------------------------------------------------------------
@@ -382,7 +315,7 @@ Theorem build_insts_rev_uses_preserve[local]:
 Proof
   Induct >> rw[dfg_build_insts_rev_def] >>
   first_x_assum match_mp_tac >>
-  metis_tac[dfg_add_inst_uses_preserve]
+  simp[dfg_add_uses_preserve]
 QED
 
 Theorem build_insts_rev_uses_sound[local]:
@@ -392,8 +325,8 @@ Theorem build_insts_rev_uses_sound[local]:
     (MEM u insts /\ MEM w (operand_vars u.inst_operands))
 Proof
   Induct >> rw[dfg_build_insts_rev_def] >>
-  first_x_assum drule >> strip_tac >> fs[] >>
-  drule dfg_add_inst_uses_sound >> metis_tac[]
+  first_x_assum drule >> simp[] >>
+  metis_tac[dfg_add_uses_sound]
 QED
 
 Theorem build_insts_rev_uses_complete[local]:
@@ -402,21 +335,8 @@ Theorem build_insts_rev_uses_complete[local]:
     MEM inst0 (dfg_get_uses (dfg_build_insts_rev dfg insts) w)
 Proof
   Induct >> rw[dfg_build_insts_rev_def]
-  >- (irule build_insts_rev_uses_preserve >>
-      metis_tac[dfg_add_inst_uses_intro])
+  >- (irule build_insts_rev_uses_preserve >> simp[dfg_add_uses_intro])
   >- (first_x_assum match_mp_tac >> fs[])
-QED
-
-Theorem dfg_add_inst_defs_preserve[local]:
-  !dfg inst0 v inst'.
-    dfg_get_def dfg v = SOME inst' ==>
-    ?inst''. dfg_get_def (dfg_add_inst dfg inst0) v = SOME inst''
-Proof
-  rw[dfg_add_inst_def, LET_THM] >>
-  `dfg_get_def (dfg_add_uses dfg (operand_vars inst0.inst_operands) inst0) v =
-   SOME inst'` by metis_tac[dfg_add_uses_get_def] >>
-  drule dfg_add_defs_preserve >>
-  rw[dfg_get_def_def]
 QED
 
 Theorem build_insts_rev_defs_preserve[local]:
@@ -425,17 +345,9 @@ Theorem build_insts_rev_defs_preserve[local]:
     ?inst''. dfg_get_def (dfg_build_insts_rev dfg insts) v = SOME inst''
 Proof
   Induct >> rw[dfg_build_insts_rev_def] >>
-  first_x_assum match_mp_tac >>
-  metis_tac[dfg_add_inst_defs_preserve]
-QED
-
-Theorem dfg_add_inst_defs_complete[local]:
-  !dfg inst0 v.
-    MEM v inst0.inst_outputs ==>
-    ?inst'. dfg_get_def (dfg_add_inst dfg inst0) v = SOME inst'
-Proof
-  rw[dfg_add_inst_def, LET_THM, dfg_get_def_def] >>
-  metis_tac[dfg_add_defs_complete, dfg_get_def_def]
+  first_x_assum irule >>
+  simp[dfg_add_defs_get_def, dfg_add_uses_get_def, MEM_FILTER] >>
+  metis_tac[]
 QED
 
 Theorem build_insts_rev_defs_complete[local]:
@@ -445,7 +357,8 @@ Theorem build_insts_rev_defs_complete[local]:
 Proof
   Induct >> rw[dfg_build_insts_rev_def]
   >- (irule build_insts_rev_defs_preserve >>
-      metis_tac[dfg_add_inst_defs_complete])
+      simp[dfg_add_defs_get_def, dfg_add_uses_get_def, MEM_FILTER] >>
+      Cases_on `v IN FDOM dfg.dfg_defs` >> simp[dfg_get_def_def, FLOOKUP_DEF])
   >- metis_tac[]
 QED
 
@@ -455,8 +368,7 @@ Theorem build_insts_rev_ids_sound[local]:
     dfg_get_inst_by_id dfg id = SOME inst \/ MEM inst insts
 Proof
   Induct >> rw[dfg_build_insts_rev_def] >>
-  first_x_assum drule >> strip_tac >> fs[] >>
-  drule dfg_add_inst_ids_sound >> metis_tac[]
+  first_x_assum drule >> rw[AllCaseEqs()] >> gvs[]
 QED
 
 Theorem build_insts_rev_ids_preserve[local]:
@@ -465,9 +377,7 @@ Theorem build_insts_rev_ids_preserve[local]:
     ?inst'. dfg_get_inst_by_id (dfg_build_insts_rev dfg insts) id = SOME inst'
 Proof
   Induct >> rw[dfg_build_insts_rev_def] >>
-  first_x_assum match_mp_tac >>
-  drule dfg_add_inst_ids_preserve >> strip_tac >> fs[] >>
-  metis_tac[dfg_add_inst_ids_intro]
+  first_x_assum irule >> rw[] >> metis_tac[]
 QED
 
 Theorem build_insts_rev_ids_complete[local]:
@@ -476,8 +386,8 @@ Theorem build_insts_rev_ids_complete[local]:
     ?inst'. dfg_get_inst_by_id (dfg_build_insts_rev dfg insts) inst0.inst_id = SOME inst'
 Proof
   Induct >> rw[dfg_build_insts_rev_def]
-  >- (irule build_insts_rev_ids_preserve >> metis_tac[dfg_add_inst_ids_intro])
-  >- (first_x_assum drule >> metis_tac[])
+  >- (irule build_insts_rev_ids_preserve >> simp[])
+  >- (first_x_assum match_mp_tac >> metis_tac[])
 QED
 
 (* --------------------------------------------------------------------------
