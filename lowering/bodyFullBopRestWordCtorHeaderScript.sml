@@ -155,7 +155,7 @@ Resume rest_word_membership_ctor_header_full_joint[none]:
         !pre i post v. code = pre ++ i::post /\ run_inst_seq pre s = OK v ==>
           unitTransformDefs$dalloca_no_wrap i v)` by
         simp[] >>
-      drule_all run_inst_seq_gas_origin_ptr_path >> simp[]) >>
+      drule_all (Q.INST [`retaint` |-> `F`] run_inst_seq_gas_origin_ptr_path) >> simp[]) >>
   suspend "none_post"
 QED
 
@@ -252,7 +252,7 @@ Resume rest_word_membership_ctor_header_full_joint[some_finish]:
         !pre i post v. code = pre ++ i::post /\ run_inst_seq pre s = OK v ==>
           unitTransformDefs$dalloca_no_wrap i v)` by
         simp[] >>
-      drule_all run_inst_seq_gas_origin_ptr_path >> simp[]) >>
+      drule_all (Q.INST [`retaint` |-> `F`] run_inst_seq_gas_origin_ptr_path) >> simp[]) >>
   suspend "some_post"
 QED
 
@@ -405,7 +405,7 @@ Resume rest_word_membership_ctor_header_const_full_joint[none]:
          qpat_x_assum `MEM i code` mp_tac >>
          qpat_assum `code = [ins]` (fn th => pure_rewrite_tac[th, MEM]) >>
          strip_tac >> simp[Abbr `ins`, mk_inst_def]) >>
-      drule_all run_inst_seq_gas_origin_ptr_path >> simp[]) >>
+      drule_all (Q.INST [`retaint` |-> `F`] run_inst_seq_gas_origin_ptr_path) >> simp[]) >>
   suspend "none_post"
 QED
 
@@ -502,7 +502,7 @@ Resume rest_word_membership_ctor_header_const_full_joint[some_finish]:
          qpat_x_assum `MEM i code` mp_tac >>
          qpat_assum `code = [ai;li]` (fn th => pure_rewrite_tac[th, MEM]) >>
          strip_tac >> simp[Abbr `ai`, Abbr `li`, mk_inst_def]) >>
-      drule_all run_inst_seq_gas_origin_ptr_path >> simp[]) >>
+      drule_all (Q.INST [`retaint` |-> `F`] run_inst_seq_gas_origin_ptr_path) >> simp[]) >>
   suspend "some_post"
 QED
 

@@ -542,7 +542,7 @@ Resume compile_abi_encode_to_buf_complex_window_joint[member_source_path]:
         !pre i post v. [source_inst] = pre ++ i::post /\
           run_inst_seq pre u = OK v ==> dalloca_no_wrap i v)` by
        simp[NoAsms, Once EQ_SYM_EQ, APPEND_EQ_SING, Abbr `source_inst`, mk_inst_def] >>
-     drule_all run_inst_seq_gas_origin_ptr_path >>
+     drule_all (Q.INST [`retaint` |-> `F`] run_inst_seq_gas_origin_ptr_path) >>
      simp_tac (srw_ss()) [Abbr `source_inst`, mk_inst_def] >>
      asm_rewrite_tac[] >> metis_tac[]) >>
   `window_phase ctx func current prepared sites [(d,encoded_size)] u
@@ -830,7 +830,7 @@ Resume compile_abi_encode_to_buf_complex_window_joint[member_head_path]:
         !pre i post v. [head_inst] = pre ++ i::post /\
           run_inst_seq pre us = OK v ==> dalloca_no_wrap i v)` by
        simp[NoAsms, Once EQ_SYM_EQ, APPEND_EQ_SING, Abbr `head_inst`, mk_inst_def] >>
-     drule_all run_inst_seq_gas_origin_ptr_path >>
+     drule_all (Q.INST [`retaint` |-> `F`] run_inst_seq_gas_origin_ptr_path) >>
      simp_tac (srw_ss()) [Abbr `head_inst`, mk_inst_def] >>
      asm_rewrite_tac[] >> metis_tac[]) >>
   `window_phase ctx func prepared ready sites [(d,encoded_size)] us
@@ -4312,7 +4312,7 @@ Resume compile_abi_encode_to_buf_complex_window_joint[parent_dynamic]:
           run_inst_seq pre v = OK u ==> dalloca_no_wrap i u)` by
        simp[NoAsms, Once EQ_SYM_EQ, APPEND_EQ_SING, Abbr `ld`, mk_inst_def] >>
      mp_tac (Q.SPECL [`[ld]`,`v`,`raw_load`,`Gv`,`tv`,`Gload`,`tt`,`ctx`,`func`,`bb`]
-       run_inst_seq_gas_origin_ptr_path) >>
+       (Q.INST [`retaint` |-> `F`] run_inst_seq_gas_origin_ptr_path)) >>
      impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
      qpat_assum `v.vs_inst_idx+1=LENGTH en.cs_current_insts`
        (fn ix => qpat_assum `Abbrev (t = _)` (fn endpoint =>

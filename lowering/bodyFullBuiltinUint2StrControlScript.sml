@@ -103,7 +103,7 @@ Resume u2s_compare_joint_transition[path]:
     (gen_tac >>
      qspecl_then [`[u2s_inst a iid EQ [Var (u2s_var a 0); Lit 0w] [u2s_var a k]]`,
        `s`, `u`, `G`, `tn`, `G1`, `tn1`, `ctx`, `fn`, `bb`]
-       mp_tac run_inst_seq_gas_origin_ptr_path >>
+       mp_tac (Q.INST [`retaint` |-> `F`] run_inst_seq_gas_origin_ptr_path) >>
      simp[u2s_inst_def, mk_inst_def, is_terminator_def, APPEND_EQ_CONS,
        dalloca_no_wrap_non_dalloca]) >>
   `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
@@ -317,7 +317,7 @@ Resume u2s_setup_joint_transition[path]:
     (gen_tac >>
      irule (SRULE [u2s_setup_def, u2s_inst_def, mk_inst_def, is_terminator_def]
        (Q.INST [`code` |-> `TAKE 3 (u2s_setup a op (Var p))`]
-         (SPEC_ALL run_inst_seq_gas_origin_ptr_path))) >>
+         (SPEC_ALL (Q.INST [`retaint` |-> `F`] run_inst_seq_gas_origin_ptr_path)))) >>
      simp[GSYM u2s_inst_def, GSYM u2s_setup_def] >>
      qexistsl_tac [`a`, `op`, `p`] >>
      fs[u2s_setup_def, u2s_inst_def, mk_inst_def, rich_listTheory.DROP_LENGTH_APPEND] >>

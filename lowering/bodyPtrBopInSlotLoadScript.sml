@@ -29,7 +29,7 @@ Proof
   `~is_terminator (mk_inst id (if tr then TLOAD else SLOAD) [arr_op] [out]).inst_opcode /\
    (mk_inst id (if tr then TLOAD else SLOAD) [arr_op] [out]).inst_opcode <> INVOKE` by
     (Cases_on `tr` >> simp[mk_inst_def, is_terminator_def]) >>
-  drule_all straight_line_ptr_edge >>
+  drule_all (Q.INST [`retaint` |-> `F`] straight_line_ptr_edge) >>
   disch_then (qspec_then `PG` mp_tac) >> strip_tac >>
   `step_taint (mk_inst id (if tr then TLOAD else SLOAD) [arr_op] [out]) s
      (update_var out (if tr then tload w s else sload w s) s) tn =

@@ -333,7 +333,7 @@ Proof
      qpat_assum `!D. inst_seq_ptr D _ _ _ _ _ _ _ _ _ _`
        (qspec_then `D` assume_tac) >>
      mp_tac (Q.SPECL [`emitted_insts st en`, `s`, `raw`, `G`, `tn`,
-       `G'`, `tn'`, `ctx`, `func`, `bb`] run_inst_seq_gas_origin_ptr_path) >>
+       `G'`, `tn'`, `ctx`, `func`, `bb`] (Q.INST [`retaint` |-> `F`] run_inst_seq_gas_origin_ptr_path)) >>
      (impl_tac >- asm_rewrite_tac[]) >>
      qpat_assum `FILTER _ (emitted_insts st en) = []` mp_tac >>
      qpat_assum `s.vs_inst_idx + LENGTH (emitted_insts st en) = _` mp_tac >>

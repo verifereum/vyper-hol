@@ -187,7 +187,7 @@ Proof
   `~is_terminator (mk_inst id opc ops [out]).inst_opcode /\
    (mk_inst id opc ops [out]).inst_opcode <> INVOKE` by
     (gvs[mk_inst_def, is_terminator_def]) >>
-  drule_all straight_line_ptr_edge >>
+  drule_all (Q.INST [`retaint` |-> `F`] straight_line_ptr_edge) >>
   disch_then (qspec_then `PG` mp_tac) >>
   `step_prov PG G (mk_inst id opc ops [out]) (update_var out w s) =
       DRESTRICT G (COMPL {out}) /\
@@ -496,7 +496,7 @@ Proof
   `~is_terminator (mk_inst id ISZERO [arg] [dst]).inst_opcode /\
     (mk_inst id ISZERO [arg] [dst]).inst_opcode <> INVOKE` by
     simp[mk_inst_def, is_terminator_def] >>
-  drule_all straight_line_ptr_edge >>
+  drule_all (Q.INST [`retaint` |-> `F`] straight_line_ptr_edge) >>
   disch_then (qspec_then `PG` mp_tac) >> simp[mk_inst_def] >> strip_tac >>
   qmatch_asmsub_abbrev_tac `gas_path_ptr_edge F D 0 ctx fn PG G tn s 0 G1 tn1 (OK t)` >>
   `tn1 = tn with t_var := tn.t_var |+ (dst,{})` by

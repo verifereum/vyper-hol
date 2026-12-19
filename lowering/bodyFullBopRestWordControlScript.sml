@@ -832,7 +832,7 @@ Resume rest_word_membership_segment_init_prefix_joint[assigns]:
      `MEM i code` by simp[MEM_APPEND] >>
      qpat_x_assum `MEM i code` mp_tac >> simp[Abbr `code`] >>
      strip_tac >> simp[mk_inst_def, dalloca_no_wrap_def]) >>
-  drule_all run_inst_seq_gas_origin_ptr_path >>
+  drule_all (Q.INST [`retaint` |-> `F`] run_inst_seq_gas_origin_ptr_path) >>
   disch_then (qspec_then `explicit` mp_tac) >>
   simp[Abbr `code`, mk_inst_def, is_terminator_def]
 QED

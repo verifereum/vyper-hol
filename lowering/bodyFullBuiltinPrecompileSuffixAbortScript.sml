@@ -76,7 +76,7 @@ Proof
      fs[MEM] >> gvs[mk_inst_def]) >>
   `gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [F]
       (OK (v with vs_inst_idx := s.vs_inst_idx + 2),G2,tn2)` by
-    (drule_all run_inst_seq_gas_origin_ptr_path >>
+    (drule_all (Q.INST [`retaint` |-> `F`] run_inst_seq_gas_origin_ptr_path) >>
      disch_then (qspec_then `explicit` mp_tac) >>
      simp[mk_inst_def, is_terminator_def]) >>
   qabbrev_tac `w = v with vs_inst_idx := s.vs_inst_idx + 2` >>

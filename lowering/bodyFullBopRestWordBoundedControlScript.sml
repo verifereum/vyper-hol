@@ -256,7 +256,7 @@ Proof
      gvs[Abbr `code`, mk_inst_def, unitTransformDefsTheory.dalloca_no_wrap_def]) >>
   `gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
     (OK (t with vs_inst_idx := 5),G1,tn1)` by
-    (drule_all run_inst_seq_gas_origin_ptr_path >>
+    (drule_all (Q.INST [`retaint` |-> `F`] run_inst_seq_gas_origin_ptr_path) >>
      disch_then (qspec_then `explicit` mp_tac) >>
      simp[Abbr `code`, mk_inst_def, is_terminator_def]) >>
   `ctx_has_dalloca ctx ==> allocas_below_fmp (t with vs_inst_idx := 5)` by

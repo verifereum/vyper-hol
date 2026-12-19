@@ -1372,7 +1372,7 @@ Resume range_literal_entry_full[literal_path]:
      (OK (v with vs_inst_idx := 2),gg,tt)` by
     (`u.vs_inst_idx = 0` by simp[Abbr `u`, jump_to_def] >>
      qmatch_asmsub_abbrev_tac `lookup_block entry_lbl func.fn_blocks = SOME ebb` >>
-     mp_tac run_inst_seq_gas_origin_ptr_path >>
+     mp_tac (Q.INST [`retaint` |-> `F`] run_inst_seq_gas_origin_ptr_path) >>
      disch_then (qspecl_then [`code`, `u`, `v`, `G`, `tn`, `gg`, `tt`,
        `ctx`, `func`, `ebb`] mp_tac) >>
      simp[Abbr `code`] >> disch_then irule >>
@@ -6282,7 +6282,7 @@ fun range_join_init_tac replay scopes immutables =
           storage_trace_frame_return, storage_trace_frame_ignore_bind]) >>
   BETA_TAC >>
   qpat_assum `gas_outcome_full_mods F _ _ _ _ init _ _ _`
-    (fn th => EXISTS_TAC (List.nth (#2 (strip_comb (concl th)), 6))) >>
+    (EXISTS_TAC o rand o rator o concl) >>
   reverse conj_tac >-
     (irule gasOutcomeFullSourceExitModsTheory.gas_outcome_full_mods_post_source_exit >>
      qpat_assum `gas_outcome_full_mods F _ _ _ _ init _ _ _` (irule_at Any) >>
