@@ -23,6 +23,7 @@ Theory functionInlinerReviewWitness
 Ancestors
   functionInlinerShapeCheck codegenReadyCompute contextCodegenRel
   functionInlinerPtrWitness functionInlinerContract functionInlinerPtrCheck
+  functionInlinerRestoreDiscipline
   functionInlinerDefs o1SourceUnitCheck o1PassContract ptrOkCheck
   ptrDiscipline pointerConfinedDefs unitShapeDefs callLayoutDefs
   defsReachCheck dretDesugarDefs fcgDefs memLocDefs vyperCompiler
@@ -128,7 +129,11 @@ val shape_tac =
 
 val guard_tac =
   rewrite_tac[inliner_input_guard_def] >> conj_tac
-  >- (match_mp_tac rfp_self_contained_check_guard >> EVAL_TAC)
+  >- (match_mp_tac rfp_self_contained_check_guard >> EVAL_TAC) >>
+  simp_tac bool_ss [EVERY_CONJ] >> conj_tac
+  >- (irule EVERY_MONOTONIC >>
+      qexists_tac `\fn. EVERY (\inst. inst.inst_opcode <> SETFMP) (fn_insts fn)` >>
+      simp[inl_restore_discipline_no_setfmp] >> EVAL_TAC)
   >> EVAL_TAC;
 
 val premises_tac =

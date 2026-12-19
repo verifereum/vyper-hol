@@ -3,6 +3,7 @@ Ancestors
   functionInlinerSiteInv functionInlinerReviewWitness functionInlinerShapeCheck
   functionInlinerPtrWitness functionInlinerDefs fcgDefs contextCodegenRel
   functionInlinerContract defsReachCheck o1PassContract ptrDiscipline
+  functionInlinerRestoreDiscipline
   unitTransformDefs lowerDloadDefs contextRawReachable venomExecSemantics
   venomInst venomState vyperCompiler allocaFrontierBound finite_map list
 Libs
@@ -263,8 +264,12 @@ Proof
       >- (irule every_defs_reach_uses_check >> EVAL_TAC) >>
       qexists_tac `witness_rank` >> EVAL_TAC) >>
   conj_tac
-  >- (simp[inliner_input_guard_def] >> conj_tac
+  >- (rewrite_tac[inliner_input_guard_def] >> conj_tac
       >- (match_mp_tac rfp_self_contained_check_guard >> EVAL_TAC) >>
+      simp_tac bool_ss [EVERY_CONJ] >> conj_tac
+      >- (irule EVERY_MONOTONIC >>
+          qexists_tac `\fn. EVERY (\inst. inst.inst_opcode <> SETFMP) (fn_insts fn)` >>
+          simp[inl_restore_discipline_no_setfmp] >> EVAL_TAC) >>
       EVAL_TAC) >>
   simp[o1_run_state_ok_def, o1_initial_state_ok_def, code_layout_valid_def] >>
   EVAL_TAC >> simp[]

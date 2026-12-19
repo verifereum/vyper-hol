@@ -1,7 +1,7 @@
 Theory functionInlinerPtrWitness
 Ancestors
   functionInlinerContract functionInlinerPtrCheck functionInlinerShapeCheck
-  functionInlinerDefs
+  functionInlinerDefs functionInlinerRestoreDiscipline
   ptrOkCheck ptrDiscipline
   pointerConfinedDefs unitShapeDefs memLocDefs vyperCompiler venomExecSemantics
   venomInst venomWf venomState defsReachCheck list pred_set
@@ -252,6 +252,10 @@ Proof
   conj_tac >- EVAL_TAC >> conj_tac
   >- (rewrite_tac[inliner_input_guard_def] >> conj_tac
       >- (match_mp_tac rfp_self_contained_check_guard >> EVAL_TAC) >>
+      simp_tac bool_ss [EVERY_CONJ] >> conj_tac
+      >- (irule EVERY_MONOTONIC >>
+          qexists_tac `\fn. EVERY (\inst. inst.inst_opcode <> SETFMP) (fn_insts fn)` >>
+          simp[inl_restore_discipline_no_setfmp] >> EVAL_TAC) >>
       EVAL_TAC) >>
   EVAL_TAC
 QED
