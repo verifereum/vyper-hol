@@ -6,6 +6,7 @@ Ancestors
   venomExecSemantics relation
   ptrOkCheck vyperCompiler ptrDiscipline pointerConfinedDefs o1LowerDloadClosure memLocDefs
   pred_set words finite_map linkedStructMemorySize
+  loweringParamPrefix supportedStmtTraverseFalse
   vyperTypeContractStaticMaps vyperAST alist
   symbolicSourceCompilerFrame symbolicSourceCompilerCopyFrame symbolicSourceCompilerExprFrame
   ctorCallFreeValues intCallCallee intCallLookup bodyFullIntCallReturnMetadata
@@ -5263,23 +5264,9 @@ Proof
     (exists_tac o rand o rator o lhs o concl) >> REFL_TAC
 QED
 
-(* The decoder-window theorem is quoted verbatim. Interpret the absent
-   state_inst_suffix constant by its defining expression until it lands. *)
-val stmt_no_param_suffix_text = ``EVERY (\i. ~is_param_opcode i.inst_opcode) (state_inst_suffix n st) ==>
-  EVERY (\i. ~is_param_opcode i.inst_opcode)
-    (state_inst_suffix n (SND (compile_stmts ce lc ty ss st)))``;
-
-val stmt_no_param_suffix =
-  let
-    val drop_state = ``\n st. DROP n (state_insts st)``
-    val suffix = mk_var ("state_inst_suffix", type_of drop_state)
-    val v = valOf (List.find (fn v => fst (dest_var v) = "state_inst_suffix")
-                    (free_vars stmt_no_param_suffix_text))
-    val typed = inst (match_type (type_of v) (type_of suffix)) stmt_no_param_suffix_text
-    val tm = subst [suffix |-> drop_state] typed
-  in
-    (rhs o concl o TOP_DEPTH_CONV BETA_CONV) (list_mk_forall (free_vars tm, tm))
-  end;
+val stmt_no_param_suffix_theorem =
+  GEN_ALL (REWRITE_RULE [state_inst_suffix_def] compile_stmts_no_param_suffix);
+val stmt_no_param_suffix = concl stmt_no_param_suffix_theorem;
 
 val parameter_free_suffix = ``\m:'a compiler.
   !st. cs_extends st (SND (m st)) /\
@@ -6867,11 +6854,12 @@ Proof
 QED
 
 Theorem lowering_invoke_index:
-  ^stmt_no_param_suffix ==> ^lowering_invoke_index_statement
+  ^lowering_invoke_index_statement
 Proof
-  disch_then (fn suffix => disch_then (fn lowered =>
+  disch_then (fn lowered =>
     ACCEPT_TAC (CONJUNCT2
-      (MP (MP (full_beta lowering_invoke_index_and_callee_counts) suffix) lowered))))
+      (MP (MP (full_beta lowering_invoke_index_and_callee_counts)
+        stmt_no_param_suffix_theorem) lowered)))
 QED
 
 Triviality decode_rotate_invoke_length:
@@ -7065,29 +7053,6 @@ Proof
     FIRST_ASSUM (fn th => match_mp_tac th >> ASM_REWRITE_TAC [])]
 QED
 
-Triviality stmt_supported_exists_false:
-  (!s. ~supported_stmt_expr_exists (\x. F) s) /\
-  (!ss. ~supported_stmts_expr_exists (\x. F) ss)
-Proof
-  `(!p t. p = (\x. F) ==> ~supported_assignment_exists p t) /\
-   (!p ts. p = (\x. F) ==> ~supported_assignments_exists p ts)` by
-    (ho_match_mp_tac supported_assignment_exists_ind >>
-     rw[supported_assignment_exists_def, supported_exists_false]) >>
-  `!opt. ~supported_opt_exists (\x. F) opt` by
-    (Cases >> simp[supported_expr_exists_def, supported_exists_false]) >>
-  `!it. ~supported_iterator_exists (\x. F) it` by
-    (Cases >> simp[supported_iterator_exists_def, supported_exists_false]) >>
-  `!r. ~supported_assert_exists (\x. F) r` by
-    (Cases >> simp[supported_assert_exists_def, supported_exists_false, EXISTS_MEM]) >>
-  `!r. ~supported_raise_exists (\x. F) r` by
-    (Cases >> simp[supported_raise_exists_def, supported_exists_false, EXISTS_MEM]) >>
-  `(!p s. p = (\x. F) ==> ~supported_stmt_expr_exists p s) /\
-   (!p ss. p = (\x. F) ==> ~supported_stmts_expr_exists p ss)` by
-    (ho_match_mp_tac supported_stmt_expr_exists_ind >>
-     rw[supported_stmt_expr_exists_def, supported_exists_false]) >>
-  simp[]
-QED
-
 Theorem lowering_stmt_invokes_internal:
   (!ce lc ty stmt st. ci_mono st (SND (compile_stmt ce lc ty stmt st)) /\
     EVERY ^internal_invoke_prefix (added_insts st (SND (compile_stmt ce lc ty stmt st)))) /\
@@ -7097,7 +7062,7 @@ Proof
   mp_tac (raw_invoke_rule (Q.INST [`E` |-> `\env. T`, `R` |-> `\e. F`]
     contained_stmt_invokes_mutual_guarded)) >>
   asm_simp_tac bool_ss [lowering_expr_invokes_internal, supported_exists_false,
-    stmt_supported_exists_false]
+    supported_stmt_exists_false]
 QED
 
 val raw_invocation_steps =

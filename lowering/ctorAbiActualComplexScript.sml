@@ -90,6 +90,9 @@ Proof
   drule abi_decoder_complex_trace >> strip_tac >>
   `abi_decode_source_opcode DLOAD` by simp[abi_decode_source_opcode_def] >>
   drule_all abi_decoder_complex_code >> strip_tac >>
+  `DLOAD <> MLOAD` by simp[] >>
+  qpat_x_assum `(if _ then _ else _) st = _` mp_tac >>
+  asm_simp_tac bool_ss [] >> strip_tac >>
   rename1 `abi_decode_complex_head_guard src hi _ st = ((),middle)` >>
   `middle.cs_next_var <= limit_st.cs_next_var` by decide_tac >>
   `abi_decoder_operand_live st.cs_next_var src /\

@@ -149,7 +149,7 @@ Proof
 QED
 
 Theorem decode_operand_getelem[local]:
-  src <> Label ex /\ base_op <> Label ex /\
+  src <> Label ex /\ base_op <> Label ex /\ hi <> Label ex /\
   opc <> GAS /\ opc <> INVOKE /\ opc <> PHI /\ opc <> STOP /\ opc <> RETURN ==>
   ^operand_result ex (\v. v <> Label ex) (compile_getelemptr_abi src dyn off opc base_op hi)
 Proof
@@ -161,7 +161,7 @@ Proof
   rpt gen_tac >> Cases_on `dyn` >> Cases_on `base_op = Lit 0w` >>
   Cases_on `hi = Lit 0w` >>
   simp[compile_getelemptr_abi_def, compile_abi_dec_addr_def,
-    comp_bind_def, comp_ignore_bind_def, comp_return_def, emit_op_def,
+    compile_abi_decode_ptr_bound_def, comp_bind_def, comp_ignore_bind_def, comp_return_def, emit_op_def,
     emit_void_def, emit_inst_def, fresh_id_def, fresh_var_def, emit_def] >>
   strip_tac >> gvs[]
 QED
@@ -178,8 +178,9 @@ Proof
       (INST_TYPE [Type.alpha |-> ``:operand``] decode_straight_operand_action)) >>
   conj_tac >- simp[decode_straight_dyn_elem_ptr] >>
   rpt gen_tac >> Cases_on `base_op = Lit 0w` >> Cases_on `hi = Lit 0w` >>
+  Cases_on `opc = MLOAD` >>
   simp[compile_abi_decode_dyn_elem_ptr_def, compile_abi_dec_addr_def,
-    compile_abi_decode_range_check_def, comp_bind_def, comp_ignore_bind_def,
+    compile_abi_decode_ptr_bound_def, compile_abi_decode_range_check_def, comp_bind_def, comp_ignore_bind_def,
     comp_return_def, emit_op_def, emit_void_def, emit_inst_def, fresh_id_def,
     fresh_var_def, emit_def] >> strip_tac >> gvs[]
 QED
@@ -370,28 +371,37 @@ QED
 
 Resume decode_operand_mutual[bytes]:
   strip_tac >> once_rewrite_tac[compile_abi_decode_to_buf_def] >>
-  simp[] >> operand_bind_to_unit (operand_leaf decode_operand_head) >>
+  simp[] >>
+  operand_bind_to_unit
+    (Cases_on `opc = MLOAD` >> simp[] >- operand_ret >>
+     operand_leaf decode_operand_head) >>
   operand_bind_to_unit (operand_leaf decode_operand_addr) >>
   ntac 3 (operand_bind_to_unit operand_emit_word) >>
   operand_ignore operand_ignore_unit operand_emit_void >>
   operand_ignore operand_ignore_unit
     (Cases_on `hi = Lit 0w` >> simp[] >- operand_ret >>
+     Cases_on `opc = MLOAD` >> simp[compile_abi_decode_end_check_def]
+     >- (ntac 4 (operand_bind_to_unit operand_emit_word) >> operand_emit_void) >>
      operand_bind_to_unit operand_emit_word >> operand_leaf decode_operand_range) >>
-  Cases_on `bop = Lit 0w` >> simp[LET_THM] >- operand_leaf decode_operand_copy >>
-  ntac 4 (operand_bind_to_unit operand_emit_word) >>
-  operand_ignore operand_ignore_unit operand_emit_void >>
-  operand_bind_to_unit operand_emit_word >> operand_emit_void
+  Cases_on `opc = MLOAD` >> simp[LET_THM]
+  >- (ntac 6 (operand_bind_to_unit operand_emit_word) >>
+      operand_ignore operand_ignore_unit operand_emit_void >> operand_emit_void) >>
+  operand_leaf decode_operand_copy
 QED
 
 Resume decode_operand_mutual[array]:
   strip_tac >> gen_tac >> strip_tac >>
   once_rewrite_tac[compile_abi_decode_to_buf_def] >> simp[] >>
-  operand_bind_to_unit (operand_leaf decode_operand_head) >>
+  operand_bind_to_unit
+    (Cases_on `opc = MLOAD` >> simp[] >- operand_ret >>
+     operand_leaf decode_operand_head) >>
   operand_bind_to_unit (operand_leaf decode_operand_addr) >>
   ntac 3 (operand_bind_to_unit operand_emit_word) >>
   operand_ignore operand_ignore_unit operand_emit_void >>
   operand_ignore operand_ignore_unit
     (Cases_on `hi = Lit 0w` >> simp[] >- operand_ret >>
+     Cases_on `opc = MLOAD` >> simp[compile_abi_decode_end_check_def]
+     >- (ntac 5 (operand_bind_to_unit operand_emit_word) >> operand_emit_void) >>
      ntac 2 (operand_bind_to_unit operand_emit_word) >> operand_leaf decode_operand_range) >>
   operand_bind_to_unit operand_emit_word >>
   operand_ignore operand_ignore_unit operand_emit_void >>
@@ -411,9 +421,13 @@ QED
 
 Resume decode_operand_mutual[complex]:
   strip_tac >> gen_tac >> strip_tac >> Cases_on `hi = Lit 0w` >> gvs[] >>
-  once_rewrite_tac[compile_abi_decode_to_buf_def] >> simp[LET_THM] >>
-  rpt (operand_bind_to_unit operand_emit_word) >>
-  rpt (operand_ignore operand_ignore_unit (operand_leaf decode_operand_range)) >>
+  once_rewrite_tac[compile_abi_decode_to_buf_def] >> simp[LET_THM]
+  >- (first_x_assum (qspec_then `ex` mp_tac) >> simp[]) >>
+  operand_bind_to_unit operand_emit_word >>
+  operand_ignore operand_ignore_unit
+    (Cases_on `opc = MLOAD` >> simp[compile_abi_decode_end_check_def]
+     >- (ntac 2 (operand_bind_to_unit operand_emit_word) >> operand_emit_void) >>
+     operand_leaf decode_operand_range) >>
   first_x_assum (qspec_then `ex` mp_tac) >> simp[]
 QED
 
@@ -459,12 +473,12 @@ Resume decode_operand_mutual[loop]:
 QED
 Finalise decode_operand_mutual[local]
 
-val header_result = operand_action_at ``:operand # operand``;
-val header_post = ``\p:operand # operand. FST p <> Label ex /\ SND p <> Label ex``;
+val header_result = operand_action_at ``:operand # operand # operand``;
+val header_post = ``\p:operand # operand # operand. FST p <> Label ex /\ FST (SND p) <> Label ex /\ SND (SND p) <> Label ex``;
 val operand_bind_header = operand_rule (Q.INST [`post` |-> `^header_post`]
-  (INST_TYPE [``:'b`` |-> ``:operand # operand``] decode_operand_bind_poly));
+  (INST_TYPE [``:'b`` |-> ``:operand # operand # operand``] decode_operand_bind_poly));
 val operand_ignore_header = operand_rule (Q.INST [`post` |-> `^header_post`]
-  (INST_TYPE [``:'b`` |-> ``:operand # operand``] decode_operand_ignore_bind));
+  (INST_TYPE [``:'b`` |-> ``:operand # operand # operand``] decode_operand_ignore_bind));
 
 Theorem decode_operand_length_guard[local]:
   len <> Label ex ==>
@@ -486,7 +500,7 @@ Theorem decode_operand_header[local]:
   ^header_result ex ^header_post (abi_builtin_decode_header data mn mx)
 Proof
   strip_tac >> simp[abi_builtin_decode_header_def] >>
-  ntac 2 (operand_bind_with operand_bind_header `\v. v <> Label ex` operand_emit_word) >>
+  ntac 3 (operand_bind_with operand_bind_header `\v. v <> Label ex` operand_emit_word) >>
   operand_ignore operand_ignore_header (operand_leaf decode_operand_length_guard) >>
   operand_ret
 QED

@@ -837,6 +837,13 @@ Definition allocas_below_fmp_def:
                b + sz <= w2n s.vs_initial_fmp
 End
 
+Definition ghost_sites_placed_def:
+  ghost_sites_placed ctx G (s:venom_state) <=>
+    !x b sz. FLOOKUP G x = SOME (b,sz) ==>
+             b + sz <= s.vs_alloca_next \/
+             (ctx_has_dalloca ctx /\ w2n s.vs_initial_fmp <= b)
+End
+
 (* DALLOCA moves the free memory pointer up by the rounded size and leaves
    the ALLOCA sites alone, so allocas_below_fmp holds after it as long as
    the pointer doesn't wrap. *)

@@ -5,7 +5,8 @@ Ancestors exprSimDefs[qualified,ignore_grammar]
   bodyFullBuiltinBytestringCalldataAbort bodyCalldataSliceSource
   gasOutcomeFullBindMods gasExemptCertMods createSizeExit
   bodyPtrBytestringBuiltinsExternalSlice bodyFullPreds bodySimFull stateRelProj
-  bodyFullHashKeccakFixed
+  bodyFullHashKeccakFixed bodyGhostSiteFragment[qualified]
+  ctorCallFreeRules[qualified] ctorCallFreeMemory[qualified] loweringShapeDefs[qualified]
   bodyPtrBytestringBuiltinsWindowGhost wordArgsPtr ptrDiscipline localPtrsProps
   reasonCodeResourcesPtr bodyPtrAttributeFields
   valueEncodingDefs vyperValue vyperTypeInvariants exprSimProps exprSimMemDefs
@@ -457,6 +458,30 @@ Resume calldata_slice_vv_sim_full[success]:
          (mp_tac o MATCH_MP ctor_immutable_kept_append o CONJ th)) >>
      simp[vyperSubscriptOverlapTheory.expr_accesses_def,
           vyperSubscriptOverlapTheory.reached_functions_def]) >>
+  `ghost_sites_placed ctx HG z` by
+    (`alloca_inv t` by
+       (qpat_assum `stmt_state_rel H ctx func cenv cx mid t`
+          (ACCEPT_TAC o cj 2 o MATCH_MP stmt_state_rel_local_ptrs_alloca)) >>
+     `EVERY (\i. i.inst_opcode <> PARAM) (added_insts sm sb)` by
+       (rewrite_tac[loweringShapeDefsTheory.added_insts_def,
+                    GSYM ctorCallFreeRulesTheory.state_inst_suffix_def] >>
+        mp_tac (Q.INST [`P` |-> `\opc. opc <> PARAM`,
+          `prefix_len` |-> `LENGTH (state_insts sm)`, `s` |-> `sm`,
+          `a` |-> `x`, `b` |-> `Lit (n2w n)`,
+          `sz` |-> `type_memory_bytes cenv (BaseT (BytesT (Dynamic m)))`]
+          ctorCallFreeMemoryTheory.outcomes_free_compile_slice_calldata) >>
+        simp[ctorCallFreeRulesTheory.state_inst_suffix_def,rich_listTheory.DROP_LENGTH_NIL]) >>
+     qpat_assum `!D. gas_origin_ptr_path _ (t,G1,tn1) [] (OK z,HG,tm)`
+       (qspec_then `DF H` (fn path =>
+          let
+            val rule = REWRITE_RULE [GSYM AND_IMP_INTRO]
+              bodyGhostSiteFragmentTheory.ghost_sites_placed_compiled_fragment
+            val tail = PART_MATCH (fst o dest_imp) rule (concl path)
+          in
+            mp_tac (MP (Q.INST [`sa` |-> `sm`, `sb` |-> `sb`,
+              `mods` |-> `mods`, `exps` |-> `exps`, `ce` |-> `cenv`, `cx` |-> `cx`] tail) path)
+          end)) >>
+     simp[]) >>
   fs[expr_type_def,post_value_type_def,lowered_value_type_def,mk_ptr_def,
      vv_location_def,is_bytestring_type_def] >>
   drule_then ACCEPT_TAC bodyFullHashKeccakFixedTheory.stmt_state_rel_allocas_below_fmp

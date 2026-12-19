@@ -4,6 +4,7 @@
 Theory bodyFullTargetMappingKey
 Ancestors
   bodyPtrPopTargetSimMapKeyRun bodyFullGhostFrame bodyFullUnwrapRun
+  gasOriginGhostSitePlacement ptrDiscipline
   fragGasCopyLoop fragGasCopySeqLiftProps fragGasSeqPtr fragExecMem instMemFrontier
   exprSimMapKey exprSimHashBoundary bodyPtrDefs loweringPosts compileEnv exprLoweringProps
   codegenRel contextCodegenRel valueEncodingProps
@@ -134,6 +135,7 @@ Theorem mapping_key_prefix_full_run:
     (!x. not_fresh_at sa x ==> FLOOKUP HG x = FLOOKUP G x /\
        op_taint tm (Var x) = op_taint tn (Var x)) /\
     ghost_kept_at lo cenv es sa G tn s HG tm /\
+    (ghost_sites_placed ctx G s ==> ghost_sites_placed ctx HG t) /\
     (!H. P H ==>
       gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) []
         (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts),HG,tm) /\
@@ -146,18 +148,29 @@ Proof
   disch_then (qspecl_then [`func`, `PG`] strip_assume_tac) >>
   qexistsl_tac [`t`, `HG`, `tm`] >> simp[] >>
   conj_tac >- gvs[ghost_kept_at_def] >>
-  qx_gen_tac `H` >> disch_tac >> first_x_assum drule >> strip_tac >>
-  `allocas_from lo s` by gvs[ghost_inv_at_def] >>
   `sb.cs_current_bb = sa.cs_current_bb /\
    sb.cs_current_insts = sa.cs_current_insts ++ emitted_insts sa sb /\
    EVERY (\i. i.inst_opcode <> INVOKE /\ i.inst_opcode <> GAS /\
               ~is_terminator i.inst_opcode) (emitted_insts sa sb) /\
-   EVERY (\i. i.inst_opcode <> DALLOCA) (emitted_insts sa sb)` by
+   EVERY (\i. i.inst_opcode <> ALLOCA /\ i.inst_opcode <> DALLOCA /\
+              i.inst_opcode <> PARAM) (emitted_insts sa sb)` by
     (Cases_on `is_bytestring_type kt` >> gvs[]
      >- (drule (cj 1 (REWRITE_RULE [DISJ_IMP_THM] mapping_suffix_shape)) >>
          strip_tac >> conj_tac >- fs[same_blocks_def] >>
          drule map_key_shape >> strip_tac >> simp[mk_inst_def, is_terminator_def]) >>
      simp[emitted_insts_def]) >>
+  conj_tac >-
+    (strip_tac >> irule inst_seq_ptr_ghost_sites_placed >>
+     `allocas_from 0 s` by simp[allocas_from_def] >>
+     qpat_assum `!D lo. allocas_from lo s ==> _`
+       (qspecl_then [`ARB`, `0`] (drule_then assume_tac)) >>
+     goal_assum (drule_at Any) >> fs[EVERY_MEM] >> metis_tac[]) >>
+  qx_gen_tac `H` >> disch_tac >>
+  qpat_assum `!H. P H ==> stmt_state_rel H ctx func cenv cx es s /\ _`
+    (drule_then strip_assume_tac) >>
+  `allocas_from lo s` by gvs[ghost_inv_at_def] >>
+  `EVERY (\i. i.inst_opcode <> DALLOCA) (emitted_insts sa sb)`
+    by fs[EVERY_MEM] >>
   conj_tac
   >- (irule emitted_origin_ptr_path >> conj_tac >- simp[] >>
       qexistsl_tac [`emitted_insts sa sb`, `sa`] >> simp[] >>
