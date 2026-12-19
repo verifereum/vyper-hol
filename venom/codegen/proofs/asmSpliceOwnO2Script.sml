@@ -16,9 +16,6 @@ Proof
     by metis_tac[splice_label_refs_subset] >>
   `FILTER is_data_inst (pfx ++ repl ++ sfx) =
     FILTER is_data_inst (pfx ++ pat ++ sfx)` by metis_tac[splice_filter_data] >>
-  `!l. MEM (AsmDataLabel l) (pfx ++ repl ++ sfx) ==>
-    MEM (AsmDataLabel l) (pfx ++ pat ++ sfx)`
-    by metis_tac[splice_data_label_mem] >>
   `asm_labels_unique (pfx ++ repl ++ sfx)`
     by (mp_tac labels_unique_splice >> fs[asm_splice_ok_def]) >>
   `asm_data_at_end (pfx ++ repl ++ sfx) /\
@@ -33,7 +30,7 @@ Proof
        MEM (AsmLabel l) (pfx ++ repl ++ sfx) \/
        MEM (AsmDataHeader l) (pfx ++ repl ++ sfx))` by
     (mp_tac splice_label_membership >> asm_rewrite_tac[]) >>
-  simp[] >> simp[MEM_APPEND] >> metis_tac[asm_data_label_refs, MEM_APPEND]
+  simp[]
 QED
 
 Theorem asm_splice_window_refines_own_tbl:
