@@ -1,6 +1,7 @@
 Theory o1LabelFlowMiddleSsaAssembly
 Ancestors
-  o1LabelFlowMiddleSsa o1LabelFlowMiddleCleanupFlow makeSsaDefs
+  o1LabelFlowMiddleSsa o1LabelFlowMiddleCleanupFlow o1LabelFlowRetention
+  makeSsaDefs makeSsaOrder venomInst
 
 Theorem make_ssa_current_fn_label_flow:
   wf_function f /\ fn_inst_wf f /\ make_ssa_input_ok f /\
@@ -26,5 +27,10 @@ Proof
   `label_flow_ok (ctx with ctx_functions := [f with fn_blocks := bbs2])` by
     (irule prepared_renaming_label_flow >> goal_assum $ drule_at Any >>
      simp[current_dom_tree_def, current_succ_map_def] >> metis_tac[]) >>
-  drule simplify_current_phis_if_label_flow >> simp[]
+  irule label_flow_ok_closed_retention >>
+  qexists `f with fn_blocks :=
+    simplify_current_phis_if (blocks_have_leading_phi f.fn_blocks) bbs2` >>
+  simp[fn_insts_def] >>
+  metis_tac[SRULE [] (Q.INST [`f` |-> `f with fn_blocks := bbs2`]
+    simplify_current_phis_if_label_flow)]
 QED

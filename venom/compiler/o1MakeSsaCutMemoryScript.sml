@@ -1,6 +1,7 @@
 (* MakeSSA transports memory obligations at the same filling and gas cut. *)
 Theory o1MakeSsaCutMemory
 Ancestors
+  o1ContractMakeSsaObs
   o1SafeUpto o1ContractMakeSsa o1ContractMakeSsaSrc o1PassLift
   o1PassContract unitMemInv unitTransformDefs lowerDloadDefs
   venomWf venomInst venomState stateFrame list
@@ -54,8 +55,10 @@ Proof
   reverse (Cases_on
     `inst'.inst_opcode = DLOAD \/ inst'.inst_opcode = DLOADBYTES`)
   >- fs[dload_offset_ok_def] >>
-  `inst'.inst_opcode <> ASSIGN /\ inst'.inst_opcode <> NOP` by
-    (qpat_x_assum `_ \/ _` strip_assume_tac >> simp[]) >>
+  `inst'.inst_opcode <> ASSIGN /\ inst'.inst_opcode <> NOP /\
+   ~is_pseudo inst'.inst_opcode` by
+    (qpat_x_assum `inst'.inst_opcode = DLOAD \/ _` strip_assume_tac >>
+     simp[is_pseudo_def]) >>
   drule_all make_ssa_src_stage_observation >> strip_tac >>
   `gas_cut n vs s` by
     (irule gas_cut_execution_frame >> metis_tac[]) >>
