@@ -257,7 +257,16 @@ Theorem sym_inst_frame_sim_deep_own:
         sym_frame_inv_own lo prog env own ctx cp fn ret srest labs0 ps' as' ss'
 Proof
   rpt gen_tac >> strip_tac >> gen_tac >> strip_tac >>
-  drule_all sym_inst_frame_sim_deep_own_bounded >>
+  rename1 `MEM r cplan.cp_regions` >>
+  rename1 `generated_plan_state_wf_marked b0 ps` >>
+  qspecl_then [`allow_own`, `own`, `fuel`, `ctx`, `cplan`, `lo`, `o2pc`,
+    `prog`, `liveness`, `dfg`, `cfg`, `fn`, `inst`, `next_liveness`,
+    `is_halting`, `next_is_term`, `bb_label`, `b0`, `ps`, `vs`, `as`,
+    `ops`, `ps'`, `r`, `ra`, `rest`, `mem0`, `env`, `ret`, `srest`,
+    `labs0`, `ss`] mp_tac sym_inst_frame_sim_deep_own_bounded >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  disch_then (qspec_then `vs'` mp_tac) >>
+  impl_tac >- first_assum ACCEPT_TAC >>
   disch_then (qx_choosel_then [`n`, `as1`, `ss1`] strip_assume_tac) >>
   qexistsl [`n`, `as1`, `ss1`] >> simp[]
 QED
