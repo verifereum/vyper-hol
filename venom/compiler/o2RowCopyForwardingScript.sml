@@ -5,6 +5,7 @@ Ancestors
   venomFnInstsProofs venomInstIdsProps venomInst venomWf fmpRestoreCheck
   passSharedDefs list rich_list pair pred_set indexedLists While
   o2PassContract o1PassContract o2UnitShapeDefs venomPassDispatcher venomPassSchedule
+  cfgReachability venomState
 
 Overload copy_row_add_ok[local] = ``
   \i. i.inst_opcode = ADD ==> ~?a l. i.inst_operands = [a; Label l]``
@@ -15,10 +16,14 @@ Overload copy_row_inst_edit[local] = ``
     (j.inst_opcode = i.inst_opcode \/ i.inst_opcode = MCOPY /\ j.inst_opcode = NOP) /\
     (j.inst_opcode = SETFMP /\ (?v. i.inst_operands = [Var v] /\ protected v) ==>
       j.inst_operands = i.inst_operands) /\
-    (copy_row_add_ok i ==> copy_row_add_ok j)``
+    (copy_row_add_ok i ==> copy_row_add_ok j) /\
+    get_successors j = get_successors i``
 
 Overload copy_row_fn_edit[local] = ``
-  \protected f g. LIST_REL (copy_row_inst_edit protected) (fn_insts f) (fn_insts g)``
+  \protected f g.
+    LIST_REL (copy_row_inst_edit protected) (fn_insts f) (fn_insts g) /\
+    MAP (\bb. (bb.bb_label, bb_succs bb)) g.fn_blocks =
+    MAP (\bb. (bb.bb_label, bb_succs bb)) f.fn_blocks``
 
 Triviality copy_row_fn_insts_append:
   fn_insts_blocks (bs ++ cs) = fn_insts_blocks bs ++ fn_insts_blocks cs
@@ -37,12 +42,13 @@ Triviality copy_row_fn_edit_trans:
   copy_row_fn_edit protected f g /\ copy_row_fn_edit protected g h ==>
   copy_row_fn_edit protected f h
 Proof
-  BETA_TAC >> strip_tac >>
-  irule (MATCH_MP
+  BETA_TAC >> strip_tac >> conj_tac
+  >- (irule (MATCH_MP
     (BETA_RULE (Q.INST [`R` |-> `copy_row_inst_edit protected`]
                  (INST_TYPE [alpha |-> ``:instruction``] LIST_REL_trans_same)))
     (Q.GENL [`a`, `b`, `c`] (BETA_RULE copy_row_inst_edit_trans))) >>
-  goal_assum (drule_at Any) >> first_assum ACCEPT_TAC
+   goal_assum (drule_at Any) >> first_assum ACCEPT_TAC) >>
+  fs[]
 QED
 
 Triviality copy_row_fn_edit_refl:
@@ -51,14 +57,27 @@ Proof
   simp[LIST_REL_refl]
 QED
 
+Triviality copy_row_block_succs:
+  LIST_REL (copy_row_inst_edit protected) bb.bb_instructions next.bb_instructions ==>
+  bb_succs next = bb_succs bb
+Proof
+  rewrite_tac [bb_succs_def, LIST_REL_EL_EQN] >>
+  Cases_on `bb.bb_instructions` >> Cases_on `next.bb_instructions` >>
+  simp[LAST_EL] >> strip_tac >>
+  rename1 `LENGTH old_tail = LENGTH new_tail` >>
+  first_x_assum (qspec_then `LENGTH old_tail` mp_tac) >> fs[]
+QED
+
 Triviality copy_row_block_edit:
+  next.bb_label = bb.bb_label /\
   LIST_REL (copy_row_inst_edit protected) bb.bb_instructions next.bb_instructions ==>
   copy_row_fn_edit protected (f with fn_blocks := pre ++ [bb] ++ post)
     (f with fn_blocks := pre ++ [next] ++ post)
 Proof
-  simp[fn_insts_def, copy_row_fn_insts_append, fn_insts_blocks_def] >>
-  strip_tac >> drule LIST_REL_LENGTH >>
-  simp[LIST_REL_APPEND_EQ, LIST_REL_refl]
+  BETA_TAC >> strip_tac >> drule (BETA_RULE copy_row_block_succs) >>
+  drule LIST_REL_LENGTH >> strip_tac >> strip_tac >>
+  simp[fn_insts_def, copy_row_fn_insts_append, fn_insts_blocks_def,
+       LIST_REL_APPEND_EQ, LIST_REL_refl] >> fs[]
 QED
 
 Triviality copy_row_edit_maps:
@@ -146,6 +165,18 @@ Proof
   `i = inst` by metis_tac[ssa_unique_output, MEM] >> gvs[]
 QED
 
+Triviality ircf_copy_row_successors:
+  get_successors
+    (i with inst_operands :=
+       MAP (\op. case op of Var v => if v IN aliases then Var root else op | _ => op)
+         i.inst_operands) = get_successors i
+Proof
+  simp[get_successors_def, MAP_MAP_o, combinTheory.o_DEF] >>
+  IF_CASES_TAC >> simp[] >>
+  AP_TERM_TAC >> AP_TERM_TAC >>
+  irule MAP_CONG >> simp[] >> Cases >> rw[get_label_def]
+QED
+
 Triviality ircf_copy_row_step:
   ircf_try_forward ctx bb k = SOME xs /\
   ctx.icf_dfg = dfg_build_function live /\ ssa_form live /\
@@ -165,8 +196,8 @@ Proof
      metis_tac[]) >>
   simp[LIST_REL_EL_EQN, EL_MAPi] >> rpt gen_tac >> disch_tac >>
   Cases_on `n = k`
-  >- gvs[EVERY_MEM, EL_MEM, mk_nop_inst_def] >>
-  simp[] >> IF_CASES_TAC >> simp[] >>
+  >- gvs[EVERY_MEM, EL_MEM, mk_nop_inst_def, get_successors_def, is_terminator_def] >>
+  simp[] >> IF_CASES_TAC >> simp[ircf_copy_row_successors] >>
   conj_tac
   >- (rpt strip_tac >> gvs[]) >>
   simp[MAP_EQ_CONS, AllCaseEqs(), PULL_EXISTS] >>
@@ -197,17 +228,18 @@ Proof
   >- (gvs[ricf_event_copy_def] >>
       `(EL edit.rfe_index bb.bb_instructions).inst_outputs = []` by
         (fs[EVERY_MEM] >> simp[EL_MEM]) >>
-      simp[ricf_event_apply_def, ricf_apply_forward_def, EL_MAPi, mk_nop_inst_def]) >>
+      simp[ricf_event_apply_def, ricf_apply_forward_def, EL_MAPi, mk_nop_inst_def,
+           get_successors_def, is_terminator_def]) >>
   first_x_assum (qspec_then `n` mp_tac) >> simp[ricf_inst_edit_def] >> strip_tac >>
   Cases_on `(EL n bb.bb_instructions).inst_opcode = INVOKE`
   >- (simp[ricf_event_apply_def, ricf_apply_forward_def, EL_MAPi] >>
-      IF_CASES_TAC >> simp[]) >>
+      IF_CASES_TAC >> simp[get_successors_def, is_terminator_def]) >>
   `(EL n bb.bb_instructions).inst_opcode = MCOPY \/
     EL n (ricf_event_apply edit bb).bb_instructions = EL n bb.bb_instructions`
     by metis_tac[] >>
   fs[] >>
   simp[ricf_event_apply_def, ricf_apply_forward_def, EL_MAPi] >>
-  IF_CASES_TAC >> simp[]
+  IF_CASES_TAC >> simp[get_successors_def, is_terminator_def]
 QED
 
 Overload copy_row_live[local] = ``
@@ -500,7 +532,7 @@ Proof
       conj_tac
       >- (BETA_TAC >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
       BETA_TAC >> asm_simp_tac bool_ss [LET_THM, pairTheory.UNCURRY]) >>
-  simp_tac bool_ss [LET_THM]
+  simp[]
 QED
 
 Triviality ricf_copy_row_fn_edit:
@@ -619,7 +651,8 @@ Theorem o2_ircf_no_label_second_add:
     (fn_insts out.fpo_function)
 Proof
   strip_tac >> drule_all ircf_copy_row_step_edit >> strip_tac >>
-  irule copy_row_edit_add >> goal_assum (drule_at Any) >> simp[]
+  irule copy_row_edit_add >> goal_assum (drule_at Any) >>
+  qexists_tac `copy_row_protected f` >> fs[]
 QED
 
 Theorem o2_ricf_no_label_second_add:
@@ -630,7 +663,8 @@ Theorem o2_ricf_no_label_second_add:
     (fn_insts out.fpo_function)
 Proof
   strip_tac >> drule_all ricf_copy_row_step_edit >> strip_tac >>
-  irule copy_row_edit_add >> goal_assum (drule_at Any) >> simp[]
+  irule copy_row_edit_add >> goal_assum (drule_at Any) >>
+  qexists_tac `copy_row_protected f` >> fs[]
 QED
 
 Theorem o2_ircf_opcode_absence:
@@ -653,4 +687,43 @@ Proof
   strip_tac >> drule_all ricf_copy_row_step_edit >> strip_tac >>
   irule copy_row_edit_opcode >> asm_simp_tac bool_ss [] >>
   map_every qexists_tac [`f`, `copy_row_protected f`] >> fs[]
+QED
+
+Triviality copy_row_same_cfg_reachable:
+  MAP (\bb. (bb.bb_label, bb_succs bb)) g.fn_blocks =
+  MAP (\bb. (bb.bb_label, bb_succs bb)) f.fn_blocks /\
+  all_reachable f ==>
+  all_reachable g
+Proof
+  strip_tac >>
+  `fn_labels g = fn_labels f` by
+    (qpat_x_assum `MAP _ _ = _` (mp_tac o AP_TERM ``MAP (FST : string # string list -> string)``) >>
+     simp[fn_labels_def, MAP_MAP_o, combinTheory.o_DEF]) >>
+  `fn_entry_label g = fn_entry_label f` by
+    (fs[fn_labels_def, fn_entry_label_def, entry_block_def] >>
+     Cases_on `g.fn_blocks` >> Cases_on `f.fn_blocks` >> gvs[]) >>
+  `!h a b. fn_cfg_edge h a b <=>
+     ?ss. MEM (a,ss) (MAP (\bb. (bb.bb_label, bb_succs bb)) h.fn_blocks) /\ MEM b ss` by
+    (simp[fn_cfg_edge_def, MEM_MAP] >> metis_tac[]) >>
+  `fn_cfg_edge g = fn_cfg_edge f` by
+    (simp[FUN_EQ_THM] >> fs[]) >>
+  irule cfg_preserves_all_reachable >> qexists_tac `f` >> simp[]
+QED
+
+Theorem o2_ircf_all_reachable:
+  fn_pass_step rp (CFP_Simple VP_InternalReturnCopyForwarding) unit s f out /\
+  o1_fn_shape_at ShapeO2 unit.cu_context f /\ wf_ssa f /\ all_reachable f ==>
+  all_reachable out.fpo_function
+Proof
+  strip_tac >> drule_all ircf_copy_row_step_edit >> strip_tac >>
+  irule copy_row_same_cfg_reachable >> goal_assum (drule_at Any) >> simp[]
+QED
+
+Theorem o2_ricf_all_reachable:
+  fn_pass_step rp (CFP_Simple VP_ReadonlyInvokeArgCopyForwarding) unit s f out /\
+  o1_fn_shape_at ShapeO2 unit.cu_context f /\ wf_ssa f /\ all_reachable f ==>
+  all_reachable out.fpo_function
+Proof
+  strip_tac >> drule_all ricf_copy_row_step_edit >> strip_tac >>
+  irule copy_row_same_cfg_reachable >> goal_assum (drule_at Any) >> simp[]
 QED
