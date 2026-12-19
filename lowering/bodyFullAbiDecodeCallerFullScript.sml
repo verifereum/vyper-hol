@@ -223,29 +223,31 @@ val caller_full_guarded_producer = boolSyntax.list_mk_forall o
 val caller_collision = ``\start final.
   start.cs_blocks <> final.cs_blocks /\ start.cs_current_bb = final.cs_current_bb``;
 
-val caller_cut_certificate = ``\start final func ctx s r.
-  ?L ids id.
-    let obs = frag_relabel_observer start final L ids func id;
-        sL = s with vs_current_bb := L
-    in
+local
+  val observer = ``frag_relabel_observer start final L ids func id``;
+  val relabelled = ``(s:venom_state) with vs_current_bb := L``;
+in
+  val caller_cut_certificate = ``\start final func ctx s r.
+    ?L ids id.
       LENGTH ids = LENGTH start.cs_current_insts /\ L <> final.cs_current_bb /\
       ~MEM L (MAP (\bb. bb.bb_label) (emitted_blocks start final)) /\
       EVERY (\i. ~MEM (Label L) i.inst_operands) (frag_code start final) /\
       frag_gas_free (start_relabel L ids start) (start_swap start L ids final) /\
-      fn_has_code (start_relabel L ids start) (start_swap start L ids final) obs /\
-      fn_inst_ids_distinct obs /\
-      (!i. MEM i (fn_insts obs) /\ i.inst_opcode <> STOP /\ i.inst_opcode <> NOP ==>
+      fn_has_code (start_relabel L ids start) (start_swap start L ids final) ^observer /\
+      fn_inst_ids_distinct ^observer /\
+      (!i. MEM i (fn_insts ^observer) /\ i.inst_opcode <> STOP /\ i.inst_opcode <> NOP ==>
         MEM i (fn_insts func)) /\
-      (!i. MEM i (fn_insts obs) ==> i.inst_opcode <> INVOKE) /\
-      (!bb. lookup_block final.cs_current_bb obs.fn_blocks = SOME bb ==>
+      (!i. MEM i (fn_insts ^observer) ==> i.inst_opcode <> INVOKE) /\
+      (!bb. lookup_block final.cs_current_bb (^observer).fn_blocks = SOME bb ==>
         phi_prefix_length bb.bb_instructions = 0) /\
       ((?t u k. r = OK t /\ ~u.vs_halted /\
          (u.vs_current_bb,u.vs_inst_idx) = frag_observer_cut final /\
          frag_relabel_state L start.cs_current_bb u t /\
-         run_from k ctx obs sL = Halt (stop_view u)) \/
+         run_from k ctx ^observer ^relabelled = Halt (stop_view u)) \/
        (?t u k. r = Abort Revert_abort t /\
          frag_relabel_state L start.cs_current_bb u t /\
-         run_from k ctx obs sL = Abort Revert_abort u))``;
+         run_from k ctx ^observer ^relabelled = Abort Revert_abort u))``;
+end;
 
 val caller_endpoint_pre = ``\ce env ty tv data start out final limit_st p n bs d ctx func cx es s r.
     lower_abi_decode data (type_to_abi_dec_info ce.ce_struct_fields ce ty)
@@ -334,25 +336,33 @@ val caller_joint_posts = ``\fn origin es0 es input_bytes V wtv min_size max_size
          (THE (case FST ops of Var x => SOME x | _ => NONE))
          (n2w (b+32)) d cap (abi_builtin_decode_output_site start min_size max_size)))``;
 
-val caller_full_cut_selector = boolSyntax.list_mk_forall o
-  (fn tm => (free_vars tm,tm)) $ ``
-    let ewhole = TypeBuiltin ann (AbiDecode unwrap) ty [e];
-        wrapped = (unwrap /\ needs_external_call_wrap ty);
-        wty = if wrapped then TupleT [ty] else ty;
-        wtv = if wrapped then TupleTV [tv] else tv;
-        min_size = abi_static_size ce.ce_struct_fields wty;
-        max_size = abi_size_bound ce.ce_struct_fields wty;
-        cap = type_memory_bytes ce wty;
-        info = type_to_abi_dec_info ce.ce_struct_fields ce wty;
-        V = \(H:(bool # 256 word # type_value) list # num list). valid_horizon cx st0 H es1.storage_trace
-    in
-      ((^caller_full_context) exps ewhole info min_size max_size cap V /\
-       (^caller_full_open_entry) func sa es es1 bs V b data_var d ops ready) /\
+local
+  val expression = ``TypeBuiltin ann (AbiDecode unwrap) ty [e]``;
+  val wrapped = ``unwrap /\ needs_external_call_wrap ty``;
+  val wrapped_type = ``if ^wrapped then TupleT [ty] else ty``;
+  val wrapped_value_type = ``if ^wrapped then TupleTV [tv] else tv``;
+  val min_size = ``abi_static_size ce.ce_struct_fields ^wrapped_type``;
+  val max_size = ``abi_size_bound ce.ce_struct_fields ^wrapped_type``;
+  val capacity = ``type_memory_bytes ce ^wrapped_type``;
+  val info = ``type_to_abi_dec_info ce.ce_struct_fields ce ^wrapped_type``;
+  val horizon = ``\(H:(bool # 256 word # type_value) list # num list).
+    valid_horizon cx st0 H es1.storage_trace``;
+  val open_entry = subst
+    (map (fn (name, tm) => mk_var (name, type_of tm) |-> tm)
+      [("wty", wrapped_type), ("wtv", wrapped_value_type),
+       ("min_size", min_size), ("max_size", max_size), ("cap", capacity)])
+    caller_full_open_entry;
+in
+  val caller_full_cut_selector = boolSyntax.list_mk_forall o
+    (fn tm => (free_vars tm,tm)) $ ``
+      ((^caller_full_context) exps ^expression ^info ^min_size ^max_size ^capacity ^horizon /\
+       (^open_entry) func sa es es1 bs ^horizon b data_var d ops ready) /\
       (^caller_collision) start final ==>
       ?r0 Gs ts r Gf tnf.
-        (^caller_joint_posts) func sa es es1 bs V wtv min_size max_size cap
-          b d ops ready r0 Gs ts r Gf tnf /\
+        (^caller_joint_posts) func sa es es1 bs ^horizon ^wrapped_value_type
+          ^min_size ^max_size ^capacity b d ops ready r0 Gs ts r Gf tnf /\
         (^caller_cut_certificate) start final func ctx s r``;
+end;
 
 Theorem setup_suffix_extends[local]:
   lower_abi_decode data info mn mx cap start = (out,final) /\

@@ -481,8 +481,8 @@ Proof
   `expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
      cenv cx ty (TypeBuiltin typ (AbiDecode b) typ [e]) es'` by
     (irule abi_decode_singleton_vv_full >>
-     conj_tac >- asm "guarded" ACCEPT_TAC >>
      conj_tac >- asm "selector" ACCEPT_TAC >>
+     conj_tac >- asm "guarded" ACCEPT_TAC >>
      qpat_assum `module_body_inv _ _ _ _ _` (irule_at Any) >>
      qpat_assum `body_const_cells_agree _ _ _ _` (irule_at Any) >>
      qpat_assum `expr_body_pre_mods _ _ _ _ _ _` (irule_at Any) >>
