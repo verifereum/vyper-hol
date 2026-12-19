@@ -17,7 +17,7 @@ Ancestors
   venomFnInstsProofs
   o2UnitShapeDefs algebraicOptShapeProofs algebraicOptMainLayoutProofs algebraicOptWfProofs
   algebraicOptSsaProofs algebraicOptCmpProvenanceProofs
-  algebraicOptOffsetProofs algebraicOptChainProofs
+  algebraicOptOffsetProofs algebraicOptChainProofs assignElimPassProofs
 
 (* Hypotheses as simplify_cfg_o2_first_step's, plus the line at row 0. *)
 Theorem m2v_store_line_simplify_cfg_carry:
@@ -1734,6 +1734,7 @@ QED
 Theorem m2v_store_line_assign_elim_carry:
   !fn.
     wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn /\
+    assign_elim_pin_label_safe fn /\
     m2v_store_line 7 fn ==>
     m2v_store_line 8 (assign_elim_function fn)
 Proof
