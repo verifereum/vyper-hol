@@ -148,10 +148,10 @@ Definition ptr_run_ok_def:
 End
 
 Definition pulls_back_def:
-  pulls_back vs C C' B <=>
+  pulls_back vs vs' C C' B <=>
     !stk PG G tn fn i s.
       frame_reachable_while (\G tn fn i s. ~decode_stop G tn fn s)
-        vs C' stk PG G tn fn i s ==>
+        vs' C' stk PG G tn fn i s ==>
       pullback_or_stopped (\G tn fn i s. ~decode_stop G tn fn s)
         vs C B stk PG G tn fn i s
 End
@@ -168,9 +168,10 @@ Definition boundary_run_ok_def:
 End
 
 Theorem driver_ptr_run_carry:
-  ptr_run_ok lo C vs /\ (ctx_has_dalloca C' ==> ctx_has_dalloca C) /\
-  boundary_run_ok lo vs C B /\ pulls_back vs C C' B ==>
-  ptr_run_ok lo C' vs
+  lo <= vs'.vs_alloca_next /\ ptr_run_ok lo C vs /\
+  (ctx_has_dalloca C' ==> ctx_has_dalloca C) /\
+  boundary_run_ok lo vs C B /\ pulls_back vs vs' C C' B ==>
+  ptr_run_ok lo C' vs'
 Proof
   simp[ptr_run_ok_def, boundary_run_ok_def, pulls_back_def, alloc_bound_ok_def] >>
   qabbrev_tac `Q = \G tn fn (inst:instruction) s. ~decode_stop G tn fn s` >>
@@ -181,10 +182,10 @@ Proof
 QED
 
 Definition pulls_back_plain_def:
-  pulls_back_plain vs C C' B <=>
+  pulls_back_plain vs vs' C C' B <=>
     !stk PG G tn fn i s.
       frame_reachable_while (\G tn fn i s. ~decode_stop G tn fn s)
-        vs C' stk PG G tn fn i s ==>
+        vs' C' stk PG G tn fn i s ==>
       pullback_at (\G tn fn i s. ~decode_stop G tn fn s)
         vs C B stk PG G tn fn i s
 End
@@ -201,9 +202,10 @@ Definition boundary_union_ok_def:
 End
 
 Theorem driver_ptr_run_carry_plain:
-  ptr_run_ok lo C vs /\ (ctx_has_dalloca C' ==> ctx_has_dalloca C) /\
-  boundary_union_ok lo vs C B /\ pulls_back_plain vs C C' B ==>
-  ptr_run_ok lo C' vs
+  lo <= vs'.vs_alloca_next /\ ptr_run_ok lo C vs /\
+  (ctx_has_dalloca C' ==> ctx_has_dalloca C) /\
+  boundary_union_ok lo vs C B /\ pulls_back_plain vs vs' C C' B ==>
+  ptr_run_ok lo C' vs'
 Proof
   simp[ptr_run_ok_def, boundary_union_ok_def, pulls_back_plain_def,
        alloc_bound_ok_def] >>
