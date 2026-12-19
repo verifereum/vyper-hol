@@ -11493,26 +11493,26 @@ Proof
   simp[]
 QED
 
-Triviality packaged_runtime_entry_roots:
+Triviality packaged_entry_write_roots:
   compile_internal_fn_bodies packages entry = ((),final) /\
-  extract_context_with_internals "__entry" packages final = SOME (ctx,data) /\
+  extract_context_with_internals entry_name packages final = SOME (ctx,data) /\
   EVERY (\bb. ~internal_label_ok bb.bb_label) (all_blocks entry) /\
   EVERY (\p. internal_label_ok (FST p)) packages /\
   lowering_context_ok ctx /\
   ^unique_nonassign_definitions (HD ctx.ctx_functions) /\
-  action (initial_compile_state "__entry") = ((),entry) /\
+  action (initial_compile_state entry_name) = ((),entry) /\
   (ALL_DISTINCT (state_insts entry) /\
    fn_ptr_ok (\nm. set (ctx_ptr_param_list ctx nm)) (HD ctx.ctx_functions) ==>
     ^(inst [alpha |-> ``:unit``] write_base_step)
-      (\nm. set (ctx_ptr_param_list ctx nm)) (initial_compile_state "__entry") entry
+      (\nm. set (ctx_ptr_param_list ctx nm)) (initial_compile_state entry_name) entry
       (HD ctx.ctx_functions) ^empty_runtime_write_env (\v inst. F) action) ==>
   ^function_write_roots (\nm. set (ctx_ptr_param_list ctx nm)) (HD ctx.ctx_functions)
 Proof
   CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
   disch_then (funpow 5 (CONJUNCTS_THEN2 ASSUME_TAC)
     (CONJUNCTS_THEN2 ASSUME_TAC (CONJUNCTS_THEN ASSUME_TAC))) >>
-  mp_tac (Q.INST [`first` |-> `initial_compile_state "__entry"`,
-    `label` |-> `"__entry"`] packaged_entry_write_cut) >>
+  mp_tac (Q.INST [`first` |-> `initial_compile_state entry_name`,
+    `label` |-> `entry_name`] packaged_entry_write_cut) >>
   impl_tac
   >- (ntac 2 (conj_tac >- first_assum ACCEPT_TAC) >>
       conj_tac >- (strip_tac >> match_mp_tac internal_packages_avoid_entry_blocks >>
@@ -11524,7 +11524,7 @@ Proof
     `final_env` |-> `\u. ^empty_runtime_write_env`,
     `P` |-> `\nm. set (ctx_ptr_param_list ctx nm)`,
     `func` |-> `HD ctx.ctx_functions`,
-    `first` |-> `initial_compile_state "__entry"`,
+    `first` |-> `initial_compile_state entry_name`,
     `last` |-> `entry:compile_state`,
     `action` |-> `action:unit compiler`, `result` |-> `()`]
     (INST_TYPE [alpha |-> ``:unit``] packed_write_step_roots))) >>
@@ -11553,7 +11553,7 @@ Proof
     `packages` |-> `packages`, `entry` |-> `entry:compile_state`,
     `final` |-> `final:compile_state`, `data` |-> `data`,
     `action` |-> `compile_generate_grouped_runtime groups [] fb`]
-    packaged_runtime_entry_roots)) >>
+    (Q.INST [`entry_name` |-> `"__entry"`] packaged_entry_write_roots))) >>
   ntac 7 (conj_tac >- first_assum ACCEPT_TAC) >>
   disch_then (CONJUNCTS_THEN ASSUME_TAC) >>
   mp_tac (full_beta (Q.INST [`ce` |-> `^empty_runtime_write_env`,
@@ -11586,7 +11586,7 @@ Proof
     `packages` |-> `packages`, `entry` |-> `entry_cut:compile_state`,
     `final` |-> `final:compile_state`, `data` |-> `data`,
     `action` |-> `compile_generate_runtime sels external_fns [] fb Linear bc mb dense info`]
-    packaged_runtime_entry_roots)) >>
+    (Q.INST [`entry_name` |-> `"__entry"`] packaged_entry_write_roots))) >>
   ntac 7 (conj_tac >- first_assum ACCEPT_TAC) >>
   disch_then (CONJUNCTS_THEN ASSUME_TAC) >>
   mp_tac (full_beta (Q.INST [`ce` |-> `^empty_runtime_write_env`,
@@ -12554,4 +12554,111 @@ Proof
   >- (match_mp_tac (full_beta write_step_constructor_body_suffix) >>
       rpt conj_tac >> first_assum ACCEPT_TAC) >>
   gen_tac >> rpt gen_tac >> disch_tac >> qexists_tac `registered` >> first_assum ACCEPT_TAC
+QED
+
+Triviality simple_deploy_run_write_roots:
+  run_deploy_lowering F rp bc cap args data_sz [] ce stmts pay nr key tr
+    "__deploy" = SOME unit /\
+  (!fn. MEM fn unit.cu_context.ctx_functions ==> ^unique_nonassign_definitions fn) ==>
+  EVERY (^function_write_roots (\nm. set (ctx_ptr_param_list unit.cu_context nm)))
+    unit.cu_context.ctx_functions
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
+  disch_then (CONJUNCTS_THEN2 MP_TAC ASSUME_TAC) >>
+  `(\u:unit. comp_return ()) = comp_return` by simp[FUN_EQ_THM, oneTheory.one] >>
+  Cases_on `compile_simple_deploy (LENGTH bc) cap (initial_compile_state "__deploy")` >>
+  rename1 `compile_simple_deploy _ _ _ = (u,final)` >> Cases_on `u` >>
+  ASM_SIMP_TAC (srw_ss()) [run_deploy_lowering_def, moduleLoweringTheory.compile_generate_deploy_def,
+    COND_CLAUSES, comp_ignore_bind_def, exprSimAccountsTheory.comp_bind_comp_return,
+    LET_THM, pairTheory.UNCURRY, AllCaseEqs()] >>
+  rpt strip_tac >>
+  qpat_x_assum `v = (ctx,data)` SUBST_ALL_TAC >>
+  qmatch_asmsub_rename_tac `extract_context_with_internals "__deploy" [] final = SOME (raw,data)` >>
+  `?entry_fn. raw.ctx_functions = [entry_fn]` by
+    (drule bodyFullShadowInternalCodeTheory.extract_context_internal_names >>
+     simp[bodyFullShadowInternalCodeTheory.internal_fn_descriptors_map] >>
+     Cases_on `raw.ctx_functions` >> simp[] >> Cases_on `t` >> simp[]) >>
+  qpat_x_assum `_ = unit` (SUBST_ALL_TAC o SYM) >>
+  `lowering_context_ok raw` by fs[reserve_immutables_write_context] >>
+  SIMP_TAC (srw_ss()) [reserve_immutables_ptr_params] >>
+  `(install_immutable_reservation cap raw).ctx_functions = raw.ctx_functions` by
+    simp[install_immutable_reservation_def] >>
+  ASM_REWRITE_TAC [EVERY_DEF] >> CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
+  rename1 `raw.ctx_functions = [func]` >>
+  mp_tac (Q.INST [`first` |-> `initial_compile_state "__deploy"`,
+    `entry` |-> `final:compile_state`, `label` |-> `"__deploy"`, `packages` |-> `[]`,
+    `ctx` |-> `raw:venom_context`] packaged_entry_write_cut) >>
+  ASM_REWRITE_TAC [moduleLoweringTheory.compile_internal_fn_bodies_def, comp_return_def,
+    initial_compile_state_insts, NOT_CLAUSES, IMP_CLAUSES, HD, CONS_11] >>
+  disch_then (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC) >>
+  match_mp_tac (full_beta (Q.INST [
+    `ce` |-> `^empty_runtime_write_env`, `final_env` |-> `\u. ^empty_runtime_write_env`,
+    `P` |-> `\nm. set (ctx_ptr_param_list raw nm)`,
+    `first` |-> `initial_compile_state "__deploy"`, `last` |-> `final:compile_state`,
+    `action` |-> `compile_simple_deploy (LENGTH (bc:byte list)) cap`, `result` |-> `()`]
+    (INST_TYPE [alpha |-> ``:unit``] packed_write_step_roots))) >>
+  conj_tac
+  >- (match_mp_tac (full_beta (Q.INST [
+        `P` |-> `\nm. set (ctx_ptr_param_list raw nm)`, `ce` |-> `^empty_runtime_write_env`,
+        `first` |-> `initial_compile_state "__deploy"`, `last` |-> `final:compile_state`,
+        `reserved` |-> `\v:string inst:instruction. F`] write_step_simple_deploy)) >>
+      conj_tac >- first_assum ACCEPT_TAC >>
+      qpat_assum `!fn. _ ==> _` (qspec_then `func` mp_tac) >>
+      simp[install_immutable_reservation_def]) >>
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
+  fs[empty_runtime_write_env_fields, oneTheory.one]
+QED
+
+Triviality constructor_payable_check_prefix:
+  EVERY (\i. ~is_pointer_preserving_op i.inst_opcode)
+    (added_insts s (SND ((if ~pay then do
+      cv <- emit_op CALLVALUE []; nv <- emit_op ISZERO [cv]; emit_void ASSERT [nv] od
+      else return ()) s)))
+Proof
+  Cases_on `pay` >> simp[added_insts_return_every, comp_bind_def] >>
+  Cases_on `emit_op CALLVALUE [] s` >> rename1 `emit_op CALLVALUE [] s = (cv,s1)` >>
+  Cases_on `emit_op ISZERO [cv] s1` >> rename1 `emit_op ISZERO [cv] s1 = (nv,s2)` >>
+  Cases_on `emit_void ASSERT [nv] s2` >> rename1 `emit_void ASSERT [nv] s2 = (u,s3)` >>
+  simp[] >>
+  qpat_assum `emit_op CALLVALUE _ _ = _` (strip_assume_tac o MATCH_MP added_insts_emit_op) >>
+  qpat_assum `emit_op ISZERO _ _ = _` (strip_assume_tac o MATCH_MP added_insts_emit_op) >>
+  qpat_assum `emit_void ASSERT _ _ = _` (strip_assume_tac o MATCH_MP added_insts_emit_void) >>
+  `cs_extends s s1 /\ cs_extends s1 s2 /\ cs_extends s s2 /\ cs_extends s2 s3` by
+    (fs[ci_mono_def] >> metis_tac[cs_extends_trans]) >>
+  `added_insts s s2 = added_insts s s1 ++ added_insts s1 s2` by
+    (match_mp_tac added_insts_append >> simp[]) >>
+  `added_insts s s3 = added_insts s s2 ++ added_insts s2 s3` by
+    (match_mp_tac added_insts_append >> simp[]) >>
+  fs[mk_inst_def, is_pointer_preserving_op_def]
+QED
+
+Triviality constructor_entry_tail_steps:
+  ALL_DISTINCT (state_insts last) /\ ^unique_nonassign_definitions func /\
+  fn_ptr_ok P func /\ ce.ce_alloca_locals ==>
+  ^(inst [alpha |-> ``:unit``] write_base_step) P first last func
+    (ce with ce_imm_alloca := if cap > 0 then SOME imm else NONE) reserved
+    (do registered <- compile_register_constructor_args
+         (ce with ce_imm_alloca := if cap > 0 then SOME imm else NONE) args 0 data;
+        (if nr then let (_,_,_,view) = ce.ce_nonreentrant in
+          compile_nonreentrant_lock key tr view else return ());
+        exit_lbl <- fresh_label "ctor_exit";
+        compile_stmts (registered with ce_ctor_exit_label := SOME exit_lbl) NoLoop NoneT ss;
+        cs <- comp_get;
+        (if block_is_terminated cs then return () else emit_inst JMP [Label exit_lbl] []);
+        new_block exit_lbl;
+        (if nr then let (_,_,_,view) = ce.ce_nonreentrant in
+          compile_nonreentrant_unlock key tr view else return ());
+        compile_constructor_epilogue n cap imm
+     od)
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
+  disch_then (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC) >>
+  Cases_on `ce.ce_nonreentrant` >> PairCases_on `r` >>
+  ASM_SIMP_TAC bool_ss [LET_THM, pairTheory.UNCURRY, pairTheory.FST, pairTheory.SND, comp_ignore_bind_def] >>
+  match_mp_tac (SIMP_RULE bool_ss [comp_ignore_bind_def] (full_beta (Q.INST [
+    `ce` |-> `ce with ce_imm_alloca := if cap > 0 then SOME imm else NONE`,
+    `view` |-> `r2:bool`, `ctor_stmts` |-> `ss:stmt list`, `imm_sz` |-> `cap:num`,
+    `runtime_sz` |-> `n:num`, `imm_alloca` |-> `imm:operand`, `data_size` |-> `data:num`]
+    write_step_constructor_after_fixed_base))) >>
+  ntac 3 (conj_tac >- first_assum ACCEPT_TAC) >> simp[]
 QED
