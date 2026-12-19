@@ -133,9 +133,12 @@ Resume abi_decode_complex_prefix_observed_slice[success]:
        gvs[inst_extends_def] >>
      drule bop_scalar_seq_opcodes >> strip_tac >>
      `EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode)
-        (emitted_insts start sb)` by gs[EVERY_MEM] >>
+        (emitted_insts start sb)` by
+       (qpat_assum `EVERY _ (emitted_insts start sb)` mp_tac >>
+        POP_ASSUM_LIST (K ALL_TAC) >> simp[EVERY_MEM] >> metis_tac[]) >>
      `LENGTH (FILTER (\i. i.inst_opcode = GAS) (emitted_insts start sb)) = 0` by
-       gs[EVERY_MEM, FILTER_EQ_NIL] >>
+       (qpat_assum `EVERY (\i. _ /\ _ /\ i.inst_opcode <> GAS) _` mp_tac >>
+        POP_ASSUM_LIST (K ALL_TAC) >> simp[EVERY_MEM, FILTER_EQ_NIL] >> metis_tac[]) >>
      rpt strip_tac >>
      drule_all bodyFullAbiDecodeFiniteObservedTheory.abi_decode_finite_success_observed >>
      disch_then (qspec_then `ctx` mp_tac) >> simp[]) >>

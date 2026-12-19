@@ -5809,8 +5809,9 @@ Resume for_nonslot_array_round_contracts_at_with_prefix_kept[round_packets]:
     ghost_sites_placed ctx G1 t` by
     (rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
      `~array_iter_rereads_length c bd loc loop_body` by
-       (irule array_iter_rereads_length_nonslot >> Cases_on `loc` >>
-        fs[is_slot_addressed_def]) >>
+       (irule array_iter_rereads_length_nonslot >>
+        qpat_assum `loc = LocMemory \/ loc = LocCode` (DISJ_CASES_THEN SUBST1_TAC) >>
+        simp[NoAsms, is_slot_addressed_def]) >>
      `?bb inst. lookup_block cond func.fn_blocks = SOME bb /\
        get_instruction bb 0 = SOME inst /\
        ~MEM inst.inst_opcode [ASSIGN; PARAM; ALLOCA; MSTORE; RETPC_PARAM]` by
@@ -5970,9 +5971,11 @@ Resume for_nonslot_array_round_contracts_at_with_prefix_kept[cons]:
     (qx_gen_tac `H` >> disch_tac >>
      qpat_assum `!H. valid_horizon cx st0 H es.storage_trace ==> z.vs_current_bb = _ /\ _`
        (qspec_then `H` (drule_then mp_tac)) >> simp[NoAsms, Abbr `Live`]) >>
-  drule_all for_nonslot_array_reached_head_full >>
-  disch_then (qspecl_then [`gas_explicit_sites ctx shadow_ctx`,`PG`]
-    (qx_choosel_then [`v`,`eb`,`t`,`Gf`,`tnf`] strip_assume_tac)) >>
+  mp_tac (Q.INST [`s` |-> `z`, `G` |-> `J`, `tn` |-> `tz`, `bound` |-> `n`,
+    `explicit` |-> `gas_explicit_sites ctx shadow_ctx`]
+    for_nonslot_array_reached_head_full) >>
+  (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
+  disch_then (qx_choosel_then [`v`,`eb`,`t`,`Gf`,`tnf`] strip_assume_tac) >>
   `ghost_sites_placed ctx Gf t` by
     (`alloca_inv z` by
        (qpat_assum `Live _ _ _ _ _ _ z` (mp_tac o REWRITE_RULE [markerTheory.Abbrev_def]) >>

@@ -131,8 +131,12 @@ Resume runtime_sym_abi_decode_mutual[bytes]:
               simp[is_label_operand_def] >> strip_tac) >>
       rev_dxrule runtime_sym_emit_void_result >> simp[is_label_operand_def] >> strip_tac >>
       rev_dxrule runtime_sym_emit_void_result >> simp[is_label_operand_def]) >>
-  Cases_on `opc` >> gvs[] >>
-  rev_dxrule runtime_sym_emit_void_result >> simp[is_label_operand_def]
+  qpat_x_assum `(case opc of _ => _) _ = _` mp_tac >>
+  qpat_x_assum `opc <> MLOAD` mp_tac >>
+  Cases_on `opc` >> simp[NoAsms] >> disch_tac >>
+  rev_dxrule runtime_sym_emit_void_result >>
+  simp[NoAsms, is_label_operand_def] >>
+  (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >> disch_then ACCEPT_TAC
 QED
 Resume runtime_sym_abi_decode_mutual[array]:
   rpt gen_tac >> strip_tac >> rpt gen_tac >>

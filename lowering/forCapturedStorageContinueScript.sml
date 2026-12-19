@@ -1109,7 +1109,8 @@ Resume for_captured_storage_continue_rounds_cut_kept[head_cut]:
      qpat_assum `gas_origin_ptr_path _ (s,g,tt) marks (OK t,G',tn')` (irule_at Any) >>
      rpt conj_tac >> first_assum ACCEPT_TAC) >>
   rpt (conj_tac >- first_assum ACCEPT_TAC) >>
-  rename [`read_result cx a ei = (INL v,ei)`,`a::rs = DROP k vs`] >> qexistsl [`v`,`k`] >>
+  rename1 `read_result cx a ei = (INL v,ei)` >>
+  rename1 `a::rs = DROP k vs` >> qexistsl [`v`,`k`] >>
   pure_rewrite_tac[for_captured_storage_round_scope_def,for_captured_storage_round_entry_def] >>
   qpat_x_assum `ee = (ei with <|scopes := _; gas_obs := []|>)` SUBST_ALL_TAC >>
   conj_tac >- REFL_TAC >>

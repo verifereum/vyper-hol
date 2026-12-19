@@ -197,9 +197,13 @@ Proof
     (qpat_x_assum `ptr_covers G' tn' input t (LENGTH input_bytes)` mp_tac >>
      simp[bodyPtrDefsTheory.ptr_covers_def]) >>
   `?hi. SND (SND ops) = Var hi` by
-    (Cases_on `SND (SND ops)` >>
-     gvs[abiDecodePtrMemberFrameTheory.abi_decode_end_operand_def,
-         ptrDisciplineTheory.op_prov_def]) >>
+    (qpat_assum `abi_decode_end_operand G' tn' (FST (SND ops)) (SND (SND ops))` mp_tac >>
+     qpat_assum `FST (SND ops) = Var input` (once_rewrite_tac o single) >>
+     qpat_assum `FLOOKUP G' input = SOME (ib,isz)` mp_tac >>
+     POP_ASSUM_LIST (K ALL_TAC) >>
+     Cases_on `SND (SND ops)` >>
+     simp[abiDecodePtrMemberFrameTheory.abi_decode_end_operand_def,
+          ptrDisciplineTheory.op_prov_def]) >>
   rename1 `SND (SND ops) = Var hi` >>
   `~retpc_var fn input /\ ~retpc_var fn hi` by
     (drule setup_addresses_not_retpc >>

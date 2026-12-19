@@ -821,8 +821,12 @@ Resume immutable_reference_subscript_step[index_run]:
   >- (qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ idxQ idxR`
         (ACCEPT_TAC o REWRITE_RULE [ETA_AX])) >>
   simp[Abbr `idxR`] >> rpt strip_tac >>
-  Cases_on `res` >> fs[expr_exit_def,halt_exit_def] >>
-  qpat_x_assum `expr_exit (INR _) _` (MATCH_ACCEPT_TAC o MATCH_MP expr_exit_INR_retype)
+  Cases_on `res`
+  >- (qpat_assum `expr_exit (INL _) _` mp_tac >> simp[NoAsms, expr_exit_def]) >>
+  simp[NoAsms] >> conj_tac
+  >- qpat_assum `expr_exit (INR _) _` (MATCH_ACCEPT_TAC o MATCH_MP expr_exit_INR_retype) >>
+  qpat_assum `halt_exit _ _ _ (INR _) _` mp_tac >>
+  simp[NoAsms, halt_exit_def]
 QED
 
 Resume immutable_reference_subscript_step[index_ready]:
