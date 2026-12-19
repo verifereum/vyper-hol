@@ -12276,3 +12276,169 @@ val lowering_deploy_write_single_root_statement = ``
              func ops.iao_ofst)
          (fn_insts func))
         unit.cu_context.ctx_functions``;
+
+Triviality fixed_region_instruction:
+  compile_fixed_region_with_id sz st = ((aid,buf),next) ==>
+  ?v decl. buf.buf_operand = Var v /\ decl = mk_inst aid ASSIGN [Lit 0w] [v] /\
+    ci_mono st next /\ added_insts st next = [decl]
+Proof
+  simp[compile_fixed_region_with_id_def, fresh_id_def, fresh_var_def,
+       emit_def, comp_bind_def, comp_ignore_bind_def, comp_return_def] >>
+  strip_tac >> gvs[] >>
+  simp[ci_mono_def, cs_extends_def, added_insts_def, state_insts_def,
+    all_blocks_def, FLAT_APPEND, APPEND_ASSOC] >>
+  PURE_REWRITE_TAC [GSYM LENGTH_APPEND, APPEND_ASSOC, rich_listTheory.DROP_LENGTH_APPEND] >> REFL_TAC
+QED
+
+Triviality issue_initial_fixed_region:
+  ^write_root_invariant P first last func ce issued (\v i. F) st /\
+  compile_fixed_region_with_id sz st = ((aid,buf),next) /\
+  ci_mono next last /\ ALL_DISTINCT (state_insts last) /\
+  EVERY (\i. ~is_pointer_preserving_op i.inst_opcode) (added_insts first st) /\
+  (!v. buf.buf_operand = Var v ==>
+       !i. MEM i (fn_insts func) /\ MEM v i.inst_outputs ==>
+           i = mk_inst aid ASSIGN [Lit 0w] [v]) ==>
+  ?v. buf.buf_operand = Var v /\
+    ^write_root_invariant P first last func (ce with ce_imm_alloca := SOME (Var v))
+       (v INSERT issued) (\v i. F) next
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
+  disch_then (funpow 5 (CONJUNCTS_THEN2 ASSUME_TAC) ASSUME_TAC) >>
+  drule fixed_region_instruction >>
+  disch_then (qx_choosel_then [`v`,`decl`] strip_assume_tac) >>
+  qpat_assum `!x. buf.buf_operand = Var x ==> _`
+    (qspec_then `v` mp_tac) >>
+  impl_tac >- first_assum ACCEPT_TAC >>
+  disch_then (assume_tac o PURE_REWRITE_RULE
+    [GSYM (ASSUME ``decl = mk_inst aid ASSIGN [Lit 0w] [v]``)]) >>
+  `v NOTIN fn_pv P func` by
+    (match_mp_tac (Q.INST [`inst` |-> `decl`] scalar_output) >>
+     simp[mk_inst_def]) >>
+  mp_tac (full_beta (Q.INST [`before_emit` |-> `st`, `after_emit` |-> `next`,
+    `reserved` |-> `\v:string i:instruction. F`] write_root_invariant_append_nonwrites)) >>
+  impl_tac >- (ntac 3 (conj_tac >- first_assum ACCEPT_TAC) >>
+    simp[mk_inst_def, mem_write_ops_def]) >>
+  disch_then (funpow 3 (CONJUNCTS_THEN2 ASSUME_TAC) STRIP_ASSUME_TAC) >>
+  `ci_mono first st` by (qpat_assum `ci_mono first st /\ _` (ACCEPT_TAC o CONJUNCT1)) >>
+  `added_insts first next = added_insts first st ++ [decl]` by
+    (mp_tac (Q.INST [`a` |-> `first`, `b` |-> `st`, `c` |-> `next`] added_insts_append) >>
+     impl_tac >- (fs[ci_mono_def]) >>
+     simp_tac (srw_ss()) [ASSUME ``added_insts st next = [decl]``]) >>
+  `MEM decl (added_insts first next)` by
+    simp_tac (srw_ss()) [ASSUME ``added_insts first next = added_insts first st ++ [decl]``] >>
+  `~MEM decl (added_insts next last)` by
+    (match_mp_tac (Q.INST [`first` |-> `first`] added_insts_before_not_after) >>
+     rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  `!i. MEM i (added_insts first next) /\ i <> decl ==>
+      ~is_pointer_preserving_op i.inst_opcode` by
+    (qpat_assum `EVERY _ (added_insts first st)` mp_tac >>
+     simp_tac (srw_ss()) [EVERY_MEM,
+       ASSUME ``added_insts first next = added_insts first st ++ [decl]``] >>
+     metis_tac[]) >>
+  `v NOTIN issued` by
+    (qpat_assum `ci_mono first st /\ _` (strip_assume_tac o full_beta) >>
+     strip_tac >>
+     qpat_assum `!x. x IN issued ==> _` (qspec_then `v` mp_tac) >>
+     impl_tac >- first_assum ACCEPT_TAC >>
+     disch_then (CONJUNCTS_THEN2 kall_tac (CONJUNCTS_THEN2 STRIP_ASSUME_TAC kall_tac)) >>
+     qmatch_asmsub_rename_tac `inst_output prev = SOME v` >>
+     `MEM prev (fn_insts func) /\ MEM v prev.inst_outputs` by
+       (conj_tac >- metis_tac[] >> qpat_assum `inst_output prev = SOME v` mp_tac >>
+        simp_tac (srw_ss()) [inst_output_def, AllCaseEqs()] >> simp_tac (srw_ss()) []) >>
+     `prev = decl` by metis_tac[] >>
+     `~MEM decl (added_insts first st)` by
+       (spose_not_then assume_tac >>
+        mp_tac (Q.INST [`first` |-> `first`, `st` |-> `st`, `last` |-> `last`,
+          `i` |-> `decl`] added_insts_before_not_after) >>
+        impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+        `MEM decl (added_insts st last)` by
+          (mp_tac (Q.INST [`a` |-> `st`, `b` |-> `next`, `c` |-> `last`] added_insts_append) >>
+           impl_tac
+           >- (conj_tac >>
+               FIRST [qpat_assum `ci_mono st next` (ACCEPT_TAC o cj 1 o REWRITE_RULE [ci_mono_def]),
+                 qpat_assum `ci_mono next last` (ACCEPT_TAC o cj 1 o REWRITE_RULE [ci_mono_def])]) >>
+           disch_then SUBST1_TAC >>
+           simp_tac (srw_ss()) [ASSUME ``added_insts st next = [decl]``]) >>
+        disch_then match_mp_tac >> first_assum ACCEPT_TAC) >>
+     qpat_assum `~MEM decl (added_insts first st)` match_mp_tac >>
+     qpat_assum `MEM prev (added_insts first st)`
+       (ACCEPT_TAC o SUBS [ASSUME ``(prev:instruction) = decl``])) >>
+  qexists_tac `v` >> conj_tac >- first_assum ACCEPT_TAC >>
+  ntac 3 (conj_tac >- first_assum ACCEPT_TAC) >>
+  qexists_tac `v INSERT fixed` >>
+  simp_tac (srw_ss()) [IN_INSERT, no_origin_iff_absent] >>
+  conj_tac >- (simp_tac (srw_ss()) [SUBSET_DEF] >>
+    qpat_assum `fixed SUBSET issued` (mp_tac o REWRITE_RULE [SUBSET_DEF]) >> metis_tac[]) >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  conj_tac
+  >- (qx_gen_tac `old` >> disch_then (DISJ_CASES_THEN2 SUBST1_TAC ASSUME_TAC)
+      >- (conj_tac >- (simp_tac (srw_ss()) [] >> first_assum ACCEPT_TAC) >>
+          conj_tac >- (qexists_tac `decl` >> conj_tac >- first_assum ACCEPT_TAC >>
+            qpat_assum `decl = mk_inst _ _ _ _` SUBST1_TAC >>
+            simp_tac (srw_ss()) [mk_inst_def, inst_output_def]) >>
+          rpt gen_tac >> strip_tac >>
+          `inst = decl` by metis_tac[] >>
+          pop_assum SUBST1_TAC >>
+          conj_tac >- (qpat_assum `decl = mk_inst _ _ _ _` SUBST1_TAC >>
+            simp_tac (srw_ss()) [mk_inst_def, inst_output_def]) >>
+          conj_tac >- first_assum ACCEPT_TAC >>
+          SIMP_TAC (srw_ss()) [] >> DISJ1_TAC >> qexistsl_tac [`sz`,`st`,`next`,`aid`,`buf`] >>
+          simp_tac (srw_ss()) [ASSUME ``added_insts st next = [decl]``] >>
+          rpt conj_tac >> FIRST [first_assum ACCEPT_TAC, MATCH_ACCEPT_TAC ci_mono_refl]) >>
+      `old <> v` by metis_tac[] >>
+      qpat_assum `!x. x IN issued ==> _` (qspec_then `old` mp_tac) >>
+      impl_tac >- first_assum ACCEPT_TAC >>
+      PURE_REWRITE_TAC [no_origin_iff_absent] >>
+      disch_then (CONJUNCTS_THEN2 ASSUME_TAC (CONJUNCTS_THEN2 ASSUME_TAC ASSUME_TAC)) >>
+      conj_tac >- (qpat_assum `_ IN fn_pv P func /\ _ \/ _` mp_tac >>
+        SIMP_TAC (srw_ss()) [ASSUME ``(old:string) <> v``]) >>
+      conj_tac >- first_assum ACCEPT_TAC >>
+      gen_tac >> strip_tac >>
+      qpat_assum `!inst. MEM inst (fn_insts func) /\ MEM old inst.inst_outputs ==> _`
+        (qspec_then `inst` mp_tac) >>
+      impl_tac >- (conj_tac >> first_assum ACCEPT_TAC) >>
+      PURE_REWRITE_TAC [OR_CLAUSES] >>
+      disch_then (CONJUNCTS_THEN2 ASSUME_TAC (CONJUNCTS_THEN2 ASSUME_TAC ASSUME_TAC)) >>
+      conj_tac >- first_assum ACCEPT_TAC >>
+      conj_tac >- first_assum ACCEPT_TAC >>
+      `inst <> decl` by
+        (disch_then SUBST_ALL_TAC >>
+         qpat_assum `MEM old decl.inst_outputs` mp_tac >>
+         qpat_assum `decl = mk_inst _ _ _ _` SUBST1_TAC >>
+         simp_tac (srw_ss()) [mk_inst_def, ASSUME ``(old:string) <> v``]) >>
+      `~is_pointer_preserving_op inst.inst_opcode` by metis_tac[] >>
+      `inst.inst_opcode <> ASSIGN /\ inst.inst_opcode <> ADD /\ inst.inst_opcode <> SUB` by
+        (qpat_assum `~is_pointer_preserving_op inst.inst_opcode` mp_tac >>
+         Cases_on `inst.inst_opcode` >> simp_tac (srw_ss()) [is_pointer_preserving_op_def]) >>
+      pop_assum (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC) >>
+      qpat_x_assum `if old IN fixed then _ else _` mp_tac >>
+      Cases_on `old IN fixed` >>
+      PURE_ASM_REWRITE_TAC [COND_CLAUSES, OR_CLAUSES, AND_CLAUSES, NOT_CLAUSES] >>
+      simp_tac (srw_ss()) []) >>
+  conj_tac
+  >- (rpt gen_tac >> CCONTR_TAC >>
+      qpat_x_assum `~(_ \/ _ \/ _)` (strip_assume_tac o SIMP_RULE bool_ss [DE_MORGAN_THM]) >>
+      Cases_on `v' = v`
+      >- (pop_assum SUBST_ALL_TAC >>
+          `MEM inst (fn_insts func)` by
+            (match_mp_tac (Q.INST [`sa` |-> `next`,`sb` |-> `last`] added_insts_function_member) >>
+             conj_tac >- metis_tac[fn_has_code_split, ci_mono_def] >>
+             conj_tac >- metis_tac[fn_has_code_split, ci_mono_def] >>
+             first_assum ACCEPT_TAC) >>
+          `inst = decl` by metis_tac[] >> metis_tac[]) >>
+      qpat_assum `!x i. x IN issued /\ MEM i (added_insts next last) /\ _ ==> F`
+        (qspecl_then [`v'`,`inst`] mp_tac) >>
+      metis_tac[]) >>
+  conj_tac
+  >- (map_every qx_gen_tac [`name`, `opnd`, `loc_sz`] >>
+      qpat_assum `!n opnd sz. FLOOKUP ce.ce_vars n = SOME (PtrVar opnd sz) ==> _`
+        (qspecl_then [`name`,`opnd`,`loc_sz`] mp_tac) >>
+      Cases_on `opnd` >> simp_tac (srw_ss()) [no_origin_iff_absent] >> metis_tac[]) >>
+  conj_tac
+  >- (gen_tac >>
+      qpat_assum `!loc. ce.ce_return_buf = SOME loc ==> _` (qspec_then `loc` mp_tac) >>
+      simp_tac (srw_ss()) [no_origin_iff_absent] >> metis_tac[]) >>
+  rpt gen_tac >>
+  qpat_assum `!i ops x. MEM i (added_insts first next) /\ _ ==> _`
+    (qspecl_then [`inst`,`ops`,`v'`] mp_tac) >> metis_tac[]
+QED
