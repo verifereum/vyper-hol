@@ -3,7 +3,7 @@ Ancestors
   o2LoweredWalkShape o2WalkInputStatements o2WalkInputInvariant
   o2ForwardingWalkInput o2PassContract unitShapeDefs venomCompilerWf
   venomFnScheduleRunner venomInst fcgDefs fcgBridge irSupply
-  compileUnit vyperTypeContract string list
+  compileUnit vyperTypeContract loweringInvokeOriginScratch string list
 
 val invoke_origin = ``\(unit : compilation_unit).
   unit.cu_context.ctx_entry = SOME (if deploy then "__deploy" else "__entry") /\
@@ -27,7 +27,7 @@ Proof
   Cases_on `deploy` >> gvs[isPREFIX_THM]
 QED
 
-Theorem o2_lowered_walk_input_linear_from_invoke_origin:
+Triviality o2_lowered_walk_input_linear_from_invoke_origin:
   rp.rpol_frontend_dispatch = Linear /\
   (if deploy then lower_vyper_deploy_unit_mods mods exps rp runtime_bc
    else lower_vyper_runtime_unit_mods mods exps rp) = SOME unit /\
@@ -53,4 +53,18 @@ Proof
   >- fs[unit_wf_def] >>
   fs[o1_source_unit_ok_def, unit_shape_ok_def, fn_shape_ok_def,
      inst_shape_ok_def, EVERY_MEM] >> metis_tac[]
+QED
+
+Theorem o2_lowered_walk_input_linear:
+  rp.rpol_frontend_dispatch = Linear /\
+  (if deploy then lower_vyper_deploy_unit_mods mods exps rp runtime_bc
+   else lower_vyper_runtime_unit_mods mods exps rp) = SOME unit /\
+  check_contract deploy layouts addr mods = SOME art /\ unit_wf unit ==>
+  o1_source_unit_ok_at ShapeO2 unit /\ unit_defs_reach_uses unit /\
+  unit_fmp_unsealed unit /\ o1_ctx_shape_at ShapeO2 unit.cu_context /\
+  walk_input_invariant unit (init_ir_supply unit)
+Proof
+  strip_tac >> drule (BETA_RULE (SPEC_ALL lower_vyper_unit_invoke_targets_internal)) >>
+  strip_tac >> mp_tac (BETA_RULE o2_lowered_walk_input_linear_from_invoke_origin) >>
+  asm_rewrite_tac []
 QED
