@@ -739,8 +739,9 @@ Overload "le_round_step_relation"[local] = ``
       captures es t /\ active_inst out j t /\
       lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
       lookup_block t.vs_current_bb out.fn_blocks = SOME tb ==>
-      (?u v. exec_block k C bb s = Abort Revert_abort u /\
-             exec_block k C tb t = Abort Revert_abort v /\ abort_rel u v) \/
+      (?e. exec_block k C bb s = Error e) \/
+      (?reason u v. exec_block k C bb s = Abort reason u /\
+                    exec_block k C tb t = Abort reason v /\ abort_rel u v) \/
       ((is_terminator j.inst_opcode <=> is_terminator i.inst_opcode) /\
        lift_result
          (\u v. le_padded_control G (u with vs_inst_idx := 0) (v with vs_inst_idx := 0))
@@ -772,7 +773,7 @@ Proof
   qpat_assum `le_round_step_relation C fn out s0 G abort_rel captures`
     (qspecl_then [`es`, `i`, `s`, `j`, `t`, `k`, `bb`, `tb`] mp_tac) >>
   impl_tac >- (rpt conj_tac >> FIRST [first_assum ACCEPT_TAC, metis_tac[]]) >>
-  strip_tac >- simp[lift_result_def] >>
+  strip_tac >- simp[lift_result_def] >- simp[lift_result_def] >>
   qpat_assum `get_instruction bb s.vs_inst_idx = SOME i` (fn src =>
     qpat_assum `get_instruction tb t.vs_inst_idx = SOME j` (fn dst =>
       CONV_TAC (RAND_CONV (ONCE_REWRITE_CONV [exec_block_def])) >>
@@ -993,7 +994,7 @@ Proof
 QED
 
 Resume le_frozen_round_run[step]:
-  rpt gen_tac >> strip_tac >> disj2_tac >>
+  rpt gen_tac >> strip_tac >> disj2_tac >> disj2_tac >>
   `le_round_position fn out G s t` by metis_tac[] >>
   mp_tac (Q.INST [`C` |-> `C`, `original` |-> `original`, `fn` |-> `fn`, `out` |-> `out`,
     `os0` |-> `os0`, `s0` |-> `s0`, `es` |-> `es`, `i` |-> `i`, `s` |-> `s`,

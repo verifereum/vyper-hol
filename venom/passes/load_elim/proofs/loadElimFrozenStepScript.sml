@@ -6,6 +6,7 @@ Ancestors
   loadElimLastWriter loadElimOccurrence loadElimKeyRead loadElimKeyShapeInvariant loadElimDefs
   passSharedProps venomExecSemantics venomExecProps venomState venomWf venomWfProps stateFrame
   stateEquiv decodeAbortDefs decodeAbortBlock contextCodegenRel
+  loadElimResultComposition o1LowerDloadForwardInversion passSimulationDefs
   venomInstructionLookup venomInst passSharedDefs finite_map list rich_list pred_set arithmetic
 
 Theorem le_configured_decode_suffix_unchanged:
@@ -121,6 +122,42 @@ Proof
   SIMP_TAC bool_ss [ADD_CLAUSES, ADD_COMM, ASSUME ``SUC k = n <=> k = PRE n``]
 QED
 
+Triviality le_padded_revert_forward_replay:
+  revert_forward_pair bb k j /\ k <= s.vs_inst_idx /\ s.vs_inst_idx <= j /\
+  le_padded_control G (s with vs_inst_idx := 0) (t with vs_inst_idx := 0) /\
+  EVERY (\f. EVERY (\i. i.inst_opcode <> MEMTOP) (fn_insts f)) C.ctx_functions /\
+  (!i v. MEM i bb.bb_instructions /\ MEM (Var v) i.inst_operands ==> v NOTIN G) /\
+  (!n i. s.vs_inst_idx + n <= j /\ get_instruction bb (s.vs_inst_idx + n) = SOME i ==>
+    get_instruction tb (t.vs_inst_idx + n) = SOME i) ==>
+  lift_result
+    (\u v. le_padded_control G (u with vs_inst_idx := 0) (v with vs_inst_idx := 0))
+    (padded_exec_equiv G) (padded_exec_equiv G)
+    (exec_block fuel C bb s) (exec_block fuel C tb t)
+Proof
+  strip_tac >>
+  irule le_padded_exec_through_terminator >> simp[] >>
+  qexists_tac `j - s.vs_inst_idx` >> rpt strip_tac >>
+  `s.vs_inst_idx + k' <= j` by decide_tac >>
+  `j < LENGTH bb.bb_instructions` by fs[revert_forward_pair_def, get_instruction_def] >>
+  qabbrev_tac `i = EL (s.vs_inst_idx + k') bb.bb_instructions` >>
+  `get_instruction bb (s.vs_inst_idx + k') = SOME i /\ MEM i bb.bb_instructions` by
+    (simp[Abbr `i`, get_instruction_def, EL_MEM] >> decide_tac) >>
+  `get_instruction tb (t.vs_inst_idx + k') = SOME i` by metis_tac[] >>
+  qexists_tac `i` >> simp[] >>
+  `i.inst_opcode = RETURNDATACOPY \/ i.inst_opcode = REVERT \/ i.inst_opcode = ASSIGN` by
+    (fs[revert_forward_pair_def] >>
+     Cases_on `s.vs_inst_idx + k' = k` >> Cases_on `s.vs_inst_idx + k' = j` >>
+     gvs[] >>
+     `k < k' + s.vs_inst_idx /\ k' + s.vs_inst_idx < j` by decide_tac >>
+     metis_tac[]) >>
+  `!v. MEM (Var v) i.inst_operands ==> v NOTIN G` by metis_tac[] >>
+  `k' = j - s.vs_inst_idx ==> is_terminator i.inst_opcode` by
+    (strip_tac >>
+     `k' + s.vs_inst_idx = j` by decide_tac >>
+     fs[revert_forward_pair_def, is_terminator_def] >> metis_tac[optionTheory.SOME_11]) >>
+  gvs[]
+QED
+
 Theorem le_round_revert_forward_block:
   le_configured_context ctx /\
   lookup_block lbl fn.fn_blocks = SOME bb /\
@@ -137,30 +174,53 @@ Theorem le_round_revert_forward_block:
     (exec_block fuel C bb s) (exec_block fuel C tb t)
 Proof
   strip_tac >>
-  irule le_padded_exec_through_terminator >> simp[] >>
-  qexists_tac `j - s.vs_inst_idx` >> rpt strip_tac >>
-  `s.vs_inst_idx + k' <= j` by decide_tac >>
-  `j < LENGTH bb.bb_instructions` by fs[revert_forward_pair_def, get_instruction_def] >>
-  qabbrev_tac `i = EL (s.vs_inst_idx + k') bb.bb_instructions` >>
-  `get_instruction bb (s.vs_inst_idx + k') = SOME i /\ MEM i bb.bb_instructions` by
-    (simp[Abbr `i`, get_instruction_def, EL_MEM] >> decide_tac) >>
-  `k <= s.vs_inst_idx + k'` by decide_tac >>
-  drule_all le_round_revert_forward_lookup >> strip_tac >>
-  `t.vs_inst_idx + k' =
-    LENGTH tb.bb_instructions - LENGTH bb.bb_instructions + (s.vs_inst_idx + k')` by decide_tac >>
-  qexists_tac `i` >> simp[] >>
-  `i.inst_opcode = RETURNDATACOPY \/ i.inst_opcode = REVERT \/ i.inst_opcode = ASSIGN` by
-    (fs[revert_forward_pair_def] >>
-     Cases_on `s.vs_inst_idx + k' = k` >> Cases_on `s.vs_inst_idx + k' = j` >>
-     gvs[] >>
-     `k < k' + s.vs_inst_idx /\ k' + s.vs_inst_idx < j` by decide_tac >>
-     metis_tac[]) >>
-  `!v. MEM (Var v) i.inst_operands ==> v NOTIN G` by metis_tac[] >>
-  `k' = j - s.vs_inst_idx ==> is_terminator i.inst_opcode` by
-    (strip_tac >>
-     `k' + s.vs_inst_idx = j` by decide_tac >>
-     fs[revert_forward_pair_def, is_terminator_def] >> metis_tac[optionTheory.SOME_11]) >>
-  gvs[]
+  match_mp_tac (Q.INST [`k` |-> `k`, `j` |-> `j`] le_padded_revert_forward_replay) >>
+  asm_rewrite_tac[] >> rpt strip_tac >>
+  `t.vs_inst_idx + n =
+    LENGTH tb.bb_instructions - LENGTH bb.bb_instructions + (s.vs_inst_idx + n)` by decide_tac >>
+  `k <= s.vs_inst_idx + n` by decide_tac >>
+  drule_all le_round_revert_forward_lookup >> simp[]
+QED
+
+Theorem le_padded_revert_forward_abort:
+  revert_forward_pair bb k j /\ (s.vs_inst_idx = k \/ s.vs_inst_idx = j) /\
+  le_padded_control G (s with vs_inst_idx := 0) (t with vs_inst_idx := 0) /\
+  EVERY (\f. EVERY (\i. i.inst_opcode <> MEMTOP) (fn_insts f)) C.ctx_functions /\
+  (!i v. MEM i bb.bb_instructions /\ MEM (Var v) i.inst_operands ==> v NOTIN G) /\
+  (!n i. s.vs_inst_idx + n <= j /\ get_instruction bb (s.vs_inst_idx + n) = SOME i ==>
+    get_instruction tb (t.vs_inst_idx + n) = SOME i) ==>
+  (?e e'. exec_block fuel C bb s = Error e /\ exec_block fuel C tb t = Error e') \/
+  ?reason u v. exec_block fuel C bb s = Abort reason u /\
+               exec_block fuel C tb t = Abort reason v /\ padded_exec_equiv UNIV u v
+Proof
+  disch_then (MAP_EVERY ASSUME_TAC o CONJUNCTS) >>
+  `k < j` by fs[revert_forward_pair_def] >>
+  `k <= s.vs_inst_idx /\ s.vs_inst_idx <= j` by decide_tac >>
+  `revert_forward_at bb s.vs_inst_idx` by metis_tac[revert_forward_at_def] >>
+  `(?e. exec_block fuel C bb s = Error e) \/
+    (?reason u. exec_block fuel C bb s = Abort reason u)` by
+    (Cases_on `?e. exec_block fuel C bb s = Error e` >> simp[] >>
+     `terminates (exec_block fuel C bb s)` by
+       (Cases_on `exec_block fuel C bb s` >> fs[terminates_def]) >>
+     metis_tac[revert_forward_at_terminates_abort]) >>
+  pop_assum strip_assume_tac >>
+  drule_all le_padded_revert_forward_replay >>
+  disch_then (qspec_then `fuel` mp_tac) >>
+  Cases_on `exec_block fuel C tb t` >>
+  simp[lift_result_def] >> rpt strip_tac >>
+  irule le_padded_exec_widen >> qexists_tac `G` >> simp[]
+QED
+
+Theorem le_padded_abort_replay_agree:
+  ((?e f. r = Error e /\ r1 = Error f) \/
+   (?reason u v. r = Abort reason u /\ r1 = Abort reason v /\ padded_exec_equiv UNIV u v)) /\
+  ((?e f. r = Error e /\ r2 = Error f) \/
+   (?reason u v. r = Abort reason u /\ r2 = Abort reason v /\ padded_exec_equiv UNIV u v)) ==>
+  (?e. r1 = Error e) \/
+  ?reason u v. r1 = Abort reason u /\ r2 = Abort reason v /\ padded_exec_equiv UNIV u v
+Proof
+  rpt strip_tac >> gvs[] >>
+  metis_tac[padded_exec_equiv_sym, padded_exec_equiv_trans]
 QED
 
 Triviality le_padded_pure_decode_run:
