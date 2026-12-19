@@ -5004,3 +5004,54 @@ Proof
       rpt conj_tac >> first_assum ACCEPT_TAC) >>
   simp[EVERY_MEM] >> disch_then (qspec_then `i` mp_tac) >> simp[]
 QED
+
+val user_parameter_suffix = ``
+  !ce params has_buf nr key trans view ctor ilen ss ret_ty entry after cut users.
+    compile_internal_function ce params has_buf nr key trans view ctor ilen
+      ss ret_ty entry = ((),after) /\
+    cs_extends entry cut /\ cs_extends cut after /\
+    FILTER (\i. i.inst_opcode = PARAM) (added_insts entry cut) = users /\
+    LENGTH users = (if has_buf then 1 else 0) + LENGTH params /\
+    param_insts_from 0 users ==>
+    EVERY (\i. i.inst_opcode <> PARAM) (added_insts cut after)
+``;
+
+Triviality checked_index_packages:
+  check_contract deploy layouts addr [(NONE,tops)] = SOME art /\
+  compile_internal_fn_bodies packages start = ((),final) /\
+  extract_context_with_internals entry_name packages final = SOME (unit.cu_context,data) /\
+  EVERY (\bb. ~internal_label_ok bb.bb_label) (all_blocks start) /\
+  ~internal_label_ok entry_name /\
+  ALL_DISTINCT sources /\
+  packages = MAP (set_internal_package_target target o
+    package_internal_fn tops tr keys deploy extent) sources /\
+  (!src. MEM src sources ==> MEM src (FST (SND (classify_functions tops)))) /\
+  lowering_context_ok unit.cu_context /\
+  ^user_parameter_suffix ==>
+  (!nm. internal_label_ok nm ==> ^indexed_callee_package tops deploy target unit.cu_context nm) /\
+  (!func. MEM func unit.cu_context.ctx_functions /\ func.fn_name <> entry_name /\
+    (!i v. MEM i (fn_insts func) /\ i.inst_opcode <> ASSIGN /\ MEM v i.inst_outputs ==>
+      FILTER (\w. MEM v w.inst_outputs) (fn_insts func) = [i]) ==>
+    EVERY (\i. i.inst_opcode = INVOKE ==> ^invoke_index_at func i) (fn_insts func))
+Proof
+  BETA_TAC >> disch_then (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC) >>
+  drule_all checked_index_package_labels >> strip_tac >>
+  `!nm. internal_label_ok nm ==> ^indexed_callee_package tops deploy target unit.cu_context nm` by
+    (BETA_TAC >> gen_tac >> strip_tac >>
+     `nm <> entry_name` by metis_tac[] >>
+     match_mp_tac (full_beta (Q.INST [`entry_name` |-> `entry_name`,
+       `packages` |-> `packages`, `start` |-> `start`, `final` |-> `final`,
+       `data` |-> `data`, `key_map` |-> `keys`, `imm_extent` |-> `extent`,
+       `sources` |-> `sources`, `use_trans` |-> `tr`] extracted_indexed_callee_package)) >>
+     rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  qpat_x_assum `!nm. internal_label_ok nm ==> _` (assume_tac o full_beta) >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  rpt strip_tac >>
+  match_mp_tac (full_beta (Q.INST [`addr` |-> `addr`, `art` |-> `art`,
+    `data` |-> `data`, `deploy` |-> `deploy`, `entry_name` |-> `entry_name`,
+    `extent` |-> `extent`, `final` |-> `final`, `keys` |-> `keys`,
+    `layouts` |-> `layouts`, `packages` |-> `packages`, `sources` |-> `sources`,
+    `start` |-> `start`, `target` |-> `target`, `tops` |-> `tops`, `tr` |-> `tr`,
+    `unit` |-> `unit`] checked_index_in_packaged_internal)) >>
+  rpt conj_tac >> first_assum ACCEPT_TAC
+QED
