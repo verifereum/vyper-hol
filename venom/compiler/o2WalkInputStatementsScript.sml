@@ -12,7 +12,7 @@ Ancestors
   simplifyCfgShape simplifyCfgStruct simplifyCfgDefs simplifyCfgPhiRepair
   simplifyCfgCorrectness fmpRestoreCheck fmpRestoreEraseProps venomExecProofs
   unitShapeDefs stackPlanTypes runtimeSymSrcData deploySymSrcData
-  linkedRuntimeLabelReadiness runtimeLabelInvariant vyperCompiler
+  linkedRuntimeLabelReadiness linkedDeployLabelReadiness runtimeLabelInvariant vyperCompiler
 
 (* Statement review. The invariant is the only HOL definition here. *)
 val lowering_succeeds = ``\deploy mods exps rp runtime_bc unit.
@@ -812,4 +812,21 @@ Proof
       gvs[extract_context_with_internals_def, mk_venom_context_def, AllCaseEqs()] >>
       metis_tac[lowering_context_ok_integrity]) >>
   metis_tac[run_lowering_entry, run_lowering_context_ok, lowering_context_ok_integrity]
+QED
+
+Theorem lowered_unit_add_label_first:
+  ^lowering_succeeds deploy mods exps rp runtime_bc unit /\ o1_source_unit_ok unit ==>
+  EVERY (\fn. ^o2_walk_add_label_first fn) unit.cu_context.ctx_functions
+Proof
+  strip_tac >> drule o1_source_label_space >> strip_tac >>
+  simp[EVERY_MEM] >> rpt strip_tac >>
+  `label_positions_ok inst` by metis_tac[] >>
+  `l = "code_end"` by
+    (Cases_on `op` >> gvs[label_positions_ok_def, is_label_operand_def]) >>
+  `source_inst_ok ({"code_end"}, F) inst` by
+    (Cases_on `deploy` >> fs[] >>
+     metis_tac[lower_vyper_runtime_unit_label_checks_mods,
+               SIMP_RULE (srw_ss()) [] (Q.INST [`checks` |-> `({"code_end"}, F)`]
+                 lower_vyper_deploy_unit_label_checks_mods)]) >>
+  gvs[source_inst_ok_def, rb_operand_ok_for_def]
 QED
