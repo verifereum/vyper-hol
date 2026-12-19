@@ -1740,7 +1740,6 @@ Proof
           qexists_tac `fuel` >> first_assum ACCEPT_TAC) >>
       conj_tac >- first_assum ACCEPT_TAC >>
       conj_tac >- first_assum ACCEPT_TAC >>
-      disch_tac >>
       `vs.vs_code = vs0.vs_code /\ vs.vs_data_section = vs0.vs_data_section` by
         simp[Abbr `vs`] >>
       qpat_assum `vs.vs_code = _` (fn code =>
