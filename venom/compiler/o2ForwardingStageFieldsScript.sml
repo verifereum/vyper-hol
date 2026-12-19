@@ -4,6 +4,7 @@ Ancestors
   readonlyInvokeCopyFwdLabels readonlyInvokeCopyFwdPlan
   mappedFnProperty o1FnScheduleDecompHelpers unitLabelMap unitLabelMapEmpty
   o2DataLayout o2PassContract o2UnitShapeDefs unitShapeDefs venomCompilerWf venomWf
+  o2WalkInputInvariant o2PreWalkOpcodes venomPipelineRunnerProps
   stackPlanTypes icfOutputsSingle
   venomCompilerTypes venomInst venomFnScheduleRunner venomFnScheduleRunnerProps
   venomPassDispatcher venomPipelineRunner passSharedDefs list
@@ -68,6 +69,15 @@ Proof
     run_pipeline_stage_mapped_invariant) >>
   BETA_TAC >> simp[] >> disch_then irule >>
   rpt strip_tac >> drule (BETA_RULE forwarding_pair_visit_fields) >> simp[]
+QED
+
+Triviality function_labels_map_namespace:
+  MAP (\fn. (fn.fn_name,fn_labels fn)) out.cu_context.ctx_functions =
+    MAP (\fn. (fn.fn_name,fn_labels fn)) unit.cu_context.ctx_functions ==>
+  unit_label_namespace out = unit_label_namespace unit
+Proof
+  disch_then (mp_tac o AP_TERM ``\xs : (string # string list) list. FLAT (MAP SND xs)``) >>
+  simp[MAP_MAP_o, combinTheory.o_DEF, unit_label_namespace_def, ETA_AX]
 QED
 
 val label_uses_ok = ``\i.
@@ -240,10 +250,7 @@ Theorem o2_forwarding_stage_data_refs_ok:
   unit_data_refs_ok out
 Proof
   strip_tac >> drule o2_forwarding_stage_fields >> strip_tac >>
-  `unit_label_namespace out = unit_label_namespace unit` by
-    (qpat_assum `MAP _ _ = MAP _ _`
-       (mp_tac o AP_TERM ``\xs : (string # string list) list. FLAT (MAP SND xs)``) >>
-     simp[MAP_MAP_o, combinTheory.o_DEF, unit_label_namespace_def, ETA_AX]) >>
+  drule function_labels_map_namespace >> strip_tac >>
   drule_all (BETA_RULE shape_and_data_refs_label_uses) >> strip_tac >>
   `EVERY ^unit_label_uses_ok out.cu_context.ctx_functions` by
     (BETA_TAC >> mp_tac (BETA_RULE (Q.INST
@@ -257,4 +264,53 @@ Proof
   rpt strip_tac >> fs[EVERY_MEM]
   >- (`DROP 1 inst.inst_operands = ops` by simp[] >> metis_tac[]) >>
   metis_tac[]
+QED
+
+Theorem o2_forwarding_stage_invariant:
+  walk_input_invariant unit supply /\
+  o1_ctx_shape_at ShapeO2 unit.cu_context /\
+  o1_ctx_shape_at ShapeO2 (reachable_ctx out.cu_context) /\
+  run_pipeline_stage rp (PS_MapFunctions ^forwarding_pair) unit supply =
+    SOME (out,supply') ==>
+  walk_input_invariant out supply'
+Proof
+  strip_tac >>
+  drule o2_forwarding_stage_fields >> strip_tac >>
+  drule function_labels_map_namespace >> strip_tac >>
+  qpat_x_assum `walk_input_invariant _ _`
+    (strip_assume_tac o REWRITE_RULE [walk_input_invariant_def]) >>
+  drule_all o2_forwarding_stage_data_refs_ok >> strip_tac >>
+  `unit_data_label_refs out = unit_data_label_refs unit` by simp[unit_data_label_refs_def] >>
+  `ctx_fn_names out.cu_context = ctx_fn_names unit.cu_context` by
+    (qpat_assum `MAP _ _ = MAP _ _`
+       (mp_tac o AP_TERM ``MAP FST : (string # string list) list -> string list``) >>
+     simp[MAP_MAP_o, combinTheory.o_DEF, ctx_fn_names_def]) >>
+  `list_subset (unit_invoke_targets out) (unit_invoke_targets unit)` by
+    (drule (SIMP_RULE (srw_ss()) [] (Q.INST [`stage` |-> `PS_MapFunctions ^forwarding_pair`]
+       run_pipeline_stage_structural)) >> simp[]) >>
+  `EVERY (\fn. fn_inst_ids_distinct fn /\
+      EVERY (\i. i.inst_opcode = DJMP ==> unit.cu_context.ctx_entry = SOME fn.fn_name) (fn_insts fn))
+    unit.cu_context.ctx_functions` by
+    (fs[o1_ctx_shape_at_def, o1_fn_shape_at_def, wf_function_def, EVERY_MEM] >> metis_tac[]) >>
+  drule_all (BETA_RULE (Q.INST [`op_ok` |-> `\name opcode.
+    opcode = DJMP ==> unit.cu_context.ctx_entry = SOME name`]
+    o2_forwarding_stage_named_opcode_every)
+    |> SIMP_RULE (srw_ss()) []) >> strip_tac >>
+  `ctx_wf out.cu_context` by
+    (asm_simp_tac bool_ss [ctx_wf_def, ctx_distinct_fn_names_def, ctx_has_entry_def] >>
+     fs[ctx_wf_def, ctx_distinct_fn_names_def, ctx_has_entry_def]) >>
+  `unit_labels_wf out` by
+    (ASM_REWRITE_TAC[unit_labels_wf_def, unit_data_labels_consistent_def] >>
+     fs[unit_labels_wf_def, unit_data_labels_consistent_def]) >>
+  asm_simp_tac bool_ss [walk_input_invariant_def] >>
+  rpt conj_tac
+  >- (fs[EVERY_MEM] >> metis_tac[])
+  >- (fs[list_subset_def, EVERY_MEM] >> metis_tac[]) >>
+  rpt strip_tac >>
+  `?fn. MEM fn unit.cu_context.ctx_functions /\
+        unit.cu_context.ctx_entry = SOME fn.fn_name /\ MEM l (fn_labels fn)` by metis_tac[] >>
+  pop_assum strip_assume_tac >>
+  qpat_assum `MAP _ _ = MAP _ _`
+    (mp_tac o AP_TERM ``MEM (fn.fn_name,fn_labels fn)``) >>
+  simp[MEM_MAP, PULL_EXISTS] >> metis_tac[]
 QED
