@@ -272,13 +272,13 @@ QED
 
 Triviality added_insts_contained_bind_guarded:
   (!s. ci_mono s (SND (m s)) /\
-       (raw \/ fn_has_code s (SND (m s)) func ==>
+       (raw_code \/ fn_has_code s (SND (m s)) func ==>
         EVERY P (added_insts s (SND (m s))))) /\
   (!x s. ci_mono s (SND (k x s)) /\
-         (raw \/ fn_has_code s (SND (k x s)) func ==>
+         (raw_code \/ fn_has_code s (SND (k x s)) func ==>
           EVERY P (added_insts s (SND (k x s))))) ==>
   !s. ci_mono s (SND (comp_bind m k s)) /\
-      (raw \/ fn_has_code s (SND (comp_bind m k s)) func ==>
+      (raw_code \/ fn_has_code s (SND (comp_bind m k s)) func ==>
        EVERY P (added_insts s (SND (comp_bind m k s))))
 Proof
   strip_tac >> gen_tac >>
@@ -289,7 +289,7 @@ Proof
   >- (fs[ci_mono_def] >> metis_tac[cs_extends_trans, arithmeticTheory.LESS_EQ_TRANS]) >>
   strip_tac >>
   `cs_extends s mid /\ cs_extends mid stop_state` by fs[ci_mono_def] >>
-  `(raw \/ fn_has_code s mid func) /\ (raw \/ fn_has_code mid stop_state func)` by
+  `(raw_code \/ fn_has_code s mid func) /\ (raw_code \/ fn_has_code mid stop_state func)` by
     metis_tac[fn_has_code_split] >>
   `EVERY P (added_insts s mid) /\ EVERY P (added_insts mid stop_state)` by
     metis_tac[pairTheory.SND] >>
@@ -298,13 +298,13 @@ QED
 
 Triviality added_insts_contained_ignore_guarded:
   (!s. ci_mono s (SND (m s)) /\
-       (raw \/ fn_has_code s (SND (m s)) func ==>
+       (raw_code \/ fn_has_code s (SND (m s)) func ==>
         EVERY P (added_insts s (SND (m s))))) /\
   (!s. ci_mono s (SND (k s)) /\
-       (raw \/ fn_has_code s (SND (k s)) func ==>
+       (raw_code \/ fn_has_code s (SND (k s)) func ==>
         EVERY P (added_insts s (SND (k s))))) ==>
   !s. ci_mono s (SND (comp_ignore_bind m k s)) /\
-      (raw \/ fn_has_code s (SND (comp_ignore_bind m k s)) func ==>
+      (raw_code \/ fn_has_code s (SND (comp_ignore_bind m k s)) func ==>
        EVERY P (added_insts s (SND (comp_ignore_bind m k s))))
 Proof
   simp[comp_ignore_bind_def] >> strip_tac >>
@@ -313,9 +313,9 @@ QED
 
 Triviality added_insts_contained_join_guarded:
   ci_mono a b /\ ci_mono b c /\
-  (raw \/ fn_has_code a b func ==> EVERY P (added_insts a b)) /\
-  (raw \/ fn_has_code b c func ==> EVERY P (added_insts b c)) ==>
-  ci_mono a c /\ (raw \/ fn_has_code a c func ==> EVERY P (added_insts a c))
+  (raw_code \/ fn_has_code a b func ==> EVERY P (added_insts a b)) /\
+  (raw_code \/ fn_has_code b c func ==> EVERY P (added_insts b c)) ==>
+  ci_mono a c /\ (raw_code \/ fn_has_code a c func ==> EVERY P (added_insts a c))
 Proof
   strip_tac >>
   `cs_extends a b /\ cs_extends b c` by fs[ci_mono_def] >>
@@ -329,11 +329,11 @@ Triviality stage_intcall_contained_invokes_guarded:
   !Q func cfn ce es flags tys.
     (!e st. MEM e es ==>
       ci_mono st (SND (cfn ce (expr_type e) e st)) /\
-      (raw \/ fn_has_code st (SND (cfn ce (expr_type e) e st)) func ==>
+      (raw_code \/ fn_has_code st (SND (cfn ce (expr_type e) e st)) func ==>
        EVERY (\i. i.inst_opcode = INVOKE ==> Q i)
         (added_insts st (SND (cfn ce (expr_type e) e st))))) ==>
     !st. ci_mono st (SND (compile_stage_intcall_args cfn ce es flags tys st)) /\
-      (raw \/ fn_has_code st (SND (compile_stage_intcall_args cfn ce es flags tys st)) func ==>
+      (raw_code \/ fn_has_code st (SND (compile_stage_intcall_args cfn ce es flags tys st)) func ==>
        EVERY (\i. i.inst_opcode = INVOKE ==> Q i)
         (added_insts st (SND (compile_stage_intcall_args cfn ce es flags tys st))))
 Proof
@@ -378,8 +378,8 @@ Proof
   metis_tac[MEM]
 QED
 
-fun contained_guard raw th =
-  SIMP_RULE bool_ss [] (Q.INST [`raw` |-> raw] th);
+fun contained_guard raw_code th =
+  SIMP_RULE bool_ss [] (Q.INST [`raw_code` |-> raw_code] th);
 
 val added_insts_contained_bind = contained_guard `F` added_insts_contained_bind_guarded;
 val added_insts_contained_ignore = contained_guard `F` added_insts_contained_ignore_guarded;
@@ -389,61 +389,67 @@ val stage_intcall_contained_invokes = contained_guard `F` stage_intcall_containe
 Theorem stage_intcall_invokes_from_exprs =
   contained_guard `T` stage_intcall_contained_invokes_guarded;
 
-Triviality contained_lower_value_invokes:
+Triviality contained_lower_value_invokes_guarded:
   (!st. ci_mono st (SND (cfn ce ty e st)) /\
-    (fn_has_code st (SND (cfn ce ty e st)) func ==>
+    (raw_code \/ fn_has_code st (SND (cfn ce ty e st)) func ==>
      EVERY (\i. i.inst_opcode = INVOKE ==> Q i)
        (added_insts st (SND (cfn ce ty e st))))) ==>
   !st. ci_mono st (SND (lower_value cfn ce ty e st)) /\
-    (fn_has_code st (SND (lower_value cfn ce ty e st)) func ==>
+    (raw_code \/ fn_has_code st (SND (lower_value cfn ce ty e st)) func ==>
      EVERY (\i. i.inst_opcode = INVOKE ==> Q i)
        (added_insts st (SND (lower_value cfn ce ty e st))))
 Proof
   strip_tac >> simp[lower_value_def] >>
-  irule added_insts_contained_bind >> simp[ci_mono_unwrap_value] >>
-  rpt gen_tac >>
+  irule added_insts_contained_bind_guarded >> conj_tac >| [ALL_TAC, first_assum ACCEPT_TAC] >>
+  rpt gen_tac >> simp[ci_mono_unwrap_value] >>
   mp_tac (Q.SPECL [`ce`, `x`, `s`] (cj 1 staging_steps_no_invoke)) >>
   simp[EVERY_MEM] >> metis_tac[]
 QED
 
-Triviality contained_multi_vvs_invokes:
+Triviality contained_multi_vvs_invokes_guarded:
   !es cfn ce func Q.
     (!e st. MEM e es ==>
       ci_mono st (SND (cfn ce (expr_type e) e st)) /\
-      (fn_has_code st (SND (cfn ce (expr_type e) e st)) func ==>
+      (raw_code \/ fn_has_code st (SND (cfn ce (expr_type e) e st)) func ==>
        EVERY (\i. i.inst_opcode = INVOKE ==> Q i)
          (added_insts st (SND (cfn ce (expr_type e) e st))))) ==>
     !st. ci_mono st (SND (compile_multi_vvs cfn ce es st)) /\
-      (fn_has_code st (SND (compile_multi_vvs cfn ce es st)) func ==>
+      (raw_code \/ fn_has_code st (SND (compile_multi_vvs cfn ce es st)) func ==>
        EVERY (\i. i.inst_opcode = INVOKE ==> Q i)
          (added_insts st (SND (compile_multi_vvs cfn ce es st))))
 Proof
   Induct >- simp[compile_multi_vvs_def, added_insts_return_every] >>
-  simp[compile_multi_vvs_def, DISJ_IMP_THM] >> rpt gen_tac >> strip_tac >>
-  irule added_insts_contained_bind >> simp[] >>
-  rpt gen_tac >> irule added_insts_contained_bind >>
-  simp[added_insts_return_every] >> first_x_assum irule >> simp[]
+  simp[compile_multi_vvs_def] >> rpt gen_tac >> strip_tac >>
+  irule added_insts_contained_bind_guarded >> conj_tac
+  >- (rpt gen_tac >> BETA_TAC >> irule added_insts_contained_bind_guarded >> conj_tac
+      >- simp[added_insts_return_every] >>
+      first_x_assum irule >> metis_tac[]) >>
+  metis_tac[]
 QED
 
-Triviality contained_multi_exprs_invokes:
+Triviality contained_multi_exprs_invokes_guarded:
   !es cfn ce func Q.
     (!e st. MEM e es ==>
       ci_mono st (SND (cfn ce (expr_type e) e st)) /\
-      (fn_has_code st (SND (cfn ce (expr_type e) e st)) func ==>
+      (raw_code \/ fn_has_code st (SND (cfn ce (expr_type e) e st)) func ==>
        EVERY (\i. i.inst_opcode = INVOKE ==> Q i)
          (added_insts st (SND (cfn ce (expr_type e) e st))))) ==>
     !st. ci_mono st (SND (compile_multi_exprs cfn ce es st)) /\
-      (fn_has_code st (SND (compile_multi_exprs cfn ce es st)) func ==>
+      (raw_code \/ fn_has_code st (SND (compile_multi_exprs cfn ce es st)) func ==>
        EVERY (\i. i.inst_opcode = INVOKE ==> Q i)
          (added_insts st (SND (compile_multi_exprs cfn ce es st))))
 Proof
   Induct >- simp[compile_multi_exprs_def, added_insts_return_every] >>
-  simp[compile_multi_exprs_def, DISJ_IMP_THM] >> rpt gen_tac >> strip_tac >>
-  irule added_insts_contained_bind >> conj_tac
-  >- (simp[] >> gen_tac >> irule added_insts_contained_bind >>
-      simp[added_insts_return_every] >> first_x_assum irule >> simp[]) >>
-  irule contained_lower_value_invokes >> metis_tac[]
+  simp[compile_multi_exprs_def] >> rpt gen_tac >> strip_tac >>
+  irule added_insts_contained_bind_guarded >> conj_tac
+  >- (simp[] >> gen_tac >> BETA_TAC >> irule added_insts_contained_bind_guarded >>
+      simp[added_insts_return_every] >> first_x_assum irule >> metis_tac[MEM]) >>
+  irule contained_lower_value_invokes_guarded >> metis_tac[]
 QED
+
+val contained_lower_value_invokes = contained_guard `F` contained_lower_value_invokes_guarded;
+val contained_multi_vvs_invokes = contained_guard `F` contained_multi_vvs_invokes_guarded;
+val contained_multi_exprs_invokes = contained_guard `F` contained_multi_exprs_invokes_guarded;
 
 Triviality fixed_emit_no_invoke:
   (!opc ops st. opc <> INVOKE ==>
