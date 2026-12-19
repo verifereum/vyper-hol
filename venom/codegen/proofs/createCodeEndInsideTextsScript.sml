@@ -1727,3 +1727,49 @@ val () = old_or_new "T1 NEW literal" t1_pad_new;
 val () = if length (find_terms (fn x => is_exists x andalso fst (dest_var (fst (dest_exists x))) = "pad") t1_pad_new) = 1
          then print "T1: ONE PAD, ON THE EXEMPTION\n" else raise Fail "T1 pad count";
 val () = print_text "focus_stopped_filling_replay_for, create branch, padded exemption (NEW)" t1_pad_new;
+
+(* T1's final text: t1_pad_new with one more hypothesis, the padded gas
+   agreement at the stop, written as focus_walk_stopped_selection_own
+   (gasFocusWalkInventoryReplay:330 at fe4876e892) concludes it under its
+   "!raw. LIST_REL ... slots raw ==>": the oracle as the same unfolded
+   lambda over obs, the entry keys and raw, so a caller passes the
+   conjunct on unchanged.  Parsed in the context of t1_pad_new's variables
+   so obs, ks_tab, acts, p, d, fn8, inst8, s8 and raw are T1's own. *)
+val (t1_vars, t1_pad_body) = strip_forall t1_pad_new;
+val (t1_pad_hyps, t1_pad_concl) = dest_imp t1_pad_body;
+val t1_gas_agree = Parse.parse_in_context t1_vars `
+  !gas_bb os.
+    inv_memory_observation inst8.inst_opcode /\ ~in_revert_forward fn8 s8 /\
+    lookup_block s8.vs_current_bb fn8.fn_blocks = SOME gas_bb ==>
+    gas_ahead_agree
+      (\key. case ALOOKUP (obs ++ ZIP
+         (FLAT (MAP (\e. FLAT (THE (FLOOKUP ks_tab ([],e))))
+           (FST (SND (SND (SND (SND (THE (FLOOKUP acts [])))))))),raw)) key of
+         NONE => 0w | SOME w => w) p d fn8
+      (s8 with <|vs_gas_readings := s8.vs_gas_readings ++
+         gas_pad
+           (\key. case ALOOKUP (obs ++ ZIP
+              (FLAT (MAP (\e. FLAT (THE (FLOOKUP ks_tab ([],e))))
+                (FST (SND (SND (SND (SND (THE (FLOOKUP acts [])))))))),raw)) key of
+              NONE => 0w | SOME w => w) p d gas_bb s8;
+         vs_outcomes := os|>)`;
+val () = if all (fn v => exists (aconv v) t1_vars) (free_vars t1_gas_agree)
+         then print "T1 GAS AGREEMENT: EVERY FREE VARIABLE IS ONE OF T1'S\n"
+         else raise Fail "gas agreement has a variable T1 does not";
+(* Appended at the end of the hypothesis conjunction's right spine, the
+   way "/\ H" after the last hypothesis parses; nothing else is renested. *)
+fun add_last h = if is_conj h then mk_conj (fst (dest_conj h), add_last (snd (dest_conj h)))
+                 else mk_conj (h, t1_gas_agree);
+fun drop_last h =
+  let val (a, b) = dest_conj h
+  in if aconv b t1_gas_agree then a else mk_conj (a, drop_last b) end;
+val t1_final = list_mk_forall (t1_vars, mk_imp (add_last t1_pad_hyps, t1_pad_concl));
+val () =
+  let val (h, c) = dest_imp (snd (strip_forall t1_final))
+  in if aconv (drop_last h) t1_pad_hyps andalso aconv c t1_pad_concl andalso
+        length (strip_conj h) = length (strip_conj t1_pad_hyps) + 1 andalso
+        null (free_vars t1_final)
+     then print "T1 FINAL: THE ONLY CHANGE FROM t1_pad_new IS ONE HYPOTHESIS CONJUNCT, THE PADDED GAS AGREEMENT, LAST\n"
+     else raise Fail "t1_final change not as read"
+  end;
+val () = print_text "focus_stopped_filling_replay_for, final (t1_final)" t1_final;
