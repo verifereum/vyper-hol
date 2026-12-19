@@ -23,7 +23,8 @@ Proof
     (irule ptr_inst_ok_mstore >> simp[]) >>
   `step_inst_base (mk_inst id MSTORE [Var dst; value] []) s = OK (mstore (w2n a) w s)` by
     (simp[step_inst_base_opcode_eqs, mk_inst_def, exec_write2_def, eval_operand_def]) >>
-  drule_at (Pat `step_inst_base _ _ = _`) straight_line_ptr_edge >>
+  drule_at (Pat `step_inst_base _ _ = _`)
+    (Q.INST [`retaint` |-> `F`] straight_line_ptr_edge) >>
   simp[mk_inst_def, is_terminator_def] >> disch_then irule >> gvs[mk_inst_def]
 QED
 
