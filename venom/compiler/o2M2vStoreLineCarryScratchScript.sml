@@ -20,7 +20,7 @@ Ancestors
   algebraicOptOffsetProofs algebraicOptChainProofs assignElimPassProofs
   sccpDefs sccpProofsBase sccpConvergence dfAnalyzeDefs dfAnalyzeProofs
   worklistDefs worklistWfProofs
-  simplifyCfgMergeStatic simplifyCfgBypassStatic
+  simplifyCfgMergeStatic simplifyCfgBypassStatic simplifyCfgInvariant
   cfgTransform cfgTransformProps
 
 (* ===== Common store-line transport ===== *)
@@ -3342,6 +3342,90 @@ Proof
      qpat_x_assum `i.inst_opcode = ADD /\ _ \/ _` strip_assume_tac >> simp[]) >>
   irule (cj 3 m2v_write_member_rules) >> simp[] >>
   qexistsl [`i`,`u`] >> simp[]
+QED
+
+(* ===== SimplifyCFG traversal lift ===== *)
+
+(* This is the only use of the label log: no source in it is a live block
+   at the point of batch substitution. *)
+Theorem m2v_scfg_round_predicate[local]:
+  (!f. Q f ==> ALL_DISTINCT (fn_labels f)) /\
+  (!f. Q f ==> Q (remove_unreachable_blocks f)) /\
+  (!f. Q f ==> Q (fix_all_phis f)) /\
+  (!f lm vis lbl. Q f ==> Q (FST (collapse_dfs f lm vis lbl))) /\
+  (!f lm. Q f /\ (!l. MEM l (fn_labels f) ==> ~MEM l (MAP FST lm)) ==>
+    Q (subst_block_labels_fn lm f)) ==>
+  !f. Q f ==> Q (FST (simplify_cfg_round_with_labels f))
+Proof
+  rpt strip_tac >> Cases_on `fn_entry_label f`
+  >- simp[simplify_cfg_round_with_labels_def] >>
+  rename1 `fn_entry_label f = SOME entry` >>
+  qabbrev_tac `start = fix_all_phis (remove_unreachable_blocks f)` >>
+  `Q start` by metis_tac[] >>
+  `ALL_DISTINCT (fn_labels start)` by metis_tac[] >>
+  Cases_on `collapse_dfs start [] [] entry` >> PairCases_on `r` >>
+  rename1 `collapse_dfs start [] [] entry = (out,lm,vis)` >>
+  `Q out` by metis_tac[pairTheory.FST] >>
+  `!l. MEM l (fn_labels out) ==> ~MEM l (MAP FST lm)` by
+    (match_mp_tac (GEN_ALL simplifyCfgStructTheory.collapse_dfs_sources_absent) >>
+     goal_assum (drule_at Any) >> simp[]) >>
+  Cases_on `lm = []` >> fs[Abbr `start`, simplify_cfg_round_with_labels_def] >>
+  metis_tac[]
+QED
+
+Theorem m2v_scfg_iter_predicate[local]:
+  (!f. Q f ==> Q (FST (simplify_cfg_round_with_labels f))) ==>
+  !fuel f. Q f ==> Q (FST (simplify_cfg_iter_with_labels fuel f))
+Proof
+  strip_tac >> Induct_on `fuel` >- simp[simplify_cfg_iter_with_labels_def] >>
+  rpt strip_tac >>
+  Cases_on `simplify_cfg_round_with_labels f` >>
+  rename1 `simplify_cfg_round_with_labels f = (next,lm)` >>
+  `Q next` by metis_tac[pairTheory.FST] >>
+  Cases_on `next.fn_blocks = f.fn_blocks` >> simp[simplify_cfg_iter_with_labels_def] >>
+  Cases_on `simplify_cfg_iter_with_labels fuel next` >> simp[] >>
+  metis_tac[pairTheory.FST]
+QED
+
+(* Lift the endpoint relation by keeping the original function fixed in a
+   unary predicate. The existing mutual DFS induction handles both a single
+   label and the state threaded through its successor list. *)
+Theorem m2v_scfg_iter_lift[local]:
+  !R Inv.
+    (!f. R f f) /\
+    (!f g h. R f g /\ R g h ==> R f h) /\
+    (!f. Inv f ==> ALL_DISTINCT (fn_labels f)) /\
+    (!f. Inv f ==> Inv (remove_unreachable_blocks f) /\ R f (remove_unreachable_blocks f)) /\
+    (!f. Inv f ==> Inv (fix_all_phis f) /\ R f (fix_all_phis f)) /\
+    (!f lm. Inv f /\ (!l. MEM l (fn_labels f) ==> ~MEM l (MAP FST lm)) ==>
+      Inv (subst_block_labels_fn lm f) /\ R f (subst_block_labels_fn lm f)) /\
+    (!f a b g. Inv f /\ lookup_block a.bb_label f.fn_blocks = SOME a /\
+      lookup_block b.bb_label f.fn_blocks = SOME b /\ can_merge_blocks f a b /\
+      g = (f with fn_blocks := update_succ_phi_labels b.bb_label a.bb_label
+        (replace_block a.bb_label (merge_blocks a b) (remove_block b.bb_label f.fn_blocks))
+        (bb_succs (merge_blocks a b))) ==> Inv g /\ R f g) /\
+    (!f lm a b g lm'. Inv f /\ lookup_block a.bb_label f.fn_blocks = SOME a /\
+      lookup_block b.bb_label f.fn_blocks = SOME b /\ can_bypass_jump f a b /\
+      do_merge_jump f a b lm = SOME (g,lm') ==> Inv g /\ R f g) ==>
+    !f. Inv f ==> Inv (simplify_cfg_fn f) /\ R f (simplify_cfg_fn f)
+Proof
+  map_every qx_gen_tac [`R`, `Inv`] >> strip_tac >> qx_gen_tac `src` >> strip_tac >>
+  qabbrev_tac `Q = \f. Inv f /\ R src f` >>
+  `Q src` by simp[Abbr `Q`] >>
+  `!f lm vis lbl. Q f ==> Q (FST (collapse_dfs f lm vis lbl))` by
+    (ho_match_mp_tac collapse_dfs_preserves_predicate >> simp[Abbr `Q`] >>
+     conj_tac >- metis_tac[] >>
+     rpt gen_tac >> strip_tac >>
+     `a.bb_label = lbl /\ b.bb_label = next` by metis_tac[lookup_block_member_label] >>
+     qpat_assum `!f a b g. _ /\ _ /\ _ /\ can_merge_blocks f a b /\ _ ==> _`
+       (qspecl_then [`f`, `a`, `b`] mp_tac) >>
+     simp[] >> metis_tac[]) >>
+  `!f. Q f ==> Q (FST (simplify_cfg_round_with_labels f))` by
+    (ho_match_mp_tac m2v_scfg_round_predicate >> simp[Abbr `Q`] >> metis_tac[]) >>
+  `Q (FST (simplify_cfg_iter_with_labels (LENGTH src.fn_blocks) src))` by
+    (drule m2v_scfg_iter_predicate >>
+     disch_then (qspecl_then [`LENGTH src.fn_blocks`, `src`] mp_tac) >> simp[]) >>
+  fs[Abbr `Q`, simplify_cfg_fn_def, simplify_cfg_fn_with_labels_def]
 QED
 
 (* AlgebraicOptimization, row 4 to 5: M loses the fold arm and W the
