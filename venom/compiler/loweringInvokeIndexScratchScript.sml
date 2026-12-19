@@ -5122,3 +5122,194 @@ Proof
   qpat_assum `compile_generate_runtime _ _ [] _ Linear _ _ _ _ _ = _`
     (exists_tac o rand o rator o lhs o concl) >> REFL_TAC
 QED
+
+(* The decoder-window theorem is quoted verbatim. Interpret the absent
+   state_inst_suffix constant by its defining expression until it lands. *)
+val stmt_no_param_suffix_text = ``EVERY (\i. ~is_param_opcode i.inst_opcode) (state_inst_suffix n st) ==>
+  EVERY (\i. ~is_param_opcode i.inst_opcode)
+    (state_inst_suffix n (SND (compile_stmts ce lc ty ss st)))``;
+
+val stmt_no_param_suffix =
+  let
+    val drop_state = ``\n st. DROP n (state_insts st)``
+    val suffix = mk_var ("state_inst_suffix", type_of drop_state)
+    val v = valOf (List.find (fn v => fst (dest_var v) = "state_inst_suffix")
+                    (free_vars stmt_no_param_suffix_text))
+    val typed = inst (match_type (type_of v) (type_of suffix)) stmt_no_param_suffix_text
+    val tm = subst [suffix |-> drop_state] typed
+  in
+    (rhs o concl o TOP_DEPTH_CONV BETA_CONV) (list_mk_forall (free_vars tm, tm))
+  end;
+
+val parameter_free_suffix = ``\m:'a compiler.
+  !st. cs_extends st (SND (m st)) /\
+       EVERY (\i. ~is_param_opcode i.inst_opcode) (added_insts st (SND (m st)))``;
+
+Triviality parameter_free_suffix_bind:
+  ^parameter_free_suffix m /\ (!x. ^(inst [alpha |-> beta] parameter_free_suffix) (k x)) ==>
+  ^(inst [alpha |-> beta] parameter_free_suffix) (comp_bind m k)
+Proof
+  BETA_TAC >> strip_tac >> gen_tac >> Cases_on `m st` >>
+  rename1 `m st = (x,mid)` >> simp[comp_bind_def] >>
+  `cs_extends st mid /\ cs_extends mid (SND (k x mid))` by metis_tac[SND] >>
+  drule_all added_insts_append >> simp[EVERY_APPEND] >>
+  metis_tac[SND, cs_extends_trans]
+QED
+
+val parameter_free_suffix_bind_at =
+  let
+    val th = UNDISCH (full_beta parameter_free_suffix_bind)
+  in DISCH (hd (hyp th)) (SPEC_ALL th) end;
+
+Triviality parameter_free_suffix_primitives:
+  ^parameter_free_suffix (comp_return v) /\
+  ^(inst [alpha |-> ``:compile_state``] parameter_free_suffix) comp_get /\
+  (~is_param_opcode opc ==> ^(inst [alpha |-> ``:unit``] parameter_free_suffix) (emit_inst opc ops outs)) /\
+  ^(inst [alpha |-> ``:buffer``] parameter_free_suffix) (compile_alloc_buffer n)
+Proof
+  BETA_TAC >> simp[comp_return_def, comp_get_def, cs_extends_refl, added_insts_empty] >>
+  conj_tac
+  >- (strip_tac >> gen_tac >> Cases_on `emit_inst opc ops outs st` >>
+      drule added_insts_emit_inst >> simp[mk_inst_def, ci_mono_def]) >>
+  gen_tac >> Cases_on `compile_alloc_buffer n st` >>
+  drule added_insts_allocate >> strip_tac >> fs[mk_inst_def, is_param_opcode_def, ci_mono_def]
+QED
+
+Triviality parameter_free_suffix_lock:
+  ^(inst [alpha |-> ``:unit``] parameter_free_suffix) (compile_nonreentrant_lock key trans view) /\
+  ^(inst [alpha |-> ``:unit``] parameter_free_suffix) (compile_nonreentrant_unlock key trans view)
+Proof
+  BETA_TAC >> strip_assume_tac code_prefix_frame_primitives >>
+  `!op ops. symbolic_frame ^code_prefix_frame (emit_op op ops) /\
+             symbolic_frame ^code_prefix_frame (emit_void op ops)` by
+    simp[symbolic_frame_emit_op, symbolic_frame_emit_void] >>
+  strip_assume_tac entryCompileIntervalsTheory.cs_appends_nonreentrant >>
+  `!m (st:compile_state). cs_appends (m:unit compiler) ==> cs_extends st (SND (m st))` by
+    (simp[cs_appends_def] >> rpt strip_tac >> Cases_on `m st` >> res_tac >> simp[]) >>
+  conj_tac >> gen_tac >> conj_tac >>
+  TRY (first_assum (irule_at Any) >> first_assum ACCEPT_TAC >> NO_TAC) >>
+  irule (full_beta (Q.INST [`P` |-> `\opc. ~is_param_opcode opc`]
+    opcode_preservation_suffix)) >>
+  simp[symbolic_frame_nonreentrant_lock, symbolic_frame_nonreentrant_unlock] >>
+  simp[full_beta (Q.INST [`P` |-> `\opc. ~is_param_opcode opc`]
+      loweringFunctionOpcodesTheory.outcomes_free_nonreentrant),
+    is_param_opcode_iff, DISJ_IMP_THM, FORALL_AND_THM]
+QED
+
+
+Triviality parameter_free_statement_suffix:
+  ^stmt_no_param_suffix ==>
+  ^(inst [alpha |-> ``:unit``] parameter_free_suffix) (compile_stmts ce lc ty ss)
+Proof
+  BETA_TAC >> strip_tac >> gen_tac >> conj_tac
+  >- (mp_tac (Q.INST [`stmts` |-> `ss`] entryCompileIntervalsTheory.cs_appends_stmts) >>
+      simp[cs_appends_def] >> strip_tac >> Cases_on `compile_stmts ce lc ty ss st` >>
+      Cases_on `q` >> res_tac >> simp[]) >>
+  simp[added_insts_def] >>
+  first_assum (match_mp_tac o SPEC_ALL) >> simp[]
+QED
+
+Triviality internal_body_parameter_free:
+  ^stmt_no_param_suffix ==>
+  ^(inst [alpha |-> ``:unit``] parameter_free_suffix)
+    (^internal_index_body ce pc nr key trans view ss rt)
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
+  strip_tac >> PURE_REWRITE_TAC [comp_ignore_bind_def] >>
+  Cases_on `nr` >> Cases_on `rt` >> simp[] >>
+  rpt (FIRST [ho_match_mp_tac (full_beta parameter_free_suffix_bind) >> conj_tac,
+    gen_tac, IF_CASES_TAC,
+    ho_match_mp_tac parameter_free_suffix_bind_at >> conj_tac,
+    CHANGED_TAC (simp[full_beta parameter_free_suffix_primitives,
+      full_beta parameter_free_suffix_lock, is_param_opcode_def]),
+    match_mp_tac (full_beta parameter_free_statement_suffix) >> first_assum ACCEPT_TAC])
+QED
+
+Triviality after_retpc_parameter_free:
+  ^stmt_no_param_suffix /\
+  compile_internal_function ce params rb nr key trans view ctor ilen ss rt entry = ((),after) ==>
+  LENGTH (FILTER (\i. i.inst_opcode = PARAM) (added_insts entry after)) =
+    (if rb then 1 else 0) + LENGTH params /\
+  LENGTH (FILTER (\i. is_param_opcode i.inst_opcode) (added_insts entry after)) =
+    (if rb then 1 else 0) + LENGTH params + 1
+Proof
+  BETA_TAC >> disch_then (CONJUNCTS_THEN2 ASSUME_TAC MP_TAC) >>
+  ONCE_REWRITE_TAC [compile_internal_function_entry_factorization] >>
+  simp_tac bool_ss [Once comp_bind_def] >>
+  Cases_on `compile_internal_function_entry ce params rb ctor ilen rt entry` >>
+  PairCases_on `q` >> simp_tac std_ss [FST, SND, UNCURRY_DEF, LET_THM] >> disch_tac >>
+  drule compile_internal_function_entry_stages >> strip_tac >>
+  drule_all cs_extends_internal_entry_stages >> strip_tac >>
+  `cs_extends r after /\
+   EVERY (\i. ~is_param_opcode i.inst_opcode) (added_insts r after)` by
+    (mp_tac (full_beta (Q.INST [`ce` |-> `q0 with <|ce_imm_alloca := q2; ce_alloca_locals := T|>`,
+       `pc` |-> `q1`, `nr` |-> `nr`, `key` |-> `key`, `trans` |-> `trans`, `view` |-> `view`,
+       `ss` |-> `ss`, `rt` |-> `rt`] internal_body_parameter_free)) >>
+     impl_tac >- first_assum ACCEPT_TAC >>
+     disch_then (qspec_then `r` mp_tac) >> simp[]) >>
+  `EVERY (\i. ~is_param_opcode i.inst_opcode) (added_insts pc_end r)` by
+    (qpat_x_assum `_ pc_end = ((),r)` mp_tac >>
+     Cases_on `rt` >> simp[comp_return_def, added_insts_empty] >>
+     Cases_on `ce.ce_returns_count = 0` >> simp[comp_return_def, added_insts_empty] >>
+     simp[comp_bind_def, comp_ignore_bind_def, comp_return_def] >>
+     TRY (strip_tac >> gvs[comp_return_def, added_insts_empty] >> NO_TAC) >>
+     Cases_on `compile_alloc_buffer (type_memory_bytes ce x) pc_end` >>
+     simp[] >> strip_tac >> gvs[] >>
+     drule added_insts_allocate >> strip_tac >> simp[mk_inst_def, is_param_opcode_iff]) >>
+  `added_insts entry after = added_insts entry reserved ++ added_insts reserved rb_end ++
+      added_insts rb_end args_end ++ added_insts args_end pc_end ++
+      added_insts pc_end r ++ added_insts r after` by
+    (imp_res_tac cs_extends_trans >> imp_res_tac added_insts_append >> fs[APPEND_ASSOC]) >>
+  `EVERY (\i. ~is_param_opcode i.inst_opcode) (added_insts entry reserved)` by
+    (qpat_x_assum `_ entry = (q2,reserved)` mp_tac >>
+     Cases_on `ctor /\ 0 < ilen` >> simp[comp_bind_def, comp_return_def, added_insts_empty]
+     >- (Cases_on `compile_fixed_region_with_id ilen entry` >> simp[] >> strip_tac >> gvs[] >>
+         mp_tac (Q.INST [`len` |-> `ilen`, `st` |-> `entry`] index_fixed_region_emits) >>
+         simp[EVERY_MEM] >> metis_tac[is_param_opcode_def]) >>
+     strip_tac >> gvs[comp_return_def, added_insts_empty]) >>
+  `?bufs. added_insts reserved rb_end = bufs /\
+     EVERY (\i. i.inst_opcode = PARAM) bufs /\ LENGTH bufs = (if rb then 1 else 0)` by
+    (qpat_x_assum `_ reserved = (rb',rb_end)` mp_tac >>
+     Cases_on `rb` >> simp[comp_bind_def, comp_return_def, added_insts_empty]
+     >- (Cases_on `emit_op PARAM [Lit 0w] reserved` >> simp[] >> strip_tac >> gvs[] >>
+         drule added_insts_emit_op >> strip_tac >> simp[mk_inst_def]) >>
+     strip_tac >> gvs[added_insts_empty]) >>
+  pop_assum strip_assume_tac >>
+  drule interleaved_prologue_user_params >> strip_tac >>
+  drule compile_internal_prologue_args_shape >> strip_tac >>
+  `same_blocks rb_end args_end` by simp[same_blocks_def] >>
+  drule emitted_insts_same_blocks >> simp[emitted_insts_def, DROP_LENGTH_APPEND] >>
+  strip_tac >>
+  `FILTER (\i. is_param_opcode i.inst_opcode) new =
+    FILTER (\i. i.inst_opcode = PARAM) new` by
+    (simp[FILTER_EQ] >> gen_tac >> disch_tac >>
+     qpat_x_assum `EVERY _ new` (qspec_then `i` mp_tac o REWRITE_RULE [EVERY_MEM]) >>
+     simp[is_param_opcode_iff] >> strip_tac >> simp[]) >>
+  drule added_insts_emit_op >> strip_tac >>
+  `!xs. EVERY (\i. ~is_param_opcode i.inst_opcode) xs ==>
+    FILTER (\i. is_param_opcode i.inst_opcode) xs = [] /\
+    FILTER (\i. i.inst_opcode = PARAM) xs = []` by
+    (simp[FILTER_EQ_NIL, EVERY_MEM, is_param_opcode_iff] >> metis_tac[]) >>
+  imp_res_tac (ASSUME ``!xs. EVERY (\i. ~is_param_opcode i.inst_opcode) xs ==>
+    FILTER (\i. is_param_opcode i.inst_opcode) xs = [] /\
+    FILTER (\i. i.inst_opcode = PARAM) xs = []``) >>
+  `FILTER (\i. i.inst_opcode = PARAM) bufs = bufs /\
+    FILTER (\i. is_param_opcode i.inst_opcode) bufs = bufs` by
+    (simp[FILTER_EQ_ID, EVERY_MEM, is_param_opcode_iff] >> fs[EVERY_MEM]) >>
+  qpat_x_assum `added_insts entry after = _` SUBST1_TAC >>
+  simp[FILTER_APPEND, mk_inst_def, is_param_opcode_def] >>
+  qpat_assum `FILTER (\i. is_param_opcode i.inst_opcode) new = _` SUBST1_TAC >>
+  simp[] >> Cases_on `rb` >> simp[] >> fs[]
+QED
+
+Triviality user_parameter_suffix_from_statements:
+  ^stmt_no_param_suffix ==> ^user_parameter_suffix
+Proof
+  BETA_TAC >> strip_tac >> rpt gen_tac >> strip_tac >>
+  drule_all after_retpc_parameter_free >> strip_tac >>
+  drule_all added_insts_append >> strip_tac >>
+  fs[FILTER_APPEND] >>
+  qpat_x_assum `LENGTH (FILTER (\i. i.inst_opcode = PARAM) (added_insts cut after)) + LENGTH _ = _` mp_tac >>
+  qpat_x_assum `FILTER _ (added_insts entry cut) = users` SUBST1_TAC >>
+  simp[FILTER_EQ_NIL, EVERY_MEM]
+QED
