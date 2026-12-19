@@ -5,7 +5,7 @@ Ancestors
   simplifyCfgStruct simplifyCfgDefs o1PassContract venomPassDispatcher
   venomCompilerWf unitLabelMapIdentity venomInst venomWf list rich_list
 
-Triviality djmp_listed_at_block:
+Theorem djmp_listed_at_block:
   wf_function fn /\ MEM inst (fn_insts fn) /\ inst.inst_opcode = DJMP /\
   inst.inst_operands = sel::ops /\ MEM (Label l) ops ==>
   ?d. djmp_lists fn d l
