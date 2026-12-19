@@ -145,8 +145,9 @@ val write_root_invariant = ``\P first last func ce issued reserved st.
           (!root. root IN ptr_roots P func ==> v NOTIN pointer_derived_vars func {root})
       | _ => T) /\
     (!loc. ce.ce_return_buf = SOME loc ==>
-      ?v sz. loc = PtrVar (Var v) sz /\ v IN issued /\
-             v NOTIN fixed /\ ^one_origin P func v) /\
+      ?v sz. loc = PtrVar (Var v) sz /\
+        ((v IN issued /\ v NOTIN fixed /\ ^one_origin P func v) \/
+         (!root. root IN ptr_roots P func ==> v NOTIN pointer_derived_vars func {root}))) /\
     (!opnd. ce.ce_imm_alloca = SOME opnd ==> ?v. opnd = Var v /\ v IN fixed) /\
     (!inst ops v. MEM inst (added_insts first st) /\
          mem_write_ops inst = SOME ops /\ ops.iao_ofst = Var v ==>
@@ -3704,7 +3705,10 @@ Proof
       rpt strip_tac >>
       rename1 `ce.ce_return_buf = SOME (PtrVar dst sz)` >>
       qpat_assum `!loc. SOME (PtrVar dst sz) = SOME loc ==> _`
-        (qspec_then `PtrVar dst sz` mp_tac) >> SIMP_TAC (srw_ss()) [] >> rpt strip_tac >> fs[]),
+        (qspec_then `PtrVar dst sz` mp_tac) >>
+      SIMP_TAC (srw_ss()) [no_origin_iff_absent] >> rpt strip_tac >>
+      gvs[no_origin_iff_absent] >>
+      match_mp_tac (full_beta scalar_one_origin) >> first_assum ACCEPT_TAC),
      (conj_tac
       >- (gen_tac >> ho_match_mp_tac ci_mono_bind >>
           simp[ci_mono_emit_op, ci_mono_comp_return]) >>
@@ -11651,8 +11655,8 @@ Proof
   DISCH_THEN ACCEPT_TAC
 QED
 
-val issued_return_pointer = ``\P func issued opnd.
-  ?v. opnd = Var v /\ v IN issued /\ v IN fn_pv P func /\ ^one_origin P func v``;
+val usable_return_pointer = ``\P func issued opnd.
+  ?v. opnd = Var v /\ ^usable_write_address P func issued v``;
 
 val internal_return_environment = ``\env (rb:operand option) pc.
   env with
@@ -11668,7 +11672,7 @@ Triviality write_root_invariant_install_return_env:
   env.ce_imm_alloca = NONE /\
   ((rb = NONE /\ env.ce_return_buf = NONE) \/
    ?opnd offset rb_size. rb = SOME opnd /\ env.ce_return_buf = SOME (MemLoc offset rb_size) /\
-      ^issued_return_pointer P func issued opnd) ==>
+      ^usable_return_pointer P func issued opnd) ==>
   ^write_base_invariant P first last func (^internal_return_environment env rb pc) reserved issued st
 Proof
   CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
@@ -11680,7 +11684,8 @@ Proof
   conj_tac >- simp[] >> conj_tac
   >- (pop_assum (DISJ_CASES_THEN2 STRIP_ASSUME_TAC STRIP_ASSUME_TAC)
       >- simp[] >>
-      fs[] >> rpt strip_tac >> gvs[] >>
+      fs[] >> rpt strip_tac >> gvs[no_origin_iff_absent] >>
+      Cases_on `v IN fn_pv P func` >> fs[] >>
       qpat_assum `!x. x IN issued ==> _` (qspec_then `v` mp_tac) >>
       simp[] >> metis_tac[]) >>
   conj_tac >- simp[] >>
@@ -11688,36 +11693,52 @@ Proof
 QED
 
 Triviality optional_return_pointer_mono:
-  issued SUBSET seen /\ OPTION_ALL (^issued_return_pointer P func issued) rb ==>
-  OPTION_ALL (^issued_return_pointer P func seen) rb
+  issued SUBSET seen /\ OPTION_ALL (^usable_return_pointer P func issued) rb ==>
+  OPTION_ALL (^usable_return_pointer P func seen) rb
 Proof
   CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
   Cases_on `rb` >> simp[SUBSET_DEF] >> metis_tac[]
 QED
 
 Triviality write_step_emit_internal_return_param:
-  ALL_DISTINCT (state_insts last) /\ ^unique_nonassign_definitions func /\
-  (has_ret_buf ==> 0 IN P func.fn_name) ==>
+  ALL_DISTINCT (state_insts last) /\ ^unique_nonassign_definitions func ==>
   ^(inst [alpha |-> ``:operand option``] write_step) last
     (^write_base_invariant P first last func ce reserved)
     (if has_ret_buf then
        do opnd <- emit_op PARAM [Lit 0w]; return (SOME opnd) od
      else return NONE)
     (\rb issued st. ^write_base_invariant P first last func ce reserved issued st /\
-                    OPTION_ALL (^issued_return_pointer P func issued) rb)
+                    OPTION_ALL (^usable_return_pointer P func issued) rb)
 Proof
   CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
   disch_then (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC) >>
   IF_CASES_TAC
-  >- (`0 IN P func.fn_name` by metis_tac[] >>
-      write_bind_tac ``:operand``
+  >- (write_bind_tac ``:operand``
         `\opnd issued st. ^write_base_invariant P first last func ce reserved issued st /\
-          ^issued_return_pointer P func issued opnd` >>
+          ^usable_return_pointer P func issued opnd` >>
       conj_tac
-      >- (mp_tac (full_beta (Q.INST [`idx` |-> `0w`] write_step_param)) >>
-          impl_tac >- (conj_tac >> first_assum ACCEPT_TAC) >>
-          `w2n (0w:bytes32) = 0` by simp[] >>
-          PURE_ASM_REWRITE_TAC [COND_CLAUSES, IMP_CLAUSES]) >>
+      >- (ho_match_mp_tac (full_beta (Q.INST [
+            `pre'` |-> `^write_base_invariant P first last func ce reserved`,
+            `post'` |-> `\opnd issued st.
+              ^write_base_invariant P first last func ce reserved issued st /\
+              ?v. opnd = Var v /\
+                if 0 IN P func.fn_name
+                then v IN issued /\ v IN fn_pv P func /\ ^one_origin P func v
+                else v NOTIN fn_pv P func`]
+            (INST_TYPE [alpha |-> ``:operand``] write_step_consequence))) >>
+          conj_tac >- SIMP_TAC bool_ss [] >>
+          conj_tac
+          >- (mp_tac (full_beta (Q.INST [`idx` |-> `0w`] write_step_param)) >>
+              impl_tac >- (conj_tac >> first_assum ACCEPT_TAC) >>
+              `w2n (0w:bytes32) = 0` by simp[] >>
+              qpat_assum `w2n _ = 0`
+                (fn zero => DISCH_THEN (MATCH_ACCEPT_TAC o PURE_REWRITE_RULE [zero]))) >>
+          rpt gen_tac >> disch_then (CONJUNCTS_THEN2 ASSUME_TAC
+            (Q.X_CHOOSE_THEN `vname` (CONJUNCTS_THEN2 SUBST1_TAC ASSUME_TAC))) >>
+          conj_tac >- first_assum ACCEPT_TAC >>
+          qexists_tac `vname` >>
+          Cases_on `0 IN P func.fn_name` >> fs[] >>
+          match_mp_tac (full_beta scalar_one_origin) >> first_assum ACCEPT_TAC) >>
       gen_tac >> BETA_TAC >>
       ho_match_mp_tac (full_beta write_step_return_with_post) >>
       PURE_REWRITE_TAC [optionTheory.OPTION_ALL_def] >> BETA_TAC >>
@@ -11796,7 +11817,7 @@ Triviality write_step_materialize_runtime_params:
     MEM name (MAP FST (FST captured))) ==>
   ^(inst [alpha |-> ``:compile_env``] write_step) last
     (\issued st. ^write_base_invariant P first last func ce reserved issued st /\
-      (OPTION_ALL (^issued_return_pointer P func issued) rb /\
+      (OPTION_ALL (^usable_return_pointer P func issued) rb /\
        ^internal_param_writes P func issued captured))
     (materialize_internal_params (^internal_return_environment env rb pc) (FST captured))
     (\out. ^write_base_invariant P first last func out reserved)
@@ -11857,13 +11878,12 @@ Triviality runtime_internal_function_write_step:
   env.ce_imm_alloca = NONE /\
   (if has_ret_buf then ?off sz. env.ce_return_buf = SOME (MemLoc off sz)
    else env.ce_return_buf = NONE) /\
-  (!name off sz. FLOOKUP env.ce_vars name = SOME (MemLoc off sz) ==> MEM name (MAP FST params)) /\
-  (has_ret_buf ==> 0 IN P func.fn_name) ==>
+  (!name off sz. FLOOKUP env.ce_vars name = SOME (MemLoc off sz) ==> MEM name (MAP FST params)) ==>
   ^(inst [alpha |-> ``:unit``] write_base_step) P first last func ce reserved
     (compile_internal_function env params has_ret_buf nr key tr view F imm stmts ret)
 Proof
   CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
-  disch_then (funpow 7 (CONJUNCTS_THEN2 ASSUME_TAC) ASSUME_TAC) >>
+  disch_then (funpow 6 (CONJUNCTS_THEN2 ASSUME_TAC) ASSUME_TAC) >>
   match_mp_tac (full_beta (INST_TYPE [alpha |-> ``:unit``] write_step_restore_some_env)) >>
   rpt (CHANGED_TAC (PURE_REWRITE_TAC [moduleLoweringTheory.compile_internal_function_def,
           comp_ignore_bind_def, AND_CLAUSES, COND_CLAUSES, fragFuelTheory.comp_bind_return, LET_THM] >>
@@ -11871,7 +11891,7 @@ Proof
   ho_match_mp_tac (full_beta (Q.INST [
     `fact` |-> `\rb. IS_SOME rb = has_ret_buf`,
     `post` |-> `\rb issued st. ^write_base_invariant P first last func ce reserved issued st /\
-       OPTION_ALL (^issued_return_pointer P func issued) rb`]
+       OPTION_ALL (^usable_return_pointer P func issued) rb`]
     (INST_TYPE [alpha |-> ``:operand option``, beta |-> ``:unit``] write_step_bind_when))) >>
   conj_tac
   >- (match_mp_tac (full_beta write_step_emit_internal_return_param) >>
@@ -11883,7 +11903,7 @@ Proof
     `post` |-> `\captured issued st.
       (^write_base_invariant P first last func ce reserved issued st /\
        ^internal_param_writes P func issued captured) /\
-      OPTION_ALL (^issued_return_pointer P func issued) rb`]
+      OPTION_ALL (^usable_return_pointer P func issued) rb`]
     (INST_TYPE [alpha |-> ``:(string # bool # operand) list # num``, beta |-> ``:unit``]
       write_step_bind_when))) >>
   conj_tac
@@ -11891,7 +11911,7 @@ Proof
         `pre` |-> `^write_base_invariant P first last func ce reserved`,
         `post` |-> `\r issued st. ^write_base_invariant P first last func ce reserved issued st /\
           ^internal_param_writes P func issued r`,
-        `frame` |-> `\issued. OPTION_ALL (^issued_return_pointer P func issued) rb`]
+        `frame` |-> `\issued. OPTION_ALL (^usable_return_pointer P func issued) rb`]
         (INST_TYPE [alpha |-> ``:(string # bool # operand) list # num``] write_step_keep_issued))) >>
       conj_tac
       >- (mp_tac (full_beta write_step_internal_param_decls) >>
@@ -11902,7 +11922,7 @@ Proof
   qx_gen_tac `captured` >> BETA_TAC >> disch_tac >>
   ho_match_mp_tac (full_beta (Q.INST [
     `pre'` |-> `\issued st. ^write_base_invariant P first last func ce reserved issued st /\
-       (OPTION_ALL (^issued_return_pointer P func issued) rb /\
+       (OPTION_ALL (^usable_return_pointer P func issued) rb /\
         ^internal_param_writes P func issued captured)`,
     `post'` |-> `\v issued st. ?inner. ^write_base_invariant P first last func inner reserved issued st`]
     (INST_TYPE [alpha |-> ``:unit``] write_step_consequence))) >>
@@ -11995,12 +12015,11 @@ Triviality runtime_internal_cut_write_roots:
   env.ce_imm_alloca = NONE /\
   (if has_ret_buf then ?off sz. env.ce_return_buf = SOME (MemLoc off sz)
    else env.ce_return_buf = NONE) /\
-  (!name off sz. FLOOKUP env.ce_vars name = SOME (MemLoc off sz) ==> MEM name (MAP FST params)) /\
-  (has_ret_buf ==> 0 IN P func.fn_name) ==>
+  (!name off sz. FLOOKUP env.ce_vars name = SOME (MemLoc off sz) ==> MEM name (MAP FST params)) ==>
   ^function_write_roots P func
 Proof
   CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
-  disch_then (funpow 10 (CONJUNCTS_THEN2 ASSUME_TAC) ASSUME_TAC) >>
+  disch_then (funpow 9 (CONJUNCTS_THEN2 ASSUME_TAC) ASSUME_TAC) >>
   match_mp_tac (full_beta (Q.INST [
     `ce` |-> `^empty_runtime_write_env`,
     `final_env` |-> `\u. ^empty_runtime_write_env`,
@@ -12013,7 +12032,7 @@ Proof
         `reserved` |-> `\v:string inst:instruction. F`,
         `first` |-> `entry:compile_state`, `last` |-> `after:compile_state`]
         runtime_internal_function_write_step)) >>
-      ntac 7 (conj_tac >- first_assum ACCEPT_TAC) >> first_assum ACCEPT_TAC) >>
+      ntac 6 (conj_tac >- first_assum ACCEPT_TAC) >> first_assum ACCEPT_TAC) >>
   ntac 2 (conj_tac >- first_assum ACCEPT_TAC) >>
   simp[]
 QED
@@ -12133,14 +12152,11 @@ Triviality runtime_internal_roots_from_package:
   (!inst. MEM inst (fn_insts func) ==> MEM inst (added_insts entry after)) /\
   ALL_DISTINCT (state_insts after) /\
   fn_ptr_ok (\nm. set (ctx_ptr_param_list ctx nm)) func /\
-  ^unique_nonassign_definitions func /\
-  (has_ret_buf /\
-   compile_internal_function env params T nr key ut view F imm stmts ret entry = ((),after) ==>
-    MEM 0 (ctx_ptr_param_list ctx func.fn_name)) ==>
+  ^unique_nonassign_definitions func ==>
   ^function_write_roots (\nm. set (ctx_ptr_param_list ctx nm)) func
 Proof
   CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
-  disch_then (funpow 7 (CONJUNCTS_THEN2 ASSUME_TAC) ASSUME_TAC) >>
+  disch_then (funpow 6 (CONJUNCTS_THEN2 ASSUME_TAC) ASSUME_TAC) >>
   drule runtime_internal_member_write_env >>
   disch_then (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC) >>
   `compile_internal_function env params has_ret_buf nr key ut view F imm stmts ret entry =
@@ -12153,8 +12169,8 @@ Proof
     `key` |-> `key:num`, `tr` |-> `ut:bool`, `view` |-> `view:bool`,
     `imm` |-> `imm:num`, `stmts` |-> `stmts:stmt list`, `ret` |-> `ret:type option`]
     runtime_internal_cut_write_roots)) >>
-  ntac 10 (conj_tac >- first_assum ACCEPT_TAC) >>
-  Cases_on `has_ret_buf` >> fs[]
+  ntac 9 (conj_tac >- first_assum ACCEPT_TAC) >>
+  first_assum ACCEPT_TAC
 QED
 
 Triviality runtime_internal_roots_from_cut:
@@ -12168,15 +12184,11 @@ Triviality runtime_internal_roots_from_cut:
           package_internal_fn_unit mods tr nkeys F 0) sources) final = SOME (ctx,data) /\
   EVERY (\bb. ~internal_label_ok bb.bb_label) (all_blocks start) /\
   lowering_context_ok ctx /\ MEM func ctx.ctx_functions /\
-  func.fn_name <> "__entry" /\ ^unique_nonassign_definitions func /\
-  (!ce params nr key ut view imm body ret entry after.
-    compile_internal_function ce params T nr key ut view F imm body ret entry = ((),after) /\
-    fn_has_code entry after func ==>
-    MEM 0 (ctx_ptr_param_list ctx func.fn_name)) ==>
+  func.fn_name <> "__entry" /\ ^unique_nonassign_definitions func ==>
   ^function_write_roots (\nm. set (ctx_ptr_param_list ctx nm)) func
 Proof
   CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
-  disch_then (funpow 7 (CONJUNCTS_THEN2 ASSUME_TAC) ASSUME_TAC) >>
+  disch_then (funpow 6 (CONJUNCTS_THEN2 ASSUME_TAC) ASSUME_TAC) >>
   drule_at (Pat `compile_internal_fn_bodies _ _ = _`)
     (Q.INST [`entry_name` |-> `"__entry"`] packaged_internal_write_cut) >>
   disch_then (qspecl_then [`func`, `data`, `ctx`] mp_tac) >>
@@ -12197,8 +12209,60 @@ Proof
                  (string # type) list # expr list # type # stmt list) list`]
     (INST_TYPE [alpha |-> ``:expr list``] runtime_internal_roots_from_package))) >>
   impl_tac >| [ALL_TAC, DISCH_THEN ACCEPT_TAC] >>
-  ntac 7 (conj_tac >- first_assum ACCEPT_TAC) >>
-  strip_tac >> first_x_assum irule >>
-  qexistsl_tac [`after`,`ss`,`ce`,`entry`,`ilen`,`key`,`nr`,`params`,`ret`,`uses_trans`,`view`] >>
-  conj_tac >> first_assum ACCEPT_TAC
+  ntac 6 (conj_tac >- first_assum ACCEPT_TAC) >>
+  first_assum ACCEPT_TAC
+QED
+
+Triviality extracted_named_entry_is_head:
+  extract_context_with_internals entry packages final = SOME (ctx,data) /\
+  lowering_context_ok ctx /\ MEM func ctx.ctx_functions /\ func.fn_name = entry ==>
+  func = HD ctx.ctx_functions
+Proof
+  strip_tac >> drule bodyFullShadowInternalCodeTheory.extract_context_internal_names >>
+  Cases_on `ctx.ctx_functions` >> fs[lowering_context_ok_def, ctx_fn_names_def] >>
+  metis_tac[MEM_MAP]
+QED
+
+Triviality runtime_unit_mods_write_roots:
+  lower_vyper_runtime_unit_mods mods exps rpolicy = SOME unit /\
+  lowering_context_ok unit.cu_context ==>
+  EVERY (^function_write_roots (\nm. set (ctx_ptr_param_list unit.cu_context nm)))
+    unit.cu_context.ctx_functions
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
+  disch_then (CONJUNCTS_THEN2 ASSUME_TAC ASSUME_TAC) >>
+  drule runtime_unit_internal_packages >> strip_tac >> gvs[] >>
+  drule lowering_runtime_unique_nonassign_outputs >>
+  disch_then (assume_tac o full_beta) >>
+  PURE_REWRITE_TAC [EVERY_MEM] >> BETA_TAC >>
+  qx_gen_tac `func` >> strip_tac >>
+  Cases_on `func.fn_name = "__entry"`
+  >- (`func = HD unit.cu_context.ctx_functions` by
+        metis_tac[extracted_named_entry_is_head] >>
+      pop_assum SUBST1_TAC >>
+      match_mp_tac (full_beta (PURE_REWRITE_RULE [EVERY_MEM] lowering_runtime_entry_write_roots)) >>
+      metis_tac[]) >>
+  match_mp_tac (full_beta (PURE_REWRITE_RULE [EVERY_MEM] (Q.INST [
+    `final` |-> `final:compile_state`, `start` |-> `start:compile_state`,
+    `data` |-> `data:data_section list`, `nkeys` |-> `K global_nonreentrant_slot`,
+    `mods` |-> `mods:(num option # toplevel list) list`,
+    `sources` |-> `sources:(num option # function_mutability # bool # bool # string #
+                       (string # type) list # expr list # type # stmt list) list`,
+    `target` |-> `rpolicy.rpol_target`, `tr` |-> `T`]
+    runtime_internal_roots_from_cut))) >>
+  fs[EVERY_MEM] >> metis_tac[]
+QED
+
+Theorem lowering_write_single_root:
+  lower_vyper_runtime_unit tops rpolicy = SOME unit /\
+  lowering_context_ok unit.cu_context ==>
+  EVERY (\func. EVERY (\inst. !ops. mem_write_ops inst = SOME ops ==>
+           inline_ptr_single_root
+             (\nm. set (ctx_ptr_param_list unit.cu_context nm))
+             func ops.iao_ofst)
+         (fn_insts func))
+        unit.cu_context.ctx_functions
+Proof
+  simp[GSYM lower_vyper_runtime_unit_mods_singleton] >>
+  MATCH_ACCEPT_TAC (full_beta runtime_unit_mods_write_roots)
 QED
