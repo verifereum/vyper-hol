@@ -665,6 +665,7 @@ Triviality output_state_abi_decode_helpers:
     (compile_abi_decode_static src dst opc (\v. compile_abi_clamp_basetype v clamp))) /\
   (!bop pos. ^preserves_operand_outputs reserved (compile_abi_dec_addr bop pos)) /\
   (!start finish hi. ^preserves_unit_outputs reserved (compile_abi_decode_range_check start finish hi)) /\
+  (!finish hi. ^preserves_unit_outputs reserved (compile_abi_decode_end_check finish hi)) /\
   (!src dyn off opc bop hi. ^preserves_operand_outputs reserved
     (compile_getelemptr_abi src dyn off opc bop hi)) /\
   (!opc bop elem src hi sz. ^preserves_operand_outputs reserved
@@ -673,7 +674,8 @@ Proof
   BETA_TAC >> rpt conj_tac >>
   PURE_REWRITE_TAC [compile_abi_decode_static_def, compile_abi_dec_addr_def,
     compile_abi_decode_range_check_def, compile_getelemptr_abi_def,
-    compile_abi_decode_dyn_elem_ptr_def] >>
+    compile_abi_decode_dyn_elem_ptr_def, compile_abi_decode_ptr_bound_def,
+    compile_abi_decode_end_check_def] >>
   preserve_outputs_tac [output_state_abi_clamp]
 QED
 
