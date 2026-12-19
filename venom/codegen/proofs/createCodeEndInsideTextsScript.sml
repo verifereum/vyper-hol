@@ -2,6 +2,15 @@ Theory createCodeEndInsideTexts
 Ancestors
   gasFocusPrefixDriver gasFocusStaticPrefixDriver gasFocusReplayExit gasFocusStaticReplay
   gasFocusWalkInventoryReplay
+  requestCutAbortObservation[qualified] requestCutRetainedCodeEnd[qualified]
+  gasFocusJointProgress gasFocusOptLabelFlow
+  requestCutStoppedAssert requestCutHistoricalRecording
+  requestCutFrontierCases requestCutFrontierGuards requestCutFrontierObservation
+  frameRawProjection stepWriteFootprintBase jointRequestCut stateFrame jointTraceMemory
+  requestCutEntryFacts requestCutReplayJoin requestCutClippedPipeline requestCutStageFacts
+  requestCutPacketOracle requestCutPacketFrontierKeys requestCutRootOracle
+  requestCutPacketNativeVisit requestCutRecordingFrontier requestCutRetainedRow
+  e2eRequestCutDefs
 
 (* The create branch without the whole-run code-end line.  In both gas link
    texts the frame alternative sits beside the whole-run block and carries no
@@ -425,12 +434,13 @@ val () = print_text "focus_finalizer_select_replay_own, NEW" (close_tm new_text)
    in front, "ce /\ (rest \/ third)".  New: "stored conjunction \/ third". *)
 fun is_ctx_sim t = (fst (dest_const (fst (strip_comb t))) = "ctx_sim") handle HOL_ERR _ => false;
 val exits = ref 0;
+val exit_ce = ref (fn t : term => t);
 fun exit_rw pull t =
   if is_conj t andalso is_ctx_sim (fst (dest_conj t)) then
     (exits := !exits + 1;
      if pull then
        let val (ce, rest) = partition is_code_end (strip_conj t)
-       in list_mk_conj (ce @ [mk_disj (list_mk_conj rest, third_case focus_vs_in ``vs0:venom_state``)]) end
+       in list_mk_conj (map (!exit_ce) ce @ [mk_disj (list_mk_conj rest, third_case focus_vs_in ``vs0:venom_state``)]) end
      else mk_disj (t, third_case focus_vs_in ``vs0:venom_state``))
   else if is_comb t then mk_comb (exit_rw pull (rator t), exit_rw pull (rand t))
   else if is_abs t then let val (v, b) = dest_abs t in mk_abs (v, exit_rw pull b) end
@@ -455,3 +465,235 @@ val () = exit_texts "focus_v3_exit_from_replay_for (T2)" gasFocusReplayExitTheor
 val () = exit_texts "focus_static_replay_exit_for (T3)" gasFocusStaticReplayTheory.focus_static_replay_exit_for;
 val () = exit_texts "focus_producer_finalizer_own_exit (T4)" gasFocusPrefixDriverTheory.focus_producer_finalizer_own_exit;
 val () = exit_texts "focus_producer_finalizer_static_own (T5)" gasFocusStaticPrefixDriverTheory.focus_producer_finalizer_static_own;
+
+(* The selected request replay, focus_finalizer_selected_request_replay_own:
+   byte copy of its stored statement at fe4876e892
+   (lowering/e2e/requestCutSelectedReplayScript.sml:1389-1568, the same text
+   as focusCallerThirdCaseTexts's literal at 9949f12382).  Earlier
+   restatement (9949f12382): the arm with the code-end line, the exit's
+   code-end conjunct pulled out in front of both cases with its finaliser
+   antecedent dropped.  New: the arm without the line, the exit "stored
+   conjunction \/ third case". *)
+val selected_stored = ``
+  o1PipelineCorrect$o1_pipeline rpolicy unit = SOME out /\
+  o1_source_unit_ok unit /\ unit_entry_no_params unit /\
+  unit_defs_reach_uses unit /\ unit_fmp_unsealed unit /\
+  o1_initial_state_ok vs0 /\ vs0.vs_fmp = vs0.vs_initial_fmp /\
+  code_layout_valid vs0 /\
+  unit_shape_ok out.po_unit /\
+  generate_context_plan out.po_unit.cu_context = SOME cpl /\
+  codegen_assembly rpolicy out.po_unit = SOME prog /\
+  fin IN accepted_finalizers /\ fin rpolicy prog = SOME prog' /\
+  (!fn inst. MEM fn unit.cu_context.ctx_functions /\ MEM inst (fn_insts fn) ==>
+             ~MEM (Label "code_end") inst.inst_operands) /\
+  LENGTH vs0.vs_data_section < dimword (:256) DIV 2 /\
+  (label_flow_own_ok unit.cu_context /\
+     EVERY (\ds. EVERY (\di. case di of DataBytes _ => T | DataLabel _ => F)
+                       ds.ds_items) unit.cu_data_segment /\
+     ((?fn inst. MEM fn unit.cu_context.ctx_functions /\
+                 MEM inst (fn_insts fn) /\
+                 MEM (Label "runtime_begin") inst.inst_operands) ==>
+      EXISTS (\ds. ds.ds_label = "runtime_begin") unit.cu_data_segment)) /\
+  (vs0.vs_call_ctx.cc_static ==>
+     !fn inst. MEM fn unit.cu_context.ctx_functions /\ MEM inst (fn_insts fn) ==>
+               ~MEM (Label "runtime_begin") inst.inst_operands) /\
+  vs0.vs_code = assemble prog' ++ vs0.vs_data_section /\
+  codegen_asm_entry_rel_reloc (lo_reloc prog prog') cpl prog vs0
+    (entry_asm_state vs0 es0) /\
+  asm_frame_rel_tail [] prog' vs0.vs_data_section es0
+    (entry_asm_state vs0 es0) es0 /\
+  unit.cu_context.ctx_entry = SOME nm /\
+  lookup_function nm unit.cu_context.ctx_functions = SOME entryfn /\
+  fn_entry_label entryfn = SOME lbl /\
+  fmp_variant_room (SOME fmp) out.po_unit.cu_context vs0 /\
+  w2n fmp < 2 ** 254 /\
+  unit_alloca_budget unit.cu_context +
+    32 * ctx_dload_count unit.cu_context <= w2n fmp /\
+  (!gs. ?D f extra.
+    dead_wf D /\
+    (!fn inst s.
+       raw_reachable (vs0 with <|vs_gas_readings := gs; vs_fmp := fmp; vs_initial_fmp := fmp|>)
+         unit.cu_context fn inst s /\
+       gas_cut (MIN (LENGTH (markf gs)) (LENGTH gs))
+         (vs0 with <|vs_gas_readings := gs; vs_fmp := fmp; vs_initial_fmp := fmp|>) s ==>
+       inst_dload_in_section inst s) /\
+    o1_safe_upto D lo (MIN (LENGTH (markf gs)) (LENGTH gs))
+      unit.cu_context (vs0 with <|vs_gas_readings := gs; vs_fmp := fmp; vs_initial_fmp := fmp|>) /\
+    MAP project
+      (gas_events_blocks f unit.cu_context entryfn
+        (vs0 with <|vs_gas_readings := gs; vs_fmp := fmp; vs_initial_fmp := fmp;
+                    vs_prev_bb := NONE;
+                    vs_current_bb := lbl; vs_inst_idx := 0|>)) =
+      markf gs ++ extra) /\
+  run_call es0 = SOME (result,final) /\
+  ~frame_resource_starved es0 result final /\
+  run_pipeline_stages rpolicy o1_pipeline_spec.ps_pre_walk_stages unit
+    (init_ir_supply unit) = SOME (pre,t) /\
+  pre.cu_context.ctx_entry = SOME nm /\
+  run_callee_first rpolicy o1_fn_passes
+    (fcg_postorder (fcg_analyze pre.cu_context) nm)
+    (prune_unit_fcg_unreachable pre (fcg_analyze pre.cu_context)) t =
+    SOME (out.po_unit,t') /\
+  stage 0 = (prune_unit_fcg_unreachable pre (fcg_analyze pre.cu_context)).cu_context /\
+  stage 9 = out.po_unit.cu_context /\
+  (!k. k < 9 ==> ctx_pass_stage rpolicy (EL k o1_fn_passes) (o1_walk_view rpolicy k)
+    (stage k) (stage (SUC k))) /\
+  (!k. k <= 9 ==> o1_ctx_shape (stage k) /\
+    EVERY (o1_fn_row k) (stage k).ctx_functions) ==>
+  ?raw_slots sites unused.
+    LENGTH raw_slots = LENGTH sites /\
+    PERM (MAP THE (FILTER IS_SOME raw_slots) ++ unused) (gas_readings es0) /\
+    !raw.
+      LIST_REL (\slot w. slot = NONE \/ slot = SOME w) raw_slots raw ==>
+      (?rest. MAP project sites = markf (raw ++ [0w]) ++ rest) /\
+      (!D.
+        (?fr. terminates (run_context fr unit.cu_context
+           (vs0 with <|vs_gas_readings := raw ++ [0w]; vs_fmp := fmp; vs_initial_fmp := fmp|>))) /\
+        dead_wf D /\
+        o1_pre_walk_inv D unit.cu_context
+          (vs0 with <|vs_gas_readings := raw ++ [0w]; vs_fmp := fmp; vs_initial_fmp := fmp|>) /\
+        mem_inv (\ctx fn inst s. inst_dload_in_section inst s /\
+                  s.vs_code = vs0.vs_code /\ s.vs_data_section = vs0.vs_data_section)
+          unit.cu_context (vs0 with <|vs_gas_readings := raw ++ [0w]; vs_fmp := fmp; vs_initial_fmp := fmp|>) ==>
+        (((?orc.
+          (!fuel. gas_res_rel (run_context fuel (stage 7)
+            (vs0 with vs_gas_readings := raw ++ [0w]))
+            (ev_context orc fuel (stage 7) vs0)) /\
+          (!fuel. gas_res_rel (run_context fuel (stage 8) vs0)
+            (ev_context orc fuel (stage 8) vs0)) /\
+          (!p d fn inst s. ev_reachable orc vs0 (stage 7) p d fn inst s ==>
+            ?ws. raw_reachable (vs0 with vs_gas_readings := raw ++ [0w])
+                 (stage 7) fn inst (s with vs_gas_readings := ws)) /\
+          (!fn inst s. raw_reachable vs0 (stage 8) fn inst s ==>
+            ?p d. ev_reachable orc vs0 (stage 8) p d fn inst
+              (s with vs_gas_readings := vs0.vs_gas_readings))) \/
+         (vs0.vs_call_ctx.cc_static /\
+          ctx_sim D unit.cu_context out.po_unit.cu_context
+            (vs0 with <|vs_gas_readings := raw ++ [0w]; vs_fmp := fmp; vs_initial_fmp := fmp|>) vs0 /\
+          ctx_abort_rq D unit.cu_context out.po_unit.cu_context
+            (vs0 with <|vs_gas_readings := raw ++ [0w]; vs_fmp := fmp; vs_initial_fmp := fmp|>) vs0 /\
+          (fin = asm_opt_finalizer ==>
+             code_end_offset_ok
+               (\ctx fn inst s. raw_reachable vs0 ctx fn inst s /\
+                 ~in_static_abort_prefix fn s) out.po_unit.cu_context) /\
+          (?eom. max_live_eom out.po_unit.cu_context = SOME eom /\
+            mem_inv (\ctx fn inst s. in_static_abort_prefix fn s \/
+                      lowered_mem_ok eom (w2n s.vs_initial_fmp) ctx fn inst s)
+              out.po_unit.cu_context vs0) /\
+          (!fuel. terminates (run_context fuel unit.cu_context
+                    (vs0 with <|vs_gas_readings := raw ++ [0w]; vs_fmp := fmp; vs_initial_fmp := fmp|>)) ==>
+                  ?u. run_context fuel unit.cu_context
+                        (vs0 with <|vs_gas_readings := raw ++ [0w]; vs_fmp := fmp; vs_initial_fmp := fmp|>) =
+                      Abort ExHalt_abort u))) /\
+        ((!fn inst. MEM fn unit.cu_context.ctx_functions /\ MEM inst (fn_insts fn) ==>
+           ~MEM (Label "runtime_begin") inst.inst_operands) ==>
+        ctx_sim D unit.cu_context out.po_unit.cu_context
+          (vs0 with <|vs_gas_readings := raw ++ [0w]; vs_fmp := fmp; vs_initial_fmp := fmp|>) vs0 /\
+        (!fuel fuel' post tpost.
+           run_context fuel unit.cu_context
+             (vs0 with <|vs_gas_readings := raw ++ [0w]; vs_fmp := fmp; vs_initial_fmp := fmp|>) = Abort Revert_abort post /\
+           run_context fuel' out.po_unit.cu_context vs0 = Abort Revert_abort tpost ==>
+           tpost.vs_returndata = post.vs_returndata) /\
+        ctx_abort_rq D unit.cu_context out.po_unit.cu_context
+          (vs0 with <|vs_gas_readings := raw ++ [0w]; vs_fmp := fmp; vs_initial_fmp := fmp|>) vs0 /\
+        (fin = asm_opt_finalizer ==>
+           code_end_offset_ok
+             (\ctx fn inst s. raw_reachable vs0 ctx fn inst s /\
+               ~in_static_abort_prefix fn s) out.po_unit.cu_context) /\
+        ((o1_lowered_inv out.po_unit.cu_context vs0 /\
+          (fin = asm_opt_finalizer ==>
+             code_end_offset_ok (raw_reachable vs0) out.po_unit.cu_context)) \/
+         ((?eom. max_live_eom out.po_unit.cu_context = SOME eom /\
+            mem_inv (\ctx fn inst s. in_static_abort_prefix fn s \/
+                      lowered_mem_ok eom (w2n s.vs_initial_fmp) ctx fn inst s)
+              out.po_unit.cu_context vs0) /\
+          !fuel. terminates (run_context fuel unit.cu_context
+                    (vs0 with <|vs_gas_readings := raw ++ [0w]; vs_fmp := fmp; vs_initial_fmp := fmp|>)) ==>
+                 ?u. run_context fuel unit.cu_context
+                       (vs0 with <|vs_gas_readings := raw ++ [0w]; vs_fmp := fmp; vs_initial_fmp := fmp|>) =
+                     Abort ExHalt_abort u))))) /\
+      (!D k vs fn inst s fuel s'.
+        (!fn inst. MEM fn unit.cu_context.ctx_functions /\ MEM inst (fn_insts fn) ==>
+           ~MEM (Label "runtime_begin") inst.inst_operands) /\
+        vs = (vs0 with <|vs_gas_readings := raw ++ [0w];
+                         vs_fmp := fmp; vs_initial_fmp := fmp|>) /\
+        dead_wf D /\ raw_safe_rq_upto D 0 k unit.cu_context vs /\
+        raw_reachable vs unit.cu_context fn inst s /\
+        inst.inst_opcode <> INVOKE /\ LENGTH s.vs_requests = k /\
+        step_inst fuel unit.cu_context inst s = OK s' /\
+        k < LENGTH s'.vs_requests ==>
+        ((?fn' inst' t fuel' t'.
+           raw_reachable vs0 out.po_unit.cu_context fn' inst' t /\
+           inst'.inst_opcode <> INVOKE /\ LENGTH t.vs_requests = k /\
+           step_inst fuel' out.po_unit.cu_context inst' t = OK t' /\
+           k < LENGTH t'.vs_requests /\
+           request_agree_except D (EL k s'.vs_requests) (EL k t'.vs_requests) /\
+           t.vs_outcomes = s.vs_outcomes) \/
+         k < LENGTH (call_requests es0) /\
+         request_agree_except D (EL k s'.vs_requests) (EL k (call_requests es0)) /\
+         s.vs_outcomes <> [] /\
+         MEM (EL k (call_requests es0), HD s.vs_outcomes) (call_trace es0)) /\
+        (?eom. max_live_eom out.po_unit.cu_context = SOME eom /\
+          (!q0 evs qs qlast j stk PG G tn fn inst s oms om hs h.
+             joint_trace vs0 out.po_unit.cu_context q0 evs qs qlast /\
+             j <= LENGTH evs /\
+             EL j (q0::qs) = JointConfig stk PG G tn fn inst s oms om hs h /\
+             request_cut k s /\ ~in_static_abort_prefix fn s /\
+             (!i stk1 PG1 G1 tn1 fn1 inst1 s1 oms1 om1 hs1 h1.
+                i < j /\ EL i (q0::qs) = JointConfig stk1 PG1 G1 tn1 fn1 inst1 s1 oms1 om1 hs1 h1 ==>
+                lowered_mem_ok eom (w2n s1.vs_initial_fmp) out.po_unit.cu_context fn1 inst1 s1) ==>
+             lowered_mem_ok eom (w2n s.vs_initial_fmp) out.po_unit.cu_context fn inst s \/
+             ?pad. create_halt_exempt (lowered_mem_fact eom out.po_unit.cu_context) fn
+               (s with <|vs_gas_readings := s.vs_gas_readings ++ pad;
+                         vs_outcomes := TAKE (k - LENGTH s.vs_requests) s.vs_outcomes|>)) /\
+          (!q0 evs qs qlast j stk PG G tn fn inst s oms om hs h.
+             joint_trace vs0 out.po_unit.cu_context q0 evs qs qlast /\
+             j <= LENGTH evs /\
+             EL j (q0::qs) = JointConfig stk PG G tn fn inst s oms om hs h /\
+             request_cut k s /\ ~in_static_abort_prefix fn s /\
+             (!i stk1 PG1 G1 tn1 fn1 inst1 s1 oms1 om1 hs1 h1.
+                i < j /\ EL i (q0::qs) = JointConfig stk1 PG1 G1 tn1 fn1 inst1 s1 oms1 om1 hs1 h1 ==>
+                lowered_mem_ok eom (w2n s1.vs_initial_fmp) out.po_unit.cu_context fn1 inst1 s1) ==>
+             code_end_offset_ok (\c fn' inst' u. fn' = fn /\ inst' = inst /\ u = s) out.po_unit.cu_context)))
+``;
+
+val fin_opt = ``fin = asm_opt_finalizer``;
+fun drop_fin_switch t =
+  if is_imp t andalso aconv (fst (dest_imp t)) fin_opt andalso
+     is_abs (rand (rator (snd (dest_imp t))))
+  then snd (dest_imp t) else raise Fail "selected exit code-end shape";
+(* One pass, as at 9949f12382: the arm is rewritten without descending into
+   it (its static branch also opens with ctx_sim), anything else that opens
+   with ctx_sim is the exit. *)
+fun selected_rw pull create t =
+  if is_disj t andalso is_static_branch (snd (dest_disj t)) then arm_rw create t
+  else if is_conj t andalso is_ctx_sim (fst (dest_conj t)) then exit_rw pull t
+  else if is_comb t then mk_comb (selected_rw pull create (rator t), selected_rw pull create (rand t))
+  else if is_abs t then let val (v, b) = dest_abs t in mk_abs (v, selected_rw pull create b) end
+  else t;
+fun selected_text pull create =
+  let val () = (arms := 0; exits := 0)
+      val t = selected_rw pull create selected_stored
+  in if !arms = 1 andalso !exits = 1 then close_tm t
+     else raise Fail ("selected replay: " ^ Int.toString (!arms) ^ " arms, " ^
+                      Int.toString (!exits) ^ " exits") end;
+val selected_earlier =
+  let val () = exit_ce := drop_fin_switch
+      val t = selected_text true (create_with_ce t1_excuse)
+  in exit_ce := (fn t => t); t end;
+val selected_new = selected_text false (create_without_ce t1_excuse);
+val () = case find_terms is_static_branch selected_stored of
+             [S] => dropped "focus_finalizer_selected_request_replay_own, create branch"
+                      (create_with_ce t1_excuse S) (create_without_ce t1_excuse S)
+           | _ => raise Fail "selected replay static branch";
+val () = case find_terms (fn x => is_disj x andalso is_conj (fst (dest_disj x)) andalso
+                                  is_ctx_sim (fst (dest_conj (fst (dest_disj x))))) selected_new of
+             [d] => if can (find_term is_code_end) (fst (dest_disj d)) andalso
+                       not (can (find_term is_code_end) (snd (dest_disj d)))
+                    then print "focus_finalizer_selected_request_replay_own: CODE-END INSIDE THE EXIT CASE, NONE IN THE THIRD CASE\n"
+                    else raise Fail "selected replay placement"
+           | _ => raise Fail "selected replay exit disjunction";
+val () = if aconv selected_earlier selected_new then raise Fail "selected replay: no change" else ();
+val () = print_text "focus_finalizer_selected_request_replay_own, STORED" (close_tm selected_stored);
+val () = print_text "focus_finalizer_selected_request_replay_own, EARLIER (9949f12382 rule)" selected_earlier;
+val () = print_text "focus_finalizer_selected_request_replay_own, NEW" selected_new;
