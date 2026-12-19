@@ -46,19 +46,37 @@ Proof
   simp[fn_labels_def, clear_nops_function_def, MAP_MAP_o, o_DEF, clear_nops_block_def]
 QED
 
-Triviality ricf_edit_add_label_first:
+Triviality ricf_edit_every:
   ricf_function_edit old cur /\
-  EVERY (\i. i.inst_opcode = ADD ==> ~?op l. i.inst_operands = [op; Label l])
-    (fn_insts old) ==>
-  EVERY (\i. i.inst_opcode = ADD ==> ~?op l. i.inst_operands = [op; Label l])
-    (fn_insts cur)
+  (!i j. ricf_inst_edit i j /\ P i ==> P j) /\ EVERY P (fn_insts old) ==>
+  EVERY P (fn_insts cur)
 Proof
   strip_tac >> drule ricf_function_edit_insts >>
   fs[LIST_REL_EL_EQN, EVERY_EL] >>
   rpt strip_tac >>
   `n < LENGTH (fn_insts old)` by metis_tac[] >>
-  qpat_x_assum `!n. _ ==> ricf_inst_edit _ _` drule >>
-  simp[ricf_inst_edit_def] >> strip_tac >> gvs[] >> metis_tac[]
+  metis_tac[]
+QED
+
+Theorem ricf_transform_function_every:
+  fn_inst_ids_distinct fn /\
+  (!i j. ricf_inst_edit i j /\ P i ==> P j) /\ EVERY P (fn_insts fn) ==>
+  EVERY P (fn_insts (ricf_transform_function fn_meta ctx_fns rma fn))
+Proof
+  `!f. fn_inst_ids_distinct f <=> ALL_DISTINCT (MAP (\i. i.inst_id) (fn_insts f))` by
+    simp[fn_inst_ids_distinct_def, fn_insts_def, fn_insts_blocks_map_id] >>
+  strip_tac >> simp[] >>
+  irule (BETA_RULE (Q.INST [`keep` |-> `\cur.
+      fn_inst_ids_distinct cur /\ EVERY P (fn_insts cur)`,
+    `out_ok` |-> `\cur. EVERY P (fn_insts cur)`] ricf_transform_invariant)) >>
+  fs[] >> conj_tac
+  >- (rpt gen_tac >> strip_tac >>
+      `ricf_function_edit cur (SND (ricf_function_step ctx cur))` by
+        metis_tac[ricf_round_certificate_edit, ricf_function_step_certificate] >>
+      conj_tac
+      >- (drule ricf_function_edit_ids >> simp[]) >>
+      drule_all ricf_edit_every >> simp[]) >>
+  fs[EVERY_MEM] >> metis_tac[clear_nops_fn_insts_subset]
 QED
 
 Theorem ricf_transform_function_add_label_first:
@@ -68,23 +86,11 @@ Theorem ricf_transform_function_add_label_first:
   EVERY (\i. i.inst_opcode = ADD ==> ~?op l. i.inst_operands = [op; Label l])
     (fn_insts (ricf_transform_function fn_meta ctx_fns rma fn))
 Proof
-  `!f. fn_inst_ids_distinct f <=> ALL_DISTINCT (MAP (\i. i.inst_id) (fn_insts f))` by
-    simp[fn_inst_ids_distinct_def, fn_insts_def, fn_insts_blocks_map_id] >>
-  strip_tac >> simp[] >>
-  irule (BETA_RULE (Q.INST [`keep` |-> `\cur.
-      fn_inst_ids_distinct cur /\
-      EVERY (\i. i.inst_opcode = ADD ==> !op l. i.inst_operands <> [op; Label l])
-        (fn_insts cur)`,
-    `out_ok` |-> `\cur. EVERY (\i. i.inst_opcode = ADD ==> !op l.
-      i.inst_operands <> [op; Label l]) (fn_insts cur)`] ricf_transform_invariant)) >>
-  fs[] >> conj_tac
-  >- (rpt gen_tac >> strip_tac >>
-      `ricf_function_edit cur (SND (ricf_function_step ctx cur))` by
-        metis_tac[ricf_round_certificate_edit, ricf_function_step_certificate] >>
-      conj_tac
-      >- (drule ricf_function_edit_ids >> simp[]) >>
-      drule ricf_edit_add_label_first >> simp[]) >>
-  fs[EVERY_MEM] >> metis_tac[clear_nops_fn_insts_subset]
+  strip_tac >>
+  irule (BETA_RULE (Q.INST [`P` |->
+    `\i. i.inst_opcode = ADD ==> ~?op l. i.inst_operands = [op; Label l]`]
+    ricf_transform_function_every)) >>
+  simp[ricf_inst_edit_def] >> rpt strip_tac >> gvs[]
 QED
 
 Triviality ricf_certificate_single_writers:

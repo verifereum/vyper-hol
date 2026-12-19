@@ -41,12 +41,13 @@ Proof
   drule_all ircf_try_forward_every >> simp[]
 QED
 
-Theorem ircf_transform_function_add_label_first:
-  EVERY (\i. i.inst_opcode = ADD ==>
-    ~?op l. i.inst_operands = [op; Label l]) (fn_insts fn) ==>
-  EVERY (\i. i.inst_opcode = ADD ==>
-    ~?op l. i.inst_operands = [op; Label l])
-    (fn_insts (ircf_transform_function metadata funcs rma fn))
+Theorem ircf_transform_function_every:
+  (!i. P i ==> P (mk_nop_inst i)) /\
+  (!i r. P i ==>
+    P (i with inst_operands := MAP (\op. case op of Var x => Var (r x) | _ => op)
+      i.inst_operands)) /\
+  EVERY P (fn_insts fn) ==>
+  EVERY P (fn_insts (ircf_transform_function metadata funcs rma fn))
 Proof
   strip_tac >> simp[ircf_transform_function_def] >>
   qabbrev_tac `ctx = icf_build_ctx metadata funcs rma fn` >> gvs[] >>
@@ -54,24 +55,31 @@ Proof
   `new_blocks = MAP (\bb. SND (ircf_transform_block ctx bb)) fn.fn_blocks` by
     (mp_tac (Q.ISPECL [`ircf_transform_block ctx`, `fn.fn_blocks`, `F`, `[]:basic_block list`]
        FOLDL_block_pass_SND) >> fs[pairTheory.UNCURRY]) >>
-  `EVERY (\i. i.inst_opcode = ADD ==> ~?op l. i.inst_operands = [op; Label l])
-    (fn_insts (fn with fn_blocks := new_blocks))` by
-    (qpat_x_assum `EVERY _ (fn_insts fn)` mp_tac >>
-     simp[fn_insts_def, fn_insts_blocks_flat, EVERY_FLAT, EVERY_MAP] >>
-     strip_tac >> PURE_ONCE_REWRITE_TAC[EVERY_MEM] >>
-     CONV_TAC (DEPTH_CONV BETA_CONV) >> rpt strip_tac >>
+  `EVERY P (fn_insts (fn with fn_blocks := new_blocks))` by
+    (fs[fn_insts_def, fn_insts_blocks_flat, EVERY_FLAT, EVERY_MAP] >>
+     PURE_ONCE_REWRITE_TAC[EVERY_MEM] >> rpt strip_tac >>
      simp[ircf_transform_block_eq_foldl] >>
-     irule (BETA_RULE (Q.INST [`P` |->
-       `\i. i.inst_opcode = ADD ==> !op l. i.inst_operands <> [op; Label l]`]
-       ircf_block_fold_every)) >> simp[mk_nop_inst_def] >>
-     conj_tac
-     >- (rpt strip_tac >> fs[MAP_EQ_CONS] >>
-         qpat_x_assum `Label _ = _` mp_tac >>
-         rename1 `Label _ = operand_CASE last _ _ _` >>
-         Cases_on `last` >> gvs[] >> metis_tac[]) >>
-      fs[EVERY_MEM] >> metis_tac[]) >>
+     irule ircf_block_fold_every >> simp[] >>
+     fs[EVERY_MEM] >> metis_tac[]) >>
   IF_CASES_TAC >> simp[] >>
   gvs[EVERY_MEM] >> metis_tac[clear_nops_fn_insts_subset]
+QED
+
+Theorem ircf_transform_function_add_label_first:
+  EVERY (\i. i.inst_opcode = ADD ==>
+    ~?op l. i.inst_operands = [op; Label l]) (fn_insts fn) ==>
+  EVERY (\i. i.inst_opcode = ADD ==>
+    ~?op l. i.inst_operands = [op; Label l])
+    (fn_insts (ircf_transform_function metadata funcs rma fn))
+Proof
+  strip_tac >>
+  irule (BETA_RULE (Q.INST [`P` |->
+    `\i. i.inst_opcode = ADD ==> ~?op l. i.inst_operands = [op; Label l]`]
+    ircf_transform_function_every)) >> simp[mk_nop_inst_def] >>
+  rpt strip_tac >> fs[MAP_EQ_CONS] >>
+  qpat_x_assum `Label _ = _` mp_tac >>
+  rename1 `Label _ = operand_CASE last _ _ _` >>
+  Cases_on `last` >> gvs[] >> metis_tac[]
 QED
 
 Theorem ircf_transform_function_single_writers:
