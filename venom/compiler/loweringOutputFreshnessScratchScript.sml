@@ -1,6 +1,6 @@
 Theory loweringOutputFreshnessScratch
 Ancestors
-  compileUnit venomExecSemantics venomInst list pred_set arithmetic pair
+  compileUnit venomExecSemantics venomInst list pred_set arithmetic pair string
   compileEnv emitHelper emitHelperProps exprLoweringProps compilerInstructionSuffix
   loweringShapeDefs loweringShapeRules loweringStateRelDefs loweringPackageInsts
   allocaFrontierBound vyperCompiler venomWf stmtLowering finite_map context abiEncoder exprLowering builtinStrings builtinSimple builtinMath builtinMisc
@@ -22,6 +22,13 @@ val lowering_deploy_unique_nonassign_outputs_statement = ``
   lower_vyper_deploy_unit_mods mods exps rpolicy runtime_bytecode = SOME unit ==>
   ^unique_nonassign_outputs unit``;
 
+val unit_output_names_ok = ``\unit.
+  EVERY (\fn. EVERY (\i. EVERY (isPREFIX "%") i.inst_outputs) (fn_insts fn))
+    unit.cu_context.ctx_functions``;
+
+val packaged_outputs = ``\unit.
+  ^unique_nonassign_outputs unit /\ (track_prefix ==> ^unit_output_names_ok unit)``;
+
 val nonassign_output_identity = ``\code.
   !i j v. MEM i code /\ MEM j code /\ i.inst_opcode <> ASSIGN /\
     MEM v i.inst_outputs /\ MEM v j.inst_outputs ==> j = i``;
@@ -31,14 +38,25 @@ val protected_outputs = ``\protected reserved code.
     ?i. MEM i code /\ MEM v i.inst_outputs /\
         !j. MEM j code /\ MEM v j.inst_outputs ==> j = i /\ v NOTIN reserved``;
 
+val output_name_ok = ``\st v.
+  if track_prefix then not_fresh_at st v /\ ?suffix. v = STRING #"%" suffix
+  else not_fresh_at st v``;
+
 val output_state_ok = ``\reserved st.
   ^nonassign_output_identity (state_insts st) /\
-  (!i v. MEM i (state_insts st) /\ MEM v i.inst_outputs ==> not_fresh_at st v) /\
-  (!v. v IN reserved ==> not_fresh_at st v /\
+  (!i v. MEM i (state_insts st) /\ MEM v i.inst_outputs ==> ^output_name_ok st v) /\
+  (!v. v IN reserved ==> ^output_name_ok st v /\
     !i. MEM i (state_insts st) /\ MEM v i.inst_outputs ==> i.inst_opcode = ASSIGN) /\
   ^protected_outputs protected reserved (state_insts st)``;
 
 val ordinary_output_state_ok = subst [``protected:string set`` |-> ``{}:string set``] output_state_ok;
+val output_state_without_prefix =
+  rhs (concl (PURE_REWRITE_CONV [COND_CLAUSES]
+    (subst [``track_prefix:bool`` |-> ``F``] ordinary_output_state_ok)));
+
+fun without_prefix th =
+  PURE_REWRITE_RULE [COND_CLAUSES, IMP_CLAUSES, AND_CLAUSES]
+    (BETA_RULE (Q.INST [`track_prefix` |-> `F`] th));
 
 val preserves_outputs = ``\reserved (m:'a compiler).
   !st. ^output_state_ok reserved st ==> ^output_state_ok reserved (SND (m st))``;
@@ -57,21 +75,31 @@ Proof
   Cases_on `P h` >> simp[FILTER_EQ_NIL, EVERY_MEM] >> metis_tac[]
 QED
 
-Triviality package_nonassign_outputs:
+Triviality package_outputs:
   extract_context_with_internals entry internals st = SOME (ctx,data) /\
   ctx_inst_ids_distinct ctx /\ ^nonassign_output_identity (state_insts st) /\
+  (!i v. MEM i (state_insts st) /\ MEM v i.inst_outputs ==> ^output_name_ok st v) /\
   unit.cu_context.ctx_functions = ctx.ctx_functions ==>
-  ^unique_nonassign_outputs unit
+  ^packaged_outputs unit
 Proof
   BETA_TAC >> strip_tac >>
   `EVERY (\func. EVERY (\i. MEM i (state_insts st)) (fn_insts func))
       ctx.ctx_functions` by
     (irule extract_context_with_internals_every >> simp[EVERY_MEM] >> metis_tac[]) >>
-  rpt gen_tac >> simp[] >> strip_tac >>
-  irule filter_unique_member >> simp[] >>
   conj_tac
-  >- (fs[EVERY_MEM] >> metis_tac[]) >>
-  drule_all ctx_inst_ids_distinct_fn >> disch_then (irule o MATCH_MP ALL_DISTINCT_MAP)
+  >- (rpt gen_tac >> simp[] >> strip_tac >>
+      irule filter_unique_member >> simp[] >>
+      conj_tac
+      >- (fs[EVERY_MEM] >> metis_tac[]) >>
+      drule_all ctx_inst_ids_distinct_fn >> disch_then (irule o MATCH_MP ALL_DISTINCT_MAP)) >>
+  qpat_x_assum `EVERY _ ctx.ctx_functions`
+    (assume_tac o REWRITE_RULE [EVERY_MEM]) >>
+  asm_simp_tac bool_ss [EVERY_MEM] >> rpt strip_tac >>
+  rename1 `MEM v i.inst_outputs` >>
+  `MEM i (state_insts st)` by metis_tac[] >>
+  qpat_x_assum `!i v. MEM i (state_insts st) /\ MEM v i.inst_outputs ==> _`
+    (qspecl_then [`i`, `v`] mp_tac) >> asm_simp_tac bool_ss [] >>
+  strip_tac >> gvs[isPREFIX_THM]
 QED
 
 Triviality output_state_remove_reservations:
@@ -91,7 +119,7 @@ QED
 Triviality output_state_append_instruction:
   ^output_state_ok reserved st /\ st.cs_next_var <= st'.cs_next_var /\
   state_insts st' = state_insts st ++ [inst] /\
-  (!v. MEM v inst.inst_outputs ==> not_fresh_at st' v /\
+  (!v. MEM v inst.inst_outputs ==> ^output_name_ok st' v /\
     (inst.inst_opcode = ASSIGN /\ v IN reserved \/
      v NOTIN reserved /\ !i. MEM i (state_insts st) ==> ~MEM v i.inst_outputs)) ==>
   ^output_state_ok reserved st'
@@ -241,8 +269,9 @@ Proof
   first_assum (mp_tac o MATCH_MP (el 5 (CONJUNCTS (BETA_RULE output_state_primitives)))) >>
   mp_tac (BETA_RULE (Q.INST [`st` |-> `st`, `n` |-> `st.cs_next_var`] fresh_name_free)) >>
   impl_tac >- (conj_tac >- first_assum ACCEPT_TAC >> simp[]) >>
-  simp[NoAsms, fresh_var_def, state_insts_def, all_blocks_def, generated_name_below_supply] >>
-  rpt strip_tac >> gvs[generated_name_below_supply] >> metis_tac[]
+  simp[NoAsms, fresh_var_def, state_insts_def, all_blocks_def,
+       generated_name_below_supply, isPREFIX_THM] >>
+  rpt strip_tac >> gvs[generated_name_below_supply, isPREFIX_THM] >> metis_tac[]
 QED
 
 Triviality output_state_reserving_bind:
@@ -1110,7 +1139,7 @@ fun package_outputs_tac packaged =
     (fn extracted =>
       let
         val rule = PART_MATCH (fst o dest_conj o fst o dest_imp)
-          (BETA_RULE package_nonassign_outputs) (concl extracted)
+          (BETA_RULE package_outputs) (concl extracted)
       in
         assume_tac extracted >>
         mp_tac (Q.INST [`unit` |-> `<| cu_context := ^packaged; cu_data_segment := [] |>`] rule)
@@ -1125,7 +1154,7 @@ Triviality output_state_run_lowering:
       rpolicy.rpol_frontend_dispatch buckets metadata dense entry_info) /\
   run_lowering selectors external_fns internal_fns fallback rpolicy
     buckets metadata dense entry_info entry = SOME unit ==>
-  ^unique_nonassign_outputs unit
+  ^packaged_outputs unit
 Proof
   BETA_TAC >> strip_tac >>
   qpat_x_assum `run_lowering _ _ _ _ _ _ _ _ _ _ = _` mp_tac >>
@@ -1134,14 +1163,14 @@ Proof
   first_x_assum (qspec_then `initial_compile_state entry` mp_tac) >>
   simp[initial_compile_state_insts] >> strip_tac >>
   package_outputs_tac ``ctx:venom_context`` >> simp[] >>
-  impl_tac >- first_assum ACCEPT_TAC >> REWRITE_TAC []
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >> REWRITE_TAC []
 QED
 
 Triviality output_state_run_grouped_lowering:
   ^(inst [alpha |-> ``:unit``] preserves_ordinary_outputs) {}
     (compile_generate_grouped_runtime groups internal_fns fallback) /\
   run_grouped_lowering groups internal_fns fallback rpolicy entry = SOME unit ==>
-  ^unique_nonassign_outputs unit
+  ^packaged_outputs unit
 Proof
   BETA_TAC >> strip_tac >>
   qpat_x_assum `run_grouped_lowering _ _ _ _ _ = _` mp_tac >>
@@ -1150,7 +1179,7 @@ Proof
   first_x_assum (qspec_then `initial_compile_state entry` mp_tac) >>
   simp[initial_compile_state_insts] >> strip_tac >>
   package_outputs_tac ``ctx:venom_context`` >> simp[] >>
-  impl_tac >- first_assum ACCEPT_TAC >> REWRITE_TAC []
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >> REWRITE_TAC []
 QED
 
 Triviality output_state_run_deploy_lowering:
@@ -1159,7 +1188,7 @@ Triviality output_state_run_deploy_lowering:
       internal_fns ce stmts pay nr nk ut) /\
   run_deploy_lowering has_ctor rpolicy bytecode imm ctor_args data_size internal_fns
     ce stmts pay nr nk ut entry = SOME unit ==>
-  ^unique_nonassign_outputs unit
+  ^packaged_outputs unit
 Proof
   BETA_TAC >> strip_tac >>
   qpat_x_assum `run_deploy_lowering _ _ _ _ _ _ _ _ _ _ _ _ _ _ = _` mp_tac >>
@@ -1170,7 +1199,7 @@ Proof
   simp[initial_compile_state_insts] >> strip_tac >>
   package_outputs_tac ``install_immutable_reservation imm ctx`` >>
   simp[ctx_inst_ids_distinct_def, install_immutable_reservation_def] >>
-  impl_tac >- first_assum ACCEPT_TAC >> REWRITE_TAC []
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >> REWRITE_TAC []
 QED
 
 Triviality output_state_internal_call:
@@ -1539,6 +1568,16 @@ val builtin_outputs = [output_state_binop, output_state_literal, output_state_st
     output_state_simple_builtins, output_state_builtin_math, output_state_builtin_misc,
     output_state_hashing, output_state_byte_helpers, output_state_byte_slices]);
 
+Triviality array_literal_case:
+  (case expr of Builtin _ (MakeArray _ _) elems => on_array elems | _ => other) =
+  case (case expr of Builtin _ (MakeArray _ _) elems => SOME elems | _ => NONE) of
+    SOME elems => on_array elems
+  | NONE => other
+Proof
+  Cases_on `expr` >> simp[] >>
+  rename1 `vyperAST$builtin_CASE builtin` >> Cases_on `builtin` >> simp[]
+QED
+
 Triviality output_state_builtin_body:
   (!r. ^compiler_callback_outputs r cfn) ==>
   !ce rt ty bi args. ^preserves_vv_outputs reserved (compile_builtin_dispatch_body cfn ce rt ty bi args)
@@ -1566,7 +1605,10 @@ Proof
   >- (body_outputs_tac builtin_outputs)
   >- (body_outputs_tac builtin_outputs)
   >- (body_outputs_tac builtin_outputs)
-  >- (body_outputs_tac builtin_outputs)
+  >- (gen_tac >> PURE_REWRITE_TAC [LET_THM] >> BETA_TAC >> split_pair_result_tac
+      >- (Ho_Rewrite.PURE_ONCE_REWRITE_TAC [array_literal_case] >>
+          body_outputs_tac builtin_outputs) >>
+      body_outputs_tac builtin_outputs)
   >- (body_outputs_tac builtin_outputs)
   >- (body_outputs_tac builtin_outputs)
   >- (body_outputs_tac builtin_outputs)
@@ -2105,7 +2147,7 @@ QED
 
 val local_ready = ``\ce id reserved st.
   !v size. FLOOKUP ce.ce_vars id = SOME (PtrVar (Var v) size) ==>
-    not_fresh_at st v /\ v NOTIN reserved /\
+    ^output_name_ok st v /\ v NOTIN reserved /\
     !i. MEM i (state_insts st) ==> ~MEM v i.inst_outputs``;
 
 val stmt_local_ready = ``\ce stmt reserved st.
@@ -2132,7 +2174,7 @@ Proof
   conj_tac >- first_assum ACCEPT_TAC >>
   simp[NoAsms, mk_inst_def, state_insts_def, all_blocks_def, FLAT_APPEND, APPEND_ASSOC] >>
   rpt conj_tac
-  >- (qpat_assum `not_fresh_at st v` mp_tac >> simp[NoAsms, not_fresh_at_def])
+  >- (Cases_on `track_prefix` >> gvs[not_fresh_at_def])
   >- first_assum ACCEPT_TAC >>
   gen_tac >> strip_tac >>
   qpat_assum `!i. MEM i (state_insts st) ==> ~MEM v i.inst_outputs` match_mp_tac >>
@@ -2141,7 +2183,7 @@ QED
 
 Triviality output_state_fresh_name_pending:
   ^output_state_ok reserved st /\ fresh_var st = (v, st') ==>
-  ^output_state_ok reserved st' /\ not_fresh_at st' v /\ v NOTIN reserved /\
+  ^output_state_ok reserved st' /\ (^output_name_ok st' v /\ v NOTIN reserved) /\
   (!i. MEM i (state_insts st') ==> ~MEM v i.inst_outputs)
 Proof
   REPEAT (CHANGED_TAC BETA_TAC) >> disch_then (CONJUNCTS_THEN ASSUME_TAC) >>
@@ -2154,7 +2196,7 @@ Proof
   simp[] >> disch_then (CONJUNCTS_THEN (SUBST_ALL_TAC o SYM)) >>
   mp_tac (BETA_RULE (Q.INST [`n` |-> `st.cs_next_var`] fresh_name_free)) >>
   impl_tac >- (conj_tac >- first_assum ACCEPT_TAC >> simp[]) >>
-  simp[state_insts_def, all_blocks_def, generated_name_below_supply] >>
+  simp[state_insts_def, all_blocks_def, generated_name_below_supply, isPREFIX_THM] >>
   disch_then (ACCEPT_TAC o CONJUNCT2)
 QED
 
@@ -2885,8 +2927,9 @@ fun runner_output_tac rule =
       (BETA_RULE rule) (concl success)) >>
     conj_tac >| [ALL_TAC, ACCEPT_TAC success]);
 
-Theorem lowering_runtime_unique_nonassign_outputs:
-  ^lowering_runtime_unique_nonassign_outputs_statement
+Triviality lowering_runtime_packaged_outputs:
+  lower_vyper_runtime_unit_mods mods exps rpolicy = SOME unit ==>
+  ^packaged_outputs unit
 Proof
   BETA_TAC >> simp[lower_vyper_runtime_unit_mods_def] >>
   pairarg_tac >> simp[] >>
@@ -2904,8 +2947,9 @@ Proof
     BETA_RULE unit_external_package_ready, BETA_RULE unit_fallback_package_ready]
 QED
 
-Theorem lowering_deploy_unique_nonassign_outputs:
-  ^lowering_deploy_unique_nonassign_outputs_statement
+Triviality lowering_deploy_packaged_outputs:
+  lower_vyper_deploy_unit_mods mods exps rpolicy runtime_bytecode = SOME unit ==>
+  ^packaged_outputs unit
 Proof
   BETA_TAC >> simp[lower_vyper_deploy_unit_mods_def] >>
   pairarg_tac >> simp[] >> pairarg_tac >> simp[] >> strip_tac >>
@@ -2915,6 +2959,31 @@ Proof
   qpat_x_assum `set_constructor_package_target _ _ = _`
     (mp_tac o Q.AP_TERM `FST`) >>
   simp[] >> disch_then (SUBST1_TAC o SYM) >> simp[]
+QED
+
+Theorem lowering_runtime_unique_nonassign_outputs:
+  ^lowering_runtime_unique_nonassign_outputs_statement
+Proof
+  BETA_TAC >> MATCH_ACCEPT_TAC (without_prefix lowering_runtime_packaged_outputs)
+QED
+
+Theorem lowering_deploy_unique_nonassign_outputs:
+  ^lowering_deploy_unique_nonassign_outputs_statement
+Proof
+  BETA_TAC >> MATCH_ACCEPT_TAC (without_prefix lowering_deploy_packaged_outputs)
+QED
+
+Theorem lower_vyper_unit_output_names:
+  !deploy mods exps rp runtime_bc unit.
+    (if deploy then lower_vyper_deploy_unit_mods mods exps rp runtime_bc
+     else lower_vyper_runtime_unit_mods mods exps rp) = SOME unit ==>
+    ^unit_output_names_ok unit
+Proof
+  Cases >> BETA_TAC >> simp[] >> rpt strip_tac
+  >- (drule (BETA_RULE (Q.INST [`track_prefix` |-> `T`] lowering_deploy_packaged_outputs)) >>
+      simp_tac bool_ss []) >>
+  drule (BETA_RULE (Q.INST [`track_prefix` |-> `T`] lowering_runtime_packaged_outputs)) >>
+  simp_tac bool_ss []
 QED
 
 Triviality protect_fixed_region_output:
@@ -2960,7 +3029,7 @@ Proof
 QED
 
 Theorem lowering_fixed_region_stmts_output:
-  ^ordinary_output_state_ok {} st /\
+  ^output_state_without_prefix {} st /\
   compile_fixed_region_with_id sz st = ((aid,buf),entry) /\ ce.ce_alloca_locals /\
   compile_stmts ce lc ty stmts entry = ((),last) ==>
   ?v i. buf.buf_operand = Var v /\ MEM i (state_insts last) /\ MEM v i.inst_outputs /\
@@ -2969,13 +3038,13 @@ Proof
   CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
   disch_then (funpow 3 (CONJUNCTS_THEN2 ASSUME_TAC) ASSUME_TAC) >>
   mp_tac (BETA_RULE (Q.INST [`next` |-> `entry`, `reserved` |-> `{}:string set`]
-    protect_fixed_region_output)) >>
+    (without_prefix protect_fixed_region_output))) >>
   impl_tac >- (conj_tac >> first_assum ACCEPT_TAC) >>
   disch_then (qx_choose_then `v` (qx_choose_then `fixed_inst`
     (funpow 3 (CONJUNCTS_THEN2 ASSUME_TAC) ASSUME_TAC))) >>
   mp_tac (BETA_RULE (Q.SPECL [`ce`, `lc`, `ty`, `stmts`, `{}:string set`]
     (BETA_RULE (Q.INST [`protected` |-> `{v}:string set`]
-      (cj 2 (BETA_RULE output_state_statements)))))) >>
+      (cj 2 (without_prefix output_state_statements)))))) >>
   impl_tac >- first_assum ACCEPT_TAC >>
   disch_then (qspec_then `entry` mp_tac) >>
   impl_tac >- first_assum ACCEPT_TAC >>
@@ -2988,34 +3057,34 @@ QED
 
 Theorem lowering_deploy_entry_output_state:
   (has_ctor ==> ce.ce_alloca_locals) ==>
-  ^ordinary_output_state_ok {}
+  ^output_state_without_prefix {}
     (SND (compile_generate_deploy has_ctor n imm args sz [] ce stmts pay nr nk tr
            (initial_compile_state "__deploy")))
 Proof
   CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> strip_tac >>
   mp_tac (BETA_RULE (Q.INST [`protected` |-> `{}:string set`,
-    `reserved` |-> `{}:string set`, `internal_fns` |-> `[]`] output_state_generate_deploy)) >>
+    `reserved` |-> `{}:string set`, `internal_fns` |-> `[]`] (without_prefix output_state_generate_deploy))) >>
   impl_tac >- first_assum ACCEPT_TAC >>
   disch_then (qspec_then `initial_compile_state "__deploy"` match_mp_tac) >>
   simp[initial_compile_state_insts]
 QED
 
 Theorem lowering_internal_entry_output_state:
-  ^ordinary_output_state_ok {} st /\
+  ^output_state_without_prefix {} st /\
   compile_internal_fn_bodies prefix st = ((),before) /\
   new_block label before = (old,entry) ==>
-  ^ordinary_output_state_ok {} entry
+  ^output_state_without_prefix {} entry
 Proof
   CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
   disch_then (CONJUNCTS_THEN2 ASSUME_TAC (CONJUNCTS_THEN ASSUME_TAC)) >>
   mp_tac (BETA_RULE (Q.SPEC `prefix` (BETA_RULE (Q.INST [`protected` |-> `{}:string set`,
-    `reserved` |-> `{}:string set`] output_state_internal_bodies)))) >>
+    `reserved` |-> `{}:string set`] (without_prefix output_state_internal_bodies))))) >>
   disch_then (qspec_then `st` mp_tac) >> impl_tac >- first_assum ACCEPT_TAC >>
   PURE_ASM_REWRITE_TAC [SND] >> disch_then ASSUME_TAC >>
   `state_insts entry = state_insts before /\ before.cs_next_var <= entry.cs_next_var` by
     gvs[new_block_def, state_insts_def, all_blocks_def, MAP_APPEND, FLAT_APPEND] >>
   match_mp_tac (BETA_RULE (Q.INST [`st` |-> `before`, `protected` |-> `{}:string set`,
-    `reserved` |-> `{}:string set`] output_state_preserved_without_instructions)) >>
+    `reserved` |-> `{}:string set`] (without_prefix output_state_preserved_without_instructions))) >>
   conj_tac >- first_assum ACCEPT_TAC >> conj_tac >> first_assum ACCEPT_TAC
 QED
 
@@ -3119,18 +3188,18 @@ Proof
      gvs[Once comp_bind_def, markerTheory.Abbrev_def, pairTheory.UNCURRY] >>
      fs[Once comp_bind_def, pairTheory.UNCURRY]) >>
   match_mp_tac (BETA_RULE (Q.INST [`start` |-> `start:compile_state`,
-    `action` |-> `action:unit compiler`, `sz` |-> `cap:num`] fixed_region_then_outputs)) >>
+    `action` |-> `action:unit compiler`, `sz` |-> `cap:num`] (without_prefix fixed_region_then_outputs))) >>
   conj_tac
   >- (qunabbrev_tac `start` >> CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
       match_mp_tac (BETA_RULE (Q.SPEC `initial_compile_state "__deploy"`
         (BETA_RULE (Q.INST [`protected` |-> `{}:string set`,
-          `reserved` |-> `{}:string set`] deploy_value_check_outputs)))) >>
+          `reserved` |-> `{}:string set`] (without_prefix deploy_value_check_outputs))))) >>
       simp[initial_compile_state_insts]) >>
   conj_tac >- (qunabbrev_tac `start` >> CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> first_assum ACCEPT_TAC) >>
   conj_tac >- first_assum ACCEPT_TAC >>
   conj_tac >- first_assum ACCEPT_TAC >>
   gen_tac >> qunabbrev_tac `action` >> CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
-  match_mp_tac (BETA_RULE deploy_after_immutable_base_outputs) >> first_assum ACCEPT_TAC
+  match_mp_tac (without_prefix deploy_after_immutable_base_outputs) >> first_assum ACCEPT_TAC
 QED
 Theorem compile_deploy_entry_actions:
   compile_generate_deploy T n cap args data_sz [] ce stmts pay nr nk tr =
@@ -3214,7 +3283,7 @@ Proof
 QED
 
 Theorem lowering_internal_immutable_base_output:
-  ^ordinary_output_state_ok {} start /\
+  ^output_state_without_prefix {} start /\
   compile_fixed_region_with_id cap start = ((aid,buf),entry) /\
   ^internal_after_fixed_region ce params has_rb (SOME buf.buf_operand) nr nk tr view stmts rt entry = ((),last) /\
   ci_mono entry last ==>
@@ -3225,10 +3294,10 @@ Proof
   disch_then (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC) >>
   match_mp_tac (BETA_RULE (Q.INST [
     `action` |-> `^internal_after_fixed_region ce params has_rb (SOME buf.buf_operand) nr nk tr view stmts rt`,
-    `sz` |-> `cap:num`] fixed_region_then_outputs)) >>
+    `sz` |-> `cap:num`] (without_prefix fixed_region_then_outputs))) >>
   conj_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
   ntac 3 (conj_tac >- first_assum ACCEPT_TAC) >>
-  gen_tac >> ho_match_mp_tac (BETA_RULE output_state_bind) >> conj_tac
-  >- MATCH_ACCEPT_TAC (BETA_RULE internal_entry_outputs) >>
-  gen_tac >> BETA_TAC >> MATCH_ACCEPT_TAC (BETA_RULE internal_body_outputs)
+  gen_tac >> ho_match_mp_tac (without_prefix output_state_bind) >> conj_tac
+  >- MATCH_ACCEPT_TAC (without_prefix internal_entry_outputs) >>
+  gen_tac >> BETA_TAC >> MATCH_ACCEPT_TAC (without_prefix internal_body_outputs)
 QED
