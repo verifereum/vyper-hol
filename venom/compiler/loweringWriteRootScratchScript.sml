@@ -6326,8 +6326,8 @@ fun abi_return_tac kept =
 fun abi_consequence_tac ty pre post =
   ho_match_mp_tac (full_beta (Q.INST [`pre'` |-> pre, `post'` |-> post]
     (INST_TYPE [alpha |-> ty] write_step_consequence))) >>
-  conj_tac >- SIMP_TAC bool_ss [EVERY_DEF, CONJ_ASSOC] >>
-  conj_tac >| [ALL_TAC, SIMP_TAC bool_ss [EVERY_DEF, CONJ_ASSOC]];
+  conj_tac >- SIMP_TAC bool_ss [EVERY_DEF, CONJ_ASSOC, TypeBase.distinct_of ``:operand``] >>
+  conj_tac >| [ALL_TAC, SIMP_TAC bool_ss [EVERY_DEF, CONJ_ASSOC, TypeBase.distinct_of ``:operand``]];
 
 fun abi_keep_tac ty needed kept =
   abi_consequence_tac ty
@@ -6443,4 +6443,103 @@ Proof
   ntac 4 write_no_write_bind_tac >>
   abi_consequence_tac ``:operand`` `^abi_pre [dst]` `\v. ^abi_pre [dst]` >>
   ho_match_mp_tac (full_beta write_step_nonwriting) >> prove_nonwrite_tac
+QED
+
+Triviality write_step_abi_complex:
+  ALL_DISTINCT (state_insts last) /\ ^unique_nonassign_definitions func /\
+  (!dp. EXISTS (\(_,_,_,d). d) (ei::rest) ==> ^abi_slot_step last (^abi_pre [dst; dp])
+    (compile_abi_encode_complex_elems dst src (ei::rest) 0 0 dp) (\v. ^abi_pre [dst; dp])) /\
+  (~EXISTS (\(_,_,_,d). d) (ei::rest) ==> ^abi_slot_step last (^abi_pre [dst; Lit 0w])
+    (compile_abi_encode_complex_elems dst src (ei::rest) 0 0 (Lit 0w))
+    (\v. ^abi_pre [dst; Lit 0w])) ==>
+  ^abi_slot_step last (^abi_pre [dst])
+    (compile_abi_encode_to_buf dst src (AbiComplex (ei::rest))) (\v. ^abi_pre [dst])
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
+  disch_then (funpow 3 (CONJUNCTS_THEN2 ASSUME_TAC) ASSUME_TAC) >>
+  PURE_ONCE_REWRITE_TAC [abiEncoderTheory.compile_abi_encode_child_def] >>
+  PURE_REWRITE_TAC [comp_ignore_bind_def, LET_THM] >> BETA_TAC >>
+  IF_CASES_TAC
+  >- (abi_allocate_tac ``[dst]:operand list`` `dyn_buf` >>
+      abi_store_tac ``[dyn_buf.buf_operand; dst]:operand list`` >>
+      abi_bind_tac ``:operand`` ``[dyn_buf.buf_operand; dst]:operand list`` >>
+      conj_tac
+      >- (abi_consequence_tac ``:operand`` `^abi_pre [dst; dyn_buf.buf_operand]`
+            `\v. ^abi_pre [dst; dyn_buf.buf_operand]` >>
+          FIRST_ASSUM guarded_write_step_tac) >>
+      gen_tac >>
+      abi_consequence_tac ``:operand`` `^abi_pre [dst]` `\v. ^abi_pre [dst]` >>
+      ho_match_mp_tac (full_beta write_step_nonwriting) >> prove_nonwrite_tac) >>
+  abi_bind_tac ``:operand`` ``[dst]:operand list`` >>
+  conj_tac
+  >- (abi_consequence_tac ``:operand`` `^abi_pre [dst; Lit 0w]` `\v. ^abi_pre [dst; Lit 0w]` >>
+      qpat_assum `~EXISTS _ _ ==> _` MATCH_MP_TAC >> first_assum ACCEPT_TAC) >>
+  gen_tac >> abi_return_tac ``[dst]:operand list``
+QED
+
+Triviality write_step_abi_complex_elems:
+  ^abi_slot_step last (^abi_pre [dst; dp])
+    (compile_abi_encode_complex_elems dst src rest (so + msz) (ho + asz) dp)
+    (\v. ^abi_pre [dst; dp]) /\
+  (!s. ^abi_slot_step last (^abi_pre [dst; dp])
+    (compile_abi_encode_child dst s info dyn ho dp) (\v. ^abi_pre [dst; dp])) ==>
+  ^abi_slot_step last (^abi_pre [dst; dp])
+    (compile_abi_encode_complex_elems dst src ((info,asz,msz,dyn)::rest) so ho dp)
+    (\v. ^abi_pre [dst; dp])
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
+  disch_then (CONJUNCTS_THEN2 ASSUME_TAC ASSUME_TAC) >>
+  PURE_ONCE_REWRITE_TAC [abiEncoderTheory.compile_abi_encode_child_def] >>
+  PURE_REWRITE_TAC [comp_ignore_bind_def] >> BETA_TAC >>
+  write_no_write_bind_tac >>
+  abi_bind_tac ``:operand`` ``[dst; dp]:operand list`` >>
+  conj_tac >- first_assum MATCH_ACCEPT_TAC >>
+  gen_tac >> first_assum ACCEPT_TAC
+QED
+
+Triviality write_step_abi_encode:
+  ALL_DISTINCT (state_insts last) /\ ^unique_nonassign_definitions func ==>
+  (!dst src info dyn off dp. ^abi_slot_step last (^abi_pre [dst; dp])
+    (compile_abi_encode_child dst src info dyn off dp) (\v. ^abi_pre [dst; dp])) /\
+  (!dst src info. ^abi_slot_step last (^abi_pre [dst])
+    (compile_abi_encode_to_buf dst src info) (\v. ^abi_pre [dst])) /\
+  (!dst src elems so ho dp. ^abi_slot_step last (^abi_pre [dst; dp])
+    (compile_abi_encode_complex_elems dst src elems so ho dp) (\v. ^abi_pre [dst; dp])) /\
+  (!dst src info asz msz len. ^abi_slot_step last (^abi_pre [dst])
+    (compile_abi_encode_dyn_loop dst src info asz msz len) (\v. ^abi_pre [dst]))
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> strip_tac >>
+  ho_match_mp_tac abiEncoderTheory.compile_abi_encode_child_ind >>
+  rpt conj_tac >>
+  REPEAT (gen_tac ORELSE disch_then (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC)) >>
+  FIRST [
+    match_mp_tac (full_beta write_step_abi_child) >>
+      conj_tac >- first_assum ACCEPT_TAC >> conj_tac >- first_assum ACCEPT_TAC >>
+      gen_tac >> Cases_on `dyn` >> FIRST_ASSUM guarded_write_step_tac,
+    match_mp_tac (full_beta write_step_abi_dynamic_array) >>
+      conj_tac >- first_assum ACCEPT_TAC >> conj_tac >- first_assum ACCEPT_TAC >>
+      gen_tac >> disch_tac >> FIRST_ASSUM guarded_write_step_tac,
+    match_mp_tac (full_beta write_step_abi_dynamic_loop) >>
+      conj_tac >- first_assum ACCEPT_TAC >> conj_tac >- first_assum ACCEPT_TAC >>
+      rpt gen_tac >> FIRST_ASSUM (fn th => MATCH_MP_TAC th >> simp[]),
+    abi_singleton_tac ``dst:operand`` >>
+      match_mp_tac (full_beta write_step_abi_bytes) >> simp[],
+    PURE_ONCE_REWRITE_TAC [abiEncoderTheory.compile_abi_encode_child_def] >>
+      FIRST [
+        abi_singleton_tac ``dst:operand`` >>
+          MATCH_ACCEPT_TAC (full_beta write_step_abi_static),
+        PURE_REWRITE_TAC [comp_ignore_bind_def] >> BETA_TAC >>
+          abi_store_tac ``[dst]:operand list`` >> abi_return_tac ``[dst]:operand list``,
+        abi_return_tac ``[dst]:operand list``,
+        abi_return_tac ``[dst; dp]:operand list``],
+    match_mp_tac (full_beta write_step_abi_complex) >>
+      conj_tac >- first_assum ACCEPT_TAC >> conj_tac >- first_assum ACCEPT_TAC >>
+      conj_tac
+      >- (gen_tac >> disch_tac >>
+          FIRST_ASSUM (fn th => MATCH_MP_TAC th >> simp[] >>
+            qexists_tac `<|buf_operand := dp; buf_size := 32|>` >> simp[])) >>
+      disch_tac >> qpat_assum `!ss hdyn. _ /\ _ /\ ~hdyn ==> _` MATCH_MP_TAC >> first_x_assum mp_tac >> simp[],
+    match_mp_tac (full_beta write_step_abi_complex_elems) >>
+      conj_tac >- (conj_tac >> first_assum MATCH_ACCEPT_TAC) >>
+      gen_tac >> first_assum MATCH_ACCEPT_TAC]
 QED
