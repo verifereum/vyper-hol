@@ -123,9 +123,11 @@ Proof
       `cs_extends sa s1 /\ cs_extends s1 s2` by
         (conj_tac
          >- qpat_assum `lower_value compile_expr _ _ _ sa = (_,s1)`
-              (ACCEPT_TAC o CONJUNCT1 o MATCH_MP (cj 2 exprLoweringPropsTheory.compile_expr_grows)) >>
+              (ACCEPT_TAC o CONJUNCT1 o
+               MATCH_MP (CONJUNCT2 exprLoweringPropsTheory.compile_expr_grows)) >>
          qpat_assum `lower_value compile_expr _ _ _ s1 = (_,s2)`
-           (ACCEPT_TAC o CONJUNCT1 o MATCH_MP (cj 2 exprLoweringPropsTheory.compile_expr_grows))) >>
+           (ACCEPT_TAC o CONJUNCT1 o
+            MATCH_MP (CONJUNCT2 exprLoweringPropsTheory.compile_expr_grows))) >>
       `fn_has_code sa s1 func /\ fn_has_code s1 s2 func /\
        fn_has_code s2 sb func` by
         (`cs_extends s1 sb` by
@@ -166,9 +168,11 @@ Proof
       `cs_extends shadow_sa shadow_s1 /\ cs_extends shadow_s1 shadow_s2` by
         (conj_tac
          >- qpat_assum `lower_value compile_expr _ _ _ shadow_sa = (_,shadow_s1)`
-              (ACCEPT_TAC o CONJUNCT1 o MATCH_MP (cj 2 exprLoweringPropsTheory.compile_expr_grows)) >>
+              (ACCEPT_TAC o CONJUNCT1 o
+               MATCH_MP (CONJUNCT2 exprLoweringPropsTheory.compile_expr_grows)) >>
          qpat_assum `lower_value compile_expr _ _ _ shadow_s1 = (_,shadow_s2)`
-           (ACCEPT_TAC o CONJUNCT1 o MATCH_MP (cj 2 exprLoweringPropsTheory.compile_expr_grows))) >>
+           (ACCEPT_TAC o CONJUNCT1 o
+            MATCH_MP (CONJUNCT2 exprLoweringPropsTheory.compile_expr_grows))) >>
       `cs_extends shadow_s1 shadow_sb` by
         metis_tac[compileEnvTheory.cs_extends_trans] >>
       `fn_has_code shadow_sa shadow_s1 shadow_func /\
