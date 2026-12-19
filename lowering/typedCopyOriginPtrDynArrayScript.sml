@@ -737,13 +737,14 @@ Proof
          contextCodegenRelTheory.source_memory_read_ranges_def,
          venomStateTheory.eval_operand_def, venomInstTheory.mk_inst_def] >>
   `gas_origin_ptr_path retaint cx (s,G,tn) []
-     (OK (u with vs_inst_idx := SUC s.vs_inst_idx),gf,tf)` by
-    (simp[NoAsms, Abbr `cx`, Abbr `gf`, Abbr `tf`, Abbr `inst`,
-          venomInstTheory.mk_inst_def] >>
-     irule (SRULE [venomInstTheory.mk_inst_def, mode_step_taint_non_alloca]
-       (Q.INST [`opc` |-> `MLOAD`] typed_copy_emit_inst_origin_ptr_path_mem_safe)) >>
-     simp[venomInstTheory.is_terminator_def] >>
-     gvs[venomInstTheory.mk_inst_def]) >>
+     (OK (u with vs_inst_idx := SUC s.vs_inst_idx),gf,
+      mode_step_taint retaint inst s u tn)` by
+    (simp[NoAsms, Abbr `cx`, Abbr `gf`, Abbr `inst`] >>
+     irule typed_copy_emit_inst_origin_ptr_path_mem_safe >>
+     simp[venomInstTheory.is_terminator_def] >> gvs[]) >>
+  `mode_step_taint retaint inst s u tn = tf` by
+    simp[Abbr `tf`, Abbr `inst`, venomInstTheory.mk_inst_def,
+         mode_step_taint_non_alloca] >>
   qexistsl [`u with vs_inst_idx := SUC s.vs_inst_idx`, `gf`, `tf`] >>
   simp[Abbr `u`, venomStateTheory.update_var_def,
        venomStateTheory.eval_operand_def, venomStateTheory.lookup_var_def,
