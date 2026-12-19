@@ -2115,6 +2115,80 @@ Proof
   simp[Abbr `decl`, mk_inst_def, is_pointer_preserving_op_def]
 QED
 
+Triviality write_step_param_usable:
+  ALL_DISTINCT (state_insts last) /\ ^unique_nonassign_definitions func ==>
+  ^(inst [alpha |-> ``:operand``] write_step) last
+    (\issued st. ^write_root_invariant P first last func ce issued reserved st)
+    (emit_op PARAM [Lit idx])
+    (\opnd issued st. ^write_root_invariant P first last func ce issued reserved st /\
+      ^usable_write_operand P func issued opnd)
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> strip_tac >>
+  ho_match_mp_tac (full_beta (Q.INST [
+    `pre'` |-> `\issued st. ^write_root_invariant P first last func ce issued reserved st`,
+    `post'` |-> `\opnd issued st. ^write_root_invariant P first last func ce issued reserved st /\
+     ?v. opnd = Var v /\
+       if w2n (idx:bytes32) IN P func.fn_name then
+         v IN issued /\ v IN fn_pv P func /\ ^one_origin P func v
+       else v NOTIN fn_pv P func`]
+    (INST_TYPE [alpha |-> ``:operand``] write_step_consequence))) >>
+  conj_tac >- simp[] >> conj_tac
+  >- (match_mp_tac (full_beta write_step_param) >> simp[]) >>
+  rpt gen_tac >> disch_then (CONJUNCTS_THEN2 ASSUME_TAC ASSUME_TAC) >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  qpat_x_assum `?name. v = Var name /\ _`
+    (Q.X_CHOOSE_THEN `name` (CONJUNCTS_THEN2 ASSUME_TAC ASSUME_TAC)) >>
+  Cases_on `w2n idx IN P func.fn_name` >> fs[] >>
+  match_mp_tac (full_beta scalar_one_origin) >> first_assum ACCEPT_TAC
+QED
+
+val internal_param_writes = ``\P func issued (params:(string # bool # operand) list # num).
+  EVERY (\(_,_,opnd). ^usable_write_operand P func issued opnd) (FST params)``;
+
+Triviality write_step_internal_param_decls:
+  ALL_DISTINCT (state_insts last) /\ ^unique_nonassign_definitions func ==>
+  !params idx. ^(inst [alpha |-> ``:(string # bool # operand) list # num``] write_step) last
+    (\issued st. ^write_root_invariant P first last func ce issued reserved st)
+    (compile_internal_param_decls params idx)
+    (\out issued st. ^write_root_invariant P first last func ce issued reserved st /\
+                     ^internal_param_writes P func issued out)
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> strip_tac >> Induct
+  >- (simp_tac (srw_ss()) [moduleLoweringTheory.compile_internal_param_decls_def,
+                         comp_return_def, ci_mono_refl] >>
+      rpt gen_tac >> disch_then (CONJUNCTS_THEN2 ASSUME_TAC STRIP_ASSUME_TAC) >>
+      qexists_tac `issued` >> simp[]) >>
+  qx_gen_tac `param` >> PairCases_on `param` >> qx_gen_tac `idx` >>
+  PURE_ONCE_REWRITE_TAC [moduleLoweringTheory.compile_internal_param_decls_def] >>
+  ho_match_mp_tac (full_beta (Q.INST [`post` |-> `\opnd. ^write_at P first last func ce reserved opnd`]
+    (INST_TYPE [alpha |-> ``:operand``, beta |-> ``:(string # bool # operand) list # num``]
+      write_step_bind))) >>
+  conj_tac >- (match_mp_tac (full_beta write_step_param_usable) >> simp[]) >>
+  qx_gen_tac `opnd` >>
+  ho_match_mp_tac (full_beta (Q.INST [`post` |-> `\params issued st.
+      (^write_root_invariant P first last func ce issued reserved st /\
+       ^internal_param_writes P func issued params) /\ ^usable_write_operand P func issued opnd`]
+    (INST_TYPE [alpha |-> ``:(string # bool # operand) list # num``] write_step_bind))) >>
+  conj_tac
+  >- (ho_match_mp_tac (full_beta (Q.INST [
+        `pre` |-> `\issued st. ^write_root_invariant P first last func ce issued reserved st`,
+        `post` |-> `\params issued st. ^write_root_invariant P first last func ce issued reserved st /\
+                      ^internal_param_writes P func issued params`,
+        `frame` |-> `\issued. ^usable_write_operand P func issued opnd`]
+        (INST_TYPE [alpha |-> ``:(string # bool # operand) list # num``] write_step_keep_issued))) >>
+      conj_tac >- first_assum (MATCH_ACCEPT_TAC o SPEC_ALL) >>
+      MATCH_ACCEPT_TAC (GEN_ALL (full_beta usable_write_operand_mono))) >>
+  qx_gen_tac `out` >>
+  PURE_REWRITE_TAC [comp_return_def, ci_mono_refl, pairTheory.FST, pairTheory.SND,
+    pairTheory.PAIR_EQ, listTheory.EVERY_DEF, pairTheory.UNCURRY_DEF] >> BETA_TAC >>
+  conj_tac >- simp[] >> rpt gen_tac >>
+  disch_then (CONJUNCTS_THEN2
+    (CONJUNCTS_THEN2 (CONJUNCTS_THEN2 ASSUME_TAC ASSUME_TAC) ASSUME_TAC) STRIP_ASSUME_TAC) >>
+  qpat_x_assum `_ = v` (SUBST_ALL_TAC o SYM) >>
+  qpat_x_assum `st = next` SUBST_ALL_TAC >>
+  qexists_tac `issued` >> simp[]
+QED
+
 Triviality write_step_concat_stores:
   ALL_DISTINCT (state_insts last) /\ ^unique_nonassign_definitions func /\
   (!e. MEM e args ==> ^(inst [alpha |-> ``:operand``] write_step) last
