@@ -1834,8 +1834,7 @@ Theorem focus_packet_coverage_for:
     generate_context_plan out.po_unit.cu_context = SOME cpl /\
     codegen_assembly rpolicy out.po_unit = SOME prog /\
     fin IN accepted_finalizers /\ fin rpolicy prog = SOME prog' /\
-    ((guarded \/ fin = asm_opt_finalizer) ==>
-       (!fn inst. MEM fn unit.cu_context.ctx_functions /\ MEM inst (fn_insts fn) ==>
+    ((!fn inst. MEM fn unit.cu_context.ctx_functions /\ MEM inst (fn_insts fn) ==>
                   ~MEM (Label "code_end") inst.inst_operands) /\
        LENGTH vs0.vs_data_section < dimword (:256) DIV 2) /\
     (fin = asm_opt_finalizer ==>
@@ -1861,8 +1860,7 @@ Theorem focus_packet_coverage_for:
       32 * ctx_dload_count unit.cu_context <= w2n fmp /\
     (!gs. ?D f extra.
       dead_wf D /\
-      ((guarded \/ fin = asm_opt_finalizer) ==>
-         !fn inst s.
+      (!fn inst s.
            raw_reachable (vs0 with <|vs_gas_readings := gs; vs_fmp := fmp; vs_initial_fmp := fmp|>)
              unit.cu_context fn inst s /\
            gas_cut (MIN (LENGTH (markf gs)) (LENGTH gs))
@@ -1959,8 +1957,7 @@ Theorem focus_packet_coverage_for:
   (inst9.inst_opcode <> INVOKE /\ ~is_terminator inst9.inst_opcode ==>
     source_memory_reads_disjoint cpl inst9 s9 /\
     context_source_memory_writes_disjoint cpl inst9 s9) /\
-  ((guarded \/ fin = asm_opt_finalizer) ==>
-    !dst x sz src off.
+  (!dst x sz src off.
       inst9.inst_opcode = CODECOPY /\ inst9.inst_operands = [dst; Var x; sz] /\
       code_end_var fn9 x /\ eval_operand (Var x) s9 = SOME src /\
       FLOOKUP asm_lo "code_end" = SOME off ==>
@@ -2224,15 +2221,13 @@ Theorem focus_packet_coverage_for:
         inst9.inst_opcode <> INVOKE /\
         ((?u. step_inst 0 (stage 9) inst9 s9 = Halt u) \/ (?ex u. step_inst 0 (stage 9) inst9 s9 = Abort ex u)) /\
         ~in_revert_forward fn9 s9 /\ visit_memory_guard cpl inst9 s9 /\
-        ((guarded \/ fin = asm_opt_finalizer) ==>
-          !dst x sz src off. inst9.inst_opcode = CODECOPY /\
+        (!dst x sz src off. inst9.inst_opcode = CODECOPY /\
             inst9.inst_operands = [dst; Var x; sz] /\ code_end_var fn9 x /\
             eval_operand (Var x) s9 = SOME src /\ FLOOKUP asm_lo "code_end" = SOME off ==>
             w2n (src - n2w off) < dimword (:256) DIV 2)) \/
     in_revert_forward fn9 s9 \/
     (inst9.inst_opcode <> INVOKE /\ ~visit_memory_guard cpl inst9 s9) \/
-    ((guarded \/ fin = asm_opt_finalizer) /\
-      ?dst x sz src off. inst9.inst_opcode = CODECOPY /\
+    (?dst x sz src off. inst9.inst_opcode = CODECOPY /\
         inst9.inst_operands = [dst; Var x; sz] /\ code_end_var fn9 x /\
         eval_operand (Var x) s9 = SOME src /\
         FLOOKUP asm_lo "code_end" = SOME off /\
@@ -2403,8 +2398,7 @@ Proof
   Cases_on `in_revert_forward fn9 s9`
   >- suspend "forward" >>
   Cases_on `(inst9.inst_opcode <> INVOKE /\ ~visit_memory_guard cpl inst9 s9) \/
-      ((guarded \/ fin = asm_opt_finalizer) /\
-       ?dst x sz src off. inst9.inst_opcode = CODECOPY /\
+      (?dst x sz src off. inst9.inst_opcode = CODECOPY /\
          inst9.inst_operands = [dst; Var x; sz] /\ code_end_var fn9 x /\
          eval_operand (Var x) s9 = SOME src /\
          FLOOKUP asm_lo "code_end" = SOME off /\
@@ -2417,8 +2411,7 @@ Resume focus_packet_coverage_for[guard]:
   SUBGOAL_THEN ``(inst9.inst_opcode <> INVOKE /\
        (~source_memory_reads_disjoint cpl inst9 s9 \/
         ~context_source_memory_writes_disjoint cpl inst9 s9)) \/
-    ((guarded \/ fin = asm_opt_finalizer) /\
-     ?dst x sz src off. inst9.inst_opcode = CODECOPY /\
+    (?dst x sz src off. inst9.inst_opcode = CODECOPY /\
        inst9.inst_operands = [dst; Var x; sz] /\ code_end_var fn9 x /\
        eval_operand (Var x) s9 = SOME src /\
        FLOOKUP asm_lo "code_end" = SOME off /\
@@ -2790,12 +2783,7 @@ Resume focus_packet_coverage_for[guard]:
               qpat_assum `~is_terminator inst9.inst_opcode` mp_tac >>
               qpat_assum `~context_source_memory_writes_disjoint cpl inst9 s9` mp_tac >>
               POP_ASSUM_LIST (K all_tac) >> simp[]) >>
-          qpat_assum `(guarded \/ fin = asm_opt_finalizer) ==> !dst x sz src off. _`
-            (fn bound => FIRST
-              [qpat_assum `guarded:bool`
-                 (mp_tac o MATCH_MP bound o C DISJ1 ``fin = asm_opt_finalizer``),
-               qpat_assum `fin = asm_opt_finalizer`
-                 (mp_tac o MATCH_MP bound o DISJ2 ``guarded:bool``)]) >>
+          qpat_assum `!dst x sz src off. _ ==> w2n (src - n2w off) < _` mp_tac >>
           qpat_assum `~(w2n _ < _)` mp_tac >>
           qpat_assum `FLOOKUP asm_lo "code_end" = SOME _` mp_tac >>
           qpat_assum `eval_operand (Var _) s9 = SOME _` mp_tac >>
@@ -3156,7 +3144,7 @@ Resume focus_packet_coverage_for[error]:
      qpat_assum `~in_revert_forward fn9 s9` mp_tac >>
      qpat_assum `~(inst8.inst_opcode = GAS /\ _)` mp_tac >>
      qpat_assum `~(inst9.inst_opcode = INVOKE /\ _)` mp_tac >>
-     qpat_assum `~((inst9.inst_opcode <> INVOKE /\ _) \/ ((guarded \/ fin = asm_opt_finalizer) /\ _))` mp_tac >>
+     qpat_assum `~((inst9.inst_opcode <> INVOKE /\ _) \/ (?dst x sz src off. _))` mp_tac >>
      POP_ASSUM_LIST (K all_tac) >> metis_tac[]) >>
   `?aa ra rst mem0. active_frame_plan_reloc asm_lo rpolicy out.po_unit cpl prog
       fn9 s9 aa ra rst mem0` by
