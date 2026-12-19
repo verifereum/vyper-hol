@@ -83,7 +83,7 @@ Proof
   `gas_path_ptr_edge F D lo ctx func PG G tn s 0
      (step_prov PG G inst u) (step_taint inst s u tn)
      (OK (u with vs_inst_idx := SUC s.vs_inst_idx))` by
-    (drule_all straight_line_ptr_edge >>
+    (drule_all (Q.INST [`retaint` |-> `F`] straight_line_ptr_edge) >>
      simp[Abbr `inst`, mk_inst_def, is_terminator_def]) >>
   `~(u with vs_inst_idx := SUC s.vs_inst_idx).vs_halted` by
     (simp[Abbr `u`, update_var_def, buffer_allocation_fields_def] >>
