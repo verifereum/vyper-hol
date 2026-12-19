@@ -10889,14 +10889,37 @@ Proof
   simp[] >> strip_tac >> metis_tac[SUBSET_TRANS]
 QED
 
+Triviality write_step_restore_some_env:
+  ^write_step last (^write_base_invariant P first last func ce reserved) m
+    (\v issued st. ?inner. ^write_base_invariant P first last func inner reserved issued st) ==>
+  ^write_step last (^write_base_invariant P first last func ce reserved) m
+    (\v. ^write_base_invariant P first last func ce reserved)
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
+  disch_then (CONJUNCTS_THEN2 ASSUME_TAC ASSUME_TAC) >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  rpt gen_tac >> disch_then (CONJUNCTS_THEN2 ASSUME_TAC STRIP_ASSUME_TAC) >>
+  qpat_assum `!xs st v next. _ ==> ?ys. xs SUBSET ys /\ _`
+    (qspecl_then [`issued`,`st`,`v`,`next`] mp_tac) >>
+  impl_tac >- (ntac 2 (conj_tac >- first_assum ACCEPT_TAC) >> first_assum ACCEPT_TAC) >>
+  disch_then (qx_choose_then `seen`
+    (CONJUNCTS_THEN2 ASSUME_TAC (qx_choose_then `inner` ASSUME_TAC))) >>
+  qexists_tac `seen` >> conj_tac >- first_assum ACCEPT_TAC >>
+  match_mp_tac (full_beta (Q.INST [`ce` |-> `ce`, `inner` |-> `inner`,
+    `issued` |-> `issued`, `seen` |-> `seen`, `st` |-> `st`]
+    write_root_invariant_restore_env)) >>
+  ntac 2 (conj_tac >- first_assum ACCEPT_TAC) >> first_assum ACCEPT_TAC
+QED
+
 Triviality write_step_external_function_body:
   ALL_DISTINCT (state_insts last) /\ ^unique_nonassign_definitions func /\ fn_ptr_ok P func /\
-  ^empty_write_env ce /\ ce.ce_alloca_locals ==>
+  ce.ce_alloca_locals ==>
   ^(inst [alpha |-> ``:unit``] write_base_step) P first last func ce reserved
     (compile_external_function_body ce args nr key trans view stmts ret)
 Proof
   CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
-  disch_then (funpow 3 (CONJUNCTS_THEN2 ASSUME_TAC) (CONJUNCTS_THEN ASSUME_TAC)) >>
+  disch_then (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC) >>
+  match_mp_tac (full_beta (INST_TYPE [alpha |-> ``:unit``] write_step_restore_some_env)) >>
   PURE_REWRITE_TAC [moduleLoweringTheory.compile_external_function_body_def] >>
   ho_match_mp_tac (full_beta (Q.INST [
     `fact` |-> `\out:compile_env. out.ce_alloca_locals`,
@@ -10913,7 +10936,80 @@ Proof
     (INST_TYPE [alpha |-> ``:unit``] write_step_consequence))) >>
   conj_tac >- SIMP_TAC bool_ss [] >> conj_tac
   >- (match_mp_tac (full_beta write_step_guarded_body) >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
-  rpt gen_tac >> disch_tac >>
-  match_mp_tac (full_beta (Q.INST [`ce` |-> `registered:compile_env`] write_root_invariant_empty_env)) >>
-  conj_tac >> first_assum ACCEPT_TAC
+  rpt gen_tac >> disch_tac >> qexists_tac `registered` >> first_assum ACCEPT_TAC
+QED
+
+val runtime_write_env = ``\ce. ^empty_write_env ce /\ ce.ce_alloca_locals``;
+
+Triviality no_write_entry_checks:
+  ^(inst [alpha |-> ``:unit``] no_write_step) (compile_entry_checks min_cds payable)
+Proof
+  BETA_TAC >>
+  PURE_REWRITE_TAC [moduleLoweringTheory.compile_entry_checks_def, comp_ignore_bind_def] >>
+  rpt no_write_abi_read_tac
+QED
+
+Triviality no_write_linear_dispatch_prefix:
+  ^(inst [alpha |-> ``:operand``] no_write_step) (compile_linear_dispatch_prefix fallback_lbl)
+Proof
+  BETA_TAC >>
+  PURE_REWRITE_TAC [moduleLoweringTheory.compile_linear_dispatch_prefix_def, comp_ignore_bind_def] >>
+  rpt no_write_abi_read_tac
+QED
+
+Triviality write_step_selector_case:
+  ^abi_decode_step last (^abi_pre kept) match_body (\u. ^abi_pre kept) ==>
+  ^abi_decode_step last (^abi_pre kept)
+    (compile_selector_case method_id sel lbl match_body) (\u. ^abi_pre kept)
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> disch_tac >>
+  PURE_REWRITE_TAC [moduleLoweringTheory.compile_selector_case_def, comp_ignore_bind_def] >>
+  ntac 4 (no_write_abi_decode_tac []) >>
+  abi_bind_tac ``:unit`` ``kept:operand list`` >> conj_tac >- first_assum ACCEPT_TAC >>
+  gen_tac >> BETA_TAC >> no_write_abi_decode_tac [] >> abi_return_tac ``kept:operand list``
+QED
+
+Triviality write_step_external_fn_body:
+  ALL_DISTINCT (state_insts last) /\ ^unique_nonassign_definitions func /\ fn_ptr_ok P func /\
+  ^runtime_write_env (FST package) ==>
+  ^abi_decode_step last (^abi_pre kept) (compile_external_fn_body package) (\u. ^abi_pre kept)
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> PairCases_on `package` >>
+  PURE_REWRITE_TAC [moduleLoweringTheory.compile_external_fn_body_def, comp_ignore_bind_def, pairTheory.FST] >>
+  disch_then (funpow 3 (CONJUNCTS_THEN2 ASSUME_TAC) (CONJUNCTS_THEN ASSUME_TAC)) >>
+  no_write_abi_decode_tac [no_write_entry_checks] >>
+  abi_base_step_tac ``:unit`` ``kept:operand list`` >>
+  match_mp_tac (full_beta (Q.INST [`cenv` |-> `package0:compile_env`]
+    (INST_TYPE [alpha |-> ``:unit``] write_step_in_empty_env))) >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  match_mp_tac (full_beta write_step_external_function_body) >>
+  rpt conj_tac >> first_assum ACCEPT_TAC
+QED
+
+Triviality write_step_linear_fn_checks:
+  ALL_DISTINCT (state_insts last) /\ ^unique_nonassign_definitions func /\ fn_ptr_ok P func /\
+  EVERY (\package. ^runtime_write_env (FST (SND package))) external_fns ==>
+  !selectors. ^abi_decode_step last (^abi_pre kept)
+    (compile_linear_fn_checks method_id selectors external_fns) (\u. ^abi_pre kept)
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
+  disch_then (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC) >>
+  Induct >- (PURE_REWRITE_TAC [moduleLoweringTheory.compile_linear_fn_checks_def] >>
+    abi_return_tac ``kept:operand list``) >>
+  qx_gen_tac `entry` >> PairCases_on `entry` >>
+  PURE_ONCE_REWRITE_TAC [moduleLoweringTheory.compile_linear_fn_checks_def] >>
+  PURE_REWRITE_TAC [comp_ignore_bind_def] >>
+  abi_bind_tac ``:unit`` ``kept:operand list`` >>
+  conj_tac
+  >- (Cases_on `ALOOKUP external_fns entry1`
+      >- (PURE_REWRITE_TAC [optionTheory.option_case_def] >> abi_return_tac ``kept:operand list``) >>
+      PURE_REWRITE_TAC [optionTheory.option_case_def] >> BETA_TAC >>
+      match_mp_tac (full_beta write_step_selector_case) >>
+      match_mp_tac (full_beta write_step_external_fn_body) >>
+      ntac 3 (conj_tac >- first_assum ACCEPT_TAC) >>
+      qpat_assum `ALOOKUP external_fns entry1 = SOME _` (assume_tac o MATCH_MP alistTheory.ALOOKUP_MEM) >>
+      qpat_assum `EVERY _ external_fns`
+        (mp_tac o full_beta o Q.SPEC `(entry1,x)` o REWRITE_RULE [EVERY_MEM]) >>
+      simp[]) >>
+  gen_tac >> BETA_TAC >> first_assum ACCEPT_TAC
 QED
