@@ -38,11 +38,11 @@ Theorem store_address_binop_uniform:
 Proof
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
   `(ctx_has_dalloca ctx ==> allocas_below_fmp s)` by simp[] >>
-  drule_all typed_copy_origin_ptr_binop_path >>
+  drule_all (Q.INST [`retaint` |-> `F`] typed_copy_origin_ptr_binop_path) >>
   disch_then (qspecl_then [`0`,`0`,`explicit`,`PG`,`G`,`ARB`] strip_assume_tac) >>
   `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
     (s,G,tn) [] (OK t,G',tn')` by
-    (gen_tac >> drule_all typed_copy_origin_ptr_binop_path >>
+    (gen_tac >> drule_all (Q.INST [`retaint` |-> `F`] typed_copy_origin_ptr_binop_path) >>
      disch_then (qspecl_then [`0`,`0`,`explicit`,`PG`,`G`,`D`] strip_assume_tac) >>
      gvs[]) >>
   `!p. not_fresh_at a p ==> p <> out` by

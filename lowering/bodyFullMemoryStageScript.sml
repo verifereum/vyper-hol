@@ -96,7 +96,7 @@ Proof
     `sa` |-> `sm`,`sb` |-> `sb`,`tv` |-> `tv`,`v` |-> `v`,
     `s` |-> `u`,`sw` |-> `sw`,`dw` |-> `(n2w b):bytes32`,
     `tn` |-> `tn1`,`G` |-> `G1`,`lo` |-> `lo`,`ctx` |-> `ctx`,
-    `func` |-> `func`,`explicit` |-> `explicit`,`PG` |-> `PG`]
+    `func` |-> `func`,`explicit` |-> `explicit`,`PG` |-> `PG`, `retaint` |-> `F`]
     (SPEC_ALL body_full_memory_copy_path)) >>
   (impl_tac >- simp[]) >> strip_tac >>
   rename1 `typed_copy_state_frame sm _ _ u t` >>

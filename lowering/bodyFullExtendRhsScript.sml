@@ -96,7 +96,7 @@ Proof
     metis_tac[type_widens_to_value_has_type, optionTheory.SOME_11] >>
   `val_wf stv (EL i vs) /\ val_wf dtv (EL i vs)` by
     metis_tac[cj 1 value_has_type_val_wf] >>
-  simp[] >> irule typed_copy_origin_ptr_rank_entry >>
+  simp[] >> irule (Q.INST [`retaint` |-> `F`] typed_copy_origin_ptr_rank_entry) >>
   simp[] >> qexists_tac `get_tenv cx` >>
   qpat_assum `expr_sim_inv_mods _ _ _ _ _` mp_tac >>
   PURE_REWRITE_TAC[expr_sim_inv_mods_def] >>

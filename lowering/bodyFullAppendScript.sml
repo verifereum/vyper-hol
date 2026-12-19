@@ -117,7 +117,7 @@ Proof
   >- suspend "bytestring" >>
   `val_store_size stv v = type_memory_size stv` by
     metis_tac[bodyDeclMemoryCoreTheory.val_store_size_non_bytestring] >>
-  mp_tac (SPEC_ALL bodyFullMemoryStoreTheory.body_full_memory_store_path) >>
+  mp_tac (SPEC_ALL (Q.INST [`retaint` |-> `F`] bodyFullMemoryStoreTheory.body_full_memory_store_path)) >>
   fs[] >> disch_then irule >> first_assum ACCEPT_TAC
 QED
 
@@ -136,7 +136,8 @@ Resume append_staged_store_path[bytestring]:
     metis_tac[reasonCopySourcePtrTheory.ptr_covers_mono] >>
   `w2n dw + type_memory_size stv < dimword (:256) /\
     w2n dw + type_memory_size stv <= s.vs_alloca_next` by decide_tac >>
-  drule_all bodyFullMemorySameTypeStoreTheory.body_full_memory_same_type_store_path >>
+  drule_all (Q.INST [`retaint` |-> `F`]
+    bodyFullMemorySameTypeStoreTheory.body_full_memory_same_type_store_path) >>
   disch_then (qspecl_then [`explicit`,`PG`] strip_assume_tac) >>
   `typed_copy_state_frame sa (w2n dw) (type_memory_size dtv) s t` by
     (irule typedMemoryCopyTheory.typed_copy_state_frame_subinterval >>
@@ -464,11 +465,11 @@ Theorem append_storage_address_binop_uniform[local]:
       FLOOKUP Gf p = FLOOKUP G p /\ op_taint tf (Var p) = op_taint tn (Var p))
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
-  drule_all typed_copy_origin_ptr_binop_path >>
+  drule_all (Q.INST [`retaint` |-> `F`] typed_copy_origin_ptr_binop_path) >>
   disch_then (qspecl_then [`0`,`0`,`explicit`,`PG`,`G`,`ARB`] strip_assume_tac) >>
   `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
     (s,G,tn) [] (OK t,G',tn')` by
-    (gen_tac >> drule_all typed_copy_origin_ptr_binop_path >>
+    (gen_tac >> drule_all (Q.INST [`retaint` |-> `F`] typed_copy_origin_ptr_binop_path) >>
      disch_then (qspecl_then [`0`,`0`,`explicit`,`PG`,`G`,`D`] strip_assume_tac) >>
      gvs[]) >>
   `!p. not_fresh_at a p ==> p <> out` by
@@ -2836,7 +2837,7 @@ Proof
       `off` |-> `0`, `len` |-> `0`, `w` |-> `w`, `ctx` |-> `ctx`,
       `lo` |-> `lo`, `G` |-> `G`, `tn` |-> `tn`, `func` |-> `func`,
       `D` |-> `D`, `PG` |-> `PG`, `explicit` |-> `explicit`]
-      typed_copy_origin_ptr_emit_op_path) >>
+      (Q.INST [`retaint` |-> `F`] typed_copy_origin_ptr_emit_op_path)) >>
      simp[Abbr `t`, Abbr `Gf`, Abbr `tf`, Abbr `ins`, Abbr `u`] >> metis_tac[]) >>
   `!y. not_fresh_at a y ==> y <> x` by
     (simp[Abbr `x`, not_fresh_at_def] >> metis_tac[arithmeticTheory.LESS_EQ_REFL]) >>
@@ -2892,7 +2893,7 @@ Proof
       `off` |-> `0`, `len` |-> `0`, `w` |-> `bp + n2w delta`, `ctx` |-> `ctx`,
       `x` |-> `bp`, `y` |-> `n2w delta`, `lo` |-> `lo`, `G` |-> `G`, `tn` |-> `tn`,
       `func` |-> `func`, `D` |-> `D`, `PG` |-> `PG`, `explicit` |-> `explicit`]
-      typed_copy_origin_ptr_binop_path) >> simp[]) >>
+      (Q.INST [`retaint` |-> `F`] typed_copy_origin_ptr_binop_path)) >> simp[]) >>
   qpat_assum `!D. ?out t G' tn'. _` (qspec_then `ARB` strip_assume_tac) >>
   `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,G',tn')` by
     (gen_tac >> qpat_assum `!D. ?out t G' tn'. _` (qspec_then `D` strip_assume_tac) >> gvs[]) >>
@@ -3257,7 +3258,8 @@ Proof
   qpat_x_assum `src = Var xs` SUBST_ALL_TAC >>
   `not_fresh_at sa xs` by metis_tac[] >>
   `w2n dw + type_memory_size tv <= s.vs_alloca_next` by decide_tac >>
-  drule_all bodyFullMemorySameTypeStoreTheory.body_full_memory_same_type_store_path >>
+  drule_all (Q.INST [`retaint` |-> `F`]
+    bodyFullMemorySameTypeStoreTheory.body_full_memory_same_type_store_path) >>
   disch_then (qspecl_then [`explicit`,`PG`] strip_assume_tac) >>
   qexistsl_tac [`t`,`Gf`,`tf`] >> simp[]
 QED
@@ -4961,7 +4963,7 @@ Proof
        t.vs_current_bb = b.cs_current_bb /\ t.vs_inst_idx = LENGTH b.cs_current_insts` by
     (gen_tac >>
      qpat_assum `!D out. ptr_inst_ok D _ _ _ _ _ _ _ _` (qspec_then `D` assume_tac) >>
-     mp_tac (Q.INST [`off` |-> `0`, `len` |-> `0`] typed_copy_origin_ptr_emit_op_path) >>
+     mp_tac (Q.INST [`off` |-> `0`, `len` |-> `0`] (Q.INST [`retaint` |-> `F`] typed_copy_origin_ptr_emit_op_path)) >>
      (impl_tac >- simp[]) >> strip_tac >>
      gvs[Abbr `t`, Abbr `Gf`, Abbr `tf`, Abbr `i`, Abbr `u`]) >>
   qexistsl_tac [`t`,`Gf`,`tf`] >>

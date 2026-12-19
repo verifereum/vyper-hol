@@ -152,7 +152,7 @@ Proof
   `ctx_has_dalloca ctx ==> allocas_below_fmp smach` by simp[] >>
   `emit_op ADD [Var root;Lit (n2w 28)] sm = (off,sb)` by simp[] >>
   drule_all (Q.SPECL [`root`, `28`, `4`, `capacity`]
-      typed_copy_origin_ptr_add_path) >>
+      (Q.INST [`retaint` |-> `F`] typed_copy_origin_ptr_add_path)) >>
   disch_then (qspecl_then [`explicit`, `PG`, `0`, `0`] strip_assume_tac) >>
   `w2n w + 32 <= s.vs_alloca_next` by decide_tac >>
   `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) []

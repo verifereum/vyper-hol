@@ -300,7 +300,7 @@ Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   qspecl_then [`root`, `32`, `n`, `32+n`, `sa`, `op`, `sb`, `w:bytes32`,
     `lo`, `explicit`, `ctx`, `func`, `PG`, `s`, `G`, `tn`, `0`, `0`]
-    mp_tac typed_copy_origin_ptr_add_path >>
+    mp_tac (Q.INST [`retaint` |-> `F`] typed_copy_origin_ptr_add_path) >>
   impl_tac >- simp[] >>
   disch_then (qx_choosel_then [`p`,`t`,`Gf`,`tf`] (map_every assume_tac o CONJUNCTS)) >>
   qexistsl_tac [`p`,`t`,`Gf`,`tf`] >> simp[] >> conj_tac
@@ -672,7 +672,7 @@ Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   mp_tac (Q.INST [`a` |-> `sa`, `b` |-> `sp`, `xs` |-> `target`,
     `sw` |-> `dw`, `lv` |-> `old_len`, `N` |-> `n`, `off` |-> `0`, `len` |-> `0`]
-    typed_copy_origin_ptr_dyn_read_path_bounded) >>
+    (Q.INST [`retaint` |-> `F`] typed_copy_origin_ptr_dyn_read_path_bounded)) >>
   impl_tac >- simp[] >>
   disch_then (qx_choosel_then [`u`,`Gu`,`tu`] (map_every assume_tac o CONJUNCTS)) >>
   `u.vs_fmp = s.vs_fmp /\ u.vs_initial_fmp = s.vs_initial_fmp /\

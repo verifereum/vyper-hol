@@ -43,7 +43,7 @@ Theorem array_length_emit_joint:
     ((t with vs_inst_idx := s.vs_inst_idx) with vs_vars := s.vs_vars) = s /\
     (!x. not_fresh_at sa x ==> lookup_var x t = lookup_var x s)
 Proof
-  strip_tac >> drule_all typed_copy_origin_ptr_emit_op_path >>
+  strip_tac >> drule_all (Q.INST [`retaint` |-> `F`] typed_copy_origin_ptr_emit_op_path) >>
   disch_then (qspecl_then [`0`, `0`, `explicit`, `PG`] strip_assume_tac) >>
   qexistsl_tac [`out`, `t`, `G'`, `tn'`] >>
   gvs[typed_copy_state_frame_def, update_var_def,

@@ -756,7 +756,8 @@ Resume return_valued_frag_full_mods_valued_midpoint_lifted[raw_copy_joint]:
   qspecl_then [`lo`,`gas_explicit_sites ctx shadow_ctx`,`ctx`,`func`,`PG`,
     `sr`,`sc`,`raw_src`,`raw_dst`,`raw_G`,`raw_tn`,`raw_alloc`,
     `source_w`,`raw_w`,`LENGTH bs`,`32 + 32 * word_size (LENGTH bs)`,`raw_bb`]
-    mp_tac bodyFullAllocGenericTheory.compile_store_bytestring_origin_ptr_path >>
+    mp_tac (Q.INST [`retaint` |-> `F`]
+      bodyFullAllocGenericTheory.compile_store_bytestring_origin_ptr_path) >>
   impl_tac
   >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
   disch_then (qx_choose_then `raw_copy_G` (qx_choose_then `raw_copy_tn`

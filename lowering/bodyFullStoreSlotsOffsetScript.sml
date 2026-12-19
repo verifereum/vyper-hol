@@ -94,7 +94,7 @@ Proof
    op_taint tn (Lit (n2w off)) = {}` by
     simp[eval_operand_def, op_taint_def] >>
   drule_all (SRULE [] (Q.INST [`opc` |-> `ADD`,
-    `w` |-> `(x:256 word) + y`] typed_copy_origin_ptr_binop_path)) >>
+    `w` |-> `(x:256 word) + y`] (Q.INST [`retaint` |-> `F`] typed_copy_origin_ptr_binop_path))) >>
   disch_then (qspecl_then [`0`,`0`,`explicit`,`PG`,`G`,`ARB`] strip_assume_tac) >>
   qmatch_asmsub_abbrev_tac `emit_op ADD [left;Lit (n2w off)] sa = _` >>
   `step_inst_base (mk_inst sa.cs_next_id ADD [left;Lit (n2w off)] [out]) s =

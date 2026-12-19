@@ -157,7 +157,7 @@ Proof
         tau = step_taint (mk_inst sa.cs_next_id opc [left;right] [o']) s
           (update_var o' w s) tn /\
         gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,K,tau)` by
-        (drule typed_copy_origin_ptr_binop_path >> simp[] >> metis_tac[]) >>
+        (drule (Q.INST [`retaint` |-> `F`] typed_copy_origin_ptr_binop_path) >> simp[] >> metis_tac[]) >>
       gvs[Abbr `i`, Abbr `u`]) >>
   `!q. not_fresh_at sa q ==> q <> out` by metis_tac[] >>
   `out = STRING #"%" (toString sa.cs_next_var)` by

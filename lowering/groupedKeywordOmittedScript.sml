@@ -259,7 +259,7 @@ Proof
        `xd` |-> `dst`, `xs` |-> `x`, `sw` |-> `a`, `dw` |-> `b`,
        `sa` |-> `mid`, `sb` |-> `last`, `s` |-> `t`, `G` |-> `G1`,
        `tn` |-> `tn1`, `lo` |-> `0`, `func` |-> `fn`]
-       compile_store_memory_typed_origin_ptr_path) >>
+       (Q.INST [`retaint` |-> `F`] compile_store_memory_typed_origin_ptr_path)) >>
      (impl_tac >- (simp[] >> metis_tac[])) >>
      disch_then (qx_choosel_then [`copy`,`Gf`,`tnf`] strip_assume_tac) >>
      qexistsl_tac [`copy`,`Gf`,`tnf`] >> simp[] >> metis_tac[]) >>

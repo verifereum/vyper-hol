@@ -262,7 +262,7 @@ Theorem abi_decode_loop_owned_branch_exact:
       op_taint tnf (Var p) = op_taint tn (Var p))
 Proof
   strip_tac >>
-  drule_all (typed_copy_origin_ptr_header_branch_path |> Q.GEN `D`) >>
+  drule_all ((Q.INST [`retaint` |-> `F`] typed_copy_origin_ptr_header_branch_path) |> Q.GEN `D`) >>
   disch_then assume_tac >>
   first_assum (qspecl_then [`explicit`, `PG`,
     `<|d_stor := K (K {}); d_trans := K (K {}); d_imm := K {}; d_ret := K {}|>`]

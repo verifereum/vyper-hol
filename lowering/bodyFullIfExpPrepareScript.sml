@@ -974,7 +974,7 @@ Resume ifexp_selected_arm_step_full_kept[widened]:
              MATCH_ACCEPT_TAC (GEN_ALL ifexp_alloca_origin_ptr_edge),
              MATCH_ACCEPT_TAC (GEN_ALL compile_alloc_buffer_ghost_frame_at),
              MATCH_ACCEPT_TAC (GEN_ALL compile_alloc_buffer_kept_frame_at),
-             MATCH_ACCEPT_TAC (GEN_ALL compile_store_memory_typed_origin_ptr_path),
+             MATCH_ACCEPT_TAC (GEN_ALL (Q.INST [`retaint` |-> `F`] compile_store_memory_typed_origin_ptr_path)),
              (qpat_assum `post_value_type cenv e = lowered_value_type cenv e`
                 (fn th => rewrite_tac[th]) >> first_assum ACCEPT_TAC),
              (asm_simp_tac bool_ss [] >> NO_TAC),
@@ -1019,7 +1019,7 @@ Resume ifexp_selected_arm_step_full_kept[bytes]:
              MATCH_ACCEPT_TAC (GEN_ALL ifexp_alloca_origin_ptr_edge),
              MATCH_ACCEPT_TAC (GEN_ALL compile_alloc_buffer_ghost_frame_at),
              MATCH_ACCEPT_TAC (GEN_ALL compile_alloc_buffer_kept_frame_at),
-             MATCH_ACCEPT_TAC (GEN_ALL compile_store_bytestring_origin_ptr_path),
+             MATCH_ACCEPT_TAC (GEN_ALL (Q.INST [`retaint` |-> `F`] compile_store_bytestring_origin_ptr_path)),
              (asm_simp_tac bool_ss [] >> NO_TAC),
              first_assum MATCH_ACCEPT_TAC,
              (qexists_tac `rty` >> simp[] >> rpt strip_tac >>

@@ -132,7 +132,7 @@ Proof
     (s,G,tn) [] (OK t,G',tf)` by
     (gen_tac >>
      mp_tac (Q.INST [`opc` |-> `MCOPY`, `args` |-> `[Var dst;Var src;count_op]`,
-       `outs` |-> `[]`, `func` |-> `fn`] typed_copy_emit_inst_origin_ptr_path) >>
+       `outs` |-> `[]`, `func` |-> `fn`] (Q.INST [`retaint` |-> `F`] typed_copy_emit_inst_origin_ptr_path)) >>
      simp[Abbr `t`, Abbr `copy_inst`, is_terminator_def] >> gvs[] >>
      qpat_x_assum `G = step_prov _ _ _ _` (fn th => rewrite_tac[GSYM th])) >>
   drule emit_inst_extends >> strip_tac >>

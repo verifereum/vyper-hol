@@ -98,7 +98,7 @@ Proof
   `compile_store_memory cenv (Var xs) (Var p) dty sty sa = ((),sb)` by
     gvs[compile_assign_value_def] >>
   mp_tac (Q.INST [`xd` |-> `p`,`tenv` |-> `get_tenv cx`]
-    (SPEC_ALL body_full_memory_store_path)) >>
+    (SPEC_ALL (Q.INST [`retaint` |-> `F`] body_full_memory_store_path))) >>
   (impl_tac >- (simp[] >> rpt conj_tac >> first_assum ACCEPT_TAC)) >> strip_tac >>
   qexistsl_tac [`t`,`Gf`,`tf`] >>
   conj_tac >- first_assum ACCEPT_TAC >>
@@ -178,7 +178,7 @@ Resume body_full_assign_local_memory_value_frame_path[staged]:
     (!x. not_fresh_at sc' x ==>
       lookup_var x t' = lookup_var x t /\ FLOOKUP Gf' x = FLOOKUP Gf x /\
       op_taint tf' (Var x) = op_taint tf (Var x))` by
-    (irule body_full_memory_store_path >> simp[] >>
+    (irule (Q.INST [`retaint` |-> `F`] body_full_memory_store_path) >> simp[] >>
      goal_assum (drule_at (Pat `compile_store_memory _ _ _ _ _ _ = _`)) >>
      simp[] >> qexistsl_tac [`stv`,`get_tenv cx`] >> simp[] >>
      conj_tac >- first_assum ACCEPT_TAC >>

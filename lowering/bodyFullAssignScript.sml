@@ -5282,7 +5282,7 @@ Proof
   `w2n ((n2w b):bytes32) = b` by simp[] >>
   `w2n ((n2w b):bytes32) + type_memory_size dtv < dimword (:256)` by simp[] >>
   qpat_assum `compile_store_memory_typed cenv (Var root) _ _ _ _ = _`
-    (mp_then Any mp_tac compile_store_memory_typed_origin_ptr_path) >>
+    (mp_then Any mp_tac (Q.INST [`retaint` |-> `F`] compile_store_memory_typed_origin_ptr_path)) >>
   disch_then (drule_at (Pat `lookup_var xs _ = _`)) >>
   disch_then (drule_at (Pat `evaluate_type _ sty = _`)) >>
   disch_then (drule_at (Pat `evaluate_type _ dty = _`)) >>
@@ -6866,7 +6866,7 @@ Proof
   `sb.cs_current_bb = sk.cs_current_bb` by gvs[same_blocks_def] >>
   `?bb. lookup_block s.vs_current_bb func.fn_blocks = SOME bb /\
         isPREFIX (emitted_insts sk sb) (DROP s.vs_inst_idx bb.bb_instructions)` by suspend "prefix" >>
-  drule_all compile_store_bytestring_origin_ptr_path >>
+  drule_all (Q.INST [`retaint` |-> `F`] compile_store_bytestring_origin_ptr_path) >>
   disch_then (qspecl_then [`explicit`,`PG`] strip_assume_tac) >>
   `(sf with <|vs_vars := s.vs_vars; vs_memory := s.vs_memory|>) = s` by suspend "raw" >>
   drule_all bytestring_copy_effects >> strip_tac >>
@@ -8459,7 +8459,7 @@ Theorem assign_clear_binop[local]:
 Proof
   disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
   mp_tac (Q.GEN `D` (Q.INST [`op` |-> `out`, `off` |-> `0`, `len` |-> `0`]
-    (SPEC_ALL typed_copy_origin_ptr_binop_path))) >>
+    (SPEC_ALL (Q.INST [`retaint` |-> `F`] typed_copy_origin_ptr_binop_path)))) >>
   `opc = MUL /\ w = x*y \/ opc = ADD /\ w = x+y` by metis_tac[] >>
   simp[] >> strip_tac >>
   qpat_assum `!D. ?p. _` (qspec_then `ARB` strip_assume_tac) >>
@@ -8731,7 +8731,7 @@ Theorem assign_clear_init[local]:
 Proof
   disch_then (strip_assume_tac o BETA_RULE) >>
   mp_tac (Q.GEN `D` (Q.INST [`counter` |-> `ctr`]
-    (SPEC_ALL typed_copy_origin_ptr_counter_init_path))) >>
+    (SPEC_ALL (Q.INST [`retaint` |-> `F`] typed_copy_origin_ptr_counter_init_path)))) >>
   simp[] >> strip_tac >>
   qexistsl [`jump_to hdr (update_var ctr 0w s)`, `DRESTRICT G (COMPL {ctr})`,
     `tn with t_var := tn.t_var |+ (ctr,{})`] >>
@@ -8756,7 +8756,7 @@ Proof
   disch_then (strip_assume_tac o BETA_RULE) >>
   `a.cs_next_var <= b.cs_next_var` by metis_tac[typed_copy_emit_op_mono,ci_mono_def] >>
   mp_tac (Q.GEN `D` (Q.INST [`counter` |-> `ctr`, `length` |-> `Lit (n2w N)`,
-    `blabel` |-> `bl`] (SPEC_ALL typed_copy_origin_ptr_header_branch_path))) >>
+    `blabel` |-> `bl`] (SPEC_ALL (Q.INST [`retaint` |-> `F`] typed_copy_origin_ptr_header_branch_path)))) >>
   simp[op_prov_def,eval_operand_def,op_taint_def] >> strip_tac >>
   qpat_assum `!D. ?x y. _` (qspec_then `ARB` strip_assume_tac) >>
   `!p. not_fresh_at a p ==> p <> x /\ p <> y` by
@@ -8782,7 +8782,7 @@ Theorem assign_clear_latch[local]:
   ^clear_round tr [] P (^clear_header_ready ctx lo h ctr (SUC k)) s G tn func ctx lo explicit PG
 Proof
   disch_then (strip_assume_tac o BETA_RULE) >>
-  mp_tac (Q.GEN `D` (Q.INST [`counter` |-> `ctr`] (SPEC_ALL typed_copy_origin_ptr_counter_backedge_path))) >>
+  mp_tac (Q.GEN `D` (Q.INST [`counter` |-> `ctr`] (SPEC_ALL (Q.INST [`retaint` |-> `F`] typed_copy_origin_ptr_counter_backedge_path)))) >>
   simp[] >> strip_tac >>
   qpat_assum `!D. ?out. _` (qspec_then `ARB` strip_assume_tac) >>
   `!p. P p ==> p <> out /\ p <> ctr` by
@@ -11734,7 +11734,8 @@ Proof
          asm_simp_tac (srw_ss()) [same_memory_layout_def, punnable_reflexive]) >>
       mp_tac (Q.INST [`xd` |-> `xd`,`xs` |-> `xs`,`n` |-> `type_memory_size stv`,
                      `tv` |-> `stv`,`sa` |-> `sk`,`s` |-> `q`,`sw` |-> `w`,`dw` |-> `n2w b`,
-                     `tn` |-> `tnq`,`G` |-> `Gq`] bodyFullMemoryCopyTheory.body_full_memory_copy_frame_path) >>
+                     `tn` |-> `tnq`,`G` |-> `Gq`,`retaint` |-> `F`]
+               bodyFullMemoryCopyTheory.body_full_memory_copy_frame_path) >>
       simp[] >>
       POP_ASSUM_LIST (K ALL_TAC) >>
       strip_tac >> metis_tac[]) >>

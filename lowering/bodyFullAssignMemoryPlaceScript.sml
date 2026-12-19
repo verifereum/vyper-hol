@@ -110,7 +110,7 @@ Proof
   >- suspend "staged" >>
   `compile_store_memory cenv (Var xs) (Var xd) dty sty sa = ((),sb)` by
     gvs[stmtLoweringTheory.compile_assign_value_def] >>
-  mp_tac (Q.INST [`tenv` |-> `get_tenv cx`] (SPEC_ALL body_full_memory_store_path)) >>
+  mp_tac (Q.INST [`tenv` |-> `get_tenv cx`] (SPEC_ALL (Q.INST [`retaint` |-> `F`] body_full_memory_store_path))) >>
   (impl_tac >- (simp[] >> rpt conj_tac >> first_assum ACCEPT_TAC)) >> strip_tac >>
   `gas_marked_path F ctx func s 0 (OK t)` by
     (irule gas_marked_path_from_mem >>
@@ -177,7 +177,7 @@ Resume body_assign_memory_place_execution[staged]:
      strip_tac >> metis_tac[bodyMemBopRestWordPathTheory.rest_word_path_frontier]) >>
   mp_tac (Q.INST [`tenv` |-> `get_tenv cx`,`xs` |-> `root`,
     `sa` |-> `sn`,`s` |-> `u`,`G` |-> `Gu`,`tn` |-> `tu`,
-    `sw` |-> `(n2w b0):bytes32`] (SPEC_ALL body_full_memory_store_path)) >>
+    `sw` |-> `(n2w b0):bytes32`] (SPEC_ALL (Q.INST [`retaint` |-> `F`] body_full_memory_store_path))) >>
   (impl_tac >- (simp[] >> conj_tac >- first_assum ACCEPT_TAC >>
     qpat_assum `!name a len. local_region _ _ u name a len ==> _`
       (qspecl_then [`name`,`b`,`len`] mp_tac) >>

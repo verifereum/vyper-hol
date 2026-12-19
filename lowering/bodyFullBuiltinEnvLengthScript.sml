@@ -44,7 +44,7 @@ Proof
                   `D` |-> `D`, `lo` |-> `lo`, `ctx` |-> `ctx`,
                   `func` |-> `func`, `PG` |-> `PG`, `G` |-> `G`,
                   `tn` |-> `tn`, `s` |-> `s`, `explicit` |-> `explicit`]
-    typedCopyOriginPtrBaseTheory.typed_copy_origin_ptr_emit_op_path) >>
+    (Q.INST [`retaint` |-> `F`] typedCopyOriginPtrBaseTheory.typed_copy_origin_ptr_emit_op_path)) >>
   simp[is_terminator_def, inst_mem_below_frontier_def, inst_dload_in_section_def,
        ptr_inst_ok_def, access_ok_def, taint_ok_def, mk_inst_def,
        source_memory_read_ranges_def, source_memory_write_ranges_def] >>

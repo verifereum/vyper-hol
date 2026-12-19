@@ -5288,7 +5288,7 @@ Proof
       `w` |-> `w+1w`, `x` |-> `w`, `y` |-> `1w`, `s` |-> `s`,
       `opc` |-> `ADD`, `left` |-> `Var idx`, `right` |-> `Lit 1w`,
       `a` |-> `si`, `b` |-> `sadd`, `op` |-> `Var out`, `func` |-> `func`]
-    typedCopyOriginPtrBaseTheory.typed_copy_origin_ptr_binop_path) >>
+    (Q.INST [`retaint` |-> `F`] typedCopyOriginPtrBaseTheory.typed_copy_origin_ptr_binop_path)) >>
   (impl_tac >- simp[eval_operand_def,op_taint_def]) >>
   disch_then (qx_choosel_then [`out'`,`s1`,`G1`,`tn1`] strip_assume_tac) >>
   `out' = out` by fs[] >> qpat_x_assum `out' = out` SUBST_ALL_TAC >>
@@ -5302,7 +5302,7 @@ Proof
     (qpat_assum `s1 = _` SUBST1_TAC >>
      simp_tac (srw_ss()) [allocas_from_def,allocas_below_fmp_def,update_var_def] >>
      metis_tac[allocas_from_def,allocas_below_fmp_def]) >>
-  drule_all typedCopyOriginPtrBaseTheory.typed_copy_origin_ptr_assign_path >>
+  drule_all (Q.INST [`retaint` |-> `F`] typedCopyOriginPtrBaseTheory.typed_copy_origin_ptr_assign_path) >>
   disch_then (qspecl_then [`explicit`,`PG`,`D`]
     (qx_choosel_then [`s2`,`G2`,`tn2`] strip_assume_tac)) >>
   `allocas_from lo s2 /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s2)` by

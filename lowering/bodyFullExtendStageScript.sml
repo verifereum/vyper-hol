@@ -427,7 +427,7 @@ Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   mp_tac (Q.INST [`a` |-> `sa`, `b` |-> `after_load`, `xs` |-> `source`,
     `sw` |-> `src_ref`, `lv` |-> `len_name`, `N` |-> `n:num`,
-    `off` |-> `0:num`, `len` |-> `0:num`] typed_copy_origin_ptr_dyn_read_path_bounded) >>
+    `off` |-> `0:num`, `len` |-> `0:num`] (Q.INST [`retaint` |-> `F`] typed_copy_origin_ptr_dyn_read_path_bounded)) >>
   impl_tac >- simp[] >>
   disch_then (qx_choosel_then [`p`,`Gp`,`tp`] (map_every assume_tac o CONJUNCTS)) >>
   `gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK p,Gp,tp)` by
@@ -669,7 +669,7 @@ Proof
   rename1 `new_block exit_lbl _ = (_,stx)` >>
   drule_all typed_copy_index_loop_layout >> strip_tac >>
   disch_then (map_every assume_tac o CONJUNCTS) >>
-  irule (SIMP_RULE (srw_ss()) [] typed_copy_origin_ptr_index_loop) >> pure_asm_rewrite_tac [] >> simp_tac bool_ss [] >>
+  irule (SIMP_RULE (srw_ss()) [] (Q.INST [`retaint` |-> `F`] typed_copy_origin_ptr_index_loop)) >> pure_asm_rewrite_tac [] >> simp_tac bool_ss [] >>
   qpat_assum `emit_inst ASSIGN [Lit 0w] _ _ = _`
     (irule_at (Pat `emit_inst ASSIGN [Lit 0w] _ _ = _`)) >>
   qpat_assum `emit_op LT _ _ = _` (irule_at (Pat `emit_op LT _ _ = _`)) >>
@@ -734,7 +734,7 @@ Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   qabbrev_tac `src_bytes = 32 + LENGTH (vs:value list) * type_memory_size stv` >>
   qabbrev_tac `dst_bytes = 32 + LENGTH (vs:value list) * type_memory_size dtv` >>
-  mp_tac (typed_copy_origin_ptr_dyn_data_path |> Q.SPECL [`src_bytes`,`dst_bytes`] |>
+  mp_tac ((Q.INST [`retaint` |-> `F`] typed_copy_origin_ptr_dyn_data_path) |> Q.SPECL [`src_bytes`,`dst_bytes`] |>
     Q.INST [`a` |-> `sa`, `b` |-> `sb`, `c` |-> `sc`, `d` |-> `sl`,
       `w` |-> `n2w (LENGTH (vs:value list)):bytes32`]) >>
   impl_tac >- (asm_rewrite_tac[] >> simp[Abbr `src_bytes`, Abbr `dst_bytes`]) >>
@@ -1006,7 +1006,7 @@ Proof
        (qspec_then `m` (fn th =>
          qpat_assum `mem_agree_outside tp.t_mem p.vs_memory m`
            (ACCEPT_TAC o CONJUNCT1 o REWRITE_RULE [val_in_memory_dynarray] o MATCH_MP th)))) >>
-  mp_tac (typed_copy_origin_ptr_dyn_read_path_bounded |> Q.INST
+  mp_tac ((Q.INST [`retaint` |-> `F`] typed_copy_origin_ptr_dyn_read_path_bounded) |> Q.INST
     [`a` |-> `after_alloc`, `b` |-> `after_read`, `xs` |-> `source`, `sw` |-> `src_ref`,
      `off` |-> `0:num`, `len` |-> `0:num`, `s` |-> `p`, `G` |-> `Gp`, `tn` |-> `tp`,
      `N` |-> `LENGTH (vs:value list)`]) >>

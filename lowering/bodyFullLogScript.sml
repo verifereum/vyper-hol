@@ -894,7 +894,7 @@ Proof
   `n = 32 + 32 * ((len+31) DIV 32)` by
     simp[GSYM vfmConstantsTheory.word_size_def] >>
   drule_all (Q.SPECL [`lo`, `explicit`, `ctx`, `func`, `PG`]
-    compile_store_bytestring_origin_ptr_path) >>
+    (Q.INST [`retaint` |-> `F`] compile_store_bytestring_origin_ptr_path)) >>
   disch_then (qspecl_then [`explicit`, `PG`] strip_assume_tac) >>
   `sf = t` by fs[] >> qpat_x_assum `sf = t` SUBST_ALL_TAC >>
   qexistsl_tac [`t with vs_inst_idx := s.vs_inst_idx + LENGTH (emitted_insts sa sb)`, `Gf`, `tnf`] >>

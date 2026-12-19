@@ -93,7 +93,7 @@ Proof
      eval_operand dst q = SOME (root + n2w off) /\
      ~q.vs_halted /\ q.vs_current_bb = sn.cs_current_bb /\
      q.vs_inst_idx = LENGTH sn.cs_current_insts` by
-    (mp_tac (typed_copy_origin_ptr_binop_path |> Q.INST
+    (mp_tac ((Q.INST [`retaint` |-> `F`] typed_copy_origin_ptr_binop_path) |> Q.INST
        [`opc` |-> `ADD`, `left` |-> `Lit root`, `right` |-> `Lit (n2w off)`,
         `a` |-> `sm`, `b` |-> `sn`, `op` |-> `dst`,
         `x` |-> `root`, `y` |-> `n2w off`, `w` |-> `root + n2w off`,

@@ -96,7 +96,7 @@ Proof
   pop_assum strip_assume_tac >>
   `ptr_covers G tn xd s n` by
     (irule ptr_covers_mono >> qexists_tac `capacity` >> simp[]) >>
-  drule_all bodyFullAllocGenericTheory.compile_store_bytestring_origin_ptr_path >>
+  drule_all (Q.INST [`retaint` |-> `F`] bodyFullAllocGenericTheory.compile_store_bytestring_origin_ptr_path) >>
   disch_then (qspecl_then [`explicit`, `PG`]
     (qx_choose_then `Gf` (qx_choose_then `tnf` (qx_choose_then `sf` strip_assume_tac)))) >>
   drule_all exprSimBufferStoreTheory.buffer_store_bytestring_run >>

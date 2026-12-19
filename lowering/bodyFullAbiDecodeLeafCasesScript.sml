@@ -309,7 +309,7 @@ Proof
      (s,G,tn) [] (OK t,Gf,tnf)` by
     (gen_tac >>
      mp_tac (Q.INST [`opc` |-> `MSTORE`, `args` |-> `[Var dst;value]`,
-       `outs` |-> `[]`, `func` |-> `fn`] typed_copy_emit_inst_origin_ptr_path) >>
+       `outs` |-> `[]`, `func` |-> `fn`] (Q.INST [`retaint` |-> `F`] typed_copy_emit_inst_origin_ptr_path)) >>
      simp[Abbr `t`, Abbr `Gf`, Abbr `tnf`, Abbr `store_inst`, is_terminator_def]) >>
   drule emit_inst_extends >> strip_tac >>
   drule emitted_insts_emit_inst >> strip_tac >>

@@ -95,7 +95,7 @@ Proof
          rich_listTheory.IS_PREFIX_APPEND] >> simp[listTheory.DROP_APPEND]) >>
   pop_assum strip_assume_tac >>
   `n = 32 + 32 * ((len+31) DIV 32)` by simp[Abbr `n`, vfmConstantsTheory.word_size_def] >>
-  drule_all compile_store_bytestring_origin_ptr_path >>
+  drule_all (Q.INST [`retaint` |-> `F`] compile_store_bytestring_origin_ptr_path) >>
   disch_then (qspecl_then [`explicit`,`PG`] strip_assume_tac) >>
   `sf = t` by fs[] >> qpat_x_assum `sf = t` SUBST_ALL_TAC >>
   `(!i. i < n ==> (w2n dw+i IN tnf.t_mem <=> w2n sw+i IN tn.t_mem)) /\

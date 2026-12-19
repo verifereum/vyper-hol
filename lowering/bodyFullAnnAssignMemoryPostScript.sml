@@ -351,7 +351,7 @@ Proof
   `compile_store_memory ce (Var xs) (Var p) dty sty sa = ((),sf)` by
     gvs[compile_assign_value_def] >>
   qpat_x_assum `type_memory_size stv = n` (SUBST_ALL_TAC o SYM) >>
-  drule body_full_memory_store_path >>
+  drule (Q.INST [`retaint` |-> `F`] body_full_memory_store_path) >>
   disch_then (drule_at (Pat `evaluate_type _ sty = _`)) >>
   disch_then (drule_at (Pat `evaluate_type _ dty = _`)) >>
   disch_then (drule_at (Pat `ptr_covers _ _ xs _ _`)) >>
@@ -432,7 +432,7 @@ Resume annassign_memory_full_assign_path[staged]:
     w2n dw + type_memory_size dtv <= w2n ((n2w b):bytes32))` assume_tac
   >- (simp[] >> decide_tac)) >>
   drule_at (Pat `compile_store_memory ce (Var root) _ _ _ _ = _`)
-    body_full_memory_store_path >>
+    (Q.INST [`retaint` |-> `F`] body_full_memory_store_path) >>
   disch_then (fn th => qpat_assum `evaluate_type _ sty = SOME stv`
     (mp_then (Pat `evaluate_type _ sty = _`) mp_tac th)) >>
   disch_then (fn th => qpat_assum `evaluate_type _ dty = SOME dtv`

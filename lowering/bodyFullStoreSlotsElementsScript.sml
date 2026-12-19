@@ -35,11 +35,11 @@ Theorem store_slots_counter_init_uniform[local]:
 Proof
   strip_tac >>
   `(ctx_has_dalloca ctx ==> allocas_below_fmp s)` by simp[] >>
-  drule_all typed_copy_origin_ptr_counter_init_path >>
+  drule_all (Q.INST [`retaint` |-> `F`] typed_copy_origin_ptr_counter_init_path) >>
   disch_then (qspecl_then [`tn`,`explicit`,`PG`,`G`,`ARB`] strip_assume_tac) >>
   `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK t,Gf,tnf)` by
-    (gen_tac >> drule_all typed_copy_origin_ptr_counter_init_path >>
+    (gen_tac >> drule_all (Q.INST [`retaint` |-> `F`] typed_copy_origin_ptr_counter_init_path) >>
      disch_then (qspecl_then [`tn`,`explicit`,`PG`,`G`,`D`] strip_assume_tac) >>
      gvs[]) >>
   qexistsl [`t`,`Gf`,`tnf`] >>
@@ -100,11 +100,11 @@ Theorem store_slots_header_uniform[local]:
 Proof
   strip_tac >>
   `(ctx_has_dalloca ctx ==> allocas_below_fmp s)` by simp[] >>
-  drule_all typed_copy_origin_ptr_header_branch_path >>
+  drule_all (Q.INST [`retaint` |-> `F`] typed_copy_origin_ptr_header_branch_path) >>
   disch_then (qspecl_then [`explicit`,`PG`,`ARB`] strip_assume_tac) >>
   `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK t,Gf,tnf)` by
-    (gen_tac >> drule_all typed_copy_origin_ptr_header_branch_path >>
+    (gen_tac >> drule_all (Q.INST [`retaint` |-> `F`] typed_copy_origin_ptr_header_branch_path) >>
      disch_then (qspecl_then [`explicit`,`PG`,`D`] strip_assume_tac) >>
      gvs[]) >>
   `cs_extends a b /\ a.cs_next_var <= b.cs_next_var` by
@@ -160,7 +160,7 @@ Theorem store_slots_backedge_uniform[local]:
 Proof
   strip_tac >>
   `(ctx_has_dalloca ctx ==> allocas_below_fmp s)` by simp[] >>
-  drule_all typed_copy_origin_ptr_counter_backedge_path >> disch_tac >>
+  drule_all (Q.INST [`retaint` |-> `F`] typed_copy_origin_ptr_counter_backedge_path) >> disch_tac >>
   qpat_assum `!explicit PG D. _`
     (qspecl_then [`explicit`,`PG`,`ARB`] strip_assume_tac) >>
   `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)

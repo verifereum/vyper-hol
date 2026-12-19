@@ -125,7 +125,7 @@ Resume bool_chain_default_msggas_memory_marshal[store]:
      `gas_origin_ptr_path F (D,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
        (v,Ga,tna) [] (OK t,step_prov PG Ga i z,tz)` suffices_by simp[] >>
      map_every qunabbrev_tac [`t`,`tz`,`i`] >>
-     irule typed_copy_emit_inst_origin_ptr_path >>
+     irule (Q.INST [`retaint` |-> `F`] typed_copy_emit_inst_origin_ptr_path) >>
      `lookup_var out v = SOME w` by fs[eval_operand_def] >>
      qpat_x_assum `v = r with vs_inst_idx := _` kall_tac >>
      qpat_x_assum `Ga = step_prov _ _ _ _` kall_tac >>

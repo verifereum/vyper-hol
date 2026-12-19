@@ -236,7 +236,7 @@ Proof
      ~t.vs_halted /\ t.vs_current_bb = sb.cs_current_bb /\
      t.vs_inst_idx = LENGTH sb.cs_current_insts` by
     (gen_tac >>
-     drule_all (typed_copy_origin_ptr_binop_path |> Q.INST
+     drule_all ((Q.INST [`retaint` |-> `F`] typed_copy_origin_ptr_binop_path) |> Q.INST
        [`opc` |-> `ADD`, `w` |-> `x+y`] |> SRULE []) >>
      simp[eval_operand_def,op_taint_def] >>
      disch_then (qspecl_then [`0`,`0`,`explicit`,`PG`,`G`,`D`] mp_tac) >>
@@ -311,7 +311,7 @@ Proof
       eval_operand (Lit (n2w off)) s = SOME (n2w off) /\
       op_taint tn (Lit slot) = {} /\ op_taint tn (Lit (n2w off)) = {}` by
        simp[eval_operand_def,op_taint_def] >>
-     drule_all (typed_copy_origin_ptr_binop_path |> Q.INST
+     drule_all ((Q.INST [`retaint` |-> `F`] typed_copy_origin_ptr_binop_path) |> Q.INST
        [`opc` |-> `ADD`, `w` |-> `x+y`] |> SRULE []) >>
      disch_then (qspecl_then [`0`,`0`,`explicit`,`PG`,`G`,`D`] mp_tac) >>
      gvs[] >> metis_tac[]) >>
@@ -405,7 +405,7 @@ Proof
      `MLOAD <> INVOKE /\ MLOAD <> GAS /\ MLOAD <> DALLOCA /\
         ~is_terminator MLOAD` by
        simp[venomInstTheory.is_terminator_def] >>
-     drule_all typed_copy_origin_ptr_emit_op_path >>
+     drule_all (Q.INST [`retaint` |-> `F`] typed_copy_origin_ptr_emit_op_path) >>
      disch_then (qspecl_then [`0`,`0`,`explicit`,`PG`] mp_tac) >>
      gvs[] >> metis_tac[update_var_def]) >>
   gnvs[] >>
@@ -1179,7 +1179,7 @@ Proof
      Q.SUBGOAL_THEN `type_memory_size entry.type = 0 \/
        w2n dw + type_memory_size entry.type <= s.vs_alloca_next` assume_tac
      >- simp[] >>
-     drule_all body_full_memory_store_path >>
+     drule_all (Q.INST [`retaint` |-> `F`] body_full_memory_store_path) >>
      disch_then (qspecl_then [`explicit`,`PG`] strip_assume_tac) >>
      qexistsl_tac [`t`,`Gf`,`tf`] >> simp[]) >>
   suspend "post"
@@ -2067,7 +2067,7 @@ Resume tuple_immutable_normalized_prefix[copy]:
   `val_wf stv v /\ val_wf dtv v` by metis_tac[valueEncodingTypingTheory.value_has_type_val_wf] >>
   `compile_store_memory_typed ce (Var root) dty (Var xs) sty sm = ((),su)` by metis_tac[] >>
   qunabbrev_tac `n` >>
-  drule typedCopyOriginPtrTheory.compile_store_memory_typed_origin_ptr_path >>
+  drule (Q.INST [`retaint` |-> `F`] typedCopyOriginPtrTheory.compile_store_memory_typed_origin_ptr_path) >>
   disch_then (drule_at (Pat `type_widens_to _ _ _`)) >>
   disch_then (drule_at (Pat `lookup_var root u = _`)) >>
   disch_then (drule_at (Pat `lookup_var xs u = _`)) >>
@@ -7978,7 +7978,7 @@ Proof
        `G` |-> `Gmid`,`tn` |-> `tmid`,`lo` |-> `lo`,
        `ctx` |-> `ctx`,`func` |-> `func`,`PG` |-> `PG`,
        `explicit` |-> `gas_explicit_sites ctx shadow_ctx`]
-      bodyFullMemoryStoreTheory.body_full_memory_store_path) >>
+      (Q.INST [`retaint` |-> `F`] bodyFullMemoryStoreTheory.body_full_memory_store_path)) >>
     impl_tac) >>>
   HEADGOAL (
     simp[type_widens_to_refl] >>
@@ -14932,7 +14932,7 @@ Proof
                    (!x. not_fresh_at place_cs x ==>
                      lookup_var x q = lookup_var x sp /\ FLOOKUP Gq x = FLOOKUP Gp x /\
                      op_taint tq (Var x) = op_taint tp (Var x))`
-              by (irule bodyFullMemoryStoreTheory.body_full_memory_store_path >> simp[] >>
+              by (irule (Q.INST [`retaint` |-> `F`] bodyFullMemoryStoreTheory.body_full_memory_store_path) >> simp[] >>
                   qexistsl_tac [`cenv`,`EL i dtys`,`EL i tvs`,`EL i tys`,
                     `n2w source_addr`,`get_tenv cx`,`xd`,`xs`] >>
                   simp[] >> conj_tac
@@ -15424,7 +15424,7 @@ Proof
                        step_prov PG Gp ins u,step_taint ins sp u tp)` suffices_by
                    simp[Abbr `q`,Abbr `tq`] >>
                  simp_tac bool_ss [Abbr `ins`] >>
-                 irule typedCopyOriginPtrDynArrayTheory.typed_copy_emit_inst_origin_ptr_path >>
+                 irule (Q.INST [`retaint` |-> `F`] typedCopyOriginPtrDynArrayTheory.typed_copy_emit_inst_origin_ptr_path) >>
                  qpat_assum `emit_inst MSTORE [Var xd; EL i elems] [] place_cs = _`
                    (irule_at Any) >>
                  `ptr_inst_ok D lo 0 ctx func Gp tp

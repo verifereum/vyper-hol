@@ -120,7 +120,8 @@ Resume structlit_bytes_store_origin_ptr_path[path]:
       {w2n dw+i | i < 32 + 32 * word_size len /\ w2n sw+i IN tn.t_mem} /\
     (!p. not_fresh_at sa p ==> FLOOKUP Gf p = FLOOKUP G p /\
        op_taint tnf (Var p) = op_taint tn (Var p))` by
-    (mp_tac (Q.SPECL [`lo`, `explicit`, `ctx`, `func`, `PG`] compile_store_bytestring_origin_ptr_path) >>
+    (mp_tac (Q.SPECL [`lo`, `explicit`, `ctx`, `func`, `PG`]
+        (Q.INST [`retaint` |-> `F`] compile_store_bytestring_origin_ptr_path)) >>
      simp[GSYM vfmConstantsTheory.word_size_def] >>
      disch_then (qspecl_then [`sa`, `sb`, `xs`, `xd`, `G`, `tn`, `s`, `sw`, `dw`, `len`, `bb`] mp_tac) >>
      simp[] >>

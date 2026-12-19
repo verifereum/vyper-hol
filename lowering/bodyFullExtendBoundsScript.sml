@@ -59,7 +59,7 @@ Proof
   `opc <> INVOKE /\ opc <> GAS /\ opc <> DALLOCA /\ ~is_terminator opc` by
     (Cases_on `opc = ADD` >> gvs[is_terminator_def]) >>
   mp_tac (Q.INST [`args` |-> `[left;right]`, `len` |-> `0`, `op` |-> `result_op`]
-    typed_copy_origin_ptr_emit_op_path) >>
+    (Q.INST [`retaint` |-> `F`] typed_copy_origin_ptr_emit_op_path)) >>
   impl_tac >- simp[] >>
   disch_then (qx_choosel_then [`result_name`,`t`,`Gf`,`tf`]
     (map_every assume_tac o CONJUNCTS)) >>
@@ -233,7 +233,7 @@ Proof
   `opc <> INVOKE /\ opc <> GAS /\ opc <> DALLOCA /\ ~is_terminator opc` by
     (Cases_on `tr` >> simp[Abbr `opc`, is_terminator_def]) >>
   mp_tac (Q.INST [`args` |-> `[arg]`, `op` |-> `Var out`, `off` |-> `0`, `len` |-> `0`,
-    `w` |-> `n2w n:bytes32`] typed_copy_origin_ptr_emit_op_path) >>
+    `w` |-> `n2w n:bytes32`] (Q.INST [`retaint` |-> `F`] typed_copy_origin_ptr_emit_op_path)) >>
   impl_tac >- asm_rewrite_tac[] >>
   disch_then (qx_choosel_then [`v`,`t`,`Gf`,`tf`] (map_every assume_tac o CONJUNCTS)) >>
   `v = out` by fs[] >> qpat_x_assum `v = out` SUBST_ALL_TAC >>
@@ -448,7 +448,7 @@ Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   mp_tac (Q.INST [`a` |-> `sp`, `b` |-> `sq`, `xs` |-> `scratch`,
     `lv` |-> `new_len`, `N` |-> `mlen`, `off` |-> `0`, `len` |-> `0`]
-    typed_copy_origin_ptr_dyn_read_path_bounded) >>
+    (Q.INST [`retaint` |-> `F`] typed_copy_origin_ptr_dyn_read_path_bounded)) >>
   impl_tac >- simp[] >>
   disch_then (qx_choosel_then [`u`,`Gu`,`tu`] (map_every assume_tac o CONJUNCTS)) >>
   `ci_mono sp sq` by metis_tac[ci_mono_emit_op, pairTheory.SND] >>

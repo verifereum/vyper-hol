@@ -165,7 +165,7 @@ Proof
   rpt conj_tac >- simp[] >- simp[] >- simp[] >- simp[]
   >- (simp[not_fresh_at_def, FLOOKUP_DRESTRICT, op_taint_def, FLOOKUP_UPDATE] >>
       metis_tac[LESS_EQ_REFL, LESS_EQ_ADD]) >>
-  rpt gen_tac >> drule_all typed_copy_origin_ptr_header_branch_path >>
+  rpt gen_tac >> drule_all (Q.INST [`retaint` |-> `F`] typed_copy_origin_ptr_header_branch_path) >>
   disch_then (qspecl_then [`explicit`,`PG`,`D`] strip_assume_tac) >>
   `j <> n` by decide_tac >> gvs[]
 QED

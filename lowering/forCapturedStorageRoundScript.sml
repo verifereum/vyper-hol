@@ -405,7 +405,7 @@ Proof
     (qpat_assum `ghost_inv_at _ _ _ _ _ _ _ _ _`
       (mp_tac o REWRITE_RULE [ghost_inv_at_def]) >> simp[]) >>
   `s.vs_inst_idx = LENGTH si.cs_current_insts` by simp[] >>
-  drule_all typed_copy_origin_ptr_counter_backedge_path >>
+  drule_all (Q.INST [`retaint` |-> `F`] typed_copy_origin_ptr_counter_backedge_path) >>
   disch_then (qspecl_then [`explicit`,`PG`,`DF H`] strip_assume_tac) >>
   qpat_x_assum `Var out = Var out'` (SUBST_ALL_TAC o SYM o SRULE []) >>
   qpat_assum `t = jump_to _ _` (fn th => pure_rewrite_tac [GSYM th, ADD1]) >>

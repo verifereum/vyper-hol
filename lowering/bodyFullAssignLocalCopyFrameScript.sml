@@ -226,7 +226,7 @@ Proof
   `?bb. lookup_block u.vs_current_bb func.fn_blocks = SOME bb /\
      isPREFIX (emitted_insts sa sb) (DROP u.vs_inst_idx bb.bb_instructions)` by
     suspend "prefix" >>
-  drule_all compile_store_bytestring_origin_ptr_path >>
+  drule_all (Q.INST [`retaint` |-> `F`] compile_store_bytestring_origin_ptr_path) >>
   disch_then (qspecl_then [`explicit`,`PG`] strip_assume_tac) >>
   `(sf with <|vs_vars := u.vs_vars; vs_memory := u.vs_memory|>) = u` by
     suspend "run_frame" >>

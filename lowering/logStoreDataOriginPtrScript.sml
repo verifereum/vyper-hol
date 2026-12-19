@@ -289,7 +289,7 @@ Proof
              asm_simp_tac (srw_ss()) [Once contextTheory.compile_store_memory_typed_def]) >>
          qpat_x_assum `compile_store_memory _ _ _ _ _ _ = _` mp_tac >>
          fs[contextTheory.compile_store_memory_def]) >>
-      drule compile_store_memory_typed_origin_ptr_path >>
+      drule (Q.INST [`retaint` |-> `F`] compile_store_memory_typed_origin_ptr_path) >>
       disch_then irule >> simp[] >>
       qexistsl_tac [`stv`, `tenv`] >> rpt conj_tac >>
       TRY (first_assum ACCEPT_TAC) >> fs[] >> decide_tac) >>
@@ -398,7 +398,7 @@ Proof
                   `u` |-> `r`,
                   `D` |-> `<| d_stor := K (K {}); d_trans := K (K {}); d_imm := K {};
                               d_ret := K {} |>`]
-            typed_copy_emit_inst_origin_ptr_path) >>
+            (Q.INST [`retaint` |-> `F`] typed_copy_emit_inst_origin_ptr_path)) >>
   impl_tac
   >- (gvs[Abbr `inst`, venomInstTheory.is_terminator_def]) >>
   strip_tac >>

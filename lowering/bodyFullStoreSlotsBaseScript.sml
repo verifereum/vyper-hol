@@ -238,7 +238,7 @@ Proof
     metis_tac[fragExecTheory.fn_has_code_split,
       compileEnvTheory.cs_extends_trans] >>
   `(ctx_has_dalloca ctx ==> allocas_below_fmp s)` by simp[] >>
-  drule_all typed_copy_origin_ptr_dyn_read_path >>
+  drule_all (Q.INST [`retaint` |-> `F`] typed_copy_origin_ptr_dyn_read_path) >>
   disch_then (qspecl_then [`0`,`0`,`explicit`,`PG`] strip_assume_tac) >>
   rename1 `gas_origin_ptr_path F _ _ [] (OK u,Gu,tu)` >>
   `u.vs_allocas = s.vs_allocas /\ u.vs_labels = s.vs_labels /\

@@ -4956,7 +4956,8 @@ Proof
              rich_listTheory.IS_PREFIX_APPEND,
              DROP_APPEND1, DROP_APPEND2]) >>
       qpat_assum `compile_store_bytestring (Var src) (Var aq) cu = ((),cs)`
-        (mp_then Any mp_tac bodyFullAllocGenericTheory.compile_store_bytestring_origin_ptr_path) >>
+        (mp_then Any mp_tac (Q.INST [`retaint` |-> `F`]
+          bodyFullAllocGenericTheory.compile_store_bytestring_origin_ptr_path)) >>
       disch_then (drule_at (Pat `lookup_var _ _ = SOME _`)) >>
       disch_then (drule_at (Pat `lookup_var _ _ = SOME _`)) >>
       disch_then (drule_at (Pat `mload _ _ = _`)) >>
