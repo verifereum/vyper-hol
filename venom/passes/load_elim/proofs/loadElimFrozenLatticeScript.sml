@@ -516,6 +516,45 @@ Proof
   gvs[step_inst_base_opcode_eqs, exec_read1_def]
 QED
 
+Theorem le_nonmemory_lattice_sound_initial:
+  wf_function fn /\ fn_inst_wf fn /\ le_reachable_ssa fn /\ FINITE R /\
+  (!inst out rest.
+    MEM inst (fn_insts fn) /\
+    (inst.inst_opcode = ALLOCA \/ inst.inst_opcode = DALLOCA \/ inst.inst_opcode = BUMP) /\
+    inst.inst_outputs = out::rest ==> out IN R) /\
+  (!inst v rest.
+    MEM inst (fn_insts fn) /\ MEM inst.inst_opcode le_nonmemory_opcodes /\
+    inst.inst_operands = Var v :: rest ==> v NOTIN pointer_derived_vars fn R) /\
+  le_configured_context ctx /\ ctx.lctx_addr_space <> AddrSp_Memory /\
+  ctx.lctx_dfg = dfg_build_function fn /\ ctx.lctx_bp = bp_analyze (cfg_analyze fn) fn /\
+  wf_alias_sets ctx.lctx_aliases /\ fn_entry_label fn = SOME s0.vs_current_bb ==>
+  le_frozen_lattice_sound C fn fn (le_occ_site dfg fn) demanded
+    ctx.lctx_addr_space (load_analyze ctx fn) s0
+Proof
+  strip_tac >>
+  `ssa_form fn` by metis_tac[le_reachable_ssa_unique] >>
+  `is_fixpoint (df_process_block Forward NONE load_join load_transfer
+    load_edge_transfer ctx (OPTION_MAP (\l. (l,SOME FEMPTY)) (fn_entry_label fn))
+    (cfg_analyze fn) fn.fn_blocks) (cfg_analyze fn).cfg_dfs_pre
+    (load_analyze ctx fn)` by metis_tac[le_analyze_accumulating_fixpoint] >>
+  simp[le_frozen_lattice_sound_def, SF ETA_ss] >>
+  rpt conj_tac >> rpt gen_tac >> strip_tac >> gvs[]
+  >- (drule_all le_nonmemory_singleton_witness >>
+      disch_then (qspec_then `le_occ_site dfg fn` strip_assume_tac) >>
+      metis_tac[le_lattice_witness_value])
+  >- (mp_tac (Q.INST [`C` |-> `C`, `R` |-> `R`, `ctx` |-> `ctx`, `fn` |-> `fn`,
+        `h` |-> `pre ++ PhiOcc join u p :: suffix`, `i` |-> `i`, `s0` |-> `s0`,
+        `ops` |-> `vs`, `sites` |-> `le_occ_site dfg fn`] le_nonmemory_join_witness) >>
+      simp[] >> impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >> strip_tac >>
+      match_mp_tac (Q.INST [`C` |-> `C`, `a` |-> `a`, `fn` |-> `fn`, `i` |-> `i`,
+        `s0` |-> `s0`, `ctx` |-> `ctx`] le_lattice_join_witness_value) >> simp[]) >>
+  mp_tac (Q.INST [`C` |-> `C`, `ctx` |-> `ctx`, `fn` |-> `fn`, `i` |-> `i`,
+    `s0` |-> `s0`, `dfg` |-> `dfg`] le_occ_predecessor_singleton_witness) >>
+  impl_tac
+  >- (simp[] >> rpt strip_tac >> drule_all le_nonmemory_singleton_witness >> metis_tac[]) >>
+  strip_tac >> metis_tac[le_lattice_predecessor_witness_value]
+QED
+
 Theorem le_frozen_lattice_sound_initial:
   wf_function fn /\ fn_inst_wf fn /\ le_reachable_ssa fn /\
   le_configured_context ctx /\ ctx.lctx_dfg = dfg_build_function fn /\
