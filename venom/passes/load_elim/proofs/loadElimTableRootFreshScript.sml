@@ -10,7 +10,7 @@ Ancestors
   cfgDefs cfgAnalysisProps venomWf venomWfProps venomInst venomExecProofs
   venomInstructionPositionProps venomExecSemantics venomState
   finite_map list rich_list arithmetic
-  o2RootOccurrence
+  o2RootOccurrence o2HistoryTraceBridge loadElimOccurrence
 
 Theorem le_configured_generation_nonphi:
   le_configured_context ctx /\ le_transfer_generates ctx inst key op ==>
@@ -415,4 +415,51 @@ Proof
   simp[] >> impl_tac
   >- (rpt strip_tac >> irule le_root_dominates_generator >> metis_tac[]) >>
   simp[]
+QED
+
+Theorem le_table_root_no_reallocation:
+  wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn /\ first_block_no_phi fn /\
+  fn_entry_state fn s /\
+  le_configured_context ctx /\ ctx.lctx_dfg = dfg_build_function fn /\
+  ctx.lctx_bp = bp_analyze (cfg_analyze fn) fn /\
+  vs = frame_visits [] (trace_function fuel X fn s) /\ vs = prefix ++ suffix /\
+  LIST_REL (\(i,u) (e,f,j,v). f = fn /\ i = j /\ u = v)
+    ((le_occ_visits pre ++ [(gen,u)]) ++ le_occ_visits mid ++ [(inst,t)]) prefix /\
+  key = LK_Loc ml /\ ml.ml_alloca = SOME (Allocation aid) /\
+  allocation_is_dynamic ctx.lctx_dfg (Allocation aid) /\
+  key IN FDOM (unwrap_load_lattice
+    (df_at NONE (load_analyze ctx fn) t.vs_current_bb t.vs_inst_idx)) /\
+  (!bb n k v w op. MEM (StepOcc bb n k v w) mid ==>
+    ~le_transfer_generates ctx (EL n bb.bb_instructions) key op) ==>
+  !j. LENGTH (le_occ_visits pre) < j /\
+      j < SUC (LENGTH (le_occ_visits pre)) + LENGTH (le_occ_visits mid) ==>
+      (FST (SND (SND (EL j vs)))).inst_id <> aid
+Proof
+  strip_tac >> gen_tac >> strip_tac >> strip_tac >>
+  qabbrev_tac `prior_visits = le_occ_visits pre ++ [(gen,u)]` >>
+  qabbrev_tac `k = LENGTH prior_visits + LENGTH (le_occ_visits mid)` >>
+  `LENGTH prior_visits = SUC (LENGTH (le_occ_visits pre))` by simp[Abbr `prior_visits`] >>
+  `k < LENGTH vs /\ ?e. EL k vs = (e,fn,inst,t)` by
+    (qpat_assum `LIST_REL _ _ prefix`
+       (mp_tac o MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO]
+         frame_history_trace_prefix_index)) >>
+     impl_tac >- simp[Abbr `k`] >>
+     simp[Abbr `k`, EL_APPEND_EQN]) >>
+  `j < k` by simp[Abbr `k`] >>
+  drule_all le_table_root_fresh >> strip_tac >>
+  rename1 `j < next` >>
+  `LENGTH prior_visits <= next /\ next - LENGTH prior_visits < LENGTH (le_occ_visits mid)` by
+    (fs[Abbr `k`] >> decide_tac) >>
+  qspecl_then [`mid`, `next - LENGTH prior_visits`] mp_tac le_occ_visits_at >>
+  impl_tac >- first_assum ACCEPT_TAC >>
+  disch_then (qx_choosel_then
+    [`cut`, `bb`, `n`, `stepfuel`, `win`, `wout`, `tail`] strip_assume_tac) >>
+  `?e. EL next vs = (e,fn,EL n bb.bb_instructions,win)` by
+    (qpat_assum `LIST_REL _ _ prefix`
+       (mp_tac o Q.INST [`k` |-> `next`] o
+        MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO] frame_history_trace_prefix_index)) >>
+     impl_tac >- (simp[] >> fs[Abbr `k`] >> decide_tac) >>
+     simp[EL_APPEND_EQN] >> metis_tac[]) >>
+  `MEM (StepOcc bb n stepfuel win wout) mid` by simp[] >>
+  fs[] >> metis_tac[]
 QED
