@@ -6370,3 +6370,77 @@ Proof
   abi_consequence_tac ``:operand`` `^abi_pre [dst; dp]` `\v. ^abi_pre [dst; dp]` >>
   abi_return_tac ``[dst; dp]:operand list``
 QED
+
+fun abi_singleton_tac dst =
+  abi_consequence_tac ``:operand`` `^write_at P first last func ce reserved ^dst`
+    `\v. ^write_at P first last func ce reserved ^dst`;
+
+Triviality write_step_abi_dynamic_array:
+  ALL_DISTINCT (state_insts last) /\ ^unique_nonassign_definitions func /\
+  (!n. dyn ==> ^abi_slot_step last (^abi_pre [dst])
+    (compile_abi_encode_dyn_loop dst src info asz msz n) (\v. ^abi_pre [dst])) ==>
+  ^abi_slot_step last (^abi_pre [dst])
+    (compile_abi_encode_to_buf dst src (AbiDynArray info asz msz dyn))
+    (\v. ^abi_pre [dst])
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
+  disch_then (funpow 2 (CONJUNCTS_THEN2 ASSUME_TAC) ASSUME_TAC) >>
+  PURE_ONCE_REWRITE_TAC [abiEncoderTheory.compile_abi_encode_child_def] >>
+  PURE_REWRITE_TAC [comp_ignore_bind_def, LET_THM] >> BETA_TAC >>
+  abi_allocate_tac ``[dst]:operand list`` `parent` >>
+  abi_store_tac ``[parent.buf_operand; dst]:operand list`` >>
+  write_no_write_bind_tac >>
+  abi_store_tac ``[parent.buf_operand; dst]:operand list`` >>
+  abi_bind_tac ``:operand`` ``[parent.buf_operand; dst]:operand list`` >>
+  conj_tac
+  >- (abi_keep_tac ``:operand`` ``[dst]:operand list``
+        ``[parent.buf_operand; dst]:operand list`` >>
+      IF_CASES_TAC
+      >- (abi_singleton_tac ``dst:operand`` >>
+          match_mp_tac (full_beta write_step_abi_static_array) >> simp[]) >>
+      FIRST_ASSUM guarded_write_step_tac) >>
+  gen_tac >> ntac 2 write_no_write_bind_tac >>
+  abi_store_tac ``[parent.buf_operand; dst]:operand list`` >>
+  abi_consequence_tac ``:operand`` `^abi_pre [dst]` `\v. ^abi_pre [dst]` >>
+  ho_match_mp_tac (full_beta write_step_nonwriting) >> prove_nonwrite_tac
+QED
+
+Triviality write_step_abi_dynamic_loop:
+  ALL_DISTINCT (state_insts last) /\ ^unique_nonassign_definitions func /\
+  (!d s. ^abi_slot_step last (^abi_pre [d])
+    (compile_abi_encode_to_buf d s info) (\v. ^abi_pre [d])) ==>
+  ^abi_slot_step last (^abi_pre [dst])
+    (compile_abi_encode_dyn_loop dst src info asz msz len) (\v. ^abi_pre [dst])
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
+  disch_then (funpow 2 (CONJUNCTS_THEN2 ASSUME_TAC) ASSUME_TAC) >>
+  PURE_ONCE_REWRITE_TAC [abiEncoderTheory.compile_abi_encode_child_def] >>
+  PURE_REWRITE_TAC [comp_ignore_bind_def, LET_THM] >> BETA_TAC >>
+  abi_allocate_tac ``[dst]:operand list`` `i_buf` >>
+  abi_store_tac ``[i_buf.buf_operand; dst]:operand list`` >>
+  abi_allocate_tac ``[i_buf.buf_operand; dst]:operand list`` `dyn_buf` >>
+  write_no_write_bind_tac >>
+  abi_store_tac ``[dyn_buf.buf_operand; i_buf.buf_operand; dst]:operand list`` >>
+  ntac 14 write_no_write_bind_tac >>
+  abi_add_lit_tac ``[dyn_buf.buf_operand; i_buf.buf_operand; dst]:operand list`` `dst_data` >>
+  abi_scalar_tac ``[dst_data; dyn_buf.buf_operand; i_buf.buf_operand; dst]:operand list`` `head_off` >>
+  abi_add_offset_tac ``[dst_data; dyn_buf.buf_operand; i_buf.buf_operand; dst]:operand list`` `head_pos` >>
+  abi_scalar_tac
+    ``[head_pos; dst_data; dyn_buf.buf_operand; i_buf.buf_operand; dst]:operand list`` `dyn_off` >>
+  abi_add_offset_tac
+    ``[head_pos; dst_data; dyn_buf.buf_operand; i_buf.buf_operand; dst]:operand list`` `child_dst` >>
+  abi_bind_tac ``:operand`` ``[head_pos; dyn_buf.buf_operand; i_buf.buf_operand; dst]:operand list`` >>
+  conj_tac
+  >- (abi_keep_tac ``:operand`` ``[child_dst]:operand list``
+       ``[head_pos; dyn_buf.buf_operand; i_buf.buf_operand; dst]:operand list`` >>
+      first_assum MATCH_ACCEPT_TAC) >>
+  gen_tac >>
+  abi_store_tac ``[head_pos; dyn_buf.buf_operand; i_buf.buf_operand; dst]:operand list`` >>
+  write_no_write_bind_tac >>
+  abi_store_tac ``[head_pos; dyn_buf.buf_operand; i_buf.buf_operand; dst]:operand list`` >>
+  write_no_write_bind_tac >>
+  abi_store_tac ``[head_pos; dyn_buf.buf_operand; i_buf.buf_operand; dst]:operand list`` >>
+  ntac 4 write_no_write_bind_tac >>
+  abi_consequence_tac ``:operand`` `^abi_pre [dst]` `\v. ^abi_pre [dst]` >>
+  ho_match_mp_tac (full_beta write_step_nonwriting) >> prove_nonwrite_tac
+QED
