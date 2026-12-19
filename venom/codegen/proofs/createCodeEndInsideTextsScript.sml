@@ -10,7 +10,7 @@ Ancestors
   requestCutEntryFacts requestCutReplayJoin requestCutClippedPipeline requestCutStageFacts
   requestCutPacketOracle requestCutPacketFrontierKeys requestCutRootOracle
   requestCutPacketNativeVisit requestCutRecordingFrontier requestCutRetainedRow
-  e2eRequestCutDefs
+  e2eRequestCutDefs requestCutSelectedReplay
 
 (* The create branch without the whole-run code-end line.  In both gas link
    texts the frame alternative sits beside the whole-run block and carries no
@@ -1819,3 +1819,22 @@ val t5_pad_new = padded_text "focus_producer_finalizer_static_own (T5)"
   (code_end_exit gasFocusStaticPrefixDriverTheory.focus_producer_finalizer_static_own) 1;
 val select_pad_new = padded_text "focus_finalizer_select_replay_own" (close_tm new_text) 1;
 val t6_pad_new = padded_text "focus_finalizer_selected_request_replay_own (T6), arm and exit" selected_new 2;
+
+(* Type variables: the selected replay's stored statement against its byte
+   copy, and every text above. *)
+val () = if aconv (close_tm selected_stored)
+                  (close_tm (concl requestCutSelectedReplayTheory.focus_finalizer_selected_request_replay_own))
+         then print "selected_stored IS aconv THE STORED THEOREM\n" else raise Fail "selected_stored";
+fun tyvars_line label t =
+  print (label ^ ": " ^ (case type_vars_in_term t of
+      [] => "NO TYPE VARIABLES"
+    | tvs => "TYPE VARIABLES " ^ String.concatWith " " (map type_to_string tvs) ^ " AT " ^
+             String.concatWith ", " (map (fn v => term_to_string v ^ " : " ^ type_to_string (type_of v))
+               (filter (fn v => not (null (type_vars (type_of v))))
+                 (op_mk_set aconv (find_terms is_var t))))) ^ "\n");
+val () = List.app (uncurry tyvars_line)
+  [("stored focus_finalizer_selected_request_replay_own",
+    concl requestCutSelectedReplayTheory.focus_finalizer_selected_request_replay_own),
+   ("t1_final", t1_final), ("t2_pad_new", t2_pad_new), ("t3_pad_new", t3_pad_new),
+   ("t4_pad_new", t4_pad_new), ("t5_pad_new", t5_pad_new), ("select_pad_new", select_pad_new),
+   ("t6_pad_new", t6_pad_new)];
