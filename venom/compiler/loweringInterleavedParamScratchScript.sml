@@ -3,7 +3,9 @@ Ancestors
   compilerInstructionSuffix intCallPrologueShape moduleLowering compileEnv
   emitHelperProps exprLoweringProps loweringShapeDefs callLayoutDefs
   venomInst finite_map list rich_list pair fragExec externalEntryShape
-  intCallCallee intCallPrologueStages entryInternalPrologueAppend
+  intCallCallee intCallPrologueStages entryInternalPrologueAppend context emitHelper
+Libs
+  monadsyntax
 
 Triviality materialize_one_param_slice:
   materialize_internal_params ce [(name,stack,arg)] st = (reg,mid) ==>
@@ -183,4 +185,83 @@ Proof
   qexistsl_tac [`p`,`spill`,`v`,`dst`] >>
   fs[MEM_FILTER, param_inst_at_def] >>
   metis_tac[added_insts_function_member]
+QED
+
+Triviality internal_entry_reserved_prefix:
+  (if ctor /\ ilen > 0 then
+     do ar <- compile_fixed_region_with_id ilen;
+        return (SOME (SND ar).buf_operand) od
+   else return NONE) entry = (imm,reserved) ==>
+  reserved.cs_current_bb = entry.cs_current_bb /\
+  reserved.cs_blocks = entry.cs_blocks /\
+  FILTER (\i. i.inst_opcode = PARAM) reserved.cs_current_insts =
+    FILTER (\i. i.inst_opcode = PARAM) entry.cs_current_insts
+Proof
+  IF_CASES_TAC >>
+  simp[compile_fixed_region_with_id_def, comp_bind_def, comp_ignore_bind_def,
+    comp_return_def, fresh_id_def, fresh_var_def, emit_def, FILTER_APPEND, mk_inst_def] >>
+  rpt strip_tac >> gvs[FILTER_APPEND, mk_inst_def]
+QED
+
+Triviality internal_entry_return_param:
+  (if has_buf then
+     do p <- emit_op PARAM [Lit 0w]; return (SOME p) od
+   else return NONE) reserved = (rb,rb_end) ==>
+  rb_end.cs_current_bb = reserved.cs_current_bb /\
+  rb_end.cs_blocks = reserved.cs_blocks /\
+  ?params.
+    FILTER (\i. i.inst_opcode = PARAM) rb_end.cs_current_insts =
+      FILTER (\i. i.inst_opcode = PARAM) reserved.cs_current_insts ++ params /\
+    LENGTH params = (if has_buf then 1 else 0) /\ param_insts_from 0 params
+Proof
+  Cases_on `has_buf` >>
+  simp[emit_op_def, comp_bind_def, comp_ignore_bind_def, comp_return_def,
+    fresh_id_def, fresh_var_def, emit_def] >>
+  strip_tac >> gvs[FILTER_APPEND, mk_inst_def] >>
+  simp[param_insts_from_def, param_inst_at_def, mk_inst_def, is_param_opcode_def]
+QED
+
+Theorem internal_function_user_param_prefix:
+  compile_internal_function ce params has_buf nr key trans view ctor ilen
+    stmts ret_ty start = ((),end_fn) /\
+  fn_has_code start end_fn func /\ start.cs_current_insts = [] /\
+  entry_block func = SOME entry /\ entry.bb_label = start.cs_current_bb ==>
+  ?cut users.
+    cs_extends start cut /\ cs_extends cut end_fn /\
+    FILTER (\i. i.inst_opcode = PARAM) (added_insts start cut) = users /\
+    isPREFIX users (fn_user_param_insts func) /\
+    LENGTH users = (if has_buf then 1 else 0) + LENGTH params /\
+    param_insts_from 0 users
+Proof
+  strip_tac >> drule internal_function_entry_cut >> strip_tac >>
+  drule compile_internal_function_entry_stages >> strip_tac >>
+  drule_all cs_extends_internal_entry_stages >> strip_tac >>
+  drule internal_entry_reserved_prefix >> strip_tac >>
+  drule internal_entry_return_param >> strip_tac >>
+  rename1 `compile_internal_prologue_args ce params _ rb_end = (pr,args_end)` >>
+  drule compile_internal_prologue_args_shape >> strip_tac >>
+  drule interleaved_prologue_user_params >>
+  disch_then (CONJUNCTS_THEN2 kall_tac
+    (CONJUNCTS_THEN2 ASSUME_TAC (CONJUNCTS_THEN2 ASSUME_TAC kall_tac))) >>
+  `added_insts rb_end args_end = new` by
+    (simp[added_insts_def, state_insts_def, all_blocks_def, FLAT_APPEND] >>
+     PURE_REWRITE_TAC [GSYM LENGTH_APPEND, APPEND_ASSOC, DROP_LENGTH_APPEND] >> REFL_TAC) >>
+  `added_insts start args_end = args_end.cs_current_insts` by
+    (simp[added_insts_def, state_insts_def, all_blocks_def, FLAT_APPEND] >>
+     PURE_REWRITE_TAC [APPEND_ASSOC |> GSYM, DROP_LENGTH_APPEND] >> REFL_TAC) >>
+  `cs_extends start args_end /\ cs_extends args_end end_fn` by
+    metis_tac[cs_extends_trans] >>
+  `fn_has_code start args_end func` by
+    metis_tac[fn_has_code_mid, cs_extends_refl] >>
+  `lookup_block start.cs_current_bb func.fn_blocks = SOME entry` by
+    (Cases_on `func.fn_blocks` >> fs[entry_block_def, lookup_block_def, FIND_thm] >> gvs[]) >>
+  `args_end.cs_current_bb = start.cs_current_bb` by metis_tac[] >>
+  `isPREFIX args_end.cs_current_insts entry.bb_instructions` by
+    metis_tac[fn_has_code_def, optionTheory.SOME_11] >>
+  qexistsl_tac [`args_end`,`FILTER (\i. i.inst_opcode = PARAM) args_end.cs_current_insts`] >>
+  simp[] >> conj_tac
+  >- (fs[rich_listTheory.IS_PREFIX_APPEND, fn_user_param_insts_def,
+         fn_entry_insts_def] >> simp[FILTER_APPEND] >> metis_tac[rich_listTheory.IS_PREFIX_APPEND]) >>
+  qpat_x_assum `args_end.cs_current_insts = _` SUBST1_TAC >>
+  simp[FILTER_APPEND, param_insts_from_append] >> gvs[]
 QED
