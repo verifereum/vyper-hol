@@ -25,6 +25,7 @@ Ancestors
   ctorCallFreeExpr ctorCallFreeBoolChain boolChainOperandsSupported exprLoweringEquations
   stmtLowering stmtLoweringMono symbolicSourceCompilerStmtFrame
   ctorCallFreeStmtStorage ctorCallFreeStmtReturns ctorCallFreeStmtControl ctorCallFreeStmtLogs
+  loweringRuntimeOpcodes stmtSimReturn
 
 Triviality emitted_insts_same_blocks:
   same_blocks first last ==> added_insts first last = emitted_insts first last
@@ -3850,4 +3851,137 @@ Proof
      disch_then (qspec_then `declared` mp_tac) >> simp[]) >>
   simp[comp_bind_def] >>
   irule added_insts_contained_join >> qexists_tac `declared` >> simp[]
+QED
+
+Triviality statement_fixed_steps_invokes:
+  (!bop a b ty lo hi. ^contained_operand_invokes func Q (compile_binop bop a b ty lo hi)) /\
+  (!ctor imm loc dst v. ^contained_unit_invokes func Q (compile_ptr_store ctor imm loc dst v)) /\
+  (!imm dst v loc. ^contained_unit_invokes func Q (compile_store_at_loc imm dst v loc)) /\
+  (!a b n bound signed. ^contained_unit_invokes func Q (compile_range_bound_checks a b n bound signed)) /\
+  (!ce src dst n loc slots dt et. ^contained_unit_invokes func Q
+     (compile_iter_elem_copy ce src dst n loc slots dt et)) /\
+  (!cenv. ^contained_unit_invokes func Q (compile_return_unlock cenv)) /\
+  (!cenv msg ty n. ^contained_unit_invokes func Q (compile_revert_with_reason cenv msg ty n))
+Proof
+  BETA_TAC >>
+  strip_assume_tac code_prefix_frame_primitives >>
+  strip_assume_tac code_prefix_frame_staging_steps >>
+  `!c i l v. symbolic_frame ^code_prefix_frame (compile_ptr_load c i l v)` by
+    simp[symbolic_frame_ptr_load, symbolic_frame_emit_op, symbolic_frame_emit_void] >>
+  `!c i l dst v. symbolic_frame ^code_prefix_frame (compile_ptr_store c i l dst v)` by
+    simp[symbolic_frame_ptr_store, symbolic_frame_emit_op, symbolic_frame_emit_void] >>
+  `!v b n l. symbolic_frame ^code_prefix_frame (compile_slot_to_memory v b n l)` by
+    (rpt gen_tac >> irule symbolic_frame_slot_to_memory >> rpt gen_tac >>
+     irule symbolic_frame_word_copy >> rpt gen_tac >> irule symbolic_frame_word_copy_base >>
+     fs[compile_state_component_equality, symbolic_frame_emit_op,
+        symbolic_frame_emit_void, symbolic_frame_emit_inst, symbolic_frame_fresh_label]) >>
+  `(!n. symbolic_frame ^code_prefix_frame (compile_alloc_buffer n)) /\
+   (!ce v. symbolic_frame ^code_prefix_frame (unwrap_value ce v)) /\
+   (!c i l v. symbolic_frame ^code_prefix_frame (compile_ptr_load c i l v)) /\
+   (!v b n l. symbolic_frame ^code_prefix_frame (compile_slot_to_memory v b n l)) /\
+   (!ctor i a b n k. symbolic_frame ^code_prefix_frame (compile_imm_copy_to_memory ctor i a b n k)) /\
+   (!a b n. symbolic_frame ^code_prefix_frame (compile_copy_memory a b n)) /\
+   (!c v b t s. symbolic_frame ^code_prefix_frame (compile_store_memory c v b t s)) /\
+   (!k t v. symbolic_frame ^code_prefix_frame (compile_nonreentrant_unlock k t v))` by
+    fs[compile_state_component_equality, symbolic_frame_alloc_buffer, symbolic_frame_unwrap_value, symbolic_frame_slot_to_memory,
+         symbolic_frame_word_copy, symbolic_frame_word_copy_base, symbolic_frame_ptr_store,
+         symbolic_frame_ptr_load, symbolic_frame_imm_copy, symbolic_frame_copy_memory,
+         symbolic_frame_store_memory, symbolic_frame_nonreentrant_unlock,
+         symbolic_frame_emit_void, symbolic_frame_emit_inst, symbolic_frame_emit_op] >>
+  rpt conj_tac >> rpt gen_tac >> conj_tac
+  >~ [`ci_mono _ (SND (compile_binop _ _ _ _ _ _ _))`] >-
+    simp[ci_mono_compile_expr_sa]
+  >~ [`ci_mono _ (SND (compile_ptr_store _ _ _ _ _ _))`] >-
+    simp[ci_mono_compile_ptr_store]
+  >~ [`ci_mono _ (SND (compile_return_unlock _ _))`] >-
+    simp[ci_mono_compile_return_unlock]
+  >> TRY (simp[ci_mono_stmt_helpers] >> NO_TAC) >>
+  disch_tac >> irule opcode_preservation_invoke_suffix >>
+  fs([compile_state_component_equality, symbolic_frame_binop, symbolic_frame_select, symbolic_frame_ptr_store, symbolic_frame_store_at_loc,
+        symbolic_frame_range_bound_checks, symbolic_frame_iter_elem_copy,
+        symbolic_frame_return_unlock, symbolic_frame_revert_with_reason,
+        symbolic_frame_imm_store, symbolic_frame_emit_inst,
+        symbolic_frame_emit_void, symbolic_frame_emit_op] @
+       map no_invoke_opcode_rule
+         [opcode_every_binop, opcode_every_ptr_store, opcode_every_store_at_loc,
+          opcode_every_range_bound_checks, opcode_every_iter_elem_copy,
+          opcode_every_return_unlock, opcode_every_revert_with_reason])
+QED
+
+Triviality bytelike_literal_no_invoke:
+  ci_mono st (SND (compile_bytelike_literal bs n st)) /\
+  EVERY (\i. i.inst_opcode = INVOKE ==> Q i)
+    (added_insts st (SND (compile_bytelike_literal bs n st)))
+Proof
+  conj_tac >- simp[ci_mono_compile_bytelike_literal] >>
+  irule opcode_preservation_invoke_suffix >>
+  strip_assume_tac code_prefix_frame_primitives >>
+  simp([symbolic_frame_bytelike_literal, symbolic_frame_store_byte_chunks,
+        symbolic_frame_alloc_buffer, symbolic_frame_emit_op, symbolic_frame_emit_void] @
+       map no_invoke_opcode_rule [outcomes_free_bytelike_literal])
+QED
+
+Triviality contained_reason_message_invokes:
+  ^contained_value_invokes func Q (compile_expr ce (expr_type e) e) ==>
+  ^contained_value_invokes func Q (compile_reason_message ce e)
+Proof
+  BETA_TAC >> strip_tac >> Cases_on `e` >>
+  simp[compile_reason_message_def] >> TRY (first_assum ACCEPT_TAC >> NO_TAC) >>
+  rename1 `compile_reason_message ce (Literal ty lit)` >>
+  Cases_on `ty` >> simp[compile_reason_message_def] >>
+  TRY (fs[compile_reason_message_def, expr_type_def] >> NO_TAC) >>
+  rename1 `compile_reason_message ce (Literal (BaseT bt) lit)` >>
+  Cases_on `bt` >> Cases_on `lit` >> simp[compile_reason_message_def] >>
+  TRY (fs[expr_type_def] >> NO_TAC) >>
+  invoke_contained_steps_tac [bytelike_literal_no_invoke]
+QED
+
+Triviality contained_log_eval_all_invokes:
+  !es. (!e. MEM e es ==>
+    ^contained_value_invokes func Q (compile_expr ce (expr_type e) e)) ==>
+  ^(inst [alpha |-> ``:(operand # type) list``] contained_invokes) func Q
+    (compile_log_eval_all ce es)
+Proof
+  BETA_TAC >> Induct >> simp[compile_log_eval_all_def, added_insts_return_every] >>
+  gen_tac >> strip_tac >>
+  `^(inst [alpha |-> ``:(operand # type) list``] contained_invokes) func Q
+    (compile_log_eval_all ce es)` by (BETA_TAC >> first_x_assum match_mp_tac >> metis_tac[MEM]) >>
+  `^contained_operand_invokes func Q (lower_value compile_expr ce (expr_type h) h)` by
+    (BETA_TAC >> match_mp_tac contained_lower_value_invokes >> metis_tac[MEM]) >>
+  `!val_op. ^contained_operand_invokes func Q
+    (compile_log_save_arg ce (lowered_value_type ce h) val_op es)` by
+    (BETA_TAC >> simp[compile_log_save_arg_def] >> gen_tac >> IF_CASES_TAC >>
+     simp[added_insts_return_every, materialization_no_invoke]) >>
+  rule_assum_tac BETA_RULE >>
+  invoke_contained_steps_tac []
+QED
+
+Triviality contained_assert_raise_small:
+  (!e ty. ~supported_expr_exists R e ==>
+    ^contained_value_invokes func Q (compile_expr ce ty e)) ==>
+  ^contained_unit_invokes func Q (compile_stmt ce lc ty Pass) /\
+  (!e. ~supported_expr_exists R e ==>
+    ^contained_unit_invokes func Q (compile_stmt ce lc ty (Expr e))) /\
+  (!e. ~supported_expr_exists R e ==>
+    ^contained_unit_invokes func Q (compile_stmt ce lc ty (Assert e AssertBare))) /\
+  (!e. ~supported_expr_exists R e ==>
+    ^contained_unit_invokes func Q (compile_stmt ce lc ty (Assert e AssertUnreachable))) /\
+  ^contained_unit_invokes func Q (compile_stmt ce lc ty (Raise RaiseBare)) /\
+  (^contained_unit_invokes func Q (compile_stmt ce lc ty Break) /\
+   ^contained_unit_invokes func Q (compile_stmt ce lc ty Continue))
+Proof
+  BETA_TAC >> strip_tac >>
+  `!e ty. ~supported_expr_exists R e ==>
+    ^contained_operand_invokes func Q (lower_value compile_expr ce ty e)` by
+    (BETA_TAC >> rpt gen_tac >> strip_tac >>
+     match_mp_tac contained_lower_value_invokes >> simp[]) >>
+  rule_assum_tac BETA_RULE >>
+  rpt conj_tac >> rpt gen_tac >> TRY disch_tac >>
+  PURE_ONCE_REWRITE_TAC [compile_stmt_def] >>
+  TRY (simp[compile_empty_revert_def, LET_THM] >> NO_TAC) >>
+  invoke_contained_steps_tac [] >>
+  TRY (Cases_on `lc` >> simp[compile_stmt_def, fixed_emit_no_invoke, added_insts_return_every] >>
+       invoke_contained_steps_tac [] >> NO_TAC) >>
+  PURE_REWRITE_TAC [compile_empty_revert_def] >>
+  invoke_contained_steps_tac []
 QED
