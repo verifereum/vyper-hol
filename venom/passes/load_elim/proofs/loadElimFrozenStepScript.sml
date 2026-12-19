@@ -80,6 +80,89 @@ Proof
   simp[]
 QED
 
+Triviality le_padded_exec_through_terminator:
+  !n s t.
+    le_padded_control G (s with vs_inst_idx := 0) (t with vs_inst_idx := 0) /\
+    EVERY (\f. EVERY (\i. i.inst_opcode <> MEMTOP) (fn_insts f)) C.ctx_functions /\
+    (!k. k <= n ==> ?i.
+      get_instruction bb (s.vs_inst_idx + k) = SOME i /\
+      get_instruction tb (t.vs_inst_idx + k) = SOME i /\
+      i.inst_opcode <> MEMTOP /\
+      (!v. MEM (Var v) i.inst_operands ==> v NOTIN G) /\
+      (k = n ==> is_terminator i.inst_opcode)) ==>
+    lift_result
+      (\u v. le_padded_control G (u with vs_inst_idx := 0) (v with vs_inst_idx := 0))
+      (padded_exec_equiv G) (padded_exec_equiv G)
+      (exec_block fuel C bb s) (exec_block fuel C tb t)
+Proof
+  completeInduct_on `n` >> rpt gen_tac >> strip_tac >>
+  qpat_assum `!k. k <= n ==> _` (qspec_then `0` mp_tac) >>
+  SIMP_TAC bool_ss [ZERO_LESS_EQ, ADD_CLAUSES] >> strip_tac >>
+  `!v. MEM (Var v) i.inst_operands ==> lookup_var v s = lookup_var v t` by
+    (fs[le_padded_control_normalized, padded_exec_equiv_def] >> metis_tac[]) >>
+  drule_all le_padded_same_step_normalized >>
+  disch_then (qspec_then `fuel` mp_tac) >>
+  Cases_on `step_inst fuel C i s` >> Cases_on `step_inst fuel C i t` >>
+  ONCE_REWRITE_TAC [exec_block_def] >> simp[lift_result_def] >>
+  Cases_on `is_terminator i.inst_opcode` >> simp[lift_result_def]
+  >- (strip_tac >>
+      `v.vs_halted = v'.vs_halted` by
+        fs[le_padded_control_normalized, padded_exec_equiv_def, execution_frame_def] >>
+      Cases_on `v'.vs_halted` >> fs[lift_result_def, le_padded_control_normalized]) >>
+  strip_tac >>
+  `n <> 0` by metis_tac[] >>
+  qpat_x_assum `!m. m < n ==> _` (qspec_then `PRE n` mp_tac) >>
+  impl_tac >- decide_tac >>
+  disch_then irule >> simp[venom_state_fupdcanon] >>
+  rpt strip_tac >>
+  qpat_assum `!k. k <= n ==> _` (qspec_then `SUC k` mp_tac) >>
+  impl_tac >- decide_tac >>
+  `SUC k = n <=> k = PRE n` by decide_tac >>
+  SIMP_TAC bool_ss [ADD_CLAUSES, ADD_COMM, ASSUME ``SUC k = n <=> k = PRE n``]
+QED
+
+Theorem le_round_revert_forward_block:
+  le_configured_context ctx /\
+  lookup_block lbl fn.fn_blocks = SOME bb /\
+  lookup_block lbl (FST (load_elim_one su ctx g result original fn)).fn_blocks = SOME tb /\
+  LENGTH bb.bb_instructions <= LENGTH tb.bb_instructions /\
+  t.vs_inst_idx + LENGTH bb.bb_instructions = LENGTH tb.bb_instructions + s.vs_inst_idx /\
+  revert_forward_pair bb k j /\ k <= s.vs_inst_idx /\ s.vs_inst_idx <= j /\
+  le_padded_control G (s with vs_inst_idx := 0) (t with vs_inst_idx := 0) /\
+  EVERY (\f. EVERY (\i. i.inst_opcode <> MEMTOP) (fn_insts f)) C.ctx_functions /\
+  (!i v. MEM i bb.bb_instructions /\ MEM (Var v) i.inst_operands ==> v NOTIN G) ==>
+  lift_result
+    (\u v. le_padded_control G (u with vs_inst_idx := 0) (v with vs_inst_idx := 0))
+    (padded_exec_equiv G) (padded_exec_equiv G)
+    (exec_block fuel C bb s) (exec_block fuel C tb t)
+Proof
+  strip_tac >>
+  irule le_padded_exec_through_terminator >> simp[] >>
+  qexists_tac `j - s.vs_inst_idx` >> rpt strip_tac >>
+  `s.vs_inst_idx + k' <= j` by decide_tac >>
+  `j < LENGTH bb.bb_instructions` by fs[revert_forward_pair_def, get_instruction_def] >>
+  qabbrev_tac `i = EL (s.vs_inst_idx + k') bb.bb_instructions` >>
+  `get_instruction bb (s.vs_inst_idx + k') = SOME i /\ MEM i bb.bb_instructions` by
+    (simp[Abbr `i`, get_instruction_def, EL_MEM] >> decide_tac) >>
+  `k <= s.vs_inst_idx + k'` by decide_tac >>
+  drule_all le_round_revert_forward_lookup >> strip_tac >>
+  `t.vs_inst_idx + k' =
+    LENGTH tb.bb_instructions - LENGTH bb.bb_instructions + (s.vs_inst_idx + k')` by decide_tac >>
+  qexists_tac `i` >> simp[] >>
+  `i.inst_opcode = RETURNDATACOPY \/ i.inst_opcode = REVERT \/ i.inst_opcode = ASSIGN` by
+    (fs[revert_forward_pair_def] >>
+     Cases_on `s.vs_inst_idx + k' = k` >> Cases_on `s.vs_inst_idx + k' = j` >>
+     gvs[] >>
+     `k < k' + s.vs_inst_idx /\ k' + s.vs_inst_idx < j` by decide_tac >>
+     metis_tac[]) >>
+  `!v. MEM (Var v) i.inst_operands ==> v NOTIN G` by metis_tac[] >>
+  `k' = j - s.vs_inst_idx ==> is_terminator i.inst_opcode` by
+    (strip_tac >>
+     `k' + s.vs_inst_idx = j` by decide_tac >>
+     fs[revert_forward_pair_def, is_terminator_def] >> metis_tac[optionTheory.SOME_11]) >>
+  gvs[]
+QED
+
 Triviality le_padded_pure_decode_run:
   !suffix s t. pure_decode_run suffix s /\
     le_padded_control G (s with vs_inst_idx := 0) (t with vs_inst_idx := 0) /\
