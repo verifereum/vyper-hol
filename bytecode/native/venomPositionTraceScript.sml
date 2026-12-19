@@ -23,14 +23,15 @@ Definition trace_pipeline_stage_def:
   trace_pipeline_stage rpolicy stage unit supply =
     case stage of
       PS_DiscardAnalyses => SOME (unit,supply)
-    | PS_MapFunctions pass =>
+    | PS_InlineFunctions threshold => run_pipeline_stage rpolicy stage unit supply
+    | PS_MapFunctions passes =>
         let (input, position) =
-          case fn_pass_tag pass of
-            VP_SimplifyCFG => (trace_venom_unit 0 unit, 1)
-          | VP_DretDesugar => (unit, 2)
+          case MAP fn_pass_tag passes of
+            [VP_SimplifyCFG] => (trace_venom_unit 0 unit, 1)
+          | [VP_DretDesugar] => (unit, 2)
           | _ => (unit, 0)
         in
-          case run_mapped_functions rpolicy pass input supply of
+          case run_mapped_functions rpolicy passes input supply of
             NONE => NONE
           | SOME (out,supply') =>
               SOME ((if position = 0 then out

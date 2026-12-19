@@ -5,7 +5,7 @@
 Theory readonlyInvokeCopyFwdReadonly
 Ancestors
   readonlyMemoryArgsSound readonlyMemoryArgsOrigin readonlyMemoryArgsParam
-  readonlyMemoryArgsProps
+  readonlyMemoryArgsDefs
   invokeCopyFwdCommonDefs venomWf finite_map list pred_set
 
 Theorem ricf_readonly_function_analysis:
