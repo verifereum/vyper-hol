@@ -25,7 +25,7 @@ Ancestors
   ctorCallFreeExpr ctorCallFreeBoolChain boolChainOperandsSupported exprLoweringEquations
   stmtLowering stmtLoweringMono symbolicSourceCompilerStmtFrame
   ctorCallFreeStmtStorage ctorCallFreeStmtReturns ctorCallFreeStmtControl ctorCallFreeStmtLogs ctorCallFreeStmtAssign
-  ctorCallFreeABIDecode entryArgPtrs entryStateRel loweringFunctionOpcodes groupedKeywordDecode
+  ctorCallFreeABIDecode entryArgPtrs entryStateRel loweringFunctionOpcodes groupedKeywordDecode constSubst publicGetterProps
   loweringRuntimeOpcodes groupedInternalLabels compileUnit entryInternalPrologueAppend intCallPrologueStages intCallPrologueShape stmtSimReturn loweringCreateSource vyperTypeExprResult bodyIntCallDefaultSliceOccurrenceAccessMods
 
 Triviality emitted_insts_same_blocks:
@@ -5763,4 +5763,289 @@ Proof
         ^index_fallback_action fb; _ <- comp_return (); comp_return () od)` by
     (BETA_TAC >> invoke_contained_steps_tac []) >>
   pop_assum (qspec_then `r` mp_tac o full_beta) >> simp[]
+QED
+Triviality subst_consts_expr_no_calls:
+  (!env e.
+    (!id r. ALOOKUP env id = SOME r ==>
+      ~supported_expr_exists ^default_excluded_root r) ==>
+    ~supported_expr_exists ^default_excluded_root e ==>
+    ~supported_expr_exists ^default_excluded_root (subst_consts_expr env e)) /\
+  (!env t.
+    (!id r. ALOOKUP env id = SOME r ==>
+      ~supported_expr_exists ^default_excluded_root r) ==>
+    ~supported_target_exists ^default_excluded_root t ==>
+    ~supported_target_exists ^default_excluded_root (subst_consts_btarget env t)) /\
+  (!env es.
+    (!id r. ALOOKUP env id = SOME r ==>
+      ~supported_expr_exists ^default_excluded_root r) ==>
+    ~supported_exprs_exists ^default_excluded_root es ==>
+    ~supported_exprs_exists ^default_excluded_root (subst_consts_exprs env es)) /\
+  (!env opt.
+    (!id r. ALOOKUP env id = SOME r ==>
+      ~supported_expr_exists ^default_excluded_root r) ==>
+    ~supported_opt_exists ^default_excluded_root opt ==>
+    ~supported_opt_exists ^default_excluded_root (subst_consts_opt env opt)) /\
+  (!env fs.
+    (!id r. ALOOKUP env id = SOME r ==>
+      ~supported_expr_exists ^default_excluded_root r) ==>
+    ~supported_fields_exists ^default_excluded_root fs ==>
+    ~supported_fields_exists ^default_excluded_root (subst_consts_fields env fs))
+Proof
+  BETA_TAC >> ho_match_mp_tac subst_consts_expr_ind >>
+  simp[subst_consts_expr_def, supported_expr_exists_def, expr_call_root_def,
+        expr_short_builtin_root_def] >>
+  rpt strip_tac >> gvs[] >> TRY (res_tac >> NO_TAC)
+  >- (Cases_on `ns` >> simp[subst_consts_expr_def, supported_expr_exists_def,
+        expr_call_root_def,
+        expr_short_builtin_root_def] >> Cases_on `ALOOKUP env id` >>
+        gvs[supported_expr_exists_def, expr_call_root_def,
+        expr_short_builtin_root_def] >> metis_tac[])
+  >> res_tac >> gvs[] >> metis_tac[]
+QED
+
+Triviality subst_consts_target_no_calls:
+  (!env t.
+    (!id r. ALOOKUP env id = SOME r ==> ~supported_expr_exists ^default_excluded_root r) ==>
+    ~supported_assignment_exists ^default_excluded_root t ==>
+    ~supported_assignment_exists ^default_excluded_root (subst_consts_target env t)) /\
+  (!env ts.
+    (!id r. ALOOKUP env id = SOME r ==> ~supported_expr_exists ^default_excluded_root r) ==>
+    ~supported_assignments_exists ^default_excluded_root ts ==>
+    ~supported_assignments_exists ^default_excluded_root (subst_consts_targets env ts))
+Proof
+  BETA_TAC >> ho_match_mp_tac subst_consts_target_ind >>
+  simp[subst_consts_target_def, supported_assignment_exists_def] >>
+  metis_tac[subst_consts_expr_no_calls]
+QED
+
+
+
+Triviality subst_consts_error_no_calls:
+  (!id r. ALOOKUP env id = SOME r ==> ~supported_expr_exists ^default_excluded_root r) /\
+  ~EXISTS (supported_expr_exists ^default_excluded_root) (custom_error_exprs err) ==>
+  ~EXISTS (supported_expr_exists ^default_excluded_root)
+    (custom_error_exprs (subst_consts_error env err))
+Proof
+  BETA_TAC >> Cases_on `err` >>
+  pure_rewrite_tac[subst_consts_error_def, custom_error_exprs_def, EXISTS_APPEND] >>
+  pure_rewrite_tac[EXISTS_MAP, combinTheory.o_DEF] >>
+  rpt strip_tac >>
+  imp_res_tac (SIMP_RULE std_ss
+    [supported_exprs_exists_every, supported_fields_exists_every,
+     EXISTS_MAP, combinTheory.o_DEF] subst_consts_expr_no_calls) >>
+  metis_tac[]
+QED
+
+Triviality subst_consts_stmt_no_calls:
+  (!env s.
+    (!id r. ALOOKUP env id = SOME r ==> ~supported_expr_exists ^default_excluded_root r) ==>
+    ~supported_stmt_expr_exists ^default_excluded_root s ==>
+    ~supported_stmt_expr_exists ^default_excluded_root (subst_consts_stmt env s)) /\
+  (!env ss.
+    (!id r. ALOOKUP env id = SOME r ==> ~supported_expr_exists ^default_excluded_root r) ==>
+    ~supported_stmts_expr_exists ^default_excluded_root ss ==>
+    ~supported_stmts_expr_exists ^default_excluded_root (subst_consts_stmts env ss))
+Proof
+  BETA_TAC >> ho_match_mp_tac subst_consts_stmt_ind >>
+  simp[subst_consts_stmt_def, supported_stmt_expr_exists_def] >>
+  rpt conj_tac >> rpt gen_tac >> strip_tac >> strip_tac
+  >> gvs[subst_consts_iter_def, subst_consts_areason_def, subst_consts_rreason_def,
+         supported_iterator_exists_def, supported_assert_exists_def,
+         supported_raise_exists_def, AllCaseEqs()]
+  >> imp_res_tac subst_consts_expr_no_calls
+  >> imp_res_tac subst_consts_target_no_calls >> gvs[]
+  >- (Cases_on `it` >> gvs[subst_consts_iter_def, supported_iterator_exists_def] >> metis_tac[])
+  >~ [`supported_assert_exists ^default_excluded_root (subst_consts_areason env r)`]
+  >- (Cases_on `r` >>
+      rule_assum_tac (PURE_REWRITE_RULE [supported_assert_exists_def]) >>
+      pure_rewrite_tac[subst_consts_areason_def, supported_assert_exists_def] >>
+      rpt strip_tac >>
+      imp_res_tac subst_consts_expr_no_calls >> metis_tac[subst_consts_error_no_calls])
+  >~ [`supported_raise_exists ^default_excluded_root (subst_consts_rreason env r)`]
+  >- (Cases_on `r` >>
+      rule_assum_tac (PURE_REWRITE_RULE [supported_raise_exists_def]) >>
+      pure_rewrite_tac[subst_consts_rreason_def, supported_raise_exists_def] >>
+      rpt strip_tac >>
+      imp_res_tac subst_consts_expr_no_calls >> metis_tac[subst_consts_error_no_calls])
+  >> metis_tac[]
+QED
+
+
+
+Triviality runtime_constant_avoids_calls:
+  runtime_constant_expr mods e ==> ~supported_expr_exists expr_call_root e
+Proof
+  strip_tac >> match_mp_tac (Q.SPEC `expr_call_root` (cj 1 runtime_constant_expr_avoids_call)) >>
+  simp[]
+QED
+
+Triviality checked_const_replacements_avoid_calls:
+  check_contract deploy layouts addr [(NONE,tops)] = SOME art /\
+  ALOOKUP (module_consts_env tops []) id = SOME e ==>
+  ~supported_expr_exists ^default_excluded_root e
+Proof
+  BETA_TAC >> strip_tac >>
+  `ALOOKUP [(NONE:num option,tops)] NONE = SOME tops` by simp[] >>
+  drule_all checked_module_consts_env_replacement_constant >>
+  drule_all checked_const_replacements_avoid_create >>
+  simp[create_or_short_builtin_root_split, supported_expr_exists_disj] >>
+  metis_tac[runtime_constant_avoids_calls, constant_expr_runtime_constant]
+QED
+
+Triviality checked_getter_avoids_calls:
+  check_contract F layouts addr [(NONE,tops)] = SOME art /\
+  MEM top tops /\
+  public_getter top = SOME (mut,nr,rr,name,args,defaults,ret,ss) ==>
+  ~supported_stmts_expr_exists ^default_excluded_root
+    (subst_consts_stmts (module_consts_env tops []) ss)
+Proof
+  BETA_TAC >> strip_tac >>
+  irule (cj 2 (full_beta subst_consts_stmt_no_calls)) >>
+  conj_tac
+  >- (rpt gen_tac >> strip_tac >>
+      match_mp_tac (full_beta (Q.INST [`deploy` |-> `F`,`layouts` |-> `layouts`,
+         `addr` |-> `addr`,`art` |-> `art`] checked_const_replacements_avoid_calls)) >> simp[]) >>
+  simp[supported_stmt_expr_exists_disj] >> conj_tac
+  >- (irule loweringShapePropsTheory.public_getter_excludes_expr_roots >>
+      simp[expr_call_root_def] >> qexistsl_tac [`args`,`defaults`,`mut`,`name`,`nr`,`ret`,`rr`,`top`] >>
+      simp[] >> rpt gen_tac >> disch_then SUBST_ALL_TAC >>
+      `ALOOKUP [(NONE:num option,tops)] NONE = SOME tops` by simp[] >>
+      drule_all vyperTypeContractStaticMapsTheory.check_contract_toplevel_decl_MEM_checked >>
+      simp[check_toplevel_decl_def, LET_THM] >> rpt strip_tac >>
+      metis_tac[runtime_constant_avoids_calls, constant_expr_runtime_constant]) >>
+  Cases_on `?vis init g id ty slot. top = VariableDecl vis (Constant init (SOME g)) id ty slot`
+  >- (gvs[] >> drule_all loweringShapeSourceTheory.checked_explicit_getter_guards >>
+      simp[IS_SOME_EXISTS] >> metis_tac[cj 2 type_stmt_no_short_builtin]) >>
+  irule loweringShapePropsTheory.public_getter_excludes_expr_roots >> simp[expr_short_builtin_root_def] >>
+  metis_tac[]
+QED
+
+Triviality call_free_statement_index:
+  ^default_rows_ok ce /\ ~supported_stmts_expr_exists ^default_excluded_root ss ==>
+  ^contained_unit_invokes func Q (compile_stmts ce lc ty ss)
+Proof
+  BETA_TAC >> strip_tac >>
+  mp_tac (full_beta (Q.INST [`E` |-> `^default_rows_ok`,
+    `R` |-> `^default_excluded_root`] contained_stmt_invokes_mutual)) >>
+  impl_tac
+  >- (conj_tac >- (rpt gen_tac >> MATCH_ACCEPT_TAC (full_beta call_free_expression_index)) >>
+      qx_genl_tac [`inner`,`name`,`ty`,`st`] >>
+      Cases_on `inner.ce_alloca_locals` >> Cases_on `ty` >> simp[declare_local_def, LET_THM] >>
+      TRY (rename1 `ArrayT _ n` >> Cases_on `n` >> simp[]) >>
+      simp[comp_bind_def, comp_return_def, fresh_var_def]) >>
+  disch_then (qspecl_then [`ce`,`lc`,`ty`,`ss`] match_mp_tac o cj 2) >>
+  simp[]
+QED
+
+Triviality external_defaults_avoid_calls:
+  check_contract F layouts addr [(NONE,tops)] = SOME art /\
+  MEM (mut,nr,rr,name,args,defaults,ret,ss) (FST (classify_functions tops)) ==>
+  EVERY (\e. ~supported_expr_exists ^default_excluded_root e) defaults
+Proof
+  BETA_TAC >> strip_tac >> drule loweringShapePropsTheory.classify_functions_external_source >>
+  strip_tac >> gvs[constSubstTheory.subst_consts_fn_def]
+  >- (drule_all (SIMP_RULE (srw_ss()) [] (Q.INST [`vis` |-> `External`,`deploy` |-> `F`]
+        checked_source_function_body)) >> simp[check_function_body_def] >> strip_tac >>
+      `!id r. ALOOKUP (module_consts_env tops []) id = SOME r ==> constant_expr [(NONE,tops)] r` by
+        (rpt strip_tac >> irule checked_module_consts_env_replacement_constant >> simp[] >> metis_tac[]) >>
+      `EVERY (runtime_constant_expr [(NONE,tops)])
+          (subst_consts_exprs (module_consts_env tops []) rawdefaults)` by
+        (fs[subst_consts_exprs_map, EVERY_MAP, combinTheory.o_DEF, EVERY_MEM, MEM_MAP] >>
+         rpt strip_tac >> gvs[] >> irule subst_const_runtime_constant >> simp[] >> first_assum ACCEPT_TAC) >>
+      fs[subst_consts_mods_singleton, consts_env_mods_singleton, EVERY_MEM,
+         frame_well_typed_exprs_every] >>
+      gen_tac >> disch_tac >>
+      `~supported_expr_exists expr_call_root e` by metis_tac[runtime_constant_avoids_calls] >>
+      `?env. well_typed_expr env e` by metis_tac[] >>
+      pop_assum strip_assume_tac >>
+      `type_stmt env NoneT (Expr e) = SOME env` by
+        simp[type_stmt_def, well_typed_expr_not_hashmap_place] >>
+      drule (cj 1 type_stmt_no_short_builtin) >>
+      simp[supported_stmt_expr_exists_def, supported_expr_exists_disj]) >>
+  drule publicGetterPropsTheory.public_getter_defaults >> simp[subst_consts_expr_def]
+QED
+
+
+Triviality external_source_body_index:
+  check_contract F layouts addr [(NONE,tops)] = SOME art /\
+  MEM (mut,nr,rr,name,args,defaults,ret,ss) (FST (classify_functions tops)) /\
+  ^index_environment tops F target ce /\
+  lowering_context_ok unit.cu_context /\ MEM func unit.cu_context.ctx_functions /\
+  (!nm. internal_label_ok nm ==> ^indexed_callee_package tops F target unit.cu_context nm) /\
+  (!i v. MEM i (fn_insts func) /\ i.inst_opcode <> ASSIGN /\ MEM v i.inst_outputs ==>
+    FILTER (\w. MEM v w.inst_outputs) (fn_insts func) = [i]) ==>
+  ^contained_unit_invokes func (^runtime_invoke_index_at func) (compile_stmts ce lc ty ss)
+Proof
+  BETA_TAC >> disch_then (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC) >>
+  drule loweringShapePropsTheory.classify_functions_external_source >>
+  strip_tac >> fs[constSubstTheory.subst_consts_fn_def]
+  >- (mp_tac (SIMP_RULE (srw_ss()) [] (Q.INST [`vis` |-> `External`,`deploy` |-> `F`,
+        `env` |-> `function_entry_env art [(NONE,tops)] NONE External args`,
+        `formals` |-> `args`,`addr` |-> `addr`,`art` |-> `art`,
+        `layouts` |-> `layouts`,`mut` |-> `mut`,`nr` |-> `nr`,`raw` |-> `rr`,
+        `name` |-> `name`,`ret` |-> `ret`,`tops` |-> `tops`,`stmts` |-> `rawbody`,
+        `defaults` |-> `rawdefaults`] checked_compiled_function_typing)) >>
+      impl_tac >- simp[] >>
+      simp[IS_SOME_EXISTS] >> strip_tac >>
+      mp_tac (full_beta (Q.INST [
+        `addr` |-> `addr`,`art` |-> `art`,`deploy` |-> `F`,
+        `env` |-> `function_entry_env art [(NONE,tops)] NONE External args`,
+        `layouts` |-> `layouts`,`next` |-> `x`,`src_ret` |-> `ret`,
+        `target` |-> `target`,`tops` |-> `tops`,`unit` |-> `unit`,
+        `ce` |-> `ce`,`func` |-> `func`,`lc` |-> `lc`,`ret` |-> `ty`,
+        `ss` |-> `subst_consts_stmts (module_consts_env tops []) rawbody`]
+        checked_stmts_invoke_index)) >>
+      impl_tac >- fs[] >> simp[]) >>
+  mp_tac (full_beta (Q.INST [
+    `Q` |-> `^runtime_invoke_index_at func`, `func` |-> `func`,
+    `ce` |-> `ce`, `lc` |-> `lc`, `ty` |-> `ty`,
+    `ss` |-> `subst_consts_stmts (module_consts_env tops []) rawbody`]
+    call_free_statement_index)) >>
+  impl_tac
+  >- (conj_tac
+      >- (match_mp_tac (full_beta (Q.INST [`deploy` |-> `F`,`addr` |-> `addr`,
+            `art` |-> `art`,`layouts` |-> `layouts`,`tops` |-> `tops`]
+            checked_internal_default_rows)) >> fs[]) >>
+      match_mp_tac (full_beta (Q.INST [`top` |-> `top`,`mut` |-> `mut`,
+        `nr` |-> `nr`,`rr` |-> `rr`,`name` |-> `name`,`args` |-> `args`,
+        `defaults` |-> `rawdefaults`,`ret` |-> `ret`,`addr` |-> `addr`,
+        `art` |-> `art`,`layouts` |-> `layouts`] checked_getter_avoids_calls)) >>
+      simp[]) >>
+  simp[]
+QED
+
+Triviality external_package_index_fields:
+  set_external_package_target target
+    (package_external_fn tops trans keys (mut,nr,rr,name,formals,defaults,ret,ss)) =
+    (lbl,ce,args,mincd,pay,lock,key,tr,view,stmts,rt) ==>
+  ^index_environment tops F target ce /\ stmts = ss
+Proof
+  BETA_TAC >> simp[package_external_fn_def, set_external_package_target_def,
+    update_cenv_nonreentrant_def] >> strip_tac >> Cases_on `ret = NoneT` >>
+  gvs[update_cenv_ret_abi_def,build_compile_env_def, LET_THM] >>
+  rpt (pairarg_tac >> gvs[])
+QED
+
+Triviality common_body_index:
+  ^index_environment tops F target ce /\
+  (!inner. ^index_environment tops F target inner ==>
+    ^contained_unit_invokes func Q
+      (compile_stmts inner NoLoop (case rt of NONE => BaseT BoolT | SOME ty => ty) ss)) ==>
+  ^contained_unit_invokes func Q (compile_common_function_body ce args vars nr key trans view ss rt)
+Proof
+  BETA_TAC >> strip_tac >>
+  simp_tac bool_ss [compile_common_function_body_def, LET_THM] >>
+  mp_tac (full_beta (Q.INST [`ce` |-> `compile_register_kwarg_vars ce vars`] external_body_index)) >>
+  impl_tac
+  >- (conj_tac >- (
+        mp_tac (Q.SPECL [`vars`,`ce`] entryStateRelTheory.compile_register_kwarg_vars_cenv) >>
+        disch_then (fn th => ASSUME_TAC (cj 1 th)) >>
+        rpt conj_tac >>
+        FIRST (map (fn proj => qpat_assum `_ with ce_vars := _ = ce`
+          (mp_tac o BETA_RULE o AP_TERM proj) >> simp[] >> NO_TAC) [
+          ``\c:compile_env. c.ce_func_ids``, ``\c:compile_env. c.ce_func_param_types``,
+          ``\c:compile_env. c.ce_func_info``, ``\c:compile_env. c.ce_func_defaults``,
+          ``\c:compile_env. c.ce_is_ctor``, ``\c:compile_env. c.ce_target``])) >>
+      first_assum ACCEPT_TAC) >>
+  simp_tac bool_ss [compile_external_function_body_def]
 QED
