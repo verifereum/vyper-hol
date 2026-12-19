@@ -3162,6 +3162,117 @@ Proof
   match_mp_tac (full_beta write_step_store_multi_results) >> simp[]
 QED
 
+val materialized_pre = ``\P first last func ce reserved params issued st.
+  ^write_base_invariant P first last func (^materialized_env ce) reserved issued st /\
+  ^usable_params P func issued params``;
+
+val drop_current_param_tac = rpt gen_tac >>
+  disch_then (CONJUNCTS_THEN2 ASSUME_TAC (CONJUNCTS_THEN2 kall_tac ASSUME_TAC)) >>
+  conj_tac >> first_assum ACCEPT_TAC;
+
+Triviality write_step_materialized_rebind:
+  ^(inst [alpha |-> ``:compile_env``] write_step) last
+    (^materialized_pre P first last func
+      (ce with ce_vars := ce.ce_vars |+ (name,PtrVar dst sz)) reserved params) m post ==>
+  ^(inst [alpha |-> ``:compile_env``] write_step) last
+    (\issued st. ^write_at P first last func (^materialized_env ce) reserved dst issued st /\
+                  ^usable_params P func issued params) m post
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
+  PURE_REWRITE_TAC [full_beta materialized_env_ptr_update] >> strip_tac >>
+  ho_match_mp_tac (full_beta (Q.INST [
+    `pre'` |-> `^materialized_pre P first last func
+      (ce with ce_vars := ce.ce_vars |+ (name,PtrVar dst sz)) reserved params`,
+    `post'` |-> `post:(compile_env -> string set -> compile_state -> bool)`]
+    (INST_TYPE [alpha |-> ``:compile_env``] write_step_consequence))) >>
+  PURE_REWRITE_TAC [full_beta materialized_env_ptr_update] >>
+  conj_tac
+  >- (rpt gen_tac >> disch_then (CONJUNCTS_THEN2 ASSUME_TAC ASSUME_TAC) >>
+      conj_tac >- (match_mp_tac (full_beta (Q.INST [`ce` |-> `^materialized_env ce`,
+        `opnd` |-> `dst`] write_root_invariant_rebind_usable)) >> first_assum ACCEPT_TAC) >>
+      first_assum ACCEPT_TAC) >>
+  conj_tac >- (conj_tac >> first_assum ACCEPT_TAC) >> simp[]
+QED
+
+Triviality write_step_materialize_internal_params:
+  ALL_DISTINCT (state_insts last) /\ ^unique_nonassign_definitions func ==>
+  !params ce. ^(inst [alpha |-> ``:compile_env``] write_step) last
+    (^materialized_pre P first last func ce reserved params)
+    (materialize_internal_params ce params)
+    (\out. ^write_base_invariant P first last func (^materialized_env out) reserved)
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> strip_tac >> Induct
+  >- (simp_tac (srw_ss()) [moduleLoweringTheory.materialize_internal_params_def,
+                         comp_return_def, ci_mono_refl] >>
+      rpt gen_tac >> disch_then (CONJUNCTS_THEN2 ASSUME_TAC STRIP_ASSUME_TAC) >>
+      qexists_tac `issued` >> simp[]) >>
+  qx_gen_tac `param` >> PairCases_on `param` >> qx_gen_tac `ce` >>
+  rename1 `materialize_internal_params ce ((name,stack,value)::params)` >>
+  PURE_ONCE_REWRITE_TAC [moduleLoweringTheory.materialize_internal_params_def] >>
+  PURE_REWRITE_TAC [listTheory.EVERY_DEF, pairTheory.UNCURRY, pairTheory.UNCURRY_DEF,
+    pairTheory.FST, pairTheory.SND, LET_THM, ce_vars_bind_ptr] >>
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
+  Cases_on `stack` >> PURE_REWRITE_TAC [boolTheory.COND_CLAUSES]
+  >- (Cases_on `FLOOKUP ce.ce_vars name` >>
+      qpat_assum `FLOOKUP ce.ce_vars name = _` (fn th =>
+        PURE_REWRITE_TAC [th, optionTheory.option_case_def])
+      >- (ho_match_mp_tac (full_beta (Q.INST [
+            `pre'` |-> `^materialized_pre P first last func ce reserved params`,
+            `post'` |-> `\out. ^write_base_invariant P first last func (^materialized_env out) reserved`]
+            (INST_TYPE [alpha |-> ``:compile_env``] write_step_consequence))) >>
+          conj_tac >- drop_current_param_tac >> conj_tac
+          >- first_assum (MATCH_ACCEPT_TAC o SPEC_ALL) >> simp[]) >>
+      rename1 `FLOOKUP ce.ce_vars name = SOME loc` >> Cases_on `loc` >>
+      CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
+      PURE_REWRITE_TAC [TypeBase.case_def_of ``:var_location``, ce_vars_bind_ptr] >> BETA_TAC
+      >- (write_bind_tac ``:operand`` `\dst issued st.
+            ^write_at P first last func (^materialized_env ce) reserved dst issued st /\
+            ^usable_params P func issued params` >> conj_tac
+          >- (ho_match_mp_tac (full_beta (Q.INST [
+                 `pre'` |-> `\issued st. ^materialized_pre P first last func ce reserved params issued st`,
+                 `post'` |-> `\dst issued st.
+                    ^write_at P first last func (^materialized_env ce) reserved dst issued st /\
+                    ^usable_params P func issued params`]
+                 (INST_TYPE [alpha |-> ``:operand``] write_step_consequence))) >>
+              conj_tac >- drop_current_param_tac >> conj_tac
+              >- (ho_match_mp_tac (full_beta (Q.INST [
+                    `pre` |-> `^write_base_invariant P first last func (^materialized_env ce) reserved`,
+                    `post` |-> `\dst. ^write_at P first last func (^materialized_env ce) reserved dst`,
+                    `frame` |-> `\issued. ^usable_params P func issued params`]
+                    (INST_TYPE [alpha |-> ``:operand``] write_step_keep_issued))) >>
+                  conj_tac >- (match_mp_tac (full_beta write_step_literal_alloca) >> simp[]) >>
+                  MATCH_ACCEPT_TAC (GEN_ALL (full_beta usable_params_mono))) >> simp[]) >>
+          qx_gen_tac `dst` >>
+          write_ignore_tac `\issued st.
+            ^write_at P first last func (^materialized_env ce) reserved dst issued st /\
+            ^usable_params P func issued params` >> conj_tac
+          >- (ho_match_mp_tac (full_beta (Q.INST [
+                 `pre` |-> `^write_at P first last func (^materialized_env ce) reserved dst`,
+                 `post` |-> `\u. ^write_at P first last func (^materialized_env ce) reserved dst`,
+                 `frame` |-> `\issued. ^usable_params P func issued params`]
+                 (INST_TYPE [alpha |-> ``:unit``] write_step_keep_issued))) >>
+              conj_tac >- (match_mp_tac (full_beta write_step_store_or_copy) >> simp[]) >>
+              MATCH_ACCEPT_TAC (GEN_ALL (full_beta usable_params_mono))) >>
+          rename1 `FLOOKUP ce.ce_vars name = SOME (MemLoc _ nbytes)` >>
+          ho_match_mp_tac (full_beta (Q.INST [`sz` |-> `nbytes`,
+            `post` |-> `\out. ^write_base_invariant P first last func (^materialized_env out) reserved`]
+            write_step_materialized_rebind)) >>
+          first_assum (MATCH_ACCEPT_TAC o SPEC_ALL)) >>
+      (ho_match_mp_tac (full_beta (Q.INST [
+         `pre'` |-> `^materialized_pre P first last func ce reserved params`,
+         `post'` |-> `\out. ^write_base_invariant P first last func (^materialized_env out) reserved`]
+         (INST_TYPE [alpha |-> ``:compile_env``] write_step_consequence))) >>
+       conj_tac >- drop_current_param_tac >> conj_tac
+       >- first_assum (MATCH_ACCEPT_TAC o SPEC_ALL) >> simp[])) >>
+  PURE_REWRITE_TAC [CONJ_ASSOC, pairTheory.UNCURRY, pairTheory.SND] >>
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
+  ho_match_mp_tac (PURE_REWRITE_RULE [CONJ_ASSOC] (full_beta (Q.INST [
+    `sz` |-> `(case FLOOKUP ce.ce_vars name of SOME (MemLoc _ n) => n | _ => 0)`,
+    `post` |-> `\out. ^write_base_invariant P first last func (^materialized_env out) reserved`]
+    write_step_materialized_rebind))) >>
+  first_assum (MATCH_ACCEPT_TAC o PURE_REWRITE_RULE [CONJ_ASSOC] o SPEC_ALL)
+QED
+
 Triviality drop_instruction_prefix:
   DROP (LENGTH xs + LENGTH ys) (xs ++ (ys ++ zs)) = zs
 Proof
