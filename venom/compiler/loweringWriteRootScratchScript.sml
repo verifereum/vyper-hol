@@ -7183,3 +7183,82 @@ Proof
   gen_tac >>
   ho_match_mp_tac (full_beta write_step_return_post) >> SIMP_TAC bool_ss []
 QED
+
+Triviality write_step_extend_elements:
+  fn_ptr_ok P func ==>
+  ^abi_decode_step last (^abi_pre [dst_start; dst])
+    (case loc of
+       LocStorage => compile_copy_elements_to_slots cenv src dst_start elem_ty src_len F
+     | LocTransient => compile_copy_elements_to_slots cenv src dst_start elem_ty src_len T
+     | LocMemory =>
+         do bytes <- emit_op MUL [src_len; Lit (n2w elem_size)];
+            compile_copy_memory_dynamic dst_start src bytes
+         od
+     | LocCode =>
+         do words <- emit_op MUL [src_len; Lit (n2w (elem_size DIV 32))];
+            compile_word_copy_loop_base src dst_start words LocMemory LocCode
+              cenv.ce_is_ctor cenv.ce_imm_alloca;
+            return ()
+         od
+     | LocCalldata => emit_void INVALID [])
+    (\u. ^abi_pre [dst])
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> strip_tac >>
+  abi_consequence_tac ``:unit`` `^abi_pre [dst_start; dst]` `\u. ^abi_pre [dst_start; dst]` >>
+  Cases_on `loc` >>
+  PURE_REWRITE_TAC [TypeBase.case_def_of ``:data_location``,
+    comp_ignore_bind_def, compile_copy_memory_dynamic_def] >> BETA_TAC
+  >- (write_no_write_bind_tac >> abi_emit_tac ``[dst_start; dst]:operand list``)
+  >~ [`compile_copy_elements_to_slots _ _ _ _ _ _`]
+  >- (ho_match_mp_tac (full_beta write_step_nonwriting) >>
+      MATCH_ACCEPT_TAC (cj 3 (full_beta no_write_store_slots)))
+  >~ [`compile_copy_elements_to_slots _ _ _ _ _ _`]
+  >- (ho_match_mp_tac (full_beta write_step_nonwriting) >>
+      MATCH_ACCEPT_TAC (cj 3 (full_beta no_write_store_slots)))
+  >~ [`emit_void INVALID _`]
+  >- abi_emit_tac ``[dst_start; dst]:operand list`` >>
+  write_no_write_bind_tac >>
+  abi_bind_tac ``:string`` ``[dst_start; dst]:operand list`` >>
+  conj_tac
+  >- (abi_keep_tac ``:string`` ``[dst_start]:operand list`` ``[dst]:operand list`` >>
+      abi_consequence_tac ``:string`` `^write_at P first last func ce reserved dst_start`
+        `\v. ^write_at P first last func ce reserved dst_start` >>
+      match_mp_tac (full_beta write_step_word_copy_to_code) >> first_assum ACCEPT_TAC) >>
+  gen_tac >> abi_return_tac ``[dst_start; dst]:operand list``
+QED
+
+Triviality write_step_extend_array:
+  ALL_DISTINCT (state_insts last) /\ ^unique_nonassign_definitions func /\
+  fn_ptr_ok P func ==>
+  ^abi_decode_step last (^write_at P first last func ce reserved dst)
+    (compile_extend_array cenv dst loc elem_ty cap src_ty src_vv)
+    (\u. ^write_at P first last func ce reserved dst)
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> strip_tac >>
+  abi_consequence_tac ``:unit`` `^abi_pre [dst]` `\u. ^abi_pre [dst]` >>
+  PURE_REWRITE_TAC [stmtLoweringTheory.compile_extend_array_def, LET_THM,
+    comp_ignore_bind_def] >> BETA_TAC >>
+  abi_unwrap_tac ``[dst]:operand list`` >>
+  abi_bind_tac ``:operand`` ``[dst]:operand list`` >>
+  conj_tac
+  >- (abi_base_step_tac ``:operand`` ``[dst]:operand list`` >>
+      abi_consequence_tac ``:operand`` `^write_base_invariant P first last func ce reserved`
+        `\p. ^write_at P first last func ce reserved p` >>
+      match_mp_tac (full_beta write_step_stage_extend_source) >> simp[]) >>
+  gen_tac >> no_write_abi_decode_tac [no_write_ptr_load] >>
+  ntac 5 (no_write_abi_decode_tac []) >>
+  abi_add_lit_tac ``[dst]:operand list`` `dst_data` >>
+  abi_scalar_tac ``[dst_data; dst]:operand list`` `dst_ofs` >>
+  abi_add_offset_tac ``[dst_data; dst]:operand list`` `dst_start` >>
+  abi_bind_tac ``:unit`` ``[dst]:operand list`` >>
+  conj_tac
+  >- (abi_consequence_tac ``:unit`` `^abi_pre [dst_start; dst]` `\u. ^abi_pre [dst]` >>
+      match_mp_tac (full_beta (REWRITE_RULE [comp_ignore_bind_def]
+        write_step_extend_elements)) >> first_assum ACCEPT_TAC) >>
+  gen_tac >> abi_bind_tac ``:unit`` ``[dst]:operand list`` >>
+  conj_tac
+  >- (abi_consequence_tac ``:unit`` `^write_at P first last func ce reserved dst`
+       `\u. ^write_at P first last func ce reserved dst` >>
+      match_mp_tac (full_beta write_step_ptr_store) >> first_assum ACCEPT_TAC) >>
+  gen_tac >> abi_emit_tac ``[dst]:operand list``
+QED
