@@ -22,6 +22,29 @@ Proof
   Cases_on `h` >> simp[le_occ_visits_def, le_occ_nonexempt_def]
 QED
 
+Triviality first_failing_occurrence:
+  !es. ~EVERY P es ==> ?pre e tail. es = pre ++ e::tail /\ EVERY P pre /\ ~P e
+Proof
+  gen_tac >> strip_tac >> Cases_on `SPLITP ($~ o P) es` >>
+  rename1 `SPLITP _ _ = (pre,rest)` >>
+  Cases_on `rest`
+  >- (fs[SPLITP_NIL_SND_EVERY, combinTheory.o_DEF, EVERY_MEM, EXISTS_MEM] >> metis_tac[]) >>
+  drule SPLITP_IMP >> simp[combinTheory.o_DEF, SF ETA_ss] >> strip_tac >>
+  drule SPLITP_JOIN >> strip_tac >> qexistsl [`pre`, `h`, `t`] >> simp[]
+QED
+
+Theorem le_occ_prefix_first_exemption:
+  le_occ_prefix C fn s0 es i s /\ ~EVERY (le_occ_nonexempt fn) es ==>
+  ?pre bb n fuel u v tail.
+    es = pre ++ StepOcc bb n fuel u v :: tail /\ EVERY (le_occ_nonexempt fn) pre /\
+    le_occ_prefix C fn s0 pre (EL n bb.bb_instructions) u /\
+    mem_check_exempt fn (EL n bb.bb_instructions) u
+Proof
+  strip_tac >> drule first_failing_occurrence >> strip_tac >>
+  namedCases_on `e` ["bb n fuel u v", "bb u v"] >> gvs[le_occ_nonexempt_def] >>
+  drule le_occ_prefix_step_split >> metis_tac[]
+QED
+
 Definition le_site_at_def:
   le_site_at dfg (vs : list_visit list) k aid =
     if allocation_is_dynamic dfg (Allocation aid) then
