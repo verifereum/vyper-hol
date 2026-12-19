@@ -110,6 +110,30 @@ Proof
   simp[] >> metis_tac[]
 QED
 
+Theorem le_lattice_predecessor_witness_value:
+  le_occ_prefix C fn s0 (pre ++ PhiOcc bb u p :: suffix) i s /\ pre <> [] /\
+  le_configured_context ctx /\ le_lattice_witness ctx sites dfg_empty key op op a pre u g mid ==>
+  ?w. le_key_read_at (sites pre u) ctx.lctx_addr_space key u = SOME w /\
+      eval_operand op u = SOME w
+Proof
+  strip_tac >>
+  `le_occ_chain s0 pre u` by
+    (drule le_occ_prefix_chain >> simp[le_occ_chain_append, le_occ_chain_def, le_occ_pre_def]) >>
+  `u = le_occ_after (LAST pre)` by metis_tac[le_occ_chain_end] >>
+  metis_tac[le_lattice_witness_value_at_cut]
+QED
+
+Theorem le_lattice_join_witness_value:
+  le_occ_prefix C fn s0 (pre ++ PhiOcc bb u p :: suffix) i s /\
+  le_key_address_at (sites (pre ++ PhiOcc bb u p :: suffix) s) ctx.lctx_addr_space key s = SOME a /\
+  le_key_address_at (sites pre u) ctx.lctx_addr_space key u = SOME a /\
+  a < dimword (:256) /\ EVERY (le_occ_keeps ctx.lctx_addr_space a) (PhiOcc bb u p :: suffix) ==>
+  le_key_read_at (sites pre u) ctx.lctx_addr_space key u =
+    le_key_read_at (sites (pre ++ PhiOcc bb u p :: suffix) s) ctx.lctx_addr_space key s
+Proof
+  strip_tac >> drule_all le_occ_join_keeps_read >> simp[le_key_read_at_def]
+QED
+
 Definition le_homogeneous_retained_occ_def:
   (le_homogeneous_retained_occ ctx fn graph key r (StepOcc bb n fuel u t) <=>
     ?vs. vs <> [] /\ EVERY (\op. normalize_operand graph [] op = r) vs /\

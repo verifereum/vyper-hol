@@ -382,3 +382,16 @@ Proof
     (sym_tac >> irule le_occ_chain_end >> simp[] >> metis_tac[]) >>
   metis_tac[le_occ_chain_keeps_read]
 QED
+
+Theorem le_occ_join_keeps_read:
+  le_occ_prefix C fn s0 (pre ++ PhiOcc bb u p :: suffix) i s /\
+  a < dimword (:256) /\ EVERY (le_occ_keeps space a) (PhiOcc bb u p :: suffix) ==>
+  le_read_address space a s = le_read_address space a u
+Proof
+  strip_tac >>
+  `le_occ_chain u (PhiOcc bb u p :: suffix) s` by
+    (drule le_occ_prefix_chain >> simp[le_occ_chain_append, le_occ_chain_def, le_occ_pre_def]) >>
+  `EVERY (le_occ_valid C fn) (PhiOcc bb u p :: suffix)` by
+    (drule le_occ_prefix_valid >> simp[]) >>
+  metis_tac[le_occ_chain_keeps_read]
+QED
