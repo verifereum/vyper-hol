@@ -1,8 +1,7 @@
 Theory o2RevertPayloadInstances
 Ancestors
   o2PassContract o1PassContract o1PipelineCompose o1ContractTheorems
-  o1ContractConcretize o1ContractFmpLowering fmpStageRootRoom
-  o1DftStageSsa dftContractGas venomPassSchedule
+  venomPassSchedule
 
 Triviality deterministic_run_contract_at_shape_o1:
   k < LENGTH o1_fn_passes /\ k <> 2 /\ k <> 3 /\ k <> 7 /\
@@ -40,44 +39,25 @@ QED
 Theorem concretize_run_contract_with_payload:
   o1_run_contract_gas_at_shape ShapeO1 rpolicy D fmp 2
 Proof
-  simp[o1_run_contract_gas_at_shape_def, o1_stage_contract_gas_at_shape_def,
-       fmp_variant_def] >>
+  simp[o1_run_contract_gas_at_shape_def, o1_stage_contract_gas_at_shape_def] >>
   rpt gen_tac >> strip_tac >>
-  qexists_tac `vs'` >> simp[gas_variant_refl] >>
-  strip_tac >> fs[o1_run_state_ok_def] >>
-  `!eom. max_live_eom C' = SOME eom ==> eom < 2 ** 254` by
-    (fs[fmp_variant_room_def] >> metis_tac[]) >>
-  `ctx_has_dalloca C ==> fmp_variant_room NONE C' vs'` by simp[] >>
-  drule_all o1_static_stage_concretize_mem_loc_headroom >>
-  strip_tac >> simp[] >>
-  fs[o1_pre_def] >>
-  rpt strip_tac >>
-  irule (Q.INST [`k` |-> `2`] o1_deterministic_row_revert_payload) >>
-  simp[o1_fn_passes_def] >>
-  qexistsl_tac [`C`, `D`, `rpolicy`] >> fs[o1_fn_passes_def]
+  drule_all o1_concretize_revert_payload_witness >>
+  disch_then (qx_choose_then `vi` strip_assume_tac) >>
+  qexists_tac `vi` >> simp[] >> strip_tac >>
+  qpat_x_assum `!D. dead_wf D ==> _` (qspec_then `D` mp_tac) >>
+  simp[arithmeticTheory.ADD1]
 QED
 
 Theorem fmp_lowering_run_contract_with_payload:
   o1_run_contract_gas_at_shape ShapeO1 rpolicy D fmp 3
 Proof
-  simp[o1_run_contract_gas_at_shape_def, o1_stage_contract_gas_at_shape_def,
-       o1_fn_passes_def, pass_fuel_def, fmp_variant_def, o1_run_state_ok_def] >>
+  simp[o1_run_contract_gas_at_shape_def, o1_stage_contract_gas_at_shape_def] >>
   rpt gen_tac >> strip_tac >>
-  drule_all o1_static_stage_fmp_lowering_fixed >>
-  disch_then (qspec_then `fmp` strip_assume_tac) >>
-  qexists_tac `vs' with <|vs_fmp := fmp; vs_initial_fmp := fmp|>` >>
-  simp[] >> strip_tac >>
-  `o1_static_inv D C (vs' with <|vs_fmp := fmp; vs_initial_fmp := fmp|>)` by
-    fs[o1_inv_def] >>
-  mp_tac (Q.INST [`vs` |-> `vs' with <|vs_fmp := fmp; vs_initial_fmp := fmp|>`]
-    fmp_stage_installed_root_room) >>
-  impl_tac >- simp[] >>
-  strip_tac >>
-  qpat_x_assum `_ ==> ctx_sim_fuel _ _ _ _ _ _ /\ _`
-    mp_tac >>
-  impl_tac >- metis_tac[] >>
-  strip_tac >> fs[arithmeticTheory.ADD1] >>
-  rpt strip_tac >> drule_all fmp_lowering_stage_revert_payload >> simp[]
+  drule_all o1_fmp_lowering_revert_payload_witness >>
+  disch_then (qspec_then `fmp` (qx_choose_then `vi` strip_assume_tac)) >>
+  qexists_tac `vi` >> simp[] >> strip_tac >>
+  qpat_x_assum `!D. dead_wf D ==> _` (qspec_then `D` mp_tac) >>
+  simp[arithmeticTheory.ADD1]
 QED
 
 Theorem simplify_cfg_run_contract_with_payload:
@@ -97,20 +77,13 @@ QED
 Theorem dft_run_contract_with_payload:
   o1_run_contract_gas_at_shape ShapeO1 rpolicy D fmp 7
 Proof
-  simp[o1_run_contract_gas_at_shape_def, o1_stage_contract_gas_at_shape_def,
-       o1_fn_passes_def, pass_fuel_def, fmp_variant_def] >>
+  simp[o1_run_contract_gas_at_shape_def, o1_stage_contract_gas_at_shape_def] >>
   rpt gen_tac >> strip_tac >>
-  Cases_on `EVERY wf_ssa C.ctx_functions`
-  >- (drule_all dft_stage_fn_rel >> strip_tac >>
-      drule ctx_pass_stage_dft >> strip_tac >>
-      `ctx_labels_bound C vs'.vs_labels` by
-        (irule dft_ctx_labels_bound >> fs[o1_run_state_ok_def]) >>
-      drule_all dft_ctx_sim_gas_oracle >>
-      disch_then (qspec_then `D` (qx_choosel_then [`vi`, `orc`] strip_assume_tac)) >>
-      `EVERY wf_ssa C'.ctx_functions` by metis_tac[dft_stage_wf_ssa] >>
-      qexists_tac `vi` >> fs[o1_inv_def, o1_ssa_inv_def]) >>
-  qexists_tac `vs'` >>
-  simp[gas_variant_refl, o1_inv_def, o1_ssa_inv_def]
+  drule_all o1_dft_revert_payload_witness >>
+  disch_then (qx_choose_then `vi` strip_assume_tac) >>
+  qexists_tac `vi` >> simp[] >> strip_tac >>
+  qpat_x_assum `!D. o1_inv D 7 C vi ==> _` (qspec_then `D` mp_tac) >>
+  simp[arithmeticTheory.ADD1]
 QED
 
 Theorem cfg_norm_run_contract_with_payload:
