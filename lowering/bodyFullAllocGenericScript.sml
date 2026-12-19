@@ -267,5 +267,11 @@ Proof
      irule memSafeRunTheory.dalloca_no_wrap_non_dalloca >>
      qpat_x_assum `EVERY (\i. _ /\ _ /\ _ /\ _ /\ _) _` mp_tac >>
      simp[listTheory.EVERY_MEM] >> metis_tac[]) >>
-  drule_all run_inst_seq_gas_origin_ptr_path >> simp[]
+  `EVERY (\i. i.inst_opcode <> ALLOCA) (emitted_insts sa sb)` by
+    simp[bytes_copy_insts_def, mk_inst_def] >>
+  `inst_seq_ptr retaint D lo ctx fn PG G tn (emitted_insts sa sb) s Gf tnf` by
+    (qspecl_then [`emitted_insts sa sb`, `s`, `G`, `tn`, `Gf`, `tnf`]
+       mp_tac inst_seq_ptr_non_alloca >> simp[]) >>
+  drule_all (Q.INST [`retaint` |-> `retaint`] run_inst_seq_gas_origin_ptr_path)
+  >> simp[]
 QED
