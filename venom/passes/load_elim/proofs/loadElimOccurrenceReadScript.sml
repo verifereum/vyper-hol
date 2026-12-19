@@ -4,7 +4,7 @@ Ancestors
   loadElimNoWriteRead loadElimRetainedStore loadElimMemoryRel stepWriteFootprintBase
   loadElimConfiguredGeneration loadElimAssignSemantics
   loadElimTransferProvenance loadElimKeyShapeInvariant loadElimDefs
-  passSharedProps venomWf
+  passSharedProps venomWf venomInst
   codegenRel venomEffects venomMemDefs venomExecProofs venomState
   venomExecSemantics words list rich_list arithmetic
 
@@ -37,6 +37,23 @@ Definition le_occ_keeps_def:
          MEM (off,len) (le_space_write_ranges space (EL n bb.bb_instructions) u) ==>
          regions_disjoint (off,len) (a, addr_space_word_scale space))
 End
+
+Theorem le_occ_terminator_keeps:
+  inst = EL n bb.bb_instructions /\ inst_wf inst /\
+  is_terminator inst.inst_opcode /\ step_inst fuel C inst u = OK v /\
+  ~v.vs_halted ==>
+  le_occ_keeps space a (StepOcc bb n fuel u v) /\ le_occ_writes (StepOcc bb n fuel u v) = {}
+Proof
+  strip_tac >>
+  `inst.inst_outputs = []` by metis_tac[terminator_no_outputs] >>
+  PURE_REWRITE_TAC[le_occ_keeps_def, le_occ_writes_def,
+    GSYM (ASSUME ``inst = EL n bb.bb_instructions``)] >>
+  Cases_on `inst.inst_opcode` >> Cases_on `space` >>
+  gvs[is_terminator_def, write_effects_def, empty_effects_def, effect_of_addr_space_def] >>
+  qpat_x_assum `step_inst _ _ _ _ = OK _` mp_tac >>
+  simp[step_inst_non_invoke, step_inst_base_DRET, AllCaseEqs()] >>
+  rpt strip_tac >> pairarg_tac >> gvs[]
+QED
 
 (* Fixed-address reads ignore the bookkeeping changed at occurrence edges. *)
 Theorem le_read_address_vars[simp]:

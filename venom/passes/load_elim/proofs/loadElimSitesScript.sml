@@ -3,8 +3,9 @@ Ancestors
   loadElimDynRooted loadElimBPWriteHistory o2DynRootsDefs
   loadElimTraceOccurrences loadElimRootDominance loadElimReachedNormalize
   loadElimOccurrence loadElimLastWriter loadElimReachableSSA loadElimReachableNormalize
+  loadElimExitCurrentness
   basePtrDefs dfgDefs dfgAnalysisProps cfgDefs contextCodegenRel codegenRel memLocDefs
-  venomExecSemantics venomExecProofs venomInst venomState venomWf finite_map words arithmetic
+  venomExecSemantics venomExecProofs venomInst venomState venomWf finite_map words arithmetic rich_list
   dftGasFromListTraceDefs list
   concretizePtrBPOrigins concretizeMemLocDefs basePtrConvergence
   pointerConfinedDefs lowerDloadPtrClosure pred_set
@@ -17,6 +18,46 @@ Definition le_site_at_def:
     else
       case EL k vs of (e,f,inst,s) => FLOOKUP s.vs_allocas aid
 End
+
+Definition le_occ_site_def:
+  le_occ_site dfg fn h s aid =
+    if allocation_is_dynamic dfg (Allocation aid) then
+      let env = FOLDL (le_occ_root_step fn) empty_roots h in
+      OPTION_BIND (FLOOKUP env.re_counts aid) (\n. FLOOKUP env.re_sites (aid,n))
+    else FLOOKUP s.vs_allocas aid
+End
+
+Theorem le_occ_site_at_visit:
+  EL k vs = (e,fn,inst,s) /\
+  roots_at vs k = FOLDL (le_occ_root_step fn) empty_roots h ==>
+  le_occ_site dfg fn h s = le_site_at dfg vs k
+Proof
+  simp[FUN_EQ_THM, le_occ_site_def, le_site_at_def]
+QED
+
+Theorem le_occ_site_phi:
+  eval_phis u bb.bb_instructions = OK p ==>
+  le_occ_site dfg fn (h ++ [PhiOcc bb u p]) p = le_occ_site dfg fn h u
+Proof
+  strip_tac >>
+  `p.vs_allocas = u.vs_allocas` by
+    (drule eval_phis_only_updates_vs_vars >> simp[venom_state_component_equality]) >>
+  Cases_on `lookup_block p.vs_current_bb fn.fn_blocks` >>
+  simp[FUN_EQ_THM, le_occ_site_def, FOLDL_APPEND, le_occ_root_step_def, entry_roots_def]
+QED
+
+Theorem le_occ_site_terminator:
+  inst = EL n bb.bb_instructions /\
+  is_terminator inst.inst_opcode /\ step_inst fuel C inst s = OK t ==>
+  le_occ_site dfg fn (h ++ [StepOcc bb n fuel s t]) t = le_occ_site dfg fn h s
+Proof
+  strip_tac >> drule_all le_terminator_allocas >> strip_tac >>
+  `dyn_alloc_site inst s = NONE` by
+    (Cases_on `inst.inst_opcode` >> gvs[is_terminator_def, dyn_alloc_site_def]) >>
+  PURE_REWRITE_TAC[FUN_EQ_THM, le_occ_site_def, FOLDL_APPEND, FOLDL, le_occ_root_step_def] >>
+  qpat_x_assum `inst = EL n bb.bb_instructions` (PURE_ONCE_REWRITE_TAC o single o SYM) >>
+  simp[gen_step_def]
+QED
 
 Definition le_static_ids_def:
   le_static_ids fn =
