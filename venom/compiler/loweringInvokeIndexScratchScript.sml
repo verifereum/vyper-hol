@@ -25,7 +25,7 @@ Ancestors
   ctorCallFreeExpr ctorCallFreeBoolChain boolChainOperandsSupported exprLoweringEquations
   stmtLowering stmtLoweringMono symbolicSourceCompilerStmtFrame
   ctorCallFreeStmtStorage ctorCallFreeStmtReturns ctorCallFreeStmtControl ctorCallFreeStmtLogs ctorCallFreeStmtAssign
-  loweringRuntimeOpcodes stmtSimReturn
+  loweringRuntimeOpcodes stmtSimReturn loweringCreateSource vyperTypeExprResult
 
 Triviality emitted_insts_same_blocks:
   same_blocks first last ==> added_insts first last = emitted_insts first last
@@ -4548,4 +4548,67 @@ Proof
        (qspecl_then [`inner`,`exit`,`incr`] mp_tac) >> simp[]) >>
   PURE_ONCE_REWRITE_TAC [compile_stmt_def] >>
   invoke_contained_steps_tac []
+QED
+
+val default_excluded_root = ``\e. expr_call_root e \/ expr_short_builtin_root e``;
+
+val default_rows_ok = ``\ce. EVERY (\p. ~supported_exprs_exists ^default_excluded_root (SND p))
+  ce.ce_func_defaults``;
+
+Triviality default_rows_without_key:
+  ^default_rows_ok ce ==> ^default_rows_ok (cenv_without_defaults ce key)
+Proof
+  BETA_TAC >> simp[cenv_without_defaults_def, EVERY_MEM, MEM_FILTER]
+QED
+
+Triviality contained_call_free_defaults:
+  ^default_rows_ok ce /\ MEM e (omitted_defaults ce key supplied) ==>
+  ^contained_value_invokes func Q
+    (compile_expr (cenv_without_defaults ce key) (expr_type e) e)
+Proof
+  BETA_TAC >> strip_tac >> drule omitted_default_source_row >> strip_tac >>
+  `~supported_expr_exists ^default_excluded_root e` by
+    (qpat_x_assum `EVERY _ ce.ce_func_defaults` mp_tac >> BETA_TAC >>
+     simp[EVERY_MEM, supported_exprs_exists_every, EXISTS_MEM] >>
+     disch_then (qspec_then `(key,ds)` mp_tac) >> simp[] >>
+     disch_then (qspec_then `e` mp_tac) >> simp[]) >>
+  mp_tac (BETA_RULE (Q.INST [`E` |-> `^default_rows_ok`,
+                            `R` |-> `^default_excluded_root`]
+    contained_expr_invokes_mutual)) >>
+  impl_tac
+  >- (rpt conj_tac
+      >- simp[expr_call_root_def]
+      >- (rpt strip_tac >> disj1_tac >> simp[BETA_RULE default_rows_without_key])
+      >> simp[]) >>
+  disch_then (qspecl_then [`cenv_without_defaults ce key`,`expr_type e`,`e`]
+    mp_tac o cj 1) >>
+  BETA_TAC >> simp[BETA_RULE default_rows_without_key]
+QED
+
+Triviality checked_internal_default_rows:
+  check_contract deploy layouts addr [(NONE,tops)] = SOME art /\
+  ce.ce_func_defaults = build_func_defaults tops ==>
+  ^default_rows_ok ce
+Proof
+  BETA_TAC >> strip_tac >>
+  drule checked_internal_defaults_avoid_call >> strip_tac >>
+  simp[supported_expr_exists_disj, EVERY_CONJ] >>
+  simp[EVERY_MEM] >> rpt strip_tac >>
+  qpat_x_assum `MEM _ (build_func_defaults tops)`
+    (strip_assume_tac o SIMP_RULE (srw_ss()) [build_func_defaults_def, MEM_MAP]) >>
+  PairCases_on `y` >> gvs[] >>
+  drule (iffLR (SPEC_ALL loweringShapePropsTheory.MEM_classify_internal)) >>
+  strip_tac >> gvs[constSubstTheory.subst_consts_fn_def] >>
+  drule_all (SIMP_RULE (srw_ss()) [] (Q.INST [`vis` |-> `Internal`,
+    `env` |-> `function_entry_env art [(NONE,tops)] NONE Internal formals`]
+    checked_compiled_function_typing)) >> strip_tac >>
+  qabbrev_tac `env = function_entry_env art [(NONE,tops)] NONE Internal y4` >>
+  qpat_x_assum `supported_exprs_exists expr_short_builtin_root _`
+    (strip_assume_tac o SIMP_RULE (srw_ss()) [supported_exprs_exists_every, EXISTS_MEM]) >>
+  `well_typed_expr (defaults_env env) e` by
+    fs[frame_well_typed_exprs_every, EVERY_MEM] >>
+  `type_stmt (defaults_env env) NoneT (Expr e) = SOME (defaults_env env)` by
+    simp[type_stmt_def, well_typed_expr_not_hashmap_place] >>
+  drule (cj 1 type_stmt_no_short_builtin) >>
+  simp[supported_stmt_expr_exists_def]
 QED
