@@ -109,7 +109,8 @@ QED
 Triviality fmp_dyn_pure_tail_ops:
   pure_decode_run (DROP s.vs_inst_idx bb.bb_instructions) s ==>
   EVERY (\v. pure_decode_opcode (FST (SND (SND v))).inst_opcode \/
-    (FST (SND (SND v))).inst_opcode = ASSERT)
+    (FST (SND (SND v))).inst_opcode = ASSERT \/
+    (FST (SND (SND v))).inst_opcode = NOP)
     (o2FmpLoweringHandoffDefs$frame_visits p (trace_block p d fuel C fn bb s))
 Proof
   strip_tac >> irule fmp_dyn_trace_block_ind >>
@@ -120,12 +121,12 @@ Proof
     i :: DROP (SUC w.vs_inst_idx) bb.bb_instructions` by
     gvs[get_instruction_def, DROP_CONS_EL] >>
   fs[pure_decode_run_def, decode_fault_at_def, step_inst_non_invoke, step_inst_base_opcode_eqs] >>
-  `i.inst_opcode <> INVOKE` by metis_tac[decode_window_opcode_facts, MEM] >>
+  `i.inst_opcode <> INVOKE` by metis_tac[read_window_opcode_facts, MEM] >>
   gvs[step_inst_non_invoke, step_inst_base_opcode_eqs]
 QED
 
 Triviality fmp_dyn_pure_tail_no_access:
-  pure_decode_opcode i.inst_opcode \/ i.inst_opcode = ASSERT ==>
+  pure_decode_opcode i.inst_opcode \/ i.inst_opcode = ASSERT \/ i.inst_opcode = NOP ==>
   ~o2FmpLoweringHandoffDefs$gen_access R (ev,fn,i,t) gen r
 Proof
   Cases_on `r` >> Cases_on `i.inst_opcode` >>
@@ -135,7 +136,7 @@ QED
 
 Triviality fmp_dyn_decode_no_alloc:
   MEM i.inst_opcode [MLOAD; ILOAD; SHA3] \/
-  pure_decode_opcode i.inst_opcode \/ i.inst_opcode = ASSERT ==>
+  pure_decode_opcode i.inst_opcode \/ i.inst_opcode = ASSERT \/ i.inst_opcode = NOP ==>
   o2FmpLoweringHandoffDefs$dyn_alloc_site i t = NONE
 Proof
   Cases_on `i.inst_opcode` >>
@@ -155,10 +156,11 @@ Triviality fmp_dyn_decode_tail:
 Proof
   strip_tac >>
   drule_all decode_abort_window >> DISCH_THEN (CONJUNCTS_THEN2 assume_tac kall_tac) >>
-  `~is_terminator pt.fdp_inst.inst_opcode` by metis_tac[decode_window_opcode_facts, MEM] >>
+  `~is_terminator pt.fdp_inst.inst_opcode` by metis_tac[read_window_opcode_facts, MEM] >>
   `?xs. DROP k vs = (([],d,pt.fdp_inst.inst_id),fr.hfr_fn',pt.fdp_inst,pt.fdp_target)::xs /\
     EVERY (\v. pure_decode_opcode (FST (SND (SND v))).inst_opcode \/
-      (FST (SND (SND v))).inst_opcode = ASSERT) xs` by
+      (FST (SND (SND v))).inst_opcode = ASSERT \/
+      (FST (SND (SND v))).inst_opcode = NOP) xs` by
     (qpat_assum `DROP k vs = _` SUBST1_TAC >>
      drule_then (qspecl_then [`[]`, `fuel`, `fr.hfr_fn'`, `d`, `fr.hfr_target`] SUBST1_TAC)
        fmp_dyn_trace_block >>
@@ -173,7 +175,8 @@ Proof
      `(m-k)+k = m` by decide_tac >> simp[EL_DROP]) >>
   `!m. k < m /\ m < LENGTH vs ==>
     pure_decode_opcode (FST (SND (SND (EL m vs)))).inst_opcode \/
-    (FST (SND (SND (EL m vs)))).inst_opcode = ASSERT` by
+    (FST (SND (SND (EL m vs)))).inst_opcode = ASSERT \/
+    (FST (SND (SND (EL m vs)))).inst_opcode = NOP` by
     (rpt gen_tac >> strip_tac >> Cases_on `m-k` >- fs[SUB_EQ_0, NOT_LESS] >>
      rename1 `m-k = SUC h` >>
      `k <= m` by decide_tac >>

@@ -177,7 +177,7 @@ Proof
         gvs[get_instruction_def, DROP_CONS_EL] >>
       fs[pure_decode_run_def] >>
       `i.inst_opcode <> INVOKE` by
-        metis_tac[decode_fault_at_def, decode_window_opcode_facts, MEM] >>
+        metis_tac[decode_fault_at_def, read_window_opcode_facts, MEM] >>
       gvs[step_inst_non_invoke] >>
       gvs[decode_fault_at_def, step_inst_base_opcode_eqs]) >>
   rpt strip_tac >> simp[fmp_dyn_visit_def]

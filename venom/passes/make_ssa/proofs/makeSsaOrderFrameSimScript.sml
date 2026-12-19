@@ -384,7 +384,7 @@ QED
 (* These steps either leave the state alone or install the same output;
    no agreement outside the indicated variables is needed. *)
 Theorem make_ssa_decode_step_same[local]:
-  (pure_decode_opcode i.inst_opcode \/ MEM i.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT]) /\
+  (pure_decode_opcode i.inst_opcode \/ MEM i.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT; NOP]) /\
   s.vs_labels = t.vs_labels /\ s.vs_memory = t.vs_memory /\
   (!x. MEM (Var x) i.inst_operands ==> P x) /\
   (!x. P x ==> lookup_var x s = lookup_var x t) /\
@@ -394,6 +394,8 @@ Theorem make_ssa_decode_step_same[local]:
       !x. P x ==> lookup_var x u = lookup_var x v
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
+  Cases_on `i.inst_opcode = NOP`
+  >- (qexists_tac `t` >> gvs[step_inst_base_opcode_eqs]) >>
   `LIST_REL (\op op'. !x. eval_operand op s = SOME x ==> eval_operand op' t = SOME x)
     i.inst_operands i.inst_operands` by
     (simp[LIST_REL_EL_EQN] >> rpt strip_tac >>
@@ -402,7 +404,7 @@ Proof
        (irule passSharedFrameTheory.eval_operand_agree >> simp[] >> metis_tac[EL_MEM]) >> fs[]) >>
   mp_tac (Q.INST [`i'` |-> `i`, `u` |-> `s`, `u1` |-> `u`]
     decode_window_step_operand_values) >>
-  simp[] >> strip_tac
+  impl_tac >- fs[MEM] >> strip_tac
   >- (qexists_tac `t` >> simp[]) >>
   rename1 `step_inst_base i t = OK (update_var out' r t)` >>
   qexists_tac `update_var out' r t` >>
@@ -453,7 +455,7 @@ Proof
   `!k. s.vs_inst_idx <= k /\ k <= m ==> k < LENGTH bb.bb_instructions /\
     ~is_pseudo (EL k bb.bb_instructions).inst_opcode` by
     (rpt gen_tac >> strip_tac >> drule make_ssa_decode_window_ready >>
-     disch_then drule_all >> metis_tac[decode_window_opcode_facts]) >>
+     disch_then drule_all >> metis_tac[read_window_opcode_facts]) >>
   `MEM p (DROP s.vs_inst_idx bb.bb_instructions) /\ is_param_opcode p.inst_opcode` by
     (fs[make_ssa_order_cut_def, make_ssa_order_tail_def] >>
      `MEM p (order_params (DROP s.vs_inst_idx bb.bb_instructions))` by
