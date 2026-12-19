@@ -12798,3 +12798,106 @@ Proof
     final_write_root_invariant)) >>
   conj_tac >> first_assum ACCEPT_TAC
 QED
+
+val internal_actions = rhs (concl compile_internal_function_actions);
+val internal_entry_prefix = rand (rator internal_actions);
+val internal_entry_suffix = rand internal_actions;
+val internal_body_suffix = rand (snd (dest_abs internal_entry_suffix));
+
+val internal_captures_ready = ``\P func has_rb params
+    (entry:operand option # ((string # bool # operand) list # num) # operand) issued.
+  IS_SOME (FST entry) = has_rb /\
+  MAP FST (FST (FST (SND entry))) = MAP FST (params:(string # bool) list) /\
+  OPTION_ALL (^usable_return_pointer P func issued) (FST entry) /\
+  ^internal_param_writes P func issued (FST (SND entry))``;
+
+Triviality internal_capture_ready_mono:
+  issued SUBSET next /\ ^internal_captures_ready P func has_rb params entry issued ==>
+  ^internal_captures_ready P func has_rb params entry next
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
+  disch_then (CONJUNCTS_THEN2 ASSUME_TAC (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC)) >>
+  ntac 2 (conj_tac >- first_assum ACCEPT_TAC) >> conj_tac
+  >- (match_mp_tac (full_beta (Q.INST [`seen` |-> `next:string set`]
+        optional_return_pointer_mono)) >> conj_tac >> first_assum ACCEPT_TAC) >>
+  qpat_assum `EVERY _ (FST (FST (SND entry)))` mp_tac >>
+  PURE_REWRITE_TAC [EVERY_MEM] >> disch_tac >>
+  qx_gen_tac `capt` >> PairCases_on `capt` >>
+  PURE_REWRITE_TAC [pairTheory.UNCURRY] >> BETA_TAC >> disch_tac >>
+  qpat_assum `!e. MEM e _ ==> _`
+    (qspec_then `(capt0,capt1,capt2)` (mp_tac o full_beta o PURE_REWRITE_RULE [pairTheory.UNCURRY])) >>
+  Cases_on `capt2` >> simp[SUBSET_DEF] >>
+  fs[SUBSET_DEF] >> metis_tac[]
+QED
+
+Triviality internal_entry_prefix_write_step:
+  ALL_DISTINCT (state_insts last) /\ ^unique_nonassign_definitions func ==>
+  ^(inst [alpha |-> ``:operand option # ((string # bool # operand) list # num) # operand``] write_step) last
+    (^write_base_invariant P first last func env reserved)
+    ^internal_entry_prefix
+    (\entry issued st. ^write_base_invariant P first last func env reserved issued st /\
+       ^internal_captures_ready P func has_rb params entry issued)
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
+  disch_then (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC) >>
+  ho_match_mp_tac (full_beta (Q.INST [
+    `fact` |-> `\rb. IS_SOME rb = has_rb`,
+    `post` |-> `\rb issued st. ^write_base_invariant P first last func env reserved issued st /\
+       OPTION_ALL (^usable_return_pointer P func issued) rb`]
+    (INST_TYPE [alpha |-> ``:operand option``,
+      beta |-> ``:operand option # ((string # bool # operand) list # num) # operand``] write_step_bind_when))) >>
+  conj_tac
+  >- (match_mp_tac (full_beta write_step_emit_internal_return_param) >>
+      rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  conj_tac >- (Cases_on `has_rb` >> simp[comp_bind_def, comp_return_def, pairTheory.UNCURRY]) >>
+  qx_gen_tac `rb` >> BETA_TAC >> disch_tac >>
+  ho_match_mp_tac (full_beta (Q.INST [
+    `fact` |-> `\captured. MAP FST (FST captured) = MAP FST (params:(string # bool) list)`,
+    `post` |-> `\captured issued st.
+      (^write_base_invariant P first last func env reserved issued st /\
+       ^internal_param_writes P func issued captured) /\
+      OPTION_ALL (^usable_return_pointer P func issued) rb`]
+    (INST_TYPE [alpha |-> ``:(string # bool # operand) list # num``,
+      beta |-> ``:operand option # ((string # bool # operand) list # num) # operand``]
+      write_step_bind_when))) >>
+  conj_tac
+  >- (ho_match_mp_tac (full_beta (Q.INST [
+        `pre` |-> `^write_base_invariant P first last func env reserved`,
+        `post` |-> `\r issued st. ^write_base_invariant P first last func env reserved issued st /\
+          ^internal_param_writes P func issued r`,
+        `frame` |-> `\issued. OPTION_ALL (^usable_return_pointer P func issued) rb`]
+        (INST_TYPE [alpha |-> ``:(string # bool # operand) list # num``] write_step_keep_issued))) >>
+      conj_tac
+      >- (mp_tac (full_beta (Q.INST [`ce` |-> `env:compile_env`] write_step_internal_param_decls)) >>
+          impl_tac >- (conj_tac >> first_assum ACCEPT_TAC) >>
+          disch_then (MATCH_ACCEPT_TAC o SPEC_ALL)) >>
+      MATCH_ACCEPT_TAC (GEN_ALL (full_beta optional_return_pointer_mono))) >>
+  conj_tac >- simp[internal_param_decls_names] >>
+  qx_gen_tac `captured` >> BETA_TAC >> disch_tac >>
+  write_bind_tac ``:operand``
+    `\rpc issued st. (^write_base_invariant P first last func env reserved issued st /\
+       ^internal_param_writes P func issued captured) /\
+       OPTION_ALL (^usable_return_pointer P func issued) rb` >>
+  conj_tac
+  >- (ho_match_mp_tac (full_beta (Q.INST [
+        `pre'` |-> `\issued st. ^write_base_invariant P first last func env reserved issued st /\
+          (^internal_param_writes P func issued captured /\
+           OPTION_ALL (^usable_return_pointer P func issued) rb)`,
+        `post'` |-> `\rpc issued st. ^write_base_invariant P first last func env reserved issued st /\
+          (^internal_param_writes P func issued captured /\
+           OPTION_ALL (^usable_return_pointer P func issued) rb)`]
+        (INST_TYPE [alpha |-> ``:operand``] write_step_consequence))) >>
+      conj_tac >- SIMP_TAC bool_ss [CONJ_ASSOC] >> conj_tac
+      >- (ho_match_mp_tac (full_beta (Q.INST [
+            `ce` |-> `env:compile_env`,
+            `frame` |-> `\issued. ^internal_param_writes P func issued captured /\
+              OPTION_ALL (^usable_return_pointer P func issued) rb`]
+            (INST_TYPE [alpha |-> ``:operand``] write_step_nonwriting))) >>
+          prove_nonwrite_tac) >>
+      SIMP_TAC bool_ss [CONJ_ASSOC]) >>
+  qx_gen_tac `rpc` >> BETA_TAC >>
+  ho_match_mp_tac (full_beta write_step_return_with_post) >>
+  SIMP_TAC bool_ss [pairTheory.FST, pairTheory.SND] >>
+  rpt gen_tac >> disch_then (CONJUNCTS_THEN2 (CONJUNCTS_THEN ASSUME_TAC) ASSUME_TAC) >>
+  rpt conj_tac >> first_assum ACCEPT_TAC
+QED
