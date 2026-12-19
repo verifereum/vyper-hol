@@ -14,7 +14,7 @@ Ancestors
   bodyInternalFunctionIntervalProps loweringPackageInsts sorting
   symbolicSourceCompilerAbiFrame symbolicSourceCompilerBuiltinFrame
   symbolicSourceCompilerCallFrame loweringExtCallOpcodes
-  vyperTypeContractContext constSubstMods supportedExprTraverse vyperTypeSystem option
+  vyperTypeContractContext constSubstMods supportedExprTraverse supportedTraverseFalse vyperTypeSystem option
   supportedStmtTraverse vyperTypeEnvExtension vyperTypeArgFits builtinSimple builtinCreate
   ctorCallFreeABIEncode ctorCallFreeStmtStorage exprSimSend exprCallBounds exprCallbackContracts
   exprCallbackSupport ctorCallFreeOps loweringInvokeStagingScratch
@@ -1905,12 +1905,7 @@ val contained_target_reference_invokes = contained_guard `F` contained_target_re
 val contained_target_pointer_invokes = contained_guard `F` contained_target_pointer_invokes_guarded;
 val contained_pop_invokes = contained_guard `F` contained_pop_invokes_guarded;
 val contained_literal_and_name_invokes = contained_guard `F` contained_literal_and_name_invokes_guarded;
-val contained_named_modular_invokes = contained_guard `F` contained_named_modular_invokes_guarded;
-val contained_plain_expr_invokes = contained_guard `F` contained_plain_expr_invokes_guarded;
-val contained_make_tuple_invokes = contained_guard `F` contained_make_tuple_invokes_guarded;
 val contained_make_array_elems_invokes = contained_guard `F` contained_make_array_elems_invokes_guarded;
-val contained_make_array_invokes = contained_guard `F` contained_make_array_invokes_guarded;
-val contained_concat_invokes = contained_guard `F` contained_concat_invokes_guarded;
 
 val invoke_uncurry_tac = invoke_uncurry_using added_insts_contained_uncurry;
 
@@ -1919,7 +1914,6 @@ fun contained_term_guard flag tm =
 
 val contained_target_invokes = contained_term_guard ``F`` contained_target_invokes_guarded;
 val contained_pointer_invokes = contained_term_guard ``F`` contained_pointer_invokes_guarded;
-val contained_collection_callbacks = contained_term_guard ``F`` contained_collection_callbacks_guarded;
 
 Triviality checked_invoke_argument:
   lowering_context_ok ctx /\ MEM func ctx.ctx_functions /\
@@ -3452,9 +3446,6 @@ Proof
 QED
 
 val contained_type_builtin_invokes = contained_guard `F` contained_type_builtin_invokes_guarded;
-val contained_bool_chain_invokes = contained_guard `F` contained_bool_chain_invokes_guarded;
-val contained_scalar_builtin_steps = contained_guard `F` contained_scalar_builtin_steps_guarded;
-val contained_acc_invokes = contained_guard `F` contained_acc_invokes_guarded;
 
 Triviality builtin_buffer_and_hash_no_invoke:
   (!a b n. ^operand_no_invoke Q (compile_slice_calldata a b n)) /\
@@ -3700,12 +3691,14 @@ QED
 val contained_builtin_dispatch_invokes =
   contained_guard `F` contained_builtin_dispatch_invokes_guarded;
 
-Triviality invalid_expr_no_invoke:
-  ^contained_value_invokes func Q (invalid_expr_call ty)
+Triviality invalid_expr_no_invoke_guarded:
+  ^contained_value_invokes_guarded func Q (invalid_expr_call ty)
 Proof
   BETA_TAC >> simp[invalid_expr_call_def, LET_THM] >>
-  invoke_uncurry_tac >> simp[fixed_emit_no_invoke, ci_mono_refl, added_insts_empty]
+  invoke_uncurry_tac_guarded >> simp[fixed_emit_no_invoke, ci_mono_refl, added_insts_empty]
 QED
+
+val invalid_expr_no_invoke = contained_guard `F` invalid_expr_no_invoke_guarded;
 
 Triviality builtin_callback_operand_supported:
   ^builtin_callback_operand args e /\ ~supported_exprs_exists R args ==>
@@ -3744,70 +3737,72 @@ Proof
   first_assum ACCEPT_TAC
 QED
 
-Triviality contained_expr_body_builtin:
-  ^contained_value_invokes func Q (bfn ce ann ty bi args) ==>
-  ^contained_value_invokes func Q
+Triviality contained_expr_body_builtin_guarded:
+  ^contained_value_invokes_guarded func Q (bfn ce ann ty bi args) ==>
+  ^contained_value_invokes_guarded func Q
     (compile_expr_body cfn bfn tfn ce ty (Builtin ann bi args))
 Proof
   strip_tac >>
   Cases_on `?at a bt b mt m. bi = AddMod /\ args = [Name at a; Name bt b; Name mt m]`
   >- (gvs[compile_expr_body_def, expr_type_def] >>
-      MATCH_ACCEPT_TAC (cj 1 (BETA_RULE contained_named_modular_invokes))) >>
+      MATCH_ACCEPT_TAC (cj 1 (BETA_RULE contained_named_modular_invokes_guarded))) >>
   Cases_on `?at a bt b mt m. bi = MulMod /\ args = [Name at a; Name bt b; Name mt m]`
   >- (gvs[compile_expr_body_def, expr_type_def] >>
-      MATCH_ACCEPT_TAC (cj 2 (BETA_RULE contained_named_modular_invokes))) >>
+      MATCH_ACCEPT_TAC (cj 2 (BETA_RULE contained_named_modular_invokes_guarded))) >>
   Cases_on `?at a bt b. bi = PowMod256 /\ args = [Name at a; Name bt b]`
   >- (gvs[compile_expr_body_def, expr_type_def] >>
-      MATCH_ACCEPT_TAC (cj 3 (BETA_RULE contained_named_modular_invokes))) >>
+      MATCH_ACCEPT_TAC (cj 3 (BETA_RULE contained_named_modular_invokes_guarded))) >>
   drule_all compile_expr_body_builtin_default >>
   disch_then (fn th => PURE_REWRITE_TAC [th]) >> first_assum ACCEPT_TAC
 QED
 
-Triviality contained_expr_body_noncall:
+Triviality contained_expr_body_noncall_guarded:
   (!e aty. ~supported_expr_exists R e ==>
-    ^contained_value_invokes func Q (cfn ce aty e)) /\
+    ^contained_value_invokes_guarded func Q (cfn ce aty e)) /\
   (!ann bi args. ~supported_expr_exists R (Builtin ann bi args) ==>
-    ^contained_value_invokes func Q (bfn ce ann ty bi args)) /\
+    ^contained_value_invokes_guarded func Q (bfn ce ann ty bi args)) /\
   (!ann tb rt args. ~supported_expr_exists R (TypeBuiltin ann tb rt args) ==>
-    ^contained_value_invokes func Q (tfn ce ann ty tb rt args)) /\
+    ^contained_value_invokes_guarded func Q (tfn ce ann ty tb rt args)) /\
   (!ann target args d. e <> Call ann target args d) /\
   ~supported_expr_exists R e ==>
-  ^contained_value_invokes func Q (compile_expr_body cfn bfn tfn ce ty e)
+  ^contained_value_invokes_guarded func Q (compile_expr_body cfn bfn tfn ce ty e)
 Proof
   strip_tac >> Cases_on `e` >> gvs[] >>
   all_tac
   >~ [`compile_expr_body _ _ _ _ _ (Name _ _)`] >-
     (PURE_REWRITE_TAC [compile_expr_body_def, vyperASTTheory.expr_case_def, expr_type_def, LET_THM] >> BETA_TAC >>
-     MATCH_ACCEPT_TAC (cj 2 (BETA_RULE contained_literal_and_name_invokes)))
+     MATCH_ACCEPT_TAC (cj 2 (BETA_RULE contained_literal_and_name_invokes_guarded)))
   >~ [`compile_expr_body _ _ _ _ _ (Literal _ _)`] >-
     (PURE_REWRITE_TAC [compile_expr_body_def, vyperASTTheory.expr_case_def, expr_type_def, LET_THM] >> BETA_TAC >>
-     MATCH_ACCEPT_TAC (cj 1 (BETA_RULE contained_literal_and_name_invokes)))
+     MATCH_ACCEPT_TAC (cj 1 (BETA_RULE contained_literal_and_name_invokes_guarded)))
   >~ [`compile_expr_body _ _ _ _ _ (TopLevelName _ _)`] >-
-    MATCH_ACCEPT_TAC (cj 1 (BETA_RULE contained_plain_expr_invokes))
+    MATCH_ACCEPT_TAC (cj 1 (BETA_RULE contained_plain_expr_invokes_guarded))
   >~ [`compile_expr_body _ _ _ _ _ (FlagMember _ _ _)`] >-
-    MATCH_ACCEPT_TAC (cj 2 (BETA_RULE contained_plain_expr_invokes))
+    MATCH_ACCEPT_TAC (cj 2 (BETA_RULE contained_plain_expr_invokes_guarded))
   >~ [`compile_expr_body _ _ _ _ _ (IfExp _ _ _ _)`] >-
-    (match_mp_tac (BETA_RULE contained_ifexp_invokes) >>
+    (match_mp_tac (BETA_RULE contained_ifexp_invokes_guarded) >>
      fs[supported_expr_exists_def] >> metis_tac[])
   >~ [`compile_expr_body _ _ _ _ _ (StructLit _ _ _)`] >-
-    (match_mp_tac (BETA_RULE contained_struct_literal_invokes) >>
+    (match_mp_tac (BETA_RULE contained_struct_literal_invokes_guarded) >>
      fs[supported_expr_exists_def, supported_fields_exists_every, EXISTS_MEM] >>
      metis_tac[pairTheory.SND])
   >~ [`compile_expr_body _ _ _ _ _ (Builtin _ _ _)`] >-
-    (match_mp_tac (BETA_RULE contained_expr_body_builtin) >> metis_tac[])
+    (match_mp_tac (BETA_RULE contained_expr_body_builtin_guarded) >> metis_tac[])
   >~ [`compile_expr_body _ _ _ _ _ (Pop _ _)`] >-
-    (irule (BETA_RULE contained_pop_invokes) >> qexists_tac `R` >>
-     fs[supported_expr_exists_def]) >>
+    (irule (BETA_RULE contained_pop_invokes_guarded) >> qexists_tac `R` >>
+     fs[supported_expr_exists_def] >> metis_tac[]) >>
   PURE_REWRITE_TAC [compile_expr_body_def, vyperASTTheory.expr_case_def, expr_type_def, LET_THM] >> BETA_TAC >>
   simp[vyperASTTheory.expr_case_def]
   >~ [`compile_subscript`] >-
-    (match_mp_tac (BETA_RULE contained_subscript_invokes) >>
+    (match_mp_tac (BETA_RULE contained_subscript_invokes_guarded) >>
      fs[supported_expr_exists_def] >> metis_tac[])
   >~ [`compile_attribute`] >-
-    (match_mp_tac (BETA_RULE contained_attribute_invokes) >>
+    (match_mp_tac (BETA_RULE contained_attribute_invokes_guarded) >>
      fs[supported_expr_exists_def] >> metis_tac[]) >>
   metis_tac[]
 QED
+
+val contained_expr_body_noncall = contained_guard `F` contained_expr_body_noncall_guarded;
 
 val index_direct_calls = ``\E R func Q.
   !ce ty target es dflt ann id (ret_ty:type) start result stop inst.
@@ -6972,4 +6967,54 @@ Proof
      fs[call_callback_children_def, MEM_APPEND] >> metis_tac[]) >>
   rule_assum_tac full_beta >>
   asm_simp_tac bool_ss [compile_expr_call]
+QED
+
+val raw_invoke_Q = ``\i. ?nm args. i.inst_operands = Label nm :: args /\ isPREFIX "internal " nm``;
+
+fun raw_invoke_rule th = full_beta (Q.INST [`Q` |-> `^raw_invoke_Q`] (contained_guard `T` th));
+
+val raw_expr_body_noncall =
+  raw_invoke_rule (Q.INST [`R` |-> `\x. F`] contained_expr_body_noncall_guarded);
+val raw_builtin_invokes = raw_invoke_rule contained_builtin_dispatch_invokes_guarded;
+val raw_type_builtin_invokes = raw_invoke_rule contained_type_builtin_invokes_guarded;
+val raw_invalid_expr_invokes = raw_invoke_rule invalid_expr_no_invoke_guarded;
+
+Theorem lowering_expr_invokes_internal:
+  (!ce ty e st. ci_mono st (SND (compile_expr ce ty e st)) /\
+    EVERY ^internal_invoke_prefix (added_insts st (SND (compile_expr ce ty e st)))) /\
+  (!ce rt ty bi es st. ci_mono st (SND (compile_builtin_dispatch ce rt ty bi es st)) /\
+    EVERY ^internal_invoke_prefix
+      (added_insts st (SND (compile_builtin_dispatch ce rt ty bi es st)))) /\
+  (!ce vt ty tb rt es st. ci_mono st (SND (compile_type_builtin_dispatch ce vt ty tb rt es st)) /\
+    EVERY ^internal_invoke_prefix
+      (added_insts st (SND (compile_type_builtin_dispatch ce vt ty tb rt es st))))
+Proof
+  REPEAT (CHANGED_TAC BETA_TAC) >>
+  ho_match_mp_tac compile_expr_raw_ind >> rpt conj_tac >> rpt gen_tac >> strip_tac
+  >- (Cases_on `?ann target es dflt. e = Call ann target es dflt`
+      >- (pop_assum (CHOOSE_THEN (CHOOSE_THEN (CHOOSE_THEN (CHOOSE_THEN SUBST_ALL_TAC)))) >>
+          simp_tac bool_ss [cj 1 compile_expr_ci_mono] >>
+          match_mp_tac (SPEC_ALL (BETA_RULE expr_call_invoke_prefix_from_smaller_exprs)) >>
+          rpt gen_tac >> disch_tac >>
+          qpat_x_assum `!e env aty st. _ ==> ci_mono _ (SND (compile_expr _ _ _ _)) /\ _`
+            (qspecl_then [`child`,`env`,`aty`,`st`] mp_tac) >> asm_rewrite_tac [] >> strip_tac) >>
+      PURE_ONCE_REWRITE_TAC [compile_expr_raw_def] >>
+      CONV_TAC (DEPTH_CONV ETA_CONV) >>
+      match_mp_tac raw_expr_body_noncall >>
+      rule_assum_tac (SIMP_RULE bool_ss [NOT_EXISTS_THM]) >>
+      asm_simp_tac bool_ss [supported_exists_false] >>
+      rpt conj_tac >> rpt gen_tac >>
+      PURE_REWRITE_TAC [expr_child_callback_def, builtin_child_callback_def,
+        type_child_callback_def] >> BETA_TAC >>
+      rpt (FIRST [IF_CASES_TAC, CHANGED_TAC (PURE_REWRITE_TAC [COND_CLAUSES])]) >>
+      FIRST [MATCH_ACCEPT_TAC raw_invalid_expr_invokes,
+        FIRST_ASSUM (fn th => match_mp_tac th >> ASM_REWRITE_TAC [])]) >>
+  PURE_ONCE_REWRITE_TAC [compile_expr_raw_def] >>
+  CONV_TAC (DEPTH_CONV ETA_CONV) >>
+  PURE_REWRITE_TAC [COND_CLAUSES] >>
+  FIRST [irule raw_builtin_invokes, irule raw_type_builtin_invokes] >>
+  rpt gen_tac >> PURE_REWRITE_TAC [expr_child_callback_def] >> BETA_TAC >>
+  IF_CASES_TAC >> PURE_REWRITE_TAC [COND_CLAUSES] >>
+  FIRST [MATCH_ACCEPT_TAC raw_invalid_expr_invokes,
+    FIRST_ASSUM (fn th => match_mp_tac th >> ASM_REWRITE_TAC [])]
 QED
