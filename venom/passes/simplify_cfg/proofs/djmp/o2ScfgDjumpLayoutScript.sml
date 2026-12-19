@@ -36,7 +36,7 @@ Proof
   metis_tac[MEM_FLAT, MEM_MAP]
 QED
 
-Triviality relabel_absent_source:
+Theorem relabel_absent_source:
   !rels. ~MEM l (MAP FST rels) ==> relabel_label rels l = l
 Proof
   Induct >- simp[] >>
