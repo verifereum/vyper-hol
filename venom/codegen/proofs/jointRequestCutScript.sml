@@ -286,40 +286,6 @@ Proof
   simp[] >> metis_tac[]
 QED
 
-Theorem joint_trace_forward_suffix:
-  !j k. joint_trace vs0 C q0 es qs q /\ k <= j /\ j <= LENGTH es /\
-  ALL_DISTINCT (fn_labels fn) /\
-  EL k (q0::qs) = JointConfig stk PG G tn fn inst s oms om hs h /\
-  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
-  in_revert_forward fn s ==>
-  ?stk' PG' G' tn' inst' s' oms' om' hs' h'.
-    EL j (q0::qs) = JointConfig stk' PG' G' tn' fn inst' s' oms' om' hs' h' /\
-    lookup_block s'.vs_current_bb fn.fn_blocks = SOME bb /\
-    (in_revert_forward fn s' \/
-     ?a b. revert_forward_pair bb a b /\ a < s'.vs_inst_idx /\ s'.vs_inst_idx < b)
-Proof
-  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
-  Q.SUBGOAL_THEN `?a b. joint_revert_suffix fn bb a b (EL k (q0::qs))`
-    (qx_choosel_then [`a`, `b`] assume_tac)
-  >- (qpat_x_assum `in_revert_forward fn s` mp_tac >>
-     simp[in_revert_forward_def, revert_forward_at_def, joint_revert_suffix_def] >>
-     disch_then (qx_choose_then `other` DISJ_CASES_TAC)
-     >- (qexistsl [`s.vs_inst_idx`, `other`] >> simp[] >>
-         fs[revert_forward_pair_def] >> decide_tac) >>
-     qexistsl [`other`, `s.vs_inst_idx`] >> simp[] >>
-     fs[revert_forward_pair_def] >> decide_tac) >>
-  `joint_revert_suffix fn bb a b (EL j (q0::qs))` by
-    (qspecl_then [`j`, `k`] (mp_tac o Q.INST [`i` |-> `a`, `r` |-> `b`])
-       joint_trace_revert_suffix >> simp[]) >>
-  Cases_on `EL j (q0::qs)` >> gvs[joint_revert_suffix_def] >>
-  rename1 `EL j (q0::qs) = JointConfig stk' PG' G' tn' fn inst' s' oms' om' hs' h'` >>
-  rpt (goal_assum (drule_at Any)) >>
-  Cases_on `s'.vs_inst_idx = a` >- metis_tac[in_revert_forward_def, revert_forward_at_def] >>
-  Cases_on `s'.vs_inst_idx = b` >- metis_tac[in_revert_forward_def, revert_forward_at_def] >>
-  `a < s'.vs_inst_idx /\ s'.vs_inst_idx < b` by decide_tac >>
-  metis_tac[]
-QED
-
 Theorem joint_trace_call_not_decode_read:
   joint_trace vs0 C q0 es qs
     (JointConfig stk PG G tn lastfn lastinst laststate oms om hs h) /\

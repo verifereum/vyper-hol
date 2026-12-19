@@ -205,22 +205,34 @@ Proof
   Cases_on `EL (LENGTH evs) (r0::rs)` >> gvs[] >>
   rename1 `EL (LENGTH evs) (r0::rs) =
     JointConfig aStk aPG aG aTn fn inst s aOms aOm aHs aH` >>
+  Q.SUBGOAL_THEN `?a b. joint_revert_suffix fn bb a b (EL (LENGTH evs) (r0::rs))`
+    (qx_choosel_then [`a`, `b`] assume_tac)
+  >- (qpat_x_assum `in_revert_forward fn s` mp_tac >>
+      simp[in_revert_forward_def, revert_forward_at_def, joint_revert_suffix_def] >>
+      disch_then (qx_choose_then `other` DISJ_CASES_TAC)
+      >- (qexistsl [`s.vs_inst_idx`, `other`] >> simp[] >>
+          fs[revert_forward_pair_def] >> decide_tac) >>
+      qexistsl [`other`, `s.vs_inst_idx`] >> simp[] >>
+      fs[revert_forward_pair_def] >> decide_tac) >>
   mp_tac (Q.INST [`q0` |-> `r0`, `es` |-> `fs`, `qs` |-> `rs`,
     `q` |-> `JointConfig rStk rPG rG rTn g j t rOms rOm rHs rH`,
-    `stk` |-> `aStk`, `PG` |-> `aPG`, `G` |-> `aG`, `tn` |-> `aTn`,
-    `oms` |-> `aOms`, `om` |-> `aOm`, `hs` |-> `aHs`, `h` |-> `aH`]
+    `i` |-> `a`, `r` |-> `b`]
     (Q.SPECL [`LENGTH (fs:origin_event option list)`, `LENGTH (evs:origin_event option list)`]
-      joint_trace_forward_suffix)) >>
+      joint_trace_revert_suffix)) >>
   impl_tac >- (asm_rewrite_tac[] >> decide_tac) >>
   `EL (LENGTH fs) (r0::rs) = JointConfig rStk rPG rG rTn g j t rOms rOm rHs rH`
     by metis_tac[joint_trace_endpoint] >>
-  asm_rewrite_tac[] >> simp[] >> strip_tac
-  >- simp[lowered_mem_fact_def, lowered_mem_ok_def] >>
+  asm_rewrite_tac[joint_revert_suffix_def] >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
   qpat_x_assum `g = fn` SUBST_ALL_TAC >>
+  Cases_on `t.vs_inst_idx = a \/ t.vs_inst_idx = b`
+  >- (simp[lowered_mem_fact_def, lowered_mem_ok_def] >>
+      disj1_tac >> metis_tac[in_revert_forward_def, revert_forward_at_def]) >>
+  `a < t.vs_inst_idx /\ t.vs_inst_idx < b` by decide_tac >>
   drule_then assume_tac raw_reachable_active >>
   drule_all_then assume_tac forwarding_active_lookup >>
   `j.inst_opcode = ASSIGN` by
-    (qpat_assum `revert_forward_pair bb _ _` mp_tac >>
+    (qpat_assum `revert_forward_pair bb a b` mp_tac >>
      PURE_REWRITE_TAC [revert_forward_pair_def] >>
      disch_then (drule_all_then ACCEPT_TAC o CONJUNCT1 o CONJUNCT2)) >>
   simp[lowered_mem_fact_def, lowered_mem_ok_def, inst_mem_ranges_def,
