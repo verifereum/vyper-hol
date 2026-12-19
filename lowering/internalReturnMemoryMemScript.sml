@@ -321,7 +321,7 @@ Theorem return_buffer_copy_path[local]:
   fn_has_code sa sb func /\ ~s.vs_halted /\
   s.vs_current_bb = sa.cs_current_bb /\ s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
   ?t Gf tf.
-    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
+    (!D. gas_origin_ptr_path retaint (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK t,Gf,tf)) /\
     val_in_memory dtv v (w2n dw) t.vs_memory /\
     (!mem. mem_agree_outside tf.t_mem t.vs_memory mem ==>
@@ -339,7 +339,6 @@ Proof
   strip_tac >> Cases_on `is_bytestring_type dty`
   >- (fs[arithmeticTheory.ADD_COMM] >>
       drule_all (SRULE [arithmeticTheory.ADD_COMM] intcall_widened_bytes_return_copy) >>
-      disch_then (qspecl_then [`explicit`,`PG`] mp_tac) >>
       simp[arithmeticTheory.ADD_COMM]) >>
   fs[] >> `w2n sw + type_memory_size stv < dimword (:256)` by
     decide_tac >>
@@ -395,7 +394,7 @@ Theorem return_buffer_relayout_suffix[local]:
     r = IntRet <|iret_values := []; iret_adopt_fmp := NONE|>
       (copied with <|vs_prev_bb := prev; vs_current_bb := sc.cs_current_bb;
                   vs_inst_idx := LENGTH sc.cs_current_insts|>) /\
-    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (r,Gf,tf)) /\
+    (!D. gas_origin_ptr_path retaint (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (r,Gf,tf)) /\
     val_in_memory tv v (w2n bw) copied.vs_memory /\
     (!mem. mem_agree_outside tf.t_mem copied.vs_memory mem ==>
       val_in_memory tv v (w2n bw) mem) /\
@@ -413,7 +412,7 @@ Theorem return_buffer_relayout_suffix[local]:
       (i IN tf.t_mem <=> i IN tn.t_mem))
 Proof
   strip_tac >>
-  mp_tac (Q.INST [`t` |-> `s`, `retaint` |-> `F`]
+  mp_tac (Q.INST [`t` |-> `s`]
     (INST_TYPE [alpha |-> ``:256``] return_relayout_suffix_origin_ptr)) >>
   impl_tac >- (
     asm_rewrite_tac [] >> rpt strip_tac >>
@@ -731,7 +730,7 @@ Proof
     `G` |-> `G1`, `tn` |-> `tn1`, `s` |-> `t`,
     `sw` |-> `a`, `xs` |-> `src`, `tenv` |-> `get_tenv cx`,
     `sty` |-> `lowered_value_type cenv e`, `sc` |-> `sc`,
-    `stv` |-> `stv`, `tv` |-> `tv`]
+    `stv` |-> `stv`, `tv` |-> `tv`, `retaint` |-> `F`]
       return_buffer_relayout_suffix) >>
   (impl_tac >- (
     drule_then strip_assume_tac return_site_copy_metadata >>
@@ -1178,7 +1177,7 @@ Proof
     `G` |-> `G1`, `tn` |-> `tn1`, `s` |-> `t`,
     `sw` |-> `a`, `xs` |-> `src`, `tenv` |-> `get_tenv cx`,
     `sty` |-> `lowered_value_type cenv e`, `sc` |-> `sc`,
-    `stv` |-> `stv`, `tv` |-> `tv`]
+    `stv` |-> `stv`, `tv` |-> `tv`, `retaint` |-> `F`]
       return_buffer_relayout_suffix) >>
   (impl_tac >- (
     drule_then strip_assume_tac expr_sim_inv_mods_memory_layout >>

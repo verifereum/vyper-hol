@@ -36,7 +36,7 @@ Theorem body_full_memory_store_path:
   ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\
   s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
   ?t Gf tf.
-    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
+    (!D. gas_origin_ptr_path retaint (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK t,Gf,tf)) /\
     val_in_memory dtv v (w2n dw) t.vs_memory /\
     (!mem. mem_agree_outside tf.t_mem t.vs_memory mem ==>
@@ -63,7 +63,7 @@ Proof
      gvs[compile_store_memory_def]) >>
   `(ctx_has_dalloca ctx ==> allocas_below_fmp s)` by simp[] >>
   drule_all compile_store_memory_typed_origin_ptr_path >>
-  disch_then (qspecl_then [`explicit`,`PG`] strip_assume_tac) >>
+  disch_then (strip_assume_tac o SPEC_ALL) >>
   qexistsl_tac [`t`,`Gf`,`tnf`] >> simp[] >>
   fs[typed_copy_state_frame_def] >> metis_tac[]
 QED
