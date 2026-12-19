@@ -5421,3 +5421,129 @@ Proof
       first_assum (ACCEPT_TAC o full_beta)) >>
   disch_then (qspec_then `r` strip_assume_tac) >> simp[]
 QED
+
+
+Triviality index_entry_checks:
+  ^contained_unit_invokes func Q (compile_entry_checks mincd pay)
+Proof
+  BETA_TAC >> Cases_on `pay` >> Cases_on `mincd > 4` >>
+  simp[compile_entry_checks_def] >> invoke_contained_steps_tac []
+QED
+
+Triviality index_external_selector_case:
+  ^contained_unit_invokes func Q action ==>
+  ^contained_unit_invokes func Q (compile_selector_case mid sel lbl action)
+Proof
+  BETA_TAC >> strip_tac >> simp[compile_selector_case_def] >>
+  invoke_contained_steps_tac []
+QED
+
+Triviality index_linear_dispatch_prefix:
+  ^contained_operand_invokes func Q (compile_linear_dispatch_prefix fb)
+Proof
+  BETA_TAC >> simp[compile_linear_dispatch_prefix_def] >>
+  invoke_contained_steps_tac []
+QED
+
+Triviality index_external_fn_body:
+  ^contained_unit_invokes func Q (compile_external_function_body ce args nr key trans view ss rt) ==>
+  ^contained_unit_invokes func Q (compile_external_fn_body (ce,args,mincd,pay,nr,key,trans,view,ss,rt))
+Proof
+  BETA_TAC >> strip_tac >> simp[compile_external_fn_body_def] >>
+  invoke_contained_steps_tac [BETA_RULE index_entry_checks] >>
+  MATCH_ACCEPT_TAC (cj 2 (SPEC_ALL (full_beta index_entry_checks)))
+QED
+
+Triviality index_linear_fn_checks:
+  EVERY (\p. ^contained_unit_invokes func Q (compile_external_fn_body (SND p))) exts ==>
+  !sels. ^contained_unit_invokes func Q (compile_linear_fn_checks mid sels exts)
+Proof
+  BETA_TAC >> strip_tac >> Induct >>
+  simp[compile_linear_fn_checks_def, added_insts_return_every] >>
+  gen_tac >> PairCases_on `h` >>
+  PURE_ONCE_REWRITE_TAC [compile_linear_fn_checks_def] >>
+  Cases_on `ALOOKUP exts h1` >> simp[]
+  >- invoke_contained_steps_tac [] >>
+  `!st. ci_mono st (SND (compile_external_fn_body x st)) /\
+    (fn_has_code st (SND (compile_external_fn_body x st)) func ==>
+     EVERY (\i. i.inst_opcode = INVOKE ==> Q i)
+       (added_insts st (SND (compile_external_fn_body x st))))` by
+    (drule ALOOKUP_MEM >> strip_tac >> gen_tac >>
+     qpat_x_assum `EVERY _ exts` (qspec_then `(h1,x)` mp_tac o REWRITE_RULE [EVERY_MEM]) >> simp[EVERY_MEM] >>
+     disch_then (qspecl_then [`st`] mp_tac) >> simp[]) >>
+  drule (full_beta (Q.INST [`sel` |-> `h0:num`, `lbl` |-> `h1:string`] index_external_selector_case)) >> strip_tac >>
+  invoke_contained_steps_tac []
+QED
+
+val index_fallback_action = ``\fb.
+  case fb of NONE => compile_empty_revert
+   | SOME (ce,pay,nr,key,trans,view,ss,rt) =>
+       compile_fallback_body ce pay nr key trans view ss rt``;
+
+Triviality index_runtime_linear:
+  EVERY (\p. ^contained_unit_invokes func Q (compile_external_fn_body (SND p))) exts /\
+  ^contained_unit_invokes func Q (^index_fallback_action fb) ==>
+  ^contained_unit_invokes func Q (compile_generate_runtime sels exts [] fb Linear bc md db info)
+Proof
+  BETA_TAC >> strip_tac >> drule (full_beta index_linear_fn_checks) >> strip_tac >>
+  simp[compile_generate_runtime_def, compile_internal_fn_bodies_def] >>
+  invoke_contained_steps_tac [BETA_RULE index_linear_dispatch_prefix] >>
+  MATCH_ACCEPT_TAC (cj 2 (SPEC_ALL (full_beta index_linear_dispatch_prefix)))
+QED
+
+
+Triviality typed_fallback_package_body:
+  check_contract F layouts addr [(NONE,tops)] = SOME art /\
+  set_fallback_package_target target
+    (package_fallback_fn tops tr keys (FST (SND (SND (classify_functions tops))))) =
+    SOME (ce,pay,nr,key,trans,view,ss,rt) ==>
+  ^index_environment tops F target ce /\
+  ?env src_ret next. env.fn_sigs = art.cta_fn_sigs /\ type_stmts env src_ret ss = SOME next
+Proof
+  BETA_TAC >> strip_tac >>
+  Cases_on `FST (SND (SND (classify_functions tops)))` >>
+  gvs[package_fallback_fn_def,set_fallback_package_target_def] >>
+  PairCases_on `x` >>
+  drule loweringShapePropsTheory.classify_functions_fallback_mem >>
+  strip_tac >> gvs[constSubstTheory.subst_consts_fn_def, package_fallback_fn_def,
+    set_fallback_package_target_def, update_cenv_nonreentrant_def] >>
+  conj_tac
+  >- (Cases_on `x6 = NoneT` >>
+      gvs[update_cenv_ret_abi_def,build_compile_env_def, LET_THM] >>
+      rpt (pairarg_tac >> gvs[])) >>
+  drule_all (SIMP_RULE (srw_ss()) [] (Q.INST [`vis` |-> `External`,
+    `env` |-> `function_entry_env art [(NONE,tops)] NONE External formals`]
+    checked_compiled_function_typing)) >>
+  simp[IS_SOME_EXISTS] >> metis_tac[]
+QED
+
+val runtime_invoke_index_at = subst [``deploy:bool`` |-> ``F``] invoke_index_at;
+
+Triviality runtime_index_fallback:
+  check_contract F layouts addr [(NONE,tops)] = SOME art /\
+  lowering_context_ok unit.cu_context /\ MEM func unit.cu_context.ctx_functions /\
+  (!nm. internal_label_ok nm ==> ^indexed_callee_package tops F target unit.cu_context nm) /\
+  (!i v. MEM i (fn_insts func) /\ i.inst_opcode <> ASSIGN /\ MEM v i.inst_outputs ==>
+    FILTER (\w. MEM v w.inst_outputs) (fn_insts func) = [i]) /\
+  fb = set_fallback_package_target target
+    (package_fallback_fn tops tr keys (FST (SND (SND (classify_functions tops))))) ==>
+  ^contained_unit_invokes func (^runtime_invoke_index_at func) (^index_fallback_action fb)
+Proof
+  BETA_TAC >> disch_then (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC) >>
+  Cases_on `fb` >> simp_tac bool_ss [optionTheory.option_case_def]
+  >- (simp[compile_empty_revert_def] >> invoke_contained_steps_tac []) >>
+  PairCases_on `x` >> simp_tac bool_ss [pair_case_thm, UNCURRY, FST, SND] >>
+  match_mp_tac (SIMP_RULE bool_ss [] (full_beta (Q.INST [`Q` |-> `^runtime_invoke_index_at func`] fallback_body_index))) >>
+  `?env src_ret next.
+    ^index_environment tops F target x0 /\ env.fn_sigs = art.cta_fn_sigs /\
+    type_stmts env src_ret x6 = SOME next` by
+    (qpat_x_assum `SOME _ = _` (assume_tac o GSYM) >>
+     drule_all (full_beta typed_fallback_package_body) >> metis_tac[]) >>
+  pop_assum (strip_assume_tac o full_beta) >>
+  match_mp_tac (SIMP_RULE bool_ss [] (full_beta (Q.INST [`ce` |-> `x0`, `deploy` |-> `F`,
+    `addr` |-> `addr`, `art` |-> `art`, `env` |-> `env`,
+    `layouts` |-> `layouts`, `next` |-> `next`, `src_ret` |-> `src_ret`,
+    `target` |-> `target`, `tops` |-> `tops`, `unit` |-> `unit`] checked_stmts_invoke_index))) >>
+  RULE_ASSUM_TAC (SIMP_RULE bool_ss [] o full_beta) >>
+  fs[]
+QED
