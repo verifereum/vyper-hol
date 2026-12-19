@@ -12,7 +12,7 @@ Ancestors
   dftGasFromListTraceDefs list
   concretizePtrBPOrigins concretizeMemLocDefs basePtrConvergence
   pointerConfinedDefs lowerDloadPtrClosure pred_set
-  loadElimOccurrenceCoverage o2HistoryTraceBridge
+  loadElimOccurrenceCoverage o2HistoryTraceBridge loadElimSingletonAvailability
 
 Theorem le_occ_nonexempt_visits:
   !es. EVERY (le_occ_nonexempt fn) es <=>
@@ -45,6 +45,34 @@ Theorem le_occ_site_at_visit:
   le_occ_site dfg fn h s = le_site_at dfg vs k
 Proof
   simp[FUN_EQ_THM, le_occ_site_def, le_site_at_def]
+QED
+
+Theorem le_occ_step_site_at_visit:
+  h = front ++ StepOcc bb n k s t :: tail /\ le_occ_prefix C fn s0 h i u /\
+  wf_function fn /\ fn_entry_state fn s0 /\
+  vs = frame_visits [] (trace_function fuel C fn s0) /\ vs = prefix ++ suffix /\
+  LIST_REL (\(j,x) (e,g,l,y). g = fn /\ j = l /\ x = y)
+    (le_occ_visits h ++ [(i,u)]) prefix ==>
+  le_occ_prefix C fn s0 front (EL n bb.bb_instructions) s /\
+  LENGTH (le_occ_visits front) < LENGTH vs /\
+  (?e. EL (LENGTH (le_occ_visits front)) vs = (e,fn,EL n bb.bb_instructions,s)) /\
+  roots_at vs (LENGTH (le_occ_visits front)) =
+    FOLDL (le_occ_root_step fn) empty_roots front /\
+  le_occ_site dfg fn front s = le_site_at dfg vs (LENGTH (le_occ_visits front))
+Proof
+  strip_tac >>
+  `le_occ_prefix C fn s0 front (EL n bb.bb_instructions) s` by
+    metis_tac[le_occ_prefix_step_split] >>
+  `LIST_REL (\(j,x) (e,g,l,y). g = fn /\ j = l /\ x = y)
+    ((le_occ_visits front ++ [(EL n bb.bb_instructions,s)]) ++
+      (le_occ_visits tail ++ [(i,u)])) prefix` by
+    (qpat_assum `h = _` (fn eq =>
+       qpat_x_assum `LIST_REL _ (le_occ_visits h ++ _) _` (mp_tac o REWRITE_RULE [eq])) >>
+     PURE_REWRITE_TAC[le_occ_visits_append, le_occ_visits_def, GSYM APPEND_ASSOC, APPEND] >>
+     simp[]) >>
+  drule_all (Q.INST [`es` |-> `front`, `i` |-> `EL n bb.bb_instructions`, `s` |-> `s`]
+    le_occ_prefix_roots_at_in_history) >> strip_tac >> simp[] >>
+  metis_tac[le_occ_site_at_visit]
 QED
 
 Theorem le_occ_site_phi:
