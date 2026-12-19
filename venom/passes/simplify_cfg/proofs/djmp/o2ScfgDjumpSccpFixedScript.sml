@@ -85,7 +85,8 @@ Proof
       simp[sccp_process_eq] >> pairarg_tac >> simp[] >> IF_CASES_TAC >> simp[])
   >- (drule sccp_worklist_initial >> simp[])
   >- (simp[trial_class_state_reach_def, init_df_state_def, df_boundary_def] >>
-      rpt CASE_TAC >> drule foldl_init_flookup >> simp[])
+      conj_tac >> rpt strip_tac >>
+      CASE_TAC >> simp[] >> drule foldl_init_flookup >> simp[])
   >- simp[init_df_state_def]
   >- (rpt strip_tac >> irule sccp_measure_bounded >> fs[sccp_measure_inv_def])
   >- (Cases_on `fn_entry_label f` >>

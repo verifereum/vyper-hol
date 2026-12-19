@@ -82,7 +82,7 @@ Proof
        (\m reps. apply_groups_inst_supply m [] reps) mode)
        (acc0.bb_instructions,acc1,acc2) (scan_block acc1 mode acc0).ss_flushed))` by
     (irule (BETA_RULE (Q.ISPEC `\a. opcode_absent excluded (FST a)`
-       (Q.GEN `P` (SPEC_ALL FOLDL_preserves)))) >>
+       (Q.GENL [`P`, `step`, `xs`, `acc`] (SPEC_ALL FOLDL_preserves)))) >>
      gvs[mm_copy_group_opcode_absence]) >>
   gvs[]
 QED
@@ -168,7 +168,7 @@ Proof
   qsuff_tac `blocks_opcode_absent excluded (FST (g,s')).fn_blocks` >- simp[] >>
   qpat_x_assum `FOLDL _ _ _ = _` (SUBST1_TAC o SYM) >>
   irule (BETA_RULE (Q.ISPEC `\a. blocks_opcode_absent excluded (FST a).fn_blocks`
-    (Q.GEN `P` (SPEC_ALL FOLDL_preserves)))) >>
+    (Q.GENL [`P`, `step`, `xs`, `acc`] (SPEC_ALL FOLDL_preserves)))) >>
   simp[pairTheory.FORALL_PROD] >> rpt gen_tac >> strip_tac >>
   IF_CASES_TAC >> simp[] >>
   pairarg_tac >> gvs[] >> CASE_TAC >> gvs[] >>
