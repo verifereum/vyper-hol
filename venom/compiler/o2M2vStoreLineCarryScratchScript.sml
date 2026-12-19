@@ -18,7 +18,8 @@ Ancestors
   o2UnitShapeDefs algebraicOptShapeProofs algebraicOptMainLayoutProofs algebraicOptWfProofs
   algebraicOptSsaProofs algebraicOptCmpProvenanceProofs
   algebraicOptOffsetProofs algebraicOptChainProofs algebraicOptMainShapeProofs
-  algebraicOptSupplyProofs assignElimPassProofs
+  algebraicOptSupplyProofs assignElimPassProofs assignElimMap assignElimStructure
+  passSharedDefs
   sccpDefs sccpProofsBase sccpConvergence dfAnalyzeDefs dfAnalyzeProofs
   worklistDefs worklistWfProofs
   simplifyCfgMergeStatic simplifyCfgBypassStatic simplifyCfgInvariant
@@ -5146,6 +5147,373 @@ Theorem m2v_af_write_forward[local]:
   !v. m2v_write_member 3 fn ao v ==> m2v_write_member 4 out ao v
 Proof
   strip_tac >> rpt gen_tac >> strip_tac >> metis_tac[m2v_af_write_walk]
+QED
+
+(* ===== AssignElimination copy provenance ===== *)
+
+Theorem m2v_ae_copy_source[local]:
+  FLOOKUP (assign_elim_copy fn) v = SOME src ==>
+  ?i. MEM i (fn_insts fn) /\ i.inst_opcode = ASSIGN /\
+      i.inst_outputs = [v] /\ i.inst_operands = [src] /\
+      is_forwardable_assign (phi_used_vars fn) i
+Proof
+  strip_tac >> drule assign_elim_copy_lookup >> strip_tac >>
+  metis_tac[MEM_fn_insts, assign_elim_forwardable_shape]
+QED
+
+Theorem m2v_ae_inst_mem[local]:
+  MEM j (fn_insts (assign_elim_function fn)) <=>
+  ?i. MEM i (fn_insts fn) /\ ~is_forwardable_assign (phi_used_vars fn) i /\
+    j = if i.inst_opcode = PHI then i
+        else subst_operands_map (assign_elim_copies fn) i
+Proof
+  pure_once_rewrite_tac[mssa_mem_fn_insts] >>
+  simp[pin_block_mem, pin_list_mem, PULL_EXISTS] >>
+  metis_tac[mssa_mem_fn_insts]
+QED
+
+Theorem m2v_ae_addr_resolve[local]:
+  !n op w. assign_elim_resolve (assign_elim_copy fn) n op = Var w /\
+    m2v_addr_member k fn ao w ==>
+    ?v. op = Var v /\ m2v_addr_member k fn ao v
+Proof
+  Induct >- simp[assign_elim_resolve_def] >>
+  Cases >> simp[assign_elim_resolve_def] >>
+  rename1 `FLOOKUP (assign_elim_copy fn) v` >>
+  Cases_on `FLOOKUP (assign_elim_copy fn) v` >> simp[] >>
+  rpt strip_tac >> first_x_assum drule_all >> strip_tac >> gvs[] >>
+  drule m2v_ae_copy_source >> strip_tac >>
+  irule (cj 2 m2v_addr_member_rules) >> metis_tac[]
+QED
+
+(* The substitution includes one lookup before calling the resolver. *)
+Theorem m2v_ae_subst_resolve[local]:
+  subst_op_map (assign_elim_copies fn) (Var v) =
+    assign_elim_resolve (assign_elim_copy fn) (SUC (LENGTH (fn_insts fn))) (Var v)
+Proof
+  simp[subst_op_map_def, assign_elim_copies_def, finite_mapTheory.FLOOKUP_o_f,
+       assign_elim_resolve_def] >> Cases_on `FLOOKUP (assign_elim_copy fn) v` >> simp[]
+QED
+
+Theorem m2v_ae_operand_back[local]:
+  subst_op_map (assign_elim_copies fn) op = Var w /\
+  m2v_addr_member k fn ao w ==>
+  ?v. op = Var v /\ m2v_addr_member k fn ao v
+Proof
+  Cases_on `op` >> simp[cj 2 subst_op_map_def, cj 3 subst_op_map_def] >>
+  metis_tac[m2v_ae_subst_resolve, m2v_ae_addr_resolve,
+            venomStateTheory.operand_11]
+QED
+
+Theorem m2v_ae_addr_back[local]:
+  !v. m2v_addr_member 8 (assign_elim_function fn) ao v ==>
+      m2v_addr_member 7 fn ao v
+Proof
+  ho_match_mp_tac m2v_addr_member_ind >> simp[] >> rpt conj_tac
+  >- simp[m2v_addr_member_rules]
+  >- (rpt gen_tac >> strip_tac >>
+      qpat_x_assum `MEM i (fn_insts (assign_elim_function fn))` mp_tac >>
+      simp[m2v_ae_inst_mem] >>
+      disch_then (qx_choose_then `old` strip_assume_tac) >>
+      Cases_on `old.inst_opcode = PHI` >> gvs[subst_operands_map_def, MAP_EQ_CONS] >>
+      qpat_assum `Var _ = subst_op_map _ _` (assume_tac o SYM) >>
+      drule_all m2v_ae_operand_back >> strip_tac >> gvs[] >>
+      irule (cj 2 m2v_addr_member_rules) >> metis_tac[])
+  >> rpt gen_tac >> strip_tac >>
+  drule assign_elim_output_inst >>
+  disch_then (qx_choose_then `old` strip_assume_tac) >>
+  Cases_on `old.inst_opcode = PHI` >> gvs[subst_operands_map_def] >>
+  irule (cj 3 m2v_addr_member_rules) >> metis_tac[]
+QED
+
+Theorem m2v_ae_copy_owner[local]:
+  LENGTH (FILTER (\d. MEM v d.inst_outputs) (fn_insts fn)) = 1 /\
+  MEM i (fn_insts fn) /\ i.inst_outputs = [v] ==>
+  FLOOKUP (assign_elim_copy fn) v =
+    if is_forwardable_assign (phi_used_vars fn) i
+    then SOME (HD i.inst_operands) else NONE
+Proof
+  strip_tac >> Cases_on `FLOOKUP (assign_elim_copy fn) v`
+  >- (fs[finite_mapTheory.flookup_thm, assign_elim_copy_domain] >> metis_tac[]) >>
+  drule m2v_ae_copy_source >> strip_tac >>
+  `?src. i.inst_operands = [src] /\
+         FLOOKUP (assign_elim_copy fn) v = SOME src /\
+         is_forwardable_assign (phi_used_vars fn) i` by
+    metis_tac[m2v_unique_def_owner, MEM] >> gvs[]
+QED
+
+Theorem m2v_ae_write_resolve[local]:
+  MEM a (fn_insts fn) /\ a.inst_opcode = ALLOCA /\ a.inst_outputs = [ao] ==>
+  !n v. m2v_write_member 7 fn ao v ==>
+    ?w. assign_elim_resolve (assign_elim_copy fn) n (Var v) = Var w /\
+        m2v_write_member 7 fn ao w
+Proof
+  strip_tac >> Induct >- simp[assign_elim_resolve_def] >>
+  gen_tac >> strip_tac >> simp[assign_elim_resolve_def] >>
+  Cases_on `FLOOKUP (assign_elim_copy fn) v` >> simp[] >>
+  drule m2v_ae_copy_source >> strip_tac >>
+  `MEM v i.inst_outputs` by simp[] >>
+  `i <> a` by (strip_tac >> gvs[]) >>
+  drule_all (SIMP_RULE (srw_ss()) []
+    (Q.INST [`k` |-> `7`] m2v_write_member_defining_inst)) >>
+  simp[] >> strip_tac >> gvs[]
+QED
+
+Theorem m2v_ae_resolve_stable[local]:
+  !n op w. assign_elim_resolve m n op = Var w /\ FLOOKUP m w = NONE ==>
+    assign_elim_resolve m (SUC n) op = Var w
+Proof
+  Induct >- simp[assign_elim_resolve_def] >>
+  Cases >> simp[assign_elim_resolve_def] >>
+  rename1 `FLOOKUP m v` >> Cases_on `FLOOKUP m v` >> simp[] >>
+  rpt strip_tac >> first_x_assum drule_all >> simp[Once assign_elim_resolve_def]
+QED
+
+(* The available-copy bound applies at the old ASSIGN's own use of u.
+   Once resolution reaches a variable outside the copy domain, taking one
+   more step (the extra lookup built into the substitution map) is harmless. *)
+Theorem m2v_ae_write_normalize[local]:
+  wf_function fn /\ wf_ssa fn /\ MEM a (fn_insts fn) /\
+  a.inst_opcode = ALLOCA /\ a.inst_outputs = [ao] /\
+  MEM i (fn_insts fn) /\ i.inst_opcode = ASSIGN /\ i.inst_operands = [Var u] /\
+  m2v_write_member 7 fn ao u ==>
+  assign_elim_resolve (assign_elim_copy fn) (LENGTH (fn_insts fn)) (Var u) =
+  subst_op_map (assign_elim_copies fn) (Var u)
+Proof
+  strip_tac >> drule_all m2v_ae_write_resolve >>
+  disch_then (qspec_then `LENGTH (fn_insts fn)` mp_tac) >>
+  disch_then (qx_choose_then `w` strip_assume_tac) >>
+  qpat_assum `MEM i (fn_insts fn)` (mp_tac o MATCH_MP fn_insts_mem_block) >>
+  disch_then (qx_choose_then `bb` strip_assume_tac) >>
+  `def_available_at fn bb (SOME i) u` by
+    (fs[wf_ssa_def, def_dominates_uses_def] >> first_x_assum drule_all >> simp[]) >>
+  `CARD (FDOM (assign_elim_copy fn) INTER
+          {x | def_available_at fn bb (SOME i) x}) <= LENGTH (fn_insts fn)` by
+    (irule arithmeticTheory.LESS_EQ_TRANS >> qexists `CARD (FDOM (assign_elim_copy fn))` >>
+     simp[assign_elim_copy_domain_bound, pred_setTheory.CARD_SUBSET]) >>
+  `ssa_form fn /\ fn_defs_reach_uses fn` by metis_tac[wf_ssa_def, venomWfPropsTheory.wf_ssa_defs_reach_uses] >>
+  `w NOTIN FDOM (assign_elim_copy fn)` by
+    (mp_tac (Q.SPECL [`LENGTH (fn_insts fn)`,`bb`,`SOME i`,`Var u`]
+       (Q.GENL [`n`,`bb`,`point`,`op`] (SPEC_ALL assign_elim_resolve_available))) >> simp[]) >>
+  `FLOOKUP (assign_elim_copy fn) w = NONE` by simp[finite_mapTheory.flookup_thm] >>
+  simp[m2v_ae_subst_resolve] >> metis_tac[m2v_ae_resolve_stable]
+QED
+
+Theorem m2v_ae_write_forward[local]:
+  wf_function fn /\ wf_ssa fn /\ MEM a (fn_insts fn) /\
+  a.inst_opcode = ALLOCA /\ a.inst_outputs = [ao] ==>
+  !v. m2v_write_member 7 fn ao v ==>
+      ?w. subst_op_map (assign_elim_copies fn) (Var v) = Var w /\
+          m2v_write_member 8 (assign_elim_function fn) ao w
+Proof
+  strip_tac >>
+  `ssa_form (assign_elim_function fn)` by metis_tac[wf_ssa_def, assign_elim_pin_preserves_ssa_form] >>
+  ho_match_mp_tac m2v_write_member_strongind >> simp[] >> conj_tac
+  >- (strip_tac >>
+      `~is_forwardable_assign (phi_used_vars fn) a` by
+        (strip_tac >> drule assign_elim_forwardable_shape >> simp[]) >>
+      `FLOOKUP (assign_elim_copy fn) ao = NONE` by (drule_all m2v_ae_copy_owner >> simp[]) >>
+      simp[m2v_ae_subst_resolve, assign_elim_resolve_def] >>
+      irule (cj 1 m2v_write_member_rules) >> irule m2v_ssa_one_def >>
+      simp[] >> qexists `subst_operands_map (assign_elim_copies fn) a` >>
+      simp[subst_operands_map_def, m2v_ae_inst_mem] >> qexists `a` >> simp[]) >>
+  rpt gen_tac >> strip_tac >>
+  rename [`i.inst_outputs = [dst]`, `i.inst_operands = [Var src]`,
+          `subst_op_map (assign_elim_copies fn) (Var src) = Var norm`] >>
+  drule_all m2v_ae_copy_owner >> strip_tac >>
+  Cases_on `is_forwardable_assign (phi_used_vars fn) i` >> fs[]
+  >- (drule_all m2v_ae_write_normalize >> strip_tac >>
+      qexists `norm` >> simp[SimpLHS, m2v_ae_subst_resolve, Once assign_elim_resolve_def]) >>
+  qexists `dst` >> conj_tac
+  >- simp[m2v_ae_subst_resolve, Once assign_elim_resolve_def] >>
+  `MEM (subst_operands_map (assign_elim_copies fn) i) (fn_insts (assign_elim_function fn))` by
+    (simp[m2v_ae_inst_mem] >> qexists `i` >> simp[]) >>
+  irule (cj 2 m2v_write_member_rules) >> conj_tac
+  >- (irule m2v_ssa_one_def >> simp[] >>
+      qexists `subst_operands_map (assign_elim_copies fn) i` >> simp[subst_operands_map_def]) >>
+  qexistsl [`subst_operands_map (assign_elim_copies fn) i`, `norm`] >>
+  simp[subst_operands_map_def]
+QED
+
+(* ===== AssignElimination: matched cuts and memory instructions ===== *)
+
+Theorem m2v_ae_list_cut[local]:
+  !xs j. j < LENGTH (FLAT (MAP (assign_elim_inst pv m) xs)) ==>
+  ?j0. j0 < LENGTH xs /\
+    EL j (FLAT (MAP (assign_elim_inst pv m) xs)) =
+      (if (EL j0 xs).inst_opcode = PHI then EL j0 xs else subst_operands_map m (EL j0 xs)) /\
+    TAKE j (FLAT (MAP (assign_elim_inst pv m) xs)) =
+      FLAT (MAP (assign_elim_inst pv m) (TAKE j0 xs))
+Proof
+  Induct >- simp[] >> gen_tac >> Cases_on `is_forwardable_assign pv h`
+  >- (simp[assign_elim_inst_def] >> rpt strip_tac >> first_x_assum drule >>
+      disch_then (qx_choose_then `j0` strip_assume_tac) >> qexists `SUC j0` >> simp[assign_elim_inst_def]) >>
+  gen_tac >> Cases_on `j`
+  >- (strip_tac >> qexists `0` >> Cases_on `h.inst_opcode = PHI` >> simp[assign_elim_inst_def]) >>
+  Cases_on `h.inst_opcode = PHI` >> simp[assign_elim_inst_def] >>
+  strip_tac >> first_x_assum drule >>
+  disch_then (qx_choose_then `j0` strip_assume_tac) >> qexists `SUC j0` >> simp[assign_elim_inst_def]
+QED
+
+Theorem m2v_ae_path_cut[local]:
+  wf_function fn /\ MEM bb fn.fn_blocks /\ path <> [] /\
+  LAST path = bb.bb_label /\
+  pv = phi_used_vars fn /\ m = assign_elim_copies fn /\
+  nb = bb with bb_instructions := FLAT (MAP (assign_elim_inst pv m) bb.bb_instructions) /\
+  TAKE j nb.bb_instructions = FLAT (MAP (assign_elim_inst pv m) (TAKE j0 bb.bb_instructions)) ==>
+  !ni. (?q. fn_path_inst_before (assign_elim_function fn) path j q ni) <=>
+       ?i. (?q. fn_path_inst_before fn path j0 q i) /\
+           ~is_forwardable_assign pv i /\
+           ni = (if i.inst_opcode = PHI then i else subst_operands_map m i)
+Proof
+  strip_tac >> gvs[] >> gen_tac >>
+  `path = FRONT path ++ [LAST path]` by simp[APPEND_FRONT_LAST] >>
+  pop_assum (fn th => once_rewrite_tac[th]) >>
+  simp_tac bool_ss [m2v_scfg_before_append, m2v_scfg_before_single, NOT_CONS_NIL] >>
+  `!P. (?b. MEM b fn.fn_blocks /\ b.bb_label = bb.bb_label /\ P b) <=> P bb` by
+    (rpt gen_tac >> eq_tac >> strip_tac
+     >- (`b = bb` by (irule m2v_scfg_label_unique >> simp[] >> qexists `fn` >> fs[wf_function_def]) >> gvs[]) >>
+     qexists `bb` >> simp[]) >>
+  simp[pin_block_mem, PULL_EXISTS, pin_list_mem] >> metis_tac[]
+QED
+
+Theorem m2v_ae_alloca_image[local]:
+  fn_inst_wf fn /\ MEM i (fn_insts fn) /\
+  ni = (if i.inst_opcode = PHI then i else subst_operands_map (assign_elim_copies fn) i) /\
+  ni.inst_opcode = ALLOCA ==> ni = i
+Proof
+  strip_tac >>
+  `inst_wf i` by metis_tac[fn_inst_wf_def, fn_insts_mem_block] >>
+  Cases_on `i.inst_opcode = PHI` >> gvs[subst_operands_map_def] >>
+  `?sz. i.inst_operands = [Lit sz]` by
+    (qpat_x_assum `inst_wf i` mp_tac >> simp[inst_wf_def] >> metis_tac[]) >>
+  simp[subst_op_map_def, instruction_component_equality]
+QED
+
+Theorem m2v_ae_addr_head_back[local]:
+  MAP (subst_op_map (assign_elim_copies fn)) args = Var v :: rest /\
+  m2v_addr_member 8 (assign_elim_function fn) ao v ==>
+  ?u tail. args = Var u :: tail /\ LENGTH tail = LENGTH rest /\
+           m2v_addr_member 7 fn ao u
+Proof
+  simp[MAP_EQ_CONS] >> strip_tac >>
+  `m2v_addr_member 7 fn ao v` by metis_tac[m2v_ae_addr_back] >>
+  qpat_assum `Var _ = subst_op_map _ _` (assume_tac o SYM) >>
+  drule_all m2v_ae_operand_back >> strip_tac >> gvs[] >> metis_tac[LENGTH_MAP]
+QED
+
+Theorem m2v_ae_guard_back[local]:
+  fn_inst_wf fn /\ MEM a (fn_insts (assign_elim_function fn)) /\ a.inst_opcode = ALLOCA /\
+  (?st v x. MEM st (fn_insts (assign_elim_function fn)) /\ st.inst_opcode = MSTORE /\
+            st.inst_operands = [Var v; x] /\ m2v_addr_member 8 (assign_elim_function fn) ao v) ==>
+  MEM a (fn_insts fn) /\
+  (?st v x. MEM st (fn_insts fn) /\ st.inst_opcode = MSTORE /\
+            st.inst_operands = [Var v; x] /\ m2v_addr_member 7 fn ao v)
+Proof
+  strip_tac >> conj_tac
+  >- (qpat_assum `MEM a (fn_insts _)` (mp_tac o MATCH_MP assign_elim_output_inst) >>
+      strip_tac >> drule_all m2v_ae_alloca_image >> simp[]) >>
+  qpat_x_assum `MEM st (fn_insts _)` (mp_tac o MATCH_MP assign_elim_output_inst) >>
+  disch_then (qx_choose_then `old` strip_assume_tac) >>
+  Cases_on `old.inst_opcode = PHI` >> gvs[subst_operands_map_def] >>
+  drule_all m2v_ae_addr_head_back >> strip_tac >> gvs[LENGTH_EQ_1] >>
+  metis_tac[]
+QED
+
+Theorem m2v_ae_writer_image[local]:
+  mem_write_ops i = SOME ops ==>
+  ~is_forwardable_assign pv i /\ i.inst_opcode <> PHI /\
+  ?ops'. mem_write_ops (subst_operands_map m i) = SOME ops' /\
+         ops'.iao_ofst = subst_op_map m ops.iao_ofst
+Proof
+  strip_tac >>
+  `i.inst_opcode <> ASSIGN /\ i.inst_opcode <> PHI` by
+    (drule m2v_ao_writer_opcode >> simp[] >> strip_tac >> simp[]) >>
+  `~is_forwardable_assign pv i` by (strip_tac >> drule assign_elim_forwardable_shape >> simp[]) >>
+  simp[] >>
+  `OPTREL (\a b. a.iao_ofst = subst_op_map m b.iao_ofst /\ MEM b.iao_ofst i.inst_operands)
+     (mem_write_ops (subst_operands_map m i)) (mem_write_ops i)` by
+    (irule mssa_write_offset_map >> simp[subst_operands_map_def]) >>
+  pop_assum mp_tac >> simp[optionTheory.OPTREL_SOME] >> metis_tac[]
+QED
+
+Theorem m2v_ae_cut_pair[local]:
+  wf_function fn /\ MEM nb (assign_elim_function fn).fn_blocks /\ j < LENGTH nb.bb_instructions /\
+  path <> [] /\ LAST path = nb.bb_label ==>
+  ?bb j0. MEM bb fn.fn_blocks /\ bb.bb_label = nb.bb_label /\ j0 < LENGTH bb.bb_instructions /\
+    EL j nb.bb_instructions =
+      (if (EL j0 bb.bb_instructions).inst_opcode = PHI then EL j0 bb.bb_instructions
+       else subst_operands_map (assign_elim_copies fn) (EL j0 bb.bb_instructions)) /\
+    (!ni. (?q. fn_path_inst_before (assign_elim_function fn) path j q ni) <=>
+          ?i. (?q. fn_path_inst_before fn path j0 q i) /\
+              ~is_forwardable_assign (phi_used_vars fn) i /\
+              ni = (if i.inst_opcode = PHI then i else subst_operands_map (assign_elim_copies fn) i))
+Proof
+  simp[pin_block_mem] >> strip_tac >>
+  rename1 `MEM bb fn.fn_blocks` >> gvs[] >> drule m2v_ae_list_cut >>
+  disch_then (qx_choose_then `j0` strip_assume_tac) >>
+  qexistsl [`bb`,`j0`] >> simp[] >>
+  irule m2v_ae_path_cut >> simp[] >> metis_tac[]
+QED
+
+Theorem m2v_ae_read_image[local]:
+  ni = (if i.inst_opcode = PHI then i else subst_operands_map (assign_elim_copies fn) i) /\
+  (ni.inst_opcode = MLOAD \/ ni.inst_opcode = RETURN) /\
+  ni.inst_operands = Var v :: rest /\ m2v_addr_member 8 (assign_elim_function fn) ao v ==>
+  i.inst_opcode = ni.inst_opcode /\
+  ?u tail. i.inst_operands = Var u :: tail /\ m2v_addr_member 7 fn ao u
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  Cases_on `i.inst_opcode = PHI` >> gvs[subst_operands_map_def] >>
+  drule_all m2v_ae_addr_head_back >> metis_tac[]
+QED
+
+Theorem m2v_ae_site_transport[local]:
+  wf_function fn /\ fn_inst_wf fn /\ assign_elim_pin_label_safe fn /\
+  MEM nb (assign_elim_function fn).fn_blocks /\ j < LENGTH nb.bb_instructions /\
+  (ni.inst_opcode = MLOAD \/ ni.inst_opcode = RETURN) /\ ni = EL j nb.bb_instructions /\
+  ni.inst_operands = Var v :: rest /\ m2v_addr_member 8 (assign_elim_function fn) ao v /\
+  is_fn_path (assign_elim_function fn) path /\ path <> [] /\ LAST path = nb.bb_label ==>
+  ?bb j0 u tail. MEM bb fn.fn_blocks /\ j0 < LENGTH bb.bb_instructions /\
+      (EL j0 bb.bb_instructions).inst_opcode = ni.inst_opcode /\
+      (EL j0 bb.bb_instructions).inst_operands = Var u :: tail /\
+      m2v_addr_member 7 fn ao u /\ is_fn_path fn path /\ LAST path = bb.bb_label /\
+      fn_entry_label fn = fn_entry_label (assign_elim_function fn) /\
+      (!a. a.inst_opcode = ALLOCA /\ (?p. fn_path_inst_before (assign_elim_function fn) path j p a) ==>
+           ?p. fn_path_inst_before fn path j0 p a) /\
+      (!i ops. (?p. fn_path_inst_before fn path j0 p i) /\ mem_write_ops i = SOME ops ==>
+               ?q wi ops'. fn_path_inst_before (assign_elim_function fn) path j q wi /\
+                            mem_write_ops wi = SOME ops' /\
+                            ops'.iao_ofst = subst_op_map (assign_elim_copies fn) ops.iao_ofst)
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  `is_fn_path fn path` by
+    (`fn_cfg_edge (assign_elim_function fn) = fn_cfg_edge fn` by
+       (irule pin_cfg_edge >> simp[] >>
+        qpat_x_assum `assign_elim_pin_label_safe fn` mp_tac >>
+        simp[assign_elim_pin_label_safe_def]) >>
+     metis_tac[pin_path]) >>
+  drule_all m2v_ae_cut_pair >>
+  disch_then (qx_choose_then `bb` (qx_choose_then `j0` (map_every assume_tac o CONJUNCTS))) >>
+  `ni = if (EL j0 bb.bb_instructions).inst_opcode = PHI then EL j0 bb.bb_instructions
+        else subst_operands_map (assign_elim_copies fn) (EL j0 bb.bb_instructions)` by metis_tac[] >>
+  drule_all m2v_ae_read_image >> strip_tac >>
+  qpat_x_assum `ni = if _ then _ else _` kall_tac >>
+  qpat_x_assum `EL j nb.bb_instructions = if _ then _ else _` kall_tac >>
+  qexistsl [`bb`,`j0`,`u`,`tail`] >> simp[pin_entry_label] >> conj_tac
+  >- (rpt gen_tac >> strip_tac >> rename1 `a.inst_opcode = ALLOCA` >>
+      `?old. (?p. fn_path_inst_before fn path j0 p old) /\
+        a = (if old.inst_opcode = PHI then old else subst_operands_map (assign_elim_copies fn) old)` by
+        metis_tac[] >>
+      `MEM old (fn_insts fn)` by metis_tac[m2v_path_inst_member] >>
+      drule_all m2v_ae_alloca_image >> metis_tac[]) >>
+  rpt gen_tac >> strip_tac >>
+  drule (Q.INST [`pv` |-> `phi_used_vars fn`, `m` |-> `assign_elim_copies fn`] m2v_ae_writer_image) >>
+  strip_tac >>
+  `?q. fn_path_inst_before (assign_elim_function fn) path j q
+            (subst_operands_map (assign_elim_copies fn) i)` by
+    (simp[] >> qexists `i` >> simp[] >> metis_tac[]) >>
+  metis_tac[]
 QED
 
 (* Hypotheses as simplify_cfg_o2_first_step's, plus the line at row 0. *)
