@@ -11300,3 +11300,126 @@ Proof
   simp[moduleLoweringTheory.compile_external_groups_def, comp_bind_def, comp_ignore_bind_def,
        comp_return_def, pairTheory.UNCURRY]
 QED
+
+Triviality write_step_external_jobs:
+  ALL_DISTINCT (state_insts last) /\ ^unique_nonassign_definitions func /\
+  fn_ptr_ok P func /\ ^empty_write_env ce ==>
+  !jobs kept. EVERY ^external_job_write_env jobs /\
+    EVERY (\dst. MEM dst kept) (^external_job_addresses jobs) ==>
+    ^abi_decode_step last (^abi_pre kept) (compile_external_jobs jobs) (\u. ^abi_pre kept)
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
+  disch_then (funpow 3 (CONJUNCTS_THEN2 ASSUME_TAC) ASSUME_TAC) >>
+  Induct
+  >- (gen_tac >>
+      PURE_REWRITE_TAC [EVERY_DEF, moduleLoweringTheory.compile_external_jobs_def, combinTheory.o_THM,
+        MAP, FLAT, AND_CLAUSES, IMP_CLAUSES] >> abi_return_tac ``kept:operand list``) >>
+  gen_tac >> namedCases_on `h` ["package", "common vars"]
+  >- (Cases_on `package` >> qx_gen_tac `kept` >>
+      rpt (CHANGED_TAC (PURE_REWRITE_TAC [EVERY_DEF, moduleLoweringTheory.external_job_case_def,
+        combinTheory.o_THM, MAP, FLAT, APPEND, AND_CLAUSES, pairTheory.SND,
+        moduleLoweringTheory.compile_external_jobs_def, moduleLoweringTheory.compile_external_fn_bodies_def,
+        comp_ignore_bind_def, comp_bind_assoc, fragFuelTheory.comp_bind_return] >>
+        CONV_TAC (TOP_DEPTH_CONV BETA_CONV))) >>
+      disch_then (CONJUNCTS_THEN2 (CONJUNCTS_THEN ASSUME_TAC) ASSUME_TAC) >>
+      no_write_abi_decode_tac [] >>
+      abi_bind_tac ``:unit`` ``kept:operand list`` >> conj_tac
+      >- (match_mp_tac (full_beta write_step_external_fn_body) >>
+          ntac 3 (conj_tac >- first_assum ACCEPT_TAC) >> first_assum ACCEPT_TAC) >>
+      gen_tac >> BETA_TAC >>
+      first_assum (fn th => match_mp_tac (REWRITE_RULE [combinTheory.o_THM] (SPEC_ALL th)) >>
+        conj_tac >> first_assum ACCEPT_TAC)) >>
+  qx_gen_tac `kept` >>
+  rpt (CHANGED_TAC (PURE_REWRITE_TAC [EVERY_DEF, moduleLoweringTheory.external_job_case_def,
+    combinTheory.o_THM, MAP, FLAT, EVERY_APPEND, moduleLoweringTheory.compile_external_jobs_def,
+    comp_ignore_bind_def] >> CONV_TAC (TOP_DEPTH_CONV BETA_CONV))) >>
+  disch_then (CONJUNCTS_THEN2 (CONJUNCTS_THEN ASSUME_TAC) (CONJUNCTS_THEN ASSUME_TAC)) >>
+  no_write_abi_decode_tac [] >>
+  abi_bind_tac ``:unit`` ``kept:operand list`` >> conj_tac
+  >- (match_mp_tac (full_beta write_step_common_function_body) >>
+      ntac 5 (conj_tac >- first_assum ACCEPT_TAC) >> first_assum ACCEPT_TAC) >>
+  gen_tac >> BETA_TAC >>
+  first_assum (fn th => match_mp_tac (REWRITE_RULE [combinTheory.o_THM] (SPEC_ALL th)) >>
+    conj_tac >> first_assum ACCEPT_TAC)
+QED
+
+Triviality write_step_group_dispatch:
+  ALL_DISTINCT (state_insts last) /\ ^unique_nonassign_definitions func /\ fn_ptr_ok P func /\
+  ^empty_write_env ce /\ EVERY ^external_group_write_env groups ==>
+  ^(inst [alpha |-> ``:external_job list``] write_step) last (^abi_pre kept)
+    (compile_group_dispatch_linear groups fallback_lbl)
+    (\jobs. ^abi_pre (^external_job_addresses jobs ++ kept))
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
+  disch_then (funpow 4 (CONJUNCTS_THEN2 ASSUME_TAC) ASSUME_TAC) >>
+  PURE_REWRITE_TAC [moduleLoweringTheory.compile_group_dispatch_linear_def, comp_ignore_bind_def] >>
+  ho_match_mp_tac (full_beta write_step_nonwriting_bind) >>
+  conj_tac >- MATCH_ACCEPT_TAC (full_beta no_write_linear_dispatch_prefix) >>
+  qx_gen_tac `method_id` >> BETA_TAC >>
+  write_bind_tac ``:external_job list`` `\jobs. ^abi_pre (^external_job_addresses jobs ++ kept)` >>
+  conj_tac
+  >- (mp_tac (full_beta write_step_external_groups) >>
+      impl_tac >- (ntac 3 (conj_tac >- first_assum ACCEPT_TAC) >> first_assum ACCEPT_TAC) >>
+      disch_then (qspecl_then [`groups`,`kept`] match_mp_tac) >> first_assum ACCEPT_TAC) >>
+  qx_gen_tac `jobs` >> BETA_TAC >>
+  no_write_abi_decode_tac [] >>
+  ho_match_mp_tac (full_beta write_step_return_with_post) >>
+  BETA_TAC >> SIMP_TAC bool_ss []
+QED
+
+Triviality dispatch_jobs_keep_write_env:
+  EVERY ^external_group_write_env groups ==>
+  EVERY ^external_job_write_env (FST (compile_group_dispatch_linear groups fall st))
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
+  simp[moduleLoweringTheory.compile_group_dispatch_linear_def, comp_bind_def, comp_ignore_bind_def,
+       comp_return_def, pairTheory.UNCURRY, full_beta group_jobs_keep_write_env]
+QED
+
+Triviality write_step_grouped_runtime_entry:
+  ALL_DISTINCT (state_insts last) /\ ^unique_nonassign_definitions func /\ fn_ptr_ok P func /\
+  ^empty_write_env ce /\ EVERY ^external_group_write_env groups /\ ^fallback_write_env fb ==>
+  ^abi_decode_step last (^abi_pre kept)
+    (compile_generate_grouped_runtime groups [] fb) (\u. ^abi_pre kept)
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
+  disch_then (funpow 5 (CONJUNCTS_THEN2 ASSUME_TAC) ASSUME_TAC) >>
+  PURE_REWRITE_TAC [moduleLoweringTheory.compile_generate_grouped_runtime_def,
+    moduleLoweringTheory.compile_internal_fn_bodies_def, comp_ignore_bind_def] >>
+  no_write_abi_decode_tac [] >>
+  ho_match_mp_tac (full_beta (Q.INST [
+    `fact` |-> `\jobs. EVERY ^external_job_write_env jobs`,
+    `post` |-> `\jobs. ^abi_pre (^external_job_addresses jobs ++ kept)`]
+    (INST_TYPE [alpha |-> ``:external_job list``, beta |-> ``:unit``] write_step_bind_when))) >>
+  conj_tac
+  >- (match_mp_tac (full_beta write_step_group_dispatch) >>
+      ntac 4 (conj_tac >- first_assum ACCEPT_TAC) >> first_assum ACCEPT_TAC) >>
+  conj_tac
+  >- (gen_tac >> match_mp_tac (full_beta dispatch_jobs_keep_write_env) >> first_assum ACCEPT_TAC) >>
+  qx_gen_tac `jobs` >> BETA_TAC >> disch_tac >>
+  abi_bind_tac ``:unit`` ``^external_job_addresses jobs ++ kept`` >> conj_tac
+  >- (mp_tac (full_beta write_step_external_jobs) >>
+      impl_tac >- (ntac 3 (conj_tac >- first_assum ACCEPT_TAC) >> first_assum ACCEPT_TAC) >>
+      disch_then (qspecl_then [`jobs`,`^external_job_addresses jobs ++ kept`] match_mp_tac) >>
+      conj_tac >- first_assum ACCEPT_TAC >> simp[EVERY_MEM, MEM_APPEND]) >>
+  gen_tac >> BETA_TAC >> no_write_abi_decode_tac [] >>
+  abi_bind_tac ``:unit`` ``^external_job_addresses jobs ++ kept`` >> conj_tac
+  >- (match_mp_tac (full_beta write_step_runtime_fallback) >>
+      ntac 3 (conj_tac >- first_assum ACCEPT_TAC) >> first_assum ACCEPT_TAC) >>
+  gen_tac >> BETA_TAC >> PURE_REWRITE_TAC [fragFuelTheory.comp_bind_return] >> BETA_TAC >>
+  ho_match_mp_tac (full_beta write_step_return_with_post) >>
+  PURE_REWRITE_TAC [EVERY_APPEND] >>
+  rpt gen_tac >> disch_then (CONJUNCTS_THEN2 ASSUME_TAC (CONJUNCTS_THEN ASSUME_TAC)) >>
+  conj_tac >> first_assum ACCEPT_TAC
+QED
+
+Triviality unit_external_group_write_env:
+  ^external_group_write_env (package_external_group_unit mods target tr nkeys sf)
+Proof
+  PairCases_on `sf` >>
+  simp[package_external_group_unit_def] >>
+  IF_CASES_TAC >>
+  simp[package_external_fn_unit_def, set_external_package_target_def] >>
+  IF_CASES_TAC >>
+  simp[update_cenv_ret_abi_def, update_cenv_nonreentrant_def, full_beta built_unit_runtime_write_env]
+QED
