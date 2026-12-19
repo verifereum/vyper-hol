@@ -349,7 +349,7 @@ Resume ahead_block_keys[blocks]:
   metis_tac[block_later_disjoint]
 QED
 
-Finalise ahead_block_keys
+Finalise ahead_block_keys[local]
 
 Overload ahead_packet[local] = ``\normal gas expanded rs.
   (normal ==> expanded = gas) /\ (?pad. expanded = gas ++ pad) /\
@@ -535,7 +535,7 @@ Resume ahead_gas_words[entered]:
   metis_tac[]
 QED
 
-Finalise ahead_gas_words
+Finalise ahead_gas_words[local]
 
 Overload agrees_words[local] = ``\orc. EVERY (\(e,w). orc e = w)``
 Overload agrees_visits[local] =
@@ -633,7 +633,7 @@ Resume ahead_trace_covers[blocks]:
   Cases_on `t.vs_halted` >> fs[] >> metis_tac[]
 QED
 
-Finalise ahead_trace_covers
+Finalise ahead_trace_covers[local]
 
 Triviality ahead_context_properties:
   EVERY wf_function ctx.ctx_functions /\

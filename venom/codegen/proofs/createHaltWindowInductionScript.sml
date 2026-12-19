@@ -469,7 +469,7 @@ Resume window_body_ordinary_count[ordinary]:
   IF_CASES_TAC >> simp[] >>
   qpat_assum `LENGTH (execute_plan _ _) <= LENGTH prog` mp_tac >> decide_tac
 QED
-Finalise window_body_ordinary_count
+Finalise window_body_ordinary_count[local]
 
 Triviality window_symbolic_ordinary_counted:
   active_frame_symbolic_plan_own lo env own rp unit cpl p fn s a ra rest mem0
@@ -874,7 +874,7 @@ Resume window_entry_next_block[step]:
   qexistsl_tac [`next_inst post`, `ts`, `inst`] >>
   gvs[block_step_def, next_inst_def, ADD1]
 QED
-Finalise window_entry_next_block
+Finalise window_entry_next_block[local]
 
 Overload window_pred[local] =
   ``\cpl fn inst s. decode_read_at fn inst s \/ source_memory_reads_disjoint cpl inst s``

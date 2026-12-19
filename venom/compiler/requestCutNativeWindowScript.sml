@@ -128,7 +128,7 @@ Resume native_window_clip_step[plain]:
   fs[Abbr `clipped`] >> qexists_tac `ts` >> fs[next_inst_def, venom_state_fupdcanon]
 QED
 
-Finalise native_window_clip_step
+Finalise native_window_clip_step[local]
 
 
 Triviality native_window_clip_terminal:
@@ -239,7 +239,7 @@ Resume native_window_chain[advance]:
   irule (CONJUNCT2 (SPEC_ALL RTC_RULES)) >> qexists_tac `next_inst post` >> simp[]
 QED
 
-Finalise native_window_chain
+Finalise native_window_chain[local]
 
 Theorem request_cut_native_window_path:
   !vs0 ctx q0 evs qs stk PG G tn fn inst t oms om hs h
@@ -353,7 +353,7 @@ Resume native_window_rtc_clip[terminal]:
   first_x_assum drule >> simp[]
 QED
 
-Finalise native_window_rtc_clip
+Finalise native_window_rtc_clip[local]
 
 Triviality native_create_request_record:
   MEM inst.inst_opcode [CREATE; CREATE2] /\

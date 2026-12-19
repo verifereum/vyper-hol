@@ -59,7 +59,7 @@ Resume rename_site_own_read_trace[handoffs]:
       (qspecl_then [`x`, `y`] ACCEPT_TAC)]
 QED
 
-Finalise rename_site_own_read_trace
+Finalise rename_site_own_read_trace[local]
 
 Theorem merge_jumpdests_own_read_trace_wf:
   !p. asm_static_wf p ==>
@@ -169,7 +169,7 @@ Resume read_trace_splice_site[handoffs]:
     rpt conj_tac >> first_assum ACCEPT_TAC]
 QED
 
-Finalise read_trace_splice_site
+Finalise read_trace_splice_site[local]
 
 Triviality read_trace_splice_callbacks:
   (!p. ^read_trace_program_rel p p) /\
