@@ -3128,6 +3128,188 @@ Proof
   write_base_return_tac
 QED
 
+
+Triviality write_step_return_post:
+  (!issued st. pre issued st ==> post v issued st) ==>
+  ^write_step last pre (comp_return v) post
+Proof
+  simp[comp_return_def, ci_mono_refl] >> rpt strip_tac >>
+  qexists_tac `issued` >> simp[]
+QED
+
+val target_write_result_type =
+  ``:(operand # data_location option # place_ty option) #
+       (operand # operand # data_location) list``;
+
+val target_write_step = inst [alpha |-> target_write_result_type] write_step;
+val target_answer = mk_var ("answer", target_write_result_type);
+val target_write_post = ``\P first last func ce reserved ^target_answer.
+  ^write_at P first last func ce reserved (FST (FST ^target_answer))``;
+
+Triviality write_step_target_address_return:
+  ^target_write_step last (^write_at P first last func ce reserved dst)
+    (comp_return ((dst, loc, ty), trace))
+    (^target_write_post P first last func ce reserved)
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
+  ho_match_mp_tac (full_beta (INST_TYPE [alpha |-> target_write_result_type]
+    write_step_return_post)) >>
+  SIMP_TAC bool_ss [pairTheory.FST]
+QED
+
+Triviality write_step_target_literal_return:
+  ^target_write_step last (^write_base_invariant P first last func ce reserved)
+    (comp_return ((Lit word, loc, ty), trace))
+    (^target_write_post P first last func ce reserved)
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
+  ho_match_mp_tac (full_beta (INST_TYPE [alpha |-> target_write_result_type]
+    write_step_return_post)) >>
+  SIMP_TAC bool_ss [pairTheory.FST, TypeBase.distinct_of ``:operand``]
+QED
+
+Triviality write_step_target_local_return:
+  FLOOKUP ce.ce_vars nm = SOME (PtrVar dst n) ==>
+  ^target_write_step last (^write_base_invariant P first last func ce reserved)
+    (comp_return ((dst, loc, ty), trace))
+    (^target_write_post P first last func ce reserved)
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> strip_tac >>
+  ho_match_mp_tac (full_beta (INST_TYPE [alpha |-> target_write_result_type]
+    write_step_return_post)) >>
+  PURE_REWRITE_TAC [pairTheory.FST] >>
+  map_every qx_gen_tac [`issued`, `st`] >> disch_tac >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  mp_tac (full_beta (Q.INST [`name` |-> `nm`, `loc` |-> `PtrVar dst n`]
+    write_root_invariant_lookup_memory)) >>
+  impl_tac >- (conj_tac >- first_assum ACCEPT_TAC >> simp[var_location_loc_def]) >>
+  simp[]
+QED
+
+Triviality write_step_operand_frame:
+  ^(inst [alpha |-> ``:operand``] write_step) last
+    (^write_base_invariant P first last func ce reserved) m
+    (\v. ^write_base_invariant P first last func ce reserved) ==>
+  ^(inst [alpha |-> ``:operand``] write_step) last
+    (^write_at P first last func ce reserved arr) m
+    (\v. ^write_at P first last func ce reserved arr)
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> disch_tac >>
+  ho_match_mp_tac (full_beta (Q.INST [
+    `frame` |-> `\issued. ^usable_write_operand P func issued arr`]
+    (INST_TYPE [alpha |-> ``:operand``] write_step_keep_issued))) >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  MATCH_ACCEPT_TAC (GEN_ALL (full_beta usable_write_operand_mono))
+QED
+
+fun target_return_after_tac step_tac =
+  write_bind_tac ``:operand`` `\dst. ^write_at P first last func ce reserved dst` >>
+  conj_tac >- step_tac >>
+  gen_tac >> MATCH_ACCEPT_TAC (full_beta write_step_target_address_return);
+
+fun target_subscript_tac (tuple_tac, array_tac, mapping_tac) (goal as (_, concl)) =
+  let
+    val first_action = rand (rator (write_action concl))
+    val {Name, ...} = dest_thy_const (fst (strip_comb first_action))
+  in
+    (case Name of
+       "compile_tuple_subscript" => tuple_tac
+     | "lower_value" => array_tac
+     | "lower_mapping_key" => mapping_tac
+     | _ => NO_TAC) goal
+  end;
+
+Triviality write_step_compile_target_reference:
+  ALL_DISTINCT (state_insts last) /\ ^unique_nonassign_definitions func ==>
+  !target.
+    (!e. MEM e (target_indices target) ==> ^(inst [alpha |-> ``:vyper_value``] write_step) last
+      (^write_base_invariant P first last func ce reserved) (cfn ce (expr_type e) e)
+      (\v. ^write_base_invariant P first last func ce reserved)) ==>
+    ^target_write_step last (^write_base_invariant P first last func ce reserved)
+      (compile_target_reference cfn ce target) (^target_write_post P first last func ce reserved)
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> strip_tac >>
+  `(!e:expr. T) /\
+   (!target.
+    (!e. MEM e (target_indices target) ==> ^(inst [alpha |-> ``:vyper_value``] write_step) last
+      (^write_base_invariant P first last func ce reserved) (cfn ce (expr_type e) e)
+      (\v. ^write_base_invariant P first last func ce reserved)) ==>
+    ^target_write_step last (^write_base_invariant P first last func ce reserved)
+      (compile_target_reference cfn ce target) (^target_write_post P first last func ce reserved))` suffices_by
+    (BETA_TAC >> simp_tac bool_ss []) >>
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
+  ho_match_mp_tac (TypeBase.induction_of ``:base_assignment_target``) >>
+  PURE_REWRITE_TAC [supportedExprsTheory.target_indices_def, MEM, MEM_APPEND, OR_CLAUSES, AND_CLAUSES,
+                    IMP_CLAUSES, FORALL_SIMP, exprLoweringTheory.compile_target_reference_def] >>
+  rpt conj_tac >> rpt gen_tac
+  >- (rename1 `FLOOKUP ce.ce_vars nm` >>
+      Cases_on `FLOOKUP ce.ce_vars nm` >>
+      TRY (rename1 `FLOOKUP _ _ = SOME vl` >> Cases_on `vl`) >>
+      qpat_assum `FLOOKUP ce.ce_vars nm = _`
+        (fn eq => PURE_REWRITE_TAC [eq, optionTheory.option_case_def,
+            TypeBase.case_def_of ``:var_location``]) >>
+      BETA_TAC >> PURE_REWRITE_TAC [TypeBase.case_def_of ``:var_location``] >> BETA_TAC >>
+      FIRST [MATCH_ACCEPT_TAC (full_beta write_step_target_literal_return),
+             (rename1 `FLOOKUP ce.ce_vars nm = SOME (PtrVar addr sz)` >>
+              match_mp_tac (full_beta (Q.INST [`nm` |-> `nm`, `n` |-> `sz`]
+                write_step_target_local_return)) >> first_assum ACCEPT_TAC)])
+  >- (rename1 `FLOOKUP ce.ce_module_vars id` >>
+      PURE_REWRITE_TAC [LET_THM] >> BETA_TAC >>
+      Cases_on `FLOOKUP ce.ce_module_vars id` >>
+      TRY (rename1 `FLOOKUP _ _ = SOME vl` >> Cases_on `vl`) >>
+      qpat_assum `FLOOKUP ce.ce_module_vars id = _`
+        (fn eq => PURE_REWRITE_TAC [eq, optionTheory.option_case_def,
+            TypeBase.case_def_of ``:var_location``]) >>
+      BETA_TAC >> PURE_REWRITE_TAC [TypeBase.case_def_of ``:var_location``] >> BETA_TAC >>
+      MATCH_ACCEPT_TAC (full_beta write_step_target_literal_return))
+  >- (rpt (disch_then (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC)) >>
+      qpat_assum `!k. MEM k (target_indices _) \/ k = e ==> _`
+        (qspec_then `e` (ASSUME_TAC o REWRITE_RULE [REFL_CLAUSE, OR_CLAUSES, IMP_CLAUSES])) >>
+      write_bind_tac target_write_result_type `^target_write_post P first last func ce reserved` >>
+      conj_tac
+      >- (first_assum match_mp_tac >> gen_tac >> disch_tac >>
+          qpat_assum `!k. MEM k (target_indices _) \/ k = e ==> _` match_mp_tac >>
+          DISJ1_TAC >> first_assum ACCEPT_TAC) >>
+      Cases >> PURE_REWRITE_TAC [pairTheory.UNCURRY, pairTheory.FST, LET_THM] >> BETA_TAC >>
+      rename1 `SND (SND desc)` >>
+      Cases_on `SND (SND desc)` >>
+      TRY (rename1 `SND (SND desc) = SOME place` >> Cases_on `place`) >>
+      TRY (rename1 `SND (SND desc) = SOME (ValPT ty)` >> Cases_on `ty`) >>
+      qpat_assum `SND (SND desc) = _`
+        (fn eq => ntac 4 (PURE_REWRITE_TAC [eq, optionTheory.option_case_def,
+            TypeBase.case_def_of ``:place_ty``, TypeBase.case_def_of ``:type``, pairTheory.FST, LET_THM] >> BETA_TAC)) >>
+      target_subscript_tac
+        (PURE_REWRITE_TAC [exprLoweringTheory.compile_tuple_subscript_def] >>
+          target_return_after_tac (match_mp_tac (full_beta write_step_add_literal) >> simp[]),
+         write_bind_tac ``:operand`` `\v. ^write_at P first last func ce reserved
+            (FST (desc:operand # data_location option # place_ty option))` >>
+          conj_tac
+          >- (match_mp_tac (full_beta write_step_operand_frame) >>
+              match_mp_tac (full_beta write_step_lower_value) >>
+              conj_tac >- first_assum ACCEPT_TAC >>
+              conj_tac >> first_assum ACCEPT_TAC) >>
+          gen_tac >> target_return_after_tac
+            (match_mp_tac (full_beta write_step_array_subscript) >>
+             simp[full_beta no_write_ptr_load]),
+         ho_match_mp_tac (full_beta (Q.INST [
+            `pre'` |-> `^write_base_invariant P first last func ce reserved`,
+            `post'` |-> `^target_write_post P first last func ce reserved`]
+            (INST_TYPE [alpha |-> target_write_result_type] write_step_consequence))) >>
+          conj_tac >- simp[] >> conj_tac >| [ALL_TAC, simp[]] >>
+          write_bind_tac ``:operand`` `\v. ^write_base_invariant P first last func ce reserved` >>
+          conj_tac
+          >- (match_mp_tac (full_beta write_step_lower_mapping_key) >>
+              conj_tac >- first_assum ACCEPT_TAC >>
+              conj_tac >> first_assum ACCEPT_TAC) >>
+          gen_tac >> target_return_after_tac
+            (match_mp_tac (full_beta write_step_compile_mapping_subscript) >> simp[])))
+  >- (disch_tac >> gen_tac >> disch_tac >>
+      write_bind_tac target_write_result_type `^target_write_post P first last func ce reserved` >>
+      conj_tac >- (first_assum match_mp_tac >> first_assum ACCEPT_TAC) >>
+      Cases >> PURE_REWRITE_TAC [pairTheory.UNCURRY, pairTheory.FST, LET_THM] >> BETA_TAC >>
+      target_return_after_tac (match_mp_tac (full_beta write_step_add_literal) >> simp[]))
+QED
+
 Triviality write_step_store_multi_results:
   ALL_DISTINCT (state_insts last) /\ ^unique_nonassign_definitions func ==>
   !operands offset. ^(inst [alpha |-> ``:unit``] write_step) last
