@@ -4092,7 +4092,10 @@ Proof
   gvs[label_positions_ok_def] >>
   fs[inst_wf_def, LENGTH_EQ_NUM_compute] >>
   gvs[AllCaseEqs(), EVERY_MEM, stackPlanTypesTheory.is_label_operand_def] >>
-  rename1 `i.inst_operands = _ :: op :: _` >> Cases_on `op` >>
+  rename1 `i.inst_operands = op1 :: op2 :: _` >>
+  Cases_on `op2` >>
+  gvs[stackPlanTypesTheory.is_label_operand_def, reserved_label_def] >>
+  Cases_on `op1` >>
   gvs[stackPlanTypesTheory.is_label_operand_def, reserved_label_def]
 QED
 
