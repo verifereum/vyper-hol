@@ -8242,3 +8242,114 @@ Proof
   gen_tac >> abi_consequence_tac ``:unit`` `^abi_pre []` `\u. ^abi_pre []` >>
   abi_emit_tac ``[]:operand list``
 QED
+
+Triviality fixed_region_output_opcode:
+  compile_fixed_region_with_id sz start = ((aid,buf),next) /\
+  MEM inst (added_insts start next) ==> inst.inst_opcode = ASSIGN
+Proof
+  disch_then (CONJUNCTS_THEN2 MP_TAC ASSUME_TAC) >>
+  simp[compile_fixed_region_with_id_def, fresh_id_def, fresh_var_def, emit_def,
+    comp_bind_def, comp_ignore_bind_def, comp_return_def] >>
+  disch_then (CONJUNCTS_THEN2 (K ALL_TAC) (SUBST_ALL_TAC o SYM)) >>
+  fs[added_insts_def, state_insts_def, all_blocks_def, FLAT_APPEND, APPEND_ASSOC, mk_inst_def] >>
+  pop_assum mp_tac >>
+  PURE_REWRITE_TAC [GSYM LENGTH_APPEND, APPEND_ASSOC, rich_listTheory.DROP_LENGTH_APPEND] >>
+  simp[]
+QED
+
+val stable_write_scalar = ``\P func opnd.
+  (?w. opnd = Lit w) \/
+  (?v. opnd = Var v /\ v NOTIN fn_pv P func /\
+    !first last ce issued reserved st.
+      ^write_root_invariant P first last func ce issued reserved st ==> v NOTIN issued)``;
+
+Triviality stable_write_scalar_now:
+  ^stable_write_scalar P func opnd /\
+  ^write_root_invariant P first last func ce issued reserved st ==>
+  ^write_scalar P func issued opnd
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> disch_then (CONJUNCTS_THEN2 MP_TAC ASSUME_TAC) >>
+  disch_then (DISJ_CASES_THEN STRIP_ASSUME_TAC) >> simp[] >>
+  qpat_assum `!first last ce issued reserved st. _ ==> _`
+    (qspecl_then [`first`,`last`,`ce`,`issued`,`reserved`,`st`] match_mp_tac) >>
+  first_assum ACCEPT_TAC
+QED
+
+val scalar_base_inputs = ``\P func opc operands.
+  !x off.
+    ((opc = ADD \/ opc = SUB) /\ operands = [Var x; off] \/
+     opc = ADD /\ operands = [off; Var x]) ==> ^stable_write_scalar P func (Var x)``;
+
+Triviality stable_scalar_producer:
+  v NOTIN fn_pv P func /\
+  MEM inst (fn_insts func) /\ MEM v inst.inst_outputs /\ inst.inst_opcode <> ASSIGN /\
+  ^scalar_base_inputs P func inst.inst_opcode inst.inst_operands ==>
+  ^stable_write_scalar P func (Var v)
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
+  disch_then (funpow 4 (CONJUNCTS_THEN2 ASSUME_TAC) ASSUME_TAC) >>
+  DISJ2_TAC >> qexists_tac `v` >> conj_tac >- REFL_TAC >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  rpt gen_tac >> disch_tac >> spose_not_then assume_tac >>
+  qpat_assum `ci_mono first st /\ _` strip_assume_tac >>
+  qpat_assum `!x. x IN issued ==> _` (qspec_then `v` mp_tac) >>
+  impl_tac >- first_assum ACCEPT_TAC >>
+  disch_then (funpow 2 (CONJUNCTS_THEN2 ASSUME_TAC) ASSUME_TAC) >>
+  `v IN fixed` by metis_tac[] >>
+  qpat_assum `!i. MEM i (fn_insts func) /\ MEM v i.inst_outputs ==> _`
+    (qspec_then `inst` mp_tac) >>
+  impl_tac >- (conj_tac >> first_assum ACCEPT_TAC) >>
+  PURE_ASM_REWRITE_TAC [COND_CLAUSES] >>
+  disch_then (funpow 2 (CONJUNCTS_THEN2 (K ALL_TAC)) (DISJ_CASES_THEN MP_TAC))
+  >- (strip_tac >> metis_tac[fixed_region_output_opcode]) >>
+  disch_then (DISJ_CASES_THEN MP_TAC)
+  >- (strip_tac >> fs[]) >>
+  disch_then (CHOOSE_THEN (CHOOSE_THEN (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC))) >>
+  qmatch_asmsub_rename_tac `inst.inst_operands = [Var base_name; off_op]` >>
+  qpat_assum `!x off. _ ==> _` (qspecl_then [`base_name`,`off_op`] mp_tac) >>
+  impl_tac >- first_assum ACCEPT_TAC >>
+  disch_then (CONJUNCTS_THEN2 (K ALL_TAC)
+    (qspecl_then [`first`,`last`,`ce`,`issued`,`reserved`,`st`] mp_tac) o
+    SIMP_RULE bool_ss [TypeBase.distinct_of ``:operand``, TypeBase.one_one_of ``:operand``,
+      UNWIND_THM1, UNWIND_THM2]) >>
+  impl_tac >- first_assum ACCEPT_TAC >>
+  `base_name IN issued` by (qpat_assum `fixed SUBSET issued`
+    (match_mp_tac o Q.SPEC `base_name` o PURE_REWRITE_RULE [SUBSET_DEF]) >>
+    first_assum ACCEPT_TAC) >>
+  ASM_REWRITE_TAC []
+QED
+
+Triviality write_step_stable_scalar:
+  ALL_DISTINCT (state_insts last) /\ ^unique_nonassign_definitions func /\
+  ^scalar_emit P func opc operands /\ ^scalar_base_inputs P func opc operands ==>
+  ^abi_slot_step last (^write_base_invariant P first last func ce reserved) (emit_op opc operands)
+    (\v issued st. ^write_base_invariant P first last func ce reserved issued st /\
+      ^stable_write_scalar P func v)
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> disch_then (funpow 3 (CONJUNCTS_THEN2 ASSUME_TAC) ASSUME_TAC) >>
+  qpat_assum `opc <> ASSIGN /\ _` strip_assume_tac >>
+  conj_tac >- simp[ci_mono_emit_op] >>
+  rpt gen_tac >> disch_then (CONJUNCTS_THEN2 ASSUME_TAC STRIP_ASSUME_TAC) >>
+  mp_tac (full_beta (Q.INST [`before_emit` |-> `st`, `result` |-> `v`, `after_emit` |-> `next`]
+    write_root_invariant_emit_nonwrite)) >>
+  impl_tac
+  >- (ntac 6 (conj_tac >- first_assum ACCEPT_TAC) >>
+      qpat_assum `!id v. mem_write_ops (mk_inst id opc operands [v]) = NONE`
+        (qspec_then `st.cs_next_id` ACCEPT_TAC)) >>
+  disch_then (Q.X_CHOOSE_THEN `name` (funpow 6 (CONJUNCTS_THEN2 ASSUME_TAC) ASSUME_TAC)) >>
+  qexists_tac `issued` >> conj_tac >- simp[] >> conj_tac >- first_assum ACCEPT_TAC >>
+  `name NOTIN fn_pv P func` by
+    (match_mp_tac (Q.INST [`inst` |-> `mk_inst st.cs_next_id opc operands [name]`] scalar_output) >>
+     conj_tac
+     >- (rpt gen_tac >> strip_tac >> match_mp_tac (Q.INST [`v` |-> `name`] singleton_output_definition) >>
+         rpt conj_tac >> first_assum ACCEPT_TAC) >>
+     SIMP_TAC (srw_ss()) [mk_inst_def] >>
+     rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  PURE_ASM_REWRITE_TAC [] >>
+  match_mp_tac (full_beta (Q.INST [`inst` |-> `mk_inst st.cs_next_id opc operands [name]`]
+    stable_scalar_producer)) >>
+  ntac 2 (conj_tac >- first_assum ACCEPT_TAC) >>
+  PURE_REWRITE_TAC [mk_inst_def, venomInstTheory.instruction_accessors,
+    venomInstTheory.instruction_accfupds, combinTheory.K_THM, MEM, OR_CLAUSES] >>
+  conj_tac >- REFL_TAC >> conj_tac >> first_assum ACCEPT_TAC
+QED
