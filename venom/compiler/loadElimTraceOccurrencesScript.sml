@@ -144,6 +144,28 @@ Proof
   metis_tac[frame_history_trace_prefix_index]
 QED
 
+Theorem le_occ_prefix_roots_at_in_history:
+  le_occ_prefix C fn s0 es i s /\ wf_function fn /\ fn_entry_state fn s0 /\
+  vs = frame_visits [] (trace_function fuel C fn s0) /\ vs = prefix ++ suffix /\
+  LIST_REL (\(j,u) (e,g,k,t). g = fn /\ j = k /\ u = t)
+    ((le_occ_visits es ++ [(i,s)]) ++ rest) prefix ==>
+  LENGTH (le_occ_visits es) < LENGTH vs /\
+  (?e. EL (LENGTH (le_occ_visits es)) vs = (e,fn,i,s)) /\
+  roots_at vs (LENGTH (le_occ_visits es)) =
+    FOLDL (le_occ_root_step fn) empty_roots es
+Proof
+  strip_tac >>
+  `aligned_visits fn vs (le_occ_visits es ++ [(i,s)])` by
+    (gen_tac >> strip_tac >>
+     `k < LENGTH ((le_occ_visits es ++ [(i,s)]) ++ rest)` by
+       (fs[] >> decide_tac) >>
+     drule_all frame_history_trace_prefix_index >> simp[EL_APPEND1]) >>
+  `LENGTH (le_occ_visits es) < LENGTH vs /\
+   ?e. EL (LENGTH (le_occ_visits es)) vs = (e,fn,i,s)` by
+    fs[aligned_visits_snoc] >>
+  simp[] >> irule le_occ_prefix_root_indices >> metis_tac[]
+QED
+
 Theorem le_frame_visits_active[local]:
   wf_function fn /\ fn_entry_state fn s0 /\
   vs = frame_visits [] (trace_function fuel C fn s0) /\
