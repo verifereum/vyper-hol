@@ -122,10 +122,12 @@ Proof
   `?y. revert_forward_pair b s.vs_inst_idx y` by
     (qpat_x_assum `in_revert_forward fn s`
        (strip_assume_tac o REWRITE_RULE [in_revert_forward_def, revert_forward_at_def]) >>
-     gvs[] >>
-     qpat_x_assum `revert_forward_pair _ _ _`
-       (strip_assume_tac o REWRITE_RULE [revert_forward_pair_def]) >>
-     metis_tac[revert_forward_pair_def, LESS_EQ_REFL]) >>
+     gvs[]
+     >- (qexists_tac `j` >> simp[]) >>
+     `j < s.vs_inst_idx` by fs[revert_forward_pair_def] >>
+     qpat_x_assum `!x y. revert_forward_pair _ _ _ ==> _`
+       (qspecl_then [`j`, `s.vs_inst_idx`] mp_tac) >>
+     simp[]) >>
   pop_assum strip_assume_tac >>
   qpat_x_assum `!x y. revert_forward_pair _ _ _ ==> _` kall_tac >>
   qpat_x_assum `revert_forward_pair b s.vs_inst_idx _`
