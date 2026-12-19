@@ -2081,12 +2081,14 @@ Theorem e2e_deploy_correctness_mods_linked_present_deploy_accepted_value_body_li
             deploy_storage_ok_mods mods exps am tx os gs ⇒
             deploy_source_exempt_mods mods
               (load_contract (SOME os) gs am tx mods exps) ∨
-            ∃fuel.
+            (∃fuel.
               o1_lowered_inv deploy_out.po_unit.cu_context vs ∧
               code_end_offset_ok (raw_reachable vs)
                 deploy_out.po_unit.cu_context ∧
               deploy_post gs
-                (run_context fuel deploy_out.po_unit.cu_context vs)))
+                (run_context fuel deploy_out.po_unit.cu_context vs)) ∨
+            ∃exc. load_contract (SOME os) gs am tx mods exps = INR exc ∧
+              exception_outcome_rel exc es r es'))
 Proof
   suspend "registered_body"
 QED
@@ -2296,9 +2298,11 @@ Proof
   `gas_readings_rel (gas_readings es) (\gs.
     deploy_storage_ok_mods mods exps am tx os gs ==>
     deploy_source_exempt_mods mods (load_contract (SOME os) gs am tx mods exps) \/
-    ?fuel. o1_lowered_inv deploy_out.po_unit.cu_context vs /\
+    (?fuel. o1_lowered_inv deploy_out.po_unit.cu_context vs /\
            code_end_offset_ok (raw_reachable vs) deploy_out.po_unit.cu_context /\
-           deploy_post gs (run_context fuel deploy_out.po_unit.cu_context vs))`
+           deploy_post gs (run_context fuel deploy_out.po_unit.cu_context vs)) \/
+    ?exc. load_contract (SOME os) gs am tx mods exps = INR exc /\
+          exception_outcome_rel exc es r es')`
     suffices_by
       (strip_tac >>
        PURE_REWRITE_TAC [deploy_call_result_rel_mods_def, LET_THM] >>
@@ -2309,8 +2313,14 @@ Proof
        BETA_TAC >> disch_then irule >>
        gen_tac >> BETA_TAC >> strip_tac >> strip_tac >>
        qpat_x_assum `deploy_storage_ok_mods mods exps am tx os _ ==> _` drule >>
-       disch_then (DISJ_CASES_THEN2 assume_tac (qx_choose_then `fuel` strip_assume_tac))
+       disch_then (DISJ_CASES_THEN2 assume_tac mp_tac)
        >- (drule_all deploy_source_exempt_mods_impossible >> simp[]) >>
+       reverse (disch_then (DISJ_CASES_THEN2
+         (qx_choose_then `fuel` strip_assume_tac)
+         (qx_choose_then `exc` strip_assume_tac)))
+       >- (qpat_assum `load_contract (SOME os) gs am tx mods exps = INR exc`
+             (fn ld => simp[NoAsms, deploy_result_rel_mods_def, ld]) >>
+           FIRST_ASSUM ACCEPT_TAC) >>
        `venom_frame_rel (shadow_head es) sr sg
           (run_context fuel deploy_out.po_unit.cu_context vs)` by
          (qpat_assum `!fuel. _ ==> venom_frame_rel (shadow_head es) sr sg (run_context fuel _ vs)`
@@ -2614,7 +2624,7 @@ Resume e2e_deploy_correctness_mods[linked_present_deploy_rejected_value]:
      disch_then (qspec_then `exps` ACCEPT_TAC)) >>
   rewrite_tac[gas_readings_rel_def] >>
   qexistsl_tac [`[]`, `gas_readings es`] >> simp[] >>
-  qx_gen_tac `gs` >> strip_tac >> disj2_tac >>
+  qx_gen_tac `gs` >> strip_tac >> disj2_tac >> disj1_tac >>
   rename1 `run_context opt_fuel deploy_out.po_unit.cu_context vs = Abort Revert_abort post` >>
   qexists_tac `opt_fuel` >> asm_rewrite_tac[] >>
   qpat_assum `!orc gs. load_contract_trace orc gs am tx mods exps = _`
@@ -9185,7 +9195,7 @@ val linked_correct_exit_producer_goal =
        FEMPTY,entry_taint) m (terminal,G',tn') /\
     dead_wf (linked_ret_DF H) ==>
     ?D fuel extra. dead_wf D /\
-      (fin = asm_opt_finalizer ==> !callee inst s.
+      (!callee inst s.
         raw_reachable v deploy_unit.cu_context callee inst s /\
         gas_cut (MIN (LENGTH m) (LENGTH v.vs_gas_readings)) v s ==>
         inst_dload_in_section inst s) /\
@@ -9205,7 +9215,7 @@ val linked_correct_exit_producer_tac =
   qexistsl_tac [`linked_ret_DF H`, `exit_event_fuel`, `[]`] >>
   conj_tac >- FIRST_ASSUM ACCEPT_TAC >>
   conj_tac
-  >- (disch_tac >> rpt gen_tac >> disch_then (assume_tac o CONJUNCT1) >>
+  >- (rpt gen_tac >> disch_then (assume_tac o CONJUNCT1) >>
       qpat_assum `mem_inv (\_ _ i s. inst_dload_in_section i s /\ _) _ v`
         (drule_then (ACCEPT_TAC o CONJUNCT1) o CONJUNCT2 o
          SIMP_RULE bool_ss [mem_inv_raw_reachable])) >>
@@ -9737,7 +9747,7 @@ val linked_correctness_slot_packet_goal =
                   mem_inv (\ctx fn inst s. inst_dload_in_section inst s /\
                             s.vs_code = vs.vs_code /\ s.vs_data_section = vs.vs_data_section)
                     deploy_unit.cu_context (raw_entry (raw ++ [0w]))) ==>
-               ctx_sim D deploy_unit.cu_context deploy_out.po_unit.cu_context
+               (ctx_sim D deploy_unit.cu_context deploy_out.po_unit.cu_context
                  (raw_entry (raw ++ [0w])) vs /\
                (!fuel fuel' post tpost.
                   run_context fuel deploy_unit.cu_context (raw_entry (raw ++ [0w])) = Abort Revert_abort post /\
@@ -9747,7 +9757,29 @@ val linked_correctness_slot_packet_goal =
                  (raw_entry (raw ++ [0w])) vs /\
                (exit_fin = asm_opt_finalizer ==>
                   code_end_offset_ok (raw_reachable vs) deploy_out.po_unit.cu_context) /\
-               o1_lowered_inv deploy_out.po_unit.cu_context vs`
+               o1_lowered_inv deploy_out.po_unit.cu_context vs) \/
+               ((?eom q0 evs qs qlast j0 stk0 PG0 G0 tn0 fn0 inst0 s0 oms0 om0 hs0 h0.
+                 max_live_eom deploy_out.po_unit.cu_context = SOME eom /\
+                 joint_trace vs deploy_out.po_unit.cu_context q0 evs qs qlast /\
+                 j0 <= LENGTH evs /\
+                 EL j0 (q0::qs) = JointConfig stk0 PG0 G0 tn0 fn0 inst0 s0 oms0 om0 hs0 h0 /\
+                 (!i stk PG G tn fn inst s oms om hs h.
+                   i < j0 /\ EL i (q0::qs) = JointConfig stk PG G tn fn inst s oms om hs h ==>
+                   lowered_mem_fact eom deploy_out.po_unit.cu_context fn inst s) /\
+                 (!i stk PG G tn fn inst s oms om hs h.
+                   i < j0 /\ EL i (q0::qs) = JointConfig stk PG G tn fn inst s oms om hs h /\
+                   e2eRequestCutDefs$request_cut (LENGTH s0.vs_requests) s /\
+                   ~in_static_abort_prefix fn s ==>
+                   code_end_offset_ok (\c fn' inst' u. fn' = fn /\ inst' = inst /\ u = s)
+                     deploy_out.po_unit.cu_context) /\
+                 ~lowered_mem_fact eom deploy_out.po_unit.cu_context fn0 inst0 s0 /\
+                 (?Q pad. create_halt_exempt
+                    (\fn' i u. lowered_mem_fact eom deploy_out.po_unit.cu_context fn' i u /\
+                              Q fn' i u)
+                    fn0 (s0 with vs_gas_readings := s0.vs_gas_readings ++ pad))) /\
+                (!fuel. terminates (run_context fuel deploy_unit.cu_context (raw_entry (raw ++ [0w]))) ==>
+                  ?u. run_context fuel deploy_unit.cu_context (raw_entry (raw ++ [0w])) =
+                    Abort ExHalt_abort u))`
     (mk_asm "linked_correctness_slot_packet");
 
 (* A raw constructor section can be transferred through dead-byte changes
@@ -10474,7 +10506,29 @@ Resume e2e_deploy_correctness_mods_linked_present_deploy_accepted_value_body_lif
     disch_then (mk_asm "slot_exit") >>
     qx_gen_tac `exit_fin` >> disch_tac >>
     asm "slot_exit" (qspec_then `exit_fin` mp_tac) >>
-    disch_then (DISJ_CASES_THEN2 ACCEPT_TAC assume_tac))) >>
+    disch_then (DISJ_CASES_THEN2 (fn th => DISJ1_TAC >> ACCEPT_TAC th)
+      (CONJUNCTS_THEN2
+        (qx_choosel_then [`eom`, `q0`, `evs`, `qs`, `qlast`, `j0`, `stk0`,
+          `PG0`, `G0`, `tn0`, `fn0`, `inst0`, `s0`, `oms0`, `om0`, `hs0`, `h0`]
+          (map_every assume_tac o CONJUNCTS)) ASSUME_TAC)) >>
+    DISJ2_TAC >> reverse conj_tac >- FIRST_ASSUM ACCEPT_TAC >>
+    qexistsl_tac [`eom`, `q0`, `evs`, `qs`, `qlast`, `j0`, `stk0`,
+      `PG0`, `G0`, `tn0`, `fn0`, `inst0`, `s0`, `oms0`, `om0`, `hs0`, `h0`] >>
+    ntac 4 (conj_tac >- FIRST_ASSUM ACCEPT_TAC) >>
+    conj_tac >-
+      (rpt gen_tac >> strip_tac >>
+       qpat_assum `!i stk PG G tn fn inst s oms om hs h. _ ==>
+           lowered_mem_fact _ _ fn inst s /\ _`
+         (drule_all_then (ACCEPT_TAC o CONJUNCT1))) >>
+    rpt (conj_tac >- FIRST_ASSUM ACCEPT_TAC) >>
+    qpat_x_assum `?pad. create_halt_exempt _ _ _` (qx_choose_then `pad` assume_tac) >>
+    qpat_assum `create_halt_exempt _ fn0 _` (fn th =>
+      let
+        val (args, body) = strip_abs (hd (snd (strip_comb (concl th))))
+        val extra = list_mk_abs (args, snd (dest_conj body))
+      in
+        qexistsl_tac [`^extra`, `pad`] >> BETA_TAC >> ACCEPT_TAC th
+      end))) >>
   asm "linked_correctness_slot_packet" mp_tac >>
   (impl_tac >-
    (qx_gen_tac `gs` >> linked_correctness_selected_tac `gs` >>
@@ -10564,10 +10618,14 @@ Resume e2e_deploy_correctness_mods_linked_present_deploy_accepted_value_body_lif
           (gas_explicit (markf (raw ++ [0w])) (raw ++ [0w]) ++ suffix) ==>
         deploy_source_exempt_mods mods (load_contract (SOME os)
           (gas_explicit (markf (raw ++ [0w])) (raw ++ [0w]) ++ suffix) am tx mods exps) \/
-        ?fuel. o1_lowered_inv deploy_out.po_unit.cu_context vs /\
+        (?fuel. o1_lowered_inv deploy_out.po_unit.cu_context vs /\
                code_end_offset_ok (raw_reachable vs) deploy_out.po_unit.cu_context /\
                deploy_post (gas_explicit (markf (raw ++ [0w])) (raw ++ [0w]) ++ suffix)
-                 (run_context fuel deploy_out.po_unit.cu_context vs)` by
+                 (run_context fuel deploy_out.po_unit.cu_context vs)) \/
+        ?exc. load_contract (SOME os)
+                (gas_explicit (markf (raw ++ [0w])) (raw ++ [0w]) ++ suffix)
+                am tx mods exps = INR exc /\
+              exception_outcome_rel exc es r es'` by
     (qx_gen_tac `raw` >> disch_tac >>
      qpat_assum `!raw. LIST_REL _ slots raw ==> (?rest. MAP _ sites = _ ++ rest) /\ _`
        (qspec_then `raw` (drule_then (CONJUNCTS_THEN2 assume_tac (mk_asm "linked_fixed_fill")))) >>
@@ -10616,11 +10674,60 @@ Resume e2e_deploy_correctness_mods_linked_present_deploy_accepted_value_body_lif
      (impl_tac >-
        (conj_tac >- (qexists_tac `fr` >> FIRST_ASSUM ACCEPT_TAC) >>
         conj_tac >- asm "linked_correctness_dead_wf" MATCH_ACCEPT_TAC >>
-        conj_tac >- FIRST_ASSUM ACCEPT_TAC >> disch_tac >> FIRST_ASSUM ACCEPT_TAC)) >>
+        conj_tac >- FIRST_ASSUM ACCEPT_TAC >> FIRST_ASSUM ACCEPT_TAC)) >>
      disch_then (qspec_then `asm_opt_finalizer` mp_tac) >>
      simp_tac bool_ss [] >>
      (impl_tac >- FIRST_ASSUM ACCEPT_TAC) >>
-     disch_then (map_every assume_tac o CONJUNCTS) >>
+     reverse (disch_then (DISJ_CASES_THEN2
+       (map_every assume_tac o CONJUNCTS)
+       (CONJUNCTS_THEN2
+         (qx_choosel_then [`eom`, `q0`, `evs`, `qs`, `qlast`, `j0`, `stk0`,
+           `PG0`, `G0`, `tn0`, `fn0`, `inst0`, `s0`, `oms0`, `om0`, `hs0`, `h0`]
+           (map_every assume_tac o CONJUNCTS)) ASSUME_TAC)))
+     >- (DISJ2_TAC >>
+         qpat_assum `!fuel. terminates (run_context fuel deploy_unit.cu_context _) ==> _`
+           (qspec_then `fr` (drule_then (qx_choose_then `sraw` assume_tac))) >>
+         `terminal = Abort ExHalt_abort sraw` by
+           (qpat_assum `run_context fr deploy_unit.cu_context _ = terminal`
+              (SUBST1_TAC o SYM) >> FIRST_ASSUM ACCEPT_TAC) >>
+         Q.SUBGOAL_THEN
+           `?exc. load_contract (SOME os) obs am tx mods exps = INR exc /\
+                 ((?e. exc = Error e /\ !d. e <> RevertData d) \/
+                  exc = AssertException "UNREACHABLE")`
+           (qx_choose_then `exc` (map_every assume_tac o CONJUNCTS))
+         >- (qpat_assum `deploy_post obs terminal` mp_tac >>
+             qpat_assum `terminal = Abort ExHalt_abort sraw` SUBST1_TAC >>
+             simp[NoAsms, Abbr `deploy_post`] >>
+             namedCases_on `load_contract (SOME os) obs am tx mods exps`
+               ["loaded","exc"] >- (PairCases_on `loaded` >> simp[NoAsms]) >>
+             Cases_on `exc` >> simp[NoAsms]) >>
+         qexists_tac `exc` >> conj_tac >- FIRST_ASSUM ACCEPT_TAC >>
+         qspecl_then [`rpolicy`, `deploy_unit`, `deploy_out`, `prog`, `cplan`,
+           `fin`, `prog'`, `vs`, `shadow_head es`] mp_tac
+           requestCutGasCountTheory.request_cut_codegen_setup >>
+         impl_tac >-
+           (rpt conj_tac >>
+            FIRST [FIRST_ASSUM ACCEPT_TAC,
+              qpat_assum `deploy_unit.cu_data_segment = _` (fn th => simp[NoAsms, th])]) >>
+         disch_then (map_every assume_tac o CONJUNCTS) >>
+         `call_requests (shadow_head es) = call_requests es` by
+           (qpat_assum `es.contexts = (ctxt,rb)::rest` (fn shape =>
+              simp[NoAsms, call_requests_def, call_trace_def, shadow_head_frame_obs, shape])) >>
+         `vs.vs_requests = [] /\ LENGTH vs.vs_outcomes = LENGTH (call_requests (shadow_head es))` by
+           (qpat_assum `Abbrev (vs = _)` (fn entry =>
+              qpat_assum `call_requests (shadow_head es) = call_requests es` (fn req =>
+                simp[NoAsms, REWRITE_RULE [markerTheory.Abbrev_def] entry,
+                     venom_state_accfupds, req, requestCutGasCountTheory.opt_entry_state_own_count]))) >>
+         qpat_x_assum `?Q pad. create_halt_exempt _ _ _`
+           (qx_choosel_then [`extra`, `pad`] assume_tac) >>
+         qspecl_then [`exc`, `tx.target`, `rest`, `rb`, `ctxt`, `sg`, `sr`,
+           `fin`, `es`, `rpolicy`, `pad`, `extra`, `h0`, `hs0`, `om0`, `oms0`,
+           `inst0`, `fn0`, `tn0`, `G0`, `PG0`, `stk0`, `qlast`, `evs`, `eom`,
+           `s0`, `qs`, `q0`, `j0`, `prog'`, `prog`, `vs`, `cplan`, `deploy_out.po_unit`]
+           (mp_tac o BETA_RULE) deploy_create_excuse_outcome >>
+         impl_tac >- (rpt conj_tac >> FIRST_ASSUM ACCEPT_TAC) >>
+         qpat_assum `run_call es = SOME (r,es')` (fn call => simp[NoAsms, call])) >>
+     DISJ1_TAC >>
      qpat_assum `ctx_sim (linked_ret_DF Hsel) deploy_unit.cu_context _ _ vs`
        (mp_tac o PURE_REWRITE_RULE [ctx_sim_def]) >>
      disch_then (qspec_then `fr` mp_tac) >>
@@ -10826,7 +10933,7 @@ Resume e2e_deploy_correctness_mods[linked_empty_deploy_post]:
   rewrite_tac[gas_readings_rel_def] >>
   qexistsl_tac [`[]`, `gas_readings es`] >> simp[] >>
   qx_gen_tac `gs` >> strip_tac >>
-  disj2_tac >> qexists_tac `opt_fuel` >> asm_rewrite_tac[] >>
+  disj2_tac >> disj1_tac >> qexists_tac `opt_fuel` >> asm_rewrite_tac[] >>
   qpat_assum `!orc gs. load_contract_trace orc gs am tx mods exps = _`
     (qspecl_then [`SOME os`,`gs`] assume_tac) >>
   simp[Abbr `deploy_post`, load_contract_def, transient_agree_def] >>
