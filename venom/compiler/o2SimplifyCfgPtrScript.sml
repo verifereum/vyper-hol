@@ -220,6 +220,26 @@ Proof
     (qspecl_then [`inst`, `v`] mp_tac) >> simp[]
 QED
 
+Theorem scfg_subst_label_ptr_use_o2[local]:
+  is_terminator i.inst_opcode /\ ptr_use_o2_ok P pv i ==>
+  ptr_use_o2_ok P pv (subst_label_inst a b i)
+Proof
+  strip_tac >>
+  `!ops v. FILTER ($= (Var v)) (MAP (subst_label_op a b) ops) =
+           FILTER ($= (Var v)) ops` by
+    (Induct >> simp[] >> gen_tac >>
+     Cases_on `h = Var v` >> simp[subst_label_op_def] >>
+     metis_tac[subst_label_op_var]) >>
+  `!ops v. MEM (Var v) (MAP (subst_label_op a b) ops) <=> MEM (Var v) ops` by
+    (simp[MEM_MAP] >> metis_tac[subst_label_op_var]) >>
+  Cases_on `i.inst_opcode` >> fs[is_terminator_def] >>
+  gvs[ptr_use_o2_ok_def, subst_label_inst_def, is_pointer_preserving_op_def,
+      ptr_addr_only_def, mem_read_ops_def, mem_write_ops_def] >>
+  Cases_on `i.inst_operands` >> gvs[] >>
+  Cases_on `t` >> gvs[] >> Cases_on `t'` >> gvs[subst_label_op_var] >>
+  metis_tac[]
+QED
+
 Theorem scfg_collapse_control_ptr_use_o2[local]:
   !f lm vis l.
     EVERY (\i. is_terminator i.inst_opcode ==>
@@ -230,12 +250,8 @@ Theorem scfg_collapse_control_ptr_use_o2[local]:
       (fn_insts (FST (collapse_dfs f lm vis l)))
 Proof
   ho_match_mp_tac collapse_dfs_every >> rpt conj_tac
-  >- (simp[subst_label_inst_def] >> rpt gen_tac >> strip_tac >> strip_tac >>
-      first_x_assum drule >> strip_tac >> simp[] >>
-      irule inline_ptr_map_use_o2 >>
-      qexistsl_tac [`subst_label_op al bl`, `i`, `pv`, `I`] >>
-      simp[subst_label_op_var] >>
-      metis_tac[is_terminator_not_invoke])
+  >- (simp[cfgTransformPropsTheory.subst_label_inst_fields] >> rpt strip_tac >>
+      metis_tac[scfg_subst_label_ptr_use_o2])
   >- (simp[update_phi_bypass_opcode] >> rpt gen_tac >> strip_tac >> strip_tac >>
       `i.inst_opcode <> PHI` by metis_tac[is_terminator_not_phi] >>
       simp[update_phi_bypass_no_phi_identity]) >>
