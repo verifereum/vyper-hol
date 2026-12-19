@@ -1162,7 +1162,8 @@ Proof
     fs[loweringPostsTheory.stmt_lands_def] >>
   mp_tac (Q.INST [`cenv` |-> `ce`, `sa` |-> `b`, `sb` |-> `final`,
                   `func` |-> `callee`, `lctx` |-> `NoLoop`, `ty` |-> `BaseT BoolT`,
-                  `slot_size` |-> `sz`] compile_return_none_int_origin_ptr_taint) >>
+                  `slot_size` |-> `sz`, `retaint` |-> `F`]
+           compile_return_none_int_origin_ptr_taint) >>
   simp[] >> strip_tac >>
   qexistsl [`G'`,`tn'`] >> simp[] >> qx_gen_tac `Hfinal` >> disch_tac >>
   qpat_assum `!H. valid_horizon _ _ _ _ ==> _`

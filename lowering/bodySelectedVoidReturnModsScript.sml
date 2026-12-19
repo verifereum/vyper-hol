@@ -125,7 +125,7 @@ Proof
          drule_all_then (strip_assume_tac o
            Q.INST [`tn` |-> `tn0`, `G` |-> `G0`,
                    `explicit` |-> `gas_explicit_sites ctx shadow_ctx`] o SPEC_ALL)
-           compile_return_none_int_origin_ptr_taint >>
+           (Q.INST [`retaint` |-> `F`] compile_return_none_int_origin_ptr_taint) >>
          qexistsl_tac [`G'`, `tn'`] >> fs[Abbr `r`]) >>
      simp[]) >>
   irule gas_outcome_full_mods_exit >>

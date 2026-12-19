@@ -289,7 +289,8 @@ Proof
   `gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (t,Gf,tf) []
      (IntRet <|iret_values := vals; iret_adopt_fmp := NONE|> t,Gf,tf)` by
     (mp_tac (Q.INST [`ops` |-> `elems`, `sa` |-> `sb`, `sb` |-> `sc`,
-       `s` |-> `t`, `G` |-> `Gf`, `tn` |-> `tf`] emitted_ret_origin_ptr) >>
+       `s` |-> `t`, `G` |-> `Gf`, `tn` |-> `tf`,
+       `retaint` |-> `F`] emitted_ret_origin_ptr) >>
      (impl_tac >- simp[]) >>
      disch_then ACCEPT_TAC) >>
   `gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) ([] ++ [])
@@ -337,7 +338,7 @@ Theorem return_stack_aggregate_suffix:
     (!x. not_fresh_at sm x ==> lookup_var x t = lookup_var x s)
 Proof
   strip_tac >>
-  mp_tac (Q.INST [`sa` |-> `sm`] (SPEC_ALL return_unlock_origin_ptr_taint)) >>
+  mp_tac (Q.INST [`sa` |-> `sm`, `retaint` |-> `F`] return_unlock_origin_ptr_taint) >>
   impl_tac >- simp[] >> strip_tac >>
   drule compile_return_unlock_shape >> strip_tac >>
   qabbrev_tac `s1 = return_unlock_state cenv s` >>

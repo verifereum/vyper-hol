@@ -121,45 +121,6 @@ Proof
 QED
 
 
-Theorem internal_return_ret_origin_ptr[local]:
-  emit_inst RET [Var rpc] [] sc = ((),sb) /\ fn_has_code sc sb func /\
-  ~s.vs_halted /\ s.vs_current_bb = sc.cs_current_bb /\
-  s.vs_inst_idx = LENGTH sc.cs_current_insts /\
-  lookup_var rpc s = SOME pc /\ op_taint tn (Var rpc) = {} /\
-  allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
-  gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
-    (IntRet <|iret_values := []; iret_adopt_fmp := NONE|> s,G,tn)
-Proof
-  strip_tac >>
-  qpat_x_assum `emit_inst RET _ _ _ = _` mp_tac >>
-  simp[emit_inst_def, comp_bind_def, fresh_id_def, emit_def] >>
-  strip_tac >> gvs[] >>
-  drule fn_has_code_same_block >> simp[] >> strip_tac >>
-  `!fuel. step_inst fuel ctx (mk_inst sc.cs_next_id RET [Var rpc] []) s =
-    IntRet <|iret_values := []; iret_adopt_fmp := NONE|> s` by
-    (simp[step_inst_non_invoke, mk_inst_def] >>
-     irule (SRULE [mk_inst_def, eval_operands_def]
-       (Q.SPECL [`sc.cs_next_id`, `[]`] step_ret_values)) >> metis_tac[]) >>
-  irule (cj 3 gas_origin_ptr_path_rules) >>
-  simp[exit_result_def, gas_origin_ptr_edge_def,
-       fragGasOriginTheory.gas_origin_edge_def,
-       fragGasPathPtrTheory.gas_path_ptr_edge_def] >>
-  conj_tac
-  >- (qexists_tac `0` >>
-      simp[gasEventsTheory.gas_events_step_def, mk_inst_def,
-           memSafeRunTheory.mem_safe_step_non_invoke,
-           unitTransformDefsTheory.inst_mem_below_frontier_def,
-           contextCodegenRelTheory.source_memory_read_ranges_def,
-           codegenRelTheory.source_memory_write_ranges_def]) >>
-  qexists_tac `0` >>
-  simp[gasCountTheory.gas_count_step_def,
-       ptrSafeRunTheory.ptr_safe_step_def,
-       ptrSafeRunTheory.ptr_inst_ok_def, mk_inst_def] >>
-  simp[ptrDisciplineTheory.access_ok_def, ptrDisciplineTheory.taint_ok_def,
-       contextCodegenRelTheory.source_memory_read_ranges_def,
-       codegenRelTheory.source_memory_write_ranges_def]
-QED
-
 (* The copy may land in another basic block. RET uses that actual endpoint.
    Normalize the control fields only when comparing the memory frame with
    the state immediately after releasing the lock. *)
@@ -175,7 +136,7 @@ Theorem return_relayout_suffix_origin_ptr[local]:
      ~t.vs_call_ctx.cc_static) /\
   (!tn1. tn1.t_var = tn.t_var /\ tn1.t_mem = tn.t_mem ==>
     ?u Gf tf.
-      (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
+      (!D. gas_origin_ptr_path retaint (D,lo,explicit,ctx,func,PG)
         (return_unlock_state cenv t,G,tn1) [] (OK u,Gf,tf)) /\
       val_in_memory tv v (w2n bw) u.vs_memory /\
       (!mem. mem_agree_outside tf.t_mem u.vs_memory mem ==>
@@ -192,7 +153,7 @@ Theorem return_relayout_suffix_origin_ptr[local]:
     r = IntRet <|iret_values := []; iret_adopt_fmp := NONE|>
       (copied with <|vs_prev_bb := prev; vs_current_bb := sc.cs_current_bb;
                   vs_inst_idx := LENGTH sc.cs_current_insts|>) /\
-    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (t,G,tn) [] (r,Gf,tf)) /\
+    (!D. gas_origin_ptr_path retaint (D,lo,explicit,ctx,func,PG) (t,G,tn) [] (r,Gf,tf)) /\
     val_in_memory tv v (w2n bw) copied.vs_memory /\
     (!mem. mem_agree_outside tf.t_mem copied.vs_memory mem ==>
       val_in_memory tv v (w2n bw) mem) /\
@@ -228,10 +189,11 @@ Proof
      qabbrev_tac `info = cenv.ce_nonreentrant` >> PairCases_on `info` >>
      Cases_on `info0` >> Cases_on `info2` >> Cases_on `info3` >>
      fs[return_unlock_state_def,tstore_def,sstore_def] >> metis_tac[]) >>
-  `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (u,Gf,tf) []
+  `!D. gas_origin_ptr_path retaint (D,lo,explicit,ctx,func,PG) (u,Gf,tf) []
     (IntRet <|iret_values := []; iret_adopt_fmp := NONE|> u,Gf,tf)` by
-    (gen_tac >> irule internal_return_ret_origin_ptr >> metis_tac[]) >>
-  `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (t,G,tn) []
+    (gen_tac >> irule (Q.INST [`ops` |-> `[]`] emitted_ret_origin_ptr) >>
+     simp[eval_operands_def] >> metis_tac[]) >>
+  `!D. gas_origin_ptr_path retaint (D,lo,explicit,ctx,func,PG) (t,G,tn) []
     (IntRet <|iret_values := []; iret_adopt_fmp := NONE|> u,Gf,tf)` by
     (gen_tac >> metis_tac[gas_origin_ptr_path_append, APPEND_NIL]) >>
   qabbrev_tac `copied = u with
@@ -451,7 +413,7 @@ Theorem return_buffer_relayout_suffix[local]:
       (i IN tf.t_mem <=> i IN tn.t_mem))
 Proof
   strip_tac >>
-  mp_tac (Q.INST [`t` |-> `s`]
+  mp_tac (Q.INST [`t` |-> `s`, `retaint` |-> `F`]
     (INST_TYPE [alpha |-> ``:256``] return_relayout_suffix_origin_ptr)) >>
   impl_tac >- (
     asm_rewrite_tac [] >> rpt strip_tac >>
