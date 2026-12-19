@@ -10788,7 +10788,7 @@ val kwarg_vars_ty = ``:(string # operand # type # expr) list``;
 Triviality write_step_create_kwarg_allocas:
   ALL_DISTINCT (state_insts last) /\ ^unique_nonassign_definitions func ==>
   !specs kept. ^(inst [alpha |-> kwarg_vars_ty] write_step) last (^abi_pre kept)
-    (compile_create_kwarg_allocas ce specs)
+    (compile_create_kwarg_allocas cenv specs)
     (\vars. ^abi_pre (^kwarg_addresses vars ++ kept))
 Proof
   CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
@@ -11212,4 +11212,91 @@ Proof
   conj_tac >- (match_mp_tac (full_beta (Q.INST [`ce` |-> `inner:compile_env`]
         write_root_invariant_empty_env)) >> conj_tac >> first_assum ACCEPT_TAC) >>
   first_assum ACCEPT_TAC
+QED
+
+val external_group_write_env = ``\grp. case grp of
+  ExternalSingle sel package => ^runtime_write_env (FST (SND package))
+| ExternalDefaults common entries specs off => ^runtime_write_env common.ec_env``;
+
+val external_job_write_env = ``\job. case job of
+  ExternalLegacyJob package => ^runtime_write_env (FST (SND package))
+| ExternalCommonJob common vars => ^runtime_write_env common.ec_env``;
+
+val external_job_addresses = ``FLAT o MAP (\job. case job of
+  ExternalLegacyJob package => []
+| ExternalCommonJob common vars => ^kwarg_addresses vars)``;
+
+Triviality write_step_external_groups:
+  ALL_DISTINCT (state_insts last) /\ ^unique_nonassign_definitions func /\
+  fn_ptr_ok P func /\ ^empty_write_env ce ==>
+  !groups kept. EVERY ^external_group_write_env groups ==>
+    ^(inst [alpha |-> ``:external_job list``] write_step) last (^abi_pre kept)
+      (compile_external_groups method_id groups)
+      (\jobs. ^abi_pre (^external_job_addresses jobs ++ kept))
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
+  disch_then (funpow 3 (CONJUNCTS_THEN2 ASSUME_TAC) ASSUME_TAC) >>
+  Induct
+  >- (gen_tac >>
+      PURE_REWRITE_TAC [EVERY_DEF, IMP_CLAUSES, moduleLoweringTheory.compile_external_groups_def,
+        combinTheory.o_THM, MAP, FLAT, APPEND] >>
+      ho_match_mp_tac (full_beta write_step_return_with_post) >>
+      PURE_REWRITE_TAC [MAP, FLAT, APPEND] >> BETA_TAC >> SIMP_TAC bool_ss []) >>
+  gen_tac >> namedCases_on `h` ["selector package", "common entries specs off"]
+  >- (PairCases_on `selector` >> Cases_on `package` >> qx_gen_tac `kept` >>
+      PURE_REWRITE_TAC [EVERY_DEF, moduleLoweringTheory.external_group_case_def,
+        pairTheory.SND, moduleLoweringTheory.compile_external_groups_def, comp_ignore_bind_def] >>
+      BETA_TAC >> PURE_REWRITE_TAC [moduleLoweringTheory.external_group_case_def] >>
+      BETA_TAC >> PURE_REWRITE_TAC [pairTheory.SND] >>
+      disch_then (CONJUNCTS_THEN ASSUME_TAC) >>
+      abi_bind_tac ``:unit`` ``kept:operand list`` >> conj_tac
+      >- (match_mp_tac (full_beta write_step_selector_case) >>
+          match_mp_tac (full_beta write_step_external_fn_body) >>
+          ntac 3 (conj_tac >- first_assum ACCEPT_TAC) >> first_assum ACCEPT_TAC) >>
+      gen_tac >> BETA_TAC >>
+      first_assum (fn th => match_mp_tac (SPEC_ALL th) >> first_assum ACCEPT_TAC)) >>
+  qx_gen_tac `kept` >>
+  PURE_REWRITE_TAC [EVERY_DEF, moduleLoweringTheory.external_group_case_def,
+    moduleLoweringTheory.compile_external_groups_def, comp_ignore_bind_def] >> BETA_TAC >>
+  PURE_REWRITE_TAC [moduleLoweringTheory.external_group_case_def] >> BETA_TAC >>
+  disch_then (CONJUNCTS_THEN ASSUME_TAC) >>
+  write_bind_tac kwarg_vars_ty `\vars. ^abi_pre (^kwarg_addresses vars ++ kept)` >>
+  conj_tac
+  >- (mp_tac (full_beta (Q.INST [`cenv` |-> `common.ec_env`] write_step_create_kwarg_allocas)) >>
+      impl_tac >- (conj_tac >> first_assum ACCEPT_TAC) >>
+      disch_then (MATCH_ACCEPT_TAC o SPEC_ALL)) >>
+  qx_gen_tac `vars` >> BETA_TAC >>
+  abi_bind_tac ``:unit`` ``^kwarg_addresses vars ++ kept`` >> conj_tac
+  >- (mp_tac (full_beta (Q.INST [`kept` |-> `^kwarg_addresses vars ++ kept`]
+        write_step_group_entries)) >>
+      impl_tac
+      >- (ntac 4 (conj_tac >- first_assum ACCEPT_TAC) >> conj_tac
+          >- (qpat_assum `_ /\ common.ec_env.ce_alloca_locals` (ACCEPT_TAC o CONJUNCT1)) >>
+          simp[EVERY_MEM, MEM_APPEND]) >>
+      disch_then (MATCH_ACCEPT_TAC o SPEC_ALL)) >>
+  gen_tac >> BETA_TAC >>
+  write_bind_tac ``:external_job list``
+    `\jobs. ^abi_pre (^external_job_addresses jobs ++ (^kwarg_addresses vars ++ kept))` >>
+  conj_tac >- first_assum (fn th => match_mp_tac (SPEC_ALL th) >> first_assum ACCEPT_TAC) >>
+  qx_gen_tac `jobs` >> BETA_TAC >>
+  ho_match_mp_tac (full_beta write_step_return_with_post) >>
+  rpt (CHANGED_TAC (PURE_REWRITE_TAC [combinTheory.o_THM, MAP, FLAT, APPEND,
+    moduleLoweringTheory.external_job_case_def, EVERY_APPEND] >>
+    CONV_TAC (TOP_DEPTH_CONV BETA_CONV))) >>
+  rpt gen_tac >>
+  disch_then (CONJUNCTS_THEN2 ASSUME_TAC (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC)) >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  rpt conj_tac >> first_assum ACCEPT_TAC
+QED
+
+Triviality group_jobs_keep_write_env:
+  !groups method st. EVERY ^external_group_write_env groups ==>
+    EVERY ^external_job_write_env (FST (compile_external_groups method groups st))
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> Induct
+  >- simp[moduleLoweringTheory.compile_external_groups_def, comp_return_def] >>
+  gen_tac >> namedCases_on `h` ["selector package", "common entries specs off"] >>
+  TRY (PairCases_on `selector` >> Cases_on `package`) >>
+  simp[moduleLoweringTheory.compile_external_groups_def, comp_bind_def, comp_ignore_bind_def,
+       comp_return_def, pairTheory.UNCURRY]
 QED
