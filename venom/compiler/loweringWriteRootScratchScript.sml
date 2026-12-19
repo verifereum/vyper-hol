@@ -5581,3 +5581,38 @@ Proof
        FIRST_ASSUM guarded_write_step_tac],
     gen_tac, CHANGED_TAC BETA_TAC, CHANGED_TAC (PURE_REWRITE_TAC [pairTheory.UNCURRY])])
 QED
+
+Triviality write_step_iter_elem_copy:
+  ALL_DISTINCT (state_insts last) /\ ^unique_nonassign_definitions func ==>
+  ^(inst [alpha |-> ``:unit``] write_step) last
+    (^write_at P first last func ce reserved dst)
+    (compile_iter_elem_copy cenv src dst bytes loc slot target_ty elem_ty)
+    (\u. ^write_at P first last func ce reserved dst)
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> strip_tac >>
+  PURE_REWRITE_TAC [stmtLoweringTheory.compile_iter_elem_copy_def] >>
+  IF_CASES_TAC
+  >- (PURE_REWRITE_TAC [compile_slot_to_memory_def, compile_word_copy_loop_def,
+        compile_word_copy_loop_op_def, comp_ignore_bind_def] >>
+      ho_match_mp_tac (full_beta (Q.INST [
+        `post` |-> `\v. ^write_at P first last func ce reserved dst`]
+        (INST_TYPE [alpha |-> ``:string``, beta |-> ``:unit``] write_step_bind))) >>
+      conj_tac
+      >- (match_mp_tac (full_beta write_step_word_copy_to_memory) >> simp[]) >>
+      gen_tac >> BETA_TAC >> write_at_return_tac) >>
+  IF_CASES_TAC
+  >- (IF_CASES_TAC
+      >- (ho_match_mp_tac (full_beta write_step_nonwriting_bind) >>
+          conj_tac >- MATCH_ACCEPT_TAC (full_beta no_write_ptr_load) >>
+          gen_tac >> match_mp_tac (full_beta write_step_store_or_copy) >> simp[]) >>
+      Cases_on `loc` >>
+      PURE_ASM_REWRITE_TAC [TypeBase.case_def_of ``:data_location``] >>
+      FIRST [
+        MATCH_ACCEPT_TAC (full_beta write_step_copy_memory),
+        close_write_tac (match_mp_tac (full_beta write_step_copy_to_buffer) >> simp[]),
+        close_write_tac (match_mp_tac (full_beta write_step_immutable_copy_to_memory) >> simp[])]) >>
+  IF_CASES_TAC
+  >- (write_no_write_bind_tac >>
+      match_mp_tac (full_beta write_step_store_or_copy) >> simp[]) >>
+  match_mp_tac (full_beta write_step_store_memory) >> simp[]
+QED
