@@ -211,7 +211,7 @@ Proof
 QED
 
 Theorem gas_origin_ptr_path_erase:
-  gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) marks (OK t,G1,tn1)
+  gas_origin_ptr_path retaint (D,lo,explicit,ctx,fn,PG) (s,G,tn) marks (OK t,G1,tn1)
   ==> gas_path ctx fn s (LENGTH marks) (OK t)
 Proof
   strip_tac >>
@@ -238,7 +238,7 @@ Proof
 QED
 
 Theorem gas_origin_ptr_path_dalloca_fmp_headroom:
-  gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
+  gas_origin_ptr_path retaint (D,lo,explicit,ctx,func,PG)
     (s0,G0,tn0) marks (OK s1,G1,tn1) /\
   (!bb. MEM bb func.fn_blocks ==> phi_prefix_length bb.bb_instructions = 0) /\
   (!fn inst s. frag_reachable ctx func s0 fn inst s ==> dalloca_fmp_headroom inst s) ==>

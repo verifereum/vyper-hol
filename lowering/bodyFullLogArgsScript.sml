@@ -299,7 +299,7 @@ QED
 Theorem compile_log_eval_all_full_store_bound_halt:
   !DF lo d PG ctx shadow_ctx func shadow_func cenv cx st0 R env.
     (!e tail es. R (e::tail) es ==>
-       expr_sim_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+       expr_sim_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
          cenv cx (expr_type e) e es /\
        !v es1. bind (eval_expr cx e) (read_result cx) es = (INL v, es1) ==>
          R tail es1 /\
@@ -400,13 +400,13 @@ Resume compile_log_eval_all_full_store_bound_halt[cons]:
     (conj_tac >- metis_tac[compile_lower_value_var] >>
      drule_all lower_compile_expr_not_label >> simp[]) >>
   `local_ptrs_reserved cenv sm` by metis_tac[local_ptrs_reserved_next_var] >>
-  `expr_sim_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+  `expr_sim_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
      cenv cx (expr_type e) e es` by metis_tac[] >>
   `gas_admissible (bind (eval_expr cx e) (read_result cx)) expr_res_ok es` by
     (irule log_head_admissible >> fs[GSYM log_args_res_ok_def, SF ETA_ss] >>
      goal_assum (drule_at Any)) >>
   `ctx_has_dalloca ctx ==> allocas_below_fmp s0` by metis_tac[] >>
-  qpat_x_assum `expr_sim_full _ _ _ _ _ _`
+  qpat_x_assum `expr_sim_full F _ _ _ _ _ _`
     (mp_tac o REWRITE_RULE [expr_sim_full_def]) >>
   disch_then (qspecl_then [`st0`, `sa`, `sm`, `shadow_sa`, `ssm`, `x`,
                            `s0`, `G0`, `tn0`] mp_tac) >>
@@ -590,7 +590,7 @@ Finalise compile_log_eval_all_full_store_bound_halt
 Theorem compile_log_eval_all_full_halt:
   !DF lo d PG ctx shadow_ctx func shadow_func cenv cx st0 R env.
     (!e tail es. R (e::tail) es ==>
-       expr_sim_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+       expr_sim_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
          cenv cx (expr_type e) e es /\
        !v es1. bind (eval_expr cx e) (read_result cx) es = (INL v, es1) ==>
          R tail es1 /\
@@ -682,7 +682,7 @@ QED
 Theorem compile_log_eval_all_full_store_bound:
   !DF lo d PG ctx shadow_ctx func shadow_func cenv cx st0 R env.
     (!e tail es. R (e::tail) es ==>
-       expr_sim_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+       expr_sim_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
          cenv cx (expr_type e) e es /\
        !v es1. bind (eval_expr cx e) (read_result cx) es = (INL v, es1) ==>
          R tail es1 /\
@@ -741,7 +741,7 @@ QED
 Theorem compile_log_eval_all_full:
   !DF lo d PG ctx shadow_ctx func shadow_func cenv cx st0 R env.
     (!e tail es. R (e::tail) es ==>
-       expr_sim_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+       expr_sim_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
          cenv cx (expr_type e) e es /\
        !v es1. bind (eval_expr cx e) (read_result cx) es = (INL v, es1) ==>
          R tail es1 /\

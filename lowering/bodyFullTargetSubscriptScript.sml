@@ -404,7 +404,7 @@ Proof
   `body_expr_full_ok_mods mods exps cx e` by
     (fs[bodyFullPredsModsTheory.body_base_target_full_ok_mods_def] >>
      first_x_assum irule >> metis_tac[]) >>
-  `expr_sim_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+  `expr_sim_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
      cenv cx (expr_type e) e mid1` by
     (irule (iffLR expr_sim_full_mods_widened) >>
      qpat_assum `body_expr_full_ok_mods _ _ _ _`
@@ -444,7 +444,7 @@ Resume target_subscript_ordinary_cont_full[index_run]:
   `return_buf_frame d cenv sm t1` by
     (irule return_buf_frame_frame >>
      qexistsl_tac [`cenv`, `s0`, `sa`] >> fs[target_post_def]) >>
-  qpat_x_assum `expr_sim_full _ _ _ _ _ _`
+  qpat_x_assum `expr_sim_full F _ _ _ _ _ _`
     (mp_tac o REWRITE_RULE [expr_sim_full_def]) >>
   disch_then (qspecl_then [`st0`, `sm`, `sn`, `shadow_sm`, `shadow_sn`, `iop`,
                            `t1`, `G1`, `tn1`] mp_tac) >>
@@ -1952,7 +1952,7 @@ Theorem body_expr_full_ok_linked_simulation[local]:
   contract_inv mods exps ctx cenv cx /\ module_body_inv mods src tops cenv cx /\
   shadow_body_inv_mods mods exps ctx shadow_ctx /\
   body_const_cells_agree mods cx env es /\ expr_body_pre_mods mods cenv cx env e es ==>
-  expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx ty e es
+  expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx ty e es
 Proof
   strip_tac >>
   qpat_x_assum `body_expr_full_ok_mods _ _ _ _`
@@ -2206,7 +2206,7 @@ Resume immutable_target_subscript_sim_full[array]:
     metis_tac[] >>
   `body_expr_full_ok_mods mods exps cx e` by
     (fs[bodyFullPredsModsTheory.body_base_target_full_ok_mods_def] >> first_x_assum irule >> metis_tac[]) >>
-  `expr_sim_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+  `expr_sim_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
      cenv cx (expr_type e) e mid1` by
     (drule_all body_expr_full_ok_linked_simulation >> simp[]) >>
   suspend "index_run"
@@ -2249,7 +2249,7 @@ Resume immutable_target_subscript_sim_full[index_run]:
        (strip_assume_tac o REWRITE_RULE[imm_target_post_def]) >>
      irule return_buf_frame_frame >>
      qexistsl_tac [`cenv`, `s0`, `sa`] >> simp[]) >>
-  qpat_x_assum `expr_sim_full _ _ _ _ _ _`
+  qpat_x_assum `expr_sim_full F _ _ _ _ _ _`
     (mp_tac o REWRITE_RULE [expr_sim_full_def]) >>
   disch_then (qspecl_then [`st0`, `sm`, `sn`, `shadow_sm`, `shadow_sn`, `iop`,
                            `t1`, `G1`, `tn1`] mp_tac) >>

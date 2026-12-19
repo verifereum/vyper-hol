@@ -102,10 +102,10 @@ Theorem augassign_rhs_saved_outcome:
 Proof
   strip_tac >>
   `body_expr_full_ok_mods mods exps cx e` by metis_tac[] >>
-  `expr_sim_full_mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  `expr_sim_full_mods F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
      cenv cx ty e es` by
     (drule_all body_expr_full_ok_mods_simulations >> simp[]) >>
-  qpat_x_assum `expr_sim_full_mods _ _ _ _ _ _`
+  qpat_x_assum `expr_sim_full_mods F _ _ _ _ _ _`
     (mp_tac o REWRITE_RULE
        [bodyFullPostsModsTheory.expr_sim_full_mods_widened,expr_sim_full_def]) >>
   disch_then drule_all >>

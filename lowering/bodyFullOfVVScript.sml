@@ -27,7 +27,7 @@ Theorem expr_sim_full_of_vv_with_refs_and_owner:
   evaluate_type (get_tenv cx) (post_value_type cenv e) = SOME rty /\
   (!gs tv ee v. eval_expr cx e (es with gas_obs := gs) = (INL tv,ee) /\
      read_result cx tv ee = (INL v,ee) ==> value_has_type rty v) /\
-  expr_vv_sim_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func) cenv cx ty e es ==>
+  expr_vv_sim_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func) cenv cx ty e es ==>
   !st0 sa sb shadow_sa shadow_sb op s0 G0 tn0 vv sm.
     compile_expr cenv ty e sa = (vv,sm) /\
     lower_value compile_expr cenv ty e sa = (op,sb) /\
@@ -111,7 +111,7 @@ Proof
     metis_tac[cj 1 exprOperandVarTheory.compiler_compile_var] >>
   `gas_admissible (eval_expr cx e) expr_vv_res_ok es` by
     metis_tac[forced_expr_admissible_raw] >>
-  qpat_x_assum `expr_vv_sim_full _ _ _ _ _ _`
+  qpat_x_assum `expr_vv_sim_full F _ _ _ _ _ _`
     (mp_tac o REWRITE_RULE [expr_vv_sim_full_def]) >>
   disch_then (qspecl_then
     [`st0`,`sa`,`sm`,`shadow_sa`,`shadow_sm`,`vv`,`s0`,`G0`,`tn0`] mp_tac) >>
@@ -273,7 +273,7 @@ Theorem expr_sim_full_of_vv_with_buffer_refs:
   evaluate_type (get_tenv cx) (post_value_type cenv e) = SOME rty /\
   (!gs tv ee v. eval_expr cx e (es with gas_obs := gs) = (INL tv,ee) /\
      read_result cx tv ee = (INL v,ee) ==> value_has_type rty v) /\
-  expr_vv_sim_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func) cenv cx ty e es ==>
+  expr_vv_sim_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func) cenv cx ty e es ==>
   !st0 sa sb shadow_sa shadow_sb op s0 G0 tn0 vv sm.
     compile_expr cenv ty e sa = (vv,sm) /\
     lower_value compile_expr cenv ty e sa = (op,sb) /\
@@ -335,7 +335,7 @@ Theorem expr_sim_full_of_vv_with_unwrap_owner:
   evaluate_type (get_tenv cx) (post_value_type cenv e) = SOME rty /\
   (!gs tv ee v. eval_expr cx e (es with gas_obs := gs) = (INL tv,ee) /\
      read_result cx tv ee = (INL v,ee) ==> value_has_type rty v) /\
-  expr_vv_sim_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func) cenv cx ty e es ==>
+  expr_vv_sim_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func) cenv cx ty e es ==>
   !st0 sa sb shadow_sa shadow_sb op s0 G0 tn0.
     lower_value compile_expr cenv ty e sa = (op,sb) /\
     lower_value compile_expr (gas_shadow_env T cenv) ty (gas_shadow_expr e) shadow_sa = (op,shadow_sb) /\
@@ -402,7 +402,7 @@ Theorem expr_sim_full_of_vv_with_buffer:
   evaluate_type (get_tenv cx) (post_value_type cenv e) = SOME rty /\
   (!gs tv ee v. eval_expr cx e (es with gas_obs := gs) = (INL tv,ee) /\
      read_result cx tv ee = (INL v,ee) ==> value_has_type rty v) /\
-  expr_vv_sim_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func) cenv cx ty e es ==>
+  expr_vv_sim_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func) cenv cx ty e es ==>
   !st0 sa sb shadow_sa shadow_sb op s0 G0 tn0.
     lower_value compile_expr cenv ty e sa = (op,sb) /\
     lower_value compile_expr (gas_shadow_env T cenv) ty (gas_shadow_expr e) shadow_sa = (op,shadow_sb) /\
@@ -463,8 +463,8 @@ Theorem expr_sim_full_of_vv:
   evaluate_type (get_tenv cx) (post_value_type cenv e) = SOME rty /\
   (!gs tv ee v. eval_expr cx e (es with gas_obs := gs) = (INL tv,ee) /\
      read_result cx tv ee = (INL v,ee) ==> value_has_type rty v) /\
-  expr_vv_sim_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func) cenv cx ty e es ==>
-  expr_sim_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func) cenv cx ty e es
+  expr_vv_sim_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func) cenv cx ty e es ==>
+  expr_sim_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func) cenv cx ty e es
 Proof
   strip_tac >> rewrite_tac[expr_sim_full_def] >> rpt strip_tac >>
   Cases_on `compile_expr cenv ty e sa` >> rename1 `_ = (vv,sm)` >>

@@ -3,7 +3,7 @@ Ancestors
   fragGasOriginPtr allocaHistory fragExec venomMemDefs venomMemProofs venomExecProofs venomState
 
 Theorem body_full_edge_alloca_history[local]:
-  gas_origin_ptr_edge F (D,lo,explicit,ctx,func,PG)
+  gas_origin_ptr_edge retaint (D,lo,explicit,ctx,func,PG)
     (s,G,tn) marks (OK u,G',tn') /\
   fn_inst_ids_distinct func /\ alloca_history func s /\ alloca_inv s ==>
   alloca_history func u /\ alloca_inv u
@@ -29,7 +29,7 @@ QED
 
 Theorem body_full_path_alloca_history_pair[local]:
   !cx st marks out.
-    gas_origin_ptr_path F cx st marks out ==>
+    gas_origin_ptr_path retaint cx st marks out ==>
     case (cx,st,out) of
       ((D,lo,explicit,ctx,func,PG),(s,G,tn),(r,G',tn')) =>
         !u. r = OK u /\ fn_inst_ids_distinct func /\
@@ -42,7 +42,7 @@ Proof
 QED
 
 Theorem body_full_path_alloca_history:
-  gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
+  gas_origin_ptr_path retaint (D,lo,explicit,ctx,func,PG)
     (s,G,tn) marks (OK u,G',tn') /\
   fn_inst_ids_distinct func /\ alloca_history func s /\ alloca_inv s ==>
   alloca_history func u
