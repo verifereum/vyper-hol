@@ -6045,3 +6045,125 @@ Proof
   conj_tac >- SIMP_TAC bool_ss [] >>
   first_assum ACCEPT_TAC
 QED
+
+Triviality write_step_abi_static_array:
+  ALL_DISTINCT (state_insts last) /\ ^unique_nonassign_definitions func ==>
+  ^(inst [alpha |-> ``:operand``] write_step) last
+    (^write_at P first last func ce reserved dst)
+    (compile_abi_encode_dyn_static_loop dst src info asz msz len)
+    (\v. ^write_at P first last func ce reserved dst)
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> strip_tac >>
+  PURE_REWRITE_TAC [abiEncoderTheory.compile_abi_encode_dyn_static_loop_def,
+    LET_THM, comp_ignore_bind_def] >> BETA_TAC >>
+  write_bind_tac ``:buffer`` `\buf issued st.
+    ^write_base_invariant P first last func ce reserved issued st /\
+    ^cursor_frame P func buf.buf_operand dst issued` >>
+  conj_tac
+  >- (mp_tac (full_beta (Q.INST [
+        `m` |-> `compile_alloc_buffer 32`,
+        `pre` |-> `^write_base_invariant P first last func ce reserved`,
+        `post` |-> `\buf. ^write_at P first last func ce reserved buf.buf_operand`,
+        `frame` |-> `\issued. ^usable_write_operand P func issued dst`]
+        (INST_TYPE [alpha |-> ``:buffer``] write_step_keep_issued))) >>
+      impl_tac
+      >- (conj_tac >- (match_mp_tac (full_beta write_step_alloc_buffer) >> simp[]) >>
+          MATCH_ACCEPT_TAC (GEN_ALL (full_beta usable_write_operand_mono))) >>
+      PURE_REWRITE_TAC [CONJ_ASSOC] >> DISCH_THEN ACCEPT_TAC) >>
+  qx_gen_tac `buf` >>
+  write_bind_tac ``:unit`` `\u issued st.
+    ^write_base_invariant P first last func ce reserved issued st /\
+    ^cursor_frame P func buf.buf_operand dst issued` >>
+  conj_tac
+  >- (ho_match_mp_tac (full_beta (Q.INST [
+        `frame` |-> `\issued. ^cursor_frame P func buf.buf_operand dst issued`] write_step_emit_void)) >>
+      simp[mk_inst_def, mem_write_ops_def]) >>
+  gen_tac >> ntac 14 write_no_write_bind_tac >>
+  write_bind_tac ``:operand`` `\data issued st.
+    ^write_base_invariant P first last func ce reserved issued st /\
+    (^usable_write_operand P func issued data /\ ^cursor_frame P func buf.buf_operand dst issued)` >>
+  conj_tac
+  >- (ho_match_mp_tac (full_beta (Q.INST [
+        `pre'` |-> `\issued st. ^write_base_invariant P first last func ce reserved issued st /\
+                        (^write_scalar P func issued (Lit 32w) /\
+                         ^usable_write_operand P func issued dst /\
+                         ^cursor_frame P func buf.buf_operand dst issued)`,
+        `post'` |-> `\data issued st. ^write_base_invariant P first last func ce reserved issued st /\
+                          (^usable_write_operand P func issued data /\
+                           ^cursor_frame P func buf.buf_operand dst issued)`]
+        (INST_TYPE [alpha |-> ``:operand``] write_step_consequence))) >>
+      conj_tac >- simp[] >>
+      conj_tac >| [ALL_TAC, SIMP_TAC bool_ss []] >>
+      match_mp_tac (full_beta (Q.INST [
+        `frame` |-> `\issued. ^cursor_frame P func buf.buf_operand dst issued`]
+        write_step_add_with_frame)) >>
+      conj_tac >- first_assum ACCEPT_TAC >> conj_tac >- first_assum ACCEPT_TAC >>
+      MATCH_ACCEPT_TAC (GEN_ALL (full_beta cursor_frame_mono))) >>
+  qx_gen_tac `data` >>
+  write_bind_tac ``:operand`` `\off issued st.
+    ^write_base_invariant P first last func ce reserved issued st /\
+    (^write_scalar P func issued off /\ ^usable_write_operand P func issued data /\
+     ^cursor_frame P func buf.buf_operand dst issued)` >>
+  conj_tac
+  >- (match_mp_tac (full_beta (Q.INST [
+        `frame` |-> `\issued. ^usable_write_operand P func issued data /\
+           ^cursor_frame P func buf.buf_operand dst issued`] write_step_scalar_with_frame)) >>
+      simp[mk_inst_def, mem_write_ops_def, is_pointer_preserving_op_def] >>
+      metis_tac[full_beta usable_write_operand_mono]) >>
+  qx_gen_tac `off` >>
+  write_bind_tac ``:operand`` `\child issued st.
+    ^write_base_invariant P first last func ce reserved issued st /\
+    (^usable_write_operand P func issued child /\ ^cursor_frame P func buf.buf_operand dst issued)` >>
+  conj_tac
+  >- (ho_match_mp_tac (full_beta (Q.INST [
+        `pre'` |-> `\issued st. ^write_base_invariant P first last func ce reserved issued st /\
+                        (^write_scalar P func issued off /\
+                         ^usable_write_operand P func issued data /\
+                         ^cursor_frame P func buf.buf_operand dst issued)`,
+        `post'` |-> `\v issued st. ^write_base_invariant P first last func ce reserved issued st /\
+                          (^usable_write_operand P func issued v /\
+                           ^cursor_frame P func buf.buf_operand dst issued)`]
+        (INST_TYPE [alpha |-> ``:operand``] write_step_consequence))) >>
+      conj_tac >- SIMP_TAC bool_ss [] >>
+      conj_tac >| [ALL_TAC, SIMP_TAC bool_ss []] >>
+      match_mp_tac (full_beta (Q.INST [
+        `dst` |-> `data:operand`,
+        `frame` |-> `\issued. ^cursor_frame P func buf.buf_operand dst issued`]
+        write_step_add_with_frame)) >>
+      conj_tac >- first_assum ACCEPT_TAC >> conj_tac >- first_assum ACCEPT_TAC >>
+      MATCH_ACCEPT_TAC (GEN_ALL (full_beta cursor_frame_mono))) >>
+  qx_gen_tac `child` >>
+  write_bind_tac ``:operand`` `\v issued st.
+    ^write_base_invariant P first last func ce reserved issued st /\
+    ^cursor_frame P func buf.buf_operand dst issued` >>
+  conj_tac
+  >- (ho_match_mp_tac (full_beta (Q.INST [
+       `pre'` |-> `\issued st. ^write_at P first last func ce reserved child issued st /\
+                              ^cursor_frame P func buf.buf_operand dst issued`,
+       `post'` |-> `\v issued st. ^write_at P first last func ce reserved child issued st /\
+                                  ^cursor_frame P func buf.buf_operand dst issued`]
+       (INST_TYPE [alpha |-> ``:operand``] write_step_consequence))) >>
+      conj_tac >- SIMP_TAC bool_ss [CONJ_ASSOC] >> conj_tac >| [ALL_TAC, SIMP_TAC bool_ss [CONJ_ASSOC]] >>
+      ho_match_mp_tac (full_beta (Q.INST [
+        `pre` |-> `^write_at P first last func ce reserved child`,
+        `post` |-> `\v. ^write_at P first last func ce reserved child`,
+        `frame` |-> `\issued. ^cursor_frame P func buf.buf_operand dst issued`]
+        (INST_TYPE [alpha |-> ``:operand``] write_step_keep_issued))) >>
+      conj_tac >- MATCH_ACCEPT_TAC (full_beta write_step_abi_static_info) >>
+      MATCH_ACCEPT_TAC (GEN_ALL (full_beta cursor_frame_mono))) >>
+  gen_tac >> write_no_write_bind_tac >>
+  write_bind_tac ``:unit`` `\u. ^write_at P first last func ce reserved dst` >>
+  conj_tac
+  >- (ho_match_mp_tac (full_beta (Q.INST [
+       `pre'` |-> `\issued st. ^write_base_invariant P first last func ce reserved issued st /\
+                              ^cursor_frame P func buf.buf_operand dst issued`,
+       `post'` |-> `\u issued st. ^write_base_invariant P first last func ce reserved issued st /\
+                                  ^cursor_frame P func buf.buf_operand dst issued`]
+       (INST_TYPE [alpha |-> ``:unit``] write_step_consequence))) >>
+      conj_tac >- SIMP_TAC bool_ss [] >> conj_tac >| [ALL_TAC, SIMP_TAC bool_ss []] >>
+      ho_match_mp_tac (full_beta (Q.INST [
+        `frame` |-> `\issued. ^cursor_frame P func buf.buf_operand dst issued`] write_step_emit_void)) >>
+      simp[mk_inst_def, mem_write_ops_def]) >>
+  gen_tac >> ntac 4 write_no_write_bind_tac >>
+  ho_match_mp_tac (full_beta write_step_nonwriting) >> prove_nonwrite_tac
+QED
