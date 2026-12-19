@@ -39,7 +39,8 @@ val lowering_generators_invoke_targets_internal = ``
 val lower_vyper_unit_invoke_physical_arity = ``
   !deploy mods exps rp runtime_bc unit layouts addr art.
     ^lowering_succeeds deploy mods exps rp runtime_bc unit /\
-    check_contract deploy layouts addr mods = SOME art ==>
+    check_contract deploy layouts addr mods = SOME art /\
+    exports_ok layouts addr mods exps ==>
     !fn inst nm args callee.
       MEM fn (reachable_ctx unit.cu_context).ctx_functions /\
       MEM inst (fn_insts fn) /\ inst.inst_opcode = INVOKE /\
