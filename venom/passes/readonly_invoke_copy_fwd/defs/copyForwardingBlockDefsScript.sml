@@ -9,8 +9,7 @@
  *
  * TOP-LEVEL:
  *   icf_no_block       — never block
- *   icf_pin_block_pre  — the pinned rule, callee frames estimated before
- *                        the allocator has run
+ *   icf_pin_block      — the block rule with estimated or completed callee frames
  *   icf_block_rule     — should_block_forwarding over given callee frames
  *
  * Departure from the pinned code: where it raises, this blocks.  That is
@@ -106,11 +105,14 @@ Definition icf_pack_intervals_def:
     SND (FOLDL (\(p, acc) z. (p + z, acc ++ [(p, z)])) (0, []) sizes)
 End
 
-Definition icf_reserved_pre_def:
-  icf_reserved_pre (fns : ir_function list) (callee : string) =
+Definition icf_reserved_def:
+  icf_reserved (fns : ir_function list) (callee : string) =
     case FIND (\g. g.fn_name = callee) fns of
       NONE => NONE
-    | SOME f => OPTION_MAP icf_pack_intervals (icf_transitive_alloca_sizes fns f)
+    | SOME f =>
+        case f.fn_eom of
+          NONE => OPTION_MAP icf_pack_intervals (icf_transitive_alloca_sizes fns f)
+        | SOME _ => SOME (MAP SND f.fn_mems_used)
 End
 
 (* _lowest_position_across_callee_frame (copy_forwarding.py:262-279) *)
@@ -260,12 +262,12 @@ Definition icf_block_rule_def:
                             < p))) sites
 End
 
-Definition icf_pin_block_pre_def:
-  icf_pin_block_pre (fns : ir_function list) (ictx : icf_ctx)
-                    (fn : ir_function) (bb : basic_block)
-                    (copy_inst : instruction)
-                    (sites : (instruction # num) list) (dst_inst : instruction) <=>
-    icf_block_rule (icf_reserved_pre fns) ictx.icf_dfg ictx.icf_bp fn bb
+Definition icf_pin_block_def:
+  icf_pin_block (fns : ir_function list) (ictx : icf_ctx)
+                (fn : ir_function) (bb : basic_block)
+                (copy_inst : instruction)
+                (sites : (instruction # num) list) (dst_inst : instruction) <=>
+    icf_block_rule (icf_reserved fns) ictx.icf_dfg ictx.icf_bp fn bb
       copy_inst sites dst_inst
 End
 

@@ -34,15 +34,19 @@ Ancestors
 
 (* ===== Return Buffer Source Validation ===== *)
 
-(* Check if an invoke operand at position pos may write memory.
-   Matches Python _invoke_operand_may_write:
-   - pos 1 with return buffer: writable
-   - non-readonly positions: writable *)
+(* A return buffer may be written. Among the other positions, only
+   user operands may write, with unknown callees treated conservatively. *)
 Definition ircf_invoke_op_may_write_def:
   ircf_invoke_op_may_write (ctx : icf_ctx) inst pos =
     if pos = 1 /\ icf_invoke_has_ret_buf ctx.icf_fn_meta ctx.icf_functions inst
     then T
-    else ~icf_is_readonly_op ctx.icf_rma inst pos
+    else if pos = 0 then F
+    else
+      case icf_invoke_layout ctx.icf_functions inst of
+        NONE => T
+      | SOME (name, hidden_pos) =>
+          (case hidden_pos of NONE => T | SOME k => pos < k) /\
+          ~rma_is_readonly ctx.icf_rma name (pos - 1)
 End
 
 (* Check if an invoke instruction may clobber a given memory location.

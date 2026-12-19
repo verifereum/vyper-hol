@@ -426,7 +426,7 @@ Definition execute_configured_fn_pass_def:
         | VP_ReadonlyInvokeArgCopyForwarding =>
             SOME (fn_pass_output
               (readonlyInvokeCopyFwdDefs$ricf_transform_function
-                 (copyForwardingBlockDefs$icf_pin_block_pre unit.cu_context.ctx_functions)
+                 (copyForwardingBlockDefs$icf_pin_block unit.cu_context.ctx_functions)
                  (readonlyMemoryArgsDefs$icf_fn_meta_of unit.cu_context)
                  unit.cu_context.ctx_functions
                  (readonlyMemoryArgsDefs$readonly_mem_analyze unit.cu_context) fn) s)
