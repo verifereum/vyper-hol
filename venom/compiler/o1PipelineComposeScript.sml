@@ -214,6 +214,94 @@ Proof
          o1_initial_state_ok_def] >> metis_tac[]
 QED
 
+Theorem o1_concretize_revert_payload_witness:
+  ctx_pass_stage rp (EL 2 o1_fn_passes) (o1_walk_view rp 2) C C' /\
+  o1_ctx_shape C /\ o1_pre 2 C C' /\ o1_run_state_ok vo ==>
+  ?vi. fmp_variant NONE vi vo /\
+    !D. dead_wf D ==>
+      (o1_inv D 2 C vi /\ fmp_variant_room NONE C' vo ==>
+       ctx_sim_fuel (pass_fuel (EL 2 o1_fn_passes) C') D C C' vi vo /\
+       o1_inv D (SUC 2) C' vo /\
+       (!fuel s. run_context fuel C vi = Abort Revert_abort s ==>
+         ?t. run_context (pass_fuel (EL 2 o1_fn_passes) C' fuel) C' vo =
+               Abort Revert_abort t /\ t.vs_returndata = s.vs_returndata))
+Proof
+  strip_tac >>
+  qexists_tac `vo` >> simp[fmp_variant_def, gas_variant_refl] >>
+  gen_tac >> strip_tac >> strip_tac >> fs[o1_run_state_ok_def] >>
+  `!eom. max_live_eom C' = SOME eom ==> eom < 2 ** 254` by
+    (fs[fmp_variant_room_def] >> metis_tac[]) >>
+  `ctx_has_dalloca C ==> fmp_variant_room NONE C' vo` by simp[] >>
+  drule_all o1ContractConcretizeTheory.o1_static_stage_concretize_mem_loc_headroom >>
+  strip_tac >> simp[] >>
+  fs[o1_pre_def] >> rpt strip_tac >>
+  irule (Q.INST [`k` |-> `2`] o1_deterministic_row_revert_payload) >>
+  simp[o1_fn_passes_def] >>
+  qexistsl_tac [`C`, `D`, `rp`] >> fs[o1_fn_passes_def]
+QED
+
+Theorem o1_fmp_lowering_revert_payload_witness:
+  ctx_pass_stage rp (EL 3 o1_fn_passes) (o1_walk_view rp 3) C C' /\
+  o1_ctx_shape C /\ o1_pre 3 C C' /\ o1_run_state_ok vo ==>
+  ?vi. fmp_variant (SOME fmp) vi vo /\
+    !D. dead_wf D ==>
+      (o1_inv D 3 C vi /\ fmp_variant_room (SOME fmp) C' vo ==>
+       ctx_sim_fuel (pass_fuel (EL 3 o1_fn_passes) C') D C C' vi vo /\
+       o1_inv D (SUC 3) C' vo /\
+       (!fuel s. run_context fuel C vi = Abort Revert_abort s ==>
+         ?t. run_context (pass_fuel (EL 3 o1_fn_passes) C' fuel) C' vo =
+               Abort Revert_abort t /\ t.vs_returndata = s.vs_returndata))
+Proof
+  simp[o1_fn_passes_def, pass_fuel_def, fmp_variant_def, o1_run_state_ok_def] >>
+  strip_tac >>
+  qexists_tac `vo with <|vs_fmp := fmp; vs_initial_fmp := fmp|>` >>
+  conj_tac >- simp[raw_variant_def, gas_variant_def, venom_state_component_equality] >>
+  gen_tac >> strip_tac >> strip_tac >>
+  `o1_static_inv D C (vo with <|vs_fmp := fmp; vs_initial_fmp := fmp|>)` by
+    fs[o1_inv_def] >>
+  mp_tac (Q.INST
+    [`rpolicy` |-> `rp`, `vs'` |-> `vo`,
+     `vs` |-> `vo with <|vs_fmp := fmp; vs_initial_fmp := fmp|>`]
+    fmp_stage_installed_root_room) >>
+  impl_tac >- simp[] >>
+  strip_tac >>
+  drule_all o1_static_stage_fmp_lowering_fixed >>
+  disch_then (qspec_then `fmp` strip_assume_tac) >>
+  qpat_x_assum `_ ==> ctx_sim_fuel _ _ _ _ _ _ /\ _` mp_tac >>
+  impl_tac >- metis_tac[] >>
+  strip_tac >> fs[arithmeticTheory.ADD1] >>
+  rpt strip_tac >> drule_all fmp_lowering_stage_revert_payload >> simp[]
+QED
+
+Theorem o1_dft_revert_payload_witness:
+  ctx_pass_stage rp (EL 7 o1_fn_passes) (o1_walk_view rp 7) C C' /\
+  o1_ctx_shape C /\ o1_pre 7 C C' /\ o1_run_state_ok vo ==>
+  ?vi. fmp_variant NONE vi vo /\
+    !D. o1_inv D 7 C vi ==>
+       ctx_sim_fuel (pass_fuel (EL 7 o1_fn_passes) C') D C C' vi vo /\
+       o1_inv D (SUC 7) C' vo /\
+       (!fuel s. run_context fuel C vi = Abort Revert_abort s ==>
+         ?t. run_context (pass_fuel (EL 7 o1_fn_passes) C' fuel) C' vo =
+               Abort Revert_abort t /\ t.vs_returndata = s.vs_returndata)
+Proof
+  simp[o1_fn_passes_def, pass_fuel_def, fmp_variant_def] >>
+  strip_tac >> Cases_on `EVERY wf_ssa C.ctx_functions`
+  >- (drule_all dft_stage_fn_rel >> strip_tac >>
+      drule ctx_pass_stage_dft >> strip_tac >>
+      `ctx_labels_bound C vo.vs_labels` by
+        (irule dft_ctx_labels_bound >> gvs[o1_run_state_ok_def]) >>
+      drule_all (Q.INST
+        [`D` |-> `<| d_stor := K (K {}); d_trans := K (K {});
+                     d_imm := K {}; d_ret := K {} |>`]
+        dft_ctx_sim_gas_oracle) >>
+      disch_then (qx_choosel_then [`vi`, `orc`] strip_assume_tac) >>
+      `EVERY wf_ssa C'.ctx_functions` by metis_tac[dft_stage_wf_ssa] >>
+      qexists_tac `vi` >> simp[o1_inv_def, o1_ssa_inv_def] >> rpt strip_tac >>
+      qpat_x_assum `ctx_sim_fuel I _ C C' vi vo` mp_tac >>
+      simp[ctx_sim_fuel_def] >> metis_tac[dead_result_rel_empty]) >>
+  qexists_tac `vo` >> simp[gas_variant_refl, o1_inv_def, o1_ssa_inv_def]
+QED
+
 Theorem o1_run_contracts_revert_payload_all_dead[local]:
   k < LENGTH o1_fn_passes /\
   ctx_pass_stage rp (EL k o1_fn_passes) (o1_walk_view rp k) C C' /\
@@ -235,58 +323,35 @@ Theorem o1_run_contracts_revert_payload_all_dead[local]:
                t.vs_returndata = s.vs_returndata))
 Proof
   strip_tac >> Cases_on `k = 3`
-  >- (gvs[fmp_variant_def] >>
-      qexists_tac `vo with <| vs_fmp := fmp; vs_initial_fmp := fmp |>` >>
-      conj_tac >- simp[raw_variant_def, gas_variant_def, venom_state_component_equality] >>
-      rpt gen_tac >> strip_tac >> strip_tac >> fs[o1_fn_passes_def, o1_run_state_ok_def] >>
-      drule_all o1_static_stage_fmp_lowering_fixed >>
-      disch_then (qspec_then `fmp` mp_tac) >>
-      simp[] >> strip_tac >>
-      qpat_x_assum `_ ==> ctx_sim_fuel _ _ _ _ _ _ /\ _`
-        (fn th => first_assum (strip_assume_tac o MATCH_MP th)) >>
-      fs[pass_fuel_def] >>
-      rpt strip_tac >>
-      drule_all fmp_lowering_stage_revert_payload >> simp[]) >>
-  simp[fmp_variant_def] >> Cases_on `k = 7`
-  >- (gvs[o1_fn_passes_def, pass_fuel_def] >>
-      Cases_on `EVERY wf_ssa C.ctx_functions`
-      >- (drule_all dft_stage_fn_rel >> strip_tac >>
-          drule ctx_pass_stage_dft >> strip_tac >>
-          `ctx_labels_bound C vo.vs_labels` by
-            (irule dft_ctx_labels_bound >> gvs[o1_run_state_ok_def]) >>
-          drule_all (Q.INST
-            [`D` |-> `<| d_stor := K (K {}); d_trans := K (K {});
-                         d_imm := K {}; d_ret := K {} |>`]
-            dft_ctx_sim_gas_oracle) >>
-          disch_then (qx_choosel_then [`vi`, `orc`] strip_assume_tac) >>
-          `EVERY wf_ssa C'.ctx_functions` by metis_tac[dft_stage_wf_ssa] >>
-          qexists_tac `vi` >> simp[o1_inv_def, o1_ssa_inv_def] >> rpt strip_tac
-          >- (qpat_x_assum `ctx_sim_fuel I _ C C' vi vo` mp_tac >>
-              simp[ctx_sim_fuel_def] >> metis_tac[dead_result_rel_empty])) >>
-      qexists_tac `vo` >> simp[gas_variant_refl, o1_inv_def, o1_ssa_inv_def]) >>
-  qexists_tac `vo` >> simp[gas_variant_refl] >> rpt gen_tac >> strip_tac >> strip_tac >>
+  >- (gvs[] >>
+      drule_all o1_fmp_lowering_revert_payload_witness >>
+      disch_then (qspec_then `fmp` (qx_choose_then `vi` strip_assume_tac)) >>
+      qexists_tac `vi` >> simp[] >>
+      gen_tac >> strip_tac >> strip_tac >>
+      qpat_x_assum `!D. dead_wf D ==> _` (qspec_then `D` mp_tac) >> simp[]) >>
+  Cases_on `k = 2`
+  >- (gvs[] >> drule_all o1_concretize_revert_payload_witness >> simp[]) >>
+  Cases_on `k = 7`
+  >- (gvs[] >> drule_all o1_dft_revert_payload_witness >>
+      disch_then (qx_choose_then `vi` strip_assume_tac) >>
+      qexists_tac `vi` >> simp[] >>
+      gen_tac >> strip_tac >> strip_tac >>
+      qpat_x_assum `!D. o1_inv D 7 C vi ==> _` (qspec_then `D` mp_tac) >>
+      simp[arithmeticTheory.ADD1]) >>
+  qexists_tac `vo` >> simp[fmp_variant_def, gas_variant_refl] >>
+  gen_tac >> strip_tac >> strip_tac >>
+  `o1_run_contract rp D k` by
+    (`k = 0 \/ k = 1 \/ k = 4 \/ k = 5 \/ k = 6 \/ k = 8` by
+       (fs[o1_fn_passes_def] >> decide_tac) >>
+     gvs[o1_contract_make_ssa_1, o1_contract_lower_dload, o1_contract_make_ssa_2,
+         o1_contract_simplify_cfg, o1_contract_sue, o1_contract_cfg_normalization]) >>
   `ctx_sim_fuel (pass_fuel (EL k o1_fn_passes) C') D C C' vo vo /\
    o1_inv D (SUC k) C' vo` by
-    (Cases_on `k = 2`
-     >- (gvs[o1_run_state_ok_def] >>
-         `ctx_has_dalloca C ==> fmp_variant_room NONE C' vo` by simp[] >>
-         `!eom. max_live_eom C' = SOME eom ==> eom < 2 ** 254` by
-           (fs[fmp_variant_room_def] >> metis_tac[]) >>
-         drule_all o1ContractConcretizeTheory.o1_static_stage_concretize_mem_loc_headroom >>
-         simp[]) >>
-     `o1_run_contract rp D k` by
-       (`k = 0 \/ k = 1 \/ k = 4 \/ k = 5 \/ k = 6 \/ k = 8` by
-          (fs[o1_fn_passes_def] >> decide_tac) >>
-        gvs[o1_contract_make_ssa_1,
-            o1_contract_lower_dload,
-            o1_contract_make_ssa_2,
-            o1_contract_simplify_cfg,
-            o1_contract_sue,
-            o1_contract_cfg_normalization]) >>
-     fs[o1_run_contract_def, o1_stage_contract_def] >> metis_tac[]) >>
+    (fs[o1_run_contract_def, o1_stage_contract_def] >> metis_tac[]) >>
   simp[] >> rpt strip_tac >>
   fs[o1_pre_def, o1_run_state_ok_def] >>
-  drule_all o1_deterministic_row_revert_payload >> simp[]
+  irule o1_deterministic_row_revert_payload >> simp[] >>
+  qexistsl_tac [`C`, `D`, `rp`] >> simp[]
 QED
 
 (* ===== Source shape ===== *)
@@ -899,8 +964,9 @@ Proof
        (!fuel s. run_context fuel (stage 3) v3 = Abort Revert_abort s ==>
          ?t. run_context fuel (stage 4) v4 = Abort Revert_abort t /\
                t.vs_returndata = s.vs_returndata)` by
-    (mp_tac (Q.INST [`k` |-> `3`, `C` |-> `stage 3`, `C'` |-> `stage 4`,
-                     `rp` |-> `rpolicy`, `vo` |-> `v4`] o1_run_contracts_revert_payload_all_dead) >>
+    (mp_tac (Q.INST [`C` |-> `stage 3`, `C'` |-> `stage 4`,
+                     `rp` |-> `rpolicy`, `vo` |-> `v4`, `fmp` |-> `fmp`]
+       o1_fmp_lowering_revert_payload_witness) >>
      impl_tac
      >- (simp[] >> conj_tac
          >- (qpat_assum `!k. k < LENGTH _ ==> ctx_pass_stage _ _ _ _ _`
@@ -909,26 +975,7 @@ Proof
          qpat_assum `!k. k < LENGTH _ ==> o1_pre _ _ _`
            (qspec_then `3` mp_tac) >>
          simp_tac (srw_ss()) [ASSUME ``LENGTH o1_fn_passes = 9``]) >>
-     simp[fmp_variant_def, o1_fn_passes_def, pass_fuel_def] >>
-     disch_then (qx_choose_then `v3` strip_assume_tac) >>
-     qexists_tac `v3` >> simp[] >>
-     rpt gen_tac >> strip_tac >> strip_tac >>
-     `ctx_pass_stage rpolicy (CFP_Simple VP_FmpLowering) (o1_walk_view rpolicy 3)
-        (stage 3) (stage 4)` by
-       (qpat_assum `!k. k < LENGTH _ ==> ctx_pass_stage _ _ _ _ _`
-          (qspec_then `3` (ACCEPT_TAC o SIMP_RULE (srw_ss()) [o1_fn_passes_def]))) >>
-     `o1_static_inv D (stage 3) v3` by fs[o1_inv_def] >>
-     `o1_ctx_shape (stage 3)` by
-       (qpat_assum `!k. k <= LENGTH _ ==> o1_ctx_shape _`
-          (qspec_then `3` mp_tac) >> simp[]) >>
-     mp_tac (Q.INST [`C` |-> `stage 3`, `C'` |-> `stage 4`,
-       `vs` |-> `v3`, `vs'` |-> `v4`, `D` |-> `D`, `fmp` |-> `fmp`,
-       `rpolicy` |-> `rpolicy`] fmp_stage_installed_root_room) >>
-     (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
-     disch_then assume_tac >>
-     qpat_assum `!D. dead_wf D ==> o1_inv D 3 _ _ /\ _ ==> _`
-       (qspec_then `D` mp_tac) >> simp[] >>
-     disch_then MATCH_MP_TAC >> first_assum ACCEPT_TAC) >>
+     simp[fmp_variant_def, o1_fn_passes_def, pass_fuel_def, arithmeticTheory.ADD1]) >>
   `o1_run_state_ok v3` by metis_tac[raw_variant_run_state_ok] >>
   drule_at (Pos (el 4))
     (Q.INST [`m` |-> `0`, `n` |-> `3`] o1_gas_walk_revert_payload_all_dead) >>

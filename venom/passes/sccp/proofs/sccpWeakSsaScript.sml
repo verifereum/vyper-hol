@@ -67,6 +67,16 @@ Proof
   simp[]
 QED
 
+Triviality sccp_inst_outputs:
+  fn_inst_wf fn /\ MEM bb fn.fn_blocks /\ idx < LENGTH bb.bb_instructions ==>
+  (sccp_rewrite fn bb idx (EL idx bb.bb_instructions)).inst_outputs =
+  (EL idx bb.bb_instructions).inst_outputs
+Proof
+  strip_tac >>
+  `MEM (EL idx bb.bb_instructions) (fn_insts fn)` by metis_tac[MEM_fn_insts, MEM_EL] >>
+  mp_tac (Q.INST [`inst` |-> `EL idx bb.bb_instructions`] sccp_rewrite_form) >> simp[]
+QED
+
 Triviality sccp_outputs_map:
   fn_inst_wf fn /\ sccp_function fn = SOME fn' ==>
   MAP (\i. i.inst_outputs) (fn_insts fn') =
@@ -75,11 +85,8 @@ Proof
   strip_tac >> drule sccp_block_image >> strip_tac >>
   simp[fn_insts_def, fn_insts_blocks_flat, MAP_FLAT, MAP_MAP_o, combinTheory.o_DEF] >>
   AP_TERM_TAC >> irule MAP_CONG >> simp[] >>
-  rpt strip_tac >> simp[LIST_EQ_REWRITE, EL_MAP] >>
-  rpt strip_tac >>
-  mp_tac (Q.INST [`bb` |-> `x`, `idx` |-> `x'`,
-                 `inst` |-> `EL x' x.bb_instructions`] sccp_rewrite_form) >>
-  simp[] >> metis_tac[MEM_fn_insts, MEM_EL]
+  rpt strip_tac >> simp[Once LIST_EQ_REWRITE, EL_MAP] >>
+  rpt strip_tac >> irule sccp_inst_outputs >> simp[]
 QED
 
 Triviality sccp_preserves_ssa_form:
@@ -103,16 +110,6 @@ Proof
   gvs[get_successors_def, mk_nop_inst_def, is_terminator_def, MAP_MAP_o,
       combinTheory.o_DEF, get_label_def, ETA_AX] >>
   IF_CASES_TAC >> simp[]
-QED
-
-Triviality sccp_inst_outputs:
-  fn_inst_wf fn /\ MEM bb fn.fn_blocks /\ idx < LENGTH bb.bb_instructions ==>
-  (sccp_rewrite fn bb idx (EL idx bb.bb_instructions)).inst_outputs =
-  (EL idx bb.bb_instructions).inst_outputs
-Proof
-  strip_tac >>
-  `MEM (EL idx bb.bb_instructions) (fn_insts fn)` by metis_tac[MEM_fn_insts, MEM_EL] >>
-  mp_tac (Q.INST [`inst` |-> `EL idx bb.bb_instructions`] sccp_rewrite_form) >> simp[]
 QED
 
 Triviality sccp_block_successor:

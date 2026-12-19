@@ -11,10 +11,9 @@
  *   to the eliminated space (dse_equiv / dse_all_equiv).
  * Conclusion includes Error disjunct: original execution may error while
  *   DSE-transformed succeeds (e.g. undefined operand in dead store).
- * See deadStoreElimProofsScript.sml for counterexamples and explanation.
- *
- * Previous theorems (alloca_inv + bp_ptrs_bounded) were FALSE — see
- *   FALSE1-5 theorems in deadStoreElimProofsScript.sml.
+ * deadStoreElimProofs.dse_function_space_correct_FALSE1 gives a counterexample
+ * to lift_result alone: a dead store with an undefined operand errors before
+ * elimination, and its elimination lets execution halt.
  *)
 
 Theory deadStoreElimCorrectness
