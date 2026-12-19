@@ -3,7 +3,8 @@ Ancestors
   loadElimDynRooted loadElimBPWriteHistory o2DynRootsDefs
   loadElimTraceOccurrences loadElimRootDominance loadElimReachedNormalize
   loadElimOccurrence loadElimLastWriter loadElimReachableSSA loadElimReachableNormalize
-  loadElimExitCurrentness
+  loadElimExitCurrentness loadElimConfiguredGeneration venomMemProps
+  loadElimTransferProvenance
   basePtrDefs dfgDefs dfgAnalysisProps cfgDefs contextCodegenRel codegenRel memLocDefs venomMemDefs
   venomExecSemantics venomExecProofs venomInst venomState venomWf finite_map words arithmetic rich_list
   dftGasFromListTraceDefs list
@@ -46,6 +47,17 @@ Proof
   simp[FUN_EQ_THM, le_occ_site_def, FOLDL_APPEND, le_occ_root_step_def, entry_roots_def]
 QED
 
+Theorem le_occ_site_no_alloca[local]:
+  inst = EL n bb.bb_instructions /\ t.vs_allocas = s.vs_allocas /\
+  dyn_alloc_site inst s = NONE ==>
+  le_occ_site dfg fn (h ++ [StepOcc bb n fuel s t]) t = le_occ_site dfg fn h s
+Proof
+  strip_tac >>
+  PURE_REWRITE_TAC[FUN_EQ_THM, le_occ_site_def, FOLDL_APPEND, FOLDL, le_occ_root_step_def] >>
+  qpat_x_assum `inst = EL n bb.bb_instructions` (PURE_ONCE_REWRITE_TAC o single o SYM) >>
+  simp[gen_step_def]
+QED
+
 Theorem le_occ_site_terminator:
   inst = EL n bb.bb_instructions /\
   is_terminator inst.inst_opcode /\ step_inst fuel C inst s = OK t ==>
@@ -54,9 +66,22 @@ Proof
   strip_tac >> drule_all le_terminator_allocas >> strip_tac >>
   `dyn_alloc_site inst s = NONE` by
     (Cases_on `inst.inst_opcode` >> gvs[is_terminator_def, dyn_alloc_site_def]) >>
-  PURE_REWRITE_TAC[FUN_EQ_THM, le_occ_site_def, FOLDL_APPEND, FOLDL, le_occ_root_step_def] >>
-  qpat_x_assum `inst = EL n bb.bb_instructions` (PURE_ONCE_REWRITE_TAC o single o SYM) >>
-  simp[gen_step_def]
+  metis_tac[le_occ_site_no_alloca]
+QED
+
+Theorem le_occ_site_generator:
+  inst = EL n bb.bb_instructions /\ le_configured_context ctx /\
+  le_transfer_generates ctx inst key op /\ step_inst fuel C inst s = OK t ==>
+  le_occ_site dfg fn (h ++ [StepOcc bb n fuel s t]) t = le_occ_site dfg fn h s
+Proof
+  strip_tac >>
+  `~is_alloca_op inst.inst_opcode /\ inst.inst_opcode <> INVOKE /\
+   dyn_alloc_site inst s = NONE` by
+    (fs[le_transfer_generates_def] >>
+     imp_res_tac le_configured_load_opcode >>
+     imp_res_tac le_configured_store_opcode >>
+     gvs[is_alloca_op_def, dyn_alloc_site_def]) >>
+  metis_tac[step_inst_non_alloca_preserves_allocas, le_occ_site_no_alloca]
 QED
 
 Definition le_static_ids_def:
@@ -247,6 +272,10 @@ Proof
   simp[ptr_bp_alloc_roots_finite, SUBSET_DEF] >> metis_tac[]
 QED
 
+Definition le_nonmemory_opcodes_def:
+  le_nonmemory_opcodes = [SLOAD; SSTORE; TLOAD; TSTORE; CALLDATALOAD; DLOAD]
+End
+
 Theorem le_nonmemory_address_untracked:
   ssa_form fn /\ FINITE R /\
   (!inst out rest.
@@ -254,15 +283,15 @@ Theorem le_nonmemory_address_untracked:
      (inst.inst_opcode = ALLOCA \/ inst.inst_opcode = DALLOCA \/
       inst.inst_opcode = BUMP) /\
      inst.inst_outputs = out::rest ==> out IN R) /\
-  (* no tracked memory pointer is the address operand of a storage, transient or
-     calldata load or store *)
+  (* no tracked memory pointer is the address operand of a storage, transient,
+     calldata or data-section load or store *)
   (!inst v rest.
      MEM inst (fn_insts fn) /\
-     MEM inst.inst_opcode [SLOAD; SSTORE; TLOAD; TSTORE; CALLDATALOAD] /\
+     MEM inst.inst_opcode le_nonmemory_opcodes /\
      inst.inst_operands = Var v :: rest ==>
      v NOTIN pointer_derived_vars fn R) /\
   MEM inst (fn_insts fn) /\
-  MEM inst.inst_opcode [SLOAD; SSTORE; TLOAD; TSTORE; CALLDATALOAD] /\
+  MEM inst.inst_opcode le_nonmemory_opcodes /\
   inst.inst_operands = Var v :: rest ==>
   bp_get_ptrs (bp_analyze cfg fn) v = []
 Proof
@@ -304,11 +333,11 @@ Theorem le_nonmemory_normalized_address_untracked:
      inst.inst_outputs = out::rest ==> out IN R) /\
   (!inst v rest.
      MEM inst (fn_insts fn) /\
-     MEM inst.inst_opcode [SLOAD; SSTORE; TLOAD; TSTORE; CALLDATALOAD] /\
+     MEM inst.inst_opcode le_nonmemory_opcodes /\
      inst.inst_operands = Var v :: rest ==>
      v NOTIN pointer_derived_vars fn R) /\
   MEM inst (fn_insts fn) /\
-  MEM inst.inst_opcode [SLOAD; SSTORE; TLOAD; TSTORE; CALLDATALOAD] /\
+  MEM inst.inst_opcode le_nonmemory_opcodes /\
   inst.inst_operands = addr :: rest /\
   normalize_operand (dfg_build_function fn) [] addr = Var v ==>
   bp_get_ptrs (bp_analyze cfg fn) v = []
