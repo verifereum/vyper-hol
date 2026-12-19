@@ -71,7 +71,7 @@ Theorem function_inliner_round_every[local]:
   (!caller callee site ist out ist'. P caller /\ P callee /\
     inline_one_site caller callee site ist = SOME (out,ist') ==> P out) /\
   EVERY P ctx.ctx_functions ==>
-  EVERY P out.ctx_functions
+  EVERY P out.ctx_functions /\ out.ctx_entry = ctx.ctx_entry
 Proof
   simp[function_inliner_round_def, AllCaseEqs()] >> rpt strip_tac >> gvs[] >>
   `P callee` by
@@ -95,13 +95,28 @@ Theorem function_inliner_loop_every[local]:
     inline_one_site caller callee site ist = SOME (out,ist') ==> P out) ==>
   !fuel ctx walk threshold ist.
     EVERY P ctx.ctx_functions ==>
-    EVERY P (function_inliner_loop fuel ctx walk threshold ist).ctx_functions
+    EVERY P (function_inliner_loop fuel ctx walk threshold ist).ctx_functions /\
+    (function_inliner_loop fuel ctx walk threshold ist).ctx_entry = ctx.ctx_entry
 Proof
   strip_tac >> Induct >- simp[function_inliner_loop_def] >>
   rpt strip_tac >> simp[function_inliner_loop_def] >>
   Cases_on `function_inliner_round ctx walk threshold ist` >> gvs[] >>
   PairCases_on `x` >> simp[] >>
-  first_x_assum irule >> drule_all function_inliner_round_every >> simp[]
+  drule_all function_inliner_round_every >> strip_tac >>
+  first_x_assum drule >> simp[]
+QED
+
+Triviality run_inline_stage_structure:
+  (!caller callee site ist out ist'. P caller /\ P callee /\
+    inline_one_site caller callee site ist = SOME (out,ist') ==> P out) /\
+  EVERY P unit.cu_context.ctx_functions /\
+  run_pipeline_stage rp (PS_InlineFunctions threshold) unit supply =
+    SOME (unit',supply') ==>
+  EVERY P unit'.cu_context.ctx_functions /\
+  unit'.cu_context.ctx_entry = unit.cu_context.ctx_entry
+Proof
+  simp[run_pipeline_stage_def, function_inliner_ctx_def] >> rpt strip_tac >> gvs[] >>
+  drule function_inliner_loop_every >> simp[]
 QED
 
 Theorem run_inline_stage_preserves_functions:
@@ -112,8 +127,10 @@ Theorem run_inline_stage_preserves_functions:
     SOME (unit',supply') ==>
   EVERY P unit'.cu_context.ctx_functions
 Proof
-  simp[run_pipeline_stage_def, function_inliner_ctx_def] >> rpt strip_tac >> gvs[] >>
-  drule function_inliner_loop_every >> simp[]
+  strip_tac >>
+  drule_at (Pat `run_pipeline_stage _ _ _ _ = _`) run_inline_stage_structure >>
+  disch_then (qspec_then `P` mp_tac) >> simp[] >>
+  impl_tac >- first_assum ACCEPT_TAC >> simp[]
 QED
 
 Theorem run_inline_stage_selected_opcodes:
@@ -167,4 +184,76 @@ Proof
   >- (rpt strip_tac >> drule_all (SIMP_RULE bool_ss [NOT_EXISTS_THM]
         inline_one_site_add_label_first) >> simp[]) >>
   simp[]
+QED
+
+Triviality inline_one_site_avoids_target:
+  ~isPREFIX "inl" entry /\
+  inline_one_site caller callee site ist = SOME (out,ist') /\
+  (!i args. MEM i (fn_insts caller) /\ i.inst_opcode = INVOKE ==>
+     i.inst_operands <> Label entry :: args) /\
+  (!i args. MEM i (fn_insts callee) /\ i.inst_opcode = INVOKE ==>
+     i.inst_operands <> Label entry :: args) ==>
+  !i args. MEM i (fn_insts out) /\ i.inst_opcode = INVOKE ==>
+     i.inst_operands <> Label entry :: args
+Proof
+  rpt strip_tac >> drule_all inline_one_site_invoke_origin >> strip_tac
+  >- metis_tac[] >>
+  drule clone_function_inst_origin >> strip_tac >> gvs[clone_instruction_def] >>
+  rename1 `MEM src (fn_insts callee)` >> Cases_on `src.inst_operands` >> gvs[] >> Cases_on `h` >>
+  gvs[clone_operand_def, AllCaseEqs(), inline_prefix_def, isPREFIX_THM] >>
+  metis_tac[]
+QED
+
+Triviality inline_one_site_djmp_from_caller:
+  inline_one_site caller callee site ist = SOME (out,ist') /\
+  (!j. MEM j (fn_insts callee) ==> j.inst_opcode <> DJMP) /\
+  MEM i (fn_insts out) /\ i.inst_opcode = DJMP ==>
+  MEM i (fn_insts caller)
+Proof
+  strip_tac >>
+  `i.inst_opcode <> ASSIGN /\ i.inst_opcode <> JMP /\ i.inst_opcode <> PHI` by simp[] >>
+  drule_all inline_one_site_nonsynth_origin >> strip_tac >> metis_tac[]
+QED
+
+Theorem run_inline_stage_djmp_origins:
+  unit.cu_context.ctx_entry = SOME entry /\ ~isPREFIX "inl" entry /\
+  (!f i. MEM f unit.cu_context.ctx_functions /\ MEM i (fn_insts f) /\
+    i.inst_opcode = DJMP ==> f.fn_name = entry) /\
+  (!f i args. MEM f unit.cu_context.ctx_functions /\ MEM i (fn_insts f) /\
+    i.inst_opcode = INVOKE ==> i.inst_operands <> Label entry :: args) /\
+  run_pipeline_stage rp (PS_InlineFunctions threshold) unit supply =
+    SOME (unit',supply') ==>
+  unit'.cu_context.ctx_entry = SOME entry /\
+  (!f i. MEM f unit'.cu_context.ctx_functions /\ MEM i (fn_insts f) /\
+    i.inst_opcode = DJMP ==>
+    f.fn_name = entry /\
+    ?old. MEM old unit.cu_context.ctx_functions /\ old.fn_name = f.fn_name /\
+          MEM i (fn_insts old)) /\
+  (!f i args. MEM f unit'.cu_context.ctx_functions /\ MEM i (fn_insts f) /\
+    i.inst_opcode = INVOKE ==> i.inst_operands <> Label entry :: args)
+Proof
+  strip_tac >>
+  drule_at (Pat `run_pipeline_stage _ _ _ _ = _`) run_inline_stage_structure >>
+  disch_then (qspec_then `\f.
+    (!i args. MEM i (fn_insts f) /\ i.inst_opcode = INVOKE ==>
+      i.inst_operands <> Label entry :: args) /\
+    (!i. MEM i (fn_insts f) /\ i.inst_opcode = DJMP ==>
+      f.fn_name = entry /\ ?old. MEM old unit.cu_context.ctx_functions /\
+        old.fn_name = f.fn_name /\ MEM i (fn_insts old))` mp_tac) >>
+  PURE_REWRITE_TAC [EVERY_MEM] >> CONV_TAC (DEPTH_CONV BETA_CONV) >> impl_tac
+  >- (conj_tac
+      >- (rpt gen_tac >> strip_tac >>
+          `callee.fn_name <> entry` by
+            (drule inline_one_site_selected_call >> strip_tac >> metis_tac[]) >>
+          `!j. MEM j (fn_insts callee) ==> j.inst_opcode <> DJMP` by metis_tac[] >>
+          drule inline_one_site_name >> strip_tac >> simp[] >>
+          conj_tac
+          >- (drule_at (Pat `inline_one_site _ _ _ _ = _`) inline_one_site_avoids_target >>
+              disch_then (qspec_then `entry` mp_tac) >>
+              simp[Excl "isPREFIX", Excl "isPREFIX_def"]) >>
+          gen_tac >> strip_tac >>
+          `MEM i (fn_insts caller)` by (drule_all inline_one_site_djmp_from_caller >> simp[]) >>
+          metis_tac[]) >>
+      metis_tac[]) >>
+  metis_tac[]
 QED
