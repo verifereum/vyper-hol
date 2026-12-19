@@ -258,12 +258,18 @@ Proof
           le_dyn_arith_at_def] >>
       rpt strip_tac >> res_tac >> gvs[op_root_def])
   >- (qexists_tac `src_off` >>
+      gvs[gen_step_def, dyn_alloc_site_def, gen_derived_root_def, op_root_def, FLOOKUP_set_prov])
+  >- (qexists_tac `src_off` >>
+      gvs[gen_step_def, dyn_alloc_site_def, gen_derived_root_def, op_root_def, FLOOKUP_set_prov])
+  >- (qexists_tac `src_off` >>
       simp[gen_step_def, dyn_alloc_site_def, gen_derived_root_def, op_root_def, FLOOKUP_set_prov] >>
-      metis_tac[le_dyn_sub_value]) >>
-  qexistsl_tac [`src`,`src_off`,`sw`] >>
-  gvs[gen_step_def, dyn_alloc_site_def, gen_derived_root_def, op_root_def, FLOOKUP_set_prov,
-      le_dyn_arith_at_def] >>
-  rpt strip_tac >> res_tac >> gvs[op_root_def]
+      metis_tac[le_dyn_sub_value])
+  >- (qexistsl_tac [`src`,`src_off`,`sw`] >>
+      gvs[gen_step_def, dyn_alloc_site_def, gen_derived_root_def, op_root_def, FLOOKUP_set_prov,
+          le_dyn_arith_at_def] >>
+      rpt strip_tac >> res_tac >> gvs[op_root_def]) >>
+  qexists_tac `src_off` >>
+  gvs[gen_step_def, dyn_alloc_site_def, gen_derived_root_def, op_root_def, FLOOKUP_set_prov]
 QED
 
 Theorem le_phi_roots_lookup[local]:
