@@ -78,7 +78,7 @@ Proof
 QED
 
 Theorem run_mapped_functions_bytes_only:
-  run_mapped_functions rpolicy pass unit supply = SOME (unit',supply') /\
+  run_mapped_functions rpolicy passes unit supply = SOME (unit',supply') /\
   EVERY (\ds. EVERY (\di. case di of DataBytes _ => T | DataLabel _ => F)
     ds.ds_items) unit.cu_data_segment ==>
   unit'.cu_data_segment = unit.cu_data_segment
@@ -103,8 +103,9 @@ Theorem run_pipeline_stage_bytes_only:
     ds.ds_items) unit.cu_data_segment ==>
   unit'.cu_data_segment = unit.cu_data_segment
 Proof
-  Cases_on `stage` >> simp[run_pipeline_stage_def] >>
-  metis_tac[run_mapped_functions_bytes_only]
+  Cases_on `stage` >> simp[run_pipeline_stage_def]
+  >~ [`run_mapped_functions`] >- metis_tac[run_mapped_functions_bytes_only] >>
+  rpt strip_tac >> gvs[]
 QED
 
 Theorem run_pipeline_stages_bytes_only:

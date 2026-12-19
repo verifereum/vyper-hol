@@ -1,6 +1,6 @@
 (* Fix the compiled GAS shadow before taking the raw runtime state. *)
 Theory linkedRuntimeDispatchedCertificate
-Ancestors
+Ancestors dispatchEntryRelationsMods
   e2eModsSourceBoundary staticWriteExit
   sourceUnitExecutionMods gasShadowRunLowering gasShadowUnit
   gasShadowModuleDefs compileUnit compileVyper vyperCompiler list pair option

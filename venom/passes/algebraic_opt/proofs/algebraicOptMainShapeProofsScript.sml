@@ -2,7 +2,7 @@ Theory algebraicOptMainShapeProofs
 Ancestors
   algebraicOptShapeProofs algebraicOptDefs algebraicOptSupplyProofs
   venomWf venomInst venomFnScheduleRunner irSupply rtaSupplyProofs
-  unitShapeDefs stackPlanTypes list pred_set
+  unitShapeDefs o2UnitShapeDefs stackPlanTypes list pred_set
 
 Theorem ao_handle_offset_inst_wf:
   inst_wf inst ==> inst_wf (ao_handle_offset_inst inst)
@@ -631,7 +631,7 @@ Proof
 QED
 
 Theorem ao_compute_iszero_targets_no_labels:
-  EVERY label_positions_ok insts ==>
+  EVERY o2_label_positions_ok insts ==>
   !v chain op. ALOOKUP (ao_compute_iszero_targets insts) v = SOME chain /\
     MEM op chain ==> ~is_label_operand op
 Proof
@@ -641,8 +641,14 @@ Proof
      EVERY ((\op. ~is_label_operand op) o Var) inst.inst_outputs) insts` by
     (gvs[EVERY_MEM, combinTheory.o_DEF,
          stackPlanTypesTheory.is_label_operand_def] >> rpt strip_tac >>
-     `label_positions_ok inst` by metis_tac[] >>
-     gvs[label_positions_ok_def, EVERY_MEM]) >>
+     `o2_label_positions_ok inst` by metis_tac[] >>
+     qpat_x_assum `!e. MEM e insts ==> o2_label_positions_ok e` kall_tac >>
+     qpat_x_assum `o2_label_positions_ok inst` mp_tac >>
+     simp[Once o2_label_positions_ok_def] >>
+     simp[Once label_positions_ok_def] >>
+     rpt (CASE_TAC >> gvs[]) >>
+     simp[EXISTS_MEM, combinTheory.o_DEF] >>
+     metis_tac[]) >>
   drule ao_compute_iszero_targets_chain_property >>
   simp[EVERY_MEM] >> metis_tac[]
 QED
@@ -846,36 +852,51 @@ Proof
 QED
 
 Theorem ao_handle_offset_label_positions:
-  label_positions_ok inst ==> label_positions_ok (ao_handle_offset_inst inst)
+  o2_label_positions_ok inst ==> o2_label_positions_ok (ao_handle_offset_inst inst)
 Proof
   Cases_on `inst.inst_opcode = ADD` >> simp[ao_handle_offset_inst_def] >>
   Cases_on `inst.inst_operands` >> simp[] >>
   Cases_on `h` >> simp[] >> Cases_on `t` >> simp[] >>
-  Cases_on `h` >> simp[] >> Cases_on `t'` >>
-  simp[label_positions_ok_def, is_label_operand_def]
+  Cases_on `h` >> simp[] >> Cases_on `t'` >> simp[] >>
+  strip_tac >>
+  `s = "code_end"` by
+    (qpat_x_assum `o2_label_positions_ok inst` mp_tac >>
+     simp[Once o2_label_positions_ok_def] >>
+     simp[Once label_positions_ok_def, is_label_operand_def]) >>
+  simp[Once o2_label_positions_ok_def]
+QED
+
+Theorem ao_offset_function_label_list:
+  fn0 = fn with fn_blocks :=
+    MAP (\bb. bb with bb_instructions :=
+      MAP ao_handle_offset_inst bb.bb_instructions) fn.fn_blocks ==>
+  fn_ir_labels fn0 = fn_ir_labels fn
+Proof
+  strip_tac >>
+  gvs[fn_ir_labels_def, block_ir_labels_def, MAP_MAP_o, combinTheory.o_DEF,
+      ao_handle_offset_inst_labels] >>
+  simp[lambdify block_ir_labels_def, ETA_THM]
 QED
 
 Theorem ao_offset_function_label_contract:
   !fn fn0.
-    EVERY label_positions_ok (fn_insts fn) /\
+    EVERY o2_label_positions_ok (fn_insts fn) /\
     fn0 = fn with fn_blocks :=
       MAP (\bb. bb with bb_instructions :=
         MAP ao_handle_offset_inst bb.bb_instructions) fn.fn_blocks ==>
-    EVERY label_positions_ok (fn_insts fn0) /\
+    EVERY o2_label_positions_ok (fn_insts fn0) /\
     fn_ir_labels fn0 = fn_ir_labels fn
 Proof
   rpt gen_tac >> strip_tac >>
   drule ao_offset_function_insts >> strip_tac >> conj_tac
   >- (gvs[EVERY_MAP, combinTheory.o_DEF, EVERY_MEM, MEM_MAP] >>
       metis_tac[ao_handle_offset_label_positions]) >>
-  gvs[fn_ir_labels_def, block_ir_labels_def, MAP_MAP_o, combinTheory.o_DEF,
-      ao_handle_offset_inst_labels] >>
-  simp[lambdify block_ir_labels_def, ETA_THM]
+  drule ao_offset_function_label_list >> simp[]
 QED
 
 Theorem ao_main_function_label_support:
   !fn fn0 supply bbs supply1 mid.
-    EVERY label_positions_ok (fn_insts fn) /\
+    EVERY o2_label_positions_ok (fn_insts fn) /\
     fn0 = fn with fn_blocks :=
       MAP (\bb. bb with bb_instructions :=
         MAP ao_handle_offset_inst bb.bb_instructions) fn.fn_blocks /\
@@ -885,7 +906,9 @@ Theorem ao_main_function_label_support:
     set (fn_ir_labels mid) SUBSET set (fn_ir_labels fn)
 Proof
   rpt gen_tac >> strip_tac >>
-  drule_all ao_offset_function_label_contract >> strip_tac >>
+  drule_all ao_offset_function_label_contract >>
+  disch_then (assume_tac o CONJUNCT1) >>
+  drule ao_offset_function_label_list >> strip_tac >>
   drule ao_compute_iszero_targets_no_labels >> strip_tac >>
   `!v chain op. ALOOKUP (ao_compute_fn_iszero_targets fn0) v = SOME chain /\
     MEM op chain ==> ~is_label_operand op` by
@@ -897,7 +920,7 @@ QED
 Theorem ao_main_function_coverage:
   !fn fn0 supply bbs supply1 mid.
     ir_supply_inst_ok supply /\ ir_supply_covers_fn supply fn /\
-    EVERY label_positions_ok (fn_insts fn) /\
+    EVERY o2_label_positions_ok (fn_insts fn) /\
     fn0 = fn with fn_blocks :=
       MAP (\bb. bb with bb_instructions :=
         MAP ao_handle_offset_inst bb.bb_instructions) fn.fn_blocks /\
@@ -1118,7 +1141,7 @@ QED
 
 Theorem ao_main_function_successors:
   !fn fn0 sup bbs sup1 mid.
-    EVERY label_positions_ok (fn_insts fn) /\
+    EVERY o2_label_positions_ok (fn_insts fn) /\
     fn0 = fn with fn_blocks :=
       MAP (\bb. bb with bb_instructions :=
         MAP ao_handle_offset_inst bb.bb_instructions) fn.fn_blocks /\
@@ -1129,7 +1152,8 @@ Theorem ao_main_function_successors:
     MAP (\bb. (bb.bb_label,bb_succs bb)) fn.fn_blocks
 Proof
   rpt gen_tac >> strip_tac >>
-  drule_all ao_offset_function_label_contract >> strip_tac >>
+  drule_all ao_offset_function_label_contract >>
+  disch_then (assume_tac o CONJUNCT1) >>
   drule ao_compute_iszero_targets_no_labels >> strip_tac >>
   `!v chain op. ALOOKUP (ao_compute_fn_iszero_targets fn0) v = SOME chain /\
     MEM op chain ==> ~is_label_operand op` by
@@ -1142,7 +1166,7 @@ Theorem ao_main_function_well_formed:
   !fn fn0 sup bbs sup1 mid.
     wf_function fn /\ wf_ssa fn /\ ir_supply_inst_ok sup /\
     ir_supply_covers_fn sup fn /\
-    EVERY label_positions_ok (fn_insts fn) /\
+    EVERY o2_label_positions_ok (fn_insts fn) /\
     fn0 = fn with fn_blocks :=
       MAP (\bb. bb with bb_instructions :=
         MAP ao_handle_offset_inst bb.bb_instructions) fn.fn_blocks /\

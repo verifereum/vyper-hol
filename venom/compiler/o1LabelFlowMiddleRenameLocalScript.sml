@@ -5,11 +5,11 @@ Ancestors
 
 Theorem rename_current_code_end_seed:
   d.inst_opcode = ADD /\
-  d.inst_operands = [op; Label "code_end"] /\ d.inst_outputs = [x] /\
+  d.inst_operands = [Label "code_end"; op] /\ d.inst_outputs = [x] /\
   push_current_name s rs x = (rt,t,n) ==>
   rename_current_inst s rs d =
     (rt,t,d with <| inst_operands :=
-       rename_current_operands rs [op; Label "code_end"];
+       rename_current_operands rs [Label "code_end"; op];
        inst_outputs := [n] |>)
 Proof
   strip_tac >>
@@ -33,13 +33,13 @@ QED
 
 Theorem rename_current_adjacent_code_end:
   d.inst_opcode = ADD /\
-  d.inst_operands = [op; Label "code_end"] /\ d.inst_outputs = [x] /\
+  d.inst_operands = [Label "code_end"; op] /\ d.inst_outputs = [x] /\
   j.inst_opcode = CODECOPY /\ j.inst_operands = [dst; Var x; sz] /\
   rename_current_block_insts s rs (d::j::post) = (rt,t,ys) ==>
   ?d' j' post' n a b c.
     ys = d'::j'::post' /\
     d'.inst_opcode = ADD /\ d'.inst_outputs = [n] /\
-    d'.inst_operands = [a; Label "code_end"] /\
+    d'.inst_operands = [Label "code_end"; a] /\
     j'.inst_opcode = CODECOPY /\ j'.inst_operands = [b; Var n; c]
 Proof
   strip_tac >>
@@ -55,13 +55,13 @@ QED
 
 Theorem rename_current_block_code_end_pair:
   d.inst_opcode = ADD /\
-  d.inst_operands = [op; Label "code_end"] /\ d.inst_outputs = [x] /\
+  d.inst_operands = [Label "code_end"; op] /\ d.inst_outputs = [x] /\
   j.inst_opcode = CODECOPY /\ j.inst_operands = [dst; Var x; sz] /\
   rename_current_block_insts s rs (pre ++ d::j::post) = (rt,t,ys) ==>
   ?pre' d' j' post' n a b c.
     ys = pre' ++ d'::j'::post' /\ LENGTH pre' = LENGTH pre /\
     d'.inst_opcode = ADD /\ d'.inst_outputs = [n] /\
-    d'.inst_operands = [a; Label "code_end"] /\
+    d'.inst_operands = [Label "code_end"; a] /\
     j'.inst_opcode = CODECOPY /\ j'.inst_operands = [b; Var n; c]
 Proof
   simp[rename_current_block_insts_append] >>

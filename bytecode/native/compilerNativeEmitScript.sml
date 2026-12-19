@@ -14,13 +14,25 @@ Ancestors compileVyper compileUnit evalCompiler evalCompilerSubsetAbiBuiltins ev
   expMod venomPositionTrace
 Libs EmitML finite_mapLib wordsLib cv_typeLib memoryStoreWitnessLib
 
+val o1_stage_schedules = ``
+  FLAT (MAP (\stage. case stage of PS_MapFunctions passes => [passes]
+                                 (* the inlining stage is not emitted *)
+                                 | PS_InlineFunctions threshold => []
+                                 | PS_DiscardAnalyses => [])
+    (o1_pipeline_spec.ps_pre_walk_stages ++
+     o1_pipeline_spec.ps_post_walk_stages))``;
+
+Theorem o1_native_schedule_stages[local]:
+  ^o1_stage_schedules =
+  [[CFP_Simple VP_SimplifyCFG]; [CFP_Simple VP_DretDesugar]]
+Proof
+  EVAL_TAC
+QED
+
 val o1_schedules = let
-  val schedule = ``o1_pipeline_spec.ps_fn_passes ::
-    FLAT (MAP (\stage. case stage of PS_MapFunctions pass => [[pass]]
-                                   | PS_DiscardAnalyses => [])
-      (o1_pipeline_spec.ps_pre_walk_stages ++
-       o1_pipeline_spec.ps_post_walk_stages))``
-in fst (listSyntax.dest_list (rhs (concl (EVAL schedule)))) end;
+  val fn_passes = rhs (concl (EVAL ``o1_pipeline_spec.ps_fn_passes``))
+  val stages = rhs (concl o1_native_schedule_stages)
+in fn_passes :: fst (listSyntax.dest_list stages) end;
 val o1_passes = Lib.op_mk_set aconv
   (List.concat (map (fst o listSyntax.dest_list) o1_schedules));
 val o1_pass_list = listSyntax.mk_list (o1_passes, ``:configured_fn_pass``);
@@ -1669,8 +1681,8 @@ fun emit_position () = let
     venomPassScheduleTheory.o1_pipeline_spec_def
   val () = if aconv (rhs (concl spec))
        ``<|ps_pre_walk_stages :=
-             [PS_MapFunctions (CFP_Simple VP_SimplifyCFG);
-              PS_MapFunctions (CFP_Simple VP_DretDesugar);
+             [PS_MapFunctions [CFP_Simple VP_SimplifyCFG];
+              PS_MapFunctions [CFP_Simple VP_DretDesugar];
               PS_DiscardAnalyses];
            ps_fn_passes :=
              [CFP_Simple VP_MakeSSA; CFP_Simple VP_LowerDload;

@@ -413,7 +413,11 @@ Resume binary_word_builtin_sim_full_from_suffix[parent]:
     (qpat_assum `!H. valid_horizon _ _ H es.storage_trace ==> _`
       (drule_then strip_assume_tac) >> first_assum ACCEPT_TAC) >>
   `wb_frame cenv es mid sa s0 t /\ wb_frame cenv mid fin s1 t t2` by
-    metis_tac[expr_post_frame] >>
+    (conj_tac
+     >- qpat_assum `expr_post _ _ _ _ _ _ es sa s1 s0 mid _ _ t`
+          (ACCEPT_TAC o MATCH_MP expr_post_frame) >>
+     qpat_assum `expr_post _ _ _ _ _ _ mid s1 s2 t fin _ _ t2`
+       (ACCEPT_TAC o MATCH_MP expr_post_frame)) >>
   `wb_frame cenv es fin sa s0 t2` by
     (irule (INST_TYPE [alpha |-> ``:256``] wb_frame_trans) >> simp[] >> conj_tac
      >- (qexistsl [`mid`, `s1`, `t`] >> simp[]) >>

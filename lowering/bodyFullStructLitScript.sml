@@ -416,11 +416,9 @@ Proof
      qexistsl_tac [`addr`, `capacity`, `mk_inst aid ALLOCA [Lit(n2w capacity)] [root]`, `z`] >>
      simp[] >> conj_tac
      >- metis_tac[loweringStateRelDefsTheory.regions_disjoint_def] >>
-     conj_tac
-     >- (rpt gen_tac >> strip_tac >>
-         qpat_x_assum `!p k. _ ==> mem_bytes_at p k u.vs_memory = _` irule >>
-         gvs[loweringStateRelDefsTheory.regions_disjoint_def] >> decide_tac) >>
-     simp[venomInstTheory.mk_inst_def]) >>
+     rpt gen_tac >> strip_tac >>
+     qpat_x_assum `!p k. _ ==> mem_bytes_at p k u.vs_memory = _` irule >>
+     gvs[loweringStateRelDefsTheory.regions_disjoint_def] >> decide_tac) >>
   `literal_prefix_ok (cells ++ [(ftv,v,addr+off,n)]) tn2 u` by
     (simp[bodyPtrMakeArrayMemoryFrameTheory.literal_prefix_cell] >> metis_tac[exprSimPropsTheory.val_footprint_le]) >>
   `ptr_covers G2 tn2 root u capacity` by

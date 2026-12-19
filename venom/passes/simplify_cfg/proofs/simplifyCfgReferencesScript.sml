@@ -101,7 +101,7 @@ Proof
       rename1 `i.inst_operands = h::rest` >>
       Cases_on `rest` >- gvs[stackPlanTypesTheory.is_label_operand_def] >>
       rename1 `i.inst_operands = h::second::tail` >>
-      Cases_on `second` >> Cases_on `tail` >>
+      Cases_on `h` >> Cases_on `tail` >>
       gvs[stackPlanTypesTheory.is_label_operand_def, reserved_label_def] >>
       metis_tac[stackPlanTypesTheory.is_label_operand_def]) >>
   Cases_on `i.inst_opcode = CODECOPY`

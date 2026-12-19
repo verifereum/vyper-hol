@@ -10271,7 +10271,7 @@ Resume compile_call_raw_call_shape_mode[memory]:
   >- (irule shape_step_conseq_mode >> irule_at Any shape_step_emit_op_plain_mode >>
       qexists_tac `LenPre` >>
       simp[Abbr `LenPre`, Abbr `MemPre`, lowered_inst_mode_ok_def, mk_inst_def,
-        raw_opcode_ok_def, inst_shape_ok_def, label_positions_ok_def,
+        raw_opcode_ok_def, inst_shape_ok_def, label_positions_ok_def, operand_case_not_label,
         inst_jump_labels_ok_def, is_read0_opcode_def,
         is_terminator_def, is_param_opcode_def, plain_operand_def,
         stackPlanTypesTheory.is_label_operand_def]) >>
@@ -10579,7 +10579,7 @@ Resume compile_create_proxy_buf_shape_mode[preamble_offset]:
   simp[Abbr `A`, Abbr `B`, label_or_plain_def, plain_operand_def,
        stackPlanTypesTheory.is_label_operand_def, lowered_inst_mode_ok_def,
        raw_opcode_ok_def, inst_shape_ok_def, mk_inst_def,
-       label_positions_ok_def, inst_jump_labels_ok_def,
+       label_positions_ok_def, operand_case_not_label, inst_jump_labels_ok_def,
        is_terminator_def, is_param_opcode_def, is_read0_opcode_def]
 QED
 Resume compile_create_proxy_buf_shape_mode[post_offset]:
@@ -10590,7 +10590,7 @@ Resume compile_create_proxy_buf_shape_mode[post_offset]:
   simp[Abbr `A`, Abbr `B`, label_or_plain_def, plain_operand_def,
        stackPlanTypesTheory.is_label_operand_def, lowered_inst_mode_ok_def,
        raw_opcode_ok_def, inst_shape_ok_def, mk_inst_def,
-       label_positions_ok_def, inst_jump_labels_ok_def,
+       label_positions_ok_def, operand_case_not_label, inst_jump_labels_ok_def,
        is_terminator_def, is_param_opcode_def, is_read0_opcode_def]
 QED
 Resume compile_create_proxy_buf_shape_mode[store_target]:
@@ -10898,7 +10898,7 @@ Resume compile_create_snapshot_memory_shape_mode[snapshot_add]:
   conj_tac >- (mp_tac (Q.SPEC `[dst;src]` shape_stable_plain_operands_mode) >> simp[]) >>
   simp[plain_operand_def, stackPlanTypesTheory.is_label_operand_def,
     lowered_inst_mode_ok_def, raw_opcode_ok_def, inst_shape_ok_def,
-    mk_inst_def, label_positions_ok_def, inst_jump_labels_ok_def,
+    mk_inst_def, label_positions_ok_def, operand_case_not_label, inst_jump_labels_ok_def,
     is_terminator_def, is_param_opcode_def, is_read0_opcode_def]
 QED
 Finalise compile_create_snapshot_memory_shape_mode[local]
@@ -11031,7 +11031,7 @@ Resume compile_raw_create_shape_mode[raw_data]:
     simp[shape_mode_stable_def] >> metis_tac[plain_operand_mono_mode]) >>
   simp[Abbr `B`, plain_operand_def, stackPlanTypesTheory.is_label_operand_def,
     lowered_inst_mode_ok_def, raw_opcode_ok_def, inst_shape_ok_def,
-    mk_inst_def, label_positions_ok_def, inst_jump_labels_ok_def,
+    mk_inst_def, label_positions_ok_def, operand_case_not_label, inst_jump_labels_ok_def,
     is_terminator_def, is_param_opcode_def, is_read0_opcode_def]
 QED
 Resume compile_raw_create_shape_mode[raw_salt]:
@@ -11081,7 +11081,7 @@ Resume compile_raw_create_shape_mode[raw_destination]:
   qexists_tac `D` >> simp[] >>
   simp[Abbr `D`, Abbr `A`, Abbr `C`, plain_operand_def, stackPlanTypesTheory.is_label_operand_def,
     lowered_inst_mode_ok_def, raw_opcode_ok_def, inst_shape_ok_def,
-    mk_inst_def, label_positions_ok_def, inst_jump_labels_ok_def,
+    mk_inst_def, label_positions_ok_def, operand_case_not_label, inst_jump_labels_ok_def,
     is_terminator_def, is_param_opcode_def, is_read0_opcode_def] >>
   Cases_on `len` >> simp[stackPlanTypesTheory.is_label_operand_def]
 QED
@@ -11095,7 +11095,7 @@ Resume compile_raw_create_shape_mode[raw_total]:
   qexists_tac `D` >> simp[] >>
   simp[Abbr `D`, Abbr `A`, Abbr `C`, plain_operand_def, stackPlanTypesTheory.is_label_operand_def,
     lowered_inst_mode_ok_def, raw_opcode_ok_def, inst_shape_ok_def,
-    mk_inst_def, label_positions_ok_def, inst_jump_labels_ok_def,
+    mk_inst_def, label_positions_ok_def, operand_case_not_label, inst_jump_labels_ok_def,
     is_terminator_def, is_param_opcode_def, is_read0_opcode_def] >>
   Cases_on `args_len` >> simp[stackPlanTypesTheory.is_label_operand_def]
 QED
