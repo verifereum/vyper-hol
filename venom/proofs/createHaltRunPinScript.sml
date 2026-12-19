@@ -409,16 +409,6 @@ Theorem create_halt_run_pin_size =
   let val th = BETA_RULE create_halt_run_pin_size_proof
   in GENL (free_vars (concl th)) th end
 
-
-Theorem create_halt_run_unpin:
-  EVERY inst_wf bb.bb_instructions /\
-  create_halt_run (pin_predicate M j RQ SZ) fn bb j tv s ==>
-  create_halt_run M fn bb j tv s
-Proof
-  strip_tac >> irule create_halt_run_mono >> asm_rewrite_tac[] >>
-  qexistsl [`pin_predicate M j RQ SZ`,`tv`] >> simp[]
-QED
-
 Theorem gas_count_advance:
   get_instruction bb s.vs_inst_idx = SOME i /\
   u.vs_inst_idx = s.vs_inst_idx + 1 /\ s.vs_inst_idx < j ==>

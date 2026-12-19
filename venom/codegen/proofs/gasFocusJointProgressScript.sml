@@ -885,16 +885,15 @@ Resume focus_native_joint_segments[block]:
   once_rewrite_tac[venomExecSemanticsTheory.exec_block_def] >>
   Cases_on `i.inst_opcode = INVOKE`
   >- (qpat_assum `get_instruction bb s.vs_inst_idx = SOME i` (fn fetch =>
-        qpat_assum `i.inst_opcode = INVOKE` (fn opcode =>
-          RULE_ASSUM_TAC (SIMP_RULE (srw_ss())
-            [fetch, opcode, Excl "LENGTH_APPEND", Excl "EL", ExclSF "UNWIND"]) >>
-          simp_tac (srw_ss())
-            [fetch, opcode, Excl "LENGTH_APPEND", Excl "EL", ExclSF "UNWIND"] >>
-          assume_tac fetch >> assume_tac opcode)) >>
-      qpat_x_assum `!i'. i = i' ==> _` (qspec_then `i` mp_tac) >>
-      simp[Excl "LENGTH_APPEND", ExclSF "UNWIND"] >>
+        qpat_x_assum `!inst post. get_instruction bb s.vs_inst_idx = SOME inst /\ _ ==> _`
+          (qspec_then `i` (assume_tac o REWRITE_RULE [fetch]))) >>
+      qpat_x_assum `!inst. get_instruction bb s.vs_inst_idx = SOME inst ==> _`
+        (qspec_then `i` mp_tac) >>
+      impl_tac >- first_assum ACCEPT_TAC >>
+      simp[Excl "LENGTH_APPEND", Excl "EL", ExclSF "UNWIND"] >>
       disch_then drule_all >> strip_tac >>
-      `~is_terminator INVOKE` by EVAL_TAC >>
+      `~is_terminator i.inst_opcode` by
+        (qpat_assum `i.inst_opcode = INVOKE` SUBST1_TAC >> EVAL_TAC) >>
       Cases_on `step_inst fuel C i s` >>
       ntac 3 (asm_rewrite_tac[venomExecSemanticsTheory.exec_result_case_def,
                              APPEND_NIL] >> BETA_TAC) >>

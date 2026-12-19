@@ -2478,7 +2478,9 @@ Resume focus_same_inventory_terminal_stop[successful_cut]:
     (assume_tac o BETA_RULE o PURE_REWRITE_RULE [pairTheory.pair_CASE_def]) >>
   `rooted_eval fuel C7 levels (root_entry with vs_gas_readings := gcut ++ (gr ++ tail)) =
     (events,OK v)` by
-    (qpat_assum `rooted_eval fuel C7 levels R = (events,OK v)` mp_tac >> simp[Abbr `R`]) >>
+    (qpat_assum `Abbrev (R = _)` (fn ab =>
+       qpat_assum `rooted_eval fuel C7 levels R = (events,OK v)`
+         (ACCEPT_TAC o REWRITE_RULE [REWRITE_RULE [markerTheory.Abbrev_def] ab]))) >>
   drule_all_then strip_assume_tac focus_terminal_native_prefixes >>
   drule_all_then strip_assume_tac focus_terminal_native_row >>
   `dft_fn_rel sf tf` by
@@ -3123,17 +3125,24 @@ Resume focus_uniform_frontier_for[search]:
      simp[Abbr `q80`,Abbr `q90`,Abbr `ks0`] >>
      conj_tac >-
        (qpat_assum `?tail. trace_blocks _ _ _ _ _ _ = _::tail`
-          (strip_assume_tac) >> simp[]) >>
+          strip_assume_tac >>
+        qpat_assum `trace_blocks _ _ _ _ _ _ = _::_`
+          (fn trace => simp_tac (srw_ss()) [trace])) >>
      conj_tac >-
-       (simp[Abbr `ms0`,Abbr `es00`] >> IF_CASES_TAC >> simp[] >>
+       (simp_tac (srw_ss()) [Abbr `ms0`,Abbr `es00`] >>
+        POP_ASSUM_LIST (K all_tac) >> IF_CASES_TAC >> simp[] >>
         qid_spec_tac `xs0` >> Induct >> simp[] >>
         gen_tac >> IF_CASES_TAC >> simp[]) >>
      conj_tac >-
        (`FILTER IS_SOME (FLAT ms0) = []` by
-          (simp[Abbr `ms0`] >> IF_CASES_TAC >> simp[] >>
+          (simp_tac (srw_ss()) [Abbr `ms0`] >>
+           POP_ASSUM_LIST (K all_tac) >> IF_CASES_TAC >> simp[] >>
            qid_spec_tac `xs0` >> Induct >> simp[FILTER_APPEND] >>
            gen_tac >> IF_CASES_TAC >> simp[]) >>
-        simp[Abbr `root_entry`]) >>
+        qpat_assum `FILTER IS_SOME (FLAT ms0) = []`
+          (fn empty =>
+            qpat_assum `vs0.vs_gas_readings = gas_readings es0`
+              (fn readings => simp_tac (srw_ss()) [Abbr `root_entry`,empty,readings]))) >>
      qexistsl [`K 0`,`[]`] >> simp[combinTheory.K_THM]) >>
   `!f r. Prefix f r ==> f <= B` by
     (rpt gen_tac >>

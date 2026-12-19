@@ -2840,9 +2840,10 @@ Resume focus_packet_coverage_for[guard]:
   >- (qpat_assum `LENGTH gM < n /\ in_revert_forward fn9 s9` mp_tac >>
       qpat_assum `~in_revert_forward fn9 s9` mp_tac >>
       POP_ASSUM_LIST (K all_tac) >> metis_tac[]) >>
+  rename1 `sites = guard_cut_events ++ ger` >>
   qpat_x_assum `LENGTH gM < n /\ ?F events stopped. _`
     (CONJUNCTS_THEN2 (K ALL_TAC)
-      (qx_choose_then `gf` (qx_choose_then `gevents` (qx_choose_then `gstop`
+      (qx_choose_then `gf` (qx_choose_then `guard_stopped_events` (qx_choose_then `gstop`
         (map_every assume_tac o CONJUNCTS))))) >>
   qpat_assum `Abbrev (R = root_entry with vs_gas_readings := raw ++ [0w])`
     (fn ab =>
@@ -2852,24 +2853,21 @@ Resume focus_packet_coverage_for[guard]:
        in
          qpat_assum `run_blocks gf (stage 7) root_sf _ = gstop`
            (assume_tac o normalize) >>
-         qpat_assum `gas_events_blocks gf (stage 7) root_sf _ = gevents`
+         qpat_assum `gas_events_blocks gf (stage 7) root_sf _ = guard_stopped_events`
            (assume_tac o normalize)
        end) >>
   irule cover_stopped_events >>
   conj_tac >- first_assum ACCEPT_TAC >>
-  qexistsl [`gE`, `gevents`, `gf`, `gstop`] >>
-  rpt conj_tac
-  >~ [`gevents <<= gE`] >-
-    (PURE_REWRITE_TAC [IS_PREFIX_APPEND] >>
-     qpat_assum `?extra. gE = gevents ++ extra` ACCEPT_TAC)
-  >~ [`gE <<= sites`] >-
-    (PURE_REWRITE_TAC [IS_PREFIX_APPEND] >> qexists `ger` >>
-     qpat_assum `sites = gE ++ ger` ACCEPT_TAC)
-  >~ [`(!err. gstop <> Error err) \/ _`] >-
-    (DISJ1_TAC >> qpat_assum `!err. gstop <> Error err` ACCEPT_TAC)
-  >~ [`run_blocks gf (stage 7) root_sf R = gstop`] >-
-    (qpat_assum `run_blocks gf (stage 7) root_sf R = gstop` ACCEPT_TAC) >>
-  qpat_assum `gas_events_blocks gf (stage 7) root_sf R = gevents` ACCEPT_TAC
+  qexistsl [`guard_cut_events`, `guard_stopped_events`, `gf`, `gstop`] >>
+  map_every (fn pat => qpat_assum pat mp_tac)
+    [`run_blocks gf (stage 7) root_sf R = gstop`,
+     `gas_events_blocks gf (stage 7) root_sf R = guard_stopped_events`,
+     `!err. gstop <> Error err`,
+     `?extra. guard_cut_events = guard_stopped_events ++ extra`,
+     `sites = guard_cut_events ++ ger`] >>
+  POP_ASSUM_LIST (K all_tac) >>
+  PURE_REWRITE_TAC [IS_PREFIX_APPEND] >>
+  rpt strip_tac >> metis_tac[]
 
 QED
 

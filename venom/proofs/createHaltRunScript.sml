@@ -243,31 +243,6 @@ Proof
   simp[] >> metis_tac[]
 QED
 
-Theorem create_halt_exempt_static:
-  s.vs_call_ctx.cc_static ==> ~create_halt_exempt M fn s
-Proof
-  simp[create_halt_exempt_def]
-QED
-
-Triviality halt_create_clip_abort:
-  (i.inst_opcode = CREATE \/ i.inst_opcode = CREATE2) /\
-  step_inst_base i s = Abort ExHalt_abort u ==>
-  ?v. step_inst_base i (s with vs_outcomes := TAKE n s.vs_outcomes) =
-      Abort ExHalt_abort v
-Proof
-  strip_tac >> gvs[step_inst_base_opcode_eqs, AllCaseEqs()] >>
-  gvs[exec_create_abort_iff] >> metis_tac[]
-QED
-
-Triviality halt_create_clip_empty:
-  (i.inst_opcode = CREATE \/ i.inst_opcode = CREATE2) /\
-  step_inst_base i s = OK u ==>
-  ?v. step_inst_base i (s with vs_outcomes := []) = Abort ExHalt_abort v
-Proof
-  strip_tac >> gvs[step_inst_base_opcode_eqs, AllCaseEqs()] >>
-  gvs[exec_create_def, AllCaseEqs()]
-QED
-
 Theorem halt_create_clip_ok:
   (i.inst_opcode = CREATE \/ i.inst_opcode = CREATE2) /\
   step_inst_base i s = OK u ==>
@@ -312,42 +287,6 @@ Overload halt_create_at[local] =
 Overload halt_clip_pos[local] =
   ``\bb j idx n. HD (DROP n (FILTER (halt_create_at bb)
                  (GENLIST (\d. d + idx) (j - idx))) ++ [j])``
-
-Triviality halt_clip_pos_step:
-  idx < j ==>
-  halt_clip_pos bb j idx n =
-  if halt_create_at bb idx then
-    if n = 0 then idx else halt_clip_pos bb j (SUC idx) (PRE n)
-  else halt_clip_pos bb j (SUC idx) n
-Proof
-  strip_tac >>
-  `j - idx = SUC (j - SUC idx)` by decide_tac >>
-  simp[GENLIST_CONS, combinTheory.o_DEF, ADD_CLAUSES] >>
-  IF_CASES_TAC >> Cases_on `n` >> simp[DROP_def] >>
-  rpt (AP_TERM_TAC ORELSE AP_THM_TAC) >> simp[FUN_EQ_THM] >> decide_tac
-QED
-
-Triviality halt_clip_pos_lower:
-  idx <= j ==> idx <= halt_clip_pos bb j idx n
-Proof
-  strip_tac >>
-  Cases_on `DROP n (FILTER (halt_create_at bb) (GENLIST (\d. d + idx) (j - idx)))` >>
-  simp[] >>
-  rename1 `DROP n _ = m::rest` >>
-  `MEM m (DROP n (FILTER (halt_create_at bb)
-                          (GENLIST (\d. d + idx) (j - idx))))` by simp[] >>
-  drule MEM_DROP_IMP >> simp[MEM_FILTER, MEM_GENLIST] >>
-  strip_tac >> decide_tac
-QED
-
-Triviality halt_assert_clip:
-  get_instruction bb s.vs_inst_idx = SOME i /\
-  (i.inst_opcode = ASSERT \/ i.inst_opcode = ASSERT_UNREACHABLE) ==>
-  ((?e b. block_step bb (s with vs_outcomes := os) = (Error e,b)) <=>
-   (?e b. block_step bb s = (Error e,b)))
-Proof
-  strip_tac >> gvs[block_step_def, step_inst_base_opcode_eqs, AllCaseEqs()]
-QED
 
 Theorem create_halt_run_index_le:
   !tv s. create_halt_run M fn bb j tv s ==> s.vs_inst_idx <= j
@@ -395,15 +334,6 @@ Proof
   end
 QED
 
-Triviality halt_clip_pos_after:
-  idx < j /\ (~halt_create_at bb idx \/ n <> 0) ==>
-  idx < halt_clip_pos bb j idx n
-Proof
-  strip_tac >>
-  `SUC idx <= j` by decide_tac >>
-  gvs[halt_clip_pos_step] >>
-  metis_tac[halt_clip_pos_lower, DECIDE ``SUC x <= y ==> x < y``]
-QED
 
 Overload halt_clip_state[local] =
   ``\n s. s with vs_outcomes := TAKE n s.vs_outcomes``
@@ -672,16 +602,6 @@ Proof
   metis_tac[halt_run_shared_end]
 QED
 
-Triviality halt_block_plain_clip:
-  get_instruction bb s.vs_inst_idx = SOME i /\ block_step bb s = (OK u,F) /\
-  Eff_MEMORY NOTIN write_effects i.inst_opcode /\
-  i.inst_opcode <> CREATE /\ i.inst_opcode <> CREATE2 ==>
-  block_step bb (halt_clip_state n s) = (OK (halt_clip_state n u),F)
-Proof
-  strip_tac >> drule_all halt_step_ok >> strip_tac >>
-  drule_all halt_plain_clip_ok >>
-  gvs[block_step_def, next_inst_def]
-QED
 
 Theorem halt_next_clip:
   next_inst (halt_clip_state n s) = halt_clip_state n (next_inst s)
@@ -693,226 +613,6 @@ Theorem clip_update:
   update_var v w (halt_clip_state n s) = halt_clip_state n (update_var v w s)
 Proof
   simp[update_var_def, venom_state_component_equality]
-QED
-
-Triviality halt_run_clip:
-  (!fn i u os. M fn i (u with vs_outcomes := os) <=> M fn i u) ==>
-  !s tv n. create_halt_run M fn bb j tv s ==>
-  create_halt_run M fn bb (halt_clip_pos bb j s.vs_inst_idx n) tv
-    (halt_clip_state n s)
-Proof
-  strip_tac >> gen_tac >>
-  measureInduct_on `LENGTH bb.bb_instructions - s.vs_inst_idx` >>
-  rpt strip_tac >>
-  drule create_halt_run_index_le >> strip_tac >>
-  Cases_on `get_instruction bb s.vs_inst_idx` >-
-    (qpat_x_assum `create_halt_run M _ _ _ _ s`
-       (mp_tac o ONCE_REWRITE_RULE [create_halt_run_def]) >> simp[]) >>
-  rename1 `get_instruction bb s.vs_inst_idx = SOME i` >>
-  drule halt_fetch_bound >> strip_tac >>
-  `!post ts k. post.vs_inst_idx = SUC s.vs_inst_idx /\
-     create_halt_run M fn bb j ts post ==>
-     create_halt_run M fn bb (halt_clip_pos bb j (SUC s.vs_inst_idx) k) ts
-       (halt_clip_state k post)` by
-    (qx_gen_tac `post` >> rpt gen_tac >> strip_tac >>
-     qpat_x_assum `!y:num. _` (qspec_then `post.vs_inst_idx` mp_tac) >>
-     impl_tac >- decide_tac >>
-     disch_then (qspec_then `post` mp_tac) >> simp[] >>
-     disch_then (qspecl_then [`ts`, `k`] mp_tac) >> simp[]) >>
-  qpat_x_assum `!y:num. _` kall_tac >>
-  Cases_on `s.vs_inst_idx = j` >-
-    (qpat_x_assum `create_halt_run M _ _ _ _ s`
-       (mp_tac o ONCE_REWRITE_RULE [create_halt_run_def]) >>
-     simp[] >> strip_tac >> simp[Once create_halt_run_def] >>
-     gvs[block_step_def, AllCaseEqs()] >>
-     irule halt_create_clip_abort >> metis_tac[]) >>
-  `s.vs_inst_idx < j` by decide_tac >>
-  Cases_on `i.inst_opcode = ASSERT \/ i.inst_opcode = ASSERT_UNREACHABLE` >-
-    (`~halt_create_at bb s.vs_inst_idx` by gvs[] >>
-     `s.vs_inst_idx < halt_clip_pos bb j s.vs_inst_idx n` by
-       metis_tac[halt_clip_pos_after] >>
-     `~(?e b. block_step bb s = (Error e,b)) /\
-      create_halt_run M fn bb j tv (next_inst s)` by
-       (drule_all halt_assert_run >>
-        disch_then (qspecl_then [`tv`, `fn`, `M`] (fn th => fs[th]))) >>
-     mp_tac (Q.INST [`s` |-> `halt_clip_state n s`,
-                       `j` |-> `halt_clip_pos bb j s.vs_inst_idx n`,
-                       `bb` |-> `bb`, `i` |-> `i`, `tv` |-> `tv`,
-                       `M` |-> `M`, `fn` |-> `fn`] halt_assert_run) >>
-     simp[DECIDE ``x:num < y ==> x <> y``] >>
-     disch_then (fn th => REWRITE_TAC [th]) >>
-     conj_tac >-
-       (mp_tac (Q.INST [`os` |-> `TAKE n s.vs_outcomes`]
-          halt_assert_clip) >> simp[]) >>
-     qpat_assum `!post ts k. _` (qspecl_then [`next_inst s`, `tv`, `n`] mp_tac) >>
-     impl_tac >- simp[next_inst_def, ADD1] >>
-     simp[halt_clip_pos_step, halt_next_clip]) >>
-  qpat_x_assum `create_halt_run M _ _ _ _ s`
-    (mp_tac o ONCE_REWRITE_RULE [create_halt_run_def]) >>
-  simp[] >>
-  Cases_on `block_step bb s` >> rename1 `block_step bb s = (res,finished)` >>
-  Cases_on `res` >> Cases_on `finished` >> fs[] >> strip_tac >>
-  rename1 `block_step bb s = (OK u,F)` >>
-  drule_all block_step_increments_idx >> strip_tac >>
-  Cases_on `i.inst_opcode = CREATE \/ i.inst_opcode = CREATE2` >-
-    (fs[] >> `halt_create_at bb s.vs_inst_idx` by simp[] >>
-     drule_all halt_step_ok >> strip_tac >> gvs[] >> (Cases_on `n`
-     >- (`?z. step_inst_base i (s with vs_outcomes := []) =
-               Abort ExHalt_abort z` by (irule halt_create_clip_empty >> metis_tac[]) >>
-         simp[halt_clip_pos_step, Once create_halt_run_def, block_step_def]) >>
-     `s.vs_inst_idx < halt_clip_pos bb j s.vs_inst_idx (SUC n')` by
-       (irule halt_clip_pos_after >> simp[]) >>
-     rename1 `step_inst_base i s = OK raw` >>
-     `step_inst_base i (halt_clip_state (SUC n') s) =
-         OK (halt_clip_state n' raw)` by
-       (irule halt_create_clip_ok >> simp[]) >>
-     simp[Once create_halt_run_def, block_step_def,
-          DECIDE ``x:num < y ==> x <> y``] >>
-     qpat_x_assum `!post ts k. _` (qspecl_then [`next_inst raw`, `tv`, `n'`] mp_tac) >>
-     fs[halt_clip_pos_step, halt_next_clip, next_inst_def])) >>
-  fs[] >>
-  `~halt_create_at bb s.vs_inst_idx` by simp[] >>
-  `s.vs_inst_idx < halt_clip_pos bb j s.vs_inst_idx n` by
-    metis_tac[halt_clip_pos_after] >>
-  drule_all halt_block_plain_clip >> disch_then (qspec_then `n` assume_tac) >>
-  simp[Once create_halt_run_def] >>
-  fs[halt_clip_pos_step] >>
-  Cases_on `Eff_MEMORY IN read_effects i.inst_opcode /\ ~M fn i s` >> fs[]
-  >- (Cases_on `i.inst_outputs` >> fs[] >>
-      rename1 `i.inst_outputs = out::outs` >> Cases_on `outs` >> fs[] >>
-      qx_gen_tac `word` >>
-      `update_var out word (halt_clip_state n u) =
-       halt_clip_state n (update_var out word u)` by
-        simp[clip_update] >>
-      qpat_x_assum `!post ts k. _`
-        (qspecl_then [`update_var out word u`, `out INSERT tv`, `n`] mp_tac) >>
-      impl_tac >- simp[update_var_inst_idx] >> simp[update_var_def]) >>
-  qpat_assum `!post ts k. _` (qspec_then `u` irule) >> simp[] >>
-  qpat_x_assum `if Eff_MEMORY IN read_effects i.inst_opcode /\ ~M fn i s then _ else _`
-    mp_tac >> simp[]
-QED
-
-Theorem create_halt_exempt_clip:
-  (!fn i u os. M fn i (u with vs_outcomes := os) <=> M fn i u) /\
-  create_halt_exempt M fn s ==>
-  create_halt_exempt M fn (s with vs_outcomes := TAKE n s.vs_outcomes)
-Proof
-  simp[create_halt_exempt_def] >> rpt strip_tac >>
-  qexistsl_tac [`bb`, `halt_clip_pos bb j s.vs_inst_idx n`] >>
-  simp[] >> metis_tac[halt_run_clip]
-QED
-
-Theorem halt_exec_block_step:
-  get_instruction bb s.vs_inst_idx = SOME i /\ i.inst_opcode <> INVOKE ==>
-  exec_block fuel ctx bb s =
-    case block_step bb s of
-      (OK u,b) => if b then (if u.vs_halted then Halt u else OK u)
-                  else exec_block fuel ctx bb u
-    | (Halt u,_) => Halt u
-    | (Abort a u,_) => Abort a u
-    | (Error e,_) => Error e
-    | (IntRet vals u,_) => IntRet vals u
-Proof
-  strip_tac >>
-  simp[Once exec_block_def, Once step_inst_def, block_step_def] >>
-  Cases_on `step_inst_base i s` >> simp[] >>
-  Cases_on `is_terminator i.inst_opcode` >> simp[] >>
-  drule step_inst_base_preserves_inst_idx >>
-  simp[next_inst_def, ADD1]
-QED
-
-Theorem halt_assert_step:
-  get_instruction bb s.vs_inst_idx = SOME i /\
-  (i.inst_opcode = ASSERT \/ i.inst_opcode = ASSERT_UNREACHABLE) /\
-  ~(?e b. block_step bb s = (Error e,b)) ==>
-  block_step bb s = (OK (next_inst s),F) \/
-  ?a u. block_step bb s = (Abort a u,T)
-Proof
-  rpt strip_tac >>
-  gvs[block_step_def, step_inst_base_opcode_eqs, is_terminator_def,
-      AllCaseEqs()] >>
-  Cases_on `i.inst_operands` >> gvs[] >>
-  rename1 `i.inst_operands = arg::rest` >> Cases_on `rest` >> gvs[] >>
-  Cases_on `eval_operand arg s` >> gvs[] >>
-  Cases_on `x = 0w` >> gvs[]
-QED
-
-Triviality halt_run_exec_block_abort:
-  EVERY inst_wf bb.bb_instructions /\ create_halt_run M fn bb j tv s ==>
-  ?a u. exec_block fuel ctx bb s = Abort a u
-Proof
-  qid_spec_tac `tv` >>
-  measureInduct_on `LENGTH bb.bb_instructions - s.vs_inst_idx` >>
-  rpt strip_tac >>
-  Cases_on `get_instruction bb s.vs_inst_idx` >-
-    (qpat_x_assum `create_halt_run M _ _ _ _ s`
-       (mp_tac o ONCE_REWRITE_RULE [create_halt_run_def]) >> simp[]) >>
-  rename1 `get_instruction bb s.vs_inst_idx = SOME i` >>
-  drule halt_fetch_bound >> strip_tac >>
-  `!post ts. post.vs_inst_idx = SUC s.vs_inst_idx /\
-     create_halt_run M fn bb j ts post ==>
-     ?a u. exec_block fuel ctx bb post = Abort a u` by
-    (qx_gen_tac `post` >> gen_tac >> strip_tac >>
-     qpat_x_assum `!y:num. _` (qspec_then `post.vs_inst_idx` mp_tac) >>
-     impl_tac >- decide_tac >>
-     disch_then (qspec_then `post` mp_tac) >> simp[] >>
-     disch_then (qspec_then `ts` mp_tac) >> simp[]) >>
-  qpat_x_assum `!y:num. _` kall_tac >>
-  Cases_on `s.vs_inst_idx = j` >-
-    (qpat_x_assum `create_halt_run M _ _ _ _ s`
-       (mp_tac o ONCE_REWRITE_RULE [create_halt_run_def]) >>
-     simp[] >> rpt strip_tac >> gvs[] >>
-     `i.inst_opcode <> INVOKE` by simp[] >>
-     drule_all halt_exec_block_step >> simp[]) >>
-  Cases_on `i.inst_opcode = ASSERT \/ i.inst_opcode = ASSERT_UNREACHABLE` >-
-    (`~(?e b. block_step bb s = (Error e,b)) /\
-      create_halt_run M fn bb j tv (next_inst s)` by
-       (drule_all halt_assert_run >>
-        disch_then (qspecl_then [`tv`, `fn`, `M`] (fn th => fs[th]))) >>
-     drule_all halt_assert_step >> strip_tac >>
-     `i.inst_opcode <> INVOKE` by
-       (qpat_x_assum `i.inst_opcode = ASSERT \/ _` mp_tac >> strip_tac >> simp[]) >>
-     drule_all halt_exec_block_step >> simp[] >>
-     qpat_assum `!post ts. _` (qspecl_then [`next_inst s`,`tv`] mp_tac) >>
-     simp[next_inst_def, ADD1]) >>
-  qpat_x_assum `create_halt_run M _ _ _ _ s`
-    (mp_tac o ONCE_REWRITE_RULE [create_halt_run_def]) >> simp[] >>
-  Cases_on `block_step bb s` >> rename1 `block_step bb s = (res,finished)` >>
-  Cases_on `res` >> Cases_on `finished` >> simp[] >> strip_tac >>
-  rename1 `block_step bb s = (OK u,F)` >>
-  drule_all block_step_increments_idx >> strip_tac >>
-  `i.inst_opcode <> INVOKE` by
-    (drule_all halt_step_ok >> strip_tac >>
-     drule step_inst_base_OK_not_INVOKE >> simp[]) >>
-  `exec_block fuel ctx bb s = exec_block fuel ctx bb u` by
-    (drule_all halt_exec_block_step >> simp[]) >>
-  simp[] >>
-  Cases_on `i.inst_opcode = CREATE \/ i.inst_opcode = CREATE2` >-
-    (fs[] >> qpat_assum `!post ts. _` (qspecl_then [`u`,`tv`] mp_tac) >> simp[]) >>
-  fs[] >>
-  Cases_on `Eff_MEMORY IN read_effects i.inst_opcode /\ ~M fn i s` >> fs[] >-
-    (Cases_on `i.inst_outputs` >> fs[] >>
-     rename1 `i.inst_outputs = out::outs` >> Cases_on `outs` >> fs[] >>
-     drule_all halt_step_read_output >> strip_tac >>
-     qpat_x_assum `!w. create_halt_run M _ _ _ _ _` (qspec_then `w` assume_tac) >>
-     qpat_x_assum `!post ts. _` (qspecl_then [`u`,`out INSERT tv`] mp_tac) >>
-     gvs[]) >>
-  qpat_assum `!post ts. _`
-    (qspecl_then [`u`,`if ?x. MEM (Var x) i.inst_operands /\ x IN tv
-                          then tv UNION set i.inst_outputs else tv`] mp_tac) >>
-  simp[] >>
-  qpat_x_assum `if Eff_MEMORY IN read_effects i.inst_opcode /\ ~M fn i s then _ else _`
-    mp_tac >> simp[]
-QED
-
-Theorem create_halt_exempt_exec_block_abort:
-  create_halt_exempt M fn s /\
-  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
-  EVERY inst_wf bb.bb_instructions ==>
-  ?a u. exec_block fuel ctx bb s = Abort a u
-Proof
-  rw[create_halt_exempt_def] >> gvs[] >>
-  drule_all halt_run_exec_block_abort >> simp[]
 QED
 
 Theorem create_halt_exempt_no_memory_write:

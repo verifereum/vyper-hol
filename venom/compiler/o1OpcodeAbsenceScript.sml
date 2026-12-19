@@ -38,22 +38,6 @@ Proof
   simp[inst_create_size_ok_def]
 QED
 
-Theorem create_halt_exempt_no_create_drop:
-  !M1 M2 L ctx vs.
-    (!fn inst. MEM fn ctx.ctx_functions /\ MEM inst (fn_insts fn) ==>
-       inst.inst_opcode <> CREATE /\ inst.inst_opcode <> CREATE2) /\
-    mem_inv (\ctx fn inst s. create_halt_exempt (M1 ctx) fn s \/ L ctx fn inst s) ctx vs ==>
-    mem_inv (\ctx fn inst s. create_halt_exempt (M2 ctx) fn s \/ L ctx fn inst s) ctx vs
-Proof
-  rpt gen_tac >> strip_tac >>
-  fs[mem_inv_raw_reachable] >> rpt strip_tac >>
-  `MEM fn' ctx.ctx_functions` by
-    metis_tac[contextRawReachableTheory.raw_reachable_members] >>
-  `~create_halt_exempt (M1 ctx) fn' s` by
-    (strip_tac >> drule create_halt_exempt_has_create >>
-     strip_tac >> fs[MEM] >> metis_tac[]) >>
-  metis_tac[]
-QED
 
 Theorem prune_unit_opcode_every[local]:
   !unit fcg P.

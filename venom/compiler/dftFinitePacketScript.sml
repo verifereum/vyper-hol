@@ -10176,7 +10176,8 @@ Proof
     drule_all dft_packet_retained_key_origin_at >> strip_tac >>
     ` (c,e) IN FDOM blocks` by
       (rewrite_tac[venomExecProofsTheory.FDOM_FLOOKUP] >> goal_assum (drule_at Any)) >>
-    first_assum (drule_then ACCEPT_TAC))) >>
+    qpat_assum `!a e. (a,e) IN FDOM blocks ==> a IN FDOM acts`
+      (qspecl_then [`c`,`e`] (drule_then ACCEPT_TAC)))) >>
   disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
   `ALL_DISTINCT (FLAT ck)` by
     (qpat_assum `ALL_DISTINCT (FLAT (MAP _ cxs))` mp_tac >>
@@ -10277,7 +10278,9 @@ Proof
        (qpat_assum `!i. i < plen ==> (va,ve,cid) <> _`
           (qspec_then `0` (drule_then mp_tac)) >>
         qpat_assum `bpath = _::p` SUBST1_TAC >> simp[NoAsms]) >>
-     conj_tac >- first_assum (drule_then ACCEPT_TAC) >>
+     conj_tac >-
+       qpat_assum `!key. key <> (p,d,inst.inst_id) ==> FLOOKUP calls' key = FLOOKUP calls key`
+         (qspec_then `(va,ve,cid)` (drule_then ACCEPT_TAC)) >>
      `!i. i <= plen ==> (ve,cid)::va <> DROP i bpath` by
        (Cases >> strip_tac
         >- (qpat_assum `bpath = _::p` SUBST1_TAC >>
@@ -10299,7 +10302,9 @@ Proof
      `((ve,cid)::va) <> bpath` by
        (qpat_assum `!i. i <= plen ==> (ve,cid)::va <> _` (qspec_then `0` mp_tac) >> simp[NoAsms]) >>
      `FLOOKUP acts' ((ve,cid)::va) = FLOOKUP acts ((ve,cid)::va)` by
-       first_assum (drule_then ACCEPT_TAC) >>
+       (qpat_assum `!a. a <> bpath ==> FLOOKUP acts' a = FLOOKUP acts a`
+         (qspec_then `(ve,cid)::va` irule) >>
+        qpat_assum `(ve,cid)::va <> bpath` ACCEPT_TAC) >>
      `!e. FLOOKUP ms' ((ve,cid)::va,e) = FLOOKUP ms_tab ((ve,cid)::va,e) /\
           FLOOKUP es' ((ve,cid)::va,e) = FLOOKUP es_tab ((ve,cid)::va,e) /\
           FLOOKUP ks' ((ve,cid)::va,e) = FLOOKUP ks_tab ((ve,cid)::va,e)` by

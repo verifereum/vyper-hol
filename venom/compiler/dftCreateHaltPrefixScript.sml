@@ -291,18 +291,6 @@ Proof
   drule_all ev_step_request_free >> fs[MEM]
 QED
 
-Theorem create_halt_disjoint_prefix_count:
-  ALL_DISTINCT xs /\ ALL_DISTINCT ys /\ ALL_DISTINCT allxs /\
-  (!x. MEM x xs ==> MEM x allxs /\ ~MEM x ys) /\
-  (!x. MEM x ys ==> MEM x allxs) ==>
-  LENGTH xs + LENGTH ys <= LENGTH allxs
-Proof
-  strip_tac >>
-  `PERM (xs ++ ys) (FILTER (\x. MEM x (xs ++ ys)) allxs)` by
-    (irule PERM_ALL_DISTINCT >> simp[MEM_FILTER, MEM_APPEND, ALL_DISTINCT_APPEND,
-                                    FILTER_ALL_DISTINCT] >> metis_tac[]) >>
-  drule PERM_LENGTH >> simp[] >> rpt strip_tac >> simp[LENGTH_FILTER_LEQ]
-QED
 
 Theorem create_halt_clip_exhalt:
   MEM i.inst_opcode [CREATE; CREATE2] /\

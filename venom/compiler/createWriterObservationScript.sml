@@ -4,31 +4,6 @@ Ancestors
   requestCutNativeEventCover dftGasOracleDefs dftRunRel dftScheduleOrder dftDefs
   dftContractGas o1PassContract dftWf venomWf venomEffects venomInst venomState list sorting pred_set
 
-
-Theorem create_cannot_cross_memory_writer:
-  dft_fn_rel fn fn' /\ MEM bb fn.fn_blocks /\
-  lookup_block name fn.fn_blocks = SOME bb /\
-  lookup_block name fn'.fn_blocks = SOME bb' /\
-  bb.bb_instructions = pseudos ++ (srcpre ++ obs::srcpost) /\
-  EVERY (\i. ~is_pseudo i.inst_opcode) (srcpre ++ obs::srcpost) /\
-  MAP (\i. i.inst_id) bb'.bb_instructions =
-    MAP (\i. i.inst_id) pseudos ++ MAP (\i. i.inst_id) (consumed ++ obs::later) /\
-  ALL_DISTINCT (srcpre ++ obs::srcpost) /\
-  PERM (consumed ++ obs::later) (srcpre ++ obs::srcpost) /\
-  Eff_MEMORY IN write_effects obs.inst_opcode ==>
-  FILTER (\i. ~MEM i consumed /\ MEM i.inst_opcode [CREATE; CREATE2]) srcpre = [] /\
-  FILTER (\i. MEM i consumed /\ MEM i.inst_opcode [CREATE; CREATE2]) srcpost = []
-Proof
-  disch_then (map_every assume_tac o CONJUNCTS) >>
-  drule_all_then (map_every assume_tac o CONJUNCTS) inv_lookup_call_crossings >>
-  `!i. MEM i.inst_opcode [CREATE; CREATE2] ==> ~dft_gas_swap_pair obs i` by
-    (gen_tac >> strip_tac >>
-     `Eff_MEMORY IN read_effects i.inst_opcode` by gvs[MEM, read_effects_def, all_effects_def] >>
-     simp[dft_gas_swap_pair_def, effects_independent_def, IN_DISJOINT] >>
-     metis_tac[]) >>
-  fs[FILTER_EQ_NIL, EVERY_MEM, MEM_FILTER] >> metis_tac[]
-QED
-
 Theorem paired_memory_writer_oracle:
   LIST_REL (\fn fn'. fn' = dft_fn fn) C7.ctx_functions C8.ctx_functions /\
   LIST_REL dft_fn_rel C7.ctx_functions C8.ctx_functions /\
