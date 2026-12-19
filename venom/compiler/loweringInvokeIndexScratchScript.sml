@@ -4329,3 +4329,69 @@ Proof
   rpt (FIRST [CHANGED_TAC (invoke_contained_steps_tac [BETA_RULE subscript_steps_no_invoke]),
     IF_CASES_TAC])
 QED
+
+Triviality contained_slot_loop_invokes:
+  (!name n. ^(inst [alpha |-> ``:string # string # string``] contained_invokes) func Q
+    (begin_slot_loop name n)) /\
+  (!loop. ^contained_unit_invokes func Q (end_slot_loop loop))
+Proof
+  BETA_TAC >> conj_tac
+  >- (simp[contextTheory.begin_slot_loop_def] >>
+      invoke_contained_steps_tac [added_insts_fresh_var_every]) >>
+  PairCases >> simp[contextTheory.end_slot_loop_def] >> invoke_contained_steps_tac []
+QED
+
+Triviality contained_empty_slots_invokes:
+  (!ce slot ty op. op <> INVOKE ==> ^contained_unit_invokes func Q
+    (compile_store_empty_slots ce slot ty op)) /\
+  (!ce slot tys off op. op <> INVOKE ==> ^contained_unit_invokes func Q
+    (compile_clear_slot_members ce slot tys off op))
+Proof
+  BETA_TAC >>
+  `!n op slot off. op <> INVOKE ==> ^contained_unit_invokes func Q
+    (clear_slot_words op slot off n)` by
+    (BETA_TAC >> Induct >> simp[contextTheory.clear_slot_words_def, added_insts_return_every] >> rpt gen_tac >> strip_tac >>
+     invoke_contained_steps_tac []) >>
+  rule_assum_tac BETA_RULE >>
+  strip_assume_tac (BETA_RULE contained_slot_loop_invokes) >>
+  ho_match_mp_tac contextTheory.compile_store_empty_slots_ind >> rpt conj_tac >>
+  rpt gen_tac >> TRY (strip_tac >> disch_tac) >>
+  PURE_ONCE_REWRITE_TAC [contextTheory.compile_store_empty_slots_def] >>
+  rpt (FIRST [CHANGED_TAC (invoke_contained_steps_tac []), IF_CASES_TAC,
+    split_index_step_case])
+QED
+
+Triviality extend_copy_steps_invokes:
+  (!ce src dst ty count tr st. ci_mono st
+    (SND (compile_copy_elements_to_slots ce src dst ty count tr st)) /\
+    EVERY (\i. i.inst_opcode = INVOKE ==> Q i)
+      (added_insts st (SND (compile_copy_elements_to_slots ce src dst ty count tr st)))) /\
+  (!src dst n sl dl ctor imm st. ci_mono st
+    (SND (compile_word_copy_loop_base src dst n sl dl ctor imm st)) /\
+    EVERY (\i. i.inst_opcode = INVOKE ==> Q i)
+      (added_insts st (SND (compile_word_copy_loop_base src dst n sl dl ctor imm st))))
+Proof
+  strip_assume_tac code_prefix_frame_store_slots >>
+  strip_assume_tac code_prefix_frame_word_copy >>
+  simp[ci_mono_compile_store_slots, ci_mono_word_copy] >>
+  rpt conj_tac >> rpt gen_tac >> irule opcode_preservation_invoke_suffix >>
+  simp(map no_invoke_opcode_rule [opcode_every_store_slots, outcomes_free_word_copy_base,
+    outcomes_free_ptr_load, outcomes_free_ptr_store])
+QED
+
+Triviality contained_extend_array_invokes:
+  ^contained_unit_invokes func Q (compile_extend_array ce dst loc ty cap sty vv)
+Proof
+  `!src. ^contained_operand_invokes func Q (stage_extend_source ce src sty ty)` by
+    (BETA_TAC >> gen_tac >>
+     simp[stage_extend_source_def, contextTheory.compile_alloc_dynamic_def,
+          contextTheory.compile_copy_memory_dynamic_def, LET_THM] >>
+     strip_assume_tac (BETA_RULE contained_slot_loop_invokes) >>
+     rpt (FIRST [CHANGED_TAC (invoke_contained_steps_tac [return_emit_steps_invokes]), IF_CASES_TAC])) >>
+  strip_assume_tac (BETA_RULE statement_fixed_steps_invokes) >>
+  rule_assum_tac BETA_RULE >>
+  BETA_TAC >> Cases_on `loc` >>
+  simp[compile_extend_array_def, contextTheory.compile_copy_memory_dynamic_def, LET_THM] >>
+  invoke_contained_steps_tac [extend_copy_steps_invokes, BETA_RULE subscript_steps_no_invoke,
+    ci_mono_unwrap_value, staging_steps_no_invoke, no_invoke_steps_imply_contained]
+QED
