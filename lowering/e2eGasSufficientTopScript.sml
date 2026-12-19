@@ -123,10 +123,10 @@ Proof
                `code_deposit_cost * max_code_size`] mp_tac
     codegen_gas_surplus_asm_opt_own >>
   impl_tac >- simp[] >> disch_then (qx_choose_then `g` assume_tac) >>
-  qspecl_then [`fuel`, `es`, `tx`, `am`, `cplan`, `dout`, `dunit`, `runtime_bc`,
-               `tops`, `policy`, `prog'`, `prog`, `rpolicy`, `asm_opt_finalizer`]
-    mp_tac deploy_excuse_gas_bounded_output >>
-  impl_tac >- fs[] >> disch_then (qx_choose_then `gexc` assume_tac) >>
+  `wf_state es` by fs[deploy_state_rel_def] >>
+  qspecl_then [`fuel`, `es`, `cplan`, `dout`, `dunit`, `prog'`,
+    `prog`, `rpolicy`, `asm_opt_finalizer`] mp_tac deploy_excuse_gas_bounded_output >>
+  impl_tac >- (rpt conj_tac >> FIRST [FIRST_ASSUM ACCEPT_TAC, simp[]]) >> disch_then (qx_choose_then `gexc` assume_tac) >>
   qexists_tac `MAX g gexc` >> rpt strip_tac >>
   `g <= g' /\ gexc <= g'` by fs[arithmeticTheory.MAX_LE] >>
   `wf_state es` by fs[deploy_state_rel_def] >>
@@ -156,7 +156,11 @@ Proof
   qspecl_then [`tops`, `prog`, `prog'`, `am`, `tx`, `eg`, `cplan`]
     mp_tac opt_deploy_asm_rels_own >>
   impl_tac >- simp[] >> strip_tac >>
-  `vs.vs_code = assemble prog' ++ vs.vs_data_section` by fs[Abbr `vs`] >>
+  `vs.vs_code = assemble prog' ++ vs.vs_data_section /\
+   codegen_asm_entry_rel_reloc (lo_reloc prog prog') cplan prog vs
+     (entry_asm_state vs (shadow_head eg)) /\
+   asm_frame_rel prog' vs.vs_data_section (shadow_head eg)
+     (entry_asm_state vs (shadow_head eg)) (shadow_head eg)` by fs[Abbr `vs`] >>
   `vs.vs_initial_fmp = n2w cplan.cp_initial_fmp /\
    vs.vs_alloca_next = imm_len tops /\ vs.vs_fmp = vs.vs_initial_fmp /\
    vs.vs_outcomes = MAP SND (call_trace eg)` by
@@ -295,12 +299,55 @@ Proof
    , ALL_TAC], ALL_TAC] >>
   (`terminates (run_context fuel dunit.cu_context vexc)` by
      (qpat_assum `!vi. raw_variant _ vi vs ==> terminates _` (drule_then ACCEPT_TAC)) >>
-   qpat_x_assum `!g' vs_in. _` (qspecl_then [`g'`, `vexc`] mp_tac) >>
+   qpat_x_assum `?eom q0 evs qs qlast j0 stk0 PG0 G0 tn0 fn0 inst0 s0 oms0 om0 hs0 h0.
+                  max_live_eom _ = SOME eom /\ _`
+     (qx_choosel_then [`eom`, `q0`, `evs`, `qs`, `qlast`, `j0`, `stk0`, `PG0`,
+        `G0`, `tn0`, `fn0`, `inst0`, `s0`, `oms0`, `om0`, `hs0`, `h0`]
+       (map_every assume_tac o CONJUNCTS)) >>
+   `EVERY wf_function dout.po_unit.cu_context.ctx_functions` by
+     (qpat_assum `o1PipelineCorrect$o1_pipeline rpolicy dunit = SOME dout`
+        (mp_tac o MATCH_MP venomPipelineDriverPropsTheory.run_venom_pipeline_success_unit_wf o
+         BETA_RULE o REWRITE_RULE [o1PipelineCorrectTheory.o1_pipeline_def]) >>
+      simp[venomCompilerWfTheory.unit_wf_def, venomWfTheory.venom_wf_def, EVERY_MEM]) >>
+   `raw_reachable vs dout.po_unit.cu_context fn0 inst0 s0` by
+     (drule_all (Q.INST [`k` |-> `j0`] frameJointTraceTheory.joint_trace_reachable_at) >>
+      qpat_assum `EL j0 (q0::qs) = _` (PURE_REWRITE_TAC o single) >>
+      strip_tac >> drule_all frameRawProjectionTheory.joint_config_raw >>
+      disch_then ACCEPT_TAC) >>
+   `MEM fn0 dout.po_unit.cu_context.ctx_functions` by
+     (drule_then (ACCEPT_TAC o CONJUNCT1) contextRawReachableTheory.raw_reachable_members) >>
+   `create_halt_exempt
+      (\fn i u. lowered_mem_fact eom dout.po_unit.cu_context fn i u /\
+                inst_create_size_ok i u) fn0 s0` by
+     (qspecl_then [`vs`, `eg`, `tx`, `am`, `cplan`, `dout`, `dunit`, `runtime_bc`,
+                    `tops`, `policy`, `prog'`, `prog`, `rpolicy`, `asm_opt_finalizer`]
+       mp_tac deploy_create_halt_exempt_size >>
+      impl_tac >- simp[Abbr `vs`] >>
+      disch_then (qspecl_then [`eom`, `fn0`, `s0`] mp_tac) >>
+      impl_tac >- (rpt conj_tac >> FIRST_ASSUM ACCEPT_TAC) >> disch_then ACCEPT_TAC) >>
+   `terminates (run_context (cfg_norm_fuel dout.po_unit.cu_context fuel)
+      dout.po_unit.cu_context vs)` by
+     (qpat_assum `!n. terminates (run_context n _ vexc) ==> terminates _`
+       (qspec_then `fuel` (drule_then ACCEPT_TAC))) >>
+   `vs.vs_requests = []` by
+     simp[Abbr `vs`, deploy_entry_state_def, opt_deploy_entry_state_own_def,
+           opt_entry_state_own_def, entry_venom_state_def, venomStateTheory.init_venom_state_def] >>
+   `LENGTH vs.vs_outcomes = LENGTH (call_requests (shadow_head eg))` by
+     (qpat_assum `vs.vs_outcomes = _` (PURE_REWRITE_TAC o single) >>
+      `(eg).contexts <> []` by fs[deploy_state_rel_def] >>
+      drule_then (fn th => simp[callTraceTheory.call_requests_def, callTraceTheory.call_trace_def, th]) shadow_head_frame_obs) >>
+   qpat_x_assum `!g' vs D lo fmp. _ ==> ?lgs out exc0 ghost r. _`
+     (qspecl_then [`g'`, `vs`, `Du`, `imm_len tops`, `fmp`] mp_tac) >>
+   qpat_assum `Abbrev (eg = _)`
+     (PURE_REWRITE_TAC o single o GSYM o REWRITE_RULE [markerTheory.Abbrev_def]) >>
    impl_tac >-
-     (qpat_assum `Abbrev (eg = _)`
-        (PURE_REWRITE_TAC o single o GSYM o REWRITE_RULE [markerTheory.Abbrev_def]) >>
-      qpat_assum `Abbrev (vs = _)`
-        (PURE_REWRITE_TAC o single o GSYM o REWRITE_RULE [markerTheory.Abbrev_def]) >>
+     (rpt (conj_tac >- (FIRST_ASSUM ACCEPT_TAC ORELSE
+        (gen_tac >> strip_tac >>
+         qpat_assum `!vi. raw_variant _ vi vs ==> ?H obs efuel. _`
+           (drule_then strip_assume_tac) >>
+         simp[Abbr `Du`, taint_within_def]))) >>
+      qexistsl_tac [`eom`, `q0`, `evs`, `qs`, `qlast`, `j0`, `stk0`, `PG0`,
+         `G0`, `tn0`, `fn0`, `inst0`, `s0`, `oms0`, `om0`, `hs0`, `h0`] >>
       rpt conj_tac >> FIRST_ASSUM ACCEPT_TAC) >>
    disch_then (qx_choosel_then [`lgs`, `out`, `exc0`, `ghost`, `r`]
      (map_every assume_tac o CONJUNCTS)) >>
