@@ -1,5 +1,6 @@
 Theory requestCutWalkRecording
 Ancestors
+  makeSsaCurrentPlacementDefs makeSsaCurrentInputOk
   requestCutMakeSsa requestCutSimplifyCfg requestCutReplayProofs
   requestCutFmpPaired requestCutConcretizePaired requestCutLowerDloadPaired
   o1StaticPipelineCompose o1PipelineCompose o1ContractSimplifyCfg
@@ -81,6 +82,9 @@ Proof
     (fs[o1_inv_def, o1_ssa_inv_def, o1_walk_src_inv_def] >>
      fs[o1_ctx_shape_def, EVERY_MEM] >>
      metis_tac[simplify_cfg_fn_ok_ssa, o1_fn_shape_def]) >>
+  `EVERY make_ssa_precondition (stage 0).ctx_functions /\
+   EVERY make_ssa_precondition (stage 4).ctx_functions` by
+    fs[EVERY_MEM, make_ssa_input_ok_iff_precondition] >>
   `taint_within_rq_upto D k (stage 1) vi` by
     (irule make_ssa_stage_taint_rq_upto >> metis_tac[]) >>
   `LENGTH t.vs_requests < LENGTH t'.vs_requests` by simp[] >>

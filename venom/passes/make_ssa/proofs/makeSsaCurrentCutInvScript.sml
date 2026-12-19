@@ -14,6 +14,7 @@
  *)
 Theory makeSsaCurrentCutInv
 Ancestors livenessTransferProofs
+  makeSsaCurrentPlacementDefs
   makeSsaCurrentCleanupTransparent makeSsaCurrentSourceEntryRuntime
   makeSsaCurrentPhiBatchRuntime venomState
   makeSsaCurrentExecRuntime makeSsaCurrentReturnRuntime
@@ -28,7 +29,7 @@ Ancestors livenessTransferProofs
   makeSsaCurrentEdgeTransport makeSsaCurrentPrefixEndpoints
   makeSsaCurrentHistoryOwner venomInst venomWf venomExecProps list rich_list
   makeSsaCurrentNonphiDemandEdge makeSsaCurrentSingletonDemandEdge
-  makeSsaCurrentPrefixCopyOccurrence makeSsaCurrentExternalExclusion
+  makeSsaCurrentPrefixCopyOccurrence makeSsaCurrentPrefixCopyOwner makeSsaCurrentExternalExclusion
   makeSsaCurrentScanOrigin makeSsaCurrentEntryProvenance
   makeSsaCurrentCarrierExternal makeSsaCurrentLastOutput makeSsaCurrentRuntime
   makeSsaCurrentDemandRuntime makeSsaRfAllocation simplifyCfgRetpc
@@ -203,7 +204,7 @@ Theorem current_cut_inv_block_entry_prefix:
          ((EL k bb'.bb_instructions).inst_opcode = ASSIGN \/
           (EL k bb'.bb_instructions).inst_opcode = NOP /\
           (EL k bb'.bb_instructions).inst_operands = []) /\
-         copy_rename_ok (sgs k) (EL k bb'.bb_instructions) (sgs (SUC k))) /\
+         copy_rename_ok fn t (sgs k) (EL k bb'.bb_instructions) (sgs (SUC k))) /\
     !post'.
       enters_block fn' t' post' ==>
       ?post.
@@ -659,10 +660,10 @@ Theorem current_cut_cleaned_suffix_owner:
   lookup_block h renamed = SOME new /\ bb = simplify_current_phi_block new /\
   phi_prefix_length bb.bb_instructions <= k /\
   k <= phi_prefix_length new.bb_instructions ==>
-  (!z x. current_prefix_back
+  (!z x. current_prefix_back (\z x. ?t. MEM (t,x,z) H)
     (TAKE (phi_prefix_length new.bb_instructions - k) (DROP k bb.bb_instructions))
     (current_cut_sg fn A renamed H events l i) z x ==> ?t. MEM (t,x,z) H) /\
-  current_prefix_functional (current_prefix_back
+  current_prefix_functional (current_prefix_back (\z x. ?t. MEM (t,x,z) H)
     (TAKE (phi_prefix_length new.bb_instructions - k) (DROP k bb.bb_instructions))
     (current_cut_sg fn A renamed H events l i))
 Proof
@@ -671,7 +672,16 @@ Proof
    wf_function fn /\ all_reachable fn /\ ir_supply_covers_fn s fn /\ ir_supply_inst_ok s` by
     fs[current_wf_phi_context_def] >>
   drule_all current_wf_precleanup_names >> strip_tac >>
-  irule current_prefix_cleaned_suffix_owner >> metis_tac[current_cut_sg_owned_name]
+  `current_prefix_functional (\z x. ?t. MEM (t,x,z) H)` by
+    (simp[current_prefix_functional_def] >> metis_tac[current_history_name_unique]) >>
+  `!z x. FLOOKUP (current_cut_sg fn A renamed H events l i) z = SOME x ==>
+    ?t. MEM (t,x,z) H` by metis_tac[current_cut_sg_owned_name] >>
+  conj_tac
+  >- (qspecl_then
+        [`TAKE (phi_prefix_length new.bb_instructions - k) (DROP k bb.bb_instructions)`,
+         `current_cut_sg fn A renamed H events l i`, `\z x. ?t. MEM (t,x,z) H`]
+        mp_tac current_prefix_back_owner >> simp[]) >>
+  simp[current_prefix_back_owner_functional]
 QED
 
 Theorem current_cut_actual_suffix_owner:
@@ -681,12 +691,12 @@ Theorem current_cut_actual_suffix_owner:
   lookup_block h (simplify_current_phis_if enabled renamed) = SOME bb /\
   phi_prefix_length bb.bb_instructions <= k /\
   k <= LENGTH pre + LENGTH (collect_phis old.bb_instructions) ==>
-  (!z x. current_prefix_back
+  (!z x. current_prefix_back (\z x. ?t. MEM (t,x,z) H)
     (TAKE (LENGTH pre + LENGTH (collect_phis old.bb_instructions) - k)
       (DROP k bb.bb_instructions))
     (current_cut_sg fn A renamed H events h (LENGTH (collect_phis old.bb_instructions)))
     z x ==> ?t. MEM (t,x,z) H) /\
-  current_prefix_functional (current_prefix_back
+  current_prefix_functional (current_prefix_back (\z x. ?t. MEM (t,x,z) H)
     (TAKE (LENGTH pre + LENGTH (collect_phis old.bb_instructions) - k)
       (DROP k bb.bb_instructions))
     (current_cut_sg fn A renamed H events h (LENGTH (collect_phis old.bb_instructions))))
@@ -1026,7 +1036,7 @@ Resume current_cut_inv_block_entry_prefix[prefix_structure]:
 QED
 
 Resume current_cut_inv_block_entry_prefix[prefix_maps]:
-  qexists_tac `\k. current_prefix_map
+  qexists_tac `\k. current_prefix_map (\z x. ?t. MEM (t,x,z) H)
     (TAKE (LENGTH pre + LENGTH (collect_phis old_h.bb_instructions) - k)
       (DROP k b'.bb_instructions))
     (current_cut_sg fn A renamed H events h
@@ -1034,7 +1044,7 @@ Resume current_cut_inv_block_entry_prefix[prefix_maps]:
   simp[current_prefix_map_nil] >>
   `!k. phi_prefix_length b'.bb_instructions <= k /\
        k <= LENGTH pre + LENGTH (collect_phis old_h.bb_instructions) ==>
-       current_prefix_functional (current_prefix_back
+       current_prefix_functional (current_prefix_back (\z x. ?t. MEM (t,x,z) H)
          (TAKE (LENGTH pre + LENGTH (collect_phis old_h.bb_instructions) - k)
            (DROP k b'.bb_instructions))
          (current_cut_sg fn A renamed H events h
@@ -1043,39 +1053,6 @@ Resume current_cut_inv_block_entry_prefix[prefix_maps]:
   conj_asm1_tac >- suspend "prefix_phi_relation" >>
   conj_tac >- suspend "prefix_copy_chain" >>
   suspend "prefix_enter_runtime"
-QED
-
-Resume current_cut_inv_block_entry_prefix[prefix_copy_chain]:
-  `!k. phi_prefix_length b'.bb_instructions <= k /\
-       k < LENGTH pre + LENGTH (collect_phis old_h.bb_instructions) ==>
-       current_copy_payload (EL k b'.bb_instructions)` by
-    (rpt strip_tac >> irule current_prefix_actual_payload >> metis_tac[]) >>
-  `LENGTH pre + LENGTH (collect_phis old_h.bb_instructions) <=
-    LENGTH b'.bb_instructions` by
-    (qspec_then `new.bb_instructions` mp_tac
-      venomExecProofsTheory.phi_prefix_length_le >> simp[]) >>
-  `!k. phi_prefix_length b'.bb_instructions <= k /\
-       k < LENGTH pre + LENGTH (collect_phis old_h.bb_instructions) ==>
-       copy_rename_ok
-         (current_prefix_map
-           (TAKE (LENGTH pre + LENGTH (collect_phis old_h.bb_instructions) - k)
-             (DROP k b'.bb_instructions))
-           (current_cut_sg fn A renamed H events h
-             (LENGTH (collect_phis old_h.bb_instructions))))
-         (EL k b'.bb_instructions)
-         (current_prefix_map
-           (TAKE (LENGTH pre + LENGTH (collect_phis old_h.bb_instructions) - SUC k)
-             (DROP (SUC k) b'.bb_instructions))
-           (current_cut_sg fn A renamed H events h
-             (LENGTH (collect_phis old_h.bb_instructions))))` by
-    (rpt strip_tac >> irule (cj 2 current_prefix_map_chain) >>
-     conj_tac >- simp[] >> reverse conj_tac >- simp[] >>
-     qexists_tac `phi_prefix_length b'.bb_instructions` >>
-     gvs[current_copy_payload_def] >> metis_tac[]) >>
-  rpt gen_tac >> strip_tac >> conj_tac
-  >- (qpat_x_assum `!k. _ ==> current_copy_payload _` drule_all >>
-      simp[current_copy_payload_def] >> metis_tac[]) >>
-  first_x_assum irule >> simp[]
 QED
 
 Resume current_cut_inv_block_entry_prefix[prefix_enter_runtime]:
@@ -1129,17 +1106,6 @@ Proof
   `current_event_exit_env pev v = current_event_entry_env hev v` by
     (irule current_edge_unaffected_env >> metis_tac[]) >>
   irule current_cut_sg_exit_lookup >> metis_tac[]
-QED
-
-Theorem current_cut_prefix_back_demand:
-  current_wf_phi_context s fn renamed s' A H events /\
-  entry_block fn = SOME eb /\
-  current_prefix_back xs (current_cut_sg fn A renamed H events h i) z x ==>
-  current_demand fn x h i
-Proof
-  strip_tac >> drule current_prefix_back_range >> strip_tac >>
-  drule_all current_cut_sg_lookup >> strip_tac >>
-  fs[current_cut_pair_def]
 QED
 
 Definition current_cut_semantic_endpoint_def:
@@ -1223,7 +1189,8 @@ Theorem current_cut_retained_original_endpoint:
   lookup_block h fn.fn_blocks = SOME old /\ lookup_block h renamed = SOME new /\
   lookup_block p fn.fn_blocks = SOME pred /\
   current_wf_original_phi_at fn A renamed h j r slots /\
-  MEM z (EL r new.bb_instructions).inst_outputs /\ MEM (t,x,z) H ==>
+  MEM z (EL r new.bb_instructions).inst_outputs /\ MEM (t,x,z) H /\
+  simplify_current_phi (EL r new.bb_instructions) = EL r new.bb_instructions ==>
   current_cut_semantic_endpoint fn A renamed H events p h old new pred z x
 Proof
   strip_tac >>
@@ -1249,34 +1216,8 @@ Proof
   drule_all current_wf_precleanup_names >> strip_tac >>
   `v = x` by metis_tac[current_history_name_unique] >> gvs[] >>
   drule_all current_cut_original_slots_cover >> strip_tac >>
-  `simplify_current_phi (EL r new.bb_instructions) = EL r new.bb_instructions` by
-    metis_tac[current_wf_original_phi_retained] >>
   simp[current_cut_semantic_endpoint_def] >> disj1_tac >>
   qexistsl_tac [`j`, `r`, `slots`, `u`] >> simp[]
-QED
-
-Theorem current_cut_prefix_retained_original_endpoint:
-  current_wf_phi_context s fn renamed s' A H events /\
-  entry_block fn = SOME eb /\ fn_cfg_edge fn p h /\
-  lookup_block h fn.fn_blocks = SOME old /\ lookup_block h renamed = SOME new /\
-  lookup_block p fn.fn_blocks = SOME pred /\
-  current_wf_original_phi_at fn A renamed h j r slots /\
-  MEM z (EL r new.bb_instructions).inst_outputs /\
-  A h = current_block_annotations old pre /\
-  lookup_block h (simplify_current_phis_if enabled renamed) = SOME bb /\
-  phi_prefix_length bb.bb_instructions <= k /\
-  k <= LENGTH pre + LENGTH (collect_phis old.bb_instructions) /\
-  current_prefix_back
-    (TAKE (LENGTH pre + LENGTH (collect_phis old.bb_instructions) - k)
-      (DROP k bb.bb_instructions))
-    (current_cut_sg fn A renamed H events h (LENGTH (collect_phis old.bb_instructions)))
-    z x ==>
-  current_cut_semantic_endpoint fn A renamed H events p h old new pred z x
-Proof
-  strip_tac >>
-  drule_all (cj 1 current_cut_actual_suffix_owner) >>
-  strip_tac >>
-  irule current_cut_retained_original_endpoint >> metis_tac[]
 QED
 
 Theorem current_cut_clear_edge_env:
@@ -1330,44 +1271,6 @@ Proof
   disj2_tac >> disj2_tac >> qexists `x` >> simp[]
 QED
 
-Theorem current_cut_nonself_slot_values[local]:
-  !pairs out. current_phi_values
-    (remove_current_phi_self out (current_phi_slots pairs)) =
-    SOME (MAP SND (FILTER (\a. SND a <> out) pairs))
-Proof
-  Induct >> simp[makeSsaCurrentEdgeTraceTheory.current_phi_slots_def,
-    makeSsaDefsTheory.remove_current_phi_self_def,
-    makeSsaDefsTheory.current_phi_values_def] >>
-  gen_tac >> PairCases_on `h` >> gen_tac >>
-  simp[makeSsaCurrentEdgeTraceTheory.current_phi_slots_def,
-    makeSsaDefsTheory.remove_current_phi_self_def,
-    makeSsaDefsTheory.current_phi_values_def] >>
-  Cases_on `h1 = out` >>
-  fs[makeSsaCurrentEdgeTraceTheory.current_phi_slots_def,
-    makeSsaDefsTheory.current_phi_values_def]
-QED
-
-Theorem current_cut_collapsed_slot_cases[local]:
-  inst.inst_opcode = PHI /\ inst.inst_outputs = [out] /\
-  inst.inst_operands = current_phi_slots pairs /\
-  simplify_current_phi inst =
-    inst with <|inst_opcode := ASSIGN; inst_operands := [Var src]|> /\
-  MEM (p,n) pairs ==> n = out \/ n = src
-Proof
-  strip_tac >>
-  gvs[makeSsaDefsTheory.simplify_current_phi_def,
-    makeSsaDefsTheory.keep_current_phi_vars_def, AllCaseEqs()] >>
-  gvs[makeSsaDefsTheory.simplify_current_phi_raw_def,
-    makeSsaDefsTheory.current_phi_output_def,
-    current_cut_nonself_slot_values, AllCaseEqs()] >>
-  gvs[venomInstTheory.instruction_component_equality] >>
-  Cases_on `n = out` >> simp[] >>
-  `MEM n (MAP SND (FILTER (\a. SND a <> out) pairs))` by
-    (simp[listTheory.MEM_MAP, listTheory.MEM_FILTER] >>
-     qexists_tac `(p,n)` >> simp[]) >>
-  gvs[listTheory.EVERY_MEM]
-QED
-
 Theorem current_cut_collapsed_inserted_edge_lookup:
   current_wf_phi_context s fn renamed s' A H events /\
   entry_block fn = SOME eb /\
@@ -1404,7 +1307,7 @@ Proof
   `(EL q new.bb_instructions).inst_opcode = PHI` by
     fs[current_wf_inserted_phi_at_def] >>
   `n = out \/ n = src` by
-    (irule current_cut_collapsed_slot_cases >> metis_tac[]) >>
+    (metis_tac[makeSsaCurrentCleanupBoundaryTheory.current_phi_slots_copy]) >>
   reverse (Cases_on `n = src`)
   >- (`current_wf_precleanup_certificate s fn renamed s' A H events /\
        fn_inst_wf fn /\ fn_defs_reach_uses fn /\ fn_phi_operands_single_def fn /\
@@ -1423,6 +1326,93 @@ Proof
   irule current_cut_sg_exit_name_lookup >> metis_tac[]
 QED
 
+Theorem current_cut_original_copy_source[local]:
+  current_wf_phi_context s fn renamed s' A H events /\
+  entry_block fn = SOME eb /\ fn_cfg_edge fn p h /\
+  lookup_block h fn.fn_blocks = SOME old /\ lookup_block h renamed = SOME new /\
+  lookup_block p fn.fn_blocks = SOME pred /\
+  current_wf_original_phi_at fn A renamed h j q slots /\
+  q < LENGTH new.bb_instructions /\ (EL q new.bb_instructions).inst_opcode = PHI /\
+  (EL q new.bb_instructions).inst_outputs = [d] /\
+  simplify_current_phi (EL q new.bb_instructions) =
+    (EL q new.bb_instructions) with <|inst_opcode := ASSIGN; inst_operands := [Var z]|> ==>
+  ?out v. MEM (CurrentOriginal h j 0,out,d) H /\ (?t. MEM (t,v,z) H) /\
+    phi_eff (SOME p) out old.bb_instructions = SOME (Var v) /\
+    phi_eff (SOME p) v old.bb_instructions = SOME (Var v) /\
+    current_cut_semantic_endpoint fn A renamed H events p h old new pred z v
+Proof
+  strip_tac >> drule_all current_wf_original_phi_copy_source >> strip_tac >>
+  `current_wf_precleanup_certificate s fn renamed s' A H events /\
+   wf_function fn /\ fn_inst_wf fn /\ all_reachable fn /\
+   ir_supply_covers_fn s fn /\ ir_supply_inst_ok s` by fs[current_wf_phi_context_def] >>
+  `MEM (CurrentOriginal h j 0,out,d) H` by
+    (irule current_history_owned_name_member >> simp[] >> metis_tac[]) >>
+  qpat_x_assum `!p. fn_cfg_edge _ p _ ==> _` (qspec_then `p` mp_tac) >>
+  simp[] >> strip_tac >>
+  `MEM (current_event_exit_env ev v,v,z) H` by
+    (irule current_history_owned_name_member >> metis_tac[]) >>
+  qexistsl_tac [`out`, `v`] >> simp[] >>
+  `j < LENGTH old.bb_instructions /\ (EL j old.bb_instructions).inst_opcode = PHI /\
+   slots = phi_pairs (EL j old.bb_instructions).inst_operands` by
+    (qpat_assum `current_wf_original_phi_at _ _ _ _ _ _ _`
+       (mp_tac o REWRITE_RULE [current_wf_original_phi_at_def]) >>
+     strip_tac >> qpat_x_assum `_.inst_operands = current_phi_slots _` kall_tac >> gvs[]) >>
+  `current_demand fn v p (LENGTH pred.bb_instructions)` by
+    (irule current_wf_original_phi_demand >> metis_tac[]) >>
+  `FLOOKUP (current_cut_sg fn A renamed H events p (LENGTH pred.bb_instructions)) z = SOME v` by
+    (irule current_cut_sg_exit_name_lookup >> metis_tac[]) >>
+  `phi_eff (SOME p) out old.bb_instructions = SOME (Var v)` by
+    (`inst_wf (EL j old.bb_instructions)` by
+       metis_tac[fn_inst_wf_def, lookup_block_MEM, EL_MEM] >>
+     `phi_well_formed (EL j old.bb_instructions).inst_operands` by
+       (qpat_x_assum `inst_wf _` mp_tac >> simp[inst_wf_def]) >>
+     drule_all current_cut_original_slots_cover >> strip_tac >>
+     `resolve_phi p (EL j old.bb_instructions).inst_operands = SOME (Var v)` by
+       metis_tac[retpc_phi_pair_selected] >>
+     metis_tac[current_retained_original_at_effect]) >>
+  `phi_eff (SOME p) v old.bb_instructions = SOME (Var v)` by
+    (irule makeSsaCurrentPrefixEffectTheory.current_prefix_phi_eff_absent >>
+     simp[EVERY_MEM] >> metis_tac[livenessProofsTheory.collect_phis_mem]) >>
+  simp[] >>
+  `!ni. MEM ni new.bb_instructions ==> ~MEM z ni.inst_outputs` by
+    (drule_all current_wf_phi_occurrence_cleanup_cases >> strip_tac >>
+     gvs[instruction_component_equality]
+     >- metis_tac[current_wf_external_output_disjoint] >>
+     rename1 `current_wf_original_phi_at fn A renamed h j' r slots'` >>
+     rename1 `MEM z (EL r new.bb_instructions).inst_outputs` >>
+     `j' < LENGTH old.bb_instructions /\ r < LENGTH new.bb_instructions /\
+      (EL r new.bb_instructions).inst_opcode = PHI` by
+       (qpat_assum `current_wf_original_phi_at fn A renamed h j' r slots'`
+          (mp_tac o REWRITE_RULE [current_wf_original_phi_at_def]) >>
+        strip_tac >> qpat_x_assum `_.inst_operands = current_phi_slots _` kall_tac >> gvs[]) >>
+     `?w. (EL r new.bb_instructions).inst_outputs = [w]` by
+       (irule current_wf_phi_occurrence_single_output >> metis_tac[]) >>
+     `(EL r new.bb_instructions).inst_outputs = [z]` by metis_tac[MEM] >>
+     drule_all (Q.INST [`k` |-> `j'`, `q` |-> `r`]
+       current_wf_original_phi_output_length) >> strip_tac >>
+     `0 < LENGTH (EL j' old.bb_instructions).inst_outputs` by
+       (qpat_assum `LENGTH (EL r new.bb_instructions).inst_outputs = _`
+          (SUBST1_TAC o SYM) >>
+        qpat_assum `(EL r new.bb_instructions).inst_outputs = [z]` SUBST1_TAC >> simp[]) >>
+     drule_all (Q.INST [`j` |-> `0`, `k` |-> `j'`, `q` |-> `r`]
+       current_wf_original_phi_output) >> strip_tac >> gvs[] >>
+     rename1 `current_token_name H (CurrentOriginal h j' 0) = SOME z` >>
+     `MEM (CurrentOriginal h j' 0,EL 0 (EL j' old.bb_instructions).inst_outputs,z) H` by
+       (irule current_history_owned_name_member >> simp[] >> metis_tac[]) >>
+     drule_all current_wf_precleanup_names >> strip_tac >>
+     `EL 0 (EL j' old.bb_instructions).inst_outputs = v` by metis_tac[current_history_name_unique] >>
+     `MEM v (EL j' old.bb_instructions).inst_outputs` by
+       (qpat_assum `EL 0 (EL j' old.bb_instructions).inst_outputs = v`
+          (SUBST1_TAC o SYM) >> simp[EL_MEM]) >>
+     metis_tac[EL_MEM]) >>
+  conj_tac >- metis_tac[] >>
+  pure_rewrite_tac[current_cut_semantic_endpoint_def] >> disj2_tac >> disj2_tac >>
+  qexists_tac `v` >> simp[EVERY_MEM] >> rpt strip_tac >>
+  `MEM z (FLAT (MAP (\i. i.inst_outputs) (simplify_current_phi_block new).bb_instructions))` by
+    (simp[MEM_FLAT, MEM_MAP] >> metis_tac[livenessProofsTheory.collect_phis_mem]) >>
+  drule current_wf_cleanup_block_output_member >> simp[MEM_FLAT, MEM_MAP] >> metis_tac[]
+QED
+
 Theorem current_cut_actual_copy_source_endpoint:
   current_wf_phi_context s fn renamed s' A H events /\
   entry_block fn = SOME eb /\ fn_cfg_edge fn p h /\
@@ -1434,12 +1424,15 @@ Theorem current_cut_actual_copy_source_endpoint:
   (EL k bb.bb_instructions).inst_opcode = ASSIGN /\
   (EL k bb.bb_instructions).inst_outputs = [d] /\
   (EL k bb.bb_instructions).inst_operands = [Var z] /\
-  current_prefix_back
+  current_prefix_back (\z x. ?t. MEM (t,x,z) H)
     (TAKE (LENGTH pre + LENGTH (collect_phis old.bb_instructions) - SUC k)
       (DROP (SUC k) bb.bb_instructions))
     (current_cut_sg fn A renamed H events h
       (LENGTH (collect_phis old.bb_instructions))) d x ==>
-  current_cut_semantic_endpoint fn A renamed H events p h old new pred z x
+  ?y. (?t. MEM (t,y,z) H) /\
+    (y = x \/ (phi_eff (SOME p) x old.bb_instructions = SOME (Var y) /\
+               phi_eff (SOME p) y old.bb_instructions = SOME (Var y))) /\
+    current_cut_semantic_endpoint fn A renamed H events p h old new pred z y
 Proof
   strip_tac >>
   `phi_prefix_length new.bb_instructions =
@@ -1450,27 +1443,32 @@ Proof
     (qpat_assum `phi_prefix_length new.bb_instructions = _`
        (fn th => RULE_ASSUM_TAC (REWRITE_RULE [GSYM th])) >>
      irule (cj 1 current_cut_cleaned_suffix_owner) >>
-     goal_assum (drule_at (Pat `current_prefix_back _ _ _ _`)) >>
+     goal_assum (drule_at (Pat `current_prefix_back _ _ _ _ _`)) >>
      simp[] >> metis_tac[]) >>
   `k < phi_prefix_length new.bb_instructions` by simp[] >>
-  drule_all current_prefix_cleaned_copy_source_cases >> strip_tac >>
-  drule_all current_wf_inserted_phi_output >> strip_tac >>
-  `out = d` by fs[] >> gvs[] >>
+  drule_all current_prefix_cleaned_copy_occurrence >> strip_tac >>
   `current_wf_precleanup_certificate s fn renamed s' A H events /\
    wf_function fn /\ all_reachable fn /\ ir_supply_covers_fn s fn /\
    ir_supply_inst_ok s` by fs[current_wf_phi_context_def] >>
-  `MEM (CurrentInserted v h,v,d) H` by
-    (irule current_history_owned_name_member >>
-     simp[current_wf_token_owner_def] >> metis_tac[]) >>
   drule_all current_wf_precleanup_names >> strip_tac >>
-  `v = x` by metis_tac[current_history_name_unique] >> gvs[]
+  drule_all current_wf_phi_occurrence_provenance >> reverse strip_tac
+  >- (drule_all current_cut_original_copy_source >> strip_tac >>
+      `out = x` by metis_tac[current_history_name_unique] >> metis_tac[]) >>
+  drule_all current_prefix_inserted_copy_owner >> strip_tac >>
+  `x = v` by metis_tac[current_history_name_unique] >> gvs[] >>
+  qexists_tac `v` >> simp[] >>
+  conj_tac >- metis_tac[] >>
+  qpat_assum `simplify_current_phi _ = _` (mk_asm "copy") >>
+  drule_all current_wf_phi_occurrence_cleanup_cases >> strip_tac >>
+  gvs[instruction_component_equality] >>
+  asm "copy" assume_tac
   >- (`!oi. MEM oi old.bb_instructions /\ oi.inst_opcode = PHI ==>
          ~MEM v oi.inst_outputs` by
         (metis_tac[current_wf_external_collapsed_phi_clear]) >>
-      `!ni. MEM ni new.bb_instructions ==> ~MEM z ni.inst_outputs` by
+      `!ni. MEM ni new.bb_instructions ==> ~MEM src ni.inst_outputs` by
         (metis_tac[current_wf_external_output_disjoint]) >>
       `FLOOKUP (current_cut_sg fn A renamed H events p
-         (LENGTH pred.bb_instructions)) z = SOME v` by
+         (LENGTH pred.bb_instructions)) src = SOME v` by
         (irule current_cut_collapsed_inserted_edge_lookup >> metis_tac[]) >>
       `phi_eff (SOME p) v old.bb_instructions = SOME (Var v)` by
         (irule makeSsaCurrentPrefixEffectTheory.current_prefix_phi_eff_absent >>
@@ -1478,16 +1476,13 @@ Proof
          metis_tac[livenessProofsTheory.collect_phis_mem]) >>
       simp[current_cut_semantic_endpoint_def] >> disj2_tac >> disj2_tac >>
       simp[listTheory.EVERY_MEM] >> rpt strip_tac >>
-      `MEM z (FLAT (MAP (\i. i.inst_outputs)
+      `MEM src (FLAT (MAP (\i. i.inst_outputs)
         (simplify_current_phi_block new).bb_instructions))` by
         (simp[listTheory.MEM_FLAT, listTheory.MEM_MAP] >>
          metis_tac[livenessProofsTheory.collect_phis_mem]) >>
       drule current_wf_cleanup_block_output_member >>
       simp[listTheory.MEM_FLAT, listTheory.MEM_MAP] >> metis_tac[]) >>
-  `?w td ts. MEM (td,w,d) H /\ MEM (ts,w,z) H` by
-    (irule current_prefix_cleaned_copy_owner >> simp[] >> metis_tac[]) >>
-  `w = v` by metis_tac[current_history_name_unique] >> gvs[] >>
-  irule current_cut_retained_original_endpoint >> metis_tac[]
+  irule current_cut_retained_original_endpoint >> simp[instruction_component_equality] >> metis_tac[]
 QED
 
 Theorem current_cut_phi_lookup_origin:
@@ -1551,51 +1546,6 @@ Proof
   Induct >> simp[livenessDefsTheory.collect_phis_def] >> gen_tac >>
   Cases_on `h.inst_opcode = PHI` >> simp[] >>
   Cases_on `j` >> simp[]
-QED
-
-Theorem current_cut_local_original_endpoint:
-  current_wf_phi_context s fn renamed s' A H events /\
-  entry_block fn = SOME eb /\ fn_cfg_edge fn p h /\
-  lookup_block h fn.fn_blocks = SOME old /\
-  lookup_block h renamed = SOME new /\
-  lookup_block p fn.fn_blocks = SOME pred /\
-  A h = current_block_annotations old pre /\
-  j < LENGTH (collect_phis old.bb_instructions) /\
-  r < LENGTH (EL j old.bb_instructions).inst_outputs /\
-  EL r (EL j old.bb_instructions).inst_outputs = x /\
-  E x = CurrentOriginal h j r /\
-  (current_token_name H (E x) = SOME z \/
-   ?d. E x = CurrentInserted x d /\
-       current_collapsed_carrier fn A renamed d x z) ==>
-  current_cut_semantic_endpoint fn A renamed H events p h old new pred z x
-Proof
-  strip_tac >>
-  `current_token_name H (CurrentOriginal h j r) = SOME z` by gvs[] >>
-  drule current_cut_phi_prefix_index >> strip_tac >>
-  drule_all current_wf_phi_context_block_opcodes >> strip_tac >>
-  rename1 `A h = current_block_annotations old pre'` >>
-  `LENGTH new.bb_instructions = LENGTH pre' + LENGTH old.bb_instructions` by
-    metis_tac[LENGTH_MAP, LENGTH_APPEND] >>
-  `(EL (LENGTH pre' + j) new.bb_instructions).inst_opcode = PHI` by
-    (qpat_x_assum `MAP instruction_inst_opcode _ = _`
-      (mp_tac o Q.AP_TERM `\xs. EL (LENGTH pre' + j) xs`) >>
-     simp[EL_MAP, EL_APPEND_EQN]) >>
-  `fn_inst_wf fn` by fs[current_wf_phi_context_def] >>
-  `inst_wf (EL j old.bb_instructions)` by
-    metis_tac[fn_inst_wf_def, lookup_block_MEM, EL_MEM] >>
-  `phi_well_formed (EL j old.bb_instructions).inst_operands` by
-    (qpat_x_assum `inst_wf _` mp_tac >> simp[inst_wf_def]) >>
-  `current_wf_original_phi_at fn A renamed h j (LENGTH pre' + j)
-    (phi_pairs (EL j old.bb_instructions).inst_operands)` by
-    (simp[current_wf_original_phi_at_def] >> qexists_tac `pre'` >>
-     simp[makeSsaCurrentNonDegCleanupTheory.current_nondeg_slots_decode] >>
-     metis_tac[arithmeticTheory.ADD_COMM]) >>
-  drule_all current_wf_original_phi_output >> strip_tac >>
-  `current_wf_precleanup_certificate s fn renamed s' A H events` by
-    fs[current_wf_phi_context_def] >>
-  `MEM (CurrentOriginal h j r,x,z) H` by
-    (irule current_history_owned_name_member >> gvs[] >> metis_tac[]) >>
-  gvs[] >> irule current_cut_retained_original_endpoint >> metis_tac[]
 QED
 
 Theorem current_cut_output_token_inserted[local]:
@@ -1737,6 +1687,76 @@ Proof
     EL_APPEND_EQN, arithmeticTheory.ADD_COMM, arithmeticTheory.MIN_DEF]
 QED
 
+Theorem current_cut_local_original_endpoint:
+  current_wf_phi_context s fn renamed s' A H events /\
+  entry_block fn = SOME eb /\ fn_cfg_edge fn p h /\
+  lookup_block h fn.fn_blocks = SOME old /\
+  lookup_block h renamed = SOME new /\
+  lookup_block p fn.fn_blocks = SOME pred /\
+  A h = current_block_annotations old pre /\
+  j < LENGTH (collect_phis old.bb_instructions) /\
+  r < LENGTH (EL j old.bb_instructions).inst_outputs /\
+  EL r (EL j old.bb_instructions).inst_outputs = x /\
+  E x = CurrentOriginal h j r /\
+  (current_token_name H (E x) = SOME z \/
+   ?d. E x = CurrentInserted x d /\
+       current_collapsed_carrier fn A renamed d x z) /\
+  EVERY (\inst. ~MEM z inst.inst_outputs)
+    (TAKE (LENGTH pre + LENGTH (collect_phis old.bb_instructions) -
+       phi_prefix_length (simplify_current_phi_block new).bb_instructions)
+      (DROP (phi_prefix_length (simplify_current_phi_block new).bb_instructions)
+        (simplify_current_phi_block new).bb_instructions)) ==>
+  current_cut_semantic_endpoint fn A renamed H events p h old new pred z x
+Proof
+  strip_tac >>
+  `current_token_name H (CurrentOriginal h j r) = SOME z` by gvs[] >>
+  drule current_cut_phi_prefix_index >> strip_tac >>
+  drule_all current_wf_phi_context_block_opcodes >> strip_tac >>
+  rename1 `A h = current_block_annotations old pre'` >>
+  `LENGTH new.bb_instructions = LENGTH pre' + LENGTH old.bb_instructions` by
+    metis_tac[LENGTH_MAP, LENGTH_APPEND] >>
+  `(EL (LENGTH pre' + j) new.bb_instructions).inst_opcode = PHI` by
+    (qpat_x_assum `MAP instruction_inst_opcode _ = _`
+      (mp_tac o Q.AP_TERM `\xs. EL (LENGTH pre' + j) xs`) >>
+     simp[EL_MAP, EL_APPEND_EQN]) >>
+  `fn_inst_wf fn` by fs[current_wf_phi_context_def] >>
+  `inst_wf (EL j old.bb_instructions)` by
+    metis_tac[fn_inst_wf_def, lookup_block_MEM, EL_MEM] >>
+  `phi_well_formed (EL j old.bb_instructions).inst_operands` by
+    (qpat_x_assum `inst_wf _` mp_tac >> simp[inst_wf_def]) >>
+  `current_wf_original_phi_at fn A renamed h j (LENGTH pre' + j)
+    (phi_pairs (EL j old.bb_instructions).inst_operands)` by
+    (simp[current_wf_original_phi_at_def] >> qexists_tac `pre'` >>
+     simp[makeSsaCurrentNonDegCleanupTheory.current_nondeg_slots_decode] >>
+     metis_tac[arithmeticTheory.ADD_COMM]) >>
+  drule_all current_wf_original_phi_output >> strip_tac >>
+  `current_wf_precleanup_certificate s fn renamed s' A H events` by
+    fs[current_wf_phi_context_def] >>
+  `MEM (CurrentOriginal h j r,x,z) H` by
+    (irule current_history_owned_name_member >> gvs[] >> metis_tac[]) >>
+  gvs[] >>
+  qabbrev_tac `q = LENGTH pre' + j` >>
+  `q < LENGTH new.bb_instructions /\ (EL q new.bb_instructions).inst_opcode = PHI` by
+    simp[Abbr `q`] >>
+  Cases_on `simplify_current_phi (EL q new.bb_instructions) = EL q new.bb_instructions`
+  >- (irule current_cut_retained_original_endpoint >>
+      fs[Abbr `q`, arithmeticTheory.ADD_COMM] >> metis_tac[]) >>
+  `MEM (EL q new.bb_instructions) (collect_phis new.bb_instructions)` by
+    (irule makeSsaCurrentDemandTheory.current_phi_in_prefix >>
+     metis_tac[current_wf_phi_context_prefix_order]) >>
+  `phi_prefix_length new.bb_instructions =
+    LENGTH pre + LENGTH (collect_phis old.bb_instructions)` by
+    (irule current_prefix_actual_endpoint >> metis_tac[]) >>
+  `~MEM n (simplify_current_phi (EL q new.bb_instructions)).inst_outputs` by
+    (irule current_cut_moved_phi_nonwrite >> conj_tac
+     >- (drule_all current_wf_phi_occurrence_cleanup_cases >> strip_tac >> gvs[]) >>
+     qexists_tac `new.bb_instructions` >>
+     Cases_on `new.bb_instructions` >> fs[livenessDefsTheory.collect_phis_def] >>
+     rename1 `new.bb_instructions = hd::tl` >> Cases_on `hd.inst_opcode = PHI` >>
+     fs[livenessDefsTheory.collect_phis_def, makeSsaDefsTheory.simplify_current_phi_block_def]) >>
+  drule_all current_wf_phi_occurrence_cleanup_cases >> strip_tac >> gvs[]
+QED
+
 Theorem current_cut_inserted_name_endpoint[local]:
   current_wf_phi_context s fn renamed s' A H events /\
   entry_block fn = SOME eb /\ lookup_block h fn.fn_blocks = SOME old /\
@@ -1811,7 +1831,7 @@ Proof
         (simp[MEM_FLAT, MEM_MAP] >> metis_tac[livenessProofsTheory.collect_phis_mem]) >>
       drule current_wf_cleanup_block_output_member >>
       simp[MEM_FLAT, MEM_MAP] >> metis_tac[]) >>
-  irule current_cut_retained_original_endpoint >> metis_tac[]
+  irule current_cut_retained_original_endpoint >> simp[instruction_component_equality] >> metis_tac[]
 QED
 
 Theorem current_cut_local_inserted_endpoint:
@@ -2082,7 +2102,7 @@ Theorem current_cut_prefix_semantic_endpoint:
   lookup_block h fn.fn_blocks = SOME old /\ lookup_block h renamed = SOME new /\
   lookup_block p fn.fn_blocks = SOME pred /\ A h = current_block_annotations old pre /\
   bb = simplify_current_phi_block new /\
-  current_prefix_back
+  current_prefix_back (\z x. ?t. MEM (t,x,z) H)
     (TAKE (LENGTH pre + LENGTH (collect_phis old.bb_instructions) -
        phi_prefix_length bb.bb_instructions)
       (DROP (phi_prefix_length bb.bb_instructions) bb.bb_instructions))
@@ -2111,12 +2131,20 @@ Proof
      `SUC (LENGTH before) + q = SUC (q + LENGTH before)` by decide_tac >>
      `SUC (LENGTH before) - (LENGTH before + 1) = 0` by decide_tac >>
      simp[]) >>
-  irule current_cut_actual_copy_source_endpoint >>
-  simp[] >>
-  reverse conj_tac >- metis_tac[] >>
-  qexistsl_tac [`dst`, `q + LENGTH before`, `pre`] >>
-  simp[] >>
-  gvs[Abbr `n`, Abbr `q`, Abbr `is`] >> decide_tac
+  `current_wf_precleanup_certificate s fn renamed s' A H events /\
+   wf_function fn /\ all_reachable fn /\ ir_supply_covers_fn s fn /\
+   ir_supply_inst_ok s` by fs[current_wf_phi_context_def] >>
+  drule_all current_wf_precleanup_names >> strip_tac >>
+  `q + LENGTH before < n /\ q <= q + LENGTH before` by decide_tac >>
+  `?y. (?t. MEM (t,y,z) H) /\
+    (y = v \/ (phi_eff (SOME p) v old.bb_instructions = SOME (Var y) /\
+               phi_eff (SOME p) y old.bb_instructions = SOME (Var y))) /\
+    current_cut_semantic_endpoint fn A renamed H events p h old new pred z y` by
+    (irule current_cut_actual_copy_source_endpoint >>
+     conj_tac >- metis_tac[] >> simp[] >>
+     conj_tac >- (qexistsl_tac [`dst`, `q + LENGTH before`, `pre`] >>
+       gvs[Abbr `n`, Abbr `q`, Abbr `is`]) >> metis_tac[]) >>
+  `y = x` by (fs[] >> metis_tac[current_history_name_unique]) >> metis_tac[]
 QED
 
 Theorem current_cut_prefix_phi_effect:
@@ -2125,7 +2153,7 @@ Theorem current_cut_prefix_phi_effect:
   lookup_block h fn.fn_blocks = SOME old /\ lookup_block h renamed = SOME new /\
   lookup_block p fn.fn_blocks = SOME pred /\ A h = current_block_annotations old pre /\
   bb = simplify_current_phi_block new /\
-  current_prefix_back
+  current_prefix_back (\z x. ?t. MEM (t,x,z) H)
     (TAKE (LENGTH pre + LENGTH (collect_phis old.bb_instructions) -
        phi_prefix_length bb.bb_instructions)
       (DROP (phi_prefix_length bb.bb_instructions) bb.bb_instructions))
@@ -2173,6 +2201,47 @@ Resume current_cut_inv_block_entry_prefix[prefix_phi_relation]:
   reverse conj_tac >- metis_tac[] >>
   qexistsl_tac [`t.vs_current_bb`, `b'`, `pre`] >>
   simp[current_prefix_back_def]
+QED
+
+Resume current_cut_inv_block_entry_prefix[prefix_copy_chain]:
+  `!k. phi_prefix_length b'.bb_instructions <= k /\
+       k < LENGTH pre + LENGTH (collect_phis old_h.bb_instructions) ==>
+       current_copy_payload (EL k b'.bb_instructions)` by
+    (rpt strip_tac >> irule current_prefix_actual_payload >> metis_tac[]) >>
+  `LENGTH pre + LENGTH (collect_phis old_h.bb_instructions) <=
+    LENGTH b'.bb_instructions` by
+    (qspec_then `new.bb_instructions` mp_tac
+      venomExecProofsTheory.phi_prefix_length_le >> simp[]) >>
+  `!k. phi_prefix_length b'.bb_instructions <= k /\
+       k < LENGTH pre + LENGTH (collect_phis old_h.bb_instructions) ==>
+       copy_rename_ok fn t
+         (current_prefix_map (\z x. ?t. MEM (t,x,z) H)
+           (TAKE (LENGTH pre + LENGTH (collect_phis old_h.bb_instructions) - k)
+             (DROP k b'.bb_instructions))
+           (current_cut_sg fn A renamed H events h
+             (LENGTH (collect_phis old_h.bb_instructions))))
+         (EL k b'.bb_instructions)
+         (current_prefix_map (\z x. ?t. MEM (t,x,z) H)
+           (TAKE (LENGTH pre + LENGTH (collect_phis old_h.bb_instructions) - SUC k)
+             (DROP (SUC k) b'.bb_instructions))
+           (current_cut_sg fn A renamed H events h
+             (LENGTH (collect_phis old_h.bb_instructions))))` by
+    (rpt strip_tac >> irule (cj 2 current_prefix_map_chain) >>
+     conj_tac >- simp[] >> reverse conj_tac >- simp[] >>
+     qexists_tac `phi_prefix_length b'.bb_instructions` >>
+     simp[] >> reverse (rpt strip_tac)
+     >- (qpat_x_assum `!k. _ ==> current_copy_payload _` drule_all >>
+         simp[current_copy_payload_def] >> metis_tac[]) >>
+     `blocks_have_leading_phi fn.fn_blocks` by
+       (Cases_on `blocks_have_leading_phi fn.fn_blocks` >>
+        gvs[current_cleanup_if_lookup]) >>
+     `b' = simplify_current_phi_block new` by gvs[current_cleanup_if_lookup] >>
+     drule_all current_cut_actual_copy_source_endpoint >> strip_tac >>
+     simp[phi_alias_def, block_insts_def] >> metis_tac[]) >>
+  rpt gen_tac >> strip_tac >> conj_tac
+  >- (qpat_x_assum `!k. _ ==> current_copy_payload _` drule_all >>
+      simp[current_copy_payload_def] >> metis_tac[]) >>
+  first_x_assum irule >> simp[]
 QED
 
 Finalise current_cut_inv_block_entry_prefix

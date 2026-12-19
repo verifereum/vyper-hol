@@ -1,5 +1,6 @@
 Theory makeSsaCurrentSingleNonphiDef
 Ancestors
+  makeSsaCurrentPlacementDefs
   makeSsaCurrentPlacementCut makeSsaCurrentDefSupport makeSsaCurrentPlacement
   makeSsaCurrentLiveTransport makeSsaCurrentDemandDominance
   makeSsaCurrentDominanceBridge makeSsaCurrentFrontier

@@ -13,7 +13,7 @@
 Theory o1MakeSsaRows
 Ancestors
   o1MakeSsaFormats o1MakeSsaFrontier o1MakeSsaCfg o1PassContract
-  makeSsaDefs makeSsaCurrentProps makeSsaCurrentInputOk makeSsaOrder
+  makeSsaDefs makeSsaCurrentProps makeSsaCurrentInputOk makeSsaCurrentPlacementDefs makeSsaOrder
   makeSsaCurrentNonDegenerate makeSsaCurrentWfSsa
   venomPassDispatcher venomPassSchedule venomFnScheduleRunnerProps
   fmpStepBridge unitShapeDefs simplifyCfgStruct simplifyCfgDefs venomWf
@@ -245,7 +245,8 @@ Theorem make_ssa_step_rows:
   o1_fn_row (SUC k) out.fpo_function
 Proof
   strip_tac >>
-  `make_ssa_input_ok fn` by gvs[o1_fn_row_def] >>
+  `make_ssa_precondition fn` by
+    (fs[o1_fn_row_def, make_ssa_input_ok_iff_precondition]) >>
   `MEM fn observed.cu_context.ctx_functions` by
     (gvs[fn_pass_step_def] >> drule lookup_unique_function_member >> simp[]) >>
   `o1_fn_shape observed.cu_context fn` by gvs[o1_ctx_shape_def, EVERY_MEM] >>
@@ -268,7 +269,7 @@ Proof
     gvs[o1_fn_row_def] >>
   `wf_ssa out.fpo_function` by
     (drule_at (Pat `make_ssa_current_fn _ _ = _`) make_ssa_current_fn_wf_ssa >>
-     impl_tac >- (fs[make_ssa_input_ok_def] >> metis_tac[]) >> simp[]) >>
+     impl_tac >- (fs[make_ssa_precondition_def] >> metis_tac[]) >> simp[]) >>
   `EVERY (\i. i.inst_opcode <> ALLOCA) (fn_insts out.fpo_function)` by
     (drule make_ssa_current_fn_opcodes >>
      disch_then (qspec_then `\lbl op. op <> ALLOCA` mp_tac) >> simp[] >>
