@@ -1,8 +1,10 @@
 Theory loadElimSites
 Ancestors
   loadElimDynRooted loadElimBPWriteHistory o2DynRootsDefs
+  loadElimTraceOccurrences loadElimRootDominance loadElimReachedNormalize
+  loadElimOccurrence loadElimLastWriter loadElimReachableSSA loadElimReachableNormalize
   basePtrDefs dfgDefs dfgAnalysisProps cfgDefs contextCodegenRel codegenRel memLocDefs
-  venomExecSemantics venomInst venomState venomWf finite_map words arithmetic
+  venomExecSemantics venomExecProofs venomInst venomState venomWf finite_map words arithmetic
   dftGasFromListTraceDefs list
   concretizePtrBPOrigins concretizeMemLocDefs basePtrConvergence
   pointerConfinedDefs lowerDloadPtrClosure pred_set
@@ -89,6 +91,41 @@ Proof
        (irule MOD_UNIQUE >> qexists_tac `1` >> simp[] >> decide_tac) >>
      decide_tac) >>
   fs[LESS_MOD] >> decide_tac
+QED
+
+Theorem le_occ_normalize_address_root:
+  wf_function fn /\ fn_inst_wf fn /\ le_reachable_ssa fn /\
+  fn_entry_label fn = SOME s0.vs_current_bb /\
+  le_occ_prefix C fn s0 es inst s /\
+  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+  inst.inst_opcode <> PHI /\ MEM addr inst.inst_operands /\
+  dfg = dfg_build_function fn /\ bp = bp_analyze (cfg_analyze fn) fn /\
+  R = FOLDL (le_occ_root_step fn) empty_roots es /\
+  normalize_operand dfg [] addr = Var v ==>
+  def_available_at fn bb (SOME inst) v /\
+  eval_operand (Var v) s = eval_operand addr s /\
+  ?src. addr = Var src /\ bp_get_ptrs bp src = bp_get_ptrs bp v /\
+        FLOOKUP R.re_vars src = FLOOKUP R.re_vars v
+Proof
+  strip_tac >>
+  `MEM bb fn.fn_blocks /\ fn_reachable fn bb.bb_label` by
+    metis_tac[lookup_block_MEM, le_occ_prefix_reachable] >>
+  `?j. j < LENGTH bb.bb_instructions /\ EL j bb.bb_instructions = inst` by
+    metis_tac[le_occ_prefix_active, le_active_inst_lookup, optionTheory.SOME_11] >>
+  `MEM inst bb.bb_instructions` by metis_tac[EL_MEM] >>
+  `!u. addr = Var u ==> def_available_at fn bb (SOME inst) u` by
+    (rpt strip_tac >> irule le_reachable_ssa_ordinary_available >> metis_tac[]) >>
+  `def_available_at fn bb (SOME inst) v` by
+    metis_tac[le_reachable_normalize_ordinary_use_available] >>
+  `eval_operand (Var v) s = eval_operand addr s` by
+    (mp_tac (Q.INST [`i` |-> `inst`, `op` |-> `addr`, `visited` |-> `[]`]
+       le_occ_available_normalize_eval) >>
+     metis_tac[]) >>
+  simp[] >>
+  drule_all le_available_normalize_ptrs >> strip_tac >>
+  `normalize_operand (dfg_build_function fn) [] addr = Var v` by metis_tac[] >>
+  drule_all le_occ_available_normalize_roots >> strip_tac >>
+  gvs[]
 QED
 
 Triviality le_unbounded_bp_origins:
