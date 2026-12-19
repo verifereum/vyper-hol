@@ -3444,3 +3444,120 @@ Proof
   rename1 `case bound of Fixed _ => F | Dynamic _ => T` >>
   Cases_on `bound` >> simp[added_insts_return_every, BETA_RULE subscript_steps_no_invoke]
 QED
+
+val builtin_callback_operand = ``\args e.
+  MEM e args \/
+  (?ann et bd es. MEM (Builtin ann (MakeArray et bd) es) args /\ MEM e es) \/
+  (?src. MEM src args /\ is_extcode src /\ e = extcode_addr_expr src) \/
+  (?d k src. MEM src args /\ MEM e (bool_chain_operands d k src))``;
+
+Triviality index_uncurry_sequence:
+  UNCURRY k (UNCURRY m r) = UNCURRY (\v st. UNCURRY k (m v st)) r
+Proof
+  Cases_on `r` >> simp[]
+QED
+
+fun builtin_contained_tac thms =
+  rpt (FIRST [invoke_uncurry_tac,
+    CHANGED_TAC (simp ([ci_mono_refl, added_insts_empty, added_insts_fresh_var_every,
+      added_insts_fresh_label_every, added_insts_new_block_every, fixed_emit_no_invoke,
+      ci_mono_unwrap_value, staging_steps_no_invoke, no_invoke_steps_imply_contained,
+      invoke_value_wrapper_state] @ thms)),
+    IF_CASES_TAC, gen_tac]);
+
+val contained_literal_vv =
+  SIMP_RULE (srw_ss()) [compile_expr_body_def, expr_type_def]
+    (cj 1 (BETA_RULE contained_literal_and_name_invokes));
+
+val builtin_dispatch_steps = [BETA_RULE builtin_fixed_operands_no_invoke,
+  BETA_RULE builtin_buffer_and_hash_no_invoke, BETA_RULE builtin_membership_no_invoke,
+  BETA_RULE binary_arithmetic_no_invoke, added_insts_return_every, contained_literal_vv];
+
+fun split_compiler_result_case (asl,g) =
+  let
+    val result = find_term (fn tm =>
+      case total dest_comb tm of
+        SOME (opn,arg) => same_const opn ``SND`` andalso can TypeBase.dest_case arg
+      | NONE => false) g
+    val (_,scrut,_) = TypeBase.dest_case (rand result)
+  in
+    (FULL_STRUCT_CASES_TAC (ISPEC scrut (TypeBase.nchotomy_of (type_of scrut))) >> fs[]) (asl,g)
+  end;
+
+Triviality contained_builtin_dispatch_invokes:
+  (!e ety. ^builtin_callback_operand args e ==>
+      ^contained_value_invokes func Q (cfn ce ety e)) /\
+  builtin_arity bi <= LENGTH args ==>
+  ^contained_value_invokes func Q (compile_builtin_dispatch_body cfn ce rt ty bi args)
+Proof
+  BETA_TAC >> strip_tac >>
+  `!e ety. ^builtin_callback_operand args e ==>
+      ^contained_operand_invokes func Q (lower_value cfn ce ety e)` by
+    (BETA_TAC >> rpt gen_tac >> disch_tac >> irule contained_lower_value_invokes >>
+     first_x_assum match_mp_tac >> simp[]) >>
+  `!v e. MEM e args ==>
+      ^contained_operand_invokes func Q (compile_acc cfn ce e v)` by
+    (rpt gen_tac >> disch_tac >> irule contained_acc_invokes >> BETA_TAC >>
+     first_x_assum match_mp_tac >> simp[]) >>
+  `!es ann et bd. MEM (Builtin ann (MakeArray et bd) es) args ==>
+      ^(inst [alpha |-> ``:operand list``] contained_invokes) func Q
+        (compile_multi_exprs cfn ce es)` by
+    (BETA_TAC >> rpt gen_tac >> disch_tac >> irule contained_multi_exprs_invokes >>
+     rpt gen_tac >> disch_tac >> first_x_assum match_mp_tac >>
+     disj2_tac >> disj1_tac >> metis_tac[]) >>
+  `!d k src result exit. MEM src args ==>
+      ^(inst [alpha |-> ``:unit``] contained_invokes) func Q
+        (compile_bool_chain_ops cfn ce d result exit (bool_chain_operands d k src))` by
+    (rpt gen_tac >> disch_tac >> irule contained_bool_chain_invokes >> BETA_TAC >>
+     gen_tac >> disch_tac >> first_x_assum match_mp_tac >> metis_tac[]) >>
+  `^contained_collection_callbacks func Q cfn ce args` by
+    (BETA_TAC >> gen_tac >> disch_tac >> first_x_assum match_mp_tac >> simp[]) >>
+  `!dst infos off. ^(inst [alpha |-> ``:unit``] contained_invokes) func Q
+      (compile_concat cfn ce args dst infos off)` by
+    (rpt gen_tac >> irule contained_concat_invokes >> simp[]) >>
+  `!dst tys off. ^contained_operand_invokes func Q (compile_make_tuple cfn ce args tys dst off)` by
+    (rpt gen_tac >> irule contained_make_tuple_invokes >> simp[]) >>
+  `!dst et sz lw. ^contained_operand_invokes func Q (compile_make_array cfn ce args et sz lw dst)` by
+    (rpt gen_tac >> irule contained_make_array_invokes >> simp[]) >>
+  rule_assum_tac BETA_RULE >>
+  strip_assume_tac (BETA_RULE contained_scalar_builtin_steps) >>
+  Cases_on `bi` >> fs[loweringShapePropsTheory.builtin_arity_def] >>
+  TRY (`MEM (HD args) args` by (Cases_on `args` >> fs[])) >>
+  TRY (`MEM (EL 1 args) args` by (irule EL_MEM >> decide_tac)) >>
+  TRY (`MEM (EL 2 args) args` by (irule EL_MEM >> decide_tac)) >>
+  TRY (`MEM (EL 3 args) args` by (irule EL_MEM >> decide_tac)) >>
+  `HD (TL (args:expr list)) = EL 1 args` by (PURE_REWRITE_TAC [arithmeticTheory.ONE, EL] >> REFL_TAC) >>
+  simp[compile_builtin_dispatch_body_def, LET_THM, invoke_value_wrapper_state] >>
+  builtin_contained_tac builtin_dispatch_steps >>
+  TRY split_compiler_result_case >>
+  builtin_contained_tac builtin_dispatch_steps >>
+  TRY split_compiler_result_case >>
+  builtin_contained_tac builtin_dispatch_steps >>
+  TRY split_compiler_result_case >>
+  builtin_contained_tac builtin_dispatch_steps >>
+  TRY (qmatch_goalsub_abbrev_tac `fn_has_code _ (SND (compile_literal_vv _ _ _)) _ ==> _` >>
+    strip_tac >> irule (cj 2 contained_literal_vv) >>
+    qexists_tac `func` >> first_assum ACCEPT_TAC) >>
+  TRY (qmatch_goalsub_abbrev_tac `bytestring_literal_hash (HD args)` >>
+    Cases_on `bytestring_literal_hash (HD args)` >>
+    Cases_on `bytestring_literal_hash (EL 1 args)` >>
+    simp[index_uncurry_sequence, fixed_emit_no_invoke, invoke_value_wrapper_state] >>
+    builtin_contained_tac (compile_bytestring_hash_def :: builtin_dispatch_steps) >>
+    invoke_contained_steps_tac [compile_bytestring_hash_def]) >>
+  TRY (qmatch_goalsub_abbrev_tac `SND (compile_multi_exprs cfn ce _ _)` >>
+    qpat_x_assum `!es ann et bd. MEM (Builtin ann (MakeArray et bd) es) args ==> _` irule >>
+    goal_assum (drule_at Any)) >>
+  TRY (qmatch_goalsub_abbrev_tac `fn_has_code _ (SND (compile_list_membership_in _ _ _)) _ ==> _` >>
+    strip_tac >> irule (cj 2 (cj 1 (BETA_RULE builtin_membership_no_invoke))) >>
+    qexists_tac `func` >> first_assum ACCEPT_TAC) >>
+  TRY (qmatch_goalsub_abbrev_tac `fn_has_code _ (SND (compile_list_membership_notin _ _ _)) _ ==> _` >>
+    strip_tac >> irule (cj 2 (cj 2 (BETA_RULE builtin_membership_no_invoke))) >>
+    qexists_tac `func` >> first_assum ACCEPT_TAC) >>
+  TRY (qmatch_goalsub_abbrev_tac `SND (compile_bytestring_src _ _)` >>
+    invoke_contained_steps_tac [builtinBytesTheory.compile_bytestring_src_def]) >>
+  TRY (qmatch_goalsub_abbrev_tac `SND (lower_value _ _ _ (extcode_addr_expr (HD args)) _)` >>
+    first_x_assum match_mp_tac >> disj2_tac >> disj2_tac >> disj1_tac >>
+    qexists_tac `HD args` >> simp[]) >>
+  rename1 `SND (_ (parts:operand # operand) st)` >>
+  PairCases_on `parts` >> simp[] >> builtin_contained_tac builtin_dispatch_steps
+QED
