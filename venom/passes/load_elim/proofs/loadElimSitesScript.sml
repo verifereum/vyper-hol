@@ -39,6 +39,52 @@ Definition le_occ_site_def:
     else FLOOKUP s.vs_allocas aid
 End
 
+Overload le_occ_allocation_agree[local] =
+  “\e d. case (e,d) of
+     (StepOcc bb n _ s _, StepOcc tb m _ t _) =>
+       dyn_alloc_site (EL n bb.bb_instructions) s =
+         dyn_alloc_site (EL m tb.bb_instructions) t /\
+       (dyn_alloc_site (EL n bb.bb_instructions) s <> NONE ==>
+         (EL n bb.bb_instructions).inst_id = (EL m tb.bb_instructions).inst_id)
+   | (PhiOcc _ _ _, PhiOcc _ _ _) => T
+   | _ => F”
+
+Triviality le_occ_root_step_agree:
+  R.re_counts = R2.re_counts /\ R.re_sites = R2.re_sites /\
+  le_occ_allocation_agree e d ==>
+  (le_occ_root_step fn R e).re_counts = (le_occ_root_step out R2 d).re_counts /\
+  (le_occ_root_step fn R e).re_sites = (le_occ_root_step out R2 d).re_sites
+Proof
+  namedCases_on `e` ["bb n k s u", "bb s u"] >>
+  namedCases_on `d` ["tb m l t v", "tb t v"] >>
+  simp[le_occ_root_step_def] >> strip_tac
+  >- (Cases_on `dyn_alloc_site (EL m tb.bb_instructions) t` >>
+      gvs[gen_step_def]) >>
+  simp[entry_roots_def] >> rpt CASE_TAC >> simp[]
+QED
+
+Triviality le_occ_root_fold_agree:
+  !h hs R R2.
+  LIST_REL le_occ_allocation_agree h hs /\
+  R.re_counts = R2.re_counts /\ R.re_sites = R2.re_sites ==>
+  (FOLDL (le_occ_root_step fn) R h).re_counts =
+    (FOLDL (le_occ_root_step out) R2 hs).re_counts /\
+  (FOLDL (le_occ_root_step fn) R h).re_sites =
+    (FOLDL (le_occ_root_step out) R2 hs).re_sites
+Proof
+  Induct >> Cases_on `hs` >> simp[] >> rpt gen_tac >> strip_tac >>
+  first_x_assum irule >> simp[] >> irule (BETA_RULE le_occ_root_step_agree) >> simp[]
+QED
+
+Theorem le_occ_site_agree:
+  LIST_REL le_occ_allocation_agree h hs /\ s.vs_allocas = t.vs_allocas ==>
+  le_occ_site dfg fn h s = le_occ_site dfg out hs t
+Proof
+  strip_tac >>
+  mp_tac (Q.SPECL [`h`, `hs`, `empty_roots`, `empty_roots`] le_occ_root_fold_agree) >>
+  simp[FUN_EQ_THM, le_occ_site_def]
+QED
+
 Theorem le_occ_site_at_visit:
   EL k vs = (e,fn,inst,s) /\
   roots_at vs k = FOLDL (le_occ_root_step fn) empty_roots h ==>
