@@ -59,7 +59,7 @@ Theorem fmp_row_code_end_lifetime:
   EVERY fmp_sig_no_param observed.cu_context.ctx_functions /\
   (!x. code_end_var f x ==>
     ?d op. MEM d (fn_insts f) /\ d.inst_opcode = ADD /\
-      d.inst_operands = [op; Label "code_end"] /\ d.inst_outputs = [x] /\
+      d.inst_operands = [Label "code_end"; op] /\ d.inst_outputs = [x] /\
       (!k. MEM k (fn_insts f) /\ MEM x k.inst_outputs ==> k = d) /\
       (!bb j. MEM bb f.fn_blocks /\ MEM j bb.bb_instructions /\
          MEM (Var x) j.inst_operands ==>
@@ -69,7 +69,7 @@ Theorem fmp_row_code_end_lifetime:
          ?pre post. bb.bb_instructions = pre ++ d::j::post)) ==>
   !x. code_end_var out.fpo_function x ==>
     ?d op. MEM d (fn_insts out.fpo_function) /\ d.inst_opcode = ADD /\
-      d.inst_operands = [op; Label "code_end"] /\ d.inst_outputs = [x] /\
+      d.inst_operands = [Label "code_end"; op] /\ d.inst_outputs = [x] /\
       (!k. MEM k (fn_insts out.fpo_function) /\
            MEM x k.inst_outputs ==> k = d) /\
       (!bb j. MEM bb out.fpo_function.fn_blocks /\

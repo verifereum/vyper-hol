@@ -286,7 +286,7 @@ QED
 Theorem dloadbytes_two_step_boundary:
   dload_boundary_core fl lo fs V Ws PG PH G H tn un s t cs ds /\
   i.inst_opcode = DLOADBYTES /\ i.inst_operands = [dst;off;sz] /\ i.inst_outputs = [] /\
-  a.inst_opcode = ADD /\ a.inst_operands = [off;Label "code_end"] /\ a.inst_outputs = [cv] /\
+  a.inst_opcode = ADD /\ a.inst_operands = [Label "code_end";off] /\ a.inst_outputs = [cv] /\
   c.inst_opcode = CODECOPY /\ c.inst_operands = [dst;Var cv;sz] /\ c.inst_outputs = [] /\
   cv NOTIN V /\ dst <> Var cv /\ sz <> Var cv /\
   (!v. MEM (Var v) i.inst_operands ==> v IN V) /\
@@ -321,7 +321,8 @@ Proof
     eval_operand (Label "code_end") t = SOME e /\ v1 = update_var cv (ox+e) t` by
     (qpat_x_assum `step_inst_base _ _ = _` kall_tac >>
      qpat_x_assum `step_inst_base _ _ = _` mp_tac >>
-     simp[step_inst_base_def, exec_pure2_def, AllCaseEqs()] >> metis_tac[]) >>
+     simp[step_inst_base_def, exec_pure2_def, AllCaseEqs()] >>
+     metis_tac[wordsTheory.WORD_ADD_COMM]) >>
   `?y z. eval_operand dst t = SOME y /\ eval_operand sz t = SOME z` by
     (qpat_x_assum `step_inst_base c t1 = OK v2` mp_tac >>
      simp[step_inst_base_def, AllCaseEqs()] >> strip_tac >>

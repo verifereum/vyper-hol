@@ -1,7 +1,7 @@
 (* Static O1 uses one source oracle for simulation, requests and memory. *)
 Theory o1StaticPipelineCompose
 Ancestors
-  o1ContractMakeSsaReplay
+  o1ContractMakeSsaReplay o1ContractMakeSsaPresort
   o1PipelineCompose o1PassContract o1ContractMakeSsa o1ContractLowerDloadStage
   o1ContractConcretize o1ContractFmpLowering o1ContractSimplifyCfg o1ContractSue
   o1ContractCfgNorm o1LowerDloadRequests o1RequestContract dftWaveStaticGasContract
@@ -128,11 +128,8 @@ Proof
        o1_static_stage_concretize_mem_loc_headroom) >>
      simp[pass_fuel_def, o1_fn_passes_def]) >>
   `ctx_abort_rq D (stage 0) (stage 1) v3 v3` by
-    (`ctx_bisim (stage 0) (stage 1)` by
-       (irule make_ssa_stage_bisim >>
-        fs[o1_inv_def, o1_walk_src_inv_def] >> metis_tac[]) >>
-     irule ctx_bisim_ctx_abort_rq >>
-     gvs[o1_initial_state_ok_def, ctx_pass_stage_def]) >>
+    (irule o1ContractMakeSsaPresortTheory.make_ssa_stage_abort_rq >>
+     fs[o1_inv_def, o1_walk_src_inv_def, o1_initial_state_ok_def] >> metis_tac[]) >>
   `ctx_abort_rq D (stage 1) (stage 2) v3 v3` by
     (irule lower_dload_stage_abort_rq_static >>
      fs[o1_inv_def] >> metis_tac[]) >>

@@ -147,7 +147,7 @@ Proof
   fs[EL_APPEND_EQN, ld_shared_agree_def, fmp_src_root_def]
 QED
 
-Theorem frame_reachable_internal_entry_fields[local]:
+Theorem frame_reachable_internal_entry_fields:
   EVERY wf_function C.ctx_functions /\
   frame_reachable vs C (f::stk) PG G tn fn inst s /\ fn_entry_state fn s ==>
   s.vs_fmp = f.cf_state.vs_fmp /\ LENGTH PG = LENGTH s.vs_params /\ G = FEMPTY

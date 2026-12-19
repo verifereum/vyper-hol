@@ -42,8 +42,7 @@ Proof
   `?ostk OPG OG OT. ricf_history_origin vs C ctx0 log p ostk OPG OG OT` by
     (fs[ricf_history_cursor_def] >> metis_tac[]) >>
   drule_all ricf_history_origin_original_allocas >> strip_tac >>
-  `dfg_get_def (dfg_build_function p.rpe_fn)
-     (icf_assign_root (dfg_build_function p.rpe_fn) {} dst) = SOME da /\
+  `dfg_get_def (dfg_build_function p.rpe_fn) root = SOME da /\
    dfg_get_def (dfg_build_function p.rpe_fn) sv = SOME sa` by
     (conj_tac >> irule dfg_build_function_ssa_def >> simp[]) >>
   gvs[] >>

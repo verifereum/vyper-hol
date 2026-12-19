@@ -6,7 +6,7 @@ Ancestors
 Theorem flip_operands_label_seed:
   label_positions_ok j /\ is_flippable j.inst_opcode /\
   (flip_operands j).inst_opcode = ADD /\
-  (flip_operands j).inst_operands = [op; Label "code_end"] ==> F
+  (flip_operands j).inst_operands = [Label "code_end"; op] ==> F
 Proof
   Cases_on `j.inst_operands` >> simp[flip_operands_def] >>
   Cases_on `t` >> simp[flip_operands_def] >>

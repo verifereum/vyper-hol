@@ -478,7 +478,7 @@ Proof
   simp[rusp_block_insts_sublist]
 QED
 
-Theorem rusp_cfg_edge_eq[local]:
+Theorem rusp_cfg_edge_eq:
   !fn. wf_function fn ==>
        fn_cfg_edge (remove_unused_single_pass_with preserve fn) = fn_cfg_edge fn
 Proof

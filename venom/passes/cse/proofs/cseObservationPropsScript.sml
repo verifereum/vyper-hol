@@ -1,5 +1,5 @@
 Theory cseObservationProps
-Ancestors cseHistoryProps venomInst venomInstProps venomExecSemantics venomState
+Ancestors cseHistoryProps cseExecutionProps venomInst venomInstProps venomExecSemantics venomState
   venomEffects venomInstProofs1 vfmState list availExprProofs dftBlockSim
 Libs cseReplayLib
 

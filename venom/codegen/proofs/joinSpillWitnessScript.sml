@@ -110,8 +110,8 @@ fun timed name f x =
 val plan_eval =
   let
     val lookup_none = GSYM (CONJUNCT1 (SPEC_ALL finite_mapTheory.flookup_thm))
-    val add_defs_lookup = REWRITE_RULE [lookup_none] dfgDefsTheory.dfg_add_defs_def
-    val cs = computeLib.add_thms [add_defs_lookup] (computeLib.the_compset ())
+    val build_lookup = REWRITE_RULE [lookup_none] dfgDefsTheory.dfg_build_insts_rev_def
+    val cs = computeLib.add_thms [build_lookup] (computeLib.the_compset ())
   in
     computeLib.CBV_CONV (computeLib.set_skip cs boolSyntax.conditional (SOME 1))
   end;

@@ -11,7 +11,7 @@ Ancestors
   finite_map list pred_set words byte
 
 Theorem ricf_opaque_frame_write_memory[local]:
-  ricf_opaque_frame_agree fn D X sites PG G tn s t /\
+  ricf_opaque_frame_agree dyn fn D X sites PG G tn s t /\
   LENGTH xs = len /\ LENGTH ys = len /\
   (tn.t_mem DIFF {i | dst <= i /\ i < dst+len}) SUBSET M /\
   (!k. k < len /\ dst+k NOTIN M ==> EL k xs = EL k ys) /\
@@ -20,7 +20,7 @@ Theorem ricf_opaque_frame_write_memory[local]:
     ~(dst <= sb+k /\ sb+k < dst+len) /\
     (db+k IN M <=> db+k IN tn.t_mem) /\
     (sb+k IN M <=> sb+k IN tn.t_mem)) ==>
-  ricf_opaque_frame_agree fn D X sites PG G (tn with t_mem := M)
+  ricf_opaque_frame_agree dyn fn D X sites PG G (tn with t_mem := M)
     (write_memory_with_expansion dst xs s) (write_memory_with_expansion dst ys t)
 Proof
   simp[ricf_opaque_frame_agree_def] >> strip_tac >>
@@ -65,9 +65,9 @@ Theorem ricf_execution_write_memory_next:
     ledger E sites maps targets (tn with t_mem := M)
 Proof
   strip_tac >>
-  `ricf_opaque_frame_agree fn D (ircf_dead (ricf_original_copy_ids C) s stk)
+  `ricf_opaque_frame_agree F fn D (ircf_dead (ricf_original_copy_ids C) s stk)
     sites (ricf_complete_params PG s.vs_params) G tn s t /\
-   ricf_opaque_live_stack_agree D (ricf_original_copy_ids C) tn maps stk targets s t /\
+   ricf_opaque_live_stack_agree F D (ricf_original_copy_ids C) tn maps stk targets s t /\
    ircf_cross tn (ricf_phase_ranges 0 ledger) s t /\
    ricf_cert_crosses tn (ricf_phase_stack_ranges stk ledger) stk s t /\
    ricf_support_agree B E tn s t` by fs[ricf_execution_invariant_def] >>

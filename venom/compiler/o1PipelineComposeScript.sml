@@ -18,6 +18,7 @@
  *)
 Theory o1PipelineCompose
 Ancestors
+  o1MakeSsaArityBack o1ContractMakeSsaPresort
   o1LabelFlowStaticContracts fmpStageRootRoom fmpRestoreEraseProps
   o1ContractMakeSsa o1ContractLowerDloadSim concretizeStageSim
   o1ContractFmpLowering o1ContractSue o1ContractCfgNorm
