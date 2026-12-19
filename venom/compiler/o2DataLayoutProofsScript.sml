@@ -138,7 +138,7 @@ Proof
   simp[resolve_label_addr_def, SING_DEF, CHOICE_SING]
 QED
 
-Theorem resolve_label_addr_pullback[local]:
+Theorem resolve_label_addr_pullback:
   (!k. FLOOKUP m k = if k IN keys then FLOOKUP n (move k) else NONE) /\
   (!k j. k IN keys /\ j IN keys /\ move k = move j ==> k = j) /\
   l IN keys /\ resolve_label_addr n a = SOME (move l) ==>
@@ -192,7 +192,7 @@ Proof
   metis_tac[]
 QED
 
-Theorem data_sections_laid_out_pullback[local]:
+Theorem data_sections_laid_out_pullback:
   labels_relabeled unit rels s t /\
   EVERY (data_section_laid_out t)
     (apply_unit_data_relabels rels (unit with cu_context := ctx)).cu_data_segment ==>
@@ -216,7 +216,7 @@ Proof
   metis_tac[]
 QED
 
-Theorem unit_label_refs_avoid_fixed[local]:
+Theorem unit_label_refs_avoid_fixed:
   unit_labels_wf unit /\ unit_data_refs_ok unit /\
   MEM l (unit_data_label_refs unit) ==>
   l <> "code_end" /\ ~MEM l (MAP (\ds. ds.ds_label) unit.cu_data_segment)

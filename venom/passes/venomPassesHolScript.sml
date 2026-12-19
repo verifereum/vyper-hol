@@ -54,6 +54,7 @@ Ancestors
   (* O2 instruction shape, pass contracts and data-reference obligation *)
   o2FunctionInlinerContract o2PassDataRefs
   o2RevertPayloadInstances
+  o2ScheduleDecomp[qualified,ignore_grammar]
   (* O2 per-function passes between FmpLowering and FmpPrune *)
   o2MiddleStretch
   o2FrameRunner
