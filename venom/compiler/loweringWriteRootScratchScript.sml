@@ -4061,6 +4061,230 @@ Proof
     (simp[MEM])
 QED
 
+Triviality write_step_emit_op_frame:
+  (!id out ops v issued. mem_write_ops (mk_inst id opc operands [out]) = SOME ops /\
+                         ops.iao_ofst = Var v /\ frame issued ==>
+    ^usable_write_address P func issued v) ==>
+  ^(inst [alpha |-> ``:operand``] write_step) last
+    (\issued st. ^write_base_invariant P first last func ce reserved issued st /\ frame issued)
+    (emit_op opc operands)
+    (\value issued st. ^write_base_invariant P first last func ce reserved issued st /\ frame issued)
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> strip_tac >>
+  conj_tac >- simp[ci_mono_emit_op] >>
+  rpt gen_tac >> disch_then
+    (CONJUNCTS_THEN2 (CONJUNCTS_THEN2 ASSUME_TAC ASSUME_TAC) STRIP_ASSUME_TAC) >>
+  rename1 `emit_op opc operands st = (value,next)` >>
+  drule added_insts_emit_op >> strip_tac >>
+  qexists_tac `issued` >> conj_tac >- simp[] >>
+  conj_tac >| [ALL_TAC, first_assum ACCEPT_TAC] >>
+  match_mp_tac (full_beta (Q.INST [`before_emit` |-> `st`]
+    write_root_invariant_append)) >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  simp[] >> rpt gen_tac >> strip_tac >>
+  rename1 `ops.iao_ofst = Var addr` >>
+  qpat_assum `!id out ops v issued. mem_write_ops _ = SOME ops /\ _ ==> _`
+    (qspecl_then [`st.cs_next_id`, `q`, `ops`, `addr`, `issued`] mp_tac) >>
+  fs[mk_inst_def]
+QED
+
+Triviality write_step_staticcall:
+  ^(inst [alpha |-> ``:operand``] write_step) last
+    (^write_at P first last func ce reserved dst)
+    (emit_op STATICCALL [gas; addr; src; len; dst; cap])
+    (\v. ^write_at P first last func ce reserved dst)
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
+  match_mp_tac (full_beta (Q.INST [
+    `frame` |-> `\issued. ^usable_write_operand P func issued dst`]
+    write_step_emit_op_frame)) >>
+  simp[mk_inst_def, mem_write_ops_def]
+QED
+
+fun write_staticcall_tac dst =
+  write_bind_tac ``:operand`` `\v. ^write_at P first last func ce reserved ^(Parse.Term dst)` >>
+  conj_tac >- MATCH_ACCEPT_TAC (full_beta write_step_staticcall) >> gen_tac;
+
+fun allocate_write_buffer_tac name =
+  write_bind_tac ``:buffer`` `\buf. ^write_at P first last func ce reserved buf.buf_operand` >>
+  conj_tac >- (match_mp_tac (full_beta write_step_alloc_buffer) >> simp[]) >>
+  qx_gen_tac name >>
+  PURE_REWRITE_TAC [fragFuelTheory.comp_bind_return] >> BETA_TAC;
+
+fun write_allocated_word_tac dst =
+  write_ignore_tac `^write_at P first last func ce reserved ^(Parse.Term dst)` >>
+  conj_tac >- (match_mp_tac (full_beta write_step_store_or_copy) >> simp[]);
+
+fun forget_write_address_tac result_ty =
+  ho_match_mp_tac (full_beta (Q.INST [
+    `pre'` |-> `^write_base_invariant P first last func ce reserved`,
+    `post'` |-> `\v. ^write_base_invariant P first last func ce reserved`]
+    (INST_TYPE [alpha |-> result_ty] write_step_consequence))) >>
+  conj_tac >- SIMP_TAC bool_ss [] >> conj_tac >| [ALL_TAC, SIMP_TAC bool_ss []];
+
+Triviality write_step_keccak_buffer:
+  ALL_DISTINCT (state_insts last) /\ ^unique_nonassign_definitions func ==>
+  ^(inst [alpha |-> ``:operand``] write_step) last
+    (^write_base_invariant P first last func ce reserved)
+    (do buf <- compile_alloc_buffer 32;
+        emit_void MSTORE [buf.buf_operand; src];
+        emit_op SHA3 [buf.buf_operand; len]
+     od)
+    (\v. ^write_base_invariant P first last func ce reserved)
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> strip_tac >>
+  allocate_write_buffer_tac `buf` >> write_allocated_word_tac `buf.buf_operand` >>
+  forget_write_address_tac ``:operand`` >>
+  match_mp_tac (full_beta write_base_nonwriting) >> simp[no_write_emit_rule `SHA3`]
+QED
+
+Triviality write_step_keccak_words:
+  ALL_DISTINCT (state_insts last) /\ ^unique_nonassign_definitions func ==>
+  ^(inst [alpha |-> ``:operand``] write_step) last
+    (^write_base_invariant P first last func ce reserved)
+    (compile_keccak256_word src)
+    (\v. ^write_base_invariant P first last func ce reserved) /\
+  ^(inst [alpha |-> ``:operand``] write_step) last
+    (^write_base_invariant P first last func ce reserved)
+    (compile_keccak256_bytesm src m)
+    (\v. ^write_base_invariant P first last func ce reserved)
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> strip_tac >> conj_tac >>
+  PURE_REWRITE_TAC [builtinHashingTheory.compile_keccak256_word_def,
+    builtinHashingTheory.compile_keccak256_bytesm_def, fragFuelTheory.comp_bind_return] >>
+  BETA_TAC >> match_mp_tac (full_beta write_step_keccak_buffer) >> simp[]
+QED
+
+val finish_staticcall_load_tac =
+  write_no_write_bind_tac >>
+  write_staticcall_tac `out.buf_operand` >>
+  PURE_REWRITE_TAC [comp_ignore_bind_def] >>
+  ho_match_mp_tac (full_beta write_step_nonwriting_bind) >>
+  conj_tac >- simp[full_beta no_write_emit_void, mk_inst_def, mem_write_ops_def] >>
+  gen_tac >>
+  forget_write_address_tac ``:operand`` >>
+  match_mp_tac (full_beta write_base_nonwriting) >> simp[no_write_emit_rule `MLOAD`];
+
+Triviality write_step_sha_word_buffer:
+  ALL_DISTINCT (state_insts last) /\ ^unique_nonassign_definitions func ==>
+  ^(inst [alpha |-> ``:operand``] write_step) last
+    (^write_base_invariant P first last func ce reserved)
+    (do in_buf <- compile_alloc_buffer 32;
+        emit_void MSTORE [in_buf.buf_operand; src];
+        out <- compile_alloc_buffer 32;
+        gas <- emit_op GAS [];
+        ok <- emit_op STATICCALL [gas; Lit 2w; in_buf.buf_operand; len; out.buf_operand; Lit 32w];
+        emit_void ASSERT [ok];
+        emit_op MLOAD [out.buf_operand]
+     od)
+    (\v. ^write_base_invariant P first last func ce reserved)
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> strip_tac >>
+  allocate_write_buffer_tac `input` >> write_allocated_word_tac `input.buf_operand` >>
+  forget_write_address_tac ``:operand`` >>
+  allocate_write_buffer_tac `out` >> finish_staticcall_load_tac
+QED
+
+Triviality write_step_sha_words:
+  ALL_DISTINCT (state_insts last) /\ ^unique_nonassign_definitions func ==>
+  ^(inst [alpha |-> ``:operand``] write_step) last
+    (^write_base_invariant P first last func ce reserved)
+    (compile_sha256_word src)
+    (\v. ^write_base_invariant P first last func ce reserved) /\
+  ^(inst [alpha |-> ``:operand``] write_step) last
+    (^write_base_invariant P first last func ce reserved)
+    (compile_sha256_bytesm src m)
+    (\v. ^write_base_invariant P first last func ce reserved)
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> strip_tac >> conj_tac >>
+  PURE_REWRITE_TAC [builtinHashingTheory.compile_sha256_word_def,
+    builtinHashingTheory.compile_sha256_bytesm_def] >>
+  REPEAT (CHANGED_TAC (PURE_REWRITE_TAC [fragFuelTheory.comp_bind_return] >> BETA_TAC)) >>
+  match_mp_tac (full_beta write_step_sha_word_buffer) >> simp[]
+QED
+
+Triviality write_step_sha_bytes:
+  ALL_DISTINCT (state_insts last) /\ ^unique_nonassign_definitions func ==>
+  ^(inst [alpha |-> ``:operand``] write_step) last
+    (^write_base_invariant P first last func ce reserved)
+    (compile_sha256_bytes src)
+    (\v. ^write_base_invariant P first last func ce reserved)
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> strip_tac >>
+  PURE_REWRITE_TAC [builtinHashingTheory.compile_sha256_bytes_def] >>
+  ntac 2 (write_bind_tac ``:operand`` `\v. ^write_base_invariant P first last func ce reserved` >>
+    conj_tac >- (match_mp_tac (full_beta write_base_nonwriting) >>
+                 simp (map no_write_emit_rule [`ADD`, `MLOAD`])) >> gen_tac) >>
+  allocate_write_buffer_tac `out` >> finish_staticcall_load_tac
+QED
+
+Triviality write_step_fresh_bytestring_copy:
+  ALL_DISTINCT (state_insts last) /\ ^unique_nonassign_definitions func ==>
+  ^(inst [alpha |-> ``:operand``] write_step) last
+    (^write_base_invariant P first last func ce reserved)
+    (compile_bytestring_widen_copy dst_size src src_size)
+    (\dst. ^write_at P first last func ce reserved dst)
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> strip_tac >>
+  PURE_REWRITE_TAC [exprLoweringTheory.compile_bytestring_widen_copy_def] >>
+  write_bind_tac ``:buffer`` `\b. ^write_at P first last func ce reserved b.buf_operand` >>
+  conj_tac >- (match_mp_tac (full_beta write_step_alloc_buffer) >> simp[]) >>
+  qx_gen_tac `buf` >>
+  write_ignore_tac `^write_at P first last func ce reserved buf.buf_operand` >>
+  conj_tac >- MATCH_ACCEPT_TAC (full_beta write_step_copy_memory) >>
+  ho_match_mp_tac (full_beta (INST_TYPE [alpha |-> ``:operand``] write_step_return_post)) >>
+  SIMP_TAC bool_ss []
+QED
+
+Triviality write_step_typed_member_fresh:
+  ALL_DISTINCT (state_insts last) /\ ^unique_nonassign_definitions func ==>
+  ^(inst [alpha |-> ``:operand``] write_step) last
+    (^write_base_invariant P first last func ce reserved)
+    (do tmp <- compile_alloc_buffer (type_memory_bytes cenv ty);
+        src <- unwrap_value cenv vv;
+        compile_store_memory cenv src tmp.buf_operand ty src_ty;
+        return tmp.buf_operand
+     od)
+    (\v. ^write_base_invariant P first last func ce reserved)
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> strip_tac >>
+  write_bind_tac ``:buffer`` `\b. ^write_at P first last func ce reserved b.buf_operand` >>
+  conj_tac >- (match_mp_tac (full_beta write_step_alloc_buffer) >> simp[]) >>
+  qx_gen_tac `buf` >>
+  write_bind_tac ``:operand`` `\v. ^write_at P first last func ce reserved buf.buf_operand` >>
+  conj_tac
+  >- (match_mp_tac (full_beta write_step_operand_frame) >>
+      match_mp_tac (full_beta write_step_unwrap_value) >> simp[]) >>
+  gen_tac >> match_mp_tac (full_beta write_step_at_return_after) >>
+  match_mp_tac (full_beta write_step_store_memory) >> simp[]
+QED
+
+Triviality write_step_ifexp_arm:
+  ALL_DISTINCT (state_insts last) /\ ^unique_nonassign_definitions func ==>
+  ^(inst [alpha |-> ``:operand``] write_step) last
+    (^write_base_invariant P first last func ce reserved)
+    (compile_ifexp_arm cenv ty src_ty vv)
+    (\v. ^write_base_invariant P first last func ce reserved)
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> strip_tac >>
+  PURE_REWRITE_TAC [exprLoweringTheory.compile_ifexp_arm_def] >>
+  IF_CASES_TAC >>
+  FIRST [match_mp_tac (full_beta write_step_unwrap_value) >> simp[],
+         match_mp_tac (full_beta write_step_typed_member_fresh) >> simp[]]
+QED
+
+Triviality write_step_materialize_value:
+  ALL_DISTINCT (state_insts last) /\ ^unique_nonassign_definitions func ==>
+  ^(inst [alpha |-> ``:operand``] write_step) last
+    (^write_base_invariant P first last func ce reserved)
+    (compile_materialize_vv cenv ty vv)
+    (\v. ^write_base_invariant P first last func ce reserved)
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> strip_tac >>
+  PURE_REWRITE_TAC [exprLoweringTheory.compile_materialize_vv_def] >>
+  match_mp_tac (full_beta write_step_typed_member_fresh) >> simp[]
+QED
+
 Triviality no_write_fresh_vars:
   !n. ^(inst [alpha |-> ``:string list``] no_write_step) (fresh_vars n)
 Proof
