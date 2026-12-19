@@ -3,6 +3,9 @@ Ancestors
   loadElimDefs loadElimStaticGeneration loadElimBoundaryProvenance
   loadElimTransferProvenance loadElimFrameVisits loadElimTemporalDominance
   loadElimDefinitionCuts loadElimBackwardSelectionAudit
+  loadElimRootDominance loadElimNormalizeAvailability
+  loadElimConfiguredGeneration loadElimKeyReadOperational
+  basePtrDefs memLocDefs
   dfAnalyzeDefs worklistDefs o1PassLift allocaHistory dftGasFromListTraceDefs
   cfgDefs cfgAnalysisProps venomWf venomWfProps venomInst venomExecProofs
   venomInstructionPositionProps venomExecSemantics venomState
@@ -361,4 +364,100 @@ Proof
   mp_tac (Q.INST [`row` |-> `EL g rows`, `p` |-> `[]:(num # num) list`,
                    `fn` |-> `fn`, `j` |-> `z`] le_frame_block_lookup) >>
   simp[] >> strip_tac >> fs[]
+QED
+
+Theorem le_segment_root_operand[local]:
+  (bp_segment_from_ops dfg bp ops).ml_alloca = SOME (Allocation aid) ==>
+  ?v off. ops.iao_ofst = Var v /\
+    bp_ptr_from_op bp (Var v) = SOME (Ptr (Allocation aid) off) /\
+    ~bp_may_include_untracked_root dfg bp [] v
+Proof
+  Cases_on `ops.iao_ofst` >>
+  simp[bp_segment_from_ops_def, ml_undefined_def] >>
+  rename1 `ops.iao_ofst = Var v` >> Cases_on `bp_ptr_from_op bp (Var v)` >> simp[] >>
+  Cases_on `x` >> Cases_on `bp_may_include_untracked_root dfg bp [] v` >> simp[]
+QED
+
+Theorem le_rooted_generator_operand[local]:
+  le_configured_context ctx /\ le_transfer_generates ctx inst (LK_Loc ml) op /\
+  ml.ml_alloca = SOME (Allocation aid) ==>
+  ?v off. MEM (Var v) inst.inst_operands /\
+    bp_ptr_from_op ctx.lctx_bp (Var v) = SOME (Ptr (Allocation aid) off) /\
+    ~bp_may_include_untracked_root ctx.lctx_dfg ctx.lctx_bp [] v
+Proof
+  simp[le_transfer_generates_def] >> strip_tac
+  >- (drule_all le_configured_load_opcode >> strip_tac >>
+      Cases_on `inst.inst_opcode = DLOAD`
+      >- gvs[load_get_read_key_def, use_memloc_for_read_def] >>
+      `MEM (inst.inst_opcode,ctx.lctx_addr_space)
+         [(MLOAD,AddrSp_Memory); (SLOAD,AddrSp_Storage);
+          (TLOAD,AddrSp_Transient); (CALLDATALOAD,AddrSp_Calldata)]` by fs[] >>
+      drule_all (Q.SPEC `ctx.lctx_dfg` le_configured_read_location) >> strip_tac >>
+      gvs[load_get_read_key_def, AllCaseEqs()] >>
+      drule le_segment_root_operand >> simp[] >> metis_tac[]) >>
+  drule_all le_configured_store_opcode >> strip_tac >>
+  drule_all (Q.SPEC `ctx.lctx_dfg` le_configured_write_location) >> strip_tac >>
+  gvs[load_get_write_key_def, AllCaseEqs()] >>
+  drule le_segment_root_operand >> simp[] >> metis_tac[]
+QED
+
+Theorem le_root_dominates_generator[local]:
+  wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn /\ first_block_no_phi fn /\
+  le_configured_context ctx /\ ctx.lctx_dfg = dfg_build_function fn /\
+  ctx.lctx_bp = bp_analyze (cfg_analyze fn) fn /\
+  ml.ml_alloca = SOME (Allocation aid) /\
+  allocation_is_dynamic ctx.lctx_dfg (Allocation aid) /\
+  MEM gb fn.fn_blocks /\ MEM gi gb.bb_instructions /\
+  le_transfer_generates ctx gi (LK_Loc ml) op ==>
+  ?ab a. MEM ab fn.fn_blocks /\ MEM a ab.bb_instructions /\ a.inst_id = aid /\
+    fn_dominates fn ab.bb_label gb.bb_label /\
+    (ab = gb ==>
+     ?m n. m < n /\ n < LENGTH gb.bb_instructions /\
+           EL m gb.bb_instructions = a /\ EL n gb.bb_instructions = gi)
+Proof
+  strip_tac >> drule_all le_rooted_generator_operand >> strip_tac >>
+  `def_available_at fn gb (SOME gi) v` by
+    (`gi.inst_opcode <> PHI` by metis_tac[le_configured_generation_nonphi] >>
+     fs[wf_ssa_def, def_dominates_uses_def] >> first_x_assum drule_all >> simp[]) >>
+  drule_all le_root_dominates >> strip_tac >>
+  gvs[def_available_at_def] >>
+  `ssa_form fn` by fs[wf_ssa_def]
+  >- (`def_inst = a` by metis_tac[ssa_form_output_unique] >>
+      `ab = def_bb` by metis_tac[wf_function_instruction_block] >>
+      qexistsl_tac [`ab`, `a`] >> gvs[]) >>
+  `def_inst = di` by metis_tac[ssa_form_output_unique] >>
+  `def_bb = db` by metis_tac[wf_function_instruction_block] >> gvs[] >>
+  qexistsl_tac [`ab`, `a`] >> simp[] >>
+  conj_tac >- metis_tac[le_fn_dominates_trans] >> strip_tac >> gvs[] >>
+  `db = ab` by metis_tac[le_fn_dominates_antisym, same_label_same_block] >>
+  gvs[] >>
+  `fn_inst_ids_distinct fn` by fs[wf_function_def] >>
+  `n < LENGTH ab.bb_instructions /\ i < LENGTH ab.bb_instructions` by decide_tac >>
+  `n = i` by metis_tac[inst_ids_el_eq] >>
+  qexistsl_tac [`m`, `j`] >> simp[] >> decide_tac
+QED
+
+Theorem le_table_root_fresh:
+  wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn /\ first_block_no_phi fn /\
+  fn_entry_state fn s /\
+  le_configured_context ctx /\ ctx.lctx_dfg = dfg_build_function fn /\
+  ctx.lctx_bp = bp_analyze (cfg_analyze fn) fn /\
+  vs = frame_visits [] (trace_function fuel X fn s) /\
+  k < LENGTH vs /\ EL k vs = (e,fn,inst,t) /\
+  key = LK_Loc ml /\ ml.ml_alloca = SOME (Allocation aid) /\
+  allocation_is_dynamic ctx.lctx_dfg (Allocation aid) /\
+  key IN FDOM (unwrap_load_lattice
+    (df_at NONE (load_analyze ctx fn) t.vs_current_bb t.vs_inst_idx)) ==>
+  !i. i < k /\ (FST (SND (SND (EL i vs)))).inst_id = aid ==>
+    ?j op. i < j /\ j < k /\
+      le_transfer_generates ctx (FST (SND (SND (EL j vs)))) key op
+Proof
+  strip_tac >>
+  mp_tac (Q.INST [`fn` |-> `fn`, `s` |-> `s`, `ctx` |-> `ctx`, `vs` |-> `vs`,
+                   `fuel` |-> `fuel`, `X` |-> `X`, `k` |-> `k`, `e` |-> `e`,
+                   `inst` |-> `inst`, `t` |-> `t`, `key` |-> `key`, `aid` |-> `aid`]
+    le_table_root_fresh_dominated) >>
+  simp[] >> impl_tac
+  >- (rpt strip_tac >> irule le_root_dominates_generator >> metis_tac[]) >>
+  simp[]
 QED
