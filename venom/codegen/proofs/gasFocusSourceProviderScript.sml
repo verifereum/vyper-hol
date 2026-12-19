@@ -99,101 +99,13 @@ Ancestors
   dftPacketReturnRootOccurrence[qualified,ignore_grammar]
   decodeStopReach[qualified]
 
+Overload static_mem_ok[local] = ``unitMemInv$static_mem_ok``
+
 (* Recover the byte at its paired write, then frame both later intervals. *)
 (* A provenance tag identifies a live activation; its slice gives the
    original allocation base and the relocation for the selected byte. *)
 (* The layout is fixed by the stage, independently of the history and cut. *)
 (* The SSA read certificate retains the actual source owner and its gas suffix. *)
-Theorem focus_opt_ssa_read_reflect[local]:
-  current_wf_phi_context supply f renamed supply' A H events /\
-  make_ssa_input_ok f /\ fn_entry_label f = SOME entry /\
-  (!x. code_end_var f x ==> ?d op. MEM d (fn_insts f) /\
-    d.inst_opcode = ADD /\ d.inst_operands = [op; Label "code_end"] /\
-    d.inst_outputs = [x] /\
-    (!k. MEM k (fn_insts f) /\ MEM x k.inst_outputs ==> k = d) /\
-    (!bb j. MEM bb f.fn_blocks /\ MEM j bb.bb_instructions /\
-      MEM (Var x) j.inst_operands ==>
-      j.inst_opcode = CODECOPY /\
-      (?dst sz. j.inst_operands = [dst; Var x; sz] /\
-        dst <> Var x /\ sz <> Var x) /\
-      ?a b. bb.bb_instructions = a ++ [d;j] ++ b)) /\
-  g = f with fn_blocks :=
-    simplify_current_phis_if (blocks_have_leading_phi f.fn_blocks) renamed /\
-  ctx_bisim C C' /\
-  current_lockstep_rel f g A renamed H events p (i,s) sg (j,t) /\
-  j.inst_opcode = CODECOPY /\ j.inst_operands = [dst; Var n; sz] /\
-  code_end_var g n /\ eval_operand (Var n) t = SOME w ==>
-  ?a v b. i.inst_opcode = CODECOPY /\ i.inst_operands = [a; Var v; b] /\
-    code_end_var f v /\ eval_operand (Var v) s = SOME w /\
-    t.vs_labels = s.vs_labels /\ t.vs_gas_readings = s.vs_gas_readings
-Proof
-  strip_tac >>
-  `?eb. entry_block f = SOME eb` by
-    fs[fn_entry_label_def, AllCaseEqs()] >>
-  drule_all code_end_ssa_paired_read >> strip_tac >>
-  drule_all o1CodeEndSsaTransportTheory.code_end_ssa_runtime_owner >> strip_tac >>
-  `t.vs_gas_readings = s.vs_gas_readings` by
-    (drule_all current_lockstep_rel_boundary >>
-     simp[o1FrameLockstepTheory.state_rel_def] >> strip_tac >>
-     irule execution_frame_projection >> simp[execution_frame_def]) >>
-  metis_tac[]
-QED
-
-Theorem focus_opt_ssa_certified_context[local]:
-  ctx_pass_stage rpolicy (CFP_Simple VP_MakeSSA) view C C' /\
-  o1_ctx_shape C /\ EVERY make_ssa_input_ok C.ctx_functions /\
-  EVERY (\f. !x. code_end_var f x ==> ?d op. MEM d (fn_insts f) /\
-    d.inst_opcode = ADD /\ d.inst_operands = [op; Label "code_end"] /\
-    d.inst_outputs = [x] /\
-    (!k. MEM k (fn_insts f) /\ MEM x k.inst_outputs ==> k = d) /\
-    (!bb j. MEM bb f.fn_blocks /\ MEM j bb.bb_instructions /\
-      MEM (Var x) j.inst_operands ==>
-      j.inst_opcode = CODECOPY /\
-      (?dst sz. j.inst_operands = [dst; Var x; sz] /\
-        dst <> Var x /\ sz <> Var x) /\
-      ?a b. bb.bb_instructions = a ++ [d;j] ++ b)) C.ctx_functions ==>
-  code_end_certified_ctx
-    (\f g pos R. !p i s sg j t dst n sz w.
-      R p (i,s) sg (j,t) /\ j.inst_opcode = CODECOPY /\
-      j.inst_operands = [dst; Var n; sz] /\ code_end_var g n /\
-      eval_operand (Var n) t = SOME w ==>
-      ?a v b. i.inst_opcode = CODECOPY /\ i.inst_operands = [a; Var v; b] /\
-        code_end_var f v /\ eval_operand (Var v) s = SOME w /\
-        t.vs_labels = s.vs_labels /\ t.vs_gas_readings = s.vs_gas_readings) L C C'
-Proof
-  strip_tac >>
-  `EVERY make_ssa_precondition C.ctx_functions` by
-    fs[EVERY_MEM, make_ssa_input_ok_iff_precondition] >>
-  `ctx_bisim C C'` by metis_tac[make_ssa_stage_bisim] >>
-  drule make_ssa_stage_functions >> strip_tac >>
-  simp[code_end_certified_ctx_def] >>
-  rewrite_tac[LIST_REL_EL_EQN] >> conj_tac
-  >- metis_tac[LIST_REL_LENGTH] >>
-  gen_tac >> strip_tac >>
-  drule_all make_ssa_stage_el >> strip_tac >>
-  qabbrev_tac `f = EL n C.ctx_functions` >>
-  qabbrev_tac `g = EL n C'.ctx_functions` >>
-  `MEM f C.ctx_functions` by simp[Abbr `f`, EL_MEM] >>
-  `make_ssa_input_ok f` by fs[EVERY_MEM] >>
-  rename1 `make_ssa_current_fn supply f = (g,supply')` >>
-  `?eb. entry_block f = SOME eb` by
-    (Cases_on `f.fn_blocks` >>
-     fs[wf_function_def, fn_has_entry_def, entry_block_def]) >>
-  drule_all make_ssa_lockstep_phi_context >>
-  disch_then (qx_choosel_then [`renamed`,`A`,`H`,`events`] strip_assume_tac) >>
-  BETA_TAC >> conj_tac
-  >- gvs[] >>
-  conj_tac
-  >- metis_tac[o1MakeSsaCfgTheory.make_ssa_current_fn_entry_label] >>
-  qexistsl [`make_ssa_pos f g`,
-    `current_lockstep_rel f g A renamed H events`] >>
-  simp[] >> conj_tac
-  >- (irule current_lockstep_sim >> metis_tac[]) >>
-  rpt strip_tac >> irule focus_opt_ssa_read_reflect >>
-  goal_assum $ drule_at Any >> simp[] >>
-  fs[EVERY_MEM, fn_entry_label_def] >> metis_tac[MEM_EL]
-QED
-
 Theorem focus_opt_ssa_cut_bound[local]:
   ctx_pass_stage rpolicy (CFP_Simple VP_MakeSSA) view C C' /\
   o1_ctx_shape C /\ EVERY make_ssa_input_ok C.ctx_functions /\
@@ -211,19 +123,11 @@ Theorem focus_opt_ssa_cut_bound[local]:
   code_end_offset_ok (\ctx fn i s. raw_reachable vs ctx fn i s /\ gas_cut k vs s) C ==>
   code_end_offset_ok (\ctx fn i s. raw_reachable vs ctx fn i s /\ gas_cut k vs s) C'
 Proof
-  strip_tac >> drule_all focus_opt_ssa_certified_context >>
-  disch_then (qspec_then `vs.vs_labels` assume_tac) >>
-  simp[code_end_offset_ok_def] >> rpt strip_tac >>
-  drule ptr_raw_reachable_frame >> strip_tac >>
-  drule_all code_end_frame_reachable_certified >>
-  disch_then (qx_choosel_then
-    [`source_stack`,`source_ghost`,`source_token`,`source_fn`,`source_inst`,
-     `source_state`,`source_pos`,`target_ghost`,`positions`,`relation`]
-    strip_assume_tac) >>
-  `raw_reachable vs C source_fn source_inst source_state` by
-    metis_tac[lowerDloadPtrRawReachableTheory.frame_reachable_raw] >>
-  fs[] >> first_x_assum drule_all >> strip_tac >>
-  `gas_cut k vs source_state` by gvs[gas_cut_def] >>
+  strip_tac >> simp[code_end_offset_ok_def] >> rpt strip_tac >>
+  drule_all o1CodeEndSsaTransportTheory.code_end_ssa_stage_read_origin >> strip_tac >>
+  rename1 `execution_frame s = execution_frame t` >>
+  `gas_cut k vs t` by metis_tac[gas_cut_execution_frame] >>
+  drule execution_frame_fields >> strip_tac >>
   fs[code_end_offset_ok_def] >> metis_tac[]
 QED
 

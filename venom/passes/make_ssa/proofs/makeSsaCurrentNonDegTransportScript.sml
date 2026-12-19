@@ -7,6 +7,7 @@ Ancestors
   makeSsaCurrentAnalysis makeSsaCurrentFrontier makeSsaDefs
   makeSsaCurrentWfSsa makeSsaCurrentPathBridge makeSsaCurrentCertificate
   makeSsaCurrentEdgeTrace makeSsaCurrentAllocation
+  makeSsaPresortNamedCertificate makeSsaOrder
   makeSsaCurrentLiveTransport livenessDefs o1PassContract
   venomInst venomWf venomExecProps cfgWf unitShapeDefs dominatorDefs list alist
 
@@ -255,10 +256,11 @@ Proof
          NULL_EQ, fn_phis_non_degenerate_def, fn_insts_def, fn_insts_blocks_def] >>
   rename1 `entry_block fn = SOME eb` >>
   `all_reachable fn` by fs[make_ssa_precondition_def] >>
-  drule_all current_wf_named_structural_certificate >> strip_tac >>
+  drule_all make_ssa_presort_named_certificate >> strip_tac >>
   drule (iffLR current_wf_precleanup_certificate_stages) >> strip_tac >>
   `current_wf_phi_context s fn renamed s' A H events` by
     (irule current_wf_phi_context_intro >> fs[make_ssa_precondition_def] >> metis_tac[]) >>
   drule_all current_nondeg_phi_free_context >>
-  gvs[simplify_current_phis_if_def]
+  gvs[simplify_current_phis_if_def, fn_phis_non_degenerate_def, fn_insts_def,
+      make_ssa_order_blocks_insts_mem]
 QED

@@ -66,51 +66,6 @@ Libs
 
 val _ = Parse.hide "body";
 
-(* ===== The source's result ===== *)
-
-(* call_external_body without a lock, from es0 in the bound scope, where
-   the body ran to es'. *)
-Theorem call_external_body_run:
-  !am cx mut tenv env fbody ret es0 res es'.
-    es0.scopes = [env] /\
-    eval_stmts cx fbody es0 = (res, es') ==>
-    (res = INL () ==>
-     call_external_body am cx F mut tenv es0 env fbody ret =
-       (INL NoneV,
-        abstract_machine_from_state am.sources am.exports am.layouts es',
-        es'.requests)) /\
-    (!v. res = INR (ReturnException v) ==>
-     call_external_body am cx F mut tenv es0 env fbody ret =
-       case evaluate_type tenv ret of
-         NONE => (INR (Error (TypeError "eval ret")), am, es'.requests)
-       | SOME tv =>
-           case safe_cast tv v of
-             NONE => (INR (Error (TypeError "ext cast ret")), am,
-                      es'.requests)
-           | SOME v' =>
-               (INL v',
-                abstract_machine_from_state am.sources am.exports am.layouts
-                  es', es'.requests)) /\
-    (res = INR HaltException ==>
-     call_external_body am cx F mut tenv es0 env fbody ret =
-       (INR HaltException,
-        abstract_machine_from_state am.sources am.exports am.layouts es',
-        es'.requests)) /\
-    (!e. res = INR e /\ (!v. e <> ReturnException v) /\ e <> HaltException ==>
-     call_external_body am cx F mut tenv es0 env fbody ret =
-       (INR e, am, es'.requests))
-Proof
-  rpt gen_tac >> strip_tac >>
-  `es0 with scopes := [env] = es0` by
-    simp[vyperStateTheory.evaluation_state_component_equality] >>
-  simp[call_external_body_def, vyperStateTheory.bind_def,
-       vyperStateTheory.ignore_bind_def, vyperStateTheory.return_def,
-       vyperStateTheory.set_scopes_def] >>
-  rpt strip_tac >> gvs[]
-  >- (BasicProvers.EVERY_CASE_TAC >> gvs[])
-  >> Cases_on `e` >> gvs[]
-QED
-
 (* ===== The source call in terms of its body ===== *)
 
 Theorem call_external_trace_observations[local]:

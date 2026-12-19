@@ -57,6 +57,20 @@ Proof
   rpt strip_tac >> Cases_on `v = out` >> gvs[] >> metis_tac[]
 QED
 
+Theorem ptr_bp_origins_join[local]:
+  ptr_bp_origins fn bp /\
+  (!aid off. MEM (Ptr (Allocation aid) off) ps ==>
+    out IN pointer_derived_vars fn (ptr_bp_alloc_roots fn aid)) ==>
+  ptr_bp_origins fn (SND (bp_add_possible_ptrs bp out ps))
+Proof
+  strip_tac >> simp[bp_add_possible_ptrs_def] >>
+  rpt IF_CASES_TAC >> simp[] >>
+  irule ptr_bp_origins_update >> simp[] >> rpt strip_tac >>
+  drule MEM_bp_normalize >> strip_tac >>
+  Cases_on `p` >> gvs[ptr_base_def] >>
+  metis_tac[ptr_bp_origins_def]
+QED
+
 Theorem ptr_bp_origin_root[local]:
   MEM inst (fn_insts fn) /\ MEM inst.inst_opcode [ALLOCA; DALLOCA; BUMP] /\
   bp_inst_output inst = SOME out ==>
@@ -85,9 +99,9 @@ Theorem ptr_bp_origin_map[local]:
   is_pointer_preserving_op inst.inst_opcode /\
   MEM (Var src) inst.inst_operands /\ inst_output inst = SOME out /\
   (!p. ptr_base (f p) = ptr_base p) ==>
-  ptr_bp_origins fn (bp |+ (out, MAP f (bp_get_ptrs bp src)))
+  ptr_bp_origins fn (SND (bp_add_possible_ptrs bp out (MAP f (bp_get_ptrs bp src))))
 Proof
-  rpt strip_tac >> irule ptr_bp_origins_update >> simp[] >>
+  rpt strip_tac >> irule ptr_bp_origins_join >> simp[] >>
   simp[MEM_MAP] >> rpt strip_tac >>
   rename1 `MEM p (bp_get_ptrs bp src)` >>
   `ptr_base p = Allocation aid` by metis_tac[ptr_base_def] >>
@@ -114,9 +128,10 @@ Proof
   simp[bp_handle_inst_def] >>
   Cases_on `bp_inst_output inst` >> simp[] >>
   Cases_on `MEM inst.inst_opcode [ALLOCA; DALLOCA; BUMP]`
-  >- (gvs[] >> irule ptr_bp_origins_update >>
+  >- (gvs[] >> irule ptr_bp_origins_join >>
       simp[ptr_from_alloca_def] >> rpt strip_tac >> gvs[] >>
       irule ptr_bp_origin_root >> simp[]) >>
+  `!out. bp_add_possible_ptrs bp out [] = (F,bp)` by simp[bp_add_possible_ptrs_def] >>
   Cases_on `inst.inst_opcode` >> gvs[bp_inst_output_def]
   >~ [`inst.inst_opcode = ADD`] >- suspend "add"
   >~ [`inst.inst_opcode = SUB`] >- suspend "sub"
@@ -127,7 +142,7 @@ QED
 Resume ptr_bp_handle_origins[assign]:
   Cases_on `inst.inst_operands` >> simp[] >>
   Cases_on `t` >> simp[] >> Cases_on `h` >> simp[] >>
-  irule ptr_bp_origins_update >> simp[] >> rpt strip_tac >>
+  irule ptr_bp_origins_join >> simp[] >> rpt strip_tac >>
   irule ptr_bp_origin_step >>
   simp[is_pointer_preserving_op_def] >>
   goal_assum (drule_at Any) >>
@@ -155,13 +170,8 @@ Resume ptr_bp_handle_origins[sub]:
 QED
 
 Resume ptr_bp_handle_origins[phi]:
-  IF_CASES_TAC >> simp[] >>
-  irule ptr_bp_origins_update >> simp[] >> rpt strip_tac >>
-  drule MEM_bp_normalize >>
-  simp[MEM_FLAT, MEM_MAP] >> rpt strip_tac >>
-  rename1 `ptr_base p = _` >> Cases_on `p` >> gvs[ptr_base_def]
-  >- metis_tac[ptr_bp_origins_def]
-  >> irule ptr_bp_origin_step >>
+  irule ptr_bp_origins_join >> simp[MEM_FLAT, MEM_MAP] >> rpt strip_tac >>
+  irule ptr_bp_origin_step >>
   goal_assum (drule_at Any) >>
   simp[is_pointer_preserving_op_def] >>
   qexists `SND y'` >> conj_tac

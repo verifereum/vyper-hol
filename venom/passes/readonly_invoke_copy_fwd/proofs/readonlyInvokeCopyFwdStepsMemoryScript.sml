@@ -7,7 +7,7 @@ Ancestors
 
 (* Memory writes leave all local relocation witnesses intact. *)
 Theorem ricf_frame_write_memory:
-  ricf_frame_agree D X sites PG G tn s t /\
+  ricf_frame_agree dyn D X sites PG G tn s t /\
   LENGTH xs = len /\ LENGTH ys = len /\
   (tn.t_mem DIFF {i | a <= i /\ i < a+len}) SUBSET M /\
   (!k. k < len /\ a+k NOTIN M ==> EL k xs = EL k ys) /\
@@ -16,7 +16,7 @@ Theorem ricf_frame_write_memory:
     ~(a <= sb+k /\ sb+k < a+len) /\
     (db+k IN M <=> db+k IN tn.t_mem) /\
     (sb+k IN M <=> sb+k IN tn.t_mem)) ==>
-  ricf_frame_agree D X sites PG G (tn with t_mem := M)
+  ricf_frame_agree dyn D X sites PG G (tn with t_mem := M)
     (write_memory_with_expansion a xs s) (write_memory_with_expansion a ys t)
 Proof
   strip_tac >>
@@ -25,7 +25,7 @@ Proof
     (irule ricf_cross_byte_frame >> qexistsl_tac [`s`, `t`, `tn`] >>
      fs[ricf_frame_agree_def] >> rpt strip_tac >>
      simp[read_byte_write_memory_with_expansion] >> metis_tac[]) >>
-  `taint_agree D X (tn with t_mem := M)
+  `taint_agree dyn D X (tn with t_mem := M)
      (write_memory_with_expansion a xs s)
      (write_memory_with_expansion a ys
        (t with <| vs_vars := s.vs_vars; vs_params := s.vs_params |>))` by
@@ -41,7 +41,7 @@ Proof
 QED
 
 Theorem ricf_cert_write_memory:
-  ricf_cert_core D ids stk PG G tn fn sites maps targets G0 tn0 cur curs s t /\
+  ricf_cert_core dyn D ids stk PG G tn fn sites maps targets G0 tn0 cur curs s t /\
   LENGTH xs = len /\ LENGTH ys = len /\
   (tn0.t_mem DIFF {i | a <= i /\ i < a+len}) SUBSET M /\
   (!k. k < len /\ a+k NOTIN M ==> EL k xs = EL k ys) /\
@@ -52,7 +52,7 @@ Theorem ricf_cert_write_memory:
       ~(a <= sb+k /\ sb+k < a+len) /\
       (db+k IN M <=> db+k IN tn0.t_mem) /\
       (sb+k IN M <=> sb+k IN tn0.t_mem)) ==>
-  ricf_cert_core D ids stk PG
+  ricf_cert_core dyn D ids stk PG
     (ricf_effective_prov fn (write_memory_with_expansion a xs s) G0)
     (ricf_effective_taint fn (write_memory_with_expansion a xs s)
       (tn0 with t_mem := M)) fn sites maps targets G0
@@ -60,7 +60,7 @@ Theorem ricf_cert_write_memory:
     (write_memory_with_expansion a xs s) (write_memory_with_expansion a ys t)
 Proof
   strip_tac >>
-  qpat_x_assum `ricf_cert_core _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
+  qpat_x_assum `ricf_cert_core dyn _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
     (strip_assume_tac o REWRITE_RULE [ricf_cert_core_def, ricf_live_boundary_core_def]) >>
   irule ricf_cert_reconstruct >>
   conj_tac
@@ -94,7 +94,7 @@ Proof
 QED
 
 Theorem ricf_cert_mstore:
-  ricf_cert_core D ids stk PG G tn fn sites maps targets G0 tn0 cur curs s t /\
+  ricf_cert_core dyn D ids stk PG G tn fn sites maps targets G0 tn0 cur curs s t /\
   word_agree_except m x y /\ m SUBSET count 32 /\
   inst.inst_opcode = MSTORE /\ inst.inst_operands = [addr;value] /\
   eval_operand addr s = SOME (n2w a) /\ eval_operand addr t = SOME (n2w a) /\
@@ -108,7 +108,7 @@ Theorem ricf_cert_mstore:
       ~(a <= sb+k /\ sb+k < a+32)) ==>
   step_inst_base inst s = OK (mstore a x s) /\
   step_inst_base inst t = OK (mstore a y t) /\
-  ricf_cert_core D ids stk PG
+  ricf_cert_core dyn D ids stk PG
     (ricf_effective_prov fn (mstore a x s) G0)
     (ricf_effective_taint fn (mstore a x s) (tn0 with t_mem := M)) fn
     sites maps targets G0 (tn0 with t_mem := M) cur curs
@@ -133,7 +133,7 @@ Proof
 QED
 
 Theorem ricf_cert_mstore8:
-  ricf_cert_core D ids stk PG G tn fn sites maps targets G0 tn0 cur curs s t /\
+  ricf_cert_core dyn D ids stk PG G tn fn sites maps targets G0 tn0 cur curs s t /\
   inst.inst_opcode = MSTORE8 /\ inst.inst_operands = [addr;value] /\
   eval_operand addr s = SOME (n2w a) /\ eval_operand addr t = SOME (n2w a) /\
   eval_operand value s = SOME x /\ eval_operand value t = SOME y /\
@@ -144,7 +144,7 @@ Theorem ricf_cert_mstore8:
     !db sb sz k. (db,sb,sz) IN gam /\ k < sz ==> db+k <> a /\ sb+k <> a) ==>
   step_inst_base inst s = OK (mstore8 a x s) /\
   step_inst_base inst t = OK (mstore8 a y t) /\
-  ricf_cert_core D ids stk PG
+  ricf_cert_core dyn D ids stk PG
     (ricf_effective_prov fn (mstore8 a x s) G0)
     (ricf_effective_taint fn (mstore8 a x s) (tn0 with t_mem := M)) fn
     sites maps targets G0 (tn0 with t_mem := M) cur curs
@@ -160,7 +160,7 @@ Proof
 QED
 
 Theorem ricf_cert_mcopy:
-  ricf_cert_core D ids stk PG G tn fn sites maps targets G0 tn0 cur curs s t /\
+  ricf_cert_core dyn D ids stk PG G tn fn sites maps targets G0 tn0 cur curs s t /\
   inst.inst_opcode = MCOPY /\ inst.inst_operands = [dst;src;sizeop] /\
   eval_operand dst s = SOME (n2w a) /\ eval_operand dst t = SOME (n2w a) /\
   eval_operand src s = SOME (n2w b) /\ eval_operand src t = SOME (n2w c) /\
@@ -178,7 +178,7 @@ Theorem ricf_cert_mcopy:
       ~(a <= sb+k /\ sb+k < a+len)) ==>
   step_inst_base inst s = OK (mcopy a b len s) /\
   step_inst_base inst t = OK (mcopy a c len t) /\
-  ricf_cert_core D ids stk PG
+  ricf_cert_core dyn D ids stk PG
     (ricf_effective_prov fn (mcopy a b len s) G0)
     (ricf_effective_taint fn (mcopy a b len s) (tn0 with t_mem := M)) fn
     sites maps targets G0 (tn0 with t_mem := M) cur curs

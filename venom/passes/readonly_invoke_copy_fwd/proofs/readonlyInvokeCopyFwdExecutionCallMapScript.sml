@@ -196,7 +196,7 @@ Proof
   `occ_frame_reachable vs C stk PG G tn fn inst s n a U B HP H` by
     fs[ricf_execution_invariant_def, ricf_heterogeneous_source_ledger_def] >>
   drule_all ricf_call_earlier_copy_values >> strip_tac >>
-  `ricf_opaque_frame_agree fn D (ircf_dead (ricf_original_copy_ids C) s stk)
+  `ricf_opaque_frame_agree (ctx_has_dalloca C) fn D (ircf_dead (ricf_original_copy_ids C) s stk)
     sites (ricf_complete_params PG s.vs_params) G tn s t` by
     fs[ricf_execution_invariant_def] >>
   `?y. eval_operand (Var sv) t = SOME y` by
@@ -249,7 +249,7 @@ Proof
   `!v. op = Var v ==> ~retpc_var fn v` by
     (rpt strip_tac >> gvs[] >>
      drule_all opaque_use_ok_retpc_use >> simp[retpc_use_ok_def]) >>
-  `ricf_opaque_frame_agree fn D (ircf_dead (ricf_original_copy_ids C) s stk)
+  `ricf_opaque_frame_agree (ctx_has_dalloca C) fn D (ircf_dead (ricf_original_copy_ids C) s stk)
     sites (ricf_complete_params PG s.vs_params) G tn s t` by
     fs[ricf_execution_invariant_def] >>
   drule_all ricf_opaque_frame_operand >> strip_tac >>

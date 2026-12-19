@@ -8,7 +8,7 @@
 Theory makeSsaCurrentOrigin
 Ancestors
   makeSsaCurrentPlacementDefs
-  makeSsaDefs venomWf cfgWf venomInst irSupply unitShapeDefs
+  makeSsaOrder makeSsaDefs venomWf cfgWf venomInst irSupply unitShapeDefs
   o1PassContract makeSsaOriginRename makeSsaOriginCleanup
   makeSsaOriginInvariant makeSsaOriginInsert makeSsaCurrentProps list
 
@@ -144,5 +144,6 @@ Proof
   drule_all make_ssa_current_rename_origins >> strip_tac >>
   drule origin_cleanup_blocks >> disch_then (qspec_then `blocks_have_leading_phi fn.fn_blocks` mp_tac) >>
   strip_tac >> qexists_tac `orig` >>
-  gvs[EVERY_MEM, fn_insts_def, fn_insts_blocks_MEM] >> metis_tac[]
+  simp[fn_insts_def, make_ssa_order_blocks_insts_mem] >>
+  fs[EVERY_MEM, fn_insts_blocks_MEM] >> metis_tac[]
 QED

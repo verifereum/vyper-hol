@@ -31,7 +31,7 @@ Proof
 QED
 
 Theorem ricf_opaque_clean_args[local]:
-  ricf_opaque_frame_agree fn D X sites PG G tn s t ==>
+  ricf_opaque_frame_agree dyn fn D X sites PG G tn s t ==>
   !ops args.
     eval_operands ops s = SOME args /\
     (!op. MEM op ops ==> op_taint tn op = {} /\
@@ -86,7 +86,7 @@ Proof
      qx_gen_tac `v` >> strip_tac >>
      fs[opaque_use_ok_def, retpc_use_ok_def] >>
      qpat_x_assum `!inst' x. _` (qspecl_then [`inst`,`v`] mp_tac) >> simp[]) >>
-  `ricf_opaque_frame_agree fn D (ircf_dead (ricf_original_copy_ids C) s stk)
+  `ricf_opaque_frame_agree (ctx_has_dalloca C) fn D (ircf_dead (ricf_original_copy_ids C) s stk)
     sites (ricf_complete_params PG s.vs_params) G tn s t` by
     fs[ricf_execution_invariant_def] >>
   drule ricf_opaque_clean_args >>
@@ -95,14 +95,14 @@ Proof
 QED
 
 Theorem ricf_opaque_call_stack[local]:
-  ricf_opaque_frame_agree caller D (ircf_dead ids s stk) sites
+  ricf_opaque_frame_agree dyn caller D (ircf_dead ids s stk) sites
     (ricf_complete_params PG s.vs_params) G tn s t /\
-  ricf_opaque_live_stack_agree D ids tn maps stk targets s t /\
+  ricf_opaque_live_stack_agree dyn D ids tn maps stk targets s t /\
   f = <|cf_fn := caller; cf_inst := callinst; cf_state := s;
         cf_params := PG; cf_prov := G; cf_tvar := tn.t_var|> /\
   setup_callee callee args s = SOME cs /\
   setup_callee callee args' t = SOME ct ==>
-  ricf_opaque_live_stack_agree D ids (tn with t_var := FEMPTY)
+  ricf_opaque_live_stack_agree dyn D ids (tn with t_var := FEMPTY)
     (sites::maps) (f::stk) (t::targets) cs ct
 Proof
   simp[setup_callee_def] >> IF_CASES_TAC >> simp[] >>
@@ -190,13 +190,13 @@ Proof
       occurrence_origin_certificate_current] >>
   `DRESTRICT B {id | FST id <> n} = B /\ {id | id IN E /\ FST id <> n} = E` by
     (irule ricf_execution_call_outer >> metis_tac[]) >>
-  `ricf_opaque_frame_agree caller D (ircf_dead (ricf_original_copy_ids C) s stk)
+  `ricf_opaque_frame_agree F caller D (ircf_dead (ricf_original_copy_ids C) s stk)
     sites (ricf_complete_params PG s.vs_params) G tn s t` by
     fs[ricf_execution_invariant_def] >>
-  `ricf_opaque_live_stack_agree D (ricf_original_copy_ids C)
+  `ricf_opaque_live_stack_agree F D (ricf_original_copy_ids C)
     (tn with t_var := FEMPTY) (sites::maps) (f::stk) (t::targets) cs ct` by
     (irule ricf_opaque_call_stack >> fs[ricf_execution_invariant_def] >> metis_tac[]) >>
-  `ricf_opaque_frame_agree callee D (ircf_dead (ricf_original_copy_ids C) cs (f::stk))
+  `ricf_opaque_frame_agree F callee D (ircf_dead (ricf_original_copy_ids C) cs (f::stk))
     callsites (MAP (op_prov G) ops) FEMPTY (tn with t_var := FEMPTY) cs ct` by
     (`ircf_dead (ricf_original_copy_ids C) cs (f::stk) =
       ircf_dead (ricf_original_copy_ids C) s stk` by

@@ -9,8 +9,8 @@ Ancestors
   finite_map list pred_set words
 
 Theorem ricf_opaque_frame_gas_tail[local]:
-  ricf_opaque_frame_agree fn D X sites PG G tn s t ==>
-  ricf_opaque_frame_agree fn D X sites PG G tn
+  ricf_opaque_frame_agree dyn fn D X sites PG G tn s t ==>
+  ricf_opaque_frame_agree dyn fn D X sites PG G tn
     (s with vs_gas_readings := rest) (t with vs_gas_readings := rest)
 Proof
   simp[ricf_opaque_frame_agree_def] >> strip_tac >>
@@ -19,8 +19,8 @@ Proof
 QED
 
 Theorem ricf_opaque_live_stack_gas_tail[local]:
-  ricf_opaque_live_stack_agree D ids tn maps stk targets s t ==>
-  ricf_opaque_live_stack_agree D ids tn maps stk targets
+  ricf_opaque_live_stack_agree dyn D ids tn maps stk targets s t ==>
+  ricf_opaque_live_stack_agree dyn D ids tn maps stk targets
     (s with vs_gas_readings := rest) (t with vs_gas_readings := rest)
 Proof
   simp[ricf_opaque_live_stack_agree_def, merge_callee_state_def] >>
@@ -47,9 +47,9 @@ Theorem ricf_execution_gas_next:
       (step_taint inst s u tn)
 Proof
   strip_tac >>
-  `ricf_opaque_frame_agree fn D (ircf_dead (ricf_original_copy_ids C) s stk)
+  `ricf_opaque_frame_agree F fn D (ircf_dead (ricf_original_copy_ids C) s stk)
     sites (ricf_complete_params PG s.vs_params) G tn s t /\
-   ricf_opaque_live_stack_agree D (ricf_original_copy_ids C) tn maps stk targets s t /\
+   ricf_opaque_live_stack_agree F D (ricf_original_copy_ids C) tn maps stk targets s t /\
    ircf_cross tn (ricf_phase_ranges 0 ledger) s t /\
    ricf_cert_crosses tn (ricf_phase_stack_ranges stk ledger) stk s t /\
    ricf_support_agree B E tn s t` by fs[ricf_execution_invariant_def] >>
@@ -76,7 +76,7 @@ Proof
       source_memory_write_ranges_def, range_bytes_def, occurrence_sites_step_def,
       update_var_def, FLOOKUP_DEF, taint_component_equality, SF CONJ_ss] >>
      rpt CASE_TAC >> simp[]) >>
-  `ricf_opaque_frame_agree fn D (ircf_dead (ricf_original_copy_ids C) s stk)
+  `ricf_opaque_frame_agree F fn D (ircf_dead (ricf_original_copy_ids C) s stk)
     sites (ricf_complete_params PG s.vs_params) (set_prov G [out] NONE)
     (tn with t_var := set_var_taint tn.t_var [out] {})
     (update_var out r (s with vs_gas_readings := rest))
@@ -85,10 +85,10 @@ Proof
      simp[ricf_opaque_value_agree_def, ricf_is_zero_prov_def,
        ricf_value_agree_def, ld_value_agree_def, word_agree_except_def] >>
      irule ricf_opaque_frame_gas_tail >> simp[]) >>
-  `ricf_opaque_frame_agree fn D (ircf_dead (ricf_original_copy_ids C) u stk)
+  `ricf_opaque_frame_agree F fn D (ircf_dead (ricf_original_copy_ids C) u stk)
      sites (ricf_complete_params PG u.vs_params) (step_prov PG G inst u)
      (step_taint inst s u tn) u (update_var out r (t with vs_gas_readings := rest)) /\
-   ricf_opaque_live_stack_agree D (ricf_original_copy_ids C)
+   ricf_opaque_live_stack_agree F D (ricf_original_copy_ids C)
      (step_taint inst s u tn) maps stk targets u
      (update_var out r (t with vs_gas_readings := rest)) /\
    ircf_cross (step_taint inst s u tn) (ricf_phase_ranges 0 ledger) u
@@ -109,6 +109,10 @@ Proof
      >> fs[ricf_support_agree_def, update_var_def] >> metis_tac[]) >>
   qexists_tac `update_var out r (t with vs_gas_readings := rest)` >>
   conj_tac >- simp[] >>
-  irule ricf_execution_next >>
-  simp[is_terminator_def, Excl "gas_update_var"] >> metis_tac[]
+  qpat_x_assum `u = _` SUBST_ALL_TAC >>
+  mp_tac (Q.INST [`u` |-> `update_var out r (s with vs_gas_readings := rest)`,
+    `v` |-> `update_var out r (t with vs_gas_readings := rest)`,
+    `rt` |-> `tn`] ricf_execution_next) >>
+  (impl_tac >- gvs[is_terminator_def, Excl "gas_update_var"]) >>
+  simp[Excl "gas_update_var"]
 QED
