@@ -1,8 +1,14 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+if [[ ${1:-} == --rename-labels ]]; then
+    shift
+    exec python3 -B "$(dirname "$(realpath "$0")")/label_replay.py" "$@"
+fi
+
 if (( $# < 1 )); then
     printf 'usage: %s REF [--d1] [--exports DIR] [--source FILE]\n' "$0" >&2
+    printf '       %s --rename-labels RUNNER COLUMN.tsv.gz [--context]\n' "$0" >&2
     exit 2
 fi
 

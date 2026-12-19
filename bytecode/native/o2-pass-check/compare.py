@@ -5,7 +5,7 @@ import argparse
 import csv
 import gzip
 from collections import Counter
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from dataclasses import astuple, dataclass, field
 from difflib import SequenceMatcher
 from itertools import groupby
@@ -28,6 +28,25 @@ class Cut:
     key: Key
     rows: list[str]
 
+    @classmethod
+    def read(cls, lines: Iterable[str]) -> Iterator[Cut]:
+        key = None
+        rows: list[str] = []
+        for record in lines:
+            row = record.rstrip("\n")
+            if row.startswith("C\t"):
+                if key is not None:
+                    yield cls(key, rows)
+                key = Key(*row.split("\t")[1:])
+                rows = []
+            else:
+                rows.append(row)
+        if key is not None:
+            yield cls(key, rows)
+
+    def serialize(self) -> str:
+        return "\n".join(("\t".join(("C", *astuple(self.key))), *self.rows)) + "\n"
+
 
 @dataclass(frozen=True)
 class Names:
@@ -49,20 +68,8 @@ class SeedCut:
 
 
 def _cuts(path: Path) -> Iterator[Cut]:
-    key = None
-    rows: list[str] = []
     with gzip.open(path, "rt") as stream:
-        for record in stream:
-            row = record.rstrip("\n")
-            if row.startswith("C\t"):
-                if key is not None:
-                    yield Cut(key, rows)
-                key = Key(*row.split("\t")[1:])
-                rows = []
-            else:
-                rows.append(row)
-    if key is not None:
-        yield Cut(key, rows)
+        yield from Cut.read(stream)
 
 
 def _instructions(row: str) -> tuple[list[str], list[str], list[str]]:
