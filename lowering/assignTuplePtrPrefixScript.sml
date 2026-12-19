@@ -26,7 +26,8 @@ Proof
     (step_prov PG G (mk_inst sa.cs_next_id opc ops outs) u)
     (step_taint (mk_inst sa.cs_next_id opc ops outs) s u tn)
     (OK (u with vs_inst_idx := SUC s.vs_inst_idx))` by
-    (drule_at (Pat `step_inst_base _ _ = _`) straight_line_ptr_edge >>
+    (drule_at (Pat `step_inst_base _ _ = _`)
+       (Q.INST [`retaint` |-> `F`] straight_line_ptr_edge) >>
      simp[mk_inst_def] >> disch_then irule >> gvs[mk_inst_def]) >>
   drule (cj 2 gas_path_ptr_rules) >>
   disch_then (qspec_then `0` mp_tac) >> simp[] >>
