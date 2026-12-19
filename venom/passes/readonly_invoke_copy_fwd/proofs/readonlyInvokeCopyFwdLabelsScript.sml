@@ -4,37 +4,6 @@ Ancestors
   venomInst venomWf venomFnInstsProofs passSharedDefs passSharedProps
   indexedLists While list rich_list pair combin
 
-Theorem ricf_inst_edit_terminator:
-  ricf_inst_edit inst target ==>
-  (is_terminator target.inst_opcode <=> is_terminator inst.inst_opcode)
-Proof
-  rw[ricf_inst_edit_def] >> gvs[is_terminator_def]
-QED
-
-Theorem ricf_inst_edit_phi[local]:
-  ricf_inst_edit inst target ==>
-  (target.inst_opcode = PHI <=> inst.inst_opcode = PHI)
-Proof
-  rw[ricf_inst_edit_def] >> gvs[]
-QED
-
-Theorem ricf_block_edit_well_formed:
-  ricf_block_edit bb tb /\ bb_well_formed bb ==> bb_well_formed tb
-Proof
-  strip_tac >> drule ricf_block_edit_EL >> strip_tac >>
-  `!i. i < LENGTH bb.bb_instructions ==>
-    (is_terminator (EL i tb.bb_instructions).inst_opcode <=>
-      is_terminator (EL i bb.bb_instructions).inst_opcode) /\
-    ((EL i tb.bb_instructions).inst_opcode = PHI <=>
-      (EL i bb.bb_instructions).inst_opcode = PHI)` by
-    metis_tac[ricf_inst_edit_terminator, ricf_inst_edit_phi] >>
-  `tb.bb_instructions <> [] /\ bb.bb_instructions <> []` by
-    (fs[bb_well_formed_def] >> metis_tac[LENGTH_NIL]) >>
-  `PRE (LENGTH bb.bb_instructions) < LENGTH bb.bb_instructions` by
-    (Cases_on `bb.bb_instructions` >> gvs[]) >>
-  gvs[bb_well_formed_def, LAST_EL] >> metis_tac[]
-QED
-
 Triviality ricf_transform_invariant:
   keep fn /\
   (!ctx cur. ctx.icf_dfg = dfg_build_function cur /\ keep cur ==>

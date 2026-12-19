@@ -3,7 +3,7 @@
    they are not assumptions of the public pass-correctness statement. *)
 Theory readonlyInvokeCopyFwdExecutionSteps
 Ancestors
-  readonlyInvokeCopyFwdExecutionCoverage readonlyInvokeCopyFwdLabels
+  readonlyInvokeCopyFwdExecutionCoverage
   readonlyInvokeCopyFwdExecutionBoundary readonlyInvokeCopyFwdExecution
   readonlyInvokeCopyFwdOpaque readonlyInvokeCopyFwdRel readonlyInvokeCopyFwdPlan
   readonlyInvokeCopyFwdMapCoverage readonlyInvokeCopyFwdAnalyzedOrigins
@@ -47,6 +47,13 @@ Proof
     assume_tac (Q.AP_TERM `\st. st.vs_current_bb` th) >>
     assume_tac (Q.AP_TERM `\st. st.vs_inst_idx` th)) >>
   gvs[ricf_opaque_view_def]
+QED
+
+Theorem ricf_inst_edit_terminator:
+  ricf_inst_edit inst target ==>
+  (is_terminator target.inst_opcode <=> is_terminator inst.inst_opcode)
+Proof
+  rw[ricf_inst_edit_def] >> gvs[is_terminator_def]
 QED
 
 Theorem ricf_block_edit_fetch:
