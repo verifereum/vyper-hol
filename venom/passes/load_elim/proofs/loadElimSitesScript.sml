@@ -12,6 +12,15 @@ Ancestors
   dftGasFromListTraceDefs list
   concretizePtrBPOrigins concretizeMemLocDefs basePtrConvergence
   pointerConfinedDefs lowerDloadPtrClosure pred_set
+  loadElimOccurrenceCoverage o2HistoryTraceBridge
+
+Theorem le_occ_nonexempt_visits:
+  !es. EVERY (le_occ_nonexempt fn) es <=>
+       EVERY (\(inst,s). ~mem_check_exempt fn inst s) (le_occ_visits es)
+Proof
+  Induct >> simp[le_occ_visits_def] >>
+  Cases_on `h` >> simp[le_occ_visits_def, le_occ_nonexempt_def]
+QED
 
 Definition le_site_at_def:
   le_site_at dfg (vs : list_visit list) k aid =
