@@ -478,6 +478,7 @@ Resume typed_copy_origin_ptr_dyn_data_path[store_path]:
      `D` |-> `<| d_stor := K (K {}); d_trans := K (K {});
                   d_imm := K {}; d_ret := K {} |>`]) >>
   simp[venomInstTheory.mk_inst_def, mode_step_taint_non_alloca] >>
+  simp[GSYM venomInstTheory.mk_inst_def] >>
   disch_then irule >>
   simp[emit_inst_def, GSYM emit_void_def, venomInstTheory.is_terminator_def] >>
   rpt conj_tac
