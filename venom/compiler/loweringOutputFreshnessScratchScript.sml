@@ -3127,3 +3127,17 @@ Proof
   gen_tac >> qunabbrev_tac `action` >> CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
   match_mp_tac (BETA_RULE deploy_after_immutable_base_outputs) >> first_assum ACCEPT_TAC
 QED
+Theorem compile_deploy_entry_actions:
+  compile_generate_deploy T n cap args data_sz [] ce stmts pay nr nk tr =
+    do ^deploy_value_check pay;
+       imm_operand <- (if cap > 0 then
+         do p <- compile_fixed_region_with_id cap; return (SND p).buf_operand od
+         else return (Lit 0w));
+       ^deploy_after_immutable_base ce args data_sz nr nk tr stmts n cap imm_operand
+    od
+Proof
+  `(\u:unit. comp_return ()) = comp_return` by simp[FUN_EQ_THM, oneTheory.one] >>
+  ASM_SIMP_TAC (bool_ss ++ ETA_ss) [compile_generate_deploy_def, COND_CLAUSES,
+    compile_internal_fn_bodies_def, comp_ignore_bind_def,
+    exprSimAccountsTheory.comp_bind_comp_return]
+QED
