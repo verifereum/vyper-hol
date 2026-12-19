@@ -14,6 +14,7 @@ Ancestors
   unitShapeDefs stackPlanTypes runtimeSymSrcData deploySymSrcData
   linkedRuntimeLabelReadiness linkedDeployLabelReadiness runtimeLabelInvariant vyperCompiler
   icfOutputsSingle paramLayout
+  o2ForwardingWalkInput o2ForwardingStageFields
 
 val lowering_succeeds = ``\deploy mods exps rp runtime_bc unit.
   (if deploy then lower_vyper_deploy_unit_mods mods exps rp runtime_bc
@@ -330,6 +331,15 @@ val _ = List.app
    ("o2_walk_add_label_first", o2_walk_add_label_first),
    ("o2_walk_row_zero_draft", o2_walk_row_zero_draft),
    ("o2_pin_walk_input", o2_pin_walk_input)]
+
+Theorem o2_forwarding_walk_input_carry:
+  ^o2_forwarding_walk_input_carry
+Proof
+  rpt gen_tac >> strip_tac >> drule_all_then strip_assume_tac o2_forwarding_stage_shape >>
+  `o1_ctx_shape_at ShapeO2 (reachable_ctx unit'.cu_context)` by
+    simp[o2_ctx_shape_reachable] >>
+  drule_all_then assume_tac o2_forwarding_stage_invariant >> simp[]
+QED
 
 Theorem simplify_cfg_no_phi_input[local]:
   wf_function fn /\ fn_inst_wf fn /\ first_block_no_preds fn /\
