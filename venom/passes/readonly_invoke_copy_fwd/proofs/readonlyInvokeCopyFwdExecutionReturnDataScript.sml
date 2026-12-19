@@ -18,6 +18,7 @@ Theorem ricf_execution_return_data_next:
     n a U B HP H certificates E sites maps targets tn /\
   ricf_analyzed_origins vs C stk PG G tn fn inst s a U B certificates sites maps /\
   ricf_certificate_readonly vs C log_of stk PG G tn fn inst s U B certificates /\
+  EVERY (\fn. fn_hidden_fmp_param fn = NONE) C.ctx_functions /\
   o1_ctx_shape C /\ o1_fn_shape C fn /\ wf_ssa fn /\
   ALL_DISTINCT (MAP (\f. f.fn_name) C.ctx_functions) /\
   EVERY wf_ssa C.ctx_functions /\ EVERY ricf_param_order_ok C.ctx_functions /\

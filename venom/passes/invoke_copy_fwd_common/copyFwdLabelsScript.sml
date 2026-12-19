@@ -3,7 +3,7 @@ Ancestors
   internalReturnCopyFwdDefs readonlyInvokeCopyFwdDefs invokeCopyFwdCommonDefs
   readonlyInvokeCopyFwdPlan
   fcgDefs irSupply passSharedDefs venomInst indexedLists While
-  list pair option pred_set
+  list rich_list pair option pred_set
 
 Triviality invoke_labels_mapi:
   !insts change.
@@ -39,64 +39,56 @@ QED
 
 Triviality block_fold_labels:
   (!state i.
-    MAP FST (get_invoke_targets (SND (advance state i)).bb_instructions) =
-    MAP FST (get_invoke_targets (SND state).bb_instructions) /\
-    set (FLAT (MAP inst_ir_labels (SND (advance state i)).bb_instructions)) SUBSET
-    set (FLAT (MAP inst_ir_labels (SND state).bb_instructions))) ==>
-  MAP FST (get_invoke_targets (SND (FOLDL advance start indices)).bb_instructions) =
-  MAP FST (get_invoke_targets (SND start).bb_instructions) /\
-  set (FLAT (MAP inst_ir_labels (SND (FOLDL advance start indices)).bb_instructions))
-    SUBSET set (FLAT (MAP inst_ir_labels (SND start).bb_instructions))
+    MAP FST (get_invoke_targets (SND (SND (advance state i))).bb_instructions) =
+    MAP FST (get_invoke_targets (SND (SND state)).bb_instructions) /\
+    set (FLAT (MAP inst_ir_labels (SND (SND (advance state i))).bb_instructions)) SUBSET
+    set (FLAT (MAP inst_ir_labels (SND (SND state)).bb_instructions))) ==>
+  MAP FST (get_invoke_targets (SND (SND (FOLDL advance start indices))).bb_instructions) =
+  MAP FST (get_invoke_targets (SND (SND start)).bb_instructions) /\
+  set (FLAT (MAP inst_ir_labels (SND (SND (FOLDL advance start indices))).bb_instructions))
+    SUBSET set (FLAT (MAP inst_ir_labels (SND (SND start)).bb_instructions))
 Proof
   strip_tac >> qid_spec_tac `start` >> qid_spec_tac `indices` >>
   Induct >> simp[] >> metis_tac[SUBSET_TRANS]
 QED
 
-Triviality folded_blocks:
-  !bbs rewrite changed acc.
-  SND (FOLDL (\(c, bs) bb.
-    UNCURRY (\c' bb'. (c \/ c', bs ++ [bb'])) (rewrite bb))
-      (changed, acc) bbs) = acc ++ MAP (SND o rewrite) bbs
+Triviality fn_insts_blocks_append:
+  fn_insts_blocks (bs ++ cs) = fn_insts_blocks bs ++ fn_insts_blocks cs
 Proof
-  Induct >> fs[pairTheory.UNCURRY, combinTheory.o_DEF, APPEND_ASSOC]
+  Induct_on `bs` >> simp[fn_insts_blocks_def, APPEND_ASSOC]
 QED
 
-Triviality mapped_blocks_labels:
-  !bbs rewrite.
-    (!bb.
-      MAP FST (get_invoke_targets (rewrite bb).bb_instructions) =
-      MAP FST (get_invoke_targets bb.bb_instructions) /\
-      set (FLAT (MAP inst_ir_labels (rewrite bb).bb_instructions)) SUBSET
-      set (FLAT (MAP inst_ir_labels bb.bb_instructions))) ==>
-    MAP FST (get_invoke_targets (fn_insts_blocks (MAP rewrite bbs))) =
-    MAP FST (get_invoke_targets (fn_insts_blocks bbs)) /\
-    set (FLAT (MAP inst_ir_labels (fn_insts_blocks (MAP rewrite bbs)))) SUBSET
-    set (FLAT (MAP inst_ir_labels (fn_insts_blocks bbs)))
+Triviality fold_blocks_labels:
+  !rewrite block indices changed ctx acc out.
+    (!ctx acc k.
+      MAP FST (get_invoke_targets (SND (SND (rewrite ctx acc k))).bb_instructions) =
+      MAP FST (get_invoke_targets (block k).bb_instructions) /\
+      set (FLAT (MAP inst_ir_labels
+        (SND (SND (rewrite ctx acc k))).bb_instructions)) SUBSET
+      set (FLAT (MAP inst_ir_labels (block k).bb_instructions))) ==>
+    out = SND (SND (FOLDL (\(c, ctx, acc) k.
+      let (c', ctx', bb') = rewrite ctx acc k in (c \/ c', ctx', acc ++ [bb']))
+      (changed, ctx, acc) indices)) ==>
+    MAP FST (get_invoke_targets (fn_insts_blocks out)) =
+      MAP FST (get_invoke_targets (fn_insts_blocks (acc ++ MAP block indices))) /\
+    set (FLAT (MAP inst_ir_labels (fn_insts_blocks out))) SUBSET
+      set (FLAT (MAP inst_ir_labels (fn_insts_blocks (acc ++ MAP block indices))))
 Proof
-  Induct >> simp[fn_insts_blocks_def, cfg_invoke_labels_append, MAP_APPEND] >>
-  metis_tac[UNION_SUBSET, SUBSET_UNION, SUBSET_TRANS]
+  rpt gen_tac >> disch_tac >> disch_then SUBST1_TAC >>
+  qid_spec_tac `acc` >> qid_spec_tac `ctx` >> qid_spec_tac `changed` >>
+  qid_spec_tac `indices` >> Induct >> simp[] >> rpt gen_tac >>
+  qabbrev_tac `result = rewrite ctx acc h` >> PairCases_on `result` >>
+  first_x_assum (qspecl_then [`changed \/ result0`, `result1`, `acc ++ [result2]`] mp_tac) >>
+  qpat_x_assum `!ctx acc k. _` (qspecl_then [`ctx`, `acc`, `h`] mp_tac) >>
+  simp[fn_insts_blocks_append, fn_insts_blocks_def, cfg_invoke_labels_append,
+       MAP_APPEND] >>
+  gvs[SUBSET_DEF] >> metis_tac[]
 QED
 
-Triviality clear_nops_block_labels:
-  MAP FST (get_invoke_targets (clear_nops_block bb).bb_instructions) =
-  MAP FST (get_invoke_targets bb.bb_instructions) /\
-  set (FLAT (MAP inst_ir_labels (clear_nops_block bb).bb_instructions)) SUBSET
-  set (FLAT (MAP inst_ir_labels bb.bb_instructions))
+Triviality block_indices:
+  MAP (\k. EL k bs) (COUNT_LIST (LENGTH bs)) = bs
 Proof
-  simp[clear_nops_block_def] >> qspec_tac (`bb.bb_instructions`, `insts`) >>
-  Induct >> simp[] >> gen_tac >> Cases_on `h.inst_opcode = NOP` >>
-  gvs[get_invoke_targets_def, SUBSET_DEF] >>
-  rpt CASE_TAC >> gvs[] >> metis_tac[]
-QED
-
-Triviality clear_nops_labels:
-  MAP FST (fcg_scan_function (clear_nops_function fn)) =
-  MAP FST (fcg_scan_function fn) /\
-  set (FLAT (MAP inst_ir_labels (fn_insts (clear_nops_function fn)))) SUBSET
-  set (FLAT (MAP inst_ir_labels (fn_insts fn)))
-Proof
-  simp[fcg_scan_function_def, fn_insts_def, clear_nops_function_def] >>
-  irule mapped_blocks_labels >> simp[clear_nops_block_labels]
+  simp[LIST_EQ_REWRITE, LENGTH_COUNT_LIST, EL_MAP, EL_COUNT_LIST]
 QED
 
 Triviality ircf_try_forward_labels:
@@ -125,14 +117,17 @@ Proof
 QED
 
 Triviality ircf_block_labels:
-  MAP FST (get_invoke_targets (SND (ircf_transform_block ctx bb)).bb_instructions) =
+  MAP FST (get_invoke_targets
+    (SND (SND (ircf_transform_block ctx fn pre post bb))).bb_instructions) =
   MAP FST (get_invoke_targets bb.bb_instructions) /\
-  set (FLAT (MAP inst_ir_labels (SND (ircf_transform_block ctx bb)).bb_instructions))
+  set (FLAT (MAP inst_ir_labels
+    (SND (SND (ircf_transform_block ctx fn pre post bb))).bb_instructions))
     SUBSET set (FLAT (MAP inst_ir_labels bb.bb_instructions))
 Proof
   PURE_REWRITE_TAC[ircf_transform_block_def, LET_THM] >> BETA_TAC >>
-  irule (block_fold_labels |> INST_TYPE [alpha |-> ``:bool``, beta |-> ``:num``]
-         |> Q.INST [`start` |-> `(F, bb : basic_block)`]
+  irule (block_fold_labels
+         |> INST_TYPE [alpha |-> ``:bool``, beta |-> ``:icf_ctx``, gamma |-> ``:num``]
+         |> Q.INST [`start` |-> `(F, ctx : icf_ctx, bb : basic_block)`]
          |> SIMP_RULE (srw_ss()) []) >>
   rpt gen_tac >> PairCases_on `state` >> simp[] >>
   rpt (BasicProvers.TOP_CASE_TAC >> gvs[]) >>
@@ -145,20 +140,14 @@ Theorem ircf_preserves_labels:
   set (FLAT (MAP inst_ir_labels (fn_insts (ircf_transform_function meta fns rma fn))))
     SUBSET set (FLAT (MAP inst_ir_labels (fn_insts fn)))
 Proof
-  simp[ircf_transform_function_def] >> pairarg_tac >>
-  rename1 `FOLDL _ _ fn.fn_blocks = (changed, blocks)` >>
-  qpat_assum `FOLDL _ _ _ = _`
-    (strip_assume_tac o SIMP_RULE (srw_ss()) [folded_blocks] o
-     AP_TERM ``SND : bool # basic_block list -> basic_block list``) >> gvs[] >>
-  mp_tac (Q.SPECL [`fn.fn_blocks`,
-    `SND o ircf_transform_block (icf_build_ctx meta fns rma fn)`] mapped_blocks_labels) >>
-  simp[combinTheory.o_DEF, ircf_block_labels] >> strip_tac >>
-  Cases_on `changed` >> simp[fcg_scan_function_def, fn_insts_def] >>
-  mp_tac (Q.SPEC `fn with fn_blocks :=
-    MAP (SND o ircf_transform_block (icf_build_ctx meta fns rma fn)) fn.fn_blocks`
-    (GEN_ALL clear_nops_labels)) >>
-  simp[fcg_scan_function_def, fn_insts_def, combinTheory.o_DEF] >>
-  metis_tac[SUBSET_TRANS]
+  simp[ircf_transform_function_def] >> pairarg_tac >> simp[] >>
+  mp_tac (Q.SPECL [
+    `\ctx pre k. ircf_transform_block ctx fn pre
+      (DROP (k + 1) fn.fn_blocks) (EL k fn.fn_blocks)`,
+    `\k. EL k fn.fn_blocks`, `COUNT_LIST (LENGTH fn.fn_blocks)`,
+    `F`, `icf_build_ctx meta fns rma fn`, `[] : basic_block list`]
+    (INST_TYPE [alpha |-> ``:icf_ctx``, beta |-> ``:num``] fold_blocks_labels)) >>
+  simp[ircf_block_labels, block_indices, fcg_scan_function_def, fn_insts_def]
 QED
 
 Triviality ricf_event_labels:
@@ -171,7 +160,10 @@ Proof
   strip_tac >> drule ricf_event_copy_shape >> strip_tac >>
   `!id. ~MEM 0 (MAP SND (FILTER (\(inst, pos). inst.inst_id = id) edit.rfe_sites))` by
     (simp[MEM_MAP, MEM_FILTER, pairTheory.EXISTS_PROD] >> rpt strip_tac >>
-     imp_res_tac ricf_event_sites_readonly >> gvs[icf_is_readonly_op_def]) >>
+     imp_res_tac ricf_event_sites_readonly >>
+     rename1 `MEM (site,0) edit.rfe_sites` >>
+     Cases_on `icf_invoke_layout edit.rfe_ctx.icf_functions site` >>
+     fs[icf_is_readonly_user_op_def] >> PairCases_on `x` >> fs[]) >>
   `!l. ricf_event_source edit bb = Label l ==>
        MEM l (FLAT (MAP inst_ir_labels bb.bb_instructions))` by
     (simp[ricf_event_source_def, ricf_event_copy_def] >>
@@ -200,43 +192,51 @@ Proof
 QED
 
 Triviality ricf_block_labels:
-  MAP FST (get_invoke_targets (SND (ricf_pass_block ctx bb)).bb_instructions) =
+  MAP FST (get_invoke_targets
+    (SND (SND (ricf_pass_block rule ctx fn pre post bb))).bb_instructions) =
   MAP FST (get_invoke_targets bb.bb_instructions) /\
-  set (FLAT (MAP inst_ir_labels (SND (ricf_pass_block ctx bb)).bb_instructions))
+  set (FLAT (MAP inst_ir_labels
+    (SND (SND (ricf_pass_block rule ctx fn pre post bb))).bb_instructions))
     SUBSET set (FLAT (MAP inst_ir_labels bb.bb_instructions))
 Proof
-  simp[ricf_pass_block_def] >>
-  irule (block_fold_labels |> INST_TYPE [alpha |-> ``:bool``, beta |-> ``:num``]
-         |> Q.INST [`start` |-> `(F, bb : basic_block)`]
+  PURE_REWRITE_TAC[ricf_pass_block_def, LET_THM] >> BETA_TAC >>
+  irule (block_fold_labels
+         |> INST_TYPE [alpha |-> ``:bool``, beta |-> ``:icf_ctx``, gamma |-> ``:num``]
+         |> Q.INST [`start` |-> `(F, ctx : icf_ctx, bb : basic_block)`]
          |> SIMP_RULE (srw_ss()) []) >>
   rpt gen_tac >> PairCases_on `state` >> simp[] >>
   IF_CASES_TAC >- simp[] >> IF_CASES_TAC >- simp[] >>
-  Cases_on `ricf_try_forward ctx state1 i` >> simp[] >>
+  Cases_on `ricf_try_forward rule state1
+    (fn with fn_blocks := pre ++ [state2] ++ post) state2 i` >> simp[] >>
   PairCases_on `x` >> simp[] >>
-  qmatch_asmsub_rename_tac `ricf_try_forward ctx cur i = SOME (src, sites)` >>
-  mp_tac (ricf_event_labels |> Q.INST [`bb` |-> `cur`, `edit` |->
-    `<| rfe_ctx := ctx; rfe_index := i; rfe_source := src; rfe_sites := sites |>`]) >>
-  Cases_on `src` >> simp[ricf_event_ok_def, ricf_event_apply_def, ricf_event_source_def]
+  mp_tac (ricf_event_labels |> Q.INST [`bb` |-> `state2`, `edit` |->
+    `<| rfe_ctx := state1; rfe_rule := rule;
+        rfe_live_fn := fn with fn_blocks := pre ++ [state2] ++ post;
+        rfe_index := i; rfe_source := x0; rfe_sites := x1 |>`]) >>
+  simp[ricf_event_ok_def, ricf_event_apply_def, ricf_event_source_def]
 QED
 
 Triviality ricf_step_labels:
-  MAP FST (fcg_scan_function (SND (ricf_function_step ctx fn))) =
+  MAP FST (fcg_scan_function (SND (SND (ricf_function_step rule ctx fn)))) =
   MAP FST (fcg_scan_function fn) /\
-  set (FLAT (MAP inst_ir_labels (fn_insts (SND (ricf_function_step ctx fn)))))
+  set (FLAT (MAP inst_ir_labels
+    (fn_insts (SND (SND (ricf_function_step rule ctx fn))))))
     SUBSET set (FLAT (MAP inst_ir_labels (fn_insts fn)))
 Proof
-  simp[ricf_function_step_def] >> pairarg_tac >>
-  qpat_assum `FOLDL _ _ _ = _`
-    (strip_assume_tac o SIMP_RULE (srw_ss()) [folded_blocks] o
-     AP_TERM ``SND : bool # basic_block list -> basic_block list``) >> gvs[] >>
-  simp[fcg_scan_function_def, fn_insts_def] >>
-  irule mapped_blocks_labels >> simp[combinTheory.o_DEF, ricf_block_labels]
+  simp[ricf_function_step_def] >> pairarg_tac >> simp[] >>
+  mp_tac (Q.SPECL [
+    `\ctx pre k. ricf_pass_block rule ctx fn pre
+      (DROP (k + 1) fn.fn_blocks) (EL k fn.fn_blocks)`,
+    `\k. EL k fn.fn_blocks`, `COUNT_LIST (LENGTH fn.fn_blocks)`,
+    `F`, `ctx : icf_ctx`, `[] : basic_block list`]
+    (INST_TYPE [alpha |-> ``:icf_ctx``, beta |-> ``:num``] fold_blocks_labels)) >>
+  simp[ricf_block_labels, block_indices, fcg_scan_function_def, fn_insts_def]
 QED
 
 Theorem ricf_preserves_labels:
-  MAP FST (fcg_scan_function (ricf_transform_function meta fns rma fn)) =
+  MAP FST (fcg_scan_function (ricf_transform_function rule meta fns rma fn)) =
   MAP FST (fcg_scan_function fn) /\
-  set (FLAT (MAP inst_ir_labels (fn_insts (ricf_transform_function meta fns rma fn))))
+  set (FLAT (MAP inst_ir_labels (fn_insts (ricf_transform_function rule meta fns rma fn))))
     SUBSET set (FLAT (MAP inst_ir_labels (fn_insts fn)))
 Proof
   simp[ricf_transform_function_def] >>
@@ -253,11 +253,11 @@ Proof
   impl_tac
   >- (simp[] >> rpt strip_tac >> PairCases_on `x` >>
       fs[Abbr `step_fn`, pairTheory.UNCURRY] >>
-      qmatch_goalsub_rename_tac `ricf_function_step step_ctx step_input` >>
+      qmatch_goalsub_rename_tac `ricf_function_step rule step_ctx step_input` >>
       mp_tac (Q.INST [`ctx` |-> `step_ctx`, `fn` |-> `step_input`] ricf_step_labels) >>
       simp[] >> rw[] >> metis_tac[SUBSET_TRANS]) >>
   disch_then (qspec_then `(x0, x1, x2)` mp_tac) >> simp[] >> strip_tac >>
-  rw[] >> metis_tac[clear_nops_labels, SUBSET_TRANS]
+  simp[]
 QED
 
 Theorem ircf_transform_function_with_blocks:
@@ -266,14 +266,13 @@ Theorem ircf_transform_function_with_blocks:
       (ircf_transform_function fn_meta ctx_fns rma fn).fn_blocks
 Proof
   simp[ircf_transform_function_def] >> pairarg_tac >>
-  rw[passSharedDefsTheory.clear_nops_function_def,
-     venomInstTheory.ir_function_component_equality]
+  simp[]
 QED
 
 Theorem ricf_transform_function_with_blocks:
-  ricf_transform_function fn_meta ctx_fns rma fn =
+  ricf_transform_function rule fn_meta ctx_fns rma fn =
     fn with fn_blocks :=
-      (ricf_transform_function fn_meta ctx_fns rma fn).fn_blocks
+      (ricf_transform_function rule fn_meta ctx_fns rma fn).fn_blocks
 Proof
   simp[ricf_transform_function_def] >>
   qmatch_goalsub_abbrev_tac `OWHILE G step_fn (T, ctx0, fn)` >>
@@ -291,5 +290,5 @@ Proof
       fs[Abbr `step_fn`, ricf_function_step_def, pairTheory.UNCURRY] >>
       rw[] >> simp[venomInstTheory.ir_function_component_equality]) >>
   disch_then (qspec_then `(x0, x1, x2)` mp_tac) >>
-  rw[] >> simp[passSharedDefsTheory.clear_nops_function_def]
+  rw[] >> simp[venomInstTheory.ir_function_accfupds]
 QED

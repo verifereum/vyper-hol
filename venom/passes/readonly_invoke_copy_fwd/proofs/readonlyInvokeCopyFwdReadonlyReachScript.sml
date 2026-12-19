@@ -105,8 +105,8 @@ QED
 
 Theorem readonly_reachable_static:
   frame_reachable vs C stk PG G tn fn inst s /\
-  EVERY (readonly_origin_contract RO V) C.ctx_functions /\ ~ctx_has_dalloca C ==>
-  readonly_origin_contract RO V fn /\ inst.inst_opcode <> DALLOCA /\
+  EVERY (readonly_origin_contract C.ctx_functions RO V) C.ctx_functions /\ ~ctx_has_dalloca C ==>
+  readonly_origin_contract C.ctx_functions RO V fn /\ inst.inst_opcode <> DALLOCA /\
   MEM inst (fn_insts fn)
 Proof
   strip_tac >> drule frame_reachable_occurrence_lift >> strip_tac >>
@@ -119,10 +119,13 @@ Proof
 QED
 
 Theorem readonly_call_param_support:
-  readonly_origin_contract RO V fn /\ readonly_site_support V fn G q /\
+  readonly_origin_contract C.ctx_functions RO V fn /\ readonly_site_support V fn G q /\
   MEM inst (fn_insts fn) /\ inst.inst_opcode = INVOKE /\
   decode_invoke inst = SOME (nm,ops) /\
-  lookup_function nm C.ctx_functions = SOME callee ==>
+  lookup_function nm C.ctx_functions = SOME callee /\
+  (!k. k < LENGTH ops /\
+    icf_invoke_layout C.ctx_functions inst = SOME (nm, SOME (SUC k)) ==>
+    op_prov G (EL k ops) <> SOME q) ==>
   readonly_param_support RO callee (MAP (op_prov G) ops) q
 Proof
   strip_tac >>
@@ -142,7 +145,13 @@ Theorem readonly_call_reachable_support:
   !vs C RO anchor tail aid b z pre PG G tn fn inst s.
     readonly_call_reachable vs C RO anchor tail aid b z pre PG G tn fn inst s ==>
     !V. vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\
-      EVERY (readonly_origin_contract RO V) C.ctx_functions ==>
+      EVERY (readonly_origin_contract C.ctx_functions RO V) C.ctx_functions /\
+      (!pre' PG' G' tn' fn' inst' s' nm args k.
+        readonly_call_reachable vs C RO anchor tail aid b z pre' PG' G' tn' fn' inst' s' /\
+        inst'.inst_opcode = INVOKE /\ decode_invoke inst' = SOME (nm,args) /\
+        k < LENGTH args /\
+        icf_invoke_layout C.ctx_functions inst' = SOME (nm, SOME (SUC k)) ==>
+        op_prov G' (EL k args) <> SOME (b,z)) ==>
     readonly_site_support V fn G (b,z) /\
     readonly_param_support RO fn PG (b,z) /\
     EVERY (readonly_saved_support RO V (b,z)) pre
@@ -163,9 +172,10 @@ Resume readonly_call_reachable_support[start]:
 QED
 
 Resume readonly_call_reachable_support[next]:
-  rpt strip_tac >> first_x_assum (qspec_then `V` mp_tac) >> simp[] >> strip_tac >>
+  rpt strip_tac >> first_x_assum (qspec_then `V` mp_tac) >>
+  simp[] >> (impl_tac >- first_assum ACCEPT_TAC) >> strip_tac >>
   drule readonly_call_reachable_projection >> strip_tac >>
-  `readonly_origin_contract RO V fn /\ inst.inst_opcode <> DALLOCA /\
+  `readonly_origin_contract C.ctx_functions RO V fn /\ inst.inst_opcode <> DALLOCA /\
     MEM inst (fn_insts fn)` by (irule readonly_reachable_static >> metis_tac[]) >>
   `inst.inst_opcode = ALLOCA ==> FLOOKUP s'.vs_allocas inst.inst_id <> SOME (b,z)` by
     (strip_tac >> irule readonly_saved_alloca_step_exclusion >>
@@ -174,22 +184,25 @@ Resume readonly_call_reachable_support[next]:
 QED
 
 Resume readonly_call_reachable_support[block]:
-  rpt strip_tac >> first_x_assum (qspec_then `V` mp_tac) >> simp[] >> strip_tac >>
+  rpt strip_tac >> first_x_assum (qspec_then `V` mp_tac) >>
+  simp[] >> (impl_tac >- first_assum ACCEPT_TAC) >> strip_tac >>
   drule readonly_call_reachable_projection >> strip_tac >>
-  `readonly_origin_contract RO V fn` by metis_tac[readonly_reachable_static] >>
+  `readonly_origin_contract C.ctx_functions RO V fn` by metis_tac[readonly_reachable_static] >>
   simp[] >> metis_tac[readonly_site_support_entry]
 QED
 
 Resume readonly_call_reachable_support[call]:
-  rpt strip_tac >> first_x_assum (qspec_then `V` mp_tac) >> simp[] >> strip_tac >>
+  rpt strip_tac >> first_x_assum (qspec_then `V` mp_tac) >>
+  simp[] >> (impl_tac >- first_assum ACCEPT_TAC) >> strip_tac >>
   drule readonly_call_reachable_projection >> strip_tac >>
-  `readonly_origin_contract RO V fn /\ MEM inst (fn_insts fn)` by
+  `readonly_origin_contract C.ctx_functions RO V fn /\ MEM inst (fn_insts fn)` by
     metis_tac[readonly_reachable_static] >>
   simp[readonly_saved_support_def] >> irule readonly_call_param_support >> metis_tac[]
 QED
 
 Resume readonly_call_reachable_support[ret]:
   rpt strip_tac >> first_x_assum (qspec_then `V` mp_tac) >>
+  simp[] >> (impl_tac >- first_assum ACCEPT_TAC) >>
   simp[readonly_saved_support_def] >> strip_tac >>
   metis_tac[readonly_site_support_restrict]
 QED
@@ -199,12 +212,19 @@ Finalise readonly_call_reachable_support
 Theorem readonly_call_reachable_no_write:
   readonly_call_reachable vs C RO anchor tail aid b z pre PG G tn fn inst s /\
   vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\
-  EVERY (readonly_origin_contract RO V) C.ctx_functions /\
+  EVERY (readonly_origin_contract C.ctx_functions RO V) C.ctx_functions /\
+  (!pre' PG' G' tn' fn' inst' s' nm args k.
+    readonly_call_reachable vs C RO anchor tail aid b z pre' PG' G' tn' fn' inst' s' /\
+    inst'.inst_opcode = INVOKE /\ decode_invoke inst' = SOME (nm,args) /\
+    k < LENGTH args /\
+    icf_invoke_layout C.ctx_functions inst' = SOME (nm, SOME (SUC k)) ==>
+    op_prov G' (EL k args) <> SOME (b,z)) /\
   mem_write_ops inst = SOME ops ==>
   op_prov G ops.iao_ofst <> SOME (b,z)
 Proof
   strip_tac >> drule readonly_call_reachable_support >>
-  disch_then (qspec_then `V` mp_tac) >> simp[] >> strip_tac >>
+  disch_then (qspec_then `V` mp_tac) >>
+  simp[] >> (impl_tac >- first_assum ACCEPT_TAC) >> strip_tac >>
   drule readonly_call_reachable_projection >> strip_tac >>
   drule_all readonly_reachable_static >> strip_tac >>
   metis_tac[readonly_site_support_no_write]
@@ -213,13 +233,20 @@ QED
 Theorem readonly_call_reachable_call_position:
   readonly_call_reachable vs C RO anchor tail aid b z pre PG G tn fn inst s /\
   vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\
-  EVERY (readonly_origin_contract RO V) C.ctx_functions /\
+  EVERY (readonly_origin_contract C.ctx_functions RO V) C.ctx_functions /\
+  (!pre' PG' G' tn' fn' inst' s' nm args k.
+    readonly_call_reachable vs C RO anchor tail aid b z pre' PG' G' tn' fn' inst' s' /\
+    inst'.inst_opcode = INVOKE /\ decode_invoke inst' = SOME (nm,args) /\
+    k < LENGTH args /\
+    icf_invoke_layout C.ctx_functions inst' = SOME (nm, SOME (SUC k)) ==>
+    op_prov G' (EL k args) <> SOME (b,z)) /\
   inst.inst_opcode = INVOKE /\ decode_invoke inst = SOME (nm,args) /\
   k < LENGTH args /\ op_prov G (EL k args) = SOME (b,z) ==>
   RO nm k
 Proof
   strip_tac >> drule readonly_call_reachable_support >>
-  disch_then (qspec_then `V` mp_tac) >> simp[] >> strip_tac >>
+  disch_then (qspec_then `V` mp_tac) >>
+  simp[] >> (impl_tac >- first_assum ACCEPT_TAC) >> strip_tac >>
   drule readonly_call_reachable_projection >> strip_tac >>
   drule_all readonly_reachable_static >> strip_tac >>
   metis_tac[readonly_site_support_call]

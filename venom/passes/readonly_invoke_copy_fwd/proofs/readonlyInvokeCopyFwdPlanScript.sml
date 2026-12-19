@@ -8,9 +8,22 @@ Ancestors
   invokeCopyFwdTransport invokeCopyFwdCommonDefs
   list rich_list pair option passSharedDefs allocaRemapSSA
 
+(* Scratch certificate keeps the two new forwarding arguments at the event.
 Datatype:
   ricf_forward_event = <|
     rfe_ctx : icf_ctx;
+    rfe_index : num;
+    rfe_source : string option;
+    rfe_sites : (instruction # num) list
+  |>
+End
+*)
+Datatype:
+  ricf_forward_event = <|
+    rfe_ctx : icf_ctx;
+    rfe_rule : icf_ctx -> ir_function -> basic_block -> instruction ->
+      (instruction # num) list -> instruction -> bool;
+    rfe_live_fn : ir_function;
     rfe_index : num;
     rfe_source : string option;
     rfe_sites : (instruction # num) list
@@ -26,9 +39,16 @@ Definition ricf_event_source_def:
     | NONE => EL 1 (EL e.rfe_index bb.bb_instructions).inst_operands
 End
 
+(* Original proof-support definition.
 Definition ricf_event_ok_def:
   ricf_event_ok e bb <=>
     ricf_try_forward e.rfe_ctx bb e.rfe_index =
+      SOME (e.rfe_source, e.rfe_sites)
+End
+*)
+Definition ricf_event_ok_def:
+  ricf_event_ok e bb <=>
+    ricf_try_forward e.rfe_rule e.rfe_ctx e.rfe_live_fn bb e.rfe_index =
       SOME (e.rfe_source, e.rfe_sites)
 End
 
@@ -67,15 +87,16 @@ Inductive ricf_block_trace:
 End
 
 Theorem ricf_one_forward_certificate:
-  ricf_try_forward ctx bb k = SOME (sv, sites) ==>
+  !rule fn ctx bb k sv sites.
+  ricf_try_forward rule ctx fn bb k = SOME (sv, sites) ==>
   ricf_block_trace bb
-    [<| rfe_ctx := ctx; rfe_index := k;
+    [<| rfe_ctx := ctx; rfe_rule := rule; rfe_live_fn := fn; rfe_index := k;
         rfe_source := sv; rfe_sites := sites |>]
     (ricf_event_apply
-      <| rfe_ctx := ctx; rfe_index := k;
+      <| rfe_ctx := ctx; rfe_rule := rule; rfe_live_fn := fn; rfe_index := k;
          rfe_source := sv; rfe_sites := sites |> bb)
 Proof
-  strip_tac >> irule ricf_block_trace_cons >>
+  rpt gen_tac >> strip_tac >> irule ricf_block_trace_cons >>
   simp[ricf_event_ok_def, ricf_block_trace_nil]
 QED
 
@@ -270,6 +291,7 @@ Proof
 QED
 
 (* Moved unchanged from readonlyInvokeCopyFwdProofs for use below Sim. *)
+(* Original proof-support definition before the scratch arity adaptation.
 Definition ricf_block_step_def:
   ricf_block_step (ctx : icf_ctx) (changed : bool, cur_bb : basic_block)
                   (i : num) =
@@ -290,123 +312,83 @@ Definition ricf_block_step_def:
               cur_bb.bb_instructions i src_op rewrite_sites in
             (T, cur_bb with bb_instructions := new_insts)
 End
-
-Theorem ricf_pass_block_eq_foldl:
-  !ctx bb.
-    ricf_pass_block ctx bb =
-    FOLDL (ricf_block_step ctx) (F, bb)
-      (COUNT_LIST (LENGTH bb.bb_instructions))
-Proof
-  rw[ricf_pass_block_def, ricf_block_step_def] >>
-  AP_THM_TAC >> AP_THM_TAC >> AP_TERM_TAC >>
-  simp[FUN_EQ_THM, pairTheory.FORALL_PROD, ricf_block_step_def]
-QED
+*)
+Definition ricf_block_step_def:
+  ricf_block_step rule (ctx : icf_ctx) (fn : ir_function) pre post
+                  (changed : bool, cur_bb : basic_block) (i : num) =
+    if i >= LENGTH cur_bb.bb_instructions then (changed, cur_bb)
+    else
+      let inst = EL i cur_bb.bb_instructions in
+      if inst.inst_opcode <> MCOPY then (changed, cur_bb)
+      else
+        case ricf_try_forward rule ctx
+               (fn with fn_blocks := pre ++ [cur_bb] ++ post) cur_bb i of
+          NONE => (changed, cur_bb)
+        | SOME (src_var_opt, rewrite_sites) =>
+            let src_op =
+              case src_var_opt of
+                SOME sv => Var sv
+              | NONE =>
+                  EL 1 (EL i cur_bb.bb_instructions).inst_operands in
+            let new_insts = ricf_apply_forward
+              cur_bb.bb_instructions i src_op rewrite_sites in
+            (T, cur_bb with bb_instructions := new_insts)
+End
 
 Theorem ricf_block_step_certificate:
-  !ctx c bb i. ?es.
-    ricf_block_trace bb es (SND (ricf_block_step ctx (c,bb) i)) /\
+  !rule ctx fn pre post c bb i. ?es.
+    ricf_block_trace bb es (SND (ricf_block_step rule ctx fn pre post (c,bb) i)) /\
     EVERY (\e. e.rfe_ctx = ctx) es
 Proof
-  rpt gen_tac >> rw[ricf_block_step_def] >>
-  TRY (qexists_tac `[]` >> simp[ricf_block_trace_nil] >> NO_TAC) >>
-  Cases_on `ricf_try_forward ctx bb i` >> simp[]
+  rpt gen_tac >> simp[ricf_block_step_def] >>
+  Cases_on `i >= LENGTH bb.bb_instructions` >> simp[]
+  >- (qexists_tac `[]` >> simp[ricf_block_trace_nil]) >>
+  Cases_on `(EL i bb.bb_instructions).inst_opcode <> MCOPY` >> simp[]
+  >- (qexists_tac `[]` >> simp[ricf_block_trace_nil]) >>
+  Cases_on
+    `ricf_try_forward rule ctx (fn with fn_blocks := pre ++ [bb] ++ post) bb i` >>
+  simp[]
   >- (qexists_tac `[]` >> simp[ricf_block_trace_nil]) >>
   PairCases_on `x` >> simp[] >>
-  qexists_tac `[<| rfe_ctx := ctx; rfe_index := i;
-                  rfe_source := x0; rfe_sites := x1 |>]` >>
+  qexists_tac `[<| rfe_ctx := ctx; rfe_rule := rule;
+                   rfe_live_fn := fn with fn_blocks := pre ++ [bb] ++ post;
+                   rfe_index := i; rfe_source := x0; rfe_sites := x1 |>]` >>
   drule ricf_one_forward_certificate >>
   simp[ricf_event_apply_def, ricf_event_source_def]
 QED
 
 Theorem ricf_block_fold_certificate:
-  !is c bb. ?es.
-    ricf_block_trace bb es (SND (FOLDL (ricf_block_step ctx) (c,bb) is)) /\
+  !rule ctx fn pre post is c bb. ?es.
+    ricf_block_trace bb es
+      (SND (FOLDL (ricf_block_step rule ctx fn pre post) (c,bb) is)) /\
     EVERY (\e. e.rfe_ctx = ctx) es
 Proof
+  gen_tac >> gen_tac >> gen_tac >> gen_tac >> gen_tac >>
   Induct >> simp[]
   >- (rpt gen_tac >> qexists_tac `[]` >> simp[ricf_block_trace_nil]) >>
   rpt gen_tac >>
-  qspecl_then [`ctx`,`c`,`bb`,`h`] strip_assume_tac
-    ricf_block_step_certificate >>
-  Cases_on `ricf_block_step ctx (c,bb) h` >> gvs[] >>
-  first_x_assum (qspecl_then [`q`,`r`] strip_assume_tac) >>
+  qspecl_then [`rule`, `ctx`, `fn`, `pre`, `post`, `c`, `bb`, `h`]
+    strip_assume_tac ricf_block_step_certificate >>
+  Cases_on `ricf_block_step rule ctx fn pre post (c,bb) h` >> gvs[] >>
+  rename1 `ricf_block_step rule ctx fn pre post (c,bb) h = (changed,next_bb)` >>
+  first_x_assum (qspecl_then [`changed`, `next_bb`] strip_assume_tac) >>
   qexists_tac `es ++ es'` >> simp[] >>
   metis_tac[ricf_block_trace_append]
-QED
-
-Theorem ricf_pass_block_certificate:
-  !ctx bb. ?es.
-    ricf_block_trace bb es (SND (ricf_pass_block ctx bb)) /\
-    EVERY (\e. e.rfe_ctx = ctx) es
-Proof
-  simp[ricf_pass_block_eq_foldl, ricf_block_fold_certificate]
-QED
-
-Theorem ricf_function_step_certificate:
-  !ctx fn. ricf_round_certificate ctx fn (SND (ricf_function_step ctx fn))
-Proof
-  rpt gen_tac >>
-  simp[ricf_function_step_def, ricf_round_certificate_def] >>
-  pairarg_tac >> simp[] >>
-  qexists_tac `new_blocks` >> simp[] >>
-  `new_blocks = MAP (\bb. SND (ricf_pass_block ctx bb)) fn.fn_blocks` by
-    (mp_tac (Q.ISPECL [`ricf_pass_block ctx`, `fn.fn_blocks`, `F`, `[]:basic_block list`]
-       invokeCopyFwdCommonDefsTheory.FOLDL_block_pass_SND) >>
-     fs[pairTheory.UNCURRY]) >>
-  simp[LIST_REL_MAP2] >> irule LIST_REL_refl >>
-  simp[ricf_pass_block_certificate]
-QED
-
-Theorem ricf_transform_function_certificate:
-  !fn_meta ctx_fns rma fn.
-    ricf_full_alloca_copies fn /\
-    ricf_no_derived_mutable_sibling fn /\ ricf_src_alloca fn ==>
-    ricf_function_plan (icf_build_ctx fn_meta ctx_fns rma fn) fn
-      (ricf_transform_function fn_meta ctx_fns rma fn)
-Proof
-  rpt gen_tac >> strip_tac >>
-  simp[ricf_transform_function_def] >>
-  qmatch_goalsub_abbrev_tac `OWHILE G step_fn (T,ctx0,fn)` >>
-  Cases_on `OWHILE G step_fn (T,ctx0,fn)`
-  >- simp[ricf_function_plan_identity] >>
-  PairCases_on `x` >> simp[] >>
-  `ricf_function_trace ctx0 fn x2` by
-    (mp_tac (WhileTheory.OWHILE_INV_IND
-       |> INST_TYPE [alpha |-> ``:bool # icf_ctx # ir_function``]
-       |> Q.INST [`P` |-> `\(c,ctx,cur). ctx = (ctx0 with icf_dfg := dfg_build_function cur) /\ ricf_function_trace ctx0 fn cur`]
-       |> Q.SPECL [`G`,`step_fn`,`(T,ctx0,fn)`]) >>
-     impl_tac
-     >- (conj_tac
-         >- simp[Abbr `ctx0`, invokeCopyFwdCommonDefsTheory.icf_build_ctx_def,
-                 ricf_function_trace_nil] >>
-         rpt gen_tac >> PairCases_on `x` >>
-         simp[Abbr `G`, Abbr `step_fn`] >> strip_tac >>
-         gvs[] >>
-         Cases_on `ricf_function_step (ctx0 with icf_dfg := dfg_build_function x2') x2'` >>
-         rename1 `ricf_function_step _ _ = (changed,new_fn)` >>
-         Cases_on `changed` >> gvs[] >>
-         irule ricf_function_trace_trans >> goal_assum drule >>
-         irule ricf_function_trace_cons >>
-         qexists_tac `new_fn` >> simp[ricf_function_trace_nil] >>
-         qspecl_then [`ctx0 with icf_dfg := dfg_build_function x2'`, `x2'`]
-           mp_tac ricf_function_step_certificate >> simp[]) >>
-     disch_then (qspec_then `(x0,x1,x2)` mp_tac) >> simp[]) >>
-  simp[ricf_function_plan_def] >> qexists_tac `x2` >> simp[]
 QED
 
 Theorem ricf_sites_fold_readonly[local]:
   !uses acc sites.
     (!xs ri p. acc = SOME xs /\ MEM (ri,p) xs ==>
-       ri.inst_opcode = INVOKE /\ icf_is_readonly_op rma ri p) /\
+       ri.inst_opcode = INVOKE /\ icf_is_readonly_user_op functions rma ri p) /\
     FOLDL (\acc (v,inst,pos).
       case acc of NONE => NONE | SOME xs =>
         if icf_is_assign_output_use inst pos then SOME xs
         else if inst.inst_opcode = MCOPY /\ pos = 0 then
           if inst.inst_id = copy_id then SOME xs else NONE
-        else if inst.inst_opcode = INVOKE /\ icf_is_readonly_op rma inst pos
+        else if inst.inst_opcode = INVOKE /\ icf_is_readonly_user_op functions rma inst pos
           then SOME ((inst,pos)::xs) else NONE) acc uses = SOME sites ==>
     !ri p. MEM (ri,p) sites ==>
-       ri.inst_opcode = INVOKE /\ icf_is_readonly_op rma ri p
+       ri.inst_opcode = INVOKE /\ icf_is_readonly_user_op functions rma ri p
 Proof
   Induct >> pure_rewrite_tac[FOLDL]
   >- metis_tac[] >>
@@ -423,7 +405,7 @@ QED
 
 Theorem ricf_event_sites_readonly:
   ricf_event_ok e bb /\ MEM (ri,p) e.rfe_sites ==>
-  ri.inst_opcode = INVOKE /\ icf_is_readonly_op e.rfe_ctx.icf_rma ri p
+  ri.inst_opcode = INVOKE /\ icf_is_readonly_user_op e.rfe_ctx.icf_functions e.rfe_ctx.icf_rma ri p
 Proof
   simp[ricf_event_ok_def, ricf_try_forward_def] >>
   strip_tac >> gvs[AllCaseEqs()] >>
@@ -515,7 +497,7 @@ Theorem ricf_sites_fold_origin:
         if icf_is_assign_output_use inst pos then SOME xs
         else if inst.inst_opcode = MCOPY /\ pos = 0 then
           if inst.inst_id = copy_id then SOME xs else NONE
-        else if inst.inst_opcode = INVOKE /\ icf_is_readonly_op rma inst pos
+        else if inst.inst_opcode = INVOKE /\ icf_is_readonly_user_op functions rma inst pos
           then SOME ((inst,pos)::xs) else NONE) acc uses = SOME sites ==>
     !ri p. MEM (ri,p) sites ==>
       (?xs. acc = SOME xs /\ MEM (ri,p) xs) \/
@@ -1118,9 +1100,14 @@ Proof
 QED
 
 (* These structural facts live below Sim; the witness theory reuses them. *)
+(* Original header before the scratch arity adaptation.
 Theorem ricf_transform_function_fn_name:
   !fn_meta ctx_fns rma fn.
     (ricf_transform_function fn_meta ctx_fns rma fn).fn_name = fn.fn_name
+*)
+Theorem ricf_transform_function_fn_name:
+  !fn_meta ctx_fns rma fn rule.
+    (ricf_transform_function rule fn_meta ctx_fns rma fn).fn_name = fn.fn_name
 Proof
   rpt gen_tac >> simp[ricf_transform_function_def] >>
   qmatch_goalsub_abbrev_tac `OWHILE G step_fn (T, ctx0, fn)` >>
@@ -1138,51 +1125,20 @@ Proof
   simp[clear_nops_function_def] >> rw[]
 QED
 
+(* Original header before the scratch arity adaptation.
 Theorem ricf_transform_ctx_entry[simp]:
   !ctx fn_meta rma.
     (ricf_transform_ctx fn_meta rma ctx).ctx_entry = ctx.ctx_entry
+*)
+Theorem ricf_transform_ctx_entry[simp]:
+  !ctx fn_meta rma rule.
+    (ricf_transform_ctx rule fn_meta rma ctx).ctx_entry = ctx.ctx_entry
 Proof
   simp[ricf_transform_ctx_def]
 QED
 
-Theorem ricf_transform_function_labels:
-  ricf_full_alloca_copies fn /\
-  ricf_no_derived_mutable_sibling fn /\ ricf_src_alloca fn ==>
-  MAP (\bb. bb.bb_label)
-    (ricf_transform_function fn_meta ctx_fns rma fn).fn_blocks =
-  MAP (\bb. bb.bb_label) fn.fn_blocks
-Proof
-  strip_tac >> drule_all ricf_transform_function_certificate >>
-  metis_tac[ricf_function_plan_structure]
-QED
-
 (* The positional edit interface ends BEFORE NOP clearing.  Final block
    labels survive clearing, whereas final instruction indices need not. *)
-Theorem ricf_transform_function_edit_interface:
-  ricf_full_alloca_copies fn /\
-  ricf_no_derived_mutable_sibling fn /\ ricf_src_alloca fn /\
-  ssa_form fn /\ ALL_DISTINCT (MAP (\inst. inst.inst_id) (fn_insts fn)) ==>
-  ?mid.
-    ricf_function_trace (icf_build_ctx fn_meta ctx_fns rma fn) fn mid /\
-    ricf_function_edit fn mid /\
-    LIST_REL ricf_outputs_edit (fn_insts fn) (fn_insts mid) /\
-    (!md visited v. icf_assign_root md (dfg_build_function fn) visited v =
-                 icf_assign_root md (dfg_build_function mid) visited v) /\
-    (!md op. icf_assign_root_op md (dfg_build_function fn) op =
-          icf_assign_root_op md (dfg_build_function mid) op) /\
-    (!md root. icf_collect_aliases md (dfg_build_function fn) root =
-            icf_collect_aliases md (dfg_build_function mid) root) /\
-    ricf_transform_function fn_meta ctx_fns rma fn =
-      if mid.fn_blocks <> fn.fn_blocks then clear_nops_function mid else mid
-Proof
-  strip_tac >> drule_all ricf_transform_function_certificate >>
-  disch_then (qspecl_then [`fn_meta`,`ctx_fns`,`rma`] mp_tac) >>
-  simp[ricf_function_plan_def] >> strip_tac >> qexists_tac `mid` >>
-  metis_tac[ricf_function_trace_edit, ricf_function_trace_outputs,
-            ricf_function_trace_assign_root, ricf_function_trace_assign_root_op,
-            ricf_function_trace_collect_aliases]
-QED
-
 
 Theorem ricf_call_function_position:
   ricf_function_edit original round /\

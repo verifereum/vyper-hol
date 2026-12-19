@@ -1,17 +1,16 @@
 (*
  * Internal Return Copy Forwarding — Proofs
  *
- * Proves CFG compatibility and wf_function preservation of the transform,
- * and a concrete non-vacuity witness (ircf_witness_ctx) for
- * ircf_pass_correct (internalReturnCopyFwdSim): every premise holds and ircf
- * forwards a post-invoke return-buffer MCOPY, eliminating the copy.
+ * Proves CFG compatibility and wf_function preservation of the transform.
+ * The pass forwards a post-invoke return-buffer MCOPY in ircf_witness_ctx,
+ * eliminating the copy.
  *)
 
 Theory internalReturnCopyFwdProofs
 Ancestors
   invokeCopyFwdTransport
   internalReturnCopyFwdSim internalReturnCopyFwdDefs invokeCopyFwdCommonDefs
-  readonlyMemoryArgsProps
+  readonlyMemoryArgsProps dfgDefs
   readonlyMemoryArgsDefs callLayoutDefs memLocDefs o1PassContract
   ptrDiscipline ptrSafeRun ptrOkCheck unitTransformDefs copyFwdEquiv passSharedDefs venomWf
   venomInst venomInstProps venomExecSemantics venomState stateEquiv While
@@ -121,72 +120,77 @@ Proof
   metis_tac[LIST_REL_icf_inst_cfg_compat_trans]
 QED
 
-Theorem FOLDL_ircf_block_step_cfg_compat:
-  !idxs ctx bb c0 cur_bb.
-    cur_bb.bb_label = bb.bb_label /\
-    LIST_REL icf_inst_cfg_compat bb.bb_instructions cur_bb.bb_instructions ==>
-    (SND (FOLDL (ircf_block_step ctx) (c0, cur_bb) idxs)).bb_label =
-      bb.bb_label /\
-    LIST_REL icf_inst_cfg_compat bb.bb_instructions
-      (SND (FOLDL (ircf_block_step ctx) (c0, cur_bb) idxs)).bb_instructions
-Proof
-  Induct >> simp[] >> rpt strip_tac >>
-  Cases_on `ircf_block_step ctx (c0, cur_bb) h` >>
-  drule_all ircf_block_step_cfg_compat >> strip_tac >>
-  first_x_assum (qspecl_then [`ctx`, `bb`, `q`, `r`] mp_tac) >>
-  simp[]
-QED
-
 Theorem ircf_transform_block_eq_foldl:
-  !ctx bb.
-    ircf_transform_block ctx bb =
-    FOLDL (ircf_block_step ctx) (F, bb)
-      (COUNT_LIST (LENGTH bb.bb_instructions))
+  !ctx fn pre post bb.
+    ircf_transform_block ctx fn pre post bb =
+    FOLDL
+      (\(changed, live_ctx, cur_bb) i.
+        case ircf_block_step live_ctx (F, cur_bb) i of
+          (F, _) => (changed, live_ctx, cur_bb)
+        | (T, new_bb) =>
+            (T, live_ctx with icf_dfg := dfg_build_function
+                  (fn with fn_blocks := pre ++ [new_bb] ++ post), new_bb))
+      (F, ctx, bb) (COUNT_LIST (LENGTH bb.bb_instructions))
 Proof
-  rw[ircf_transform_block_def, ircf_block_step_def] >>
+  rpt gen_tac >> simp[ircf_transform_block_def] >>
   AP_THM_TAC >> AP_THM_TAC >> AP_TERM_TAC >>
-  simp[FUN_EQ_THM, pairTheory.FORALL_PROD, ircf_block_step_def]
+  simp[FUN_EQ_THM, pairTheory.FORALL_PROD, ircf_block_step_def] >>
+  rpt strip_tac >> rpt (CASE_TAC >> simp[])
 QED
 
 Theorem ircf_transform_block_cfg_compat:
-  !ctx bb changed new_bb.
-    ircf_transform_block ctx bb = (changed, new_bb) ==>
+  !ctx fn pre post bb changed new_ctx new_bb.
+    ircf_transform_block ctx fn pre post bb = (changed, new_ctx, new_bb) ==>
     new_bb.bb_label = bb.bb_label /\
     LIST_REL icf_inst_cfg_compat bb.bb_instructions new_bb.bb_instructions
 Proof
-  rpt strip_tac >>
-  mp_tac (Q.SPECL [`COUNT_LIST (LENGTH bb.bb_instructions)`,
-                   `ctx`, `bb`, `F`, `bb`]
-          FOLDL_ircf_block_step_cfg_compat) >>
-  simp[GSYM ircf_transform_block_eq_foldl]
+  rpt gen_tac >> simp[ircf_transform_block_eq_foldl] >>
+  qmatch_goalsub_abbrev_tac `FOLDL fold_block (F,ctx,bb) _` >>
+  `!idxs acc.
+     (SND (SND acc)).bb_label = bb.bb_label /\
+     LIST_REL icf_inst_cfg_compat bb.bb_instructions
+       (SND (SND acc)).bb_instructions ==>
+     (SND (SND (FOLDL fold_block acc idxs))).bb_label = bb.bb_label /\
+     LIST_REL icf_inst_cfg_compat bb.bb_instructions
+       (SND (SND (FOLDL fold_block acc idxs))).bb_instructions`
+    suffices_by (strip_tac >> first_x_assum
+      (qspecl_then [`COUNT_LIST (LENGTH bb.bb_instructions)`, `(F,ctx,bb)`] mp_tac) >>
+      simp[] >> rpt strip_tac >> gvs[]) >>
+  Induct >- simp[] >>
+  rewrite_tac[FOLDL] >> rpt gen_tac >> strip_tac >>
+  first_x_assum (qspec_then `fold_block acc h` mp_tac) >>
+  impl_tac >- (
+    PairCases_on `acc` >> fs[Abbr `fold_block`] >>
+    Cases_on `ircf_block_step acc1 (F,acc2) h` >> Cases_on `q` >> simp[] >>
+    metis_tac[ircf_block_step_cfg_compat]) >>
+  simp[]
 QED
 
 Theorem ircf_transform_blocks_preserves_wf:
-  !ctx fn.
+  !ctx fn pre post.
     wf_function fn ==>
     wf_function
       (fn with fn_blocks :=
-        MAP (\bb. SND (ircf_transform_block ctx bb)) fn.fn_blocks)
+        MAP (\bb. SND (SND (ircf_transform_block ctx fn pre post bb)))
+          fn.fn_blocks)
 Proof
   rpt strip_tac >>
-  `!bb. bb_well_formed (SND (ircf_transform_block ctx bb)) <=>
+  `!bb. LIST_REL icf_inst_cfg_compat bb.bb_instructions
+      (SND (SND (ircf_transform_block ctx fn pre post bb))).bb_instructions` by
+    (gen_tac >> Cases_on `ircf_transform_block ctx fn pre post bb` >>
+     Cases_on `r` >> drule ircf_transform_block_cfg_compat >> simp[]) >>
+  `!bb. (SND (SND (ircf_transform_block ctx fn pre post bb))).bb_label =
+        bb.bb_label` by simp[] >>
+  `!bb. bb_well_formed (SND (SND (ircf_transform_block ctx fn pre post bb))) <=>
         bb_well_formed bb` by
-    (gen_tac >> Cases_on `ircf_transform_block ctx bb` >>
-     drule ircf_transform_block_cfg_compat >> strip_tac >>
-     drule_all LIST_REL_icf_inst_cfg_compat_bb_wf_succs >> simp[]) >>
-  `!bb. bb_succs (SND (ircf_transform_block ctx bb)) = bb_succs bb` by
-    (gen_tac >> Cases_on `ircf_transform_block ctx bb` >>
-     drule ircf_transform_block_cfg_compat >> strip_tac >>
-     drule_all LIST_REL_icf_inst_cfg_compat_bb_wf_succs >> simp[]) >>
-  `!bb. (SND (ircf_transform_block ctx bb)).bb_label = bb.bb_label` by
-    (gen_tac >> Cases_on `ircf_transform_block ctx bb` >>
-     drule ircf_transform_block_cfg_compat >> simp[]) >>
+    metis_tac[LIST_REL_icf_inst_cfg_compat_bb_wf_succs] >>
+  `!bb. bb_succs (SND (SND (ircf_transform_block ctx fn pre post bb))) =
+        bb_succs bb` by
+    metis_tac[LIST_REL_icf_inst_cfg_compat_bb_wf_succs] >>
   `!bb. MAP (\i. i.inst_id)
-          (SND (ircf_transform_block ctx bb)).bb_instructions =
+          (SND (SND (ircf_transform_block ctx fn pre post bb))).bb_instructions =
         MAP (\i. i.inst_id) bb.bb_instructions` by
-    (gen_tac >> Cases_on `ircf_transform_block ctx bb` >>
-     drule ircf_transform_block_cfg_compat >> strip_tac >>
-     drule_all LIST_REL_icf_inst_cfg_compat_bb_wf_succs >> simp[]) >>
+    metis_tac[LIST_REL_icf_inst_cfg_compat_bb_wf_succs] >>
   fs[wf_function_def, fn_labels_def, fn_has_entry_def, fn_succs_closed_def,
      fn_inst_ids_distinct_def, MAP_MAP_o, combinTheory.o_DEF, MEM_MAP,
      PULL_EXISTS] >>
@@ -399,10 +403,10 @@ Theorem ircf_witness_forwards:
       (readonly_mem_analyze ircf_witness_ctx)
       ircf_witness_main).fn_blocks
 Proof
+  `COUNT_LIST 1 = [0]` by EVAL_TAC >>
   `COUNT_LIST 7 = [0; 1; 2; 3; 4; 5; 6]` by EVAL_TAC >>
-  simp[ircf_transform_function_def] >>
+  simp[ircf_transform_function_def, pairTheory.UNCURRY, LET_THM] >>
   simp[ircf_transform_block_eq_foldl,
-       clear_nops_function_def, clear_nops_block_def,
        mk_nop_inst_def] >>
   simp[ircf_witness_main_def, mk_raw_function_def, mk_inst_def]
 QED
@@ -843,9 +847,9 @@ Proof
   >- EVAL_TAC
 QED
 
-(* Every premise of ircf_pass_correct holds on ircf_witness_ctx, and the pass
-   changes it.  D treats every storage, transient, immutable and return-data
-   byte as dead, as o1_pipeline_correct instantiates it. *)
+(* The pass changes ircf_witness_ctx. D treats every storage, transient,
+   immutable and return-data byte as dead, as o1_pipeline_correct
+   instantiates it. *)
 Theorem ircf_pass_correct_nonvacuity:
   ?D lo vs.
     o1_ctx_shape ircf_witness_ctx /\
