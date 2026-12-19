@@ -3703,6 +3703,118 @@ Proof
   gen_tac >> match_mp_tac (full_beta write_step_internal_return) >> simp[]
 QED
 
+
+Triviality write_step_store_literal_offset:
+  ALL_DISTINCT (state_insts last) /\ ^unique_nonassign_definitions func ==>
+  ^(inst [alpha |-> ``:unit``] write_step) last
+    (^write_at P first last func ce reserved dst)
+    (do addr <- emit_op ADD [dst; Lit off]; emit_void MSTORE [addr; value] od)
+    (\u. ^write_at P first last func ce reserved dst)
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> strip_tac >>
+  ho_match_mp_tac (full_beta write_step_add_literal_bind) >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  gen_tac >> match_mp_tac (full_beta write_step_store_or_copy) >> simp[]
+QED
+
+Triviality write_step_store_byte_chunks:
+  ALL_DISTINCT (state_insts last) /\ ^unique_nonassign_definitions func ==>
+  !dst bs off.
+    ^(inst [alpha |-> ``:unit``] write_step) last
+      (^write_at P first last func ce reserved dst)
+      (compile_store_byte_chunks dst bs off)
+      (\u. ^write_at P first last func ce reserved dst)
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> strip_tac >>
+  ho_match_mp_tac exprLoweringTheory.compile_store_byte_chunks_ind >> conj_tac
+  >- (rpt gen_tac >> PURE_REWRITE_TAC [exprLoweringTheory.compile_store_byte_chunks_def] >>
+      write_at_return_tac) >>
+  rpt gen_tac >> disch_tac >>
+  PURE_ONCE_REWRITE_TAC [exprLoweringTheory.compile_store_byte_chunks_def] >>
+  PURE_REWRITE_TAC [LET_THM] >> BETA_TAC >>
+  rename1 `TAKE 32 ((b::bs) ++ REPLICATE 31 (0w:word8))` >>
+  qpat_x_assum `!chunk word_val. _`
+    (qspecl_then [`TAKE 32 ((b::bs) ++ REPLICATE 31 0w)`,
+                 `word_of_bytes T 0w (TAKE 32 ((b::bs) ++ REPLICATE 31 0w)) : bytes32`]
+      (ASSUME_TAC o PURE_REWRITE_RULE [REFL_CLAUSE, AND_CLAUSES, IMP_CLAUSES])) >>
+  qabbrev_tac `word = word_of_bytes T 0w (TAKE 32 ((b::bs) ++ REPLICATE 31 0w)) : bytes32` >>
+  `^(inst [alpha |-> ``:unit``] write_step) last
+      (^write_at P first last func ce reserved dst)
+      (do addr <- emit_op ADD [dst; Lit (n2w off)]; emit_void MSTORE [addr; Lit word] od)
+      (\u. ^write_at P first last func ce reserved dst)` by
+    (CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
+     match_mp_tac (full_beta write_step_store_literal_offset) >> simp[]) >>
+  mp_tac (full_beta (Q.INST [
+    `pre` |-> `^write_at P first last func ce reserved dst`,
+    `midpost` |-> `^write_at P first last func ce reserved dst`,
+    `final` |-> `\u. ^write_at P first last func ce reserved dst`,
+    `m` |-> `do addr <- emit_op ADD [dst; Lit (n2w off)]; emit_void MSTORE [addr; Lit word] od`,
+    `tail` |-> `compile_store_byte_chunks dst (DROP 32 (b::bs)) (off + 32)`]
+    (INST_TYPE [alpha |-> ``:unit``, beta |-> ``:unit``] write_step_ignore_bind))) >>
+  impl_tac >- (conj_tac >> first_assum (ACCEPT_TAC o full_beta)) >>
+  PURE_REWRITE_TAC [comp_ignore_bind_def, comp_bind_assoc] >> BETA_TAC >>
+  PURE_REWRITE_TAC [comp_ignore_bind_def, comp_bind_assoc] >> BETA_TAC >>
+  disch_then ACCEPT_TAC
+QED
+
+Triviality write_step_bytelike_literal:
+  ALL_DISTINCT (state_insts last) /\ ^unique_nonassign_definitions func ==>
+  ^(inst [alpha |-> ``:buffer``] write_step) last
+    (^write_base_invariant P first last func ce reserved)
+    (compile_bytelike_literal bytez max_len)
+    (\buf. ^write_at P first last func ce reserved buf.buf_operand)
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> strip_tac >>
+  PURE_REWRITE_TAC [exprLoweringTheory.compile_bytelike_literal_def, LET_THM] >> BETA_TAC >>
+  write_bind_tac ``:buffer`` `\buf. ^write_at P first last func ce reserved buf.buf_operand` >>
+  conj_tac >- (match_mp_tac (full_beta write_step_alloc_buffer) >> simp[]) >>
+  qx_gen_tac `buf` >>
+  write_ignore_tac `^write_at P first last func ce reserved buf.buf_operand` >>
+  conj_tac
+  >- (mp_tac (full_beta write_step_store_byte_chunks) >>
+      impl_tac >- (conj_tac >> first_assum ACCEPT_TAC) >>
+      disch_then (qspecl_then [`buf.buf_operand`, `bytez`, `32`] ACCEPT_TAC)) >>
+  write_ignore_tac `^write_at P first last func ce reserved buf.buf_operand` >>
+  conj_tac >- (match_mp_tac (full_beta write_step_store_or_copy) >> simp[]) >>
+  ho_match_mp_tac (full_beta (INST_TYPE [alpha |-> ``:buffer``] write_step_return_post)) >>
+  SIMP_TAC bool_ss []
+QED
+
+
+val write_literal_post = ``\P first last func ce reserved vv issued st.
+  ^write_base_invariant P first last func ce reserved issued st /\
+  ^usable_write_operand P func issued
+    (case vv of StackValue ty value => value | LocatedValue ty p => p.ptr_operand)``;
+
+Triviality write_step_literal_vv:
+  ALL_DISTINCT (state_insts last) /\ ^unique_nonassign_definitions func ==>
+  ^(inst [alpha |-> ``:vyper_value``] write_step) last
+    (^write_base_invariant P first last func ce reserved)
+    (compile_literal_vv ty lit)
+    (^write_literal_post P first last func ce reserved)
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> strip_tac >>
+  Cases_on `lit` >>
+  TRY (rename1 `BoolL b` >> Cases_on `b`) >>
+  TRY (rename1 `compile_literal_vv ty (BytesL _)` >> Cases_on `ty`) >>
+  TRY (rename1 `compile_literal_vv ty (StringL _)` >> Cases_on `ty`) >>
+  TRY (rename1 `compile_literal_vv (BaseT bt) (BytesL _)` >> Cases_on `bt`) >>
+  TRY (rename1 `compile_literal_vv (BaseT (BytesT bound)) (BytesL _)` >> Cases_on `bound`) >>
+  PURE_REWRITE_TAC [exprLoweringTheory.compile_literal_vv_def, TypeBase.case_def_of ``:type``,
+                    TypeBase.case_def_of ``:base_type``, TypeBase.case_def_of ``:bound``] >>
+  REPEAT (CHANGED_TAC (BETA_TAC >> PURE_REWRITE_TAC [TypeBase.case_def_of ``:type``,
+                    TypeBase.case_def_of ``:base_type``, TypeBase.case_def_of ``:bound``])) >>
+  FIRST
+    [(ho_match_mp_tac (full_beta (INST_TYPE [alpha |-> ``:vyper_value``] write_step_return_post)) >>
+      SIMP_TAC bool_ss [TypeBase.case_def_of ``:vyper_value``, TypeBase.distinct_of ``:operand``]),
+     (write_bind_tac ``:buffer`` `\buf. ^write_at P first last func ce reserved buf.buf_operand` >>
+      conj_tac >- (match_mp_tac (full_beta write_step_bytelike_literal) >> simp[]) >>
+      gen_tac >>
+      ho_match_mp_tac (full_beta (INST_TYPE [alpha |-> ``:vyper_value``] write_step_return_post)) >>
+      simp[TypeBase.case_def_of ``:vyper_value``, base_ptr_def])]
+QED
+
 Triviality write_step_store_multi_results:
   ALL_DISTINCT (state_insts last) /\ ^unique_nonassign_definitions func ==>
   !operands offset. ^(inst [alpha |-> ``:unit``] write_step) last
