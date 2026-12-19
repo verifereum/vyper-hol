@@ -48,6 +48,7 @@ Ancestors
   createHaltRun[qualified] createHaltWindowInduction asmOwnReadTrace
   asmOptOwnReadTraceRecordingExit asmWf asmDataEnv asmSymOwnStep
   asmFinalizerPrefixStatic e2eProducers gasFocusStaticPrefixDriver
+  createExcuseWindowTrace createExitCorrectness requestCutGasCount
 
 (* On the merged head bf1a09d9a9: the selected replay's text with the focus
    third case, built from its stored statement there, and the proved T4 and
@@ -687,3 +688,104 @@ val () =
   then print "T6: THE NEW TEXT DIFFERS FROM THE STORED ONE BY EXACTLY TWO INSERTIONS: (1) IN THE ARM, `static branch` BECOMES `static branch \\/ T1's third disjunct`; (2) IN THE EXIT, `stored exit conjunction` BECOMES `stored exit conjunction \\/ focus_third_case`; NOTHING ELSE\n"
   else raise Fail ("T6: undo " ^ Int.toString (!undone));
 val () = print_text "T6 insertion (1), the arm's new disjunct (T1's third disjunct)" (close_tm t1_create);
+
+(* The create case's close, call side and deploy side: one text each, from
+   the proved statements of excuse_window_read_trace (createExcuseWindowTrace),
+   accepted_finalizer_read_trace_general_exit (asmOptOwnReadTraceRecordingExit),
+   create_halt_request_count (requestCutGasCount), the call closes and the
+   deploy closes (createExitCorrectness).  Every hypothesis of a text is a
+   hypothesis of one of those statements; what a statement needs and the
+   text does not take is printed as derived inside. *)
+
+fun hyps th = strip_conj (fst (dest_imp (concl th)));
+fun cncl th = snd (dest_imp (concl th));
+fun mem_tm t ts = List.exists (aconv t) ts;
+fun residual label th text_hyps =
+  let val r = List.filter (fn h => not (mem_tm h text_hyps)) (hyps th) in
+    print ("DERIVED INSIDE, NOT TAKEN, FOR " ^ label ^ ": " ^ Int.toString (length r) ^ "\n");
+    app (fn h => print ("  " ^ term_to_string h ^ "\n")) r
+  end;
+fun mentions name t = can (find_term (fn x => is_const x andalso
+  (fst (dest_const x) = name orelse String.isSuffix ("_" ^ name) (fst (dest_const x))))) t;
+
+val window = Q.INST [`env` |-> `asm_data_env prog' vs0.vs_code`]
+  (SPEC_ALL createExcuseWindowTraceTheory.excuse_window_read_trace);
+fun exit_inst es = Q.INST [`E` |-> `entry_asm_state vs0 ^es`,
+  `env` |-> `asm_data_env prog' vs0.vs_code`, `data` |-> `vs0.vs_data_section`,
+  `rp` |-> `rpolicy`, `h` |-> `ht`, `es0` |-> `^es`];
+val general_exit = exit_inst ``es0:execution_state``
+  (SPEC_ALL asmOptOwnReadTraceRecordingExitTheory.accepted_finalizer_read_trace_general_exit);
+val unmet_close = exit_inst ``es0:execution_state``
+  (SPEC_ALL createExitCorrectnessTheory.call_excuse_close_unmet_count);
+val count = Q.INST [`C` |-> `unit.cu_context`,
+  `M` |-> `\fn i v. decode_read_at fn i v \/ source_memory_reads_disjoint cpl i v`]
+  (SPEC_ALL requestCutGasCountTheory.create_halt_request_count);
+val call_close = Q.INST [`q` |-> `prog'`, `b` |-> `entry_asm_state vs0 es0`]
+  (SPEC_ALL createExitCorrectnessTheory.call_correct_excuse_close);
+
+val exit_extra = List.filter (fn h =>
+  not (mentions "asm_own_read_trace" h) andalso
+  (mentions "accepted_finalizers" h orelse mentions "asm_static_wf" h orelse
+   mentions "asm_frame_prog_ok" h orelse mentions "asm_frame_rel" h orelse
+   mentions "run_call" h orelse
+   (is_eq h andalso is_comb (lhs h) andalso is_comb (rator (lhs h)) andalso
+    aconv (rator (rator (lhs h))) ``fin:resolved_compiler_policy -> asm_inst list -> asm_inst list option``)))
+  (hyps general_exit);
+val count_extra = List.filter (fn h =>
+  aconv h ``(vs0:venom_state).vs_requests = []`` orelse
+  aconv h ``LENGTH (vs0:venom_state).vs_outcomes = LENGTH (call_requests (es0:execution_state))``)
+  (hyps count);
+val call_hyps = hyps window @ exit_extra @ count_extra;
+val call_create_excuse_frame_outcome =
+  close_tm (mk_imp (list_mk_conj call_hyps, cncl call_close));
+val () = print_text "call_create_excuse_frame_outcome" call_create_excuse_frame_outcome;
+val () = residual "accepted_finalizer_read_trace_general_exit" general_exit call_hyps;
+val () = residual "call_excuse_close_unmet_count" unmet_close call_hyps;
+val () = residual "create_halt_request_count" count call_hyps;
+val () = residual "call_correct_excuse_close" call_close call_hyps;
+val () =
+  if aconv (cncl call_close) (cncl unmet_close) andalso
+     not (List.exists (mentions "max_code_size") call_hyps) andalso
+     length exit_extra = 6 andalso length count_extra = 2
+  then print "CALL TEXT: THE TWO CLOSES CONCLUDE IT; NO HYPOTHESIS MENTIONS max_code_size; SIX HYPOTHESES FROM THE GENERAL EXIT, TWO FROM THE COUNT, THE REST FROM THE WINDOW\n"
+  else raise Fail "call text not as built";
+
+val es_head = ``shadow_head es``;
+val deploy_window = Q.INST [`es0` |-> `^es_head`] window;
+val deploy_close = Q.INST [`q` |-> `prog'`, `b` |-> `entry_asm_state vs0 (shadow_head es)`]
+  (SPEC_ALL createExitCorrectnessTheory.deploy_correct_excuse_close);
+val deploy_unmet = exit_inst es_head
+  (SPEC_ALL createExitCorrectnessTheory.deploy_excuse_close_unmet_count);
+val deploy_base = hyps deploy_window @
+  List.map (Term.subst [``es0:execution_state`` |-> es_head]) (exit_extra @ count_extra);
+val deploy_close_extra = List.filter (fn h => not (mem_tm h deploy_base))
+  (List.drop (hyps deploy_close, 2));
+val deploy_hyps = deploy_base @ deploy_close_extra;
+val deploy_create_excuse_outcome =
+  close_tm (mk_imp (list_mk_conj deploy_hyps, cncl deploy_close));
+val () = print_text "deploy_create_excuse_outcome" deploy_create_excuse_outcome;
+val () = residual "deploy_excuse_close_unmet_count" deploy_unmet deploy_hyps;
+val () = residual "deploy_correct_excuse_close" deploy_close deploy_hyps;
+val () =
+  if aconv (cncl deploy_close) (cncl deploy_unmet) andalso
+     not (List.exists (mentions "max_code_size") deploy_hyps) andalso
+     length deploy_close_extra = 4
+  then print "DEPLOY TEXT: THE TWO DEPLOY CLOSES CONCLUDE IT; NO HYPOTHESIS MENTIONS max_code_size; FOUR HYPOTHESES FROM THE DEPLOY CLOSE (FRAME SHAPE AND SOURCE EXCEPTION KIND)\n"
+  else raise Fail "deploy text not as built";
+
+(* T5's third case (and T4's: the same term) against the window's hypotheses,
+   at unit := out.po_unit; Q is matched, the rest must agree as is. *)
+val third_lines = List.map (fn c => if is_exists c then snd (dest_exists c) else c)
+  (strip_conj (snd (strip_exists (fst (dest_conj focus_third_case)))));
+val window_at = Q.INST [`unit` |-> `out.po_unit`] window;
+val q_var = ``Q:ir_function -> instruction -> venom_state -> bool``;
+fun gives h c = aconv h c orelse
+  (mem_tm q_var (free_vars h) andalso
+   can (ho_match_term [] (HOLset.addList (empty_tmset,
+     List.filter (fn v => not (aconv v q_var)) (free_vars h))) h) c);
+val () =
+  let val missing = List.filter (fn h => not (List.exists (gives h) third_lines)) (hyps window_at)
+  in print ("WINDOW HYPOTHESES AT unit := out.po_unit THE THIRD CASE DOES NOT GIVE AS IS: " ^
+            Int.toString (length missing) ^ "\n");
+     app (fn h => print ("  " ^ term_to_string h ^ "\n")) missing
+  end;
