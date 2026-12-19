@@ -15,6 +15,7 @@ Ancestors
   bodyInternalFunctionIntervalProps loweringPackageInsts sorting
   loweringRunnerInsts linkedDeployConstructorSource bodyFullShadowInternalRun
   linkedGroupedDefaultSource defaultDispatchModsGetter
+  linkedConstantReplacementTyping
   symbolicSourceCompilerAbiFrame symbolicSourceCompilerBuiltinFrame
   symbolicSourceCompilerCallFrame loweringExtCallOpcodes
   vyperTypeContractContext constSubstMods supportedExprTraverse supportedTraverseFalse vyperTypeSystem option
@@ -8627,4 +8628,100 @@ Proof
   `type_stmt env NoneT (Expr e) = SOME env` by
     simp[type_stmt_def, well_typed_expr_not_hashmap_place] >>
   drule (cj 1 type_stmt_no_short_builtin) >> simp[supported_stmt_expr_exists_def]
+QED
+
+Triviality substituted_getter_spine:
+  (!ty arr ix. ~P (Subscript ty arr ix)) /\ (!ty id. ~P (Name ty id)) ==>
+  (!e kt vt n. ~supported_expr_exists P (subst_consts_expr_mods E e) ==>
+    ~supported_expr_exists P
+      (subst_consts_expr_mods E (SND (SND (build_getter e kt vt n))))) /\
+  (!args e. ~supported_expr_exists P (subst_consts_expr_mods E e) ==>
+    ~supported_expr_exists P (subst_consts_expr_mods E (apply_getter_subscripts e args)))
+Proof
+  strip_tac >> conj_tac
+  >- (recInduct vyperGetterTheory.build_getter_ind >> rpt conj_tac >> rpt gen_tac >>
+      disch_tac >> disch_tac >> simp[Once vyperGetterTheory.build_getter_def] >>
+      Cases_on `is_ArrayT vt` >>
+      gvs[subst_consts_expr_mods_def, supported_expr_exists_def] >>
+      pairarg_tac >> gvs[] >>
+      metis_tac[subst_consts_expr_mods_def,supported_expr_exists_def,pairTheory.SND]) >>
+  Induct >> simp[vyperGetterTheory.apply_getter_subscripts_def,FORALL_PROD] >>
+  rpt gen_tac >> strip_tac >> first_x_assum irule >>
+  simp[subst_consts_expr_mods_def,supported_expr_exists_def]
+QED
+
+Triviality checked_constant_getter_base_roots:
+  check_contract F layouts addr mods = SOME art /\
+  EVERY (no_neg_exp_expr o SND) (consts_env_mods mods) ==>
+  !ty src name. ~supported_expr_exists ^default_excluded_root
+    (subst_consts_expr_mods (consts_env_mods mods) (TopLevelName ty (src,name)))
+Proof
+  BETA_TAC >> strip_tac >> rpt gen_tac >>
+  Cases_on `ALOOKUP (consts_env_mods mods) (src,name)` >>
+  simp[subst_consts_expr_mods_def, supported_expr_exists_def,
+    expr_call_root_def, expr_short_builtin_root_def, supported_expr_exists_disj] >>
+  drule_then assume_tac checked_const_mods_constant >>
+  `constant_expr mods x` by
+    (drule_then assume_tac ALOOKUP_MEM >> fs[EVERY_MEM, combinTheory.o_DEF] >> res_tac >> fs[]) >>
+  conj_tac >- metis_tac[runtime_constant_avoids_calls, constant_expr_runtime_constant] >>
+  drule_all linkedConstantReplacementTypingTheory.checked_linked_constant_replacements_typed >>
+  disch_then (qspec_then `src` strip_assume_tac) >>
+  `type_stmt (artifact_env art mods src) NoneT (Expr x) =
+    SOME (artifact_env art mods src)` by
+    simp[type_stmt_def, well_typed_expr_not_hashmap_place] >>
+  drule (cj 1 type_stmt_no_short_builtin) >> simp[supported_stmt_expr_exists_def]
+QED
+
+Triviality checked_runtime_getter_roots:
+  check_contract F layouts addr mods = SOME art /\
+  EVERY (no_neg_exp_expr o SND) (consts_env_mods mods) /\
+  ALOOKUP mods src = SOME tops /\ MEM top tops /\
+  public_getter_src src top = SOME (mut,nr,raw,name,args,ds,ret,stmts) ==>
+  ds = [] /\ ~supported_stmts_expr_exists ^default_excluded_root
+    (subst_consts_stmts_mods (consts_env_mods mods) stmts)
+Proof
+  BETA_TAC >> strip_tac >>
+  drule_all vyperTypeContractStaticMapsTheory.check_contract_toplevel_decl_MEM_checked >>
+  strip_tac >>
+  drule_all (full_beta checked_constant_getter_base_roots) >> strip_tac >>
+  mp_tac (full_beta (Q.INST [`P` |-> `^default_excluded_root`,
+    `E` |-> `consts_env_mods mods`] substituted_getter_spine)) >>
+  simp_tac (srw_ss()) [expr_call_root_def,expr_short_builtin_root_def] >>
+  PURE_REWRITE_TAC [GSYM expr_call_root_def,GSYM expr_short_builtin_root_def] >>
+  strip_tac >>
+  Cases_on `top` >> fs[public_getter_src_def] >> Cases_on `v` >> gvs[public_getter_src_def]
+  >- (rename1 `VariableDecl (Public guard) storage_kind id ty slot` >>
+      Cases_on `is_ArrayT ty` >> fs[vyperGetterTheory.variable_getter_def] >>
+      gvs[subst_consts_stmt_mods_def, supported_stmt_expr_exists_def, supported_expr_exists_def, subst_consts_expr_mods_def] >>
+      rpt (pairarg_tac >> gvs[vyperGetterTheory.getter_def]) >>
+      Cases_on `storage_kind` >> gvs[] >> TRY (Cases_on `o'` >> gvs[]) >>
+      gvs[subst_consts_stmt_mods_def, supported_stmt_expr_exists_def, supported_expr_exists_def, subst_consts_expr_mods_def] >>
+      TRY (qpat_assum `build_getter (TopLevelName ty (src,id)) _ _ _ = _` (fn eq =>
+        qpat_assum `!e kt vt n. _` (qspecl_then [`TopLevelName ty (src,id)`,
+          `BaseT (UintT 256)`, `Type (ArrayT_type ty)`, `0n`]
+          (assume_tac o SIMP_RULE (srw_ss()) [eq, subst_consts_expr_mods_def])) >>
+        qpat_assum `!ty src name. _` (qspecl_then [`ty`,`src`,`id`] assume_tac) >>
+        fs[] >> NO_TAC)) >>
+      rename1 `apply_getter_subscripts init_expr getter_args` >>
+      simp[supported_expr_exists_disj] >> conj_tac
+      >- (match_mp_tac (cj 2 (SIMP_RULE (srw_ss()) [expr_call_root_def] (Q.INST [
+            `P` |-> `expr_call_root`, `E` |-> `consts_env_mods mods`]
+             substituted_getter_spine))) >>
+          `constant_expr mods init_expr` by fs[check_toplevel_decl_def] >>
+          `constant_expr mods (subst_consts_expr_mods (consts_env_mods mods) init_expr)` by
+            (irule (cj 1 subst_const_mods_constant) >>
+             drule checked_const_mods_constant >> simp[]) >>
+          metis_tac[runtime_constant_avoids_calls, constant_expr_runtime_constant]) >>
+      qpat_x_assum `check_toplevel_decl _ _ _ _` mp_tac >>
+      simp[check_toplevel_decl_def, vyperGetterTheory.variable_getter_def,
+        vyperGetterTheory.getter_def, IS_SOME_EXISTS] >> strip_tac >>
+      drule (cj 2 type_stmt_no_short_builtin) >>
+      simp[subst_consts_stmt_mods_def,supported_stmt_expr_exists_def,supported_expr_exists_def, subst_consts_expr_mods_def]) >>
+  gvs[vyperGetterTheory.getter_def] >> rpt (pairarg_tac >> gvs[]) >>
+  gvs[subst_consts_stmt_mods_def, supported_stmt_expr_exists_def, supported_expr_exists_def,
+      subst_consts_expr_mods_def] >>
+  qpat_assum `build_getter (TopLevelName NoneT (src,name)) t v0 0 = _` (fn eq =>
+    qpat_assum `!e kt vt n. _` (qspecl_then [`TopLevelName NoneT (src,name)`,`t`,`v0`,`0n`]
+      (assume_tac o SIMP_RULE (srw_ss()) [eq, subst_consts_expr_mods_def]))) >>
+  qpat_assum `!ty src name. _` (qspecl_then [`NoneT`,`src`,`name`] assume_tac) >> fs[]
 QED
