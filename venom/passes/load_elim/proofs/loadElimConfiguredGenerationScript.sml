@@ -1,7 +1,8 @@
 Theory loadElimConfiguredGeneration
 Ancestors
   loadElimGenerationSound loadElimKeyShapeInvariant loadElimTransferProvenance
-  loadElimOperandValidity dfgCorrectnessProof loadElimDefs venomExecSemantics venomState list
+  loadElimOperandValidity loadElimKeyReadOperational loadElimKeyRead
+  dfgCorrectnessProof loadElimDefs venomExecSemantics venomState list words finite_map
 
 Theorem le_configured_load_opcode:
   le_configured_context ctx /\ inst.inst_opcode = ctx.lctx_config.lc_load ==>
@@ -86,4 +87,70 @@ Theorem le_configured_generation_read:
 Proof
   metis_tac[le_configured_generation_read_local,
             le_dfg_sound_inst_operands_valid]
+QED
+
+Triviality le_key_address_at_update_var:
+  (!a. key = LK_Op (Var a) ==> a <> out) ==>
+  le_key_address_at sites space key (update_var out v s) =
+  le_key_address_at sites space key s
+Proof
+  namedCases_on `key` ["operand", "loc"] >> simp[le_key_address_at_def] >>
+  Cases_on `operand` >>
+  simp[eval_operand_def, lookup_var_def, update_var_def, FLOOKUP_UPDATE]
+QED
+
+Triviality le_key_address_at_store_bindings:
+  t.vs_vars = s.vs_vars /\ t.vs_labels = s.vs_labels ==>
+  le_key_address_at sites space key t = le_key_address_at sites space key s
+Proof
+  namedCases_on `key` ["operand", "loc"] >> simp[le_key_address_at_def] >>
+  Cases_on `operand` >> simp[eval_operand_def, lookup_var_def]
+QED
+
+Theorem le_configured_generation_address_at:
+  le_configured_context ctx /\
+  le_inst_operands_valid ctx.lctx_dfg inst s /\
+  le_transfer_generates ctx inst key op /\ step_inst fuel C inst s = OK t /\
+  (!a. key = LK_Op (Var a) ==> ~MEM a inst.inst_outputs) /\
+  (!ml w. key = LK_Loc ml /\ eval_operand (HD inst.inst_operands) s = SOME w ==>
+    le_location_range sites ml (w2n w) (addr_space_word_scale ctx.lctx_addr_space)) ==>
+  ?a. eval_operand (HD inst.inst_operands) s = SOME (n2w a) /\
+      a < dimword (:256) /\
+      le_key_address_at sites ctx.lctx_addr_space key s = SOME a /\
+      le_key_address_at sites ctx.lctx_addr_space key t = SOME a
+Proof
+  strip_tac >> fs[le_transfer_generates_def]
+  >- (drule_all le_configured_load_opcode >> strip_tac >>
+      drule_all le_generating_load_address_exists >> strip_tac >>
+      `eval_operand (normalize_operand ctx.lctx_dfg [] addr) s = SOME w` by
+        metis_tac[le_inst_operands_valid_eval, MEM] >>
+      `le_key_address_at sites ctx.lctx_addr_space key s = SOME (w2n w)` by
+        (Cases_on `inst.inst_opcode = DLOAD`
+         >- gvs[load_get_read_key_def, use_memloc_for_read_def, le_key_address_at_def] >>
+         qpat_assum `key = load_get_read_key _ _ _ _ _` SUBST1_TAC >>
+         irule le_configured_read_key_address_at >> simp[] >>
+         rpt strip_tac >>
+         `use_memloc_for_read ctx.lctx_addr_space` by
+           gvs[use_memloc_for_read_def] >>
+         fs[load_get_read_key_def] >> metis_tac[]) >>
+      drule_all le_generating_load_state >> strip_tac >>
+      `le_key_address_at sites ctx.lctx_addr_space key t =
+       le_key_address_at sites ctx.lctx_addr_space key s` by
+        (qpat_x_assum `t = update_var _ _ _` SUBST1_TAC >>
+         irule le_key_address_at_update_var >> metis_tac[MEM]) >>
+      qexists_tac `w2n w` >> simp[w2n_lt] >> metis_tac[]) >>
+  drule_all le_configured_store_opcode >> strip_tac >>
+  drule_all le_generating_store_address_exists >> strip_tac >>
+  `eval_operand (normalize_operand ctx.lctx_dfg [] addr) s = SOME w` by
+    metis_tac[le_inst_operands_valid_eval, MEM] >>
+  `le_key_address_at sites ctx.lctx_addr_space key s = SOME (w2n w)` by
+    (qpat_assum `key = load_get_write_key _ _ _ _ _` SUBST1_TAC >>
+     irule le_configured_write_key_address_at >> simp[] >>
+     rpt strip_tac >>
+     `use_memloc_for_write ctx.lctx_addr_space` by
+       gvs[use_memloc_for_write_def] >>
+     fs[load_get_write_key_def] >> metis_tac[]) >>
+  drule_all le_generating_store_state >> strip_tac >>
+  qexists_tac `w2n w` >> simp[w2n_lt] >>
+  metis_tac[le_key_address_at_store_bindings]
 QED
