@@ -242,7 +242,7 @@ QED
    For DLOAD [off] [out]:
      phase 0: index p,   ALLOCA ai [32] [a]; source witness s before d.
        Frontier equation with current E, scratch may already be allocated.
-     phase 1: index p+1, ADD zi [off;Label code_end] [z]; same source s.
+     phase 1: index p+1, ADD zi [Label code_end;off] [z]; same source s.
        Scratch has recorded base c and size 32, c+32<=t.next; E includes d.
      phase 2: index p+2, CODECOPY ci [a;z;32] []; same source s.
        eval a=n2w c, eval z=n2w (off+code boundary), source offset bound
@@ -253,7 +253,7 @@ QED
      successor: source executes d OK s', target executes MLOAD OK t';
        compare successor indices and step_taint/provenance at phase 0.
    For DLOADBYTES [dst;off;n]:
-     phase 0: p, ADD [off;Label code_end] [z], witness before source d.
+     phase 0: p, ADD [Label code_end;off] [z], witness before source d.
      phase 1: p+1, CODECOPY [dst;z;n], same source s, computed z bound;
        dst is translated by selected identity or is fixed-region scalar;
        source access_ok supplies destination site containment when needed.

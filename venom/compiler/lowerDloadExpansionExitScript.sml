@@ -32,7 +32,7 @@ Theorem ld_dload_expansion_value_exit:
   X = [<|inst_id := ai; inst_opcode := ALLOCA;
          inst_operands := [Lit 32w]; inst_outputs := [a]|>;
        <|inst_id := zi; inst_opcode := ADD;
-         inst_operands := [off; Label "code_end"]; inst_outputs := [z]|>;
+         inst_operands := [Label "code_end"; off]; inst_outputs := [z]|>;
        <|inst_id := ci; inst_opcode := CODECOPY;
          inst_operands := [Var a; Var z; Lit 32w]; inst_outputs := []|>;
        <|inst_id := mi; inst_opcode := MLOAD;
@@ -79,7 +79,7 @@ Proof
     (irule ld_codecopy_source_mload >>
      simp[] >> goal_assum (drule_at (Pat `step_inst _ _ _ _ = _`)) >>
      simp[eval_operand_def, lookup_var_def, update_var_def, FLOOKUP_UPDATE] >>
-     metis_tac[]) >>
+     metis_tac[wordsTheory.WORD_ADD_COMM]) >>
   qpat_assum `step_inst 0 _ _ _ = OK u2`
     (mp_then (Pos last) mp_tac ld_codecopy_value_frame) >>
   simp[update_var_def] >> strip_tac >>
