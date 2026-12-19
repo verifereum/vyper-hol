@@ -2023,6 +2023,30 @@ Proof
   simp[]
 QED
 
+Triviality write_step_literal_alloca:
+  ALL_DISTINCT (state_insts last) /\ ^unique_nonassign_definitions func ==>
+  ^(inst [alpha |-> ``:operand``] write_step) last
+    (\issued st. ^write_root_invariant P first last func ce issued reserved st)
+    (emit_op ALLOCA [Lit (n2w nbytes)])
+    (\ptr issued st. ^write_root_invariant P first last func ce issued reserved st /\
+                     ^usable_write_operand P func issued ptr)
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> strip_tac >>
+  conj_tac >- simp[ci_mono_emit_op] >>
+  rpt gen_tac >> disch_then (CONJUNCTS_THEN2 ASSUME_TAC STRIP_ASSUME_TAC) >>
+  qabbrev_tac `buf = <|buf_operand := v; buf_size := nbytes|>` >>
+  `compile_alloc_buffer nbytes st = (buf,next)` by
+    simp[compile_alloc_buffer_def, comp_bind_def, comp_return_def, Abbr `buf`] >>
+  mp_tac (full_beta (Q.INST [`before_emit` |-> `st`, `after_emit` |-> `next`,
+      `buf` |-> `buf`, `sz` |-> `nbytes`] write_root_invariant_alloc_buffer)) >>
+  impl_tac >- (conj_tac >- first_assum ACCEPT_TAC >> simp[]) >>
+  disch_then (Q.X_CHOOSE_THEN `name` (funpow 3 (CONJUNCTS_THEN2 ASSUME_TAC) ASSUME_TAC)) >>
+  qexists_tac `name INSERT issued` >>
+  conj_tac >- simp[SUBSET_DEF] >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  fs[Abbr `buf`]
+QED
+
 Triviality usable_write_operand_mono:
   a SUBSET b /\ ^usable_write_operand P func a dst ==>
   ^usable_write_operand P func b dst
@@ -2236,6 +2260,57 @@ Proof
   BETA_TAC >> strip_tac >>
   `DRESTRICT ce.ce_vars {key | !offset size. FLOOKUP ce.ce_vars key <> SOME (MemLoc offset size)} =
    ce.ce_vars` by simp[fmap_eq_flookup, FLOOKUP_DRESTRICT] >> simp[]
+QED
+
+val usable_params = ``\P func issued (params:(string # bool # operand) list).
+  EVERY (\(_,_,opnd). ^usable_write_operand P func issued opnd) params``;
+
+Triviality usable_params_mono:
+  a SUBSET b /\ ^usable_params P func a params ==> ^usable_params P func b params
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> simp[EVERY_MEM] >>
+  strip_tac >> qx_gen_tac `param` >> PairCases_on `param` >> simp[] >> strip_tac >>
+  match_mp_tac (Q.INST [`a` |-> `a`] (full_beta usable_write_operand_mono)) >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  first_x_assum (qspec_then `(param0,param1,param2)` mp_tac) >> simp[]
+QED
+
+Triviality ce_vars_bind_ptr:
+  ce with ce_vars updated_by (\vars. vars |+ (name,PtrVar opnd sz)) =
+  ce with ce_vars := ce.ce_vars |+ (name,PtrVar opnd sz)
+Proof
+  simp[compile_env_component_equality]
+QED
+
+Triviality materialize_internal_params_removes_memlocs:
+  !params ce st result finish.
+    materialize_internal_params ce params st = (result,finish) /\
+    (!name off size. FLOOKUP ce.ce_vars name = SOME (MemLoc off size) ==>
+       MEM name (MAP FST params)) ==>
+    !name off size. FLOOKUP result.ce_vars name <> SOME (MemLoc off size)
+Proof
+  Induct >- simp[moduleLoweringTheory.materialize_internal_params_def, comp_return_def] >>
+  PairCases >> rpt gen_tac >> strip_tac >>
+  rename1 `materialize_internal_params ce ((name,stack,opnd)::params) st` >>
+  `!p n k off size. FLOOKUP (ce.ce_vars |+ (name,PtrVar p n)) k = SOME (MemLoc off size) ==>
+                  MEM k (MAP FST params)` by
+    (rpt gen_tac >> Cases_on `name = k` >> simp[FLOOKUP_UPDATE] >> metis_tac[MAP, MEM, pairTheory.FST]) >>
+  Cases_on `stack` >> fs[moduleLoweringTheory.materialize_internal_params_def, ce_vars_bind_ptr]
+  >- (Cases_on `FLOOKUP ce.ce_vars name` >> fs[]
+      >- (first_x_assum drule >> impl_tac >- metis_tac[optionTheory.NOT_SOME_NONE] >> simp[]) >>
+      rename1 `FLOOKUP ce.ce_vars name = SOME loc` >> Cases_on `loc` >> fs[]
+      >- (qpat_x_assum `comp_bind _ _ st = _` mp_tac >>
+          simp[comp_bind_def, comp_ignore_bind_def] >>
+          pairarg_tac >> simp[] >> pairarg_tac >> simp[] >> strip_tac >>
+          rename1 `materialize_internal_params
+            (ce with ce_vars := ce.ce_vars |+ (name,PtrVar dst nbytes)) params next = _` >>
+          qpat_assum `!en ss out ee. materialize_internal_params en params ss = _ /\ _ ==> _`
+            (qspecl_then [`ce with ce_vars := ce.ce_vars |+ (name,PtrVar dst nbytes)`,
+                          `next`, `result`, `finish'`] mp_tac) >>
+          simp[] >> impl_tac >- first_assum (ACCEPT_TAC o Q.SPECL [`dst`, `nbytes`]) >> simp[]) >>
+      (first_x_assum drule >>
+       impl_tac >- metis_tac[optionTheory.SOME_11, var_location_distinct] >> simp[])) >>
+  first_x_assum drule >> simp[compile_env_accfupds] >> metis_tac[]
 QED
 
 Triviality write_step_concat_stores:
