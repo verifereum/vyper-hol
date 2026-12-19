@@ -239,6 +239,61 @@ Proof
        source_memory_read_ranges_def, source_memory_write_ranges_def]
 QED
 
+Theorem run_end_halting_or_error:
+  !h hs om oms s inst fn tn G PG stk qs evs q0 vs0 eom cpl C.
+    o1_ctx_shape C /\ generate_context_plan C = SOME cpl /\
+    max_live_eom C = SOME eom /\ vs0.vs_initial_fmp = n2w cpl.cp_initial_fmp /\
+    joint_trace vs0 C q0 evs qs (JointConfig stk PG G tn fn inst s oms om hs h) /\
+    inst.inst_opcode <> INVOKE /\
+    ((?u. step_inst 0 C inst s = Halt u) \/ (?ex u. step_inst 0 C inst s = Abort ex u) \/
+     (?err. step_inst 0 C inst s = Error err)) /\
+    ((~is_terminator inst.inst_opcode \/ MEM inst.inst_opcode [RETURN; REVERT]) ==>
+      source_memory_reads_disjoint cpl inst s /\
+      context_source_memory_writes_disjoint cpl inst s) ==>
+    (!g j t. raw_reachable vs0 C g j t ==>
+      (?n stk' PG' G' tn' oms' om' hs' h'.
+         n < LENGTH evs /\
+         EL n (q0::qs) = JointConfig stk' PG' G' tn' g j t oms' om' hs' h') \/
+      lowered_mem_fact eom C g j t)
+Proof
+  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  rpt gen_tac >> strip_tac >>
+  `EVERY wf_function C.ctx_functions` by metis_tac[o1_ctx_shape_wf_functions] >>
+  `(!fuel u. step_inst fuel C inst s = OK u ==> is_terminator inst.inst_opcode /\ u.vs_halted) /\
+   (!fuel ir u. step_inst fuel C inst s = IntRet ir u ==> stk = [])` by
+    (gvs[step_inst_non_invoke] >> metis_tac[]) >>
+  qpat_x_assum `(?u. step_inst 0 C inst s = Halt u) \/ _` kall_tac >>
+  qspecl_then [`t`, `j`, `g`, `h`, `hs`, `om`, `oms`, `s`, `inst`,
+    `fn`, `tn`, `G`, `PG`, `stk`, `qs`, `evs`, `q0`, `vs0`, `C`]
+    mp_tac joint_trace_run_end_covers_raw >>
+  asm_rewrite_tac[] >>
+  disch_then (qx_choosel_then
+    [`n`, `rStk`, `rPG`, `rG`, `rTn`, `rOms`, `rOm`, `rHs`, `rH`]
+    (map_every assume_tac o CONJUNCTS)) >>
+  Cases_on `n < LENGTH evs`
+  >- (disj1_tac >> qexistsl [`n`, `rStk`, `rPG`, `rG`, `rTn`, `rOms`, `rOm`, `rHs`, `rH`] >> simp[]) >>
+  `n = LENGTH evs` by decide_tac >>
+  `EL (LENGTH evs) (q0::qs) = JointConfig stk PG G tn fn inst s oms om hs h`
+    by metis_tac[joint_trace_endpoint] >>
+  disj2_tac >> gvs[lowered_mem_fact_def] >>
+  Cases_on `~is_terminator inst.inst_opcode \/ MEM inst.inst_opcode [RETURN; REVERT]`
+  >- (drule_then strip_assume_tac generate_context_plan_spill_gap >>
+      drule_then (CONJUNCTS_THEN2 assume_tac assume_tac) generate_context_plan_spill_coverage >>
+      `w2n s.vs_initial_fmp = cpl.cp_initial_fmp` by
+        (drule raw_reachable_initial_fmp >> simp[LESS_MOD]) >>
+      `eom = cpl.cp_max_static_eom` by metis_tac[optionTheory.SOME_11] >>
+      asm_rewrite_tac[] >> irule disjoint_ranges_lowered_mem_ok >> simp[] >>
+      qexists_tac `cpl` >> fs[] >> metis_tac[]) >>
+  `inst.inst_opcode <> DRET` by
+    (drule_then strip_assume_tac raw_reachable_members >>
+     fs[o1_ctx_shape_def, o1_fn_shape_def, no_dret_def, EVERY_MEM] >> metis_tac[]) >>
+  qspec_then `inst.inst_opcode` mp_tac terminator_opcode_cases >>
+  impl_tac >- fs[] >>
+  strip_tac >>
+  gvs[lowered_mem_ok_def, inst_mem_ranges_def, source_memory_read_ranges_def,
+      source_memory_write_ranges_def]
+QED
+
 Theorem joint_trace_run_end_gives_codegen_guards:
   !fin guarded h hs om oms s inst fn tn G PG stk qs evs q0 asm_lo vs0 eom cpl C.
     o1_ctx_shape C /\ generate_context_plan C = SOME cpl /\
