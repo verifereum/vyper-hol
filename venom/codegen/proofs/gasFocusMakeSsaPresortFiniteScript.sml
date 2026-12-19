@@ -1,5 +1,6 @@
 Theory gasFocusMakeSsaPresortFinite
 Ancestors
+  makeSsaCurrentPlacementDefs
   gasFocusMakeSsaLocalEvents gasFocusMakeSsaPresortSite gasEvents
   makeSsaCurrentForwardCut makeSsaCurrentForwardBlock makeSsaCurrentForwardRuntime
   makeSsaEntryPrefix makeSsaCurrentPrefixTransport makeSsaCurrentCopyPrefixRuntime
@@ -35,7 +36,7 @@ QED
 
 Theorem current_cut_block_events[local]:
   !i st st'.
-  make_ssa_input_ok fn /\ fn_inst_wf fn /\ wf_function fn /\
+  make_ssa_precondition fn /\ fn_inst_wf fn /\ wf_function fn /\
   first_block_no_preds fn /\ first_block_no_phi fn /\
   ir_supply_covers_fn s fn /\ ir_supply_inst_ok s /\
   current_structural_certificate s fn fn' s' A H events /\
@@ -229,7 +230,7 @@ Theorem current_prepared_finite_events[local]:
       done_h.vs_inst_idx <= LENGTH bb_h.bb_instructions /\
       (!j x. j < done_h.vs_inst_idx /\ j < LENGTH bb_h.bb_instructions /\ MEM x (EL j bb_h.bb_instructions).inst_outputs ==> IS_SOME (lookup_var x done_h))) ==>
   !fuel raw raw' post post' done l old bb' pre copies.
-    make_ssa_input_ok fn /\ fn_inst_wf fn /\ wf_function fn /\
+    make_ssa_precondition fn /\ fn_inst_wf fn /\ wf_function fn /\
     first_block_no_preds fn /\ first_block_no_phi fn /\
     ir_supply_covers_fn s fn /\ ir_supply_inst_ok s /\
     current_structural_certificate s fn fn' s' A H events /\
@@ -396,7 +397,7 @@ Theorem make_ssa_presort_same_context_events:
       done_h.vs_inst_idx <= LENGTH bb_h.bb_instructions /\
       (!j x. j < done_h.vs_inst_idx /\ j < LENGTH bb_h.bb_instructions /\ MEM x (EL j bb_h.bb_instructions).inst_outputs ==> IS_SOME (lookup_var x done_h))) ==>
   !s fn fn' s' st fuel C A H events.
-    make_ssa_input_ok fn /\ fn_inst_wf fn /\ wf_function fn /\
+    make_ssa_precondition fn /\ fn_inst_wf fn /\ wf_function fn /\
     first_block_no_preds fn /\ first_block_no_phi fn /\
     ir_supply_covers_fn s fn /\ ir_supply_inst_ok s /\
     current_structural_certificate s fn fn' s' A H events /\

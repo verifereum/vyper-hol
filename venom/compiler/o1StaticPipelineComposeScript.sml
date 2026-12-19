@@ -1,6 +1,7 @@
 (* Static O1 uses one source oracle for simulation, requests and memory. *)
 Theory o1StaticPipelineCompose
 Ancestors
+  makeSsaCurrentPlacementDefs makeSsaCurrentInputOk
   o1ContractMakeSsaReplay o1ContractMakeSsaPresort
   o1PipelineCompose o1PassContract o1ContractMakeSsa o1ContractLowerDloadStage
   o1ContractConcretize o1ContractFmpLowering o1ContractSimplifyCfg o1ContractSue
@@ -126,7 +127,8 @@ Proof
      simp[pass_fuel_def, o1_fn_passes_def]) >>
   `ctx_abort_rq D (stage 0) (stage 1) v3 v3` by
     (irule o1ContractMakeSsaPresortTheory.make_ssa_stage_abort_rq >>
-     fs[o1_inv_def, o1_walk_src_inv_def, o1_initial_state_ok_def] >> metis_tac[]) >>
+     fs[o1_inv_def, o1_walk_src_inv_def, o1_initial_state_ok_def] >>
+     fs[EVERY_MEM, make_ssa_input_ok_iff_precondition] >> metis_tac[]) >>
   `ctx_abort_rq D (stage 1) (stage 2) v3 v3` by
     (irule lower_dload_stage_abort_rq_static >>
      fs[o1_inv_def] >> metis_tac[]) >>
@@ -157,7 +159,8 @@ Proof
    ctx_abort_rq D (stage 5) (stage 6) v7 v7 /\
    ctx_abort_rq D (stage 6) (stage 7) v7 v7` by
     (`ctx_bisim (stage 4) (stage 5)` by
-       (irule make_ssa_stage_bisim >> fs[o1_inv_def] >> metis_tac[]) >>
+       (irule make_ssa_stage_bisim >> fs[o1_inv_def] >>
+        fs[EVERY_MEM, make_ssa_input_ok_iff_precondition] >> metis_tac[]) >>
      `EVERY simplify_cfg_fn_ok (stage 5).ctx_functions` by
        (qpat_x_assum `o1_ctx_shape (stage 5)` mp_tac >>
         qpat_x_assum `o1_inv D 5 (stage 5) v7` mp_tac >>

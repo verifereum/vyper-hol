@@ -3,6 +3,7 @@ Ancestors
   makeSsaCurrentWfSsa makeSsaPresortCertificate makeSsaPresortShape
   makeSsaCurrentSourceCuts makeSsaCurrentTreeTrace makeSsaCurrentAllocation
   makeSsaCurrentCleanupShape makeSsaCurrentCertificate makeSsaCurrentProps makeSsaDefs venomWf venomInst irSupply list
+  makeSsaCurrentPlacementDefs
 
 Theorem make_ssa_presort_named_certificate:
   wf_function fn /\ all_reachable fn /\ entry_block fn = SOME eb /\
@@ -53,7 +54,7 @@ Theorem make_ssa_current_fn_presort_wf_ssa:
      ALL_DISTINCT (MAP FST (phi_pairs inst.inst_operands)) /\
      !l v. MEM (l,v) (phi_pairs inst.inst_operands) ==>
        fn_cfg_edge fn l bb.bb_label) /\
-  fn_phi_outputs_single_def fn /\ fn_phis_non_degenerate fn /\
+  fn_phi_outputs_single_def fn /\ make_ssa_retained_phis_non_degenerate fn /\
   all_reachable fn /\ fn_inst_wf fn /\ wf_function fn /\
   first_block_no_preds fn /\ first_block_no_phi fn /\
   ir_supply_covers_fn s fn /\ ir_supply_inst_ok s /\
