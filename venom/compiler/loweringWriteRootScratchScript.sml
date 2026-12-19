@@ -11939,3 +11939,80 @@ Proof
   rpt gen_tac >> disch_tac >> qexists_tac `registered with ce_imm_alloca := NONE` >>
   first_assum ACCEPT_TAC
 QED
+
+Triviality built_unit_formal_domain:
+  FLOOKUP (build_compile_env_unit mods src vis mut name args ret stmts tr).ce_vars formal =
+    SOME loc ==>
+  MEM formal (MAP FST args)
+Proof
+  simp[build_compile_env_unit_def, pairTheory.ELIM_UNCURRY] >>
+  qmatch_goalsub_abbrev_tac `FST (allocate_args sft args 0 FEMPTY)` >>
+  disch_tac >> CCONTR_TAC >>
+  Cases_on `allocate_args sft args 0 FEMPTY` >> gvs[] >>
+  drule_all allocate_args_FLOOKUP_other >> simp[]
+QED
+
+Triviality built_unit_without_ptrvars:
+  FLOOKUP (build_compile_env_unit mods src vis mut nm args ret stmts tr).ce_vars name <>
+    SOME (PtrVar opnd sz)
+Proof
+  disch_tac >>
+  qpat_assum `FLOOKUP _ _ = _`
+    (mp_tac o MATCH_MP (SPEC_ALL
+      (CONJUNCT1 compileUnitPackageShapeTheory.build_compile_env_unit_static_locations))) >>
+  simp[loweringShapePropsTheory.static_loc_def]
+QED
+
+Triviality runtime_internal_package_write_env:
+  set_internal_package_target target (package_internal_fn_unit mods tr nkeys F 0 sf) =
+    (nm,env,params,has_ret_buf,nr,key,ut,view,ctor,imm,stmts,ret) ==>
+  ~ctor /\
+  (!name opnd sz. FLOOKUP env.ce_vars name <> SOME (PtrVar opnd sz)) /\
+  env.ce_imm_alloca = NONE /\
+  (if has_ret_buf then ?off sz. env.ce_return_buf = SOME (MemLoc off sz)
+   else env.ce_return_buf = NONE) /\
+  (!name off sz. FLOOKUP env.ce_vars name = SOME (MemLoc off sz) ==>
+    MEM name (MAP FST params))
+Proof
+  PairCases_on `sf` >>
+  simp[package_internal_fn_unit_def, set_internal_package_target_def,
+    update_cenv_nonreentrant_def, MAP_ZIP, LENGTH_compute_pass_via_stack] >>
+  disch_tac >> gvs[] >>
+  ntac 2 (conj_tac >- simp[built_unit_without_ptrvars, build_compile_env_unit_def, pairTheory.UNCURRY]) >>
+  conj_tac
+  >- (simp[build_compile_env_unit_def, pairTheory.UNCURRY, allocate_internal_special_vars_def] >>
+      CASE_TAC >> simp[]) >>
+  rpt strip_tac >> drule built_unit_formal_domain >> simp[MAP_ZIP, LENGTH_compute_pass_via_stack]
+QED
+
+Triviality runtime_internal_cut_write_roots:
+  compile_internal_function env params has_ret_buf nr key tr view F imm stmts ret entry = ((),after) /\
+  fn_has_code entry after func /\
+  (!inst. MEM inst (fn_insts func) ==> MEM inst (added_insts entry after)) /\
+  ALL_DISTINCT (state_insts after) /\ ^unique_nonassign_definitions func /\ fn_ptr_ok P func /\
+  (!name opnd sz. FLOOKUP env.ce_vars name <> SOME (PtrVar opnd sz)) /\
+  env.ce_imm_alloca = NONE /\
+  (if has_ret_buf then ?off sz. env.ce_return_buf = SOME (MemLoc off sz)
+   else env.ce_return_buf = NONE) /\
+  (!name off sz. FLOOKUP env.ce_vars name = SOME (MemLoc off sz) ==> MEM name (MAP FST params)) /\
+  (has_ret_buf ==> 0 IN P func.fn_name) ==>
+  ^function_write_roots P func
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
+  disch_then (funpow 10 (CONJUNCTS_THEN2 ASSUME_TAC) ASSUME_TAC) >>
+  match_mp_tac (full_beta (Q.INST [
+    `ce` |-> `^empty_runtime_write_env`,
+    `final_env` |-> `\u. ^empty_runtime_write_env`,
+    `first` |-> `entry:compile_state`, `last` |-> `after:compile_state`,
+    `action` |-> `compile_internal_function env params has_ret_buf nr key tr view F imm stmts ret`,
+    `result` |-> `()`] (INST_TYPE [alpha |-> ``:unit``] packed_write_step_roots))) >>
+  conj_tac
+  >- (match_mp_tac (full_beta (Q.INST [
+        `ce` |-> `^empty_runtime_write_env`,
+        `reserved` |-> `\v:string inst:instruction. F`,
+        `first` |-> `entry:compile_state`, `last` |-> `after:compile_state`]
+        runtime_internal_function_write_step)) >>
+      ntac 7 (conj_tac >- first_assum ACCEPT_TAC) >> first_assum ACCEPT_TAC) >>
+  ntac 2 (conj_tac >- first_assum ACCEPT_TAC) >>
+  simp[]
+QED
