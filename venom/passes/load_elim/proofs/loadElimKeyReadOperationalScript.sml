@@ -358,6 +358,34 @@ Proof
   simp[bp_segment_from_ops_def, le_location_range_def, ml_undefined_def]
 QED
 
+Theorem le_word_segment_location:
+  bp_segment_from_ops dfg bp
+    <|iao_ofst := op;
+      iao_size := SOME (Lit (n2w (addr_space_word_scale space)));
+      iao_max_size := SOME (Lit (n2w (addr_space_word_scale space)))|> =
+  operand_to_memloc dfg bp space op
+Proof
+  Cases_on `op` >> Cases_on `space` >>
+  simp[operand_to_memloc_def, bp_segment_from_ops_def, addr_space_word_scale_def,
+       dimword_def]
+QED
+
+Theorem le_operand_location_range:
+  eval_operand op s = SOME w /\
+  (!v aid delta. op = Var v /\
+    bp_ptr_from_op bp (Var v) = SOME (Ptr (Allocation aid) delta) /\
+    ~bp_may_include_untracked_root dfg bp [] v ==>
+    ?b z. sites aid = SOME (b,z) /\ b <= w2n w /\
+      w2n w + addr_space_word_scale space <= b + z /\
+      (!d. delta = SOME d ==> w2n w = b + d)) ==>
+  le_location_range sites (operand_to_memloc dfg bp space op) (w2n w)
+    (addr_space_word_scale space)
+Proof
+  strip_tac >> PURE_REWRITE_TAC[GSYM le_word_segment_location] >>
+  irule le_segment_location_range >> simp[] >>
+  Cases_on `space` >> simp[addr_space_word_scale_def, dimword_def] >> metis_tac[]
+QED
+
 Theorem le_fixed_key_location_range:
   le_key_address_at sites space (LK_Loc ml) s = SOME a /\
   (!aid b z. ml.ml_alloca = SOME (Allocation aid) /\ sites aid = SOME (b,z) ==>

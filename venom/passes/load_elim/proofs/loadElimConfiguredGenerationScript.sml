@@ -156,6 +156,25 @@ Proof
   metis_tac[le_key_address_at_store_bindings]
 QED
 
+Theorem le_configured_generation_location:
+  le_configured_context ctx /\ le_transfer_generates ctx inst (LK_Loc ml) op ==>
+  ml = operand_to_memloc ctx.lctx_dfg ctx.lctx_bp ctx.lctx_addr_space
+    (HD inst.inst_operands)
+Proof
+  simp[le_transfer_generates_def] >> strip_tac
+  >- (drule_all le_configured_load_opcode >> strip_tac >>
+      Cases_on `inst.inst_opcode = DLOAD`
+      >- gvs[load_get_read_key_def, use_memloc_for_read_def] >>
+      `MEM (inst.inst_opcode,ctx.lctx_addr_space)
+         [(MLOAD,AddrSp_Memory); (SLOAD,AddrSp_Storage);
+          (TLOAD,AddrSp_Transient); (CALLDATALOAD,AddrSp_Calldata)]` by fs[] >>
+      drule_all (Q.SPEC `ctx.lctx_dfg` le_configured_read_location) >> strip_tac >>
+      gvs[load_get_read_key_def, le_word_segment_location, AllCaseEqs()]) >>
+  drule_all le_configured_store_opcode >> strip_tac >>
+  drule_all (Q.SPEC `ctx.lctx_dfg` le_configured_write_location) >> strip_tac >>
+  gvs[load_get_write_key_def, le_word_segment_location, AllCaseEqs()]
+QED
+
 Theorem le_configured_memory_generation_range:
   le_configured_context ctx /\ ctx.lctx_addr_space = AddrSp_Memory /\
   le_transfer_generates ctx inst key op /\ step_inst fuel C inst s = OK t /\
