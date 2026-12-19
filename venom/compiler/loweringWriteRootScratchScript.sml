@@ -4566,6 +4566,64 @@ Proof
   match_mp_tac (full_beta write_step_assign_value) >> simp[]
 QED
 
+Triviality no_write_begin_slot_loop:
+  ^(inst [alpha |-> ``:string # string # string``] no_write_step)
+    (begin_slot_loop tag cnt)
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
+  PURE_REWRITE_TAC [begin_slot_loop_def, comp_ignore_bind_def] >>
+  rpt no_writes_tac
+QED
+
+Triviality no_write_clear_slot_words:
+  (opc = SSTORE \/ opc = TSTORE) ==>
+  !n off. ^(inst [alpha |-> ``:unit``] no_write_step) (clear_slot_words opc dst off n)
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> strip_tac >> Induct
+  >- simp[clear_slot_words_def, added_insts_return_every] >>
+  gen_tac >> PURE_REWRITE_TAC [clear_slot_words_def, comp_ignore_bind_def] >>
+  rpt (FIRST [no_writes_step_tac,
+     close_write_tac (Cases_on `opc` >> gvs[full_beta no_write_emit_void, mk_inst_def, mem_write_ops_def]),
+     IF_CASES_TAC, gen_tac])
+QED
+
+Triviality no_write_clear_slots:
+  (!cenv dst ty opc. (opc = SSTORE \/ opc = TSTORE) ==>
+    ^(inst [alpha |-> ``:unit``] no_write_step) (compile_store_empty_slots cenv dst ty opc)) /\
+  (!cenv dst tys off opc. (opc = SSTORE \/ opc = TSTORE) ==>
+    ^(inst [alpha |-> ``:unit``] no_write_step) (compile_clear_slot_members cenv dst tys off opc))
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
+  ho_match_mp_tac compile_store_empty_slots_ind >>
+  rpt conj_tac >> rpt gen_tac >> rpt disch_tac >>
+  PURE_ONCE_REWRITE_TAC [compile_store_empty_slots_def] >>
+  REPEAT (CHANGED_TAC (PURE_REWRITE_TAC [LET_THM, comp_ignore_bind_def] >> BETA_TAC)) >>
+  TRY (Cases_on `opc` >> fs[]) >>
+  rpt (FIRST [
+    close_write_tac (simp[full_beta no_write_end_slot_loop, full_beta no_write_begin_slot_loop,
+                          full_beta no_write_clear_slot_words]),
+    first_assum (fn th => close_write_tac (match_mp_tac th >> simp[])),
+    no_writes_step_tac, IF_CASES_TAC, CASE_TAC, gen_tac]) >>
+  fs[] >> rpt (first_assum (fn th => close_write_tac (match_mp_tac th >> simp[])))
+QED
+
+Triviality write_step_store_at_loc:
+  fn_ptr_ok P func ==>
+  ^(inst [alpha |-> ``:unit``] write_step) last
+    (^write_at P first last func ce reserved dst)
+    (compile_store_at_loc imm dst value loc)
+    (\u. ^write_at P first last func ce reserved dst)
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> strip_tac >>
+  Cases_on `loc` >> TRY (rename1 `SOME loc` >> Cases_on `loc`) >>
+  PURE_REWRITE_TAC [stmtLoweringTheory.compile_store_at_loc_def] >>
+  FIRST [
+    close_write_tac (match_mp_tac (full_beta write_step_store_or_copy) >> simp[]),
+    close_write_tac (ho_match_mp_tac (full_beta write_step_nonwriting) >>
+      simp[full_beta no_write_emit_void, mk_inst_def, mem_write_ops_def]),
+    ho_match_mp_tac (full_beta write_step_immutable_word_store) >> first_assum ACCEPT_TAC]
+QED
+
 Triviality no_write_fresh_vars:
   !n. ^(inst [alpha |-> ``:string list``] no_write_step) (fresh_vars n)
 Proof
