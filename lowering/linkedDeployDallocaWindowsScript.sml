@@ -8,6 +8,7 @@ Ancestors
   linkedRuntimeDallocaWindows runtimePeakMemoryPackage
   runtimePeakMemoryCode compileUnit compileVyper moduleLowering
   vyperCompiler stmtLowering compileEnv venomInst list pair option compileUnitPackageShape
+  functionInlinerRestoreContract venomInstIdsProps allocaFrontierBound
 
 Theorem lower_vyper_deploy_unit_dalloca_windows_mods:
   (!chunk. raw_call_dalloca_chunk chunk 1 ==> window chunk 1) /\
@@ -140,4 +141,57 @@ Proof
   disch_then (drule_then strip_assume_tac) >>
   mp_tac (Q.INST [`P` |-> `\nm. set (ctx_ptr_param_list unit.cu_context nm)`]
     restore_root_no_pointer_stores) >> simp[]
+QED
+
+Theorem lowered_units_restore_discipline_no_store:
+  !source_tops rp runtime_bc mods exps unit.
+    (lower_vyper_runtime_unit source_tops rp = SOME unit \/
+     lower_vyper_deploy_unit source_tops rp runtime_bc = SOME unit \/
+     lower_vyper_runtime_unit_mods mods exps rp = SOME unit \/
+     lower_vyper_deploy_unit_mods mods exps rp runtime_bc = SOME unit) ==>
+    !fn closing r.
+      MEM fn unit.cu_context.ctx_functions /\ MEM closing fn.fn_blocks /\
+      r < LENGTH closing.bb_instructions /\
+      (EL r closing.bb_instructions).inst_opcode = SETFMP ==>
+      ?opening a mids v.
+        extend_restore_ok fn.fn_blocks opening a mids closing r /\
+        extend_decode_window_ok fn opening a mids closing r /\
+        inl_restore_confined fn opening a mids closing r /\
+        (EL a opening.bb_instructions).inst_outputs = [v] /\
+        inl_restore_redefined_before_use fn closing r
+          (pointer_derived_vars fn {v}) /\
+        (!i dst x. MEM i (fn_insts fn) /\
+          MEM i.inst_opcode [MSTORE; MSTORE8; ISTORE; SSTORE; TSTORE] /\
+          i.inst_operands = [dst; Var x] ==>
+          x NOTIN pointer_derived_vars fn {v})
+Proof
+  rpt gen_tac >> disch_tac >> rpt gen_tac >> strip_tac >>
+  `lowering_context_ok unit.cu_context` by
+    metis_tac[lower_vyper_runtime_unit_raw_shape_mods, lower_vyper_deploy_unit_raw_shape_mods,
+              lower_vyper_runtime_unit_mods_singleton, lower_vyper_deploy_unit_mods_singleton] >>
+  `ALL_DISTINCT (fn_labels fn) /\ fn_inst_ids_distinct fn` by
+    (fs[lowering_context_ok_def, EVERY_MEM, venomWfTheory.fn_inst_ids_distinct_def,
+        GSYM venomInstIdsPropsTheory.fn_insts_blocks_map_id, GSYM fn_insts_def] >>
+     metis_tac[ctx_inst_ids_distinct_fn]) >>
+  `function_scoped_restore_windows fn` by metis_tac[lowered_units_scoped_restore_windows] >>
+  qpat_x_assum `function_scoped_restore_windows fn`
+    (mp_tac o REWRITE_RULE [function_scoped_restore_windows_def]) >>
+  disch_then (qspecl_then [`closing`,`r`] mp_tac) >> simp[] >> strip_tac >>
+  qexistsl_tac [`opening`,`j`,`mids`,`root`] >> simp[] >>
+  mp_tac (Q.INST [`unit` |-> `unit`, `source_tops` |-> `source_tops`,
+    `rp` |-> `rp`, `runtime_bc` |-> `runtime_bc`, `mods` |-> `mods`, `exps` |-> `exps`,
+    `fn` |-> `fn`, `opening` |-> `opening`, `a` |-> `j`,
+    `mids` |-> `mids`, `closing` |-> `closing`, `r` |-> `r`, `v` |-> `root`]
+    lowered_units_restore_no_pointer_stores) >> simp[]
+QED
+
+Theorem lowered_units_restore_discipline:
+  !source_tops rp runtime_bc mods exps unit.
+    (lower_vyper_runtime_unit source_tops rp = SOME unit \/
+     lower_vyper_deploy_unit source_tops rp runtime_bc = SOME unit \/
+     lower_vyper_runtime_unit_mods mods exps rp = SOME unit \/
+     lower_vyper_deploy_unit_mods mods exps rp runtime_bc = SOME unit) ==>
+    !fn. MEM fn unit.cu_context.ctx_functions ==> inl_restore_discipline fn
+Proof
+  simp[inl_restore_discipline_def] >> metis_tac[lowered_units_restore_discipline_no_store]
 QED

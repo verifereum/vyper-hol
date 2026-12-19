@@ -12,7 +12,7 @@ Ancestors
   externalEntryChecks[qualified] externalEntryShape[qualified]
   groupedEntryCounters[qualified] entryCompileIntervals[qualified]
   fragExec exprLoweringProps extendRestoreDecodeCopy extendRestoreWindowFrame
-  extendRestoreOperandScope compilerInstructionSuffix
+  extendRestoreOperandScope extendRestoreEntryUse compilerInstructionSuffix
   functionInlinerRestoreContract venomWfProps
 
 Theorem runtime_packaged_stmt_target_step:
@@ -1534,7 +1534,9 @@ Theorem runtime_scope_region_slice:
     cs_extends a ready /\ opening.bb_label = ready.cs_current_bb /\
     TAKE j opening.bb_instructions = ready.cs_current_insts /\
     shape_base_state ready /\
-    (!v. v IN pointer_derived_vars fn {root} ==> ~not_fresh_at ready v)
+    (!v. v IN pointer_derived_vars fn {root} ==> ~not_fresh_at ready v) /\
+    (ALL_DISTINCT (fn_labels fn) /\ fn_inst_ids_distinct fn ==>
+      inl_restore_redefined_before_use fn closing r (pointer_derived_vars fn {root}))
 Proof
   strip_tac >>
   `compile_state_ok b` by fs[peak_scope_step_def, peak_target_emit_step_def] >>
@@ -1559,8 +1561,18 @@ Proof
   `extend_decode_window_ok fn opening j mids closing r` by
     (irule extend_window_decode_from_emitted_slice >> simp[] >>
      qexistsl_tac [`ready`,`restored`] >> simp[]) >>
+  `!v. v IN pointer_derived_vars fn {root} ==> ~not_fresh_at ready v` by
+    fs[SUBSET_DEF] >>
+  `ALL_DISTINCT (fn_labels fn) /\ fn_inst_ids_distinct fn ==>
+    inl_restore_redefined_before_use fn closing r (pointer_derived_vars fn {root})` by
+    (strip_tac >>
+     qpat_x_assum `peak_window_assignment _ _ _ _ _ _`
+       (strip_assume_tac o REWRITE_RULE [peak_window_assignment_def]) >>
+     irule extend_window_local_assignment_redefined >> simp[] >>
+     qexistsl_tac [`j`,`not_fresh_at ready`,`labels`,`mids`,`opening`] >>
+     simp[] >> metis_tac[]) >>
   qexistsl_tac [`opening`,`j`,`mids`,`root`,`ready`] >>
-  fs[pred_setTheory.SUBSET_DEF] >> metis_tac[]
+  simp[] >> metis_tac[]
 QED
 
 (* Opening a delimiter seals the entire previous stream.  Certify the
@@ -2817,7 +2829,9 @@ Theorem runtime_scope_initial_slice:
     cs_extends (initial_compile_state lbl) ready /\ opening.bb_label = ready.cs_current_bb /\
     TAKE j opening.bb_instructions = ready.cs_current_insts /\
     shape_base_state ready /\
-    (!v. v IN pointer_derived_vars fn {root} ==> ~not_fresh_at ready v)
+    (!v. v IN pointer_derived_vars fn {root} ==> ~not_fresh_at ready v) /\
+    (ALL_DISTINCT (fn_labels fn) /\ fn_inst_ids_distinct fn ==>
+      inl_restore_redefined_before_use fn closing r (pointer_derived_vars fn {root}))
 Proof
   strip_tac >>
   `cs_extends (initial_compile_state lbl) mid` by
@@ -3644,7 +3658,9 @@ Definition function_scoped_restore_windows_def:
         extend_restore_ok fn.fn_blocks opening j mids closing r /\
         extend_decode_window_ok fn opening j mids closing r /\
         inl_restore_confined fn opening j mids closing r /\
-        (EL j opening.bb_instructions).inst_outputs = [root]
+        (EL j opening.bb_instructions).inst_outputs = [root] /\
+        (ALL_DISTINCT (fn_labels fn) /\ fn_inst_ids_distinct fn ==>
+          inl_restore_redefined_before_use fn closing r (pointer_derived_vars fn {root}))
 End
 
 Theorem package_scoped_restore_windows:
