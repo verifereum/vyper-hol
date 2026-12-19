@@ -6540,17 +6540,21 @@ val deploy_invoke_index_at = subst [``deploy:bool`` |-> ``T``] invoke_index_at;
 
 Triviality constructor_register_index_environment:
   !args ce off size st.
-    ^index_environment tops T target ce ==>
-    ^index_environment tops T target
-      (FST (compile_register_constructor_args ce args off size st))
+    ?vars. FST (compile_register_constructor_args ce args off size st) =
+           ce with ce_vars := vars
 Proof
-  BETA_TAC >> Induct >> simp[compile_register_constructor_args_def, comp_return_def] >>
+  Induct >> simp[compile_register_constructor_args_def, comp_return_def]
+  >- (gen_tac >> qexists_tac `ce.ce_vars` >> simp[]) >>
   gen_tac >> PairCases_on `h` >> rpt gen_tac >>
   PURE_ONCE_REWRITE_TAC [compile_register_constructor_args_def] >>
   Cases_on `FLOOKUP ce.ce_vars h0` >> simp[] >>
-  Cases_on `var_location_memory_size x` >> simp[] >> strip_tac >>
+  Cases_on `var_location_memory_size x` >> simp[] >>
   simp[comp_bind_def] >> pairarg_tac >> simp[] >>
-  drule entryLocalsTheory.register_abi_arg_allocation >> strip_tac >> gvs[]
+  rename1 `compile_register_abi_arg _ _ _ _ _ _ _ _ _ _ _ = (bound,mid)` >>
+  drule entryLocalsTheory.register_abi_arg_allocation >> strip_tac >>
+  qpat_x_assum `!ce off size st. _`
+    (qspecl_then [`bound`,`h3 + off`,`size'`,`mid`] strip_assume_tac) >>
+  qexists_tac `vars` >> gvs[]
 QED
 
 Triviality index_deploy_epilogue_guarded:
@@ -6572,9 +6576,8 @@ QED
 val index_simple_deploy = contained_guard `F` index_simple_deploy_guarded;
 
 Triviality index_deploy_constructor_body:
-  ^index_environment tops T target registered /\
-  (!inner. ^index_environment tops T target inner ==>
-    ^contained_unit_invokes func Q (compile_stmts inner NoLoop NoneT ss)) ==>
+  (!exit. ^contained_unit_invokes func Q
+    (compile_stmts (registered with ce_ctor_exit_label := SOME exit) NoLoop NoneT ss)) ==>
   ^contained_unit_invokes func Q (do
     (if nr then compile_nonreentrant_lock key tr view else return ());
     exit_lbl <- fresh_label "ctor_exit";
@@ -6595,8 +6598,7 @@ Proof
    >- simp[added_insts_fresh_label_every] >>
    qx_gen_tac `exit` >> BETA_TAC >>
    ho_match_mp_tac added_insts_contained_ignore >> conj_tac
-   >- (qpat_x_assum `!inner. _ ==> !st. ci_mono _ (SND (compile_stmts inner _ _ _ _)) /\ _`
-        (qspec_then `registered with ce_ctor_exit_label := SOME exit` mp_tac) >> fs[]) >>
+   >- first_assum (ACCEPT_TAC o Q.SPEC `exit`) >>
    invoke_contained_steps_tac [return_emit_steps_invokes, added_insts_comp_get_every,
                              full_beta index_deploy_epilogue] >>
    TRY IF_CASES_TAC >>
@@ -6604,9 +6606,10 @@ Proof
    MATCH_ACCEPT_TAC (cj 2 (SPEC_ALL (full_beta index_deploy_epilogue))))
 QED
 
-Triviality index_deploy_generator:
-  ^index_environment tops T target ce /\
-  (!inner. ^index_environment tops T target inner ==>
+Triviality index_deploy_generator_with_env:
+  (!vars imm exit. E (ce with <|ce_vars := vars; ce_ctor_exit_label := SOME exit;
+                               ce_imm_alloca := imm|>)) /\
+  (!inner. E inner ==>
     ^contained_unit_invokes func Q (compile_stmts inner NoLoop NoneT ss)) ==>
   ^contained_unit_invokes func Q
     (compile_generate_deploy T n cap args data_size [] ce ss pay nr key tr)
@@ -6621,14 +6624,11 @@ Proof
       mp_tac (Q.INST [`len` |-> `cap:num`] index_fixed_region_emits) >> simp[EVERY_MEM] >> metis_tac[]) >>
   qx_gen_tac `imm` >> BETA_TAC >> gen_tac >>
   qabbrev_tac `prepared = ce with ce_imm_alloca := (if cap > 0 then SOME imm else NONE)` >>
-  `^index_environment tops T target prepared` by
-    (qunabbrev_tac `prepared` >> BETA_TAC >> fs[]) >>
   Cases_on `compile_register_constructor_args prepared args 0 data_size st` >>
   rename1 `compile_register_constructor_args _ _ _ _ _ = (registered,mid)` >>
-  `^index_environment tops T target registered` by
-    (mp_tac (Q.SPECL [`args`,`prepared`,`0n`,`data_size`,`st`]
-        (full_beta constructor_register_index_environment)) >>
-     RULE_ASSUM_TAC (SIMP_RULE bool_ss [] o full_beta) >> fs[]) >>
+  mp_tac (Q.SPECL [`args`,`prepared`,`0n`,`data_size`,`st`]
+    constructor_register_index_environment) >>
+  asm_simp_tac bool_ss [FST] >> strip_tac >>
   simp_tac bool_ss [comp_bind_def, UNCURRY, FST, SND] >>
   asm_simp_tac bool_ss [] >>
   match_mp_tac (Q.INST [`b` |-> `mid:compile_state`] added_insts_contained_join) >>
@@ -6640,8 +6640,28 @@ Proof
   asm_simp_tac bool_ss [pair_case_thm, UNCURRY, LET_THM] >>
   mp_tac (full_beta (Q.INST [`registered` |-> `registered`,`view` |-> `r2`]
     index_deploy_constructor_body)) >>
+  impl_tac
+  >- (gen_tac >> qpat_assum `!inner. E inner ==> _` (match_mp_tac o SPEC_ALL) >>
+      qpat_assum `registered = _` SUBST1_TAC >>
+      qunabbrev_tac `prepared` >>
+      qpat_assum `!vars imm exit. E _`
+        (qspecl_then [`vars`,`if cap > 0 then SOME imm else NONE`,`exit`] mp_tac) >>
+      simp[]) >>
   asm_simp_tac bool_ss [] >>
   disch_then (qspec_then `mid` mp_tac) >> simp_tac bool_ss [FST,SND,UNCURRY,LET_THM]
+QED
+
+Triviality index_deploy_generator:
+  ^index_environment tops T target ce /\
+  (!inner. ^index_environment tops T target inner ==>
+    ^contained_unit_invokes func Q (compile_stmts inner NoLoop NoneT ss)) ==>
+  ^contained_unit_invokes func Q
+    (compile_generate_deploy T n cap args data_size [] ce ss pay nr key tr)
+Proof
+  BETA_TAC >> strip_tac >>
+  match_mp_tac (full_beta (Q.INST [`E` |-> `^index_environment tops T target`]
+    index_deploy_generator_with_env)) >>
+  simp[]
 QED
 
 val deploy_index_action = ``\cap tops target (bc:byte list)
