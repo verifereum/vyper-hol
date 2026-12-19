@@ -1,7 +1,8 @@
 Theory readonlyInvokeCopyFwdLabels
 Ancestors
   readonlyInvokeCopyFwdDefs readonlyInvokeCopyFwdPlan invokeCopyFwdCommonDefs icfOutputsSingle
-  venomInst venomWf venomFnInstsProofs passSharedDefs passSharedProps While list rich_list pair combin
+  venomInst venomWf venomFnInstsProofs passSharedDefs passSharedProps
+  indexedLists While list rich_list pair combin
 
 Triviality ricf_transform_invariant:
   keep fn /\
@@ -134,4 +135,66 @@ Theorem ricf_transform_function_single_writers:
   icf_outputs_single_def ops (ricf_transform_function fn_meta ctx_fns rma fn)
 Proof
   metis_tac[ricf_transform_function_single_writers_and_ids]
+QED
+
+Triviality ricf_apply_forward_arg_every:
+  P src /\ EVERY (\i. Q i.inst_opcode ==> EVERY P (DROP 1 i.inst_operands)) insts ==>
+  EVERY (\i. Q i.inst_opcode ==> EVERY P (DROP 1 i.inst_operands))
+    (ricf_apply_forward insts index src sites)
+Proof
+  simp[EVERY_MEM, ricf_apply_forward_def, MEM_MAPi, PULL_EXISTS] >>
+  rpt strip_tac >>
+  rename1 `i < LENGTH insts` >>
+  Cases_on `i = index` >> gvs[mk_nop_inst_def] >>
+  qmatch_asmsub_abbrev_tac `NULL positions` >>
+  Cases_on `NULL positions` >> fs[] >>
+  qpat_x_assum `!x. MEM x insts ==> _` (qspec_then `EL i insts` mp_tac) >>
+  simp[EL_MEM] >> strip_tac >>
+  Cases_on `(EL i insts).inst_operands` >>
+  gvs[MAPi_def, combinTheory.o_DEF, MEM_MAPi, PULL_EXISTS, AllCaseEqs()] >>
+  metis_tac[EL_MEM]
+QED
+
+Triviality ricf_block_trace_arg_every:
+  !bb events out. ricf_block_trace bb events out ==>
+  Q MCOPY /\ (!v. P (Var v)) /\
+  EVERY (\i. Q i.inst_opcode ==> EVERY P (DROP 1 i.inst_operands))
+    bb.bb_instructions ==>
+  EVERY (\i. Q i.inst_opcode ==> EVERY P (DROP 1 i.inst_operands))
+    out.bb_instructions
+Proof
+  ho_match_mp_tac ricf_block_trace_ind >> rpt strip_tac >>
+  first_x_assum irule >> simp[] >>
+  simp[ricf_event_apply_def] >>
+  irule ricf_apply_forward_arg_every >> simp[] >>
+  drule ricf_event_copy_shape >> simp[ricf_event_copy_def] >> rpt strip_tac >>
+  qpat_x_assum `EVERY _ bb.bb_instructions`
+    (qspec_then `EL e.rfe_index bb.bb_instructions` mp_tac o REWRITE_RULE [EVERY_MEM]) >>
+  Cases_on `e.rfe_source` >> simp[EL_MEM, ricf_event_source_def]
+QED
+
+Theorem ricf_transform_function_arg_every:
+  Q MCOPY /\ (!v. P (Var v)) /\
+  EVERY (\i. Q i.inst_opcode ==> EVERY P (DROP 1 i.inst_operands)) (fn_insts fn) ==>
+  EVERY (\i. Q i.inst_opcode ==> EVERY P (DROP 1 i.inst_operands))
+    (fn_insts (ricf_transform_function fn_meta ctx_fns rma fn))
+Proof
+  strip_tac >>
+  irule (BETA_RULE (Q.INST
+    [`keep` |-> `\cur. EVERY (\i. Q i.inst_opcode ==>
+       EVERY P (DROP 1 i.inst_operands)) (fn_insts cur)`,
+     `out_ok` |-> `\cur. EVERY (\i. Q i.inst_opcode ==>
+       EVERY P (DROP 1 i.inst_operands)) (fn_insts cur)`]
+    ricf_transform_invariant)) >>
+  fs[] >> conj_tac
+  >- (rpt strip_tac >> mp_tac (Q.SPECL [`ctx`, `cur`] ricf_function_step_certificate) >>
+      simp[ricf_round_certificate_def] >> strip_tac >>
+      gvs[fn_insts_def, fn_insts_blocks_flat, EVERY_FLAT, EVERY_MAP, LIST_REL_EL_EQN] >>
+      ONCE_REWRITE_TAC[EVERY_EL] >> rpt strip_tac >>
+      qpat_x_assum `!n. n < LENGTH bbs ==> _` drule >> strip_tac >>
+      BETA_TAC >> drule ricf_block_trace_arg_every >>
+      disch_then (qspecl_then [`Q`, `P`] irule) >> simp[] >>
+      qpat_x_assum `EVERY _ cur.fn_blocks`
+        (qspec_then `n` mp_tac o REWRITE_RULE [Once EVERY_EL]) >> simp[]) >>
+  fs[EVERY_MEM] >> metis_tac[clear_nops_fn_insts_subset]
 QED
