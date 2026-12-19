@@ -3,7 +3,7 @@ Ancestors
   venomEffects venomExecSemantics
 
 Definition create_halt_run_def:
-  create_halt_run M fn bb j tv s <=>
+  create_halt_run M (fn:ir_function) bb j tv s <=>
     case get_instruction bb s.vs_inst_idx of
       NONE => F
     | SOME inst =>
