@@ -536,7 +536,7 @@ QED
 
 (* Combine the gas-selected optimizer variant with the CREATE exit fact
    from the matching source evaluation. *)
-Triviality entry_create_size_ok_from_raw:
+Theorem entry_create_size_ok_from_raw:
   o1PipelineCorrect$o1_pipeline rpolicy unit = SOME out /\
   o1_source_unit_ok unit /\ unit_entry_no_params unit /\
   unit_defs_reach_uses unit /\ unit_fmp_unsealed unit /\
@@ -848,7 +848,7 @@ QED
 
 Finalise call_entry_create_size_inputs[local]
 
-Triviality oversized_create_from_variant:
+Theorem oversized_create_from_variant:
   o1PipelineCorrect$o1_pipeline rpolicy unit = SOME out /\
   o1_source_unit_ok unit /\ unit_entry_no_params unit /\ unit_defs_reach_uses unit /\
   dead_wf D /\ o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\
