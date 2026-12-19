@@ -1224,7 +1224,7 @@ val extend_stage_exec_tac =
     ptr_buf_ok cenv e (vv_operand vv) Gg gu` by
     (strip_tac >> qpat_assum `_ ==> ptr_buf_ok cenv e (vv_operand vv) Gg gu` irule >>
      simp[is_word_type_def]) >>
-  `!i. i < LENGTH ys ==> typed_copy_origin_ptr_entry cenv ctx elem src_elem dtv stv (EL i ys) /\
+  `!i. i < LENGTH ys ==> typed_copy_origin_ptr_entry F cenv ctx elem src_elem dtv stv (EL i ys) /\
     val_wf dtv (EL i ys)` by
     (qx_gen_tac `i` >> strip_tac >>
      qpat_assum `!i. i < LENGTH ys ==> _ /\ value_has_type _ _ /\ val_wf _ _`

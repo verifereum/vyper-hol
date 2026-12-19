@@ -35,7 +35,7 @@ Theorem extend_rhs_array_layout:
     type_memory_bytes ce src_ty = type_memory_size stv /\
     type_memory_bytes ce dst_ty = type_memory_size dtv /\
     !i. i < LENGTH vs ==>
-      typed_copy_origin_ptr_entry ce ctx dst_ty src_ty dtv stv (EL i vs) /\
+      typed_copy_origin_ptr_entry F ce ctx dst_ty src_ty dtv stv (EL i vs) /\
       value_has_type dtv (EL i vs) /\
       val_wf dtv (EL i vs)
 Proof
@@ -203,7 +203,7 @@ Theorem extend_stage_unwrapped_rhs:
   type_memory_bytes cenv elem = type_memory_size dtv /\
   val_wf (ArrayTV stv (Dynamic cap)) (ArrayV (DynArrayV vs)) /\
   (!i. i < LENGTH vs ==>
-    typed_copy_origin_ptr_entry cenv ctx elem src_ty dtv stv (EL i vs) /\
+    typed_copy_origin_ptr_entry F cenv ctx elem src_ty dtv stv (EL i vs) /\
     val_wf dtv (EL i vs)) /\
   expr_post H ctx func cenv cx e es sa sc s0 ee (ArrayV (DynArrayV vs)) op s /\
   ghost_inv_at D lo d cenv cx ee G tn s /\
@@ -364,7 +364,7 @@ Theorem extend_unwrap_and_stage_rhs:
   type_memory_bytes cenv elem = type_memory_size dtv /\
   val_wf (ArrayTV stv (Dynamic cap)) (ArrayV (DynArrayV vs)) /\
   (!i. i < LENGTH vs ==>
-    typed_copy_origin_ptr_entry cenv ctx elem src_ty dtv stv (EL i vs) /\
+    typed_copy_origin_ptr_entry F cenv ctx elem src_ty dtv stv (EL i vs) /\
     val_wf dtv (EL i vs)) /\
   storage_trace_domain cx st0 ee.storage_trace /\
   (!H. valid_horizon cx st0 H ee.storage_trace ==>

@@ -619,7 +619,7 @@ Triviality extend_stage_typed_loop:
   (!x. length = Var x ==>
        not_fresh_at sa x /\ FLOOKUP G x = NONE /\ op_taint tn (Var x) = {}) /\
   eval_operand length s = SOME (n2w N) /\ N < dimword (:256) /\
-  (!i. i < N ==> typed_copy_origin_ptr_entry cenv ctx dty sty dtv stv (f i) /\
+  (!i. i < N ==> typed_copy_origin_ptr_entry F cenv ctx dty sty dtv stv (f i) /\
                    val_wf stv (f i) /\ val_wf dtv (f i)) /\
   not_fresh_at sa xs /\ not_fresh_at sa xd /\
   lookup_var xs s = SOME sw /\ lookup_var xd s = SOME dw /\
@@ -703,7 +703,7 @@ Triviality extend_stage_widened_data:
   FLOOKUP G lv = NONE /\ op_taint tn (Var lv) = {} /\
   LENGTH vs < dimword (:256) /\
   (!i. i < LENGTH vs ==>
-    typed_copy_origin_ptr_entry cenv ctx dty sty dtv stv (EL i vs) /\
+    typed_copy_origin_ptr_entry F cenv ctx dty sty dtv stv (EL i vs) /\
     val_wf dtv (EL i vs)) /\
   val_wf (ArrayTV stv (Dynamic (LENGTH vs))) (ArrayV (DynArrayV vs)) /\
   (!m. mem_agree_outside tn.t_mem s.vs_memory m ==>
@@ -755,7 +755,7 @@ Proof
        (fs[Abbr `src_bytes`, Abbr `dst_bytes`] >> decide_tac) >>
      simp[wordsTheory.w2n_add_2, LESS_MOD]) >>
   `!i. i < LENGTH vs ==>
-    typed_copy_origin_ptr_entry cenv ctx dty sty dtv stv (EL i vs) /\
+    typed_copy_origin_ptr_entry F cenv ctx dty sty dtv stv (EL i vs) /\
     val_wf stv (EL i vs) /\ val_wf dtv (EL i vs)` by
     (qpat_assum `val_wf (ArrayTV stv (Dynamic (LENGTH vs))) _`
        (strip_assume_tac o REWRITE_RULE [typed_copy_dynarray_wf]) >>
@@ -859,7 +859,7 @@ Theorem stage_extend_source_widened:
   LENGTH vs < dimword (:256) /\
   val_wf (ArrayTV stv (Dynamic cap)) (ArrayV (DynArrayV vs)) /\
   (!i. i < LENGTH vs ==>
-    typed_copy_origin_ptr_entry cenv ctx elem src_ty dtv stv (EL i vs) /\
+    typed_copy_origin_ptr_entry F cenv ctx elem src_ty dtv stv (EL i vs) /\
     val_wf dtv (EL i vs)) /\
   (!m. mem_agree_outside tn.t_mem s.vs_memory m ==>
     val_in_memory (ArrayTV stv (Dynamic cap)) (ArrayV (DynArrayV vs)) (w2n src_ref) m) ==>
@@ -1114,7 +1114,7 @@ Theorem stage_extend_source_run:
   type_memory_size dtv < 2 ** 64 /\
   val_wf (ArrayTV stv (Dynamic cap)) (ArrayV (DynArrayV vs)) /\
   (!i. i < LENGTH vs ==>
-    typed_copy_origin_ptr_entry cenv ctx elem src_ty dtv stv (EL i vs) /\
+    typed_copy_origin_ptr_entry F cenv ctx elem src_ty dtv stv (EL i vs) /\
     val_wf dtv (EL i vs)) /\
   (!m. mem_agree_outside tn.t_mem s.vs_memory m ==>
     val_in_memory (ArrayTV stv (Dynamic cap)) (ArrayV (DynArrayV vs)) (w2n src_ref) m) ==>
