@@ -466,6 +466,63 @@ Proof
   metis_tac[le_frozen_visit_key_address_option, optionTheory.OPTION_MAP_DEF]
 QED
 
+Theorem le_frozen_visit_key_address_at:
+  wf_function fn /\ fn_inst_wf fn /\ le_reachable_ssa fn /\
+  fn_entry_label fn = SOME s0.vs_current_bb /\
+  le_occ_prefix C fn s0 es i s /\ le_configured_context ctx /\
+  le_load_copy_graph ctx fn graph /\ le_copy_graph_sound graph es /\
+  le_phi_sink_graph graph live names rename /\
+  (!v. addr = Var v ==> v IN names /\
+    (bp_get_ptrs ctx.lctx_bp v = [] \/
+     !u. bp_get_ptrs ctx.lctx_bp u <> [] ==> dfg_get_def live u = dfg_get_def graph u)) /\
+  (!v. key = LK_Op (Var v) ==> v IN names) /\
+  eval_operand addr s = SOME w /\
+  ((i.inst_opcode = ctx.lctx_config.lc_load /\ i.inst_operands = [addr] /\
+    key = load_get_read_key live ctx.lctx_bp ctx.lctx_addr_space
+      (normalize_operand live []) i /\
+    (ml_is_fixed (bp_get_read_location graph ctx.lctx_bp i ctx.lctx_addr_space) ==>
+     le_location_range sites (bp_get_read_location graph ctx.lctx_bp i ctx.lctx_addr_space)
+       (w2n w) (addr_space_word_scale ctx.lctx_addr_space))) \/
+   (ctx.lctx_config.lc_store = SOME i.inst_opcode /\ i.inst_operands = [addr;value] /\
+    key = load_get_write_key live ctx.lctx_bp ctx.lctx_addr_space
+      (normalize_operand live []) i /\
+    (ml_is_fixed (bp_get_write_location graph ctx.lctx_bp i ctx.lctx_addr_space) ==>
+     le_location_range sites (bp_get_write_location graph ctx.lctx_bp i ctx.lctx_addr_space)
+       (w2n w) (addr_space_word_scale ctx.lctx_addr_space)))) ==>
+  le_key_address_at sites ctx.lctx_addr_space key s = SOME (w2n w)
+Proof
+  strip_tac >>
+  (`i.inst_opcode <> PHI /\ MEM addr i.inst_operands` by
+     gvs[le_configured_context_def, memory_config_def, storage_config_def,
+         transient_config_def, dload_config_def, calldataload_config_def] >>
+   `eval_operand (normalize_operand graph [] addr) s = SOME w` by
+     metis_tac[le_occ_operand_copy_normalize])
+  >- suspend "read" >> suspend "write"
+QED
+
+Resume le_frozen_visit_key_address_at[read]:
+  drule_all le_configured_load_opcode >> strip_tac >>
+  `key = load_get_read_key graph ctx.lctx_bp ctx.lctx_addr_space
+    (normalize_operand graph []) i` by
+    (qpat_assum `key = _` SUBST1_TAC >> irule le_read_key_phi_sinks >> metis_tac[]) >>
+  Cases_on `i.inst_opcode = DLOAD`
+  >- gvs[load_get_read_key_def, use_memloc_for_read_def, le_key_address_at_def] >>
+  qpat_x_assum `key = load_get_read_key graph _ _ _ _` SUBST_ALL_TAC >>
+  irule le_configured_read_key_address_at >> rpt conj_tac
+  >- (qexists `addr` >> simp[])
+  >- metis_tac[] >> gvs[]
+QED
+
+Resume le_frozen_visit_key_address_at[write]:
+  drule_all le_configured_store_opcode >> strip_tac >>
+  `key = load_get_write_key graph ctx.lctx_bp ctx.lctx_addr_space
+    (normalize_operand graph []) i` by
+    (qpat_assum `key = _` SUBST1_TAC >> irule le_write_key_phi_sinks >> metis_tac[]) >>
+  qpat_x_assum `key = load_get_write_key graph _ _ _ _` SUBST_ALL_TAC >>
+  irule le_configured_write_key_address_at >> metis_tac[]
+QED
+Finalise le_frozen_visit_key_address_at
+
 Theorem le_frozen_visit_load_value:
   wf_function fn /\ fn_inst_wf fn /\ le_reachable_ssa fn /\
   fn_entry_label fn = SOME s0.vs_current_bb /\
