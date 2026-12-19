@@ -391,9 +391,9 @@ fun sha_success_post_tac build_post g = (
 Theorem sha_vv_sim_full:
   !DF lo d ctx shadow_ctx PG func shadow_func cenv cx env ty ann e es.
     expr_body_pre_mods mods cenv cx env (Builtin ann Sha256 [e]) es /\
-    expr_sim_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+    expr_sim_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cenv cx (expr_type e) e es ==>
-    expr_vv_sim_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+    expr_vv_sim_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cenv cx ty (Builtin ann Sha256 [e]) es
 Proof
   rpt gen_tac >> strip_tac >>
@@ -449,7 +449,7 @@ Proof
      qexistsl [`BaseT (BytesT (Fixed 32))`, `[e]`, `Sha256`, `es`] >> simp[]) >>
   `gas_admissible (bind (eval_expr cx e) (read_result cx)) expr_res_ok es` by
     metis_tac[expr_body_pre_mods_gas_admissible] >>
-  qpat_x_assum `expr_sim_full _ _ _ _ _ _`
+  qpat_x_assum `expr_sim_full F _ _ _ _ _ _`
     (mp_tac o REWRITE_RULE [expr_sim_full_def]) >>
   disch_then (qspecl_then [`st0`, `sa`, `sm`, `shadow_sa`, `shadow_sm`,
     `v`, `s0`, `G0`, `tn0`] mp_tac) >>

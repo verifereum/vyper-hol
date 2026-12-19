@@ -30,7 +30,7 @@ Theorem compile_assign_attr_storage_full:
     cenv.ce_module_var_type (src,id) = SOME (StructT sid) /\
     ALOOKUP (get_struct_fields cenv.ce_struct_fields (nsid_to_string sid)) fld =
       SOME (fty,fsz) /\ is_word_type fty /\ expr_type e = fty /\
-    expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+    expr_vv_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
       cenv cx (expr_type e) e es /\
     expr_body_pre_mods mods cenv cx env e es ==>
     stmt_frag_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
@@ -96,7 +96,7 @@ Proof
           not_fresh_at sa x` by fs[ret_pc_ok_def] >>
   `gas_admissible (eval_expr cx e) expr_vv_res_ok es` by
     (drule assign_attr_rhs_admissible_mods >> simp[]) >>
-  qpat_x_assum `expr_vv_sim_full _ _ _ _ _ _`
+  qpat_x_assum `expr_vv_sim_full F _ _ _ _ _ _`
     (mp_tac o REWRITE_RULE [expr_vv_sim_full_def]) >>
   disch_then (qspecl_then [`st0`, `sa`, `sm`, `shadow_sa`, `shadow_sm`, `vv`,
                            `s0`, `G0`, `tn0`] mp_tac) >>

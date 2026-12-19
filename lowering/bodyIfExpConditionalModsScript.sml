@@ -87,7 +87,7 @@ Theorem ifexp_arm_conditional_from_step_refs:
           type_memory_size rt = 0 \/ w2n w + type_memory_size rt <= z'.vs_alloca_next) /\
       ghost_kept_at lo cenv es1 sa G1 tn1 u Gz tf /\
       ctor_immutable_kept lo [] cenv cx z tn z' tf) /\
-  expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx ty e es1 /\
+  expr_vv_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx ty e es1 /\
   compile_expr cenv ty e sa = (vv,sm) /\
   compile_expr (gas_shadow_env T cenv) ty (gas_shadow_expr e) shadow_sa = (vv,shadow_sm) /\
   gas_shadow_state sa shadow_sa /\ gas_shadow_state sm shadow_sm /\
@@ -163,7 +163,7 @@ Proof
   `gas_admissible (eval_expr cx e) expr_vv_res_ok es1` by
     (Cases_on `expr_type e = t` >> fs[] >>
      metis_tac[ifexp_arm_raw_admissible, ifexp_read_arm_raw_admissible]) >>
-  qpat_x_assum `expr_vv_sim_full _ _ _ _ _ _`
+  qpat_x_assum `expr_vv_sim_full F _ _ _ _ _ _`
     (mp_tac o REWRITE_RULE [expr_vv_sim_full_def]) >>
   disch_then (qspecl_then [`st0`,`sa`,`sm`,`shadow_sa`,`shadow_sm`,`vv`,`u`,`G1`,`tn1`] mp_tac) >>
   (impl_tac >- (rpt conj_tac >> FIRST [first_assum ACCEPT_TAC, simp[]])) >> strip_tac >>
@@ -405,7 +405,7 @@ Theorem ifexp_arm_conditional_from_step:
           type_memory_size rt = 0 \/ w2n w + type_memory_size rt <= z'.vs_alloca_next) /\
       ghost_kept_at lo cenv es1 sa G1 tn1 u Gz tf /\
       ctor_immutable_kept lo [] cenv cx z tn z' tf) /\
-  expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx ty e es1 /\
+  expr_vv_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx ty e es1 /\
   compile_expr cenv ty e sa = (vv,sm) /\
   compile_expr (gas_shadow_env T cenv) ty (gas_shadow_expr e) shadow_sa = (vv,shadow_sm) /\
   gas_shadow_state sa shadow_sa /\ gas_shadow_state sm shadow_sm /\

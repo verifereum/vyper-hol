@@ -42,7 +42,7 @@ Theorem literal_buffer_full_vv:
   (!a mem. mem_word_at a mem = n2w (LENGTH bs) /\
     mem_bytes_at (a+32) (LENGTH bs) mem = bs ==> val_in_memory tv v a mem) /\
   32+32*word_size (LENGTH bs) < dimword (:256) ==>
-  expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  expr_vv_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
     cenv cx ty (Literal ann l) es
 Proof
   strip_tac >> rw[expr_vv_sim_full_def] >>
@@ -144,7 +144,7 @@ Finalise literal_buffer_full_vv
 
 Theorem literal_nonword_vv_full:
   expr_body_pre_mods mods cenv cx env (Literal ann l) es /\ ~is_word_type ann ==>
-  expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  expr_vv_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
     cenv cx ty (Literal ann l) es
 Proof
   strip_tac >>
@@ -247,7 +247,7 @@ QED
 
 Theorem literal_nonword_value_full:
   expr_body_pre_mods mods cenv cx env (Literal ann l) es /\ ~is_word_type ann ==>
-  expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
     cenv cx ty (Literal ann l) es
 Proof
   strip_tac >>

@@ -228,7 +228,7 @@ Proof
   `frame_reachable F vs C stk PG (step_prov PG G inst s')
     (step_taint inst s s' tn) fn inst'
     (s' with vs_inst_idx := SUC s.vs_inst_idx)` by
-    (irule frame_reachable_next >>
+    (irule (SIMP_RULE (srw_ss()) [] (Q.SPEC `F` frame_reachable_next)) >>
      simp[venomInstTheory.is_terminator_def] >> metis_tac[]) >>
   drule_all o1_src_frame_dload_headroom_ok >>
   simp[dload_headroom_ok_def, wordsTheory.dimword_def, venomLayoutTheory.dimindex_256] >> decide_tac
@@ -253,7 +253,7 @@ Proof
   `frame_reachable F vs C stk PG (step_prov PG G inst s')
     (step_taint inst s s' tn) fn inst'
     (s' with vs_inst_idx := SUC s.vs_inst_idx)` by
-    (irule frame_reachable_next >>
+    (irule (SIMP_RULE (srw_ss()) [] (Q.SPEC `F` frame_reachable_next)) >>
      simp[venomInstTheory.is_terminator_def] >> metis_tac[]) >>
   `dload_headroom_ok C fn inst' (s' with vs_inst_idx := SUC s.vs_inst_idx)` by
     (irule o1_src_frame_dload_headroom_ok >> metis_tac[]) >>

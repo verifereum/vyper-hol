@@ -448,7 +448,7 @@ Theorem compile_if_stmt_frag_full:
     (ctx_has_dalloca ctx /\ MEM func ctx.ctx_functions ==>
       !bb. MEM bb func.fn_blocks ==> phi_prefix_length bb.bb_instructions = 0) /\
     expr_type c = BaseT BoolT /\
-    expr_sim_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+    expr_sim_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cenv cx (BaseT BoolT) c es /\
     (!sa op sb. lower_value compile_expr cenv (BaseT BoolT) c sa = (op, sb) ==>
        cs_extends sa sb /\ sa.cs_next_var <= sb.cs_next_var) /\
@@ -503,7 +503,7 @@ Proof
      not_fresh_at sa x` by metis_tac[ret_pc_ok_def] >>
   `!H. valid_horizon cx st0 H es.storage_trace ==> stmt_state_rel H ctx func cenv cx es s0` by
     (rpt strip_tac >> first_x_assum drule >> simp[]) >>
-  qpat_x_assum `expr_sim_full_mods _ _ _ _ _ _` mp_tac >>
+  qpat_x_assum `expr_sim_full_mods F _ _ _ _ _ _` mp_tac >>
   rewrite_tac[expr_sim_full_mods_def] >>
   disch_then (qspecl_then [`st0`, `sa`, `cond`, `shadow_sa`, `scond`, `op`,
     `s0`, `G0`, `tn0`] mp_tac) >>

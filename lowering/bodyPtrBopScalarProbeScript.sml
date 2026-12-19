@@ -24,7 +24,7 @@ Proof
   ` (mk_inst id ADD [left; right] [tmp]).inst_opcode <> INVOKE /\
     ~is_terminator (mk_inst id ADD [left; right] [tmp]).inst_opcode` by
     simp[venomInstTheory.mk_inst_def, venomInstTheory.is_terminator_def] >>
-  drule_all straight_line_ptr_edge >>
+  drule_all (SIMP_RULE (srw_ss()) [] (Q.INST [`retaint` |-> `F`] straight_line_ptr_edge)) >>
   simp[venomInstTheory.mk_inst_def]
 QED
 

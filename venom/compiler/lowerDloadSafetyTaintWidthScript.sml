@@ -82,7 +82,7 @@ Proof
   map_every qid_spec_tac [`s`,`inst`,`fn`,`tn`,`G`,`PG`,`stk`,`C`,`vs0`] >>
   ho_match_mp_tac frame_reachable_ind >> rpt conj_tac
   >- simp[entry_taint_def]
-  >- (rpt strip_tac >> metis_tac[ld_step_taint_width])
+  >- (rpt strip_tac >> gvs[mode_step_taint_false] >> metis_tac[ld_step_taint_width])
   >- (rpt strip_tac >> metis_tac[ld_entry_taint_width])
   >- (rpt strip_tac >> gvs[] >> metis_tac[])
   >> rpt strip_tac >> gvs[FLOOKUP_DRESTRICT, AllCaseEqs()] >> metis_tac[]

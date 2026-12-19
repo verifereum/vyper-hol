@@ -213,7 +213,7 @@ Proof
   disch_then (qspec_then `C` strip_assume_tac) >>
   drule_all dload_control_singleton_next >> strip_tac >>
   qexistsl [`s'`,`i'`,`emitted'`] >> simp[] >>
-  irule frame_reachable_next >> simp[is_terminator_def] >>
+  irule (SIMP_RULE (srw_ss()) [] (Q.SPEC `F` frame_reachable_next)) >> simp[is_terminator_def] >>
   `active_inst f i' (s' with vs_inst_idx := SUC s.vs_inst_idx)` by
     (qpat_x_assum `dload_control_match _ _ _ _ _ i' _ _` mp_tac >>
      simp[dload_control_match_def] >> metis_tac[]) >>
@@ -262,8 +262,8 @@ Proof
     (qpat_x_assum `dload_control_match _ _ _ _ _ i' _ _` mp_tac >>
      simp[dload_control_match_def] >> metis_tac[]) >>
   `active_inst f i s` by fs[dload_control_match_def] >>
-  conj_tac >- (irule frame_reachable_next >> metis_tac[]) >>
-  strip_tac >> irule frame_reachable_while_next >> metis_tac[]
+  conj_tac >- (irule (SIMP_RULE (srw_ss()) [] (Q.SPEC `F` frame_reachable_next)) >> metis_tac[]) >>
+  strip_tac >> irule (SIMP_RULE (srw_ss()) [] (Q.SPEC `F` frame_reachable_while_next)) >> metis_tac[]
 QED
 
 Theorem dload_singleton_reachable_next:

@@ -87,7 +87,7 @@ Proof
      simp[Abbr `i0`, Abbr `i1`, Abbr `i2`, Abbr `i3`,
        mk_inst_def, dalloca_no_wrap_def] >>
      strip_tac >> simp[]) >>
-  drule_all run_inst_seq_abort_origin_ptr_uniform >>
+  drule_all (Q.INST [`retaint` |-> `F`] run_inst_seq_abort_origin_ptr_uniform) >>
   disch_then strip_assume_tac >>
   qexistsl [`raw with vs_inst_idx := j`, `H`, `u`] >>
   conj_tac >- simp[venom_state_component_equality] >>

@@ -81,7 +81,7 @@ Proof
   `gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG)
       (s,Gs H,Ts H) [] (OK (u with vs_inst_idx := 3+delta),g,tn) /\
     allocas_from lo u` by
-    (drule_at (Pat `inst_seq_ptr F _ _ _ _ _ _ _ _ _ _ _`)
+    (drule_at (Pat `inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _ _`)
        (GEN_ALL run_inst_seq_origin_ptr_lift) >> simp[] >>
      disch_then (qspecl_then [`lo`, `explicit`] mp_tac) >>
      qpat_x_assum `isPREFIX _ _` mp_tac >> simp[]) >>
@@ -243,7 +243,7 @@ Proof
   `lookup_var offset u2 = SOME (n2w (skip+stride*i)) /\
    FLOOKUP g2 offset = NONE /\ op_taint t2 (Var offset) = {}` by
     (Cases_on `0 < skip`
-     >- (drule_at (Pat `inst_seq_ptr F _ _ _ _ _ _ _ _ _ _ _`) scalar_seq_success_clean >>
+     >- (drule_at (Pat `inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _ _`) scalar_seq_success_clean >>
          disch_then (drule_at (Pat `run_inst_seq _ _ = OK _`)) >>
          disch_then (qspec_then `{product}` (qspec_then `offset` mp_tac)) >>
          simp[Abbr `mid`, mk_inst_def] >> strip_tac >>
@@ -408,7 +408,7 @@ Proof
   drule_all scalar_code_inst_seq_ptr >>
   disch_then (qspecl_then [`fn`, `PG`, `DF H`] strip_assume_tac) >>
   `op_prov H' (Var dst) = NONE /\ op_taint tm (Var dst) = {}` by
-    (drule_at (Pat `inst_seq_ptr F _ _ _ _ _ _ _ _ _ _ _`) scalar_seq_success_clean >>
+    (drule_at (Pat `inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _ _`) scalar_seq_success_clean >>
      disch_then (drule_at (Pat `run_inst_seq _ _ = OK _`)) >>
      disch_then (qspec_then `A` (qspec_then `dst` mp_tac)) >>
      simp[mk_inst_def] >> gvs[]) >>
@@ -421,7 +421,7 @@ Proof
        is_terminator_def]) >>
   `isPREFIX code (DROP s.vs_inst_idx bb.bb_instructions)` by
     (gvs[] >> Cases_on `bb.bb_instructions` >> gvs[]) >>
-  drule_at (Pat `inst_seq_ptr F _ _ _ _ _ _ _ _ _ _ _`)
+  drule_at (Pat `inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _ _`)
     (GEN_ALL run_inst_seq_origin_ptr_lift) >>
   simp[] >>
   disch_then (qspecl_then [`lo`, `explicit`] mp_tac) >> simp[] >> strip_tac >>
@@ -514,7 +514,7 @@ Proof
   `isPREFIX [ins] (DROP s.vs_inst_idx bb.bb_instructions)` by
     (irule bodyMemAssignTopCopyPathsTheory.topcopy_instruction_prefix >> simp[] >> metis_tac[]) >>
   `run_inst_seq [ins] s = OK u` by simp[run_inst_seq_def] >>
-  drule_at (Pat `inst_seq_ptr F _ _ _ _ _ _ _ _ _ _ _`)
+  drule_at (Pat `inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _ _`)
     (GEN_ALL run_inst_seq_origin_ptr_lift) >> simp[] >>
   disch_then (qspecl_then [`lo`, `explicit`] mp_tac) >>
   qpat_x_assum `isPREFIX _ _` mp_tac >> simp[] >> strip_tac >> strip_tac >>
@@ -598,7 +598,7 @@ Proof
   `isPREFIX [ins] (DROP s.vs_inst_idx bb.bb_instructions)` by
     (irule bodyMemAssignTopCopyPathsTheory.topcopy_instruction_prefix >> simp[] >> metis_tac[]) >>
   `run_inst_seq [ins] s = OK u` by simp[run_inst_seq_def] >>
-  drule_at (Pat `inst_seq_ptr F _ _ _ _ _ _ _ _ _ _ _`)
+  drule_at (Pat `inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _ _`)
     (GEN_ALL run_inst_seq_origin_ptr_lift) >> simp[] >>
   disch_then (qspecl_then [`lo`, `explicit`] mp_tac) >>
   qpat_x_assum `isPREFIX _ _` mp_tac >> simp[] >> strip_tac >> strip_tac >>
@@ -683,7 +683,7 @@ Proof
        is_terminator_def]) >>
   `isPREFIX code (DROP s.vs_inst_idx bb.bb_instructions)` by
     (gvs[] >> Cases_on `bb.bb_instructions` >> gvs[]) >>
-  drule_at (Pat `inst_seq_ptr F _ _ _ _ _ _ _ _ _ _ _`)
+  drule_at (Pat `inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _ _`)
     (GEN_ALL run_inst_seq_origin_ptr_lift) >> simp[] >>
   disch_then (qspecl_then [`lo`, `explicit`] mp_tac) >> simp[] >> strip_tac >>
   qexistsl_tac [`gf`, `tf`] >>
@@ -902,7 +902,7 @@ Proof
   `lookup_var offset u2 = SOME (n2w (skip+stride*i)) /\
    FLOOKUP g2 offset = NONE /\ op_taint t2 (Var offset) = {}` by
     (Cases_on `0 < skip`
-     >- (drule_at (Pat `inst_seq_ptr F _ _ _ _ _ _ _ _ _ _ _`) scalar_seq_success_clean >>
+     >- (drule_at (Pat `inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _ _`) scalar_seq_success_clean >>
          disch_then (drule_at (Pat `run_inst_seq _ _ = OK _`)) >>
          disch_then (qspec_then `{product}` (qspec_then `offset` mp_tac)) >>
          simp[Abbr `mid`, mk_inst_def] >> strip_tac >>
@@ -1077,7 +1077,7 @@ Proof
        is_terminator_def]) >>
   `isPREFIX code (DROP s.vs_inst_idx bb.bb_instructions)` by
     (gvs[] >> Cases_on `bb.bb_instructions` >> gvs[]) >>
-  drule_at (Pat `inst_seq_ptr F _ _ _ _ _ _ _ _ _ _ _`)
+  drule_at (Pat `inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _ _`)
     (GEN_ALL run_inst_seq_origin_ptr_lift) >> simp[] >>
   disch_then (qspecl_then [`lo`, `explicit`] mp_tac) >> simp[] >> strip_tac >>
   qexistsl_tac [`gf`, `tf`] >>
@@ -1242,7 +1242,7 @@ Proof
   `lookup_var offset u2 = SOME (n2w (skip+stride*i)) /\
    FLOOKUP g2 offset = NONE /\ op_taint t2 (Var offset) = {}` by
     (Cases_on `0 < skip`
-     >- (drule_at (Pat `inst_seq_ptr F _ _ _ _ _ _ _ _ _ _ _`) scalar_seq_success_clean >>
+     >- (drule_at (Pat `inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _ _`) scalar_seq_success_clean >>
          disch_then (drule_at (Pat `run_inst_seq _ _ = OK _`)) >>
          disch_then (qspec_then `{product}` (qspec_then `offset` mp_tac)) >>
          simp[Abbr `mid`, mk_inst_def] >> strip_tac >>
@@ -1446,7 +1446,7 @@ Proof
        is_terminator_def]) >>
   `isPREFIX code (DROP s.vs_inst_idx bb.bb_instructions)` by
     (gvs[] >> Cases_on `bb.bb_instructions` >> gvs[]) >>
-  drule_at (Pat `inst_seq_ptr F _ _ _ _ _ _ _ _ _ _ _`)
+  drule_at (Pat `inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _ _`)
     (GEN_ALL run_inst_seq_origin_ptr_lift) >> simp[] >>
   disch_then (qspecl_then [`lo`, `explicit`] mp_tac) >> simp[] >> strip_tac >>
   qexistsl_tac [`gf`, `tf`] >>
@@ -1571,7 +1571,7 @@ Proof
   `gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG)
       (s,Gs H,Ts H) [] (OK (u with vs_inst_idx := 3+delta),g,tn) /\
     allocas_from lo u` by
-    (drule_at (Pat `inst_seq_ptr F _ _ _ _ _ _ _ _ _ _ _`)
+    (drule_at (Pat `inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _ _`)
        (GEN_ALL run_inst_seq_origin_ptr_lift) >> simp[] >>
      disch_then (qspecl_then [`lo`, `explicit`] mp_tac) >>
      qpat_x_assum `isPREFIX _ _` mp_tac >> simp[]) >>
@@ -1660,7 +1660,7 @@ Proof
   `isPREFIX [ins] (DROP s.vs_inst_idx bb.bb_instructions)` by
     (irule bodyMemAssignTopCopyPathsTheory.topcopy_instruction_prefix >> simp[] >> metis_tac[]) >>
   `run_inst_seq [ins] s = OK u` by simp[run_inst_seq_def] >>
-  drule_at (Pat `inst_seq_ptr F _ _ _ _ _ _ _ _ _ _ _`)
+  drule_at (Pat `inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _ _`)
     (GEN_ALL run_inst_seq_origin_ptr_lift) >> simp[] >>
   disch_then (qspecl_then [`lo`, `explicit`] mp_tac) >>
   qpat_x_assum `isPREFIX _ _` mp_tac >> simp[] >> strip_tac >> strip_tac >>
@@ -1744,7 +1744,7 @@ Proof
   `isPREFIX [ins] (DROP s.vs_inst_idx bb.bb_instructions)` by
     (irule bodyMemAssignTopCopyPathsTheory.topcopy_instruction_prefix >> simp[] >> metis_tac[]) >>
   `run_inst_seq [ins] s = OK u` by simp[run_inst_seq_def] >>
-  drule_at (Pat `inst_seq_ptr F _ _ _ _ _ _ _ _ _ _ _`)
+  drule_at (Pat `inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _ _`)
     (GEN_ALL run_inst_seq_origin_ptr_lift) >> simp[] >>
   disch_then (qspecl_then [`lo`, `explicit`] mp_tac) >>
   qpat_x_assum `isPREFIX _ _` mp_tac >> simp[] >> strip_tac >> strip_tac >>
@@ -1981,7 +1981,7 @@ Proof
   `gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG)
       (s,Gs,Ts) [] (OK (u with vs_inst_idx := 3+delta),g,tn) /\
     allocas_from lo u` by
-    (drule_at (Pat `inst_seq_ptr F _ _ _ _ _ _ _ _ _ _ _`)
+    (drule_at (Pat `inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _ _`)
        (GEN_ALL run_inst_seq_origin_ptr_lift) >> simp[] >>
      disch_then (qspecl_then [`lo`, `explicit`] mp_tac) >>
      qpat_x_assum `isPREFIX _ _` mp_tac >> simp_membership_nowrap_tac) >>
@@ -2073,7 +2073,7 @@ Proof
     (`EVERY (\i. i.inst_opcode <> DALLOCA) [ins]` by
        simp[Abbr `ins`, mk_inst_def] >>
      membership_nowrap_tac) >>
-  drule_at (Pat `inst_seq_ptr F _ _ _ _ _ _ _ _ _ _ _`)
+  drule_at (Pat `inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _ _`)
     (GEN_ALL run_inst_seq_origin_ptr_lift) >> simp[] >>
   disch_then (qspecl_then [`lo`, `explicit`] mp_tac) >>
   qpat_x_assum `isPREFIX _ _` mp_tac >> simp_membership_nowrap_tac >>
@@ -2161,7 +2161,7 @@ Proof
     (`EVERY (\i. i.inst_opcode <> DALLOCA) [ins]` by
        simp[Abbr `ins`, mk_inst_def] >>
      membership_nowrap_tac) >>
-  drule_at (Pat `inst_seq_ptr F _ _ _ _ _ _ _ _ _ _ _`)
+  drule_at (Pat `inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _ _`)
     (GEN_ALL run_inst_seq_origin_ptr_lift) >> simp[] >>
   disch_then (qspecl_then [`lo`, `explicit`] mp_tac) >>
   qpat_x_assum `isPREFIX _ _` mp_tac >> simp_membership_nowrap_tac >>
@@ -2251,7 +2251,7 @@ Proof
   `gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG)
       (s,Gs,Ts) [] (OK (u with vs_inst_idx := 3+delta),g,tn) /\
     allocas_from lo u` by
-    (drule_at (Pat `inst_seq_ptr F _ _ _ _ _ _ _ _ _ _ _`)
+    (drule_at (Pat `inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _ _`)
        (GEN_ALL run_inst_seq_origin_ptr_lift) >> simp[] >>
      disch_then (qspecl_then [`lo`, `explicit`] mp_tac) >>
      qpat_x_assum `isPREFIX _ _` mp_tac >> simp_membership_nowrap_tac) >>
@@ -2342,7 +2342,7 @@ Proof
     (`EVERY (\i. i.inst_opcode <> DALLOCA) [ins]` by
        simp[Abbr `ins`, mk_inst_def] >>
      membership_nowrap_tac) >>
-  drule_at (Pat `inst_seq_ptr F _ _ _ _ _ _ _ _ _ _ _`)
+  drule_at (Pat `inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _ _`)
     (GEN_ALL run_inst_seq_origin_ptr_lift) >> simp[] >>
   disch_then (qspecl_then [`lo`, `explicit`] mp_tac) >>
   qpat_x_assum `isPREFIX _ _` mp_tac >> simp_membership_nowrap_tac >>
@@ -2430,7 +2430,7 @@ Proof
     (`EVERY (\i. i.inst_opcode <> DALLOCA) [ins]` by
        simp[Abbr `ins`, mk_inst_def] >>
      membership_nowrap_tac) >>
-  drule_at (Pat `inst_seq_ptr F _ _ _ _ _ _ _ _ _ _ _`)
+  drule_at (Pat `inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _ _`)
     (GEN_ALL run_inst_seq_origin_ptr_lift) >> simp[] >>
   disch_then (qspecl_then [`lo`, `explicit`] mp_tac) >>
   qpat_x_assum `isPREFIX _ _` mp_tac >> simp_membership_nowrap_tac >>
@@ -2541,7 +2541,7 @@ Proof
     (`EVERY (\i. i.inst_opcode <> DALLOCA) code` by
        (Cases_on `0 < skip` >> simp[mk_inst_def]) >>
      membership_nowrap_tac) >>
-  drule_at (Pat `inst_seq_ptr F _ _ _ _ _ _ _ _ _ _ _`)
+  drule_at (Pat `inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _ _`)
     (GEN_ALL run_inst_seq_origin_ptr_lift) >> simp[] >>
   disch_then (qspecl_then [`lo`, `explicit`] mp_tac) >>
   simp_membership_nowrap_tac >> strip_tac >>
@@ -2813,7 +2813,7 @@ Proof
     (`EVERY (\i. i.inst_opcode <> DALLOCA) code` by
        (Cases_on `0 < skip` >> simp[mk_inst_def]) >>
      membership_nowrap_tac) >>
-  drule_at (Pat `inst_seq_ptr F _ _ _ _ _ _ _ _ _ _ _`)
+  drule_at (Pat `inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _ _`)
     (GEN_ALL run_inst_seq_origin_ptr_lift) >> simp[] >>
   disch_then (qspecl_then [`lo`, `explicit`] mp_tac) >>
   simp_membership_nowrap_tac >> strip_tac >>

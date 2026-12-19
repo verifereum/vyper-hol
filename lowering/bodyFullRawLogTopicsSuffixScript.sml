@@ -221,7 +221,7 @@ Proof
   `fn_has_code shadow_sa shadow_sm shadow_func /\
    fn_has_code shadow_sm shadow_last shadow_func` by
     (irule fragExecTheory.fn_has_code_split >> fs[ci_mono_def]) >>
-  `expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  `expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
      cenv cx (expr_type e) e es` by
     (rewrite_tac[GSYM bodyFullPostsModsTheory.expr_sim_full_mods_widened] >>
      qpat_assum `body_exprs_full_ok_mods _ _ _ (e::rest)`
@@ -229,12 +229,12 @@ Proof
      qpat_assum `body_expr_full_ok_mods _ _ _ e`
        (strip_assume_tac o ONCE_REWRITE_RULE [bodyFullPredsModsTheory.body_expr_full_ok_mods_def]) >>
      qpat_assum `!DF lo d PG src tops ctx shadow_ctx func shadow_func cenv env ty es.
-       _ ==> expr_sim_full_mods _ _ _ _ _ _ /\ _` drule_all >> simp[]) >>
+       _ ==> expr_sim_full_mods F _ _ _ _ _ _ /\ _` drule_all >> simp[]) >>
   `!bb. MEM bb func.fn_blocks ==> phi_prefix_length bb.bb_instructions = 0` by
     (rpt strip_tac >> irule body_inv_no_phi_mods >>
      qpat_assum `contract_inv _ _ ctx cenv cx` (irule_at Any) >>
      qexists_tac `func` >> simp[]) >>
-  qpat_x_assum `expr_sim_full _ _ _ _ _ _`
+  qpat_x_assum `expr_sim_full F _ _ _ _ _ _`
     (mp_tac o REWRITE_RULE [expr_sim_full_def]) >>
   disch_then (qspecl_then [`st0`,`sa`,`sm`,`shadow_sa`,`shadow_sm`,`op`,`s`,`G0`,`tn0`] mp_tac) >>
   impl_tac

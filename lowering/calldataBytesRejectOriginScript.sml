@@ -86,7 +86,7 @@ Proof
     (rpt strip_tac >>
      `MEM i [i0;i1;i2;i3;i4]` by metis_tac[MEM_APPEND, MEM] >>
      fs[Abbr `i0`, Abbr `i1`, Abbr `i2`, Abbr `i3`, Abbr `i4`, mk_inst_def]) >>
-  drule_all run_inst_seq_abort_origin_ptr_uniform >>
+  drule_all (Q.INST [`retaint` |-> `F`] run_inst_seq_abort_origin_ptr_uniform) >>
   strip_tac >>
   qexistsl [`raw with vs_inst_idx := j`, `H`, `u`] >>
   conj_tac >- simp[venom_state_component_equality] >>

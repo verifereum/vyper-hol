@@ -114,7 +114,7 @@ Proof
    EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode /\
                i.inst_opcode <> GAS) code` by fs[EVERY_CONJ] >>
   qspecl_then [`code`,`s`,`Revert_abort`,`t`,`ctx`,`func`,`bb`] mp_tac
-    run_inst_seq_abort_origin_ptr_uniform >>
+    (Q.INST [`retaint` |-> `F`] run_inst_seq_abort_origin_ptr_uniform) >>
   impl_tac >- (simp[] >> first_assum ACCEPT_TAC) >>
   disch_then (qx_choose_then `j` assume_tac) >>
   qexistsl [`Gf`,`tnf`,`t with vs_inst_idx := j`] >>

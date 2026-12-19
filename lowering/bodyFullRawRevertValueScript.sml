@@ -42,14 +42,14 @@ Theorem raw_revert_value_full_from_tail:
     shadow_body_inv_mods mods exps ctx shadow_ctx /\
     body_const_cells_agree mods cx env es /\
     expr_body_pre_mods mods cenv cx env (Call ann RawRevert args dflt) es ==>
-    expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+    expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
       cenv cx ty (Call ann RawRevert args dflt) es
 Proof
   disch_then (mk_asm "tail_contract") >> rpt gen_tac >> strip_tac >>
   drule raw_revert_source_pre >> strip_tac >> gvs[] >>
   `expr_body_pre_mods mods cenv cx env e es` by
     (first_x_assum irule >> drule expr_body_pre_mods_inv >> simp[]) >>
-  `expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  `expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
       cenv cx (expr_type e) e es` by
     (gvs[bodyFullPredsModsTheory.body_exprs_full_ok_mods_def] >>
      rewrite_tac[GSYM bodyFullPostsModsTheory.expr_sim_full_mods_widened] >>
@@ -90,7 +90,7 @@ Resume raw_revert_value_full_from_tail[operand]:
   `gas_admissible (bind (eval_expr cx e) (read_result cx)) expr_res_ok es` by
     (irule bodyFullBopOperandEntryTheory.expr_body_pre_mods_value_admissible >>
      qexistsl_tac [`cenv`,`env`,`mods`] >> simp[]) >>
-  qpat_x_assum `expr_sim_full _ _ _ _ _ _` mp_tac >>
+  qpat_x_assum `expr_sim_full F _ _ _ _ _ _` mp_tac >>
   rewrite_tac[expr_sim_full_def] >>
   disch_then (qspecl_then [`st0`, `sa`, `sm`, `shadow_sa`, `ssm`, `data`,
     `s0`, `G0`, `tn0`] mp_tac) >>

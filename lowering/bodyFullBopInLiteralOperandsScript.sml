@@ -132,17 +132,17 @@ Proof
               cj 2 compile_expr_grows] >>
   qpat_assum `body_exprs_full_ok_mods _ _ _ (_::_)`
     (strip_assume_tac o ONCE_REWRITE_RULE [bodyFullPredsModsTheory.body_exprs_full_ok_mods_def]) >>
-  `expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  `expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
      cenv cx (expr_type h) h es` by
     (qpat_assum `body_expr_full_ok_mods _ _ _ h`
        (strip_assume_tac o ONCE_REWRITE_RULE [bodyFullPredsModsTheory.body_expr_full_ok_mods_def]) >>
      qpat_assum `!DF lo d PG src tops ctx shadow_ctx func shadow_func ce env ty es.
-                  _ ==> expr_sim_full_mods _ _ _ _ _ _ /\ expr_vv_sim_full_mods _ _ _ _ _ _`
+                  _ ==> expr_sim_full_mods F _ _ _ _ _ _ /\ expr_vv_sim_full_mods F _ _ _ _ _ _`
        (drule_all_then strip_assume_tac) >>
      simp[GSYM bodyFullPostsModsTheory.expr_sim_full_mods_widened]) >>
   `!bb. MEM bb func.fn_blocks ==> phi_prefix_length bb.bb_instructions = 0` by
     ((metis_tac[body_inv_no_phi_mods])) >>
-  qpat_x_assum `expr_sim_full _ _ _ _ h _` mp_tac >>
+  qpat_x_assum `expr_sim_full F _ _ _ _ h _` mp_tac >>
   rewrite_tac[expr_sim_full_def] >>
   disch_then (qspecl_then [`st0`, `sa`, `s1`, `shadow_sa`, `shadow_s1`,
                            `x`, `s0`, `G0`, `tn0`] mp_tac) >>

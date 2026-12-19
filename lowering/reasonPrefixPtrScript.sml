@@ -37,7 +37,7 @@ Proof
     (step_prov PG G (mk_inst sa.cs_next_id opc ops outs) t)
     (step_taint (mk_inst sa.cs_next_id opc ops outs) s t tn)
     (OK (t with vs_inst_idx := SUC s.vs_inst_idx))` by
-    (irule straight_line_ptr_edge >> simp[mk_inst_def] >> metis_tac[]) >>
+    (irule (SIMP_RULE (srw_ss()) [] (Q.INST [`retaint` |-> `F`] straight_line_ptr_edge)) >> simp[mk_inst_def] >> metis_tac[]) >>
   drule (cj 2 gas_path_ptr_rules) >> simp[] >> disch_then irule >>
   irule (cj 1 gas_path_ptr_rules) >> simp[]
 QED

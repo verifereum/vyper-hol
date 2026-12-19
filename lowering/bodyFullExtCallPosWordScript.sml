@@ -138,7 +138,7 @@ Proof
      metis_tac[exprSimUnwrapTheory.unwrap_value_extends]) >>
   `fn_has_code sa sm func /\ fn_has_code sm sb func /\
    fn_has_code shadow_sa shadow_sm shadow_func` by metis_tac[fragExecTheory.fn_has_code_split] >>
-  `expr_vv_sim_full_mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  `expr_vv_sim_full_mods F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
      cenv cx (expr_type e) e es` by
     (qpat_assum `body_expr_full_ok_mods mods exps cx e`
        (strip_assume_tac o ONCE_REWRITE_RULE [bodyFullPredsModsTheory.body_expr_full_ok_mods_def]) >>
@@ -147,7 +147,7 @@ Proof
   drule forced_expr_admissible_raw >> strip_tac >>
   `cenv_module_pins_mods mods cenv` by fs[bodyInvSplitTheory.contract_inv_def] >>
   drule_all_then (fn post =>
-    qpat_x_assum `expr_vv_sim_full_mods _ _ _ _ _ _`
+    qpat_x_assum `expr_vv_sim_full_mods F _ _ _ _ _ _`
       (drule_all o REWRITE_RULE [bodyFullPostsModsTheory.expr_vv_sim_full_mods_def,
         bodyFullPostsModsTheory.linked_immutable_frame_conj, post,
         REWRITE_RULE [GSYM dead_lo_ok_def] bodyFullShadowBodyInvTheory.dead_lo_ok_mods_def,

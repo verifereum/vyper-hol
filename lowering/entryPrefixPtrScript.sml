@@ -119,7 +119,11 @@ Proof
   simp[] >> conj_tac
   >- (irule (REWRITE_RULE [mk_inst_def] ptr_safe_dispatch_scalar_step) >> simp[] >>
       qexists_tac `update_var out value s` >> simp[update_var_def, GSYM mk_inst_def]) >>
-  simp[GSYM mk_inst_def, ghost_step_non_invoke] >>
+  `ghost_step F 0 ctx PG G tn (mk_inst id opc ops [out]) s =
+    (step_prov PG G (mk_inst id opc ops [out]) (update_var out value s),
+     step_taint (mk_inst id opc ops [out]) s (update_var out value s) tn)` by
+    (qpat_assum `!fuel. step_inst fuel _ _ _ = _` (qspec_then `0` assume_tac) >>
+     simp[Once ghost_step_def, mk_inst_def]) >>
   gvs[MEM, mk_inst_def, is_terminator_def, update_var_def]
 QED
 

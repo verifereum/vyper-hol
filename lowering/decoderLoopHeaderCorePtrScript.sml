@@ -277,7 +277,7 @@ Proof
         `v` |-> `bool_to_word (~(j < ncount))`,
         `yes` |-> `exit_lbl`, `no` |-> `body_lbl`,
         `s` |-> `d with vs_inst_idx := 4`, `G` |-> `H4`, `tn` |-> `u4`]
-       (SPEC_ALL decoderNavigationPtrTheory.jnz_origin_ptr_path)) >>
+       (SPEC_ALL (SIMP_RULE (srw_ss()) [] (Q.INST [`retaint` |-> `F`] decoderNavigationPtrTheory.jnz_origin_ptr_path)))) >>
      simp[get_instruction_def, abi_decode_header_insts_def,
        Abbr `d`, Abbr `c`, Abbr `b`, Abbr `a`, update_var_def,
        allocas_from_def, allocas_below_fmp_def,

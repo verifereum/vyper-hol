@@ -198,7 +198,7 @@ Resume frame_reachable_walk_mutual[step]:
       disch_then irule >> goal_assum (drule_at Any) >> simp[] >>
       metis_tac[])
   >> qexistsl [`step_prov PG G inst s'`, `step_taint inst s s' tn`] >>
-  rpt strip_tac >> irule frame_reachable_next >>
+  rpt strip_tac >> irule (SIMP_RULE (srw_ss()) [] (Q.SPEC `F` frame_reachable_next)) >>
   goal_assum (drule_at Any) >> simp[] >> metis_tac[]
 QED
 
@@ -512,7 +512,7 @@ Proof
     (conj_tac >> simp[active_inst_def] >> qexists_tac `bb` >>
      gvs[get_instruction_def, arithmeticTheory.ADD_CLAUSES] >>
      metis_tac[lookup_block_MEM, lookup_block_label]) >>
-  metis_tac[frame_reachable_next]
+  metis_tac[(SIMP_RULE (srw_ss()) [] (Q.SPEC `F` frame_reachable_next))]
 QED
 
 Theorem fn_run_rel_mono:

@@ -874,12 +874,14 @@ Resume rest_word_membership_segment_init_prefix_joint[init_seq_ptr]:
   pure_once_rewrite_tac [inst_seq_ptr_def] >>
   qpat_assum `step_inst_base a e = _` (fn th => rewrite_tac [th, exec_result_case_def]) >> BETA_TAC >>
   qpat_assum `step_prov PG G a v = _` (fn th => rewrite_tac [th]) >>
+  pure_rewrite_tac [mode_step_taint_false] >>
   qpat_assum `step_taint a e v tn = _` (fn th => rewrite_tac [th]) >>
   qpat_assum `e.vs_inst_idx = 0` (fn th => rewrite_tac [th]) >>
   simp_tac std_ss [] >>
   pure_once_rewrite_tac [inst_seq_ptr_def] >>
   qpat_assum `step_inst_base b _ = _` (fn th => rewrite_tac [th, exec_result_case_def]) >> BETA_TAC >>
   qpat_assum `step_prov PG _ b _ = _` (fn th => rewrite_tac [th]) >>
+  pure_rewrite_tac [mode_step_taint_false] >>
   qpat_assum `step_taint b _ _ q = _` (fn th => rewrite_tac [th]) >>
   pure_rewrite_tac [inst_seq_ptr_def] >>
 

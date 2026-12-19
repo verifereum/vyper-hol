@@ -21,7 +21,7 @@ Proof
      drule_all contextCodegenRelPropsTheory.lookup_instruction_active >> simp[]) >>
   `dalloca_fmp_headroom inst s` by
     (qpat_assum `gas_origin_ptr_path F _ _ _ (OK s,G,tn)`
-       (mp_then (Pat `gas_origin_ptr_path F _ _ _ _`) mp_tac
+       (mp_then (Pat `gas_origin_ptr_path _ _ _ _ _`) mp_tac
          bodyFullIfExpReachTheory.gas_origin_ptr_path_dalloca_fmp_headroom) >>
      disch_then (qspecl_then [`func`,`inst`,`s`] mp_tac) >> simp[] >>
      disch_then irule >> first_assum ACCEPT_TAC) >>

@@ -42,7 +42,7 @@ QED
 
 Theorem name_word_full:
   expr_body_pre_mods mods cenv cx env (Name ann id) es /\ is_word_type ann ==>
-  expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
     cenv cx ty (Name ann id) es
 Proof
   rw[expr_sim_full_def] >>

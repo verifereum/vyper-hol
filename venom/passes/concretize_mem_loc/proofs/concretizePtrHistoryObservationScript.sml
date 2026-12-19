@@ -18,7 +18,7 @@ Proof
   >- (rpt strip_tac >> gvs[ptr_history_realized_def] >>
       metis_tac[cj 1 frame_reachable_rules])
   >- (rpt strip_tac >> gvs[ptr_history_realized_def, MEM_APPEND] >>
-      metis_tac[cj 2 frame_reachable_rules])
+      metis_tac[(SIMP_RULE (srw_ss()) [] (Q.SPEC `F` (cj 2 frame_reachable_rules)))])
   >- (rpt strip_tac >> gvs[ptr_history_realized_def, MEM_APPEND] >>
       metis_tac[cj 3 frame_reachable_rules])
   >- (rpt strip_tac >> gvs[ptr_history_realized_def] >>

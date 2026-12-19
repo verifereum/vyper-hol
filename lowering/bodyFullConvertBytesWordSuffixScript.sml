@@ -356,7 +356,7 @@ Proof
      qpat_assum `MEM i (emitted_insts sa sb) ==> _`
        (drule_then (mp_tac o CONJUNCT1 o BETA_RULE)) >>
        Cases_on `i.inst_opcode = DALLOCA` >> asm_simp_tac (srw_ss()) [MEM]) >>
-  drule_all run_inst_seq_abort_origin_ptr_uniform >>
+  drule_all (Q.INST [`retaint` |-> `F`] run_inst_seq_abort_origin_ptr_uniform) >>
   disch_then strip_assume_tac >>
   qexistsl_tac [`sf with vs_inst_idx := j`,`H`,`th`] >>
   metis_tac[]

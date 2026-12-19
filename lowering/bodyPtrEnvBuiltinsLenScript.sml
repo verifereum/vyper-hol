@@ -200,7 +200,7 @@ Proof
   qmatch_goalsub_abbrev_tac `gas_path_ptr F D 0 ctx fn PG G tn s 0 G' tn' (OK t)` >>
   `gas_path_ptr_edge F D 0 ctx fn PG G tn s 0 G' tn' (OK t)` by
     (unabbrev_all_tac >>
-     drule_at (Pat `step_inst_base _ _ = _`) straight_line_ptr_edge >>
+     drule_at (Pat `step_inst_base _ _ = _`) (SIMP_RULE (srw_ss()) [] (Q.INST [`retaint` |-> `F`] straight_line_ptr_edge)) >>
      simp[mk_inst_def] >> disch_then irule >> gvs[mk_inst_def]) >>
   drule (cj 2 gas_path_ptr_rules) >>
   disch_then (qspec_then `0` mp_tac) >>

@@ -89,7 +89,7 @@ Proof
   `eval_operand dst (update_var tmp (mload (w2n a) s) s) = SOME k` by
     (Cases_on `dst` >> gvs[eval_operand_def, lookup_var_def,
       update_var_def, FLOOKUP_UPDATE]) >>
-  drule_at (Pat `inst_seq_ptr F _ _ _ _ _ _ _ _ _ _ _`) run_inst_seq_origin_ptr_lift >>
+  drule_at (Pat `inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _ _`) run_inst_seq_origin_ptr_lift >>
   disch_then (qspecl_then [`(if tr then tstore else sstore) k (mload (w2n a) s)
     (update_var tmp (mload (w2n a) s) s)`, `lo`, `explicit`] mp_tac) >>
   fs[mk_inst_def, is_terminator_def] >>

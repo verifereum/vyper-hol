@@ -95,7 +95,7 @@ Theorem hash_builtin_value_from_suffixes:
  shadow_body_inv_mods mods exps ctx shadow_ctx /\
  body_const_cells_agree mods cx env es /\
  expr_body_pre_mods mods cenv cx env (Builtin a bt args) es ==>
- expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+ expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
    cenv cx ty (Builtin a bt args) es
 Proof
   strip_tac >> rpt gen_tac >> disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
@@ -113,7 +113,7 @@ Proof
      conj_tac >- metis_tac[expr_body_pre_mods_inv] >>
      qexistsl [`BaseT (BytesT (Fixed 32))`,`[e]`,`bt`,`es`] >>
      Cases_on `bt = BlockHash` >> gvs[]) >>
-  `expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx ty e es` by
+  `expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx ty e es` by
     (qpat_x_assum `body_expr_full_ok_mods _ _ _ _` mp_tac >>
      simp[Once bodyFullPredsModsTheory.body_expr_full_ok_mods_def,
           bodyFullPostsModsTheory.expr_sim_full_mods_widened] >> strip_tac >>
@@ -157,7 +157,7 @@ Proof
      qexistsl [`BaseT (BytesT (Fixed 32))`,`bt`] >>
      Cases_on `bt = BlockHash` >>
      gvs[precompile_builtin_def, vyperContextTheory.is_self_codesize_def]) >>
-  qpat_x_assum `expr_sim_full _ _ _ _ e es` (mp_tac o REWRITE_RULE [expr_sim_full_def]) >>
+  qpat_x_assum `expr_sim_full F _ _ _ _ e es` (mp_tac o REWRITE_RULE [expr_sim_full_def]) >>
   disch_then (qspecl_then [`st0`,`sa`,`sm`,`shadow_sa`,`shadow_sm`,`x`,`s0`,`G0`,`tn0`] mp_tac) >>
   (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >> strip_tac >>
   suspend "bind"

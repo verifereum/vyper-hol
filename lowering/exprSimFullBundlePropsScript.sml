@@ -90,7 +90,7 @@ Proof
 QED
 
 Theorem expr_sim_full_via_bundle:
-  expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx ty e es <=>
+  expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx ty e es <=>
   !st0 sa sb shadow_sa shadow_sb op s0 G0 tn0.
     expr_sim_full_hypotheses (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
       cenv cx ty e es (st0,sa,sb,shadow_sa,shadow_sb,op,s0,G0,tn0) ==>

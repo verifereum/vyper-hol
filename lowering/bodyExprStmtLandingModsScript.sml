@@ -10,7 +10,7 @@ Ancestors
   compileEnv fragGasMode exprSimDefs
 
 Theorem compile_expr_stmt_frag_mods:
-  expr_vv_sim_full_mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  expr_vv_sim_full_mods F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
     cenv cx (expr_type e) e es ==>
   stmt_frag_full_mods F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
     cx lctx RetQ cenv (bodyPtrDefs$stmts_accesses cenv.ce_modules [Expr e]) (stmt_env cenv lctx ty (Expr e))
@@ -51,7 +51,7 @@ Proof
     (qpat_assum `!H. valid_horizon _ _ H es.storage_trace ==> _`
        (qspec_then `storage_trace_horizon es.storage_trace` mp_tac) >>
      simp[GSYM storage_trace_domain_def]) >>
-  qpat_x_assum `expr_vv_sim_full_mods _ _ _ _ _ _`
+  qpat_x_assum `expr_vv_sim_full_mods F _ _ _ _ _ _`
     (mp_tac o REWRITE_RULE [expr_vv_sim_full_mods_def]) >>
   disch_then (qspecl_then [`st0`,`sa`,`sb`,`shadow_sa`,`shadow_sb`,`svv`,`s0`,`G0`,`tn0`] mp_tac) >>
   impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>

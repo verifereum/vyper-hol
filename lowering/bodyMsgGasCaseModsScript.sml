@@ -215,7 +215,7 @@ Proof
 QED
 
 Theorem msg_gas_value_sim_mods:
-  expr_sim_full_mods (DF,lo,d,ctx,shctx,PG,func,shfunc)
+  expr_sim_full_mods F (DF,lo,d,ctx,shctx,PG,func,shfunc)
     ce cx ty (Builtin (env_item_type MsgGas) (Env MsgGas) []) es
 Proof
   rw[expr_sim_full_mods_def] >>
@@ -244,7 +244,7 @@ Proof
 QED
 
 Theorem msg_gas_vv_sim_mods:
-  expr_vv_sim_full_mods (DF,lo,d,ctx,shctx,PG,func,shfunc)
+  expr_vv_sim_full_mods F (DF,lo,d,ctx,shctx,PG,func,shfunc)
     ce cx ty (Builtin (env_item_type MsgGas) (Env MsgGas) []) es
 Proof
   rw[expr_vv_sim_full_mods_def] >>

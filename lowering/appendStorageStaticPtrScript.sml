@@ -49,7 +49,7 @@ Proof
     (rpt strip_tac >>
      `MEM i (emitted_insts sa sb)` by simp[] >>
      irule dalloca_no_wrap_non_dalloca >> fs[EVERY_MEM]) >>
-  drule_all run_inst_seq_abort_origin_ptr_uniform >> strip_tac >>
+  drule_all (Q.INST [`retaint` |-> `F`] run_inst_seq_abort_origin_ptr_uniform) >> strip_tac >>
   qexistsl_tac [`u`, `j`, `Gf`, `tf`] >>
   conj_tac >- first_assum ACCEPT_TAC >> rpt gen_tac >>
   first_x_assum irule >>

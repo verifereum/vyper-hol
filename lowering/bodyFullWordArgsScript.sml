@@ -137,7 +137,7 @@ Proof
   `fn_has_code shadow_sa s1' shadow_func /\
    fn_has_code s1' shadow_sm shadow_func` by
     metis_tac[fn_has_code_mid, compileEnvTheory.cs_extends_refl] >>
-  `expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx (tyf e) e es` by
+  `expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx (tyf e) e es` by
     (rewrite_tac[GSYM expr_sim_full_mods_widened] >>
      qpat_assum `body_exprs_full_ok_mods _ _ _ _`
        (strip_assume_tac o REWRITE_RULE [bodyFullPredsModsTheory.body_exprs_full_ok_mods_def]) >>
@@ -148,7 +148,7 @@ Proof
          `func`,`shadow_func`,`cenv`,`env`,`tyf e`,`es`] mp_tac) >> simp[]) >>
   `gas_admissible (bind (eval_expr cx e) (read_result cx)) expr_res_ok es` by
     (irule expr_body_pre_mods_gas_admissible >> goal_assum (drule_at Any)) >>
-  qpat_x_assum `expr_sim_full _ _ _ _ _ _` mp_tac >>
+  qpat_x_assum `expr_sim_full F _ _ _ _ _ _` mp_tac >>
   rewrite_tac[expr_sim_full_def] >>
   disch_then (qspecl_then [`st0`, `sa`, `s1`, `shadow_sa`, `s1'`, `x`,
     `s0`, `G0`, `tn0`] mp_tac) >>

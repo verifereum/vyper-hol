@@ -1191,7 +1191,7 @@ Resume frame_reachable_while_lockstep_certified[next]:
                 `fn`, `j`, `t with vs_inst_idx := SUC s.vs_inst_idx`, `p2`,
                 `sg2`, `pos`, `R`] >>
       simp[] >> conj_tac
-      >- (irule frame_reachable_while_next >> simp[] >> metis_tac[]) >>
+      >- (irule (SIMP_RULE (srw_ss()) [] (Q.SPEC `F` frame_reachable_while_next)) >> simp[] >> metis_tac[]) >>
       irule step_ghost_pair >> gvs[state_rel_def] >> qexists `sg` >> gvs[]) >>
   fs[] >>
   drule_all lockstep_copy >> strip_tac >>

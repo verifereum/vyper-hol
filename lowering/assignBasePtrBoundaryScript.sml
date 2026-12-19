@@ -35,6 +35,6 @@ Proof
   `ctx_has_dalloca ctx ==> allocas_below_fmp s` by simp[] >>
   drule_all ptr_inst_ok_mstore >>
   disch_then (qspecl_then [`D`, `fn`, `id`, `0`] assume_tac) >>
-  drule_at (Pat `ptr_inst_ok _ _ _ _ _ _ _ _ _`) straight_line_ptr_edge >>
+  drule_at (Pat `ptr_inst_ok _ _ _ _ _ _ _ _ _`) (SIMP_RULE (srw_ss()) [] (Q.INST [`retaint` |-> `F`] straight_line_ptr_edge)) >>
   simp[mk_inst_def, is_terminator_def]
 QED

@@ -93,7 +93,7 @@ Proof
     (qpat_assum `!H. valid_horizon _ _ H _ ==> stmt_state_rel H _ _ _ _ _ _ /\ _`
        (qspec_then `storage_trace_horizon es.storage_trace` (drule_then strip_assume_tac)) >>
      drule_then ACCEPT_TAC stmt_state_rel_allocas_below_fmp) >>
-  `expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  `expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
     cenv cx (BaseT AddressT) addr es` by
     (irule bop_operand_sim_full_mods >>
      qpat_assum `contract_inv _ _ _ _ _` (irule_at Any) >>
@@ -101,7 +101,7 @@ Proof
      simp[GSYM CONJ_ASSOC, SimpLHS, bodyFullPredsModsTheory.body_exprs_full_ok_mods_def] >>
      metis_tac[bodyFullPredsModsTheory.body_exprs_full_ok_mods_def]) >>
   drule_then assume_tac expr_body_pre_mods_value_admissible >>
-  qpat_x_assum `expr_sim_full _ _ _ _ _ _`
+  qpat_x_assum `expr_sim_full F _ _ _ _ _ _`
     (mp_tac o REWRITE_RULE [expr_sim_full_def]) >>
   disch_then (qspecl_then [`st0`,`sa`,`sb`,`shadow_sa`,`shadow_sb`,`ao`,
     `s0`,`G0`,`tn0`] mp_tac) >>

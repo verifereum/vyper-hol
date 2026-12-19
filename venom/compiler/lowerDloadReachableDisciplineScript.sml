@@ -172,7 +172,7 @@ QED
 Resume ld_annotated_ghosts[next]:
   first_x_assum drule >> strip_tac >>
   qexistsl_tac [`stk`, `PG`, `step_prov PG G inst s'`] >>
-  conj_tac >- (irule frame_reachable_next >> metis_tac[]) >>
+  conj_tac >- (irule (SIMP_RULE (srw_ss()) [] (Q.SPEC `F` frame_reachable_next)) >> metis_tac[]) >>
   once_rewrite_tac[CONJ_ASSOC] >>
   conj_tac >- (irule ld_annotated_step_ghosts >> metis_tac[]) >>
   asm_rewrite_tac[]
@@ -259,7 +259,7 @@ Theorem ld_annotated_while_next:
 Proof
   disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
   qexistsl_tac [`stk`, `PG`, `step_prov PG G i s'`] >>
-  conj_tac >- (irule frame_reachable_while_next >> simp[] >> metis_tac[]) >>
+  conj_tac >- (irule (SIMP_RULE (srw_ss()) [] (Q.SPEC `F` frame_reachable_while_next)) >> simp[] >> metis_tac[]) >>
   drule decodeStopReachTheory.frame_reachable_while_unrestricted >> strip_tac >>
   drule_all ld_annotated_step_ghosts >> simp[]
 QED

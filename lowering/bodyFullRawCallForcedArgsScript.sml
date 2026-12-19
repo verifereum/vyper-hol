@@ -97,10 +97,10 @@ Proof
      simp[] >> metis_tac[exprBodyPrePropsTheory.expr_body_pre_mods_inv]) >>
   qpat_assum `body_exprs_full_ok_mods _ _ _ (a::d::kws)`
     (strip_assume_tac o ONCE_REWRITE_RULE [bodyFullPredsModsTheory.body_exprs_full_ok_mods_def]) >>
-  `expr_sim_full (DF,lo,dframe,ctx,shadow_ctx,PG,func,shadow_func)
+  `expr_sim_full F (DF,lo,dframe,ctx,shadow_ctx,PG,func,shadow_func)
       cenv cx (BaseT AddressT) a es` by
     (irule bop_operand_sim_full_mods >> rpt (goal_assum (drule_at Any)) >> simp[]) >>
-  qpat_x_assum `expr_sim_full _ _ _ _ a _` mp_tac >> rewrite_tac[expr_sim_full_def] >>
+  qpat_x_assum `expr_sim_full F _ _ _ _ a _` mp_tac >> rewrite_tac[expr_sim_full_def] >>
   disch_then (qspecl_then [`st0`,`sa`,`s1`,`shadow_sa`,`shadow_s1`,
     `addr`,`s0`,`G0`,`tn0`] mp_tac) >>
   (impl_tac >- (simp[] >> metis_tac[expr_body_pre_mods_value_admissible])) >>
@@ -156,7 +156,7 @@ Resume raw_call_forced_args_full[data_entry]:
      qpat_assum `expr_body_pre_mods _ _ _ _ (Call _ _ _ _) _` (irule_at Any) >> simp[]) >>
   qpat_assum `body_exprs_full_ok_mods _ _ _ (d::kws)`
     (strip_assume_tac o ONCE_REWRITE_RULE [bodyFullPredsModsTheory.body_exprs_full_ok_mods_def]) >>
-  `expr_sim_full (DF,lo,dframe,ctx,shadow_ctx,PG,func,shadow_func)
+  `expr_sim_full F (DF,lo,dframe,ctx,shadow_ctx,PG,func,shadow_func)
       cenv cx (expr_type d) d esA` by
     (irule bop_operand_sim_full_mods >> rpt (goal_assum (drule_at Any)) >> simp[]) >>
   `sa.cs_next_var <= s1.cs_next_var` by
@@ -171,7 +171,7 @@ Resume raw_call_forced_args_full[data_entry]:
      qpat_assum `return_buf_frame _ _ sa _` (irule_at Any) >>
      drule exprSimWordArgsTheory.expr_post_frame >>
      simp[wb_frame_def]) >>
-  qpat_x_assum `expr_sim_full _ _ _ _ d _` mp_tac >> rewrite_tac[expr_sim_full_def] >>
+  qpat_x_assum `expr_sim_full F _ _ _ _ d _` mp_tac >> rewrite_tac[expr_sim_full_def] >>
   disch_then (qspecl_then [`st0`,`s1`,`s2`,`shadow_s1`,`shadow_s2`,
     `data`,`tA`,`GA`,`tnA`] mp_tac) >>
   (impl_tac >- (simp[] >> rpt strip_tac >>

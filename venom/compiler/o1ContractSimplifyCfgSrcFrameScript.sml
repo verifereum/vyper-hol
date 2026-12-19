@@ -529,7 +529,7 @@ Triviality scfg_reached_next:
   scfg_reached guard vs C stk PG (step_prov PG G i u) (step_taint i s u tn)
     f j (u with vs_inst_idx := SUC s.vs_inst_idx)
 Proof
-  rpt strip_tac >> irule frame_reachable_while_next >> simp[] >> metis_tac[]
+  rpt strip_tac >> irule (SIMP_RULE (srw_ss()) [] (Q.SPEC `F` frame_reachable_while_next)) >> simp[] >> metis_tac[]
 QED
 
 Triviality scfg_reached_block:
@@ -2568,7 +2568,7 @@ Proof
   simp[scfg_restrict_witness_def] >> rpt strip_tac >> gvs[] >>
   `step_inst k C inst s = OK v` by gvs[step_inst_non_invoke] >>
   qexistsl_tac [`fs`, `f`, `nm`] >> simp[] >>
-  irule frame_reachable_next >>
+  irule (SIMP_RULE (srw_ss()) [] (Q.SPEC `F` frame_reachable_next)) >>
   metis_tac[scfg_restriction_active_back]
 QED
 
@@ -3797,7 +3797,7 @@ Proof
   simp[scfg_optional_restrict_witness_def] >> rpt strip_tac >>
   `step_inst k C inst s = OK v` by gvs[step_inst_non_invoke] >>
   qexistsl_tac [`fs`, `f`, `nm`] >> simp[] >>
-  irule frame_reachable_next >> metis_tac[scfg_optional_restrict_active]
+  irule (SIMP_RULE (srw_ss()) [] (Q.SPEC `F` frame_reachable_next)) >> metis_tac[scfg_optional_restrict_active]
 QED
 
 Triviality scfg_optional_restrict_witness_block_while:

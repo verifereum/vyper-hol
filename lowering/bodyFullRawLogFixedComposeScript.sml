@@ -171,7 +171,7 @@ Theorem raw_log_fixed_data_full_from_endpoints:
       buf s1 sb ret_ty ty topics call_sa vv call_sb env es0.
     expr_body_pre_mods mods cenv cx env (Call ann RawLog es_call dflt) es0 /\
     MEM data es_call /\ expr_sim_inv_mods mods cenv cx env es /\
-    expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+    expr_sim_full bool$F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
       cenv cx (expr_type data) data es /\
     lower_value compile_expr cenv (expr_type data) data sd = (data_op,sm) /\
     lower_value compile_expr (gas_shadow_env T cenv) (expr_type data)
@@ -327,7 +327,7 @@ Proof
        (simp_tac bool_ss [ctx_has_dalloca_def, EXISTS_MEM] >>
         qexists_tac `fn` >> conj_tac >- first_assum ACCEPT_TAC >>
         qexists_tac `inst` >> simp[]) >> fs[]) >>
-  qpat_x_assum `expr_sim_full _ _ _ _ _ _` mp_tac >>
+  qpat_x_assum `expr_sim_full bool$F _ _ _ _ _ _` mp_tac >>
   rewrite_tac[expr_sim_full_def] >>
   disch_then (qspecl_then [`st0`, `sd`, `sm`, `shadow_sd`, `shadow_sm`, `data_op`,
     `u`, `Gu`, `tnu`] mp_tac) >>

@@ -50,7 +50,7 @@ Proof
          augAssignPtrScalarCertificateTheory.scalar_binary_def,
          augAssignPtrScalarCertificateTheory.scalar_unary_def,
          unitTransformDefsTheory.dalloca_no_wrap_def]) >>
-  drule_all run_inst_seq_abort_origin_ptr_uniform >>
+  drule_all (Q.INST [`retaint` |-> `F`] run_inst_seq_abort_origin_ptr_uniform) >>
   disch_then (qx_choose_then `j` assume_tac) >>
   qexistsl [`j`,`G'`,`tn'`] >>
   conj_tac >- simp[] >>

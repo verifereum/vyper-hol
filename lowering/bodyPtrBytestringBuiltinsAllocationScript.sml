@@ -28,7 +28,7 @@ Proof
     (qpat_assum `stmt_state_rel _ _ _ _ _ _ s`
        (ACCEPT_TAC o MATCH_MP bodyFullHashKeccakFixedTheory.stmt_state_rel_allocas_below_fmp)) >>
   conj_tac
-  >- (drule_at (Pat `step_inst_base _ _ = _`) straight_line_ptr_edge >>
+  >- (drule_at (Pat `step_inst_base _ _ = _`) (SIMP_RULE (srw_ss()) [] (Q.INST [`retaint` |-> `F`] straight_line_ptr_edge)) >>
       simp[ptr_inst_ok_alloca, mk_inst_def, is_terminator_def] >>
       disch_then irule >> simp[GSYM mk_inst_def, ptr_inst_ok_alloca]) >>
   simp[] >> irule alloca_step_ptr_covers >> metis_tac[]
@@ -57,7 +57,7 @@ Proof
      pure_rewrite_tac[mk_inst_def, instruction_accessors,
        instruction_accfupds, combinTheory.K_THM, opcode_case_def] >>
      simp[exec_pure2_def, eval_operand_def]) >>
-  drule_at (Pat `step_inst_base _ _ = _`) straight_line_ptr_edge >>
+  drule_at (Pat `step_inst_base _ _ = _`) (SIMP_RULE (srw_ss()) [] (Q.INST [`retaint` |-> `F`] straight_line_ptr_edge)) >>
   simp[mk_inst_def, is_terminator_def] >> disch_then irule >>
   simp[GSYM mk_inst_def] >> irule ptr_inst_ok_copy_len_binop >>
   simp[op_taint_def]

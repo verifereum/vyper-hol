@@ -88,9 +88,9 @@ Proof
 QED
 
 Theorem structlit_value_read_full:
-  expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx ty
+  expr_vv_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx ty
     (StructLit (StructT nsid) nsid fields) es ==>
-  expr_sim_full_mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx ty
+  expr_sim_full_mods F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx ty
     (StructLit (StructT nsid) nsid fields) es
 Proof
   rewrite_tac[expr_sim_full_mods_widened, expr_sim_full_def, expr_vv_sim_full_def] >>

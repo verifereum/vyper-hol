@@ -112,7 +112,7 @@ Proof
     gvs[Once ptr_safe_step_def] >>
   `inst.inst_opcode <> INVOKE /\ ~is_terminator inst.inst_opcode` by
     simp[is_terminator_def] >>
-  drule_all straight_line_ptr_edge >> simp[]
+  drule_all (SIMP_RULE (srw_ss()) [] (Q.INST [`retaint` |-> `F`] straight_line_ptr_edge)) >> simp[]
 QED
 
 Theorem call_written_bytes_clean:

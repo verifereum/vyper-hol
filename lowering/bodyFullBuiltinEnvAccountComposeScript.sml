@@ -65,7 +65,7 @@ Theorem self_codesize_sim_full[local]:
     expr_body_pre_mods mods cenv cx env
       (Builtin (BaseT (UintT 256)) (Acc Codesize)
         [Builtin (BaseT AddressT) (Env SelfAddr) []]) es ==>
-    expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx ty
+    expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx ty
       (Builtin (BaseT (UintT 256)) (Acc Codesize)
         [Builtin (BaseT AddressT) (Env SelfAddr) []]) es
 Proof
@@ -252,7 +252,7 @@ Theorem account_full_from_suffix:
     body_const_cells_agree mods cx env es /\
     expr_body_pre_mods mods cenv cx env
       (Builtin (account_item_type item) (Acc item) [e]) es ==>
-    expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx ty
+    expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx ty
       (Builtin (account_item_type item) (Acc item) [e]) es
 Proof
   disch_tac >> rpt gen_tac >> strip_tac >>
@@ -270,7 +270,7 @@ Proof
   `expr_body_pre_mods mods cenv cx env e es` by
     (drule expr_body_pre_mods_builtin_arg >> simp[] >>
      metis_tac[expr_body_pre_mods_inv]) >>
-  `expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  `expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
      cenv cx (BaseT AddressT) e es` by
     (irule bop_operand_sim_full_mods >>
      qpat_assum `body_exprs_full_ok_mods _ _ _ _`
@@ -324,7 +324,7 @@ Proof
      imp_res_tac emit_op_extends >>
      gvs[fn_has_code_def, emitted_blocks_def, same_blocks_def] >>
      metis_tac[rich_listTheory.IS_PREFIX_APPEND, rich_listTheory.IS_PREFIX_TRANS]) >>
-  qpat_x_assum `expr_sim_full _ _ _ _ e es`
+  qpat_x_assum `expr_sim_full F _ _ _ _ e es`
     (mp_tac o REWRITE_RULE [expr_sim_full_def]) >>
   simp[] >> disch_then (drule_all_then assume_tac) >>
   `bind (eval_expr cx (Builtin (account_item_type item) (Acc item) [e]))

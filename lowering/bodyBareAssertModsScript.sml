@@ -13,7 +13,7 @@ Theorem compile_assert_frag_full_mods:
   !DF lo d ctx shadow_ctx PG func shadow_func cx lctx RetQ cenv ty e ak es.
     (ak = AssertBare \/ ak = AssertUnreachable) /\
     expr_type e = BaseT BoolT /\
-    expr_sim_full_mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+    expr_sim_full_mods F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
       cenv cx (BaseT BoolT) e es ==>
     stmt_frag_full_mods F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
       cx lctx RetQ cenv
@@ -54,7 +54,7 @@ Proof
     metis_tac[assert_expr_admissible] >>
   `!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==>
      not_fresh_at sa x` by metis_tac[ret_pc_ok_def] >>
-  qpat_x_assum `expr_sim_full_mods _ _ _ _ _ _` mp_tac >>
+  qpat_x_assum `expr_sim_full_mods F _ _ _ _ _ _` mp_tac >>
   rewrite_tac[expr_sim_full_mods_def] >>
   disch_then (qspecl_then [`st0`,`sa`,`s1`,`shadow_sa`,`sc`,`op`,`s0`,
     `G0`,`tn0`] mp_tac) >>

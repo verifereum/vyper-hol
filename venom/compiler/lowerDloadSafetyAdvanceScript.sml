@@ -101,7 +101,7 @@ Proof
   strip_tac >>
   `frame_reachable F vs0 C stk PG G' tn' fn next
     (ss with vs_inst_idx := SUC s.vs_inst_idx)` by
-    (gvs[] >> irule frame_reachable_next >>
+    (gvs[] >> irule (SIMP_RULE (srw_ss()) [] (Q.SPEC `F` frame_reachable_next)) >>
      drule ld_sync_source >> metis_tac[]) >>
   irule ld_sync_head_update >>
   drule ld_sync_control >> strip_tac >>
@@ -195,7 +195,7 @@ Proof
     (drule_all ld_envelope_source_next >> simp[ADD1]) >>
   `frame_reachable F vs0 C stk PG G' tn' fn next
        (ss with vs_inst_idx := SUC s.vs_inst_idx)` by
-    (gvs[Abbr `tn'`, Abbr `G'`] >> irule frame_reachable_next >>
+    (gvs[Abbr `tn'`, Abbr `G'`] >> irule (SIMP_RULE (srw_ss()) [] (Q.SPEC `F` frame_reachable_next)) >>
      drule ld_sync_source >> metis_tac[]) >>
   irule (cj 1 ld_sync_head_update) >>
   drule ld_sync_control >> strip_tac >> simp[] >>

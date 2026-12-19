@@ -71,11 +71,11 @@ Proof
      simp[compile_ext_call_kwarg_def, Abbr `ty`, comp_bind_def,
           comp_return_def, pairTheory.pair_case_thm] >>
      pairarg_tac >> simp[] >> pairarg_tac >> simp[]) >>
-  `expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx ty e es` by
+  `expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx ty e es` by
     (irule bodyFullBopOperandEntryTheory.bop_operand_sim_full_mods >>
      goal_assum (drule_at Any) >> simp[] >> metis_tac[]) >>
   drule bodyFullBopOperandEntryTheory.expr_body_pre_mods_value_admissible >> strip_tac >>
-  qpat_x_assum `expr_sim_full _ _ _ _ _ _` mp_tac >>
+  qpat_x_assum `expr_sim_full F _ _ _ _ _ _` mp_tac >>
   rewrite_tac[expr_sim_full_def] >> disch_then drule_all >> strip_tac >>
   irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_post_source >>
   goal_assum (drule_at Any) >>

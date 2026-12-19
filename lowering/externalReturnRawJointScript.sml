@@ -110,13 +110,13 @@ Proof
   irule gas_zero_paths_joint >> simp[fragExecTheory.exit_result_def] >>
   `gas_path_ptr_edge F D lo ctx func PG G tn s 0 G1 tn1 (OK s1)` by
     (map_every qunabbrev_tac [`G1`, `tn1`, `s1`, `i`] >>
-     irule (straight_line_ptr_edge |> Q.INST
+     irule ((SIMP_RULE (srw_ss()) [] (Q.INST [`retaint` |-> `F`] straight_line_ptr_edge)) |> Q.INST
        [`i` |-> `mk_inst st.cs_next_id MLOAD [Var src] [len]`] |>
        SRULE [instruction_accessors, is_terminator_def]) >>
      metis_tac[]) >>
   `gas_path_ptr_edge F D lo ctx func PG G1 tn1 s1 0 G2 tn2 (OK s2)` by
     (map_every qunabbrev_tac [`G2`, `tn2`, `s2`, `j`] >>
-     irule (straight_line_ptr_edge |> Q.INST
+     irule ((SIMP_RULE (srw_ss()) [] (Q.INST [`retaint` |-> `F`] straight_line_ptr_edge)) |> Q.INST
        [`i` |-> `mk_inst (st.cs_next_id + 1) ADD [Var src; Lit 32w] [off]`] |>
        SRULE [instruction_accessors, is_terminator_def]) >>
      gvs[Abbr `s1`, Abbr `u`, update_var_def,
