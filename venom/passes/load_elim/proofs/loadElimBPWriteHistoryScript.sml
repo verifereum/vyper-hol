@@ -2,7 +2,7 @@ Theory loadElimBPWriteHistory
 Ancestors
   basePtrDefs basePtrProofs basePtrConvergenceOrder basePtrConvergenceTransfer
   basePtrConvergenceOrbit basePtrConvergence concretizeAnalysisScan
-  venomInst venomWf list rich_list finite_map pred_set
+  venomInst venomWf list rich_list finite_map pred_set words arithmetic
 
 Triviality bp_list_le_member:
   !xs ys. bp_list_le xs ys ==>
@@ -245,4 +245,100 @@ Proof
   >- (qexists_tac `fn_insts fn` >> simp[bp_analyze_write_history]) >>
   qexistsl_tac [`bp_allocs (fn_insts fn)`, `bp_vars (fn_insts fn)`] >>
   irule bp_analyze_invariant >> simp[bp_one_pass_inv]
+QED
+
+Overload offsets_in_word[local] = ``
+  \ps. !a d. MEM (Ptr a (SOME d)) ps ==> d < dimword (:256)
+``
+
+Triviality bp_normalize_offsets_in_word:
+  offsets_in_word ps ==> offsets_in_word (bp_normalize ps)
+Proof
+  strip_tac >> simp[bp_normalize_def, MEM_MAP, PULL_EXISTS] >>
+  rpt gen_tac >>
+  Cases_on `nub (MAP ptr_off (FILTER (\p. ptr_base p = ptr_base y) ps))` >> simp[] >>
+  rename1 `nub (MAP ptr_off (FILTER (\p. ptr_base p = ptr_base y) ps)) = hd::tl` >>
+  Cases_on `tl` >> simp[] >> strip_tac >> gvs[] >>
+  `MEM (SOME d) (nub (MAP ptr_off (FILTER (\p. ptr_base p = ptr_base y) ps)))` by
+    (ONCE_ASM_REWRITE_TAC [] >> simp[]) >>
+  fs[MEM_MAP, MEM_FILTER] >> rename1 `SOME d = ptr_off p` >>
+  Cases_on `p` >> gvs[ptr_base_def, ptr_off_def] >> metis_tac[]
+QED
+
+Triviality bp_offset_in_word:
+  offsets_in_word ps ==> offsets_in_word (MAP (\p. offset_by p delta) ps)
+Proof
+  simp[MEM_MAP, PULL_EXISTS] >> rpt gen_tac >> strip_tac >>
+  rpt gen_tac >> strip_tac >> rename1 `offset_by p delta` >>
+  Cases_on `p` >> rename1 `offset_by (Ptr alloc off) delta` >>
+  Cases_on `off` >> Cases_on `delta` >> gvs[offset_by_dimword] >>
+  qpat_x_assum `Ptr _ (SOME _) = _` mp_tac >> IF_CASES_TAC >> simp[]
+QED
+
+Triviality bp_sub_offset_in_word:
+  offsets_in_word ps ==> offsets_in_word (MAP (\p. sub_offset_by p delta) ps)
+Proof
+  simp[MEM_MAP, PULL_EXISTS] >> rpt gen_tac >> strip_tac >>
+  rpt gen_tac >> strip_tac >> rename1 `sub_offset_by p delta` >>
+  Cases_on `p` >> rename1 `sub_offset_by (Ptr alloc off) delta` >>
+  Cases_on `off` >> Cases_on `delta` >> gvs[sub_offset_by_def] >>
+  qpat_x_assum `Ptr _ (SOME _) = _` mp_tac >> IF_CASES_TAC >> simp[] >>
+  strip_tac >> gvs[] >> res_tac >> decide_tac
+QED
+
+Triviality bp_join_offsets_in_word:
+  (!v. offsets_in_word (bp_get_ptrs r v)) /\ offsets_in_word ps ==>
+  !v. offsets_in_word (bp_get_ptrs (SND (bp_add_possible_ptrs r out ps)) v)
+Proof
+  strip_tac >>
+  `offsets_in_word (bp_normalize (bp_get_ptrs r out ++ ps))` by
+    (mp_tac (Q.INST [`ps` |-> `bp_get_ptrs r out ++ ps`] bp_normalize_offsets_in_word) >>
+     simp[MEM_APPEND] >> metis_tac[]) >>
+  rw[bp_add_possible_ptrs_def, bp_get_ptrs_update] >> metis_tac[]
+QED
+
+Triviality bp_step_offsets_in_word:
+  (!v. offsets_in_word (bp_get_ptrs r v)) ==>
+  !v. offsets_in_word (bp_get_ptrs (SND (bp_handle_inst r i)) v)
+Proof
+  strip_tac >> Cases_on `bp_inst_output i`
+  >- (simp[bp_handle_inst_def] >> first_assum ACCEPT_TAC) >>
+  rename1 `bp_inst_output i = SOME out` >>
+  Cases_on `i.inst_opcode = PHI`
+  >- (simp[bp_handle_inst_def] >>
+      mp_tac (Q.INST [`ps` |-> `FLAT (MAP (bp_get_ptrs r) (MAP SND (phi_pairs i.inst_operands)))`]
+        bp_join_offsets_in_word) >>
+      simp[MEM_FLAT, MEM_MAP] >> metis_tac[]) >>
+  drule_all bp_nonphi_write_cases >> disch_then (qspec_then `r` strip_assume_tac)
+  >- (simp[] >> first_assum ACCEPT_TAC) >>
+  drule_all le_bp_write_step >> disch_then SUBST1_TAC >>
+  mp_tac (Q.INST [`r` |-> `r`, `out` |-> `out`, `ps` |-> `ps`] bp_join_offsets_in_word) >>
+  impl_tac >- (conj_tac >- (BETA_TAC >> first_assum ACCEPT_TAC) >>
+  qpat_x_assum `bp_write _ _ _` mp_tac >> simp[Once bp_write_cases] >>
+  strip_tac >> gvs[ptr_from_alloca_def, bp_offset_in_word, bp_sub_offset_in_word] >>
+  metis_tac[bp_offset_in_word, bp_sub_offset_in_word]) >> simp[]
+QED
+
+Triviality bp_scan_offsets_in_word:
+  !scan r. (!v. offsets_in_word (bp_get_ptrs r v)) ==>
+  !v. offsets_in_word (bp_get_ptrs (SND (bp_process_block r scan)) v)
+Proof
+  Induct >- simp[bp_process_block_def] >> gen_tac >> gen_tac >> strip_tac >>
+  Cases_on `bp_handle_inst r h` >> rename1 `bp_handle_inst r h = (changed,next)` >>
+  `!v. offsets_in_word (bp_get_ptrs next v)` by
+    (mp_tac (Q.INST [`i` |-> `h`] bp_step_offsets_in_word) >> simp[] >> metis_tac[]) >>
+  qpat_x_assum `!r. _` (qspec_then `next` mp_tac) >>
+  Cases_on `bp_process_block next scan` >> simp[bp_process_block_def] >> metis_tac[]
+QED
+
+Theorem le_bp_fixed_offset_in_word:
+  ssa_form fn /\ MEM (Ptr a (SOME d)) (bp_get_ptrs (bp_analyze cfg fn) v) ==>
+  d < dimword (:256)
+Proof
+  strip_tac >>
+  `!v. offsets_in_word (bp_get_ptrs (bp_analyze cfg fn) v)` suffices_by metis_tac[] >>
+  qspecl_then [`cfg`, `fn`, `\r. !v. offsets_in_word (bp_get_ptrs r v)`]
+    mp_tac bp_analyze_invariant >>
+  `!v. offsets_in_word (bp_get_ptrs FEMPTY v)` by simp[bp_get_ptrs_def] >>
+  simp[bp_one_pass_scan] >> metis_tac[bp_scan_offsets_in_word]
 QED
