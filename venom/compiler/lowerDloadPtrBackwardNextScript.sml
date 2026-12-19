@@ -96,7 +96,7 @@ Proof
   drule_all dload_supply_definedness_control >> strip_tac >>
   drule_all dload_control_emission_next_fields >> strip_tac >>
   qexistsl [`s1`,`r1`,`i'`,`emitted'`] >> simp[] >>
-  irule frame_reachable_next >> simp[is_terminator_def] >>
+  irule (SIMP_RULE (srw_ss()) [] (Q.SPEC `F` frame_reachable_next)) >> simp[is_terminator_def] >>
   `active_inst f i' (s1 with vs_inst_idx := SUC s.vs_inst_idx)` by
     (qpat_x_assum `dload_control_match _ _ _ _ _ i' _ _` mp_tac >>
      simp[dload_control_match_def] >> metis_tac[]) >>
@@ -176,7 +176,7 @@ Proof
   drule_all dloadbytes_supply_definedness_control >> strip_tac >>
   drule_all dload_control_emission_next_fields >> strip_tac >>
   qexistsl [`s1`,`i'`,`emitted'`] >> simp[] >>
-  irule frame_reachable_next >> simp[is_terminator_def] >>
+  irule (SIMP_RULE (srw_ss()) [] (Q.SPEC `F` frame_reachable_next)) >> simp[is_terminator_def] >>
   `active_inst f i' (s1 with vs_inst_idx := SUC s.vs_inst_idx)` by
     (qpat_x_assum `dload_control_match _ _ _ _ _ i' _ _` mp_tac >>
      simp[dload_control_match_def] >> metis_tac[]) >>

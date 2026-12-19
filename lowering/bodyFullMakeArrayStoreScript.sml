@@ -189,12 +189,12 @@ Proof
   Cases_on `unwrap_value cenv vv sn` >>
   rename1 `unwrap_value cenv vv sn = (src,sc)` >>
   gvs[comp_bind_def] >>
-  `expr_vv_sim_full_mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  `expr_vv_sim_full_mods F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
      cenv cx (expr_type e) e es` by
     (qpat_assum `body_expr_full_ok_mods mods exps cx e`
        (strip_assume_tac o ONCE_REWRITE_RULE [bodyFullPredsModsTheory.body_expr_full_ok_mods_def]) >>
      qpat_assum `!DF lo d PG src tops ctx shadow_ctx func shadow_func cenv env ty es.
-         _ ==> expr_sim_full_mods _ _ _ _ _ _ /\ expr_vv_sim_full_mods _ _ _ _ _ _`
+         _ ==> expr_sim_full_mods F _ _ _ _ _ _ /\ expr_vv_sim_full_mods F _ _ _ _ _ _`
        drule_all >> simp[]) >>
   `gas_shadow_compiles (compile_expr cenv (expr_type e) e)
      (compile_expr (gas_shadow_env T cenv) (expr_type e) (gas_shadow_expr e))` by
@@ -244,7 +244,7 @@ Proof
   `!D ee P tt t. ghost_inv_at_mods D lo d cenv cx ee P tt t =
                     ghost_inv_at D lo d cenv cx ee P tt t` by
     simp[ghost_inv_at_mods_def, ghost_inv_at_def] >>
-  qpat_x_assum `expr_vv_sim_full_mods _ _ _ _ _ _`
+  qpat_x_assum `expr_vv_sim_full_mods F _ _ _ _ _ _`
     (mp_tac o REWRITE_RULE [expr_vv_sim_full_mods_def]) >>
   disch_then (qspecl_then [`st0`,`sa`,`sm`,`shadow_sa`,`shadow_sm`,`vv`,`s`,`G`,`tn`] mp_tac) >>
   simp[dead_lo_ok_mods_def, GSYM dead_lo_ok_def,
@@ -781,14 +781,14 @@ Resume make_array_slot_full_bundled[bytes_store]:
   mp_tac (Q.INST [`s` |-> `z`, `t` |-> `sf`, `G` |-> `G'`, `tn` |-> `tn'`,
     `G'` |-> `Gf`, `tn'` |-> `tnf`, `code` |-> `emitted_insts sc sb`,
     `bb` |-> `codebb`, `explicit` |-> `gas_explicit_sites ctx shadow_ctx`,
-    `D` |-> `<| d_stor := K (K {}); d_trans := K (K {}); d_imm := K {}; d_ret := K {} |>`]
-    run_inst_seq_origin_ptr_lift) >>
+    `D` |-> `<| d_stor := K (K {}); d_trans := K (K {}); d_imm := K {}; d_ret := K {} |>`,
+    `retaint` |-> `F`] run_inst_seq_origin_ptr_lift) >>
   (impl_tac >-
     (simp[] >> conj_tac
      >- (qpat_assum `EVERY _ (emitted_insts sc sb)` mp_tac >>
          POP_ASSUM_LIST (K all_tac) >> simp[listTheory.EVERY_MEM] >> metis_tac[]) >>
      rpt strip_tac >>
-     irule memSafeRunTheory.dalloca_no_wrap_non_dalloca >>
+     `i.inst_opcode <> DALLOCA` suffices_by simp[unitTransformDefsTheory.dalloca_no_wrap_def] >>
      qpat_assum `EVERY _ (emitted_insts sc sb)` mp_tac >>
      qpat_assum `emitted_insts sc sb = _ ++ [i] ++ _` (fn th =>
        pure_once_rewrite_tac [th]) >>

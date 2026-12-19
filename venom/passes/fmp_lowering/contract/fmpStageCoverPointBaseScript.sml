@@ -26,7 +26,7 @@ Proof
     metis_tac[step_preserves_control_flow] >>
   drule_all ld_nonterminator_successor >> strip_tac >>
   qexists_tac `inst2` >> simp[] >>
-  conj_tac >- metis_tac[frame_reachable_next] >>
+  conj_tac >- metis_tac[(SIMP_RULE (srw_ss()) [] (Q.SPEC `F` frame_reachable_next))] >>
   metis_tac[step_inst_ok_halted]
 QED
 

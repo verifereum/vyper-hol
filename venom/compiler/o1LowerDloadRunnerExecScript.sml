@@ -505,7 +505,7 @@ Resume ld_runner_exec_clause_events_fuel[ok]:
   `frame_reachable_while F (\G tn fn i s. ~decode_stop G tn fn s)
     vs C stk PG (step_prov PG G i v) (step_taint i s v tn) fn inst2
       (v with vs_inst_idx := SUC s.vs_inst_idx)` by
-    (irule ptrDisciplineTheory.frame_reachable_while_next >> metis_tac[]) >>
+    (irule (SIMP_RULE (srw_ss()) [] (Q.SPEC `F` ptrDisciplineTheory.frame_reachable_while_next)) >> metis_tac[]) >>
   qpat_x_assum `!s''. _` (qspec_then `v` mp_tac) >> simp[] >>
   disch_then (drule_all_then strip_assume_tac) >>
   `tnext.vs_current_bb = t.vs_current_bb` by
@@ -688,7 +688,7 @@ val ld_exec_ok_tail_tac =
   `frame_reachable_while F (\G tn fn i s. ~decode_stop G tn fn s)
     vs C stk PG (step_prov PG G i v) (step_taint i s v tn) fn inst2
       (v with vs_inst_idx := SUC s.vs_inst_idx)` by
-    (irule ptrDisciplineTheory.frame_reachable_while_next >> metis_tac[]) >>
+    (irule (SIMP_RULE (srw_ss()) [] (Q.SPEC `F` ptrDisciplineTheory.frame_reachable_while_next)) >> metis_tac[]) >>
   qpat_x_assum `!s''. _` (qspec_then `v` mp_tac) >> simp[] >>
   disch_then (drule_all_then strip_assume_tac) >>
   `tnext.vs_current_bb = t.vs_current_bb` by

@@ -183,7 +183,7 @@ Proof
   `ghost_step F 0 ctx PG G tn (mk_inst sa.cs_next_id opc ops [x]) s =
    (step_prov PG G (mk_inst sa.cs_next_id opc ops [x]) t,
     step_taint (mk_inst sa.cs_next_id opc ops [x]) s t tn)` by
-    (irule ghost_step_non_invoke >> simp[mk_inst_def]) >>
+    (irule (SIMP_RULE (srw_ss()) [] (Q.INST [`retaint` |-> `F`] ghost_step_non_invoke)) >> simp[mk_inst_def]) >>
   `LENGTH sb.cs_current_insts = SUC s.vs_inst_idx` by simp[] >>
   qpat_x_assum `LENGTH sb.cs_current_insts = SUC s.vs_inst_idx`
     (fn th => pure_once_rewrite_tac [th]) >>

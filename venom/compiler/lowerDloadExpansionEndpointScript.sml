@@ -371,7 +371,7 @@ Resume ld_dload_endpoint_static[successor]:
     (drule_all ld_envelope_source_next >> simp[ADD1]) >>
   `frame_reachable F vs0 C stk PG (step_prov PG G inst ss)
     (step_taint inst s ss tn) fn next g.lf_src` by
-    (asm_rewrite_tac[] >> irule frame_reachable_next >>
+    (asm_rewrite_tac[] >> irule (SIMP_RULE (srw_ss()) [] (Q.SPEC `F` frame_reachable_next)) >>
      drule ld_sync_source >> metis_tac[]) >>
   irule ld_sync_scratch_reconstruct >>
   simp[] >>

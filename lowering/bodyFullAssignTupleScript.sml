@@ -407,7 +407,8 @@ Proof
        simp[venomInstTheory.is_terminator_def] >>
      drule_all (Q.INST [`retaint` |-> `retaint`] typed_copy_origin_ptr_emit_op_path) >>
      disch_then (qspecl_then [`retaint`,`0`,`0`,`explicit`,`PG`] mp_tac) >>
-     gvs[] >> metis_tac[update_var_def]) >>
+     gvs[mode_step_taint_non_alloca, venomInstTheory.mk_inst_def] >>
+     metis_tac[update_var_def]) >>
   gnvs[] >>
   conj_tac >- metis_tac[typed_copy_emit_op_fresh] >>
   simp[setup_mload_ghost |> SRULE []] >>
@@ -15427,7 +15428,8 @@ Proof
                        step_prov PG Gp ins u,step_taint ins sp u tp)` suffices_by
                    simp[Abbr `q`,Abbr `tq`] >>
                  simp_tac bool_ss [Abbr `ins`] >>
-                 irule (Q.INST [`retaint` |-> `F`] typedCopyOriginPtrDynArrayTheory.typed_copy_emit_inst_origin_ptr_path) >>
+                 irule (REWRITE_RULE [mode_step_taint_false]
+                   (Q.INST [`retaint` |-> `F`] typedCopyOriginPtrDynArrayTheory.typed_copy_emit_inst_origin_ptr_path)) >>
                  qpat_assum `emit_inst MSTORE [Var xd; EL i elems] [] place_cs = _`
                    (irule_at Any) >>
                  `ptr_inst_ok D lo 0 ctx func Gp tp

@@ -340,7 +340,7 @@ Resume signed_convert_origin_path[abort]:
   drule dynamic_writes_fresh_path_opcodes >> strip_tac >>
   `EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode /\ i.inst_opcode <> GAS)
     (emitted_insts sa sb)` by (fs[EVERY_MEM] >> metis_tac[]) >>
-  drule_all fragGasCopyLoopTheory.run_inst_seq_abort_origin_ptr_uniform >>
+  drule_all (Q.INST [`retaint` |-> `F`] fragGasCopyLoopTheory.run_inst_seq_abort_origin_ptr_uniform) >>
   strip_tac >>
   qexistsl_tac [`sf with vs_inst_idx := j`,`H`,`th'`] >>
   gen_tac >> first_x_assum irule >>

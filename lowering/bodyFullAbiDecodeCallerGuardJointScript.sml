@@ -365,7 +365,7 @@ Resume abi_decode_caller_guard_joint[reject]:
      disch_then (assume_tac o CONJUNCT1) >> strip_tac >>
      qpat_x_assum `MEM i.inst_opcode _` mp_tac >>
      qpat_assum `i.inst_opcode = DALLOCA` (fn th => simp[NoAsms, th])) >>
-  drule_all run_inst_seq_origin_ptr_abort_lift >>
+  drule_all (Q.INST [`retaint` |-> `F`] run_inst_seq_origin_ptr_abort_lift) >>
   disch_then (qspecl_then [`explicit`, `PG`] strip_assume_tac) >>
   qabbrev_tac `rj = Abort Revert_abort (t with vs_inst_idx := j)` >>
   qabbrev_tac `rp = Abort Revert_abort

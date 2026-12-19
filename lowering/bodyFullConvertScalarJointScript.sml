@@ -22,7 +22,7 @@ Theorem convert_scalar_vv_sim_full:
   expr_body_pre_mods mods cenv cx env (TypeBuiltin ann Convert dst [e]) es /\
   body_expr_full_ok_mods mods exps cx e /\ ~is_bytestring_type (expr_type e) /\
   ~is_bytestring_type dst ==>
-  expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  expr_vv_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
     cenv cx ty (TypeBuiltin ann Convert dst [e]) es
 Proof
   strip_tac >>
@@ -85,14 +85,14 @@ Resume convert_scalar_vv_sim_full[child]:
      metis_tac[cj 1 externalEntryShapeTheory.compile_type_convert_labels, pairTheory.SND]) >>
   `fn_has_code sa sm func /\ fn_has_code shadow_sa shadow_sm shadow_func` by
     metis_tac[fragExecTheory.fn_has_code_split] >>
-  `expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  `expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
       cenv cx (expr_type e) e es` by
     (simp[GSYM bodyFullPostsModsTheory.expr_sim_full_mods_widened] >>
      drule_all body_expr_full_ok_mods_simulations >> simp[]) >>
   `gas_admissible (bind (eval_expr cx e) (read_result cx)) expr_res_ok es` by
     metis_tac[convert_operand_admissible,
       exprSimStackTheory.eval_expr_force_admissible, eval_expr_type_builtin_value] >>
-  qpat_x_assum `expr_sim_full _ _ _ _ e _` mp_tac >>
+  qpat_x_assum `expr_sim_full F _ _ _ _ e _` mp_tac >>
   simp[expr_sim_full_def] >>
   disch_then (qspecl_then
     [`st0`,`sa`,`sm`,`shadow_sa`,`shadow_sm`,`x`,`s0`,`G0`,`tn0`] mp_tac) >>
@@ -228,7 +228,7 @@ Resume convert_scalar_vv_sim_full[success]:
   `alloca_inv t` by
     metis_tac[stmt_state_rel_local_ptrs_alloca] >>
   `alloca_history func t'` by
-    (irule body_full_path_alloca_history >> conj_tac >- simp[] >>
+    (irule (Q.INST [`retaint` |-> `F`] body_full_path_alloca_history) >> conj_tac >- simp[] >>
      qexistsl_tac [`DF H`,`G1`,`Gf`,`PG`,`ctx`,
        `gas_explicit_sites ctx shadow_ctx`,`lo`,`[]`,`t`,`tn1`,`tnf`] >> simp[]) >>
   `expr_post H ctx func cenv cx e es sa sm s0 mid v x t /\

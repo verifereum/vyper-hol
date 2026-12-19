@@ -747,13 +747,13 @@ Proof
        (mp_tac o ONCE_REWRITE_RULE [bodyFullPredsModsTheory.body_exprs_full_ok_mods_def]) >>
      simp[]) >>
   `cenv_module_pins_mods mods ce` by fs[bodyInvSplitTheory.contract_inv_def] >>
-  `expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  `expr_vv_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
       ce cx (expr_type e) e es` by
     (drule_all_then (fn th => rewrite_tac[GSYM th])
        bodySimFullMainWidenedFactsTheory.expr_vv_sim_full_mods_wide >>
      qpat_assum `body_expr_full_ok_mods mods exps cx e`
        (strip_assume_tac o ONCE_REWRITE_RULE [bodyFullPredsModsTheory.body_expr_full_ok_mods_def]) >>
-     qpat_assum `!A B C D E F G H I J K L M N. _ ==> expr_sim_full_mods _ _ _ _ _ _ /\ _`
+     qpat_assum `!A B C D E F G H I J K L M N. _ ==> expr_sim_full_mods bool$F _ _ _ _ _ _ /\ _`
        (qspecl_then [`DF`,`lo`,`d`,`PG`,`ce.ce_module`,`tops`,`ctx`,
          `shadow_ctx`,`func`,`shadow_func`,`ce`,`env`,`expr_type e`,`es`] mp_tac) >> simp[]) >>
   `inv' (storage_trace_horizon es.storage_trace) es si G0 tn0 s0 cells off` by
@@ -769,7 +769,7 @@ Proof
        bodyFullHashKeccakFixedTheory.stmt_state_rel_allocas_below_fmp o CONJUNCT1)) >>
   `!bb. MEM bb func.fn_blocks ==> phi_prefix_length bb.bb_instructions = 0` by
     (rpt strip_tac >> drule_all_then ACCEPT_TAC bodyFullIfExpReachTheory.body_inv_no_phi_mods) >>
-  qpat_x_assum `expr_vv_sim_full _ _ _ _ e _`
+  qpat_x_assum `expr_vv_sim_full F _ _ _ _ e _`
     (mp_tac o REWRITE_RULE [expr_vv_sim_full_def]) >>
   disch_then (qspecl_then [`st0`, `si`, `sm`, `shadow_si`, `shadow_sm`,
                           `vv`, `s0`, `G0`, `tn0`] mp_tac) >>
@@ -1703,7 +1703,7 @@ Theorem structlit_vv_sim_full[local]:
     shadow_body_inv_mods mods exps ctx shadow_ctx /\
     body_const_cells_agree mods cx env es /\
     expr_body_pre_mods mods cenv cx env (StructLit v7 (src_id_opt,id) kes) es ==>
-    expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+    expr_vv_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
       cenv cx ty (StructLit v7 (src_id_opt,id) kes) es
 Proof
   rpt gen_tac >> strip_tac >>
@@ -1824,7 +1824,7 @@ Proof
   qpat_x_assum `!sid name. gas_outcome_full_mods F _ _ _ _ _ _ _ _`
     (qspecl_then [`src_id_opt`, `id`] assume_tac) >>
   drule_at (Pat `gas_outcome_full_mods F _ _ _ _ _ _ _ _`)
-    gas_outcome_full_mods_post_mono >>
+    (Q.INST [`retaint` |-> `F`] gas_outcome_full_mods_post_mono) >>
   disch_then irule >>
   reverse conj_tac >- (rpt gen_tac >> simp[] >> strip_tac >> gvs[]) >>
   rpt gen_tac >> simp[] >> strip_tac >> gvs[Abbr `inv'`, expr_sim_full_endpoint_def] >>
@@ -1882,7 +1882,7 @@ Proof
   simp[Once bodyFullPredsModsTheory.body_expr_full_ok_mods_def] >>
   rpt gen_tac >> strip_tac >>
   `src = cenv.ce_module` by fs[bodyInvSplitTheory.module_body_inv_def] >> gvs[] >>
-  `expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  `expr_vv_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
        cenv cx ty (StructLit v7 (src_id_opt,id) kes) es` by
     (irule structlit_vv_sim_full >>
      qexistsl [`env`, `exps`, `mods`, `tops`] >> simp[]) >>

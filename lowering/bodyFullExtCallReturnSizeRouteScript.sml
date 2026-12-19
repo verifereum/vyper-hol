@@ -299,7 +299,7 @@ Proof
        metis_tac[MEM_APPEND, MEM] >>
      irule dalloca_no_wrap_non_dalloca >>
      drule_all bop_scalar_seq_outputs >> strip_tac >> gvs[]) >>
-  drule_all run_inst_seq_origin_ptr_abort_lift >>
+  drule_all (Q.INST [`retaint` |-> `F`] run_inst_seq_origin_ptr_abort_lift) >>
   disch_then (qspecl_then [`explicit`,`PG`] (qx_choose_then `j` assume_tac)) >>
   `!D. ?G2 tn2. inst_seq_ptr F D 0 ctx func PG G1 tn1
      (prefix ++ [mk_inst id opc [needle] []]) u G2 tn2` by

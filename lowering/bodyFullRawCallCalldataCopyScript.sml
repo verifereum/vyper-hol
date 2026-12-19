@@ -184,7 +184,7 @@ Resume calldata_memory_joint_run_no_phi[allocate]:
   `dalloca_fmp_headroom alloc_inst s1` by
     (qpat_assum `gas_origin_ptr_path F _ _ _ (OK s1,G1,tn1)`
        (mp_then (Pat `gas_origin_ptr_path F _ _ _ _`) mp_tac
-          gas_origin_ptr_path_dalloca_fmp_headroom) >>
+          (Q.INST [`retaint` |-> `F`] gas_origin_ptr_path_dalloca_fmp_headroom)) >>
      disch_then (qspecl_then [`func`,`alloc_inst`,`s1`] mp_tac) >> simp[] >>
      disch_then irule >> first_assum ACCEPT_TAC) >>
   `w2n s1.vs_fmp + venomLayout$ceil32 (w2n (n2w n : bytes32)) < dimword (:256)` by

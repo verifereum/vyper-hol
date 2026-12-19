@@ -208,7 +208,7 @@ Proof
   qexistsl_tac [`G2`, `tn2`] >> simp[] >> gen_tac >>
   qspec_then `0`
     (qspec_then `[mk_inst id NOT [x] [out]]` mp_tac)
-    (Q.GEN `lo` inst_seq_ptr_append) >>
+    (Q.GEN `lo` (Q.INST [`retaint` |-> `F`] inst_seq_ptr_append)) >>
   simp[mk_inst_def, is_terminator_def] >> disch_then irule >>
   qexistsl_tac [`G'`, `u with vs_inst_idx := k`, `tn'`] >>
   fs[run_inst_seq_inst_idx, exec_result_map_def, mk_inst_def, is_terminator_def]
@@ -249,7 +249,7 @@ Proof
   gen_tac >>
   qspec_then `0`
     (qspec_then `[mk_inst id opc [left;right] [out]]` mp_tac)
-    (Q.GEN `lo` inst_seq_ptr_append) >>
+    (Q.GEN `lo` (Q.INST [`retaint` |-> `F`] inst_seq_ptr_append)) >>
   simp[] >> disch_then irule >>
   qexistsl_tac [`G'`, `u with vs_inst_idx := k`, `tn'`] >>
   simp[run_inst_seq_inst_idx, exec_result_map_def]
@@ -282,7 +282,7 @@ Proof
   qexistsl_tac [`G2`, `tn2`] >> simp[] >> gen_tac >>
   qspec_then `0`
     (qspec_then `[mk_inst id MLOAD [Var src] [out]]` mp_tac)
-    (Q.GEN `lo` inst_seq_ptr_append) >>
+    (Q.GEN `lo` (Q.INST [`retaint` |-> `F`] inst_seq_ptr_append)) >>
   simp[mk_inst_def, is_terminator_def] >> disch_then irule >>
   qexistsl_tac [`G'`, `u with vs_inst_idx := k`, `tn'`] >>
   fs[run_inst_seq_inst_idx, exec_result_map_def, mk_inst_def, is_terminator_def]
