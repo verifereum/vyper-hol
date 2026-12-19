@@ -3,6 +3,7 @@ Ancestors
   simplifyCfgBypassDataflow simplifyCfgShape simplifyCfgDefs simplifyCfgInvariant
   simplifyCfgMapInvariant simplifyCfgReachuses simplifyCfgPhiProps simplifyCfgPhiRepair
   simplifyCfgStruct simplifyCfgLabelProps o1ContractSimplifyCfgSrcStatic
+  simplifyCfgResolveDataMap o2ScfgDjumpLayout
   venomFnInstsProofs venomWf cfgTransform rich_list list pred_set
 
 val listed_targets_in = ``\repr allowed inst. inst.inst_opcode = DJMP ==>
@@ -152,4 +153,44 @@ Theorem simplify_cfg_preserves_listed_target_representatives:
   EVERY (^listed_targets_in repr allowed) (fn_insts g)
 Proof
   simp[simplify_cfg_fn_with_labels_def] >> metis_tac[iter_preserves_listed_target_representatives]
+QED
+
+Theorem djmp_listed_operand_in_fn_labels:
+  wf_function f /\ MEM inst (fn_insts f) /\ inst.inst_opcode = DJMP /\
+  MEM (Label lbl) (DROP 1 inst.inst_operands) ==> MEM lbl (fn_labels f)
+Proof
+  Cases_on `inst.inst_operands` >>
+  simp[] >> metis_tac[djmp_listed_at_block, djmp_listed_label_local]
+QED
+
+val string_targets_in = inst [alpha |-> Type `:string`] listed_targets_in
+
+Theorem simplify_cfg_listed_target_from_data_relabel:
+  scfg_reachuses_inv f /\ EVERY no_phis f.fn_blocks /\ wf_function g /\
+  EVERY (^string_targets_in I targets) (fn_insts f) /\
+  simplify_cfg_fn_with_labels f = (g,log) /\ resolve_label_map log = SOME resolved ==>
+  EVERY (^string_targets_in I (IMAGE (relabel_label resolved) targets)) (fn_insts g)
+Proof
+  BETA_TAC >> strip_tac >>
+  `ALL_DISTINCT (fn_labels f)` by fs[scfg_reachuses_inv_def, wf_function_def] >>
+  `label_map_transition (fn_labels f) log (fn_labels g)` by
+    (mp_tac (Q.INST [`func` |-> `f`] simplify_cfg_fn_with_labels_transition) >> simp[]) >>
+  `chronological_label_map log` by fs[label_map_transition_def] >>
+  `EVERY (\(a,b). relabel_label log a = relabel_label log b) log` by
+    (simp[EVERY_MEM, pairTheory.FORALL_PROD] >> metis_tac[chronological_relabel_equates_endpoints]) >>
+  `EVERY (^string_targets_in (relabel_label log)
+    (IMAGE (relabel_label log) targets)) (fn_insts f)` by
+    (BETA_TAC >> fs[EVERY_MEM, combinTheory.I_THM] >> metis_tac[IN_IMAGE]) >>
+  `EVERY (^string_targets_in (relabel_label log)
+    (IMAGE (relabel_label log) targets)) (fn_insts g)` by
+    (mp_tac (BETA_RULE (Q.INST [`events` |-> `log`, `repr` |-> `relabel_label log`, `allowed` |->
+       `IMAGE (relabel_label log) targets`]
+       (INST_TYPE [alpha |-> Type `:string`] simplify_cfg_preserves_listed_target_representatives))) >>
+     fs[]) >>
+  simp[EVERY_MEM, combinTheory.I_THM, IN_IMAGE] >> rpt strip_tac >>
+  drule_all djmp_listed_operand_in_fn_labels >> strip_tac >>
+  `~MEM lbl (MAP FST log)` by (fs[label_map_transition_def, EVERY_MEM, MEM_MAP, PULL_EXISTS] >> metis_tac[]) >>
+  `relabel_label log lbl = lbl` by metis_tac[relabel_absent_source] >>
+  `relabel_label log lbl IN IMAGE (relabel_label log) targets` by (fs[EVERY_MEM] >> metis_tac[]) >>
+  fs[IN_IMAGE] >> metis_tac[resolve_chronological_relabel]
 QED

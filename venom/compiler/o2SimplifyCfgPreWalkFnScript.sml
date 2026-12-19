@@ -63,6 +63,19 @@ Proof
   metis_tac[simplify_cfg_gas_var, simplify_cfg_retpc_var]
 QED
 
+Theorem simplify_cfg_pre_walk_reachuses_inputs:
+  o1_fn_shape_at ShapeO2 ctx f /\ fn_defs_reach_uses f /\
+  EVERY (\i. i.inst_opcode <> PHI) (fn_insts f) ==>
+  scfg_reachuses_inv f /\ EVERY no_phis f.fn_blocks
+Proof
+  simp[o1_fn_shape_at_def, fn_shape_ok_at_def] >> strip_tac >>
+  `EVERY o2_label_positions_ok (fn_insts f)` by fs[EVERY_MEM, inst_shape_ok_at_def] >>
+  `scfg_jnz_condition_ok f` by metis_tac[o2_label_positions_ok_jnz_condition_ok] >>
+  fs[scfg_reachuses_inv_def, scfg_phi_safe_def, first_block_no_phi_def,
+     no_phis_def, EVERY_MEM, fn_insts_def, MEM_fn_insts_blocks_iff] >>
+  metis_tac[]
+QED
+
 Theorem simplify_cfg_o2_pre_walk_fn:
   o1_fn_shape_at ShapeO2 ctx f /\ fn_defs_reach_uses f /\ pre_fmp_syntax_ok f /\
   EVERY (\i. i.inst_opcode <> PHI) (fn_insts f) ==>
@@ -72,15 +85,12 @@ Theorem simplify_cfg_o2_pre_walk_fn:
   set (FILTER (\i. ~is_terminator i.inst_opcode) (fn_insts (simplify_cfg_fn f))) SUBSET
     set (FILTER (\i. ~is_terminator i.inst_opcode) (fn_insts f))
 Proof
-  simp[o1_fn_shape_at_def, fn_shape_ok_at_def] >> strip_tac >>
+  strip_tac >> drule_all simplify_cfg_pre_walk_reachuses_inputs >> strip_tac >>
+  fs[o1_fn_shape_at_def, fn_shape_ok_at_def] >>
   `EVERY o2_label_positions_ok (fn_insts f) /\
    EVERY (\i. is_read0_opcode i.inst_opcode ==> i.inst_operands = []) (fn_insts f)` by
     fs[EVERY_MEM, inst_shape_ok_at_def] >>
-  `scfg_jnz_condition_ok f` by metis_tac[o2_label_positions_ok_jnz_condition_ok] >>
-  `scfg_reachuses_inv f /\ EVERY no_phis f.fn_blocks` by
-    (fs[scfg_reachuses_inv_def, scfg_phi_safe_def, first_block_no_phi_def,
-        no_phis_def, EVERY_MEM, fn_insts_def,
-        MEM_fn_insts_blocks_iff] >> metis_tac[]) >>
+  `scfg_jnz_condition_ok f` by fs[scfg_reachuses_inv_def] >>
   qabbrev_tac `g = simplify_cfg_fn f` >>
   `wf_function g /\ fn_inst_wf g /\ first_block_no_preds g /\ all_reachable g /\
    fn_defs_reach_uses g /\ EVERY (\i. i.inst_opcode <> PHI) (fn_insts g)` by
