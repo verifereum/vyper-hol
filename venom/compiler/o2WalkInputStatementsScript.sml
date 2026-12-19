@@ -6,6 +6,8 @@ Ancestors
   fcgPruning fcgPostorder fcgCorrectnessProof cfgHelpers ctxLookupAgree ctxLookupAgreeHelpers
   o1ComposeSupport o1PassContract venomWf venomInst venomFnScheduleRunner
   functionInlinerContract venomPipelineRunnerProps relation
+  o1FnScheduleDecompHelpers dretDesugarProofs venomFnScheduleRunnerProps
+  venomPassDispatcher unitLabelMap unitLabelMapEmpty
 
 (* Statement review. The invariant is the only HOL definition here. *)
 val lowering_succeeds = ``\deploy mods exps rp runtime_bc unit.
@@ -497,4 +499,47 @@ Proof
   drule_all o2_pruned_walk_input >> strip_tac >>
   first_x_assum drule >>
   fs[reachable_ctx_def, prune_unit_fcg_unreachable_def]
+QED
+Theorem dret_desugar_configured_noop[local]:
+  EVERY no_dret unit.cu_context.ctx_functions /\
+  run_configured_fn_passes execute_configured_fn_pass rp
+    [CFP_Simple VP_DretDesugar] name unit supply = SOME (unit',supply') ==>
+  unit' = unit /\ supply' = supply
+Proof
+  strip_tac >> drule run_configured_fn_passes_success >> strip_tac >>
+  drule lookup_unique_function_member >> strip_tac >>
+  `no_dret fn` by fs[EVERY_MEM] >>
+  qpat_x_assum `run_configured_fn_pass_fold _ _ _ _ _ _ _ _ = _` mp_tac >>
+  simp[run_configured_fn_pass_fold_def, execute_configured_fn_pass_dret,
+       dret_desugar_function_identity, resolve_label_map_def,
+       resolve_label_entries_def, AllCaseEqs()] >>
+  strip_tac >> gvs[] >>
+  `MAP (\f. if f.fn_name = fn.fn_name then fn else f)
+       unit.cu_context.ctx_functions = MAP I unit.cu_context.ctx_functions` by
+    (irule MAP_CONG >> rw[] >> metis_tac[lookup_unique_function_unique]) >>
+  fs[MAP_ID] >>
+  drule lookup_unique_function_FILTER >> strip_tac >>
+  gvs[replace_unique_function_def, no_ctor_empty_label_map,
+      apply_unit_data_relabels_def]
+QED
+
+Theorem dret_desugar_named_noop[local]:
+  !names unit supply unit' supply'.
+    EVERY no_dret unit.cu_context.ctx_functions /\
+    run_named_fn_schedules execute_configured_fn_pass rp
+      [CFP_Simple VP_DretDesugar] names unit supply = SOME (unit',supply') ==>
+    unit' = unit /\ supply' = supply
+Proof
+  Induct >- simp[run_named_fn_schedules_def] >>
+  rpt gen_tac >> strip_tac >>
+  drule run_named_fn_schedules_cons_success >> strip_tac >>
+  drule_all dret_desugar_configured_noop >> strip_tac >> gvs[] >>
+  metis_tac[]
+QED
+
+Theorem dret_desugar_mapped_identity:
+  ^dret_desugar_mapped_identity
+Proof
+  simp[run_pipeline_stage_def, run_mapped_functions_def] >>
+  metis_tac[dret_desugar_named_noop]
 QED
