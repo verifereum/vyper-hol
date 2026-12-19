@@ -100,7 +100,7 @@ Proof
   rw[] >> intLib.ARITH_TAC
 QED
 
-Triviality signextend_bounds:
+Theorem signextend_bounds:
   ∀b. b ≤ 256 ⇒
     INT256_MIN ≤ -&(2 ** (b - 1)) ∧
     &(2 ** (b - 1)) - 1 ≤ INT256_MAX
