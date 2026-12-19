@@ -99,7 +99,7 @@ Proof
                     FLOOKUP_UPDATE, n2w_w2n]
 QED
 
-Theorem le_untracked_root_visited[local]:
+Theorem le_untracked_root_visited:
   !dfg bp xs v.
     ~bp_may_include_untracked_root dfg bp xs v ==>
     !ys. set ys SUBSET set xs ==> ~bp_may_include_untracked_root dfg bp ys v
@@ -175,7 +175,7 @@ Proof
   metis_tac[le_untracked_root_visited, LIST_TO_SET, EMPTY_SUBSET]
 QED
 
-Theorem le_dyn_add_value[local]:
+Theorem le_ptr_add_value:
   offset_by (Ptr (Allocation aid) src_off) (SOME (w2n (x:256 word))) =
     Ptr (Allocation aid) off /\
   (!d. src_off = SOME d ==> w = n2w (b + d)) ==>
@@ -185,7 +185,7 @@ Proof
   rpt strip_tac >> gvs[GSYM word_add_n2w, n2w_w2n, WORD_ADD_ASSOC]
 QED
 
-Theorem le_dyn_sub_value[local]:
+Theorem le_ptr_sub_value:
   sub_offset_by (Ptr (Allocation aid) src_off) (SOME (w2n (x:256 word))) =
     Ptr (Allocation aid) off /\
   (!d. src_off = SOME d ==> w = n2w (b + d)) ==>
@@ -245,10 +245,10 @@ Proof
   rename1 `FLOOKUP s.vs_vars src = SOME sw`
   >- (qexists_tac `src_off` >>
       simp[gen_step_def, dyn_alloc_site_def, gen_derived_root_def, op_root_def, FLOOKUP_set_prov] >>
-      metis_tac[le_dyn_add_value])
+      metis_tac[le_ptr_add_value])
   >- (qexists_tac `src_off` >>
       simp[gen_step_def, dyn_alloc_site_def, gen_derived_root_def, op_root_def, FLOOKUP_set_prov] >>
-      metis_tac[le_dyn_add_value, WORD_ADD_COMM])
+      metis_tac[le_ptr_add_value, WORD_ADD_COMM])
   >- (qexistsl_tac [`src`,`src_off`,`sw`] >>
       gvs[gen_step_def, dyn_alloc_site_def, gen_derived_root_def, op_root_def, FLOOKUP_set_prov,
           le_dyn_arith_at_def] >>
@@ -263,7 +263,7 @@ Proof
       gvs[gen_step_def, dyn_alloc_site_def, gen_derived_root_def, op_root_def, FLOOKUP_set_prov])
   >- (qexists_tac `src_off` >>
       simp[gen_step_def, dyn_alloc_site_def, gen_derived_root_def, op_root_def, FLOOKUP_set_prov] >>
-      metis_tac[le_dyn_sub_value])
+      metis_tac[le_ptr_sub_value])
   >- (qexistsl_tac [`src`,`src_off`,`sw`] >>
       gvs[gen_step_def, dyn_alloc_site_def, gen_derived_root_def, op_root_def, FLOOKUP_set_prov,
           le_dyn_arith_at_def] >>
