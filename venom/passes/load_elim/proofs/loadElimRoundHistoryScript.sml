@@ -7,6 +7,7 @@ Ancestors
   loadElimHomogeneousCurrentness loadElimLastWriter
   contextCodegenRel venomExecSemantics venomExecProofs venomExecProps venomInstProps
   loadElimRoundNames loadElimKeyShapeInvariant loadElimDefs loadElimResultComposition
+  loadElimSites loadElimConfiguredGeneration o2DynRootsDefs cfgTransformProofs
   venomState stateEquiv stateFrame venomInst venomWf venomFnInstsProofs
   finite_map pred_set arithmetic list
 
@@ -210,6 +211,78 @@ Overload "le_round_position" = ``
     ?bb tb. lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
       lookup_block t.vs_current_bb out.fn_blocks = SOME tb /\
       t.vs_inst_idx + LENGTH bb.bb_instructions = s.vs_inst_idx + LENGTH tb.bb_instructions``
+
+Overload "le_round_preserves_allocations" = ``
+  \fn out. !bb tb n.
+    MEM bb fn.fn_blocks /\ MEM tb out.fn_blocks /\ bb.bb_label = tb.bb_label /\
+    n < LENGTH bb.bb_instructions ==>
+    let i = EL n bb.bb_instructions;
+        j = EL (LENGTH tb.bb_instructions - LENGTH bb.bb_instructions + n) tb.bb_instructions in
+    (MEM i.inst_opcode [DALLOCA; BUMP] \/ MEM j.inst_opcode [DALLOCA; BUMP]) ==> i = j``
+
+Theorem le_round_preserves_allocations:
+  wf_function fn /\ wf_function out /\ le_configured_context ctx /\
+  out = FST (load_elim_one su ctx g result original fn) ==>
+  le_round_preserves_allocations fn out
+Proof
+  strip_tac >> rpt gen_tac >> strip_tac >> gvs[] >>
+  `lookup_block bb.bb_label fn.fn_blocks = SOME bb /\
+   lookup_block bb.bb_label (FST (load_elim_one su ctx g result original fn)).fn_blocks =
+      SOME tb` by
+    metis_tac[wf_lookup_block] >>
+  qabbrev_tac `i = EL n bb.bb_instructions` >>
+  qabbrev_tac `j = EL (LENGTH tb.bb_instructions - LENGTH bb.bb_instructions + n)
+                       tb.bb_instructions` >>
+  Cases_on `i = j` >- simp[] >>
+  `(i.inst_opcode = ctx.lctx_config.lc_load \/
+     ctx.lctx_config.lc_store = SOME i.inst_opcode) /\
+   (j.inst_opcode = ASSIGN \/ j.inst_opcode = NOP)` by
+    (match_mp_tac (Q.INST [`lbl` |-> `bb.bb_label`] le_round_point_replacement) >>
+     simp[Abbr `i`, Abbr `j`]) >>
+  fs[] >> imp_res_tac le_configured_load_opcode >>
+  imp_res_tac loadElimConfiguredGenerationTheory.le_configured_store_opcode >> gvs[]
+QED
+
+Triviality le_padded_dyn_alloc_site:
+  padded_exec_equiv G s t /\
+  (!v. MEM (Var v) i.inst_operands ==> v NOTIN G) ==>
+  dyn_alloc_site i s = dyn_alloc_site i t
+Proof
+  strip_tac >>
+  `s.vs_fmp = t.vs_fmp` by
+    fs[padded_exec_equiv_def, execution_frame_def, venom_state_component_equality] >>
+  `!op. MEM op i.inst_operands ==> eval_operand op s = eval_operand op t` by
+    (rpt strip_tac >> irule (Q.INST [`V` |-> `G`] le_padded_operand_agreement) >>
+     fs[padded_exec_equiv_def] >> metis_tac[]) >>
+  Cases_on `i.inst_opcode = BUMP`
+  >- (simp[dyn_alloc_site_def] >> rpt CASE_TAC >> gvs[]) >>
+  simp[dyn_alloc_site_def] >> rpt CASE_TAC >> gvs[]
+QED
+
+Theorem le_round_occ_site_agree:
+  le_round_preserves_allocations fn out /\ DISJOINT G (set (fn_all_vars fn)) /\
+  LIST_REL (le_round_history_pair fn out G) h hs /\ padded_exec_equiv G s t ==>
+  le_occ_site dfg fn h s = le_occ_site dfg out hs t
+Proof
+  strip_tac >> irule (BETA_RULE le_occ_site_agree) >> conj_tac
+  >- fs[padded_exec_equiv_def, execution_frame_def, venom_state_component_equality] >>
+  irule LIST_REL_mono >> goal_assum (drule_at Any) >>
+  namedCases_on `x` ["bb n f s1 u", "bb s1 u"] >>
+  namedCases_on `y` ["tb m k t1 v", "tb t1 v"] >>
+  simp[le_frozen_occ_coordinates_def, le_occ_pre_def, le_padded_control_normalized] >>
+  strip_tac >>
+  qabbrev_tac `i = EL n bb.bb_instructions` >>
+  qabbrev_tac `j = EL m tb.bb_instructions` >>
+  qpat_x_assum `le_round_preserves_allocations fn out`
+    (qspecl_then [`bb`, `tb`, `n`] mp_tac) >>
+  simp[GSYM markerTheory.Abbrev_def] >>
+  strip_tac >>
+  Cases_on `i = j`
+  >- (gvs[] >> irule (Q.INST [`G` |-> `G`] le_padded_dyn_alloc_site) >> simp[] >>
+      fs[IN_DISJOINT, Abbr `i`] >>
+      metis_tac[inst_operand_var_in_fn_all_vars, EL_MEM]) >>
+  gvs[dyn_alloc_site_def]
+QED
 
 Triviality le_round_step_occ_pair:
   le_occ_prefix C fn s0 es i s /\ wf_function fn /\ fn_inst_wf fn /\
