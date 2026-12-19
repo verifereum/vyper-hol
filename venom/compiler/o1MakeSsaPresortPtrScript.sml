@@ -14,6 +14,7 @@ Ancestors
   makeSsaPresortLockstep makeSsaPresortOrigin o1ContractMakeSsaPresort
   o1ContractMakeSsaPresortDefs makeSsaOrderCtx makeSsaOrder makeSsaCurrentWfSsa
   venomWf venomInst irSupply
+  makeSsaCurrentPlacementDefs
 
 Triviality mssa_replay_origins:
   current_wf_phi_context s fn renamed s' A H events /\
@@ -351,7 +352,7 @@ Proof
 QED
 
 Triviality mssa_presort_entry_shape:
-  make_ssa_input_ok fn /\ fn_inst_wf fn /\ wf_function fn /\
+  make_ssa_precondition fn /\ fn_inst_wf fn /\ wf_function fn /\
   first_block_no_preds fn /\ first_block_no_phi fn /\ make_ssa_presort_run fn fn0 ==>
   fn_entry_label fn0 = fn_entry_label fn /\ first_block_no_phi fn0
 Proof
@@ -361,7 +362,7 @@ Proof
 QED
 
 Triviality mssa_presort_dalloca:
-  o1_ctx_shape C /\ EVERY make_ssa_input_ok C.ctx_functions /\
+  o1_ctx_shape C /\ EVERY make_ssa_precondition C.ctx_functions /\
   LIST_REL make_ssa_presort_run C.ctx_functions C0.ctx_functions /\
   ctx_has_dalloca C0 ==>
   ctx_has_dalloca C
@@ -369,7 +370,7 @@ Proof
   simp[ctx_has_dalloca_def, EXISTS_MEM] >> rpt strip_tac >>
   drule_all LIST_REL_MEM_IMP_R >> strip_tac >>
   rename1 `make_ssa_presort_run src dst` >>
-  `make_ssa_input_ok src /\ o1_fn_shape C src` by metis_tac[o1_ctx_shape_def, EVERY_MEM] >>
+  `make_ssa_precondition src /\ o1_fn_shape C src` by metis_tac[o1_ctx_shape_def, EVERY_MEM] >>
   `fn_inst_wf src /\ wf_function src /\ first_block_no_preds src /\ first_block_no_phi src`
     by fs[o1_fn_shape_def] >>
   qpat_x_assum `make_ssa_presort_run src dst`
@@ -418,7 +419,7 @@ Proof
 QED
 
 Theorem make_ssa_presort_stopped_frame:
-  o1_ctx_shape C /\ EVERY make_ssa_input_ok C.ctx_functions /\
+  o1_ctx_shape C /\ EVERY make_ssa_precondition C.ctx_functions /\
   C'.ctx_entry = C.ctx_entry /\
   LIST_REL make_ssa_presort_run C.ctx_functions C'.ctx_functions /\
   vs.vs_vars = FEMPTY /\ ~vs.vs_halted /\
@@ -437,7 +438,7 @@ Proof
   `ctx_bisim C C'` by metis_tac[make_ssa_stage_presort_bisim] >>
   `ctx_has_dalloca C' ==> ctx_has_dalloca C` by metis_tac[mssa_presort_dalloca] >>
   qabbrev_tac `cert = \f g pos R.
-    pos = make_ssa_pos f g /\ make_ssa_input_ok f /\ fn_inst_wf f /\
+    pos = make_ssa_pos f g /\ make_ssa_precondition f /\ fn_inst_wf f /\
     wf_function f /\ first_block_no_preds f /\ first_block_no_phi f /\
     ?t t' renamed A H events.
       current_wf_phi_context t f renamed t' A H events /\
@@ -452,7 +453,7 @@ Proof
      qabbrev_tac `f = EL n C.ctx_functions` >>
      qabbrev_tac `g = EL n C'.ctx_functions` >>
      `MEM f C.ctx_functions` by simp[Abbr `f`, EL_MEM] >>
-     `o1_fn_shape C f /\ make_ssa_input_ok f` by metis_tac[o1_ctx_shape_def, EVERY_MEM] >>
+     `o1_fn_shape C f /\ make_ssa_precondition f` by metis_tac[o1_ctx_shape_def, EVERY_MEM] >>
      `make_ssa_presort_run f g` by fs[Abbr `f`, Abbr `g`, LIST_REL_EL_EQN] >>
      `fn_inst_wf f /\ wf_function f /\ first_block_no_preds f /\ first_block_no_phi f`
        by fs[o1_fn_shape_def] >>

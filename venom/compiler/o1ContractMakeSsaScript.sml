@@ -14,6 +14,7 @@
  *)
 Theory o1ContractMakeSsa
 Ancestors
+  makeSsaCurrentPlacementDefs
   o1MakeSsaStageFrame
   o1CtxShapeProps
   o1PassContract o1PassLift o1ComposeSupport venomPassSchedule
@@ -29,7 +30,7 @@ Ancestors
 (* Every memory fact that exempts revert forwarding carries over. *)
 Theorem make_ssa_stage_mem_inv:
   ctx_pass_stage rpolicy (CFP_Simple VP_MakeSSA) view C C' /\
-  o1_ctx_shape C /\ EVERY make_ssa_input_ok C.ctx_functions /\
+  o1_ctx_shape C /\ EVERY make_ssa_precondition C.ctx_functions /\
   vs.vs_vars = FEMPTY /\ ~vs.vs_halted /\
   mem_corr_closed_rf M /\ mem_inv M C vs ==>
   mem_inv M C' vs
@@ -54,7 +55,7 @@ QED
 (* The first run's output meets the second run's input rows. *)
 Theorem make_ssa_stage_input_ok:
   ctx_pass_stage rpolicy (CFP_Simple VP_MakeSSA) view C C' /\
-  o1_ctx_shape C /\ EVERY make_ssa_input_ok C.ctx_functions ==>
+  o1_ctx_shape C /\ EVERY make_ssa_precondition C.ctx_functions ==>
   EVERY make_ssa_input_ok C'.ctx_functions
 Proof
   strip_tac >> drule make_ssa_stage_length >> strip_tac >>
@@ -70,14 +71,14 @@ QED
 (* The second run's output is SSA. *)
 Theorem make_ssa_stage_wf_ssa:
   ctx_pass_stage rpolicy (CFP_Simple VP_MakeSSA) view C C' /\
-  o1_ctx_shape C /\ EVERY make_ssa_input_ok C.ctx_functions ==>
+  o1_ctx_shape C /\ EVERY make_ssa_precondition C.ctx_functions ==>
   EVERY wf_ssa C'.ctx_functions
 Proof
   strip_tac >> drule make_ssa_stage_length >> strip_tac >>
   simp[EVERY_EL] >> rpt strip_tac >>
   `n < LENGTH C.ctx_functions` by gvs[] >>
   drule_all make_ssa_stage_el >> strip_tac >>
-  irule make_ssa_current_fn_wf_ssa >> gvs[make_ssa_input_ok_def] >>
+  irule make_ssa_current_fn_wf_ssa >> gvs[make_ssa_precondition_def] >>
   metis_tac[]
 QED
 
@@ -99,6 +100,10 @@ Proof
   rpt gen_tac >> strip_tac >>
   `EVERY make_ssa_input_ok C.ctx_functions /\ o1_src_inv D C vs` by
     fs[o1_walk_src_inv_def] >>
+  `EVERY make_ssa_precondition C.ctx_functions` by
+    fs[EVERY_MEM, make_ssa_input_ok_iff_precondition] >>
+  `EVERY make_ssa_precondition C.ctx_functions` by
+    fs[EVERY_MEM, make_ssa_input_ok_iff_precondition] >>
   `vs.vs_vars = FEMPTY /\ ~vs.vs_halted` by
     gvs[o1_initial_state_ok_def] >>
   conj_tac >- metis_tac[make_ssa_stage_sim_fuel] >>
@@ -140,6 +145,10 @@ Proof
   `EL 4 o1_fn_passes = CFP_Simple VP_MakeSSA` by simp[o1_fn_passes_def] >>
   simp[o1_inv_def, pass_fuel_def] >>
   rpt gen_tac >> strip_tac >>
+  `EVERY make_ssa_precondition C.ctx_functions` by
+    fs[EVERY_MEM, make_ssa_input_ok_iff_precondition] >>
+  `EVERY make_ssa_precondition C.ctx_functions` by
+    fs[o1_inv_def, o1_lowered_inv_def, EVERY_MEM, make_ssa_input_ok_iff_precondition] >>
   `vs.vs_vars = FEMPTY /\ ~vs.vs_halted` by
     gvs[o1_initial_state_ok_def] >>
   conj_tac >- (fs[o1_pre_def] >> metis_tac[make_ssa_stage_sim_fuel]) >>

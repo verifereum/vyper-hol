@@ -4,10 +4,11 @@ Ancestors
   concretizePtrCoverageStaticMemReachability frameRawProjection o1PassLift
   o1PassContract ptrDiscipline callLayoutDefs venomWf venomInst stateFrame
   list finite_map pred_set
+  makeSsaCurrentPlacementDefs
 
 Theorem make_ssa_stage_raw_frame:
   ctx_pass_stage rpolicy (CFP_Simple VP_MakeSSA) view C C' /\
-  o1_ctx_shape C /\ EVERY make_ssa_input_ok C.ctx_functions /\
+  o1_ctx_shape C /\ EVERY make_ssa_precondition C.ctx_functions /\
   vs.vs_vars = FEMPTY /\ ~vs.vs_halted /\ raw_reachable vs C' fn' i' s' ==>
   ?fn i s. raw_reachable vs C fn i s /\ execution_frame s' = execution_frame s
 Proof
@@ -27,7 +28,7 @@ Proof
     (mp_tac o MATCH_MP frame_reachable_lockstep) >>
   disch_then (qspecl_then
     [`\fn fn0 pos. pos = make_ssa_pos fn fn0 /\ o1_fn_shape C fn /\
-        make_ssa_input_ok fn /\ make_ssa_presort_run fn fn0`, `C`] mp_tac) >>
+        make_ssa_precondition fn /\ make_ssa_presort_run fn fn0`, `C`] mp_tac) >>
   simp[] >> strip_tac >>
   drule_all lockstep_rel >> strip_tac >>
   `EVERY wf_function C.ctx_functions` by
@@ -39,7 +40,7 @@ QED
 
 Theorem make_ssa_src_stage_observation:
   ctx_pass_stage rpolicy (CFP_Simple VP_MakeSSA) view C C' /\
-  o1_ctx_shape C /\ EVERY make_ssa_input_ok C.ctx_functions /\
+  o1_ctx_shape C /\ EVERY make_ssa_precondition C.ctx_functions /\
   vs.vs_vars = FEMPTY /\ ~vs.vs_halted /\
   raw_reachable vs C' fn' inst' s' /\
   inst'.inst_opcode <> ASSIGN /\ inst'.inst_opcode <> NOP /\
@@ -69,7 +70,7 @@ Proof
     (mp_tac o MATCH_MP frame_reachable_lockstep) >>
   disch_then (qspecl_then
     [`\fn fn0 pos. pos = make_ssa_pos fn fn0 /\ o1_fn_shape C fn /\
-        make_ssa_input_ok fn /\ make_ssa_presort_run fn fn0`, `C`] mp_tac) >>
+        make_ssa_precondition fn /\ make_ssa_presort_run fn fn0`, `C`] mp_tac) >>
   simp[] >> strip_tac >>
   drule_all lockstep_paired >> strip_tac >>
   drule_all inst_pair_ops >> strip_tac >>

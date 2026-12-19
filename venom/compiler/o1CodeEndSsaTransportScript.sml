@@ -1,5 +1,6 @@
 Theory o1CodeEndSsaTransport
 Ancestors
+  makeSsaCurrentPlacementDefs makeSsaCurrentInputOk
   o1ContractMakeSsaReplay o1ContractMakeSsaPresort o1ContractMakeSsaPresortDefs
   makeSsaPresortLockstep makeSsaOrderFrame makeSsaOrderCtx makeSsaOrder
   o1LabelFlowRetention stateFrame finite_map callLayoutDefs
@@ -115,6 +116,8 @@ Theorem code_end_ssa_presort_certified[local]:
         execution_frame t = execution_frame s) L C C'
 Proof
   strip_tac >>
+  `EVERY make_ssa_precondition C.ctx_functions` by
+    fs[EVERY_MEM, make_ssa_input_ok_iff_precondition] >>
   `ctx_bisim C C'` by metis_tac[make_ssa_stage_presort_bisim] >>
   asm_simp_tac bool_ss [code_end_certified_ctx_def] >>
   rewrite_tac[LIST_REL_EL_EQN] >> conj_tac
@@ -125,6 +128,7 @@ Proof
   `MEM f C.ctx_functions` by simp[Abbr `f`, EL_MEM] >>
   `o1_fn_shape C f /\ make_ssa_input_ok f` by
     metis_tac[o1_ctx_shape_def, EVERY_MEM] >>
+  `make_ssa_precondition f` by fs[make_ssa_input_ok_iff_precondition] >>
   `make_ssa_presort_run f g` by fs[Abbr `f`, Abbr `g`, LIST_REL_EL_EQN] >>
   `fn_inst_wf f /\ wf_function f /\ first_block_no_preds f /\
    first_block_no_phi f` by fs[o1_fn_shape_def] >>
@@ -171,7 +175,10 @@ Theorem code_end_ssa_stage_read_origin:
     code_end_var f v /\ eval_operand (Var v) s = SOME w /\
     execution_frame t = execution_frame s
 Proof
-  strip_tac >> drule_all make_ssa_stage_presort >> strip_tac >>
+  strip_tac >>
+  `EVERY make_ssa_precondition C.ctx_functions` by
+    fs[EVERY_MEM, make_ssa_input_ok_iff_precondition] >>
+  drule_all make_ssa_stage_presort >> strip_tac >>
   drule_all code_end_ssa_presort_certified >>
   disch_then (qspec_then `vs.vs_labels` assume_tac) >>
   drule ptr_raw_reachable_frame >> strip_tac >>
