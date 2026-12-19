@@ -1773,3 +1773,49 @@ val () =
      else raise Fail "t1_final change not as read"
   end;
 val () = print_text "focus_stopped_filling_replay_for, final (t1_final)" t1_final;
+
+(* C: the same padded exemption in T2-T6 and focus_finalizer_select_replay_own,
+   on top of their code-end texts.  Only the exemption inside each excuse
+   trace (the "?eom q0 ..." block) is padded; the selected replay's own
+   per-request conjunct, already padded, is left alone.  No hypothesis is
+   added to any of them. *)
+fun is_excuse_trace t =
+  is_exists t andalso
+  (case map (fst o dest_var) (fst (strip_exists t)) of
+       "eom" :: "q0" :: _ => true
+     | _ => false);
+fun pad_excuses t =
+  if is_excuse_trace t then pad_map t
+  else if is_comb t then mk_comb (pad_excuses (rator t), pad_excuses (rand t))
+  else if is_abs t then let val (v, b) = dest_abs t in mk_abs (v, pad_excuses b) end
+  else t;
+fun count_exemptions t = length (find_terms is_exemption t);
+fun padded_text label old n =
+  let val () = pads := 0
+      val new = pad_excuses old
+      val () = if !pads = n then () else raise Fail (label ^ ": " ^ Int.toString (!pads) ^ " exemptions padded")
+      val () = if count_exemptions new = count_exemptions old then ()
+               else raise Fail (label ^ ": exemption count moved")
+      val () = if aconv (pad_excuses old) new andalso not (aconv old new) then ()
+               else raise Fail (label ^ ": no change")
+      val (oh, _) = dest_imp (snd (strip_forall old))
+      val (nh, _) = dest_imp (snd (strip_forall new))
+      val () = if aconv oh nh then () else raise Fail (label ^ ": hypotheses moved")
+  in print (label ^ ": OLD IS THE CODE-END TEXT; NEW PADS " ^ Int.toString n ^
+            " EXEMPTION(S) IN ITS EXCUSE TRACE(S), HYPOTHESES UNCHANGED\n");
+     print_text (label ^ ", padded (NEW)") new;
+     new end;
+fun code_end_exit stored =
+  let val () = exits := 0
+      val t = close_tm (exit_rw false (concl stored))
+  in if !exits = 1 then t else raise Fail "exit count" end;
+val t2_pad_new = padded_text "focus_v3_exit_from_replay_for (T2)"
+  (code_end_exit gasFocusReplayExitTheory.focus_v3_exit_from_replay_for) 1;
+val t3_pad_new = padded_text "focus_static_replay_exit_for (T3)"
+  (code_end_exit gasFocusStaticReplayTheory.focus_static_replay_exit_for) 1;
+val t4_pad_new = padded_text "focus_producer_finalizer_own_exit (T4)"
+  (code_end_exit gasFocusPrefixDriverTheory.focus_producer_finalizer_own_exit) 1;
+val t5_pad_new = padded_text "focus_producer_finalizer_static_own (T5)"
+  (code_end_exit gasFocusStaticPrefixDriverTheory.focus_producer_finalizer_static_own) 1;
+val select_pad_new = padded_text "focus_finalizer_select_replay_own" (close_tm new_text) 1;
+val t6_pad_new = padded_text "focus_finalizer_selected_request_replay_own (T6), arm and exit" selected_new 2;
