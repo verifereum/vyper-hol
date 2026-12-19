@@ -5,7 +5,8 @@ Ancestors
   loadElimOccurrence loadElimLastWriter loadElimReachableSSA loadElimReachableNormalize
   loadElimExitCurrentness loadElimConfiguredGeneration venomMemProps
   loadElimTransferProvenance
-  loadElimKeyShapeInvariant loadElimDefs
+  loadElimKeyShapeInvariant loadElimDefs loadElimOccurrenceRead
+  loadElimSingletonCurrentness loadElimOperandValidity loadElimKeyReadOperational
   basePtrDefs dfgDefs dfgAnalysisProps cfgDefs contextCodegenRel codegenRel memLocDefs venomMemDefs
   venomExecSemantics venomExecProofs venomInst venomState venomWf finite_map words arithmetic rich_list
   dftGasFromListTraceDefs list
@@ -395,4 +396,40 @@ Proof
                   `rest` |-> `rest`, `cfg` |-> `cfg`, `v` |-> `v`, `addr` |-> `a`]
     le_nonmemory_normalized_address_untracked) >> simp[] >>
   disch_then irule >> conj_tac >> first_assum ACCEPT_TAC
+QED
+
+Theorem le_nonmemory_retained_step_keeps:
+  wf_function fn /\ ssa_form fn /\ FINITE R /\
+  (!inst out rest.
+     MEM inst (fn_insts fn) /\
+     (inst.inst_opcode = ALLOCA \/ inst.inst_opcode = DALLOCA \/
+      inst.inst_opcode = BUMP) /\
+     inst.inst_outputs = out::rest ==> out IN R) /\
+  (!inst v rest.
+     MEM inst (fn_insts fn) /\
+     MEM inst.inst_opcode le_nonmemory_opcodes /\
+     inst.inst_operands = Var v :: rest ==>
+     v NOTIN pointer_derived_vars fn R) /\
+  MEM inst (fn_insts fn) /\ inst = EL n bb.bb_instructions /\ inst_wf inst /\
+  ctx.lctx_dfg = dfg_build_function fn /\ ctx.lctx_bp = bp_analyze cfg fn /\
+  le_configured_context ctx /\ ctx.lctx_addr_space <> AddrSp_Memory /\
+  wf_alias_sets ctx.lctx_aliases /\ le_inst_operands_valid ctx.lctx_dfg inst s /\
+  FLOOKUP (unwrap_load_lattice (load_transfer ctx inst initial)) key = SOME ops /\
+  (!op. ops = [op] ==> ~le_transfer_generates ctx inst key op) /\
+  le_location_range sites
+    (load_key_to_memloc ctx.lctx_dfg ctx.lctx_bp ctx.lctx_addr_space key)
+    a (addr_space_word_scale ctx.lctx_addr_space) ==>
+  le_occ_keeps ctx.lctx_addr_space a (StepOcc bb n fuel s t)
+Proof
+  strip_tac >>
+  qpat_x_assum `inst = _` SUBST_ALL_TAC >>
+  irule le_configured_retained_step_keeps >>
+  qexistsl [`ctx`, `initial`, `EL n bb.bb_instructions`, `key`, `ops`] >> simp[] >>
+  qexists_tac `sites` >> simp[] >> rpt strip_tac >>
+  gvs[] >>
+  drule_all le_configured_store_write_generation >> strip_tac >>
+  drule_all le_nonmemory_generation_untracked >> strip_tac >>
+  `le_inst_operands_valid ctx.lctx_dfg (EL n bb.bb_instructions) s` by fs[] >>
+  drule_all le_configured_unrooted_generation_range >>
+  gvs[w2n_n2w, LESS_MOD]
 QED
