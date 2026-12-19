@@ -3,7 +3,7 @@ Ancestors
   loadElimStaticPhiClosure loadElimRoundStructure loadElimRoundUniqueness loadElimDefs
   loadElimKeyShapeInvariant loadElimOriginHelpers branchOptCheckProofs
   loadElimOperationalHistory loadElimTargetWrites loadElimPhiCapture loadElimOccurrenceCoverage
-  passSimulationProps passTransform indexedLists venomWf venomInst
+  passSimulationProps passTransform passSharedDefs indexedLists venomWf venomInst
   venomExecProofs list rich_list arithmetic
 
 Theorem le_round_block_coordinates:
@@ -24,6 +24,33 @@ Proof
     (assume_tac o MATCH_MP le_round_blocks o SYM) >>
   `bb.bb_label = lbl` by metis_tac[lookup_block_label] >>
   imp_res_tac lookup_block_LIST_REL >> gvs[] >> metis_tac[]
+QED
+
+Theorem le_round_point_replacement:
+  lookup_block lbl fn.fn_blocks = SOME bb /\
+  lookup_block lbl (FST (load_elim_one su ctx g result original fn)).fn_blocks = SOME tb /\
+  n < LENGTH bb.bb_instructions /\
+  i = EL n bb.bb_instructions /\
+  j = EL (LENGTH tb.bb_instructions - LENGTH bb.bb_instructions + n) tb.bb_instructions /\
+  i <> j ==>
+  (i.inst_opcode = ctx.lctx_config.lc_load \/
+   ctx.lctx_config.lc_store = SOME i.inst_opcode) /\
+  (j.inst_opcode = ASSIGN \/ j.inst_opcode = NOP)
+Proof
+  strip_tac >>
+  qpat_assum `lookup_block lbl fn.fn_blocks = SOME bb`
+    (strip_assume_tac o MATCH_MP (Q.INST [`su` |-> `su`, `ctx` |-> `ctx`,
+      `g` |-> `g`, `result` |-> `result`, `original` |-> `original`]
+      le_round_block_coordinates)) >>
+  fs[LIST_REL_EL_EQN] >>
+  first_x_assum (qspec_then `n` mp_tac) >>
+  simp[EL_APPEND_EQN] >> strip_tac >> gvs[EL_APPEND_EQN] >>
+  mp_tac (Q.INST [`ctx` |-> `ctx with lctx_dfg := graph`,
+    `actions` |-> `selected`, `inst` |-> `EL n bb.bb_instructions`, `transformed` |->
+    `load_elim_inst (ctx with lctx_dfg := graph) selected ll (EL n bb.bb_instructions)`]
+    load_elim_inst_changed) >>
+  impl_tac >- metis_tac[] >>
+  simp[] >> strip_tac >> gvs[mk_assign_inst_def, mk_nop_inst_def]
 QED
 
 Theorem le_round_unchanged_fetch:
