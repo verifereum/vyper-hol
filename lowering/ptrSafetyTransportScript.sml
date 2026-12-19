@@ -226,7 +226,7 @@ QED
 (* ===== Counted paths ===== *)
 
 Theorem gas_path_ptr_edge_allocas_from[local]:
-  gas_path_ptr_edge F D lo ctx fn PG G tn s n G' tn' (OK t) /\
+  gas_path_ptr_edge retaint D lo ctx fn PG G tn s n G' tn' (OK t) /\
   allocas_from lower s /\ lower <= s.vs_alloca_next ==>
   allocas_from lower t /\ lower <= t.vs_alloca_next
 Proof
@@ -329,7 +329,7 @@ QED
    independent of the floor used to check pointer safety. *)
 Theorem gas_path_ptr_allocas_from:
   !D lo ctx fn PG G tn s marks H u r.
-    gas_path_ptr F D lo ctx fn PG G tn s marks H u r ==>
+    gas_path_ptr retaint D lo ctx fn PG G tn s marks H u r ==>
     !lower t. r = OK t /\ allocas_from lower s /\
       lower <= s.vs_alloca_next ==>
       allocas_from lower t /\ lower <= t.vs_alloca_next

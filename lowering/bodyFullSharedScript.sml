@@ -169,7 +169,7 @@ Proof
 QED
 
 Theorem return_buf_allocas_suffix:
-  gas_origin_ptr_path F (D, lo, explicit, ctx, func, PG)
+  gas_origin_ptr_path retaint (D, lo, explicit, ctx, func, PG)
     (s, G, tn) marks (OK t, G', tn') /\
   return_buf_frame d cenv sa s /\
   (!bw capacity. d = SOME (bw, capacity) ==>
@@ -188,12 +188,12 @@ QED
 (* Attach the allocation half of return_buf_sep to an existing outcome,
    using its own successful path. *)
 Theorem gas_outcome_full_mods_return_buf_allocas_from:
-  gas_outcome_full_mods F (DF, lo, explicit, ctx, func, PG) mods cx st0 source
+  gas_outcome_full_mods retaint (DF, lo, explicit, ctx, func, PG) mods cx st0 source
     (es, s, G, tn) Q R /\
   return_buf_frame d cenv sa s /\
   (!bw capacity. d = SOME (bw, capacity) ==>
      allocas_from (w2n bw + capacity) s) ==>
-  gas_outcome_full_mods F (DF, lo, explicit, ctx, func, PG) mods cx st0 source
+  gas_outcome_full_mods retaint (DF, lo, explicit, ctx, func, PG) mods cx st0 source
     (es, s, G, tn)
     (\H res ee G' tn' t.
       Q H res ee G' tn' t /\
@@ -201,7 +201,7 @@ Theorem gas_outcome_full_mods_return_buf_allocas_from:
          allocas_from (w2n bw + capacity) t)) R
 Proof
   strip_tac >>
-  qpat_x_assum `gas_outcome_full_mods F _ _ _ _ _ _ _ _`
+  qpat_x_assum `gas_outcome_full_mods retaint _ _ _ _ _ _ _ _`
     (strip_assume_tac o ONCE_REWRITE_RULE [gas_outcome_full_mods_def]) >>
   rewrite_tac[gas_outcome_full_mods_def] >> qexists_tac `marks`
   >- (disj1_tac >> metis_tac[])
@@ -209,7 +209,7 @@ Proof
       qexistsl_tac [`res`, `ee`, `r`, `G'`, `tn'`] >> simp[] >>
       rpt strip_tac >> first_x_assum drule >> strip_tac >> gvs[] >>
       disj1_tac >>
-      qpat_assum `gas_origin_ptr_path F _ _ _ (OK t,G',tn')`
+      qpat_assum `gas_origin_ptr_path retaint _ _ _ (OK t,G',tn')`
         (mp_then Any mp_tac return_buf_allocas_suffix) >>
       simp[] >>
       disch_then (qspecl_then [`sa`,`cenv`] mp_tac) >>
@@ -219,10 +219,10 @@ Proof
 QED
 
 Theorem gas_outcome_full_mods_return_buf_allocas:
-  gas_outcome_full_mods F (DF, lo, explicit, ctx, func, PG) mods cx st0 source
+  gas_outcome_full_mods retaint (DF, lo, explicit, ctx, func, PG) mods cx st0 source
     (es, s, G, tn) Q R /\
   return_buf_frame d cenv sa s /\ return_buf_sep d cenv es s ==>
-  gas_outcome_full_mods F (DF, lo, explicit, ctx, func, PG) mods cx st0 source
+  gas_outcome_full_mods retaint (DF, lo, explicit, ctx, func, PG) mods cx st0 source
     (es, s, G, tn)
     (\H res ee G' tn' t.
       Q H res ee G' tn' t /\
