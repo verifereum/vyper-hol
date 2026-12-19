@@ -365,10 +365,9 @@ Proof
 QED
 
 val pre_ssa_available = ``\live ctx.
-  fn_defs_reach_uses live /\ ctx.icf_multi_defined = icf_multi_defined_vars live /\
-  EVERY (\i. i.inst_opcode <> PHI) (fn_insts live)``
+  fn_defs_reach_uses live /\ ctx.icf_multi_defined = icf_multi_defined_vars live``
 
-Theorem ircf_edit_pre_ssa_available:
+Theorem ircf_edit_definite_assignment:
   wf_function live /\ ctx.icf_dfg = dfg_build_function live /\
   ^pre_ssa_available live ctx /\ live.fn_blocks = pre ++ [bb] ++ post /\
   ircf_try_forward ctx bb k = SOME xs /\
@@ -386,21 +385,20 @@ Proof
                    `k` |-> `k`, `xs` |-> `xs`] ircf_edit_uses_available) >>
   asm_simp_tac bool_ss [] >> disch_tac >>
   drule_all_then strip_assume_tac ircf_forwarded_operands >>
-  `EVERY (\i. i.inst_opcode <> PHI) bb.bb_instructions` by
-    (fs[EVERY_MEM] >> metis_tac[MEM_fn_insts]) >>
-  `EVERY (\i. i.inst_opcode <> PHI) xs` by
-    (fs[EVERY_EL] >> metis_tac[]) >>
+  drule_then strip_assume_tac ircf_try_forward_inst_fields >>
   `fn_defs_reach_uses updated /\ icf_multi_defined_vars updated = icf_multi_defined_vars live` by
     (mp_tac (Q.INST [`fn` |-> `live`, `bb` |-> `bb`, `next` |-> `bb with bb_instructions := xs`,
       `pre` |-> `pre`, `post` |-> `post`, `updated` |-> `updated`]
       icf_replace_block_definite_assignment) >>
-     asm_simp_tac (srw_ss()) [] >> disch_then irule >> rpt strip_tac >>
-     fs[EVERY_EL] >> metis_tac[]) >>
-  qpat_x_assum `updated = _` SUBST_ALL_TAC >>
-  fs[fn_insts_def, fn_insts_blocks_flat, MAP_APPEND, FLAT_APPEND, EVERY_APPEND]
+     asm_simp_tac (srw_ss()) [] >> disch_then irule >>
+     rpt strip_tac >> Cases_on `(EL j xs).inst_opcode = PHI` >> fs[] >>
+     `(EL j bb.bb_instructions).inst_opcode <> PHI` by
+       (Cases_on `j = k` >> gvs[] >> metis_tac[]) >>
+     metis_tac[]) >>
+  qpat_x_assum `updated = _` SUBST_ALL_TAC >> simp[]
 QED
 
-Theorem ricf_edit_pre_ssa_available:
+Theorem ricf_edit_definite_assignment:
   wf_function live /\ edit.rfe_ctx.icf_dfg = dfg_build_function live /\
   ^pre_ssa_available live edit.rfe_ctx /\ live.fn_blocks = pre ++ [bb] ++ post /\
   ricf_event_ok edit bb /\
@@ -417,16 +415,15 @@ Proof
   mp_tac (Q.INST [`fn` |-> `live`, `edit` |-> `edit`, `bb` |-> `bb`] ricf_edit_uses_available) >>
   asm_simp_tac bool_ss [] >> disch_tac >>
   drule_all_then strip_assume_tac ricf_forwarded_operands >>
-  `EVERY (\i. i.inst_opcode <> PHI) bb.bb_instructions` by
-    (fs[EVERY_MEM] >> metis_tac[MEM_fn_insts]) >>
-  `EVERY (\i. i.inst_opcode <> PHI) (ricf_event_apply edit bb).bb_instructions` by
-    (fs[EVERY_EL] >> metis_tac[]) >>
+  `!j. j < LENGTH bb.bb_instructions /\ (EL j bb.bb_instructions).inst_opcode = PHI ==>
+       (EL j (ricf_event_apply edit bb).bb_instructions).inst_opcode = PHI` by
+    (rpt strip_tac >> Cases_on `j = edit.rfe_index` >> gvs[ricf_event_opcode]) >>
   `fn_defs_reach_uses updated /\ icf_multi_defined_vars updated = icf_multi_defined_vars live` by
     (mp_tac (Q.INST [`fn` |-> `live`, `bb` |-> `bb`, `next` |-> `ricf_event_apply edit bb`,
       `pre` |-> `pre`, `post` |-> `post`, `updated` |-> `updated`]
       icf_replace_block_definite_assignment) >>
-     asm_simp_tac (srw_ss()) [] >> disch_then irule >> rpt strip_tac >>
-     fs[EVERY_EL] >> metis_tac[]) >>
-  qpat_x_assum `updated = _` SUBST_ALL_TAC >>
-  fs[fn_insts_def, fn_insts_blocks_flat, MAP_APPEND, FLAT_APPEND, EVERY_APPEND]
+     asm_simp_tac (srw_ss()) [] >> disch_then irule >>
+     rpt strip_tac >> Cases_on `(EL j (ricf_event_apply edit bb).bb_instructions).inst_opcode = PHI` >>
+     fs[] >> metis_tac[]) >>
+  qpat_x_assum `updated = _` SUBST_ALL_TAC >> simp[]
 QED
