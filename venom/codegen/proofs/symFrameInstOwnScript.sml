@@ -160,7 +160,17 @@ Proof
                symBumpRunOwnTheory.sym_bump_inst_symbolic_run_mode_conditional)) >>
          disch_then (drule_at (Pat `generate_inst_plan _ _ _ _ _ _ _ _ _ _ = _`)) >>
          disch_then irule >> simp[] >> metis_tac[]) >>
-     drule_all_then MATCH_ACCEPT_TAC symInstDispatchOwnTheory.sym_non_bump_inst_symbolic_run_own) >>
+     rename1 `generated_plan_state_wf_marked b0 ps` >>
+     qspecl_then [`allow_own`, `own`, `fuel`, `ctx`, `cplan`, `lo`, `o2pc`,
+       `prog`, `liveness`, `dfg`, `cfg`, `fn`, `inst`, `next_liveness`,
+       `is_halting`, `next_is_term`, `bb_label`, `b0`, `ps`, `vs`, `as`,
+       `ops`, `ps'`, `r`, `ra`, `rest`, `mem0`, `env`, `ret`, `srest`,
+       `labs0`, `ss`] mp_tac
+       symInstDispatchOwnTheory.sym_non_bump_inst_symbolic_run_own >>
+     impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+     disch_then (qspec_then `vs'` mp_tac) >>
+     impl_tac >- first_assum ACCEPT_TAC >>
+     disch_then ACCEPT_TAC) >>
   fs[sym_frame_inv_own_def] >>
   drule_all_then strip_assume_tac asm_sym_steps_mode_sim >>
   qexistsl [`LENGTH (execute_plan cplan.cp_initial_fmp ops) -

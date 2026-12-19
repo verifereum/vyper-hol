@@ -121,7 +121,8 @@ Proof
   RULE_ASSUM_TAC (PURE_REWRITE_RULE
     [exec_write2_def, exec_gas_def, exec_alloca_def, exec_create_def]) >>
   fs[inst_wf_def] >>
-  fs[AllCaseEqs()] >>
+  RULE_ASSUM_TAC (SIMP_RULE (srw_ss()) [AllCaseEqs()]) >>
+  fs[] >>
   rpt (qpat_x_assum `?x. _` strip_assume_tac) >>
   gvs[lookup_var_def, update_var_def, FLOOKUP_UPDATE, state_frame_def,
       sstore_def, tstore_def, contract_storage_def, contract_transient_def,

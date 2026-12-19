@@ -884,7 +884,13 @@ Resume focus_native_joint_segments[block]:
   simp[Excl "LENGTH_APPEND", ExclSF "UNWIND"] >> rpt gen_tac >> strip_tac >>
   once_rewrite_tac[venomExecSemanticsTheory.exec_block_def] >>
   Cases_on `i.inst_opcode = INVOKE`
-  >- (gvs[Excl "LENGTH_APPEND", Excl "EL", ExclSF "UNWIND"] >>
+  >- (qpat_assum `get_instruction bb s.vs_inst_idx = SOME i` (fn fetch =>
+        qpat_assum `i.inst_opcode = INVOKE` (fn opcode =>
+          RULE_ASSUM_TAC (SIMP_RULE (srw_ss())
+            [fetch, opcode, Excl "LENGTH_APPEND", Excl "EL", ExclSF "UNWIND"]) >>
+          simp_tac (srw_ss())
+            [fetch, opcode, Excl "LENGTH_APPEND", Excl "EL", ExclSF "UNWIND"] >>
+          assume_tac fetch >> assume_tac opcode)) >>
       qpat_x_assum `!i'. i = i' ==> _` (qspec_then `i` mp_tac) >>
       simp[Excl "LENGTH_APPEND", ExclSF "UNWIND"] >>
       disch_then drule_all >> strip_tac >>

@@ -2858,11 +2858,18 @@ Resume focus_packet_coverage_for[guard]:
   irule cover_stopped_events >>
   conj_tac >- first_assum ACCEPT_TAC >>
   qexistsl [`gE`, `gevents`, `gf`, `gstop`] >>
-  rpt conj_tac >>
-  FIRST [first_assum ACCEPT_TAC,
-    DISJ1_TAC >> first_assum ACCEPT_TAC,
-    PURE_REWRITE_TAC [IS_PREFIX_APPEND] >>
-      FIRST [first_assum ACCEPT_TAC, qexists `ger` >> first_assum ACCEPT_TAC]]
+  rpt conj_tac
+  >~ [`gevents <<= gE`] >-
+    (PURE_REWRITE_TAC [IS_PREFIX_APPEND] >>
+     qpat_assum `?extra. gE = gevents ++ extra` ACCEPT_TAC)
+  >~ [`gE <<= sites`] >-
+    (PURE_REWRITE_TAC [IS_PREFIX_APPEND] >> qexists `ger` >>
+     qpat_assum `sites = gE ++ ger` ACCEPT_TAC)
+  >~ [`(!err. gstop <> Error err) \/ _`] >-
+    (DISJ1_TAC >> qpat_assum `!err. gstop <> Error err` ACCEPT_TAC)
+  >~ [`run_blocks gf (stage 7) root_sf R = gstop`] >-
+    (qpat_assum `run_blocks gf (stage 7) root_sf R = gstop` ACCEPT_TAC) >>
+  qpat_assum `gas_events_blocks gf (stage 7) root_sf R = gevents` ACCEPT_TAC
 
 QED
 
