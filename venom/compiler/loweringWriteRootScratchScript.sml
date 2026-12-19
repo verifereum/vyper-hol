@@ -7915,3 +7915,113 @@ Proof
             write_step_annassign)))))) >>
   ntac 3 (conj_tac >- first_assum ACCEPT_TAC) >> first_assum ACCEPT_TAC
 QED
+
+fun write_typed_expression_tac (goal as (_, target)) =
+  case strip_comb (write_action target) of
+    (head, [env, expected, expr]) =>
+      if same_const head ``compile_expr`` then
+        first_assum (fn th =>
+          close_write_tac (mp_tac (SPECL [env, expr, expected] th) >>
+            SIMP_TAC bool_ss [])) goal
+      else NO_TAC goal
+  | _ => NO_TAC goal;
+
+fun write_statement_premises_tac goal ctxt =
+  FIRST [first_assum ACCEPT_TAC, write_typed_expression_tac,
+    first_assum (fn th => close_write_tac (match_mp_tac th >> first_assum ACCEPT_TAC)),
+    first_assum (fn th => close_write_tac
+      (match_mp_tac (PURE_REWRITE_RULE [AND_IMP_INTRO] th) >>
+       ASM_SIMP_TAC bool_ss [UNWIND_THM2, UNWIND_THM1])),
+    gen_tac >> write_statement_premises_tac,
+    disch_tac >> write_statement_premises_tac,
+    conj_tac >> write_statement_premises_tac] goal ctxt;
+
+Triviality write_step_statements:
+  ALL_DISTINCT (state_insts last) /\ ^unique_nonassign_definitions func /\ fn_ptr_ok P func /\
+  (!ce e expected. ^write_expr_step P first last func ce reserved e expected) ==>
+  (!ce lc ty stmt outer. ce.ce_alloca_locals /\ ^stmt_declared_env ce outer stmt ==>
+    ^abi_decode_step last (^write_base_invariant P first last func outer reserved)
+      (compile_stmt ce lc ty stmt) (\u. ^write_base_invariant P first last func ce reserved)) /\
+  (!ce lc ty stmts. ce.ce_alloca_locals ==>
+    ^abi_decode_step last (^write_base_invariant P first last func ce reserved)
+      (compile_stmts ce lc ty stmts) (\u. ^write_base_invariant P first last func ce reserved))
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
+  disch_then (funpow 3 (CONJUNCTS_THEN2 ASSUME_TAC) ASSUME_TAC) >>
+  ho_match_mp_tac stmtLoweringTheory.compile_stmt_ind >> rpt conj_tac >>
+  rpt (FIRST [gen_tac, disch_then (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC)]) >>
+  RULE_ASSUM_TAC (BETA_RULE o PURE_REWRITE_RULE [TypeBase.case_def_of ``:stmt``]) >>
+  ALL_TAC >~ [`compile_stmt _ _ _ (AnnAssign _ _ _)`] >-
+    (qpat_x_assum `?v. _ = _` (CHOOSE_THEN SUBST_ALL_TAC) >>
+     match_mp_tac (full_beta write_step_annassign_declared) >>
+     ntac 3 (conj_tac >- first_assum ACCEPT_TAC) >>
+     write_typed_expression_tac) >>
+  TRY (rename1 `compile_stmt ce _ _ _` >>
+    qpat_x_assum `ce = outer` (SUBST_ALL_TAC o SYM)) >>
+  RULE_ASSUM_TAC (PURE_REWRITE_RULE [vyperASTTheory.stmt_distinct,
+    FORALL_SIMP, IMP_CLAUSES, AND_CLAUSES]) >>
+  ALL_TAC >~ [`compile_stmts _ _ _ (_::_)`] >-
+    (PURE_ONCE_REWRITE_TAC [stmtLoweringTheory.compile_stmt_def] >>
+     write_bind_tac ``:compile_state`` `\v. ^write_base_invariant P first last func ce reserved` >>
+     conj_tac
+     >- (match_mp_tac (full_beta write_base_nonwriting) >>
+         MATCH_ACCEPT_TAC (full_beta no_write_get)) >>
+     gen_tac >>
+     IF_CASES_TAC >- write_base_return_tac >>
+     match_mp_tac (full_beta write_step_stmt_list_bind) >>
+     conj_tac >- first_assum ACCEPT_TAC >>
+     conj_tac
+     >- (qx_gen_tac `inner` >> disch_tac >>
+         qpat_assum `!cs ce. ~block_is_terminated cs ==> !outer:compile_env. _`
+           (qspecl_then [`cs`,`inner`] mp_tac) >>
+         impl_tac >- first_assum ACCEPT_TAC >>
+         disch_then (qspec_then `ce` mp_tac) >>
+         impl_tac >- first_assum ACCEPT_TAC >>
+         disch_then ACCEPT_TAC) >>
+     qx_gen_tac `inner` >> disch_tac >>
+     qpat_assum `!cs ce. ~block_is_terminated cs ==> ce.ce_alloca_locals ==> _`
+       (qspecl_then [`cs`,`inner`] mp_tac) >>
+     impl_tac >- first_assum ACCEPT_TAC >>
+     impl_tac >- first_assum ACCEPT_TAC >>
+     disch_then ACCEPT_TAC) >>
+  TRY (FIRST (map (fn th => match_mp_tac (full_beta th)) [
+    write_step_assign_target, write_step_tuple_assign, write_step_augassign,
+    write_step_log_stmt, write_step_return_stmt, write_step_extend_stmt,
+    write_step_append_stmt, write_step_if_stmt]) >> write_statement_premises_tac) >>
+  ALL_TAC >~ [`compile_stmt _ _ _ (For _ _ (Array _) _ _)`] >-
+    (match_mp_tac (full_beta write_step_array_loop) >> write_statement_premises_tac) >>
+  ALL_TAC >~ [`compile_stmt _ _ _ (For _ _ (Range _ _) _ _)`] >-
+    (match_mp_tac (full_beta write_step_range_loop) >> write_statement_premises_tac) >>
+  TRY
+    (match_mp_tac (full_beta write_step_assert_stmt) >>
+     PURE_REWRITE_TAC [TypeBase.case_def_of ``:assert_reason``] >>
+     CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
+     PURE_REWRITE_TAC [TypeBase.case_def_of ``:raise_reason``, AND_CLAUSES] >>
+     CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
+     write_statement_premises_tac) >>
+  TRY
+    (match_mp_tac (full_beta write_step_raise_stmt) >>
+     PURE_REWRITE_TAC [TypeBase.case_def_of ``:raise_reason``, AND_CLAUSES] >>
+     BETA_TAC >> write_statement_premises_tac) >>
+  ALL_TAC >~ [`compile_stmt _ _ _ (Expr _)`] >-
+    (PURE_ONCE_REWRITE_TAC [stmtLoweringTheory.compile_stmt_def] >>
+     PURE_REWRITE_TAC [comp_ignore_bind_def] >>
+     write_bind_tac ``:vyper_value`` `\v. ^write_base_invariant P first last func ce reserved` >>
+     conj_tac >- write_typed_expression_tac >>
+     gen_tac >> write_base_return_tac) >>
+  ALL_TAC >~ [`compile_stmt _ _ _ (Return NONE)`] >-
+    (PURE_ONCE_REWRITE_TAC [stmtLoweringTheory.compile_stmt_def] >>
+     PURE_REWRITE_TAC [comp_ignore_bind_def, LET_THM] >>
+     qabbrev_tac `guard = ce.ce_nonreentrant` >> PairCases_on `guard` >>
+     rpt (FIRST [
+       CHANGED_TAC (PURE_REWRITE_TAC [pairTheory.UNCURRY, pairTheory.FST, pairTheory.SND] >> BETA_TAC),
+       write_control_tac ``ce:compile_env`` [
+         close_write_tac (match_mp_tac (full_beta write_base_nonwriting) >>
+           MATCH_ACCEPT_TAC (full_beta no_write_return_unlock)),
+         close_write_tac (match_mp_tac (full_beta write_base_nonwriting) >>
+           MATCH_ACCEPT_TAC (full_beta no_write_external_return_unlock))],
+       gen_tac])) >>
+  PURE_ONCE_REWRITE_TAC [stmtLoweringTheory.compile_stmt_def] >>
+  PURE_REWRITE_TAC [comp_ignore_bind_def, LET_THM] >> BETA_TAC >>
+  rpt (FIRST [write_control_tac ``ce:compile_env`` [], gen_tac])
+QED
