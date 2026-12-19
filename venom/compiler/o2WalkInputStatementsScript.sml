@@ -12,7 +12,7 @@ Ancestors
   simplifyCfgShape simplifyCfgStruct simplifyCfgDefs simplifyCfgPhiRepair
   simplifyCfgCorrectness fmpRestoreCheck fmpRestoreEraseProps venomExecProofs
   unitShapeDefs stackPlanTypes runtimeSymSrcData deploySymSrcData
-  linkedRuntimeLabelReadiness runtimeLabelInvariant
+  linkedRuntimeLabelReadiness runtimeLabelInvariant vyperCompiler
 
 (* Statement review. The invariant is the only HOL definition here. *)
 val lowering_succeeds = ``\deploy mods exps rp runtime_bc unit.
@@ -778,4 +778,28 @@ Proof
      simp[source_inst_ok_def, rb_operand_ok_legacy, rb_operand_ok_def, EVERY_MEM]) >>
   simp[unit_data_refs_ok_def, unit_data_label_refs_def, Excl "MEM_unit_label_namespace"] >>
   metis_tac[]
+QED
+
+Theorem lowered_unit_entry_and_call_targets:
+  ^lowering_succeeds deploy mods exps rp runtime_bc unit ==>
+  unit.cu_context.ctx_entry = SOME (if deploy then "__deploy" else "__entry") /\
+  wf_invoke_targets unit.cu_context
+Proof
+  Cases_on `deploy` >> simp[]
+  >- (simp[lower_vyper_deploy_unit_mods_def] >>
+      pairarg_tac >> simp[] >> pairarg_tac >> simp[bool_case_eq] >> strip_tac >>
+      qpat_x_assum `run_deploy_lowering _ _ _ _ _ _ _ _ _ _ _ _ _ _ = _` mp_tac >>
+      simp[run_deploy_lowering_def] >> pairarg_tac >>
+      simp[AllCaseEqs()] >> strip_tac >>
+      gvs[extract_context_with_internals_def, install_immutable_reservation_def,
+          mk_venom_context_def, AllCaseEqs()] >>
+      metis_tac[lowering_context_ok_integrity]) >>
+  simp[lower_vyper_runtime_unit_mods_def] >>
+  pairarg_tac >> simp[bool_case_eq] >> strip_tac >> gvs[]
+  >- (qpat_x_assum `run_grouped_lowering _ _ _ _ _ = _` mp_tac >>
+      simp[run_grouped_lowering_def] >> pairarg_tac >>
+      simp[AllCaseEqs()] >> strip_tac >>
+      gvs[extract_context_with_internals_def, mk_venom_context_def, AllCaseEqs()] >>
+      metis_tac[lowering_context_ok_integrity]) >>
+  metis_tac[run_lowering_entry, run_lowering_context_ok, lowering_context_ok_integrity]
 QED
