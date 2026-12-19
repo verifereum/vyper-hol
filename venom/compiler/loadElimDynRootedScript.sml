@@ -1,12 +1,12 @@
 Theory loadElimDynRooted
 Ancestors
   loadElimTraceOccurrences loadElimFrameVisits loadElimDynArith loadElimRootDominance
-  loadElimHistoryHelpers simplifyCfgAvailability singleUseExpansionSupplySim loadElimOccurrence loadElimLastWriter loadElimOperationalHistory loadElimReachableSSA loadElimOccurrenceCoverage
+  loadElimHistoryHelpers simplifyCfgAvailability singleUseExpansionSupplySim loadElimOccurrence loadElimLastWriter loadElimOperationalHistory loadElimReachableSSA loadElimOccurrenceCoverage loadElimTemporalStability
   concretizeAnalysisScan basePtrConvergenceTransfer basePtrProofs basePtrDefs dfgDefs cfgDefs o1FrameLockstep staticLayoutAllocatorProofs
   o1PassContract o1PassLift o2DynRootsDefs venomExecSemantics venomExecProofs cfgNormBase frameCfgBoundary venomFnInstsProofs venomInstProofs
   ptrDiscipline venomInst venomInstIdsProps venomState venomWf
   finite_map list rich_list words arithmetic pred_set
-  o2RootOccurrence
+  o2RootOccurrence analysisSimProofsBase
 
 Definition le_dyn_value_def:
   le_dyn_value fn (vs : list_visit list) k <=>
@@ -389,6 +389,57 @@ Proof
   simp[gen_step_def, FLOOKUP_set_prov] >>
   Cases_on `i.inst_outputs` >>
   simp[FLOOKUP_UPDATE, FLOOKUP_DRESTRICT, COND_RAND, COND_RATOR]
+QED
+
+Theorem le_occ_root_fold_unchanged:
+  !es R.
+    EVERY (le_occ_valid C fn) es /\ EVERY (\q. v NOTIN le_occ_writes q) es ==>
+    FLOOKUP (FOLDL (le_occ_root_step fn) R es).re_vars v = FLOOKUP R.re_vars v
+Proof
+  Induct >> simp[] >> rpt strip_tac >>
+  first_x_assum drule_all >> disch_then (fn th => REWRITE_TAC[th]) >>
+  Cases_on `h` >> gvs[le_occ_valid_def, le_occ_writes_def, le_occ_root_step_def]
+  >- metis_tac[le_dyn_step_vars_unchanged] >>
+  drule eval_phis_preserves_current_bb >> strip_tac >>
+  drule le_phi_roots_lookup >>
+  disch_then (qspec_then `v` mp_tac) >> simp[entry_roots_def] >>
+  metis_tac[eval_phis_prev_bb]
+QED
+
+Theorem le_occ_available_assign_roots:
+  wf_function fn /\ fn_inst_wf fn /\ le_reachable_ssa fn /\
+  fn_entry_label fn = SOME s0.vs_current_bb /\
+  le_occ_prefix C fn s0 es inst s /\
+  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+  inst.inst_opcode <> PHI /\ def_available_at fn bb (SOME inst) v /\
+  MEM db fn.fn_blocks /\ MEM di db.bb_instructions /\
+  di.inst_opcode = ASSIGN /\ di.inst_operands = [Var src] /\ di.inst_outputs = [v] /\
+  R = FOLDL (le_occ_root_step fn) empty_roots es ==>
+  FLOOKUP R.re_vars v = FLOOKUP R.re_vars src
+Proof
+  strip_tac >> Cases_on `v = src` >> simp[] >>
+  `ssa_form fn` by metis_tac[le_reachable_ssa_unique] >>
+  drule_all le_occ_available_last_writer >> strip_tac >>
+  `MEM v di.inst_outputs` by simp[] >>
+  drule_all le_occ_writer_static_unique >>
+  namedCases_on `e` ["eb n k u t", "eb u t"] >> simp[] >> strip_tac
+  >- (
+    `EVERY (\q. src NOTIN le_occ_writes q) suffix` by
+      (irule le_occ_assign_source_no_write >> simp[] >>
+       qexistsl [`C`, `bb`, `eb`, `fn`, `inst`, `k`, `n`, `pre`, `s`, `s0`, `t`, `u`, `v`] >>
+       gvs[]) >>
+    `EVERY (le_occ_valid C fn) suffix` by
+      (drule le_occ_prefix_valid >> gvs[]) >>
+    `src <> v` by metis_tac[] >>
+    `!R x. (x = v \/ x = src) ==>
+      FLOOKUP (FOLDL (le_occ_root_step fn) R suffix).re_vars x = FLOOKUP R.re_vars x` by
+      (rpt strip_tac >> gvs[] >>
+       metis_tac[le_occ_root_fold_unchanged]) >>
+    gvs[FOLDL_APPEND, le_occ_root_step_def] >>
+    simp[gen_step_def, dyn_alloc_site_def, gen_derived_root_def,
+         op_root_def, FLOOKUP_set_prov]) >>
+  mp_tac (Q.SPEC `eb.bb_instructions` phi_prefix_all_phi) >>
+  simp[EVERY_MEM] >> disch_then (qspec_then `di` mp_tac) >> simp[]
 QED
 
 Definition le_occ_allocates_def[local]:
