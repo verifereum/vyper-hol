@@ -25,7 +25,7 @@ Ancestors
   ctorCallFreeExpr ctorCallFreeBoolChain boolChainOperandsSupported exprLoweringEquations
   stmtLowering stmtLoweringMono symbolicSourceCompilerStmtFrame
   ctorCallFreeStmtStorage ctorCallFreeStmtReturns ctorCallFreeStmtControl ctorCallFreeStmtLogs ctorCallFreeStmtAssign
-  loweringRuntimeOpcodes stmtSimReturn loweringCreateSource vyperTypeExprResult
+  loweringRuntimeOpcodes stmtSimReturn loweringCreateSource vyperTypeExprResult bodyIntCallDefaultSliceOccurrenceAccessMods
 
 Triviality emitted_insts_same_blocks:
   same_blocks first last ==> added_insts first last = emitted_insts first last
@@ -1190,6 +1190,7 @@ val direct_invoke_cut = ``\ce id es start end_call func inst.
       fn_has_code before_invoke after_invoke func /\
       same_blocks before_invoke after_invoke /\
       emitted_insts before_invoke after_invoke = [inst] /\
+      inst.inst_opcode = INVOKE /\
       decode_invoke inst = SOME
         (internal_fn_label (ce.ce_func_ids (nsid_to_string id))
           (nsid_to_string id) (ce.ce_func_param_types (nsid_to_string id))
@@ -2941,7 +2942,7 @@ Triviality checked_typed_invoke_index_at:
   lowering_context_ok unit.cu_context /\
   MEM func unit.cu_context.ctx_functions /\ MEM inst (fn_insts func) /\
   inst.inst_opcode = INVOKE /\
-  compile_call compile_expr ce ret_ty ty (IntCall ann (src,name))
+  compile_call compile_expr ce ty ret_ty (IntCall ann (src,name))
     supplied default_ret start = (call_vv,end_call) /\
   fn_has_code start end_call func /\
   ^direct_invoke_cut ce (src,name) supplied start end_call func inst /\
@@ -4611,4 +4612,182 @@ Proof
     simp[type_stmt_def, well_typed_expr_not_hashmap_place] >>
   drule (cj 1 type_stmt_no_short_builtin) >>
   simp[supported_stmt_expr_exists_def]
+QED
+
+val index_environment = ``\tops deploy target ce.
+  ce.ce_func_ids = build_func_ids 0 tops /\
+  ce.ce_func_param_types = build_func_param_types tops /\
+  ce.ce_func_info = build_func_info (get_struct_fields (make_struct_fields_map tops)) tops /\
+  ce.ce_func_defaults = build_func_defaults tops /\
+  ce.ce_is_ctor = deploy /\ ce.ce_target = target``;
+
+val index_excluded_root = ``\art e.
+  expr_short_builtin_root e \/
+  ?ty ann id args dflt.
+    e = Call ty (IntCall ann id) args dflt /\
+    ~(?env. env.fn_sigs = art.cta_fn_sigs /\ well_typed_expr env e)``;
+
+Triviality supported_index_expression_witness:
+  (supported_expr_exists p e ==> ?w. p w /\ supported_expr_exists ($= w) e) /\
+  (supported_target_exists p t ==> ?w. p w /\ supported_target_exists ($= w) t) /\
+  (supported_opt_exists p opt ==> ?w. p w /\ supported_opt_exists ($= w) opt)
+Proof
+  conj_tac
+  >- (mp_tac (Q.INST [`q` |-> `p`,`ds` |-> `[e]`] default_slice_occurrence_witness) >>
+      simp[supported_expr_exists_def]) >>
+  conj_tac
+  >- (mp_tac (Q.INST [`q` |-> `p`,`ds` |-> `target_indices t`] default_slice_occurrence_witness) >>
+      simp[supported_target_exists_indices, supported_exprs_exists_every]) >>
+  Cases_on `opt` >> simp[supported_expr_exists_def] >>
+  mp_tac (Q.INST [`q` |-> `p`,`ds` |-> `[x]`] default_slice_occurrence_witness) >>
+  simp[supported_expr_exists_def]
+QED
+
+Triviality supported_index_assignment_witness:
+  (!p t. supported_assignment_exists p t ==>
+         ?w. p w /\ supported_assignment_exists ($= w) t) /\
+  (!p ts. supported_assignments_exists p ts ==>
+          ?w. p w /\ supported_assignments_exists ($= w) ts)
+Proof
+  ho_match_mp_tac supported_assignment_exists_ind >>
+  simp[supported_assignment_exists_def] >>
+  metis_tac[cj 2 supported_index_expression_witness]
+QED
+
+Triviality supported_index_stmt_parts_witness:
+  (supported_iterator_exists p iter ==> ?w. p w /\ supported_iterator_exists ($= w) iter) /\
+  (supported_assert_exists p reason ==> ?w. p w /\ supported_assert_exists ($= w) reason) /\
+  (supported_raise_exists p err ==> ?w. p w /\ supported_raise_exists ($= w) err)
+Proof
+  rpt conj_tac
+  >- (Cases_on `iter` >> simp[supported_iterator_exists_def] >>
+      metis_tac[cj 1 supported_index_expression_witness])
+  >- (Cases_on `reason` >> simp[supported_assert_exists_def, EXISTS_MEM] >>
+      metis_tac[cj 1 supported_index_expression_witness]) >>
+  Cases_on `err` >> simp[supported_raise_exists_def, EXISTS_MEM] >>
+  metis_tac[cj 1 supported_index_expression_witness]
+QED
+
+Triviality supported_index_stmt_witness:
+  (!p stmt. supported_stmt_expr_exists p stmt ==>
+            ?w. p w /\ supported_stmt_expr_exists ($= w) stmt) /\
+  (!p ss. supported_stmts_expr_exists p ss ==>
+          ?w. p w /\ supported_stmts_expr_exists ($= w) ss)
+Proof
+  ho_match_mp_tac supported_stmt_expr_exists_ind >>
+  rpt conj_tac >> rpt gen_tac >>
+  simp[supported_stmt_expr_exists_def] >> rpt strip_tac >>
+  imp_res_tac supported_index_expression_witness >>
+  imp_res_tac supported_index_stmt_parts_witness >>
+  imp_res_tac (cj 1 supported_index_assignment_witness) >>
+  imp_res_tac default_slice_occurrence_witness >>
+  metis_tac[]
+QED
+
+Triviality typed_stmts_avoid_bad_index_roots:
+  env.fn_sigs = art.cta_fn_sigs /\ type_stmts env ret ss = SOME next ==>
+  ~supported_stmts_expr_exists (^index_excluded_root art) ss
+Proof
+  BETA_TAC >> strip_tac >> simp[supported_stmt_expr_exists_disj] >> conj_tac
+  >- metis_tac[cj 2 type_stmt_no_short_builtin] >>
+  strip_tac >> drule (cj 2 supported_index_stmt_witness) >> strip_tac >> gvs[] >>
+  drule_all (cj 2 typed_statement_call_occurrence) >> metis_tac[]
+QED
+
+Triviality declared_local_keeps_index_env:
+  ^index_environment tops deploy target ce ==>
+  ^index_environment tops deploy target (FST (declare_local ce name ty st))
+Proof
+  BETA_TAC >> strip_tac >>
+  Cases_on `ce.ce_alloca_locals` >> Cases_on `ty` >> simp[declare_local_def, LET_THM] >>
+  TRY (rename1 `ArrayT _ n` >> Cases_on `n` >> simp[]) >>
+  simp[comp_bind_def, comp_return_def, fresh_var_def]
+QED
+
+Triviality checked_body_direct_calls:
+  check_contract deploy layouts addr [(NONE,tops)] = SOME art /\
+  lowering_context_ok unit.cu_context /\ MEM func unit.cu_context.ctx_functions /\
+  (!nm. ^indexed_callee_package tops deploy target unit.cu_context nm) /\
+  (!i v. MEM i (fn_insts func) /\ i.inst_opcode <> ASSIGN /\ MEM v i.inst_outputs ==>
+    FILTER (\w. MEM v w.inst_outputs) (fn_insts func) = [i]) ==>
+  ^index_direct_calls (^index_environment tops deploy target) (^index_excluded_root art) func
+    (^invoke_index_at func)
+Proof
+  BETA_TAC >> strip_tac >> rpt gen_tac >>
+  rename1 `target' = IntCall ann id` >> disch_then (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC) >>
+  qpat_x_assum `target' = IntCall ann id` SUBST_ALL_TAC >> PairCases_on `id` >>
+  qpat_x_assum `~((\e. _) (Call _ _ _ _))`
+    (qx_choose_then `env` strip_assume_tac o SIMP_RULE (srw_ss()) [expr_short_builtin_root_def]) >>
+  qpat_x_assum `?after_return after_supplied before_invoke after_invoke. _` strip_assume_tac >>
+  qpat_x_assum `(\ce. _) ce` (strip_assume_tac o BETA_RULE) >> BETA_TAC >>
+  `MEM inst (fn_insts func)` by
+    (irule added_insts_function_member >>
+     qexistsl_tac [`before_invoke`,`after_invoke`] >>
+     drule emitted_insts_same_blocks >> simp[]) >>
+  `id0 = NONE` by (drule_all checked_call_source_decl >> simp[]) >>
+  qpat_x_assum `id0 = NONE` SUBST_ALL_TAC >>
+  match_mp_tac (BETA_RULE (Q.INST [
+    `addr` |-> `addr`, `ann` |-> `ann`, `art` |-> `art`, `call_vv` |-> `result`,
+    `ce` |-> `ce`, `default_ret` |-> `dflt`, `deploy` |-> `deploy`, `end_call` |-> `stop`,
+    `env` |-> `env`, `layouts` |-> `layouts`, `name` |-> `id1`,
+    `nm` |-> `internal_fn_label (ce.ce_func_ids id1) id1 (ce.ce_func_param_types id1) deploy`,
+    `ret_ty` |-> `ret_ty`, `src` |-> `NONE`, `start` |-> `start`,
+    `supplied` |-> `es`, `tops` |-> `tops`, `ty` |-> `ty`]
+    checked_typed_invoke_index_at)) >>
+  fs[nsid_to_string_def] >>
+  rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
+  >~ [`compile_call compile_expr ce _ _ (IntCall _ _) _ _ _ = _`] >-
+    (qpat_assum `compile_call compile_expr ce _ _ (IntCall _ _) _ _ _ = _` mp_tac >>
+     PURE_REWRITE_TAC [compile_call_def] >> simp[]) >>
+  qexistsl_tac [`after_return`,`after_supplied`,`before_invoke`,`after_invoke`,
+                `prefix`,`supplied_ops`,`default_ops`] >>
+  gvs[]
+QED
+
+Triviality checked_stmts_invoke_index:
+  check_contract deploy layouts addr [(NONE,tops)] = SOME art /\
+  env.fn_sigs = art.cta_fn_sigs /\ type_stmts env ret ss = SOME next /\
+  ^index_environment tops deploy target ce /\
+  lowering_context_ok unit.cu_context /\ MEM func unit.cu_context.ctx_functions /\
+  (!nm. ^indexed_callee_package tops deploy target unit.cu_context nm) /\
+  (!i v. MEM i (fn_insts func) /\ i.inst_opcode <> ASSIGN /\ MEM v i.inst_outputs ==>
+    FILTER (\w. MEM v w.inst_outputs) (fn_insts func) = [i]) ==>
+  ^contained_unit_invokes func (^invoke_index_at func) (compile_stmts ce lc ret ss)
+Proof
+  BETA_TAC >> disch_then (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC) >>
+  mp_tac (BETA_RULE (Q.INST [`unit` |-> `unit`, `tops` |-> `tops`,
+    `deploy` |-> `deploy`, `layouts` |-> `layouts`, `addr` |-> `addr`,
+    `art` |-> `art`, `func` |-> `func`, `target` |-> `target`]
+    checked_body_direct_calls)) >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >> disch_tac >>
+  drule_all (BETA_RULE typed_stmts_avoid_bad_index_roots) >> disch_tac >>
+  mp_tac (BETA_RULE (Q.INST [`E` |-> `^index_environment tops deploy target`,
+                            `R` |-> `^index_excluded_root art`,
+                            `Q` |-> `^invoke_index_at func`]
+    contained_expr_invokes_mutual)) >>
+  impl_tac
+  >- (conj_tac >- first_assum ACCEPT_TAC >>
+      conj_tac >-
+        (rpt gen_tac >> strip_tac >> disj2_tac >> rpt gen_tac >> disch_tac >>
+         match_mp_tac (BETA_RULE contained_call_free_defaults) >>
+         conj_tac
+         >- (irule (BETA_RULE checked_internal_default_rows) >>
+             qexistsl_tac [`addr`,`art`,`deploy`,`layouts`,`tops`] >> fs[]) >>
+         first_assum ACCEPT_TAC) >>
+      simp[]) >>
+  disch_then (assume_tac o SIMP_RULE (srw_ss()) [] o cj 1) >>
+  mp_tac (BETA_RULE (Q.INST [`E` |-> `^index_environment tops deploy target`,
+                            `R` |-> `^index_excluded_root art`,
+                            `Q` |-> `^invoke_index_at func`]
+    contained_stmt_invokes_mutual)) >>
+  impl_tac
+  >- (conj_tac
+      >- (map_every qx_gen_tac [`body_ce`,`e`,`vt`] >> strip_tac >> gen_tac >>
+          qpat_x_assum `!ce ty e st. _ ==> ci_mono st (SND (compile_expr ce ty e st)) /\ _`
+            (qspecl_then [`body_ce`,`vt`,`e`,`st`] mp_tac) >>
+          fs[]) >>
+      rpt gen_tac >> strip_tac >>
+      match_mp_tac (BETA_RULE declared_local_keeps_index_env) >> simp[]) >>
+  disch_then (qspecl_then [`ce`,`lc`,`ret`,`ss`] mp_tac o cj 2) >>
+  BETA_TAC >> fs[]
 QED
