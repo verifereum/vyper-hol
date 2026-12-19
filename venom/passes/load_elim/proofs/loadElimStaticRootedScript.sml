@@ -8,6 +8,7 @@ Ancestors
   venomInstIdsProps venomFnInstsProofs cfgDefs dftGasFromListTraceDefs
   finite_map list rich_list words pred_set alist
   o2RootOccurrence codegenRel memLocDefs contextCodegenRel arithmetic
+  frameOriginCache allocaCacheProps
 
 Overload static_tracked[local] = ``
   \fn v aid off.
@@ -34,6 +35,27 @@ Proof
   simp[step_inst_non_invoke, Once step_inst_base_def, exec_alloca_def, AllCaseEqs()] >>
   rpt strip_tac >> gvs[lookup_var_def, update_var_def, FLOOKUP_UPDATE] >>
   rw[] >> gvs[] >> metis_tac[]
+QED
+
+Triviality le_occ_static_site_preserved:
+  le_occ_valid C fn q /\ FLOOKUP (le_occ_pre q).vs_allocas aid = SOME site ==>
+  FLOOKUP (le_occ_after q).vs_allocas aid = SOME site
+Proof
+  namedCases_on `q` ["bb n fuel u t", "bb u t"] >>
+  simp[le_occ_valid_def, le_occ_pre_def, le_occ_after_def, COND_RAND] >>
+  strip_tac
+  >- (Cases_on `(EL n bb.bb_instructions).inst_opcode = INVOKE` >>
+      metis_tac[step_inst_cache_preserved, invoke_success_allocas]) >>
+  drule eval_phis_only_updates_vs_vars >> disch_then SUBST1_TAC >> simp[]
+QED
+
+Theorem le_occ_chain_static_site_preserved:
+  !es u t. le_occ_chain u es t /\ EVERY (le_occ_valid C fn) es /\
+    FLOOKUP u.vs_allocas aid = SOME site ==>
+    FLOOKUP t.vs_allocas aid = SOME site
+Proof
+  Induct >> simp[le_occ_chain_def] >>
+  metis_tac[le_occ_static_site_preserved]
 QED
 
 Triviality le_static_site_persists:
