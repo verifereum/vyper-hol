@@ -2617,6 +2617,28 @@ Proof
             optionTheory.IS_SOME_DEF]
 QED
 
+Triviality checked_internal_callable:
+  check_contract deploy layouts addr [(NONE,tops)] = SOME art /\
+  MEM (FunctionDecl Internal mut nr raw name fargs defaults ret stmts) tops ==>
+  lookup_callable_function deploy name tops = SOME (mut,nr,fargs,defaults,ret,stmts)
+Proof
+  strip_tac >> drule_then assume_tac check_contract_function_names_distinct >>
+  `vyperInterpreter$lookup_function NONE name Internal tops = SOME (mut,nr,fargs,defaults,ret,stmts)` by
+    (`!ts. MEM (FunctionDecl Internal mut nr raw name fargs defaults ret stmts) ts ==> MEM name (supported_function_names ts)` by
+       (simp[loweringShapePropsTheory.MEM_supported_function_names] >>
+        rpt strip_tac >> goal_assum (drule_at Any)) >>
+     qpat_x_assum `ALL_DISTINCT (supported_function_names tops)` mp_tac >>
+     qpat_x_assum `MEM (FunctionDecl Internal _ _ _ _ _ _ _ _) tops` mp_tac >>
+     qid_spec_tac `tops` >> Induct >> simp[] >> Cases >>
+     simp[vyperInterpreterTheory.lookup_function_def, supported_function_names_def] >>
+     rpt strip_tac >> fs[] >> rw[] >> gvs[] >> res_tac >>
+     all_tac >~ [`VariableDecl v _ _ _ _`] >-
+       (Cases_on `v` >> simp[vyperInterpreterTheory.lookup_function_def]) >>
+     all_tac >~ [`HashMapDecl v _ _ _ _ _`] >-
+       (Cases_on `v` >> simp[vyperInterpreterTheory.lookup_function_def])) >>
+  simp[vyperInterpreterTheory.lookup_callable_function_def]
+QED
+
 Triviality checked_internal_package_call_layout:
   check_contract deploy layouts addr [(NONE,tops)] = SOME art /\
   MEM (FunctionDecl Internal mut nr raw name fargs defaults ret stmts) tops /\
@@ -2641,21 +2663,7 @@ Proof
   drule_then assume_tac check_contract_function_names_distinct >>
   `build_func_param_types tops name = MAP SND fargs` by
     metis_tac[build_func_param_types_distinct, function_visibility_distinct] >>
-  `vyperInterpreter$lookup_function NONE name Internal tops = SOME (mut,nr,fargs,defaults,ret,stmts)` by
-    (`!ts. MEM (FunctionDecl Internal mut nr raw name fargs defaults ret stmts) ts ==> MEM name (supported_function_names ts)` by
-       (simp[loweringShapePropsTheory.MEM_supported_function_names] >>
-        rpt strip_tac >> goal_assum (drule_at Any)) >>
-     qpat_x_assum `ALL_DISTINCT (supported_function_names tops)` mp_tac >>
-     qpat_x_assum `MEM (FunctionDecl Internal _ _ _ _ _ _ _ _) tops` mp_tac >>
-     qid_spec_tac `tops` >> Induct >> simp[] >> Cases >>
-     simp[vyperInterpreterTheory.lookup_function_def, supported_function_names_def] >>
-     rpt strip_tac >> fs[] >> rw[] >> gvs[] >> res_tac >>
-     all_tac >~ [`VariableDecl v _ _ _ _`] >-
-       (Cases_on `v` >> simp[vyperInterpreterTheory.lookup_function_def]) >>
-     all_tac >~ [`HashMapDecl v _ _ _ _ _`] >-
-       (Cases_on `v` >> simp[vyperInterpreterTheory.lookup_function_def])) >>
-  `lookup_callable_function deploy name tops = SOME (mut,nr,fargs,defaults,ret,stmts)` by
-    simp[vyperInterpreterTheory.lookup_callable_function_def] >>
+  drule_all checked_internal_callable >> strip_tac >>
   drule_all callable_func_info >>
   disch_then (qspec_then `get_struct_fields (make_struct_fields_map tops)` assume_tac) >>
   gvs[package_internal_fn_def, update_cenv_nonreentrant_def, compute_func_info_def,
@@ -2922,6 +2930,30 @@ Proof
       pop_assum SUBST1_TAC >> simp[comp_ignore_bind_def, comp_bind_def] >>
       pairarg_tac >> simp[] >> Cases_on `x` >> simp[]) >>
   simp[compile_internal_fn_bodies_def, comp_return_def] >> strip_tac >> gvs[]
+QED
+
+Triviality invoke_classified_source_package:
+  check_contract deploy layouts addr [(NONE,tops)] = SOME art /\
+  MEM (FunctionDecl vis mut nr raw name fargs defaults ret stmts) tops /\
+  include_fn_sig deploy vis /\
+  lookup_callable_function deploy name tops = SOME (mut,nr,fargs,defaults,ret,stmts) /\
+  MEM src (FST (SND (classify_functions tops))) /\
+  package_internal_fn tops use_trans key_map deploy imm_extent src = pkg /\
+  FST pkg = internal_fn_label (build_func_ids 0 tops name) name types deploy ==>
+  MEM (FunctionDecl Internal mut nr (FST (SND (SND src))) name fargs defaults ret stmts) tops /\
+  src = subst_consts_fn (module_consts_env tops [])
+    (mut,nr,FST (SND (SND src)),name,fargs,defaults,ret,stmts)
+Proof
+  PairCases_on `src` >> simp[] >> strip_tac >>
+  drule (iffLR loweringShapePropsTheory.MEM_classify_internal) >> strip_tac >>
+  `src3 = name` by
+    (qpat_x_assum `package_internal_fn _ _ _ _ _ _ = pkg` (SUBST_ALL_TAC o SYM) >>
+     fs[package_internal_fn_call_label, nsid_to_string_def] >>
+     drule internal_fn_label_id_11 >> strip_tac >>
+     `vis <> External` by (Cases_on `vis` >> fs[include_fn_sig_def]) >>
+     metis_tac[build_func_ids_11, function_visibility_distinct]) >>
+  gvs[] >>
+  drule_all checked_internal_callable >> strip_tac >> gvs[]
 QED
 
 val lowering_invoke_index_statement = ``
