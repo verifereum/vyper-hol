@@ -26,6 +26,22 @@ Proof
   imp_res_tac lookup_block_LIST_REL >> gvs[] >> metis_tac[]
 QED
 
+Theorem le_round_unchanged_fetch:
+  lookup_block lbl fn.fn_blocks = SOME bb /\
+  lookup_block lbl (FST (load_elim_one su ctx g result original fn)).fn_blocks = SOME tb /\
+  get_instruction bb k = SOME i /\
+  (!graph selected ll. load_elim_inst (ctx with lctx_dfg := graph) selected ll i = i) ==>
+  get_instruction tb (LENGTH tb.bb_instructions - LENGTH bb.bb_instructions + k) = SOME i
+Proof
+  strip_tac >>
+  qpat_assum `lookup_block lbl fn.fn_blocks = SOME bb`
+    (strip_assume_tac o MATCH_MP (Q.INST [`su` |-> `su`, `ctx` |-> `ctx`, `g` |-> `g`,
+      `result` |-> `result`, `original` |-> `original`] le_round_block_coordinates)) >>
+  gvs[LIST_REL_EL_EQN, get_instruction_def, AllCaseEqs()] >>
+  qpat_x_assum `!n. n < LENGTH _ ==> _` (qspec_then `k` mp_tac) >>
+  simp[EL_APPEND_EQN] >> metis_tac[]
+QED
+
 Triviality le_round_body_phi_prefix:
   !xs ys. le_configured_context ctx /\
   LIST_REL (\i j. i = j \/ ?graph selected ll.

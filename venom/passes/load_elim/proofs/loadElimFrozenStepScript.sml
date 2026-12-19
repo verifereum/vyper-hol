@@ -2,7 +2,7 @@ Theory loadElimFrozenStep
 Ancestors
   loadElimFrozenLattice loadElimLatestJoin loadElimCaptureInvariant
   loadElimOriginHelpers loadElimPhiCapture loadElimPaddedCalls
-  loadElimPaddedNoncall loadElimMemoryRel loadElimRoundNames
+  loadElimPaddedNoncall loadElimMemoryRel loadElimRoundNames loadElimStaticPointClosure
   loadElimLastWriter loadElimOccurrence loadElimKeyRead loadElimKeyShapeInvariant loadElimDefs
   passSharedProps venomExecSemantics venomExecProps venomState venomWf venomWfProps stateFrame
   stateEquiv decodeAbortDefs decodeAbortBlock contextCodegenRel
@@ -32,6 +32,52 @@ Proof
   irule load_elim_inst_unchanged >>
   gvs[le_configured_context_def, memory_config_def, storage_config_def,
       transient_config_def, dload_config_def, calldataload_config_def]
+QED
+
+Theorem le_round_decode_suffix_lookup:
+  le_configured_context ctx /\
+  lookup_block lbl fn.fn_blocks = SOME bb /\
+  lookup_block lbl (FST (load_elim_one su ctx g result original fn)).fn_blocks = SOME tb /\
+  t.vs_inst_idx = LENGTH tb.bb_instructions - LENGTH bb.bb_instructions + s.vs_inst_idx /\
+  get_instruction bb (SUC s.vs_inst_idx + n) = SOME i /\
+  (pure_decode_opcode i.inst_opcode \/ i.inst_opcode = ASSERT) ==>
+  get_instruction tb (SUC t.vs_inst_idx + n) = SOME i
+Proof
+  disch_then (MAP_EVERY ASSUME_TAC o CONJUNCTS) >>
+  `SUC t.vs_inst_idx + n =
+    LENGTH tb.bb_instructions - LENGTH bb.bb_instructions + (SUC s.vs_inst_idx + n)` by decide_tac >>
+  asm_rewrite_tac[] >>
+  mp_tac (Q.INST [`bb` |-> `bb`, `tb` |-> `tb`, `i` |-> `i`,
+    `ctx` |-> `ctx`, `fn` |-> `fn`, `g` |-> `g`, `lbl` |-> `lbl`,
+    `original` |-> `original`, `result` |-> `result`, `su` |-> `su`,
+    `k` |-> `SUC s.vs_inst_idx + n`] le_round_unchanged_fetch) >>
+  impl_tac
+  >- (simp[] >> rpt gen_tac >> irule le_configured_decode_suffix_unchanged >>
+      gvs[le_configured_context_def]) >>
+  simp[]
+QED
+
+Theorem le_round_revert_forward_lookup:
+  le_configured_context ctx /\
+  lookup_block lbl fn.fn_blocks = SOME bb /\
+  lookup_block lbl (FST (load_elim_one su ctx g result original fn)).fn_blocks = SOME tb /\
+  revert_forward_pair bb k j /\ k <= n /\ n <= j /\
+  get_instruction bb n = SOME i ==>
+  get_instruction tb (LENGTH tb.bb_instructions - LENGTH bb.bb_instructions + n) = SOME i
+Proof
+  strip_tac >>
+  mp_tac (Q.INST [`bb` |-> `bb`, `tb` |-> `tb`, `i` |-> `i`,
+    `ctx` |-> `ctx`, `fn` |-> `fn`, `g` |-> `g`, `lbl` |-> `lbl`,
+    `original` |-> `original`, `result` |-> `result`, `su` |-> `su`,
+    `k` |-> `n`] le_round_unchanged_fetch) >>
+  impl_tac
+  >- (simp[] >> rpt gen_tac >>
+      rename1 `load_elim_inst (ctx with lctx_dfg := graph) chosen ll i = i` >>
+      mp_tac (Q.INST [`bb` |-> `bb`, `k` |-> `k`, `j` |-> `j`, `n` |-> `n`,
+        `ctx` |-> `ctx with lctx_dfg := graph`, `i` |-> `i`,
+        `actions` |-> `chosen`, `ll` |-> `ll`] le_configured_revert_forward_unchanged) >>
+      gvs[le_configured_context_def]) >>
+  simp[]
 QED
 
 Triviality le_padded_pure_decode_run:
