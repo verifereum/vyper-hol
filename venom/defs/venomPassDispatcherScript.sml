@@ -20,6 +20,7 @@ Ancestors
   branchOptDefs[qualified,ignore_grammar]
   cseDefs[qualified,ignore_grammar]
   fmpPruneDefs[qualified,ignore_grammar]
+  internalReturnCopyFwdDefs[qualified,ignore_grammar]
   livenessDefs[qualified,ignore_grammar]
   literalsCodesizeDefs[qualified,ignore_grammar]
   loadElimDefs[qualified,ignore_grammar]
@@ -27,6 +28,8 @@ Ancestors
   mmTransformSupply[qualified,ignore_grammar]
   overflowElimDefs[qualified,ignore_grammar]
   phiTransform[qualified,ignore_grammar]
+  readonlyInvokeCopyFwdDefs[qualified,ignore_grammar]
+  readonlyMemoryArgsDefs[qualified,ignore_grammar]
   removeUnusedDefs[qualified,ignore_grammar]
   rtaDefs[qualified,ignore_grammar]
   sccpDefs[qualified,ignore_grammar]
@@ -407,6 +410,12 @@ Definition execute_configured_fn_pass_def:
         | VP_FmpPrune =>
             OPTION_MAP (\fn'. fn_pass_output fn' s)
               (fmpPruneDefs$fmp_prune_function fn)
+        | VP_InternalReturnCopyForwarding =>
+            SOME (fn_pass_output
+              (internalReturnCopyFwdDefs$ircf_transform_function
+                 (readonlyMemoryArgsDefs$icf_fn_meta_of unit.cu_context)
+                 unit.cu_context.ctx_functions
+                 (readonlyMemoryArgsDefs$readonly_mem_analyze unit.cu_context) fn) s)
         | VP_LoadElimination =>
             (case loadElimDefs$load_elim_function_supplied s fn of
                (fn',s') => SOME (fn_pass_output fn' s'))
@@ -417,6 +426,12 @@ Definition execute_configured_fn_pass_def:
             SOME (fn_pass_output (overflowElimDefs$overflow_elim_function fn) s)
         | VP_PhiElimination =>
             SOME (fn_pass_output (phiTransform$transform_function fn) s)
+        | VP_ReadonlyInvokeArgCopyForwarding =>
+            SOME (fn_pass_output
+              (readonlyInvokeCopyFwdDefs$ricf_transform_function
+                 (readonlyMemoryArgsDefs$icf_fn_meta_of unit.cu_context)
+                 unit.cu_context.ctx_functions
+                 (readonlyMemoryArgsDefs$readonly_mem_analyze unit.cu_context) fn) s)
         | VP_ReduceLiteralsCodesize =>
             SOME (fn_pass_output (literalsCodesizeDefs$lit_codesize_function fn) s)
         | VP_RemoveUnusedVariables =>

@@ -13,6 +13,7 @@ Ancestors
   acSupplyProofs[qualified,ignore_grammar] assertCombinerDefs
   branchOptSupplyProofs[qualified,ignore_grammar]
   rtaSupplyProofs[qualified,ignore_grammar]
+  copyFwdLabels
 Libs
   indexedListsTheory
 
@@ -215,6 +216,16 @@ Proof
   metis_tac[ao_post_flip_cmp_label]
 QED
 
+Triviality instruction_label_origin_of_subset:
+  set (FLAT (MAP inst_ir_labels (fn_insts new_fn))) SUBSET
+  set (FLAT (MAP inst_ir_labels (fn_insts old_fn))) /\
+  MEM inst (fn_insts new_fn) /\ MEM (Label l) inst.inst_operands ==>
+  ?original. MEM original (fn_insts old_fn) /\ MEM (Label l) original.inst_operands
+Proof
+  simp[pred_setTheory.SUBSET_DEF, MEM_FLAT, MEM_MAP, PULL_EXISTS, irSupplyTheory.inst_ir_labels_def,
+       irSupplyTheory.MEM_operand_ir_labels] >> metis_tac[]
+QED
+
 Theorem fn_pass_step_no_runtime_begin:
   fn_pass_step rpolicy pass observed s fn out /\
   o1_fn_shape observed.cu_context fn /\
@@ -345,7 +356,13 @@ Proof
            passTransformTheory.analysis_block_transform_def,
            passTransformTheory.function_map_transform_def,
            MEM_FLAT, PULL_EXISTS, MEM_MAP, MEM_FILTER, indexedListsTheory.MEM_MAPi] >>
-      metis_tac[sccp_label_origin, MEM_EL]) >>
+      metis_tac[sccp_label_origin, MEM_EL])
+  >~ [`internalReturnCopyFwdDefs$ircf_transform_function _ _ _ _`]
+  >- metis_tac[ircf_preserves_labels, instruction_label_origin_of_subset, fn_insts_def,
+               venomWfPropsTheory.fn_insts_blocks_flat]
+  >~ [`readonlyInvokeCopyFwdDefs$ricf_transform_function _ _ _ _`]
+  >- metis_tac[ricf_preserves_labels, instruction_label_origin_of_subset, fn_insts_def,
+               venomWfPropsTheory.fn_insts_blocks_flat] >>
   imp_res_tac (SIMP_RULE (srw_ss())
     [venomInstTheory.fn_insts_def, venomWfPropsTheory.fn_insts_blocks_flat]
     venomPassDispatcherPropsTheory.cse_function_operand_origin) >>
