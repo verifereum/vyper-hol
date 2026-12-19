@@ -6,7 +6,7 @@ Ancestors
   venomExecSemantics relation
   ptrOkCheck vyperCompiler ptrDiscipline pointerConfinedDefs o1LowerDloadClosure memLocDefs
   pred_set words finite_map linkedStructMemorySize
-  loweringParamPrefix supportedStmtTraverseFalse linkedNsidProps linkedGroupedDefaultSyntax whitelistLinkedBodyCallSites
+  loweringParamPrefix supportedStmtTraverseFalse linkedNsidProps linkedGroupedDefaultSyntax whitelistLinkedBodyCallSites linkedInternalSelection linkedCheckedDeclarationNames whitelistCheckerSelectorProps
   vyperTypeContractStaticMaps vyperAST alist
   symbolicSourceCompilerFrame symbolicSourceCompilerCopyFrame symbolicSourceCompilerExprFrame
   ctorCallFreeValues intCallCallee intCallLookup bodyFullIntCallReturnMetadata
@@ -7960,4 +7960,87 @@ Triviality module_index_initial_env:
     (build_compile_env_unit mods src vis mut name formals rt ss trans)
 Proof
   BETA_TAC >> simp[build_compile_env_unit_def] >> rpt (pairarg_tac >> simp[])
+QED
+
+Triviality checked_module_declaration_names:
+  check_contract deploy layouts addr mods = SOME art /\
+  ALOOKUP mods src = SOME tops ==>
+  supported_declaration_names tops
+Proof
+  strip_tac >>
+  `MEM (src,tops) mods` by metis_tac[ALOOKUP_MEM] >>
+  `supported_selectors_distinct tops` by
+    drule_all_then ACCEPT_TAC check_contract_module_selectors_distinct >>
+  drule_all check_contract_supported_declaration_names_mods >> simp[]
+QED
+
+Triviality module_callee_physical_parameter_count:
+  check_contract deploy layouts addr mods = SOME art /\
+  classify_functions_unit mods exps = (exts,ints,fb,ctor,imp_ctors) /\
+  (!row. MEM row sources ==> MEM row (ints ++ imp_ctors)) /\
+  packages = MAP (set_internal_package_target target o
+    package_internal_fn_unit mods T (K global_nonreentrant_slot) deploy extent) sources /\
+  compile_internal_fn_bodies packages start = ((),final) /\
+  extract_context_with_internals entry_name packages final = SOME (ctx,data) /\
+  ALL_DISTINCT (MAP FST (internal_fn_descriptors packages)) /\
+  EVERY (\d. ~isPREFIX "@" (FST d) /\
+    ~MEM (FST d) (MAP (\bb. bb.bb_label) (all_blocks start)))
+    (internal_fn_descriptors packages) /\
+  lowering_context_ok ctx /\ entry_name = (if deploy then "__deploy" else "__entry") /\
+  ALOOKUP mods src = SOME tops /\ vis <> External /\
+  MEM (FunctionDecl vis mut nr raw name formals defaults ret stmts) tops /\
+  lookup_function (internal_fn_label
+    (build_func_ids_mods 0 mods (nsid_to_string (src,name)))
+    (nsid_to_string (src,name)) (MAP SND formals) deploy)
+    ctx.ctx_functions = SOME callee ==>
+  LENGTH (FILTER (\i. is_param_opcode i.inst_opcode) (fn_entry_insts callee)) =
+    LENGTH formals +
+    (if returns_stack_count
+       (\s. MAP (FST o SND) (get_struct_fields (make_struct_fields_map_mods mods) s))
+       ret = 0 /\ ret <> NoneT then 1 else 0) + 1
+Proof
+  disch_then (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC) >>
+  drule_then assume_tac lookup_function_selected_name >>
+  drule_then assume_tac lookup_function_MEM >>
+  `callee.fn_name <> entry_name` by
+    (qpat_assum `callee.fn_name = _` (fn eq => PURE_REWRITE_TAC [eq]) >>
+     Cases_on `deploy` >> fs[internal_fn_label_def]) >>
+  `ALL_DISTINCT (MAP (\bb. bb.bb_label) callee.fn_blocks)` by
+    (drule lowering_context_ok_bridge >> simp[EVERY_MEM, fn_labels_def] >> metis_tac[]) >>
+  drule_all extract_internal_instruction_cut >> strip_tac >>
+  qpat_x_assum `MEM (_,_,_,_,_,_,_,_,_,_,_,_) packages` mp_tac >>
+  simp[MEM_MAP, combinTheory.o_DEF] >> strip_tac >>
+  rename1 `MEM row sources` >> PairCases_on `row` >>
+  `MEM (row0,row1,row2,row3,row4,row5,row6,row7,row8) (ints ++ imp_ctors)` by simp[] >>
+  `build_func_ids_mods 0 mods (nsid_to_string (row0,row4)) =
+    build_func_ids_mods 0 mods (nsid_to_string (src,name))` by
+    (qpat_x_assum `(_,_,_,_,_,_,_,_,_,_,_,_) = set_internal_package_target _ _` mp_tac >>
+     simp[package_internal_fn_unit_def, set_internal_package_target_def] >>
+     disch_then (ACCEPT_TAC o SYM o MATCH_MP internal_fn_label_id_11 o cj 1)) >>
+  `ALL_DISTINCT (MAP FST mods)` by
+    (drule check_contract_namespaces_ok >> simp[contract_namespaces_ok_def]) >>
+  `!src tops. ALOOKUP mods src = SOME tops ==> supported_declaration_names tops` by
+    (rpt gen_tac >> strip_tac >> drule_all checked_module_declaration_names >> simp[]) >>
+  `(row0,row1,row2,row3,row4,row5,row6,row7,row8) = (src,
+      subst_consts_fn_mods (consts_env_mods mods) (mut,nr,raw,name,formals,defaults,ret,stmts))` by
+    (match_mp_tac (Q.INST [`exps` |-> `exps`,`exts` |-> `exts`,`ints` |-> `ints`,
+      `fb` |-> `fb`,`ctor` |-> `ctor`,`imp_ctors` |-> `imp_ctors`,
+      `tops` |-> `tops`,`vis` |-> `vis`] checked_classified_internal_id_unique) >>
+     simp[fn_decl_name_def] >> first_assum ACCEPT_TAC) >>
+  `ALL_DISTINCT (fn_insts callee)` by
+    (drule lowering_context_ok_static_integrity >> strip_tac >>
+     drule_all ctx_inst_ids_distinct_fn >> disch_then (irule o MATCH_MP ALL_DISTINCT_MAP)) >>
+  `!i. MEM i (fn_insts callee) ==> MEM i (added_insts entry after)` by simp[] >>
+  assume_tac stmt_no_param_suffix_theorem >>
+  drule_all_then assume_tac internal_call_entry_parameter_count >>
+  qpat_x_assum `(row0,row1,row2,row3,row4,row5,row6,row7,row8) = (src,_)`
+    (strip_assume_tac o SIMP_RULE (srw_ss()) [subst_consts_fn_mods_def, LET_THM]) >>
+  qpat_x_assum `(_,_,_,_,_,_,_,_,_,_,_,_) = set_internal_package_target _ _`
+    mp_tac >>
+  simp[package_internal_fn_unit_def, set_internal_package_target_def, LET_THM] >>
+  strip_tac >>
+  qpat_assum `LENGTH (FILTER _ (fn_entry_insts callee)) = _`
+    (fn th => PURE_ONCE_REWRITE_TAC [th]) >>
+  simp[LENGTH_ZIP, LENGTH_compute_pass_via_stack, combinTheory.o_DEF] >>
+  decide_tac
 QED
