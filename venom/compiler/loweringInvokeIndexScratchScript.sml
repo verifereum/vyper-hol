@@ -4068,17 +4068,18 @@ QED
 
 Triviality contained_stmts_cons_invokes:
   (!ce name ty st. E ce ==> E (FST (declare_local ce name ty st))) /\
-  E ce /\ (!inner. E inner ==>
+  E ce /\ (!cs inner. ~block_is_terminated cs /\ E inner ==>
     ^contained_unit_invokes func Q (compile_stmt inner lc ty s) /\
     ^contained_unit_invokes func Q (compile_stmts inner lc ty ss)) ==>
   ^contained_unit_invokes func Q (compile_stmts ce lc ty (s::ss))
 Proof
   strip_tac >> PURE_ONCE_REWRITE_TAC [compile_stmt_def] >> BETA_TAC >>
   match_mp_tac added_insts_contained_bind >> conj_tac >- simp[added_insts_comp_get_every] >>
-  simp[] >> gen_tac >> IF_CASES_TAC >- simp[added_insts_return_every] >>
+  simp[] >> qx_gen_tac `cs` >> IF_CASES_TAC >- simp[added_insts_return_every] >>
   irule (BETA_RULE declaration_env_invokes) >> qexists_tac `E` >> simp[] >>
   gen_tac >> strip_tac >>
-  qpat_x_assum `!inner. E inner ==> _` (qspec_then `inner` mp_tac) >>
+  qpat_x_assum `!cs inner. ~block_is_terminated cs /\ E inner ==> _`
+    (qspecl_then [`cs`,`inner`] mp_tac) >>
   simp[] >> BETA_TAC >> strip_tac >>
   invoke_contained_steps_tac []
 QED
@@ -4477,4 +4478,64 @@ Proof
   PURE_ONCE_REWRITE_TAC [compile_stmt_def] >>
   assignment_steps_tac >>
   MATCH_ACCEPT_TAC (cj 2 (SPEC_ALL (BETA_RULE contained_extend_array_invokes)))
+QED
+
+val solve_index_stmt_tac =
+  FIRST [irule (BETA_RULE contained_log_invokes) >> qexists_tac `R` >> simp[],
+         irule (BETA_RULE contained_return_stmt_invokes) >> simp[],
+         irule (BETA_RULE contained_if_stmt_invokes) >> simp[]];
+
+Triviality contained_stmt_invokes_mutual:
+  (!ce e vt. E ce /\ ~supported_expr_exists R e ==>
+    ^contained_value_invokes func Q (compile_expr ce vt e)) /\
+  (!ce name ty st. E ce ==> E (FST (declare_local ce name ty st))) ==>
+  (!ce lc ty stmt. E ce /\ ~supported_stmt_expr_exists R stmt ==>
+    ^contained_unit_invokes func Q (compile_stmt ce lc ty stmt)) /\
+  (!ce lc ty ss. E ce /\ ~supported_stmts_expr_exists R ss ==>
+    ^contained_unit_invokes func Q (compile_stmts ce lc ty ss))
+Proof
+  strip_tac >>
+  `!ce. E ce ==> !e vt. ~supported_expr_exists R e ==>
+     ^contained_value_invokes func Q (compile_expr ce vt e)` by metis_tac[] >>
+  ho_match_mp_tac compile_stmt_ind >> rpt conj_tac >> rpt gen_tac >>
+  simp[supported_stmt_expr_exists_def, supported_assignment_exists_def,
+       supported_iterator_exists_def, supported_expr_exists_def] >>
+  rpt (disch_then strip_assume_tac) >>
+  qpat_x_assum `!ce. E ce ==> !e vt. _`
+    (qspec_then `ce` (fn th => mp_tac th >> impl_tac >- first_assum ACCEPT_TAC)) >>
+  disch_then (fn expr =>
+    assume_tac (BETA_RULE expr) >>
+    MAP_EVERY (strip_assume_tac o (fn th => MATCH_MP (BETA_RULE th) (BETA_RULE expr)))
+      [contained_assert_raise_small, contained_assert_raise_invokes,
+       contained_assignment_stmt_invokes]) >>
+  rule_assum_tac (SIMP_RULE bool_ss [supported_stmt_expr_exists_def,
+    supported_assignment_exists_def, supported_assert_exists_def, supported_raise_exists_def]) >>
+  TRY (simp[] >> NO_TAC) >>
+  TRY (first_assum (fn th => irule th >>
+     fs[supported_assignment_exists_def, supported_assert_exists_def, supported_raise_exists_def] >>
+     NO_TAC)) >>
+  TRY (solve_index_stmt_tac >> NO_TAC) >> rpt gen_tac
+  >~ [`compile_stmts ce lc ty (stmt::ss) st`] >-
+    (irule (BETA_RULE contained_stmts_cons_invokes) >> qexists_tac `E` >>
+     simp[] >> qx_genl_tac [`cs`,`inner`] >> strip_tac >>
+     qpat_x_assum `!cs ce. ~block_is_terminated cs ==> _ ==> !st.
+          ci_mono st (SND (compile_stmt ce lc ty stmt st)) /\ _`
+       (qspecl_then [`cs`,`inner`] mp_tac) >>
+     qpat_x_assum `!cs ce. ~block_is_terminated cs ==> _ ==> !st.
+          ci_mono st (SND (compile_stmts ce lc ty ss st)) /\ _`
+       (qspecl_then [`cs`,`inner`] mp_tac) >> simp[])
+  >~ [`compile_stmt ce lc ty (For id fty (Range start_e end_e) bound ss) st`] >-
+    (irule (BETA_RULE contained_range_stmt_invokes) >> simp[] >> qexists_tac `E` >> simp[] >>
+     qx_genl_tac [`inner`,`exit`,`incr`] >> strip_tac >>
+     qpat_x_assum `!ce exit incr. _ ==> !st.
+        ci_mono st (SND (compile_stmts ce (InLoop exit incr) ty ss st)) /\ _`
+       (qspecl_then [`inner`,`exit`,`incr`] mp_tac) >> simp[])
+  >~ [`compile_stmt ce lc ty (For id fty (Array arr_e) bound ss) st`] >-
+    (irule (BETA_RULE contained_array_stmt_invokes) >> simp[] >> qexists_tac `E` >> simp[] >>
+     qx_genl_tac [`inner`,`exit`,`incr`] >> strip_tac >>
+     qpat_x_assum `!ce exit incr. _ ==> !st.
+        ci_mono st (SND (compile_stmts ce (InLoop exit incr) ty ss st)) /\ _`
+       (qspecl_then [`inner`,`exit`,`incr`] mp_tac) >> simp[]) >>
+  PURE_ONCE_REWRITE_TAC [compile_stmt_def] >>
+  invoke_contained_steps_tac []
 QED
