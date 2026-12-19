@@ -5504,9 +5504,9 @@ Proof
   first_assum ACCEPT_TAC
 QED
 
-Triviality register_decoder_no_invoke:
+Triviality register_decoder_no_invoke_guarded:
   (opc = CALLDATALOAD \/ opc = DLOAD) ==>
-  ^contained_unit_invokes func Q (compile_abi_decode_to_buf dst src opc bop hi info)
+  ^contained_unit_invokes_guarded func Q (compile_abi_decode_to_buf dst src opc bop hi info)
 Proof
   BETA_TAC >> disch_tac >> gen_tac >>
   conj_tac >- simp[cj 1 ci_mono_compile_abi_decode] >>
@@ -5520,24 +5520,28 @@ Proof
   qpat_x_assum `opc = _ \/ _` strip_assume_tac >> gvs[no_invoke_opcode_rule outcomes_free_abi_decode]
 QED
 
-Triviality register_abi_no_invoke:
+val register_decoder_no_invoke = contained_guard `F` register_decoder_no_invoke_guarded;
+
+Triviality register_abi_no_invoke_guarded:
   (opc = CALLDATALOAD \/ opc = DLOAD) ==>
-  ^(inst [alpha |-> ``:compile_env``] contained_invokes) func Q
+  ^(inst [alpha |-> ``:compile_env``] contained_invokes_guarded) func Q
     (compile_register_abi_arg ce name prim dyn info sz off opc hi adj)
 Proof
   BETA_TAC >> strip_tac >> gvs[compile_register_abi_arg_def,
     compile_abi_arg_ptr_guard_def] >>
-  invoke_contained_steps_tac [BETA_RULE register_decoder_no_invoke] >>
+  stmt_contained_steps_tac [BETA_RULE register_decoder_no_invoke_guarded] >>
   IF_CASES_TAC >>
-  invoke_contained_steps_tac [BETA_RULE register_decoder_no_invoke] >>
+  stmt_contained_steps_tac [BETA_RULE register_decoder_no_invoke_guarded] >>
   FIRST (map (fn opc => MATCH_ACCEPT_TAC
     (cj 2 (SPEC_ALL (SIMP_RULE (srw_ss()) []
-      (full_beta (Q.INST [`opc` |-> opc] register_decoder_no_invoke))))))
+      (full_beta (Q.INST [`opc` |-> opc] register_decoder_no_invoke_guarded))))))
     [`CALLDATALOAD`, `DLOAD`])
 QED
 
-Triviality register_positional_no_invoke:
-  !args ce off. ^(inst [alpha |-> ``:compile_env``] contained_invokes) func Q
+val register_abi_no_invoke = contained_guard `F` register_abi_no_invoke_guarded;
+
+Triviality register_positional_no_invoke_guarded:
+  !args ce off. ^(inst [alpha |-> ``:compile_env``] contained_invokes_guarded) func Q
     (compile_register_positional_args ce args off)
 Proof
   BETA_TAC >> Induct >> simp[compile_register_positional_args_def, added_insts_return_every] >>
@@ -5545,13 +5549,15 @@ Proof
   PURE_ONCE_REWRITE_TAC [compile_register_positional_args_def] >>
   Cases_on `FLOOKUP ce.ce_vars h0` >> simp[] >>
   Cases_on `var_location_memory_size x` >> simp[] >>
-  invoke_contained_steps_tac [BETA_RULE register_abi_no_invoke] >>
+  stmt_contained_steps_tac [BETA_RULE register_abi_no_invoke_guarded] >>
   MATCH_ACCEPT_TAC (cj 2 (SPEC_ALL (SIMP_RULE (srw_ss()) []
-    (full_beta (Q.INST [`opc` |-> `CALLDATALOAD`] register_abi_no_invoke)))))
+    (full_beta (Q.INST [`opc` |-> `CALLDATALOAD`] register_abi_no_invoke_guarded)))))
 QED
 
-Triviality register_constructor_no_invoke:
-  !args ce off sz. ^(inst [alpha |-> ``:compile_env``] contained_invokes) func Q
+val register_positional_no_invoke = contained_guard `F` register_positional_no_invoke_guarded;
+
+Triviality register_constructor_no_invoke_guarded:
+  !args ce off sz. ^(inst [alpha |-> ``:compile_env``] contained_invokes_guarded) func Q
     (compile_register_constructor_args ce args off sz)
 Proof
   BETA_TAC >> Induct >> simp[compile_register_constructor_args_def, added_insts_return_every] >>
@@ -5559,10 +5565,12 @@ Proof
   PURE_ONCE_REWRITE_TAC [compile_register_constructor_args_def] >>
   Cases_on `FLOOKUP ce.ce_vars h0` >> simp[] >>
   Cases_on `var_location_memory_size x` >> simp[] >>
-  invoke_contained_steps_tac [BETA_RULE register_abi_no_invoke] >>
+  stmt_contained_steps_tac [BETA_RULE register_abi_no_invoke_guarded] >>
   MATCH_ACCEPT_TAC (cj 2 (SPEC_ALL (SIMP_RULE (srw_ss()) []
-    (full_beta (Q.INST [`opc` |-> `DLOAD`] register_abi_no_invoke)))))
+    (full_beta (Q.INST [`opc` |-> `DLOAD`] register_abi_no_invoke_guarded)))))
 QED
+
+val register_constructor_no_invoke = contained_guard `F` register_constructor_no_invoke_guarded;
 
 Triviality guarded_body_index:
   ^contained_unit_invokes func Q
@@ -6519,19 +6527,23 @@ Proof
   drule entryLocalsTheory.register_abi_arg_allocation >> strip_tac >> gvs[]
 QED
 
-Triviality index_deploy_epilogue:
-  ^contained_unit_invokes func Q (compile_constructor_epilogue n cap buf)
+Triviality index_deploy_epilogue_guarded:
+  ^contained_unit_invokes_guarded func Q (compile_constructor_epilogue n cap buf)
 Proof
   BETA_TAC >> Cases_on `0 < cap` >> simp[compile_constructor_epilogue_def] >>
-  invoke_contained_steps_tac []
+  stmt_contained_steps_tac []
 QED
 
-Triviality index_simple_deploy:
-  ^contained_unit_invokes func Q (compile_simple_deploy n cap)
+val index_deploy_epilogue = contained_guard `F` index_deploy_epilogue_guarded;
+
+Triviality index_simple_deploy_guarded:
+  ^contained_unit_invokes_guarded func Q (compile_simple_deploy n cap)
 Proof
   BETA_TAC >> simp[compile_simple_deploy_def] >>
-  invoke_contained_steps_tac []
+  stmt_contained_steps_tac []
 QED
+
+val index_simple_deploy = contained_guard `F` index_simple_deploy_guarded;
 
 Triviality index_deploy_constructor_body:
   ^index_environment tops T target registered /\
@@ -7072,4 +7084,158 @@ Proof
     contained_stmt_invokes_mutual_guarded)) >>
   asm_simp_tac bool_ss [lowering_expr_invokes_internal, supported_exists_false,
     stmt_supported_exists_false]
+QED
+
+val raw_invocation_steps =
+  map (contained_guard `T` o BETA_RULE)
+    [register_positional_no_invoke_guarded, register_constructor_no_invoke_guarded,
+     index_deploy_epilogue_guarded, index_simple_deploy_guarded,
+     statement_fixed_steps_invokes_guarded];
+
+val raw_contained_invokes = contained_term_guard ``T`` contained_invokes_guarded;
+val raw_contained_unit_invokes = inst [alpha |-> ``:unit``] raw_contained_invokes;
+
+Triviality raw_fixed_region_invokes:
+  ci_mono st (SND (compile_fixed_region_with_id n st)) /\
+  EVERY (\i. i.inst_opcode = INVOKE ==> Q i)
+     (added_insts st (SND (compile_fixed_region_with_id n st)))
+Proof
+  mp_tac (Q.INST [`len` |-> `n`] index_fixed_region_emits) >> simp[EVERY_MEM]
+QED
+
+Triviality raw_index_prologue_arguments:
+  ci_mono st (SND (compile_internal_prologue_args ce params at st)) /\
+  EVERY (\i. i.inst_opcode = INVOKE ==> Q i)
+     (added_insts st (SND (compile_internal_prologue_args ce params at st)))
+Proof
+  mp_tac index_prologue_argument_code >> simp[EVERY_MEM]
+QED
+
+fun raw_body_invokes_tac thms =
+  rpt (FIRST [CHANGED_TAC (invoke_free_steps_tac
+    (raw_invocation_steps @ thms @ [raw_fixed_region_invokes, raw_index_prologue_arguments,
+       index_nonreentrant_lock, return_emit_steps_invokes, added_insts_comp_get_every,
+       fragFuelTheory.comp_bind_return, LET_THM])), IF_CASES_TAC, split_compiler_result_case]);
+
+Triviality raw_index_guarded_body:
+  (!env lc ty ss st. ci_mono st (SND (compile_stmts env lc ty ss st)) /\
+    EVERY (\i. i.inst_opcode = INVOKE ==> Q i)
+      (added_insts st (SND (compile_stmts env lc ty ss st)))) ==>
+  ^raw_contained_unit_invokes func Q (compile_guarded_body ce nr key tr view ss rt)
+Proof
+  BETA_TAC >> strip_tac >> Cases_on `nr` >> Cases_on `rt` >>
+  simp[compile_guarded_body_def] >> raw_body_invokes_tac []
+QED
+
+Triviality raw_index_internal_function:
+  (!env lc ty ss st. ci_mono st (SND (compile_stmts env lc ty ss st)) /\
+    EVERY (\i. i.inst_opcode = INVOKE ==> Q i)
+      (added_insts st (SND (compile_stmts env lc ty ss st)))) ==>
+  ^raw_contained_unit_invokes func Q
+    (compile_internal_function ce params rb nr key tr view ctor n stmts rt)
+Proof
+  BETA_TAC >> strip_tac >> Cases_on `nr` >> Cases_on `rt` >>
+  simp[compile_internal_function_def, LET_THM] >> raw_body_invokes_tac []
+QED
+
+val raw_stmts_invokes_at = ``!env lc ty ss st. ci_mono st (SND (compile_stmts env lc ty ss st)) /\
+  EVERY (\i. i.inst_opcode = INVOKE ==> Q i)
+    (added_insts st (SND (compile_stmts env lc ty ss st)))``;
+
+fun assume_raw_body th =
+  FIRST_ASSUM (ASSUME_TAC o SIMP_RULE bool_ss [FORALL_AND_THM] o MATCH_MP (GEN_ALL (full_beta th)));
+
+Triviality raw_index_internal_bodies:
+  ^raw_stmts_invokes_at ==>
+  !ps. ^raw_contained_unit_invokes func Q (compile_internal_fn_bodies ps)
+Proof
+  BETA_TAC >> strip_tac >> assume_raw_body raw_index_internal_function >> Induct
+  >- simp[compile_internal_fn_bodies_def, added_insts_return_every] >>
+  gen_tac >> PairCases_on `h` >>
+  PURE_ONCE_REWRITE_TAC [compile_internal_fn_bodies_def] >>
+  raw_body_invokes_tac []
+QED
+
+Triviality raw_index_entry_bodies:
+  ^raw_stmts_invokes_at ==>
+  (!ce args nr key tr view ss rt.
+     ^raw_contained_unit_invokes func Q
+       (compile_external_function_body ce args nr key tr view ss rt)) /\
+  (!ce args vars nr key tr view ss rt.
+     ^raw_contained_unit_invokes func Q
+       (compile_common_function_body ce args vars nr key tr view ss rt)) /\
+  (!ce pay nr key tr view ss rt.
+     ^raw_contained_unit_invokes func Q
+       (compile_fallback_body ce pay nr key tr view ss rt))
+Proof
+  BETA_TAC >> strip_tac >> assume_raw_body raw_index_guarded_body >> rpt conj_tac >> rpt gen_tac >>
+  simp[compile_external_function_body_def, compile_common_function_body_def,
+       compile_fallback_body_def, LET_THM] >>
+  raw_body_invokes_tac []
+QED
+
+Triviality raw_index_entry_checks:
+  ^raw_contained_unit_invokes func Q (compile_entry_checks mincd pay)
+Proof
+  BETA_TAC >> simp[compile_entry_checks_def] >> raw_body_invokes_tac []
+QED
+
+Triviality raw_index_external_fn_body:
+  ^raw_stmts_invokes_at ==>
+  ^raw_contained_unit_invokes func Q (compile_external_fn_body package)
+Proof
+  BETA_TAC >> strip_tac >> assume_raw_body raw_index_entry_bodies >> PairCases_on `package` >>
+  simp[compile_external_fn_body_def] >>
+  raw_body_invokes_tac [full_beta raw_index_entry_checks]
+QED
+
+Triviality raw_index_external_bodies:
+  ^raw_stmts_invokes_at ==>
+  !ps. ^raw_contained_unit_invokes func Q (compile_external_fn_bodies ps)
+Proof
+  BETA_TAC >> strip_tac >> assume_raw_body raw_index_external_fn_body >> Induct
+  >- simp[compile_external_fn_bodies_def, added_insts_return_every] >>
+  gen_tac >> Cases_on `h` >>
+  PURE_ONCE_REWRITE_TAC [compile_external_fn_bodies_def] >>
+  raw_body_invokes_tac []
+QED
+
+Triviality raw_index_fallback:
+  ^raw_stmts_invokes_at ==>
+  ^raw_contained_unit_invokes func Q (^index_fallback_action fb)
+Proof
+  BETA_TAC >> disch_tac >> assume_raw_body raw_index_entry_bodies >> Cases_on `fb`
+  >- (simp[compile_empty_revert_def, LET_THM] >> raw_body_invokes_tac []) >>
+  PairCases_on `x` >> simp[] >> raw_body_invokes_tac []
+QED
+
+Triviality raw_index_deploy:
+  ^raw_stmts_invokes_at ==>
+  ^raw_contained_unit_invokes func Q
+    (compile_generate_deploy has_ctor n cap args sz internals ce ss pay nr key tr)
+Proof
+  BETA_TAC >> strip_tac >> assume_raw_body raw_index_internal_bodies >>
+  Cases_on `has_ctor` >> Cases_on `ce.ce_nonreentrant` >>
+  PairCases_on `r` >> simp[compile_generate_deploy_def, LET_THM, pair_case_thm] >>
+  raw_body_invokes_tac []
+QED
+
+Triviality added_initial_insts:
+  added_insts (initial_compile_state entry) st = state_insts st
+Proof
+  simp[added_insts_def, state_insts_def, all_blocks_def, initial_compile_state_def]
+QED
+
+Theorem lowering_deploy_generator_invokes_internal:
+  !has_ctor runtime_size imm_len args data_size internals ce stmts
+    payable nonreentrant key transient entry.
+    EVERY ^internal_invoke_prefix (state_insts (SND (compile_generate_deploy
+      has_ctor runtime_size imm_len args data_size internals ce stmts
+      payable nonreentrant key transient (initial_compile_state entry))))
+Proof
+  gen_tac >> rpt gen_tac >> BETA_TAC >>
+  PURE_REWRITE_TAC [GSYM added_initial_insts] >>
+  mp_tac (GEN_ALL (full_beta (Q.INST [`Q` |-> `^raw_invoke_Q`] raw_index_deploy))) >>
+  asm_simp_tac bool_ss [lowering_stmt_invokes_internal] >>
+  disch_then (MATCH_ACCEPT_TAC o cj 2 o SPEC_ALL)
 QED
