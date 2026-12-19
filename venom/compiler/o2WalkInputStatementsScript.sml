@@ -280,6 +280,13 @@ val o2_pin_walk_rows = ``\k (u : compilation_unit).
            (reachable_ctx u.cu_context).ctx_functions
   | _ => F``
 
+(* Proposed first-walk row. Reachability belongs to MakeSSA's input.
+   The pre-FMP conjunct follows the held row-1 text. *)
+val o2_walk_row_zero_draft = ``\(fn : ir_function).
+  fn_defs_reach_uses fn /\
+  EVERY (\inst. inst.inst_opcode <> PHI) (fn_insts fn) /\
+  pre_fmp_syntax_ok fn``
+
 val o2_pin_walk_input = ``
   !deploy mods exps rp runtime_bc unit layouts addr art threshold pre supply entry.
     ^lowering_succeeds deploy mods exps rp runtime_bc unit /\
@@ -330,6 +337,7 @@ val _ = List.app
    ("o2_forwarding_inline_support", o2_forwarding_inline_support),
    ("o2_inline_input_shape", o2_inline_input_shape),
    ("o2_pin_walk_rows", o2_pin_walk_rows),
+   ("o2_walk_row_zero_draft", o2_walk_row_zero_draft),
    ("o2_pin_walk_input", o2_pin_walk_input)]
 
 
