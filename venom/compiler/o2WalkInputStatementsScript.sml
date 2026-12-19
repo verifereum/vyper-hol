@@ -1,6 +1,6 @@
 Theory o2WalkInputStatements
 Ancestors
-  compileUnit vyperTypeContract venomPipelineRunner venomCompilerWf
+  o2WalkInputInvariant compileUnit vyperTypeContract venomPipelineRunner venomCompilerWf
   o2DataLayout o2PassContract o2FunctionInlinerContract cfgTransform fcgDefs irSupply
   callLayoutDefs stackPlanGen string list arithmetic
   fcgPruning fcgPostorder fcgCorrectnessProof fcgBridge cfgHelpers ctxLookupAgree ctxLookupAgreeHelpers
@@ -15,7 +15,6 @@ Ancestors
   linkedRuntimeLabelReadiness linkedDeployLabelReadiness runtimeLabelInvariant vyperCompiler
   icfOutputsSingle paramLayout
 
-(* Statement review. The invariant is the only HOL definition here. *)
 val lowering_succeeds = ``\deploy mods exps rp runtime_bc unit.
   (if deploy then lower_vyper_deploy_unit_mods mods exps rp runtime_bc
    else lower_vyper_runtime_unit_mods mods exps rp) = SOME unit``
@@ -28,22 +27,6 @@ val djmp_entry_only = ``\(unit : compilation_unit).
 val no_invoke_of_entry = ``\(unit : compilation_unit).
   !entry. unit.cu_context.ctx_entry = SOME entry ==>
     ~MEM entry (unit_invoke_targets unit)``
-
-Definition walk_input_invariant_def:
-  walk_input_invariant (unit : compilation_unit) supply <=>
-    ctx_wf unit.cu_context /\
-    o1_ctx_shape_at ShapeO2 (reachable_ctx unit.cu_context) /\
-    unit_labels_wf unit /\ unit_data_refs_ok unit /\ ir_supply_inst_ok supply /\
-    (!fn inst. MEM fn unit.cu_context.ctx_functions /\
-      MEM inst (fn_insts fn) /\ inst.inst_opcode = DJMP ==>
-      unit.cu_context.ctx_entry = SOME fn.fn_name) /\
-    (!entry. unit.cu_context.ctx_entry = SOME entry ==>
-      ~MEM entry (unit_invoke_targets unit)) /\
-    (!l. MEM l (unit_data_label_refs unit) ==>
-      ?fn. MEM fn unit.cu_context.ctx_functions /\
-           unit.cu_context.ctx_entry = SOME fn.fn_name /\ MEM l (fn_labels fn)) /\
-    EVERY (\ds. ~isPREFIX "inl" ds.ds_label) unit.cu_data_segment
-End
 
 val lowered_walk_facts = ``\(unit : compilation_unit).
   o1_source_unit_ok_at ShapeO2 unit /\ unit_defs_reach_uses unit /\
@@ -113,22 +96,6 @@ val dret_desugar_mapped_identity = ``
     run_pipeline_stage rp (PS_MapFunctions [CFP_Simple VP_DretDesugar])
       unit supply = SOME (unit',supply') ==>
     unit' = unit /\ supply' = supply``
-
-val o2_inline_walk_input_carry = ``
-  !rp threshold unit supply unit' supply'.
-    walk_input_invariant unit supply /\
-    inliner_shape_ok_at ShapeO2 unit.cu_context /\
-    EVERY pre_fmp_syntax_ok (reachable_ctx unit.cu_context).ctx_functions /\
-    EVERY (icf_outputs_single_def {DALLOCA})
-      (reachable_ctx unit.cu_context).ctx_functions /\
-    EVERY (\label. ~isPREFIX "inl" label) (unit_label_namespace unit) /\
-    EVERY (\fn. EVERY (\var. ~isPREFIX "inl" var) (cfgTransform$fn_all_vars fn))
-      (reachable_ctx unit.cu_context).ctx_functions /\
-    run_pipeline_stage rp (PS_InlineFunctions threshold) unit supply =
-      SOME (unit',supply') ==>
-    walk_input_invariant unit' supply' /\
-    EVERY (\fn. fn_defs_reach_uses fn /\ pre_fmp_syntax_ok fn)
-      (reachable_ctx unit'.cu_context).ctx_functions``
 
 (* Discard is the existing run_pipeline_stage_discard theorem. *)
 
@@ -349,7 +316,6 @@ val _ = List.app
    ("o2_simplify_cfg_walk_input_carry", o2_simplify_cfg_walk_input_carry),
    ("o2_forwarding_walk_input_carry", o2_forwarding_walk_input_carry),
    ("dret_desugar_mapped_identity", dret_desugar_mapped_identity),
-   ("o2_inline_walk_input_carry", o2_inline_walk_input_carry),
    ("o2_pruned_walk_input", o2_pruned_walk_input),
    ("o2_walk_input", o2_walk_input),
    ("o2_walk_input_from_lowering", o2_walk_input_from_lowering),
