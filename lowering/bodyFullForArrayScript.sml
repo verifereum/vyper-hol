@@ -1710,7 +1710,7 @@ Resume for_memory_word_element_joint_frame[path]:
          (mp_tac o REWRITE_RULE [th, MEM])) >>
      disch_then DISJ_CASES_TAC >>
      simp[Abbr `ld`, Abbr `st`, venomInstTheory.mk_inst_def]) >>
-  drule_all fragGasSeqPtrTheory.run_inst_seq_gas_origin_ptr_path >>
+  drule_all (Q.INST [`retaint` |-> `F`] fragGasSeqPtrTheory.run_inst_seq_gas_origin_ptr_path) >>
   disch_then (qspec_then `explicit` mp_tac) >>
   qpat_assum `MAP _ (FILTER _ _) = []` (rewrite_tac o single) >>
   qpat_assum `t = _` (rewrite_tac o single o SYM)

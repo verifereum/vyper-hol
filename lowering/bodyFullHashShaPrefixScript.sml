@@ -102,7 +102,7 @@ Proof
        (rpt strip_tac >> irule memSafeRunTheory.dalloca_no_wrap_non_dalloca >>
         fs[EVERY_MEM] >> metis_tac[MEM_APPEND, MEM]) >>
      `inst_seq_ptr D' lo ctx fn PG G tn (emitted_insts sa sm) s G1 tn1` by simp[] >>
-     drule_all (Q.INST [`D` |-> `D'`, `lo` |-> `lo`]
+     drule_all (Q.INST [`D` |-> `D'`, `lo` |-> `lo`, `retaint` |-> `F`]
        run_inst_seq_gas_origin_ptr_path) >>
      disch_then (qspec_then `explicit` mp_tac) >> simp[]) >>
   `not_fresh_at sm (STRING #"%" (toString sa.cs_next_var)) /\

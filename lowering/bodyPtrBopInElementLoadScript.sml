@@ -135,7 +135,7 @@ Proof
   `~is_terminator (mk_inst id opc [left;right] [out]).inst_opcode /\
     (mk_inst id opc [left;right] [out]).inst_opcode <> INVOKE` by
     (gvs[mk_inst_def, is_terminator_def]) >>
-  drule_all straight_line_ptr_edge >>
+  drule_all (Q.INST [`retaint` |-> `F`] straight_line_ptr_edge) >>
   disch_then (qspec_then `PG` mp_tac) >> strip_tac >>
   `step_taint (mk_inst id opc [left;right] [out]) s
     (update_var out (f a b) s) tn = tn with t_var := tn.t_var |+ (out,{})` by
@@ -468,7 +468,7 @@ Proof
   `~is_terminator (mk_inst id MLOAD [Var src] [out]).inst_opcode /\
    (mk_inst id MLOAD [Var src] [out]).inst_opcode <> INVOKE` by
     simp[mk_inst_def, is_terminator_def] >>
-  drule_all straight_line_ptr_edge >>
+  drule_all (Q.INST [`retaint` |-> `F`] straight_line_ptr_edge) >>
   disch_then (qspec_then `PG` mp_tac) >> strip_tac >>
   `step_taint (mk_inst id MLOAD [Var src] [out]) s
      (update_var out (mload (w2n w) s) s) tn =

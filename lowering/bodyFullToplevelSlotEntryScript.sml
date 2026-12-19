@@ -31,7 +31,7 @@ Theorem toplevel_slot_copy_initial_path[local]:
     (OK (slot_copy_initial cs s),G1,tn1)
 Proof
   strip_tac >>
-  drule_at (Pat `inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _`) run_inst_seq_gas_origin_ptr_path >>
+  drule_at (Pat `inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _`) (Q.INST [`retaint` |-> `F`] run_inst_seq_gas_origin_ptr_path) >>
   disch_then (qspecl_then [`explicit`,`t`,`bb`] mp_tac) >>
   (impl_tac >- simp[slot_copy_init_insts_def, mk_inst_def, is_terminator_def,
     DROP_LENGTH_APPEND, eval_operand_def, run_inst_seq_mem_ok_def, step_inst_base_opcode_eqs, inst_mem_below_frontier_def,

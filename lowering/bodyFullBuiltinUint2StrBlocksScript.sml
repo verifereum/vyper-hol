@@ -439,7 +439,7 @@ Proof
           (OK (t with vs_inst_idx := 9),G',tn')` by
     (gen_tac >>
      qspecl_then [`TAKE 9 (u2s_body a (Var p) n)`, `s`, `t`]
-       mp_tac run_inst_seq_gas_origin_ptr_path >>
+       mp_tac (Q.INST [`retaint` |-> `F`] run_inst_seq_gas_origin_ptr_path) >>
      disch_then (qspecl_then [`G`, `tn`, `G'`, `tn'`] mp_tac) >>
      disch_then (qspecl_then [`ctx`, `fn`,
        `<|bb_label := u2s_label a 2; bb_instructions := u2s_body a (Var p) n|>`] mp_tac) >>
@@ -731,7 +731,7 @@ Proof
           (OK (t with vs_inst_idx := 6),G',tn')` by
     (gen_tac >>
      qspecl_then [`TAKE 6 (u2s_zero a (Var p) n)`, `s`, `t`]
-       mp_tac run_inst_seq_gas_origin_ptr_path >>
+       mp_tac (Q.INST [`retaint` |-> `F`] run_inst_seq_gas_origin_ptr_path) >>
      disch_then (qspecl_then [`G`, `tn`, `G'`, `tn'`] mp_tac) >>
      disch_then (qspecl_then [`ctx`, `fn`,
        `<|bb_label := u2s_label a 3; bb_instructions := u2s_zero a (Var p) n|>`] mp_tac) >>
@@ -920,7 +920,7 @@ Proof
           (OK (t with vs_inst_idx := 4),G',tn')` by
     (gen_tac >>
      qspecl_then [`TAKE 4 (u2s_final a (Var p) n)`, `s`, `t`]
-       mp_tac run_inst_seq_gas_origin_ptr_path >>
+       mp_tac (Q.INST [`retaint` |-> `F`] run_inst_seq_gas_origin_ptr_path) >>
      disch_then (qspecl_then [`G`, `tn`, `G'`, `tn'`] mp_tac) >>
      disch_then (qspecl_then [`ctx`, `fn`,
        `<|bb_label := u2s_label a 4; bb_instructions := u2s_final a (Var p) n|>`] mp_tac) >>

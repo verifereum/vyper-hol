@@ -162,7 +162,7 @@ Proof
         (qpat_assum `!H. valid_horizon _ _ H _ ==> inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _ /\ _`
            (drule_then strip_assume_tac) >> first_assum ACCEPT_TAC) >>
       drule_at (Pat `inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _`)
-        run_inst_seq_gas_origin_ptr_path >>
+        (Q.INST [`retaint` |-> `F`] run_inst_seq_gas_origin_ptr_path) >>
       disch_then (qspec_then `gas_explicit_sites ctx shadow_ctx` mp_tac) >>
       simp[] >> disch_then irule >> simp[] >>
       qpat_assum `ctx_has_dalloca ctx ==> !pre i post u. _` mp_tac >> simp[])) >>

@@ -57,7 +57,8 @@ Proof
      metis_tac[storage_well_formed_on_backends]) >>
   qexists_tac `cenv` >>
   simp[cenv_top_ext_refl, return_buf_sep_jump, return_buf_sep_gas_obs,
-       return_buf_frame_jump_to, allocas_below_fmp_def, jump_to_def, lookup_var_def] >>
+       return_buf_frame_jump_to, allocas_below_fmp_def, stmt_state_rel_jump_to] >>
+  simp[jump_to_def, lookup_var_def] >>
   rpt conj_tac
   >- (irule immutable_frame_mods_exterior_frame >>
       qexistsl_tac [`es`, `s0`, `sa`] >> simp[lookup_var_def])

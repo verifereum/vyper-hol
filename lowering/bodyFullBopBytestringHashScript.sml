@@ -283,7 +283,7 @@ Proof
   simp[] >>
   rpt strip_tac >>
   qspecl_then [`DF H`, `emitted_insts cb sz`, `t`, `hash_end`] mp_tac
-    (Q.GEN `D` run_inst_seq_gas_origin_ptr_path) >>
+    (Q.GEN `D` (Q.INST [`retaint` |-> `F`] run_inst_seq_gas_origin_ptr_path)) >>
   simp[] >>
   disch_then (qspecl_then [`HG`, `un`, `HGf`, `unf`] mp_tac) >>
   simp[] >> disch_then irule >> simp[] >>

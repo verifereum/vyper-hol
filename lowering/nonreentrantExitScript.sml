@@ -104,7 +104,7 @@ Proof
     (OK (t with vs_inst_idx := s.vs_inst_idx + LENGTH code),G,tn1)` by
     (rpt gen_tac >>
      mp_tac (Q.SPECL [`code`, `s`, `t`, `G`, `tn`, `G`, `tn1`,
-       `ctx`, `func`, `bb`] run_inst_seq_gas_origin_ptr_path) >> simp[] >>
+       `ctx`, `func`, `bb`] (Q.INST [`retaint` |-> `F`] run_inst_seq_gas_origin_ptr_path)) >> simp[] >>
      (impl_tac >- first_assum ACCEPT_TAC) >> simp[]) >>
   `gas_path ctx func s 0
       (OK (t with vs_inst_idx := s.vs_inst_idx + LENGTH code)) /\

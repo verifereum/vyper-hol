@@ -198,7 +198,7 @@ Proof
     (simp[Abbr `v`] >>
      qspecl_then [`TAKE 5 (emitted_insts sa sb)`, `s`, `p`, `G`, `tn`,
                   `G'`, `tn'`, `ctx`, `func`, `bb`]
-       mp_tac run_inst_seq_gas_origin_ptr_path >>
+       mp_tac (Q.INST [`retaint` |-> `F`] run_inst_seq_gas_origin_ptr_path) >>
      (impl_tac >- (rpt conj_tac >> (first_assum ACCEPT_TAC ORELSE simp[]))) >>
      simp[]) >>
   `gas_origin_ptr_edge F (D,lo,explicit,ctx,func,PG) (v,G',tn') []

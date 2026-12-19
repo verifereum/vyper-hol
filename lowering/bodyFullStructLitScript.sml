@@ -1812,7 +1812,7 @@ Proof
      simp[expr_sim_full_endpoint_def, EVERY_MAP, combinTheory.o_DEF] >>
      qexists `Hbase` >> simp[]) >>
   drule_at (Pat `gas_outcome_full_mods F _ _ _ _ _ _ _ _`)
-    gas_outcome_full_mods_zero_prefix >>
+    (Q.INST [`retaint` |-> `F`] gas_outcome_full_mods_zero_prefix) >>
   disch_then (mp_tac o Q.INST [`s0` |-> `s0`, `G0` |-> `G0`, `tn0` |-> `tn0`] o SPEC_ALL) >>
   (impl_tac >- (gen_tac >> first_x_assum (qspec_then `DF H` ACCEPT_TAC))) >>
   strip_tac >>

@@ -206,7 +206,7 @@ Proof
   `gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
     (OK (t with vs_inst_idx := 7),Gf,tnf)` by
     (drule_at (Pat `inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _`)
-       run_inst_seq_gas_origin_ptr_path >>
+       (Q.INST [`retaint` |-> `F`] run_inst_seq_gas_origin_ptr_path) >>
      disch_then (qspecl_then [`explicit`, `t`, `bb`] mp_tac) >>
      (impl_tac >-
         (qpat_x_assum `!pre i post u. _ ==> dalloca_no_wrap i u` mp_tac >>

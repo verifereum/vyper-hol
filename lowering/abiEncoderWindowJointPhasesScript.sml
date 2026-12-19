@@ -2232,7 +2232,7 @@ Proof
         simp[Abbr `bai`, Abbr `bsi`, mk_inst_def,
              unitTransformDefsTheory.dalloca_no_wrap_def]) >>
      mp_tac (Q.SPECL [`[bai;bsi]`, `s`, `br2`, `G`, `tn`,
-       `bg2`, `bt2`, `ctx`, `func`, `bbb`] run_inst_seq_gas_origin_ptr_path) >>
+       `bg2`, `bt2`, `ctx`, `func`, `bbb`] (Q.INST [`retaint` |-> `F`] run_inst_seq_gas_origin_ptr_path)) >>
      fs[Abbr `back_prefix`, Abbr `bai`, Abbr `bsi`, mk_inst_def, is_terminator_def] >>
      disch_then drule >> simp[]) >>
   `~back_prefix.vs_halted /\

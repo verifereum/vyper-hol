@@ -88,7 +88,7 @@ Proof
      `MEM i [gi;ci;ai]` by
        (qpat_assum `[gi;ci;ai] = _` (fn th => pure_once_rewrite_tac[th]) >> simp[]) >>
      fs[MEM] >> gvs[mk_inst_def]) >>
-  drule_all run_inst_seq_gas_origin_ptr_path >>
+  drule_all (Q.INST [`retaint` |-> `F`] run_inst_seq_gas_origin_ptr_path) >>
   disch_then (qspec_then `explicit` mp_tac) >>
   simp[mk_inst_def, is_terminator_def]
 QED

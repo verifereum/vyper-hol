@@ -12810,7 +12810,7 @@ Proof
        (qspec_then `D` assume_tac) >>
      `lookup_block s.vs_current_bb func.fn_blocks = SOME bb /\
       isPREFIX (emitted_insts su sb) (DROP s.vs_inst_idx bb.bb_instructions)` by simp[] >>
-     drule_all run_inst_seq_gas_origin_ptr_path >>
+     drule_all (Q.INST [`retaint` |-> `F`] run_inst_seq_gas_origin_ptr_path) >>
      disch_then (mp_tac o SPEC_ALL) >> simp[Abbr `q`]) >>
   `val_in_memory itv v off u.vs_memory /\
    immutable_value_bytes_rel itv v (mem_bytes_at off (type_memory_size itv) u.vs_memory)` by
