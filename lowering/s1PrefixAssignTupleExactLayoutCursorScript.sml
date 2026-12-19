@@ -2,14 +2,15 @@
 Theory s1PrefixAssignTupleExactLayoutCursor
 Ancestors
   bodyFullAssignTuple bodyTupleExactStoreCursor loweringPosts
-  bodyPtrBopTypedSource vyperStorageFootprint vyperState list
+  bodyPtrBopTypedSource vyperStorageFootprint vyperState list compileEnv
 
 Definition tuple_exact_prefix_inv_def:
-  tuple_exact_prefix_inv params config code origin (gs,tys,tvs,vs)
+  tuple_exact_prefix_inv params config (sa,sb,shadow_sb) origin (gs,tys,tvs,vs)
     todo vals src u Gu tu <=>
     EVERY (\g. MEM g gs) todo /\
     ?tys1 tvs1 ops1 k p cur shadow_cur.
-      tuple_exact_store_cursor params config code origin (tys,tvs,vs)
+      cs_extends sa cur /\
+      tuple_exact_store_cursor params config (sa,sb,shadow_sb) origin (tys,tvs,vs)
         (todo,tys1,tvs1,vals,ops1,k,p) (cur,shadow_cur,src,u,Gu,tu)
 End
 
@@ -150,6 +151,7 @@ Proof
     (assume_tac o REWRITE_RULE [vyperTypingTheory.value_has_type_def]) >>
   simp[tuple_exact_prefix_inv_def, EVERY_MEM] >>
   qexistsl_tac [`tys`,`tvs`,`elems`,`0`,`p`,`ss`,`shadow_ss`] >>
+  conj_tac >- metis_tac[cs_extends_trans] >>
   first_assum ACCEPT_TAC
 QED
 

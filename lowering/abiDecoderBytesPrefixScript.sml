@@ -53,13 +53,11 @@ Proof
 QED
 
 Theorem abi_decode_bytes_prefix_phases:
-  abi_decode_source_opcode opc ==>
+  abi_decode_source_opcode opc /\ opc <> MLOAD ==>
   compile_abi_decode_to_buf dst pos opc base_op hi (DecBytestring n) =
     do ac <- abi_decode_bytes_position_prefix pos opc base_op hi n;
-       if base_op = Lit 0w then
-         emit_void (abi_decode_copy_opcode opc)
-           [dst; pos; Lit (n2w (32+32*((n+31) DIV 32)))]
-       else abi_decode_bytes_runtime_tail dst (FST ac) (SND ac)
+       emit_void (abi_decode_copy_opcode opc)
+         [dst; pos; Lit (n2w (32+32*((n+31) DIV 32)))]
     od
 Proof
   strip_tac >> asm_simp_tac bool_ss [abi_decode_bytes_position_phases] >>

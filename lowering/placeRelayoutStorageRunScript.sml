@@ -89,7 +89,8 @@ Proof
     (gvs[expr_val_rel_def]) >>
   `w2n sw + type_memory_size stv < dimword (:256)` by
     (`s.vs_alloca_next < dimword (:256)` by
-      (fs[stmt_state_rel_def, alloca_room_def] >> decide_tac) >>
+      (fs[stmt_state_rel_def, alloca_room_def,
+           wordsTheory.dimword_def, venomLayoutTheory.dimindex_256] >> decide_tac) >>
      first_x_assum (qspec_then `sw` mp_tac) >> simp[] >> decide_tac) >>
   `!id path entry t0. p = MemoryPlace id path /\
     lookup_scopes id ee.scopes = SOME entry /\ cenv.ce_var_type id = SOME t0 ==>

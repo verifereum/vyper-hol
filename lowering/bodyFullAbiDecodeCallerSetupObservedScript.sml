@@ -6,13 +6,13 @@ Ancestors
   abiBuiltinDecodeSetup abiBuiltinDecodeHeader abiEncoderChildContext
   loweringHalt fragExec fragGasPath fragGasOriginPtrLoop
 
-(* Use exactly the installed setup entry and success propositions, as
-   instantiated by the allocation theorem. *)
+(* Export the allocation facts stated at the setup boundary. *)
 val (alloc_pre, alloc_post) =
   dest_imp (#2 (strip_forall (concl abi_decode_caller_allocation_joint)));
 val setup_pre = #1 (dest_conj alloc_pre);
 val (alloc_witnesses, alloc_core) = strip_exists alloc_post;
-val success = #2 (dest_conj (#2 (dest_conj alloc_core)));
+val success = rhs (concl (DEPTH_CONV BETA_CONV
+  (#2 (dest_conj (#2 (dest_conj alloc_core))))));
 val t = hd alloc_witnesses;
 val (g, tn') = (List.nth (alloc_witnesses,1), List.nth (alloc_witnesses,2));
 
@@ -55,5 +55,8 @@ Proof
     (qx_gen_tac `obs` >> strip_tac >> drule_all fn_has_code_split >> strip_tac >>
      `gas_path ctx obs s 0 (OK u) /\ gas_path ctx obs u 0 (OK t)` by fs[] >>
      drule_all gas_path_then >> simp[]) >>
-  disj2_tac >> qexists_tac `t` >> simp[]
+  disj2_tac >> qexists_tac `t` >> conj_tac >- REFL_TAC >>
+  qpat_x_assum `?output input. _`
+    (qx_choosel_then [`output`, `source`] (map_every assume_tac o CONJUNCTS)) >>
+  qexistsl [`output`, `source`] >> rpt conj_tac >> first_assum ACCEPT_TAC
 QED

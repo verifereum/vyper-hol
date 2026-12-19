@@ -145,6 +145,22 @@ Proof
   simp[abi_decoder_phi_emit_void]
 QED
 
+Theorem abi_decoder_phi_ptr_bound[local]:
+  !st. abi_decoder_phi st (SND (compile_abi_decode_ptr_bound ptr_op parent_op hi st))
+Proof
+  rewrite_tac[compile_abi_decode_ptr_bound_def] >>
+  ntac 4 (phi_db abi_decoder_phi_emit_op) >>
+  simp[abi_decoder_phi_emit_void]
+QED
+
+Theorem abi_decoder_phi_end_check[local]:
+  !st. abi_decoder_phi st (SND (compile_abi_decode_end_check end_op hi st))
+Proof
+  rewrite_tac[compile_abi_decode_end_check_def] >>
+  ntac 2 (phi_db abi_decoder_phi_emit_op) >>
+  simp[abi_decoder_phi_emit_void]
+QED
+
 Theorem abi_decoder_phi_clamp:
   !c v st. abi_decoder_phi st (SND (compile_abi_clamp_basetype v c st))
 Proof
@@ -177,9 +193,7 @@ Proof
   phi_db abi_decoder_phi_addr >>
   ntac 2 (phi_db abi_decoder_phi_emit_op) >>
   ho_match_mp_tac abi_decoder_phi_ignore_bind >> conj_tac
-  >- (IF_CASES_TAC >> simp[abi_decoder_phi_return] >>
-      ntac 2 (phi_db abi_decoder_phi_emit_op) >>
-      simp[abi_decoder_phi_emit_void]) >>
+  >- (IF_CASES_TAC >> simp[abi_decoder_phi_return, abi_decoder_phi_ptr_bound]) >>
   simp[abi_decoder_phi_return]
 QED
 
@@ -193,10 +207,9 @@ Proof
   ntac 2 (phi_db abi_decoder_phi_emit_op) >>
   ho_match_mp_tac abi_decoder_phi_ignore_bind >> conj_tac
   >- (IF_CASES_TAC >> simp[abi_decoder_phi_return] >>
-      ntac 2 (phi_db abi_decoder_phi_emit_op) >>
-      phi_dib abi_decoder_phi_emit_void >>
-      phi_db abi_decoder_phi_emit_op >>
-      simp[abi_decoder_phi_range]) >>
+      rpt gen_tac >> phi_dib abi_decoder_phi_ptr_bound >>
+      IF_CASES_TAC >> simp[abi_decoder_phi_return] >>
+      phi_db abi_decoder_phi_emit_op >> simp[abi_decoder_phi_range]) >>
   simp[abi_decoder_phi_return]
 QED
 
@@ -239,12 +252,13 @@ Resume abi_decoder_phi_mutual[bytes]:
   phi_dib abi_decoder_phi_emit_void >>
   ho_match_mp_tac abi_decoder_phi_ignore_bind >> conj_tac
   >- (IF_CASES_TAC >> simp[abi_decoder_phi_return] >>
+      IF_CASES_TAC >> simp[]
+      >- (ntac 2 (phi_db abi_decoder_phi_emit_op) >> simp[abi_decoder_phi_end_check]) >>
       phi_db abi_decoder_phi_emit_op >> simp[abi_decoder_phi_range]) >>
   rpt strip_tac >> IF_CASES_TAC
-  >- (Cases_on `opc` >> simp[abi_decoder_phi_emit_void]) >>
-  ntac 4 (phi_db abi_decoder_phi_emit_op) >>
-  phi_dib abi_decoder_phi_emit_void >> phi_db abi_decoder_phi_emit_op >>
-  simp[abi_decoder_phi_emit_void]
+  >- (ntac 6 (phi_db abi_decoder_phi_emit_op) >> phi_dib abi_decoder_phi_emit_void >>
+      simp[abi_decoder_phi_emit_void]) >>
+  Cases_on `opc` >> simp[abi_decoder_phi_emit_void]
 QED
 Resume abi_decoder_phi_mutual[array]:
   rewrite_tac[Once compile_abi_decode_to_buf_def] >> rpt gen_tac >>
@@ -257,8 +271,9 @@ Resume abi_decoder_phi_mutual[array]:
   phi_dib abi_decoder_phi_emit_void >>
   ho_match_mp_tac abi_decoder_phi_ignore_bind >> conj_tac
   >- (IF_CASES_TAC >> simp[abi_decoder_phi_return] >>
-      ntac 2 (phi_db abi_decoder_phi_emit_op) >>
-      simp[abi_decoder_phi_range]) >>
+      IF_CASES_TAC >> simp[]
+      >- (ntac 3 (phi_db abi_decoder_phi_emit_op) >> simp[abi_decoder_phi_end_check]) >>
+      ntac 2 (phi_db abi_decoder_phi_emit_op) >> simp[abi_decoder_phi_range]) >>
   rpt strip_tac >> phi_db abi_decoder_phi_emit_op >>
   phi_dib abi_decoder_phi_emit_void >>
   simp_tac pure_ss [LET_THM] >> BETA_TAC >> IF_CASES_TAC >> gvs[]
@@ -273,7 +288,10 @@ Resume abi_decoder_phi_mutual[complex]:
   simp_tac pure_ss [LET_THM] >> BETA_TAC >> IF_CASES_TAC
   >- (first_x_assum (qspec_then `FOLDR (\(_,abi_sz,_) acc. abi_sz + acc) 0 elems` mp_tac) >>
       simp[]) >>
-  phi_db abi_decoder_phi_emit_op >> phi_dib abi_decoder_phi_range >>
+  phi_db abi_decoder_phi_emit_op >>
+  ho_match_mp_tac abi_decoder_phi_ignore_bind >> conj_tac
+  >- (IF_CASES_TAC >> simp[abi_decoder_phi_end_check, abi_decoder_phi_range]) >>
+  rpt strip_tac >>
   first_x_assum (qspec_then `FOLDR (\(_,abi_sz,_) acc. abi_sz + acc) 0 elems` mp_tac) >>
   simp[]
 QED
