@@ -136,7 +136,8 @@ Proof
   qexistsl_tac [`V`,`Gf`,`tnf`] >>
   conj_tac >- simp[] >>
   conj_tac
-  >- (drule_all bodyFullUnwrapRunTheory.emitted_origin_ptr_path >> simp[]) >>
+  >- (drule_all (Q.INST [`retaint` |-> `F`]
+        bodyFullUnwrapRunTheory.emitted_origin_ptr_path) >> simp[]) >>
   conj_tac
   >- (`EVERY (\i. ~is_terminator i.inst_opcode) (emitted_insts sa sb)` by fs[EVERY_MEM] >>
       drule_all bodyFullUnwrapRunTheory.emitted_alloca_history >> simp[]) >>

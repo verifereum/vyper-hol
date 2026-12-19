@@ -490,7 +490,7 @@ Theorem materialize_params_full:
         internal_stack_size cenv (MAP (\c. (FST c,FST (SND c))) caps) /\
       (!D. D IN Ds ==> ghost_inv_at D lo d cenv' cx es G' tn' t) /\
       (!i. i < lo ==> (i IN tn'.t_mem <=> i IN tn.t_mem)) /\
-      (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+      (!D. gas_origin_ptr_path retaint (D,lo,explicit,ctx,func,PG) (s,G,tn) []
         (OK (t with vs_inst_idx := LENGTH st'.cs_current_insts),G',tn'))
 
 Proof

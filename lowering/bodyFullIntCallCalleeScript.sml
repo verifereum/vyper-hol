@@ -4664,7 +4664,7 @@ Proof
     (mp_tac (Q.INST [`s` |-> `at_reserve`, `func` |-> `callee`]
        intcall_callee_alloca_room) >> simp[venomMemProofsTheory.alloca_inv_empty_proof]) >>
   qpat_assum `materialize_internal_params (ce1 with ce_imm_alloca := _) _ _ = _`
-    (mp_then (Pos hd) mp_tac materialize_params_full) >>
+    (mp_then (Pos hd) mp_tac (Q.INST [`retaint` |-> `F`] materialize_params_full)) >>
   disch_then (qspecl_then [`callee`, `penv`, `at_reserve`, `at_reserve.vs_alloca_next`,
     `mr`, `ctx`, `lo`, `ret_dest`, `cx`, `es1`, `MAP (op_prov G) arg_ops`,
     `Gres`, `tnres`, `Ds`, `gas_explicit_sites ctx shadow_ctx`] mp_tac) >>

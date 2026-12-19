@@ -331,7 +331,7 @@ Resume body_full_alloc_buffer_path[path]:
           exec_alloca_def,AllCaseEqs(),update_var_def] >>
      rpt strip_tac >> gvs[]) >>
   qspecl_then [`[inst]`,`sa`,`sb`,`s`,`t`,`G`,`tn`,`G1`,`tn1`]
-    mp_tac emitted_origin_ptr_path >>
+    mp_tac (Q.INST [`retaint` |-> `F`] emitted_origin_ptr_path) >>
   simp[Abbr `inst`,mk_inst_def,is_terminator_def,run_inst_seq_def,
     run_inst_seq_mem_ok_def,inst_mem_below_frontier_def,inst_dload_in_section_def,
     source_memory_write_ranges_def,source_memory_read_ranges_def] >>

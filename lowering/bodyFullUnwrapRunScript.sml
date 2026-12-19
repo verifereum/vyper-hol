@@ -23,7 +23,7 @@ Theorem emitted_origin_ptr_path:
         unitTransformDefs$dalloca_no_wrap i u) /\
     inst_seq_ptr D lo ctx func PG G tn code s G' tn' /\
     run_inst_seq code s = OK t ==>
-    gas_origin_ptr_path F (D, lo, explicit, ctx, func, PG) (s, G, tn) []
+    gas_origin_ptr_path retaint (D, lo, explicit, ctx, func, PG) (s, G, tn) []
       (OK (t with vs_inst_idx := LENGTH sc.cs_current_insts), G', tn')
 Proof
   rpt gen_tac >> strip_tac >>
@@ -38,7 +38,7 @@ Proof
   `EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode) code` by
     fs[EVERY_MEM] >>
   qspecl_then [`code`, `s`, `t`, `G`, `tn`, `G'`, `tn'`, `ctx`, `func`, `bb`]
-    mp_tac (Q.INST [`retaint` |-> `F`] run_inst_seq_gas_origin_ptr_path) >>
+    mp_tac run_inst_seq_gas_origin_ptr_path >>
   simp[] >>
   pure_rewrite_tac[GSYM APPEND_ASSOC, APPEND] >>
   asm_rewrite_tac[]

@@ -6509,7 +6509,7 @@ Proof
   DISCH_THEN (MAP_EVERY ASSUME_TAC o CONJUNCTS) >>
   mp_tac (Q.SPECL [`caps`, `ce`, `sa`, `ce'`, `sm`, `callee`, `env`,
     `s`, `f0`, `mr`, `ctx`, `lo`, `d`, `cx`, `es`, `PG`, `G`, `tn`,
-    `Ds`, `explicit`] materialize_params_full) >>
+    `Ds`, `explicit`] (Q.INST [`retaint` |-> `F`] materialize_params_full)) >>
   (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
   disch_then (qx_choose_then `m` (qx_choose_then `J`
     (qx_choose_then `tj` strip_assume_tac))) >>

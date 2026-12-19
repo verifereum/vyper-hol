@@ -164,7 +164,7 @@ Resume raw_call_outbuf_alloc_joint[path]:
     (Cases_on `pre` >> simp[] >> rpt strip_tac >> gvs[Abbr `ins`, mk_inst_def,
       memSafeRunTheory.dalloca_no_wrap_non_dalloca]) >>
   qspecl_then [`[ins]`, `sa`, `sb`, `s`, `u`, `G`, `tn`, `G1`, `tn1`]
-    mp_tac emitted_origin_ptr_path >> simp[] >>
+    mp_tac (Q.INST [`retaint` |-> `F`] emitted_origin_ptr_path) >> simp[] >>
   pure_rewrite_tac[GSYM APPEND_ASSOC, APPEND] >> asm_rewrite_tac[]
 QED
 

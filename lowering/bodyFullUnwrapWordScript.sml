@@ -288,7 +288,7 @@ Proof
   `run_inst_seq_mem_ok [inst] s` by
     metis_tac[body_word_load_prefix_mem_ok] >>
   qspecl_then [`[inst]`, `sb`, `sc`, `s`, `u`, `G`, `tn`, `Gf`, `tnf`]
-    mp_tac (Q.INST [`D` |-> D0_Q] emitted_origin_ptr_path) >>
+    mp_tac (Q.INST [`D` |-> D0_Q, `retaint` |-> `F`] emitted_origin_ptr_path) >>
   impl_tac
   >- (simp[Abbr `inst`, mk_inst_def, is_terminator_def] >>
       rpt strip_tac >> Cases_on `pre` >>
@@ -477,7 +477,7 @@ Proof
      >- (irule below_frontier_no_ranges >> Cases_on `tr` >> simp[mk_inst_def])
      >> Cases_on `tr` >> simp[inst_dload_in_section_def, mk_inst_def]) >>
   qspecl_then [`[inst]`, `sb`, `sc`, `s`, `u`, `G`, `tn`, `Gf`, `tnf`]
-    mp_tac (Q.INST [`D` |-> D0_Q] emitted_origin_ptr_path) >>
+    mp_tac (Q.INST [`D` |-> D0_Q, `retaint` |-> `F`] emitted_origin_ptr_path) >>
   impl_tac
   >- (simp[Abbr `inst`, mk_inst_def] >> Cases_on `tr` >>
       simp[is_terminator_def] >> rpt strip_tac >> Cases_on `pre` >>
@@ -734,7 +734,8 @@ Proof
   `run_inst_seq_mem_ok (emitted_insts sb sc) s` by
     (first_x_assum irule >> simp[] >> metis_tac[]) >>
   qspecl_then [`emitted_insts sb sc`, `sb`, `sc`, `s`, `u`, `G`, `tn`,
-               `Gf`, `tnf`] mp_tac (Q.INST [`D` |-> D0_Q] emitted_origin_ptr_path) >>
+               `Gf`, `tnf`] mp_tac
+    (Q.INST [`D` |-> D0_Q, `retaint` |-> `F`] emitted_origin_ptr_path) >>
   impl_tac
   >- (fs[] >> rpt strip_tac >> irule dalloca_no_wrap_non_dalloca >>
       qpat_x_assum `EVERY (\i. i.inst_opcode <> DALLOCA) _` mp_tac >>
@@ -846,7 +847,7 @@ Resume unwrap_code_word_origin_ptr_lo_frame[runtime]:
      >- (irule below_frontier_no_ranges >> simp[mk_inst_def])
      >> simp[inst_dload_in_section_def, mk_inst_def]) >>
   qspecl_then [`[inst]`, `sb`, `sc`, `s`, `u`, `G`, `tn`, `Gf`, `tnf`]
-    mp_tac (Q.INST [`D` |-> D0_Q] emitted_origin_ptr_path) >>
+    mp_tac (Q.INST [`D` |-> D0_Q, `retaint` |-> `F`] emitted_origin_ptr_path) >>
   impl_tac
   >- (simp[Abbr `inst`, mk_inst_def, is_terminator_def] >>
       rpt strip_tac >> Cases_on `pre` >>

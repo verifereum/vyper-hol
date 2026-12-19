@@ -158,7 +158,7 @@ Proof
      qpat_x_assum `MEM i _` mp_tac >> simp[] >> strip_tac >>
      qpat_x_assum `load = SLOAD \/ load = TLOAD` strip_assume_tac >>
      gvs[mk_inst_def]) >>
-  drule_all emitted_origin_ptr_path >>
+  drule_all (Q.INST [`retaint` |-> `F`] emitted_origin_ptr_path) >>
   disch_then (qspec_then `explicit` assume_tac) >>
   qexistsl [`Gf`, `tnf`, `t with vs_inst_idx := LENGTH sb.cs_current_insts`] >>
   asm_rewrite_tac[] >> simp[mstore_def, write_memory_with_expansion_def, update_var_def]

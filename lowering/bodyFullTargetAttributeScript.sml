@@ -163,7 +163,7 @@ Resume target_add_suffix_full[parts]:
     simp[Abbr `inst`, mk_inst_def, is_terminator_def] >>
   qspecl_then [`DF H`, `[inst]`, `sm`, `sb`, `t`, `u0`, `G`, `tn`,
                `step_prov PG G inst u0`, `step_taint inst t u0 tn`]
-    mp_tac (Q.GEN `D` emitted_origin_ptr_path) >>
+    mp_tac (Q.GEN `D` (Q.INST [`retaint` |-> `F`] emitted_origin_ptr_path)) >>
   impl_tac
   >- (simp[] >> rpt strip_tac >>
       `MEM i [inst]` by metis_tac[MEM_APPEND, MEM] >>
