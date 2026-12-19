@@ -11487,3 +11487,110 @@ Triviality empty_runtime_write_env_fields:
 Proof
   simp[]
 QED
+
+Triviality packaged_runtime_entry_roots:
+  compile_internal_fn_bodies packages entry = ((),final) /\
+  extract_context_with_internals "__entry" packages final = SOME (ctx,data) /\
+  EVERY (\bb. ~internal_label_ok bb.bb_label) (all_blocks entry) /\
+  EVERY (\p. internal_label_ok (FST p)) packages /\
+  lowering_context_ok ctx /\
+  ^unique_nonassign_definitions (HD ctx.ctx_functions) /\
+  action (initial_compile_state "__entry") = ((),entry) /\
+  (ALL_DISTINCT (state_insts entry) /\
+   fn_ptr_ok (\nm. set (ctx_ptr_param_list ctx nm)) (HD ctx.ctx_functions) ==>
+    ^(inst [alpha |-> ``:unit``] write_base_step)
+      (\nm. set (ctx_ptr_param_list ctx nm)) (initial_compile_state "__entry") entry
+      (HD ctx.ctx_functions) ^empty_runtime_write_env (\v inst. F) action) ==>
+  ^function_write_roots (\nm. set (ctx_ptr_param_list ctx nm)) (HD ctx.ctx_functions)
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
+  disch_then (funpow 5 (CONJUNCTS_THEN2 ASSUME_TAC)
+    (CONJUNCTS_THEN2 ASSUME_TAC (CONJUNCTS_THEN ASSUME_TAC))) >>
+  mp_tac (Q.INST [`first` |-> `initial_compile_state "__entry"`,
+    `label` |-> `"__entry"`] packaged_entry_write_cut) >>
+  impl_tac
+  >- (ntac 2 (conj_tac >- first_assum ACCEPT_TAC) >>
+      conj_tac >- (strip_tac >> match_mp_tac internal_packages_avoid_entry_blocks >>
+                  rpt conj_tac >> first_assum ACCEPT_TAC) >>
+      simp[initial_compile_state_insts]) >>
+  strip_tac >>
+  match_mp_tac (full_beta (Q.INST [
+    `ce` |-> `^empty_runtime_write_env`,
+    `final_env` |-> `\u. ^empty_runtime_write_env`,
+    `P` |-> `\nm. set (ctx_ptr_param_list ctx nm)`,
+    `func` |-> `HD ctx.ctx_functions`,
+    `first` |-> `initial_compile_state "__entry"`,
+    `last` |-> `entry:compile_state`,
+    `action` |-> `action:unit compiler`, `result` |-> `()`]
+    (INST_TYPE [alpha |-> ``:unit``] packed_write_step_roots))) >>
+  conj_tac
+  >- (qpat_assum `ALL_DISTINCT (state_insts entry) /\ fn_ptr_ok _ _ ==> _` mp_tac >>
+      impl_tac >- (conj_tac >> first_assum ACCEPT_TAC) >>
+      DISCH_THEN ACCEPT_TAC) >>
+  ntac 2 (conj_tac >- first_assum ACCEPT_TAC) >>
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> simp[empty_runtime_write_env_fields]
+QED
+
+Triviality runtime_entry_roots_from_grouped_runner:
+  run_grouped_lowering groups packages fb rp "__entry" = SOME unit /\
+  EVERY group_entry_labels_ok groups /\ EVERY ^external_group_write_env groups /\
+  ^fallback_write_env fb /\ EVERY (\p. internal_label_ok (FST p)) packages /\
+  ^unique_nonassign_definitions (HD unit.cu_context.ctx_functions) ==>
+  ^function_write_roots (\nm. set (ctx_ptr_param_list unit.cu_context nm))
+    (HD unit.cu_context.ctx_functions)
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
+  disch_then (funpow 5 (CONJUNCTS_THEN2 ASSUME_TAC) ASSUME_TAC) >>
+  drule_at (Pat `run_grouped_lowering _ _ _ _ _ = _`) grouped_internal_run_labels >>
+  impl_tac >- first_assum ACCEPT_TAC >>
+  disch_then (qx_choosel_then [`entry`,`final`,`data`] strip_assume_tac) >>
+  match_mp_tac (full_beta (Q.INST [
+    `packages` |-> `packages`, `entry` |-> `entry:compile_state`,
+    `final` |-> `final:compile_state`, `data` |-> `data`,
+    `action` |-> `compile_generate_grouped_runtime groups [] fb`]
+    packaged_runtime_entry_roots)) >>
+  ntac 7 (conj_tac >- first_assum ACCEPT_TAC) >>
+  disch_then (CONJUNCTS_THEN ASSUME_TAC) >>
+  mp_tac (full_beta (Q.INST [`ce` |-> `^empty_runtime_write_env`,
+    `reserved` |-> `\v inst. F`, `kept` |-> `[]:operand list`,
+    `first` |-> `initial_compile_state "__entry"`, `last` |-> `entry:compile_state`,
+    `P` |-> `\nm. set (ctx_ptr_param_list unit.cu_context nm)`,
+    `func` |-> `HD unit.cu_context.ctx_functions`] write_step_grouped_runtime_entry)) >>
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> PURE_REWRITE_TAC [EVERY_DEF, AND_CLAUSES] >>
+  impl_tac >- (ntac 3 (conj_tac >- first_assum ACCEPT_TAC) >>
+    conj_tac >- simp[] >> conj_tac >> first_assum ACCEPT_TAC) >>
+  DISCH_THEN ACCEPT_TAC
+QED
+
+Triviality runtime_entry_roots_from_linear_runner:
+  run_lowering sels external_fns packages fb rp bc mb dense info "__entry" = SOME unit /\
+  EVERY (\(sel,lbl,tz). isPREFIX "fn_" lbl) sels /\
+  EVERY (\p. ^runtime_write_env (FST (SND p))) external_fns /\
+  ^fallback_write_env fb /\ EVERY (\p. internal_label_ok (FST p)) packages /\
+  lowering_context_ok unit.cu_context /\
+  ^unique_nonassign_definitions (HD unit.cu_context.ctx_functions) ==>
+  ^function_write_roots (\nm. set (ctx_ptr_param_list unit.cu_context nm))
+    (HD unit.cu_context.ctx_functions)
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
+  disch_then (funpow 6 (CONJUNCTS_THEN2 ASSUME_TAC) ASSUME_TAC) >>
+  drule_at (Pat `run_lowering _ _ _ _ _ _ _ _ _ _ = _`) run_linear_lowering_index_cut >>
+  impl_tac >- first_assum ACCEPT_TAC >>
+  disch_then (qx_choosel_then [`entry_cut`,`final`,`data`] strip_assume_tac) >>
+  match_mp_tac (full_beta (Q.INST [
+    `packages` |-> `packages`, `entry` |-> `entry_cut:compile_state`,
+    `final` |-> `final:compile_state`, `data` |-> `data`,
+    `action` |-> `compile_generate_runtime sels external_fns [] fb Linear bc mb dense info`]
+    packaged_runtime_entry_roots)) >>
+  ntac 7 (conj_tac >- first_assum ACCEPT_TAC) >>
+  disch_then (CONJUNCTS_THEN ASSUME_TAC) >>
+  mp_tac (full_beta (Q.INST [`ce` |-> `^empty_runtime_write_env`,
+    `reserved` |-> `\v inst. F`, `kept` |-> `[]:operand list`,
+    `first` |-> `initial_compile_state "__entry"`, `last` |-> `entry_cut:compile_state`,
+    `P` |-> `\nm. set (ctx_ptr_param_list unit.cu_context nm)`,
+    `func` |-> `HD unit.cu_context.ctx_functions`, `buckets` |-> `bc`, `bytes` |-> `mb`,
+    `entry` |-> `info`] write_step_linear_runtime_entry)) >>
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> PURE_REWRITE_TAC [EVERY_DEF, AND_CLAUSES] >>
+  impl_tac >- (ntac 4 (conj_tac >- first_assum ACCEPT_TAC) >> first_assum ACCEPT_TAC) >>
+  DISCH_THEN ACCEPT_TAC
+QED
