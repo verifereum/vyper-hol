@@ -1,5 +1,6 @@
 Theory o1ContractMakeSsaTaint
 Ancestors
+  makeSsaCurrentPlacementDefs
   o1PassContract ptrDiscipline unitMemInv venomPassSchedule list
   o1ContractMakeSsaPresort o1FrameLockstep unitTransformDefs o1MakeSsaOrderRequests
 
@@ -25,7 +26,7 @@ Theorem make_ssa_stage_taint_initial:
     ctx_pass_stage rpolicy (CFP_Simple VP_MakeSSA) view C C' /\
     dead_wf D /\ o1_ctx_shape C /\ o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\
     code_layout_valid vs /\
-    o1_src_inv D C vs /\ EVERY make_ssa_input_ok C.ctx_functions /\
+    o1_src_inv D C vs /\ EVERY make_ssa_precondition C.ctx_functions /\
     callee_first names C.ctx_functions ==>
     taint_within D C' vs
 Proof
@@ -45,7 +46,7 @@ Theorem make_ssa_stage_taint:
   !rpolicy D view C C' vs names.
     ctx_pass_stage rpolicy (CFP_Simple VP_MakeSSA) view C C' /\
     dead_wf D /\ o1_ctx_shape C /\ o1_run_state_ok vs /\
-    o1_src_inv D C vs /\ EVERY make_ssa_input_ok C.ctx_functions /\
+    o1_src_inv D C vs /\ EVERY make_ssa_precondition C.ctx_functions /\
     callee_first names C.ctx_functions ==>
     taint_within D C' vs
 Proof

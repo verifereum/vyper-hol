@@ -5,6 +5,7 @@
  *)
 Theory o1ContractMakeSsaPtrRows
 Ancestors
+  makeSsaCurrentPlacementDefs
   o1FrameLockstep ptrDiscipline contextCodegenRel codegenRel
   makeSsaDefs makeSsaCurrentOrigin o1PassContract venomWf
  loweringStateRelDefs
@@ -218,7 +219,7 @@ QED
 (* make_ssa_current_fn_origin: a DALLOCA of the output is a renamed
    instruction of the input, with the same opcode. *)
 Theorem make_ssa_current_fn_dalloca:
-  make_ssa_input_ok fn /\ fn_inst_wf fn /\ wf_function fn /\
+  make_ssa_precondition fn /\ fn_inst_wf fn /\ wf_function fn /\
   first_block_no_preds fn /\ first_block_no_phi fn /\
   ir_supply_covers_fn s fn /\ ir_supply_inst_ok s /\
   make_ssa_current_fn s fn = (fn',s') /\
@@ -227,7 +228,7 @@ Theorem make_ssa_current_fn_dalloca:
 Proof
   strip_tac >>
   drule_at (Pos last) make_ssa_current_fn_origin >>
-  impl_tac >- (gvs[make_ssa_input_ok_def] >> metis_tac[]) >>
+  impl_tac >- (gvs[make_ssa_precondition_def] >> metis_tac[]) >>
   strip_tac >> gvs[listTheory.EXISTS_MEM] >>
   first_x_assum drule >> strip_tac >> gvs[] >> metis_tac[]
 QED

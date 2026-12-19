@@ -1,5 +1,6 @@
 Theory o1LabelFlowSourceSsaStep
 Ancestors
+  makeSsaCurrentPlacementDefs makeSsaCurrentInputOk
   o1LabelReadinessSsa o1LabelFlowSourceBoundary
   o1ContractMakeSsaPtrOk
   o1FnScheduleDecompHelpers fmpStepBridge venomFnScheduleRunnerProps
@@ -46,6 +47,7 @@ Proof
         simp[EVERY_MEM] >>
       fs[EVERY_MEM] >>
       metis_tac[o1LabelReadinessSsaTheory.make_ssa_current_fn_label_absent]) >>
+  `make_ssa_precondition f` by fs[make_ssa_input_ok_iff_precondition] >>
   drule_all mssa_origin >> strip_tac >>
   `!j. MEM j (fn_insts q) ==>
     MEM j.inst_opcode [PHI; ASSIGN; NOP] \/
