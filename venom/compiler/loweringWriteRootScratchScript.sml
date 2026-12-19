@@ -3310,6 +3310,71 @@ Proof
       target_return_after_tac (match_mp_tac (full_beta write_step_add_literal) >> simp[]))
 QED
 
+
+Triviality write_step_compile_get_target_ptr:
+  ALL_DISTINCT (state_insts last) /\ ^unique_nonassign_definitions func /\
+  (!e. MEM e (target_indices target) ==> ^(inst [alpha |-> ``:vyper_value``] write_step) last
+    (^write_base_invariant P first last func ce reserved) (cfn ce (expr_type e) e)
+    (\v. ^write_base_invariant P first last func ce reserved)) ==>
+  ^(inst [alpha |-> ``:operand # data_location option # place_ty option``] write_step) last
+    (^write_base_invariant P first last func ce reserved)
+    (compile_get_target_ptr cfn ce target)
+    (\value. ^write_at P first last func ce reserved (FST value))
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
+  disch_then (funpow 2 (CONJUNCTS_THEN2 ASSUME_TAC) ASSUME_TAC) >>
+  PURE_REWRITE_TAC [exprLoweringTheory.compile_get_target_ptr_def] >>
+  write_bind_tac target_write_result_type `^target_write_post P first last func ce reserved` >>
+  conj_tac
+  >- (mp_tac (full_beta write_step_compile_target_reference) >>
+      impl_tac >- (conj_tac >> first_assum ACCEPT_TAC) >>
+      disch_then (qspec_then `target` match_mp_tac) >> first_assum ACCEPT_TAC) >>
+  gen_tac >>
+  ho_match_mp_tac (full_beta (INST_TYPE [alpha |-> ``:operand # data_location option # place_ty option``]
+    write_step_return_post)) >>
+  SIMP_TAC bool_ss []
+QED
+
+Triviality no_write_recheck_target:
+  !trace. ^(inst [alpha |-> ``:unit``] no_write_step) (compile_recheck_target cenv trace)
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> Induct
+  >- SIMP_TAC bool_ss [exprLoweringTheory.compile_recheck_target_def, full_beta no_write_primitives] >>
+  Cases >> rename1 `(base_op,tail_data) :: _` >> Cases_on `tail_data` >>
+  PURE_ONCE_REWRITE_TAC [exprLoweringTheory.compile_recheck_target_def] >>
+  PURE_REWRITE_TAC [comp_ignore_bind_def] >> BETA_TAC >>
+  ntac 3 (ho_match_mp_tac (full_beta no_write_bind) >> conj_tac
+    >- simp[full_beta no_write_ptr_load, no_write_emit_rule `LT`,
+            full_beta no_write_emit_void, mk_inst_def, mem_write_ops_def] >>
+    gen_tac) >>
+  first_assum ACCEPT_TAC
+QED
+
+Triviality write_step_dynarray_pop:
+  ALL_DISTINCT (state_insts last) /\ ^unique_nonassign_definitions func /\ fn_ptr_ok P func ==>
+  ^(inst [alpha |-> ``:operand``] write_step) last
+    (^write_at P first last func ce reserved arr)
+    (compile_dynarray_pop arr width elem_size ctor imm loc)
+    (\element. ^write_at P first last func ce reserved element)
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> strip_tac >>
+  PURE_REWRITE_TAC [exprLoweringTheory.compile_dynarray_pop_def, LET_THM, comp_ignore_bind_def] >>
+  BETA_TAC >>
+  ntac 5 (ho_match_mp_tac (full_beta write_step_nonwriting_bind) >> conj_tac
+    >- simp[full_beta no_write_ptr_load, full_beta no_write_emit_void,
+            mk_inst_def, mem_write_ops_def,
+            no_write_emit_rule `ISZERO`, no_write_emit_rule `SUB`] >>
+    gen_tac) >>
+  ho_match_mp_tac (full_beta (Q.INST [
+    `post` |-> `\v. ^write_at P first last func ce reserved arr`]
+    (INST_TYPE [alpha |-> ``:unit``] write_step_bind))) >>
+  conj_tac >- (match_mp_tac (full_beta write_step_ptr_store) >> simp[]) >>
+  gen_tac >>
+  write_bind_tac ``:operand`` `\base_op. ^write_at P first last func ce reserved base_op` >>
+  conj_tac >- (match_mp_tac (full_beta write_step_add_literal) >> simp[]) >>
+  gen_tac >> match_mp_tac (full_beta write_step_scaled_address) >> simp[]
+QED
+
 Triviality write_step_store_multi_results:
   ALL_DISTINCT (state_insts last) /\ ^unique_nonassign_definitions func ==>
   !operands offset. ^(inst [alpha |-> ``:unit``] write_step) last
