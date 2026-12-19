@@ -2509,6 +2509,60 @@ QED
 
 
 
+Triviality write_base_nonwriting:
+  ^no_write_step m ==>
+  ^write_step last (^write_base_invariant P first last func ce reserved)
+    m (\v. ^write_base_invariant P first last func ce reserved)
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
+  mp_tac (SIMP_RULE (srw_ss()) [] (full_beta
+    (Q.INST [`frame` |-> `K T`] write_step_nonwriting))) >>
+  simp[]
+QED
+
+val write_base_return_tac =
+  MATCH_ACCEPT_TAC (full_beta (Q.INST [
+    `pre` |-> `^write_base_invariant P first last func ce reserved`]
+    write_step_return_frame));
+
+Triviality write_step_unwrap_value:
+  ALL_DISTINCT (state_insts last) /\ ^unique_nonassign_definitions func ==>
+  ^(inst [alpha |-> ``:operand``] write_step) last
+    (^write_base_invariant P first last func ce reserved) (unwrap_value cenv vv)
+    (\v. ^write_base_invariant P first last func ce reserved)
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> strip_tac >>
+  Cases_on `vv` >> PURE_REWRITE_TAC [exprLoweringTheory.unwrap_value_def, LET_THM] >> BETA_TAC
+  >- write_base_return_tac >>
+  IF_CASES_TAC
+  >- (match_mp_tac (full_beta write_base_nonwriting) >>
+      MATCH_ACCEPT_TAC (full_beta no_write_ptr_load)) >>
+  rename1 `p.ptr_location` >>
+  Cases_on `p.ptr_location` >>
+  PURE_ASM_REWRITE_TAC [TypeBase.case_def_of ``:data_location``] >>
+  (write_base_return_tac ORELSE
+   (match_mp_tac (full_beta write_step_ensure_in_memory) >> simp[]))
+QED
+
+Triviality write_step_lower_value:
+  ALL_DISTINCT (state_insts last) /\ ^unique_nonassign_definitions func /\
+  ^(inst [alpha |-> ``:vyper_value``] write_step) last
+    (^write_base_invariant P first last func ce reserved) (cfn cenv ty e)
+    (\v. ^write_base_invariant P first last func ce reserved) ==>
+  ^(inst [alpha |-> ``:operand``] write_step) last
+    (^write_base_invariant P first last func ce reserved) (lower_value cfn cenv ty e)
+    (\v. ^write_base_invariant P first last func ce reserved)
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
+  disch_then (funpow 2 (CONJUNCTS_THEN2 ASSUME_TAC) ASSUME_TAC) >>
+  PURE_REWRITE_TAC [exprLoweringTheory.lower_value_def] >>
+  ho_match_mp_tac (full_beta (Q.INST [
+    `post` |-> `\v. ^write_base_invariant P first last func ce reserved`]
+    (INST_TYPE [alpha |-> ``:vyper_value``, beta |-> ``:operand``] write_step_bind))) >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  gen_tac >> match_mp_tac (full_beta write_step_unwrap_value) >> simp[]
+QED
+
 Triviality drop_instruction_prefix:
   DROP (LENGTH xs + LENGTH ys) (xs ++ (ys ++ zs)) = zs
 Proof
