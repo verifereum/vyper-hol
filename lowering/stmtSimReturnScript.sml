@@ -852,7 +852,7 @@ Proof
          (OK (u with vs_inst_idx := SUC (LENGTH sa.cs_current_insts)),
           step_prov PG G i u, step_taint i s u tn)` by
         (mp_tac (SPEC_ALL straight_line_origin_ptr_edge_mem_safe) >>
-         simp[Abbr `i`, mk_inst_def, is_terminator_def] >>
+         simp[Abbr `i`, mk_inst_def, is_terminator_def, mode_step_taint_non_alloca] >>
          disch_then irule >>
          simp[memSafeRunTheory.mem_safe_step_non_invoke,
               memSafeRunTheory.dalloca_no_wrap_non_dalloca,
