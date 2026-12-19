@@ -241,11 +241,11 @@ Resume for_array_prepared_expr_cut_frag_prefix[normal]:
     (drule body_inv_no_phi >> disch_then (qspec_then `func` mp_tac) >> simp[]) >>
   `!fn inst t. frag_reachable ctx func u fn inst t ==> dalloca_fmp_headroom inst t` by
     (rpt gen_tac >> strip_tac >> irule gas_origin_ptr_path_dalloca_fmp_headroom >>
-     goal_assum (drule_at (Pat `gas_origin_ptr_path F _ _ _ _`)) >>
+     goal_assum (drule_at (Pat `gas_origin_ptr_path _ _ _ _ _`)) >>
      qexists_tac `fn` >> simp[] >> first_assum ACCEPT_TAC) >>
   `!bw cap. d = SOME (bw,cap) ==> allocas_from (w2n bw + cap) u` by
     (rpt gen_tac >> strip_tac >> irule return_buf_allocas_path >>
-     goal_assum (drule_at (Pat `gas_origin_ptr_path F _ _ _ _`)) >>
+     goal_assum (drule_at (Pat `gas_origin_ptr_path _ _ _ _ _`)) >>
      qexistsl [`cenv`,`d`,`es`,`sa`] >> simp[]) >>
   `alloca_frame cenv es sa s0 cenv em u` by
     (drule_all vv_post_alloca_frame >> simp[EQ_SYM_EQ]) >>

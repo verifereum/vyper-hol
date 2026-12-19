@@ -161,7 +161,7 @@ Resume for_captured_storage_round_from_head_prefix[singleton]:
        (mp_tac o REWRITE_RULE [loweringPostsTheory.cenv_top_ext_def]) >>
      disch_then (mp_tac o AP_TERM ``compile_env_ce_modules`` o CONJUNCT1) >>
      simp[]) >>
-  `frame_ret_ok_full_mods [(NONE,cx_tops cx)]
+  `frame_ret_ok_full_mods F [(NONE,cx_tops cx)]
     (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx RetQ bc ret_ty` by
     (drule_all_then (fn th => REWRITE_TAC[th])
        bodyFullPostsModsTheory.frame_ret_ok_full_mods_singleton >>
@@ -169,7 +169,7 @@ Resume for_captured_storage_round_from_head_prefix[singleton]:
   qpat_assum `shadow_body_inv _ _ _`
     (assume_tac o REWRITE_RULE[bodyFullShadowBodyInvTheory.shadow_body_inv_split_def]) >>
   qpat_assum `c0.ce_modules = _` (fn modules =>
-    qpat_assum `body_stmts_full_ok_mods c0.ce_modules [] cx stmts`
+    qpat_assum `body_stmts_full_ok_mods F c0.ce_modules [] cx stmts`
       (assume_tac o PURE_REWRITE_RULE[modules]) >>
     qpat_assum `expr_sim_inv_mods c0.ce_modules bc cx _ eb`
       (assume_tac o PURE_REWRITE_RULE[modules])) >>
@@ -194,8 +194,8 @@ Resume for_captured_storage_round_from_head_prefix[body_outcome]:
      owner declarations separately. Both are cx_tops at this singleton cut. *)
   `supported_stmts (main_module [(NONE:num option,cx_tops cx)]) bindings stmts` by
     simp[compileUnitTheory.main_module_def] >>
-  qpat_assum `frame_ret_ok_full_mods _ _ _ _ _ _`
-    (mp_then (Pat `frame_ret_ok_full_mods _ _ _ _ _ _`) mp_tac
+  qpat_assum `frame_ret_ok_full_mods F _ _ _ _ _ _`
+    (mp_then (Pat `frame_ret_ok_full_mods F _ _ _ _ _ _`) mp_tac
       (BETA_RULE bodyFullForStorageTheory.for_storage_body_invoke_full)) >>
   disch_then (fn th => qpat_assum `expr_sim_inv_mods _ bc cx _ (ei with scopes := _)`
     (mp_then (Pat `expr_sim_inv_mods _ _ _ _ _`) mp_tac th)) >>

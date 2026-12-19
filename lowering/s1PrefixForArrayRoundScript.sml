@@ -161,9 +161,9 @@ Proof
     simp[gasContextTheory.cx_tops_def, get_module_code_def, alistTheory.ALOOKUP_def] >>
   `shadow_body_inv_mods [(NONE,tops)] [] ctx shadow_ctx` by
     simp[GSYM bodyFullShadowBodyInvTheory.shadow_body_inv_split_def] >>
-  `frame_ret_ok_full_mods [(NONE,tops)] (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx RetQ c ret_ty` by
+  `frame_ret_ok_full_mods F [(NONE,tops)] (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx RetQ c ret_ty` by
     simp[bodyFullPostsModsTheory.frame_ret_ok_full_mods_singleton] >>
-  `body_for_full_ok_mods [(NONE,tops)] [] cx dtv id loop_body vs` by
+  `body_for_full_ok_mods bool$F [(NONE,tops)] [] cx dtv id loop_body vs` by
     simp[bodyFullPredsModsTheory.body_for_full_ok_mods_singleton] >>
   `declare_local c id fty saL = (bc,saD)` by
     (qhdtm_assum `for_nonslot_layout`
@@ -224,7 +224,7 @@ Resume for_nonslot_array_round_prefix_contracts_at[body_entry]:
     (qpat_x_assum `expr_sim_inv_mods _ bc cx benv eb` mp_tac >>
      simp[bodyFullPostsModsTheory.expr_sim_inv_mods_singleton]) >>
   `frame_ret_ok_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx RetQ bc ret_ty` by
-    (qpat_x_assum `frame_ret_ok_full_mods _ _ cx RetQ bc ret_ty` mp_tac >>
+    (qpat_x_assum `frame_ret_ok_full_mods F _ _ cx RetQ bc ret_ty` mp_tac >>
      simp[bodyFullPostsModsTheory.frame_ret_ok_full_mods_singleton]) >>
   `supported_stmts tops bindings loop_body` by
     (qpat_assum `supported_stmts (main_module [(NONE,tops)]) bindings loop_body` mp_tac >>

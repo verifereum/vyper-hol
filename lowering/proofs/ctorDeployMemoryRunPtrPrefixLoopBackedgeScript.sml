@@ -300,7 +300,8 @@ Proof
      (t with vs_inst_idx := s.vs_inst_idx + 2, H, qt) []
      (OK (jump_to hdr (t with vs_inst_idx := s.vs_inst_idx + 2)), H, qt)` by
     (mp_tac (Q.INST [`s` |-> `t with vs_inst_idx := s.vs_inst_idx + 2`,
-       `iid` |-> `iid+2`, `lbl` |-> `hdr`, `G` |-> `H`, `tn` |-> `qt`]
+       `iid` |-> `iid+2`, `lbl` |-> `hdr`, `G` |-> `H`, `tn` |-> `qt`,
+       `retaint` |-> `F`]
        jmp_origin_ptr_path) >>
      simp[get_instruction_def,abi_decode_backedge_insts_def,EL_APPEND_EQN]) >>
   `jump_to hdr (t with vs_inst_idx := s.vs_inst_idx + 2) = jump_to hdr t` by

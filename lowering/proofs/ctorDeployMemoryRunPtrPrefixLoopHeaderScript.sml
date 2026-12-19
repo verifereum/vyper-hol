@@ -442,7 +442,7 @@ Resume prefix_loop_header_operand_path[path]:
        `bb` |-> `<|bb_label := hdr; bb_instructions := ins|>`, `iid` |-> `hid+4`,
        `cond` |-> `Var done`, `w` |-> `bool_to_word (~(j<n))`,
        `l1` |-> `exit_lbl`, `l2` |-> `body_lbl`, `G` |-> `g4`, `tn` |-> `q4`,
-       `func` |-> `fn`, `D` |-> `D'`] jnz_origin_ptr_path) >>
+       `func` |-> `fn`, `D` |-> `D'`, `retaint` |-> `F`] jnz_origin_ptr_path) >>
      simp[]) >>
   drule_all gas_origin_ptr_path_trans >> Cases_on `j<n` >>
   gvs[Abbr `t`,bool_to_word_def]

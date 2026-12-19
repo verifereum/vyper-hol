@@ -91,7 +91,8 @@ Proof
   `32 < dimword (:256)` by
     simp[dimword_def, fcpTheory.index_bit0, fcpTheory.finite_bit0,
          fcpTheory.index_one, fcpTheory.finite_one] >>
-  drule_all (INST_TYPE [``:'b`` |-> ``:256``] alloc_buffer_origin_ptr_path_with_raw_endpoint) >>
+  drule_all (INST_TYPE [``:'b`` |-> ``:256``] (REWRITE_RULE [ptrDisciplineTheory.mode_step_taint_false]
+      (Q.INST [`retaint` |-> `F`] alloc_buffer_origin_ptr_path_with_raw_endpoint))) >>
   disch_then (qspecl_then [`tn1`,`gas_explicit_sites ctx shadow_ctx`,`PG`,`G1`]
     (qx_choosel_then [`q`,`a`,`v`,`Ga`,`tna`,`r`] strip_assume_tac)) >>
   `~v.vs_halted /\ v.vs_gas_readings = ws` by
@@ -125,7 +126,8 @@ Resume bool_chain_default_msggas_memory_marshal[store]:
      `gas_origin_ptr_path F (D,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
        (v,Ga,tna) [] (OK t,step_prov PG Ga i z,tz)` suffices_by simp[] >>
      map_every qunabbrev_tac [`t`,`tz`,`i`] >>
-     irule (Q.INST [`retaint` |-> `F`] typed_copy_emit_inst_origin_ptr_path) >>
+     irule (REWRITE_RULE [ptrDisciplineTheory.mode_step_taint_false]
+       (Q.INST [`retaint` |-> `F`] typed_copy_emit_inst_origin_ptr_path)) >>
      `lookup_var out v = SOME w` by fs[eval_operand_def] >>
      qpat_x_assum `v = r with vs_inst_idx := _` kall_tac >>
      qpat_x_assum `Ga = step_prov _ _ _ _` kall_tac >>

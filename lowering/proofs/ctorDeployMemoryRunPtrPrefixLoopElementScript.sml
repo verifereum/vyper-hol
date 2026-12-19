@@ -1158,18 +1158,18 @@ Proof
      qspecl_then [`emitted_insts c2 c3`,`emitted_insts c3 c4`,`s2`,`s3`,
         `H2`,`q2`,`H3`,`q3`,`H4`,`q4`] mp_tac
         (Q.GENL [`xs`,`ys`,`s`,`t`,`G`,`tn`,`G1`,`tn1`,`G2`,`tn2`]
-          (Q.INST [`D` |-> `D'`] inst_seq_ptr_uniform_append)) >>
+          (Q.INST [`D` |-> `D'`, `retaint` |-> `F`] inst_seq_ptr_uniform_append)) >>
      (impl_tac >- simp[]) >> strip_tac >>
      qspecl_then [`emitted_insts c1 c2`,`emitted_insts c2 c3 ++ emitted_insts c3 c4`,
         `s1`,`s2`,`H1`,`q1`,`H2`,`q2`,`H4`,`q4`] mp_tac
         (Q.GENL [`xs`,`ys`,`s`,`t`,`G`,`tn`,`G1`,`tn1`,`G2`,`tn2`]
-          (Q.INST [`D` |-> `D'`] inst_seq_ptr_uniform_append)) >>
+          (Q.INST [`D` |-> `D'`, `retaint` |-> `F`] inst_seq_ptr_uniform_append)) >>
      (impl_tac >- simp[]) >> strip_tac >>
      qspecl_then [`emitted_insts st c1`,
         `emitted_insts c1 c2 ++ (emitted_insts c2 c3 ++ emitted_insts c3 c4)`,
         `s`,`s1`,`G`,`tn`,`H1`,`q1`,`H4`,`q4`] mp_tac
         (Q.GENL [`xs`,`ys`,`s`,`t`,`G`,`tn`,`G1`,`tn1`,`G2`,`tn2`]
-          (Q.INST [`D` |-> `D'`] inst_seq_ptr_uniform_append)) >>
+          (Q.INST [`D` |-> `D'`, `retaint` |-> `F`] inst_seq_ptr_uniform_append)) >>
      (impl_tac >- simp[]) >>
      qpat_x_assum `emitted_insts st c4 = _` SUBST1_TAC >>
      simp_tac std_ss [APPEND_ASSOC]) >>
