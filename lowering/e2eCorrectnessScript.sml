@@ -783,40 +783,25 @@ Proof
   metis_tac[external_call_result_rel_frame]
 QED
 
-(* An ExHalt source run needs only the coarse exceptional S7 observation:
-   simulation preserves the abort shape, not necessarily the abort tag. *)
+(* Compose a source ExHalt run with an exceptional EVM frame outcome. *)
 Theorem call_at_horizon_static_abort_composition:
+  !vs ctx fuel gs am ret tx tops es' r es.
   run_call es = SOME (r,es') /\ ~frame_resource_starved es r es' /\
   external_return_type tops tx.function_name = ret /\
   external_call_result_rel
     (storage_trace_horizon
-      (source_storage_trace am tx (MAP SND (call_trace es)) gs))
-    tops ret tx (call_external (SOME (MAP SND (call_trace es))) gs am tx)
+       (source_storage_trace am tx (MAP SND (call_trace es)) gs)) tops ret tx
+    (call_external (SOME (MAP SND (call_trace es))) gs am tx)
     (run_context fuel ctx vs) /\
-  ctx_sim
-    (external_call_dead
-      (storage_trace_horizon
-        (source_storage_trace am tx (MAP SND (call_trace es)) gs))
-      tx (call_external (SOME (MAP SND (call_trace es))) gs am tx))
-    ctx ctx' vs vs' /\
+  (?exc out lgs. frame_outcome es r es' (SOME exc) out lgs) /\
   (!n. terminates (run_context n ctx vs) ==>
-    ?u. run_context n ctx vs = Abort ExHalt_abort u) /\
-  (!n a u. run_context n ctx' vs' = Abort a u ==>
-    ?r' es''. run_call es = SOME (r',es'') /\
-      (frame_resource_starved es r' es'' \/
-       ?exc out lgs. frame_outcome es r' es'' (SOME exc) out lgs)) ==>
+       ?u. run_context n ctx vs = Abort ExHalt_abort u) ==>
   call_result_rel_at gs tops am tx es r es'
 Proof
   rpt strip_tac >>
   drule external_call_result_rel_terminates >> strip_tac >>
   qpat_x_assum `!n. terminates _ ==> _` (qspec_then `fuel` mp_tac) >>
   simp[] >> strip_tac >>
-  qpat_x_assum `ctx_sim _ _ _ _ _` mp_tac >>
-  simp[ctx_sim_def] >> disch_then drule >> strip_tac >>
-  `?a u'. run_context fuel' ctx' vs' = Abort a u'` by
-    (Cases_on `run_context fuel' ctx' vs'` >> gvs[dead_result_rel_def]) >>
-  qpat_x_assum `!n a u. _` (qspecl_then [`fuel'`, `a`, `u'`] mp_tac) >>
-  simp[] >> strip_tac >> gvs[] >>
   qmatch_asmsub_abbrev_tac `external_call_result_rel _ _ _ _ src _` >>
   PairCases_on `src` >> gvs[call_result_rel_at_def] >>
   Cases_on `src0` >> gvs[external_call_result_rel_def] >>
@@ -1278,11 +1263,25 @@ Proof
                   (strip_assume_tac o UNDISCH) >>
                 simp[] >> first_assum ACCEPT_TAC]) >>
      disch_then ACCEPT_TAC) >>
+  `?exc out lgs. frame_outcome es r es' (SOME exc) out lgs` by
+    (qpat_assum `!n. terminates (run_context n unit.cu_context vs) ==> _`
+       (qspec_then `fuel` mp_tac) >>
+     impl_tac >- first_assum ACCEPT_TAC >> strip_tac >>
+     qpat_assum `ctx_sim D unit.cu_context out.po_unit.cu_context vs vs0`
+       (mp_tac o Q.SPEC `fuel` o PURE_REWRITE_RULE [ctx_sim_def]) >>
+     impl_tac >- first_assum ACCEPT_TAC >>
+     disch_then (qx_choose_then `frame_fuel` assume_tac) >>
+     Q.SUBGOAL_THEN `?a u. run_context frame_fuel out.po_unit.cu_context vs0 = Abort a u`
+       (qx_choosel_then [`abort_tag`, `abort_state`] assume_tac)
+     >- (Cases_on `run_context frame_fuel out.po_unit.cu_context vs0` >>
+         gvs[dead_result_rel_def]) >>
+     qpat_assum `!n a u. run_context n out.po_unit.cu_context vs0 = Abort a u ==> _`
+       (qspecl_then [`frame_fuel`, `abort_tag`, `abort_state`] mp_tac) >>
+     simp[] >> strip_tac >> gvs[]) >>
   mp_tac (Q.INST
-    [`ctx` |-> `unit.cu_context`, `ctx'` |-> `out.po_unit.cu_context`,
-     `vs'` |-> `vs0`, `tx` |-> `txp`,
+    [`ctx` |-> `unit.cu_context`, `tx` |-> `txp`,
      `gs` |-> `gas_explicit marks vs.vs_gas_readings ++ tail`]
-    call_at_horizon_static_abort_composition) >>
+    (SPEC_ALL call_at_horizon_static_abort_composition)) >>
   impl_tac
   >- (gvs[Abbr `D`, cx_dead_def, external_call_dead_def,
           initial_evaluation_context_def] >> metis_tac[]) >> gvs[]
