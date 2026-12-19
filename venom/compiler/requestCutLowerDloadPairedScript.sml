@@ -15,7 +15,7 @@ Theorem request_cut_lower_dload_paired:
   o1_initial_state_ok clip0 /\ clip0.vs_fmp = clip0.vs_initial_fmp /\
   code_layout_valid clip0 /\ o1_src_inv D C clip0 /\ callee_first names C.ctx_functions /\
   frame_reachable F v CT stkT PT gT un fnT i t /\
-  taint_within_rq_upto F D k C v /\ LENGTH t.vs_requests = k /\
+  taint_within_rq_upto D k C v /\ LENGTH t.vs_requests = k /\
   i.inst_opcode <> INVOKE /\ step_inst fuel CT i t = OK t' /\
   k < LENGTH t'.vs_requests ==>
   ?stk PG G tn fn s s'. frame_reachable F v C stk PG G tn fn i s /\
@@ -67,7 +67,7 @@ Proof
        (s.vs_accounts s.vs_call_ctx.cc_address).storage /\
     tn.t_trans SUBSET D.d_trans s.vs_call_ctx.cc_address
        (s.vs_transient s.vs_call_ctx.cc_address)` by
-    (qpat_assum `taint_within_rq_upto F D k C v`
+    (qpat_assum `taint_within_rq_upto D k C v`
        (mp_tac o CONJUNCT1 o REWRITE_RULE [taint_within_rq_upto_def]) >>
      disch_then (qspecl_then [`stk`,`PG`,`G`,`tn`,`fn`,`i`,`s`,`fuel`,`s'`] mp_tac) >>
      simp[request_cut_def]) >>

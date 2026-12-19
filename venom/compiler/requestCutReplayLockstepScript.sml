@@ -40,7 +40,7 @@ QED
 
 Theorem lockstep_taint_within_rq_upto:
   lockstep_ctx Q vs.vs_labels C C' /\ vs.vs_vars = FEMPTY /\ ~vs.vs_halted /\
-  taint_within_rq_upto F D k C vs ==> taint_within_rq_upto F D k C' vs
+  taint_within_rq_upto D k C vs ==> taint_within_rq_upto D k C' vs
 Proof
   rewrite_tac[taint_within_rq_upto_def] >> strip_tac >> conj_tac
   >- (rpt gen_tac >> strip_tac >> drule_all lockstep_req_step >> strip_tac >>

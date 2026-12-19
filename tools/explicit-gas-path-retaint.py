@@ -243,7 +243,7 @@ DISCIPLINE_RELATIONS = """
 frame_reachable frame_reachable_while ptr_discipline final_taint taint_within
 ghost_step ghost_block ghost_blocks ghost_run ptr_safe_step ptr_safe_block
 ptr_safe_blocks ptr_safe_run frames_ok ptr_point ptr_discipline_upto
-taint_within_upto ptr_discipline_rq_upto taint_within_rq_upto
+taint_within_upto
 """.split()
 
 EDGE_USERS = set("""

@@ -113,7 +113,6 @@
  *)
 Theory e2eRequestCutDefs
 Ancestors
-  calleeEntryTaintDrop
   e2eDefs sourceUnitExecution vyperLoweringCorrect supportedProgram compileVyper
   vyperStorageFootprint extCallOracle vyperInterpreter vyperCalldata
   callTrace frameOutcome vfmExecution vfmState vfmAccountFrame
@@ -146,12 +145,12 @@ End
 
 (* ptr_discipline_upto with the request cut in place of the gas cut. *)
 Definition ptr_discipline_rq_upto_def:
-  ptr_discipline_rq_upto retaint (lo:num) k ctx vs <=>
+  ptr_discipline_rq_upto (lo:num) k ctx vs <=>
     lo <= vs.vs_alloca_next /\
     (?P. EVERY (\fn. fn_ptr_ok P fn /\ fn_ptr_ok P (reachable_fn fn))
            ctx.ctx_functions) /\
     !stk PG G tn fn inst s.
-      frame_reachable_while retaint (\G tn fn inst s. ~decode_stop G tn fn s)
+      frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
         vs ctx stk PG G tn fn inst s /\ request_cut k s ==>
       (ptr_state_ok lo G tn fn inst s \/ decode_stop G tn fn s) /\
       allocas_from lo s /\
@@ -162,9 +161,9 @@ End
    of the gas cut.  The state making the k-th request is inside the cut, so
    that request's storage taint is dead. *)
 Definition taint_within_rq_upto_def:
-  taint_within_rq_upto retaint D k ctx vs <=>
+  taint_within_rq_upto D k ctx vs <=>
     (!stk PG G tn fn inst s fuel s'.
-       frame_reachable retaint vs ctx stk PG G tn fn inst s /\ request_cut k s /\
+       frame_reachable F vs ctx stk PG G tn fn inst s /\ request_cut k s /\
        active_inst fn inst s /\ inst.inst_opcode <> INVOKE /\
        step_inst fuel ctx inst s = OK s' /\
        LENGTH s.vs_requests < LENGTH s'.vs_requests ==>
@@ -175,7 +174,7 @@ Definition taint_within_rq_upto_def:
          D.d_trans s.vs_call_ctx.cc_address
            (s.vs_transient s.vs_call_ctx.cc_address)) /\
     (!stk PG G tn fn inst s fuel s_h.
-       frame_reachable retaint vs ctx stk PG G tn fn inst s /\ request_cut k s /\
+       frame_reachable F vs ctx stk PG G tn fn inst s /\ request_cut k s /\
        active_inst fn inst s /\ inst.inst_opcode <> INVOKE /\
        step_inst fuel ctx inst s = Halt s_h ==>
        (step_taint inst s s_h tn).t_stor SUBSET
@@ -188,24 +187,12 @@ Definition taint_within_rq_upto_def:
        ret_taint tn inst s SUBSET D.d_ret s_h.vs_returndata)
 End
 
-
-Theorem callee_entry_taint_drop_rq_upto:
-  (ptr_discipline_rq_upto T lo k ctx vs ==> ptr_discipline_rq_upto F lo k ctx vs) /\
-  (taint_within_rq_upto T D k ctx vs ==> taint_within_rq_upto F D k ctx vs)
-Proof
-  conj_tac
-  >- (simp[ptr_discipline_rq_upto_def] >> metis_tac[reachable_ptr_state_down]) >>
-  simp[taint_within_rq_upto_def] >> strip_tac >> conj_tac
-  >- (drule (Q.INST [`cut` |-> `request_cut k`] request_taint_down) >> simp[]) >>
-  drule (Q.INST [`cut` |-> `request_cut k`] halt_taint_down) >> simp[]
-QED
-
 (* The four S3 facts of the old prefix arm (raw_unit_memory_ok,
    ptr_discipline lo, taint_within D, mem_inv dload_offset_ok), each up to
    the request cut, as o1_safe_upto states them up to the gas cut. *)
 Definition raw_safe_rq_upto_def:
   raw_safe_rq_upto D lo k ctx vs <=>
-    ptr_discipline_rq_upto F lo k ctx vs /\ taint_within_rq_upto F D k ctx vs /\
+    ptr_discipline_rq_upto lo k ctx vs /\ taint_within_rq_upto D k ctx vs /\
     !fn inst s.
       raw_reachable vs ctx fn inst s /\ request_cut k s ==>
       raw_mem_ok ctx fn inst s /\ dload_offset_ok ctx fn inst s /\
