@@ -20,6 +20,7 @@ Ancestors
   exprCallbackSupport ctorCallFreeOps loweringInvokeStagingScratch
   loweringWriteRootScratch loweringOutputFreshnessScratch structFieldsProps valueEncodingProps
   runtimeConstantSubstitutionProps ctorCallFreeRules constSubstCorrect whitelistCheckerConsts
+  actualDecoderPackaging
 
 Triviality emitted_insts_same_blocks:
   same_blocks first last ==> added_insts first last = emitted_insts first last
@@ -3345,3 +3346,60 @@ val lowering_mcopy_alloca_source_statement = ``
     ?v. src = Var v /\
         v IN fn_pv (\nm. set (ctx_ptr_param_list unit.cu_context nm)) func
 ``;
+
+Triviality run_linear_lowering_index_cut:
+  run_lowering selectors exts packages fallback rpolicy bc mb dense info "__entry" = SOME unit /\
+  EVERY (\(sel,lbl,tag). isPREFIX "fn_" lbl) selectors ==>
+  ?start final data.
+    compile_generate_runtime selectors exts [] fallback Linear bc mb dense info
+      (initial_compile_state "__entry") = ((),start) /\
+    compile_internal_fn_bodies packages start = ((),final) /\
+    extract_context_with_internals "__entry" packages final = SOME (unit.cu_context,data) /\
+    EVERY (\bb. ~internal_label_ok bb.bb_label) (all_blocks start)
+Proof
+  disch_then (CONJUNCTS_THEN2 mp_tac ASSUME_TAC) >>
+  simp[run_lowering_def] >> strip_tac >>
+  `rpolicy.rpol_frontend_dispatch = Linear` by fs[lowering_policy_ok_def] >>
+  Cases_on `compile_generate_runtime selectors exts packages fallback
+    Linear bc mb dense info (initial_compile_state "__entry")` >>
+  rename1 `_ = (u,final)` >> Cases_on `u` >> gvs[AllCaseEqs()] >>
+  drule runtime_external_internal_phase_split >> strip_tac >>
+  rename1 `compile_internal_fn_bodies packages start = (r,final)` >> Cases_on `r` >>
+  mp_tac (Q.INST [`packages` |-> `exts`, `st` |-> `start`,
+    `bc` |-> `bc`, `mb` |-> `mb`, `db` |-> `dense`, `entry` |-> `info`]
+    compile_linear_runtime_entry_labels) >> simp[] >> strip_tac >>
+  qexistsl_tac [`start`,`final`,`data`] >> gvs[]
+QED
+
+Triviality checked_index_package_labels:
+  check_contract deploy layouts addr [(NONE,tops)] = SOME art /\
+  ALL_DISTINCT sources /\
+  (!x. MEM x sources ==> MEM x (FST (SND (classify_functions tops)))) /\
+  packages = MAP (set_internal_package_target target o
+                   package_internal_fn tops use_trans nkeys deploy extent) sources /\
+  EVERY (\bb. ~internal_label_ok bb.bb_label) (all_blocks start) ==>
+  ALL_DISTINCT (MAP FST (internal_fn_descriptors packages)) /\
+  EVERY (\d. ~isPREFIX "@" (FST d) /\
+    ~MEM (FST d) (MAP (\bb. bb.bb_label) (all_blocks start)))
+    (internal_fn_descriptors packages)
+Proof
+  strip_tac >>
+  `ALL_DISTINCT (MAP (\p. FST (SND (SND (SND p))))
+     (FST (SND (classify_functions tops))))` by
+    (drule check_contract_function_names_distinct >> simp[supported_names_internal_names_distinct]) >>
+  mp_tac (Q.SPECL [`tops`, `deploy`, `sources`] loweringShapePropsTheory.internal_descriptors_sublist_ok) >>
+  simp[] >> strip_tac >>
+  qpat_x_assum `packages = _` SUBST_ALL_TAC >>
+  PURE_REWRITE_TAC [GSYM MAP_MAP_o, internal_fn_descriptors_set_internal_package_target,
+    internal_fn_descriptors_MAP_package_internal_fn] >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  fs[EVERY_MEM] >> qx_gen_tac `d` >> strip_tac >>
+  `internal_label_ok (FST d)` by (first_assum irule >> first_assum ACCEPT_TAC) >>
+  conj_tac
+  >- (qpat_x_assum `internal_label_ok (FST d)` mp_tac >>
+      Cases_on `FST d` >> simp[internal_label_ok_def]) >>
+  simp[MEM_MAP] >> qx_gen_tac `bb` >> strip_tac >>
+  qpat_x_assum `!b. MEM b (all_blocks start) ==> _` (qspec_then `bb` mp_tac) >>
+  qpat_x_assum `FST d = bb.bb_label` (fn eq => PURE_REWRITE_TAC [GSYM eq]) >>
+  simp[]
+QED
