@@ -3,9 +3,131 @@ Ancestors
   loadElimFrozenLattice loadElimLatestJoin loadElimCaptureInvariant
   loadElimOriginHelpers loadElimPhiCapture loadElimPaddedCalls
   loadElimPaddedNoncall loadElimMemoryRel loadElimRoundNames
-  loadElimLastWriter loadElimOccurrence loadElimKeyRead loadElimDefs
+  loadElimLastWriter loadElimOccurrence loadElimKeyRead loadElimKeyShapeInvariant loadElimDefs
   passSharedProps venomExecSemantics venomExecProps venomState venomWf venomWfProps stateFrame
-  stateEquiv finite_map list pred_set arithmetic
+  stateEquiv decodeAbortDefs decodeAbortBlock contextCodegenRel
+  venomInstructionLookup venomInst passSharedDefs finite_map list rich_list pred_set arithmetic
+
+Theorem le_configured_decode_suffix_unchanged:
+  le_configured_context ctx /\
+  (pure_decode_opcode i.inst_opcode \/ i.inst_opcode = ASSERT) ==>
+  load_elim_inst ctx actions ll i = i
+Proof
+  strip_tac >> irule load_elim_inst_unchanged >>
+  gvs[le_configured_context_def, pure_decode_opcode_def, operand_only_opcode_def,
+      memory_config_def, storage_config_def, transient_config_def,
+      dload_config_def, calldataload_config_def]
+QED
+
+Theorem le_configured_revert_forward_unchanged:
+  le_configured_context ctx /\ revert_forward_pair bb k j /\
+  k <= n /\ n <= j /\ get_instruction bb n = SOME i ==>
+  load_elim_inst ctx actions ll i = i
+Proof
+  strip_tac >> fs[revert_forward_pair_def] >>
+  `i.inst_opcode = RETURNDATACOPY \/ i.inst_opcode = REVERT \/
+   i.inst_opcode = ASSIGN` by
+    (Cases_on `n = k` >> Cases_on `n = j` >> gvs[] >>
+     `k < n /\ n < j` by decide_tac >> metis_tac[]) >>
+  irule load_elim_inst_unchanged >>
+  gvs[le_configured_context_def, memory_config_def, storage_config_def,
+      transient_config_def, dload_config_def, calldataload_config_def]
+QED
+
+Triviality le_padded_pure_decode_run:
+  !suffix s t. pure_decode_run suffix s /\
+    le_padded_control G (s with vs_inst_idx := 0) (t with vs_inst_idx := 0) /\
+    (!i v. MEM i suffix /\ MEM (Var v) i.inst_operands ==> v NOTIN G) ==>
+    pure_decode_run suffix t
+Proof
+  Induct >- simp[pure_decode_run_def] >> rpt gen_tac >> strip_tac >>
+  `!v. MEM (Var v) h.inst_operands ==> lookup_var v s = lookup_var v t` by
+    (gvs[le_padded_control_normalized, padded_exec_equiv_def] >> metis_tac[MEM]) >>
+  qpat_x_assum `pure_decode_run (h::suffix) s`
+    (DISJ_CASES_TAC o ONCE_REWRITE_RULE [pure_decode_run_def])
+  >- (simp[Once pure_decode_run_def] >> disj1_tac >>
+      fs[decode_fault_at_def] >> rename1 `h.inst_operands = [cond]` >>
+      `eval_operand cond s = eval_operand cond t` by
+        (irule le_padded_operand_agreement >>
+         fs[le_padded_control_normalized] >> metis_tac[MEM]) >> metis_tac[]) >>
+  pop_assum (CONJUNCTS_THEN2 assume_tac strip_assume_tac) >>
+  rename1 `step_inst_base h s = OK u` >>
+  `h.inst_opcode <> MEMTOP /\ h.inst_opcode <> INVOKE` by
+    gvs[pure_decode_opcode_def, operand_only_opcode_def] >>
+  `?v. step_inst_base h t = OK v /\ le_padded_control G
+       (u with vs_inst_idx := 0) (v with vs_inst_idx := 0)` by
+    (mp_tac (Q.INST [`V` |-> `G`, `i` |-> `h`, `fuel` |-> `0`,
+      `C` |-> `ARB with ctx_functions := []`] le_padded_same_step_normalized) >>
+     Cases_on `step_inst_base h t` >> simp[step_inst_non_invoke, lift_result_def]) >>
+  simp[Once pure_decode_run_def] >> disj2_tac >> simp[] >>
+  first_x_assum irule >> simp[] >>
+  conj_tac >- metis_tac[MEM] >>
+  qexists `u with vs_inst_idx := SUC s.vs_inst_idx` >> simp[]
+QED
+
+Theorem le_padded_decode_assign_block:
+  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+  decode_read_at fn i s /\
+  get_instruction tb t.vs_inst_idx = SOME (mk_assign_inst i src) /\
+  eval_operand src t = SOME w /\
+  le_padded_control G (s with vs_inst_idx := 0) (t with vs_inst_idx := 0) /\
+  (!inst v. MEM inst bb.bb_instructions /\ MEM (Var v) inst.inst_operands ==>
+    v NOTIN G) /\
+  (!n inst. get_instruction bb (SUC s.vs_inst_idx + n) = SOME inst /\
+    (pure_decode_opcode inst.inst_opcode \/ inst.inst_opcode = ASSERT) ==>
+    get_instruction tb (SUC t.vs_inst_idx + n) = SOME inst) ==>
+  ?u v. exec_block fuel C bb s = Abort Revert_abort u /\
+        exec_block fuel C tb t = Abort Revert_abort v /\
+        padded_exec_equiv UNIV u v
+Proof
+  strip_tac >>
+  drule_all decode_read_suffix >>
+  disch_then (qspecl_then [`fuel`, `C`] strip_assume_tac) >>
+  drule_all decode_read_exec_block >>
+  disch_then (qspecl_then [`fuel`, `C`] strip_assume_tac) >>
+  rename1 `exec_block fuel C bb s = Abort Revert_abort u` >>
+  qabbrev_tac `suffix = DROP (SUC s.vs_inst_idx) bb.bb_instructions` >>
+  qabbrev_tac `next = update_var out w t with vs_inst_idx := SUC t.vs_inst_idx` >>
+  `pure_decode_run suffix next` by
+    (irule (Q.INST [`G` |-> `G`] le_padded_pure_decode_run) >>
+     qexistsl [`G`, `update_var out w s with vs_inst_idx := SUC s.vs_inst_idx`] >>
+     conj_tac >- (fs[Abbr `suffix`] >> metis_tac[MEM_DROP_IMP]) >>
+     conj_tac >- metis_tac[] >>
+     `le_padded_control G (update_var out w (s with vs_inst_idx := 0))
+            (update_var out w (t with vs_inst_idx := 0))` by
+       metis_tac[le_padded_control_update_var] >>
+     fs[Abbr `next`, update_var_def]) >>
+  mp_tac (Q.INST [`bb` |-> `tb`, `ctx` |-> `C`, `fuel` |-> `fuel`]
+    pure_decode_run_exec_block) >>
+  disch_then (qspecl_then [`suffix`, `next`] mp_tac) >>
+  impl_tac
+  >- (simp[] >> qx_gen_tac `n` >> strip_tac >>
+      `SUC s.vs_inst_idx + n < LENGTH bb.bb_instructions` by
+        fs[Abbr `suffix`, LENGTH_DROP] >>
+      `get_instruction bb (SUC s.vs_inst_idx + n) = SOME (EL n suffix)` by
+        (simp[Abbr `suffix`, get_instruction_def, EL_DROP] >>
+         metis_tac[ADD_COMM]) >>
+      fs[Abbr `next`] >> metis_tac[]) >>
+  disch_then (qx_choose_then `v` strip_assume_tac) >>
+  `step_inst fuel C (mk_assign_inst i src) t = OK (update_var out w t)` by
+    metis_tac[mk_assign_inst_correct] >>
+  `~is_terminator (mk_assign_inst i src).inst_opcode` by
+    simp[mk_assign_inst_def, is_terminator_def] >>
+  `exec_block fuel C tb
+      (update_var out w t with vs_inst_idx := SUC t.vs_inst_idx) =
+    Abort Revert_abort v` by fs[Abbr `next`] >>
+  `exec_block fuel C tb t = Abort Revert_abort v` by
+    (once_rewrite_tac[exec_block_def] >> simp[]) >>
+  qexistsl [`u`, `v`] >> simp[] >>
+  qpat_x_assum `u = revert_state _` (mp_tac o
+    REWRITE_RULE[venom_state_component_equality]) >>
+  qpat_x_assum `v = revert_state _` (mp_tac o
+    REWRITE_RULE[venom_state_component_equality]) >>
+  fs[le_padded_control_normalized, padded_exec_equiv_def] >>
+  simp[Abbr `next`, revert_state_def, set_returndata_def, update_var_def,
+      execution_frame_def, read_memory_def, venom_state_fupdcanon] >>
+  strip_tac >> strip_tac >> gvs[read_memory_def]
+QED
 
 Theorem le_frozen_phi_load_read:
   wf_function original /\ wf_function fn /\ fn_inst_wf fn /\
