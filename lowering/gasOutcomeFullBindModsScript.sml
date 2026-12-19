@@ -238,11 +238,11 @@ Proof
 QED
 
 Theorem gas_outcome_full_mods_post_mono:
-  gas_outcome_full_mods F (DF, lo, explicit, ctx, func, PG) mods cx st0 source
+  gas_outcome_full_mods retaint (DF, lo, explicit, ctx, func, PG) mods cx st0 source
     (es, s, G, tn) Q R /\
   (!H res ee G' tn' t. Q H res ee G' tn' t ==> Q' H res ee G' tn' t) /\
   (!H res ee gt r. R H res ee gt r ==> R' H res ee gt r) ==>
-  gas_outcome_full_mods F (DF, lo, explicit, ctx, func, PG) mods cx st0 source
+  gas_outcome_full_mods retaint (DF, lo, explicit, ctx, func, PG) mods cx st0 source
     (es, s, G, tn) Q' R'
 Proof
   rw[gas_outcome_full_mods_def] >> qexists_tac `marks` >> metis_tac[]

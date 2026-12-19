@@ -370,7 +370,7 @@ Definition stmt_frag_full_mods_def[nocompute]:
 End
 
 Definition frame_ret_ok_full_mods_def[nocompute]:
-  frame_ret_ok_full_mods mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+  frame_ret_ok_full_mods retaint mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
     cx RetQ cenv ret_ty <=>
     !cenv' env lctx eo es.
       same_frame cenv cenv' /\ expr_sim_inv_mods mods cenv' cx env es /\
@@ -378,11 +378,11 @@ Definition frame_ret_ok_full_mods_def[nocompute]:
       IS_SOME (type_stmt env ret_ty (Return eo)) /\
       call_evaluation_safe cx (int_calls_stmt (Return eo)) /\
       (!e ty. eo = SOME e ==>
-              expr_sim_full_mods F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+              expr_sim_full_mods retaint (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
                 cenv' cx ty e es /\
-              expr_vv_sim_full_mods F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+              expr_vv_sim_full_mods retaint (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
                 cenv' cx ty e es) ==>
-      stmt_frag_full_mods F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+      stmt_frag_full_mods retaint (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
         cx lctx RetQ cenv' (stmts_accesses cenv'.ce_modules [Return eo])
         (stmt_env cenv' lctx ret_ty (Return eo))
         (stmt_env (gas_shadow_env T cenv') lctx ret_ty
@@ -580,7 +580,7 @@ Proof
 QED
 
 Theorem expr_sim_full_mods_widened:
-  expr_sim_full_mods F cfg cenv cx ty e es <=> expr_sim_full F cfg cenv cx ty e es
+  expr_sim_full_mods retaint cfg cenv cx ty e es <=> expr_sim_full retaint cfg cenv cx ty e es
 Proof
   PairCases_on `cfg` >>
   simp[expr_sim_full_mods_def, expr_sim_full_def, linked_dead_lo_ok,
@@ -589,8 +589,8 @@ Proof
 QED
 
 Theorem stmt_frag_full_mods_widened:
-  stmt_frag_full_mods F cfg cx lctx RetQ cenv accs m shadow_m source es <=>
-  stmt_frag_full F cfg cx lctx RetQ cenv accs m shadow_m source es
+  stmt_frag_full_mods retaint cfg cx lctx RetQ cenv accs m shadow_m source es <=>
+  stmt_frag_full retaint cfg cx lctx RetQ cenv accs m shadow_m source es
 Proof
   PairCases_on `cfg` >>
   simp[stmt_frag_full_mods_def, stmt_frag_full_def, linked_dead_lo_ok,
@@ -688,7 +688,7 @@ Theorem frame_ret_ok_full_mods_singleton:
   ALOOKUP cx.sources cx.txn.target = SOME [(NONE,tops)] /\
   cenv.ce_modules = [(NONE,tops)] /\ cenv.ce_module = NONE /\
   immutable_section_layout_mods [(NONE,tops)] cenv ==>
-  (frame_ret_ok_full_mods [(NONE,tops)] cfg cx RetQ cenv ret_ty <=>
+  (frame_ret_ok_full_mods F [(NONE,tops)] cfg cx RetQ cenv ret_ty <=>
    frame_ret_ok_full cfg cx RetQ cenv ret_ty)
 Proof
   strip_tac >>
