@@ -1,7 +1,7 @@
 (* SimplifyCFG preserves the literal parameter instructions in the entry prefix. *)
 Theory simplifyCfgParamPrefix
 Ancestors
-  callLayoutDefs cfgTransform venomWf venomInst list rich_list
+  callLayoutDefs cfgTransform cfgTransformProps venomWf venomInst list rich_list
   simplifyCfgDefs simplifyCfgInvariant simplifyCfgStruct simplifyCfgShape
   simplifyCfgGraphShape o1ContractSimplifyCfgSrcStatic o1PassContract unitLabelMapIdentity
   o1ComposeSupport o1ContractSimplifyCfg
@@ -117,10 +117,8 @@ Proof
      (bb with bb_instructions := MAP (subst_block_labels_inst lm) bb.bb_instructions)`
     suffices_by simp[subst_block_labels_block_def] >>
   `^block_prefix entry params bb` by (first_x_assum drule >> simp[] >> metis_tac[]) >>
-  `!i. (subst_block_labels_inst lm i).inst_opcode = i.inst_opcode` by
-    (gen_tac >> simp[subst_block_labels_inst_def] >>
-     CASE_TAC >> simp[subst_label_map_inst_def]) >>
-  BETA_TAC >> irule (BETA_RULE block_prefix_map) >> fs[EVERY_MEM] >>
+  BETA_TAC >> irule (BETA_RULE block_prefix_map) >>
+  fs[EVERY_MEM, subst_block_labels_inst_shape] >>
   rpt gen_tac >> strip_tac >> Cases_on `i.inst_opcode` >>
   gvs[is_param_opcode_def, subst_block_labels_inst_def, is_block_label_opcode_def,
       is_terminator_def]
@@ -160,9 +158,7 @@ Proof
     simp[subst_label_inst_def] >>
   `is_terminator (canon_jnz_inst (subst_label_inst old new i)).inst_opcode` by
     simp[canon_jnz_inst_shape] >>
-  `!op. is_terminator op ==> op <> PHI` by
-    (Cases >> simp[is_terminator_def]) >>
-  metis_tac[terminator_no_param]
+  metis_tac[terminator_no_param, is_terminator_not_phi]
 QED
 
 Theorem bypass_phi_prefix[local]:
@@ -283,14 +279,14 @@ Theorem round_prefix[local]:
   ^function_prefix entry params (simplify_cfg_round f)
 Proof
   strip_tac >>
-  Cases_on `fn_entry_label f`
+  namedCases_on `fn_entry_label f` ["", "entry_label"]
   >- fs[simplify_cfg_round_def, simplify_cfg_round_with_labels_def] >>
   qabbrev_tac `cleaned = fix_all_phis (remove_unreachable_blocks f)` >>
   `^function_prefix entry params cleaned` by
     (unabbrev_all_tac >> irule cleanup_prefix >> simp[]) >>
-  namedCases_on `collapse_dfs cleaned [] [] x` ["merged labels seen"] >>
+  namedCases_on `collapse_dfs cleaned [] [] entry_label` ["merged labels seen"] >>
   `^function_prefix entry params merged` by
-    (mp_tac (Q.INST [`f` |-> `cleaned`, `blk` |-> `x`, `lm` |-> `[]`,
+    (mp_tac (Q.INST [`f` |-> `cleaned`, `blk` |-> `entry_label`, `lm` |-> `[]`,
        `visited` |-> `[]`] collapse_prefix) >> fs[]) >>
   `!l. MEM l (fn_labels merged) ==> ~MEM l (MAP FST labels)` by
     (match_mp_tac (GEN_ALL collapse_dfs_sources_absent) >>
@@ -354,19 +350,21 @@ Proof
   `^function_prefix bb.bb_label params f` by
     (fs[wf_function_def, fn_labels_def, first_block_no_phi_def, no_phis_def] >>
      simp[EVERY_MEM, MEM_MAP] >> rpt strip_tac >> gvs[] >>
-     `bb'.bb_label <> bb.bb_label` by (fs[MEM_MAP] >> metis_tac[]) >>
+     rename1 `MEM later bbs` >>
+     `later.bb_label <> bb.bb_label` by (fs[MEM_MAP] >> metis_tac[]) >>
      fs[EVERY_MEM]) >>
   qabbrev_tac `g = simplify_cfg_fn f` >>
   `^function_prefix bb.bb_label params g` by
     (simp[Abbr `g`, simplify_cfg_fn_def, simplify_cfg_fn_with_labels_def] >>
      irule (BETA_RULE iter_prefix) >> fs[]) >>
-  Cases_on `g.fn_blocks` >- gvs[wf_function_def, fn_has_entry_def] >>
-  `h.bb_label = bb.bb_label` by fs[] >>
-  `^block_prefix bb.bb_label params h /\ EVERY (^block_prefix bb.bb_label params) t` by
-    fs[] >>
-  `?output_body. h.bb_instructions = params ++ output_body /\
+  namedCases_on `g.fn_blocks` ["", "output_entry remaining"]
+  >- gvs[wf_function_def, fn_has_entry_def] >>
+  `output_entry.bb_label = bb.bb_label` by fs[] >>
+  `^block_prefix bb.bb_label params output_entry /\
+    EVERY (^block_prefix bb.bb_label params) remaining` by fs[] >>
+  `?output_body. output_entry.bb_instructions = params ++ output_body /\
      no_param_insts output_body` by fs[] >>
-  `EVERY (\bb. no_param_insts bb.bb_instructions) t` by
+  `EVERY (\bb. no_param_insts bb.bb_instructions) remaining` by
     (match_mp_tac (Q.INST [`entry` |-> `bb.bb_label`, `params` |-> `params`]
        block_prefix_tail) >> fs[wf_function_def, fn_labels_def]) >>
   simp[canonical_param_prefix_iff] >>
@@ -377,7 +375,7 @@ QED
 Theorem run_pre_walk_simplify_cfg_canonical_param_prefix:
   o1_ctx_shape unit.cu_context /\ ALL_DISTINCT (unit_label_namespace unit) /\
   EVERY canonical_param_prefix unit.cu_context.ctx_functions /\
-  run_pipeline_stage rpolicy (PS_MapFunctions (CFP_Simple VP_SimplifyCFG))
+  run_pipeline_stage rpolicy (PS_MapFunctions [CFP_Simple VP_SimplifyCFG])
     unit (init_ir_supply unit) = SOME (out,supply) ==>
   EVERY canonical_param_prefix out.cu_context.ctx_functions
 Proof

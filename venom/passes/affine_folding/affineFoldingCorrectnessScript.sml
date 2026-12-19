@@ -53,7 +53,7 @@ Proof
   imp_res_tac af_rewrite_inst_preserves_id >> rw[]
 QED
 
-Theorem af_transform_inst_outputs[local]:
+Theorem af_transform_inst_outputs:
   !dfg vi inst.
     (af_transform_inst dfg vi inst).inst_outputs = inst.inst_outputs
 Proof

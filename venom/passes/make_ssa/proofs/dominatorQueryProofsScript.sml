@@ -68,8 +68,19 @@ Theorem dominated_query_membership:
   MEM c (dominated_of (dom_analyze cfg fn) n) <=>
   MEM c (fn_labels fn) /\ idom_of (dom_analyze cfg fn) c = SOME n
 Proof
+  `!labels m.
+      ~MEM c labels ==>
+      FLOOKUP (FOLDL (\m lbl.
+        case compute_idom_for cfg.cfg_dfs_post (fn_entry_label fn)
+               (dom_sets_of fn (dom_fixpoint fn)) lbl of
+          NONE => m
+        | SOME parent => m |+ (lbl,parent)) m labels) c = FLOOKUP m c` by
+    (Induct >> simp[] >> rpt strip_tac >> CASE_TAC >>
+     simp[FLOOKUP_UPDATE]) >>
   simp[dominated_of_def, idom_of_def, dom_analyze_def,
-       compute_dominated_membership]
+       compute_dominated_membership, MEM_FILTER] >>
+  Cases_on `MEM c (fn_labels fn)` >> simp[] >>
+  simp[compute_idom_def]
 QED
 
 Theorem dominated_query_distinct:

@@ -18,6 +18,7 @@ Datatype:
   | JT_BytesUnbounded                        (* resolve from callsite before translation *)
   | JT_StaticArray json_type num              (* value_type, length *)
   | JT_DynArray json_type num                 (* value_type, length *)
+  | JT_DynArrayWildcard json_type             (* value_type, length="..." *)
   | JT_Struct (int option) string             (* optional declaration source_id, name *)
   | JT_Flag (int option) string               (* optional declaration source_id, name *)
   | JT_Interface (int option) string          (* optional declaration source_id, name *)

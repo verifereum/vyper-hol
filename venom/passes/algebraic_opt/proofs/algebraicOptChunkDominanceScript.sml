@@ -17,8 +17,8 @@ Proof
   >- (rpt strip_tac >> gvs[]) >>
   Cases_on `fr "not"` >> Cases_on `fr "xor"` >> simp[] >>
   rpt (IF_CASES_TAC >> simp[]) >>
-  Cases_on `j` >> simp[] >>
-  Cases_on `n` >> simp[]
+  namedCases_on `j` ["", "index"] >> simp[] >>
+  Cases_on `index` >> simp[]
 QED
 
 Triviality cmp_chunk_use:
@@ -48,9 +48,10 @@ Proof
       `j = 0 \/ j = 1 \/ j = 2` by decide_tac >>
       gvs[] >>
       DISJ2_TAC >> qexists_tac `1` >> simp[]) >>
+  rename1 `ao_opt_cmp_range _ _ _ _ _ _ = SOME replacement` >>
   drule ao_opt_cmp_range_support >>
   Cases_on `j` >> simp[operand_vars_def, operand_var_def] >>
-  Cases_on `x` >> simp[operand_vars_def, operand_var_def]
+  Cases_on `replacement` >> simp[operand_vars_def, operand_var_def]
 QED
 
 Triviality peephole_chunk_use:

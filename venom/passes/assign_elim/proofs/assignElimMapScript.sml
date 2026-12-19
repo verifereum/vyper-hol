@@ -1,6 +1,6 @@
 Theory assignElimMap
 Ancestors
-  loadElimNormalizeAvailability
+  loadElimNormalizeAvailability venomSsaAvailability[qualified, ignore_grammar]
   assignElimDefs passSharedDefs venomInst venomWf venomWfProps
   venomFnInstsProofs venomExecProofs algebraicOptDominanceProofs
   finite_map list rich_list pred_set
@@ -76,20 +76,6 @@ Proof
   drule assign_elim_forwardable_shape >> simp[] >> metis_tac[]
 QED
 
-Theorem assign_elim_available_not_self:
-  wf_function fn /\ ssa_form fn /\ MEM bb fn.fn_blocks /\
-  MEM inst bb.bb_instructions /\ MEM v inst.inst_outputs ==>
-  ~def_available_at fn bb (SOME inst) v
-Proof
-  strip_tac >> spose_not_then assume_tac >>
-  fs[def_available_at_def] >>
-  `def_inst = inst` by metis_tac[ssa_form_output_unique] >>
-  `def_bb = bb` by metis_tac[wf_function_instruction_block] >> gvs[] >>
-  `i = j` by
-    (irule inst_ids_el_eq >> qexistsl [`bb`,`fn`] >>
-     gvs[wf_function_def] >> decide_tac) >> decide_tac
-QED
-
 Theorem assign_elim_copy_available:
   wf_function fn /\ ssa_form fn /\ fn_defs_reach_uses fn /\
   def_available_at fn bb point v /\
@@ -140,7 +126,7 @@ Proof
   strip_tac >> irule CARD_PSUBSET >> simp[PSUBSET_DEF, SUBSET_DEF] >>
   conj_tac >- metis_tac[le_available_via_definition] >>
   simp[EXTENSION] >> qexists_tac `v` >> simp[] >>
-  metis_tac[assign_elim_available_not_self]
+  metis_tac[venomSsaAvailabilityTheory.ssa_output_unavailable_at_definition]
 QED
 
 Theorem assign_elim_resolve_nonvar[simp]:
@@ -166,7 +152,8 @@ Proof
     fs[EXTENSION] >> metis_tac[]) >>
   rpt gen_tac >> strip_tac >> Cases_on `op` >>
   simp[assign_elim_resolve_def] >> rename1 `FLOOKUP _ v` >>
-  Cases_on `FLOOKUP (assign_elim_copy fn) v` >> simp[]
+  Cases_on `FLOOKUP (assign_elim_copy fn) v` >>
+  simp_tac bool_ss [optionTheory.option_case_def, venomStateTheory.operand_11]
   >- fs[FLOOKUP_DEF] >>
   rename1 `FLOOKUP (assign_elim_copy fn) v = SOME src` >>
   Cases_on `src` >> simp[assign_elim_resolve_def] >>
