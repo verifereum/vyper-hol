@@ -6221,6 +6221,17 @@ Proof
   simp[EVERY_MEM] >> metis_tac[]
 QED
 
+Triviality internal_index_packages_have_labels:
+  EVERY (\p. internal_label_ok (FST p))
+    (MAP (set_internal_package_target target o
+      package_internal_fn tops tr keys deploy extent) sources)
+Proof
+  simp[EVERY_MAP, EVERY_MEM, combinTheory.o_DEF] >>
+  qx_gen_tac `src` >> PairCases_on `src` >>
+  simp_tac bool_ss [set_internal_package_target_def, package_internal_fn_def, LET_THM,
+    pairTheory.UNCURRY, pairTheory.FST, internal_label_ok_def, internal_fn_label_prefix]
+QED
+
 Triviality runtime_unit_invoke_index:
   ^stmt_no_param_suffix /\
   lower_vyper_runtime_unit tops rpolicy = SOME unit /\
@@ -6253,10 +6264,7 @@ Proof
     (assume_tac o REWRITE_RULE [markerTheory.Abbrev_def]) >>
   `EVERY (\p. internal_label_ok (FST p)) packages` by
     (qpat_assum `packages = MAP _ _` (fn eq => PURE_REWRITE_TAC [eq]) >>
-     simp[EVERY_MAP, EVERY_MEM, combinTheory.o_DEF] >>
-     qx_gen_tac `src` >> PairCases_on `src` >>
-     simp_tac bool_ss [set_internal_package_target_def, package_internal_fn_def, LET_THM,
-          pairTheory.UNCURRY, pairTheory.FST, internal_label_ok_def, internal_fn_label_prefix]) >>
+     MATCH_ACCEPT_TAC internal_index_packages_have_labels) >>
   mp_tac (full_beta (Q.INST [
     `deploy` |-> `F`,`target` |-> `rpolicy.rpol_target`,
     `tops` |-> `tops`,`unit` |-> `unit`,`layouts` |-> `layouts`,`addr` |-> `addr`,`art` |-> `art`,
@@ -6402,4 +6410,64 @@ Proof
     index_deploy_constructor_body)) >>
   asm_simp_tac bool_ss [] >>
   disch_then (qspec_then `mid` mp_tac) >> simp_tac bool_ss [FST,SND,UNCURRY,LET_THM]
+QED
+
+val deploy_index_action = ``\cap tops target (bc:byte list)
+  (ctor:(function_mutability # bool # bool # string # (string # type) list # expr list # type # stmt list) option).
+  case ctor of NONE => compile_simple_deploy (LENGTH bc) cap
+  | SOME cf =>
+    let (ce,args,pay,nr,key,tr,ss,rt) = set_constructor_package_target target
+      (package_constructor tops T (K global_nonreentrant_slot) cf) in
+      compile_generate_deploy T (LENGTH bc) cap args 0 [] ce ss pay nr key tr``;
+
+Triviality deploy_index_runner_cut:
+  extent = compute_immutables_len (get_struct_fields (make_struct_fields_map tops)) tops /\
+  lower_vyper_deploy_unit tops rp bc = SOME unit ==>
+  ?start final raw data sources.
+    sources = (case SND (SND (SND (classify_functions tops))) of
+      NONE => []
+    | SOME cf => order_internals (deploy_internal_order (SOME cf)
+        (FST (SND (classify_functions tops)))) (FST (SND (classify_functions tops)))) /\
+    compile_internal_fn_bodies
+      (MAP (set_internal_package_target rp.rpol_target o
+        package_internal_fn tops T (K global_nonreentrant_slot) T extent) sources) start = ((),final) /\
+    extract_context_with_internals "__deploy"
+      (MAP (set_internal_package_target rp.rpol_target o
+        package_internal_fn tops T (K global_nonreentrant_slot) T extent) sources) final = SOME (raw,data) /\
+    unit.cu_context = install_immutable_reservation extent raw /\
+    EVERY (\bb. ~internal_label_ok bb.bb_label) (all_blocks start) /\
+    ^deploy_index_action extent tops rp.rpol_target bc (SND (SND (SND (classify_functions tops))))
+      (initial_compile_state "__deploy") = ((),start)
+Proof
+  BETA_TAC >> disch_then (CONJUNCTS_THEN2 ASSUME_TAC MP_TAC) >>
+  Cases_on `classify_functions tops` >> PairCases_on `r` >>
+  Cases_on `r2`
+  >- (qpat_x_assum `extent = compute_immutables_len _ _`
+        (fn eq => asm_simp_tac bool_ss [lower_vyper_deploy_unit_def, LET_THM, GSYM eq,
+          FST, SND, UNCURRY, IS_SOME_DEF, optionTheory.option_case_def,
+          set_constructor_package_target_def, optionTheory.NOT_NONE_SOME, AllCaseEqs()]) >>
+      strip_tac >>
+      qpat_x_assum `run_deploy_lowering F _ _ _ _ _ _ _ _ _ _ _ _ _ = _` mp_tac >>
+      Cases_on `compile_simple_deploy (LENGTH bc) extent (initial_compile_state "__deploy")` >>
+      Cases_on `q'` >>
+      `(\u:unit. comp_return ()) = comp_return` by simp[FUN_EQ_THM, oneTheory.one] >>
+      asm_simp_tac (srw_ss()) [run_deploy_lowering_def, compile_generate_deploy_def,
+        comp_ignore_bind_def, exprSimAccountsTheory.comp_bind_comp_return, LET_THM, UNCURRY, AllCaseEqs()] >>
+      rpt strip_tac >> gvs[] >>
+      qexistsl_tac [`r`,`ctx`,`data`] >>
+      simp[compile_internal_fn_bodies_def, comp_return_def] >>
+      qpat_x_assum `compile_simple_deploy _ _ _ = ((),r)` mp_tac >>
+      simp[compile_simple_deploy_def, comp_bind_def, comp_ignore_bind_def, comp_return_def,
+           LET_THM, emit_void_def, emit_inst_def, initial_compile_state_def,
+           contextTheory.compile_alloc_buffer_def, emit_op_def, fresh_var_def,
+           fresh_id_def, emit_def, all_blocks_def, internal_label_ok_def] >> strip_tac >> gvs[]) >>
+  qpat_x_assum `extent = compute_immutables_len _ _`
+        (fn eq => asm_simp_tac bool_ss [lower_vyper_deploy_unit_def, LET_THM, GSYM eq,
+          FST, SND, UNCURRY, IS_SOME_DEF, optionTheory.option_case_def,
+          optionTheory.NOT_NONE_SOME, AllCaseEqs()]) >>
+  qabbrev_tac `pkg = set_constructor_package_target rp.rpol_target
+    (package_constructor tops T (K global_nonreentrant_slot) x)` >>
+  PairCases_on `pkg` >> simp[UNCURRY] >> strip_tac >>
+  drule bodyFullShadowInternalRunTheory.deploy_internal_run_labels >> strip_tac >>
+  qexistsl_tac [`start`,`final`,`raw`,`data`] >> simp[]
 QED

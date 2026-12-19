@@ -12428,13 +12428,13 @@ Proof
   BasicProvers.EVERY_CASE_TAC >> fs[]
 QED
 
-Triviality reserve_immutables_ptr_params:
+Theorem reserve_immutables_ptr_params:
   ctx_ptr_param_list (install_immutable_reservation cap ctx) = ctx_ptr_param_list ctx
 Proof
   simp[FUN_EQ_THM, install_immutable_reservation_def, ctx_ptr_param_list_def]
 QED
 
-Triviality reserve_immutables_write_context:
+Theorem reserve_immutables_write_context:
   lowering_context_ok (install_immutable_reservation cap ctx) = lowering_context_ok ctx
 Proof
   PURE_REWRITE_TAC [lowering_context_ok_def, ptr_ok_check_def, reserve_immutables_ptr_params,
