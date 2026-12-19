@@ -147,7 +147,7 @@ Theorem range_full_body_ih:
   !cx tyv id body n1 N.
     body_for_full_ok_mods mods exps cx tyv id body
       (GENLIST (\j. Value (IntV (n1 + &j))) N) /\ 0 < N ==>
-    body_stmts_full_ok_mods mods exps cx body
+    body_stmts_full_ok_mods F mods exps cx body
 Proof
   rpt gen_tac >> Cases_on `N` >>
   simp[GENLIST_CONS, bodyFullPredsModsTheory.body_for_full_ok_mods_def,
@@ -248,7 +248,7 @@ Theorem range_cons_source_pre:
     gas_admissible (eval_for cx tyv id body NONE (a::rs)) (stmt_res_ok lctx) es
     ==>
     a = Value (IntV (n1 + &k)) /\ k < N /\
-    body_stmts_full_ok_mods mods exps cx body /\
+    body_stmts_full_ok_mods F mods exps cx body /\
     (?body_env'. type_stmts (extend_local env id typ F) ret_ty body =
                   SOME body_env') /\
     id NOTIN FDOM env.var_types /\
@@ -2492,7 +2492,7 @@ Theorem range_full_body_entry:
              storage_well_formed_on cx es (FST H) /\
              ghost_inv_at (DF H) lo d cenv cx es G tn s) /\
         gas_admissible (eval_for cx tyv id body NONE (a::rs)) (stmt_res_ok lctx) es ==>
-        a = Value (IntV (n1 + &k)) /\ k < N /\ body_stmts_full_ok_mods mods exps cx body /\
+        a = Value (IntV (n1 + &k)) /\ k < N /\ body_stmts_full_ok_mods F mods exps cx body /\
         bind (read_result cx a) (\v. push_scope_with_var id tyv v)
           (es with gas_obs := []) =
         (INL (),
@@ -5232,7 +5232,7 @@ Resume range_full_round_with_entry[entry_ctor]:
       (stmts_env bc (InLoop exit_lbl incr_lbl) ret_ty body)
       (stmts_env (gas_shadow_env T bc) (InLoop exit_lbl incr_lbl) ret_ty
          (MAP gas_shadow_stmt body)) (eval_stmts cx body) ep` by
-    (qpat_assum `body_stmts_full_ok_mods mods exps cx body`
+    (qpat_assum `body_stmts_full_ok_mods F mods exps cx body`
        (irule o REWRITE_RULE [bodyFullPredsModsTheory.body_stmts_full_ok_mods_def]) >>
      rpt conj_tac >>
      FIRST [first_assum ACCEPT_TAC,
