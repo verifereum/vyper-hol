@@ -325,8 +325,8 @@ Resume method_id_output_buffer_full_run[pointer_sequence]:
      pure_once_rewrite_tac [inst_seq_ptr_def] >>
      conj_tac
      >- (irule literal_add_ptr_inst_ok >>
-         simp[Abbr `tn2`, Abbr `tn1`, ptrDisciplineTheory.op_taint_def,
-              FLOOKUP_UPDATE]) >>
+         simp[Abbr `tn2`, Abbr `tn1`, op_taint_def, step_taint_def,
+              mk_inst_def, set_var_taint_def, FLOOKUP_UPDATE]) >>
      asm_simp_tac bool_ss [instIdxIndepTheory.step_inst_inst_idx_indep,
        instIdxIndepTheory.exec_result_map_def, exec_result_case_def,
        ghostPcTransportPtrTheory.step_prov_inst_idx,

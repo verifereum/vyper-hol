@@ -18,6 +18,16 @@ Proof
   rpt CASE_TAC >> fs[taint_le_def, op_taint_def, SUBSET_DEF]
 QED
 
+Theorem mode_step_taint_le[local]:
+  taint_le $SUBSET small large ==>
+  taint_le $SUBSET (step_taint inst s s' small)
+                   (mode_step_taint retaint inst s s' large)
+Proof
+  strip_tac >> drule_then assume_tac step_taint_mono >>
+  simp[mode_step_taint_def, alloca_retaint_def] >>
+  rpt CASE_TAC >> fs[taint_le_def, op_taint_def, SUBSET_DEF]
+QED
+
 Theorem saved_taint_le[local]:
   taint_le $SUBSET small large /\ vars_below u v ==>
   taint_le $SUBSET (small with t_var := DRESTRICT u A)
@@ -134,8 +144,8 @@ Proof
       irule frame_reachable_while_entry >> metis_tac[]) >>
   (qpat_x_assum `!Qlarge. _ ==> ?stk' large. _` (qspec_then `Qlarge` mp_tac) >>
    impl_tac >- first_assum ACCEPT_TAC >> strip_tac)
-  >- (qexistsl [`stk'`, `step_taint inst s s' large`] >>
-      asm_simp_tac (srw_ss()) [step_taint_mono] >>
+  >- (qexistsl [`stk'`, `mode_step_taint T inst s s' large`] >>
+      asm_simp_tac (srw_ss()) [mode_step_taint_false, mode_step_taint_le] >>
       irule frame_reachable_while_next >> metis_tac[])
   >- (qexistsl [`stk'`, `entry_taint_vars func s' large`] >>
       asm_simp_tac (srw_ss()) [entry_taint_vars_mono] >>
@@ -196,7 +206,7 @@ Proof
   ho_match_mp_tac ghost_defs_ind >> rpt conj_tac >> rpt gen_tac >>
   strip_tac >> gen_tac >> strip_tac
   >- (`vars_below small.t_var large.t_var` by fs[taint_le_def, op_taint_def] >>
-      ONCE_REWRITE_TAC [ghost_step_def] >> rpt CASE_TAC >> gvs[step_taint_mono] >>
+      ONCE_REWRITE_TAC [ghost_step_def] >> rpt CASE_TAC >> gvs[mode_step_taint_le] >>
       qpat_assum `!small. taint_le _ small _ ==> _`
         (qspec_then `small with t_var := FEMPTY` mp_tac) >>
       (impl_tac >- simp[callee_entry_taint_le]) >>

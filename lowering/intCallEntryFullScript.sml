@@ -349,8 +349,14 @@ Proof
   drule compile_internal_entry_prefix_capture_code >> strip_tac >>
   drule_all internal_capture_seq_ptr >>
   disch_then (qspecl_then [`func`, `PG`, `G`, `tn`] strip_assume_tac) >>
-  drule_all internal_capture_seq_origin_ptr_path >> strip_tac >>
-  qexistsl_tac [`t`, `G'`, `tn'`, `x`] >> simp[]
+  `EVERY (\i. i.inst_opcode <> ALLOCA) (emitted_insts sa sb)` by
+    (fs[EVERY_MEM] >> rpt strip_tac >>
+     qpat_assum `!inst. MEM inst (emitted_insts sa sb) ==> _`
+       (drule_then strip_assume_tac) >> fs[MEM]) >>
+  qexistsl_tac [`t`, `G'`, `tn'`, `x`] >> simp[] >>
+  rpt gen_tac >> irule (REWRITE_RULE [Once arithmeticTheory.ADD_COMM]
+    internal_capture_seq_origin_ptr_path) >>
+  simp[inst_seq_ptr_non_alloca]
 QED
 
 Theorem compile_internal_entry_prefix_origin_ptr:
@@ -422,9 +428,15 @@ Proof
   `EVERY (\i. MEM i.inst_opcode [PARAM; RETPC_PARAM; ASSIGN] /\
       ?idx x. i.inst_operands = [Lit idx] /\ i.inst_outputs = [x])
       (emitted_insts sa sb)` by simp[Abbr `inst`, mk_inst_def] >>
-  drule_all internal_capture_seq_origin_ptr_path >> strip_tac >>
+  `EVERY (\i. i.inst_opcode <> ALLOCA) (emitted_insts sa sb)` by simp[] >>
+  `!D explicit retaint.
+    gas_origin_ptr_path retaint (D, lo, explicit, ctx, func, PG) (s,G,tn) []
+      (OK (t with vs_inst_idx := s.vs_inst_idx + LENGTH (emitted_insts sa sb)),
+       set_prov G [out] NONE, tn with t_var := tn.t_var |+ (out,{}))` by
+    (rpt gen_tac >> irule internal_capture_seq_origin_ptr_path >>
+     asm_simp_tac bool_ss [inst_seq_ptr_non_alloca] >>
+     qexists_tac `bb` >> fs[]) >>
   qexistsl_tac [`t`, `set_prov G [out] NONE`,
     `tn with t_var := tn.t_var |+ (out,{})`] >>
-  simp[Abbr `out`, op_prov_def, op_taint_def, set_prov_def,
-       FLOOKUP_UPDATE, FLOOKUP_DRESTRICT]
+  simp[op_prov_def, op_taint_def, set_prov_def, FLOOKUP_UPDATE, FLOOKUP_DRESTRICT]
 QED

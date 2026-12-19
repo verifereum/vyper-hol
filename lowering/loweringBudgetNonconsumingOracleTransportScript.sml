@@ -282,7 +282,7 @@ Proof
       Cases_on `step_inst fuel ctx inst s` >>
       gvs[ghost_step_def, step_inst_outcomes_update,
           dftCommutationTheory.map_result_state_def,
-          step_prov_outcomes_update, step_taint_noncall_outcomes_update] >>
+          step_prov_outcomes_update, mode_step_taint_noncall_outcomes_update] >>
       Cases_on `is_terminator inst.inst_opcode` >> simp[]
       >>~- ([`OK s1`], Cases_on `s1.vs_halted` >>
         gvs[venom_state_fupdcanon, entry_prov_outcomes_update,
