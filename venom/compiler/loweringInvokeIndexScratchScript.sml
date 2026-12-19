@@ -8549,3 +8549,82 @@ Proof
       fs[Abbr `actual`,update_cenv_ret_abi_def, update_cenv_nonreentrant_def]) >>
   simp_tac bool_ss [CONJ_ASSOC]
 QED
+
+Triviality exported_decl_for_arity:
+  !exps src row. MEM (src,row) (exported_fns mods exps) ==>
+    ?tops. ALOOKUP mods src = SOME tops /\
+      ((?(mut:function_mutability) nr raw name args defaults ret stmts.
+         row = (mut,nr,raw,name,args,defaults,ret,stmts) /\
+         MEM (FunctionDecl External mut nr raw name args defaults ret stmts) tops) \/
+       (?top. MEM top tops /\ public_getter_src src top = SOME row))
+Proof
+  Induct >> simp[exported_fns_def] >>
+  qx_gen_tac `export` >> PairCases_on `export` >> rpt gen_tac >>
+  Cases_on `ALOOKUP mods (SOME export1)` >> simp[exported_fns_def,MEM_APPEND] >>
+  TRY (strip_tac >> first_x_assum irule >> simp[] >> NO_TAC) >>
+  disch_then (DISJ_CASES_THEN2 mp_tac (fn th => first_x_assum (irule o C MATCH_MP th))) >>
+  rename1 `ALOOKUP mods (SOME export1) = SOME tops` >>
+  Cases_on `FOLDR classify_function ([],[],NONE,NONE) tops` >>
+  PairCases_on `r` >> simp[exported_fn_def] >>
+  rename1 `FOLDR classify_function _ tops = (exts,ints,fb,ctor)` >>
+  Cases_on `FILTER (\f. fn_decl_name f = export0) exts` >> simp[]
+  >- (Cases_on `FILTER (\g. fn_decl_name g = export0)
+        (FLAT (MAP (\t. case public_getter_src (SOME export1) t of
+                    NONE => [] | SOME g => [g]) tops))` >> simp[] >> strip_tac >>
+      gvs[] >>
+      qpat_assum `FILTER _ _ = _::_` (mp_tac o Q.AP_TERM `MEM h`) >>
+      simp[MEM_FILTER,MEM_FLAT,MEM_MAP,AllCaseEqs(),PULL_EXISTS] >> rpt strip_tac >> gvs[] >> disj2_tac >> metis_tac[]) >>
+  strip_tac >> gvs[] >>
+  qpat_assum `FILTER _ _ = _::_` (mp_tac o Q.AP_TERM `MEM h`) >>
+  simp[MEM_FILTER] >> strip_tac >> PairCases_on `h` >> simp[] >>
+  disj1_tac >> irule loweringShapePropsTheory.classify_fold_external_source >> simp[]
+QED
+
+Triviality classified_runtime_decl_for_arity:
+  IS_SOME (ALOOKUP mods NONE) /\
+  classify_functions_unit mods exps = (exts,ints,fb,ctor,imp_ctors) /\
+  MEM (src,(mut,nr,raw,name,args,ds,ret,ss)) exts ==>
+  ?tops defaults stmts.
+    ALOOKUP mods src = SOME tops /\
+    ((MEM (FunctionDecl External mut nr raw name args defaults ret stmts) tops) \/
+     (?top. MEM top tops /\ public_getter_src src top =
+          SOME (mut,nr,raw,name,args,defaults,ret,stmts))) /\
+    ds = subst_consts_exprs_mods (consts_env_mods mods) defaults /\
+    ss = subst_consts_stmts_mods (consts_env_mods mods) stmts
+Proof
+  simp[IS_SOME_EXISTS] >> strip_tac >>
+  qpat_x_assum `classify_functions_unit _ _ = _` mp_tac >>
+  simp_tac (srw_ss()) [classify_functions_unit_def, LET_THM, Excl "MAP_APPEND"] >>
+  pairarg_tac >> simp[Excl "MAP_APPEND"] >> strip_tac >>
+  qpat_x_assum `MEM (src,_) exts` mp_tac >>
+  qpat_assum `MAP _ _ = exts` (SUBST1_TAC o SYM) >>
+  PURE_REWRITE_TAC [MEM_MAP] >>
+  disch_then (qx_choose_then `source` (CONJUNCTS_THEN2 assume_tac assume_tac)) >>
+  Cases_on `source` >>
+  rename1 `MEM (source_id,original) (_ ++ _)` >> PairCases_on `original` >>
+  qpat_x_assum `(src,_) = _`
+    (strip_assume_tac o SIMP_RULE (srw_ss()) [UNCURRY, subst_consts_fn_mods_def] o SYM) >>
+  gvs[main_module_def,MEM_MAP]
+  >- (drule exported_decl_for_arity >> simp[] >> rpt strip_tac >> gvs[] >>
+      qexistsl_tac [`original5`,`original7`] >> simp[] >> metis_tac[])
+  >- (qexistsl_tac [`original5`,`original7`] >> simp[] >>
+      disj1_tac >> irule loweringShapePropsTheory.classify_fold_external_source >> simp[]) >>
+  qexistsl_tac [`original5`,`original7`] >> simp[] >>
+  disj2_tac >>
+  qpat_x_assum `MEM _ (public_getters _)` (strip_assume_tac o REWRITE_RULE [MEM_public_getters]) >>
+  goal_assum (drule_at Any) >>
+  Cases_on `top` >> gvs[public_getter_def,public_getter_src_def] >>
+  Cases_on `v` >> gvs[public_getter_def,public_getter_src_def]
+QED
+
+Triviality checked_runtime_default_roots:
+  EVERY (runtime_constant_expr mods) defaults /\ well_typed_exprs env defaults ==>
+  EVERY (\e. ~supported_expr_exists ^default_excluded_root e) defaults
+Proof
+  BETA_TAC >> simp[EVERY_MEM, supported_expr_exists_disj, frame_well_typed_exprs_every] >>
+  rpt strip_tac
+  >- metis_tac[runtime_constant_avoids_calls] >>
+  `type_stmt env NoneT (Expr e) = SOME env` by
+    simp[type_stmt_def, well_typed_expr_not_hashmap_place] >>
+  drule (cj 1 type_stmt_no_short_builtin) >> simp[supported_stmt_expr_exists_def]
+QED
