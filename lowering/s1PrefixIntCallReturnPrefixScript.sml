@@ -75,7 +75,8 @@ Proof
   PairCases_on `stop` >> strip_tac >>
   `inst.inst_opcode = INVOKE` by gvs[gas_invoke_entry_def] >>
   irule (cj 3 gas_origin_ptr_focus_rules) >>
-  first_assum (irule_at Any) >> metis_tac[]
+  qexistsl_tac [`bb`,`callee`,`entered`,`inst`,`lbl`,`arg_ops`] >>
+  simp[ptrDisciplineTheory.callee_entry_taint_false]
 QED
 
 Theorem intcall_return_request_prefix:
@@ -96,7 +97,7 @@ Proof
   qexists_tac `marks` >> conj_tac
   >- (qexistsl_tac [`H`,`leaf`,`leaf_pg`,`leaf_g`,`leaf_tn`,`stop_state`] >>
       simp[] >> irule intcall_invoke_focus >>
-      qhdtm_assum `gas_origin_ptr_focus F` (irule_at Any) >> simp[]) >>
+      qhdtm_assum `gas_origin_ptr_focus` (irule_at Any) >> simp[]) >>
   rpt gen_tac >> strip_tac >>
   `(SND (intcall_rest cx name mut nr ss prev rtv
      (es1 with gas_obs := gas_explicit marks t.vs_gas_readings ++ tail))).storage_trace =
