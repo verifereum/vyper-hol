@@ -5835,3 +5835,86 @@ Proof
   conj_tac >- (match_mp_tac (full_beta (PURE_REWRITE_RULE [comp_ignore_bind_def] write_step_iter_store)) >> simp[]) >>
   rpt (FIRST [write_control_tac ``inner:compile_env`` [FIRST_ASSUM guarded_write_step_tac], gen_tac])
 QED
+
+Triviality write_step_abi_static:
+  ^(inst [alpha |-> ``:operand``] write_step) last
+    (^write_at P first last func ce reserved dst)
+    (compile_abi_encode_static dst src)
+    (\v. ^write_at P first last func ce reserved dst)
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
+  PURE_REWRITE_TAC [abiEncoderTheory.compile_abi_encode_static_def, comp_ignore_bind_def] >>
+  write_no_write_bind_tac >>
+  write_bind_tac ``:unit`` `\u. ^write_at P first last func ce reserved dst` >>
+  conj_tac >- (match_mp_tac (full_beta write_step_store_or_copy) >> simp[]) >>
+  gen_tac >> MATCH_ACCEPT_TAC (full_beta (Q.INST [
+    `pre` |-> `^write_at P first last func ce reserved dst`]
+    (INST_TYPE [alpha |-> ``:operand``] write_step_return_frame)))
+QED
+
+Triviality write_step_abi_static_info:
+  ^(inst [alpha |-> ``:operand``] write_step) last
+    (^write_at P first last func ce reserved dst)
+    (compile_abi_encode_static_info dst src info)
+    (\v. ^write_at P first last func ce reserved dst)
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
+  Cases_on `info` >>
+  PURE_REWRITE_TAC [abiEncoderTheory.compile_abi_encode_static_info_def, comp_ignore_bind_def]
+  >- MATCH_ACCEPT_TAC (full_beta write_step_abi_static) >>
+  TRY (MATCH_ACCEPT_TAC (full_beta (Q.INST [
+    `pre` |-> `^write_at P first last func ce reserved dst`]
+    (INST_TYPE [alpha |-> ``:operand``] write_step_return_frame)))) >>
+  write_bind_tac ``:unit`` `\u. ^write_at P first last func ce reserved dst` >>
+  conj_tac >- (match_mp_tac (full_beta write_step_store_or_copy) >> simp[]) >>
+  gen_tac >> MATCH_ACCEPT_TAC (full_beta (Q.INST [
+    `pre` |-> `^write_at P first last func ce reserved dst`]
+    (INST_TYPE [alpha |-> ``:operand``] write_step_return_frame)))
+QED
+
+Triviality write_step_store_dynamic_offset:
+  ALL_DISTINCT (state_insts last) /\ ^unique_nonassign_definitions func ==>
+  ^(inst [alpha |-> ``:unit``] write_step) last
+    (\issued st. ^write_at P first last func ce reserved dst issued st /\
+      ^write_scalar P func issued offset)
+    (do addr <- emit_op ADD [dst; offset]; emit_void MSTORE [addr; value] od)
+    (\u. ^write_at P first last func ce reserved dst)
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> strip_tac >>
+  write_bind_tac ``:operand`` `\addr issued st.
+    ^write_base_invariant P first last func ce reserved issued st /\
+    (^usable_write_operand P func issued addr /\ ^usable_write_operand P func issued dst)` >>
+  conj_tac
+  >- (ho_match_mp_tac (full_beta (Q.INST [
+        `provides` |-> `\addr issued. ^usable_write_operand P func issued addr`,
+        `frame` |-> `\issued. ^usable_write_operand P func issued dst`]
+        (INST_TYPE [alpha |-> ``:operand``] write_step_keep_precondition))) >>
+      conj_tac
+      >- (ho_match_mp_tac (full_beta (Q.INST [
+           `pre'` |-> `\issued st.
+             (^write_base_invariant P first last func ce reserved issued st /\
+              ^write_scalar P func issued offset) /\ ^usable_write_operand P func issued dst`,
+           `post'` |-> `\addr. ^write_at P first last func ce reserved addr`]
+           (INST_TYPE [alpha |-> ``:operand``] write_step_consequence))) >>
+          conj_tac >- SIMP_TAC bool_ss [AC CONJ_ASSOC CONJ_COMM] >>
+          conj_tac >| [ALL_TAC, SIMP_TAC bool_ss []] >>
+          match_mp_tac (full_beta write_step_address_add) >> simp[]) >>
+      conj_tac >- SIMP_TAC bool_ss [] >>
+      MATCH_ACCEPT_TAC (GEN_ALL (full_beta usable_write_operand_mono))) >>
+  qx_gen_tac `addr` >>
+  ho_match_mp_tac (full_beta (Q.INST [
+    `pre'` |-> `\issued st. ^write_at P first last func ce reserved addr issued st /\
+                           ^usable_write_operand P func issued dst`,
+    `post'` |-> `\u issued st. ^write_at P first last func ce reserved addr issued st /\
+                               ^usable_write_operand P func issued dst`]
+    (INST_TYPE [alpha |-> ``:unit``] write_step_consequence))) >>
+  conj_tac >- SIMP_TAC bool_ss [AC CONJ_ASSOC CONJ_COMM] >>
+  conj_tac >| [ALL_TAC, SIMP_TAC bool_ss [CONJ_ASSOC]] >>
+  ho_match_mp_tac (full_beta (Q.INST [
+    `pre` |-> `^write_at P first last func ce reserved addr`,
+    `post` |-> `\u. ^write_at P first last func ce reserved addr`,
+    `frame` |-> `\issued. ^usable_write_operand P func issued dst`]
+    (INST_TYPE [alpha |-> ``:unit``] write_step_keep_issued))) >>
+  conj_tac >- (match_mp_tac (full_beta write_step_store_or_copy) >> simp[]) >>
+  MATCH_ACCEPT_TAC (GEN_ALL (full_beta usable_write_operand_mono))
+QED
