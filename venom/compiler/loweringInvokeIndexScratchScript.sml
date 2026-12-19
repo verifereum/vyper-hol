@@ -4707,7 +4707,7 @@ QED
 Triviality checked_body_direct_calls:
   check_contract deploy layouts addr [(NONE,tops)] = SOME art /\
   lowering_context_ok unit.cu_context /\ MEM func unit.cu_context.ctx_functions /\
-  (!nm. ^indexed_callee_package tops deploy target unit.cu_context nm) /\
+  (!nm. internal_label_ok nm ==> ^indexed_callee_package tops deploy target unit.cu_context nm) /\
   (!i v. MEM i (fn_insts func) /\ i.inst_opcode <> ASSIGN /\ MEM v i.inst_outputs ==>
     FILTER (\w. MEM v w.inst_outputs) (fn_insts func) = [i]) ==>
   ^index_direct_calls (^index_environment tops deploy target) (^index_excluded_root art) func
@@ -4726,6 +4726,10 @@ Proof
      drule emitted_insts_same_blocks >> simp[]) >>
   `id0 = NONE` by (drule_all checked_call_source_decl >> simp[]) >>
   qpat_x_assum `id0 = NONE` SUBST_ALL_TAC >>
+  qpat_assum `!nm. internal_label_ok nm ==> _`
+    (mp_tac o Q.SPEC `internal_fn_label (build_func_ids 0 tops id1) id1
+                          (build_func_param_types tops id1) deploy`) >>
+  impl_tac >- simp[internal_label_ok_def, internal_fn_label_prefix] >> disch_tac >>
   match_mp_tac (BETA_RULE (Q.INST [
     `addr` |-> `addr`, `ann` |-> `ann`, `art` |-> `art`, `call_vv` |-> `result`,
     `ce` |-> `ce`, `default_ret` |-> `dflt`, `deploy` |-> `deploy`, `end_call` |-> `stop`,
@@ -4749,7 +4753,7 @@ Triviality checked_stmts_invoke_index:
   env.fn_sigs = art.cta_fn_sigs /\ type_stmts env src_ret ss = SOME next /\
   ^index_environment tops deploy target ce /\
   lowering_context_ok unit.cu_context /\ MEM func unit.cu_context.ctx_functions /\
-  (!nm. ^indexed_callee_package tops deploy target unit.cu_context nm) /\
+  (!nm. internal_label_ok nm ==> ^indexed_callee_package tops deploy target unit.cu_context nm) /\
   (!i v. MEM i (fn_insts func) /\ i.inst_opcode <> ASSIGN /\ MEM v i.inst_outputs ==>
     FILTER (\w. MEM v w.inst_outputs) (fn_insts func) = [i]) ==>
   ^contained_unit_invokes func (^invoke_index_at func) (compile_stmts ce lc ret ss)
@@ -4966,7 +4970,7 @@ Triviality checked_index_in_packaged_internal:
     package_internal_fn tops tr keys deploy extent) sources /\
   (!src. MEM src sources ==> MEM src (FST (SND (classify_functions tops)))) /\
   lowering_context_ok unit.cu_context /\
-  (!nm. ^indexed_callee_package tops deploy target unit.cu_context nm) /\
+  (!nm. internal_label_ok nm ==> ^indexed_callee_package tops deploy target unit.cu_context nm) /\
   MEM func unit.cu_context.ctx_functions /\ func.fn_name <> entry_name /\
   (!i v. MEM i (fn_insts func) /\ i.inst_opcode <> ASSIGN /\ MEM v i.inst_outputs ==>
     FILTER (\w. MEM v w.inst_outputs) (fn_insts func) = [i]) ==>
