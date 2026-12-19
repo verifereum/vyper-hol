@@ -7834,3 +7834,84 @@ Proof
   match_mp_tac (full_beta write_step_tuple_unpack) >>
   ntac 3 (conj_tac >- first_assum ACCEPT_TAC) >> first_assum ACCEPT_TAC
 QED
+
+val stmt_declared_env = ``\ce outer stmt.
+  case stmt of
+    AnnAssign name ty init => ?v. ce = ^declared_binding outer name ty v
+  | _ => ce = outer``;
+
+Triviality write_step_stmt_list_bind:
+  ce.ce_alloca_locals /\
+  (!inner. inner.ce_alloca_locals /\ ^stmt_declared_env inner ce item ==>
+    ^abi_decode_step last (^write_base_invariant P first last func ce reserved)
+      (compile_stmt inner lc ty item) (\v. ^write_base_invariant P first last func inner reserved)) /\
+  (!inner. inner.ce_alloca_locals ==>
+    ^abi_decode_step last (^write_base_invariant P first last func inner reserved)
+      (compile_stmts inner lc ty stmts) (\v. ^write_base_invariant P first last func inner reserved)) ==>
+  ^abi_decode_step last (^write_base_invariant P first last func ce reserved)
+    (do inner <- declare_stmt_local ce item;
+        compile_stmt inner lc ty item;
+        compile_stmts inner lc ty stmts
+     od)
+    (\v. ^write_base_invariant P first last func ce reserved)
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
+  disch_then (CONJUNCTS_THEN2 ASSUME_TAC (CONJUNCTS_THEN ASSUME_TAC)) >>
+  Cases_on `item` >>
+  PURE_REWRITE_TAC [stmtLoweringTheory.declare_stmt_local_def, comp_ignore_bind_def,
+    fragFuelTheory.comp_bind_return] >> BETA_TAC >>
+  ALL_TAC >~ [`declare_local _ _ _`] >-
+    (rename1 `declare_local ce name vty` >>
+     ho_match_mp_tac (full_beta write_step_declare_bind) >>
+     conj_tac >- first_assum ACCEPT_TAC >>
+     qx_gen_tac `v` >>
+     (let val env = rhs (concl (TOP_DEPTH_CONV BETA_CONV ``^declared_binding ce name vty v``))
+      in qabbrev_tac `inner = ^env` end) >>
+     `inner.ce_alloca_locals` by (simp[Abbr `inner`] >> Cases_on `vty` >> simp[]) >>
+     ho_match_mp_tac (full_beta (Q.INST [`inner` |-> `inner`] write_step_restore_env)) >>
+     write_bind_tac ``:unit`` `\v. ^write_base_invariant P first last func inner reserved` >>
+     conj_tac
+     >- (qpat_assum `!inner. inner.ce_alloca_locals /\ _ ==> _`
+           (qspec_then `inner` match_mp_tac) >>
+         conj_tac >- first_assum ACCEPT_TAC >>
+         PURE_REWRITE_TAC [TypeBase.case_def_of ``:stmt``] >> BETA_TAC >>
+         qexists_tac `v` >> simp[Abbr `inner`]) >>
+     gen_tac >> first_assum match_mp_tac >> first_assum ACCEPT_TAC) >>
+  (write_bind_tac ``:unit`` `\v. ^write_base_invariant P first last func ce reserved` >>
+   conj_tac
+   >- (qpat_assum `!inner. inner.ce_alloca_locals /\ _ ==> _`
+         (qspec_then `ce` match_mp_tac) >>
+       conj_tac >- first_assum ACCEPT_TAC >>
+       PURE_REWRITE_TAC [TypeBase.case_def_of ``:stmt``] >> BETA_TAC >> REFL_TAC) >>
+   gen_tac >> first_assum match_mp_tac >> first_assum ACCEPT_TAC)
+QED
+
+
+Triviality write_step_annassign_declared:
+  ALL_DISTINCT (state_insts last) /\ ^unique_nonassign_definitions func /\ fn_ptr_ok P func /\
+  ^write_expr_step P first last func (^declared_binding outer nm vty v) reserved e (expr_type e) ==>
+  ^abi_decode_step last (^write_base_invariant P first last func outer reserved)
+    (compile_stmt (^declared_binding outer nm vty v) lc ty (AnnAssign nm vty e))
+    (\u. ^write_base_invariant P first last func (^declared_binding outer nm vty v) reserved)
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
+  disch_then (funpow 3 (CONJUNCTS_THEN2 ASSUME_TAC) ASSUME_TAC) >>
+  let val env = rhs (concl (TOP_DEPTH_CONV BETA_CONV ``^declared_types outer nm vty``))
+  in qabbrev_tac `typed = ^env` end >>
+  `^declared_binding outer nm vty v = typed with ce_vars :=
+    typed.ce_vars |+ (nm,PtrVar (Var v) (type_memory_bytes outer vty))` by
+    (CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> simp[Abbr `typed`] >> Cases_on `vty` >> simp[]) >>
+  pop_assum (fn th => RULE_ASSUM_TAC (PURE_REWRITE_RULE [th]) >>
+    PURE_REWRITE_TAC [th]) >>
+  `typed.ce_vars = outer.ce_vars /\ typed.ce_return_buf = outer.ce_return_buf /\
+    typed.ce_imm_alloca = outer.ce_imm_alloca` by
+    (simp[Abbr `typed`] >> Cases_on `vty` >> simp[]) >>
+  qpat_assum `typed.ce_vars = outer.ce_vars` (fn vars =>
+    qpat_assum `typed.ce_return_buf = outer.ce_return_buf` (fn ret =>
+      qpat_assum `typed.ce_imm_alloca = outer.ce_imm_alloca` (fn imm =>
+        match_mp_tac (PURE_REWRITE_RULE [vars,ret,imm]
+          (full_beta (Q.INST [`ce` |-> `typed:compile_env`, `name` |-> `nm:string`,
+            `sz` |-> `type_memory_bytes outer vty`, `v` |-> `v:string`]
+            write_step_annassign)))))) >>
+  ntac 3 (conj_tac >- first_assum ACCEPT_TAC) >> first_assum ACCEPT_TAC
+QED
