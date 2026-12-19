@@ -127,7 +127,8 @@ Proof
      simp[pass_fuel_def, o1_fn_passes_def]) >>
   `ctx_abort_rq D (stage 0) (stage 1) v3 v3` by
     (irule o1ContractMakeSsaPresortTheory.make_ssa_stage_abort_rq >>
-     fs[o1_inv_def, o1_walk_src_inv_def, o1_initial_state_ok_def] >> metis_tac[]) >>
+     fs[o1_inv_def, o1_walk_src_inv_def, o1_initial_state_ok_def] >>
+     fs[EVERY_MEM, make_ssa_input_ok_iff_precondition] >> metis_tac[]) >>
   `ctx_abort_rq D (stage 1) (stage 2) v3 v3` by
     (irule lower_dload_stage_abort_rq_static >>
      fs[o1_inv_def] >> metis_tac[]) >>

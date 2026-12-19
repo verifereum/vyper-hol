@@ -1,6 +1,5 @@
 Theory requestCutReplayLockstep
 Ancestors
-  makeSsaCurrentPlacementDefs
   e2eRequestCutDefs o1FrameLockstep o1PassContract o1ContractMakeSsaReplay
   makeSsaCurrentLockstep makeSsaCurrentSim unitTransformDefs o1RequestContract
   frameRawProjection concretizePtrCoverageStaticMemReachability o1PassLift

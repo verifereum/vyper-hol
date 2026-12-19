@@ -513,6 +513,8 @@ Triviality make_ssa_reached_create_size:
     eval_operand z s = SOME nbytes
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
+  `EVERY make_ssa_precondition C.ctx_functions` by
+    fs[EVERY_MEM, make_ssa_input_ok_iff_precondition] >>
   `j.inst_opcode <> ASSIGN /\ j.inst_opcode <> NOP /\ ~is_pseudo j.inst_opcode` by
     (qpat_assum `(j.inst_opcode = CREATE /\ _) \/ _` strip_assume_tac >>
      simp[is_pseudo_def]) >>

@@ -13,7 +13,7 @@
 Theory o1MakeSsaRows
 Ancestors
   o1MakeSsaFormats o1MakeSsaFrontier o1MakeSsaCfg o1PassContract
-  makeSsaDefs makeSsaCurrentProps makeSsaCurrentInputOk makeSsaOrder
+  makeSsaDefs makeSsaCurrentProps makeSsaCurrentInputOk makeSsaCurrentPlacementDefs makeSsaOrder
   makeSsaCurrentNonDegenerate makeSsaCurrentWfSsa
   venomPassDispatcher venomPassSchedule venomFnScheduleRunnerProps
   fmpStepBridge unitShapeDefs simplifyCfgStruct simplifyCfgDefs venomWf

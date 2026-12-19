@@ -1,7 +1,6 @@
 (* Semantic observations at MakeSSA's concrete paired instruction positions. *)
 Theory gasFocusMakeSsaLocalEvents
 Ancestors
-  makeSsaCurrentPlacementDefs
   makeSsaCurrentCopyPrefixRuntime gasEvents gasEventsFuel
   venomExecSemantics venomState venomInst list rich_list arithmetic
 

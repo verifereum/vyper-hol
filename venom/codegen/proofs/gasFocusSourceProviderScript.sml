@@ -1,6 +1,5 @@
 Theory gasFocusSourceProvider
 Ancestors
-  makeSsaCurrentPlacementDefs makeSsaCurrentInputOk
   ptrSafeRun[qualified] venomInstProps[qualified,ignore_grammar] lowerDloadSourceInterface[qualified,ignore_grammar] lowerDloadSafetyKernel[qualified,ignore_grammar]
   gasFocusFmpCutFieldMemory[qualified,ignore_grammar] contextActiveInstProps
   gasFocusLowerDloadControlEntryExact[qualified,ignore_grammar]
