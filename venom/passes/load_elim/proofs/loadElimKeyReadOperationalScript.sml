@@ -4,6 +4,7 @@ Ancestors
   venomMemDefs venomEffects words venomInstProps
   basePtrDefs memLocDefs venomState memoryCopyElisionSound loadElimDefs venomInst
   venomExecSemantics venomExecProofs loadElimBPWriteHistory cfgDefs venomWf arithmetic
+  finite_map pred_set
 
 Theorem le_memory_read_nonalias_store:
   wf_alias_sets aliases /\ ~ma_may_alias aliases readloc writeloc /\
@@ -443,6 +444,51 @@ Proof
   >- gvs[le_location_range_def, le_key_address_at_def, w2n_lt] >>
   rename1 `ml.ml_alloca = SOME alloc` >> Cases_on `alloc` >>
   gvs[le_location_range_def] >> metis_tac[le_key_address_at_bound_location]
+QED
+
+Triviality le_untracked_root_congruent:
+  (!v. bp_get_ptrs bp v <> [] ==> dfg_get_def left v = dfg_get_def right v) ==>
+  bp_may_include_untracked_root left bp visited x =
+  bp_may_include_untracked_root right bp visited x
+Proof
+  strip_tac >>
+  qsuff_tac `!m visited x. m = CARD (FDOM left.dfg_defs DIFF set visited) ==>
+    bp_may_include_untracked_root left bp visited x =
+    bp_may_include_untracked_root right bp visited x` >- metis_tac[] >>
+  completeInduct_on `m` >> rpt gen_tac >> strip_tac >>
+  Cases_on `MEM x visited` >- (ONCE_REWRITE_TAC [bp_may_include_untracked_root_def] >> simp[]) >>
+  Cases_on `bp_get_ptrs bp x = []`
+  >- (ONCE_REWRITE_TAC [bp_may_include_untracked_root_def] >> simp[]) >>
+  `dfg_get_def left x = dfg_get_def right x` by metis_tac[] >>
+  Cases_on `dfg_get_def right x`
+  >- (ONCE_REWRITE_TAC [bp_may_include_untracked_root_def] >> simp[]) >>
+  rename1 `dfg_get_def right x = SOME inst` >>
+  `dfg_get_def left x = SOME inst` by metis_tac[] >>
+  `x IN FDOM left.dfg_defs` by
+    (qpat_assum `dfg_get_def left x = SOME inst` mp_tac >>
+     PURE_REWRITE_TAC [dfgDefsTheory.dfg_get_def_def, FLOOKUP_DEF] >>
+     Cases_on `x IN FDOM left.dfg_defs` >> simp[]) >>
+  `!y. bp_may_include_untracked_root left bp (x::visited) y =
+       bp_may_include_untracked_root right bp (x::visited) y` by
+    (`CARD (FDOM left.dfg_defs DIFF set (x::visited)) < m` by
+       (gvs[Excl "CARD_DIFF"] >> irule CARD_PSUBSET >> simp[FINITE_DIFF] >>
+        simp[PSUBSET_DEF, SUBSET_DEF, EXTENSION] >> qexists_tac `x` >> simp[]) >>
+     first_x_assum drule >> simp[Excl "CARD_DIFF"]) >>
+  ONCE_REWRITE_TAC [bp_may_include_untracked_root_def] >>
+  asm_rewrite_tac[optionTheory.option_case_def, LET_THM] >>
+  CONV_TAC (DEPTH_CONV BETA_CONV) >>
+  Cases_on `inst.inst_opcode` >> ASM_REWRITE_TAC [opcode_case_def] >>
+  simp[listTheory.EXISTS_MEM] >>
+  Cases_on `inst.inst_operands` >> simp[] >>
+  Cases_on `h` >> simp[] >> Cases_on `t` >> simp[]
+QED
+
+Theorem le_segment_tracked_defs_congruent:
+  (!v. bp_get_ptrs bp v <> [] ==> dfg_get_def left v = dfg_get_def right v) ==>
+  bp_segment_from_ops left bp ops = bp_segment_from_ops right bp ops
+Proof
+  strip_tac >> drule le_untracked_root_congruent >> strip_tac >>
+  Cases_on `ops.iao_ofst` >> simp[bp_segment_from_ops_def]
 QED
 
 Theorem le_configured_read_key_address_at:

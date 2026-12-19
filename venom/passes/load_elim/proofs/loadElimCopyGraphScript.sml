@@ -423,6 +423,23 @@ Resume le_visit_graph_cases[load]:
 QED
 Finalise le_visit_graph_cases
 
+Theorem le_visit_preserves_tracked_defs:
+  ctx.lctx_config.lc_load <> ASSIGN /\ ctx.lctx_config.lc_load <> INVOKE /\
+  (!v. i.inst_opcode = ctx.lctx_config.lc_load /\ i.inst_outputs = [v] ==>
+    bp_get_ptrs ctx.lctx_bp v = []) /\
+  (!v. bp_get_ptrs ctx.lctx_bp v <> [] ==> MEM v su.irs_used_vars) /\
+  load_elim_visit_inst ctx cfg result m lbl (actions,su,live,insts) (n,i) =
+    (actions',su',live',insts') ==>
+  !v. bp_get_ptrs ctx.lctx_bp v <> [] ==>
+    MEM v su'.irs_used_vars /\ dfg_get_def live' v = dfg_get_def live v
+Proof
+  strip_tac >> drule_all le_visit_graph_cases >> strip_tac >> simp[] >>
+  qx_gen_tac `u` >> strip_tac >>
+  `u <> v` by metis_tac[] >>
+  simp[dfg_get_def_def, dfg_add_defs_def, FLOOKUP_UPDATE] >>
+  metis_tac[]
+QED
+
 Theorem le_load_copy_graph_singleton:
   le_load_copy_graph ctx fn graph /\
   MEM bb fn.fn_blocks /\ n < LENGTH bb.bb_instructions /\
@@ -509,8 +526,9 @@ Resume le_visit_copy_graph[phi]:
 QED
 Finalise le_visit_copy_graph
 
-Triviality le_empty_segment_graph_independent:
-  (!v. bp_get_ptrs bp v = []) ==>
+Triviality le_segment_graph_agreement:
+  (!v. addr = Var v ==> bp_get_ptrs bp v = [] \/
+    !u. bp_get_ptrs bp u <> [] ==> dfg_get_def live u = dfg_get_def graph u) ==>
   bp_segment_from_ops live bp
     <|iao_ofst := addr;
       iao_size := SOME (Lit (n2w (addr_space_word_scale space)));
@@ -520,9 +538,12 @@ Triviality le_empty_segment_graph_independent:
       iao_size := SOME (Lit (n2w (addr_space_word_scale space)));
       iao_max_size := SOME (Lit (n2w (addr_space_word_scale space)))|>
 Proof
-  strip_tac >>
-  `bp_ptr_from_op bp addr = NONE` by metis_tac[le_bp_empty_ptr_from_op] >>
-  Cases_on `addr` >> gvs[bp_segment_from_ops_def]
+  Cases_on `addr`
+  >- simp[bp_segment_from_ops_def]
+  >- (simp[] >> strip_tac
+      >- simp[bp_segment_from_ops_def, bp_ptr_from_op_def] >>
+      irule le_segment_tracked_defs_congruent >> simp[]) >>
+  simp[bp_segment_from_ops_def]
 QED
 
 Triviality le_phi_sink_normalize_present:
@@ -540,8 +561,9 @@ Proof
   metis_tac[]
 QED
 
-Theorem le_empty_read_key_phi_sinks:
-  (!v. bp_get_ptrs bp v = []) /\
+Theorem le_read_key_phi_sinks:
+  (!v. addr = Var v ==> bp_get_ptrs bp v = [] \/
+    !u. bp_get_ptrs bp u <> [] ==> dfg_get_def live u = dfg_get_def graph u) /\
   MEM (i.inst_opcode,space)
     [(MLOAD,AddrSp_Memory); (SLOAD,AddrSp_Storage); (TLOAD,AddrSp_Transient);
      (CALLDATALOAD,AddrSp_Calldata); (DLOAD,AddrSp_Data)] /\
@@ -565,10 +587,50 @@ Proof
      (CALLDATALOAD,AddrSp_Calldata)]` by gvs[] >>
   drule_all le_configured_read_location >> strip_tac >>
   `bp_get_read_location live bp i space = bp_get_read_location graph bp i space` by
-    (simp[] >> irule le_empty_segment_graph_independent >> simp[]) >>
+    (simp[] >> irule le_segment_graph_agreement >> simp[]) >>
   qpat_x_assum `!v. load_get_read_key _ _ _ _ _ = _ ==> _` mp_tac >>
   simp[load_get_read_key_def] >> IF_CASES_TAC >> simp[] >> strip_tac >>
   irule le_phi_sink_normalize_present >> metis_tac[]
+QED
+
+Theorem le_write_key_phi_sinks:
+  (!v. addr = Var v ==> bp_get_ptrs bp v = [] \/
+    !u. bp_get_ptrs bp u <> [] ==> dfg_get_def live u = dfg_get_def graph u) /\
+  MEM (i.inst_opcode,space)
+    [(MSTORE,AddrSp_Memory); (SSTORE,AddrSp_Storage); (TSTORE,AddrSp_Transient)] /\
+  i.inst_operands = [addr;value] /\ le_phi_sink_graph graph live names rename /\
+  (!v. addr = Var v ==> v IN names) /\
+  (!v. load_get_write_key live bp space (normalize_operand live []) i =
+    LK_Op (Var v) ==> v IN names) ==>
+  load_get_write_key live bp space (normalize_operand live []) i =
+  load_get_write_key graph bp space (normalize_operand graph []) i
+Proof
+  strip_tac >>
+  `use_memloc_for_write space` by gvs[use_memloc_for_write_def] >>
+  drule_all le_configured_write_location >> strip_tac >>
+  `bp_get_write_location live bp i space = bp_get_write_location graph bp i space` by
+    (simp[] >> irule le_segment_graph_agreement >> simp[]) >>
+  qpat_x_assum `!v. load_get_write_key _ _ _ _ _ = _ ==> _` mp_tac >>
+  simp[load_get_write_key_def] >> IF_CASES_TAC >> simp[] >>
+  strip_tac >> irule le_phi_sink_normalize_present >> metis_tac[]
+QED
+
+Theorem le_empty_read_key_phi_sinks:
+  (!v. bp_get_ptrs bp v = []) /\
+  MEM (i.inst_opcode,space)
+    [(MLOAD,AddrSp_Memory); (SLOAD,AddrSp_Storage); (TLOAD,AddrSp_Transient);
+     (CALLDATALOAD,AddrSp_Calldata); (DLOAD,AddrSp_Data)] /\
+  i.inst_operands = [addr] /\ le_phi_sink_graph graph live names rename /\
+  (!v. addr = Var v ==> v IN names) /\
+  (!v. load_get_read_key live bp space (normalize_operand live []) i =
+    LK_Op (Var v) ==> v IN names) ==>
+  load_get_read_key live bp space (normalize_operand live []) i =
+  load_get_read_key graph bp space (normalize_operand graph []) i
+Proof
+  strip_tac >>
+  match_mp_tac (Q.INST [`addr` |-> `addr`, `names` |-> `names`, `rename` |-> `rename`]
+    le_read_key_phi_sinks) >>
+  asm_rewrite_tac[] >> metis_tac[]
 QED
 
 Theorem le_empty_write_key_phi_sinks:
@@ -583,11 +645,7 @@ Theorem le_empty_write_key_phi_sinks:
   load_get_write_key graph bp space (normalize_operand graph []) i
 Proof
   strip_tac >>
-  `use_memloc_for_write space` by gvs[use_memloc_for_write_def] >>
-  drule_all le_configured_write_location >> strip_tac >>
-  `bp_get_write_location live bp i space = bp_get_write_location graph bp i space` by
-    (simp[] >> irule le_empty_segment_graph_independent >> simp[]) >>
-  qpat_x_assum `!v. load_get_write_key _ _ _ _ _ = _ ==> _` mp_tac >>
-  simp[load_get_write_key_def] >> IF_CASES_TAC >> simp[] >>
-  strip_tac >> irule le_phi_sink_normalize_present >> metis_tac[]
+  match_mp_tac (Q.INST [`addr` |-> `addr`, `value` |-> `value`,
+    `names` |-> `names`, `rename` |-> `rename`] le_write_key_phi_sinks) >>
+  asm_rewrite_tac[] >> metis_tac[]
 QED
