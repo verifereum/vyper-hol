@@ -186,21 +186,14 @@ Proof
   metis_tac[SUBSET_DEF]
 QED
 
-Triviality scalar_output:
+Triviality scalar_nonroot_output:
   (!i. MEM i (fn_insts func) /\ MEM v i.inst_outputs ==> i = inst) /\
-  inst.inst_opcode <> ALLOCA /\ inst.inst_opcode <> DALLOCA /\
-  inst.inst_opcode <> PARAM /\
+  v NOTIN ptr_roots P func /\
   (is_pointer_preserving_op inst.inst_opcode ==>
    !u. MEM (Var u) inst.inst_operands ==> u NOTIN fn_pv P func) ==>
   v NOTIN fn_pv P func
 Proof
   strip_tac >>
-  `v NOTIN ptr_roots P func` by
-    (spose_not_then (strip_assume_tac o SIMP_RULE (srw_ss())
-       [ptr_roots_def, alloca_roots_def]) >>
-     `MEM v inst'.inst_outputs` by fs[inst_output_def, AllCaseEqs()] >>
-     `inst' = inst` by metis_tac[] >>
-     gvs[]) >>
   spose_not_then assume_tac >>
   `MEM v (pointer_use_vars func (SET_TO_LIST (ptr_roots P func)))` by
     fs[fn_pv_def, pointer_derived_vars_def] >>
@@ -211,6 +204,23 @@ Proof
   `edge = inst` by metis_tac[] >>
   `u IN fn_pv P func` by simp[fn_pv_def, pointer_derived_vars_def] >>
   metis_tac[]
+QED
+
+Triviality scalar_output:
+  (!i. MEM i (fn_insts func) /\ MEM v i.inst_outputs ==> i = inst) /\
+  inst.inst_opcode <> ALLOCA /\ inst.inst_opcode <> DALLOCA /\
+  inst.inst_opcode <> PARAM /\
+  (is_pointer_preserving_op inst.inst_opcode ==>
+   !u. MEM (Var u) inst.inst_operands ==> u NOTIN fn_pv P func) ==>
+  v NOTIN fn_pv P func
+Proof
+  strip_tac >> match_mp_tac (Q.INST [`inst` |-> `inst`] scalar_nonroot_output) >>
+  conj_tac >- first_assum ACCEPT_TAC >> conj_tac >| [ALL_TAC, first_assum ACCEPT_TAC] >>
+  spose_not_then (strip_assume_tac o SIMP_RULE (srw_ss())
+    [ptr_roots_def, alloca_roots_def]) >>
+  `MEM v inst'.inst_outputs` by fs[inst_output_def, AllCaseEqs()] >>
+  `inst' = inst` by metis_tac[] >>
+  gvs[]
 QED
 
 Triviality scalar_dynarray_element:
@@ -2018,6 +2028,91 @@ Triviality usable_write_operand_mono:
   ^usable_write_operand P func b dst
 Proof
   simp[SUBSET_DEF] >> metis_tac[]
+QED
+
+Triviality no_origin_iff_absent:
+  (!root. root IN ptr_roots P func ==> v NOTIN pointer_derived_vars func {root}) <=>
+  v NOTIN fn_pv P func
+Proof
+  eq_tac
+  >- (strip_tac >> simp[fn_pv_def] >> spose_not_then assume_tac >>
+      drule (SIMP_RULE (srw_ss()) [FINITE_ptr_roots]
+        (Q.INST [`R` |-> `ptr_roots P func`] ptr_derived_root_witness)) >>
+      metis_tac[]) >>
+  rpt strip_tac >>
+  `pointer_derived_vars func {root} SUBSET fn_pv P func` by
+    (simp[fn_pv_def] >> irule pointer_derived_vars_mono >> simp[FINITE_ptr_roots]) >>
+  fs[SUBSET_DEF]
+QED
+
+Triviality write_root_invariant_lookup_memory:
+  ^write_root_invariant P first last func ce issued reserved st /\
+  FLOOKUP ce.ce_vars name = SOME loc /\ var_location_loc loc = LocMemory ==>
+  ?opnd sz. loc = PtrVar opnd sz /\ ^usable_write_operand P func issued opnd
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> strip_tac >>
+  qpat_assum `!nm l. FLOOKUP ce.ce_vars nm = SOME l /\ _ ==> _`
+    (qspecl_then [`name`, `loc`] mp_tac) >>
+  impl_tac >- simp[] >>
+  disch_then (Q.X_CHOOSE_THEN `opnd` (Q.X_CHOOSE_THEN `sz`
+    (CONJUNCTS_THEN2 ASSUME_TAC ASSUME_TAC))) >>
+  qexistsl_tac [`opnd`, `sz`] >> conj_tac >- first_assum ACCEPT_TAC >>
+  Cases_on `opnd` >> fs[no_origin_iff_absent] >>
+  metis_tac[full_beta scalar_one_origin]
+QED
+
+Triviality write_step_param:
+  ALL_DISTINCT (state_insts last) /\ ^unique_nonassign_definitions func ==>
+  ^(inst [alpha |-> ``:operand``] write_step) last
+    (\issued st. ^write_root_invariant P first last func ce issued reserved st)
+    (emit_op PARAM [Lit idx])
+    (\opnd issued st. ^write_root_invariant P first last func ce issued reserved st /\
+     ?v. opnd = Var v /\
+       if w2n idx IN P func.fn_name then v IN issued /\ v IN fn_pv P func /\ ^one_origin P func v
+       else v NOTIN fn_pv P func)
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> strip_tac >>
+  conj_tac >- simp[ci_mono_emit_op] >>
+  rpt gen_tac >>
+  disch_then (CONJUNCTS_THEN2 ASSUME_TAC STRIP_ASSUME_TAC) >>
+  mp_tac (full_beta (Q.INST [`before_emit` |-> `st`, `after_emit` |-> `next`,
+    `result` |-> `v`, `opc` |-> `PARAM`, `operands` |-> `[Lit idx]`]
+    write_root_invariant_emit_nonwrite)) >>
+  impl_tac >- (conj_tac >- first_assum ACCEPT_TAC >> simp[mk_inst_def, mem_write_ops_def]) >>
+  disch_then (Q.X_CHOOSE_THEN `name` (funpow 6 (CONJUNCTS_THEN2 ASSUME_TAC) ASSUME_TAC)) >>
+  qabbrev_tac `decl = mk_inst st.cs_next_id PARAM [Lit idx] [name]` >>
+  `!i. MEM i (fn_insts func) /\ MEM name i.inst_outputs ==> i = decl` by
+    (rpt strip_tac >> match_mp_tac (Q.INST [`v` |-> `name`] singleton_output_definition) >>
+     rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  `name IN ptr_roots P func <=> w2n idx IN P func.fn_name` by
+    (simp[ptr_roots_def, alloca_roots_def] >> eq_tac
+     >- (strip_tac >> rename1 `inst_output producer = SOME name` >>
+         `MEM name producer.inst_outputs` by fs[inst_output_def, AllCaseEqs()] >>
+         `producer = decl` by (first_assum irule >> simp[]) >>
+         qpat_x_assum `producer = decl` SUBST_ALL_TAC >>
+         qpat_x_assum `decl.inst_opcode = _` mp_tac >>
+         simp[Abbr `decl`, mk_inst_def] >>
+         qpat_x_assum `decl.inst_operands = _` mp_tac >>
+         simp[mk_inst_def])
+     >> strip_tac >> disj2_tac >> qexists_tac `decl` >>
+     simp[Abbr `decl`, mk_inst_def, inst_output_def]) >>
+  Cases_on `w2n idx IN P func.fn_name`
+  >- (qexists_tac `name INSERT issued` >> conj_tac >- simp[SUBSET_DEF] >>
+      conj_tac
+      >- (match_mp_tac (full_beta (Q.INST [`inst` |-> `decl`]
+            write_root_invariant_issue_unique)) >>
+          conj_tac >- first_assum ACCEPT_TAC >>
+          `name IN fn_pv P func` by metis_tac[ptr_roots_subset_fn_pv, SUBSET_DEF] >>
+          simp[Abbr `decl`, mk_inst_def, inst_output_def]) >>
+      qexists_tac `name` >> simp[] >> conj_tac
+      >- metis_tac[ptr_roots_subset_fn_pv, SUBSET_DEF] >>
+      match_mp_tac (full_beta (Q.INST [`inst` |-> `decl`] one_origin_root_output)) >>
+      simp[Abbr `decl`, mk_inst_def, is_pointer_preserving_op_def]) >>
+  qexists_tac `issued` >> conj_tac >- simp[] >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  qexists_tac `name` >> simp[] >>
+  match_mp_tac (Q.INST [`inst` |-> `decl`] scalar_nonroot_output) >>
+  simp[Abbr `decl`, mk_inst_def, is_pointer_preserving_op_def]
 QED
 
 Triviality write_step_concat_stores:
