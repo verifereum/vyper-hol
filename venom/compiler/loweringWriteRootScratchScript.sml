@@ -5,6 +5,7 @@ Ancestors
   list pred_set finite_map words functionInlinerPtrCheck compilerInstructionSuffix pointerClosure
   lowerDloadPtrClosure allocaRemapSSA o1LowerDloadClosure stmtLoweringMono loweringShapeRules
   loweringOutputFreshnessScratch compileUnit compileVyper loweringPackageInsts sorting venomWf vyperCompiler
+  compileUnitPackageShape
 
 val one_origin = ``\P func v.
   inline_ptr_single_root P func (Var v)``;
@@ -6378,20 +6379,20 @@ Proof
   disch_then (funpow 2 (CONJUNCTS_THEN2 ASSUME_TAC) ASSUME_TAC) >>
   PURE_ONCE_REWRITE_TAC [abiEncoderTheory.compile_abi_encode_child_def] >>
   PURE_REWRITE_TAC [comp_ignore_bind_def] >> BETA_TAC >>
-  abi_add_lit_tac ``[dst; dp]:operand list``  `static_loc` >>
+  abi_add_lit_tac ``[dst; dp]:operand list``  `head_dst` >>
   IF_CASES_TAC
-  >- (abi_keep_tac ``:operand`` ``[static_loc]:operand list`` ``[dst; dp]:operand list`` >>
+  >- (abi_keep_tac ``:operand`` ``[head_dst]:operand list`` ``[dst; dp]:operand list`` >>
       first_assum MATCH_ACCEPT_TAC) >>
-  abi_scalar_tac ``[static_loc; dst; dp]:operand list``  `dyn_off` >>
-  abi_add_offset_tac ``[static_loc; dst; dp]:operand list``  `child_dst` >>
-  abi_bind_tac ``:operand`` ``[static_loc; dst; dp]:operand list`` >>
+  abi_scalar_tac ``[head_dst; dst; dp]:operand list``  `dyn_off` >>
+  abi_add_offset_tac ``[head_dst; dst; dp]:operand list``  `child_dst` >>
+  abi_bind_tac ``:operand`` ``[head_dst; dst; dp]:operand list`` >>
   conj_tac
   >- (abi_keep_tac ``:operand`` ``[child_dst]:operand list``
-        ``[static_loc; dst; dp]:operand list`` >> first_assum MATCH_ACCEPT_TAC) >>
+        ``[head_dst; dst; dp]:operand list`` >> first_assum MATCH_ACCEPT_TAC) >>
   gen_tac >>
-  abi_store_tac ``[static_loc; dst; dp]:operand list`` >>
+  abi_store_tac ``[head_dst; dst; dp]:operand list`` >>
   write_no_write_bind_tac >>
-  abi_store_tac ``[static_loc; dst; dp]:operand list`` >>
+  abi_store_tac ``[head_dst; dst; dp]:operand list`` >>
   abi_consequence_tac ``:operand`` `^abi_pre [dst; dp]` `\v. ^abi_pre [dst; dp]` >>
   abi_return_tac ``[dst; dp]:operand list``
 QED
@@ -11012,4 +11013,103 @@ Proof
         (mp_tac o full_beta o Q.SPEC `(entry1,x)` o REWRITE_RULE [EVERY_MEM]) >>
       simp[]) >>
   gen_tac >> BETA_TAC >> first_assum ACCEPT_TAC
+QED
+
+val fallback_write_env = ``\(fb:(compile_env # bool # bool # num # bool # bool # stmt list # type option) option).
+  OPTION_ALL (\package. ^runtime_write_env (FST package)) fb``;
+
+Triviality write_step_runtime_fallback:
+  ALL_DISTINCT (state_insts last) /\ ^unique_nonassign_definitions func /\ fn_ptr_ok P func /\
+  ^fallback_write_env fb ==>
+  ^abi_decode_step last (^abi_pre kept)
+    (case fb of NONE => compile_empty_revert
+      | SOME (env,pay,nr,key,tr,view,stmts,ret) =>
+          compile_fallback_body env pay nr key tr view stmts ret)
+    (\u. ^abi_pre kept)
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
+  Cases_on `fb`
+  >- (PURE_REWRITE_TAC [optionTheory.OPTION_ALL_def, optionTheory.option_case_def, IMP_CLAUSES] >>
+      disch_then (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC) >>
+      abi_base_step_tac ``:unit`` ``kept:operand list`` >>
+      match_mp_tac (full_beta write_step_empty_revert) >> conj_tac >> first_assum ACCEPT_TAC) >>
+  PairCases_on `x` >>
+  PURE_REWRITE_TAC [optionTheory.OPTION_ALL_def, optionTheory.option_case_def, pairTheory.FST,
+    pairTheory.UNCURRY] >> CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
+  rpt (CHANGED_TAC (PURE_REWRITE_TAC [pairTheory.FST, pairTheory.pair_case_thm] >>
+    CONV_TAC (TOP_DEPTH_CONV BETA_CONV))) >>
+  disch_then (funpow 3 (CONJUNCTS_THEN2 ASSUME_TAC) (CONJUNCTS_THEN ASSUME_TAC)) >>
+  abi_base_step_tac ``:unit`` ``kept:operand list`` >>
+  match_mp_tac (full_beta (Q.INST [`cenv` |-> `x0:compile_env`]
+    (INST_TYPE [alpha |-> ``:unit``] write_step_in_empty_env))) >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  match_mp_tac (full_beta write_step_fallback_body) >> rpt conj_tac >> first_assum ACCEPT_TAC
+QED
+
+Triviality write_step_linear_runtime_entry:
+  ALL_DISTINCT (state_insts last) /\ ^unique_nonassign_definitions func /\ fn_ptr_ok P func /\
+  EVERY (\package. ^runtime_write_env (FST (SND package))) external_fns /\
+  ^fallback_write_env fb ==>
+  ^abi_decode_step last (^abi_pre kept)
+    (compile_generate_runtime sels external_fns [] fb Linear buckets bytes dense entry)
+    (\u. ^abi_pre kept)
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
+  disch_then (funpow 4 (CONJUNCTS_THEN2 ASSUME_TAC) ASSUME_TAC) >>
+  PURE_REWRITE_TAC [moduleLoweringTheory.compile_generate_runtime_def, venomPolicyTypesTheory.dispatch_strategy_case_def,
+    moduleLoweringTheory.compile_internal_fn_bodies_def, LET_THM, comp_ignore_bind_def] >> BETA_TAC >>
+  no_write_abi_decode_tac [] >>
+  rpt (CHANGED_TAC (PURE_REWRITE_TAC [comp_ignore_bind_def, comp_bind_assoc] >>
+    CONV_TAC (TOP_DEPTH_CONV BETA_CONV))) >>
+  ho_match_mp_tac (full_beta write_step_nonwriting_bind) >>
+  conj_tac >- MATCH_ACCEPT_TAC (full_beta no_write_linear_dispatch_prefix) >>
+  qx_gen_tac `method_id` >> BETA_TAC >>
+  abi_bind_tac ``:unit`` ``kept:operand list`` >> conj_tac
+  >- (mp_tac (full_beta write_step_linear_fn_checks) >>
+      impl_tac >- (ntac 3 (conj_tac >- first_assum ACCEPT_TAC) >> first_assum ACCEPT_TAC) >>
+      disch_then (MATCH_ACCEPT_TAC o SPEC_ALL)) >>
+  gen_tac >> ntac 2 (no_write_abi_decode_tac []) >>
+  abi_bind_tac ``:unit`` ``kept:operand list`` >> conj_tac
+  >- (match_mp_tac (full_beta write_step_runtime_fallback) >>
+      ntac 3 (conj_tac >- first_assum ACCEPT_TAC) >> first_assum ACCEPT_TAC) >>
+  gen_tac >> BETA_TAC >> PURE_REWRITE_TAC [fragFuelTheory.comp_bind_return] >> BETA_TAC >>
+  abi_return_tac ``kept:operand list``
+QED
+
+Triviality built_unit_runtime_write_env:
+  vis <> Internal ==>
+  ^runtime_write_env (build_compile_env_unit mods src vis mut nm args ret stmts tr)
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> disch_tac >> conj_tac
+  >- (conj_tac
+      >- (rpt gen_tac >> disch_tac >>
+          qpat_assum `FLOOKUP _ name = SOME (PtrVar opnd sz)`
+            (mp_tac o MATCH_MP (SPEC_ALL
+              (CONJUNCT1 compileUnitPackageShapeTheory.build_compile_env_unit_static_locations))) >>
+          simp[loweringShapePropsTheory.static_loc_def]) >>
+      simp[build_compile_env_unit_def, pairTheory.UNCURRY]) >>
+  simp[build_compile_env_unit_def, pairTheory.UNCURRY]
+QED
+
+Triviality unit_external_package_write_env:
+  ^runtime_write_env (FST (SND
+    (set_external_package_target target (package_external_fn_unit mods tr nkeys sf))))
+Proof
+  PairCases_on `sf` >>
+  simp[package_external_fn_unit_def, set_external_package_target_def] >>
+  IF_CASES_TAC >>
+  simp[update_cenv_ret_abi_def, update_cenv_nonreentrant_def,
+       full_beta built_unit_runtime_write_env]
+QED
+
+Triviality unit_fallback_package_write_env:
+  ^fallback_write_env
+    (set_fallback_package_target target (package_fallback_fn_unit mods tr nkeys sf))
+Proof
+  Cases_on `sf` >- simp[package_fallback_fn_unit_def, set_fallback_package_target_def] >>
+  PairCases_on `x` >>
+  simp[package_fallback_fn_unit_def, set_fallback_package_target_def] >>
+  IF_CASES_TAC >>
+  simp[update_cenv_ret_abi_def, update_cenv_nonreentrant_def,
+       full_beta built_unit_runtime_write_env]
 QED
