@@ -2091,11 +2091,9 @@ Definition empty_value_tree_def:
   empty_value_tree _ = F
 End
 
-(* An assignment's value val' (translated from val).  Where the source names
-   an empty constant, it is marked NamedConst: the pinned compiler's
-   shortcut looks only at how the value is written, and copies a name's
-   value in full.  As in membership_operand, the mark wraps the constant's
-   value. *)
+(* The pinned assignment shortcut looks at the original AST.  Mark empty
+   constant references and other folded empty values with NamedConst so
+   lowering copies their values in full. *)
 Definition assign_value_def:
   assign_value ctx val val' =
     case lookup_origin_entry ctx val of
@@ -2103,7 +2101,15 @@ Definition assign_value_def:
         if empty_value_tree v then
           Builtin (expr_type val') NamedConst [origin_retype (expr_type val') v]
         else val'
-    | NONE => val'
+    | NONE =>
+        if empty_value_tree val' /\
+           ~(case val of
+             | JE_List es _ => NULL es
+             | JE_Bytes _ _ => T
+             | JE_Call (JE_Name name _ _ _) _ _ _ _ => name = "empty"
+             | _ => F)
+        then Builtin (expr_type val') NamedConst [val']
+        else val'
 End
 
 Definition translate_stmt_def:

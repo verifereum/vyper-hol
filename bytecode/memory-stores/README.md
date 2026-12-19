@@ -1,7 +1,7 @@
 # Memory-store witnesses
 
 These sources exercise memory copies, empty initializers, tuple unpacking and
-assertion reasons. `parity-fixtures.txt` selects 54 exact bytecode comparisons;
+assertion reasons. `parity-fixtures.txt` selects 55 exact bytecode comparisons;
 the other sources retain the remaining issue witnesses and cross-area controls
 for diagnostic comparison.
 The existing 101-fixture corpus is unchanged.
@@ -14,7 +14,8 @@ the element, taking its capacity and element type from that place.
 `c13` and `c14` name a constant whose value is not a literal tree: `x in A`
 over a constant array with an `empty(...)` element loops over the array, and
 `self.d = B` with `B = A = empty(...)` copies the value, as the pinned compiler
-does for a name.
+does for a name. `c15` copies an empty array selected by subscripting a
+constant array.
 
 `oracle/` contains independently generated annotated AST/layout JSON and
 deployment/runtime bytecode. Its provenance records the pinned compiler,
