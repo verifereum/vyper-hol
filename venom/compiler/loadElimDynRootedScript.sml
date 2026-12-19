@@ -960,6 +960,44 @@ Proof
   gvs[visit_roots_fields, gen_step_def, FLOOKUP_UPDATE, pairTheory.PAIR_EQ]
 QED
 
+Theorem le_dyn_retained_operand_sites:
+  le_dyn_rooted fn vs /\ k <= j /\ j < LENGTH vs /\
+  EL k vs = (e,fn,inst,u) /\ EL j vs = (e',fn,inst',t) /\
+  lookup_block u.vs_current_bb fn.fn_blocks = SOME bb /\
+  lookup_block t.vs_current_bb fn.fn_blocks = SOME bb' /\
+  def_available_at fn bb (SOME inst) v /\ def_available_at fn bb' (SOME inst') v /\
+  bp = bp_analyze (cfg_analyze fn) fn /\ dfg = dfg_build_function fn /\
+  bp_ptr_from_op bp (Var v) = SOME (Ptr (Allocation aid) delta) /\
+  ~bp_may_include_untracked_root dfg bp [] v /\ allocation_is_dynamic dfg (Allocation aid) /\
+  env = FOLDL (le_occ_root_step fn) empty_roots h /\
+  roots_at vs k = env /\
+  roots_at vs j = FOLDL (le_occ_root_step fn) empty_roots (h ++ mid) /\
+  FLOOKUP env.re_vars v = SOME (aid,n) /\
+  EVERY (le_occ_valid C fn) mid /\ EVERY (\q. v NOTIN le_occ_writes q) mid ==>
+  !m. k <= m /\ m <= j ==>
+    FLOOKUP (roots_at vs m).re_counts aid = SOME n /\
+    FLOOKUP (roots_at vs m).re_sites (aid,n) = FLOOKUP env.re_sites (aid,n)
+Proof
+  strip_tac >>
+  `FLOOKUP (roots_at vs j).re_vars v = SOME (aid,n)` by
+    (qpat_assum `roots_at vs j = _` (fn th => PURE_REWRITE_TAC[th, FOLDL_APPEND]) >>
+     metis_tac[le_occ_root_fold_unchanged]) >>
+  `k < LENGTH vs` by decide_tac >>
+  `FLOOKUP (roots_at vs k).re_counts aid = SOME n` by
+    (qpat_assum `le_dyn_rooted fn vs` (mp_tac o REWRITE_RULE[le_dyn_rooted_def]) >>
+     disch_then (qspec_then `k` mp_tac) >> simp[le_dyn_fresh_def] >> metis_tac[]) >>
+  `FLOOKUP (roots_at vs j).re_counts aid = SOME n` by
+    (qpat_assum `le_dyn_rooted fn vs` (mp_tac o REWRITE_RULE[le_dyn_rooted_def]) >>
+     disch_then (qspec_then `j` mp_tac) >> simp[le_dyn_fresh_def] >> metis_tac[]) >>
+  `FLOOKUP (roots_at vs k).re_counts aid = FLOOKUP (roots_at vs j).re_counts aid` by
+    metis_tac[] >>
+  mp_tac (Q.INST [`vs` |-> `vs`, `k` |-> `k`, `j` |-> `j`, `aid` |-> `aid`,
+    `n` |-> `n`] le_roots_at_stable_sites) >>
+  impl_tac >- metis_tac[] >>
+  qpat_x_assum `roots_at vs k = env` (fn th => REWRITE_TAC[th] >> assume_tac th) >>
+  metis_tac[]
+QED
+
 Theorem dyn_root_event_value:
   wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn /\ first_block_no_phi fn /\
   fn_entry_state fn s /\
