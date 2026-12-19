@@ -8204,3 +8204,89 @@ Proof
   qpat_x_assum `!inst nm args callee. _`
     (qspecl_then [`inst`,`nm`,`args`,`callee`] mp_tac) >> simp[]
 QED
+
+Triviality packaged_module_reachable_invoke_arity:
+  check_contract deploy layouts addr mods = SOME art /\
+  classify_functions_unit mods exps = (exts,ints,fb,ctor,imp_ctors) /\
+  (!row. MEM row sources ==> MEM row (ints ++ imp_ctors)) /\
+  packages = MAP (set_internal_package_target target o
+    package_internal_fn_unit mods T (K global_nonreentrant_slot) deploy extent) sources /\
+  compile_internal_fn_bodies packages start = ((),final) /\
+  extract_context_with_internals entry_name packages final = SOME (ctx,data) /\
+  EVERY (\p. internal_label_ok (FST p)) packages /\
+  EVERY (\bb. ~internal_label_ok bb.bb_label) (all_blocks start) /\
+  lowering_context_ok ctx /\ entry_name = (if deploy then "__deploy" else "__entry") /\
+  out.ctx_functions = ctx.ctx_functions /\ out.ctx_entry = SOME entry_name /\
+  action (initial_compile_state entry_name) = ((),start) /\
+  (!func. ^contained_unit_invokes func (^module_arity_at deploy mods layouts addr) action) ==>
+  ^reachable_invoke_arity_at out
+Proof
+  BETA_TAC >> disch_then (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC) >>
+  drule extract_context_internal_names >> strip_tac >>
+  drule lowering_context_ok_integrity >> strip_tac >>
+  `ctx_wf out` by
+    (PURE_REWRITE_TAC [ctx_wf_def, ctx_distinct_fn_names_def, ctx_has_entry_def, ctx_fn_names_def] >>
+     conj_tac
+     >- (qpat_assum `out.ctx_functions = _` SUBST1_TAC >>
+         fs[ctx_distinct_fn_names_def, ctx_fn_names_def]) >>
+     qexists_tac `entry_name` >> asm_simp_tac bool_ss [MEM]) >>
+  `ALL_DISTINCT (MAP FST (internal_fn_descriptors packages))` by
+    (qpat_assum `MAP _ ctx.ctx_functions = entry_name :: _` (fn names =>
+       qpat_assum `ctx_distinct_fn_names ctx`
+         (ACCEPT_TAC o cj 2 o PURE_REWRITE_RULE
+            [ctx_distinct_fn_names_def, ctx_fn_names_def, names, ALL_DISTINCT]))) >>
+  `EVERY (\d. ~isPREFIX "@" (FST d) /\
+    ~MEM (FST d) (MAP (\bb. bb.bb_label) (all_blocks start)))
+       (internal_fn_descriptors packages)` by
+    (simp_tac bool_ss [EVERY_MEM, internal_fn_descriptors_map, MEM_MAP, PULL_EXISTS] >>
+     qx_gen_tac `pkg` >> strip_tac >>
+     qpat_assum `EVERY (\p. internal_label_ok (FST p)) packages`
+       (mp_tac o BETA_RULE o Q.SPEC `pkg` o REWRITE_RULE [EVERY_MEM]) >>
+     PairCases_on `pkg` >>
+     asm_simp_tac bool_ss [UNCURRY, FST, SND] >>
+     strip_tac >> conj_tac
+     >- (Cases_on `pkg0` >> fs[internal_label_ok_def]) >>
+     qpat_assum `EVERY _ (all_blocks start)` mp_tac >>
+     simp_tac (srw_ss()) [EVERY_MEM, MEM_MAP] >> metis_tac[]) >>
+  match_mp_tac (full_beta (Q.INST [`ctx` |-> `out`, `entry` |-> `entry_name`,
+    `Q` |-> `^module_arity_at deploy mods layouts addr`] reachable_context_invoke_arity)) >>
+  simp_tac bool_ss [] >>
+  rpt (conj_tac >- first_assum ACCEPT_TAC) >>
+  conj_tac
+  >- (rpt strip_tac >>
+      drule_then assume_tac lookup_function_selected_name >>
+      drule_then assume_tac lookup_function_MEM >>
+      `MEM func ctx.ctx_functions` by
+        (qpat_assum `out.ctx_functions = _` (SUBST1_TAC o SYM) >> first_assum ACCEPT_TAC) >>
+      mp_tac (full_beta (Q.INST [
+        `Q` |-> `^module_arity_at deploy mods layouts addr`] index_extracted_entry)) >>
+      impl_tac
+      >- (rpt (conj_tac >- first_assum ACCEPT_TAC) >>
+          qpat_assum `!func st. ci_mono _ _ /\ _`
+            (ACCEPT_TAC o full_beta o Q.SPEC `func`)) >>
+      simp_tac bool_ss []) >>
+  qx_genl_tac [`inst`,`nm`,`args`,`callee`] >> strip_tac >>
+  rename1 `MEM (FunctionDecl vis mut nr raw name formals defaults ret stmts) tops` >>
+  qpat_x_assum `decode_invoke inst = SOME (nm,args)` mp_tac >>
+  qpat_x_assum `lookup_function nm _ = SOME callee` mp_tac >>
+  qpat_assum `decode_invoke inst = SOME (internal_fn_label _ _ _ _,_)` (fn th =>
+    PURE_REWRITE_TAC [th, optionTheory.SOME_11, PAIR_EQ]) >>
+  disch_then (fn lookup => strip_tac >> assume_tac lookup) >>
+  qpat_x_assum `internal_fn_label _ _ _ _ = nm` (SUBST_ALL_TAC o SYM) >>
+  qpat_x_assum `lookup_function _ out.ctx_functions = SOME callee`
+    (fn lookup => qpat_assum `out.ctx_functions = _`
+      (fn eq => assume_tac (PURE_REWRITE_RULE [eq] lookup))) >>
+  qpat_assum `check_contract deploy layouts addr mods = SOME art` (fn checked =>
+    mp_tac (MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO] (full_beta
+      (Q.INST [`ctx` |-> `ctx`,`entry_name` |-> `entry_name`,`callee` |-> `callee`]
+        module_callee_count_and_invokes))) checked)) >>
+  disch_then (fn th =>
+    mp_tac (SIMP_RULE bool_ss [AND_IMP_INTRO] th)) >>
+  impl_tac >- (rpt conj_tac >> (first_assum ACCEPT_TAC ORELSE asm_simp_tac bool_ss [])) >>
+  strip_tac >>
+  conj_tac
+  >- (qpat_x_assum `_ /\ _ ==> EVERY _ (fn_insts callee)` mp_tac >>
+      asm_simp_tac bool_ss []) >>
+  qpat_assum `LENGTH (rotate_invoke_ops inst.inst_operands) = _` SUBST1_TAC >>
+  first_assum (ACCEPT_TAC o SYM)
+QED
