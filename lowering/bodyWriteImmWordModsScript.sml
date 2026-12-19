@@ -13,7 +13,7 @@ Ancestors
   fragExec rich_list compileEnv loweringStateRelDefs ptrDiscipline bodyFullShadowBodyInv
   bodyInvSplit bodyInvCodeProps fragGasOriginPtr vyperStorageFootprint vyperState
   exprSimHypsDefs valueEncodingProps valueEncodingDefs freshWrites stmtSimDefs bodySim list
-  immutableRegionTypingProps vyperSubscriptOverlap
+  immutableRegionTypingProps vyperSubscriptOverlap ghostSitePlacement
 
 Theorem immutable_word_base_operand[local]:
   stmt_state_rel (H : (bool # bytes32 # type_value) list # num list) ctx func cenv cx es s /\
@@ -49,6 +49,7 @@ Theorem immutable_word_writeback_mods:
   fn_has_code sa sb func /\ ~s.vs_halted /\
   s.vs_current_bb = sa.cs_current_bb /\ s.vs_inst_idx = LENGTH sa.cs_current_insts /\
   alloca_history func s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
+  ghost_sites_placed ctx G s /\
   return_buf_frame d cenv sa s /\ return_buf_sep d cenv es s /\
   s0.vs_alloca_next <= s.vs_alloca_next /\
   (!x w. not_fresh_at sa0 x /\ lookup_var x s0 = SOME w ==> lookup_var x s = SOME w) /\
@@ -71,6 +72,7 @@ Theorem immutable_word_writeback_mods:
        storage_well_formed_on cx ee (FST H) /\
        return_buf_frame d cenv sb q /\ return_buf_sep d cenv ee q /\
        alloca_history func q /\ (ctx_has_dalloca ctx ==> allocas_below_fmp q) /\
+       ghost_sites_placed ctx Gf q /\
        s0.vs_alloca_next <= q.vs_alloca_next /\ ghost_inv_at_mods (DF H) lo d cenv cx ee Gf tf q /\
        (!x w. not_fresh_at sa0 x /\ lookup_var x s0 = SOME w ==> lookup_var x q = SOME w) /\
        (!aid b. FLOOKUP s0.vs_allocas aid = SOME b ==> FLOOKUP q.vs_allocas aid = SOME b) /\
@@ -144,6 +146,7 @@ Resume immutable_word_writeback_mods[execute]:
   drule_all immutable_word_store_path_clean >>
   disch_then (qspecl_then [`explicit`,`PG`] strip_assume_tac) >>
   qabbrev_tac `q = u with vs_inst_idx := LENGTH sb.cs_current_insts` >>
+  `ghost_sites_placed ctx Gf q` by simp[Abbr `q`] >>
   `q.vs_halted = s.vs_halted /\ q.vs_current_bb = s.vs_current_bb /\
    q.vs_allocas = s.vs_allocas /\ q.vs_alloca_next = s.vs_alloca_next /\
    q.vs_memory = (mstore (off+k) (typed_val_to_w256 ptv v) s).vs_memory /\

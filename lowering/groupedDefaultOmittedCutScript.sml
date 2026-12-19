@@ -68,6 +68,7 @@ Theorem grouped_default_omitted_cut:
   selected_registration_resources ctx fn site 0 last t /\
   (!D exp. gas_origin_ptr_path (D,0,exp,ctx,fn,PG) (s,G,tn) [] (OK t,J,tz)) /\
   expr_sim_inv (ce with ce_vars := FEMPTY) cx env es /\
+  ghost_sites_placed ctx J t /\
   alloca_history fn t /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp t /\
     t.vs_alloca_next + pending_alloca_size fn t <= w2n t.vs_initial_fmp) /\
@@ -81,6 +82,7 @@ Theorem grouped_default_omitted_cut:
       stmt_state_rel H ctx fn (ce with ce_vars := FEMPTY) cx ee u /\
       storage_well_formed_on cx ee (FST H) /\
       ghost_inv_at (DF H) 0 NONE (ce with ce_vars := FEMPTY) cx ee J' tz' u /\
+      ghost_sites_placed ctx J' u /\
       ee.scopes = es.scopes /\ alloca_history fn u /\
       (ctx_has_dalloca ctx ==> allocas_below_fmp u) /\
       ~u.vs_halted /\ u.vs_current_bb = sb.cs_current_bb /\

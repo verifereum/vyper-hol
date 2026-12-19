@@ -31,6 +31,7 @@ Theorem for_array_snapshot_continue_prefix:
   (!fn inst t. frag_reachable ctx func u fn inst t ==> dalloca_fmp_headroom inst t) /\
   ce_locals_declared c env /\ locals_alloc_ok c env /\ expr_body_pre c cx env e es /\
   body_const_cells_agree [(NONE,tops)] cx env es /\
+  ghost_sites_placed ctx Gu u /\
   expr_type e = ArrayT sty bd /\ bound_length bd <= n /\
   evaluate_type (get_tenv cx) sty = SOME stv /\
   evaluate_type (get_tenv cx) typ = SOME tyv /\
@@ -65,6 +66,8 @@ Proof
   disch_then (REPEAT_TCL CHOOSE_THEN (map_every assume_tac o CONJUNCTS)) >>
   rename1 `!D. gas_origin_ptr_path (D,lo,_,ctx,func,PG) (u,Gu,tu) [] (OK tL,GL,tnL)` >>
   rename1 `vs = MAP Value xs` >>
+  `ghost_sites_placed ctx GL tL` by
+    (qpat_assum `ghost_sites_placed ctx Gu u ==> _` (drule_then ACCEPT_TAC)) >>
   `body_for_full_ok cx tyv id loop_body vs /\ body_for_prefix_ok cx tyv id loop_body vs /\
    gas_admissible (eval_for cx tyv id loop_body NONE vs) (stmt_res_ok lctx) em` by
     (qpat_assum `!vs. _ ==> body_for_full_ok _ _ _ _ _ /\ _` irule >> simp[return_def]) >>

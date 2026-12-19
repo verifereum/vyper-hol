@@ -41,6 +41,7 @@ Theorem raw_call_keywords_prefix_from_entry:
   (!z sz. cenv.ce_return_pc = SOME (PtrVar (Var z) sz) ==> not_fresh_at s2 z) /\
   ~tD.vs_halted /\ tD.vs_current_bb = s2.cs_current_bb /\
   tD.vs_inst_idx = LENGTH s2.cs_current_insts /\ alloca_history func tD /\
+  ghost_sites_placed ctx GD tD /\
   return_buf_frame dframe cenv s2 tD /\
   (!fn inst u. frag_reachable ctx func tD fn inst u ==> dalloca_fmp_headroom inst u) /\
   storage_trace_domain cx st0 esD.storage_trace /\
@@ -82,6 +83,7 @@ Theorem raw_call_keywords_prefix_from_entry:
       ghost_inv_at (DF H) lo dframe cenv cx esK GK tnK tk) /\
     ~tk.vs_halted /\ tk.vs_current_bb = s5.cs_current_bb /\
     tk.vs_inst_idx = LENGTH s5.cs_current_insts /\ alloca_history func tk /\
+    ghost_sites_placed ctx GK tk /\
     t4.vs_alloca_next <= tk.vs_alloca_next /\ ghost_kept_at lo cenv esD s4 G4 tn4 t4 GK tnK /\
     EVERY (\x. op_taint tnK x = {}) xs ==>
     gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG) (cx_tops cx) cx st0
@@ -104,7 +106,8 @@ Proof
      qpat_assum `evaluate_type _ _ = SOME (BaseTV (BytesT (Dynamic cap)))` mp_tac >>
      qpat_assum `~is_word_type (post_value_type cenv d)` mp_tac >>
      POP_ASSUM_LIST (K all_tac) >>
-     simp[expr_val_rel_def,exprSimMemDefsTheory.expr_store_bound_def,alloca_room_def] >>
+     simp[expr_val_rel_def, exprSimMemDefsTheory.expr_store_bound_def, alloca_room_def,
+          wordsTheory.dimword_def, venomLayoutTheory.dimindex_256] >>
      rpt strip_tac >> qexists_tac `w2n w` >>
      gvs[exprSimPropsTheory.val_store_size_def,valueEncodingDefsTheory.val_in_memory_def] >>
      qspec_then `LENGTH bs` assume_tac exprSimPropsTheory.le_word_size_mul >> decide_tac) >>
@@ -124,6 +127,17 @@ Proof
 QED
 
 Resume raw_call_keywords_prefix_from_entry[header_end]:
+  `t4.vs_initial_fmp = tD.vs_initial_fmp` by
+    (qpat_assum `(t4 with <|vs_vars := tD.vs_vars; vs_inst_idx := tD.vs_inst_idx|>) = tD`
+       mp_tac >> simp[venomStateTheory.venom_state_component_equality]) >>
+  `ghost_sites_placed ctx G4 t4` by
+    (qpat_assum `G4 = DRESTRICT GD (COMPL {len_var}) |+ (dp_var,(root_base,root_extent))`
+       (fn eq => simp[eq,ptrDisciplineTheory.ghost_sites_placed_def,
+         finite_mapTheory.FLOOKUP_UPDATE,finite_mapTheory.FLOOKUP_DRESTRICT]) >>
+     rpt gen_tac >> IF_CASES_TAC >> simp[] >> strip_tac >>
+     qpat_assum `ghost_sites_placed ctx GD tD`
+       (mp_tac o REWRITE_RULE [ptrDisciplineTheory.ghost_sites_placed_def]) >>
+     metis_tac[]) >>
   `s2.cs_next_var <= s4.cs_next_var` by decide_tac >>
   `(!z sz. cenv.ce_return_buf = SOME (PtrVar (Var z) sz) ==> not_fresh_at s4 z) /\
    (!z sz. cenv.ce_return_pc = SOME (PtrVar (Var z) sz) ==> not_fresh_at s4 z)` by
@@ -199,11 +213,10 @@ Resume raw_call_keywords_prefix_from_entry[keywords]:
   qpat_assum `lower_word_args _ (K _) (MAP gas_shadow_expr kws) h4 = _`
     (assume_tac o SIMP_RULE std_ss [K_DEF]) >>
   qspecl_then [`kws`,`DF`,`lo`,`dframe`,`ctx`,`shadow_ctx`,`PG`,`tops`,
-    `func`,`shadow_func`,`cenv`,`env`,`cx`,`BaseT (UintT 256)`,
+    `func`,`shadow_func`,`cenv`,`env`,`cx`,`\e. BaseT (UintT 256)`,
     `esD`,`st0`,`s4`,`s5`,`h4`,`h5`,`xs`,`t4`,`G4`,`tn4`] mp_tac
-    (Q.INST [`mods` |-> `[(NONE,tops)]`,`exps` |-> `[]`] lower_word_args_sim_full) >>
-  (impl_tac >-
-    (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
+    (Q.INST [`mods` |-> `[(NONE,tops)]`,`exps` |-> `[]`] lower_word_args_by_type_sim_full_kept) >>
+  (impl_tac >- (BETA_TAC >> asm_rewrite_tac [])) >>
   disch_then assume_tac >>
   suspend "keyword_bind"
 QED

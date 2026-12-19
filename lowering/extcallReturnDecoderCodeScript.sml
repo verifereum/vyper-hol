@@ -104,7 +104,8 @@ QED
 
 Theorem return_decoder_opcodes[local]:
   abi_decoder_reentry_opcode ADD /\ abi_decoder_reentry_opcode MUL /\
-  abi_decoder_reentry_opcode AND /\ abi_decoder_reentry_opcode NOT /\
+  abi_decoder_reentry_opcode AND /\ abi_decoder_reentry_opcode OR /\
+  abi_decoder_reentry_opcode NOT /\
   abi_decoder_reentry_opcode EQ /\ abi_decoder_reentry_opcode LT /\
   abi_decoder_reentry_opcode GT /\ abi_decoder_reentry_opcode ISZERO /\
   abi_decoder_reentry_opcode SHL /\ abi_decoder_reentry_opcode SHR /\
@@ -140,6 +141,22 @@ Proof
   ntac 5 (code_db return_code_emit_op) >> simp code_simps
 QED
 
+Theorem return_decoder_code_ptr_bound[local]:
+  !st. return_decoder_code st (SND (compile_abi_decode_ptr_bound ptr_op parent_op hi st))
+Proof
+  rewrite_tac[compile_abi_decode_ptr_bound_def] >>
+  ntac 4 (code_db return_code_emit_op) >>
+  simp code_simps
+QED
+
+Theorem return_decoder_code_end_check[local]:
+  !st. return_decoder_code st (SND (compile_abi_decode_end_check end_op hi st))
+Proof
+  rewrite_tac[compile_abi_decode_end_check_def] >>
+  ntac 2 (code_db return_code_emit_op) >>
+  simp code_simps
+QED
+
 Theorem return_decoder_code_clamp:
   !c v st. return_decoder_code st (SND (compile_abi_clamp_basetype v c st))
 Proof
@@ -167,11 +184,12 @@ Theorem return_decoder_code_getelemptr:
     (SND (compile_getelemptr_abi src dyn off opc base_op hi st))
 Proof
   strip_tac >> rewrite_tac[compile_getelemptr_abi_def] >>
-  code_db return_code_emit_op >> Cases_on `dyn` >> simp[return_code_return] >>
-  code_db return_decoder_code_addr >> ntac 2 (code_db return_code_emit_op) >>
+  code_db return_code_emit_op >> Cases_on `dyn` >>
+  simp[return_code_return] >>
+  code_db return_decoder_code_addr >>
+  ntac 2 (code_db return_code_emit_op) >>
   ho_match_mp_tac return_code_ignore_bind >> conj_tac
-  >- (IF_CASES_TAC >> simp[return_code_return] >>
-      ntac 2 (code_db return_code_emit_op) >> simp code_simps) >>
+  >- (IF_CASES_TAC >> simp[return_code_return, return_decoder_code_ptr_bound]) >>
   simp[return_code_return]
 QED
 
@@ -181,10 +199,12 @@ Theorem return_decoder_code_dyn_elem_ptr:
     (SND (compile_abi_decode_dyn_elem_ptr opc base_op src data hi sz st))
 Proof
   strip_tac >> rewrite_tac[compile_abi_decode_dyn_elem_ptr_def] >>
-  code_db return_decoder_code_addr >> ntac 2 (code_db return_code_emit_op) >>
+  code_db return_decoder_code_addr >>
+  ntac 2 (code_db return_code_emit_op) >>
   ho_match_mp_tac return_code_ignore_bind >> conj_tac
   >- (IF_CASES_TAC >> simp[return_code_return] >>
-      ntac 2 (code_db return_code_emit_op) >> code_dib return_code_emit_void >>
+      rpt gen_tac >> code_dib return_decoder_code_ptr_bound >>
+      IF_CASES_TAC >> simp[return_code_return] >>
       code_db return_code_emit_op >> simp[return_decoder_code_range]) >>
   simp[return_code_return]
 QED
@@ -223,14 +243,17 @@ Resume return_decoder_code_mutual[bytes]:
       code_db return_code_emit_op >> code_dib return_decoder_code_range >>
       simp[return_code_return]) >>
   rpt strip_tac >> code_db return_decoder_code_addr >>
-  ntac 3 (code_db return_code_emit_op) >> code_dib return_code_emit_void >>
+  ntac 3 (code_db return_code_emit_op) >>
+  code_dib return_code_emit_void >>
   ho_match_mp_tac return_code_ignore_bind >> conj_tac
   >- (IF_CASES_TAC >> simp[return_code_return] >>
+      IF_CASES_TAC >> simp[]
+      >- (ntac 2 (code_db return_code_emit_op) >> simp[return_decoder_code_end_check]) >>
       code_db return_code_emit_op >> simp[return_decoder_code_range]) >>
   rpt strip_tac >> IF_CASES_TAC
-  >- (Cases_on `opc` >> simp code_simps) >>
-  ntac 4 (code_db return_code_emit_op) >> code_dib return_code_emit_void >>
-  code_db return_code_emit_op >> simp code_simps
+  >- (ntac 6 (code_db return_code_emit_op) >> code_dib return_code_emit_void >>
+      simp code_simps) >>
+  Cases_on `opc` >> simp code_simps
 QED
 Resume return_decoder_code_mutual[array]:
   rewrite_tac[Once compile_abi_decode_to_buf_def] >> rpt gen_tac >>
@@ -239,14 +262,19 @@ Resume return_decoder_code_mutual[array]:
       code_db return_code_emit_op >> code_dib return_decoder_code_range >>
       simp[return_code_return]) >>
   rpt strip_tac >> code_db return_decoder_code_addr >>
-  ntac 3 (code_db return_code_emit_op) >> code_dib return_code_emit_void >>
+  ntac 3 (code_db return_code_emit_op) >>
+  code_dib return_code_emit_void >>
   ho_match_mp_tac return_code_ignore_bind >> conj_tac
   >- (IF_CASES_TAC >> simp[return_code_return] >>
+      IF_CASES_TAC >> simp[]
+      >- (ntac 3 (code_db return_code_emit_op) >> simp[return_decoder_code_end_check]) >>
       ntac 2 (code_db return_code_emit_op) >> simp[return_decoder_code_range]) >>
-  rpt strip_tac >> code_db return_code_emit_op >> code_dib return_code_emit_void >>
+  rpt strip_tac >> code_db return_code_emit_op >>
+  code_dib return_code_emit_void >>
   simp_tac pure_ss [LET_THM] >> BETA_TAC >> IF_CASES_TAC >> gvs[]
-  >- (ntac 2 (code_db return_code_emit_op) >> code_db return_decoder_code_addr >>
-      code_db return_code_emit_op >> Cases_on `opc` >> simp code_simps) >>
+  >- (ntac 2 (code_db return_code_emit_op) >>
+      code_db return_decoder_code_addr >> code_db return_code_emit_op >>
+      Cases_on `opc` >> simp code_simps) >>
   code_db return_code_alloc_buffer >> code_dib return_code_emit_void >>
   first_x_assum irule >> simp[]
 QED
@@ -255,7 +283,10 @@ Resume return_decoder_code_mutual[complex]:
   simp_tac pure_ss [LET_THM] >> BETA_TAC >> IF_CASES_TAC
   >- (first_x_assum (qspec_then `FOLDR (\(_,abi_sz,_) acc. abi_sz + acc) 0 elems` mp_tac) >>
       simp[]) >>
-  code_db return_code_emit_op >> code_dib return_decoder_code_range >>
+  code_db return_code_emit_op >>
+  ho_match_mp_tac return_code_ignore_bind >> conj_tac
+  >- (IF_CASES_TAC >> simp[return_decoder_code_end_check, return_decoder_code_range]) >>
+  rpt strip_tac >>
   first_x_assum (qspec_then `FOLDR (\(_,abi_sz,_) acc. abi_sz + acc) 0 elems` mp_tac) >>
   simp[]
 QED

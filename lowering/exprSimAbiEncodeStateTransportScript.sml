@@ -632,8 +632,8 @@ Proof
       >- (qpat_assum `alloca_inv actual` mp_tac >>
           simp_tac bool_ss [alloca_inv_def, alloca_next_valid_def] >>
           metis_tac[]) >>
-      qpat_assum `alloca_room ctx func actual` mp_tac >>
-      simp_tac bool_ss [alloca_room_def] >> strip_tac >> decide_tac) >>
+      qpat_assum `alloca_room ctx func actual`
+        (ACCEPT_TAC o MATCH_MP alloca_room_next_lt)) >>
   simp_tac bool_ss [stmt_state_rel_def] >> simp[] >>
   rpt gen_tac >> strip_tac >>
   Cases_on `inst.inst_id = st.cs_next_id`

@@ -1,7 +1,9 @@
 (* Full source/capture/start/length composition for ordinary Slice. *)
 Theory bodyFullBuiltinSliceOrdinary
 Ancestors
-  bodyFullShadowBodyInv
+  bodyFullShadowBodyInv bodyGhostSiteFragment bodyInvCodeProps[qualified]
+  ctorCallFreeMemory[qualified]
+  ctorCallFreeRules[qualified] compilerInstructionSuffix[qualified]
   bodyFullBuiltinSliceDynamicCapture bodyFullBuiltinSliceFixedCapture
   bodyFullBuiltinSliceMemoryTail
   bodyFullPreds bodyFullExprsListFacts bodyFullExprsSingleton bodyFullSimProjection
@@ -45,6 +47,19 @@ fun slice_transport_no_wrap path root =
       qpat_assum root
         (ACCEPT_TAC o MATCH_MP gas_origin_ptr_path_dalloca_fmp_headroom o
          CONJ witness o CONJ no_phi)))
+
+fun slice_capture_placement captured =
+  `alloca_inv t` by
+    (qpat_assum `expr_post (storage_trace_horizon _) ctx func cenv cx src es sa st1 s0 mid _ _ t`
+       (ACCEPT_TAC o cj 2 o MATCH_MP stmt_state_rel_local_ptrs_alloca o
+        MATCH_MP exprSimWordArgsTheory.expr_post_state)) >>
+  qpat_assum `!D. gas_origin_ptr_path _ (t,G1,tn1) [] (OK ^captured,capture_G,capture_tn)`
+    (qspec_then `DF (storage_trace_horizon mid.storage_trace)` (fn path =>
+      qpat_assum `contract_inv mods exps ctx cenv cx` (fn inv =>
+        mp_tac (MATCH_MP (MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO]
+          (Q.INST [`sa` |-> `st1`, `sb` |-> `sc`]
+            ghost_sites_placed_compiled_fragment)) path) inv)))) >>
+  asm_rewrite_tac[];
 
 fun slice_endpoint_bound post horizon =
   qpat_assum post (qspec_then horizon mp_tac) >>
@@ -175,6 +190,8 @@ Theorem slice_builtin_none_vv_full_from_runs:
     e args cx st0 es DF lo d explicit tops source PG.
     compile_slice_data limit (Var src) start cnt N sa = (out,sb) /\
     fn_has_code sa sb func /\ fn_inst_ids_distinct func /\
+    contract_inv cenv.ce_modules exps ctx cenv cx /\ MEM func ctx.ctx_functions /\
+    ghost_sites_placed ctx G s /\
     local_ptrs_reserved cenv sa /\
     (ctx_has_dalloca ctx ==> allocas_below_fmp s /\
       s.vs_alloca_next + pending_alloca_size func s <= w2n s.vs_initial_fmp) /\
@@ -225,7 +242,8 @@ Theorem slice_builtin_none_vv_full_from_runs:
         vv_store_bound cx a a ee (Value result)
           (LocatedValue a (mk_ptr out LocMemory)) t /\
         t.vs_current_bb = sb.cs_current_bb /\ t.vs_inst_idx = LENGTH sb.cs_current_insts /\
-        alloca_history func t /\ s.vs_alloca_next <= t.vs_alloca_next /\
+        alloca_history func t /\ ghost_sites_placed ctx HG t /\
+        s.vs_alloca_next <= t.vs_alloca_next /\
         ghost_inv_at (DF H) lo d cenv cx ee HG tm t /\
         ptr_vv_ok cx a (Value result) (LocatedValue a (mk_ptr out LocMemory)) ee HG tm t /\
         ptr_buf_ok cenv e out HG t /\ ghost_kept_at lo cenv es sa G tn s HG tm /\
@@ -427,6 +445,16 @@ Proof
   disch_then (qx_choose_then `capture_state` (map_every assume_tac o CONJUNCTS)) >>
   qpat_x_assum `capture_state = _` SUBST_ALL_TAC >>
   qabbrev_tac `capture_state = captured with vs_inst_idx := LENGTH sc.cs_current_insts` >>
+  `ghost_sites_placed ctx capture_G capture_state` by
+    (`cs_extends st1 sc` by fs[exprLoweringPropsTheory.ci_mono_def] >>
+     `EVERY (\i. i.inst_opcode <> PARAM) (added_insts st1 sc)` by
+       (rewrite_tac[loweringShapeDefsTheory.added_insts_def,
+                    GSYM ctorCallFreeRulesTheory.state_inst_suffix_def] >>
+        mp_tac (Q.INST [`allow_params` |-> `F`, `P` |-> `\opc. opc <> PARAM`,
+          `prefix_len` |-> `LENGTH (state_insts st1)`, `st` |-> `st1`, `src` |-> `src_op`]
+          ctorCallFreeMemoryTheory.opcode_every_bytestring_src) >>
+        simp[ctorCallFreeRulesTheory.state_inst_suffix_def, rich_listTheory.DROP_LENGTH_NIL]) >>
+     slice_capture_placement ``capture_state:venom_state``) >>
   `ctor_immutable_kept lo [] cenv cx t tn1 capture_state capture_tn` by
     (qpat_assum `capture_tn.t_mem = tn1.t_mem` (fn th => rewrite_tac[ctor_immutable_kept_def,th]) >>
      qpat_assum `captured = t with vs_vars := _`
@@ -502,7 +530,7 @@ Proof
     (mp_tac o REWRITE_RULE [expr_sim_full_def]) >>
   disch_then (qspecl_then [`st0`,`sc`,`sd`,`shadow_sc`,`shadow_sd`,
     `start_op`,`capture_state`,`capture_G`,`capture_tn`] mp_tac) >>
-  (impl_tac >- (simp[] >> first_assum ACCEPT_TAC)) >> strip_tac >>
+  (impl_tac >- (simp[] >> rpt conj_tac >> first_assum ACCEPT_TAC)) >> strip_tac >>
   qmatch_asmsub_abbrev_tac
     `gas_outcome_full_mods _ _ _ _ _ (mid,capture_state,capture_G,capture_tn) start_post _` >>
   irule gasOutcomeFullZeroPrefixModsTheory.gas_outcome_full_mods_zero_prefix >>
@@ -636,7 +664,7 @@ Proof
     (mp_tac o REWRITE_RULE [expr_sim_full_def]) >>
   disch_then (qspecl_then [`st0`,`sd`,`se`,`shadow_sd`,`shadow_se`,
     `len_op`,`start_state`,`start_G`,`start_tn`] mp_tac) >>
-  (impl_tac >- (simp[] >> first_assum ACCEPT_TAC)) >> strip_tac >>
+  (impl_tac >- (simp[] >> rpt conj_tac >> first_assum ACCEPT_TAC)) >> strip_tac >>
   qmatch_asmsub_abbrev_tac
     `gas_outcome_full_mods _ _ _ _ _ (start_mid,start_state,start_G,start_tn) length_post _` >>
   once_rewrite_tac[GSYM vyperStateTheory.bind_assoc] >>
@@ -1019,7 +1047,8 @@ Proof
         vv_store_bound cx a a ee (Value slice_result)
           (LocatedValue a (mk_ptr out LocMemory)) t /\
         t.vs_current_bb = sb.cs_current_bb /\ t.vs_inst_idx = LENGTH sb.cs_current_insts /\
-        alloca_history func t /\ length_state.vs_alloca_next <= t.vs_alloca_next /\
+        alloca_history func t /\ ghost_sites_placed ctx HG t /\
+        length_state.vs_alloca_next <= t.vs_alloca_next /\
         ghost_inv_at (DF H) lo d cenv cx ee HG tm t /\
         ptr_vv_ok cx a (Value slice_result) (LocatedValue a (mk_ptr out LocMemory)) ee HG tm t /\
         ptr_buf_ok cenv (Builtin a (Slice n) [src;start;len]) out HG t /\
@@ -1029,6 +1058,10 @@ Proof
        (ctx_has_dalloca ctx ==> !u. r = Halt u ==> allocas_below_fmp u))` by
     (qpat_assum `a = BaseT _` SUBST_ALL_TAC >>
      asm "tail_run" irule >>
+     `contract_inv cenv.ce_modules exps ctx cenv cx` by
+       (qpat_assum `contract_inv mods exps ctx cenv cx` (fn inv =>
+          ACCEPT_TAC (REWRITE_RULE [GSYM
+            (MATCH_MP bodyInvCodePropsTheory.contract_inv_cenv_modules inv)] inv))) >>
      qpat_assum `compile_slice_data src_len (Var data_name) _ _ _ se = (out,sb)`
        (irule_at Any) >>
      qexistsl_tac [`src_ptr+32w`,`n`,`k`,`i`,`source_bytes`,`[src;start;len]`] >>
@@ -1249,6 +1282,7 @@ Proof
    qpat_assum `ctor_immutable_kept lo (expr_accesses cenv.ce_modules (Builtin a (Slice n) [src;start;len]))
       cenv cx s0 tn0 target tm` mp_tac >>
    qpat_assum `ctx_has_dalloca ctx ==> allocas_below_fmp target` mp_tac >>
+   qpat_assum `ghost_sites_placed ctx HG target` mp_tac >>
    qpat_assum `a = BaseT _` mp_tac >>
    qpat_assum `slice_result = _` mp_tac >>
    POP_ASSUM_LIST (K ALL_TAC) >> rpt strip_tac >>
@@ -1406,6 +1440,18 @@ Resume slice_builtin_none_vv_full_from_runs[fixed_source]:
   disch_then (qx_choosel_then
     [`data_name`,`src_ptr`,`src_word`,`captured`,`capture_G`,`capture_tn`]
     (map_every assume_tac o CONJUNCTS)) >>
+  `ghost_sites_placed ctx capture_G captured` by
+    (`cs_extends st1 sc` by fs[exprLoweringPropsTheory.ci_mono_def] >>
+     `EVERY (\i. i.inst_opcode <> PARAM) (added_insts st1 sc)` by
+       (qpat_assum `compile_alloc_buffer 32 st1 = (buf,sm)`
+          (strip_assume_tac o MATCH_MP compilerInstructionSuffixTheory.added_insts_allocate) >>
+        qpat_assum `emit_void MSTORE [buf.buf_operand;src_op] sm = ((),sc)`
+          (strip_assume_tac o MATCH_MP compilerInstructionSuffixTheory.added_insts_emit_void) >>
+        `cs_extends st1 sm /\ cs_extends sm sc` by
+          fs[exprLoweringPropsTheory.ci_mono_def] >>
+        drule_all compilerInstructionSuffixTheory.added_insts_append >>
+        disch_then SUBST1_TAC >> simp[venomInstTheory.mk_inst_def]) >>
+     slice_capture_placement ``captured:venom_state``) >>
   `lo <= w2n src_ptr` by
     (qpat_assum `allocas_from lo captured` (irule o REWRITE_RULE [allocas_from_def]) >>
      qexistsl_tac [`st1.cs_next_id`,`32`] >> first_assum ACCEPT_TAC) >>
@@ -1488,7 +1534,7 @@ Resume slice_builtin_none_vv_full_from_runs[fixed_source]:
     (mp_tac o REWRITE_RULE [expr_sim_full_def]) >>
   disch_then (qspecl_then [`st0`,`sc`,`sd`,`shadow_sc`,`shadow_sd`,
     `start_op`,`captured`,`capture_G`,`capture_tn`] mp_tac) >>
-  (impl_tac >- (simp[] >> first_assum ACCEPT_TAC)) >> strip_tac >>
+  (impl_tac >- (simp[] >> rpt conj_tac >> first_assum ACCEPT_TAC)) >> strip_tac >>
   qmatch_asmsub_abbrev_tac
     `gas_outcome_full_mods _ _ _ _ _ (mid,captured,capture_G,capture_tn) start_post _` >>
   irule gasOutcomeFullZeroPrefixModsTheory.gas_outcome_full_mods_zero_prefix >>
@@ -1618,7 +1664,7 @@ Resume slice_builtin_none_vv_full_from_runs[fixed_source]:
     (mp_tac o REWRITE_RULE [expr_sim_full_def]) >>
   disch_then (qspecl_then [`st0`,`sd`,`se`,`shadow_sd`,`shadow_se`,
     `len_op`,`start_state`,`start_G`,`start_tn`] mp_tac) >>
-  (impl_tac >- (simp[] >> first_assum ACCEPT_TAC)) >> strip_tac >>
+  (impl_tac >- (simp[] >> rpt conj_tac >> first_assum ACCEPT_TAC)) >> strip_tac >>
   qmatch_asmsub_abbrev_tac
     `gas_outcome_full_mods _ _ _ _ _ (start_mid,start_state,start_G,start_tn) length_post _` >>
   once_rewrite_tac[GSYM vyperStateTheory.bind_assoc] >>
@@ -1944,7 +1990,8 @@ Resume slice_builtin_none_vv_full_from_runs[fixed_source]:
         vv_store_bound cx a a ee (Value slice_result)
           (LocatedValue a (mk_ptr out LocMemory)) t /\
         t.vs_current_bb = sb.cs_current_bb /\ t.vs_inst_idx = LENGTH sb.cs_current_insts /\
-        alloca_history func t /\ length_state.vs_alloca_next <= t.vs_alloca_next /\
+        alloca_history func t /\ ghost_sites_placed ctx HG t /\
+        length_state.vs_alloca_next <= t.vs_alloca_next /\
         ghost_inv_at (DF H) lo d cenv cx ee HG tm t /\
         ptr_vv_ok cx a (Value slice_result) (LocatedValue a (mk_ptr out LocMemory)) ee HG tm t /\
         ptr_buf_ok cenv (Builtin a (Slice n) [src;start;len]) out HG t /\
@@ -1954,6 +2001,10 @@ Resume slice_builtin_none_vv_full_from_runs[fixed_source]:
        (ctx_has_dalloca ctx ==> !u. r = Halt u ==> allocas_below_fmp u))` by
      (qpat_assum `a = BaseT _` SUBST_ALL_TAC >>
       asm "tail_run" irule >>
+      `contract_inv cenv.ce_modules exps ctx cenv cx` by
+       (qpat_assum `contract_inv mods exps ctx cenv cx` (fn inv =>
+          ACCEPT_TAC (REWRITE_RULE [GSYM
+            (MATCH_MP bodyInvCodePropsTheory.contract_inv_cenv_modules inv)] inv))) >>
       qpat_assum `compile_slice_data (Lit (n2w m)) (Var data_name) _ _ _ se = (out,sb)`
         (irule_at Any) >>
       qexistsl_tac [`src_ptr`,`n`,`k`,`i`,`source_bytes`,`[src;start;len]`] >>
@@ -2198,6 +2249,7 @@ Resume slice_builtin_none_vv_full_from_runs[fixed_source]:
    qpat_assum `ctor_immutable_kept lo (expr_accesses cenv.ce_modules (Builtin a (Slice n) [src;start;len]))
       cenv cx s0 tn0 target tm` mp_tac >>
    qpat_assum `ctx_has_dalloca ctx ==> allocas_below_fmp target` mp_tac >>
+   qpat_assum `ghost_sites_placed ctx HG target` mp_tac >>
    qpat_assum `a = BaseT _` mp_tac >>
    POP_ASSUM_LIST (K ALL_TAC) >> rpt strip_tac >>
    gvs[contextTheory.mk_ptr_def,compileEnvTheory.is_bytestring_type_def]))

@@ -15,7 +15,7 @@ Theorem abi_decode_member_setup_empty_phi:
 Proof
   Cases_on `dyn` >> Cases_on `hi = Lit 0w` >> Cases_on `base_op = Lit 0w` >>
   simp[abi_decode_member_setup_def, compile_getelemptr_abi_def,
-    compile_abi_dec_addr_def, comp_bind_def, comp_ignore_bind_def,
+    compile_abi_dec_addr_def, compile_abi_decode_ptr_bound_def, comp_bind_def, comp_ignore_bind_def,
     comp_return_def, emit_op_def, emit_void_def, fresh_var_def,
     fresh_id_def, emit_def] >>
   rpt (pairarg_tac >> gvs[]) >> rpt strip_tac >>
@@ -87,7 +87,7 @@ Proof
   qpat_x_assum `abi_decode_member_setup _ _ _ _ _ _ _ _ _ = _` mp_tac >>
   Cases_on `dyn` >> Cases_on `hi = Lit 0w` >> Cases_on `base_op = Lit 0w` >>
   simp[abi_decode_member_setup_def, compile_getelemptr_abi_def,
-    compile_abi_dec_addr_def, comp_bind_def, comp_ignore_bind_def,
+    compile_abi_dec_addr_def, compile_abi_decode_ptr_bound_def, comp_bind_def, comp_ignore_bind_def,
     comp_return_def, emit_op_def, emit_void_def, fresh_var_def,
     fresh_id_def, emit_def] >>
   rpt (pairarg_tac >> gvs[]) >> rpt strip_tac >> gvs[ci_mono_def]

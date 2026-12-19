@@ -67,8 +67,10 @@ Proof
             metis_tac[bodySimTheory.body_inv_modules_aligned] >>
           drule_all_then assume_tac copies_subscript_base_not_array_slot_base >>
           drule_all subscript_array_copy_snapshot_caller_frame >>
-          disch_then (qspecl_then [`gas_explicit_sites ctx shadow_ctx`,`PG`]
+          disch_then (qspecl_then [`[]`,`gas_explicit_sites ctx shadow_ctx`,`PG`]
             strip_assume_tac) >>
+          `contract_inv [(NONE,tops)] [] ctx cenv cx` by
+            (drule_then ACCEPT_TAC bodySimTheory.body_inv_contract) >>
           qexistsl [`u`,`Gc`,`tnc`,`q`,`w`,`atv`] >> simp[]) >>
       first_assum ACCEPT_TAC) >>
   `~copies_subscript_base cenv e1 e2` by fs[] >>
