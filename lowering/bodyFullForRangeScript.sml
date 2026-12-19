@@ -93,13 +93,13 @@ Theorem range_body_static_transport_mods:
     module_body_inv mods src tops cenv cx /\
     stmts_exprs_ok (cenv with ce_var_type updated_by (id =+ SOME typ)) body /\
     IS_SOME (type_stmts (extend_local env id typ F) ret_ty body) /\
-    frame_ret_ok_full_mods mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+    frame_ret_ok_full_mods F mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
       cx RetQ cenv ret_ty ==>
     same_frame cenv bc /\
     contract_inv mods exps ctx bc cx /\
     module_body_inv mods src tops bc cx /\
     stmts_exprs_ok bc body /\
-    frame_ret_ok_full_mods mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+    frame_ret_ok_full_mods F mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
       cx RetQ bc ret_ty /\
     ?body_env'. type_stmts (extend_local env id typ F) ret_ty body = SOME body_env'
 Proof
@@ -110,7 +110,7 @@ Proof
   rpt (conj_tac >- first_assum ACCEPT_TAC) >>
   conj_tac >- (drule_all for_declare_stmts_exprs_ok >> simp[]) >>
   reverse conj_tac >- gvs[optionTheory.IS_SOME_EXISTS] >>
-  qpat_x_assum `frame_ret_ok_full_mods _ _ _ _ _ _` mp_tac >>
+  qpat_x_assum `frame_ret_ok_full_mods F _ _ _ _ _ _` mp_tac >>
   pure_rewrite_tac[bodyFullPostsModsTheory.frame_ret_ok_full_mods_def] >>
   rpt strip_tac >> first_x_assum irule >>
   metis_tac[same_frame_trans]
@@ -125,13 +125,13 @@ Theorem range_body_static_transport:
      module_body_inv mods cenv.ce_module tops cenv cx) /\
     stmts_exprs_ok (cenv with ce_var_type updated_by (id =+ SOME typ)) body /\
     IS_SOME (type_stmts (extend_local env id typ F) ret_ty body) /\
-    frame_ret_ok_full_mods mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+    frame_ret_ok_full_mods F mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
       cx RetQ cenv ret_ty ==>
     same_frame cenv bc /\
     (contract_inv mods exps ctx bc cx /\
      module_body_inv mods bc.ce_module tops bc cx) /\
     stmts_exprs_ok bc body /\
-    frame_ret_ok_full_mods mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+    frame_ret_ok_full_mods F mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
       cx RetQ bc ret_ty /\
     ?body_env'. type_stmts (extend_local env id typ F) ret_ty body = SOME body_env'
 Proof
@@ -2305,7 +2305,7 @@ Theorem range_full_body_entry:
            IS_SOME (FLOOKUP cenv.ce_module_vars key)) /\
     call_evaluation_safe cx
       (int_calls_stmt (For id typ (Range e1 e2) bound body)) /\
-    frame_ret_ok_full_mods mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx RetQ cenv
+    frame_ret_ok_full_mods F mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx RetQ cenv
       ret_ty /\ evaluate_type (get_tenv cx) typ = SOME tyv /\
     stmt_env cenv lctx ret_ty (For id typ (Range e1 e2) bound body) sa =
     (cenv,sb) /\
@@ -2445,7 +2445,7 @@ Theorem range_full_body_entry:
              IS_SOME (FLOOKUP (extend_local env id typ F).bare_global_assignable key) ==>
              IS_SOME (FLOOKUP bc.ce_module_vars key)) /\
       call_evaluation_safe cx (int_calls_stmts body) /\
-      frame_ret_ok_full_mods mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx RetQ bc
+      frame_ret_ok_full_mods F mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx RetQ bc
         ret_ty /\ local_ptrs_reserved bc sb0 /\ ~block_is_terminated sb0 /\
       (!H. dead_lo_ok H (DF H) lo bc cx) /\
       (!x z. bc.ce_return_buf = SOME (PtrVar (Var x) z) ==> not_fresh_at sb0 x) /\
@@ -4698,7 +4698,7 @@ val range_full_round_statement = ``
            IS_SOME (FLOOKUP cenv.ce_module_vars key)) /\
     call_evaluation_safe cx
       (int_calls_stmt (For id typ (Range e1 e2) bound body)) /\
-    frame_ret_ok_full_mods mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx RetQ cenv
+    frame_ret_ok_full_mods bool$F mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx RetQ cenv
       ret_ty /\ evaluate_type (get_tenv cx) typ = SOME tyv /\
     stmt_env cenv lctx ret_ty (For id typ (Range e1 e2) bound body) sa =
     (cenv,sb) /\
@@ -4864,7 +4864,7 @@ val range_full_round_statement = ``
              IS_SOME (FLOOKUP (extend_local env id typ F).bare_global_assignable key) ==>
              IS_SOME (FLOOKUP bc.ce_module_vars key)) /\
       call_evaluation_safe cx (int_calls_stmts body) /\
-      frame_ret_ok_full_mods mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx RetQ bc
+      frame_ret_ok_full_mods bool$F mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx RetQ bc
         ret_ty /\ local_ptrs_reserved bc sb0 /\ ~block_is_terminated sb0 /\
       (!(H :(bool # 256 word # type_value) list # num list).
          dead_lo_ok H (DF H) lo bc cx) /\
@@ -6174,7 +6174,7 @@ Theorem compile_for_range_frag_full:
          IS_SOME (FLOOKUP env.bare_global_assignable key) ==>
          IS_SOME (FLOOKUP cenv.ce_module_vars key)) /\
   call_evaluation_safe cx (int_calls_stmt (For id typ (Range e1 e2) n body)) /\
-  frame_ret_ok_full_mods mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  frame_ret_ok_full_mods F mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
     cx RetQ cenv ret_ty
  ) ==>
  stmt_frag_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
