@@ -675,8 +675,7 @@ Theorem focus_joint_selectable_stop_or_guards_at[local]:
     (inst9.inst_opcode <> INVOKE /\ ~is_terminator inst9.inst_opcode ==>
       source_memory_reads_disjoint cpl inst9 s9 /\
       context_source_memory_writes_disjoint cpl inst9 s9) /\
-    ((guarded \/ fin = asm_opt_finalizer) ==>
-      !dst x sz src off.
+    (!dst x sz src off.
         inst9.inst_opcode = CODECOPY /\ inst9.inst_operands = [dst; Var x; sz] /\
         code_end_var fn9 x /\ eval_operand (Var x) s9 = SOME src /\
         FLOOKUP asm_lo "code_end" = SOME off ==>
@@ -699,8 +698,7 @@ Theorem focus_joint_selectable_stop_or_guards_at[local]:
         (?ex u. step_inst 0 C9 inst9 s9 = Abort ex u)) /\
        ~in_revert_forward fn9 s9 /\
        visit_memory_guard cpl inst9 s9 /\
-       ((guarded \/ fin = asm_opt_finalizer) ==>
-         !dst x sz src off.
+       (!dst x sz src off.
            inst9.inst_opcode = CODECOPY /\ inst9.inst_operands = [dst; Var x; sz] /\
            code_end_var fn9 x /\ eval_operand (Var x) s9 = SOME src /\
            FLOOKUP asm_lo "code_end" = SOME off ==>
@@ -708,8 +706,7 @@ Theorem focus_joint_selectable_stop_or_guards_at[local]:
        active_inst fn9 inst9 s9) \/
      in_revert_forward fn9 s9 \/
      (inst9.inst_opcode <> INVOKE /\ ~visit_memory_guard cpl inst9 s9) \/
-     ((guarded \/ fin = asm_opt_finalizer) /\
-      ?dst x sz src off.
+     (?dst x sz src off.
         inst9.inst_opcode = CODECOPY /\ inst9.inst_operands = [dst; Var x; sz] /\
         code_end_var fn9 x /\ eval_operand (Var x) s9 = SOME src /\
         FLOOKUP asm_lo "code_end" = SOME off /\
@@ -2760,8 +2757,7 @@ Theorem focus_uniform_frontier_for:
   (inst9.inst_opcode <> INVOKE /\ ~is_terminator inst9.inst_opcode ==>
     source_memory_reads_disjoint cpl inst9 s9 /\
     context_source_memory_writes_disjoint cpl inst9 s9) /\
-  ((guarded \/ fin = asm_opt_finalizer) ==>
-    !dst x sz src off.
+  (!dst x sz src off.
       inst9.inst_opcode = CODECOPY /\ inst9.inst_operands = [dst; Var x; sz] /\
       code_end_var fn9 x /\ eval_operand (Var x) s9 = SOME src /\
       FLOOKUP asm_lo "code_end" = SOME off ==>
@@ -3026,15 +3022,13 @@ Theorem focus_uniform_frontier_for:
         inst9.inst_opcode <> INVOKE /\
         ((?u. step_inst 0 (stage 9) inst9 s9 = Halt u) \/ (?ex u. step_inst 0 (stage 9) inst9 s9 = Abort ex u)) /\
         ~in_revert_forward fn9 s9 /\ visit_memory_guard cpl inst9 s9 /\
-        ((guarded \/ fin = asm_opt_finalizer) ==>
-          !dst x sz src off. inst9.inst_opcode = CODECOPY /\
+        (!dst x sz src off. inst9.inst_opcode = CODECOPY /\
             inst9.inst_operands = [dst; Var x; sz] /\ code_end_var fn9 x /\
             eval_operand (Var x) s9 = SOME src /\ FLOOKUP asm_lo "code_end" = SOME off ==>
             w2n (src - n2w off) < dimword (:256) DIV 2)) \/
     in_revert_forward fn9 s9 \/
     (inst9.inst_opcode <> INVOKE /\ ~visit_memory_guard cpl inst9 s9) \/
-    ((guarded \/ fin = asm_opt_finalizer) /\
-      ?dst x sz src off. inst9.inst_opcode = CODECOPY /\
+    (?dst x sz src off. inst9.inst_opcode = CODECOPY /\
         inst9.inst_operands = [dst; Var x; sz] /\ code_end_var fn9 x /\
         eval_operand (Var x) s9 = SOME src /\
         FLOOKUP asm_lo "code_end" = SOME off /\
@@ -3217,10 +3211,9 @@ Resume focus_uniform_frontier_for[search]:
   disch_then (qspec_then `0` (fn th =>
     qpat_assum `stage 9 = out.po_unit.cu_context`
       (fn eq => assume_tac (ONCE_REWRITE_RULE [GSYM eq] th)))) >>
-  drule_all (Q.INST [`guarded` |-> `guarded`, `cpl` |-> `cpl`,
-    `fin` |-> `fin`, `asm_lo` |-> `asm_lo`,
+  drule_all (Q.INST [`cpl` |-> `cpl`, `asm_lo` |-> `asm_lo`,
     `fuel` |-> `N-d`] focus_joint_selectable_stop_or_guards_at) >>
-  disch_then (qspecl_then [`guarded`,`fin`,`d`,`cpl`,`asm_lo`,`N`]
+  disch_then (qspecl_then [`d`,`cpl`,`asm_lo`,`N`]
     (DISJ_CASES_THEN2 (map_every assume_tac o CONJUNCTS)
       (CONJUNCTS_THEN2 assume_tac assume_tac)))
   >- suspend "advance" >>
@@ -3320,9 +3313,7 @@ Resume focus_uniform_frontier_for[advance]:
     FIRST [first_assum ACCEPT_TAC,
       qpat_assum `j = LENGTH evs8` (rewrite_tac o single o SYM) >> first_assum ACCEPT_TAC,
       disch_tac >>
-      qpat_assum `(guarded \/ fin = asm_opt_finalizer) ==> !dst x sz src off. _`
-        (fn bound => qpat_assum `fin = asm_opt_finalizer`
-          (ACCEPT_TAC o MATCH_MP bound o DISJ2 ``guarded:bool``))])) >>
+      first_assum ACCEPT_TAC])) >>
   disch_then (qx_choosel_then
     [`ev9`,`q9'`,`n`,`ast'`,`ss'`,`N'`,`raw_slots'`,`sites'`,`unused'`,
      `evs8'`,`qs8'`,`evs9'`,`qs9'`,`current'`,`saved'`,`asm_fuel'`,`j'`,`obs'`,
@@ -3388,8 +3379,7 @@ Resume focus_uniform_frontier_for[ledger]:
             (inst9.inst_opcode <> INVOKE /\ ~is_terminator inst9.inst_opcode ==>
              source_memory_reads_disjoint cpl inst9 s9 /\
              context_source_memory_writes_disjoint cpl inst9 s9) /\
-            ((guarded \/ fin = asm_opt_finalizer) ==>
-             !dst x sz src off.
+            (!dst x sz src off.
                inst9.inst_opcode = CODECOPY /\ inst9.inst_operands = [dst; Var x; sz] /\
                code_end_var fn9 x /\ eval_operand (Var x) s9 = SOME src /\
                FLOOKUP asm_lo "code_end" = SOME off ==>
