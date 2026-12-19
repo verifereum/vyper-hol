@@ -2563,6 +2563,93 @@ Proof
   gen_tac >> match_mp_tac (full_beta write_step_unwrap_value) >> simp[]
 QED
 
+fun write_bind_tac result_ty post =
+  ho_match_mp_tac (full_beta (Q.INST [`post` |-> post]
+    (INST_TYPE [alpha |-> result_ty] write_step_bind)));
+
+val write_ignore_tac = fn post =>
+  ho_match_mp_tac (full_beta (Q.INST [`midpost` |-> post] write_step_ignore_bind));
+
+Triviality write_step_stage_intcall_args:
+  ALL_DISTINCT (state_insts last) /\ ^unique_nonassign_definitions func ==>
+  !es flags tys.
+    (!e. MEM e es ==> ^(inst [alpha |-> ``:vyper_value``] write_step) last
+      (^write_base_invariant P first last func ce reserved) (cfn cenv (expr_type e) e)
+      (\v. ^write_base_invariant P first last func ce reserved)) ==>
+    ^(inst [alpha |-> ``:operand list``] write_step) last
+      (^write_base_invariant P first last func ce reserved)
+      (compile_stage_intcall_args cfn cenv es flags tys)
+      (\v. ^write_base_invariant P first last func ce reserved)
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> strip_tac >> Induct
+  >- (PURE_REWRITE_TAC [exprLoweringTheory.compile_stage_intcall_args_def] >>
+      rpt gen_tac >> disch_tac >> write_base_return_tac) >>
+  rpt gen_tac >> strip_tac >> rename1 `e :: es` >>
+  qpat_x_assum `!ex. MEM ex ((e:expr)::es) ==> _`
+    (fn th =>
+      let
+        val step = REWRITE_RULE [MEM] (Q.SPEC `e` th)
+        val elem = #1 (dest_forall (concl th))
+        val at_tail = GEN elem (CONJUNCT2 (REWRITE_RULE [MEM, DISJ_IMP_THM] (SPEC elem th)))
+      in
+        assume_tac step >> assume_tac at_tail
+      end) >>
+  `!fs ts. ^(inst [alpha |-> ``:operand list``] write_step) last
+     (^write_base_invariant P first last func ce reserved)
+     (compile_stage_intcall_args cfn cenv es fs ts)
+     (\v. ^write_base_invariant P first last func ce reserved)` by
+    (CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> rpt gen_tac >>
+     qpat_assum `!fs ts. _ ==> _` (qspecl_then [`fs`, `ts`] match_mp_tac) >>
+     first_assum ACCEPT_TAC) >>
+  Cases_on `flags` >> Cases_on `tys` >>
+  TRY (rename1 `compile_stage_intcall_args cfn cenv (_::_) (is_stack::_) (_::_)` >>
+       Cases_on `is_stack`) >>
+  PURE_REWRITE_TAC [exprLoweringTheory.compile_stage_intcall_args_def, LET_THM] >> BETA_TAC >>
+  (write_bind_tac ``:vyper_value`` `\v. ^write_base_invariant P first last func ce reserved` >> conj_tac
+   >- first_assum ACCEPT_TAC >> qx_gen_tac `vv`) >>
+  all_tac >~ [`compile_alloc_buffer`] >-
+    (write_bind_tac ``:buffer`` `\buf. ^write_at P first last func ce reserved buf.buf_operand` >> BETA_TAC >>
+     conj_tac
+     >- (match_mp_tac (full_beta write_step_alloc_buffer) >> simp[]) >>
+     qx_gen_tac `buf` >>
+     write_bind_tac ``:operand`` `\v. ^write_at P first last func ce reserved buf.buf_operand` >>
+     conj_tac
+     >- (ho_match_mp_tac (full_beta (Q.INST [
+           `pre` |-> `^write_base_invariant P first last func ce reserved`,
+           `post` |-> `\v. ^write_base_invariant P first last func ce reserved`,
+           `frame` |-> `\issued. ^usable_write_operand P func issued buf.buf_operand`]
+           (INST_TYPE [alpha |-> ``:operand``] write_step_keep_issued))) >>
+         conj_tac
+         >- (match_mp_tac (full_beta write_step_unwrap_value) >> simp[]) >>
+         MATCH_ACCEPT_TAC (GEN_ALL (full_beta usable_write_operand_mono))) >>
+     qx_gen_tac `v` >>
+     write_ignore_tac `^write_at P first last func ce reserved buf.buf_operand` >>
+     conj_tac
+     >- (REPEAT write_action_cases_tac >>
+         FIRST [match_mp_tac (full_beta write_step_store_or_copy) >> simp[],
+           match_mp_tac (full_beta write_step_store_memory) >> simp[],
+           (write_ignore_tac `^write_at P first last func ce reserved buf.buf_operand` >>
+            conj_tac
+            >- MATCH_ACCEPT_TAC (full_beta write_step_store_bytestring) >>
+            MATCH_ACCEPT_TAC (full_beta (Q.INST [`pre` |->
+              `^write_at P first last func ce reserved buf.buf_operand`]
+              (INST_TYPE [alpha |-> ``:unit``] write_step_return_frame))))]) >>
+     ho_match_mp_tac (full_beta (Q.INST [
+       `pre'` |-> `^write_base_invariant P first last func ce reserved`,
+       `post'` |-> `\v. ^write_base_invariant P first last func ce reserved`]
+       (INST_TYPE [alpha |-> ``:operand list``] write_step_consequence))) >>
+     conj_tac >- simp[] >> conj_tac >| [ALL_TAC, simp[]] >>
+     write_bind_tac ``:operand list`` `\v. ^write_base_invariant P first last func ce reserved` >>
+     conj_tac >- first_assum (MATCH_ACCEPT_TAC o full_beta o SPEC_ALL) >>
+     gen_tac >> write_base_return_tac) >>
+  (write_bind_tac ``:operand`` `\v. ^write_base_invariant P first last func ce reserved` >>
+   conj_tac >- (match_mp_tac (full_beta write_step_unwrap_value) >> simp[]) >>
+   gen_tac >>
+   write_bind_tac ``:operand list`` `\v. ^write_base_invariant P first last func ce reserved` >>
+   conj_tac >- first_assum (MATCH_ACCEPT_TAC o full_beta o SPEC_ALL) >>
+   gen_tac >> write_base_return_tac)
+QED
+
 Triviality drop_instruction_prefix:
   DROP (LENGTH xs + LENGTH ys) (xs ++ (ys ++ zs)) = zs
 Proof
