@@ -15,19 +15,11 @@ Libs
 
 val dim256 = fcpLib.INDEX_CONV ``dimindex(:256)``;
 
-val w2i_simp = [integer_wordTheory.w2i_1, integer_wordTheory.w2i_def,
-  wordsTheory.word_msb_n2w, wordsTheory.w2n_n2w,
-  wordsTheory.dimword_def, dim256];
-
 (* w2i bounds specialized to 256 bits, stated with INT256_MIN/MAX *)
 val w2i_le_256 = INST_TYPE [alpha |-> ``:256``] integer_wordTheory.w2i_le
   |> REWRITE_RULE [GSYM INT256_MAX_def];
 val w2i_ge_256 = INST_TYPE [alpha |-> ``:256``] integer_wordTheory.w2i_ge
   |> REWRITE_RULE [GSYM INT256_MIN_def];
-
-(* w2i_eq_w2n specialized to 256 bits and universally quantified *)
-val w2i_eq_w2n_256 = GEN ``w:256 word``
-  (INST_TYPE [alpha |-> ``:256``] integer_wordTheory.w2i_eq_w2n);
 
 (* w2i_i2w specialized to 256 bits using INT256_MIN/MAX *)
 val w2i_i2w_256 =
@@ -66,153 +58,13 @@ Proof
        wordsTheory.INT_MIN_def, wordsTheory.dimword_def, dim256]
 QED
 
-(* === eval_range soundness shared tactics === *)
-
-(* Standard gvs arguments for closing VR_Top/Bottom/constant and normalizing ¬(<)/¬(≤) *)
-val eval_range_gvs_args =
-  [in_range_top, in_range_def, vr_lo_def, vr_hi_def,
-   in_range_constant, int256_min_neg, int256_max_pos,
-   integerTheory.INT_NOT_LT, integerTheory.INT_NOT_LE];
-
-(* Close goals with false assumption 0 ≤ INT256_MIN *)
-val vr_top_contra_tac =
-  TRY (mp_tac int256_min_neg >> intLib.ARITH_TAC >> NO_TAC);
-
-(* w2i/w2n sign bridge — shared tactic for both helpers *)
-val w2n_sign_tac =
-  rpt gen_tac >> strip_tac >>
-  REWRITE_TAC[w2i_eq_w2n_256] >>
-  rpt (first_x_assum (mp_tac o REWRITE_RULE [w2i_eq_w2n_256])) >>
-  mp_tac (Q.SPEC `w1` (INST_TYPE [alpha |-> ``:256``] wordsTheory.w2n_lt)) >>
-  mp_tac (Q.SPEC `w2` (INST_TYPE [alpha |-> ``:256``] wordsTheory.w2n_lt)) >>
-  mp_tac (INST_TYPE [alpha |-> ``:256``] wordsTheory.dimword_IS_TWICE_INT_MIN) >>
-  rpt IF_CASES_TAC >> rpt strip_tac >> intLib.ARITH_TAC;
-
-(* Cross-sign: negative w2i ⇒ strictly larger w2n than non-negative w2i *)
-Theorem cross_sign_w2n[local]:
-  ∀(w1:256 word) (w2:256 word). w2i w1 < 0 ∧ 0 ≤ w2i w2 ⇒ w2n w2 < w2n w1
-Proof
-  w2n_sign_tac
-QED
-
-(* Same-sign: w2n order = w2i order when both signs agree *)
-Theorem same_sign_w2n[local]:
-  ∀(w1:256 word) (w2:256 word).
-    (0 ≤ w2i w1 ∧ 0 ≤ w2i w2) ∨ (w2i w1 < 0 ∧ w2i w2 < 0) ⇒
-    (w2n w1 < w2n w2 ⇔ w2i w1 < w2i w2)
-Proof
-  w2n_sign_tac
-QED
-
-Triviality signed_bounds_imply_w2n_lt[local]:
-  ∀lo1 hi1 lo2 hi2 (w1:256 word) (w2:256 word).
-    lo1 ≤ w2i w1 ∧ w2i w1 ≤ hi1 ∧
-    lo2 ≤ w2i w2 ∧ w2i w2 ≤ hi2 ∧
-    ¬(lo1 < 0 ∧ hi1 >= 0) ∧
-    ¬(lo2 < 0 ∧ hi2 >= 0) ∧
-    ¬(hi1 < 0 ∧ lo2 >= 0) ∧
-    ¬(lo1 >= 0 ∧ hi2 < 0) ∧
-    hi1 < lo2 ⇒
-    w2n w1 < w2n w2
-Proof
-  rpt strip_tac >>
-  Cases_on `w2i w1 < 0`
-  >- (`w2i w2 < 0` by intLib.ARITH_TAC >>
-      mp_tac (Q.SPECL [`w1`,`w2`] same_sign_w2n) >>
-      impl_tac >- simp[] >>
-      intLib.ARITH_TAC) >>
-  `0 <= w2i w1` by intLib.ARITH_TAC >>
-  `0 <= w2i w2` by intLib.ARITH_TAC >>
-  mp_tac (Q.SPECL [`w1`,`w2`] same_sign_w2n) >>
-  impl_tac >- simp[] >>
-  intLib.ARITH_TAC
-QED
-
-Triviality signed_bounds_w2n_lt_contra[local]:
-  ∀lo1 hi1 lo2 hi2 (w1:256 word) (w2:256 word).
-    lo1 ≤ w2i w1 ∧ w2i w1 ≤ hi1 ∧
-    lo2 ≤ w2i w2 ∧ w2i w2 ≤ hi2 ∧
-    ¬(lo1 < 0 ∧ hi1 >= 0 ∨ lo2 < 0 ∧ hi2 >= 0) ∧
-    ¬(hi1 < 0 ∧ lo2 >= 0) ∧
-    ¬(lo1 >= 0 ∧ hi2 < 0) ∧
-    hi1 < lo2 ∧
-    ¬(w2n w1 < w2n w2) ⇒
-    F
-Proof
-  rpt strip_tac >>
-  `¬(lo1 < 0 ∧ hi1 >= 0)` by (strip_tac >> gvs[]) >>
-  `¬(lo2 < 0 ∧ hi2 >= 0)` by (strip_tac >> gvs[]) >>
-  qspecl_then [`lo1`,`hi1`,`lo2`,`hi2`,`w1`,`w2`] mp_tac
-    signed_bounds_imply_w2n_lt >>
-  impl_tac >- gvs[] >>
-  simp[]
-QED
-
-Triviality signed_bounds_w2n_lt_false[local]:
-  ∀lo1 hi1 lo2 hi2 (w1:256 word) (w2:256 word).
-    lo1 ≤ w2i w1 ∧ w2i w1 ≤ hi1 ∧
-    lo2 ≤ w2i w2 ∧ w2i w2 ≤ hi2 ∧
-    ¬(lo1 < 0 ∧ hi1 >= 0 ∨ lo2 < 0 ∧ hi2 >= 0) ∧
-    ¬(hi1 < 0 ∧ lo2 >= 0) ∧
-    ¬(lo1 >= 0 ∧ hi2 < 0) ∧
-    lo1 >= hi2 ∧
-    w2n w1 < w2n w2 ⇒
-    F
-Proof
-  rpt strip_tac >>
-  Cases_on `w2i w1 < 0`
-  >- (`w2i w2 < 0` by intLib.ARITH_TAC >>
-      mp_tac (Q.SPECL [`w1`,`w2`] same_sign_w2n) >>
-      impl_tac >- simp[] >>
-      intLib.ARITH_TAC) >>
-  `0 <= w2i w1` by intLib.ARITH_TAC >>
-  `0 <= w2i w2` by intLib.ARITH_TAC >>
-  mp_tac (Q.SPECL [`w1`,`w2`] same_sign_w2n) >>
-  impl_tac >- simp[] >>
-  intLib.ARITH_TAC
-QED
-
-Triviality signed_bounds_w2n_gt_contra[local]:
-  ∀lo1 hi1 lo2 hi2 (w1:256 word) (w2:256 word).
-    lo1 ≤ w2i w1 ∧ w2i w1 ≤ hi1 ∧
-    lo2 ≤ w2i w2 ∧ w2i w2 ≤ hi2 ∧
-    ¬(lo1 < 0 ∧ hi1 >= 0 ∨ lo2 < 0 ∧ hi2 >= 0) ∧
-    ¬(hi1 < 0 ∧ lo2 >= 0) ∧
-    ¬(lo1 >= 0 ∧ hi2 < 0) ∧
-    lo1 > hi2 ∧
-    ¬(w2n w1 > w2n w2) ⇒
-    F
-Proof
-  rpt strip_tac >>
-  qspecl_then [`lo2`,`hi2`,`lo1`,`hi1`,`w2`,`w1`] mp_tac
-    signed_bounds_w2n_lt_contra >>
-  impl_tac >- (gvs[arithmeticTheory.GREATER_DEF] >> intLib.ARITH_TAC) >>
-  simp[arithmeticTheory.GREATER_DEF]
-QED
-
-Triviality signed_bounds_w2n_gt_false[local]:
-  ∀lo1 hi1 lo2 hi2 (w1:256 word) (w2:256 word).
-    lo1 ≤ w2i w1 ∧ w2i w1 ≤ hi1 ∧
-    lo2 ≤ w2i w2 ∧ w2i w2 ≤ hi2 ∧
-    ¬(lo1 < 0 ∧ hi1 >= 0 ∨ lo2 < 0 ∧ hi2 >= 0) ∧
-    ¬(hi1 < 0 ∧ lo2 >= 0) ∧
-    ¬(lo1 >= 0 ∧ hi2 < 0) ∧
-    hi1 <= lo2 ∧
-    w2n w1 > w2n w2 ⇒
-    F
-Proof
-  rpt strip_tac >>
-  qspecl_then [`lo2`,`hi2`,`lo1`,`hi1`,`w2`,`w1`] mp_tac
-    signed_bounds_w2n_lt_false >>
-  impl_tac >- (gvs[arithmeticTheory.GREATER_DEF] >> intLib.ARITH_TAC) >>
-  simp[arithmeticTheory.GREATER_DEF]
-QED
-
 (* Boolean result is always in [0,1] *)
 Theorem in_range_bool_result[local]:
   ∀b:bool. in_range vr_bool_range (if b then (1w:256 word) else 0w)
 Proof
-  rw[in_range_def, vr_bool_range_def] >> simp w2i_simp
+  gen_tac >> simp[vr_bool_range_def] >>
+  irule in_range_unsigned_intro >>
+  Cases_on `b` >> simp[wordsTheory.w2n_n2w, wordsTheory.dimword_def, dim256]
 QED
 
 (* wrap256_signed in terms of INT_MIN/dimword *)
@@ -257,60 +109,6 @@ Proof
     gvs[] >> intLib.COOPER_TAC)
 QED
 
-(* Corollaries: wrap256_signed models word +, -, * *)
-Theorem w2i_add_wrap256[local]:
-  ∀w1 w2:256 word. w2i (w1 + w2) = wrap256_signed (w2i w1 + w2i w2)
-Proof
-  rw[GSYM integer_wordTheory.word_add_i2w, w2i_i2w_wrap256]
-QED
-
-Theorem w2i_sub_wrap256[local]:
-  ∀w1 w2:256 word. w2i (w1 - w2) = wrap256_signed (w2i w1 - w2i w2)
-Proof
-  rw[GSYM integer_wordTheory.word_sub_i2w, w2i_i2w_wrap256]
-QED
-
-Theorem w2i_mul_wrap256[local]:
-  ∀w1 w2:256 word. w2i (w1 * w2) = wrap256_signed (w2i w1 * w2i w2)
-Proof
-  rw[GSYM integer_wordTheory.word_mul_i2w, w2i_i2w_wrap256]
-QED
-
-(* Bridge: w2i(w1 op w2) = w2i w1 op w2i w2 when result in signed range.
-   Uses word_op_i2w (modular identity) + w2i_i2w (signed-range identity). *)
-Theorem w2i_add_id[local]:
-  ∀w1 w2:256 word. INT256_MIN ≤ w2i w1 + w2i w2 ∧
-    w2i w1 + w2i w2 ≤ INT256_MAX ⇒ w2i (w1 + w2) = w2i w1 + w2i w2
-Proof
-  rpt strip_tac >>
-  `w1 + w2 = i2w (w2i w1 + w2i w2)` by simp[GSYM integer_wordTheory.word_add_i2w] >>
-  pop_assum SUBST1_TAC >>
-  irule integer_wordTheory.w2i_i2w >>
-  REWRITE_TAC[GSYM INT256_MIN_def, GSYM INT256_MAX_def] >> fs[]
-QED
-
-Theorem w2i_sub_id[local]:
-  ∀w1 w2:256 word. INT256_MIN ≤ w2i w1 - w2i w2 ∧
-    w2i w1 - w2i w2 ≤ INT256_MAX ⇒ w2i (w1 - w2) = w2i w1 - w2i w2
-Proof
-  rpt strip_tac >>
-  `w1 - w2 = i2w (w2i w1 - w2i w2)` by simp[GSYM integer_wordTheory.word_sub_i2w] >>
-  pop_assum SUBST1_TAC >>
-  irule integer_wordTheory.w2i_i2w >>
-  REWRITE_TAC[GSYM INT256_MIN_def, GSYM INT256_MAX_def] >> fs[]
-QED
-
-Theorem w2i_mul_id[local]:
-  ∀w1 w2:256 word. INT256_MIN ≤ w2i w1 * w2i w2 ∧
-    w2i w1 * w2i w2 ≤ INT256_MAX ⇒ w2i (w1 * w2) = w2i w1 * w2i w2
-Proof
-  rpt strip_tac >>
-  `w1 * w2 = i2w (w2i w1 * w2i w2)` by simp[GSYM integer_wordTheory.word_mul_i2w] >>
-  pop_assum SUBST1_TAC >>
-  irule integer_wordTheory.w2i_i2w >>
-  REWRITE_TAC[GSYM INT256_MIN_def, GSYM INT256_MAX_def] >> fs[]
-QED
-
 (* Multiplication monotonicity for non-negative integers *)
 Theorem int_le_mul_mono[local]:
   ∀a b c d:int. 0 ≤ a ∧ a ≤ c ∧ 0 ≤ b ∧ b ≤ d ⇒ a * b ≤ c * d
@@ -326,31 +124,6 @@ Proof
       ASM_SIMP_TAC std_ss [integerTheory.INT_LE_MONO])
 QED
 
-(* Constant range soundness for +, -, * *)
-Theorem in_range_constant_add[local]:
-  ∀w1 w2:256 word lo1 lo2.
-    w2i w1 = lo1 ∧ w2i w2 = lo2 ⇒
-    in_range (vr_constant (wrap256_signed (lo1 + lo2))) (w1 + w2)
-Proof
-  rw[in_range_constant, w2i_add_wrap256]
-QED
-
-Theorem in_range_constant_sub[local]:
-  ∀w1 w2:256 word lo1 lo2.
-    w2i w1 = lo1 ∧ w2i w2 = lo2 ⇒
-    in_range (vr_constant (wrap256_signed (lo1 - lo2))) (w1 - w2)
-Proof
-  rw[in_range_constant, w2i_sub_wrap256]
-QED
-
-(* ===== ASSIGN soundness ===== *)
-
-Theorem eval_range_assign_sound:
-  ∀r w. in_range r w ⇒ in_range (eval_range_assign r) w
-Proof
-  rw[eval_range_assign_def]
-QED
-
 (* ===== ISZERO soundness ===== *)
 
 Theorem eval_range_iszero_sound:
@@ -359,10 +132,62 @@ Theorem eval_range_iszero_sound:
     in_range (eval_range_iszero r)
              (if w = 0w then 1w else 0w)
 Proof
-  Cases >> rw[eval_range_iszero_def, in_range_def, vr_constant_def, vr_bool_range_def]
-  >- simp w2i_simp
-  >> rw[in_range_def] >> fs[integer_wordTheory.word_0_w2i, GSYM integer_wordTheory.w2i_eq_0]
-  >> simp w2i_simp >> intLib.ARITH_TAC
+  `¬(INT256_MIN > 0 ∨ UINT256_MAX_int < 0)` by
+    (mp_tac int256_min_neg >> mp_tac uint256_gt_int256 >>
+     mp_tac int256_max_pos >> intLib.ARITH_TAC) >>
+  Cases >>
+  simp[eval_range_iszero_def, in_range_top, in_range_bottom,
+       vr_is_bottom_def, vr_is_constant_def, vr_hi_def, vr_lo_def,
+       int256_min_neg, uint256_gt_int256, int256_max_pos, in_range_bool_result] >>
+  rpt gen_tac >> strip_tac >>
+  drule in_range_elim >>
+  Cases_on `w = 0w`
+  >- (gvs[] >>
+      rw[in_range_constant,
+         SIMP_RULE (srw_ss()) [] (Q.SPEC `T` in_range_bool_result),
+         integer_wordTheory.word_0_w2i, wordsTheory.w2n_n2w,
+         wordsTheory.dimword_def, dim256] >>
+      intLib.ARITH_TAC) >>
+  `w2i w ≠ 0 ∧ (&w2n w : int) ≠ 0` by
+    simp[integer_wordTheory.w2i_eq_0, wordsTheory.w2n_eq_0] >>
+  rw[in_range_constant,
+     SIMP_RULE (srw_ss()) [] (Q.SPEC `F` in_range_bool_result),
+     integer_wordTheory.word_0_w2i, wordsTheory.w2n_n2w,
+     wordsTheory.dimword_def, dim256] >>
+  intLib.ARITH_TAC
+QED
+
+Triviality range_repr:
+  ∀r w. in_range r w ⇒
+    ∃n. vr_lo r ≤ n ∧ n ≤ vr_hi r ∧ INT256_MIN ≤ n ∧
+        n ≤ UINT256_MAX_int ∧ w = i2w n
+Proof
+  Cases >> simp[vr_lo_def, vr_hi_def, in_range_bottom] >>
+  rpt strip_tac
+  >- (qexists_tac `w2i w` >> simp[] >>
+      mp_tac (Q.SPEC `w` word_readings_256) >>
+      mp_tac uint256_gt_int256 >> intLib.ARITH_TAC)
+  >> metis_tac[in_range_repr]
+QED
+
+Triviality range_constant_value:
+  ∀r w. in_range r w ∧ vr_is_constant r ⇒ w = i2w (vr_lo r)
+Proof
+  Cases >> simp[vr_is_constant_def, vr_lo_def] >>
+  rpt strip_tac >> gvs[] >>
+  metis_tac[REWRITE_RULE [vr_constant_def] in_range_constant_word]
+QED
+
+Triviality range_not_bottom:
+  ∀r w. in_range r w ⇒ ¬vr_is_bottom r
+Proof
+  Cases >> simp[vr_is_bottom_def, in_range_bottom]
+QED
+
+Triviality i2w_sub:
+  ∀a b. (i2w a : 256 word) - i2w b = i2w (a - b)
+Proof
+  simp[wordsTheory.WORD_EQ_SUB_RADD, word_i2w_add]
 QED
 
 (* ===== ADD soundness ===== *)
@@ -372,17 +197,17 @@ Theorem eval_range_add_sound:
     in_range r1 w1 ∧ in_range r2 w2 ⇒
     in_range (eval_range_add r1 r2) (w1 + w2)
 Proof
-  Cases >> Cases >> rw[eval_range_add_def, in_range_def, LET_THM]
-  >> TRY (simp[in_range_top] >> NO_TAC) >> TRY (simp[] >> NO_TAC)
-  >> rpt strip_tac
-  >> TRY (
-    `w2i w1 = i /\ w2i w2 = i'` by metis_tac[integerTheory.INT_LE_ANTISYM] >>
-    simp[in_range_constant_add] >> NO_TAC)
-  >> qabbrev_tac `a = w2i w1` >> qabbrev_tac `b = w2i w2`
-  >> `INT256_MIN <= a + b /\ a + b <= INT256_MAX` by
-    (mp_tac int256_min_neg >> intLib.ARITH_TAC)
-  >> `w2i (w1 + w2) = a + b` by simp[Abbr `a`, Abbr `b`, w2i_add_id]
-  >> intLib.ARITH_TAC
+  rpt strip_tac >>
+  imp_res_tac range_not_bottom >>
+  simp[eval_range_add_def, LET_THM] >>
+  IF_CASES_TAC
+  >- (imp_res_tac range_constant_value >>
+      simp[word_i2w_add, in_range_constant, w2i_i2w_wrap256]) >>
+  rpt IF_CASES_TAC >> simp[in_range_top] >>
+  qpat_x_assum `in_range r1 w1` (strip_assume_tac o MATCH_MP range_repr) >>
+  qpat_x_assum `in_range r2 w2` (strip_assume_tac o MATCH_MP range_repr) >>
+  simp[word_i2w_add] >> irule in_range_iv_repr >>
+  mp_tac int256_min_neg >> intLib.ARITH_TAC
 QED
 
 (* ===== SUB soundness ===== *)
@@ -392,16 +217,16 @@ Theorem eval_range_sub_sound:
     in_range r1 w1 ∧ in_range r2 w2 ⇒
     in_range (eval_range_sub r1 r2) (w1 - w2)
 Proof
-  Cases >> Cases >> rw[eval_range_sub_def, in_range_def, LET_THM]
-  >> TRY (simp[in_range_top] >> NO_TAC) >> TRY (simp[] >> NO_TAC)
-  >> rpt strip_tac
-  >> TRY (
-    `w2i w1 = i /\ w2i w2 = i'` by metis_tac[integerTheory.INT_LE_ANTISYM] >>
-    simp[in_range_constant_sub] >> NO_TAC)
-  >> qabbrev_tac `a = w2i w1` >> qabbrev_tac `b = w2i w2`
-  >> `INT256_MIN <= a - b /\ a - b <= INT256_MAX` by intLib.ARITH_TAC
-  >> `w2i (w1 - w2) = a - b` by simp[Abbr `a`, Abbr `b`, w2i_sub_id]
-  >> intLib.ARITH_TAC
+  rpt strip_tac >>
+  imp_res_tac range_not_bottom >>
+  simp[eval_range_sub_def, LET_THM] >>
+  IF_CASES_TAC
+  >- (imp_res_tac range_constant_value >>
+      simp[i2w_sub, in_range_constant, w2i_i2w_wrap256]) >>
+  rpt IF_CASES_TAC >> simp[in_range_top] >>
+  qpat_x_assum `in_range r1 w1` (strip_assume_tac o MATCH_MP range_repr) >>
+  qpat_x_assum `in_range r2 w2` (strip_assume_tac o MATCH_MP range_repr) >>
+  simp[i2w_sub] >> irule in_range_iv_repr >> intLib.ARITH_TAC
 QED
 
 (* ===== MUL soundness ===== *)
@@ -411,46 +236,76 @@ Theorem eval_range_mul_sound:
     in_range r1 w1 ∧ in_range r2 w2 ⇒
     in_range (eval_range_mul r1 r2) (w1 * w2)
 Proof
-  Cases >> Cases >>
-  rw[eval_range_mul_def, in_range_def, in_range_constant, LET_THM]
-  >> TRY (simp[in_range_top] >> NO_TAC) >> TRY (simp[] >> NO_TAC)
-  >> rpt strip_tac
-  (* constant-constant case: both ranges are singletons *)
-  >> TRY (
-    `w2i w1 = i /\ w2i w2 = i'` by metis_tac[integerTheory.INT_LE_ANTISYM] >>
-    simp[w2i_mul_wrap256] >> NO_TAC)
-  (* zero-factor cases: w2i (w1 * w2) = 0 when one factor is 0.
-     metis_tac[INT_LE_ANTISYM] fails fast (~60ms) on non-zero goals. *)
-  >> TRY (
-    `w2i w1 = 0` by metis_tac[integerTheory.INT_LE_ANTISYM] >>
-    fs[integer_wordTheory.w2i_eq_0, wordsTheory.WORD_MULT_CLAUSES,
-       integer_wordTheory.word_0_w2i] >> NO_TAC)
-  >> TRY (
-    `w2i w2 = 0` by metis_tac[integerTheory.INT_LE_ANTISYM] >>
-    fs[integer_wordTheory.w2i_eq_0, wordsTheory.WORD_MULT_CLAUSES,
-       integer_wordTheory.word_0_w2i] >> NO_TAC)
-  (* General range case: use monotonicity and transitivity directly. *)
-  >> Q.PAT_X_ASSUM `~(_ /\ _ > _ / _)` kall_tac
-  >> Q.PAT_X_ASSUM `~(_ > RANGE_WIDTH_LIMIT \/ _)` kall_tac
-  >> qabbrev_tac `a = w2i w1` >> qabbrev_tac `b = w2i w2`
-  >> `0 <= a /\ 0 <= b` by
-    (conj_tac >> irule integerTheory.INT_LE_TRANS
-     >- (qexists_tac `i` >> fs[integerTheory.INT_NOT_LT])
-     >- (qexists_tac `i'` >> fs[integerTheory.INT_NOT_LT]))
-  >> `a * b <= i0 * i0'` by
-    (irule int_le_mul_mono >> fs[])
-  >> `i * i' <= a * b` by
-    (irule int_le_mul_mono >> fs[integerTheory.INT_NOT_LT])
-  >> `0 <= a * b` by (irule integerTheory.INT_LE_MUL >> fs[])
-  >> `INT256_MIN <= a * b` by
-    (irule integerTheory.INT_LE_TRANS >> qexists_tac `0` >> conj_tac
-     >- (irule integerTheory.INT_LT_IMP_LE >> ACCEPT_TAC int256_min_neg)
-     >> fs[])
-  >> `a * b <= INT256_MAX` by
-    (irule integerTheory.INT_LE_TRANS >> qexists_tac `i0 * i0'` >>
-     fs[integerTheory.int_gt, integerTheory.INT_NOT_LT])
-  >> `w2i (w1 * w2) = a * b` by simp[Abbr `a`, Abbr `b`, w2i_mul_id]
-  >> fs[]
+  rpt strip_tac >>
+  imp_res_tac range_not_bottom >>
+  simp[eval_range_mul_def, LET_THM] >>
+  IF_CASES_TAC
+  >- (imp_res_tac range_constant_value >>
+      simp[in_range_constant, i2w_0, wordsTheory.WORD_MULT_CLAUSES,
+           word_0_w2i]) >>
+  IF_CASES_TAC
+  >- (imp_res_tac range_constant_value >>
+      simp[in_range_constant, i2w_0, wordsTheory.WORD_MULT_CLAUSES,
+           word_0_w2i]) >>
+  IF_CASES_TAC
+  >- (imp_res_tac range_constant_value >>
+      simp[word_i2w_mul, in_range_constant, w2i_i2w_wrap256]) >>
+  rpt IF_CASES_TAC >> simp[in_range_top] >>
+  qpat_x_assum `in_range r1 w1` (strip_assume_tac o MATCH_MP range_repr) >>
+  qpat_x_assum `in_range r2 w2` (strip_assume_tac o MATCH_MP range_repr) >>
+  simp[word_i2w_mul] >>
+  irule in_range_iv_repr >>
+  `0 ≤ n ∧ 0 ≤ n'` by intLib.ARITH_TAC >>
+  `0 ≤ n * n'` by simp[integerTheory.INT_LE_MUL] >>
+  `vr_lo r1 * vr_lo r2 ≤ n * n'` by
+    (irule int_le_mul_mono >> intLib.ARITH_TAC) >>
+  `n * n' ≤ vr_hi r1 * vr_hi r2` by simp[int_le_mul_mono] >>
+  mp_tac int256_min_neg >> intLib.ARITH_TAC
+QED
+
+Triviality range_signed_bounds:
+  ∀r w. in_range r w ∧ vr_hi r ≤ INT256_MAX ⇒
+    vr_lo r ≤ w2i w ∧ w2i w ≤ vr_hi r
+Proof
+  Cases >> simp[vr_lo_def, vr_hi_def, in_range_bottom] >>
+  metis_tac[in_range_signed_bounds, uint256_gt_int256,
+            integerTheory.INT_NOT_LE, integerTheory.int_gt]
+QED
+
+Triviality range_unsigned_bounds:
+  ∀r w. in_range r w ∧ 0 ≤ vr_lo r ⇒
+    vr_lo r ≤ &w2n w ∧ &w2n w ≤ vr_hi r
+Proof
+  Cases >> simp[vr_lo_def, vr_hi_def, in_range_bottom] >>
+  metis_tac[in_range_unsigned_bounds, int256_min_neg,
+            integerTheory.INT_NOT_LE]
+QED
+
+Triviality range_no_boundary:
+  ∀r. ¬vr_spans_sign_boundary r ⇒
+    vr_hi r < 0 ∨ 0 ≤ vr_lo r
+Proof
+  Cases >> simp[vr_spans_sign_boundary_def, vr_lo_def, vr_hi_def] >>
+  intLib.ARITH_TAC
+QED
+
+Triviality bool_constant_result:
+  ∀b. in_range (vr_constant (if b then 1 else 0))
+                 (if b then 1w else 0w)
+Proof
+  Cases >> simp[in_range_constant, word_0_w2i, w2i_1, dim256]
+QED
+
+Triviality range_negative_unsigned:
+  ∀r w. in_range r w ∧ vr_hi r < 0 ⇒
+    vr_lo r + &(2 ** 256) ≤ &w2n w ∧
+    &w2n w ≤ vr_hi r + &(2 ** 256) ∧ INT256_MAX < &w2n w
+Proof
+  rpt strip_tac >>
+  `vr_hi r ≤ INT256_MAX` by (mp_tac int256_max_pos >> intLib.ARITH_TAC) >>
+  drule_all range_signed_bounds >>
+  mp_tac (Q.SPEC `w` word_readings_256) >>
+  rpt strip_tac >> intLib.ARITH_TAC
 QED
 
 (* ===== Comparison soundness ===== *)
@@ -467,44 +322,74 @@ Theorem eval_range_compare_sound:
               | SGT => if w2i w1 > w2i w2 then 1w else 0w
               | _ => ARB)
 Proof
-  rpt gen_tac >> strip_tac
-  (* Resolve comparison dispatch before multiplying goals by range cases. *)
-  >> qpat_x_assum `op = _` SUBST_ALL_TAC
-  >> PURE_ONCE_REWRITE_TAC [venomInstTheory.opcode_case_def]
-  >> Cases_on `r1` >> Cases_on `r2`
-  >> fs[eval_range_compare_def, in_range_def, LET_THM,
-        vr_spans_sign_boundary_def, vr_lo_def, vr_hi_def,
-        vr_constant_def, vr_bool_range_def]
-  >> rw[in_range_def, in_range_bool_result]
-  >> TRY (simp w2i_simp >> NO_TAC)
-  >> TRY (simp[in_range_bool_result] >> NO_TAC)
-  (* Remaining: contradictions. Evaluate w2i 0w/1w to get goal = F. *)
-  >> simp[integer_wordTheory.word_0_w2i, integer_wordTheory.w2i_1, dim256]
-  (* (a) Pure integer contradictions *)
-  >> TRY intLib.ARITH_TAC
-  (* (b) Cross-sign: w2i signs differ ⇒ w2n strictly ordered *)
-  >> TRY (
-    mp_tac (Q.SPECL [`w1`,`w2`] cross_sign_w2n) >>
-    (impl_tac >- intLib.ARITH_TAC) >> intLib.ARITH_TAC)
-  >> TRY (
-    mp_tac (Q.SPECL [`w2`,`w1`] cross_sign_w2n) >>
-    (impl_tac >- intLib.ARITH_TAC) >> intLib.ARITH_TAC)
-  (* (c) Same-sign interval separation implies unsigned order. *)
-  >> TRY (
-    FIRST [
-      drule_all signed_bounds_w2n_lt_contra,
-      drule_all signed_bounds_w2n_lt_false,
-      drule_all signed_bounds_w2n_gt_contra,
-      drule_all signed_bounds_w2n_gt_false] >>
-    simp[])
-  (* (d) Constant bounds: UINT256_MAX vs INT256_MIN/MAX *)
-  >> assume_tac int256_min_neg >> assume_tac int256_max_pos
-  >> assume_tac uint256_gt_int256
-  >> assume_tac (Q.SPEC `w1` w2i_le_256) >> assume_tac (Q.SPEC `w2` w2i_le_256)
-  >> assume_tac (Q.SPEC `w1` w2i_ge_256) >> assume_tac (Q.SPEC `w2` w2i_ge_256)
-  >> intLib.ARITH_TAC
+  rpt strip_tac >> gvs[] >>
+  imp_res_tac range_not_bottom >>
+  simp[eval_range_compare_def, LET_THM, in_range_bool_result] >>
+  rpt IF_CASES_TAC >> simp[in_range_bool_result, in_range_constant,
+       SIMP_RULE (srw_ss()) [] (Q.SPEC `T` in_range_bool_result),
+       SIMP_RULE (srw_ss()) [] (Q.SPEC `F` in_range_bool_result),
+       word_0_w2i, w2i_1, dim256] >>
+  `vr_hi r1 ≤ INT256_MAX ⇒
+    vr_lo r1 ≤ w2i w1 ∧ w2i w1 ≤ vr_hi r1` by
+    metis_tac[range_signed_bounds] >>
+  `vr_hi r2 ≤ INT256_MAX ⇒
+    vr_lo r2 ≤ w2i w2 ∧ w2i w2 ≤ vr_hi r2` by
+    metis_tac[range_signed_bounds] >>
+  `0 ≤ vr_lo r1 ⇒ vr_lo r1 ≤ &w2n w1 ∧ &w2n w1 ≤ vr_hi r1` by
+    metis_tac[range_unsigned_bounds] >>
+  `0 ≤ vr_lo r2 ⇒ vr_lo r2 ≤ &w2n w2 ∧ &w2n w2 ≤ vr_hi r2` by
+    metis_tac[range_unsigned_bounds] >>
+  `vr_hi r1 < 0 ⇒
+    vr_lo r1 + &(2 ** 256) ≤ &w2n w1 ∧
+    &w2n w1 ≤ vr_hi r1 + &(2 ** 256) ∧ INT256_MAX < &w2n w1` by
+    metis_tac[range_negative_unsigned] >>
+  `vr_hi r2 < 0 ⇒
+    vr_lo r2 + &(2 ** 256) ≤ &w2n w2 ∧
+    &w2n w2 ≤ vr_hi r2 + &(2 ** 256) ∧ INT256_MAX < &w2n w2` by
+    metis_tac[range_negative_unsigned] >>
+  fs[arithmeticTheory.GREATER_DEF, integerTheory.int_ge, integerTheory.int_gt] >>
+  imp_res_tac range_no_boundary >>
+  fs[] >>
+  rpt (qpat_x_assum `in_range _ _` kall_tac) >>
+  rpt (qpat_x_assum `¬vr_is_bottom _` kall_tac) >>
+  rpt (qpat_x_assum `¬vr_spans_sign_boundary _` kall_tac) >>
+  rpt (qpat_x_assum `¬vr_spans_sign_boundary _ ⇒ _` kall_tac) >>
+  RULE_ASSUM_TAC (REWRITE_RULE [GSYM integerTheory.INT_LT, GSYM integerTheory.INT_LE]) >>
+  qabbrev_tac `l1 = vr_lo r1` >>
+  qabbrev_tac `h1 = vr_hi r1` >>
+  qabbrev_tac `l2 = vr_lo r2` >>
+  qabbrev_tac `h2 = vr_hi r2` >>
+  qabbrev_tac `s1 = w2i w1` >>
+  qabbrev_tac `s2 = w2i w2` >>
+  qabbrev_tac `u1 = (&w2n w1 : int)` >>
+  qabbrev_tac `u2 = (&w2n w2 : int)` >>
+  rpt (qpat_x_assum `Abbrev _` kall_tac) >>
+  res_tac >>
+  mp_tac int256_max_pos >>
+  intLib.ARITH_TAC
 QED
 
+Triviality w2n_i2w_wrap256:
+  ∀x. (&w2n (i2w x : 256 word) : int) = wrap256 x
+Proof
+  simp[wrap256_def, w2n_i2w, wordsTheory.dimword_def, dim256]
+QED
+
+Triviality wrap256_word_eq:
+  ∀a b. (wrap256 a = wrap256 b) ⇔ (i2w a : 256 word) = i2w b
+Proof
+  simp[GSYM w2n_i2w_wrap256]
+QED
+
+Triviality wrap256_all_ones:
+  ∀a. wrap256 a = UINT256_MAX_int ⇒ (i2w a : 256 word) = -1w
+Proof
+  rpt strip_tac >>
+  `wrap256 (-1) = UINT256_MAX_int` by
+    simp[wrap256_def, UINT256_MAX_def, integer_wordTheory.UINT_MAX_def,
+         wordsTheory.dimword_def, dim256] >>
+  metis_tac[wrap256_word_eq, i2w_minus_1]
+QED
 
 (* ===== EQ soundness ===== *)
 
@@ -514,19 +399,30 @@ Theorem eval_range_eq_sound:
     in_range (eval_range_eq r1 r2)
              (if w1 = w2 then 1w else 0w)
 Proof
-  Cases >> Cases >>
-  rw[eval_range_eq_def, in_range_def, LET_THM,
-     vr_spans_sign_boundary_def, vr_lo_def, vr_hi_def,
-     vr_constant_def, vr_bool_range_def] >>
-  rw[in_range_def]
-  >> TRY (simp w2i_simp >> NO_TAC)
-  >> TRY (simp[in_range_bool_result] >> NO_TAC)
-  >> TRY (
-    CCONTR_TAC >> fs[] >>
-    `w2i w1 = w2i w2` by simp[integer_wordTheory.w2i_11] >>
-    intLib.ARITH_TAC)
-  >> simp[integer_wordTheory.word_0_w2i, integer_wordTheory.w2i_1, dim256]
-  >> intLib.ARITH_TAC
+  rpt strip_tac >>
+  imp_res_tac range_not_bottom >>
+  simp[eval_range_eq_def, LET_THM, in_range_bool_result] >>
+  IF_CASES_TAC
+  >- (imp_res_tac range_constant_value >>
+      simp[wrap256_word_eq, bool_constant_result]) >>
+  rpt IF_CASES_TAC >> simp[in_range_bool_result, in_range_constant,
+    SIMP_RULE (srw_ss()) [] (Q.SPEC `T` in_range_bool_result),
+    SIMP_RULE (srw_ss()) [] (Q.SPEC `F` in_range_bool_result),
+    word_0_w2i, w2i_1, dim256] >>
+  gvs[integerTheory.int_ge, integerTheory.int_gt] >>
+  rename1 `in_range r1 w` >>
+  imp_res_tac range_no_boundary >>
+  `vr_hi r1 ≤ INT256_MAX ⇒
+    vr_lo r1 ≤ w2i w ∧ w2i w ≤ vr_hi r1` by
+    metis_tac[range_signed_bounds] >>
+  `vr_hi r2 ≤ INT256_MAX ⇒
+    vr_lo r2 ≤ w2i w ∧ w2i w ≤ vr_hi r2` by
+    metis_tac[range_signed_bounds] >>
+  `0 ≤ vr_lo r1 ⇒ vr_lo r1 ≤ &w2n w ∧ &w2n w ≤ vr_hi r1` by
+    metis_tac[range_unsigned_bounds] >>
+  `0 ≤ vr_lo r2 ⇒ vr_lo r2 ≤ &w2n w ∧ &w2n w ≤ vr_hi r2` by
+    metis_tac[range_unsigned_bounds] >>
+  mp_tac int256_max_pos >> intLib.ARITH_TAC
 QED
 
 (* ===== NOT soundness ===== *)
@@ -534,17 +430,25 @@ QED
 Theorem eval_range_not_sound:
   ∀r w. in_range r w ⇒ in_range (eval_range_not r) (word_1comp w)
 Proof
-  Cases >> simp[eval_range_not_def, in_range_def, in_range_top]
+  rpt strip_tac >> imp_res_tac range_not_bottom >>
+  simp[eval_range_not_def] >>
+  IF_CASES_TAC
+  >- (imp_res_tac range_constant_value >> simp[in_range_constant]) >>
+  simp[in_range_top]
 QED
 
-(* ===== XOR soundness (same_var=F) ===== *)
+(* ===== XOR soundness ===== *)
 
 Theorem eval_range_xor_sound:
   ∀r1 r2 w1 w2.
     in_range r1 w1 ∧ in_range r2 w2 ⇒
-    in_range (eval_range_xor r1 r2 F) (word_xor w1 w2)
+    in_range (eval_range_xor r1 r2) (word_xor w1 w2)
 Proof
-  Cases >> Cases >> simp[eval_range_xor_def, in_range_def, in_range_top]
+  rpt strip_tac >> imp_res_tac range_not_bottom >>
+  simp[eval_range_xor_def] >>
+  IF_CASES_TAC
+  >- (imp_res_tac range_constant_value >> simp[in_range_constant]) >>
+  simp[in_range_top]
 QED
 
 (* ===== OR soundness ===== *)
@@ -554,132 +458,23 @@ Theorem eval_range_or_sound:
     in_range r1 w1 ∧ in_range r2 w2 ⇒
     in_range (eval_range_or r1 r2) (word_or w1 w2)
 Proof
-  Cases >> Cases >>
-  simp[eval_range_or_def, in_range_def, in_range_top, LET_THM,
-       vr_is_constant_def, vr_lo_def, vr_hi_def] >>
-  rpt strip_tac >> gvs[] >>
-  TRY (simp[in_range_top] >> NO_TAC) >>
-  rpt IF_CASES_TAC >> gvs[in_range_top, in_range_def] >>
-  `w2i w1 = 0 ∨ w2i w2 = 0` by intLib.ARITH_TAC >>
-  gvs[integer_wordTheory.w2i_eq_0, wordsTheory.WORD_OR_CLAUSES] >>
-  intLib.ARITH_TAC
-QED
-
-(* ===== Infrastructure for remaining opcodes ===== *)
-
-(* For non-negative w2i, w2i = &(w2n) *)
-Theorem w2i_nonneg_eq_w2n[local]:
-  ∀(w:256 word). 0 ≤ w2i w ⇒ w2i w = &(w2n w)
-Proof
-  rpt strip_tac >>
-  REWRITE_TAC[w2i_eq_w2n_256] >>
-  first_x_assum (mp_tac o REWRITE_RULE [w2i_eq_w2n_256]) >>
-  mp_tac (Q.SPEC `w` (INST_TYPE [alpha |-> ``:256``] wordsTheory.w2n_lt)) >>
-  mp_tac (INST_TYPE [alpha |-> ``:256``] wordsTheory.dimword_IS_TWICE_INT_MIN) >>
-  rpt IF_CASES_TAC >> rpt strip_tac >> intLib.ARITH_TAC
-QED
-
-(* For small natural numbers, w2i (n2w k) = &k *)
-Theorem w2i_n2w_small[local]:
-  ∀k. k < INT_MIN(:256) ⇒ w2i ((n2w k):256 word) = &k
-Proof
-  rpt strip_tac >>
-  simp[integer_wordTheory.w2i_eq_w2n, wordsTheory.w2n_n2w] >>
-  `k < dimword(:256)` by (
-    mp_tac (INST_TYPE [alpha |-> ``:256``]
-            wordsTheory.dimword_IS_TWICE_INT_MIN) >>
-    DECIDE_TAC) >>
-  simp[arithmeticTheory.LESS_MOD]
-QED
-
-(* Non-negative w2i implies w2n < INT_MIN *)
-Theorem w2n_lt_int_min_of_nonneg[local]:
-  ∀(w:256 word). 0 ≤ w2i w ⇒ w2n w < INT_MIN(:256)
-Proof
-  rpt strip_tac >>
-  first_x_assum (mp_tac o REWRITE_RULE [w2i_eq_w2n_256]) >>
-  mp_tac (Q.SPEC `w` (INST_TYPE [alpha |-> ``:256``] wordsTheory.w2n_lt)) >>
-  mp_tac (INST_TYPE [alpha |-> ``:256``] wordsTheory.dimword_IS_TWICE_INT_MIN) >>
-  rpt IF_CASES_TAC >> rpt strip_tac >> intLib.ARITH_TAC
-QED
-
-(* ===== BYTE soundness ===== *)
-
-Triviality in_range_vr_bytes_range_0w[local]:
-  in_range (vr_bytes_range 1) (0w:256 word)
-Proof
-  simp[vr_bytes_range_def, in_range_def, integer_wordTheory.word_0_w2i]
-QED
-
-(* Pointwise ≤ implies SUM ≤ *)
-Triviality sum_le_mono[local]:
-  ∀n f g. (∀i. i < n ⇒ f i ≤ g i) ⇒ SUM n f ≤ SUM n g
-Proof
-  Induct >> simp[sum_numTheory.SUM_def] >>
-  rpt strip_tac >> irule arithmeticTheory.LESS_EQ_LESS_EQ_MONO >>
-  simp[]
-QED
-
-(* w2n(a && b) ≤ w2n b: AND can only clear bits, never set them *)
-Triviality w2n_word_and_le:
-  ∀(a:'a word) (b:'a word). w2n (a && b) ≤ w2n b
-Proof
-  rpt gen_tac >>
-  simp[wordsTheory.w2n_def, wordsTheory.word_and_def,
-       fcpTheory.FCP_BETA] >>
-  irule sum_le_mono >> rpt strip_tac >>
-  simp[bitTheory.SBIT_def, fcpTheory.FCP_BETA] >> rw[]
-QED
-
-Triviality in_range_vr_bytes_range_and_255[local]:
-  ∀(w2:256 word) n. in_range (vr_bytes_range 1) (w2 ⋙ n && 255w)
-Proof
-  rpt gen_tac >>
-  simp[vr_bytes_range_def, in_range_def] >>
-  mp_tac (Q.SPECL [`w2 ⋙ n`, `255w`]
-    (INST_TYPE [alpha |-> ``:256``] w2n_word_and_le)) >>
-  simp[wordsTheory.dimword_def, dim256] >>
-  strip_tac >>
-  `w2n (w2 ⋙ n && 255w) < INT_MIN(:256)` by
-    (simp[wordsTheory.INT_MIN_def, dim256] >> DECIDE_TAC) >>
-  simp[integer_wordTheory.w2i_eq_w2n]
-QED
-
-(* A small unsigned byte index has the same signed value.  Keep this
-   arithmetic independent of the shifted/masked result and range bounds. *)
-Triviality w2n_byte_index_signed[local]:
-  ∀w:256 word. w2n w < 32 ⇒ ¬(w2i w < 0 ∨ w2i w ≥ 32)
-Proof
-  gen_tac >> disch_tac >>
-  `w2n w < INT_MIN(:256)` by
-    (simp[wordsTheory.INT_MIN_def, dim256] >> DECIDE_TAC) >>
-  simp[integer_wordTheory.w2i_eq_w2n, integerTheory.int_ge]
-QED
-
-Theorem eval_range_byte_sound:
-  ∀r1 r2 (w1:256 word) (w2:256 word) lit1.
-    in_range r1 w1 ∧ in_range r2 w2 ∧
-    (∀v. lit1 = SOME v ⇒ w2i w1 = v) ⇒
-    in_range (eval_range_byte r1 r2 lit1)
-      (if w2n w1 ≥ 32 then 0w
-       else word_and (word_lsr w2 ((31 − w2n w1) * 8)) (n2w 255))
-Proof
-  rpt strip_tac >>
-  Cases_on `w2n w1 ≥ 32`
-  >- (Cases_on `r1` >> Cases_on `r2` >>
-      fs[in_range_bottom, eval_range_byte_def] >>
-      Cases_on `lit1` >>
-      simp[in_range_vr_bytes_range_0w, in_range_constant,
-           integer_wordTheory.word_0_w2i] >>
-      rpt IF_CASES_TAC >>
-      simp[in_range_vr_bytes_range_0w, in_range_constant,
-           integer_wordTheory.word_0_w2i]) >>
-  `¬(w2i w1 < 0 ∨ w2i w1 ≥ 32)` by
-    (irule w2n_byte_index_signed >> fs[arithmeticTheory.GREATER_EQ]) >>
-  Cases_on `r1` >> Cases_on `r2` >>
-  fs[in_range_bottom, eval_range_byte_def] >>
-  Cases_on `lit1` >>
-  gvs[in_range_vr_bytes_range_and_255]
+  rpt strip_tac >> imp_res_tac range_not_bottom >>
+  simp[eval_range_or_def] >>
+  IF_CASES_TAC
+  >- (imp_res_tac range_constant_value >> simp[in_range_constant]) >>
+  IF_CASES_TAC
+  >- (imp_res_tac range_constant_value >> simp[i2w_0, wordsTheory.WORD_OR_CLAUSES]) >>
+  IF_CASES_TAC
+  >- (imp_res_tac range_constant_value >> simp[i2w_0, wordsTheory.WORD_OR_CLAUSES]) >>
+  IF_CASES_TAC
+  >- (imp_res_tac range_constant_value >>
+      simp[wrap256_all_ones, wordsTheory.WORD_NEG_1,
+           wordsTheory.WORD_OR_CLAUSES, in_range_constant, w2i_UINT_MAXw, w2i_minus_1]) >>
+  IF_CASES_TAC
+  >- (imp_res_tac range_constant_value >>
+      simp[wrap256_all_ones, wordsTheory.WORD_NEG_1,
+           wordsTheory.WORD_OR_CLAUSES, in_range_constant, w2i_UINT_MAXw, w2i_minus_1]) >>
+  simp[in_range_top]
 QED
 
 (* ===== Int division toolkit ===== *)
@@ -739,27 +534,177 @@ Proof
   irule int_div_le_mono_denom >> intLib.ARITH_TAC
 QED
 
-(* ===== w2i bridge lemmas for word operations ===== *)
+Triviality range_as_constant_word:
+  ∀r w c. in_range r w ∧ vr_as_constant r = SOME c ⇒ w = i2w c
+Proof
+  Cases >> simp[vr_as_constant_def] >> rpt strip_tac >>
+  gvs[REWRITE_RULE [vr_constant_def] in_range_constant_word]
+QED
 
-(* AND bridge: non-negative mask means non-negative result bounded by mask *)
-Triviality w2i_word_and_nonneg:
-  ∀(a:256 word) (b:256 word).
-    0 ≤ w2i b ⇒ 0 ≤ w2i (word_and a b) ∧ w2i (word_and a b) ≤ w2i b
+Triviality range_wrapped_constant:
+  ∀r w d. in_range r w ∧ OPTION_MAP wrap256 (vr_as_constant r) = SOME d ⇒
+    d = &w2n w
+Proof
+  rpt strip_tac >> Cases_on `vr_as_constant r` >> gvs[] >>
+  drule_all range_as_constant_word >> simp[w2n_i2w_wrap256]
+QED
+
+Triviality range_signed_constant:
+  ∀r w d. in_range r w ∧ OPTION_MAP wrap256_signed (vr_as_constant r) = SOME d ⇒
+    d = w2i w
+Proof
+  rpt strip_tac >> Cases_on `vr_as_constant r` >> gvs[] >>
+  drule_all range_as_constant_word >> simp[w2i_i2w_wrap256]
+QED
+
+Triviality in_range_iv_unsigned:
+  ∀lo hi w. lo ≤ &w2n w ∧ &w2n w ≤ hi ⇒ in_range (vr_iv lo hi) w
+Proof
+  rpt strip_tac >> `¬(lo > hi)` by intLib.ARITH_TAC >>
+  simp[vr_iv_def, in_range_unsigned_intro]
+QED
+
+Triviality in_range_iv_signed:
+  ∀lo hi w. lo ≤ w2i w ∧ w2i w ≤ hi ⇒ in_range (vr_iv lo hi) w
+Proof
+  rpt strip_tac >> `¬(lo > hi)` by intLib.ARITH_TAC >>
+  simp[vr_iv_def, in_range_signed_intro]
+QED
+
+(* Pointwise ≤ implies SUM ≤ *)
+Triviality sum_le_mono[local]:
+  ∀n f g. (∀i. i < n ⇒ f i ≤ g i) ⇒ SUM n f ≤ SUM n g
+Proof
+  Induct >> simp[sum_numTheory.SUM_def] >>
+  rpt strip_tac >> irule arithmeticTheory.LESS_EQ_LESS_EQ_MONO >>
+  simp[]
+QED
+
+(* w2n(a && b) ≤ w2n b: AND can only clear bits, never set them *)
+Triviality w2n_word_and_le:
+  ∀(a:'a word) (b:'a word). w2n (a && b) ≤ w2n b
+Proof
+  rpt gen_tac >>
+  simp[wordsTheory.w2n_def, wordsTheory.word_and_def,
+       fcpTheory.FCP_BETA] >>
+  irule sum_le_mono >> rpt strip_tac >>
+  simp[bitTheory.SBIT_def, fcpTheory.FCP_BETA] >> rw[]
+QED
+
+(* ===== BYTE soundness ===== *)
+
+Triviality w2n_and_255:
+  ∀w:256 word. w2n (w && 255w) = w2n w MOD 256
+Proof
+  Cases >>
+  simp[Q.SPEC `8` wordsTheory.WORD_AND_EXP_SUB1 |> SIMP_RULE (srw_ss()) [],
+       wordsTheory.w2n_n2w, wordsTheory.dimword_def, dim256,
+       arithmeticTheory.MOD_MOD] >>
+  `n MOD 256 < 256` by simp[] >> DECIDE_TAC
+QED
+
+Triviality byte_result_unsigned:
+  ∀w:256 word. ∀n.
+    (&w2n (w ⋙ n && 255w) : int) = (&w2n w / &(2 ** n)) % 256
+Proof
+  simp[w2n_and_255, wordsTheory.w2n_lsr, integerTheory.INT_DIV,
+       integerTheory.INT_MOD]
+QED
+
+Triviality in_range_vr_bytes_range_0w:
+  in_range (vr_bytes_range 1) (0w:256 word)
+Proof
+  simp[vr_bytes_range_def] >> irule in_range_unsigned_intro >> simp[]
+QED
+
+Triviality in_range_vr_bytes_range_and_255:
+  ∀(w:256 word) n. in_range (vr_bytes_range 1) (w ⋙ n && 255w)
+Proof
+  rpt gen_tac >> simp[vr_bytes_range_def] >>
+  irule in_range_unsigned_intro >> simp[w2n_and_255] >>
+  `w2n (w ⋙ n) MOD 256 < 256` by simp[] >>
+  DECIDE_TAC
+QED
+
+Triviality int_div_div_byte:
+  ∀x p:int. 0 ≤ x ∧ 0 < p ⇒ x / p / 256 = x / (p * 256)
 Proof
   rpt strip_tac >>
-  imp_res_tac w2i_nonneg_eq_w2n >>
-  imp_res_tac w2n_lt_int_min_of_nonneg >>
-  `w2n (word_and a b) ≤ w2n b` by simp[w2n_word_and_le] >>
-  `w2n (word_and a b) < INT_MIN(:256)` by DECIDE_TAC >>
-  `0 ≤ w2i (word_and a b)` by (
-    REWRITE_TAC[integer_wordTheory.w2i_eq_w2n] >>
-    mp_tac (Q.SPEC `word_and a b`
-      (INST_TYPE [alpha |-> ``:256``] wordsTheory.w2n_lt)) >>
-    mp_tac (INST_TYPE [alpha |-> ``:256``]
-      wordsTheory.dimword_IS_TWICE_INT_MIN) >>
-    simp[wordsTheory.INT_MIN_def, dim256] >>
-    rpt IF_CASES_TAC >> DECIDE_TAC) >>
-  imp_res_tac w2i_nonneg_eq_w2n >> intLib.ARITH_TAC
+  `x = &Num x ∧ p = &Num p` by intLib.ARITH_TAC >>
+  `0 < Num p ∧ Num p ≠ 0` by intLib.ARITH_TAC >>
+  `Num p * 256 ≠ 0` by simp[] >>
+  ONCE_REWRITE_TAC[ASSUME ``x = &Num x``, ASSUME ``p = &Num p``] >>
+  ASM_SIMP_TAC std_ss [integerTheory.INT_DIV, integerTheory.INT_MUL,
+    integerTheory.INT_INJ, arithmeticTheory.DIV_DIV_DIV_MULT,
+    EQT_ELIM (EVAL ``0 < (256:num)``), EQT_ELIM (EVAL ``(256:num) ≠ 0``)]
+QED
+
+Triviality int_mod_byte_mono:
+  ∀a b c:int. a ≤ b ∧ b ≤ c ∧ a / 256 = c / 256 ⇒
+    a % 256 ≤ b % 256 ∧ b % 256 ≤ c % 256
+Proof
+  rpt strip_tac >>
+  `a / 256 ≤ b / 256 ∧ b / 256 ≤ c / 256` by
+    simp[int_div_le_mono] >>
+  `b / 256 = a / 256` by intLib.ARITH_TAC >>
+  mp_tac (Q.SPEC `a` (SIMP_RULE (srw_ss()) [] (Q.SPEC `256` integerTheory.INT_DIVISION))) >>
+  mp_tac (Q.SPEC `b` (SIMP_RULE (srw_ss()) [] (Q.SPEC `256` integerTheory.INT_DIVISION))) >>
+  mp_tac (Q.SPEC `c` (SIMP_RULE (srw_ss()) [] (Q.SPEC `256` integerTheory.INT_DIVISION))) >>
+  simp[] >> intLib.ARITH_TAC
+QED
+
+Theorem eval_range_byte_sound:
+  ∀r1 r2 (w1:256 word) (w2:256 word).
+    in_range r1 w1 ∧ in_range r2 w2 ⇒
+    in_range (eval_range_byte r1 r2)
+      (if w2n w1 ≥ 32 then 0w
+       else word_and (word_lsr w2 ((31 − w2n w1) * 8)) (n2w 255))
+Proof
+  rpt strip_tac >> imp_res_tac range_not_bottom >>
+  simp[eval_range_byte_def] >>
+  Cases_on `OPTION_MAP wrap256 (vr_as_constant r1)`
+  >- (simp[] >> IF_CASES_TAC >>
+      simp[in_range_vr_bytes_range_0w, in_range_vr_bytes_range_and_255]) >>
+  drule_all range_wrapped_constant >> disch_then SUBST_ALL_TAC >> simp[] >>
+  Cases_on `w2n w1 ≥ 32`
+  >- simp[in_range_constant, word_0_w2i, integerTheory.INT_GE] >>
+  simp[integerTheory.INT_GE, LET_THM] >>
+  IF_CASES_TAC
+  >- (
+    `vr_lo r2 ≤ &w2n w2 ∧ &w2n w2 ≤ vr_hi r2` by
+      metis_tac[range_unsigned_bounds, integerTheory.int_ge] >>
+    qabbrev_tac `p = &(2 ** (8 * (31 - w2n w1))) : int` >>
+    `0 < p` by simp[Abbr `p`, arithmeticTheory.EXP_POS] >>
+    `(&w2n (w2 ⋙ (8 * (31 - w2n w1)) && 255w) : int) =
+      (&w2n w2 / p) % 256` by simp[byte_result_unsigned, Abbr `p`] >>
+    IF_CASES_TAC
+    >- (
+      `0 ≤ &w2n w2 ∧ &w2n w2 < p` by
+        (qpat_x_assum `Abbrev _` kall_tac >>
+         qpat_x_assum `_ = (_ / _) % _` kall_tac >>
+         simp[] >> intLib.ARITH_TAC) >>
+      `(&w2n w2 : int) / p = 0` by
+        (qpat_x_assum `Abbrev _` kall_tac >>
+         qpat_x_assum `_ = (_ / _) % _` kall_tac >>
+         `p = &Num p` by intLib.ARITH_TAC >>
+         `w2n w2 < Num p ∧ Num p ≠ 0` by intLib.ARITH_TAC >>
+         ONCE_REWRITE_TAC[ASSUME ``p = &Num p``] >>
+         simp[integerTheory.INT_DIV, arithmeticTheory.LESS_DIV_EQ_ZERO]) >>
+      `w2n (w2 ⋙ (8 * (31 - w2n w1)) && 255w) = 0` by
+        fs[] >>
+      fs[in_range_constant, wordsTheory.w2n_eq_0]) >>
+    IF_CASES_TAC
+    >- (
+      irule in_range_iv_unsigned >> simp[] >>
+      irule int_mod_byte_mono >>
+      conj_tac
+      >- (
+        `0 ≤ vr_lo r2 ∧ 0 ≤ vr_hi r2` by
+          (fs[] >> metis_tac[integerTheory.INT_LE_TRANS]) >>
+        simp[int_div_div_byte, Abbr `p`, integerTheory.INT_MUL]) >>
+      conj_tac >> irule int_div_le_mono >> simp[]) >>
+    simp[in_range_vr_bytes_range_and_255]) >>
+  simp[in_range_vr_bytes_range_and_255]
 QED
 
 (* For x ≤ 0 and d ≥ 1, x/d ≥ x (division moves toward 0) *)
@@ -794,40 +739,20 @@ QED
 (* Quotient/remainder bridge lemmas are in rangeEvalWordOpsTheory. *)
 
 
-(* ===== Unsigned DIV soundness ===== *)
+(* ===== Unsigned DIV and MOD soundness ===== *)
 
-(*
-  Unsigned DIV soundness. Why true:
-  - w2=0: result is 0w, analysis returns vr_constant 0. Sound.
-  - lo2=hi2=0, w2≠0: w2i w2=0 ⇒ w2=0w, contradicts w2≠0w.
-  - lo1<0: returns VR_Top. Always sound.
-  - lo2<0: divisor has negative w2i ⇒ w2n(divisor) ≥ 2^255 > w2n(dividend),
-    so w2n(w1) DIV w2n(w2) = 0. Returns vr_constant 0. Sound.
-  - lo1≥0, lo2>0: both non-negative. w2i = w2n for non-negative.
-    DIV_LE_MONOTONE gives lo1 DIV lo2 ≤ w2n(w1) DIV w2n(w2) ≤ hi1 DIV lo2.
-*)
-(* Bridge: w2i of unsigned word div for non-negative operands *)
-Triviality w2i_word_div_nonneg:
-  ∀(w1:256 word) (w2:256 word).
-    0 ≤ w2i w1 ∧ 0 < w2i w2 ⇒
-    w2i (w1 // w2) = &(w2n w1) / &(w2n w2)
+Triviality word_div_unsigned:
+  ∀w1 w2 : 256 word. w2 ≠ 0w ⇒
+    (&w2n (w1 // w2) : int) = &w2n w1 / &w2n w2
 Proof
   rpt strip_tac >>
-  imp_res_tac w2i_nonneg_eq_w2n >> imp_res_tac w2n_lt_int_min_of_nonneg >>
-  `0 ≤ w2i w2` by intLib.ARITH_TAC >>
-  imp_res_tac w2i_nonneg_eq_w2n >> imp_res_tac w2n_lt_int_min_of_nonneg >>
-  `w2n w2 ≠ 0` by (strip_tac >> fs[integer_wordTheory.w2i_eq_0,
-                                     integer_wordTheory.word_0_w2i] >>
-                    intLib.ARITH_TAC) >>
-  `0 < w2n w2` by DECIDE_TAC >>
-  simp[wordsTheory.word_div_def] >>
-  `w2n w1 DIV w2n w2 ≤ w2n w1` by simp[arithmeticTheory.DIV_LESS_EQ] >>
-  `w2n w1 DIV w2n w2 < INT_MIN(:256)` by DECIDE_TAC >>
-  `w2n w1 DIV w2n w2 < dimword(:256)` by (
-    mp_tac (INST_TYPE [alpha |-> ``:256``] wordsTheory.dimword_IS_TWICE_INT_MIN) >>
-    DECIDE_TAC) >>
-  simp[wordsTheory.w2n_n2w, arithmeticTheory.LESS_MOD, w2i_n2w_small,
-       integerTheory.INT_DIV]
+  `w2n w2 ≠ 0` by simp[wordsTheory.w2n_eq_0] >>
+  `w2n w1 DIV w2n w2 < dimword(:256)` by
+    (mp_tac (Q.SPEC `w1` (INST_TYPE [alpha |-> ``:256``] wordsTheory.w2n_lt)) >>
+     `w2n w1 DIV w2n w2 ≤ w2n w1` by simp[arithmeticTheory.DIV_LESS_EQ] >>
+     DECIDE_TAC) >>
+  simp[wordsTheory.word_div_def, wordsTheory.w2n_n2w,
+       arithmeticTheory.LESS_MOD, integerTheory.INT_DIV]
 QED
 
 Theorem eval_range_div_sound:
@@ -835,237 +760,117 @@ Theorem eval_range_div_sound:
     in_range r1 w1 ∧ in_range r2 w2 ⇒
     in_range (eval_range_div r1 r2) (if w2 = 0w then 0w else w1 // w2)
 Proof
-  rpt strip_tac >> COND_CASES_TAC
-  >- (
-    gvs[] >> Cases_on `r1` >> Cases_on `r2` >>
-    fs[in_range_bottom, eval_range_div_def, in_range_top, in_range_def] >>
-    rpt IF_CASES_TAC >>
-    gvs[in_range_top, in_range_constant, integer_wordTheory.word_0_w2i,
-        in_range_def] >> intLib.ARITH_TAC
-  )
-  >>
-  Cases_on `r1` >> Cases_on `r2` >>
-  fs[in_range_bottom, eval_range_div_def, in_range_top, in_range_def] >>
-  rpt strip_tac >> rpt IF_CASES_TAC >>
-  gvs[in_range_top, in_range_constant, in_range_def] >>
-  (* Close lo2=hi2=0 contradiction (w2i w2=0 ⇒ w2=0w) *)
-  TRY (`w2i w2 = 0` by intLib.ARITH_TAC >>
-       gvs[integer_wordTheory.w2i_eq_0] >> NO_TAC) >>
-  (* lo2 < 0 case: w2n(w1) < w2n(w2), unsigned div = 0 *)
-  TRY (`0 ≤ w2i w1` by intLib.ARITH_TAC >>
-       `w2i w2 < 0` by intLib.ARITH_TAC >>
-       `w2n w1 < w2n w2` by (irule cross_sign_w2n >> simp[]) >>
-       `w2n w1 DIV w2n w2 = 0` by simp[arithmeticTheory.LESS_DIV_EQ_ZERO] >>
-       simp[wordsTheory.word_div_def, wordsTheory.w2n_n2w,
-            wordsTheory.dimword_def, dim256,
-            integer_wordTheory.word_0_w2i] >> NO_TAC) >>
-  (* Main: lo1 ≥ 0, lo2 > 0 *)
-  `0 ≤ w2i w1 ∧ 0 ≤ w2i w2 ∧ 0 < w2i w2` by intLib.ARITH_TAC >>
-  imp_res_tac w2i_nonneg_eq_w2n >>
-  `i' = w2i w2` by intLib.ARITH_TAC >> pop_assum SUBST_ALL_TAC >>
-  mp_tac (Q.SPECL [`w1`, `w2`] w2i_word_div_nonneg) >>
-  asm_rewrite_tac[] >>
-  disch_then SUBST1_TAC >>
-  conj_tac >> irule int_div_le_mono >> intLib.ARITH_TAC
+  rpt strip_tac >> imp_res_tac range_not_bottom >>
+  simp[eval_range_div_def] >>
+  Cases_on `OPTION_MAP wrap256 (vr_as_constant r2)`
+  >- simp[in_range_top] >>
+  drule_all range_wrapped_constant >> disch_then SUBST_ALL_TAC >>
+  Cases_on `w2 = 0w`
+  >- simp[in_range_constant, word_0_w2i] >>
+  simp[wordsTheory.w2n_eq_0] >> IF_CASES_TAC
+  >- simp[in_range_top] >>
+  `vr_lo r1 ≤ &w2n w1 ∧ &w2n w1 ≤ vr_hi r1` by
+    (irule range_unsigned_bounds >> simp[] >> intLib.ARITH_TAC) >>
+  `0 < (&w2n w2 : int)` by simp[GSYM arithmeticTheory.NOT_ZERO_LT_ZERO, wordsTheory.w2n_eq_0] >>
+  irule in_range_iv_unsigned >> ASM_SIMP_TAC std_ss [word_div_unsigned] >>
+  conj_tac >> irule int_div_le_mono >> simp[]
 QED
-
-(* ===== Unsigned MOD soundness ===== *)
 
 Theorem eval_range_mod_sound:
   ∀r1 r2 (w1:256 word) (w2:256 word).
     in_range r1 w1 ∧ in_range r2 w2 ⇒
     in_range (eval_range_mod r1 r2) (if w2 = 0w then 0w else word_mod w1 w2)
 Proof
-  Cases >> Cases >>
-  simp[eval_range_mod_def, in_range_top, in_range_def] >>
-  rpt strip_tac >> rpt IF_CASES_TAC >>
-  gvs[in_range_top, in_range_constant, in_range_def]
-  (* lo2 = hi2 = 0 → safe_mod gives 0 *)
-  >- (gvs[integer_wordTheory.w2i_eq_0, integer_wordTheory.word_0_w2i])
-  (* lo2 = hi2 > 0: mod result in [0, lo2-1] *)
-  >> TRY (
-    `0 ≤ w2i w2` by intLib.ARITH_TAC >>
-    imp_res_tac w2i_nonneg_eq_w2n >> imp_res_tac w2n_lt_int_min_of_nonneg >>
-    `w2n w2 ≠ 0` by (strip_tac >> fs[integer_wordTheory.w2i_eq_0,
-                                       integer_wordTheory.word_0_w2i] >>
-                      intLib.ARITH_TAC) >>
-    `0 < w2n w2` by DECIDE_TAC >>
-    simp[wordsTheory.word_mod_def] >>
-    `w2n w1 MOD w2n w2 < w2n w2` by simp[arithmeticTheory.MOD_LESS] >>
-    `w2n w1 MOD w2n w2 < INT_MIN(:256)` by DECIDE_TAC >>
-    `w2n w1 MOD w2n w2 < dimword(:256)` by (
-      mp_tac (INST_TYPE [alpha |-> ``:256``] wordsTheory.dimword_IS_TWICE_INT_MIN) >>
-      DECIDE_TAC) >>
-    simp[wordsTheory.w2n_n2w, arithmeticTheory.LESS_MOD, w2i_n2w_small] >>
-    gvs[] >>
-    `Num (w2i w2) = w2n w2` by simp[integerTheory.NUM_OF_INT] >>
-    gvs[] >> intLib.ARITH_TAC >> NO_TAC)
-  (* lo2 = hi2 = 0, w2 ≠ 0: contradiction *)
-  >> gvs[integer_wordTheory.word_0_w2i] >> intLib.ARITH_TAC
+  rpt strip_tac >> imp_res_tac range_not_bottom >>
+  simp[eval_range_mod_def] >>
+  Cases_on `OPTION_MAP wrap256 (vr_as_constant r2)`
+  >- simp[in_range_top] >>
+  drule_all range_wrapped_constant >> disch_then SUBST_ALL_TAC >>
+  Cases_on `w2 = 0w`
+  >- simp[in_range_constant, word_0_w2i] >>
+  simp[wordsTheory.w2n_eq_0] >>
+  irule in_range_iv_unsigned >>
+  `w2n w2 ≠ 0` by simp[wordsTheory.w2n_eq_0] >>
+  `w2n w1 MOD w2n w2 < w2n w2` by simp[] >>
+  `w2n w1 MOD w2n w2 < dimword(:256)` by
+    (mp_tac (Q.SPEC `w2` (INST_TYPE [alpha |-> ``:256``] wordsTheory.w2n_lt)) >>
+     DECIDE_TAC) >>
+  simp[wordsTheory.word_mod_def, wordsTheory.w2n_n2w, arithmeticTheory.LESS_MOD] >>
+  intLib.ARITH_TAC
 QED
 
 (* ===== AND soundness ===== *)
 
-Triviality i2w_neg1_is_max[local]:
-  i2w (-1) = UINT_MAXw : 256 word
+Triviality range_and_mask:
+  ∀r w (c : 256 word).
+    in_range r w ⇒
+    in_range
+      (if &w2n c = UINT256_MAX_int then r
+       else if vr_lo r < 0 then vr_iv 0 (&w2n c)
+       else vr_iv 0 (int_min (vr_hi r) (&w2n c)))
+      (word_and c w)
 Proof
-  simp[integer_wordTheory.i2w_minus_1, wordsTheory.WORD_NEG_1]
-QED
-
-Triviality w2i_neg1_eq[local]:
-  w2i (i2w (-1) : 256 word) = -1
-Proof
-  simp[integer_wordTheory.w2i_i2w, wordsTheory.INT_MIN_def,
-       integer_wordTheory.INT_MIN_def, integer_wordTheory.INT_MAX_def, dim256]
-QED
-
-(* When w2i w = -1, w is all-ones (UINT_MAXw), so AND is identity *)
-Triviality and_mask_neg1[local]:
-  ∀(w:256 word) (w2:256 word). w2i w = -1 ⇒ word_and w w2 = w2
-Proof
-  rpt strip_tac >>
-  `w = i2w (-1)` by metis_tac[integer_wordTheory.w2i_11, w2i_neg1_eq] >>
-  simp[i2w_neg1_is_max, wordsTheory.WORD_AND_CLAUSES]
-QED
-
-Theorem eval_range_and_sound:
-  ∀r1 r2 w1 w2 lit1 lit2.
-    in_range r1 w1 ∧ in_range r2 w2 ∧
-    (∀v. lit1 = SOME v ⇒ w2i w1 = v) ∧
-    (∀v. lit2 = SOME v ⇒ w2i w2 = v) ⇒
-    in_range (eval_range_and r1 r2 lit1 lit2) (word_and w1 w2)
-Proof
-  Cases >> Cases >>
-  simp[eval_range_and_def, in_range_top, in_range_def, LET_THM,
-       vr_lo_def, vr_hi_def] >>
-  rpt strip_tac >>
-  Cases_on `lit1` >> Cases_on `lit2` >>
-  simp[in_range_top] >>
-  gvs[] >> rpt IF_CASES_TAC >> gvs eval_range_gvs_args >>
-  TRY (simp[in_range_top] >> NO_TAC) >>
-  vr_top_contra_tac >>
-  (* -1 mask: AND with all-ones is identity *)
-  TRY (imp_res_tac and_mask_neg1 >> gvs[in_range_def] >> intLib.ARITH_TAC >> NO_TAC) >>
-  TRY (ONCE_REWRITE_TAC[wordsTheory.WORD_AND_COMM] >>
-       imp_res_tac and_mask_neg1 >> gvs[in_range_def] >> intLib.ARITH_TAC >> NO_TAC) >>
-  (* nonneg mask: direct bound *)
-  TRY (
-    mp_tac (Q.SPECL [`w1`, `w2`] w2i_word_and_nonneg) >>
-    simp[integerTheory.INT_MIN] >> intLib.ARITH_TAC >> NO_TAC) >>
-  (* symmetric bound *)
-  TRY (
-    mp_tac (ONCE_REWRITE_RULE[wordsTheory.WORD_AND_COMM]
-      (Q.SPECL [`w2`, `w1`] w2i_word_and_nonneg)) >>
-    simp[integerTheory.INT_MIN] >> intLib.ARITH_TAC >> NO_TAC) >>
-  (* int_min: need both bounds *)
-  mp_tac (Q.SPECL [`w1`, `w2`] w2i_word_and_nonneg) >>
-  mp_tac (ONCE_REWRITE_RULE[wordsTheory.WORD_AND_COMM]
-    (Q.SPECL [`w2`, `w1`] w2i_word_and_nonneg)) >>
+  rpt strip_tac >> IF_CASES_TAC
+  >- (
+    `c = -1w` by
+      ( `(i2w (&w2n c) : 256 word) = c` by simp[i2w_w2n] >>
+        `(i2w UINT256_MAX_int : 256 word) = -1w` by
+          REWRITE_TAC[UINT256_MAX_def, i2w_UINT_MAX, wordsTheory.WORD_NEG_1] >>
+        metis_tac[]) >>
+    simp[wordsTheory.WORD_NEG_1, wordsTheory.WORD_AND_CLAUSES]) >>
+  `w2n (word_and c w) ≤ w2n c` by
+    (ONCE_REWRITE_TAC[wordsTheory.WORD_AND_COMM] >> simp[w2n_word_and_le]) >>
+  IF_CASES_TAC
+  >- (irule in_range_iv_unsigned >> simp[]) >>
+  `vr_lo r ≤ &w2n w ∧ &w2n w ≤ vr_hi r` by
+    (irule range_unsigned_bounds >> simp[] >> intLib.ARITH_TAC) >>
+  `w2n (word_and c w) ≤ w2n w` by simp[w2n_word_and_le] >>
+  irule in_range_iv_unsigned >>
   simp[integerTheory.INT_MIN] >> intLib.ARITH_TAC
 QED
 
-(* ===== Shared shift infrastructure (SHR, SAR, SHL) ===== *)
-
-(* Negative w2i ⇒ w2n ≥ dimindex (shift overflows word width) *)
-Triviality neg_w2i_ge_dimindex[local]:
-  ∀(w:256 word). w2i w < 0 ⇒ w2n w ≥ dimindex(:256)
+Theorem eval_range_and_sound:
+  ∀r1 r2 w1 w2.
+    in_range r1 w1 ∧ in_range r2 w2 ⇒
+    in_range (eval_range_and r1 r2) (word_and w1 w2)
 Proof
-  rpt strip_tac >>
-  CCONTR_TAC >> fs[arithmeticTheory.NOT_GREATER_EQ] >>
-  `w2n w < INT_MIN(:256)` by (
-    simp[wordsTheory.INT_MIN_def, dim256] >> DECIDE_TAC) >>
-  `0 ≤ w2i w` by (
-    REWRITE_TAC[w2i_eq_w2n_256] >>
-    first_x_assum (mp_tac o REWRITE_RULE [w2i_eq_w2n_256]) >>
-    mp_tac (Q.SPEC `w` (INST_TYPE [alpha |-> ``:256``] wordsTheory.w2n_lt)) >>
-    mp_tac (INST_TYPE [alpha |-> ``:256``] wordsTheory.dimword_IS_TWICE_INT_MIN) >>
-    rpt IF_CASES_TAC >> rpt strip_tac >> intLib.ARITH_TAC) >>
-  intLib.ARITH_TAC
-QED
-
-(* Non-negative w2i ≥ 256 ⇒ w2n ≥ dimindex *)
-Triviality nonneg_w2i_ge_dimindex[local]:
-  ∀(w:256 word). 0 ≤ w2i w ∧ w2i w ≥ 256 ⇒ w2n w ≥ dimindex(:256)
-Proof
-  rpt strip_tac >>
-  imp_res_tac w2i_nonneg_eq_w2n >>
-  simp[dim256] >> intLib.ARITH_TAC
-QED
-
-(* ===== SHR soundness ===== *)
-
-(* SHR negative shift: shift ≥ wordsize → 0w *)
-Triviality shr_neg_shift[local]:
-  ∀(w1:256 word) (w2:256 word). w2i w1 < 0 ⇒ w2 ⋙ w2n w1 = 0w
-Proof
-  rpt strip_tac >> imp_res_tac neg_w2i_ge_dimindex >>
-  simp[wordsTheory.LSR_LIMIT]
-QED
-
-(* SHR big nonneg shift: shift ≥ 256 → 0w *)
-Triviality shr_big_shift[local]:
-  ∀(w1:256 word) (w2:256 word). 0 ≤ w2i w1 ∧ w2i w1 ≥ 256 ⇒
-    w2 ⋙ w2n w1 = 0w
-Proof
-  rpt strip_tac >> imp_res_tac nonneg_w2i_ge_dimindex >>
-  simp[wordsTheory.LSR_LIMIT]
-QED
-
-(* Bridge: w2i(w ⋙ n) = w2i w / &(2^n) for nonneg w2i.
-   Reused by SHR and SAR. *)
-Triviality w2i_lsr_nonneg[local]:
-  ∀(w:256 word) n.
-    0 ≤ w2i w ⇒ w2i (w ⋙ n) = w2i w / &(2 ** n)
-Proof
-  rpt strip_tac >>
-  imp_res_tac w2i_nonneg_eq_w2n >>
-  imp_res_tac w2n_lt_int_min_of_nonneg >>
-  `w2n w DIV 2 ** n ≤ w2n w` by simp[arithmeticTheory.DIV_LESS_EQ] >>
-  `w2n w DIV 2 ** n < INT_MIN(:256)` by DECIDE_TAC >>
-  `w2n w DIV 2 ** n < dimword(:256)` by (
-    mp_tac (INST_TYPE [alpha |-> ``:256``]
-            wordsTheory.dimword_IS_TWICE_INT_MIN) >>
-    DECIDE_TAC) >>
-  REWRITE_TAC[w2i_eq_w2n_256, wordsTheory.w2n_lsr] >>
-  ASM_SIMP_TAC std_ss [integerTheory.INT_DIV] >>
-  rpt IF_CASES_TAC >> intLib.ARITH_TAC
-QED
-
-(* SHR main case: 0 ≤ sh < 256, lo ≥ 0 *)
-Triviality shr_main[local]:
-  ∀(w1:256 word) (w2:256 word) lo hi.
-    0 ≤ lo ∧ lo ≤ w2i w2 ∧ w2i w2 ≤ hi ∧
-    0 ≤ w2i w1 ⇒
-    lo / &(2 ** w2n w1) ≤ w2i (w2 ⋙ w2n w1) ∧
-    w2i (w2 ⋙ w2n w1) ≤ hi / &(2 ** w2n w1)
-Proof
-  rpt gen_tac >> strip_tac >>
-  `0 ≤ w2i w2` by intLib.ARITH_TAC >>
-  imp_res_tac w2i_lsr_nonneg >> gvs[] >>
-  conj_tac >> irule int_div_le_mono >> simp[]
+  rpt strip_tac >> imp_res_tac range_not_bottom >>
+  simp[eval_range_and_def, LET_THM] >>
+  IF_CASES_TAC
+  >- (
+    `w1 = i2w (vr_lo r1)` by metis_tac[range_constant_value] >>
+    `wrap256 (vr_lo r1) = &w2n w1` by simp[w2n_i2w_wrap256] >>
+    simp[] >> irule range_and_mask >> simp[]) >>
+  IF_CASES_TAC
+  >- (
+    `w2 = i2w (vr_lo r2)` by metis_tac[range_constant_value] >>
+    `wrap256 (vr_lo r2) = &w2n w2` by simp[w2n_i2w_wrap256] >>
+    ONCE_REWRITE_TAC[wordsTheory.WORD_AND_COMM] >>
+    simp[] >> irule range_and_mask >> simp[]) >>
+  simp[in_range_top]
 QED
 
 Theorem eval_range_shr_sound:
-  ∀r1 r2 w1 w2 lit1.
-    in_range r1 w1 ∧ in_range r2 w2 ∧
-    (∀v. lit1 = SOME v ⇒ w2i w1 = v) ⇒
-    in_range (eval_range_shr r1 r2 lit1) (word_lsr w2 (w2n w1))
+  ∀r1 r2 w1 w2.
+    in_range r1 w1 ∧ in_range r2 w2 ⇒
+    in_range (eval_range_shr r1 r2) (word_lsr w2 (w2n w1))
 Proof
-  Cases >> Cases >>
-  simp[eval_range_shr_def, in_range_top, in_range_def, LET_THM,
-       vr_lo_def, vr_hi_def] >>
-  rpt strip_tac >>
-  Cases_on `lit1` >> simp[in_range_top] >>
-  rpt IF_CASES_TAC >> gvs eval_range_gvs_args >>
-  TRY (imp_res_tac shr_neg_shift >>
-       simp[integer_wordTheory.word_0_w2i] >> NO_TAC) >>
-  TRY (imp_res_tac shr_big_shift >>
-       simp[integer_wordTheory.word_0_w2i] >> NO_TAC) >>
-  TRY (
-    imp_res_tac w2i_nonneg_eq_w2n >>
-    gvs[integerTheory.NUM_OF_INT] >>
-    match_mp_tac shr_main >> simp[] >> intLib.ARITH_TAC >> NO_TAC) >>
-  vr_top_contra_tac
+  rpt strip_tac >> imp_res_tac range_not_bottom >>
+  simp[eval_range_shr_def] >>
+  Cases_on `OPTION_MAP wrap256 (vr_as_constant r1)`
+  >- simp[in_range_top] >>
+  drule_all range_wrapped_constant >> disch_then SUBST_ALL_TAC >>
+  simp[integerTheory.int_ge, integerTheory.NUM_OF_INT] >>
+  IF_CASES_TAC
+  >- simp[wordsTheory.LSR_LIMIT, dim256, in_range_constant, word_0_w2i] >>
+  IF_CASES_TAC >- simp[in_range_top] >>
+  `vr_lo r2 ≤ &w2n w2 ∧ &w2n w2 ≤ vr_hi r2` by
+    (irule range_unsigned_bounds >> simp[] >> intLib.ARITH_TAC) >>
+  irule in_range_iv_unsigned >>
+  REWRITE_TAC[wordsTheory.w2n_lsr] >>
+  `2 ** w2n w1 ≠ 0` by simp[] >>
+  ASM_SIMP_TAC std_ss [GSYM integerTheory.INT_DIV] >>
+  conj_tac >> irule int_div_le_mono >> simp[]
 QED
 
 (* ===== SDIV soundness ===== *)
@@ -1179,31 +984,39 @@ Theorem eval_range_sdiv_sound:
     in_range r1 w1 ∧ in_range r2 w2 ⇒
     in_range (eval_range_sdiv r1 r2) (if w2 = 0w then 0w else w1 / w2)
 Proof
-  Cases >> Cases >>
-  simp[eval_range_sdiv_def, in_range_top, in_range_def, LET_THM] >>
-  rpt strip_tac >> rpt IF_CASES_TAC >>
-  gvs[in_range_top, in_range_constant, in_range_def,
-      integer_wordTheory.w2i_eq_0, integer_wordTheory.word_0_w2i] >>
-  TRY (intLib.ARITH_TAC >> NO_TAC) >>
-  (* Zero divisor: w2i w2 = 0 → contradiction *)
-  TRY (`w2i w2 = 0` by intLib.ARITH_TAC >>
-    `w2 = 0w` by metis_tac[integer_wordTheory.w2i_eq_0] >> gvs[] >> NO_TAC) >>
-  (* Overflow: w2i w1 = INT256_MIN, w2i w2 = -1 *)
-  TRY (`w2i w1 = INT256_MIN` by intLib.ARITH_TAC >>
-    `w2i w2 = -1` by intLib.ARITH_TAC >>
-    `w1 = INT_MINw` by metis_tac[integer_wordTheory.w2i_11, w2i_INT_MINw_eq] >>
-    `w2 = i2w(-1)` by metis_tac[integer_wordTheory.w2i_11, w2i_i2w_neg1_256] >>
-    gvs[sdiv_overflow] >> NO_TAC) >>
-  (* Const/const *)
-  TRY (irule sdiv_const_const >> simp[] >> intLib.ARITH_TAC >> NO_TAC) >>
-  TRY (irule sdiv_const_const_neg >> simp[] >> intLib.ARITH_TAC >> NO_TAC) >>
-  (* Range: nonneg, neg, mixed *)
-  TRY (match_mp_tac sdiv_range_nonneg >>
-    simp[integerTheory.INT_NOT_LT] >> intLib.ARITH_TAC >> NO_TAC) >>
-  TRY (match_mp_tac sdiv_range_neg >>
-    simp[integerTheory.INT_NOT_LT, int_ge] >> intLib.ARITH_TAC >> NO_TAC) >>
-  TRY (match_mp_tac sdiv_range_mixed >>
-    simp[integerTheory.INT_NOT_LT, int_ge] >> intLib.ARITH_TAC >> NO_TAC)
+  rpt strip_tac >> imp_res_tac range_not_bottom >>
+  simp[eval_range_sdiv_def] >>
+  Cases_on `OPTION_MAP wrap256_signed (vr_as_constant r2)`
+  >- simp[in_range_top] >>
+  drule_all range_signed_constant >> disch_then SUBST_ALL_TAC >>
+  Cases_on `w2 = 0w`
+  >- simp[in_range_constant, word_0_w2i] >>
+  simp[w2i_eq_0, LET_THM] >>
+  IF_CASES_TAC
+  >- (
+    `w1 = i2w (vr_lo r1)` by metis_tac[range_constant_value] >>
+    `wrap256_signed (vr_lo r1) = w2i w1` by simp[w2i_i2w_wrap256] >>
+    simp[] >>
+    IF_CASES_TAC
+    >- (
+      `(i2w (vr_lo r1) : 256 word) = INT_MINw ∧ w2 = i2w (-1)` by
+        metis_tac[w2i_11, w2i_INT_MINw_eq, w2i_i2w_neg1_256] >>
+      simp[sdiv_overflow, in_range_constant, w2i_INT_MINw_eq]) >>
+    IF_CASES_TAC
+    >- (simp[in_range_constant] >> disj1_tac >> irule sdiv_const_const_neg >> simp[w2i_eq_0] >> metis_tac[]) >>
+    simp[in_range_constant] >>
+    disj1_tac >> irule sdiv_const_const >> simp[w2i_eq_0] >> metis_tac[]) >>
+  IF_CASES_TAC >- simp[in_range_top] >>
+  IF_CASES_TAC >- (
+    `vr_lo r1 ≤ w2i w1 ∧ w2i w1 ≤ vr_hi r1` by
+      (irule range_signed_bounds >> simp[] >> intLib.ARITH_TAC) >>
+    IF_CASES_TAC
+    >- (irule in_range_iv_signed >> irule sdiv_range_nonneg >> simp[]) >>
+    IF_CASES_TAC
+    >- (irule in_range_iv_signed >> irule sdiv_range_neg >> simp[]) >>
+    irule in_range_iv_signed >> irule sdiv_range_mixed >>
+    simp[] >> intLib.ARITH_TAC) >>
+  simp[in_range_top]
 QED
 
 (* ===== SMOD soundness ===== *)
@@ -1316,68 +1129,31 @@ Theorem eval_range_smod_sound:
     in_range r1 w1 ∧ in_range r2 w2 ⇒
     in_range (eval_range_smod r1 r2) (if w2 = 0w then 0w else word_rem w1 w2)
 Proof
-  Cases >> Cases >>
-  simp[eval_range_smod_def, in_range_top, in_range_def, LET_THM] >>
-  rpt strip_tac >> rpt IF_CASES_TAC >>
-  gvs[in_range_top, in_range_constant, in_range_def] >>
-  TRY (gvs[integer_wordTheory.w2i_eq_0, integer_wordTheory.word_0_w2i] >> NO_TAC) >>
-  TRY (`w2i w2 = 0` by intLib.ARITH_TAC >>
-    `w2 = 0w` by metis_tac[integer_wordTheory.w2i_eq_0] >> gvs[] >> NO_TAC) >>
-  (* Remaining real goals: nonneg, neg, mixed *)
-  TRY (match_mp_tac smod_range_nonneg >>
-    simp[integerTheory.INT_NOT_LT, int_ge] >> intLib.ARITH_TAC >> NO_TAC) >>
-  TRY (match_mp_tac smod_range_neg >>
-    simp[integerTheory.INT_NOT_LT, int_ge] >> intLib.ARITH_TAC >> NO_TAC) >>
-  TRY (match_mp_tac smod_range_mixed >>
-    simp[integerTheory.INT_NOT_LT, int_ge] >> intLib.ARITH_TAC >> NO_TAC) >>
-  gvs[integer_wordTheory.word_0_w2i] >>
-  intLib.ARITH_TAC
+  rpt strip_tac >> imp_res_tac range_not_bottom >>
+  simp[eval_range_smod_def] >>
+  Cases_on `OPTION_MAP wrap256_signed (vr_as_constant r2)`
+  >- simp[in_range_top] >>
+  drule_all range_signed_constant >> disch_then SUBST_ALL_TAC >>
+  Cases_on `w2 = 0w`
+  >- simp[in_range_constant, word_0_w2i] >>
+  simp[w2i_eq_0, LET_THM] >>
+  IF_CASES_TAC
+  >- (irule in_range_iv_signed >> irule smod_range_mixed >>
+      simp[w2i_eq_0] >> intLib.ARITH_TAC) >>
+  `vr_lo r1 ≤ w2i w1 ∧ w2i w1 ≤ vr_hi r1` by
+    (irule range_signed_bounds >> simp[] >> intLib.ARITH_TAC) >>
+  IF_CASES_TAC
+  >- (irule in_range_iv_signed >> irule smod_range_nonneg >> simp[w2i_eq_0] >> qexists_tac `vr_lo r1` >> simp[]) >>
+  IF_CASES_TAC
+  >- (
+    irule in_range_iv_signed >>
+    `-(ABS (w2i w2) - 1) = 1 - ABS (w2i w2)` by intLib.ARITH_TAC >>
+    simp[] >> irule smod_range_neg >> simp[w2i_eq_0] >> qexists_tac `vr_hi r1` >> simp[]) >>
+  irule in_range_iv_signed >> irule smod_range_mixed >>
+  simp[w2i_eq_0] >> intLib.ARITH_TAC
 QED
 
 (* ===== SHL soundness ===== *)
-
-(* SHL huge shift: n ≥ 256 ⇒ result is 0 *)
-Triviality shl_huge_zero[local]:
-  ∀(w:256 word) n. dimindex(:256) ≤ n ⇒ w ≪ n = 0w
-Proof
-  metis_tac[wordsTheory.LSL_LIMIT]
-QED
-
-Triviality i2w_wrap256_signed[local]:
-  ∀b. i2w (wrap256_signed b) = i2w b : 256 word
-Proof
-  simp[GSYM w2i_i2w_wrap256, integer_wordTheory.i2w_w2i]
-QED
-
-Triviality wrap256_signed_mul_wrap[local]:
-  ∀(a:int) b. wrap256_signed (a * wrap256_signed b) = wrap256_signed (a * b)
-Proof
-  rpt strip_tac >>
-  ONCE_REWRITE_TAC[GSYM w2i_i2w_wrap256] >>
-  AP_TERM_TAC >>
-  REWRITE_TAC[GSYM integer_wordTheory.word_i2w_mul, i2w_wrap256_signed]
-QED
-
-Triviality w2i_n2w_wrap256[local]:
-  ∀k. w2i (n2w k : 256 word) = wrap256_signed (&k)
-Proof
-  rpt strip_tac >>
-  `n2w k = i2w (&k) : 256 word` by
-    simp[integer_wordTheory.i2w_def] >>
-  pop_assum SUBST1_TAC >>
-  simp[w2i_i2w_wrap256]
-QED
-
-Triviality w2i_lsl_wrap256[local]:
-  ∀(w:256 word) n. n < 256 ⇒
-    w2i (w ≪ n) = wrap256_signed (w2i w * &(2 ** n))
-Proof
-  rpt strip_tac >>
-  REWRITE_TAC[wordsTheory.WORD_MUL_LSL] >>
-  ONCE_REWRITE_TAC[wordsTheory.WORD_MULT_COMM] >>
-  REWRITE_TAC[w2i_mul_wrap256, w2i_n2w_wrap256] >>
-  REWRITE_TAC[wrap256_signed_mul_wrap]
-QED
 
 (* Helper: modular arithmetic for wrap256_signed *)
 Triviality mod_dimword_nonneg[local]:
@@ -1435,102 +1211,63 @@ Proof
   intLib.ARITH_TAC
 QED
 
-(* SHL core: nonneg value, bounded shift < 256 *)
-Triviality shl_core_sound[local]:
-  ∀(w1:256 word) (w2:256 word) lo hi sh.
-    0 ≤ lo ∧ lo ≤ w2i w2 ∧ w2i w2 ≤ hi ∧
-    0 ≤ sh ∧ sh < 256 ∧ w2i w1 = sh ∧
-    hi ≤ UINT256_MAX_int / &(2 ** Num sh) ∧
-    ¬(wrap256_signed (lo * &(2 ** Num sh)) >
-      wrap256_signed (hi * &(2 ** Num sh))) ⇒
-    in_range
-      (VR_Range (wrap256_signed (lo * &(2 ** Num sh)))
-                (wrap256_signed (hi * &(2 ** Num sh))))
-      (w2 ≪ w2n w1)
+Triviality w2i_lsl_unsigned_wrap:
+  ∀(w:256 word) n. w2i (w ≪ n) =
+    wrap256_signed (&w2n w * &(2 ** n))
 Proof
-  rpt gen_tac >> strip_tac >>
-  `0 ≤ w2i w1` by simp[] >>
-  imp_res_tac w2i_nonneg_eq_w2n >>
-  `Num sh < 256` by (
-    `Num sh < Num (&256:int)` suffices_by simp[integerTheory.NUM_OF_INT] >>
-    simp[integerTheory.NUM_LT]) >>
-  gvs[integerTheory.NUM_OF_INT] >>
-  `0 < &(2 ** w2n w1):int` by simp[] >>
-  `0 ≤ lo * &(2 ** w2n w1)` by
-    (irule integerTheory.INT_LE_MUL >> simp[]) >>
-  `lo * &(2 ** w2n w1) ≤ w2i w2 * &(2 ** w2n w1) ∧
-   w2i w2 * &(2 ** w2n w1) ≤ hi * &(2 ** w2n w1)` by
+  rpt gen_tac >>
+  REWRITE_TAC[GSYM w2i_i2w_wrap256, GSYM word_i2w_mul, i2w_w2n] >>
+  simp[wordsTheory.WORD_MUL_LSL, wordsTheory.WORD_MULT_COMM, i2w_def]
+QED
+
+Triviality shl_core_sound:
+  ∀(w:256 word) n lo hi.
+    0 ≤ lo ∧ lo ≤ &w2n w ∧ &w2n w ≤ hi ∧
+    hi ≤ UINT256_MAX_int / &(2 ** n) ∧
+    wrap256_signed (lo * &(2 ** n)) ≤ wrap256_signed (hi * &(2 ** n)) ⇒
+    in_range (vr_iv (wrap256_signed (lo * &(2 ** n)))
+                    (wrap256_signed (hi * &(2 ** n)))) (w ≪ n)
+Proof
+  rpt strip_tac >>
+  qabbrev_tac `p = &(2 ** n) : int` >>
+  `0 < p` by simp[Abbr `p`] >>
+  `0 ≤ lo * p` by simp[integerTheory.INT_LE_MUL] >>
+  `lo * p ≤ &w2n w * p ∧ &w2n w * p ≤ hi * p` by
     (ONCE_REWRITE_TAC[integerTheory.INT_MUL_COMM] >>
      simp[integerTheory.INT_LE_MONO]) >>
-  `hi * &(2 ** w2n w1) ≤ UINT256_MAX_int` by
+  `hi * p ≤ UINT256_MAX_int` by
     (irule integerTheory.INT_LE_TRANS >>
-     qexists_tac `UINT256_MAX_int / &(2 ** w2n w1) * &(2 ** w2n w1)` >>
-     conj_tac
+     qexists_tac `UINT256_MAX_int / p * p` >> conj_tac
      >- (ONCE_REWRITE_TAC[integerTheory.INT_MUL_COMM] >>
          simp[integerTheory.INT_LE_MONO]) >>
      irule int_div_mul_le >> simp[]) >>
-  `hi * &(2 ** w2n w1) < &dimword(:256)` by
+  `hi * p < &dimword(:256)` by
     (irule integerTheory.INT_LET_TRANS >> qexists_tac `UINT256_MAX_int` >>
      simp[UINT256_MAX_def, integer_wordTheory.UINT_MAX_def,
           wordsTheory.dimword_def, dim256]) >>
-  simp[in_range_def, w2i_lsl_wrap256] >>
-  irule wrap256_signed_mono_nonneg >>
-  fs[integerTheory.INT_NOT_LT, int_gt]
-QED
-
-Triviality eval_range_shl_single[local]:
-  ∀(w1:256 word) (w2:256 word) lo hi.
-    lo ≤ w2i w2 ∧ w2i w2 ≤ hi ⇒
-    in_range
-      (if w2i w1 < 0 then vr_constant 0
-       else if w2i w1 ≥ 256 then vr_constant 0
-       else if lo < 0 then VR_Top
-       else if hi > UINT256_MAX_int / &(2 ** Num (w2i w1)) then VR_Top
-       else if wrap256_signed (lo * &(2 ** Num (w2i w1))) >
-               wrap256_signed (hi * &(2 ** Num (w2i w1))) then VR_Top
-       else VR_Range (wrap256_signed (lo * &(2 ** Num (w2i w1))))
-                     (wrap256_signed (hi * &(2 ** Num (w2i w1)))))
-      (w2 ≪ w2n w1)
-Proof
-  rpt gen_tac >> strip_tac >>
-  IF_CASES_TAC
-  >- (
-    imp_res_tac neg_w2i_ge_dimindex >>
-    simp[shl_huge_zero, in_range_constant,
-         integer_wordTheory.word_0_w2i, dim256]
-  ) >>
-  IF_CASES_TAC
-  >- (
-    `0 ≤ w2i w1` by intLib.ARITH_TAC >>
-    imp_res_tac nonneg_w2i_ge_dimindex >>
-    simp[shl_huge_zero, in_range_constant,
-         integer_wordTheory.word_0_w2i, dim256]
-  ) >>
-  IF_CASES_TAC >- simp[in_range_top] >>
-  IF_CASES_TAC >- simp[in_range_top] >>
-  IF_CASES_TAC >- simp[in_range_top] >>
-  irule shl_core_sound >>
-  gvs[int_gt, integerTheory.INT_NOT_LT, integerTheory.INT_NOT_LE,
-      int_ge]
+  irule in_range_iv_signed >>
+  REWRITE_TAC[w2i_lsl_unsigned_wrap] >>
+  qpat_x_assum `Abbrev _` (fn th => REWRITE_TAC[GSYM (REWRITE_RULE [markerTheory.Abbrev_def] th)]) >>
+  irule wrap256_signed_mono_nonneg >> simp[]
 QED
 
 Theorem eval_range_shl_sound:
-  ∀r1 r2 w1 w2 lit1.
-    in_range r1 w1 ∧ in_range r2 w2 ∧
-    (∀v. lit1 = SOME v ⇒ w2i w1 = v) ⇒
-    in_range (eval_range_shl r1 r2 lit1) (word_lsl w2 (w2n w1))
+  ∀r1 r2 w1 w2.
+    in_range r1 w1 ∧ in_range r2 w2 ⇒
+    in_range (eval_range_shl r1 r2) (word_lsl w2 (w2n w1))
 Proof
-  Cases >> Cases >>
-  simp[eval_range_shl_def, in_range_top, in_range_def, LET_THM,
-       vr_lo_def, vr_hi_def] >>
-  rpt strip_tac >>
-  Cases_on `lit1` >> simp[in_range_top] >>
-  rpt strip_tac >> gvs[] >>
-  irule eval_range_shl_single >> simp[] >>
-  strip_tac >>
-  mp_tac (Q.SPEC `w2` w2i_ge_256) >>
-  mp_tac (Q.SPEC `w2` w2i_le_256) >>
-  mp_tac uint256_gt_int256 >> intLib.ARITH_TAC
+  rpt strip_tac >> imp_res_tac range_not_bottom >>
+  simp[eval_range_shl_def] >>
+  Cases_on `OPTION_MAP wrap256 (vr_as_constant r1)`
+  >- simp[in_range_top] >>
+  drule_all range_wrapped_constant >> disch_then SUBST_ALL_TAC >>
+  simp[integerTheory.int_ge, integerTheory.NUM_OF_INT, LET_THM] >>
+  IF_CASES_TAC
+  >- simp[wordsTheory.LSL_LIMIT, dim256, in_range_constant, word_0_w2i] >>
+  rpt IF_CASES_TAC >> simp[in_range_top] >>
+  RULE_ASSUM_TAC (REWRITE_RULE [integerTheory.int_gt, integerTheory.INT_NOT_LT]) >>
+  irule shl_core_sound >>
+  drule_all range_unsigned_bounds >> simp[]
 QED
 
 (* ===== SAR soundness ===== *)
@@ -1574,8 +1311,8 @@ Triviality w2i_i2w_div_precond[local]:
   ∀(w:256 word) n.
     INT256_MIN ≤ w2i w / &(2 ** n) ∧ w2i w / &(2 ** n) ≤ INT256_MAX
 Proof
-  rpt gen_tac >> conj_tac >>
-  TRY (match_mp_tac int_div_pow2_lower >> simp[w2i_ge_256] >> NO_TAC) >>
+  rpt gen_tac >> conj_tac
+  >- (match_mp_tac int_div_pow2_lower >> simp[w2i_ge_256]) >>
   match_mp_tac int_div_pow2_upper >> simp[w2i_le_256]
 QED
 
@@ -1606,20 +1343,6 @@ Proof
   simp[]
 QED
 
-(* SAR main: bounds follow from bridge + monotonicity *)
-Triviality sar_main[local]:
-  ∀(w1:256 word) (w2:256 word) lo hi.
-    lo ≤ w2i w2 ∧ w2i w2 ≤ hi ∧ 0 ≤ w2i w1 ∧ w2i w1 < 256 ⇒
-    lo / &(2 ** w2n w1) ≤ w2i (w2 ≫ w2n w1) ∧
-    w2i (w2 ≫ w2n w1) ≤ hi / &(2 ** w2n w1)
-Proof
-  rpt gen_tac >> strip_tac >>
-  imp_res_tac w2i_nonneg_eq_w2n >> gvs[integerTheory.NUM_OF_INT] >>
-  `w2n w1 < 256` by intLib.ARITH_TAC >>
-  imp_res_tac w2i_asr_bridge >> gvs[] >>
-  conj_tac >> irule int_div_le_mono >> simp[]
-QED
-
 (* Helper: ASR by huge amount — deterministic based on sign of operand *)
 Triviality asr_huge_w2i[local]:
   ∀(w:256 word) n. dimindex(:256) ≤ n ⇒
@@ -1632,76 +1355,35 @@ Proof
   simp[integer_wordTheory.w2i_UINT_MAXw, integer_wordTheory.word_0_w2i]
 QED
 
-(* Huge shift sub-case: dimindex ≤ w2n w1 *)
-Triviality sar_huge_dimindex[local]:
-  ∀(w1:256 word). w2i w1 < 0 ∨ w2i w1 ≥ 256 ⇒ dimindex(:256) ≤ w2n w1
-Proof
-  rpt strip_tac >>
-  imp_res_tac neg_w2i_ge_dimindex >> simp[dim256] >>
-  `0 ≤ w2i w1` by intLib.ARITH_TAC >>
-  imp_res_tac nonneg_w2i_ge_dimindex >> simp[dim256]
-QED
-
-(* Huge shift: result is in {-1, 0} with sign determined by w2 *)
-Triviality sar_huge_sound[local]:
-  ∀(w1:256 word) (w2:256 word) lo hi.
-    lo ≤ w2i w2 ∧ w2i w2 ≤ hi ∧
-    (w2i w1 < 0 ∨ w2i w1 ≥ 256) ⇒
-    in_range
-      (if lo ≥ 0 then vr_constant 0
-       else if hi < 0 then vr_constant (-1)
-       else VR_Range (-1) 0)
-      (w2 ≫ w2n w1)
-Proof
-  rpt gen_tac >> strip_tac >>
-  imp_res_tac sar_huge_dimindex >>
-  `w2i (w2 ≫ w2n w1) = if w2i w2 < 0 then -1 else 0`
-    by metis_tac[asr_huge_w2i] >>
-  Cases_on `w2i w2 < 0` >> fs[] >>
-  rpt IF_CASES_TAC >>
-  fs[in_range_constant, in_range_def] >>
-  qpat_x_assum `dimindex _ ≤ _` kall_tac >>
-  qpat_x_assum `w2i (_ ≫ _) = _` kall_tac >>
-  intLib.ARITH_TAC
-QED
-
-(* Core SAR soundness: given concrete shift and value bounds *)
-Triviality sar_core_sound[local]:
-  ∀(w1:256 word) (w2:256 word) lo hi.
-    lo ≤ w2i w2 ∧ w2i w2 ≤ hi ∧ hi ≤ INT256_MAX ⇒
-    in_range
-      (if w2i w1 < 0 ∨ w2i w1 ≥ 256 then
-         if lo ≥ 0 then vr_constant 0
-         else if hi < 0 then vr_constant (-1)
-         else VR_Range (-1) 0
-       else VR_Range (lo / &(2 ** Num (w2i w1))) (hi / &(2 ** Num (w2i w1))))
-      (w2 ≫ w2n w1)
-Proof
-  rpt gen_tac >> strip_tac >>
-  IF_CASES_TAC
-  >- (irule sar_huge_sound >> simp[] >> intLib.ARITH_TAC)
-  >> simp[in_range_def] >>
-  `0 ≤ w2i w1 ∧ w2i w1 < 256` by intLib.ARITH_TAC >>
-  imp_res_tac w2i_nonneg_eq_w2n >>
-  gvs[integerTheory.NUM_OF_INT] >>
-  match_mp_tac sar_main >> simp[]
-QED
-
 Theorem eval_range_sar_sound:
-  ∀r1 r2 w1 w2 lit1.
-    in_range r1 w1 ∧ in_range r2 w2 ∧
-    (∀v. lit1 = SOME v ⇒ w2i w1 = v) ⇒
-    in_range (eval_range_sar r1 r2 lit1) (word_asr w2 (w2n w1))
+  ∀r1 r2 w1 w2.
+    in_range r1 w1 ∧ in_range r2 w2 ⇒
+    in_range (eval_range_sar r1 r2) (word_asr w2 (w2n w1))
 Proof
-  Cases >> Cases >>
-  simp[eval_range_sar_def, in_range_top, in_range_def, LET_THM,
-       vr_lo_def, vr_hi_def] >>
-  rpt strip_tac >>
-  Cases_on `lit1` >> simp[in_range_top] >>
-  rpt strip_tac >> gvs[] >>
-  IF_CASES_TAC >> simp[in_range_top] >>
-  irule sar_core_sound >>
-  gvs[uint256_gt_int256, int_gt] >> intLib.ARITH_TAC
+  rpt strip_tac >> imp_res_tac range_not_bottom >>
+  simp[eval_range_sar_def] >>
+  Cases_on `OPTION_MAP wrap256 (vr_as_constant r1)`
+  >- simp[in_range_top] >>
+  drule_all range_wrapped_constant >> disch_then SUBST_ALL_TAC >>
+  simp[integerTheory.int_ge, integerTheory.NUM_OF_INT] >>
+  IF_CASES_TAC >- simp[in_range_top] >>
+  `vr_lo r2 ≤ w2i w2 ∧ w2i w2 ≤ vr_hi r2` by
+    (irule range_signed_bounds >> simp[] >> intLib.ARITH_TAC) >>
+  IF_CASES_TAC
+  >- (
+    `dimindex(:256) ≤ w2n w1` by simp[dim256] >>
+    `w2i (w2 ≫ w2n w1) = if w2i w2 < 0 then -1 else 0` by
+      simp[asr_huge_w2i] >>
+    IF_CASES_TAC
+    >- (`¬(w2i w2 < 0)` by metis_tac[integerTheory.INT_LE_TRANS, integerTheory.INT_NOT_LT] >> simp[in_range_constant]) >>
+    IF_CASES_TAC
+    >- (`w2i w2 < 0` by metis_tac[integerTheory.INT_LET_TRANS] >> simp[in_range_constant]) >>
+    irule in_range_iv_signed >> simp[] >>
+    Cases_on `w2i w2 < 0` >> simp[]) >>
+  irule in_range_iv_signed >>
+  `w2n w1 < 256` by DECIDE_TAC >>
+  simp[w2i_asr_bridge] >>
+  conj_tac >> irule int_div_le_mono >> simp[]
 QED
 
 (* eval_range_signextend_sound is proved in rangeAnalysisProofs
