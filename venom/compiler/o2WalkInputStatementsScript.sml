@@ -287,18 +287,24 @@ val o2_walk_row_zero_draft = ``\(fn : ir_function).
   EVERY (\inst. inst.inst_opcode <> PHI) (fn_insts fn) /\
   pre_fmp_syntax_ok fn``
 
-(* The pre-FMP implication remains open for review. *)
 val simplify_cfg_o2_first_step = ``
-  !fn out.
+  !fn.
     wf_function fn /\ fn_inst_wf fn /\ first_block_no_preds fn /\
     fn_defs_reach_uses fn /\
     EVERY (\inst. inst.inst_opcode <> PHI) (fn_insts fn) /\
-    scfg_jnz_condition_ok fn /\ out = simplify_cfg_fn fn ==>
-    wf_function out /\ fn_inst_wf out /\ first_block_no_preds out /\
-    first_block_no_phi out /\
-    EVERY (\inst. inst.inst_opcode <> PHI) (fn_insts out) /\
-    make_ssa_input_ok out /\
-    (pre_fmp_syntax_ok fn ==> pre_fmp_syntax_ok out)``
+    scfg_jnz_condition_ok fn ==>
+    wf_function (simplify_cfg_fn fn) /\ fn_inst_wf (simplify_cfg_fn fn) /\
+    first_block_no_preds (simplify_cfg_fn fn) /\
+    all_reachable (simplify_cfg_fn fn) /\ fn_defs_reach_uses (simplify_cfg_fn fn) /\
+    EVERY (\inst. inst.inst_opcode <> PHI) (fn_insts (simplify_cfg_fn fn))``
+
+val simplify_cfg_o2_pre_fmp_syntax_ok = ``
+  !fn.
+    wf_function fn /\ fn_inst_wf fn /\ first_block_no_preds fn /\
+    fn_defs_reach_uses fn /\
+    EVERY (\inst. inst.inst_opcode <> PHI) (fn_insts fn) /\
+    scfg_jnz_condition_ok fn /\ pre_fmp_syntax_ok fn ==>
+    pre_fmp_syntax_ok (simplify_cfg_fn fn)``
 
 val o2_pin_walk_input = ``
   !deploy mods exps rp runtime_bc unit layouts addr art threshold pre supply entry.
@@ -352,6 +358,7 @@ val _ = List.app
    ("o2_pin_walk_rows", o2_pin_walk_rows),
    ("o2_walk_row_zero_draft", o2_walk_row_zero_draft),
    ("simplify_cfg_o2_first_step", simplify_cfg_o2_first_step),
+   ("simplify_cfg_o2_pre_fmp_syntax_ok", simplify_cfg_o2_pre_fmp_syntax_ok),
    ("o2_pin_walk_input", o2_pin_walk_input)]
 
 
