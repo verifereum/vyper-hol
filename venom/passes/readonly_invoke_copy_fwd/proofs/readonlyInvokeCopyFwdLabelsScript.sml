@@ -1,7 +1,33 @@
 Theory readonlyInvokeCopyFwdLabels
 Ancestors
   readonlyInvokeCopyFwdDefs readonlyInvokeCopyFwdPlan invokeCopyFwdCommonDefs
-  venomInst passSharedDefs While list pair combin
+  venomInst venomWf venomFnInstsProofs passSharedDefs passSharedProps While list pair combin
+
+Triviality ricf_transform_invariant:
+  keep fn /\
+  (!ctx cur. ctx.icf_dfg = dfg_build_function cur /\ keep cur ==>
+     keep (SND (ricf_function_step ctx cur))) /\
+  (!cur. keep cur ==> out_ok cur /\ out_ok (clear_nops_function cur)) ==>
+  out_ok (ricf_transform_function fn_meta ctx_fns rma fn)
+Proof
+  strip_tac >> simp[ricf_transform_function_def] >>
+  qmatch_goalsub_abbrev_tac `OWHILE guard advance (T,ctx0,fn)` >>
+  Cases_on `OWHILE guard advance (T,ctx0,fn)` >> simp[] >>
+  rename1 `OWHILE guard advance _ = SOME result` >> PairCases_on `result` >>
+  `keep result2` by
+    (mp_tac (OWHILE_INV_IND
+      |> INST_TYPE [alpha |-> ``:bool # icf_ctx # ir_function``]
+      |> Q.INST [`P` |-> `\(changed,ctx,cur).
+           ctx.icf_dfg = dfg_build_function cur /\ keep cur`]
+      |> Q.SPECL [`guard`, `advance`, `(T,ctx0,fn)`]) >>
+     impl_tac
+     >- (simp[Abbr `ctx0`, icf_build_ctx_def] >> gen_tac >> PairCases_on `x` >>
+         simp[Abbr `guard`, Abbr `advance`] >>
+         Cases_on `ricf_function_step x1 x2` >> rename1 `_ = (changed,next)` >>
+         Cases_on `changed` >> simp[] >> metis_tac[SND]) >>
+     disch_then (qspec_then `(result0,result1,result2)` mp_tac) >> simp[]) >>
+  simp[pairTheory.UNCURRY] >> rw[] >> metis_tac[]
+QED
 
 Triviality ricf_round_preserves_labels:
   fn_labels (SND (ricf_function_step ctx fn)) = fn_labels fn
@@ -13,23 +39,50 @@ QED
 Theorem ricf_transform_fn_labels:
   fn_labels (ricf_transform_function fn_meta ctx_fns rma fn) = fn_labels fn
 Proof
-  simp[ricf_transform_function_def] >>
-  qmatch_goalsub_abbrev_tac `OWHILE guard advance (T,ctx0,fn)` >>
-  Cases_on `OWHILE guard advance (T,ctx0,fn)` >> simp[] >>
-  rename1 `OWHILE guard advance _ = SOME result` >> PairCases_on `result` >>
-  `fn_labels result2 = fn_labels fn` by
-    (mp_tac (OWHILE_INV_IND
-      |> INST_TYPE [alpha |-> ``:bool # icf_ctx # ir_function``]
-      |> Q.INST [`P` |-> `\(changed,ctx,cur). fn_labels cur = fn_labels fn`]
-      |> Q.SPECL [`guard`, `advance`, `(T,ctx0,fn)`]) >>
-     impl_tac
-     >- (simp[] >> gen_tac >> PairCases_on `x` >>
-         simp[Abbr `guard`, Abbr `advance`] >>
-         Cases_on `ricf_function_step x1 x2` >> rename1 `_ = (changed,next)` >>
-         Cases_on `changed` >> gvs[] >>
-         metis_tac[ricf_round_preserves_labels, SND]) >>
-     disch_then (qspec_then `(result0,result1,result2)` mp_tac) >> simp[]) >>
-  `!f. fn_labels (clear_nops_function f) = fn_labels f` by
-    simp[fn_labels_def, clear_nops_function_def, MAP_MAP_o, o_DEF, clear_nops_block_def] >>
-  simp[pairTheory.UNCURRY] >> rw[]
+  irule (BETA_RULE (Q.INST [`keep` |-> `\cur. fn_labels cur = fn_labels fn`,
+                           `out_ok` |-> `\cur. fn_labels cur = fn_labels fn`]
+    ricf_transform_invariant)) >>
+  simp[ricf_round_preserves_labels] >>
+  simp[fn_labels_def, clear_nops_function_def, MAP_MAP_o, o_DEF, clear_nops_block_def]
+QED
+
+Triviality ricf_edit_add_label_first:
+  ricf_function_edit old cur /\
+  EVERY (\i. i.inst_opcode = ADD ==> ~?op l. i.inst_operands = [op; Label l])
+    (fn_insts old) ==>
+  EVERY (\i. i.inst_opcode = ADD ==> ~?op l. i.inst_operands = [op; Label l])
+    (fn_insts cur)
+Proof
+  strip_tac >> drule ricf_function_edit_insts >>
+  fs[LIST_REL_EL_EQN, EVERY_EL] >>
+  rpt strip_tac >>
+  `n < LENGTH (fn_insts old)` by metis_tac[] >>
+  qpat_x_assum `!n. _ ==> ricf_inst_edit _ _` drule >>
+  simp[ricf_inst_edit_def] >> strip_tac >> gvs[] >> metis_tac[]
+QED
+
+Theorem ricf_transform_function_add_label_first:
+  fn_inst_ids_distinct fn /\
+  EVERY (\i. i.inst_opcode = ADD ==> ~?op l. i.inst_operands = [op; Label l])
+    (fn_insts fn) ==>
+  EVERY (\i. i.inst_opcode = ADD ==> ~?op l. i.inst_operands = [op; Label l])
+    (fn_insts (ricf_transform_function fn_meta ctx_fns rma fn))
+Proof
+  `!f. fn_inst_ids_distinct f <=> ALL_DISTINCT (MAP (\i. i.inst_id) (fn_insts f))` by
+    simp[fn_inst_ids_distinct_def, fn_insts_def, fn_insts_blocks_map_id] >>
+  strip_tac >> simp[] >>
+  irule (BETA_RULE (Q.INST [`keep` |-> `\cur.
+      fn_inst_ids_distinct cur /\
+      EVERY (\i. i.inst_opcode = ADD ==> !op l. i.inst_operands <> [op; Label l])
+        (fn_insts cur)`,
+    `out_ok` |-> `\cur. EVERY (\i. i.inst_opcode = ADD ==> !op l.
+      i.inst_operands <> [op; Label l]) (fn_insts cur)`] ricf_transform_invariant)) >>
+  fs[] >> conj_tac
+  >- (rpt gen_tac >> strip_tac >>
+      `ricf_function_edit cur (SND (ricf_function_step ctx cur))` by
+        metis_tac[ricf_round_certificate_edit, ricf_function_step_certificate] >>
+      conj_tac
+      >- (drule ricf_function_edit_ids >> simp[]) >>
+      drule ricf_edit_add_label_first >> simp[]) >>
+  fs[EVERY_MEM] >> metis_tac[clear_nops_fn_insts_subset]
 QED
