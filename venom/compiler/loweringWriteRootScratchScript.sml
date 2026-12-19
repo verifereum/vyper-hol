@@ -618,28 +618,33 @@ Proof
   qexists_tac `v` >> qunabbrev_tac `inst` >> simp[]
 QED
 
-Triviality write_root_invariant_emit_add:
+Triviality write_root_invariant_emit_offset:
   ^write_root_invariant P first last func ce issued reserved before_emit /\
-  emit_op ADD [Var base_var; offset] before_emit = (result,after_emit) /\
+  emit_op opc [Var base_var; offset] before_emit = (result,after_emit) /\
   ci_mono after_emit last /\ ALL_DISTINCT (state_insts last) /\
   ^unique_nonassign_definitions func /\
+  (opc = ADD \/ opc = SUB) /\
   base_var IN issued /\ base_var IN fn_pv P func /\ ^one_origin P func base_var /\
   ((?w. offset = Lit w) \/ (?x. offset = Var x /\ x NOTIN fn_pv P func /\ x NOTIN issued)) ==>
   ?v. result = Var v /\ v IN fn_pv P func /\ ^one_origin P func v /\
+      FILTER (\i. MEM v i.inst_outputs) (fn_insts func) =
+        [mk_inst before_emit.cs_next_id opc [Var base_var;offset] [v]] /\
       ^write_root_invariant P first last func ce (v INSERT issued) reserved after_emit
 Proof
   BETA_TAC >> disch_then
     (CONJUNCTS_THEN2 ASSUME_TAC (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC)) >>
+  `opc <> ASSIGN /\ is_pointer_preserving_op opc /\
+    !v. mem_write_ops (mk_inst before_emit.cs_next_id opc [Var base_var;offset] [v]) = NONE` by
+    (qpat_assum `opc = ADD \/ opc = SUB` (DISJ_CASES_THEN SUBST_ALL_TAC) >>
+     simp[is_pointer_preserving_op_def, mem_write_ops_def, mk_inst_def]) >>
   mp_tac (BETA_RULE (Q.INST [`before_emit` |-> `before_emit`,
-    `opc` |-> `ADD`, `operands` |-> `[Var base_var;offset]`]
+    `operands` |-> `[Var base_var;offset]`]
     write_root_invariant_emit_nonwrite)) >>
   impl_tac
-  >- (conj_tac >- first_assum ACCEPT_TAC >>
-      rpt conj_tac >> simp_tac (srw_ss()) [mem_write_ops_def, mk_inst_def] >>
-      first_assum ACCEPT_TAC) >>
+  >- (ntac 6 (conj_tac >- first_assum ACCEPT_TAC) >> first_assum ACCEPT_TAC) >>
   disch_then (Q.X_CHOOSE_THEN `v`
     (funpow 6 (CONJUNCTS_THEN2 ASSUME_TAC) ASSUME_TAC)) >>
-  qabbrev_tac `addr = mk_inst before_emit.cs_next_id ADD [Var base_var;offset] [v]` >>
+  qabbrev_tac `addr = mk_inst before_emit.cs_next_id opc [Var base_var;offset] [v]` >>
   `!i. MEM i (fn_insts func) /\ MEM v i.inst_outputs ==> i = addr` by
     (rpt strip_tac >> match_mp_tac (Q.INST [`v` |-> `v`] singleton_output_definition) >>
      rpt conj_tac >> first_assum ACCEPT_TAC) >>
@@ -650,6 +655,7 @@ Proof
      `inst = addr` by
        (first_assum irule >> conj_tac >> first_assum ACCEPT_TAC) >>
      qpat_x_assum `inst.inst_opcode = _` mp_tac >>
+     qpat_assum `opc = ADD \/ opc = SUB` (DISJ_CASES_THEN SUBST_ALL_TAC) >>
      simp[Abbr `addr`, mk_inst_def]) >>
   `v IN fn_pv P func` by
     (match_mp_tac (Q.INST [`inst` |-> `addr`, `u` |-> `base_var`] fn_pv_forward) >>
@@ -663,10 +669,28 @@ Proof
       qpat_x_assum `(?w. offset = Lit w) \/ _` strip_assume_tac >>
       fs[] >> gen_tac >>
       disch_then (CONJUNCTS_THEN2 DISJ_CASES_TAC ASSUME_TAC) >> gvs[]) >>
+  conj_tac >- (qunabbrev_tac `addr` >> first_assum ACCEPT_TAC) >>
   match_mp_tac (BETA_RULE (Q.INST [`inst` |-> `addr`] write_root_invariant_issue_unique)) >>
   conj_tac >- first_assum ACCEPT_TAC >>
   simp[Abbr `addr`, inst_output_def, mk_inst_def] >>
   qexistsl_tac [`base_var`, `offset`] >> simp[]
+QED
+
+Triviality write_root_invariant_emit_add:
+  ^write_root_invariant P first last func ce issued reserved before_emit /\
+  emit_op ADD [Var base_var; offset] before_emit = (result,after_emit) /\
+  ci_mono after_emit last /\ ALL_DISTINCT (state_insts last) /\
+  ^unique_nonassign_definitions func /\
+  base_var IN issued /\ base_var IN fn_pv P func /\ ^one_origin P func base_var /\
+  ((?w. offset = Lit w) \/ (?x. offset = Var x /\ x NOTIN fn_pv P func /\ x NOTIN issued)) ==>
+  ?v. result = Var v /\ v IN fn_pv P func /\ ^one_origin P func v /\
+      ^write_root_invariant P first last func ce (v INSERT issued) reserved after_emit
+Proof
+  BETA_TAC >> disch_tac >>
+  mp_tac (BETA_RULE (Q.INST [`opc` |-> `ADD`] write_root_invariant_emit_offset)) >>
+  impl_tac >- simp[] >>
+  disch_then (Q.X_CHOOSE_THEN `v` (funpow 4 (CONJUNCTS_THEN2 ASSUME_TAC) ASSUME_TAC)) >>
+  qexists_tac `v` >> ntac 3 (conj_tac >- first_assum ACCEPT_TAC) >> first_assum ACCEPT_TAC
 QED
 
 val scalar_emit = ``\P func opc operands.
@@ -10175,4 +10199,322 @@ Proof
   >- write_builtin_program_tac
   >- write_builtin_program_tac >>
   write_builtin_program_tac
+QED
+
+Triviality fn_ptr_sub_offset_scalar:
+  fn_ptr_ok P func /\ MEM inst (fn_insts func) /\ inst.inst_opcode = SUB /\
+  inst.inst_operands = [base_op; Var counter] ==>
+  counter NOTIN fn_pv P func
+Proof
+  simp[fn_ptr_ok_def, affine_pointer_ops_def, LET_THM, fn_pv_def, fn_insts_def,
+    o1PassContractTheory.fn_insts_blocks_MEM] >>
+  rpt strip_tac >> first_x_assum (qspecl_then [`bb`,`inst`,`base_op`,`Var counter`] mp_tac) >>
+  simp[]
+QED
+
+Triviality write_zero_assign_not_issued:
+  ^write_root_invariant P first last func ce issued reserved st /\
+  ALL_DISTINCT (state_insts last) /\
+  MEM (mk_inst id ASSIGN [Lit 0w] [counter]) (added_insts st last) /\
+  MEM (mk_inst id ASSIGN [Lit 0w] [counter]) (fn_insts func) ==>
+  counter NOTIN issued
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
+  disch_then (CONJUNCTS_THEN2 ASSUME_TAC STRIP_ASSUME_TAC) >>
+  spose_not_then assume_tac >>
+  qabbrev_tac `init = mk_inst id ASSIGN [Lit 0w] [counter]` >>
+  qpat_assum `ci_mono first st /\ _` (strip_assume_tac o BETA_RULE) >>
+  qpat_assum `!v. v IN issued ==> _` (qspec_then `counter` mp_tac) >>
+  impl_tac >- first_assum ACCEPT_TAC >>
+  disch_then (funpow 2 (CONJUNCTS_THEN2 kall_tac) ASSUME_TAC) >>
+  qpat_assum `!inst. MEM inst (fn_insts func) /\ MEM counter inst.inst_outputs ==> _`
+    (qspec_then `init` mp_tac) >>
+  impl_tac >- (conj_tac >- first_assum ACCEPT_TAC >> simp[Abbr `init`, mk_inst_def]) >>
+  `init.inst_opcode = ASSIGN /\ init.inst_operands = [Lit 0w]` by simp[Abbr `init`, mk_inst_def] >>
+  Cases_on `counter IN fixed` >| [
+    qpat_assum `counter IN fixed` (fn th => PURE_REWRITE_TAC [th, COND_CLAUSES]) >>
+    disch_then (funpow 2 (CONJUNCTS_THEN2 kall_tac)
+      (DISJ_CASES_THEN2 strip_assume_tac (fn th => mp_tac th >> simp[]))),
+    qpat_assum `counter NOTIN fixed` (fn th => PURE_REWRITE_TAC [th, COND_CLAUSES]) >>
+    disch_then (funpow 2 (CONJUNCTS_THEN2 kall_tac) mp_tac) >> simp[]] >>
+  rename1 `compile_fixed_region_with_id _ begin_alloc = ((_,_),end_alloc)` >>
+  `MEM init (added_insts first st)` by
+    (qpat_assum `MEM init (added_insts begin_alloc end_alloc)` mp_tac >>
+     `ci_mono begin_alloc end_alloc` by
+       (qpat_assum `compile_fixed_region_with_id _ begin_alloc = _` mp_tac >>
+        simp[NoAsms, compile_fixed_region_with_id_def, comp_bind_def, comp_ignore_bind_def,
+          comp_return_def, fresh_id_def, fresh_var_def, emit_def, ci_mono_def, cs_extends_def] >>
+        disch_then (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC) >>
+        qpat_x_assum `_ = end_alloc` (SUBST1_TAC o SYM) >> simp[]) >>
+     mp_tac (Q.INST [`a` |-> `first`, `b` |-> `begin_alloc`, `c` |-> `end_alloc`] added_insts_append) >>
+     mp_tac (Q.INST [`a` |-> `first`, `b` |-> `end_alloc`, `c` |-> `st`] added_insts_append) >>
+     `ci_mono first end_alloc` by metis_tac[ci_mono_trans] >>
+     fs[ci_mono_def] >> simp[]) >>
+  `~MEM init (added_insts st last)` by
+    (match_mp_tac (Q.INST [`first` |-> `first`] added_insts_before_not_after) >>
+     rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  fs[Abbr `init`]
+QED
+
+val digit_pointer = ``\P func issued opnd.
+  ?v. opnd = Var v /\ ^write_base P func issued v``;
+
+val digit_frame = ``\P func kept issued. EVERY (^digit_pointer P func issued) kept``;
+
+val digit_pre = ``\kept issued st.
+  ^write_base_invariant P first last func ce reserved issued st /\ ^digit_frame P func kept issued``;
+
+val digit_counter = ``\func counter.
+  ?init. MEM init (fn_insts func) /\ init.inst_opcode = ASSIGN /\ MEM counter init.inst_outputs``;
+
+val digit_loop_pre = ``\counter kept issued st.
+  ^write_base_invariant P first last func ce reserved issued st /\
+  (^digit_frame P func kept issued /\ counter NOTIN issued /\ ^digit_counter func counter)``;
+
+Triviality write_step_digit_alloc:
+  ALL_DISTINCT (state_insts last) /\ ^unique_nonassign_definitions func ==>
+  ^(inst [alpha |-> ``:buffer``] write_step) last (^write_base_invariant P first last func ce reserved)
+    (compile_alloc_buffer bytes) (\b. ^digit_pre [b.buf_operand])
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> strip_tac >>
+  conj_tac >- simp[ci_mono_compile_alloc_buffer] >>
+  rpt gen_tac >> disch_then (CONJUNCTS_THEN2 ASSUME_TAC STRIP_ASSUME_TAC) >>
+  mp_tac (full_beta (Q.INST [
+    `before_emit` |-> `st`, `after_emit` |-> `next`, `buf` |-> `v`, `sz` |-> `bytes`]
+    write_root_invariant_alloc_buffer)) >>
+  impl_tac >- (ntac 4 (conj_tac >- first_assum ACCEPT_TAC) >> first_assum ACCEPT_TAC) >>
+  disch_then (Q.X_CHOOSE_THEN `base_name`
+    (funpow 3 (CONJUNCTS_THEN2 ASSUME_TAC) ASSUME_TAC)) >>
+  qexists_tac `base_name INSERT issued` >>
+  conj_tac >- simp[SUBSET_DEF] >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  simp[] >> qexists_tac `base_name` >> simp[]
+QED
+
+Triviality write_step_digit_counter_init:
+  ALL_DISTINCT (state_insts last) ==>
+  ^(inst [alpha |-> ``:unit``] write_step) last (^digit_pre kept)
+    (emit_inst ASSIGN [Lit 0w] [counter]) (\u. ^digit_loop_pre counter kept)
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> disch_tac >>
+  conj_tac >- simp[ci_mono_emit_inst] >>
+  rpt gen_tac >>
+  disch_then (CONJUNCTS_THEN2 (CONJUNCTS_THEN2 ASSUME_TAC ASSUME_TAC) STRIP_ASSUME_TAC) >>
+  drule_then strip_assume_tac added_insts_emit_inst >>
+  qabbrev_tac `init = mk_inst st.cs_next_id ASSIGN [Lit 0w] [counter]` >>
+  `ci_mono st next` by (drule ci_mono_result_state >> simp[ci_mono_emit_inst]) >>
+  `^write_base_invariant P first last func ce reserved issued next` by
+    (CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
+     match_mp_tac (full_beta (Q.INST [`before_emit` |-> `st`] write_root_invariant_append_nonwrites)) >>
+     ntac 3 (conj_tac >- first_assum ACCEPT_TAC) >> simp[Abbr `init`, mk_inst_def, mem_write_ops_def]) >>
+  `MEM init (added_insts st last)` by
+    (mp_tac (Q.INST [`a` |-> `st`, `b` |-> `next`, `c` |-> `last`] added_insts_append) >>
+     fs[ci_mono_def] >> simp[]) >>
+  `MEM init (fn_insts func)` by
+    (qpat_assum `^write_base_invariant P first last func ce reserved issued next`
+       (strip_assume_tac o BETA_RULE) >>
+     qpat_assum `!inst. MEM inst (added_insts first next) ==> _` match_mp_tac >>
+     mp_tac (Q.INST [`a` |-> `first`, `b` |-> `st`, `c` |-> `next`] added_insts_append) >>
+     fs[ci_mono_def] >> simp[]) >>
+  qexists_tac `issued` >> conj_tac >- simp[] >>
+  conj_tac >- first_assum (ACCEPT_TAC o full_beta) >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  conj_tac
+  >- (match_mp_tac (full_beta (Q.INST [`st` |-> `st:compile_state`,`id` |-> `st.cs_next_id`]
+        write_zero_assign_not_issued)) >>
+      ntac 2 (conj_tac >- first_assum ACCEPT_TAC) >>
+      qunabbrev_tac `init` >> conj_tac >> first_assum ACCEPT_TAC) >>
+  qexists_tac `init` >> simp[Abbr `init`, mk_inst_def]
+QED
+
+
+Triviality digit_frame_insert:
+  ^digit_frame P func kept issued ==> ^digit_frame P func kept (v INSERT issued)
+Proof
+  simp[EVERY_MEM] >> rpt strip_tac >>
+  qpat_assum `!e. MEM e kept ==> _` (qspec_then `e` mp_tac) >>
+  impl_tac >- first_assum ACCEPT_TAC >>
+  disch_then (Q.X_CHOOSE_THEN `name` strip_assume_tac) >>
+  qexists_tac `name` >> simp[]
+QED
+
+Triviality write_step_digit_offset:
+  ALL_DISTINCT (state_insts last) /\ ^unique_nonassign_definitions func /\
+  fn_ptr_ok P func /\ MEM base_op kept /\
+  (((opc = ADD \/ opc = SUB) /\ (?w. offset = Lit w)) \/
+   (opc = SUB /\ offset = Var counter)) ==>
+  ^(inst [alpha |-> ``:operand``] write_step) last (^digit_loop_pre counter kept)
+    (emit_op opc [base_op;offset]) (\addr. ^digit_loop_pre counter (addr::kept))
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
+  disch_then (funpow 4 (CONJUNCTS_THEN2 ASSUME_TAC) ASSUME_TAC) >>
+  conj_tac >- simp[ci_mono_emit_op] >>
+  rpt gen_tac >>
+  disch_then (CONJUNCTS_THEN2 (CONJUNCTS_THEN2 ASSUME_TAC
+    (funpow 2 (CONJUNCTS_THEN2 ASSUME_TAC) ASSUME_TAC)) STRIP_ASSUME_TAC) >>
+  qpat_assum `EVERY _ kept`
+    (mp_tac o full_beta o Q.SPEC `base_op` o REWRITE_RULE [EVERY_MEM]) >>
+  impl_tac >- first_assum ACCEPT_TAC >>
+  disch_then (Q.X_CHOOSE_THEN `base_name`
+    (CONJUNCTS_THEN2 SUBST_ALL_TAC STRIP_ASSUME_TAC)) >>
+  SUBGOAL_THEN ``opc = ADD \/ opc = SUB`` ASSUME_TAC
+  >- (qpat_assum `_ \/ (opc = SUB /\ offset = Var counter)`
+        (DISJ_CASES_THEN (CONJUNCTS_THEN ASSUME_TAC)) >> simp[]) >>
+  `^write_scalar P func issued offset` by
+    (CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
+     qpat_assum `_ \/ (opc = SUB /\ offset = Var counter)`
+       (DISJ_CASES_THEN2 (CONJUNCTS_THEN ASSUME_TAC) (CONJUNCTS_THEN ASSUME_TAC))
+     >- (DISJ1_TAC >> first_assum ACCEPT_TAC) >>
+     qpat_x_assum `opc = SUB` SUBST_ALL_TAC >>
+     qpat_x_assum `offset = Var counter` SUBST_ALL_TAC >> simp[] >>
+     mp_tac (full_beta (Q.INST [`before_emit` |-> `st`, `after_emit` |-> `next`,
+       `result` |-> `v:operand`, `operands` |-> `[Var base_name; Var counter]`,
+       `opc` |-> `SUB`] write_root_invariant_emit_nonwrite)) >>
+     impl_tac
+     >- (ntac 5 (conj_tac >- first_assum ACCEPT_TAC) >>
+         simp[mk_inst_def, mem_write_ops_def]) >>
+     disch_then (Q.X_CHOOSE_THEN `addr_name` (CONJUNCTS_THEN2 kall_tac
+       (CONJUNCTS_THEN2 kall_tac (CONJUNCTS_THEN2 kall_tac (CONJUNCTS_THEN2 ASSUME_TAC kall_tac))))) >>
+     match_mp_tac (Q.INST [`inst` |-> `mk_inst st.cs_next_id SUB [Var base_name; Var counter] [addr_name]`,
+       `base_op` |-> `Var base_name`] fn_ptr_sub_offset_scalar) >>
+     simp[mk_inst_def] >> conj_tac >> first_assum ACCEPT_TAC) >>
+  mp_tac (full_beta (Q.INST [`before_emit` |-> `st`, `after_emit` |-> `next`,
+    `result` |-> `v:operand`, `base_var` |-> `base_name`] write_root_invariant_emit_offset)) >>
+  impl_tac >- (ntac 9 (conj_tac >- first_assum ACCEPT_TAC) >> first_assum (ACCEPT_TAC o full_beta)) >>
+  disch_then (Q.X_CHOOSE_THEN `addr_name` (funpow 4 (CONJUNCTS_THEN2 ASSUME_TAC) ASSUME_TAC)) >>
+  `counter <> addr_name` by
+    (spose_not_then SUBST_ALL_TAC >>
+     qpat_assum `?init. MEM init (fn_insts func) /\ _`
+       (Q.X_CHOOSE_THEN `init` STRIP_ASSUME_TAC) >>
+     drule_all singleton_output_definition >>
+     disch_then (fn th => qpat_assum `init.inst_opcode = ASSIGN` mp_tac >> PURE_REWRITE_TAC [th]) >>
+     qpat_assum `opc = ADD \/ opc = SUB` (DISJ_CASES_THEN SUBST_ALL_TAC) >>
+     simp[mk_inst_def]) >>
+  `EVERY (^digit_pointer P func (addr_name INSERT issued)) kept` by
+    (CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
+     match_mp_tac (full_beta digit_frame_insert) >> first_assum ACCEPT_TAC) >>
+  qexists_tac `addr_name INSERT issued` >>
+  qpat_assum `v = Var addr_name` SUBST_ALL_TAC >>
+  conj_tac >- simp[SUBSET_DEF] >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  PURE_REWRITE_TAC [EVERY_DEF] >> BETA_TAC >>
+  conj_tac
+  >- (conj_tac >- (qexists_tac `addr_name` >> simp[]) >> first_assum (ACCEPT_TAC o full_beta)) >>
+  simp[]
+QED
+
+Triviality write_step_digit_store:
+  MEM dst kept ==>
+  ^(inst [alpha |-> ``:unit``] write_step) last (^digit_loop_pre counter kept)
+    (emit_void MSTORE [dst; value]) (\u. ^digit_loop_pre counter kept)
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> disch_tac >>
+  match_mp_tac (full_beta (Q.INST [`frame` |->
+    `\issued. ^digit_frame P func kept issued /\ counter NOTIN issued /\ ^digit_counter func counter`]
+    write_step_emit_void)) >>
+  simp[mk_inst_def, mem_write_ops_def, EVERY_MEM] >>
+  rpt gen_tac >> strip_tac >>
+  qpat_assum `!e. MEM e kept ==> _` (qspec_then `dst` mp_tac) >>
+  impl_tac >- first_assum ACCEPT_TAC >>
+  disch_then (Q.X_CHOOSE_THEN `name` strip_assume_tac) >> gvs[]
+QED
+
+
+fun digit_offset_tac counter kept name =
+  write_bind_tac ``:operand`` `\addr. ^digit_loop_pre ^counter (addr::^kept)` >>
+  conj_tac
+  >- (match_mp_tac (full_beta write_step_digit_offset) >>
+      ntac 3 (conj_tac >- first_assum ACCEPT_TAC) >> simp[]) >>
+  Q.X_GEN_TAC name >> BETA_TAC;
+
+fun digit_store_tac counter kept =
+  write_bind_tac ``:unit`` `\u. ^digit_loop_pre ^counter ^kept` >>
+  conj_tac >- (match_mp_tac (full_beta write_step_digit_store) >> simp[]) >>
+  gen_tac >> BETA_TAC;
+
+Triviality write_step_uint2str:
+  ALL_DISTINCT (state_insts last) /\ ^unique_nonassign_definitions func /\ fn_ptr_ok P func ==>
+  ^(inst [alpha |-> ``:operand``] write_base_step) P first last func ce reserved
+    (compile_uint2str value digits bytes)
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
+  disch_then (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC) >>
+  PURE_REWRITE_TAC [builtinStringsTheory.compile_uint2str_def,
+    fragFuelTheory.comp_bind_return, comp_ignore_bind_def] >> BETA_TAC >>
+  write_bind_tac ``:buffer`` `\b. ^digit_pre [b.buf_operand]` >>
+  conj_tac >- (match_mp_tac (full_beta write_step_digit_alloc) >> conj_tac >> first_assum ACCEPT_TAC) >>
+  Q.X_GEN_TAC `allocated` >> BETA_TAC >>
+  ntac 2 (no_write_abi_decode_tac []) >>
+  ho_match_mp_tac (full_beta write_step_nonwriting_bind) >>
+  conj_tac >- rpt no_write_abi_read_tac >>
+  Q.X_GEN_TAC `counter` >> BETA_TAC >>
+  write_bind_tac ``:unit`` `\u. ^digit_loop_pre counter [allocated.buf_operand]` >>
+  conj_tac
+  >- (match_mp_tac (full_beta write_step_digit_counter_init) >> first_assum ACCEPT_TAC) >>
+  gen_tac >> BETA_TAC >>
+  ntac 18 (no_write_abi_decode_tac []) >>
+  digit_offset_tac ``counter:string`` ``[allocated.buf_operand]`` `digit_base` >>
+  digit_offset_tac ``counter:string`` ``[digit_base;allocated.buf_operand]`` `digit_addr` >>
+  digit_store_tac ``counter:string`` ``[digit_addr;digit_base;allocated.buf_operand]`` >>
+  ntac 6 (no_write_abi_decode_tac []) >>
+  digit_offset_tac ``counter:string`` ``[digit_addr;digit_base;allocated.buf_operand]`` `zero_addr` >>
+  digit_store_tac ``counter:string`` ``[zero_addr;digit_addr;digit_base;allocated.buf_operand]`` >>
+  digit_offset_tac ``counter:string`` ``[zero_addr;digit_addr;digit_base;allocated.buf_operand]`` `zero_base` >>
+  digit_offset_tac ``counter:string`` ``[zero_base;zero_addr;digit_addr;digit_base;allocated.buf_operand]``
+    `zero_len` >>
+  digit_store_tac ``counter:string`` ``[zero_len;zero_base;zero_addr;digit_addr;digit_base;allocated.buf_operand]`` >>
+  ntac 3 (no_write_abi_decode_tac []) >>
+  digit_offset_tac ``counter:string`` ``[zero_len;zero_base;zero_addr;digit_addr;digit_base;allocated.buf_operand]``
+    `final_base` >>
+  digit_offset_tac ``counter:string``
+    ``[final_base;zero_len;zero_base;zero_addr;digit_addr;digit_base;allocated.buf_operand]`` `final_len` >>
+  digit_store_tac ``counter:string``
+    ``[final_len;final_base;zero_len;zero_base;zero_addr;digit_addr;digit_base;allocated.buf_operand]`` >>
+  ntac 3 (no_write_abi_decode_tac []) >>
+  ho_match_mp_tac (full_beta write_step_return_with_post) >>
+  rpt gen_tac >> disch_then (CONJUNCTS_THEN2 ACCEPT_TAC kall_tac)
+QED
+
+
+Triviality write_step_expressions:
+  ALL_DISTINCT (state_insts last) /\ ^unique_nonassign_definitions func /\ fn_ptr_ok P func ==>
+  !ce e expected. ^write_expr_step P first last func ce reserved e expected
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
+  disch_then (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC) >>
+  mp_tac (full_beta write_steps_from_expr_bodies) >>
+  impl_tac
+  >- (conj_tac
+      >- (rpt gen_tac >> disch_then (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC) >>
+          match_mp_tac (full_beta write_step_expr_body) >>
+          ntac 5 (conj_tac >- first_assum ACCEPT_TAC) >> first_assum ACCEPT_TAC) >>
+      conj_tac
+      >- (rpt gen_tac >> disch_tac >>
+          match_mp_tac (full_beta write_step_builtin_body_with_digits) >>
+          ntac 3 (conj_tac >- first_assum ACCEPT_TAC) >>
+          rpt gen_tac >> match_mp_tac (full_beta write_step_uint2str) >>
+          rpt conj_tac >> first_assum ACCEPT_TAC) >>
+      rpt gen_tac >> disch_tac >>
+      match_mp_tac (full_beta write_step_type_builtin_body) >>
+      rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  disch_then (CONJUNCTS_THEN2 ASSUME_TAC kall_tac) >>
+  rpt gen_tac >> first_assum (MATCH_ACCEPT_TAC o SPEC_ALL)
+QED
+
+Triviality write_step_compile_stmts:
+  ALL_DISTINCT (state_insts last) /\ ^unique_nonassign_definitions func /\
+  fn_ptr_ok P func /\ ce.ce_alloca_locals ==>
+  ^abi_decode_step last (^write_base_invariant P first last func ce reserved)
+    (compile_stmts ce lc ty stmts) (\u. ^write_base_invariant P first last func ce reserved)
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
+  disch_then (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC) >>
+  mp_tac (full_beta write_step_statements) >>
+  impl_tac
+  >- (ntac 3 (conj_tac >- first_assum ACCEPT_TAC) >>
+      match_mp_tac (full_beta write_step_expressions) >>
+      rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  disch_then (CONJUNCTS_THEN2 kall_tac
+    (qspecl_then [`ce`, `lc`, `ty`, `stmts`] match_mp_tac)) >>
+  first_assum ACCEPT_TAC
 QED
