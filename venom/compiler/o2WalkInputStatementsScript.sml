@@ -3,6 +3,8 @@ Ancestors
   compileUnit vyperTypeContract venomPipelineRunner venomCompilerWf
   o2DataLayout o2PassContract o2FunctionInlinerContract cfgTransform fcgDefs irSupply
   callLayoutDefs stackPlanGen string list arithmetic
+  o1FnScheduleDecompHelpers venomPipelineRunnerProps dretDesugarProofs
+  venomFnScheduleRunner venomFnScheduleRunnerProps venomPassDispatcher unitLabelMap
 
 (* Statement review. The invariant is the only HOL definition here. *)
 val lowering_succeeds = ``\deploy mods exps rp runtime_bc unit.
@@ -326,3 +328,68 @@ val _ = List.app
    ("o2_inline_input_shape", o2_inline_input_shape),
    ("o2_pin_walk_rows", o2_pin_walk_rows),
    ("o2_pin_walk_input", o2_pin_walk_input)]
+
+
+Theorem apply_empty_unit_label_map[local]:
+  apply_unit_label_map [] unit = SOME unit
+Proof
+  `subst_label_map_op [] = I` by
+    (simp[FUN_EQ_THM] >> Cases >> simp[subst_label_map_op_def]) >>
+  `subst_label_map_inst [] = I` by
+    simp[FUN_EQ_THM, subst_label_map_inst_def] >>
+  `subst_label_map_block [] = I` by
+    simp[FUN_EQ_THM, subst_label_map_block_def] >>
+  `subst_label_map_fn [] = I` by
+    simp[FUN_EQ_THM, subst_label_map_fn_def] >>
+  `map_unit_data_item [] = I` by
+    (simp[FUN_EQ_THM] >> Cases >> simp[map_unit_data_item_def]) >>
+  `map_unit_data_section [] = I` by
+    simp[FUN_EQ_THM, map_unit_data_section_def] >>
+  simp[apply_unit_label_map_def, resolve_label_map_def, resolve_label_entries_def,
+       resolved_label_endpoints_valid_def, apply_resolved_unit_label_map_def,
+       venomCompilerTypesTheory.compilation_unit_component_equality]
+QED
+
+Theorem dret_desugar_configured_noop[local]:
+  EVERY no_dret unit.cu_context.ctx_functions /\
+  run_configured_fn_passes execute_configured_fn_pass rp
+    [CFP_Simple VP_DretDesugar] name unit supply = SOME (unit',supply') ==>
+  unit' = unit /\ supply' = supply
+Proof
+  strip_tac >> drule run_configured_fn_passes_success >> strip_tac >>
+  drule lookup_unique_function_member >> strip_tac >>
+  `no_dret fn` by fs[EVERY_MEM] >>
+  qpat_x_assum `run_configured_fn_pass_fold _ _ _ _ _ _ _ _ = _` mp_tac >>
+  simp[run_configured_fn_pass_fold_def, execute_configured_fn_pass_dret,
+       dret_desugar_function_identity, resolve_label_map_def,
+       resolve_label_entries_def, AllCaseEqs()] >>
+  strip_tac >> gvs[] >>
+  `MAP (\f. if f.fn_name = fn.fn_name then fn else f)
+       unit.cu_context.ctx_functions = MAP I unit.cu_context.ctx_functions` by
+    (irule MAP_CONG >> rw[] >> metis_tac[lookup_unique_function_unique]) >>
+  fs[MAP_ID] >>
+  drule lookup_unique_function_FILTER >> strip_tac >>
+  gvs[replace_unique_function_def, apply_empty_unit_label_map,
+      apply_unit_data_relabels_def]
+QED
+
+Theorem dret_desugar_named_noop[local]:
+  !names unit supply unit' supply'.
+    EVERY no_dret unit.cu_context.ctx_functions /\
+    run_named_fn_schedules execute_configured_fn_pass rp
+      [CFP_Simple VP_DretDesugar] names unit supply = SOME (unit',supply') ==>
+    unit' = unit /\ supply' = supply
+Proof
+  Induct >- simp[run_named_fn_schedules_def] >>
+  rpt gen_tac >> strip_tac >>
+  drule run_named_fn_schedules_cons_success >> strip_tac >>
+  drule_all dret_desugar_configured_noop >> strip_tac >> gvs[] >>
+  metis_tac[]
+QED
+
+Theorem dret_desugar_mapped_identity:
+  ^dret_desugar_mapped_identity
+Proof
+  simp[run_pipeline_stage_def, run_mapped_functions_def] >>
+  metis_tac[dret_desugar_named_noop]
+QED
