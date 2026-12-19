@@ -226,7 +226,7 @@ Proof
      (step_prov PG (g 0) h ((u 1) with vs_inst_idx := k),
       step_taint h ((u 0) with vs_inst_idx := k)
         ((u 1) with vs_inst_idx := k) (q 0))` by
-    (irule ghost_step_non_invoke >> simp[]) >>
+    (irule (SRULE [] (Q.INST [`retaint` |-> `F`] ghost_step_non_invoke)) >> simp[]) >>
   `g 1 = step_prov PG (g 0) h ((u 1) with vs_inst_idx := k) /\
    q 1 = step_taint h ((u 0) with vs_inst_idx := k)
      ((u 1) with vs_inst_idx := k) (q 0)` by
