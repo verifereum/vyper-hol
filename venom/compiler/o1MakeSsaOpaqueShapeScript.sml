@@ -1,5 +1,6 @@
 Theory o1MakeSsaOpaqueShape
 Ancestors o1MakeSsaRetpcTransport o1ContractMakeSsaPtrOk unitShapeDefs
+  makeSsaCurrentPlacementDefs
   o1PassContract list
 
 Theorem mssa_gas_origin_forward:
@@ -58,7 +59,7 @@ Proof
 QED
 
 Theorem make_ssa_current_fn_opaque_use_ok:
-  make_ssa_input_ok fn /\ fn_inst_wf fn /\ wf_function fn /\
+  make_ssa_precondition fn /\ fn_inst_wf fn /\ wf_function fn /\
   first_block_no_preds fn /\ first_block_no_phi fn /\ opaque_use_ok fn /\
   ir_supply_covers_fn s fn /\ ir_supply_inst_ok s /\
   make_ssa_current_fn s fn = (g,s') ==> opaque_use_ok g
@@ -68,7 +69,7 @@ Proof
 QED
 
 Theorem make_ssa_current_fn_dalloca_exclusions:
-  make_ssa_input_ok fn /\ fn_inst_wf fn /\ wf_function fn /\
+  make_ssa_precondition fn /\ fn_inst_wf fn /\ wf_function fn /\
   first_block_no_preds fn /\ first_block_no_phi fn /\
   ir_supply_covers_fn s fn /\ ir_supply_inst_ok s /\
   make_ssa_current_fn s fn = (g,s') /\

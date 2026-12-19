@@ -44,6 +44,7 @@ Theorem make_array_loop_full:
     off + type_memory_size_list dtvs <= cap /\
     ((\cs ee s G tn.
     (?events. ee.storage_trace = ebase.storage_trace ++ events) /\
+    ghost_sites_placed ctx G s /\
     FLOOKUP s.vs_allocas aid = SOME (base,cap) /\
     lookup_var q s = SOME (n2w base) /\
     ptr_covers G tn q s cap /\ not_fresh_at cs q /\
@@ -82,6 +83,7 @@ Theorem make_array_loop_full:
           LIST_REL val_wf dtvs vs /\ expr_sim_inv_mods mods cenv cx env ee /\
           ((\cs ee s G tn.
     (?events. ee.storage_trace = ebase.storage_trace ++ events) /\
+    ghost_sites_placed ctx G s /\
     FLOOKUP s.vs_allocas aid = SOME (base,cap) /\
     lookup_var q s = SOME (n2w base) /\
     ptr_covers G tn q s cap /\ not_fresh_at cs q /\
@@ -127,6 +129,7 @@ Theorem make_array_loop_full:
 Proof
   qabbrev_tac `packet = (\cs ee s G tn.
     (?events. ee.storage_trace = ebase.storage_trace ++ events) /\
+    ghost_sites_placed ctx G s /\
     FLOOKUP s.vs_allocas aid = SOME (base,cap) /\
     lookup_var q s = SOME (n2w base) /\
     ptr_covers G tn q s cap /\ not_fresh_at cs q /\

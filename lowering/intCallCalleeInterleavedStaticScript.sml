@@ -42,7 +42,7 @@ Proof
   metis_tac[mk_inst_def]
 QED
 
-Triviality entry_opcodes:
+Theorem internal_function_entry_opcodes:
   compile_internal_function_entry ce params has_rb ctor ilen rt entry =
     ((ce2,pc,imm),after) ==>
   after.cs_blocks = entry.cs_blocks /\ after.cs_current_bb = entry.cs_current_bb /\
@@ -93,7 +93,7 @@ Theorem intcall_callee_interleaved_entry_shape:
   emitted_insts entry after <> [] /\ (HD (emitted_insts entry after)).inst_opcode <> PHI /\
   ~block_is_terminated after
 Proof
-  strip_tac >> drule_then strip_assume_tac entry_opcodes >>
+  strip_tac >> drule_then strip_assume_tac internal_function_entry_opcodes >>
   `~block_is_terminated after` by (irule open_from_append >> metis_tac[]) >>
   `cs_extends entry after` by
     (irule cs_extends_same_block >> simp[rich_listTheory.IS_PREFIX_APPEND] >> metis_tac[]) >>

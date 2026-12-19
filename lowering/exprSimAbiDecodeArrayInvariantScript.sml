@@ -1,7 +1,7 @@
 Theory exprSimAbiDecodeArrayInvariant
 Ancestors
   exprSimAbiDecodeArrayMembers exprSimAbiDecodeTupleAssembly
-  exprSimAbiDecodeOwnedMember exprSimAbiDecodeOwnedContext
+  exprSimAbiDecodeOwnedMember exprSimAbiDecodeOwnedContext exprSimAbiDecodeMemberExecute
   exprSimAbiDecodeSiteOwnership exprSimAbiDecodeScratchCover
   exprSimAbiDecodeChildFrame abiDecoderLoopData abiDecoderSiteEffect
   valueEncodingProps valueEncoding finite_map pred_set list rich_list arithmetic
@@ -146,11 +146,11 @@ Definition abi_array_runtime_context_def:
     assignable_type env ty /\ abi_decode_bytes_widths env ty /\
     first <= st.cs_next_var /\ st.cs_next_var <= limit_st.cs_next_var /\
     EVERY (abi_decoder_operand_live st.cs_next_var) [dst;src;base_op;hi] /\
-    base_op <> Lit 0w /\ hi <> Lit 0w /\
+    hi <> Lit 0w /\
     eval_operand dst s = SOME(n2w d) /\
-    eval_operand src s = SOME(n2w p) /\
-    eval_operand base_op s = SOME(n2w B) /\
-    eval_operand hi s = SOME(n2w(LENGTH bs)) /\
+    eval_operand src s = SOME(n2w(abi_decode_source_origin base_op B+p)) /\
+    eval_operand base_op s = SOME(n2w(B-abi_decode_source_origin base_op B)) /\
+    eval_operand hi s = SOME(n2w(abi_decode_source_origin base_op B+LENGTH bs)) /\
     p+32 <= LENGTH bs /\ B+LENGTH bs < dimword(:256) /\
     d+32+n*type_memory_bytes ce ty < dimword(:256) /\
     bs = mem_bytes_at B (LENGTH bs) s.vs_memory /\
@@ -168,7 +168,8 @@ End
 Definition abi_array_loop_data_def:
   abi_array_loop_data ctx func first writes origin outer scratch sites
     idx slot ip src base_op B p n j env ty tv bs d m k vs s <=>
-    Ldata ctx func first writes origin idx slot ip src MLOAD base_op B p n j s /\
+    Ldata ctx func first writes origin idx slot ip src MLOAD base_op
+      (B-abi_decode_source_origin base_op B) (abi_decode_source_origin base_op B+p) n j s /\
     alloca_inv origin /\ FLOOKUP origin.vs_allocas idx = SOME(slot,32) /\
     idx NOTIN sites /\ sites SUBSET outer /\
     abi_decode_owned outer scratch d (32+n*m) origin /\

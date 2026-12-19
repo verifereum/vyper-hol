@@ -31,6 +31,7 @@ Theorem extcall_request_keywords_prefix_from_head:
     (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
     return_buf_frame d cenv sa s0 /\ alloca_history func s0 /\
     (ctx_has_dalloca ctx ==> allocas_below_fmp s0) /\
+    ghost_sites_placed ctx G0 s0 /\
     (!fn inst s. frag_reachable ctx func s0 fn inst s ==> dalloca_fmp_headroom inst s) /\
     (!H. valid_horizon cx st0 H es.storage_trace ==>
       stmt_state_rel H ctx func cenv cx es s0 /\
@@ -61,6 +62,7 @@ Theorem extcall_request_keywords_prefix_from_head:
   (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
   return_buf_frame d cenv sa s0 /\ alloca_history func s0 /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp s0) /\
+  ghost_sites_placed ctx G0 s0 /\
   (!fn inst s. frag_reachable ctx func s0 fn inst s ==> dalloca_fmp_headroom inst s) /\
   (!H. valid_horizon cx st0 H es.storage_trace ==>
     stmt_state_rel H ctx func cenv cx es s0 /\
@@ -157,6 +159,7 @@ Resume extcall_request_keywords_prefix_from_head[compose]:
     t.vs_current_bb = sm.cs_current_bb /\
     t.vs_inst_idx = LENGTH sm.cs_current_insts /\ ~t.vs_halted /\
     alloca_history func t /\ (ctx_has_dalloca ctx ==> allocas_below_fmp t) /\
+    ghost_sites_placed ctx G t /\
     return_buf_frame d cenv sm t /\
     (!fn inst s. frag_reachable ctx func t fn inst s ==> dalloca_fmp_headroom inst s))` >>
   `gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)

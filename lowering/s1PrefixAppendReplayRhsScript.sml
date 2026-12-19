@@ -60,6 +60,7 @@ Theorem append_replay_rhs_prefix_entry:
     target_post H ctx func cenv cx es sa sp s0 mid (PlaceR p)
       (Type (ArrayT elem (Dynamic cap))) r u /\
     u.vs_current_bb = sp.cs_current_bb /\ u.vs_inst_idx = LENGTH sp.cs_current_insts /\
+    ghost_sites_placed ctx Gm u /\
     alloca_history func u /\ (ctx_has_dalloca ctx ==> allocas_below_fmp u) /\
     s0.vs_alloca_next <= u.vs_alloca_next /\
     ghost_inv_at (DF H) lo d cenv cx mid Gm tm u /\

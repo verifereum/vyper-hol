@@ -1,6 +1,7 @@
 (* Fixed-filling finite GAS-event transport through either MakeSSA stage. *)
 Theory gasFocusMakeSsaStageEvents
 Ancestors
+  makeSsaCurrentPlacementDefs
   gasFocusMakeSsaPresortContext
   gasFocusMakeSsaOrder o1ContractMakeSsaPresort o1ContractMakeSsaPresortDefs o1MakeSsaRowFour
   makeSsaOrderCtx o1MakeSsaParams makeSsaDefs o1FrameLockstep
@@ -27,7 +28,7 @@ Proof
 QED
 
 Triviality make_ssa_presort_order_events:
-  o1_ctx_shape C /\ EVERY make_ssa_input_ok C.ctx_functions /\
+  o1_ctx_shape C /\ EVERY make_ssa_precondition C.ctx_functions /\
   (ctx_invoke_param_arity_ok C \/ EVERY (o1_fn_row 4) C.ctx_functions) /\
   C0.ctx_entry = C.ctx_entry /\ LIST_REL make_ssa_presort_run C.ctx_functions C0.ctx_functions /\
   C0.ctx_entry = SOME name /\ lookup_function name C0.ctx_functions = SOME fn0 ==>
@@ -49,7 +50,7 @@ QED
 
 Theorem make_ssa_stage_gas_events_upto:
   ctx_pass_stage rpolicy (CFP_Simple VP_MakeSSA) view C C' /\
-  o1_ctx_shape C /\ EVERY make_ssa_input_ok C.ctx_functions /\
+  o1_ctx_shape C /\ EVERY make_ssa_precondition C.ctx_functions /\
   (ctx_invoke_param_arity_ok C \/ EVERY (o1_fn_row 4) C.ctx_functions) /\
   vs.vs_vars = FEMPTY /\ ~vs.vs_halted /\
   C.ctx_entry = SOME name /\

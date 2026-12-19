@@ -1,7 +1,7 @@
 Theory makeSsaCurrentPhiBatchRuntime
 Ancestors
   o1FrameLockstep venomExecSemantics venomExecProps venomExecProofs
-  venomInst venomState stateFrame list finite_map
+  contextCodegenRel venomInst venomState stateFrame list finite_map
 
 Theorem current_phi_batch_success:
   !insts. (!inst. MEM inst (TAKE (phi_prefix_length insts) insts) ==>
@@ -50,6 +50,23 @@ Theorem current_phi_batch_frame:
 Proof
   strip_tac >> drule eval_phis_only_updates_vs_vars >>
   disch_then (fn th => once_rewrite_tac[th]) >> simp[]
+QED
+
+Theorem enters_block_phi_alias_values:
+  enters_block fn t post /\ phi_alias fn post x y ==>
+  lookup_var x post = lookup_var y post
+Proof
+  rw[enters_block_def] >>
+  `s_phi.vs_current_bb = t.vs_current_bb /\
+   s_phi.vs_prev_bb = t.vs_prev_bb` by
+    (drule eval_phis_only_updates_vs_vars >>
+     disch_then (mp_tac o AP_TERM ``\u. (u.vs_current_bb,u.vs_prev_bb)``) >>
+     simp[]) >>
+  `block_insts fn t.vs_current_bb = bb.bb_instructions` by
+    simp[block_insts_def] >>
+  fs[phi_alias_def] >>
+  drule current_phi_batch_lookup >>
+  disch_then (fn th => simp[lookup_var_def, th |> REWRITE_RULE [lookup_var_def]])
 QED
 
 Theorem current_phi_batch_vars_rel:

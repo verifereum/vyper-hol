@@ -8,7 +8,7 @@ Ancestors
   bodyFullHashAllocFrame bodyFullHashCleanFrame bodyPtrHashBuiltinsCursor
   bodyPtrHashBuiltinsKeccak builtinHashing fragExec
   ptrSafetyTransport fragGasSeqPtr exprSimHash exprSimAlloc
-  bodyPtrDefs venomState venomExecSemantics venomInst ptrDiscipline
+  bodyPtrDefs venomState venomExecSemantics venomInst ptrDiscipline gasOriginGhostSitePlacement
   bodyPtrHashBuiltinsAllocFrame bodyPtrIfExpAllocCompiler
   context emitHelper loweringStateRelDefs loweringHalt
   bodyPtrPrecompileBuiltinsAllocationFrame
@@ -165,6 +165,7 @@ Theorem hash_fixed_keccak_joint_run:
   ?u Gf tnf.
     run_inst_seq (emitted_insts sa sb) s = OK u /\
     u.vs_current_bb = s.vs_current_bb /\
+    (ghost_sites_placed ctx G s ==> ghost_sites_placed ctx Gf u) /\
     (!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
       (OK (u with vs_inst_idx := s.vs_inst_idx + LENGTH (emitted_insts sa sb)),Gf,tnf)) /\
     eval_operand op u = SOME (word_of_bytes T (0w:bytes32) (Keccak_256_w64 bs)) /\
@@ -208,6 +209,10 @@ QED
 Resume hash_fixed_keccak_joint_run[endpoint]:
   conj_tac >- (irule hash_run_inst_seq_current_bb >>
     goal_assum (drule_at Any) >> metis_tac[keccak_suffix_shape]) >>
+  conj_tac
+  >- (disch_tac >> irule inst_seq_ptr_ghost_sites_placed >>
+      qpat_assum `inst_seq_ptr ARB _ ctx fn PG G tn _ s Gf tnf` (irule_at Any) >>
+      fs[mk_inst_def, is_terminator_def, stmt_state_rel_def]) >>
   conj_tac >- suspend "origin" >>
   `lookup_var (STRING #"%" (toString sa.cs_next_var)) allocated = SOME w'` by
     metis_tac[eval_operand_def] >>

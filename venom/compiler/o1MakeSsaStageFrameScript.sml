@@ -4,10 +4,11 @@ Ancestors
   makeSsaPresortFrameSim makeSsaPresortFrameRf makeSsaPresortLockstep
   makeSsaCurrentSourceCuts makeSsaOrderCtx makeSsaOrderFrameSim
   simplifyCfgSimTools venomInst venomWf list
+  makeSsaCurrentPlacementDefs
 
 Theorem make_ssa_stage_named_frame:
   ctx_pass_stage rp (CFP_Simple VP_MakeSSA) view C C' /\
-  o1_ctx_shape C /\ EVERY make_ssa_input_ok C.ctx_functions ==>
+  o1_ctx_shape C /\ EVERY make_ssa_precondition C.ctx_functions ==>
   LIST_REL (\fn fn'. fn'.fn_name = fn.fn_name /\
                      fn_entry_label fn' = fn_entry_label fn /\
                      frame_sim L C C' fn fn' /\
@@ -23,7 +24,7 @@ Proof
   qabbrev_tac `fn0 = EL n C0.ctx_functions` >>
   `n < LENGTH C.ctx_functions` by simp[] >>
   `MEM fn C.ctx_functions` by simp[Abbr `fn`, EL_MEM] >>
-  `o1_fn_shape C fn /\ make_ssa_input_ok fn` by
+  `o1_fn_shape C fn /\ make_ssa_precondition fn` by
     metis_tac[o1_ctx_shape_def, EVERY_MEM] >>
   `make_ssa_presort_run fn fn0` by fs[LIST_REL_EL_EQN, Abbr `fn`, Abbr `fn0`] >>
   qpat_x_assum `make_ssa_presort_run fn fn0`

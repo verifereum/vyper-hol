@@ -5,6 +5,7 @@
  *)
 Theory o1ContractMakeSsaPtr
 Ancestors
+  makeSsaCurrentPlacementDefs
   o1PassContract ptrDiscipline unitMemInv venomPassSchedule list
   o1ContractMakeSsaReplay o1ContractMakeSsaPtrOk o1ContractMakeSsaPresort
   o1MakeSsaPresortPtr o1MakeSsaOrderStopped o1FrameLockstep
@@ -12,7 +13,7 @@ Ancestors
 
 Theorem make_ssa_stage_stopped_frame:
   ctx_pass_stage rpolicy (CFP_Simple VP_MakeSSA) view C C' /\
-  o1_ctx_shape C /\ EVERY make_ssa_input_ok C.ctx_functions /\
+  o1_ctx_shape C /\ EVERY make_ssa_precondition C.ctx_functions /\
   vs.vs_vars = FEMPTY /\ ~vs.vs_halted /\
   frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
     vs C' stk' PG G' tn' fn' inst' s' ==>
@@ -45,7 +46,7 @@ Theorem make_ssa_stage_ptr_initial:
     ctx_pass_stage rpolicy (CFP_Simple VP_MakeSSA) view C C' /\
     dead_wf D /\ o1_ctx_shape C /\ o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\
     code_layout_valid vs /\
-    o1_src_inv D C vs /\ EVERY make_ssa_input_ok C.ctx_functions /\
+    o1_src_inv D C vs /\ EVERY make_ssa_precondition C.ctx_functions /\
     callee_first names C.ctx_functions /\
     fixed_region_reserved lo C /\ ptr_discipline lo C vs ==>
     ptr_discipline lo C' vs
@@ -71,7 +72,7 @@ Theorem make_ssa_stage_ptr:
   !rpolicy D view C C' vs names lo.
     ctx_pass_stage rpolicy (CFP_Simple VP_MakeSSA) view C C' /\
     dead_wf D /\ o1_ctx_shape C /\ o1_run_state_ok vs /\
-    o1_src_inv D C vs /\ EVERY make_ssa_input_ok C.ctx_functions /\
+    o1_src_inv D C vs /\ EVERY make_ssa_precondition C.ctx_functions /\
     callee_first names C.ctx_functions /\
     fixed_region_reserved lo C /\ ptr_discipline lo C vs ==>
     ptr_discipline lo C' vs

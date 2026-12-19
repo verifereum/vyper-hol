@@ -55,7 +55,8 @@ Proof
   rpt strip_tac >>
   simp_tac std_ss [compile_abi_decode_to_buf_def,
     compile_abi_decode_dyn_elem_ptr_def, compile_abi_dec_addr_def,
-    compile_abi_decode_range_check_def] >>
+    compile_abi_decode_range_check_def,
+    compile_abi_decode_ptr_bound_def] >>
   fuel_auto [fuel_ok_emit_op, fuel_ok_emit_void, fuel_ok_emit_inst_jmp,
     fuel_ok_emit_inst_jnz] >>
   simp[is_terminator_def]
@@ -472,7 +473,8 @@ Theorem fuel_ok_decode_dyn_body_middle[local]:
 Proof
   rpt strip_tac >>
   simp_tac std_ss [compile_abi_decode_dyn_elem_ptr_def,
-    compile_abi_dec_addr_def, compile_abi_decode_range_check_def] >>
+    compile_abi_dec_addr_def, compile_abi_decode_range_check_def,
+    compile_abi_decode_ptr_bound_def] >>
   fuel_auto [fuel_ok_emit_op, fuel_ok_emit_void, fuel_ok_emit_inst_jmp,
     fuel_ok_emit_inst_jnz] >> simp[is_terminator_def]
 QED
@@ -512,7 +514,9 @@ Proof
     compile_abi_dec_addr_def, compile_abi_decode_static_def,
     compile_abi_clamp_basetype_def, compile_abi_int_clamp_def,
     compile_abi_bytes_clamp_def, compile_abi_decode_range_check_def,
-    compile_getelemptr_abi_def, compile_abi_decode_dyn_elem_ptr_def] >>
+    compile_getelemptr_abi_def, compile_abi_decode_dyn_elem_ptr_def,
+    compile_abi_decode_end_check_def,
+    compile_abi_decode_ptr_bound_def] >>
   ASM_SIMP_TAC std_ss [code_action_bind, code_action_ignore_bind, code_action_return,
     code_action_emit_op, code_action_emit_void, code_action_emit_inst,
     code_action_fresh_label, code_action_new_block, code_action_alloc_buffer]
@@ -563,6 +567,7 @@ Resume abi_dyn_decode_code[complex]:
   rpt (FIRST [
     CHANGED_TAC (ASM_SIMP_TAC std_ss [code_action_return]),
     irule code_action_bind, irule code_action_ignore_bind,
+    irule abi_dyn_code_if,
     irule code_action_emit_op, irule code_action_emit_void,
     gen_tac, conj_tac]) >> gvs[]
 QED
@@ -740,7 +745,9 @@ Proof
     compile_abi_dec_addr_def, compile_abi_decode_static_def,
     compile_abi_clamp_basetype_def, compile_abi_int_clamp_def,
     compile_abi_bytes_clamp_def, compile_abi_decode_range_check_def,
-    compile_getelemptr_abi_def, compile_abi_decode_dyn_elem_ptr_def] >>
+    compile_getelemptr_abi_def, compile_abi_decode_dyn_elem_ptr_def,
+    compile_abi_decode_end_check_def,
+    compile_abi_decode_ptr_bound_def] >>
   ASM_SIMP_TAC std_ss []
   >- suspend "word"
   >- suspend "bytes"
@@ -761,14 +768,18 @@ Resume abi_dyn_decode_fresh[word]:
 QED
 
 Resume abi_dyn_decode_fresh[bytes]:
-  rpt (FIRST [first_assum MATCH_ACCEPT_TAC,
-    CHANGED_TAC (simp_tac std_ss [LET_THM]),
-    first_assum irule, IF_CASES_TAC, gen_tac, conj_tac])
+  Cases_on `hi = Lit 0w` >> Cases_on `lop = MLOAD` >>
+  ASM_SIMP_TAC std_ss [LET_THM] >>
+  rpt (FIRST [gen_tac, conj_tac, CHANGED_TAC (simp_tac std_ss [LET_THM]),
+    first_assum MATCH_ACCEPT_TAC, first_assum irule,
+    IF_CASES_TAC >> ASM_SIMP_TAC std_ss []])
 QED
 Resume abi_dyn_decode_fresh[array]:
-  rpt (FIRST [first_assum MATCH_ACCEPT_TAC,
-    CHANGED_TAC (simp_tac std_ss [LET_THM]),
-    first_assum irule, IF_CASES_TAC, gen_tac, conj_tac]) >>
+  Cases_on `hi = Lit 0w` >> Cases_on `lop = MLOAD` >>
+  ASM_SIMP_TAC std_ss [LET_THM] >>
+  rpt (FIRST [gen_tac, conj_tac, CHANGED_TAC (simp_tac std_ss [LET_THM]),
+    first_assum MATCH_ACCEPT_TAC, first_assum irule,
+    IF_CASES_TAC >> ASM_SIMP_TAC std_ss []]) >>
   gvs[] >> metis_tac[]
 QED
 Resume abi_dyn_decode_fresh[complex]:
@@ -808,7 +819,8 @@ Theorem abi_dyn_body_middle_fresh[local]:
 Proof
   rpt gen_tac >>
   simp_tac std_ss [compile_abi_decode_dyn_elem_ptr_def,
-    compile_abi_dec_addr_def, compile_abi_decode_range_check_def] >>
+    compile_abi_dec_addr_def, compile_abi_decode_range_check_def,
+    compile_abi_decode_ptr_bound_def] >>
   rpt (FIRST [MATCH_ACCEPT_TAC (BETA_RULE (CONJUNCT1 abi_dyn_decode_fresh)),
     MATCH_ACCEPT_TAC (BETA_RULE abi_dyn_fresh_emit_op),
     MATCH_ACCEPT_TAC (BETA_RULE abi_dyn_fresh_emit_void),
@@ -1120,7 +1132,8 @@ QED
 Resume abi_dyn_loop_closed[body]:
   simp_tac std_ss [compile_abi_decode_dyn_elem_ptr_def,
     compile_getelemptr_abi_def, compile_abi_dec_addr_def,
-    compile_abi_decode_range_check_def] >>
+    compile_abi_decode_range_check_def,
+    compile_abi_decode_ptr_bound_def] >>
   rpt (FIRST [CHANGED_TAC BETA_TAC,
     first_assum (MATCH_ACCEPT_TAC o BETA_RULE),
     MATCH_ACCEPT_TAC (BETA_RULE abi_dyn_closed_return),
@@ -1254,7 +1267,9 @@ Proof
     compile_abi_dec_addr_def, compile_abi_decode_static_def,
     compile_abi_clamp_basetype_def, compile_abi_int_clamp_def,
     compile_abi_bytes_clamp_def, compile_abi_decode_range_check_def,
-    compile_getelemptr_abi_def, compile_abi_decode_dyn_elem_ptr_def] >>
+    compile_getelemptr_abi_def, compile_abi_decode_dyn_elem_ptr_def,
+    compile_abi_decode_end_check_def,
+    compile_abi_decode_ptr_bound_def] >>
   ASM_SIMP_TAC std_ss []
   >- suspend "word"
   >- suspend "bytes"
@@ -1306,7 +1321,9 @@ Resume abi_dyn_decode_closed[loop]:
   `U T' (compile_abi_decode_dyn_loop dst src lop base' hi info asz msz ip cnt)`
     suffices_by (simp_tac std_ss [Once compile_abi_decode_to_buf_def,
       compile_abi_dec_addr_def, compile_abi_decode_range_check_def,
-      compile_abi_decode_dyn_elem_ptr_def]) >>
+      compile_abi_decode_dyn_elem_ptr_def,
+      compile_abi_decode_end_check_def,
+      compile_abi_decode_ptr_bound_def]) >>
   qpat_x_assum `!is_dyn_elem dst src. _` (qspec_then `dec_info_needs_offset info` mp_tac) >>
   ASM_SIMP_TAC std_ss [] >> disch_tac >> dyn_certificate_tac
 QED
@@ -1538,7 +1555,9 @@ Proof
     compile_abi_dec_addr_def, compile_abi_decode_static_def,
     compile_abi_clamp_basetype_def, compile_abi_int_clamp_def,
     compile_abi_bytes_clamp_def, compile_abi_decode_range_check_def,
-    compile_getelemptr_abi_def, compile_abi_decode_dyn_elem_ptr_def] >>
+    compile_getelemptr_abi_def, compile_abi_decode_dyn_elem_ptr_def,
+    compile_abi_decode_end_check_def,
+    compile_abi_decode_ptr_bound_def] >>
   ASM_SIMP_TAC std_ss []
   >- suspend "word"
   >- suspend "bytes"
@@ -1806,7 +1825,9 @@ Proof
     compile_abi_dec_addr_def, compile_abi_decode_static_def,
     compile_abi_clamp_basetype_def, compile_abi_int_clamp_def,
     compile_abi_bytes_clamp_def, compile_abi_decode_range_check_def,
-    compile_getelemptr_abi_def, compile_abi_decode_dyn_elem_ptr_def] >>
+    compile_getelemptr_abi_def, compile_abi_decode_dyn_elem_ptr_def,
+    compile_abi_decode_end_check_def,
+    compile_abi_decode_ptr_bound_def] >>
   ASM_SIMP_TAC std_ss []
   >- suspend "word"
   >- suspend "bytes"
@@ -1866,7 +1887,8 @@ Theorem abi_dyn_middle_code[local]:
       ((^dyn_middle) dst src lop base hi info asz msz i)
 Proof
   rpt strip_tac >> simp_tac std_ss [compile_abi_decode_dyn_elem_ptr_def,
-    compile_abi_dec_addr_def, compile_abi_decode_range_check_def] >>
+    compile_abi_dec_addr_def, compile_abi_decode_range_check_def,
+    compile_abi_decode_ptr_bound_def] >>
   rpt (FIRST [irule (CONJUNCT1 abi_dyn_decode_code),
     CHANGED_TAC (ASM_SIMP_TAC std_ss [code_action_emit_op,
       code_action_emit_void, code_action_return]),
@@ -1883,7 +1905,8 @@ Theorem abi_dyn_middle_targets[local]:
 Proof
   rpt gen_tac >> strip_tac >>
   simp_tac std_ss [compile_abi_decode_dyn_elem_ptr_def,
-    compile_abi_dec_addr_def, compile_abi_decode_range_check_def] >>
+    compile_abi_dec_addr_def, compile_abi_decode_range_check_def,
+    compile_abi_decode_ptr_bound_def] >>
   rpt (FIRST [(MATCH_MP_TAC (BETA_RULE (CONJUNCT1 abi_dyn_decode_targets)) >> simp[]),
     MATCH_ACCEPT_TAC (BETA_RULE abi_dyn_target_return),
     (MATCH_MP_TAC (BETA_RULE abi_dyn_target_emit_op) >> simp[]),
@@ -2119,7 +2142,9 @@ Proof
     compile_abi_dec_addr_def, compile_abi_decode_static_def,
     compile_abi_clamp_basetype_def, compile_abi_int_clamp_def,
     compile_abi_bytes_clamp_def, compile_abi_decode_range_check_def,
-    compile_getelemptr_abi_def, compile_abi_decode_dyn_elem_ptr_def] >>
+    compile_getelemptr_abi_def, compile_abi_decode_dyn_elem_ptr_def,
+    compile_abi_decode_end_check_def,
+    compile_abi_decode_ptr_bound_def] >>
   ASM_SIMP_TAC std_ss []
   >- suspend "word"
   >- suspend "bytes"
@@ -2165,7 +2190,8 @@ Theorem abi_dyn_middle_terminal[local]:
       ((^dyn_middle) dst src lop base hi info asz msz i)
 Proof
   rpt gen_tac >> simp_tac std_ss [compile_abi_decode_dyn_elem_ptr_def,
-    compile_abi_dec_addr_def, compile_abi_decode_range_check_def] >>
+    compile_abi_dec_addr_def, compile_abi_decode_range_check_def,
+    compile_abi_decode_ptr_bound_def] >>
   rpt (FIRST [MATCH_ACCEPT_TAC (BETA_RULE (CONJUNCT1 abi_dyn_decode_terminal)),
     MATCH_ACCEPT_TAC (BETA_RULE abi_dyn_terminal_return),
     MATCH_ACCEPT_TAC (BETA_RULE abi_dyn_terminal_emit_op),
@@ -2431,7 +2457,8 @@ QED
 Resume abi_dyn_unique_loop[body]:
   simp_tac std_ss [compile_abi_decode_dyn_elem_ptr_def,
     compile_getelemptr_abi_def, compile_abi_dec_addr_def,
-    compile_abi_decode_range_check_def] >>
+    compile_abi_decode_range_check_def,
+    compile_abi_decode_ptr_bound_def] >>
   rpt (FIRST [CHANGED_TAC BETA_TAC,
     first_assum (MATCH_ACCEPT_TAC o BETA_RULE),
     MATCH_ACCEPT_TAC (BETA_RULE abi_dyn_unique_return),
@@ -2533,12 +2560,15 @@ Resume abi_dyn_decode_unique[word]:
 QED
 Resume abi_dyn_decode_unique[bytes]:
   simp_tac std_ss [Once compile_abi_decode_to_buf_def,
-    compile_abi_dec_addr_def, compile_abi_decode_range_check_def] >> dyn_certificate_tac
+    compile_abi_dec_addr_def, compile_abi_decode_range_check_def,
+    compile_abi_decode_end_check_def] >> dyn_certificate_tac
 QED
 Resume abi_dyn_decode_unique[array]:
   simp_tac std_ss [Once compile_abi_decode_to_buf_def,
     compile_abi_decode_range_check_def, compile_abi_decode_static_def,
-    compile_getelemptr_abi_def, compile_abi_decode_dyn_elem_ptr_def] >>
+    compile_getelemptr_abi_def, compile_abi_decode_dyn_elem_ptr_def,
+    compile_abi_decode_end_check_def,
+    compile_abi_decode_ptr_bound_def] >>
   Cases_on `~elem_is_dyn /\ ~dec_info_needs_clamp info`
   >- (ASM_SIMP_TAC std_ss [LET_THM, compile_abi_dec_addr_def] >> dyn_certificate_tac) >>
   `elem_is_dyn \/ dec_info_needs_clamp info` by metis_tac[] >>
@@ -2547,9 +2577,9 @@ Resume abi_dyn_decode_unique[array]:
 QED
 Resume abi_dyn_decode_unique[complex]:
   simp_tac std_ss [Once compile_abi_decode_to_buf_def] >>
-  Cases_on `hi = Lit 0w` >>
+  Cases_on `hi = Lit 0w` >> Cases_on `lop = MLOAD` >>
   FULL_SIMP_TAC std_ss [LET_THM, compile_abi_dec_addr_def,
-    compile_abi_decode_range_check_def] >> dyn_certificate_tac
+    compile_abi_decode_range_check_def, compile_abi_decode_end_check_def] >> dyn_certificate_tac
 QED
 Resume abi_dyn_decode_unique[nil]:
   simp_tac std_ss [Once compile_abi_decode_to_buf_def] >> dyn_certificate_tac
@@ -2561,7 +2591,8 @@ Resume abi_dyn_decode_unique[cons]:
   qpat_x_assum `!is_dyn. _` (qspec_then `dec_info_needs_offset info` mp_tac) >>
   ASM_SIMP_TAC std_ss [LET_THM, compile_abi_dec_addr_def,
     compile_abi_decode_static_def, compile_getelemptr_abi_def,
-    compile_abi_decode_dyn_elem_ptr_def, compile_abi_decode_range_check_def] >>
+    compile_abi_decode_dyn_elem_ptr_def, compile_abi_decode_range_check_def,
+    compile_abi_decode_ptr_bound_def] >>
   disch_tac >> dyn_certificate_tac
 QED
 Resume abi_dyn_decode_unique[loop]:
@@ -2576,7 +2607,8 @@ Theorem abi_dyn_middle_unique[local]:
       ((^dyn_middle) dst src lop base hi info asz msz i)
 Proof
   rpt gen_tac >> simp_tac std_ss [compile_abi_decode_dyn_elem_ptr_def,
-    compile_abi_dec_addr_def, compile_abi_decode_range_check_def] >>
+    compile_abi_dec_addr_def, compile_abi_decode_range_check_def,
+    compile_abi_decode_ptr_bound_def] >>
   rpt (FIRST [MATCH_ACCEPT_TAC (BETA_RULE (CONJUNCT1 abi_dyn_decode_unique)),
     MATCH_ACCEPT_TAC (BETA_RULE abi_dyn_unique_return),
     MATCH_ACCEPT_TAC (BETA_RULE abi_dyn_unique_emit_op),
@@ -2772,7 +2804,8 @@ Theorem abi_dyn_middle_closed[local]:
 Proof
   rpt gen_tac >> strip_tac >>
   simp_tac std_ss [compile_abi_decode_dyn_elem_ptr_def,
-    compile_abi_dec_addr_def, compile_abi_decode_range_check_def] >>
+    compile_abi_dec_addr_def, compile_abi_decode_range_check_def,
+    compile_abi_decode_ptr_bound_def] >>
   rpt (FIRST [(MATCH_MP_TAC (BETA_RULE (CONJUNCT1 abi_dyn_decode_closed)) >> simp[]),
     MATCH_ACCEPT_TAC (BETA_RULE abi_dyn_closed_return),
     (MATCH_MP_TAC (BETA_RULE abi_dyn_closed_emit_op) >> simp[]),
@@ -2940,7 +2973,8 @@ Proof
       (lop <> DJMP ==> opc <> DJMP)) tail` by
     (unabbrev_all_tac >>
      simp_tac std_ss [compile_abi_decode_dyn_elem_ptr_def,
-       compile_abi_dec_addr_def, compile_abi_decode_range_check_def] >>
+       compile_abi_dec_addr_def, compile_abi_decode_range_check_def,
+       compile_abi_decode_ptr_bound_def] >>
      rpt (FIRST [irule (CONJUNCT1 abi_dyn_decode_code),
        CHANGED_TAC (ASM_SIMP_TAC std_ss [code_action_emit_op,
          code_action_emit_void, code_action_return]),

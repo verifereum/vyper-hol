@@ -219,6 +219,7 @@ Resume raw_create_expr_prefix_from_dispatch[bytecode]:
     body_const_cells_agree [(NONE,tops)] cx env eu /\ expr_sim_inv cenv cx env eu /\
     body_exprs_full_ok cx (amount::salts) /\ body_exprs_prefix_ok cx (amount::salts) /\
     ci_mono sa se /\ return_buf_frame d cenv se u /\ alloca_history func u /\
+    ghost_sites_placed ctx Gu u /\
     (ctx_has_dalloca ctx ==> allocas_below_fmp u) /\
     (!fn i z. frag_reachable ctx func u fn i z ==> dalloca_fmp_headroom i z) /\
     ~u.vs_halted /\ u.vs_current_bb = se.cs_current_bb /\ u.vs_inst_idx = LENGTH se.cs_current_insts /\

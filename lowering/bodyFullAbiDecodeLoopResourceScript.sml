@@ -2,72 +2,9 @@ Theory bodyFullAbiDecodeLoopResource
 Ancestors
   bodyFullAbiDecodeInterface decoderGhostFramePtr exprSimMemoryTransport
   abiDecoderReentry loweringStateRelDefs ptrDiscipline words list rich_list
-  finite_map arithmetic pred_set
-
-(* Verbatim explicit-list quotations from LoopBody. *)
-val owned_decoder_state = ``\live protected st s G tn.
-  alloca_history fn s /\ lo <= s.vs_alloca_next /\
-  s0.vs_alloca_next <= s.vs_alloca_next /\
-  abi_decode_ptr_window G tn s input input_word (LENGTH input_bytes) /\
-  mem_bytes_at (w2n input_word) (LENGTH input_bytes) s.vs_memory = input_bytes /\
-  w2n input_word + LENGTH input_bytes <= s.vs_alloca_next /\
-  FLOOKUP s.vs_allocas output_id = SOME (output_base,output_cap) /\
-  lookup_var output s = SOME (n2w output_base) /\
-  ptr_covers G tn output s output_cap /\
-  output_base + output_cap < dimword (:256) /\
-  (!aid off sz. FLOOKUP s0.vs_allocas aid = SOME (off,sz) /\
-      aid < origin.cs_next_id ==> off+sz <= s.vs_alloca_next) /\
-  (!name b sz. local_region ce es0.scopes s0 name b sz ==>
-      b+sz <= s.vs_alloca_next) /\
-  EVERY (\(aid,p,b,k,bytes).
-    aid < st.cs_next_id /\ FLOOKUP s.vs_allocas aid = SOME (b,k) /\
-    lookup_var p s = SOME (n2w b) /\ ptr_covers G tn p s k /\
-    op_taint tn (Var p) = {} /\ k = LENGTH bytes /\
-    mem_bytes_at b k s.vs_memory = bytes /\ b+k <= s.vs_alloca_next) live /\
-  EVERY (\(a,bytes). mem_bytes_at a (LENGTH bytes) s.vs_memory = bytes) protected /\
-  (!H. V H ==> stmt_state_rel H ctx fn ce cx es s /\
-    ghost_inv_at (DF H) lo delta ce cx es G tn s /\
-    ghost_kept_at lo ce es0 origin G0 tn0 s0 G tn) /\
-  (?inst. MEM inst (fn_insts fn) /\ inst.inst_opcode = ALLOCA /\
-    inst.inst_outputs = [output] /\ inst.inst_id = output_id) /\
-  not_local_ptr ce es.scopes output /\ lo <= output_base /\
-  (!name b k. local_region ce es.scopes s name b k ==>
-    output_base+output_cap <= b \/ b+k <= output_base) /\
-  output_id < st.cs_next_id /\ not_fresh_at st output /\
-  origin.cs_next_var <= st.cs_next_var /\
-  EVERY (\(aid:num,p:string,b:num,k:num,bytes:word8 list). not_fresh_at st p) live``;
-
-val loop_resource = ``\anchor j s G tn.
-  (^owned_decoder_state) live protected anchor s G tn /\ allocas_from lo s /\
-  eval_operand (Var dst) s = SOME (n2w d) /\
-  ptr_covers G tn dst s (32+n*msz) /\
-  FLOOKUP G dst = SOME (output_base,output_cap) /\
-  output_base <= d /\ d+32+n*msz <= output_base+output_cap /\
-  eval_operand src s = SOME (n2w srcoff) /\
-  eval_operand hi s = SOME (n2w h) /\
-  srcoff+32+n*asz <= h /\ h <= LENGTH input_bytes /\
-  mem_word_at (w2n input_word+srcoff) s.vs_memory = n2w n /\
-  lookup_var counter s = SOME (n2w cell) /\
-  FLOOKUP s.vs_allocas aid = SOME (cell,32) /\ aid < anchor.cs_next_id /\
-  ptr_covers G tn counter s 32 /\ mem_word_at cell s.vs_memory = n2w j /\
-  cell+32 <= s.vs_alloca_next /\
-  (!i. cell <= i /\ i < cell+32 ==> i NOTIN tn.t_mem) /\
-  (?ci cp. MEM ci (fn_insts fn) /\ ci.inst_opcode = ALLOCA /\
-    ci.inst_outputs = [cp] /\ ci.inst_id = aid /\ not_local_ptr ce es.scopes cp) /\
-  lo <= cell /\
-  (!name b k. local_region ce es.scopes s name b k ==>
-    cell+32 <= b \/ b+k <= cell) /\
-  op_prov G src = NONE /\ op_prov G hi = NONE /\
-  op_taint tn src = {} /\ op_taint tn hi = {} /\
-  op_taint tn (Var dst) = {} /\ op_taint tn (Var counter) = {} /\ j <= n /\
-  (w2n input_word+LENGTH input_bytes <= d \/ d+32+n*msz <= w2n input_word) /\
-  (cell+32 <= d \/ d+32+n*msz <= cell) /\
-  (cell+32 <= w2n input_word \/ w2n input_word+LENGTH input_bytes <= cell) /\
-  EVERY (\(id,p,b,k,bytes). id <> aid /\ (b+k <= cell \/ cell+32 <= b)) live /\
-  EVERY (\(a,bytes). a+LENGTH bytes <= cell \/ cell+32 <= a) protected /\
-  EVERY (\(id,p,b,k,bytes). id < anchor.cs_next_id /\
-    (b+k <= d \/ d+32+n*msz <= b)) live /\
-  EVERY (\(a,bytes). a+LENGTH bytes <= d \/ d+32+n*msz <= a) protected``;
+  finite_map arithmetic pred_set abiDecodePtrMemberFrame
+Libs
+  bodyFullAbiDecodeRuntimeLoopSyntaxLib
 
 Theorem abi_decode_loop_resource_reconstruct:
   (^loop_resource) anchor j s G tn /\ j < n /\
@@ -77,12 +14,14 @@ Theorem abi_decode_loop_resource_reconstruct:
   abi_decoder_operand_live anchor.cs_next_var hi /\
   abi_decoder_operand_live anchor.cs_next_var (Var dst) /\
   abi_decoder_operand_live anchor.cs_next_var (Var counter) /\
+  abi_decoder_operand_live anchor.cs_next_var (Var input) /\
   (!x. not_fresh_at anchor x ==> lookup_var x u = lookup_var x s /\
     FLOOKUP Gu x = FLOOKUP G x /\
     op_taint tnu (Var x) = op_taint tn (Var x)) /\
   u.vs_labels = s.vs_labels /\
   u.vs_allocas = t.vs_allocas /\ u.vs_alloca_next = t.vs_alloca_next /\
   alloca_history fn u /\ allocas_from lo u /\
+  (ctx_has_dalloca ctx ==> allocas_below_fmp u) /\
   FLOOKUP t.vs_allocas aid = SOME (cell,32) /\ cell+32 <= t.vs_alloca_next /\
   mem_word_at cell u.vs_memory = n2w (SUC j) /\
   DISJOINT {a | cell <= a /\ a < cell+32} tnu.t_mem /\
@@ -122,10 +61,41 @@ Proof
      irule valueEncodingPropsTheory.mem_bytes_at_translated_window >>
      qexists `LENGTH input_bytes` >>
      simp[] >> decide_tac) >>
-  `not_fresh_at anchor dst /\ not_fresh_at anchor counter` by
+  `not_fresh_at anchor dst /\ not_fresh_at anchor counter /\
+   not_fresh_at anchor input` by
     fs[abi_decoder_operand_live_def, abi_decoder_older_vars_def,
        GSYM not_fresh_at_def] >>
-  simp[] >> rpt conj_tac >> asm_rewrite_tac[]
+  `!x. abi_decoder_operand_live anchor.cs_next_var (Var x) ==>
+       not_fresh_at anchor x` by
+    simp[abi_decoder_operand_live_def, abi_decoder_older_vars_def, not_fresh_at_def] >>
+  Q.SUBGOAL_THEN `?sp hp b cap. src = Var sp /\ hi = Var hp /\
+      ~retpc_var fn sp /\ ~retpc_var fn hp /\
+      FLOOKUP G input = SOME (b,cap) /\ FLOOKUP Gu sp = SOME (b,cap) /\
+      0 < cap /\ b+cap < 2 ** 254 /\
+      b <= w2n input_word+srcoff /\ w2n input_word+srcoff <= b+cap /\
+      b <= w2n input_word+h /\ w2n input_word+h <= b+cap` assume_tac
+  >-
+    (qpat_assum `?sp hp b cap. src = Var sp /\ hi = Var hp /\ _`
+       (qx_choosel_then [`sp`,`hp`,`ib`,`isz`] (map_every assume_tac o CONJUNCTS)) >>
+     `not_fresh_at anchor sp` by
+       (first_assum irule >> qpat_assum `src = Var sp`
+         (fn eq => qpat_assum `abi_decoder_operand_live anchor.cs_next_var src`
+           (ACCEPT_TAC o PURE_REWRITE_RULE [eq]))) >>
+     qpat_assum `!x. not_fresh_at anchor x ==> _` (fn frame =>
+       qpat_assum `not_fresh_at anchor sp`
+         (map_every assume_tac o CONJUNCTS o MP (Q.SPEC `sp` frame))) >>
+     qexistsl_tac [`sp`,`hp`,`ib`,`isz`] >> asm_rewrite_tac[]) >>
+  `abi_decode_end_operand Gu tnu src hi` by
+    (qpat_assum `!op. abi_decoder_operand_live anchor.cs_next_var op ==> _` (fn frame =>
+       map_every (fn x => first_assum (map_every assume_tac o CONJUNCTS o
+                                       MP (Q.SPEC x frame))) [`src`,`hi`]) >>
+     qpat_assum `abi_decode_end_operand G tn src hi`
+       (mp_tac o PURE_REWRITE_RULE [abi_decode_end_operand_def]) >>
+     asm_simp_tac bool_ss [abi_decode_end_operand_def]) >>
+  qpat_assum `!x. not_fresh_at anchor x ==> _` (fn frame =>
+    qpat_assum `not_fresh_at anchor input`
+      (map_every assume_tac o CONJUNCTS o MP (Q.SPEC `input` frame))) >>
+  asm_rewrite_tac[] >> simp[] >> rpt conj_tac >> asm_rewrite_tac[]
   >- (simp[EVERY_MEM] >> qx_gen_tac `entry` >> strip_tac >>
       PairCases_on `entry` >>
       qpat_assum `EVERY (\(id,p,b,k,bytes). id < anchor.cs_next_id /\
@@ -150,7 +120,11 @@ Proof
       qpat_x_assum `ptr_covers G tn dst s _` mp_tac >>
       simp[MULT_COMM, ADD_COMM])
   >- (qpat_x_assum `mem_word_at (w2n input_word+srcoff) u.vs_memory = _`
-        mp_tac >> simp[ADD_COMM]) >>
-  qpat_x_assum `DISJOINT _ tnu.t_mem` mp_tac >>
-  simp[DISJOINT_DEF, EXTENSION] >> metis_tac[]
+        mp_tac >> simp[ADD_COMM])
+  >~ [`!i. cell <= i /\ i < cell+32 ==> i NOTIN tnu.t_mem`] >-
+    (qpat_x_assum `DISJOINT _ tnu.t_mem` mp_tac >>
+     POP_ASSUM_LIST (K all_tac) >> simp[DISJOINT_DEF, EXTENSION] >> metis_tac[]) >>
+  qpat_x_assum `?sp hp b cap. src = Var sp /\ hi = Var hp /\
+    ~retpc_var fn sp /\ ~retpc_var fn hp /\ FLOOKUP G input = SOME (b,cap) /\ _` mp_tac >>
+  POP_ASSUM_LIST (K all_tac) >> simp[]
 QED

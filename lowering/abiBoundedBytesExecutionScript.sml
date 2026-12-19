@@ -3,7 +3,7 @@ Theory abiBoundedBytesExecution
 Ancestors
   abiBoundedLeafExecution abiDecoderBytesBound abiDecoderRange abiDecoderGuard
   abiDecoderGuards abiDecoderContract abiDecoderBytesPrefix abiDecoderBytesRuntime
-  abiDecoderBytesPhases abiEncoder emitHelper emitHelperProps exprLoweringProps
+  abiDecoderBytesPhases abiDecoderBytes abiDecoderBytestringOutcome abiEncoder emitHelper emitHelperProps exprLoweringProps
   compileEnv venomExecSemantics venomState words arithmetic arithmeticProps
 
 Theorem compile_abi_decode_bad_range_reverts:
@@ -315,7 +315,7 @@ Theorem abi_decode_bounded_memory_bytes_total:
   eval_operand base_op s = SOME (n2w b) /\
   eval_operand hi s = SOME (n2w h) /\
   eval_operand dst s = SOME (n2w d) /\
-  b+h < dimword (:256) /\ n+32 < dimword (:256) /\
+  b+h < dimword (:256) /\ p+32+n < dimword (:256) /\
   d+(32+32*((n+31) DIV 32)) < dimword (:256) /\
   (b+h <= d \/ d+(32+32*((n+31) DIV 32)) <= b) /\
   fresh_vars_wrt st s ==>
@@ -330,33 +330,25 @@ Theorem abi_decode_bounded_memory_bytes_total:
     (!op w. eval_operand op s = SOME w ==> eval_operand op t = SOME w) /\
     t.vs_allocas = s.vs_allocas /\ t.vs_alloca_next = s.vs_alloca_next)
 Proof
-  disch_then (map_every assume_tac o CONJUNCTS) >>
-  `abi_decode_source_opcode MLOAD` by simp[abi_decode_source_opcode_def] >>
-  qpat_assum `compile_abi_decode_to_buf _ _ _ _ _ _ _ = _` mp_tac >>
-  simp_tac bool_ss [abi_decode_bytes_prefix_phases, abi_decode_source_opcode_def] >>
-  simp_tac bool_ss [comp_bind_def, LET_THM] >> pairarg_tac >>
-  disch_tac >> gnvs[] >>
-  PairCases_on `ac` >> gnvs[] >>
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  qabbrev_tac `c = w2n (abi_decode_load MLOAD (n2w (b+p) : bytes32) s)` >>
+  `abi_decode_load MLOAD (n2w (b+p) : bytes32) s = n2w c /\ c < dimword (:256)` by
+    simp[Abbr `c`, w2n_lt] >>
   `h < dimword (:256) /\ n < dimword (:256)` by decide_tac >>
-  drule_all abi_decode_bytes_position_prefix_total >> strip_tac
-  >- (disj1_tac >>
-      drule_all abi_decode_bytes_position_prefix_shape >> strip_tac >>
-      drule abi_decode_bytes_runtime_tail_shape >> strip_tac >>
-      drule_all run_inst_seq_abort_extends >> simp[] >> metis_tac[]) >>
-  disj2_tac >>
-  rename1 `run_inst_seq (emitted_insts st cs') s = OK s1` >>
-  `eval_operand dst s1 = SOME (n2w d)` by metis_tac[] >>
-  `c+31 < dimword (:256) /\ b+p < dimword (:256)` by decide_tac >>
-  drule abi_decode_bytes_runtime_tail_memory >>
-  disch_then drule >> disch_then drule >> disch_then drule >>
-  disch_then (qspec_then `n` mp_tac) >>
-  (impl_tac >- (simp[] >> decide_tac)) >> strip_tac >>
-  rename1 `run_inst_seq (emitted_insts cs' st') s1 = OK t` >>
-  drule abi_decode_bytes_runtime_tail_shape >> strip_tac >>
-  drule_all abi_decode_sequence_chain >> strip_tac >>
-  drule_all abi_decode_bytes_position_allocation_frame >> strip_tac >>
-  qexistsl_tac [`c`, `t`] >>
-  FULL_SIMP_TAC std_ss [ADD_ASSOC, ADD_COMM] >>
-  qpat_x_assum `abi_decode_frame _ _ s1 t` mp_tac >>
-  asm_simp_tac std_ss [abi_decode_frame_def] >> strip_tac >> simp[]
+  Cases_on `c <= n /\ p+32+c <= h`
+  >- (pop_assum strip_assume_tac >> disj2_tac >>
+      `b+p < dimword (:256) /\ d+abi_decode_bytes_copy_size n < dimword (:256)` by
+        (simp[abi_decode_bytes_copy_size_def] >> decide_tac) >>
+      mp_tac (Q.INST [`p` |-> `p:num`, `b` |-> `b:num`, `n` |-> `n:num`,
+        `c` |-> `c:num`, `d` |-> `d:num`] abi_decode_bytes_memory_sequence) >>
+      disch_then (drule_at (Pat `compile_abi_decode_to_buf _ _ _ _ _ _ _ = _`)) >>
+      impl_tac >- (asm_simp_tac bool_ss [] >>
+        conj_tac >- (fs[abi_decode_bytes_copy_size_def] >> decide_tac) >>
+        qexists_tac `h` >> asm_rewrite_tac []) >>
+      rewrite_tac[abi_decode_bytes_copy_size_def] >> strip_tac >>
+      qexistsl_tac [`c`, `t`] >> asm_rewrite_tac []) >>
+  disj1_tac >>
+  Q.SUBGOAL_THEN `n < c \/ h < w2n (n2w (p+32+c) : bytes32)` assume_tac
+  >- (Cases_on `c <= n` >> simp[w2n_n2w, LESS_MOD] >> decide_tac) >>
+  drule_all abi_decoder_bytes_revert >> simp[]
 QED

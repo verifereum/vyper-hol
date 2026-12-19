@@ -7,11 +7,11 @@ Ancestors
 
 Theorem abi_valid_allocated_joint:
 abi_valid_allocated_entry H0 ce env sf ty tv v ctx func cenv cx es
-  st en (Var source) hi pos (Var output) B L xs p d dstid live ceiling s /\
-abi_decode_ptr_window G tn s source (n2w B) L /\
+  st en (Lit 0w) hi (Var source) (Var output) B L xs p d dstid live ceiling s /\
+abi_decode_ptr_window G tn s source (n2w (B+p)) (L-p) /\
 ptr_covers G tn output s (type_memory_bytes ce ty) /\
-op_prov G pos = NONE /\ op_prov G hi = NONE /\
-op_taint tn pos = {} /\ op_taint tn hi = {} /\
+(?b sz. FLOOKUP G source = SOME (b,sz) /\ 0 < sz) /\
+abi_decode_end_operand G tn (Var source) hi /\
 allocas_from lo s /\ lo <= s.vs_alloca_next /\ alloca_history func s
 ==>
 ?u G' tn'.
@@ -22,7 +22,7 @@ allocas_from lo s /\ lo <= s.vs_alloca_next /\ alloca_history func s
   (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
     (s,G,tn) [] (OK u,G',tn')) /\
   ptr_covers G' tn' output u (type_memory_bytes ce ty) /\
-  abi_decode_ptr_window G' tn' u source (n2w B) L /\
+  abi_decode_ptr_window G' tn' u source (n2w (B+p)) (L-p) /\
   (!mem. mem_agree_outside tn'.t_mem u.vs_memory mem ==>
      val_in_memory tv v d mem) /\
   (!x. abi_decoder_operand_live st.cs_next_var (Var x) ==>
@@ -56,7 +56,7 @@ Proof
       rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
       irule abi_valid_allocated_joint_bulk >> simp[] >>
       qexistsl_tac [`H0`, `abi_sz`, `ei`, `env`, `hi`, `live`,
-                    `mem_sz`, `p`, `pos`, `sf`, `xs`] >> simp[])
+                    `mem_sz`, `sf`, `xs`] >> simp[])
   >- MATCH_ACCEPT_TAC (BETA_RULE abi_valid_allocated_finite_array_joint)
   >- MATCH_ACCEPT_TAC (GEN_ALL (BETA_RULE abi_valid_allocated_joint_fixed_array))
   >- (POP_ASSUM_LIST (K all_tac) >>
@@ -69,6 +69,6 @@ Proof
          drule_then ACCEPT_TAC abi_malformed_entry_allocas_below_fmp) >>
       drule_all abi_valid_allocated_bytes_joint_observations >>
       disch_then (qspec_then `PG` ACCEPT_TAC))
-  >- (qexistsl_tac [`H0`,`env`,`hi`,`live`,`p`,`pos`,`sf`,`xs`] >>
+  >- (qexistsl_tac [`H0`,`env`,`hi`,`live`,`sf`,`xs`] >>
       rpt conj_tac >> first_assum ACCEPT_TAC)
 QED
