@@ -715,3 +715,24 @@ val marks_unbound =
              then () else raise Fail "run_call conjunct not as read"
   in mk_conj (halt, subst [hd vs |-> r, hd (tl vs) |-> es'] frame) end;
 val () = compare "vyper_call_correct_at_marks_own, run_call binder off" marks_unbound;
+
+(* Where the whole-run code-end line sits relative to the frame
+   alternative: the alternative is the right disjunct beside the block, the
+   line is a conjunct of the block (the left disjunct), and the alternative
+   itself names no code-end fact. *)
+fun has_code_end t =
+  can (find_term (fn x => is_const x andalso fst (dest_const x) = "code_end_offset_ok")) t;
+fun placement label alt t =
+  case find_terms (fn x => is_disj x andalso aconv (snd (dest_disj x)) alt) t of
+      [d] =>
+        if has_code_end (fst (dest_disj d)) andalso not (has_code_end alt)
+        then print (label ^ ": CODE-END LINE IS IN THE BLOCK BESIDE THE FRAME ALTERNATIVE, NOT IN IT\n")
+        else raise Fail (label ^ ": placement not as read")
+    | ds => raise Fail (label ^ ": " ^ Int.toString (length ds) ^ " parent disjunctions");
+val () = placement "h1 (call_guard_gas_link_stmt_def, new body)" h1_alt gaslink_new;
+val () = placement "call_pipeline_gas_link, NEW"
+  (alternative "call_pipeline_gas_link" call_pipeline_gas_link_new) call_pipeline_gas_link_new;
+val () = placement "vyper_call_correct_from_gas_link, NEW"
+  (alternative "vyper_call_correct_from_gas_link" vyper_call_correct_from_gas_link_new)
+  vyper_call_correct_from_gas_link_new;
+val () = placement "vyper_call_correct_at_marks_own, NEW" marks_alt vyper_call_correct_at_marks_own_new;
