@@ -34,6 +34,7 @@ Ancestors
   bodyPtrBopScalarOutcome bodyPtrBopScalarCompile stateFrame
   bodyPtrMakeArrayPrimitiveInstall entryChecksRejectJoint fragGasOriginPtr decoderArraySetupPtr
   immutableRegionTypingProps bodyFullSubscriptLiveImmSelect[qualified]
+  staticWriteExit augAssignFullStore stateRelProj
 
 val _ = Parse.hide "body";
 
@@ -3103,9 +3104,13 @@ Theorem pop_full_storage_static_path[local]:
     (DROP s.vs_inst_idx bb.bb_instructions) /\
   get_instruction bb (s.vs_inst_idx+5) =
     SOME (mk_inst (id+5) (if tr then TSTORE else SSTORE) [hdr;Var x3] []) ==>
-  ?v G' tn'. v.vs_call_ctx.cc_static /\
-    !D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
-      (Abort ExHalt_abort v,G',tn')
+  ?v G' tn'. v.vs_call_ctx.cc_static /\ v.vs_requests = s.vs_requests /\
+    (MEM func ctx.ctx_functions ==>
+     static_write_result_ok ctx
+       (INR (Error (RuntimeError "write in static context")) : eval_result + exception)
+       (Abort ExHalt_abort v)) /\
+    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+      (Abort ExHalt_abort v,G',tn'))
 Proof
   strip_tac >>
   mp_tac (Q.INST [`out` |-> `x0`, `fn` |-> `func`]
@@ -3185,13 +3190,20 @@ Resume pop_full_storage_static_path[prefix]:
      drule_all run_inst_seq_gas_origin_ptr_path >>
      Cases_on `tr` >> simp[Abbr `prefix`,Abbr `load`,Abbr `chunk`,mk_inst_def,
        nested_pop_suffix_def]) >>
-  `s2.vs_call_ctx = s.vs_call_ctx` by
+  `s2.vs_call_ctx = s.vs_call_ctx /\ s2.vs_requests = s.vs_requests /\
+   s2.vs_current_bb = s.vs_current_bb` by
     (qpat_assum `s2 with vs_vars := s1.vs_vars = s1` mp_tac >>
      simp[venom_state_component_equality, update_var_def] >>
      metis_tac[]) >>
   qexistsl_tac [`halt_state (set_returndata [] (s2 with vs_inst_idx := s.vs_inst_idx+5))`,
     `G2`,`tn2`] >>
   conj_tac >- simp[halt_state_def, set_returndata_def] >>
+  conj_tac >- simp[halt_state_def, set_returndata_def] >>
+  conj_tac
+  >- (strip_tac >> irule storage_static_result_ok_at_cursor >>
+      qexistsl_tac [`bb`,`func`,
+        `mk_inst (id+5) (if tr then TSTORE else SSTORE) [hdr;Var x3] []`,`tr`] >>
+      simp[mk_inst_def]) >>
   gen_tac >>
   qpat_assum `!D. gas_origin_ptr_path _ _ [] _` (qspec_then `D` assume_tac) >>
   irule gas_origin_ptr_path_trans >> goal_assum (drule_at Any) >>
@@ -3453,7 +3465,15 @@ Resume pop_vv_full_of_target[storage_static]:
   qexistsl_tac [`G'`,`mid`,`Abort ExHalt_abort v`,
     `INR (Error (RuntimeError "write in static context"))`,`tn'`] >>
   simp[exit_result_def] >> rpt strip_tac >>
-  simp[exprSimDefsTheory.expr_exit_def,exprSimDefsTheory.halt_exit_def]
+  simp[exprSimDefsTheory.expr_exit_def,exprSimDefsTheory.halt_exit_def] >>
+  irule static_write_request_agreement_abort >> simp[] >>
+  `stmt_state_rel H ctx func cenv cx mid t` by
+    (qpat_assum `!H. valid_horizon cx st0 H mid.storage_trace ==>
+       target_post H ctx func cenv cx es sa sm s0 mid _ _ _ t /\ _`
+       (drule_then (mp_tac o cj 1)) >> simp[NoAsms,target_post_def]) >>
+  qpat_assum `stmt_state_rel H ctx func cenv cx mid t`
+    (mp_tac o MATCH_MP stmt_state_rel_state_rel) >>
+  simp[NoAsms,state_rel_def]
 QED
 
 Resume pop_vv_full_of_target[storage_positive]:

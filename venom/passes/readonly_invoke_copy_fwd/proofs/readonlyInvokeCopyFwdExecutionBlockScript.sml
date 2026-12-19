@@ -61,11 +61,11 @@ Proof
 QED
 
 Theorem ricf_execution_jump_live:
-  ricf_opaque_frame_agree fn D X sites PG G rt s t /\
-  ricf_opaque_live_stack_agree D ids rt maps stk targets s t /\
+  ricf_opaque_frame_agree dyn fn D X sites PG G rt s t /\
+  ricf_opaque_live_stack_agree dyn D ids rt maps stk targets s t /\
   ricf_cert_crosses rt curs stk s t /\ ricf_support_agree B E rt s t ==>
-  ricf_opaque_frame_agree fn D X sites PG G rt (jump_to lbl s) (jump_to lbl t) /\
-  ricf_opaque_live_stack_agree D ids rt maps stk targets (jump_to lbl s) (jump_to lbl t) /\
+  ricf_opaque_frame_agree dyn fn D X sites PG G rt (jump_to lbl s) (jump_to lbl t) /\
+  ricf_opaque_live_stack_agree dyn D ids rt maps stk targets (jump_to lbl s) (jump_to lbl t) /\
   ricf_cert_crosses rt curs stk (jump_to lbl s) (jump_to lbl t) /\
   ricf_support_agree B E rt (jump_to lbl s) (jump_to lbl t)
 Proof

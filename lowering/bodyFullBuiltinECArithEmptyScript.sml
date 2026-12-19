@@ -1,7 +1,7 @@
 Theory bodyFullBuiltinECArithEmpty
 Ancestors
   bodyFullBuiltinPrecompileSuffixAbort exprSimECArith exprSimWordArgs
-  gasOutcomeFullCompose fragGasOriginPtr fragExec exprSimDefs exprSimHash
+  gasOutcomeFullCompose fragGasOriginPtr fragExec exprSimDefs exprSimHash staticWriteExit
   venomInstProofs venomExecSemantics venomInst venomState finite_map
   rich_list vyperStorageFootprint vyperInterpreter vyperContext vyperState
   vyperValue extCallOracle
@@ -101,8 +101,11 @@ Proof
       (drule_then assume_tac) >>
     qpat_assum `gas_origin_ptr_path _ (t2,G2,tn2) [] _`
       (mp_tac o MATCH_MP gas_origin_ptr_path_append) >>
-    simp[NoAsms] >> disch_then drule >> simp[NoAsms] >>
-    qpat_assum `ALL_DISTINCT _ ==> ~oversized_create_abort _ _` mp_tac >>
-    tautLib.TAUT_TAC)) >>
+    simp[NoAsms] >> disch_then drule >> simp[NoAsms] >> strip_tac >>
+    conj_tac
+    >- (qpat_assum `ALL_DISTINCT _ ==> ~oversized_create_abort _ _` mp_tac >>
+        tautLib.TAUT_TAC) >>
+    strip_tac >> irule static_write_exit_nonwriting_cursor >>
+    qexistsl_tac [`bb`,`func`,`ci`] >> simp[mk_inst_def])) >>
   disch_then ACCEPT_TAC
 QED

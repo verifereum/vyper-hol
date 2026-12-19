@@ -51,7 +51,9 @@ Theorem pending_static_emit_rows:
      (inst.inst_opcode = SSTORE /\ name = "SSTORE" \/
       inst.inst_opcode = TSTORE /\ name = "TSTORE" \/
       inst.inst_opcode = LOG /\ name = "LOG" ++ num_to_dec_string topics /\
-      MEM name ["LOG0"; "LOG1"; "LOG2"; "LOG3"; "LOG4"]) /\
+      MEM name ["LOG0"; "LOG1"; "LOG2"; "LOG3"; "LOG4"] \/
+      inst.inst_opcode = CREATE /\ name = "CREATE" \/
+      inst.inst_opcode = CREATE2 /\ name = "CREATE2") /\
      asm_op_arity name = static_abort_terminal_arity inst.inst_opcode topics)
 Proof
   strip_tac >> rpt gen_tac >> disch_then SUBST1_TAC >> conj_tac
@@ -81,7 +83,9 @@ Proof
                    generate_emit_ops_def, venom_to_evm_name_def,
                    execute_plan_def, exec_stack_op_def]
   >- EVAL_TAC
-  >- EVAL_TAC >>
-  `topics = 0 \/ topics = 1 \/ topics = 2 \/ topics = 3 \/ topics = 4` by decide_tac >>
-  gvs[] >> EVAL_TAC
+  >- EVAL_TAC
+  >- (`topics = 0 \/ topics = 1 \/ topics = 2 \/ topics = 3 \/ topics = 4` by
+        decide_tac >>
+      gvs[] >> EVAL_TAC) >>
+  EVAL_TAC
 QED

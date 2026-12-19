@@ -126,7 +126,10 @@ End
 Definition dfg_build_insts_rev_def:
   dfg_build_insts_rev dfg [] = dfg /\
   dfg_build_insts_rev dfg (inst::rest) =
-    dfg_build_insts_rev (dfg_add_inst dfg inst) rest
+    let new_outputs = FILTER (\v. v NOTIN FDOM dfg.dfg_defs) inst.inst_outputs in
+    let dfg1 = dfg_add_uses dfg (operand_vars inst.inst_operands) inst in
+    let dfg2 = dfg_add_defs dfg1 new_outputs inst in
+      dfg_build_insts_rev (dfg_set_inst_by_id dfg2 inst) rest
 End
 
 Definition dfg_build_insts_def:

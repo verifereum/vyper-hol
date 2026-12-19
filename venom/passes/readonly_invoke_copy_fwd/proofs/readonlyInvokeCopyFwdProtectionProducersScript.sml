@@ -2,6 +2,7 @@
    from calls later in the same owner visit. *)
 Theory readonlyInvokeCopyFwdProtectionProducers
 Ancestors
+  invokeCopyFwdTransport
   basePtrDefs cfgAnalysis dfIterateDefs While
   readonlyInvokeCopyFwdProtection readonlyInvokeCopyFwdPlan
   readonlyInvokeCopyFwdDefs invokeCopyFwdCommonDefs venomExecSemantics
@@ -11,7 +12,8 @@ Theorem ricf_selected_source_operand_readonly:
   ~ricf_has_mutable_sibling ctx sites sv /\ MEM (callinst,p) sites /\
   icf_is_readonly_op ctx.icf_rma callinst p /\
   j < LENGTH callinst.inst_operands /\ j <> 0 /\
-  icf_assign_root_op ctx.icf_dfg (EL j callinst.inst_operands) = Var sv ==>
+  icf_assign_root_op ctx.icf_multi_defined ctx.icf_dfg
+    (EL j callinst.inst_operands) = SOME (Var sv) ==>
   icf_is_readonly_op ctx.icf_rma callinst j
 Proof
   simp[ricf_has_mutable_sibling_def, EXISTS_MEM, MEM_MAPi,
@@ -34,7 +36,8 @@ Theorem ricf_selected_call_source_readonly:
   MEM (callinst,p) e.rfe_sites /\
   decode_invoke callinst = SOME (nm,ops) /\
   k < LENGTH ops /\
-  icf_assign_root_op e.rfe_ctx.icf_dfg (EL k ops) = Var sv ==>
+  icf_assign_root_op e.rfe_ctx.icf_multi_defined e.rfe_ctx.icf_dfg
+    (EL k ops) = SOME (Var sv) ==>
   rma_is_readonly e.rfe_ctx.icf_rma nm k
 Proof
   rpt strip_tac >>
@@ -105,7 +108,10 @@ Proof
     (irule bp_analyze_eq_first_fixed_pass >>
      `(cfg_analyze ricf_late_call_fn).cfg_dfs_pre = ["entry"]` by EVAL_TAC >>
      simp[] >> conj_tac >> EVAL_TAC >> simp[FUPDATE_EQ, FUPDATE_COMMUTES]) >>
-  `icf_collect_aliases (dfg_build_function ricf_late_call_fn) "dst" = {"dst"}` by
+  `icf_multi_defined_vars ricf_late_call_fn = {}` by
+    (irule icf_multi_defined_vars_ssa >> EVAL_TAC) >>
+  `icf_collect_aliases {} (dfg_build_function ricf_late_call_fn) "dst" =
+     SOME {"dst"}` by
     (irule icf_collect_aliases_no_assign >>
      simp[dfg_get_uses_def, ricf_late_call_dfg_fields, FLOOKUP_UPDATE,
           mk_inst_def]) >>

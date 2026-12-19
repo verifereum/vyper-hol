@@ -53,7 +53,8 @@ Theorem blockhash_full_suffix:
           FLOOKUP G' p = FLOOKUP G p /\
           op_taint tn' (Var p) = op_taint tn (Var p))
    | INR ex => expr_exit (INR ex) r /\ halt_exit H cx mid (INR ex) r /\
-               create_size_exit_ok ctx (INR ex) r)
+               create_size_exit_ok ctx (INR ex) r /\
+               (?u. r = Abort Revert_abort u))
 Proof
  rpt gen_tac >> strip_tac >>
  `valid_horizon cx st0 (storage_trace_horizon mid.storage_trace)

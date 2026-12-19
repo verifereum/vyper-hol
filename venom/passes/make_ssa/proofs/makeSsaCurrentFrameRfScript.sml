@@ -4,9 +4,10 @@
  *)
 Theory makeSsaCurrentFrameRf
 Ancestors
-  o1PassLift makeSsaDefs venomWf cfgWf venomInst irSupply
-  unitShapeDefs o1PassContract o1FrameLockstep makeSsaCurrentLockstep
-  makeSsaCurrentLockstepRf makeSsaCurrentRevertForward makeSsaReadWindow
+  o1PassLift makeSsaDefs venomWf cfgWf irSupply o1PassContract
+  makeSsaPresortFrameRf makeSsaPresortLockstep
+  makeSsaPresortNamedCertificate makeSsaOrderFrameSim makeSsaOrderCtx
+  simplifyCfgSimTools
 
 Theorem make_ssa_current_fn_frame_sim_rf:
   ctx_bisim C C' /\
@@ -17,22 +18,14 @@ Theorem make_ssa_current_fn_frame_sim_rf:
   frame_sim_rf L C C' fn fn'
 Proof
   strip_tac >>
-  `?eb. entry_block fn = SOME eb` by
-    (Cases_on `fn.fn_blocks` >>
-     fs[wf_function_def, fn_has_entry_def, entry_block_def]) >>
-  drule_all make_ssa_lockstep_phi_context >> strip_tac >>
-  `lockstep_sim L C C' fn fn' (make_ssa_pos fn fn')
-      (current_lockstep_rel fn fn' A renamed H events)` by
-    (irule current_lockstep_sim >> metis_tac[]) >>
-  irule lockstep_frame_sim_rf >>
-  qexistsl [`current_lockstep_rel fn fn' A renamed H events`, `make_ssa_pos fn fn'`] >>
-  qpat_assum `lockstep_sim _ _ _ _ _ _ _`
-    (fn th => PURE_REWRITE_TAC [th, AND_CLAUSES]) >>
-  conj_tac
-  >- (rpt strip_tac >> simp[make_ssa_pos_def] >>
-      drule_all make_ssa_current_fn_revert_forward_at >> simp[]) >>
-  conj_tac
-  >- (rpt strip_tac >> irule make_ssa_current_fn_decode_read >>
-      fs[make_ssa_input_ok_def] >> metis_tac[]) >>
-  rpt strip_tac >> irule frame_reach_lockstep_rel >> metis_tac[]
+  `?fn0 A H events. fn' = ordered_fn fn0 /\
+    wf_function fn0 /\ fn_inst_wf fn0 /\ wf_ssa fn0 /\
+    current_structural_certificate s fn fn0 s' A H events` by
+    (irule make_ssa_current_fn_presort_wf_ssa >> fs[make_ssa_input_ok_def] >> metis_tac[]) >>
+  pop_assum strip_assume_tac >>
+  drule_all make_ssa_presort_entry_shape >> strip_tac >>
+  drule_all make_ssa_presort_frame_sim_rf >> strip_tac >>
+  mp_tac (Q.INST [`C` |-> `C'`, `D` |-> `C'`, `fn` |-> `fn0`]
+    make_ssa_order_frame_sim) >> simp[] >>
+  metis_tac[frame_sim_rf_trans]
 QED

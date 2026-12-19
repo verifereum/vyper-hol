@@ -15,14 +15,14 @@ Proof
 QED
 
 Theorem ricf_frame_consume_create:
-  ricf_frame_agree D X sites PG H tn s t /\
+  ricf_frame_agree dyn D X sites PG H tn s t /\
   tn.t_stor = {} /\ tn.t_trans = {} /\
   consume_create_outcome rq s = (w,r) /\
   consume_create_outcome rq t = (z,u) ==>
-  w = z /\ ricf_frame_agree D X sites PG H tn r u
+  w = z /\ ricf_frame_agree dyn D X sites PG H tn r u
 Proof
   strip_tac >>
-  `taint_agree D X tn s
+  `taint_agree dyn D X tn s
      (t with <|vs_vars := s.vs_vars; vs_params := s.vs_params|>)` by
     fs[ricf_frame_agree_def] >>
   drule_all taint_agree_consume_create >> strip_tac >>
@@ -43,19 +43,19 @@ Proof
 QED
 
 Theorem ricf_cert_consume_create:
-  ricf_cert_core D ids stk PG G tn fn sites maps targets H un cur curs s t /\
+  ricf_cert_core dyn D ids stk PG G tn fn sites maps targets H un cur curs s t /\
   un.t_stor = {} /\ un.t_trans = {} /\
   consume_create_outcome rq s = (w,r) /\
   consume_create_outcome rq t = (z,u) ==>
   w = z /\
-  ricf_cert_core D ids stk PG
+  ricf_cert_core dyn D ids stk PG
     (ricf_effective_prov fn r H) (ricf_effective_taint fn r un) fn
     sites maps targets H un cur curs r u
 Proof
   strip_tac >>
-  qpat_x_assum `ricf_cert_core _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
+  qpat_x_assum `ricf_cert_core dyn _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
     (strip_assume_tac o REWRITE_RULE [ricf_cert_core_def, ricf_live_boundary_core_def]) >>
-  `w = z /\ ricf_frame_agree D (ircf_dead ids s stk) sites
+  `w = z /\ ricf_frame_agree dyn D (ircf_dead ids s stk) sites
       (ricf_complete_params PG s.vs_params) H un r u` by
     metis_tac[ricf_frame_consume_create] >> simp[] >>
   irule ricf_cert_reconstruct >> rpt conj_tac
@@ -72,7 +72,7 @@ Proof
 QED
 
 Theorem ricf_create_request_agree:
-  ricf_frame_agree D X sites PG H tn s t /\
+  ricf_frame_agree dyn D X sites PG H tn s t /\
   tn.t_stor = {} /\ tn.t_trans = {} /\
   read_memory (w2n off) (w2n sz) s = read_memory (w2n off') (w2n sz) t ==>
   venom_create_request s value off sz salt =
@@ -86,14 +86,14 @@ Proof
 QED
 
 Theorem ricf_cert_exec_create:
-  ricf_cert_core D ids stk PG G tn fn sites maps targets H un cur curs s t /\
+  ricf_cert_core dyn D ids stk PG G tn fn sites maps targets H un cur curs s t /\
   s.vs_outcomes <> [] /\
   un.t_stor = {} /\ un.t_trans = {} /\ inst.inst_outputs = [out] /\
   w2n sz <= 2 * max_code_size /\
   read_memory (w2n off) (w2n sz) s = read_memory (w2n off') (w2n sz) t ==>
   ?w r u. exec_create inst s value off sz salt = OK (update_var out w r) /\
     exec_create inst t value off' sz salt = OK (update_var out w u) /\
-    ricf_cert_core D ids stk PG
+    ricf_cert_core dyn D ids stk PG
       (ricf_effective_prov fn (update_var out w r) (set_prov H [out] NONE))
       (ricf_effective_taint fn (update_var out w r)
         (un with t_var := set_var_taint un.t_var [out] {})) fn
@@ -163,7 +163,7 @@ Proof
 QED
 
 Theorem ricf_frame_consume_call:
-  ricf_frame_agree D X sites PG H tn s t /\
+  ricf_frame_agree dyn D X sites PG H tn s t /\
   request_agree_except D rq1 rq2 /\
   rq1.cr_accounts = s.vs_accounts /\ rq2.cr_accounts = t.vs_accounts /\
   rq1.cr_tStorage = s.vs_transient /\ rq2.cr_tStorage = t.vs_transient /\
@@ -172,11 +172,11 @@ Theorem ricf_frame_consume_call:
   (!db sb sz k. (db,sb,sz) IN ricf_site_triples sites /\ k < sz ==>
     ~(ro <= db+k /\ db+k < ro + LENGTH (TAKE rs r.vs_returndata)) /\
     ~(ro <= sb+k /\ sb+k < ro + LENGTH (TAKE rs r.vs_returndata))) ==>
-  w = z /\ ricf_frame_agree D X sites PG H
+  w = z /\ ricf_frame_agree dyn D X sites PG H
     (ricf_call_taint tn rq1 s r ro rs) r u
 Proof
   strip_tac >>
-  `taint_agree D X tn s
+  `taint_agree dyn D X tn s
     (t with <|vs_vars := s.vs_vars; vs_params := s.vs_params|>)` by
     fs[ricf_frame_agree_def] >>
   `consume_call_outcome rq2 ro rs
@@ -228,7 +228,7 @@ Proof
 QED
 
 Theorem ricf_cert_consume_call:
-  ricf_cert_core D ids stk PG G tn fn sites maps targets H un cur curs s t /\
+  ricf_cert_core dyn D ids stk PG G tn fn sites maps targets H un cur curs s t /\
   request_agree_except D rq1 rq2 /\
   rq1.cr_accounts = s.vs_accounts /\ rq2.cr_accounts = t.vs_accounts /\
   rq1.cr_tStorage = s.vs_transient /\ rq2.cr_tStorage = t.vs_transient /\
@@ -240,15 +240,15 @@ Theorem ricf_cert_consume_call:
     ~(ro <= db+k /\ db+k < ro + LENGTH (TAKE rs r.vs_returndata)) /\
     ~(ro <= sb+k /\ sb+k < ro + LENGTH (TAKE rs r.vs_returndata))) ==>
   w = z /\
-  ricf_cert_core D ids stk PG
+  ricf_cert_core dyn D ids stk PG
     (ricf_effective_prov fn r H)
     (ricf_effective_taint fn r (ricf_call_taint un rq1 s r ro rs)) fn
     sites maps targets H (ricf_call_taint un rq1 s r ro rs) cur curs r u
 Proof
   strip_tac >> (
-  qpat_x_assum `ricf_cert_core _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
+  qpat_x_assum `ricf_cert_core dyn _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
     (strip_assume_tac o REWRITE_RULE [ricf_cert_core_def, ricf_live_boundary_core_def]) >>
-  `w = z /\ ricf_frame_agree D (ircf_dead ids s stk) sites
+  `w = z /\ ricf_frame_agree dyn D (ircf_dead ids s stk) sites
       (ricf_complete_params PG s.vs_params) H
       (ricf_call_taint un rq1 s r ro rs) r u` by
     (irule ricf_frame_consume_call >> metis_tac[]) >> simp[] >>
@@ -280,7 +280,7 @@ Proof
 QED
 
 Theorem ricf_call_request_compatible:
-  ricf_frame_agree D X sites PG H tn s t /\
+  ricf_frame_agree dyn D X sites PG H tn s t /\
   read_memory (w2n ao) (w2n az) s = read_memory (w2n ao') (w2n az) t /\
   accounts_agree_except D s.vs_accounts t.vs_accounts /\
   transient_agree_except D s.vs_transient t.vs_transient ==>
@@ -294,7 +294,7 @@ Proof
 QED
 
 Theorem ricf_cert_exec_ext_call:
-  ricf_cert_core D ids stk PG G tn fn sites maps targets H un cur curs s t /\
+  ricf_cert_core dyn D ids stk PG G tn fn sites maps targets H un cur curs s t /\
   s.vs_outcomes <> [] /\
   inst.inst_outputs = [out] /\
   read_memory (w2n ao) (w2n az) s = read_memory (w2n ao') (w2n az) t /\
@@ -309,7 +309,7 @@ Theorem ricf_cert_exec_ext_call:
     ~(w2n ro <= sb+k /\ sb+k < w2n ro + LENGTH (TAKE (w2n rs) r.vs_returndata))) ==>
   ?u. exec_ext_call inst s gas addr value ao az ro rs static = OK (update_var out w r) /\
     exec_ext_call inst t gas addr value ao' az ro rs static = OK (update_var out w u) /\
-    ricf_cert_core D ids stk PG
+    ricf_cert_core dyn D ids stk PG
       (ricf_effective_prov fn (update_var out w r) (set_prov H [out] NONE))
       (ricf_effective_taint fn (update_var out w r)
         (ricf_call_taint un (venom_call_request s addr value ao az static with cr_gas := SOME (w2n gas)) s r
@@ -335,7 +335,7 @@ Proof
         Excl "consume_call_outcome_eq"] >> metis_tac[]) >>
   Cases_on `consume_call_outcome (venom_call_request t addr value ao' az static with cr_gas := SOME (w2n gas))
     (w2n ro) (w2n rs) t` >>
-  `w = q /\ ricf_cert_core D ids stk PG
+  `w = q /\ ricf_cert_core dyn D ids stk PG
     (ricf_effective_prov fn r H)
     (ricf_effective_taint fn r
       (ricf_call_taint un (venom_call_request s addr value ao az static with cr_gas := SOME (w2n gas)) s r (w2n ro) (w2n rs))) fn
@@ -343,7 +343,7 @@ Proof
       (ricf_call_taint un (venom_call_request s addr value ao az static with cr_gas := SOME (w2n gas)) s r (w2n ro) (w2n rs))
     cur curs r r'` by
     (irule ricf_cert_consume_call >>
-     qpat_assum `ricf_cert_core _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _` (irule_at Any) >>
+     qpat_assum `ricf_cert_core dyn _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _` (irule_at Any) >>
      qpat_assum `consume_call_outcome _ _ _ t = _` (irule_at Any) >>
      simp[venom_call_request_def, Excl "consume_call_outcome_eq"] >>
      fs[venom_call_request_def, Excl "consume_call_outcome_eq"] >>
@@ -351,7 +351,7 @@ Proof
   qexists_tac `r'` >>
   simp[exec_ext_call_def, Excl "consume_call_outcome_eq"] >>
   irule ricf_cert_bind >>
-  qpat_assum `ricf_cert_core _ _ _ _ (ricf_effective_prov _ _ _) _ _ _ _ _ _ _ _ _ _ _`
+  qpat_assum `ricf_cert_core dyn _ _ _ _ (ricf_effective_prov _ _ _) _ _ _ _ _ _ _ _ _ _ _`
     (irule_at Any) >>
   simp[ricf_effective_prov_def, ricf_effective_taint_def, ricf_call_taint_def] >>
   `ricf_value_agree sites NONE {} w w` by

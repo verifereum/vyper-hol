@@ -1,5 +1,6 @@
 Theory o1MakeSsaStructuralShape
 Ancestors
+  makeSsaPresortShape
   o1MakeSsaFormats o1MakeSsaCfg o1ContractMakeSsaPtrOk
   o1PassContract unitShapeDefs venomWf irSupply makeSsaCurrentProps list
   dretDesugarDefs venomInst venomFnScheduleRunner simplifyCfgWfssa
@@ -86,40 +87,11 @@ Theorem make_ssa_current_fn_wf_function:
   make_ssa_current_fn s fn = (fn',s') /\ wf_function fn /\
   ir_supply_inst_ok s /\ ir_supply_covers_fn s fn ==> wf_function fn'
 Proof
-  strip_tac >>
-  `ALL_DISTINCT (MAP (\bb. bb.bb_label) fn.fn_blocks)` by
-    fs[wf_function_def, fn_labels_def] >>
-  `ALL_DISTINCT (MAP basic_block_bb_label fn.fn_blocks)` by
-    (pure_once_rewrite_tac[GSYM bb_label_eta] >> first_assum ACCEPT_TAC) >>
-  drule_all make_ssa_current_fn_cfg_blocks >> strip_tac >>
+  strip_tac >> drule_all make_ssa_sorted_wf_components >> strip_tac >>
   drule make_ssa_current_fn_labels >> strip_tac >>
-  `ALL_DISTINCT (fn_ir_inst_ids fn)` by
-    (pure_rewrite_tac[fn_ir_inst_ids_def, lambdify block_ir_inst_ids_def] >>
-     fs[wf_function_def, fn_inst_ids_distinct_def]) >>
-  `EVERY (\id. MEM id s.irs_used_inst_ids) (fn_ir_inst_ids fn) /\
-   ssa_vars_covered s (fn_ir_vars fn)` by
-    fs[ir_supply_covers_fn_def, list_subset_def, ssa_vars_covered_def, EVERY_MEM] >>
-  drule_all make_ssa_current_fn_supply_ok >> strip_tac >>
-  `EVERY bb_well_formed fn'.fn_blocks` by
-    (irule make_ssa_current_fn_blocks_well_formed >>
-     goal_assum (drule_at Any) >> fs[wf_function_def, EVERY_MEM]) >>
-  simp[wf_function_def] >> rpt conj_tac
-  >- fs[fn_labels_def, wf_function_def]
-  >- (fs[fn_has_entry_def, wf_function_def] >>
-      Cases_on `fn'.fn_blocks` >> gvs[])
-  >- fs[EVERY_MEM]
-  >- (fs[fn_succs_closed_def, wf_function_def, fn_labels_def] >>
-      rpt strip_tac >>
-      `MEM (bb.bb_label, bb_succs bb)
-        (MAP (\b. (b.bb_label, bb_succs b)) fn.fn_blocks)` by
-        (qpat_x_assum `MAP (\b. (b.bb_label, bb_succs b)) _ = _`
-           (fn th => pure_rewrite_tac[GSYM th]) >>
-         simp[MEM_MAP] >> metis_tac[]) >>
-      fs[MEM_MAP] >> metis_tac[]) >>
-  fs[ssa_ids_supply_ok_def, fn_inst_ids_distinct_def,
-     fn_ir_inst_ids_def] >>
-  qpat_x_assum `ALL_DISTINCT (FLAT (MAP block_ir_inst_ids fn'.fn_blocks))` mp_tac >>
-  pure_rewrite_tac[lambdify block_ir_inst_ids_def] >> simp[]
+  `fn'.fn_blocks <> []` by
+    (Cases_on `fn'.fn_blocks` >> gvs[wf_function_def, fn_has_entry_def]) >>
+  fs[wf_function_def, fn_labels_def, fn_has_entry_def, EVERY_MEM]
 QED
 
 Theorem make_ssa_current_fn_invoke_ok:
