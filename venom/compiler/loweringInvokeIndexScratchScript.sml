@@ -2729,8 +2729,8 @@ Triviality checked_packaged_callee_layout:
     (mut,nr,raw,name,fargs,compiled_defaults,ret,compiled_stmts) =
     (nm,callee_ce,params,has_buf,lock,key,trans,view,ctor,ctor_extent,packaged_stmts,ret_ty) /\
   lowering_context_ok ctx /\ lookup_function nm ctx.ctx_functions = SOME callee /\
-  compile_internal_function callee_ce params has_buf lock key trans view ctor ctor_extent
-    packaged_stmts ret_ty entry = ((),after) /\
+  compile_internal_function (callee_ce with ce_target := target) params has_buf
+    lock key trans view ctor ctor_extent packaged_stmts ret_ty entry = ((),after) /\
   fn_has_code entry after callee /\ entry.cs_current_insts = [] /\
   entry_block callee = SOME bb /\ bb.bb_label = entry.cs_current_bb /\
   canonical_param_prefix callee ==>
@@ -2755,6 +2755,8 @@ Proof
   `SND (EL j params)` by simp[EL_ZIP] >>
   drule_all checked_package_param_bindings >> strip_tac >>
   `j < LENGTH params` by simp[] >>
+  `EVERY (\p. ?off sz. FLOOKUP (callee_ce with ce_target := target).ce_vars (FST p) =
+    SOME (MemLoc off sz)) params` by (simp_tac (srw_ss()) [NoAsms] >> first_assum ACCEPT_TAC) >>
   drule_all checked_internal_scalar_position >> simp[]
 QED
 
@@ -3159,18 +3161,57 @@ Proof
   rpt conj_tac >> (REFL_TAC ORELSE first_assum ACCEPT_TAC)
 QED
 
-val indexed_callee_package = ``\tops deploy ctx nm.
+val indexed_callee_package = ``\tops deploy target ctx nm.
   !callee. lookup_function nm ctx.ctx_functions = SOME callee ==>
     ?src use_trans key_map imm_extent callee_ce params has_buf lock key trans
      view ctor ctor_extent ss ret_ty entry after bb.
       MEM src (FST (SND (classify_functions tops))) /\
       package_internal_fn tops use_trans key_map deploy imm_extent src =
         (nm,callee_ce,params,has_buf,lock,key,trans,view,ctor,ctor_extent,ss,ret_ty) /\
-      compile_internal_function callee_ce params has_buf lock key trans view ctor ctor_extent
-        ss ret_ty entry = ((),after) /\
+      compile_internal_function (callee_ce with ce_target := target) params has_buf
+        lock key trans view ctor ctor_extent ss ret_ty entry = ((),after) /\
       fn_has_code entry after callee /\ entry.cs_current_insts = [] /\
       entry_block callee = SOME bb /\ bb.bb_label = entry.cs_current_bb /\
       canonical_param_prefix callee``;
+
+Triviality extracted_indexed_callee_package:
+  compile_internal_fn_bodies packages start = ((),final) /\
+  extract_context_with_internals entry_name packages final = SOME (ctx,data) /\
+  ALL_DISTINCT (MAP FST (internal_fn_descriptors packages)) /\
+  EVERY (\d. ~isPREFIX "@" (FST d) /\
+    ~MEM (FST d) (MAP (\bb. bb.bb_label) (all_blocks start)))
+    (internal_fn_descriptors packages) /\
+  EVERY (\f. ALL_DISTINCT (fn_labels f) /\ canonical_param_prefix f) ctx.ctx_functions /\
+  nm <> entry_name /\
+  packages = MAP (set_internal_package_target target o
+    package_internal_fn tops use_trans key_map deploy imm_extent) sources /\
+  (!src. MEM src sources ==> MEM src (FST (SND (classify_functions tops)))) ==>
+  ^indexed_callee_package tops deploy target ctx nm
+Proof
+  BETA_TAC >> strip_tac >> rpt strip_tac >>
+  `MEM callee ctx.ctx_functions /\ callee.fn_name = nm` by
+    metis_tac[lookup_function_MEM, lookup_function_result_name] >>
+  `ALL_DISTINCT (MAP (\bb. bb.bb_label) callee.fn_blocks) /\
+    canonical_param_prefix callee` by
+    (qpat_assum `EVERY _ ctx.ctx_functions`
+       (mp_tac o Q.SPEC `callee` o REWRITE_RULE [EVERY_MEM]) >>
+     simp[fn_labels_def]) >>
+  `callee.fn_name <> entry_name` by simp[] >>
+  drule_all extract_internal_instruction_cut >> strip_tac >>
+  qpat_x_assum `MEM (_,_,_,_,_,_,_,_,_,_,_,_) packages` mp_tac >>
+  simp[MEM_MAP, combinTheory.o_DEF] >> strip_tac >>
+  rename1 `MEM selected sources` >>
+  Cases_on `package_internal_fn tops use_trans key_map deploy imm_extent selected` >>
+  rename1 `package_internal_fn tops use_trans key_map deploy imm_extent selected = (fn_label,package)` >>
+  PairCases_on `package` >> gvs[set_internal_package_target_def] >>
+  qmatch_asmsub_rename_tac `package_internal_fn tops use_trans key_map deploy imm_extent
+    selected = (_,source_ce,formals,has_return_buf,has_lock,lock_key,uses_transient,
+      is_view,is_ctor,ctor_extent,compiled_stmts,return_type)` >>
+  qexistsl_tac [`selected`, `use_trans`, `key_map`, `imm_extent`, `source_ce`, `formals`,
+    `has_return_buf`, `has_lock`, `lock_key`, `uses_transient`, `is_view`, `is_ctor`,
+    `ctor_extent`, `compiled_stmts`, `return_type`, `entry`, `after`] >>
+  simp[] >> metis_tac[]
+QED
 
 Triviality checked_typed_invoke_index_at:
   check_contract deploy layouts addr [(NONE,tops)] = SOME art /\
@@ -3188,7 +3229,7 @@ Triviality checked_typed_invoke_index_at:
   fn_has_code start end_call func /\
   ^direct_invoke_cut ce (src,name) supplied start end_call func inst /\
   nm = internal_fn_label (ce.ce_func_ids name) name (ce.ce_func_param_types name) deploy /\
-  ^indexed_callee_package tops deploy unit.cu_context nm /\
+  ^indexed_callee_package tops deploy ce.ce_target unit.cu_context nm /\
   (!i v. MEM i (fn_insts func) /\ i.inst_opcode <> ASSIGN /\ MEM v i.inst_outputs ==>
     FILTER (\w. MEM v w.inst_outputs) (fn_insts func) = [i]) ==>
   ^invoke_index_at func inst
