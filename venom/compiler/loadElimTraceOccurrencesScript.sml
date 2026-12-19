@@ -1,7 +1,7 @@
 Theory loadElimTraceOccurrences
 Ancestors
   loadElimFrameVisits loadElimOccurrence o2DynRootsDefs contextCodegenRel
-  o2HistoryTraceBridge venomExecProofs venomInst venomState list rich_list arithmetic
+  o2HistoryTraceBridge venomExecProofs venomInst venomState finite_map list rich_list arithmetic
 
 Definition le_occ_root_step_def:
   le_occ_root_step fn R (StepOcc bb n fuel s t) =
@@ -46,11 +46,47 @@ QED
 
 Triviality le_trace_roots_next:
   k < LENGTH vs /\ EL k vs = (e,fn,i,s) /\
-  EL (SUC k) vs = (e',fn,j,t) ==>
-  roots_at vs (SUC k) =
-    visit_roots (gen_step i s (roots_at vs k)) (e',fn,j,t)
+  EL (SUC k) vs = visit ==>
+  roots_at vs (SUC k) = visit_roots (gen_step i s (roots_at vs k)) visit
 Proof
   strip_tac >> simp[roots_at_def, TAKE_SUC, FOLDL_APPEND, visit_step_def]
+QED
+
+Triviality le_trace_other_allocation:
+  i.inst_id <> aid ==>
+  FLOOKUP (visit_roots (gen_step i s R) visit).re_counts aid =
+    FLOOKUP R.re_counts aid /\
+  FLOOKUP (visit_roots (gen_step i s R) visit).re_sites (aid,n) =
+    FLOOKUP R.re_sites (aid,n)
+Proof
+  strip_tac >> PairCases_on `visit` >>
+  simp[visit_roots_def, entry_roots_def, COND_RAND] >>
+  CASE_TAC >> simp[] >>
+  Cases_on `dyn_alloc_site i s` >>
+  simp[gen_step_def, FLOOKUP_UPDATE, pairTheory.PAIR_EQ, EQ_SYM_EQ]
+QED
+
+Theorem le_roots_at_allocation_unchanged:
+  k <= j /\ j < LENGTH vs /\
+  (!m. k <= m /\ m < j ==> (FST (SND (SND (EL m vs)))).inst_id <> aid) ==>
+  FLOOKUP (roots_at vs j).re_counts aid = FLOOKUP (roots_at vs k).re_counts aid /\
+  FLOOKUP (roots_at vs j).re_sites (aid,n) = FLOOKUP (roots_at vs k).re_sites (aid,n)
+Proof
+  Induct_on `j` >> simp[] >> strip_tac >>
+  Cases_on `k = SUC j` >> simp[] >>
+  `k <= j /\ j < LENGTH vs` by decide_tac >>
+  `!m. k <= m /\ m < j ==> (FST (SND (SND (EL m vs)))).inst_id <> aid` by
+    (gen_tac >> strip_tac >> qpat_x_assum `!m. _ <= m /\ m < SUC j ==> _` irule >> decide_tac) >>
+  qpat_x_assum `k <= j /\ _ ==> _` drule_all >> strip_tac >>
+  `(FST (SND (SND (EL j vs)))).inst_id <> aid` by simp[] >>
+  qabbrev_tac `prev = EL j vs` >> PairCases_on `prev` >>
+  gvs[markerTheory.Abbrev_def] >>
+  mp_tac (Q.INST [`k` |-> `j`, `e` |-> `(prev0,prev1,prev2)`,
+    `fn` |-> `prev3`, `i` |-> `prev4`, `s` |-> `prev5`,
+    `visit` |-> `EL (SUC j) vs`] le_trace_roots_next) >>
+  impl_tac >- (simp[] >> decide_tac) >>
+  disch_then SUBST1_TAC >>
+  simp[le_trace_other_allocation]
 QED
 
 Triviality le_trace_entry_roots:
