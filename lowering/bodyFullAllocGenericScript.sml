@@ -218,7 +218,7 @@ Theorem compile_store_bytestring_origin_ptr_path:
       lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
       isPREFIX (emitted_insts sa sb) (DROP s.vs_inst_idx bb.bb_instructions) ==>
       ?Gf tnf sf.
-        (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
+        (!D. gas_origin_ptr_path retaint (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
           (OK (sf with vs_inst_idx := s.vs_inst_idx + LENGTH (emitted_insts sa sb)),Gf,tnf)) /\
         run_inst_seq (emitted_insts sa sb) s = OK sf /\
         tnf.t_imm = tn.t_imm /\ sf.vs_call_ctx = s.vs_call_ctx /\
