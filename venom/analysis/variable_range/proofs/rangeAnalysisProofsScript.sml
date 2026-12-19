@@ -407,7 +407,7 @@ QED
 Triviality range_phi_writes_sound:
   ∀insts dfg bbs st succ rs s s'.
     EVERY inst_wf insts ∧
-    ALL_DISTINCT (FLAT (MAP (λi. i.inst_outputs) insts)) ∧
+    (∀v. LENGTH (FILTER (λi. MEM v i.inst_outputs) insts) ≤ 1) ∧
     in_range_state rs s.vs_vars ∧
     (∀p. s.vs_prev_bb = SOME p ⇒
        in_range_state (range_edge_state dfg bbs st p succ) s.vs_vars) ∧
@@ -415,17 +415,30 @@ Triviality range_phi_writes_sound:
     in_range_state (range_phi_writes dfg bbs st succ insts rs) s'.vs_vars
 Proof
   Induct >> simp[range_phi_writes_def, eval_phis_def] >> rpt strip_tac >>
+  `∀v. LENGTH (FILTER (λi. MEM v i.inst_outputs) insts) ≤ 1` by
+    (rpt strip_tac >>
+     qpat_x_assum `∀v. LENGTH (if _ then _ else _) ≤ 1` (qspec_then `v` mp_tac) >>
+     Cases_on `MEM v h.inst_outputs` >> simp[]) >>
   Cases_on `h.inst_opcode = PHI` >> gvs[eval_phis_def, range_phi_writes_def] >>
-  gvs[AllCaseEqs(), listTheory.ALL_DISTINCT_APPEND] >>
+  gvs[AllCaseEqs()] >>
   rename1 `eval_one_phi s h = SOME (out,w)` >>
   rename1 `eval_phis s insts = OK tail` >>
   `in_range_state (range_phi_writes dfg bbs st succ insts rs) tail.vs_vars` by
-    (first_x_assum irule >> qexists_tac `s` >> simp[]) >>
+    (first_x_assum irule >> simp[] >> qexists_tac `s` >> simp[]) >>
   `h.inst_outputs = [out]` by
     (fs[eval_one_phi_def, AllCaseEqs()]) >>
   `phi_well_formed h.inst_operands` by gvs[inst_wf_def] >>
   `in_range (range_phi_range dfg bbs st succ h) w` by
     (irule range_phi_value_sound >> metis_tac[]) >>
+  `FILTER (λi. MEM out i.inst_outputs) insts = []` by
+    (qpat_x_assum `∀v. LENGTH (if _ then _ else _) ≤ 1`
+        (qspec_then `out` mp_tac) >>
+     Cases_on `FILTER (λi. MEM out i.inst_outputs) insts` >> simp[]) >>
+  `¬MEM out (FLAT (MAP (λi. i.inst_outputs) insts))` by
+    (CCONTR_TAC >> gvs[listTheory.MEM_FLAT, listTheory.MEM_MAP] >>
+     rename1 `MEM i insts` >>
+     `MEM i (FILTER (λj. MEM out j.inst_outputs) insts)` by simp[listTheory.MEM_FILTER] >>
+     pop_assum mp_tac >> PURE_ASM_REWRITE_TAC[] >> simp[]) >>
   gvs[update_var_def] >>
   asm_simp_tac std_ss [range_phi_writes_commutes] >>
   irule range_phi_write_sound >> simp[]
@@ -437,7 +450,7 @@ Theorem eval_phis_range_sound:
     MEM bb.bb_label (cfg_analyze fn).cfg_dfs_pre /\
     lookup_block bb.bb_label fn.fn_blocks = SOME bb /\
     EVERY inst_wf bb.bb_instructions /\
-    ALL_DISTINCT (FLAT (MAP (λi. i.inst_outputs) bb.bb_instructions)) /\
+    (∀v. LENGTH (FILTER (λi. MEM v i.inst_outputs) bb.bb_instructions) ≤ 1) /\
     eval_phis s bb.bb_instructions = OK s_phi /\
     range_sound (df_widen_at NONE (range_analyze fn) bb.bb_label 0) s /\
     (∀p. s.vs_prev_bb = SOME p ⇒
