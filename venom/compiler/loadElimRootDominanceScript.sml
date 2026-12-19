@@ -3,7 +3,7 @@ Ancestors
   basePtrConvergence basePtrConvergenceOrbit basePtrConvergenceOrder
   basePtrConvergenceTransfer basePtrDefs basePtrProofs loadElimBPWriteHistory
   concretizeAnalysisScan dfgDefs dfgAnalysisProps allocaRemapSSA
-  loadElimReachableSSA
+  loadElimReachableSSA loadElimReachableNormalize
   loadElimOccurrence loadElimOccurrenceCoverage
   venomWf venomInst venomState cfgDefs memLocDefs list finite_map pred_set
   o1PassContract dominatorProofs dominatorDefs cfgHelpers cfgAnalysisProps
@@ -480,6 +480,74 @@ Proof
   qpat_x_assum `MEM i bb.bb_instructions` (strip_assume_tac o REWRITE_RULE[MEM_EL]) >>
   qpat_x_assum `MEM di db.bb_instructions` (strip_assume_tac o REWRITE_RULE[MEM_EL]) >>
   gvs[] >> irule le_bp_scan_index_lt >> simp[] >> metis_tac[]
+QED
+
+Triviality le_bp_available_assign_ptrs:
+  wf_function fn /\ ssa_form fn /\ MEM bb fn.fn_blocks /\
+  MEM inst bb.bb_instructions /\ fn_reachable fn bb.bb_label /\
+  def_available_at fn bb (SOME inst) v /\
+  dfg_get_def (dfg_build_function fn) v = SOME di /\
+  di.inst_opcode = ASSIGN /\ di.inst_operands = [Var src] /\
+  di.inst_outputs = [v] /\ bp = bp_analyze (cfg_analyze fn) fn ==>
+  bp_get_ptrs bp v = bp_get_ptrs bp src
+Proof
+  strip_tac >>
+  `MEM bb.bb_label (cfg_analyze fn).cfg_dfs_pre` by metis_tac[le_bp_reachable_preorder] >>
+  drule_all le_bp_available_scan_before >>
+  disch_then (qx_choose_then `writer` strip_assume_tac) >>
+  `writer = di` by metis_tac[optionTheory.SOME_11] >>
+  `MEM di (bp_scan_insts fn (cfg_analyze fn).cfg_dfs_pre)` by
+    metis_tac[INDEX_OF_SOME_MEM] >>
+  `bp_inst_output di = SOME v` by simp[bp_inst_output_def, inst_output_def, oHD_def] >>
+  `bp_write di bp (bp_get_ptrs bp src)` by metis_tac[bp_write_rules] >>
+  `FST (bp_handle_inst bp di) = F` by metis_tac[le_bp_analyze_handle_stable] >>
+  `MEM di (fn_insts fn)` by metis_tac[bp_scan_insts_member] >>
+  `di.inst_opcode <> PHI` by simp[] >>
+  metis_tac[le_bp_analyze_write_absorbs, bp_handle_inst_stable_ptrs]
+QED
+
+Theorem le_available_normalize_ptrs:
+  !dfg visited op v.
+  dfg = dfg_build_function fn /\ bp = bp_analyze (cfg_analyze fn) fn /\
+  wf_function fn /\ fn_inst_wf fn /\ le_reachable_ssa fn /\
+  MEM bb fn.fn_blocks /\ MEM inst bb.bb_instructions /\ fn_reachable fn bb.bb_label /\
+  (!u. op = Var u ==> def_available_at fn bb (SOME inst) u) /\
+  normalize_operand dfg visited op = Var v ==>
+  ?u. op = Var u /\ bp_get_ptrs bp u = bp_get_ptrs bp v
+Proof
+  recInduct normalize_operand_ind >> rpt conj_tac
+  >- (rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
+      Cases_on `MEM v visited` >- gvs[Once normalize_operand_def] >>
+      Cases_on `FLOOKUP dfg.dfg_defs v` >- gvs[Once normalize_operand_def] >>
+      rename1 `FLOOKUP dfg.dfg_defs v = SOME di` >>
+      reverse (Cases_on `di.inst_opcode = ASSIGN`)
+      >- gvs[Once normalize_operand_def] >>
+      Cases_on `di.inst_operands` >- gvs[Once normalize_operand_def] >>
+      Cases_on `t` >> gvs[Once normalize_operand_def] >>
+      Cases_on `h` >> gvs[Once normalize_operand_def] >>
+      rename1 `di.inst_operands = [Var src]` >>
+      `dfg_get_def (dfg_build_function fn) v = SOME di` by simp[dfg_get_def_def] >>
+      drule dfg_build_function_correct >> strip_tac >>
+      `?db. MEM db fn.fn_blocks /\ MEM di db.bb_instructions` by
+        metis_tac[fn_insts_mem_block] >>
+      `inst_wf di` by metis_tac[fn_inst_wf_def] >>
+      `di.inst_outputs = [v]` by
+        (fs[inst_wf_def] >> Cases_on `di.inst_outputs` >> gvs[] >>
+         Cases_on `t` >> gvs[]) >>
+      `ssa_form fn` by metis_tac[le_reachable_ssa_unique] >>
+      `fn_reachable fn db.bb_label` by
+        metis_tac[le_available_definition_reachable, MEM] >>
+      `def_available_at fn db (SOME di) src` by
+        (irule le_reachable_ssa_ordinary_available >> simp[]) >>
+      `def_available_at fn bb (SOME inst) src` by
+        (irule le_available_via_definition >> simp[] >>
+         qexistsl [`db`, `di`, `v`] >> simp[]) >>
+      `bp_get_ptrs (bp_analyze (cfg_analyze fn) fn) v =
+       bp_get_ptrs (bp_analyze (cfg_analyze fn) fn) src` by
+        metis_tac[le_bp_available_assign_ptrs] >>
+      metis_tac[])
+  >- simp[normalize_operand_def]
+  >- simp[normalize_operand_def]
 QED
 
 Triviality le_bp_phi_scan_before[local]:
