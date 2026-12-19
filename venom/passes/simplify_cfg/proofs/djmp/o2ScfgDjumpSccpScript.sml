@@ -593,7 +593,8 @@ Proof
   qexistsl_tac [`d`, `sccp_transform_block f db`, `TAKE n (out:instruction list)`,
     `DROP (SUC n) (out:instruction list)`, `sccp_ins_image f d m ci`, `v`] >>
   simp[] >> conj_tac
-  >- (mp_tac (Q.INST [`names` |-> `out:instruction list`, `i` |-> `n`] list_split_at_EL) >>
+  >- (mp_tac (Q.INST [`names` |-> `out:instruction list`, `i` |-> `n`]
+        (INST_TYPE [alpha |-> ``:instruction``] list_split_at_EL)) >>
       fs[LET_THM, Once APPEND_ASSOC_CONS]) >>
   simp[MEM_EL] >> qexists_tac `m` >> simp[EL_TAKE]
 QED
@@ -1086,7 +1087,8 @@ Proof
     metis_tac[sccp_lookup_block] >>
   qexistsl_tac [`sccp_transform_block f bb`, `TAKE n out`, `DROP (SUC n) out`] >>
   simp[] >> conj_tac
-  >- (mp_tac (Q.INST [`names` |-> `out:instruction list`, `i` |-> `n`] list_split_at_EL) >>
+  >- (mp_tac (Q.INST [`names` |-> `out:instruction list`, `i` |-> `n`]
+        (INST_TYPE [alpha |-> ``:instruction``] list_split_at_EL)) >>
       simp[LET_THM, Once (GSYM APPEND_ASSOC)]) >>
   qpat_x_assum `bb.bb_instructions = _` kall_tac >>
   `n <= LENGTH bb.bb_instructions` by decide_tac >>
