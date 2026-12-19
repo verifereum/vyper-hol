@@ -483,6 +483,48 @@ Resume le_round_body_rewrites_exempt_abort[suffix]:
 QED
 Finalise le_round_body_rewrites_exempt_abort
 
+Theorem le_frozen_selected_capture:
+  wf_function original /\ wf_function fn /\ fn_inst_wf fn /\
+  fn_labels fn = fn_labels original /\ cfg_analyze fn = cfg_analyze original /\
+  fn_entry_label fn = fn_entry_label original /\
+  fn_entry_label fn = SOME s0.vs_current_bb /\
+  le_occ_prefix C fn s0 es i s /\ result = load_analyze ctx original /\
+  actions = FST (collect_phi_actions su m visit (cfg_analyze original) result original fn) /\
+  le_latest_captures m ctx (cfg_analyze original) result actions sites demanded es t /\
+  phi_action_lookup selected i.inst_id = SOME out /\
+  set selected SUBSET set actions /\
+  (!pa. MEM pa selected ==>
+    ?recv recv'. compute_phi_action recv m (cfg_analyze original) result key
+      s.vs_current_bb i = SOME (pa,recv')) ==>
+  ?before join u p after w.
+    es = before ++ PhiOcc join u p :: after /\
+    join.bb_label = find_join_block (cfg_analyze original) {} s.vs_current_bb /\
+    (!b x y. MEM (PhiOcc b x y) after ==> b.bb_label <> join.bb_label) /\
+    eval_operand (Var out) t = SOME w /\
+    (demanded before u key ==> le_key_read_at (sites before u) ctx.lctx_addr_space key u = SOME w)
+Proof
+  strip_tac >> drule phi_action_lookup_member >> strip_tac >>
+  `MEM pa actions` by fs[SUBSET_DEF] >>
+  `?recv recv'. compute_phi_action recv m (cfg_analyze original) result key
+      s.vs_current_bb i = SOME (pa,recv')` by metis_tac[] >>
+  pop_assum strip_assume_tac >>
+  drule compute_phi_action_origin >> strip_tac >>
+  drule le_compute_phi_action_certificate >> strip_tac >>
+  `MEM pa (FST (collect_phi_actions su m visit (cfg_analyze original)
+     (load_analyze ctx original) original fn))` by metis_tac[] >>
+  drule_all le_reached_collected_action_latest_join >> strip_tac >>
+  qpat_assum `es = _`
+    (assume_tac o PURE_REWRITE_RULE [GSYM APPEND_ASSOC, APPEND]) >>
+  rename1 `es = before ++ PhiOcc join u p :: after` >>
+  qpat_x_assum `le_latest_captures _ _ _ _ _ _ _ _ _`
+    (mp_tac o PURE_REWRITE_RULE [le_latest_captures_def]) >>
+  disch_then (qspecl_then [`pa`, `key`, `s.vs_current_bb`, `i`, `recv`, `recv'`,
+    `before`, `join`, `u`, `p`, `after`] mp_tac) >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >> strip_tac >>
+  qexistsl [`before`, `join`, `u`, `p`, `after`, `w`] >>
+  simp[eval_operand_def] >> metis_tac[]
+QED
+
 Theorem le_frozen_phi_load_read:
   wf_function original /\ wf_function fn /\ fn_inst_wf fn /\
   fn_labels fn = fn_labels original /\ cfg_analyze fn = cfg_analyze original /\
@@ -507,33 +549,14 @@ Theorem le_frozen_phi_load_read:
   ?w. le_key_read ctx.lctx_addr_space key s = SOME w /\
       eval_operand (Var out) t = SOME w
 Proof
-  strip_tac >> drule phi_action_lookup_member >> strip_tac >>
-  `MEM pa actions` by fs[SUBSET_DEF] >>
-  `?recv recv'. compute_phi_action recv m (cfg_analyze original) result key
-      s.vs_current_bb i = SOME (pa,recv')` by metis_tac[] >>
-  pop_assum strip_assume_tac >>
-  drule compute_phi_action_origin >> strip_tac >>
-  drule le_compute_phi_action_certificate >> strip_tac >>
-  `MEM pa (FST (collect_phi_actions su m visit (cfg_analyze original)
-     (load_analyze ctx original) original fn))` by metis_tac[] >>
-  drule_all le_reached_collected_action_latest_join >> strip_tac >>
-  qpat_assum `es = _`
-    (assume_tac o PURE_REWRITE_RULE [GSYM APPEND_ASSOC, APPEND]) >>
-  rename1 `es = before ++ PhiOcc join u p :: after` >>
-  `?w. le_key_read ctx.lctx_addr_space key u = SOME w /\
-      lookup_var pa.pa_phi_out t = SOME w` by
-    (qpat_x_assum `le_latest_captures _ _ _ _ _ _ _ _ _`
-       (mp_tac o PURE_REWRITE_RULE [le_latest_captures_def]) >>
-     disch_then (qspecl_then [`pa`, `key`, `s.vs_current_bb`, `i`, `recv`, `recv'`,
-       `before`, `join`, `u`, `p`, `after`] mp_tac) >>
-     impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
-     simp[SF ETA_ss] >> metis_tac[]) >>
+  strip_tac >> drule_all le_frozen_selected_capture >> simp[SF ETA_ss] >> strip_tac >>
+  qpat_assum `es = _` (assume_tac o PURE_REWRITE_RULE [GSYM APPEND_ASSOC, APPEND]) >>
   qpat_x_assum `le_frozen_lattice_sound _ _ _ _ _ _ _ _`
     (mp_tac o CONJUNCT1 o CONJUNCT2 o PURE_REWRITE_RULE [le_frozen_lattice_sound_def]) >>
   disch_then (qspecl_then [`es`, `i`, `s`, `bb`, `orig`, `n`, `key`, `vs`,
     `before`, `join`, `u`, `p`, `after`] mp_tac) >>
   impl_tac >- (rpt conj_tac >> FIRST [first_assum ACCEPT_TAC, metis_tac[]]) >>
-  simp[SF ETA_ss, eval_operand_def] >> metis_tac[]
+  simp[SF ETA_ss] >> metis_tac[]
 QED
 
 Theorem le_frozen_singleton_load_read:
