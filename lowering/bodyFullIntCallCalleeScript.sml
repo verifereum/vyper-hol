@@ -4475,7 +4475,8 @@ Proof
      qpat_assum `op_taint tnres (Var p) = op_taint tncap (Var p)` (rewrite_tac o single) >>
      qpat_assum `p = STRING #"%" _` (rewrite_tac o single) >>
      conj_tac >> first_assum ACCEPT_TAC) >>
-  `tnres.t_mem = tn.t_mem /\ tnres.t_stor = tn.t_stor /\
+  `tnres.t_mem = (ptrDiscipline$callee_entry_taint F G tn callee inst).t_mem /\
+   tnres.t_stor = tn.t_stor /\
    tnres.t_trans = tn.t_trans /\ tnres.t_imm = tn.t_imm` by
     (asm_rewrite_tac[] >> simp[NoAsms]) >>
   `callee.fn_call_abi.ica_has_memory_return_buffer = SOME has_rb` by
@@ -4500,6 +4501,29 @@ Proof
                 (MATCH_MP (SPEC_ALL intcall_callee_retarget_package) pack))))) >>
      drule_all_then ACCEPT_TAC
        bodyIntCallLinkedPackageTheory.linked_selected_internal_return_buffer_flag) >>
+  `inst.inst_operands = Label lbl :: arg_ops` by
+    (qpat_assum `decode_invoke inst = SOME (lbl,arg_ops)` mp_tac >>
+     POP_ASSUM_LIST (K ALL_TAC) >>
+     rw[venomExecSemanticsTheory.decode_invoke_def, AllCaseEqs()] >> gvs[]) >>
+  `!retaint i. i < lo ==>
+     (i IN (ptrDiscipline$callee_entry_taint retaint G tn callee inst).t_mem <=>
+      i IN tn.t_mem)` by
+    (rpt gen_tac >>
+     map_every (fn p => qpat_assum p mp_tac)
+       [`inst.inst_operands = Label lbl :: arg_ops`, `inst.inst_opcode = INVOKE`,
+        `callee.fn_call_abi.ica_has_memory_return_buffer = SOME has_rb`,
+        `has_rb ==> op_prov G (HD arg_ops) = _ /\ _`] >>
+     POP_ASSUM_LIST (K ALL_TAC) >>
+     Cases_on `retaint` >> Cases_on `has_rb` >> Cases_on `arg_ops` >>
+     simp[ptrDisciplineTheory.callee_entry_taint_def,
+          callLayoutDefsTheory.invoke_memory_return_buffer_operand_def] >>
+     rpt strip_tac >> gvs[] >>
+     rw[ptrDisciplineTheory.range_bytes_def] >> decide_tac) >>
+  `!i. i < lo ==> (i IN tnres.t_mem <=> i IN tn.t_mem)` by
+    (gen_tac >>
+     qpat_assum `tnres.t_mem = (ptrDiscipline$callee_entry_taint F _ _ _ _).t_mem`
+       (pure_rewrite_tac o single) >>
+     qpat_assum `!retaint i. i < lo ==> _` (qspecl_then [`F`,`i`] ACCEPT_TAC)) >>
   `!retaint mem.
      mem_agree_outside (ptrDiscipline$callee_entry_taint retaint G tn callee inst).t_mem
        t.vs_memory mem ==>
@@ -4516,11 +4540,11 @@ Proof
   `!mem. mem_agree_outside tnres.t_mem at_reserve.vs_memory mem ==>
      internal_args_rel ce1 params penv (if has_rb then 1 else 0) argv t.vs_alloca_next mem` by
     (gen_tac >>
-     qpat_assum `tnres.t_mem = tn.t_mem` (rewrite_tac o single) >>
+     qpat_assum `tnres.t_mem = (ptrDiscipline$callee_entry_taint F _ _ _ _).t_mem`
+       (pure_rewrite_tac o single) >>
      qpat_assum `at_reserve.vs_memory = t.vs_memory` (rewrite_tac o single) >>
      qpat_assum `!retaint mem. _ ==> internal_args_rel ce params _ _ _ _ mem`
-       (qspecl_then [`F`,`mem`]
-         (mp_tac o SRULE [ptrDisciplineTheory.callee_entry_taint_false])) >>
+       (qspecl_then [`F`,`mem`] mp_tac) >>
      rewrite_tac[internal_args_rel_def] >> asm_rewrite_tac[]) >>
   `!i off sz. i < LENGTH params /\ ~SND (EL i params) /\
        FLOOKUP ce1.ce_vars (FST (EL i params)) = SOME (MemLoc off sz) ==>
@@ -4611,7 +4635,7 @@ Proof
         `at_reserve.vs_memory = t.vs_memory`, `at_reserve.vs_call_ctx = t.vs_call_ctx`,
         `at_reserve.vs_accounts = t.vs_accounts`, `at_reserve.vs_transient = t.vs_transient`,
         `at_reserve.vs_immutables = t.vs_immutables`, `tnres.t_stor = tn.t_stor`,
-        `tnres.t_trans = tn.t_trans`, `tnres.t_imm = tn.t_imm`, `tnres.t_mem = tn.t_mem`,
+        `tnres.t_trans = tn.t_trans`, `tnres.t_imm = tn.t_imm`,
         `!n p sz. FLOOKUP ce1.ce_vars n <> SOME (PtrVar p sz)`, `ce1.ce_imm_alloca = NONE`,
         `ce1.ce_return_pc = SOME (PtrVar (Var x) 0)`, `op_taint tnres (Var x) = {}`,
         `return_buf_ptr ret_dest ce1 Gres tnres at_reserve`, `lo <= t.vs_alloca_next`] >>
@@ -4621,6 +4645,9 @@ Proof
      simp[NoAsms, finite_mapTheory.FLOOKUP_EMPTY] >>
      rpt strip_tac
      >- first_assum ACCEPT_TAC >>
+     `i IN tn.t_mem` by
+       (qpat_assum `!i. i < lo ==> (i IN tnres.t_mem <=> _)`
+          (qspec_then `i` mp_tac) >> simp[]) >>
      qpat_assum `!i. i < lo /\ i IN tn.t_mem ==> _`
        (qspec_then `i` mp_tac) >>
      impl_tac >- (conj_tac >> first_assum ACCEPT_TAC) >>
@@ -5857,7 +5884,7 @@ Proof
         `at_body.vs_memory = at_pro.vs_memory`, `tnl.t_mem = tnpro.t_mem`,
         `!i. i IN tnpro.t_mem <=> _`, `lo <= at_mat.vs_alloca_next`,
         `!i. i < lo ==> (_ IN tnmat.t_mem <=> _ IN tnres.t_mem)`,
-        `tnres.t_mem = tn.t_mem`] >>
+        `!i. i < lo ==> (i IN tnres.t_mem <=> i IN tn.t_mem)`] >>
      POP_ASSUM_LIST (K all_tac) >>
      simp[bodyPtrDefsTheory.ctor_immutable_kept_def] >> rpt strip_tac >>
      `i < lo` by decide_tac >>
