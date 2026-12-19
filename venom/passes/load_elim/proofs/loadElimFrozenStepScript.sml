@@ -194,6 +194,25 @@ Proof
   qexists `u with vs_inst_idx := SUC s.vs_inst_idx` >> simp[]
 QED
 
+Theorem le_padded_decode_suffix_block:
+  pure_decode_run suffix s /\
+  le_padded_control G (s with vs_inst_idx := 0) (t with vs_inst_idx := 0) /\
+  (!i v. MEM i suffix /\ MEM (Var v) i.inst_operands ==> v NOTIN G) /\
+  (!n. n < LENGTH suffix /\
+    (pure_decode_opcode (EL n suffix).inst_opcode \/ (EL n suffix).inst_opcode = ASSERT) ==>
+    get_instruction tb (t.vs_inst_idx + n) = SOME (EL n suffix)) ==>
+  ?v. exec_block fuel C tb t = Abort Revert_abort v /\
+      v = revert_state (set_returndata []
+        (t with <|vs_vars := v.vs_vars; vs_inst_idx := v.vs_inst_idx|>))
+Proof
+  strip_tac >>
+  drule_all le_padded_pure_decode_run >> strip_tac >>
+  mp_tac (Q.INST [`bb` |-> `tb`, `ctx` |-> `C`, `fuel` |-> `fuel`]
+    pure_decode_run_exec_block) >>
+  disch_then (qspecl_then [`suffix`, `t`] mp_tac) >>
+  simp[] >> metis_tac[ADD_COMM]
+QED
+
 Theorem le_padded_decode_assign_block:
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
   decode_read_at fn i s /\
@@ -217,20 +236,18 @@ Proof
   rename1 `exec_block fuel C bb s = Abort Revert_abort u` >>
   qabbrev_tac `suffix = DROP (SUC s.vs_inst_idx) bb.bb_instructions` >>
   qabbrev_tac `next = update_var out w t with vs_inst_idx := SUC t.vs_inst_idx` >>
-  `pure_decode_run suffix next` by
-    (irule (Q.INST [`G` |-> `G`] le_padded_pure_decode_run) >>
-     qexistsl [`G`, `update_var out w s with vs_inst_idx := SUC s.vs_inst_idx`] >>
-     conj_tac >- (fs[Abbr `suffix`] >> metis_tac[MEM_DROP_IMP]) >>
-     conj_tac >- metis_tac[] >>
-     `le_padded_control G (update_var out w (s with vs_inst_idx := 0))
-            (update_var out w (t with vs_inst_idx := 0))` by
-       metis_tac[le_padded_control_update_var] >>
-     fs[Abbr `next`, update_var_def]) >>
-  mp_tac (Q.INST [`bb` |-> `tb`, `ctx` |-> `C`, `fuel` |-> `fuel`]
-    pure_decode_run_exec_block) >>
-  disch_then (qspecl_then [`suffix`, `next`] mp_tac) >>
+  `le_padded_control G (update_var out w (s with vs_inst_idx := 0))
+       (update_var out w (t with vs_inst_idx := 0))` by
+    metis_tac[le_padded_control_update_var] >>
+  mp_tac (Q.INST [`suffix` |-> `suffix`, `G` |-> `G`,
+    `s` |-> `update_var out w s with vs_inst_idx := SUC s.vs_inst_idx`, `t` |-> `next`,
+    `tb` |-> `tb`, `C` |-> `C`, `fuel` |-> `fuel`]
+    le_padded_decode_suffix_block) >>
   impl_tac
-  >- (simp[] >> qx_gen_tac `n` >> strip_tac >>
+  >- (conj_tac >- metis_tac[] >>
+      conj_tac >- fs[Abbr `next`, update_var_def] >>
+      conj_tac >- (fs[Abbr `suffix`] >> metis_tac[MEM_DROP_IMP]) >>
+      qx_gen_tac `n` >> strip_tac >>
       `SUC s.vs_inst_idx + n < LENGTH bb.bb_instructions` by
         fs[Abbr `suffix`, LENGTH_DROP] >>
       `get_instruction bb (SUC s.vs_inst_idx + n) = SOME (EL n suffix)` by
