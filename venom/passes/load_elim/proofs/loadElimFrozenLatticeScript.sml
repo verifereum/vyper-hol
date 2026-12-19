@@ -199,6 +199,33 @@ Proof
   simp[] >> rpt conj_tac >> first_assum ACCEPT_TAC
 QED
 
+Triviality le_unrooted_generator_key_address:
+  wf_function fn /\ fn_inst_wf fn /\ le_reachable_ssa fn /\
+  fn_entry_label fn = SOME s0.vs_current_bb /\
+  le_occ_prefix C fn s0 h i s /\ MEM (StepOcc bb n fuel u t) h /\
+  le_configured_context ctx /\ ctx.lctx_dfg = dfg_build_function fn /\
+  le_transfer_generates ctx (EL n bb.bb_instructions) key gen /\
+  (load_key_to_memloc ctx.lctx_dfg ctx.lctx_bp ctx.lctx_addr_space key).ml_alloca = NONE /\
+  eval_operand (HD (EL n bb.bb_instructions).inst_operands) u = SOME w ==>
+  le_key_address_at (sites : num -> (num # num) option) ctx.lctx_addr_space key t =
+  SOME (w2n w)
+Proof
+  strip_tac >>
+  `le_occ_valid C fn (StepOcc bb n fuel u t)` by metis_tac[le_occ_prefix_member] >>
+  `step_inst fuel C (EL n bb.bb_instructions) u = OK t` by fs[le_occ_valid_def] >>
+  `le_inst_operands_valid ctx.lctx_dfg (EL n bb.bb_instructions) u` by
+    metis_tac[le_occ_step_operands_valid] >>
+  drule_all le_configured_unrooted_generation_range >>
+  disch_then (qspec_then `sites` assume_tac) >>
+  `!x. key = LK_Op (Var x) ==> ~MEM x (EL n bb.bb_instructions).inst_outputs` by
+    (drule_all le_occ_step_static >> strip_tac >> metis_tac[le_generator_key_output_separate]) >>
+  mp_tac (Q.INST [`sites` |-> `sites`, `inst` |-> `EL n bb.bb_instructions`,
+    `s` |-> `u`, `op` |-> `gen`]
+    le_configured_generation_address_at) >>
+  impl_tac >- (simp[] >> metis_tac[load_key_to_memloc_def, optionTheory.SOME_11]) >>
+  strip_tac >> gvs[wordsTheory.w2n_n2w, LESS_MOD]
+QED
+
 Theorem le_nonmemory_singleton_witness:
   wf_function fn /\ fn_inst_wf fn /\ le_reachable_ssa fn /\ ssa_form fn /\ FINITE R /\
   (!inst out rest.
@@ -264,6 +291,80 @@ Proof
   simp[GSYM (REWRITE_RULE [markerTheory.Abbrev_def] (ASSUME ``Abbrev (g = StepOcc bb n fuel u t)``)),
     le_key_address_at_occ_after] >>
   metis_tac[load_key_to_memloc_def, optionTheory.NOT_SOME_NONE, optionTheory.SOME_11]
+QED
+
+Theorem le_nonmemory_join_witness:
+  wf_function fn /\ fn_inst_wf fn /\ le_reachable_ssa fn /\ ssa_form fn /\ FINITE R /\
+  (!inst out rest.
+    MEM inst (fn_insts fn) /\
+    (inst.inst_opcode = ALLOCA \/ inst.inst_opcode = DALLOCA \/ inst.inst_opcode = BUMP) /\
+    inst.inst_outputs = out::rest ==> out IN R) /\
+  (!inst v rest.
+    MEM inst (fn_insts fn) /\ MEM inst.inst_opcode le_nonmemory_opcodes /\
+    inst.inst_operands = Var v :: rest ==> v NOTIN pointer_derived_vars fn R) /\
+  le_configured_context ctx /\ ctx.lctx_addr_space <> AddrSp_Memory /\
+  ctx.lctx_dfg = dfg_build_function fn /\ ctx.lctx_bp = bp_analyze (cfg_analyze fn) fn /\
+  wf_alias_sets ctx.lctx_aliases /\ fn_entry_label fn = SOME s0.vs_current_bb /\
+  le_occ_prefix C fn s0 h i s /\
+  FLOOKUP (unwrap_load_lattice
+    (df_at NONE (load_analyze ctx fn) s.vs_current_bb s.vs_inst_idx)) key = SOME ops /\
+  1 < LENGTH ops /\ h = pre ++ PhiOcc join u p :: suffix /\
+  join.bb_label = find_join_block (cfg_analyze fn) {} s.vs_current_bb /\
+  (!b x y. MEM (PhiOcc b x y) suffix ==> b.bb_label <> join.bb_label) ==>
+  ?a. le_key_address_at
+        ((sites : le_occurrence list -> venom_state -> num -> (num # num) option) h s)
+        ctx.lctx_addr_space key s = SOME a /\
+      le_key_address_at (sites pre u) ctx.lctx_addr_space key u = SOME a /\
+      a < dimword (:256) /\
+      EVERY (le_occ_keeps ctx.lctx_addr_space a) (PhiOcc join u p :: suffix)
+Proof
+  strip_tac >>
+  `is_fixpoint (df_process_block Forward NONE load_join load_transfer
+    load_edge_transfer ctx (OPTION_MAP (\l. (l,SOME FEMPTY)) (fn_entry_label fn))
+    (cfg_analyze fn) fn.fn_blocks) (cfg_analyze fn).cfg_dfs_pre
+    (load_analyze ctx fn)` by metis_tac[le_analyze_accumulating_fixpoint] >>
+  `le_occ_prefix C fn s0 (pre ++ PhiOcc join u p :: suffix) i s` by metis_tac[] >>
+  mp_tac (Q.INST [`C` |-> `C`, `fn` |-> `fn`, `pre` |-> `pre`, `s0` |-> `s0`,
+    `i` |-> `i`, `p` |-> `p`, `ops` |-> `ops`, `ctx` |-> `ctx`]
+    le_occ_latest_join_generation) >>
+  impl_tac >- (simp[] >> metis_tac[]) >>
+  disch_then (qx_choosel_then [`front`, `bb`, `n`, `fuel`, `x`, `y`, `mid`, `gen`] strip_assume_tac) >>
+  qabbrev_tac `g = StepOcc bb n fuel x y` >>
+  `h = front ++ g :: (mid ++ PhiOcc join u p :: suffix)` by simp[Abbr `g`] >>
+  `MEM (StepOcc bb n fuel x y) h` by
+    (qpat_assum `h = front ++ _ :: _` SUBST1_TAC >> simp[Abbr `g`]) >>
+  `le_occ_valid C fn (StepOcc bb n fuel x y)` by metis_tac[le_occ_prefix_member] >>
+  `step_inst fuel C (EL n bb.bb_instructions) x = OK y` by fs[le_occ_valid_def] >>
+  drule_all le_configured_generation_evaluates_address >> strip_tac >>
+  `le_occ_prefix C fn s0 (front ++ StepOcc bb n fuel x y :: (mid ++ PhiOcc join u p :: suffix))
+    i s` by metis_tac[markerTheory.Abbrev_def] >>
+  drule_all le_nonmemory_generated_range_kept >> strip_tac >>
+  `le_key_address_at (sites (front ++ [g]) (le_occ_after g)) ctx.lctx_addr_space key y =
+    SOME (w2n w)` by
+    (irule le_unrooted_generator_key_address >> metis_tac[]) >>
+  `le_occ_post g = y` by simp[Abbr `g`, le_occ_post_def] >>
+  `!v. key = LK_Op (Var v) ==>
+    EVERY (\q. v NOTIN le_occ_writes q) (mid ++ PhiOcc join u p :: suffix)` by
+    (pure_rewrite_tac[EVERY_MEM] >> gen_tac >> disch_tac >> qx_gen_tac `q` >> disch_tac >>
+     `MEM q h` by metis_tac[MEM_APPEND, MEM] >>
+     `le_retained_key_occ ctx fn (LK_Op (Var v)) (\_. T) q` by fs[EVERY_MEM] >>
+     CONV_TAC BETA_CONV >>
+     match_mp_tac (Q.INST [`C` |-> `C`, `accept` |-> `\_. T`, `ctx` |-> `ctx`,
+       `h` |-> `h`, `fn` |-> `fn`, `i` |-> `i`, `s` |-> `s`, `s0` |-> `s0`]
+       le_retained_key_occ_no_write) >>
+     simp[]) >>
+  mp_tac (Q.INST [`C` |-> `C`, `i` |-> `i`, `fn` |-> `fn`, `s0` |-> `s0`,
+    `h` |-> `h`, `front` |-> `front`, `g` |-> `g`, `mid` |-> `mid`,
+    `join` |-> `join`, `p` |-> `p`, `suffix` |-> `suffix`, `u` |-> `u`,
+    `s` |-> `s`, `sites` |-> `sites`, `key` |-> `key`,
+    `space` |-> `ctx.lctx_addr_space`, `a` |-> `w2n (w : 256 word)`]
+    (INST_TYPE [alpha |-> ``:num``] le_occ_join_kept_key_address)) >>
+  impl_tac >- (simp[le_key_address_at_occ_after] >> rpt strip_tac >>
+               gvs[load_key_to_memloc_def]) >>
+  strip_tac >> qexists_tac `w2n w` >>
+  qpat_x_assum `pre = _` (fn th => PURE_REWRITE_TAC[th]) >>
+  asm_rewrite_tac[wordsTheory.w2n_lt] >>
+  fs[EVERY_APPEND]
 QED
 
 Theorem le_frozen_point_key_var_source:
