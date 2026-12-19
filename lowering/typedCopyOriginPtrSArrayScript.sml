@@ -33,7 +33,7 @@ Theorem typed_copy_origin_ptr_sarray_fast_path:
   ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\
   s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
   ?t Gf tnf.
-    gas_origin_ptr_path F
+    gas_origin_ptr_path retaint
       (<| d_stor := K (K {}); d_trans := K (K {}); d_imm := K {};
           d_ret := K {} |>,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK t,Gf,tnf) /\
@@ -140,7 +140,7 @@ Resume typed_copy_origin_ptr_sarray_fast_path[path]:
           Abbr `n`] >>
      qpat_x_assum `_ = 0 \/ _ <= s.vs_alloca_next` mp_tac >>
      simp[copy_range_below_frontiers_def]) >>
-  `gas_origin_ptr_edge F
+  `gas_origin_ptr_edge retaint
       (<| d_stor := K (K {}); d_trans := K (K {}); d_imm := K {};
           d_ret := K {} |>,lo,explicit,ctx,func,PG)
       (s,G,tn) []
@@ -148,8 +148,8 @@ Resume typed_copy_origin_ptr_sarray_fast_path[path]:
     (`inst.inst_opcode <> INVOKE /\ ~is_terminator inst.inst_opcode /\
        inst.inst_opcode <> GAS` by
        simp[Abbr `inst`, venomInstTheory.mk_inst_def, venomInstTheory.is_terminator_def] >>
-     drule_all (Q.INST [`retaint` |-> `F`] straight_line_origin_ptr_edge_mem_safe) >>
-     disch_then (qspecl_then [`explicit`, `PG`] mp_tac) >> simp[Abbr `tf`]) >>
+     drule_all straight_line_origin_ptr_edge_mem_safe >>
+     disch_then (mp_tac o SPEC_ALL) >> simp[Abbr `tf`]) >>
   `~sc.vs_halted` by
     simp[Abbr `sc`, venomExecSemanticsTheory.mcopy_def,
          venomStateTheory.write_memory_with_expansion_def] >>
@@ -219,7 +219,7 @@ Theorem typed_copy_origin_ptr_sarray_slow_path:
   value_has_type (ArrayTV dtv (Fixed N)) (ArrayV (SArrayV kvs)) /\
   val_wf (ArrayTV stv (Fixed N)) (ArrayV (SArrayV kvs)) /\
   val_wf (ArrayTV dtv (Fixed N)) (ArrayV (SArrayV kvs)) /\
-  (!i. i < N ==> typed_copy_origin_ptr_entry cenv ctx dty sty dtv stv
+  (!i. i < N ==> typed_copy_origin_ptr_entry retaint cenv ctx dty sty dtv stv
      (case ALOOKUP kvs i of NONE => default_value stv | SOME v => v)) /\
   not_fresh_at sa xs /\ not_fresh_at sa xd /\
   lookup_var xs s = SOME sw /\ lookup_var xd s = SOME dw /\
@@ -240,7 +240,7 @@ Theorem typed_copy_origin_ptr_sarray_slow_path:
   s.vs_current_bb = sa.cs_current_bb /\
   s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
   ?t Gf tnf.
-    gas_origin_ptr_path F
+    gas_origin_ptr_path retaint
       (<| d_stor := K (K {}); d_trans := K (K {}); d_imm := K {};
           d_ret := K {} |>,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK t,Gf,tnf) /\
@@ -276,10 +276,10 @@ Proof
   rpt (pairarg_tac >> gnvs[]) >>
   disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >> gnvs[] >>
   drule_all typed_copy_sarray_slow_layout >> strip_tac >>
-  qmatch_goalsub_abbrev_tac `gas_origin_ptr_path F params _ _ _` >>
+  qmatch_goalsub_abbrev_tac `gas_origin_ptr_path retaint params _ _ _` >>
   rename1 `fn_has_code sa sb' func` >>
   qsuff_tac `?t Gf tnf.
-    gas_origin_ptr_path F params (s,G,tn) [] (OK t,Gf,tnf) /\
+    gas_origin_ptr_path retaint params (s,G,tn) [] (OK t,Gf,tnf) /\
     (!i. i < N ==> val_in_memory dtv
       (case ALOOKUP kvs i of NONE => default_value stv | SOME v => v)
       (w2n dw + i * type_memory_size dtv) t.vs_memory) /\
@@ -330,8 +330,8 @@ Theorem typed_copy_origin_ptr_sarray_entry:
       type_widens_to tenv cs cd /\ evaluate_type tenv cs = SOME cst /\
       evaluate_type tenv cd = SOME cdt /\ value_has_type cst cv /\
       value_has_type cdt cv /\ val_wf cst cv /\ val_wf cdt cv ==>
-      typed_copy_origin_ptr_entry cenv ctx cd cs cdt cst cv) ==>
-    typed_copy_origin_ptr_entry cenv ctx (ArrayT de (Fixed cap)) sty dtv stv v
+      typed_copy_origin_ptr_entry retaint cenv ctx cd cs cdt cst cv) ==>
+    typed_copy_origin_ptr_entry retaint cenv ctx (ArrayT de (Fixed cap)) sty dtv stv v
 Proof
   rpt gen_tac >> strip_tac >>
   drule_all typed_copy_array_source >> strip_tac >> gvs[] >>
@@ -355,7 +355,7 @@ Proof
      qexists_tac `tenv` >> simp[] >> metis_tac[]) >>
   `default_value tv = default_value tv'` by
     metis_tac[typed_copy_default_widening] >>
-  `!i. i < cap ==> typed_copy_origin_ptr_entry cenv ctx de se tv' tv
+  `!i. i < cap ==> typed_copy_origin_ptr_entry retaint cenv ctx de se tv' tv
       (case ALOOKUP l i of NONE => default_value tv | SOME v => v)` by
     (rpt strip_tac >> first_x_assum irule >>
      simp[Once typedCopyDomainTheory.type_rank_def] >>

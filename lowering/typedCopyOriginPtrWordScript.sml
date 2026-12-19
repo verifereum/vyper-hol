@@ -19,7 +19,7 @@ Theorem typed_copy_origin_ptr_word_entry:
     evaluate_type tenv dty = SOME dtv /\
     value_has_type stv v /\ value_has_type dtv v /\
     val_wf stv v /\ val_wf dtv v ==>
-    typed_copy_origin_ptr_entry cenv ctx dty sty dtv stv v
+    typed_copy_origin_ptr_entry retaint cenv ctx dty sty dtv stv v
 Proof
   rpt strip_tac >>
   drule_all typed_copy_word_widening >> strip_tac >> gvs[] >>
@@ -168,7 +168,7 @@ Proof
      fs[fragExecTheory.fn_has_code_def, exprLoweringPropsTheory.same_blocks_def] >>
      gvs[rich_listTheory.IS_PREFIX_APPEND] >>
      simp[listTheory.DROP_APPEND]) >>
-  `gas_origin_ptr_path F
+  `gas_origin_ptr_path retaint
     (<|d_stor := K (K {}); d_trans := K (K {}); d_imm := K {}; d_ret := K {}|>,
       lo,explicit,ctx,func,PG) (s,G,tn) []
     (OK (raw with vs_inst_idx := s.vs_inst_idx + 2),G2,tn2)` by

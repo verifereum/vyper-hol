@@ -29,7 +29,7 @@ Theorem typed_copy_origin_ptr_rank_entry:
     evaluate_type tenv dty = SOME dtv /\
     value_has_type stv v /\ value_has_type dtv v /\
     val_wf stv v /\ val_wf dtv v ==>
-    typed_copy_origin_ptr_entry cenv ctx dty sty dtv stv v
+    typed_copy_origin_ptr_entry retaint cenv ctx dty sty dtv stv v
 Proof
   completeInduct_on `n` >> rpt gen_tac >> strip_tac >>
   Cases_on `is_word_type dty`
@@ -118,7 +118,7 @@ Theorem compile_store_memory_typed_origin_ptr_path_bounded:
   ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\
   s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
   ?t Gf tnf.
-    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,Gf,tnf)) /\
+    (!D. gas_origin_ptr_path retaint (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,Gf,tnf)) /\
     val_in_memory dtv v (w2n dw) t.vs_memory /\
     typed_copy_state_frame sa (w2n dw) (type_memory_size dtv) s t /\
     ~t.vs_halted /\ t.vs_current_bb = sb.cs_current_bb /\
@@ -132,10 +132,10 @@ Theorem compile_store_memory_typed_origin_ptr_path_bounded:
        FLOOKUP Gf p = FLOOKUP G p /\ op_taint tnf (Var p) = op_taint tn (Var p))
 Proof
   strip_tac >>
-  `typed_copy_origin_ptr_entry cenv ctx dty sty dtv stv v` by
+  `typed_copy_origin_ptr_entry retaint cenv ctx dty sty dtv stv v` by
     (irule typed_copy_origin_ptr_rank_entry >> simp[] >>
      qexists_tac `tenv` >> simp[] >> metis_tac[]) >>
-  qpat_x_assum `typed_copy_origin_ptr_entry _ _ _ _ _ _ _`
+  qpat_x_assum `typed_copy_origin_ptr_entry retaint _ _ _ _ _ _ _`
     (mp_tac o REWRITE_RULE [typed_copy_origin_ptr_entry_def]) >>
   disch_then (qspecl_then [`lo`,`explicit`,`func`,`PG`,`xd`,`xs`,
     `sa`,`sb`,`s`,`G`,`tn`,`dw`,`sw`] mp_tac) >>
@@ -173,7 +173,7 @@ Theorem compile_store_memory_typed_origin_ptr_path:
   ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\
   s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
   ?t Gf tnf.
-    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,Gf,tnf)) /\
+    (!D. gas_origin_ptr_path retaint (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,Gf,tnf)) /\
     val_in_memory dtv v (w2n dw) t.vs_memory /\
     typed_copy_state_frame sa (w2n dw) (type_memory_size dtv) s t /\
     ~t.vs_halted /\ t.vs_current_bb = sb.cs_current_bb /\

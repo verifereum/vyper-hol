@@ -365,7 +365,7 @@ Theorem typed_copy_origin_ptr_bytestring_entry:
     evaluate_type tenv dty = SOME dtv /\
     value_has_type stv v /\ value_has_type dtv v /\
     val_wf stv v /\ val_wf dtv v ==>
-    typed_copy_origin_ptr_entry cenv ctx dty sty dtv stv v
+    typed_copy_origin_ptr_entry retaint cenv ctx dty sty dtv stv v
 Proof
   rpt gen_tac >> strip_tac >>
   drule_all typed_copy_bytestring_source >> strip_tac >>
@@ -459,13 +459,13 @@ Proof
           fresh_var_def, fresh_id_def, emit_def, comp_return_def] >>
      strip_tac >> gvs[exprLoweringPropsTheory.emitted_insts_def, DROP_APPEND1,
                      venomInstTheory.mk_inst_def]) >>
-  drule_all (Q.INST [`retaint` |-> `F`] run_inst_seq_gas_origin_ptr_path_mem_safe) >> strip_tac >>
+  drule_all run_inst_seq_gas_origin_ptr_path_mem_safe >>
+  disch_then (assume_tac o SPEC_ALL) >>
   qexistsl_tac [`t with vs_inst_idx := state.vs_inst_idx + LENGTH (emitted_insts sa sb)`,
                 `Gf`, `tnf`] >>
   simp[] >>
   (conj_tac
-   >- (qpat_x_assum `!explicit. gas_origin_ptr_path F _ _ _ _`
-         (qspec_then `explicit` mp_tac) >> simp[]) >>
+   >- (qpat_x_assum `gas_origin_ptr_path retaint _ _ _ _` mp_tac >> simp[]) >>
    conj_tac
    >- (irule valueCopyTheory.mcopy_val_in_memory >>
        simp[loweringPostsTheory.val_footprint_def, Abbr `len`,
