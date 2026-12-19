@@ -3049,3 +3049,81 @@ Proof
   `i' = i` by metis_tac[] >>
   metis_tac[]
 QED
+
+val deploy_value_check = ``\pay.
+  if ~pay then do cv <- emit_op CALLVALUE []; no_val <- emit_op ISZERO [cv];
+                  emit_void ASSERT [no_val] od else return ()``;
+
+val deploy_after_immutable_base = ``\ce args data_sz nr nk tr stmts n cap imm_operand.
+  do registered <- compile_register_constructor_args
+      (ce with ce_imm_alloca := (if cap > 0 then SOME imm_operand else NONE)) args 0 data_sz;
+     (if nr then let (_,_,_,view) = ce.ce_nonreentrant in
+        compile_nonreentrant_lock nk tr view else return ());
+     exit_lbl <- fresh_label "ctor_exit";
+     compile_stmts (registered with ce_ctor_exit_label := SOME exit_lbl) NoLoop NoneT stmts;
+     cs <- comp_get;
+     (if block_is_terminated cs then return () else emit_inst JMP [Label exit_lbl] []);
+     new_block exit_lbl;
+     (if nr then let (_,_,_,view) = ce.ce_nonreentrant in
+        compile_nonreentrant_unlock nk tr view else return ());
+     compile_constructor_epilogue n cap imm_operand
+  od``;
+
+Triviality deploy_value_check_outputs:
+  ^preserves_unit_outputs reserved (^deploy_value_check pay)
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> preserve_outputs_tac []
+QED
+
+Triviality deploy_after_immutable_base_outputs:
+  ce.ce_alloca_locals ==>
+  ^preserves_unit_outputs reserved (^deploy_after_immutable_base ce args data_sz nr nk tr stmts n cap imm_operand)
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> strip_tac >>
+  qabbrev_tac `guard = ce.ce_nonreentrant` >> PairCases_on `guard` >>
+  body_outputs_with_tac [ctor_register_step, stmt_body_step] function_body_outputs
+QED
+
+Theorem lowering_deploy_entry_immutable_base_output:
+  compile_generate_deploy T n cap args data_sz [] ce stmts pay nr nk tr
+    (initial_compile_state "__deploy") = ((),last) /\
+  compile_fixed_region_with_id cap
+    (SND (^deploy_value_check pay (initial_compile_state "__deploy"))) = ((aid,buf),entry) /\
+  ce.ce_alloca_locals /\ 0 < cap /\ ci_mono entry last ==>
+  !v i. buf.buf_operand = Var v /\ MEM i (state_insts last) /\ MEM v i.inst_outputs ==>
+    i = mk_inst aid ASSIGN [Lit 0w] [v]
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
+  disch_then (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC) >>
+  qabbrev_tac `start = SND (^deploy_value_check pay (initial_compile_state "__deploy"))` >>
+  qabbrev_tac `action = ^deploy_after_immutable_base ce args data_sz nr nk tr stmts n cap buf.buf_operand` >>
+  `compile_generate_deploy T n cap args data_sz [] ce stmts pay nr nk tr =
+      comp_bind (^deploy_value_check pay)
+        (\u. comp_bind (compile_fixed_region_with_id cap)
+                (\p. ^deploy_after_immutable_base ce args data_sz nr nk tr stmts n cap (SND p).buf_operand))` by
+    (`(\u:unit. comp_return ()) = comp_return` by simp[FUN_EQ_THM, oneTheory.one] >>
+     ASM_SIMP_TAC (bool_ss ++ ETA_ss) [compile_generate_deploy_def, COND_CLAUSES,
+       compile_internal_fn_bodies_def, comp_ignore_bind_def, GREATER_DEF,
+       comp_bind_assoc, fragFuelTheory.comp_bind_return,
+       exprSimAccountsTheory.comp_bind_comp_return]) >>
+  `action entry = ((),last)` by
+    (qpat_assum `compile_generate_deploy T _ _ _ _ [] _ _ _ _ _ _ _ = _` mp_tac >>
+     qpat_assum `compile_generate_deploy T _ _ _ _ [] _ _ _ _ _ _ = _` SUBST1_TAC >>
+     qabbrev_tac `guard = ^deploy_value_check pay (initial_compile_state "__deploy")` >>
+     PairCases_on `guard` >>
+     gvs[Once comp_bind_def, markerTheory.Abbrev_def, pairTheory.UNCURRY] >>
+     fs[Once comp_bind_def, pairTheory.UNCURRY]) >>
+  match_mp_tac (BETA_RULE (Q.INST [`start` |-> `start:compile_state`,
+    `action` |-> `action:unit compiler`, `sz` |-> `cap:num`] fixed_region_then_outputs)) >>
+  conj_tac
+  >- (qunabbrev_tac `start` >> CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
+      match_mp_tac (BETA_RULE (Q.SPEC `initial_compile_state "__deploy"`
+        (BETA_RULE (Q.INST [`protected` |-> `{}:string set`,
+          `reserved` |-> `{}:string set`] deploy_value_check_outputs)))) >>
+      simp[initial_compile_state_insts]) >>
+  conj_tac >- (qunabbrev_tac `start` >> CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> first_assum ACCEPT_TAC) >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  gen_tac >> qunabbrev_tac `action` >> CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
+  match_mp_tac (BETA_RULE deploy_after_immutable_base_outputs) >> first_assum ACCEPT_TAC
+QED
