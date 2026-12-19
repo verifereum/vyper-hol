@@ -327,7 +327,7 @@ Theorem straight_line_origin_ptr_edge_mem_safe:
   gas_origin_ptr_edge retaint (D, lo, explicit, ctx, func, PG) (s, G, tn)
     (if i.inst_opcode = GAS then [(func.fn_name, i.inst_id) IN explicit] else [])
     (OK (u with vs_inst_idx := SUC s.vs_inst_idx),
-     step_prov PG G i u, step_taint i s u tn)
+     step_prov PG G i u, mode_step_taint retaint i s u tn)
 Proof
   strip_tac >>
   `step_inst 0 ctx i s = OK u` by simp[step_inst_non_invoke] >>
@@ -354,7 +354,8 @@ Theorem straight_line_origin_ptr_edge:
     (OK (u with vs_inst_idx := SUC s.vs_inst_idx),
      step_prov PG G i u, step_taint i s u tn)
 Proof
-  strip_tac >> irule straight_line_origin_ptr_edge_mem_safe >>
+  strip_tac >>
+  irule (SRULE [] (Q.INST [`retaint` |-> `F`] straight_line_origin_ptr_edge_mem_safe)) >>
   simp[mem_safe_step_non_invoke] >> goal_assum (drule_at Any) >> simp[]
 QED
 
