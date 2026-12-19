@@ -27,26 +27,33 @@ Proof
   Cases_on `original.fn_name = fn.fn_name` >> simp[]
 QED
 
-Triviality run_named_fn_schedules_every:
+Triviality run_named_fn_schedules_invariant:
   !names unit s out s'.
-    (!u s f g labels relabels s'.
-       P f /\
-       run_configured_fn_pass_fold execute_configured_fn_pass rp passes u s f [] [] =
-         SOME (g,labels,relabels,s') ==> P g) /\
-    (!labels f. P f ==> P (subst_label_map_fn labels f)) /\
-    EVERY P unit.cu_context.ctx_functions /\
+    (!name u a v b. holds u a /\
+       run_configured_fn_passes execute_configured_fn_pass rp passes name u a =
+         SOME (v,b) ==> holds v b) /\
+    holds unit s /\
     run_named_fn_schedules execute_configured_fn_pass rp passes names unit s =
-      SOME (out,s') ==>
-    EVERY P out.cu_context.ctx_functions
+      SOME (out,s') ==> holds out s'
 Proof
   Induct >- simp[run_named_fn_schedules_def] >>
   rpt strip_tac >> drule run_named_fn_schedules_cons_success >> strip_tac >>
-  `EVERY P unit1.cu_context.ctx_functions` by
-    (mp_tac (Q.INST [`unit` |-> `unit`, `out` |-> `unit1`, `name` |-> `h`,
-      `s` |-> `s`, `s'` |-> `supply1`] run_configured_fn_passes_every) >>
-     impl_tac >- (simp[] >> first_assum ACCEPT_TAC) >> simp[]) >>
-  first_x_assum (qspecl_then [`unit1`, `supply1`, `out`, `s'`] mp_tac) >>
-  impl_tac >- (simp[] >> first_assum ACCEPT_TAC) >> simp[]
+  `holds unit1 supply1` by
+    (qpat_assum `!name u a v b. _ ==> _` irule >> metis_tac[]) >>
+  qpat_x_assum `!unit s out s'. _ ==> _` irule >> metis_tac[]
+QED
+
+Theorem run_pipeline_stage_mapped_invariant:
+  (!name u a v b. holds u a /\
+     run_configured_fn_passes execute_configured_fn_pass rp passes name u a =
+       SOME (v,b) ==> holds v b) /\
+  holds unit s /\
+  run_pipeline_stage rp (PS_MapFunctions passes) unit s = SOME (out,s') ==>
+  holds out s'
+Proof
+  simp[run_pipeline_stage_def, run_mapped_functions_def] >>
+  ACCEPT_TAC (Q.SPECL [`ctx_fn_names unit.cu_context`, `unit`, `s`, `out`, `s'`]
+    run_named_fn_schedules_invariant)
 QED
 
 Theorem run_pipeline_stage_preserves_fn_every:
@@ -59,7 +66,11 @@ Theorem run_pipeline_stage_preserves_fn_every:
   run_pipeline_stage rp (PS_MapFunctions passes) unit s = SOME (out,s') ==>
   EVERY P out.cu_context.ctx_functions
 Proof
-  simp[run_pipeline_stage_def, run_mapped_functions_def] >>
-  ACCEPT_TAC (Q.SPECL [`ctx_fn_names unit.cu_context`, `unit`, `s`, `out`, `s'`]
-    run_named_fn_schedules_every)
+  strip_tac >>
+  mp_tac (Q.INST [`holds` |-> `\(u : compilation_unit) (a : ir_supply). EVERY P u.cu_context.ctx_functions`]
+    run_pipeline_stage_mapped_invariant) >>
+  simp[] >> impl_tac >-
+    (rpt gen_tac >> strip_tac >>
+     irule run_configured_fn_passes_every >> metis_tac[]) >>
+  simp[]
 QED
