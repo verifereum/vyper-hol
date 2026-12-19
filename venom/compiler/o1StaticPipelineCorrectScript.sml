@@ -208,7 +208,10 @@ Proof
     (irule (Q.INST [`rp` |-> `rpolicy`] o1_walk_stage_zero_invoke_param_arity) >>
      fs[o1_walk_src_inv_def, o1_src_inv_def, o1_walk_view_def] >> metis_tac[]) >>
   `o1_inv D 0 (prune_unit_fcg_unreachable unit fcg).cu_context vi` by
-    (simp[o1_inv_def] >>
+    (simp[o1_inv_def] >> conj_tac
+     >- (qpat_assum `stage 0 = _` (fn th =>
+           qpat_assum `ctx_invoke_param_arity_ok (stage 0)`
+             (mp_tac o PURE_REWRITE_RULE [th])) >> gvs[]) >>
      qexists_tac `fcg_postorder fcg entry` >> gvs[]) >>
   qpat_x_assum `!D. dead_wf D ==> _` (qspec_then `D` mp_tac) >>
   impl_tac >- first_assum ACCEPT_TAC >>
