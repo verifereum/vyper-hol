@@ -38,6 +38,19 @@ Definition inst_seq_ptr_def:
      | _ => G' = G /\ tn' = tn)
 End
 
+Theorem inst_seq_ptr_non_alloca:
+  !code s G tn G' tn'.
+    EVERY (\i. i.inst_opcode <> ALLOCA) code ==>
+    (inst_seq_ptr retaint D lo ctx fn PG G tn code s G' tn' <=>
+     inst_seq_ptr F D lo ctx fn PG G tn code s G' tn')
+Proof
+  Induct >- simp[inst_seq_ptr_def] >>
+  rpt gen_tac >> strip_tac >>
+  fs[EVERY_DEF] >>
+  simp[inst_seq_ptr_def, mode_step_taint_non_alloca] >>
+  Cases_on `step_inst_base h s` >> simp[]
+QED
+
 (* The ghost where a run stops depends only on the run, not on the dead
    mask the check uses. *)
 Theorem inst_seq_ptr_ghost_unique:
