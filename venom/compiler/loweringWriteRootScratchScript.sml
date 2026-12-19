@@ -4624,6 +4624,88 @@ Proof
     ho_match_mp_tac (full_beta write_step_immutable_word_store) >> first_assum ACCEPT_TAC]
 QED
 
+val write_expr_callback = ``\P first last func ce reserved es.
+  !e. MEM e es ==>
+    ^(inst [alpha |-> ``:vyper_value``] write_step) last
+      (^write_base_invariant P first last func ce reserved)
+      (compile_expr ce (expr_type e) e)
+      (\v. ^write_base_invariant P first last func ce reserved)``;
+
+val write_desc_type = ``:operand # data_location option # place_ty option``;
+val write_desc = mk_var ("desc", write_desc_type);
+val write_desc_post = ``\P first last func ce reserved ^write_desc.
+  ^write_at P first last func ce reserved (FST ^write_desc)``;
+
+Triviality write_step_assign_target:
+  ALL_DISTINCT (state_insts last) /\ ^unique_nonassign_definitions func /\ fn_ptr_ok P func /\
+  ^write_expr_callback P first last func ce reserved (e :: target_indices bt) ==>
+  ^(inst [alpha |-> ``:unit``] write_step) last
+    (^write_base_invariant P first last func ce reserved)
+    (compile_stmt ce lctx ret_ty (Assign (BaseTarget bt) e))
+    (\u. ^write_base_invariant P first last func ce reserved)
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
+  disch_then (funpow 3 (CONJUNCTS_THEN2 ASSUME_TAC) ASSUME_TAC) >>
+  PURE_REWRITE_TAC [stmtLoweringTheory.compile_stmt_def, LET_THM] >> BETA_TAC >>
+  IF_CASES_TAC
+  >- (write_bind_tac write_desc_type `^write_desc_post P first last func ce reserved` >>
+      conj_tac
+      >- (match_mp_tac (full_beta write_step_compile_get_target_ptr) >>
+          conj_tac >- first_assum ACCEPT_TAC >> conj_tac >- first_assum ACCEPT_TAC >>
+          gen_tac >> disch_tac >> first_assum match_mp_tac >> simp[MEM]) >>
+      Cases >> rename1 `(dst,info)` >> Cases_on `info` >>
+      REPEAT (CHANGED_TAC (PURE_REWRITE_TAC [pairTheory.UNCURRY, LET_THM,
+        pairTheory.FST, pairTheory.SND] >> BETA_TAC)) >>
+      rename1 `compile_store_at_loc ce.ce_imm_alloca dst (Lit 0w) loc` >>
+      write_action_cases_tac
+      >- (ho_match_mp_tac (full_beta (Q.INST [
+            `pre'` |-> `^write_at P first last func ce reserved dst`,
+            `post'` |-> `\u. ^write_at P first last func ce reserved dst`]
+            (INST_TYPE [alpha |-> ``:unit``] write_step_consequence))) >>
+          conj_tac >- SIMP_TAC bool_ss [] >>
+          conj_tac >- (match_mp_tac (full_beta write_step_store_at_loc) >> first_assum ACCEPT_TAC) >>
+          SIMP_TAC bool_ss []) >>
+      forget_write_address_tac ``:unit`` >>
+      match_mp_tac (full_beta write_base_nonwriting) >>
+      Cases_on `loc = SOME LocTransient` >> PURE_ASM_REWRITE_TAC [COND_CLAUSES] >>
+      (match_mp_tac (full_beta (cj 1 no_write_clear_slots)) >> simp[])) >>
+  write_bind_tac ``:vyper_value`` `\v. ^write_base_invariant P first last func ce reserved` >>
+  conj_tac >- (first_assum match_mp_tac >> simp[MEM]) >>
+  qx_gen_tac `vv0` >>
+  write_bind_tac ``:vyper_value`` `\v. ^write_base_invariant P first last func ce reserved` >>
+  conj_tac
+  >- (IF_CASES_TAC
+      >- (match_mp_tac (full_beta write_step_snapshot_value) >> simp[]) >>
+      write_base_return_tac) >>
+  qx_gen_tac `vv` >>
+  write_bind_tac write_desc_type `^write_desc_post P first last func ce reserved` >>
+  conj_tac
+  >- (match_mp_tac (full_beta write_step_compile_get_target_ptr) >>
+      conj_tac >- first_assum ACCEPT_TAC >> conj_tac >- first_assum ACCEPT_TAC >>
+      gen_tac >> disch_tac >> first_assum match_mp_tac >> simp[MEM]) >>
+  qx_gen_tac `desc` >>
+  REPEAT (CHANGED_TAC (PURE_REWRITE_TAC [fragFuelTheory.comp_bind_return] >> BETA_TAC)) >>
+  write_bind_tac ``:operand`` `\v. ^write_at P first last func ce reserved
+    (FST (desc:operand # data_location option # place_ty option))` >>
+  conj_tac
+  >- (match_mp_tac (full_beta write_step_operand_frame) >>
+      match_mp_tac (full_beta write_step_unwrap_value) >> simp[]) >>
+  qx_gen_tac `value` >>
+  REPEAT (CHANGED_TAC (PURE_REWRITE_TAC [fragFuelTheory.comp_bind_return] >> BETA_TAC)) >>
+  Cases_on `FST (SND (desc:operand # data_location option # place_ty option))` >>
+  PURE_ASM_REWRITE_TAC [optionTheory.option_case_def] >> BETA_TAC
+  >- (forget_write_address_tac ``:unit`` >>
+      match_mp_tac (full_beta write_base_nonwriting) >>
+      simp[full_beta no_write_emit_void, mk_inst_def, mem_write_ops_def]) >>
+  ho_match_mp_tac (full_beta (Q.INST [
+    `pre'` |-> `^write_at P first last func ce reserved (FST (desc:operand # data_location option # place_ty option))`,
+    `post'` |-> `\u. ^write_at P first last func ce reserved (FST (desc:operand # data_location option # place_ty option))`]
+    (INST_TYPE [alpha |-> ``:unit``] write_step_consequence))) >>
+  conj_tac >- SIMP_TAC bool_ss [] >>
+  conj_tac >- (match_mp_tac (full_beta write_step_assign_value) >> simp[]) >>
+  SIMP_TAC bool_ss []
+QED
+
 Triviality no_write_fresh_vars:
   !n. ^(inst [alpha |-> ``:string list``] no_write_step) (fresh_vars n)
 Proof
