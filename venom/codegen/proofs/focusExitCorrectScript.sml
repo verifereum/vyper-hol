@@ -166,6 +166,67 @@ Proof
       source_memory_read_ranges_def, source_memory_write_ranges_def]
 QED
 
+Theorem run_end_forwarding_stop:
+  !h hs om oms s inst fn tn G PG stk qs evs q0 vs0 eom C.
+    o1_ctx_shape C /\
+    joint_trace vs0 C q0 evs qs (JointConfig stk PG G tn fn inst s oms om hs h) /\
+    in_revert_forward fn s ==>
+    (!g j t. raw_reachable vs0 C g j t ==>
+      (?n stk' PG' G' tn' oms' om' hs' h'.
+         n < LENGTH evs /\
+         EL n (q0::qs) = JointConfig stk' PG' G' tn' g j t oms' om' hs' h') \/
+      lowered_mem_fact eom C g j t)
+Proof
+  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  rpt gen_tac >> strip_tac >>
+  `EVERY wf_function C.ctx_functions` by metis_tac[o1_ctx_shape_wf_functions] >>
+  `EL (LENGTH evs) (q0::qs) = JointConfig stk PG G tn fn inst s oms om hs h`
+    by metis_tac[joint_trace_endpoint] >>
+  qspecl_then [`vs0`, `C`, `q0`, `evs`, `qs`,
+    `JointConfig stk PG G tn fn inst s oms om hs h`, `g`, `j`, `t`]
+    mp_tac coverage_past_stop >>
+  asm_rewrite_tac[] >>
+  disch_then (DISJ_CASES_THEN2
+    (qx_choosel_then [`n`, `rStk`, `rPG`, `rG`, `rTn`, `rOms`, `rOm`, `rHs`, `rH`]
+      (map_every assume_tac o CONJUNCTS))
+    (qx_choosel_then [`r0`, `fs`, `rs`, `rStk`, `rPG`, `rG`, `rTn`, `rOms`, `rOm`, `rHs`, `rH`]
+      (map_every assume_tac o CONJUNCTS)))
+  >- (Cases_on `n < LENGTH evs`
+      >- (disj1_tac >> qexistsl [`n`, `rStk`, `rPG`, `rG`, `rTn`, `rOms`, `rOm`, `rHs`, `rH`] >> simp[]) >>
+      `n = LENGTH evs` by decide_tac >>
+      gvs[lowered_mem_fact_def, lowered_mem_ok_def]) >>
+  disj2_tac >>
+  `joint_config_reachable vs0 C (JointConfig stk PG G tn fn inst s oms om hs h)` by
+    metis_tac[joint_trace_reachable_at, LESS_EQ_REFL] >>
+  drule_all_then (assume_tac o CONJUNCT1) joint_reachable_forwarding_control >>
+  qpat_assum `in_revert_forward fn s`
+    (qx_choose_then `bb` (assume_tac o CONJUNCT1) o
+     PURE_REWRITE_RULE [in_revert_forward_def]) >>
+  Cases_on `EL (LENGTH evs) (r0::rs)` >> gvs[] >>
+  rename1 `EL (LENGTH evs) (r0::rs) =
+    JointConfig aStk aPG aG aTn fn inst s aOms aOm aHs aH` >>
+  mp_tac (Q.INST [`q0` |-> `r0`, `es` |-> `fs`, `qs` |-> `rs`,
+    `q` |-> `JointConfig rStk rPG rG rTn g j t rOms rOm rHs rH`,
+    `stk` |-> `aStk`, `PG` |-> `aPG`, `G` |-> `aG`, `tn` |-> `aTn`,
+    `oms` |-> `aOms`, `om` |-> `aOm`, `hs` |-> `aHs`, `h` |-> `aH`]
+    (Q.SPECL [`LENGTH (fs:origin_event option list)`, `LENGTH (evs:origin_event option list)`]
+      joint_trace_forward_suffix)) >>
+  impl_tac >- (asm_rewrite_tac[] >> decide_tac) >>
+  `EL (LENGTH fs) (r0::rs) = JointConfig rStk rPG rG rTn g j t rOms rOm rHs rH`
+    by metis_tac[joint_trace_endpoint] >>
+  asm_rewrite_tac[] >> simp[] >> strip_tac
+  >- simp[lowered_mem_fact_def, lowered_mem_ok_def] >>
+  qpat_x_assum `g = fn` SUBST_ALL_TAC >>
+  drule_then assume_tac raw_reachable_active >>
+  drule_all_then assume_tac forwarding_active_lookup >>
+  `j.inst_opcode = ASSIGN` by
+    (qpat_assum `revert_forward_pair bb _ _` mp_tac >>
+     PURE_REWRITE_TAC [revert_forward_pair_def] >>
+     disch_then (drule_all_then ACCEPT_TAC o CONJUNCT1 o CONJUNCT2)) >>
+  simp[lowered_mem_fact_def, lowered_mem_ok_def, inst_mem_ranges_def,
+       source_memory_read_ranges_def, source_memory_write_ranges_def]
+QED
+
 Theorem joint_trace_run_end_gives_codegen_guards:
   !fin guarded h hs om oms s inst fn tn G PG stk qs evs q0 asm_lo vs0 eom cpl C.
     o1_ctx_shape C /\ generate_context_plan C = SOME cpl /\
