@@ -4,6 +4,7 @@ Ancestors cfgTransformProofs
   loadElimTransferProvenance cfgNormBase cfgTransform
   loadElimActionFreshness loadElimOccurrence loadElimActualGeneration
   loadElimExitCurrentness loadElimPhiCapture venomExecProofs list finite_map pred_set
+  o2RootOccurrence
 
 Theorem le_generating_var_source:
   MEM bb fn.fn_blocks /\ MEM inst bb.bb_instructions /\

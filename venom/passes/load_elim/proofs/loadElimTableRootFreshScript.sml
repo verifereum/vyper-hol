@@ -1,7 +1,7 @@
 Theory loadElimTableRootFresh
 Ancestors
   loadElimDefs loadElimStaticGeneration loadElimBoundaryProvenance
-  loadElimTransferProvenance loadElimFrameVisits loadElimTemporalDominance
+  loadElimTransferProvenance loadElimFrameVisits
   loadElimDefinitionCuts loadElimBackwardSelectionAudit
   loadElimRootDominance loadElimNormalizeAvailability
   loadElimConfiguredGeneration loadElimKeyReadOperational
@@ -10,6 +10,7 @@ Ancestors
   cfgDefs cfgAnalysisProps venomWf venomWfProps venomInst venomExecProofs
   venomInstructionPositionProps venomExecSemantics venomState
   finite_map list rich_list arithmetic
+  o2RootOccurrence
 
 Theorem le_configured_generation_nonphi:
   le_configured_context ctx /\ le_transfer_generates ctx inst key op ==>
@@ -63,13 +64,6 @@ Proof
   res_tac >> decide_tac
 QED
 
-Theorem le_path_drop[local]:
-  !path r. is_fn_path fn path ==> is_fn_path fn (DROP r path)
-Proof
-  Induct >> simp[] >> rpt gen_tac >> Cases_on `r` >> simp[] >>
-  Cases_on `path` >> gvs[is_fn_path_def]
-QED
-
 Overload "root_dominates_generators"[local] = ``
   \fn ctx key aid.
     !gb gi op. MEM gb fn.fn_blocks /\ MEM gi gb.bb_instructions /\
@@ -100,45 +94,6 @@ Proof
   gvs[] >> strip_tac >> gvs[] >>
   `m < LENGTH ab.bb_instructions` by decide_tac >>
   metis_tac[fn_inst_ids_distinct_position_unique]
-QED
-
-Theorem le_splice_arrival[local]:
-  is_fn_path fn labels /\ fn_entry_label fn = SOME (HD labels) /\
-  r <= q /\ q < LENGTH labels ==>
-  ?pre.
-    is_fn_path fn (pre ++ [EL r labels]) /\
-    fn_entry_label fn = SOME (HD (pre ++ [EL r labels])) /\
-    ~MEM (EL r labels) pre /\
-    is_fn_path fn (pre ++ DROP r (TAKE (SUC q) labels)) /\
-    fn_entry_label fn = SOME (HD (pre ++ DROP r (TAKE (SUC q) labels))) /\
-    LAST (pre ++ DROP r (TAKE (SUC q) labels)) = EL q labels
-Proof
-  strip_tac >>
-  `r < LENGTH labels` by decide_tac >>
-  drule is_fn_path_prefix_at >> disch_then (qspec_then `r` mp_tac) >>
-  simp[] >> strip_tac >>
-  mp_tac (Q.INST [`b` |-> `EL r labels`]
-    (Q.SPEC `TAKE (SUC r) labels` is_fn_path_first_arrival)) >>
-  simp[] >> strip_tac >>
-  qexists_tac `pre` >> simp[] >>
-  `r < LENGTH (TAKE (SUC q) labels)` by simp[LENGTH_TAKE] >>
-  `DROP r (TAKE (SUC q) labels) =
-    EL r labels :: DROP (SUC r) (TAKE (SUC q) labels)` by
-    (drule DROP_EL_CONS >> simp[ADD1, EL_TAKE]) >>
-  `is_fn_path fn (DROP r (TAKE (SUC q) labels))` by
-    simp[le_path_drop, is_fn_path_take] >>
-  conj_tac >- metis_tac[le_path_splice] >>
-  conj_tac >- (Cases_on `pre` >> gvs[]) >>
-  qpat_x_assum `DROP _ _ = _::_` kall_tac >>
-  qabbrev_tac `route = DROP r (TAKE (SUC q) labels)` >>
-  `LENGTH route = SUC (q - r)` by
-    (simp[Abbr`route`, LENGTH_TAKE] >> decide_tac) >>
-  `route <> []` by
-    (strip_tac >> qpat_x_assum `LENGTH route = _` mp_tac >> simp[]) >>
-  simp[LAST_APPEND_NOT_NIL] >>
-  drule LAST_EL >> simp[] >> disch_then SUBST1_TAC >>
-  `q - r + r = q` by decide_tac >>
-  simp[Abbr`route`, EL_DROP, EL_TAKE]
 QED
 
 Theorem le_path_dominated_generation[local]:

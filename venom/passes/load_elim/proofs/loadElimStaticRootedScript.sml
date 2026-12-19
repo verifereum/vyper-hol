@@ -1,12 +1,13 @@
 Theory loadElimStaticRooted
 Ancestors
   loadElimSites loadElimDynRooted loadElimRootDominance loadElimOccurrence
-  loadElimTraceOccurrences loadElimNormalizedCuts loadElimReachableSSA
+  loadElimTraceOccurrences loadElimReachableSSA
   o1PassLift o2DynRootsDefs concretizeAnalysisScan mmDfgProofs cfgNormBase
   basePtrConvergenceTransfer basePtrProofs basePtrDefs dfgDefs dfgCorrectnessProof
   venomExecSemantics venomExecProofs venomState venomInst venomWf venomWfProps
   venomInstIdsProps venomFnInstsProofs cfgDefs dftGasFromListTraceDefs
   finite_map list rich_list words pred_set alist
+  o2RootOccurrence
 
 Overload static_tracked[local] = ``
   \fn v aid off.

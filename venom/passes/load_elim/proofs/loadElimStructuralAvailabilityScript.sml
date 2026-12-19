@@ -7,6 +7,7 @@ Ancestors
   loadElimOccurrencePredecessor venomExecProofs
   loadElimAbsoluteKey loadElimKeyRead loadElimKeyReadOperational
   venomExecSemantics venomState venomInst finite_map list rich_list venomWf
+  o2RootOccurrence
 
 Theorem le_occ_prefix_singleton_current_structural:
   le_occ_prefix C fn s0 es i s /\

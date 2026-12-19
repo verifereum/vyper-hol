@@ -21,6 +21,7 @@ Ancestors
   stateFrame venomExecSemantics venomExecProps venomExecProofs venomFnInstsProofs venomState venomWf venomWfProps
   memLocDefs list rich_list
   finite_map pred_set arithmetic
+  o2RootOccurrence
 
 Definition le_key_address_at_def:
   (le_key_address_at site space (LK_Op op) s =

@@ -3,6 +3,7 @@ Ancestors
   loadElimJoinPlacement loadElimOccurrence loadElimOccurrenceCoverage
   loadElimActualGeneration loadElimOriginHelpers loadElimPhiCapture
   loadElimDefs loadElimOccurrenceInversion loadElimRoundStructure venomWf venomInst list rich_list
+  o2RootOccurrence
 
 Theorem le_reached_collected_action_join:
   le_occ_prefix C fn s0 es i s /\ wf_function fn /\ fn_inst_wf fn /\

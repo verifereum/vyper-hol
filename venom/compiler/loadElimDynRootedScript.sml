@@ -1,11 +1,12 @@
 Theory loadElimDynRooted
 Ancestors
   loadElimTraceOccurrences loadElimFrameVisits loadElimDynArith loadElimRootDominance
-  loadElimHistoryHelpers simplifyCfgAvailability singleUseExpansionSupplySim loadElimOccurrence loadElimLastWriter loadElimOperationalHistory loadElimReachableSSA loadElimOccurrenceCoverage loadElimNormalizedCuts
+  loadElimHistoryHelpers simplifyCfgAvailability singleUseExpansionSupplySim loadElimOccurrence loadElimLastWriter loadElimOperationalHistory loadElimReachableSSA loadElimOccurrenceCoverage
   concretizeAnalysisScan basePtrConvergenceTransfer basePtrProofs basePtrDefs dfgDefs cfgDefs o1FrameLockstep staticLayoutAllocatorProofs
   o1PassContract o1PassLift o2DynRootsDefs venomExecSemantics venomExecProofs cfgNormBase frameCfgBoundary venomFnInstsProofs venomInstProofs
   ptrDiscipline venomInst venomInstIdsProps venomState venomWf
   finite_map list rich_list words arithmetic pred_set
+  o2RootOccurrence
 
 Definition le_dyn_value_def:
   le_dyn_value fn (vs : list_visit list) k <=>

@@ -3,14 +3,14 @@ Ancestors
   basePtrConvergence basePtrConvergenceOrbit basePtrConvergenceOrder
   basePtrConvergenceTransfer basePtrDefs basePtrProofs loadElimBPWriteHistory
   concretizeAnalysisScan dfgDefs dfgAnalysisProps allocaRemapSSA
-  loadElimReachableSSA loadElimTemporalDominance loadElimTemporalStability
+  loadElimReachableSSA
   loadElimOccurrence loadElimOccurrenceCoverage
   venomWf venomInst venomState cfgDefs memLocDefs list finite_map pred_set
   o1PassContract dominatorProofs dominatorDefs cfgHelpers cfgAnalysisProps
   codegenReadyCompute venomExecProps
   arithmetic combin venomFnInstsProofs rich_list venomWfProps venomInstIdsProps loadElimNormalizeAvailability
-  simplifyCfgWfssa venomExecProofs loadElimOccurrenceIntervals mem2varBlockSimHelpers loadElimActionPlacement
-  loadElimNormalizedCuts
+  simplifyCfgWfssa venomExecProofs mem2varBlockSimHelpers
+  o2RootOccurrence
 
 Theorem le_bp_add_write_singleton:
   i.inst_opcode = ADD /\ i.inst_operands = [Var x; Var y] /\

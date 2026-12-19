@@ -4,6 +4,7 @@ Ancestors
   loadElimActualGeneration venomExecProofs venomExecSemantics venomInst
   memLocDefs loadElimDefs loadElimKeyRead loadElimKeyShapeInvariant
   loadElimTransferProvenance venomState venomWf loadElimOccurrence list
+  o2RootOccurrence
 
 Theorem le_configured_terminator_no_generation:
   le_configured_context ctx /\ is_terminator inst.inst_opcode ==>
@@ -61,20 +62,6 @@ Proof
      Cases_on `space` >> gvs[le_read_address_def]) >>
   simp[le_key_read_def] >>
   Cases_on `le_key_address space key s` >> simp[]
-QED
-
-Theorem le_active_terminator_end:
-  wf_function fn /\ active_inst fn i s /\ is_terminator i.inst_opcode ==>
-  ?bb. lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
-    s.vs_inst_idx < LENGTH bb.bb_instructions /\
-    EL s.vs_inst_idx bb.bb_instructions = i /\
-    SUC s.vs_inst_idx = LENGTH bb.bb_instructions
-Proof
-  strip_tac >> drule_all le_active_inst_lookup >> strip_tac >>
-  qexists `bb` >> simp[] >>
-  `bb_well_formed bb` by
-    metis_tac[wf_function_bb_well_formed, lookup_block_MEM] >>
-  gvs[bb_well_formed_def] >> metis_tac[]
 QED
 
 Theorem le_occ_prefix_exit_singleton_current:

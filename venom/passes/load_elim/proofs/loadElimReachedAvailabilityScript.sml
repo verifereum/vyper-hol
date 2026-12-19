@@ -6,6 +6,7 @@ Ancestors
   loadElimSingletonSuffix loadElimOccurrence loadElimAbsoluteKey
   loadElimKeyRead loadElimActualGeneration venomExecProofs
   venomExecSemantics loadElimDefs finite_map words list
+  o2RootOccurrence
 
 Theorem le_configured_generation_available:
   le_configured_context ctx /\ le_transfer_generates ctx inst key op /\

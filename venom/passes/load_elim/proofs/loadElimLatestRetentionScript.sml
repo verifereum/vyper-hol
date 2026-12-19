@@ -5,6 +5,7 @@ Ancestors
   loadElimSingletonSuffix loadElimSolverProvenance loadElimGeneratedSupport
   loadElimActualGeneration loadElimSupportHelpers
   loadElimDefs venomExecProps venomWf list rich_list finite_map pred_set
+  o2RootOccurrence
 
 Theorem le_occ_latest_join_multivalue_retention:
   wf_function fn /\ fn_inst_wf fn /\ le_reachable_ssa fn /\
