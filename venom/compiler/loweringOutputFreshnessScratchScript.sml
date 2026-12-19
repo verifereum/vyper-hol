@@ -2515,18 +2515,23 @@ Proof
 QED
 
 Triviality output_state_materialize_params:
-  (!params idx. ^(inst [alpha |-> ``:(string # bool # operand) list # num``] preserves_outputs) reserved
-    (compile_internal_param_decls params idx)) /\
-  (!params ce. ^(inst [alpha |-> ``:compile_env``] preserves_outputs) reserved
-    (materialize_internal_params ce params))
+  !params ce. ^(inst [alpha |-> ``:compile_env``] preserves_outputs) reserved
+    (materialize_internal_params ce params)
 Proof
-  BETA_TAC >> conj_tac >> Induct
-  >- (PURE_REWRITE_TAC [compile_internal_param_decls_def] >> preserve_outputs_tac [])
-  >- (gen_tac >> PairCases_on `h` >> PURE_ONCE_REWRITE_TAC [compile_internal_param_decls_def] >>
-      preserve_outputs_tac [])
+  BETA_TAC >> Induct
   >- (PURE_REWRITE_TAC [materialize_internal_params_def] >> preserve_outputs_tac []) >>
   gen_tac >> PairCases_on `h` >> PURE_ONCE_REWRITE_TAC [materialize_internal_params_def] >>
   preserve_outputs_tac []
+QED
+
+Triviality output_state_internal_prologue_args:
+  !params ce idx. ^(inst [alpha |-> ``:compile_env # num``] preserves_outputs) reserved
+    (compile_internal_prologue_args ce params idx)
+Proof
+  BETA_TAC >> Induct
+  >- (PURE_REWRITE_TAC [compile_internal_prologue_args_def] >> preserve_outputs_tac []) >>
+  gen_tac >> PairCases_on `h` >> PURE_ONCE_REWRITE_TAC [compile_internal_prologue_args_def] >>
+  preserve_outputs_tac [output_state_materialize_params]
 QED
 
 Triviality output_state_keyword_args:
@@ -2565,7 +2570,7 @@ val stmt_body_step =
   (first_assum ACCEPT_TAC ORELSE (simp[compile_env_accfupds] >> NO_TAC));
 
 val function_body_outputs = output_state_fixed_region ::
-  CONJUNCTS output_state_materialize_params @
+  output_state_internal_prologue_args ::
   CONJUNCTS output_state_entry_primitives @ CONJUNCTS output_state_statement_primitives @ context_outputs;
 
 Triviality output_state_function_bodies:
@@ -3142,28 +3147,29 @@ Proof
     exprSimAccountsTheory.comp_bind_comp_return]
 QED
 
-val internal_entry_actions = ``\(params:(string # bool) list) has_return_buf.
+val internal_entry_actions = ``\ce (params:(string # bool) list) has_return_buf.
   do rb <- (if has_return_buf then
        do opnd <- emit_op PARAM [Lit 0w]; return (SOME opnd) od
      else return NONE);
-     captured <- compile_internal_param_decls params (if has_return_buf then 1 else 0);
-     rpc <- emit_op RETPC_PARAM [Lit (n2w (SND captured))];
-     return (rb,captured,rpc)
+     registered <- compile_internal_prologue_args ce params (if has_return_buf then 1 else 0);
+     rpc <- emit_op RETPC_PARAM [Lit (n2w (SND registered))];
+     return (rb,FST registered,rpc)
   od``;
 
-val internal_body_actions = ``\ce rb (captured:(string # bool # operand) list # num)
-    rpc imm_opt nr nk tr view stmts rt.
-  do registered <- materialize_internal_params
-       (ce with <| ce_return_buf :=
-         (case (rb,ce.ce_return_buf) of
-            (SOME param_op, SOME (MemLoc _ sz)) => SOME (PtrVar param_op sz)
-          | _ => ce.ce_return_buf);
-          ce_return_pc := SOME (PtrVar rpc 0) |>) (FST captured);
-     (case rt of SOME ty => if ce.ce_returns_count > 0 then
+val internal_body_actions = ``\ce rb registered rpc imm_opt nr nk tr view stmts rt.
+  do (case rt of SOME ty => if ce.ce_returns_count > 0 then
          do compile_alloc_buffer (type_memory_bytes ce ty); return () od
        else return () | NONE => return ());
      (if nr then compile_nonreentrant_lock nk tr view else return ());
-     compile_stmts (registered with <|ce_imm_alloca := imm_opt; ce_alloca_locals := T|>) NoLoop
+     compile_stmts
+       (registered with <|
+          ce_return_buf :=
+            (case (rb,ce.ce_return_buf) of
+               (SOME param_op, SOME (MemLoc _ sz)) => SOME (PtrVar param_op sz)
+             | _ => ce.ce_return_buf);
+          ce_return_pc := SOME (PtrVar rpc 0);
+          ce_imm_alloca := imm_opt;
+          ce_alloca_locals := T |>) NoLoop
        (case rt of SOME ty => ty | NONE => BaseT BoolT) stmts;
      cs <- comp_get;
      (if block_is_terminated cs then return () else
@@ -3173,40 +3179,44 @@ val internal_body_actions = ``\ce rb (captured:(string # bool # operand) list # 
      return ()
   od``;
 
+val internal_after_fixed_region = ``\ce params has_rb imm_opt nr nk tr view stmts rt.
+  do entry <- ^internal_entry_actions ce params has_rb;
+     ^internal_body_actions ce (FST entry) (FST (SND entry)) (SND (SND entry))
+       imm_opt nr nk tr view stmts rt
+  od``;
+
 Theorem compile_internal_function_actions:
   compile_internal_function ce params has_rb nr nk tr view ctor cap stmts rt =
-    do entry <- ^internal_entry_actions params has_rb;
-       imm_opt <- (if ctor /\ cap > 0 then
+    do imm_opt <- (if ctor /\ cap > 0 then
          do p <- compile_fixed_region_with_id cap; return (SOME (SND p).buf_operand) od
          else return NONE);
-       ^internal_body_actions ce (FST entry) (FST (SND entry)) (SND (SND entry))
-         imm_opt nr nk tr view stmts rt
+       ^internal_after_fixed_region ce params has_rb imm_opt nr nk tr view stmts rt
     od
 Proof
   simp_tac (bool_ss ++ ETA_ss) [compile_internal_function_def, comp_ignore_bind_def,
-    comp_bind_assoc, fragFuelTheory.comp_bind_return, FST, SND]
+    comp_bind_assoc, fragFuelTheory.comp_bind_return, FST, SND,
+    compileEnvTheory.compile_env_fupdcanon]
 QED
 
 Triviality internal_entry_outputs:
-  ^(inst [alpha |-> ``:operand option # ((string # bool # operand) list # num) # operand``]
-    preserves_outputs) reserved (^internal_entry_actions params has_rb)
+  ^(inst [alpha |-> ``:operand option # compile_env # operand``]
+    preserves_outputs) reserved (^internal_entry_actions ce params has_rb)
 Proof
   CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
-  preserve_outputs_tac (CONJUNCTS output_state_materialize_params)
+  preserve_outputs_tac [output_state_internal_prologue_args]
 QED
 
 Triviality internal_body_outputs:
-  ^preserves_unit_outputs reserved (^internal_body_actions ce rb captured rpc imm_opt nr nk tr view stmts rt)
+  ^preserves_unit_outputs reserved (^internal_body_actions ce rb registered rpc imm_opt nr nk tr view stmts rt)
 Proof
   CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
   body_outputs_with_tac [stmt_body_step] function_body_outputs
 QED
 
 Theorem lowering_internal_immutable_base_output:
-  ^ordinary_output_state_ok {} first /\
-  ^internal_entry_actions params has_rb first = ((rb,captured,rpc),start) /\
+  ^ordinary_output_state_ok {} start /\
   compile_fixed_region_with_id cap start = ((aid,buf),entry) /\
-  ^internal_body_actions ce rb captured rpc (SOME buf.buf_operand) nr nk tr view stmts rt entry = ((),last) /\
+  ^internal_after_fixed_region ce params has_rb (SOME buf.buf_operand) nr nk tr view stmts rt entry = ((),last) /\
   ci_mono entry last ==>
   !v i. buf.buf_operand = Var v /\ MEM i (state_insts last) /\ MEM v i.inst_outputs ==>
     i = mk_inst aid ASSIGN [Lit 0w] [v]
@@ -3214,13 +3224,11 @@ Proof
   CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
   disch_then (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC) >>
   match_mp_tac (BETA_RULE (Q.INST [
-    `action` |-> `^internal_body_actions ce rb captured rpc (SOME buf.buf_operand) nr nk tr view stmts rt`,
+    `action` |-> `^internal_after_fixed_region ce params has_rb (SOME buf.buf_operand) nr nk tr view stmts rt`,
     `sz` |-> `cap:num`] fixed_region_then_outputs)) >>
-  conj_tac
-  >- (mp_tac (BETA_RULE (Q.SPEC `first` (BETA_RULE (Q.INST [
-        `protected` |-> `{}:string set`, `reserved` |-> `{}:string set`]
-        internal_entry_outputs)))) >>
-      ASM_REWRITE_TAC [SND] >> simp_tac bool_ss []) >>
+  conj_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
   ntac 3 (conj_tac >- first_assum ACCEPT_TAC) >>
-  gen_tac >> MATCH_ACCEPT_TAC (BETA_RULE internal_body_outputs)
+  gen_tac >> ho_match_mp_tac (BETA_RULE output_state_bind) >> conj_tac
+  >- MATCH_ACCEPT_TAC (BETA_RULE internal_entry_outputs) >>
+  gen_tac >> BETA_TAC >> MATCH_ACCEPT_TAC (BETA_RULE internal_body_outputs)
 QED
