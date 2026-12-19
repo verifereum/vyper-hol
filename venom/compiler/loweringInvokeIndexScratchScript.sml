@@ -25,7 +25,7 @@ Ancestors
   ctorCallFreeExpr ctorCallFreeBoolChain boolChainOperandsSupported exprLoweringEquations
   stmtLowering stmtLoweringMono symbolicSourceCompilerStmtFrame
   ctorCallFreeStmtStorage ctorCallFreeStmtReturns ctorCallFreeStmtControl ctorCallFreeStmtLogs ctorCallFreeStmtAssign
-  loweringRuntimeOpcodes entryInternalPrologueAppend intCallPrologueStages intCallPrologueShape stmtSimReturn loweringCreateSource vyperTypeExprResult bodyIntCallDefaultSliceOccurrenceAccessMods
+  loweringRuntimeOpcodes groupedInternalLabels compileUnit entryInternalPrologueAppend intCallPrologueStages intCallPrologueShape stmtSimReturn loweringCreateSource vyperTypeExprResult bodyIntCallDefaultSliceOccurrenceAccessMods
 
 Triviality emitted_insts_same_blocks:
   same_blocks first last ==> added_insts first last = emitted_insts first last
@@ -5054,4 +5054,71 @@ Proof
     `start` |-> `start`, `target` |-> `target`, `tops` |-> `tops`, `tr` |-> `tr`,
     `unit` |-> `unit`] checked_index_in_packaged_internal)) >>
   rpt conj_tac >> first_assum ACCEPT_TAC
+QED
+
+Triviality checked_ordered_sources:
+  check_contract deploy layouts addr [(NONE,tops)] = SOME art /\
+  classify_functions tops = (exts,ints,fb,ctor) ==>
+  ALL_DISTINCT (order_internals (runtime_internal_order tops ints) ints) /\
+  ALL_DISTINCT (order_internals (deploy_internal_order ctor ints) ints)
+Proof
+  strip_tac >>
+  `ALL_DISTINCT (MAP (\p. FST (SND (SND (SND p)))) ints)` by
+    (drule check_contract_function_names_distinct >>
+     metis_tac[supported_names_internal_names_distinct, FST, SND]) >>
+  drule ALL_DISTINCT_order_runtime_internals >>
+  disch_then (qspec_then `tops` (assume_tac o MATCH_MP ALL_DISTINCT_MAP)) >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  irule (INST_TYPE [beta |-> ``:string``] ALL_DISTINCT_MAP) >>
+  qexists_tac `\p. FST (SND (SND (SND p)))` >>
+  irule ALL_DISTINCT_order_deploy_internals >> first_assum ACCEPT_TAC
+QED
+
+Triviality runtime_index_runner_cut:
+  lower_vyper_runtime_unit tops rp = SOME unit ==>
+  ?start final data action.
+    compile_internal_fn_bodies
+      (MAP (set_internal_package_target rp.rpol_target o
+        package_internal_fn tops T (K global_nonreentrant_slot) F 0)
+        (order_internals (runtime_internal_order tops (FST (SND (classify_functions tops))))
+          (FST (SND (classify_functions tops))))) start = ((),final) /\
+    extract_context_with_internals "__entry"
+      (MAP (set_internal_package_target rp.rpol_target o
+        package_internal_fn tops T (K global_nonreentrant_slot) F 0)
+        (order_internals (runtime_internal_order tops (FST (SND (classify_functions tops))))
+          (FST (SND (classify_functions tops))))) final = SOME (unit.cu_context,data) /\
+    EVERY (\bb. ~internal_label_ok bb.bb_label) (all_blocks start) /\
+    action (initial_compile_state "__entry") = ((),start) /\
+    ((?groups fb. action = compile_generate_grouped_runtime groups [] fb /\
+        groups = MAP (package_external_group tops rp.rpol_target T (K global_nonreentrant_slot))
+          (FST (classify_functions tops)) /\
+        fb = set_fallback_package_target rp.rpol_target
+          (package_fallback_fn tops T (K global_nonreentrant_slot)
+            (FST (SND (SND (classify_functions tops)))))) \/
+     (?sels exts fb info. action = compile_generate_runtime sels exts [] fb Linear 0 0 [] info /\
+        sels = build_selectors (type_env tops) (FST (classify_functions tops)) /\
+        exts = MAP (set_external_package_target rp.rpol_target o
+          package_external_fn tops T (K global_nonreentrant_slot)) (FST (classify_functions tops)) /\
+        fb = set_fallback_package_target rp.rpol_target
+          (package_fallback_fn tops T (K global_nonreentrant_slot)
+            (FST (SND (SND (classify_functions tops)))))))
+Proof
+  Cases_on `classify_functions tops` >> PairCases_on `r` >>
+  simp[lower_vyper_runtime_unit_def, LET_THM, AllCaseEqs()] >>
+  strip_tac
+  >- (drule grouped_internal_run_labels >>
+      simp[EVERY_MAP, package_external_group_labels] >> strip_tac >>
+      qexistsl_tac [`start`, `final`, `data`,
+        `compile_generate_grouped_runtime
+          (MAP (package_external_group tops rp.rpol_target T (K global_nonreentrant_slot)) q) []
+          (set_fallback_package_target rp.rpol_target
+            (package_fallback_fn tops T (K global_nonreentrant_slot) r1))`] >>
+      simp[])
+  >> drule run_linear_lowering_index_cut >>
+  simp[loweringShapePropsTheory.build_selectors_fn_labels] >> strip_tac >>
+  qexistsl_tac [`start`, `final`, `data`] >> simp[] >>
+  qpat_assum `compile_generate_runtime _ _ [] _ Linear _ _ _ _ _ = _`
+    (exists_tac o rator o lhs o concl) >> simp[] >> disj2_tac >>
+  qpat_assum `compile_generate_runtime _ _ [] _ Linear _ _ _ _ _ = _`
+    (exists_tac o rand o rator o lhs o concl) >> REFL_TAC
 QED
