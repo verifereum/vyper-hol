@@ -1397,41 +1397,71 @@ Proof
 QED
 
 Definition peak_copy_assignment_action_def[local]:
-  peak_copy_assignment_action allowed pending input result m <=>
-    !a. compile_state_ok a ==>
-      peak_copy_assignment allowed pending input
-        (\v. input v \/ result (FST (m a)) v) a (SND (m a))
+  peak_copy_assignment_action allowed pending opened input output m <=>
+    !a. compile_state_ok a /\
+        DISJOINT allowed (compiler_labels_future a.cs_next_label) /\
+        EVERY (label_external a) opened ==>
+      let b = SND (m a) in
+        peak_copy_assignment allowed pending input (output (FST (m a))) a b /\
+        a.cs_next_label <= b.cs_next_label /\
+        EVERY (\lbl. MEM lbl (added_labels a b)) opened /\
+        (!lbl. label_external a lbl /\ ~MEM lbl opened ==> label_external b lbl)
 End
 
 Triviality peak_copy_assignment_action_bind:
-  peak_copy_assignment_action allowed pending input middle m /\
-  (!x. peak_copy_assignment_action allowed pending
-         (\v. input v \/ middle x v) result (next x)) ==>
-  peak_copy_assignment_action allowed pending input result (comp_bind m next)
+  peak_copy_assignment_action allowed pending left input middle m /\
+  (!x. peak_copy_assignment_action allowed pending right (middle x) output (next x)) /\
+  DISJOINT (set left) (set right) ==>
+  peak_copy_assignment_action allowed pending (left ++ right) input output
+    (comp_bind m next)
 Proof
-  simp[peak_copy_assignment_action_def] >> rpt strip_tac >>
-  Cases_on `m a` >> simp[comp_bind_def] >>
+  simp[peak_copy_assignment_action_def, EVERY_APPEND, LET_THM] >>
+  strip_tac >> rpt gen_tac >> strip_tac >>
+  Cases_on `m a` >> gvs[comp_bind_def] >>
   rename1 `m a = (x,b)` >>
-  `peak_copy_assignment allowed pending input (\v. input v \/ middle x v) a b` by
-    metis_tac[pairTheory.FST, pairTheory.SND] >>
-  `compile_state_ok b` by fs[peak_copy_assignment_def] >>
-  qpat_x_assum `!x a. _ ==> peak_copy_assignment _ _ _ _ a _`
+  qpat_x_assum `!s. _ ==> peak_copy_assignment _ _ _ _ s _ /\ _`
+    (qspec_then `a` mp_tac) >> simp[] >> strip_tac >>
+  `compile_state_ok b /\ cs_extends a b` by fs[peak_copy_assignment_def] >>
+  `DISJOINT allowed (compiler_labels_future b.cs_next_label)` by
+    (imp_res_tac compiler_labels_future_antimono >>
+     fs[SUBSET_DEF, IN_DISJOINT] >> metis_tac[]) >>
+  `EVERY (label_external b) right` by
+    (fs[EVERY_MEM, IN_DISJOINT] >> metis_tac[]) >>
+  qpat_x_assum `!x a. _ ==> peak_copy_assignment _ _ _ _ a _ /\ _`
     (qspecl_then [`x`,`b`] mp_tac) >> simp[] >> strip_tac >>
-  `peak_copy_assignment allowed pending input
-    (\v. (input v \/ middle x v) \/ result (FST (next x b)) v)
-    a (SND (next x b))` by metis_tac[peak_copy_assignment_compose] >>
-  irule peak_copy_assignment_weaken_output >>
-  goal_assum (drule_at Any) >> metis_tac[]
+  `cs_extends b (SND (next x b))` by fs[peak_copy_assignment_def] >>
+  `added_labels a (SND (next x b)) =
+   added_labels a b ++ added_labels b (SND (next x b))` by
+    metis_tac[peak_added_labels_append] >>
+  `a.cs_next_label <= (SND (next x b)).cs_next_label` by
+    metis_tac[LESS_EQ_TRANS] >>
+  asm_rewrite_tac[] >>
+  conj_tac >- metis_tac[peak_copy_assignment_compose] >>
+  fs[EVERY_MEM] >> metis_tac[]
 QED
 
 Triviality peak_copy_assignment_action_ignore:
-  peak_copy_assignment_action allowed pending input (\x v. F) m /\
-  peak_copy_assignment_action allowed pending input result next ==>
-  peak_copy_assignment_action allowed pending input result (comp_ignore_bind m next)
+  peak_copy_assignment_action allowed pending left input (\_. middle) m /\
+  peak_copy_assignment_action allowed pending right middle output next /\
+  DISJOINT (set left) (set right) ==>
+  peak_copy_assignment_action allowed pending (left ++ right) input output
+    (comp_ignore_bind m next)
 Proof
   rewrite_tac[comp_ignore_bind_def] >>
-  strip_tac >> irule peak_copy_assignment_action_bind >>
-  qexists_tac `\x v. F` >> simp[ETA_AX]
+  strip_tac >> irule peak_copy_assignment_action_bind >> simp[] >>
+  qexists_tac `\_. middle` >> simp[]
+QED
+
+Triviality peak_copy_assignment_action_weaken:
+  peak_copy_assignment_action allowed pending opened input larger m /\
+  (!x v. output x v ==> larger x v) ==>
+  peak_copy_assignment_action allowed pending opened input output m
+Proof
+  simp[peak_copy_assignment_action_def] >> strip_tac >>
+  rpt gen_tac >> strip_tac >>
+  first_x_assum (qspec_then `a` mp_tac) >> simp[] >> strip_tac >>
+  irule peak_copy_assignment_weaken_output >>
+  goal_assum (drule_at Any) >> metis_tac[]
 QED
 
 Triviality peak_copy_assignment_same_code:
@@ -1451,7 +1481,7 @@ Proof
 QED
 
 Triviality peak_copy_assignment_action_return[simp]:
-  peak_copy_assignment_action allowed pending input (\x v. F) (comp_return x)
+  peak_copy_assignment_action allowed pending [] input (\_. input) (comp_return x)
 Proof
   simp[peak_copy_assignment_action_def, comp_return_def, ETA_AX,
        peak_copy_assignment_same_code]
@@ -1461,27 +1491,30 @@ Triviality peak_copy_assignment_action_inst:
   (!v. MEM (Var v) ops ==> input v) /\
   (!id lbl. MEM lbl (extend_window_targets (mk_inst id opc ops outs)) ==>
     lbl IN allowed /\ !v. pending lbl v ==> input v \/ MEM v outs) ==>
-  peak_copy_assignment_action allowed pending input (\x v. MEM v outs)
+  peak_copy_assignment_action allowed pending [] input (\x v. input v \/ MEM v outs)
     (emit_inst opc ops outs)
 Proof
-  simp[peak_copy_assignment_action_def] >> rpt strip_tac >>
-  irule (SIMP_RULE (srw_ss()) [mk_inst_def]
-    (Q.INST [`inst` |-> `mk_inst a.cs_next_id opc ops outs`]
-      peak_copy_assignment_append_inst)) >>
+  simp[peak_copy_assignment_action_def, LET_THM] >> rpt strip_tac
+  >- (irule (SIMP_RULE (srw_ss()) [mk_inst_def]
+         (Q.INST [`inst` |-> `mk_inst a.cs_next_id opc ops outs`]
+           peak_copy_assignment_append_inst)) >>
+      fs[emit_inst_def, comp_bind_def, fresh_id_def, emit_def, mk_inst_def,
+         cs_extends_same_block, IS_PREFIX_APPEND, compile_state_ok_def,
+         bound_labels_def] >>
+      metis_tac[]) >>
   fs[emit_inst_def, comp_bind_def, fresh_id_def, emit_def, mk_inst_def,
-     cs_extends_same_block, IS_PREFIX_APPEND, compile_state_ok_def, bound_labels_def] >>
-  metis_tac[]
+     label_external_def, bound_labels_def]
 QED
 
 Triviality peak_copy_assignment_action_op:
   (!v. MEM (Var v) ops ==> input v) /\
   opc <> JMP /\ opc <> JNZ /\ opc <> DJMP ==>
-  peak_copy_assignment_action allowed pending input (\x v. x = Var v)
+  peak_copy_assignment_action allowed pending [] input (\x v. input v \/ x = Var v)
     (emit_op opc ops)
 Proof
   simp[peak_copy_assignment_action_def, emit_op_def, comp_bind_def,
        comp_ignore_bind_def, comp_return_def, fresh_id_def, fresh_var_def, emit_def] >>
-  rpt strip_tac >>
+  rpt strip_tac >> fs[label_external_def, bound_labels_def] >>
   qabbrev_tac `out = STRING #"%" (toString a.cs_next_var)` >>
   qmatch_goalsub_abbrev_tac `peak_copy_assignment _ _ _ _ a b` >>
   `peak_copy_assignment allowed pending input
@@ -1508,6 +1541,23 @@ Proof
   rpt gen_tac >> strip_tac >> gvs[]
 QED
 
+Triviality peak_copy_assignment_open_block:
+  peak_copy_assignment_action allowed pending [lbl] input
+    (\_. pending lbl) (new_block lbl)
+Proof
+  simp[peak_copy_assignment_action_def, LET_THM] >> rpt strip_tac
+  >- (Cases_on `new_block lbl a` >>
+      metis_tac[peak_copy_assignment_new_block, pairTheory.SND])
+  >- simp[new_block_def]
+  >- (`all_blocks (SND (new_block lbl a)) =
+       all_blocks a ++ [<|bb_label := lbl; bb_instructions := []|>]` by
+        metis_tac[peak_new_block_stream] >>
+      `added_labels a (SND (new_block lbl a)) = [lbl]` by
+        (irule peak_added_labels_from_stream >> simp[MAP_APPEND]) >>
+      simp[]) >>
+  fs[label_external_def, bound_labels_def, new_block_def] >> metis_tac[]
+QED
+
 Triviality peak_copy_assignment_close_labels:
   peak_copy_assignment (allowed UNION closed)
     (\l. if l IN closed then inner l else pending l) input output a b /\
@@ -1515,7 +1565,344 @@ Triviality peak_copy_assignment_close_labels:
   peak_copy_assignment allowed pending input output a b
 Proof
   simp[peak_copy_assignment_def, SUBSET_DEF, IN_DISJOINT, IN_UNION] >>
+  strip_tac >> qexists_tac `labels` >> simp[] >>
+  conj_tac
+  >- (gen_tac >> strip_tac >>
+      `lbl NOTIN closed` by metis_tac[] >>
+      metis_tac[]) >>
+  rpt gen_tac >> strip_tac >> res_tac >> metis_tac[]
+QED
+
+Triviality peak_copy_assignment_keep_bind:
+  peak_copy_assignment_action allowed pending [] input middle m /\
+  (!x. peak_copy_assignment_action allowed pending opened (middle x) output (next x)) ==>
+  peak_copy_assignment_action allowed pending opened input output (comp_bind m next)
+Proof
+  metis_tac[peak_copy_assignment_action_bind, APPEND, LIST_TO_SET, DISJOINT_EMPTY]
+QED
+
+Triviality peak_copy_assignment_inst_ignore:
+  (!v. MEM (Var v) ops ==> input v) /\
+  (!id lbl. MEM lbl (extend_window_targets (mk_inst id opc ops outs)) ==>
+    lbl IN allowed /\ !v. pending lbl v ==> input v \/ MEM v outs) /\
+  peak_copy_assignment_action allowed pending opened
+    (\v. input v \/ MEM v outs) output next ==>
+  peak_copy_assignment_action allowed pending opened input output
+    (comp_ignore_bind (emit_inst opc ops outs) next)
+Proof
+  strip_tac >>
+  irule (SIMP_RULE (srw_ss()) [APPEND]
+    (Q.INST [`left` |-> `[] : string list`] peak_copy_assignment_action_ignore)) >>
+  qexists_tac `\v. input v \/ MEM v outs` >>
+  simp[] >> irule peak_copy_assignment_action_inst >> metis_tac[]
+QED
+
+Triviality peak_copy_assignment_op_bind:
+  (!v. MEM (Var v) ops ==> input v) /\
+  opc <> JMP /\ opc <> JNZ /\ opc <> DJMP /\
+  (!x. peak_copy_assignment_action allowed pending opened
+    (\v. input v \/ x = Var v) output (next x)) ==>
+  peak_copy_assignment_action allowed pending opened input output
+    (comp_bind (emit_op opc ops) next)
+Proof
+  strip_tac >> irule peak_copy_assignment_keep_bind >>
+  qexists_tac `\x v. input v \/ x = Var v` >>
+  simp[] >> irule peak_copy_assignment_action_op >> metis_tac[]
+QED
+
+Triviality peak_copy_assignment_open_ignore:
+  ~MEM lbl opened /\
+  peak_copy_assignment_action allowed pending opened (pending lbl) output next ==>
+  peak_copy_assignment_action allowed pending (lbl::opened) input output
+    (comp_ignore_bind (new_block lbl) next)
+Proof
+  strip_tac >>
+  irule (SIMP_RULE (srw_ss()) [APPEND, IN_DISJOINT]
+    (Q.INST [`left` |-> `[lbl]`] peak_copy_assignment_action_ignore)) >>
+  simp[] >> qexists_tac `pending lbl` >> simp[peak_copy_assignment_open_block]
+QED
+
+Triviality peak_copy_assignment_emit_void:
+  (!v. MEM (Var v) ops ==> input v) /\
+  opc <> JMP /\ opc <> JNZ /\ opc <> DJMP ==>
+  peak_copy_assignment_action allowed pending [] input (\_. input) (emit_void opc ops)
+Proof
+  simp[peak_copy_emit_void_alt] >> strip_tac >>
+  irule (SIMP_RULE (srw_ss()) [ETA_AX]
+    (Q.INST [`outs` |-> `[] : string list`] peak_copy_assignment_action_inst)) >>
+  simp[] >>
+  Cases_on `opc` >> fs[loweringCallBudgetHistoryTheory.extend_window_targets_def]
+QED
+
+Triviality peak_copy_assignment_reserve_loop:
+  (!co bo ex ctr.
+    co <> bo /\ co <> ex /\ bo <> ex ==>
+    peak_copy_assignment_action (allowed UNION {co; bo; ex})
+      (\l v. if l IN {co; bo; ex} then input v \/ v = ctr else pending l v)
+      [co; bo; ex] input (\_. input) (f co bo ex ctr)) ==>
+  peak_copy_assignment_action allowed pending [] input (\_. input)
+    (do co <- fresh_label cs; bo <- fresh_label bs; ex <- fresh_label es;
+        ctr <- fresh_var; f co bo ex ctr
+     od)
+Proof
+  strip_tac >>
+  simp[peak_copy_assignment_action_def, comp_bind_def, fresh_label_def,
+       fresh_var_def, LET_THM] >>
+  rpt gen_tac >> strip_tac >>
+  qmatch_goalsub_abbrev_tac `SND (f co bo ex ctr p)` >>
+  `p.cs_next_label = a.cs_next_label + 3 /\ bound_labels p = bound_labels a` by
+    simp[Abbr `p`, bound_labels_def] >>
+  `compile_state_ok p` by
+    (fs[Abbr `p`, compile_state_ok_def, bound_labels_def, IN_DISJOINT,
+        compiler_labels_future_def] >>
+     metis_tac[DECIDE ``n + 3 <= k ==> n <= k``]) >>
+  `{co; bo; ex} SUBSET compiler_labels_future a.cs_next_label` by
+    simp[Abbr `co`, Abbr `bo`, Abbr `ex`, fresh_label_output_in_future] >>
+  `DISJOINT allowed {co; bo; ex}` by
+    (fs[IN_DISJOINT, SUBSET_DEF] >> metis_tac[]) >>
+  `DISJOINT (allowed UNION {co; bo; ex}) (compiler_labels_future p.cs_next_label)` by
+    (fs[IN_DISJOINT, compiler_labels_future_def, Abbr `co`, Abbr `bo`, Abbr `ex`,
+        fresh_label_output_in_future] >>
+     metis_tac[DECIDE ``n + 3 <= k ==> n <= k``]) >>
+  `!nm k. a.cs_next_label <= k ==> fresh_label_output nm k NOTIN bound_labels a` by
+    (fs[compile_state_ok_def, IN_DISJOINT] >>
+     metis_tac[fresh_label_output_in_future]) >>
+  `label_external p co /\ label_external p bo /\ label_external p ex` by
+    fs[label_external_def, Abbr `co`, Abbr `bo`, Abbr `ex`,
+       fresh_label_output_in_future,
+       DECIDE ``n <= n + 1 /\ n <= n + 2 /\ ~(n + 3 <= n) /\
+                 ~(n + 3 <= n + 1) /\ ~(n + 3 <= n + 2)``] >>
+  `co <> bo /\ co <> ex /\ bo <> ex` by
+    (simp[Abbr `co`, Abbr `bo`, Abbr `ex`] >>
+     rpt strip_tac >> drule fresh_label_output_inj >> simp[]) >>
+  qpat_x_assum `!co bo ex ctr. _ ==> _`
+    (qspecl_then [`co`,`bo`,`ex`,`ctr`] mp_tac) >>
+  simp[peak_copy_assignment_action_def, LET_THM] >>
+  disch_then (qspec_then `p` mp_tac) >>
+  impl_tac >-
+    (fs[label_external_def, IN_DISJOINT] >> metis_tac[]) >>
+  simp[] >> strip_tac >>
+  qabbrev_tac `b = SND (f co bo ex ctr p)` >>
+  `peak_copy_assignment allowed pending input input p b` by
+    (irule peak_copy_assignment_close_labels >> qexists_tac `{co; bo; ex}` >>
+     simp[] >> qexists_tac `\_ v. input v \/ v = ctr` >>
+     `(\l. if l = co \/ l = bo \/ l = ex then (\v. input v \/ v = ctr)
+           else pending l) =
+      (\l v. if l = co \/ l = bo \/ l = ex then input v \/ v = ctr
+            else pending l v)` by (simp[FUN_EQ_THM] >> rw[]) >>
+     simp[]) >>
+  `peak_copy_assignment allowed pending input input a p` by
+    (irule peak_copy_assignment_same_code >> simp[Abbr `p`]) >>
+  conj_tac >- metis_tac[peak_copy_assignment_compose] >>
+  rpt strip_tac >>
+  `label_external p lbl` by
+    (fs[label_external_def, compiler_labels_future_def] >>
+     metis_tac[DECIDE ``n + 3 <= k ==> n <= k``]) >>
+  `lbl <> co /\ lbl <> bo /\ lbl <> ex` by
+    (fs[SUBSET_DEF, label_external_def] >> metis_tac[]) >>
   metis_tac[]
+QED
+
+Triviality peak_copy_assignment_loop:
+  (!allowed pending ctr.
+     peak_copy_assignment_action allowed pending []
+       (\v. input v \/ v = ctr)
+       (\done v. (input v \/ v = ctr) \/ done = Var v) (test ctr)) /\
+  (!allowed pending ctr.
+     peak_copy_assignment_action allowed pending []
+       (\v. input v \/ v = ctr) (\_ v. input v \/ v = ctr) (copy_body ctr)) /\
+  (!allowed pending vars ex. (!v. input v ==> pending ex v) ==>
+     peak_copy_assignment_action allowed pending [ex] vars (\_. input) (close ex)) ==>
+  peak_copy_assignment_action allowed pending [] input (\_. input)
+    (do co <- fresh_label cs; bo <- fresh_label bs; ex <- fresh_label es;
+        c <- fresh_var;
+        emit_inst ASSIGN [Lit 0w] [c];
+        emit_inst JMP [Label co] [];
+        new_block co;
+        done <- test c;
+        emit_inst JNZ [done; Label ex; Label bo] [];
+        new_block bo;
+        copy_body c;
+        next <- emit_op ADD [Var c; Lit 1w];
+        emit_inst ASSIGN [next] [c];
+        emit_inst JMP [Label co] [];
+        close ex
+     od)
+Proof
+  strip_tac >> ho_match_mp_tac peak_copy_assignment_reserve_loop >> rpt strip_tac >>
+  irule peak_copy_assignment_inst_ignore >>
+  simp[loweringCallBudgetHistoryTheory.extend_window_targets_def, mk_inst_def] >>
+  irule peak_copy_assignment_inst_ignore >>
+  simp[loweringCallBudgetHistoryTheory.extend_window_targets_def, mk_inst_def,
+       get_successors_def, get_label_def, is_terminator_def, ETA_AX] >>
+  irule peak_copy_assignment_open_ignore >> simp[] >>
+  irule peak_copy_assignment_keep_bind >>
+  qexists_tac `\done v. (input v \/ v = c) \/ done = Var v` >>
+  simp[] >> gen_tac >>
+  irule peak_copy_assignment_inst_ignore >>
+  simp[loweringCallBudgetHistoryTheory.extend_window_targets_def, mk_inst_def,
+       get_successors_def, get_label_def, is_terminator_def, ETA_AX] >>
+  conj_tac >- metis_tac[] >>
+  irule peak_copy_assignment_open_ignore >> simp[] >>
+  irule (SIMP_RULE (srw_ss()) [APPEND]
+    (Q.INST [`left` |-> `[] : string list`] peak_copy_assignment_action_ignore)) >>
+  qexists_tac `\v. input v \/ v = c` >> simp[] >>
+  irule peak_copy_assignment_op_bind >> simp[] >> gen_tac >>
+  irule peak_copy_assignment_inst_ignore >>
+  simp[loweringCallBudgetHistoryTheory.extend_window_targets_def, mk_inst_def] >>
+  irule peak_copy_assignment_inst_ignore >>
+  simp[loweringCallBudgetHistoryTheory.extend_window_targets_def, mk_inst_def,
+       get_successors_def, get_label_def, is_terminator_def, ETA_AX]
+QED
+
+Triviality peak_copy_assignment_close_block:
+  (!v. input v ==> pending ex v) ==>
+  peak_copy_assignment_action allowed pending [ex] vars (\_. input) (new_block ex) /\
+  peak_copy_assignment_action allowed pending [ex] vars (\_. input)
+    (comp_ignore_bind (new_block ex) (comp_return ()))
+Proof
+  strip_tac >> conj_tac
+  >- (irule peak_copy_assignment_action_weaken >>
+      qexists_tac `\_. pending ex` >> simp[peak_copy_assignment_open_block]) >>
+  irule peak_copy_assignment_open_ignore >> simp[] >>
+  irule peak_copy_assignment_action_weaken >>
+  qexists_tac `\_. pending ex` >> simp[]
+QED
+
+Triviality peak_copy_assignment_keep_ignore:
+  peak_copy_assignment_action allowed pending [] input (\_. input) m /\
+  peak_copy_assignment_action allowed pending opened input output next ==>
+  peak_copy_assignment_action allowed pending opened input output (comp_ignore_bind m next)
+Proof
+  metis_tac[peak_copy_assignment_action_ignore, APPEND, LIST_TO_SET, DISJOINT_EMPTY]
+QED
+
+Triviality peak_copy_assignment_void_ignore:
+  (!v. MEM (Var v) ops ==> input v) /\
+  opc <> JMP /\ opc <> JNZ /\ opc <> DJMP /\
+  peak_copy_assignment_action allowed pending opened input output next ==>
+  peak_copy_assignment_action allowed pending opened input output
+    (comp_ignore_bind (emit_void opc ops) next)
+Proof
+  strip_tac >> irule peak_copy_assignment_keep_ignore >>
+  simp[] >> irule peak_copy_assignment_emit_void >> metis_tac[]
+QED
+
+Triviality peak_copy_assignment_void_output:
+  (!v. MEM (Var v) ops ==> input v) /\
+  opc <> JMP /\ opc <> JNZ /\ opc <> DJMP /\
+  (!v. output v ==> input v) ==>
+  peak_copy_assignment_action allowed pending [] input (\_. output)
+    (emit_void opc ops)
+Proof
+  strip_tac >> irule peak_copy_assignment_action_weaken >>
+  qexists_tac `\_. input` >> simp[] >>
+  irule peak_copy_assignment_emit_void >> metis_tac[]
+QED
+
+Triviality peak_copy_assignment_let_operand:
+  (!v. x = Var v ==> input v) /\
+  (!v. output v ==> input v) ==>
+  peak_copy_assignment_action allowed pending [] input
+    (\y v. output v \/ y = Var v) (comp_return x)
+Proof
+  simp[peak_copy_assignment_action_def, comp_return_def, LET_THM] >>
+  rpt strip_tac >> irule peak_copy_assignment_weaken_output >>
+  qexists_tac `input` >> simp[peak_copy_assignment_same_code] >> metis_tac[]
+QED
+
+Triviality peak_copy_assignment_offset:
+  (!v. addr = Var v ==> input v) ==>
+  peak_copy_assignment_action allowed pending [] input
+    (\x v. input v \/ x = Var v) (compile_with_byte_offset addr off)
+Proof
+  rw[compile_with_byte_offset_def]
+  >- (irule peak_copy_assignment_let_operand >> simp[]) >>
+  irule peak_copy_assignment_action_op >> simp[]
+QED
+
+Triviality peak_copy_assignment_offset_bind:
+  (!v. addr = Var v ==> input v) /\
+  (!x. peak_copy_assignment_action allowed pending opened
+    (\v. input v \/ x = Var v) output (next x)) ==>
+  peak_copy_assignment_action allowed pending opened input output
+    (comp_bind (compile_with_byte_offset addr off) next)
+Proof
+  strip_tac >> irule peak_copy_assignment_keep_bind >>
+  qexists_tac `\x v. input v \/ x = Var v` >>
+  simp[] >> irule peak_copy_assignment_offset >> simp[]
+QED
+
+Triviality peak_copy_assignment_copy_memory:
+  (!v. dst = Var v \/ src = Var v ==> input v) /\
+  (!v. output v ==> input v) ==>
+  peak_copy_assignment_action allowed pending [] input (\_. output)
+    (compile_copy_memory dst src n)
+Proof
+  Cases_on `n` >> simp[compile_copy_memory_def] >> strip_tac
+  >- (irule peak_copy_assignment_action_weaken >>
+      qexists_tac `\_. input` >> simp[]) >>
+  irule peak_copy_assignment_void_output >> simp[] >> metis_tac[]
+QED
+
+Triviality peak_copy_assignment_copy_memory_dynamic:
+  (!v. dst = Var v \/ src = Var v \/ sz = Var v ==> input v) /\
+  (!v. output v ==> input v) ==>
+  peak_copy_assignment_action allowed pending [] input (\_. output)
+    (compile_copy_memory_dynamic dst src sz)
+Proof
+  simp[compile_copy_memory_dynamic_def] >> strip_tac >>
+  irule peak_copy_assignment_void_output >> simp[] >> metis_tac[]
+QED
+
+Triviality peak_copy_assignment_bytestring:
+  (!v. dst = Var v \/ src = Var v ==> input v) /\
+  (!v. output v ==> input v) ==>
+  peak_copy_assignment_action allowed pending [] input (\_. output)
+    (compile_store_bytestring src dst)
+Proof
+  simp[compile_store_bytestring_def, compile_bytestring_copy_len_def,
+       comp_bind_assoc] >> strip_tac >>
+  ntac 5 (irule peak_copy_assignment_op_bind >> simp[] >>
+          rpt (conj_tac >- (rpt strip_tac >> gvs[])) >> gen_tac) >>
+  irule peak_copy_assignment_void_output >> simp[EQ_SYM_EQ] >> metis_tac[]
+QED
+
+Triviality peak_copy_assignment_op_output:
+  (!v. MEM (Var v) ops ==> input v) /\
+  opc <> JMP /\ opc <> JNZ /\ opc <> DJMP /\
+  (!v. output v ==> input v) ==>
+  peak_copy_assignment_action allowed pending [] input
+    (\x v. output v \/ x = Var v) (emit_op opc ops)
+Proof
+  strip_tac >> irule peak_copy_assignment_action_weaken >>
+  qexists_tac `\x v. input v \/ x = Var v` >>
+  conj_tac >- metis_tac[] >>
+  irule peak_copy_assignment_action_op >> simp[]
+QED
+
+Triviality peak_copy_assignment_forget:
+  peak_copy_assignment_action allowed pending [] input (\_. input) m /\
+  (!v. output v ==> input v) ==>
+  peak_copy_assignment_action allowed pending [] input (\_. output) m
+Proof
+  strip_tac >> irule peak_copy_assignment_action_weaken >>
+  qexists_tac `\_. input` >> simp[]
+QED
+
+Triviality peak_copy_assignment_loop_test:
+  (!v. nwords = Var v ==> input v) ==>
+  peak_copy_assignment_action allowed pending [] (\v. input v \/ v = ctr)
+    (\done v. (input v \/ v = ctr) \/ done = Var v)
+    (do less <- emit_op LT [Var ctr; nwords]; emit_op ISZERO [less] od)
+Proof
+  strip_tac >> irule peak_copy_assignment_op_bind >>
+  simp[] >> conj_tac >- metis_tac[] >>
+  gen_tac >>
+  irule (BETA_RULE (Q.INST
+    [`output` |-> `\v. input v \/ v = ctr`,
+     `input` |-> `\v. (input v \/ v = ctr) \/ x = Var v`]
+    peak_copy_assignment_op_output)) >> simp[] >> metis_tac[]
 QED
 
 Theorem peak_copy_action_bind[local]:
@@ -1875,6 +2262,49 @@ Proof
   rpt strip_tac >> drule fresh_label_output_inj >> simp[]
 QED
 
+Triviality peak_typed_loop_assignment:
+  (!v. len = Var v \/ dst = Var v \/ src = Var v ==> input v) /\
+  (!allowed pending avail d s.
+     (!v. d = Var v \/ s = Var v ==> avail v) ==>
+     peak_copy_assignment_action allowed pending [] avail (\_. avail) (m d s)) ==>
+  peak_copy_assignment_action allowed pending [] input (\_. input)
+    (peak_typed_loop cs bs es len dst src ds ss m)
+Proof
+  strip_tac >>
+  `peak_typed_loop cs bs es len dst src ds ss m =
+    (do co <- fresh_label cs; bo <- fresh_label bs; ex <- fresh_label es;
+        c <- fresh_var;
+        emit_inst ASSIGN [Lit 0w] [c];
+        emit_inst JMP [Label co] [];
+        new_block co;
+        done <- (do less <- emit_op LT [Var c; len]; emit_op ISZERO [less] od);
+        emit_inst JNZ [done; Label ex; Label bo] [];
+        new_block bo;
+        (do src_off <- emit_op MUL [Var c; Lit (n2w ss)];
+            dst_off <- emit_op MUL [Var c; Lit (n2w ds)];
+            src_elem <- emit_op ADD [src; src_off];
+            dst_elem <- emit_op ADD [dst; dst_off];
+            m dst_elem src_elem
+         od);
+        next <- emit_op ADD [Var c; Lit 1w];
+        emit_inst ASSIGN [next] [c];
+        emit_inst JMP [Label co] [];
+        new_block ex;
+        return ()
+     od)` by
+    simp[peak_typed_loop_def, peak_typed_loop_body_def, comp_ignore_bind_def,
+         comp_bind_assoc] >>
+  pop_assum SUBST1_TAC >> ho_match_mp_tac peak_copy_assignment_loop >>
+  conj_tac >- (rpt gen_tac >> irule peak_copy_assignment_loop_test >> metis_tac[]) >>
+  conj_tac
+  >- (rpt gen_tac >>
+      ntac 4 (irule peak_copy_assignment_op_bind >> simp[] >>
+              rpt (conj_tac >- (rpt strip_tac >> gvs[])) >> gen_tac) >>
+      irule peak_copy_assignment_forget >> simp[] >>
+      first_x_assum irule >> metis_tac[]) >>
+  rpt strip_tac >> metis_tac[peak_copy_assignment_close_block]
+QED
+
 Theorem peak_typed_copy_family[local]:
   (!cenv dst dty src sty. peak_copy_action (compile_store_memory_typed cenv dst dty src sty)) /\
   (!cenv dst src dtys stys doff soff.
@@ -1940,6 +2370,110 @@ Resume peak_typed_copy_family[struct]:
 QED
 
 Finalise peak_typed_copy_family[local]
+
+Theorem peak_typed_copy_assignment_family[local]:
+  (!ce dst dt src st input allowed pending.
+     (!v. dst = Var v \/ src = Var v ==> input v) ==>
+     peak_copy_assignment_action allowed pending [] input (\_. input)
+       (compile_store_memory_typed ce dst dt src st)) /\
+  (!ce dst src dts sts doff soff input allowed pending.
+     (!v. dst = Var v \/ src = Var v ==> input v) ==>
+     peak_copy_assignment_action allowed pending [] input (\_. input)
+       (compile_typed_copy_fields ce dst src dts sts doff soff)) /\
+  (!ce dst dt src st n input allowed pending.
+     (!v. dst = Var v \/ src = Var v ==> input v) ==>
+     peak_copy_assignment_action allowed pending [] input (\_. input)
+       (compile_copy_sarray_typed ce dst dt src st n)) /\
+  (!ce dst dt cap src st input allowed pending.
+     (!v. dst = Var v \/ src = Var v ==> input v) ==>
+     peak_copy_assignment_action allowed pending [] input (\_. input)
+       (compile_copy_dynarray_typed ce dst dt cap src st)) /\
+  (!ce dst src dfs sfs doff soff input allowed pending.
+     (!v. dst = Var v \/ src = Var v ==> input v) ==>
+     peak_copy_assignment_action allowed pending [] input (\_. input)
+       (compile_struct_typed_copy ce dst src dfs sfs doff soff))
+Proof
+  ho_match_mp_tac compile_store_memory_typed_ind >> rpt conj_tac
+  >- suspend "dispatch"
+  >- simp[Once compile_store_memory_typed_def]
+  >- simp[Once compile_store_memory_typed_def]
+  >- suspend "fields"
+  >- suspend "sarray"
+  >- suspend "dynarray"
+  >- simp[Once compile_store_memory_typed_def]
+  >> suspend "struct"
+QED
+
+Resume peak_typed_copy_assignment_family[dispatch]:
+  rpt gen_tac >> strip_tac >> simp[Once compile_store_memory_typed_def] >>
+  rpt gen_tac >> strip_tac >> rpt IF_CASES_TAC >> gvs[peak_copy_assignment_emit_void]
+  >- (irule peak_copy_assignment_op_bind >> simp[] >>
+      rpt (conj_tac >- (rpt strip_tac >> gvs[])) >> gen_tac >>
+      irule peak_copy_assignment_void_output >> simp[] >> metis_tac[])
+  >- (irule peak_copy_assignment_bytestring >> metis_tac[]) >>
+  Cases_on `dt` >> Cases_on `st` >> gvs[] >>
+  TRY (Cases_on `b` >> Cases_on `b'` >> gvs[]) >>
+  TRY (irule peak_copy_assignment_copy_memory >> simp[]) >>
+  metis_tac[]
+QED
+
+Resume peak_typed_copy_assignment_family[fields]:
+  rpt gen_tac >> strip_tac >> simp[Once compile_store_memory_typed_def] >>
+  rpt gen_tac >> strip_tac >>
+  ntac 2 (irule peak_copy_assignment_offset_bind >> simp[] >>
+          rpt (conj_tac >- metis_tac[]) >> gen_tac) >>
+  irule peak_copy_assignment_keep_ignore >> conj_tac
+  >- (first_x_assum irule >> metis_tac[]) >>
+  irule peak_copy_assignment_forget >> simp[] >>
+  first_x_assum irule >> metis_tac[]
+QED
+
+Resume peak_typed_copy_assignment_family[sarray]:
+  rpt gen_tac >> strip_tac >> simp[Once compile_store_memory_typed_def] >>
+  rpt gen_tac >> strip_tac >> IF_CASES_TAC >> simp[]
+  >- (irule peak_copy_assignment_copy_memory >> metis_tac[]) >>
+  ho_match_mp_tac (REWRITE_RULE [peak_typed_loop_def, peak_typed_loop_body_def]
+      peak_typed_loop_assignment) >>
+  simp[] >> metis_tac[]
+QED
+
+Resume peak_typed_copy_assignment_family[dynarray]:
+  rpt gen_tac >> strip_tac >> simp[Once compile_store_memory_typed_def] >>
+  rpt gen_tac >> strip_tac >>
+  rpt (FIRST [irule peak_copy_assignment_op_bind,
+              irule peak_copy_assignment_void_ignore] >>
+       simp[] >> rpt (conj_tac >- (rpt strip_tac >> gvs[])) >> rpt gen_tac) >>
+  IF_CASES_TAC
+  >- (simp[] >> irule peak_copy_assignment_op_bind >> simp[] >>
+      rpt gen_tac >> irule peak_copy_assignment_copy_memory_dynamic >>
+      simp[] >> metis_tac[]) >>
+  simp[] >> irule peak_copy_assignment_forget >> simp[] >>
+  ho_match_mp_tac (REWRITE_RULE [peak_typed_loop_def, peak_typed_loop_body_def]
+      peak_typed_loop_assignment) >>
+  simp[] >> metis_tac[]
+QED
+
+Resume peak_typed_copy_assignment_family[struct]:
+  rpt gen_tac >> strip_tac >> simp[Once compile_store_memory_typed_def] >>
+  Cases_on `ALOOKUP sfs name` >> gvs[]
+  >- (rpt gen_tac >> strip_tac >>
+      ntac 2 (irule peak_copy_assignment_offset_bind >> simp[] >>
+              rpt (conj_tac >- metis_tac[]) >> gen_tac) >>
+      irule peak_copy_assignment_keep_ignore >> conj_tac
+      >- (first_x_assum irule >> metis_tac[]) >>
+      irule peak_copy_assignment_forget >> simp[] >>
+      first_x_assum irule >> metis_tac[]) >>
+  rename1 `SOME pair` >> PairCases_on `pair` >> gvs[] >>
+  rpt gen_tac >> strip_tac >>
+  ntac 2 (irule peak_copy_assignment_offset_bind >> simp[] >>
+          rpt (conj_tac >- metis_tac[]) >> gen_tac) >>
+  irule peak_copy_assignment_keep_ignore >> conj_tac
+  >- (first_x_assum irule >> metis_tac[]) >>
+  irule peak_copy_assignment_forget >> simp[] >>
+  first_x_assum irule >> metis_tac[]
+QED
+
+Finalise peak_typed_copy_assignment_family[local]
 
 Theorem peak_typed_copy_step:
   compile_state_ok st /\
@@ -2091,6 +2625,23 @@ Proof
   simp[comp_bind_def, peak_copy_emit_op_var]
 QED
 
+Triviality peak_slot_loop_copy_assignment:
+  (!v. nwords = Var v ==> input v) /\
+  (!allowed pending c.
+    peak_copy_assignment_action allowed pending [] (\v. input v \/ v = c)
+      (\_ v. input v \/ v = c) (copy_body c)) ==>
+  peak_copy_assignment_action allowed pending [] input (\_. input)
+    (do loop <- begin_slot_loop prefix nwords;
+        copy_body (FST loop);
+        end_slot_loop loop
+     od)
+Proof
+  strip_tac >> rewrite_tac[extend_slot_loop_expand] >>
+  ho_match_mp_tac peak_copy_assignment_loop >> simp[] >>
+  conj_tac >- (rpt gen_tac >> irule peak_copy_assignment_loop_test >> metis_tac[]) >>
+  metis_tac[peak_copy_assignment_close_block]
+QED
+
 Theorem peak_copy_extra_ops[local,simp]:
   peak_copy_action (emit_op EQ ops) /\ peak_copy_action (emit_op SHR ops) /\
   peak_copy_action (emit_op SLOAD ops) /\ peak_copy_action (emit_op TLOAD ops) /\
@@ -2109,6 +2660,48 @@ Proof
   Cases_on `loc` >> simp[compile_ptr_load_def, compile_ptr_store_def] >>
   Cases_on `ctor` >> Cases_on `imm` >>
   simp[compile_imm_load_word_def, compile_imm_store_word_def, peak_copy_action_bind]
+QED
+
+Triviality peak_copy_assignment_ptr_load:
+  (!v. addr = Var v \/ imm = SOME (Var v) ==> input v) ==>
+  peak_copy_assignment_action allowed pending [] input
+    (\x v. input v \/ x = Var v) (compile_ptr_load ctor imm loc addr)
+Proof
+  strip_tac >> Cases_on `ctor` >> Cases_on `imm` >> Cases_on `loc` >>
+  simp[compile_ptr_load_def, compile_imm_load_word_def] >>
+  TRY (irule peak_copy_assignment_action_op >> simp[]) >>
+  TRY (irule peak_copy_assignment_op_bind >> simp[] >>
+       rpt (conj_tac >- (rpt strip_tac >> gvs[])) >> gen_tac >>
+       irule (BETA_RULE (Q.INST
+         [`input` |-> `\v. input v \/ x = Var v`,
+          `output` |-> `input : string -> bool`] peak_copy_assignment_op_output)) >>
+       simp[]) >>
+  metis_tac[]
+QED
+
+Triviality peak_copy_assignment_ptr_load_bind:
+  (!v. addr = Var v \/ imm = SOME (Var v) ==> input v) /\
+  (!x. peak_copy_assignment_action allowed pending opened
+    (\v. input v \/ x = Var v) output (next x)) ==>
+  peak_copy_assignment_action allowed pending opened input output
+    (comp_bind (compile_ptr_load ctor imm loc addr) next)
+Proof
+  strip_tac >> irule peak_copy_assignment_keep_bind >>
+  qexists_tac `\x v. input v \/ x = Var v` >>
+  simp[] >> irule peak_copy_assignment_ptr_load >> metis_tac[]
+QED
+
+Triviality peak_copy_assignment_ptr_store:
+  (!v. addr = Var v \/ value = Var v \/ imm = SOME (Var v) ==> input v) /\
+  (!v. output v ==> input v) ==>
+  peak_copy_assignment_action allowed pending [] input (\_. output)
+    (compile_ptr_store ctor imm loc addr value)
+Proof
+  strip_tac >> Cases_on `ctor` >> Cases_on `imm` >> Cases_on `loc` >>
+  simp[compile_ptr_store_def, compile_imm_store_word_def] >>
+  TRY (irule peak_copy_assignment_op_bind >> simp[] >>
+       rpt (conj_tac >- (rpt strip_tac >> gvs[])) >> gen_tac) >>
+  irule peak_copy_assignment_void_output >> simp[] >> metis_tac[]
 QED
 
 Definition peak_word_copy_body_def[local]:
@@ -2161,6 +2754,28 @@ Proof
   rewrite_tac[peak_word_copy_expand] >>
   ho_match_mp_tac peak_copy_scoped_loop_action >>
   simp[peak_copy_emit_op_var, peak_copy_stage_new_block]
+QED
+
+Triviality peak_word_copy_assignment:
+  (!v. src = Var v \/ dst = Var v \/ nwords = Var v \/
+       imm = SOME (Var v) ==> input v) ==>
+  peak_copy_assignment_action allowed pending [] input (\_. input)
+    (compile_word_copy_loop_base src dst nwords load_loc store_loc ctor imm)
+Proof
+  strip_tac >> rewrite_tac[peak_word_copy_expand] >>
+  ho_match_mp_tac peak_copy_assignment_loop >> rpt conj_tac
+  >- (rpt gen_tac >>
+      irule (BETA_RULE (Q.INST [`input` |-> `\v. input v \/ v = c`]
+               peak_copy_assignment_action_op)) >>
+      simp[] >> metis_tac[])
+  >- (rpt gen_tac >> simp[peak_word_copy_body_def] >>
+      Cases_on `word_scale load_loc = 1` >> Cases_on `word_scale store_loc = 1` >>
+      simp[comp_bind_assoc] >>
+      rpt (FIRST [irule peak_copy_assignment_op_bind,
+                  irule peak_copy_assignment_ptr_load_bind] >>
+           simp[] >> rpt (conj_tac >- (rpt strip_tac >> gvs[])) >> gen_tac) >>
+      irule peak_copy_assignment_ptr_store >> simp[] >> metis_tac[]) >>
+  metis_tac[peak_copy_assignment_close_block]
 QED
 
 Theorem peak_extend_word_copy_step:
@@ -2233,6 +2848,102 @@ Proof
   irule peak_slot_loop_copy_action >> gen_tac >> simp[peak_slot_element_body_def] >>
   rpt (irule peak_copy_action_bind >> simp[] >> rpt gen_tac)
 QED
+
+Triviality peak_copy_assignment_lit_offset_bind:
+  (!v. addr = Var v ==> input v) /\
+  (!x. peak_copy_assignment_action allowed pending opened
+    (\v. input v \/ x = Var v) output (next x)) ==>
+  peak_copy_assignment_action allowed pending opened input output
+    (comp_bind (compile_lit_byte_offset addr off) next)
+Proof
+  strip_tac >> irule peak_copy_assignment_keep_bind >>
+  qexists_tac `\x v. input v \/ x = Var v` >> simp[] >>
+  Cases_on `addr` >> Cases_on `off = 0` >>
+  fs[compile_lit_byte_offset_def, peak_copy_assignment_let_operand] >>
+  TRY (irule peak_copy_assignment_action_op >> simp[]) >> metis_tac[]
+QED
+
+Theorem peak_store_slots_assignment_family[local]:
+  (!ce src slot ty transient input allowed pending.
+     (!v. src = Var v \/ slot = Var v ==> input v) ==>
+     peak_copy_assignment_action allowed pending [] input (\_. input)
+       (compile_store_slots ce src slot ty transient)) /\
+  (!ce src slot members mem_off slot_off transient input allowed pending.
+     (!v. src = Var v \/ slot = Var v ==> input v) ==>
+     peak_copy_assignment_action allowed pending [] input (\_. input)
+       (compile_store_slots_members ce src slot members mem_off slot_off transient)) /\
+  (!ce src slot elem nwords transient input allowed pending.
+     (!v. src = Var v \/ slot = Var v \/ nwords = Var v ==> input v) ==>
+     peak_copy_assignment_action allowed pending [] input (\_. input)
+       (compile_copy_elements_to_slots ce src slot elem nwords transient))
+Proof
+  ho_match_mp_tac compile_store_slots_ind >> rpt conj_tac
+  >- suspend "dispatch"
+  >- simp[Once compile_store_slots_def]
+  >- suspend "members"
+  >> suspend "elements"
+QED
+
+Resume peak_store_slots_assignment_family[dispatch]:
+  rpt gen_tac >> strip_tac >> simp[Once compile_store_slots_def] >>
+  rpt gen_tac >> strip_tac >>
+  IF_CASES_TAC
+  >- (IF_CASES_TAC
+      >- (irule peak_copy_assignment_op_bind >> simp[] >>
+          rpt (conj_tac >- (rpt strip_tac >> gvs[])) >> gen_tac >>
+          Cases_on `transient` >> gvs[] >>
+          irule peak_copy_assignment_void_output >> simp[] >> metis_tac[]) >>
+      Cases_on `transient` >>
+      simp[compile_memory_to_storage_def, compile_memory_to_transient_def,
+           compile_word_copy_loop_def, compile_word_copy_loop_op_def] >>
+      irule peak_copy_assignment_keep_ignore >> simp[] >>
+      irule peak_word_copy_assignment >> simp[] >> metis_tac[]) >>
+  IF_CASES_TAC
+  >- (simp[compile_bytestring_word_count_def, comp_bind_assoc] >>
+      ntac 3 (irule peak_copy_assignment_op_bind >> simp[] >>
+              rpt (conj_tac >- (rpt strip_tac >> gvs[])) >> gen_tac) >>
+      simp[compile_word_copy_loop_op_def] >>
+      irule peak_copy_assignment_forget >> simp[] >>
+      irule peak_copy_assignment_keep_ignore >> simp[] >>
+      irule peak_word_copy_assignment >> simp[] >> metis_tac[]) >>
+  IF_CASES_TAC >- simp[peak_copy_assignment_emit_void] >>
+  Cases_on `ty` >> gvs[peak_copy_assignment_emit_void]
+  >- metis_tac[]
+  >- (Cases_on `b` >> gvs[]
+      >- metis_tac[] >>
+      ntac 3 (irule peak_copy_assignment_op_bind >> simp[] >>
+              rpt (conj_tac >- (rpt strip_tac >> gvs[])) >> gen_tac) >>
+      irule peak_copy_assignment_keep_ignore >> conj_tac
+      >- (first_x_assum irule >> metis_tac[]) >>
+      Cases_on `transient` >> gvs[] >>
+      irule peak_copy_assignment_void_output >> simp[] >> metis_tac[]) >>
+  metis_tac[]
+QED
+
+Resume peak_store_slots_assignment_family[members]:
+  rpt gen_tac >> strip_tac >> simp[Once compile_store_slots_def] >>
+  rpt gen_tac >> strip_tac >>
+  ntac 2 (irule peak_copy_assignment_lit_offset_bind >> simp[] >>
+          rpt (conj_tac >- metis_tac[]) >> gen_tac) >>
+  irule peak_copy_assignment_keep_ignore >> conj_tac
+  >- (first_x_assum irule >> metis_tac[]) >>
+  irule peak_copy_assignment_forget >> simp[] >>
+  first_x_assum irule >> metis_tac[]
+QED
+
+Resume peak_store_slots_assignment_family[elements]:
+  rpt gen_tac >> strip_tac >> rewrite_tac[peak_copy_elements_expand] >>
+  rpt gen_tac >> strip_tac >>
+  irule peak_slot_loop_copy_assignment >> simp[] >>
+  rpt (conj_tac >- metis_tac[]) >>
+  rpt gen_tac >> simp[peak_slot_element_body_def] >>
+  ntac 4 (irule peak_copy_assignment_op_bind >> simp[] >>
+          rpt (conj_tac >- (rpt strip_tac >> gvs[])) >> gen_tac) >>
+  irule peak_copy_assignment_forget >> simp[] >>
+  first_x_assum irule >> metis_tac[]
+QED
+
+Finalise peak_store_slots_assignment_family[local]
 
 Theorem peak_store_slots_copy_step:
   compile_state_ok st ==>
@@ -2363,6 +3074,58 @@ Proof
   simp[peak_extend_finish_copy_def] >>
   rpt (FIRST [irule peak_copy_action_bind, irule peak_copy_action_ignore_bind] >>
        simp[peak_store_slots_copy_family] >> rpt gen_tac)
+QED
+
+Triviality peak_extend_stage_copy_assignment:
+  (!v. src = Var v \/ total_op = Var v \/ scratch = Var v ==> input v) ==>
+  peak_copy_assignment_action allowed pending [] input (\_. input)
+    (peak_extend_stage_copy ce src sty elem total_op scratch)
+Proof
+  strip_tac >> simp[peak_extend_stage_copy_def] >> IF_CASES_TAC >> simp[]
+  >- (irule peak_copy_assignment_copy_memory_dynamic >> metis_tac[]) >>
+  irule peak_copy_assignment_op_bind >> simp[] >>
+  rpt (conj_tac >- (rpt strip_tac >> gvs[])) >> gen_tac >>
+  irule peak_copy_assignment_void_ignore >> simp[] >>
+  rpt (conj_tac >- (rpt strip_tac >> gvs[])) >>
+  ntac 2 (irule peak_copy_assignment_op_bind >> simp[] >>
+          rpt (conj_tac >- (rpt strip_tac >> gvs[])) >> gen_tac) >>
+  irule peak_copy_assignment_forget >> simp[] >>
+  irule peak_slot_loop_copy_assignment >> simp[] >>
+  rpt gen_tac >> simp[peak_extend_stage_body_def] >>
+  ntac 4 (irule peak_copy_assignment_op_bind >> simp[] >>
+          rpt (conj_tac >- (rpt strip_tac >> gvs[])) >> gen_tac) >>
+  irule peak_copy_assignment_forget >> simp[] >>
+  irule (CONJUNCT1 peak_typed_copy_assignment_family) >> metis_tac[]
+QED
+
+Triviality peak_extend_finish_copy_assignment:
+  (!v. dst = Var v \/ staged = Var v \/ ce.ce_imm_alloca = SOME (Var v) ==>
+       input v) ==>
+  peak_copy_assignment_action allowed pending [] input (\_. input)
+    (peak_extend_finish_copy ce dst loc elem cap staged)
+Proof
+  strip_tac >> simp[peak_extend_finish_copy_def] >>
+  irule peak_copy_assignment_ptr_load_bind >> simp[] >>
+  rpt (conj_tac >- metis_tac[]) >> gen_tac >>
+  rpt (FIRST [irule peak_copy_assignment_op_bind,
+              irule peak_copy_assignment_void_ignore] >>
+       simp[] >> rpt (conj_tac >- (rpt strip_tac >> gvs[])) >> rpt gen_tac) >>
+  irule peak_copy_assignment_keep_ignore >> conj_tac
+  >- (Cases_on `loc` >> simp[peak_copy_assignment_emit_void]
+      >- (irule peak_copy_assignment_op_bind >> simp[] >>
+          rpt (conj_tac >- (rpt strip_tac >> gvs[])) >> gen_tac >>
+          irule peak_copy_assignment_copy_memory_dynamic >> simp[] >> metis_tac[])
+      >- (irule (CONJUNCT2 (CONJUNCT2 peak_store_slots_assignment_family)) >>
+          metis_tac[])
+      >- (irule (CONJUNCT2 (CONJUNCT2 peak_store_slots_assignment_family)) >>
+          metis_tac[])
+      >>
+      irule peak_copy_assignment_op_bind >> simp[] >>
+      rpt (conj_tac >- (rpt strip_tac >> gvs[])) >> gen_tac >>
+      irule peak_copy_assignment_forget >> simp[] >>
+      irule peak_copy_assignment_keep_ignore >> simp[] >>
+      irule peak_word_copy_assignment >> simp[] >> metis_tac[]) >>
+  irule peak_copy_assignment_ptr_store >> simp[] >> metis_tac[]
 QED
 
 val split_extend_copy_emits =
