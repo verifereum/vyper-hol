@@ -1272,6 +1272,50 @@ Proof
   metis_tac[]
 QED
 
+Theorem le_frozen_entry_phi_guarded:
+  wf_function original /\ fn_inst_wf original /\ le_reachable_ssa original /\
+  wf_function fn /\ fn_inst_wf fn /\
+  cfg_analyze fn = cfg_analyze original /\ fn_labels fn = fn_labels original /\
+  fn_entry_label original = SOME s0.vs_current_bb /\
+  fn_entry_label fn = SOME s0.vs_current_bb /\
+  (!pb v. MEM pb original.fn_blocks /\ def_available_at original pb NONE v ==>
+    ?pb'. MEM pb' fn.fn_blocks /\ pb'.bb_label = pb.bb_label /\
+          def_available_at fn pb' NONE v) /\
+  le_occ_prefix C fn s0 (pre ++ PhiOcc bb u p :: suffix) i s /\
+  le_configured_context snapshot /\ result = load_analyze snapshot original /\
+  le_frozen_lattice_sound C original fn sites demanded ctx.lctx_addr_space result s0 /\
+  actions = FST (collect_phi_actions su m ctx (cfg_analyze original) result original fn) /\
+  MEM pa actions /\ bb.bb_label = pa.pa_join_lbl /\
+  compute_phi_action visit_supply m (cfg_analyze original) result key lbl inst =
+    SOME (pa,visit_supply') /\
+  padded_exec_equiv G u r /\ u.vs_prev_bb = r.vs_prev_bb /\
+  DISJOINT G (set (fn_all_vars original)) ==>
+  ?pred pairs v w.
+    r.vs_prev_bb = SOME pred /\ pa.pa_phi_ops = mk_phi_ops_from_pairs pairs /\
+    ALL_DISTINCT (MAP FST pairs) /\ MEM (pred,v) pairs /\
+    lookup_var v r = SOME w /\
+    (demanded pre u key ==>
+     le_key_read_at (sites pre u) ctx.lctx_addr_space key u = SOME w)
+Proof
+  strip_tac >>
+  drule_all le_frozen_entry_phi_operand >> strip_tac >>
+  qexistsl [`pred`, `pairs`, `v`, `w`] >> simp[] >>
+  strip_tac >>
+  `pre <> []` by metis_tac[le_collected_entry_phi_not_initial] >>
+  drule_all le_frozen_predecessor_phi_value >> strip_tac >>
+  rename1 `lookup_var vv u = SOME read_value` >>
+  rename1 `MAP FST certified_pairs = cfg_preds_of _ _` >>
+  `vv = v` by
+    (`ALL_DISTINCT (MAP FST certified_pairs)` by
+       fs[makeSsaCurrentWfSsaTheory.cfg_analyze_preds_distinct] >>
+     metis_tac[le_resolve_phi_pairs, optionTheory.SOME_11, operand_11]) >>
+  `MEM v (fn_all_vars original)` by
+    (irule le_analyze_boundary_var_source >> simp[] >>
+     qexistsl [`snapshot`, `key`, `pred`, `[Var v]`] >> gvs[]) >>
+  `v NOTIN G` by (fs[DISJOINT_DEF, EXTENSION] >> metis_tac[]) >>
+  fs[padded_exec_equiv_def] >> metis_tac[optionTheory.SOME_11]
+QED
+
 Theorem le_frozen_entry_phi_selected:
   wf_function original /\ wf_function fn /\ fn_inst_wf fn /\
   cfg_analyze fn = cfg_analyze original /\ fn_labels fn = fn_labels original /\
