@@ -1,5 +1,6 @@
 Theory makeSsaCurrentCarrierOwner
 Ancestors
+  makeSsaCurrentPlacementDefs
   makeSsaCurrentHistoryOwner makeSsaCurrentCleanupBoundary makeSsaDefs
   makeSsaCurrentWfSsa makeSsaCurrentCertificate makeSsaCurrentTreeTrace
   makeSsaCurrentAllocation

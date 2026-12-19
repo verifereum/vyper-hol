@@ -12,6 +12,7 @@
  *)
 Theory makeSsaCurrentLockstepShape
 Ancestors
+  makeSsaCurrentPlacementDefs
   makeSsaCurrentProps makeSsaDefs o1PassContract unitShapeDefs
   venomWf venomExecSemantics venomExecProofs simplifyCfgStruct irSupply venomInst list
   makeSsaCurrentCleanupBoundary o1MakeSsaFormats
