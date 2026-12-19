@@ -110,7 +110,7 @@ Theorem focus_opt_ssa_cut_bound[local]:
   o1_ctx_shape C /\ EVERY make_ssa_input_ok C.ctx_functions /\
   vs.vs_vars = FEMPTY /\ ~vs.vs_halted /\
   EVERY (\f. !x. code_end_var f x ==> ?d op. MEM d (fn_insts f) /\
-    d.inst_opcode = ADD /\ d.inst_operands = [op; Label "code_end"] /\
+    d.inst_opcode = ADD /\ d.inst_operands = [Label "code_end"; op] /\
     d.inst_outputs = [x] /\
     (!k. MEM k (fn_insts f) /\ MEM x k.inst_outputs ==> k = d) /\
     (!bb j. MEM bb f.fn_blocks /\ MEM j bb.bb_instructions /\
@@ -536,6 +536,11 @@ Proof
       qpat_assum `_ ==> access_ok eom source_prov fn inst s /\ taint_ok fn source_taint inst s`
         (drule_all_then strip_assume_tac) >>
       `ssa_form fn` by metis_tac[EVERY_MEM, lookup_function_MEM] >>
+      `fn_shape_ok_at ShapeO1 fn` by
+        (simp[o2UnitShapeDefsTheory.fn_shape_ok_at_o1] >>
+         `MEM fn C3.ctx_functions` by metis_tac[lookup_function_MEM] >>
+         fs[o1_ctx_shape_def, EVERY_MEM, o1_fn_shape_def]) >>
+      drule o1CodeEndFmpTransportTheory.fn_shape_ok_at_dalloca_label_free >> strip_tac >>
       `code_end_var fn x` by
         (drule o1CodeEndFmpTransportTheory.fmp_code_end_var_backward >> metis_tac[]) >>
       `IS_SOME (lookup_var x s)` by fs[] >>
@@ -2590,8 +2595,10 @@ QED
 
 Theorem focus_c4_code_end_seed_origin[local]:
   fmp_stage_lowered infos ctx runner f g /\ pre_fmp_syntax_ok f /\
+  (!i l. MEM i (fn_insts f) /\ i.inst_opcode = DALLOCA ==>
+    ~MEM (Label l) i.inst_operands) /\
   MEM j (fn_insts g) /\ j.inst_opcode = ADD /\
-  j.inst_operands = [op; Label "code_end"] ==>
+  j.inst_operands = [Label "code_end"; op] ==>
   MEM j (fn_insts f)
 Proof
   strip_tac >> drule_all o1CodeEndFmpTransportTheory.fmp_stage_lowered_inst_origin >>
@@ -2627,7 +2634,7 @@ Proof
              (mp_tac o REWRITE_RULE
                [th, fmpRestoreErasePropsTheory.strip_dalloca_restores_insts])) >>
          simp[MEM_FILTER]) >>
-      gvs[fmp_lower_inst_def, AllCaseEqs(), mk_inst_def]) >>
+      gvs[fmp_lower_inst_def, AllCaseEqs(), mk_inst_def] >> metis_tac[MEM]) >>
   gvs[mk_inst_def]
 QED
 
@@ -2650,6 +2657,8 @@ QED
 Theorem focus_c4_code_end_var_backward[local]:
   !g x. code_end_var g x ==> !infos ctx runner f.
     fmp_stage_lowered infos ctx runner f g /\ pre_fmp_syntax_ok f /\
+    (!i l. MEM i (fn_insts f) /\ i.inst_opcode = DALLOCA ==>
+      ~MEM (Label l) i.inst_operands) /\
     middle_code_end_lifetime f ==> code_end_var f x
 Proof
   Induct_on `code_end_var` >> rpt strip_tac
@@ -2665,6 +2674,8 @@ Theorem focus_c4_lowered_lifetime[local]:
   fmp_stage_lowered infos ctx runner f g /\
   (fn_is_context_entry ctx f ==> entry_fn_no_params f) /\
   wf_function f /\ fn_inst_ids_distinct g /\ pre_fmp_syntax_ok f /\
+  (!i l. MEM i (fn_insts f) /\ i.inst_opcode = DALLOCA ==>
+    ~MEM (Label l) i.inst_operands) /\
   middle_code_end_lifetime f ==> middle_code_end_lifetime g
 Proof
   strip_tac >> simp[middle_code_end_lifetime_def] >> gen_tac >> strip_tac >>
@@ -2729,6 +2740,10 @@ Proof
   `pre_fmp_syntax_ok src` by fs[EVERY_MEM, o1_fn_row_def] >>
   drule_all focus_c4_actual_lowered >> strip_tac >>
   rename1 `fmp_stage_lowered infos observed.cu_context runner src out.fpo_function` >>
+  `fn_shape_ok_at ShapeO1 src` by
+    fs[o2UnitShapeDefsTheory.fn_shape_ok_at_o1, o1_ctx_shape_def,
+       EVERY_MEM, o1_fn_shape_def] >>
+  drule o1CodeEndFmpTransportTheory.fn_shape_ok_at_dalloca_label_free >> strip_tac >>
   irule focus_c4_lowered_lifetime >> conj_tac
   >- (fs[o1_ctx_shape_def, EVERY_MEM, o1_fn_shape_def, wf_function_def] >> metis_tac[]) >>
   qexistsl [`observed.cu_context`, `src`, `infos`, `runner`] >>
@@ -2801,7 +2816,7 @@ Proof
        map_every (fn q => qspec_then q mp_tac th) [`4`,`5`,`6`]) >>
      simp[NoAsms, EVERY_MEM, o1_fn_row_def] >> metis_tac[]) >>
   `EVERY (\f. !x. code_end_var f x ==> ?d op. MEM d (fn_insts f) /\
-     d.inst_opcode = ADD /\ d.inst_operands = [op; Label "code_end"] /\
+     d.inst_opcode = ADD /\ d.inst_operands = [Label "code_end"; op] /\
      d.inst_outputs = [x] /\
      (!k. MEM k (fn_insts f) /\ MEM x k.inst_outputs ==> k = d) /\
      (!bb j. MEM bb f.fn_blocks /\ MEM j bb.bb_instructions /\
