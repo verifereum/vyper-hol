@@ -416,7 +416,10 @@ Triviality copy_row_fn_fold:
     copy_row_live carry protected (f with fn_blocks := pre ++ DROP n f.fn_blocks) ctx /\
     copy_row_fn_edit carry protected f (f with fn_blocks := pre ++ DROP n f.fn_blocks)
 Proof
-  Induct >- simp[COUNT_LIST_SNOC, LIST_REL_refl] >>
+  Induct
+  >- (simp_tac bool_ss [COUNT_LIST_SNOC, FOLDL, DROP_def, pairTheory.PAIR_EQ,
+          APPEND, arithmeticTheory.ZERO_LESS_EQ] >>
+      rpt strip_tac >> gvs[LIST_REL_refl]) >>
   pure_rewrite_tac[COUNT_LIST_SNOC, FOLDL_SNOC] >> rpt gen_tac >>
   disch_then (map_every assume_tac o CONJUNCTS) >>
   Cases_on `copy_row_visit_fn visit f (F,init,[]) (COUNT_LIST n)` >>
