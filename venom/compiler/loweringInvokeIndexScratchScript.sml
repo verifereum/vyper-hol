@@ -1,7 +1,7 @@
 Theory loweringInvokeIndexScratch
 Ancestors
   list rich_list pair callLayoutDefs compileVyper compileEnv emitHelper venomInst
-  exprLowering exprLoweringProps fragExec functionInlinerPtrCheck vyperTypeContract
+  exprLowering exprLoweringProps fragExec functionInlinerDefs functionInlinerPtrCheck vyperTypeContract
   compilerInstructionSuffix loweringShapeDefs intCallStep intCallResult moduleLowering
   venomExecSemantics relation
   ptrOkCheck vyperCompiler ptrDiscipline pointerConfinedDefs o1LowerDloadClosure memLocDefs
@@ -2874,6 +2874,7 @@ val indexed_callee_package = ``\tops deploy target ctx nm.
         lock key trans view ctor ctor_extent ss ret_ty entry = ((),after) /\
       fn_has_code entry after callee /\ entry.cs_current_insts = [] /\
       entry_block callee = SOME bb /\ bb.bb_label = entry.cs_current_bb /\
+      (!i. MEM i (fn_insts callee) ==> MEM i (added_insts entry after)) /\
       LENGTH (fn_user_param_insts callee) = (if has_buf then 1 else 0) + LENGTH params /\
       (!k. k < LENGTH (fn_user_param_insts callee) ==>
          param_inst_at k (EL k (fn_user_param_insts callee)))``;
@@ -5315,6 +5316,56 @@ Proof
   simp[FILTER_EQ_NIL, EVERY_MEM]
 QED
 
+val physical_index_callees = ``\ctx.
+  !nm callee. internal_label_ok nm /\
+    lookup_function nm ctx.ctx_functions = SOME callee ==>
+    LENGTH (FILTER (\i. is_param_opcode i.inst_opcode) (fn_entry_insts callee)) =
+      LENGTH (fn_user_param_insts callee) + 1``;
+
+Triviality checked_index_physical_parameter_count:
+  ^stmt_no_param_suffix /\ lowering_context_ok ctx /\
+  (!nm. internal_label_ok nm ==> ^indexed_callee_package tops deploy target ctx nm) ==>
+  ^physical_index_callees ctx
+Proof
+  BETA_TAC >> disch_then (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC) >>
+  rpt gen_tac >> strip_tac >>
+  qpat_x_assum `!nm. internal_label_ok nm ==> _` (qspec_then `nm` mp_tac) >>
+  asm_simp_tac bool_ss [] >>
+  disch_then (qspec_then `callee` mp_tac) >> asm_simp_tac bool_ss [] >> strip_tac >>
+  drule_all after_retpc_parameter_free >> strip_tac >>
+  drule_all internal_function_parameter_prefix_with_retpc >> strip_tac >>
+  `ALL_DISTINCT (fn_insts callee)` by
+    (`MEM callee ctx.ctx_functions` by metis_tac[lookup_function_MEM] >>
+     drule lowering_context_ok_static_integrity >> strip_tac >>
+     drule_all ctx_inst_ids_distinct_fn >> disch_then (irule o MATCH_MP ALL_DISTINCT_MAP)) >>
+  `fn_entry_insts callee = bb.bb_instructions` by
+    simp[callLayoutDefsTheory.fn_entry_insts_def] >>
+  `ALL_DISTINCT (fn_entry_insts callee) /\
+    (!i. MEM i (fn_entry_insts callee) ==> MEM i (fn_insts callee))` by
+    (qpat_assum `fn_entry_insts callee = _` SUBST1_TAC >>
+     Cases_on `callee.fn_blocks` >>
+     gvs[entry_block_def, fn_insts_def, fn_insts_blocks_def, ALL_DISTINCT_APPEND]) >>
+  `LENGTH (fn_user_param_insts callee) + 1 <=
+     LENGTH (FILTER (\i. is_param_opcode i.inst_opcode) (fn_entry_insts callee))` by
+    (simp[FILTER_APPEND] >> decide_tac) >>
+  `LENGTH (FILTER (\i. is_param_opcode i.inst_opcode) (fn_entry_insts callee)) <=
+     LENGTH (FILTER (\i. is_param_opcode i.inst_opcode) (added_insts entry after))` by
+    (`ALL_DISTINCT (FILTER (\i. is_param_opcode i.inst_opcode) (fn_entry_insts callee))` by
+       (irule FILTER_ALL_DISTINCT >> first_assum ACCEPT_TAC) >>
+     pop_assum (fn th => PURE_REWRITE_TAC [GSYM (MATCH_MP ALL_DISTINCT_CARD_LIST_TO_SET th)]) >>
+     irule arithmeticTheory.LESS_EQ_TRANS >>
+     qexists_tac `CARD (set (FILTER (\i. is_param_opcode i.inst_opcode) (added_insts entry after)))` >>
+     simp_tac bool_ss [CARD_LIST_TO_SET] >>
+     irule CARD_SUBSET >> simp_tac (srw_ss()) [SUBSET_DEF, MEM_FILTER] >>
+     metis_tac[]) >>
+  irule arithmeticTheory.LESS_EQUAL_ANTISYM >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  qpat_assum `LENGTH (fn_user_param_insts callee) = _` (fn th => PURE_REWRITE_TAC [th]) >>
+  qpat_assum `LENGTH (FILTER (\i. is_param_opcode i.inst_opcode) (added_insts entry after)) = _`
+    (fn th => PURE_REWRITE_TAC [GSYM th]) >>
+  first_assum ACCEPT_TAC
+QED
+
 Triviality register_decoder_no_invoke:
   (opc = CALLDATALOAD \/ opc = DLOAD) ==>
   ^contained_unit_invokes func Q (compile_abi_decode_to_buf dst src opc bop hi info)
@@ -6237,9 +6288,10 @@ Triviality runtime_unit_invoke_index:
   lower_vyper_runtime_unit tops rpolicy = SOME unit /\
   lowering_context_ok unit.cu_context /\
   check_contract F layouts addr [(NONE,tops)] = SOME art ==>
-  !func inst.
+  ^physical_index_callees unit.cu_context /\
+  (!func inst.
     MEM func unit.cu_context.ctx_functions /\ MEM inst (fn_insts func) /\
-    inst.inst_opcode = INVOKE ==> ^runtime_invoke_index_at func inst
+    inst.inst_opcode = INVOKE ==> ^runtime_invoke_index_at func inst)
 Proof
   BETA_TAC >> disch_then (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC) >>
   drule user_parameter_suffix_from_statements >> disch_tac >>
@@ -6274,6 +6326,10 @@ Proof
   impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
   disch_then (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC) >>
   RULE_ASSUM_TAC (SIMP_RULE bool_ss [] o full_beta) >> simp_tac bool_ss [] >>
+  conj_tac
+  >- (match_mp_tac (full_beta (Q.INST [`tops` |-> `tops`, `deploy` |-> `F`,
+       `target` |-> `rpolicy.rpol_target`] checked_index_physical_parameter_count)) >>
+      rpt conj_tac >> first_assum ACCEPT_TAC) >>
   qx_genl_tac [`func`,`inst`] >> strip_tac >>
   `!i v. MEM i (fn_insts func) /\ i.inst_opcode <> ASSIGN /\ MEM v i.inst_outputs ==>
     FILTER (\w. MEM v w.inst_outputs) (fn_insts func) = [i]` by
@@ -6534,9 +6590,10 @@ Triviality deploy_unit_invoke_index:
   lower_vyper_deploy_unit tops rpolicy runtime_bc = SOME unit /\
   lowering_context_ok unit.cu_context /\
   check_contract T layouts addr [(NONE,tops)] = SOME art ==>
-  !func inst.
+  ^physical_index_callees unit.cu_context /\
+  (!func inst.
     MEM func unit.cu_context.ctx_functions /\ MEM inst (fn_insts func) /\
-    inst.inst_opcode = INVOKE ==> ^deploy_invoke_index_at func inst
+    inst.inst_opcode = INVOKE ==> ^deploy_invoke_index_at func inst)
 Proof
   BETA_TAC >> disch_then (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC) >>
   drule user_parameter_suffix_from_statements >> disch_tac >>
@@ -6585,6 +6642,14 @@ Proof
       (ACCEPT_TAC o SIMP_RULE (srw_ss()) [])) >>
   disch_then (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC) >>
   RULE_ASSUM_TAC (SIMP_RULE bool_ss [] o full_beta) >> simp_tac bool_ss [] >>
+  conj_tac
+  >- (qpat_assum `unit.cu_context.ctx_functions = raw.ctx_functions`
+        (fn th => PURE_REWRITE_TAC [th]) >>
+      mp_tac (full_beta (Q.INST [`tops` |-> `tops`, `deploy` |-> `T`,
+        `ctx` |-> `raw`, `target` |-> `rpolicy.rpol_target`]
+        checked_index_physical_parameter_count)) >>
+      impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+      simp_tac bool_ss []) >>
   qx_genl_tac [`func`,`inst`] >> strip_tac >>
   `!i v. MEM i (fn_insts func) /\ i.inst_opcode <> ASSIGN /\ MEM v i.inst_outputs ==>
     FILTER (\w. MEM v w.inst_outputs) (fn_insts func) = [i]` by
@@ -6624,12 +6689,62 @@ Proof
     (fn opc => simp_tac bool_ss [mem,opc]))
 QED
 
-Theorem lowering_invoke_index:
-  ^stmt_no_param_suffix ==> ^lowering_invoke_index_statement
+val (lowering_index_unit, lowering_index_sites) = dest_imp lowering_invoke_index_statement;
+
+Triviality lowering_invoke_index_and_callee_counts:
+  ^stmt_no_param_suffix ==> ^lowering_index_unit ==>
+  ^physical_index_callees unit.cu_context /\ ^lowering_index_sites
 Proof
-  strip_tac >> Cases_on `deploy` >> simp_tac bool_ss [] >>
+  BETA_TAC >> strip_tac >> Cases_on `deploy` >> simp_tac bool_ss [] >>
   (disch_then (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC) >>
    FIRST (map (match_mp_tac o SIMP_RULE bool_ss [] o full_beta)
      [deploy_unit_invoke_index, runtime_unit_invoke_index]) >>
    rpt conj_tac >> first_assum ACCEPT_TAC)
+QED
+
+Theorem lowering_invoke_index:
+  ^stmt_no_param_suffix ==> ^lowering_invoke_index_statement
+Proof
+  disch_then (fn suffix => disch_then (fn lowered =>
+    ACCEPT_TAC (CONJUNCT2
+      (MP (MP (full_beta lowering_invoke_index_and_callee_counts) suffix) lowered))))
+QED
+
+Triviality decode_rotate_invoke_length:
+  decode_invoke inst = SOME (nm,args) ==>
+  LENGTH (rotate_invoke_ops inst.inst_operands) = LENGTH args + 1
+Proof
+  Cases_on `inst.inst_operands` >> simp[decode_invoke_def] >>
+  Cases_on `h` >> simp[rotate_invoke_ops_def]
+QED
+
+Theorem lowering_invoke_physical_arity:
+  ^stmt_no_param_suffix ==> ^lowering_index_unit ==>
+  !func inst nm args callee.
+    MEM func unit.cu_context.ctx_functions /\ MEM inst (fn_insts func) /\
+    inst.inst_opcode = INVOKE /\ decode_invoke inst = SOME (nm,args) /\
+    lookup_function nm unit.cu_context.ctx_functions = SOME callee ==>
+    LENGTH (rotate_invoke_ops inst.inst_operands) =
+    LENGTH (FILTER (\i. is_param_opcode i.inst_opcode) (fn_entry_insts callee))
+Proof
+  disch_then (fn suffix => disch_then (fn lowered =>
+    CONJUNCTS_THEN2 ASSUME_TAC ASSUME_TAC
+      (MP (MP (full_beta lowering_invoke_index_and_callee_counts) suffix) lowered))) >>
+  qx_genl_tac [`func`,`inst`,`nm`,`args`,`callee`] >>
+  disch_then (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC) >>
+  drule decode_rotate_invoke_length >> disch_tac >>
+  qpat_x_assum `!func inst. _` (qspecl_then [`func`,`inst`] mp_tac) >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  strip_tac >>
+  `internal_label_ok nm /\ LENGTH args = LENGTH (fn_user_param_insts callee)` by
+    (qpat_x_assum `decode_invoke inst = SOME (nm',args')` mp_tac >>
+     qpat_x_assum `lookup_function nm' _ = SOME callee'` mp_tac >>
+     qpat_x_assum `LENGTH args' = LENGTH (fn_user_param_insts callee')` mp_tac >>
+     qpat_x_assum `nm' = internal_fn_label _ _ _ _` mp_tac >>
+     qpat_assum `decode_invoke inst = SOME (nm,args)` (fn th => PURE_REWRITE_TAC [th]) >>
+     simp_tac bool_ss [optionTheory.SOME_11, PAIR_EQ] >>
+     rpt strip_tac >> gvs[internal_label_ok_def, internal_fn_label_prefix]) >>
+  qpat_x_assum `!nm callee. internal_label_ok nm /\ _ ==> _`
+    (qspecl_then [`nm`, `callee`] mp_tac) >>
+  asm_simp_tac bool_ss []
 QED
