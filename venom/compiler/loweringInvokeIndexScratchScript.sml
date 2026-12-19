@@ -4931,3 +4931,72 @@ Proof
   drule_all added_insts_append >> simp[EVERY_APPEND] >>
   metis_tac[no_invoke_steps_imply_contained]
 QED
+
+Triviality typed_internal_package_body:
+  check_contract deploy layouts addr [(NONE,tops)] = SOME art /\
+  MEM src (FST (SND (classify_functions tops))) /\
+  set_internal_package_target target (package_internal_fn tops tr keys deploy extent src) =
+    (label,ce,params,has_rb,nr,key,trans,view,ctor,cap,ss,rt) ==>
+  ^index_environment tops deploy target ce /\
+  ?env src_ret next. env.fn_sigs = art.cta_fn_sigs /\ type_stmts env src_ret ss = SOME next
+Proof
+  BETA_TAC >> strip_tac >> PairCases_on `src` >>
+  drule (iffLR (SPEC_ALL loweringShapePropsTheory.MEM_classify_internal)) >>
+  strip_tac >> gvs[constSubstTheory.subst_consts_fn_def] >>
+  qpat_x_assum `set_internal_package_target _ _ = _` mp_tac >>
+  simp[package_internal_fn_def, set_internal_package_target_def,
+       update_cenv_nonreentrant_def] >> strip_tac >>
+  conj_tac
+  >- (gvs[build_compile_env_def, LET_THM] >> rpt (pairarg_tac >> gvs[])) >>
+  drule_all (SIMP_RULE (srw_ss()) [] (Q.INST [`vis` |-> `Internal`,
+    `env` |-> `function_entry_env art [(NONE,tops)] NONE Internal formals`]
+    checked_compiled_function_typing)) >>
+  simp[IS_SOME_EXISTS] >> metis_tac[]
+QED
+
+Triviality checked_index_in_packaged_internal:
+  check_contract deploy layouts addr [(NONE,tops)] = SOME art /\
+  compile_internal_fn_bodies packages start = ((),final) /\
+  extract_context_with_internals entry_name packages final = SOME (unit.cu_context,data) /\
+  ALL_DISTINCT (MAP FST (internal_fn_descriptors packages)) /\
+  EVERY (\d. ~isPREFIX "@" (FST d) /\
+    ~MEM (FST d) (MAP (\bb. bb.bb_label) (all_blocks start)))
+    (internal_fn_descriptors packages) /\
+  packages = MAP (set_internal_package_target target o
+    package_internal_fn tops tr keys deploy extent) sources /\
+  (!src. MEM src sources ==> MEM src (FST (SND (classify_functions tops)))) /\
+  lowering_context_ok unit.cu_context /\
+  (!nm. ^indexed_callee_package tops deploy target unit.cu_context nm) /\
+  MEM func unit.cu_context.ctx_functions /\ func.fn_name <> entry_name /\
+  (!i v. MEM i (fn_insts func) /\ i.inst_opcode <> ASSIGN /\ MEM v i.inst_outputs ==>
+    FILTER (\w. MEM v w.inst_outputs) (fn_insts func) = [i]) ==>
+  EVERY (\i. i.inst_opcode = INVOKE ==> ^invoke_index_at func i) (fn_insts func)
+Proof
+  BETA_TAC >> disch_then (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC) >>
+  `ALL_DISTINCT (MAP (\bb. bb.bb_label) func.fn_blocks)` by
+    (drule lowering_context_ok_bridge >> simp[EVERY_MEM, fn_labels_def] >> metis_tac[]) >>
+  drule_all extract_internal_instruction_cut >> strip_tac >>
+  qpat_x_assum `MEM (_,_,_,_,_,_,_,_,_,_,_,_) packages` mp_tac >>
+  simp[MEM_MAP, combinTheory.o_DEF] >> strip_tac >>
+  rename1 `MEM src sources` >>
+  `MEM src (FST (SND (classify_functions tops)))` by metis_tac[] >>
+  qpat_x_assum `(_,_,_,_,_,_,_,_,_,_,_,_) = set_internal_package_target _ _`
+    (assume_tac o SYM) >>
+  drule_all (BETA_RULE typed_internal_package_body) >> strip_tac >>
+  simp[EVERY_MEM] >> rpt strip_tac >>
+  mp_tac (full_beta (Q.INST [`Q` |-> `^invoke_index_at func`, `tops` |-> `tops`,
+    `deploy` |-> `deploy`, `target` |-> `target`, `func` |-> `func`, `ce` |-> `ce`,
+    `params` |-> `params`, `has_rb` |-> `has_buf`, `nr` |-> `nr`, `key` |-> `key`,
+    `trans` |-> `trans`, `view` |-> `view`, `ctor` |-> `ctor`, `cap` |-> `ilen`,
+    `ss` |-> `ss`, `rt` |-> `ret`, `entry` |-> `entry`, `after` |-> `after`]
+    index_internal_generator)) >>
+  impl_tac
+  >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+      gen_tac >> strip_tac >>
+      match_mp_tac (full_beta (Q.INST [`addr` |-> `addr`, `art` |-> `art`,
+        `deploy` |-> `deploy`, `env` |-> `env`, `layouts` |-> `layouts`,
+        `next` |-> `next`, `src_ret` |-> `src_ret`, `target` |-> `target`,
+        `tops` |-> `tops`, `unit` |-> `unit`] checked_stmts_invoke_index)) >>
+      rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  simp[EVERY_MEM] >> disch_then (qspec_then `i` mp_tac) >> simp[]
+QED
