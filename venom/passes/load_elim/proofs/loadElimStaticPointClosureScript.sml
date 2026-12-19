@@ -107,6 +107,22 @@ Proof
   fs[] >> metis_tac[]
 QED
 
+Theorem le_round_body_rewrite_at:
+  le_round_body_rewrites fn out /\
+  lookup_block lbl fn.fn_blocks = SOME bb /\ lookup_block lbl out.fn_blocks = SOME tb /\
+  LENGTH bb.bb_instructions <= LENGTH tb.bb_instructions /\
+  m + LENGTH bb.bb_instructions = n + LENGTH tb.bb_instructions /\
+  get_instruction bb n = SOME i ==>
+  ?j. get_instruction tb m = SOME j /\ le_round_inst_rewrite i j
+Proof
+  strip_tac >> fs[get_instruction_def, AllCaseEqs()] >>
+  `m < LENGTH tb.bb_instructions /\
+   m = LENGTH tb.bb_instructions - LENGTH bb.bb_instructions + n` by decide_tac >>
+  qpat_assum `!lbl bb tb n. _ ==> _`
+    (qspecl_then [`lbl`, `bb`, `tb`, `n`] mp_tac) >>
+  simp[]
+QED
+
 Theorem le_round_point_replacement:
   lookup_block lbl fn.fn_blocks = SOME bb /\
   lookup_block lbl (FST (load_elim_one su ctx g result original fn)).fn_blocks = SOME tb /\
