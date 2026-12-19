@@ -104,7 +104,7 @@ Overload "le_round_closure" = “\original fn su.
   cfg_analyze fn = cfg_analyze original /\ fn_entry_label fn = fn_entry_label original /\
   EVERY (\i. i.inst_opcode <> MEMTOP) (fn_insts fn) /\
   le_round_name_bound original fn su /\ le_round_points original fn /\
-  le_round_preserves_allocations original fn /\
+  le_round_body_rewrites original fn /\
   (!pb v. MEM pb original.fn_blocks /\ def_available_at original pb NONE v ==>
     ?pb'. MEM pb' fn.fn_blocks /\ pb'.bb_label = pb.bb_label /\
       def_available_at fn pb' NONE v)”
@@ -115,10 +115,9 @@ Triviality le_round_closure_initial:
   le_round_name_bound fn fn su ==>
   le_round_closure fn fn su
 Proof
-  strip_tac >> drule le_round_preserves_allocations_refl >>
-  simp[] >> strip_tac >> rpt conj_tac
+  strip_tac >> simp[] >> rpt conj_tac
   >- (rpt strip_tac >> `ob = bb` by metis_tac[same_label_same_block] >> gvs[])
-  >- first_assum ACCEPT_TAC >>
+  >- ACCEPT_TAC (SIMP_RULE (srw_ss()) [] le_round_body_rewrites_refl) >>
   metis_tac[]
 QED
 
@@ -211,18 +210,25 @@ Proof
   `fn_cfg_edge out = fn_cfg_edge fn` by
     (qpat_x_assum `out = _` SUBST1_TAC >> simp[FUN_EQ_THM, le_round_cfg_edge]) >>
   `wf_function out` by metis_tac[le_round_preserves_wf_function] >>
-  `le_round_preserves_allocations fn out` by
-    (match_mp_tac (Q.INST [`ctx` |-> `visit`, `fn` |-> `fn`,
-       `g` |-> `cfg_analyze original`] le_round_preserves_allocations) >>
-     simp[] >> metis_tac[]) >>
-  `le_round_preserves_allocations original out` by
+  `le_round_body_rewrites fn out` by
+    (qpat_assum `out = _` SUBST1_TAC >>
+     qpat_assum `le_configured_context visit`
+       (ACCEPT_TAC o MATCH_MP (Q.INST [`fn` |-> `fn`, `su` |-> `su`,
+         `g` |-> `cfg_analyze original`, `result` |-> `result`, `original` |-> `original`]
+         le_round_body_rewrites_step))) >>
+  `le_round_body_rewrites original out` by
     (mp_tac (Q.INST [`fn` |-> `fn`, `original` |-> `original`, `out` |-> `out`]
-       le_round_preserves_allocations_trans) >>
-     impl_tac
-     >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
-         >- metis_tac[] >- metis_tac[] >>
-         metis_tac[le_round_body_lengths]) >>
-     simp[]) >>
+       le_round_body_rewrites_trans) >>
+     impl_tac >| [ALL_TAC, disch_then ACCEPT_TAC] >>
+     conj_tac >- first_assum ACCEPT_TAC >> conj_tac >- first_assum ACCEPT_TAC >>
+     rpt strip_tac >>
+     `?bb. lookup_block lbl fn.fn_blocks = SOME bb` by
+       metis_tac[le_round_current_label_lookup, lookup_block_MEM, lookup_block_label] >>
+     qexists `bb` >> simp[] >>
+     `MEM bb fn.fn_blocks /\ MEM ob original.fn_blocks` by metis_tac[lookup_block_MEM] >>
+     `ob.bb_label = bb.bb_label` by metis_tac[lookup_block_label] >>
+     conj_tac >- metis_tac[] >>
+     qpat_assum `out = _` SUBST1_TAC >> irule le_round_block_length >> metis_tac[]) >>
   rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
   >~ [`fn_inst_wf out`] >- metis_tac[le_round_preserves_fn_inst_wf]
   >~ [`fn_cfg_edge out = _`] >- metis_tac[]
@@ -344,7 +350,8 @@ Triviality le_round_stage_fold:
       (FST (FOLDL (le_frozen_visit original) acc contexts))
       (SND (FOLDL (le_frozen_visit original) acc contexts)) s
 Proof
-  strip_tac >> Induct >> SIMP_TAC bool_ss [FOLDL, EVERY_DEF] >>
+  strip_tac >> Induct >> SIMP_TAC bool_ss [FOLDL, EVERY_DEF]
+  >- (rpt strip_tac >> first_assum ACCEPT_TAC) >>
   rpt gen_tac >>
   disch_then (CONJUNCTS_THEN2 strip_assume_tac
     (CONJUNCTS_THEN2 assume_tac assume_tac)) >>

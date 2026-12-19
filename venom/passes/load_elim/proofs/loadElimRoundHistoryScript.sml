@@ -316,6 +316,18 @@ Proof
   simp[GSYM markerTheory.Abbrev_def] >> metis_tac[]
 QED
 
+Theorem le_round_body_rewrites_preserve_allocations:
+  wf_function fn /\ wf_function out /\ le_round_body_rewrites fn out ==>
+  le_round_preserves_allocations fn out
+Proof
+  strip_tac >> qx_genl_tac [`bb`, `tb`, `n`] >> strip_tac >>
+  `lookup_block bb.bb_label fn.fn_blocks = SOME bb /\
+   lookup_block bb.bb_label out.fn_blocks = SOME tb` by metis_tac[wf_lookup_block] >>
+  qpat_assum `le_round_body_rewrites fn out`
+    (qspecl_then [`bb.bb_label`, `bb`, `tb`, `n`] mp_tac) >>
+  simp[] >> strip_tac >> gvs[passSharedDefsTheory.mk_assign_inst_def, passSharedDefsTheory.mk_nop_inst_def]
+QED
+
 Triviality le_padded_dyn_alloc_site:
   padded_exec_equiv G s t /\
   (!v. MEM (Var v) i.inst_operands ==> v NOTIN G) ==>
