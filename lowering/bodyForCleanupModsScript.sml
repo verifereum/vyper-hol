@@ -124,7 +124,7 @@ Theorem for_nonslot_body_handle_mods:
                                       allocas_below_fmp u))
 Proof
   strip_tac >> drule_all for_body_cleanup_full_mods >>
-  disch_then (mp_then (Pat `gas_outcome_full_mods F _ _ _ _ _ _ _ _`) mp_tac
+  disch_then (mp_then (Pat `gas_outcome_full_mods _ _ _ _ _ _ _ _ _`) mp_tac
     gas_outcome_full_mods_post_mono) >> disch_then irule >>
   conj_tac >- (rpt gen_tac >> BETA_TAC >> strip_tac >>
     gvs[evaluation_state_accfupds, evaluation_state_fupdfupds] >>

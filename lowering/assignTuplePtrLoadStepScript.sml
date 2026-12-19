@@ -118,7 +118,8 @@ Proof
     (step_taint (mk_inst sa.cs_next_id opc args [out]) s (update_var out w s) tn)
     (OK (update_var out w s with vs_inst_idx := SUC s.vs_inst_idx))` by
     (qpat_assum `!out. step_inst_base _ _ = _` (qspec_then `out` assume_tac) >>
-     drule_at (Pat `step_inst_base _ _ = _`) straight_line_ptr_edge >>
+     drule_at (Pat `step_inst_base _ _ = _`)
+       (SRULE [] (Q.INST [`retaint` |-> `F`] straight_line_ptr_edge)) >>
      simp[mk_inst_def] >> disch_then irule >> gvs[mk_inst_def] >>
      metis_tac[]) >>
   drule (cj 2 gas_path_ptr_rules) >> disch_then (qspec_then `0` mp_tac) >>

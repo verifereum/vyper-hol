@@ -494,7 +494,7 @@ Proof
   >- (qexistsl_tac [`[]`, `[]`, `FEMPTY`] >> simp[] >>
       irule frame_reachable_entry >> metis_tac[])
   >- (qexistsl_tac [`stk`, `PG`, `step_prov PG G inst s'`] >> simp[] >>
-      irule frame_reachable_next >> metis_tac[])
+      irule (SRULE [] (Q.SPEC `F` frame_reachable_next)) >> metis_tac[])
   >- (qexistsl_tac [`stk`, `PG`, `entry_prov fn s' G`] >> simp[] >>
       irule frame_reachable_block >> metis_tac[])
   >- (qexistsl_tac [`<| cf_fn := fn; cf_inst := inst; cf_state := s;
