@@ -607,20 +607,6 @@ Proof
   metis_tac[pin_obs_subset, SUBSET_DEF, fn_obs_output_operand]
 QED
 
-Triviality pin_address_maps:
-  inst_wf i ==>
-  OPTION_MAP (\ops. ops.iao_ofst)
-    (mem_write_ops (i with inst_operands := MAP f i.inst_operands)) =
-  OPTION_MAP (\ops. f ops.iao_ofst) (mem_write_ops i) /\
-  OPTION_MAP (\ops. ops.iao_ofst)
-    (mem_read_ops (i with inst_operands := MAP f i.inst_operands)) =
-  OPTION_MAP (\ops. f ops.iao_ofst) (mem_read_ops i)
-Proof
-  Cases_on `i.inst_opcode` >> simp[mem_write_ops_def, mem_read_ops_def] >>
-  rw[inst_wf_def, LENGTH_EQ_NUM_compute] >> gvs[GSYM MAP_REVERSE] >>
-  simp[REVERSE_APPEND] >> Cases_on `REVERSE l1` >> simp[]
-QED
-
 Triviality pin_addr_only_count:
   ptr_addr_only v i <=>
   (LENGTH (FILTER ($= (Var v)) i.inst_operands) = 1 /\
@@ -699,7 +685,8 @@ Triviality pin_addr_only_forward:
   ptr_addr_only v (i with inst_operands := MAP f i.inst_operands)
 Proof
   strip_tac >>
-  drule pin_address_maps >> disch_then (qspec_then `f` strip_assume_tac) >>
+  drule mem_write_address_map >> disch_then (qspec_then `f` assume_tac) >>
+  drule mem_read_address_map >> disch_then (qspec_then `f` assume_tac) >>
   qabbrev_tac `w = OPTION_MAP (\ops. ops.iao_ofst) (mem_write_ops i)` >>
   qabbrev_tac `r = OPTION_MAP (\ops. ops.iao_ofst) (mem_read_ops i)` >>
   `?a. MEM a i.inst_operands /\ f a = Var v` by
@@ -826,7 +813,7 @@ Proof
   drule (iffLR pin_inst_members) >> strip_tac >> gvs[AllCaseEqs()]
   >- fs[mem_write_ops_def] >>
   `inst_wf i` by metis_tac[fn_inst_wf_def, fn_insts_def, MEM_fn_insts_blocks_iff] >>
-  drule pin_address_maps >>
+  drule mem_write_address_map >>
   disch_then (qspec_then `subst_op_map (assign_elim_copies fn)` mp_tac) >>
   simp[GSYM subst_operands_map_def] >> Cases_on `mem_write_ops i` >>
   gvs[] >> strip_tac >>

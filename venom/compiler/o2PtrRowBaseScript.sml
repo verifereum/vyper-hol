@@ -1,7 +1,7 @@
 Theory o2PtrRowBase
 Ancestors
   o2PtrRow o1PassContract ptrDiscipline fmpRestoreCheck memLocDefs
-  pointerConfinedDefs venomInst list pred_set words
+  pointerConfinedDefs venomInst venomWf list pred_set words
 
 Definition ptr_defs_ok_def:
   ptr_defs_ok P fn <=>
@@ -105,4 +105,25 @@ Theorem src_inv_of_o2_defs:
 Proof
   rw[src_inv_of_def, ptr_discipline_of_run_ok] >>
   first_x_assum drule >> gvs[EVERY_MEM] >> metis_tac[]
+QED
+
+Theorem mem_write_address_map:
+  inst_wf inst ==>
+  OPTION_MAP (\ops. ops.iao_ofst)
+    (mem_write_ops (inst with inst_operands := MAP f inst.inst_operands)) =
+  OPTION_MAP (\ops. f ops.iao_ofst) (mem_write_ops inst)
+Proof
+  Cases_on `inst.inst_opcode` >> simp[mem_write_ops_def] >>
+  rw[inst_wf_def, LENGTH_EQ_NUM_compute] >> gvs[]
+QED
+
+Theorem mem_read_address_map:
+  inst_wf inst ==>
+  OPTION_MAP (\ops. ops.iao_ofst)
+    (mem_read_ops (inst with inst_operands := MAP f inst.inst_operands)) =
+  OPTION_MAP (\ops. f ops.iao_ofst) (mem_read_ops inst)
+Proof
+  Cases_on `inst.inst_opcode` >> simp[mem_read_ops_def] >>
+  rw[inst_wf_def, LENGTH_EQ_NUM_compute] >> gvs[GSYM MAP_REVERSE] >>
+  simp[REVERSE_APPEND] >> Cases_on `REVERSE l1` >> simp[]
 QED

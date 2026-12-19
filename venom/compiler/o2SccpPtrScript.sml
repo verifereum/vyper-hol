@@ -590,27 +590,6 @@ Proof
   metis_tac[fn_obs_output_operand]
 QED
 
-Triviality mem_write_address_map:
-  inst_wf inst ==>
-  OPTION_MAP (\ops. ops.iao_ofst)
-    (mem_write_ops (inst with inst_operands := MAP f inst.inst_operands)) =
-  OPTION_MAP (\ops. f ops.iao_ofst) (mem_write_ops inst)
-Proof
-  Cases_on `inst.inst_opcode` >> simp[mem_write_ops_def] >>
-  rw[inst_wf_def, LENGTH_EQ_NUM_compute] >> gvs[]
-QED
-
-Triviality mem_read_address_map:
-  inst_wf inst ==>
-  OPTION_MAP (\ops. ops.iao_ofst)
-    (mem_read_ops (inst with inst_operands := MAP f inst.inst_operands)) =
-  OPTION_MAP (\ops. f ops.iao_ofst) (mem_read_ops inst)
-Proof
-  Cases_on `inst.inst_opcode` >> simp[mem_read_ops_def] >>
-  rw[inst_wf_def, LENGTH_EQ_NUM_compute] >> gvs[GSYM MAP_REVERSE] >>
-  simp[REVERSE_APPEND] >> Cases_on `REVERSE l1` >> simp[]
-QED
-
 Triviality sccp_filter_var:
   const_subst_op vals (Var v) = Var v ==>
   FILTER ($= (Var v)) (MAP (const_subst_op vals) ops) = FILTER ($= (Var v)) ops
