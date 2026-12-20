@@ -42,7 +42,7 @@ QED
 Triviality fresh_vars_keeps_code:
   !n first outs last.
     fresh_vars n first = (outs,last) ==>
-    same_blocks first last /\ first.cs_current_insts = last.cs_current_insts /\
+    LENGTH outs = n /\ same_blocks first last /\ first.cs_current_insts = last.cs_current_insts /\
     first.cs_next_id = last.cs_next_id
 Proof
   Induct >> simp[fresh_vars_def, comp_return_def, comp_bind_def, same_blocks_def] >>
@@ -53,7 +53,7 @@ QED
 Triviality multi_invoke_suffix:
   emit_multi_op INVOKE ops n first = (outs,last) ==>
   same_blocks first last /\ ci_mono first last /\
-  ?names. outs = MAP Var names /\
+  ?names. outs = MAP Var names /\ LENGTH names = n /\
           emitted_insts first last = [mk_inst first.cs_next_id INVOKE ops names]
 Proof
   strip_tac >>
@@ -112,6 +112,7 @@ Triviality intcall_invoke_origins_and_operands:
     cs_extends after_invoke end_call /\ same_blocks before_invoke after_invoke /\
     emitted_insts before_invoke after_invoke = [call_inst] /\
     call_inst.inst_opcode = INVOKE /\
+    LENGTH call_inst.inst_outputs = returns_count /\
     decode_invoke call_inst = SOME
       (internal_fn_label (cenv.ce_func_ids (nsid_to_string func_id))
         (nsid_to_string func_id) (cenv.ce_func_param_types (nsid_to_string func_id))
@@ -146,6 +147,7 @@ Proof
       cs_extends after_invoke end_call /\ same_blocks before_invoke after_invoke /\
       emitted_insts before_invoke after_invoke = [call_inst] /\
       call_inst.inst_opcode = INVOKE /\
+      LENGTH call_inst.inst_outputs = ret_count /\
       decode_invoke call_inst = SOME
         (internal_fn_label (cenv.ce_func_ids (nsid_to_string func_id))
           (nsid_to_string func_id) (cenv.ce_func_param_types (nsid_to_string func_id))
@@ -1277,6 +1279,7 @@ val direct_invoke_cut = ``\ce id es start end_call func inst.
       same_blocks before_invoke after_invoke /\
       emitted_insts before_invoke after_invoke = [inst] /\
       inst.inst_opcode = INVOKE /\
+      LENGTH inst.inst_outputs = returns_count /\
       decode_invoke inst = SOME
         (internal_fn_label (ce.ce_func_ids (nsid_to_string id))
           (nsid_to_string id) (ce.ce_func_param_types (nsid_to_string id))
@@ -7761,6 +7764,8 @@ Triviality checked_module_invoke_size:
     decode_invoke inst = SOME
       (internal_fn_label (build_func_ids_mods 0 mods (nsid_to_string (src,name)))
         (nsid_to_string (src,name)) (MAP SND formals) deploy,args) /\
+    LENGTH inst.inst_outputs = returns_stack_count
+      (\s. MAP (FST o SND) (get_struct_fields (make_struct_fields_map_mods mods) s)) ret /\
     LENGTH (rotate_invoke_ops inst.inst_operands) =
       LENGTH formals +
       (if returns_stack_count
@@ -7801,6 +7806,10 @@ Proof
   conj_tac >- first_assum ACCEPT_TAC >>
   conj_tac >- first_assum ACCEPT_TAC >>
   conj_tac >- fs[] >>
+  conj_tac
+  >- (qpat_assum `LENGTH inst.inst_outputs = _` SUBST1_TAC >>
+      qpat_assum `ce.ce_func_info = _` (fn eq => fs[eq, compute_func_info_def]) >>
+      Cases_on `ret` >> gvs[compute_func_info_def]) >>
   qpat_x_assum `LENGTH (rotate_invoke_ops _) = _` SUBST1_TAC >>
   qpat_assum `LENGTH supplied + LENGTH (omitted_defaults _ _ _) = _`
     (fn eq => PURE_REWRITE_TAC [eq]) >>
