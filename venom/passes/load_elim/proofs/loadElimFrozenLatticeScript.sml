@@ -980,6 +980,104 @@ Resume le_occ_memory_generated_geometry[access]:
 QED
 Finalise le_occ_memory_generated_geometry
 
+Theorem le_occ_memory_retained_geometry:
+  wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn /\ first_block_no_phi fn /\
+  le_reachable_ssa fn /\ fn_entry_state fn s0 /\ le_sites_ok C fn s0 /\
+  le_configured_context ctx /\ ctx.lctx_dfg = dfg_build_function fn /\
+  ctx.lctx_bp = bp_analyze (cfg_analyze fn) fn /\ ctx.lctx_addr_space = AddrSp_Memory /\
+  wf_alias_sets ctx.lctx_aliases /\
+  vs = frame_visits [] (trace_function fuel C fn s0) /\ le_dyn_rooted fn vs /\
+  h = pre ++ StepOcc bb n k u t :: tail /\ le_occ_prefix C fn s0 h i s /\
+  LENGTH (le_occ_visits h) < LENGTH vs /\ EVERY (le_occ_nonexempt fn) h /\
+  le_retained_key_occ ctx fn key accept (StepOcc bb n k u t) /\
+  le_key_demanded ctx vs (LENGTH (le_occ_visits pre)) key /\
+  rd = load_key_to_memloc ctx.lctx_dfg ctx.lctx_bp AddrSp_Memory key /\
+  (!aid. rd.ml_alloca = SOME (Allocation aid) /\
+    ~allocation_is_dynamic ctx.lctx_dfg (Allocation aid) ==> aid IN le_static_ids fn) /\
+  le_location_range (le_occ_site ctx.lctx_dfg fn pre u) rd a 32 ==>
+  le_occ_keeps AddrSp_Memory a (StepOcc bb n k u t)
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  qabbrev_tac `inst = EL n bb.bb_instructions` >>
+  qabbrev_tac `idx = LENGTH (le_occ_visits pre)` >>
+  `MEM (StepOcc bb n k u t) h` by simp[] >>
+  `le_occ_valid C fn (StepOcc bb n k u t)` by metis_tac[le_occ_prefix_member] >>
+  `inst_wf inst` by (drule_all le_occ_step_wf >> simp[Abbr `inst`]) >>
+  `~mem_check_exempt fn inst u` by
+    (qpat_assum `EVERY (le_occ_nonexempt fn) h`
+       (qspec_then `StepOcc bb n k u t` mp_tac o REWRITE_RULE [EVERY_MEM]) >>
+     simp[le_occ_nonexempt_def, Abbr `inst`]) >>
+  `le_occ_prefix C fn s0 pre inst u` by metis_tac[le_occ_prefix_step_split, markerTheory.Abbrev_def] >>
+  `idx < LENGTH vs` by
+    (qpat_x_assum `LENGTH (le_occ_visits h) < LENGTH vs` mp_tac >>
+     simp[Abbr `idx`, o2HistoryTraceBridgeTheory.le_occ_visits_append, o2HistoryTraceBridgeTheory.le_occ_visits_def]) >>
+  mp_tac (Q.INST [`es` |-> `pre`, `i` |-> `inst`, `s` |-> `u`] le_occ_prefix_trace_roots_at) >>
+  qpat_assum `Abbrev (idx = _)` (fn th => PURE_REWRITE_TAC [GSYM (REWRITE_RULE [markerTheory.Abbrev_def] th)]) >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >> strip_tac >>
+  `le_occ_site ctx.lctx_dfg fn pre u = le_site_at ctx.lctx_dfg vs idx` by
+    metis_tac[le_occ_site_at_visit] >>
+  `fn_entry_label fn = SOME s0.vs_current_bb` by fs[fn_entry_state_def] >>
+  assume_tac (MATCH_MP (Q.INST [`ctx` |-> `ctx`] le_analyze_accumulating_fixpoint)
+    (ASSUME ``wf_function fn``)) >>
+  mp_tac (Q.INST [`fuel` |-> `k`, `sites` |-> `le_site_at ctx.lctx_dfg vs idx`]
+    le_memory_retained_occ_keeps) >>
+  impl_tac >- suspend "retention" >>
+  simp[]
+QED
+
+Resume le_occ_memory_retained_geometry[retention]:
+  rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
+  >- simp[Abbr `inst`]
+  >- metis_tac[]
+  >- suspend "write_range" >>
+  suspend "separation"
+QED
+
+Resume le_occ_memory_retained_geometry[write_range]:
+  qx_genl_tac [`ops`, `w`, `v`, `aid`, `delta`, `off`, `len`] >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  mp_tac (Q.INST [`k` |-> `idx`, `es` |-> `pre`, `s` |-> `u`, `dfg` |-> `ctx.lctx_dfg`,
+    `bp` |-> `ctx.lctx_bp`, `len` |-> `len`] le_original_memory_access_geometry) >>
+  impl_tac >- (rpt conj_tac >> FIRST [first_assum ACCEPT_TAC, metis_tac[]]) >>
+  metis_tac[]
+QED
+
+Resume le_occ_memory_retained_geometry[separation]:
+  qx_genl_tac [`wk`, `bid`, `aid`, `b`, `z`, `x`, `l`, `off`, `len`] >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  drule_all (Q.INST [`s` |-> `u`, `aid` |-> `bid`] le_memory_invalidation_allocated_write) >>
+  disch_then (qx_choosel_then [`wr_ops`, `w`, `v`, `delta`] (map_every assume_tac o CONJUNCTS)) >>
+  mp_tac (Q.INST [`k` |-> `idx`, `es` |-> `pre`, `s` |-> `u`, `dfg` |-> `ctx.lctx_dfg`,
+    `bp` |-> `ctx.lctx_bp`, `aid` |-> `bid`, `ops` |-> `wr_ops`, `len` |-> `len`]
+    le_original_memory_access_geometry) >>
+  impl_tac >- (rpt conj_tac >> FIRST [first_assum ACCEPT_TAC, metis_tac[]]) >>
+  disch_then (CONJUNCTS_THEN2 (K ALL_TAC) assume_tac) >>
+  `dyn_sep vs /\ le_static_sites_ok fn vs idx` by
+    (qpat_x_assum `le_sites_ok _ _ _` (qspec_then `fuel` mp_tac o REWRITE_RULE [le_sites_ok_def]) >>
+     SIMP_TAC bool_ss [LET_THM] >> BETA_TAC >>
+     qpat_assum `vs = _` (fn eq => PURE_REWRITE_TAC [GSYM eq]) >> metis_tac[]) >>
+  mp_tac (Q.INST [`dfg` |-> `ctx.lctx_dfg`, `k` |-> `idx`, `a` |-> `b`, `b` |-> `x`, `w` |-> `l`]
+    le_demanded_sites_disjoint) >>
+  impl_tac >- suspend "demand" >>
+  simp[]
+QED
+
+Resume le_occ_memory_retained_geometry[demand]:
+  rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+  qx_gen_tac `id` >> disch_then (DISJ_CASES_THEN SUBST_ALL_TAC)
+  >- (Cases_on `allocation_is_dynamic ctx.lctx_dfg (Allocation aid)`
+      >- (`le_key_demanded ctx vs idx key` by fs[Abbr `idx`] >>
+          qpat_x_assum `le_key_demanded ctx vs idx key` mp_tac >>
+          PURE_REWRITE_TAC [le_key_demanded_def] >>
+          `(load_key_to_memloc ctx.lctx_dfg ctx.lctx_bp ctx.lctx_addr_space key).ml_alloca =
+            SOME (Allocation aid)` by metis_tac[] >>
+          simp[] >> metis_tac[gen_demanded_def]) >>
+      metis_tac[]) >>
+  Cases_on `allocation_is_dynamic ctx.lctx_dfg (Allocation bid)` >>
+  gvs[] >> metis_tac[gen_demanded_def, LESS_EQ_REFL]
+QED
+Finalise le_occ_memory_retained_geometry
+
 Theorem le_memory_singleton_operand_no_allocation:
   wf_function fn /\ fn_inst_wf fn /\ ssa_form fn /\
   le_configured_context ctx /\ ctx.lctx_config = memory_config /\
