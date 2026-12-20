@@ -496,6 +496,25 @@ Proof
   Cases_on `EL n (le_occ_visits es)` >> simp[visit_exempt_def]
 QED
 
+Theorem le_occ_trace_nonexempt:
+  vs = pre ++ rest /\
+  LIST_REL (\(j,x) (e,f,l,y). f = fn /\ j = l /\ x = y)
+    (le_occ_visits es ++ later) pre /\
+  EVERY (le_occ_nonexempt fn) es ==>
+  !j. j < LENGTH (le_occ_visits es) ==> ~visit_exempt (EL j vs)
+Proof
+  strip_tac >> qx_gen_tac `j` >> disch_tac >>
+  `j < LENGTH (le_occ_visits es ++ later)` by simp[] >>
+  drule_all frame_history_trace_prefix_index >>
+  disch_then (qspec_then `rest` strip_assume_tac) >>
+  `EL j (le_occ_visits es ++ later) = EL j (le_occ_visits es)` by simp[EL_APPEND1] >>
+  qpat_x_assum `EVERY (le_occ_nonexempt fn) es` mp_tac >>
+  PURE_REWRITE_TAC[le_occ_nonexempt_visits, EVERY_EL] >>
+  disch_then (qspec_then `j` mp_tac) >>
+  asm_rewrite_tac[visit_exempt_def] >>
+  Cases_on `EL j (le_occ_visits es)` >> simp[visit_exempt_def]
+QED
+
 Theorem le_dynamic_sites_disjoint:
   dyn_sep vs /\ k < LENGTH vs /\
   allocation_is_dynamic dfg (Allocation aid) /\
