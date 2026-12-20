@@ -596,10 +596,9 @@ Theorem le_frozen_round_position_step:
           def_available_at fn bb
             (SOME (EL (LENGTH bb.bb_instructions - LENGTH ob.bb_instructions + k)
               bb.bb_instructions)) u) /\
-  (!es i s. le_occ_prefix C fn s0 es i s ==>
-    ?oes oi os. le_occ_prefix C original os0 oes oi os /\
-      LIST_REL (le_round_history_pair original fn H) oes es /\
-      le_round_position original fn H os s) /\
+  le_occ_prefix C original os0 oes oi os /\
+  LIST_REL (le_round_history_pair original fn H) oes es /\
+  le_round_position original fn H os s /\
   DISJOINT H (set (fn_all_vars original)) /\
   le_configured_context ctx /\ ctx.lctx_dfg = dfg_build_function original /\
   (!v. bp_get_ptrs ctx.lctx_bp v = []) /\ wf_alias_sets ctx.lctx_aliases /\
@@ -631,9 +630,6 @@ Theorem le_frozen_round_position_step:
 Proof
   strip_tac >>
   `visit.lctx_addr_space = ctx.lctx_addr_space` by simp[] >>
-  qpat_assum `!es i s. le_occ_prefix C fn s0 es i s ==> _`
-    (qspecl_then [`es`, `i`, `s`] mp_tac) >>
-  impl_tac >- first_assum ACCEPT_TAC >> strip_tac >>
   rename1 `lookup_block os.vs_current_bb original.fn_blocks = SOME orig` >>
   rename1 `s.vs_inst_idx + LENGTH orig.bb_instructions = os.vs_inst_idx + LENGTH src.bb_instructions` >>
   `padded_exec_equiv H os s /\ os.vs_current_bb = s.vs_current_bb /\
@@ -748,7 +744,12 @@ QED
 
 Resume le_frozen_round_history[matching_step]:
   rpt gen_tac >> strip_tac >>
+  qpat_assum `!es i s. le_occ_prefix C fn s0 es i s ==> _`
+    (qspecl_then [`es`, `i`, `s`] mp_tac) >>
+  impl_tac >- first_assum ACCEPT_TAC >>
+  disch_then (qx_choosel_then [`oes`, `oi`, `os`] strip_assume_tac) >>
   mp_tac (Q.INST [`C` |-> `C`, `original` |-> `original`, `fn` |-> `fn`, `out` |-> `out`,
+    `oes` |-> `oes`, `oi` |-> `oi`, `os` |-> `os`,
     `os0` |-> `os0`, `s0` |-> `s0`,
     `es` |-> `es`, `i` |-> `i`, `s` |-> `s`, `j` |-> `j`, `t` |-> `t`,
     `bb` |-> `bb`, `tb` |-> `tb`, `orig` |-> `orig`, `H` |-> `H`, `G` |-> `G`,
@@ -1229,7 +1230,12 @@ QED
 Resume le_frozen_round_run[step]:
   rpt gen_tac >> strip_tac >> disj2_tac >> disj2_tac >>
   `le_round_position fn out G s t` by metis_tac[] >>
+  qpat_assum `!es i s. le_occ_prefix C fn s0 es i s ==> _`
+    (qspecl_then [`es`, `i`, `s`] mp_tac) >>
+  impl_tac >- first_assum ACCEPT_TAC >>
+  disch_then (qx_choosel_then [`oes`, `oi`, `os`] strip_assume_tac) >>
   mp_tac (Q.INST [`C` |-> `C`, `original` |-> `original`, `fn` |-> `fn`, `out` |-> `out`,
+    `oes` |-> `oes`, `oi` |-> `oi`, `os` |-> `os`,
     `os0` |-> `os0`, `s0` |-> `s0`, `es` |-> `es`, `i` |-> `i`, `s` |-> `s`,
     `j` |-> `j`, `t` |-> `t`, `bb` |-> `bb`, `tb` |-> `tb`, `H` |-> `H`, `G` |-> `G`,
     `ctx` |-> `ctx`, `result` |-> `result`, `visit` |-> `visit`, `m` |-> `m`,
