@@ -877,13 +877,40 @@ Proof
   cheat
 QED
 
-(* CANDIDATE, NOT ADOPTED: the return-buffer clause in the form the plan
-   session ruled, as one more conjunct of m2v_store_line_pre_walk for every
-   function whose return buffer is its first user parameter p.  No
-   instruction reads through p's address class; m2v_ctx_read already counts
-   p's class at a return-buffer INVOKE position as a write and at any other
-   INVOKE position as a read.  Not used by any statement here. *)
-Definition m2v_callee_ret_unread_def:
-  m2v_callee_ret_unread C g p <=>
-    !i. MEM i (fn_insts g) ==> ~m2v_ctx_read C g p i
+(* CANDIDATE, NOT ADOPTED: m2v_addr_member's operation list as its own
+   definition, so the return-buffer clause below reuses it.  The three
+   non-root rules of m2v_addr_member, verbatim; on adoption m2v_addr_member
+   is restated as a root rule plus one rule over this step. *)
+Definition m2v_addr_step_def:
+  m2v_addr_step k i u v <=>
+    MEM (Var u) i.inst_operands /\ i.inst_outputs = [v] /\
+    (i.inst_opcode = ASSIGN /\ i.inst_operands = [Var u] \/
+     i.inst_opcode = PHI \/
+     k <= 4 /\ is_sccp_foldable i.inst_opcode /\
+     (i.inst_opcode = ADD \/ i.inst_opcode = SUB ==>
+      ?w. MEM (Lit w) i.inst_operands))
+End
+
+(* CANDIDATE, NOT ADOPTED: the return-buffer clause, allowed-uses form, for
+   a function g whose return buffer is its first user parameter p.  Every
+   occurrence of a member of p's address class is one of: the address of a
+   memory write the line counts (m2v_ctx_write's first arm), with no other
+   operand of that write in the class; the return-buffer position of an
+   INVOKE whose callee has one; an operand of a class-forming operation.
+   Not used by any statement here. *)
+Definition m2v_ret_buf_uses_def:
+  m2v_ret_buf_uses C g p <=>
+    !i u.
+      MEM i (fn_insts g) /\ MEM (Var u) i.inst_operands /\
+      m2v_addr_member 0 g p u ==>
+      (?ops w.
+         mem_write_ops i = SOME ops /\ ops.iao_ofst = Var w /\
+         m2v_write_member 0 g p w /\
+         FILTER (\op. ?x. op = Var x /\ m2v_addr_member 0 g p x)
+           i.inst_operands = [Var w]) \/
+      (i.inst_opcode = INVOKE /\
+       icf_invoke_has_ret_buf (icf_fn_meta_of C) C.ctx_functions i /\
+       EVERY (\op. !x. op = Var x ==> ~m2v_addr_member 0 g p x)
+         (DROP 2 i.inst_operands)) \/
+      (?v. m2v_addr_step 0 i u v)
 End
