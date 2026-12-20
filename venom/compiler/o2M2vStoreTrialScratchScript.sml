@@ -726,11 +726,18 @@ QED
    Every return of the callee has the INVOKE's output count (added after
    the provability read), so each RET's ASSIGNs stay inside the outputs:
    a conjunct of inliner_shape_ok_at ShapeO2 of the splice's context, the
-   per-splice premise of m2v_store_line_pre_walk_inline_site. *)
+   per-splice premise of m2v_store_line_pre_walk_inline_site.
+   param_inst_at k fixes a parameter only by Lit (n2w k), while the splice
+   binds by position, so the parameter count is bounded (added after the
+   second provability read): the entry block is shorter than the word size,
+   as inliner_input_guard asks, and the rotated INVOKE operands match the
+   callee's parameters, as inliner_shape_ok_at asks, so k < LENGTH args
+   stays below the bound too. *)
 Theorem m2v_write_member_inline_caller:
   !caller callee site_id ist caller' ist' a ao.
     wf_function caller /\ fn_inst_wf caller /\
     wf_function callee /\ fn_inst_wf callee /\ param_layout_ok callee /\
+    LENGTH (fn_entry_insts callee) < dimword (:256) /\
     ALL_DISTINCT (MAP (\i. i.inst_id) (fn_insts caller)) /\
     (!j x. MEM j (fn_insts caller) /\
            (MEM x j.inst_outputs \/ MEM (Var x) j.inst_operands) ==>
@@ -738,6 +745,9 @@ Theorem m2v_write_member_inline_caller:
     (!inst args.
        MEM inst (fn_insts caller) /\ inst.inst_opcode = INVOKE /\
        inst.inst_operands = Label callee.fn_name :: args ==>
+       LENGTH (rotate_invoke_ops inst.inst_operands) =
+         LENGTH (FILTER (\i. is_param_opcode i.inst_opcode)
+                   (fn_entry_insts callee)) /\
        EVERY (\r. raw_return_user_arity r = SOME (LENGTH inst.inst_outputs))
          (fn_return_insts callee)) /\
     inline_one_site caller callee site_id ist = SOME (caller',ist') /\
