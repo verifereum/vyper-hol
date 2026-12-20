@@ -262,7 +262,8 @@ Theorem le_padded_decode_suffix_block:
   le_padded_control G (s with vs_inst_idx := 0) (t with vs_inst_idx := 0) /\
   (!i v. MEM i suffix /\ MEM (Var v) i.inst_operands ==> v NOTIN G) /\
   (!n. n < LENGTH suffix /\
-    (pure_decode_opcode (EL n suffix).inst_opcode \/ (EL n suffix).inst_opcode = ASSERT) ==>
+    (pure_decode_opcode (EL n suffix).inst_opcode \/ (EL n suffix).inst_opcode = ASSERT \/
+     ((EL n suffix).inst_opcode = NOP /\ (EL n suffix).inst_operands = [] /\ (EL n suffix).inst_outputs = [])) ==>
     get_instruction tb (t.vs_inst_idx + n) = SOME (EL n suffix)) ==>
   ?v. exec_block fuel C tb t = Abort Revert_abort v /\
       v = revert_state (set_returndata []
@@ -286,7 +287,8 @@ Triviality le_padded_decode_read_replay:
   (!inst v. MEM inst bb.bb_instructions /\ MEM (Var v) inst.inst_operands ==>
     v NOTIN G) /\
   (!n inst. get_instruction bb (SUC s.vs_inst_idx + n) = SOME inst /\
-    (pure_decode_opcode inst.inst_opcode \/ inst.inst_opcode = ASSERT) ==>
+    (pure_decode_opcode inst.inst_opcode \/ inst.inst_opcode = ASSERT \/
+     (inst.inst_opcode = NOP /\ inst.inst_operands = [] /\ inst.inst_outputs = [])) ==>
     get_instruction tb (SUC t.vs_inst_idx + n) = SOME inst) ==>
   ?u v. exec_block fuel C bb s = Abort Revert_abort u /\
         exec_block fuel C tb t = Abort Revert_abort v /\
@@ -347,7 +349,8 @@ Theorem le_padded_decode_assign_block:
   (!inst v. MEM inst bb.bb_instructions /\ MEM (Var v) inst.inst_operands ==>
     v NOTIN G) /\
   (!n inst. get_instruction bb (SUC s.vs_inst_idx + n) = SOME inst /\
-    (pure_decode_opcode inst.inst_opcode \/ inst.inst_opcode = ASSERT) ==>
+    (pure_decode_opcode inst.inst_opcode \/ inst.inst_opcode = ASSERT \/
+     (inst.inst_opcode = NOP /\ inst.inst_operands = [] /\ inst.inst_outputs = [])) ==>
     get_instruction tb (SUC t.vs_inst_idx + n) = SOME inst) ==>
   ?u v. exec_block fuel C bb s = Abort Revert_abort u /\
         exec_block fuel C tb t = Abort Revert_abort v /\
@@ -372,7 +375,8 @@ Theorem le_padded_decode_unchanged_block:
   (!inst v. MEM inst bb.bb_instructions /\ MEM (Var v) inst.inst_operands ==>
     v NOTIN G) /\
   (!n inst. get_instruction bb (SUC s.vs_inst_idx + n) = SOME inst /\
-    (pure_decode_opcode inst.inst_opcode \/ inst.inst_opcode = ASSERT) ==>
+    (pure_decode_opcode inst.inst_opcode \/ inst.inst_opcode = ASSERT \/
+     (inst.inst_opcode = NOP /\ inst.inst_operands = [] /\ inst.inst_outputs = [])) ==>
     get_instruction tb (SUC t.vs_inst_idx + n) = SOME inst) ==>
   ?u v. exec_block fuel C bb s = Abort Revert_abort u /\
         exec_block fuel C tb t = Abort Revert_abort v /\
@@ -453,7 +457,8 @@ QED
 
 Resume le_round_body_rewrites_exempt_abort[decode]:
   `!n j. get_instruction bb (SUC s.vs_inst_idx + n) = SOME j /\
-    (pure_decode_opcode j.inst_opcode \/ j.inst_opcode = ASSERT) ==>
+    (pure_decode_opcode j.inst_opcode \/ j.inst_opcode = ASSERT \/
+     (j.inst_opcode = NOP /\ j.inst_operands = [] /\ j.inst_outputs = [])) ==>
     get_instruction tb (SUC t.vs_inst_idx + n) = SOME j` by suspend "suffix" >>
   `get_instruction bb s.vs_inst_idx = SOME i /\ MEM i.inst_opcode [MLOAD; ILOAD; SHA3]` by
     (fs[decode_read_at_def] >> metis_tac[optionTheory.SOME_11]) >>
