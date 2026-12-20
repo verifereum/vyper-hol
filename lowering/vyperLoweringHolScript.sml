@@ -108,6 +108,7 @@ Ancestors
   e2eOutcomesProducer requestCutSelectedReplay
   (* providers awaiting their consumers *)
   bodyPtrTypeBuiltinsBytesUintSemantics
+  bodyFullCustomErrorTailMods
   internalReturnMemoryMem bodyFullIntCallByteFrame
   bodyFullIntCall bodyFullIntCallCallee[qualified,ignore_grammar]
   bodyFullIntCallArgs[qualified,ignore_grammar] compileExprAllocaFresh

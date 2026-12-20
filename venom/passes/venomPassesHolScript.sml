@@ -24,6 +24,7 @@ Ancestors
   fmpPruneSim
   (* lower dload/dloadbytes *)
   lowerDload
+  lowerDloadReachableEndpoints
   (* branch optimization *)
   branchOpt branchOptCarries
   (* single use expansion *)
