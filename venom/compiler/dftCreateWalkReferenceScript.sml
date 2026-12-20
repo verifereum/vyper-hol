@@ -55,19 +55,9 @@ Triviality walk_gas_next:
   s'.vs_gas_readings = DROP (if i.inst_opcode = GAS then 1 else 0) s.vs_gas_readings ==>
   gas_ahead_agree_upto orc p d fn s' n'
 Proof
-  disch_then (map_every assume_tac o CONJUNCTS) >>
-  drule walk_no_external_memory_writes >> strip_tac >>
-  qpat_x_assum `gas_ahead_agree_upto _ _ _ _ _ _` (assume_tac o REWRITE_RULE [gas_ahead_agree_upto_def]) >>
-  rw[gas_ahead_agree_upto_def] >>
-  `s.vs_inst_idx < m /\ s.vs_inst_idx < LENGTH bb.bb_instructions` by decide_tac >>
-  `EL s.vs_inst_idx bb.bb_instructions = i` by gvs[get_instruction_def] >>
-  `TAKE (m - s.vs_inst_idx) (DROP s.vs_inst_idx bb.bb_instructions) =
-    i :: TAKE (m - SUC s.vs_inst_idx) (DROP (SUC s.vs_inst_idx) bb.bb_instructions)` by
-    (mp_tac (Q.ISPECL [`s.vs_inst_idx`, `m:num`, `(bb:basic_block).bb_instructions`] walk_take_cons) >> simp[]) >>
-  qpat_x_assum `!bb m. _` (qspecl_then [`bb`, `m`] mp_tac) >>
-  Cases_on `create_at i` >> Cases_on `i.inst_opcode = GAS` >>
-  full_simp_tac (srw_ss()) [DROP_DROP_T, MEM, GSYM SUC_ONE_ADD] >>
-  impl_tac >- decide_tac >> simp[GSYM ADD1]
+  strip_tac >> drule walk_no_external_memory_writes >> strip_tac >>
+  mp_tac (Q.INST [`bb` |-> `bb`, `i` |-> `i`, `s` |-> `s`, `n` |-> `n`]
+    gas_ahead_agree_upto_next) >> simp[]
 QED
 
 Triviality walk_rebase_base:

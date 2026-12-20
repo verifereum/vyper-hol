@@ -1128,6 +1128,16 @@ Proof
      add_frame_gas_fields, relationTheory.RTC_REFL]
 QED
 
+Theorem ctx_sim_fuel_target_terminates:
+  ctx_sim_fuel fuel_map D C C' s s' ==>
+  !fuel. terminates (run_context fuel C s) ==>
+    terminates (run_context (fuel_map fuel) C' s')
+Proof
+  simp_tac bool_ss [ctx_sim_fuel_def] >> rpt strip_tac >>
+  first_x_assum drule >>
+  disch_then (ACCEPT_TAC o CONJUNCT2 o MATCH_MP dead_result_rel_terminates)
+QED
+
 Theorem call_gas_sufficient_from_phases:
   !fin tops rpolicy unit out prog prog' cplan am tx es.
     fin IN accepted_finalizers /\ fin rpolicy prog = SOME prog' /\
@@ -1367,6 +1377,11 @@ Proof
   impl_tac >- first_assum ACCEPT_TAC >>
   impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
   disch_then (map_every assume_tac o CONJUNCTS) >>
+  `terminates (run_context vfuel out.po_unit.cu_context vs)` by
+    (qpat_assum `ctx_sim_fuel _ D unit.cu_context _ vi vs`
+       (mp_tac o Q.SPEC `fuel` o MATCH_MP ctx_sim_fuel_target_terminates) >>
+     simp_tac bool_ss [Abbr `vfuel`] >>
+     disch_then (drule_then ACCEPT_TAC)) >>
   qpat_x_assum `o1_lowered_inv _ _ \/ _`
     (DISJ_CASES_THEN2 assume_tac (map_every assume_tac o CONJUNCTS) o
      ONCE_REWRITE_RULE [DISJ_ASSOC]) >-
@@ -1382,11 +1397,6 @@ Proof
         metis_tac[dftGasInvOracleFrameTheory.raw_reachable_call_ctx]) >>
      drule_all o1_pipeline_memory_obligations_raw >> strip_tac >>
      drule_all o1_pipeline_codegen_obligations >> strip_tac >>
-     `terminates (run_context vfuel out.po_unit.cu_context vs)` by
-       (qpat_assum `ctx_sim_fuel _ D unit.cu_context _ vi vs`
-          (mp_tac o Q.SPEC `fuel` o REWRITE_RULE [ctx_sim_fuel_def]) >>
-        simp_tac bool_ss [Abbr`vfuel`] >>
-        disch_then (drule_then (ACCEPT_TAC o CONJUNCT2 o MATCH_MP dead_result_rel_terminates))) >>
      `venom_run_bounded vfuel M out.po_unit.cu_context vs` by
        (simp_tac bool_ss [Abbr`M`] >> irule venom_run_bounded_word_ceiling >>
         conj_tac >- first_assum ACCEPT_TAC >> qexists_tac `raw_reachable vs` >> first_assum ACCEPT_TAC) >>
@@ -1417,11 +1427,6 @@ Proof
            qpat_assum `code_end_offset_ok (raw_reachable vs) _` mp_tac >>
            simp_tac bool_ss [Abbr`vs`, Abbr`eg`]]) >>
      simp_tac bool_ss [Abbr`eg`]) >>
-  `terminates (run_context vfuel out.po_unit.cu_context vs)` by
-    (qpat_assum `ctx_sim_fuel _ D unit.cu_context _ vi vs`
-       (mp_tac o Q.SPEC `fuel` o REWRITE_RULE [ctx_sim_fuel_def]) >>
-     simp_tac bool_ss [Abbr`vfuel`] >>
-     disch_then (drule_then (ACCEPT_TAC o CONJUNCT2 o MATCH_MP dead_result_rel_terminates))) >>
   qpat_x_assum `?eom q0 evs qs qlast j0 _ _ _ _ _ _ _ _ _ _ _. _`
     (qx_choosel_then [`eom`, `q0`, `evs`, `qs`, `qlast`, `j0`, `stk0`, `PG0`,
                       `G0`, `tn0`, `fn0`, `inst0`, `s0`, `oms0`, `om0`, `hs0`, `h0`]
@@ -1754,8 +1759,7 @@ Proof
   disj2_tac >> rpt (conj_tac >- FIRST_ASSUM ACCEPT_TAC) >>
   rpt strip_tac >>
   qpat_assum `ctx_sim_fuel _ _ _ _ vs_in vs`
-    (qspec_then `fuel` (drule_then (ACCEPT_TAC o CONJUNCT2 o MATCH_MP dead_result_rel_terminates)) o
-     REWRITE_RULE [ctx_sim_fuel_def])
+    (qspec_then `fuel` (drule_then ACCEPT_TAC) o MATCH_MP ctx_sim_fuel_target_terminates)
 QED
 
 (* Use the selected raw execution to rule out the oversized CREATE exit,

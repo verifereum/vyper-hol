@@ -182,3 +182,17 @@ Theorem joint_trace_endpoint:
 Proof
   simp[joint_trace_def] >> metis_tac[joint_chain_endpoint]
 QED
+
+Theorem joint_trace_take:
+  joint_trace vs0 ctx q0 evs qs qlast /\ j0 <= LENGTH evs ==>
+  joint_trace vs0 ctx q0 (TAKE j0 evs) (TAKE j0 qs) (EL j0 (q0::qs))
+Proof
+  simp[joint_trace_def] >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  drule_all joint_chain_split >>
+  disch_then (qx_choose_then `u` (map_every assume_tac o CONJUNCTS)) >>
+  `EL j0 (q0::qs) = u` by
+    (qpat_assum `joint_chain ctx q0 (TAKE j0 evs) _ u`
+       (mp_tac o MATCH_MP joint_chain_endpoint) >>
+     simp[] >> Cases_on `j0` >> gvs[EL_TAKE]) >>
+  asm_rewrite_tac[]
+QED

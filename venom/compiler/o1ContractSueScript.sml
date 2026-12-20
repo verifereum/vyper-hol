@@ -702,7 +702,7 @@ Proof
   irule sue_eval_operands_related >> simp[]
 QED
 
-Theorem sue_rewritten_read_ranges_plain[local]:
+Theorem sue_rewritten_read_ranges_plain:
   inst.inst_opcode <> LOG /\ inst.inst_opcode <> DRET /\
   LIST_REL (\op newop. eval_operand newop t = eval_operand op s)
     inst.inst_operands ops ==>
@@ -726,7 +726,7 @@ Proof
   simp[]
 QED
 
-Theorem sue_rewritten_write_ranges_plain[local]:
+Theorem sue_rewritten_write_ranges_plain:
   inst.inst_opcode <> DRET /\
   LIST_REL (\op newop. eval_operand newop t = eval_operand op s)
     inst.inst_operands ops ==>
@@ -756,7 +756,7 @@ Proof
        codegenRelTheory.source_memory_write_ranges_def]
 QED
 
-Theorem sue_rewritten_log_ranges[local]:
+Theorem sue_rewritten_log_ranges:
   inst_wf inst /\ inst.inst_opcode = LOG /\
   HD ops = HD inst.inst_operands /\
   LIST_REL (\op newop. eval_operand newop t = eval_operand op s)

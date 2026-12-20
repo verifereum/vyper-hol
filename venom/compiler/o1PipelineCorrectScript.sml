@@ -5,16 +5,15 @@
  * comes from its pass theory. S5 follows from the
  * output's memory invariant and the generated plan's spill layout.
  * No compiler hook or final-unit check is changed to obtain output shape.
- * The ordinary and static-prefix S4 cases give forward simulation. The
- * ordinary case supplies the lowered output invariant at its chosen input
- * oracle; S5 consumes that invariant for codegen. The static-prefix case
- * supplies memory facts outside the prefix, and the halting-create case
- * supplies a joint trace to the exemption. The latter two cases give source
- * exceptional halt on termination.
+ * S4 gives forward simulation across three memory cases. The ordinary case
+ * supplies the lowered output invariant for codegen. The static-abort case
+ * supplies memory facts outside the prefix. The halting-CREATE case supplies
+ * a joint trace to the exemption. In the latter two cases a terminating
+ * source run ends in ExHalt_abort. The fixed-fuel form also preserves exact
+ * revert returndata across the three cases.
  * o1StaticPipelineCorrect.run_venom_pipeline_run_bounded (S6b) gives
- * a resource bound on the ordinary output run or a joint trace to a
- * halting-create exemption, with source exceptional halt and target
- * termination in that case. Codegen's gas proof handles both paths.
+ * a resource bound in all three cases under its raw-state, dead_wf,
+ * taint_within and termination hypotheses.
  *)
 Theory o1PipelineCorrect
 Ancestors

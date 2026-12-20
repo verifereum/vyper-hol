@@ -993,6 +993,10 @@ Resume vyper_call_correct_guarded_mods[linked_runtime_create_exit]:
           call_create_window_frame_outcome) >>
       rpt conj_tac >>
       FIRST [first_assum ACCEPT_TAC,
+        rpt gen_tac >> strip_tac >>
+          qpat_assum `!i stk PG G tn fn inst s oms om hs h. _ ==>
+              lowered_mem_fact _ _ fn inst s /\ _`
+            (drule_all_then (ACCEPT_TAC o CONJUNCT1)),
         qpat_assum `Abbrev (vs = opt_entry_state_own _ _ _ _)`
           (PURE_REWRITE_TAC o single o REWRITE_RULE [markerTheory.Abbrev_def]) >>
         asm_rewrite_tac[]]) >>
@@ -11572,8 +11576,7 @@ Resume e2e_deploy_gas_sufficient_mods[linked_deploy_gas_excuse]:
   `terminates (run_context (cfg_norm_fuel deploy_out.po_unit.cu_context fuel)
      deploy_out.po_unit.cu_context vs)` by
     (qpat_assum `ctx_sim_fuel _ D deploy_unit.cu_context _ vi vs`
-       (mp_tac o Q.SPEC `fuel` o REWRITE_RULE [ctx_sim_fuel_def]) >>
-     disch_then (drule_then (ACCEPT_TAC o CONJUNCT2 o MATCH_MP dead_result_rel_terminates))) >>
+       (qspec_then `fuel` (drule_then ACCEPT_TAC) o MATCH_MP ctx_sim_fuel_target_terminates)) >>
   `o1_run_state_ok vs` by simp[o1_run_state_ok_def] >>
   `vs.vs_requests = []` by
     simp[Abbr `vs`, opt_entry_state_own_def, entry_venom_state_def, init_venom_state_def] >>
@@ -12489,6 +12492,11 @@ Resume vyper_call_gas_sufficient_mods[linked_runtime_gas_bound]:
   impl_tac >- FIRST_ASSUM ACCEPT_TAC >>
   impl_tac >- (rpt conj_tac >> FIRST_ASSUM ACCEPT_TAC) >>
   disch_then (map_every assume_tac o CONJUNCTS) >>
+  `terminates (run_context fuel' runtime_out.po_unit.cu_context vs)` by
+    (qpat_assum `ctx_sim_fuel _ D runtime_unit.cu_context _ vi vs`
+       (mp_tac o Q.SPEC `fuel` o MATCH_MP ctx_sim_fuel_target_terminates) >>
+     simp_tac bool_ss [Abbr `fuel'`] >>
+     disch_then (drule_then ACCEPT_TAC)) >>
   qpat_x_assum `o1_lowered_inv _ _ \/ _`
     (DISJ_CASES_THEN2 assume_tac (map_every assume_tac o CONJUNCTS) o
      ONCE_REWRITE_RULE [DISJ_ASSOC])
@@ -12509,11 +12517,6 @@ Resume vyper_call_gas_sufficient_mods[linked_runtime_gas_ordinary]:
      metis_tac[dftGasInvOracleFrameTheory.raw_reachable_call_ctx]) >>
   drule_all o1_pipeline_memory_obligations_raw >> strip_tac >>
   drule_all o1_pipeline_codegen_obligations >> strip_tac >>
-  `terminates (run_context fuel' runtime_out.po_unit.cu_context vs)` by
-    (qpat_assum `ctx_sim_fuel _ D runtime_unit.cu_context _ vi vs`
-       (mp_tac o Q.SPEC `fuel` o REWRITE_RULE [ctx_sim_fuel_def]) >>
-     simp_tac bool_ss [Abbr`fuel'`] >>
-     disch_then (drule_then (ACCEPT_TAC o CONJUNCT2 o MATCH_MP dead_result_rel_terminates))) >>
   `venom_run_bounded fuel' M runtime_out.po_unit.cu_context vs` by
     (simp_tac bool_ss [Abbr`M`] >> irule venom_run_bounded_word_ceiling >>
      conj_tac >- FIRST_ASSUM ACCEPT_TAC >>
@@ -12545,11 +12548,6 @@ Resume vyper_call_gas_sufficient_mods[linked_runtime_gas_ordinary]:
 QED
 
 Resume vyper_call_gas_sufficient_mods[linked_runtime_gas_excuse]:
-  `terminates (run_context fuel' runtime_out.po_unit.cu_context vs)` by
-    (qpat_assum `ctx_sim_fuel _ D runtime_unit.cu_context _ vi vs`
-       (mp_tac o Q.SPEC `fuel` o REWRITE_RULE [ctx_sim_fuel_def]) >>
-     simp_tac bool_ss [Abbr`fuel'`] >>
-     disch_then (drule_then (ACCEPT_TAC o CONJUNCT2 o MATCH_MP dead_result_rel_terminates))) >>
   qpat_x_assum `?eom q0 evs qs qlast j0 _ _ _ _ _ _ _ _ _ _ _. _`
     (qx_choosel_then [`eom`, `q0`, `evs`, `qs`, `qlast`, `j0`, `stk0`, `PG0`,
                       `G0`, `tn0`, `fn0`, `inst0`, `s0`, `oms0`, `om0`, `hs0`, `h0`]

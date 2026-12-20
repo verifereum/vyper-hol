@@ -27,7 +27,7 @@ Proof
   simp[FILTER_APPEND_DISTRIB, APPEND_ASSOC]
 QED
 
-Theorem make_ssa_filter_count_mono[local]:
+Theorem make_ssa_filter_count_mono:
   !xs (P:'a -> bool) i j. i <= j ==>
     LENGTH (FILTER P (TAKE i xs)) <= LENGTH (FILTER P (TAKE j xs))
 Proof
@@ -36,7 +36,7 @@ Proof
   simp[FILTER_APPEND_DISTRIB]
 QED
 
-Theorem make_ssa_filter_count_strict[local]:
+Theorem make_ssa_filter_count_strict:
   !xs (P:'a -> bool) i j. i < j /\ i < LENGTH xs /\ P (EL i xs) ==>
     LENGTH (FILTER P (TAKE i xs)) < LENGTH (FILTER P (TAKE j xs))
 Proof
@@ -47,7 +47,7 @@ Proof
   drule_all filter_take_keep >> simp[]
 QED
 
-Theorem make_ssa_filter_index_back[local]:
+Theorem make_ssa_filter_index_back:
   !xs (P:'a -> bool) j. j < LENGTH (FILTER P xs) ==>
     ?i. i < LENGTH xs /\ P (EL i xs) /\
         LENGTH (FILTER P (TAKE i xs)) = j
@@ -77,7 +77,7 @@ QED
 
 (* An interval in the retained tail pulls back into the source interval,
    even if one of the endpoints itself was not retained. *)
-Theorem make_ssa_filter_no_write[local]:
+Theorem make_ssa_filter_no_write:
   pos = (\j. LENGTH pre + LENGTH (FILTER keep (TAKE j xs))) /\
   ys = pre ++ FILTER keep xs /\
   ~writes_between xs v lo hi ==>
