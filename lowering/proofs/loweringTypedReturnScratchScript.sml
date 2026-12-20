@@ -1,7 +1,8 @@
 Theory loweringTypedReturnScratch
 Ancestors
   loweringReturnArity loweringShapeProps loweringShapeRules loweringShapeDefs loweringShapeSource
-  compileUnitPackageShape externalEntryShape intCallCalleeInterleavedStatic
+  compileUnitPackageShape externalEntryShape intCallCalleeInterleavedStatic moduleLowering
+  bodyFullShadowInternalCode
   stmtLowering stmtLoweringMono compileEnv compilerInstructionSuffix exprLoweringProps
   vyperTypeSystem supportedTraverseFalse supportedExprTraverse context emitHelper
   callLayoutDefs vyperAST unitShapeDefs list pair venomInst stackPlanTypes
@@ -107,7 +108,8 @@ Proof
   drule (BETA_RULE regular_step_preserves_return_arity) >>
   simp[emit_jmp_if_not_terminated_def, comp_bind_def, comp_get_def] >>
   strip_tac >> rpt gen_tac >> IF_CASES_TAC
-  >- (simp[comp_return_def, cs_extends_refl, added_insts_def] >> strip_tac >> gvs[]) >>
+  >- (simp_tac bool_ss [comp_return_def, pairTheory.PAIR_EQ, cs_extends_refl,
+      added_insts_def, rich_listTheory.DROP_LENGTH_NIL, EVERY_DEF] >> strip_tac >> gvs[]) >>
   qpat_assum `!ty ce' input cut. _`
     (qspecl_then [`ty`,`ce`,`input`,`cut`] ACCEPT_TAC)
 QED
@@ -203,21 +205,25 @@ Proof
     (match_mp_tac (GEN_ALL (arity_beta return_arity_new_block)) >> fs[]) >>
   return_arity_bind_tac `\u st. cenv_shape_mode_ok F st ce` (first_assum ACCEPT_TAC) >>
   return_arity_bind_tac `\s st. cenv_shape_mode_ok F st ce`
-    (simp[comp_get_def, cs_extends_refl, added_insts_def]) >>
+    (simp_tac bool_ss [comp_get_def, pairTheory.PAIR_EQ, cs_extends_refl,
+      added_insts_def, rich_listTheory.DROP_LENGTH_NIL, EVERY_DEF]) >>
   return_arity_bind_tac `\u st. cenv_shape_mode_ok F st ce`
     (match_mp_tac (GEN_ALL (arity_beta return_arity_jump)) >> fs[]) >>
   return_arity_bind_tac `\l st. cenv_shape_mode_ok F st ce`
     (match_mp_tac (GEN_ALL (arity_beta return_arity_new_block)) >> fs[]) >>
   return_arity_bind_tac `\u st. cenv_shape_mode_ok F st ce` (first_assum ACCEPT_TAC) >>
   return_arity_bind_tac `\s st. cenv_shape_mode_ok F st ce`
-    (simp[comp_get_def, cs_extends_refl, added_insts_def]) >>
+    (simp_tac bool_ss [comp_get_def, pairTheory.PAIR_EQ, cs_extends_refl,
+      added_insts_def, rich_listTheory.DROP_LENGTH_NIL, EVERY_DEF]) >>
   return_arity_bind_tac `\u st. cenv_shape_mode_ok F st ce`
     (match_mp_tac (GEN_ALL (arity_beta return_arity_jump)) >> fs[]) >>
   IF_CASES_TAC
   >- (return_arity_bind_tac `\l st. cenv_shape_mode_ok F st ce`
       (match_mp_tac (GEN_ALL (arity_beta return_arity_new_block)) >> fs[]) >>
-      simp[comp_return_def, cs_extends_refl, added_insts_def]) >>
-  simp[comp_return_def, cs_extends_refl, added_insts_def]
+      simp_tac bool_ss [comp_return_def, pairTheory.PAIR_EQ, cs_extends_refl,
+      added_insts_def, rich_listTheory.DROP_LENGTH_NIL, EVERY_DEF]) >>
+  simp_tac bool_ss [comp_return_def, pairTheory.PAIR_EQ, cs_extends_refl,
+      added_insts_def, rich_listTheory.DROP_LENGTH_NIL, EVERY_DEF]
 QED
 
 Triviality statement_declaration_return_frame:
@@ -511,4 +517,40 @@ Proof
       RULE_ASSUM_TAC arity_beta >>
       Cases_on `ty = NoneT` >> gvs[Abbr `code_ty`, EVERY_APPEND]) >>
   simp[]
+QED
+
+Theorem typed_internal_package_prefix_return_arity:
+  packages = prefix ++ [(label,ce,params,has_buf,nr,key,trans,view,ctor,ilen,stmts,
+                         if ty = NoneT then NONE else SOME ty)] ++ rest /\
+  shape_state start /\
+  EVERY (internal_fn_shape_mode_ok F) packages /\
+  EVERY (\d. internal_label_ok (FST d)) (internal_fn_descriptors packages) /\
+  compile_internal_fn_bodies prefix start = ((),prior) /\
+  new_block label prior = (old,entry) /\
+  compile_internal_function ce params has_buf nr key trans view ctor ilen
+    stmts (if ty = NoneT then NONE else SOME ty) entry = ((),after) /\
+  ce.ce_returns_count = returns_stack_count
+    (\s. MAP (FST o SND) (get_struct_fields ce.ce_struct_fields s)) ty /\
+  (?typed. type_stmts typing ty stmts = SOME typed) /\
+  (!body_env. ^typed_list_return typing body_env NoLoop ty stmts) /\
+  (!i. MEM i (fn_insts callee) ==> MEM i (added_insts entry after)) ==>
+  EVERY (\r. raw_return_user_arity r = SOME ce.ce_returns_count)
+    (fn_return_insts callee)
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> strip_tac >>
+  `EVERY (internal_fn_shape_mode_ok F) prefix /\
+   EVERY (\d. internal_label_ok (FST d)) (internal_fn_descriptors prefix) /\
+   cenv_static_mode_ok F ce /\ internal_label_ok label` by
+    gvs[internal_fn_descriptors_map, EVERY_APPEND, MAP_APPEND, internal_fn_shape_mode_ok_def] >>
+  drule_all (Q.INST [`static` |-> `F`] compile_internal_fn_bodies_shape_mode) >>
+  strip_tac >>
+  `shape_state entry /\ internal_label_ok entry.cs_current_bb` by
+    (conj_tac >- metis_tac[shape_state_new_block] >> gvs[new_block_def]) >>
+  `EVERY (^return_arity_ok ty ce) (added_insts entry after)` by
+    (CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
+     irule (arity_beta compile_internal_function_return_arity_from_typed_body) >> simp[] >>
+     qexistsl_tac [`ctor`,`has_buf`,`ilen`,`key`,`nr`,`params`,`stmts`,`trans`,
+       `typing`,`view`] >> simp[] >> metis_tac[]) >>
+  RULE_ASSUM_TAC arity_beta >>
+  fs[fn_return_insts_def, fn_insts_def, MEM_fn_insts_blocks_iff, EVERY_MEM, MEM_FILTER, MEM_FLAT, MEM_MAP, PULL_EXISTS] >> metis_tac[]
 QED
