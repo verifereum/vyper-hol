@@ -158,9 +158,6 @@ QED
 
    Correction to the older LK_Loc paragraph above: empty BP does NOT exclude
    all LK_Loc keys. A literal address can produce an absolute fixed location.
-   le_step_preserves_analyze_empty uses fn_inst_wf, le_step_preserves,
-   bp_assigns_stable and initial dfg_assigns_sound to obtain empty original
-   BP queries; no-ALLOCA preservation handles later rebuilt BP analyses.
    le_analyze_absolute_keys then restricts retained LK_Loc keys to
    le_absolute_key: ml_alloca = NONE, fixed bounded offset, fixed word size.
    le_absolute_location_address already proves address persistence for this

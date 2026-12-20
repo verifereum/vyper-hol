@@ -8,7 +8,7 @@ Ancestors
   basePtrProps venomWf venomInst venomMemDefs venomExecSemantics
   cfgTransform dfgCorrectnessProof memoryCopyElisionSound stateEquiv
   stateFrame loadElimRoundComposition loadElimKeyShapeInvariant
-  loadElimMemoryRel loadElimPaddedNoncall loadElimBPEmpty
+  loadElimMemoryRel loadElimPaddedNoncall
   loadElimActionFreshness loadElimRoundNames
   loadElimSites o2DynRootsDefs pointerConfinedDefs venomFnScheduleRunner
 
