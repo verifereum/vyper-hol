@@ -424,6 +424,22 @@ Resume le_visit_graph_cases[load]:
 QED
 Finalise le_visit_graph_cases
 
+Theorem le_analyzed_read_output_untracked:
+  ssa_form original /\ MEM i (fn_insts original) /\
+  MEM i.inst_opcode [MLOAD; SLOAD; TLOAD; CALLDATALOAD; DLOAD] /\
+  i.inst_outputs = [v] ==>
+  bp_get_ptrs (bp_analyze (cfg_analyze original) original) v = []
+Proof
+  CCONTR_TAC >> fs[] >>
+  `i.inst_opcode <> PHI /\ i.inst_opcode <> BUMP` by simp[] >>
+  `bp_inst_output i = SOME v` by simp[bp_inst_output_def, inst_output_def] >>
+  drule_all (SIMP_RULE (srw_ss()) [] (Q.INST [`bp` |->
+    `bp_analyze (cfg_analyze original) original`, `cfg` |-> `cfg_analyze original`,
+    `fn` |-> `original`] le_bp_analyze_nonphi_write)) >> strip_tac >>
+  qpat_x_assum `bp_write _ _ _` mp_tac >> simp[Once bp_write_cases] >>
+  gvs[]
+QED
+
 Theorem le_analyzed_load_output_untracked:
   ssa_form original /\ le_configured_context ctx /\
   ctx.lctx_bp = bp_analyze (cfg_analyze original) original /\
@@ -431,17 +447,10 @@ Theorem le_analyzed_load_output_untracked:
   i.inst_outputs = [v] ==>
   bp_get_ptrs ctx.lctx_bp v = []
 Proof
-  CCONTR_TAC >> fs[] >>
-  `i.inst_opcode <> PHI /\ i.inst_opcode <> BUMP` by
-    gvs[le_configured_context_def, memory_config_def, storage_config_def,
-        transient_config_def, dload_config_def, calldataload_config_def] >>
-  `bp_inst_output i = SOME v` by simp[bp_inst_output_def, inst_output_def] >>
-  drule_all (Q.INST [`bp` |-> `ctx.lctx_bp`,
-    `cfg` |-> `cfg_analyze original`, `fn` |-> `original`] le_bp_analyze_nonphi_write) >>
-  strip_tac >>
-  qpat_x_assum `bp_write _ _ _` mp_tac >> simp[Once bp_write_cases] >>
+  strip_tac >> simp[] >> irule le_analyzed_read_output_untracked >> simp[] >>
+  qexists `i` >>
   gvs[le_configured_context_def, memory_config_def, storage_config_def,
-      transient_config_def, dload_config_def, calldataload_config_def]
+      transient_config_def, calldataload_config_def, dload_config_def]
 QED
 
 Theorem le_analyzed_tracked_var_source:

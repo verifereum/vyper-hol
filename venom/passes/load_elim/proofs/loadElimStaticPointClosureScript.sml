@@ -4,7 +4,9 @@ Ancestors
   loadElimKeyShapeInvariant loadElimOriginHelpers branchOptCheckProofs
   loadElimOperationalHistory loadElimTargetWrites loadElimPhiCapture loadElimOccurrenceCoverage
   passSimulationProps passTransform passSharedDefs indexedLists venomWf venomInst
-  venomExecProofs list rich_list arithmetic
+  venomExecProofs list rich_list arithmetic pred_set
+  loadElimCopyGraph loadElimRootDominance o2RootOccurrence concretizeAnalysisScan
+  dfgDefs passSharedProps basePtrDefs venomFnInstsProofs venomExecProps
 
 Theorem le_round_block_coordinates:
   lookup_block lbl fn.fn_blocks = SOME bb ==>
@@ -121,6 +123,56 @@ Proof
   qpat_assum `!lbl bb tb n. _ ==> _`
     (qspecl_then [`lbl`, `bb`, `tb`, `n`] mp_tac) >>
   simp[]
+QED
+
+Triviality le_round_tracked_producer_unchanged:
+  ssa_form original /\ MEM i (fn_insts original) /\ inst_wf i /\
+  MEM v i.inst_outputs /\ bp_get_ptrs (bp_analyze (cfg_analyze original) original) v <> [] /\
+  le_round_inst_rewrite i j ==> j = i
+Proof
+  strip_tac >> simp[]
+  >- (mp_tac (Q.SPEC `i` passSharedPropsTheory.inst_wf_read1_shape) >>
+      impl_tac >- fs[] >> strip_tac >>
+      `i.inst_outputs = [v]` by fs[] >>
+      drule_all le_analyzed_read_output_untracked >> simp[]) >>
+  gvs[inst_wf_def, LENGTH_NIL]
+QED
+
+Theorem le_round_body_rewrites_tracked_defs:
+  wf_function original /\ fn_inst_wf original /\ ssa_form original /\
+  wf_function fn /\ ssa_form fn /\ fn_labels fn = fn_labels original /\
+  le_round_body_rewrites original fn /\
+  (!ob bb. MEM ob original.fn_blocks /\ MEM bb fn.fn_blocks /\
+    ob.bb_label = bb.bb_label ==> LENGTH ob.bb_instructions <= LENGTH bb.bb_instructions) /\
+  bp_get_ptrs (bp_analyze (cfg_analyze original) original) v <> [] ==>
+  dfg_get_def (dfg_build_function fn) v = dfg_get_def (dfg_build_function original) v
+Proof
+  strip_tac >> drule_all le_bp_analyze_scanned_output >> strip_tac >>
+  `MEM i (fn_insts original)` by metis_tac[bp_scan_insts_member] >>
+  `?ob. MEM ob original.fn_blocks /\ MEM i ob.bb_instructions` by
+    (fs[fn_insts_def, simplifyCfgLabelPropsTheory.fn_insts_blocks_mem] >> metis_tac[]) >>
+  pop_assum strip_assume_tac >>
+  `lookup_block ob.bb_label original.fn_blocks = SOME ob /\
+   ?bb. lookup_block ob.bb_label fn.fn_blocks = SOME bb` by
+    metis_tac[wf_lookup_block, le_round_current_label_lookup] >>
+  pop_assum strip_assume_tac >>
+  `MEM bb fn.fn_blocks /\ bb.bb_label = ob.bb_label` by
+    metis_tac[lookup_block_MEM, lookup_block_label] >>
+  `?n. n < LENGTH ob.bb_instructions /\ EL n ob.bb_instructions = i` by
+    metis_tac[MEM_EL] >>
+  pop_assum strip_assume_tac >>
+  qabbrev_tac `m = LENGTH bb.bb_instructions - LENGTH ob.bb_instructions + n` >>
+  `m < LENGTH bb.bb_instructions` by
+    (`LENGTH ob.bb_instructions <= LENGTH bb.bb_instructions` by metis_tac[] >>
+     simp[Abbr `m`] >> decide_tac) >>
+  `inst_wf i` by metis_tac[fn_inst_wf_def] >>
+  `EL m bb.bb_instructions = i` by
+    (irule le_round_tracked_producer_unchanged >> simp[] >>
+     qpat_assum `le_round_body_rewrites original fn`
+       (qspecl_then [`ob.bb_label`, `ob`, `bb`, `n`] mp_tac) >>
+     simp[Abbr `m`] >> metis_tac[]) >>
+  `MEM i (fn_insts fn)` by metis_tac[EL_MEM, MEM_fn_insts] >>
+  metis_tac[le_ssa_output_def]
 QED
 
 Theorem le_round_point_replacement:
