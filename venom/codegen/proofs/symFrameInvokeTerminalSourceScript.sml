@@ -5,18 +5,19 @@ Theory symFrameInvokeTerminalSource
 Ancestors
   symFrameInvokeSupport symFrameInvokePrefixOwn fnFrameBoundaryInvoke symFrameInvokeCalleePointwise
   symFnSimSpec
+  o2UnitShapeDefs codeJumpMap codegenSymO2Mode codegenSymO2Rel codegenSymRel
 
-Theorem sym_invoke_source_halt_own:
-  !allow_own own fuel Inv unit cp prog ctx lo o2pc liveness dfg cfg fn inst nl halting term label
+Theorem sym_invoke_source_halt_own_at:
+  !sh allow_own own fuel Inv unit cp prog ctx lo o2pc liveness dfg cfg fn inst nl halting term label
    base ps vs st ops final r ra rest mem0 nm arg_ops rpolicy env ret srest labs0 ss vs'.
-  (!n cs ss ss'. asm_sym_rel_own lo prog env own cs ss /\
-    sym_steps_mode allow_own prog env own n ss = SymOK ss' ==>
-    ?cs'. asm_steps lo (build_offset_to_pc prog) prog n cs = AsmOK cs' /\
-      asm_sym_rel_own lo prog env own cs' ss') /\
+  (!n cs ss ss'. asm_sym_rel_own_at sh lo prog env own cs ss /\
+    sym_steps_mode_at sh allow_own prog env own n ss = SymOK ss' ==>
+    ?cs'. asm_steps lo o2pc prog n cs = AsmOK cs' /\
+      asm_sym_rel_own_at sh lo prog env own cs' ss') /\
   ctx = unit.cu_context /\
-  code_labels_agree prog lo /\ o2pc = build_offset_to_pc prog /\
+  code_jump_map_ok prog lo o2pc /\
   generate_context_plan ctx = SOME cp /\ codegen_assembly rpolicy unit = SOME prog /\
-  unit_shape_ok unit /\ codegen_context_obligations Inv ctx cp /\
+  unit_shape_ok_at sh unit /\ codegen_context_obligations Inv ctx cp /\
   reachability_closed Inv ctx /\ MEM fn ctx.ctx_functions /\
   MEM fn.fn_name (fcg_analyze ctx).fcg_reachable /\
   Inv ctx fn inst vs /\ active_inst fn inst vs /\
@@ -58,31 +59,30 @@ Theorem sym_invoke_source_halt_own:
   generate_inst_plan liveness dfg cfg fn inst nl halting term label ps = SOME (ops,final) /\
   asm_block_at prog st.as_pc (execute_plan cp.cp_initial_fmp ops) /\
   (!l. FLOOKUP vs.vs_labels l = OPTION_MAP n2w (FLOOKUP lo l)) /\
-  dfg = dfg_build_function fn /\ fn_shape_ok fn /\
-  (if allow_own then label_flow_own_ok ctx else label_flow_ok ctx) /\
-  asm_static_wf prog /\ code_end_offset_ok Inv ctx /\ sym_unit_static_ok unit /\
+  dfg = dfg_build_function fn /\ fn_shape_ok_at sh fn /\
+  focus_s7_symbolic_context_own_at sh allow_own unit prog /\
+  code_end_offset_ok_at sh Inv ctx /\
   (!l. MEM (AsmDataHeader l) prog ==> l IN FDOM env) /\
   asm_data_env_lo_ok lo prog env own /\ vs.vs_code = own /\
-  sym_fn_sim_at_own allow_own fuel /\
-  sym_frame_inv_own lo prog env own ctx cp fn ret srest labs0 ps st ss /\
+  sym_fn_sim_at_own sh allow_own fuel /\
+  sym_frame_inv_own_at sh lo prog env own ctx cp fn ret srest labs0 ps st ss /\
   step_inst fuel ctx inst vs = Halt vs' ==>
   ?n as'. asm_steps lo o2pc prog n st = AsmHalt as' /\
     venom_asm_terminal_rel vs' as' /\
-    sym_terminal (sym_steps_mode allow_own prog env own n ss)
+    sym_terminal (sym_steps_mode_at sh allow_own prog env own n ss)
 Proof
   rpt gen_tac >> strip_tac >>
   drule_at (Pat `generate_inst_plan _ _ _ _ _ _ _ _ _ _ = _`)
-    sym_invoke_source_halt_pointwise >>
+    sym_invoke_source_halt_pointwise_at >>
   disch_then (drule_at (Pat `fn_frame_inv _ _ _ _ _ _ _ _ _ _`)) >>
   disch_then (drule_at (Pat `step_inst _ _ _ _ = _`)) >>
   disch_then (drule_at (Pat `codegen_context_obligations _ _ _`)) >>
   disch_then (drule_at (Pat `codegen_assembly _ _ = _`)) >>
   disch_then irule >> simp[SF CONJ_ss] >>
-  conj_tac >- metis_tac[] >>
-  conj_tac >- metis_tac[] >>
-  conj_tac
-  >- (rpt gen_tac >> strip_tac >> gvs[] >>
-      irule symFrameInvokeSupportTheory.sym_invoke_callee_sim_own >>
+  rpt conj_tac
+  >~ [`run_blocks _ _ _ _ = Halt _`]
+  >- (rpt gen_tac >> strip_tac >>
+      irule symFrameInvokeSupportTheory.sym_invoke_callee_sim_own_at >>
       goal_assum (drule_at Any) >> simp[] >> metis_tac[]) >>
   metis_tac[]
 QED

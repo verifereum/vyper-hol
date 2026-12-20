@@ -3,7 +3,7 @@ Theory symControlTerminalWordStackOwn
 Ancestors
   asmSymBridge[qualified,ignore_grammar] symControlWordStackOwn
   symControlTerminalSafetyOwn codegenSymRel frameViewFacts genFrameSim
-  fnFrameBoundaryInvoke stackPlanGen
+  fnFrameBoundaryInvoke stackPlanGen o2UnitShapeDefs codegenSymO2Rel
 
 (* Parser abbreviation only for the existing structural bridge interface. *)
 val terminal_word_bridge_core_tm = let
@@ -26,10 +26,11 @@ Proof
   qexists `inst` >> gvs[compute_operands_def, listTheory.MEM]
 QED
 
-Theorem terminal_arranged_word_stack_mode_split_maps:
+Theorem terminal_arranged_word_stack_mode_split_maps_at:
   MEM fn ctx.ctx_functions /\ MEM inst (fn_insts fn) /\
   opaque_use_ok fn /\
-  (if allow_own then label_flow_own_ok ctx else label_flow_ok ctx) /\
+  (if allow_own then label_flow_own_ok_at sh ctx
+   else sh = ShapeO1 /\ label_flow_ok ctx) /\
   label_positions_ok inst /\
   MEM inst.inst_opcode
     [STOP; RETURN; SELFDESTRUCT; REVERT; ASSERT; ASSERT_UNREACHABLE;
@@ -40,7 +41,7 @@ Theorem terminal_arranged_word_stack_mode_split_maps:
   arranged.ps_stack = tail ++ compute_operands inst /\
   venom_asm_rel lo arranged (frame_view fn ra vs with vs_memory := m) mid /\
   bridge_core bridge_lo code_ok (mid with as_stack := mid.as_stack ++ rest) ss /\
-  sym_kinds_ok cplan fn ret srest arranged ss /\
+  sym_kinds_ok_at sh cplan fn ret srest arranged ss /\
   eval_operands (REVERSE (compute_operands inst)) vs = SOME values ==>
   (mid.as_stack ++ rest = values ++
      DROP (LENGTH (compute_operands inst)) (mid.as_stack ++ rest)) /\
@@ -58,14 +59,14 @@ Proof
     operand_val (frame_view fn ra vs with vs_memory := m) lo op` by
     simp[venomMemPropsTheory.eval_operand_with_memory,
          genFrameSimTheory.operand_val_memory_update] >>
-  `!op sv. MEM op (compute_operands inst) /\ op_kind_ok fn ret op sv ==>
+  `!op sv. MEM op (compute_operands inst) /\ op_kind_ok_at sh fn ret op sv ==>
     ?w. sv = Val w` by
     (rpt strip_tac >>
      `op <> dead_stack_marker` by
        (qpat_x_assum `EVERY _ _` (mp_tac o REWRITE_RULE [listTheory.EVERY_MEM]) >>
         disch_then (qspec_then `op` mp_tac) >> simp[]) >>
-     drule_all terminal_operand_word_kind_mode >> simp[]) >>
-  drule_all arranged_word_prepared_symbolic_stack_core_split_maps >> strip_tac >>
+     drule_all terminal_operand_word_kind_mode_at >> simp[]) >>
+  drule_all arranged_word_prepared_symbolic_stack_core_split_maps_at >> strip_tac >>
   `LENGTH values = LENGTH (compute_operands inst)` by
     metis_tac[fnFrameBoundaryInvokeTheory.eval_operands_some_length,
               listTheory.LENGTH_REVERSE] >>
