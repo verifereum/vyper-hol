@@ -9431,6 +9431,88 @@ Proof
   drule_all m2v_phi_walk_add_forward >> simp[]
 QED
 
+Theorem m2v_af_two_var_add[local]:
+  i.inst_opcode = ADD /\ i.inst_operands = [Var x; Var y] ==>
+  af_transform_inst dfg info i = i
+Proof
+  strip_tac >> simp[af_transform_inst_def, af_rewrite_inst_def,
+    af_extract_val_lit_def, passSharedDefsTheory.is_lit_op_def] >>
+  BasicProvers.EVERY_CASE_TAC >> simp[]
+QED
+
+Theorem m2v_af_line_write_forward[local]:
+  MEM a (fn_insts fn) /\ a.inst_opcode = ALLOCA /\ a.inst_outputs = [ao] /\
+  fn_path_inst_before fn path j q i /\ m2v_line_write 3 fn ao i ==>
+  fn_path_inst_before (af_transform_function fn) path j q i /\
+  m2v_line_write 4 (af_transform_function fn) ao i
+Proof
+  strip_tac >>
+  `!v. m2v_write_member 3 fn ao v ==>
+       m2v_write_member 4 (af_transform_function fn) ao v` by
+    (rpt strip_tac >> metis_tac[m2v_af_write_forward]) >>
+  `i.inst_opcode <> ADD /\ i.inst_opcode <> SUB /\ i.inst_opcode <> ASSIGN` by
+    (rpt conj_tac >> strip_tac >> fs[m2v_line_write_def,memLocDefsTheory.mem_write_ops_def]) >>
+  drule m2v_af_prefix >> simp[] >> fs[m2v_line_write_def] >> metis_tac[]
+QED
+
+Theorem m2v_af_add_witness_forward[local]:
+  MEM a (fn_insts fn) /\ a.inst_opcode = ALLOCA /\ a.inst_outputs = [ao] /\
+  (!u v w. branch_forces F fn u v w ==>
+           branch_forces F (af_transform_function fn) u v w) /\
+  m2v_add_witness 3 fn ao path NONE ==>
+  m2v_add_witness 4 (af_transform_function fn) ao path NONE
+Proof
+  strip_tac >>
+  `!v. m2v_write_member 3 fn ao v ==>
+       m2v_write_member 4 (af_transform_function fn) ao v` by
+    (rpt strip_tac >> metis_tac[m2v_af_write_forward]) >>
+  qpat_x_assum `m2v_add_witness 3 fn ao path NONE` mp_tac >>
+  simp[m2v_add_witness_def] >>
+  disch_then (qx_choosel_then [`w_bb`,`i`,`x`,`y`,`m`]
+    (map_every assume_tac o CONJUNCTS)) >>
+  `af_transform_inst (dfg_build_function fn) (af_compute_fn_var_info fn) i = i` by
+    metis_tac[m2v_af_two_var_add] >>
+  qexistsl_tac [`af_transform_block (dfg_build_function fn) (af_compute_fn_var_info fn) w_bb`,
+                `i`,`x`,`y`,`m`] >>
+  conj_tac >- (simp[af_transform_function_def, MEM_MAP] >> metis_tac[]) >>
+  conj_tac >- (simp[af_transform_block_def, MEM_MAP] >> qexists_tac `i` >> simp[]) >>
+  simp[af_transform_block_def] >> metis_tac[]
+QED
+
+Theorem m2v_af_carry_given_forces:
+  !fn. wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn /\
+    m2v_store_line 3 fn /\
+    (!u v w. branch_forces F fn u v w ==>
+             branch_forces F (af_transform_function fn) u v w) ==>
+    m2v_store_line 4 (af_transform_function fn)
+Proof
+  gen_tac >> strip_tac >>
+  match_mp_tac (Q.INST [`f` |-> `fn`, `k` |-> `3`] m2v_store_line_transport) >>
+  conj_tac >- first_assum ACCEPT_TAC >> rpt gen_tac >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  `!v. m2v_addr_member 4 (af_transform_function fn) ao v ==>
+       m2v_addr_member 3 fn ao v` by
+    (match_mp_tac m2v_af_addr_back >> simp[]) >>
+  `MEM a (fn_insts fn)` by
+    (mp_tac (Q.INST [`i` |-> `a`, `fn` |-> `fn`] m2v_af_mem_fixed) >> simp[]) >>
+  qexistsl_tac [`a`,`ao`] >> conj_tac
+  >- (simp[] >> qpat_x_assum `?st v x. _` strip_assume_tac >>
+      `MEM st (fn_insts fn)` by
+        (mp_tac (Q.INST [`i` |-> `st`, `fn` |-> `fn`] m2v_af_mem_fixed) >> simp[]) >>
+      qexistsl [`st`,`v`,`x`] >> simp[]) >>
+  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  drule_all (Q.INST [`out` |-> `af_transform_function fn`] m2v_af_site_transport
+    |> SIMP_RULE (srw_ss()) []) >>
+  disch_then (CONJUNCTS_THEN2 assume_tac (CONJUNCTS_THEN2 assume_tac
+    (qx_choose_then `bb0` (map_every assume_tac o CONJUNCTS)))) >>
+  qexistsl [`bb0`,`j`,`v`,`rest`,`path`] >> conj_tac
+  >- (simp[] >> metis_tac[]) >>
+  conj_tac
+  >- (rpt gen_tac >> strip_tac >> disj1_tac >>
+      qexistsl_tac [`q0`,`wi0`] >> irule m2v_af_line_write_forward >> metis_tac[]) >>
+  strip_tac >> disj2_tac >> irule m2v_af_add_witness_forward >> metis_tac[]
+QED
+
 (* AffineFolding, row 3 to 4. *)
 (* TEMPORARILY CHEATED - the line now counts every m2v_line_write clause and the
    ADD-witness disjunct; the transport callback is widened to match.  Old proof
