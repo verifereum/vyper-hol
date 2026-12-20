@@ -43,7 +43,7 @@ Ancestors
   exprLoweringProps emitHelperProps
   exprLowering compileEnv
   venomExecSemantics venomState venomInst
-  valueEncoding
+  valueEncoding intWordArith
 Libs
   emitTacticsLib
 
@@ -1411,26 +1411,6 @@ QED
 Finalise compile_safe_add_correct
 
 (* ===== Word arithmetic bridge lemmas for _in_range proofs ===== *)
-
-(* word negation distributes through i2w *)
-Theorem word_i2w_neg:
-  -(i2w b : 'a word) = i2w (-b)
-Proof
-  `i2w (-b) + i2w b = 0w : 'a word` by (
-    rewrite_tac[integer_wordTheory.word_i2w_add] >>
-    `(-b + b : int) = 0` by intLib.COOPER_TAC >>
-    pop_assum (fn th => rewrite_tac[th]) >>
-    simp[integer_wordTheory.i2w_def]) >>
-  fs[wordsTheory.WORD_SUM_ZERO]
-QED
-
-(* i2w distributes over subtraction *)
-Theorem word_i2w_sub:
-  i2w a - i2w b = i2w (a - b) : 'a word
-Proof
-  rewrite_tac[wordsTheory.word_sub_def, integerTheory.int_sub] >>
-  rewrite_tac[GSYM integer_wordTheory.word_i2w_add, word_i2w_neg]
-QED
 
 (* w2i preserves addition when result fits in signed range *)
 Theorem w2i_add_no_overflow:
