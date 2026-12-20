@@ -262,32 +262,19 @@ fun runtime_default_vars_only th =
                      `cap` |-> `ce.ce_dynarray_capacity`] o SPEC_ALL)
      |> LIST_CONJ;
 
-val runtime_default_compile_defaults_size_only =
-  runtime_default_vars_only runtime_default_compile_defaults_size;
-val runtime_default_value_size_only =
-  runtime_default_vars_only runtime_default_value_size;
-val runtime_default_unwrap_vars_only =
-  runtime_default_vars_only runtime_default_unwrap_vars;
-val runtime_default_lower_value_vars_only =
-  runtime_default_vars_only runtime_default_lower_value_vars;
-val runtime_default_memory_layout_vars_only =
-  runtime_default_vars_only runtime_default_memory_layout_vars;
-val runtime_default_store_vars_only =
-  runtime_default_vars_only runtime_default_store_vars;
-val runtime_default_ifexp_arm_vars_only =
-  runtime_default_vars_only runtime_default_ifexp_arm_vars;
-val runtime_default_struct_vars_only =
-  runtime_default_vars_only runtime_default_struct_vars;
-val runtime_default_make_array_vars_only =
-  runtime_default_vars_only runtime_default_make_array_vars;
-val runtime_default_make_tuple_vars_only =
-  runtime_default_vars_only runtime_default_make_tuple_vars;
-val runtime_default_multi_exprs_vars_only =
-  runtime_default_vars_only runtime_default_multi_exprs_vars;
-val runtime_default_builtin_env_vars_only =
-  runtime_default_vars_only runtime_default_builtin_env_vars;
-val runtime_default_acc_vars_only =
-  runtime_default_vars_only runtime_default_acc_vars;
+val runtime_default_compile_defaults_size = runtime_default_vars_only runtime_default_compile_defaults_size;
+val runtime_default_value_size = runtime_default_vars_only runtime_default_value_size;
+val runtime_default_unwrap_vars = runtime_default_vars_only runtime_default_unwrap_vars;
+val runtime_default_lower_value_vars = runtime_default_vars_only runtime_default_lower_value_vars;
+val runtime_default_memory_layout_vars = runtime_default_vars_only runtime_default_memory_layout_vars;
+val runtime_default_store_vars = runtime_default_vars_only runtime_default_store_vars;
+val runtime_default_ifexp_arm_vars = runtime_default_vars_only runtime_default_ifexp_arm_vars;
+val runtime_default_struct_vars = runtime_default_vars_only runtime_default_struct_vars;
+val runtime_default_make_array_vars = runtime_default_vars_only runtime_default_make_array_vars;
+val runtime_default_make_tuple_vars = runtime_default_vars_only runtime_default_make_tuple_vars;
+val runtime_default_multi_exprs_vars = runtime_default_vars_only runtime_default_multi_exprs_vars;
+val runtime_default_builtin_env_vars = runtime_default_vars_only runtime_default_builtin_env_vars;
+val runtime_default_acc_vars = runtime_default_vars_only runtime_default_acc_vars;
 
 Theorem runtime_default_compile_vars:
   (!ce ty e st. runtime_constant_expr mods e /\
@@ -310,7 +297,7 @@ Proof
   ho_match_mp_tac compile_expr_raw_ind >> rpt conj_tac >>
   rpt gen_tac >> DISCH_TAC >>
   once_rewrite_tac[compile_expr_raw_def] >>
-  simp[runtime_default_compile_defaults_size_only] >>
+  simp[runtime_default_compile_defaults_size] >>
   rpt (disch_then (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC))
   >~ [`compile_expr_body`] >- suspend "expr"
   >~ [`compile_builtin_dispatch_body`] >- suspend "builtin"
@@ -327,10 +314,10 @@ val runtime_default_ifexp_tac =
        irule >>
      simp[expr_size_def]) >>
   once_rewrite_tac[compile_expr_body_def] >>
-  fs[expr_type_def, expr_size_def, runtime_default_value_size_only,
-    runtime_default_compile_defaults_size_only, runtime_default_ifexp_arm_vars_only,
-    runtime_default_unwrap_vars_only, lower_value_def, comp_bind_def, LET_THM,
-    ifexp_arm_refs_def, runtime_default_memory_layout_vars_only];
+  fs[expr_type_def, expr_size_def, runtime_default_value_size,
+    runtime_default_compile_defaults_size, runtime_default_ifexp_arm_vars,
+    runtime_default_unwrap_vars, lower_value_def, comp_bind_def, LET_THM,
+    ifexp_arm_refs_def, runtime_default_memory_layout_vars];
 
 val runtime_default_builtin_tac =
   rename1 `compile_expr_body _ _ _ _ _ (Builtin ann bi args) _` >>
@@ -347,7 +334,7 @@ val runtime_default_builtin_tac =
      qpat_assum `EVERY (runtime_constant_expr mods) _` mp_tac >>
      simp[runtime_constant_expr_def]) >>
   simp[compile_expr_body_builtin_default, builtin_child_callback_def] >>
-  fs[supported_expr_exists_def, expr_size_def, runtime_default_compile_defaults_size_only];
+  fs[supported_expr_exists_def, expr_size_def, runtime_default_compile_defaults_size];
 
 Resume runtime_default_compile_vars[expr]:
   Cases_on `e` >> fs[runtime_constant_expr_def]
@@ -398,7 +385,7 @@ Resume runtime_default_compile_vars[expr_struct]:
      fs[expr_size_def, supported_fields_exists_every, EVERY_MEM, MEM_MAP] >>
      metis_tac[SND]) >>
   once_rewrite_tac[compile_expr_body_def] >>
-  simp_tac bool_ss [runtime_default_compile_defaults_size_only, LET_THM, ETA_AX] >>
+  simp_tac bool_ss [runtime_default_compile_defaults_size, LET_THM, ETA_AX] >>
   CONV_TAC (DEPTH_CONV ETA_CONV) >>
   qmatch_goalsub_abbrev_tac `expr_child_callback lim compile_expr` >>
   `!name e st. MEM (name,e) l ==>
@@ -410,12 +397,12 @@ Resume runtime_default_compile_vars[expr_struct]:
      qpat_assum `!name e st. MEM _ l ==> _`
        (qspecl_then [`name`,`e`,`st`] mp_tac) >>
      fs[Abbr `lim`, expr_size_def, expr_child_callback_def,
-        runtime_default_compile_defaults_size_only]) >>
+        runtime_default_compile_defaults_size]) >>
   `!buf. compile_struct_lit (expr_child_callback lim compile_expr)
        (ce with ce_vars := vars) (StructT (p0,p1)) l buf 0 =
      compile_struct_lit (expr_child_callback lim compile_expr)
        ce (StructT (p0,p1)) l buf 0` by
-    (gen_tac >> irule runtime_default_struct_vars_only >> first_assum ACCEPT_TAC) >>
+    (gen_tac >> irule runtime_default_struct_vars >> first_assum ACCEPT_TAC) >>
   simp[expr_type_def]
 QED
 
@@ -427,15 +414,15 @@ Resume runtime_default_compile_vars[expr_subscript]:
      simp[expr_size_def]) >>
   `!loc. elem_size_in_location (ce with ce_vars := vars) loc =
     elem_size_in_location ce loc` by
-    simp[FUN_EQ_THM, elem_size_in_location_def, runtime_default_value_size_only] >>
+    simp[FUN_EQ_THM, elem_size_in_location_def, runtime_default_value_size] >>
   `!vv. compile_snapshot_vv (ce with ce_vars := vars) T vv =
     compile_snapshot_vv ce T vv` by
     simp[compile_snapshot_vv_def, compile_materialize_vv_def,
-      runtime_default_value_size_only, runtime_default_unwrap_vars_only, runtime_default_store_vars_only] >>
+      runtime_default_value_size, runtime_default_unwrap_vars, runtime_default_store_vars] >>
   once_rewrite_tac[compile_expr_body_def] >>
   simp[expr_type_def, compile_subscript_def, copies_subscript_base_def,
-       lower_mapping_key_def, runtime_default_value_size_only,
-       runtime_default_compile_defaults_size_only, LET_THM] >>
+       lower_mapping_key_def, runtime_default_value_size,
+       runtime_default_compile_defaults_size, LET_THM] >>
   CONV_TAC (DEPTH_CONV ETA_CONV) >>
   qabbrev_tac `lim = cenv_defaults_size ce + expr_size (Subscript t e' e0)` >>
   `!e ty st. (e = e' \/ e = e0) ==>
@@ -444,16 +431,16 @@ Resume runtime_default_compile_vars[expr_subscript]:
     (rpt gen_tac >> strip_tac >>
      `expr_size e < expr_size (Subscript t e' e0)` by fs[expr_size_def] >>
      fs[Abbr `lim`, expr_size_def, expr_child_callback_def,
-        runtime_default_compile_defaults_size_only] >> metis_tac[]) >>
+        runtime_default_compile_defaults_size] >> metis_tac[]) >>
   `!ty. lower_value (expr_child_callback lim compile_expr)
      (ce with ce_vars := vars) ty e0 =
      lower_value (expr_child_callback lim compile_expr) ce ty e0` by
-    (gen_tac >> irule runtime_default_lower_value_vars_only >> simp[]) >>
+    (gen_tac >> irule runtime_default_lower_value_vars >> simp[]) >>
   qpat_assum `Abbrev (lim = _)` (fn th => PURE_REWRITE_TAC
     [GSYM (SIMP_RULE bool_ss [markerTheory.Abbrev_def, expr_size_def] th)]) >>
   simp[comp_bind_def, comp_ignore_bind_def, elem_size_in_location_def,
-       runtime_default_value_size_only, expr_child_callback_def] >>
-  fs[Abbr `lim`, expr_size_def, runtime_default_compile_defaults_size_only]
+       runtime_default_value_size, expr_child_callback_def] >>
+  fs[Abbr `lim`, expr_size_def, runtime_default_compile_defaults_size]
 QED
 
 Resume runtime_default_compile_vars[expr_attribute]:
@@ -463,7 +450,7 @@ Resume runtime_default_compile_vars[expr_attribute]:
      simp[expr_size_def]) >>
   once_rewrite_tac[compile_expr_body_def] >>
   simp[expr_type_def, compile_attribute_def, expr_child_callback_def,
-    runtime_default_compile_defaults_size_only, comp_bind_def, LET_THM]
+    runtime_default_compile_defaults_size, comp_bind_def, LET_THM]
 QED
 
 Resume runtime_default_compile_vars[expr_builtin]:
@@ -477,7 +464,7 @@ QED
 Resume runtime_default_compile_vars[expr_type_builtin]:
   once_rewrite_tac[compile_expr_body_def] >>
   fs[supported_expr_exists_def, expr_type_def, type_child_callback_def, expr_size_def,
-     runtime_default_compile_defaults_size_only]
+     runtime_default_compile_defaults_size]
 QED
 
 Resume runtime_default_compile_vars[builtin]:
@@ -487,20 +474,20 @@ Resume runtime_default_compile_vars[builtin]:
      expr_child_callback lim compile_expr (ce with ce_vars := vars) ty e st =
      expr_child_callback lim compile_expr ce ty e st` by
     (rpt strip_tac >> drule expr_list_member_bound >> strip_tac >>
-     fs[runtime_default_compile_defaults_size_only, expr_child_callback_def, Abbr `lim`] >>
+     fs[runtime_default_compile_defaults_size, expr_child_callback_def, Abbr `lim`] >>
      qpat_assum `!e ce' ty st. _ ==> _ ==> compile_expr _ _ _ _ = _` irule >>
      fs[supported_exprs_exists_every, EXISTS_MEM, EVERY_MEM] >> metis_tac[]) >>
   `!e ty. MEM e args ==>
      lower_value (expr_child_callback lim compile_expr) (ce with ce_vars := vars) ty e =
      lower_value (expr_child_callback lim compile_expr) ce ty e` by
-    (rpt strip_tac >> irule runtime_default_lower_value_vars_only >> simp[]) >>
+    (rpt strip_tac >> irule runtime_default_lower_value_vars >> simp[]) >>
   `!ts. MAP (type_memory_bytes (ce with ce_vars := vars)) ts =
-         MAP (type_memory_bytes ce) ts` by simp[MAP_EQ_f, runtime_default_value_size_only] >>
+         MAP (type_memory_bytes ce) ts` by simp[MAP_EQ_f, runtime_default_value_size] >>
   `!ann elem b elems.
      MEM (Builtin ann (MakeArray elem b) elems) args ==>
      compile_multi_exprs (expr_child_callback lim compile_expr) (ce with ce_vars := vars) elems =
      compile_multi_exprs (expr_child_callback lim compile_expr) ce elems` by
-    (rpt strip_tac >> irule runtime_default_multi_exprs_vars_only >> rpt strip_tac >>
+    (rpt strip_tac >> irule runtime_default_multi_exprs_vars >> rpt strip_tac >>
      `expr_size e < list_size expr_size args` by
        (`expr_size (Builtin ann (MakeArray elem b) elems) <
           list_size expr_size args` by (irule expr_list_member_bound >> simp[]) >>
@@ -520,15 +507,15 @@ Resume runtime_default_compile_vars[builtin]:
            metis_tac[]) >>
         fs[supported_expr_exists_def, supported_exprs_exists_every, EXISTS_MEM] >>
         metis_tac[]) >>
-     simp[expr_child_callback_def, runtime_default_compile_defaults_size_only, Abbr `lim`] >>
+     simp[expr_child_callback_def, runtime_default_compile_defaults_size, Abbr `lim`] >>
      qpat_assum `!child ce' ty st. _ ==> _ ==> compile_expr _ _ _ _ = _` irule >>
      fs[Abbr `lim`]) >>
   Cases_on `bi` >> fs[runtime_constant_builtin_def, constant_builtin_def]
   >~ [`compile_builtin_dispatch_body _ _ _ _ (MakeArray _ _) _ _`]
-  >- (simp[compile_builtin_dispatch_body_def, LET_THM, runtime_default_value_size_only] >>
+  >- (simp[compile_builtin_dispatch_body_def, LET_THM, runtime_default_value_size] >>
       BasicProvers.TOP_CASE_TAC >>
       simp[compile_make_array_def, comp_bind_def, comp_ignore_bind_def,
-        runtime_default_make_array_vars_only, runtime_default_make_tuple_vars_only])
+        runtime_default_make_array_vars, runtime_default_make_tuple_vars])
   >~ [`compile_builtin_dispatch_body _ _ _ _ NamedConst _ _`]
   >- (gvs[builtin_args_length_ok_def, LENGTH_EQ_NUM_compute, Excl "expr_child_callback_def"] >>
       simp[compile_builtin_dispatch_body_def, LET_THM, Excl "expr_child_callback_def"])
@@ -553,31 +540,31 @@ Resume runtime_default_compile_vars[builtin]:
          `expr_size e < list_size expr_size [arg]` by decide_tac >>
          `runtime_constant_expr mods e /\ ~supported_expr_exists ^bad_builtin_arity e` by
            fs[EVERY_MEM] >>
-         irule runtime_default_lower_value_vars_only >> gen_tac >>
-         simp[expr_child_callback_def, runtime_default_compile_defaults_size_only] >>
+         irule runtime_default_lower_value_vars >> gen_tac >>
+         simp[expr_child_callback_def, runtime_default_compile_defaults_size] >>
          IF_CASES_TAC >> simp[] >>
          qpat_assum `!child ce' ty st. _ ==> _ ==> compile_expr _ _ _ _ = _` irule >>
          simp[]) >>
       simp[compile_builtin_dispatch_body_def, LET_THM, Excl "expr_child_callback_def"]) >>
   gvs[builtin_args_length_ok_def, LENGTH_EQ_NUM_compute, Excl "expr_child_callback_def"] >>
   asm_simp_tac (srw_ss()) [compile_builtin_dispatch_body_def, LET_THM,
-    runtime_default_value_size_only, runtime_default_unwrap_vars_only,
-    runtime_default_builtin_env_vars_only, runtime_default_acc_vars_only,
+    runtime_default_value_size, runtime_default_unwrap_vars,
+    runtime_default_builtin_env_vars, runtime_default_acc_vars,
     Excl "expr_child_callback_def"]
   >~ [`compile_builtin_len`]
-  >- (simp_tac bool_ss [expr_child_callback_def, runtime_default_compile_defaults_size_only,
+  >- (simp_tac bool_ss [expr_child_callback_def, runtime_default_compile_defaults_size,
           arithmeticTheory.ADD_COMM] >>
       qpat_assum `!ty st. (if _ then _ else _) = _` (fn th =>
-        PURE_REWRITE_TAC [SIMP_RULE bool_ss [runtime_default_compile_defaults_size_only,
+        PURE_REWRITE_TAC [SIMP_RULE bool_ss [runtime_default_compile_defaults_size,
           arithmeticTheory.ADD_COMM] th]) >> REFL_TAC) >>
   `!ty st. expr_child_callback lim compile_expr (ce with ce_vars := vars) ty h' st =
           expr_child_callback lim compile_expr ce ty h' st` by
     (qx_genl_tac [`cb_ty`, `cb_st`] >>
-     simp_tac bool_ss [expr_child_callback_def, runtime_default_compile_defaults_size_only] >>
+     simp_tac bool_ss [expr_child_callback_def, runtime_default_compile_defaults_size] >>
      qpat_assum `!e ty st. (e = h \/ e = h') ==> (if _ then _ else _) = _`
        (qspecl_then [`h'`, `cb_ty`, `cb_st`] mp_tac) >>
      POP_ASSUM_LIST (K ALL_TAC) >>
-     simp_tac bool_ss [runtime_default_compile_defaults_size_only, arithmeticTheory.ADD_COMM]) >>
+     simp_tac bool_ss [runtime_default_compile_defaults_size, arithmeticTheory.ADD_COMM]) >>
   qpat_assum `!ty st. expr_child_callback _ _ _ _ h' _ = _`
     (fn th => PURE_REWRITE_TAC [th]) >>
   Cases_on `h'` >>
@@ -590,7 +577,7 @@ QED
 
 Resume runtime_default_compile_vars[type_builtin]:
   Cases_on `tb` >> fs[constant_type_builtin_def, compile_type_builtin_dispatch_body_def,
-    runtime_default_value_size_only, LET_THM]
+    runtime_default_value_size, LET_THM]
 QED
 
 Finalise runtime_default_compile_vars
@@ -615,6 +602,6 @@ Proof
   `runtime_constant_expr mods (gas_shadow_expr e)` by
     metis_tac[runtime_constant_expr_gas_shadow] >>
   conj_tac >>
-  irule runtime_default_lower_value_vars_only >>
+  irule runtime_default_lower_value_vars >>
   metis_tac[runtime_default_compile_vars]
 QED

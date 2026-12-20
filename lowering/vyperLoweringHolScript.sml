@@ -47,6 +47,7 @@ Ancestors
   fragGasOrigin fragGasOriginPtrSafeUpto
   varsExt exprSimNameWord exprSimLiteralWord exprSimEnv
   exprBopLowering
+  exprEnvAgree
   exprSimOps exprSimOperands exprSimCompare exprSimArith intBits freshWrites
   exprSimBuiltins exprSimExtCallCase bodyIntCallSeams bodySimFullMain bodyFullStructLit externalReturnValuedFull ctorReturnFrame stmtSimZero stmtSimPass stmtSimProps stmtSimExpr
   stmtSimBreak stmtSimContinue stmtSimFor stmtSimReturn stmtSimDecl
