@@ -62,6 +62,8 @@ Ancestors
   (* O2 per-function passes between FmpLowering and FmpPrune *)
   o2MiddleStretch
   o2FrameRunner
+  (* O2 AssignElimination and RemoveUnused keep-run proofs *)
+  o2RunRemoveUnusedKeep[qualified,ignore_grammar]
   (* memory passes *)
   loadElim o2DynRootsDefs loadElimRootDominance loadElimFrameVisits loadElimTableRootFresh
   loadElimDynArith loadElimTraceOccurrences loadElimDynRooted
