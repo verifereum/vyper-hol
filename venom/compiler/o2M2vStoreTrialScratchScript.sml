@@ -5,7 +5,7 @@ Ancestors
   context algebraicOptDefs affineFoldingDefs o2UnitShapeDefs
   venomFnScheduleRunner irSupply simplifyCfgDefs assignElimDefs mem2varDefs
   dfgDefs unitShapeDefs o1PassContract simplifyCfgReachuses
-  venomWeakSsaDefs assignElimPassProofs
+  venomWeakSsaDefs assignElimPassProofs venomPipelineRunner venomPassSchedule
 
 (* SCCP 5->6 carry, first obligation: a block SCCP marks executable has a
    contributing initialization edge.  Over landed SCCP definitions only
@@ -315,6 +315,88 @@ Theorem m2v_add_witness_assign_elim_carry:
     MEM a (fn_insts fn) /\ a.inst_opcode = ALLOCA /\ a.inst_outputs = [ao] /\
     m2v_add_witness 7 fn ao path ==>
     m2v_add_witness 8 (assign_elim_function fn) ao path'
+Proof
+  cheat
+QED
+
+(* ===================================================================== *)
+(* Pre-walk guard-back: guard ON at a stage's output implies guard ON at  *)
+(* its input, for the same ALLOCA in the same-named function.  Statements *)
+(* only.  The inliner input -> row 0 transition is STOPPED (mailed): its  *)
+(* implication needs the readonly-args analysis to see every write        *)
+(* through M's fold arm, which no row gives.                              *)
+(*                                                                        *)
+(* Owed per transition besides the per-pass guard-back: the analysis's    *)
+(* verdict at a matched INVOKE slot, mutable at the output, is mutable at *)
+(* the input (readonly_mem_analyze of both contexts), and the return-     *)
+(* buffer test (icf_invoke_has_ret_buf with icf_fn_meta_of) agrees.       *)
+(* ===================================================================== *)
+
+(* Lowering output -> SimplifyCFG output. *)
+Theorem m2v_ctx_guard_back_simplify_cfg:
+  !rpolicy unit supply unit' supply' fn' a ao.
+    EVERY wf_function unit.cu_context.ctx_functions /\
+    EVERY fn_inst_wf unit.cu_context.ctx_functions /\
+    run_pipeline_stage rpolicy (PS_MapFunctions [CFP_Simple VP_SimplifyCFG])
+      unit supply = SOME (unit',supply') /\
+    MEM fn' unit'.cu_context.ctx_functions /\
+    MEM a (fn_insts fn') /\ a.inst_opcode = ALLOCA /\ a.inst_outputs = [ao] /\
+    a.inst_operands = [Lit (32w : bytes32)] /\
+    m2v_ctx_guard unit'.cu_context fn' ao ==>
+    ?fn. MEM fn unit.cu_context.ctx_functions /\ fn.fn_name = fn'.fn_name /\
+         MEM a (fn_insts fn) /\ m2v_ctx_guard unit.cu_context fn ao
+Proof
+  cheat
+QED
+
+(* SimplifyCFG output -> forwarding stage output (both forwarding passes,
+   each function in turn on the partly rewritten unit). *)
+Theorem m2v_ctx_guard_back_forwarding:
+  !rpolicy unit supply unit' supply' fn' a ao.
+    EVERY wf_function unit.cu_context.ctx_functions /\
+    EVERY fn_inst_wf unit.cu_context.ctx_functions /\
+    run_pipeline_stage rpolicy
+      (PS_MapFunctions [CFP_Simple VP_InternalReturnCopyForwarding;
+                        CFP_Simple VP_ReadonlyInvokeArgCopyForwarding])
+      unit supply = SOME (unit',supply') /\
+    MEM fn' unit'.cu_context.ctx_functions /\
+    MEM a (fn_insts fn') /\ a.inst_opcode = ALLOCA /\ a.inst_outputs = [ao] /\
+    a.inst_operands = [Lit (32w : bytes32)] /\
+    m2v_ctx_guard unit'.cu_context fn' ao ==>
+    ?fn. MEM fn unit.cu_context.ctx_functions /\ fn.fn_name = fn'.fn_name /\
+         MEM a (fn_insts fn) /\ m2v_ctx_guard unit.cu_context fn ao
+Proof
+  cheat
+QED
+
+(* Forwarding output -> DretDesugar output. *)
+Theorem m2v_ctx_guard_back_dret_desugar:
+  !rpolicy unit supply unit' supply' fn' a ao.
+    EVERY wf_function unit.cu_context.ctx_functions /\
+    EVERY fn_inst_wf unit.cu_context.ctx_functions /\
+    run_pipeline_stage rpolicy (PS_MapFunctions [CFP_Simple VP_DretDesugar])
+      unit supply = SOME (unit',supply') /\
+    MEM fn' unit'.cu_context.ctx_functions /\
+    MEM a (fn_insts fn') /\ a.inst_opcode = ALLOCA /\ a.inst_outputs = [ao] /\
+    a.inst_operands = [Lit (32w : bytes32)] /\
+    m2v_ctx_guard unit'.cu_context fn' ao ==>
+    ?fn. MEM fn unit.cu_context.ctx_functions /\ fn.fn_name = fn'.fn_name /\
+         MEM a (fn_insts fn) /\ m2v_ctx_guard unit.cu_context fn ao
+Proof
+  cheat
+QED
+
+(* DretDesugar output -> inliner input (DiscardAnalyses, identity). *)
+Theorem m2v_ctx_guard_back_discard:
+  !rpolicy unit supply unit' supply' fn' a ao.
+    run_pipeline_stage rpolicy PS_DiscardAnalyses unit supply =
+      SOME (unit',supply') /\
+    MEM fn' unit'.cu_context.ctx_functions /\
+    MEM a (fn_insts fn') /\ a.inst_opcode = ALLOCA /\ a.inst_outputs = [ao] /\
+    a.inst_operands = [Lit (32w : bytes32)] /\
+    m2v_ctx_guard unit'.cu_context fn' ao ==>
+    ?fn. MEM fn unit.cu_context.ctx_functions /\ fn.fn_name = fn'.fn_name /\
+         MEM a (fn_insts fn) /\ m2v_ctx_guard unit.cu_context fn ao
 Proof
   cheat
 QED

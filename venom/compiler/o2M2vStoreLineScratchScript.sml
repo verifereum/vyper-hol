@@ -260,25 +260,28 @@ Definition m2v_ctx_write_def:
      ?w. EL 1 i.inst_operands = Var w /\ m2v_write_member 0 fn ao w)
 End
 
-(* The line before the walk, function fn of context C.  Guard: an MSTORE
-   through M, M at a return-buffer position, or the mutable-argument class.
-   PENDING THE COUNT: the m2v_mutable_arg_guard conjunct is recount text
-   only; it is relied on by no statement until the count is in.  It reaches
-   m2v_store_line_ctx and, through it, m2v_store_line_pre_walk; no rows 0-8
-   statement uses it.
-   Conclusion as at rows 0 to 5, with the pre-walk reads and writes. *)
+(* The pre-walk guard for allocation output ao in function fn of context
+   C: an MSTORE through M, M at a return-buffer position, or the
+   mutable-argument class (working form, unsigned). *)
+Definition m2v_ctx_guard_def:
+  m2v_ctx_guard C fn ao <=>
+    (?st v x. MEM st (fn_insts fn) /\ st.inst_opcode = MSTORE /\
+              st.inst_operands = [Var v; x] /\ m2v_addr_member 0 fn ao v) \/
+    (?i v. MEM i (fn_insts fn) /\ i.inst_opcode = INVOKE /\
+           1 < LENGTH i.inst_operands /\ EL 1 i.inst_operands = Var v /\
+           m2v_addr_member 0 fn ao v /\
+           icf_invoke_has_ret_buf (icf_fn_meta_of C) C.ctx_functions i) \/
+    m2v_mutable_arg_guard C 0 fn ao
+End
+
+(* The line before the walk, function fn of context C: under the guard,
+   the conclusion as at rows 0 to 5, with the pre-walk reads and writes. *)
 Definition m2v_store_line_ctx_def:
   m2v_store_line_ctx C fn <=>
     !a ao.
       MEM a (fn_insts fn) /\ a.inst_opcode = ALLOCA /\
       a.inst_outputs = [ao] /\ a.inst_operands = [Lit (32w : bytes32)] /\
-      ((?st v x. MEM st (fn_insts fn) /\ st.inst_opcode = MSTORE /\
-                 st.inst_operands = [Var v; x] /\ m2v_addr_member 0 fn ao v) \/
-       (?i v. MEM i (fn_insts fn) /\ i.inst_opcode = INVOKE /\
-              1 < LENGTH i.inst_operands /\ EL 1 i.inst_operands = Var v /\
-              m2v_addr_member 0 fn ao v /\
-              icf_invoke_has_ret_buf (icf_fn_meta_of C) C.ctx_functions i) \/
-       m2v_mutable_arg_guard C 0 fn ao) ==>
+      m2v_ctx_guard C fn ao ==>
       !bb j path.
         MEM bb fn.fn_blocks /\ j < LENGTH bb.bb_instructions /\
         m2v_ctx_read C fn ao (EL j bb.bb_instructions) /\
