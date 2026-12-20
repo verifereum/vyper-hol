@@ -690,6 +690,12 @@ val pipeline_equation = if position_trace then native_o1_position_pipeline_equat
 val code_rewrites = (if pass_dispatch then [
   GSYM alistTheory.LENGTH_fmap_to_alist,
   prove (
+    ``(left : ('a, 'b) fmap option) = right <=>
+      case left of
+        NONE => IS_NONE right
+      | SOME m => case right of NONE => F | SOME n => m = n``,
+    Cases_on `left` >> Cases_on `right` >> simp[]),
+  prove (
     ``(s : effects) = {} <=>
       EVERY (\e. e NOTIN s)
         [Eff_STORAGE; Eff_TRANSIENT; Eff_MEMORY; Eff_FMP; Eff_IMMUTABLES;
