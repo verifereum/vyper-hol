@@ -1228,6 +1228,8 @@ Proof
   strip_tac >> gvs[]
   >~ [`deadStoreElimRefDefs$dse_ref_function_space _ _`]
   >- (simp[fcgDefsTheory.fcg_scan_function_def, invoke_target_member, EVERY_MEM] >>
+      rpt strip_tac >> rename1 `inst.inst_opcode = INVOKE` >>
+      `inst.inst_opcode <> NOP` by simp[] >>
       metis_tac[dse_ref_function_space_inst_origin])
   >~ [`internalReturnCopyFwdDefs$ircf_transform_function _ _ _ _`]
   >- simp[ircf_preserves_labels, EVERY_MEM]

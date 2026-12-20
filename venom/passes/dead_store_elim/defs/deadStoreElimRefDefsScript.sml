@@ -195,6 +195,6 @@ Definition dse_ref_function_space_def:
     let bp = bp_analyze cfg fn in
     case OWHILE (\(_, _, changed). changed) (dse_ref_round cfg dom bp space)
            (fn, [], T) of
-      SOME (fn', _, _) => clear_nops_function fn'
-    | NONE => clear_nops_function fn
+      SOME (fn', _, _) => fn'
+    | NONE => fn
 End

@@ -10,7 +10,7 @@ Proof
   simp[dse_ref_function_space_def, LET_THM] >>
   qmatch_goalsub_abbrev_tac `OWHILE continue_round advance_round start_state` >>
   Cases_on `OWHILE continue_round advance_round start_state`
-  >- simp[clear_nops_function_def] >>
+  >- simp[] >>
   rename1 `OWHILE continue_round advance_round start_state = SOME finished` >>
   qspecl_then [`continue_round`, `advance_round`, `start_state`] mp_tac
     (OWHILE_INV_IND |> INST_TYPE [alpha |-> ``:ir_function # mem_loc list # bool``]
@@ -21,7 +21,7 @@ Proof
      simp[Abbr `advance_round`, dse_ref_round_def, LET_THM] >>
      rpt (pairarg_tac >> simp[function_map_transform_def]) >> fs[]) >>
   disch_then (drule_then assume_tac) >>
-  PairCases_on `finished` >> gvs[clear_nops_function_def]
+  PairCases_on `finished` >> gvs[]
 QED
 
 val dse_block_origin = ``
@@ -48,15 +48,14 @@ Proof
   IF_CASES_TAC >> gvs[] >> metis_tac[mk_nop_idempotent]
 QED
 
-Theorem dse_ref_function_space_block_origin:
-  !space fn. ?before_clear.
-    dse_ref_function_space space fn = clear_nops_function before_clear /\
-    LIST_REL ^dse_block_origin before_clear.fn_blocks fn.fn_blocks
+Triviality dse_ref_function_space_block_origin:
+  !space fn. LIST_REL ^dse_block_origin
+    (dse_ref_function_space space fn).fn_blocks fn.fn_blocks
 Proof
   rpt gen_tac >> simp[dse_ref_function_space_def, LET_THM] >>
   qmatch_goalsub_abbrev_tac `OWHILE continue_round advance_round start_state` >>
   Cases_on `OWHILE continue_round advance_round start_state` >-
-    (qexists_tac `fn` >> simp[LIST_REL_EL_EQN]) >>
+    simp[LIST_REL_EL_EQN] >>
   rename1 `OWHILE continue_round advance_round start_state = SOME finished` >>
   qspecl_then [`continue_round`, `advance_round`, `start_state`] mp_tac
     (OWHILE_INV_IND |> INST_TYPE [alpha |-> ``:ir_function # mem_loc list # bool``]
@@ -65,20 +64,20 @@ Proof
     (conj_tac >- simp[Abbr `start_state`, LIST_REL_EL_EQN] >>
      simp[Abbr `advance_round`] >> metis_tac[dse_ref_round_block_origin]) >>
   disch_then (drule_then assume_tac) >>
-  PairCases_on `finished` >> gvs[] >> metis_tac[]
+  PairCases_on `finished` >> gvs[]
 QED
 
 Theorem dse_ref_function_space_inst_origin:
   !space fn inst.
-    MEM inst (fn_insts (dse_ref_function_space space fn)) ==> MEM inst (fn_insts fn)
+    MEM inst (fn_insts (dse_ref_function_space space fn)) /\ inst.inst_opcode <> NOP ==>
+    MEM inst (fn_insts fn)
 Proof
   rpt gen_tac >>
-  qspecl_then [`space`, `fn`] strip_assume_tac dse_ref_function_space_block_origin >>
-  simp[clear_nops_function_def, clear_nops_block_def, fn_insts_def,
-       fn_insts_blocks_flat, MEM_FLAT, MEM_MAP, MEM_FILTER] >>
-  strip_tac >> gvs[MEM_FILTER] >>
+  qspecl_then [`space`, `fn`] assume_tac dse_ref_function_space_block_origin >>
+  simp[fn_insts_def, fn_insts_blocks_flat, MEM_FLAT, MEM_MAP] >>
+  strip_tac >> gvs[] >>
   drule_all LIST_REL_MEM_IMP >> strip_tac >> gvs[] >>
-  qpat_x_assum `LIST_REL _ before_clear.fn_blocks fn.fn_blocks` kall_tac >>
+  qpat_x_assum `LIST_REL _ _ fn.fn_blocks` kall_tac >>
   drule_all LIST_REL_MEM_IMP >> strip_tac >>
   gvs[mk_nop_inst_def] >> metis_tac[]
 QED
