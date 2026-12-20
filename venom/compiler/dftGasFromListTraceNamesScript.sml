@@ -2,7 +2,6 @@ Theory dftGasFromListTraceNames
 Ancestors
   dftGasFromListTraceDefs venomExecSemantics venomInst venomState list rich_list
   arithmetic execEquivParamBase
-  dftGasToListTrace[qualified]
 
 (* A frame subtree includes its root frame. *)
 Definition frame_below_def:
@@ -378,5 +377,3 @@ Theorem trace_context_gas_names_distinct:
 Proof
   metis_tac[trace_gas_names_distinct, trace_context_names_distinct]
 QED
-
-open dftGasToListTraceTheory

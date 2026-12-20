@@ -4,7 +4,7 @@ Ancestors
   basePtrConvergenceOrbit basePtrConvergence concretizeAnalysisScan
   venomInst venomWf list rich_list finite_map pred_set words arithmetic
 
-Triviality bp_list_le_member:
+Theorem bp_list_le_member:
   !xs ys. bp_list_le xs ys ==>
     !p. MEM p xs ==> ?q. MEM q ys /\ bp_ptr_le p q
 Proof
@@ -68,7 +68,7 @@ Proof
   metis_tac[bp_list_le_offset, bp_list_le_sub_offset, bp_list_le_nil_right]
 QED
 
-Triviality bp_write_distinct_bases:
+Theorem bp_write_distinct_bases:
   !i r ps. bp_write i r ps ==> !V A. bp_map_wf V A r ==>
     ALL_DISTINCT (MAP ptr_base ps)
 Proof
@@ -76,7 +76,7 @@ Proof
   simp[bp_map_wf_def, MAP_MAP_o, combinTheory.o_DEF, SF ETA_ss]
 QED
 
-Triviality bp_filter_base:
+Theorem bp_filter_base:
   !ps p. ALL_DISTINCT (MAP ptr_base ps) /\ MEM p ps ==>
     FILTER (\q. ptr_base q = ptr_base p) ps = [p]
 Proof

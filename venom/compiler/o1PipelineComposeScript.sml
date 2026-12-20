@@ -8,12 +8,11 @@
  * theorem's instance (o1PassContract); pruning is a context agreement
  * (ctxLookupAgree).  Composing them gives o1_pipeline_stage_facts_static_abort: the
  * output context's shape and an input state for each output initial state.
- * For a well-formed set of dead bytes (dead_wf), under the pre-walk
- * invariant and FMP room, the result gives forward simulation with revert
- * data preserved and either the lowered invariant or the static-abort
- * prefix case with source exceptional halt on termination.  The third
- * case gives a joint trace to a halting-create exemption, source
- * exceptional halt on termination and preservation of termination.
+ * Under dead_wf, the pre-walk invariant and FMP room, the result gives
+ * forward simulation with exact revert returndata across three memory
+ * cases. It supplies the lowered invariant, memory facts outside a
+ * static-abort prefix, or a joint trace to a halting-CREATE exemption.
+ * The latter two cases give ExHalt_abort for a terminating source run.
  * o1StaticPipelineCorrect states S4 and o1PipelineCorrect states S6.
  *
  * The DFT gas contract chooses an input oracle for each output oracle.

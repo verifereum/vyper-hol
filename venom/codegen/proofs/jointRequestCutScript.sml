@@ -674,15 +674,7 @@ Proof
       `i' <= i` by decide_tac >>
       first_x_assum (qspec_then `i'` mp_tac) >> simp[]) >>
   `j0 <= LENGTH evs` by decide_tac >>
-  qpat_assum `joint_trace vs0 ctx q0 evs qs q`
-    (strip_assume_tac o REWRITE_RULE [joint_trace_def]) >>
-  drule_all joint_chain_split >>
-  disch_then (qx_choose_then `u` strip_assume_tac) >>
-  `EL j0 (q0::qs) = u` by
-    (qpat_assum `joint_chain ctx q0 (TAKE j0 evs) _ u`
-       (mp_tac o MATCH_MP joint_chain_endpoint) >>
-     simp[] >> Cases_on `j0` >> gvs[EL_TAKE]) >>
-  simp[joint_trace_def]
+  drule_all joint_trace_take >> simp[]
 QED
 
 (* The shorter trace fixes the same recorded prefix even when reachability

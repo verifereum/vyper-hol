@@ -39,35 +39,16 @@ Triviality window_gas_next:
   gas_ahead_agree_upto orc p d fn u
     (n - LENGTH (FILTER (\x. MEM x.inst_opcode [CREATE; CREATE2]) [i]))
 Proof
-  strip_tac >> simp[gas_ahead_agree_upto_def] >> rpt strip_tac >>
-  `m - LENGTH front = SUC (m - SUC (LENGTH front))` by decide_tac >>
-  `s.vs_inst_idx <= m /\ m < LENGTH bb.bb_instructions /\
-   (EL m bb.bb_instructions).inst_opcode = GAS` by
-    (asm_simp_tac bool_ss [LENGTH_APPEND, LENGTH] >> decide_tac) >>
-  `DROP (SUC (LENGTH front)) (front ++ i::rest) = rest` by
-    simp[DROP_APPEND2, ADD1] >>
-  qpat_assum `DROP (SUC (LENGTH front)) (front ++ i::rest) = rest`
-    (fn th => RULE_ASSUM_TAC (PURE_ONCE_REWRITE_RULE [th]) >> assume_tac th) >>
-  `TAKE (m - s.vs_inst_idx) (DROP s.vs_inst_idx bb.bb_instructions) =
-     i :: TAKE (m - SUC (LENGTH front)) rest` by
-    (qpat_assum `bb.bb_instructions = _` (fn bl =>
-       qpat_assum `s.vs_inst_idx = _` (fn ix =>
-         qpat_assum `m - LENGTH front = _` (fn diff =>
-           PURE_REWRITE_TAC [bl, ix, diff, DROP_LENGTH_APPEND, TAKE_def]))) >>
-     simp[]) >>
-  qpat_x_assum `gas_ahead_agree_upto orc p d fn s n`
-    (qspecl_then [`bb`, `m`] mp_tac o REWRITE_RULE [gas_ahead_agree_upto_def]) >>
-  impl_tac >-
-    (qpat_assum `TAKE (m - s.vs_inst_idx) _ = _`
-       (fn th => PURE_REWRITE_TAC [th, EVERY_DEF]) >>
-     rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
-     Cases_on `i.inst_opcode = CREATE \/ i.inst_opcode = CREATE2` >> fs[] >> decide_tac) >>
-  qpat_assum `TAKE (m - s.vs_inst_idx) _ = _` (fn th => PURE_REWRITE_TAC [th]) >>
-  qpat_assum `DROP (SUC (LENGTH front)) (front ++ i::rest) = rest`
-    (fn th => PURE_REWRITE_TAC [th]) >>
+  strip_tac >>
+  `get_instruction bb s.vs_inst_idx = SOME i` by
+    simp[get_instruction_def, EL_APPEND_EQN] >>
+  mp_tac (Q.INST [`bb` |-> `bb`, `i` |-> `i`, `s` |-> `s`, `s'` |-> `u`,
+    `n` |-> `n`,
+    `n'` |-> `n - LENGTH (FILTER (\x. MEM x.inst_opcode [CREATE; CREATE2]) [i])`]
+    gas_ahead_agree_upto_next) >>
   Cases_on `i.inst_opcode = GAS` >>
-  fs[DROP_DROP_T, ADD1, DROP_APPEND2] >>
-  pure_rewrite_tac[GSYM APPEND_ASSOC, APPEND] >> simp[]
+  Cases_on `i.inst_opcode = CREATE` >> Cases_on `i.inst_opcode = CREATE2` >>
+  fs[] >> decide_tac
 QED
 
 Triviality window_reference_cut:
