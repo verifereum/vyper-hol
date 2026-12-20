@@ -27,6 +27,7 @@ Ancestors
   loadElimDynRooted loadElimTraceOccurrences o2DynRootsDefs o1PassLift
   loadElimStaticPhiInputs loadElimLatestRetention pointerConfinedDefs
   basePtrDefs loadElimOperandValidity loadElimSingletonSuffix loadElimSingletonAvailability
+  loadElimTableRootFresh
 
 Definition le_frozen_lattice_sound_def:
   le_frozen_lattice_sound C original fn sites demanded space result s0 <=>
@@ -533,6 +534,60 @@ Proof
   qpat_assum `!m. _ ==> _` (qspecl_then [`LENGTH (le_occ_visits pre)`] mp_tac) >>
   qpat_x_assum `!m. _ ==> _` (qspecl_then [`m`] mp_tac) >>
   simp[le_site_at_def]
+QED
+
+Theorem le_frozen_location_root_sites_stable:
+  wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn /\ first_block_no_phi fn /\
+  fn_entry_state fn s0 /\
+  le_configured_context ctx /\ ctx.lctx_dfg = dfg_build_function fn /\
+  ctx.lctx_bp = bp_analyze (cfg_analyze fn) fn /\
+  h = pre ++ StepOcc bb n k u t :: mid /\
+  vs = frame_visits [] (trace_function fuel C fn s0) /\ vs = visits ++ trace_rest /\
+  LIST_REL (\(j,x) (e,f,l,y). f = fn /\ j = l /\ x = y)
+    (le_occ_visits h ++ [(i,s)]) visits /\
+  key = LK_Loc ml /\ ml.ml_alloca = SOME (Allocation aid) /\
+  allocation_is_dynamic ctx.lctx_dfg (Allocation aid) /\
+  le_transfer_generates ctx (EL n bb.bb_instructions) key producer_value /\
+  FLOOKUP (unwrap_load_lattice (df_at NONE (load_analyze ctx fn)
+    s.vs_current_bb s.vs_inst_idx)) key = SOME ops /\
+  EVERY (le_retained_key_occ ctx fn key accept) mid ==>
+  !m. LENGTH (le_occ_visits pre) <= m /\ m <= LENGTH (le_occ_visits h) ==>
+    FLOOKUP (roots_at vs m).re_counts aid =
+      FLOOKUP (roots_at vs (LENGTH (le_occ_visits pre))).re_counts aid /\
+    le_site_at ctx.lctx_dfg vs m aid =
+      le_site_at ctx.lctx_dfg vs (LENGTH (le_occ_visits pre)) aid
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  `LIST_REL (\(j,x) (e,f,l,y). f = fn /\ j = l /\ x = y)
+    ((le_occ_visits pre ++ [(EL n bb.bb_instructions,u)]) ++
+     le_occ_visits mid ++ [(i,s)]) visits` by
+    (qpat_x_assum `LIST_REL _ _ visits` mp_tac >>
+     qpat_assum `h = _` (fn eq => PURE_REWRITE_TAC [eq]) >>
+     PURE_REWRITE_TAC [o2HistoryTraceBridgeTheory.le_occ_visits_append,
+       o2HistoryTraceBridgeTheory.le_occ_visits_def, GSYM APPEND_ASSOC, APPEND] >> simp[]) >>
+  `key IN FDOM (unwrap_load_lattice (df_at NONE (load_analyze ctx fn)
+    s.vs_current_bb s.vs_inst_idx))` by fs[FLOOKUP_DEF, AllCaseEqs()] >>
+  `!b j c x y value. MEM (StepOcc b j c x y) mid ==>
+    ~le_transfer_generates ctx (EL j b.bb_instructions) key value` by
+    (fs[EVERY_MEM] >> rpt strip_tac >>
+     `le_retained_key_occ ctx fn key accept (StepOcc b j c x y)` by metis_tac[] >>
+     fs[le_retained_key_occ_def] >> metis_tac[]) >>
+  mp_tac (Q.INST [`fn` |-> `fn`, `ctx` |-> `ctx`, `vs` |-> `vs`,
+    `s` |-> `s0`, `X` |-> `C`, `fuel` |-> `fuel`, `prefix` |-> `visits`,
+    `suffix` |-> `trace_rest`, `pre` |-> `pre`, `gen` |-> `EL n bb.bb_instructions`,
+    `u` |-> `u`, `mid` |-> `mid`, `inst` |-> `i`, `t` |-> `s`,
+    `key` |-> `key`, `ml` |-> `ml`, `aid` |-> `aid`, `op` |-> `producer_value`]
+    le_table_root_sites_stable_from_generator) >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >> strip_tac >>
+  qx_gen_tac `m` >> strip_tac >>
+  `LENGTH (le_occ_visits h) = SUC (LENGTH (le_occ_visits pre)) + LENGTH (le_occ_visits mid)` by
+    simp[o2HistoryTraceBridgeTheory.le_occ_visits_append, o2HistoryTraceBridgeTheory.le_occ_visits_def] >>
+  first_x_assum (qspec_then `m` mp_tac) >> simp[] >> strip_tac >>
+  `allocation_is_dynamic (dfg_build_function fn) (Allocation aid)` by metis_tac[] >>
+  qpat_assum `allocation_is_dynamic (dfg_build_function fn) _`
+    (fn th => PURE_REWRITE_TAC [le_site_at_def, th, ASSUME ``ctx.lctx_dfg = dfg_build_function fn``]) >>
+  qpat_assum `vs = visits ++ trace_rest` (fn th => PURE_REWRITE_TAC [th]) >>
+  qpat_assum `!n. _ /\ _` (fn th => SIMP_TAC bool_ss [th])
 QED
 
 Theorem le_memory_singleton_operand_no_allocation:
