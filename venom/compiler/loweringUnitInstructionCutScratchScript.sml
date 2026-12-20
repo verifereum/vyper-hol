@@ -43,7 +43,8 @@ Triviality compile_internal_segments_through_final:
         (\(label,ce,params,has_buf,nr,key,trans,view,ctor,ilen,ss,ret) segment.
           segment <> [] /\ (HD segment).bb_label = label /\
           EVERY (\bb. isPREFIX "@" bb.bb_label) (TL segment) /\
-          ?prefix before old entry after.
+          ?prefix tail before old entry after.
+            packages = prefix ++ (label,ce,params,has_buf,nr,key,trans,view,ctor,ilen,ss,ret)::tail /\
             compile_internal_fn_bodies prefix start = ((),before) /\
             new_block label before = (old,entry) /\
             compile_internal_function ce params has_buf nr key trans view ctor ilen
@@ -75,17 +76,18 @@ Proof
       qpat_x_assum `MAP _ tail = _` (assume_tac o SYM) >>
       simp[EVERY_MAP]) >>
   conj_tac
-  >- (qexistsl_tac [`[]`,`start`,`old`,`entry`,`after`] >>
+  >- (qexistsl_tac [`[]`,`packages`,`start`,`old`,`entry`,`after`] >>
       simp[compile_internal_fn_bodies_def, comp_return_def]) >>
   irule LIST_REL_mono >> goal_assum (drule_at Any) >>
   qx_gen_tac `pkg` >> PairCases_on `pkg` >> simp[] >>
   rpt strip_tac >>
+  rename1 `packages = prefix ++ [(_,_,_,_,_,_,_,_,_,_,_,_)] ++ package_tail` >>
   qexistsl_tac [`(bb.bb_label,h1,h2,h3,h4,h5,h6,h7,h8,h9,h10,h11)::prefix`,
-    `before`,`old'`,`entry'`,`after'`] >>
+    `package_tail`,`before`,`old'`,`entry'`,`after'`] >>
   simp[Once compile_internal_fn_bodies_def, comp_bind_def, comp_ignore_bind_def]
 QED
 
-Theorem extract_internal_instruction_cut_with_prefix:
+Theorem extract_internal_instruction_cut_with_package_prefix:
   compile_internal_fn_bodies packages start = ((),final) /\
   extract_context_with_internals entry_name packages final = SOME (ctx,data) /\
   ALL_DISTINCT (MAP FST (internal_fn_descriptors packages)) /\
@@ -94,7 +96,8 @@ Theorem extract_internal_instruction_cut_with_prefix:
     (internal_fn_descriptors packages) /\
   MEM func ctx.ctx_functions /\ func.fn_name <> entry_name /\
   ALL_DISTINCT (MAP (\bb. bb.bb_label) func.fn_blocks) ==>
-  ?ce params has_buf nr key trans view ctor ilen ss ret entry after bb prefix before old.
+  ?ce params has_buf nr key trans view ctor ilen ss ret entry after bb prefix tail before old.
+    packages = prefix ++ (func.fn_name,ce,params,has_buf,nr,key,trans,view,ctor,ilen,ss,ret)::tail /\
     compile_internal_fn_bodies prefix start = ((),before) /\
     new_block func.fn_name before = (old,entry) /\
     MEM (func.fn_name,ce,params,has_buf,nr,key,trans,view,ctor,ilen,ss,ret) packages /\
@@ -145,10 +148,33 @@ Proof
   `entry.cs_current_insts = [] /\ entry.cs_current_bb = (HD (EL idx segments)).bb_label` by
     gvs[new_block_def, LET_THM] >>
   qexistsl_tac [`ce`,`params`,`has_buf`,`nr`,`key`,`trans`,`view`,`ctor`,`ilen`,
-                `ss`,`ret`,`entry`,`after`,`HD (EL idx segments)`,`prefix`,`before`,`old`] >>
+                `ss`,`ret`,`entry`,`after`,`HD (EL idx segments)`,`prefix`,`tail`,`before`,`old`] >>
   simp[mk_internal_function_metadata, MEM_EL, entry_block_def, NULL_EQ,
        order_abi_encode_blocks_entry] >>
   qexists_tac `idx` >> simp[]
+QED
+
+Theorem extract_internal_instruction_cut_with_prefix:
+  compile_internal_fn_bodies packages start = ((),final) /\
+  extract_context_with_internals entry_name packages final = SOME (ctx,data) /\
+  ALL_DISTINCT (MAP FST (internal_fn_descriptors packages)) /\
+  EVERY (\d. ~isPREFIX "@" (FST d) /\
+    ~MEM (FST d) (MAP (\bb. bb.bb_label) (all_blocks start)))
+    (internal_fn_descriptors packages) /\
+  MEM func ctx.ctx_functions /\ func.fn_name <> entry_name /\
+  ALL_DISTINCT (MAP (\bb. bb.bb_label) func.fn_blocks) ==>
+  ?ce params has_buf nr key trans view ctor ilen ss ret entry after bb prefix before old.
+    compile_internal_fn_bodies prefix start = ((),before) /\
+    new_block func.fn_name before = (old,entry) /\
+    MEM (func.fn_name,ce,params,has_buf,nr,key,trans,view,ctor,ilen,ss,ret) packages /\
+    compile_internal_function ce params has_buf nr key trans view ctor ilen
+      ss ret entry = ((),after) /\
+    fn_has_code entry after func /\ entry.cs_current_insts = [] /\
+    cs_extends after final /\
+    entry_block func = SOME bb /\ bb.bb_label = entry.cs_current_bb /\
+    (!inst. MEM inst (fn_insts func) <=> MEM inst (added_insts entry after))
+Proof
+  strip_tac >> drule_all extract_internal_instruction_cut_with_package_prefix >> metis_tac[]
 QED
 
 Theorem extract_internal_instruction_cut:
