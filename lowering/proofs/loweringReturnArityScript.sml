@@ -5,7 +5,8 @@ Ancestors
   loweringFunctionOpcodes compilerInstructionSuffix exprLoweringProps vyperAST
   arithmetic list pair rich_list vyperTypeSystem loweringInterleavedParamScratch
   moduleLowering memLocDefs loweringShapeProps supportedExprTraverse
-  supportedTraverseFalse unitShapeDefs
+  supportedTraverseFalse unitShapeDefs intCallCallee intCallCalleeInterleavedStatic
+  externalEntryShape
 
 Triviality compile_load_tuple_elements_length:
   !types ce base offset st.
@@ -228,4 +229,83 @@ Proof
   mp_tac (Q.SPECL [`ce`, `ty`, `lowered_value_type ce expr`, `value`, `pc`, `cut`]
     (BETA_RULE compile_internal_return_from_env_emitted_arity)) >>
   asm_rewrite_tac[]
+QED
+
+Theorem compile_internal_function_return_arity_from_body:
+  !expected_arity : num.
+  compile_internal_function ce params has_buf nr key trans view ctor ilen
+    stmts ret input = ((),final) /\
+  (ret = NONE ==> expected_arity = 0) /\
+  (!body_env body_input.
+    EVERY (^returns_with_arity expected_arity) (added_insts input body_input) /\
+    body_env.ce_returns_count = ce.ce_returns_count /\
+    body_env.ce_struct_fields = ce.ce_struct_fields /\
+    (?pc. body_env.ce_return_pc = SOME (PtrVar pc 0)) ==>
+    EVERY (^returns_with_arity expected_arity) (added_insts input
+      (SND (compile_stmts body_env NoLoop
+        (case ret of SOME ty => ty | NONE => BaseT BoolT) stmts body_input)))) ==>
+  EVERY (^returns_with_arity expected_arity) (added_insts input final)
+Proof
+  qx_gen_tac `expected_arity` >> BETA_TAC >> rewrite_tac[compile_internal_function_entry_factorization] >>
+  Cases_on `compile_internal_function_entry ce params has_buf ctor ilen ret input` >>
+  PairCases_on `q` >>
+  simp[comp_bind_def, LET_THM, comp_ignore_bind_def, comp_return_def, comp_get_def,
+       pairTheory.ELIM_UNCURRY] >>
+  rename1 `compile_internal_function_entry _ _ _ _ _ _ _ = ((env,pc,imm),entry)` >>
+  qabbrev_tac `locked = SND ((if nr then compile_nonreentrant_lock key trans view
+                             else return ()) entry)` >>
+  qabbrev_tac `body_env = env with <|ce_imm_alloca := imm; ce_alloca_locals := T|>` >>
+  qabbrev_tac `body_end = SND (compile_stmts body_env NoLoop
+    (case ret of SOME ty => ty | NONE => BaseT BoolT) stmts locked)` >>
+  strip_tac >>
+  drule_then strip_assume_tac internal_function_entry_opcodes >>
+  drule_then strip_assume_tac intcall_callee_interleaved_env_frame >>
+  `state_insts entry = state_insts input ++ code` by
+    simp[state_insts_def, all_blocks_def, APPEND_ASSOC] >>
+  `EVERY (\i. ~is_raw_return_opcode i.inst_opcode) (added_insts input entry)` by
+    (simp[added_insts_def, DROP_LENGTH_APPEND, EVERY_MEM] >>
+     gen_tac >> strip_tac >>
+     qpat_assum `EVERY _ code` (drule o REWRITE_RULE [EVERY_MEM]) >>
+     simp[is_raw_return_opcode_def] >> rpt strip_tac >> gvs[]) >>
+  `EVERY (\i. ~is_raw_return_opcode i.inst_opcode) (added_insts input locked)` by
+    (Cases_on `nr` >> gvs[Abbr `locked`, comp_return_def] >>
+     mp_tac (BETA_RULE (Q.INST [`P` |-> `\opc. ~is_raw_return_opcode opc`,
+       `s` |-> `entry`, `prefix_len` |-> `LENGTH (state_insts input)`]
+       (cj 1 outcomes_free_nonreentrant))) >>
+     gvs[added_insts_def, state_inst_suffix_def, DROP_LENGTH_APPEND,
+        is_raw_return_opcode_def, DISJ_IMP_THM, FORALL_AND_THM]) >>
+  `EVERY (^returns_with_arity expected_arity) (added_insts input body_end)` by
+    (simp[Abbr `body_end`] >> qpat_assum `!body_env body_input. _ ==> _` irule >>
+     simp[Abbr `body_env`] >> fs[EVERY_MEM] >> metis_tac[]) >>
+  `cs_extends input body_end` by
+    (`cs_extends input entry` by metis_tac[intcall_callee_interleaved_entry_shape] >>
+     `cs_extends entry locked` by
+       (Cases_on `nr` >> simp[Abbr `locked`, comp_return_def,
+        cs_extends_refl, compile_nonreentrant_lock_labels]) >>
+     `cs_extends locked body_end` by
+       metis_tac[markerTheory.Abbrev_def, cj 2 compile_stmt_ci_mono, ci_mono_def] >>
+     metis_tac[cs_extends_trans]) >>
+  Cases_on `block_is_terminated body_end`
+  >- gvs[comp_return_def] >>
+  qabbrev_tac `unlocked = SND ((if nr then compile_nonreentrant_unlock key trans view
+                               else return ()) body_end)` >>
+  `EVERY (\i. ~is_raw_return_opcode i.inst_opcode) (added_insts body_end unlocked)` by
+    (simp[Abbr `unlocked`, added_insts_def, GSYM state_inst_suffix_def] >>
+     Cases_on `nr` >> simp[comp_return_def, state_inst_suffix_def] >>
+     mp_tac (BETA_RULE (Q.INST [`P` |-> `\opc. ~is_raw_return_opcode opc`,
+       `s` |-> `body_end`, `prefix_len` |-> `LENGTH (state_insts body_end)`]
+       (cj 2 outcomes_free_nonreentrant))) >>
+     simp[state_inst_suffix_def, is_raw_return_opcode_def]) >>
+  `cs_extends body_end unlocked` by
+    (simp[Abbr `unlocked`] >> Cases_on `nr` >> simp[comp_return_def, cs_extends_refl] >>
+     metis_tac[cj 6 ci_mono_context_helpers, ci_mono_def]) >>
+  `EVERY (^returns_with_arity expected_arity) (added_insts input unlocked)` by
+    (BETA_TAC >> drule_all added_insts_append >> gs[EVERY_APPEND, EVERY_MEM] >> metis_tac[]) >>
+  qpat_x_assum `SND _ = final` mp_tac >> simp[] >> Cases_on `ret` >>
+  simp[comp_ignore_bind_def, comp_bind_def, pairTheory.ELIM_UNCURRY] >>
+  qpat_assum `Abbrev (unlocked = _)`
+    (PURE_REWRITE_TAC o single o GSYM o REWRITE_RULE [markerTheory.Abbrev_def]) >>
+  strip_tac >> gvs[added_insts_def, GSYM state_inst_suffix_def] >>
+  irule every_state_insts_emit_inst_suffix >>
+  simp[mk_inst_def, raw_return_user_arity_def, is_raw_return_opcode_def]
 QED
