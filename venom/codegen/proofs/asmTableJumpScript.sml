@@ -1,46 +1,10 @@
 Theory asmTableJump
 Ancestors
-  asmTableDest asmSymTable codegenSymO2Mode asmSpliceOwn asmIR asmSem asmWf
+  asmTableBytes asmTableDest asmSymTable codegenSymO2Mode codegenSymRel
+  asmSpliceOwn asmIR asmSem asmWf
   asmToBytecodeProofs symbolResolve arithmetic finite_map list rich_list
   pair words vfmTypes byte cv_std divides indexedLists stackOpAsmSim
-  symInstPiecesFacts
-
-Theorem table_word_bytes:
-  n < 2 ** (8 * symbol_size) ==>
-  DROP (32 - symbol_size) (word_to_bytes (n2w n : bytes32) T) =
-    pad_bytes symbol_size (encode_num_bytes n)
-Proof
-  simp[symbol_size_def] >> strip_tac >>
-  `n < dimword (:256)` by fs[dimword_def] >>
-  `TAKE 2 (bytes_of_num 32 n) = [n2w n; n2w (n DIV 256)]` by
-    (qspecl_then [`bytes_of_num 32 n`, `1`] mp_tac TAKE_EL_SNOC >>
-     qspecl_then [`bytes_of_num 32 n`, `0`] mp_tac TAKE_EL_SNOC >>
-     simp[SNOC_APPEND, EL_bytes_of_num]) >>
-  simp[GSYM word_to_bytes_be_def, word_to_bytes_be_eq_bytes_of_num,
-       w2n_n2w, LESS_MOD, DROP_REVERSE, BUTLASTN_TAKE_UNCOND] >>
-  `encode_num_bytes_fuel 2 n = encode_num_bytes n` by
-    (irule encode_num_bytes_fuel_eq >> simp[]) >>
-  `n DIV 256 DIV 256 = 0` by simp[DIV_EQ_0, DIV_LT_X] >>
-  qpat_x_assum `encode_num_bytes_fuel 2 n = _` (SUBST1_TAC o SYM) >>
-  Cases_on `n = 0` >> Cases_on `n DIV 256 = 0` >>
-  gvs[SRULE [] (Q.SPEC `1` (CONJUNCT2 encode_num_bytes_fuel_def)),
-      SRULE [] (Q.SPEC `0` (CONJUNCT2 encode_num_bytes_fuel_def)),
-      encode_num_bytes_fuel_def, pad_bytes_def] >> EVAL_TAC
-QED
-
-Theorem table_bytes_offset_inj:
-  m < 2 ** (8 * symbol_size) /\ n < 2 ** (8 * symbol_size) /\
-  pad_bytes symbol_size (encode_num_bytes m) =
-    pad_bytes symbol_size (encode_num_bytes n) ==>
-  m = n
-Proof
-  strip_tac >>
-  qpat_x_assum `pad_bytes _ _ = _`
-    (mp_tac o AP_TERM ``\bs. word_of_bytes F (0w:bytes32) (REVERSE bs)``) >>
-  `m < dimword (:256) /\ n < dimword (:256)` by
-    fs[symbol_size_def, dimword_def] >>
-  simp[word_of_bytes_pad_encode_roundtrip, compute_divides, n2w_11, LESS_MOD]
-QED
+  symInstPiecesFacts codeJumpMap codegen venomCompilerTypes venomCompilerWf
 
 Theorem table_bytes_at_slot[local]:
   sym_table_lo_ok lo p env /\
@@ -180,6 +144,48 @@ Proof
      metis_tac[]) >>
   drule_then (qspec_then `FEMPTY` mp_tac) offset_to_pc_fold_lookup >>
   simp[Abbr `entries`, offset_to_pc_with_def]
+QED
+
+Theorem code_labels_agree_at_o2_jump_map_ok:
+  asm_labels_unique p /\ code_labels_agree_at ShapeO2 p lo ==>
+  code_jump_map_ok p lo (pc_map_at ShapeO2 p lo)
+Proof
+  strip_tac >> rw[code_jump_map_ok_def] >>
+  `MEM (AsmLabel l) p` by metis_tac[EL_MEM] >>
+  `?off. FLOOKUP lo l = SOME off /\ off < dimword (:256)` by
+    fs[code_labels_agree_at_def] >>
+  qexists_tac `off` >> simp[pc_map_at_def] >>
+  irule offset_to_pc_with_label >>
+  simp[] >> qexists_tac `l` >> simp[] >> irule asm_unique_label_index >> simp[]
+QED
+
+Theorem data_label_has_slot[local]:
+  !p h k l. MEM (AsmDataLabel l) p ==>
+    ?header off. MEM (header,off,l) (data_label_slots h k p)
+Proof
+  Induct_on `p` >> simp[] >> Cases_on `h` >>
+  simp[data_label_slots_def] >> metis_tac[]
+QED
+
+Theorem djmp_listed_slot:
+  codegen_assembly rpolicy unit = SOME prog /\ MEM l (unit_data_label_refs unit) ==>
+  ?h k. MEM (h,k,l) (data_label_slots "" 0 (FILTER is_data_inst prog))
+Proof
+  strip_tac >> irule data_label_has_slot >> simp[MEM_FILTER, is_data_inst_def] >>
+  `?section item. MEM section unit.cu_data_segment /\
+    MEM item section.ds_items /\ MEM l (data_item_label_refs item)` by
+    (qpat_x_assum `MEM l (unit_data_label_refs _)` mp_tac >>
+     simp[unit_data_label_refs_def, data_section_label_refs_def, MEM_FLAT, MEM_MAP] >>
+     metis_tac[]) >>
+  `item = DataLabel l` by (Cases_on `item` >> fs[data_item_label_refs_def]) >>
+  `MEM (AsmDataLabel l) (data_segment_asm unit.cu_data_segment)` by
+    (simp[data_segment_asm_def, MEM_FLAT, MEM_MAP] >>
+     qexists_tac `data_section_asm section` >> conj_tac >- metis_tac[] >>
+     simp[data_section_asm_def, MEM_MAP] >>
+     qexists_tac `DataLabel l` >> fs[]) >>
+  qpat_x_assum `codegen_assembly _ _ = _` mp_tac >>
+  simp[codegen_assembly_def, AllCaseEqs()] >> strip_tac >>
+  gvs[MEM_APPEND]
 QED
 
 Theorem asm_table_jump_step:
