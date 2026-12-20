@@ -1045,9 +1045,9 @@ Proof
   rename1 `PlaceR pl` >> Cases_on `pl`
   >~ [`StoragePlace tr slot ptv`]
   >- (Cases_on `ptv` >> TRY (Cases_on `b`) >> Cases_on `tr` >>
-      simp[select_result_def, extend_place_def, extend_storage_place_def,
-           resolve_array_element_def, vyperStoragePlaceProvenanceTheory.resolve_array_element_empty, check_def,
-           assert_def, ignore_bind_def, get_storage_backend_def,
+      simp[select_result_def, extend_place_def, extend_storage_place_def] >>
+      simp[resolve_array_element_def, vyperStoragePlaceProvenanceTheory.resolve_array_element_empty,
+           check_def, assert_def, ignore_bind_def, get_storage_backend_def,
            get_accounts_def, get_transient_storage_def, bind_def,
            lift_option_type_def, return_def, raise_def, pairTheory.UNCURRY,
            LET_THM, vfmTypesTheory.option_CASE_rator, COND_RATOR, COND_RAND]

@@ -862,8 +862,22 @@ Proof
        asm_exec_create_def, asm_exec_create2_def, asm_call_request_def,
        asm_create_request_def, asm_consume_call_outcome_def,
        asm_consume_create_outcome_def] >>
-  rpt CASE_TAC >> rpt (pairarg_tac >> gvs[]) >>
-  gvs[asm_state_component_equality]
+  let
+    val append_readings = ``\r. case r of
+      AsmOK b => AsmOK (b with as_gas_readings := b.as_gas_readings ++ tail)
+    | AsmHalt b => AsmHalt (b with as_gas_readings := b.as_gas_readings ++ tail)
+    | AsmRevert b => AsmRevert (b with as_gas_readings := b.as_gas_readings ++ tail)
+    | AsmFault b => AsmFault (b with as_gas_readings := b.as_gas_readings ++ tail)
+    | AsmError e => AsmError e``
+    val commute_append = map (BETA_RULE o ISPEC append_readings)
+      (COND_RAND :: map TypeBase.case_rand_of
+        [``:'a list``, ``:'a option``, ``:'a # 'b``])
+  in
+    simp[asm_result_case_def, asm_state_component_equality,
+         pairTheory.ELIM_UNCURRY, LET_THM] >>
+    simp (commute_append @ [asm_result_case_def, LET_THM])
+  end >>
+  rpt CASE_TAC >> gvs[asm_state_component_equality]
 QED
 
 Theorem asm_groups_gas_readings_append[local]:
@@ -993,8 +1007,16 @@ Theorem asm_primitives_terminal_gas_readings[local]:
   (f a = AsmHalt b \/ f a = AsmRevert b \/ f a = AsmFault b) ==>
   b.as_gas_readings = a.as_gas_readings
 Proof
-  rw[MEM] >>
-  gvs[asm_binop_def, asm_unop_def, asm_ternop_def, asm_push_val_def,
+  gen_tac >> strip_tac >>
+  `case f a of
+     AsmHalt s => s.as_gas_readings = a.as_gas_readings
+   | AsmRevert s => s.as_gas_readings = a.as_gas_readings
+   | AsmFault s => s.as_gas_readings = a.as_gas_readings
+   | _ => T` suffices_by
+    (qpat_x_assum `MEM _ _` kall_tac >>
+     Cases_on `f a` >> simp[] >> rpt strip_tac >> gvs[]) >>
+  gvs[MEM] >>
+  simp[asm_binop_def, asm_unop_def, asm_ternop_def, asm_push_val_def,
        asm_pop_def, asm_dup_def, asm_swap_def, asm_next_def,
        asm_mload_def, asm_mstore_def, asm_mstore8_def, asm_sload_def,
        asm_sstore_def, asm_tload_def, asm_tstore_def, asm_jump_def,
@@ -1004,8 +1026,22 @@ Proof
        asm_exec_call_def, asm_exec_staticcall_def, asm_exec_delegatecall_def,
        asm_exec_create_def, asm_exec_create2_def, asm_call_request_def,
        asm_create_request_def, asm_consume_call_outcome_def,
-       asm_consume_create_outcome_def, AllCaseEqs()] >>
-  rpt (pairarg_tac >> gvs[])
+       asm_consume_create_outcome_def] >>
+  let
+    val terminal_readings = ``\r. case r of
+      AsmHalt s => s.as_gas_readings = a.as_gas_readings
+    | AsmRevert s => s.as_gas_readings = a.as_gas_readings
+    | AsmFault s => s.as_gas_readings = a.as_gas_readings
+    | _ => T``
+    val shapes = [``:'a list``, ``:'a option``, ``:'a # 'b``]
+    val commute_terminal = map (BETA_RULE o ISPEC terminal_readings)
+      (COND_RAND :: map TypeBase.case_rand_of shapes)
+    fun case_const ty = Prim_rec.prove_case_const_thm
+      {case_def = TypeBase.case_def_of ty, nchotomy = TypeBase.nchotomy_of ty}
+  in
+    simp (commute_terminal @ map case_const shapes @
+      [asm_result_case_def, pairTheory.ELIM_UNCURRY, LET_THM])
+  end
 QED
 
 Theorem asm_groups_terminal_gas_readings[local]:

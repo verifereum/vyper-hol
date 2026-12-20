@@ -42,8 +42,7 @@ Theorem layout_scoped_raw_phis:
   concretize_supplement D tn s t /\ eval_phis s bb.bb_instructions = OK phi /\
   s.vs_code = t.vs_code /\ s.vs_data_section = t.vs_data_section ==>
   ?bb' phi' p p'.
-    bb' = clear_nops_block (block_map_transform
-      (concretize_inst_with_positions positions) bb) /\
+    bb' = block_map_transform (concretize_inst_with_positions positions) bb /\
     lookup_block t.vs_current_bb
       (concretize_function_with_positions positions fn).fn_blocks = SOME bb' /\
     eval_phis t bb'.bb_instructions = OK phi' /\

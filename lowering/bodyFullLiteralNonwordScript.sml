@@ -12,6 +12,8 @@ Ancestors
   exprSimPtrLiteralPayload venomInst venomExecSemantics exprSimMemDefs ptrDiscipline
   gasOutcomeInitialDomainMods[qualified] exprBodyPreProps
   gasOutcomeFullBindMods gasOutcomeFullMapMods
+  gasOriginGhostSitePlacement ghostSitePlacement literalBufferOpcodeShape
+  ctorCallFreeRules ctorCallFreeValues loweringShapeDefs
 
 Theorem literal_bytelike_full_static_frame:
   compile_bytelike_literal bs (LENGTH bs) sa = (buf,sb) /\
@@ -83,6 +85,27 @@ Resume literal_buffer_full_vv[posts]:
   drule_all (SIMP_RULE (srw_ss() ++ ARITH_ss) []
     literal_bytelike_full_static_frame) >> strip_tac >>
   drule_all literal_bytelike_full_ghost_post >> strip_tac >>
+  `ghost_sites_placed ctx G' t` by
+    (drule_then strip_assume_tac literal_bytelike_counted_shape >>
+     drule_then assume_tac literal_bytelike_emitted_non_dalloca >>
+     `alloca_inv s0` by
+       (qpat_assum `stmt_state_rel H ctx func cenv cx es s0`
+          (ACCEPT_TAC o CONJUNCT2 o MATCH_MP stateRelProjTheory.stmt_state_rel_local_ptrs_alloca)) >>
+     `EVERY (\i. i.inst_opcode <> PARAM) (emitted_insts sa sb)` by
+       (`emitted_insts sa sb = state_inst_suffix (LENGTH (state_insts sa)) sb` by
+          fs[same_blocks_def, state_insts_def, all_blocks_def, emitted_insts_def,
+             state_inst_suffix_def, FLAT_APPEND, rich_listTheory.DROP_APPEND,
+             rich_listTheory.DROP_APPEND1] >>
+        pop_assum SUBST1_TAC >>
+        mp_tac (Q.INST [`allow_params` |-> `F`, `P` |-> `\opc. opc <> PARAM`,
+          `prefix_len` |-> `LENGTH (state_insts sa)`, `st` |-> `sa`,
+          `bs` |-> `bs`, `max_len` |-> `LENGTH bs`] opcode_every_bytelike_literal) >>
+        simp[state_inst_suffix_def, rich_listTheory.DROP_LENGTH_NIL]) >>
+     irule inst_seq_ptr_ghost_sites_placed >>
+     qpat_assum `inst_seq_ptr (DF H) lo ctx func PG G0 tn0 (emitted_insts sa sb) s0 G' tn'`
+       (irule_at Any) >>
+     asm_rewrite_tac[listTheory.EVERY_MEM] >>
+     fs[listTheory.EVERY_MEM] >> rpt strip_tac >> res_tac) >>
   `storage_well_formed_on cx (es with gas_obs := []) (FST H)` by
     (qpat_assum `storage_well_formed_on cx es (FST H)` mp_tac >>
      simp_tac (srw_ss()) [vyperStorageFootprintTheory.storage_well_formed_on_def] >>

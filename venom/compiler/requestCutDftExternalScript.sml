@@ -1,14 +1,15 @@
 Theory requestCutDftExternal
 Ancestors
-  dftGasInvObservationOracle
-  requestCutDftStaticRequest dftStaticAbortCompletion dftGasInvExtraction
+  dftGasInvObservationOracle dftGasInvObservationSetup
+  requestCutDftStaticRequest dftStaticAbortExtension staticAbortDefs dftGasInvExtraction
   dftGasInvPrefixReach dftGasInvRequestFields dftGasInvFlexibleTrace
-  dftGasInvCrossingProbe dftGasInvOracleFrame
+  dftGasInvCrossingProbe dftGasInvOracleFrame dftGasInvInversion
+  dftGasInvCreateCrossing dftGasInvCallerExtract dftGasInvResidualTrace dftGasInvTraceOrder
   dftGasFromListRestore dftGasToListReachBoundary dftRunRel dftGasOracleDefs o1PassContract unitShapeDefs
-  contextCodegenRel jointRequestCut venomExecSemantics venomExecProofs venomWf venomInst venomState list
+  contextCodegenRel jointRequestCut venomEffects venomExecSemantics venomExecProofs venomWf venomInst venomState list sorting pred_set
 
 (* A reached scheduled call uses the same request fields in the original
-   order. The static branch excludes a preceding write in this block. *)
+   order. Static-abort opcodes cannot cross the call. *)
 Theorem request_cut_dft_external_fields:
   LIST_REL (\fn fn'. fn' = dft_fn fn) C.ctx_functions C'.ctx_functions /\
   LIST_REL dft_fn_rel C.ctx_functions C'.ctx_functions /\
@@ -25,17 +26,46 @@ Theorem request_cut_dft_external_fields:
     s.vs_requests = t.vs_requests /\ s.vs_outcomes = t.vs_outcomes
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
-  Cases_on `initial.vs_call_ctx.cc_static`
-  >- (drule_all request_cut_dft_static_external_fields >> simp[]) >>
   `inv_memory_observation inst.inst_opcode` by
     (Cases_on `inst.inst_opcode` >> gvs[is_ext_call_op_def, inv_memory_observation_def]) >>
   drule_all inv_observation_normalized_setup >>
   disch_then (qx_choosel_then [`fn`,`s0`,`start`,`bb`,`bb'`,`pseudos`,
     `srcpre`,`srcpost`,`consumed`,`later`] strip_assume_tac) >>
-  `o1_run_state_ok initial` by simp[o1_run_state_ok_def] >>
-  `~s0.vs_call_ctx.cc_static` by metis_tac[inv_ev_reachable_nonstatic] >>
-  drule_all inv_lookup_normalized_observation_oracle >>
-  disch_then (qx_choose_then `sS` strip_assume_tac) >>
+  `ALL_DISTINCT (consumed ++ inst::later)` by metis_tac[ALL_DISTINCT_PERM] >>
+  `ALL_DISTINCT consumed /\ ~MEM inst consumed` by
+    (fs[ALL_DISTINCT_APPEND] >> metis_tac[]) >>
+  `EVERY (\i. MEM i (srcpre ++ inst::srcpost)) consumed` by
+    (simp[EVERY_MEM] >> gen_tac >> strip_tac >>
+     drule PERM_MEM_EQ >> disch_then (qspec_then `i` mp_tac) >> simp[]) >>
+  `wf_function fn /\ wf_ssa fn` by metis_tac[dft_fn_rel_def] >>
+  drule_all inv_lookup_block_contract >> strip_tac >>
+  drule_all dftGasInvTraceOrderTheory.inv_lookup_missing_predecessors >>
+  strip_tac >>
+  `dft_remaining_inv fn bb
+    (FILTER (\i. ~MEM i consumed) srcpre ++
+      inst::FILTER (\i. ~MEM i consumed) srcpost) t` by
+    (drule_all inv_ftrace_remaining >> simp[FILTER_APPEND_DISTRIB]) >>
+  `EVERY (\i. ~static_abort_terminal_opcode i.inst_opcode)
+    (FILTER (\i. ~MEM i consumed) srcpre)` by
+    (fs[EVERY_MEM] >> metis_tac[external_static_write_must_order]) >>
+  `?u. inv_ev_trace orc p d 0 C (FILTER (\i. ~MEM i consumed) srcpre) t u` by
+    (mp_tac (Q.SPECL [`FILTER (\i. ~MEM i consumed) srcpre`, `t`]
+       (Q.INST [`y` |-> `inst`, `post` |-> `FILTER (\i. ~MEM i consumed) srcpost`,
+                `fuel` |-> `0`, `ctx` |-> `C`]
+         inv_remaining_trace_extension_no_static_writes)) >>
+     simp[] >> metis_tac[]) >>
+  `inv_ev_ftrace orc p d C
+    (consumed ++ FILTER (\i. ~MEM i consumed) srcpre) s0 u` by
+    metis_tac[inv_ev_trace_ftrace, inv_ev_ftrace_append] >>
+  drule_all dftGasInvTraceOrderTheory.inv_lookup_completed_sort >>
+  simp[inv_ev_ftrace_append] >> strip_tac >>
+  rename1 `inv_ev_ftrace orc p d C srcpre s0 sS` >>
+  `inv_ev_prefix orc p d C bb (LENGTH srcpre) s0 sS` by
+    (qspecl_then [`srcpre`, `pseudos`, `s0`, `sS`] mp_tac
+       (Q.INST [`b` |-> `inst::srcpost`, `ctx` |-> `C`] inv_ev_ftrace_slice) >>
+     simp[APPEND_ASSOC]) >>
+  `sS.vs_inst_idx = LENGTH pseudos + LENGTH srcpre` by
+    metis_tac[inv_ev_ftrace_idx] >>
   `get_instruction bb sS.vs_inst_idx = SOME inst` by
     simp[get_instruction_def, EL_APPEND_EQN] >>
   `active_inst fn start s0` by

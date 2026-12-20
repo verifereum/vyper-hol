@@ -50,7 +50,8 @@ Proof
                     qpat_x_assum `!inst n base sz. _` drule >> simp[mk_inst_def, dimword_def]) >>
                  qexists_tac `x'0` >>
                  fs[alloca_site_cases, alloca_next_valid_def,
-                    stmt_state_rel_def, alloca_room_def] >>
+                    stmt_state_rel_def, alloca_room_def,
+                    wordsTheory.dimword_def, venomLayoutTheory.dimindex_256] >>
                  qpat_x_assum `!aid base sz. _` drule >> simp[] >> decide_tac) >>
              qexists_tac `s.vs_alloca_next` >> simp[alloca_site_cases] >>
              `alloca_room ctx func s` by fs[stmt_state_rel_def] >>

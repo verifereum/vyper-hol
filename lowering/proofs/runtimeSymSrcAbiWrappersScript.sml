@@ -50,7 +50,7 @@ Proof
   simp[lower_abi_decode_def, comp_bind_def, comp_ignore_bind_def,
        comp_return_def] >>
   rpt (pairarg_tac >> gvs[]) >> strip_tac >> gvs[] >>
-  ntac 2 (rev_dxrule_at (Pat `emit_op _ _ _ = _`) runtime_sym_emit_op >>
+  ntac 3 (rev_dxrule_at (Pat `emit_op _ _ _ = _`) runtime_sym_emit_op >>
           simp[is_label_operand_def] >> strip_tac)
   >- (rev_dxrule_at (Pat `emit_op _ _ _ = _`) runtime_sym_emit_op >>
       simp[is_label_operand_def] >> strip_tac >>

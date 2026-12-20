@@ -1,5 +1,6 @@
 Theory makeSsaCurrentNonDegDefault
 Ancestors
+  makeSsaCurrentPlacementDefs
   livenessTransferProofs
   makeSsaCurrentNonDegTokenSources makeSsaCurrentTraceCertificate
   makeSsaCurrentTreePaths

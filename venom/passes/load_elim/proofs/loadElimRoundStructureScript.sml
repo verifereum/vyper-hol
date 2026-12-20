@@ -294,9 +294,9 @@ Proof
   simp[le_prepend_no_memtop]
 QED
 
-Theorem le_round_invoke_origin:
+Theorem le_round_unchanged_opcode_origin:
   MEM i (fn_insts (FST (load_elim_one su ctx g result original fn))) /\
-  i.inst_opcode = INVOKE ==>
+  ~MEM i.inst_opcode [PHI; ASSIGN; NOP] ==>
   MEM i (fn_insts fn)
 Proof
   qabbrev_tac `collected = collect_phi_actions su
@@ -316,6 +316,14 @@ Proof
   drule_at (Pat `transformed <> inst`) load_elim_inst_changed >>
   disch_then (qspecl_then [`ll`, `ctx with lctx_dfg := graph`, `selected`] mp_tac) >>
   simp[] >> strip_tac >> gvs[mk_assign_inst_def, mk_nop_inst_def]
+QED
+
+Theorem le_round_invoke_origin:
+  MEM i (fn_insts (FST (load_elim_one su ctx g result original fn))) /\
+  i.inst_opcode = INVOKE ==>
+  MEM i (fn_insts fn)
+Proof
+  strip_tac >> irule le_round_unchanged_opcode_origin >> simp[] >> metis_tac[]
 QED
 
 Theorem le_supplied_invoke_origin:

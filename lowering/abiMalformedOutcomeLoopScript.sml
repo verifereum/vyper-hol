@@ -121,7 +121,7 @@ Theorem abi_malformed_outcome_traversal_iteration:
   start.cs_next_var <= next /\ next < limit_st.cs_next_var /\
   (!cp cd ceiling incoming.
     child_end.cs_next_var <= ceiling.cs_next_var /\
-    (case di of DecPrimWord clamp => cp+32 <= L | _ => T) /\
+    (case di of DecPrimWord clamp => cp+32 <= L | _ => cp <= L) /\
     abi_malformed_entry H ctx func cenv cx es child child_sites dstid live
       base_op hi (FST (SND ops)) (SND (SND ops)) B L xs cp cd childsz incoming /\
     fresh_vars_wrt ceiling incoming /\ ~incoming.vs_halted /\
@@ -145,11 +145,11 @@ Proof
    slot < dimword (:256) /\ fresh_vars_wrt limit_st s` by
     fs[abi_malformed_traversal_inv_def] >>
   `abi_malformed_allocated_window live B L xs s /\
-   eval_operand src s = SOME (n2w p) /\ eval_operand base_op s = SOME (n2w B) /\
+   eval_operand src s = SOME (n2w (B+p)) /\ eval_operand base_op s = SOME 0w /\
    abi_decoder_operand_live start.cs_next_var src /\
    abi_decoder_operand_live start.cs_next_var base_op /\
    stmt_state_rel H ctx func cenv cx es s /\ local_ptrs_reserved cenv start` by
-    fs[abi_malformed_entry_def] >>
+    fs[abi_malformed_entry_def, eval_operand_def, abi_decoder_operand_live_def] >>
   `?h. abi_decode_sim ctx func s h /\ h.vs_current_bb = body_lbl /\
     h.vs_inst_idx = 0 /\ ~h.vs_halted /\
     abi_malformed_resource_post ctx func cenv cx es start.cs_next_var sites dstid s h /\
@@ -186,11 +186,13 @@ Resume abi_malformed_outcome_traversal_iteration[setup]:
      fs[abi_malformed_entry_def, abi_malformed_resource_post_def] >>
      `EVERY (abi_decoder_operand_live setup.cs_next_var) [base_op;hi;src;dst]` by
        (fs[EVERY_DEF] >> rpt conj_tac >> irule abi_decoder_operand_live_mono >>
-        qexists_tac `start.cs_next_var` >> simp[]) >>
-     fs[EVERY_DEF]) >>
+        qexists_tac `start.cs_next_var` >>
+        asm_simp_tac bool_ss [] >> simp[abi_decoder_operand_live_def]) >>
+     fs[EVERY_DEF, eval_operand_def, abi_decoder_operand_live_def]) >>
   qabbrev_tac `off = if dec_info_needs_offset di then
     abi_head_word (DROP (p+32+j*abi_sz) xs) else j*abi_sz` >>
-  qabbrev_tac `P = \u. abi_malformed_entry H ctx func cenv cx es child sites dstid live
+  qabbrev_tac `P = \u. (dec_info_needs_offset di ==> p+32+off <= L) /\
+    abi_malformed_entry H ctx func cenv cx es child sites dstid live
       base_op hi (FST (SND ops)) (SND (SND ops)) B L xs
       (p+32+off) (d+32+j*mem_sz) childsz u /\
     abi_malformed_resource_post ctx func cenv cx es setup.cs_next_var sites dstid h u /\
@@ -200,7 +202,7 @@ Resume abi_malformed_outcome_traversal_iteration[setup]:
     (irule abi_decoder_operand_live_mono >> qexists_tac `start.cs_next_var` >> simp[]) >>
   `(if dec_info_needs_offset di then
       p+32+j*abi_sz+32 <= L /\ abi_sz < dimword (:256)
-    else p+32+j*abi_sz < dimword (:256))` by
+    else p+32+j*abi_sz <= L)` by
     (`j*abi_sz+abi_sz <= n*abi_sz` by
        (`SUC j * abi_sz <= n * abi_sz` by
           (irule LESS_MONO_MULT >> decide_tac) >>
@@ -224,7 +226,7 @@ Resume abi_malformed_outcome_traversal_iteration[setup]:
      qexistsl_tac [`childsz`, `j`, `limit_st`] >>
      simp[w2n_n2w] >>
      conj_tac >- fs[fn_has_code_def, emitted_blocks_def] >>
-     simp[Abbr `P`] >>
+     simp[Abbr `P`, Abbr `off`] >>
      irule frag_exec_refl >> simp[]) >> suspend "child"
 QED
 
@@ -253,8 +255,15 @@ Resume abi_malformed_outcome_traversal_iteration[child]:
       (p+32+off) (d+32+j*mem_sz) childsz t /\
    fresh_vars_wrt limit_st t` by
     (fs[Abbr `P`, abi_malformed_entry_def, SUBSET_DEF] >> metis_tac[]) >>
-  `case di of DecPrimWord clamp => p+32+off+32 <= L | _ => T` by
-    (Cases_on `di` >> fs[Abbr `off`] >>
+  `p+32+off <= L` by
+    (Cases_on `dec_info_needs_offset di`
+     >- fs[Abbr `P`] >>
+     `off = j*abi_sz` by simp[Abbr `off`] >>
+     `j*abi_sz <= n*abi_sz` by (irule LESS_MONO_MULT >> decide_tac) >>
+     decide_tac) >>
+  `case di of DecPrimWord clamp => p+32+off+32 <= L | _ => p+32+off <= L` by
+    (Cases_on `di` >> asm_simp_tac (srw_ss()) [] >>
+     fs[Abbr `off`, dec_info_needs_offset_def] >>
      `SUC j * 32 <= n * 32` by (irule LESS_MONO_MULT >> decide_tac) >>
      fs[MULT_CLAUSES] >> decide_tac) >>
   qpat_x_assum `!cp cd ceiling incoming. _`
@@ -331,7 +340,7 @@ Theorem abi_malformed_outcome_traversal:
   start.cs_next_var <= next /\ next < limit_st.cs_next_var /\
   (!cp cd ceiling incoming.
     child_end.cs_next_var <= ceiling.cs_next_var /\
-    (case di of DecPrimWord clamp => cp+32 <= L | _ => T) /\
+    (case di of DecPrimWord clamp => cp+32 <= L | _ => cp <= L) /\
     abi_malformed_entry H ctx func cenv cx es child child_sites dstid live
       base_op hi (FST (SND ops)) (SND (SND ops)) B L xs cp cd childsz incoming /\
     fresh_vars_wrt ceiling incoming /\ ~incoming.vs_halted /\

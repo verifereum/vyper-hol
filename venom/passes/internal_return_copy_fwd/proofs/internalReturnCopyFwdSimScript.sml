@@ -1299,7 +1299,8 @@ Proof
      `ti.inst_opcode = inst.inst_opcode` by
        (fs[ircf_block_plan_def] >> IF_CASES_TAC >> simp[]) >>
      `~MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
-      ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT` by
+      ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT /\
+      inst.inst_opcode <> NOP` by
        (drule contextCodegenRelPropsTheory.source_memory_write_ranges_opcode_coverage >>
         strip_tac >> fs[MEM, pure_decode_opcode_def, operand_only_opcode_def]) >>
      drule_all frame_reachable_while_not_decode_stop >> simp[] >> strip_tac >>
@@ -1686,7 +1687,8 @@ Proof
   strip_tac >>
   `taint_ok fn tn inst s` by
     (`~MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
-      ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT` by
+      ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT /\
+      inst.inst_opcode <> NOP` by
        fs[MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
           decodeAbortDefsTheory.operand_only_opcode_def] >>
      drule_all_then strip_assume_tac decodeStopReachTheory.frame_reachable_while_not_decode_stop >>
@@ -1758,7 +1760,8 @@ Proof
   strip_tac >>
   `taint_ok fn tn inst s` by
     (`~MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
-      ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT` by
+      ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT /\
+      inst.inst_opcode <> NOP` by
        fs[MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
           decodeAbortDefsTheory.operand_only_opcode_def] >>
      drule_all_then strip_assume_tac decodeStopReachTheory.frame_reachable_while_not_decode_stop >>
@@ -1840,7 +1843,8 @@ Theorem ircf_redirect_log_ok:
 Proof
   strip_tac >>
   `~MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
-    ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT` by
+    ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT /\
+    inst.inst_opcode <> NOP` by
     fs[MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
        decodeAbortDefsTheory.operand_only_opcode_def] >>
   drule_all_then strip_assume_tac decodeStopReachTheory.frame_reachable_while_not_decode_stop >>
@@ -2627,7 +2631,8 @@ Proof
      gvs[MEM] >> simp[inst_wf_def] >> metis_tac[]) >>
   `taint_ok fn tn inst s` by
     (`~MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
-      ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT` by
+      ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT /\
+      inst.inst_opcode <> NOP` by
        fs[MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
           decodeAbortDefsTheory.operand_only_opcode_def] >>
      drule_all_then strip_assume_tac decodeStopReachTheory.frame_reachable_while_not_decode_stop >>
@@ -2745,7 +2750,8 @@ Proof
   strip_tac >>
   `taint_ok fn tn inst s` by
     (`~MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
-      ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT` by
+      ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT /\
+      inst.inst_opcode <> NOP` by
        fs[MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
           decodeAbortDefsTheory.operand_only_opcode_def] >>
      drule_all_then strip_assume_tac decodeStopReachTheory.frame_reachable_while_not_decode_stop >>
@@ -2819,7 +2825,8 @@ Proof
   `frame_reachable vs C stk PG G tn fn inst s` by
     metis_tac[occ_frame_reachable_projection] >>
   `~MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
-    ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT` by
+    ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT /\
+    inst.inst_opcode <> NOP` by
     fs[MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
        decodeAbortDefsTheory.operand_only_opcode_def] >>
   drule_all_then strip_assume_tac decodeStopReachTheory.frame_reachable_while_not_decode_stop >>
@@ -2879,7 +2886,8 @@ Proof
   `frame_reachable vs C stk PG G tn fn inst s` by
     metis_tac[occ_frame_reachable_projection] >>
   `~MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
-    ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT` by
+    ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT /\
+    inst.inst_opcode <> NOP` by
     (Cases_on `inst.inst_opcode` >>
      gvs[is_terminator_def, MEM, pure_decode_opcode_def, operand_only_opcode_def]) >>
   drule_all_then strip_assume_tac decodeStopReachTheory.frame_reachable_while_not_decode_stop >>
@@ -2939,7 +2947,8 @@ Proof
   `inst.inst_opcode = RETURNDATACOPY \/ inst.inst_opcode = REVERT` by
     metis_tac[memSafeRunTheory.revert_forward_at_opcode] >>
   `~MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
-    ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT` by
+    ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT /\
+    inst.inst_opcode <> NOP` by
     fs[MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
        decodeAbortDefsTheory.operand_only_opcode_def] >>
   drule_all_then strip_assume_tac decodeStopReachTheory.frame_reachable_while_not_decode_stop >>
@@ -3220,7 +3229,9 @@ Triviality ircf_pure_decode_plan_inst:
   MEM bb fn.fn_blocks /\ ircf_block_plan fn bb tb /\
   i < LENGTH bb.bb_instructions /\
   (pure_decode_opcode (EL i bb.bb_instructions).inst_opcode \/
-   (EL i bb.bb_instructions).inst_opcode = ASSERT) ==>
+   (EL i bb.bb_instructions).inst_opcode = ASSERT \/
+   ((EL i bb.bb_instructions).inst_opcode = NOP /\
+    (EL i bb.bb_instructions).inst_operands = [] /\ (EL i bb.bb_instructions).inst_outputs = [])) ==>
   EL i tb.bb_instructions = EL i bb.bb_instructions
 Proof
   strip_tac >>
@@ -3263,13 +3274,17 @@ Triviality ircf_decode_read_exec_block:
   pure_decode_run instrs (u with vs_inst_idx := SUC s.vs_inst_idx) /\
   SUC s.vs_inst_idx + LENGTH instrs <= LENGTH bb.bb_instructions /\
   (!j. j < LENGTH instrs /\
-       (pure_decode_opcode (EL j instrs).inst_opcode \/ (EL j instrs).inst_opcode = ASSERT) ==>
+       (pure_decode_opcode (EL j instrs).inst_opcode \/ (EL j instrs).inst_opcode = ASSERT \/
+        ((EL j instrs).inst_opcode = NOP /\
+         (EL j instrs).inst_operands = [] /\ (EL j instrs).inst_outputs = [])) ==>
        EL (SUC s.vs_inst_idx + j) bb.bb_instructions = EL j instrs) ==>
   ?post. exec_block k C bb s = Abort Revert_abort post
 Proof
   strip_tac >>
   `!i. i < LENGTH instrs /\
-       (pure_decode_opcode (EL i instrs).inst_opcode \/ (EL i instrs).inst_opcode = ASSERT) ==>
+       (pure_decode_opcode (EL i instrs).inst_opcode \/ (EL i instrs).inst_opcode = ASSERT \/
+        ((EL i instrs).inst_opcode = NOP /\
+         (EL i instrs).inst_operands = [] /\ (EL i instrs).inst_outputs = [])) ==>
        get_instruction bb (SUC s.vs_inst_idx + i) = SOME (EL i instrs)` by
     (gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
      `SUC s.vs_inst_idx + i < LENGTH bb.bb_instructions` by decide_tac >>
@@ -3292,7 +3307,9 @@ Triviality ircf_decode_read_window_exec_block:
   LENGTH tb.bb_instructions = LENGTH bb.bb_instructions /\
   (!i. SUC s.vs_inst_idx <= i /\ i <= m /\
        (pure_decode_opcode (EL i bb.bb_instructions).inst_opcode \/
-        (EL i bb.bb_instructions).inst_opcode = ASSERT) ==>
+        (EL i bb.bb_instructions).inst_opcode = ASSERT \/
+        ((EL i bb.bb_instructions).inst_opcode = NOP /\
+         (EL i bb.bb_instructions).inst_operands = [] /\ (EL i bb.bb_instructions).inst_outputs = [])) ==>
        EL i tb.bb_instructions = EL i bb.bb_instructions) ==>
   ?post. exec_block k C tb s = Abort Revert_abort post
 Proof
@@ -3688,7 +3705,10 @@ Resume ircf_exec_block_sim_from_terminal[decode_stop]:
          first_assum ACCEPT_TAC) >>
       `!i. SUC t.vs_inst_idx <= i /\ i <= target_end /\
            (pure_decode_opcode (EL i bb.bb_instructions).inst_opcode \/
-            (EL i bb.bb_instructions).inst_opcode = ASSERT) ==>
+            (EL i bb.bb_instructions).inst_opcode = ASSERT \/
+            ((EL i bb.bb_instructions).inst_opcode = NOP /\
+             (EL i bb.bb_instructions).inst_operands = [] /\
+             (EL i bb.bb_instructions).inst_outputs = [])) ==>
            EL i tb.bb_instructions = EL i bb.bb_instructions` by
         (gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
          mp_tac (Q.INST [`fn` |-> `fn`,`bb` |-> `bb`,`tb` |-> `tb`,
@@ -3922,7 +3942,8 @@ Proof
   `EVERY wf_function C.ctx_functions /\ EVERY fn_inst_wf C.ctx_functions` by
     (gvs[o1_ctx_shape_def, o1_fn_shape_def, EVERY_MEM] >> metis_tac[]) >>
   `~MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
-    ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT` by
+    ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT /\
+    inst.inst_opcode <> NOP` by
     fs[MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
        decodeAbortDefsTheory.operand_only_opcode_def] >>
   drule_all_then strip_assume_tac decodeStopReachTheory.frame_reachable_while_not_decode_stop >>
@@ -3967,7 +3988,8 @@ Proof
    EVERY fn_inst_wf C.ctx_functions` by
     (gvs[o1_ctx_shape_def, o1_fn_shape_def, EVERY_MEM] >> metis_tac[]) >>
   `~MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
-    ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT` by
+    ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT /\
+    inst.inst_opcode <> NOP` by
     fs[MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
        decodeAbortDefsTheory.operand_only_opcode_def] >>
   drule_all_then strip_assume_tac decodeStopReachTheory.frame_reachable_while_not_decode_stop >>

@@ -1,6 +1,7 @@
 (* Composition of first-cut execution chunks along an annotated split trace. *)
 Theory o2CfgNormChunks
 Ancestors
+  o2DataLabelRefs
   o2CfgNormOneSplit o2CfgNormFrameFuel o2CfgNormFramePrefix o2CfgNormCut o2CfgNormPrimitive
   o2CfgNormCallOracle o2CfgNormShape cfgNormSupplySim cfgNormSupplyProofs
   o1PassLift contextCodegenRel venomExecSemantics venomExecProofs venomExecProps venomState

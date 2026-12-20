@@ -5,7 +5,7 @@ Ancestors
   codegenRel symbolResolve vyperArith finite_map list rich_list words
 
 (* A successful lookup comes from a write at an instruction boundary. *)
-Theorem label_lookup_written_at[local]:
+Theorem label_lookup_written_at:
   !p l old. FLOOKUP (SND (compute_label_offsets p)) l = SOME old ==>
     ?j. j < LENGTH p /\ asm_pc_to_offset p j = old /\
         (EL j p = AsmLabel l \/ EL j p = AsmDataHeader l)

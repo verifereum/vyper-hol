@@ -27,13 +27,17 @@ Proof
   (fn (asl, w) =>
      (if (same_const ``Pop`` (fst (strip_comb (rand w))) handle HOL_ERR _ => false) then
         rename1 `body_expr_prefix_ok cx (Pop ann bt)` >>
-       irule pop_prefix_from_smaller_indices >> strip_tac
-       >- (rpt strip_tac >> irule pop_full_target_at_entry >>
-           fs[bodyFullPredsTheory.body_const_cells_agree_def] >>
+       irule pop_prefix_from_smaller_indices >> conj_tac >> rpt strip_tac
+       >~ [`body_base_target_full_ok cx bt`]
+       >- (match_mp_tac (Q.INST [`ann` |-> `ann`, `tops` |-> `tops`,
+             `ctx` |-> `ctx`, `ce` |-> `ce`, `shadow_ctx` |-> `shadow_ctx`,
+             `env` |-> `env`, `st` |-> `st`] pop_full_target_at_entry) >>
+           asm_rewrite_tac[] >> fs[bodyFullPredsTheory.body_const_cells_agree_def] >>
            res_tac >> fs[int_calls_expr_def]) >>
-       rpt strip_tac >> qpat_assum `!x. expr_size x < _ /\ _ ==> _` irule >>
-       rpt conj_tac
-       >- (rpt strip_tac >> res_tac >>
+       qpat_assum `!x. expr_size x < _ /\ _ ==> _` irule >>
+       rpt conj_tac >> rpt strip_tac
+       >~ [`EVERY _ _`]
+       >- (res_tac >>
            fs[int_calls_expr_def, int_calls_target_indices] >>
            res_tac >> first_assum ACCEPT_TAC) >>
        drule target_indices_size >> simp[expr_size_def]

@@ -56,9 +56,6 @@ Theorem request_cut_recording_through_o1:
     k < LENGTH z.vs_requests /\ request_agree_except D (EL k u.vs_requests) (EL k z.vs_requests) /\
     t.vs_outcomes = s.vs_outcomes) /\
   ctx_rq_upto D k unit.cu_context (stage 9) vi vs0 /\
-  (?bound. max_live_eom (stage 9) = SOME bound /\
-    mem_inv (\ctx fn inst t. request_cut k t /\ ~in_static_abort_prefix fn t ==>
-      lowered_mem_ok bound (w2n t.vs_initial_fmp) ctx fn inst t) (stage 9) vs0) /\
   (guarded ==> code_end_offset_ok (\ctx fn inst t. raw_reachable vs0 ctx fn inst t /\
     request_cut k t /\ ~in_static_abort_prefix fn t) (stage 9))
 Proof
@@ -95,8 +92,7 @@ Proof
     `source` |-> `v7`, `vs0` |-> `vs0`, `dft_view` |-> `o1_walk_view rp 7`,
     `cfg_view` |-> `o1_walk_view rp 8`] request_cut_covered_invariants) >>
   (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
-  disch_then (CONJUNCTS_THEN2 assume_tac assume_tac) >>
+  disch_then (mp_tac o CONJUNCT2) >>
   pure_rewrite_tac[request_cut_def] >>
-  conj_tac >- (qexists_tac `eom` >> simp[]) >>
-  first_assum ACCEPT_TAC
+  disch_then ACCEPT_TAC
 QED

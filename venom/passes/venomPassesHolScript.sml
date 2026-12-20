@@ -35,7 +35,7 @@ Ancestors
   (* algebraic optimization *)
   algebraicOpt algebraicOptWfSsa
   (* mem2var promotion *)
-  mem2var
+  mem2var mem2varDefiniteAssignment
   (* CFG structural passes *)
   tailMerge
   simplifyCfg
@@ -53,12 +53,19 @@ Ancestors
   o2ContractCfgNormCursorReturns o2ContractCfgNormJointCursors
   (* O2 instruction shape, pass contracts and data-reference obligation *)
   o2FunctionInlinerContract o2PassDataRefs
+  o2FinalDataLabelResolve[qualified,ignore_grammar]
+  o2EntrySections[qualified,ignore_grammar]
+  o2LinearDataRefs[qualified,ignore_grammar]
   o2RevertPayloadInstances
+  decodeWindowRun[qualified,ignore_grammar] decodeWindowStutter[qualified,ignore_grammar]
+  o2ScheduleDecomp[qualified,ignore_grammar]
   (* O2 per-function passes between FmpLowering and FmpPrune *)
   o2MiddleStretch
   o2FrameRunner
   (* memory passes *)
-  loadElim
+  loadElim o2DynRootsDefs loadElimRootDominance loadElimFrameVisits loadElimTableRootFresh
+  loadElimDynArith loadElimTraceOccurrences loadElimDynRooted
+  o2HistoryTraceBridge loadElimStaticRooted
   deadStoreElim
   memoryCopyElision
   mmSsaCarries
@@ -66,6 +73,7 @@ Ancestors
   assignElim
   cse cseWfSsa cseReachability
   sccp sccpWeakSsa
+  o2SimplifyCfgPtr[qualified,ignore_grammar] o2SccpPtr[qualified,ignore_grammar] o2AssignElimPtr[qualified,ignore_grammar]
   (* interprocedural *)
   functionInliner functionInlinerSiteInv
   functionInlinerNamespace functionInlinerPhiTransport functionInlinerSourcePrefix
@@ -85,6 +93,7 @@ Ancestors
   internalReturnCopyFwdProofs
   readonlyInvokeCopyFwdProofs
   copyFwdOpcodes
+  forwardingPairParamLayout
   (* SSA insertion for variables absent from liveness *)
   o1LabelFlowOwnPreWalk
   o1LabelFlowOwnFirstSsa
@@ -94,7 +103,8 @@ Ancestors
   o1LabelFlowOwnWalk
   o1LabelFlowOwnCompose
   (* symbolic layout and label flow through the O1 pipeline *)
-  o1CodeEndOffset o2FmpProtectedLifetime o1LabelFlowCompose o1SymStaticPipeline o1SymStaticData
+  o1CodeEndPipelineLift o1CodeEndWalkCompose
+  o2FmpProtectedLifetime o1LabelFlowCompose o1SymStaticPipeline o1SymStaticData
   o1LabelFlowOwnLate
   (* symbolic assembly finalizers and their codegen correctness bridge *)
   asmOptNonemptyFinalizer codegenAsmOpt

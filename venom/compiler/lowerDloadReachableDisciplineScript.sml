@@ -41,7 +41,7 @@ Theorem ld_dalloca_dyn_site[local]:
         b + z < dimword (:256)
 Proof
   strip_tac >>
-  drule decodeStopReachTheory.frame_reachable_while_not_decode_stop >>
+  drule decodeStopReachTheory.frame_reachable_outside_decode_window >>
   impl_tac >-
     simp[decodeAbortDefsTheory.pure_decode_opcode_def,
          decodeAbortDefsTheory.operand_only_opcode_def] >>
@@ -298,7 +298,8 @@ Theorem ld_annotated_reader_guard_nonwindow:
   ptr_discipline lo ctx vs0 /\
   ld_annotated_reachable vs0 ctx astk k L AP AG tn fn i s /\
   ~(pure_decode_opcode i.inst_opcode \/
-    MEM i.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT]) ==>
+    MEM i.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT] \/
+    (i.inst_opcode = NOP /\ i.inst_operands = [] /\ i.inst_outputs = [])) ==>
   (?stk PG G. frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
       vs0 ctx stk PG G tn fn i s /\ ~decode_stop G tn fn s /\
     (!v x. FLOOKUP (ld_erase AG) v = SOME x ==> FLOOKUP G v = SOME x) /\
@@ -309,8 +310,9 @@ Theorem ld_annotated_reader_guard_nonwindow:
 Proof
   strip_tac >> drule ld_annotated_ghosts >> disch_then drule >> strip_tac >>
   `~MEM i.inst_opcode [MLOAD; ILOAD; SHA3] /\
-   ~pure_decode_opcode i.inst_opcode /\ i.inst_opcode <> ASSERT` by fs[] >>
-  drule_all decodeStopReachTheory.frame_reachable_while_not_decode_stop >>
+   ~pure_decode_opcode i.inst_opcode /\ i.inst_opcode <> ASSERT /\
+   ~(i.inst_opcode = NOP /\ i.inst_operands = [] /\ i.inst_outputs = [])` by fs[] >>
+  drule_all decodeStopReachTheory.frame_reachable_outside_decode_window >>
   metis_tac[]
 QED
 
@@ -321,7 +323,11 @@ Theorem ld_annotated_taint_ok_nonwindow:
     MEM i.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT]) ==>
   taint_ok fn tn i s
 Proof
-  strip_tac >> drule_all ld_annotated_reader_guard_nonwindow >> disch_tac >>
+  strip_tac >>
+  Cases_on `i.inst_opcode = NOP /\ i.inst_operands = [] /\ i.inst_outputs = []`
+  >- metis_tac[decodeStopReachTheory.empty_nop_ptr_state_ok] >>
+  mp_tac (SPEC_ALL ld_annotated_reader_guard_nonwindow) >>
+  impl_tac >- fs[] >> disch_tac >>
   drule_all ld_annotated_taint_ok >> simp[]
 QED
 
@@ -335,7 +341,19 @@ Theorem ld_annotated_access_ok_nonwindow:
       (!v b z. FLOOKUP AG v = NONE /\ FLOOKUP G v = SOME (b,z) ==>
          dyn_floor ctx s <= b /\ b + z < dimword (:256))
 Proof
-  strip_tac >> drule_all ld_annotated_reader_guard_nonwindow >> disch_tac >>
+  strip_tac >>
+  Cases_on `i.inst_opcode = NOP /\ i.inst_operands = [] /\ i.inst_outputs = []`
+  >- (drule ld_annotated_ghosts >> disch_then drule >> strip_tac >>
+      `s.vs_initial_fmp = vs0.vs_initial_fmp` by
+        metis_tac[ptrDisciplineEmptyTaintTheory.frame_reachable_initial_fmp] >>
+      `dyn_floor ctx s = dyn_floor ctx vs0` by simp[dyn_floor_def] >>
+      qexists_tac `G` >> simp[] >>
+      conj_tac >- metis_tac[decodeStopReachTheory.empty_nop_ptr_state_ok] >>
+      rpt strip_tac >>
+      `FLOOKUP (ld_erase AG) v = NONE` by simp[] >>
+      first_x_assum drule >> simp[]) >>
+  mp_tac (SPEC_ALL ld_annotated_reader_guard_nonwindow) >>
+  impl_tac >- fs[] >> disch_tac >>
   drule_all ld_annotated_access_ok >> simp[]
 QED
 

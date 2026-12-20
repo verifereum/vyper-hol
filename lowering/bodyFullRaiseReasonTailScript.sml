@@ -156,7 +156,10 @@ Proof
     (assume_tac o SRULE [reason_tail_def, LET_THM]) >>
   qpat_x_assum `run_inst_seq_mem_ok _ _`
     (assume_tac o SRULE [reason_tail_def, LET_THM]) >>
-  ntac 6 reason_tail_abort_step >>
+  reason_tail_abort_step >>
+  reason_tail_abort_step >>
+  reason_tail_abort_step >>
+  ntac 3 reason_tail_abort_step >>
   rename1 `run_inst_seq _ s6 = Abort Revert_abort z` >>
   ntac 23 reason_tail_abort_step >>
   rename1 `run_inst_seq _ s29 = Abort Revert_abort z` >>

@@ -3,7 +3,7 @@ Theory decoderBlockGrowth
 Ancestors
   abiDecoderArrayLoopInit abiDecoderArrayInit abiDecoderLoopEmit
   abiDecoderRecursiveLoopLayout abiDecoderArraySetupCode abiDecoderAppend
-  abiDecoderContract compileEnv list
+  abiDecoderContract abiDecoderPrimitiveArrayMemoryInit compileEnv list
 
 Theorem nonbulk_decoder_blocks_grow:
   compile_abi_decode_to_buf dst src opc base_op hi (DecDynArray di hs ms dyn n)
@@ -12,8 +12,16 @@ Theorem nonbulk_decoder_blocks_grow:
   st.cs_blocks <> last.cs_blocks
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
-  drule_all abi_decode_loop_array_trace >> strip_tac >>
-  drule_all abi_decode_array_loop_init_shape >> strip_tac >>
+  `?setup loop_st.
+    (if opc = MLOAD then abi_decode_memory_array_loop_init dst src base_op hi n hs st
+     else abi_decode_array_loop_init dst src opc base_op hi n hs st) = (setup,loop_st) /\
+    compile_abi_decode_dyn_loop dst src opc base_op hi di hs ms
+      (FST setup) (SND setup) loop_st = ((),last)` by
+    (Cases_on `opc = MLOAD` >> asm_simp_tac bool_ss [] >>
+     metis_tac[abi_decode_memory_loop_array_trace, abi_decode_loop_array_trace]) >>
+  `loop_st.cs_blocks = st.cs_blocks` by
+    (Cases_on `opc = MLOAD` >> fs[] >>
+     metis_tac[abi_decode_memory_array_loop_init_shape, abi_decode_array_loop_init_shape]) >>
   drule abi_decode_dyn_loop_trace >> strip_tac >>
   drule abi_decoder_loop_prefix_facts >> strip_tac >>
   drule abi_decoder_array_setup_head >> strip_tac >>

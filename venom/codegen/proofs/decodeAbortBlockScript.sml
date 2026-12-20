@@ -8,7 +8,7 @@ Libs
 
 Triviality decode_window_step_block_observations:
   get_instruction bb s.vs_inst_idx = SOME inst /\
-  (pure_decode_opcode inst.inst_opcode \/ MEM inst.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT]) /\
+  (pure_decode_opcode inst.inst_opcode \/ MEM inst.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT; NOP]) /\
   step_inst_base inst s = OK u /\
   exec_block fuel ctx bb (u with vs_inst_idx := SUC s.vs_inst_idx) = Abort Revert_abort post /\
   post = revert_state (set_returndata []
@@ -21,7 +21,7 @@ Triviality decode_window_step_block_observations:
   !owner. gas_events_block fuel ctx owner bb s = []
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
-  drule decode_window_opcode_facts >> strip_tac >>
+  drule read_window_opcode_facts >> strip_tac >>
   `step_inst fuel ctx inst s = OK u` by simp[step_inst_non_invoke] >>
   `u = s with vs_vars := u.vs_vars` by
     (mp_tac (Q.INST [`t` |-> `u`] decode_window_step_vars) >>
@@ -42,7 +42,9 @@ Theorem pure_decode_run_block_observations:
     pure_decode_run suffix st /\
     (!i. i < LENGTH suffix /\
          (pure_decode_opcode (EL i suffix).inst_opcode \/
-          (EL i suffix).inst_opcode = ASSERT) ==>
+          (EL i suffix).inst_opcode = ASSERT \/
+          ((EL i suffix).inst_opcode = NOP /\
+           (EL i suffix).inst_operands = [] /\ (EL i suffix).inst_outputs = [])) ==>
          get_instruction bb (st.vs_inst_idx + i) = SOME (EL i suffix)) ==>
     ?post. exec_block fuel ctx bb st = Abort Revert_abort post /\
            post = revert_state (set_returndata []
@@ -84,7 +86,9 @@ Theorem pure_decode_run_exec_block:
     pure_decode_run suffix st /\
     (!i. i < LENGTH suffix /\
          (pure_decode_opcode (EL i suffix).inst_opcode \/
-          (EL i suffix).inst_opcode = ASSERT) ==>
+          (EL i suffix).inst_opcode = ASSERT \/
+          ((EL i suffix).inst_opcode = NOP /\
+           (EL i suffix).inst_operands = [] /\ (EL i suffix).inst_outputs = [])) ==>
          get_instruction bb (st.vs_inst_idx + i) = SOME (EL i suffix)) ==>
     ?post. exec_block fuel ctx bb st = Abort Revert_abort post /\
            post = revert_state (set_returndata []
@@ -98,7 +102,9 @@ Theorem pure_decode_run_exec_block_empty:
     pure_decode_run suffix st /\
     (!i. i < LENGTH suffix /\
          (pure_decode_opcode (EL i suffix).inst_opcode \/
-          (EL i suffix).inst_opcode = ASSERT) ==>
+          (EL i suffix).inst_opcode = ASSERT \/
+          ((EL i suffix).inst_opcode = NOP /\
+           (EL i suffix).inst_operands = [] /\ (EL i suffix).inst_outputs = [])) ==>
          get_instruction bb (st.vs_inst_idx + i) = SOME (EL i suffix)) ==>
     ?post. exec_block fuel ctx bb st = Abort Revert_abort post /\
            post.vs_returndata = []
@@ -197,7 +203,9 @@ Theorem decode_read_block_observations:
   pure_decode_run suffix (u with vs_inst_idx := SUC s.vs_inst_idx) /\
   (!i. i < LENGTH suffix /\
        (pure_decode_opcode (EL i suffix).inst_opcode \/
-        (EL i suffix).inst_opcode = ASSERT) ==>
+        (EL i suffix).inst_opcode = ASSERT \/
+        ((EL i suffix).inst_opcode = NOP /\
+         (EL i suffix).inst_operands = [] /\ (EL i suffix).inst_outputs = [])) ==>
        get_instruction bb (SUC s.vs_inst_idx + i) = SOME (EL i suffix)) ==>
   ?post. exec_block fuel ctx bb s = Abort Revert_abort post /\
          post = revert_state (set_returndata []
@@ -220,11 +228,13 @@ QED
 Triviality replay_suffix_lookups:
   (!i inst. get_instruction bb i = SOME inst /\
      (pure_decode_opcode inst.inst_opcode \/
-      MEM inst.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT]) ==>
+      MEM inst.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT; NOP]) ==>
      get_instruction tb i = SOME inst) ==>
   !i. i < LENGTH (DROP k bb.bb_instructions) /\
       (pure_decode_opcode (EL i (DROP k bb.bb_instructions)).inst_opcode \/
-       (EL i (DROP k bb.bb_instructions)).inst_opcode = ASSERT) ==>
+       (EL i (DROP k bb.bb_instructions)).inst_opcode = ASSERT \/
+       ((EL i (DROP k bb.bb_instructions)).inst_opcode = NOP /\
+        (EL i (DROP k bb.bb_instructions)).inst_operands = [] /\ (EL i (DROP k bb.bb_instructions)).inst_outputs = [])) ==>
       get_instruction tb (k + i) = SOME (EL i (DROP k bb.bb_instructions))
 Proof
   disch_tac >> gen_tac >> disch_tac >>
@@ -239,7 +249,7 @@ Theorem decode_abort_prefix_block_replay:
   decode_abort_prefix_at bb s /\
   (!i inst. get_instruction bb i = SOME inst /\
      (pure_decode_opcode inst.inst_opcode \/
-      MEM inst.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT]) ==>
+      MEM inst.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT; NOP]) ==>
      get_instruction tb i = SOME inst) ==>
   ?post. exec_block fuel ctx tb s = Abort Revert_abort post /\
          post = revert_state (set_returndata []

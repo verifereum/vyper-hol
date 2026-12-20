@@ -13,6 +13,7 @@ Ancestors
   loweringPosts compileEnv loweringHalt exprLoweringProps stmtFragPtr
   contextCodegenRel codegenRel
   venomInst venomState venomExecSemantics venomInstProofs finite_map
+  gasOriginGhostSitePlacement
 
 Theorem ifexp_alloca_origin_ptr_edge:
   !s ctx lo fn bb id n p u D explicit PG G tn.
@@ -229,7 +230,8 @@ Theorem compile_store_bytestring_origin_ptr_path:
           {w2n b+i | i < n /\ w2n a+i IN tn.t_mem} /\
         (!p. not_fresh_at sa p ==>
           lookup_var p sf = lookup_var p s /\ FLOOKUP Gf p = FLOOKUP G p /\
-          op_taint tnf (Var p) = op_taint tn (Var p))
+          op_taint tnf (Var p) = op_taint tn (Var p)) /\
+        (ghost_sites_placed ctx G s ==> ghost_sites_placed ctx Gf sf)
 Proof
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
   `~ctx_has_dalloca (ctx with ctx_functions := [])` by
@@ -242,6 +244,12 @@ Proof
   drule_all (Q.SPECL [`ARB`, `ctx with ctx_functions := []`, `fn`, `PG`]
     compile_store_bytestring_seq_ptr) >>
   disch_then (qspecl_then [`fn`, `PG`] strip_assume_tac) >>
+  `ghost_sites_placed ctx G s ==> ghost_sites_placed ctx Gf sf` by
+    (strip_tac >> irule inst_seq_ptr_ghost_sites_placed >>
+     `inst_seq_ptr ARB 0 ctx fn PG G tn (emitted_insts sa sb) s Gf tnf` by
+       (irule inst_seq_ptr_restore_ctx >> simp[]) >>
+     qexistsl_tac [`ARB:dead`,`G`,`PG`,`emitted_insts sa sb`,`fn`,`0`,`s`,`tn`,`tnf`] >>
+     simp[bytes_copy_insts_def, mk_inst_def, is_terminator_def]) >>
   qexistsl_tac [`Gf`, `tnf`, `sf`] >> simp[] >> gen_tac >>
   `inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb) s Gf tnf` by
     (irule inst_seq_ptr_restore_ctx >> simp[] >>

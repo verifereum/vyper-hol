@@ -23,7 +23,7 @@ Theorem abi_malformed_constructor_continue[local]:
   abi_malformed_constructor env ty di ctx func cenv cx es st mid
     base_op hi src dst outsz /\ fn_has_code st mid func /\
   mid.cs_next_var <= ceiling.cs_next_var /\
-  (case di of DecPrimWord clamp => p+32 <= L | _ => T) /\
+  (case di of DecPrimWord clamp => p+32 <= L | _ => p <= L) /\
   abi_malformed_entry H ctx func cenv cx es st
     (abi_malformed_scratch_sites st mid func) dstid live
     base_op hi src dst B L xs p d outsz incoming /\

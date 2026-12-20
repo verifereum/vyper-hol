@@ -1,6 +1,7 @@
 (* Oracle-parametric execution of one annotated edge split. *)
 Theory o2CfgNormOneSplit
 Ancestors
+  o2DataLabelRefs
   o2CfgNormCut o2CfgNormPrimitive o2CfgNormCallOracle o2CfgNormShape o2DataLayout
   o2CfgNormFramePrefix contextCodegenRel contextCodegenRelProps dftGasFromListLookup
   o1PassLift o1FrameLockstep cfgNormSupplySim cfgNormSupplyProofs

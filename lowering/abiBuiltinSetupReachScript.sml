@@ -19,9 +19,9 @@ Proof
   drule abi_builtin_decode_header_live >> strip_tac >>
   drule abi_builtin_alloc_buffer_shape >> strip_tac >>
   imp_res_tac emitted_insts_emit_op >> imp_res_tac abi_decoder_operand_live_emit >>
-  `abi_decoder_operand_live ready.cs_next_var (FST inputs)` by
+  `abi_decoder_operand_live ready.cs_next_var (FST (SND inputs))` by
     (irule abi_decoder_operand_live_mono >> qexists_tac `header_st.cs_next_var` >> simp[] >> decide_tac) >>
-  `abi_decoder_operand_live ready.cs_next_var (SND inputs)` by
+  `abi_decoder_operand_live ready.cs_next_var (SND (SND inputs))` by
     (irule abi_decoder_operand_live_mono >> qexists_tac `header_st.cs_next_var` >> simp[] >> decide_tac) >>
   qpat_x_assum `ops = _` (fn th => PURE_REWRITE_TAC [th, pairTheory.FST, pairTheory.SND]) >>
   rpt conj_tac >> first_assum ACCEPT_TAC
@@ -40,7 +40,7 @@ Theorem abi_builtin_decode_setup_execute:
   ?t. run_inst_seq (emitted_insts st ready) initial = OK t /\
     eval_operand (FST ops) t = SOME (n2w d) /\
     eval_operand (FST (SND ops)) t = SOME (p + 32w) /\
-    eval_operand (SND (SND ops)) t = SOME (n2w cnt) /\
+    eval_operand (SND (SND ops)) t = SOME (p + 32w + n2w cnt) /\
     fresh_vars_wrt limit_st t /\
     abi_builtin_allocation_frame st.cs_next_var
       (abi_builtin_decode_output_site st min_size max_size) outsz initial t /\
@@ -73,7 +73,7 @@ Theorem abi_builtin_decode_setup_from_state:
   frag_exec ctx st ready (\s. s = initial)
     (\t. eval_operand (FST ops) t = SOME (n2w d) /\
       eval_operand (FST (SND ops)) t = SOME (p + 32w) /\
-      eval_operand (SND (SND ops)) t = SOME (n2w cnt) /\
+      eval_operand (SND (SND ops)) t = SOME (p + 32w + n2w cnt) /\
       fresh_vars_wrt limit_st t /\
       abi_builtin_allocation_frame st.cs_next_var
         (abi_builtin_decode_output_site st min_size max_size) outsz initial t) (K F)
@@ -100,7 +100,7 @@ Theorem abi_builtin_decode_setup_reach:
   initial.vs_current_bb = st.cs_current_bb /\ initial.vs_inst_idx = LENGTH st.cs_current_insts ==>
   ?t. eval_operand (FST ops) t = SOME (n2w d) /\
     eval_operand (FST (SND ops)) t = SOME (p + 32w) /\
-    eval_operand (SND (SND ops)) t = SOME (n2w cnt) /\ fresh_vars_wrt limit_st t /\
+    eval_operand (SND (SND ops)) t = SOME (p + 32w + n2w cnt) /\ fresh_vars_wrt limit_st t /\
     abi_builtin_allocation_frame st.cs_next_var
       (abi_builtin_decode_output_site st min_size max_size) outsz initial t /\
     t.vs_current_bb = ready.cs_current_bb /\ t.vs_inst_idx = LENGTH ready.cs_current_insts /\
