@@ -1,7 +1,7 @@
 (* Active codegen frames at finite cuts of the actual execution. *)
 Theory fnFramePrefix
 Ancestors
-  decodeReadGuard
+  decodeReadGuard o2UnitShapeDefs fnPlanPlaceRevertPostamble
   fnBlockBody fnBlockBodyClasses fnBlockBodySteps fnBlockBodyHelpers fnEntryStep
   fnEntryPlan fnEntryParams fnBlockStepHelpers fnPlanLineage asmFrameRun
   asmFrameLocalStep unitMemInv
@@ -25,7 +25,26 @@ Definition active_frame_plan_def:
 End
 
 (* Label-map parameterization; the canonical definition above is retained. *)
-Definition active_frame_plan_reloc_def:
+Definition active_frame_plan_reloc_at_def:
+  active_frame_plan_reloc_at sh lo o2pc rpolicy unit cpl prog fn s a ra rest mem0 <=>
+    ?i r liveness dfg cfg ch growth spill_base lbl_ctr fn_ops ps_end
+     bb ps_l h promised ps_dfs block_ops ps_dfs_after ps_after prefix_ops
+     rest_ops k ps pc0 pc_ret.
+      body_plan_inv_reloc_at sh rpolicy unit cpl prog unit.cu_context
+        lo o2pc
+        i fn r liveness dfg cfg ch growth spill_base lbl_ctr fn_ops ps_end
+        bb ps_l h promised ps_dfs block_ops ps_dfs_after ps_after prefix_ops
+        rest_ops k ps pc0 s a ra pc_ret rest mem0
+End
+
+Definition active_frame_plan_reloc_o1_alias_def:
+  active_frame_plan_reloc lo rpolicy unit cpl prog fn s a ra rest mem0 <=>
+    active_frame_plan_reloc_at ShapeO1 lo (build_offset_to_pc prog)
+      rpolicy unit cpl prog fn s a ra rest mem0
+End
+
+Theorem active_frame_plan_reloc_def:
+  !lo rpolicy unit cpl prog fn s a ra rest mem0.
   active_frame_plan_reloc lo rpolicy unit cpl prog fn s a ra rest mem0 <=>
     ?i r liveness dfg cfg ch growth spill_base lbl_ctr fn_ops ps_end
      bb ps_l h promised ps_dfs block_ops ps_dfs_after ps_after prefix_ops
@@ -35,15 +54,104 @@ Definition active_frame_plan_reloc_def:
         i fn r liveness dfg cfg ch growth spill_base lbl_ctr fn_ops ps_end
         bb ps_l h promised ps_dfs block_ops ps_dfs_after ps_after prefix_ops
         rest_ops k ps pc0 s a ra pc_ret rest mem0
-End
+Proof
+  rpt gen_tac >>
+  simp[active_frame_plan_reloc_o1_alias_def, active_frame_plan_reloc_at_def, body_plan_inv_reloc_o1_alias_def]
+QED
+
+Theorem active_frame_plan_reloc_at_specialize:
+  active_frame_plan_reloc_at ShapeO1 (SND (compute_label_offsets prog))
+    (build_offset_to_pc prog) rpolicy unit cpl prog fn s a ra rest mem0 <=>
+  active_frame_plan rpolicy unit cpl prog fn s a ra rest mem0
+Proof
+  simp[active_frame_plan_def, active_frame_plan_reloc_at_def,
+       body_plan_inv_reloc_at_specialize]
+QED
 
 Theorem active_frame_plan_reloc_specialize:
   active_frame_plan_reloc (SND (compute_label_offsets prog))
     rpolicy unit cpl prog fn s a ra rest mem0 <=>
   active_frame_plan rpolicy unit cpl prog fn s a ra rest mem0
 Proof
-  simp[active_frame_plan_def, active_frame_plan_reloc_def,
-       body_plan_inv_reloc_specialize]
+  simp[active_frame_plan_reloc_o1_alias_def, active_frame_plan_reloc_at_specialize]
+QED
+
+Theorem entry_body_plan_at:
+  !sh rpolicy unit cpl prog ctx lo o2pc i fn r liveness dfg cfg ch growth
+   lbl_ctr ps_end ps0 param_ops ps1 body_ops ps_after pc_bb vs as
+   ra pc_ret rest mem0.
+  ctx = unit.cu_context /\ code_jump_map_ok prog lo o2pc /\
+  generate_context_plan ctx = SOME cpl /\
+  codegen_assembly rpolicy unit = SOME prog /\ unit_shape_ok_at sh unit /\
+  i < LENGTH ctx.ctx_functions /\ EL i ctx.ctx_functions = fn /\
+  EL i cpl.cp_regions = r /\
+  MEM fn.fn_name (fcg_analyze ctx).fcg_reachable /\
+  (!f inst callee_name args callee.
+    MEM f ctx.ctx_functions /\ MEM f.fn_name (fcg_analyze ctx).fcg_reachable /\
+    MEM inst (fn_insts f) /\
+    inst.inst_opcode = INVOKE /\ inst.inst_operands = Label callee_name :: args /\
+    lookup_function callee_name ctx.ctx_functions = SOME callee ==>
+    fn_has_retpc callee) /\
+  (!l. FLOOKUP vs.vs_labels l = OPTION_MAP n2w (FLOOKUP lo l)) /\
+  codegen_context_obligations (\_ _ _ _. F) ctx cpl /\
+
+  liveness = liveness_analyze fn /\ dfg = dfg_build_function fn /\
+  cfg = cfg_analyze fn /\
+  ch = cleanup_caller_height (LENGTH ctx.ctx_functions) ctx
+         (fcg_analyze ctx) fn.fn_name /\
+  growth = cleanup_growth_table ctx (fcg_analyze ctx) /\
+  ps0 = init_cleanup_plan_state ch growth r.sr_spill_base lbl_ctr /\
+  generate_fn_plan_with_cleanup_analyzed liveness dfg cfg ch growth fn
+    r.sr_spill_base lbl_ctr = SOME (r.sr_plan, ps_end) /\
+  ps_end.ps_alloc.sa_next_offset <= r.sr_spill_end /\
+  fn_entry_label fn = SOME (HD fn.fn_blocks).bb_label /\
+  vs.vs_current_bb = (HD fn.fn_blocks).bb_label /\
+  lookup_block (HD fn.fn_blocks).bb_label fn.fn_blocks = SOME (HD fn.fn_blocks) /\
+  dfs_block_state liveness dfg cfg fn ps0 (HD fn.fn_blocks).bb_label ps0 /\
+  generate_block_plan liveness dfg cfg fn (HD fn.fn_blocks) ps0 =
+    SOME (SOLabel (HD fn.fn_blocks).bb_label :: param_ops ++ body_ops, ps_after) /\
+  block_plan_state liveness dfg cfg fn (HD fn.fn_blocks) ps0
+    (LENGTH (get_params (HD fn.fn_blocks).bb_instructions)) ps1 /\
+  generate_block_insts_plan liveness dfg cfg fn (HD fn.fn_blocks).bb_label
+    (bb_is_halting (HD fn.fn_blocks))
+    (LENGTH (get_params (HD fn.fn_blocks).bb_instructions))
+    (LENGTH (HD fn.fn_blocks).bb_instructions) 0
+    (non_param_insts (HD fn.fn_blocks)) ps1 = SOME (body_ops, ps_after) /\
+  vs.vs_inst_idx = LENGTH (get_params (HD fn.fn_blocks).bb_instructions) /\
+  asm_block_at prog pc_bb (execute_plan cpl.cp_initial_fmp
+    (SOLabel (HD fn.fn_blocks).bb_label :: param_ops ++ body_ops)) /\
+  as.as_pc = pc_bb + LENGTH (execute_plan cpl.cp_initial_fmp
+    (SOLabel (HD fn.fn_blocks).bb_label :: param_ops)) /\
+  fn_frame_inv ctx cpl lo fn ra rest mem0 ps1 vs as /\
+  (!at. MEM at ps1.ps_stack \/ at IN FDOM ps1.ps_spilled ==>
+    operand_val (frame_view fn ra vs) lo at =
+    operand_val (frame_view fn ra vs) lo (normalize_operand dfg [] at)) /\
+  (fn_has_retpc fn ==> FLOOKUP o2pc (w2n ra) = SOME pc_ret) ==>
+  body_plan_inv_reloc_at sh rpolicy unit cpl prog ctx lo o2pc i fn r liveness dfg cfg ch
+    growth r.sr_spill_base lbl_ctr r.sr_plan ps_end (HD fn.fn_blocks) ps0
+    ps0.ps_cleanup_height ps0.ps_cleanup_promised ps0
+    (SOLabel (HD fn.fn_blocks).bb_label :: param_ops ++ body_ops)
+    ps_after ps_after param_ops body_ops
+    (LENGTH (get_params (HD fn.fn_blocks).bb_instructions)) ps1 pc_bb
+    vs as ra pc_ret rest mem0
+Proof
+  rpt gen_tac >> strip_tac >>
+  `codegen_ready_fn fn` by metis_tac[body_fn_shape_at] >>
+  `fn_reachable fn (HD fn.fn_blocks).bb_label` by
+    (simp[venomWfTheory.fn_reachable_def] >>
+     metis_tac[relationTheory.RTC_REFL]) >>
+  drule entry_step_phi_bound >> strip_tac >>
+  `lineage_state liveness dfg cfg fn ps0 (HD fn.fn_blocks).bb_label ps0` by
+    metis_tac[lineage_state_rules] >>
+  `!i j. revert_forward_pair (HD fn.fn_blocks) i j ==>
+         LENGTH (get_params (HD fn.fn_blocks).bb_instructions) <= i \/
+         j < LENGTH (get_params (HD fn.fn_blocks).bb_instructions)` by
+    metis_tac[revert_forward_pair_past_params] >>
+  simp[body_plan_inv_reloc_at_def] >>
+  gvs[init_cleanup_plan_state_def, init_plan_state_def] >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  conj_tac >- (qexistsl_tac [`[]`, `[]`, `ps_after.ps_stack`] >> simp[]) >>
+  first_assum ACCEPT_TAC
 QED
 
 Theorem entry_body_plan_reloc:
@@ -105,93 +213,16 @@ Theorem entry_body_plan_reloc:
     (LENGTH (get_params (HD fn.fn_blocks).bb_instructions)) ps1 pc_bb
     vs as ra pc_ret rest mem0
 Proof
-  rpt gen_tac >> strip_tac >>
-  `codegen_ready_fn fn` by metis_tac[body_fn_shape] >>
-  `fn_reachable fn (HD fn.fn_blocks).bb_label` by
-    (simp[venomWfTheory.fn_reachable_def] >>
-     metis_tac[relationTheory.RTC_REFL]) >>
-  drule entry_step_phi_bound >> strip_tac >>
-  `lineage_state liveness dfg cfg fn ps0 (HD fn.fn_blocks).bb_label ps0` by
-    metis_tac[lineage_state_rules] >>
-  `!i j. revert_forward_pair (HD fn.fn_blocks) i j ==>
-         LENGTH (get_params (HD fn.fn_blocks).bb_instructions) <= i \/
-         j < LENGTH (get_params (HD fn.fn_blocks).bb_instructions)` by
-    metis_tac[revert_forward_pair_past_params] >>
-  simp[body_plan_inv_reloc_def] >>
-  gvs[init_cleanup_plan_state_def, init_plan_state_def] >>
-  conj_tac >- first_assum ACCEPT_TAC >>
-  conj_tac >- (qexistsl_tac [`[]`, `[]`, `ps_after.ps_stack`] >> simp[]) >>
-  first_assum ACCEPT_TAC
+  PURE_REWRITE_TAC [body_plan_inv_reloc_o1_alias_def] >>
+  rpt gen_tac >> strip_tac >> conj_tac >- first_assum ACCEPT_TAC >>
+  irule (Q.SPEC `ShapeO1` entry_body_plan_at) >> gvs[] >>
+  rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+  metis_tac[code_labels_agree_jump_map_ok,
+            fnPlanPlaceDfsBlockTheory.codegen_assembly_symbols_ok]
 QED
 
-Theorem entry_body_plan:
-  !rpolicy unit cpl prog ctx lo o2pc i fn r liveness dfg cfg ch growth
-   lbl_ctr ps_end ps0 param_ops ps1 body_ops ps_after pc_bb vs as
-   ra pc_ret rest mem0.
-  ctx = unit.cu_context /\ lo = SND (compute_label_offsets prog) /\
-  o2pc = build_offset_to_pc prog /\ generate_context_plan ctx = SOME cpl /\
-  codegen_assembly rpolicy unit = SOME prog /\ unit_shape_ok unit /\
-  i < LENGTH ctx.ctx_functions /\ EL i ctx.ctx_functions = fn /\
-  EL i cpl.cp_regions = r /\
-  MEM fn.fn_name (fcg_analyze ctx).fcg_reachable /\
-  (!f inst callee_name args callee.
-    MEM f ctx.ctx_functions /\ MEM f.fn_name (fcg_analyze ctx).fcg_reachable /\
-    MEM inst (fn_insts f) /\
-    inst.inst_opcode = INVOKE /\ inst.inst_operands = Label callee_name :: args /\
-    lookup_function callee_name ctx.ctx_functions = SOME callee ==>
-    fn_has_retpc callee) /\
-  (!l. FLOOKUP vs.vs_labels l = OPTION_MAP n2w (FLOOKUP lo l)) /\
-  codegen_context_obligations (\_ _ _ _. F) ctx cpl /\
-
-  liveness = liveness_analyze fn /\ dfg = dfg_build_function fn /\
-  cfg = cfg_analyze fn /\
-  ch = cleanup_caller_height (LENGTH ctx.ctx_functions) ctx
-         (fcg_analyze ctx) fn.fn_name /\
-  growth = cleanup_growth_table ctx (fcg_analyze ctx) /\
-  ps0 = init_cleanup_plan_state ch growth r.sr_spill_base lbl_ctr /\
-  generate_fn_plan_with_cleanup_analyzed liveness dfg cfg ch growth fn
-    r.sr_spill_base lbl_ctr = SOME (r.sr_plan, ps_end) /\
-  ps_end.ps_alloc.sa_next_offset <= r.sr_spill_end /\
-  fn_entry_label fn = SOME (HD fn.fn_blocks).bb_label /\
-  vs.vs_current_bb = (HD fn.fn_blocks).bb_label /\
-  lookup_block (HD fn.fn_blocks).bb_label fn.fn_blocks = SOME (HD fn.fn_blocks) /\
-  dfs_block_state liveness dfg cfg fn ps0 (HD fn.fn_blocks).bb_label ps0 /\
-  generate_block_plan liveness dfg cfg fn (HD fn.fn_blocks) ps0 =
-    SOME (SOLabel (HD fn.fn_blocks).bb_label :: param_ops ++ body_ops, ps_after) /\
-  block_plan_state liveness dfg cfg fn (HD fn.fn_blocks) ps0
-    (LENGTH (get_params (HD fn.fn_blocks).bb_instructions)) ps1 /\
-  generate_block_insts_plan liveness dfg cfg fn (HD fn.fn_blocks).bb_label
-    (bb_is_halting (HD fn.fn_blocks))
-    (LENGTH (get_params (HD fn.fn_blocks).bb_instructions))
-    (LENGTH (HD fn.fn_blocks).bb_instructions) 0
-    (non_param_insts (HD fn.fn_blocks)) ps1 = SOME (body_ops, ps_after) /\
-  vs.vs_inst_idx = LENGTH (get_params (HD fn.fn_blocks).bb_instructions) /\
-  asm_block_at prog pc_bb (execute_plan cpl.cp_initial_fmp
-    (SOLabel (HD fn.fn_blocks).bb_label :: param_ops ++ body_ops)) /\
-  as.as_pc = pc_bb + LENGTH (execute_plan cpl.cp_initial_fmp
-    (SOLabel (HD fn.fn_blocks).bb_label :: param_ops)) /\
-  fn_frame_inv ctx cpl lo fn ra rest mem0 ps1 vs as /\
-  (!at. MEM at ps1.ps_stack \/ at IN FDOM ps1.ps_spilled ==>
-    operand_val (frame_view fn ra vs) lo at =
-    operand_val (frame_view fn ra vs) lo (normalize_operand dfg [] at)) /\
-  (fn_has_retpc fn ==> FLOOKUP o2pc (w2n ra) = SOME pc_ret) ==>
-  body_plan_inv rpolicy unit cpl prog ctx lo o2pc i fn r liveness dfg cfg ch
-    growth r.sr_spill_base lbl_ctr r.sr_plan ps_end (HD fn.fn_blocks) ps0
-    ps0.ps_cleanup_height ps0.ps_cleanup_promised ps0
-    (SOLabel (HD fn.fn_blocks).bb_label :: param_ops ++ body_ops)
-    ps_after ps_after param_ops body_ops
-    (LENGTH (get_params (HD fn.fn_blocks).bb_instructions)) ps1 pc_bb
-    vs as ra pc_ret rest mem0
-Proof
-  rpt gen_tac >> strip_tac >>
-  pure_rewrite_tac[body_plan_inv_reloc_specialize] >>
-  conj_tac >- first_assum ACCEPT_TAC >>
-  irule entry_body_plan_reloc >> gvs[] >>
-  rpt conj_tac >> first_assum ACCEPT_TAC
-QED
-
-Theorem body_plan_gas_ready_reloc:
-  body_plan_inv_reloc rpolicy unit cpl prog ctx lo o2pc i fn r liveness dfg cfg ch
+Theorem body_plan_gas_ready_at:
+  body_plan_inv_reloc_at sh rpolicy unit cpl prog ctx lo o2pc i fn r liveness dfg cfg ch
       growth spill_base lbl_ctr fn_ops ps_end bb ps_l h promised ps_dfs
       block_ops ps_dfs_after ps_after prefix_ops rest_ops k ps pc0 vs ast
       ra pc_ret rest mem0 /\
@@ -200,8 +231,8 @@ Theorem body_plan_gas_ready_reloc:
   ast.as_pc < LENGTH prog /\ EL ast.as_pc prog = AsmOp "GAS" /\
   ast.as_gas_readings = vs.vs_gas_readings
 Proof
-  strip_tac >> drule_all body_plan_inv_inst_reloc >> strip_tac >>
-  drule_all body_plan_inv_step_reloc >> strip_tac >>
+  strip_tac >> drule_all body_plan_inv_inst_at >> strip_tac >>
+  drule_all body_plan_inv_step_at >> strip_tac >>
   drule_all gas_source_shape >> strip_tac >>
   `generate_inst_plan liveness dfg cfg fn inst
       (live_vars_at liveness bb.bb_label (k+1)) (bb_is_halting bb)
@@ -240,11 +271,11 @@ Proof
      (AsmOp "GAS" :: execute_plan cpl.cp_initial_fmp tail)` by
     gvs[execute_plan_def, exec_stack_op_def] >>
   gvs[asm_block_at_cons] >>
-  fs[body_plan_inv_reloc_def] >> metis_tac[fn_frame_inv_gas_readings]
+  fs[body_plan_inv_reloc_at_def] >> metis_tac[fn_frame_inv_gas_readings]
 QED
 
-Theorem body_plan_gas_ready:
-  body_plan_inv rpolicy unit cpl prog ctx lo o2pc i fn r liveness dfg cfg ch
+Theorem body_plan_gas_ready_reloc:
+  body_plan_inv_reloc rpolicy unit cpl prog ctx lo o2pc i fn r liveness dfg cfg ch
       growth spill_base lbl_ctr fn_ops ps_end bb ps_l h promised ps_dfs
       block_ops ps_dfs_after ps_after prefix_ops rest_ops k ps pc0 vs ast
       ra pc_ret rest mem0 /\
@@ -253,8 +284,23 @@ Theorem body_plan_gas_ready:
   ast.as_pc < LENGTH prog /\ EL ast.as_pc prog = AsmOp "GAS" /\
   ast.as_gas_readings = vs.vs_gas_readings
 Proof
-  pure_rewrite_tac[body_plan_inv_reloc_specialize] >>
-  strip_tac >> drule_all body_plan_gas_ready_reloc >> simp[]
+  PURE_REWRITE_TAC [body_plan_inv_reloc_o1_alias_def] >>
+  strip_tac >> drule_all body_plan_gas_ready_at >> simp[]
+QED
+
+Theorem body_plan_active_inst_at:
+  body_plan_inv_reloc_at sh rpolicy unit cpl prog ctx lo o2pc i fn r liveness dfg cfg ch
+      growth spill_base lbl_ctr fn_ops ps_end bb ps_l h promised ps_dfs
+      block_ops ps_dfs_after ps_after prefix_ops rest_ops k ps pc0 vs ast
+      ra pc_ret rest mem0 /\ active_inst fn inst vs ==>
+  k < LENGTH bb.bb_instructions /\ EL k bb.bb_instructions = inst
+Proof
+  strip_tac >> drule body_plan_inv_facts_at >> strip_tac >>
+  `wf_function fn` by fs[stackPlanGenTheory.codegen_ready_fn_def] >>
+  `vs.vs_inst_idx = k` by fs[body_plan_inv_reloc_at_def] >>
+  fs[active_inst_def] >>
+  `bb = bb'` by metis_tac[venomExecProofsTheory.same_label_same_block] >>
+  gvs[]
 QED
 
 Theorem body_plan_active_inst_reloc:
@@ -264,12 +310,8 @@ Theorem body_plan_active_inst_reloc:
       ra pc_ret rest mem0 /\ active_inst fn inst vs ==>
   k < LENGTH bb.bb_instructions /\ EL k bb.bb_instructions = inst
 Proof
-  strip_tac >> drule body_plan_inv_facts_reloc >> strip_tac >>
-  `wf_function fn` by fs[stackPlanGenTheory.codegen_ready_fn_def] >>
-  `vs.vs_inst_idx = k` by fs[body_plan_inv_reloc_def] >>
-  fs[active_inst_def] >>
-  `bb = bb'` by metis_tac[venomExecProofsTheory.same_label_same_block] >>
-  gvs[]
+  PURE_REWRITE_TAC [body_plan_inv_reloc_o1_alias_def] >>
+  strip_tac >> drule_all body_plan_active_inst_at >> simp[]
 QED
 
 Theorem body_plan_active_inst:
@@ -279,8 +321,19 @@ Theorem body_plan_active_inst:
       ra pc_ret rest mem0 /\ active_inst fn inst vs ==>
   k < LENGTH bb.bb_instructions /\ EL k bb.bb_instructions = inst
 Proof
-  pure_rewrite_tac[body_plan_inv_reloc_specialize] >>
-  strip_tac >> drule_all body_plan_active_inst_reloc >> simp[]
+  pure_rewrite_tac[body_plan_inv_reloc_at_specialize] >>
+  strip_tac >> drule_all body_plan_active_inst_at >> simp[]
+QED
+
+Theorem active_frame_gas_ready_at:
+  active_frame_plan_reloc_at sh lo o2pc rpolicy unit cpl prog fn vs ast ra rest mem0 /\
+  active_inst fn inst vs /\ inst.inst_opcode = GAS ==>
+  ast.as_pc < LENGTH prog /\ EL ast.as_pc prog = AsmOp "GAS" /\
+  ast.as_gas_readings = vs.vs_gas_readings
+Proof
+  rw[active_frame_plan_reloc_at_def] >>
+  drule_all body_plan_active_inst_at >> strip_tac >>
+  drule_all body_plan_gas_ready_at >> simp[]
 QED
 
 Theorem active_frame_gas_ready_reloc:
@@ -289,9 +342,8 @@ Theorem active_frame_gas_ready_reloc:
   ast.as_pc < LENGTH prog /\ EL ast.as_pc prog = AsmOp "GAS" /\
   ast.as_gas_readings = vs.vs_gas_readings
 Proof
-  rw[active_frame_plan_reloc_def] >>
-  drule_all body_plan_active_inst_reloc >> strip_tac >>
-  drule_all body_plan_gas_ready_reloc >> simp[]
+  PURE_REWRITE_TAC [active_frame_plan_reloc_o1_alias_def] >>
+  strip_tac >> drule_all active_frame_gas_ready_at >> simp[]
 QED
 
 Theorem active_frame_gas_ready:
@@ -300,8 +352,8 @@ Theorem active_frame_gas_ready:
   ast.as_pc < LENGTH prog /\ EL ast.as_pc prog = AsmOp "GAS" /\
   ast.as_gas_readings = vs.vs_gas_readings
 Proof
-  pure_rewrite_tac[GSYM active_frame_plan_reloc_specialize] >>
-  strip_tac >> drule_all active_frame_gas_ready_reloc >> simp[]
+  pure_rewrite_tac[GSYM active_frame_plan_reloc_at_specialize] >>
+  strip_tac >> drule_all active_frame_gas_ready_at >> simp[]
 QED
 
 
@@ -313,7 +365,7 @@ val active_plan_witnesses =
    `SUC k`, `ps'`, `pc0`, `pc_ret`];
 
 Theorem active_frame_ordinary_step_reloc:
-  active_frame_plan_reloc lo rpolicy unit cpl prog fn vs ast ra rest mem0 /\
+  active_frame_plan_reloc_at sh lo o2pc rpolicy unit cpl prog fn vs ast ra rest mem0 /\
   active_inst fn inst vs /\ ~in_revert_forward fn vs /\
   source_memory_reads_disjoint cpl inst vs /\
   context_source_memory_writes_disjoint cpl inst vs /\
@@ -321,16 +373,16 @@ Theorem active_frame_ordinary_step_reloc:
   ~is_terminator inst.inst_opcode /\
   step_inst fuel unit.cu_context inst vs = OK vs1 ==>
   ?n ast1.
-    asm_steps lo (build_offset_to_pc prog)
+    asm_steps lo o2pc
       prog n ast = AsmOK ast1 /\
-    active_frame_plan_reloc lo rpolicy unit cpl prog fn
+    active_frame_plan_reloc_at sh lo o2pc rpolicy unit cpl prog fn
       (vs1 with vs_inst_idx := SUC vs.vs_inst_idx) ast1 ra rest mem0
 Proof
-  rw[active_frame_plan_reloc_def] >>
-  drule_all body_plan_active_inst_reloc >> strip_tac >>
-  drule_all body_plan_inv_inst_reloc >> strip_tac >>
-  drule body_plan_inv_facts_reloc >> strip_tac >>
-  `vs.vs_inst_idx = k` by fs[body_plan_inv_reloc_def] >>
+  rw[active_frame_plan_reloc_at_def] >>
+  drule_all body_plan_active_inst_at >> strip_tac >>
+  drule_all body_plan_inv_inst_at >> strip_tac >>
+  drule body_plan_inv_facts_at >> strip_tac >>
+  `vs.vs_inst_idx = k` by fs[body_plan_inv_reloc_at_def] >>
   `!j. ~revert_forward_pair bb k j` by
     (fs[in_revert_forward_def, revert_forward_at_def] >> metis_tac[]) >>
   drule_all body_operands_le_16 >> strip_tac >>
@@ -339,9 +391,9 @@ Proof
     (strip_tac >> drule_all body_log_topics >> Cases_on `inst.inst_operands` >> simp[] >>
      Cases_on `h'` >> simp[] >> metis_tac[]) >>
   drule_all body_plan_ordinary_ok_reloc >> strip_tac >>
-  drule_all body_plan_advance_reloc >> strip_tac >>
+  drule_all body_plan_advance_at >> strip_tac >>
   qexistsl_tac [`n`, `as1`] >> conj_tac >- first_assum ACCEPT_TAC >>
-  simp[active_frame_plan_reloc_def] >> qexistsl_tac active_plan_witnesses >>
+  simp[active_frame_plan_reloc_at_def] >> qexistsl_tac active_plan_witnesses >>
   gvs[]
 QED
 
@@ -359,38 +411,38 @@ Theorem active_frame_ordinary_step:
     active_frame_plan rpolicy unit cpl prog fn
       (vs1 with vs_inst_idx := SUC vs.vs_inst_idx) ast1 ra rest mem0
 Proof
-  pure_rewrite_tac[GSYM active_frame_plan_reloc_specialize] >>
+  pure_rewrite_tac[GSYM active_frame_plan_reloc_at_specialize] >>
   strip_tac >> drule_all active_frame_ordinary_step_reloc >> simp[]
 QED
 
 Theorem active_frame_gas_step_reloc:
-  active_frame_plan_reloc lo rpolicy unit cpl prog fn vs ast ra rest mem0 /\
+  active_frame_plan_reloc_at sh lo o2pc rpolicy unit cpl prog fn vs ast ra rest mem0 /\
   active_inst fn inst vs /\ ~in_revert_forward fn vs /\
   inst.inst_opcode = GAS /\
   step_inst fuel unit.cu_context inst vs = OK vs1 ==>
   ?n ast1.
-    asm_steps lo (build_offset_to_pc prog)
+    asm_steps lo o2pc
       prog n ast = AsmOK ast1 /\
-    active_frame_plan_reloc lo rpolicy unit cpl prog fn
+    active_frame_plan_reloc_at sh lo o2pc rpolicy unit cpl prog fn
       (vs1 with vs_inst_idx := SUC vs.vs_inst_idx) ast1 ra rest mem0
 Proof
-  rw[active_frame_plan_reloc_def] >>
+  rw[active_frame_plan_reloc_at_def] >>
   `source_memory_reads_disjoint cpl inst vs /\
    context_source_memory_writes_disjoint cpl inst vs` by
     simp[source_memory_reads_disjoint_def, context_source_memory_writes_disjoint_def,
       source_memory_read_ranges_def, source_memory_write_ranges_def] >>
-  drule_all body_plan_active_inst_reloc >> strip_tac >>
-  drule_all body_plan_inv_inst_reloc >> strip_tac >>
-  drule body_plan_inv_facts_reloc >> strip_tac >>
-  `vs.vs_inst_idx = k` by fs[body_plan_inv_reloc_def] >>
+  drule_all body_plan_active_inst_at >> strip_tac >>
+  drule_all body_plan_inv_inst_at >> strip_tac >>
+  drule body_plan_inv_facts_at >> strip_tac >>
+  `vs.vs_inst_idx = k` by fs[body_plan_inv_reloc_at_def] >>
   `!j. ~revert_forward_pair bb k j` by
     (fs[in_revert_forward_def, revert_forward_at_def] >> metis_tac[]) >>
   drule_all body_operands_le_16 >> strip_tac >>
   `~is_terminator inst.inst_opcode` by simp[is_terminator_def] >>
   drule_all body_plan_gas_ok_reloc >> strip_tac >>
-  drule_all body_plan_advance_reloc >> strip_tac >>
+  drule_all body_plan_advance_at >> strip_tac >>
   qexistsl_tac [`n`, `as1`] >> conj_tac >- first_assum ACCEPT_TAC >>
-  simp[active_frame_plan_reloc_def] >> qexistsl_tac active_plan_witnesses >>
+  simp[active_frame_plan_reloc_at_def] >> qexistsl_tac active_plan_witnesses >>
   gvs[]
 QED
 
@@ -405,19 +457,19 @@ Theorem active_frame_gas_step:
     active_frame_plan rpolicy unit cpl prog fn
       (vs1 with vs_inst_idx := SUC vs.vs_inst_idx) ast1 ra rest mem0
 Proof
-  pure_rewrite_tac[GSYM active_frame_plan_reloc_specialize] >>
+  pure_rewrite_tac[GSYM active_frame_plan_reloc_at_specialize] >>
   strip_tac >> drule_all active_frame_gas_step_reloc >> simp[]
 QED
 
 Theorem active_frame_total_step_reloc:
-  active_frame_plan_reloc lo rpolicy unit cpl prog fn vs ast ra rest mem0 /\
+  active_frame_plan_reloc_at sh lo o2pc rpolicy unit cpl prog fn vs ast ra rest mem0 /\
   active_inst fn inst vs /\ ~in_revert_forward fn vs /\
   (inst.inst_opcode = GAS \/ inst.inst_opcode = ASSIGN) /\
   step_inst fuel unit.cu_context inst vs = OK vs1 ==>
   ?n ast1.
-    asm_steps lo (build_offset_to_pc prog)
+    asm_steps lo o2pc
       prog n ast = AsmOK ast1 /\
-    active_frame_plan_reloc lo rpolicy unit cpl prog fn
+    active_frame_plan_reloc_at sh lo o2pc rpolicy unit cpl prog fn
       (vs1 with vs_inst_idx := SUC vs.vs_inst_idx) ast1 ra rest mem0
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
@@ -443,12 +495,12 @@ Theorem active_frame_total_step:
     active_frame_plan rpolicy unit cpl prog fn
       (vs1 with vs_inst_idx := SUC vs.vs_inst_idx) ast1 ra rest mem0
 Proof
-  pure_rewrite_tac[GSYM active_frame_plan_reloc_specialize] >>
+  pure_rewrite_tac[GSYM active_frame_plan_reloc_at_specialize] >>
   strip_tac >> (metis_tac[active_frame_total_step_reloc])
 QED
 
 Theorem body_plan_jump_next_reloc:
-  body_plan_inv_reloc rpolicy unit cpl prog ctx lo o2pc i fn r liveness dfg cfg ch
+  body_plan_inv_reloc_at sh rpolicy unit cpl prog ctx lo o2pc i fn r liveness dfg cfg ch
       growth spill_base lbl_ctr fn_ops ps_end bb ps_l h promised ps_dfs
       block_ops ps_dfs_after ps_after prefix_ops rest_ops k ps pc0 vs ast
       ra pc_ret rest mem0 /\
@@ -465,12 +517,12 @@ Theorem body_plan_jump_next_reloc:
   enters_block fn vs1 s1 ==>
   ?m ast1.
     asm_steps lo o2pc prog m amid = AsmOK ast1 /\
-    active_frame_plan_reloc lo rpolicy unit cpl prog fn s1 ast1 ra rest mem0
+    active_frame_plan_reloc_at sh lo o2pc rpolicy unit cpl prog fn s1 ast1 ra rest mem0
 Proof
-  strip_tac >> drule_all body_plan_jump_entry_reloc >> strip_tac >>
-  drule body_plan_inv_facts_reloc >> strip_tac >>
+  strip_tac >> drule_all body_plan_jump_entry_at >> strip_tac >>
+  drule body_plan_inv_facts_at >> strip_tac >>
   `bb.bb_label = vs.vs_current_bb /\ vs.vs_inst_idx = k` by
-    fs[body_plan_inv_reloc_def] >>
+    fs[body_plan_inv_reloc_at_def] >>
   `vs1.vs_current_bb = target /\ vs1.vs_prev_bb = SOME bb.bb_label /\
    vs1.vs_labels = vs.vs_labels /\ vs1.vs_call_ctx = vs.vs_call_ctx` by
     simp[jump_to_def] >>
@@ -482,8 +534,8 @@ Proof
    s_phi.vs_call_ctx = vs1.vs_call_ctx` by
     (drule eval_phis_only_updates_vs_vars >>
      disch_then (fn th => ONCE_REWRITE_TAC [th]) >> simp[]) >>
-  qhdtm_assum `body_plan_inv_reloc`
-    (strip_assume_tac o REWRITE_RULE [body_plan_inv_reloc_def]) >>
+  qhdtm_assum `body_plan_inv_reloc_at`
+    (strip_assume_tac o REWRITE_RULE [body_plan_inv_reloc_at_def]) >>
   qabbrev_tac `entry_plan = ps_tdfs with
     <| ps_stack := ps_after.ps_stack; ps_spilled := ps_after.ps_spilled |>` >>
   `lookup_block vs1.vs_current_bb fn.fn_blocks = SOME tbb /\
@@ -498,8 +550,9 @@ Proof
      operand_val (frame_view fn ra vs1) lo (normalize_operand dfg [] at)` by
     (simp[Abbr `entry_plan`] >> gvs[]) >>
   drule_all block_step_prefix_reloc >>
-  disch_then (qx_choosel_then [`h_next`, `promised_next`, `pa_next`,
-    `prefix_next`, `rest_next`, `ps_next`, `m`, `ast1`] strip_assume_tac) >>
+  disch_then (qspec_then `o2pc`
+    (qx_choosel_then [`h_next`, `promised_next`, `pa_next`,
+      `prefix_next`, `rest_next`, `ps_next`, `m`, `ast1`] strip_assume_tac)) >>
   `lineage_state liveness dfg cfg fn
      (init_cleanup_plan_state ch growth spill_base lbl_ctr)
      tbb.bb_label entry_plan` by
@@ -509,11 +562,10 @@ Proof
          b < phi_prefix_length tbb.bb_instructions` by
     metis_tac[revert_forward_pair_past_phis] >>
   map_every (fn q => qpat_x_assum q SUBST_ALL_TAC)
-    [`ctx = unit.cu_context`, `o2pc = build_offset_to_pc prog`,
-     `liveness = liveness_analyze fn`, `dfg = dfg_build_function fn`,
+    [`ctx = unit.cu_context`, `liveness = liveness_analyze fn`, `dfg = dfg_build_function fn`,
      `cfg = cfg_analyze fn`, `ch = _`, `growth = _`, `spill_base = _`] >>
   qexistsl_tac [`m`, `ast1`] >> conj_tac >- first_assum ACCEPT_TAC >>
-  simp[active_frame_plan_reloc_def] >>
+  simp[active_frame_plan_reloc_at_def] >>
   qexistsl_tac [`i`, `r`, `liveness_analyze fn`, `dfg_build_function fn`,
     `cfg_analyze fn`,
     `cleanup_caller_height (LENGTH unit.cu_context.ctx_functions) unit.cu_context
@@ -523,7 +575,7 @@ Proof
     `h_next`, `promised_next`, `ps_tdfs`, `tops`, `tafter`, `pa_next`,
     `prefix_next`, `rest_next`, `phi_prefix_length tbb.bb_instructions`,
     `ps_next`, `amid.as_pc`, `pc_ret`] >>
-  PURE_REWRITE_TAC [body_plan_inv_reloc_def] >> rpt conj_tac >>
+  PURE_REWRITE_TAC [body_plan_inv_reloc_at_def] >> rpt conj_tac >>
   TRY (first_assum ACCEPT_TAC) >> asm_simp_tac (srw_ss()) [] >>
   qexistsl_tac [`prefixL'`, `prefixD'`, `core'`] >> simp[] >> metis_tac[]
 QED
@@ -548,42 +600,45 @@ Theorem body_plan_jump_next:
     asm_steps lo o2pc prog m amid = AsmOK ast1 /\
     active_frame_plan rpolicy unit cpl prog fn s1 ast1 ra rest mem0
 Proof
-  pure_rewrite_tac[body_plan_inv_reloc_specialize] >> strip_tac >>
+  pure_rewrite_tac[body_plan_inv_reloc_at_specialize] >> strip_tac >>
   drule_all body_plan_jump_next_reloc >>
-  gvs[active_frame_plan_reloc_specialize]
+  gvs[active_frame_plan_reloc_at_specialize]
 QED
 
 Theorem active_frame_jump_step_reloc:
-  active_frame_plan_reloc lo rpolicy unit cpl prog fn vs ast ra rest mem0 /\
+  active_frame_plan_reloc_at sh lo o2pc rpolicy unit cpl prog fn vs ast ra rest mem0 /\
   active_inst fn inst vs /\ is_terminator inst.inst_opcode /\
   step_inst fuel unit.cu_context inst vs = OK vs1 /\
   enters_block fn vs1 s1 ==>
   ?n ast1.
     0 < n /\
-    asm_steps lo (build_offset_to_pc prog) prog n ast = AsmOK ast1 /\
-    active_frame_plan_reloc lo rpolicy unit cpl prog fn s1 ast1 ra rest mem0
+    asm_steps lo o2pc prog n ast = AsmOK ast1 /\
+    active_frame_plan_reloc_at sh lo o2pc rpolicy unit cpl prog fn s1 ast1 ra rest mem0
 Proof
   strip_tac >>
-  qhdtm_x_assum `active_frame_plan_reloc`
-    (strip_assume_tac o REWRITE_RULE [active_frame_plan_reloc_def]) >>
-  drule_all body_plan_active_inst_reloc >> strip_tac >>
-  drule_all body_plan_inv_inst_reloc >> strip_tac >>
-  drule body_plan_inv_facts_reloc >> strip_tac >>
+  qhdtm_x_assum `active_frame_plan_reloc_at`
+    (strip_assume_tac o REWRITE_RULE [active_frame_plan_reloc_at_def]) >>
+  drule_all body_plan_active_inst_at >> strip_tac >>
+  drule_all body_plan_inv_inst_at >> strip_tac >>
+  drule body_plan_inv_facts_at >> strip_tac >>
   drule_all body_operands_le_16 >> strip_tac >>
-  `inst.inst_opcode <> DJMP` by fs[unitShapeDefsTheory.inst_shape_ok_def] >>
   `?target n amid off.
     0 < n /\ vs1 = jump_to target vs /\ MEM target (get_successors inst) /\
-    asm_steps lo (build_offset_to_pc prog) prog n ast = AsmOK amid /\
+    asm_steps lo o2pc prog n ast = AsmOK amid /\
     fn_frame_inv unit.cu_context cpl lo fn ra rest mem0 ps_after vs1 amid /\
     (!at. MEM at ps_after.ps_stack \/ at IN FDOM ps_after.ps_spilled ==>
        operand_val (frame_view fn ra vs1) lo at =
        operand_val (frame_view fn ra vs1) lo (normalize_operand dfg [] at)) /\
     FLOOKUP lo target = SOME off /\
-    FLOOKUP (build_offset_to_pc prog) off = SOME amid.as_pc` by
-    (Cases_on `inst.inst_opcode = JMP`
-     >- (drule_all body_plan_jmp_step_reloc >> fs[]) >>
-     `inst.inst_opcode = JNZ` by metis_tac[step_ok_terminator_jump] >>
-     drule_all body_plan_jnz_step_reloc >> fs[]) >>
+    FLOOKUP o2pc off = SOME amid.as_pc` by
+    (`inst.inst_opcode = JMP \/ inst.inst_opcode = JNZ \/ inst.inst_opcode = DJMP` by
+       metis_tac[step_ok_terminator_jump] >>
+     pop_assum strip_assume_tac >>
+     FIRST [drule_all body_plan_jmp_step_reloc,
+            drule_all body_plan_jnz_step_reloc,
+            drule_all body_plan_djmp_step_reloc] >> strip_tac >>
+     qexistsl_tac [`target`, `n`, `as1`, `off`] >>
+     rpt conj_tac >> first_assum ACCEPT_TAC) >>
   drule_all body_plan_jump_next_reloc >>
   disch_then (qx_choosel_then [`next_n`, `next_as`] strip_assume_tac) >>
   qexistsl_tac [`n + next_n`, `next_as`] >>
@@ -604,22 +659,22 @@ Theorem active_frame_jump_step:
       prog n ast = AsmOK ast1 /\
     active_frame_plan rpolicy unit cpl prog fn s1 ast1 ra rest mem0
 Proof
-  pure_rewrite_tac[GSYM active_frame_plan_reloc_specialize] >>
+  pure_rewrite_tac[GSYM active_frame_plan_reloc_at_specialize] >>
   strip_tac >> drule_all active_frame_jump_step_reloc >> simp[]
 QED
 
 Theorem active_frame_block_rank_reloc:
-  active_frame_plan_reloc lo rpolicy unit cpl prog fn vs ast ra rest mem0 /\
+  active_frame_plan_reloc_at sh lo o2pc rpolicy unit cpl prog fn vs ast ra rest mem0 /\
   active_inst fn inst vs ==>
   ?bb. lookup_block vs.vs_current_bb fn.fn_blocks = SOME bb /\
     vs.vs_inst_idx < LENGTH bb.bb_instructions /\
     LENGTH bb.bb_instructions - SUC vs.vs_inst_idx <
       LENGTH bb.bb_instructions - vs.vs_inst_idx
 Proof
-  rw[active_frame_plan_reloc_def] >>
-  drule_all body_plan_active_inst_reloc >> strip_tac >>
+  rw[active_frame_plan_reloc_at_def] >>
+  drule_all body_plan_active_inst_at >> strip_tac >>
   `lookup_block vs.vs_current_bb fn.fn_blocks = SOME bb /\
-   vs.vs_inst_idx = k` by fs[body_plan_inv_reloc_def] >>
+   vs.vs_inst_idx = k` by fs[body_plan_inv_reloc_at_def] >>
   qexists_tac `bb` >> simp[]
 QED
 
@@ -631,6 +686,6 @@ Theorem active_frame_block_rank:
     LENGTH bb.bb_instructions - SUC vs.vs_inst_idx <
       LENGTH bb.bb_instructions - vs.vs_inst_idx
 Proof
-  pure_rewrite_tac[GSYM active_frame_plan_reloc_specialize] >>
+  pure_rewrite_tac[GSYM active_frame_plan_reloc_at_specialize] >>
   strip_tac >> drule_all active_frame_block_rank_reloc >> simp[]
 QED

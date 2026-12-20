@@ -134,7 +134,7 @@ Proof
 QED
 
 Theorem decode_read_selected_numeric:
-  body_plan_inv_reloc rpolicy unit cpl prog ctx lo o2pc f fn r liveness dfg cfg ch
+  body_plan_inv_reloc_at sh rpolicy unit cpl prog ctx lo o2pc f fn r liveness dfg cfg ch
       growth spill_base lbl_ctr fn_ops ps_end bb ps_l h promised ps_dfs
       block_ops ps_dfs_after ps_after prefix_ops rest_ops k ps pc0 u a
       ra pc_ret rest mem0 /\
@@ -152,10 +152,10 @@ Theorem decode_read_selected_numeric:
     create_safe_prefix lo o2pc prog (LENGTH (execute_plan cpl.cp_initial_fmp ops)) a
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
-  drule body_plan_inv_facts_reloc >> strip_tac >>
-  drule_all body_plan_inv_inst_reloc >> strip_tac >>
-  drule_all body_plan_inv_static_reloc >> strip_tac >>
-  drule body_plan_inv_equiv_reloc >> simp[] >> strip_tac >>
+  drule body_plan_inv_facts_at >> strip_tac >>
+  drule_all body_plan_inv_inst_at >> strip_tac >>
+  drule_all body_plan_inv_static_at >> strip_tac >>
+  drule body_plan_inv_equiv_at >> simp[] >> strip_tac >>
   `MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\ inst.inst_opcode <> INVOKE` by
     (drule decodeAbortDefsTheory.decode_read_at_opcode >> disch_then assume_tac >>
      conj_tac >- first_assum ACCEPT_TAC >>
@@ -165,12 +165,12 @@ Proof
   `!e. step_inst fuel ctx inst u <> Error e` by
     (drule_all decode_read_suffix >>
      disch_then (qspecl_then [`fuel`, `ctx`] strip_assume_tac) >> simp[]) >>
-  drule body_plan_inv_label_resolve_reloc >> disch_then
+  drule body_plan_inv_label_resolve_at >> disch_then
     (qspecl_then [`inst`, `fuel`] mp_tac) >> simp[] >> strip_tac >>
-  drule_all body_plan_inv_step_reloc >>
+  drule_all body_plan_inv_step_at >>
   disch_then (qx_choosel_then [`ops`, `final`, `rest'`] strip_assume_tac) >>
-  qhdtm_assum `body_plan_inv_reloc`
-    (map_every assume_tac o CONJUNCTS o REWRITE_RULE [body_plan_inv_reloc_def]) >>
+  qhdtm_assum `body_plan_inv_reloc_at`
+    (map_every assume_tac o CONJUNCTS o REWRITE_RULE [body_plan_inv_reloc_at_def]) >>
   qabbrev_tac `nl = live_vars_at liveness bb.bb_label (k + 1)` >>
   qabbrev_tac `term = (k + 1 < LENGTH bb.bb_instructions /\
     is_terminator (EL (k + 1) bb.bb_instructions).inst_opcode)` >>

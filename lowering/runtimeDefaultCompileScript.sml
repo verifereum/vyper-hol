@@ -81,52 +81,56 @@ Proof
        constant_type_builtin_def, is_bytestring_type_def, expr_type_def]
 QED
 
-Theorem runtime_default_compile_defaults_size[local]:
-  cenv_defaults_size (ce with ce_vars := vars) = cenv_defaults_size ce
+val local_update =
+  ``ce with <| ce_vars := vars; ce_dynarray_capacity := cap;
+              ce_var_type := var_tys |>``;
+
+Theorem runtime_default_compile_defaults_size:
+  cenv_defaults_size (^local_update) = cenv_defaults_size ce
 Proof
   simp[cenv_defaults_size_def]
 QED
 
-Theorem runtime_default_value_size[local]:
-  type_memory_bytes (ce with ce_vars := vars) ty = type_memory_bytes ce ty /\
-  lowered_value_type (ce with ce_vars := vars) e = lowered_value_type ce e /\
-  place_type (ce with ce_vars := vars) e = place_type ce e
+Theorem runtime_default_value_size:
+  type_memory_bytes (^local_update) ty = type_memory_bytes ce ty /\
+  lowered_value_type (^local_update) e = lowered_value_type ce e /\
+  place_type (^local_update) e = place_type ce e
 Proof
   rpt conj_tac
-  >- (mp_tac (Q.SPECL [`ce`, `ce with ce_vars := vars`] type_memory_bytes_frame) >>
+  >- (mp_tac (Q.SPECL [`ce`, `^local_update`] type_memory_bytes_frame) >>
       simp[FUN_EQ_THM])
   >- (irule lowered_value_type_frame >> simp[])
   >> irule place_type_env_cong >> simp[]
 QED
 
-Theorem runtime_default_unwrap_vars[local]:
-  unwrap_value (ce with ce_vars := vars) vv = unwrap_value ce vv
+Theorem runtime_default_unwrap_vars:
+  unwrap_value (^local_update) vv = unwrap_value ce vv
 Proof
   Cases_on `vv` >> simp[unwrap_value_def, runtime_default_value_size]
 QED
 
-Theorem runtime_default_lower_value_vars[local]:
-  (!s. f (ce with ce_vars := vars) ty e s = g ce ty e s) ==>
-  lower_value f (ce with ce_vars := vars) ty e =
+Theorem runtime_default_lower_value_vars:
+  (!s. f (^local_update) ty e s = g ce ty e s) ==>
+  lower_value f (^local_update) ty e =
   lower_value g ce ty e
 Proof
   simp[lower_value_def, comp_bind_def, FUN_EQ_THM, runtime_default_unwrap_vars]
 QED
 
-Theorem runtime_default_typed_copy_vars[local]:
-  (!ce dst dt src st. compile_store_memory_typed (ce with ce_vars := vars) dst dt src st =
+Theorem runtime_default_typed_copy_vars:
+  (!ce dst dt src st. compile_store_memory_typed (^local_update) dst dt src st =
                       compile_store_memory_typed ce dst dt src st) /\
   (!ce dst src dts sts doff soff.
-    compile_typed_copy_fields (ce with ce_vars := vars) dst src dts sts doff soff =
+    compile_typed_copy_fields (^local_update) dst src dts sts doff soff =
     compile_typed_copy_fields ce dst src dts sts doff soff) /\
   (!ce dst dt src st n.
-    compile_copy_sarray_typed (ce with ce_vars := vars) dst dt src st n =
+    compile_copy_sarray_typed (^local_update) dst dt src st n =
     compile_copy_sarray_typed ce dst dt src st n) /\
   (!ce dst dt n src st.
-    compile_copy_dynarray_typed (ce with ce_vars := vars) dst dt n src st =
+    compile_copy_dynarray_typed (^local_update) dst dt n src st =
     compile_copy_dynarray_typed ce dst dt n src st) /\
   (!ce dst src dfs sfs doff soff.
-    compile_struct_typed_copy (ce with ce_vars := vars) dst src dfs sfs doff soff =
+    compile_struct_typed_copy (^local_update) dst src dfs sfs doff soff =
     compile_struct_typed_copy ce dst src dfs sfs doff soff)
 Proof
   ho_match_mp_tac compile_store_memory_typed_ind >>
@@ -140,12 +144,12 @@ Proof
   rpt (pairarg_tac >> fs[])
 QED
 
-Theorem runtime_default_memory_layout_vars[local]:
-  same_memory_layout (ce with ce_vars := vars) arm ty =
+Theorem runtime_default_memory_layout_vars:
+  same_memory_layout (^local_update) arm ty =
   same_memory_layout ce arm ty
 Proof
-  `(!ce t u. punnable (ce with ce_vars := vars) t u = punnable ce t u) /\
-    (!ce ts us. punnable_list (ce with ce_vars := vars) ts us =
+  `(!ce t u. punnable (^local_update) t u = punnable ce t u) /\
+    (!ce ts us. punnable_list (^local_update) ts us =
                 punnable_list ce ts us)` by
     (ho_match_mp_tac punnable_ind >>
      rpt conj_tac >> rpt gen_tac >> TRY (DISCH_THEN (MAP_EVERY ASSUME_TAC o CONJUNCTS)) >>
@@ -153,37 +157,37 @@ Proof
   simp[same_memory_layout_def, runtime_default_value_size]
 QED
 
-Theorem runtime_default_store_vars[local]:
-  compile_store_memory (ce with ce_vars := vars) src dst dst_ty src_ty =
+Theorem runtime_default_store_vars:
+  compile_store_memory (^local_update) src dst dst_ty src_ty =
   compile_store_memory ce src dst dst_ty src_ty
 Proof
   simp[compile_store_memory_def, runtime_default_typed_copy_vars,
        runtime_default_value_size, runtime_default_memory_layout_vars]
 QED
 
-Theorem runtime_default_ifexp_arm_vars[local]:
-  compile_ifexp_arm (ce with ce_vars := vars) ty arm vv =
+Theorem runtime_default_ifexp_arm_vars:
+  compile_ifexp_arm (^local_update) ty arm vv =
   compile_ifexp_arm ce ty arm vv
 Proof
   simp[compile_ifexp_arm_def, runtime_default_memory_layout_vars,
        runtime_default_value_size, runtime_default_unwrap_vars, runtime_default_store_vars]
 QED
 
-Theorem runtime_default_struct_vars[local]:
+Theorem runtime_default_struct_vars:
   !fields buf off.
     (!name e st. MEM (name,e) fields ==>
-      f (ce with ce_vars := vars) (expr_type e) e st = f ce (expr_type e) e st) ==>
-    compile_struct_lit f (ce with ce_vars := vars) ty fields buf off =
+      f (^local_update) (expr_type e) e st = f ce (expr_type e) e st) ==>
+    compile_struct_lit f (^local_update) ty fields buf off =
     compile_struct_lit f ce ty fields buf off
 Proof
   Induct >- simp[compile_struct_lit_def] >>
   qx_gen_tac `field_pair` >> PairCases_on `field_pair` >>
   rpt gen_tac >> strip_tac >>
-  `!st. f (ce with ce_vars := vars) (expr_type field_pair1) field_pair1 st =
+  `!st. f (^local_update) (expr_type field_pair1) field_pair1 st =
         f ce (expr_type field_pair1) field_pair1 st` by
     (gen_tac >> qpat_assum `!name e st. MEM _ (_::fields) ==> _`
        (qspecl_then [`field_pair0`,`field_pair1`,`st`] mp_tac) >> simp[]) >>
-  `!buf off. compile_struct_lit f (ce with ce_vars := vars) ty fields buf off =
+  `!buf off. compile_struct_lit f (^local_update) ty fields buf off =
              compile_struct_lit f ce ty fields buf off` by
     (rpt gen_tac >> first_x_assum irule >> rpt strip_tac >>
      qpat_assum `!name e st. MEM _ (_::fields) ==> _`
@@ -193,11 +197,11 @@ Proof
        comp_bind_def, comp_ignore_bind_def, FUN_EQ_THM]
 QED
 
-Theorem runtime_default_make_array_vars[local]:
+Theorem runtime_default_make_array_vars:
   !es elem_ty elem_size has_len buf idx.
     (!e st. MEM e es ==>
-      f (ce with ce_vars := vars) (expr_type e) e st = f ce (expr_type e) e st) ==>
-    compile_make_array_elems f (ce with ce_vars := vars) es elem_ty elem_size has_len buf idx =
+      f (^local_update) (expr_type e) e st = f ce (expr_type e) e st) ==>
+    compile_make_array_elems f (^local_update) es elem_ty elem_size has_len buf idx =
     compile_make_array_elems f ce es elem_ty elem_size has_len buf idx
 Proof
   Induct >> simp[compile_make_array_elems_def] >> rpt strip_tac >>
@@ -205,11 +209,11 @@ Proof
        runtime_default_unwrap_vars, runtime_default_store_vars, runtime_default_value_size]
 QED
 
-Theorem runtime_default_make_tuple_vars[local]:
+Theorem runtime_default_make_tuple_vars:
   !es tys buf off.
     (!e st. MEM e es ==>
-      f (ce with ce_vars := vars) (expr_type e) e st = f ce (expr_type e) e st) ==>
-    compile_make_tuple f (ce with ce_vars := vars) es tys buf off =
+      f (^local_update) (expr_type e) e st = f ce (expr_type e) e st) ==>
+    compile_make_tuple f (^local_update) es tys buf off =
     compile_make_tuple f ce es tys buf off
 Proof
   Induct >> simp[compile_make_tuple_def] >> gen_tac >> Cases >>
@@ -218,23 +222,23 @@ Proof
        runtime_default_unwrap_vars, runtime_default_store_vars, runtime_default_value_size]
 QED
 
-Theorem runtime_default_multi_exprs_vars[local]:
+Theorem runtime_default_multi_exprs_vars:
   !es.
     (!e st. MEM e es ==>
-      f (ce with ce_vars := vars) (expr_type e) e st = f ce (expr_type e) e st) ==>
-    compile_multi_exprs f (ce with ce_vars := vars) es =
+      f (^local_update) (expr_type e) e st = f ce (expr_type e) e st) ==>
+    compile_multi_exprs f (^local_update) es =
     compile_multi_exprs f ce es
 Proof
   Induct >> simp[compile_multi_exprs_def] >> rpt strip_tac >>
-  `lower_value f (ce with ce_vars := vars) (expr_type h) h =
+  `lower_value f (^local_update) (expr_type h) h =
     lower_value f ce (expr_type h) h` by
     (irule runtime_default_lower_value_vars >> simp[]) >>
   simp[comp_bind_def, LET_THM, FUN_EQ_THM]
 QED
 
-Theorem runtime_default_builtin_env_vars[local]:
-  compile_invert v ty (ce with ce_vars := vars) = compile_invert v ty ce /\
-  compile_var_array_membership (ce with ce_vars := vars) v vv ty is_in =
+Theorem runtime_default_builtin_env_vars:
+  compile_invert v ty (^local_update) = compile_invert v ty ce /\
+  compile_var_array_membership (^local_update) v vv ty is_in =
     compile_var_array_membership ce v vv ty is_in
 Proof
   conj_tac >- (Cases_on `ty` >> simp[compile_invert_def]) >>
@@ -242,13 +246,35 @@ Proof
        runtime_default_value_size]
 QED
 
-Theorem runtime_default_acc_vars[local]:
-  (!st. lower_value f (ce with ce_vars := vars) (BaseT AddressT) e st =
+Theorem runtime_default_acc_vars:
+  (!st. lower_value f (^local_update) (BaseT AddressT) e st =
         lower_value f ce (BaseT AddressT) e st) ==>
-  compile_acc f (ce with ce_vars := vars) e a = compile_acc f ce e a
+  compile_acc f (^local_update) e a = compile_acc f ce e a
 Proof
   Cases_on `a` >> simp[compile_acc_def, FUN_EQ_THM, LET_THM]
 QED
+
+(* Specialize the shared callbacks for the one-field constant fragment. *)
+fun runtime_default_vars_only th =
+  th |> CONJUNCTS
+     |> map (SIMP_RULE (srw_ss()) [] o
+             Q.INST [`var_tys` |-> `ce.ce_var_type`,
+                     `cap` |-> `ce.ce_dynarray_capacity`] o SPEC_ALL)
+     |> LIST_CONJ;
+
+val runtime_default_compile_defaults_size = runtime_default_vars_only runtime_default_compile_defaults_size;
+val runtime_default_value_size = runtime_default_vars_only runtime_default_value_size;
+val runtime_default_unwrap_vars = runtime_default_vars_only runtime_default_unwrap_vars;
+val runtime_default_lower_value_vars = runtime_default_vars_only runtime_default_lower_value_vars;
+val runtime_default_memory_layout_vars = runtime_default_vars_only runtime_default_memory_layout_vars;
+val runtime_default_store_vars = runtime_default_vars_only runtime_default_store_vars;
+val runtime_default_ifexp_arm_vars = runtime_default_vars_only runtime_default_ifexp_arm_vars;
+val runtime_default_struct_vars = runtime_default_vars_only runtime_default_struct_vars;
+val runtime_default_make_array_vars = runtime_default_vars_only runtime_default_make_array_vars;
+val runtime_default_make_tuple_vars = runtime_default_vars_only runtime_default_make_tuple_vars;
+val runtime_default_multi_exprs_vars = runtime_default_vars_only runtime_default_multi_exprs_vars;
+val runtime_default_builtin_env_vars = runtime_default_vars_only runtime_default_builtin_env_vars;
+val runtime_default_acc_vars = runtime_default_vars_only runtime_default_acc_vars;
 
 Theorem runtime_default_compile_vars:
   (!ce ty e st. runtime_constant_expr mods e /\

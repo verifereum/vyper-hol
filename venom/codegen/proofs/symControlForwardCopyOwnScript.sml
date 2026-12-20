@@ -6,6 +6,8 @@ Ancestors
   fnFrameStepsRevertForward emitSim frameViewFacts
   stackPlanGen stackPlanTypes planExec asmSem asmSymSem frameRel
   contextCodegenRel unitShapeDefs dfgDefs asmSplice asmSpliceOwn asmSymOwnCode
+  codegenSymO2Mode codegenSymO2Rel symControlTerminalSafetyOwn o2UnitShapeDefs
+  asmSymTable[qualified,ignore_grammar]
 
 val control_bridge_core_tm = let
   val (params, body) = strip_forall (concl asm_sym_rel_core_pc)
@@ -48,14 +50,15 @@ Proof
   simp[sym_step_def, sym_step_op_def, dup_table_def, swap_table_def]
 QED
 
-Theorem sym_returndatacopy_mode_single:
+Triviality sym_returndatacopy_mode_single_at:
   asm_block_at p ss.sym_base.as_pc [AsmOp "RETURNDATACOPY"] ==>
-  sym_steps_mode allow_own p env own 1 ss =
+  sym_steps_mode_at sh allow_own p env own 1 ss =
     sym_step p env (AsmOp "RETURNDATACOPY") ss
 Proof
-  strip_tac >> drule sym_steps_mode_single >>
-  disch_then (qspecl_then [`own`, `env`, `allow_own`] mp_tac) >>
-  simp[sym_step_own_def, sym_step_op_own_def, sym_step_def]
+  strip_tac >> drule sym_steps_mode_at_single >>
+  disch_then (qspecl_then [`sh`, `own`, `env`, `allow_own`] mp_tac) >>
+  Cases_on `allow_own` >>
+  simp[asmSymTableTheory.sym_step_own_tbl_def, sym_step_own_def, sym_step_op_own_def, sym_step_def]
 QED
 
 Theorem sym_returndatacopy_clears_range:
@@ -79,30 +82,6 @@ Theorem asm_sym_step_rel_ok_core:
   ?ss'. sr = SymOK ss' /\ R cs' ss'
 Proof
   Cases_on `sr` >> simp[]
-QED
-
-Theorem sym_ok_step_transfer_mode_conditional:
-  (!cs ss. bridge_core lo code_ok cs ss ==>
-    bridge_result (bridge_core lo code_ok)
-      (if allow_own then sym_step_own p env own inst ss
-       else sym_step p env inst ss)
-      (asm_step lo (build_offset_to_pc p) inst cs)) /\
-  bridge_core lo code_ok cs ss /\ asm_block_at p cs.as_pc [inst] /\
-  asm_step lo (build_offset_to_pc p) inst cs = AsmOK cs' /\
-  (!e. (if allow_own then sym_step_own p env own inst ss
-         else sym_step p env inst ss) <> SymBad e) ==>
-  ?ss'. sym_steps_mode allow_own p env own 1 ss = SymOK ss' /\
-    bridge_core lo code_ok cs' ss'
-Proof
-  rpt gen_tac >> disch_then assume_tac >>
-  rpt (qpat_x_assum `_ /\ _` (CONJUNCTS_THEN assume_tac)) >>
-  `ss.sym_base.as_pc = cs.as_pc` by metis_tac[asm_sym_rel_core_pc] >>
-  `asm_block_at p ss.sym_base.as_pc [inst]` by simp[] >>
-  drule sym_steps_mode_single >>
-  disch_then (qspecl_then [`own`, `env`, `allow_own`] assume_tac) >>
-  qpat_x_assum `!cs ss. _` (drule_all_then mp_tac) >>
-  Cases_on `if allow_own then sym_step_own p env own inst ss
-    else sym_step p env inst ss` >> gvs[] >> metis_tac[]
 QED
 
 Theorem sym_returndatacopy_success_inventory:
@@ -136,11 +115,11 @@ Proof
     (ss.sym_base with as_stack := [dst;src;sz])` >> simp[sym_lift_def]
 QED
 
-Theorem sym_returndatacopy_success_transfer_core:
+Theorem sym_returndatacopy_success_transfer_core_at:
   bridge_core lo code_ok cs ss /\
   asm_block_at p cs.as_pc [AsmOp "RETURNDATACOPY"] /\
   ss.sym_stack = Val dst :: Val src :: Val sz :: tail /\
-  asm_step lo (build_offset_to_pc p) (AsmOp "RETURNDATACOPY") cs = AsmOK cs' ==>
+  asm_step lo o2pc (AsmOp "RETURNDATACOPY") cs = AsmOK cs' ==>
   ?ss'. sym_step p env (AsmOp "RETURNDATACOPY") ss = SymOK ss' /\
     bridge_core lo code_ok cs' ss' /\
     ~mem_labels_hit ss'.sym_mem_labels (in_mem_range (w2n dst) (w2n sz))
@@ -148,7 +127,7 @@ Proof
   rpt gen_tac >> disch_then assume_tac >>
   rpt (qpat_x_assum `_ /\ _` (CONJUNCTS_THEN assume_tac)) >>
   drule_all sym_step_returndatacopy_sim_core >>
-  disch_then (qspec_then `build_offset_to_pc p` mp_tac) >>
+  disch_then (qspec_then `o2pc` mp_tac) >>
   `!e. sym_step p env (AsmOp "RETURNDATACOPY") ss <> SymBad e` by
     metis_tac[sym_returndatacopy_not_bad] >>
   Cases_on `sym_step_concrete "RETURNDATACOPY" ss` >>
@@ -156,87 +135,75 @@ Proof
   metis_tac[sym_returndatacopy_clears_range, sym_returndatacopy_concrete]
 QED
 
-Theorem sym_rf_copy_operand_kind_mode:
+Theorem sym_rf_copy_operand_kind_mode_at:
   MEM fn ctx.ctx_functions /\ MEM inst (fn_insts fn) /\
-  opaque_use_ok fn /\ label_flow_own_ok ctx /\ inst.inst_opcode = RETURNDATACOPY /\
+  opaque_use_ok fn /\ label_flow_own_ok_at sh ctx /\ inst.inst_opcode = RETURNDATACOPY /\
   MEM op inst.inst_operands /\ ~is_label_operand op /\
-  op_kind_ok fn ret op sv ==> ?w. sv = Val w
+  op_kind_ok_at sh fn ret op sv ==> ?w. sv = Val w
 Proof
   strip_tac >>
   `op <> dead_stack_marker` by
     (strip_tac >> gvs[dead_stack_marker_def, is_label_operand_def]) >>
-  `!x. MEM (Var x) inst.inst_operands ==> ~code_end_var fn x` by
-    (qpat_x_assum `label_flow_own_ok ctx`
-       (mp_tac o REWRITE_RULE [label_flow_own_ok_def]) >>
-     disch_then (qspecl_then [`fn`, `inst`] mp_tac) >> simp[] >> metis_tac[]) >>
-  Cases_on `op` >> gvs[op_kind_ok_def, is_label_operand_def] >>
-  `~retpc_var fn s` by
-    (irule frameViewFactsTheory.ordinary_operand_not_retpc >>
-     simp[] >> qexists `inst` >> simp[]) >> gvs[]
+  mp_tac (Q.INST [`allow_own` |-> `T`, `sh` |-> `sh`, `ctx` |-> `ctx`, `fn` |-> `fn`,
+    `inst` |-> `inst`, `op` |-> `op`, `ret` |-> `ret`, `sv` |-> `sv`]
+    ordinary_noncopy_operand_word_kind_mode_at) >>
+  simp[]
 QED
 
-Theorem sym_rf_copy_prepared_stack_core:
+Theorem sym_rf_copy_prepared_stack_core_at:
   MEM fn ctx.ctx_functions /\ MEM inst (fn_insts fn) /\
-  opaque_use_ok fn /\ label_flow_own_ok ctx /\ inst.inst_opcode = RETURNDATACOPY /\
+  opaque_use_ok fn /\ label_flow_own_ok_at sh ctx /\ inst.inst_opcode = RETURNDATACOPY /\
   inst.inst_operands = [dop;sop;zop] /\
   EVERY (\op. ~is_label_operand op) inst.inst_operands /\
   bridge_core lo code_ok cs ss /\ cs.as_stack = dst :: src :: sz :: rest /\
   ss.sym_stack = top ++ srest /\
-  LIST_REL (op_kind_ok fn ret) (REVERSE (tail ++ [zop;sop;dop])) top ==>
+  LIST_REL (op_kind_ok_at sh fn ret) (REVERSE (tail ++ [zop;sop;dop])) top ==>
   ?suffix. ss.sym_stack = MAP Val [dst;src;sz] ++ suffix
 Proof
   strip_tac >>
   gvs[listTheory.REVERSE_APPEND, listTheory.LIST_REL_CONS1] >>
-  rename1 `op_kind_ok fn ret dop sd` >>
-  rename1 `op_kind_ok fn ret sop sr` >>
-  rename1 `op_kind_ok fn ret zop szv` >>
+  rename1 `op_kind_ok_at sh fn ret dop sd` >>
+  rename1 `op_kind_ok_at sh fn ret sop sr` >>
+  rename1 `op_kind_ok_at sh fn ret zop szv` >>
   `(?w. sd = Val w) /\ (?w. sr = Val w) /\ (?w. szv = Val w)` by
-    (rpt conj_tac >> irule sym_rf_copy_operand_kind_mode >> metis_tac[listTheory.MEM]) >>
+    (rpt conj_tac >> irule sym_rf_copy_operand_kind_mode_at >> metis_tac[listTheory.MEM]) >>
   gvs[sval_conc_def]
 QED
 
-Theorem sym_rf_copy_success_stack_core:
+Theorem sym_rf_copy_success_stack_core_at:
   !cp.
   MEM fn ctx.ctx_functions /\ MEM inst (fn_insts fn) /\
-  opaque_use_ok fn /\ label_flow_own_ok ctx /\ inst.inst_opcode = RETURNDATACOPY /\
+  opaque_use_ok fn /\ label_flow_own_ok_at sh ctx /\ inst.inst_opcode = RETURNDATACOPY /\
   inst.inst_operands = [dop;sop;zop] /\
   EVERY (\op. ~is_label_operand op) inst.inst_operands /\
   bridge_core lo code_ok cs ss /\ cs.as_stack = dst :: src :: sz :: rest /\
   ss.sym_stack = top ++ srest /\
-  LIST_REL (op_kind_ok fn ret) (REVERSE (tail ++ [zop;sop;dop])) top /\
+  LIST_REL (op_kind_ok_at sh fn ret) (REVERSE (tail ++ [zop;sop;dop])) top /\
   (!b. b IN FDOM ss.sym_mem_labels ==> context_spill_byte cp b) /\
   asm_block_at prog cs.as_pc [AsmOp "RETURNDATACOPY"] /\
-  asm_step lo (build_offset_to_pc prog) (AsmOp "RETURNDATACOPY") cs = AsmOK cs' ==>
+  asm_step lo o2pc (AsmOp "RETURNDATACOPY") cs = AsmOK cs' ==>
   ?ss' top'.
     sym_step prog env (AsmOp "RETURNDATACOPY") ss = SymOK ss' /\
     bridge_core lo code_ok cs' ss' /\ ss'.sym_stack = top' ++ srest /\
-    LIST_REL (op_kind_ok fn ret) (REVERSE tail) top' /\
+    LIST_REL (op_kind_ok_at sh fn ret) (REVERSE tail) top' /\
     (!b. b IN FDOM ss'.sym_mem_labels ==> context_spill_byte cp b) /\
     ~mem_labels_hit ss'.sym_mem_labels (in_mem_range (w2n dst) (w2n sz))
 Proof
   gen_tac >> disch_then assume_tac >>
   rpt (qpat_x_assum `_ /\ _` (CONJUNCTS_THEN assume_tac)) >>
-  drule_all sym_rf_copy_prepared_stack_core >> strip_tac >>
+  drule_all sym_rf_copy_prepared_stack_core_at >> strip_tac >>
   `ss.sym_stack = Val dst :: Val src :: Val sz :: suffix` by simp[] >>
-  drule_all sym_returndatacopy_success_transfer_core >>
+  drule_all sym_returndatacopy_success_transfer_core_at >>
   disch_then (qspec_then `env` strip_assume_tac) >>
   drule_all sym_returndatacopy_success_inventory >> strip_tac >>
   gvs[listTheory.REVERSE_APPEND, listTheory.LIST_REL_CONS1] >>
   metis_tac[listTheory.CONS_11, listTheory.APPEND]
 QED
 
-val control_bridge_core_tm = let
-  val (params, body) = strip_forall (concl asm_sym_rel_core_pc)
-  val core = fst (dest_imp body)
-  fun named n = case List.filter (fn v => fst (dest_var v) = n) (free_vars core) of
-      [v] => v | _ => raise Fail ("missing bridge parameter " ^ n)
-in list_mk_abs (params @ [named "cs", named "ss"], core) end;
-val _ = Parse.temp_overload_on ("bridge_core", control_bridge_core_tm);
-
-Theorem sym_rf_copy_prepared_success_mode_core:
+Theorem sym_rf_copy_prepared_success_mode_core_at:
   !cp.
   MEM fn ctx.ctx_functions /\ MEM inst (fn_insts fn) /\
-  opaque_use_ok fn /\ label_flow_own_ok ctx /\ inst.inst_opcode = RETURNDATACOPY /\
+  opaque_use_ok fn /\ label_flow_own_ok_at sh ctx /\ inst.inst_opcode = RETURNDATACOPY /\
   inst.inst_operands = [dop;sop;zop] /\
   EVERY (\op. ~is_label_operand op) inst.inst_operands /\
   plan_stack_rel lo current (tail ++ [zop;sop;dop]) stk /\
@@ -245,14 +212,14 @@ Theorem sym_rf_copy_prepared_success_mode_core:
   operand_val current lo zop = SOME sz /\
   cs.as_stack = stk ++ rest /\ bridge_core lo code_ok cs ss /\
   ss.sym_stack = top ++ srest /\
-  LIST_REL (op_kind_ok fn ret) (REVERSE (tail ++ [zop;sop;dop])) top /\
+  LIST_REL (op_kind_ok_at sh fn ret) (REVERSE (tail ++ [zop;sop;dop])) top /\
   (!b. b IN FDOM ss.sym_mem_labels ==> context_spill_byte cp b) /\
   asm_block_at prog cs.as_pc [AsmOp "RETURNDATACOPY"] /\
-  asm_step lo (build_offset_to_pc prog) (AsmOp "RETURNDATACOPY") cs = AsmOK cs' ==>
+  asm_step lo o2pc (AsmOp "RETURNDATACOPY") cs = AsmOK cs' ==>
   ?ss' top'.
-    sym_steps_mode allow_own prog env own 1 ss = SymOK ss' /\
+    sym_steps_mode_at sh allow_own prog env own 1 ss = SymOK ss' /\
     bridge_core lo code_ok cs' ss' /\ ss'.sym_stack = top' ++ srest /\
-    LIST_REL (op_kind_ok fn ret) (REVERSE tail) top' /\
+    LIST_REL (op_kind_ok_at sh fn ret) (REVERSE tail) top' /\
     (!b. b IN FDOM ss'.sym_mem_labels ==> context_spill_byte cp b) /\
     ~mem_labels_hit ss'.sym_mem_labels (in_mem_range (w2n dst) (w2n sz))
 Proof
@@ -267,42 +234,42 @@ Proof
     (irule asm_stack_top3_from_plan >> simp[] >> qexists `tail` >> simp[]) >>
   `cs.as_stack = dst :: src :: sz :: (residual ++ rest)` by
     metis_tac[optionTheory.SOME_11, listTheory.APPEND] >>
-  drule_all sym_rf_copy_success_stack_core >>
+  drule_all sym_rf_copy_success_stack_core_at >>
   disch_then (qspec_then `env` strip_assume_tac) >>
   `ss.sym_base.as_pc = cs.as_pc` by
     (qpat_x_assum `?m. ss.sym_base = _ /\ _` strip_assume_tac >> simp[]) >>
   `asm_block_at prog ss.sym_base.as_pc [AsmOp "RETURNDATACOPY"]` by simp[] >>
-  drule sym_returndatacopy_mode_single >>
-  disch_then (qspecl_then [`own`, `env`, `allow_own`] assume_tac) >>
+  drule sym_returndatacopy_mode_single_at >>
+  disch_then (qspecl_then [`sh`, `own`, `env`, `allow_own`] assume_tac) >>
   metis_tac[]
 QED
 
-Theorem sym_rf_copy_fault_stack_mode_core:
+Theorem sym_rf_copy_fault_stack_mode_core_at:
   MEM fn ctx.ctx_functions /\ MEM inst (fn_insts fn) /\
-  opaque_use_ok fn /\ label_flow_own_ok ctx /\ inst.inst_opcode = RETURNDATACOPY /\
+  opaque_use_ok fn /\ label_flow_own_ok_at sh ctx /\ inst.inst_opcode = RETURNDATACOPY /\
   inst.inst_operands = [dop;sop;zop] /\
   EVERY (\op. ~is_label_operand op) inst.inst_operands /\
   bridge_core lo code_ok cs ss /\
   cs.as_stack = dst :: src :: sz :: rest /\ ss.sym_stack = top ++ srest /\
-  LIST_REL (op_kind_ok fn ret) (REVERSE (tail ++ [zop;sop;dop])) top /\
+  LIST_REL (op_kind_ok_at sh fn ret) (REVERSE (tail ++ [zop;sop;dop])) top /\
   asm_block_at prog cs.as_pc [AsmOp "RETURNDATACOPY"] /\
-  asm_step lo (build_offset_to_pc prog) (AsmOp "RETURNDATACOPY") cs = AsmFault cs' ==>
-  sym_terminal (sym_steps_mode allow_own prog env own 1 ss)
+  asm_step lo o2pc (AsmOp "RETURNDATACOPY") cs = AsmFault cs' ==>
+  sym_terminal (sym_steps_mode_at sh allow_own prog env own 1 ss)
 Proof
   rpt gen_tac >> disch_then assume_tac >>
   rpt (qpat_x_assum `_ /\ _` (CONJUNCTS_THEN assume_tac)) >>
-  drule_all sym_rf_copy_prepared_stack_core >> strip_tac >>
+  drule_all sym_rf_copy_prepared_stack_core_at >> strip_tac >>
   `ss.sym_base.as_pc = cs.as_pc` by
     (qpat_x_assum `?m. ss.sym_base = _ /\ _` strip_assume_tac >> simp[]) >>
   `asm_block_at prog ss.sym_base.as_pc [AsmOp "RETURNDATACOPY"]` by simp[] >>
-  drule sym_returndatacopy_mode_single >>
-  disch_then (qspecl_then [`own`, `env`, `allow_own`] assume_tac) >>
+  drule sym_returndatacopy_mode_single_at >>
+  disch_then (qspecl_then [`sh`, `own`, `env`, `allow_own`] assume_tac) >>
   `ss.sym_stack = Val dst :: Val src :: Val sz :: suffix` by simp[] >>
   `!e. sym_step_concrete "RETURNDATACOPY" ss <> SymBad e` by
     (rewrite_tac[GSYM sym_returndatacopy_concrete] >>
      irule sym_returndatacopy_not_bad >> simp[]) >>
   drule_all sym_step_returndatacopy_sim_core >>
-  disch_then (qspec_then `build_offset_to_pc prog` mp_tac) >>
+  disch_then (qspec_then `o2pc` mp_tac) >>
   Cases_on `sym_step_concrete "RETURNDATACOPY" ss` >>
   gvs[asm_step_def, sym_returndatacopy_concrete, sym_terminal_def]
 QED

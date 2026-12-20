@@ -29,7 +29,7 @@ Theory asmSymBridge
 Ancestors
   asmSymSem asmOptimizer asmToBytecodeProofs asmSem asmWf
   symbolResolve spillWordBounds vfmTypes list mem2varBlockSimHelpers spillSim
-  asmCallOracleProps asmOpSim
+  asmCallOracleProps asmOpSim codeJumpMap
 
 (* ===== Relating the two semantics ===== *)
 
@@ -1567,7 +1567,7 @@ Theorem sym_step_concrete_sim_core:
   name <> "JUMP" /\ name <> "JUMPI" /\ name <> "CODECOPY" /\ name <> "CODESIZE" /\
   ALOOKUP dup_table name = NONE /\ ALOOKUP swap_table name = NONE ==>
   bridge_result (bridge_core lo code_ok) (sym_step_concrete name ss)
-    (asm_step_op (build_offset_to_pc p) name cs)
+    (asm_step_op o2pc name cs)
 Proof
   rpt gen_tac >>
   disch_then (CONJUNCTS_THEN2 assume_tac strip_assume_tac) >>
@@ -1626,7 +1626,7 @@ Theorem sym_step_concrete_sim:
     (asm_step_op (build_offset_to_pc p) name cs)
 Proof
   qspecl_then [`SND (compute_label_offsets p)`, `asm_data_env_ok p env`]
-    mp_tac sym_step_concrete_sim_core >>
+    mp_tac (Q.INST [`o2pc` |-> `build_offset_to_pc p`] sym_step_concrete_sim_core) >>
   simp[asm_sym_rel_core_canonical, SF ETA_ss,
        asm_sym_step_rel_core_canonical]
 QED
@@ -1655,9 +1655,9 @@ QED
 Theorem sym_add_sim_core_from_concrete:
   !lo code_ok. bridge_core lo code_ok cs ss /\
   bridge_result (bridge_core lo code_ok) (sym_step_concrete "ADD" ss)
-    (asm_step_op (build_offset_to_pc p) "ADD" cs) ==>
+    (asm_step_op o2pc "ADD" cs) ==>
   bridge_result (bridge_core lo code_ok) (sym_add p env ss)
-    (asm_step_op (build_offset_to_pc p) "ADD" cs)
+    (asm_step_op o2pc "ADD" cs)
 Proof
   rpt gen_tac >> strip_tac >>
   `LIST_REL (λsv w. sval_conc lo sv = SOME w)
@@ -1680,7 +1680,7 @@ QED
 Theorem sym_add_sim_core:
   !lo code_ok. bridge_core lo code_ok cs ss ==>
   bridge_result (bridge_core lo code_ok) (sym_add p env ss)
-    (asm_step_op (build_offset_to_pc p) "ADD" cs)
+    (asm_step_op o2pc "ADD" cs)
 Proof
   rpt gen_tac >> disch_tac >>
   qspecl_then [`lo`, `code_ok`] mp_tac sym_add_sim_core_from_concrete >>
@@ -1697,7 +1697,7 @@ Theorem sym_add_sim:
     (asm_step_op (build_offset_to_pc p) "ADD" cs)
 Proof
   qspecl_then [`SND (compute_label_offsets p)`, `asm_data_env_ok p env`]
-    mp_tac sym_add_sim_core >>
+    mp_tac (Q.INST [`o2pc` |-> `build_offset_to_pc p`] sym_add_sim_core) >>
   simp[asm_sym_rel_core_canonical, SF ETA_ss,
        asm_sym_step_rel_core_canonical]
 QED
@@ -1818,9 +1818,9 @@ QED
 Theorem sym_mstore_sim_core_from_concrete:
   !lo code_ok. bridge_core lo code_ok cs ss /\
   bridge_result (bridge_core lo code_ok) (sym_step_concrete "MSTORE" ss)
-    (asm_step_op (build_offset_to_pc p) "MSTORE" cs) ==>
+    (asm_step_op o2pc "MSTORE" cs) ==>
   bridge_result (bridge_core lo code_ok) (sym_mstore ss)
-    (asm_step_op (build_offset_to_pc p) "MSTORE" cs)
+    (asm_step_op o2pc "MSTORE" cs)
 Proof
   rpt gen_tac >> strip_tac >>
   Cases_on `ss.sym_stack` >- gvs[sym_mstore_def] >>
@@ -1835,7 +1835,7 @@ QED
 Theorem sym_mstore_sim_core:
   !lo code_ok. bridge_core lo code_ok cs ss ==>
   bridge_result (bridge_core lo code_ok) (sym_mstore ss)
-    (asm_step_op (build_offset_to_pc p) "MSTORE" cs)
+    (asm_step_op o2pc "MSTORE" cs)
 Proof
   rpt gen_tac >> disch_tac >>
   qspecl_then [`lo`, `code_ok`] mp_tac sym_mstore_sim_core_from_concrete >>
@@ -1852,7 +1852,7 @@ Theorem sym_mstore_sim:
     (asm_step_op (build_offset_to_pc p) "MSTORE" cs)
 Proof
   qspecl_then [`SND (compute_label_offsets p)`, `asm_data_env_ok p env`]
-    mp_tac sym_mstore_sim_core >>
+    mp_tac (Q.INST [`o2pc` |-> `build_offset_to_pc p`] sym_mstore_sim_core) >>
   simp[asm_sym_rel_core_canonical, SF ETA_ss,
        asm_sym_step_rel_core_canonical]
 QED
@@ -1916,9 +1916,9 @@ QED
 Theorem sym_mload_sim_core_from_concrete:
   !lo code_ok. bridge_core lo code_ok cs ss /\
   bridge_result (bridge_core lo code_ok) (sym_step_concrete "MLOAD" ss)
-    (asm_step_op (build_offset_to_pc p) "MLOAD" cs) ==>
+    (asm_step_op o2pc "MLOAD" cs) ==>
   bridge_result (bridge_core lo code_ok) (sym_mload ss)
-    (asm_step_op (build_offset_to_pc p) "MLOAD" cs)
+    (asm_step_op o2pc "MLOAD" cs)
 Proof
   rpt gen_tac >> strip_tac >>
   Cases_on `ss.sym_stack` >- gvs[sym_mload_def] >>
@@ -1949,7 +1949,7 @@ QED
 Theorem sym_mload_sim_core:
   !lo code_ok. bridge_core lo code_ok cs ss ==>
   bridge_result (bridge_core lo code_ok) (sym_mload ss)
-    (asm_step_op (build_offset_to_pc p) "MLOAD" cs)
+    (asm_step_op o2pc "MLOAD" cs)
 Proof
   rpt gen_tac >> disch_tac >>
   qspecl_then [`lo`, `code_ok`] mp_tac sym_mload_sim_core_from_concrete >>
@@ -1966,7 +1966,7 @@ Theorem sym_mload_sim:
     (asm_step_op (build_offset_to_pc p) "MLOAD" cs)
 Proof
   qspecl_then [`SND (compute_label_offsets p)`, `asm_data_env_ok p env`]
-    mp_tac sym_mload_sim_core >>
+    mp_tac (Q.INST [`o2pc` |-> `build_offset_to_pc p`] sym_mload_sim_core) >>
   simp[asm_sym_rel_core_canonical, SF ETA_ss,
        asm_sym_step_rel_core_canonical]
 QED
@@ -2122,7 +2122,7 @@ Theorem sym_codecopy_sim_core:
     ?off. FLOOKUP lo l = SOME off /\
       env ' l = DROP off cs.as_code /\ w2n w = off + d) ==>
   bridge_result (bridge_core lo code_ok) (sym_codecopy p env ss)
-    (asm_step_op (build_offset_to_pc p) "CODECOPY" cs)
+    (asm_step_op o2pc "CODECOPY" cs)
 Proof
   rpt gen_tac >> strip_tac >>
   `LIST_REL (\sv w. sval_conc lo sv = SOME w)
@@ -2166,7 +2166,7 @@ Theorem sym_codecopy_sim:
 Proof
   strip_tac >>
   qspecl_then [`SND (compute_label_offsets p)`, `asm_data_env_ok p env`]
-    mp_tac sym_codecopy_sim_core >>
+    mp_tac (Q.INST [`o2pc` |-> `build_offset_to_pc p`] sym_codecopy_sim_core) >>
   simp[asm_sym_rel_core_canonical, asm_sym_step_rel_core_canonical] >>
   disch_then irule >> rpt strip_tac >>
   `asm_data_env_ok p env cs.as_code` by fs[asm_sym_rel_def] >>
@@ -2237,6 +2237,28 @@ Proof
   strip_tac >> irule asm_encoding_wf_code_label >> fs[asm_static_wf_def]
 QED
 
+Theorem code_jump_map_ok_at_static_wf:
+  asm_static_wf p /\
+  (!l. MEM (AsmLabel l) p ==>
+       FLOOKUP lo l = FLOOKUP (SND (compute_label_offsets p)) l) ==>
+  code_jump_map_ok p lo (build_offset_to_pc p)
+Proof
+  strip_tac >> rw[code_jump_map_ok_def] >>
+  `INDEX_OF (AsmLabel l) p = SOME k` by
+    (simp[INDEX_OF_eq_SOME] >> rpt strip_tac >>
+     `asm_labels_unique p` by fs[asm_static_wf_def] >>
+     fs[asm_labels_unique_def] >>
+     qspecl_then [`MAP (\i. case i of AsmLabel name => SOME name | _ => NONE) p`,
+                  `j`, `k`] mp_tac ALL_DISTINCT_FILTER_IS_SOME_EL >>
+     simp[EL_MAP] >>
+     `j < LENGTH p` by decide_tac >> simp[EL_MAP]) >>
+  drule_all asm_static_wf_code_label >> strip_tac >>
+  `FLOOKUP lo l = SOME off` by metis_tac[EL_MEM] >>
+  qexists_tac `off` >> simp[] >>
+  `65536 < dimword (:256)` by simp[wordsTheory.dimword_def] >>
+  decide_tac
+QED
+
 (* ===== One step: the jumps ===== *)
 
 Theorem sym_jump_dest_conc_encoding:
@@ -2265,9 +2287,9 @@ Theorem sym_jump_sim_core:
   !lo code_ok. bridge_core lo code_ok cs ss /\
   (!dest i w. sym_jump_dest p dest = SOME i /\
     sval_conc lo dest = SOME w ==>
-    FLOOKUP (build_offset_to_pc p) (w2n w) = SOME i) ==>
+    FLOOKUP o2pc (w2n w) = SOME i) ==>
   bridge_result (bridge_core lo code_ok) (sym_jump p ss)
-    (asm_step_op (build_offset_to_pc p) "JUMP" cs)
+    (asm_step_op o2pc "JUMP" cs)
 Proof
   rpt gen_tac >> strip_tac >>
   `LIST_REL (\sv w. sval_conc lo sv = SOME w)
@@ -2275,7 +2297,7 @@ Proof
   simp[sym_jump_def, asm_step_op_jump, asm_jump_def] >>
   Cases_on `ss.sym_stack` >> gvs[LIST_REL_CONS1] >>
   Cases_on `sym_jump_dest p h` >> simp[] >>
-  `FLOOKUP (build_offset_to_pc p) (w2n w) = SOME x` by
+  `FLOOKUP o2pc (w2n w) = SOME x` by
     (first_x_assum irule >> goal_assum (drule_at Any) >> simp[]) >>
   simp[] >> metis_tac[]
 QED
@@ -2284,9 +2306,9 @@ Theorem sym_jumpi_sim_core:
   !lo code_ok. bridge_core lo code_ok cs ss /\
   (!dest i w. sym_jump_dest p dest = SOME i /\
     sval_conc lo dest = SOME w ==>
-    FLOOKUP (build_offset_to_pc p) (w2n w) = SOME i) ==>
+    FLOOKUP o2pc (w2n w) = SOME i) ==>
   bridge_result (bridge_core lo code_ok) (sym_jumpi p ss)
-    (asm_step_op (build_offset_to_pc p) "JUMPI" cs)
+    (asm_step_op o2pc "JUMPI" cs)
 Proof
   rpt gen_tac >> strip_tac >>
   `LIST_REL (\sv w. sval_conc lo sv = SOME w)
@@ -2302,7 +2324,7 @@ Proof
   >- (gvs[sym_set_stack_def, asm_next_def] >> metis_tac[]) >>
   simp[sym_set_stack_def] >>
   Cases_on `sym_jump_dest p h` >> simp[] >>
-  `FLOOKUP (build_offset_to_pc p) (w2n w) = SOME x` by
+  `FLOOKUP o2pc (w2n w) = SOME x` by
     (first_x_assum irule >> goal_assum (drule_at Any) >> simp[]) >>
   simp[] >> metis_tac[]
 QED
@@ -2314,7 +2336,7 @@ Theorem sym_jump_sim:
 Proof
   strip_tac >>
   qspecl_then [`SND (compute_label_offsets p)`, `asm_data_env_ok p env`]
-    mp_tac sym_jump_sim_core >>
+    mp_tac (Q.INST [`o2pc` |-> `build_offset_to_pc p`] sym_jump_sim_core) >>
   simp[asm_sym_rel_core_canonical, asm_sym_step_rel_core_canonical] >>
   disch_then irule >> metis_tac[sym_jump_dest_conc]
 QED
@@ -2326,7 +2348,7 @@ Theorem sym_jumpi_sim:
 Proof
   strip_tac >>
   qspecl_then [`SND (compute_label_offsets p)`, `asm_data_env_ok p env`]
-    mp_tac sym_jumpi_sim_core >>
+    mp_tac (Q.INST [`o2pc` |-> `build_offset_to_pc p`] sym_jumpi_sim_core) >>
   simp[asm_sym_rel_core_canonical, asm_sym_step_rel_core_canonical] >>
   disch_then irule >> metis_tac[sym_jump_dest_conc]
 QED
@@ -2425,13 +2447,13 @@ Theorem asm_sym_op_step_core:
   !lo code_ok. bridge_core lo code_ok cs ss /\
   (!dest i w. sym_jump_dest p dest = SOME i /\
     sval_conc lo dest = SOME w ==>
-    FLOOKUP (build_offset_to_pc p) (w2n w) = SOME i) /\
+    FLOOKUP o2pc (w2n w) = SOME i) /\
   (!l d w. sym_data_label p env l /\ sym_delta_ok d /\
     sval_conc lo (Lab l d) = SOME w ==>
     ?off. FLOOKUP lo l = SOME off /\
       env ' l = DROP off cs.as_code /\ w2n w = off + d) ==>
   bridge_result (bridge_core lo code_ok) (sym_step_op p env name ss)
-    (asm_step_op (build_offset_to_pc p) name cs)
+    (asm_step_op o2pc name cs)
 Proof
   rpt gen_tac >> strip_tac >>
   Cases_on `name = "POP"` >- (gvs[] >> irule (Q.SPECL [`lo`, `code_ok`] sym_pop_sim_core |> SRULE []) >> simp[] >> metis_tac[]) >>
@@ -2501,13 +2523,13 @@ Theorem asm_sym_inst_step_core:
     ?off. FLOOKUP lo l = SOME off) /\
   (!dest i w. sym_jump_dest p dest = SOME i /\
     sval_conc lo dest = SOME w ==>
-    FLOOKUP (build_offset_to_pc p) (w2n w) = SOME i) /\
+    FLOOKUP o2pc (w2n w) = SOME i) /\
   (!l d w. sym_data_label p env l /\ sym_delta_ok d /\
     sval_conc lo (Lab l d) = SOME w ==>
     ?off. FLOOKUP lo l = SOME off /\
       env ' l = DROP off cs.as_code /\ w2n w = off + d) ==>
   bridge_result (bridge_core lo code_ok) (sym_step p env inst ss)
-    (asm_step lo (build_offset_to_pc p) inst cs)
+    (asm_step lo o2pc inst cs)
 Proof
   rpt gen_tac >> strip_tac >>
   `sym_delta_ok 0` by simp[sym_delta_ok_def, wordsTheory.dimword_def] >>
@@ -2535,7 +2557,7 @@ Theorem asm_sym_inst_step[local]:
 Proof
   strip_tac >>
   qspecl_then [`SND (compute_label_offsets p)`, `asm_data_env_ok p env`]
-    mp_tac asm_sym_inst_step_core >>
+    mp_tac (Q.INST [`o2pc` |-> `build_offset_to_pc p`] asm_sym_inst_step_core) >>
   simp[asm_sym_rel_core_canonical, asm_sym_step_rel_core_canonical] >>
   disch_then irule >> rpt conj_tac
   >- (rpt strip_tac >>

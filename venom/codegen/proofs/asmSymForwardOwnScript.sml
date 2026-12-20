@@ -30,6 +30,44 @@ Proof
   rw[asm_sym_rel_own_def] >> gvs[]
 QED
 
+Theorem asm_sym_inst_step_own_conditional_at:
+  (!l. MEM (AsmPushLabel l) p \/ (?d. MEM (AsmPushOfst l d) p) ==>
+    ?off. FLOOKUP lo l = SOME off) /\
+  (!dest i w. sym_jump_dest p dest = SOME i /\
+    sval_conc lo dest = SOME w ==>
+    FLOOKUP o2pc (w2n w) = SOME i) /\
+  (!cs ss name. asm_sym_rel_own lo p env own cs ss /\
+    (name = "CODESIZE" \/ name = "CODECOPY") ==>
+    bridge_result (asm_sym_rel_own lo p env own)
+      (sym_step_op_own p env own name ss)
+      (asm_step_op o2pc name cs)) /\
+  asm_sym_rel_own lo p env own cs ss /\ MEM inst p ==>
+  bridge_result (asm_sym_rel_own lo p env own)
+    (sym_step_own p env own inst ss)
+    (asm_step lo o2pc inst cs)
+Proof
+  strip_tac >>
+  `!l d w. sym_data_label p env l /\ sym_delta_ok d /\
+    sval_conc lo (Lab l d) = SOME w ==>
+    ?off. FLOOKUP lo l = SOME off /\ env ' l = DROP off cs.as_code /\
+      w2n w = off + d` by
+    (rpt strip_tac >>
+     `asm_data_env_lo_ok lo p env own /\ cs.as_code = own` by
+       fs[asm_sym_rel_own_def] >>
+     drule_all sym_codecopy_address_own >> simp[]) >>
+  `bridge_result (asm_sym_rel_own lo p env own) (sym_step p env inst ss)
+     (asm_step lo o2pc inst cs)` by
+    (qspecl_then [`lo`, `\code. asm_data_env_lo_ok lo p env own /\ code = own`]
+       mp_tac asm_sym_inst_step_core >>
+     simp[asm_sym_rel_core_own] >> disch_then irule >> simp[] >>
+     metis_tac[]) >>
+  Cases_on `inst` >> fs[sym_step_own_def] >>
+  rename1 `MEM (AsmOp name) p` >>
+  Cases_on `name = "CODESIZE" \/ name = "CODECOPY"`
+  >- (simp[asm_step_def] >> first_x_assum irule >> simp[]) >>
+  gvs[sym_step_op_own_def, sym_step_def, asm_step_def]
+QED
+
 Theorem asm_sym_inst_step_own_conditional:
   (!l. MEM (AsmPushLabel l) p \/ (?d. MEM (AsmPushOfst l d) p) ==>
     ?off. FLOOKUP lo l = SOME off) /\
@@ -46,26 +84,7 @@ Theorem asm_sym_inst_step_own_conditional:
     (sym_step_own p env own inst ss)
     (asm_step lo (build_offset_to_pc p) inst cs)
 Proof
-  strip_tac >>
-  `!l d w. sym_data_label p env l /\ sym_delta_ok d /\
-    sval_conc lo (Lab l d) = SOME w ==>
-    ?off. FLOOKUP lo l = SOME off /\ env ' l = DROP off cs.as_code /\
-      w2n w = off + d` by
-    (rpt strip_tac >>
-     `asm_data_env_lo_ok lo p env own /\ cs.as_code = own` by
-       fs[asm_sym_rel_own_def] >>
-     drule_all sym_codecopy_address_own >> simp[]) >>
-  `bridge_result (asm_sym_rel_own lo p env own) (sym_step p env inst ss)
-     (asm_step lo (build_offset_to_pc p) inst cs)` by
-    (qspecl_then [`lo`, `\code. asm_data_env_lo_ok lo p env own /\ code = own`]
-       mp_tac asm_sym_inst_step_core >>
-     simp[asm_sym_rel_core_own] >> disch_then irule >> simp[] >>
-     metis_tac[]) >>
-  Cases_on `inst` >> fs[sym_step_own_def] >>
-  rename1 `MEM (AsmOp name) p` >>
-  Cases_on `name = "CODESIZE" \/ name = "CODECOPY"`
-  >- (simp[asm_step_def] >> first_x_assum irule >> simp[]) >>
-  gvs[sym_step_op_own_def, sym_step_def, asm_step_def]
+  MATCH_ACCEPT_TAC asm_sym_inst_step_own_conditional_at
 QED
 
 Theorem asm_sym_forward_own_conditional:
@@ -93,7 +112,7 @@ Proof
   impl_tac
   >- (conj_tac >- metis_tac[asm_sym_rel_own_pc] >>
       conj_tac >- simp[Once sym_run_own_def] >>
-      rpt strip_tac >> irule asm_sym_inst_step_own_conditional >>
+      rpt strip_tac >> irule asm_sym_inst_step_own_conditional_at >>
       simp[EL_MEM] >> metis_tac[]) >>
   disch_then irule >> simp[asm_sym_rel_own_init] >>
   fs[label_disciplined_own_def]
