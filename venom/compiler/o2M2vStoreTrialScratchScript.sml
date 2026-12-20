@@ -22,6 +22,7 @@ Ancestors
   o2M2vInlineCloneEmissionScratch o2M2vInlineCloneMemberScratch
   o2M2vInlineWitnessLayoutScratch o2M2vInlineWitnessPositionsScratch
   o2M2vInlineOnPathAddScratch o2M2vInlineForcedAddScratch
+  o2M2vStoreWriteHelpersScratch assignElimStructure assignElimMap passSharedDefs
 
 (* SCCP 5->6 carry, first obligation: a block SCCP marks executable has a
    contributing initialization edge.  Over landed SCCP definitions only
@@ -579,7 +580,25 @@ Theorem m2v_add_witness_assign_elim_carry:
     m2v_add_witness 7 fn ao path NONE ==>
     m2v_add_witness 8 (assign_elim_function fn) ao path' NONE
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >> fs[m2v_add_witness_def] >>
+  drule_all m2v_ae_write_forward >> strip_tac >>
+  `~is_forwardable_assign (phi_used_vars fn) i` by
+    (strip_tac >> drule assign_elim_forwardable_shape >> simp[]) >>
+  qabbrev_tac `out = w_bb with bb_instructions :=
+    FLAT (MAP (assign_elim_inst (phi_used_vars fn) (assign_elim_copies fn))
+              w_bb.bb_instructions)` >>
+  `MEM out (assign_elim_function fn).fn_blocks` by
+    (simp[pin_block_mem] >> qexists `w_bb` >> simp[Abbr `out`]) >>
+  `MEM (subst_operands_map (assign_elim_copies fn) i) out.bb_instructions` by
+    (simp[Abbr `out`, pin_list_mem] >> qexists `i` >> simp[]) >>
+  `fn_cfg_edge (assign_elim_function fn) = fn_cfg_edge fn` by
+    metis_tac[pin_cfg_edge, assign_elim_pin_label_safe_def] >>
+  `fn_reachable (assign_elim_function fn) out.bb_label` by
+    fs[Abbr `out`, fn_reachable_def, pin_entry_label] >>
+  qexistsl [`out`, `subst_operands_map (assign_elim_copies fn) i`,
+            `subst_op_map (assign_elim_copies fn) x`,
+            `subst_op_map (assign_elim_copies fn) y`, `w`] >>
+  simp[subst_operands_map_def]
 QED
 
 (* ===================================================================== *)
