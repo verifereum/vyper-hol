@@ -24,5 +24,5 @@ Proof
   qexistsl_tac [`left`,`leaf`,`leafPG`,`leafG`,`leafTn`,`stop`,
     `site_inst`,`fuel`,`next`] >>
   simp[] >> irule intcall_invoke_focus >>
-  qhdtm_assum `gas_origin_ptr_focus F` (irule_at Any) >> simp[]
+  qexistsl_tac [`arg_ops`, `bb`, `callee`, `entered`, `inst`, `lbl`] >> simp[]
 QED

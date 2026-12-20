@@ -57,7 +57,8 @@ Proof
     (step_taint (mk_inst id MSTORE [Var dst;value] []) s
       (mstore (w2n addr) w s) tn)
     (OK (mstore (w2n addr) w s with vs_inst_idx := SUC s.vs_inst_idx))` by
-    (drule_at (Pat `step_inst_base _ _ = _`) straight_line_ptr_edge >>
+    (drule_at (Pat `step_inst_base _ _ = _`)
+       (SRULE [] (Q.INST [`retaint` |-> `F`] straight_line_ptr_edge)) >>
      gvs[mk_inst_def, is_terminator_def] >> metis_tac[]) >>
   drule (cj 2 gas_path_ptr_rules) >> simp[] >> disch_then irule >>
   irule (cj 1 gas_path_ptr_rules) >>
@@ -132,7 +133,8 @@ Proof
   `gas_path_ptr_edge F D 0 ctx fn PG G tn s 0
     (DRESTRICT G (COMPL {cv})) (tn with t_var := tn.t_var |+ (cv,{}))
     (OK (update_var cv w s with vs_inst_idx := SUC s.vs_inst_idx))` by
-    (drule_at (Pat `step_inst_base _ _ = _`) straight_line_ptr_edge >>
+    (drule_at (Pat `step_inst_base _ _ = _`)
+       (SRULE [] (Q.INST [`retaint` |-> `F`] straight_line_ptr_edge)) >>
      gvs[mk_inst_def, is_terminator_def] >> metis_tac[]) >>
   drule (cj 2 gas_path_ptr_rules) >> simp[] >> disch_then irule >>
   irule (cj 1 gas_path_ptr_rules) >> simp[update_var_def]
@@ -172,7 +174,8 @@ Proof
     (step_prov PG G (mk_inst id opc [left;right] [out]) (update_var out (f a b) s))
     (tn with t_var := tn.t_var |+ (out,{}))
     (OK (update_var out (f a b) s with vs_inst_idx := SUC s.vs_inst_idx))` by
-    (drule_at (Pat `step_inst_base _ _ = _`) straight_line_ptr_edge >>
+    (drule_at (Pat `step_inst_base _ _ = _`)
+       (SRULE [] (Q.INST [`retaint` |-> `F`] straight_line_ptr_edge)) >>
      gvs[mk_inst_def, is_terminator_def] >> metis_tac[]) >>
   drule (cj 2 gas_path_ptr_rules) >> simp[] >> disch_then irule >>
   irule (cj 1 gas_path_ptr_rules) >> simp[update_var_def]

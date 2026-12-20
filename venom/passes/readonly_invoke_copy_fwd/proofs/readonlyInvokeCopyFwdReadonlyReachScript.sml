@@ -100,7 +100,12 @@ Theorem readonly_call_reachable_projection:
     active_inst fn inst s
 Proof
   ho_match_mp_tac readonly_call_reachable_ind >> rpt strip_tac >>
-  gvs[] >> metis_tac[frame_reachable_rules]
+  gvs[]
+  >- metis_tac[SRULE [callee_entry_taint_false] (Q.SPEC `F` frame_reachable_call)]
+  >- metis_tac[SRULE [mode_step_taint_false] (Q.SPEC `F` frame_reachable_next)]
+  >- metis_tac[Q.SPEC `F` frame_reachable_block]
+  >- metis_tac[SRULE [callee_entry_taint_false] (Q.SPEC `F` frame_reachable_call)]
+  >- metis_tac[Q.SPEC `F` frame_reachable_ret]
 QED
 
 Theorem readonly_reachable_static:

@@ -91,7 +91,7 @@ Proof
   qpat_x_assum `f = _` SUBST_ALL_TAC >>
   conj_tac >- fs[stack_gas_variant_def] >>
   simp[] >>
-  irule frame_reachable_call >>
+  irule (SRULE [callee_entry_taint_false] (Q.SPEC `F` frame_reachable_call)) >>
   goal_assum (drule_at Any) >>
   simp[gas_setup_callee] >>
   metis_tac[fmp_call_setup_entry, gas_setup_callee, optionTheory.OPTION_MAP_DEF]
