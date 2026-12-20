@@ -9416,7 +9416,69 @@ Theorem m2v_store_line_simplify_cfg_phi_carry:
     m2v_store_line 6 fn ==>
     m2v_store_line 7 (simplify_cfg_fn fn)
 Proof
-  cheat
+  gen_tac >> strip_tac >>
+  `fn_defs_reach_uses fn` by fs[ssa_weak_def] >>
+  qabbrev_tac `g = simplify_cfg_fn fn` >>
+  mp_tac (Q.INST [`P` |-> `\i. MEM i.inst_opcode [ALLOCA; ASSIGN; ADD; SUB] \/
+        mem_write_ops i <> NONE \/ i.inst_opcode = INVOKE`,
+      `Q` |-> `\i. i.inst_opcode = ALLOCA`, `f` |-> `fn`, `g` |-> `g`]
+    m2v_scfg_iter_observations) >>
+  (impl_tac >- (asm_rewrite_tac[] >> conj_tac
+    >- (simp[] >> gen_tac >> Cases_on `mem_write_ops i = NONE`
+        >- (simp[] >> strip_tac >> gvs[is_terminator_def]) >>
+        simp[] >> metis_tac[m2v_scfg_protected_noncontrol])
+    >> simp[Abbr `g`])) >> CONV_TAC (DEPTH_CONV BETA_CONV) >>
+  disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
+  match_mp_tac (Q.INST [`f` |-> `fn`, `k` |-> `6`] m2v_store_line_transport) >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  `!ao v. m2v_addr_member 7 g ao v ==> m2v_addr_member 6 fn ao v` by
+    (rpt gen_tac >> strip_tac >>
+     `m2v_addr_member 7 fn ao v` by metis_tac[] >>
+     mp_tac (Q.INST [`k` |-> `7`, `l` |-> `6`, `fn` |-> `fn`] m2v_addr_member_row) >>
+     simp[] >> metis_tac[]) >>
+  map_every qx_gen_tac [`a`,`ao`] >>
+  disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
+  `MEM a (fn_insts fn)` by metis_tac[] >>
+  qexistsl [`a`,`ao`] >> conj_tac
+  >- (simp[] >> qpat_x_assum `?st v x. MEM st (fn_insts g) /\ _` strip_assume_tac >>
+      metis_tac[]) >>
+  map_every qx_gen_tac [`bb`,`j`,`v`,`rest`,`path`] >>
+  disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
+  qpat_x_assum `!path bb j. is_fn_path g path /\ _ ==> _`
+    (qspecl_then [`path`,`bb`,`j`] mp_tac) >> (impl_tac >- simp[]) >>
+  disch_then (qx_choose_then `bb0` (qx_choose_then `j0` (qx_choose_then `path0`
+    (REPEAT_TCL CONJUNCTS_THEN assume_tac)))) >>
+  qpat_x_assum `!u xs. (EL j bb.bb_instructions).inst_operands = Var u::xs ==> _`
+    (qspecl_then [`v`,`rest`] mp_tac) >> simp[] >>
+  disch_then (qx_choose_then `rs` assume_tac) >>
+  qexistsl [`bb0`,`j0`,`v`,`rs`,`path0`] >> conj_tac
+  >- (simp[] >> metis_tac[]) >>
+  `fn_entry_label fn = SOME (HD path0)` by metis_tac[] >>
+  `fn_inst_ids_distinct fn` by fs[wf_function_def] >>
+  `!i q. MEM i.inst_opcode [ALLOCA; ASSIGN; ADD; SUB] /\
+         fn_path_inst_before fn path0 j0 q i ==> MEM i (fn_insts g)` by
+    (rpt gen_tac >> strip_tac >> metis_tac[m2v_path_inst_member]) >>
+  `!w. m2v_write_member 6 fn ao w ==>
+       !wi q. fn_path_inst_before fn path0 j0 q wi /\ wi.inst_opcode <> PHI /\
+              MEM (Var w) wi.inst_operands ==> m2v_write_member 7 g ao w` by
+    (mp_tac (Q.INST [`f` |-> `fn`, `g` |-> `g`, `a` |-> `a`, `ao` |-> `ao`,
+                    `path` |-> `path0`, `j` |-> `j0`, `k` |-> `6`]
+       m2v_scfg_write_from_prefix) >> simp[] >>
+     impl_tac >- metis_tac[MEM] >>
+     strip_tac >> rpt strip_tac >>
+     mp_tac (Q.INST [`k` |-> `6`, `l` |-> `7`, `f` |-> `g`] m2v_write_member_row) >>
+     simp[] >> metis_tac[]) >>
+  conj_tac
+  >- (map_every qx_gen_tac [`q0`,`wi0`] >>
+      disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
+      fs[m2v_line_write_def] >>
+      `?q. fn_path_inst_before g path j q wi0` by metis_tac[optionTheory.NOT_NONE_SOME] >>
+      `wi0.inst_opcode <> PHI` by
+        (fs[] >> metis_tac[m2v_scfg_protected_noncontrol, optionTheory.NOT_NONE_SOME]) >>
+      DISJ1_TAC >> qexistsl [`q`,`wi0`] >> simp[m2v_line_write_def] >>
+      metis_tac[m2v_write_offset_operand]) >>
+  strip_tac >> DISJ2_TAC >> simp[Abbr `g`] >>
+  irule m2v_add_witness_simplify_cfg_phi_carry >> simp[] >> metis_tac[]
 QED
 
 (* AssignElimination, row 7 to 8. *)
