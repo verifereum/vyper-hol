@@ -1316,7 +1316,7 @@ Resume body_assign_local_widened_full[post]:
   qpat_assum `expr_post H ctx func cenv cx e es sa sB s0 mid v (Var xs) u`
     (map_every assume_tac o CONJUNCTS o REWRITE_RULE [expr_post_def]) >>
   `ghost_sites_placed ctx Gf t` by
-    (qpat_assum `!D. gas_origin_ptr_path _ (u,Gi,ti) [] (OK t,Gf,tf)`
+    (qpat_assum `!D. gas_origin_ptr_path F _ (u,Gi,ti) [] (OK t,Gf,tf)`
        (qspec_then `DF H` (fn path => mp_tac (MATCH_MP
          (REWRITE_RULE [GSYM AND_IMP_INTRO] (Q.INST
            [`ce` |-> `cenv`, `cx` |-> `cx`, `exps` |-> `exps`, `mods` |-> `mods`,
@@ -2273,7 +2273,7 @@ Resume body_assign_toplevel_copy_after_rhs_frame[normal]:
        mp_tac o cj 1) >>
      simp[added_insts_def,state_inst_suffix_def,DROP_LENGTH_NIL]) >>
   `ghost_sites_placed ctx Gf u` by
-    (qpat_assum `!D. gas_origin_ptr_path _ (t,G1,tn1) [] (OK u,Gf,tnf)`
+    (qpat_assum `!D. gas_origin_ptr_path F _ (t,G1,tn1) [] (OK u,Gf,tnf)`
        (qspec_then `DF (storage_trace_horizon mid.storage_trace)` (fn path =>
          qpat_assum `contract_inv mods exps ctx cenv cx` (fn inv =>
            mp_tac (MATCH_MP (MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO]
@@ -3748,7 +3748,7 @@ Resume body_assign_attr_local_full[field_join]:
         mp_tac (Q.INST [`a` |-> `sm`, `b` |-> `sn`, `c` |-> `su`]
           added_insts_append) >>
         fs[ci_mono_def, EVERY_APPEND, mk_inst_def]) >>
-     qpat_assum `gas_origin_ptr_path _ (t,G',tn') [] (OK z,Gz,tnz)`
+     qpat_assum `gas_origin_ptr_path F _ (t,G',tn') [] (OK z,Gz,tnz)`
        (fn path => mp_tac (MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO]
          (Q.INST [`ce` |-> `cenv`, `cx` |-> `cx`, `exps` |-> `exps`, `mods` |-> `mods`,
            `sa` |-> `sm`, `sb` |-> `su`] ghost_sites_placed_compiled_fragment)) path)) >>
@@ -4369,7 +4369,7 @@ Resume body_assign_local_memory_nonempty_full[landing]:
      `EVERY (\i. i.inst_opcode <> PARAM) (added_insts sB sb)` by
        (qpat_assum `compile_assign_value _ _ _ _ _ _ _ _ _ sB = ((),sb)`
          (fn th => metis_tac[th, pairTheory.SND, compile_assign_value_added_no_param])) >>
-     qpat_assum `!D. gas_origin_ptr_path _ (u,Gi,ti) [] (OK t,Gf,tf)`
+     qpat_assum `!D. gas_origin_ptr_path F _ (u,Gi,ti) [] (OK t,Gf,tf)`
        (qspec_then `DF H` (fn path => mp_tac (MATCH_MP
          (REWRITE_RULE [GSYM AND_IMP_INTRO] (Q.INST
            [`ce` |-> `cenv`, `cx` |-> `cx`, `exps` |-> `exps`, `mods` |-> `mods`,
@@ -7217,7 +7217,7 @@ Resume body_assign_other_direct_slots_write_full[normal_post]:
      disch_then (qspecl_then [`cenv`,`op`,`dst`,`dty`,`tr`,`su`] mp_tac o cj 1) >>
      simp[added_insts_def, state_inst_suffix_def, DROP_LENGTH_NIL]) >>
   `ghost_sites_placed ctx Gf u` by
-    (qpat_assum `!D. gas_origin_ptr_path _ (z,Gz,tnz) [] (OK u,Gf,tnf)`
+    (qpat_assum `!D. gas_origin_ptr_path F _ (z,Gz,tnz) [] (OK u,Gf,tnf)`
        (qspec_then `DF H` (fn path =>
          qpat_assum `contract_inv mods exps ctx cenv cx` (fn inv =>
            mp_tac (MATCH_MP (MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO]
@@ -7430,7 +7430,7 @@ Resume body_assign_other_bytes_slots_write_full[landing]:
      disch_then (qspecl_then [`cenv`,`op`,`dst`,`dty`,`tr`,`su`] mp_tac o cj 1) >>
      simp[added_insts_def, state_inst_suffix_def, DROP_LENGTH_NIL]) >>
   `ghost_sites_placed ctx Gf u` by
-    (qpat_assum `!D. gas_origin_ptr_path _ (z,Gz,tnz) [] (OK u,Gf,tnf)`
+    (qpat_assum `!D. gas_origin_ptr_path F _ (z,Gz,tnz) [] (OK u,Gf,tnf)`
        (qspec_then `DF (storage_trace_horizon ee.storage_trace)` (fn path =>
          qpat_assum `contract_inv mods exps ctx cenv cx` (fn inv =>
            mp_tac (MATCH_MP (MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO]
@@ -10395,7 +10395,7 @@ Resume body_assign_slot_empty_full[write_frame]:
         (drule_then (ACCEPT_TAC o CONJUNCT2))) >>
   rpt gen_tac >> disch_then (REPEAT_TCL CONJUNCTS_THEN strip_assume_tac) >>
   gvs[] >> rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
-  qpat_assum `gas_origin_ptr_path _ (u,G1,tn1) _ (OK t',G',tn')`
+  qpat_assum `gas_origin_ptr_path F _ (u,G1,tn1) _ (OK t',G',tn')`
     (fn path => mp_tac (MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO]
       (Q.INST [`ce` |-> `cenv`, `cx` |-> `cx`, `exps` |-> `exps`,
         `mods` |-> `mods`, `sa` |-> `st`, `sb` |-> `sb`]
@@ -10890,7 +10890,7 @@ Resume body_assign_other_empty_target_full[normal_tail]:
         POP_ASSUM_LIST (K ALL_TAC) >>
         Cases_on `loc` >> simp[compile_store_at_loc_def] >>
         strip_tac >> drule (cj 1 added_insts_emit_void) >> simp[mk_inst_def]) >>
-     qpat_assum `gas_origin_ptr_path _ (u,G1,tn1) [] (OK sf,Gf,tnf)`
+     qpat_assum `gas_origin_ptr_path F _ (u,G1,tn1) [] (OK sf,Gf,tnf)`
        (fn path => mp_tac (MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO]
          (Q.INST [`ce` |-> `cenv`, `cx` |-> `cx`, `exps` |-> `exps`,
            `mods` |-> `mods`, `sa` |-> `st`, `sb` |-> `sb`]
@@ -12596,7 +12596,7 @@ Proof
         mp_tac (Q.SPECL [`ce`, `T`, `vv_with_type (lowered_value_type ce e) vv0`, `sm`]
           exprLoweringPropsTheory.ci_mono_compile_snapshot_vv) >>
         simp[ci_mono_def]) >>
-     qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path _ (s,G,tn) [] (OK u,Gf,tnf) /\ _`
+     qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path F _ (s,G,tn) [] (OK u,Gf,tnf) /\ _`
        (qspec_then `storage_trace_horizon mid.storage_trace` mp_tac) >>
      (impl_tac >- fs[storage_trace_domain_def]) >>
      disch_then (fn th =>
@@ -14284,7 +14284,7 @@ fun immutable_write_placement g =
         ACCEPT_TAC (REWRITE_RULE [compile,pairTheory.SND]
           (PART_MATCH (rand o rand o rand) compile_assign_value_added_no_param
             (lhs (concl compile)))))) >>
-   qpat_assum `gas_origin_ptr_path _ (z,G,tn) [] (OK q,Gf,tf)`
+   qpat_assum `gas_origin_ptr_path F _ (z,G,tn) [] (OK q,Gf,tf)`
      (fn path => qpat_assum `contract_inv mods exps ctx cenv cx` (fn inv =>
         mp_tac (MATCH_MP (MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO]
           (Q.INST [`sa` |-> `su`,`sb` |-> `sb`] ghost_sites_placed_compiled_fragment))
@@ -15101,7 +15101,7 @@ Resume body_assign_other_saved_target_bind[normal]:
        (mp_tac (Q.SPECL [`cenv`,`vv`,`sb`] ci_mono_unwrap_value) >> simp[ci_mono_def]) >>
      drule_then assume_tac added_insts_unwrap_value_no_param >>
      qpat_assum `!H. valid_horizon _ _ H ee.storage_trace ==>
-                          gas_origin_ptr_path _ (u,Gu,tnu) [] (OK z,Gz,tnz) /\ _`
+                          gas_origin_ptr_path F _ (u,Gu,tnu) [] (OK z,Gz,tnz) /\ _`
        (qspec_then `storage_trace_horizon ee.storage_trace` (drule_then (fn th =>
          qpat_assum `contract_inv mods exps ctx cenv cx` (fn inv =>
            qpat_assum `cs_extends sb sc`
@@ -17230,7 +17230,7 @@ Resume body_assign_other_saved_normalized_slots_write_full[compose]:
      goal_assum (drule_at (Pat `compile_store_memory_typed _ _ _ _ _ _ = _`)) >>
      goal_assum (drule_at (Pat `compile_alloc_buffer _ _ = _`))) >>
   `ghost_sites_placed ctx Gq q` by
-    (qpat_assum `!D. gas_origin_ptr_path _ (z,Gz,tnz) [] (OK q,Gq,tq)`
+    (qpat_assum `!D. gas_origin_ptr_path F _ (z,Gz,tnz) [] (OK q,Gq,tq)`
        (qspec_then `DF H0` (fn path =>
          qpat_assum `contract_inv mods exps ctx cenv cx` (fn inv =>
            mp_tac (MATCH_MP (MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO]
@@ -17534,7 +17534,7 @@ Resume body_assign_other_snapshot_normalized_slots_write_full[execute_slots]:
      goal_assum (drule_at (Pat `compile_store_memory_typed _ _ _ _ _ _ = _`)) >>
      goal_assum (drule_at (Pat `compile_alloc_buffer _ _ = _`))) >>
   `ghost_sites_placed ctx Gq q` by
-    (qpat_assum `!D. gas_origin_ptr_path _ (z,Gz,tnz) [] (OK q,Gq,tf)`
+    (qpat_assum `!D. gas_origin_ptr_path F _ (z,Gz,tnz) [] (OK q,Gq,tf)`
        (qspec_then `DF H0` (fn path =>
          qpat_assum `contract_inv mods exps ctx cenv cx` (fn inv =>
            mp_tac (MATCH_MP (MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO]
@@ -18043,7 +18043,7 @@ Proof
         `EVERY (\i. i.inst_opcode <> PARAM) (added_insts su sb)` by
           (qpat_assum `compile_assign_value _ _ _ _ _ _ _ _ _ su = ((),sb)`
             (fn th => metis_tac[th, pairTheory.SND, compile_assign_value_added_no_param])) >>
-        qpat_assum `!D. gas_origin_ptr_path _ (z,Gz,tnz) [] (OK zf,Gf,tf)`
+        qpat_assum `!D. gas_origin_ptr_path F _ (z,Gz,tnz) [] (OK zf,Gf,tf)`
           (qspec_then `DF H0` (fn path => mp_tac (MATCH_MP
             (REWRITE_RULE [GSYM AND_IMP_INTRO] (Q.INST
               [`ce` |-> `cenv`, `cx` |-> `cx`, `exps` |-> `exps`, `mods` |-> `mods`,
@@ -18549,7 +18549,7 @@ Proof
          (PART_MATCH (rand o rand o rand) compile_assign_value_added_no_param
            (lhs (concl compile)))))) >>
   `ghost_sites_placed ctx Gf t` by
-    (qpat_assum `!D. gas_origin_ptr_path _ (z,Gz,tnz) [] (OK t,Gf,tf)`
+    (qpat_assum `!D. gas_origin_ptr_path F _ (z,Gz,tnz) [] (OK t,Gf,tf)`
        (qspec_then `DF H` (fn path =>
          qpat_assum `contract_inv mods exps ctx cenv cx` (fn inv =>
            qpat_assum `cs_extends sc sf`
@@ -19014,7 +19014,7 @@ Resume body_assign_other_saved_unstaged_memory_write_full[land_write]:
          (PART_MATCH (rand o rand o rand) compile_assign_value_added_no_param
            (lhs (concl compile)))))) >>
   `ghost_sites_placed ctx Gf t` by
-    (qpat_assum `!D. gas_origin_ptr_path _ (z,Gz,tnz) [] (OK t,Gf,tf)`
+    (qpat_assum `!D. gas_origin_ptr_path F _ (z,Gz,tnz) [] (OK t,Gf,tf)`
        (qspec_then `DF H0` (fn path =>
          qpat_assum `contract_inv mods exps ctx cenv cx` (fn inv =>
            qpat_assum `cs_extends sc sf`
@@ -20808,7 +20808,7 @@ fun nested_immutable_finish_post state comp ghost taint g =
            ACCEPT_TAC (REWRITE_RULE [compile,pairTheory.SND]
              (PART_MATCH (rand o rand o rand) compile_assign_value_added_no_param
                (lhs (concl compile)))))) >>
-      qpat_assum `gas_origin_ptr_path _ (^state_term,^ghost_term,^taint_term) write_marks (OK out,Gout,tnout)`
+      qpat_assum `gas_origin_ptr_path F _ (^state_term,^ghost_term,^taint_term) write_marks (OK out,Gout,tnout)`
         (fn path => qpat_assum `contract_inv mods exps ctx cenv cx` (fn inv =>
            mp_tac (MATCH_MP (MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO]
              (Q.INST [`sa` |-> comp,`sb` |-> `sb`] ghost_sites_placed_compiled_fragment))
@@ -21006,7 +21006,7 @@ fun nested_immutable_normalize_placement g =
       goal_assum (drule_at (Pat `compile_store_memory_typed _ _ _ _ _ _ = _`)) >>
       goal_assum (drule_at (Pat `compile_alloc_buffer _ _ = _`))) >>
    `ghost_sites_placed ctx Gn zn` by
-     (qpat_assum `!D. gas_origin_ptr_path _ (z,Gz,tnz) [] (OK zn,Gn,tnn)`
+     (qpat_assum `!D. gas_origin_ptr_path F _ (z,Gz,tnz) [] (OK zn,Gn,tnn)`
         (qspec_then `DF H0` (fn path =>
            qpat_assum `contract_inv mods exps ctx cenv cx` (fn inv =>
              mp_tac (MATCH_MP (MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO]
