@@ -1177,11 +1177,11 @@ Proof
      rw[EVERY_MEM,fn_insts_def,fn_insts_blocks_flat,MEM_FLAT,MEM_MAP,
         passTransformTheory.function_map_transform_def,cseDefsTheory.cse_block_transform_def,LET_THM] >>
      gvs[MEM_MAP] >>
-     qmatch_abbrev_tac `(cse_inst cutoff ids dfg snapshot inst).inst_opcode <> DALLOCA` >>
+     qmatch_abbrev_tac `(cse_inst cutoff ids dfg snapshot src_inst).inst_opcode <> DALLOCA` >>
      mp_tac (Q.INST [`cutoff` |-> `cutoff`,`ids` |-> `ids`,`dfg` |-> `dfg`,
-                      `snapshot` |-> `snapshot`,`inst` |-> `inst`]
+                      `snapshot` |-> `snapshot`,`inst` |-> `src_inst`]
                     cseTransformPropsTheory.cse_inst_replay_cases) >>
-     strip_tac >> gvs[passSharedDefsTheory.mk_assign_inst_def,passSharedDefsTheory.mk_nop_inst_def,Abbr`inst`] >>
+     strip_tac >> gvs[passSharedDefsTheory.mk_assign_inst_def,passSharedDefsTheory.mk_nop_inst_def,Abbr`src_inst`] >>
      metis_tac[]) >>
   `EVERY (\i. i.inst_opcode <> DALLOCA) (fn_insts (cse_function 6 f))` by
     (simp[cseDefsTheory.cse_function_def] >> Cases_on `cse_iterate 6 f` >> simp[]
