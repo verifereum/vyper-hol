@@ -178,7 +178,7 @@ Proof
   simp[load_key_to_memloc_def] >>
   qpat_x_assum `bp_get_write_location _ _ _ _ = _` (fn th => rewrite_tac[th]) >>
   (mp_tac (Q.INST [`sites` |-> `sites`, `dfg` |-> `ctx.lctx_dfg`, `bp` |-> `ctx.lctx_bp`,
-      `ops` |-> `ops`, `s` |-> `s`, `w` |-> `x`, `len` |-> `len`] le_segment_location_range) >>
+      `ops` |-> `ops`, `s` |-> `s`, `w` |-> `x`, `len` |-> `len`] le_fixed_segment_runtime_word) >>
    impl_tac
    >- (simp[] >> conj_tac
        >- (rpt strip_tac >> gvs[eval_operand_def]) >>

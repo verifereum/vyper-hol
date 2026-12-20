@@ -6,53 +6,6 @@ Ancestors
   venomExecSemantics venomExecProofs loadElimBPWriteHistory cfgDefs venomWf arithmetic
   finite_map pred_set
 
-Theorem le_memory_read_nonalias_store:
-  wf_alias_sets aliases /\ ~ma_may_alias aliases readloc writeloc /\
-  allocas_non_overlapping s /\ memloc_within_alloca readloc s /\
-  memloc_within_alloca writeloc s /\
-  memloc_runtime_region readloc s = SOME (a,addr_space_word_scale AddrSp_Memory) /\
-  memloc_runtime_region writeloc s = SOME (b,addr_space_word_scale AddrSp_Memory) /\
-  a < dimword (:256) /\ b < dimword (:256) ==>
-  le_read_address AddrSp_Memory a (mstore b value s) =
-  le_read_address AddrSp_Memory a s
-Proof
-  strip_tac >> drule_all ma_may_alias_sound >>
-  simp[regions_disjoint_def, addr_space_word_scale_def] >>
-  strip_tac >> simp[] >> irule mload_mstore_disjoint >> simp[]
-QED
-
-Theorem le_storage_read_nonalias_store:
-  wf_alias_sets aliases /\ ~ma_may_alias aliases readloc writeloc /\
-  allocas_non_overlapping s /\ memloc_within_alloca readloc s /\
-  memloc_within_alloca writeloc s /\
-  memloc_runtime_region readloc s = SOME (a,addr_space_word_scale AddrSp_Storage) /\
-  memloc_runtime_region writeloc s = SOME (b,addr_space_word_scale AddrSp_Storage) /\
-  a < dimword (:256) /\ b < dimword (:256) ==>
-  le_read_address AddrSp_Storage a (sstore (n2w b) value s) =
-  le_read_address AddrSp_Storage a s
-Proof
-  strip_tac >> drule_all ma_may_alias_sound >>
-  simp[regions_disjoint_def, addr_space_word_scale_def] >>
-  strip_tac >> simp[] >> irule sload_sstore_disjoint >>
-  simp[n2w_11] >> decide_tac
-QED
-
-Theorem le_transient_read_nonalias_store:
-  wf_alias_sets aliases /\ ~ma_may_alias aliases readloc writeloc /\
-  allocas_non_overlapping s /\ memloc_within_alloca readloc s /\
-  memloc_within_alloca writeloc s /\
-  memloc_runtime_region readloc s = SOME (a,addr_space_word_scale AddrSp_Transient) /\
-  memloc_runtime_region writeloc s = SOME (b,addr_space_word_scale AddrSp_Transient) /\
-  a < dimword (:256) /\ b < dimword (:256) ==>
-  le_read_address AddrSp_Transient a (tstore (n2w b) value s) =
-  le_read_address AddrSp_Transient a s
-Proof
-  strip_tac >> drule_all ma_may_alias_sound >>
-  simp[regions_disjoint_def, addr_space_word_scale_def] >>
-  strip_tac >> simp[] >> irule tload_tstore_disjoint >>
-  simp[n2w_11] >> decide_tac
-QED
-
 Theorem le_calldata_read_step_nonterminator:
   step_inst fuel ctx inst s = OK t /\
   ~is_terminator inst.inst_opcode ==>
@@ -67,39 +20,6 @@ Theorem le_data_read_step_nonterminator:
   le_read_address AddrSp_Data a t = le_read_address AddrSp_Data a s
 Proof
   strip_tac >> drule_all step_preserves_data_section >> simp[]
-QED
-
-Theorem le_fixed_segment_runtime_word:
-  !dfg.
-    bp_ptr_sound bp s /\ allocas_in_word s /\
-    bp_segment_from_ops dfg bp ops = ml /\ ml_is_fixed ml /\
-    ops.iao_size = SOME (Lit (n2w (addr_space_word_scale space))) /\
-    eval_operand ops.iao_ofst s = SOME w /\ memloc_within_alloca ml s ==>
-    memloc_runtime_region ml s = SOME (w2n w, addr_space_word_scale space)
-Proof
-  gen_tac >> strip_tac >>
-  `addr_space_word_scale space < dimword (:256)` by
-    (Cases_on `space` >> simp[addr_space_word_scale_def, dimword_def]) >>
-  `IS_SOME (eval_operand ops.iao_ofst s)` by simp[] >>
-  drule_all bp_segment_from_ops_runtime_region >>
-  strip_tac >>
-  Cases_on `ops.iao_ofst` >>
-  gvs[bp_segment_from_ops_def, ml_is_fixed_def, ml_undefined_def,
-      memloc_runtime_region_def, eval_operand_def] >>
-  rename1 `bp_ptr_from_op bp (Var v)` >>
-  Cases_on `bp_ptr_from_op bp (Var v)` >> gvs[] >>
-  Cases_on `bp_may_include_untracked_root dfg bp [] v` >> gvs[] >>
-  rename1 `bp_ptr_from_op bp (Var v) = SOME ptr` >>
-  Cases_on `ptr` >> gvs[] >>
-  rename1 `bp_ptr_from_op bp (Var v) = SOME (Ptr alloc off)` >> Cases_on `off` >> gvs[] >>
-  Cases_on `alloc` >>
-  gvs[memloc_within_alloca_def] >>
-  rename1 `FLOOKUP s.vs_allocas aid` >>
-  Cases_on `FLOOKUP s.vs_allocas aid` >> gvs[] >>
-  fs[allocas_in_word_def] >>
-  rename1 `FLOOKUP s.vs_allocas aid = SOME region` >>
-  PairCases_on `region` >>
-  first_x_assum drule >> simp[] >> decide_tac
 QED
 
 Theorem le_configured_read_location:
@@ -120,45 +40,6 @@ Proof
 QED
 
 (* Shared location-or-normalized-operand choice for both read and write keys. *)
-Theorem le_segment_key_address[local]:
-  !dfg.
-    bp_segment_from_ops dfg bp
-      <|iao_ofst := addr;
-        iao_size := SOME (Lit (n2w (addr_space_word_scale space)));
-        iao_max_size := SOME (Lit (n2w (addr_space_word_scale space)))|> = ml /\
-    eval_operand addr s = SOME w /\ eval_operand (norm addr) s = SOME w /\
-    bp_ptr_sound bp s /\ allocas_in_word s /\ memloc_within_alloca ml s ==>
-    le_key_address space
-      (if use_loc then if ml_is_fixed ml then LK_Loc ml else LK_Op (norm addr)
-       else LK_Op (norm addr)) s = SOME (w2n w)
-Proof
-  gen_tac >> strip_tac >> reverse (Cases_on `use_loc`) >- simp[] >>
-  reverse (Cases_on `ml_is_fixed ml`) >- simp[] >>
-  `memloc_runtime_region ml s = SOME (w2n w,addr_space_word_scale space)` by
-    (irule le_fixed_segment_runtime_word >> simp[] >>
-     qexistsl [`bp`, `dfg`, `<|iao_ofst := addr;
-       iao_size := SOME (Lit (n2w (addr_space_word_scale space)));
-       iao_max_size := SOME (Lit (n2w (addr_space_word_scale space)))|>`] >>
-     simp[]) >>
-  simp[le_key_address_def, w2n_lt]
-QED
-
-Theorem le_configured_read_key_address:
-  !dfg.
-    MEM (inst.inst_opcode,space)
-      [(MLOAD,AddrSp_Memory); (SLOAD,AddrSp_Storage);
-       (TLOAD,AddrSp_Transient); (CALLDATALOAD,AddrSp_Calldata)] /\
-    inst.inst_operands = [addr] /\
-    eval_operand addr s = SOME w /\ eval_operand (norm addr) s = SOME w /\
-    bp_ptr_sound bp s /\ allocas_in_word s /\
-    memloc_within_alloca (bp_get_read_location dfg bp inst space) s ==>
-    le_key_address space (load_get_read_key dfg bp space norm inst) s = SOME (w2n w)
-Proof
-  gen_tac >> strip_tac >> drule_all le_configured_read_location >> strip_tac >>
-  simp[load_get_read_key_def] >>
-  irule le_segment_key_address >> gvs[] >> qexistsl [`bp`, `dfg`] >> simp[]
-QED
-
 Theorem le_dload_key_address:
   !dfg.
     inst.inst_opcode = DLOAD /\ inst.inst_operands = [addr] /\
@@ -183,21 +64,6 @@ Proof
   gen_tac >> simp[] >> strip_tac >>
   gvs[bp_get_write_location_def, mem_write_ops_def,
       addr_space_word_scale_def, write_effects_def, is_raw_fmp_opcode_def]
-QED
-
-Theorem le_configured_write_key_address:
-  !dfg.
-    MEM (inst.inst_opcode,space)
-      [(MSTORE,AddrSp_Memory); (SSTORE,AddrSp_Storage); (TSTORE,AddrSp_Transient)] /\
-    inst.inst_operands = [addr;value] /\
-    eval_operand addr s = SOME w /\ eval_operand (norm addr) s = SOME w /\
-    bp_ptr_sound bp s /\ allocas_in_word s /\
-    memloc_within_alloca (bp_get_write_location dfg bp inst space) s ==>
-    le_key_address space (load_get_write_key dfg bp space norm inst) s = SOME (w2n w)
-Proof
-  gen_tac >> strip_tac >> drule_all le_configured_write_location >> strip_tac >>
-  simp[load_get_write_key_def] >>
-  irule le_segment_key_address >> gvs[] >> qexistsl [`bp`, `dfg`] >> simp[]
 QED
 
 Theorem le_terminator_readonly_fields:
@@ -331,7 +197,7 @@ Definition le_location_range_def:
               b <= a /\ a + n <= b + z
 End
 
-Theorem le_segment_location_range:
+Theorem le_fixed_segment_runtime_word:
   eval_operand ops.iao_ofst s = SOME w /\
   (!sz. ops.iao_size = SOME (Lit sz) ==> len = w2n sz) /\
   (!v aid delta. ops.iao_ofst = Var v /\
@@ -383,7 +249,7 @@ Theorem le_operand_location_range:
     (addr_space_word_scale space)
 Proof
   strip_tac >> PURE_REWRITE_TAC[GSYM le_word_segment_location] >>
-  irule le_segment_location_range >> simp[] >>
+  irule le_fixed_segment_runtime_word >> simp[] >>
   Cases_on `space` >> simp[addr_space_word_scale_def, dimword_def] >> metis_tac[]
 QED
 
@@ -433,7 +299,76 @@ Proof
   gvs[le_location_range_def, regions_disjoint_def] >> res_tac >> gvs[] >> decide_tac
 QED
 
-Theorem le_fixed_range_key_address:
+Theorem le_memory_read_nonalias_store:
+  wf_alias_sets aliases /\ ~ma_may_alias aliases readloc writeloc /\
+  le_location_range sites readloc a (addr_space_word_scale AddrSp_Memory) /\
+  le_location_range sites writeloc b (addr_space_word_scale AddrSp_Memory) /\
+  (!aid bid x z y w.
+     readloc.ml_alloca = SOME (Allocation aid) /\
+     writeloc.ml_alloca = SOME (Allocation bid) /\
+     aid <> bid /\ sites aid = SOME (x,z) /\ sites bid = SOME (y,w) ==>
+     regions_disjoint (x,z) (y,w)) /\
+  a < dimword (:256) /\ b < dimword (:256) ==>
+  le_read_address AddrSp_Memory a (mstore b value s) =
+  le_read_address AddrSp_Memory a s
+Proof
+  strip_tac >>
+  `regions_disjoint (a,addr_space_word_scale AddrSp_Memory)
+       (b,addr_space_word_scale AddrSp_Memory)` by
+    (match_mp_tac (Q.INST [`aliases` |-> `aliases`, `rd` |-> `readloc`,
+      `wr` |-> `writeloc`, `sites` |-> `sites`] le_site_nonalias_ranges) >>
+     rpt conj_tac >> FIRST [first_assum ACCEPT_TAC, simp[addr_space_word_scale_def]]) >>
+  fs[regions_disjoint_def, addr_space_word_scale_def] >>
+  irule mload_mstore_disjoint >> simp[]
+QED
+
+Theorem le_storage_read_nonalias_store:
+  wf_alias_sets aliases /\ ~ma_may_alias aliases readloc writeloc /\
+  le_location_range sites readloc a (addr_space_word_scale AddrSp_Storage) /\
+  le_location_range sites writeloc b (addr_space_word_scale AddrSp_Storage) /\
+  (!aid bid x z y w.
+     readloc.ml_alloca = SOME (Allocation aid) /\
+     writeloc.ml_alloca = SOME (Allocation bid) /\
+     aid <> bid /\ sites aid = SOME (x,z) /\ sites bid = SOME (y,w) ==>
+     regions_disjoint (x,z) (y,w)) /\
+  a < dimword (:256) /\ b < dimword (:256) ==>
+  le_read_address AddrSp_Storage a (sstore (n2w b) value s) =
+  le_read_address AddrSp_Storage a s
+Proof
+  strip_tac >>
+  `regions_disjoint (a,addr_space_word_scale AddrSp_Storage)
+       (b,addr_space_word_scale AddrSp_Storage)` by
+    (match_mp_tac (Q.INST [`aliases` |-> `aliases`, `rd` |-> `readloc`,
+      `wr` |-> `writeloc`, `sites` |-> `sites`] le_site_nonalias_ranges) >>
+     rpt conj_tac >> FIRST [first_assum ACCEPT_TAC, simp[addr_space_word_scale_def]]) >>
+  fs[regions_disjoint_def, addr_space_word_scale_def] >>
+  irule sload_sstore_disjoint >> simp[n2w_11] >> decide_tac
+QED
+
+Theorem le_transient_read_nonalias_store:
+  wf_alias_sets aliases /\ ~ma_may_alias aliases readloc writeloc /\
+  le_location_range sites readloc a (addr_space_word_scale AddrSp_Transient) /\
+  le_location_range sites writeloc b (addr_space_word_scale AddrSp_Transient) /\
+  (!aid bid x z y w.
+     readloc.ml_alloca = SOME (Allocation aid) /\
+     writeloc.ml_alloca = SOME (Allocation bid) /\
+     aid <> bid /\ sites aid = SOME (x,z) /\ sites bid = SOME (y,w) ==>
+     regions_disjoint (x,z) (y,w)) /\
+  a < dimword (:256) /\ b < dimword (:256) ==>
+  le_read_address AddrSp_Transient a (tstore (n2w b) value s) =
+  le_read_address AddrSp_Transient a s
+Proof
+  strip_tac >>
+  `regions_disjoint (a,addr_space_word_scale AddrSp_Transient)
+       (b,addr_space_word_scale AddrSp_Transient)` by
+    (match_mp_tac (Q.INST [`aliases` |-> `aliases`, `rd` |-> `readloc`,
+      `wr` |-> `writeloc`, `sites` |-> `sites`] le_site_nonalias_ranges) >>
+     rpt conj_tac >> FIRST [first_assum ACCEPT_TAC, simp[addr_space_word_scale_def]]) >>
+  fs[regions_disjoint_def, addr_space_word_scale_def] >>
+  irule tload_tstore_disjoint >> simp[n2w_11] >> decide_tac
+QED
+
+Theorem le_segment_key_address:
   le_location_range sites ml (w2n (w:256 word)) (addr_space_word_scale space) /\
   ml_is_fixed ml ==>
   le_key_address_at sites space (LK_Loc ml) s = SOME (w2n w)
@@ -513,7 +448,7 @@ Proof
   Cases_on `ops.iao_ofst` >> simp[bp_segment_from_ops_def]
 QED
 
-Theorem le_configured_read_key_address_at:
+Theorem le_configured_read_key_address:
   MEM (inst.inst_opcode,space)
     [(MLOAD,AddrSp_Memory); (SLOAD,AddrSp_Storage);
      (TLOAD,AddrSp_Transient); (CALLDATALOAD,AddrSp_Calldata)] /\
@@ -528,10 +463,10 @@ Proof
   Cases_on `use_memloc_for_read space` >>
   Cases_on `ml_is_fixed (bp_get_read_location dfg bp inst space)` >>
   simp[CONJUNCT1 le_key_address_at_def] >>
-  metis_tac[le_fixed_range_key_address]
+  metis_tac[le_segment_key_address]
 QED
 
-Theorem le_configured_write_key_address_at:
+Theorem le_configured_write_key_address:
   MEM (inst.inst_opcode,space)
     [(MSTORE,AddrSp_Memory); (SSTORE,AddrSp_Storage); (TSTORE,AddrSp_Transient)] /\
   inst.inst_operands = [addr;value] /\ eval_operand (norm addr) s = SOME w /\
@@ -545,5 +480,5 @@ Proof
   Cases_on `use_memloc_for_write space` >>
   Cases_on `ml_is_fixed (bp_get_write_location dfg bp inst space)` >>
   simp[CONJUNCT1 le_key_address_at_def] >>
-  metis_tac[le_fixed_range_key_address]
+  metis_tac[le_segment_key_address]
 QED

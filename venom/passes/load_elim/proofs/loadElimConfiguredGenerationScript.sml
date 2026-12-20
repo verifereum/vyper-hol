@@ -141,7 +141,7 @@ Proof
         (Cases_on `inst.inst_opcode = DLOAD`
          >- gvs[load_get_read_key_def, use_memloc_for_read_def, le_key_address_at_def] >>
          qpat_assum `key = load_get_read_key _ _ _ _ _` SUBST1_TAC >>
-         irule le_configured_read_key_address_at >> simp[] >>
+         irule le_configured_read_key_address >> simp[] >>
          rpt strip_tac >>
          `use_memloc_for_read ctx.lctx_addr_space` by
            gvs[use_memloc_for_read_def] >>
@@ -158,7 +158,7 @@ Proof
     metis_tac[le_inst_operands_valid_eval, MEM] >>
   `le_key_address_at sites ctx.lctx_addr_space key s = SOME (w2n w)` by
     (qpat_assum `key = load_get_write_key _ _ _ _ _` SUBST1_TAC >>
-     irule le_configured_write_key_address_at >> simp[] >>
+     irule le_configured_write_key_address >> simp[] >>
      rpt strip_tac >>
      `use_memloc_for_write ctx.lctx_addr_space` by
        gvs[use_memloc_for_write_def] >>

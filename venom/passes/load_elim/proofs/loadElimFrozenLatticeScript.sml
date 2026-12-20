@@ -2184,7 +2184,7 @@ Resume le_frozen_visit_key_address_at[read]:
   Cases_on `i.inst_opcode = DLOAD`
   >- gvs[load_get_read_key_def, use_memloc_for_read_def, le_key_address_at_def] >>
   qpat_x_assum `key = load_get_read_key graph _ _ _ _` SUBST_ALL_TAC >>
-  irule le_configured_read_key_address_at >> rpt conj_tac
+  irule le_configured_read_key_address >> rpt conj_tac
   >- (qexists `addr` >> simp[])
   >- metis_tac[] >> gvs[]
 QED
@@ -2195,7 +2195,7 @@ Resume le_frozen_visit_key_address_at[write]:
     (normalize_operand graph []) i` by
     (qpat_assum `key = _` SUBST1_TAC >> irule le_write_key_phi_sinks >> metis_tac[]) >>
   qpat_x_assum `key = load_get_write_key graph _ _ _ _` SUBST_ALL_TAC >>
-  irule le_configured_write_key_address_at >> metis_tac[]
+  irule le_configured_write_key_address >> metis_tac[]
 QED
 Finalise le_frozen_visit_key_address_at
 
@@ -2259,7 +2259,7 @@ Resume le_frozen_visit_load_value_at[address]:
       simp[le_key_address_at_def]) >>
   rename1 `LK_Loc ml = load_get_read_key _ _ _ _ _` >>
   `ml_is_fixed ml` by gvs[load_get_read_key_def, AllCaseEqs()] >>
-  irule le_fixed_range_key_address >> metis_tac[]
+  irule le_segment_key_address >> metis_tac[]
 QED
 Finalise le_frozen_visit_load_value_at
 
@@ -2329,7 +2329,7 @@ Resume le_frozen_visit_source_load_at[address]:
   `?a. eval_operand addr s = SOME a` by suspend "available" >>
   pop_assum strip_assume_tac >>
   qpat_assum `eval_operand addr s = SOME a` (fn th => PURE_REWRITE_TAC [th, optionTheory.OPTION_MAP_DEF]) >>
-  irule le_fixed_range_key_address >> metis_tac[]
+  irule le_segment_key_address >> metis_tac[]
 QED
 
 Resume le_frozen_visit_source_load_at[available]:
@@ -3032,7 +3032,7 @@ Proof
       `eval_operand (normalize_operand graph [] (HD i.inst_operands)) s = SOME a` by
         metis_tac[le_occ_operand_copy_normalize] >>
       gvs[le_key_address_at_def]) >>
-  irule le_fixed_range_key_address >> simp[] >>
+  irule le_segment_key_address >> simp[] >>
   qpat_x_assum `le_transfer_generates _ _ _ _` mp_tac >>
   simp[le_transfer_generates_def] >> strip_tac >>
   gvs[load_get_read_key_def, load_get_write_key_def, AllCaseEqs()]
