@@ -265,6 +265,44 @@ Proof
   simp[FUN_EQ_THM, le_occ_site_def, FOLDL_APPEND, le_occ_root_step_def, entry_roots_def]
 QED
 
+Theorem le_occ_phi_site_at_visit:
+  h = pre ++ PhiOcc bb u p :: suffix /\ le_occ_prefix C fn s0 h i s /\
+  wf_function fn /\ fn_entry_state fn s0 /\
+  vs = frame_visits [] (trace_function fuel C fn s0) /\ LENGTH (le_occ_visits h) < LENGTH vs ==>
+  LENGTH (le_occ_visits pre) < LENGTH vs /\
+  le_occ_site dfg fn pre u = le_site_at dfg vs (LENGTH (le_occ_visits pre)) /\
+  (roots_at vs (LENGTH (le_occ_visits pre))).re_counts =
+    (FOLDL (le_occ_root_step fn) empty_roots pre).re_counts
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  `le_occ_valid C fn (PhiOcc bb u p)` by
+    (irule le_occ_prefix_member >> qexistsl [`h`, `i`, `s`, `s0`] >> simp[]) >>
+  `eval_phis u bb.bb_instructions = OK p` by fs[le_occ_valid_def] >>
+  `?j. le_occ_prefix C fn s0 (pre ++ [PhiOcc bb u p]) j
+    (p with vs_inst_idx := phi_prefix_length bb.bb_instructions)` by
+    metis_tac[le_occ_prefix_phi_split] >>
+  pop_assum strip_assume_tac >>
+  `LENGTH (le_occ_visits (pre ++ [PhiOcc bb u p])) = LENGTH (le_occ_visits pre) /\
+   LENGTH (le_occ_visits pre) <= LENGTH (le_occ_visits h)` by
+    simp[le_occ_visits_append, le_occ_visits_def] >>
+  `LENGTH (le_occ_visits pre) < LENGTH vs` by decide_tac >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  mp_tac (Q.INST [`es` |-> `pre ++ [PhiOcc bb u p]`, `i` |-> `j`,
+    `s` |-> `p with vs_inst_idx := phi_prefix_length bb.bb_instructions`]
+    le_occ_prefix_trace_roots_at) >>
+  impl_tac >- (rpt conj_tac >> FIRST [first_assum ACCEPT_TAC, metis_tac[]]) >>
+  strip_tac >>
+  `le_occ_site dfg fn (pre ++ [PhiOcc bb u p])
+     (p with vs_inst_idx := phi_prefix_length bb.bb_instructions) =
+   le_occ_site dfg fn pre u` by
+    (mp_tac (Q.INST [`dfg` |-> `dfg`, `fn` |-> `fn`, `h` |-> `pre`] le_occ_site_phi) >>
+     simp[FUN_EQ_THM, le_occ_site_def]) >>
+  conj_tac
+  >- metis_tac[le_occ_site_at_visit] >>
+  gvs[FOLDL_APPEND, le_occ_root_step_def, entry_roots_def] >>
+  rpt CASE_TAC >> simp[]
+QED
+
 Theorem le_occ_site_no_alloca[local]:
   inst = EL n bb.bb_instructions /\ t.vs_allocas = s.vs_allocas /\
   dyn_alloc_site inst s = NONE ==>
@@ -285,6 +323,18 @@ Proof
   `dyn_alloc_site inst s = NONE` by
     (Cases_on `inst.inst_opcode` >> gvs[is_terminator_def, dyn_alloc_site_def]) >>
   metis_tac[le_occ_site_no_alloca]
+QED
+
+Theorem le_occ_terminator_counts:
+  is_terminator (EL n bb.bb_instructions).inst_opcode ==>
+  (FOLDL (le_occ_root_step fn) R (h ++ [StepOcc bb n fuel s t])).re_counts =
+  (FOLDL (le_occ_root_step fn) R h).re_counts
+Proof
+  strip_tac >>
+  `dyn_alloc_site (EL n bb.bb_instructions) s = NONE` by
+    (Cases_on `(EL n bb.bb_instructions).inst_opcode` >>
+     gvs[is_terminator_def, dyn_alloc_site_def]) >>
+  simp[FOLDL_APPEND, le_occ_root_step_def, gen_step_def]
 QED
 
 Theorem le_occ_site_generator:
