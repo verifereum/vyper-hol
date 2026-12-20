@@ -281,7 +281,7 @@ Definition ao_range_cache_support_def:
     (!k v. FLOOKUP st.dws_inst k = SOME v ==> ao_range_opt_support outputs v)
 End
 
-Triviality ao_range_edge_support:
+Theorem ao_range_edge_support:
   wf_ssa fn ∧ ao_range_cache_support (ao_range_outputs fn) st ⇒
   FDOM (range_edge_state (dfg_build_function fn) fn.fn_blocks st p lbl)
     SUBSET ao_range_outputs fn
