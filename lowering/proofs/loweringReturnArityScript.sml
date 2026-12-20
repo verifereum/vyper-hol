@@ -3,7 +3,9 @@ Ancestors
   stmtLowering stmtLoweringMono compileEnv context emitHelper venomInst callLayoutDefs
   ctorCallFreeRules ctorCallFreeValues ctorCallFreeStmtReturns loweringShapeDefs
   loweringFunctionOpcodes compilerInstructionSuffix exprLoweringProps vyperAST
-  arithmetic list pair rich_list
+  arithmetic list pair rich_list vyperTypeSystem loweringInterleavedParamScratch
+  moduleLowering memLocDefs loweringShapeProps supportedExprTraverse
+  supportedTraverseFalse unitShapeDefs
 
 Triviality compile_load_tuple_elements_length:
   !types ce base offset st.
@@ -135,4 +137,95 @@ Proof
    added_insts input cut ++ added_insts cut post_buf ++ added_insts post_buf final`
     by metis_tac[added_insts_append, cs_extends_trans, APPEND_ASSOC] >>
   gvs[EVERY_APPEND]
+QED
+
+Theorem compile_internal_function_retpc:
+  compile_internal_function ce params has_buf nr key trans view ctor ilen
+    stmts ret_ty start = ((),end_fn) /\
+  fn_has_code start end_fn func /\ start.cs_current_insts = [] /\
+  entry_block func = SOME entry /\ entry.bb_label = start.cs_current_bb ==>
+  IS_SOME (fn_retpc_param func)
+Proof
+  strip_tac >> drule_all internal_function_parameter_prefix_with_retpc >>
+  strip_tac >> fs[fn_retpc_param_def, fn_entry_insts_def] >>
+  `MEM i cut.cs_current_insts` by
+    (qpat_x_assum `FILTER _ cut.cs_current_insts = users ++ [i]` (mp_tac o AP_TERM ``MEM (i:instruction)``) >>
+     simp[MEM_FILTER]) >>
+  `!(p : instruction -> bool) xs. EXISTS p xs ==> IS_SOME (FIND p xs)` by
+    (gen_tac >> Induct >> simp[FIND_thm] >> rw[]) >>
+  first_x_assum irule >> simp[EXISTS_MEM] >> qexists_tac `i` >>
+  pure_rewrite_tac[callLayoutDefsTheory.fn_entry_insts_def] >>
+  asm_rewrite_tac[] >> simp[]
+QED
+
+Theorem compile_void_internal_return_arity:
+  type_stmt env src_ty (Return NONE) = SOME env' /\
+  ce.ce_return_pc = SOME (PtrVar pc n) ==>
+  EVERY (^returns_with_arity (returns_stack_count
+            (\s. MAP (FST o SND) (get_struct_fields ce.ce_struct_fields s)) src_ty))
+    (added_insts input (SND (compile_stmt ce lc ty (Return NONE) input)))
+Proof
+  simp[type_stmt_def, AllCaseEqs(), compile_stmt_def, returns_stack_count_def] >>
+  strip_tac >> Cases_on `compile_return_unlock ce input` >>
+  simp[comp_bind_def, comp_ignore_bind_def] >>
+  rename1 `compile_return_unlock ce input = (unlocked,cut)` >>
+  `EVERY (^returns_with_arity 0) (added_insts input cut)` by
+    metis_tac[BETA_RULE return_unlock_emitted_arity, SND] >>
+  gs[added_insts_def, GSYM state_inst_suffix_def] >>
+  irule every_state_insts_emit_inst_suffix >>
+  simp[mk_inst_def, raw_return_user_arity_def]
+QED
+
+Triviality lower_value_return_free_shape:
+  shape_mode_step F F compiler_label (\st. cenv_shape_mode_ok F st ty_env)
+    (lower_value compile_expr ty_env ty expr) (\v st. plain_operand st v)
+Proof
+  `expr_shape_root_mode F = (\e. F)` by simp[FUN_EQ_THM, expr_shape_root_mode_def] >>
+  mp_tac (Q.INST [`R` |-> `\st. T`, `internal` |-> `F`, `static` |-> `F`,
+      `cfn` |-> `compile_expr`, `cenv` |-> `ty_env`, `e` |-> `expr`]
+    (INST_TYPE [alpha |-> ``:type``] lower_value_callback_shape_mode)) >>
+  asm_simp_tac (srw_ss()) [supported_exists_false, shape_mode_stable_def] >>
+  mp_tac (Q.INST [`static` |-> `F`] (cj 1 compile_expr_shape_mode)) >>
+  simp[supported_exists_false]
+QED
+
+Triviality lower_value_return_free:
+  lower_value compile_expr ce ty expr input = (result,cut) /\
+  shape_state input /\ cenv_shape_mode_ok F input ce ==>
+  EVERY (\i. ~is_raw_return_opcode i.inst_opcode) (added_insts input cut) /\
+  cs_extends input cut
+Proof
+  strip_tac >>
+  mp_tac (Q.INST [`ty_env` |-> `ce`,`ty` |-> `ty`,`expr` |-> `expr`]
+    lower_value_return_free_shape) >>
+  simp[shape_mode_step_def] >>
+  disch_then (qspecl_then [`input`,`result`,`cut`] mp_tac) >>
+  simp[shape_mode_extends_def, EVERY_MEM] >>
+  rw[] >> res_tac >>
+  fs[lowered_inst_mode_ok_def, lowered_restore_ok_def, raw_opcode_ok_def,
+     is_raw_return_opcode_def]
+QED
+
+Theorem compile_value_internal_return_arity:
+  ce.ce_return_pc = SOME (PtrVar pc n) /\
+  shape_state input /\ cenv_shape_mode_ok F input ce /\
+  ce.ce_returns_count = returns_stack_count
+      (\s. MAP (FST o SND) (get_struct_fields ce.ce_struct_fields s)) ty ==>
+  EVERY (^returns_with_arity ce.ce_returns_count)
+    (added_insts input (SND (compile_stmt ce lc ty (Return (SOME expr)) input)))
+Proof
+  BETA_TAC >> strip_tac >>
+  simp[compile_stmt_def, comp_bind_def] >>
+  Cases_on `lower_value compile_expr ce ty expr input` >> simp[] >>
+  rename1 `lower_value compile_expr ce ty expr input = (value,cut)` >>
+  drule_all lower_value_return_free >> strip_tac >>
+  qmatch_goalsub_abbrev_tac `added_insts input final` >>
+  `cs_extends cut final` by
+    (qunabbrev_tac `final` >> metis_tac[ci_mono_def, cj 2 ci_mono_return_helpers]) >>
+  drule_all added_insts_append >> disch_then SUBST1_TAC >>
+  simp[EVERY_APPEND] >> conj_tac >- (fs[EVERY_MEM] >> metis_tac[]) >>
+  qunabbrev_tac `final` >>
+  mp_tac (Q.SPECL [`ce`, `ty`, `lowered_value_type ce expr`, `value`, `pc`, `cut`]
+    (BETA_RULE compile_internal_return_from_env_emitted_arity)) >>
+  asm_rewrite_tac[]
 QED
