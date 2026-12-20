@@ -6,7 +6,8 @@ Ancestors
   venomFnScheduleRunner irSupply simplifyCfgDefs assignElimDefs mem2varDefs
   dfgDefs unitShapeDefs o1PassContract simplifyCfgReachuses
   venomWeakSsaDefs assignElimPassProofs venomPipelineRunner venomPassSchedule
-  o2PtrRow paramLayout memLocDefs ptrDiscipline
+  o2PtrRow paramLayout memLocDefs ptrDiscipline readonlyMemoryArgsDefs
+  invokeCopyFwdCommonDefs compileUnit vyperCompiler vyperTypeContract
 
 (* SCCP 5->6 carry, first obligation: a block SCCP marks executable has a
    contributing initialization edge.  Over landed SCCP definitions only
@@ -401,34 +402,207 @@ Proof
   cheat
 QED
 
-(* Inliner input -> row 0 (the inliner's output).  The allocation at the
-   output is matched to an allocation of the input: the same instruction in
-   the same-named function, or one the inliner cloned, whose output carries
-   the clone prefix.
-   Cited: the pointer row at one P for every function (the 21 refused
-   followed opcodes; the call clause puts a tracked argument at a pointer
-   position), the parameter layout (the running parameter count is the
-   PARAM index), and the comparison fact, stated once here as the premise
-   naming LT and GT: the output of an LT or GT over two tracked variables
-   reaches, through the followed opcodes, no memory write's address, no
-   INVOKE argument and no RET operand. *)
+(* ===================================================================== *)
+(* Inliner input -> row 0 (the inliner's output).                         *)
+(* ===================================================================== *)
+
+(* The comparison fact (new definition): in fn, the output of an LT or GT
+   over two tracked variables reaches, through the followed opcodes, no
+   memory write's address, no INVOKE argument and no RET operand. *)
+Definition m2v_ptr_compare_confined_def:
+  m2v_ptr_compare_confined P fn <=>
+    !i u w b v j.
+      MEM i (fn_insts fn) /\ (i.inst_opcode = LT \/ i.inst_opcode = GT) /\
+      i.inst_operands = [Var u; Var w] /\
+      u IN fn_pv P fn /\ w IN fn_pv P fn /\ i.inst_outputs = [b] /\
+      m2v_addr_member 0 fn b v /\ MEM j (fn_insts fn) ==>
+      (!ops. mem_write_ops j = SOME ops ==> ops.iao_ofst <> Var v) /\
+      (j.inst_opcode = INVOKE ==> ~MEM (Var v) (TL j.inst_operands)) /\
+      (j.inst_opcode = RET ==> ~MEM (Var v) j.inst_operands)
+End
+
+(* Supplier at the lowering output, at the lowering's pointer list, under
+   the checker's typing.  Proof route: the three LT/GT the decode emitters
+   put on two pointers (abiEncoder:430, :440, :441) feed only ISZERO/OR
+   into ASSERT; compile_compare and the Min/Max arms take their operands
+   from lower_value, whose word-typed value operand is not tracked (the
+   word-kind closure; compile_expr_value_type gives the type only). *)
+Theorem m2v_ptr_compare_confined_lowering:
+  !deploy layouts target mods art exps rp rbc unit.
+    check_contract deploy layouts target mods = SOME art /\
+    (if deploy then lower_vyper_deploy_unit_mods mods exps rp rbc
+     else lower_vyper_runtime_unit_mods mods exps rp) = SOME unit ==>
+    EVERY (m2v_ptr_compare_confined
+             (\nm. set (ctx_ptr_param_list unit.cu_context nm)))
+      unit.cu_context.ctx_functions
+Proof
+  cheat
+QED
+
+(* Carries to the inliner's input, in the weakest form.  The antecedent
+   cannot newly arise while the row holds on both sides: the row refuses an
+   LT/GT with exactly one tracked operand.  DiscardAnalyses is the identity
+   on functions and needs no carry. *)
+Theorem m2v_ptr_compare_confined_simplify_cfg:
+  !rpolicy unit supply unit' supply' P.
+    EVERY wf_function unit.cu_context.ctx_functions /\
+    EVERY fn_inst_wf unit.cu_context.ctx_functions /\
+    EVERY (\fn. o2_ptr_ok P fn /\ m2v_ptr_compare_confined P fn)
+      unit.cu_context.ctx_functions /\
+    EVERY (o2_ptr_ok P) unit'.cu_context.ctx_functions /\
+    run_pipeline_stage rpolicy (PS_MapFunctions [CFP_Simple VP_SimplifyCFG])
+      unit supply = SOME (unit',supply') ==>
+    EVERY (m2v_ptr_compare_confined P) unit'.cu_context.ctx_functions
+Proof
+  cheat
+QED
+
+Theorem m2v_ptr_compare_confined_forwarding:
+  !rpolicy unit supply unit' supply' P.
+    EVERY wf_function unit.cu_context.ctx_functions /\
+    EVERY fn_inst_wf unit.cu_context.ctx_functions /\
+    EVERY (\fn. o2_ptr_ok P fn /\ m2v_ptr_compare_confined P fn)
+      unit.cu_context.ctx_functions /\
+    EVERY (o2_ptr_ok P) unit'.cu_context.ctx_functions /\
+    run_pipeline_stage rpolicy
+      (PS_MapFunctions [CFP_Simple VP_InternalReturnCopyForwarding;
+                        CFP_Simple VP_ReadonlyInvokeArgCopyForwarding])
+      unit supply = SOME (unit',supply') ==>
+    EVERY (m2v_ptr_compare_confined P) unit'.cu_context.ctx_functions
+Proof
+  cheat
+QED
+
+Theorem m2v_ptr_compare_confined_dret_desugar:
+  !rpolicy unit supply unit' supply' P.
+    EVERY wf_function unit.cu_context.ctx_functions /\
+    EVERY fn_inst_wf unit.cu_context.ctx_functions /\
+    EVERY (\fn. o2_ptr_ok P fn /\ m2v_ptr_compare_confined P fn)
+      unit.cu_context.ctx_functions /\
+    EVERY (o2_ptr_ok P) unit'.cu_context.ctx_functions /\
+    run_pipeline_stage rpolicy (PS_MapFunctions [CFP_Simple VP_DretDesugar])
+      unit supply = SOME (unit',supply') ==>
+    EVERY (m2v_ptr_compare_confined P) unit'.cu_context.ctx_functions
+Proof
+  cheat
+QED
+
+(* The INVOKE arms (return buffer, mutable argument) at the output.  The
+   last two hypotheses are the readonly-invoke pair row's owed analysis
+   lemmas, taken as hypotheses, each naming that row as its supplier:
+   - (A) on the output context: the analysis loop ends and its result lies
+     above every post-fixpoint (owed: pair row, termination and greatest
+     post-fixpoint of rma_analyze);
+   - (B) the per-function analysis is monotone in the readonly state
+     (owed: pair row, monotonicity of rma_analyze_fn).
+   The allocation is matched as in the whole step below. *)
+Theorem m2v_ctx_guard_back_inline_invoke:
+  !rpolicy th unit supply unit' supply' P fn' a ao.
+    EVERY wf_function unit.cu_context.ctx_functions /\
+    EVERY fn_inst_wf unit.cu_context.ctx_functions /\
+    EVERY (\fn. o2_ptr_ok P fn /\ param_layout_ok fn /\
+                m2v_ptr_compare_confined P fn)
+      unit.cu_context.ctx_functions /\
+    run_pipeline_stage rpolicy (PS_InlineFunctions th) unit supply =
+      SOME (unit',supply') /\
+    (ALL_DISTINCT (MAP (\f. f.fn_name) unit'.cu_context.ctx_functions) ==>
+     !st. (!nm s k. FLOOKUP st nm = SOME s /\ k < LENGTH s /\ EL k s ==>
+             ?f. MEM f unit'.cu_context.ctx_functions /\ f.fn_name = nm /\
+                 k < LENGTH
+                   (rma_analyze_fn unit'.cu_context.ctx_functions st
+                      (fn_var_defs f)
+                      (collect_param_info (icf_fn_meta_of unit'.cu_context) f) f) /\
+                 EL k
+                   (rma_analyze_fn unit'.cu_context.ctx_functions st
+                      (fn_var_defs f)
+                      (collect_param_info (icf_fn_meta_of unit'.cu_context) f) f)) ==>
+          !nm k. rma_is_readonly st nm k ==>
+                 rma_is_readonly (readonly_mem_analyze unit'.cu_context) nm k) /\
+    (!functions st st' defs info f k.
+       (!nm j. rma_is_readonly st nm j ==> rma_is_readonly st' nm j) /\
+       k < LENGTH (rma_analyze_fn functions st defs info f) /\
+       EL k (rma_analyze_fn functions st defs info f) ==>
+       k < LENGTH (rma_analyze_fn functions st' defs info f) /\
+       EL k (rma_analyze_fn functions st' defs info f)) /\
+    MEM fn' unit'.cu_context.ctx_functions /\
+    MEM a (fn_insts fn') /\ a.inst_opcode = ALLOCA /\ a.inst_outputs = [ao] /\
+    a.inst_operands = [Lit (32w : bytes32)] /\
+    ((?i v. MEM i (fn_insts fn') /\ i.inst_opcode = INVOKE /\
+            1 < LENGTH i.inst_operands /\ EL 1 i.inst_operands = Var v /\
+            m2v_addr_member 0 fn' ao v /\
+            icf_invoke_has_ret_buf (icf_fn_meta_of unit'.cu_context)
+              unit'.cu_context.ctx_functions i) \/
+     m2v_mutable_arg_guard unit'.cu_context 0 fn' ao) ==>
+    ?fn a0 ao0.
+      MEM fn unit.cu_context.ctx_functions /\ MEM a0 (fn_insts fn) /\
+      a0.inst_opcode = ALLOCA /\ a0.inst_outputs = [ao0] /\
+      a0.inst_operands = [Lit (32w : bytes32)] /\
+      ((fn.fn_name = fn'.fn_name /\ a0 = a) \/
+       ?pre. pre <> "" /\ ao = STRCAT pre ao0) /\
+      m2v_ctx_guard unit.cu_context fn ao0
+Proof
+  cheat
+QED
+
+(* The MSTORE arm at the output. *)
+Theorem m2v_ctx_guard_back_inline_mstore:
+  !rpolicy th unit supply unit' supply' P fn' a ao.
+    EVERY wf_function unit.cu_context.ctx_functions /\
+    EVERY fn_inst_wf unit.cu_context.ctx_functions /\
+    EVERY (\fn. o2_ptr_ok P fn /\ param_layout_ok fn /\
+                m2v_ptr_compare_confined P fn)
+      unit.cu_context.ctx_functions /\
+    run_pipeline_stage rpolicy (PS_InlineFunctions th) unit supply =
+      SOME (unit',supply') /\
+    MEM fn' unit'.cu_context.ctx_functions /\
+    MEM a (fn_insts fn') /\ a.inst_opcode = ALLOCA /\ a.inst_outputs = [ao] /\
+    a.inst_operands = [Lit (32w : bytes32)] /\
+    (?st v x. MEM st (fn_insts fn') /\ st.inst_opcode = MSTORE /\
+              st.inst_operands = [Var v; x] /\ m2v_addr_member 0 fn' ao v) ==>
+    ?fn a0 ao0.
+      MEM fn unit.cu_context.ctx_functions /\ MEM a0 (fn_insts fn) /\
+      a0.inst_opcode = ALLOCA /\ a0.inst_outputs = [ao0] /\
+      a0.inst_operands = [Lit (32w : bytes32)] /\
+      ((fn.fn_name = fn'.fn_name /\ a0 = a) \/
+       ?pre. pre <> "" /\ ao = STRCAT pre ao0) /\
+      m2v_ctx_guard unit.cu_context fn ao0
+Proof
+  cheat
+QED
+
+(* The whole step: the two arm lemmas, by cases on m2v_ctx_guard at the
+   output.  The allocation at the output is the same instruction in the
+   same-named function, or a clone whose output carries the prefix.  Its
+   proof is the induction over the pass's walk of splices that both arm
+   lemmas run. *)
 Theorem m2v_ctx_guard_back_inline:
   !rpolicy th unit supply unit' supply' P fn' a ao.
     EVERY wf_function unit.cu_context.ctx_functions /\
     EVERY fn_inst_wf unit.cu_context.ctx_functions /\
-    EVERY (\fn. o2_ptr_ok P fn /\ param_layout_ok fn)
+    EVERY (\fn. o2_ptr_ok P fn /\ param_layout_ok fn /\
+                m2v_ptr_compare_confined P fn)
       unit.cu_context.ctx_functions /\
-    (!fn i u w b v j.
-       MEM fn unit.cu_context.ctx_functions /\ MEM i (fn_insts fn) /\
-       (i.inst_opcode = LT \/ i.inst_opcode = GT) /\
-       i.inst_operands = [Var u; Var w] /\
-       u IN fn_pv P fn /\ w IN fn_pv P fn /\ i.inst_outputs = [b] /\
-       m2v_addr_member 0 fn b v /\ MEM j (fn_insts fn) ==>
-       (!ops. mem_write_ops j = SOME ops ==> ops.iao_ofst <> Var v) /\
-       (j.inst_opcode = INVOKE ==> ~MEM (Var v) (TL j.inst_operands)) /\
-       (j.inst_opcode = RET ==> ~MEM (Var v) j.inst_operands)) /\
     run_pipeline_stage rpolicy (PS_InlineFunctions th) unit supply =
       SOME (unit',supply') /\
+    (ALL_DISTINCT (MAP (\f. f.fn_name) unit'.cu_context.ctx_functions) ==>
+     !st. (!nm s k. FLOOKUP st nm = SOME s /\ k < LENGTH s /\ EL k s ==>
+             ?f. MEM f unit'.cu_context.ctx_functions /\ f.fn_name = nm /\
+                 k < LENGTH
+                   (rma_analyze_fn unit'.cu_context.ctx_functions st
+                      (fn_var_defs f)
+                      (collect_param_info (icf_fn_meta_of unit'.cu_context) f) f) /\
+                 EL k
+                   (rma_analyze_fn unit'.cu_context.ctx_functions st
+                      (fn_var_defs f)
+                      (collect_param_info (icf_fn_meta_of unit'.cu_context) f) f)) ==>
+          !nm k. rma_is_readonly st nm k ==>
+                 rma_is_readonly (readonly_mem_analyze unit'.cu_context) nm k) /\
+    (!functions st st' defs info f k.
+       (!nm j. rma_is_readonly st nm j ==> rma_is_readonly st' nm j) /\
+       k < LENGTH (rma_analyze_fn functions st defs info f) /\
+       EL k (rma_analyze_fn functions st defs info f) ==>
+       k < LENGTH (rma_analyze_fn functions st' defs info f) /\
+       EL k (rma_analyze_fn functions st' defs info f)) /\
     MEM fn' unit'.cu_context.ctx_functions /\
     MEM a (fn_insts fn') /\ a.inst_opcode = ALLOCA /\ a.inst_outputs = [ao] /\
     a.inst_operands = [Lit (32w : bytes32)] /\
