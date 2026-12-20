@@ -13,6 +13,7 @@ Ancestors
   concretizePtrBPOrigins concretizeMemLocDefs basePtrConvergence
   pointerConfinedDefs lowerDloadPtrClosure pred_set
   loadElimOccurrenceCoverage o2HistoryTraceBridge loadElimSingletonAvailability
+  simplifyCfgAvailability venomWfProps
 
 Triviality le_frame_visits_fuel_prefix:
   n <= m ==>
@@ -52,6 +53,47 @@ Proof
   simp[] >> disch_then (qx_choose_then `extra` strip_assume_tac) >>
   `pre ++ suffix = frame_visits [] (trace_function fuel C fn s0) ++ extra` by metis_tac[] >>
   gvs[EL_APPEND1]
+QED
+
+Theorem le_occ_available_value:
+  wf_function fn /\ fn_inst_wf fn /\ fn_entry_state fn s0 /\
+  le_occ_prefix C fn s0 es inst s /\
+  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+  def_available_at fn bb (SOME inst) v ==>
+  ?w. lookup_var v s = SOME w
+Proof
+  strip_tac >>
+  `frame_reach C fn s0 inst s` by metis_tac[le_occ_prefix_forget] >>
+  drule_all scfg_frame_path_defined >> strip_tac >>
+  `scfg_path_defined fn path bb s.vs_inst_idx s` by metis_tac[optionTheory.SOME_11] >>
+  `MEM bb fn.fn_blocks` by metis_tac[lookup_block_MEM] >>
+  `s.vs_inst_idx < LENGTH bb.bb_instructions /\
+    EL s.vs_inst_idx bb.bb_instructions = inst` by
+    metis_tac[le_occ_prefix_active, le_active_inst_lookup, optionTheory.SOME_11] >>
+  `def_on_all_paths fn bb (SOME inst) v` by metis_tac[def_available_on_all_paths] >>
+  drule_all scfg_path_use_defined >> Cases_on `lookup_var v s` >> simp[]
+QED
+
+Theorem le_occ_memory_load_range:
+  wf_function fn /\ fn_inst_wf fn /\ le_reachable_ssa fn /\ fn_entry_state fn s0 /\
+  le_occ_prefix C fn s0 es inst s /\
+  inst.inst_opcode = MLOAD /\ inst.inst_operands = [Var src] ==>
+  ?ops w. mem_read_ops inst = SOME ops /\ ops.iao_ofst = Var src /\
+          eval_operand (Var src) s = SOME w /\
+          source_memory_read_ranges inst s = [(w2n w,32)]
+Proof
+  strip_tac >>
+  `?bb. lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+     s.vs_inst_idx < LENGTH bb.bb_instructions /\ EL s.vs_inst_idx bb.bb_instructions = inst` by
+    metis_tac[le_occ_prefix_active, le_active_inst_lookup] >>
+  pop_assum strip_assume_tac >>
+  `fn_entry_label fn = SOME s0.vs_current_bb` by fs[o1PassLiftTheory.fn_entry_state_def] >>
+  `MEM bb fn.fn_blocks /\ MEM inst bb.bb_instructions /\ fn_reachable fn bb.bb_label` by
+    metis_tac[lookup_block_MEM, lookup_block_label, EL_MEM, le_occ_prefix_reachable] >>
+  `def_available_at fn bb (SOME inst) src` by
+    (irule le_reachable_ssa_ordinary_available >> simp[]) >>
+  drule_all le_occ_available_value >> strip_tac >>
+  simp[mem_read_ops_def, source_memory_read_ranges_def, eval_operand_def]
 QED
 
 Theorem le_occ_nonexempt_visits:
