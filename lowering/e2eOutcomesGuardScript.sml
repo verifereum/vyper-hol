@@ -907,6 +907,10 @@ Proof
           call_create_window_frame_outcome) >>
       rpt conj_tac >>
       FIRST [first_assum ACCEPT_TAC,
+        rpt gen_tac >> strip_tac >>
+          qpat_assum `!i stk PG G tn fn inst s oms om hs h. _ ==>
+              lowered_mem_fact _ _ fn inst s /\ _`
+            (drule_all_then (ACCEPT_TAC o CONJUNCT1)),
         qpat_assum `Abbrev (vs0 = opt_entry_state_own _ _ _ _)`
           (PURE_REWRITE_TAC o single o REWRITE_RULE [markerTheory.Abbrev_def]) >>
         asm_rewrite_tac[]]) >>
