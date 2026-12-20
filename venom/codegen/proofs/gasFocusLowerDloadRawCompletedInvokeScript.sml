@@ -194,7 +194,10 @@ Resume ld_focus_raw_completed_invoke[return]:
          strip_tac >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
      qexistsl_tac [`D`,`n`] >> simp[]) >>
   qpat_x_assum `saved = _` SUBST_ALL_TAC >>
-  drule_all (BETA_RULE ld_focus_invoke_pop_correlated) >>
+  mp_tac (Q.INST [`vs0` |-> `vs`, `fs0` |-> `fs`, `f0` |-> `f`,
+    `A0` |-> `A`, `fn'` |-> `gn`, `args` |-> `argsS`, `u` |-> `uc`,
+    `q` |-> `u`, `nexti` |-> `j`] (BETA_RULE ld_focus_invoke_pop_correlated)) >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
   disch_then (qx_choosel_then
     [`PG2`,`G2`,`tn2`,`inst1`,`s1`,`t1`,`A1`,`frames1`,`N1`,`Y1`,`p1`,`h1`]
     (map_every assume_tac o CONJUNCTS)) >>
