@@ -459,6 +459,30 @@ Proof
   gvs[AllCaseEqs(), regions_disjoint_def] >> metis_tac[]
 QED
 
+Theorem le_demanded_sites_disjoint:
+  dyn_sep vs /\ k < LENGTH vs /\ le_static_sites_ok fn vs k /\
+  aid <> bid /\ le_site_at dfg vs k aid = SOME (a,z) /\ le_site_at dfg vs k bid = SOME (b,w) /\
+  0 < z /\ 0 < w /\
+  (!id. id = aid \/ id = bid ==>
+    if allocation_is_dynamic dfg (Allocation id) then
+      ?n. FLOOKUP (roots_at vs k).re_counts id = SOME n /\ gen_demanded vs k (id,n)
+    else id IN le_static_ids fn) ==>
+  regions_disjoint (a,z) (b,w)
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  qpat_assum `!id. _ ==> _` (qspec_then `bid` mp_tac) >>
+  qpat_x_assum `!id. _ ==> _` (qspec_then `aid` mp_tac) >>
+  Cases_on `allocation_is_dynamic dfg (Allocation aid)` >>
+  Cases_on `allocation_is_dynamic dfg (Allocation bid)` >>
+  ASM_SIMP_TAC bool_ss [] >> rpt strip_tac
+  >- metis_tac[le_dynamic_sites_disjoint]
+  >- (mp_tac (Q.INST [`aid` |-> `bid`, `bid` |-> `aid`, `b` |-> `b`, `z` |-> `w`,
+         `b'` |-> `a`, `z'` |-> `z`] le_static_site_disjoint) >>
+      impl_tac >- (rpt conj_tac >> FIRST [first_assum ACCEPT_TAC, metis_tac[]]) >>
+      simp[regions_disjoint_def] >> metis_tac[]) >>
+  metis_tac[le_static_site_disjoint]
+QED
+
 Theorem le_dynamic_site_value_at:
   le_dyn_rooted fn vs /\ k < LENGTH vs /\ EL k vs = (e,fn,inst,s) /\
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
