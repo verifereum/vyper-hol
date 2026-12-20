@@ -1027,14 +1027,14 @@ QED
    picks the same target, otherwise a takes both.  The bridge starts a at
    start and b at start run through a terminator-free prefix, whose
    targets stay empty (targets only accumulate, with |++). *)
-Theorem trial_sccp_fold_exec[local]:
+Theorem trial_sccp_fold_exec:
   !is a. (FOLDL (\lat i. sccp_transfer_inst fn i lat) a is).sl_executable =
          a.sl_executable
 Proof
   Induct >> simp[sccp_transfer_executable]
 QED
 
-Theorem trial_const_try_fold_outputs[local]:
+Theorem trial_const_try_fold_outputs:
   const_try_fold opc sl ops = CL_Const w /\
   (!v c. const_lookup sl v = CL_Const c ==> const_lookup sl' v = CL_Const c) ==>
   const_try_fold opc sl' ops = CL_Const w
@@ -1051,7 +1051,7 @@ Proof
   simp[] >> metis_tac[]
 QED
 
-Theorem trial_bottom_lookup[local]:
+Theorem trial_bottom_lookup:
   FLOOKUP (FOLDL (\m v. m |+ (v,CL_Bottom)) l outs) x =
     if MEM x outs then SOME CL_Bottom else FLOOKUP l x
 Proof

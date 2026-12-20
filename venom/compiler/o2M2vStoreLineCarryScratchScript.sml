@@ -27,6 +27,16 @@ Ancestors
   cfgTransform cfgTransformProps
   affineFoldingCorrectness affineFoldingProofs dfgAnalysisProps
   o2ScfgDjumpSccp sccpCorrectnessProofs
+  o2M2vStoreTrialScratch relation cfgDefs context mem2varDefs dfgDefs
+  venomPipelineRunner venomPassSchedule finite_map simplifyCfgWfssa
+  simplifyCfgChainDataflow simplifyCfgBypassDataflow simplifyCfgPhiRepair
+  simplifyCfgSsaform venomWfProps venomExecProofs sccpSound
+  o2ScfgDjumpSelectorTransport stackPlanTypes cfgHelpers cfgAnalysisProps
+  o2ScfgDjumpSccpShape simplifyCfgLabelProps rangeAnalysisDefs rangeEvalDefs
+  valueRangeDefs dfAnalyzeWidenDefs rangeAnalysisProofs rangePassProofs
+  rangeEvalProofs valueRangeProofs algebraicOptRelationProofs
+  algebraicOptDemandProofs algebraicOptComposeProofs algebraicOptCmpChunkProofs
+  venomExecSemantics
 
 (* ===== Common store-line transport ===== *)
 
@@ -5602,6 +5612,1434 @@ Theorem m2v_store_line_simplify_cfg_carry:
     m2v_store_line 1 (simplify_cfg_fn fn)
 Proof
   cheat
+QED
+
+(* A local constant run gives an operand range independently of any
+   execution reaching the block. *)
+Theorem trial_const_operand_range[local]:
+  (!v w. const_lookup sl v = CL_Const w ==> in_range (rs_lookup rs v) w) /\
+  const_eval_operand sl op = CL_Const w ==>
+  in_range (operand_range rs op) w
+Proof
+  Cases_on `op` >> simp[const_eval_operand_def,operand_range_def,in_range_constant]
+QED
+
+Theorem trial_const_operand_lit[local]:
+  const_eval_operand sl op = CL_Const w /\ operand_lit op = SOME v ==>
+  w2i w = v
+Proof
+  Cases_on `op` >> rw[const_eval_operand_def,operand_lit_def]
+QED
+
+Theorem trial_const_eval_ops_range[local]:
+  !ops ws sl rs.
+    (!v w. const_lookup sl v = CL_Const w ==> in_range (rs_lookup rs v) w) /\
+    const_eval_ops sl ops = EvalConsts ws ==>
+    LIST_REL in_range (MAP (operand_range rs) ops) ws /\
+    LIST_REL (\l w. !v. l = SOME v ==> w2i w = v) (MAP operand_lit ops) ws
+Proof
+  Induct >> simp[const_eval_ops_def] >> rpt strip_tac >>
+  Cases_on `const_eval_operand sl h` >> gvs[] >>
+  Cases_on `const_eval_ops sl ops` >> gvs[] >>
+  metis_tac[trial_const_operand_range,trial_const_operand_lit]
+QED
+
+Theorem trial_const_eval_arith_range[local]:
+  const_eval_arith opc ws = SOME w /\
+  LIST_REL in_range ranges ws /\
+  LIST_REL (\l w. !v. l = SOME v ==> w2i w = v) lits ws ==>
+  in_range (eval_range opc ranges lits) w
+Proof
+  strip_tac >> Cases_on `opc` >>
+  gvs[oneline const_eval_arith_def,AllCaseEqs(),LIST_REL_CONS2] >>
+  simp[eval_range_def,eval_range_signextend_def,in_range_top,
+       oneline venomExecSemanticsTheory.bool_to_word_def,
+       integer_wordTheory.WORD_LTi,integer_wordTheory.WORD_GTi] >>
+  FIRST (map (fn th => irule th >> simp[]) (
+    [eval_range_add_sound,eval_range_sub_sound,eval_range_mul_sound,
+     eval_range_not_sound,eval_range_iszero_sound,eval_range_or_sound,
+     eval_range_and_sound,eval_range_xor_sound,eval_range_eq_sound,
+     eval_range_shl_sound,eval_range_shr_sound,eval_range_sar_sound] @
+    map (fn opc => SIMP_RULE (srw_ss()) [] (Q.SPEC opc eval_range_compare_sound))
+      [`LT`,`GT`,`SLT`,`SGT`] @
+    [REWRITE_RULE [GSYM venomExecSemanticsTheory.safe_div_def] eval_range_div_sound,
+     REWRITE_RULE [GSYM venomExecSemanticsTheory.safe_mod_def] eval_range_mod_sound,
+     REWRITE_RULE [GSYM venomExecSemanticsTheory.safe_sdiv_def] eval_range_sdiv_sound,
+     REWRITE_RULE [GSYM venomExecSemanticsTheory.safe_smod_def] eval_range_smod_sound,
+     REWRITE_RULE [GSYM venomExecSemanticsTheory.evm_byte_def] eval_range_byte_sound]))
+QED
+
+Theorem trial_const_try_fold_range[local]:
+  (!v w. const_lookup sl v = CL_Const w ==> in_range (rs_lookup rs v) w) /\
+  const_try_fold opc sl ops = CL_Const w ==>
+  in_range (eval_range opc (MAP (operand_range rs) ops) (MAP operand_lit ops)) w
+Proof
+  strip_tac >> gvs[const_try_fold_def,AllCaseEqs()] >>
+  drule_all trial_const_eval_ops_range >> strip_tac >>
+  irule trial_const_eval_arith_range >> metis_tac[]
+QED
+
+Theorem trial_rs_lookup_write[local]:
+  rs_lookup (rs_write rs out r) v =
+  if v = out then r else rs_lookup rs v
+Proof
+  Cases_on `r` >> simp[rs_write_def,vr_is_top_def,rs_lookup_def,
+                       DOMSUB_FLOOKUP_THM,FLOOKUP_UPDATE] >> rw[]
+QED
+
+Theorem trial_const_range_transfer[local]:
+  inst_wf i /\ lat.sl_executable /\
+  (!v w. const_lookup lat.sl_vals v = CL_Const w ==> in_range (rs_lookup rs v) w) ==>
+  !v w. const_lookup (sccp_transfer_inst fn i lat).sl_vals v = CL_Const w ==>
+    in_range (rs_lookup (range_evaluate_inst dfg i rs) v) w
+Proof
+  strip_tac >> rpt gen_tac >> strip_tac >> Cases_on `i.inst_opcode = PHI`
+  >- (`?out. i.inst_outputs = [out]` by gvs[inst_wf_def,LENGTH_EQ_1] >>
+      gvs[sccp_transfer_inst_def,range_evaluate_inst_def] >>
+      Cases_on `v = out` >> gvs[rs_lookup_def,DOMSUB_FLOOKUP_THM,in_range_top]) >>
+  Cases_on `is_terminator i.inst_opcode`
+  >- (`i.inst_outputs = []` by metis_tac[terminator_no_outputs] >>
+      gvs[sccp_transfer_terminator_vals,range_evaluate_inst_def]) >>
+  Cases_on `i.inst_outputs` >> gvs[range_evaluate_inst_def,sccp_transfer_inst_def] >>
+  rename1 `i.inst_outputs = out::rest` >> Cases_on `rest` >>
+  gvs[rs_lookup_def,in_range_top] >>
+  Cases_on `i.inst_opcode = ASSIGN` >> gvs[]
+  >- (`LENGTH i.inst_operands = 1` by gvs[inst_wf_def] >>
+      gvs[LENGTH_EQ_1,eval_range_def,eval_range_assign_def] >>
+      simp[GSYM rs_lookup_def,trial_rs_lookup_write] >>
+      Cases_on `v = out` >> gvs[const_lookup_def,FLOOKUP_UPDATE] >>
+      metis_tac[trial_const_operand_range,const_lookup_def,rs_lookup_def]) >>
+  Cases_on `is_sccp_foldable i.inst_opcode` >> gvs[] >>
+  simp[GSYM rs_lookup_def,trial_rs_lookup_write] >>
+  Cases_on `v = out` >> gvs[const_lookup_def,FLOOKUP_UPDATE] >>
+  metis_tac[trial_const_try_fold_range,const_lookup_def,rs_lookup_def]
+QED
+
+Theorem trial_range_intra[local]:
+  wf_function fn /\ MEM lbl (cfg_analyze fn).cfg_dfs_pre /\
+  lookup_block lbl fn.fn_blocks = SOME bb /\ SUC n <= LENGTH bb.bb_instructions ==>
+  range_at_inst (range_analyze fn) lbl (SUC n) =
+  range_evaluate_inst (dfg_build_function fn) (EL n bb.bb_instructions)
+    (range_at_inst (range_analyze fn) lbl n)
+Proof
+  strip_tac >> drule_all range_intra_transfer >> simp[range_at_inst_def] >>
+  Cases_on `df_widen_at NONE (range_analyze fn) lbl n` >>
+  simp[range_transfer_opt_def,range_unwrap_def]
+QED
+
+Theorem trial_const_range_fold:
+  wf_function fn /\ fn_inst_wf fn /\ MEM lbl (cfg_analyze fn).cfg_dfs_pre /\
+  lookup_block lbl fn.fn_blocks = SOME bb /\
+  a.sl_executable /\
+  (!v w. const_lookup a.sl_vals v = CL_Const w ==>
+    in_range (rs_lookup (range_at_inst (range_analyze fn) lbl k) v) w) ==>
+  !n. k + n <= LENGTH bb.bb_instructions ==>
+    !v w. const_lookup (FOLDL (\lat i. sccp_transfer_inst fn i lat) a
+             (TAKE n (DROP k bb.bb_instructions))).sl_vals v = CL_Const w ==>
+    in_range (rs_lookup (range_at_inst (range_analyze fn) lbl (k+n)) v) w
+Proof
+  strip_tac >> Induct >> simp[] >> strip_tac >>
+  `n < LENGTH (DROP k bb.bb_instructions)` by simp[] >>
+  simp[rich_listTheory.TAKE_SUC_BY_TAKE,FOLDL_SNOC,EL_DROP] >>
+  `k + SUC n = SUC (k+n)` by decide_tac >> simp[] >>
+  `SUC (k+n) <= LENGTH bb.bb_instructions` by decide_tac >>
+  drule_all trial_range_intra >> disch_then SUBST1_TAC >>
+  rpt gen_tac >> strip_tac >>
+  `MEM (EL (k+n) bb.bb_instructions) bb.bb_instructions` by simp[EL_MEM] >>
+  `MEM bb fn.fn_blocks` by metis_tac[lookup_block_MEM] >>
+  `inst_wf (EL (k+n) bb.bb_instructions)` by metis_tac[fn_inst_wf_def] >>
+  `k+n <= LENGTH bb.bb_instructions` by decide_tac >>
+  irule (INST_TYPE [alpha |-> ``:dfg_analysis``] trial_const_range_transfer) >> simp[] >>
+  qexistsl [`fn`,`FOLDL (\lat i. sccp_transfer_inst fn i lat) a
+      (TAKE n (DROP k bb.bb_instructions))`] >>
+  simp[trial_sccp_fold_exec] >> metis_tac[]
+QED
+
+Theorem trial_range_singleton[local]:
+  in_range_state rs (FEMPTY |+ (v,w)) <=> in_range (rs_lookup rs v) w
+Proof
+  simp[in_range_state_def,FLOOKUP_UPDATE,rs_lookup_def] >>
+  Cases_on `FLOOKUP rs v` >> simp[in_range_top] >> metis_tac[]
+QED
+
+Theorem trial_range_join_lookup[local]:
+  (in_range (rs_lookup (range_unwrap a) v) w /\ IS_SOME a ==>
+    in_range (rs_lookup (range_unwrap (range_join_opt a b)) v) w) /\
+  (in_range (rs_lookup (range_unwrap b) v) w /\ IS_SOME b ==>
+    in_range (rs_lookup (range_unwrap (range_join_opt a b)) v) w)
+Proof
+  Cases_on `a` >> Cases_on `b` >>
+  simp[range_join_opt_def,range_unwrap_def,GSYM trial_range_singleton] >>
+  metis_tac[range_normalize_sound,range_join_two_sound_l,range_join_two_sound_r]
+QED
+
+Theorem trial_range_join_some[local]:
+  IS_SOME a ==> IS_SOME (range_join_opt a b)
+Proof
+  Cases_on `a` >> Cases_on `b` >> simp[range_join_opt_def]
+QED
+
+Theorem trial_range_fold_join_left[local]:
+  !xs a. IS_SOME a /\ in_range (rs_lookup (range_unwrap a) v) w ==>
+    in_range (rs_lookup (range_unwrap (FOLDL range_join_opt a xs)) v) w
+Proof
+  Induct >> simp[] >> rpt strip_tac >> first_x_assum irule >>
+  metis_tac[trial_range_join_lookup,trial_range_join_some]
+QED
+
+Theorem trial_range_fold_join_member[local]:
+  !xs a b. MEM b xs /\ IS_SOME b /\ in_range (rs_lookup (range_unwrap b) v) w ==>
+    in_range (rs_lookup (range_unwrap (FOLDL range_join_opt a xs)) v) w
+Proof
+  Induct >> simp[] >> rpt strip_tac >> gvs[]
+  >- (irule trial_range_fold_join_left >>
+      conj_tac >- (Cases_on `a` >> Cases_on `b` >> gvs[range_join_opt_def]) >>
+      metis_tac[trial_range_join_lookup]) >>
+  metis_tac[]
+QED
+
+Theorem trial_range_jmp_entry:
+  wf_function fn /\ MEM u (cfg_analyze fn).cfg_dfs_pre /\
+  MEM v (cfg_analyze fn).cfg_dfs_pre /\
+  MEM u (cfg_preds_of (cfg_analyze fn) v) /\
+  lookup_block u fn.fn_blocks = SOME ub /\
+  lookup_block v fn.fn_blocks = SOME vb /\
+  ub.bb_instructions <> [] /\ (LAST ub.bb_instructions).inst_opcode = JMP /\
+  in_range (rs_lookup (range_at_inst (range_analyze fn) u (LENGTH ub.bb_instructions)) x) w ==>
+  in_range (rs_lookup (range_at_inst (range_analyze fn) v 0) x) w
+Proof
+  strip_tac >>
+  `MEM ub fn.fn_blocks /\ ub.bb_label = u` by
+    metis_tac[lookup_block_MEM,lookup_block_label] >>
+  `ALL_DISTINCT (fn_labels fn)` by fs[wf_function_def] >>
+  `?rs. df_widen_at NONE (range_analyze fn) u (LENGTH ub.bb_instructions) = SOME rs` by
+    (mp_tac (Q.SPECL [`fn`,`ub`,`LENGTH ub.bb_instructions`] range_widen_at_some) >> Cases_on `ub.bb_instructions` >> fs[]) >>
+  qabbrev_tac `ra = range_analyze fn` >>
+  qabbrev_tac `bd = df_widen_boundary NONE ra u` >>
+  `range_join_opt bd (SOME rs) = bd` by
+    (mp_tac (Q.SPECL [`fn`,`u`] range_fixpoint_absorbs) >>
+     simp[Abbr `ra`,Abbr `bd`] >> metis_tac[]) >>
+  `IS_SOME bd` by (Cases_on `bd` >> gvs[range_join_opt_def]) >>
+  `in_range (rs_lookup (range_unwrap bd) x) w` by
+    (fs[range_at_inst_def,range_unwrap_def] >>
+     mp_tac (Q.INST [`a` |-> `bd`,`b` |-> `SOME rs`,`v` |-> `x`,`w` |-> `w`]
+       trial_range_join_lookup) >> simp[range_unwrap_def]) >>
+  qabbrev_tac `es = MAP (\nbr. range_edge_transfer_opt (dfg_build_function fn,fn.fn_blocks)
+          nbr v (df_widen_boundary NONE ra nbr)) (cfg_preds_of (cfg_analyze fn) v)` >>
+  `MEM bd es` by
+    (simp[Abbr `es`,MEM_MAP] >> qexists_tac `u` >> simp[] >>
+     Cases_on `bd` >> fs[range_edge_transfer_opt_def,range_branch_refine_def]) >>
+  `es <> []` by metis_tac[MEM] >>
+  `df_widen_at NONE ra v 0 = df_widen_entry NONE ra v` by
+    metis_tac[range_entry_eq,Abbr `ra`] >>
+  qabbrev_tac `ent = df_widen_entry NONE ra v` >>
+  `ent = NONE \/ ent = SOME FEMPTY \/ ent = FOLDL range_join_opt NONE es` by
+    (mp_tac (SIMP_RULE std_ss [LET_THM] (Q.SPECL [`fn`,`v`] range_fixpoint_absorbs)) >>
+     simp[] >>
+     qpat_x_assum `Abbrev (ra = _)` (fn th => REWRITE_TAC [GSYM (REWRITE_RULE [markerTheory.Abbrev_def] th)]) >>
+     qpat_x_assum `Abbrev (es = _)` (fn th => REWRITE_TAC [GSYM (REWRITE_RULE [markerTheory.Abbrev_def] th)]) >>
+     qpat_x_assum `Abbrev (ent = _)` (fn th => REWRITE_TAC [GSYM (REWRITE_RULE [markerTheory.Abbrev_def] th)]) >>
+     Cases_on `es` >> gvs[] >> IF_CASES_TAC >> simp[] >>
+     metis_tac[range_widen_opt_fixpoint_cases]) >>
+  fs[range_at_inst_def,range_unwrap_def,rs_lookup_def,in_range_top] >>
+  metis_tac[trial_range_fold_join_member,rs_lookup_def]
+QED
+
+Theorem trial_phi_prefix_members[local]:
+  !is. (!i j. i < j /\ j < LENGTH is /\ (EL j is).inst_opcode = PHI ==>
+                       (EL i is).inst_opcode = PHI) ==>
+    !j. j < LENGTH is /\ (EL j is).inst_opcode = PHI ==> j < phi_prefix_length is
+Proof
+  Induct >> simp[venomExecSemanticsTheory.phi_prefix_length_def] >> rpt strip_tac >>
+  Cases_on `j` >> gvs[] >>
+  `h.inst_opcode = PHI` by (first_x_assum (qspecl_then [`0`,`SUC n`] mp_tac) >> simp[]) >>
+  simp[] >> first_x_assum irule >> simp[] >>
+  rpt strip_tac >> first_x_assum (qspecl_then [`SUC i`,`SUC j`] mp_tac) >> simp[]
+QED
+
+Theorem trial_range_phi_prefix[local]:
+  wf_function fn /\ fn_inst_wf fn /\ lookup_block lbl fn.fn_blocks = SOME bb /\
+  MEM lbl (cfg_analyze fn).cfg_dfs_pre /\
+  in_range (rs_lookup (range_at_inst (range_analyze fn) lbl 0) x) w ==>
+  !k. k <= phi_prefix_length bb.bb_instructions ==>
+    in_range (rs_lookup (range_at_inst (range_analyze fn) lbl k) x) w
+Proof
+  strip_tac >> Induct >> simp[] >> strip_tac >>
+  `SUC k <= LENGTH bb.bb_instructions` by metis_tac[phi_prefix_length_le,arithmeticTheory.LESS_EQ_TRANS] >>
+  `(EL k bb.bb_instructions).inst_opcode = PHI` by metis_tac[phi_prefix_length_el_phi,arithmeticTheory.LESS_EQ] >>
+  `MEM bb fn.fn_blocks /\ MEM (EL k bb.bb_instructions) bb.bb_instructions` by
+    metis_tac[lookup_block_MEM,EL_MEM,arithmeticTheory.LESS_EQ] >>
+  `inst_wf (EL k bb.bb_instructions)` by metis_tac[fn_inst_wf_def] >>
+  `?out. (EL k bb.bb_instructions).inst_outputs = [out]` by gvs[inst_wf_def,LENGTH_EQ_1] >>
+  drule_all trial_range_intra >> simp[range_evaluate_inst_def] >>
+  Cases_on `x = out` >> simp[rs_lookup_def,DOMSUB_FLOOKUP_THM,in_range_top] >>
+  `k <= phi_prefix_length bb.bb_instructions` by decide_tac >> res_tac >>
+  fs[rs_lookup_def]
+QED
+
+Theorem trial_range_phi_values:
+  wf_function fn /\ fn_inst_wf fn /\ lookup_block lbl fn.fn_blocks = SOME bb /\
+  MEM lbl (cfg_analyze fn).cfg_dfs_pre /\
+  (!x w. const_lookup a.sl_vals x = CL_Const w ==>
+    in_range (rs_lookup (range_at_inst (range_analyze fn) lbl 0) x) w) ==>
+  !x w. const_lookup (sccp_eval_phis_for_edge src a.sl_vals bb.bb_instructions a).sl_vals x = CL_Const w ==>
+    in_range (rs_lookup (range_at_inst (range_analyze fn) lbl (phi_prefix_length bb.bb_instructions)) x) w
+Proof
+  strip_tac >> rpt strip_tac >>
+  Cases_on `?i. MEM i bb.bb_instructions /\ i.inst_opcode = PHI /\ MEM x i.inst_outputs`
+  >- (pop_assum (qx_choose_then `i` strip_assume_tac) >>
+      qpat_x_assum `MEM i bb.bb_instructions` mp_tac >>
+      simp[MEM_EL] >> disch_then (qx_choose_then `j` strip_assume_tac) >>
+      `bb_well_formed bb` by metis_tac[wf_function_def,lookup_block_MEM] >>
+      `j < phi_prefix_length bb.bb_instructions` by
+        (mp_tac (Q.SPEC `bb.bb_instructions` trial_phi_prefix_members) >> fs[bb_well_formed_def] >> metis_tac[]) >>
+      `bb.bb_label = lbl` by metis_tac[lookup_block_label] >>
+      simp[range_at_inst_def,rs_lookup_def] >>
+      Cases_on `df_widen_at NONE (range_analyze fn) lbl (phi_prefix_length bb.bb_instructions)` >>
+      simp[range_unwrap_def,in_range_top] >>
+      CASE_TAC >> simp[in_range_top] >>
+      rename1 `FLOOKUP rs x = SOME r` >>
+      mp_tac (Q.SPECL [`fn`,`bb`,`phi_prefix_length bb.bb_instructions`,`rs`,`x`,`r`]
+        df_at_phi_prefix_no_range_output) >> simp[] >> metis_tac[]) >>
+  `FLOOKUP (sccp_eval_phis_for_edge src a.sl_vals bb.bb_instructions a).sl_vals x =
+    FLOOKUP a.sl_vals x` by metis_tac[sccp_eval_phis_preserves_non_phi] >>
+  `const_lookup a.sl_vals x = CL_Const w` by fs[const_lookup_def] >>
+  irule trial_range_phi_prefix >> simp[] >> metis_tac[arithmeticTheory.LESS_EQ_REFL]
+QED
+
+
+Theorem trial_sccp_fresh_step_keeps_consts[local]:
+  (!x c. MEM x i.inst_outputs ==> const_lookup a.sl_vals x <> CL_Const c) ==>
+  !v w. const_lookup a.sl_vals v = CL_Const w ==>
+  const_lookup (sccp_transfer_inst fn i a).sl_vals v = CL_Const w
+Proof
+  rpt strip_tac >>
+  `~MEM v i.inst_outputs` by metis_tac[] >>
+  imp_res_tac sccp_transfer_non_output_flookup >> fs[const_lookup_def]
+QED
+
+Theorem trial_sccp_known_output_not_new[local]:
+  ~MEM v i.inst_outputs /\
+  const_lookup (sccp_transfer_inst fn i a).sl_vals v = CL_Const w ==>
+  const_lookup a.sl_vals v = CL_Const w
+Proof
+  strip_tac >> imp_res_tac sccp_transfer_non_output_flookup >> fs[const_lookup_def]
+QED
+
+Theorem trial_sccp_fresh_step_invariant[local]:
+  ssa_form fn /\ MEM i (fn_insts fn) /\ inst_wf i /\ a.sl_executable /\
+  (!v c. MEM v i.inst_outputs ==> const_lookup a.sl_vals v <> CL_Const c) /\
+  (!p x w. MEM p (fn_insts fn) /\ p.inst_outputs = [x] /\ is_sccp_foldable p.inst_opcode /\
+     const_lookup a.sl_vals x = CL_Const w ==> const_try_fold p.inst_opcode a.sl_vals p.inst_operands = CL_Const w) ==>
+  !p x w. MEM p (fn_insts fn) /\ p.inst_outputs = [x] /\ is_sccp_foldable p.inst_opcode /\
+     const_lookup (sccp_transfer_inst fn i a).sl_vals x = CL_Const w ==>
+     const_try_fold p.inst_opcode (sccp_transfer_inst fn i a).sl_vals p.inst_operands = CL_Const w
+Proof
+  strip_tac >> rpt gen_tac >> strip_tac >>
+  irule trial_const_try_fold_outputs >> qexists_tac `a.sl_vals` >>
+  conj_tac >- metis_tac[trial_sccp_fresh_step_keeps_consts] >>
+  Cases_on `MEM x i.inst_outputs`
+  >- (`p = i` by metis_tac[m2v_ssa_one_def,m2v_unique_def_owner,MEM] >> gvs[] >>
+      `i.inst_opcode <> PHI /\ i.inst_opcode <> ASSIGN /\ ~is_terminator i.inst_opcode` by
+        (Cases_on `i.inst_opcode` >> gvs[is_sccp_foldable_def,is_terminator_def]) >>
+      gvs[sccp_transfer_inst_def,const_lookup_def,FLOOKUP_UPDATE]) >>
+  metis_tac[trial_sccp_known_output_not_new]
+QED
+
+Theorem trial_sccp_fold_non_output[local]:
+  !is a. (!i. MEM i is ==> ~MEM x i.inst_outputs) ==>
+  const_lookup (FOLDL (\lat i. sccp_transfer_inst fn i lat) a is).sl_vals x =
+  const_lookup a.sl_vals x
+Proof
+  Induct >> simp[] >> rpt strip_tac >>
+  `~MEM x h.inst_outputs` by metis_tac[] >>
+  imp_res_tac sccp_transfer_non_output_flookup >> fs[const_lookup_def]
+QED
+
+Theorem trial_sccp_fold_arith_invariant:
+  ssa_form fn /\ fn_inst_wf fn ==>
+  !is a.
+    EVERY (\i. MEM i (fn_insts fn)) is /\
+    ALL_DISTINCT (FLAT (MAP (\i. i.inst_outputs) is)) /\ a.sl_executable /\
+    (!i x c. MEM i is /\ MEM x i.inst_outputs ==> const_lookup a.sl_vals x <> CL_Const c) /\
+    (!p x w. MEM p (fn_insts fn) /\ p.inst_outputs = [x] /\ is_sccp_foldable p.inst_opcode /\
+       const_lookup a.sl_vals x = CL_Const w ==> const_try_fold p.inst_opcode a.sl_vals p.inst_operands = CL_Const w) ==>
+    !p x w. MEM p (fn_insts fn) /\ p.inst_outputs = [x] /\ is_sccp_foldable p.inst_opcode /\
+       const_lookup (FOLDL (\lat i. sccp_transfer_inst fn i lat) a is).sl_vals x = CL_Const w ==>
+       const_try_fold p.inst_opcode (FOLDL (\lat i. sccp_transfer_inst fn i lat) a is).sl_vals p.inst_operands = CL_Const w
+Proof
+  strip_tac >> Induct >> simp[] >> rpt strip_tac >>
+  last_x_assum (qspec_then `sccp_transfer_inst fn h a` mp_tac) >>
+  simp[sccp_transfer_executable] >>
+  `inst_wf h` by metis_tac[fn_inst_wf_def,fn_insts_mem_block] >>
+  `!i vv c. MEM i is /\ MEM vv i.inst_outputs ==>
+      const_lookup (sccp_transfer_inst fn h a).sl_vals vv <> CL_Const c` by
+    (rpt strip_tac >> `~MEM vv h.inst_outputs` by
+      (fs[ALL_DISTINCT_APPEND,MEM_FLAT,MEM_MAP] >> metis_tac[]) >>
+     metis_tac[trial_sccp_known_output_not_new]) >>
+  `!p x w. MEM p (fn_insts fn) /\ p.inst_outputs = [x] /\ is_sccp_foldable p.inst_opcode /\
+      const_lookup (sccp_transfer_inst fn h a).sl_vals x = CL_Const w ==>
+      const_try_fold p.inst_opcode (sccp_transfer_inst fn h a).sl_vals p.inst_operands = CL_Const w` by
+     (mp_tac (Q.INST [`i` |-> `h`,`a` |-> `a`,`fn` |-> `fn`] trial_sccp_fresh_step_invariant) >>
+      simp[] >> metis_tac[]) >>
+  fs[ALL_DISTINCT_APPEND] >> metis_tac[]
+QED
+
+Theorem trial_sccp_phis_arith_invariant:
+  ssa_form fn /\ EVERY (\i. MEM i (fn_insts fn)) is /\
+  (!i x c. MEM i is /\ i.inst_opcode = PHI /\ MEM x i.inst_outputs ==>
+    const_lookup a.sl_vals x <> CL_Const c) /\
+  (!p x w. MEM p (fn_insts fn) /\ p.inst_outputs = [x] /\ is_sccp_foldable p.inst_opcode /\
+    const_lookup a.sl_vals x = CL_Const w ==> const_try_fold p.inst_opcode a.sl_vals p.inst_operands = CL_Const w) ==>
+  !p x w. MEM p (fn_insts fn) /\ p.inst_outputs = [x] /\ is_sccp_foldable p.inst_opcode /\
+    const_lookup (sccp_eval_phis_for_edge src a.sl_vals is a).sl_vals x = CL_Const w ==>
+    const_try_fold p.inst_opcode (sccp_eval_phis_for_edge src a.sl_vals is a).sl_vals p.inst_operands = CL_Const w
+Proof
+  strip_tac >> rpt strip_tac >>
+  irule trial_const_try_fold_outputs >> qexists_tac `a.sl_vals` >>
+  conj_tac >- (rpt strip_tac >>
+    `!i. MEM i is /\ i.inst_opcode = PHI ==> ~MEM v i.inst_outputs` by metis_tac[] >>
+    imp_res_tac sccp_eval_phis_preserves_non_phi >> fs[const_lookup_def]) >>
+  `!i. MEM i is /\ i.inst_opcode = PHI ==> ~MEM x i.inst_outputs` by
+    (rpt strip_tac >> `MEM i (fn_insts fn)` by fs[EVERY_MEM] >>
+     `i = p` by metis_tac[m2v_ssa_one_def,m2v_unique_def_owner,MEM] >>
+     fs[is_sccp_foldable_def]) >>
+  imp_res_tac sccp_eval_phis_preserves_non_phi >> fs[const_lookup_def] >> metis_tac[]
+QED
+
+Theorem trial_const_chain_prev[local]:
+  ao_chain_edges (fn_insts fn) chn /\ SUC n < LENGTH chn /\
+  (!p x w. MEM p (fn_insts fn) /\ p.inst_outputs = [x] /\ is_sccp_foldable p.inst_opcode /\
+    const_lookup sl x = CL_Const w ==> const_try_fold p.inst_opcode sl p.inst_operands = CL_Const w) /\
+  const_eval_operand sl (EL (SUC n) chn) = CL_Const w ==>
+  ?c. const_eval_operand sl (EL n chn) = CL_Const c /\ w = (if c = 0w then 1w else 0w)
+Proof
+  strip_tac >>
+  `?p x. MEM p (fn_insts fn) /\ p.inst_opcode = ISZERO /\
+    p.inst_operands = [EL n chn] /\ p.inst_outputs = [x] /\ EL (SUC n) chn = Var x` by
+    metis_tac[ao_chain_edges_def] >>
+  `const_try_fold ISZERO sl [EL n chn] = CL_Const w` by
+    (fs[const_eval_operand_def] >> metis_tac[is_sccp_foldable_def]) >>
+  qpat_x_assum `const_try_fold _ _ _ = _` mp_tac >>
+  simp[const_try_fold_def,const_eval_ops_def] >>
+  Cases_on `const_eval_operand sl (EL n chn)` >>
+  simp[const_eval_arith_def,oneline venomExecSemanticsTheory.bool_to_word_def]
+QED
+
+Theorem trial_const_chain_known[local]:
+  ao_chain_edges (fn_insts fn) chn /\
+  (!p x w. MEM p (fn_insts fn) /\ p.inst_outputs = [x] /\ is_sccp_foldable p.inst_opcode /\
+    const_lookup sl x = CL_Const w ==> const_try_fold p.inst_opcode sl p.inst_operands = CL_Const w) ==>
+  !n w. n < LENGTH chn /\ const_eval_operand sl (EL n chn) = CL_Const w ==>
+    !j. j <= n ==> ?c. const_eval_operand sl (EL j chn) = CL_Const c
+Proof
+  strip_tac >> Induct >> simp[] >> rpt strip_tac >> Cases_on `j = SUC n` >> gvs[] >>
+  drule_all trial_const_chain_prev >> strip_tac >>
+  `j <= n /\ n < LENGTH chn` by decide_tac >> metis_tac[]
+QED
+
+Theorem trial_const_chain_words[local]:
+  ao_chain_edges (fn_insts fn) chn /\ chn <> [] /\
+  (!p x w. MEM p (fn_insts fn) /\ p.inst_outputs = [x] /\ is_sccp_foldable p.inst_opcode /\
+    const_lookup sl x = CL_Const w ==> const_try_fold p.inst_opcode sl p.inst_operands = CL_Const w) /\
+  const_eval_operand sl (LAST chn) = CL_Const w ==>
+  ?ws. LENGTH ws = LENGTH chn /\ ao_word_chain ws /\ LAST ws = w /\
+       !j. j < LENGTH chn ==> const_eval_operand sl (EL j chn) = CL_Const (EL j ws)
+Proof
+  strip_tac >>
+  `LENGTH chn - 1 < LENGTH chn /\ LAST chn = EL (LENGTH chn - 1) chn` by
+    (Cases_on `chn` >> gvs[LAST_EL]) >>
+  `!j. j < LENGTH chn ==> ?c. const_eval_operand sl (EL j chn) = CL_Const c` by
+    (mp_tac (Q.INST [`fn` |-> `fn`,`sl` |-> `sl`,`chn` |-> `chn`] trial_const_chain_known) >>
+     simp[] >> disch_then (qspecl_then [`LENGTH chn - 1`,`w`] mp_tac) >>
+     fs[] >> rpt strip_tac >> `j <= LENGTH chn - 1` by decide_tac >> metis_tac[]) >>
+  qabbrev_tac `ws = MAP (\op. case const_eval_operand sl op of CL_Const c => c | _ => 0w) chn` >>
+  `LENGTH ws = LENGTH chn` by simp[Abbr `ws`] >>
+  `!j. j < LENGTH chn ==> const_eval_operand sl (EL j chn) = CL_Const (EL j ws)` by
+    (rpt strip_tac >> first_x_assum drule >> strip_tac >> simp[Abbr `ws`,EL_MAP]) >>
+  `ao_word_chain ws` by
+    (simp[ao_word_chain_def] >> rpt strip_tac >>
+     `const_eval_operand sl (EL (SUC j) chn) = CL_Const (EL (SUC j) ws)` by metis_tac[] >>
+     drule_all trial_const_chain_prev >> strip_tac >>
+     `j < LENGTH chn` by decide_tac >> metis_tac[const_val_distinct, const_val_11]) >>
+  `LAST ws = w` by
+    (Cases_on `ws` >> gvs[LAST_EL,arithmeticTheory.PRE_SUB1] >> metis_tac[const_val_11]) >>
+  metis_tac[]
+QED
+
+Theorem trial_const_operand_observation[local]:
+  (!v w. const_lookup sl v = CL_Const w ==> ?c. const_lookup sl' v = CL_Const c /\
+    (w = 0w <=> c = 0w) /\ (ao_main_exact fn v ==> w = c)) /\
+  const_eval_operand sl op = CL_Const w ==>
+  ?c. const_eval_operand sl' op = CL_Const c /\ (w = 0w <=> c = 0w) /\
+      ((!v. op = Var v ==> ao_main_exact fn v) ==> w = c)
+Proof
+  Cases_on `op` >> simp[const_eval_operand_def] >> metis_tac[]
+QED
+
+Theorem trial_const_chain_positive_exact[local]:
+  ao_chain_edges (fn_insts fn) chn /\ 0 < j /\ j < LENGTH chn ==>
+  !v. EL j chn = Var v ==> ao_main_exact fn v
+Proof
+  Cases_on `j` >> simp[] >> strip_tac >>
+  fs[ao_chain_edges_def] >> first_x_assum (qspec_then `n` mp_tac) >>
+  simp[] >> rpt strip_tac >> gvs[] >> metis_tac[ao_main_exact_iszero,MEM]
+QED
+
+Theorem trial_const_resolve_operand[local]:
+  MEM use (fn_insts fn) /\ MEM op use.inst_operands /\
+  (!p x w. MEM p (fn_insts fn) /\ p.inst_outputs = [x] /\ is_sccp_foldable p.inst_opcode /\
+    const_lookup sl x = CL_Const w ==> const_try_fold p.inst_opcode sl p.inst_operands = CL_Const w) /\
+  (!v w. const_lookup sl v = CL_Const w ==> ?c. const_lookup sl' v = CL_Const c /\
+    (w = 0w <=> c = 0w) /\ (ao_main_exact fn v ==> w = c)) /\
+  const_eval_operand sl op = CL_Const w ==>
+  ?c d. const_eval_operand sl (ao_resolve_iszero_op (ao_compute_fn_iszero_targets fn) use.inst_opcode op) = CL_Const c /\
+        const_eval_operand sl' (ao_resolve_iszero_op (ao_compute_fn_iszero_targets fn) use.inst_opcode op) = CL_Const d /\
+        (w = 0w <=> d = 0w) /\
+        (~is_truthy_inst use.inst_opcode ==> w = c /\ w = d)
+Proof
+  strip_tac >>
+  `!v. op = Var v /\ ~is_truthy_inst use.inst_opcode ==> ao_main_exact fn v` by
+    metis_tac[ao_nontruthy_use_exact] >>
+  `?d. const_eval_operand sl' op = CL_Const d /\ (w = 0w <=> d = 0w) /\
+      (~is_truthy_inst use.inst_opcode ==> w = d)` by
+    (mp_tac (Q.INST [`sl` |-> `sl`,`sl'` |-> `sl'`,`fn` |-> `fn`,`op` |-> `op`,`w` |-> `w`]
+      trial_const_operand_observation) >> simp[] >> metis_tac[]) >>
+  Cases_on `op` >> gvs[ao_resolve_iszero_op_def] >>
+  rename1 `MEM (Var x) use.inst_operands` >>
+  Cases_on `ALOOKUP (ao_compute_fn_iszero_targets fn) x` >> simp[] >>
+  Cases_on `use.inst_opcode = ISZERO` >> simp[] >>
+  rename1 `ALOOKUP _ x = SOME chn` >>
+  `chn <> [] /\ LAST chn = Var x /\ ao_chain_edges (fn_insts fn) chn` by
+    (fs[ao_compute_fn_iszero_targets_def] >> metis_tac[ao_compute_iszero_targets_witnesses]) >>
+  `?ws. LENGTH ws = LENGTH chn /\ ao_word_chain ws /\ LAST ws = w /\
+      !j. j < LENGTH chn ==> const_eval_operand sl (EL j chn) = CL_Const (EL j ws)` by
+    (mp_tac (Q.INST [`fn` |-> `fn`,`sl` |-> `sl`,`chn` |-> `chn`,`w` |-> `w`] trial_const_chain_words) >> simp[]) >>
+  qabbrev_tac `depth = LENGTH chn - 1` >>
+  qabbrev_tac `keep = if use.inst_opcode = JNZ \/ use.inst_opcode = ASSERT \/ use.inst_opcode = ASSERT_UNREACHABLE
+    then depth MOD 2 else 2 - depth MOD 2` >>
+  simp[LET_THM] >>
+  Cases_on `keep < depth /\ keep < LENGTH chn` >> simp[] >>
+  `const_eval_operand sl (EL keep chn) = CL_Const (EL keep ws)` by metis_tac[] >>
+  mp_tac (Q.INST [`sl` |-> `sl`,`sl'` |-> `sl'`,`fn` |-> `fn`,
+    `op` |-> `EL keep chn`,`w` |-> `EL keep ws`] trial_const_operand_observation) >>
+  simp[] >> disch_then (qx_choose_then `dd` strip_assume_tac) >>
+  qexists_tac `dd` >> simp[] >>
+  Cases_on `is_truthy_inst use.inst_opcode`
+  >- (`keep = depth MOD 2` by gvs[Abbr `keep`,is_truthy_inst_def] >>
+      `EL keep ws = 0w <=> LAST ws = 0w` by (irule ao_word_chain_keep_truth >> fs[Abbr `depth`]) >> metis_tac[]) >>
+  `keep = 2 - depth MOD 2` by gvs[Abbr `keep`,is_truthy_inst_def] >>
+  `0 < keep` by (`depth MOD 2 < 2` by simp[] >> decide_tac) >>
+  `!v. EL keep chn = Var v ==> ao_main_exact fn v` by metis_tac[trial_const_chain_positive_exact] >>
+  `EL keep ws = LAST ws` by (irule ao_word_chain_keep_exact >> fs[Abbr `depth`]) >>
+  metis_tac[]
+QED
+
+Theorem trial_const_state_view[local]:
+  !sl (s:venom_state). ?r. r.vs_labels = FEMPTY /\
+    !v w. lookup_var v r = SOME w <=> const_lookup sl v = CL_Const w
+Proof
+  rpt gen_tac >>
+  qabbrev_tac `xs = {v | v IN FDOM sl /\ ?w. const_lookup sl v = CL_Const w}` >>
+  `FINITE xs` by
+    (irule pred_setTheory.SUBSET_FINITE >> qexists_tac `FDOM sl` >> simp[Abbr `xs`,pred_setTheory.SUBSET_DEF]) >>
+  qexists_tac `s with <|vs_labels := FEMPTY; vs_vars := FUN_FMAP
+    (\v. case const_lookup sl v of CL_Const c => c | _ => 0w) xs|>` >>
+  simp[venomStateTheory.lookup_var_def,FLOOKUP_FUN_FMAP,Abbr `xs`] >>
+  rpt gen_tac >> Cases_on `FLOOKUP sl v` >>
+  gvs[const_lookup_def,FLOOKUP_DEF] >> Cases_on `sl ' v` >> simp[]
+QED
+
+Theorem trial_const_operand_state[local]:
+  s.vs_labels = FEMPTY /\ (!v w. lookup_var v s = SOME w <=> const_lookup sl v = CL_Const w) ==>
+  !op w. eval_operand op s = SOME w <=> const_eval_operand sl op = CL_Const w
+Proof
+  strip_tac >> Cases >> simp[venomStateTheory.eval_operand_def,const_eval_operand_def]
+QED
+
+Theorem trial_const_eval_ops_state[local]:
+  s.vs_labels = FEMPTY /\ (!v w. lookup_var v s = SOME w <=> const_lookup sl v = CL_Const w) ==>
+  !ops ws. const_eval_ops sl ops = EvalConsts ws <=> MAP (\op. eval_operand op s) ops = MAP SOME ws
+Proof
+  strip_tac >>
+  `!op w. eval_operand op s = SOME w <=> const_eval_operand sl op = CL_Const w` by
+    metis_tac[trial_const_operand_state] >>
+  Induct >> rpt gen_tac >> simp[const_eval_ops_def] >>
+  Cases_on `ws` >> simp[] >>
+  Cases_on `const_eval_operand sl h` >> simp[] >>
+  Cases_on `const_eval_ops sl ops` >> gvs[] >> metis_tac[optionTheory.SOME_11]
+QED
+
+Theorem trial_const_pure1_step[local]:
+  s.vs_labels = FEMPTY /\ (!v w. lookup_var v s = SOME w <=> const_lookup sl v = CL_Const w) ==>
+  (exec_pure1 f i s = OK t <=>
+   ?out a. i.inst_outputs = [out] /\ const_eval_ops sl i.inst_operands = EvalConsts [a] /\
+           t = update_var out (f a) s)
+Proof
+  strip_tac >>
+  `!ops ws. const_eval_ops sl ops = EvalConsts ws <=> MAP (\op. eval_operand op s) ops = MAP SOME ws` by
+    metis_tac[trial_const_eval_ops_state] >>
+  simp[] >> gvs[exec_pure1_def,AllCaseEqs(),MAP_EQ_CONS] >> metis_tac[]
+QED
+
+Theorem trial_const_pure2_step[local]:
+  s.vs_labels = FEMPTY /\ (!v w. lookup_var v s = SOME w <=> const_lookup sl v = CL_Const w) ==>
+  (exec_pure2 f i s = OK t <=>
+    ?out a b. i.inst_outputs = [out] /\ const_eval_ops sl i.inst_operands = EvalConsts [a;b] /\
+              t = update_var out (f a b) s)
+Proof
+  strip_tac >>
+  `!ops ws. const_eval_ops sl ops = EvalConsts ws <=> MAP (\op. eval_operand op s) ops = MAP SOME ws` by
+    metis_tac[trial_const_eval_ops_state] >>
+  simp[] >> gvs[exec_pure2_def,AllCaseEqs(),MAP_EQ_CONS] >> metis_tac[]
+QED
+
+Theorem trial_const_pure3_step[local]:
+  s.vs_labels = FEMPTY /\ (!v w. lookup_var v s = SOME w <=> const_lookup sl v = CL_Const w) ==>
+  (exec_pure3 f i s = OK t <=>
+    ?out a b c. i.inst_outputs = [out] /\ const_eval_ops sl i.inst_operands = EvalConsts [a;b;c] /\
+                t = update_var out (f a b c) s)
+Proof
+  strip_tac >>
+  `!ops ws. const_eval_ops sl ops = EvalConsts ws <=> MAP (\op. eval_operand op s) ops = MAP SOME ws` by
+    metis_tac[trial_const_eval_ops_state] >>
+  simp[] >> gvs[exec_pure3_def,AllCaseEqs(),MAP_EQ_CONS] >> metis_tac[]
+QED
+
+val trial_const_opcode_tac =
+  qpat_assum `i.inst_opcode = _` (fn eq =>
+    let val th = List.find (fn th => aconv (rhs (fst (dest_imp (concl (SPEC_ALL th))))) (rhs (concl eq)))
+          (CONJUNCTS step_inst_base_opcode_eqs) |> valOf
+    in PURE_ONCE_REWRITE_TAC [MATCH_MP th eq] end);
+
+Theorem trial_const_scalar_step[local]:
+  s.vs_labels = FEMPTY /\ (!v w. lookup_var v s = SOME w <=> const_lookup sl v = CL_Const w) /\
+  (i.inst_opcode = ASSIGN \/ is_sccp_foldable i.inst_opcode) ==>
+  (step_inst_base i s = OK t <=>
+    ?out w. i.inst_outputs = [out] /\ t = update_var out w s /\
+      (if i.inst_opcode = ASSIGN then
+        ?op. i.inst_operands = [op] /\ const_eval_operand sl op = CL_Const w
+       else const_try_fold i.inst_opcode sl i.inst_operands = CL_Const w))
+Proof
+  strip_tac >>
+  `!op w. eval_operand op s = SOME w <=> const_eval_operand sl op = CL_Const w` by
+    metis_tac[trial_const_operand_state] >>
+  Cases_on `i.inst_opcode` >> gvs[is_sccp_foldable_def] >>
+  trial_const_opcode_tac >>
+  qpat_assum `s.vs_labels = FEMPTY` (fn labels =>
+    qpat_assum `!v w. lookup_var v s = SOME w <=> const_lookup sl v = CL_Const w` (fn vals =>
+      REWRITE_TAC (map (fn th => MP (Q.INST [`sl` |-> `sl`,`s` |-> `s`] th) (CONJ labels vals))
+        [trial_const_pure1_step,trial_const_pure2_step,trial_const_pure3_step]))) >>
+  gvs[const_try_fold_def,AllCaseEqs(),oneline const_eval_arith_def,PULL_EXISTS] >>
+  rpt (pop_assum kall_tac) >> metis_tac[]
+QED
+
+Theorem trial_const_scalar_transfer[local]:
+  a.sl_executable /\ s.vs_labels = FEMPTY /\
+  (!v w. lookup_var v s = SOME w <=> const_lookup a.sl_vals v = CL_Const w) /\
+  (i.inst_opcode = ASSIGN \/ is_sccp_foldable i.inst_opcode) /\
+  step_inst_base i s = OK t ==>
+  t.vs_labels = FEMPTY /\
+  !v w. lookup_var v t = SOME w <=>
+    const_lookup (sccp_transfer_inst fn i a).sl_vals v = CL_Const w
+Proof
+  strip_tac >>
+  `i.inst_opcode <> PHI /\ ~is_terminator i.inst_opcode` by
+    (Cases_on `i.inst_opcode` >> gvs[is_sccp_foldable_def,is_terminator_def]) >>
+  mp_tac (Q.INST [`sl` |-> `a.sl_vals`] trial_const_scalar_step) >> simp[] >>
+  strip_tac >> gvs[venomStateTheory.update_var_def,venomStateTheory.lookup_var_def] >>
+  Cases_on `i.inst_opcode = ASSIGN` >>
+  gvs[sccp_transfer_inst_def,const_lookup_def,FLOOKUP_UPDATE] >>
+  rpt gen_tac >> IF_CASES_TAC >> simp[]
+QED
+
+Theorem trial_const_scalar_chunk[local]:
+  !xs a s t.
+    EVERY (\i. i.inst_opcode = ASSIGN \/ is_sccp_foldable i.inst_opcode) xs /\
+    a.sl_executable /\ s.vs_labels = FEMPTY /\
+    (!v w. lookup_var v s = SOME w <=> const_lookup a.sl_vals v = CL_Const w) /\
+    ao_cmp_exec_chunk fuel ctx xs s = OK t ==>
+    t.vs_labels = FEMPTY /\
+    !v w. lookup_var v t = SOME w <=>
+      const_lookup (FOLDL (\lat i. sccp_transfer_inst fn i lat) a xs).sl_vals v = CL_Const w
+Proof
+  Induct >> simp[ao_cmp_exec_chunk_def] >> rpt gen_tac >> strip_tac >>
+  `h.inst_opcode <> INVOKE` by (Cases_on `h.inst_opcode` >> gvs[is_sccp_foldable_def]) >>
+  gvs[step_inst_non_invoke,AllCaseEqs()] >>
+  mp_tac (Q.INST [`a` |-> `a`,`s` |-> `s`,`t` |-> `u`,`i` |-> `h`,`fn` |-> `fn`]
+    trial_const_scalar_transfer) >> simp[] >> strip_tac >>
+  first_x_assum irule >>
+  simp[sccp_transfer_executable] >>
+  qexists_tac `u with vs_inst_idx := SUC s.vs_inst_idx` >>
+  simp[venomStateTheory.lookup_var_def] >> fs[venomStateTheory.lookup_var_def]
+QED
+
+Theorem trial_every_if[local]:
+  EVERY P (if c then xs else ys) <=> (c ==> EVERY P xs) /\ (~c ==> EVERY P ys)
+Proof
+  Cases_on `c` >> simp[]
+QED
+
+Theorem trial_ao_peephole_scalar[local]:
+  i.inst_opcode = ASSIGN \/ is_sccp_foldable i.inst_opcode ==>
+  EVERY (\k. k.inst_opcode = ASSIGN \/ is_sccp_foldable k.inst_opcode)
+    (ao_peephole_inst dfg ra lbl idx fr i)
+Proof
+  strip_tac >>
+  `?id1 x1. fr "not" = (id1,x1)` by metis_tac[pairTheory.PAIR] >>
+  `?id2 x2. fr "iz" = (id2,x2)` by metis_tac[pairTheory.PAIR] >>
+  `?id3 x3. fr "xor" = (id3,x3)` by metis_tac[pairTheory.PAIR] >>
+  Cases_on `i.inst_operands` >>
+  simp[ao_peephole_inst_def] >> rpt (IF_CASES_TAC >> simp[]) >>
+  gvs[ao_opt_shift_def,ao_opt_signextend_def,ao_opt_exp_def,ao_opt_addsub_def,
+      ao_opt_and_def,ao_opt_muldiv_def,ao_opt_or_def,ao_opt_eq_def,
+      ao_opt_comparator_def,is_sccp_foldable_def] >>
+  Cases_on `t` >> gvs[is_sccp_foldable_def] >> Cases_on `t'` >> gvs[is_sccp_foldable_def] >>
+  rpt (IF_CASES_TAC >> gvs[LET_THM,is_sccp_foldable_def]) >>
+  rpt (CASE_TAC >> gvs[is_sccp_foldable_def,LET_THM,
+    ao_cmp_prefer_iz_zero_def,ao_cmp_prefer_iz_max_def,ao_cmp_prefer_iz_general_def]) >>
+  pairarg_tac >>
+  qpat_assum `_ = (almost_always,never,almost_never)` (fn th => REWRITE_TAC[th]) >>
+  gvs[trial_every_if,is_sccp_foldable_def,ao_cmp_prefer_iz_zero_def,
+    ao_cmp_prefer_iz_max_def,ao_cmp_prefer_iz_general_def]
+QED
+
+Theorem trial_ao_post_flip_scalar[local]:
+  EVERY (\k. k.inst_opcode = ASSIGN \/ is_sccp_foldable k.inst_opcode) xs ==>
+  EVERY (\k. k.inst_opcode = ASSIGN \/ is_sccp_foldable k.inst_opcode)
+    (ao_post_flip_result xs)
+Proof
+  simp[EVERY_MEM] >> metis_tac[ao_post_flip_result_mem,ao_post_flip_inst_shape]
+QED
+
+Theorem trial_const_eval_ops_member[local]:
+  !ops ws. const_eval_ops sl ops = EvalConsts ws ==>
+    !op. MEM op ops ==> ?w. const_eval_operand sl op = CL_Const w
+Proof
+  Induct >> simp[const_eval_ops_def] >> rpt gen_tac >>
+  Cases_on `const_eval_operand sl h` >> simp[] >>
+  Cases_on `const_eval_ops sl ops` >> gvs[] >> metis_tac[]
+QED
+
+Theorem trial_const_resolve_values[local]:
+  (!op w. MEM op ops /\ const_eval_operand sl op = CL_Const w ==>
+    const_eval_operand sl' (f op) = CL_Const w) /\
+  const_eval_ops sl ops = EvalConsts ws ==>
+  const_eval_ops sl' (MAP f ops) = EvalConsts ws
+Proof
+  qid_spec_tac `ws` >> qid_spec_tac `ops` >> Induct >> simp[const_eval_ops_def] >>
+  rpt gen_tac >> strip_tac >> Cases_on `const_eval_operand sl h` >> gvs[] >>
+  Cases_on `const_eval_ops sl ops` >> gvs[] >>
+  first_x_assum (qspecl_then [`h`,`c`] mp_tac) >> simp[]
+QED
+
+Theorem trial_ao_peephole_constant[local]:
+  MEM i.inst_opcode [SHL; SHR; SAR; SIGNEXTEND; Exp; ADD; SUB; XOR; AND; MUL;
+                    Div; SDIV; Mod; SMOD; OR; EQ; GT; LT; SGT; SLT] /\
+  i.inst_outputs = [x] /\ a.sl_executable /\
+  const_try_fold i.inst_opcode a.sl_vals i.inst_operands = CL_Const v /\
+  SND (fr "not") <> SND (fr "iz") /\
+  (!y. y = SND (fr "not") \/ y = SND (fr "iz") ==>
+       ~MEM (Var y) i.inst_operands /\ y <> x) /\ fr "xor" = fr "not" /\
+  (!op w. MEM op i.inst_operands /\ const_eval_operand a.sl_vals op = CL_Const w ==>
+    in_range (range_get_range ra lbl idx op) w) ==>
+  ?w. const_lookup (FOLDL (\lat k. sccp_transfer_inst fn k lat) a
+          (ao_post_flip_result (ao_peephole_inst dfg ra lbl idx fr i))).sl_vals x = CL_Const w /\
+      (w = v \/ (i.inst_opcode = OR /\ ao_all_truthy dfg i /\ w = 1w /\ v <> 0w))
+Proof
+  strip_tac >>
+  `is_sccp_foldable i.inst_opcode /\ i.inst_opcode <> ASSIGN` by gvs[MEM,is_sccp_foldable_def] >>
+  `?s. s.vs_labels = FEMPTY /\ !z w. lookup_var z s = SOME w <=>
+      const_lookup a.sl_vals z = CL_Const w` by metis_tac[trial_const_state_view] >>
+  `step_inst_base i s = OK (update_var x v s)` by
+    (mp_tac (Q.INST [`sl` |-> `a.sl_vals`, `t` |-> `update_var x v s`] trial_const_scalar_step) >>
+     simp[] >> metis_tac[]) >>
+  `!op w. MEM op i.inst_operands /\ eval_operand op s = SOME w ==>
+    in_range (range_get_range ra lbl idx op) w` by metis_tac[trial_const_operand_state] >>
+  mp_tac (Q.SPECL [`i`,`s`,`x`,`v`,`dfg`,`ra`,`lbl`,`idx`,`fr`,`0`,`ctx`]
+    ao_peephole_scalar_write_chunk) >> asm_rewrite_tac[MEM] >>
+  disch_then (qx_choose_then `w` (qx_choose_then `u` strip_assume_tac)) >>
+  qabbrev_tac `xs = ao_post_flip_result (ao_peephole_inst dfg ra lbl idx fr i)` >>
+  `ao_cmp_exec_chunk 0 ctx xs s = OK u` by metis_tac[ao_post_flip_result_chunk_ok] >>
+  `EVERY (\k. k.inst_opcode = ASSIGN \/ is_sccp_foldable k.inst_opcode) xs` by
+    (simp[Abbr `xs`] >> metis_tac[trial_ao_post_flip_scalar,trial_ao_peephole_scalar]) >>
+  mp_tac (Q.SPECL [`xs`,`a`,`s`,`u`] (Q.INST [`fuel` |-> `0`,`fn` |-> `fn`,`ctx` |-> `ctx`]
+    trial_const_scalar_chunk)) >> simp[] >> strip_tac >>
+  qexists_tac `w` >> simp[] >>
+  `x <> SND (fr "not") /\ x <> SND (fr "iz")` by metis_tac[] >>
+  first_x_assum (qspec_then `x` mp_tac) >> simp[venomStateTheory.lookup_var_def,venomStateTheory.update_var_def,FLOOKUP_UPDATE] >>
+  strip_tac >> first_x_assum (qspec_then `w` mp_tac) >> simp[]
+QED
+
+Theorem trial_ao_pre_flip_constant[local]:
+  is_sccp_foldable i.inst_opcode /\ i.inst_outputs = [x] /\
+  const_try_fold i.inst_opcode sl i.inst_operands = CL_Const v ==>
+  const_try_fold (ao_pre_flip_inst i).inst_opcode sl
+    (ao_pre_flip_inst i).inst_operands = CL_Const v
+Proof
+  strip_tac >>
+  `?s. s.vs_labels = FEMPTY /\ !z w. lookup_var z s = SOME w <=>
+       const_lookup sl z = CL_Const w` by metis_tac[trial_const_state_view] >>
+  `step_inst_base i s = OK (update_var x v s)` by
+    (mp_tac (Q.INST [`t` |-> `update_var x v s`] trial_const_scalar_step) >>
+     `i.inst_opcode <> ASSIGN` by (strip_tac >> gvs[is_sccp_foldable_def]) >> simp[] >> metis_tac[]) >>
+  `step_inst_base (ao_pre_flip_inst i) s = OK (update_var x v s)` by metis_tac[ao_pre_flip_base_ok] >>
+  `is_sccp_foldable (ao_pre_flip_inst i).inst_opcode` by
+    (Cases_on `is_comparator i.inst_opcode` >> fs[ao_pre_flip_inst_shape] >>
+     `is_comparator (ao_pre_flip_inst i).inst_opcode` by simp[ao_pre_flip_inst_shape] >>
+     fs[is_comparator_def,is_sccp_foldable_def]) >>
+  mp_tac (Q.INST [`i` |-> `ao_pre_flip_inst i`,`t` |-> `update_var x v s`] trial_const_scalar_step) >>
+  simp[ao_pre_flip_inst_shape] >>
+  `(ao_pre_flip_inst i).inst_opcode <> ASSIGN` by (strip_tac >> gvs[is_sccp_foldable_def]) >>
+  simp[venomStateTheory.update_var_def,venomStateTheory.venom_state_component_equality] >>
+  rpt strip_tac >>
+  qpat_x_assum `_ |+ (x,_) = _ |+ (x,_)` (mp_tac o Q.AP_TERM `\m. FLOOKUP m x`) >>
+  simp[FLOOKUP_UPDATE] >> metis_tac[]
+QED
+
+Theorem trial_ao_resolved_constants[local]:
+  MEM i (fn_insts fn) /\ ~is_truthy_inst i.inst_opcode /\
+  (!p x w. MEM p (fn_insts fn) /\ p.inst_outputs = [x] /\ is_sccp_foldable p.inst_opcode /\
+    const_lookup sl x = CL_Const w ==> const_try_fold p.inst_opcode sl p.inst_operands = CL_Const w) /\
+  (!v w. const_lookup sl v = CL_Const w ==> ?c. const_lookup sl' v = CL_Const c /\
+    (w = 0w <=> c = 0w) /\ (ao_main_exact fn v ==> w = c)) /\
+  const_eval_ops sl i.inst_operands = EvalConsts ws ==>
+  const_eval_ops sl' (ao_resolve_iszero_inst (ao_compute_fn_iszero_targets fn) i).inst_operands = EvalConsts ws /\
+  !op. MEM op (ao_resolve_iszero_inst (ao_compute_fn_iszero_targets fn) i).inst_operands ==>
+    ?w. const_eval_operand sl op = CL_Const w /\ const_eval_operand sl' op = CL_Const w
+Proof
+  strip_tac >>
+  `!op w. MEM op i.inst_operands /\ const_eval_operand sl op = CL_Const w ==>
+    const_eval_operand sl (ao_resolve_iszero_op (ao_compute_fn_iszero_targets fn) i.inst_opcode op) = CL_Const w /\
+    const_eval_operand sl' (ao_resolve_iszero_op (ao_compute_fn_iszero_targets fn) i.inst_opcode op) = CL_Const w` by
+    (rpt strip_tac >>
+     mp_tac (Q.INST [`use` |-> `i`] trial_const_resolve_operand) >> simp[] >> metis_tac[]) >>
+  simp[ao_resolve_iszero_inst_def] >> conj_tac
+  >- (irule trial_const_resolve_values >> qexists_tac `sl` >> simp[] >> metis_tac[]) >>
+  simp[MEM_MAP] >> rpt strip_tac >>
+  `?w. const_eval_operand sl y = CL_Const w` by metis_tac[trial_const_eval_ops_member] >>
+  metis_tac[]
+QED
+
+Theorem trial_ao_peephole_constant_pre_flip[local]:
+  MEM i.inst_opcode [SHL; SHR; SAR; SIGNEXTEND; Exp; ADD; SUB; XOR; AND; MUL;
+                    Div; SDIV; Mod; SMOD; OR; EQ; GT; LT; SGT; SLT] /\
+  i.inst_outputs = [x] /\ a.sl_executable /\
+  const_try_fold i.inst_opcode a.sl_vals i.inst_operands = CL_Const v /\
+  SND (fr "not") <> SND (fr "iz") /\
+  (!y. y = SND (fr "not") \/ y = SND (fr "iz") ==>
+       ~MEM (Var y) i.inst_operands /\ y <> x) /\ fr "xor" = fr "not" /\
+  (!op w. MEM op i.inst_operands /\ const_eval_operand a.sl_vals op = CL_Const w ==>
+    in_range (range_get_range ra lbl idx op) w) ==>
+  ?w. const_lookup (FOLDL (\lat k. sccp_transfer_inst fn k lat) a
+     (ao_post_flip_result (ao_peephole_inst dfg ra lbl idx fr (ao_pre_flip_inst i)))).sl_vals x = CL_Const w /\
+     (w = v \/ (i.inst_opcode = OR /\ ao_all_truthy dfg i /\ w = 1w /\ v <> 0w))
+Proof
+  strip_tac >>
+  `is_sccp_foldable i.inst_opcode` by gvs[MEM,is_sccp_foldable_def] >>
+  `MEM (ao_pre_flip_inst i).inst_opcode [SHL; SHR; SAR; SIGNEXTEND; Exp; ADD; SUB; XOR; AND; MUL;
+     Div; SDIV; Mod; SMOD; OR; EQ; GT; LT; SGT; SLT]` by metis_tac[ao_pre_flip_scalar_opcode] >>
+  `(ao_pre_flip_inst i).inst_opcode = OR ==> i.inst_opcode = OR` by
+    (Cases_on `is_comparator i.inst_opcode` >> simp[ao_pre_flip_inst_shape] >>
+     `is_comparator (ao_pre_flip_inst i).inst_opcode` by simp[ao_pre_flip_inst_shape] >>
+     fs[is_comparator_def]) >>
+  `const_try_fold (ao_pre_flip_inst i).inst_opcode a.sl_vals (ao_pre_flip_inst i).inst_operands = CL_Const v`
+    by metis_tac[trial_ao_pre_flip_constant] >>
+  mp_tac (Q.INST [`i` |-> `ao_pre_flip_inst i`] trial_ao_peephole_constant) >>
+  asm_rewrite_tac[ao_pre_flip_inst_shape,algebraicOptMainRangeProofsTheory.ao_pre_flip_operand_mem] >>
+  simp[] >> strip_tac >> qexists_tac `w` >> simp[] >>
+  gvs[ao_all_truthy_def,ao_pre_flip_inst_shape]
+QED
+
+Theorem trial_ao_signextend_constant[local]:
+  i.inst_opcode = SIGNEXTEND /\ i.inst_operands = [Lit outer; Var y] /\
+  const_lookup sl y = CL_Const z /\
+  dfg_get_def (dfg_build_function fn) y = SOME p /\ p.inst_opcode = SIGNEXTEND /\
+  p.inst_operands = [Lit inner; op] /\ inner <=+ outer /\
+  (!p x w. MEM p (fn_insts fn) /\ p.inst_outputs = [x] /\ is_sccp_foldable p.inst_opcode /\
+    const_lookup sl x = CL_Const w ==> const_try_fold p.inst_opcode sl p.inst_operands = CL_Const w) /\
+  fn_inst_wf fn /\ ssa_form fn ==>
+  const_try_fold i.inst_opcode sl i.inst_operands = CL_Const z
+Proof
+  strip_tac >>
+  `MEM p (fn_insts fn) /\ MEM y p.inst_outputs` by metis_tac[dfg_build_function_correct] >>
+  `inst_wf p` by metis_tac[fn_inst_wf_def,fn_insts_mem_block] >>
+  `p.inst_outputs = [y]` by gvs[inst_wf_def,LENGTH_EQ_1] >>
+  `const_try_fold SIGNEXTEND sl [Lit inner; op] = CL_Const z` by metis_tac[is_sccp_foldable_def] >>
+  gvs[const_try_fold_def,const_eval_ops_def,const_eval_operand_def,const_eval_arith_def,AllCaseEqs()] >>
+  simp[algebraicOptRangeLocalProofsTheory.ao_sign_extend_absorb]
+QED
+
+Theorem trial_ao_iszero_constant[local]:
+  i.inst_opcode = ISZERO /\ i.inst_outputs = [x] /\ a.sl_executable /\
+  const_try_fold ISZERO sl i.inst_operands = CL_Const v /\
+  (!v w. const_lookup sl v = CL_Const w ==> ?c. const_lookup a.sl_vals v = CL_Const c /\
+    (w = 0w <=> c = 0w)) ==>
+  const_lookup (FOLDL (\lat k. sccp_transfer_inst fn k lat) a
+    (ao_transform_inst dfg ra lbl idx targets fr i)).sl_vals x = CL_Const v
+Proof
+  strip_tac >>
+  `?op w. i.inst_operands = [op] /\ const_eval_operand sl op = CL_Const w /\
+     v = bool_to_word (w = 0w)` by
+    (gvs[const_try_fold_def,AllCaseEqs(),oneline const_eval_arith_def] >>
+     Cases_on `i.inst_operands` >> gvs[const_eval_ops_def] >>
+     Cases_on `const_eval_operand sl h` >> gvs[] >> Cases_on `t` >> gvs[const_eval_ops_def,AllCaseEqs()]) >>
+  `?w'. const_eval_operand a.sl_vals op = CL_Const w' /\ (w = 0w <=> w' = 0w)` by
+    (Cases_on `op` >> gvs[const_eval_operand_def] >> metis_tac[]) >>
+  simp[ao_transform_inst_def,ao_resolve_iszero_inst_def,ao_opt_producer_def,
+       ao_pre_flip_inst_def,ao_post_flip_inst_def,ao_peephole_inst_def,ao_post_flip_result_def] >>
+  `ao_resolve_iszero_op targets ISZERO op = op` by
+    (Cases_on `op` >> simp[ao_resolve_iszero_op_def] >> CASE_TAC >> simp[]) >>
+  gvs[sccp_transfer_inst_def,is_terminator_def,is_sccp_foldable_def,const_lookup_def,FLOOKUP_UPDATE,
+      const_try_fold_def,const_eval_ops_def,const_eval_arith_def]
+QED
+
+Theorem trial_ao_main_fold_constant[local]:
+  MEM i (fn_insts fn) /\ fn_inst_wf fn /\ ssa_form fn /\
+  is_sccp_foldable i.inst_opcode /\ i.inst_outputs = [x] /\ a.sl_executable /\
+  const_try_fold i.inst_opcode sl i.inst_operands = CL_Const v /\
+  (!p x w. MEM p (fn_insts fn) /\ p.inst_outputs = [x] /\ is_sccp_foldable p.inst_opcode /\
+    const_lookup sl x = CL_Const w ==> const_try_fold p.inst_opcode sl p.inst_operands = CL_Const w) /\
+  (!v w. const_lookup sl v = CL_Const w ==> ?c. const_lookup a.sl_vals v = CL_Const c /\
+    (w = 0w <=> c = 0w) /\ (ao_main_exact fn v ==> w = c)) /\
+  r = ao_resolve_iszero_inst (ao_compute_fn_iszero_targets fn) i /\
+  SND (fr "not") <> SND (fr "iz") /\ fr "xor" = fr "not" /\
+  (!y. y = SND (fr "not") \/ y = SND (fr "iz") ==>
+    ~MEM (Var y) r.inst_operands /\ y <> x) /\
+  (!z w. const_lookup sl z = CL_Const w ==>
+    in_range (rs_lookup (range_at_inst ra lbl idx) z) w) ==>
+  ?w. const_lookup (FOLDL (\lat k. sccp_transfer_inst fn k lat) a
+      (ao_transform_inst (dfg_build_function fn) ra lbl idx (ao_compute_fn_iszero_targets fn) fr i)).sl_vals x = CL_Const w /\
+      (w = 0w <=> v = 0w) /\ (ao_main_exact fn x ==> w = v)
+Proof
+  strip_tac >>
+  Cases_on `i.inst_opcode = ISZERO`
+  >- (qexists_tac `v` >> simp[] >> irule trial_ao_iszero_constant >> simp[] >> qexists_tac `sl` >> simp[] >> metis_tac[]) >>
+  `r.inst_opcode = i.inst_opcode /\ r.inst_outputs = [x]` by simp[ao_resolve_iszero_inst_fields] >>
+  `~is_truthy_inst i.inst_opcode /\ i.inst_opcode <> ASSIGN /\ i.inst_opcode <> PHI /\
+    i.inst_opcode <> PARAM /\ ~is_terminator i.inst_opcode` by
+    (Cases_on `i.inst_opcode` >> gvs[is_sccp_foldable_def,is_truthy_inst_def,is_terminator_def]) >>
+  `?ws. const_eval_ops sl i.inst_operands = EvalConsts ws /\ const_eval_arith i.inst_opcode ws = SOME v` by
+    gvs[const_try_fold_def,AllCaseEqs()] >>
+  mp_tac (Q.INST [`sl'` |-> `a.sl_vals`] trial_ao_resolved_constants) >> simp[] >> strip_tac >>
+  `const_eval_ops a.sl_vals r.inst_operands = EvalConsts ws` by metis_tac[] >>
+  `const_try_fold r.inst_opcode a.sl_vals r.inst_operands = CL_Const v` by simp[const_try_fold_def] >>
+  `const_eval_ops sl r.inst_operands = EvalConsts ws` by
+    (qpat_assum `r = _` (fn th => rewrite_tac[th,ao_resolve_iszero_inst_def]) >> simp[] >>
+     irule trial_const_resolve_values >> qexists_tac `sl` >> simp[] >> rpt strip_tac >>
+     mp_tac (Q.INST [`use` |-> `i`,`sl'` |-> `a.sl_vals`] trial_const_resolve_operand) >> simp[] >> metis_tac[]) >>
+  `const_try_fold r.inst_opcode sl r.inst_operands = CL_Const v` by simp[const_try_fold_def] >>
+  simp[ao_transform_inst_def] >> qpat_assum `r = _` (fn th => rewrite_tac[GSYM th]) >> simp[] >>
+  Cases_on `ao_opt_producer (dfg_build_function fn) r`
+  >- (simp[] >>
+      Cases_on `MEM i.inst_opcode [SHL; SHR; SAR; SIGNEXTEND; Exp; ADD; SUB; XOR; AND; MUL;
+                    Div; SDIV; Mod; SMOD; OR; EQ; GT; LT; SGT; SLT]`
+      >- (`!op w. MEM op r.inst_operands /\ const_eval_operand a.sl_vals op = CL_Const w ==>
+            in_range (range_get_range ra lbl idx op) w` by
+           (rpt strip_tac >> `const_eval_operand sl op = CL_Const w` by metis_tac[] >>
+            Cases_on `op` >> gvs[range_get_range_def,const_eval_operand_def,in_range_constant]) >>
+          mp_tac (Q.INST [`i` |-> `r`,`dfg` |-> `dfg_build_function fn`]
+            trial_ao_peephole_constant_pre_flip) >> asm_rewrite_tac[] >> strip_tac >>
+          qexists_tac `w` >> simp[] >>
+          `ao_all_truthy (dfg_build_function fn) r ==> ao_all_truthy (dfg_build_function fn) i` by
+            gvs[ao_all_truthy_def,ao_resolve_iszero_inst_fields] >>
+          gvs[] >> `~ao_main_exact fn x` by (irule ao_all_truthy_output_inexact >> simp[] >> qexists_tac `i` >> simp[]) >> simp[]) >>
+      `MEM i.inst_opcode [NOT;ADDMOD;MULMOD;BYTE]` by
+        (Cases_on `i.inst_opcode` >> gvs[MEM,is_sccp_foldable_def]) >>
+      `ao_pre_flip_inst r = r /\ ao_peephole_inst (dfg_build_function fn) ra lbl idx fr r = [r] /\
+        ao_post_flip_inst r = r` by
+        (Cases_on `r.inst_operands` >> gvs[ao_pre_flip_inst_def,ao_post_flip_inst_def,ao_peephole_inst_def,MEM] >>
+         Cases_on `t` >> gvs[] >> Cases_on `t'` >> gvs[is_comparator_def]) >>
+      qexists_tac `v` >> gvs[ao_post_flip_result_def,sccp_transfer_inst_def,const_lookup_def,FLOOKUP_UPDATE]) >>
+  `!op. MEM op r.inst_operands ==>
+    ?w. const_eval_operand sl op = CL_Const w /\ const_eval_operand a.sl_vals op = CL_Const w` by metis_tac[] >>
+  qpat_x_assum `r = _` (fn th => PURE_REWRITE_TAC[GSYM th]) >>
+  asm_rewrite_tac[] >>
+  qpat_x_assum `ao_opt_producer _ r = _` mp_tac >>
+  simp[ao_opt_producer_def] >> gvs[AllCaseEqs(),is_sccp_foldable_def] >> strip_tac >>
+  gvs[is_sccp_foldable_def] >>
+  rename1 `r.inst_operands = [Lit outer; Var y]` >>
+  `?z. const_lookup sl y = CL_Const z /\ const_lookup a.sl_vals y = CL_Const z` by
+    (qpat_assum `!op. op = Lit outer \/ op = Var y ==> _` (qspec_then `Var y` assume_tac) >> fs[const_eval_operand_def]) >>
+  `const_try_fold r.inst_opcode sl r.inst_operands = CL_Const z` by
+    (irule trial_ao_signextend_constant >> asm_rewrite_tac[] >> metis_tac[]) >>
+  gvs[ao_post_flip_result_def,ao_post_flip_inst_def,sccp_transfer_inst_def,
+      const_lookup_def,const_eval_operand_def,FLOOKUP_UPDATE,is_terminator_def]
+QED
+
+Theorem trial_ao_main_assign_constant[local]:
+  MEM i (fn_insts fn) /\ i.inst_opcode = ASSIGN /\ i.inst_outputs = [x] /\
+  i.inst_operands = [op] /\ a.sl_executable /\ const_eval_operand sl op = CL_Const w /\
+  (!p x w. MEM p (fn_insts fn) /\ p.inst_outputs = [x] /\ is_sccp_foldable p.inst_opcode /\
+    const_lookup sl x = CL_Const w ==> const_try_fold p.inst_opcode sl p.inst_operands = CL_Const w) /\
+  (!v w. const_lookup sl v = CL_Const w ==> ?c. const_lookup a.sl_vals v = CL_Const c /\
+    (w = 0w <=> c = 0w) /\ (ao_main_exact fn v ==> w = c)) ==>
+  const_lookup (FOLDL (\lat k. sccp_transfer_inst fn k lat) a
+    (ao_transform_inst (dfg_build_function fn) ra lbl idx (ao_compute_fn_iszero_targets fn) fr i)).sl_vals x = CL_Const w
+Proof
+  strip_tac >>
+  mp_tac (Q.INST [`use` |-> `i`,`sl'` |-> `a.sl_vals`] trial_const_resolve_operand) >>
+  simp[is_truthy_inst_def] >> strip_tac >>
+  gvs[ao_transform_inst_def,ao_resolve_iszero_inst_def,sccp_transfer_inst_def,
+      is_terminator_def,const_lookup_def,FLOOKUP_UPDATE]
+QED
+
+Theorem trial_ao_main_nonoutput_const[local]:
+  fr "xor" = fr "not" /\ ~MEM x i.inst_outputs /\
+  x <> SND (fr "not") /\ x <> SND (fr "iz") ==>
+  const_lookup (FOLDL (\lat k. sccp_transfer_inst fn k lat) a
+    (ao_transform_inst dfg ra lbl idx targets fr i)).sl_vals x = const_lookup a.sl_vals x
+Proof
+  strip_tac >> irule trial_sccp_fold_non_output >>
+  `ao_rewrite_layout i fr (ao_transform_inst dfg ra lbl idx targets fr i)` by simp[ao_transform_inst_layout] >>
+  drule ao_rewrite_layout_outputs >> simp[pred_setTheory.SUBSET_DEF,MEM_FLAT,MEM_MAP,PULL_EXISTS] >> metis_tac[]
+QED
+
+
+Theorem trial_ao_source_const_output[local]:
+  inst_wf i /\ a.sl_executable /\ i.inst_opcode <> PHI /\ MEM x i.inst_outputs /\
+  const_lookup (sccp_transfer_inst fn i a).sl_vals x = CL_Const w ==>
+  i.inst_outputs = [x] /\
+  ((i.inst_opcode = ASSIGN /\ ?op. i.inst_operands = [op] /\ const_eval_operand a.sl_vals op = CL_Const w) \/
+   (is_sccp_foldable i.inst_opcode /\ const_try_fold i.inst_opcode a.sl_vals i.inst_operands = CL_Const w))
+Proof
+  strip_tac >>
+  `~is_terminator i.inst_opcode` by metis_tac[terminator_no_outputs,MEM] >>
+  Cases_on `i.inst_outputs` >> gvs[] >> Cases_on `t` >> gvs[sccp_transfer_inst_def] >>
+  Cases_on `i.inst_opcode = ASSIGN` >> Cases_on `is_sccp_foldable i.inst_opcode` >>
+  gvs[is_sccp_foldable_def,const_lookup_def,trial_bottom_lookup,FLOOKUP_UPDATE,AllCaseEqs()] >>
+  `LENGTH i.inst_operands = 1` by gvs[inst_wf_def] >>
+  gvs[LENGTH_EQ_1,trial_bottom_lookup,FLOOKUP_UPDATE,AllCaseEqs()]
+QED
+
+Theorem trial_ao_main_step_constants[local]:
+  MEM i (fn_insts fn) /\ fn_inst_wf fn /\ ssa_form fn /\ a.sl_executable /\ b.sl_executable /\
+  (!p x w. MEM p (fn_insts fn) /\ p.inst_outputs = [x] /\ is_sccp_foldable p.inst_opcode /\
+    const_lookup a.sl_vals x = CL_Const w ==> const_try_fold p.inst_opcode a.sl_vals p.inst_operands = CL_Const w) /\
+  (!v w. const_lookup a.sl_vals v = CL_Const w ==> ?c. const_lookup b.sl_vals v = CL_Const c /\
+    (w = 0w <=> c = 0w) /\ (ao_main_exact fn v ==> w = c)) /\
+  (!z w. const_lookup a.sl_vals z = CL_Const w ==> in_range (rs_lookup (range_at_inst ra lbl idx) z) w) /\
+  (!v w. const_lookup a.sl_vals v = CL_Const w ==> v IN V) /\
+  (!p x. MEM p (fn_insts fn) /\ (MEM (Var x) p.inst_operands \/ MEM x p.inst_outputs) ==> x IN V) /\
+  ir_supply_inst_ok supply /\ V SUBSET set supply.irs_used_vars /\ ao_alloc_fresh supply = (fr,next) ==>
+  !x w. const_lookup (sccp_transfer_inst fn i a).sl_vals x = CL_Const w ==>
+    ?c. const_lookup (FOLDL (\lat k. sccp_transfer_inst fn k lat) b
+          (ao_transform_inst (dfg_build_function fn) ra lbl idx (ao_compute_fn_iszero_targets fn) fr i)).sl_vals x = CL_Const c /\
+        (w = 0w <=> c = 0w) /\ (ao_main_exact fn x ==> w = c)
+Proof
+  strip_tac >> rpt gen_tac >> strip_tac >>
+  drule_all ao_alloc_fresh_scalar_separation >> strip_tac >>
+  `inst_wf i` by metis_tac[fn_inst_wf_def,fn_insts_mem_block] >>
+  Cases_on `i.inst_opcode = PHI`
+  >- (gvs[ao_transform_inst_def,ao_resolve_iszero_inst_fields,sccp_transfer_inst_def] >> metis_tac[]) >>
+  Cases_on `MEM x i.inst_outputs`
+  >- (drule_all trial_ao_source_const_output >> strip_tac
+      >- (qexists_tac `w` >> simp[] >>
+          irule trial_ao_main_assign_constant >> simp[] >>
+          qexists_tac `a.sl_vals` >> asm_rewrite_tac[]) >>
+      qabbrev_tac `r = ao_resolve_iszero_inst (ao_compute_fn_iszero_targets fn) i` >>
+      `!y. y = SND (fr "not") \/ y = SND (fr "iz") ==>
+         ~MEM (Var y) r.inst_operands /\ y <> x` by
+        (`!z. MEM (Var z) (ao_pre_flip_inst r).inst_operands \/ MEM z (ao_pre_flip_inst r).inst_outputs ==> z IN V` by
+           (mp_tac (Q.SPECL [`fn`,`i`,`V`,`ao_pre_flip_inst r`] ao_main_resolved_inst_support) >>
+            simp[Abbr `r`] >> asm_rewrite_tac[]) >>
+         `r.inst_outputs = [x]` by simp[Abbr `r`,ao_resolve_iszero_inst_fields] >>
+         qpat_x_assum `!z. MEM (Var z) (ao_pre_flip_inst r).inst_operands \/ _ ==> _`
+           (mp_tac o SIMP_RULE (srw_ss()) [algebraicOptMainRangeProofsTheory.ao_pre_flip_operand_mem,ao_pre_flip_inst_shape]) >>
+         simp[] >> strip_tac >>
+         rpt gen_tac >> disch_tac >>
+         `y NOTIN V` by (qpat_x_assum `y = _ \/ y = _` strip_assume_tac >> simp[]) >>
+         qpat_assum `!z. MEM (Var z) r.inst_operands \/ _ ==> _` (qspec_then `y` mp_tac) >> simp[]) >>
+      mp_tac (Q.INST [`sl` |-> `a.sl_vals`,`a` |-> `b`,`v` |-> `w`] trial_ao_main_fold_constant) >>
+      asm_rewrite_tac[GSYM AND_IMP_INTRO] >> simp[Abbr `r`] >> metis_tac[]) >>
+  `const_lookup a.sl_vals x = CL_Const w` by metis_tac[trial_sccp_known_output_not_new] >>
+  `x <> SND (fr "not") /\ x <> SND (fr "iz")` by metis_tac[] >>
+  mp_tac (Q.INST [`a` |-> `b`,`dfg` |-> `dfg_build_function fn`,
+    `targets` |-> `ao_compute_fn_iszero_targets fn`] trial_ao_main_nonoutput_const) >> simp[] >> metis_tac[]
+QED
+
+Theorem trial_sccp_fold_executable[local]:
+  !xs a. (FOLDL (\lat i. sccp_transfer_inst fn i lat) a xs).sl_executable = a.sl_executable
+Proof
+  Induct >> simp[sccp_transfer_executable]
+QED
+
+Theorem trial_sccp_step_support[local]:
+  (!x w. const_lookup a.sl_vals x = CL_Const w ==> x IN V) /\
+  (!x. MEM x i.inst_outputs ==> x IN V) ==>
+  !x w. const_lookup (sccp_transfer_inst fn i a).sl_vals x = CL_Const w ==> x IN V
+Proof
+  rpt strip_tac >> Cases_on `MEM x i.inst_outputs` >> metis_tac[trial_sccp_known_output_not_new]
+QED
+
+Theorem trial_ao_main_fold_slice:
+  wf_function fn /\ fn_inst_wf fn /\ ssa_form fn /\ MEM lbl (cfg_analyze fn).cfg_dfs_pre /\
+  lookup_block lbl fn.fn_blocks = SOME bb /\
+  (!i x. MEM i (fn_insts fn) /\ (MEM (Var x) i.inst_operands \/ MEM x i.inst_outputs) ==> x IN V) ==>
+  !xs a b idx supply outs next.
+    idx + LENGTH xs <= LENGTH bb.bb_instructions /\
+    (!j. j < LENGTH xs ==> EL j xs = EL (idx+j) bb.bb_instructions) /\
+    ALL_DISTINCT (FLAT (MAP (\i. i.inst_outputs) xs)) /\
+    (!i x c. MEM i xs /\ MEM x i.inst_outputs ==> const_lookup a.sl_vals x <> CL_Const c) /\
+    a.sl_executable /\ b.sl_executable /\
+    (!p x w. MEM p (fn_insts fn) /\ p.inst_outputs = [x] /\ is_sccp_foldable p.inst_opcode /\
+      const_lookup a.sl_vals x = CL_Const w ==> const_try_fold p.inst_opcode a.sl_vals p.inst_operands = CL_Const w) /\
+    (!v w. const_lookup a.sl_vals v = CL_Const w ==> ?c. const_lookup b.sl_vals v = CL_Const c /\
+      (w = 0w <=> c = 0w) /\ (ao_main_exact fn v ==> w = c)) /\
+    (!z w. const_lookup a.sl_vals z = CL_Const w ==> in_range (rs_lookup (range_at_inst (range_analyze fn) lbl idx) z) w) /\
+    (!v w. const_lookup a.sl_vals v = CL_Const w ==> v IN V) /\
+    ir_supply_inst_ok supply /\ V SUBSET set supply.irs_used_vars /\
+    ao_transform_insts_supply (dfg_build_function fn) (range_analyze fn) lbl
+      (ao_compute_fn_iszero_targets fn) supply idx xs = (outs,next) ==>
+    !x w. const_lookup (FOLDL (\lat i. sccp_transfer_inst fn i lat) a xs).sl_vals x = CL_Const w ==>
+      ?c. const_lookup (FOLDL (\lat i. sccp_transfer_inst fn i lat) b outs).sl_vals x = CL_Const c /\
+          (w = 0w <=> c = 0w) /\ (ao_main_exact fn x ==> w = c)
+Proof
+  strip_tac >> Induct >> simp[ao_transform_insts_supply_def] >> rpt gen_tac >> strip_tac >>
+  `idx < LENGTH bb.bb_instructions /\ h = EL idx bb.bb_instructions` by
+    (qpat_assum `!j. j < SUC _ ==> _` (qspec_then `0` assume_tac) >> fs[] >> decide_tac) >>
+  `MEM bb fn.fn_blocks` by metis_tac[lookup_block_MEM] >>
+  `MEM h bb.bb_instructions` by (simp[MEM_EL] >> qexists_tac `idx` >> simp[]) >>
+  `MEM h (fn_insts fn)` by (irule MEM_fn_insts >> qexists_tac `bb` >> asm_rewrite_tac[]) >>
+  `inst_wf h` by (qpat_assum `fn_inst_wf fn` (mp_tac o REWRITE_RULE[fn_inst_wf_def]) >>
+    disch_then (qspecl_then [`bb`,`h`] mp_tac) >> asm_rewrite_tac[]) >>
+  qpat_x_assum `h = EL idx _` kall_tac >>
+  Cases_on `ao_alloc_fresh supply` >> rename1 `ao_alloc_fresh supply = (fr,mid)` >>
+  Cases_on `ao_transform_insts_supply (dfg_build_function fn) (range_analyze fn) lbl
+    (ao_compute_fn_iszero_targets fn) mid (SUC idx) xs` >>
+  rename1 `_ = (post,last)` >> gvs[] >>
+  simp[rich_listTheory.FOLDL_APPEND] >>
+  qabbrev_tac `a1 = sccp_transfer_inst fn h a` >>
+  qabbrev_tac `b1 = FOLDL (\lat i. sccp_transfer_inst fn i lat) b
+    (ao_transform_inst (dfg_build_function fn) (range_analyze fn) lbl idx (ao_compute_fn_iszero_targets fn) fr h)` >>
+  `a1.sl_executable /\ b1.sl_executable` by simp[Abbr `a1`,Abbr `b1`,sccp_transfer_executable,trial_sccp_fold_executable] >>
+  `!i x c. MEM i xs /\ MEM x i.inst_outputs ==> const_lookup a1.sl_vals x <> CL_Const c` by
+    (rpt strip_tac >> `~MEM x h.inst_outputs` by
+       (qpat_x_assum `ALL_DISTINCT (_ ++ _)` (mp_tac o REWRITE_RULE[ALL_DISTINCT_APPEND]) >>
+        simp[MEM_FLAT,MEM_MAP] >> metis_tac[]) >>
+     fs[Abbr `a1`] >> metis_tac[trial_sccp_known_output_not_new]) >>
+  `!p x w. MEM p (fn_insts fn) /\ p.inst_outputs = [x] /\ is_sccp_foldable p.inst_opcode /\
+    const_lookup a1.sl_vals x = CL_Const w ==> const_try_fold p.inst_opcode a1.sl_vals p.inst_operands = CL_Const w` by
+    (mp_tac (Q.INST [`i` |-> `h`] trial_sccp_fresh_step_invariant) >> simp[Abbr `a1`] >> metis_tac[]) >>
+  `!v w. const_lookup a1.sl_vals v = CL_Const w ==> ?c. const_lookup b1.sl_vals v = CL_Const c /\
+    (w = 0w <=> c = 0w) /\ (ao_main_exact fn v ==> w = c)` by
+    (mp_tac (Q.INST [`i` |-> `h`,`ra` |-> `range_analyze fn`,`next` |-> `mid`] trial_ao_main_step_constants) >>
+     simp[Abbr `a1`,Abbr `b1`] >> asm_rewrite_tac[]) >>
+  `!z w. const_lookup a1.sl_vals z = CL_Const w ==>
+    in_range (rs_lookup (range_at_inst (range_analyze fn) lbl (SUC idx)) z) w` by
+    (`h = EL idx bb.bb_instructions` by (qpat_assum `!j. j < SUC _ ==> _` (qspec_then `0` assume_tac) >> fs[]) >>
+     `SUC idx <= LENGTH bb.bb_instructions` by decide_tac >> drule_all trial_range_intra >>
+     disch_then SUBST1_TAC >> gvs[Abbr `a1`] >> metis_tac[trial_const_range_transfer]) >>
+  `!v w. const_lookup a1.sl_vals v = CL_Const w ==> v IN V` by
+    (simp[Abbr `a1`] >> metis_tac[trial_sccp_step_support]) >>
+  drule_all algebraicOptSupplyProofsTheory.ao_alloc_fresh_contract >> strip_tac >>
+  `!j. j < LENGTH xs ==> EL j xs = EL (SUC idx + j) bb.bb_instructions` by
+    (rpt strip_tac >> qpat_assum `!j. j < SUC _ ==> _` (qspec_then `SUC j` mp_tac) >>
+     simp[arithmeticTheory.ADD_CLAUSES]) >>
+  `V SUBSET set mid.irs_used_vars` by
+    (fs[pred_setTheory.SUBSET_DEF] >> rpt strip_tac >>
+     qpat_assum `!x. x IN V ==> MEM x supply.irs_used_vars` (qspec_then `x` mp_tac) >> simp[]) >>
+  first_x_assum (qspecl_then [`a1`,`b1`,`SUC idx`,`mid`,`post`,`last`] mp_tac) >>
+  asm_rewrite_tac[] >>
+  fs[ALL_DISTINCT_APPEND,arithmeticTheory.ADD_CLAUSES] >>
+  asm_rewrite_tac[]
+QED
+
+Theorem trial_cmp_exact_op[local]:
+  (!x w. const_lookup a x = CL_Const w ==>
+    if x IN flipped then ?p. w = bool_to_word p /\
+      const_lookup b x = CL_Const (bool_to_word (~p))
+    else const_lookup b x = CL_Const w) /\
+  DISJOINT (set (operand_vars ops)) flipped /\ MEM op ops /\
+  const_eval_operand a op = CL_Const w ==>
+  const_eval_operand b op = CL_Const w
+Proof
+  Cases_on `op` >> simp[const_eval_operand_def,pred_setTheory.DISJOINT_ALT,venomInstTheory.MEM_operand_vars_eq_Var] >>
+  metis_tac[]
+QED
+
+Theorem trial_cmp_exact_fold[local]:
+  (!op w. MEM op ops /\ const_eval_operand a op = CL_Const w ==>
+    const_eval_operand b op = CL_Const w) /\
+  const_try_fold opc a ops = CL_Const w ==>
+  const_try_fold opc b ops = CL_Const w
+Proof
+  simp[const_try_fold_def,AllCaseEqs()] >> rpt strip_tac >>
+  mp_tac (Q.INST [`f` |-> `I`, `sl` |-> `a`, `sl'` |-> `b`] trial_const_resolve_values) >>
+  simp[MAP_ID] >> metis_tac[]
+QED
+
+Theorem trial_cmp_producer_fold[local]:
+  ao_cmp_flip_cert dfg i (id,opc,k,op) /\
+  const_try_fold i.inst_opcode a i.inst_operands = CL_Const w /\
+  (!v. const_eval_operand a op = CL_Const v ==> const_eval_operand b op = CL_Const v) ==>
+  ?p. w = bool_to_word p /\ const_try_fold opc b [op;Lit k] = CL_Const (bool_to_word (~p))
+Proof
+  strip_tac >> drule algebraicOptCmpScanProofsTheory.ao_cmp_flip_cert_origin >> strip_tac >> gvs[] >>
+  `?x. const_eval_operand a op = CL_Const x` by
+    (gvs[const_try_fold_def,AllCaseEqs()] >> metis_tac[trial_const_eval_ops_member,MEM]) >>
+  `const_eval_operand b op = CL_Const x` by metis_tac[] >>
+  mp_tac (Q.SPECL [`i.inst_opcode = SGT \/ i.inst_opcode = SLT`,
+    `i.inst_opcode = GT \/ i.inst_opcode = SGT`,`lo`,`never`,`hi`,`x`,`w'`]
+    algebraicOptCmpLocalProofsTheory.ao_cmp_threshold_complement) >>
+  gvs[is_comparator_def] >>
+  gvs[const_try_fold_def,const_eval_ops_def,const_eval_operand_def,const_eval_arith_def,
+      flip_comparison_opcode_def,wordsTheory.WORD_LO,arithmeticTheory.GREATER_DEF,
+      integer_wordTheory.WORD_LTi,integer_wordTheory.WORD_GTi,integerTheory.int_gt] >>
+  `!p. bool_to_word (bool_to_word p = 0w) = bool_to_word (~p)` by
+    (Cases >> simp[bool_to_word_def]) >>
+  simp[] >> strip_tac >>
+  qmatch_goalsub_abbrev_tac `bool_to_word z = bool_to_word _` >>
+  qexists_tac `z` >> gvs[Abbr `z`]
+QED
+
+Theorem trial_cmp_untouched_step[local]:
+  inst_wf i /\ a.sl_executable /\ b.sl_executable /\
+  DISJOINT (set (operand_vars i.inst_operands)) flipped /\
+  DISJOINT (set i.inst_outputs) flipped /\
+  (!x w. const_lookup a.sl_vals x = CL_Const w ==>
+    if x IN flipped then ?p. w = bool_to_word p /\
+      const_lookup b.sl_vals x = CL_Const (bool_to_word (~p))
+    else const_lookup b.sl_vals x = CL_Const w) ==>
+  !x w. const_lookup (sccp_transfer_inst fn i a).sl_vals x = CL_Const w ==>
+    if x IN flipped then ?p. w = bool_to_word p /\
+      const_lookup (sccp_transfer_inst fn i b).sl_vals x = CL_Const (bool_to_word (~p))
+    else const_lookup (sccp_transfer_inst fn i b).sl_vals x = CL_Const w
+Proof
+  strip_tac >> rpt gen_tac >> strip_tac >>
+  Cases_on `i.inst_opcode = PHI` >- gvs[sccp_transfer_inst_def] >>
+  Cases_on `MEM x i.inst_outputs`
+  >- (`x NOTIN flipped` by gvs[pred_setTheory.DISJOINT_ALT] >> simp[] >>
+      drule_all trial_ao_source_const_output >> strip_tac >>
+      `!op w. MEM op i.inst_operands /\ const_eval_operand a.sl_vals op = CL_Const w ==>
+        const_eval_operand b.sl_vals op = CL_Const w` by
+        (rpt strip_tac >> irule trial_cmp_exact_op >>
+         qexistsl_tac [`a.sl_vals`,`flipped`,`i.inst_operands`] >> simp[]) >>
+      `~is_terminator i.inst_opcode` by metis_tac[terminator_no_outputs,MEM] >>
+      Cases_on `i.inst_opcode = ASSIGN` >>
+      gvs[is_sccp_foldable_def] >>
+      gvs[sccp_transfer_inst_def,const_lookup_def,FLOOKUP_UPDATE] >>
+      irule trial_cmp_exact_fold >> qexists_tac `a.sl_vals` >> simp[]) >>
+  `const_lookup a.sl_vals x = CL_Const w` by metis_tac[trial_sccp_known_output_not_new] >>
+  `const_lookup (sccp_transfer_inst fn i b).sl_vals x = const_lookup b.sl_vals x` by
+    (imp_res_tac sccp_transfer_non_output_flookup >> fs[const_lookup_def]) >>
+  simp[] >> metis_tac[]
+QED
+
+Theorem trial_ao_cmp_step[local]:
+  ALL_DISTINCT (MAP (\i. i.inst_id) (fn_insts fn)) /\
+  ALL_DISTINCT (FLAT (MAP (\i. i.inst_outputs) (fn_insts fn))) /\
+  ao_cmp_flip_scan (dfg_build_function fn) (fn_insts fn) = (flips,removes,inserts) /\
+  ao_name_inserts_supply supply inserts = (named,supply') /\
+  ir_supply_inst_ok supply /\ ir_supply_covers_fn supply fn /\
+  flipped = ao_cmp_flipped (dfg_build_function fn) (fn_insts fn) flips /\
+  MEM i (fn_insts fn) /\ inst_wf i /\ a.sl_executable /\ b.sl_executable /\
+  (!x w. const_lookup a.sl_vals x = CL_Const w ==> MEM x supply.irs_used_vars) /\
+  (!x w. const_lookup a.sl_vals x = CL_Const w ==>
+    if x IN flipped then ?p. w = bool_to_word p /\
+      const_lookup b.sl_vals x = CL_Const (bool_to_word (~p))
+    else const_lookup b.sl_vals x = CL_Const w) ==>
+  !x w. const_lookup (sccp_transfer_inst fn i a).sl_vals x = CL_Const w ==>
+    if x IN flipped then ?p. w = bool_to_word p /\
+      const_lookup (FOLDL (\lat j. sccp_transfer_inst fn j lat) b
+        (ao_cmp_flip_apply_inst flips removes named i)).sl_vals x = CL_Const (bool_to_word (~p))
+    else const_lookup (FOLDL (\lat j. sccp_transfer_inst fn j lat) b
+        (ao_cmp_flip_apply_inst flips removes named i)).sl_vals x = CL_Const w
+Proof
+  strip_tac >> rpt gen_tac >> strip_tac >>
+  Cases_on `ALOOKUP flips i.inst_id`
+  >- (Cases_on `MEM i.inst_id removes` >- suspend "removed" >>
+      Cases_on `ALOOKUP named i.inst_id` >- suspend "untouched" >>
+      suspend "inserted") >>
+  suspend "producer"
+QED
+
+Resume trial_ao_cmp_step[untouched]:
+  `ao_cmp_flip_apply_inst flips removes named i = [i]` by
+    metis_tac[algebraicOptCmpCoherenceProofsTheory.ao_cmp_untouched_apply] >>
+  `DISJOINT (set (operand_vars i.inst_operands)) flipped` by
+    (mp_tac (Q.INST [`inst` |-> `i`, `s` |-> `supply`, `s'` |-> `supply'`]
+       algebraicOptCmpCoherenceProofsTheory.ao_cmp_untouched_reads) >> simp[]) >>
+  `DISJOINT (set i.inst_outputs) flipped` by
+    (mp_tac (Q.SPECL [`fn`,`flips`,`i`]
+       algebraicOptCmpCoherenceProofsTheory.ao_cmp_unselected_writes) >> simp[]) >>
+  simp[] >> irule trial_cmp_untouched_step >> gvs[] >> qexists_tac `a` >> simp[]
+QED
+
+Resume trial_ao_cmp_step[removed]:
+  `i.inst_opcode = ISZERO` by
+    (drule_all algebraicOptCmpCoherenceProofsTheory.ao_cmp_remove_lookup_cert >> strip_tac >> simp[]) >>
+  `LENGTH i.inst_operands = 1` by gvs[inst_wf_def] >>
+  drule_all algebraicOptCmpCoherenceProofsTheory.ao_cmp_removed_shape >> strip_tac >>
+  drule_all algebraicOptCmpCoherenceProofsTheory.ao_cmp_remove_apply >> strip_tac >>
+  Cases_on `x = out`
+  >- (gvs[sccp_transfer_inst_def,const_lookup_def,FLOOKUP_UPDATE,const_try_fold_def,
+           const_eval_ops_def,const_eval_operand_def,AllCaseEqs(),is_terminator_def,
+           is_sccp_foldable_def,const_eval_arith_def] >>
+      `?p. c = bool_to_word p /\ FLOOKUP b.sl_vals v = SOME (CL_Const (bool_to_word (~p)))` by
+        (qpat_assum `!x w. FLOOKUP a.sl_vals x = SOME (CL_Const w) ==> if _ then _ else _`
+           (fn rel => qpat_assum `FLOOKUP a.sl_vals v = SOME (CL_Const c)`
+              (fn known => qpat_assum `v IN ao_cmp_flipped _ _ _`
+                (fn flipped_th => ACCEPT_TAC (SIMP_RULE (srw_ss()) [flipped_th]
+                   (MP (Q.SPECL [`v`,`c`] rel) known)))))) >>
+      Cases_on `p` >> gvs[bool_to_word_def]) >>
+  `const_lookup a.sl_vals x = CL_Const w` by metis_tac[trial_sccp_known_output_not_new,MEM] >>
+  `const_lookup (FOLDL (\lat j. sccp_transfer_inst fn j lat) b
+      (ao_cmp_flip_apply_inst flips removes named i)).sl_vals x = const_lookup b.sl_vals x` by
+    (irule trial_sccp_fold_non_output >> simp[]) >>
+  qpat_assum `!x w. const_lookup a.sl_vals x = CL_Const w ==> if _ then _ else _`
+    (fn rel => qpat_assum `const_lookup a.sl_vals x = CL_Const w`
+      (fn known => mp_tac (MP (Q.SPECL [`x`,`w`] rel) known))) >> asm_rewrite_tac[]
+QED
+
+Resume trial_ao_cmp_step[inserted]:
+  rename1 `ALOOKUP named i.inst_id = SOME action` >> PairCases_on `action` >>
+  drule_all algebraicOptCmpCoherenceProofsTheory.ao_cmp_insert_apply >> strip_tac >>
+  `i.inst_outputs = []` by gvs[inst_wf_def] >>
+  `const_lookup a.sl_vals x = CL_Const w` by metis_tac[trial_sccp_known_output_not_new,MEM] >>
+  `x <> action2` by metis_tac[pred_setTheory.IN_DIFF] >>
+  `const_lookup (FOLDL (\lat j. sccp_transfer_inst fn j lat) b
+      (ao_cmp_flip_apply_inst flips removes named i)).sl_vals x = const_lookup b.sl_vals x` by
+    (irule trial_sccp_fold_non_output >> simp[] >> rpt strip_tac >> gvs[]) >>
+  qpat_assum `!x w. const_lookup a.sl_vals x = CL_Const w ==> if _ then _ else _`
+    (fn rel => qpat_assum `const_lookup a.sl_vals x = CL_Const w`
+      (fn known => mp_tac (MP (Q.SPECL [`x`,`w`] rel) known))) >> asm_rewrite_tac[]
+QED
+
+Resume trial_ao_cmp_step[producer]:
+  rename1 `ALOOKUP flips i.inst_id = SOME action` >> PairCases_on `action` >>
+  drule_all algebraicOptCmpCoherenceProofsTheory.ao_cmp_producer_apply >>
+  disch_then (qspec_then `named` strip_assume_tac) >>
+  `?out. i.inst_outputs = [out] /\ out IN flipped` by
+    (drule alistTheory.ALOOKUP_MEM >> strip_tac >>
+     qpat_assum `ao_cmp_flip_cert _ _ _` mp_tac >>
+     pure_rewrite_tac[algebraicOptCmpScanProofsTheory.ao_cmp_flip_cert_def,
+       algebraicOptCmpScanProofsTheory.ao_cmp_source_def] >> strip_tac >>
+     qexists_tac `v` >> asm_rewrite_tac[] >>
+     simp[algebraicOptCmpCoherenceProofsTheory.ao_cmp_flipped_def] >>
+     qexistsl_tac [`i`,`(i.inst_id,action0,action1,action2)`] >>
+     simp[] >> gvs[algebraicOptCmpScanProofsTheory.ao_cmp_flip_cert_def,
+       algebraicOptCmpScanProofsTheory.ao_cmp_source_def]) >>
+  `?orig. is_comparator i.inst_opcode /\ i.inst_operands = [action2;Lit orig] /\
+    action0 = flip_comparison_opcode i.inst_opcode` by
+    (drule algebraicOptCmpScanProofsTheory.ao_cmp_flip_cert_origin >> strip_tac >> metis_tac[]) >>
+  `i.inst_opcode <> ISZERO /\ i.inst_opcode <> ASSERT` by gvs[is_comparator_def] >>
+  `DISJOINT (set (operand_vars i.inst_operands)) flipped` by
+    (drule_all algebraicOptCmpCoherenceProofsTheory.ao_cmp_flipped_nonconsumer_reads >>
+     disch_then (qspec_then `flips` mp_tac) >> asm_rewrite_tac[]) >>
+  Cases_on `x = out`
+  >- (`i.inst_opcode <> PHI /\ i.inst_opcode <> ASSIGN /\ ~is_terminator i.inst_opcode /\
+       is_sccp_foldable i.inst_opcode` by gvs[is_comparator_def,is_terminator_def,is_sccp_foldable_def] >>
+      `const_try_fold i.inst_opcode a.sl_vals i.inst_operands = CL_Const w` by
+        gvs[sccp_transfer_inst_def,const_lookup_def,FLOOKUP_UPDATE] >>
+      `!v. const_eval_operand a.sl_vals action2 = CL_Const v ==>
+        const_eval_operand b.sl_vals action2 = CL_Const v` by
+        (rpt strip_tac >> irule trial_cmp_exact_op >>
+         qexistsl_tac [`a.sl_vals`,`flipped`,`i.inst_operands`] >> simp[]) >>
+      drule_all trial_cmp_producer_fold >> strip_tac >>
+      gvs[] >> qexists_tac `p` >> gvs[] >>
+      gvs[is_comparator_def,flip_comparison_opcode_def,sccp_transfer_inst_def,
+          const_lookup_def,FLOOKUP_UPDATE,is_sccp_foldable_def,is_terminator_def]) >>
+  `const_lookup a.sl_vals x = CL_Const w` by metis_tac[trial_sccp_known_output_not_new,MEM] >>
+  `const_lookup (FOLDL (\lat j. sccp_transfer_inst fn j lat) b
+      (ao_cmp_flip_apply_inst flips removes named i)).sl_vals x = const_lookup b.sl_vals x` by
+    (irule trial_sccp_fold_non_output >> simp[] >> rpt strip_tac >> gvs[]) >>
+  qpat_assum `!x w. const_lookup a.sl_vals x = CL_Const w ==> if _ then _ else _`
+    (fn rel => qpat_assum `const_lookup a.sl_vals x = CL_Const w`
+      (fn known => mp_tac (MP (Q.SPECL [`x`,`w`] rel) known))) >> asm_rewrite_tac[]
+QED
+
+Finalise trial_ao_cmp_step
+
+Theorem trial_ao_cmp_fold_slice:
+  ALL_DISTINCT (MAP (\i. i.inst_id) (fn_insts fn)) /\
+  ALL_DISTINCT (FLAT (MAP (\i. i.inst_outputs) (fn_insts fn))) /\ fn_inst_wf fn /\
+  ao_cmp_flip_scan (dfg_build_function fn) (fn_insts fn) = (flips,removes,inserts) /\
+  ao_name_inserts_supply supply inserts = (named,supply') /\
+  ir_supply_inst_ok supply /\ ir_supply_covers_fn supply fn /\
+  flipped = ao_cmp_flipped (dfg_build_function fn) (fn_insts fn) flips ==>
+  !xs a b.
+    EVERY (\i. MEM i (fn_insts fn)) xs /\ a.sl_executable /\ b.sl_executable /\
+    (!x w. const_lookup a.sl_vals x = CL_Const w ==> MEM x supply.irs_used_vars) /\
+    (!x w. const_lookup a.sl_vals x = CL_Const w ==>
+      if x IN flipped then ?p. w = bool_to_word p /\
+        const_lookup b.sl_vals x = CL_Const (bool_to_word (~p))
+      else const_lookup b.sl_vals x = CL_Const w) ==>
+    !x w. const_lookup (FOLDL (\lat j. sccp_transfer_inst fn j lat) a xs).sl_vals x = CL_Const w ==>
+      if x IN flipped then ?p. w = bool_to_word p /\
+        const_lookup (FOLDL (\lat j. sccp_transfer_inst fn j lat) b
+          (FLAT (MAP (ao_cmp_flip_apply_inst flips removes named) xs))).sl_vals x = CL_Const (bool_to_word (~p))
+      else const_lookup (FOLDL (\lat j. sccp_transfer_inst fn j lat) b
+          (FLAT (MAP (ao_cmp_flip_apply_inst flips removes named) xs))).sl_vals x = CL_Const w
+Proof
+  strip_tac >> Induct >> simp[rich_listTheory.FOLDL_APPEND] >> rpt gen_tac >> strip_tac >>
+  qabbrev_tac `a1 = sccp_transfer_inst fn h a` >>
+  qabbrev_tac `b1 = FOLDL (\lat j. sccp_transfer_inst fn j lat) b
+    (ao_cmp_flip_apply_inst flips removes named h)` >>
+  `inst_wf h` by metis_tac[fn_inst_wf_def,fn_insts_mem_block] >>
+  `a1.sl_executable /\ b1.sl_executable` by
+    simp[Abbr `a1`,Abbr `b1`,sccp_transfer_executable,trial_sccp_fold_executable] >>
+  `!x. MEM x h.inst_outputs ==> MEM x supply.irs_used_vars` by
+    (drule_all algebraicOptCmpCoherenceProofsTheory.ao_cmp_covered_inst_vars >>
+     simp[pred_setTheory.SUBSET_DEF,inst_ir_vars_def] >> metis_tac[MEM_APPEND]) >>
+  `!x w. const_lookup a1.sl_vals x = CL_Const w ==> MEM x supply.irs_used_vars` by
+    (simp[Abbr `a1`] >> metis_tac[trial_sccp_step_support]) >>
+  `!x w. const_lookup a1.sl_vals x = CL_Const w ==>
+    if x IN flipped then ?p. w = bool_to_word p /\
+      const_lookup b1.sl_vals x = CL_Const (bool_to_word (~p))
+    else const_lookup b1.sl_vals x = CL_Const w` by
+    (mp_tac (Q.INST [`i` |-> `h`] trial_ao_cmp_step) >>
+     simp[Abbr `a1`,Abbr `b1`]) >>
+  first_x_assum (qspecl_then [`a1`,`b1`] mp_tac) >> asm_rewrite_tac[]
+QED
+
+Theorem trial_post_flip_cmp_step[local]:
+  inst_wf i /\ a.sl_executable /\ b.sl_executable /\
+  (!x w. const_lookup a.sl_vals x = CL_Const w ==> const_lookup b.sl_vals x = CL_Const w) ==>
+  !x w. const_lookup (sccp_transfer_inst fn i a).sl_vals x = CL_Const w ==>
+  const_lookup (sccp_transfer_inst fn (ao_post_flip_cmp_inst i) b).sl_vals x = CL_Const w
+Proof
+  strip_tac >> rpt gen_tac >> strip_tac >>
+  Cases_on `ao_post_flip_cmp_inst i = i`
+  >- (mp_tac (Q.INST [`flipped` |-> `{}:string set`] trial_cmp_untouched_step) >> simp[]) >>
+  `?op1 op2. i.inst_operands = [op1;op2] /\ is_comparator i.inst_opcode /\
+    ao_post_flip_cmp_inst i = i with <|inst_opcode := flip_comparison_opcode i.inst_opcode;
+                                     inst_operands := [op2;op1]|>` by
+    (Cases_on `i.inst_operands` >> gvs[ao_post_flip_cmp_inst_def] >>
+     Cases_on `t` >> gvs[ao_post_flip_cmp_inst_def] >> Cases_on `t'` >>
+     gvs[ao_post_flip_cmp_inst_def,AllCaseEqs()]) >>
+  Cases_on `MEM x i.inst_outputs`
+  >- (`i.inst_opcode <> PHI` by gvs[is_comparator_def] >>
+      drule_all trial_ao_source_const_output >> strip_tac >>
+      fs[is_comparator_def] >>
+      gvs[const_try_fold_def,const_eval_ops_def,AllCaseEqs(),const_eval_arith_def] >>
+      `const_eval_operand b.sl_vals op1 = CL_Const c /\ const_eval_operand b.sl_vals op2 = CL_Const c'` by
+        (Cases_on `op1` >> Cases_on `op2` >> gvs[const_eval_operand_def] >> metis_tac[]) >>
+      gvs[sccp_transfer_inst_def,flip_comparison_opcode_def,is_terminator_def,is_sccp_foldable_def,
+          const_lookup_def,FLOOKUP_UPDATE,const_try_fold_def,const_eval_ops_def,const_eval_arith_def,
+          arithmeticTheory.GREATER_DEF,integer_wordTheory.WORD_LTi,integer_wordTheory.WORD_GTi,integerTheory.int_gt]) >>
+  `const_lookup a.sl_vals x = CL_Const w` by metis_tac[trial_sccp_known_output_not_new] >>
+  `~MEM x (ao_post_flip_cmp_inst i).inst_outputs` by simp[ao_post_flip_cmp_inst_shape] >>
+  `const_lookup (sccp_transfer_inst fn (ao_post_flip_cmp_inst i) b).sl_vals x = const_lookup b.sl_vals x` by
+    (imp_res_tac sccp_transfer_non_output_flookup >> fs[const_lookup_def]) >>
+  metis_tac[]
+QED
+
+Theorem trial_ao_post_flip_cmp_slice:
+  !xs a b.
+    EVERY inst_wf xs /\ a.sl_executable /\ b.sl_executable /\
+    (!x w. const_lookup a.sl_vals x = CL_Const w ==> const_lookup b.sl_vals x = CL_Const w) ==>
+    !x w. const_lookup (FOLDL (\lat j. sccp_transfer_inst fn j lat) a xs).sl_vals x = CL_Const w ==>
+    const_lookup (FOLDL (\lat j. sccp_transfer_inst fn j lat) b
+      (MAP ao_post_flip_cmp_inst xs)).sl_vals x = CL_Const w
+Proof
+  Induct >> simp[] >> rpt gen_tac >> strip_tac >>
+  `!x w. const_lookup (sccp_transfer_inst fn h a).sl_vals x = CL_Const w ==>
+    const_lookup (sccp_transfer_inst fn (ao_post_flip_cmp_inst h) b).sl_vals x = CL_Const w` by
+    (mp_tac (Q.INST [`i` |-> `h`] trial_post_flip_cmp_step) >> simp[]) >>
+  first_x_assum (qspecl_then [`sccp_transfer_inst fn h a`,
+    `sccp_transfer_inst fn (ao_post_flip_cmp_inst h) b`] mp_tac) >>
+  simp[sccp_transfer_executable]
 QED
 
 (* AlgebraicOptimization, row 4 to 5: M loses the fold arm and W the
