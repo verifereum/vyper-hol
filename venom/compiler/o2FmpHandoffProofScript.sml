@@ -201,38 +201,6 @@ Proof
   metis_tac[]
 QED
 
-Theorem fmp_handoff_entry_runs[local]:
-  fn_entry_state g s /\ fn_entry_state g' t /\
-  lookup_block s.vs_current_bb g.fn_blocks = SOME b /\
-  lookup_block t.vs_current_bb g'.fn_blocks = SOME b' /\
-  eval_phis (s with vs_gas_readings := rs) b.bb_instructions = OK (s with vs_gas_readings := rs) /\
-  eval_phis t b'.bb_instructions = OK t /\
-  phi_prefix_length b.bb_instructions = 0 /\ phi_prefix_length b'.bb_instructions = 0 /\
-  (!k. exec_block k X' b' t = exec_block k X' b' t0) /\
-  runs_rel R (\k. block_run k X g b (s with vs_gas_readings := rs))
-             (\k. block_run k X' g' b' t0) ==>
-  runs_rel R (\k. run_blocks k X g (s with vs_gas_readings := rs))
-             (\k. run_blocks k X' g' t)
-Proof
-  strip_tac >>
-  `!k. run_blocks (SUC k) X g (s with vs_gas_readings := rs) =
-       block_run k X g b (s with vs_gas_readings := rs)` by
-    (gen_tac >>
-     qspecl_then [`k`, `X`, `g`, `s with vs_gas_readings := rs`, `b`,
-       `s with vs_gas_readings := rs`] mp_tac run_blocks_block_run >>
-     fs[fn_entry_state_def]) >>
-  `!k. run_blocks (SUC k) X' g' t = block_run k X' g' b' t0` by
-    (gen_tac >> qspecl_then [`k`, `X'`, `g'`, `t`, `b'`, `t`] mp_tac run_blocks_block_run >>
-     fs[fn_entry_state_def, block_run_def]) >>
-  qpat_x_assum `runs_rel R _ _` (mp_tac o REWRITE_RULE [runs_rel_def]) >>
-  simp[runs_rel_def] >> strip_tac >> conj_tac >> gen_tac >> Cases_on `k`
-  >- simp[Once run_blocks_def, terminates_def]
-  >- (simp[] >> metis_tac[])
-  >- simp[Once run_blocks_def, terminates_def] >>
-  simp[] >> strip_tac >> first_x_assum drule >> strip_tac >>
-  qexists_tac `SUC fuel` >> simp[]
-QED
-
 Theorem fmp_handoff_context_empty[local]:
   fmp_stretch_root D X X' vs' fmp eom gs /\ fn_is_context_entry X g /\
   fmp_stretch_entry D X (fmp_src_root vs' fmp gs) vs' fmp eom
@@ -345,40 +313,6 @@ Proof
   strip_tac >> simp[] >>
   qexists_tac `case fl of NONE => w2n vs'.vs_initial_fmp | SOME seed => seed` >>
   simp[]
-QED
-
-Theorem fmp_handoff_initial_frame[local]:
-  fmp_stretch_root D X X' vs' fmp eom gs /\
-  fmp_stretch_entry D X (fmp_src_root vs' fmp gs) vs' fmp eom
-    sm lo stk PG G tn p fl g g' ei s t /\
-  lookup_function g.fn_name X.ctx_functions = SOME g /\
-  lookup_function g.fn_name X'.ctx_functions = SOME g' /\
-  fn_pass_step rpolicy (CFP_Simple VP_FmpLowering) observed sp g out /\
-  out.fpo_function = g' /\
-  fmp_lowering_view X' g observed /\
-  fmp_stretch_callees Del X X' vs' fmp eom g /\
-  fmp_stage_lowered infos observed.cu_context (FST (fresh_ir_var sp)) g g' /\
-  wf_function g' /\ first_block_no_phi g' ==>
-  ?b' t0 lo0 fl0.
-    lookup_block t.vs_current_bb g'.fn_blocks = SOME b' /\
-    lookup_block t0.vs_current_bb g'.fn_blocks = SOME b' /\
-    (!k. exec_block k X' b' t = exec_block k X' b' t0) /\
-    t0.vs_requests = t.vs_requests /\ t0.vs_gas_readings = t.vs_gas_readings /\
-    (!x y. same_after_assigns (REVERSE (TAKE t0.vs_inst_idx b'.bb_instructions)) x y ==>
-       eval_operand x t0 = eval_operand y t0) /\
-    (fn_is_context_entry X g \/ fl0 = fl) /\
-    DRESTRICT sm {key | FST key < fmp_frame_base (w2n fmp) stk} = sm /\
-    source_frame_sites (w2n fmp) stk PG G g (s with vs_gas_readings := t.vs_gas_readings) /\
-    ?seed.
-      (fn_is_context_entry X g ==> fl0 = NONE \/ fl0 = SOME seed) /\
-      fmp_focus_rel_at infos observed.cu_context (FST (fresh_ir_var sp)) seed D sm
-        (w2n vs'.vs_initial_fmp) (w2n fmp) eom (fmp_frame_base (w2n fmp) stk)
-        lo lo0 F g g' PG G tn (s with vs_gas_readings := t.vs_gas_readings) t0 fl0 /\
-      fmp_stretch_frame_inv infos observed.cu_context (FST (fresh_ir_var sp)) seed X g g'
-        (w2n vs'.vs_initial_fmp) (w2n fmp) eom sm stk fl0 lo lo0
-        (s with vs_gas_readings := t.vs_gas_readings)
-Proof
-  strip_tac >> drule_all fmp_handoff_initial_frame_layout >> metis_tac[]
 QED
 
 Theorem fmp_handoff_prefix_exec:

@@ -27,20 +27,6 @@ Proof
   Cases_on `r` >> simp[invoke_result_def, terminates_def]
 QED
 
-Theorem fmp_runs_rel_invoke[local]:
-  runs_rel R run_src run_src' /\
-  (!k l. R (run_src k) (run_src' l) /\
-          (terminates (invoke_result outs s (run_src k)) \/
-           terminates (invoke_result outs' t (run_src' l))) ==>
-     terminates (invoke_result outs s (run_src k)) /\
-     terminates (invoke_result outs' t (run_src' l)) /\
-     Rout (invoke_result outs s (run_src k)) (invoke_result outs' t (run_src' l))) ==>
-  runs_rel Rout (\k. invoke_result outs s (run_src k))
-             (\l. invoke_result outs' t (run_src' l))
-Proof
-  simp[runs_rel_def] >> metis_tac[fmp_invoke_result_terminates]
-QED
-
 Theorem fmp_invoke_result_return_terminates[local]:
   terminates (invoke_result outs s (IntRet ir se)) <=>
   LENGTH outs = LENGTH ir.iret_values
