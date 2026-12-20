@@ -110,25 +110,26 @@ Proof
 QED
 
 Theorem mid_ru45_fixed_filling:
-  let X  = stretch_ctx C0 form q g in
-  let X' = stretch_ctx C0 form p g in
-  let del = (\e. FST e = g /\
-                 ~?i. MEM i (fn_insts (form p g)) /\ i.inst_id = SND e) in
-    MEM g (ctx_fn_names C0) /\
-    lookup_function g X.ctx_functions = SOME (form q g) /\
-    lookup_function g X'.ctx_functions = SOME (form p g) /\
-    fn_pass_step rpolicy (CFP_Simple VP_RemoveUnusedVariables)
-      observed sp (form q g) out /\
-    out.fpo_function = form p g /\
-    o1_fn_shape_at ShapeO2 X (form q g) /\ wf_ssa (form q g) /\
-    EVERY (\i. i.inst_opcode <> ALLOCA) (fn_insts (form q g)) /\
-    fn_calls_within (\h. list_precedes h g names) (form q g) /\
-    callee_first names (MAP (form 56) (ctx_fn_names C0)) /\
-    EVERY (\fn. EVERY (\i. i.inst_opcode <> MEMTOP) (fn_insts fn)) X.ctx_functions /\
-    (!s. Guard X (form q g) s ==> ctx_labels_bound X s.vs_labels) ==>
-    mid_fn_rel Guard del X X' (form q g) (form p g)
+  MEM g (ctx_fn_names C0) /\
+  lookup_function g (stretch_ctx C0 form q g).ctx_functions = SOME (form q g) /\
+  lookup_function g (stretch_ctx C0 form p g).ctx_functions = SOME (form p g) /\
+  fn_pass_step rpolicy (CFP_Simple VP_RemoveUnusedVariables)
+    observed sp (form q g) out /\
+  out.fpo_function = form p g /\
+  o1_fn_shape_at ShapeO2 (stretch_ctx C0 form q g) (form q g) /\
+  wf_ssa (form q g) /\
+  EVERY (\i. i.inst_opcode <> ALLOCA) (fn_insts (form q g)) /\
+  fn_calls_within (\h. list_precedes h g names) (form q g) /\
+  callee_first names (MAP (form 56) (ctx_fn_names C0)) /\
+  EVERY (\fn. EVERY (\i. i.inst_opcode <> MEMTOP) (fn_insts fn))
+    (stretch_ctx C0 form q g).ctx_functions /\
+  (!s. Guard (stretch_ctx C0 form q g) (form q g) s ==>
+       ctx_labels_bound (stretch_ctx C0 form q g) s.vs_labels) ==>
+  mid_fn_rel Guard
+    (\e. FST e = g /\ ~?i. MEM i (fn_insts (form p g)) /\ i.inst_id = SND e)
+    (stretch_ctx C0 form q g) (stretch_ctx C0 form p g) (form q g) (form p g)
 Proof
-  simp_tac std_ss [LET_THM] >> strip_tac >>
+  strip_tac >>
   qabbrev_tac `X = stretch_ctx C0 form q g` >>
   qabbrev_tac `Y = stretch_ctx C0 form p g` >>
   qabbrev_tac `f = form q g` >>

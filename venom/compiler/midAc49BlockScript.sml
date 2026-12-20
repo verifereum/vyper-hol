@@ -40,7 +40,7 @@ Proof
   strip_tac >>
   qspecl_then [`fuel`,`C`,`bb`,`s`,`j`] mp_tac exec_block_run_insts >> simp[] >> strip_tac >>
   qspecl_then [`fuel`,`D`,`bt`,`t`,`k`] mp_tac exec_block_run_insts >> simp[] >> strip_tac >>
-  Cases_on `run_insts fuel C (DROP j bb.bb_instructions) s` >> gvs[] 
+  Cases_on `run_insts fuel C (DROP j bb.bb_instructions) s` >> gvs[]
   >- suspend "ok"
   >- suspend "halt"
   >- (Cases_on `exec_block fuel C bb (s with vs_inst_idx := j)` >> gvs[result_idx_zero_def,exec_result_map_def,result_halt_wrap_def])

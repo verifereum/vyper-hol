@@ -143,42 +143,43 @@ Proof
 QED
 
 Theorem mid_ru45_padded_invoke_step:
-  let X  = stretch_ctx C0 form q g in
-  let X' = stretch_ctx C0 form p g in
-  let del = (\e. FST e = g /\
-                 ~?i. MEM i (fn_insts (form p g)) /\ i.inst_id = SND e) in
-    MEM g (ctx_fn_names C0) /\
-    lookup_function g X.ctx_functions = SOME (form q g) /\
-    lookup_function g X'.ctx_functions = SOME (form p g) /\
-    ALL_DISTINCT (fn_labels (form q g)) /\ ALL_DISTINCT (fn_labels (form p g)) /\
-    fn_calls_within (\h. list_precedes h g names) (form q g) /\
-    callee_first names (MAP (form 56) (ctx_fn_names C0)) /\
-    EVERY (\fn. EVERY (\i. i.inst_opcode <> MEMTOP) (fn_insts fn)) X.ctx_functions /\
-    active_inst (form q g) i s /\ active_inst (form p g) i t /\
-    i.inst_opcode = INVOKE /\
-    keep2_state_agrees (form q g) (form p g) s t /\
-    (!fuel. gas_event_pad del (frame_events_rest fuel X (form q g) s)
-              s.vs_gas_readings t.vs_gas_readings) ==>
-    runs_rel
-      (\r r'. ?n.
-         case (r, r') of
-           (OK u, OK v) =>
-             keep2_state_agrees (form q g) (form p g) u v /\
-             u.vs_gas_readings = DROP n s.vs_gas_readings /\
-             v.vs_gas_readings = DROP n t.vs_gas_readings /\
-             !fuel. gas_event_pad del
-                      (frame_events_rest fuel X (form q g)
-                         (u with vs_inst_idx := SUC s.vs_inst_idx))
-                      u.vs_gas_readings v.vs_gas_readings
-         | (Halt u, Halt v) =>
-             mid_frame_eq (u with vs_gas_readings := v.vs_gas_readings) v /\
-             u.vs_gas_readings = DROP n s.vs_gas_readings /\
-             v.vs_gas_readings = DROP n t.vs_gas_readings
-         | (Abort a u, Abort b v) =>
-             a = b /\ u.vs_returndata = v.vs_returndata /\
-             u.vs_requests = v.vs_requests
-         | _ => F)
-      (\k. step_inst k X i s) (\k. step_inst k X' i t)
+  MEM g (ctx_fn_names C0) /\
+  lookup_function g (stretch_ctx C0 form q g).ctx_functions = SOME (form q g) /\
+  lookup_function g (stretch_ctx C0 form p g).ctx_functions = SOME (form p g) /\
+  ALL_DISTINCT (fn_labels (form q g)) /\ ALL_DISTINCT (fn_labels (form p g)) /\
+  fn_calls_within (\h. list_precedes h g names) (form q g) /\
+  callee_first names (MAP (form 56) (ctx_fn_names C0)) /\
+  EVERY (\fn. EVERY (\i. i.inst_opcode <> MEMTOP) (fn_insts fn))
+    (stretch_ctx C0 form q g).ctx_functions /\
+  active_inst (form q g) i s /\ active_inst (form p g) i t /\
+  i.inst_opcode = INVOKE /\
+  keep2_state_agrees (form q g) (form p g) s t /\
+  (!fuel. gas_event_pad
+     (\e. FST e = g /\ ~?i. MEM i (fn_insts (form p g)) /\ i.inst_id = SND e)
+     (frame_events_rest fuel (stretch_ctx C0 form q g) (form q g) s)
+     s.vs_gas_readings t.vs_gas_readings) ==>
+  runs_rel
+    (\r r'. ?n.
+       case (r, r') of
+         (OK u, OK v) =>
+           keep2_state_agrees (form q g) (form p g) u v /\
+           u.vs_gas_readings = DROP n s.vs_gas_readings /\
+           v.vs_gas_readings = DROP n t.vs_gas_readings /\
+           !fuel. gas_event_pad
+             (\e. FST e = g /\ ~?i. MEM i (fn_insts (form p g)) /\ i.inst_id = SND e)
+             (frame_events_rest fuel (stretch_ctx C0 form q g) (form q g)
+                (u with vs_inst_idx := SUC s.vs_inst_idx))
+             u.vs_gas_readings v.vs_gas_readings
+       | (Halt u, Halt v) =>
+           mid_frame_eq (u with vs_gas_readings := v.vs_gas_readings) v /\
+           u.vs_gas_readings = DROP n s.vs_gas_readings /\
+           v.vs_gas_readings = DROP n t.vs_gas_readings
+       | (Abort a u, Abort b v) =>
+           a = b /\ u.vs_returndata = v.vs_returndata /\
+           u.vs_requests = v.vs_requests
+       | _ => F)
+    (\k. step_inst k (stretch_ctx C0 form q g) i s)
+    (\k. step_inst k (stretch_ctx C0 form p g) i t)
 Proof
   simp[] >> strip_tac >>
   qabbrev_tac `X = stretch_ctx C0 form q g` >>
