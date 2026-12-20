@@ -1581,7 +1581,7 @@ End
    (kws). *)
 Definition create_source_order_def:
   create_source_order kws xs =
-    create_positional kws 0 xs ++ MAP (λi. EL i xs) kws
+    create_positional kws 0 xs ++ MAP (λi. EL i xs) (FILTER (λi. i < LENGTH xs) kws)
 End
 
 (* Internal callees of an expression in get_descendants(Call) order.
