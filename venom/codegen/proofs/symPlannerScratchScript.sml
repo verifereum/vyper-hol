@@ -5,31 +5,31 @@ Ancestors
   asmSymSem asmSem asmToBytecodeProofs codegenSymRel stackOpSim
 
 Definition scratch_kinds_ok_def:
-  scratch_kinds_ok fn ret items offsets labs <=>
-  LIST_REL (\op off. ?sv. op_kind_ok fn ret op sv /\ mem_sval_at labs off sv)
+  scratch_kinds_ok sh fn ret items offsets labs <=>
+  LIST_REL (\op off. ?sv. op_kind_ok_at sh fn ret op sv /\ mem_sval_at labs off sv)
     items offsets
 End
 
 Theorem scratch_kinds_ok_nil:
-  scratch_kinds_ok fn ret [] [] labs
+  scratch_kinds_ok sh fn ret [] [] labs
 Proof
   simp[scratch_kinds_ok_def]
 QED
 
 Theorem scratch_kinds_ok_cons:
-  scratch_kinds_ok fn ret (op::items) (off::offsets) labs <=>
-  (?sv. op_kind_ok fn ret op sv /\ mem_sval_at labs off sv) /\
-  scratch_kinds_ok fn ret items offsets labs
+  scratch_kinds_ok sh fn ret (op::items) (off::offsets) labs <=>
+  (?sv. op_kind_ok_at sh fn ret op sv /\ mem_sval_at labs off sv) /\
+  scratch_kinds_ok sh fn ret items offsets labs
 Proof
   simp[scratch_kinds_ok_def]
 QED
 
 Theorem scratch_kinds_ok_load:
-  scratch_kinds_ok fn ret items offsets ss.sym_mem_labels /\
+  scratch_kinds_ok sh fn ret items offsets ss.sym_mem_labels /\
   k < LENGTH items /\ EL k offsets < dimword(:256) /\
   ss.sym_stack = Val (n2w (EL k offsets)) :: stk ==>
   ?last v. sym_mload ss = SymOK last /\
-    last.sym_stack = v :: stk /\ op_kind_ok fn ret (EL k items) v /\
+    last.sym_stack = v :: stk /\ op_kind_ok_at sh fn ret (EL k items) v /\
     last.sym_mem_labels = ss.sym_mem_labels /\
     last.sym_base.as_pc = ss.sym_base.as_pc + 1
 Proof
@@ -39,17 +39,17 @@ Proof
 QED
 
 Theorem scratch_kinds_ok_two_equal:
-  op_kind_ok fn ret op a /\ op_kind_ok fn ret op b /\
+  op_kind_ok_at sh fn ret op a /\ op_kind_ok_at sh fn ret op b /\
   mem_sval_at labs off a /\ mem_sval_at labs at b ==>
-  scratch_kinds_ok fn ret [op;op] [off;at] labs
+  scratch_kinds_ok sh fn ret [op;op] [off;at] labs
 Proof
   simp[scratch_kinds_ok_cons, scratch_kinds_ok_nil] >> metis_tac[]
 QED
 
 Theorem scratch_kinds_ok_transport:
-  scratch_kinds_ok fn ret items offsets labs /\
+  scratch_kinds_ok sh fn ret items offsets labs /\
   (!off sv. MEM off offsets /\ mem_sval_at labs off sv ==> mem_sval_at labs' off sv) ==>
-  scratch_kinds_ok fn ret items offsets labs'
+  scratch_kinds_ok sh fn ret items offsets labs'
 Proof
   rw[scratch_kinds_ok_def, LIST_REL_EL_EQN] >>
   qpat_x_assum `!n. n < LENGTH items ==> _` (qspec_then `n` mp_tac) >>
@@ -57,24 +57,24 @@ Proof
 QED
 
 Theorem scratch_kinds_ok_save:
-  scratch_kinds_ok fn ret items offsets labs /\
+  scratch_kinds_ok sh fn ret items offsets labs /\
   EVERY (\at. off+32 <= at \/ at+32 <= off) offsets /\
   (!at sv. (off+32 <= at \/ at+32 <= off) ==>
       (mem_sval_at labs' at sv <=> mem_sval_at labs at sv)) /\
-  op_kind_ok fn ret op v /\ mem_sval_at labs' off v ==>
-  scratch_kinds_ok fn ret (op::items) (off::offsets) labs'
+  op_kind_ok_at sh fn ret op v /\ mem_sval_at labs' off v ==>
+  scratch_kinds_ok sh fn ret (op::items) (off::offsets) labs'
 Proof
   rw[scratch_kinds_ok_cons, EVERY_MEM] >- metis_tac[] >>
   metis_tac[scratch_kinds_ok_transport]
 QED
 
 Theorem sym_mstore_scratch_cons:
-  scratch_kinds_ok fn ret items offsets ss.sym_mem_labels /\
+  scratch_kinds_ok sh fn ret items offsets ss.sym_mem_labels /\
   EVERY (\at. off+32 <= at \/ at+32 <= off) offsets /\
-  op_kind_ok fn ret op v /\
+  op_kind_ok_at sh fn ret op v /\
   ss.sym_stack = Val (n2w off) :: v :: stk /\ off < dimword(:256) ==>
   ?last. sym_mstore ss = SymOK last /\ last.sym_stack = stk /\
-    scratch_kinds_ok fn ret (op::items) (off::offsets) last.sym_mem_labels /\
+    scratch_kinds_ok sh fn ret (op::items) (off::offsets) last.sym_mem_labels /\
     (!i. ~in_mem_range off 32 i ==>
        FLOOKUP last.sym_mem_labels i = FLOOKUP ss.sym_mem_labels i) /\
     (!at sv. (off+32 <= at \/ at+32 <= off) ==>
@@ -193,13 +193,13 @@ Proof
 QED
 
 Theorem sym_mstore_scratch_push_cons[local]:
-  scratch_kinds_ok fn ret items offsets ss.sym_mem_labels /\
+  scratch_kinds_ok sh fn ret items offsets ss.sym_mem_labels /\
   EVERY (\at. off+32 <= at \/ at+32 <= off) offsets /\
-  op_kind_ok fn ret op v /\ ss.sym_stack = v :: stk /\
+  op_kind_ok_at sh fn ret op v /\ ss.sym_stack = v :: stk /\
   off < dimword(:256) ==>
   ?last. sym_mstore (scratch_push_state off ss) = SymOK last /\
     last.sym_stack = stk /\
-    scratch_kinds_ok fn ret (op::items) (off::offsets) last.sym_mem_labels /\
+    scratch_kinds_ok sh fn ret (op::items) (off::offsets) last.sym_mem_labels /\
     (!i. ~in_mem_range off 32 i ==>
        FLOOKUP last.sym_mem_labels i = FLOOKUP ss.sym_mem_labels i) /\
     (!at sv. (off+32 <= at \/ at+32 <= off) ==>
@@ -211,13 +211,13 @@ Proof
 QED
 
 Theorem sym_spill_scratch_cons:
-  scratch_kinds_ok fn ret items offsets ss.sym_mem_labels /\
+  scratch_kinds_ok sh fn ret items offsets ss.sym_mem_labels /\
   EVERY (\at. off+32 <= at \/ at+32 <= off) offsets /\
-  op_kind_ok fn ret op v /\ ss.sym_stack = v :: stk /\
+  op_kind_ok_at sh fn ret op v /\ ss.sym_stack = v :: stk /\
   off < dimword(:256) /\
   asm_block_at p ss.sym_base.as_pc (execute_plan initial_fmp [SOSpill off]) ==>
   ?last. sym_steps p env 2 ss = SymOK last /\ last.sym_stack = stk /\
-    scratch_kinds_ok fn ret (op::items) (off::offsets) last.sym_mem_labels /\
+    scratch_kinds_ok sh fn ret (op::items) (off::offsets) last.sym_mem_labels /\
     (!i. ~in_mem_range off 32 i ==>
        FLOOKUP last.sym_mem_labels i = FLOOKUP ss.sym_mem_labels i) /\
     (!at sv. (off+32 <= at \/ at+32 <= off) ==>
@@ -228,10 +228,10 @@ Proof
   simp[sym_mstore_scratch_push_cons]
 QED
 Theorem sym_mload_scratch_push_index[local]:
-  scratch_kinds_ok fn ret items offsets ss.sym_mem_labels /\
+  scratch_kinds_ok sh fn ret items offsets ss.sym_mem_labels /\
   k < LENGTH items /\ EL k offsets < dimword(:256) /\ ss.sym_stack = stk ==>
   ?last v. sym_mload (scratch_push_state (EL k offsets) ss) = SymOK last /\
-    last.sym_stack = v :: stk /\ op_kind_ok fn ret (EL k items) v /\
+    last.sym_stack = v :: stk /\ op_kind_ok_at sh fn ret (EL k items) v /\
     last.sym_mem_labels = ss.sym_mem_labels /\
     last.sym_base.as_pc = ss.sym_base.as_pc + 2
 Proof
@@ -240,12 +240,12 @@ Proof
 QED
 
 Theorem sym_restore_scratch_index:
-  scratch_kinds_ok fn ret items offsets ss.sym_mem_labels /\
+  scratch_kinds_ok sh fn ret items offsets ss.sym_mem_labels /\
   k < LENGTH items /\ EL k offsets < dimword(:256) /\ ss.sym_stack = stk /\
   asm_block_at p ss.sym_base.as_pc
     (execute_plan initial_fmp [SORestore (EL k offsets)]) ==>
   ?last v. sym_steps p env 2 ss = SymOK last /\
-    last.sym_stack = v :: stk /\ op_kind_ok fn ret (EL k items) v /\
+    last.sym_stack = v :: stk /\ op_kind_ok_at sh fn ret (EL k items) v /\
     last.sym_mem_labels = ss.sym_mem_labels /\
     last.sym_base.as_pc = ss.sym_base.as_pc + 2
 Proof
@@ -264,12 +264,12 @@ QED
 
 Theorem scratch_write_durable_kinds:
   (!op at. FLOOKUP spilled op = SOME at ==>
-    ?v. op_kind_ok fn ret op v /\ mem_sval_at labs at v) /\
+    ?v. op_kind_ok_at sh fn ret op v /\ mem_sval_at labs at v) /\
   (!op at. FLOOKUP spilled op = SOME at ==> off+32 <= at \/ at+32 <= off) /\
   (!at v. (off+32 <= at \/ at+32 <= off) ==>
     (mem_sval_at labs' at v <=> mem_sval_at labs at v)) ==>
   !op at. FLOOKUP spilled op = SOME at ==>
-    ?v. op_kind_ok fn ret op v /\ mem_sval_at labs' at v
+    ?v. op_kind_ok_at sh fn ret op v /\ mem_sval_at labs' at v
 Proof
   metis_tac[]
 QED
@@ -332,9 +332,9 @@ Proof
 QED
 
 Theorem scratch_frame_kinds:
-  scratch_frame written labs labs' /\ scratch_kinds_ok fn ret items offsets labs /\
+  scratch_frame written labs labs' /\ scratch_kinds_ok sh fn ret items offsets labs /\
   EVERY (\at. EVERY (\off. off+32 <= at \/ at+32 <= off) written) offsets ==>
-  scratch_kinds_ok fn ret items offsets labs'
+  scratch_kinds_ok sh fn ret items offsets labs'
 Proof
   rw[scratch_frame_def, EVERY_MEM] >>
   metis_tac[scratch_kinds_ok_transport]
@@ -359,10 +359,10 @@ Proof
 QED
 
 Theorem sym_spill_scratch_head:
-  op_kind_ok fn ret op v /\ ss.sym_stack = v::stk /\ off < dimword(:256) /\
+  op_kind_ok_at sh fn ret op v /\ ss.sym_stack = v::stk /\ off < dimword(:256) /\
   asm_block_at p ss.sym_base.as_pc (execute_plan initial_fmp [SOSpill off]) ==>
   ?last. sym_steps p env 2 ss = SymOK last /\ last.sym_stack = stk /\
-    scratch_kinds_ok fn ret [op] [off] last.sym_mem_labels /\
+    scratch_kinds_ok sh fn ret [op] [off] last.sym_mem_labels /\
     scratch_frame [off] ss.sym_mem_labels last.sym_mem_labels /\
     last.sym_base.as_pc = ss.sym_base.as_pc + 2
 Proof
@@ -371,12 +371,12 @@ Proof
 QED
 
 Theorem scratch_save_cons_post[local]:
-  scratch_kinds_ok fn ret [op] [off] middle /\
+  scratch_kinds_ok sh fn ret [op] [off] middle /\
   scratch_frame [off] before middle /\
-  scratch_kinds_ok fn ret items offsets after /\
+  scratch_kinds_ok sh fn ret items offsets after /\
   scratch_frame offsets middle after /\
   EVERY (\at. off+32 <= at \/ at+32 <= off) offsets ==>
-  scratch_kinds_ok fn ret (op::items) (off::offsets) after /\
+  scratch_kinds_ok sh fn ret (op::items) (off::offsets) after /\
   scratch_frame (off::offsets) before after
 Proof
   rw[scratch_kinds_ok_cons, scratch_kinds_ok_nil, scratch_frame_def, EVERY_MEM] >>
@@ -419,19 +419,19 @@ QED
 
 Theorem scratch_save_cons_runs[local]:
   sym_steps p env 2 ss = SymOK mid /\
-  scratch_kinds_ok fn ret [op] [off] mid.sym_mem_labels /\
+  scratch_kinds_ok sh fn ret [op] [off] mid.sym_mem_labels /\
   scratch_frame [off] ss.sym_mem_labels mid.sym_mem_labels /\
   mid.sym_base.as_pc = ss.sym_base.as_pc + 2 /\
   sym_steps p env (LENGTH (execute_plan initial_fmp (MAP SOSpill offsets))) mid =
     SymOK last /\
-  scratch_kinds_ok fn ret items offsets last.sym_mem_labels /\
+  scratch_kinds_ok sh fn ret items offsets last.sym_mem_labels /\
   scratch_frame offsets mid.sym_mem_labels last.sym_mem_labels /\
   last.sym_base.as_pc = mid.sym_base.as_pc +
     LENGTH (execute_plan initial_fmp (MAP SOSpill offsets)) /\
   EVERY (\at. off+32 <= at \/ at+32 <= off) offsets ==>
   sym_steps p env (LENGTH (execute_plan initial_fmp (MAP SOSpill (off::offsets)))) ss =
     SymOK last /\
-  scratch_kinds_ok fn ret (op::items) (off::offsets) last.sym_mem_labels /\
+  scratch_kinds_ok sh fn ret (op::items) (off::offsets) last.sym_mem_labels /\
   scratch_frame (off::offsets) ss.sym_mem_labels last.sym_mem_labels /\
   last.sym_base.as_pc = ss.sym_base.as_pc +
     LENGTH (execute_plan initial_fmp (MAP SOSpill (off::offsets)))
@@ -444,20 +444,20 @@ QED
 
 Theorem scratch_save_cons_finish[local]:
   sym_steps p env 2 ss = SymOK mid /\
-  scratch_kinds_ok fn ret [op] [off] mid.sym_mem_labels /\
+  scratch_kinds_ok sh fn ret [op] [off] mid.sym_mem_labels /\
   scratch_frame [off] ss.sym_mem_labels mid.sym_mem_labels /\
   mid.sym_base.as_pc = ss.sym_base.as_pc + 2 /\
   EVERY (\at. off+32 <= at \/ at+32 <= off) offsets /\
   (?last. sym_steps p env (LENGTH (execute_plan initial_fmp (MAP SOSpill offsets))) mid =
     SymOK last /\ last.sym_stack = stk /\
-    scratch_kinds_ok fn ret items offsets last.sym_mem_labels /\
+    scratch_kinds_ok sh fn ret items offsets last.sym_mem_labels /\
     scratch_frame offsets mid.sym_mem_labels last.sym_mem_labels /\
     last.sym_base.as_pc = mid.sym_base.as_pc +
       LENGTH (execute_plan initial_fmp (MAP SOSpill offsets))) ==>
   ?last. sym_steps p env
     (LENGTH (execute_plan initial_fmp (MAP SOSpill (off::offsets)))) ss = SymOK last /\
     last.sym_stack = stk /\
-    scratch_kinds_ok fn ret (op::items) (off::offsets) last.sym_mem_labels /\
+    scratch_kinds_ok sh fn ret (op::items) (off::offsets) last.sym_mem_labels /\
     scratch_frame (off::offsets) ss.sym_mem_labels last.sym_mem_labels /\
     last.sym_base.as_pc = ss.sym_base.as_pc +
       LENGTH (execute_plan initial_fmp (MAP SOSpill (off::offsets)))
@@ -498,10 +498,10 @@ QED
 
 Theorem scratch_restore_cons_post[local]:
   last.sym_stack = top ++ (v::stk) /\
-  LIST_REL (op_kind_ok fn ret) (REVERSE (MAP (\k. EL k items) indices)) top /\
-  op_kind_ok fn ret (EL k items) v ==>
+  LIST_REL (op_kind_ok_at sh fn ret) (REVERSE (MAP (\k. EL k items) indices)) top /\
+  op_kind_ok_at sh fn ret (EL k items) v ==>
   last.sym_stack = (top ++ [v]) ++ stk /\
-  LIST_REL (op_kind_ok fn ret)
+  LIST_REL (op_kind_ok_at sh fn ret)
     (REVERSE (MAP (\k. EL k items) (k::indices))) (top ++ [v])
 Proof
   simp[LIST_REL_APPEND, APPEND_ASSOC]
@@ -510,20 +510,20 @@ QED
 
 Theorem scratch_restore_cons_runs[local]:
   sym_steps p env 2 ss = SymOK mid /\
-  op_kind_ok fn ret (EL k items) v /\
+  op_kind_ok_at sh fn ret (EL k items) v /\
   mid.sym_mem_labels = ss.sym_mem_labels /\
   mid.sym_base.as_pc = ss.sym_base.as_pc + 2 /\
   sym_steps p env
     (LENGTH (execute_plan f (MAP (\j. SORestore (EL j offsets)) indices))) mid = SymOK last /\
   last.sym_stack = top ++ (v::stk) /\
-  LIST_REL (op_kind_ok fn ret) (REVERSE (MAP (\j. EL j items) indices)) top /\
+  LIST_REL (op_kind_ok_at sh fn ret) (REVERSE (MAP (\j. EL j items) indices)) top /\
   last.sym_mem_labels = mid.sym_mem_labels /\
   last.sym_base.as_pc = mid.sym_base.as_pc +
     LENGTH (execute_plan f (MAP (\j. SORestore (EL j offsets)) indices)) ==>
   ?out vals. sym_steps p env
     (LENGTH (execute_plan f (MAP (\j. SORestore (EL j offsets)) (k::indices)))) ss = SymOK out /\
     out.sym_stack = vals ++ stk /\
-    LIST_REL (op_kind_ok fn ret) (REVERSE (MAP (\j. EL j items) (k::indices))) vals /\
+    LIST_REL (op_kind_ok_at sh fn ret) (REVERSE (MAP (\j. EL j items) (k::indices))) vals /\
     out.sym_mem_labels = ss.sym_mem_labels /\
     out.sym_base.as_pc = ss.sym_base.as_pc +
       LENGTH (execute_plan f (MAP (\j. SORestore (EL j offsets)) (k::indices)))
@@ -550,25 +550,25 @@ Proof
 QED
 
 Theorem scratch_restore_cons_step[local]:
-  (!ss stk. scratch_kinds_ok fn ret items offsets ss.sym_mem_labels /\
+  (!ss stk. scratch_kinds_ok sh fn ret items offsets ss.sym_mem_labels /\
     ss.sym_stack = stk /\
     asm_block_at p ss.sym_base.as_pc
       (execute_plan f (MAP (\j. SORestore (EL j offsets)) indices)) ==>
     ?last top. sym_steps p env
       (LENGTH (execute_plan f (MAP (\j. SORestore (EL j offsets)) indices))) ss = SymOK last /\
       last.sym_stack = top ++ stk /\
-      LIST_REL (op_kind_ok fn ret) (REVERSE (MAP (\j. EL j items) indices)) top /\
+      LIST_REL (op_kind_ok_at sh fn ret) (REVERSE (MAP (\j. EL j items) indices)) top /\
       last.sym_mem_labels = ss.sym_mem_labels /\
       last.sym_base.as_pc = ss.sym_base.as_pc +
         LENGTH (execute_plan f (MAP (\j. SORestore (EL j offsets)) indices))) /\
-  scratch_kinds_ok fn ret items offsets ss.sym_mem_labels /\
+  scratch_kinds_ok sh fn ret items offsets ss.sym_mem_labels /\
   k < LENGTH items /\ EL k offsets < dimword(:256) /\ ss.sym_stack = stk /\
   asm_block_at p ss.sym_base.as_pc
     (execute_plan f (MAP (\j. SORestore (EL j offsets)) (k::indices))) ==>
   ?last top. sym_steps p env
     (LENGTH (execute_plan f (MAP (\j. SORestore (EL j offsets)) (k::indices)))) ss = SymOK last /\
     last.sym_stack = top ++ stk /\
-    LIST_REL (op_kind_ok fn ret) (REVERSE (MAP (\j. EL j items) (k::indices))) top /\
+    LIST_REL (op_kind_ok_at sh fn ret) (REVERSE (MAP (\j. EL j items) (k::indices))) top /\
     last.sym_mem_labels = ss.sym_mem_labels /\
     last.sym_base.as_pc = ss.sym_base.as_pc +
       LENGTH (execute_plan f (MAP (\j. SORestore (EL j offsets)) (k::indices)))
@@ -585,7 +585,7 @@ QED
 
 Theorem sym_restore_scratch_list:
   !indices ss stk.
-  scratch_kinds_ok fn ret items offsets ss.sym_mem_labels /\
+  scratch_kinds_ok sh fn ret items offsets ss.sym_mem_labels /\
   EVERY (\k. k < LENGTH items /\ EL k offsets < dimword(:256)) indices /\
   ss.sym_stack = stk /\
   asm_block_at p ss.sym_base.as_pc
@@ -593,7 +593,7 @@ Theorem sym_restore_scratch_list:
   ?last top. sym_steps p env
     (LENGTH (execute_plan initial_fmp (MAP (\k. SORestore (EL k offsets)) indices))) ss = SymOK last /\
     last.sym_stack = top ++ stk /\
-    LIST_REL (op_kind_ok fn ret) (REVERSE (MAP (\k. EL k items) indices)) top /\
+    LIST_REL (op_kind_ok_at sh fn ret) (REVERSE (MAP (\k. EL k items) indices)) top /\
     last.sym_mem_labels = ss.sym_mem_labels /\
     last.sym_base.as_pc = ss.sym_base.as_pc +
       LENGTH (execute_plan initial_fmp (MAP (\k. SORestore (EL k offsets)) indices))
@@ -612,11 +612,11 @@ Theorem scratch_save_cons_step[local]:
     ?last. sym_steps p env
       (LENGTH (execute_plan initial_fmp (MAP SOSpill offsets))) ss = SymOK last /\
       last.sym_stack = stk /\
-      scratch_kinds_ok fn ret items offsets last.sym_mem_labels /\
+      scratch_kinds_ok sh fn ret items offsets last.sym_mem_labels /\
       scratch_frame offsets ss.sym_mem_labels last.sym_mem_labels /\
       last.sym_base.as_pc = ss.sym_base.as_pc +
         LENGTH (execute_plan initial_fmp (MAP SOSpill offsets))) /\
-  op_kind_ok fn ret op v /\ ss.sym_stack = v::(vals ++ stk) /\
+  op_kind_ok_at sh fn ret op v /\ ss.sym_stack = v::(vals ++ stk) /\
   off < dimword(:256) /\
   EVERY (\at. off+32 <= at \/ at+32 <= off) offsets /\
   asm_block_at p ss.sym_base.as_pc
@@ -624,7 +624,7 @@ Theorem scratch_save_cons_step[local]:
   ?last. sym_steps p env
     (LENGTH (execute_plan initial_fmp (MAP SOSpill (off::offsets)))) ss = SymOK last /\
     last.sym_stack = stk /\
-    scratch_kinds_ok fn ret (op::items) (off::offsets) last.sym_mem_labels /\
+    scratch_kinds_ok sh fn ret (op::items) (off::offsets) last.sym_mem_labels /\
     scratch_frame (off::offsets) ss.sym_mem_labels last.sym_mem_labels /\
     last.sym_base.as_pc = ss.sym_base.as_pc +
       LENGTH (execute_plan initial_fmp (MAP SOSpill (off::offsets)))
@@ -667,16 +667,16 @@ Theorem scratch_save_separated_step[local]:
     !ss. ss.sym_stack = vals ++ stk /\
     asm_block_at p ss.sym_base.as_pc (execute_plan initial_fmp (MAP SOSpill offsets)) ==>
     ?last. sym_steps p env (LENGTH (execute_plan initial_fmp (MAP SOSpill offsets))) ss = SymOK last /\
-      last.sym_stack = stk /\ scratch_kinds_ok fn ret items offsets last.sym_mem_labels /\
+      last.sym_stack = stk /\ scratch_kinds_ok sh fn ret items offsets last.sym_mem_labels /\
       scratch_frame offsets ss.sym_mem_labels last.sym_mem_labels /\
       last.sym_base.as_pc = ss.sym_base.as_pc + LENGTH (execute_plan initial_fmp (MAP SOSpill offsets))) /\
-  op_kind_ok fn ret op v /\ ss.sym_stack = v::(vals ++ stk) /\
+  op_kind_ok_at sh fn ret op v /\ ss.sym_stack = v::(vals ++ stk) /\
   off < dimword(:256) /\
   (!i j. i < LENGTH (off::offsets) /\ j < LENGTH (off::offsets) /\ i <> j ==>
     EL i (off::offsets) + 32 <= EL j (off::offsets) \/ EL j (off::offsets) + 32 <= EL i (off::offsets)) /\
   asm_block_at p ss.sym_base.as_pc (execute_plan initial_fmp (MAP SOSpill (off::offsets))) ==>
   ?last. sym_steps p env (LENGTH (execute_plan initial_fmp (MAP SOSpill (off::offsets)))) ss = SymOK last /\
-    last.sym_stack = stk /\ scratch_kinds_ok fn ret (op::items) (off::offsets) last.sym_mem_labels /\
+    last.sym_stack = stk /\ scratch_kinds_ok sh fn ret (op::items) (off::offsets) last.sym_mem_labels /\
     scratch_frame (off::offsets) ss.sym_mem_labels last.sym_mem_labels /\
     last.sym_base.as_pc = ss.sym_base.as_pc + LENGTH (execute_plan initial_fmp (MAP SOSpill (off::offsets)))
 Proof
@@ -686,7 +686,7 @@ QED
 
 Theorem scratch_save_indexed_cons[local]:
   (!items vals ss stk.
-    LIST_REL (op_kind_ok fn ret) items vals /\
+    LIST_REL (op_kind_ok_at sh fn ret) items vals /\
     LENGTH offsets = LENGTH items /\
     (!i j. i < LENGTH offsets /\ j < LENGTH offsets /\ i <> j ==>
       EL i offsets + 32 <= EL j offsets \/ EL j offsets + 32 <= EL i offsets) /\
@@ -694,10 +694,10 @@ Theorem scratch_save_indexed_cons[local]:
     ss.sym_stack = vals ++ stk /\
     asm_block_at p ss.sym_base.as_pc (execute_plan initial_fmp (MAP SOSpill offsets)) ==>
     ?last. sym_steps p env (LENGTH (execute_plan initial_fmp (MAP SOSpill offsets))) ss = SymOK last /\
-      last.sym_stack = stk /\ scratch_kinds_ok fn ret items offsets last.sym_mem_labels /\
+      last.sym_stack = stk /\ scratch_kinds_ok sh fn ret items offsets last.sym_mem_labels /\
       scratch_frame offsets ss.sym_mem_labels last.sym_mem_labels /\
       last.sym_base.as_pc = ss.sym_base.as_pc + LENGTH (execute_plan initial_fmp (MAP SOSpill offsets))) /\
-  LIST_REL (op_kind_ok fn ret) (op::items) (v::vals) /\
+  LIST_REL (op_kind_ok_at sh fn ret) (op::items) (v::vals) /\
   LENGTH (off::offsets) = LENGTH (op::items) /\
   (!i j. i < LENGTH (off::offsets) /\ j < LENGTH (off::offsets) /\ i <> j ==>
     EL i (off::offsets) + 32 <= EL j (off::offsets) \/ EL j (off::offsets) + 32 <= EL i (off::offsets)) /\
@@ -705,7 +705,7 @@ Theorem scratch_save_indexed_cons[local]:
   ss.sym_stack = (v::vals) ++ stk /\
   asm_block_at p ss.sym_base.as_pc (execute_plan initial_fmp (MAP SOSpill (off::offsets))) ==>
   ?last. sym_steps p env (LENGTH (execute_plan initial_fmp (MAP SOSpill (off::offsets)))) ss = SymOK last /\
-    last.sym_stack = stk /\ scratch_kinds_ok fn ret (op::items) (off::offsets) last.sym_mem_labels /\
+    last.sym_stack = stk /\ scratch_kinds_ok sh fn ret (op::items) (off::offsets) last.sym_mem_labels /\
     scratch_frame (off::offsets) ss.sym_mem_labels last.sym_mem_labels /\
     last.sym_base.as_pc = ss.sym_base.as_pc + LENGTH (execute_plan initial_fmp (MAP SOSpill (off::offsets)))
 Proof
@@ -714,7 +714,7 @@ QED
 
 Theorem sym_spill_scratch_list:
   !offsets items vals ss stk.
-  LIST_REL (op_kind_ok fn ret) items vals /\
+  LIST_REL (op_kind_ok_at sh fn ret) items vals /\
   LENGTH offsets = LENGTH items /\
   (!i j. i < LENGTH offsets /\ j < LENGTH offsets /\ i <> j ==>
     EL i offsets + 32 <= EL j offsets \/ EL j offsets + 32 <= EL i offsets) /\
@@ -725,7 +725,7 @@ Theorem sym_spill_scratch_list:
   ?last. sym_steps p env
     (LENGTH (execute_plan initial_fmp (MAP SOSpill offsets))) ss = SymOK last /\
     last.sym_stack = stk /\
-    scratch_kinds_ok fn ret items offsets last.sym_mem_labels /\
+    scratch_kinds_ok sh fn ret items offsets last.sym_mem_labels /\
     scratch_frame offsets ss.sym_mem_labels last.sym_mem_labels /\
     last.sym_base.as_pc = ss.sym_base.as_pc +
       LENGTH (execute_plan initial_fmp (MAP SOSpill offsets))
@@ -740,14 +740,14 @@ Proof
 QED
 
 Theorem sym_restore_scratch_repeated[local]:
-  scratch_kinds_ok fn ret [op;op] [off;at] ss.sym_mem_labels /\
+  scratch_kinds_ok sh fn ret [op;op] [off;at] ss.sym_mem_labels /\
   off < dimword(:256) /\ at < dimword(:256) /\
   ss.sym_stack = stk /\
   asm_block_at p ss.sym_base.as_pc
     (execute_plan initial_fmp (MAP (\k. SORestore (EL k [off;at])) [0;1;0])) ==>
   ?last top. sym_steps p env
     (LENGTH (execute_plan initial_fmp (MAP (\k. SORestore (EL k [off;at])) [0;1;0]))) ss = SymOK last /\
-    last.sym_stack = top ++ stk /\ LIST_REL (op_kind_ok fn ret) [op;op;op] top /\
+    last.sym_stack = top ++ stk /\ LIST_REL (op_kind_ok_at sh fn ret) [op;op;op] top /\
     last.sym_mem_labels = ss.sym_mem_labels /\
     last.sym_base.as_pc = ss.sym_base.as_pc +
       LENGTH (execute_plan initial_fmp (MAP (\k. SORestore (EL k [off;at])) [0;1;0]))
@@ -759,15 +759,15 @@ QED
 Theorem scratch_roundtrip_finish:
   sym_steps p env (LENGTH (execute_plan f saves)) ss = SymOK mid /\
   sym_steps p env (LENGTH (execute_plan f loads)) mid = SymOK last /\
-  last.sym_stack = top ++ stk /\ LIST_REL (op_kind_ok fn ret) items top /\
-  scratch_kinds_ok fn ret saved offsets mid.sym_mem_labels /\
+  last.sym_stack = top ++ stk /\ LIST_REL (op_kind_ok_at sh fn ret) items top /\
+  scratch_kinds_ok sh fn ret saved offsets mid.sym_mem_labels /\
   scratch_frame offsets ss.sym_mem_labels mid.sym_mem_labels /\
   last.sym_mem_labels = mid.sym_mem_labels /\
   mid.sym_base.as_pc = ss.sym_base.as_pc + LENGTH (execute_plan f saves) /\
   last.sym_base.as_pc = mid.sym_base.as_pc + LENGTH (execute_plan f loads) ==>
   ?out top. sym_steps p env (LENGTH (execute_plan f (saves ++ loads))) ss = SymOK out /\
-    out.sym_stack = top ++ stk /\ LIST_REL (op_kind_ok fn ret) items top /\
-    scratch_kinds_ok fn ret saved offsets out.sym_mem_labels /\
+    out.sym_stack = top ++ stk /\ LIST_REL (op_kind_ok_at sh fn ret) items top /\
+    scratch_kinds_ok sh fn ret saved offsets out.sym_mem_labels /\
     scratch_frame offsets ss.sym_mem_labels out.sym_mem_labels /\
     out.sym_base.as_pc = ss.sym_base.as_pc + LENGTH (execute_plan f (saves ++ loads))
 Proof
@@ -778,7 +778,7 @@ QED
 Theorem scratch_repeated_continue[local]:
   sym_steps p env (LENGTH (execute_plan initial_fmp (MAP SOSpill [off;at]))) ss = SymOK mid /\
   mid.sym_stack = stk /\
-  scratch_kinds_ok fn ret [op;op] [off;at] mid.sym_mem_labels /\
+  scratch_kinds_ok sh fn ret [op;op] [off;at] mid.sym_mem_labels /\
   scratch_frame [off;at] ss.sym_mem_labels mid.sym_mem_labels /\
   mid.sym_base.as_pc = ss.sym_base.as_pc + LENGTH (execute_plan initial_fmp (MAP SOSpill [off;at])) /\
   off < dimword(:256) /\ at < dimword(:256) /\
@@ -787,8 +787,8 @@ Theorem scratch_repeated_continue[local]:
   ?last top. sym_steps p env
     (LENGTH (execute_plan initial_fmp
       (MAP SOSpill [off;at] ++ MAP (\k. SORestore (EL k [off;at])) [0;1;0]))) ss = SymOK last /\
-    last.sym_stack = top ++ stk /\ LIST_REL (op_kind_ok fn ret) [op;op;op] top /\
-    scratch_kinds_ok fn ret [op;op] [off;at] last.sym_mem_labels /\
+    last.sym_stack = top ++ stk /\ LIST_REL (op_kind_ok_at sh fn ret) [op;op;op] top /\
+    scratch_kinds_ok sh fn ret [op;op] [off;at] last.sym_mem_labels /\
     scratch_frame [off;at] ss.sym_mem_labels last.sym_mem_labels /\
     last.sym_base.as_pc = ss.sym_base.as_pc + LENGTH (execute_plan initial_fmp
       (MAP SOSpill [off;at] ++ MAP (\k. SORestore (EL k [off;at])) [0;1;0]))
@@ -798,13 +798,13 @@ Proof
 QED
 
 Theorem sym_spill_scratch_repeated[local]:
-  LIST_REL (op_kind_ok fn ret) [op;op] [a;b] /\
+  LIST_REL (op_kind_ok_at sh fn ret) [op;op] [a;b] /\
   (!i j. i < LENGTH [off;at] /\ j < LENGTH [off;at] /\ i <> j ==>
     EL i [off;at] + 32 <= EL j [off;at] \/ EL j [off;at] + 32 <= EL i [off;at]) /\
   off < dimword(:256) /\ at < dimword(:256) /\ ss.sym_stack = [a;b] ++ stk /\
   asm_block_at p ss.sym_base.as_pc (execute_plan initial_fmp (MAP SOSpill [off;at])) ==>
   ?mid. sym_steps p env (LENGTH (execute_plan initial_fmp (MAP SOSpill [off;at]))) ss = SymOK mid /\
-    mid.sym_stack = stk /\ scratch_kinds_ok fn ret [op;op] [off;at] mid.sym_mem_labels /\
+    mid.sym_stack = stk /\ scratch_kinds_ok sh fn ret [op;op] [off;at] mid.sym_mem_labels /\
     scratch_frame [off;at] ss.sym_mem_labels mid.sym_mem_labels /\
     mid.sym_base.as_pc = ss.sym_base.as_pc + LENGTH (execute_plan initial_fmp (MAP SOSpill [off;at]))
 Proof
@@ -812,14 +812,14 @@ Proof
 QED
 
 Theorem sym_spill_scratch_repeated_prefix[local]:
-  LIST_REL (op_kind_ok fn ret) [op;op] [a;b] /\
+  LIST_REL (op_kind_ok_at sh fn ret) [op;op] [a;b] /\
   (!i j. i < LENGTH [off;at] /\ j < LENGTH [off;at] /\ i <> j ==>
     EL i [off;at] + 32 <= EL j [off;at] \/ EL j [off;at] + 32 <= EL i [off;at]) /\
   off < dimword(:256) /\ at < dimword(:256) /\ ss.sym_stack = [a;b] ++ stk /\
   asm_block_at p ss.sym_base.as_pc
     (execute_plan initial_fmp (MAP SOSpill [off;at] ++ loads)) ==>
   ?mid. sym_steps p env (LENGTH (execute_plan initial_fmp (MAP SOSpill [off;at]))) ss = SymOK mid /\
-    mid.sym_stack = stk /\ scratch_kinds_ok fn ret [op;op] [off;at] mid.sym_mem_labels /\
+    mid.sym_stack = stk /\ scratch_kinds_ok sh fn ret [op;op] [off;at] mid.sym_mem_labels /\
     scratch_frame [off;at] ss.sym_mem_labels mid.sym_mem_labels /\
     mid.sym_base.as_pc = ss.sym_base.as_pc + LENGTH (execute_plan initial_fmp (MAP SOSpill [off;at])) /\
     asm_block_at p mid.sym_base.as_pc (execute_plan initial_fmp loads)
@@ -830,7 +830,7 @@ Proof
 QED
 
 Theorem sym_scratch_repeated_roundtrip:
-  LIST_REL (op_kind_ok fn ret) [op;op] [a;b] /\
+  LIST_REL (op_kind_ok_at sh fn ret) [op;op] [a;b] /\
   (!i j. i < LENGTH [off;at] /\ j < LENGTH [off;at] /\ i <> j ==>
     EL i [off;at] + 32 <= EL j [off;at] \/ EL j [off;at] + 32 <= EL i [off;at]) /\
   off < dimword(:256) /\ at < dimword(:256) /\ ss.sym_stack = [a;b] ++ stk /\
@@ -839,8 +839,8 @@ Theorem sym_scratch_repeated_roundtrip:
   ?last top. sym_steps p env
     (LENGTH (execute_plan initial_fmp
       (MAP SOSpill [off;at] ++ MAP (\k. SORestore (EL k [off;at])) [0;1;0]))) ss = SymOK last /\
-    last.sym_stack = top ++ stk /\ LIST_REL (op_kind_ok fn ret) [op;op;op] top /\
-    scratch_kinds_ok fn ret [op;op] [off;at] last.sym_mem_labels /\
+    last.sym_stack = top ++ stk /\ LIST_REL (op_kind_ok_at sh fn ret) [op;op;op] top /\
+    scratch_kinds_ok sh fn ret [op;op] [off;at] last.sym_mem_labels /\
     scratch_frame [off;at] ss.sym_mem_labels last.sym_mem_labels /\
     last.sym_base.as_pc = ss.sym_base.as_pc + LENGTH (execute_plan initial_fmp
       (MAP SOSpill [off;at] ++ MAP (\k. SORestore (EL k [off;at])) [0;1;0]))

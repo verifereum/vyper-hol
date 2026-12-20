@@ -2542,7 +2542,6 @@ QED
 Theorem phi_prefix_hits_frame_sim_reloc:
   !ctx cp lo o2pc prog liveness dfg cfg fn bb pred base ps vs as s_phi phis
    body ops ps3 r ra rest mem0.
-    o2pc = build_offset_to_pc prog /\
     liveness = liveness_analyze fn /\ dfg = dfg_build_function fn /\
     cfg = cfg_analyze fn /\
     codegen_ready_fn fn /\ retpc_shape_ok fn /\ opaque_use_ok fn /\

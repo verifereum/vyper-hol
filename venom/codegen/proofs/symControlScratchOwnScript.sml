@@ -2,6 +2,7 @@
    The control join supplies run correspondence and shallow preparation. *)
 Theory symControlScratchOwn
 Ancestors
+  codegenSymO2Mode asmSymTable asmSymTableProps
   asmSymBridge[qualified,ignore_grammar] codegenSymRel symControlPrefixOwn
   asmSplice asmSymSem asmSymPc asmSem frameRel contextCodegenRel
   stackPlanGen stackPlanTypes planExec symPlannerSim symShuffleSim
@@ -287,19 +288,19 @@ Proof
   >- (Cases >> simp[] >> metis_tac[scratch_disjoint_bulk_cell]) >> metis_tac[]
 QED
 
-Theorem sym_scratch_spill_sim_mode_conditional:
+Theorem sym_scratch_spill_sim_mode_conditional_at:
   (!n cs ss ss'. bridge_core lo code_ok cs ss /\
-    sym_steps_mode allow_own p env own n ss = SymOK ss' ==>
-    ?cs'. asm_steps lo (build_offset_to_pc p) p n cs = AsmOK cs' /\
+    sym_steps_mode_at sh allow_own p env own n ss = SymOK ss' ==>
+    ?cs'. asm_steps lo (o2pc) p n cs = AsmOK cs' /\
       bridge_core lo code_ok cs' ss') /\
-  asm_static_wf p /\ bridge_core lo code_ok cs ss /\
+  asm_static_wf_tbl p /\ bridge_core lo code_ok cs ss /\
   off < dimword(:256) /\
   asm_block_at p cs.as_pc (execute_plan fmp [SOSpill off]) /\
   ss.sym_stack = sv :: tail ==>
   ?cs' ss'.
-    asm_steps lo (build_offset_to_pc p) p
+    asm_steps lo (o2pc) p
       (LENGTH (execute_plan fmp [SOSpill off])) cs = AsmOK cs' /\
-    sym_steps_mode allow_own p env own
+    sym_steps_mode_at sh allow_own p env own
       (LENGTH (execute_plan fmp [SOSpill off])) ss = SymOK ss' /\
     bridge_core lo code_ok cs' ss' /\
     cs'.as_memory = mem_write32 off (HD cs.as_stack) cs.as_memory /\
@@ -316,23 +317,23 @@ Proof
   `ss.sym_base.as_pc = cs.as_pc` by gvs[asmSymBridgeTheory.asm_sym_rel_core_pc] >>
   `asm_block_at p ss.sym_base.as_pc (execute_plan fmp [SOSpill off])` by simp[] >>
   drule_all sym_scratch_spill_steps >> disch_then (qspec_then `env` strip_assume_tac) >>
-  drule sym_steps_mode_ok >>
-  disch_then (qspecl_then [`own`, `allow_own`] assume_tac) >>
+  drule sym_steps_at_from_canonical >>
+  disch_then (qspecl_then [`sh`, `own`, `allow_own`] assume_tac) >>
   qpat_x_assum `!n cs ss ss'. _` (drule_all_then strip_assume_tac) >>
   `1 <= LENGTH cs.as_stack` by gvs[asmSymBridgeTheory.asm_sym_rel_core_pc] >>
   `asm_block_at p cs.as_pc [AsmPush (encode_num_bytes off); AsmOp "MSTORE"]` by
     gvs[execute_plan_def, exec_stack_op_def] >>
   drule_at (Pos last) spillSimTheory.spill_asm_steps >> simp[] >>
-  disch_then (qspecl_then [`lo`, `build_offset_to_pc p`] strip_assume_tac) >>
+  disch_then (qspecl_then [`lo`, `o2pc`] strip_assume_tac) >>
   gvs[execute_plan_def, exec_stack_op_def] >> metis_tac[asm_result_11]
 QED
 
-Theorem sym_scratch_restore_sim_mode_conditional:
+Theorem sym_scratch_restore_sim_mode_conditional_at:
   (!n cs ss ss'. bridge_core lo code_ok cs ss /\
-    sym_steps_mode allow_own p env own n ss = SymOK ss' ==>
-    ?cs'. asm_steps lo (build_offset_to_pc p) p n cs = AsmOK cs' /\
+    sym_steps_mode_at sh allow_own p env own n ss = SymOK ss' ==>
+    ?cs'. asm_steps lo (o2pc) p n cs = AsmOK cs' /\
       bridge_core lo code_ok cs' ss') /\
-  asm_static_wf p /\ bridge_core lo code_ok cs ss /\
+  asm_static_wf_tbl p /\ bridge_core lo code_ok cs ss /\
   off < dimword(:256) /\
   asm_block_at p cs.as_pc (execute_plan fmp [SORestore off]) /\
   mem_sval_at ss.sym_mem_labels off sv /\
@@ -341,9 +342,9 @@ Theorem sym_scratch_restore_sim_mode_conditional:
        (TAKE 32 (DROP off (asm_expand_memory (off + 32) cs.as_memory))) = w
    | Lab l d => T) ==>
   ?cs' ss'.
-    asm_steps lo (build_offset_to_pc p) p
+    asm_steps lo (o2pc) p
       (LENGTH (execute_plan fmp [SORestore off])) cs = AsmOK cs' /\
-    sym_steps_mode allow_own p env own
+    sym_steps_mode_at sh allow_own p env own
       (LENGTH (execute_plan fmp [SORestore off])) ss = SymOK ss' /\
     bridge_core lo code_ok cs' ss' /\ ss'.sym_stack = sv :: ss.sym_stack /\
     ss'.sym_mem_labels = ss.sym_mem_labels /\ cs'.as_pc = cs.as_pc + 2 /\
@@ -354,32 +355,32 @@ Proof
   `ss.sym_base.as_pc = cs.as_pc` by gvs[asmSymBridgeTheory.asm_sym_rel_core_pc] >>
   `asm_block_at p ss.sym_base.as_pc (execute_plan fmp [SORestore off])` by simp[] >>
   drule_all sym_scratch_restore_steps >> disch_then (qspec_then `env` strip_assume_tac) >>
-  drule sym_steps_mode_ok >>
-  disch_then (qspecl_then [`own`, `allow_own`] assume_tac) >>
+  drule sym_steps_at_from_canonical >>
+  disch_then (qspecl_then [`sh`, `own`, `allow_own`] assume_tac) >>
   qpat_x_assum `!n cs ss ss'. _` (drule_all_then strip_assume_tac) >>
   `asm_block_at p cs.as_pc [AsmPush (encode_num_bytes off); AsmOp "MLOAD"]` by
     gvs[execute_plan_def, exec_stack_op_def] >>
   drule_all spillSimTheory.restore_asm_steps >>
-  disch_then (qspecl_then [`lo`, `build_offset_to_pc p`] strip_assume_tac) >>
+  disch_then (qspecl_then [`lo`, `o2pc`] strip_assume_tac) >>
   gvs[execute_plan_def, exec_stack_op_def] >>
   Cases_on `sv` >> gvs[asmSymBridgeTheory.sval_conc_def] >> metis_tac[]
 QED
 
-Theorem sym_scratch_restore_bulk_sim_mode_conditional:
+Theorem sym_scratch_restore_bulk_sim_mode_conditional_at:
   !offsets vals cs ss.
   (!n cs ss ss'. bridge_core lo code_ok cs ss /\
-    sym_steps_mode allow_own p env own n ss = SymOK ss' ==>
-    ?cs'. asm_steps lo (build_offset_to_pc p) p n cs = AsmOK cs' /\
+    sym_steps_mode_at sh allow_own p env own n ss = SymOK ss' ==>
+    ?cs'. asm_steps lo (o2pc) p n cs = AsmOK cs' /\
       bridge_core lo code_ok cs' ss') /\
-    asm_static_wf p /\ bridge_core lo code_ok cs ss /\
+    asm_static_wf_tbl p /\ bridge_core lo code_ok cs ss /\
     EVERY (\off. off < dimword(:256)) offsets /\
     LIST_REL (\off sv. mem_sval_at ss.sym_mem_labels off sv /\
       case sv of Val w => word_of_bytes T (0w:bytes32)
         (TAKE 32 (DROP off cs.as_memory)) = w | Lab l d => T) offsets vals /\
     asm_block_at p cs.as_pc (execute_plan fmp (MAP SORestore offsets)) ==>
     ?cs' ss'.
-      asm_steps lo (build_offset_to_pc p) p (2 * LENGTH offsets) cs = AsmOK cs' /\
-      sym_steps_mode allow_own p env own (2 * LENGTH offsets) ss = SymOK ss' /\
+      asm_steps lo (o2pc) p (2 * LENGTH offsets) cs = AsmOK cs' /\
+      sym_steps_mode_at sh allow_own p env own (2 * LENGTH offsets) ss = SymOK ss' /\
       bridge_core lo code_ok cs' ss' /\
       ss'.sym_stack = REVERSE vals ++ ss.sym_stack /\
       ss'.sym_mem_labels = ss.sym_mem_labels /\
@@ -389,25 +390,25 @@ Proof
   disch_then (CONJUNCTS_THEN2 assume_tac
     (CONJUNCTS_THEN2 assume_tac mp_tac)) >>
   match_mp_tac (BETA_RULE (Q.INST [`R` |-> `bridge_core lo code_ok`]
-    sym_restore_bulk_from_cell)) >>
+    sym_restore_bulk_from_cell_at)) >>
   rpt gen_tac >> disch_tac >>
-  irule (BETA_RULE sym_scratch_restore_sim_mode_conditional) >> asm_rewrite_tac[]
+  irule (BETA_RULE sym_scratch_restore_sim_mode_conditional_at) >> asm_rewrite_tac[]
 QED
 
-Theorem sym_scratch_spill_bulk_sim_mode_conditional:
+Theorem sym_scratch_spill_bulk_sim_mode_conditional_at:
   (!n cs ss ss'. bridge_core lo code_ok cs ss /\
-    sym_steps_mode allow_own p env own n ss = SymOK ss' ==>
-    ?cs'. asm_steps lo (build_offset_to_pc p) p n cs = AsmOK cs' /\
+    sym_steps_mode_at sh allow_own p env own n ss = SymOK ss' ==>
+    ?cs'. asm_steps lo (o2pc) p n cs = AsmOK cs' /\
       bridge_core lo code_ok cs' ss') /\
-  asm_static_wf p /\ bridge_core lo code_ok cs ss /\
+  asm_static_wf_tbl p /\ bridge_core lo code_ok cs ss /\
   LENGTH offsets <= LENGTH ss.sym_stack /\
   EVERY (\off. off < dimword(:256)) offsets /\
   (!i j. i < LENGTH offsets /\ j < LENGTH offsets /\ i <> j ==>
     EL i offsets + 32 <= EL j offsets \/ EL j offsets + 32 <= EL i offsets) /\
   asm_block_at p cs.as_pc (execute_plan initial_fmp (MAP SOSpill offsets)) ==>
   ?cs' ss'.
-    asm_steps lo (build_offset_to_pc p) p (2 * LENGTH offsets) cs = AsmOK cs' /\
-    sym_steps_mode allow_own p env own (2 * LENGTH offsets) ss = SymOK ss' /\
+    asm_steps lo (o2pc) p (2 * LENGTH offsets) cs = AsmOK cs' /\
+    sym_steps_mode_at sh allow_own p env own (2 * LENGTH offsets) ss = SymOK ss' /\
     bridge_core lo code_ok cs' ss' /\
     ss'.sym_stack = DROP (LENGTH offsets) ss.sym_stack /\
     cs'.as_pc = cs.as_pc + 2 * LENGTH offsets /\
@@ -425,13 +426,13 @@ Proof
   `ss.sym_base.as_pc = cs.as_pc` by gvs[asmSymBridgeTheory.asm_sym_rel_core_pc] >>
   `asm_block_at p ss.sym_base.as_pc (execute_plan initial_fmp (MAP SOSpill offsets))` by simp[] >>
   drule_all sym_scratch_spill_bulk_steps >> disch_then (qspec_then `env` strip_assume_tac) >>
-  drule sym_steps_mode_ok >>
-  disch_then (qspecl_then [`own`, `allow_own`] assume_tac) >>
+  drule sym_steps_at_from_canonical >>
+  disch_then (qspecl_then [`sh`, `own`, `allow_own`] assume_tac) >>
   qpat_x_assum `!n cs ss ss'. _` (drule_all_then strip_assume_tac) >>
   `LENGTH offsets <= LENGTH cs.as_stack` by
     (imp_res_tac listTheory.LIST_REL_LENGTH >> gvs[]) >>
   drule_all doSwapSimTheory.raw_spill_bulk_steps >>
-  disch_then (qspecl_then [`lo`, `build_offset_to_pc p`] mp_tac) >>
+  disch_then (qspecl_then [`lo`, `o2pc`] mp_tac) >>
   strip_tac >> qexistsl_tac [`cs'`, `ss'`] >>
   gvs[] >>
   conj_tac >- (conj_tac >- (qexists_tac `m` >> simp[]) >> metis_tac[]) >>
@@ -457,12 +458,12 @@ val scratch_bridge_core_tm = let
 in list_mk_abs (params @ [named "cs", named "ss"], core) end;
 val _ = Parse.temp_overload_on ("bridge_core", scratch_bridge_core_tm);
 
-Theorem sym_raw_spill_restore_schedule_steps_mode_conditional:
+Theorem sym_raw_spill_restore_schedule_steps_mode_conditional_at:
   (!n cs ss ss'. bridge_core lo code_ok cs ss /\
-    sym_steps_mode allow_own p env own n ss = SymOK ss' ==>
-    ?cs'. asm_steps lo (build_offset_to_pc p) p n cs = AsmOK cs' /\
+    sym_steps_mode_at sh allow_own p env own n ss = SymOK ss' ==>
+    ?cs'. asm_steps lo (o2pc) p n cs = AsmOK cs' /\
       bridge_core lo code_ok cs' ss') /\
-  asm_static_wf p /\ bridge_core lo code_ok cs ss /\
+  asm_static_wf_tbl p /\ bridge_core lo code_ok cs ss /\
   LENGTH offsets <= LENGTH ss.sym_stack /\
   EVERY (\off. off < dimword(:256)) offsets /\
   (!i j. i < LENGTH offsets /\ j < LENGTH offsets /\ i <> j ==>
@@ -472,10 +473,10 @@ Theorem sym_raw_spill_restore_schedule_steps_mode_conditional:
     (MAP SOSpill offsets ++ MAP SORestore
       (MAP (\i. EL i offsets) (REVERSE desired)))) ==>
   ?cs' ss'.
-    asm_steps lo (build_offset_to_pc p) p
+    asm_steps lo (o2pc) p
       (LENGTH (execute_plan initial_fmp (MAP SOSpill offsets ++
         MAP SORestore (MAP (\i. EL i offsets) (REVERSE desired))))) cs = AsmOK cs' /\
-    sym_steps_mode allow_own p env own
+    sym_steps_mode_at sh allow_own p env own
       (LENGTH (execute_plan initial_fmp (MAP SOSpill offsets ++
         MAP SORestore (MAP (\i. EL i offsets) (REVERSE desired))))) ss = SymOK ss' /\
     bridge_core lo code_ok cs' ss' /\
@@ -494,7 +495,7 @@ Proof
      (MAP SORestore (MAP (\i. EL i offsets) (REVERSE desired))))` by
     gvs[stackOpSimTheory.asm_block_at_append, stackOpSimTheory.execute_plan_append,
         doSwapSimTheory.execute_plan_map_spill_length] >>
-  drule_all (BETA_RULE sym_scratch_spill_bulk_sim_mode_conditional) >>
+  drule_all (BETA_RULE sym_scratch_spill_bulk_sim_mode_conditional_at) >>
   disch_then (qx_choose_then `cs'` (qx_choose_then `ss'` assume_tac)) >>
   rpt (qpat_x_assum `_ /\ _` (CONJUNCTS_THEN assume_tac)) >>
   `EVERY (\off. off < dimword(:256)) (MAP (\i. EL i offsets) (REVERSE desired)) /\
@@ -509,7 +510,7 @@ Proof
      simp[listTheory.EL_REVERSE, listTheory.LENGTH_REVERSE]) >>
   `asm_block_at p cs'.as_pc (execute_plan initial_fmp
      (MAP SORestore (MAP (\i. EL i offsets) (REVERSE desired))))` by gvs[] >>
-  drule_all (BETA_RULE sym_scratch_restore_bulk_sim_mode_conditional) >> strip_tac >>
+  drule_all (BETA_RULE sym_scratch_restore_bulk_sim_mode_conditional_at) >> strip_tac >>
   qexistsl_tac [`cs''`, `ss''`] >>
   simp[stackOpSimTheory.execute_plan_append,
        doSwapSimTheory.execute_plan_map_spill_length,
@@ -518,7 +519,7 @@ Proof
     (mp_then (Pos hd) mp_tac blockSimHelpersTheory.asm_steps_compose_ok) >>
     disch_then drule >> simp[]) >>
   mp_tac (Q.SPECL [`2 * LENGTH (offsets:num list)`,
-    `2 * LENGTH (desired:num list)`, `ss`] sym_steps_mode_add) >>
+    `2 * LENGTH (desired:num list)`, `ss`] sym_steps_mode_at_add) >>
   gvs[listTheory.MAP_REVERSE] >> strip_tac >>
   conj_tac >- (qexists_tac `m` >> simp[]) >> metis_tac[]
 QED
@@ -602,14 +603,14 @@ Proof
   simp[] >> metis_tac[rich_listTheory.EVERY2_DROP]
 QED
 
-Theorem sym_scratch_frame_transfer_mode_conditional:
-  bridge_core lo code_ok cs ss /\ sym_kinds_ok cplan fn ret srest ps ss /\
+Theorem sym_scratch_frame_transfer_mode_conditional_at:
+  bridge_core lo code_ok cs ss /\ sym_kinds_ok_at sh cplan fn ret srest ps ss /\
   (!b. context_spill_byte cplan b /\ ~closure_spill_byte ctx cplan fn.fn_name b ==>
     FLOOKUP ss.sym_mem_labels b = FLOOKUP labs0 b) /\
   (fn_has_retpc fn ==> MEM (AsmLabel ret) p) /\
   bridge_core lo code_ok cs' ss' /\ ps'.ps_spilled = ps.ps_spilled /\
   ss'.sym_stack = top ++ srest /\
-  LIST_REL (op_kind_ok fn ret) (REVERSE ps'.ps_stack) top /\
+  LIST_REL (op_kind_ok_at sh fn ret) (REVERSE ps'.ps_stack) top /\
   MEM r cplan.cp_regions /\ r.sr_fn_name = fn.fn_name /\
   EVERY (\off. r.sr_spill_base <= off /\ off + 32 <= r.sr_spill_end) offsets /\
   (!off op old. MEM off offsets /\ FLOOKUP ps.ps_spilled op = SOME old ==>
@@ -618,7 +619,7 @@ Theorem sym_scratch_frame_transfer_mode_conditional:
     FLOOKUP ss'.sym_mem_labels b = FLOOKUP ss.sym_mem_labels b) /\
   (!b. b IN FDOM ss'.sym_mem_labels ==>
     b IN FDOM ss.sym_mem_labels \/ EXISTS (\off. in_mem_range off 32 b) offsets) ==>
-  bridge_core lo code_ok cs' ss' /\ sym_kinds_ok cplan fn ret srest ps' ss' /\
+  bridge_core lo code_ok cs' ss' /\ sym_kinds_ok_at sh cplan fn ret srest ps' ss' /\
   (!b. context_spill_byte cplan b /\ ~closure_spill_byte ctx cplan fn.fn_name b ==>
     FLOOKUP ss'.sym_mem_labels b = FLOOKUP labs0 b) /\
   (fn_has_retpc fn ==> MEM (AsmLabel ret) p)
@@ -632,14 +633,14 @@ Proof
   simp[] >> conj_tac
   >- metis_tac[] >>
   conj_tac
-  >- (simp[sym_kinds_ok_def] >> conj_tac
+  >- (simp[sym_kinds_ok_at_def] >> conj_tac
       >- (rpt strip_tac >>
-          `?sv. op_kind_ok fn ret op sv /\ mem_sval_at ss.sym_mem_labels off sv` by
-            metis_tac[sym_kinds_ok_def] >>
+          `?sv. op_kind_ok_at sh fn ret op sv /\ mem_sval_at ss.sym_mem_labels off sv` by
+            metis_tac[sym_kinds_ok_at_def] >>
           qexists_tac `sv` >> simp[] >> irule scratch_disjoint_bulk_cell >>
           goal_assum (drule_at Any) >> qexists_tac `offsets` >>
           simp[] >> simp[listTheory.EVERY_MEM] >> metis_tac[]) >>
-      fs[sym_kinds_ok_def, listTheory.EXISTS_MEM] >>
+      fs[sym_kinds_ok_at_def, listTheory.EXISTS_MEM] >>
       metis_tac[contextCodegenRelPropsTheory.context_spill_byte_of_region]) >>
   `!b. ~(r.sr_spill_base <= b /\ b < r.sr_spill_end) ==>
     FLOOKUP ss'.sym_mem_labels b = FLOOKUP ss.sym_mem_labels b` by
@@ -648,10 +649,10 @@ Proof
   metis_tac[sym_frame_region_labels_transfer]
 QED
 
-Theorem sym_do_swap_deep_frame_sim_mode_conditional:
+Theorem sym_do_swap_deep_frame_sim_mode_conditional_at:
   (!n cs ss ss'. bridge_core lo code_ok cs ss /\
-    sym_steps_mode allow_own p env own n ss = SymOK ss' ==>
-    ?cs'. asm_steps lo (build_offset_to_pc p) p n cs = AsmOK cs' /\
+    sym_steps_mode_at sh allow_own p env own n ss = SymOK ss' ==>
+    ?cs'. asm_steps lo (o2pc) p n cs = AsmOK cs' /\
       bridge_core lo code_ok cs' ss') /\
   do_swap d ps = (ops, ps') /\ 16 < d /\ d < LENGTH ps.ps_stack /\
   spill_alloc_layout_wf ps.ps_alloc ps.ps_spilled /\
@@ -660,18 +661,18 @@ Theorem sym_do_swap_deep_frame_sim_mode_conditional:
   MEM r cplan.cp_regions /\ r.sr_fn_name = fn.fn_name /\
   r.sr_spill_base <= ps'.ps_alloc.sa_spill_base /\
   ps'.ps_alloc.sa_next_offset <= r.sr_spill_end /\
-  bridge_core lo code_ok cs ss /\ sym_kinds_ok cplan fn ret srest ps ss /\
+  bridge_core lo code_ok cs ss /\ sym_kinds_ok_at sh cplan fn ret srest ps ss /\
   (!b. context_spill_byte cplan b /\ ~closure_spill_byte ctx cplan fn.fn_name b ==>
     FLOOKUP ss.sym_mem_labels b = FLOOKUP labs0 b) /\
   (fn_has_retpc fn ==> MEM (AsmLabel ret) p) /\
-  asm_static_wf p /\
+  asm_static_wf_tbl p /\
   asm_block_at p cs.as_pc (execute_plan initial_fmp ops) ==>
   ?cs' ss'.
-    asm_steps lo (build_offset_to_pc p) p
+    asm_steps lo (o2pc) p
       (LENGTH (execute_plan initial_fmp ops)) cs = AsmOK cs' /\
-    sym_steps_mode allow_own p env own
+    sym_steps_mode_at sh allow_own p env own
       (LENGTH (execute_plan initial_fmp ops)) ss = SymOK ss' /\
-    bridge_core lo code_ok cs' ss' /\ sym_kinds_ok cplan fn ret srest ps' ss' /\
+    bridge_core lo code_ok cs' ss' /\ sym_kinds_ok_at sh cplan fn ret srest ps' ss' /\
     (!b. context_spill_byte cplan b /\ ~closure_spill_byte ctx cplan fn.fn_name b ==>
       FLOOKUP ss'.sym_mem_labels b = FLOOKUP labs0 b) /\
     (fn_has_retpc fn ==> MEM (AsmLabel ret) p) /\
@@ -687,8 +688,8 @@ Proof
   drule_all do_swap_deep_symbolic_resources >> strip_tac >>
   qpat_x_assum `offsets = FST _` kall_tac >>
   `?top. ss.sym_stack = top ++ srest /\
-    LIST_REL (op_kind_ok fn ret) (REVERSE ps.ps_stack) top` by
-    metis_tac[sym_kinds_ok_def] >> pop_assum strip_assume_tac >>
+    LIST_REL (op_kind_ok_at sh fn ret) (REVERSE ps.ps_stack) top` by
+    metis_tac[sym_kinds_ok_at_def] >> pop_assum strip_assume_tac >>
   `LENGTH top = LENGTH ps.ps_stack` by
     metis_tac[listTheory.LIST_REL_LENGTH, listTheory.LENGTH_REVERSE] >>
   `LENGTH offsets <= LENGTH ss.sym_stack /\
@@ -699,10 +700,10 @@ Proof
        simp[NoAsms, listTheory.LENGTH_APPEND] >> decide_tac) >>
      conj_tac >- (qpat_x_assum `EVERY (\off. off < dimword(:256) /\ _) offsets` mp_tac >>
        simp[NoAsms, listTheory.EVERY_MEM] >> metis_tac[]) >> metis_tac[]) >>
-  drule_all (BETA_RULE sym_raw_spill_restore_schedule_steps_mode_conditional) >>
+  drule_all (BETA_RULE sym_raw_spill_restore_schedule_steps_mode_conditional_at) >>
   disch_then (qx_choose_then `cs'` (qx_choose_then `ss'` assume_tac)) >>
   rpt (qpat_x_assum `_ /\ _` (CONJUNCTS_THEN assume_tac)) >>
-  `LIST_REL (op_kind_ok fn ret) (REVERSE ps'.ps_stack)
+  `LIST_REL (op_kind_ok_at sh fn ret) (REVERSE ps'.ps_stack)
     (MAP (\i. EL i (TAKE (d + 1) top)) ids ++ DROP (d + 1) top)` by
     (qpat_x_assum `ps'.ps_stack = _` (fn th => pure_rewrite_tac[th]) >>
      irule list_rel_deep_swap_schedule >>
@@ -726,7 +727,7 @@ Proof
        simp[NoAsms, listTheory.EVERY_MEM] >>
        metis_tac[arithmeticTheory.LESS_EQ_TRANS]) >>
      metis_tac[listTheory.MEM_EL]) >>
-  drule_all (BETA_RULE sym_scratch_frame_transfer_mode_conditional) >>
+  drule_all (BETA_RULE sym_scratch_frame_transfer_mode_conditional_at) >>
   disch_then assume_tac >>
   qexistsl_tac [`cs'`, `ss'`] >>
   conj_tac >- metis_tac[] >> conj_tac >- metis_tac[] >>
@@ -736,26 +737,26 @@ QED
 
 (* The shallow branch is supplied by the control preparation producer. *)
 
-Theorem sym_do_swap_frame_sim_mode_conditional:
+Theorem sym_do_swap_frame_sim_mode_conditional_at:
   (!d ps ops ps' initial_fmp cs ss r.
     do_swap d ps = (ops,ps') /\ d <= 16 /\ d < LENGTH ps.ps_stack /\
     MEM r cplan.cp_regions /\ r.sr_fn_name = fn.fn_name /\
-    bridge_core lo code_ok cs ss /\ sym_kinds_ok cplan fn ret srest ps ss /\
+    bridge_core lo code_ok cs ss /\ sym_kinds_ok_at sh cplan fn ret srest ps ss /\
     (!b. context_spill_byte cplan b /\ ~closure_spill_byte ctx cplan fn.fn_name b ==>
       FLOOKUP ss.sym_mem_labels b = FLOOKUP labs0 b) /\
     (fn_has_retpc fn ==> MEM (AsmLabel ret) p) /\
-    asm_static_wf p /\ asm_block_at p cs.as_pc (execute_plan initial_fmp ops) ==>
+    asm_static_wf_tbl p /\ asm_block_at p cs.as_pc (execute_plan initial_fmp ops) ==>
     ?cs' ss'.
-      asm_steps lo (build_offset_to_pc p) p (LENGTH (execute_plan initial_fmp ops)) cs = AsmOK cs' /\
-      sym_steps_mode allow_own p env own (LENGTH (execute_plan initial_fmp ops)) ss = SymOK ss' /\
-      bridge_core lo code_ok cs' ss' /\ sym_kinds_ok cplan fn ret srest ps' ss' /\
+      asm_steps lo (o2pc) p (LENGTH (execute_plan initial_fmp ops)) cs = AsmOK cs' /\
+      sym_steps_mode_at sh allow_own p env own (LENGTH (execute_plan initial_fmp ops)) ss = SymOK ss' /\
+      bridge_core lo code_ok cs' ss' /\ sym_kinds_ok_at sh cplan fn ret srest ps' ss' /\
       (!b. context_spill_byte cplan b /\ ~closure_spill_byte ctx cplan fn.fn_name b ==>
         FLOOKUP ss'.sym_mem_labels b = FLOOKUP labs0 b) /\
       (fn_has_retpc fn ==> MEM (AsmLabel ret) p) /\
       cs'.as_pc = cs.as_pc + LENGTH (execute_plan initial_fmp ops)) /\
   (!n cs ss ss'. bridge_core lo code_ok cs ss /\
-    sym_steps_mode allow_own p env own n ss = SymOK ss' ==>
-    ?cs'. asm_steps lo (build_offset_to_pc p) p n cs = AsmOK cs' /\
+    sym_steps_mode_at sh allow_own p env own n ss = SymOK ss' ==>
+    ?cs'. asm_steps lo (o2pc) p n cs = AsmOK cs' /\
       bridge_core lo code_ok cs' ss') /\
   do_swap d ps = (ops, ps') /\ d < LENGTH ps.ps_stack /\
   spill_alloc_layout_wf ps.ps_alloc ps.ps_spilled /\
@@ -764,15 +765,15 @@ Theorem sym_do_swap_frame_sim_mode_conditional:
   MEM r cplan.cp_regions /\ r.sr_fn_name = fn.fn_name /\
   r.sr_spill_base <= ps'.ps_alloc.sa_spill_base /\
   ps'.ps_alloc.sa_next_offset <= r.sr_spill_end /\
-  bridge_core lo code_ok cs ss /\ sym_kinds_ok cplan fn ret srest ps ss /\
+  bridge_core lo code_ok cs ss /\ sym_kinds_ok_at sh cplan fn ret srest ps ss /\
   (!b. context_spill_byte cplan b /\ ~closure_spill_byte ctx cplan fn.fn_name b ==>
     FLOOKUP ss.sym_mem_labels b = FLOOKUP labs0 b) /\
   (fn_has_retpc fn ==> MEM (AsmLabel ret) p) /\
-  asm_static_wf p /\ asm_block_at p cs.as_pc (execute_plan initial_fmp ops) ==>
+  asm_static_wf_tbl p /\ asm_block_at p cs.as_pc (execute_plan initial_fmp ops) ==>
   ?cs' ss'.
-    asm_steps lo (build_offset_to_pc p) p (LENGTH (execute_plan initial_fmp ops)) cs = AsmOK cs' /\
-    sym_steps_mode allow_own p env own (LENGTH (execute_plan initial_fmp ops)) ss = SymOK ss' /\
-    bridge_core lo code_ok cs' ss' /\ sym_kinds_ok cplan fn ret srest ps' ss' /\
+    asm_steps lo (o2pc) p (LENGTH (execute_plan initial_fmp ops)) cs = AsmOK cs' /\
+    sym_steps_mode_at sh allow_own p env own (LENGTH (execute_plan initial_fmp ops)) ss = SymOK ss' /\
+    bridge_core lo code_ok cs' ss' /\ sym_kinds_ok_at sh cplan fn ret srest ps' ss' /\
     (!b. context_spill_byte cplan b /\ ~closure_spill_byte ctx cplan fn.fn_name b ==>
       FLOOKUP ss'.sym_mem_labels b = FLOOKUP labs0 b) /\
     (fn_has_retpc fn ==> MEM (AsmLabel ret) p) /\
@@ -784,29 +785,29 @@ Proof
   >- (qpat_x_assum `!d ps ops ps' initial_fmp cs ss r. _`
         (drule_all_then mp_tac) >> simp[]) >>
   `16 < d` by decide_tac >>
-  drule_all (BETA_RULE sym_do_swap_deep_frame_sim_mode_conditional) >> simp[]
+  drule_all (BETA_RULE sym_do_swap_deep_frame_sim_mode_conditional_at) >> simp[]
 QED
 
-Theorem sym_do_swap_pair_frame_sim_mode_conditional:
+Theorem sym_do_swap_pair_frame_sim_mode_conditional_at:
   (!d ps ops ps' initial_fmp cs ss r.
     do_swap d ps = (ops,ps') /\ d <= 16 /\ d < LENGTH ps.ps_stack /\
     MEM r cplan.cp_regions /\ r.sr_fn_name = fn.fn_name /\
-    bridge_core lo code_ok cs ss /\ sym_kinds_ok cplan fn ret srest ps ss /\
+    bridge_core lo code_ok cs ss /\ sym_kinds_ok_at sh cplan fn ret srest ps ss /\
     (!b. context_spill_byte cplan b /\ ~closure_spill_byte ctx cplan fn.fn_name b ==>
       FLOOKUP ss.sym_mem_labels b = FLOOKUP labs0 b) /\
     (fn_has_retpc fn ==> MEM (AsmLabel ret) p) /\
-    asm_static_wf p /\ asm_block_at p cs.as_pc (execute_plan initial_fmp ops) ==>
+    asm_static_wf_tbl p /\ asm_block_at p cs.as_pc (execute_plan initial_fmp ops) ==>
     ?cs' ss'.
-      asm_steps lo (build_offset_to_pc p) p (LENGTH (execute_plan initial_fmp ops)) cs = AsmOK cs' /\
-      sym_steps_mode allow_own p env own (LENGTH (execute_plan initial_fmp ops)) ss = SymOK ss' /\
-      bridge_core lo code_ok cs' ss' /\ sym_kinds_ok cplan fn ret srest ps' ss' /\
+      asm_steps lo (o2pc) p (LENGTH (execute_plan initial_fmp ops)) cs = AsmOK cs' /\
+      sym_steps_mode_at sh allow_own p env own (LENGTH (execute_plan initial_fmp ops)) ss = SymOK ss' /\
+      bridge_core lo code_ok cs' ss' /\ sym_kinds_ok_at sh cplan fn ret srest ps' ss' /\
       (!b. context_spill_byte cplan b /\ ~closure_spill_byte ctx cplan fn.fn_name b ==>
         FLOOKUP ss'.sym_mem_labels b = FLOOKUP labs0 b) /\
       (fn_has_retpc fn ==> MEM (AsmLabel ret) p) /\
       cs'.as_pc = cs.as_pc + LENGTH (execute_plan initial_fmp ops)) /\
   (!n cs ss ss'. bridge_core lo code_ok cs ss /\
-    sym_steps_mode allow_own p env own n ss = SymOK ss' ==>
-    ?cs'. asm_steps lo (build_offset_to_pc p) p n cs = AsmOK cs' /\
+    sym_steps_mode_at sh allow_own p env own n ss = SymOK ss' ==>
+    ?cs'. asm_steps lo (o2pc) p n cs = AsmOK cs' /\
       bridge_core lo code_ok cs' ss') /\
   do_swap d ps = (ops1,ps1) /\ do_swap f ps1 = (ops2,ps2) /\
   d < LENGTH ps.ps_stack /\ f < LENGTH ps.ps_stack /\
@@ -816,18 +817,18 @@ Theorem sym_do_swap_pair_frame_sim_mode_conditional:
   MEM r cplan.cp_regions /\ r.sr_fn_name = fn.fn_name /\
   r.sr_spill_base <= ps2.ps_alloc.sa_spill_base /\
   ps2.ps_alloc.sa_next_offset <= r.sr_spill_end /\
-  bridge_core lo code_ok cs ss /\ sym_kinds_ok cplan fn ret srest ps ss /\
+  bridge_core lo code_ok cs ss /\ sym_kinds_ok_at sh cplan fn ret srest ps ss /\
   (!b. context_spill_byte cplan b /\ ~closure_spill_byte ctx cplan fn.fn_name b ==>
     FLOOKUP ss.sym_mem_labels b = FLOOKUP labs0 b) /\
   (fn_has_retpc fn ==> MEM (AsmLabel ret) p) /\
-  asm_static_wf p /\
+  asm_static_wf_tbl p /\
   asm_block_at p cs.as_pc (execute_plan initial_fmp (ops1 ++ ops2)) ==>
   ?cs' ss'.
-    asm_steps lo (build_offset_to_pc p) p
+    asm_steps lo (o2pc) p
       (LENGTH (execute_plan initial_fmp (ops1 ++ ops2))) cs = AsmOK cs' /\
-    sym_steps_mode allow_own p env own
+    sym_steps_mode_at sh allow_own p env own
       (LENGTH (execute_plan initial_fmp (ops1 ++ ops2))) ss = SymOK ss' /\
-    bridge_core lo code_ok cs' ss' /\ sym_kinds_ok cplan fn ret srest ps2 ss' /\
+    bridge_core lo code_ok cs' ss' /\ sym_kinds_ok_at sh cplan fn ret srest ps2 ss' /\
     (!b. context_spill_byte cplan b /\ ~closure_spill_byte ctx cplan fn.fn_name b ==>
       FLOOKUP ss'.sym_mem_labels b = FLOOKUP labs0 b) /\
     (fn_has_retpc fn ==> MEM (AsmLabel ret) p) /\
@@ -848,12 +849,12 @@ Proof
     gvs[stackOpSimTheory.execute_plan_append, stackOpSimTheory.asm_block_at_append] >>
   qpat_x_assum `EVERY _ (ops1 ++ ops2)` mp_tac >>
   rewrite_tac[listTheory.EVERY_APPEND] >> strip_tac >>
-  drule_all (BETA_RULE sym_do_swap_frame_sim_mode_conditional) >>
+  drule_all (BETA_RULE sym_do_swap_frame_sim_mode_conditional_at) >>
   disch_then (qx_choose_then `cs'` (qx_choose_then `ss'` assume_tac)) >>
   rpt (qpat_x_assum `_ /\ _` (CONJUNCTS_THEN assume_tac)) >>
   `asm_block_at p cs'.as_pc (execute_plan initial_fmp ops2)` by metis_tac[] >>
   qpat_x_assum `do_swap d ps = (ops1,ps1)` kall_tac >>
-  drule_all (BETA_RULE sym_do_swap_frame_sim_mode_conditional) >>
+  drule_all (BETA_RULE sym_do_swap_frame_sim_mode_conditional_at) >>
   disch_then (qx_choose_then `cs''` (qx_choose_then `ss''` assume_tac)) >>
   rpt (qpat_x_assum `_ /\ _` (CONJUNCTS_THEN assume_tac)) >>
   qexistsl_tac [`cs''`, `ss''`] >>
@@ -862,7 +863,7 @@ Proof
     (mp_then (Pos hd) mp_tac blockSimHelpersTheory.asm_steps_compose_ok) >>
     disch_then drule >> simp[]) >>
   conj_tac >- (mp_tac (Q.SPECL [`LENGTH (execute_plan initial_fmp ops1)`,
-    `LENGTH (execute_plan initial_fmp ops2)`, `ss`] sym_steps_mode_add) >> simp[]) >>
+    `LENGTH (execute_plan initial_fmp ops2)`, `ss`] sym_steps_mode_at_add) >> simp[]) >>
   `cs''.as_pc = cs.as_pc +
     (LENGTH (execute_plan initial_fmp ops1) + LENGTH (execute_plan initial_fmp ops2))` by decide_tac >>
   simp[] >> metis_tac[]

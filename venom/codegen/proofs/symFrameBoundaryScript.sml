@@ -20,6 +20,13 @@ Ancestors
   stackPlanTypes planExec asmSem venomExecSemantics venomState venomInst
   dfgDefs symShuffleSim reorderStages codegenSymOwnRel symFrameBoundaryPairing symFrameBoundaryNumeric
   symFrameBoundaryOwn fnPlanPlaceRevertPostamble asmSymOwnStep
+  codegenSymO2Rel codegenSymO2Mode
+
+fun phi_boundary_o1 th =
+  PURE_REWRITE_RULE
+    [data_ptr_at_o1, op_kind_ok_at_o1, sym_kinds_ok_at_o1,
+     label_flow_own_ok_at_o1, sym_steps_mode_at_o1]
+    (Q.INST [`sh` |-> `ShapeO1`] th)
 
 (* Symbolic kinds at the boundary depend on the defining instruction,
    not on the concrete word used to represent a label. *)
@@ -29,7 +36,7 @@ Theorem phi_input_not_code_end:
   MEM (Var x) inst.inst_operands ==>
   ~code_end_var fn x
 Proof
-  metis_tac[symFrameBoundaryNumericTheory.phi_input_not_code_end_own, label_flow_ok_imp_label_flow_own_ok]
+  metis_tac[(phi_boundary_o1 symFrameBoundaryNumericTheory.phi_input_not_code_end_own_at), label_flow_ok_imp_label_flow_own_ok]
 QED
 
 Theorem phi_operand_kind_transport:
@@ -40,7 +47,7 @@ Theorem phi_operand_kind_transport:
   op_kind_ok fn ret (Var y) sv ==>
   op_kind_ok fn ret (Var x) sv
 Proof
-  metis_tac[symFrameBoundaryNumericTheory.phi_operand_kind_transport_own, label_flow_ok_imp_label_flow_own_ok]
+  metis_tac[(phi_boundary_o1 symFrameBoundaryNumericTheory.phi_operand_kind_transport_own_at), label_flow_ok_imp_label_flow_own_ok]
 QED
 
 Theorem sym_run_same_endpoint:
@@ -210,7 +217,7 @@ Theorem sym_spill_restore_schedule_steps:
       out.sym_base.as_pc = ss.sym_base.as_pc + (2 * LENGTH xs + 2 * LENGTH ys)
 Proof
   rewrite_tac[scratch_labels_store_fold] >>
-  MATCH_ACCEPT_TAC symFrameBoundaryNumericTheory.sym_spill_restore_schedule_steps_fold
+  MATCH_ACCEPT_TAC (phi_boundary_o1 symFrameBoundaryNumericTheory.sym_spill_restore_schedule_steps_fold_at)
 QED
 
 Theorem scratch_labels_store_separated_saved:
@@ -247,7 +254,7 @@ Theorem sym_kinds_scratch_store:
   sym_kinds_ok cp fn ret srest (ps with ps_stack := stack) out
 Proof
   rewrite_tac[scratch_labels_store_fold] >>
-  MATCH_ACCEPT_TAC symFrameBoundaryNumericTheory.sym_kinds_scratch_fold
+  MATCH_ACCEPT_TAC (phi_boundary_o1 symFrameBoundaryNumericTheory.sym_kinds_scratch_fold_at)
 QED
 
 Theorem sym_spill_restore_indices_steps:
@@ -273,7 +280,7 @@ Theorem sym_spill_restore_indices_steps:
         (MAP SOSpill offsets ++ MAP SORestore (MAP (\i. EL i offsets) indices)))
 Proof
   rewrite_tac[scratch_labels_store_fold] >>
-  MATCH_ACCEPT_TAC symFrameBoundaryNumericTheory.sym_spill_restore_indices_steps_fold
+  MATCH_ACCEPT_TAC (phi_boundary_o1 symFrameBoundaryNumericTheory.sym_spill_restore_indices_steps_fold_at)
 QED
 
 Theorem sym_kinds_zip_scratch_store:
@@ -290,7 +297,7 @@ Theorem sym_kinds_zip_scratch_store:
     sym_kinds_ok cp fn ret srest ps' out
 Proof
   rewrite_tac[scratch_labels_store_fold] >>
-  MATCH_ACCEPT_TAC symFrameBoundaryNumericTheory.sym_kinds_zip_scratch_fold
+  MATCH_ACCEPT_TAC (phi_boundary_o1 symFrameBoundaryNumericTheory.sym_kinds_zip_scratch_fold_at)
 QED
 
 Theorem scratch_labels_zip_store_outside:
@@ -310,7 +317,7 @@ Theorem phi_run_inst_kind:
   MEM (Var y) inst.inst_operands /\ op_kind_ok fn ret (Var y) sv ==>
   op_kind_ok fn ret (Var (HD inst.inst_outputs)) sv
 Proof
-  metis_tac[symFrameBoundaryNumericTheory.phi_run_inst_kind_own, label_flow_ok_imp_label_flow_own_ok]
+  metis_tac[(phi_boundary_o1 symFrameBoundaryNumericTheory.phi_run_inst_kind_own_at), label_flow_ok_imp_label_flow_own_ok]
 QED
 
 Theorem phi_run_hit_kind:
@@ -321,7 +328,7 @@ Theorem phi_run_hit_kind:
   (!sv. op_kind_ok fn ret (stack_peek d ps.ps_stack) sv ==>
     op_kind_ok fn ret (Var (HD inst.inst_outputs)) sv)
 Proof
-  metis_tac[symFrameBoundaryNumericTheory.phi_run_hit_kind_own, label_flow_ok_imp_label_flow_own_ok]
+  metis_tac[(phi_boundary_o1 symFrameBoundaryNumericTheory.phi_run_hit_kind_own_at), label_flow_ok_imp_label_flow_own_ok]
 QED
 
 Theorem sym_phi_run_step:
@@ -346,7 +353,7 @@ Theorem sym_phi_run_step:
 Proof
   rpt gen_tac >> strip_tac >>
   drule label_flow_ok_imp_label_flow_own_ok >> strip_tac >>
-  drule_all symFrameBoundaryNumericTheory.sym_phi_run_step_own >> simp[]
+  drule_all (phi_boundary_o1 symFrameBoundaryNumericTheory.sym_phi_run_step_own_at) >> simp[]
 QED
 
 Theorem paired_phi_run_step:
@@ -375,7 +382,7 @@ Theorem paired_phi_run_step:
 Proof
   rpt gen_tac >> strip_tac >>
   drule label_flow_ok_imp_label_flow_own_ok >> strip_tac >>
-  drule_all symFrameBoundaryNumericTheory.paired_phi_run_step_own >> simp[]
+  drule_all (phi_boundary_o1 symFrameBoundaryNumericTheory.paired_phi_run_step_own_at) >> simp[]
 QED
 
 Theorem paired_phi_run_prefix:
@@ -404,7 +411,7 @@ Theorem paired_phi_run_prefix:
 Proof
   rpt gen_tac >> strip_tac >>
   drule label_flow_ok_imp_label_flow_own_ok >> strip_tac >>
-  drule_all symFrameBoundaryNumericTheory.paired_phi_run_prefix_legacy_own >> simp[]
+  drule_all (phi_boundary_o1 symFrameBoundaryNumericTheory.paired_phi_run_prefix_legacy_own_at) >> simp[]
 QED
 
 Theorem paired_phi_run_prefix_cons:
@@ -483,7 +490,7 @@ Theorem paired_phi_run_prefix_own:
     (!b. ~R b ==> FLOOKUP out.sym_mem_labels b = FLOOKUP ss.sym_mem_labels b)
 Proof
   rpt gen_tac >> strip_tac >>
-  drule_all symFrameBoundaryNumericTheory.paired_phi_run_prefix_legacy_own >>
+  drule_all (phi_boundary_o1 symFrameBoundaryNumericTheory.paired_phi_run_prefix_legacy_own_at) >>
   disch_then (qspecl_then [`o2pc`, `env`] strip_assume_tac) >>
   goal_assum (drule_at Any) >> goal_assum (drule_at Any) >>
   simp[] >> irule sym_steps_mode_ok >> simp[]

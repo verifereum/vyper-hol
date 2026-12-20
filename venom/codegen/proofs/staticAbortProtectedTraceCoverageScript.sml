@@ -104,11 +104,11 @@ QED
 
 Theorem protected_prefix_excludes_dead_run_mode:
   !n s ss.
-  p=pre++[term]++dead++tail /\ asm_terminal_op term /\
-  EVERY (\i. ~asm_reachable_marker i) dead /\ s.as_pc=0 /\
+  p=pre++[term]++dead_ops++tail /\ asm_terminal_op term /\
+  EVERY (\i. ~asm_reachable_marker i) dead_ops /\ s.as_pc=0 /\
   sym_steps_mode allow_own p env own n (sym_init s)=SymOK ss
   ==> ~(LENGTH pre+1<=ss.sym_base.as_pc /\
-        ss.sym_base.as_pc<LENGTH pre+1+LENGTH dead)
+        ss.sym_base.as_pc<LENGTH pre+1+LENGTH dead_ops)
 Proof
   Induct_on `n`
   >- (simp[sym_steps_mode_suc, sym_steps_mode_zero, sym_init_def] >> rpt strip_tac >> gvs[]) >>
@@ -122,12 +122,12 @@ Proof
   (impl_tac >- simp[]) >> disch_tac >>
   drule protected_sym_step_control_mode >> strip_tac
   >- (`mid.sym_base.as_pc = LENGTH pre` by decide_tac >>
-      `EL mid.sym_base.as_pc (pre++[term]++dead++tail) = term`
+      `EL mid.sym_base.as_pc (pre++[term]++dead_ops++tail) = term`
         by simp[EL_APPEND_EQN] >>
       gvs[]) >>
   qpat_x_assum `EL _ _ = AsmLabel l` mp_tac >>
   simp[EL_APPEND_EQN] >> strip_tac >>
-  qpat_x_assum `EVERY _ dead` mp_tac >>
+  qpat_x_assum `EVERY _ dead_ops` mp_tac >>
   rewrite_tac[EVERY_EL] >>
   disch_then (qspec_then `ss.sym_base.as_pc - (LENGTH pre + 1)` mp_tac) >>
   simp[] >> gvs[asm_reachable_marker_def]
@@ -135,11 +135,11 @@ QED
 
 Theorem protected_prefix_excludes_dead_run:
   !n s ss.
-  p=pre++[term]++dead++tail /\ asm_terminal_op term /\
-  EVERY (\i. ~asm_reachable_marker i) dead /\ s.as_pc=0 /\
+  p=pre++[term]++dead_ops++tail /\ asm_terminal_op term /\
+  EVERY (\i. ~asm_reachable_marker i) dead_ops /\ s.as_pc=0 /\
   sym_steps p env n (sym_init s)=SymOK ss
   ==> ~(LENGTH pre+1<=ss.sym_base.as_pc /\
-        ss.sym_base.as_pc<LENGTH pre+1+LENGTH dead)
+        ss.sym_base.as_pc<LENGTH pre+1+LENGTH dead_ops)
 Proof
   MATCH_ACCEPT_TAC (Q.INST [`allow_own` |-> `F`, `own` |-> `[]`] protected_prefix_excludes_dead_run_mode
     |> PURE_REWRITE_RULE [sym_steps_mode_def, COND_CLAUSES])

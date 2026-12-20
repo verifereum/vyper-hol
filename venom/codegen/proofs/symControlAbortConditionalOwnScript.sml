@@ -6,7 +6,9 @@ Ancestors
   asmSplice asmSymSem frameRel contextCodegenRel unitShapeDefs stackPlanGen
   stackPlanTypes planExec asmSem venomExecSemantics venomState venomInst
   frameViewFacts genBlockSim genFrameSim fnFrameDeepAbort stackPlanCfgIrrelevance
-  symControlForwardSourceFacts[qualified]
+  symControlForwardSourceFacts[qualified] symControlTerminalPrepareOwn
+  symControlWordStackOwn codegenSymO2Mode codegenSymO2Rel codegenSymStaticAt
+  o2UnitShapeDefs djmpStepFacts
 
 (* Syntax abbreviations only, with the same structural interface as preparation. *)
 val conditional_bridge_core_tm = let
@@ -18,6 +20,11 @@ in list_mk_abs (params @ [named "cs", named "ss"], core) end;
 val _ = Parse.temp_overload_on ("bridge_core", conditional_bridge_core_tm);
 val _ = Parse.temp_overload_on ("control_frame", ``\lo code_ok p ctx cp fn ret srest labs0 ps cs ss.
   bridge_core lo code_ok cs ss /\ sym_kinds_ok cp fn ret srest ps ss /\
+  (!b. context_spill_byte cp b /\ ~closure_spill_byte ctx cp fn.fn_name b ==>
+    FLOOKUP ss.sym_mem_labels b = FLOOKUP labs0 b) /\
+  (fn_has_retpc fn ==> MEM (AsmLabel ret) p)``);
+val _ = Parse.temp_overload_on ("control_frame_at", ``\sh lo code_ok p ctx cp fn ret srest labs0 ps cs ss.
+  bridge_core lo code_ok cs ss /\ sym_kinds_ok_at sh cp fn ret srest ps ss /\
   (!b. context_spill_byte cp b /\ ~closure_spill_byte ctx cp fn.fn_name b ==>
     FLOOKUP ss.sym_mem_labels b = FLOOKUP labs0 b) /\
   (fn_has_retpc fn ==> MEM (AsmLabel ret) p)``);
@@ -92,19 +99,19 @@ Proof
   asm_rewrite_tac[sym_steps_mode_add] >> simp[] >> gvs[]
 QED
 
-Theorem sym_conditional_abort_zero_stack_mode:
+Triviality sym_conditional_abort_zero_stack_mode_at:
   !cp.
   (inst.inst_opcode = ASSERT \/ inst.inst_opcode = ASSERT_UNREACHABLE) /\
   inst.inst_operands = [cond] /\ eval_operand cond vs = SOME 0w /\
   MEM fn ctx.ctx_functions /\ MEM inst (fn_insts fn) /\
-  opaque_use_ok fn /\ (if allow_own then label_flow_own_ok ctx else label_flow_ok ctx) /\
+  opaque_use_ok fn /\ (if allow_own then label_flow_own_ok_at sh ctx else sh = ShapeO1 /\ label_flow_ok ctx) /\
   label_positions_ok inst /\
   EVERY (\op. op <> dead_stack_marker) (compute_operands inst) /\
   (!op. MEM op (compute_operands inst) ==>
     eval_operand op (frame_view fn ra vs) = operand_val (frame_view fn ra vs) lo op) /\
   arranged.ps_stack = tail ++ compute_operands inst /\
   venom_asm_rel lo arranged (frame_view fn ra vs with vs_memory := m) mid /\
-  control_frame lo code_ok prog ctx cp fn ret srest labs0 arranged
+  control_frame_at sh lo code_ok prog ctx cp fn ret srest labs0 arranged
     (mid with as_stack := mid.as_stack ++ rest) ss ==>
   ?stk. ss.sym_stack = Val 0w :: stk
 Proof
@@ -119,9 +126,9 @@ Proof
      Cases_on `inst.inst_opcode = ASSERT` >>
      gvs[compute_operands_def, python_stack_operands_def,
          ir_specific_operand_order_def, eval_operands_def]) >>
-  `!op sv. MEM op (compute_operands inst) /\ op_kind_ok fn ret op sv ==>
+  `!op sv. MEM op (compute_operands inst) /\ op_kind_ok_at sh fn ret op sv ==>
       ?w. sv = Val w` by
-    (rpt strip_tac >> irule terminal_operand_word_kind_mode >>
+    (rpt strip_tac >> irule terminal_operand_word_kind_mode_at >>
      goal_assum (drule_at Any) >>
      qexistsl [`allow_own`, `ctx`, `inst`] >>
      gvs[listTheory.EVERY_MEM, listTheory.MEM] >> metis_tac[]) >>
@@ -130,7 +137,7 @@ Proof
      operand_val (frame_view fn ra vs with vs_memory := m) lo op` by
     simp[venomMemPropsTheory.eval_operand_with_memory,
          genFrameSimTheory.operand_val_memory_update] >>
-  drule_all arranged_word_prepared_symbolic_stack_core >> simp[]
+  drule_all (Q.INST [`bridge_lo` |-> `lo`] arranged_word_prepared_symbolic_stack_core_split_maps_at) >> simp[]
 QED
 
 Theorem sym_conditional_abort_inversion:
@@ -144,67 +151,17 @@ QED
 
 (* Preparation is a producer interface, not a second planner proof. The local
    terminal join discharges this complete generalized prefix statement. *)
-Theorem sym_abort_conditional_terminal_exists_mode_kernel:
+Theorem sym_abort_conditional_terminal_exists_mode_kernel_at:
   !allow_own code_ok own fuel ctx cp lo o2pc prog liveness dfg cfg fn inst next_liveness
    is_halting next_is_term bb_label base ps vs as ops ps' r ra rest mem0
-   env ret srest labs0 ss a vs'.
-  (!base inst lv dfg cfg fn nl halting term label ps ops final r cplan
-      cond ctx ra rest mem0 vs st ret srest labs0 ss.
-    (!n cs ss ss'. bridge_core lo code_ok cs ss /\
-      sym_steps_mode allow_own prog env own n ss = SymOK ss' ==>
-      ?cs'. asm_steps lo (build_offset_to_pc prog) prog n cs = AsmOK cs' /\
-        bridge_core lo code_ok cs' ss') /\
-    (inst.inst_opcode = ASSERT \/ inst.inst_opcode = ASSERT_UNREACHABLE) /\
-    inst_wf inst /\ inst.inst_operands = [cond] /\
-    generate_inst_plan lv dfg cfg fn inst nl halting term label ps = SOME (ops,final) /\
-    MEM r cplan.cp_regions /\ r.sr_fn_name = fn.fn_name /\
-    r.sr_spill_base <= final.ps_alloc.sa_spill_base /\
-    final.ps_alloc.sa_next_offset <= r.sr_spill_end /\
-    generated_plan_state_wf_marked base ps /\
-    LENGTH (compute_operands inst) <= 16 /\
-    LENGTH (compute_operands inst) <=
-      LENGTH (SND (emit_input_plan inst.inst_opcode (compute_operands inst) nl ps)).ps_stack /\
-    (!op. MEM op (compute_operands inst) /\ is_var_operand op ==>
-      IS_SOME (stack_get_depth op ps.ps_stack) \/ IS_SOME (FLOOKUP ps.ps_spilled op)) /\
-    (!l. MEM (Label l) (compute_operands inst) ==> IS_SOME (FLOOKUP lo l)) /\
-    (!op at. MEM op (compute_operands inst) /\
-      (MEM at ps.ps_stack \/ at IN FDOM ps.ps_spilled \/ MEM at (compute_operands inst)) /\
-      operand_equiv dfg op at ==>
-      operand_val (frame_view fn ra vs) lo op = operand_val (frame_view fn ra vs) lo at) /\
-    EVERY (\op. op <> dead_stack_marker /\
-      !at. operand_equiv dfg op at ==> at <> dead_stack_marker) (compute_operands inst) /\
-    EVERY (\s. case s of SOSpill off => off < dimword(:256)
-      | SORestore off => off < dimword(:256) | _ => T) ops /\
-    fn_frame_inv ctx cplan lo fn ra rest mem0 ps vs st /\
-    asm_block_at prog st.as_pc (execute_plan cplan.cp_initial_fmp ops) /\
-    dfg = dfg_build_function fn /\ ssa_form fn /\ fn_shape_ok fn /\
-    asm_static_wf prog /\
-    control_frame lo code_ok prog ctx cplan fn ret srest labs0 ps st ss ==>
-    ?pre arranged mid ss_mid suffix.
-      ops = pre ++ suffix /\
-      ((inst.inst_opcode = ASSERT /\
-        suffix = [SOEmit "ISZERO"; SOPushLabel "revert"; SOEmit "JUMPI"]) \/
-       (inst.inst_opcode = ASSERT_UNREACHABLE /\ ?lbl.
-        suffix = [SOPushLabel lbl; SOEmit "JUMPI"; SOEmit "INVALID"; SOLabel lbl])) /\
-      arranged.ps_stack = stack_pop 1 arranged.ps_stack ++ [cond] /\
-      asm_steps lo (build_offset_to_pc prog) prog
-        (LENGTH (execute_plan cplan.cp_initial_fmp pre)) st =
-        AsmOK (mid with as_stack := mid.as_stack ++ rest) /\
-      venom_asm_rel lo arranged (frame_view fn ra vs with vs_memory := st.as_memory) mid /\
-      venom_asm_terminal_rel vs (mid with as_stack := mid.as_stack ++ rest) /\
-      asm_block_at prog mid.as_pc (execute_plan cplan.cp_initial_fmp suffix) /\
-      sym_steps_mode allow_own prog env own
-        (LENGTH (execute_plan cplan.cp_initial_fmp pre)) ss = SymOK ss_mid /\
-      control_frame lo code_ok prog ctx cplan fn ret srest labs0 arranged
-        (mid with as_stack := mid.as_stack ++ rest) ss_mid) /\
+   env ret srest labs0 ss a vs' sh.
   (!l off pc. MEM (AsmLabel l) prog /\ FLOOKUP lo l = SOME off /\
-    FLOOKUP (build_offset_to_pc prog) off = SOME pc ==>
+    FLOOKUP o2pc off = SOME pc ==>
     sym_jump_dest prog (Lab l 0) = SOME pc) /\
   (!n cs ss ss'. bridge_core lo code_ok cs ss /\
-    sym_steps_mode allow_own prog env own n ss = SymOK ss' ==>
-    ?cs'. asm_steps lo (build_offset_to_pc prog) prog n cs = AsmOK cs' /\
+    sym_steps_mode_at sh allow_own prog env own n ss = SymOK ss' ==>
+    ?cs'. asm_steps lo o2pc prog n cs = AsmOK cs' /\
       bridge_core lo code_ok cs' ss') /\
-  o2pc = build_offset_to_pc prog /\
   inst.inst_opcode <> INVOKE /\
   source_memory_reads_disjoint cp inst vs /\ opaque_use_ok fn /\
   ~is_param_opcode inst.inst_opcode /\
@@ -243,10 +200,10 @@ Theorem sym_abort_conditional_terminal_exists_mode_kernel:
   generate_inst_plan liveness dfg cfg fn inst
     next_liveness is_halting next_is_term bb_label ps = SOME (ops, ps') /\
   asm_block_at prog as.as_pc (execute_plan cp.cp_initial_fmp ops) /\
-  dfg = dfg_build_function fn /\ MEM fn ctx.ctx_functions /\ fn_shape_ok fn /\
-  (if allow_own then label_flow_own_ok ctx else label_flow_ok ctx) /\ asm_static_wf prog /\
+  dfg = dfg_build_function fn /\ MEM fn ctx.ctx_functions /\ fn_shape_ok_at sh fn /\
+  (if allow_own then label_flow_own_ok_at sh ctx else sh = ShapeO1 /\ label_flow_ok ctx) /\ asm_static_wf_tbl prog /\
   (inst.inst_opcode = ASSERT ==> MEM (AsmLabel "revert") prog) /\
-  control_frame lo code_ok prog ctx cp fn ret srest labs0 ps as ss /\
+  control_frame_at sh lo code_ok prog ctx cp fn ret srest labs0 ps as ss /\
   step_inst fuel ctx inst vs = Abort a vs' /\
   (inst.inst_opcode = ASSERT \/ inst.inst_opcode = ASSERT_UNREACHABLE) ==>
   ?m. sym_terminal (sym_steps_mode allow_own prog env own m ss)
@@ -255,8 +212,8 @@ Proof
   drule_all sym_conditional_abort_inversion >> strip_tac >>
   `ssa_form fn` by fs[stackPlanGenTheory.codegen_ready_fn_def] >>
   `label_positions_ok inst` by
-    metis_tac[unitShapeDefsTheory.fn_shape_ok_def,
-              unitShapeDefsTheory.inst_shape_ok_def, listTheory.EVERY_MEM] >>
+    (irule fn_shape_ok_at_label_positions >> conj_tac >- gvs[] >>
+     qexistsl [`fn`, `sh`] >> simp[]) >>
   `EVERY (\op. op <> dead_stack_marker) (compute_operands inst)` by
     (qpat_x_assum `EVERY (\op. op <> dead_stack_marker /\ _) _` mp_tac >>
      simp[listTheory.EVERY_CONJ]) >>
@@ -267,19 +224,9 @@ Proof
           ir_specific_operand_order_def]) >>
   rename1 `fn_frame_inv ctx cplan lo fn ra rest mem0 ps vs as` >>
   Q.SUBGOAL_THEN
-    `control_frame lo code_ok prog ctx cplan fn ret srest labs0 ps as ss` assume_tac
+    `control_frame_at sh lo code_ok prog ctx cplan fn ret srest labs0 ps as ss` assume_tac
   >- asm_rewrite_tac[] >>
-  RULE_ASSUM_TAC (ONCE_REWRITE_RULE [generate_inst_plan_cfg_unit]) >>
-  qpat_x_assum `!base inst lv dfg fn nl halting term label ps ops final r cplan cond ctx ra rest mem0 vs st ret srest labs0 ss. _`
-    (drule_at_then (Pat `inst_wf _`)
-      (drule_at_then (Pat `fn_frame_inv _ _ _ _ _ _ _ _ _ _`) mp_tac)) >>
-  disch_then (drule_at_then (Pat `generate_inst_plan`) mp_tac) >>
-  disch_then (drule_at_then (Pat `generated_plan_state_wf_marked`) mp_tac) >>
-  disch_then (drule_at_then (Pat `MEM _ _.cp_regions`) mp_tac) >>
-  disch_then (drule_at_then (Pat `_.inst_operands = _`) mp_tac) >>
-  asm_rewrite_tac[] >>
-  disch_then (qspecl_then [`ret`, `srest`, `labs0`, `ss`] mp_tac) >>
-  asm_rewrite_tac[] >>
+  drule_all sym_conditional_abort_frame_prefix_deep_mode_conditional_at >>
   disch_then (qx_choose_then `pre` (qx_choose_then `arranged`
     (qx_choose_then `mid` (qx_choose_then `ss_mid`
       (qx_choose_then `suffix`
@@ -290,12 +237,12 @@ Proof
     (qpat_assum `compute_operands inst = _` (fn th => pure_rewrite_tac[th]) >>
      qpat_assum `arranged.ps_stack = _` ACCEPT_TAC) >>
   Q.SUBGOAL_THEN
-    `control_frame lo code_ok prog ctx cplan fn ret srest labs0 arranged
+    `control_frame_at sh lo code_ok prog ctx cplan fn ret srest labs0 arranged
        (mid with as_stack := mid.as_stack ++ rest) ss_mid` assume_tac
   >- (qpat_assum `bridge_core _ _ _ _ /\ _` mp_tac >> simp[]) >>
-  qpat_assum `control_frame _ _ _ _ _ _ _ _ _ arranged _ ss_mid`
+  qpat_assum `control_frame_at _ _ _ _ _ _ _ _ _ _ arranged _ ss_mid`
     (map_every assume_tac o CONJUNCTS o BETA_RULE) >>
-  drule_all sym_conditional_abort_zero_stack_mode >> strip_tac >>
+  drule_all sym_conditional_abort_zero_stack_mode_at >> strip_tac >>
   `ss_mid.sym_base.as_pc = mid.as_pc` by
     (qpat_assum `?m. ss_mid.sym_base = _ /\ _`
        (qx_choose_then `m` (fn th => rewrite_tac[CONJUNCT1 th])) >> simp[]) >>

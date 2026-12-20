@@ -3,41 +3,54 @@
 
 Theory finalizerContractOwn
 Ancestors
-  asmSymOwnCode asmSymSem asmOptimizer finalizerContract
+  asmSymOwnCode asmSymSem asmOptimizer finalizerContract asmSymTable
 
 (* ===== Fuel ===== *)
 
-Theorem sym_run_own_less_fuel:
-  ∀f1 f2 p env own ss.
+val _ = Parse.temp_overload_on ("run_own_mode",
+  ``\tbl. if tbl then sym_run_own_tbl else sym_run_own``);
+
+Theorem sym_run_own_less_fuel_mode[local]:
+  ∀f1 f2 p env own ss tbl.
     f1 ≤ f2 ⇒
-    sym_run_own p env own f1 ss = sym_run_own p env own f2 ss ∨
-    sym_run_own p env own f1 ss = SymError "out of fuel"
+    run_own_mode tbl p env own f1 ss = run_own_mode tbl p env own f2 ss ∨
+    run_own_mode tbl p env own f1 ss = SymError "out of fuel"
 Proof
-  Induct >- (rpt strip_tac >> disj2_tac >> simp[Once sym_run_own_def]) >>
-  rpt strip_tac >>
-  Cases_on `f2` >> gvs[] >>
-  ONCE_REWRITE_TAC[sym_run_own_def] >> simp[] >>
+  Induct
+  >- (rpt strip_tac >> disj2_tac >> Cases_on `tbl` >>
+      simp[Once sym_run_own_def, Once sym_run_own_tbl_def]) >>
+  rpt strip_tac >> Cases_on `f2` >> gvs[] >> Cases_on `tbl` >> gvs[] >>
+  ONCE_REWRITE_TAC[sym_run_own_def, sym_run_own_tbl_def] >> simp[] >>
   rw[] >> CASE_TAC >> simp[]
+  >~ [`sym_run_own_tbl p env own f1 s = _ \/ _`] >-
+    (first_x_assum (qspecl_then [`n`, `p`, `env`, `own`, `s`, `T`] mp_tac) >> simp[])
+  >- (first_x_assum (qspecl_then [`n`, `p`, `env`, `own`, `s`, `F`] mp_tac) >> simp[])
 QED
 
-Theorem sym_terminal_own_not_bad:
-  sym_terminal (sym_run_own p env own fuel ss) ⇒
-  ∀fuel' msg. sym_run_own p env own fuel' ss ≠ SymBad msg
+Theorem sym_terminal_own_not_bad_mode[local]:
+  sym_terminal (run_own_mode tbl p env own fuel ss) ⇒
+  ∀fuel' msg. run_own_mode tbl p env own fuel' ss ≠ SymBad msg
 Proof
   rpt strip_tac >>
   Cases_on `fuel' ≤ fuel`
-  >- (drule_then (qspecl_then [`p`, `env`, `own`, `ss`] strip_assume_tac)
-        sym_run_own_less_fuel >> gvs[sym_terminal_def]) >>
+  >- (drule_then (qspecl_then [`p`, `env`, `own`, `ss`, `tbl`] strip_assume_tac)
+        sym_run_own_less_fuel_mode >> gvs[sym_terminal_def]) >>
   `fuel ≤ fuel'` by decide_tac >>
-  drule_then (qspecl_then [`p`, `env`, `own`, `ss`] strip_assume_tac)
-    sym_run_own_less_fuel >> gvs[sym_terminal_def]
+  drule_then (qspecl_then [`p`, `env`, `own`, `ss`, `tbl`] strip_assume_tac)
+    sym_run_own_less_fuel_mode >> gvs[sym_terminal_def]
 QED
 
-Theorem sym_terminal_own_disciplined:
-  asm_static_wf p ∧ sym_terminal (sym_run_own p env own fuel (sym_init s)) ⇒
-  label_disciplined_own env own p s
+Theorem sym_terminal_own_not_bad =
+  SIMP_RULE bool_ss [] (Q.INST [`tbl` |-> `F`] sym_terminal_own_not_bad_mode)
+
+Theorem sym_terminal_own_disciplined_mode:
+  (if tbl then asm_static_wf_tbl p else asm_static_wf p) /\
+  sym_terminal (run_own_mode tbl p env own fuel (sym_init s)) ==>
+  if tbl then label_disciplined_own_tbl env own p s
+  else label_disciplined_own env own p s
 Proof
-  rw[label_disciplined_own_def] >> metis_tac[sym_terminal_own_not_bad]
+  strip_tac >> drule sym_terminal_own_not_bad_mode >>
+  Cases_on `tbl` >> gvs[label_disciplined_own_tbl_def, label_disciplined_own_def]
 QED
 
 (* ===== asm_refines_own ===== *)

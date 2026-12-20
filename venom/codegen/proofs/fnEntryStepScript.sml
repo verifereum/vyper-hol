@@ -13,20 +13,9 @@ Ancestors
   fnSimSpec fnFrameSteps fnFrameBoundary gasFrameSim
   genFrameSim fnPlanPlace fnPlanCover fnPlanLineage frameRel
   venomExecSemantics fnBlockBody fnBlockPlanStatic fnEntryPlan fnEntryParams fnRunFields
+  o2UnitShapeDefs fnPlanPlaceRevertPostamble fnPlanPlaceDfsBlock
   unitShapeDefs contextPlanLayoutProps planSpillBounds contextCodegenRel stackPlanGen
-  stackPlanTypes stackOpSim blockSimHelpers fnBlockBodySteps asmRunBounded
-
-Theorem entry_step_shape[local]:
-  !ctx unit Inv cp i fn.
-  ctx = unit.cu_context /\ unit_shape_ok unit /\
-  codegen_context_obligations Inv ctx cp /\
-  i < LENGTH ctx.ctx_functions /\ EL i ctx.ctx_functions = fn ==>
-  codegen_ready_fn fn /\ retpc_shape_ok fn /\ opaque_use_ok fn
-Proof
-  simp[unit_shape_ok_def, codegen_context_obligations_def, codegen_ready_def,
-       listTheory.EVERY_EL, fn_shape_ok_def] >>
-  metis_tac[]
-QED
+  stackPlanTypes stackOpSim blockSimHelpers fnBlockBodySteps fnBlockBodyHelpers asmRunBounded
 
 Theorem entry_step_spill_bound:
   !ctx cp r lbl param_ops body_ops tail.
@@ -120,16 +109,17 @@ Proof
 QED
 
 Theorem entry_body_frame_sim_resource_at_lo:
-  !safe q fuel rpolicy unit cp prog ctx lo o2pc i fn r liveness dfg cfg ch growth
+  !sh safe q fuel rpolicy unit cp prog ctx lo o2pc i fn r liveness dfg cfg ch growth
    lbl_ctr ps_end ps0 param_ops ps1 body_ops ps_after pc_bb vs as
    Inv ra pc_ret rest mem0.
-  (gen_fn_sim_at_reloc safe q fuel \/
-   (lo = SND (compute_label_offsets prog) /\ gen_fn_sim_at safe q fuel)) /\
-  (gen_fn_frame_sim_at_reloc safe q fuel \/
-   (lo = SND (compute_label_offsets prog) /\ gen_fn_frame_sim_at safe q fuel)) /\
-  ctx = unit.cu_context /\ code_labels_agree prog lo /\
-  o2pc = build_offset_to_pc prog /\ generate_context_plan ctx = SOME cp /\
-  codegen_assembly rpolicy unit = SOME prog /\ unit_shape_ok unit /\
+  (gen_fn_sim_at_reloc sh safe q fuel \/
+   (sh = ShapeO1 /\ lo = SND (compute_label_offsets prog) /\
+      o2pc = build_offset_to_pc prog /\ gen_fn_sim_at safe q fuel)) /\
+  (gen_fn_frame_sim_at_reloc sh safe q fuel \/
+   (sh = ShapeO1 /\ lo = SND (compute_label_offsets prog) /\
+      o2pc = build_offset_to_pc prog /\ gen_fn_frame_sim_at safe q fuel)) /\
+  ctx = unit.cu_context /\ code_jump_map_ok prog lo o2pc /\ generate_context_plan ctx = SOME cp /\
+  codegen_assembly rpolicy unit = SOME prog /\ unit_shape_ok_at sh unit /\
   i < LENGTH ctx.ctx_functions /\ EL i ctx.ctx_functions = fn /\
   EL i cp.cp_regions = r /\
   MEM fn.fn_name (fcg_analyze ctx).fcg_reachable /\
@@ -185,7 +175,7 @@ Proof
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
   `fn_reachable fn (HD fn.fn_blocks).bb_label` by
     metis_tac[entry_step_reachable] >>
-  drule_all entry_step_shape >> strip_tac >>
+  drule_all body_fn_shape_at >> strip_tac >>
   drule entry_step_phi_bound >> strip_tac >>
   `lineage_state liveness dfg cfg fn ps0 (HD fn.fn_blocks).bb_label ps0` by
     metis_tac[lineage_state_rules] >>
@@ -197,11 +187,13 @@ Proof
      xs = prefixL ++ core /\ xs = prefixD ++ core /\
      (!v. MEM v L ==> ~MEM (Var v) prefixL /\ ~MEM (Var v) prefixD)` by
     (rpt gen_tac >> qexistsl_tac [`[]`, `[]`, `xs`] >> simp[]) >>
-  irule block_body_frame_sim_resource_at_lo >>
+  irule (Q.SPEC `sh` block_body_frame_sim_resource_at_lo) >>
   rpt (conj_tac >- (first_assum ACCEPT_TAC)) >>
   conj_tac >- simp[] >>
   rpt (conj_tac >- first_assum ACCEPT_TAC) >>
   conj_tac >- (qexists_tac `rpolicy` >> simp[]) >>
+  rpt (conj_tac >- first_assum ACCEPT_TAC) >>
+  conj_tac >- (qexists_tac `sh` >> simp[]) >>
   rpt (conj_tac >- first_assum ACCEPT_TAC) >>
   conj_tac
   >- (qexists_tac `Inv` >>
@@ -216,134 +208,6 @@ Proof
     `r.sr_spill_base`] >>
   gvs[init_cleanup_plan_state_def, init_plan_state_def] >>
   first_assum ACCEPT_TAC
-QED
-
-Theorem entry_body_frame_sim_resource_reloc:
-  !safe q fuel rpolicy unit cp prog ctx lo o2pc i fn r liveness dfg cfg ch growth
-   lbl_ctr ps_end ps0 param_ops ps1 body_ops ps_after pc_bb vs as
-   Inv ra pc_ret rest mem0.
-  gen_fn_sim_at_reloc safe q fuel /\ gen_fn_frame_sim_at_reloc safe q fuel /\
-  ctx = unit.cu_context /\ code_labels_agree prog lo /\
-  o2pc = build_offset_to_pc prog /\ generate_context_plan ctx = SOME cp /\
-  codegen_assembly rpolicy unit = SOME prog /\ unit_shape_ok unit /\
-  i < LENGTH ctx.ctx_functions /\ EL i ctx.ctx_functions = fn /\
-  EL i cp.cp_regions = r /\
-  MEM fn.fn_name (fcg_analyze ctx).fcg_reachable /\
-  (!f inst callee_name args callee.
-    MEM f ctx.ctx_functions /\ MEM f.fn_name (fcg_analyze ctx).fcg_reachable /\
-    MEM inst (fn_insts f) /\
-    inst.inst_opcode = INVOKE /\ inst.inst_operands = Label callee_name :: args /\
-    lookup_function callee_name ctx.ctx_functions = SOME callee ==>
-    fn_has_retpc callee) /\
-  (!l. FLOOKUP vs.vs_labels l = OPTION_MAP n2w (FLOOKUP lo l)) /\
-  codegen_context_obligations Inv ctx cp /\ reachability_closed Inv ctx /\
-  (safe ==> !f inst s. Inv ctx f inst s ==> inst_create_size_ok inst s) /\
-  (!inst. active_inst fn inst vs ==> Inv ctx fn inst vs) /\
-  liveness = liveness_analyze fn /\ dfg = dfg_build_function fn /\
-  cfg = cfg_analyze fn /\
-  ch = cleanup_caller_height (LENGTH ctx.ctx_functions) ctx
-         (fcg_analyze ctx) fn.fn_name /\
-  growth = cleanup_growth_table ctx (fcg_analyze ctx) /\
-  ps0 = init_cleanup_plan_state ch growth r.sr_spill_base lbl_ctr /\
-  generate_fn_plan_with_cleanup_analyzed liveness dfg cfg ch growth fn
-    r.sr_spill_base lbl_ctr = SOME (r.sr_plan, ps_end) /\
-  ps_end.ps_alloc.sa_next_offset <= r.sr_spill_end /\
-  fn_entry_label fn = SOME (HD fn.fn_blocks).bb_label /\
-  vs.vs_current_bb = (HD fn.fn_blocks).bb_label /\
-  lookup_block (HD fn.fn_blocks).bb_label fn.fn_blocks = SOME (HD fn.fn_blocks) /\
-  dfs_block_state liveness dfg cfg fn ps0 (HD fn.fn_blocks).bb_label ps0 /\
-  generate_block_plan liveness dfg cfg fn (HD fn.fn_blocks) ps0 =
-    SOME (SOLabel (HD fn.fn_blocks).bb_label :: param_ops ++ body_ops, ps_after) /\
-  block_plan_state liveness dfg cfg fn (HD fn.fn_blocks) ps0
-    (LENGTH (get_params (HD fn.fn_blocks).bb_instructions)) ps1 /\
-  generate_block_insts_plan liveness dfg cfg fn (HD fn.fn_blocks).bb_label
-    (bb_is_halting (HD fn.fn_blocks))
-    (LENGTH (get_params (HD fn.fn_blocks).bb_instructions))
-    (LENGTH (HD fn.fn_blocks).bb_instructions) 0
-    (non_param_insts (HD fn.fn_blocks)) ps1 = SOME (body_ops, ps_after) /\
-  vs.vs_inst_idx = LENGTH (get_params (HD fn.fn_blocks).bb_instructions) /\
-  asm_block_at prog pc_bb (execute_plan cp.cp_initial_fmp
-    (SOLabel (HD fn.fn_blocks).bb_label :: param_ops ++ body_ops)) /\
-  as.as_pc = pc_bb + LENGTH (execute_plan cp.cp_initial_fmp
-    (SOLabel (HD fn.fn_blocks).bb_label :: param_ops)) /\
-  fn_frame_inv ctx cp lo fn ra rest mem0 ps1 vs as /\
-  (!at. MEM at ps1.ps_stack \/ at IN FDOM ps1.ps_spilled ==>
-    operand_val (frame_view fn ra vs) lo at =
-    operand_val (frame_view fn ra vs) lo (normalize_operand dfg [] at)) /\
-  (fn_has_retpc fn ==> FLOOKUP o2pc (w2n ra) = SOME pc_ret) ==>
-  body_result safe (OPTION_MAP (\F.
-    (LENGTH (HD fn.fn_blocks).bb_instructions -
-     LENGTH (get_params (HD fn.fn_blocks).bb_instructions) + 1) *
-    (LENGTH prog + F unit cp prog + 8)) q)
-    lo o2pc prog cp ctx fn mem0 pc_ret rest as
-    (block_rest fuel ctx fn (HD fn.fn_blocks) vs)
-Proof
-  rpt gen_tac >> strip_tac >>
-  irule entry_body_frame_sim_resource_at_lo >> gvs[] >> metis_tac[]
-QED
-
-Theorem entry_body_frame_sim_resource:
-  !safe q fuel rpolicy unit cp prog ctx lo o2pc i fn r liveness dfg cfg ch growth
-   lbl_ctr ps_end ps0 param_ops ps1 body_ops ps_after pc_bb vs as
-   Inv ra pc_ret rest mem0.
-  gen_fn_sim_at safe q fuel /\ gen_fn_frame_sim_at safe q fuel /\
-  ctx = unit.cu_context /\ lo = SND (compute_label_offsets prog) /\
-  o2pc = build_offset_to_pc prog /\ generate_context_plan ctx = SOME cp /\
-  codegen_assembly rpolicy unit = SOME prog /\ unit_shape_ok unit /\
-  i < LENGTH ctx.ctx_functions /\ EL i ctx.ctx_functions = fn /\
-  EL i cp.cp_regions = r /\
-  MEM fn.fn_name (fcg_analyze ctx).fcg_reachable /\
-  (!f inst callee_name args callee.
-    MEM f ctx.ctx_functions /\ MEM f.fn_name (fcg_analyze ctx).fcg_reachable /\
-    MEM inst (fn_insts f) /\
-    inst.inst_opcode = INVOKE /\ inst.inst_operands = Label callee_name :: args /\
-    lookup_function callee_name ctx.ctx_functions = SOME callee ==>
-    fn_has_retpc callee) /\
-  (!l. FLOOKUP vs.vs_labels l = OPTION_MAP n2w (FLOOKUP lo l)) /\
-  codegen_context_obligations Inv ctx cp /\ reachability_closed Inv ctx /\
-  (safe ==> !f inst s. Inv ctx f inst s ==> inst_create_size_ok inst s) /\
-  (!inst. active_inst fn inst vs ==> Inv ctx fn inst vs) /\
-  liveness = liveness_analyze fn /\ dfg = dfg_build_function fn /\
-  cfg = cfg_analyze fn /\
-  ch = cleanup_caller_height (LENGTH ctx.ctx_functions) ctx
-         (fcg_analyze ctx) fn.fn_name /\
-  growth = cleanup_growth_table ctx (fcg_analyze ctx) /\
-  ps0 = init_cleanup_plan_state ch growth r.sr_spill_base lbl_ctr /\
-  generate_fn_plan_with_cleanup_analyzed liveness dfg cfg ch growth fn
-    r.sr_spill_base lbl_ctr = SOME (r.sr_plan, ps_end) /\
-  ps_end.ps_alloc.sa_next_offset <= r.sr_spill_end /\
-  fn_entry_label fn = SOME (HD fn.fn_blocks).bb_label /\
-  vs.vs_current_bb = (HD fn.fn_blocks).bb_label /\
-  lookup_block (HD fn.fn_blocks).bb_label fn.fn_blocks = SOME (HD fn.fn_blocks) /\
-  dfs_block_state liveness dfg cfg fn ps0 (HD fn.fn_blocks).bb_label ps0 /\
-  generate_block_plan liveness dfg cfg fn (HD fn.fn_blocks) ps0 =
-    SOME (SOLabel (HD fn.fn_blocks).bb_label :: param_ops ++ body_ops, ps_after) /\
-  block_plan_state liveness dfg cfg fn (HD fn.fn_blocks) ps0
-    (LENGTH (get_params (HD fn.fn_blocks).bb_instructions)) ps1 /\
-  generate_block_insts_plan liveness dfg cfg fn (HD fn.fn_blocks).bb_label
-    (bb_is_halting (HD fn.fn_blocks))
-    (LENGTH (get_params (HD fn.fn_blocks).bb_instructions))
-    (LENGTH (HD fn.fn_blocks).bb_instructions) 0
-    (non_param_insts (HD fn.fn_blocks)) ps1 = SOME (body_ops, ps_after) /\
-  vs.vs_inst_idx = LENGTH (get_params (HD fn.fn_blocks).bb_instructions) /\
-  asm_block_at prog pc_bb (execute_plan cp.cp_initial_fmp
-    (SOLabel (HD fn.fn_blocks).bb_label :: param_ops ++ body_ops)) /\
-  as.as_pc = pc_bb + LENGTH (execute_plan cp.cp_initial_fmp
-    (SOLabel (HD fn.fn_blocks).bb_label :: param_ops)) /\
-  fn_frame_inv ctx cp lo fn ra rest mem0 ps1 vs as /\
-  (!at. MEM at ps1.ps_stack \/ at IN FDOM ps1.ps_spilled ==>
-    operand_val (frame_view fn ra vs) lo at =
-    operand_val (frame_view fn ra vs) lo (normalize_operand dfg [] at)) /\
-  (fn_has_retpc fn ==> FLOOKUP o2pc (w2n ra) = SOME pc_ret) ==>
-  body_result safe (OPTION_MAP (\F.
-    (LENGTH (HD fn.fn_blocks).bb_instructions -
-     LENGTH (get_params (HD fn.fn_blocks).bb_instructions) + 1) *
-    (LENGTH prog + F unit cp prog + 8)) q)
-    lo o2pc prog cp ctx fn mem0 pc_ret rest as
-    (block_rest fuel ctx fn (HD fn.fn_blocks) vs)
-Proof
-  rpt gen_tac >> strip_tac >>
-  irule entry_body_frame_sim_resource_at_lo >> gvs[] >> metis_tac[]
 QED
 
 (* As for fn_block_frame_step, but for the entry block, which
@@ -369,15 +233,16 @@ QED
    changes those fields (fnRunFields$run_blocks_intret_fields) and
    fn_entry_state_rel equates them with as's. *)
 Theorem fn_entry_block_step_resource_at_lo:
-  !safe q fuel rpolicy unit cp prog ctx lo o2pc i r fn vs as Inv ra pc_ret rest.
-    (gen_fn_sim_at_reloc safe q fuel \/
-     (lo = SND (compute_label_offsets prog) /\ gen_fn_sim_at safe q fuel)) /\
-    (gen_fn_frame_sim_at_reloc safe q fuel \/
-     (lo = SND (compute_label_offsets prog) /\ gen_fn_frame_sim_at safe q fuel)) /\
-    ctx = unit.cu_context /\ code_labels_agree prog lo /\
-    o2pc = build_offset_to_pc prog /\
+  !sh safe q fuel rpolicy unit cp prog ctx lo o2pc i r fn vs as Inv ra pc_ret rest.
+    (gen_fn_sim_at_reloc sh safe q fuel \/
+     (sh = ShapeO1 /\ lo = SND (compute_label_offsets prog) /\
+      o2pc = build_offset_to_pc prog /\ gen_fn_sim_at safe q fuel)) /\
+    (gen_fn_frame_sim_at_reloc sh safe q fuel \/
+     (sh = ShapeO1 /\ lo = SND (compute_label_offsets prog) /\
+      o2pc = build_offset_to_pc prog /\ gen_fn_frame_sim_at safe q fuel)) /\
+    ctx = unit.cu_context /\ code_jump_map_ok prog lo o2pc /\
     generate_context_plan ctx = SOME cp /\
-    codegen_assembly rpolicy unit = SOME prog /\ unit_shape_ok unit /\
+    codegen_assembly rpolicy unit = SOME prog /\ unit_shape_ok_at sh unit /\
     i < LENGTH ctx.ctx_functions /\
     EL i ctx.ctx_functions = fn /\ EL i cp.cp_regions = r /\
     MEM fn.fn_name (fcg_analyze ctx).fcg_reachable /\
@@ -419,7 +284,8 @@ Theorem fn_entry_block_step_resource_at_lo:
                fn_return_state_rel ctx cp fn vs' as as')
 Proof
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
-  drule_all entry_step_shape >> strip_tac >>
+  drule_all body_fn_shape_at >>
+  disch_then (fn th => map_every assume_tac (List.take (CONJUNCTS th, 3))) >>
   drule_all region_fn_plan >> strip_tac >>
   drule_all entry_block_plan >> strip_tac >>
   qabbrev_tac `lbl = (HD fn.fn_blocks).bb_label` >>
@@ -466,10 +332,11 @@ Resume fn_entry_block_step_resource_at_lo[body]:
      (LENGTH prog + F unit cplan prog + 8)) q)
      lo o2pc prog cplan ctx fn as.as_memory pc_ret rest as'
      (block_rest fuel ctx fn (HD fn.fn_blocks) vs_p)` by
-    (irule entry_body_frame_sim_resource_at_lo >>
+    (irule (Q.SPEC `sh` entry_body_frame_sim_resource_at_lo) >>
      unabbrev_all_tac >> gnvs[fn_entry_state_rel_def] >>
      conj_tac >- first_assum ACCEPT_TAC >>
      conj_tac >- metis_tac[] >>
+     conj_tac >- (qexists_tac `sh` >> simp[]) >>
      conj_tac >- (qexists_tac `Inv` >> metis_tac[]) >>
      qexistsl_tac [`body_ops`, `i`, `lbl_ctr`, `param_ops`, `as.as_pc`,
                   `ps1`, `ps_after`, `ps_end`, `ra`] >>
@@ -526,15 +393,15 @@ Finalise fn_entry_block_step_resource_at_lo
 
 
 Theorem fn_entry_block_step_resource_reloc:
-  !safe q fuel.
-    gen_fn_sim_at_reloc safe q fuel /\ gen_fn_frame_sim_at_reloc safe q fuel ==>
-    gen_fn_sim_at_reloc safe (OPTION_MAP (\F unit cp prog.
+  !sh safe q fuel.
+    gen_fn_sim_at_reloc sh safe q fuel /\ gen_fn_frame_sim_at_reloc sh safe q fuel ==>
+    gen_fn_sim_at_reloc sh safe (OPTION_MAP (\F unit cp prog.
       fn_sim_coefficient unit.cu_context prog * (F unit cp prog + 1)) q) (SUC fuel)
 Proof
   rpt gen_tac >> strip_tac >>
   rewrite_tac[gen_fn_sim_at_reloc_def] >> rpt gen_tac >> strip_tac >>
   simp_tac std_ss [optionTheory.OPTION_MAP_COMPOSE, combinTheory.o_DEF] >>
-  irule fn_entry_block_step_resource_at_lo >> simp[] >> metis_tac[]
+  irule (Q.SPEC `sh` fn_entry_block_step_resource_at_lo) >> simp[] >> metis_tac[]
 QED
 
 Theorem fn_entry_block_step_resource:
@@ -545,14 +412,16 @@ Proof
   rpt gen_tac >> strip_tac >>
   rewrite_tac[gen_fn_sim_at_def] >> rpt gen_tac >> strip_tac >>
   simp_tac std_ss [optionTheory.OPTION_MAP_COMPOSE, combinTheory.o_DEF] >>
-  irule fn_entry_block_step_resource_at_lo >> simp[] >> metis_tac[]
+  irule (Q.SPEC `ShapeO1` fn_entry_block_step_resource_at_lo) >> simp[] >>
+  metis_tac[codegen_assembly_symbols_ok, code_labels_agree_jump_map_ok,
+            code_labels_agree_refl]
 QED
 
 Theorem fn_entry_block_step_reloc:
-  !fuel. gen_fn_sim_at_simple_reloc fuel /\ gen_fn_frame_sim_at_simple_reloc fuel ==>
-         gen_fn_sim_at_simple_reloc (SUC fuel)
+  !sh fuel. gen_fn_sim_at_simple_reloc sh fuel /\ gen_fn_frame_sim_at_simple_reloc sh fuel ==>
+         gen_fn_sim_at_simple_reloc sh (SUC fuel)
 Proof
-  mp_tac (Q.SPECL [`F`, `NONE`] fn_entry_block_step_resource_reloc) >>
+  gen_tac >> mp_tac (Q.SPECL [`sh`, `F`, `NONE`] fn_entry_block_step_resource_reloc) >>
   simp[GSYM gen_fn_sim_at_simple_reloc_def,
        GSYM gen_fn_frame_sim_at_simple_reloc_def]
 QED

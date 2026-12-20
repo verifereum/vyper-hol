@@ -5,15 +5,15 @@
  *   codegen_assembly_asm_encoding_wf — codegen output of an OFFSET-free
  *     (unit_shape_ok) unit is asm_encoding_wf (codegen_assembly checks the
  *     program fits the 2-byte label pushes).
- *   generate_context_plan_no_push_ofst — without OFFSET instructions the
- *     stack plan contains no SOPushOfst.
+ *   codegen_assembly_push_ofst_source — each emitted offset references
+ *     a source OFFSET with the same label and delta.
  *)
 
 Theory codegenEncodingWf
 Ancestors
   codegen asmWf asmTargetSafety symbolResolve planExec asmIR stackPlanGen
   stackPlanTypes stackPlanOps planEmissionProps contextPlanEmissionProps
-  unitShapeDefs venomInst list rich_list arithmetic finite_map
+  unitShapeDefs o2UnitShapeDefs o2UnitShapeProps venomInst list rich_list arithmetic finite_map words
 
 (* ===== Encoded sizes ===== *)
 
@@ -140,115 +140,6 @@ Proof
   metis_tac[clean_stack_plan_admin, plan_admin_no_push_ofst]
 QED
 
-Theorem generate_block_plan_no_push_ofst[local]:
-  generate_block_plan liveness dfg cfg fn bb ps = SOME (ops, ps') /\
-  EVERY (\inst. inst.inst_opcode <> OFFSET) bb.bb_instructions ==>
-  !lbl d. ~MEM (SOPushOfst lbl d) ops
-Proof
-  strip_tac >> rpt gen_tac >>
-  drule_at (Pat `generate_block_plan _ _ _ _ _ _ = _`)
-    generate_block_plan_preserves >>
-  disch_then (qspecl_then [`\inst. inst.inst_opcode <> OFFSET`,
-                           `\op. op <> SOPushOfst lbl d`] mp_tac) >>
-  simp[EVERY_MEM] >>
-  metis_tac[generate_inst_plan_no_push_ofst,
-            prepare_params_plan_no_push_ofst, clean_stack_plan_no_push_ofst]
-QED
-
-Theorem lookup_block_offset_free[local]:
-  !bbs.
-  EVERY (\inst. inst.inst_opcode <> OFFSET) (fn_insts_blocks bbs) /\
-  lookup_block lbl bbs = SOME bb ==>
-  EVERY (\inst. inst.inst_opcode <> OFFSET) bb.bb_instructions
-Proof
-  metis_tac[lookup_block_insts_every]
-QED
-
-Theorem fn_plan_aux_no_push_ofst[local]:
-  (!liveness dfg cfg fn worklist visited ps ops visited' ps'.
-    generate_fn_plan_aux liveness dfg cfg fn worklist visited ps =
-      SOME (ops, visited', ps') /\
-    EVERY (\inst. inst.inst_opcode <> OFFSET) (fn_insts fn) ==>
-    !lbl d. ~MEM (SOPushOfst lbl d) ops) /\
-  (!liveness dfg cfg fn ss sp succs visited ps ops visited' ps'.
-    generate_succs_plan liveness dfg cfg fn ss sp succs visited ps =
-      SOME (ops, visited', ps') /\
-    EVERY (\inst. inst.inst_opcode <> OFFSET) (fn_insts fn) ==>
-    !lbl d. ~MEM (SOPushOfst lbl d) ops)
-Proof
-  conj_tac >> rpt gen_tac >> strip_tac >> rpt gen_tac
-  >- (drule_at Any (cj 1 fn_plan_aux_preserves) >>
-      disch_then (qspec_then `\op. op <> SOPushOfst lbl d` mp_tac) >>
-      simp[EVERY_MEM] >> impl_tac
-      >- (rpt strip_tac >>
-          drule generate_block_plan_no_push_ofst >>
-          metis_tac[lookup_block_offset_free, fn_insts_def]) >> simp[])
-  >> drule_at Any (cj 2 fn_plan_aux_preserves) >>
-  disch_then (qspec_then `\op. op <> SOPushOfst lbl d` mp_tac) >>
-  simp[EVERY_MEM] >> impl_tac
-  >- (rpt strip_tac >> drule generate_block_plan_no_push_ofst >>
-      metis_tac[lookup_block_offset_free, fn_insts_def]) >> simp[]
-QED
-
-(* SOPushOfst is emitted only by generate_offset_plan, for OFFSET. *)
-Theorem generate_fn_plan_with_cleanup_no_push_ofst:
-  generate_fn_plan_with_cleanup ch growth fn spill_base lbl_ctr =
-    SOME (ops, ps) /\
-  EVERY (\inst. inst.inst_opcode <> OFFSET) (fn_insts fn) ==>
-  !lbl d. ~MEM (SOPushOfst lbl d) ops
-Proof
-  simp[generate_fn_plan_with_cleanup_def,
-       generate_fn_plan_with_cleanup_analyzed_def, AllCaseEqs()] >>
-  strip_tac >> gvs[] >>
-  metis_tac[cj 1 fn_plan_aux_no_push_ofst]
-QED
-
-Theorem generate_context_regions_no_push_ofst[local]:
-  !fns acc acc'.
-    generate_context_regions gen fns acc = SOME acc' /\
-    (!fn sb lc ops ps lbl d.
-       MEM fn fns /\ gen fn sb lc = SOME (ops, ps) ==>
-       ~MEM (SOPushOfst lbl d) ops) /\
-    (!r lbl d. MEM r acc.cpa_regions ==> ~MEM (SOPushOfst lbl d) r.sr_plan) ==>
-    !r lbl d. MEM r acc'.cpa_regions ==> ~MEM (SOPushOfst lbl d) r.sr_plan
-Proof
-  rpt gen_tac >> strip_tac >> rpt gen_tac >>
-  drule generate_context_regions_preserves >>
-  disch_then (qspec_then `\op. op <> SOPushOfst lbl d` mp_tac) >>
-  simp[EVERY_MEM] >> metis_tac[]
-QED
-
-Theorem generate_context_plan_no_push_ofst:
-  generate_context_plan ctx = SOME cp /\
-  EVERY (\fn. EVERY (\inst. inst.inst_opcode <> OFFSET) (fn_insts fn))
-        ctx.ctx_functions ==>
-  !lbl d. ~MEM (SOPushOfst lbl d) (context_plan_ops cp)
-Proof
-  simp[generate_context_plan_def, generate_context_plan_with_def,
-       AllCaseEqs()] >> strip_tac >>
-  `!r lbl d. MEM r acc.cpa_regions ==> ~MEM (SOPushOfst lbl d) r.sr_plan` by
-    (rpt strip_tac >> drule generate_context_regions_no_push_ofst >>
-     disch_then (qspecl_then [`r`, `lbl`, `d`] mp_tac) >>
-     impl_tac
-     >- (simp[] >> rpt strip_tac >>
-         drule generate_fn_plan_with_cleanup_no_push_ofst >>
-         gvs[EVERY_MEM] >> metis_tac[]) >>
-     gvs[]) >>
-  gvs[context_plan_ops_def, finish_context_plan_def,
-      revert_postamble_def, MEM_FLAT, MEM_MAP] >>
-  metis_tac[]
-QED
-
-Theorem execute_plan_no_push_ofst[local]:
-  (!lbl d. ~MEM (SOPushOfst lbl d) ops) ==>
-  !lbl d. ~MEM (AsmPushOfst lbl d) (execute_plan fmp ops)
-Proof
-  simp[execute_plan_def, MEM_FLAT, MEM_MAP, PULL_EXISTS] >>
-  rpt strip_tac >> rename1 `MEM op ops` >>
-  Cases_on `op` >> gvs[exec_stack_op_def, MEM_REPLICATE] >>
-  rename1 `SOPush opd` >> Cases_on `opd` >> gvs[exec_stack_op_def]
-QED
-
 Theorem data_segment_no_push_ofst[local]:
   !segs. ~MEM (AsmPushOfst lbl d) (data_segment_asm segs)
 Proof
@@ -258,30 +149,90 @@ QED
 
 (* ===== Main theorem ===== *)
 
-Theorem codegen_assembly_no_push_ofst:
-  codegen_assembly rpolicy unit = SOME prog /\ unit_shape_ok unit ==>
-  !lbl d. ~MEM (AsmPushOfst lbl d) prog
+Theorem generate_inst_plan_push_ofst_source[local]:
+  generate_inst_plan liveness dfg cfg fn inst live halting term cur ps = SOME (ops, ps') /\
+  inst_shape_ok_at sh inst /\ MEM (SOPushOfst lbl d) ops ==>
+  ?w. inst.inst_opcode = OFFSET /\ inst.inst_operands = [Lit w; Label lbl] /\ d = w2n w
 Proof
-  strip_tac >>
+  strip_tac >> Cases_on `inst.inst_opcode = OFFSET`
+  >- (Cases_on `sh` >- fs[inst_shape_ok_def] >>
+      `?w l. inst.inst_operands = [Lit w; Label l]` by
+        (gvs[inst_shape_ok_at_def, o2_label_positions_ok_def] >>
+         BasicProvers.EVERY_CASE_TAC >> fs[]) >>
+      gvs[generate_inst_plan_def, generate_offset_plan_def, is_pre_codegen_opcode_def]) >>
+  drule_all generate_inst_plan_no_push_ofst >>
+  disch_then (qspecl_then [`lbl`, `d`] mp_tac) >> simp[]
+QED
+
+Triviality execute_plan_push_ofst_source:
+  MEM (AsmPushOfst lbl d) (execute_plan fmp ops) ==> MEM (SOPushOfst lbl d) ops
+Proof
+  simp[execute_plan_def, MEM_FLAT, MEM_MAP, PULL_EXISTS] >>
+  rpt strip_tac >> rename1 `MEM (AsmPushOfst lbl d) (exec_stack_op fmp op)` >>
+  Cases_on `op` >> gvs[exec_stack_op_def, MEM_REPLICATE] >>
+  rename1 `SOPush opd` >> Cases_on `opd` >> gvs[exec_stack_op_def]
+QED
+
+Theorem codegen_assembly_push_ofst_source:
+  codegen_assembly rpolicy unit = SOME prog /\ unit_shape_ok_at sh unit /\
+  MEM (AsmPushOfst lbl d) prog ==>
+  ?fn inst w. MEM fn unit.cu_context.ctx_functions /\ MEM inst (fn_insts fn) /\
+              inst.inst_opcode = OFFSET /\ inst.inst_operands = [Lit w; Label lbl] /\
+              d = w2n w
+Proof
+  strip_tac >> CCONTR_TAC >>
   `?cp. generate_context_plan unit.cu_context = SOME cp /\
         prog = execute_plan cp.cp_initial_fmp (context_plan_ops cp) ++
                data_segment_asm unit.cu_data_segment ++
                [AsmDataHeader "code_end"]` by
     (qpat_x_assum `codegen_assembly _ _ = _` mp_tac >>
      simp[codegen_assembly_def, AllCaseEqs()] >> rw[] >> simp[]) >>
-  `EVERY (\fn. EVERY (\inst. inst.inst_opcode <> OFFSET) (fn_insts fn))
-     unit.cu_context.ctx_functions` by
-    (fs[unit_shape_ok_def, fn_shape_ok_def, inst_shape_ok_def, EVERY_MEM] >>
-     rpt strip_tac >> res_tac >> fs[]) >>
-  drule_all generate_context_plan_no_push_ofst >> strip_tac >>
-  drule execute_plan_no_push_ofst >>
-  disch_then (qspec_then `cp.cp_initial_fmp` assume_tac) >>
-  qpat_x_assum `prog = _` SUBST1_TAC >>
-  simp[data_segment_no_push_ofst]
+  `EVERY (\fn. EVERY (\inst. inst_shape_ok_at sh inst /\
+      ~(?w. inst.inst_opcode = OFFSET /\ inst.inst_operands = [Lit w; Label lbl] /\
+            d = w2n w)) (fn_insts fn)) unit.cu_context.ctx_functions` by
+    (Cases_on `sh` >>
+     fs[unit_shape_ok_def, unit_shape_ok_at_def, fn_shape_ok_def,
+        fn_shape_ok_at_components, EVERY_MEM] >> metis_tac[]) >>
+  `EVERY (\op. op <> SOPushOfst lbl d) (context_plan_ops cp)` by
+    (mp_tac (Q.INST [
+       `Q` |-> `\inst. inst_shape_ok_at sh inst /\
+          ~(?w. inst.inst_opcode = OFFSET /\ inst.inst_operands = [Lit w; Label lbl] /\
+                d = w2n w)`,
+       `P` |-> `\op. op <> SOPushOfst lbl d`,
+       `ctx` |-> `unit.cu_context`, `cp` |-> `cp`] generate_context_plan_insts_preserves) >>
+     simp[revert_postamble_def] >> impl_tac
+     >- (rpt conj_tac >> rpt strip_tac >> simp[EVERY_MEM] >>
+         metis_tac[generate_inst_plan_push_ofst_source,
+                   prepare_params_plan_no_push_ofst, clean_stack_plan_no_push_ofst]) >> simp[]) >>
+  `~MEM (SOPushOfst lbl d) (context_plan_ops cp)` by fs[EVERY_MEM] >>
+  fs[MEM_APPEND, data_segment_no_push_ofst] >>
+  metis_tac[execute_plan_push_ofst_source]
 QED
 
-Theorem codegen_assembly_asm_encoding_wf:
+Theorem codegen_assembly_no_push_ofst:
   codegen_assembly rpolicy unit = SOME prog /\ unit_shape_ok unit ==>
+  !lbl d. ~MEM (AsmPushOfst lbl d) prog
+Proof
+  strip_tac >> rpt strip_tac >>
+  drule_all (SIMP_RULE std_ss [unit_shape_ok_at_o1]
+    (Q.INST [`sh` |-> `ShapeO1`] codegen_assembly_push_ofst_source)) >> strip_tac >>
+  fs[unit_shape_ok_def, fn_shape_ok_def, inst_shape_ok_def, EVERY_MEM] >> metis_tac[]
+QED
+
+Theorem asm_symbols_ok_push_ofst:
+  asm_symbols_ok prog /\ MEM (AsmPushOfst lbl d) prog ==>
+  ?off. FLOOKUP (SND (compute_label_offsets prog)) lbl = SOME off /\ off + d < 65536
+Proof
+  strip_tac >>
+  `EXISTS (\i. case i of AsmPushOfst _ _ => T | _ => F) prog` by
+    (simp[EXISTS_MEM] >> qexists_tac `AsmPushOfst lbl d` >> simp[]) >>
+  fs[asm_symbols_ok_def, asm_push_ofst_ok_def, EVERY_MEM] >>
+  first_x_assum drule >>
+  Cases_on `FLOOKUP (SND (compute_label_offsets prog)) lbl` >> simp[]
+QED
+
+Theorem codegen_assembly_asm_encoding_wf_at:
+  codegen_assembly rpolicy unit = SOME prog /\ unit_shape_ok_at sh unit ==>
   asm_encoding_wf prog
 Proof
   strip_tac >>
@@ -293,8 +244,6 @@ Proof
                [AsmDataHeader "code_end"]` by
     (qpat_x_assum `codegen_assembly _ _ = _` mp_tac >>
      simp[codegen_assembly_def, AllCaseEqs()] >> rw[] >> simp[]) >>
-  `!lbl d. ~MEM (AsmPushOfst lbl d) prog` by
-    metis_tac[codegen_assembly_no_push_ofst] >>
   qpat_x_assum `prog = _` kall_tac >>
   `EVERY (\inst. !name. inst = AsmOp name ==>
                         IS_SOME (evm_opcode_byte name)) prog /\
@@ -308,6 +257,16 @@ Proof
   rpt conj_tac >> rpt strip_tac
   >- (fs[EVERY_EL] >> res_tac >> fs[])
   >- (irule encode_num_bytes_length_le_symbol_size >> res_tac >> simp[])
-  >- metis_tac[MEM_EL]
+  >- (`MEM (AsmPushOfst lbl d) prog` by metis_tac[EL_MEM] >>
+      drule_all asm_symbols_ok_push_ofst >> gvs[] >>
+      MATCH_ACCEPT_TAC encode_num_bytes_length_le_symbol_size)
   >- (fs[EVERY_EL] >> res_tac >> fs[])
+QED
+
+Theorem codegen_assembly_asm_encoding_wf:
+  codegen_assembly rpolicy unit = SOME prog /\ unit_shape_ok unit ==>
+  asm_encoding_wf prog
+Proof
+  ACCEPT_TAC (SIMP_RULE std_ss [unit_shape_ok_at_o1]
+    (Q.INST [`sh` |-> `ShapeO1`] codegen_assembly_asm_encoding_wf_at))
 QED
