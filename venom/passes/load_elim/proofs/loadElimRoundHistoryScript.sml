@@ -10,7 +10,7 @@ Ancestors
   loadElimSites loadElimCopyGraph loadElimReachableSSA loadElimConfiguredGeneration loadElimOccurrenceCoverage
   loadElimSingletonAvailability loadElimOriginHelpers o2DynRootsDefs o2HistoryTraceBridge cfgTransformProofs
   venomState stateEquiv stateFrame venomInst venomWf venomFnInstsProofs
-  finite_map pred_set arithmetic list
+  makeSsaCurrentLockstep finite_map pred_set arithmetic list
 
 Triviality le_round_source_slot:
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
@@ -72,13 +72,13 @@ Proof
   decide_tac
 QED
 
-Overload "le_round_history_pair" = ``
+Overload "le_round_history_pair"[local] = ``
   \fn out G e d. le_frozen_occ_coordinates fn out e d /\
     le_padded_control G ((le_occ_pre e) with vs_inst_idx := 0)
       ((le_occ_pre d) with vs_inst_idx := 0) /\
     padded_exec_equiv G (le_occ_post e) (le_occ_post d)``
 
-Overload "le_round_position" = ``
+Overload "le_round_position"[local] = ``
   \fn out G s t. le_padded_control G (s with vs_inst_idx := 0) (t with vs_inst_idx := 0) /\
     ?bb tb. lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
       lookup_block t.vs_current_bb out.fn_blocks = SOME tb /\
@@ -363,11 +363,11 @@ Triviality le_round_active_fetch:
   wf_function fn /\ lookup_block s.vs_current_bb fn.fn_blocks = SOME bb ==>
   (get_instruction bb s.vs_inst_idx = SOME i <=> active_inst fn i s)
 Proof
-  strip_tac >> eq_tac
-  >- (simp[active_inst_def, get_instruction_def, AllCaseEqs()] >>
-      metis_tac[lookup_block_MEM, lookup_block_label]) >>
-  simp[get_instruction_def, AllCaseEqs()] >>
-  metis_tac[le_active_inst_lookup, optionTheory.SOME_11]
+  strip_tac >>
+  `ALL_DISTINCT (MAP (\b. b.bb_label) fn.fn_blocks)` by
+    fs[wf_function_def, fn_labels_def] >>
+  drule_all active_inst_at_lookup >>
+  simp[get_instruction_def, AllCaseEqs(), EQ_SYM_EQ]
 QED
 
 Triviality le_round_nonterm_position:
