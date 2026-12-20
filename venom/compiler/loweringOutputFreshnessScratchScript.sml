@@ -226,7 +226,7 @@ Proof
   first_assum ACCEPT_TAC
 QED
 
-Triviality fresh_vars_interval:
+Theorem fresh_vars_interval:
   fresh_vars n st =
     (GENLIST (\k. STRING #"%" (toString (st.cs_next_var + k))) n,
      st with cs_next_var := st.cs_next_var + n)
