@@ -985,7 +985,7 @@ Proof
   >> metis_tac[]
 QED
 
-Theorem LRC_simple[local]:
+Theorem LRC_simple:
   !ls x y.
     list$LRC R ls x y ==>
     ?qs. list$LRC R qs x y /\ ALL_DISTINCT qs /\
