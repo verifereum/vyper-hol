@@ -187,6 +187,14 @@ Proof
   gvs[load_get_write_key_def, le_word_segment_location, AllCaseEqs()]
 QED
 
+Theorem le_configured_generation_operand_key:
+  le_transfer_generates ctx inst (LK_Op addr) gen ==>
+  normalize_operand ctx.lctx_dfg [] (HD inst.inst_operands) = addr
+Proof
+  simp[le_transfer_generates_def] >> rpt strip_tac >>
+  gvs[load_get_read_key_def, load_get_write_key_def, AllCaseEqs()]
+QED
+
 Theorem le_configured_generation_key_memloc:
   le_configured_context ctx /\ le_transfer_generates ctx inst key op ==>
   load_key_to_memloc ctx.lctx_dfg ctx.lctx_bp ctx.lctx_addr_space key =
@@ -196,8 +204,7 @@ Theorem le_configured_generation_key_memloc:
       (normalize_operand ctx.lctx_dfg [] (HD inst.inst_operands))
 Proof
   namedCases_on `key` ["addr", "ml"] >> simp[load_key_to_memloc_def]
-  >- (simp[le_transfer_generates_def] >> rpt strip_tac >>
-      gvs[load_get_read_key_def, load_get_write_key_def, AllCaseEqs()]) >>
+  >- metis_tac[le_configured_generation_operand_key] >>
   metis_tac[le_configured_generation_location]
 QED
 
