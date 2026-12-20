@@ -8869,3 +8869,180 @@ Proof
   >> strip_tac >> gvs[] >>
   metis_tac[walk_clobber_some_nonzero]
 QED
+
+val access_locations = ``
+  \ms iid.
+    (OPTION_MAP mn_loc
+       (OPTION_BIND (mem_ssa_get_memory_use ms iid) (FLOOKUP ms.ms_nodes)),
+     OPTION_MAP mn_loc
+       (OPTION_BIND (mem_ssa_get_memory_def ms iid) (FLOOKUP ms.ms_nodes)))``;
+
+val keep_empty_locations = ``
+  \(old_read, old_write) read_loc write_loc.
+    (if read_loc = ml_empty then old_read else SOME read_loc,
+     if write_loc = ml_empty then old_write else SOME write_loc)``;
+
+Triviality process_inst_access_locations:
+  !dfg bp space lbl ms inst iid.
+    nodes_fresh ms /\ mem_ssa_inst_maps_consistent ms ==>
+    ^access_locations (mem_ssa_process_inst dfg bp space lbl ms inst) iid =
+    if iid = inst.inst_id then
+      ^keep_empty_locations (^access_locations ms iid)
+        (bp_get_read_location dfg bp inst space)
+        (bp_get_write_location dfg bp inst space)
+    else ^access_locations ms iid
+Proof
+  rpt strip_tac >>
+  `!aid. FLOOKUP ms.ms_inst_use iid = SOME aid \/
+         FLOOKUP ms.ms_inst_def iid = SOME aid ==>
+         aid <> ms.ms_next_id /\ aid <> ms.ms_next_id + 1` by
+    (fs[mem_ssa_inst_maps_consistent_def, nodes_fresh_def] >>
+     rpt strip_tac >> res_tac >>
+     fs[FLOOKUP_DEF] >> res_tac >> DECIDE_TAC) >>
+  Cases_on `FLOOKUP ms.ms_inst_use iid` >>
+  Cases_on `FLOOKUP ms.ms_inst_def iid` >>
+  Cases_on `iid = inst.inst_id` >>
+  Cases_on `bp_get_read_location dfg bp inst space = ml_empty` >>
+  Cases_on `bp_get_write_location dfg bp inst space = ml_empty` >>
+  gvs[mem_ssa_process_inst_def, mem_ssa_get_memory_use_def,
+      mem_ssa_get_memory_def_def, FLOOKUP_UPDATE, mn_loc_def]
+QED
+
+Triviality process_block_access_locations:
+  !insts dfg bp space lbl ms inst.
+    nodes_fresh ms /\ mem_ssa_inst_maps_consistent ms /\
+    ALL_DISTINCT (MAP (\i. i.inst_id) insts) /\
+    (!i. MEM i insts /\ i.inst_id = inst.inst_id ==> i = inst) ==>
+    ^access_locations (mem_ssa_process_block dfg bp space lbl ms insts)
+      inst.inst_id =
+    if MEM inst insts then
+      ^keep_empty_locations (^access_locations ms inst.inst_id)
+        (bp_get_read_location dfg bp inst space)
+        (bp_get_write_location dfg bp inst space)
+    else ^access_locations ms inst.inst_id
+Proof
+  Induct >> simp[mem_ssa_process_block_def] >>
+  rpt strip_tac >>
+  first_x_assum (qspecl_then
+    [`dfg`, `bp`, `space`, `lbl`,
+     `mem_ssa_process_inst dfg bp space lbl ms h`, `inst`] mp_tac) >>
+  impl_tac >- metis_tac[process_inst_preserves_fresh, process_inst_preserves_inst_maps] >>
+  disch_then (SUBST1_TAC o BETA_RULE) >>
+  mp_tac (Q.SPECL [`dfg`, `bp`, `space`, `lbl`, `ms`, `h`, `inst.inst_id`]
+    process_inst_access_locations) >>
+  impl_tac >- (conj_tac >> FIRST_ASSUM ACCEPT_TAC) >>
+  disch_then (SUBST1_TAC o BETA_RULE) >>
+  Cases_on `h = inst`
+  >- (`~MEM inst insts` by fs[MEM_MAP] >> simp[]) >>
+  `h.inst_id <> inst.inst_id` by metis_tac[] >>
+  simp[]
+QED
+
+Triviality process_blocks_access_locations:
+  !lbls dfg bp space fn ms bb inst.
+    nodes_fresh ms /\ mem_ssa_inst_maps_consistent ms /\
+    wf_function fn /\ ALL_DISTINCT lbls /\
+    lookup_block bb.bb_label fn.fn_blocks = SOME bb /\ MEM inst bb.bb_instructions ==>
+    ^access_locations (mem_ssa_process_blocks dfg bp space fn ms lbls) inst.inst_id =
+    if MEM bb.bb_label lbls then
+      ^keep_empty_locations (^access_locations ms inst.inst_id)
+        (bp_get_read_location dfg bp inst space)
+        (bp_get_write_location dfg bp inst space)
+    else ^access_locations ms inst.inst_id
+Proof
+  Induct >> simp[mem_ssa_process_blocks_def] >> rpt strip_tac >>
+  Cases_on `lookup_block h fn.fn_blocks` >> simp[]
+  >- (`h <> bb.bb_label` by (strip_tac >> gvs[]) >>
+      qpat_x_assum `!dfg bp space fn ms bb inst. _`
+        (qspecl_then [`dfg`, `bp`, `space`, `fn`, `ms`, `bb`, `inst`] mp_tac) >>
+      impl_tac >- (rpt conj_tac >> FIRST_ASSUM ACCEPT_TAC) >>
+      disch_then (fn th => simp[BETA_RULE th])) >>
+  rename1 `lookup_block h fn.fn_blocks = SOME current_bb` >>
+  `MEM current_bb fn.fn_blocks /\ current_bb.bb_label = h /\ MEM bb fn.fn_blocks`
+    by metis_tac[lookup_block_props] >>
+  `fn_inst_ids_distinct fn` by fs[venomWfTheory.wf_function_def] >>
+  `ALL_DISTINCT (MAP (\i. i.inst_id) current_bb.bb_instructions)`
+    by metis_tac[fn_inst_ids_block_distinct] >>
+  `!i. MEM i current_bb.bb_instructions /\ i.inst_id = inst.inst_id ==> current_bb = bb` by
+    (rpt strip_tac >> irule fn_inst_ids_distinct_unique_block >>
+     conj_tac >- (qexists_tac `fn` >> simp[]) >>
+     qexists_tac `inst.inst_id` >> simp[MEM_MAP] >> metis_tac[]) >>
+  `!i. MEM i current_bb.bb_instructions /\ i.inst_id = inst.inst_id ==> i = inst` by
+    (rpt strip_tac >>
+     `current_bb = bb` by metis_tac[] >>
+     `?j k. j < LENGTH current_bb.bb_instructions /\ k < LENGTH current_bb.bb_instructions /\
+            EL j current_bb.bb_instructions = i /\ EL k current_bb.bb_instructions = inst`
+       by metis_tac[MEM_EL] >>
+     `j = k` by
+       (mp_tac (ISPECL [``MAP (\i. i.inst_id) current_bb.bb_instructions``, ``j:num``, ``k:num``]
+          ALL_DISTINCT_EL_IMP) >> gvs[EL_MAP]) >>
+     metis_tac[]) >>
+  mp_tac (Q.SPECL [`current_bb.bb_instructions`, `dfg`, `bp`, `space`, `h`, `ms`, `inst`]
+    process_block_access_locations) >>
+  impl_tac >- (rpt conj_tac >> FIRST_ASSUM ACCEPT_TAC) >>
+  disch_then (assume_tac o BETA_RULE) >>
+  qpat_x_assum `!dfg bp space fn ms bb inst. _` (qspecl_then
+    [`dfg`, `bp`, `space`, `fn`,
+     `mem_ssa_process_block dfg bp space h ms current_bb.bb_instructions`, `bb`, `inst`]
+    mp_tac) >>
+  impl_tac >- metis_tac[process_block_preserves_fresh, process_block_preserves_inst_maps] >>
+  disch_then (SUBST1_TAC o BETA_RULE) >>
+  Cases_on `bb.bb_label = h`
+  >- (`current_bb = bb` by gvs[] >> gvs[]) >>
+  `~MEM inst current_bb.bb_instructions` by metis_tac[] >>
+  gvs[]
+QED
+
+Triviality insert_phis_access_locations:
+  !ms cfg dom ef fuel wl iid.
+    nodes_fresh ms /\ mem_ssa_inst_maps_consistent ms ==>
+    ^access_locations (mem_ssa_insert_phis ms cfg dom ef fuel wl) iid =
+    ^access_locations ms iid
+Proof
+  rpt strip_tac >>
+  simp[mem_ssa_get_memory_use_def, mem_ssa_get_memory_def_def, insert_phis_fields] >>
+  Cases_on `FLOOKUP ms.ms_inst_use iid` >> Cases_on `FLOOKUP ms.ms_inst_def iid` >>
+  fs[mem_ssa_inst_maps_consistent_def] >> res_tac >>
+  imp_res_tac insert_phis_nodes_mono >> gvs[]
+QED
+
+Theorem mem_ssa_build_access_locations:
+  !bp space fn bb inst.
+    wf_function fn /\ lookup_block bb.bb_label fn.fn_blocks = SOME bb /\
+    MEM bb.bb_label (cfg_analyze fn).cfg_dfs_pre /\ MEM inst bb.bb_instructions ==>
+    !dom. ^access_locations (mem_ssa_build (cfg_analyze fn) dom bp fn space) inst.inst_id =
+    ^keep_empty_locations (NONE, NONE)
+      (bp_get_read_location (dfg_build_function fn) bp inst space)
+      (bp_get_write_location (dfg_build_function fn) bp inst space)
+Proof
+  rpt strip_tac >>
+  qabbrev_tac `cfg = cfg_analyze fn` >>
+  qabbrev_tac `dfg = dfg_build_function fn` >>
+  `ALL_DISTINCT cfg.cfg_dfs_pre` by simp[Abbr `cfg`, cfg_analyze_dfs_pre_distinct] >>
+  simp[mem_ssa_build_def, LET_THM, mem_ssa_get_memory_use_def,
+       mem_ssa_get_memory_def_def, connect_all_fields, remove_redundant_phis_fields] >>
+  qabbrev_tac `ms = mem_ssa_process_blocks dfg bp space fn mem_ssa_init cfg.cfg_dfs_pre` >>
+  `nodes_fresh ms` by simp[Abbr `ms`, phase1_fresh] >>
+  `mem_ssa_inst_maps_consistent mem_ssa_init` by
+    simp[mem_ssa_inst_maps_consistent_def, mem_ssa_init_def] >>
+  `mem_ssa_inst_maps_consistent ms` by
+    (simp[Abbr `ms`] >> irule process_blocks_preserves_inst_maps >>
+     simp[nodes_fresh_def, mem_ssa_init_def]) >>
+  mp_tac (Q.SPECL [`ms`, `cfg`, `dom`, `LENGTH (fn_labels fn)`,
+    `LENGTH (fn_labels fn) * LENGTH (fn_labels fn)`,
+    `MAP FST (fmap_to_alist ms.ms_block_defs)`, `inst.inst_id`]
+    insert_phis_access_locations) >>
+  impl_tac >- (conj_tac >> FIRST_ASSUM ACCEPT_TAC) >>
+  disch_then (strip_assume_tac o SIMP_RULE (srw_ss())
+    [mem_ssa_get_memory_use_def, mem_ssa_get_memory_def_def]) >>
+  simp[] >>
+  mp_tac (Q.SPECL [`cfg.cfg_dfs_pre`, `dfg`, `bp`, `space`, `fn`, `mem_ssa_init`, `bb`, `inst`]
+    process_blocks_access_locations) >>
+  impl_tac >-
+    (conj_tac >- simp[nodes_fresh_def, mem_ssa_init_def] >>
+     rpt conj_tac >> FIRST_ASSUM ACCEPT_TAC) >>
+  disch_then (strip_assume_tac o SIMP_RULE (srw_ss())
+    [ASSUME ``MEM bb.bb_label cfg.cfg_dfs_pre``,
+     mem_ssa_get_memory_use_def, mem_ssa_get_memory_def_def, mem_ssa_init_def]) >>
+  gvs[Abbr `ms`, mem_ssa_init_def]
+QED
