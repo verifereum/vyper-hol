@@ -1,14 +1,5 @@
-(*
- * Scratch only (O2 dead-store member, not for landing).
- *
- * step_taint is monotone in its taint argument, arm by arm: with the same
- * instruction and the same pair of states, less taint before the step gives
- * less taint after it, in every field.  The pair at 29 keeps the target's
- * taint below the source's; this carries that across a kept instruction.
- * The pair's free set F is not handled here: that a kept step reads no
- * byte of F is a separate owed lemma.
- *)
-Theory o2DseStepTaintMonoScratch
+(* Monotonicity of the pointer discipline's taint transitions. *)
+Theory ptrTaintMonotonicity
 Ancestors
   ptrDiscipline pred_set finite_map
 
@@ -21,32 +12,32 @@ Overload vars_below =
       !v. (case FLOOKUP tv' v of SOME (m:num set) => m | NONE => {}) SUBSET
           (case FLOOKUP tv v of SOME m => m | NONE => {})``
 
-Theorem op_taint_mono:
+Theorem op_taint_mono[local]:
   (!v. op_taint tn' (Var v) SUBSET op_taint tn (Var v)) ==>
   op_taint tn' op SUBSET op_taint tn op
 Proof
   strip_tac >> Cases_on `op` >> gvs[op_taint_def]
 QED
 
-Theorem mem_word_taint_mono:
+Theorem mem_word_taint_mono[local]:
   M' SUBSET M ==> mem_word_taint M' off SUBSET mem_word_taint M off
 Proof
   rw[mem_word_taint_def, SUBSET_DEF]
 QED
 
-Theorem key_taint_mono:
+Theorem key_taint_mono[local]:
   X' SUBSET X ==> key_taint X' key SUBSET key_taint X key
 Proof
   rw[key_taint_def, SUBSET_DEF]
 QED
 
-Theorem shift_taint_mono:
+Theorem shift_taint_mono[local]:
   m' SUBSET m ==> shift_taint opc k m' SUBSET shift_taint opc k m
 Proof
   rw[shift_taint_def, SUBSET_DEF] >> metis_tac[]
 QED
 
-Theorem out_taint_mono:
+Theorem out_taint_mono[local]:
   taint_below tn' tn ==> out_taint tn' inst s SUBSET out_taint tn inst s
 Proof
   strip_tac >> simp[out_taint_def] >> rpt CASE_TAC >> rw[] >>
@@ -54,7 +45,7 @@ Proof
       SUBSET_DEF] >> metis_tac[op_taint_mono, SUBSET_DEF]
 QED
 
-Theorem written_taint_mono:
+Theorem written_taint_mono[local]:
   taint_below tn' tn ==>
   written_taint tn' inst s SUBSET written_taint tn inst s
 Proof
@@ -62,7 +53,7 @@ Proof
   fs[taint_le_def] >> metis_tac[op_taint_mono, SUBSET_DEF]
 QED
 
-Theorem mem_taint_mono:
+Theorem mem_taint_mono[local]:
   taint_below tn' tn ==>
   mem_taint tn' inst s s' SUBSET mem_taint tn inst s s'
 Proof
@@ -72,7 +63,7 @@ Proof
   gvs[mem_taint_def, SUBSET_DEF] >> metis_tac[]
 QED
 
-Theorem set_var_taint_mono:
+Theorem set_var_taint_mono[local]:
   vars_below tv' tv /\ m' SUBSET m ==>
   vars_below (set_var_taint tv' outs m') (set_var_taint tv outs m)
 Proof
@@ -81,14 +72,14 @@ Proof
   rpt IF_CASES_TAC >> simp[]
 QED
 
-Theorem key_update_mono:
+Theorem key_update_mono[local]:
   X' SUBSET X /\ m' SUBSET m ==>
   key_update X' key m' SUBSET key_update X key m
 Proof
   rw[key_update_def, SUBSET_DEF] >> metis_tac[]
 QED
 
-Theorem store_taint_mono:
+Theorem store_taint_mono[local]:
   taint_below tn' tn /\ X' SUBSET X ==>
   store_taint opc tn' inst s X' SUBSET store_taint opc tn inst s X
 Proof
@@ -96,14 +87,14 @@ Proof
   gvs[op_taint_mono]
 QED
 
-Theorem imm_taint_mono:
+Theorem imm_taint_mono[local]:
   taint_below tn' tn ==> imm_taint tn' inst s SUBSET imm_taint tn inst s
 Proof
   rw[imm_taint_def] >> rpt CASE_TAC >> gvs[] >> irule key_update_mono >>
   gvs[op_taint_mono]
 QED
 
-Theorem adopt_reset_mono:
+Theorem adopt_reset_mono[local]:
   X' SUBSET X ==> adopt_reset inst adopted X' SUBSET adopt_reset inst adopted X
 Proof
   rw[adopt_reset_def]
@@ -124,7 +115,7 @@ Proof
   >> simp[imm_taint_mono]
 QED
 
-Theorem phis_taint_mono:
+Theorem phis_taint_mono[local]:
   !insts. taint_below T0' T0 ==>
           vars_below (phis_taint prev T0' insts) (phis_taint prev T0 insts)
 Proof

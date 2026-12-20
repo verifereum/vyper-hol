@@ -1,7 +1,7 @@
 Theory calleeEntryTaintDrop
 Ancestors
   ptrDiscipline ptrSafeRun decodeStopReach
-  o2DseStepTaintMonoScratch pred_set finite_map list
+  ptrTaintMonotonicity pred_set finite_map list
 
 Theorem taint_le_refl[local,simp]:
   taint_le $SUBSET tn tn
