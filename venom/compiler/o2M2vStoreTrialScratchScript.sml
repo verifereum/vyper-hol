@@ -18,6 +18,8 @@ Ancestors
   functionInlinerWf functionInlinerSiteLayout functionInlinerPhiTransport
   o2M2vInlineWriterCountScratch o2M2vInlineRetainedMemberScratch
   o2M2vInlineCloneEmissionScratch o2M2vInlineCloneMemberScratch
+  o2M2vInlineWitnessLayoutScratch o2M2vInlineWitnessPositionsScratch
+  o2M2vInlineOnPathAddScratch o2M2vInlineForcedAddScratch
 
 (* SCCP 5->6 carry, first obligation: a block SCCP marks executable has a
    contributing initialization edge.  Over landed SCCP definitions only
@@ -2613,6 +2615,44 @@ Proof
   simp[Abbr `a`,Abbr `a1`]
 QED
 
+Theorem trial_path_index_edge[local]:
+  !i path. is_fn_path fn path /\ SUC i < LENGTH path ==>
+    fn_cfg_edge fn (EL i path) (EL (SUC i) path)
+Proof
+  Induct >> Cases_on `path` >> simp[] >> Cases_on `t` >>
+  simp[is_fn_path_def] >> metis_tac[is_fn_path_def]
+QED
+
+Theorem trial_inline_entry_path_positions[local]:
+  inline_one_site caller callee site ist = SOME (out,ist') /\
+  find_invoke_site callee.fn_name site caller.fn_blocks 0 = SOME (b,idx) /\
+  wf_function caller /\ wf_function callee /\
+  EVERY (\l. !s. l <> STRCAT (inline_prefix ist.is_inline_count) s)
+    (fn_labels caller) /\
+  cut = (EL b caller.fn_blocks).bb_label /\
+  r = return_block_label (inline_prefix ist.is_inline_count) ist.is_label_counter /\
+  is_fn_path out path /\ path <> [] /\ fn_entry_label out = SOME (HD path) /\
+  cpath = FILTER (\l. MEM l (fn_labels caller)) path ==>
+  ~MEM r (fn_labels caller) /\ cpath <> [] /\
+  LAST cpath = (if MEM (LAST path) (fn_labels caller) then LAST path else cut) /\
+  (!l. MEM l (FRONT cpath) ==> MEM l (FRONT path) /\ (l = cut ==> MEM r (FRONT path))) /\
+  (!n. n < LENGTH cpath - 1 ==>
+     ?t. t < LENGTH path - 1 /\
+         EL t path = (if EL n cpath = cut then r else EL n cpath) /\
+         (0 < n /\ EL n cpath <> cut ==>
+            0 < t /\ EL (t - 1) path = (if EL (n - 1) cpath = cut then r else EL (n - 1) cpath)))
+Proof
+  strip_tac >> drule_all m2v_inline_witness_edge_classes >> strip_tac >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  `MEM (HD path) (fn_labels caller)` by metis_tac[] >>
+  mp_tac (Q.ISPECL [`\l:string. MEM l (fn_labels caller)`, `path:string list`,
+                   `cut:string`, `r:string`] m2v_inline_filtered_positions) >>
+  pure_rewrite_tac[LET_THM] >> BETA_TAC >> impl_tac
+  >- (asm_rewrite_tac[] >> qx_gen_tac `i` >> disch_tac >>
+      drule_all trial_path_index_edge >> metis_tac[]) >>
+  qpat_x_assum `cpath = _` SUBST_ALL_TAC >> disch_then ACCEPT_TAC
+QED
+
 (* The witness across one splice, for an output entry path through the
    caller.  Its input path keeps the caller's labels (the clone's and
    ret_lbl drop out); the read index is the same in B', moves by idx + 1
@@ -2671,5 +2711,56 @@ Theorem m2v_add_witness_inline_split:
              else idx)) ==>
     m2v_add_witness 0 out ao path (SOME j)
 Proof
-  cheat
+  rpt gen_tac >> disch_then (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC) >>
+  qabbrev_tac `cb = EL b caller.fn_blocks` >>
+  qabbrev_tac `r = return_block_label (inline_prefix ist.is_inline_count) ist.is_label_counter` >>
+  qabbrev_tac `cpath = FILTER (\l. MEM l (fn_labels caller)) path` >>
+  qabbrev_tac `j0 = if MEM (LAST path) (fn_labels caller) then j
+                    else if LAST path = r then idx + 1 + j else idx` >>
+  `cb = EL b caller.fn_blocks /\
+   r = return_block_label (inline_prefix ist.is_inline_count) ist.is_label_counter /\
+   cpath = FILTER (\l. MEM l (fn_labels caller)) path` by
+    simp[Abbr `cb`, Abbr `r`, Abbr `cpath`] >>
+  `MEM cb caller.fn_blocks` by
+    (drule find_invoke_site_indices >> simp[Abbr `cb`, EL_MEM]) >>
+  `fn_entry_label out = SOME (HD path)` by metis_tac[] >>
+  `cb.bb_label = (EL b caller.fn_blocks).bb_label` by simp[Abbr `cb`] >>
+  drule_all trial_inline_entry_path_positions >> strip_tac >>
+  drule_all m2v_inline_witness_block_lists >>
+  disch_then (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC) >>
+  `!m. m2v_write_member 0 caller ao m ==> m2v_write_member 0 out ao m` by
+    (gen_tac >> strip_tac >> drule m2v_inline_caller_write_member >>
+     disch_then drule >> metis_tac[]) >>
+  qpat_x_assum `m2v_add_witness 0 caller ao cpath (SOME j0)` mp_tac >>
+  simp_tac (srw_ss()) [m2v_add_witness_def] >>
+  disch_then (qx_choosel_then [`wbb`,`i`,`x`,`y`,`m`] (map_every assume_tac o CONJUNCTS)) >>
+  `m2v_write_member 0 out ao m` by metis_tac[] >>
+  qpat_x_assum `MEM wbb.bb_label cpath /\ _ \/ _`
+    (DISJ_CASES_THEN (map_every assume_tac o CONJUNCTS))
+  >- (`j0 = (if MEM (LAST path) (fn_labels caller) then j
+             else if LAST path = r then SUC idx + j else idx)` by
+        (qpat_assum `Abbrev (j0 = _)`
+           (pure_rewrite_tac o single o REWRITE_RULE [markerTheory.Abbrev_def]) >>
+         pure_rewrite_tac[arithmeticTheory.ADD1] >> REFL_TAC) >>
+      `!t. ~MEM wbb.bb_label (FRONT cpath) /\ t < LENGTH wbb.bb_instructions /\
+           EL t wbb.bb_instructions = i /\ j0 < t ==>
+           EVERY (\x. x.inst_opcode <> INVOKE) (TAKE (t - j0) (DROP j0 wbb.bb_instructions))` by
+        metis_tac[] >>
+      drule_all m2v_inline_on_path_add_from_layout >>
+      disch_then (qx_choose_then `wb` (map_every assume_tac o CONJUNCTS)) >>
+      qexistsl [`wb`, `i`, `x`, `y`, `m`] >> asm_rewrite_tac[] >>
+      disj1_tac >> asm_rewrite_tac[] >> metis_tac[]) >>
+  qpat_x_assum `?pre post. wbb.bb_instructions = _ /\ _` strip_assume_tac >>
+  drule_all m2v_inline_forced_add_block_from_layout >>
+  disch_then (qx_choose_then `wb` (map_every assume_tac o CONJUNCTS)) >>
+  `!u v. branch_forces T caller u v wbb.bb_label ==>
+     branch_forces T out (if u = cb.bb_label then r else u)
+                         (if v = cb.bb_label then r else v) wbb.bb_label` by
+    (rpt gen_tac >> disch_tac >>
+     qpat_assum `cb.bb_label = _` (pure_rewrite_tac o single) >>
+     qpat_assum `r = _` (pure_rewrite_tac o single) >>
+     drule_all branch_forces_inline_split >> disch_then ACCEPT_TAC) >>
+  drule_all m2v_inline_force_at_projected_index >> disch_tac >>
+  qexistsl [`wb`, `i`, `x`, `y`, `m`] >> asm_rewrite_tac[] >>
+  disj2_tac >> asm_rewrite_tac[]
 QED
