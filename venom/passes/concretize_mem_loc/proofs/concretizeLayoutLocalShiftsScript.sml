@@ -7,14 +7,7 @@ Ancestors concretizeLayoutCutSafe concretizeLayoutLocalValues concretizeLayoutRe
   frameRelocationBinding frameJointDemand frameJointTrace frameJointTransition
   frameResolvedTrace frameJointTaint frameOriginReachable frameOriginHistory
   pointerConfinedDefs memLocDefs
-  ptrDiscipline venomExecSemantics venomState finite_map pred_set list
-
-Theorem shift_taint_mono:
-  a SUBSET b ==> shift_taint opc k a SUBSET shift_taint opc k b
-Proof
-  simp[shift_taint_def] >> rpt IF_CASES_TAC >>
-  simp[SUBSET_DEF] >> metis_tac[]
-QED
+  ptrDiscipline ptrDisciplineTaintProps venomExecSemantics venomState finite_map pred_set list
 
 Theorem shift_operand_nonpointer:
   o1_fn_shape C fn /\ fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\

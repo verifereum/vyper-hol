@@ -1,11 +1,14 @@
 (* Monotonicity of the pointer discipline's taint transitions. *)
 Theory ptrTaintMonotonicity
 Ancestors
-  ptrDiscipline pred_set finite_map
+  ptrDiscipline ptrDisciplineTaintProps pred_set finite_map
 
-Overload taint_below = ``taint_le $SUBSET``
-
-Theorem taint_le_simp[local,simp] = taint_le_def
+Overload taint_below =
+  ``\tn' tn.
+      tn'.t_mem SUBSET tn.t_mem /\
+      (!v. op_taint tn' (Var v) SUBSET op_taint tn (Var v)) /\
+      tn'.t_stor SUBSET tn.t_stor /\ tn'.t_trans SUBSET tn.t_trans /\
+      tn'.t_imm SUBSET tn.t_imm``
 
 Overload vars_below =
   ``\tv' tv.
@@ -25,18 +28,6 @@ Proof
   rw[mem_word_taint_def, SUBSET_DEF]
 QED
 
-Theorem key_taint_mono[local]:
-  X' SUBSET X ==> key_taint X' key SUBSET key_taint X key
-Proof
-  rw[key_taint_def, SUBSET_DEF]
-QED
-
-Theorem shift_taint_mono[local]:
-  m' SUBSET m ==> shift_taint opc k m' SUBSET shift_taint opc k m
-Proof
-  rw[shift_taint_def, SUBSET_DEF] >> metis_tac[]
-QED
-
 Theorem out_taint_mono[local]:
   taint_below tn' tn ==> out_taint tn' inst s SUBSET out_taint tn inst s
 Proof
@@ -50,7 +41,7 @@ Theorem written_taint_mono[local]:
   written_taint tn' inst s SUBSET written_taint tn inst s
 Proof
   strip_tac >> simp[written_taint_def] >> rpt CASE_TAC >> rw[SUBSET_DEF] >>
-  fs[taint_le_def] >> metis_tac[op_taint_mono, SUBSET_DEF]
+  metis_tac[op_taint_mono, SUBSET_DEF]
 QED
 
 Theorem mem_taint_mono[local]:
@@ -70,13 +61,6 @@ Proof
   rpt strip_tac >> Cases_on `outs` >> TRY (Cases_on `t`) >>
   simp[set_var_taint_def, FLOOKUP_UPDATE, FLOOKUP_DRESTRICT] >>
   rpt IF_CASES_TAC >> simp[]
-QED
-
-Theorem key_update_mono[local]:
-  X' SUBSET X /\ m' SUBSET m ==>
-  key_update X' key m' SUBSET key_update X key m
-Proof
-  rw[key_update_def, SUBSET_DEF] >> metis_tac[]
 QED
 
 Theorem store_taint_mono[local]:
@@ -110,12 +94,12 @@ Proof
       `out_taint tn' inst s SUBSET out_taint tn inst s` by simp[out_taint_mono] >>
       `vars_below tn'.t_var tn.t_var` by (rpt strip_tac >> gvs[op_taint_def]) >>
       drule_all set_var_taint_mono >> simp[op_taint_def])
-  >- (irule adopt_reset_mono >> irule store_taint_mono >> fs[taint_le_def])
-  >- (irule adopt_reset_mono >> irule store_taint_mono >> fs[taint_le_def])
+  >- (irule adopt_reset_mono >> irule store_taint_mono >> simp[])
+  >- (irule adopt_reset_mono >> irule store_taint_mono >> simp[])
   >> simp[imm_taint_mono]
 QED
 
-Theorem phis_taint_mono[local]:
+Theorem phis_taint_mono:
   !insts. taint_below T0' T0 ==>
           vars_below (phis_taint prev T0' insts) (phis_taint prev T0 insts)
 Proof

@@ -3,6 +3,11 @@ Ancestors
   ptrDiscipline ptrSafeRun decodeStopReach
   ptrTaintMonotonicity pred_set finite_map list
 
+val subset_taint_le =
+  GSYM (Q.INST [`mem_le` |-> `$SUBSET`] (SPEC_ALL taint_le_def));
+val step_taint_mono = REWRITE_RULE [subset_taint_le] step_taint_mono;
+val entry_taint_vars_mono = REWRITE_RULE [subset_taint_le] entry_taint_vars_mono;
+
 Theorem taint_le_refl[local,simp]:
   taint_le $SUBSET tn tn
 Proof

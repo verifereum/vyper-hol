@@ -1661,7 +1661,7 @@ Proof
       qpat_x_assum `P = []` SUBST_ALL_TAC >>
       fs[dse_pending_keys_def, op_taint_def] >>
       qexists_tac `[]` >> simp[dse_pending_at_empty, dse_pending_keys_def] >>
-      mp_tac (Q.INST [`tn'` |-> `tg`, `s'` |-> `se`] o2DseStepTaintMonoTheory.step_taint_mono) >>
+      mp_tac (Q.INST [`tn'` |-> `tg`, `s'` |-> `se`] ptrTaintMonotonicityTheory.step_taint_mono) >>
       simp[op_taint_def]) >>
   Cases_on `(inst.inst_opcode = SSTORE /\ sp = AddrSp_Storage) \/
             (inst.inst_opcode = TSTORE /\ sp = AddrSp_Transient)`
@@ -1691,7 +1691,7 @@ Proof
       metis_tac[dse_key_out_other]) >>
   mp_tac dse_key_other_ghost >> impl_tac >- (rpt conj_tac >> fs[]) >> strip_tac >>
   mp_tac (INST [``tn:taint`` |-> bnorm ``(^dse_key_slack) sp P tn``]
-    (Q.INST [`tn'` |-> `tg`, `s'` |-> `se`] o2DseStepTaintMonoTheory.step_taint_mono)) >>
+    (Q.INST [`tn'` |-> `tg`, `s'` |-> `se`] ptrTaintMonotonicityTheory.step_taint_mono)) >>
   impl_tac >- gvs[op_taint_def] >> simp[op_taint_def]
 QED
 
@@ -1846,7 +1846,7 @@ Proof
      qpat_assum `LIST_REL _ stk stk'` (assume_tac o SIMP_RULE (srw_ss()) []) >> simp[] >>
      conj_tac >- (irule frame_reachable_while_block >> simp[] >> qexistsl_tac [`0`, `inst`, `s`] >> simp[]) >>
      mp_tac (INST [``tn:taint`` |-> bnorm ``(^dse_key_slack) sp P tn``]
-       (Q.INST [`tn'` |-> `tg`, `s` |-> `se`] o2DseStepTaintMonoTheory.entry_taint_vars_mono)) >>
+       (Q.INST [`tn'` |-> `tg`, `s` |-> `se`] ptrTaintMonotonicityTheory.entry_taint_vars_mono)) >>
      impl_tac >- gvs[op_taint_def] >>
      rewrite_tac[dse_key_entry_slack] >> simp[])
   >- (`inst.inst_opcode = INVOKE /\ j = inst` by
@@ -2118,7 +2118,7 @@ Proof
   qpat_assum `taint_within F D C vs` (mp_tac o CONJUNCT2 o REWRITE_RULE [taint_within_def]) >>
   disch_then (qspecl_then [`te`, `step_taint inst t te tn`, `ret_taint tn inst t`] mp_tac) >> simp[] >> strip_tac >>
   mp_tac (Q.INST [`tn'` |-> `tg`, `s` |-> `t`, `s'` |-> `te`]
-    o2DseStepTaintMonoTheory.step_taint_mono) >> impl_tac >- fs[] >> strip_tac >>
+    ptrTaintMonotonicityTheory.step_taint_mono) >> impl_tac >- fs[] >> strip_tac >>
   `ret_taint tg inst t SUBSET ret_taint tn inst t` by
     (irule dse_ret_taint_mono >> fs[]) >>
   metis_tac[SUBSET_TRANS]

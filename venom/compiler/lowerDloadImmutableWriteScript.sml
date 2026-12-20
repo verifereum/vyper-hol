@@ -29,7 +29,7 @@ Theorem ld_shared_istore:
 Proof
   strip_tac >>
   `key_update un.t_imm off n SUBSET key_update tn.t_imm off m` by
-    (irule ld_key_update_mono >> gvs[ld_shared_state_def]) >>
+    (irule key_update_mono >> gvs[ld_shared_state_def]) >>
   gvs[ld_shared_state_def] >>
   simp[istore_def, mstore_def, write_memory_with_expansion_def,
        write_memory_def, FLOOKUP_UPDATE] >>

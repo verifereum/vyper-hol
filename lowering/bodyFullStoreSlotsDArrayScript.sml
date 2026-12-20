@@ -56,7 +56,7 @@ Theorem store_slots_dyn_taint_header_bound[local]:
 Proof
   rpt gen_tac >> strip_tac >>
   simp[rich_listTheory.FOLDL_APPEND, wordsTheory.WORD_ADD_0] >>
-  irule lowerDloadMaskedStorageTheory.ld_key_update_mono >> simp[] >>
+  irule ptrDisciplineTaintPropsTheory.key_update_mono >> simp[] >>
   qpat_x_assum `Y SUBSET _` mp_tac >>
   pure_rewrite_tac[rich_listTheory.FOLDL_MAP] >>
   BETA_TAC >>

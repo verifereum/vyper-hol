@@ -383,7 +383,7 @@ Resume extend_execute_slots_tail[assemble]:
     key_update (FOLDL (\X j. key_update X (dw+n2w (off+j))
       (mem_word_taint tn.t_mem (w2n old+32+32*j)))
       (if tr then tn.t_trans else tn.t_stor) ks) dw {}` by
-    (Cases_on `tr` >> simp[] >> irule ld_key_update_mono >> simp[] >>
+    (Cases_on `tr` >> simp[] >> irule key_update_mono >> simp[] >>
      qpat_x_assum `(if _ then te.t_trans else te.t_stor) SUBSET _` mp_tac >>
      asm_simp_tac bool_ss [GSYM WORD_ADD_ASSOC,word_add_n2w] >> simp[]) >>
   `decode_value (if tr then contract_transient t else contract_storage t)

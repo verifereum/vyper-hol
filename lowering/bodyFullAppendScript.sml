@@ -1572,7 +1572,7 @@ Resume append_storage_aggregate_cont_full[endpoint_fields]:
        (mem_word_taint ts.t_mem (w2n (n2w baseN : bytes32)+32*j)))
        (if tr then ts.t_trans else ts.t_stor) ks) slot {}` by
     (Cases_on `tr` >> simp[Abbr `tf`] >>
-     irule lowerDloadMaskedStorageTheory.ld_key_update_mono >> simp[] >>
+     irule ptrDisciplineTaintPropsTheory.key_update_mono >> simp[] >>
      qpat_x_assum `(if _ then tk.t_trans else tk.t_stor) SUBSET _` mp_tac >>
      qpat_assum `w2n (n2w baseN : bytes32) = baseN` mp_tac >>
      qpat_assum `tp.t_mem = tg.t_mem` mp_tac >>

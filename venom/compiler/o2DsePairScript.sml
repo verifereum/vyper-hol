@@ -1,7 +1,7 @@
 Theory o2DsePair
 Ancestors
   loadElimBPWriteHistory[qualified,ignore_grammar]
-  o2DseArmB o2DseFirstSteps o2DseStepTaintMono o2FrameFmpFloor
+  o2DseArmB o2DseFirstSteps ptrTaintMonotonicity o2FrameFmpFloor
   o2DseKeptStepTaint o2DseFreeSet o2PtrRow o2PtrRunDriver
   o2HistoryTraceBridge loadElimDynRooted loadElimDynArith
   o1LowerDloadClosure frameExecutionHistory frameAllocationHistory ptrSafeRun ptrDiscipline
