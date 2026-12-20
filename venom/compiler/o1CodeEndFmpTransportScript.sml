@@ -1,5 +1,6 @@
 Theory o1CodeEndFmpTransport
 Ancestors
+  fmpCodeEndOriginProps[qualified,ignore_grammar]
   fmpStageBlockSimCode fmpStageKeptPointOrigin
   requestCutFmpOperand
   o1ContractFmpLowering ctxSealAgree codegenSymRel o1PassContract
@@ -596,60 +597,6 @@ QED
 
 (* No inserted ADD seeds a code-end variable. A restore reads a DALLOCA
    output, which cannot have a code-end definition in the source SSA. *)
-Theorem fmp_code_end_inst_origin[local]:
-  fmp_stage_lowered infos ctx runner f g /\ pre_fmp_syntax_ok f /\ ssa_form f /\
-  (!i l. MEM i (fn_insts f) /\ i.inst_opcode = DALLOCA ==>
-    ~MEM (Label l) i.inst_operands) /\
-  MEM j (fn_insts g) /\
-  ((j.inst_opcode = ADD /\ ?op. j.inst_operands = [Label "code_end"; op]) \/
-   (j.inst_opcode = ASSIGN /\ ?y. j.inst_operands = [Var y] /\ code_end_var f y)) ==>
-  MEM j (fn_insts f)
-Proof
-  disch_then (map_every assume_tac o CONJUNCTS) >>
-  drule_all fmp_stage_lowered_inst_origin >>
-  disch_then (DISJ_CASES_THEN2 assume_tac
-    (qx_choosel_then [`ef`, `ec`, `sp`, `s1`, `info`, `users`, `oldpc`, `suffix`,
-       `root`, `newpc`, `s2`, `plan`, `roots`, `s3`, `blocks`, `s4`]
-       (map_every assume_tac o CONJUNCTS)))
-  >- simp[fn_insts_def] >>
-  drule_all fmp_make_root_layout_opaque_shape >> strip_tac >>
-  `MEM j (fn_insts_blocks blocks)` by
-    (qpat_x_assum `MEM j (fn_insts_blocks blocks) \/ _` strip_assume_tac
-     >- (qpat_assum `j.inst_opcode = ADD /\ _ \/ _` strip_assume_tac >>
-         qpat_x_assum `!i. MEM i (OPTION_TO_LIST root) ==> MEM i.inst_opcode _`
-           (qspec_then `j` mp_tac) >> simp[])
-     >- (qpat_assum `j.inst_opcode = ADD /\ _ \/ _` strip_assume_tac >>
-         qpat_x_assum `!i. MEM i (OPTION_TO_LIST newpc) ==> i.inst_opcode = RETPC_PARAM`
-           (qspec_then `j` mp_tac) >> simp[]) >>
-     qpat_assum `(if _ then _ else _) = SOME (roots,s3)` mp_tac >>
-     simp[AllCaseEqs(), FLOOKUP_EMPTY] >> strip_tac >> gvs[FLOOKUP_EMPTY] >>
-     drule_all fmpEntryRootPhaseTheory.fmp_make_entry_roots_bound >> strip_tac >>
-     gvs[]) >>
-  `!i. MEM i (fn_insts ef) ==>
-       MEM i (fn_insts f) /\ i.inst_opcode <> SETFMP` by
-    (qpat_assum `ef = strip_dalloca_restores f` (fn th =>
-       simp[th, strip_dalloca_restores_insts, MEM_FILTER])) >>
-  qpat_x_assum `MEM j (fn_insts_blocks blocks)` mp_tac >>
-  pure_rewrite_tac[fn_insts_blocks_MEM] >>
-  strip_tac >>
-  (
-    drule_all fmp_lower_blocks_origin >> strip_tac
-    >~ [`fmp_lower_inst _ _ _ _ _ = SOME _`]
-    >- (rename1 `fmp_lower_inst _ _ _ _ src_inst = SOME _` >>
-        `MEM src_inst (fn_insts ef)` by
-          (simp[fn_insts_def, fn_insts_blocks_MEM] >> metis_tac[]) >>
-        `pre_fmp_opcode src_inst.inst_opcode` by metis_tac[pre_fmp_syntax_ok_opcode] >>
-        gvs[fmp_lower_inst_def, AllCaseEqs(), mk_inst_def, fmpRestoreCheckTheory.pre_fmp_opcode_def] >>
-        metis_tac[MEM]) >>
-    gvs[mk_inst_def] >>
-    rename1 `MEM (restore_point,restore_base) (fmp_plan_to_alist ef plan)` >>
-    `FLOOKUP plan restore_point = SOME restore_base` by
-      metis_tac[MEM_fmp_plan_to_alist] >>
-    drule_all analyze_fmp_reclaims_output >> strip_tac >>
-    `MEM inst (fn_insts f)` by metis_tac[] >>
-    drule_all code_end_var_def_inst >> simp[])
-QED
-
 Theorem fmp_code_end_var_backward:
   !g x. code_end_var g x ==> !infos ctx runner f.
     fmp_stage_lowered infos ctx runner f g /\ pre_fmp_syntax_ok f /\ ssa_form f /\
@@ -657,15 +604,14 @@ Theorem fmp_code_end_var_backward:
       ~MEM (Label l) i.inst_operands) ==>
     code_end_var f x
 Proof
-  Induct_on `code_end_var` >> rpt strip_tac
-  >- (`MEM inst (fn_insts f)` by
-        (irule fmp_code_end_inst_origin >> metis_tac[]) >>
-      metis_tac[code_end_var_rules]) >>
-  rename1 `inst.inst_operands = [Var y]` >>
-  `code_end_var f y` by metis_tac[] >>
-  `MEM inst (fn_insts f)` by
-    (irule fmp_code_end_inst_origin >> metis_tac[]) >>
-  metis_tac[code_end_var_rules]
+  rpt strip_tac >>
+  `!y. code_end_var f y ==> ~fmpStepStack$fmp_dalloca_output f y` by
+    (rpt strip_tac >>
+     qpat_x_assum `fmpStepStack$fmp_dalloca_output f y`
+       (strip_assume_tac o REWRITE_RULE [fmpStepStackTheory.fmp_dalloca_output_def]) >>
+     drule_all code_end_var_def_inst >> simp[]) >>
+  drule fmpCodeEndOriginPropsTheory.fmp_code_end_var_backward_no_dalloca >>
+  disch_then (qspecl_then [`infos`, `ctx`, `runner`, `f`] mp_tac) >> simp[]
 QED
 
 Theorem fmp_lowered_protected_lifetime:
