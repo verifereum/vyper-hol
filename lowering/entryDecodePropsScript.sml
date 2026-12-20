@@ -37,7 +37,7 @@ Ancestors
   exprSimProps valueEncoding valueEncodingDefs selectorDispatch fragExec emitHelper emitHelperProps
   venomExecSemantics venomState venomInst venomMemProps
   vyperABI vyperABIRoundtrip vyperTyping vyperValue vyperValueOperation
-  vyperInterpreter exprSimArith contractABI byte vfmTypes vyperCall
+  vyperInterpreter exprSimArith intSignExtend contractABI byte vfmTypes vyperCall
 Libs
   wordsLib intLib dep_rewrite
 
