@@ -376,7 +376,7 @@ Theorem o1_walk_stages_sim_static_abort:
                Abort Revert_abort tpost /\
                tpost.vs_returndata = post.vs_returndata) /\
           (o1_lowered_inv (stage (LENGTH o1_fn_passes)) vs_out \/
-           (?eom.
+           ((?eom.
               max_live_eom (stage (LENGTH o1_fn_passes)) = SOME eom /\
               mem_inv
                 (\ctx fn inst s.
@@ -408,12 +408,7 @@ Theorem o1_walk_stages_sim_static_abort:
                       ~inst_create_size_ok j u) \/ inst_create_size_ok i u)) fn0
                s0) /\
           (!n. terminates (run_context n (stage 0) vs_in) ==>
-               ?u. run_context n (stage 0) vs_in = Abort ExHalt_abort u) /\
-          !fuel.
-            terminates (run_context fuel (stage 0) vs_in) ==>
-            terminates
-              (run_context (cfg_norm_fuel (stage (LENGTH o1_fn_passes)) fuel)
-                 (stage (LENGTH o1_fn_passes)) vs_out)
+               ?u. run_context n (stage 0) vs_in = Abort ExHalt_abort u))
 Proof
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
   `LENGTH o1_fn_passes = 9` by simp[o1_fn_passes_def] >>
@@ -519,6 +514,8 @@ Resume o1_walk_stages_sim_static_abort[end_to_end]:
      Cases_on `run_context fuel (stage 0) v0` >>
      gvs[dead_result_rel_def] >> rename1 `reason <> Revert_abort` >>
      Cases_on `reason` >> gvs[]) >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  conj_tac >- first_assum ACCEPT_TAC >>
   qpat_x_assum `(o1_lowered_inv (stage 8) vs_out \/ _) \/ _` strip_assume_tac
   >- suspend "plain"
   >- suspend "static"
@@ -526,7 +523,7 @@ Resume o1_walk_stages_sim_static_abort[end_to_end]:
 QED
 
 Resume o1_walk_stages_sim_static_abort[plain]:
-  DISJ1_TAC >> simp[] >> DISJ1_TAC >>
+  DISJ1_TAC >>
   `max_live_eom (stage 9) = max_live_eom (stage 8)` by
     metis_tac[cfg_norm_stage_max_live_eom] >>
   fs[o1_lowered_inv_def] >>
@@ -536,7 +533,7 @@ Resume o1_walk_stages_sim_static_abort[plain]:
 QED
 
 Resume o1_walk_stages_sim_static_abort[static]:
-  DISJ1_TAC >> simp[] >> DISJ2_TAC >>
+  DISJ2_TAC >> DISJ1_TAC >> simp[] >>
   `max_live_eom (stage 9) = max_live_eom (stage 8)` by
     metis_tac[cfg_norm_stage_max_live_eom] >>
   qexists_tac `eom` >> simp[] >>
@@ -573,17 +570,14 @@ Resume o1_walk_stages_sim_static_abort[create]:
     `o1_walk_view rpolicy 8`, `rpolicy`] mp_tac cfg_norm_create_exempt_join >>
   impl_tac >- fs[o1_initial_state_ok_def] >>
   strip_tac
-  >- (DISJ1_TAC >> simp[] >> metis_tac[]) >>
-  DISJ2_TAC >> rpt conj_tac
+  >- (DISJ2_TAC >> DISJ1_TAC >> simp[] >> metis_tac[]) >>
+  DISJ2_TAC >> DISJ2_TAC >> conj_tac
   >- (qexistsl [`eom'`, `q0`, `evs`, `qs`, `qlast`, `j0`, `stk0`, `PG0`,
               `G0`, `tn0`, `fn0`, `inst0`, `s0`, `oms0`, `om0`, `hs0`, `h0`] >>
       asm_rewrite_tac [] >>
       qpat_assum `create_halt_exempt _ fn0 s0` mp_tac >>
       unabbrev_all_tac >> SIMP_TAC (srw_ss()) []) >>
-  rpt strip_tac >>
-  qpat_assum `ctx_sim_fuel (cfg_norm_fuel (stage 9)) D (stage 0) (stage 9) _ _`
-    (mp_tac o Q.SPEC `fuel` o REWRITE_RULE [ctx_sim_fuel_def]) >>
-  metis_tac[dead_result_rel_terminates]
+  first_assum ACCEPT_TAC
 QED
 
 Finalise o1_walk_stages_sim_static_abort

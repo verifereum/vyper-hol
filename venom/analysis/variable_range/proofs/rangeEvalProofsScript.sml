@@ -8,7 +8,7 @@
 Theory rangeEvalProofs
 Ancestors
   valueRangeDefs rangeEvalDefs valueRangeProofs integer_word rangeEvalWordOps
-  rangeEvalSubProofs
+  intWordArith
 Libs
   integerTheory integer_wordTheory intLib fcpLib
 
@@ -217,11 +217,11 @@ Proof
   simp[eval_range_sub_def, LET_THM] >>
   IF_CASES_TAC
   >- (imp_res_tac range_constant_value >>
-      simp[i2w_sub, in_range_constant, w2i_i2w_wrap256]) >>
+      simp[word_i2w_sub, in_range_constant, w2i_i2w_wrap256]) >>
   rpt IF_CASES_TAC >> simp[in_range_top] >>
   qpat_x_assum `in_range r1 w1` (strip_assume_tac o MATCH_MP range_repr) >>
   qpat_x_assum `in_range r2 w2` (strip_assume_tac o MATCH_MP range_repr) >>
-  simp[i2w_sub] >> irule in_range_iv_repr >> intLib.ARITH_TAC
+  simp[word_i2w_sub] >> irule in_range_iv_repr >> intLib.ARITH_TAC
 QED
 
 (* ===== MUL soundness ===== *)

@@ -1,8 +1,46 @@
-Theory loadElimOccurrenceIntervals
+Theory o2RootOccurrence
 Ancestors
-  loadElimOccurrence loadElimOccurrenceCoverage loadElimOccurrencePositions
-  venomExecProps venomExecProofs venomInstProps venomWf list rich_list
-  loadElimExitCurrentness loadElimOccurrenceInversion
+  loadElimOccurrence loadElimOccurrenceCoverage loadElimOccurrenceInversion
+  loadElimNormalizeAvailability dfgDefs dfgAnalysisProps
+  simplifyCfgWfssa venomWfProps venomWf venomInst venomInstProps venomState
+  venomExecProps venomExecProofs simplifyCfgLabelProps
+  list rich_list arithmetic
+
+Theorem le_ssa_output_def:
+  ssa_form fn /\ MEM gi (fn_insts fn) /\ MEM out gi.inst_outputs ==>
+  dfg_get_def (dfg_build_function fn) out = SOME gi
+Proof
+  strip_tac >>
+  drule_all dfg_build_function_defs_complete >> strip_tac >>
+  drule dfg_build_function_correct >> strip_tac >>
+  `inst' = gi` by
+    (gvs[fn_insts_def, fn_insts_blocks_mem] >>
+     metis_tac[ssa_form_output_unique]) >>
+  gvs[]
+QED
+
+Theorem le_route_phi_split:
+  !es. MEM lbl (le_occ_route es) ==>
+  ?before after bb u v.
+    es = before ++ [PhiOcc bb u v] ++ after /\ bb.bb_label = lbl
+Proof
+  Induct >- simp[le_occ_route_def] >> Cases_on `h` >>
+  simp[le_occ_route_def] >> metis_tac[APPEND, APPEND_ASSOC]
+QED
+
+Theorem le_active_terminator_end:
+  wf_function fn /\ active_inst fn i s /\ is_terminator i.inst_opcode ==>
+  ?bb. lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+    s.vs_inst_idx < LENGTH bb.bb_instructions /\
+    EL s.vs_inst_idx bb.bb_instructions = i /\
+    SUC s.vs_inst_idx = LENGTH bb.bb_instructions
+Proof
+  strip_tac >> drule_all le_active_inst_lookup >> strip_tac >>
+  qexists `bb` >> simp[] >>
+  `bb_well_formed bb` by
+    metis_tac[wf_function_bb_well_formed, lookup_block_MEM] >>
+  gvs[bb_well_formed_def] >> metis_tac[]
+QED
 
 Theorem le_occ_interval_route:
   !C fn s0 es i s. le_occ_prefix C fn s0 es i s ==>
@@ -145,4 +183,103 @@ Proof
     (pure_rewrite_tac[GSYM APPEND_ASSOC, APPEND] >> asm_rewrite_tac[]) >>
   drule_all le_occ_interval_phi_coverage >>
   simp[]
+QED
+
+Theorem le_first_arrival_no_earlier_dominance:
+  is_fn_path fn (pre ++ [db.bb_label]) /\
+  fn_entry_label fn = SOME (HD (pre ++ [db.bb_label])) /\
+  ~MEM db.bb_label pre /\ MEM gb.bb_label pre ==>
+  ~fn_dominates fn db.bb_label gb.bb_label
+Proof
+  strip_tac >> strip_tac >>
+  `is_fn_path fn pre` by
+    (irule le_path_append_prefix >> qexists `[db.bb_label]` >> simp[]) >>
+  drule_all le_path_member_prefix >> strip_tac >>
+  `HD (pre' ++ [gb.bb_label]) = HD (pre ++ [db.bb_label])` by
+    (gvs[] >> Cases_on `pre'` >> simp[]) >>
+  `MEM db.bb_label (pre' ++ [gb.bb_label])` by
+    (qpat_x_assum `fn_dominates _ _ _` mp_tac >>
+     simp[fn_dominates_def] >> strip_tac >> first_x_assum irule >> simp[]) >>
+  gvs[MEM_APPEND]
+QED
+
+Theorem le_path_splice:
+  !pre a tail. is_fn_path fn (pre ++ [a]) /\
+    is_fn_path fn (a::tail) ==> is_fn_path fn (pre ++ a::tail)
+Proof
+  Induct >> simp[] >> Cases_on `pre` >> simp[is_fn_path_def] >>
+  rpt strip_tac >> gvs[]
+QED
+
+Theorem le_dominating_separator:
+  fn_dominates fn a d /\ fn_dominates fn d b /\ a <> d /\
+  is_fn_path fn (a::tail) /\ LAST (a::tail) = b ==>
+  MEM d (a::tail)
+Proof
+  strip_tac >>
+  `fn_reachable fn a` by metis_tac[fn_dominates_dom_reachable] >>
+  fs[fn_reachable_def] >> drule rtc_to_fn_path >> strip_tac >>
+  drule_all is_fn_path_first_arrival >> strip_tac >>
+  `fn_entry_label fn = SOME (HD (pre ++ [a]))` by metis_tac[] >>
+  `~MEM d pre` by
+    (`?db gb. db.bb_label = a /\ gb.bb_label = d` by
+       (qexistsl [`<|bb_label := a; bb_instructions := []|>`,
+                  `<|bb_label := d; bb_instructions := []|>`] >> simp[]) >>
+     metis_tac[le_first_arrival_no_earlier_dominance]) >>
+  `is_fn_path fn (pre ++ a::tail)` by metis_tac[le_path_splice] >>
+  `HD (pre ++ a::tail) = HD (pre ++ [a])` by
+    (Cases_on `pre` >> simp[]) >>
+  `LAST (pre ++ a::tail) = b` by
+    (pure_rewrite_tac[listTheory.LAST_APPEND_CONS] >> asm_rewrite_tac[]) >>
+  `MEM d (pre ++ a::tail)` by
+    (qpat_x_assum `fn_dominates fn d b` mp_tac >>
+     rewrite_tac[fn_dominates_def] >> strip_tac >>
+     first_x_assum (qspec_then `pre ++ a::tail` mp_tac) >> simp[] >> gvs[]) >>
+  gvs[MEM_APPEND]
+QED
+
+Theorem le_path_drop:
+  !path r. is_fn_path fn path ==> is_fn_path fn (DROP r path)
+Proof
+  Induct >> simp[] >> rpt gen_tac >> Cases_on `r` >> simp[] >>
+  Cases_on `path` >> gvs[is_fn_path_def]
+QED
+
+Theorem le_splice_arrival:
+  is_fn_path fn labels /\ fn_entry_label fn = SOME (HD labels) /\
+  r <= q /\ q < LENGTH labels ==>
+  ?pre.
+    is_fn_path fn (pre ++ [EL r labels]) /\
+    fn_entry_label fn = SOME (HD (pre ++ [EL r labels])) /\
+    ~MEM (EL r labels) pre /\
+    is_fn_path fn (pre ++ DROP r (TAKE (SUC q) labels)) /\
+    fn_entry_label fn = SOME (HD (pre ++ DROP r (TAKE (SUC q) labels))) /\
+    LAST (pre ++ DROP r (TAKE (SUC q) labels)) = EL q labels
+Proof
+  strip_tac >>
+  `r < LENGTH labels` by decide_tac >>
+  drule is_fn_path_prefix_at >> disch_then (qspec_then `r` mp_tac) >>
+  simp[] >> strip_tac >>
+  mp_tac (Q.INST [`b` |-> `EL r labels`]
+    (Q.SPEC `TAKE (SUC r) labels` is_fn_path_first_arrival)) >>
+  simp[] >> strip_tac >>
+  qexists_tac `pre` >> simp[] >>
+  `r < LENGTH (TAKE (SUC q) labels)` by simp[LENGTH_TAKE] >>
+  `DROP r (TAKE (SUC q) labels) =
+    EL r labels :: DROP (SUC r) (TAKE (SUC q) labels)` by
+    (drule DROP_EL_CONS >> simp[ADD1, EL_TAKE]) >>
+  `is_fn_path fn (DROP r (TAKE (SUC q) labels))` by
+    simp[le_path_drop, is_fn_path_take] >>
+  conj_tac >- metis_tac[le_path_splice] >>
+  conj_tac >- (Cases_on `pre` >> gvs[]) >>
+  qpat_x_assum `DROP _ _ = _::_` kall_tac >>
+  qabbrev_tac `route = DROP r (TAKE (SUC q) labels)` >>
+  `LENGTH route = SUC (q - r)` by
+    (simp[Abbr`route`, LENGTH_TAKE] >> decide_tac) >>
+  `route <> []` by
+    (strip_tac >> qpat_x_assum `LENGTH route = _` mp_tac >> simp[]) >>
+  simp[LAST_APPEND_NOT_NIL] >>
+  drule LAST_EL >> simp[] >> disch_then SUBST1_TAC >>
+  `q - r + r = q` by decide_tac >>
+  simp[Abbr`route`, EL_DROP, EL_TAKE]
 QED

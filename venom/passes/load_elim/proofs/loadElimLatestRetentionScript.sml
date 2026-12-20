@@ -5,11 +5,11 @@ Ancestors
   loadElimSingletonSuffix loadElimSolverProvenance loadElimGeneratedSupport
   loadElimActualGeneration loadElimSupportHelpers
   loadElimDefs venomExecProps venomWf list rich_list finite_map pred_set
+  o2RootOccurrence
 
 Theorem le_occ_latest_join_multivalue_retention:
   wf_function fn /\ fn_inst_wf fn /\ le_reachable_ssa fn /\
   le_configured_context ctx /\ ctx.lctx_dfg = dfg_build_function fn /\
-  (!v. bp_get_ptrs ctx.lctx_bp v = []) /\
   wf_alias_sets ctx.lctx_aliases /\
   fn_entry_label fn = SOME s0.vs_current_bb /\
   is_fixpoint (df_process_block Forward NONE load_join load_transfer
