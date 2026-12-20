@@ -551,6 +551,18 @@ Proof
   strip_tac >> drule_all inl_site_clone_fields >> metis_tac[]
 QED
 
+Theorem rewrite_inline_param_count[local]:
+  !xs k. k + LENGTH (FILTER (\j. is_param_opcode j.inst_opcode) xs) <= LENGTH args ==>
+    SND (rewrite_inline_insts args outs ret xs k) =
+      k + LENGTH (FILTER (\j. is_param_opcode j.inst_opcode) xs)
+Proof
+  Induct_on `xs` >> simp[rewrite_inline_insts_def, pairTheory.UNCURRY] >>
+  rpt gen_tac >> strip_tac >>
+  Cases_on `is_param_opcode h.inst_opcode` >> fs[] >>
+  fs[rewrite_inline_inst_def] >> rw[] >> fs[] >>
+  first_x_assum (qspec_then `k` mp_tac) >> simp[]
+QED
+
 Theorem inl_site_clone_param:
   inline_one_site caller callee site_id ist = SOME (fn',ist') /\
   find_invoke_site callee.fn_name site_id caller.fn_blocks 0 = SOME (b,i) /\
@@ -561,25 +573,24 @@ Theorem inl_site_clone_param:
   lookup_block lbl callee.fn_blocks = SOME cb /\ bb_well_formed cb /\
   ~MEM (STRCAT p lbl) (fn_labels caller) /\ STRCAT p lbl <> r /\
   get_instruction cb k = SOME inst /\ is_param_opcode inst.inst_opcode /\
-  EVERY (\j. is_param_opcode j.inst_opcode) (TAKE k cb.bb_instructions) /\
-  args = rotate_invoke_ops (EL i source.bb_instructions).inst_operands /\ k < LENGTH args ==>
+  n = LENGTH (FILTER (\j. is_param_opcode j.inst_opcode) (TAKE k cb.bb_instructions)) /\
+  args = rotate_invoke_ops (EL i source.bb_instructions).inst_operands /\ n < LENGTH args ==>
   ?tb j. lookup_block (STRCAT p lbl) fn'.fn_blocks = SOME tb /\
          get_instruction tb k = SOME j /\ j.inst_opcode = ASSIGN /\
-         j.inst_operands = [EL k args] /\
+         j.inst_operands = [EL n args] /\
          j.inst_outputs = MAP (STRCAT p) inst.inst_outputs
 Proof
   strip_tac >>
   `k < LENGTH cb.bb_instructions` by fs[get_instruction_def, AllCaseEqs()] >>
+  `LENGTH (FILTER (\j. is_param_opcode j.inst_opcode)
+     (MAP (clone_instruction p (fn_labels callee)) (TAKE k cb.bb_instructions))) = n` by
+    simp[FILTER_MAP, combinTheory.o_DEF, clone_instruction_def] >>
   `SND (rewrite_inline_insts args (EL i source.bb_instructions).inst_outputs r
-      (MAP (clone_instruction p (fn_labels callee)) (TAKE k cb.bb_instructions)) 0) = k` by
-    (mp_tac (Q.SPECL [`MAP (clone_instruction p (fn_labels callee))
-                          (TAKE k cb.bb_instructions)`, `0`]
-       (Q.INST [`outs` |-> `(EL i source.bb_instructions).inst_outputs`,
-                `ret` |-> `r`] rewrite_inline_param_prefix)) >>
-     impl_tac
-     >- (simp[EVERY_MAP, clone_instruction_def, LENGTH_TAKE_EQ] >>
-         metis_tac[LESS_IMP_LESS_OR_EQ]) >>
-     simp[LENGTH_TAKE_EQ]) >>
+      (MAP (clone_instruction p (fn_labels callee)) (TAKE k cb.bb_instructions)) 0) = n` by
+    (mp_tac (Q.SPECL [`MAP (clone_instruction p (fn_labels callee)) (TAKE k cb.bb_instructions)`, `0`]
+       (Q.INST [`outs` |-> `(EL i source.bb_instructions).inst_outputs`, `ret` |-> `r`]
+          rewrite_inline_param_count)) >>
+     impl_tac >- (simp_tac bool_ss [ADD_CLAUSES] >> metis_tac[LESS_IMP_LESS_OR_EQ]) >> simp[]) >>
   `is_param_opcode (clone_instruction p (fn_labels callee) inst).inst_opcode` by
     simp[clone_instruction_def] >>
   mp_tac (SPEC_ALL inl_site_clone_rewrite) >>
@@ -587,9 +598,9 @@ Proof
   simp_tac (srw_ss()) [LET_THM, rewrite_inline_inst_def,
     GSYM (ASSUME ``args = rotate_invoke_ops (EL i source.bb_instructions).inst_operands``),
     ASSUME ``is_param_opcode (clone_instruction p (fn_labels callee) inst).inst_opcode``,
-    ASSUME ``k < LENGTH (args:operand list)``,
+    ASSUME ``n < LENGTH (args:operand list)``,
     ASSUME ``SND (rewrite_inline_insts args (EL i source.bb_instructions).inst_outputs r
-      (MAP (clone_instruction p (fn_labels callee)) (TAKE k cb.bb_instructions)) 0) = k``] >>
+      (MAP (clone_instruction p (fn_labels callee)) (TAKE k cb.bb_instructions)) 0) = n``] >>
   clone_rewrite_drop_tac >>
   drule get_instruction_drop >> strip_tac >>
   qexistsl_tac [`tb`, `h`] >>
