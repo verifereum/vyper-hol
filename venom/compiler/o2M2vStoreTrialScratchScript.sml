@@ -23,6 +23,9 @@ Ancestors
   o2M2vInlineWitnessLayoutScratch o2M2vInlineWitnessPositionsScratch
   o2M2vInlineOnPathAddScratch o2M2vInlineForcedAddScratch
   o2M2vStoreWriteHelpersScratch assignElimStructure assignElimMap passSharedDefs
+  dfgAnalysisProps sccpConvergence dfAnalyzeProofs sccpCorrectnessProofs sccpSound
+  o2ScfgDjumpSelectorTransport stackPlanTypes worklistDefs worklistWfProofs
+  cfgHelpers cfgAnalysisProps o2ScfgDjumpSccp o2ScfgDjumpSccpShape simplifyCfgLabelProps
 
 (* SCCP 5->6 carry, first obligation: a block SCCP marks executable has a
    contributing initialization edge.  Over landed SCCP definitions only
@@ -93,31 +96,31 @@ QED
 Theorem const_meet_top_identity:
   !x. const_meet CL_Top x = x /\ const_meet x CL_Top = x
 Proof
-  cheat
+  Cases >> simp[const_meet_def]
 QED
 
 Theorem const_meet_bottom_least:
   !x. const_meet CL_Bottom x = CL_Bottom
 Proof
-  cheat
+  Cases >> simp[const_meet_def]
 QED
 
 Theorem const_below_const:
   !a c. const_meet a (CL_Const c) = a <=> a = CL_Const c \/ a = CL_Bottom
 Proof
-  cheat
+  Cases >> simp[const_meet_def] >> rw[]
 QED
 
 Theorem const_top_not_below_const:
   !c. const_meet CL_Top (CL_Const c) <> CL_Top
 Proof
-  cheat
+  simp[const_meet_def]
 QED
 
 Theorem sccp_bottom_vals_top:
   !x. const_lookup sccp_bottom.sl_vals x = CL_Top
 Proof
-  cheat
+  simp[sccp_bottom_def, const_lookup_def]
 QED
 
 (* ===================================================================== *)
@@ -130,6 +133,74 @@ QED
 (* a below b (const_meet order) on values; executability equal.  Targets
    are not compared: the sketch reads targets only at v's JNZ, through
    const_below_const and sccp_inst's JNZ case. *)
+Theorem trial_const_meet_refl[local]:
+  const_meet a a = a
+Proof
+  Cases_on `a` >> simp[const_meet_def]
+QED
+
+Theorem trial_const_operand_mono[local]:
+  (!x. const_meet (const_lookup a x) (const_lookup b x) = const_lookup a x) ==>
+  const_meet (const_eval_operand a op) (const_eval_operand b op) =
+    const_eval_operand a op
+Proof
+  Cases_on `op` >> simp[const_eval_operand_def, const_meet_def]
+QED
+
+Theorem trial_const_eval_ops_mono[local]:
+  !ops a b.
+    (!x. const_meet (const_lookup a x) (const_lookup b x) = const_lookup a x) ==>
+    const_eval_ops a ops = EvalBottom \/
+    const_eval_ops b ops = EvalTop \/
+    const_eval_ops a ops = const_eval_ops b ops
+Proof
+  Induct >> simp[const_eval_ops_def] >> rpt gen_tac >> strip_tac >>
+  rename1 `const_eval_operand a op` >>
+  `const_meet (const_eval_operand a op) (const_eval_operand b op) =
+    const_eval_operand a op` by metis_tac[trial_const_operand_mono] >>
+  last_x_assum (qspecl_then [`a`,`b`] mp_tac) >> simp[] >>
+  Cases_on `const_eval_operand b op` >>
+  Cases_on `const_eval_operand a op` >> gvs[const_meet_def] >>
+  Cases_on `const_eval_ops b ops` >> Cases_on `const_eval_ops a ops` >>
+  gvs[] >> qpat_x_assum `(if _ then _ else _) = _` mp_tac >> rw[]
+QED
+
+Theorem trial_const_try_fold_mono[local]:
+  (!x. const_meet (const_lookup a x) (const_lookup b x) = const_lookup a x) ==>
+  const_meet (const_try_fold opc a ops) (const_try_fold opc b ops) =
+    const_try_fold opc a ops
+Proof
+  strip_tac >> drule_then (qspec_then `ops` mp_tac) trial_const_eval_ops_mono >>
+  simp[const_try_fold_def] >>
+  Cases_on `const_eval_ops a ops` >> Cases_on `const_eval_ops b ops` >>
+  gvs[const_meet_def, const_meet_bottom_least, const_meet_top_identity,
+      trial_const_meet_refl] >> CASE_TAC >> simp[const_meet_def]
+QED
+
+Theorem trial_const_update_mono[local]:
+  (!x. const_meet (const_lookup a x) (const_lookup b x) = const_lookup a x) /\
+  const_meet v w = v ==>
+  !x. const_meet (const_lookup (a |+ (out,v)) x)
+                 (const_lookup (b |+ (out,w)) x) =
+      const_lookup (a |+ (out,v)) x
+Proof
+  strip_tac >> gen_tac >> Cases_on `x = out` >>
+  gvs[const_lookup_def, FLOOKUP_UPDATE]
+QED
+
+Theorem trial_const_forget_mono[local]:
+  !outs a b.
+    (!x. const_meet (const_lookup a x) (const_lookup b x) = const_lookup a x) ==>
+    !x. const_meet
+       (const_lookup (FOLDL (\l v. l |+ (v,CL_Bottom)) a outs) x)
+       (const_lookup (FOLDL (\l v. l |+ (v,CL_Bottom)) b outs) x) =
+       const_lookup (FOLDL (\l v. l |+ (v,CL_Bottom)) a outs) x
+Proof
+  Induct >> simp[] >> rpt gen_tac >> strip_tac >>
+  first_x_assum irule >> irule trial_const_update_mono >>
+  simp[const_meet_def]
+QED
+
 Theorem sccp_transfer_inst_vals_mono:
   !fn inst a b.
     a.sl_executable = b.sl_executable /\
@@ -141,11 +212,42 @@ Theorem sccp_transfer_inst_vals_mono:
                    (const_lookup (sccp_transfer_inst fn inst b).sl_vals x) =
         const_lookup (sccp_transfer_inst fn inst a).sl_vals x
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >> simp[sccp_transfer_executable] >>
+  Cases_on `a.sl_executable` >> Cases_on `inst.inst_opcode = PHI` >>
+  gvs[sccp_transfer_inst_def] >>
+  IF_CASES_TAC >> simp[] >>
+  Cases_on `inst.inst_outputs` >> simp[] >>
+  Cases_on `inst.inst_opcode = ASSIGN` >> simp[] >>
+  BasicProvers.EVERY_CASE_TAC >> simp[] >>
+  metis_tac[trial_const_update_mono, trial_const_forget_mono,
+            trial_const_operand_mono, trial_const_try_fold_mono,
+            const_meet_def]
 QED
 
 (* Both sides have the edge's target among their targets (u ends in
    JMP [Label v] on both). *)
+Theorem trial_sccp_phi_fold_mono[local]:
+  !instrs src va vb a b.
+    a.sl_executable = b.sl_executable /\
+    (!x. const_meet (const_lookup va x) (const_lookup vb x) = const_lookup va x) /\
+    (!x. const_meet (const_lookup a.sl_vals x) (const_lookup b.sl_vals x) =
+         const_lookup a.sl_vals x) ==>
+    (sccp_eval_phis_for_edge src va instrs a).sl_executable =
+    (sccp_eval_phis_for_edge src vb instrs b).sl_executable /\
+    !x. const_meet
+      (const_lookup (sccp_eval_phis_for_edge src va instrs a).sl_vals x)
+      (const_lookup (sccp_eval_phis_for_edge src vb instrs b).sl_vals x) =
+      const_lookup (sccp_eval_phis_for_edge src va instrs a).sl_vals x
+Proof
+  Induct >> simp[sccp_eval_phis_for_edge_def] >> rpt gen_tac >> strip_tac >>
+  PURE_REWRITE_TAC[GSYM sccp_eval_phis_for_edge_def] >>
+  first_x_assum irule >> simp[] >>
+  rename1 `inst.inst_opcode = PHI` >>
+  Cases_on `inst.inst_opcode = PHI` >> simp[sccp_eval_phi_for_edge_def] >>
+  BasicProvers.EVERY_CASE_TAC >> gvs[] >>
+  metis_tac[trial_const_update_mono, trial_const_operand_mono]
+QED
+
 Theorem sccp_edge_transfer_vals_mono:
   !fn u v a b.
     a.sl_executable = b.sl_executable /\
@@ -158,7 +260,8 @@ Theorem sccp_edge_transfer_vals_mono:
                    (const_lookup (sccp_edge_transfer fn u v b).sl_vals x) =
         const_lookup (sccp_edge_transfer fn u v a).sl_vals x
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >> simp[sccp_edge_transfer_def] >>
+  irule trial_sccp_phi_fold_mono >> simp[]
 QED
 
 (* ----- 2. SCCP 5 -> 6 carry ------------------------------------------- *)
@@ -206,6 +309,886 @@ QED
    The write case and the guard stay as in the frozen carry
    (m2v_sccp_guard_back :2656, m2v_sccp_writer_site :2630, plus the INVOKE
    sibling of the 19 Dec table). *)
+Theorem sccp_transfer_fold_vals_mono:
+  !instrs fn a b.
+    a.sl_executable = b.sl_executable /\
+    (!x. const_meet (const_lookup a.sl_vals x) (const_lookup b.sl_vals x) =
+         const_lookup a.sl_vals x) ==>
+    (FOLDL (\lat i. sccp_transfer_inst fn i lat) a instrs).sl_executable =
+    (FOLDL (\lat i. sccp_transfer_inst fn i lat) b instrs).sl_executable /\
+    !x. const_meet
+      (const_lookup (FOLDL (\lat i. sccp_transfer_inst fn i lat) a instrs).sl_vals x)
+      (const_lookup (FOLDL (\lat i. sccp_transfer_inst fn i lat) b instrs).sl_vals x) =
+      const_lookup (FOLDL (\lat i. sccp_transfer_inst fn i lat) a instrs).sl_vals x
+Proof
+  Induct >> simp[] >> rpt gen_tac >> strip_tac >>
+  first_x_assum irule >> metis_tac[sccp_transfer_inst_vals_mono]
+QED
+
+Theorem trial_const_meet_order[local]:
+  const_meet a b = a <=> a = CL_Bottom \/ b = CL_Top \/ a = b
+Proof
+  Cases_on `a` >> Cases_on `b` >> simp[const_meet_def] >> rw[]
+QED
+
+Theorem trial_const_meet_trans[local]:
+  const_meet a b = a /\ const_meet b c = b ==> const_meet a c = a
+Proof
+  rw[trial_const_meet_order] >> gvs[]
+QED
+
+Theorem trial_const_meet_below[local]:
+  const_meet (const_meet a b) a = const_meet a b /\
+  const_meet (const_meet a b) b = const_meet a b
+Proof
+  Cases_on `a` >> Cases_on `b` >> simp[const_meet_def] >> rw[const_meet_def]
+QED
+
+Theorem trial_join_fold_members[local]:
+  !xs a v.
+    const_meet (const_lookup (FOLDL sccp_join a xs).sl_vals v)
+               (const_lookup a.sl_vals v) =
+      const_lookup (FOLDL sccp_join a xs).sl_vals v /\
+    !b. MEM b xs ==>
+      const_meet (const_lookup (FOLDL sccp_join a xs).sl_vals v)
+                 (const_lookup b.sl_vals v) =
+        const_lookup (FOLDL sccp_join a xs).sl_vals v
+Proof
+  Induct >> simp[trial_const_meet_refl] >> rpt gen_tac >>
+  rename1 `sccp_join a hd` >>
+  first_x_assum (qspecl_then [`sccp_join a hd`,`v`] strip_assume_tac) >>
+  simp[] >> rpt conj_tac
+  >- (irule trial_const_meet_trans >> goal_assum drule >>
+      simp[const_lookup_sccp_join, trial_const_meet_below])
+  >> rpt strip_tac >> gvs[]
+  >> irule trial_const_meet_trans >> goal_assum drule >>
+     simp[const_lookup_sccp_join, trial_const_meet_below]
+QED
+
+Theorem sccp_entry_below_predecessor:
+  !fn lbl p x.
+    wf_function fn /\ MEM lbl (cfg_analyze fn).cfg_dfs_pre /\
+    MEM p (cfg_preds_of (cfg_analyze fn) lbl) ==>
+    const_meet
+      (const_lookup (df_at sccp_bottom (sccp_df_analyze fn) lbl 0).sl_vals x)
+      (const_lookup
+        (sccp_edge_transfer fn p lbl
+           (df_boundary sccp_bottom (sccp_df_analyze fn) p)).sl_vals x) =
+    const_lookup (df_at sccp_bottom (sccp_df_analyze fn) lbl 0).sl_vals x
+Proof
+  rpt gen_tac >> strip_tac >>
+  `MEM lbl (fn_labels fn)` by metis_tac[cfg_dfs_pre_subset_fn_labels] >>
+  `?bb. lookup_block lbl fn.fn_blocks = SOME bb` by
+    metis_tac[lookup_block_exists, fn_labels_def] >>
+  drule_all sccp_inter_fwd >> strip_tac >> simp[] >>
+  qabbrev_tac `es = MAP (\nbr. sccp_edge_transfer fn nbr lbl
+                        (df_boundary sccp_bottom (sccp_df_analyze fn) nbr))
+                        (cfg_preds_of (cfg_analyze fn) lbl)` >>
+  qabbrev_tac `edge = sccp_edge_transfer fn p lbl
+                        (df_boundary sccp_bottom (sccp_df_analyze fn) p)` >>
+  `MEM edge es` by (simp[Abbr `edge`, Abbr `es`, MEM_MAP] >> qexists `p` >> simp[]) >>
+  `es <> []` by metis_tac[MEM] >>
+  simp_tac std_ss [sccp_joined_def, LET_THM] >>
+  qpat_assum `Abbrev (es = _)` (fn th => PURE_REWRITE_TAC [GSYM (REWRITE_RULE [markerTheory.Abbrev_def] th)]) >>
+  `(case es of [] => sccp_bottom | _ => FOLDL sccp_join sccp_bottom es) =
+     FOLDL sccp_join sccp_bottom es` by (Cases_on `es` >> simp[]) >>
+  `const_meet (const_lookup (FOLDL sccp_join sccp_bottom es).sl_vals x)
+               (const_lookup edge.sl_vals x) =
+      const_lookup (FOLDL sccp_join sccp_bottom es).sl_vals x` by
+    metis_tac[trial_join_fold_members] >>
+  Cases_on `fn_entry_label fn` >> simp[] >>
+  IF_CASES_TAC >>
+  simp[const_lookup_sccp_join, sccp_bottom_vals_top, const_meet_top_identity] >>
+  fs[Abbr `es`, Abbr `edge`]
+QED
+
+Theorem m2v_sccp_transfer_no_labels[local]:
+  inst_wf i /\ inst_shape_ok_at ShapeO2 i /\
+  (!v lbl. const_lookup lat.sl_vals v <> CL_Label lbl) ==>
+  !v lbl. const_lookup (sccp_transfer_inst fn i lat).sl_vals v <> CL_Label lbl
+Proof
+  strip_tac >> rpt gen_tac >>
+  Cases_on `~lat.sl_executable \/ i.inst_opcode = PHI`
+  >- simp[sccp_transfer_inst_def] >> fs[] >>
+  Cases_on `is_terminator i.inst_opcode`
+  >- simp[sccp_transfer_terminator_vals] >>
+  Cases_on `MEM v i.inst_outputs`
+  >- (strip_tac >>
+      `FLOOKUP (sccp_transfer_inst fn i lat).sl_vals v = SOME (CL_Label lbl)` by
+        gvs[const_lookup_def, AllCaseEqs()] >>
+      drule_all sccp_transfer_label_output >> strip_tac >>
+      `~is_label_operand op` by
+        (qpat_x_assum `inst_shape_ok_at ShapeO2 i` mp_tac >>
+         simp[inst_shape_ok_at_def] >> simp[o2_label_positions_ok_def] >>
+         simp[label_positions_ok_def]) >>
+      Cases_on `op` >> gvs[const_eval_operand_def, is_label_operand_def]) >>
+  simp[const_lookup_def, sccp_transfer_non_output_flookup] >>
+  fs[const_lookup_def]
+QED
+
+Theorem m2v_sccp_phi_no_label[local]:
+  inst_wf i /\ i.inst_opcode = PHI /\
+  (!v lbl. const_lookup vals v <> CL_Label lbl) /\
+  sccp_eval_phi_for_edge src vals i = SOME (v,cv) ==>
+  !lbl. cv <> CL_Label lbl
+Proof
+  simp[sccp_eval_phi_for_edge_def, AllCaseEqs()] >> strip_tac >> gvs[] >>
+  rename1 `FIND _ _ = SOME (lbl,op)` >>
+  `phi_well_formed i.inst_operands` by gvs[inst_wf_def] >>
+  `MEM (lbl,op) (sccp_phi_pairs i.inst_operands)` by
+    metis_tac[venomInstTheory.FIND_MEM] >>
+  `?y. op = Var y` by
+    (qpat_x_assum `MEM (lbl,op) (sccp_phi_pairs _)` mp_tac >>
+     simp[sccp_phi_pairs_well_formed, MEM_MAP, pairTheory.EXISTS_PROD] >> metis_tac[]) >>
+  gvs[const_eval_operand_def]
+QED
+
+Theorem m2v_sccp_phi_fold_no_labels[local]:
+  !instrs a.
+    EVERY inst_wf instrs /\
+    (!v lbl. const_lookup vals v <> CL_Label lbl) /\
+    (!v lbl. const_lookup a.sl_vals v <> CL_Label lbl) ==>
+    !v lbl. const_lookup (sccp_eval_phis_for_edge src vals instrs a).sl_vals v <>
+            CL_Label lbl
+Proof
+  Induct >- simp[sccp_eval_phis_for_edge_def] >>
+  rpt gen_tac >> strip_tac >>
+  simp[Once sccp_eval_phis_cons] >>
+  reverse (Cases_on `h.inst_opcode = PHI`)
+  >- (simp[] >> first_x_assum irule >> fs[]) >>
+  Cases_on `sccp_eval_phi_for_edge src vals h`
+  >- (simp[] >> first_x_assum irule >> fs[]) >>
+  PairCases_on `x` >> simp[] >>
+  first_x_assum irule >> fs[] >>
+  rpt gen_tac >> simp[const_lookup_def, FLOOKUP_UPDATE] >>
+  IF_CASES_TAC >- (simp[] >> metis_tac[m2v_sccp_phi_no_label]) >>
+  fs[const_lookup_def]
+QED
+
+Theorem m2v_sccp_edge_no_labels[local]:
+  fn_inst_wf fn /\ (!v lbl. const_lookup lat.sl_vals v <> CL_Label lbl) ==>
+  !v lbl. const_lookup (sccp_edge_transfer fn src dst lat).sl_vals v <>
+          CL_Label lbl
+Proof
+  strip_tac >> simp[sccp_edge_transfer_def] >> IF_CASES_TAC
+  >- simp[sccp_bottom_def, const_lookup_def] >>
+  irule m2v_sccp_phi_fold_no_labels >> simp[] >>
+  Cases_on `lookup_block dst fn.fn_blocks` >> simp[] >>
+  fs[EVERY_MEM, fn_inst_wf_def] >>
+  metis_tac[venomExecPropsTheory.lookup_block_MEM]
+QED
+
+Theorem sccp_analysis_no_labels:
+  wf_function fn /\ fn_inst_wf fn /\ fn_shape_ok_at ShapeO2 fn ==>
+  (!l i v lbl. const_lookup (df_at sccp_bottom (sccp_df_analyze fn) l i).sl_vals v <>
+               CL_Label lbl) /\
+  (!l v lbl. const_lookup (df_boundary sccp_bottom (sccp_df_analyze fn) l).sl_vals v <>
+             CL_Label lbl)
+Proof
+  strip_tac >>
+  qabbrev_tac `P = \lat. !v lbl. const_lookup lat.sl_vals v <> CL_Label lbl` >>
+  `P sccp_bottom /\ P (sccp_bottom with sl_executable := T)` by
+    simp[Abbr `P`, sccp_bottom_def, const_lookup_def] >>
+  `!a b. P a /\ P b ==> P (sccp_join a b)` by
+    (simp[Abbr `P`, const_lookup_sccp_join] >> rpt strip_tac >>
+     Cases_on `const_lookup a.sl_vals v` >>
+     Cases_on `const_lookup b.sl_vals v` >> gvs[const_meet_def, AllCaseEqs()]) >>
+  `!i lat. MEM i (fn_insts fn) /\ P lat ==> P (sccp_transfer_inst fn i lat)` by
+    (simp[Abbr `P`] >> rpt strip_tac >>
+     `inst_wf i` by metis_tac[fn_inst_wf_def, fn_insts_mem_block] >>
+     `inst_shape_ok_at ShapeO2 i` by fs[fn_shape_ok_at_def, EVERY_MEM] >>
+     metis_tac[m2v_sccp_transfer_no_labels]) >>
+  `!src dst lat. P lat ==> P (sccp_edge_transfer fn src dst lat)` by
+    (simp[Abbr `P`] >> metis_tac[m2v_sccp_edge_no_labels]) >>
+  `df_values_valid P (SND (While$WHILE (\p. FST p <> []) (sccp_worklist_step fn)
+    ((case fn_entry_label fn of NONE => [] | SOME lbl => [lbl]),
+     init_df_state sccp_bottom (fn_labels fn))))` by
+    (irule m2v_sccp_worklist_valid >> simp[]) >>
+  `!k v. FLOOKUP (sccp_df_analyze fn).ds_inst k = SOME v ==> P v` by
+    (rewrite_tac[sccp_analysis_worklist] >> match_mp_tac m2v_sccp_populate_valid >> simp[]) >>
+  `!k v. FLOOKUP (sccp_df_analyze fn).ds_boundary k = SOME v ==> P v` by
+    (rewrite_tac[sccp_analysis_worklist, df_populate_inst_boundary] >>
+     fs[df_values_valid_def]) >>
+  `(!l i. P (df_at sccp_bottom (sccp_df_analyze fn) l i)) /\
+    (!l. P (df_boundary sccp_bottom (sccp_df_analyze fn) l))` by
+    (simp[df_at_def, df_boundary_def] >> rpt strip_tac >>
+     CASE_TAC >> simp[] >> metis_tac[]) >>
+  fs[Abbr `P`] >> metis_tac[]
+QED
+
+Theorem trial_sccp_subst_label[local]:
+  const_subst_op vals op = Label l <=> op = Label l
+Proof
+  Cases_on `op` >> simp[const_subst_op_def] >> CASE_TAC >> simp[]
+QED
+
+Theorem trial_sccp_subst_labels[local]:
+  MEM (Label l) (MAP (const_subst_op vals) ops) <=> MEM (Label l) ops
+Proof
+  simp[MEM_MAP] >> metis_tac[trial_sccp_subst_label]
+QED
+
+Theorem trial_sccp_terminator_targets[local]:
+  inst_wf i /\ inst_shape_ok_at ShapeO2 i /\ is_terminator i.inst_opcode /\
+  lat.sl_executable /\
+  (!v lbl. const_lookup lat.sl_vals v <> CL_Label lbl) /\
+  MEM l (get_successors (sccp_inst lat.sl_vals i)) ==>
+  l IN FDOM (sccp_transfer_inst fn i lat).sl_targets
+Proof
+  strip_tac >>
+  Cases_on `i.inst_opcode = JMP`
+  >- (gvs[inst_wf_def, sccp_inst_def, const_subst_op_def,
+           get_successors_mem_label] >>
+      simp[sccp_transfer_inst_def, is_terminator_def, FDOM_FUPDATE_LIST]) >>
+  Cases_on `i.inst_opcode = JNZ`
+  >- (fs[inst_wf_def] >>
+      rename1 `i.inst_operands = [cond; Label t; Label f]` >>
+      `~is_label_operand cond` by
+        (qpat_x_assum `inst_shape_ok_at ShapeO2 i` mp_tac >>
+         simp[inst_shape_ok_at_def] >> simp[o2_label_positions_ok_def] >>
+         simp[label_positions_ok_def]) >>
+      Cases_on `cond` >>
+      gvs[const_eval_operand_def, const_subst_op_def, is_label_operand_def] >>
+      qpat_x_assum `MEM l _` mp_tac >>
+      simp[sccp_inst_def, const_eval_operand_def, const_subst_op_def,
+           sccp_transfer_inst_def, get_successors_mem_label,
+           is_terminator_def, FDOM_FUPDATE_LIST] >>
+      rpt CASE_TAC >> gvs[is_terminator_def]) >>
+  Cases_on `i.inst_opcode = DJMP`
+  >- (fs[inst_wf_def] >>
+      rename1 `i.inst_operands = sel :: dsts` >>
+      `~is_label_operand sel` by
+        (qpat_x_assum `inst_shape_ok_at ShapeO2 i` mp_tac >>
+         simp[inst_shape_ok_at_def] >> simp[o2_label_positions_ok_def]) >>
+      `!d. const_eval_operand lat.sl_vals sel <> CL_Label d` by
+        (Cases_on `sel` >> gvs[const_eval_operand_def, is_label_operand_def]) >>
+      `MEM (Label l) dsts` by
+        (qpat_x_assum `MEM l _` mp_tac >>
+         simp[sccp_inst_def, get_successors_mem_label, trial_sccp_subst_labels,
+              trial_sccp_subst_label] >>
+         metis_tac[is_label_operand_def, trial_sccp_subst_label]) >>
+      simp[sccp_transfer_inst_def, is_terminator_def] >>
+      Cases_on `const_eval_operand lat.sl_vals sel` >>
+      gvs[FDOM_FUPDATE_LIST, MEM_MAP, MEM_FILTER] >>
+      disj2_tac >> qexists_tac `(l,())` >> simp[] >>
+      qexists_tac `SOME l` >> simp[] >>
+      qexists_tac `Label l` >> simp[venomStateTheory.get_label_def]) >>
+  `EVERY (\op. ~is_label_operand op) i.inst_operands` by
+    (qpat_x_assum `inst_shape_ok_at ShapeO2 i` mp_tac >>
+     simp[inst_shape_ok_at_def] >>
+     Cases_on `i.inst_opcode` >> gvs[is_terminator_def] >>
+     PURE_ONCE_REWRITE_TAC [o2_label_positions_ok_def] >>
+     ASM_REWRITE_TAC [pairTheory.pair_case_thm] >> BETA_TAC >>
+     PURE_ONCE_REWRITE_TAC [opcode_case_def] >>
+     PURE_ONCE_REWRITE_TAC [label_positions_ok_def] >>
+     ASM_REWRITE_TAC [pairTheory.pair_case_thm] >> BETA_TAC >>
+     PURE_ONCE_REWRITE_TAC [opcode_case_def] >> simp[]) >>
+  `i.inst_opcode <> PHI /\ i.inst_opcode <> ASSERT /\
+   i.inst_opcode <> ASSERT_UNREACHABLE` by
+    (Cases_on `i.inst_opcode` >> gvs[is_terminator_def]) >>
+  gvs[sccp_inst_def, get_successors_mem_label, trial_sccp_subst_labels,
+      EVERY_MEM] >>
+  metis_tac[is_label_operand_def]
+QED
+
+Theorem trial_sccp_boundary_unreachable[local]:
+  wf_function fn /\ ~MEM lbl (cfg_analyze fn).cfg_dfs_pre ==>
+  df_boundary sccp_bottom (sccp_df_analyze fn) lbl = sccp_bottom
+Proof
+  strip_tac >>
+  qabbrev_tac `queue = case fn_entry_label fn of NONE => [] | SOME lbl => [lbl]` >>
+  qabbrev_tac `initial = init_df_state sccp_bottom (fn_labels fn)` >>
+  qabbrev_tac `process = df_process_block Forward sccp_bottom sccp_join sccp_transfer_inst
+    sccp_edge_transfer fn (OPTION_MAP (\l. (l, sccp_bottom with sl_executable := T))
+      (fn_entry_label fn)) (cfg_analyze fn) fn.fn_blocks` >>
+  qabbrev_tac `changed = \l old new. df_boundary sccp_bottom new l <> df_boundary sccp_bottom old l` >>
+  qabbrev_tac `deps = cfg_succs_of (cfg_analyze fn)` >>
+  qabbrev_tac `result = wl_iterate changed process deps queue initial` >>
+  `(?n. FST (FUNPOW (wl_step changed process deps) n (queue,initial)) = []) /\
+   While$WHILE (\p. FST p <> []) (sccp_worklist_step fn) (queue,initial) = result` by
+    (qspecl_then [`fn`,`process`,`queue`,`initial`,`result`] mp_tac sccp_worklist_converges >>
+     simp[Abbr `result`, Abbr `process`, Abbr `queue`, Abbr `initial`, Abbr `deps`, Abbr `changed`] >>
+     strip_tac >> simp[]) >>
+  qabbrev_tac `P = \p. EVERY (\l. MEM l (cfg_analyze fn).cfg_dfs_pre) (FST p) /\
+    df_boundary sccp_bottom (SND p) lbl = sccp_bottom` >>
+  `P (queue,initial)` by
+    (simp[Abbr `P`, Abbr `queue`, Abbr `initial`] >> conj_tac
+     >- (Cases_on `fn_entry_label fn` >> simp[entry_label_in_dfs_pre]) >>
+     simp[df_boundary_def, init_df_state_def] >> CASE_TAC >> simp[] >>
+     metis_tac[foldl_fempty_val]) >>
+  `!l st. l <> lbl ==> df_boundary sccp_bottom (process l st) lbl =
+    df_boundary sccp_bottom st lbl` by
+    (rpt strip_tac >> simp[Abbr `process`, Once sccp_process_eq] >>
+     pairarg_tac >> simp[] >>
+     IF_CASES_TAC >> simp[df_boundary_def, FLOOKUP_UPDATE]) >>
+  `!p. P p /\ FST p <> [] ==> P (wl_step changed process deps p)` by
+    (Cases >> rename1 `FST (todo,st) <> []` >> Cases_on `todo` >>
+     simp[Abbr `P`, wl_step_def] >> rpt strip_tac >>
+     `h <> lbl` by metis_tac[] >>
+     `EVERY (\l. MEM l (cfg_analyze fn).cfg_dfs_pre) (deps h)` by
+       simp[Abbr `deps`, cfg_dfs_pre_succs_closed] >>
+     IF_CASES_TAC >> simp[]) >>
+  `P result` by
+    (qspecl_then [`changed`, `process`, `deps`, `queue`, `initial`, `P`]
+      mp_tac wl_iterate_exit_invariant >>
+     impl_tac >- (conj_tac >- metis_tac[] >> simp[]) >>
+     fs[Abbr `result`]) >>
+  `df_boundary sccp_bottom (SND result) lbl = sccp_bottom` by fs[Abbr `P`] >>
+  rewrite_tac[sccp_analysis_worklist, df_populate_inst_boundary] >>
+  fs[Abbr `initial`, Abbr `queue`, df_boundary_def, df_populate_inst_boundary]
+QED
+
+Theorem trial_sccp_entry_reachable[local]:
+  wf_function fn /\ lookup_block lbl fn.fn_blocks = SOME bb /\
+  (df_at sccp_bottom (sccp_df_analyze fn) lbl 0).sl_executable ==>
+  MEM lbl (cfg_analyze fn).cfg_dfs_pre
+Proof
+  strip_tac >> CCONTR_TAC >>
+  `fn_entry_label fn <> SOME lbl` by metis_tac[entry_label_in_dfs_pre] >>
+  `!p. MEM p (cfg_preds_of (cfg_analyze fn) lbl) ==>
+       ~MEM p (cfg_analyze fn).cfg_dfs_pre` by
+    (rpt strip_tac >>
+     `MEM lbl (cfg_succs_of (cfg_analyze fn) p)` by simp[cfg_edge_symmetry_uncond] >>
+     drule cfg_dfs_pre_succs_closed >>
+     disch_then (mp_tac o REWRITE_RULE [EVERY_MEM]) >>
+     disch_then (qspec_then `lbl` mp_tac) >> simp[]) >>
+  `!p. MEM p (cfg_preds_of (cfg_analyze fn) lbl) ==>
+       sccp_edge_transfer fn p lbl (df_boundary sccp_bottom (sccp_df_analyze fn) p)
+       = sccp_bottom` by
+    (rpt strip_tac >>
+     `df_boundary sccp_bottom (sccp_df_analyze fn) p = sccp_bottom` by
+       metis_tac[trial_sccp_boundary_unreachable] >>
+     simp[sccp_edge_transfer_def, sccp_bottom_def]) >>
+  `!xs:string list. FOLDL sccp_join sccp_bottom (MAP (K sccp_bottom) xs) =
+     sccp_bottom` by (Induct >> simp[sccp_join_bottom_bottom]) >>
+  `sccp_joined fn (sccp_df_analyze fn) lbl = sccp_bottom` by
+    (simp[sccp_joined_def] >>
+     qabbrev_tac `nbrs = cfg_preds_of (cfg_analyze fn) lbl` >>
+     `MAP (\nbr. sccp_edge_transfer fn nbr lbl
+                 (df_boundary sccp_bottom (sccp_df_analyze fn) nbr)) nbrs =
+       MAP (K sccp_bottom) nbrs` by
+       (irule MAP_CONG >> simp[]) >>
+     Cases_on `fn_entry_label fn` >> gvs[] >>
+     Cases_on `nbrs` >> simp[sccp_join_bottom_bottom]) >>
+  Cases_on `df_fold_block Forward (sccp_transfer_inst fn) lbl bb.bb_instructions
+      (sccp_joined fn (sccp_df_analyze fn) lbl)` >>
+  drule_all sccp_fold_df_at >> strip_tac >> fs[sccp_bottom_def]
+QED
+
+Theorem trial_sccp_executable_at[local]:
+  wf_function fn /\ lookup_block p fn.fn_blocks = SOME bb /\
+  MEM p (cfg_analyze fn).cfg_dfs_pre /\
+  (df_at sccp_bottom (sccp_df_analyze fn) p 0).sl_executable ==>
+  !n. n <= LENGTH bb.bb_instructions ==>
+      (df_at sccp_bottom (sccp_df_analyze fn) p n).sl_executable
+Proof
+  strip_tac >> Induct >> simp[] >> strip_tac >>
+  drule_all sccp_intra_fwd >> simp[sccp_transfer_executable]
+QED
+
+Theorem sccp_executable_output_edge:
+  wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn /\
+  fn_shape_ok_at ShapeO2 fn /\ sccp_function fn = SOME g /\
+  fn_cfg_edge g p l /\ (df_at sccp_bottom (sccp_df_analyze fn) p 0).sl_executable
+  ==> FLOOKUP (df_boundary sccp_bottom (sccp_df_analyze fn) p).sl_targets l <> NONE
+Proof
+  strip_tac >>
+  `?bb. MEM bb fn.fn_blocks /\ bb.bb_label = p /\
+    MEM l (bb_succs (sccp_transform_block fn bb))` by
+    (qpat_x_assum `fn_cfg_edge g p l` mp_tac >>
+     drule scfg_sccp_blocks >> rpt strip_tac >> gvs[fn_cfg_edge_def, MEM_MAP, scfg_sccp_block_image] >>
+     metis_tac[]) >>
+  `lookup_block p fn.fn_blocks = SOME bb` by metis_tac[wf_lookup_block] >>
+  `MEM p (cfg_analyze fn).cfg_dfs_pre` by
+    metis_tac[trial_sccp_entry_reachable] >>
+  `bb.bb_instructions <> [] /\ is_terminator (LAST bb.bb_instructions).inst_opcode` by
+    metis_tac[wf_function_bb_well_formed, bb_well_formed_def] >>
+  qabbrev_tac `n = PRE (LENGTH bb.bb_instructions)` >>
+  `n < LENGTH bb.bb_instructions /\ SUC n = LENGTH bb.bb_instructions` by
+    (simp[Abbr `n`] >> Cases_on `bb.bb_instructions` >> gvs[]) >>
+  `(df_at sccp_bottom (sccp_df_analyze fn) p n).sl_executable` by
+    (irule trial_sccp_executable_at >> simp[] >> metis_tac[]) >>
+  qabbrev_tac `lat = df_at sccp_bottom (sccp_df_analyze fn) p n` >>
+  qabbrev_tac `i = LAST bb.bb_instructions` >>
+  `MEM i bb.bb_instructions` by
+    (simp[Abbr `i`, LAST_EL] >> simp[MEM_EL] >> metis_tac[]) >>
+  `inst_wf i /\ inst_shape_ok_at ShapeO2 i` by
+    (fs[fn_inst_wf_def, fn_shape_ok_at_def, EVERY_MEM] >>
+     metis_tac[MEM_fn_insts]) >>
+  `MEM l (get_successors (sccp_inst lat.sl_vals i))` by
+    (mp_tac (Q.INST [`f` |-> `fn`, `bb` |-> `bb`] sccp_last_index) >>
+     simp[Abbr `n`, Abbr `lat`, Abbr `i`] >> strip_tac >>
+     qpat_x_assum `MEM l (bb_succs _)` mp_tac >>
+     Cases_on `(sccp_transform_block fn bb).bb_instructions` >>
+     gvs[bb_succs_def]) >>
+  `l IN FDOM (sccp_transfer_inst fn i lat).sl_targets` by
+    (irule trial_sccp_terminator_targets >> simp[] >>
+     fs[Abbr `i`, Abbr `lat`] >>
+     metis_tac[sccp_analysis_no_labels]) >>
+  `df_at sccp_bottom (sccp_df_analyze fn) p (SUC n) =
+    sccp_transfer_inst fn i lat` by
+    (qspecl_then [`fn`,`p`,`bb`,`n`] mp_tac sccp_intra_fwd >> simp[Abbr `lat`, Abbr `i`, Abbr `n`, LAST_EL]) >>
+  drule_all sccp_boundary_fixpoint >> strip_tac >>
+  `l IN FDOM (df_boundary sccp_bottom (sccp_df_analyze fn) p).sl_targets` by
+    (qpat_x_assum `df_boundary _ _ _ = sccp_join _ _`
+       (mp_tac o AP_TERM ``\a. FDOM a.sl_targets``) >>
+     PURE_ONCE_REWRITE_TAC [GSYM (ASSUME ``SUC n = LENGTH bb.bb_instructions``)] >>
+     simp[sccp_join_def] >> metis_tac[pred_setTheory.IN_UNION]) >>
+  fs[flookup_thm]
+QED
+
+Theorem trial_sccp_fold_join_executable[local]:
+  !es a. (a.sl_executable \/ ?e. MEM e es /\ e.sl_executable) ==>
+    (FOLDL sccp_join a es).sl_executable
+Proof
+  Induct >> simp[] >> rpt strip_tac >>
+  first_x_assum irule >> gvs[sccp_join_def] >> metis_tac[]
+QED
+
+Theorem trial_sccp_entry_executable[local]:
+  wf_function fn /\ fn_entry_label fn = SOME e ==>
+  (df_at sccp_bottom (sccp_df_analyze fn) e 0).sl_executable
+Proof
+  strip_tac >>
+  `MEM e (cfg_analyze fn).cfg_dfs_pre` by metis_tac[entry_label_in_dfs_pre] >>
+  `MEM e (fn_labels fn)` by metis_tac[cfg_dfs_pre_subset_fn_labels] >>
+  `?bb. lookup_block e fn.fn_blocks = SOME bb` by
+    metis_tac[lookup_block_exists, fn_labels_def] >>
+  drule_all sccp_inter_fwd >>
+  simp[sccp_joined_def, sccp_join_def]
+QED
+
+Theorem trial_sccp_boundary_executable[local]:
+  wf_function fn /\ lookup_block p fn.fn_blocks = SOME bb /\
+  (df_at sccp_bottom (sccp_df_analyze fn) p 0).sl_executable ==>
+  (df_boundary sccp_bottom (sccp_df_analyze fn) p).sl_executable
+Proof
+  strip_tac >>
+  `MEM p (cfg_analyze fn).cfg_dfs_pre` by metis_tac[trial_sccp_entry_reachable] >>
+  `(df_at sccp_bottom (sccp_df_analyze fn) p (LENGTH bb.bb_instructions)).sl_executable` by
+    metis_tac[trial_sccp_executable_at, arithmeticTheory.LESS_EQ_REFL] >>
+  drule_all sccp_boundary_fixpoint >>
+  disch_then (mp_tac o AP_TERM ``\a. a.sl_executable``) >>
+  simp[sccp_join_def]
+QED
+
+Theorem trial_sccp_output_edge_in_input[local]:
+  wf_function fn /\ fn_inst_wf fn /\ sccp_function fn = SOME g /\
+  fn_cfg_edge g p l ==> fn_cfg_edge fn p l
+Proof
+  strip_tac >>
+  `wf_function g` by metis_tac[scfg_sccp_wf] >>
+  `ALL_DISTINCT (fn_labels fn) /\ ALL_DISTINCT (fn_labels g)` by fs[wf_function_def] >>
+  metis_tac[fn_cfg_edge_iff_fn_succ, scfg_sccp_succ_subset]
+QED
+
+Theorem trial_sccp_output_edge_step[local]:
+  wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn /\
+  fn_shape_ok_at ShapeO2 fn /\ sccp_function fn = SOME g /\
+  fn_cfg_edge g p l /\ (df_at sccp_bottom (sccp_df_analyze fn) p 0).sl_executable
+  ==> (df_at sccp_bottom (sccp_df_analyze fn) l 0).sl_executable
+Proof
+  strip_tac >>
+  `fn_cfg_edge fn p l` by metis_tac[trial_sccp_output_edge_in_input] >>
+  `?bb. lookup_block p fn.fn_blocks = SOME bb` by
+    (fs[fn_cfg_edge_def] >> metis_tac[wf_lookup_block]) >>
+  `?lb. lookup_block l fn.fn_blocks = SOME lb` by metis_tac[fn_cfg_edge_target_block] >>
+  `MEM p (cfg_analyze fn).cfg_dfs_pre` by metis_tac[trial_sccp_entry_reachable] >>
+  `MEM l (cfg_analyze fn).cfg_dfs_pre` by metis_tac[fn_cfg_edge_in_dfs_pre] >>
+  `MEM p (cfg_preds_of (cfg_analyze fn) l)` by
+    metis_tac[fn_cfg_edge_succs, cfg_edge_symmetry_uncond] >>
+  `FLOOKUP (df_boundary sccp_bottom (sccp_df_analyze fn) p).sl_targets l <> NONE` by
+    metis_tac[sccp_executable_output_edge] >>
+  `(df_boundary sccp_bottom (sccp_df_analyze fn) p).sl_executable` by
+    metis_tac[trial_sccp_boundary_executable] >>
+  qabbrev_tac `edges = MAP (\src. sccp_edge_transfer fn src l
+     (df_boundary sccp_bottom (sccp_df_analyze fn) src))
+       (cfg_preds_of (cfg_analyze fn) l)` >>
+  qabbrev_tac `edge = sccp_edge_transfer fn p l (df_boundary sccp_bottom (sccp_df_analyze fn) p)` >>
+  `edge.sl_executable` by
+    simp[Abbr `edge`, sccp_edge_transfer_def, sccp_edge_phis_executable] >>
+  `MEM edge edges` by
+    (simp[Abbr `edge`, Abbr `edges`, MEM_MAP] >> metis_tac[]) >>
+  `edges <> []` by metis_tac[MEM] >>
+  `(FOLDL sccp_join sccp_bottom edges).sl_executable` by
+    metis_tac[trial_sccp_fold_join_executable] >>
+  qsuff_tac `(sccp_joined fn (sccp_df_analyze fn) l).sl_executable`
+  >- metis_tac[sccp_inter_fwd] >>
+  simp_tac std_ss [sccp_joined_def, LET_THM] >>
+  qpat_assum `Abbrev (edges = _)`
+    (fn th => PURE_REWRITE_TAC [GSYM (REWRITE_RULE [markerTheory.Abbrev_def] th)]) >>
+  Cases_on `edges` >> gvs[] >>
+  Cases_on `fn_entry_label fn` >> simp[] >>
+  IF_CASES_TAC >> simp[sccp_join_def]
+QED
+
+Theorem sccp_output_reachable_executable:
+  wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn /\
+  fn_shape_ok_at ShapeO2 fn /\ sccp_function fn = SOME g /\
+  fn_reachable g p ==>
+  (df_at sccp_bottom (sccp_df_analyze fn) p 0).sl_executable
+Proof
+  strip_tac >>
+  fs[fn_reachable_def] >>
+  `fn_entry_label fn = SOME entry` by metis_tac[scfg_sccp_entry] >>
+  qpat_x_assum `fn_entry_label fn = SOME entry` mp_tac >>
+  qpat_x_assum `RTC (fn_cfg_edge g) entry p` mp_tac >>
+  qid_spec_tac `p` >> qid_spec_tac `entry` >>
+  ho_match_mp_tac RTC_INDUCT_RIGHT1 >> rpt strip_tac
+  >- metis_tac[trial_sccp_entry_executable] >>
+  metis_tac[trial_sccp_output_edge_step]
+QED
+
+Theorem trial_sccp_fold_exec:
+  !is a. (FOLDL (\lat i. sccp_transfer_inst fn i lat) a is).sl_executable =
+         a.sl_executable
+Proof
+  Induct >> simp[sccp_transfer_executable]
+QED
+
+Theorem trial_sccp_df_prefix[local]:
+  wf_function fn /\ lookup_block p fn.fn_blocks = SOME bb /\
+  MEM p (cfg_analyze fn).cfg_dfs_pre ==>
+  !n. n <= LENGTH bb.bb_instructions ==>
+      df_at sccp_bottom (sccp_df_analyze fn) p n =
+      FOLDL (\lat i. sccp_transfer_inst fn i lat)
+        (df_at sccp_bottom (sccp_df_analyze fn) p 0) (TAKE n bb.bb_instructions)
+Proof
+  strip_tac >> Induct >> simp[] >> strip_tac >>
+  qspecl_then [`fn`,`p`,`bb`,`n`] mp_tac sccp_intra_fwd >>
+  simp[rich_listTheory.TAKE_SUC_BY_TAKE, FOLDL_SNOC]
+QED
+
+Theorem trial_sccp_df_slice:
+  wf_function fn /\ lookup_block p fn.fn_blocks = SOME bb /\
+  MEM p (cfg_analyze fn).cfg_dfs_pre /\ bb.bb_instructions = pre ++ xs ==>
+  !n. n <= LENGTH xs ==>
+    df_at sccp_bottom (sccp_df_analyze fn) p (LENGTH pre + n) =
+    FOLDL (\lat i. sccp_transfer_inst fn i lat)
+      (df_at sccp_bottom (sccp_df_analyze fn) p (LENGTH pre)) (TAKE n xs)
+Proof
+  strip_tac >> rpt strip_tac >>
+  mp_tac trial_sccp_df_prefix >> impl_tac >- asm_rewrite_tac[] >>
+  disch_then (fn th => mp_tac (Q.SPEC `LENGTH (pre:instruction list) + n` th) >> mp_tac (Q.SPEC `LENGTH (pre:instruction list)` th)) >>
+  simp[rich_listTheory.TAKE_APPEND, TAKE_LENGTH_TOO_LONG, rich_listTheory.TAKE_LENGTH_APPEND,
+       rich_listTheory.FOLDL_APPEND, arithmeticTheory.ADD_SUB, arithmeticTheory.LESS_EQ_ADD]
+QED
+
+Theorem trial_sccp_df_below_slice:
+  wf_function fn /\ lookup_block p fn.fn_blocks = SOME bb /\
+  MEM p (cfg_analyze fn).cfg_dfs_pre /\ bb.bb_instructions = pre ++ xs /\
+  (df_at sccp_bottom (sccp_df_analyze fn) p (LENGTH pre)).sl_executable /\ a.sl_executable /\
+  (!x. const_meet (const_lookup (df_at sccp_bottom (sccp_df_analyze fn) p (LENGTH pre)).sl_vals x)
+         (const_lookup a.sl_vals x) =
+         const_lookup (df_at sccp_bottom (sccp_df_analyze fn) p (LENGTH pre)).sl_vals x) ==>
+  !n. n <= LENGTH xs ==>
+      !x. const_meet
+        (const_lookup (df_at sccp_bottom (sccp_df_analyze fn) p (LENGTH pre + n)).sl_vals x)
+        (const_lookup (FOLDL (\lat i. sccp_transfer_inst fn i lat) a (TAKE n xs)).sl_vals x) =
+        const_lookup (df_at sccp_bottom (sccp_df_analyze fn) p (LENGTH pre + n)).sl_vals x
+Proof
+  strip_tac >> rpt strip_tac >>
+  `df_at sccp_bottom (sccp_df_analyze fn) p (LENGTH pre + n) =
+    FOLDL (\lat i. sccp_transfer_inst fn i lat)
+      (df_at sccp_bottom (sccp_df_analyze fn) p (LENGTH pre)) (TAKE n xs)` by
+    (mp_tac trial_sccp_df_slice >> impl_tac >- asm_rewrite_tac[] >>
+     disch_then (qspec_then `n` mp_tac) >> simp[]) >>
+  simp[] >>
+  qspecl_then [`TAKE n xs`,`fn`,
+    `df_at sccp_bottom (sccp_df_analyze fn) p (LENGTH pre)`,`a`]
+    mp_tac sccp_transfer_fold_vals_mono >> simp[]
+QED
+
+Theorem trial_sccp_fold_last[local]:
+  is <> [] ==>
+  FOLDL (\lat i. sccp_transfer_inst fn i lat) a is =
+  sccp_transfer_inst fn (LAST is)
+    (FOLDL (\lat i. sccp_transfer_inst fn i lat) a (TAKE (PRE (LENGTH is)) is))
+Proof
+  Cases_on `is` using SNOC_CASES >>
+  simp[FOLDL_SNOC, rich_listTheory.TAKE_SNOC]
+QED
+
+Theorem trial_sccp_jmp_run[local]:
+  is <> [] /\ (LAST is).inst_opcode = JMP /\ (LAST is).inst_operands = [Label v] /\
+  a.sl_executable ==>
+  FLOOKUP (FOLDL (\lat i. sccp_transfer_inst fn i lat) a is).sl_targets v <> NONE
+Proof
+  strip_tac >>
+  mp_tac (Q.INST [`fn` |-> `fn`, `a` |-> `a`, `is` |-> `is`] trial_sccp_fold_last) >>
+  simp[] >> disch_then (fn th => ONCE_REWRITE_TAC [th]) >>
+  simp[Once sccp_transfer_inst_def, trial_sccp_fold_exec, is_terminator_def, FDOM_FUPDATE_LIST, flookup_thm]
+QED
+
+Theorem trial_sccp_forced_jnz[local]:
+  i.inst_opcode = JNZ /\ i.inst_operands = [cond; Label t; Label f] /\ t <> f /\
+  runlat.sl_executable /\ FDOM (sccp_transfer_inst fn i runlat).sl_targets = {w} /\
+  (!x. const_meet (const_lookup lat.sl_vals x) (const_lookup runlat.sl_vals x) =
+       const_lookup lat.sl_vals x) ==>
+  MEM w (get_successors (sccp_inst lat.sl_vals i))
+Proof
+  strip_tac >>
+  `?c. const_eval_operand runlat.sl_vals cond = CL_Const c /\
+       w = (if c <> 0w then t else f)` by
+    (qpat_x_assum `FDOM _ = _` mp_tac >>
+     simp[sccp_transfer_inst_def, is_terminator_def, FDOM_FUPDATE_LIST] >>
+     Cases_on `const_eval_operand runlat.sl_vals cond` >>
+     simp[pred_setTheory.EXTENSION] >> rpt strip_tac >>
+     metis_tac[]) >>
+  `const_meet (const_eval_operand lat.sl_vals cond) (CL_Const c) =
+    const_eval_operand lat.sl_vals cond` by
+    metis_tac[trial_const_operand_mono] >>
+  fs[const_below_const] >>
+  Cases_on `cond` >>
+  gvs[const_eval_operand_def, const_subst_op_def] >>
+  simp[sccp_inst_def, const_subst_op_def, get_successors_mem_label, is_terminator_def] >>
+  rpt CASE_TAC >> gvs[is_terminator_def]
+QED
+
+Theorem trial_sccp_forced_from_suffix:
+  wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn /\ fn_shape_ok_at ShapeO2 fn /\
+  sccp_function fn = SOME g /\ fn_reachable g v /\
+  lookup_block v fn.fn_blocks = SOME vb /\ vb.bb_instructions = pre ++ xs /\ xs <> [] /\
+  (LAST xs).inst_opcode = JNZ /\
+  a.sl_executable /\ FDOM (FOLDL (\lat i. sccp_transfer_inst fn i lat) a
+                             xs).sl_targets = {w} /\
+  (!x. const_meet (const_lookup (df_at sccp_bottom (sccp_df_analyze fn) v (LENGTH pre)).sl_vals x)
+         (const_lookup a.sl_vals x) =
+         const_lookup (df_at sccp_bottom (sccp_df_analyze fn) v (LENGTH pre)).sl_vals x) ==>
+  fn_cfg_edge g v w
+Proof
+  strip_tac >>
+  `(df_at sccp_bottom (sccp_df_analyze fn) v 0).sl_executable` by
+    metis_tac[sccp_output_reachable_executable] >>
+  `MEM v (cfg_analyze fn).cfg_dfs_pre` by metis_tac[trial_sccp_entry_reachable] >>
+  qabbrev_tac `k = PRE (LENGTH xs)` >>
+  qabbrev_tac `n = LENGTH pre + k` >>
+  `k < LENGTH xs` by (fs[Abbr `k`] >> Cases_on `xs` >> gvs[]) >>
+  `(df_at sccp_bottom (sccp_df_analyze fn) v (LENGTH pre)).sl_executable` by
+    (irule trial_sccp_executable_at >> simp[] >> qexists_tac `vb` >> simp[]) >>
+  qabbrev_tac `i = LAST xs` >>
+  qabbrev_tac `runlat = FOLDL (\lat i. sccp_transfer_inst fn i lat) a
+     (TAKE k xs)` >>
+  qabbrev_tac `lat = df_at sccp_bottom (sccp_df_analyze fn) v n` >>
+  `runlat.sl_executable` by simp[Abbr `runlat`, trial_sccp_fold_exec] >>
+  `lat.sl_executable` by
+    (mp_tac (Q.INST [`p` |-> `v`, `bb` |-> `vb`] trial_sccp_df_slice) >>
+     impl_tac >- asm_rewrite_tac[] >>
+     disch_then (qspec_then `k` mp_tac) >>
+     simp[Abbr `lat`, Abbr `n`, arithmeticTheory.LESS_IMP_LESS_OR_EQ, trial_sccp_fold_exec] >>
+     strip_tac >> simp[]) >>
+  `MEM vb fn.fn_blocks /\ vb.bb_label = v` by
+    metis_tac[venomExecPropsTheory.lookup_block_MEM, venomExecPropsTheory.lookup_block_label] >>
+  `MEM i vb.bb_instructions` by simp[Abbr `i`, rich_listTheory.MEM_LAST_NOT_NIL] >>
+  `inst_wf i /\ inst_shape_ok_at ShapeO2 i` by
+    (fs[fn_inst_wf_def, fn_shape_ok_at_def, EVERY_MEM] >> metis_tac[MEM_fn_insts]) >>
+  `?cond t f. i.inst_operands = [cond; Label t; Label f] /\ t <> f` by
+    (gvs[inst_wf_def] >> rename1 `i.inst_operands = [cond; Label t; Label f]` >>
+     qpat_x_assum `inst_shape_ok_at ShapeO2 i` mp_tac >>
+     simp[inst_shape_ok_at_def] >> simp[o2_label_positions_ok_def] >>
+     simp[label_positions_ok_def]) >>
+  `FDOM (sccp_transfer_inst fn i runlat).sl_targets = {w}` by
+    (mp_tac (Q.INST [`is` |-> `xs`] trial_sccp_fold_last) >>
+     simp[Abbr `runlat`, Abbr `k`, Abbr `i`] >>
+     disch_then (fn th => fs[th])) >>
+  `!x. const_meet (const_lookup lat.sl_vals x) (const_lookup runlat.sl_vals x) =
+       const_lookup lat.sl_vals x` by
+    (simp[Abbr `lat`, Abbr `runlat`] >>
+     mp_tac (Q.INST [`p` |-> `v`, `bb` |-> `vb`] trial_sccp_df_below_slice) >>
+     simp[Abbr `n`] >> disch_then (qspec_then `k` mp_tac) >>
+     simp[arithmeticTheory.LESS_IMP_LESS_OR_EQ]) >>
+  `MEM w (get_successors (sccp_inst lat.sl_vals i))` by
+    metis_tac[trial_sccp_forced_jnz] >>
+  `MEM (sccp_transform_block fn vb) g.fn_blocks` by
+    (drule scfg_sccp_blocks >> simp[MEM_MAP] >> metis_tac[]) >>
+  simp[fn_cfg_edge_def] >>
+  qexists_tac `sccp_transform_block fn vb` >> simp[scfg_sccp_block_image] >>
+  `n = PRE (LENGTH vb.bb_instructions)` by
+    (fs[Abbr `n`, Abbr `k`] >> Cases_on `xs` >> gvs[]) >>
+  mp_tac (Q.INST [`f` |-> `fn`,`bb` |-> `vb`] sccp_last_index) >>
+  simp[Abbr `i`, Abbr `lat`, rich_listTheory.LAST_APPEND_NOT_NIL] >>
+  strip_tac >> fs[bb_succs_def] >>
+  Cases_on `(sccp_transform_block fn vb).bb_instructions` >> gvs[]
+QED
+
+Theorem trial_sccp_forced_from_start[local]:
+  wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn /\ fn_shape_ok_at ShapeO2 fn /\
+  sccp_function fn = SOME g /\ fn_reachable g v /\
+  lookup_block v fn.fn_blocks = SOME vb /\ vb.bb_instructions <> [] /\
+  (LAST vb.bb_instructions).inst_opcode = JNZ /\
+  a.sl_executable /\ FDOM (FOLDL (\lat i. sccp_transfer_inst fn i lat) a
+                             vb.bb_instructions).sl_targets = {w} /\
+  (!x. const_meet (const_lookup (df_at sccp_bottom (sccp_df_analyze fn) v 0).sl_vals x)
+         (const_lookup a.sl_vals x) =
+         const_lookup (df_at sccp_bottom (sccp_df_analyze fn) v 0).sl_vals x) ==>
+  fn_cfg_edge g v w
+Proof
+  strip_tac >> irule trial_sccp_forced_from_suffix >> simp[] >>
+  qexistsl_tac [`a`,`fn`,`[]`,`vb`,`vb.bb_instructions`] >> simp[]
+QED
+
+Theorem sccp_branch_forces_output_edge:
+  wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn /\ fn_shape_ok_at ShapeO2 fn /\
+  sccp_function fn = SOME g /\ fn_reachable g u /\ fn_reachable g v /\
+  branch_forces F fn u v w ==> fn_cfg_edge g v w
+Proof
+  strip_tac >>
+  qpat_x_assum `branch_forces _ _ _ _ _` mp_tac >>
+  simp[branch_forces_def] >> strip_tac >>
+  Cases_on `u = v` >> fs[]
+  >- (irule trial_sccp_forced_from_start >> simp[] >>
+      qexistsl [`sccp_bottom with sl_executable := T`,`fn`,`vb`] >>
+      simp[sccp_bottom_def, const_lookup_def, const_meet_top_identity]) >>
+  `(df_at sccp_bottom (sccp_df_analyze fn) u 0).sl_executable /\
+   (df_at sccp_bottom (sccp_df_analyze fn) v 0).sl_executable` by
+    metis_tac[sccp_output_reachable_executable] >>
+  `MEM u (cfg_analyze fn).cfg_dfs_pre /\ MEM v (cfg_analyze fn).cfg_dfs_pre` by
+    metis_tac[trial_sccp_entry_reachable] >>
+  `MEM ub fn.fn_blocks /\ ub.bb_label = u` by
+    metis_tac[venomExecPropsTheory.lookup_block_MEM, venomExecPropsTheory.lookup_block_label] >>
+  `fn_cfg_edge fn u v` by
+    (simp[fn_cfg_edge_def] >> qexists_tac `ub` >> simp[] >>
+     Cases_on `ub.bb_instructions` >> gvs[bb_succs_def, get_successors_mem_label, is_terminator_def]) >>
+  `MEM u (cfg_preds_of (cfg_analyze fn) v)` by
+    metis_tac[fn_cfg_edge_succs, cfg_edge_symmetry_uncond] >>
+  qabbrev_tac `start = sccp_bottom with sl_executable := T` >>
+  qabbrev_tac `runu = FOLDL (\lat i. sccp_transfer_inst fn i lat) start ub.bb_instructions` >>
+  qabbrev_tac `exit = df_at sccp_bottom (sccp_df_analyze fn) u (LENGTH ub.bb_instructions)` >>
+  qabbrev_tac `bound = df_boundary sccp_bottom (sccp_df_analyze fn) u` >>
+  `start.sl_executable` by simp[Abbr `start`] >>
+  `runu.sl_executable` by simp[Abbr `runu`, trial_sccp_fold_exec] >>
+  `bound.sl_executable` by (simp[Abbr `bound`] >> metis_tac[trial_sccp_boundary_executable]) >>
+  `FLOOKUP runu.sl_targets v <> NONE` by
+    (simp[Abbr `runu`] >> metis_tac[trial_sccp_jmp_run]) >>
+  `exit = FOLDL (\lat i. sccp_transfer_inst fn i lat)
+       (df_at sccp_bottom (sccp_df_analyze fn) u 0) ub.bb_instructions` by
+    (qspecl_then [`fn`,`u`,`ub`] mp_tac (Q.GENL [`fn`,`p`,`bb`] trial_sccp_df_prefix) >>
+     impl_tac >- asm_rewrite_tac[] >>
+     disch_then (qspec_then `LENGTH ub.bb_instructions` mp_tac) >>
+     simp[Abbr `exit`]) >>
+  `FLOOKUP exit.sl_targets v <> NONE` by metis_tac[trial_sccp_jmp_run] >>
+  `bound = sccp_join bound exit` by
+    (simp[Abbr `bound`, Abbr `exit`] >> metis_tac[sccp_boundary_fixpoint]) >>
+  `FLOOKUP bound.sl_targets v <> NONE` by
+    (qpat_x_assum `bound = sccp_join _ _` (mp_tac o AP_TERM ``\a. FDOM a.sl_targets``) >>
+     fs[sccp_join_def, flookup_thm] >> metis_tac[pred_setTheory.IN_UNION]) >>
+  `!x. const_meet (const_lookup exit.sl_vals x) (const_lookup runu.sl_vals x) =
+       const_lookup exit.sl_vals x` by
+    (simp[Abbr `runu`, Abbr `exit`] >>
+     qspecl_then [`ub.bb_instructions`,`fn`,
+       `df_at sccp_bottom (sccp_df_analyze fn) u 0`,`start`]
+         mp_tac sccp_transfer_fold_vals_mono >>
+     simp[Abbr `start`, const_lookup_def, sccp_bottom_def, const_meet_top_identity]) >>
+  `!x. const_meet (const_lookup bound.sl_vals x) (const_lookup runu.sl_vals x) =
+       const_lookup bound.sl_vals x` by
+    (rpt gen_tac >>
+     `const_lookup bound.sl_vals x = const_meet (const_lookup bound.sl_vals x)
+          (const_lookup exit.sl_vals x)` by metis_tac[const_lookup_sccp_join] >>
+     metis_tac[trial_const_meet_trans, trial_const_meet_below]) >>
+  qabbrev_tac `startv = sccp_edge_transfer fn u v runu` >>
+  `startv.sl_executable` by simp[Abbr `startv`, sccp_edge_transfer_def, sccp_edge_phis_executable] >>
+  `!x. const_meet (const_lookup (sccp_edge_transfer fn u v bound).sl_vals x)
+          (const_lookup startv.sl_vals x) =
+        const_lookup (sccp_edge_transfer fn u v bound).sl_vals x` by
+    (simp[Abbr `startv`] >> metis_tac[sccp_edge_transfer_vals_mono]) >>
+  `!x. const_meet (const_lookup (df_at sccp_bottom (sccp_df_analyze fn) v 0).sl_vals x)
+          (const_lookup startv.sl_vals x) =
+         const_lookup (df_at sccp_bottom (sccp_df_analyze fn) v 0).sl_vals x` by
+    (rpt gen_tac >>
+     `const_meet (const_lookup (df_at sccp_bottom (sccp_df_analyze fn) v 0).sl_vals x)
+         (const_lookup (sccp_edge_transfer fn u v bound).sl_vals x) =
+         const_lookup (df_at sccp_bottom (sccp_df_analyze fn) v 0).sl_vals x` by
+       (simp[Abbr `bound`] >> metis_tac[sccp_entry_below_predecessor]) >>
+     metis_tac[trial_const_meet_trans]) >>
+  irule trial_sccp_forced_from_start >> simp[] >>
+  qexistsl [`startv`,`fn`,`vb`] >> simp[Abbr `startv`, Abbr `runu`, Abbr `start`]
+QED
+
+Theorem trial_sccp_var_site[local]:
+  fn_inst_wf f /\ MEM bb f.fn_blocks /\ n < LENGTH bb.bb_instructions /\
+  i = EL n bb.bb_instructions /\ ni = EL n (sccp_transform_block f bb).bb_instructions /\
+  (i.inst_opcode = ADD \/ i.inst_opcode = INVOKE) /\ MEM (Var w) i.inst_operands /\
+  (!c. const_lookup (df_at sccp_bottom (sccp_df_analyze f) bb.bb_label n).sl_vals w <>
+       CL_Const c) ==>
+  ni.inst_opcode = i.inst_opcode /\ MEM (Var w) ni.inst_operands /\
+  LENGTH ni.inst_operands = LENGTH i.inst_operands
+Proof
+  strip_tac >>
+  mp_tac (Q.INST [`vals` |-> `(df_at sccp_bottom (sccp_df_analyze f) bb.bb_label n).sl_vals`]
+    m2v_sccp_inst_form) >>
+  (impl_tac >- asm_rewrite_tac[]) >> strip_tac >>
+  qpat_x_assum `i = EL _ _` kall_tac >> qpat_x_assum `ni = EL _ _` kall_tac >>
+  gvs[] >>
+  `const_subst_op (df_at sccp_bottom (sccp_df_analyze f) bb.bb_label n).sl_vals (Var w) = Var w` by
+    (simp[const_subst_op_def] >> CASE_TAC >> gvs[]) >>
+  simp[MEM_MAP] >> metis_tac[]
+QED
+
+Theorem trial_sccp_invoke_before[local]:
+  wf_function f /\ fn_inst_wf f /\ sccp_function f = SOME g /\
+  fn_path_inst_before f path j q i /\ i.inst_opcode = INVOKE /\
+  MEM (Var w) i.inst_operands /\
+  (!bb n c. const_lookup (df_at sccp_bottom (sccp_df_analyze f) bb n).sl_vals w <>
+            CL_Const c) ==>
+  ?ni. fn_path_inst_before g path j q ni /\ ni.inst_opcode = INVOKE /\
+       MEM (Var w) ni.inst_operands
+Proof
+  Cases_on `q` >> rename1 `fn_path_inst_before f path j (k,n) i` >>
+  strip_tac >>
+  drule_all m2v_sccp_site_transport >> strip_tac >>
+  qpat_x_assum `fn_path_inst_before f path j (k,n) i` mp_tac >>
+  simp[fn_path_inst_before_def] >> strip_tac >>
+  mp_tac (Q.INST [`ni` |-> `EL n (sccp_transform_block f bb).bb_instructions`]
+    trial_sccp_var_site) >> simp[] >> strip_tac >>
+  qexists_tac `EL n (sccp_transform_block f bb).bb_instructions` >>
+  simp[] >> metis_tac[]
+QED
+
+Theorem trial_sccp_add_witness_forward[local]:
+  wf_function f /\ fn_inst_wf f /\ wf_ssa f /\ fn_shape_ok_at ShapeO2 f /\
+  sccp_function f = SOME g /\
+  (!lbl. MEM lbl path ==> fn_reachable g lbl) /\
+  (!bb n w c. m2v_write_member 5 f ao w ==>
+    const_lookup (df_at sccp_bottom (sccp_df_analyze f) bb n).sl_vals w <> CL_Const c) /\
+  m2v_add_witness 5 f ao path NONE ==>
+  m2v_add_witness 6 g ao path NONE
+Proof
+  strip_tac >>
+  qpat_x_assum `m2v_add_witness _ _ _ _ _` mp_tac >>
+  simp[m2v_add_witness_def] >>
+  disch_then (REPEAT_TCL CHOOSE_THEN (map_every assume_tac o CONJUNCTS)) >>
+  `fn_reachable g w_bb.bb_label` by
+    (qpat_x_assum `MEM w_bb.bb_label path \/ _` strip_assume_tac
+     >- metis_tac[] >>
+     `n < LENGTH path` by decide_tac >>
+     `fn_reachable g (EL n path)` by metis_tac[EL_MEM] >>
+     Cases_on `branch_forces F f (EL n path) (EL n path) w_bb.bb_label`
+     >- metis_tac[sccp_branch_forces_output_edge, fn_reachable_step] >>
+     gvs[] >>
+     `n - 1 < LENGTH path` by decide_tac >>
+     `fn_reachable g (EL (n - 1) path)` by metis_tac[EL_MEM] >>
+     metis_tac[sccp_branch_forces_output_edge, fn_reachable_step]) >>
+  `?idx. idx < LENGTH w_bb.bb_instructions /\ i = EL idx w_bb.bb_instructions` by
+    metis_tac[MEM_EL] >>
+  `MEM (Var m) i.inst_operands` by (simp[] >> metis_tac[]) >>
+  qabbrev_tac `ni = EL idx (sccp_transform_block f w_bb).bb_instructions` >>
+  `ni.inst_opcode = ADD /\ MEM (Var m) ni.inst_operands /\
+   LENGTH ni.inst_operands = 2` by
+    (mp_tac (Q.INST [`bb` |-> `w_bb`,`n` |-> `idx`,`w` |-> `m`]
+       trial_sccp_var_site) >> simp[Abbr `ni`]) >>
+  `MEM (sccp_transform_block f w_bb) g.fn_blocks` by
+    (drule scfg_sccp_blocks >> simp[MEM_MAP] >> metis_tac[]) >>
+  `MEM ni (sccp_transform_block f w_bb).bb_instructions` by
+    (`idx < LENGTH (sccp_transform_block f w_bb).bb_instructions` by
+       simp[scfg_sccp_block_image] >>
+     metis_tac[EL_MEM, markerTheory.Abbrev_def]) >>
+  `m2v_write_member 6 g ao m` by metis_tac[m2v_sccp_write_forward] >>
+  simp[m2v_add_witness_def] >>
+  qexistsl [`sccp_transform_block f w_bb`,`ni`] >>
+  simp[scfg_sccp_block_image] >>
+  gvs[LENGTH_EQ_NUM_compute] >> metis_tac[]
+QED
+
 Theorem m2v_store_line_sccp_carry:
   !fn fn'.
     wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn /\
@@ -214,7 +1197,45 @@ Theorem m2v_store_line_sccp_carry:
     m2v_store_line 5 fn ==>
     m2v_store_line 6 fn'
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >>
+  qpat_x_assum `m2v_store_line 5 fn` mp_tac >>
+  simp[m2v_store_line_def] >> disch_then (mk_asm "old_line") >>
+  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  drule_all m2v_sccp_guard_back >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  `!bb n w c. m2v_write_member 5 fn ao w ==>
+    const_lookup (df_at sccp_bottom (sccp_df_analyze fn) bb n).sl_vals w <> CL_Const c` by
+    (rpt gen_tac >> strip_tac >>
+     mp_tac (Q.INST [`fn` |-> `fn`,`a` |-> `a`,`ao` |-> `ao`,
+       `w` |-> `w`,`lbl` |-> `bb`,`j` |-> `n`,`c` |-> `c`]
+       m2v_sccp_write_vars_not_const) >> simp[]) >>
+  asm_x "old_line" (qspecl_then [`a`,`ao`] mp_tac) >> simp[] >>
+  disch_then (mk_asm "old_read") >>
+  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  drule_all m2v_sccp_site_transport >> strip_tac >>
+  drule_all (Q.INST [`ni` |-> `EL j bb.bb_instructions`, `nb` |-> `bb`] m2v_sccp_read_site
+    |> SIMP_RULE (srw_ss()) []) >>
+  disch_then (qx_choose_then `bb0` (qx_choose_then `tail` strip_assume_tac)) >>
+  asm_x "old_read" (qspecl_then [`bb0`,`j`,`v`,`tail`,`path`] mp_tac) >>
+  impl_tac >- (simp[] >> metis_tac[m2v_sccp_addr_back, m2v_sccp_alloca_before]) >>
+  strip_tac
+  >- (disj1_tac >>
+      qpat_x_assum `m2v_line_write 5 fn ao _` mp_tac >>
+      simp[m2v_line_write_def] >> strip_tac
+      >- (`!b n c. const_lookup (df_at sccp_bottom (sccp_df_analyze fn) b n).sl_vals w <> CL_Const c`
+          by metis_tac[] >>
+          drule_all m2v_sccp_writer_before >> strip_tac >>
+          `m2v_write_member 6 fn' ao w` by metis_tac[m2v_sccp_write_forward] >>
+          qexistsl [`q`,`ni`] >> simp[m2v_line_write_def] >> metis_tac[]) >>
+      `!b n c. const_lookup (df_at sccp_bottom (sccp_df_analyze fn) b n).sl_vals w <> CL_Const c`
+        by metis_tac[] >>
+      drule_all trial_sccp_invoke_before >> strip_tac >>
+      `m2v_write_member 6 fn' ao w` by metis_tac[m2v_sccp_write_forward] >>
+      qexistsl [`q`,`ni`] >> simp[m2v_line_write_def] >> metis_tac[]) >>
+  disj2_tac >>
+  `fn_reachable fn' (HD path)` by metis_tac[fn_reachable_def, RTC_REFL] >>
+  `!lbl. MEM lbl path ==> fn_reachable fn' lbl` by
+    metis_tac[is_fn_path_all_reachable] >>
+  metis_tac[trial_sccp_add_witness_forward]
 QED
 
 (* ----- 3. Row 0: compile_copy_sarray_typed's loop forces its body ------ *)
@@ -1290,13 +2311,6 @@ QED
    picks the same target, otherwise a takes both.  The bridge starts a at
    start and b at start run through a terminator-free prefix, whose
    targets stay empty (targets only accumulate, with |++). *)
-Theorem trial_sccp_fold_exec:
-  !is a. (FOLDL (\lat i. sccp_transfer_inst fn i lat) a is).sl_executable =
-         a.sl_executable
-Proof
-  Induct >> simp[sccp_transfer_executable]
-QED
-
 Theorem trial_const_try_fold_outputs:
   const_try_fold opc sl ops = CL_Const w /\
   (!v c. const_lookup sl v = CL_Const c ==> const_lookup sl' v = CL_Const c) ==>

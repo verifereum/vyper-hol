@@ -35,7 +35,7 @@ Proof
   CASE_TAC >> simp[] >> imp_res_tac dfAnalyzeProofsTheory.foldl_fempty_val >> simp[]
 QED
 
-Triviality sccp_join_bottom_bottom[local]:
+Theorem sccp_join_bottom_bottom:
   sccp_join sccp_bottom sccp_bottom = sccp_bottom
 Proof
   simp[sccp_join_def, sccp_bottom_def, FMAP_MAP2_FEMPTY]
@@ -133,7 +133,7 @@ Proof
   simp[]
 QED
 
-Triviality sccp_fold_df_at[local]:
+Theorem sccp_fold_df_at:
   !fn lbl bb fv im.
     wf_function fn /\ lookup_block lbl fn.fn_blocks = SOME bb /\
     df_fold_block Forward (sccp_transfer_inst fn) lbl bb.bb_instructions
