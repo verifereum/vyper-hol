@@ -230,7 +230,7 @@ Proof
             ricf_heterogeneous_source_ledger_def] >>
          metis_tac[occ_frame_reachable_projection]) >>
       `u.vs_current_bb = s.vs_current_bb` by metis_tac[step_preserves_control_flow] >>
-      mp_tac (Q.INST [`bb` |-> `bb`, `G` |-> `G1`, `tn` |-> `tn1`,
+      mp_tac (Q.INST [`retaint` |-> `F`, `bb` |-> `bb`, `G` |-> `G1`, `tn` |-> `tn1`,
         `inst` |-> `next`, `s` |-> `u with vs_inst_idx := SUC s.vs_inst_idx`]
         frame_reachable_after_nonwindow_while_not_decode_stop) >>
       gvs[get_instruction_def, pure_decode_opcode_def, operand_only_opcode_def, MEM]) >>
@@ -267,7 +267,7 @@ Proof
   `frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
     vs C stk PG (step_prov PG G inst u) (step_taint inst s u tn) fn next
     (u with vs_inst_idx := SUC s.vs_inst_idx)` by
-    (irule (BETA_RULE (Q.SPEC `\G tn fn inst s. ~decode_stop G tn fn s`
+    (irule (SRULE [mode_step_taint_false] (Q.SPECL [`F`, `\G tn fn inst s. ~decode_stop G tn fn s`]
       frame_reachable_while_next)) >> metis_tac[]) >>
   `ricf_inst_edit inst ti` by
     (drule_all ricf_block_edit_fetch >> strip_tac >> gvs[]) >>

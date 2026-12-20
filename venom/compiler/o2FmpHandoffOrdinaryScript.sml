@@ -150,7 +150,7 @@ Proof
     (fs[active_inst_def] >> metis_tac[]) >>
   qpat_x_assum `!zs. step_inst _ _ _ _ = _` (qspec_then `zs` assume_tac) >>
   qexists_tac `ss` >> simp[] >>
-  mp_tac (Q.SPECL [`fmp_src_root fr.hfr_root fr.hfr_raw_fmp (p ++ (pre ++ zs))`,
+  mp_tac (Q.SPECL [`F`, `fmp_src_root fr.hfr_root fr.hfr_raw_fmp (p ++ (pre ++ zs))`,
     `fr.hfr_source`, `ss`, `fr.hfr_params`, `G`, `tn`, `fr.hfr_fn`, `i`, `j`,
     `s with vs_gas_readings := pre ++ zs`, `u with vs_gas_readings := zs`, `0`]
     frame_reachable_next) >>
@@ -203,7 +203,7 @@ Proof
     (qx_choose_then `pre_stk` strip_assume_tac) >>
   qexists_tac `pre_stk` >>
   fs[] >>
-  mp_tac (Q.SPECL [`\G tn fn (i:instruction) s. ~decode_stop G tn fn s`,
+  mp_tac (Q.SPECL [`F`, `\G tn fn (i:instruction) s. ~decode_stop G tn fn s`,
     `fmp_src_root fr.hfr_root fr.hfr_raw_fmp (p ++ t.vs_gas_readings)`,
     `fr.hfr_source`, `pre_stk`, `fr.hfr_params`, `G`, `tn`, `fr.hfr_fn`,
     `i`, `j`, `s`, `u`, `0`] frame_reachable_while_next) >>
