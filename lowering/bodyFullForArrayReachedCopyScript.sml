@@ -114,8 +114,9 @@ Proof
   >- (qpat_x_assum `LocMemory = LocCode ==> _` kall_tac >>
       qpat_x_assum `LocMemory = LocMemory ==> _`
         (map_every assume_tac o CONJUNCTS o REWRITE_RULE []) >>
-      drule_at (Pat `compile_iter_elem_copy _ _ _ _ _ _ _ _ _ = _`)
-        (INST_TYPE [alpha |-> ``:256``] for_nonslot_array_memory_copy_reached) >>
+      qpat_assum `compile_iter_elem_copy _ _ _ _ _ _ _ _ _ = _`
+        (mp_then (Pat `compile_iter_elem_copy _ _ _ _ _ _ _ _ _ = _`) mp_tac
+          (INST_TYPE [alpha |-> ``:256``] for_nonslot_array_memory_copy_reached)) >>
       resolve_head `vv_post` >>
       resolve_head `ptr_vv_ok` >>
       resolve_head `ghost_inv_at` >>

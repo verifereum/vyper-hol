@@ -92,7 +92,8 @@ Proof
        metis_tac[occ_frame_reachable_projection] >>
      `allocas_below_fmp s` by (
        `~MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
-        ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT` by
+        ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT /\
+        inst.inst_opcode <> NOP` by
          gvs[MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
           decodeAbortDefsTheory.operand_only_opcode_def] >>
        metis_tac[ptr_discipline_upto_nonwindow]) >>
@@ -234,7 +235,8 @@ Proof
     metis_tac[occ_frame_reachable_projection] >>
   `taint_ok fn tn inst s` by
     (`~MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
-      ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT` by
+      ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT /\
+      inst.inst_opcode <> NOP` by
        simp[MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
           decodeAbortDefsTheory.operand_only_opcode_def] >>
      metis_tac[ptr_discipline_upto_nonwindow]) >>

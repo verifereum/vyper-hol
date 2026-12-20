@@ -2,6 +2,7 @@
    agreement on addresses used for dynamic control. *)
 Theory o2CfgNormPrimitive
 Ancestors
+  o2DataLabelRefs
   o2CfgNormShape o2CfgNormCallOracle o2DataLayout o1PassLift cfgNormSupplySim cfgNormDjump
   cfgTransform venomExecSemantics venomExecProps venomInstProps venomState
   passSimulationDefs opcodeClass simplifyCfgReferences

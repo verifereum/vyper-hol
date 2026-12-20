@@ -156,7 +156,7 @@ Proof
   drule ptr_paired_prefix_transcript >> strip_tac >>
   drule ptr_structural_transcript_erasure >> strip_tac >>
   `SUC (EL q done) < LENGTH h` by
-    (drule_all ptr_structural_trace_nop_interval >> strip_tac >> decide_tac) >>
+    (drule_all ptr_structural_trace_departure_successor >> strip_tac >> decide_tac) >>
   `ptr_chrono_step C a (EL (SUC (EL q done)) h)` by
     (drule ptr_structural_trace_source >> strip_tac >>
      metis_tac[ptr_chrono_history_adjacent]) >>
@@ -280,7 +280,7 @@ Proof
   drule ptr_paired_prefix_transcript >> strip_tac >>
   drule ptr_structural_transcript_erasure >> strip_tac >>
   `SUC n0 < LENGTH h` by
-    (drule_all ptr_structural_trace_nop_interval >> strip_tac >> gvs[] >> decide_tac) >>
+    (drule_all ptr_structural_trace_departure_successor >> strip_tac >> gvs[] >> decide_tac) >>
   `ptr_chrono_step C (EL n0 h) (EL (SUC n0) h)` by
     (drule ptr_structural_trace_source >> strip_tac >>
      metis_tac[ptr_chrono_history_adjacent]) >>
@@ -387,7 +387,7 @@ Proof
   drule ptr_paired_prefix_transcript >> strip_tac >>
   drule ptr_structural_transcript_erasure >> strip_tac >>
   `SUC n0 < LENGTH h` by
-    (drule_all ptr_structural_trace_nop_interval >> strip_tac >> gvs[] >> decide_tac) >>
+    (drule_all ptr_structural_trace_departure_successor >> strip_tac >> gvs[] >> decide_tac) >>
   `ptr_chrono_step C (EL n0 h) (EL (SUC n0) h)` by
     (drule ptr_structural_trace_source >> strip_tac >>
      metis_tac[ptr_chrono_history_adjacent]) >>

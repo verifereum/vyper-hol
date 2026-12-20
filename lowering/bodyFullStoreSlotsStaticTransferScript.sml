@@ -145,7 +145,7 @@ QED
 
 Triviality decode_base_static_ok:
   (pure_decode_opcode inst.inst_opcode \/ inst.inst_opcode = ASSERT \/
-   MEM inst.inst_opcode [MLOAD; ILOAD; SHA3]) /\
+   inst.inst_opcode = NOP \/ MEM inst.inst_opcode [MLOAD; ILOAD; SHA3]) /\
   step_inst_base inst s = OK t ==>
   step_inst_base inst (s with vs_call_ctx := (s.vs_call_ctx with cc_static := T)) =
   OK (t with vs_call_ctx := (t.vs_call_ctx with cc_static := T))

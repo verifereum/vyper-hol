@@ -258,8 +258,11 @@ Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   fs[inl_room_decoder_position_def] >>
   `!k. f.if_state.vs_inst_idx <= k /\ k <= m ==>
-      pure_decode_opcode (EL k bb.bb_instructions).inst_opcode \/
-      MEM (EL k bb.bb_instructions).inst_opcode [MLOAD; ILOAD; SHA3; ASSERT]` by
+      (pure_decode_opcode (EL k bb.bb_instructions).inst_opcode \/
+       MEM (EL k bb.bb_instructions).inst_opcode [MLOAD; ILOAD; SHA3; ASSERT]) \/
+      ((EL k bb.bb_instructions).inst_opcode = NOP /\
+       (EL k bb.bb_instructions).inst_operands = [] /\
+       (EL k bb.bb_instructions).inst_outputs = [])` by
     (rpt strip_tac >> Cases_on `k = m` >> simp[] >>
      `k < m` by decide_tac >>
      qpat_x_assum `!k. _ ==> _` (qspec_then `k` mp_tac) >>

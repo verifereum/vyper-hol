@@ -3920,7 +3920,22 @@ Proof
      qpat_assum `gas_outcome_full_mods F _ _ _ _ _ _ Q R` (irule_at Any) >> simp[]) >>
   qpat_x_assum `gas_outcome_full_mods F _ _ _ _ _ _ Q R` kall_tac >>
   qunabbrev_tac `src` >> qunabbrev_tac `ms` >> qunabbrev_tac `R` >>
-  assign_local_memory_outcome_tac >>
+  qmatch_goalsub_abbrev_tac `gas_outcome_full_mods F _ _ _ _ _ _ stmtQ stmtR` >>
+  irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_post_mono >>
+  qexistsl_tac [`stmtQ`,`\H res ee gt r.
+    expr_exit res r /\ halt_exit H cx ee res r /\
+    (ctx_has_dalloca ctx ==>
+      !s. (r = Halt s \/ ?ir. r = IntRet ir s) ==> allocas_below_fmp s)`] >>
+  simp[Abbr `stmtR`,stmt_exit_ptr_def,GSYM AND_IMP_INTRO,assign_expr_exit_not_intret] >>
+  conj_tac
+  >- (rpt strip_tac >> simp[] >>
+      qpat_assum `r = IntRet _ _` (fn ret =>
+        qpat_assum `expr_exit _ r`
+          (mp_tac o REWRITE_RULE [ret,assign_expr_exit_not_intret])) >>
+      simp[]) >>
+  irule (SIMP_RULE bool_ss [stmt_exit_ptr_def]
+    (Q.INST [`RetQ` |-> `\H v es gt r. F`]
+      bodyAssignNameOutcomeModsTheory.assign_local_memory_full_outcome_mods)) >>
   qpat_x_assum `gas_outcome_full_mods F _ _ _ _ _ _ (\H res ee G tn t. Q H res ee G tn t /\ _) _`
     (irule_at Any) >>
   simp[Abbr `Q`] >> qexists_tac `lctx` >> simp[] >>

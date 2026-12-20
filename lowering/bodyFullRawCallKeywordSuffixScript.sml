@@ -248,7 +248,9 @@ Resume raw_call_forced_data_kwargs_full_from_action_kept[keywords]:
       gvs[stmtSimPropsTheory.expr_exit_INR_type,exprSimDefsTheory.halt_exit_def]) >>
   qx_genl_tac [`marks`,`resK`,`esK`,`GK`,`tnK`,`tk`] >> strip_tac >>
   `valid_horizon cx st0 (storage_trace_horizon esK.storage_trace) esK.storage_trace` by
-    fs[vyperStorageFootprintTheory.storage_trace_domain_def] >>
+    (qpat_assum `storage_trace_domain cx st0 esK.storage_trace`
+       (ACCEPT_TAC o REWRITE_RULE
+         [vyperStorageFootprintTheory.storage_trace_domain_def])) >>
   qunabbrev_tac `kwQ` >> RULE_ASSUM_TAC BETA_RULE >>
   qpat_assum `!H. valid_horizon _ _ H esK.storage_trace ==> _`
     (qspec_then `storage_trace_horizon esK.storage_trace` mp_tac) >>

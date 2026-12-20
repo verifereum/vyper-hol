@@ -85,6 +85,10 @@ Resume ptr_paired_read_range_masked_bytes_static[recovery]:
         fn_insts_MEM] >> metis_tac[]) >>
   `?P. EVERY (fn_ptr_ok P) C.ctx_functions` by
     (fs[ptr_discipline_def, EVERY_MEM] >> metis_tac[]) >>
+  `EVERY (\obs. ~decode_stop obs.po_prov obs.po_taint obs.po_fn obs.po_state) (FRONT h)` by
+    (drule ptr_paired_prefix_memory >> strip_tac >>
+     drule ptr_paired_memory_departures >> strip_tac >>
+     qpat_assum `MAP _ done = FRONT h` (SUBST1_TAC o SYM) >> simp[EVERY_MAP]) >>
   drule ptr_structural_trace_source_access_ok >> simp[] >> strip_tac >>
   `allocas_from lo (ptr_owner_view d a).cf_state` by
     (drule_all ptr_reachable_owner_allocas_from >> simp[]) >>

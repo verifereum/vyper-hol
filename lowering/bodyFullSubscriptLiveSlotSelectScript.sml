@@ -358,8 +358,10 @@ Proof
        (simp[idx_in_range_integer, SF CONJ_ss] >>
         metis_tac[integerTheory.INT_OF_NUM, integerTheory.INT_LT]) >>
      `w2n (lookup_storage slot (get_storage cx fin tr)) <= n` by
-       fs[vyperLookupStorageTheory.slots_in_range_def, vyperStorageTheory.read_slot_def,
-          AllCaseEqs()] >>
+       (qpat_assum `slots_in_range (get_storage cx fin tr) (w2n slot)
+          (ArrayTV etv (Dynamic n))` mp_tac >>
+        simp[NoAsms, vyperLookupStorageTheory.slots_in_range_def,
+          vyperStorageTheory.read_slot_def, AllCaseEqs()]) >>
      `(if tr then tload slot u else sload slot u) =
          lookup_storage slot (get_storage cx fin tr)` by
        (`storage_read_live H0 tr (get_storage cx fin tr) slot (ArrayTV etv (Dynamic n))` by simp[] >>

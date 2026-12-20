@@ -3207,10 +3207,19 @@ Resume body_extend_case_full[memory_pointer]:
 QED
 
 Resume body_extend_case_full[memory_ready]:
-  `ci_mono sr after_unwrap /\ ci_mono after_unwrap after_stage` by
-    metis_tac[ci_mono_unwrap_value,ci_mono_stage_extend_source,pairTheory.SND] >>
-  `not_fresh_at after_unwrap target /\ not_fresh_at after_stage target` by
-    metis_tac[compiler_ci_mono_not_fresh] >>
+  `ci_mono sr after_unwrap` by
+    (qpat_assum `unwrap_value _ _ sr = (_,after_unwrap)` (fn eq =>
+       let val (_, args) = strip_comb (lhs (concl eq)) in
+         ACCEPT_TAC (REWRITE_RULE [eq,pairTheory.SND] (ISPECL args ci_mono_unwrap_value))
+       end)) >>
+  `ci_mono after_unwrap after_stage` by
+    (qpat_assum `stage_extend_source _ _ _ _ after_unwrap = (_,after_stage)` (fn eq =>
+       qspecl_then [`cenv`,`read_op`,`src_elem`,`elem`,`after_unwrap`]
+         (ACCEPT_TAC o REWRITE_RULE [eq,pairTheory.SND]) ci_mono_stage_extend_source)) >>
+  `not_fresh_at after_unwrap target` by
+    (irule compiler_ci_mono_not_fresh >> qexists_tac `sr` >> simp[]) >>
+  `not_fresh_at after_stage target` by
+    (irule compiler_ci_mono_not_fresh >> qexists_tac `after_unwrap` >> simp[]) >>
   `lookup_var target staged_state = SOME addr` by
     (qpat_assum `typed_copy_state_frame after_unwrap _ _ _ staged_state`
        (qspec_then `target` (drule_then assume_tac) o cj 2 o REWRITE_RULE [typed_copy_state_frame_def]) >>
@@ -3228,7 +3237,8 @@ Resume body_extend_case_full[memory_ready]:
   `val_wf (ArrayTV dtv (Dynamic cap)) (ArrayV (DynArrayV xs))` by
     drule_then ACCEPT_TAC value_has_type_val_wf >>
   `EVERY (val_wf dtv) xs /\ LENGTH xs <= cap` by
-    fs[val_wf_def,elems_val_wf_every] >>
+    (qpat_assum `val_wf (ArrayTV dtv (Dynamic cap)) (ArrayV (DynArrayV xs))` mp_tac >>
+     simp[NoAsms,val_wf_def,elems_val_wf_every]) >>
   `EVERY (val_wf dtv) ys` by simp[EVERY_EL] >>
   `0 < type_slot_size dtv` by
     (qpat_assum `expr_sim_inv_mods cenv.ce_modules cenv cx env rhs_state`
