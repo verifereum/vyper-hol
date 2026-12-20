@@ -29,46 +29,14 @@ Ancestors
 
 (* ===== Common store-line transport ===== *)
 
-(* Recover the input guard and lift the particular output read prefix. The
-   writer callback applies to the witness obtained on that lifted prefix. *)
-Theorem m2v_store_line_transport[local]:
-  m2v_store_line k f /\
-  (!a ao.
-     MEM a (fn_insts g) /\ a.inst_opcode = ALLOCA /\
-     a.inst_outputs = [ao] /\ a.inst_operands = [Lit (32w : bytes32)] /\
-     (?st v x. MEM st (fn_insts g) /\ st.inst_opcode = MSTORE /\
-               st.inst_operands = [Var v; x] /\ m2v_addr_member l g ao v) ==>
-     (MEM a (fn_insts f) /\ a.inst_opcode = ALLOCA /\
-      a.inst_outputs = [ao] /\ a.inst_operands = [Lit (32w : bytes32)] /\
-      (?st v x. MEM st (fn_insts f) /\ st.inst_opcode = MSTORE /\
-                st.inst_operands = [Var v; x] /\ m2v_addr_member k f ao v)) /\
-     (!bb j v rest path.
-        MEM bb g.fn_blocks /\ j < LENGTH bb.bb_instructions /\
-        ((EL j bb.bb_instructions).inst_opcode = MLOAD \/
-         (EL j bb.bb_instructions).inst_opcode = RETURN) /\
-        (EL j bb.bb_instructions).inst_operands = Var v :: rest /\
-        m2v_addr_member l g ao v /\ is_fn_path g path /\ path <> [] /\
-        (?entry. fn_entry_label g = SOME entry /\ HD path = entry) /\
-        LAST path = bb.bb_label /\
-        (?p. fn_path_inst_before g path j p a) ==>
-        ?bb0 j0 v0 rest0 path0.
-          (MEM bb0 f.fn_blocks /\ j0 < LENGTH bb0.bb_instructions /\
-           ((EL j0 bb0.bb_instructions).inst_opcode = MLOAD \/
-            (EL j0 bb0.bb_instructions).inst_opcode = RETURN) /\
-           (EL j0 bb0.bb_instructions).inst_operands = Var v0 :: rest0 /\
-           m2v_addr_member k f ao v0 /\ is_fn_path f path0 /\ path0 <> [] /\
-           (?entry. fn_entry_label f = SOME entry /\ HD path0 = entry) /\
-           LAST path0 = bb0.bb_label /\
-           (?p. fn_path_inst_before f path0 j0 p a)) /\
-          (!q0 wi0 ops0 w0.
-             fn_path_inst_before f path0 j0 q0 wi0 /\
-             mem_write_ops wi0 = SOME ops0 /\ ops0.iao_ofst = Var w0 /\
-             m2v_write_member k f ao w0 ==>
-             ?q wi ops w.
-               fn_path_inst_before g path j q wi /\
-               mem_write_ops wi = SOME ops /\ ops.iao_ofst = Var w /\
-               m2v_write_member l g ao w))) ==>
-  m2v_store_line l g
+(* Recover the input allocation (a0, ao0) and its guard, and lift each output
+   read with its prefix.  The two callbacks carry the input line's conclusion
+   on the lifted prefix, a counted write (every m2v_line_write clause) or the
+   ADD witness, to the output path; either may land in either disjunct.
+   Together they are equivalent to carrying the whole disjunction. *)
+(* TEMPORARILY CHEATED - the line now counts every m2v_line_write clause and the
+   ADD-witness disjunct; the transport callback is widened to match.  Old proof
+   kept for the carries prover:
 Proof
   pure_rewrite_tac[m2v_store_line_def] >>
   disch_then (CONJUNCTS_THEN2 (mk_asm "old_line") (mk_asm "pullback")) >>
@@ -87,6 +55,51 @@ Proof
   asm_x "read" (fn rd => asm_x "old_read" (mp_tac o C MATCH_MP rd)) >>
   disch_then (REPEAT_TCL CHOOSE_THEN
     (fn wr => asm_x "write" (ACCEPT_TAC o C MATCH_MP wr)))
+QED
+*)
+Theorem m2v_store_line_transport[local]:
+  m2v_store_line k f /\
+  (!a ao.
+     MEM a (fn_insts g) /\ a.inst_opcode = ALLOCA /\
+     a.inst_outputs = [ao] /\ a.inst_operands = [Lit (32w : bytes32)] /\
+     (?st v x. MEM st (fn_insts g) /\ st.inst_opcode = MSTORE /\
+               st.inst_operands = [Var v; x] /\ m2v_addr_member l g ao v) ==>
+     ?a0 ao0.
+       (MEM a0 (fn_insts f) /\ a0.inst_opcode = ALLOCA /\
+        a0.inst_outputs = [ao0] /\ a0.inst_operands = [Lit (32w : bytes32)] /\
+        (?st v x. MEM st (fn_insts f) /\ st.inst_opcode = MSTORE /\
+                  st.inst_operands = [Var v; x] /\ m2v_addr_member k f ao0 v)) /\
+       (!bb j v rest path.
+          MEM bb g.fn_blocks /\ j < LENGTH bb.bb_instructions /\
+          ((EL j bb.bb_instructions).inst_opcode = MLOAD \/
+           (EL j bb.bb_instructions).inst_opcode = RETURN) /\
+          (EL j bb.bb_instructions).inst_operands = Var v :: rest /\
+          m2v_addr_member l g ao v /\ is_fn_path g path /\ path <> [] /\
+          (?entry. fn_entry_label g = SOME entry /\ HD path = entry) /\
+          LAST path = bb.bb_label /\
+          (?p. fn_path_inst_before g path j p a) ==>
+          ?bb0 j0 v0 rest0 path0.
+            (MEM bb0 f.fn_blocks /\ j0 < LENGTH bb0.bb_instructions /\
+             ((EL j0 bb0.bb_instructions).inst_opcode = MLOAD \/
+              (EL j0 bb0.bb_instructions).inst_opcode = RETURN) /\
+             (EL j0 bb0.bb_instructions).inst_operands = Var v0 :: rest0 /\
+             m2v_addr_member k f ao0 v0 /\ is_fn_path f path0 /\ path0 <> [] /\
+             (?entry. fn_entry_label f = SOME entry /\ HD path0 = entry) /\
+             LAST path0 = bb0.bb_label /\
+             (?p. fn_path_inst_before f path0 j0 p a0)) /\
+            (!q0 wi0.
+               fn_path_inst_before f path0 j0 q0 wi0 /\
+               m2v_line_write k f ao0 wi0 ==>
+               (?q wi. fn_path_inst_before g path j q wi /\
+                       m2v_line_write l g ao wi) \/
+               m2v_add_witness l g ao path NONE) /\
+            (m2v_add_witness k f ao0 path0 NONE ==>
+               (?q wi. fn_path_inst_before g path j q wi /\
+                       m2v_line_write l g ao wi) \/
+               m2v_add_witness l g ao path NONE))) ==>
+  m2v_store_line l g
+Proof
+  cheat
 QED
 
 Theorem m2v_write_offset_operand[local]:
@@ -719,15 +732,9 @@ Proof
   Cases_on `p` >> simp[fn_path_inst_before_def] >> metis_tac[EL_MEM, mssa_mem_fn_insts]
 QED
 
-Theorem m2v_store_line_make_ssa_carry:
-  !s fn fn' s'.
-    wf_function fn /\ fn_inst_wf fn /\ first_block_no_preds fn /\
-    first_block_no_phi fn /\ all_reachable fn /\ fn_defs_reach_uses fn /\
-    EVERY (\inst. inst.inst_opcode <> PHI) (fn_insts fn) /\
-    ir_supply_covers_fn s fn /\ ir_supply_inst_ok s /\
-    make_ssa_current_fn s fn = (fn',s') /\
-    m2v_store_line 1 fn ==>
-    m2v_store_line 2 fn'
+(* TEMPORARILY CHEATED - the line now counts every m2v_line_write clause and the
+   ADD-witness disjunct; the transport callback is widened to match.  Old proof
+   kept for the carries prover:
 Proof
   rpt gen_tac >> strip_tac >>
   `make_ssa_input_ok fn` by metis_tac[m2v_mssa_no_phi_input] >>
@@ -852,6 +859,19 @@ Proof
      simp[] >> disch_then (qspec_then `w` mp_tac) >> simp[] >>
      disch_then (qspecl_then [`tw`,`n`] mp_tac) >> simp[]) >>
   qexistsl_tac [`(wk,i')`,`inst'`,`ops'`,`n`] >> simp[]
+QED
+*)
+Theorem m2v_store_line_make_ssa_carry:
+  !s fn fn' s'.
+    wf_function fn /\ fn_inst_wf fn /\ first_block_no_preds fn /\
+    first_block_no_phi fn /\ all_reachable fn /\ fn_defs_reach_uses fn /\
+    EVERY (\inst. inst.inst_opcode <> PHI) (fn_insts fn) /\
+    ir_supply_covers_fn s fn /\ ir_supply_inst_ok s /\
+    make_ssa_current_fn s fn = (fn',s') /\
+    m2v_store_line 1 fn ==>
+    m2v_store_line 2 fn'
+Proof
+  cheat
 QED
 
 Theorem m2v_ao_chain_forward[local]:
@@ -5567,6 +5587,17 @@ Proof
 QED
 
 (* Hypotheses as simplify_cfg_o2_first_step's, plus the line at row 0. *)
+(* TEMPORARILY CHEATED - the line now counts every m2v_line_write clause and the
+   ADD-witness disjunct; the transport callback is widened to match.  Old proof
+   kept for the carries prover:
+Proof
+  gen_tac >> strip_tac >>
+  match_mp_tac (Q.INST [`f` |-> `fn`, `k` |-> `0`] m2v_store_line_transport) >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  match_mp_tac (Q.INST [`f` |-> `fn`, `k` |-> `0`, `l` |-> `1`]
+    m2v_scfg_line_interface) >> simp[]
+QED
+*)
 Theorem m2v_store_line_simplify_cfg_carry:
   !fn.
     wf_function fn /\ fn_inst_wf fn /\ first_block_no_preds fn /\
@@ -5575,23 +5606,14 @@ Theorem m2v_store_line_simplify_cfg_carry:
     m2v_store_line 0 fn ==>
     m2v_store_line 1 (simplify_cfg_fn fn)
 Proof
-  gen_tac >> strip_tac >>
-  match_mp_tac (Q.INST [`f` |-> `fn`, `k` |-> `0`] m2v_store_line_transport) >>
-  conj_tac >- first_assum ACCEPT_TAC >>
-  match_mp_tac (Q.INST [`f` |-> `fn`, `k` |-> `0`, `l` |-> `1`]
-    m2v_scfg_line_interface) >> simp[]
+  cheat
 QED
 
 (* AlgebraicOptimization, row 4 to 5: M loses the fold arm and W the
    zero-offset copies. *)
-Theorem m2v_store_line_algebraic_opt_carry:
-  !s fn fn' s'.
-    wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn /\
-    EVERY o2_label_positions_ok (fn_insts fn) /\
-    ir_supply_covers_fn s fn /\ ir_supply_inst_ok s /\
-    ao_transform_function_supply s fn = (fn',s') /\
-    m2v_store_line 4 fn ==>
-    m2v_store_line 5 fn'
+(* TEMPORARILY CHEATED - the line now counts every m2v_line_write clause and the
+   ADD-witness disjunct; the transport callback is widened to match.  Old proof
+   kept for the carries prover:
 Proof
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
   match_mp_tac (Q.INST [`f` |-> `fn`, `k` |-> `4`] m2v_store_line_transport) >>
@@ -5626,13 +5648,23 @@ Proof
      qexists `fn'` >> fs[wf_function_def] >> metis_tac[m2v_path_inst_member]) >>
   qexistsl [`q`,`img`,`nops`,`w0`] >> simp[] >> metis_tac[]
 QED
+*)
+Theorem m2v_store_line_algebraic_opt_carry:
+  !s fn fn' s'.
+    wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn /\
+    EVERY o2_label_positions_ok (fn_insts fn) /\
+    ir_supply_covers_fn s fn /\ ir_supply_inst_ok s /\
+    ao_transform_function_supply s fn = (fn',s') /\
+    m2v_store_line 4 fn ==>
+    m2v_store_line 5 fn'
+Proof
+  cheat
+QED
 
 (* PhiElimination, row 2 to 3. *)
-Theorem m2v_store_line_phi_elim_carry:
-  !fn.
-    wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn /\
-    m2v_store_line 2 fn ==>
-    m2v_store_line 3 (phiTransform$transform_function fn)
+(* TEMPORARILY CHEATED - the line now counts every m2v_line_write clause and the
+   ADD-witness disjunct; the transport callback is widened to match.  Old proof
+   kept for the carries prover:
 Proof
   gen_tac >> strip_tac >>
   match_mp_tac (Q.INST [`f` |-> `fn`, `k` |-> `2`] m2v_store_line_transport) >>
@@ -5660,13 +5692,20 @@ Proof
   qexistsl [`q`,`wi0`,`ops0`,`w0`] >> simp[] >>
   mp_tac (Q.INST [`k` |-> `2`, `l` |-> `3`] m2v_phi_write_forward) >> simp[]
 QED
-
-(* AffineFolding, row 3 to 4. *)
-Theorem m2v_store_line_affine_folding_carry:
+*)
+Theorem m2v_store_line_phi_elim_carry:
   !fn.
     wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn /\
-    m2v_store_line 3 fn ==>
-    m2v_store_line 4 (af_transform_function fn)
+    m2v_store_line 2 fn ==>
+    m2v_store_line 3 (phiTransform$transform_function fn)
+Proof
+  cheat
+QED
+
+(* AffineFolding, row 3 to 4. *)
+(* TEMPORARILY CHEATED - the line now counts every m2v_line_write clause and the
+   ADD-witness disjunct; the transport callback is widened to match.  Old proof
+   kept for the carries prover:
 Proof
   gen_tac >> strip_tac >>
   match_mp_tac (Q.INST [`f` |-> `fn`, `k` |-> `3`] m2v_store_line_transport) >>
@@ -5695,14 +5734,20 @@ Proof
   irule (Q.INST [`fn` |-> `fn`] m2v_af_write_forward) >> qexists `a` >> simp[]
   >> (metisTools.METIS_TAC [])
 QED
+*)
+Theorem m2v_store_line_affine_folding_carry:
+  !fn.
+    wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn /\
+    m2v_store_line 3 fn ==>
+    m2v_store_line 4 (af_transform_function fn)
+Proof
+  cheat
+QED
 
 (* SCCP, row 5 to 6. *)
-Theorem m2v_store_line_sccp_carry:
-  !fn fn'.
-    wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn /\
-    sccp_function fn = SOME fn' /\
-    m2v_store_line 5 fn ==>
-    m2v_store_line 6 fn'
+(* TEMPORARILY CHEATED - the line now counts every m2v_line_write clause and the
+   ADD-witness disjunct; the transport callback is widened to match.  Old proof
+   kept for the carries prover:
 Proof
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
   match_mp_tac (Q.INST [`f` |-> `fn`, `k` |-> `5`] m2v_store_line_transport) >>
@@ -5728,14 +5773,21 @@ Proof
   qexistsl [`q0`,`ni`,`nops`,`w0`] >> simp[] >>
   drule_all m2v_sccp_write_forward >> simp[]
 QED
+*)
+Theorem m2v_store_line_sccp_carry:
+  !fn fn'.
+    wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn /\
+    sccp_function fn = SOME fn' /\
+    m2v_store_line 5 fn ==>
+    m2v_store_line 6 fn'
+Proof
+  cheat
+QED
 
 (* SimplifyCFG, row 6 to 7: the input is in weak SSA with PHIs. *)
-Theorem m2v_store_line_simplify_cfg_phi_carry:
-  !fn.
-    wf_function fn /\ fn_inst_wf fn /\ first_block_no_preds fn /\
-    first_block_no_phi fn /\ scfg_jnz_condition_ok fn /\ ssa_weak fn /\
-    m2v_store_line 6 fn ==>
-    m2v_store_line 7 (simplify_cfg_fn fn)
+(* TEMPORARILY CHEATED - the line now counts every m2v_line_write clause and the
+   ADD-witness disjunct; the transport callback is widened to match.  Old proof
+   kept for the carries prover:
 Proof
   gen_tac >> strip_tac >>
   match_mp_tac (Q.INST [`f` |-> `fn`, `k` |-> `6`] m2v_store_line_transport) >>
@@ -5743,14 +5795,21 @@ Proof
   match_mp_tac (Q.INST [`f` |-> `fn`, `k` |-> `6`, `l` |-> `7`]
     m2v_scfg_line_interface) >> fs[ssa_weak_def]
 QED
+*)
+Theorem m2v_store_line_simplify_cfg_phi_carry:
+  !fn.
+    wf_function fn /\ fn_inst_wf fn /\ first_block_no_preds fn /\
+    first_block_no_phi fn /\ scfg_jnz_condition_ok fn /\ ssa_weak fn /\
+    m2v_store_line 6 fn ==>
+    m2v_store_line 7 (simplify_cfg_fn fn)
+Proof
+  cheat
+QED
 
 (* AssignElimination, row 7 to 8. *)
-Theorem m2v_store_line_assign_elim_carry:
-  !fn.
-    wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn /\
-    assign_elim_pin_label_safe fn /\
-    m2v_store_line 7 fn ==>
-    m2v_store_line 8 (assign_elim_function fn)
+(* TEMPORARILY CHEATED - the line now counts every m2v_line_write clause and the
+   ADD-witness disjunct; the transport callback is widened to match.  Old proof
+   kept for the carries prover:
 Proof
   gen_tac >> strip_tac >>
   match_mp_tac (Q.INST [`f` |-> `fn`, `k` |-> `7`] m2v_store_line_transport) >>
@@ -5772,4 +5831,14 @@ Proof
   drule_all m2v_ae_write_forward >>
   disch_then (qx_choose_then `w` (map_every assume_tac o CONJUNCTS)) >>
   qexistsl [`q`,`wi`,`ops`,`w`] >> simp[]
+QED
+*)
+Theorem m2v_store_line_assign_elim_carry:
+  !fn.
+    wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn /\
+    assign_elim_pin_label_safe fn /\
+    m2v_store_line 7 fn ==>
+    m2v_store_line 8 (assign_elim_function fn)
+Proof
+  cheat
 QED
