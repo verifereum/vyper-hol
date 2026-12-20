@@ -73,6 +73,7 @@ Ancestors
   loweringShapeProps
   runtimeUnitShapeMods ctorDeployShapeMods
   ctorShapeProps ctorUnitShape
+  packagedInternalLiveness
   intCallStep extCallOracleStep intCallLookup intCallCallee intCallResult intCallReturnMem intCallFrame intCallReturn valueCopy
   bodyFullShadowBodyInvLowering
   bodyFullPredsMods
