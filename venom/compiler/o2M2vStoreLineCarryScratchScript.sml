@@ -9470,46 +9470,6 @@ Proof
   cheat
 QED
 
-(* SCCP, row 5 to 6. *)
-(* TEMPORARILY CHEATED - the line now counts every m2v_line_write clause and the
-   ADD-witness disjunct; the transport callback is widened to match.  Old proof
-   kept for the carries prover:
-Proof
-  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
-  match_mp_tac (Q.INST [`f` |-> `fn`, `k` |-> `5`] m2v_store_line_transport) >>
-  conj_tac >- first_assum ACCEPT_TAC >> rpt gen_tac >>
-  disch_then (map_every assume_tac o CONJUNCTS) >>
-  drule_all m2v_sccp_guard_back >> disch_then (map_every assume_tac o CONJUNCTS) >>
-  `!bb n w c. m2v_write_member 5 fn ao w ==>
-    const_lookup (df_at sccp_bottom (sccp_df_analyze fn) bb n).sl_vals w <> CL_Const c` by
-    (rpt gen_tac >> strip_tac >> drule_all m2v_sccp_write_vars_not_const >> simp[]) >>
-  conj_tac >- simp[] >>
-  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
-  drule_all m2v_sccp_site_transport >> disch_then (map_every assume_tac o CONJUNCTS) >>
-  drule_all (Q.INST [`ni` |-> `EL j bb.bb_instructions`, `nb` |-> `bb`] m2v_sccp_read_site
-    |> SIMP_RULE (srw_ss()) []) >>
-  disch_then (qx_choose_then `bb0` (qx_choose_then `tail` (map_every assume_tac o CONJUNCTS))) >>
-  qexistsl [`bb0`,`j`,`v`,`tail`,`path`] >> conj_tac
-  >- (simp[] >> metis_tac[m2v_sccp_addr_back, m2v_sccp_alloca_before]) >>
-  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
-  `!b n c. const_lookup (df_at sccp_bottom (sccp_df_analyze fn) b n).sl_vals w0 <> CL_Const c`
-    by metis_tac[] >>
-  drule_all m2v_sccp_writer_before >>
-  disch_then (qx_choose_then `ni` (qx_choose_then `nops` (map_every assume_tac o CONJUNCTS))) >>
-  qexistsl [`q0`,`ni`,`nops`,`w0`] >> simp[] >>
-  drule_all m2v_sccp_write_forward >> simp[]
-QED
-*)
-Theorem m2v_store_line_sccp_carry:
-  !fn fn'.
-    wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn /\
-    sccp_function fn = SOME fn' /\
-    m2v_store_line 5 fn ==>
-    m2v_store_line 6 fn'
-Proof
-  cheat
-QED
-
 (* SimplifyCFG, row 6 to 7: the input is in weak SSA with PHIs. *)
 (* TEMPORARILY CHEATED - the line now counts every m2v_line_write clause and the
    ADD-witness disjunct; the transport callback is widened to match.  Old proof
