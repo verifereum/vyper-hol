@@ -27,7 +27,8 @@ Ancestors unitLabelMapIdentity[qualified,ignore_grammar]
   cfgTransform cfgTransformProps
   affineFoldingCorrectness affineFoldingProofs dfgAnalysisProps
   o2ScfgDjumpSccp sccpCorrectnessProofs
-  o2M2vStoreTrialScratch o2M2vStoreWriteHelpersScratch relation cfgDefs context mem2varDefs dfgDefs
+  o2M2vStoreTrialScratch o2M2vW1BypassScratch o2M2vStoreWriteHelpersScratch
+  relation cfgDefs context mem2varDefs dfgDefs
   venomPipelineRunner venomPassSchedule finite_map simplifyCfgWfssa
   simplifyCfgChainDataflow simplifyCfgBypassDataflow simplifyCfgPhiRepair
   simplifyCfgSsaform venomWfProps venomExecProofs sccpSound
@@ -5055,6 +5056,143 @@ Proof
   drule_all m2v_w1_counted_write_push >> simp[]
 QED
 
+Theorem m2v_w1_prune_line[local]:
+  wf_function f /\ fn_inst_wf f /\ fn_defs_reach_uses f /\
+  EVERY (\i. i.inst_opcode <> PHI) (fn_insts f) /\ m2v_store_line 0 f ==>
+  m2v_store_line 0 (remove_unreachable_blocks f)
+Proof
+  strip_tac >>
+  `fn_inst_ids_distinct f` by fs[wf_function_def] >>
+  mp_tac (Q.INST [`g` |-> `remove_unreachable_blocks f`] m2v_scfg_restrict_data) >>
+  (impl_tac >- simp[]) >> disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
+  match_mp_tac (Q.INST [`f` |-> `f`] (REWRITE_RULE [AND_IMP_INTRO] m2v_w1_line_step)) >>
+  asm_rewrite_tac[remove_unreachable_blocks_entry] >> rpt gen_tac >> strip_tac >>
+  qexistsl [`bb`, `j`, `path`] >>
+  mp_tac (Q.INST [`g` |-> `remove_unreachable_blocks f`] m2v_scfg_prune_prefix) >>
+  (impl_tac >- simp[]) >> disch_then (qspecl_then [`path`, `bb`, `j`] mp_tac) >>
+  (impl_tac >- simp[]) >> disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
+  qpat_x_assum `fn_entry_label f = fn_entry_label (remove_unreachable_blocks f)` kall_tac >>
+  simp[] >> rpt gen_tac >> strip_tac >> irule m2v_w1_add_prune >>
+  asm_rewrite_tac[remove_unreachable_blocks_entry] >>
+  qexists `a` >> asm_rewrite_tac[]
+QED
+
+Theorem m2v_w1_cut_noncontrol[local]:
+  (MEM i.inst_opcode [ALLOCA; ASSIGN; ADD; SUB] \/ mem_write_ops i <> NONE \/
+   i.inst_opcode = INVOKE \/ i.inst_opcode = ALLOCA) ==>
+  i.inst_opcode <> PHI /\ ~is_terminator i.inst_opcode
+Proof
+  strip_tac
+  >- (irule m2v_scfg_protected_noncontrol >> simp[])
+  >- (irule m2v_scfg_protected_noncontrol >> simp[]) >>
+  simp[is_terminator_def]
+QED
+
+Theorem m2v_w1_merge_line[local]:
+  wf_function f /\ fn_inst_wf f /\ first_block_no_preds f /\ fn_defs_reach_uses f /\
+  EVERY (\i. i.inst_opcode <> PHI) (fn_insts f) /\ m2v_store_line 0 f /\
+  lookup_block a.bb_label f.fn_blocks = SOME a /\
+  lookup_block b.bb_label f.fn_blocks = SOME b /\ can_merge_blocks f a b /\
+  g = f with fn_blocks := update_succ_phi_labels b.bb_label a.bb_label
+    (replace_block a.bb_label (merge_blocks a b) (remove_block b.bb_label f.fn_blocks))
+    (bb_succs (merge_blocks a b)) ==>
+  m2v_store_line 0 g
+Proof
+  disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
+  drule_all m2v_scfg_merge_data >> disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
+  mp_tac (Q.INST
+    [`P` |-> `\i. MEM i.inst_opcode [ALLOCA; ASSIGN; ADD; SUB] \/
+                    mem_write_ops i <> NONE \/ i.inst_opcode = INVOKE`,
+     `Q` |-> `\i. i.inst_opcode = ALLOCA`,
+     `C` |-> `\i. i.inst_opcode = MLOAD \/ i.inst_opcode = RETURN`]
+    m2v_w1_merge_exact_cut) >>
+  (impl_tac >- (asm_rewrite_tac[] >> BETA_TAC >> conj_tac
+                 >- metis_tac[m2v_w1_cut_noncontrol] >> rpt gen_tac >>
+                 disch_then (DISJ_CASES_THEN SUBST1_TAC) >> simp[])) >>
+  simp_tac bool_ss [LET_THM] >>
+  disch_then (CONJUNCTS_THEN2 assume_tac (mk_asm "cut")) >>
+  qpat_x_assum `g = _` (mk_asm "merge") >>
+  match_mp_tac (Q.INST [`f` |-> `f`] (REWRITE_RULE [AND_IMP_INTRO] m2v_w1_line_step)) >>
+  asm_rewrite_tac[] >> rpt gen_tac >>
+  disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
+  asm_x "cut" (qspecl_then [`path`, `bb`, `j`] mp_tac) >>
+  (impl_tac >- asm_rewrite_tac[]) >>
+  disch_then (qx_choose_then `bb0` (REPEAT_TCL CONJUNCTS_THEN assume_tac)) >>
+  qexistsl [`bb0`, `if LAST path = a.bb_label /\ LENGTH (FRONT a.bb_instructions) <= j
+                     then j - LENGTH (FRONT a.bb_instructions) else j`,
+            `FLAT (MAP (\l. if l = a.bb_label then [a.bb_label;b.bb_label] else [l]) (FRONT path)) ++
+             (if LAST path = a.bb_label /\ LENGTH (FRONT a.bb_instructions) <= j
+              then [a.bb_label;b.bb_label] else [LAST path])`] >>
+  asm_rewrite_tac[] >> conj_tac
+  >- (rpt gen_tac >> disch_tac >> qexists `rest` >> asm_rewrite_tac[]) >>
+  conj_tac >- (simp_tac bool_ss [] >> asm_rewrite_tac[]) >>
+  rpt gen_tac >> strip_tac >> irule m2v_add_witness_scfg_merge >>
+  asm_rewrite_tac[] >> conj_tac >- (qexists `HD path` >> asm_rewrite_tac[]) >>
+  simp_tac (srw_ss()) [] >> qexistsl [`a`, `b`, `f`, `j`] >>
+  asm "merge" (fn th => simp[th])
+QED
+
+Theorem m2v_w1_bypass_line[local]:
+  wf_function f /\ fn_inst_wf f /\ first_block_no_preds f /\ scfg_jnz_condition_ok f /\
+  fn_defs_reach_uses f /\ EVERY (\i. i.inst_opcode <> PHI) (fn_insts f) /\
+  wf_function g /\ fn_inst_wf g /\ EVERY (\i. i.inst_opcode <> PHI) (fn_insts g) /\
+  lookup_block a.bb_label f.fn_blocks = SOME a /\
+  lookup_block b.bb_label f.fn_blocks = SOME b /\ can_bypass_jump f a b /\
+  do_merge_jump f a b lm = SOME (g,lm') /\ m2v_store_line 0 f ==>
+  m2v_store_line 0 g
+Proof
+  disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
+  drule_all m2v_scfg_bypass_data >> disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
+  `?target. bb_succs b = [target]` by
+    (`LENGTH (bb_succs b) = 1` by fs[can_bypass_jump_def, num_succs_def] >>
+     Cases_on `bb_succs b` >> gvs[]) >>
+  rename1 `bb_succs b = [target]` >>
+  mp_tac (Q.INST
+    [`P` |-> `\i. MEM i.inst_opcode [ALLOCA; ASSIGN; ADD; SUB] \/
+                    mem_write_ops i <> NONE \/ i.inst_opcode = INVOKE`,
+     `Q` |-> `\i. i.inst_opcode = ALLOCA`,
+     `C` |-> `\i. i.inst_opcode = MLOAD \/ i.inst_opcode = RETURN`]
+    m2v_w1_bypass_exact_cut) >>
+  (impl_tac >- (asm_rewrite_tac[] >> BETA_TAC >> metis_tac[m2v_w1_cut_noncontrol])) >>
+  simp_tac bool_ss [LET_THM] >>
+  disch_then (CONJUNCTS_THEN2 assume_tac (mk_asm "cut")) >>
+  match_mp_tac (Q.INST [`f` |-> `f`] (REWRITE_RULE [AND_IMP_INTRO] m2v_w1_line_step)) >>
+  asm_rewrite_tac[] >> rpt gen_tac >>
+  disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
+  asm_x "cut" (qspecl_then [`path`, `bb`, `j`] mp_tac) >>
+  (impl_tac >- asm_rewrite_tac[]) >>
+  disch_then (qx_choose_then `bb0` (REPEAT_TCL CONJUNCTS_THEN assume_tac)) >>
+  qabbrev_tac `path0 = FLAT (MAPi (\n l.
+    if l = a.bb_label /\ SUC n < LENGTH path /\ EL (SUC n) path = target
+    then [a.bb_label;b.bb_label] else [l]) path)` >>
+  qexistsl [`bb0`, `j`, `path0`] >>
+  asm_simp_tac bool_ss [] >> conj_tac >- first_assum ACCEPT_TAC >>
+  rpt gen_tac >> strip_tac >> irule m2v_w1_add_bypass >>
+  asm_rewrite_tac[] >> conj_tac >- (qexists `HD path` >> asm_rewrite_tac[]) >>
+  qexistsl [`a`, `b`, `f`, `lm`, `lm'`, `path0`, `target`] >>
+  asm_rewrite_tac[] >> simp[Abbr `path0`]
+QED
+
+Theorem m2v_w1_row[local]:
+  m2v_store_line 0 f ==> m2v_store_line 1 f
+Proof
+  `!ao v. m2v_addr_member 1 f ao v ==> m2v_addr_member 0 f ao v` by
+    (gen_tac >>
+     mp_tac (Q.INST [`k` |-> `1`, `l` |-> `0`, `fn` |-> `f`] m2v_addr_member_row) >> simp[]) >>
+  `!ao v. m2v_write_member 0 f ao v ==> m2v_write_member 1 f ao v` by
+    (gen_tac >>
+     mp_tac (Q.INST [`k` |-> `0`, `l` |-> `1`] m2v_write_member_row) >> simp[]) >>
+  `!ao i. m2v_line_write 0 f ao i ==> m2v_line_write 1 f ao i` by
+    (simp[m2v_line_write_def] >> metis_tac[]) >>
+  `!ao path. m2v_add_witness 0 f ao path NONE ==> m2v_add_witness 1 f ao path NONE` by
+    (simp[m2v_add_witness_def] >> metis_tac[]) >>
+  strip_tac >> match_mp_tac (Q.INST [`f` |-> `f`, `k` |-> `0`] m2v_store_line_transport) >>
+  simp[] >> rpt gen_tac >> disch_then (CONJUNCTS_THEN assume_tac) >>
+  qexistsl [`a`, `ao`] >> conj_tac >- metis_tac[] >>
+  rpt gen_tac >> disch_then (CONJUNCTS_THEN assume_tac) >>
+  qexistsl [`bb`, `j`, `v`, `rest`, `path`] >> simp[] >> metis_tac[]
+QED
+
 (* ===== Phi elimination: source copy chains and protected sites ===== *)
 
 Theorem m2v_phi_var_operand[local]:
@@ -6070,17 +6208,6 @@ Proof
 QED
 
 (* Hypotheses as simplify_cfg_o2_first_step's, plus the line at row 0. *)
-(* TEMPORARILY CHEATED - the line now counts every m2v_line_write clause and the
-   ADD-witness disjunct; the transport callback is widened to match.  Old proof
-   kept for the carries prover:
-Proof
-  gen_tac >> strip_tac >>
-  match_mp_tac (Q.INST [`f` |-> `fn`, `k` |-> `0`] m2v_store_line_transport) >>
-  conj_tac >- first_assum ACCEPT_TAC >>
-  match_mp_tac (Q.INST [`f` |-> `fn`, `k` |-> `0`, `l` |-> `1`]
-    m2v_scfg_line_interface) >> simp[]
-QED
-*)
 Theorem m2v_store_line_simplify_cfg_carry:
   !fn.
     wf_function fn /\ fn_inst_wf fn /\ first_block_no_preds fn /\
@@ -6089,7 +6216,29 @@ Theorem m2v_store_line_simplify_cfg_carry:
     m2v_store_line 0 fn ==>
     m2v_store_line 1 (simplify_cfg_fn fn)
 Proof
-  cheat
+  gen_tac >> strip_tac >> irule m2v_w1_row >>
+  mp_tac (Q.SPECL [`\(f:ir_function) (g:ir_function). T`,
+    `\f. (wf_function f /\ fn_inst_wf f /\ first_block_no_preds f /\
+           scfg_jnz_condition_ok f /\ fn_defs_reach_uses f /\
+           EVERY (\i. i.inst_opcode <> PHI) (fn_insts f)) /\ m2v_store_line 0 f`]
+    m2v_scfg_iter_lift) >>
+  simp_tac bool_ss [] >> impl_tac
+  >- (rpt conj_tac >> rpt gen_tac >>
+      disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac)
+      >- fs[wf_function_def]
+      >- (conj_tac
+          >- (match_mp_tac (cj 1 m2v_w1_static_edits) >> asm_rewrite_tac[]) >>
+          irule m2v_w1_prune_line >> asm_rewrite_tac[])
+      >- (drule m2v_w1_fix_all_phis_id >> disch_then SUBST1_TAC >> asm_rewrite_tac[])
+      >- (drule_all m2v_w1_subst_id >> disch_then SUBST1_TAC >> asm_rewrite_tac[])
+      >- (conj_tac
+          >- (mp_tac (Q.SPECL [`f`, `a`, `b`] (cj 2 m2v_w1_static_edits)) >> simp[]) >>
+          irule m2v_w1_merge_line >> qexistsl [`a`, `b`, `f`] >> asm_rewrite_tac[]) >>
+      drule_all (cj 3 m2v_w1_static_edits) >>
+      disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
+      conj_tac >- asm_rewrite_tac[] >>
+      drule_all m2v_w1_bypass_line >> disch_then ACCEPT_TAC) >>
+  disch_then (qspec_then `fn` mp_tac) >> asm_rewrite_tac[] >> simp[]
 QED
 
 (* A local constant run gives an operand range independently of any
