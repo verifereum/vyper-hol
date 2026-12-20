@@ -9,6 +9,7 @@ Ancestors
   venomWeakSsaDefs o1ContractMakeSsaPtrOk makeSsaCurrentLockstepShape
   makeSsaOrder simplifyCfgStruct venomInst venomWf list rich_list
   makeSsaCurrentWfSsa makeSsaCurrentHistoryOwner makeSsaCurrentCertificate
+  makeSsaCurrentPlacementDefs
   makeSsaCurrentSingleNonphiDef makeSsaCurrentAllocation makeSsaRfAllocation
   makeSsaCurrentOccurrence venomInstructionPositionProps
   makeSsaCurrentTreeTrace makeSsaCurrentTokens venomExecProps alist
@@ -34,29 +35,6 @@ Ancestors
    on the lifted prefix, a counted write (every m2v_line_write clause) or the
    ADD witness, to the output path; either may land in either disjunct.
    Together they are equivalent to carrying the whole disjunction. *)
-(* TEMPORARILY CHEATED - the line now counts every m2v_line_write clause and the
-   ADD-witness disjunct; the transport callback is widened to match.  Old proof
-   kept for the carries prover:
-Proof
-  pure_rewrite_tac[m2v_store_line_def] >>
-  disch_then (CONJUNCTS_THEN2 (mk_asm "old_line") (mk_asm "pullback")) >>
-  map_every qx_gen_tac [`a`, `ao`] >> disch_tac >>
-  asm_x "pullback" (qspecl_then [`a`, `ao`] mp_tac) >>
-  (impl_tac >- first_assum ACCEPT_TAC) >>
-  disch_then (CONJUNCTS_THEN2 (mk_asm "guard") (mk_asm "prefix")) >>
-  asm_x "old_line" (qspecl_then [`a`, `ao`] mp_tac) >>
-  (impl_tac >- asm_x "guard" ACCEPT_TAC) >>
-  disch_then (mk_asm "old_read") >>
-  map_every qx_gen_tac [`bb`, `j`, `v`, `rest`, `path`] >> disch_tac >>
-  asm_x "prefix" (qspecl_then [`bb`, `j`, `v`, `rest`, `path`] mp_tac) >>
-  (impl_tac >- first_assum ACCEPT_TAC) >>
-  disch_then (REPEAT_TCL CHOOSE_THEN
-    (CONJUNCTS_THEN2 (mk_asm "read") (mk_asm "write"))) >>
-  asm_x "read" (fn rd => asm_x "old_read" (mp_tac o C MATCH_MP rd)) >>
-  disch_then (REPEAT_TCL CHOOSE_THEN
-    (fn wr => asm_x "write" (ACCEPT_TAC o C MATCH_MP wr)))
-QED
-*)
 Theorem m2v_store_line_transport[local]:
   m2v_store_line k f /\
   (!a ao.
@@ -99,7 +77,23 @@ Theorem m2v_store_line_transport[local]:
                m2v_add_witness l g ao path NONE))) ==>
   m2v_store_line l g
 Proof
-  cheat
+  pure_rewrite_tac[m2v_store_line_def] >>
+  disch_then (CONJUNCTS_THEN2 (mk_asm "old_line") (mk_asm "pullback")) >>
+  map_every qx_gen_tac [`a`, `ao`] >> disch_tac >>
+  asm_x "pullback" (qspecl_then [`a`, `ao`] mp_tac) >>
+  (impl_tac >- first_assum ACCEPT_TAC) >>
+  disch_then (REPEAT_TCL CHOOSE_THEN
+    (CONJUNCTS_THEN2 (mk_asm "guard") (mk_asm "prefix"))) >>
+  asm_x "old_line" (qspecl_then [`a0`, `ao0`] mp_tac) >>
+  (impl_tac >- asm_x "guard" ACCEPT_TAC) >>
+  disch_then (mk_asm "old_read") >>
+  map_every qx_gen_tac [`bb`, `j`, `v`, `rest`, `path`] >> disch_tac >>
+  asm_x "prefix" (qspecl_then [`bb`, `j`, `v`, `rest`, `path`] mp_tac) >>
+  (impl_tac >- first_assum ACCEPT_TAC) >>
+  disch_then (REPEAT_TCL CHOOSE_THEN
+    (CONJUNCTS_THEN2 (mk_asm "read") (mk_asm "carry"))) >>
+  asm_x "read" (fn rd => asm_x "old_read" (mp_tac o C MATCH_MP rd)) >>
+  asm_x "carry" (fn th => metis_tac[th])
 QED
 
 Theorem m2v_write_offset_operand[local]:
@@ -431,8 +425,9 @@ Proof
   `~blocks_have_leading_phi fn.fn_blocks` by
     (irule m2v_mssa_no_leading_phi >> fs[fn_insts_def]) >>
   qexistsl_tac [`eb`,`renamed`,`A`,`H`,`events`,`V`] >>
-  gvs[simplify_current_phis_if_def, current_wf_phi_context_def, make_ssa_input_ok_def] >>
-  metis_tac[]
+  gvs[simplify_current_phis_if_def, current_wf_phi_context_def, make_ssa_input_ok_def,
+      make_ssa_retained_phis_non_degenerate_def, EVERY_MEM] >>
+  metis_tac[mssa_mem_fn_insts]
 QED
 
 Theorem m2v_mssa_history_site[local]:
