@@ -11718,7 +11718,7 @@ Proof
   >- stmt_plain_emit >> irule shape_step_return_mode >> simp[]
 QED
 
-Theorem compile_tuple_load_all_shape_mode[local]:
+Theorem compile_tuple_load_all_shape_mode:
   !tys cenv src_op off internal.
     shape_mode_step static internal compiler_label (\st. plain_operand st src_op)
       (compile_tuple_load_all cenv src_op tys off)
@@ -12417,7 +12417,7 @@ Resume compile_tuple_store_all_shape_mode[base]:
   simp[] >> first_x_assum irule >> simp[]
 QED
 
-Finalise compile_tuple_store_all_shape_mode[local]
+Finalise compile_tuple_store_all_shape_mode
 
 Theorem compile_tuple_unpack_shape_mode[local]:
   !cenv ty may_stage targets src internal.
