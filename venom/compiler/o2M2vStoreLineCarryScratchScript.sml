@@ -7693,6 +7693,445 @@ Proof
   simp[sccp_transfer_executable]
 QED
 
+(* The comparator passes preserve SCCP's selected PHI operands.  The edge
+   reads the predecessor map, not the map being updated by the PHIs. *)
+Theorem trial_cmp_phi_step[local]:
+  i.inst_opcode = PHI /\
+  DISJOINT (set (operand_vars i.inst_operands)) flipped /\
+  DISJOINT (set i.inst_outputs) flipped /\
+  (!x w. const_lookup va x = CL_Const w ==>
+    if x IN flipped then ?p. w = bool_to_word p /\
+      const_lookup vb x = CL_Const (bool_to_word (~p))
+    else const_lookup vb x = CL_Const w) /\
+  (!x w. const_lookup a.sl_vals x = CL_Const w ==>
+    if x IN flipped then ?p. w = bool_to_word p /\
+      const_lookup b.sl_vals x = CL_Const (bool_to_word (~p))
+    else const_lookup b.sl_vals x = CL_Const w) ==>
+  !x w. const_lookup (sccp_eval_phis_for_edge u va [i] a).sl_vals x = CL_Const w ==>
+    if x IN flipped then ?p. w = bool_to_word p /\
+      const_lookup (sccp_eval_phis_for_edge u vb [i] b).sl_vals x = CL_Const (bool_to_word (~p))
+    else const_lookup (sccp_eval_phis_for_edge u vb [i] b).sl_vals x = CL_Const w
+Proof
+  strip_tac >> simp[sccp_eval_phis_for_edge_def,sccp_eval_phi_for_edge_def] >>
+  Cases_on `i.inst_outputs` >> simp[] >> Cases_on `t` >> simp[] >>
+  Cases_on `FIND (\(lbl,op). lbl = u) (sccp_phi_pairs i.inst_operands)` >> simp[] >>
+  Cases_on `x` >> simp[] >>
+  rename1 `FIND _ _ = SOME (l,op)` >>
+  qx_gen_tac `y` >> gen_tac >> Cases_on `h = y` >> simp[const_lookup_def,FLOOKUP_UPDATE]
+  >- (`y NOTIN flipped` by fs[pred_setTheory.DISJOINT_ALT] >> simp[] >>
+      `MEM op i.inst_operands` by metis_tac[venomInstTheory.FIND_MEM,trial_ao_walk_phi_pair_mem] >>
+      fs[GSYM const_lookup_def] >> rpt strip_tac >> irule trial_cmp_exact_op >>
+      qexistsl [`va`,`flipped`,`i.inst_operands`] >> simp[]) >>
+  fs[const_lookup_def] >> metis_tac[]
+QED
+
+Theorem trial_cmp_phis[local]:
+  (!x w. const_lookup va x = CL_Const w ==>
+    if x IN flipped then ?p. w = bool_to_word p /\
+      const_lookup vb x = CL_Const (bool_to_word (~p))
+    else const_lookup vb x = CL_Const w) ==>
+  !xs a b.
+    (!i. MEM i xs /\ i.inst_opcode = PHI ==>
+      DISJOINT (set (operand_vars i.inst_operands)) flipped /\
+      DISJOINT (set i.inst_outputs) flipped) /\
+    (!x w. const_lookup a.sl_vals x = CL_Const w ==>
+      if x IN flipped then ?p. w = bool_to_word p /\
+        const_lookup b.sl_vals x = CL_Const (bool_to_word (~p))
+      else const_lookup b.sl_vals x = CL_Const w) ==>
+    !x w. const_lookup (sccp_eval_phis_for_edge u va xs a).sl_vals x = CL_Const w ==>
+      if x IN flipped then ?p. w = bool_to_word p /\
+        const_lookup (sccp_eval_phis_for_edge u vb xs b).sl_vals x = CL_Const (bool_to_word (~p))
+      else const_lookup (sccp_eval_phis_for_edge u vb xs b).sl_vals x = CL_Const w
+Proof
+  strip_tac >> Induct >- simp[sccp_eval_phis_for_edge_def] >>
+  simp[] >> rpt gen_tac >> strip_tac >>
+  Cases_on `h.inst_opcode = PHI`
+  >- (`DISJOINT (set (operand_vars h.inst_operands)) flipped /\
+        DISJOINT (set h.inst_outputs) flipped` by metis_tac[] >>
+      qpat_assum `!a b. _ ==> _` (qspecl_then
+        [`sccp_eval_phis_for_edge u va [h] a`,`sccp_eval_phis_for_edge u vb [h] b`] mp_tac) >>
+      `!x w. const_lookup (sccp_eval_phis_for_edge u va [h] a).sl_vals x = CL_Const w ==>
+        if x IN flipped then ?p. w = bool_to_word p /\
+          const_lookup (sccp_eval_phis_for_edge u vb [h] b).sl_vals x = CL_Const (bool_to_word (~p))
+        else const_lookup (sccp_eval_phis_for_edge u vb [h] b).sl_vals x = CL_Const w` by
+        (match_mp_tac trial_cmp_phi_step >> simp[]) >>
+      simp[sccp_eval_phis_cons,sccp_eval_phis_for_edge_def]) >>
+  qpat_assum `!a b. _ ==> _` (qspecl_then [`a`,`b`] mp_tac) >> simp[sccp_eval_phis_cons]
+QED
+
+Theorem trial_cmp_walk_block[local]:
+  lookup_block l fn.fn_blocks = SOME bb /\ bb.bb_instructions <> [] /\
+  edit (LAST bb.bb_instructions) = [LAST bb.bb_instructions] ==>
+  let bb' = bb with bb_instructions := FLAT (MAP edit bb.bb_instructions) in
+  lookup_block l (MAP (\b. b with bb_instructions := FLAT (MAP edit b.bb_instructions))
+    fn.fn_blocks) = SOME bb' /\
+  bb'.bb_instructions <> [] /\ LAST bb'.bb_instructions = LAST bb.bb_instructions /\
+  FRONT bb'.bb_instructions = FLAT (MAP edit (FRONT bb.bb_instructions))
+Proof
+  strip_tac >> simp[LET_THM,passSimulationPropsTheory.lookup_block_map] >>
+  `FLAT (MAP edit bb.bb_instructions) =
+    FLAT (MAP edit (FRONT bb.bb_instructions)) ++ [LAST bb.bb_instructions]` by
+    (`FRONT bb.bb_instructions ++ [LAST bb.bb_instructions] = bb.bb_instructions` by
+       metis_tac[APPEND_FRONT_LAST] >>
+     pop_assum (fn th => CONV_TAC (LHS_CONV (RAND_CONV (RAND_CONV (REWR_CONV (SYM th)))))) >> simp[]) >>
+  simp[rich_listTheory.FRONT_APPEND,rich_listTheory.LAST_APPEND_NOT_NIL]
+QED
+
+Theorem trial_cmp_walk_layout[local]:
+  lookup_block l fn.fn_blocks = SOME bb /\ bb.bb_instructions <> [] ==>
+  MEM (LAST bb.bb_instructions) (fn_insts fn) /\
+  EVERY (\i. MEM i (fn_insts fn)) (FRONT bb.bb_instructions) /\
+  EVERY (\i. MEM i (fn_insts fn)) bb.bb_instructions
+Proof
+  simp[EVERY_MEM] >> metis_tac[lookup_block_MEM,MEM_fn_insts,
+    rich_listTheory.MEM_FRONT_NOT_NIL,rich_listTheory.MEM_LAST_NOT_NIL]
+QED
+
+(* Factor the block geometry away from the relation at a fold/PHI boundary. *)
+Theorem trial_cmp_walk_observes[local]:
+  lookup_block v fn.fn_blocks = SOME B /\ B.bb_instructions <> [] /\
+  (LAST B.bb_instructions).inst_opcode = JNZ /\
+  (LAST B.bb_instructions).inst_operands = [c; Label t; Label e] /\
+  (u <> v ==> lookup_block u fn.fn_blocks = SOME P /\ P.bb_instructions <> [] /\
+     (LAST P.bb_instructions).inst_opcode = JMP /\
+     (LAST P.bb_instructions).inst_operands = [Label v]) /\
+  g = fn with fn_blocks := MAP (\b. b with bb_instructions := FLAT (MAP edit b.bb_instructions)) fn.fn_blocks /\
+  (!i. MEM i (fn_insts fn) /\ (i.inst_opcode = JMP \/ i.inst_opcode = JNZ) ==> edit i = [i]) /\
+  R (sccp_bottom with sl_executable := T) (sccp_bottom with sl_executable := T) /\
+  (!xs a b. EVERY (\i. MEM i (fn_insts fn)) xs /\ R a b ==>
+    R (FOLDL (\lat i. sccp_transfer_inst fn i lat) a xs)
+      (FOLDL (\lat i. sccp_transfer_inst fn i lat) b (FLAT (MAP edit xs)))) /\
+  (!p q. R p q ==>
+    R (sccp_eval_phis_for_edge u p.sl_vals B.bb_instructions (p with sl_targets := FEMPTY))
+      (sccp_eval_phis_for_edge u q.sl_vals (FLAT (MAP edit B.bb_instructions)) (q with sl_targets := FEMPTY))) /\
+  (!a b n. R a b /\ const_eval_operand a.sl_vals c = CL_Const n ==>
+    const_eval_operand b.sl_vals c = CL_Const n) ==>
+  ?P' B' c'.
+    lookup_block v g.fn_blocks = SOME B' /\ B'.bb_instructions <> [] /\
+    (LAST B'.bb_instructions).inst_opcode = JNZ /\
+    (LAST B'.bb_instructions).inst_operands = [c'; Label t; Label e] /\
+    (u <> v ==> lookup_block u g.fn_blocks = SOME P' /\ P'.bb_instructions <> [] /\
+       (LAST P'.bb_instructions).inst_opcode = JMP /\
+       (LAST P'.bb_instructions).inst_operands = [Label v]) /\
+    let z = sccp_bottom with sl_executable := T in
+    let p = FOLDL (\lat i. sccp_transfer_inst fn i lat) z (FRONT P.bb_instructions) in
+    let q = FOLDL (\lat i. sccp_transfer_inst g i lat) z (FRONT P'.bb_instructions) in
+    let a = if u = v then z else
+      sccp_eval_phis_for_edge u p.sl_vals B.bb_instructions (p with sl_targets := FEMPTY) in
+    let b = if u = v then z else
+      sccp_eval_phis_for_edge u q.sl_vals B'.bb_instructions (q with sl_targets := FEMPTY) in
+    let r = FOLDL (\lat i. sccp_transfer_inst fn i lat) a (FRONT B.bb_instructions) in
+    let r' = FOLDL (\lat i. sccp_transfer_inst g i lat) b (FRONT B'.bb_instructions) in
+    !n. const_eval_operand r.sl_vals c = CL_Const n ==>
+      ?n'. const_eval_operand r'.sl_vals c' = CL_Const n' /\ (n = 0w <=> n' = 0w)
+Proof
+  strip_tac >>
+  `sccp_transfer_inst g = sccp_transfer_inst fn` by metis_tac[trial_ao_walk_transfer_context] >>
+  pop_assum SUBST1_TAC >>
+  `!l bb. lookup_block l fn.fn_blocks = SOME bb /\ bb.bb_instructions <> [] /\
+      ((LAST bb.bb_instructions).inst_opcode = JMP \/ (LAST bb.bb_instructions).inst_opcode = JNZ) ==>
+    let bb' = bb with bb_instructions := FLAT (MAP edit bb.bb_instructions) in
+    lookup_block l g.fn_blocks = SOME bb' /\ bb'.bb_instructions <> [] /\
+    LAST bb'.bb_instructions = LAST bb.bb_instructions /\
+    FRONT bb'.bb_instructions = FLAT (MAP edit (FRONT bb.bb_instructions)) /\
+    EVERY (\i. MEM i (fn_insts fn)) (FRONT bb.bb_instructions)` by
+    (rpt gen_tac >> strip_tac >> drule_all trial_cmp_walk_layout >> strip_tac >>
+     simp[LET_THM] >>
+     mp_tac (Q.INST [`l` |-> `l`, `bb` |-> `bb`] trial_cmp_walk_block) >> simp[LET_THM]) >>
+  qexistsl [`P with bb_instructions := FLAT (MAP edit P.bb_instructions)`,
+            `B with bb_instructions := FLAT (MAP edit B.bb_instructions)`, `c`] >>
+  qpat_assum `!l bb. lookup_block _ _ = _ /\ _ ==> _`
+    (qspecl_then [`v`,`B`] (mp_tac o SIMP_RULE bool_ss [LET_THM])) >>
+  (impl_tac >- simp[]) >> disch_then strip_assume_tac >>
+  Cases_on `u = v`
+  >- (simp[] >> rpt gen_tac >> strip_tac >> qexists_tac `n` >> simp[] >>
+      metis_tac[]) >>
+  qpat_x_assum `u <> v ==> _` mp_tac >> simp[] >> strip_tac >>
+  qpat_assum `!l bb. lookup_block _ _ = _ /\ _ ==> _`
+    (qspecl_then [`u`,`P`] (mp_tac o SIMP_RULE bool_ss [LET_THM])) >>
+  (impl_tac >- simp[]) >> disch_then strip_assume_tac >>
+  gvs[] >> rpt gen_tac >> strip_tac >> qexists_tac `n` >> simp[] >>
+  metis_tac[]
+QED
+
+Theorem trial_cmp_walk_filter[local]:
+  !xs. (!i. MEM i xs ==>
+    (if i.inst_opcode = PHI then edit i = [i]
+     else EVERY (\j. j.inst_opcode <> PHI) (edit i))) ==>
+  FILTER (\i. i.inst_opcode = PHI) (FLAT (MAP edit xs)) =
+  FILTER (\i. i.inst_opcode = PHI) xs
+Proof
+  Induct >> simp[] >> strip_tac >> disch_tac >>
+  `FILTER (\i. i.inst_opcode = PHI) (FLAT (MAP edit xs)) =
+   FILTER (\i. i.inst_opcode = PHI) xs` by metis_tac[] >>
+  Cases_on `h.inst_opcode = PHI`
+  >- (`edit h = [h]` by metis_tac[] >> simp[FILTER_APPEND]) >>
+  `EVERY (\j. j.inst_opcode <> PHI) (edit h)` by metis_tac[] >>
+  simp[FILTER_APPEND,FILTER_EQ_NIL] >> fs[EVERY_MEM]
+QED
+
+Theorem trial_cmp_walk_unselected[local]:
+  ALL_DISTINCT (MAP (\i. i.inst_id) (fn_insts fn)) /\
+  ao_cmp_flip_scan (dfg_build_function fn) (fn_insts fn) = (flips,removes,inserts) /\
+  ao_name_inserts_supply s inserts = (named,s') /\ ir_supply_inst_ok s /\
+  MEM i (fn_insts fn) /\ ~is_comparator i.inst_opcode /\
+  i.inst_opcode <> ISZERO /\ i.inst_opcode <> ASSERT ==>
+  ao_cmp_flip_apply_inst flips removes named i = [i]
+Proof
+  strip_tac >> irule algebraicOptCmpCoherenceProofsTheory.ao_cmp_untouched_apply >>
+  `ALOOKUP flips i.inst_id = NONE` by
+    (Cases_on `ALOOKUP flips i.inst_id` >> simp[] >>
+     drule_all algebraicOptCmpCoherenceProofsTheory.ao_cmp_flip_lookup_cert >>
+     simp[algebraicOptCmpScanProofsTheory.ao_cmp_flip_cert_def,
+          algebraicOptCmpScanProofsTheory.ao_cmp_source_def]) >>
+  `~MEM i.inst_id removes` by
+    (strip_tac >> drule_all algebraicOptCmpCoherenceProofsTheory.ao_cmp_remove_lookup_cert >> simp[]) >>
+  simp[] >> Cases_on `ALOOKUP named i.inst_id` >> simp[] >>
+  PairCases_on `x` >> drule_all algebraicOptCmpCoherenceProofsTheory.ao_cmp_insert_apply >> simp[]
+QED
+
+Theorem trial_cmp_walk_phis_layout[local]:
+  ALL_DISTINCT (MAP (\i. i.inst_id) (fn_insts fn)) /\
+  ao_cmp_flip_scan (dfg_build_function fn) (fn_insts fn) = (flips,removes,inserts) /\
+  ao_name_inserts_supply s inserts = (named,s') /\ ir_supply_inst_ok s /\
+  EVERY (\i. MEM i (fn_insts fn)) xs ==>
+  sccp_eval_phis_for_edge u vs (FLAT (MAP (ao_cmp_flip_apply_inst flips removes named) xs)) a =
+  sccp_eval_phis_for_edge u vs xs a
+Proof
+  strip_tac >> `FILTER (\i. i.inst_opcode = PHI)
+    (FLAT (MAP (ao_cmp_flip_apply_inst flips removes named) xs)) =
+    FILTER (\i. i.inst_opcode = PHI) xs` by
+    (irule trial_cmp_walk_filter >> fs[EVERY_MEM] >> rpt strip_tac >>
+     Cases_on `i.inst_opcode = PHI` >> simp[]
+     >- (match_mp_tac trial_cmp_walk_unselected >> simp[is_comparator_def] >> metis_tac[]) >>
+     `MEM i (fn_insts fn)` by metis_tac[] >>
+     drule_all algebraicOptCmpLayoutProofsTheory.ao_cmp_nonphi_chunk >>
+     disch_then (qspec_then `named` mp_tac) >> simp[EVERY_MEM]) >>
+  metis_tac[trial_ao_walk_phis_filter]
+QED
+
+Theorem trial_cmp_walk_used_outputs[local]:
+  ir_supply_covers_fn s fn /\ MEM i (fn_insts fn) /\ MEM x i.inst_outputs ==>
+  MEM x s.irs_used_vars
+Proof
+  strip_tac >> drule_all algebraicOptCmpCoherenceProofsTheory.ao_cmp_covered_inst_vars >>
+  simp[pred_setTheory.SUBSET_DEF,inst_ir_vars_def]
+QED
+
+Theorem trial_cmp_walk_fold_support[local]:
+  EVERY (\i. MEM i (fn_insts fn)) xs /\ ir_supply_covers_fn s fn /\
+  (!x w. const_lookup a.sl_vals x = CL_Const w ==> MEM x s.irs_used_vars) ==>
+  !x w. const_lookup (FOLDL (\lat i. sccp_transfer_inst fn i lat) a xs).sl_vals x = CL_Const w ==>
+  MEM x s.irs_used_vars
+Proof
+  simp[EVERY_MEM] >> rpt strip_tac >> CCONTR_TAC >>
+  `!i. MEM i xs ==> ~MEM x i.inst_outputs` by metis_tac[trial_cmp_walk_used_outputs] >>
+  drule trial_sccp_fold_non_output >> metis_tac[]
+QED
+
+Theorem trial_cmp_walk_phis_support[local]:
+  EVERY (\i. MEM i (fn_insts fn)) xs /\ ir_supply_covers_fn s fn /\
+  (!x w. const_lookup p.sl_vals x = CL_Const w ==> MEM x s.irs_used_vars) ==>
+  !x w. const_lookup (sccp_eval_phis_for_edge u p.sl_vals xs
+     (p with sl_targets := FEMPTY)).sl_vals x = CL_Const w ==>
+  MEM x s.irs_used_vars
+Proof
+  simp[EVERY_MEM] >> rpt strip_tac >> CCONTR_TAC >>
+  `!i. MEM i xs /\ i.inst_opcode = PHI ==> ~MEM x i.inst_outputs` by
+    metis_tac[trial_cmp_walk_used_outputs] >>
+  drule sccp_eval_phis_preserves_non_phi >>
+  disch_then (qspecl_then [`u`,`p.sl_vals`,`p with sl_targets := FEMPTY`] assume_tac) >>
+  fs[const_lookup_def] >> metis_tac[]
+QED
+
+Theorem m2v_ao_walk_cmp_observes:
+  wf_function fn /\ fn_inst_wf fn /\ ssa_form fn /\
+  ir_supply_covers_fn s fn /\ ir_supply_inst_ok s /\
+  ao_cmp_flip_function_supply (dfg_build_function fn) s fn = (g,s') /\
+  lookup_block v fn.fn_blocks = SOME B /\ B.bb_instructions <> [] /\
+  (LAST B.bb_instructions).inst_opcode = JNZ /\
+  (LAST B.bb_instructions).inst_operands = [c; Label t; Label e] /\
+  (u <> v ==> lookup_block u fn.fn_blocks = SOME P /\ P.bb_instructions <> [] /\
+     (LAST P.bb_instructions).inst_opcode = JMP /\
+     (LAST P.bb_instructions).inst_operands = [Label v]) ==>
+  ?P' B' c'.
+    lookup_block v g.fn_blocks = SOME B' /\ B'.bb_instructions <> [] /\
+    (LAST B'.bb_instructions).inst_opcode = JNZ /\
+    (LAST B'.bb_instructions).inst_operands = [c'; Label t; Label e] /\
+    (u <> v ==> lookup_block u g.fn_blocks = SOME P' /\ P'.bb_instructions <> [] /\
+       (LAST P'.bb_instructions).inst_opcode = JMP /\
+       (LAST P'.bb_instructions).inst_operands = [Label v]) /\
+    let z = sccp_bottom with sl_executable := T in
+    let p = FOLDL (\lat i. sccp_transfer_inst fn i lat) z (FRONT P.bb_instructions) in
+    let q = FOLDL (\lat i. sccp_transfer_inst g i lat) z (FRONT P'.bb_instructions) in
+    let a = if u = v then z else
+      sccp_eval_phis_for_edge u p.sl_vals B.bb_instructions (p with sl_targets := FEMPTY) in
+    let b = if u = v then z else
+      sccp_eval_phis_for_edge u q.sl_vals B'.bb_instructions (q with sl_targets := FEMPTY) in
+    let r = FOLDL (\lat i. sccp_transfer_inst fn i lat) a (FRONT B.bb_instructions) in
+    let r' = FOLDL (\lat i. sccp_transfer_inst g i lat) b (FRONT B'.bb_instructions) in
+    !n. const_eval_operand r.sl_vals c = CL_Const n ==>
+      ?n'. const_eval_operand r'.sl_vals c' = CL_Const n' /\ (n = 0w <=> n' = 0w)
+Proof
+  strip_tac >>
+  Cases_on `ao_cmp_flip_scan (dfg_build_function fn) (fn_insts fn)` >>
+  rename1 `ao_cmp_flip_scan _ _ = (flips,actions)` >> PairCases_on `actions` >>
+  rename1 `ao_cmp_flip_scan _ _ = (flips,removes,inserts)` >>
+  Cases_on `NULL flips`
+  >- (`g = fn` by fs[ao_cmp_flip_function_supply_def] >>
+      qexistsl [`P`,`B`,`c`] >> simp[LET_THM] >> metis_tac[]) >>
+  Cases_on `ao_name_inserts_supply s inserts` >>
+  rename1 `ao_name_inserts_supply s inserts = (named,last)` >>
+  `g = ao_cmp_flip_apply_fn flips removes named fn /\ s' = last` by
+    fs[ao_cmp_flip_function_supply_def] >>
+  `ALL_DISTINCT (MAP (\i. i.inst_id) (fn_insts fn))` by
+    fs[wf_function_def,ao_fn_inst_ids_distinct_alt] >>
+  fs[ssa_form_def] >>
+  qabbrev_tac `flipped = ao_cmp_flipped (dfg_build_function fn) (fn_insts fn) flips` >>
+  qabbrev_tac `R = \a b. (a:sccp_lattice).sl_executable /\ (b:sccp_lattice).sl_executable /\
+    (!x w. const_lookup a.sl_vals x = CL_Const w ==> MEM x s.irs_used_vars) /\
+    (!x w. const_lookup a.sl_vals x = CL_Const w ==>
+      if x IN flipped then ?p. w = bool_to_word p /\
+        const_lookup b.sl_vals x = CL_Const (bool_to_word (~p))
+      else const_lookup b.sl_vals x = CL_Const w)` >>
+  mp_tac (Q.INST [`R` |-> `R`, `edit` |-> `ao_cmp_flip_apply_inst flips removes named`,
+    `g` |-> `ao_cmp_flip_apply_fn flips removes named fn`]
+    (SIMP_RULE bool_ss [LET_THM] trial_cmp_walk_observes)) >>
+  (reverse impl_tac >- simp[ao_cmp_flip_apply_fn_def]) >>
+  conj_tac >- simp[] >> conj_tac >- simp[] >>
+  conj_tac >- simp[] >> conj_tac >- simp[] >>
+  conj_tac >- simp[] >> conj_tac >- simp[ao_cmp_flip_apply_fn_def] >>
+  conj_tac
+  >- (rpt strip_tac >> match_mp_tac trial_cmp_walk_unselected >>
+      simp[is_comparator_def] >> metis_tac[]) >>
+  conj_tac >- simp[Abbr `R`] >>
+  conj_tac >- suspend "fold" >> conj_tac >- suspend "phis" >>
+  suspend "condition"
+QED
+
+Resume m2v_ao_walk_cmp_observes[fold]:
+  simp[Abbr `R`,trial_sccp_fold_executable] >> rpt gen_tac >> strip_tac >>
+  conj_tac >- (match_mp_tac trial_cmp_walk_fold_support >> simp[]) >>
+  mp_tac (Q.INST [`supply` |-> `s`,`supply'` |-> `last`] trial_ao_cmp_fold_slice) >>
+  `flipped = ao_cmp_flipped (dfg_build_function fn) (fn_insts fn) flips` by
+    simp[Abbr `flipped`] >>
+  asm_rewrite_tac[] >> disch_then (qspecl_then [`xs`,`a`,`b`] mp_tac) >>
+  (reverse impl_tac >- (disch_then ACCEPT_TAC)) >>
+  qpat_x_assum `flipped = _` SUBST_ALL_TAC >> asm_rewrite_tac[]
+QED
+
+Resume m2v_ao_walk_cmp_observes[phis]:
+  `EVERY (\i. MEM i (fn_insts fn)) B.bb_instructions` by
+    metis_tac[trial_cmp_walk_layout] >>
+  drule_all trial_cmp_walk_phis_layout >> disch_then (simp o single) >>
+  simp[Abbr `R`,trial_ao_walk_phis_executable] >> rpt gen_tac >> strip_tac >>
+  conj_tac >- (match_mp_tac trial_cmp_walk_phis_support >> simp[]) >>
+  mp_tac (Q.INST [`va` |-> `p.sl_vals`,`vb` |-> `q.sl_vals`] trial_cmp_phis) >>
+  asm_rewrite_tac[] >>
+  disch_then (qspecl_then [`B.bb_instructions`,`p with sl_targets := FEMPTY`,
+     `q with sl_targets := FEMPTY`] mp_tac) >> simp[] >>
+  (reverse impl_tac >- (disch_then ACCEPT_TAC)) >>
+  fs[EVERY_MEM,Abbr `flipped`] >> rpt strip_tac
+  >- (irule algebraicOptCmpCoherenceProofsTheory.ao_cmp_flipped_nonconsumer_reads >>
+      simp[] >> metis_tac[]) >>
+  irule algebraicOptCmpCoherenceProofsTheory.ao_cmp_flipped_noncomparator_writes >>
+  simp[is_comparator_def] >> metis_tac[]
+QED
+
+Resume m2v_ao_walk_cmp_observes[condition]:
+  simp[Abbr `R`] >> rpt gen_tac >> strip_tac >>
+  `MEM (LAST B.bb_instructions) (fn_insts fn)` by metis_tac[trial_cmp_walk_layout] >>
+  `DISJOINT (set (operand_vars (LAST B.bb_instructions).inst_operands)) flipped` by
+    (simp[Abbr `flipped`] >>
+     mp_tac (Q.INST [`inst` |-> `LAST B.bb_instructions`]
+       algebraicOptCmpCoherenceProofsTheory.ao_cmp_flipped_nonconsumer_reads) >> simp[]) >>
+  irule trial_cmp_exact_op >> qexistsl [`a.sl_vals`,`flipped`,
+    `(LAST B.bb_instructions).inst_operands`] >> simp[]
+QED
+
+Finalise m2v_ao_walk_cmp_observes
+
+Theorem trial_postcmp_walk_unselected[local]:
+  ~is_comparator i.inst_opcode ==> ao_post_flip_cmp_inst i = i
+Proof
+  Cases_on `i.inst_operands` >> simp[ao_post_flip_cmp_inst_def] >>
+  Cases_on `t` >> simp[ao_post_flip_cmp_inst_def] >>
+  Cases_on `t'` >> simp[ao_post_flip_cmp_inst_def]
+QED
+
+Theorem trial_postcmp_walk_expand[local]:
+  !xs. FLAT (MAP (\i. [ao_post_flip_cmp_inst i]) xs) = MAP ao_post_flip_cmp_inst xs
+Proof
+  Induct >> simp[]
+QED
+
+Theorem trial_postcmp_walk_phis_layout[local]:
+  sccp_eval_phis_for_edge u vs (MAP ao_post_flip_cmp_inst xs) a =
+  sccp_eval_phis_for_edge u vs xs a
+Proof
+  `FILTER (\i. i.inst_opcode = PHI) (MAP ao_post_flip_cmp_inst xs) =
+   FILTER (\i. i.inst_opcode = PHI) xs` by
+    (rewrite_tac[GSYM trial_postcmp_walk_expand] >> irule trial_cmp_walk_filter >>
+     rpt strip_tac >> Cases_on `i.inst_opcode = PHI` >>
+     simp[ao_post_flip_cmp_inst_shape,trial_postcmp_walk_unselected,is_comparator_def]) >>
+  metis_tac[trial_ao_walk_phis_filter]
+QED
+
+Theorem m2v_ao_walk_postcmp_observes:
+  wf_function fn /\ fn_inst_wf fn /\ g = ao_post_flip_cmp_function fn /\
+  lookup_block v fn.fn_blocks = SOME B /\ B.bb_instructions <> [] /\
+  (LAST B.bb_instructions).inst_opcode = JNZ /\
+  (LAST B.bb_instructions).inst_operands = [c; Label t; Label e] /\
+  (u <> v ==> lookup_block u fn.fn_blocks = SOME P /\ P.bb_instructions <> [] /\
+     (LAST P.bb_instructions).inst_opcode = JMP /\
+     (LAST P.bb_instructions).inst_operands = [Label v]) ==>
+  ?P' B' c'.
+    lookup_block v g.fn_blocks = SOME B' /\ B'.bb_instructions <> [] /\
+    (LAST B'.bb_instructions).inst_opcode = JNZ /\
+    (LAST B'.bb_instructions).inst_operands = [c'; Label t; Label e] /\
+    (u <> v ==> lookup_block u g.fn_blocks = SOME P' /\ P'.bb_instructions <> [] /\
+       (LAST P'.bb_instructions).inst_opcode = JMP /\
+       (LAST P'.bb_instructions).inst_operands = [Label v]) /\
+    let z = sccp_bottom with sl_executable := T in
+    let p = FOLDL (\lat i. sccp_transfer_inst fn i lat) z (FRONT P.bb_instructions) in
+    let q = FOLDL (\lat i. sccp_transfer_inst g i lat) z (FRONT P'.bb_instructions) in
+    let a = if u = v then z else
+      sccp_eval_phis_for_edge u p.sl_vals B.bb_instructions (p with sl_targets := FEMPTY) in
+    let b = if u = v then z else
+      sccp_eval_phis_for_edge u q.sl_vals B'.bb_instructions (q with sl_targets := FEMPTY) in
+    let r = FOLDL (\lat i. sccp_transfer_inst fn i lat) a (FRONT B.bb_instructions) in
+    let r' = FOLDL (\lat i. sccp_transfer_inst g i lat) b (FRONT B'.bb_instructions) in
+    !n. const_eval_operand r.sl_vals c = CL_Const n ==>
+      ?n'. const_eval_operand r'.sl_vals c' = CL_Const n' /\ (n = 0w <=> n' = 0w)
+Proof
+  strip_tac >>
+  qabbrev_tac `R = \a b. (a:sccp_lattice).sl_executable /\ (b:sccp_lattice).sl_executable /\
+    (!x w. const_lookup a.sl_vals x = CL_Const w ==> const_lookup b.sl_vals x = CL_Const w)` >>
+  mp_tac (Q.INST [`R` |-> `R`, `edit` |-> `\i. [ao_post_flip_cmp_inst i]`]
+    (SIMP_RULE bool_ss [LET_THM] trial_cmp_walk_observes)) >>
+  (reverse impl_tac >- simp[ao_post_flip_cmp_function_def,trial_postcmp_walk_expand,LET_THM]) >>
+  asm_rewrite_tac[] >>
+  conj_tac >- simp[ao_post_flip_cmp_function_def,trial_postcmp_walk_expand] >>
+  conj_tac
+  >- (rpt strip_tac >> simp[trial_postcmp_walk_unselected,is_comparator_def]) >>
+  conj_tac >- simp[Abbr `R`] >>
+  conj_tac
+  >- (simp[Abbr `R`,trial_postcmp_walk_expand,trial_sccp_fold_executable] >>
+      rpt gen_tac >> strip_tac >>
+      `EVERY inst_wf xs` by (fs[EVERY_MEM] >> metis_tac[fn_inst_wf_def,fn_insts_mem_block]) >>
+      qspecl_then [`xs`,`a`,`b`] mp_tac trial_ao_post_flip_cmp_slice >> asm_rewrite_tac[]) >>
+  conj_tac
+  >- (simp[Abbr `R`,trial_postcmp_walk_expand,trial_postcmp_walk_phis_layout,
+           trial_ao_walk_phis_executable] >>
+      rpt gen_tac >> strip_tac >>
+      mp_tac (Q.INST [`flipped` |-> `{}:string set`,`va` |-> `p.sl_vals`,
+        `vb` |-> `q.sl_vals`] trial_cmp_phis) >>
+      simp[] >> disch_then (qspecl_then [`B.bb_instructions`,`p with sl_targets := FEMPTY`,
+        `q with sl_targets := FEMPTY`] mp_tac) >> simp[]) >>
+  simp[Abbr `R`] >> rpt gen_tac >> strip_tac >>
+  Cases_on `c` >> gvs[const_eval_operand_def] >> metis_tac[]
+QED
+
 (* AlgebraicOptimization, row 4 to 5: M loses the fold arm and W the
    zero-offset copies. *)
 (* TEMPORARILY CHEATED - the line now counts every m2v_line_write clause and the
