@@ -1639,7 +1639,7 @@ Proof
   metis_tac[]
 QED
 
-Overload "le_memory_copy_sources"[local] = ``
+Overload "le_memory_copy_sources" = ``
   \fn bp graph.
     (!v. bp_get_ptrs bp v <> [] ==>
       dfg_get_def graph v = dfg_get_def (dfg_build_function fn) v) /\
@@ -1998,6 +1998,81 @@ Resume le_frozen_visit_key_demand[access]:
 QED
 
 Finalise le_frozen_visit_key_demand
+
+Overload "le_trace_key_demand" = ``
+  \C original s0 ctx k key.
+    ?fuel vs. vs = frame_visits [] (trace_function fuel C original s0) /\
+      k < LENGTH vs /\ le_key_demanded ctx vs k key /\
+      (!j. j < k ==> ~visit_exempt (EL j vs))``
+
+Theorem le_occ_join_key_demand:
+  wf_function original /\ fn_inst_wf original /\ wf_ssa original /\ first_block_no_phi original /\
+  le_reachable_ssa original /\ fn_entry_state original s0 /\ le_sites_ok C original s0 /\
+  FINITE R /\ affine_pointer_ops original R /\
+  (!inst out rest.
+    MEM inst (fn_insts original) /\
+    (inst.inst_opcode = ALLOCA \/ inst.inst_opcode = DALLOCA \/ inst.inst_opcode = BUMP) /\
+    inst.inst_outputs = out::rest ==> out IN R) /\
+  non_mem_addr_ok original R /\
+  le_configured_context ctx /\ ctx.lctx_dfg = dfg_build_function original /\
+  ctx.lctx_bp = bp_analyze (cfg_analyze original) original /\ wf_alias_sets ctx.lctx_aliases /\
+  le_occ_prefix C original s0 h i s /\ EVERY (le_occ_nonexempt original) h /\
+  FLOOKUP (unwrap_load_lattice (df_at NONE (load_analyze ctx original)
+    s.vs_current_bb s.vs_inst_idx)) key = SOME ops /\ 1 < LENGTH ops /\
+  le_trace_key_demand C original s0 ctx (LENGTH (le_occ_visits h)) key /\
+  h = pre ++ PhiOcc join u p :: suffix /\
+  join.bb_label = find_join_block (cfg_analyze original) {} s.vs_current_bb /\
+  (!b x y. MEM (PhiOcc b x y) suffix ==> b.bb_label <> join.bb_label) ==>
+  le_trace_key_demand C original s0 ctx (LENGTH (le_occ_visits pre)) key
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  `LENGTH (le_occ_visits pre) <= LENGTH (le_occ_visits h)` by
+    (qpat_assum `h = _` (fn th => PURE_ONCE_REWRITE_TAC [th]) >>
+     simp[o2HistoryTraceBridgeTheory.le_occ_visits_append, o2HistoryTraceBridgeTheory.le_occ_visits_def]) >>
+  qpat_x_assum `?fuel vs. vs = frame_visits [] (trace_function fuel C original s0) /\ _`
+    (qx_choosel_then [`fuel`, `vs`] (map_every assume_tac o CONJUNCTS)) >>
+  Cases_on `ctx.lctx_addr_space = AddrSp_Memory`
+  >- suspend "memory" >>
+  `fn_entry_label original = SOME s0.vs_current_bb` by fs[fn_entry_state_def] >>
+  `ops <> []` by (Cases_on `ops` >> gvs[]) >>
+  drule_all (Q.INST [`R` |-> `R`, `fn` |-> `original`] le_occ_nonmemory_key_untracked) >>
+  strip_tac >> qexistsl [`fuel`, `vs`] >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  simp[le_key_demanded_def] >> rpt strip_tac >> metis_tac[LESS_EQ_LESS_TRANS, LESS_LESS_EQ_TRANS]
+QED
+
+Resume le_occ_join_key_demand[memory]:
+  drule_all le_occ_prefix_demand_trace >>
+  disch_then (qx_choosel_then [`m`, `ws`, `visits`, `trace_rest`] (map_every assume_tac o CONJUNCTS)) >>
+  `le_dyn_rooted original ws` by
+    (`!inst out rest. MEM inst (fn_insts original) /\
+        (inst.inst_opcode = DALLOCA \/ inst.inst_opcode = BUMP) /\
+        inst.inst_outputs = out::rest ==> out IN R` by metis_tac[] >>
+     mp_tac (Q.INST [`fn` |-> `original`, `s` |-> `s0`] le_dyn_rooted_trace) >>
+     impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+     disch_then (qspecl_then [`m`, `C`] mp_tac) >>
+     metis_tac[loadElimDynArithTheory.le_dyn_arith_ok_from_affine]) >>
+  mp_tac (Q.INST [`C` |-> `C`, `fn` |-> `original`, `ctx` |-> `ctx`, `s0` |-> `s0`,
+    `h` |-> `h`, `i` |-> `i`, `s` |-> `s`, `vs` |-> `ws`, `fuel` |-> `m`,
+    `ops` |-> `ops`, `key` |-> `key`, `join` |-> `join`, `u` |-> `u`, `p` |-> `p`,
+    `pre` |-> `pre`, `suffix` |-> `suffix`] le_memory_join_witness) >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  disch_then (strip_assume_tac o CONJUNCT1) >>
+  `LENGTH (le_occ_visits h) < LENGTH ws` by
+    (qpat_assum `LIST_REL _ _ visits` (assume_tac o MATCH_MP LIST_REL_LENGTH) >>
+     qpat_assum `ws = visits ++ trace_rest` (fn th => PURE_ONCE_REWRITE_TAC [th]) >>
+     RULE_ASSUM_TAC (SIMP_RULE (srw_ss()) [LENGTH_APPEND, LENGTH]) >>
+     REWRITE_TAC [LENGTH_APPEND] >> decide_tac) >>
+  qexistsl [`m`, `ws`] >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  conj_tac >- decide_tac >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  rpt gen_tac >> disch_tac >>
+  qpat_assum `!j. j < LENGTH (le_occ_visits h) ==> ~visit_exempt (EL j ws)` match_mp_tac >>
+  decide_tac
+QED
+
+Finalise le_occ_join_key_demand
 
 Theorem le_frozen_visit_key_address_option:
   wf_function fn /\ fn_inst_wf fn /\ le_reachable_ssa fn /\
