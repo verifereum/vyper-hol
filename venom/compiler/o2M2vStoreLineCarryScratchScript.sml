@@ -2,7 +2,7 @@
    The proof machinery transports reads and entry paths back to the input,
    then transports the input writer witness forward to the output. *)
 Theory o2M2vStoreLineCarryScratch
-Ancestors
+Ancestors unitLabelMapIdentity[qualified,ignore_grammar]
   o2M2vStoreLineScratch simplifyCfgDefs simplifyCfgReachuses makeSsaDefs
   o1PassContract unitShapeDefs cfgWf irSupply venomFnScheduleRunner
   algebraicOptDefs phiTransform affineFoldingDefs assignElimDefs
@@ -4196,6 +4196,111 @@ Proof
     (drule m2v_scfg_iter_predicate >>
      disch_then (qspecl_then [`LENGTH src.fn_blocks`, `src`] mp_tac) >> simp[]) >>
   fs[Abbr `Q`, simplify_cfg_fn_def, simplify_cfg_fn_with_labels_def]
+QED
+
+(* The row-0 walk is PHI-free, so the two repair edits are inactive. *)
+Theorem m2v_w1_no_phi_blocks[local]:
+  EVERY (\i. i.inst_opcode <> PHI) (fn_insts f) <=> EVERY no_phis f.fn_blocks
+Proof
+  simp[EVERY_MEM, no_phis_def, fn_insts_def,
+       unitLabelMapIdentityTheory.fn_insts_MEM_block] >> metis_tac[]
+QED
+
+Theorem m2v_w1_fix_all_phis_id:
+  EVERY (\i. i.inst_opcode <> PHI) (fn_insts f) ==> fix_all_phis f = f
+Proof
+  simp[m2v_w1_no_phi_blocks] >> strip_tac >>
+  `MAP (\bb. fix_phis_in_block (pred_labels f bb.bb_label) bb) f.fn_blocks =
+   f.fn_blocks` by
+    (irule unitLabelMapIdentityTheory.MAP_eq_self >> rpt strip_tac >>
+     BETA_TAC >> irule simplifyCfgPhiBlockSemanticsTheory.scfg_fix_phis_no_phi >>
+     metis_tac[EVERY_MEM, no_phis_def]) >>
+  simp[fix_all_phis_def]
+QED
+
+Theorem m2v_w1_subst_id:
+  wf_function f /\ EVERY (\i. i.inst_opcode <> PHI) (fn_insts f) /\
+  (!l. MEM l (fn_labels f) ==> ~MEM l (MAP FST lm)) ==>
+  subst_block_labels_fn lm f = f
+Proof
+  strip_tac >>
+  `MAP (subst_block_labels_block lm) f.fn_blocks = f.fn_blocks` by
+    (irule unitLabelMapIdentityTheory.MAP_eq_self >> rpt strip_tac >>
+     rename1 `MEM bb f.fn_blocks` >>
+     drule_all m2v_scfg_subst_block >> strip_tac >>
+     `MAP (subst_block_labels_inst lm) bb.bb_instructions = bb.bb_instructions` by
+       (irule unitLabelMapIdentityTheory.MAP_eq_self >>
+        fs[m2v_w1_no_phi_blocks, EVERY_MEM, no_phis_def] >> metis_tac[]) >>
+     simp[subst_block_labels_block_def]) >>
+  simp[subst_block_labels_fn_def]
+QED
+
+Theorem m2v_w1_no_phi_preds[local]:
+  EVERY (\i. i.inst_opcode <> PHI) (fn_insts f) ==> scfg_phi_preds f
+Proof
+  simp[m2v_w1_no_phi_blocks, simplifyCfgPhiPredsTheory.scfg_phi_preds_def,
+       EVERY_MEM, no_phis_def] >> metis_tac[]
+QED
+
+Theorem m2v_w1_static_edits:
+  (!f. wf_function f /\ fn_inst_wf f /\ first_block_no_preds f /\
+    scfg_jnz_condition_ok f /\ fn_defs_reach_uses f /\
+    EVERY (\i. i.inst_opcode <> PHI) (fn_insts f) ==>
+    wf_function (remove_unreachable_blocks f) /\
+    fn_inst_wf (remove_unreachable_blocks f) /\
+    first_block_no_preds (remove_unreachable_blocks f) /\
+    scfg_jnz_condition_ok (remove_unreachable_blocks f) /\
+    fn_defs_reach_uses (remove_unreachable_blocks f) /\
+    EVERY (\i. i.inst_opcode <> PHI) (fn_insts (remove_unreachable_blocks f))) /\
+  (!f a b g. (wf_function f /\ fn_inst_wf f /\ first_block_no_preds f /\
+    scfg_jnz_condition_ok f /\ fn_defs_reach_uses f /\
+    EVERY (\i. i.inst_opcode <> PHI) (fn_insts f)) /\
+    lookup_block a.bb_label f.fn_blocks = SOME a /\
+    lookup_block b.bb_label f.fn_blocks = SOME b /\ can_merge_blocks f a b /\
+    g = (f with fn_blocks := update_succ_phi_labels b.bb_label a.bb_label
+      (replace_block a.bb_label (merge_blocks a b) (remove_block b.bb_label f.fn_blocks))
+      (bb_succs (merge_blocks a b))) ==>
+    wf_function g /\ fn_inst_wf g /\ first_block_no_preds g /\
+    scfg_jnz_condition_ok g /\ fn_defs_reach_uses g /\
+    EVERY (\i. i.inst_opcode <> PHI) (fn_insts g)) /\
+  (!f lm a b g lm'. (wf_function f /\ fn_inst_wf f /\ first_block_no_preds f /\
+    scfg_jnz_condition_ok f /\ fn_defs_reach_uses f /\
+    EVERY (\i. i.inst_opcode <> PHI) (fn_insts f)) /\
+    lookup_block a.bb_label f.fn_blocks = SOME a /\
+    lookup_block b.bb_label f.fn_blocks = SOME b /\ can_bypass_jump f a b /\
+    do_merge_jump f a b lm = SOME (g,lm') ==>
+    wf_function g /\ fn_inst_wf g /\ first_block_no_preds g /\
+    scfg_jnz_condition_ok g /\ fn_defs_reach_uses g /\
+    EVERY (\i. i.inst_opcode <> PHI) (fn_insts g))
+Proof
+  conj_tac
+  >- (rpt gen_tac >> strip_tac >>
+      simp[remove_unreachable_blocks_wf, remove_unreachable_blocks_fn_inst_wf,
+           remove_unreachable_blocks_first_block_no_preds,
+           remove_unreachable_blocks_jnz_condition_ok,
+           simplifyCfgDataflowTheory.remove_unreachable_blocks_defs_reach_uses] >>
+      fs[m2v_w1_no_phi_blocks, simplifyCfgPhiPropsTheory.remove_unreachable_blocks_no_phi]) >>
+  conj_tac
+  >- (rpt gen_tac >> strip_tac >>
+      `MEM a f.fn_blocks /\ MEM b f.fn_blocks` by metis_tac[lookup_block_member_label] >>
+      `scfg_phi_preds f` by simp[m2v_w1_no_phi_preds] >>
+      rpt conj_tac
+      >- (simp[] >> irule chain_merge_wf >> simp[])
+      >- simp[chain_merge_fn_inst_wf]
+      >- simp[chain_merge_first_block_no_preds]
+      >- (irule chain_merge_jnz_condition_ok >> metis_tac[])
+      >- (irule simplifyCfgReachusesTheory.chain_merge_defs_reach_uses >> metis_tac[]) >>
+      fs[m2v_w1_no_phi_blocks] >> irule simplifyCfgPhiPropsTheory.chain_merge_no_phi >> simp[]) >>
+  rpt gen_tac >> strip_tac >>
+  `scfg_phi_preds f` by simp[m2v_w1_no_phi_preds] >>
+  rpt conj_tac
+  >- (irule do_merge_jump_wf >> metis_tac[])
+  >- (irule simplifyCfgReachusesTheory.do_merge_jump_fn_inst_wf >> metis_tac[])
+  >- (irule do_merge_jump_first_block_no_preds >> metis_tac[])
+  >- (irule do_merge_jump_jnz_condition_ok >> metis_tac[])
+  >- (irule do_merge_jump_defs_reach_uses >> metis_tac[]) >>
+  fs[m2v_w1_no_phi_blocks] >> irule simplifyCfgPhiPropsTheory.do_merge_jump_no_phi >>
+  metis_tac[lookup_block_member_label, EVERY_MEM]
 QED
 
 (* ===== SimplifyCFG: compose the observations at the selected read ===== *)
