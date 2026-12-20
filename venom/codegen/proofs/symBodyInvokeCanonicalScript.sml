@@ -5,7 +5,7 @@ Ancestors
   symInvokeEntryOwn
   symFrameBoundaryPairing[qualified,ignore_grammar] asmOwnCodeInvariant fnBlockBodySteps fnBlockBodyClasses
   codegenSymRel asmSymBridge asmSymOwnStep
-  symFnSimSpec
+  symFnSimSpec o2UnitShapeDefs codegenSymO2Rel codegenSymO2Mode
 
 Theorem sym_body_invoke_step_canonical_kernel:
   gen_fn_sim_at_simple fuel /\ sym_fn_sim_at fuel /\
@@ -53,7 +53,7 @@ Proof
   `?nm arg_ops. inst.inst_operands = Label nm :: arg_ops` by
     (irule symBodyStaticFactsTheory.invoke_operands_wf_shape >>
      gvs[stackPlanGenTheory.codegen_ready_inst_def]) >>
-  drule (iffLR body_inv_reloc_specialize) >> strip_tac >>
+  drule (iffLR body_inv_reloc_at_specialize) >> strip_tac >>
   qhdtm_assum `body_inv`
     (strip_assume_tac o REWRITE_RULE [body_inv_def]) >>
   `vs.vs_code = as.as_code` by
@@ -64,9 +64,11 @@ Proof
   `sym_frame_inv_own lo prog env as.as_code ctx cpl fn ret srest labs0 ps as ss` by
     gvs[symFrameBoundaryPairingTheory.sym_frame_inv_canonical_own] >>
   drule_at (Pos (el 3))
-    (sym_body_invoke_step_pointwise |>
-      Q.INST [`allow_own` |-> `F`, `own` |-> `as.as_code`] |>
-      SRULE [sym_steps_mode_def]) >>
+    (sym_body_invoke_step_pointwise_at |>
+      Q.INST [`sh` |-> `ShapeO1`, `allow_own` |-> `F`, `own` |-> `as.as_code`] |>
+      PURE_REWRITE_RULE [sym_steps_mode_at_o1, sym_steps_mode_def, COND_CLAUSES,
+        unit_shape_ok_at_o1, asm_sym_rel_own_at_o1, GSYM sym_frame_inv_own_o1_def,
+        sym_decode_abort_at_o1, code_end_offset_ok_at_o1, focus_s7_symbolic_context_own_at_def]) >>
   disch_then (drule_at (Pat `sym_frame_inv_own _ _ _ _ _ _ _ _ _ _ _ _ _`)) >>
   disch_then (qspecl_then [`inst`, `fuel`] mp_tac) >>
   (impl_tac >-
@@ -75,6 +77,7 @@ Proof
         rpt (goal_assum (drule_at Any)) >> simp[] >> metis_tac[]) >>
      rpt gen_tac >> strip_tac >>
      gvs[asm_sym_rel_own_canonical] >>
+     rpt gen_tac >> strip_tac >>
      drule_at (Pat `setup_callee _ _ _ = _`)
        symFrameInvokeSupportTheory.sym_invoke_callee_sim >>
      disch_then (drule_at (Pat `fn_entry_state_rel _ _ _ _ _ _`)) >>
