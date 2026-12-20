@@ -266,8 +266,7 @@ Theorem rb_lower_abi_decode_for:
   (rb_step_for source_checks) (rb_operand_ok_for source_checks) (lower_abi_decode data_op dec_info min_size max_size out_size)
 Proof
   strip_tac >> pure_rewrite_tac[lower_abi_decode_def] >>
-  irule rb_bind_emit_op_for >> BETA_TAC >> simp[] >> gen_tac >> strip_tac >>
-  irule rb_bind_emit_op_for >> BETA_TAC >> simp[] >> gen_tac >> strip_tac >>
+  ntac 3 (irule rb_bind_emit_op_for >> BETA_TAC >> simp[] >> gen_tac >> strip_tac) >>
   irule (Q.INST [`P` |-> `K T`] rb_step_ignore_bind_for) >> conj_tac
   >- (Cases_on `min_size = max_size` >> simp[]
       >- (irule rb_bind_emit_op_for >> BETA_TAC >> simp[rb_emit_void_for]) >>

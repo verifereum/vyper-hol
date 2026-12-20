@@ -35,6 +35,8 @@ Theorem default_registration_resources_transport:
     FLOOKUP s.vs_allocas id = SOME (p,n) \/
     ?inst w. MEM inst (fn_insts fn) /\ inst.inst_id = id /\
       inst.inst_opcode = ALLOCA /\ inst.inst_operands = [Lit w] /\ n = w2n w) /\
+  t.vs_alloca_next + pending_alloca_size fn t <=
+    s.vs_alloca_next + pending_alloca_size fn s /\
   alloca_inv t /\ alloca_frontier_inv_from k ctx fn site t /\
   alloca_history fn t /\ allocas_from 0 t /\
   (ctx_has_dalloca ctx ==> fmp_room ctx fn t) /\
@@ -57,7 +59,7 @@ Proof
      metis_tac[]) >>
   fs[default_registration_resources_def] >>
   `alloca_room ctx fn t` by
-    (irule deploy_ctor_frontier_alloca_room >> qexistsl [`k`,`site`] >> simp[]) >>
+    drule_all_then ACCEPT_TAC alloca_room_static_charge >>
   `fmp_room ctx fn t` by
     (Cases_on `ctx_has_dalloca ctx` >- fs[] >>
      drule venomInstTheory.lookup_function_MEM >>

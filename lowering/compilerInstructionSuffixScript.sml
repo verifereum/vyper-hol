@@ -19,6 +19,20 @@ Proof
   gvs[APPEND_ASSOC]
 QED
 
+Theorem fn_has_code_append:
+  cs_extends a b /\ cs_extends b c /\
+  fn_has_code a b fn /\ fn_has_code b c fn ==>
+  fn_has_code a c fn
+Proof
+  simp[cs_extends_def] >> strip_tac >>
+  rename1 `b.cs_blocks = ab ++ a.cs_blocks` >>
+  rename1 `c.cs_blocks = bc ++ b.cs_blocks` >>
+  `emitted_blocks a b = ab /\ emitted_blocks b c = bc /\
+   emitted_blocks a c = bc ++ ab` by
+    (rpt conj_tac >> irule emitted_blocks_append >> fs[]) >>
+  fs[fn_has_code_def, MEM_APPEND] >> metis_tac[]
+QED
+
 Theorem added_insts_bind_every:
   (!s. ci_mono s (SND (m s)) /\ EVERY P (added_insts s (SND (m s)))) /\
   (!v s. ci_mono s (SND (k v s)) /\ EVERY P (added_insts s (SND (k v s)))) ==>
@@ -397,6 +411,54 @@ Proof
       metis_tac[lookup_block_fn_insts]) >>
   fs[fn_has_code_def, IS_PREFIX_APPEND] >>
   metis_tac[lookup_block_fn_insts, MEM_APPEND]
+QED
+
+Theorem fragment_start_block_instruction_added:
+  cs_extends sa sb /\ fn_has_code sa sb fn /\
+  LENGTH sa.cs_current_insts <= k /\
+  (sa.cs_current_bb = sb.cs_current_bb ==> k < LENGTH sb.cs_current_insts) /\
+  lookup_block sa.cs_current_bb fn.fn_blocks = SOME bb /\
+  get_instruction bb k = SOME i ==>
+  MEM i (added_insts sa sb)
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  qpat_assum `cs_extends sa sb` (strip_assume_tac o REWRITE_RULE [cs_extends_def]) >>
+  qpat_assum `cs_extends sa sb` (assume_tac o MATCH_MP state_insts_cs_extends) >>
+  Cases_on `new = []` >> gvs[]
+  >- (qpat_assum `isPREFIX sa.cs_current_insts sb.cs_current_insts`
+        (strip_assume_tac o REWRITE_RULE [IS_PREFIX_APPEND]) >>
+      rename1 `sb.cs_current_insts = sa.cs_current_insts ++ tail` >>
+      `k - LENGTH sa.cs_current_insts < LENGTH tail` by fs[] >>
+      drule_all fn_has_code_same_block >> strip_tac >>
+      `i = EL (k - LENGTH sa.cs_current_insts) tail` by
+        (qpat_assum `!j. j < LENGTH tail ==> _`
+           (qspec_then `k - LENGTH sa.cs_current_insts` mp_tac) >>
+         `LENGTH sa.cs_current_insts + (k - LENGTH sa.cs_current_insts) = k` by decide_tac >>
+         gvs[]) >>
+      qpat_x_assum `state_insts sb = _` mp_tac >>
+      simp[state_insts_def, all_blocks_def, FLAT_APPEND, APPEND_ASSOC, APPEND_11] >>
+      disch_then (rewrite_tac o single o GSYM) >>
+      simp[EL_MEM]) >>
+  `emitted_blocks sa sb = new` by (irule emitted_blocks_append >> simp[]) >>
+  `MEM (LAST new) new` by simp[MEM_LAST_NOT_NIL] >>
+  `bb = LAST new` by
+    (qpat_assum `fn_has_code sa sb fn`
+       (qspec_then `LAST new` mp_tac o CONJUNCT1 o REWRITE_RULE [fn_has_code_def]) >>
+     simp[]) >>
+  qpat_assum `isPREFIX sa.cs_current_insts (LAST new).bb_instructions`
+    (strip_assume_tac o REWRITE_RULE [IS_PREFIX_APPEND]) >>
+  rename1 `(LAST new).bb_instructions = sa.cs_current_insts ++ tail` >>
+  `added_insts sa sb = tail ++
+    FLAT (MAP (\b. b.bb_instructions) (REVERSE (FRONT new))) ++ sb.cs_current_insts` by
+    (qpat_x_assum `state_insts sb = _` mp_tac >>
+     simp[state_insts_def, all_blocks_def, FLAT_APPEND, REVERSE_APPEND] >>
+     `new = FRONT new ++ [LAST new]` by simp[APPEND_FRONT_LAST] >>
+     pop_assum (CONV_TAC o LAND_CONV o ONCE_REWRITE_CONV o single) >>
+     simp[REVERSE_APPEND, FLAT_APPEND, APPEND_ASSOC, APPEND_11]) >>
+  `~(k < LENGTH sa.cs_current_insts)` by decide_tac >>
+  gvs[get_instruction_def, EL_APPEND_EQN, AllCaseEqs()] >>
+  `k - LENGTH sa.cs_current_insts < LENGTH tail` by decide_tac >>
+  simp[EL_MEM]
 QED
 
 Theorem added_insts_function_property:

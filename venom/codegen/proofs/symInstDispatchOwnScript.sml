@@ -459,7 +459,12 @@ Proof
      qpat_assum `generate_inst_plan _ _ _ _ _ _ _ _ _ _ = _`
        (mp_then (Pat `generate_inst_plan _ _ _ _ _ _ _ _ _ _ = _`) mp_tac
          sym_named_inst_symbolic_run_own) >>
-     disch_then (fn th => drule_all th) >> simp[])
+     disch_then (qspecl_then
+       [`allow_own`,`own`,`fuel`,`ctx`,`cplan`,`lo`,`o2pc`,`prog`,`sb`,
+        `vs`,`as`,`r`,`ra`,`rest`,`mem0`,`env`,`ret`,`srest`,`labs0`,`ss`,
+        `name`,`vs'`] mp_tac) >>
+     (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
+     qpat_assum `inst.inst_opcode <> ASSERT_UNREACHABLE` (fn th => simp[NoAsms, th]))
   >~ [`inst.inst_opcode = ASSIGN ==> _`] >-
     (strip_tac >> drule_all_then strip_assume_tac sym_generated_assign_sim_mode >>
      simp[] >> metis_tac[])

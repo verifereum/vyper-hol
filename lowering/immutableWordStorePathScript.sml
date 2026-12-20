@@ -6,7 +6,7 @@ Ancestors
   immutableCopyExecution fragGasOriginPtr fragExecMem fragExec
   codegenRel venomExecSemantics venomState venomInst exprLowering
   loweringStateRelDefs bodyPtrDefs ptrDiscipline context list finite_map compileEnv
-  stmtReasonLitFragMemory fragGasOriginPtrDead arithmetic
+  stmtReasonLitFragMemory fragGasOriginPtrDead arithmetic gasOriginGhostSitePlacement
 
 Theorem immutable_word_store_path_with_execution[local]:
   compile_imm_store_word imm dst v sa = ((),sb) /\
@@ -22,6 +22,7 @@ Theorem immutable_word_store_path_with_execution[local]:
     run_inst_seq (emitted_insts sa sb) s = OK u /\
     gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
       (OK (u with vs_inst_idx := LENGTH sb.cs_current_insts),Gf,tf) /\
+    (ghost_sites_placed ctx G s ==> ghost_sites_placed ctx Gf u) /\
     same_blocks sa sb /\
     EVERY (\i. MEM i.inst_opcode [ADD; ISTORE]) (emitted_insts sa sb) /\
     (!x. not_fresh_at sa x ==> lookup_var x u = lookup_var x s) /\
@@ -74,6 +75,13 @@ Proof
      qpat_x_assum `EVERY (\i. i.inst_opcode = ADD \/ i.inst_opcode = ISTORE) _`
        (mp_tac o REWRITE_RULE [EVERY_MEM]) >>
      disch_then drule >> Cases_on `i.inst_opcode` >> simp[]) >>
+  `ghost_sites_placed ctx G s ==> ghost_sites_placed ctx Gf u` by
+    (strip_tac >> irule inst_seq_ptr_ghost_sites_placed >>
+     qpat_assum `inst_seq_ptr D lo ctx fn PG G tn (emitted_insts sa sb) s Gf tf`
+       (irule_at Any) >>
+     simp[] >> fs[EVERY_MEM] >>
+     conj_tac >- (rpt strip_tac >> res_tac >> gvs[]) >>
+     disj2_tac >> rpt strip_tac >> res_tac >> gvs[]) >>
   qexistsl_tac [`Gf`,`tf`] >> simp[] >>
   `lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
    isPREFIX (emitted_insts sa sb) (DROP s.vs_inst_idx bb.bb_instructions)` by simp[] >>
@@ -143,7 +151,8 @@ Theorem immutable_word_store_path_clean:
     tf.t_stor = tn.t_stor /\ tf.t_trans = tn.t_trans /\
     (!p. not_fresh_at sa p ==> FLOOKUP Gf p = FLOOKUP G p /\
       op_taint tf (Var p) = op_taint tn (Var p)) /\
-    (ctx_has_dalloca ctx ==> allocas_below_fmp u)
+    (ctx_has_dalloca ctx ==> allocas_below_fmp u) /\
+    (ghost_sites_placed ctx G s ==> ghost_sites_placed ctx Gf u)
 Proof
   strip_tac >>
   `copy_old_operand sa operand` by simp[copy_old_operand_def] >>

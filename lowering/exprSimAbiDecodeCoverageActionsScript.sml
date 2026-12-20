@@ -95,6 +95,13 @@ Proof
   simp[compile_abi_dec_addr_def] >> IF_CASES_TAC >> simp coverage_simps
 QED
 
+Theorem abi_decode_id_coverage_ptr_bound[local]:
+  abi_decode_id_coverage (compile_abi_decode_ptr_bound ptr_op parent_op hi)
+Proof
+  rewrite_tac[compile_abi_decode_ptr_bound_def] >>
+  ntac 4 COVERAGE_BIND >> simp coverage_simps
+QED
+
 Theorem abi_decode_id_coverage_member_pointer:
   abi_decode_id_coverage (compile_getelemptr_abi src dyn off opc base_op hi)
 Proof
@@ -103,7 +110,7 @@ Proof
   COVERAGE_BIND_WITH [abi_decode_id_coverage_addr] >> ntac 2 COVERAGE_BIND >>
   ho_match_mp_tac abi_decode_id_coverage_ignore_bind >> conj_tac
   >- (IF_CASES_TAC >> simp[abi_decode_id_coverage_return] >>
-      ntac 2 COVERAGE_BIND >> simp coverage_simps) >>
+      simp[abi_decode_id_coverage_ptr_bound]) >>
   simp[abi_decode_id_coverage_return]
 QED
 
@@ -114,9 +121,16 @@ Proof
   ntac 5 COVERAGE_BIND >> simp coverage_simps
 QED
 
+Theorem abi_decode_id_coverage_end_check:
+  abi_decode_id_coverage (compile_abi_decode_end_check end_op hi_op)
+Proof
+  rewrite_tac[compile_abi_decode_end_check_def] >>
+  ntac 2 COVERAGE_BIND >> simp coverage_simps
+QED
+
 Theorem abi_decode_id_coverage_head_check:
   abi_decode_id_coverage
-    (if hi = Lit 0w then comp_return (Lit 0w)
+    (if b then comp_return (Lit 0w)
      else do head_end <- emit_op ADD [src; Lit 32w];
              compile_abi_decode_range_check src head_end hi;
              comp_return head_end
@@ -134,7 +148,9 @@ Proof
   COVERAGE_BIND_WITH [abi_decode_id_coverage_addr] >> ntac 2 COVERAGE_BIND >>
   ho_match_mp_tac abi_decode_id_coverage_ignore_bind >> conj_tac
   >- (IF_CASES_TAC >> simp[abi_decode_id_coverage_return] >>
-      ntac 2 COVERAGE_BIND >> COVERAGE_IGNORE >>
+      ho_match_mp_tac abi_decode_id_coverage_ignore_bind >> conj_tac
+      >- simp[abi_decode_id_coverage_ptr_bound] >>
+      IF_CASES_TAC >- simp[abi_decode_id_coverage_return] >>
       COVERAGE_BIND >> simp[abi_decode_id_coverage_range_check]) >>
   simp[abi_decode_id_coverage_return]
 QED

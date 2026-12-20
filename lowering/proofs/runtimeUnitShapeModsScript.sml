@@ -42,9 +42,8 @@ Proof
        expr_shape_root_mode_dynamic, dynamic_raw_expr_shape]
 QED
 
-Theorem lower_vyper_runtime_unit_source_unit_ok_mods:
-  lower_vyper_runtime_unit_mods mods exps rpolicy = SOME unit /\
-  check_contract F layouts addr mods = SOME art ==>
+Theorem lowered_runtime_unit_source_shape_mods:
+  lower_vyper_runtime_unit_mods mods exps rpolicy = SOME unit ==>
   o1_source_unit_ok unit /\ unit_entry_no_params unit
 Proof
   strip_tac >>
@@ -119,4 +118,12 @@ Proof
      simp[]) >>
   simp[] >> irule unit_entry_no_params_from_first >>
   fs[lowering_context_ok_def, ctx_fn_names_def]
+QED
+
+Theorem lower_vyper_runtime_unit_source_unit_ok_mods:
+  lower_vyper_runtime_unit_mods mods exps rpolicy = SOME unit /\
+  check_contract F layouts addr mods = SOME art ==>
+  o1_source_unit_ok unit /\ unit_entry_no_params unit
+Proof
+  strip_tac >> drule_then ACCEPT_TAC lowered_runtime_unit_source_shape_mods
 QED

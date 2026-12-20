@@ -25,8 +25,9 @@ Theorem request_cut_dft_cfg_invariants:
        ?ws. raw_reachable source C7 fn inst (s with vs_gas_readings := ws)) /\
     code_end_offset_ok (\ctx fn inst s. raw_reachable source ctx fn inst s /\
       LENGTH s.vs_requests <= k) C7) ==>
-  mem_inv (\ctx fn inst t. LENGTH t.vs_requests <= k /\ ~in_static_abort_prefix fn t ==>
-    lowered_mem_ok eom (w2n t.vs_initial_fmp) ctx fn inst t) C9 vs0 /\
+  (vs0.vs_call_ctx.cc_static ==>
+   mem_inv (\ctx fn inst t. LENGTH t.vs_requests <= k /\ ~in_static_abort_prefix fn t ==>
+    lowered_mem_ok eom (w2n t.vs_initial_fmp) ctx fn inst t) C9 vs0) /\
   (guarded ==> code_end_offset_ok (\ctx fn inst t. raw_reachable vs0 ctx fn inst t /\
     LENGTH t.vs_requests <= k /\ ~in_static_abort_prefix fn t) C9)
 Proof
@@ -45,7 +46,8 @@ Proof
      simp[lookup_function_member_iff, fn_entry_label_def, entry_block_def, NULL_EQ] >>
      metis_tac[]) >>
   conj_tac
-  >- (mp_tac (Q.INST [`C` |-> `C7`, `C'` |-> `C8`, `s` |-> `vs0`,
+  >- (strip_tac >>
+      mp_tac (Q.INST [`C` |-> `C7`, `C'` |-> `C8`, `s` |-> `vs0`,
        `P` |-> `\rqs. LENGTH rqs <= k`] dft_ev_lowered_inv_wave_static_abort_under_requests) >>
       simp[] >> impl_tac >- metis_tac[] >> strip_tac >>
       `mem_inv (\ctx fn inst t. (in_static_abort_prefix fn t \/ ~(LENGTH t.vs_requests <= k)) \/

@@ -33,8 +33,8 @@ End
 (* compile_keccak256_bytes: hash a bytestring (ptr to [length][data]) *)
 Definition compile_keccak256_bytes_def:
   compile_keccak256_bytes ptr_op =
-    do length <- emit_op MLOAD [ptr_op];
-       data_ptr <- emit_op ADD [ptr_op; Lit 32w];
+    do data_ptr <- emit_op ADD [ptr_op; Lit 32w];
+       length <- emit_op MLOAD [ptr_op];
        emit_op SHA3 [data_ptr; length]
     od
 End
@@ -108,8 +108,8 @@ End
 (* compile_sha256_bytes: hash a bytestring (ptr to [length][data]) *)
 Definition compile_sha256_bytes_def:
   compile_sha256_bytes ptr_op =
-    do length <- emit_op MLOAD [ptr_op];
-       data_ptr <- emit_op ADD [ptr_op; Lit 32w];
+    do data_ptr <- emit_op ADD [ptr_op; Lit 32w];
+       length <- emit_op MLOAD [ptr_op];
        out_buf_alloc <- compile_alloc_buffer 32;
        out_buf <- return out_buf_alloc.buf_operand;
        gas_op <- emit_op GAS [];

@@ -109,12 +109,12 @@ Proof
   simp[compile_sha256_bytes_def, comp_bind_def,
        comp_ignore_bind_def, comp_return_def] >>
   rpt (pairarg_tac >> gvs[]) >> strip_tac >> gvs[] >>
+  qpat_assum `emit_op ADD _ s = _`
+    (mp_then Any mp_tac runtime_sym_emit_op) >>
+  simp[is_label_operand_def] >> strip_tac >>
   qpat_assum `emit_op MLOAD [p] _ = _`
     (mp_then Any mp_tac runtime_sym_emit_op) >>
   simp[] >> strip_tac >>
-  qpat_assum `emit_op ADD _ _ = _`
-    (mp_then Any mp_tac runtime_sym_emit_op) >>
-  simp[is_label_operand_def] >> strip_tac >>
   drule_all runtime_sym_alloc_buffer >> strip_tac >>
   gvs[emit_op_def, emit_void_def, fresh_id_def, fresh_var_def, emit_def,
       comp_bind_def, comp_ignore_bind_def, comp_return_def] >>

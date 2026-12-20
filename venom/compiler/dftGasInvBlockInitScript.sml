@@ -1,6 +1,6 @@
 Theory dftGasInvBlockInit
 Ancestors
-  dftGasInvLookupBlock dftGasInvExtraction dftGasOracleDefs
+  dftGasInvLookupBlock dftGasInvTraceOrder dftGasOracleDefs
   dftRunRel dftScheduleOrder dftCorrectness dftFrontEquiv venomExecProofs venomWf
   dftBlockSim dftStructural venomExecSemantics venomInst venomState list rich_list
 

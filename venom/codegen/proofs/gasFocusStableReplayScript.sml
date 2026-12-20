@@ -1,6 +1,6 @@
 Theory gasFocusStableReplay
 Ancestors
-  dftGasInvExtraction dftGasInvInversion dftGasInvFlexibleTrace dftGasInvFuel
+  dftGasInvExtraction dftGasInvTraceOrder dftGasInvInversion dftGasInvFlexibleTrace dftGasInvFuel
   dftRunRel dftScheduleOrder dftSsaPreserve venomExecSemantics
   list sorting arithmetic
 

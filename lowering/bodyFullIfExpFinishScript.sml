@@ -4,7 +4,7 @@
    horizon H. *)
 Theory bodyFullIfExpFinish
 Ancestors
-  bodySimFull fragGasOriginPtr fragGasSeqPtr fragGasEmitCtrl exprSimIfExp
+  bodySimFull ghostSitePlacement gasOriginGhostSitePlacement fragGasOriginPtr fragGasSeqPtr fragGasEmitCtrl exprSimIfExp
   freshWrites exprSimProps loweringStateRelDefs allocaHistory codegenRel
   contextCodegenRel instMemFrontier memSafeRun ptrSafeRun ptrDiscipline
   venomInst venomExecSemantics venomExecProofs
@@ -155,6 +155,7 @@ Theorem ifexp_merge_span_origin_ptr[local]:
       (OK (q with vs_inst_idx := LENGTH sn.cs_current_insts),G',tn') /\
     ghost_inv_at (DF H) lo d cenv cx ee G' tn'
       (q with vs_inst_idx := LENGTH sn.cs_current_insts) /\
+    (ghost_sites_placed ctx G s ==> ghost_sites_placed ctx G' q) /\
     ghost_kept_at lo cenv es sa G0 tn0 s0 G' tn' /\
     (!x. not_fresh_at protect x ==>
       FLOOKUP G' x = FLOOKUP G x /\
@@ -181,6 +182,13 @@ Proof
        (qspec_then `s.vs_inst_idx` (ACCEPT_TAC o SIMP_RULE (srw_ss()) []))) >>
   `GH = G' /\ tnH = tn'` by
     metis_tac[inst_seq_ptr_ghost_unique] >>
+  `ghost_sites_placed ctx G s ==> ghost_sites_placed ctx G' q` by
+    (strip_tac >>
+     irule inst_seq_ptr_ghost_sites_placed >>
+     qexistsl_tac [`DF H`,`G`,`PG`,`code`,`func`,`lo`,`s`,`tn`,`tn'`] >>
+     simp[] >> fs[EVERY_MEM] >> rpt conj_tac
+     >~ [`alloca_inv s \/ _`] >- (disj2_tac >> rpt strip_tac >> res_tac >> gvs[mk_inst_def]) >>
+     rpt strip_tac >> res_tac >> gvs[mk_inst_def, is_terminator_def]) >>
   gvs[ghostPcTransportPtrTheory.ghost_inv_at_inst_idx] >>
   `gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) []
       (OK (q with vs_inst_idx := LENGTH sn.cs_current_insts),G',tn')`
@@ -211,6 +219,7 @@ Theorem ifexp_merge_jump_origin_ptr[local]:
     gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) []
       (OK (jump_to lbl q),G',tn') /\
     ghost_inv_at (DF H) lo d cenv cx ee G' tn' (jump_to lbl q) /\
+    (ghost_sites_placed ctx G s ==> ghost_sites_placed ctx G' (jump_to lbl q)) /\
     ghost_kept_at lo cenv es sa G0 tn0 s0 G' tn' /\
     (!x. not_fresh_at protect x ==>
       FLOOKUP G' x = FLOOKUP G x /\
@@ -281,6 +290,8 @@ Theorem ifexp_selected_merge_origin_ptr[local]:
         (OK (jump_to xl (if sel /\ ~is_word_type t then jump_to tx q else q)),G',tn') /\
       ghost_inv_at (DF H) lo d cenv cx ee G' tn'
         (jump_to xl (if sel /\ ~is_word_type t then jump_to tx q else q)) /\
+      (ghost_sites_placed ctx G p ==>
+       ghost_sites_placed ctx G' (jump_to xl (if sel /\ ~is_word_type t then jump_to tx q else q))) /\
       ghost_kept_at lo cenv es sa G0 tn0 s0 G' tn' /\
       (!x. not_fresh_at sy x ==>
         FLOOKUP G' x = FLOOKUP G x /\
@@ -306,9 +317,11 @@ Proof
       qexistsl_tac [`q`,`G'`,`tn'`] >> simp[] >> gen_tac >> strip_tac >>
       qpat_assum `!H. ok H ==> gas_origin_ptr_path _ _ _ _ /\ _` drule >>
       strip_tac >> simp[] >>
-      qpat_assum `!lbl r D G' tn'. ghost_inv_at _ _ _ _ _ _ _ _ _ <=> _`
-        (qspecl_then [`xl`,`q`,`DF H`,`G'`,`tn'`] (irule o iffLR)) >>
-      qexists_tac `xl` >> first_assum ACCEPT_TAC) >>
+      conj_tac
+      >- (qpat_assum `!lbl r D G' tn'. ghost_inv_at _ _ _ _ _ _ _ _ _ <=> _`
+            (qspecl_then [`xl`,`q`,`DF H`,`G'`,`tn'`] (irule o iffLR)) >>
+          qexists_tac `xl` >> first_assum ACCEPT_TAC) >>
+      fs[]) >>
   Cases_on `is_word_type t` >> fs[]
   >- (gvs[] >> qexistsl_tac [`p`,`G`,`tn`] >> simp[] >> gen_tac >> strip_tac >>
       qpat_assum `!H. ok H ==> ghost_inv_at _ _ _ _ _ _ _ _ _` drule >>
@@ -363,7 +376,7 @@ Proof
   qpat_assum `!lbl r D G' tn'. ghost_inv_at _ _ _ _ _ _ _ _ _ <=> _`
     (fn th => qpat_assum `ghost_inv_at _ _ _ _ _ _ _ _ (jump_to xl (jump_to tx q))`
       (assume_tac o REWRITE_RULE [th])) >>
-  asm_rewrite_tac[] >>
+  fs[ghost_sites_placed_jump_to] >>
   qpat_assum `gas_origin_ptr_path _ (p,G,tn) [] _`
     (mp_then Any mp_tac gas_origin_ptr_path_append) >>
   simp[] >> disch_then (drule o SIMP_RULE (srw_ss()) []) >> simp[]
@@ -507,6 +520,8 @@ Theorem ifexp_result_merge_origin_ptr:
         (OK (jump_to xl (if sel /\ ~is_word_type t then jump_to tx q else q)),G',tn') /\
       ghost_inv_at (DF H) lo d cenv cx ee G' tn'
         (jump_to xl (if sel /\ ~is_word_type t then jump_to tx q else q)) /\
+      (ghost_sites_placed ctx G u ==>
+       ghost_sites_placed ctx G' (jump_to xl (if sel /\ ~is_word_type t then jump_to tx q else q))) /\
       ghost_kept_at lo cenv es sa G0 tn0 s0 G' tn' /\
       (!x. not_fresh_at sy x ==>
         FLOOKUP G' x = FLOOKUP (step_prov PG G (mk_inst sd.cs_next_id ASSIGN [op] [rv])
@@ -564,7 +579,13 @@ Proof
   gen_tac >> strip_tac >>
   qpat_assum `!H. ok H ==> gas_origin_ptr_path _ (p,Ga,ta) [] _ /\ _` drule >>
   qpat_assum `!H. ok H ==> gas_origin_ptr_path _ (u,G,tn) [] _` drule >>
-  strip_tac >> strip_tac >> simp[] >>
+  strip_tac >> strip_tac >>
+  `ghost_sites_placed ctx G u ==> ghost_sites_placed ctx Ga p` by
+    (strip_tac >> simp[Abbr `p`, Abbr `Ga`] >>
+     irule ghost_sites_placed_step_base_no_alloca >>
+     simp[Abbr `i`, mk_inst_def] >> qexists_tac `u` >>
+     simp[step_inst_base_opcode_eqs, LET_THM]) >>
+  simp[] >>
   qpat_assum `gas_origin_ptr_path _ (u,G,tn) [] _`
     (mp_then Any mp_tac gas_origin_ptr_path_append) >>
   simp[] >> disch_then (drule o SIMP_RULE (srw_ss()) []) >> simp[]

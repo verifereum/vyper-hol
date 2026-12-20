@@ -20,7 +20,7 @@ Ancestors intCallInterleavedPrologue intCallPrologueBindings intCallPrologueScra
   venomExecSemantics[qualified,ignore_grammar] venomExecProofs[qualified,ignore_grammar]
   vyperCompiler[qualified,ignore_grammar]
   bodyIntCallArgMetadataMods[qualified] gasOutcomeFullBindMods typedCopyPtr[qualified]
-  fragGasFocus fragGasOriginPtr gasOutcomeFullCompose gasOutcomeFull gasOutcomeFullMods gasStorage
+  fragGasFocus fragGasOriginPtr gasOriginGhostSitePlacement gasOutcomeFullCompose gasOutcomeFull gasOutcomeFullMods gasStorage
   staticWriteExit fragGasSeqAbortCursor nonreentrantEntryPath[qualified]
   gasOutcomeFullZeroPrefixMods gasExemptCertMods[qualified]
   vyperStorageFootprint vyperStorageTrace vyperState venomState createSizeExit[qualified]
@@ -2443,6 +2443,7 @@ val intcall_callee_full_with_prefix_statement = ``
             (stmt_res_ok NoLoop) locked /\
           return_buf_frame dret body_ce body_start at_body /\ return_buf_sep dret body_ce locked at_body /\
           alloca_history callee at_body /\ (ctx_has_dalloca ctx ==> allocas_below_fmp at_body) /\
+          ghost_sites_placed ctx Gbody at_body /\
           (!fn inst s. frag_reachable ctx callee at_body fn inst s ==> dalloca_fmp_headroom inst s) /\
           (!K. valid_horizon (cx with stk updated_by CONS (src,name)) st0 K locked.storage_trace ==>
             stmt_state_rel K ctx callee body_ce (cx with stk updated_by CONS (src,name)) locked at_body /\
@@ -5148,6 +5149,14 @@ Proof
       [] (OK at_body,Gl,tnl)` by
     (gen_tac >> qpat_assum `!D. gas_origin_ptr_path _ _ [] (OK at_body,Gl,tnl)`
        MATCH_ACCEPT_TAC) >>
+  `ghost_sites_placed ctx Gl at_body` by
+    (`ghost_sites_placed ctx G t` by
+       (qhdtm_assum `intcall_entry_full_mods`
+          (strip_assume_tac o ONCE_REWRITE_RULE [intcall_entry_full_mods_def]) >>
+        first_assum ACCEPT_TAC) >>
+     qpat_assum `!K. gas_origin_ptr_path _ _ [] (OK at_body,Gl,tnl)`
+       (qspec_then `Hlock` assume_tac) >>
+     drule_all gas_origin_ptr_path_intcall_ghost_sites_placed >> simp[]) >>
   `storage_trace_domain pushed st0 locked.storage_trace` by
     (rewrite_tac[storage_trace_domain_def] >>
      qpat_assum `!K tr. valid_horizon pushed st0 K tr <=> _`
@@ -5923,6 +5932,7 @@ Theorem intcall_callee_full_with_prefix_singleton:
             (stmt_res_ok NoLoop) locked /\
           return_buf_frame dret body_ce body_start at_body /\ return_buf_sep dret body_ce locked at_body /\
           alloca_history callee at_body /\ (ctx_has_dalloca ctx ==> allocas_below_fmp at_body) /\
+          ghost_sites_placed ctx Gbody at_body /\
           (!fn inst s. frag_reachable ctx callee at_body fn inst s ==> dalloca_fmp_headroom inst s) /\
           (!K. valid_horizon (cx with stk updated_by CONS (NONE,name)) st0 K locked.storage_trace ==>
             stmt_state_rel K ctx callee body_ce (cx with stk updated_by CONS (NONE,name)) locked at_body /\

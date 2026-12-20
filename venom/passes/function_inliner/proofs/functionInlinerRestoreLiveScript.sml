@@ -1,6 +1,6 @@
 Theory functionInlinerRestoreLive
 Ancestors
-  functionInlinerSiteRun functionInlinerSiteStep functionInlinerSiteLayout
+  paramLayout functionInlinerSiteRun functionInlinerSiteStep functionInlinerSiteLayout
   functionInlinerSiteRel functionInlinerContract functionInlinerRestoreDiscipline
   extendRestoreGeometry loweringCallBudgetHistory o1LowerDloadOccurrence
   ptrDiscipline contextCodegenRel venomExecSemantics venomState venomInst
@@ -176,7 +176,7 @@ Proof
 QED
 
 Triviality inl_restore_inside_no_param:
-  canonical_param_prefix fn /\
+  param_layout_ok fn /\
   extend_restore_ok fn.fn_blocks opening a mids closing r /\
   inl_restore_inside opening a mids closing r bb k /\
   get_instruction bb k = SOME i ==>
@@ -432,7 +432,7 @@ QED
 Triviality inl_restore_live_walk:
   !left right.
     RTC (inl_restore_live_step C C' site PG HP opening a mids closing r fs) left right ==>
-    inliner_shape_ok C /\ canonical_param_prefix (FST left).if_fn /\
+    inliner_shape_ok C /\ param_layout_ok (FST left).if_fn /\
     extend_restore_ok (FST left).if_fn.fn_blocks opening a mids closing r /\
     inl_scratch_live_values (pointer_derived_vars (FST left).if_fn {root})
       (saved : (num # num) |-> num) dyn (FST left) (SND left) (c : bytes32) /\
@@ -451,7 +451,7 @@ Proof
     (REPEAT_TCL CHOOSE_THEN (MAP_EVERY assume_tac o CONJUNCTS) o
      REWRITE_RULE [inl_restore_live_step_def]) >>
   rename1 `step_inst_base i fm.if_state = OK sp` >>
-  `canonical_param_prefix fm.if_fn /\
+  `param_layout_ok fm.if_fn /\
     extend_restore_ok fm.if_fn.fn_blocks opening a mids closing r` by metis_tac[] >>
   Cases_on `is_terminator i.inst_opcode` >>
   qpat_x_assum `if _ then _ else _`
@@ -481,7 +481,7 @@ Theorem inl_restore_window_closing_live_values:
   inl_site_layout C C' id ist ist' site /\
   inliner_shape_ok C /\ inliner_site_fresh C ist /\
   inl_R lo D tn sites saved (inl_site_clone_ids site) (f0::fs) t0 /\
-  f0.if_fn = fn /\ wf_function fn /\ canonical_param_prefix fn /\
+  f0.if_fn = fn /\ wf_function fn /\ param_layout_ok fn /\
   extend_restore_ok fn.fn_blocks opening a mids closing r /\
   (EL a opening.bb_instructions).inst_outputs = [v] /\
   removed = pointer_derived_vars fn {v} /\

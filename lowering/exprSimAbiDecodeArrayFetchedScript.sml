@@ -6,7 +6,7 @@ Ancestors
   abiDecoderArrayInit abiDecoderArrayLoopInit abiDecoderSequenceReach
   abiDecoderSiteEffect abiDecoderContract instIdxIndep
   abiDecoderBulk abiDecoderBulkExecute abiDecoderBytestringOutcome
-  abiDecoderDynarrayPrefix abiDecoderDynarrayBound abiDecoderArrayHeader
+  abiDecoderDynarrayPrefix abiDecoderDynarrayMemoryPrefix abiDecoderDynarrayBound abiDecoderArrayHeader
   abiDecoderBytesBound abiDecoderCopy abiDecoderWordOutcome fragExec
   abiDecoderGuards abiDecoderComposition exprLoweringProps arithmetic pred_set
   abiCanonicalHeadSize exprSimAbiDecodeArrayPrefix emitHelperProps
@@ -93,6 +93,8 @@ Proof
        comp_ignore_bind_def, comp_bind_def, LET_THM] >>
   Cases_on `hi = Lit 0w` >> Cases_on `base_op = Lit 0w` >>
   gvs[abi_decode_dynarray_position_prefix_def, abi_decode_bytes_head_def,
+      abi_decode_dynarray_memory_prefix_def, abi_decode_dynarray_memory_end_guard_def,
+      compile_abi_decode_end_check_def,
       compile_abi_dec_addr_def, abi_decode_count_guard_def,
       abi_decode_dynarray_payload_guard_def, compile_abi_decode_range_check_def,
       abi_decode_bulk_body_def, abi_decode_array_header_def,
@@ -210,9 +212,9 @@ Theorem abi_decode_array_bulk_source_outcome:
   eval_operand base_op s = SOME(n2w b) /\ eval_operand hi s = SOME(n2w h) /\
   n = w2n (mem_word_at (b+pos) s.vs_memory) /\
   bs = mem_bytes_at (b+pos) (h-pos) s.vs_memory /\
-  pos < dimword(:256) /\ h < dimword(:256) /\ b+h < dimword(:256) /\
+  pos <= h /\ pos < dimword(:256) /\ h < dimword(:256) /\ b+h < dimword(:256) /\
   maxn < dimword(:256) /\ type_memory_bytes ce ty < dimword(:256) /\
-  (n <= maxn ==> n*abi_member_head_size (vyper_to_abi_type env ty) < dimword(:256)) /\
+  (n <= maxn ==> pos+32+n*abi_member_head_size (vyper_to_abi_type env ty) < dimword(:256)) /\
   d+32 < dimword(:256) /\
   (b+h <= d \/ d+32 <= b+pos+32) /\
   fresh_vars_wrt st s /\ decode_site_resources ctx func s /\
@@ -283,7 +285,7 @@ Proof
     (abi_member_head_size (vyper_to_abi_type env ty)) cs' = ((),st')` by
     (qpat_x_assum `(\(addr,cs'). _) _ = _` mp_tac >> simp[]) >>
   drule_all abi_decode_bulk_body_shape >> strip_tac >>
-  drule_all abi_decode_dynarray_position_prefix_shape >> strip_tac >>
+  drule_all abi_decode_dynarray_memory_prefix_shape >> strip_tac >>
   drule_all run_inst_seq_abort_extends >> strip_tac >> qexists `t` >> gvs[]
 QED
 
@@ -300,9 +302,9 @@ Theorem abi_decode_array_bulk_fetched_outcome:
   eval_operand base_op s = SOME(n2w b) /\ eval_operand hi s = SOME(n2w h) /\
   n = w2n (mem_word_at (b+pos) s.vs_memory) /\
   bs = mem_bytes_at (b+pos) (h-pos) s.vs_memory /\
-  pos < dimword(:256) /\ h < dimword(:256) /\ b+h < dimword(:256) /\
+  pos <= h /\ pos < dimword(:256) /\ h < dimword(:256) /\ b+h < dimword(:256) /\
   maxn < dimword(:256) /\ type_memory_bytes ce ty < dimword(:256) /\
-  (n <= maxn ==> n*abi_member_head_size (vyper_to_abi_type env ty) < dimword(:256)) /\
+  (n <= maxn ==> pos+32+n*abi_member_head_size (vyper_to_abi_type env ty) < dimword(:256)) /\
   d+32 < dimword(:256) /\
   (b+h <= d \/ d+32 <= b+pos+32) /\
   fresh_vars_wrt st s /\ decode_site_resources ctx func s /\

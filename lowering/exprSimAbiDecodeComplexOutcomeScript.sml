@@ -5,9 +5,11 @@ Ancestors
   exprSimAbiDecodeAbortReentry exprSimAbiDecodeCompositePrefix
   exprSimAbiDecodeTupleTraversal exprSimAbiDecodeOwnedMember
   exprSimAbiDecodeTupleAssembly exprSimAbiDecodeTupleOutcome abiValidMembers
-  abiDecoderComplexGuard abiDecoderComplexHead abiDecoderReentry abiDecoderVarExtend
+  abiDecoderComplexGuard abiDecoderComplexHead abiDecoderEmpty abiDecoderGuard
+  abiDecoderTypedCompose abiDecoderReentry abiDecoderVarExtend
   abiDecoderSequenceReach abiDecoderFiniteControl
   exprSimAbiDecodeMemberExecute abiDecoderDynamicLoopSetup instIdxIndep
+  actualDecoderSites exprSimAbiDecodeOwnedContext
   abiDecoderBytestringOutcome abiDecoderSiteEffect exprSimAbiDecodeSiteProvenance
   abiEncoder compileEnv emitHelper emitHelperProps exprLoweringProps
   venomState venomInst words list rich_list arithmetic
@@ -74,6 +76,42 @@ Proof
   simp[Dabort_def] >> qexistsl_tac [`t with vs_inst_idx := n`, `0`] >> simp[]
 QED
 
+Theorem abi_decode_complex_sequence_reach[local]:
+  run_inst_seq (emitted_insts st st') s = OK actual /\
+  fresh_vars_wrt limit_st actual /\
+  abi_decoder_address_frame st.cs_next_var s actual /\
+  st'.cs_blocks = st.cs_blocks /\ st'.cs_current_bb = st.cs_current_bb /\
+  inst_extends st st' /\
+  EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode)
+    (emitted_insts st st') /\
+  EVERY (\i. abi_bytes_opcode i.inst_opcode) (emitted_insts st st') /\
+  fn_has_code st st' fn /\ abi_decode_entry st s /\
+  decode_site_resources ctx func s ==>
+  ?t. Dreach ctx fn s t /\ fresh_vars_wrt limit_st t /\
+    abi_decoder_address_frame st.cs_next_var s t /\ abi_decode_entry st' t /\
+    decode_site_effect ctx func st.cs_next_var writes s t /\
+    abi_decode_alloc_progress sites s t
+Proof
+  strip_tac >> drule_all abi_bytes_sequence_static >> strip_tac >>
+  `actual.vs_initial_fmp = s.vs_initial_fmp /\
+   LENGTH s.vs_memory <= LENGTH actual.vs_memory` by
+    metis_tac[run_inst_seq_initial_fmp, run_inst_seq_memory_length] >>
+  `decode_site_resources ctx func actual` by
+    (irule decode_site_resources_fields >> qexists_tac `s` >>
+     fs[abi_decoder_address_frame_def, venom_state_component_equality]) >>
+  `decode_site_effect ctx func st.cs_next_var writes s actual` by
+    (simp[decode_site_effect_def, decode_memory_frame_def, decode_upper_frame_def] >>
+     fs[abi_decoder_address_frame_def, decode_static_frame_def,
+       venom_state_component_equality]) >>
+  qpat_x_assum `actual = s with <|vs_vars := _; vs_memory := _|>` kall_tac >>
+  `~s.vs_halted /\ s.vs_current_bb = st.cs_current_bb /\
+    s.vs_inst_idx = LENGTH st.cs_current_insts` by fs[abi_decode_entry_def] >>
+  drule_all abi_decoder_run_sequence_prefix >> strip_tac >>
+  qexists_tac `t` >> conj_tac >- metis_tac[Dreach_straight_prefix] >>
+  gvs[abi_decode_entry_def, abi_decoder_address_frame_def, fresh_vars_wrt_def,
+    eval_op_inst_idx, abi_decode_alloc_progress_def] >> metis_tac[optionTheory.NOT_NONE_SOME]
+QED
+
 Theorem abi_decode_complex_head_guard_reach_reentry:
   abi_decode_complex_head_guard src hi k st = ((),st') /\
   hi <> Lit 0w /\ eval_operand src s = SOME(n2w p) /\
@@ -98,24 +136,77 @@ Proof
      simp[EVERY_MEM, abi_bytes_opcode_def, abiDecoderWordOutcomeTheory.abi_word_opcode_def] >>
      strip_tac >> gen_tac >> disch_tac >> first_x_assum drule >>
      rpt strip_tac >> simp[]) >>
-  drule_all abi_bytes_sequence_static >> strip_tac >>
-  `actual.vs_initial_fmp = s.vs_initial_fmp /\
-   LENGTH s.vs_memory <= LENGTH actual.vs_memory` by
-    metis_tac[run_inst_seq_initial_fmp, run_inst_seq_memory_length] >>
-  `decode_site_resources ctx func actual` by
-    (irule decode_site_resources_fields >> qexists_tac `s` >>
-     fs[abi_decoder_address_frame_def, venom_state_component_equality]) >>
-  `decode_site_effect ctx func st.cs_next_var writes s actual` by
-    (simp[decode_site_effect_def, decode_memory_frame_def, decode_upper_frame_def] >>
-     fs[abi_decoder_address_frame_def, decode_static_frame_def,
-       venom_state_component_equality]) >>
-  qpat_x_assum `actual = s with <|vs_vars := _; vs_memory := _|>` kall_tac >>
-  `~s.vs_halted /\ s.vs_current_bb = st.cs_current_bb /\
-    s.vs_inst_idx = LENGTH st.cs_current_insts` by fs[abi_decode_entry_def] >>
-  drule_all abi_decoder_run_sequence_prefix >> strip_tac >>
-  qexists_tac `t` >> conj_tac >- metis_tac[Dreach_straight_prefix] >>
-  gvs[abi_decode_entry_def, abi_decoder_address_frame_def, fresh_vars_wrt_def,
-    eval_op_inst_idx, abi_decode_alloc_progress_def] >> metis_tac[optionTheory.NOT_NONE_SOME]
+  drule_all abi_decode_complex_sequence_reach >> simp[]
+QED
+
+Theorem abi_decode_complex_end_instructions[local]:
+  abi_decode_complex_end_guard src hi k st = ((),st') ==>
+  EVERY (\i. MEM i.inst_opcode [ADD; GT; ISZERO; ASSERT]) (emitted_insts st st')
+Proof
+  Cases_on `hi = Lit 0w` >>
+  simp[abi_decode_complex_end_guard_def, compile_abi_decode_end_check_def,
+       comp_bind_def, comp_ignore_bind_def, comp_return_def, emit_op_def, emit_void_def, fresh_var_def,
+       fresh_id_def, emit_def, emitted_insts_def] >>
+  rpt (pairarg_tac >> gvs[]) >> strip_tac >> gvs[] >>
+  pure_rewrite_tac [GSYM APPEND_ASSOC] >> simp[DROP_LENGTH_APPEND, mk_inst_def]
+QED
+
+Theorem abi_decode_complex_end_abort_reentry[local]:
+  abi_decode_complex_end_guard src hi k st = ((),st') /\
+  hi <> Lit 0w /\ eval_operand src s = SOME(n2w p) /\
+  eval_operand hi s = SOME(n2w H) /\ H < p+k /\ p+k < dimword(:256) /\
+  abi_decoder_operand_live st.cs_next_var src /\
+  abi_decoder_operand_live st.cs_next_var hi /\
+  fn_has_code st st' fn /\ abi_decode_entry st s ==>
+  ?u. Dabort ctx fn s Revert_abort u
+Proof
+  strip_tac >>
+  `fresh_vars_wrt st (abi_decoder_prune_vars st.cs_next_var s)` by
+    irule abi_decoder_prune_fresh >>
+  `eval_operand src (abi_decoder_prune_vars st.cs_next_var s) = SOME(n2w p) /\
+   eval_operand hi (abi_decoder_prune_vars st.cs_next_var s) = SOME(n2w H)` by
+    asm_simp_tac bool_ss [abi_decoder_prune_eval] >>
+  drule_all abi_decode_complex_end_revert >> strip_tac >>
+  `abi_decoder_vars_extend s.vs_vars (abi_decoder_prune_vars st.cs_next_var s) s` by
+    irule abi_decoder_prune_extension >>
+  drule abi_decode_complex_end_instructions >> strip_tac >>
+  `EVERY (\i. MEM i.inst_opcode [ADD; MUL; LT; GT; AND; ISZERO; MLOAD; ASSERT])
+    (emitted_insts st st')` by
+    (fs[EVERY_MEM] >> metis_tac[]) >>
+  drule_all abi_decode_guard_sequence_vars_extend_abort >> strip_tac >>
+  drule abi_decoder_complex_end_guard_code >> strip_tac >>
+  imp_res_tac abi_decoder_inst_extends_prefix >>
+  `EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode)
+    (emitted_insts st st')` by fs[EVERY_CONJ] >>
+  fs[abi_decode_entry_def] >>
+  drule_all abi_decoder_run_sequence_abort >>
+  disch_then (qspec_then `ctx` strip_assume_tac) >>
+  simp[Dabort_def] >> qexistsl_tac [`v with vs_inst_idx := n`, `0`] >> simp[]
+QED
+
+Theorem abi_decode_complex_end_reach_reentry[local]:
+  abi_decode_complex_end_guard src hi k st = ((),st') /\
+  eval_operand src s = SOME(n2w p) /\ eval_operand hi s = SOME(n2w H) /\
+  p+k <= H /\ H < dimword(:256) /\
+  abi_decoder_operand_live st.cs_next_var src /\
+  abi_decoder_operand_live st.cs_next_var hi /\
+  st'.cs_next_var <= limit_st.cs_next_var /\ fresh_vars_wrt limit_st s /\
+  fn_has_code st st' fn /\ abi_decode_entry st s /\
+  decode_site_resources ctx func s ==>
+  ?t. Dreach ctx fn s t /\ fresh_vars_wrt limit_st t /\
+    abi_decoder_address_frame st.cs_next_var s t /\ abi_decode_entry st' t /\
+    decode_site_effect ctx func st.cs_next_var writes s t /\
+    abi_decode_alloc_progress sites s t
+Proof
+  strip_tac >> drule_all abi_decode_complex_end_guard_reentry >> strip_tac >>
+  drule abi_decoder_complex_end_guard_code >> strip_tac >>
+  `EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode)
+    (emitted_insts st st')` by fs[EVERY_CONJ] >>
+  `EVERY (\i. abi_bytes_opcode i.inst_opcode) (emitted_insts st st')` by
+    (drule abi_decode_complex_end_instructions >>
+     simp[EVERY_MEM, abi_bytes_opcode_def, abiDecoderWordOutcomeTheory.abi_word_opcode_def] >>
+     strip_tac >> gen_tac >> disch_tac >> first_x_assum drule >> strip_tac >> simp[]) >>
+  drule_all abi_decode_complex_sequence_reach >> simp[]
 QED
 
 Theorem abi_decode_owned_rows_address_frame:
@@ -139,10 +230,12 @@ Proof
       [exprSimAbiDecodeOwnedRowsTheory.abi_decode_owned_rows_pre_def]) >>
   `EVERY (abi_decoder_operand_live ready.cs_next_var) [dst;src;base_op;hi]` by
     (fs[EVERY_DEF] >> metis_tac[abi_decoder_operand_live_mono]) >>
-  `eval_operand src t = SOME(n2w p) /\ eval_operand dst t = SOME(n2w d) /\
-   eval_operand base_op t = SOME(n2w B) /\
-   eval_operand hi t = SOME(n2w(LENGTH bs))` by
-    (fs[EVERY_DEF, abi_decoder_address_frame_def] >> metis_tac[]) >>
+  `eval_operand src t = SOME(n2w(abi_decode_source_origin base_op B+p)) /\
+   eval_operand dst t = SOME(n2w d) /\
+   eval_operand base_op t = SOME(n2w(B-abi_decode_source_origin base_op B)) /\
+   eval_operand hi t = SOME(n2w(abi_decode_source_origin base_op B+LENGTH bs))` by
+    (fs[EVERY_DEF, abi_decoder_address_frame_def] >> rpt conj_tac >>
+     qpat_assum `!op w. _ ==> eval_operand op t = SOME w` irule >> simp[]) >>
   simp_tac bool_ss [exprSimAbiDecodeOwnedRowsTheory.abi_decode_owned_rows_pre_def] >>
   fs[abi_decoder_address_frame_def] >> metis_tac[LESS_EQ_TRANS]
 QED
@@ -573,8 +666,9 @@ Proof
   simp[abi_tuple_row_abi_width_def] >> decide_tac
 QED
 
-Theorem abi_decode_guard_rows_code_contexts:
-  abi_decode_complex_head_guard src hi k st = ((),ready) /\
+Theorem abi_decode_rows_code_contexts[local]:
+  ready.cs_blocks = st.cs_blocks /\ ready.cs_current_bb = st.cs_current_bb /\
+  inst_extends st ready /\
   compile_abi_decode_complex_elems dst src MLOAD base_op hi
     infos 0 0 ready = ((),last) /\
   abi_decode_code_context func fn st last ==>
@@ -582,7 +676,6 @@ Theorem abi_decode_guard_rows_code_contexts:
   cs_extends st ready /\ cs_extends ready last
 Proof
   strip_tac >>
-  drule abi_decode_complex_head_guard_prefix_shape >> strip_tac >>
   `cs_extends st ready` by
     (irule cs_extends_same_block >> fs[inst_extends_def]) >>
   `cs_extends ready last` by metis_tac[abi_decode_complex_elems_extends] >>
@@ -591,19 +684,44 @@ Proof
   metis_tac[exprSimAbiDecodeRowCodeTheory.abi_decode_code_context_suffix]
 QED
 
+Theorem abi_decode_guard_rows_code_contexts:
+  abi_decode_complex_head_guard src hi k st = ((),ready) /\
+  compile_abi_decode_complex_elems dst src MLOAD base_op hi
+    infos 0 0 ready = ((),last) /\
+  abi_decode_code_context func fn st last ==>
+  fn_has_code st ready fn /\ abi_decode_code_context func fn ready last /\
+  cs_extends st ready /\ cs_extends ready last
+Proof
+  strip_tac >> drule abi_decode_complex_head_guard_prefix_shape >> strip_tac >>
+  drule_all abi_decode_rows_code_contexts >> simp[]
+QED
+
+Theorem abi_decode_memory_complex_phases:
+  hi <> Lit 0w ==>
+  compile_abi_decode_to_buf dst src MLOAD base_op hi (DecComplex dyn infos) st =
+    (do abi_decode_complex_end_guard src hi (FOLDR (\(_,asz,_) acc. asz+acc) 0 infos);
+        compile_abi_decode_complex_elems dst src MLOAD base_op hi infos 0 0
+     od) st
+Proof
+  strip_tac >>
+  asm_simp_tac bool_ss [abi_decode_complex_phases, abi_decode_complex_end_guard_def,
+    comp_bind_def, comp_ignore_bind_def, REFL_CLAUSE, COND_CLAUSES, LET_THM] >>
+  pairarg_tac >> asm_simp_tac bool_ss [pairTheory.UNCURRY_DEF]
+QED
+
 (* The rows precondition is needed only after the head window fits. *)
 Theorem abi_decode_guarded_owned_rows_outcome:
-  abi_decode_complex_head_guard src hi (SUM(MAP abi_tuple_row_abi_width rows))
+  abi_decode_complex_end_guard src hi (SUM(MAP abi_tuple_row_abi_width rows))
     st = ((),ready) /\
   compile_abi_decode_complex_elems dst src MLOAD base_op hi
     (MAP abi_tuple_row_code rows) 0 0 ready = ((),last) /\
   abi_decode_code_context func fn st last /\
   last.cs_next_var <= limit_st.cs_next_var /\
   abi_decode_sites st.cs_next_id last.cs_next_id SUBSET sites /\
-  hi <> Lit 0w /\ eval_operand src s = SOME(n2w p) /\
-  eval_operand hi s = SOME(n2w(LENGTH bs)) /\
-  p < dimword(:256) /\ LENGTH bs < dimword(:256) /\
-  SUM(MAP abi_tuple_row_abi_width rows) < dimword(:256) /\
+  hi <> Lit 0w /\ eval_operand src s = SOME(n2w(abi_decode_source_origin base_op B+p)) /\
+  eval_operand hi s = SOME(n2w(abi_decode_source_origin base_op B+LENGTH bs)) /\
+  abi_decode_source_origin base_op B+LENGTH bs < dimword(:256) /\
+  abi_decode_source_origin base_op B+p+SUM(MAP abi_tuple_row_abi_width rows) < dimword(:256) /\
   abi_decoder_operand_live st.cs_next_var src /\
   abi_decoder_operand_live st.cs_next_var hi /\
   fresh_vars_wrt limit_st s /\ abi_decode_entry st s /\
@@ -624,17 +742,18 @@ Theorem abi_decode_guarded_owned_rows_outcome:
     (?u. Dabort ctx fn s Revert_abort u /\
       ~(?vs. abi_tuple_rows_accept env (DROP p bs) 0 rows vs))))
 Proof
-  strip_tac >> drule_all abi_decode_guard_rows_code_contexts >> strip_tac >>
-  drule abi_decoder_complex_guard_code >> strip_tac >>
+  strip_tac >> drule abi_decoder_complex_end_guard_code >> strip_tac >>
+  imp_res_tac abi_decoder_inst_extends_prefix >>
+  drule_all abi_decode_rows_code_contexts >> strip_tac >>
   `ready.cs_next_var <= limit_st.cs_next_var` by
     (`ci_mono ready last` by metis_tac[cj 2 ci_mono_compile_abi_decode, pairTheory.SND] >>
      gvs[ci_mono_def] >> decide_tac) >>
   Cases_on `p+SUM(MAP abi_tuple_row_abi_width rows) <= LENGTH bs`
   >- suspend "head_fits" >>
   disj1_tac >> conj_tac >- decide_tac >>
-  `LENGTH bs < p+SUM(MAP abi_tuple_row_abi_width rows)` by decide_tac >>
-  fs[abi_decode_entry_def] >>
-  drule_all abi_decode_complex_head_guard_abort_reentry >> simp[]
+  `abi_decode_source_origin base_op B+LENGTH bs <
+    abi_decode_source_origin base_op B+p+SUM(MAP abi_tuple_row_abi_width rows)` by decide_tac >>
+  drule_all abi_decode_complex_end_abort_reentry >> simp[]
 QED
 
 Resume abi_decode_guarded_owned_rows_outcome[head_fits]:
@@ -642,7 +761,9 @@ Resume abi_decode_guarded_owned_rows_outcome[head_fits]:
     st dst src base_op hi B bs p d 0 0 rows s` by metis_tac[] >>
   `decode_site_resources ctx func s /\ next <= st.cs_next_var` by
     fs[exprSimAbiDecodeOwnedRowsTheory.abi_decode_owned_rows_pre_def] >>
-  drule_all abi_decode_complex_head_guard_reach_reentry >>
+  `abi_decode_source_origin base_op B+p+SUM(MAP abi_tuple_row_abi_width rows) <=
+    abi_decode_source_origin base_op B+LENGTH bs` by decide_tac >>
+  drule_all abi_decode_complex_end_reach_reentry >>
   disch_then (qspecl_then
     [`scratch UNION {a | d <= a /\ a < d+SUM(MAP abi_tuple_row_mem_width rows)}`,
      `abi_decode_sites st.cs_next_id last.cs_next_id`]
@@ -654,15 +775,14 @@ Resume abi_decode_guarded_owned_rows_outcome[head_fits]:
     (irule pred_setTheory.SUBSET_TRANS >>
      qexists_tac `abi_decode_sites st.cs_next_id last.cs_next_id` >>
      fs[abi_decode_sites_def, pred_setTheory.SUBSET_DEF] >>
-     drule abi_decode_complex_head_guard_shape >> strip_tac >> decide_tac) >>
+     decide_tac) >>
   drule_all abi_decode_owned_rows_conditional_outcome >>
   reverse strip_tac
   >- (disj2_tac >> simp[] >> disj2_tac >>
       metis_tac[Dreach_abort]) >>
   `abi_decode_sites ready.cs_next_id last.cs_next_id SUBSET
      abi_decode_sites st.cs_next_id last.cs_next_id` by
-    (drule abi_decode_complex_head_guard_shape >>
-     simp[abi_decode_sites_def, pred_setTheory.SUBSET_DEF] >>
+    (simp[abi_decode_sites_def, pred_setTheory.SUBSET_DEF] >>
      rpt strip_tac >> decide_tac) >>
   `abi_decode_alloc_progress (abi_decode_sites st.cs_next_id last.cs_next_id) t t'` by
     metis_tac[abi_decode_alloc_progress_widen] >>
@@ -725,10 +845,18 @@ Proof
   strip_tac >> simp_tac bool_ss [exprSimAbiDecodeOwnedContextTheory.abi_decode_owned_child_contract_def] >>
   rpt gen_tac >> strip_tac >>
   `assignable_type env (TupleT tys)` by fs[abi_decode_context_pre_def] >>
-  `hi <> Lit 0w /\ eval_operand src s = SOME(n2w pos) /\
-    eval_operand hi s = SOME(n2w(LENGTH bs)) /\ pos < dimword(:256) /\
-    LENGTH bs < dimword(:256) /\
-    SUM(MAP abi_tuple_row_abi_width rows) < dimword(:256) /\
+  `abi_decode_source_origin base_op B <= B` by
+    (Cases_on `base_op = Lit 0w` >> simp[abi_decode_source_origin_def]) >>
+  `s.vs_alloca_next < 2**254` by
+    fs[abi_decode_context_pre_def, decode_site_resources_def, alloca_room_def] >>
+  `d+SUM(MAP abi_tuple_row_mem_width rows) <= s.vs_alloca_next` by
+    (qpat_assum `SUM(MAP abi_tuple_row_mem_width rows) = _` (fn th => PURE_REWRITE_TAC [th]) >>
+     metis_tac[abi_decode_owned_def]) >>
+  `2*2**254 <= dimword(:256)` by simp[dimword_def] >>
+  `hi <> Lit 0w /\ eval_operand src s = SOME(n2w(abi_decode_source_origin base_op B+pos)) /\
+    eval_operand hi s = SOME(n2w(abi_decode_source_origin base_op B+LENGTH bs)) /\
+    abi_decode_source_origin base_op B+LENGTH bs < dimword(:256) /\
+    abi_decode_source_origin base_op B+pos+SUM(MAP abi_tuple_row_abi_width rows) < dimword(:256) /\
     abi_decoder_operand_live st.cs_next_var src /\
     abi_decoder_operand_live st.cs_next_var hi /\
     fresh_vars_wrt limit_st s /\ abi_decode_entry st s` by
@@ -740,21 +868,17 @@ Proof
      asm_simp_tac (srw_ss()) [MAP, FOLDR, SUM,
        abi_tuple_row_code_def, abi_tuple_row_abi_width_def]) >>
   qpat_x_assum `compile_abi_decode_to_buf _ _ _ _ _ _ _ = _` mp_tac >>
-  asm_simp_tac bool_ss [abi_decode_complex_phases, comp_ignore_bind_def, comp_bind_def] >>
-  Cases_on `abi_decode_complex_head_guard src hi
+  asm_simp_tac bool_ss [abi_decode_memory_complex_phases, comp_ignore_bind_def, comp_bind_def] >>
+  qpat_assum `FOLDR _ _ _ = _` (fn th => pure_rewrite_tac [th]) >>
+  Cases_on `abi_decode_complex_end_guard src hi
     (SUM(MAP abi_tuple_row_abi_width rows)) st` >>
-  rename1 `abi_decode_complex_head_guard src hi _ st = (u,ready)` >>
-  Cases_on `u` >> asm_simp_tac bool_ss [] >> strip_tac >>
+  rename1 `abi_decode_complex_end_guard src hi _ st = (u,ready)` >>
+  Cases_on `u` >> asm_simp_tac bool_ss [LET_THM, pairTheory.UNCURRY_DEF] >> strip_tac >>
   `pos+SUM(MAP abi_tuple_row_abi_width rows) <= LENGTH bs ==>
     abi_decode_owned_rows_pre ctx func ce env limit_st next scratch sites
       st dst src base_op hi B bs pos d 0 0 rows s` by
     (strip_tac >> irule abi_decode_constructor_rows_pre >>
      asm_simp_tac bool_ss [] >> qexistsl_tac [`env`,`atv`,`TupleT tys`] >> simp[]) >>
-  qpat_x_assum `LET _ _ = ((),last)` mp_tac >>
-  qpat_assum `FOLDR _ _ _ = _` (fn th => pure_rewrite_tac [th]) >>
-  qpat_assum `abi_decode_complex_head_guard _ _ _ _ = _`
-    (fn th => pure_rewrite_tac [th, LET_THM, pairTheory.UNCURRY_DEF]) >>
-  BETA_TAC >> strip_tac >>
   drule_all abi_decode_guarded_owned_rows_outcome >>
   strip_tac
   >- (simp_tac bool_ss [abi_decode_context_result_def] >> disj2_tac >>
@@ -829,10 +953,18 @@ Proof
     DecComplex (EXISTS (is_abi_dynamic ce.ce_struct_fields) (MAP (FST o SND) fields))
       (MAP abi_tuple_row_code rows)` by
     (drule abi_decoder_struct_infos >> simp[]) >>
-  `hi <> Lit 0w /\ eval_operand src s = SOME(n2w pos) /\
-    eval_operand hi s = SOME(n2w(LENGTH bs)) /\ pos < dimword(:256) /\
-    LENGTH bs < dimword(:256) /\
-    SUM(MAP abi_tuple_row_abi_width rows) < dimword(:256) /\
+  `abi_decode_source_origin base_op B <= B` by
+    (Cases_on `base_op = Lit 0w` >> simp[abi_decode_source_origin_def]) >>
+  `s.vs_alloca_next < 2**254` by
+    fs[abi_decode_context_pre_def, decode_site_resources_def, alloca_room_def] >>
+  `d+SUM(MAP abi_tuple_row_mem_width rows) <= s.vs_alloca_next` by
+    (qpat_assum `SUM(MAP abi_tuple_row_mem_width rows) = _` (fn th => PURE_REWRITE_TAC [th]) >>
+     metis_tac[abi_decode_owned_def]) >>
+  `2*2**254 <= dimword(:256)` by simp[dimword_def] >>
+  `hi <> Lit 0w /\ eval_operand src s = SOME(n2w(abi_decode_source_origin base_op B+pos)) /\
+    eval_operand hi s = SOME(n2w(abi_decode_source_origin base_op B+LENGTH bs)) /\
+    abi_decode_source_origin base_op B+LENGTH bs < dimword(:256) /\
+    abi_decode_source_origin base_op B+pos+SUM(MAP abi_tuple_row_abi_width rows) < dimword(:256) /\
     abi_decoder_operand_live st.cs_next_var src /\
     abi_decoder_operand_live st.cs_next_var hi /\
     fresh_vars_wrt limit_st s /\ abi_decode_entry st s` by
@@ -844,23 +976,23 @@ Proof
      asm_simp_tac (srw_ss()) [MAP, FOLDR, SUM,
        abi_tuple_row_code_def, abi_tuple_row_abi_width_def]) >>
   qpat_x_assum `compile_abi_decode_to_buf _ _ _ _ _ _ _ = _` mp_tac >>
-  asm_simp_tac bool_ss [abi_decode_complex_phases, comp_ignore_bind_def, comp_bind_def] >>
-  Cases_on `abi_decode_complex_head_guard src hi
+  qpat_assum `type_to_abi_dec_info _ _ (StructT _) = DecComplex _ (MAP abi_tuple_row_code rows)`
+    (fn th => PURE_REWRITE_TAC [th]) >>
+  asm_simp_tac bool_ss [abi_decode_memory_complex_phases, comp_ignore_bind_def, comp_bind_def] >>
+  qpat_assum `FOLDR _ _ _ = _` (fn th => PURE_REWRITE_TAC [th]) >>
+  Cases_on `abi_decode_complex_end_guard src hi
     (SUM(MAP abi_tuple_row_abi_width rows)) st` >>
-  rename1 `abi_decode_complex_head_guard src hi _ st = (u,ready)` >>
-  Cases_on `u` >> asm_simp_tac bool_ss [] >> strip_tac >>
+  rename1 `abi_decode_complex_end_guard src hi _ st = (u,ready)` >>
+  Cases_on `u` >> asm_simp_tac bool_ss [LET_THM, pairTheory.UNCURRY_DEF] >> strip_tac >>
   `pos+SUM(MAP abi_tuple_row_abi_width rows) <= LENGTH bs ==>
     abi_decode_owned_rows_pre ctx func ce (env \\ nsid) limit_st next scratch sites
       st dst src base_op hi B bs pos d 0 0 rows s` by
     (strip_tac >> irule abi_decode_constructor_rows_pre >>
      asm_simp_tac bool_ss [] >> qexistsl_tac [`env`,`atv`,`StructT nsid`] >> simp[]) >>
-  qpat_x_assum `LET _ _ = ((),last)` mp_tac >>
-  qpat_assum `MAP abi_tuple_row_code rows = _`
-    (fn th => pure_rewrite_tac [GSYM th]) >>
-  qpat_assum `FOLDR _ _ _ = _` (fn th => pure_rewrite_tac [th]) >>
-  qpat_assum `abi_decode_complex_head_guard _ _ _ _ = _`
-    (fn th => pure_rewrite_tac [th, LET_THM, pairTheory.UNCURRY_DEF]) >>
-  BETA_TAC >> strip_tac >>
+  `compile_abi_decode_complex_elems dst src MLOAD base_op hi
+    (MAP abi_tuple_row_code rows) 0 0 ready = ((),last)` by
+    (qpat_assum `MAP abi_tuple_row_code rows = abi_decoder_member_infos _ _ _`
+      (fn th => PURE_REWRITE_TAC [th]) >> first_assum ACCEPT_TAC) >>
   drule_all abi_decode_guarded_owned_rows_outcome >>
   strip_tac
   >- (simp_tac bool_ss [abi_decode_context_result_def] >> disj2_tac >>

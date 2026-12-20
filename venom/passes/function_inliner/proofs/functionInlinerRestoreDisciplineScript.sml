@@ -1,6 +1,6 @@
 Theory functionInlinerRestoreDiscipline
 Ancestors
-  venomInstructionPositionProps
+  venomInstructionPositionProps paramLayout
   extendRestoreGeometry functionInlinerRestoreContract
   loweringCallBudgetHistory pointerConfinedDefs pointerConfinedProps
   functionInlinerOrigin functionInlinerSiteLayout functionInlinerSiteShape
@@ -996,37 +996,39 @@ Proof
   metis_tac[]
 QED
 
-Theorem inl_restore_after_nonparam[local]:
-  canonical_param_prefix fn /\ MEM bb fn.fn_blocks /\ a < LENGTH bb.bb_instructions /\
-  ~is_param_opcode (EL a bb.bb_instructions).inst_opcode ==>
+Theorem inl_restore_after_dalloca[local]:
+  param_layout_ok fn /\ MEM bb fn.fn_blocks /\ a < LENGTH bb.bb_instructions /\
+  (EL a bb.bb_instructions).inst_opcode = DALLOCA ==>
   no_param_insts (DROP a bb.bb_instructions)
 Proof
-  strip_tac >>
-  qpat_x_assum `canonical_param_prefix fn`
-    (REPEAT_TCL CHOOSE_THEN (MAP_EVERY assume_tac o CONJUNCTS) o
-     REWRITE_RULE [callLayoutDefsTheory.canonical_param_prefix_iff]) >>
-  Cases_on `bb = entry`
-  >- (qpat_x_assum `bb = entry` (SUBST_ALL_TAC o SYM) >>
-      qabbrev_tac `params = users ++ fmp ++ retpc` >>
-      `bb.bb_instructions = params ++ body'` by simp[Abbr `params`, APPEND_ASSOC] >>
-      `LENGTH params <= a` by
-        (CCONTR_TAC >>
-         `a < LENGTH params` by decide_tac >>
-         `MEM (EL a params) params` by simp[EL_MEM] >>
-         `EVERY (\i. is_param_opcode i.inst_opcode) params` by
-           metis_tac[inline_param_prefix_opcodes] >>
-         `EL a bb.bb_instructions = EL a params` by
-           (qpat_assum `bb.bb_instructions = params ++ _` (fn th => simp[th, EL_APPEND_EQN])) >>
-         fs[EVERY_MEM] >> metis_tac[]) >>
-      qpat_assum `bb.bb_instructions = params ++ _` (fn th => simp[th, DROP_APPEND2]) >>
-      fs[callLayoutDefsTheory.no_param_insts_def, EVERY_MEM] >>
-      metis_tac[MEM_DROP_IMP]) >>
-  fs[EVERY_MEM, callLayoutDefsTheory.no_param_insts_def] >>
-  metis_tac[MEM_DROP_IMP]
+  Cases_on `fn.fn_blocks` >> simp[param_layout_ok_def] >>
+  rename1 `fn.fn_blocks = entry::rest` >> strip_tac >>
+  Cases_on `bb = entry` >> gvs[]
+  >- (qabbrev_tac `P = \x. x.inst_opcode <> INVOKE /\ x.inst_opcode <> DALLOCA` >>
+      qabbrev_tac `pre = TAKE a bb.bb_instructions` >>
+      qabbrev_tac `post = DROP a bb.bb_instructions` >>
+      `post = EL a bb.bb_instructions :: DROP (SUC a) bb.bb_instructions` by
+        simp[Abbr`post`, DROP_CONS_EL] >>
+      `dropWhile P post = post` by
+        (qpat_assum `post = _::_` (fn th => pure_once_rewrite_tac[th]) >>
+         simp[Abbr`P`]) >>
+      `no_param_insts (dropWhile P (pre ++ post))` by
+        simp[Abbr`pre`, Abbr`post`] >>
+      `no_param_insts post` suffices_by simp[Abbr`post`] >>
+      Cases_on `EVERY P pre` >- (fs[dropWhile_APPEND_EVERY] >> metis_tac[]) >>
+      `EXISTS ($~ o P) pre` by
+        (qpat_x_assum `~EVERY P pre` mp_tac >>
+         simp_tac bool_ss [EVERY_NOT_EXISTS, combinTheory.o_DEF]) >>
+      `dropWhile P (pre ++ post) = dropWhile P pre ++ post` by
+        metis_tac[dropWhile_APPEND_EXISTS] >>
+      qpat_x_assum `no_param_insts (dropWhile P (pre ++ post))` mp_tac >>
+      qpat_assum `dropWhile P (pre ++ post) = _` (fn th => pure_once_rewrite_tac[th]) >>
+      simp_tac bool_ss [callLayoutDefsTheory.no_param_insts_def, EVERY_APPEND]) >>
+  fs[EVERY_MEM, callLayoutDefsTheory.no_param_insts_def] >> metis_tac[MEM_DROP_IMP]
 QED
 
 Theorem inl_restore_window_interior_ordinary:
-  canonical_param_prefix fn /\ extend_restore_ok fn.fn_blocks opening a mids closing r ==>
+  param_layout_ok fn /\ extend_restore_ok fn.fn_blocks opening a mids closing r ==>
   EVERY (\i. ~is_param_opcode i.inst_opcode /\ i.inst_opcode <> RET /\ i.inst_opcode <> RETFMP)
     (inl_restore_interior opening a mids closing r)
 Proof
@@ -1041,13 +1043,13 @@ Proof
      Cases_on `opening = closing` >> gvs[] >> metis_tac[]) >>
   `no_param_insts (DROP (SUC a) opening.bb_instructions)` by
     (`no_param_insts (DROP a opening.bb_instructions)` by
-       (irule inl_restore_after_nonparam >> simp[is_param_opcode_def] >> metis_tac[]) >>
+       (irule inl_restore_after_dalloca >> simp[is_param_opcode_def] >> metis_tac[]) >>
      fs[callLayoutDefsTheory.no_param_insts_def, EVERY_MEM] >>
      `DROP (SUC a) opening.bb_instructions = DROP 1 (DROP a opening.bb_instructions)` by
        simp[rich_listTheory.DROP_DROP_T, ADD1] >>
      metis_tac[MEM_DROP_IMP]) >>
   `!bb. MEM bb fn.fn_blocks /\ bb <> HD fn.fn_blocks ==> no_param_insts bb.bb_instructions` by
-    (fs[callLayoutDefsTheory.canonical_param_prefix_iff, EVERY_MEM] >> metis_tac[]) >>
+    (Cases_on `fn.fn_blocks` >> gvs[param_layout_ok_def, EVERY_MEM] >> metis_tac[]) >>
   Cases_on `opening = closing` >>
   fs[inl_restore_interior_def, callLayoutDefsTheory.no_param_insts_def,
      EVERY_MEM, MEM_APPEND, MEM_FLAT, MEM_MAP] >>
@@ -1102,7 +1104,7 @@ QED
 
 Theorem inl_restore_clone_same_block_window:
   extend_restore_ok fn.fn_blocks bb a [] bb r /\
-  canonical_param_prefix fn /\
+  param_layout_ok fn /\
   inline_da_clone_layout p labs args outs ret bb tb /\ MEM tb tbs ==>
   ?ta tr.
     inline_inst_fields (EL ta tb.bb_instructions) =
@@ -1183,7 +1185,7 @@ QED
 
 Theorem inl_restore_clone_multiblock_layout:
   extend_restore_ok fn.fn_blocks opening a mids closing r /\ opening <> closing /\
-  canonical_param_prefix fn /\ dest opening <> dest closing /\
+  param_layout_ok fn /\ dest opening <> dest closing /\
   (!bb. MEM bb fn.fn_blocks ==> inline_da_clone_layout p labs args outs ret bb (dest bb)) ==>
   ?ta.
     ta < LENGTH (dest opening).bb_instructions /\
@@ -1280,7 +1282,7 @@ QED
 
 Theorem inl_restore_clone_multiblock_window:
   extend_restore_ok fn.fn_blocks opening a mids closing r /\ opening <> closing /\
-  canonical_param_prefix fn /\ dest opening <> dest closing /\
+  param_layout_ok fn /\ dest opening <> dest closing /\
   (!bb. MEM bb fn.fn_blocks ==> MEM (dest bb) out.fn_blocks /\
        inline_da_clone_layout p labs args outs ret bb (dest bb)) /\
   EVERY (\bb. bb_well_formed bb /\ extend_window_targets (LAST bb.bb_instructions) =
@@ -1330,7 +1332,7 @@ Proof
 QED
 
 Theorem inl_restore_window_no_clone_returns[local]:
-  wf_function fn /\ canonical_param_prefix fn /\
+  wf_function fn /\ param_layout_ok fn /\
   extend_restore_ok fn.fn_blocks opening a mids closing r /\ opening <> closing ==>
   !bb. bb = opening \/ MEM bb mids ==> ~inline_cfg_returns bb
 Proof
@@ -1368,7 +1370,7 @@ Theorem inl_restore_clone_multiblock_region:
     (\l. ?bb. lookup_block l callee.fn_blocks = SOME bb /\ inline_cfg_returns bb) /\
   wf_function callee /\ wf_function caller /\ wf_function out /\
   fn_entry_label out = fn_entry_label caller /\
-  canonical_param_prefix callee /\
+  param_layout_ok callee /\
   extend_restore_ok callee.fn_blocks opening a mids closing r /\ opening <> closing /\
   inl_restore_cfg_region callee.fn_blocks opening mids closing /\
   (!bb. MEM bb callee.fn_blocks ==>
@@ -1569,7 +1571,7 @@ Proof
   strip_tac >>
   drule_all inl_restore_clone_splice_layout >> strip_tac >>
   drule_all inline_one_site_syntax_from_context >> strip_tac >>
-  `o1_fn_shape (reachable_ctx C) callee /\ canonical_param_prefix callee /\
+  `o1_fn_shape (reachable_ctx C) callee /\ param_layout_ok callee /\
     wf_function caller` by
     (fs[inliner_shape_ok_def, o1_ctx_shape_def, reachable_ctx_def, MEM_FILTER, EVERY_MEM] >> metis_tac[]) >>
   `wf_function callee /\ fn_inst_wf callee /\ EVERY inst_shape_ok (fn_insts callee)` by
@@ -2621,7 +2623,7 @@ Theorem inl_restore_splice_callee_confined:
 Proof
   strip_tac >>
   drule_all inline_one_site_syntax_from_context >> strip_tac >>
-  `o1_fn_shape (reachable_ctx C) callee /\ canonical_param_prefix callee` by
+  `o1_fn_shape (reachable_ctx C) callee /\ param_layout_ok callee` by
     (fs[inliner_shape_ok_def, o1_ctx_shape_def, reachable_ctx_def, MEM_FILTER, EVERY_MEM] >> metis_tac[]) >>
   `wf_function callee` by fs[o1_fn_shape_def, fn_shape_ok_def] >>
   `ALL_DISTINCT (fn_insts callee) /\ ALL_DISTINCT (fn_insts out)` by
@@ -3375,7 +3377,7 @@ Proof
 QED
 
 Theorem inl_restore_callee_special_reads[local]:
-  canonical_param_prefix callee /\
+  param_layout_ok callee /\
   extend_restore_ok callee.fn_blocks opening a mids closing r /\
   inl_restore_confined callee opening a mids closing r /\
   (EL a opening.bb_instructions).inst_outputs = [v] /\
@@ -3429,7 +3431,7 @@ Proof
   drule_all inl_restore_clone_splice_layout >> strip_tac >>
   drule_all find_invoke_site_indices >> simp[] >> strip_tac >>
   drule_all inline_one_site_syntax_from_context >> strip_tac >>
-  `o1_fn_shape (reachable_ctx C) callee /\ canonical_param_prefix callee /\
+  `o1_fn_shape (reachable_ctx C) callee /\ param_layout_ok callee /\
     fn_defs_reach_uses callee` by
     (fs[inliner_shape_ok_def, o1_ctx_shape_def, reachable_ctx_def, MEM_FILTER, EVERY_MEM] >> metis_tac[]) >>
   `wf_function callee /\ fn_inst_wf callee /\ EVERY inst_shape_ok (fn_insts callee) /\

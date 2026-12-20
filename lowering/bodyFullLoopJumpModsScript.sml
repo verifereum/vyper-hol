@@ -65,6 +65,7 @@ Proof
       drule emit_inst_extends >> simp[])
   >- (irule alloca_history_jump >> simp[] >> qexists_tac `s0` >> simp[])
   >- fs[allocas_below_fmp_def]
+  >- (fs[ghost_sites_placed_def] >> first_assum ACCEPT_TAC)
   >- (irule ghost_inv_at_mods_exterior_frame >>
       qexistsl_tac [`G0`, `es`, `s0`, `sa`, `tn0`] >>
       fs[ret_pc_ok_def, lookup_var_def])

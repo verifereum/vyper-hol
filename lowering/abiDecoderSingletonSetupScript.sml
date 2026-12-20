@@ -15,6 +15,15 @@ Definition abi_decode_singleton_setup_def:
     od
 End
 
+Definition abi_decode_memory_singleton_setup_def:
+  abi_decode_memory_singleton_setup dst src base_op hi =
+    do abi_decode_complex_end_guard src hi 32;
+       child_src <- compile_getelemptr_abi src T 0 MLOAD base_op hi;
+       child_dst <- emit_op ADD [dst; Lit 0w];
+       return (child_src,child_dst)
+    od
+End
+
 Definition abi_decode_singleton_setup_pre_def:
   abi_decode_singleton_setup_pre st src dst opc base_op hi src_base sb d s <=>
     abi_decode_source_opcode opc /\ eval_operand src s = SOME (n2w sb) /\
@@ -57,7 +66,7 @@ Proof
     gvs[abi_decode_load_def, abi_decode_source_def, mload_def] >>
   mp_tac (Q.INST [`off` |-> `0`, `payload_off` |-> `32`, `member_op` |-> `child_src`,
     `st` |-> `c1`, `st'` |-> `c2`, `s` |-> `s1`]
-    abi_decode_dynamic_member_pointer) >> impl_tac >- fs[] >> strip_tac >>
+    abi_decode_dynamic_member_pointer) >> impl_tac >- (fs[] >> metis_tac[]) >> strip_tac >>
   rename1 `run_inst_seq (emitted_insts c1 c2) s1 = OK s2` >>
   `eval_operand dst s2 = SOME (n2w d)` by metis_tac[] >>
   `eval_operand (Lit 0w) s2 = SOME 0w` by simp[eval_operand_def] >>
@@ -84,7 +93,7 @@ Proof
   qpat_x_assum `abi_decode_singleton_setup _ _ _ _ _ _ = _` mp_tac >>
   asm_rewrite_tac [abi_decode_singleton_setup_def, abi_decode_complex_head_guard_def,
       compile_abi_decode_range_check_def, compile_getelemptr_abi_def,
-      compile_abi_dec_addr_def] >>
+      compile_abi_dec_addr_def, compile_abi_decode_ptr_bound_def] >>
   asm_rewrite_tac [emit_op_def, emit_void_def] >>
   simp[comp_bind_def, comp_ignore_bind_def, comp_return_def,
       fresh_var_def, fresh_id_def, emit_def, LET_THM] >>

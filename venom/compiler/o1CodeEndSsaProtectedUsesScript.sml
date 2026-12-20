@@ -1,5 +1,6 @@
 Theory o1CodeEndSsaProtectedUses
 Ancestors
+  makeSsaCurrentPlacementDefs makeSsaCurrentInputOk
   o1ContractMakeSsaPresort o1ContractMakeSsaPresortDefs
   o1CodeEndSsaProtectedCleanup o1LabelFlowRetention o1PassContract venomPassSchedule
   makeSsaPresortLockstep makeSsaOrderCtx makeSsaOrder codegenSymRel
@@ -22,7 +23,10 @@ Theorem make_ssa_stage_protected_uses:
     MEM (Var x) i.inst_operands ==>
     i.inst_opcode = ASSIGN \/ i.inst_opcode = CODECOPY) C'.ctx_functions
 Proof
-  strip_tac >> drule_all make_ssa_stage_presort >> strip_tac >>
+  strip_tac >>
+  `EVERY make_ssa_precondition C.ctx_functions` by
+    fs[EVERY_MEM, make_ssa_input_ok_iff_precondition] >>
+  drule_all make_ssa_stage_presort >> strip_tac >>
   simp[EVERY_EL] >> gen_tac >> strip_tac >>
   `n < LENGTH C0.ctx_functions` by fs[] >>
   `n < LENGTH C.ctx_functions` by metis_tac[LIST_REL_LENGTH] >>
@@ -33,6 +37,7 @@ Proof
   `make_ssa_input_ok f /\ fn_inst_wf f /\ wf_function f /\
    first_block_no_preds f /\ first_block_no_phi f` by
     metis_tac[o1_ctx_shape_def, o1_fn_shape_def, EVERY_MEM] >>
+  `make_ssa_precondition f` by fs[make_ssa_input_ok_iff_precondition] >>
   `?eb. entry_block f = SOME eb` by
     (Cases_on `f.fn_blocks` >>
      fs[wf_function_def, fn_has_entry_def, entry_block_def]) >>

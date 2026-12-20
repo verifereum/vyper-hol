@@ -2,7 +2,7 @@
 Theory linkedRawUnitShape
 Ancestors
   compileUnit vyperCompiler vyperLoweringCorrect deployUnitProducers bodyInvSplit
-  o1PassContract venomInst list
+  loweringParamPrefix[qualified] o1PassContract venomInst list
 
 Theorem lower_vyper_runtime_unit_raw_shape_mods:
   lower_vyper_runtime_unit_mods mods exps rpolicy = SOME unit ==>
