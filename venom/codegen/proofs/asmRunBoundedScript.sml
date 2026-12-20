@@ -273,6 +273,22 @@ Proof
   simp[create_safe_def, asm_inst_gas_ok_def, asm_mem_ranges_bounded]
 QED
 
+Theorem asm_steps_ok_create_safe_prefix:
+  !n s t. asm_steps lo o2pc prog n s = AsmOK t ==>
+    create_safe_prefix lo o2pc prog n s
+Proof
+  Induct
+  >- simp[] >>
+  rpt gen_tac >> simp[Once asm_steps_def, AllCaseEqs()] >> strip_tac >>
+  simp[create_safe_prefix_suc, create_safe_def] >> strip_tac >>
+  qpat_x_assum `asm_step _ _ _ _ = AsmOK _` mp_tac >>
+  gvs[asm_step_def, asm_step_op_def, asm_step_arith_def,
+      asm_step_compare_def, asm_step_bitwise_def, asm_step_memory_def,
+      asm_step_control_def, asm_step_extcall_def, asm_exec_create_def,
+      asm_exec_create2_def, AllCaseEqs()] >>
+  rpt strip_tac >> gvs[]
+QED
+
 Theorem create_safe_prefix_run_bounded:
   !n s R.
     create_safe_prefix lo o2pc prog n s /\

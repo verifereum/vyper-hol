@@ -760,7 +760,7 @@ Proof
   qexistsl_tac [`i`,`j`] >> simp[EL_MAP]
 QED
 
-Theorem dft_id_before_filter[local]:
+Theorem dft_id_before_filter:
   !xs. id_before (FILTER P xs) a b ==> id_before xs a b
 Proof
   Induct >> simp[dft_id_before_cons] >> gen_tac >>
@@ -2613,13 +2613,9 @@ Proof
        (fs[dft_gas_swap_pair_def] >>
         drule dftBlockSimTheory.effects_independent_write_read_disjoint >>
         strip_tac >>
-        `Eff_MEMORY IN write_effects x.inst_opcode` by
-          simp[write_effects_def, all_effects_def] >>
-        `Eff_MEMORY NOTIN write_effects y.inst_opcode` by
-          metis_tac[pred_setTheory.IN_DISJOINT] >>
         simp[dft_swap_runtime_error_opcode_def] >> rpt strip_tac >>
-        qpat_x_assum `Eff_MEMORY NOTIN write_effects _` mp_tac >>
-        simp[write_effects_def, all_effects_def]) >>
+        gvs[write_effects_def, read_effects_def, all_effects_def,
+            pred_setTheory.DISJOINT_INSERT]) >>
      `!op. MEM op y.inst_operands ==> ?v. eval_operand op s = SOME v` by
        metis_tac[] >>
      Cases_on `y.inst_opcode = ASSERT`

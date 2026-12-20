@@ -37,9 +37,6 @@ removed when a new pin includes them. The pin already contains
 vyperlang/vyper#5127 (external calls send `4 + encoded length` bytes). The
 current series contains:
 
-- `5345-create-memory-effects.patch`, vyperlang/vyper#5345 (closed): temporary
-  CREATE/CREATE2 memory-write effects matching the HOL effects table, retained
-  until the compiler proof admits reads scheduled above a faulting creation.
 - `5350-pop-subscript-overlap.patch`, vyperlang/vyper#5350 (open): an array
   subscript whose base is a `pop()` result is rejected
   (`CompilerPanic("risky overlap")`) when the index can write a variable the
