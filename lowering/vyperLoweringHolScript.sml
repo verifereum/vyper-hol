@@ -32,7 +32,7 @@ Ancestors
   totalBalanceOverflow
   dallocaBlueprintArgs
   dallocaCreateCopy dallocaCreateGeometry
-  createCtorStraightBand createMarkedPath createSizeEdgePC
+  createCtorStraightBand createMarkedPath createSizeEdgePC createSourceOrderProps
   rawCallCalldataPeakMemory
   runtimePeakMemoryBound
   loweringRuntimeAllocationHistory loweringRuntimeRawVariantHistory
