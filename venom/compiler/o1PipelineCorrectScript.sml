@@ -11,8 +11,10 @@
  * supplies memory facts outside the prefix, and the halting-create case
  * supplies a joint trace to the exemption. The latter two cases give source
  * exceptional halt on termination.
- * o1StaticPipelineCorrect.run_venom_pipeline_run_bounded (S6b) is the
- * output's resource bound, which codegen's gas proof consumes.
+ * o1StaticPipelineCorrect.run_venom_pipeline_run_bounded (S6b) gives
+ * a resource bound on the ordinary output run or a joint trace to a
+ * halting-create exemption, with source exceptional halt and target
+ * termination in that case. Codegen's gas proof handles both paths.
  *)
 Theory o1PipelineCorrect
 Ancestors

@@ -63,7 +63,7 @@ inventory](compiler-proof-dependencies.md#s1s7-stage-producers).
 | S3 | `loweringMemCorrect.lower_vyper_runtime_unit_memory_ok` ([source](../lowering/loweringMemCorrectScript.sml)) | Lowering + initial state + no `DALLOCA` + entry FMP floor + `__entry` lookup and entry label + memory-safe and pointer-safe entry runs at every fuel -> `raw_unit_memory_ok`, no function `fn_eom`, `fixed_region_reserved 0`, pointer discipline and taint bounds | 5 |
 | S4 | `o1StaticPipelineCorrect.run_venom_pipeline_correct` ([source](../venom/compiler/o1StaticPipelineCorrectScript.sml)) | Actual O1 success + raw shape (`o1_source_unit_ok`, `unit_entry_no_params`, `unit_defs_reach_uses`, `unit_fmp_unsealed`) + `o1_initial_state_ok` + initial FMP equality + `code_layout_valid` + the static-only label guard + reserved-region/EOM/FMP facts + `dead_wf D` -> an input state at which raw memory, pointer, taint and DLOAD bounds give one of three cases: (1) `ctx_sim D` with the output's `o1_lowered_inv`, (2) `ctx_sim D` with memory facts outside a static-abort prefix and source exceptional halt on termination, or (3) a joint trace to a halting-create exemption and source exceptional halt on termination | 3 |
 | S5 | `o1PipelineCorrect.o1_pipeline_memory_obligations` | Generated plan for the O1 output + `o1_lowered_inv` of the output + matching initial FMP -> **one existential `Inv`** with output memory obligations/reachability | 5 |
-| S6 | `o1PipelineCorrect.run_venom_pipeline_output_shape` (same owner) | Actual O1 success + `o1_source_unit_ok` + `unit_entry_no_params` + `unit_defs_reach_uses` + `unit_fmp_unsealed` -> `unit_shape_ok` | 3 |
+| S6 | `o1PipelineCorrect.run_venom_pipeline_output_shape` | Actual O1 success + `o1_source_unit_ok` + `unit_entry_no_params` + `unit_defs_reach_uses` + `unit_fmp_unsealed` -> `unit_shape_ok` | 3 |
 | S7 | `codegenCorrectness.codegen_correct` ([source](../venom/codegen/codegenCorrectnessScript.sml)) | Generated plan/assembly + shape + context/reachability + initial frame relation -> actual `run_call`, resource alternatives or `venom_frame_rel` | 2.1 / 4 |
 
 The top uses S1 on every source execution. It needs S3/S4/S7 and
@@ -72,8 +72,11 @@ memory/reachability facts at the concrete `Inv`
 caller supplies. On the ordinary path they have S5's form and come from
 `e2eProducers.o1_pipeline_memory_obligations_raw`; on the static-abort path they
 come from `abort_context_obligations_raw`, and their memory obligations exclude
-the abort prefix (`codegen_memory_obligations_abort`). The S5 export itself is used by the
-gas-sufficiency proofs. S2/S6 produce
+the abort prefix (`codegen_memory_obligations_abort`). The halting-CREATE
+path follows the joint trace to the exemption. The correctness proof uses
+`call_create_window_frame_outcome` to obtain the frame outcome, and gas
+sufficiency combines the ordinary and CREATE-window bounds with `MAX`.
+The gas-sufficiency proofs also use the S5 export. S2/S6 produce
 shape. The call tops take the raw shape S4/S6 need from successful runtime
 lowering and `check_contract F` (`lower_vyper_runtime_unit_checked_source_shape`):
 `raw_shape_free_program` units use S2's helper
@@ -488,8 +491,9 @@ S6 produces `unit_shape_ok`.
 The ordinary and static-prefix S4 cases give forward simulation from
 **one initial state** using `ctx_sim` and `o1PassContract.dead_result_rel`.
 Each terminating raw run has a terminating output at
-possibly different fuel; success preserves `observable_equiv` (including
-requests), abort preserves REVERT only. The halting-create case gives a joint
+possibly different fuel. The `dead_result_rel` halt case preserves observables
+outside the dead-byte footprint and relates requests by `request_agree_except D`.
+Its abort case preserves REVERT. The halting-create case gives a joint
 trace to a halting-create exemption and source exceptional halt on termination. The
 revert bytes come from the companion
 `o1StaticPipelineCorrect.run_venom_pipeline_fuel` (when both runs revert,
