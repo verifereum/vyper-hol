@@ -189,6 +189,48 @@ Proof
    simp[])
 QED
 
+Theorem le_memory_invalidation_allocated_write:
+  le_configured_context ctx /\ ctx.lctx_addr_space = AddrSp_Memory /\ inst_wf inst /\
+  (ctx.lctx_config.lc_store = SOME inst.inst_opcode /\
+   wk = load_get_write_key ctx.lctx_dfg ctx.lctx_bp AddrSp_Memory
+          (normalize_operand ctx.lctx_dfg []) inst \/
+   (is_copy_opcode inst.inst_opcode \/ inst.inst_opcode = EXTCODECOPY) /\
+   wk = LK_Loc (bp_get_write_location ctx.lctx_dfg ctx.lctx_bp inst AddrSp_Memory)) /\
+  MEM (off,len) (source_memory_write_ranges inst s) /\
+  (load_key_to_memloc ctx.lctx_dfg ctx.lctx_bp AddrSp_Memory wk).ml_alloca =
+    SOME (Allocation aid) ==>
+  ?ops w v delta. mem_write_ops inst = SOME ops /\ eval_operand ops.iao_ofst s = SOME w /\
+    off = w2n w /\
+    (ops.iao_ofst = Var v \/ normalize_operand ctx.lctx_dfg [] ops.iao_ofst = Var v) /\
+    bp_ptr_from_op ctx.lctx_bp (Var v) = SOME (Ptr (Allocation aid) delta) /\
+    ~bp_may_include_untracked_root ctx.lctx_dfg ctx.lctx_bp [] v
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  qpat_x_assum `(_ /\ _) \/ (_ /\ _)` (DISJ_CASES_THEN (map_every assume_tac o CONJUNCTS))
+  >- (`MEM (off,len) (le_space_write_ranges ctx.lctx_addr_space inst s)` by
+        simp[le_space_write_ranges_def] >>
+      drule_all le_configured_store_write_generation >> strip_tac >>
+      drule_all le_configured_store_opcode >> strip_tac >>
+      `inst.inst_opcode IN {MSTORE; MSTORE8; SSTORE; TSTORE}` by gvs[] >>
+      drule_all inst_wf_store_shape >> strip_tac >>
+      `(load_key_to_memloc ctx.lctx_dfg ctx.lctx_bp ctx.lctx_addr_space wk).ml_alloca =
+        SOME (Allocation aid)` by metis_tac[] >>
+      `le_transfer_generates ctx inst wk value` by metis_tac[] >>
+      drule_all le_configured_generation_allocated_address >>
+      disch_then (qx_choosel_then [`v`, `delta`] strip_assume_tac) >>
+      qexistsl [`<|iao_ofst := op1; iao_size := SOME (Lit 32w);
+          iao_max_size := SOME (Lit 32w)|>`, `n2w off`, `v`, `delta`] >>
+      gvs[mem_write_ops_def, w2n_n2w, LESS_MOD]) >>
+  mp_tac (Q.INST [`dfg` |-> `ctx.lctx_dfg`, `bp` |-> `ctx.lctx_bp`]
+    le_copy_write_range_operands) >>
+  impl_tac >- simp[] >> strip_tac >>
+  `(bp_segment_from_ops ctx.lctx_dfg ctx.lctx_bp ops).ml_alloca = SOME (Allocation aid)` by
+    gvs[load_key_to_memloc_def] >>
+  drule le_segment_root_operand >>
+  disch_then (qx_choosel_then [`v`, `delta`] strip_assume_tac) >>
+  qexistsl [`ops`, `x`, `v`, `delta`] >> simp[]
+QED
+
 Theorem le_configured_retained_step_read_local:
   le_configured_context ctx /\
   (!v. bp_get_ptrs ctx.lctx_bp v = []) /\
