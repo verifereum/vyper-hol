@@ -5,7 +5,7 @@ Ancestors
   loadElimHomogeneousCurrentness loadElimDefs loadElimOccurrence
   loadElimKeyShapeInvariant loadElimKeyRead finite_map
   dfgCorrectnessProof basePtrDefs memoryCopyElisionSound
-  dfAnalyzeDefs cfgAnalysis list loadElimAbsoluteKey
+  dfAnalyzeDefs cfgAnalysis list
   loadElimConfiguredGeneration loadElimGenerationSound venomWf
 
 Theorem le_configured_store_nop_test:
@@ -51,75 +51,4 @@ Theorem le_configured_store_outputs:
 Proof
   strip_tac >> drule_all le_configured_store_opcode >>
   simp[] >> strip_tac >> fs[inst_wf_def]
-QED
-
-Theorem le_empty_store_key_read:
-  !dfg.
-  le_configured_context ctx /\ ctx.lctx_config.lc_store = SOME i.inst_opcode /\
-  (!v. bp_get_ptrs ctx.lctx_bp v = []) /\
-  dfg_assigns_sound ctx.lctx_dfg s /\
-  i.inst_operands = [addr;value] /\ eval_operand addr s = SOME a ==>
-  le_key_read ctx.lctx_addr_space
-    (load_get_write_key dfg ctx.lctx_bp ctx.lctx_addr_space
-      (normalize_operand ctx.lctx_dfg []) i) s =
-  le_read_address ctx.lctx_addr_space (w2n a) s
-Proof
-  gen_tac >> strip_tac >> drule_all le_configured_store_opcode >> strip_tac >>
-  `eval_operand (normalize_operand ctx.lctx_dfg [] addr) s = SOME a` by
-    metis_tac[normalize_operand_eval_proof] >>
-  `le_key_address ctx.lctx_addr_space
-    (load_get_write_key dfg ctx.lctx_bp ctx.lctx_addr_space
-      (normalize_operand ctx.lctx_dfg []) i) s = SOME (w2n a)` by
-    (irule le_empty_write_key_address >> metis_tac[]) >>
-  simp[le_key_read_def]
-QED
-
-Theorem le_reached_store_replacement:
-  le_occ_prefix C fn s0 es i s /\
-  wf_function fn /\ fn_inst_wf fn /\ le_reachable_ssa fn /\
-  le_configured_context ctx /\ ctx.lctx_dfg = dfg_build_function fn /\
-  (!v. bp_get_ptrs ctx.lctx_bp v = []) /\
-  wf_alias_sets ctx.lctx_aliases /\
-  fn_entry_label fn = SOME s0.vs_current_bb /\
-  is_fixpoint (df_process_block Forward NONE load_join load_transfer
-    load_edge_transfer ctx (OPTION_MAP (\l. (l,SOME FEMPTY)) (fn_entry_label fn))
-    (cfg_analyze fn) fn.fn_blocks) (cfg_analyze fn).cfg_dfs_pre
-    (load_analyze ctx fn) /\
-  ctx.lctx_config.lc_store = SOME i.inst_opcode /\ inst_wf i /\
-  padded_exec_equiv V s t /\ step_inst k C i s = OK s' /\
-  load_elim_inst ctx actions
-    (df_at NONE (load_analyze ctx fn) s.vs_current_bb s.vs_inst_idx) i = mk_nop_inst i ==>
-  ?t'. step_inst k C (load_elim_inst ctx actions
-         (df_at NONE (load_analyze ctx fn) s.vs_current_bb s.vs_inst_idx) i) t = OK t' /\
-       padded_exec_equiv V s' t' /\
-       s'.vs_current_bb = s.vs_current_bb /\
-       s'.vs_prev_bb = s.vs_prev_bb /\ s'.vs_inst_idx = s.vs_inst_idx /\
-       t'.vs_current_bb = t.vs_current_bb /\
-       t'.vs_prev_bb = t.vs_prev_bb /\ t'.vs_inst_idx = t.vs_inst_idx
-Proof
-  strip_tac >> drule_all le_configured_store_nop_test >> strip_tac >>
-  drule_all le_configured_store_opcode >> strip_tac >>
-  drule_all le_configured_store_outputs >> strip_tac >>
-  `?a. eval_operand addr s = SOME a` by
-    (irule le_generating_store_address_exists >> metis_tac[]) >>
-  `?w. eval_operand value s = SOME w` by
-    metis_tac[le_generating_store_state] >>
-  `i.inst_opcode <> PHI /\ MEM value i.inst_operands /\
-   MEM addr i.inst_operands` by gvs[] >>
-  `le_key_read ctx.lctx_addr_space
-    (load_get_write_key ctx.lctx_dfg ctx.lctx_bp ctx.lctx_addr_space
-      (normalize_operand ctx.lctx_dfg []) i) s = eval_operand value s` by
-    (irule le_occ_prefix_store_test_current_structural >> simp[] >>
-     qexistsl [`C`, `es`, `fn`, `i`, `s0`, `vs`] >> gvs[] >>
-     first_assum ACCEPT_TAC) >>
-  `eval_operand (normalize_operand (dfg_build_function fn) [] addr) s =
-     eval_operand addr s` by
-    (irule le_frame_use_normalize_eval >> metis_tac[le_occ_prefix_forget]) >>
-  `le_key_address ctx.lctx_addr_space
-    (load_get_write_key ctx.lctx_dfg ctx.lctx_bp ctx.lctx_addr_space
-      (normalize_operand ctx.lctx_dfg []) i) s = SOME (w2n a)` by
-    (irule le_empty_write_key_address >> metis_tac[]) >>
-  `le_read_address ctx.lctx_addr_space (w2n a) s = SOME w` by
-    gvs[le_key_read_def] >>
-  simp[] >> irule le_configured_store_replacement >> metis_tac[]
 QED

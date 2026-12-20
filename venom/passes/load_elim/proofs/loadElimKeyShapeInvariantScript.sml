@@ -1,6 +1,6 @@
 Theory loadElimKeyShapeInvariant
 Ancestors
-  loadElimDefs loadElimTransferProvenance loadElimAbsoluteKey
+  loadElimDefs loadElimTransferProvenance
   loadElimLatticeSoundHelpers loadElimBilateralInvariant loadElimConvergence
   loadElimSolverHelpers loadElimKeyRead loadElimKeyReadOperational
   basePtrDefs cfgDefs venomWf venomInst finite_map list pred_set
@@ -72,50 +72,6 @@ Proof
   qid_spec_tac `ll` >> Induct_on `insts` >> simp[]
   >> rpt strip_tac >> first_x_assum irule
   >> metis_tac[le_keys_satisfy_transfer]
-QED
-
-Theorem le_generated_key_absolute:
-  le_configured_context ctx /\ (!v. bp_get_ptrs ctx.lctx_bp v = []) /\
-  le_transfer_generates ctx inst k v ==>
-  le_absolute_key ctx.lctx_addr_space k
-Proof
-  simp[le_configured_context_def, le_transfer_generates_def]
-  >> rpt strip_tac >> gvs[]
-  >> gvs[memory_config_def, storage_config_def, transient_config_def,
-         dload_config_def, calldataload_config_def]
-  >> metis_tac[SRULE [] le_empty_read_key_shape,
-               SRULE [] le_empty_write_key_shape, le_dload_key_shape]
-QED
-
-Theorem le_absolute_keys_transfer:
-  le_configured_context ctx /\ (!v. bp_get_ptrs ctx.lctx_bp v = []) /\
-  le_keys_satisfy (le_absolute_key ctx.lctx_addr_space) ll ==>
-  le_keys_satisfy (le_absolute_key ctx.lctx_addr_space) (load_transfer ctx inst ll)
-Proof
-  strip_tac >> irule le_keys_satisfy_transfer
-  >> metis_tac[le_generated_key_absolute]
-QED
-
-Theorem le_absolute_keys_fold:
-  le_configured_context ctx /\ (!v. bp_get_ptrs ctx.lctx_bp v = []) /\
-  le_keys_satisfy (le_absolute_key ctx.lctx_addr_space) ll ==>
-  le_keys_satisfy (le_absolute_key ctx.lctx_addr_space)
-    (FOLDL (\acc inst. load_transfer ctx inst acc) ll insts)
-Proof
-  strip_tac >> irule le_keys_satisfy_fold
-  >> metis_tac[le_generated_key_absolute]
-QED
-
-Theorem le_analyze_absolute_keys:
-  wf_function fn /\ le_configured_context ctx /\
-  (!v. bp_get_ptrs ctx.lctx_bp v = []) ==>
-  (!lbl idx. le_keys_satisfy (le_absolute_key ctx.lctx_addr_space)
-    (df_at NONE (load_analyze ctx fn) lbl idx)) /\
-  (!lbl. le_keys_satisfy (le_absolute_key ctx.lctx_addr_space)
-    (df_boundary NONE (load_analyze ctx fn) lbl))
-Proof
-  strip_tac >> irule le_df_analyze_invariant_bilateral >>
-  simp[le_keys_satisfy_join, le_absolute_keys_transfer]
 QED
 
 Triviality le_generated_key_rooted:

@@ -130,20 +130,6 @@ QED
      does not establish this reuse. Persistence still needs a suffix chosen
      after the most recent refresh and the local semantic transfer lemmas.
 
-   Address audit:
-   normalize_operand_eval_proof (dfgCorrectnessProof) has exact interface
-     dfg_assigns_sound dfg s ==>
-     eval_operand (normalize_operand dfg visited op) s = eval_operand op s.
-   This discharges generation-time address agreement in
-   le_empty_read_key_address / le_empty_write_key_address. It also permits
-   transform-time comparison of normalized values. le_chain_valid_eval is
-   an existing weaker, chain-local alternative; do not duplicate either.
-   It does NOT prove equality between different states. In particular,
-   even dfg_assigns_sound at both endpoints only relates each normalized
-   address to its raw address at THAT endpoint. A cross-state normalized
-   key transport lemma still needs operand persistence (or an independent
-   semantic reason for raw-address equality).
-
    Address cut candidate replaces the last line of the value candidate by
      FLOOKUP (unwrap_load_lattice
        (df_at NONE (load_analyze ctx fn) bb.bb_label n)) (LK_Op (Var v)) = NONE.
@@ -153,17 +139,9 @@ QED
    result, not necessarily an original operand. The missing static bridge
    is normalization-chain def/use availability for the built DFG; semantic
    normalization equality alone does not supply that syntactic bridge.
-   For LK_Op (Lit w), evaluation is state-independent; LK_Op (Label l)
-   cannot give a successful word address. For LK_Loc, see correction below.
-
-   Correction to the older LK_Loc paragraph above: empty BP does NOT exclude
-   all LK_Loc keys. A literal address can produce an absolute fixed location.
-   le_analyze_absolute_keys then restricts retained LK_Loc keys to
-   le_absolute_key: ml_alloca = NONE, fixed bounded offset, fixed word size.
-   le_absolute_location_address already proves address persistence for this
-   remaining branch. What is excluded is allocation-relative LK_Loc, not
-   LK_Loc itself. No normalized-variable dominance is required for absolute
-   locations. This is a proof-interface correction, not task falsehood.
+   A fixed location uses le_key_address_at with the allocation site of the
+   reached occurrence. For operand keys, occurrence-suffix lookup and
+   label preservation carry the evaluated address.
 *)
 
 (* Cut-to-suffix refresh audit (C1.P.3.3.10, supersedes missing-cut claims
@@ -248,36 +226,6 @@ QED
      Literal witnesses need no writer. Label witnesses cannot be produced
      by configured valid stores/loads returning words; do not assume
      arbitrary Label evaluations are state-independent.
-
-   Branch table for subsequent semantic induction:
-     generating load   le_generating_load_key gives post-state key-read =
-                       lookup_var out, with its explicit address and
-                       no-self-address conditions to discharge.
-     generating store  le_generating_store_key gives post-state key-read =
-                       eval_operand raw value in post-state.
-     retained load     no writes to witness/address on suffix; use read/
-                       output semantics, not only transfer-list equality.
-     retained store    le_retained_memory_key_read, storage_key_read,
-                       transient_key_read require retained invalidation
-                       membership, empty BP, wf aliases, absolute-key
-                       shape, write-key address and explicit transport.
-     barrier/call      in mutable spaces, clearing makes continued singleton
-                       impossible unless this step regenerates it (select
-                       that later refresh). In immutable spaces, analyze
-                       actual effects with le_key_read operational lemmas;
-                       do not infer all-space clearing from opcode CALL.
-     PHI batch         suffix singleton at entry rules out witness/address
-                       outputs. Other PHI outputs preserve selected operands
-                       and all memory reads, by simultaneous evaluation.
-     block transition  selected predecessor/exit equality bridges solver
-                       points; index changes leave operand/read meaning
-                       unchanged, not control fields. No same-block visit
-                       uniqueness is needed.
-     LK_Op (Lit w)     key address is state-independent.
-     LK_Op (Label l)   a successful word-address generation is impossible;
-                       establish this from configured instruction semantics.
-     absolute LK_Loc   le_absolute_location_address gives fixed address.
-                       Empty BP does NOT exclude this case.
 
    Loss/recreation: a singleton can disappear, or change to a different
    list, and later reappear. The selected suffix must start AFTER the last

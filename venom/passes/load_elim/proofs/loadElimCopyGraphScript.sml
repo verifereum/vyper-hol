@@ -759,38 +759,3 @@ Proof
   simp[load_get_write_key_def] >> IF_CASES_TAC >> simp[] >>
   strip_tac >> irule le_phi_sink_normalize_present >> metis_tac[]
 QED
-
-Theorem le_empty_read_key_phi_sinks:
-  (!v. bp_get_ptrs bp v = []) /\
-  MEM (i.inst_opcode,space)
-    [(MLOAD,AddrSp_Memory); (SLOAD,AddrSp_Storage); (TLOAD,AddrSp_Transient);
-     (CALLDATALOAD,AddrSp_Calldata); (DLOAD,AddrSp_Data)] /\
-  i.inst_operands = [addr] /\ le_phi_sink_graph graph live names rename /\
-  (!v. addr = Var v ==> v IN names) /\
-  (!v. load_get_read_key live bp space (normalize_operand live []) i =
-    LK_Op (Var v) ==> v IN names) ==>
-  load_get_read_key live bp space (normalize_operand live []) i =
-  load_get_read_key graph bp space (normalize_operand graph []) i
-Proof
-  strip_tac >>
-  match_mp_tac (Q.INST [`addr` |-> `addr`, `names` |-> `names`, `rename` |-> `rename`]
-    le_read_key_phi_sinks) >>
-  asm_rewrite_tac[] >> metis_tac[]
-QED
-
-Theorem le_empty_write_key_phi_sinks:
-  (!v. bp_get_ptrs bp v = []) /\
-  MEM (i.inst_opcode,space)
-    [(MSTORE,AddrSp_Memory); (SSTORE,AddrSp_Storage); (TSTORE,AddrSp_Transient)] /\
-  i.inst_operands = [addr;value] /\ le_phi_sink_graph graph live names rename /\
-  (!v. addr = Var v ==> v IN names) /\
-  (!v. load_get_write_key live bp space (normalize_operand live []) i =
-    LK_Op (Var v) ==> v IN names) ==>
-  load_get_write_key live bp space (normalize_operand live []) i =
-  load_get_write_key graph bp space (normalize_operand graph []) i
-Proof
-  strip_tac >>
-  match_mp_tac (Q.INST [`addr` |-> `addr`, `value` |-> `value`,
-    `names` |-> `names`, `rename` |-> `rename`] le_write_key_phi_sinks) >>
-  asm_rewrite_tac[] >> metis_tac[]
-QED
