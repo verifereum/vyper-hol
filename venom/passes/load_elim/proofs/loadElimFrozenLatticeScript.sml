@@ -24,6 +24,7 @@ Ancestors
   memLocDefs list rich_list
   finite_map pred_set arithmetic
   o2RootOccurrence loadElimSites loadElimOccurrenceRead loadElimExitCurrentness
+  loadElimDynRooted loadElimTraceOccurrences o2DynRootsDefs o1PassLift
   loadElimStaticPhiInputs loadElimLatestRetention pointerConfinedDefs
   basePtrDefs loadElimOperandValidity loadElimSingletonSuffix loadElimSingletonAvailability
 
@@ -398,6 +399,76 @@ Proof
   `MEM inst bb.bb_instructions` by metis_tac[MEM_TAKE] >>
   drule_all le_generator_key_variable_available >>
   simp[def_available_at_def] >> metis_tac[inst_output_in_fn_all_vars]
+QED
+
+Theorem le_frozen_operand_root_sites_stable:
+  wf_function fn /\ fn_inst_wf fn /\ le_reachable_ssa fn /\ fn_entry_state fn s0 /\
+  le_configured_context ctx /\ ctx.lctx_dfg = dfg_build_function fn /\
+  ctx.lctx_bp = bp_analyze (cfg_analyze fn) fn /\
+  h = pre ++ StepOcc bb n k u t :: mid /\ le_occ_prefix C fn s0 h i s /\
+  vs = frame_visits [] (trace_function fuel C fn s0) /\ vs = visits ++ trace_rest /\
+  LIST_REL (\(j,x) (e,f,l,y). f = fn /\ j = l /\ x = y)
+    (le_occ_visits h ++ [(i,s)]) visits /\
+  le_dyn_rooted fn vs /\ key = LK_Op (Var v) /\
+  le_transfer_generates ctx (EL n bb.bb_instructions) key gen /\
+  FLOOKUP (unwrap_load_lattice (df_at NONE (load_analyze ctx fn)
+    s.vs_current_bb s.vs_inst_idx)) key = SOME ops /\
+  EVERY (\q. v NOTIN le_occ_writes q) mid /\
+  bp_ptr_from_op ctx.lctx_bp (Var v) = SOME (Ptr (Allocation aid) delta) /\
+  ~bp_may_include_untracked_root ctx.lctx_dfg ctx.lctx_bp [] v /\
+  allocation_is_dynamic ctx.lctx_dfg (Allocation aid) /\
+  FLOOKUP (FOLDL (le_occ_root_step fn) empty_roots pre).re_vars v = SOME (aid,generation) ==>
+  !m. LENGTH (le_occ_visits pre) <= m /\ m <= LENGTH (le_occ_visits h) ==>
+    FLOOKUP (roots_at vs m).re_counts aid = SOME generation /\
+    le_site_at ctx.lctx_dfg vs m aid =
+      le_site_at ctx.lctx_dfg vs (LENGTH (le_occ_visits pre)) aid
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  `fn_entry_label fn = SOME s0.vs_current_bb` by fs[fn_entry_state_def] >>
+  `MEM (StepOcc bb n k u t) h` by simp[] >>
+  `le_occ_valid C fn (StepOcc bb n k u t)` by metis_tac[le_occ_prefix_member] >>
+  drule_all le_occ_step_static >> strip_tac >>
+  `def_available_at fn bb (SOME (EL n bb.bb_instructions)) v` by
+    (irule le_generator_key_variable_available >> simp[EL_MEM] >> metis_tac[]) >>
+  `v NOTIN le_occ_writes (StepOcc bb n k u t)` by
+    (simp[le_occ_writes_def] >> metis_tac[le_generator_key_output_separate]) >>
+  `lookup_block u.vs_current_bb fn.fn_blocks = SOME bb` by fs[le_occ_valid_def] >>
+  `?last. lookup_block s.vs_current_bb fn.fn_blocks = SOME last /\
+     s.vs_inst_idx < LENGTH last.bb_instructions /\ EL s.vs_inst_idx last.bb_instructions = i` by
+    metis_tac[le_occ_prefix_active, le_active_inst_lookup] >>
+  pop_assum strip_assume_tac >>
+  `MEM last fn.fn_blocks /\ fn_reachable fn last.bb_label /\ last.bb_label = s.vs_current_bb` by
+    metis_tac[lookup_block_label, lookup_block_MEM, le_occ_prefix_reachable] >>
+  `def_available_at fn last (SOME i) v` by
+    (mp_tac (Q.INST [`ctx` |-> `ctx`, `bb` |-> `last`, `fn` |-> `fn`,
+       `v` |-> `v`, `n` |-> `s.vs_inst_idx`, `vs` |-> `ops`]
+       le_static_operand_key_available) >> gvs[]) >>
+  mp_tac (Q.INST [`front` |-> `pre`, `prefix` |-> `visits`, `suffix` |-> `trace_rest`,
+    `h` |-> `h`, `tail` |-> `mid`, `s` |-> `u`, `t` |-> `t`, `u` |-> `s`,
+    `fuel` |-> `fuel`, `k` |-> `k`, `n` |-> `n`, `bb` |-> `bb`]
+    le_occ_step_site_at_visit) >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >> strip_tac >>
+  mp_tac (Q.INST [`es` |-> `h`, `rest` |-> `[]`, `prefix` |-> `visits`,
+    `suffix` |-> `trace_rest`] le_occ_prefix_roots_at_in_history) >>
+  impl_tac >- (SIMP_TAC (srw_ss()) [] >> rpt conj_tac >> first_assum ACCEPT_TAC) >> strip_tac >>
+  `EVERY (le_occ_valid C fn) (StepOcc bb n k u t :: mid)` by
+    (qpat_assum `le_occ_prefix C fn s0 h i s` (mp_tac o MATCH_MP le_occ_prefix_valid) >>
+     simp[EVERY_APPEND]) >>
+  rpt gen_tac >> strip_tac >>
+  mp_tac (Q.INST [`C` |-> `C`, `fn` |-> `fn`, `v` |-> `v`,
+    `vs` |-> `vs`, `k` |-> `LENGTH (le_occ_visits pre)`,
+    `j` |-> `LENGTH (le_occ_visits h)`, `h` |-> `pre`,
+    `mid` |-> `StepOcc bb n k u t :: mid`, `env` |-> `FOLDL (le_occ_root_step fn) empty_roots pre`,
+    `u` |-> `u`, `t` |-> `s`, `inst` |-> `EL n bb.bb_instructions`, `inst'` |-> `i`,
+    `bb` |-> `bb`, `bb'` |-> `last`, `n` |-> `generation`, `aid` |-> `aid`,
+    `delta` |-> `delta`, `bp` |-> `ctx.lctx_bp`, `dfg` |-> `ctx.lctx_dfg`]
+    le_dyn_retained_operand_sites) >>
+  impl_tac >- (simp[] >> rpt conj_tac >> FIRST [first_assum ACCEPT_TAC, metis_tac[LESS_EQ_TRANS]]) >>
+  strip_tac >>
+  `LENGTH (le_occ_visits pre) <= LENGTH (le_occ_visits h)` by decide_tac >>
+  qpat_assum `!m. _ ==> _` (qspecl_then [`LENGTH (le_occ_visits pre)`] mp_tac) >>
+  qpat_x_assum `!m. _ ==> _` (qspecl_then [`m`] mp_tac) >>
+  simp[le_site_at_def]
 QED
 
 Theorem le_memory_singleton_operand_no_allocation:
