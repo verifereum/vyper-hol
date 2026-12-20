@@ -864,3 +864,22 @@ Proof
       fs[Abbr `C`] >>
       metis_tac[SIMP_RULE (srw_ss()) [] data_label_operand_space])
 QED
+
+Theorem o2_pin_walk_dret_row:
+  !rp unit supply out supply'.
+    walk_input_invariant unit supply /\ ^o2_pin_walk_rows 2 unit /\
+    run_pipeline_stage rp (PS_MapFunctions [CFP_Simple VP_DretDesugar])
+      unit supply = SOME (out,supply') ==>
+    walk_input_invariant out supply' /\ ^o2_pin_walk_rows 3 out
+Proof
+  BETA_TAC >> simp[] >> rpt gen_tac >> strip_tac >>
+  `EVERY no_dret unit.cu_context.ctx_functions` by
+    (fs[o1_ctx_shape_at_def, o1_fn_shape_at_def, EVERY_MEM] >>
+     metis_tac[]) >>
+  drule_all dret_desugar_mapped_identity >> strip_tac >> gvs[] >>
+  conj_tac
+  >- (mp_tac (BETA_RULE (Q.SPECL [`out`,`supply`] o2_inline_input_shape)) >>
+      simp[] >> metis_tac[]) >>
+  fs[reachable_ctx_def, MEM_FILTER, o1_fn_row_def, EVERY_MEM] >>
+  metis_tac[]
+QED
