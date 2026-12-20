@@ -8,7 +8,8 @@ Ancestors
   venomWf cfgWf list rich_list finite_map pred_set stateFrame arithmetic
   o1ContractSimplifyCfgSrcFrame o2RunAssignElim o2Keep2Step frameReachableGasReplay dretDesugarDefs venomInstProps removeUnusedCorrectnessProofs ptrSafeRun
   makeSsaCurrentPhiBatchRuntime o1ContractSue passSharedDefs singleUseExpansionSupplySim lowerDloadReachability o1PassLift
-  venomExecProofs o2FmpFrameInvariant dftRunRel
+  venomExecProofs o2FmpFrameInvariant dftRunRel frameRawProjection[qualified,ignore_grammar]
+  frameExecutionPrefix[qualified,ignore_grammar]
   o1FrameLockstep stateEquiv runInstsExecBlockProps irSupply venomFnInstsProofs venomWfProps
   unitMemInv lowerDloadDefs algebraicOptSupplyProofs lowerDloadSafetyAmbient
   unitShapeDefs lowerDloadConfiguredOrigins o2Keep2Access execEquivParamBase passSharedProps venomRetProps ctxLookupAgreeHelpers passSimulationDefs unitTransformDefs
@@ -2240,10 +2241,9 @@ Proof
   drule frame_reachable_functions_member >> strip_tac >>
   `ctx_wf C /\ wf_function func /\ fn_inst_wf func /\ wf_ssa func /\ EVERY wf_function C.ctx_functions` by
     fs[o1_ctx_shape_at_def,o1_fn_shape_at_def,EVERY_MEM] >>
-  `EVERY (\f. ALL_DISTINCT (MAP (\bb. bb.bb_label) f.fn_blocks)) C.ctx_functions` by
-    fs[EVERY_MEM,wf_function_def,fn_labels_def] >>
-  drule_all lowerDloadReachabilityTheory.ld_frame_reachable_prefix_distinct >> strip_tac >>
-  `active_inst func i s` by metis_tac[o1PassLiftTheory.frame_reach_active] >>
+  mp_tac (Q.SPECL [`vs`,`C`,`stk`,`PG`,`G`,`tn`,`func`,`i`,`s`]
+    frameRawProjectionTheory.frame_reachable_prefix_stack) >> simp[] >> strip_tac >>
+  `active_inst func i s` by metis_tac[frameExecutionPrefixTheory.execution_prefix_active] >>
   `keep2_pair Ck keep_paired stk PG G tn func i s (f'::stk') PG' G' tn' fn' j t /\
     (?m. keep_replay vs vs' m s t) /\ keep_rest C Ck stk func s t` by (fs[ru_keep_pair_def] >> metis_tac[]) >>
   `lookup_function func.fn_name Ck.ctx_functions = SOME fn' /\
@@ -2281,8 +2281,7 @@ Proof
      simp_tac (srw_ss()) [gas_count_suffix_def]) >>
   `tn' with t_var := FEMPTY = tn with t_var := FEMPTY` by fs[keep2_ghosts_def] >>
   namedCases_on `stk` ["","f ds"] >> fs[keep2_frames_agree_def] >>
-  `active_inst f.cf_fn f.cf_inst f.cf_state` by
-    (fs[lowerDloadReachabilityTheory.ld_stack_origin_cons] >> metis_tac[o1PassLiftTheory.frame_reach_active]) >>
+  `active_inst f.cf_fn f.cf_inst f.cf_state` by fs[frameRawProjectionTheory.matched_prefix_stack_def] >>
   `wf_function f.cf_fn /\ fn_inst_wf f.cf_fn /\ wf_ssa f.cf_fn /\ MEM f.cf_fn C.ctx_functions` by
     fs[o1_ctx_shape_at_def,o1_fn_shape_at_def,EVERY_MEM] >>
   `f'.cf_fn = remove_unused_function_with remove_unused_keep_alloca_op f.cf_fn` by metis_tac[ru_matched_fn] >>

@@ -1,6 +1,6 @@
 Theory o2AssignElimCopyRun
 Ancestors
-  o2AssignElimWindow lowerDloadReachability assignElimReach assignElimMap
+  o2AssignElimWindow o1ContractSimplifyCfgSrcFrame[qualified,ignore_grammar] assignElimReach assignElimMap
   assignElimStep assignElimDefs o2AssignElimPtr o1PassLift passSharedDefs venomState
   venomWf venomWfProps venomInst venomFnInstsProofs venomExecProofs
   ptrDiscipline contextCodegenRel algebraicOptDominanceProofs
@@ -11,11 +11,8 @@ Theorem ae_frame_reach_value:
   frame_reachable vs C stk PG G tn fn inst s ==>
   ?s0. fn_entry_state fn s0 /\ frame_reach C fn s0 inst s
 Proof
-  strip_tac >>
-  `EVERY (\fn. ALL_DISTINCT (MAP (\bb. bb.bb_label) fn.fn_blocks)) C.ctx_functions` by
-    fs[EVERY_MEM, wf_function_def, fn_labels_def] >>
-  drule_all ld_frame_reachable_prefix_distinct >> strip_tac >>
-  qexists_tac `s0` >> metis_tac[ld_stack_origin_fn_entry_state]
+  strip_tac >> irule o1ContractSimplifyCfgSrcFrameTheory.scfg_frame_reachable_entry_root >>
+  simp[EVERY_MEM] >> metis_tac[lookup_function_MEM]
 QED
 
 Theorem ae_copy_use_available:

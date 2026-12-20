@@ -17,6 +17,10 @@ Ancestors
   frameExecutionHistory simplifyCfgDataflow[qualified] venomWfProps
   arithmetic While allocaRemapSSA venomInstProps venomExecProps passSimulationProps
   frameRawProjection concretizePtrCoverageStaticMemReachability
+  frameExecutionPrefix[qualified,ignore_grammar] cseTransformProps[qualified,ignore_grammar]
+  o2RemoveUnusedKeepShape[qualified,ignore_grammar] removeUnusedProofs[qualified,ignore_grammar]
+  cseDefs[qualified,ignore_grammar] passSharedProps[qualified,ignore_grammar]
+  passTransform[qualified,ignore_grammar]
 
 Theorem keep2_idx_result:
   result_equiv (COMPL (set (fn_ir_vars fn) INTER set (fn_ir_vars fn')))
@@ -1062,10 +1066,9 @@ Proof
   drule frame_reachable_functions_member >> strip_tac >>
   `ctx_wf C /\ wf_function func /\ fn_inst_wf func /\ EVERY wf_function C.ctx_functions` by
     fs[o2_src_pre_def,o1_ctx_shape_at_def,o1_fn_shape_at_def,EVERY_MEM] >>
-  `EVERY (\f. ALL_DISTINCT (MAP (\bb. bb.bb_label) f.fn_blocks)) C.ctx_functions` by
-    fs[EVERY_MEM,wf_function_def,fn_labels_def] >>
-  drule_all lowerDloadReachabilityTheory.ld_frame_reachable_prefix_distinct >> strip_tac >>
-  `active_inst func i s` by metis_tac[o1PassLiftTheory.frame_reach_active] >>
+  mp_tac (Q.SPECL [`vs`,`C`,`stk`,`PG`,`G`,`tn`,`func`,`i`,`s`]
+    frameRawProjectionTheory.frame_reachable_prefix_stack) >> simp[] >> strip_tac >>
+  `active_inst func i s` by metis_tac[frameExecutionPrefixTheory.execution_prefix_active] >>
   drule_all ae_keep2_step >> strip_tac >>
   `j.inst_opcode <> INVOKE` by metis_tac[step_inst_intret_not_invoke] >>
   qpat_x_assum `j.inst_opcode <> INVOKE ==> !fuel. _` mp_tac >>
@@ -1081,8 +1084,7 @@ Proof
      (f'::stk') PG' G' tn' fn' j t` by fs[ae_keep2_pair_def,keep2_pair_def,keep2_frames_agree_def] >>
   `tn' with t_var := FEMPTY = tn with t_var := FEMPTY` by fs[keep2_ghosts_def] >>
   namedCases_on `stk` ["","f ds"] >> fs[keep2_frames_agree_def] >>
-  `active_inst f.cf_fn f.cf_inst f.cf_state` by
-    (fs[lowerDloadReachabilityTheory.ld_stack_origin_cons] >> metis_tac[o1PassLiftTheory.frame_reach_active]) >>
+  `active_inst f.cf_fn f.cf_inst f.cf_state` by fs[frameRawProjectionTheory.matched_prefix_stack_def] >>
   `wf_function f.cf_fn /\ fn_inst_wf f.cf_fn /\ MEM f.cf_fn C.ctx_functions` by
     fs[o2_src_pre_def,o1_ctx_shape_at_def,o1_fn_shape_at_def,EVERY_MEM] >>
   `f'.cf_fn = assign_elim_function f.cf_fn` by metis_tac[ae_matched_fn] >>
@@ -1166,9 +1168,29 @@ Proof
   `EVERY (\i. i.inst_opcode <> DALLOCA) (fn_insts f)` by (fs[EVERY_MEM] >> metis_tac[]) >>
   fs[fn_pass_step_def] >>
   gvs[execute_configured_fn_pass_def,fn_pass_output_def] >>
-  imp_res_tac scfg_opcode_absence_assign_elim >>
-  imp_res_tac (SIMP_RULE (srw_ss()) [] (Q.INST [`excluded` |-> `DALLOCA`] remove_unused_opcode_absence)) >>
-  imp_res_tac (SIMP_RULE (srw_ss()) [] (Q.INST [`excluded` |-> `DALLOCA`] cse_opcode_absence)) >>
+  >- (fs[EVERY_MEM,removeUnusedProofsTheory.remove_unused_function_instance] >>
+      metis_tac[o2RemoveUnusedKeepShapeTheory.ru_function_inst_members]) >>
+  >- (imp_res_tac scfg_opcode_absence_assign_elim >> fs[EVERY_MEM] >> metis_tac[]) >>
+  `!g. EVERY (\i. i.inst_opcode <> DALLOCA) (fn_insts g) ==>
+       EVERY (\i. i.inst_opcode <> DALLOCA) (fn_insts (cse_single_pass 6 g))` by
+    (gen_tac >> Cases_on `avail_analyze g` >> simp[cseDefsTheory.cse_single_pass_def] >>
+     rw[EVERY_MEM,fn_insts_def,fn_insts_blocks_flat,MEM_FLAT,MEM_MAP,
+        passTransformTheory.function_map_transform_def,cseDefsTheory.cse_block_transform_def,LET_THM] >>
+     gvs[MEM_MAP] >>
+     qmatch_abbrev_tac `(cse_inst cutoff ids dfg snapshot inst).inst_opcode <> DALLOCA` >>
+     mp_tac (Q.INST [`cutoff` |-> `cutoff`,`ids` |-> `ids`,`dfg` |-> `dfg`,
+                      `snapshot` |-> `snapshot`,`inst` |-> `inst`]
+                    cseTransformPropsTheory.cse_inst_replay_cases) >>
+     strip_tac >> gvs[passSharedDefsTheory.mk_assign_inst_def,passSharedDefsTheory.mk_nop_inst_def,Abbr`inst`] >>
+     metis_tac[]) >>
+  `EVERY (\i. i.inst_opcode <> DALLOCA) (fn_insts (cse_function 6 f))` by
+    (simp[cseDefsTheory.cse_function_def] >> Cases_on `cse_iterate 6 f` >> simp[]
+     >- (fs[EVERY_MEM] >> metis_tac[passSharedPropsTheory.clear_nops_fn_insts_subset]) >>
+     `EVERY (\i. i.inst_opcode <> DALLOCA) (fn_insts x)` suffices_by
+       (simp[EVERY_MEM] >> metis_tac[passSharedPropsTheory.clear_nops_fn_insts_subset]) >>
+     qpat_x_assum `cse_iterate _ _ = _` mp_tac >>
+     simp[cseDefsTheory.cse_iterate_def] >>
+     qid_spec_tac `x` >> ho_match_mp_tac (GEN_ALL OWHILE_INV_IND) >> simp[]) >>
   fs[EVERY_MEM] >> metis_tac[]
 QED
 
