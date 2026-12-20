@@ -1,5 +1,6 @@
 Theory makeSsaCurrentTraceCertificate
 Ancestors
+  makeSsaCurrentPlacementDefs
   makeSsaCurrentFinalSlots makeSsaCurrentTreePaths makeSsaCurrentTreeTrace
   makeSsaCurrentEdgeTrace
   makeSsaCurrentCertificate makeSsaCurrentAllocation makeSsaCurrentTokens

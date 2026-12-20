@@ -53,6 +53,7 @@ Proof
   irule rb_step_bind_for >> qexists_tac `(rb_operand_ok_for source_checks)` >> BETA_TAC >>
   reverse conj_tac >- simp[rb_compile_return_value_decode_for] >>
   gen_tac >> strip_tac >>
+  irule rb_bind_emit_op_for >> BETA_TAC >> simp[] >> gen_tac >> strip_tac >>
   irule (Q.INST [`P` |-> `K T`] rb_step_ignore_bind_for) >> conj_tac >- simp[] >>
   irule (Q.INST [`P` |-> `K T`] rb_step_ignore_bind_for) >> conj_tac >- simp[rb_emit_inst_for] >>
   irule (Q.INST [`P` |-> `K T`] rb_step_ignore_bind_for) >> simp[rb_new_block_for, rb_step_return_for]
@@ -189,7 +190,9 @@ Resume rb_compile_external_call_kwargs_for[result]:
   gen_tac >> simp[rb_buffer_ok_for_def] >> strip_tac >>
   irule rb_step_bind_for >> qexists_tac `(rb_operand_ok_for source_checks)` >> BETA_TAC >>
   reverse conj_tac >- simp[rb_compile_return_value_decode_for] >>
-  gen_tac >> strip_tac >> irule (Q.INST [`P` |-> `K T`] rb_step_ignore_bind_for) >> simp[rb_step_return_for]
+  gen_tac >> strip_tac >>
+  irule rb_bind_emit_op_for >> BETA_TAC >> simp[] >> gen_tac >> strip_tac >>
+  irule (Q.INST [`P` |-> `K T`] rb_step_ignore_bind_for) >> simp[rb_step_return_for]
 QED
 
 Finalise rb_compile_external_call_kwargs_for

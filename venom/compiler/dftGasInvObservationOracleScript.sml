@@ -1,39 +1,43 @@
 Theory dftGasInvObservationOracle
 Ancestors
-  dftGasInvExtraction
+  dftGasInvExtraction dftGasInvTraceOrder
+  dftGasInvCallerExtract[qualified,ignore_grammar]
+  dftGasInvCreateCrossing[qualified,ignore_grammar]
   dftGasInvInversion dftGasInvFlexibleTrace dftGasInvResidualTrace
   dftGasInvSSAProbe dftGasInvOracleFrame dftGasOracleDefs
   dftRunRel dftScheduleOrder dftCorrectness dftAvailability dftBlockSim dftStructural
   venomExecSemantics venomInst venomState list rich_list pred_set sorting
   dftSsaPreserve dftPermSim venomWf dftWf
 
-(* A crossing instruction at a memory observation cannot consume an oracle
-   outcome. Calls and invokes write memory, including computed precompiles. *)
+(* Only CREATE and CREATE2 can record a request without writing memory. *)
 Theorem inv_memory_write_at_request[local]:
   (x.inst_opcode = INVOKE \/ is_ext_call_op x.inst_opcode) ==>
-  Eff_MEMORY IN write_effects x.inst_opcode
+  Eff_MEMORY IN write_effects x.inst_opcode \/
+  (MEM x.inst_opcode [CREATE; CREATE2] /\ Eff_MEMORY IN read_effects x.inst_opcode)
 Proof
   Cases_on `x.inst_opcode` >>
   simp[is_ext_call_op_def, venomEffectsTheory.write_effects_def,
-       venomEffectsTheory.all_effects_def]
+       venomEffectsTheory.read_effects_def, venomEffectsTheory.all_effects_def]
 QED
 
 Theorem inv_request_not_before_memory[local]:
   (Eff_MEMORY IN read_effects y.inst_opcode \/ Eff_MEMORY IN write_effects y.inst_opcode) /\
+  ~MEM x.inst_opcode [CREATE; CREATE2] /\
   ~dft_must_order x y ==>
   x.inst_opcode <> INVOKE /\ ~is_ext_call_op x.inst_opcode
 Proof
   simp[dft_must_order_def, IN_DISJOINT] >>
-  metis_tac[inv_memory_write_at_request, IN_UNION]
+  metis_tac[SIMP_RULE bool_ss [MEM] inv_memory_write_at_request, IN_UNION]
 QED
 
 Theorem inv_request_not_after_memory[local]:
   (Eff_MEMORY IN read_effects x.inst_opcode \/ Eff_MEMORY IN write_effects x.inst_opcode) /\
+  ~MEM y.inst_opcode [CREATE; CREATE2] /\
   ~dft_must_order x y ==>
   y.inst_opcode <> INVOKE /\ ~is_ext_call_op y.inst_opcode
 Proof
   simp[dft_must_order_def, IN_DISJOINT] >>
-  metis_tac[inv_memory_write_at_request, IN_UNION]
+  metis_tac[SIMP_RULE bool_ss [MEM] inv_memory_write_at_request, IN_UNION]
 QED
 
 Theorem inv_ev_ftrace_oracle[local]:
@@ -56,8 +60,8 @@ Proof
 QED
 
 (* The completed and sorted traces differ at the observation only by
-   instructions that commute across it. Neither extra trace consumes an
-   outcome or appends a request. *)
+   instructions that commute across it. Excluding creation from the crossed
+   instructions keeps the request and outcome lists equal. *)
 Theorem inv_completed_observation_oracle:
   dft_fn_rel fn fn' /\ MEM bb fn.fn_blocks /\
   lookup_block name fn.fn_blocks = SOME bb /\
@@ -70,6 +74,8 @@ Theorem inv_completed_observation_oracle:
   inv_memory_observation obs.inst_opcode /\
   EVERY (\i. inst_shape_ok i /\ ~is_terminator i.inst_opcode /\ ~dft_must_order i obs)
     (FILTER (\i. ~MEM i consumed) srcpre) /\
+  EVERY (\i. ~MEM i.inst_opcode [CREATE; CREATE2]) (FILTER (\i. ~MEM i consumed) srcpre) /\
+  EVERY (\i. ~MEM i.inst_opcode [CREATE; CREATE2]) (FILTER (\i. MEM i consumed) srcpost) /\
   s0.vs_inst_idx = LENGTH pseudos /\
   inv_ev_trace orc p d 0 ctx (FILTER (\i. ~MEM i consumed) srcpre) sT u /\
   (!op. MEM op obs.inst_operands ==> eval_operand op u = eval_operand op sT) /\
@@ -108,19 +114,22 @@ Proof
     (assume_tac o MATCH_MP dftGasInvCrossingProbeTheory.inv_memory_observation_touches_memory) >>
   `EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_ext_call_op i.inst_opcode)
     (FILTER (\i. ~MEM i consumed) srcpre)` by
-    (fs[EVERY_MEM] >> metis_tac[inv_request_not_before_memory]) >>
+    (fs[EVERY_MEM] >> metis_tac[SIMP_RULE bool_ss [MEM] inv_request_not_before_memory]) >>
   `u.vs_outcomes = sT.vs_outcomes /\ u.vs_requests = sT.vs_requests` by
     metis_tac[inv_ev_trace_ftrace, inv_ev_ftrace_oracle] >>
   `EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_ext_call_op i.inst_opcode)
     (FILTER (\i. MEM i consumed) srcpost)` by
     (drule_all dft_fn_rel_lookup_order >> strip_tac >>
      simp[EVERY_MEM, MEM_FILTER] >> gen_tac >> strip_tac >>
-     qpat_x_assum `EVERY _ (FILTER (\i. MEM i consumed) srcpost)`
+     qpat_x_assum `EVERY (\z. MEM z bb.bb_instructions /\ _) (FILTER (\i. MEM i consumed) srcpost)`
        (mp_tac o Q.SPEC `i` o REWRITE_RULE [EVERY_MEM]) >> simp[MEM_FILTER] >>
      disch_then (map_every assume_tac o CONJUNCTS) >>
      `~dft_must_order obs i` by
        (irule dft_inversion_not_must_order >> simp[] >>
         qexistsl_tac [`bb`, `bb'`] >> simp[]) >>
+     `~MEM i.inst_opcode [CREATE; CREATE2]` by
+       (qpat_assum `EVERY (\z. ~MEM z.inst_opcode [CREATE; CREATE2]) _`
+         (mp_tac o Q.SPEC `i` o REWRITE_RULE [EVERY_MEM]) >> simp[MEM_FILTER]) >>
      drule_all inv_request_not_after_memory >> simp[]) >>
   `u.vs_outcomes = sS.vs_outcomes /\ u.vs_requests = sS.vs_requests` by
     metis_tac[inv_ev_ftrace_oracle] >>
@@ -143,37 +152,80 @@ Theorem inv_lookup_normalized_observation_oracle:
   s0.vs_inst_idx = LENGTH pseudos /\ ~s0.vs_call_ctx.cc_static /\
   inv_ev_ftrace orc p d ctx consumed s0 sT /\
   inv_memory_observation obs.inst_opcode ==>
-  ?sS. inv_ev_prefix orc p d ctx bb (LENGTH srcpre) s0 sS /\
+  (?sS. inv_ev_prefix orc p d ctx bb (LENGTH srcpre) s0 sS /\
     sS.vs_inst_idx = LENGTH pseudos + LENGTH srcpre /\
     (!op. MEM op obs.inst_operands ==> eval_operand op sS = eval_operand op sT) /\
     sS.vs_initial_fmp = sT.vs_initial_fmp /\
-    sS.vs_outcomes = sT.vs_outcomes /\ sS.vs_requests = sT.vs_requests
+    ((?extra.
+       FILTER (\i. ~MEM i consumed /\ MEM i.inst_opcode [CREATE; CREATE2]) srcpre = [] /\
+       LENGTH extra =
+         LENGTH (FILTER (\i. MEM i consumed /\ MEM i.inst_opcode [CREATE; CREATE2]) srcpost) /\
+       sT.vs_requests = sS.vs_requests ++ extra /\
+       sT.vs_outcomes = DROP (LENGTH extra) sS.vs_outcomes) \/
+     (?extra.
+       FILTER (\i. MEM i consumed /\ MEM i.inst_opcode [CREATE; CREATE2]) srcpost = [] /\
+       LENGTH extra =
+         LENGTH (FILTER (\i. ~MEM i consumed /\ MEM i.inst_opcode [CREATE; CREATE2]) srcpre) /\
+       sS.vs_requests = sT.vs_requests ++ extra /\
+       sS.vs_outcomes = DROP (LENGTH extra) sT.vs_outcomes))) \/
+  (?done create rest sH.
+    srcpre = done ++ create::rest /\
+    inv_ev_ftrace orc p d ctx done s0 sH /\
+    MEM create.inst_opcode [CREATE; CREATE2] /\
+    ev_step orc p d 0 ctx create sH =
+      Abort ExHalt_abort (halt_state (set_returndata [] sH)) /\
+    (?extra. sH.vs_requests = sT.vs_requests ++ extra /\
+       LENGTH extra =
+         LENGTH (FILTER (\i. ~MEM i consumed /\ MEM i.inst_opcode [CREATE; CREATE2]) done)) /\
+    !k. LENGTH sT.vs_requests <= k /\ k < LENGTH sH.vs_requests ==>
+      ?pre y tail sy u.
+        done = pre ++ y::tail /\ inv_ev_ftrace orc p d ctx pre s0 sy /\
+        MEM y.inst_opcode [CREATE; CREATE2] /\ LENGTH sy.vs_requests = k /\
+        ev_step orc p d 0 ctx y sy = OK u /\ k < LENGTH u.vs_requests)
 Proof
-  strip_tac >>
-  `ALL_DISTINCT (consumed ++ obs::later)` by metis_tac[ALL_DISTINCT_PERM] >>
-  `ALL_DISTINCT consumed /\ ~MEM obs consumed` by
-    (fs[ALL_DISTINCT_APPEND] >> metis_tac[]) >>
-  `EVERY (\i. MEM i (srcpre ++ obs::srcpost)) consumed` by
-    (simp[EVERY_MEM] >> gen_tac >> strip_tac >>
-     drule PERM_MEM_EQ >> disch_then (qspec_then `i` mp_tac) >> simp[]) >>
-  `wf_function fn /\ wf_ssa fn` by metis_tac[dft_fn_rel_def] >>
-  drule_all inv_lookup_block_contract >> strip_tac >>
-  drule_all inv_lookup_missing_predecessors >> strip_tac >>
-  `~sT.vs_call_ctx.cc_static` by metis_tac[inv_ftrace_call_ctx] >>
-  `dft_remaining_inv fn bb
-      (FILTER (\i. ~MEM i consumed) srcpre ++
-       obs::FILTER (\i. ~MEM i consumed) srcpost) sT` by
-    (drule_all inv_ftrace_remaining >> simp[FILTER_APPEND_DISTRIB]) >>
-  `?u. inv_ev_trace orc p d 0 ctx (FILTER (\i. ~MEM i consumed) srcpre) sT u /\
-       (!op. MEM op obs.inst_operands ==> eval_operand op u = eval_operand op sT)` by
-    (drule_all inv_remaining_trace_extension >> metis_tac[]) >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  mp_tac inv_lookup_normalized_observation_core >>
+  (impl_tac >- asm_simp_tac bool_ss []) >>
+  disch_then (DISJ_CASES_THEN2
+    (qx_choose_then `sS` (map_every assume_tac o CONJUNCTS))
+    (fn th => disj2_tac >> ACCEPT_TAC th)) >>
+  qpat_x_assum `?u. inv_ev_trace _ _ _ _ _ _ sT u`
+    (qx_choose_then `u` assume_tac) >>
+  `inv_ev_ftrace orc p d ctx (FILTER (\i. ~MEM i consumed) srcpre) sT u` by
+    metis_tac[inv_ev_trace_ftrace] >>
   `inv_ev_ftrace orc p d ctx
      (consumed ++ FILTER (\i. ~MEM i consumed) srcpre) s0 u` by
-    metis_tac[inv_ev_trace_ftrace, inv_ev_ftrace_append] >>
+    (simp[inv_ev_ftrace_append] >> qexists_tac `sT` >> asm_rewrite_tac[]) >>
   drule_all inv_lookup_completed_sort >>
-  simp[inv_ev_ftrace_append] >> strip_tac >>
-  rename1 `inv_ev_ftrace orc p d ctx srcpre s0 sS` >>
-  qexists_tac `sS` >> drule_all inv_completed_observation_oracle >> simp[]
+  simp[inv_ev_ftrace_append] >>
+  disch_then (qx_choose_then `sr` (map_every assume_tac o CONJUNCTS)) >>
+  `inv_ev_prefix orc p d ctx bb (LENGTH srcpre) s0 sr` by
+    (qspecl_then [`srcpre`, `pseudos`, `s0`, `sr`] mp_tac
+       (Q.INST [`b` |-> `obs::srcpost`] inv_ev_ftrace_slice) >>
+     simp[APPEND_ASSOC]) >>
+  `sr = sS` by metis_tac[dftGasInvPrefixRunTheory.inv_ev_prefix_unique] >>
+  pop_assum SUBST_ALL_TAC >>
+  disj1_tac >> qexists_tac `sS` >> asm_simp_tac bool_ss [] >>
+  drule_all dftGasInvCallerExtractTheory.inv_lookup_call_crossings >> strip_tac >>
+  `EVERY (\x. dft_gas_swap_pair x obs) (FILTER (\i. ~MEM i consumed) srcpre) /\
+   EVERY (\x. dft_gas_swap_pair x obs) (FILTER (\i. MEM i consumed) srcpost)` by
+    (fs[EVERY_MEM] >> metis_tac[dft_gas_swap_pair_sym]) >>
+  mp_tac (Q.SPECL [`FILTER (\i. ~MEM i consumed) srcpre`, `sT`, `u`]
+    dftGasInvCreateCrossingTheory.inv_ev_crossed_request_trace) >>
+  asm_simp_tac bool_ss [] >>
+  disch_then (qx_choose_then `missing_requests` (map_every assume_tac o CONJUNCTS)) >>
+  mp_tac (Q.SPECL [`FILTER (\i. MEM i consumed) srcpost`, `sS`, `u`]
+    dftGasInvCreateCrossingTheory.inv_ev_crossed_request_trace) >>
+  asm_simp_tac bool_ss [] >>
+  disch_then (qx_choose_then `early_requests` (map_every assume_tac o CONJUNCTS)) >>
+  drule_all inv_lookup_block_contract >> strip_tac >>
+  drule_all dft_fn_rel_lookup_order >> strip_tac >>
+  drule_all dftGasInvCreateCrossingTheory.inv_create_crossings_one_side >>
+  disch_then (DISJ_CASES_THEN assume_tac)
+  >- (disj2_tac >> qexists_tac `missing_requests` >>
+      gvs[FILTER_FILTER, CONJ_COMM, LENGTH_NIL]) >>
+  disj1_tac >> qexists_tac `early_requests` >>
+  gvs[FILTER_FILTER, CONJ_COMM, LENGTH_NIL]
 QED
 
 Theorem inv_lookup_scheduled_observation_oracle:
@@ -190,11 +242,38 @@ Theorem inv_lookup_scheduled_observation_oracle:
   s0.vs_inst_idx = LENGTH pseudos /\ ~s0.vs_call_ctx.cc_static /\
   inv_ev_ftrace orc p d ctx scheduled s0 sT /\
   inv_memory_observation obs.inst_opcode ==>
-  ?sS. inv_ev_prefix orc p d ctx bb (LENGTH srcpre) s0 sS /\
-    sS.vs_inst_idx = LENGTH pseudos + LENGTH srcpre /\
-    (!op. MEM op obs.inst_operands ==> eval_operand op sS = eval_operand op sT) /\
-    sS.vs_initial_fmp = sT.vs_initial_fmp /\
-    sS.vs_outcomes = sT.vs_outcomes /\ sS.vs_requests = sT.vs_requests
+  ?originals.
+    MAP (\i. i.inst_id) originals = MAP (\i. i.inst_id) scheduled /\
+    ((?sS. inv_ev_prefix orc p d ctx bb (LENGTH srcpre) s0 sS /\
+        sS.vs_inst_idx = LENGTH pseudos + LENGTH srcpre /\
+        (!op. MEM op obs.inst_operands ==> eval_operand op sS = eval_operand op sT) /\
+        sS.vs_initial_fmp = sT.vs_initial_fmp /\
+        ((?extra.
+           FILTER (\i. ~MEM i originals /\ MEM i.inst_opcode [CREATE; CREATE2]) srcpre = [] /\
+           LENGTH extra =
+             LENGTH (FILTER (\i. MEM i originals /\ MEM i.inst_opcode [CREATE; CREATE2]) srcpost) /\
+           sT.vs_requests = sS.vs_requests ++ extra /\
+           sT.vs_outcomes = DROP (LENGTH extra) sS.vs_outcomes) \/
+         (?extra.
+           FILTER (\i. MEM i originals /\ MEM i.inst_opcode [CREATE; CREATE2]) srcpost = [] /\
+           LENGTH extra =
+             LENGTH (FILTER (\i. ~MEM i originals /\ MEM i.inst_opcode [CREATE; CREATE2]) srcpre) /\
+           sS.vs_requests = sT.vs_requests ++ extra /\
+           sS.vs_outcomes = DROP (LENGTH extra) sT.vs_outcomes))) \/
+      (?done create rest sH.
+        srcpre = done ++ create::rest /\
+        inv_ev_ftrace orc p d ctx done s0 sH /\
+        MEM create.inst_opcode [CREATE; CREATE2] /\
+        ev_step orc p d 0 ctx create sH =
+          Abort ExHalt_abort (halt_state (set_returndata [] sH)) /\
+        (?extra. sH.vs_requests = sT.vs_requests ++ extra /\
+           LENGTH extra =
+             LENGTH (FILTER (\i. ~MEM i originals /\ MEM i.inst_opcode [CREATE; CREATE2]) done)) /\
+        !k. LENGTH sT.vs_requests <= k /\ k < LENGTH sH.vs_requests ==>
+          ?pre y tail sy u.
+            done = pre ++ y::tail /\ inv_ev_ftrace orc p d ctx pre s0 sy /\
+            MEM y.inst_opcode [CREATE; CREATE2] /\ LENGTH sy.vs_requests = k /\
+            ev_step orc p d 0 ctx y sy = OK u /\ k < LENGTH u.vs_requests))
 Proof
   strip_tac >>
   `FILTER (\i. is_pseudo i.inst_opcode) bb.bb_instructions = pseudos /\
@@ -230,8 +309,8 @@ Proof
     (asm_rewrite_tac[MAP_APPEND, MAP] >> metis_tac[APPEND_ASSOC, APPEND]) >>
   qpat_x_assum `!x y. _` kall_tac >>
   qpat_x_assum `!x y. _` kall_tac >>
-  irule inv_lookup_normalized_observation_oracle >>
-  simp[] >> qexists_tac `bb'` >> qexists_tac `originals` >>
-  goal_assum (drule_at Any) >> simp[MAP_APPEND] >>
-  metis_tac[]
+  qexists_tac `originals` >> conj_tac >- first_assum ACCEPT_TAC >>
+  mp_tac (Q.INST [`consumed` |-> `originals`]
+    inv_lookup_normalized_observation_oracle) >>
+  simp[APPEND_ASSOC]
 QED

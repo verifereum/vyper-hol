@@ -2,6 +2,7 @@
    is retained until its gas cut has been used. *)
 Theory o1MakeSsaCutTaint
 Ancestors
+  makeSsaCurrentPlacementDefs
   o1SafeUpto o1FrameLockstep o1ContractMakeSsaPresort o1MakeSsaOrderRequests
   makeSsaOrderCtx o1PassLift o1PassContract ptrDiscipline unitMemInv stateFrame list
 
@@ -43,7 +44,7 @@ QED
 
 Theorem make_ssa_stage_taint_upto:
   ctx_pass_stage rpolicy (CFP_Simple VP_MakeSSA) view C C' /\
-  o1_ctx_shape C /\ EVERY make_ssa_input_ok C.ctx_functions /\
+  o1_ctx_shape C /\ EVERY make_ssa_precondition C.ctx_functions /\
   vs.vs_vars = FEMPTY /\ ~vs.vs_halted /\
   taint_within_upto D n C vs ==>
   taint_within_upto D n C' vs

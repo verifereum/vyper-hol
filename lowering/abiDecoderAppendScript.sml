@@ -25,6 +25,20 @@ Proof
   ntac 5 APPEND_BIND >> simp append_simps
 QED
 
+Theorem cs_appends_abi_ptr_bound[local]:
+  cs_appends (compile_abi_decode_ptr_bound ptr_op parent_op hi)
+Proof
+  rewrite_tac[compile_abi_decode_ptr_bound_def] >>
+  ntac 4 APPEND_BIND >> simp append_simps
+QED
+
+Theorem cs_appends_abi_end_check[local]:
+  cs_appends (compile_abi_decode_end_check endp hi)
+Proof
+  rewrite_tac[compile_abi_decode_end_check_def] >>
+  ntac 2 APPEND_BIND >> simp append_simps
+QED
+
 Theorem cs_appends_abi_clamp:
   !c v. cs_appends (compile_abi_clamp_basetype v c)
 Proof
@@ -54,8 +68,7 @@ Proof
   rewrite_tac[compile_getelemptr_abi_def] >> APPEND_BIND >> Cases_on `dyn` >>
   simp[cs_appends_return] >> ntac 3 APPEND_BIND >>
   ho_match_mp_tac cs_appends_ignore_bind >> conj_tac
-  >- (IF_CASES_TAC >> simp[cs_appends_return] >>
-      ntac 2 APPEND_BIND >> simp append_simps) >>
+  >- (IF_CASES_TAC >> simp[cs_appends_return, cs_appends_abi_ptr_bound]) >>
   simp[cs_appends_return]
 QED
 
@@ -65,7 +78,9 @@ Proof
   rewrite_tac[compile_abi_decode_dyn_elem_ptr_def] >> ntac 3 APPEND_BIND >>
   ho_match_mp_tac cs_appends_ignore_bind >> conj_tac
   >- (IF_CASES_TAC >> simp[cs_appends_return] >>
-      ntac 2 APPEND_BIND >> APPEND_IGNORE >>
+      ho_match_mp_tac cs_appends_ignore_bind >> conj_tac
+      >- simp[cs_appends_abi_ptr_bound] >>
+      IF_CASES_TAC >> simp[cs_appends_return] >>
       APPEND_BIND >> simp[cs_appends_abi_range_check]) >>
   simp[cs_appends_return]
 QED
@@ -102,10 +117,12 @@ Resume cs_appends_abi_decode_mutual[bytes]:
   rpt gen_tac >> ntac 4 APPEND_BIND >> APPEND_IGNORE >>
   ho_match_mp_tac cs_appends_ignore_bind >> conj_tac
   >- (IF_CASES_TAC >> simp[cs_appends_return] >>
+      IF_CASES_TAC >> simp[]
+      >- (ntac 2 APPEND_BIND >> simp[cs_appends_abi_end_check]) >>
       APPEND_BIND >> simp[cs_appends_abi_range_check]) >>
   IF_CASES_TAC
-  >- (Cases_on `opc` >> simp append_simps) >>
-  ntac 4 APPEND_BIND >> APPEND_IGNORE >> APPEND_BIND >> simp append_simps
+  >- (ntac 6 APPEND_BIND >> APPEND_IGNORE >> simp append_simps) >>
+  Cases_on `opc` >> simp append_simps
 QED
 
 Resume cs_appends_abi_decode_mutual[array]:
@@ -117,6 +134,8 @@ Resume cs_appends_abi_decode_mutual[array]:
   rpt gen_tac >> ntac 4 APPEND_BIND >> APPEND_IGNORE >>
   ho_match_mp_tac cs_appends_ignore_bind >> conj_tac
   >- (IF_CASES_TAC >> simp[cs_appends_return] >>
+      IF_CASES_TAC >> simp[]
+      >- (ntac 3 APPEND_BIND >> simp[cs_appends_abi_end_check]) >>
       ntac 2 APPEND_BIND >> simp[cs_appends_abi_range_check]) >>
   APPEND_BIND >> APPEND_IGNORE >>
   simp_tac pure_ss [LET_THM] >> BETA_TAC >> IF_CASES_TAC >> gvs[]
@@ -131,7 +150,7 @@ Resume cs_appends_abi_decode_mutual[complex]:
   >- (first_x_assum (qspec_then `FOLDR (\(_,abi_sz:num,_) acc. abi_sz + acc) 0 elems`
         mp_tac) >> simp[]) >>
   APPEND_BIND >> ho_match_mp_tac cs_appends_ignore_bind >> conj_tac
-  >- simp[cs_appends_abi_range_check] >>
+  >- (IF_CASES_TAC >> simp[cs_appends_abi_range_check, cs_appends_abi_end_check]) >>
   first_x_assum (qspec_then `FOLDR (\(_,abi_sz:num,_) acc. abi_sz + acc) 0 elems`
     mp_tac) >> simp[]
 QED

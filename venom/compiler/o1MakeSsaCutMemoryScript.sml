@@ -1,6 +1,7 @@
 (* MakeSSA transports memory obligations at the same filling and gas cut. *)
 Theory o1MakeSsaCutMemory
 Ancestors
+  makeSsaCurrentPlacementDefs
   o1ContractMakeSsaObs
   o1SafeUpto o1ContractMakeSsa o1ContractMakeSsaSrc o1PassLift
   o1PassContract unitMemInv unitTransformDefs lowerDloadDefs
@@ -8,7 +9,7 @@ Ancestors
 
 Theorem make_ssa_stage_raw_memory_upto:
   ctx_pass_stage rpolicy (CFP_Simple VP_MakeSSA) view C C' /\
-  o1_ctx_shape C /\ EVERY make_ssa_input_ok C.ctx_functions /\
+  o1_ctx_shape C /\ EVERY make_ssa_precondition C.ctx_functions /\
   vs.vs_vars = FEMPTY /\ ~vs.vs_halted /\
   (!fn inst s. raw_reachable vs C fn inst s /\ gas_cut n vs s ==>
      raw_mem_ok C fn inst s) ==>
@@ -43,7 +44,7 @@ QED
 
 Theorem make_ssa_stage_dload_offset_upto:
   ctx_pass_stage rpolicy (CFP_Simple VP_MakeSSA) view C C' /\
-  o1_ctx_shape C /\ EVERY make_ssa_input_ok C.ctx_functions /\
+  o1_ctx_shape C /\ EVERY make_ssa_precondition C.ctx_functions /\
   vs.vs_vars = FEMPTY /\ ~vs.vs_halted /\
   (!fn inst s. raw_reachable vs C fn inst s /\ gas_cut n vs s ==>
      dload_offset_ok C fn inst s) ==>

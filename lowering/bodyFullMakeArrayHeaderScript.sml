@@ -97,6 +97,7 @@ Theorem make_array_header_full:
   ?t Gf tnf ps.
     (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK t,Gf,tnf)) /\
+    (ghost_sites_placed ctx G s ==> ghost_sites_placed ctx Gf t) /\
     ci_mono sm sh /\ local_ptrs_reserved cenv sh /\
     ps = (if header then [(BaseTV (UintT 256),IntV (&len),base,32)] else []) /\
     (?events. es.storage_trace = ebase.storage_trace ++ events) /\
@@ -181,6 +182,8 @@ Resume make_array_header_full[packet]:
      qexistsl_tac [`cenv`,`s`,`sm`] >> simp[lookup_var_def,mstore_def]) >>
   `!b w. (mstore b w s).vs_current_bb = s.vs_current_bb` by simp[mstore_def] >>
   simp[] >>
+  conj_tac >- simp[ptrDisciplineTheory.ghost_sites_placed_def,
+    ptrDisciplineTheory.step_prov_def, venomInstTheory.mk_inst_def, mstore_def] >>
   conj_tac >- (rpt strip_tac >> first_x_assum irule >> qexists_tac `name` >> simp[]) >>
   conj_tac >- suspend "history" >>
   conj_tac >- suspend "wb" >>

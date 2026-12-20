@@ -75,27 +75,6 @@ Proof
   pure_rewrite_tac[GSYM APPEND_ASSOC, APPEND] >> simp[]
 QED
 
-(* The original PHI writes x, but the prepended generated PHI captures old x. *)
-Theorem le_phi_capture_overwritten_incoming:
-  s.vs_prev_bb = SOME "p" /\ lookup_var "x" s = SOME w /\
-  lookup_var "y" s = SOME z ==>
-  eval_phis s
-    [<|inst_id := 0; inst_opcode := PHI;
-       inst_operands := mk_phi_ops_from_pairs [("p","x")];
-       inst_outputs := ["$le_phi_probe"]|>;
-     <|inst_id := 1; inst_opcode := PHI;
-       inst_operands := [Label "p"; Var "y"];
-       inst_outputs := ["x"]|>] =
-  OK (update_var "$le_phi_probe" w (update_var "x" z s)) /\
-  lookup_var "$le_phi_probe" (update_var "$le_phi_probe" w (update_var "x" z s)) = SOME w /\
-  lookup_var "x" (update_var "$le_phi_probe" w (update_var "x" z s)) = SOME z
-Proof
-  strip_tac >>
-  simp[eval_phis_def, eval_one_phi_def, resolve_phi_def,
-       mk_phi_ops_from_pairs_def, eval_operand_def,
-       lookup_var_def, update_var_def, FLOOKUP_UPDATE]
-QED
-
 Theorem le_lattice_single_var:
   lattice_single_var ll key = SOME v <=>
   FLOOKUP (unwrap_load_lattice ll) key = SOME [Var v]
@@ -104,7 +83,7 @@ Proof
 QED
 
 Theorem le_compute_phi_action_certificate:
-  compute_phi_action m cfg result key lbl inst = SOME pa ==>
+  compute_phi_action su m cfg result key lbl inst = SOME (pa,su') ==>
   pa.pa_join_lbl = find_join_block cfg {} lbl /\
   ?pairs. pa.pa_phi_ops = mk_phi_ops_from_pairs pairs /\
     MAP FST pairs = cfg_preds_of cfg pa.pa_join_lbl /\
@@ -112,6 +91,7 @@ Theorem le_compute_phi_action_certificate:
       (unwrap_load_lattice (df_boundary NONE result (FST pv))) key =
       SOME [Var (SND pv)]) pairs
 Proof
+  Cases_on `fresh_phi_var su` >>
   simp[compute_phi_action_def] >> strip_tac >> gvs[] >>
   qexists `MAP (\p. (p, THE (lattice_single_var
     (df_boundary NONE result p) key)))
@@ -124,7 +104,7 @@ Proof
 QED
 
 Theorem le_compute_phi_action_selected:
-  compute_phi_action m cfg result key lbl inst = SOME pa /\
+  compute_phi_action su m cfg result key lbl inst = SOME (pa,su') /\
   MEM pred (cfg_preds_of cfg pa.pa_join_lbl) ==>
   ?pairs v. pa.pa_phi_ops = mk_phi_ops_from_pairs pairs /\
     MAP FST pairs = cfg_preds_of cfg pa.pa_join_lbl /\
@@ -141,7 +121,7 @@ Proof
 QED
 
 Theorem le_compute_phi_action_capture:
-  compute_phi_action m cfg result key lbl inst = SOME pa /\
+  compute_phi_action su m cfg result key lbl inst = SOME (pa,su') /\
   MEM pa actions /\
   ALL_DISTINCT (MAP (\a. a.pa_phi_out) actions) /\
   ALL_DISTINCT (cfg_preds_of cfg pa.pa_join_lbl) /\

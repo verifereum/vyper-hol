@@ -2,7 +2,7 @@ Theory o2FunctionInlinerContract
 Ancestors
   functionInlinerContract o2PassContract o2UnitShapeDefs o1PassContract
   unitShapeDefs functionInlinerDefs functionInlinerPtrCheck ptrDiscipline
-  callLayoutDefs fcgDefs venomInst venomWf list string
+  callLayoutDefs paramLayout fcgDefs venomInst venomWf list string
 
 Definition inliner_shape_ok_at_def:
   inliner_shape_ok_at ShapeO1 C = inliner_shape_ok C /\
@@ -15,7 +15,7 @@ Definition inliner_shape_ok_at_def:
     EVERY fn_defs_reach_uses R.ctx_functions /\
     EVERY fn_phis_cover_preds R.ctx_functions /\
     EVERY (\fn.
-      canonical_param_prefix fn /\ opaque_use_ok fn /\ retpc_shape_ok fn /\
+      param_layout_ok fn /\ opaque_use_ok fn /\ retpc_shape_ok fn /\
       EVERY (\x. LENGTH (FILTER (\i. MEM x i.inst_outputs) (fn_insts fn)) = 1)
         (FLAT (MAP (\i. i.inst_outputs)
            (FILTER (\i. i.inst_opcode = PARAM) (fn_insts fn)))) /\
@@ -35,7 +35,7 @@ Definition inliner_shape_ok_at_def:
        inst.inst_operands = Label callee.fn_name :: args ==>
        IS_SOME (fn_retpc_param callee) /\
        LENGTH (rotate_invoke_ops inst.inst_operands) =
-         LENGTH (get_params (fn_entry_insts callee)) /\
+         LENGTH (FILTER (\i. is_param_opcode i.inst_opcode) (fn_entry_insts callee)) /\
        EVERY (\r. raw_return_user_arity r = SOME (LENGTH inst.inst_outputs))
          (fn_return_insts callee)) /\
     (!fn other. MEM fn R.ctx_functions /\ MEM other R.ctx_functions /\

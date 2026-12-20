@@ -734,6 +734,17 @@ val range_computed_sub_alloca_tac =
        simp[NoAsms, Abbr `tR`, allocas_below_fmp_def, update_var_def] >>
      pop_assum (fn th => pure_rewrite_tac[th]) >> first_assum ACCEPT_TAC);
 
+val range_computed_sub_placement_tac =
+  `ghost_sites_placed ctx gR tR` by
+    (simp[NoAsms, ghost_sites_placed_def, Abbr `tR`, update_var_def] >>
+     qpat_assum `ghost_sites_placed ctx G2 t2`
+       (mp_tac o REWRITE_RULE [ghost_sites_placed_def]) >>
+     qpat_assum `op_prov gR (Var rv) = NONE`
+       (mp_tac o SIMP_RULE (srw_ss()) [op_prov_def]) >>
+     qpat_assum `!x. x <> rv ==> FLOOKUP gR x = _ /\ _` mp_tac >>
+     POP_ASSUM_LIST (K ALL_TAC) >>
+     metis_tac[optionTheory.NOT_SOME_NONE]);
+
 val range_computed_sub_operands_tac =
   let fun operand opn n =
     qspecl_then [opn,`spre`,`t2`,`tR`,`i2w ` @ n] mp_tac

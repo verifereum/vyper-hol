@@ -159,6 +159,15 @@ Proof
   fuel_auto [fuel_ok_emit_op, fuel_ok_emit_void_any] >> simp[is_terminator_def]
 QED
 
+Theorem fuel_ok_abi_decode_bounds[local]:
+  (!ptr src hi Wv E. fuel_ok Wv {} E (compile_abi_decode_ptr_bound ptr src hi)) /\
+  (!e hi Wv E. fuel_ok Wv {} E (compile_abi_decode_end_check e hi))
+Proof
+  rpt conj_tac >> rpt gen_tac >>
+  simp_tac std_ss [compile_abi_decode_ptr_bound_def, compile_abi_decode_end_check_def] >>
+  fuel_auto [fuel_ok_emit_op, fuel_ok_emit_void_any] >> simp[is_terminator_def]
+QED
+
 Theorem fuel_ok_compile_abi_decode_static:
   !src_op dst_op load_opc clamp_fn.
     ~is_terminator load_opc /\ load_opc <> PHI /\
@@ -186,9 +195,9 @@ Proof
   simp_tac std_ss [compile_getelemptr_abi_def,
     compile_abi_decode_dyn_elem_ptr_def] >>
   fuel_auto [fuel_ok_emit_op, fuel_ok_emit_void_any,
-             fuel_ok_abi_straight] >>
+             fuel_ok_abi_straight, fuel_ok_abi_decode_bounds] >>
   simp[is_terminator_def] >>
-  metis_tac[fuel_ok_abi_straight]
+  metis_tac[fuel_ok_abi_straight, fuel_ok_abi_decode_bounds]
 QED
 
 (* ===== The encoder family ===== *)
@@ -332,21 +341,21 @@ Proof
       fuel_auto [fuel_ok_emit_op, fuel_ok_emit_void_any,
                  fuel_ok_abi_straight,
                  fuel_ok_compile_abi_clamp_basetype] >>
-      simp[is_terminator_def] >> metis_tac[fuel_ok_abi_straight])
+      simp[is_terminator_def] >> metis_tac[fuel_ok_abi_straight, fuel_ok_abi_decode_bounds])
   (* bytestring *)
   >- (rpt strip_tac >>
       simp_tac std_ss [dec_bytes, opcode_case3, LET_THM] >>
       fuel_auto [fuel_ok_emit_op, fuel_ok_emit_void_any] >>
-      simp[is_terminator_def] >> metis_tac[fuel_ok_abi_straight])
+      simp[is_terminator_def] >> metis_tac[fuel_ok_abi_straight, fuel_ok_abi_decode_bounds])
   (* dynamic array *)
   >- (rpt strip_tac >> gvs[] >>
       simp_tac std_ss [dec_dyn, opcode_case3, LET_THM] >>
       dec_auto [fuel_ok_dec_alloc_loop] [fuel_ok_emit_op, fuel_ok_emit_void_any] >>
-      simp[is_terminator_def] >> metis_tac[fuel_ok_abi_straight])
+      simp[is_terminator_def] >> metis_tac[fuel_ok_abi_straight, fuel_ok_abi_decode_bounds])
   (* complex *)
   >- (rpt strip_tac >> gvs[] >> simp_tac std_ss [dec_complex, LET_THM] >>
       fuel_auto [fuel_ok_emit_op] >> simp[is_terminator_def] >>
-      metis_tac[fuel_ok_abi_straight])
+      metis_tac[fuel_ok_abi_straight, fuel_ok_abi_decode_bounds])
   (* elements *)
   >- (rpt strip_tac >> simp[dec_enil, fuel_ok_return])
   >- (rpt strip_tac >> gvs[] >> simp_tac std_ss [dec_econs, LET_THM] >>

@@ -528,7 +528,7 @@ Triviality inl_boundary_close_restore:
   EVERY (\g. inl_available g.if_var g.if_state a.ia_state) (f::fs) /\
   inl_available f.if_var s a.ia_state /\
   inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\
-  inliner_site_fresh C ist /\ wf_function fn /\ canonical_param_prefix fn /\
+  inliner_site_fresh C ist /\ wf_function fn /\ param_layout_ok fn /\
   extend_restore_ok fn.fn_blocks ob k mids cb r /\
   (EL k ob.bb_instructions).inst_outputs = [v] /\
   removed = pointer_derived_vars fn {v} /\
@@ -1039,15 +1039,27 @@ Proof
     metis_tac[inl_at_activation_def, execution_prefix_active] >>
   `active_inst site.site_caller caller.cf_inst caller.cf_state /\
     active_inst site.site_callee i s` by metis_tac[] >>
+  qabbrev_tac `ordinal = LENGTH (FILTER (\x. is_param_opcode x.inst_opcode)
+    (TAKE s.vs_inst_idx (fn_entry_insts site.site_callee)))` >>
+  `ordinal = LENGTH (FILTER (\x. is_param_opcode x.inst_opcode)
+    (TAKE s.vs_inst_idx (fn_entry_insts site.site_callee)))` by simp[Abbr`ordinal`] >>
   `?xs v. caller.cf_inst.inst_operands = Label site.site_callee.fn_name::xs /\
-    s.vs_inst_idx < dimword (:256) /\ i.inst_operands = [Lit (n2w s.vs_inst_idx)] /\
-    i.inst_outputs = [v] /\ (i.inst_opcode = PARAM ==> s.vs_inst_idx < LENGTH xs) /\
-    (i.inst_opcode = RETPC_PARAM ==> s.vs_inst_idx = LENGTH xs /\ retpc_var site.site_callee v) /\
-    a.ia_inst.inst_opcode = ASSIGN /\ a.ia_inst.inst_operands = [EL s.vs_inst_idx (xs ++ [Lit 0w])] /\
+    s.vs_inst_idx < dimword (:256) /\ i.inst_operands = [Lit (n2w ordinal)] /\
+    i.inst_outputs = [v] /\ (i.inst_opcode = PARAM ==> ordinal < LENGTH xs) /\
+    (i.inst_opcode = RETPC_PARAM ==> ordinal = LENGTH xs /\ retpc_var site.site_callee v) /\
+    a.ia_inst.inst_opcode = ASSIGN /\ a.ia_inst.inst_operands = [EL ordinal (xs ++ [Lit 0w])] /\
     a.ia_inst.inst_outputs = [STRCAT site.site_prefix v]` by
     (mp_tac (Q.INST [`saved` |-> `caller.cf_state`, `call` |-> `caller.cf_inst`,
-                      `j` |-> `a.ia_inst`, `t` |-> `a.ia_state`]
-               (SPEC_ALL inl_reach_param_layout_fetch_shape)) >> simp[]) >>
+                      `j` |-> `a.ia_inst`, `t` |-> `a.ia_state`, `n` |-> `ordinal`]
+               (SPEC_ALL inl_reach_param_layout_fetch_shape)) >> simp[Abbr`ordinal`]) >>
+  `ordinal <= s.vs_inst_idx` by
+    (simp_tac bool_ss [Abbr`ordinal`] >> irule arithmeticTheory.LESS_EQ_TRANS >>
+     qexists_tac `LENGTH (TAKE s.vs_inst_idx (fn_entry_insts site.site_callee))` >>
+     conj_tac >- MATCH_ACCEPT_TAC LENGTH_FILTER_LEQ >>
+     simp[LENGTH_TAKE_EQ]) >>
+  `ordinal < dimword (:256)` by decide_tac >>
+  qpat_x_assum `Abbrev (ordinal = _)` (K ALL_TAC) >>
+  qpat_x_assum `ordinal = LENGTH _` (K ALL_TAC) >>
   `xs = ops` by fs[decode_invoke_def, AllCaseEqs()] >>
   qpat_x_assum `xs = ops` SUBST_ALL_TAC >>
   `a.ia_inst.inst_outputs = MAP f.if_var i.inst_outputs` by simp[] >>
@@ -1060,17 +1072,17 @@ Proof
 QED
 
 Resume inl_first_cut_cloned_param_effect[parameter]:
-  `s.vs_inst_idx < LENGTH ops` by fs[] >>
-  qabbrev_tac `op = EL s.vs_inst_idx ops` >>
+  `ordinal < LENGTH ops` by fs[] >>
+  qabbrev_tac `op = EL ordinal ops` >>
   `a.ia_inst.inst_operands = [op]` by simp[Abbr`op`, EL_APPEND1] >>
   `MEM op ops` by simp[Abbr`op`, EL_MEM] >>
   `MEM op caller.cf_inst.inst_operands` by simp[] >>
   `!v. v IN discarded saved_occ.of_owner ==> ~MEM (Var v) caller.cf_inst.inst_operands` by
     (qpat_assum `!caller stk' saved_occ U' v. _` mp_tac >> simp[] >> metis_tac[]) >>
-  `eval_operand op g.if_state = SOME (EL s.vs_inst_idx s.vs_params)` by
+  `eval_operand op g.if_state = SOME (EL ordinal s.vs_params)` by
     (drule (iffLR inl_eval_operands_list_rel) >>
      simp[LIST_REL_EL_EQN] >> strip_tac >>
-     qpat_x_assum `!k. k < LENGTH ops ==> _` (qspec_then `s.vs_inst_idx` mp_tac) >>
+     qpat_x_assum `!k. k < LENGTH ops ==> _` (qspec_then `ordinal` mp_tac) >>
      simp[Abbr`op`]) >>
   `MEM caller.cf_fn (reachable_ctx C).ctx_functions` by fs[inl_site_layout_def, LET_THM] >>
   `?ta. taint_ok caller.cf_fn ta caller.cf_inst caller.cf_state /\ ta.t_var = caller.cf_tvar` by
@@ -1091,7 +1103,7 @@ Resume inl_first_cut_cloned_param_effect[parameter]:
     (qpat_assum `g.if_fn = caller.cf_fn` SUBST1_TAC >> first_assum ACCEPT_TAC) >>
   `inl_vars_agree sites dyn g a.ia_state` by fs[inl_R_def, LET_THM] >>
   drule_all inl_fit_cloned_param_operand >> strip_tac >>
-  `s.vs_inst_idx < LENGTH s.vs_params` by
+  `ordinal < LENGTH s.vs_params` by
     (drule (iffLR inl_eval_operands_list_rel) >> simp[LIST_REL_EL_EQN]) >>
   irule inl_fit_cloned_param_write >> simp[inl_R_var_taint, EL_MAP, Abbr`op`] >>
   qhdtm_x_assum `inl_value_agree_bounded` mp_tac >>
@@ -2146,7 +2158,7 @@ Triviality inl_first_cut_close_projected_frame:
   inl_R lo D tn sites dyn (inl_site_clone_ids site) (f::fs) a.ia_state /\
   EVERY (\g. inl_available g.if_var g.if_state a.ia_state) (f::fs) /\
   inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\
-  inliner_site_fresh C ist /\ wf_function fn /\ canonical_param_prefix fn /\
+  inliner_site_fresh C ist /\ wf_function fn /\ param_layout_ok fn /\
   extend_restore_ok fn.fn_blocks ob k mids cb r /\
   (EL k ob.bb_instructions).inst_outputs = [v] /\
   removed = pointer_derived_vars fn {v} /\
@@ -2206,7 +2218,7 @@ Theorem inl_first_cut_replay_restore:
     (JointConfig stk PG G0 tn0 fn i0 s0 oms0 om0 hs0 h0)
     n owner U B0 HP H0 f0 fs opn suspended sites0 saved /\
   inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\ inliner_site_fresh C ist /\
-  vs.vs_vars = FEMPTY /\ wf_function fn /\ canonical_param_prefix fn /\
+  vs.vs_vars = FEMPTY /\ wf_function fn /\ param_layout_ok fn /\
   inst_wf i /\ extend_restore_ok fn.fn_blocks ob k mids cb r /\
   (EL k ob.bb_instructions).inst_outputs = [v] /\
   removed = pointer_derived_vars fn {v} /\

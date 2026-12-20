@@ -6,6 +6,7 @@ Ancestors
   venomInst venomState finite_map pred_set list loweringStateRelDefs
   unitTransformDefs memSafeRun contextCodegenRel codegenRel
   exprSimConcatPath ghostPcTransportPtr
+  ghostSitePlacement[qualified] gasOriginGhostSitePlacement[qualified]
 
 Theorem bop_bytestring_digest_operational:
   (if bop = vyperAST$Eq then emit_op EQ [h1;h2] sa
@@ -17,6 +18,7 @@ Theorem bop_bytestring_digest_operational:
   (!x. h1 = Var x ==> not_fresh_at sa x) /\
   (!x. h2 = Var x ==> not_fresh_at sa x) /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\ allocas_from lo s /\ ~s.vs_halted /\
+  ghost_sites_placed ctx G s /\
   fn_has_code sa sb func /\ s.vs_current_bb = sa.cs_current_bb /\
   s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
   ?raw t Gf tnf.
@@ -32,6 +34,7 @@ Theorem bop_bytestring_digest_operational:
     tnf.t_trans = tn.t_trans /\ tnf.t_imm = tn.t_imm /\
     op_prov Gf op = NONE /\ op_taint tnf op = {} /\
     (!x. op = Var x ==> not_fresh_at sb x) /\
+    ghost_sites_placed ctx Gf t /\
     (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK t,Gf,tnf))
 Proof
@@ -60,6 +63,21 @@ Proof
     (gen_tac >>
      qpat_assum `!fn PG D. _` (qspecl_then [`func`, `PG`, `D`] strip_assume_tac) >>
      `G' = Gf /\ tn' = tnf` by metis_tac[inst_seq_ptr_ghost_unique] >> gvs[]) >>
+  `ghost_sites_placed ctx Gf raw` by
+    (irule gasOriginGhostSitePlacementTheory.inst_seq_ptr_ghost_sites_placed >>
+     qpat_assum `inst_seq_ptr ARB 0 ctx func PG G tn _ s Gf tnf` (irule_at Any) >>
+     qpat_assum `run_inst_seq _ s = OK raw` (irule_at Any) >>
+     simp[] >>
+     conj_tac >-
+       (simp[NoAsms, EVERY_MEM] >> qx_gen_tac `i` >> disch_tac >>
+        qpat_assum `EVERY (\j. j.inst_opcode = EQ \/ _) _`
+          (drule_then (strip_assume_tac o BETA_RULE) o REWRITE_RULE [EVERY_MEM]) >>
+        qpat_assum `i.inst_opcode = _`
+          (fn eq => simp[NoAsms, eq, venomInstTheory.is_terminator_def])) >>
+     disj2_tac >> simp[NoAsms, EVERY_MEM] >> qx_gen_tac `i` >> disch_tac >>
+     qpat_assum `EVERY (\j. j.inst_opcode = EQ \/ _) _`
+       (drule_then (strip_assume_tac o BETA_RULE) o REWRITE_RULE [EVERY_MEM]) >>
+     qpat_assum `i.inst_opcode = _` (fn eq => simp[NoAsms, eq])) >>
   `!D. inst_seq_ptr D lo ctx func PG G tn (emitted_insts sa sb) s Gf tnf` by
     (gen_tac >> irule inst_seq_ptr_lower_bound_transport >>
      reverse conj_tac >- (simp[] >> qexists_tac `0` >> simp[]) >>
@@ -95,5 +113,5 @@ Proof
        (qspec_then `D` assume_tac) >>
      drule_all run_inst_seq_gas_origin_ptr_path >> simp[]) >>
   qexistsl_tac [`raw`, `raw with vs_inst_idx := LENGTH sb.cs_current_insts`, `Gf`, `tnf`] >>
-  fs[lookup_var_def] >> metis_tac[]
+  fs[lookup_var_def, ghostSitePlacementTheory.ghost_sites_placed_inst_idx] >> metis_tac[]
 QED

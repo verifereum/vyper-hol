@@ -74,18 +74,6 @@ Proof
   simp[o1_fn_passes_def, o1_contract_sue]
 QED
 
-Theorem dft_run_contract_with_payload:
-  o1_run_contract_gas_at_shape ShapeO1 rpolicy D fmp 7
-Proof
-  simp[o1_run_contract_gas_at_shape_def, o1_stage_contract_gas_at_shape_def] >>
-  rpt gen_tac >> strip_tac >>
-  drule_all o1_dft_revert_payload_witness >>
-  disch_then (qx_choose_then `vi` strip_assume_tac) >>
-  qexists_tac `vi` >> simp[] >> strip_tac >>
-  qpat_x_assum `!D. o1_inv D 7 C vi ==> _` (qspec_then `D` mp_tac) >>
-  simp[arithmeticTheory.ADD1]
-QED
-
 Theorem cfg_norm_run_contract_with_payload:
   o1_run_contract_at_shape ShapeO1 rpolicy D 8
 Proof

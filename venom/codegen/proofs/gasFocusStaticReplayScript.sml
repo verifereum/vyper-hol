@@ -1,6 +1,6 @@
 Theory gasFocusStaticReplay
 Ancestors
-  gasFocusStaticCodeEndSeam gasFocusStaticExitLift
+  gasFocusStaticCodeEndSeam
   o1StaticPipelineCorrect o1StaticPipelineCompose
   o1PassContract o1RequestContract o1PassLift o1PipelineCorrect
   o1PipelineCompose o1ComposeSupport o1LabelStages venomPassSchedule
@@ -52,7 +52,8 @@ Theorem focus_static_replay_exit_for:
          (stage 7) fn inst (s with vs_gas_readings := ws)) /\
   (!fn inst s. raw_reachable vs0 (stage 8) fn inst s ==>
     ?p d. ev_reachable orc vs0 (stage 8) p d fn inst
-      (s with vs_gas_readings := vs0.vs_gas_readings)) ==>
+      (s with vs_gas_readings := vs0.vs_gas_readings)) /\
+  o1_lowered_inv (stage 9) vs0 ==>
   ctx_sim D unit.cu_context out.po_unit.cu_context
     (vs0 with <|vs_gas_readings := raw ++ [0w]; vs_fmp := fmp; vs_initial_fmp := fmp|>) vs0 /\
   (!fuel fuel' post tpost.
@@ -164,12 +165,10 @@ Proof
   (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
   disch_then (map_every assume_tac o CONJUNCTS) >>
   imp_res_tac ctx_sim_fuel_imp_ctx_sim >>
-  drule_all_then (map_every assume_tac o CONJUNCTS) (Q.INST [`A` |-> `unit.cu_context`,
-    `B` |-> `stage 7`, `C` |-> `stage 9`,
-    `a` |-> `vi`, `b` |-> `v7`, `c` |-> `vs0`, `D` |-> `D`]
-      focus_static_exit_lift) >>
   qpat_assum `stage 9 = _` (fn th => RULE_ASSUM_TAC (PURE_REWRITE_RULE [th]) >> assume_tac th) >>
-  conj_tac >- first_assum ACCEPT_TAC >>
+  conj_tac
+  >- (MATCH_MP_TAC (Q.INST [`C2` |-> `stage 7`, `s2` |-> `v7`] ctx_sim_trans) >>
+      rpt conj_tac >> first_assum ACCEPT_TAC) >>
   (* The fixed pre-DFT simulation supplies a stage-7 revert at the source fuel. *)
   conj_tac >-
     (rpt gen_tac >> strip_tac >>
@@ -183,7 +182,9 @@ Proof
      qpat_assum `!i j p q. run_context i (stage 7) v7 = _ /\ _ ==> _`
        (qspecl_then [`fuel`, `fuel'`, `mid`, `tpost`] mp_tac) >>
      simp[]) >>
-  conj_tac >- first_assum ACCEPT_TAC >>
+  conj_tac
+  >- (MATCH_MP_TAC (Q.INST [`C2` |-> `stage 7`, `s2` |-> `v7`] ctx_abort_rq_trans) >>
+      rpt conj_tac >> first_assum ACCEPT_TAC) >>
   map_every (fn q => qpat_assum q
     (assume_tac o REWRITE_RULE [markerTheory.Abbrev_def]))
     [`Abbrev (rds = _)`, `Abbrev (v7 = _)`, `Abbrev (vi = _)`] >>
@@ -202,6 +203,7 @@ Proof
      rpt conj_tac >> first_assum ACCEPT_TAC) >>
   mp_tac (Q.INST [`orc` |-> `orc`, `stage` |-> `stage`, `pre` |-> `pre`, `t` |-> `t`]
     focus_static_selected_code_end_exit_for) >>
-  (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
+  (impl_tac >- (rpt (conj_tac >- first_assum ACCEPT_TAC) >>
+                disj1_tac >> first_assum ACCEPT_TAC)) >>
   disch_then ACCEPT_TAC
 QED

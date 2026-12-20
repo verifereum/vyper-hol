@@ -385,13 +385,27 @@ Theorem deploy_ctor_covered_getelemptr:
         abi_decoder_code_member inst (SND (compile_getelemptr_abi src dyn off opc (Lit 0w) hi st)) /\
         MEM inst (fn_insts func)
 Proof
-  ntac 5 gen_tac >> rewrite_tac[compile_getelemptr_abi_def, compile_abi_dec_addr_def, comp_return_def, compile_abi_decode_range_check_def] >>
+  ntac 5 gen_tac >> rewrite_tac[compile_getelemptr_abi_def, compile_abi_dec_addr_def, comp_return_def, compile_abi_decode_range_check_def, compile_abi_decode_ptr_bound_def] >>
   covered_db deploy_ctor_coverage_emit_op >> Cases_on `dyn` >>
   simp covered_simps >> ntac 3 (covered_db deploy_ctor_coverage_emit_op) >>
   ho_match_mp_tac deploy_ctor_covered_ignore_bind >> conj_tac
   >- (IF_CASES_TAC >> simp covered_simps >>
-      ntac 2 (covered_db deploy_ctor_coverage_emit_op) >> simp covered_simps) >>
+      ntac 4 (covered_db deploy_ctor_coverage_emit_op) >> simp covered_simps) >>
   simp covered_simps
+QED
+
+Theorem deploy_ctor_covered_ptr_bound[local]:
+  !ptr parent hi st.
+    cs_extends st (SND (compile_abi_decode_ptr_bound ptr parent hi st)) /\
+    st.cs_next_id <= (SND (compile_abi_decode_ptr_bound ptr parent hi st)).cs_next_id /\
+    !func aid. fn_has_code st (SND (compile_abi_decode_ptr_bound ptr parent hi st)) func /\
+      st.cs_next_id <= aid /\ aid < (SND (compile_abi_decode_ptr_bound ptr parent hi st)).cs_next_id ==>
+      ?inst. inst.inst_id = aid /\
+        abi_decoder_code_member inst (SND (compile_abi_decode_ptr_bound ptr parent hi st)) /\
+        MEM inst (fn_insts func)
+Proof
+  ntac 3 gen_tac >> rewrite_tac[compile_abi_decode_ptr_bound_def] >>
+  ntac 4 (covered_db deploy_ctor_coverage_emit_op) >> simp covered_simps
 QED
 
 Theorem deploy_ctor_covered_dyn_elem_ptr:
@@ -408,8 +422,8 @@ Proof
   ntac 3 (covered_db deploy_ctor_coverage_emit_op) >>
   ho_match_mp_tac deploy_ctor_covered_ignore_bind >> conj_tac
   >- (IF_CASES_TAC >> simp covered_simps >>
-      ntac 2 (covered_db deploy_ctor_coverage_emit_op) >>
-      covered_dib deploy_ctor_coverage_emit_void >>
+      covered_dib deploy_ctor_covered_ptr_bound >>
+      IF_CASES_TAC >> simp covered_simps >>
       ntac 6 (covered_db deploy_ctor_coverage_emit_op) >> simp covered_simps) >>
   simp covered_simps
 QED
@@ -477,7 +491,7 @@ Resume resource_register_covered_decoder_zero_base_mutual[bytes]:
   simp_tac (srw_ss()) [compile_abi_dec_addr_def, LET_THM,
     decode_bytes_copy_emit_void] >>
   ho_match_mp_tac deploy_ctor_covered_bind >> conj_tac
-  >- (IF_CASES_TAC >> simp covered_simps >>
+  >- (Cases_on `hi = Lit 0w \/ opc = MLOAD` >> asm_simp_tac (srw_ss()) covered_simps >>
       covered_db deploy_ctor_coverage_emit_op >>
       rewrite_tac[compile_abi_decode_range_check_def] >>
       ho_match_mp_tac deploy_ctor_covered_ignore_bind >> conj_tac
@@ -489,15 +503,20 @@ Resume resource_register_covered_decoder_zero_base_mutual[bytes]:
   ho_match_mp_tac deploy_ctor_covered_ignore_bind >> conj_tac
   >- (IF_CASES_TAC >> simp covered_simps >>
       rewrite_tac[compile_abi_decode_range_check_def] >>
+      Cases_on `opc = MLOAD` >> simp [compile_abi_decode_end_check_def]
+      >- (ntac 4 (covered_db deploy_ctor_coverage_emit_op) >> simp covered_simps) >>
       ntac 6 (covered_db deploy_ctor_coverage_emit_op) >> simp covered_simps) >>
-  simp (decode_bytes_copy_emit_void :: covered_simps)
+  Cases_on `opc = MLOAD` >> asm_simp_tac (srw_ss()) [decode_bytes_copy_emit_void]
+  >- (ntac 6 (covered_db deploy_ctor_coverage_emit_op) >>
+      covered_dib deploy_ctor_coverage_emit_void >> simp covered_simps) >>
+  simp covered_simps
 QED
 Resume resource_register_covered_decoder_zero_base_mutual[array]:
   once_rewrite_tac[compile_abi_decode_to_buf_def] >>
   simp_tac (srw_ss()) [compile_abi_dec_addr_def, LET_THM,
     decode_bytes_copy_emit_void] >>
   ho_match_mp_tac deploy_ctor_covered_bind >> conj_tac
-  >- (IF_CASES_TAC >> simp covered_simps >>
+  >- (Cases_on `hi = Lit 0w \/ opc = MLOAD` >> asm_simp_tac (srw_ss()) covered_simps >>
       covered_db deploy_ctor_coverage_emit_op >>
       rewrite_tac[compile_abi_decode_range_check_def] >>
       ho_match_mp_tac deploy_ctor_covered_ignore_bind >> conj_tac
@@ -509,6 +528,8 @@ Resume resource_register_covered_decoder_zero_base_mutual[array]:
   ho_match_mp_tac deploy_ctor_covered_ignore_bind >> conj_tac
   >- (IF_CASES_TAC >> simp covered_simps >>
       rewrite_tac[compile_abi_decode_range_check_def] >>
+      Cases_on `opc = MLOAD` >> simp [compile_abi_decode_end_check_def]
+      >- (ntac 5 (covered_db deploy_ctor_coverage_emit_op) >> simp covered_simps) >>
       ntac 7 (covered_db deploy_ctor_coverage_emit_op) >> simp covered_simps) >>
   covered_db deploy_ctor_coverage_emit_op >>
   covered_dib deploy_ctor_coverage_emit_void >>
@@ -526,6 +547,8 @@ Resume resource_register_covered_decoder_zero_base_mutual[complex]:
   covered_db deploy_ctor_coverage_emit_op >>
   ho_match_mp_tac deploy_ctor_covered_ignore_bind >> conj_tac
   >- (rewrite_tac[compile_abi_decode_range_check_def] >>
+      Cases_on `opc = MLOAD` >> simp [compile_abi_decode_end_check_def]
+      >- (ntac 2 (covered_db deploy_ctor_coverage_emit_op) >> simp covered_simps) >>
       ntac 5 (covered_db deploy_ctor_coverage_emit_op) >> simp covered_simps) >>
   simp[]
 QED
@@ -988,13 +1011,27 @@ Theorem deploy_ctor_shape_covered_getelemptr:
         abi_decoder_code_member inst (SND (compile_getelemptr_abi src dyn off opc (Lit 0w) hi st)) /\
         MEM inst (fn_insts func) /\ abi_decoder_alloc_shape inst
 Proof
-  ntac 5 gen_tac >> strip_tac >> rewrite_tac[compile_getelemptr_abi_def, compile_abi_dec_addr_def, comp_return_def, compile_abi_decode_range_check_def] >>
+  ntac 5 gen_tac >> strip_tac >> rewrite_tac[compile_getelemptr_abi_def, compile_abi_dec_addr_def, comp_return_def, compile_abi_decode_range_check_def, compile_abi_decode_ptr_bound_def] >>
   shape_db deploy_ctor_shape_coverage_emit_op >> Cases_on `dyn` >>
   simp shape_simps >> ntac 3 (shape_db deploy_ctor_shape_coverage_emit_op) >>
   ho_match_mp_tac deploy_ctor_shape_covered_ignore_bind >> conj_tac
   >- (IF_CASES_TAC >> simp shape_simps >>
-      ntac 2 (shape_db deploy_ctor_shape_coverage_emit_op) >> simp shape_simps) >>
+      ntac 4 (shape_db deploy_ctor_shape_coverage_emit_op) >> simp shape_simps) >>
   simp shape_simps
+QED
+
+Theorem deploy_ctor_shape_covered_ptr_bound[local]:
+  !ptr parent hi st.
+    cs_extends st (SND (compile_abi_decode_ptr_bound ptr parent hi st)) /\
+    st.cs_next_id <= (SND (compile_abi_decode_ptr_bound ptr parent hi st)).cs_next_id /\
+    !func aid. fn_has_code st (SND (compile_abi_decode_ptr_bound ptr parent hi st)) func /\
+      st.cs_next_id <= aid /\ aid < (SND (compile_abi_decode_ptr_bound ptr parent hi st)).cs_next_id ==>
+      ?inst. inst.inst_id = aid /\
+        abi_decoder_code_member inst (SND (compile_abi_decode_ptr_bound ptr parent hi st)) /\
+        MEM inst (fn_insts func) /\ abi_decoder_alloc_shape inst
+Proof
+  ntac 3 gen_tac >> rewrite_tac[compile_abi_decode_ptr_bound_def] >>
+  ntac 4 (shape_db deploy_ctor_shape_coverage_emit_op) >> simp shape_simps
 QED
 
 Theorem deploy_ctor_shape_covered_dyn_elem_ptr:
@@ -1011,8 +1048,8 @@ Proof
   ntac 3 (shape_db deploy_ctor_shape_coverage_emit_op) >>
   ho_match_mp_tac deploy_ctor_shape_covered_ignore_bind >> conj_tac
   >- (IF_CASES_TAC >> simp shape_simps >>
-      ntac 2 (shape_db deploy_ctor_shape_coverage_emit_op) >>
-      shape_dib deploy_ctor_shape_coverage_emit_void >>
+      shape_dib deploy_ctor_shape_covered_ptr_bound >>
+      IF_CASES_TAC >> simp shape_simps >>
       ntac 6 (shape_db deploy_ctor_shape_coverage_emit_op) >> simp shape_simps) >>
   simp shape_simps
 QED
@@ -1064,7 +1101,7 @@ Resume resource_register_shape_covered_decoder_zero_base_mutual[bytes]:
   simp_tac (srw_ss()) [compile_abi_dec_addr_def, LET_THM,
     decode_bytes_copy_emit_void] >>
   ho_match_mp_tac deploy_ctor_shape_covered_bind >> conj_tac
-  >- (IF_CASES_TAC >> simp shape_simps >>
+  >- (Cases_on `hi = Lit 0w \/ opc = MLOAD` >> asm_simp_tac (srw_ss()) shape_simps >>
       shape_db deploy_ctor_shape_coverage_emit_op >>
       rewrite_tac[compile_abi_decode_range_check_def] >>
       ho_match_mp_tac deploy_ctor_shape_covered_ignore_bind >> conj_tac
@@ -1076,15 +1113,20 @@ Resume resource_register_shape_covered_decoder_zero_base_mutual[bytes]:
   ho_match_mp_tac deploy_ctor_shape_covered_ignore_bind >> conj_tac
   >- (IF_CASES_TAC >> simp shape_simps >>
       rewrite_tac[compile_abi_decode_range_check_def] >>
+      Cases_on `opc = MLOAD` >> simp [compile_abi_decode_end_check_def]
+      >- (ntac 4 (shape_db deploy_ctor_shape_coverage_emit_op) >> simp shape_simps) >>
       ntac 6 (shape_db deploy_ctor_shape_coverage_emit_op) >> simp shape_simps) >>
-  Cases_on `opc` >> simp (decode_bytes_copy_emit_void :: shape_simps)
+  Cases_on `opc = MLOAD` >> asm_simp_tac (srw_ss()) [decode_bytes_copy_emit_void]
+  >- (ntac 6 (shape_db deploy_ctor_shape_coverage_emit_op) >>
+      shape_dib deploy_ctor_shape_coverage_emit_void >> simp shape_simps) >>
+  Cases_on `opc` >> simp shape_simps
 QED
 Resume resource_register_shape_covered_decoder_zero_base_mutual[array]:
   once_rewrite_tac[compile_abi_decode_to_buf_def] >>
   simp_tac (srw_ss()) [compile_abi_dec_addr_def, LET_THM,
     decode_bytes_copy_emit_void] >>
   ho_match_mp_tac deploy_ctor_shape_covered_bind >> conj_tac
-  >- (IF_CASES_TAC >> simp shape_simps >>
+  >- (Cases_on `hi = Lit 0w \/ opc = MLOAD` >> asm_simp_tac (srw_ss()) shape_simps >>
       shape_db deploy_ctor_shape_coverage_emit_op >>
       rewrite_tac[compile_abi_decode_range_check_def] >>
       ho_match_mp_tac deploy_ctor_shape_covered_ignore_bind >> conj_tac
@@ -1096,6 +1138,8 @@ Resume resource_register_shape_covered_decoder_zero_base_mutual[array]:
   ho_match_mp_tac deploy_ctor_shape_covered_ignore_bind >> conj_tac
   >- (IF_CASES_TAC >> simp shape_simps >>
       rewrite_tac[compile_abi_decode_range_check_def] >>
+      Cases_on `opc = MLOAD` >> simp [compile_abi_decode_end_check_def]
+      >- (ntac 5 (shape_db deploy_ctor_shape_coverage_emit_op) >> simp shape_simps) >>
       ntac 7 (shape_db deploy_ctor_shape_coverage_emit_op) >> simp shape_simps) >>
   shape_db deploy_ctor_shape_coverage_emit_op >>
   shape_dib deploy_ctor_shape_coverage_emit_void >>
@@ -1114,6 +1158,8 @@ Resume resource_register_shape_covered_decoder_zero_base_mutual[complex]:
   shape_db deploy_ctor_shape_coverage_emit_op >>
   ho_match_mp_tac deploy_ctor_shape_covered_ignore_bind >> conj_tac
   >- (rewrite_tac[compile_abi_decode_range_check_def] >>
+      Cases_on `opc = MLOAD` >> simp [compile_abi_decode_end_check_def]
+      >- (ntac 2 (shape_db deploy_ctor_shape_coverage_emit_op) >> simp shape_simps) >>
       ntac 5 (shape_db deploy_ctor_shape_coverage_emit_op) >> simp shape_simps) >>
   simp[]
 QED

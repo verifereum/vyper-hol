@@ -10,8 +10,8 @@ Ancestors bodyPtrHashBuiltinsShaPrefix bodyPtrHashBuiltinsShaAlloc
 Theorem hash_sha256_bytes_parts:
   compile_sha256_bytes ptr_op sa = (op,sb) ==>
   ?len_op sl data_op sm buf sn gas_op sg success_op sc sh.
-    emit_op MLOAD [ptr_op] sa = (len_op,sl) /\
-    emit_op ADD [ptr_op;Lit 32w] sl = (data_op,sm) /\
+    emit_op ADD [ptr_op;Lit 32w] sa = (data_op,sl) /\
+    emit_op MLOAD [ptr_op] sl = (len_op,sm) /\
     compile_alloc_buffer 32 sm = (buf,sn) /\
     emit_op GAS [] sn = (gas_op,sg) /\
     emit_op STATICCALL [gas_op;Lit 2w;data_op;len_op;buf.buf_operand;Lit 32w] sg = (success_op,sc) /\
@@ -96,8 +96,8 @@ Proof
   drule_all hash_sha256_alloc_tail_layout >> strip_tac >>
   `sm.cs_current_insts = sa.cs_current_insts ++ emitted_insts sa sm /\
    LENGTH (emitted_insts sa sm) = 2` by
-    (qpat_x_assum `emit_op MLOAD [Var x] sa = _` mp_tac >>
-     qpat_x_assum `emit_op ADD [Var x;Lit 32w] _ = _` mp_tac >>
+    (qpat_x_assum `emit_op ADD [Var x;Lit 32w] sa = _` mp_tac >>
+     qpat_x_assum `emit_op MLOAD [Var x] _ = _` mp_tac >>
      rpt (pop_assum kall_tac) >>
      simp[emit_op_def, comp_bind_def, comp_ignore_bind_def, comp_return_def,
        fresh_id_def, fresh_var_def, emit_def] >> rpt strip_tac >>
@@ -231,8 +231,8 @@ Proof
   drule_all hash_sha256_alloc_tail_layout >> strip_tac >>
   `sm.cs_current_insts = sa.cs_current_insts ++ emitted_insts sa sm /\
    LENGTH (emitted_insts sa sm) = 2` by
-    (qpat_x_assum `emit_op MLOAD [Var x] sa = _` mp_tac >>
-     qpat_x_assum `emit_op ADD [Var x;Lit 32w] _ = _` mp_tac >>
+    (qpat_x_assum `emit_op ADD [Var x;Lit 32w] sa = _` mp_tac >>
+     qpat_x_assum `emit_op MLOAD [Var x] _ = _` mp_tac >>
      rpt (pop_assum kall_tac) >>
      simp[emit_op_def, comp_bind_def, comp_ignore_bind_def, comp_return_def,
        fresh_id_def, fresh_var_def, emit_def] >> rpt strip_tac >>

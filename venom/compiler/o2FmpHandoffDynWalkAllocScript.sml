@@ -62,12 +62,12 @@ Proof
   qpat_x_assum `?rs ex cpt c z ai ni mi bi sz plus31 mask aligned out. _`
     (qx_choosel_then [`rs`,`ex`,`cpt`,`c`,`z`,`ai`,`ni`,`mi`,`bi`,`size_op`,
       `plus31`,`mask`,`aligned`,`out`] (map_every assume_tac o CONJUNCTS)) >>
-  qabbrev_tac `vtrace = o2FmpLoweringHandoffDefs$frame_visits []
+  qabbrev_tac `vtrace = o2DynRootsDefs$frame_visits []
     (trace_block [] d fuel fr.hfr_target fr.hfr_fn' bb v)` >>
   qabbrev_tac `a = k + LENGTH rs` >>
   `DROP k vs = rs ++ (ex ++ (vtrace ++ rest))` by
     (qpat_assum `DROP k vs = _ ++ rest` (SUBST1_TAC) >>
-     qpat_assum `o2FmpLoweringHandoffDefs$frame_visits [] _ = pre ++ vtrace` SUBST1_TAC >>
+     qpat_assum `o2DynRootsDefs$frame_visits [] _ = pre ++ vtrace` SUBST1_TAC >>
      qpat_assum `pre = rs ++ ex` SUBST1_TAC >>
      PURE_REWRITE_TAC [GSYM APPEND_ASSOC] >> REFL_TAC) >>
   drule_all fmp_dyn_trace_prefix_indices >>
@@ -123,13 +123,13 @@ Proof
      qpat_assum `FST (SND (SND (EL (a + 3) vs))) = bump` (SUBST1_TAC o SYM) >>
      metis_tac[]) >>
   `v.vs_inst_idx = SUC t3.vs_inst_idx` by fs[ADD1] >>
-  `o2FmpLoweringHandoffDefs$dyn_alloc_site bump t3 = SOME (c,z)` by
+  `o2DynRootsDefs$dyn_alloc_site bump t3 = SOME (c,z)` by
     (qpat_assum `!j. j < 4 ==> _ /\ EL (a + j) vs = EL j ex`
        (qspec_then `3` (assume_tac o CONJUNCT2 o C MATCH_MP (DECIDE ``3 < 4:num``))) >>
      qpat_assum `FST (SND (SND (EL (a + 3) vs))) = bump` (SUBST1_TAC o SYM) >>
      qpat_assum `Abbrev (t3 = _)` (SUBST1_TAC o REWRITE_RULE [markerTheory.Abbrev_def]) >>
      qpat_assum `EL (a + 3) vs = EL 3 ex` SUBST1_TAC >>
-     qpat_assum `o2FmpLoweringHandoffDefs$dyn_alloc_site _ _ = SOME (c,z)` ACCEPT_TAC) >>
+     qpat_assum `o2DynRootsDefs$dyn_alloc_site _ _ = SOME (c,z)` ACCEPT_TAC) >>
   `bump.inst_opcode = BUMP /\ bump.inst_outputs = [out;fr.hfr_runner]` by
     simp[Abbr `bump`, mk_inst_def] >>
   mp_tac (Q.INST [`t` |-> `v`, `ctx` |-> `fr.hfr_target`, `fn` |-> `fr.hfr_fn'`,
@@ -159,8 +159,8 @@ Proof
        `PG` |-> `fr.hfr_params`, `G` |-> `pt.fdp_prov`] fmp_dalloca_step_prov_eq) >>
      impl_tac >- simp[fmp_handoff_align_def] >>
      simp[fmp_handoff_align_def]) >>
-  `!mapp. fmp_dyn_generation_map fr next (o2FmpLoweringHandoffDefs$roots_at vs (a + 4)) mapp /\
-    FDOM mapp = FDOM (o2FmpLoweringHandoffDefs$roots_at vs (a + 4)).re_sites ==>
+  `!mapp. fmp_dyn_generation_map fr next (o2DynRootsDefs$roots_at vs (a + 4)) mapp /\
+    FDOM mapp = FDOM (o2DynRootsDefs$roots_at vs (a + 4)).re_sites ==>
     fmp_dyn_mapped_suffix fr D vs (a + 4) next mapp` by
     (rpt strip_tac >>
      qpat_assum `!m next mapp. _` (qspecl_then [`a + 4`,`next`,`mapp`] mp_tac) >>
@@ -213,8 +213,8 @@ Proof
          (ACCEPT_TAC o el 4 o CONJUNCTS o SIMP_RULE (srw_ss()) [])) >>
      simp[Abbr `a`, ADD1, mk_inst_def]) >>
   `a < LENGTH vs` by decide_tac >>
-  `!R. R = o2FmpLoweringHandoffDefs$roots_at vs a /\
-    R.re_sites = (o2FmpLoweringHandoffDefs$roots_at vs k).re_sites /\
+  `!R. R = o2DynRootsDefs$roots_at vs a /\
+    R.re_sites = (o2DynRootsDefs$roots_at vs k).re_sites /\
     fmp_dyn_generation_map fr cpt R rmap ==>
     fmp_dyn_mapped_suffix fr D vs a cpt rmap` by
     (rpt strip_tac >>
