@@ -7,7 +7,8 @@ Ancestors
   functionInlinerContract fcgDefs fcgAnalysisProps fmpLowerProps fmpAnalysisProps
   relation
   functionInlinerWf functionInlinerDefs ptrDiscipline unitShapeDefs venomInst
-  callLayoutDefs pointerConfinedDefs o1LowerDloadClosure o1PassContract venomWf
+  callLayoutDefs paramLayout pointerConfinedDefs pointerConfinedProps
+  o1LowerDloadClosure o1PassContract venomWf
   list option rich_list arithmetic pred_set words functionInlinerPhiTransport functionInlinerNamespace string irSupply
   cfgNormSupplySim cfgTransformProps fmpStepStructural fnPlanLineageDemand makeSsaCurrentCfg
   o1FnScheduleDecompHelpers simplifyCfgDataflow
@@ -530,7 +531,7 @@ Theorem inliner_reachable_invoke_layout[local]:
   ?target args. MEM target (reachable_ctx C).ctx_functions /\
     inst.inst_operands = Label target.fn_name :: args /\
     IS_SOME (fn_retpc_param target) /\
-    LENGTH args + 1 = LENGTH (get_params (fn_entry_insts target)) /\
+    LENGTH args + 1 = LENGTH (FILTER (\i. is_param_opcode i.inst_opcode) (fn_entry_insts target)) /\
     EVERY (\r. raw_return_user_arity r = SOME (LENGTH inst.inst_outputs))
       (fn_return_insts target)
 Proof
@@ -552,7 +553,7 @@ Theorem inline_at_site_call_origin:
     inst.inst_operands = Label target.fn_name :: args /\
     inliner_call_path C fn.fn_name target.fn_name /\
     IS_SOME (fn_retpc_param target) /\
-    LENGTH args + 1 = LENGTH (get_params (fn_entry_insts target)) /\
+    LENGTH args + 1 = LENGTH (FILTER (\i. is_param_opcode i.inst_opcode) (fn_entry_insts target)) /\
     EVERY (\r. raw_return_user_arity r = SOME (LENGTH inst.inst_outputs))
       (fn_return_insts target)
 Proof
@@ -569,7 +570,7 @@ Proof
   `?target args. MEM target (reachable_ctx C).ctx_functions /\
     original.inst_operands = Label target.fn_name :: args /\
     IS_SOME (fn_retpc_param target) /\
-    LENGTH args + 1 = LENGTH (get_params (fn_entry_insts target)) /\
+    LENGTH args + 1 = LENGTH (FILTER (\i. is_param_opcode i.inst_opcode) (fn_entry_insts target)) /\
     EVERY (\r. raw_return_user_arity r = SOME (LENGTH original.inst_outputs))
       (fn_return_insts target)` by metis_tac[inliner_reachable_invoke_layout] >>
   drule_all inliner_reachable_clone_call_signature >> strip_tac >>
@@ -720,14 +721,14 @@ Theorem inline_at_site_invoke_layout:
   (!src out. MEM src (reachable_ctx C).ctx_functions /\
     inline_one_site src callee site ist = SOME (out,ist') ==>
     (IS_SOME (fn_retpc_param src) ==> IS_SOME (fn_retpc_param out)) /\
-    LENGTH (get_params (fn_entry_insts out)) = LENGTH (get_params (fn_entry_insts src)) /\
+    LENGTH (FILTER (\i. is_param_opcode i.inst_opcode) (fn_entry_insts out)) = LENGTH (FILTER (\i. is_param_opcode i.inst_opcode) (fn_entry_insts src)) /\
     (!r. MEM r (fn_return_insts out) ==> MEM r (fn_return_insts src))) /\
   MEM fn (reachable_ctx (C with ctx_functions := fns)).ctx_functions /\
   MEM inst (fn_insts fn) /\ inst.inst_opcode = INVOKE ==>
   ?target args. MEM target (reachable_ctx (C with ctx_functions := fns)).ctx_functions /\
     inst.inst_operands = Label target.fn_name :: args /\
     IS_SOME (fn_retpc_param target) /\
-    LENGTH (rotate_invoke_ops inst.inst_operands) = LENGTH (get_params (fn_entry_insts target)) /\
+    LENGTH (rotate_invoke_ops inst.inst_operands) = LENGTH (FILTER (\i. is_param_opcode i.inst_opcode) (fn_entry_insts target)) /\
     EVERY (\r. raw_return_user_arity r = SOME (LENGTH inst.inst_outputs))
       (fn_return_insts target)
 Proof
@@ -746,7 +747,7 @@ Theorem inline_at_site_context_clauses:
   (!src out. MEM src (reachable_ctx C).ctx_functions /\
     inline_one_site src callee site ist = SOME (out,ist') ==>
     (IS_SOME (fn_retpc_param src) ==> IS_SOME (fn_retpc_param out)) /\
-    LENGTH (get_params (fn_entry_insts out)) = LENGTH (get_params (fn_entry_insts src)) /\
+    LENGTH (FILTER (\i. is_param_opcode i.inst_opcode) (fn_entry_insts out)) = LENGTH (FILTER (\i. is_param_opcode i.inst_opcode) (fn_entry_insts src)) /\
     (!r. MEM r (fn_return_insts out) ==> MEM r (fn_return_insts src))) ==>
   ctx_wf (reachable_ctx (C with ctx_functions := fns)) /\
   EVERY (fn_invoke_ok (ctx_fn_names (reachable_ctx (C with ctx_functions := fns)))) (reachable_ctx (C with ctx_functions := fns)).ctx_functions /\
@@ -757,7 +758,7 @@ Theorem inline_at_site_context_clauses:
      inst.inst_opcode = INVOKE /\
      inst.inst_operands = Label target.fn_name :: args ==>
      IS_SOME (fn_retpc_param target) /\
-     LENGTH (rotate_invoke_ops inst.inst_operands) = LENGTH (get_params (fn_entry_insts target)) /\
+     LENGTH (rotate_invoke_ops inst.inst_operands) = LENGTH (FILTER (\i. is_param_opcode i.inst_opcode) (fn_entry_insts target)) /\
      EVERY (\r. raw_return_user_arity r = SOME (LENGTH inst.inst_outputs))
        (fn_return_insts target)) /\
   (!fn other. MEM fn (reachable_ctx (C with ctx_functions := fns)).ctx_functions /\
@@ -799,38 +800,48 @@ Proof
   rw[no_param_insts_def, EVERY_MEM] >> metis_tac[MEM_TAKE, MEM_DROP_IMP]
 QED
 
-Theorem inline_canonical_split_at_invoke[local]:
-  canonical_entry_params_from 0 xs /\ i < LENGTH xs /\
-  (EL i xs).inst_opcode = INVOKE /\ ~is_param_opcode j.inst_opcode ==>
-    canonical_entry_params_from 0 (TAKE i xs ++ [j]) /\
-    get_params (TAKE i xs ++ [j]) = get_params xs /\
+Theorem inline_entry_split_at_invoke[local]:
+  canonical_entry_params_from 0 (FILTER (\x. is_param_opcode x.inst_opcode) xs) /\
+  no_param_insts
+    (dropWhile (\x. x.inst_opcode <> INVOKE /\ x.inst_opcode <> DALLOCA) xs) /\
+  i < LENGTH xs /\ (EL i xs).inst_opcode = INVOKE /\ ~is_param_opcode j.inst_opcode ==>
+    canonical_entry_params_from 0
+      (FILTER (\x. is_param_opcode x.inst_opcode) (TAKE i xs ++ [j])) /\
+    no_param_insts
+      (dropWhile (\x. x.inst_opcode <> INVOKE /\ x.inst_opcode <> DALLOCA)
+         (TAKE i xs ++ [j])) /\
+    FILTER (\x. is_param_opcode x.inst_opcode) (TAKE i xs ++ [j]) =
+    FILTER (\x. is_param_opcode x.inst_opcode) xs /\
     no_param_insts (DROP (SUC i) xs)
 Proof
-  strip_tac >> drule canonical_entry_params_from_sound >>
-  disch_then (REPEAT_TCL CHOOSE_THEN (MAP_EVERY assume_tac o CONJUNCTS)) >>
-  rename1 `no_param_insts body0` >>
-  qabbrev_tac `params = users ++ fmp ++ retpc` >>
-  `xs = params ++ body0` by metis_tac[APPEND_ASSOC] >>
-  `LENGTH params <= i` by
-    (CCONTR_TAC >> `i < LENGTH params` by decide_tac >>
-     `EL i xs = EL i params` by simp[EL_APPEND_EQN] >>
-     `param_inst_at i (EL i params)` by
-       (drule_all fnFrameBoundaryEntryParamsTheory.param_insts_from_el >> simp[]) >>
-     gvs[param_inst_at_def, is_param_opcode_def]) >>
-  qabbrev_tac `tail0 = TAKE (i - LENGTH params) body0 ++ [j]` >>
-  `TAKE i xs ++ [j] = params ++ tail0 /\
-   DROP (SUC i) xs = DROP (SUC i - LENGTH params) body0` by
-    (`LENGTH params <= SUC i` by decide_tac >>
-     simp[Abbr `tail0`, TAKE_APPEND, DROP_APPEND]) >>
-  `no_param_insts tail0` by
-    (`no_param_insts (TAKE (i - LENGTH params) body0)` by
-       metis_tac[inline_no_params_take_drop] >>
-     fs[Abbr `tail0`, no_param_insts_def, EVERY_APPEND]) >>
-  rpt conj_tac
-  >- (simp[Abbr `params`] >>
-      irule canonical_entry_params_from_complete >> simp[])
-  >- metis_tac[fnPlanLineageDemandTheory.get_params_canonical_prefix] >>
-  metis_tac[inline_no_params_take_drop]
+  strip_tac >>
+  qabbrev_tac `P = \x. x.inst_opcode <> INVOKE /\ x.inst_opcode <> DALLOCA` >>
+  qabbrev_tac `pre = TAKE i xs` >>
+  qabbrev_tac `post = DROP i xs` >>
+  `post = EL i xs :: DROP (SUC i) xs` by simp[Abbr`post`, DROP_CONS_EL] >>
+  `dropWhile P post = post` by
+    (qpat_assum `post = _::_` (fn th => pure_once_rewrite_tac[th]) >>
+     simp[Abbr`P`]) >>
+  `xs = pre ++ post` by simp[Abbr`pre`, Abbr`post`] >>
+  `no_param_insts (dropWhile P (pre ++ post))` by metis_tac[] >>
+  `no_param_insts post /\ no_param_insts (dropWhile P (pre ++ [j]))` by
+    (Cases_on `EVERY P pre`
+     >- (fs[dropWhile_APPEND_EVERY] >>
+         Cases_on `P j` >> simp[dropWhile_def, no_param_insts_def]) >>
+     `EXISTS ($~ o P) pre` by fs[EVERY_NOT_EXISTS, combinTheory.o_DEF] >>
+     fs[dropWhile_APPEND_EXISTS, no_param_insts_def, EVERY_APPEND]) >>
+  `FILTER (\x. is_param_opcode x.inst_opcode) post = []` by
+    fs[FILTER_EQ_NIL, no_param_insts_def] >>
+  `FILTER (\x. is_param_opcode x.inst_opcode) (pre ++ [j]) =
+   FILTER (\x. is_param_opcode x.inst_opcode) xs` by
+    (qpat_x_assum `xs = pre ++ post` (fn th => pure_once_rewrite_tac[th]) >>
+     pure_rewrite_tac[FILTER_APPEND_DISTRIB] >>
+     qpat_assum `FILTER _ post = []` (fn th => pure_once_rewrite_tac[th]) >> simp[]) >>
+  `no_param_insts (DROP (SUC i) xs)` by
+    (qpat_assum `no_param_insts post` mp_tac >>
+     qpat_assum `post = _::_` (fn th => pure_once_rewrite_tac[th]) >>
+     simp_tac bool_ss [no_param_insts_def, EVERY_DEF]) >>
+  rpt conj_tac >> metis_tac[]
 QED
 
 Theorem inline_rewrite_instruction_no_params[local]:
@@ -872,18 +883,27 @@ Proof
   `j + SUC k = k + SUC j` by decide_tac >> asm_rewrite_tac[]
 QED
 
-Theorem inline_rewrite_param_prefix[local]:
-  !ps body0 k.
-    EVERY (\inst. is_param_opcode inst.inst_opcode) ps /\
-    no_param_insts body0 /\ k + LENGTH ps <= LENGTH args ==>
-    no_param_insts (FST (rewrite_inline_insts args outs r (ps ++ body0) k))
+Theorem inline_rewrite_params_consumed[local]:
+  !xs k.
+    k + LENGTH (FILTER (\i. is_param_opcode i.inst_opcode) xs) <= LENGTH args ==>
+    no_param_insts (FST (rewrite_inline_insts args outs r xs k))
 Proof
-  rpt strip_tac >>
-  simp[rewrite_inline_insts_append, rewrite_inline_param_prefix,
-       no_param_insts_def, EVERY_APPEND] >>
-  conj_tac
-  >- simp[EVERY_EL, indexedListsTheory.EL_MAPi, is_param_opcode_def] >>
-  metis_tac[inline_rewrite_nonparam_tail, no_param_insts_def]
+  Induct_on `xs` >- simp[rewrite_inline_insts_def, no_param_insts_def] >>
+  qx_genl_tac [`h`, `k`] >> strip_tac >>
+  `~is_param_opcode h.inst_opcode \/ k < LENGTH args` by
+    (Cases_on `is_param_opcode h.inst_opcode` >> fs[]) >>
+  `no_param_insts (FST (rewrite_inline_inst args outs r h k))` by
+    metis_tac[inline_rewrite_instruction_no_params] >>
+  `SND (rewrite_inline_inst args outs r h k) +
+    LENGTH (FILTER (\i. is_param_opcode i.inst_opcode) xs) <= LENGTH args` by
+    (fs[rewrite_inline_inst_def] >> rw[] >> fs[]) >>
+  `no_param_insts (FST (rewrite_inline_insts args outs r xs
+      (SND (rewrite_inline_inst args outs r h k))))` by metis_tac[] >>
+  Cases_on `rewrite_inline_inst args outs r h k` >>
+  rename1 `rewrite_inline_inst args outs r h k = (head,k1)` >>
+  Cases_on `rewrite_inline_insts args outs r xs k1` >>
+  gvs[rewrite_inline_insts_def, no_param_insts_def, EVERY_APPEND] >>
+  first_x_assum (qspec_then `k1` mp_tac) >> simp[]
 QED
 
 Theorem inline_param_prefix_opcodes:
@@ -894,33 +914,18 @@ Proof
 QED
 
 Theorem inline_cloned_params_consumed[local]:
-  canonical_param_prefix fn /\ LENGTH (get_params (fn_entry_insts fn)) <= LENGTH args ==>
+  param_layout_ok fn /\ LENGTH (FILTER (\i. is_param_opcode i.inst_opcode) (fn_entry_insts fn)) <= LENGTH args ==>
   no_param_insts (fn_insts_blocks (FST (rewrite_inline_blocks args outs r
     (clone_function p fn).fn_blocks 0)))
 Proof
-  rewrite_tac[canonical_param_prefix_iff] >>
-  disch_then (CONJUNCTS_THEN2
-    (qx_choose_then `entry` (qx_choose_then `rest` (qx_choose_then `users`
-      (qx_choose_then `fmp` (qx_choose_then `retpc` (qx_choose_then `body0`
-        (MAP_EVERY assume_tac o CONJUNCTS))))))) assume_tac) >>
-  qabbrev_tac `params = users ++ fmp ++ retpc` >>
-  `fn_entry_insts fn = params ++ body0` by
-    simp[fn_entry_insts_def, entry_block_def, Abbr `params`] >>
-  `get_params (fn_entry_insts fn) = params` by metis_tac[fnPlanLineageDemandTheory.get_params_canonical_prefix] >>
-  `EVERY (\inst. is_param_opcode inst.inst_opcode) params` by
-    metis_tac[inline_param_prefix_opcodes] >>
+  Cases_on `fn.fn_blocks` >> simp[param_layout_ok_def, fn_entry_insts_def, entry_block_def] >>
+  rename1 `fn.fn_blocks = entry::rest` >> strip_tac >>
   simp[clone_function_def, rewrite_inline_blocks_map, venomWfPropsTheory.fn_insts_blocks_flat,
        no_param_insts_def, EVERY_FLAT, EVERY_MAP, combinTheory.o_DEF,
        rewrite_inline_block_def, pairTheory.UNCURRY, clone_basic_block_def] >>
   conj_tac
-  >- (`no_param_insts (MAP (clone_instruction p (fn_labels fn)) body0)` by
-        fs[no_param_insts_def, EVERY_MAP, clone_instruction_def] >>
-      `EVERY (\inst. is_param_opcode inst.inst_opcode)
-          (MAP (clone_instruction p (fn_labels fn)) params)` by
-        fs[EVERY_MAP, clone_instruction_def] >>
-      gvs[MAP_APPEND] >>
-      irule (REWRITE_RULE [no_param_insts_def] inline_rewrite_param_prefix) >>
-      fs[no_param_insts_def]) >>
+  >- (irule (REWRITE_RULE [no_param_insts_def] inline_rewrite_params_consumed) >>
+      simp[FILTER_MAP, combinTheory.o_DEF, clone_instruction_def]) >>
   simp[Once EVERY_MEM] >> rpt gen_tac >> strip_tac >>
   irule (REWRITE_RULE [no_param_insts_def] inline_rewrite_nonparam_tail) >>
   simp[EVERY_MAP, clone_instruction_def] >>
@@ -942,21 +947,22 @@ Proof
 QED
 
 Theorem inline_splice_param_layout[local]:
-  canonical_param_prefix caller /\
+  param_layout_ok caller /\
   oEL b caller.fn_blocks = SOME bb /\ i < LENGTH bb.bb_instructions /\
   (EL i bb.bb_instructions).inst_opcode = INVOKE /\
   ~is_param_opcode j.inst_opcode /\ EVERY (\bb. no_param_insts bb.bb_instructions) extra /\
   out.fn_blocks =
     LUPDATE (bb with bb_instructions := TAKE i bb.bb_instructions ++ [j]) b caller.fn_blocks ++
     [<|bb_label := r; bb_instructions := DROP (SUC i) bb.bb_instructions|>] ++ extra ==>
-    canonical_param_prefix out /\
-    get_params (fn_entry_insts out) = get_params (fn_entry_insts caller)
+    param_layout_ok out /\
+    FILTER (\x. is_param_opcode x.inst_opcode) (fn_entry_insts out) =
+    FILTER (\x. is_param_opcode x.inst_opcode) (fn_entry_insts caller)
 Proof
-  Cases_on `caller.fn_blocks` >- simp[canonical_param_prefix_def] >>
+  Cases_on `caller.fn_blocks` >- simp[param_layout_ok_def] >>
   rename1 `caller.fn_blocks = eb::bbs` >>
-  Cases_on `b` >> simp[oEL_THM, canonical_param_prefix_def, fn_entry_insts_def,
+  Cases_on `b` >> simp[oEL_THM, param_layout_ok_def, fn_entry_insts_def,
                        entry_block_def, LUPDATE_def] >> strip_tac >> gvs[]
-  >- (drule_all inline_canonical_split_at_invoke >> simp[]) >>
+  >- (drule_all inline_entry_split_at_invoke >> simp[]) >>
   `no_param_insts (EL n bbs).bb_instructions` by
     fs[EVERY_EL] >>
   drule inline_no_params_take_drop >> strip_tac >>
@@ -965,14 +971,15 @@ Proof
 QED
 
 Theorem inline_call_site_param_layout[local]:
-  canonical_param_prefix caller /\ canonical_param_prefix callee /\
+  param_layout_ok caller /\ param_layout_ok callee /\
   oEL b caller.fn_blocks = SOME bb /\ i < LENGTH bb.bb_instructions /\
   (EL i bb.bb_instructions).inst_opcode = INVOKE /\
-  LENGTH (get_params (fn_entry_insts callee)) <=
+  LENGTH (FILTER (\x. is_param_opcode x.inst_opcode) (fn_entry_insts callee)) <=
     LENGTH (rotate_invoke_ops (EL i bb.bb_instructions).inst_operands) ==>
-  canonical_param_prefix (SND (inline_call_site p r n caller callee b i)) /\
-  get_params (fn_entry_insts (SND (inline_call_site p r n caller callee b i))) =
-  get_params (fn_entry_insts caller)
+  param_layout_ok (SND (inline_call_site p r n caller callee b i)) /\
+  FILTER (\x. is_param_opcode x.inst_opcode)
+    (fn_entry_insts (SND (inline_call_site p r n caller callee b i))) =
+  FILTER (\x. is_param_opcode x.inst_opcode) (fn_entry_insts caller)
 Proof
   strip_tac >> drule inline_call_site_blocks >>
   disch_then (qspecl_then [`r`, `p`, `n`, `i`, `callee`] assume_tac) >>
@@ -1002,31 +1009,25 @@ QED
 Theorem inline_map_param_layout[local]:
   (!i. (f i).inst_opcode = i.inst_opcode) /\
   (!i. is_param_opcode i.inst_opcode ==> f i = i) ==>
-  ((!xs k. canonical_entry_params_from k (MAP f xs) = canonical_entry_params_from k xs) /\
-   (!xs. get_params (MAP f xs) = get_params xs))
+  ((!xs. FILTER (\i. is_param_opcode i.inst_opcode) (MAP f xs) =
+         FILTER (\i. is_param_opcode i.inst_opcode) xs) /\
+   (!xs. no_param_insts
+      (dropWhile (\i. i.inst_opcode <> INVOKE /\ i.inst_opcode <> DALLOCA) (MAP f xs)) =
+    no_param_insts
+      (dropWhile (\i. i.inst_opcode <> INVOKE /\ i.inst_opcode <> DALLOCA) xs)))
 Proof
-  strip_tac >>
-  `!xs. no_param_insts (MAP f xs) = no_param_insts xs` by
-    simp[no_param_insts_def, EVERY_MAP] >>
-  `!xs k. canonical_after_fmp k (MAP f xs) = canonical_after_fmp k xs` by
-    (Cases >> simp[canonical_after_fmp_def] >>
-     rpt gen_tac >> Cases_on `h.inst_opcode = RETPC_PARAM` >>
-     simp[no_param_insts_def, EVERY_MAP] >>
-     `f h = h` by fs[is_param_opcode_def] >> simp[]) >>
-  conj_tac
-  >- (Induct >> simp[canonical_entry_params_from_def] >>
-      rpt gen_tac >>
-      Cases_on `h.inst_opcode = PARAM` >> simp[] >- fs[is_param_opcode_def] >>
-      Cases_on `h.inst_opcode = FMP_PARAM` >> simp[] >- fs[is_param_opcode_def] >>
-      Cases_on `h.inst_opcode = RETPC_PARAM` >>
-      fs[is_param_opcode_def, no_param_insts_def, EVERY_MAP]) >>
-  Induct >> simp[stackPlanGenTheory.get_params_def]
+  strip_tac >> conj_tac
+  >- (Induct >> simp[] >> rw[]) >>
+  `!xs. dropWhile (\i. i.inst_opcode <> INVOKE /\ i.inst_opcode <> DALLOCA) (MAP f xs) =
+    MAP f (dropWhile (\i. i.inst_opcode <> INVOKE /\ i.inst_opcode <> DALLOCA) xs)` by
+    (Induct >> simp[dropWhile_def] >> rw[]) >>
+  simp[no_param_insts_def, EVERY_MAP]
 QED
 
 Theorem inline_fix_phis_param_layout[local]:
-  canonical_param_prefix (fix_inline_phis old r rb fn) = canonical_param_prefix fn /\
-  get_params (fn_entry_insts (fix_inline_phis old r rb fn)) =
-  get_params (fn_entry_insts fn)
+  param_layout_ok (fix_inline_phis old r rb fn) = param_layout_ok fn /\
+  FILTER (\i. is_param_opcode i.inst_opcode) (fn_entry_insts (fix_inline_phis old r rb fn)) =
+  FILTER (\i. is_param_opcode i.inst_opcode) (fn_entry_insts fn)
 Proof
   qabbrev_tac `f = \i. if i.inst_opcode <> PHI then i else subst_label_inst old r i` >>
   `(!i. (f i).inst_opcode = i.inst_opcode) /\
@@ -1043,52 +1044,32 @@ Proof
         no_param_insts bb.bb_instructions` by
     (gen_tac >> IF_CASES_TAC >> simp[]) >>
   Cases_on `fn.fn_blocks` >>
-  simp[canonical_param_prefix_def, fn_entry_insts_def, entry_block_def,
+  simp[param_layout_ok_def, fn_entry_insts_def, entry_block_def,
        fix_inline_phis_def, EVERY_MAP] >>
   IF_CASES_TAC >> simp[]
 QED
 
-Theorem inline_get_params_find_retpc[local]:
-  !xs. no_param_insts (DROP (LENGTH (get_params xs)) xs) ==>
-    FIND (\i. i.inst_opcode = RETPC_PARAM) (get_params xs) =
-    FIND (\i. i.inst_opcode = RETPC_PARAM) xs
-Proof
-  Induct >> simp[stackPlanGenTheory.get_params_def, FIND_thm] >>
-  rpt gen_tac >> Cases_on `is_param_opcode h.inst_opcode` >> simp[FIND_thm] >>
-  strip_tac >> drule no_param_insts_queries >> simp[FIND_thm]
-QED
-
-Theorem inline_canonical_entry_no_params_after_prefix[local]:
-  canonical_param_prefix fn ==>
-  no_param_insts (DROP (LENGTH (get_params (fn_entry_insts fn))) (fn_entry_insts fn))
-Proof
-  Cases_on `fn.fn_blocks` >> simp[canonical_param_prefix_def, fn_entry_insts_def, entry_block_def] >>
-  strip_tac >> drule canonical_entry_params_from_sound >>
-  disch_then (REPEAT_TCL CHOOSE_THEN (MAP_EVERY assume_tac o CONJUNCTS)) >>
-  `?ps tail0. h.bb_instructions = ps ++ tail0 /\ param_insts_from 0 ps /\ no_param_insts tail0` by
-    metis_tac[APPEND_ASSOC] >>
-  `get_params (h.bb_instructions) = ps` by metis_tac[fnPlanLineageDemandTheory.get_params_canonical_prefix] >>
-  simp[DROP_APPEND]
-QED
-
 Theorem inline_one_site_param_layout:
   inline_one_site caller callee site ist = SOME (caller',ist') /\
-  canonical_param_prefix caller /\ canonical_param_prefix callee /\
+  param_layout_ok caller /\ param_layout_ok callee /\
   (!call args. MEM call (fn_insts caller) /\ call.inst_id = site /\ call.inst_opcode = INVOKE /\
     call.inst_operands = Label callee.fn_name::args ==>
-    LENGTH (get_params (fn_entry_insts callee)) <= LENGTH (rotate_invoke_ops call.inst_operands)) ==>
-    canonical_param_prefix caller' /\
-    get_params (fn_entry_insts caller') = get_params (fn_entry_insts caller) /\
+    LENGTH (FILTER (\x. is_param_opcode x.inst_opcode) (fn_entry_insts callee)) <=
+      LENGTH (rotate_invoke_ops call.inst_operands)) ==>
+    param_layout_ok caller' /\
+    FILTER (\x. is_param_opcode x.inst_opcode) (fn_entry_insts caller') =
+    FILTER (\x. is_param_opcode x.inst_opcode) (fn_entry_insts caller) /\
     fn_retpc_param caller' = fn_retpc_param caller
 Proof
   strip_tac >>
-  `canonical_param_prefix caller' /\
-   get_params (fn_entry_insts caller') = get_params (fn_entry_insts caller)` suffices_by
+  `param_layout_ok caller' /\
+   FILTER (\x. is_param_opcode x.inst_opcode) (fn_entry_insts caller') =
+   FILTER (\x. is_param_opcode x.inst_opcode) (fn_entry_insts caller)` suffices_by
     (strip_tac >> simp[fn_retpc_param_def] >>
-     `!fn. canonical_param_prefix fn ==>
-        FIND (\i. i.inst_opcode = RETPC_PARAM) (get_params (fn_entry_insts fn)) =
-        FIND (\i. i.inst_opcode = RETPC_PARAM) (fn_entry_insts fn)` by
-       metis_tac[inline_canonical_entry_no_params_after_prefix, inline_get_params_find_retpc] >>
+     `!xs. FIND (\i. i.inst_opcode = RETPC_PARAM)
+       (FILTER (\i. is_param_opcode i.inst_opcode) xs) =
+       FIND (\i. i.inst_opcode = RETPC_PARAM) xs` by
+       (Induct >> simp[FIND_thm] >> rw[FIND_thm, is_param_opcode_def] >> gvs[is_param_opcode_def]) >>
      metis_tac[]) >>
   Cases_on `find_invoke_site callee.fn_name site caller.fn_blocks 0` >>
   fs[inline_one_site_def, pairTheory.UNCURRY] >> PairCases_on `x` >>
@@ -1100,7 +1081,7 @@ Proof
     (simp[fn_insts_def, MEM_fn_insts_blocks_iff] >>
      qexists_tac `bb` >> simp[Abbr `bb`, EL_MEM]) >>
   `oEL b caller.fn_blocks = SOME bb` by simp[oEL_THM, Abbr `bb`] >>
-  `LENGTH (get_params (fn_entry_insts callee)) <=
+  `LENGTH (FILTER (\i. is_param_opcode i.inst_opcode) (fn_entry_insts callee)) <=
    LENGTH (rotate_invoke_ops (EL i bb.bb_instructions).inst_operands)` by metis_tac[] >>
   drule_all inline_call_site_param_layout >> strip_tac >>
   gvs[AllCaseEqs(), inline_fix_phis_param_layout, Abbr `bb`]
@@ -2835,45 +2816,46 @@ Proof
   metis_tac[site_vars_bound_mono]
 QED
 
-Theorem inline_canonical_param_filter[local]:
-  canonical_param_prefix fn ==>
-  FILTER (\i. i.inst_opcode = PARAM) (fn_insts fn) =
-  FILTER (\i. i.inst_opcode = PARAM) (get_params (fn_entry_insts fn))
+Theorem inline_param_layout_filter[local]:
+  param_layout_ok fn /\ (!i. P i ==> is_param_opcode i.inst_opcode) ==>
+  FILTER P (fn_insts fn) = FILTER P (fn_entry_insts fn)
 Proof
-  simp[canonical_param_prefix_iff] >>
-  disch_then (REPEAT_TCL CHOOSE_THEN (MAP_EVERY assume_tac o CONJUNCTS)) >>
-  qabbrev_tac `params = users ++ fmp ++ retpc` >>
-  rename1 `no_param_insts body0` >>
-  `entry.bb_instructions = params ++ body0` by metis_tac[APPEND_ASSOC] >>
-  `get_params (fn_entry_insts fn) = params` by
-    (simp[fn_entry_insts_def, entry_block_def] >> metis_tac[fnPlanLineageDemandTheory.get_params_canonical_prefix]) >>
-  `no_param_insts (fn_insts_blocks rest)` by simp[inline_append_param_free_blocks] >>
-  `FILTER (\i. i.inst_opcode = PARAM) (fn_insts_blocks rest) = []` by
-    metis_tac[no_param_insts_queries] >>
-  simp[fn_insts_def, fn_insts_blocks_def, FILTER_APPEND_DISTRIB] >>
-  fs[no_param_insts_queries, FILTER_APPEND_DISTRIB]
+  Cases_on `fn.fn_blocks` >> simp[param_layout_ok_def] >>
+  rename1 `fn.fn_blocks = entry::rest` >> strip_tac >>
+  `EVERY (\i. ~P i) (fn_insts_blocks rest)` by
+    (fs[no_param_insts_def, EVERY_MEM, MEM_fn_insts_blocks_iff] >> metis_tac[]) >>
+  simp[fn_insts_def, fn_insts_blocks_def, fn_entry_insts_def, entry_block_def,
+       FILTER_APPEND_DISTRIB, FILTER_EQ_NIL]
 QED
 
 Theorem inline_one_site_signatures:
   inline_one_site caller callee site ist = SOME (caller',ist') /\
   inliner_shape_ok C /\ MEM caller (reachable_ctx C).ctx_functions /\
   MEM callee (reachable_ctx C).ctx_functions ==>
-  canonical_param_prefix caller' /\
-  get_params (fn_entry_insts caller') = get_params (fn_entry_insts caller) /\
+  param_layout_ok caller' /\
+  FILTER (\x. is_param_opcode x.inst_opcode) (fn_entry_insts caller') =
+  FILTER (\x. is_param_opcode x.inst_opcode) (fn_entry_insts caller) /\
   fn_retpc_param caller' = fn_retpc_param caller /\
   FILTER (\i. i.inst_opcode = PARAM) (fn_insts caller') =
   FILTER (\i. i.inst_opcode = PARAM) (fn_insts caller) /\
   (!i. MEM i (fn_return_insts caller') ==> MEM i (fn_return_insts caller))
 Proof
   strip_tac >>
-  `canonical_param_prefix caller /\ canonical_param_prefix callee /\ no_dret caller /\ no_dret callee` by
+  `param_layout_ok caller /\ param_layout_ok callee /\ no_dret caller /\ no_dret callee` by
     (fs[inliner_shape_ok_def, o1_ctx_shape_def, o1_fn_shape_def, EVERY_MEM] >> metis_tac[]) >>
   `!call args. MEM call (fn_insts caller) /\ call.inst_id = site /\ call.inst_opcode = INVOKE /\
     call.inst_operands = Label callee.fn_name::args ==>
-    LENGTH (get_params (fn_entry_insts callee)) <= LENGTH (rotate_invoke_ops call.inst_operands)` by
+    LENGTH (FILTER (\i. is_param_opcode i.inst_opcode) (fn_entry_insts callee)) <= LENGTH (rotate_invoke_ops call.inst_operands)` by
     (rpt strip_tac >> fs[inliner_shape_ok_def] >> metis_tac[LESS_EQ_REFL]) >>
   drule_all inline_one_site_param_layout >> strip_tac >>
-  simp[inline_canonical_param_filter] >> metis_tac[inline_one_site_return_signature]
+  `!xs. FILTER (\i. i.inst_opcode = PARAM)
+     (FILTER (\i. is_param_opcode i.inst_opcode) xs) = FILTER (\i. i.inst_opcode = PARAM) xs` by
+    (Induct >> simp[] >> rw[is_param_opcode_def] >> gvs[is_param_opcode_def]) >>
+  `!fn. param_layout_ok fn ==>
+    FILTER (\i. i.inst_opcode = PARAM) (fn_insts fn) =
+    FILTER (\i. i.inst_opcode = PARAM) (fn_entry_insts fn)` by
+    (rpt strip_tac >> irule inline_param_layout_filter >> simp[is_param_opcode_def]) >>
+  metis_tac[inline_one_site_return_signature]
 QED
 
 Theorem inline_map_phi_format[local]:
@@ -3642,24 +3624,17 @@ QED
 
 Theorem inline_one_site_entry_function:
   inline_one_site caller callee site ist = SOME (out,ist') /\
-  canonical_param_prefix out /\ canonical_param_prefix caller /\
-  get_params (fn_entry_insts out) = get_params (fn_entry_insts caller) /\
+  param_layout_ok out /\ param_layout_ok caller /\
+  FILTER (\i. is_param_opcode i.inst_opcode) (fn_entry_insts out) = FILTER (\i. is_param_opcode i.inst_opcode) (fn_entry_insts caller) /\
   no_dret caller /\ no_dret callee /\ entry_fn_no_params caller /\ entry_fn_no_return caller ==>
   entry_fn_no_params out /\ entry_fn_no_return out
 Proof
   strip_tac >> conj_tac
-  >- (`get_params (fn_entry_insts caller) = []` by
-        (Cases_on `caller.fn_blocks` >>
-         gvs[entry_fn_no_params_def, fn_entry_insts_def, entry_block_def,
-             venomInstTheory.fn_insts_def, fn_insts_blocks_def, EVERY_MEM,
-             stackPlanGenTheory.get_params_def] >>
-         Cases_on `h.bb_instructions` >> gvs[stackPlanGenTheory.get_params_def]) >>
-      `no_param_insts (fn_entry_insts out)` by
-        (qpat_assum `canonical_param_prefix out` (mp_tac o MATCH_MP inline_canonical_entry_no_params_after_prefix) >> simp[]) >>
-      Cases_on `out.fn_blocks` >>
-      gvs[canonical_param_prefix_def, fn_entry_insts_def, entry_block_def] >>
-      fs[entry_fn_no_params_def, venomInstTheory.fn_insts_def, fn_insts_blocks_def,
-         no_param_insts_def, EVERY_MEM, MEM_fn_insts_blocks_iff] >> metis_tac[]) >>
+  >- (`!fn. param_layout_ok fn ==>
+         FILTER (\i. is_param_opcode i.inst_opcode) (fn_insts fn) =
+         FILTER (\i. is_param_opcode i.inst_opcode) (fn_entry_insts fn)` by
+        (rpt strip_tac >> irule inline_param_layout_filter >> simp[]) >>
+      fs[entry_fn_no_params_def] >> metis_tac[FILTER_EQ_NIL]) >>
   fs[entry_fn_no_return_def, EVERY_MEM] >>
   `no_dret out` by metis_tac[inline_one_site_no_dret] >>
   fs[dretDesugarDefsTheory.no_dret_def] >> metis_tac[inline_one_site_return_origin]
@@ -3677,7 +3652,10 @@ Proof
   gvs[label_positions_ok_def] >>
   fs[inst_wf_def, LENGTH_EQ_NUM_compute] >>
   gvs[AllCaseEqs(), EVERY_MEM, stackPlanTypesTheory.is_label_operand_def] >>
-  rename1 `i.inst_operands = _ :: op :: _` >> Cases_on `op` >>
+  rename1 `i.inst_operands = op1 :: op2 :: _` >>
+  Cases_on `op2` >>
+  gvs[stackPlanTypesTheory.is_label_operand_def, reserved_label_def] >>
+  Cases_on `op1` >>
   gvs[stackPlanTypesTheory.is_label_operand_def, reserved_label_def]
 QED
 
@@ -3784,7 +3762,7 @@ Proof
   gen_tac >> disch_then (CONJUNCTS_THEN2 assume_tac assume_tac) >> conj_tac
   >- metis_tac[site_return_arity] >>
   fs[inliner_shape_ok_def, EVERY_MEM] >>
-  qpat_assum `!fn. MEM fn _ ==> canonical_param_prefix fn /\ _`
+  qpat_assum `!fn. MEM fn _ ==> param_layout_ok fn /\ _`
     (qspec_then `callee` mp_tac) >> simp[] >> strip_tac >>
   qpat_assum `!inst. MEM inst (fn_insts callee) ==> _`
     (qspec_then `ri` mp_tac) >> simp[]
@@ -4812,7 +4790,7 @@ Proof
 QED
 
 Theorem inline_protected_clone_fields[local]:
-  canonical_param_prefix callee /\ LENGTH (get_params (fn_entry_insts callee)) <= LENGTH args /\
+  param_layout_ok callee /\ LENGTH (FILTER (\i. is_param_opcode i.inst_opcode) (fn_entry_insts callee)) <= LENGTH args /\
   (!i. MEM i (fn_insts callee) /\ (i.inst_opcode = RET \/ i.inst_opcode = RETFMP) ==>
        raw_return_user_arity i = SOME (LENGTH outs)) /\
   MEM j (fn_insts_blocks (SND (renumber_inline_blocks n
@@ -4840,8 +4818,8 @@ QED
 Theorem inline_protected_raw_fields[local]:
   oEL b caller.fn_blocks = SOME bb /\ i < LENGTH bb.bb_instructions /\
   MEM j (fn_insts (SND (inline_call_site p r n caller callee b i))) /\
-  canonical_param_prefix callee /\
-  LENGTH (get_params (fn_entry_insts callee)) <= LENGTH (rotate_invoke_ops call.inst_operands) /\
+  param_layout_ok callee /\
+  LENGTH (FILTER (\i. is_param_opcode i.inst_opcode) (fn_entry_insts callee)) <= LENGTH (rotate_invoke_ops call.inst_operands) /\
   (!ci. MEM ci (fn_insts callee) /\ (ci.inst_opcode = RET \/ ci.inst_opcode = RETFMP) ==>
        raw_return_user_arity ci = SOME (LENGTH call.inst_outputs)) /\
   call = EL i bb.bb_instructions ==>
@@ -4949,8 +4927,8 @@ Proof
   reverse conj_tac
   >- (rpt strip_tac >> simp[Abbr `raw`] >> irule inline_call_site_retains_noninvoke >>
       simp[GSYM markerTheory.Abbrev_def] >> metis_tac[]) >>
-  `canonical_param_prefix callee /\
-   LENGTH (get_params (fn_entry_insts callee)) <= LENGTH (rotate_invoke_ops call.inst_operands)` by
+  `param_layout_ok callee /\
+   LENGTH (FILTER (\i. is_param_opcode i.inst_opcode) (fn_entry_insts callee)) <= LENGTH (rotate_invoke_ops call.inst_operands)` by
     (fs[inliner_shape_ok_def, EVERY_MEM] >> metis_tac[LESS_EQ_REFL]) >>
   `!ci. MEM ci (fn_insts callee) /\ (ci.inst_opcode = RET \/ ci.inst_opcode = RETFMP) ==>
        raw_return_user_arity ci = SOME (LENGTH call.inst_outputs)` by
@@ -5282,7 +5260,7 @@ Proof
      (FLAT (MAP (\i. i.inst_outputs) (FILTER (\i. i.inst_opcode = PARAM) (fn_insts caller))))` by
     (qpat_assum `inliner_shape_ok C`
        (strip_assume_tac o SIMP_RULE (srw_ss()) [inliner_shape_ok_def, LET_THM]) >>
-     qpat_assum `EVERY (\fn. canonical_param_prefix fn /\ _) _`
+     qpat_assum `EVERY (\fn. param_layout_ok fn /\ _) _`
        (mp_tac o REWRITE_RULE[EVERY_MEM]) >>
      disch_then (qspec_then `caller` mp_tac) >> simp[EVERY_MEM]) >>
   `fn_inst_ids_distinct out` by fs[wf_function_def] >>
@@ -5338,8 +5316,8 @@ QED
 Theorem inline_one_site_entry_restrictions[local]:
   inline_one_site caller callee site ist = SOME (out,ist') /\ inliner_shape_ok C /\
   MEM caller (reachable_ctx C).ctx_functions /\ MEM callee (reachable_ctx C).ctx_functions /\
-  canonical_param_prefix out /\
-  get_params (fn_entry_insts out) = get_params (fn_entry_insts caller) ==>
+  param_layout_ok out /\
+  FILTER (\i. is_param_opcode i.inst_opcode) (fn_entry_insts out) = FILTER (\i. is_param_opcode i.inst_opcode) (fn_entry_insts caller) ==>
   (C.ctx_entry = SOME out.fn_name ==> entry_fn_no_return out /\ entry_fn_no_params out) /\
   (C.ctx_entry <> SOME out.fn_name ==>
      EVERY (\i. ~MEM i.inst_opcode [STOP; RETURN]) (fn_insts out))
@@ -5352,7 +5330,7 @@ Proof
        metis_tac[inliner_reachable_call_path] >>
      metis_tac[inliner_no_path_to_entry]) >>
   `o1_fn_shape (reachable_ctx C) caller /\ o1_fn_shape (reachable_ctx C) callee /\
-   canonical_param_prefix caller` by
+   param_layout_ok caller` by
     (fs[inliner_shape_ok_def, o1_ctx_shape_def, EVERY_MEM] >> metis_tac[]) >>
   fs[o1_fn_shape_def, reachable_ctx_def] >>
   conj_tac
@@ -5375,7 +5353,7 @@ Theorem inline_one_site_local_shape:
   (C.ctx_entry = SOME out.fn_name ==> entry_fn_no_return out /\ entry_fn_no_params out) /\
   (C.ctx_entry <> SOME out.fn_name ==>
      EVERY (\i. ~MEM i.inst_opcode [STOP; RETURN]) (fn_insts out)) /\
-  fn_defs_reach_uses out /\ fn_phis_cover_preds out /\ canonical_param_prefix out /\
+  fn_defs_reach_uses out /\ fn_phis_cover_preds out /\ param_layout_ok out /\
   EVERY (\x. LENGTH (FILTER (\i. MEM x i.inst_outputs) (fn_insts out)) = 1)
     (FLAT (MAP (\i. i.inst_outputs) (FILTER (\i. i.inst_opcode = PARAM) (fn_insts out)))) /\
   EVERY (\i. label_positions_ok i /\
@@ -5385,7 +5363,8 @@ Theorem inline_one_site_local_shape:
        ALL_DISTINCT i.inst_outputs /\
        EVERY (\op. !v. op = Var v ==> ~MEM v i.inst_outputs) (TL i.inst_operands)))
     (fn_insts out) /\
-  get_params (fn_entry_insts out) = get_params (fn_entry_insts caller) /\
+  FILTER (\x. is_param_opcode x.inst_opcode) (fn_entry_insts out) =
+  FILTER (\x. is_param_opcode x.inst_opcode) (fn_entry_insts caller) /\
   fn_retpc_param out = fn_retpc_param caller /\
   (!r. MEM r (fn_return_insts out) ==> MEM r (fn_return_insts caller))
 Proof
@@ -5444,7 +5423,7 @@ Proof
   `!src out. MEM src (reachable_ctx C).ctx_functions /\
     inline_one_site src callee site_id ist = SOME (out,ist') ==>
     (IS_SOME (fn_retpc_param src) ==> IS_SOME (fn_retpc_param out)) /\
-    LENGTH (get_params (fn_entry_insts out)) = LENGTH (get_params (fn_entry_insts src)) /\
+    LENGTH (FILTER (\i. is_param_opcode i.inst_opcode) (fn_entry_insts out)) = LENGTH (FILTER (\i. is_param_opcode i.inst_opcode) (fn_entry_insts src)) /\
     (!r. MEM r (fn_return_insts out) ==> MEM r (fn_return_insts src))` by
     (rpt gen_tac >> strip_tac >> drule_all inline_one_site_signatures >> simp[]) >>
   drule_all inline_at_site_context_clauses >>
@@ -5465,7 +5444,7 @@ Proof
       strip_tac >>
       qpat_assum `!a. MEM a _ ==> o1_fn_shape _ a`
         (drule_then strip_assume_tac o REWRITE_RULE [o1_fn_shape_def]) >>
-      qpat_assum `!a. MEM a _ ==> canonical_param_prefix a /\ _`
+      qpat_assum `!a. MEM a _ ==> param_layout_ok a /\ _`
         (drule_then strip_assume_tac) >>
       simp[o1_fn_shape_def] >> asm_rewrite_tac[] >>
       rpt strip_tac >>
@@ -5486,7 +5465,7 @@ QED
 Theorem inliner_raw_prefix_shape:
   inliner_shape_ok C /\ raw_reachable vs C fn inst s ==>
   opaque_use_ok fn /\ inst_wf inst /\ wf_function fn /\
-  inst_shape_ok inst /\ canonical_param_prefix fn /\ retpc_shape_ok fn
+  inst_shape_ok inst /\ param_layout_ok fn /\ retpc_shape_ok fn
 Proof
   strip_tac >>
   `ctx_wf C` by metis_tac[inliner_shape_ctx_wf] >>
@@ -5511,4 +5490,116 @@ Proof
   irule phi_prefix_not_phi >> simp[] >>
   `bb_well_formed bb` by metis_tac[lookup_block_MEM, wf_function_def] >>
   fs[bb_well_formed_def]
+QED
+
+Theorem reachable_ptr_root_subsets:
+  alloca_roots (reachable_fn fn) SUBSET alloca_roots fn /\
+  ptr_roots P (reachable_fn fn) SUBSET ptr_roots P fn
+Proof
+  `!i. MEM i (fn_insts (reachable_fn fn)) /\
+       (i.inst_opcode = ALLOCA \/ i.inst_opcode = DALLOCA \/
+        i.inst_opcode = PARAM) ==> MEM i (fn_insts fn)` by
+    (rpt strip_tac >> irule reachable_fn_insts_nonphi >> simp[]) >>
+  `(reachable_fn fn).fn_name = fn.fn_name` by simp[reachable_fn_def] >>
+  simp[ptr_roots_def, alloca_roots_def, SUBSET_DEF] >> metis_tac[]
+QED
+
+Theorem reachable_pointer_derived_subset:
+  FINITE roots /\ FINITE roots' /\ roots SUBSET roots' ==>
+  pointer_derived_vars (reachable_fn fn) roots SUBSET pointer_derived_vars fn roots'
+Proof
+  strip_tac >> irule pointer_derived_vars_least >> simp[] >>
+  reverse conj_tac
+  >- (irule SUBSET_TRANS >> qexists_tac `roots'` >>
+      simp[SUBSET_DEF, roots_in_pointer_derived_vars]) >>
+  rpt strip_tac >> drule reachable_fn_insts_mem >> strip_tac >>
+  irule pointer_derived_vars_forward >> simp[] >>
+  metis_tac[reachable_inst_fields]
+QED
+
+Theorem reachable_pred_membership:
+  MEM pred (reachable_preds fn lbl) <=>
+  fn_reachable fn pred /\ fn_cfg_edge fn pred lbl
+Proof
+  simp[reachable_preds_def, MEM_FILTER, MEM_MAP, fn_cfg_edge_def] >> metis_tac[]
+QED
+
+Theorem reachable_phi_operand:
+  phi_well_formed inst.inst_operands /\ inst.inst_opcode = PHI ==>
+  (MEM (Var u) (reachable_inst fn lbl inst).inst_operands <=>
+   ?pred. MEM pred (reachable_preds fn lbl) /\
+          MEM (pred,u) (phi_pairs inst.inst_operands))
+Proof
+  strip_tac >>
+  simp[reachable_inst_def, inline_retpc_reachable_phi_operands]
+QED
+
+Theorem reachable_seed_from_inst:
+  fn_inst_wf fn /\ MEM bb fn.fn_blocks /\ fn_reachable fn bb.bb_label /\
+  MEM inst bb.bb_instructions /\ MEM v inst.inst_outputs /\
+  (inst.inst_opcode = ALLOCA \/ inst.inst_opcode = DALLOCA \/
+   inst.inst_opcode = PARAM /\
+     ?idx. inst.inst_operands = [Lit idx] /\ w2n idx IN P fn.fn_name) ==>
+  v IN ptr_roots P (reachable_fn fn)
+Proof
+  strip_tac >>
+  `inst_wf inst` by metis_tac[fn_inst_wf_def] >>
+  `inst_output inst = SOME v` by
+    (fs[inst_wf_def] >> gvs[inst_output_def, LENGTH_EQ_NUM_compute]) >>
+  `MEM inst (fn_insts (reachable_fn fn))` by
+    (simp[MEM_reachable_fn_insts] >> qexistsl_tac [`bb`, `inst`] >>
+     simp[reachable_inst_fields]) >>
+  `(reachable_fn fn).fn_name = fn.fn_name` by simp[reachable_fn_def] >>
+  simp[ptr_roots_def, alloca_roots_def] >> metis_tac[]
+QED
+
+Theorem reachable_observation:
+  !g v. fn_obs g v ==> !fn. g = reachable_fn fn ==> fn_obs fn v
+Proof
+  ho_match_mp_tac fn_obs_ind >> rpt conj_tac >> rpt strip_tac >>
+  gvs[] >>
+  drule reachable_fn_insts_mem >> strip_tac >>
+  metis_tac[fn_obs_rules, reachable_inst_fields]
+QED
+
+Theorem reachable_observed_operand:
+  MEM bb fn.fn_blocks /\ fn_reachable fn bb.bb_label /\
+  MEM inst bb.bb_instructions /\
+  MEM (Var u) (reachable_inst fn bb.bb_label inst).inst_operands /\
+  MEM v inst.inst_outputs /\ v IN fn_obs (reachable_fn fn) ==>
+  u IN fn_obs (reachable_fn fn)
+Proof
+  strip_tac >> irule fn_obs_output_operand >>
+  qexistsl [`reachable_inst fn bb.bb_label inst`, `v`] >>
+  simp[reachable_inst_fields, MEM_reachable_fn_insts] >> metis_tac[]
+QED
+
+Theorem reachable_entry_nonphi:
+  wf_function fn /\ first_block_no_phi fn /\
+  MEM bb fn.fn_blocks /\ MEM inst bb.bb_instructions /\
+  fn_entry_label fn = SOME bb.bb_label ==> inst.inst_opcode <> PHI
+Proof
+  Cases_on `fn.fn_blocks` >>
+  gvs[fn_entry_label_def, entry_block_def, first_block_no_phi_def] >>
+  strip_tac >> `MEM h fn.fn_blocks /\ MEM bb fn.fn_blocks` by simp[] >>
+  `bb = h` by metis_tac[same_label_same_block] >> gvs[EVERY_MEM]
+QED
+
+Theorem reachable_ptr_propagate:
+  MEM bb fn.fn_blocks /\ fn_reachable fn bb.bb_label /\
+  MEM inst bb.bb_instructions /\ is_pointer_preserving_op inst.inst_opcode /\
+  MEM (Var u) (reachable_inst fn bb.bb_label inst).inst_operands /\
+  u IN fn_pv P (reachable_fn fn) /\ MEM v inst.inst_outputs ==>
+  v IN fn_pv P (reachable_fn fn)
+Proof
+  strip_tac >> irule fn_pv_forward >>
+  qexistsl_tac [`reachable_inst fn bb.bb_label inst`, `u`] >>
+  simp[reachable_inst_fields, MEM_reachable_fn_insts] >> metis_tac[]
+QED
+
+Theorem reachable_pv_subset:
+  fn_pv P (reachable_fn fn) SUBSET fn_pv P fn
+Proof
+  simp[fn_pv_def] >> irule reachable_pointer_derived_subset >>
+  simp[FINITE_ptr_roots, reachable_ptr_root_subsets]
 QED

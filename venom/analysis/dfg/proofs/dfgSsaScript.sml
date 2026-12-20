@@ -8,14 +8,11 @@ Proof
   Induct >> rw[dfg_add_uses_def, dfg_add_use_def]
 QED
 
-Theorem dfg_add_defs_fresh[local]:
+Theorem dfg_add_defs_fold[local]:
   !vs dfg inst.
-    ALL_DISTINCT vs /\ DISJOINT (FDOM dfg.dfg_defs) (set vs) ==>
     dfg_add_defs dfg vs inst = FOLDL (\g v. dfg_set_def g v inst) dfg vs
 Proof
-  Induct >> simp[dfg_add_defs_def] >> rpt gen_tac >> strip_tac >>
-  first_x_assum (qspecl_then [`dfg_set_def dfg h inst`, `inst`] mp_tac) >>
-  fs[dfg_set_def_def]
+  Induct >> simp[dfg_add_defs_def, dfg_set_def_def]
 QED
 
 Theorem dfg_fold_set_defs_fdom[local]:
@@ -41,13 +38,9 @@ Theorem dfg_build_insts_rev_ssa[local]:
 Proof
   Induct >> simp[dfg_build_insts_rev_def, ALL_DISTINCT_APPEND', DISJOINT_UNION'] >>
   rpt gen_tac >> strip_tac >>
-  `dfg_add_inst dfg h =
-   dfg_set_inst_by_id
-     (FOLDL (\g v. dfg_set_def g v h)
-       (dfg_add_uses dfg (operand_vars h.inst_operands) h) h.inst_outputs) h` by
-    simp[dfg_add_inst_def, dfg_set_inst_by_id_def, dfg_add_defs_fresh,
-         dfg_add_uses_defs] >>
-  asm_rewrite_tac[] >>
+  `FILTER (\v. v NOTIN FDOM dfg.dfg_defs) h.inst_outputs = h.inst_outputs` by
+    fs[FILTER_EQ_ID, EVERY_MEM, DISJOINT_ALT'] >>
+  simp[dfg_add_defs_fold] >>
   first_x_assum irule >>
   simp[dfg_set_inst_by_id_def, dfg_fold_set_defs_fdom, dfg_add_uses_defs,
        DISJOINT_UNION]

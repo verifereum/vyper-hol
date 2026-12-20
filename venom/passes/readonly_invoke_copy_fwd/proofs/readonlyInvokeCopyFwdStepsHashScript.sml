@@ -8,13 +8,13 @@ Ancestors
    slices, not merely agreement outside a taint mask.  Reachable-use
    reasoning supplies this premise; hashing itself produces a clean scalar. *)
 Theorem ricf_cert_sha3:
-  ricf_cert_core D ids stk PG G tn fn sites maps targets G0 tn0 cur curs s t /\ inst.inst_opcode
+  ricf_cert_core dyn D ids stk PG G tn fn sites maps targets G0 tn0 cur curs s t /\ inst.inst_opcode
   = SHA3 /\ inst.inst_operands = [addr;len] /\ inst.inst_outputs = [out] /\ eval_operand addr s
   = SOME p /\ eval_operand addr t = SOME q /\ eval_operand len s = SOME n /\ eval_operand len t
   = SOME n /\ read_memory (w2n p) (w2n n) s = read_memory (w2n q) (w2n n) t ==> step_inst_base
   inst s = OK (update_var out (word_of_bytes T (0w:bytes32) (Keccak_256_w64 (read_memory (w2n p)
   (w2n n) s))) s) /\ step_inst_base inst t = OK (update_var out (word_of_bytes T (0w:bytes32)
-  (Keccak_256_w64 (read_memory (w2n p) (w2n n) s))) t) /\ ricf_cert_core D ids stk PG
+  (Keccak_256_w64 (read_memory (w2n p) (w2n n) s))) t) /\ ricf_cert_core dyn D ids stk PG
   (ricf_effective_prov fn (update_var out (word_of_bytes T (0w:bytes32) (Keccak_256_w64
   (read_memory (w2n p) (w2n n) s))) s) (set_prov G0 [out] NONE)) (ricf_effective_taint fn
   (update_var out (word_of_bytes T (0w:bytes32) (Keccak_256_w64 (read_memory (w2n p) (w2n n)

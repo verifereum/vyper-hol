@@ -6,6 +6,8 @@
  *)
 Theory o1ContractMakeSsaStep
 Ancestors
+  makeSsaCurrentPlacementDefs makeSsaCurrentInputOk
+  makeSsaSortedBoundary
   o1PassContract makeSsaDefs venomPassSchedule irSupply
   o1MakeSsaRows o1MakeSsaStructuralShape o1MakeSsaRetpcShape
   o1MakeSsaOpaqueShape o1MakeSsaCallAssembly venomPassDispatcher
@@ -15,7 +17,7 @@ Ancestors
 
 (* MakeSSA keeps the O1 function shape; the main lemma of the step contract. *)
 Theorem make_ssa_current_fn_o1_shape:
-  make_ssa_input_ok fn /\ o1_fn_shape ctx fn /\
+  make_ssa_precondition fn /\ o1_fn_shape ctx fn /\
   ir_supply_covers_fn s fn /\ ir_supply_inst_ok s /\
   make_ssa_current_fn s fn = (g,s') ==> o1_fn_shape ctx g
 Proof
@@ -32,7 +34,7 @@ Proof
   >- metis_tac[make_ssa_current_fn_retpc_shape_ok]
   >- metis_tac[make_ssa_current_fn_reserved_labels]
   >- metis_tac[make_ssa_current_fn_instruction_shapes]
-  >- metis_tac[make_ssa_current_fn_first_block_no_preds]
+  >- metis_tac[make_ssa_sorted_first_block_no_preds]
   >- (`ALL_DISTINCT (fn_labels fn)` by fs[wf_function_def] >>
       metis_tac[make_ssa_current_fn_first_block_no_phi])
   >- metis_tac[make_ssa_current_fn_invoke_ok]
@@ -56,7 +58,8 @@ Proof
     fs[o1_ctx_shape_def, listTheory.EVERY_MEM] >>
   `ir_supply_covers_fn s fn` by
     (irule ir_supply_covers_unit_member >> qexists `observed` >> fs[fn_pass_step_def]) >>
-  `make_ssa_input_ok fn` by fs[o1_fn_row_def] >>
+  `make_ssa_precondition fn` by
+    fs[o1_fn_row_def, make_ssa_input_ok_iff_precondition] >>
   `make_ssa_current_fn s fn = (out.fpo_function,out.fpo_supply) /\
    out.fpo_label_map = []` by
     (gvs[fn_pass_step_def, AllCaseEqs()] >> simp[]) >>

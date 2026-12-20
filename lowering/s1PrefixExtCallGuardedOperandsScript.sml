@@ -47,6 +47,7 @@ Theorem extcall_guarded_operands_request_prefix:
     (!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
     (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
     return_buf_frame d cenv sa s0 /\ alloca_history func s0 /\
+    ghost_sites_placed ctx G0 s0 /\
     (!H. valid_horizon cx st0 H es.storage_trace ==>
       stmt_state_rel H ctx func cenv cx es s0 /\
       storage_well_formed_on cx es (FST H) /\
@@ -78,6 +79,7 @@ Theorem extcall_guarded_operands_request_prefix:
     (!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
     (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
     return_buf_frame d cenv sa s0 /\ alloca_history func s0 /\
+    ghost_sites_placed ctx G0 s0 /\
     (!H. valid_horizon cx st0 H es.storage_trace ==>
       stmt_state_rel H ctx func cenv cx es s0 /\
       storage_well_formed_on cx es (FST H) /\
@@ -121,6 +123,7 @@ Theorem extcall_guarded_operands_request_prefix:
   (!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
   (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
   return_buf_frame d cenv sa s0 /\ alloca_history func s0 /\
+  ghost_sites_placed ctx G0 s0 /\
   (!H. valid_horizon cx st0 H es.storage_trace ==>
     stmt_state_rel H ctx func cenv cx es s0 /\
     storage_well_formed_on cx es (FST H) /\
@@ -138,6 +141,7 @@ Theorem extcall_guarded_operands_request_prefix:
     expr_sim_inv cenv cx env mid /\ mid.gas_obs = [] /\ ee.gas_obs = [] /\
     storage_trace_domain cx st0 mid.storage_trace /\ storage_trace_domain cx st0 ee.storage_trace /\
     s0.vs_alloca_next <= u.vs_alloca_next /\
+    ghost_sites_placed ctx G2 u /\
     (!fn inst z. frag_reachable ctx func u fn inst z ==> dalloca_fmp_headroom inst z) /\
     (!x w. not_fresh_at sa x /\ lookup_var x s0 = SOME w ==> lookup_var x u = SOME w) /\
     (!aid b. FLOOKUP s0.vs_allocas aid = SOME b ==> FLOOKUP u.vs_allocas aid = SOME b) /\

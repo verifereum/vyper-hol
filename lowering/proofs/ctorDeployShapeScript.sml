@@ -16,6 +16,7 @@ Ancestors
   emitHelper venomInst ptrDiscipline deployDynamicMemory
   e2eDeployDefs vyperTypeContract constSubst supportedStmtTraverse supportedExprTraverse
   supportedTraverseFalse alist
+  functionInlinerPassEntry
 
 (* ===== The constructor's source ===== *)
 
@@ -449,7 +450,14 @@ Theorem run_pipeline_stages_global_reserved[local]:
     run_pipeline_stages rpolicy stages unit supply = SOME (unit',supply') ==>
     unit'.cu_context.ctx_global_reserved = unit.cu_context.ctx_global_reserved
 Proof
-  Induct >> simp[run_pipeline_stages_def] >> Cases >>
+  Induct >> simp[run_pipeline_stages_def] >> Cases
+  >~ [`PS_InlineFunctions _`]
+  >- (simp[run_pipeline_stage_def] >> rpt strip_tac >>
+      first_x_assum drule >> simp[] >>
+      qmatch_goalsub_abbrev_tac
+        `functionInlinerDefs$function_inliner_ctx threshold ctx` >>
+      mp_tac (Q.INST [`threshold` |-> `threshold`, `ctx` |-> `ctx`]
+        function_inliner_ctx_changes_only_functions) >> strip_tac >> gvs[]) >>
   simp[run_pipeline_stage_def, run_mapped_functions_def, AllCaseEqs()] >>
   rpt strip_tac >> gvs[] >> first_x_assum drule >>
   imp_res_tac run_named_fn_schedules_global_reserved >> gvs[]

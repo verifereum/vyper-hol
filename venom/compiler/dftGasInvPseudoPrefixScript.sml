@@ -68,8 +68,11 @@ Theorem inv_entry_oracle_residual_extension:
   inst_shape_ok x /\ ~is_terminator x.inst_opcode /\
   x.inst_opcode <> INVOKE /\ x.inst_opcode <> CODECOPY /\
   inv_memory_observation y.inst_opcode /\ ~dft_must_order x y ==>
-  ?w. ev_step orc p d fuel ctx x
-    (v with vs_inst_idx := SUC t.vs_inst_idx) = OK w
+  (?w. ev_step orc p d fuel ctx x
+    (v with vs_inst_idx := SUC t.vs_inst_idx) = OK w) \/
+  (MEM x.inst_opcode [CREATE; CREATE2] /\
+   ev_step orc p d fuel ctx x (v with vs_inst_idx := SUC t.vs_inst_idx) =
+      Abort ExHalt_abort (halt_state (set_returndata [] (v with vs_inst_idx := SUC t.vs_inst_idx))))
 Proof
   strip_tac >>
   `FOLDR (dft_exec_cons fuel ctx) OK (DROP (phi_prefix_length pseudos) pseudos)

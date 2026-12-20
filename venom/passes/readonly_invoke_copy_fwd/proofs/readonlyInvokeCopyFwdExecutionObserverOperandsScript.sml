@@ -118,7 +118,7 @@ Proof
   `!name. op = Var name ==> ~retpc_var fn name` by
     (rpt gen_tac >> strip_tac >> irule ordinary_operand_not_retpc >> simp[] >>
      qexists_tac `inst` >> gvs[]) >>
-  `ricf_opaque_frame_agree fn D (ircf_dead (ricf_original_copy_ids C) s stk)
+  `ricf_opaque_frame_agree (ctx_has_dalloca C) fn D (ircf_dead (ricf_original_copy_ids C) s stk)
     sites (ricf_complete_params PG s.vs_params) G tn s t` by
     fs[ricf_execution_invariant_def] >>
   drule_all ricf_opaque_frame_operand >> strip_tac >>
@@ -172,7 +172,8 @@ Proof
   `?P. EVERY (fn_ptr_ok P) C.ctx_functions` by
     metis_tac[ptr_discipline_fn_ptr_ok] >>
   `~MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
-    ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT` by
+    ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT /\
+    inst.inst_opcode <> NOP` by
     fs[MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
        decodeAbortDefsTheory.operand_only_opcode_def] >>
   drule_all_then strip_assume_tac decodeStopReachTheory.frame_reachable_while_not_decode_stop >>

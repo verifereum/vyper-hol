@@ -57,9 +57,14 @@ entry world.
 - Hypotheses crossing the boundary:
 - Producers:
 
-## S4: the O1 Venom pipeline simulates its input
+## S4: O1 simulation and halting CREATE
 
-- Contract: `o1PipelineCorrect.run_venom_pipeline_correct`
+- Contract: `o1StaticPipelineCorrect.run_venom_pipeline_correct`
+- Ordinary execution supplies simulation and the lowered-memory invariant.
+  The static-abort case supplies simulation and memory facts outside the
+  static prefix. The halting-CREATE case supplies a joint trace to the
+  exemption. Both exceptional cases give a source exceptional halt on
+  termination.
 - Hypotheses crossing the boundary:
 - Producers:
 

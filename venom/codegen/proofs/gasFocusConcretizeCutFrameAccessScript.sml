@@ -1,5 +1,6 @@
 Theory gasFocusConcretizeCutFrameAccess
 Ancestors
+  ptrForwardRevertTaintProps[qualified,ignore_grammar]
   ptrSafeRun[qualified]
   decodeStopReach[qualified]
   gasFocusConcretizeCutCoverage gasFocusChronologicalCut
@@ -60,7 +61,7 @@ Proof
           source_memory_write_ranges_def] >>
   `!op. MEM op at.po_inst.inst_operands ==> op_taint at.po_taint op = {}` by
     metis_tac[ptr_chrono_forward_revert_operands_clean] >>
-  drule_all ptr_chrono_forward_revert_range_clean >> strip_tac >>
+  drule_all ptrForwardRevertTaintPropsTheory.ptr_chrono_forward_revert_range_clean >> strip_tac >>
   simp[access_ok_def, taint_ok_def] >> conj_tac
   >- metis_tac[] >>
   qpat_x_assum `DISJOINT _ _` mp_tac >>
@@ -84,7 +85,6 @@ Theorem focus_concretize_paired_frame_access_ptr_safe[local]:
   EVERY (\i. ~in_revert_forward (EL i h).po_fn (EL i h).po_state) done /\
   EVERY (\i. ~decode_stop (EL i h).po_prov (EL i h).po_taint
                            (EL i h).po_fn (EL i h).po_state) done /\
-  a.po_inst.inst_opcode <> NOP /\
   at.po_inst = concretize_inst_with_positions (lp a.po_fn) a.po_inst /\
   frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
     vs C a.po_stack a.po_params a.po_prov a.po_taint a.po_fn a.po_inst a.po_state /\
@@ -146,14 +146,15 @@ QED
 
 Resume focus_concretize_paired_frame_access_ptr_safe[forward]:
   markerLib.RESUME_TAC >> rpt disch_tac >>
-  `in_revert_forward at.po_fn at.po_state` by
-    (drule_all concretizePtrForwardingTransportTheory.ptr_paired_prefix_forwarding_static >> simp[]) >>
   Q.SUBGOAL_THEN `a.po_inst.inst_opcode = RETURNDATACOPY \/ a.po_inst.inst_opcode = REVERT`
     assume_tac
   >- (drule ptr_owner_frame_active >> strip_tac >>
       `ALL_DISTINCT (fn_labels a.po_fn)` by fs[wf_function_def] >>
       drule_all active_inst_block_lookup >> strip_tac >>
       fs[in_revert_forward_def] >> drule_all revert_forward_at_opcode >> simp[optionTheory.SOME_11]) >>
+  `a.po_inst.inst_opcode <> NOP` by (pop_assum strip_assume_tac >> simp[]) >>
+  `in_revert_forward at.po_fn at.po_state` by
+    (drule_all concretizePtrForwardingTransportTheory.ptr_paired_prefix_forwarding_static >> simp[]) >>
   `!op. MEM op a.po_inst.inst_operands ==> op_taint a.po_taint op = {}` by
     (qpat_assum `taint_ok a.po_fn a.po_taint a.po_inst a.po_state`
        (mp_tac o CONJUNCT1 o REWRITE_RULE[taint_ok_def]) >>
@@ -191,7 +192,8 @@ Resume focus_concretize_paired_frame_access_ptr_safe[forward]:
          simp[revert_forward_pair_def] >> metis_tac[]) >>
      metis_tac[]) >>
   `DISJOINT (range_bytes (source_memory_read_ranges at.po_inst at.po_state)) at.po_taint.t_mem` by
-    (irule ptr_chrono_forward_revert_range_clean >> conj_tac
+    (irule ptrForwardRevertTaintPropsTheory.ptr_chrono_forward_revert_range_clean >>
+     conj_tac
      >- (qexistsl [`bb`, `i`, `at.po_state.vs_inst_idx`] >> simp[]) >>
      qexistsl [`C'`, `ht`, `vs`] >> simp[]) >>
   rpt gen_tac >> rename1 `MEM (off,len) _ /\ _ /\ _ /\ byte IN _ ==> _` >> strip_tac >>

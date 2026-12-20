@@ -1,4 +1,4 @@
-(* Two-child PowMod256 composition under the agreed suffix interface. *)
+(* Two-child word builtin composition under the suffix interface. *)
 Theory bodyFullBuiltinWordPowCompose
 Ancestors
   bodyFullShadowBodyInv
@@ -12,6 +12,8 @@ Ancestors
   exprBodyPreProps bodyFullWordNotSource[qualified] bodyInvCodeProps
   bodyFullBopOperandEntry bodyFullValueBindExitPath gasOutcomeFullIntroMods
   exprSimAbiDecodeCompose[qualified] bodyFullHashKeccakFixed[qualified]
+  bodyGhostSiteFragment compilerInstructionSuffix stateRelProj builtinMath venomInst
+  ctorCallFreeRules ctorCallFreeOps
 
 val _ = Parse.hide "body";
 
@@ -103,7 +105,11 @@ Proof
   `word_value_type (expr_type x0) /\ word_value_type (expr_type x0')` by
     simp[exprSimHypsDefsTheory.word_value_type_def, vyperTypeSystemTheory.is_numeric_type_def] >>
   `is_word_type (expr_type x0) /\ is_word_type (expr_type x0')` by
-    metis_tac[exprSimSourceTheory.word_value_type_word] >>
+    (conj_tac
+     >- qpat_assum `word_value_type (expr_type x0)`
+          (ACCEPT_TAC o CONJUNCT1 o MATCH_MP exprSimSourceTheory.word_value_type_word) >>
+     qpat_assum `word_value_type (expr_type x0')`
+       (ACCEPT_TAC o CONJUNCT1 o MATCH_MP exprSimSourceTheory.word_value_type_word)) >>
   `body_exprs_full_ok_mods mods exps cx [x0;x0']` by simp[] >>
   `expr_body_pre_mods mods cenv cx env x0 es` by
     (irule bodyFullWordNotSourceTheory.expr_body_pre_mods_builtin_arg >>
@@ -119,7 +125,13 @@ Proof
       disch_then (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC) >>
       drule_all lower_value_binary_word_builtin >> strip_tac >>
       `cs_extends sa s1 /\ cs_extends s1 s2` by
-        metis_tac[CONJUNCT2 exprLoweringPropsTheory.compile_expr_grows] >>
+        (conj_tac
+         >- qpat_assum `lower_value compile_expr _ _ _ sa = (_,s1)`
+              (ACCEPT_TAC o CONJUNCT1 o
+               MATCH_MP (CONJUNCT2 exprLoweringPropsTheory.compile_expr_grows)) >>
+         qpat_assum `lower_value compile_expr _ _ _ s1 = (_,s2)`
+           (ACCEPT_TAC o CONJUNCT1 o
+            MATCH_MP (CONJUNCT2 exprLoweringPropsTheory.compile_expr_grows))) >>
       `fn_has_code sa s1 func /\ fn_has_code s1 s2 func /\
        fn_has_code s2 sb func` by
         (`cs_extends s1 sb` by
@@ -158,9 +170,16 @@ Proof
       rename1 `lower_value compile_expr cenv _ x0 sa = (x,s1)` >>
       rename1 `lower_value compile_expr cenv _ x0' s1 = (y,s2)` >>
       `cs_extends shadow_sa shadow_s1 /\ cs_extends shadow_s1 shadow_s2` by
-        metis_tac[CONJUNCT2 exprLoweringPropsTheory.compile_expr_grows] >>
+        (conj_tac
+         >- qpat_assum `lower_value compile_expr _ _ _ shadow_sa = (_,shadow_s1)`
+              (ACCEPT_TAC o CONJUNCT1 o
+               MATCH_MP (CONJUNCT2 exprLoweringPropsTheory.compile_expr_grows)) >>
+         qpat_assum `lower_value compile_expr _ _ _ shadow_s1 = (_,shadow_s2)`
+           (ACCEPT_TAC o CONJUNCT1 o
+            MATCH_MP (CONJUNCT2 exprLoweringPropsTheory.compile_expr_grows))) >>
       `cs_extends shadow_s1 shadow_sb` by
-        metis_tac[compileEnvTheory.cs_extends_trans] >>
+        (irule compileEnvTheory.cs_extends_trans >> qexists_tac `shadow_s2` >>
+         asm_simp_tac bool_ss []) >>
       `fn_has_code shadow_sa shadow_s1 shadow_func /\
        fn_has_code shadow_s1 shadow_s2 shadow_func` by
         (drule_all (Q.SPECL [`shadow_sa`,`shadow_s1`,`shadow_sb`,`shadow_func`]
@@ -290,7 +309,7 @@ Proof
       Cases_on `compile_expr cenv ty ee sa` >> fs[Abbr `ee`] >>
       drule_at Any compile_binary_word_builtin_stack >> simp[] >>
       strip_tac >> gvs[] >> metis_tac[]) >>
-  metis_tac[eval_expr_builtin_value]
+  rpt strip_tac >> drule_then ACCEPT_TAC eval_expr_builtin_value
 QED
 
 Resume binary_word_builtin_sim_full_from_suffix[suffix]:
@@ -315,7 +334,13 @@ Resume binary_word_builtin_sim_full_from_suffix[suffix]:
          bodyFullWordNotSourceTheory.expr_body_pre_mods_word_value) >>
      simp[] >> metis_tac[]) >>
   `word_value v /\ word_value w` by
-    metis_tac[exprSimSourceTheory.word_value_type_typed] >>
+    (qpat_assum `word_value_type (expr_type x0)` mp_tac >>
+     qpat_assum `word_value_type (expr_type x0')` mp_tac >>
+     qpat_assum `evaluate_type _ (expr_type x0) = SOME tva` mp_tac >>
+     qpat_assum `evaluate_type _ (expr_type x0') = SOME tvb` mp_tac >>
+     qpat_assum `value_has_type tva v` mp_tac >>
+     qpat_assum `value_has_type tvb w` mp_tac >>
+     POP_ASSUM_LIST (K ALL_TAC) >> metis_tac[exprSimSourceTheory.word_value_type_typed]) >>
   `eval_operand x t = SOME (val_to_w256 v)` by
     (qpat_assum `expr_post _ _ _ _ _ x0 _ _ _ _ _ _ x t`
        (mp_then Any mp_tac exprSimWordArgsTheory.expr_post_word_operand) >>
@@ -326,13 +351,22 @@ Resume binary_word_builtin_sim_full_from_suffix[suffix]:
      simp[]) >>
   `(!z. x = Var z ==> not_fresh_at s1 z) /\ (!l. x <> Label l)` by
     (qpat_assum `lower_value compile_expr cenv _ x0 sa = (x,s1)`
-       (mp_then Any mp_tac bodyFullWordNotSourceTheory.expr_body_pre_mods_lower_value_word_shape) >>
-     simp[] >> metis_tac[]) >>
+       (mp_then Any (qspecl_then [`mods`,`es`,`env`,`cx`] mp_tac)
+         bodyFullWordNotSourceTheory.expr_body_pre_mods_lower_value_word_shape) >>
+     (impl_tac >- (conj_tac >> first_assum ACCEPT_TAC)) >>
+     strip_tac >> conj_tac >> first_assum ACCEPT_TAC) >>
   `eval_operand x t2 = SOME (val_to_w256 v)` by
-    (Cases_on `x` >> gvs[venomStateTheory.eval_operand_def] >>
-     fs[loweringPostsTheory.expr_post_def] >> metis_tac[]) >>
+    (match_mp_tac (Q.SPECL [`x`,`s1`,`t`,`t2`,`val_to_w256 v`]
+       exprBopSimPropsTheory.eval_operand_frame) >>
+     rpt (conj_tac >- first_assum ACCEPT_TAC) >>
+     qpat_assum `expr_post _ _ _ _ _ x0' _ _ _ _ _ _ y t2`
+       (ACCEPT_TAC o cj 6 o REWRITE_RULE [loweringPostsTheory.expr_post_def])) >>
   `op_taint tn1 x = {} /\ op_taint tn2 y = {}` by
-    metis_tac[bodyPtrDefsTheory.ptr_val_ok_def] >>
+    (conj_tac
+     >- qpat_assum `ptr_val_ok _ _ _ x _ tn1 _`
+          (ACCEPT_TAC o CONJUNCT1 o REWRITE_RULE [bodyPtrDefsTheory.ptr_val_ok_def]) >>
+     qpat_assum `ptr_val_ok _ _ _ y _ tn2 _`
+       (ACCEPT_TAC o CONJUNCT1 o REWRITE_RULE [bodyPtrDefsTheory.ptr_val_ok_def])) >>
   `op_taint tn2 x = {}` by
     (Cases_on `x`
      >~ [`op_taint tn2 (Var _) = {}`]
@@ -354,7 +388,11 @@ Resume binary_word_builtin_sim_full_from_suffix[suffix]:
      (impl_tac >- first_assum ACCEPT_TAC) >>
      strip_tac >> fs[loweringPostsTheory.expr_post_def]) >>
   `sa.cs_next_var <= s2.cs_next_var /\ sa.cs_next_id <= s2.cs_next_id` by
-    metis_tac[arithmeticTheory.LESS_EQ_TRANS] >>
+    (conj_tac
+     >- (irule arithmeticTheory.LESS_EQ_TRANS >> qexists_tac `s1.cs_next_var` >>
+         conj_tac >> first_assum ACCEPT_TAC) >>
+     irule arithmeticTheory.LESS_EQ_TRANS >> qexists_tac `s1.cs_next_id` >>
+     conj_tac >> first_assum ACCEPT_TAC) >>
   `(!z sz. cenv.ce_return_buf = SOME (PtrVar (Var z) sz) ==> not_fresh_at s2 z) /\
    (!z sz. cenv.ce_return_pc = SOME (PtrVar (Var z) sz) ==> not_fresh_at s2 z)` by
     (conj_tac >> rpt strip_tac >> irule loweringShapeDefsTheory.not_fresh_at_mono >>
@@ -365,13 +403,35 @@ Resume binary_word_builtin_sim_full_from_suffix[suffix]:
        (mp_then Any mp_tac bodyFullWordNotSourceTheory.expr_body_pre_mods_lower_value_word_shape) >>
      simp[] >> strip_tac >>
      `op_prov G1 x = NONE /\ op_prov G2 y = NONE` by
-       metis_tac[bodyPtrDefsTheory.ptr_val_ok_def] >>
+       (conj_tac
+        >- (qpat_assum `ptr_val_ok _ _ _ x G1 _ _`
+              (mp_tac o REWRITE_RULE [bodyPtrDefsTheory.ptr_val_ok_def]) >>
+            qpat_assum `is_word_type (expr_type x0)` mp_tac >>
+            POP_ASSUM_LIST (K ALL_TAC) >> metis_tac[]) >>
+        qpat_assum `ptr_val_ok _ _ _ y G2 _ _`
+          (mp_tac o REWRITE_RULE [bodyPtrDefsTheory.ptr_val_ok_def]) >>
+        qpat_assum `is_word_type (expr_type x0')` mp_tac >>
+        POP_ASSUM_LIST (K ALL_TAC) >> metis_tac[]) >>
      conj_tac
-     >- metis_tac[loweringShapeDefsTheory.not_fresh_at_mono] >>
-     Cases_on `x` >> gvs[ptrDisciplineTheory.op_prov_def] >>
-     qpat_assum `ghost_kept_at _ _ mid s1 _ _ t G2 tn2`
-       (mp_tac o REWRITE_RULE [bodyPtrDefsTheory.ghost_kept_at_def]) >>
-     metis_tac[]) >>
+     >- (gen_tac >> strip_tac
+         >- (irule loweringShapeDefsTheory.not_fresh_at_mono >> qexists_tac `s1` >>
+             conj_tac >- first_assum ACCEPT_TAC >>
+             first_assum (drule_then ACCEPT_TAC)) >>
+         qpat_assum `!mods' es' env' cx'. expr_body_pre_mods _ _ _ _ x0' _ ==> _`
+           (qspecl_then [`mods`,`mid with gas_obs := []`,`env`,`cx`]
+             (drule_then (drule_then ACCEPT_TAC o CONJUNCT1)))) >>
+     conj_tac
+     >- (Cases_on `x` >> simp[NoAsms, ptrDisciplineTheory.op_prov_def] >>
+         rename1 `FLOOKUP G2 z = NONE` >>
+         `not_fresh_at s1 z` by
+           (qpat_assum `!a. Var z = Var a ==> not_fresh_at s1 a`
+              (qspec_then `z` (ACCEPT_TAC o SIMP_RULE bool_ss []))) >>
+         qpat_assum `ghost_kept_at _ _ mid s1 _ _ t G2 tn2`
+           (fn th => drule_then (once_rewrite_tac o single o CONJUNCT1)
+             (CONJUNCT1 (REWRITE_RULE [bodyPtrDefsTheory.ghost_kept_at_def] th))) >>
+         qpat_assum `op_prov G1 (Var z) = NONE`
+           (ACCEPT_TAC o SIMP_RULE (srw_ss()) [ptrDisciplineTheory.op_prov_def])) >>
+     first_assum ACCEPT_TAC) >>
   markerLib.asm "suffix" (fn th =>
     qspecl_then [`DF`,`lo`,`gas_explicit_sites ctx shadow_ctx`,`ctx`,`func`,`PG`,
       `d`,`cenv`,`cx`,`st0`,`fin`,`s2`,`sb`,`x`,`y`,`op`,`t2`,`G2`,`tn2`,
@@ -403,7 +463,11 @@ Resume binary_word_builtin_sim_full_from_suffix[parent]:
     (qpat_assum `!H. valid_horizon _ _ H es.storage_trace ==> _`
       (drule_then strip_assume_tac) >> first_assum ACCEPT_TAC) >>
   `wb_frame cenv es mid sa s0 t /\ wb_frame cenv mid fin s1 t t2` by
-    metis_tac[expr_post_frame] >>
+    (conj_tac
+     >- qpat_assum `expr_post _ _ _ _ _ _ es sa s1 s0 mid _ _ t`
+          (ACCEPT_TAC o MATCH_MP expr_post_frame) >>
+     qpat_assum `expr_post _ _ _ _ _ _ mid s1 s2 t fin _ _ t2`
+       (ACCEPT_TAC o MATCH_MP expr_post_frame)) >>
   `wb_frame cenv es fin sa s0 t2` by
     (irule (INST_TYPE [alpha |-> ``:256``] wb_frame_trans) >> simp[] >> conj_tac
      >- (qexistsl [`mid`, `s1`, `t`] >> simp[]) >>
@@ -448,6 +512,28 @@ Resume binary_word_builtin_sim_full_from_suffix[parent]:
   qpat_assum `!H. valid_horizon _ _ H fin.storage_trace ==> gas_origin_ptr_path _ _ [] (OK u,G3,tn3) /\ _`
     (qspec_then `H` mp_tac) >>
   (impl_tac >- first_assum ACCEPT_TAC) >> strip_tac >>
+  `ghost_sites_placed ctx G3 u` by
+    (`alloca_inv t2` by
+       (qpat_assum `expr_post H ctx func cenv cx x0' mid s1 s2 t fin w y t2`
+          (strip_assume_tac o PURE_REWRITE_RULE [loweringPostsTheory.expr_post_def]) >>
+        qpat_assum `stmt_state_rel H ctx func cenv cx fin t2`
+          (ACCEPT_TAC o CONJUNCT2 o MATCH_MP stmt_state_rel_local_ptrs_alloca)) >>
+     `EVERY (\i. i.inst_opcode <> PARAM) (added_insts s2 sb)` by
+       (rewrite_tac[loweringShapeDefsTheory.added_insts_def, GSYM state_inst_suffix_def] >>
+        qpat_assum `(if bt = Shift then _ else _) s2 = (op,sb)`
+          (once_rewrite_tac o single o GSYM o REWRITE_RULE [pairTheory.SND] o
+           AP_TERM ``SND : operand # compile_state -> compile_state``) >>
+        Cases_on `bt = Shift` >>
+        FIRST [qpat_assum `bt = Shift` (fn eq => simp_tac bool_ss [eq]),
+               qpat_assum `bt <> Shift` (fn ne => simp_tac bool_ss [ne])] >>
+        FIRST (map (irule o BETA_RULE o Q.INST [`P` |-> `\opcode. opcode <> PARAM`])
+          [outcomes_free_compile_shift_suffix, outcomes_free_compile_pow_mod256_suffix]) >>
+        simp[state_inst_suffix_def, DROP_LENGTH_NIL]) >>
+     qpat_assum `gas_origin_ptr_path _ (t2,G2,tn2) [] (OK u,G3,tn3)`
+       (fn path => mp_tac (MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO]
+         (Q.INST [`ce` |-> `cenv`, `cx` |-> `cx`, `exps` |-> `exps`, `mods` |-> `mods`,
+            `sa` |-> `s2`, `sb` |-> `sb`] ghost_sites_placed_compiled_fragment)) path)) >>
+     simp[]) >>
   simp[loweringPostsTheory.post_value_type_word, vyperASTTheory.expr_type_def,
        bodyPtrDefsTheory.ptr_val_ok_def,
        exprSimMemDefsTheory.expr_store_bound_word, fragExecTheory.exit_result_def] >>

@@ -7,7 +7,8 @@
  *)
 Theory makeSsaCurrentOrigin
 Ancestors
-  makeSsaDefs venomWf cfgWf venomInst irSupply unitShapeDefs
+  makeSsaCurrentPlacementDefs
+  makeSsaOrder makeSsaDefs venomWf cfgWf venomInst irSupply unitShapeDefs
   o1PassContract makeSsaOriginRename makeSsaOriginCleanup
   makeSsaOriginInvariant makeSsaOriginInsert makeSsaCurrentProps list
 
@@ -107,7 +108,7 @@ Theorem make_ssa_current_fn_origin:
      ALL_DISTINCT (MAP FST (phi_pairs inst.inst_operands)) /\
      !l v. MEM (l,v) (phi_pairs inst.inst_operands) ==>
        fn_cfg_edge fn l bb.bb_label) /\
-  fn_phi_outputs_single_def fn /\ fn_phis_non_degenerate fn /\
+  fn_phi_outputs_single_def fn /\ make_ssa_retained_phis_non_degenerate fn /\
   all_reachable fn /\ fn_inst_wf fn /\ wf_function fn /\
   first_block_no_preds fn /\ first_block_no_phi fn /\
   ir_supply_covers_fn s fn /\ ir_supply_inst_ok s /\
@@ -143,5 +144,6 @@ Proof
   drule_all make_ssa_current_rename_origins >> strip_tac >>
   drule origin_cleanup_blocks >> disch_then (qspec_then `blocks_have_leading_phi fn.fn_blocks` mp_tac) >>
   strip_tac >> qexists_tac `orig` >>
-  gvs[EVERY_MEM, fn_insts_def, fn_insts_blocks_MEM] >> metis_tac[]
+  simp[fn_insts_def, make_ssa_order_blocks_insts_mem] >>
+  fs[EVERY_MEM, fn_insts_blocks_MEM] >> metis_tac[]
 QED

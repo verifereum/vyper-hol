@@ -62,6 +62,7 @@ val dest_some = optionSyntax.dest_some
 val mk_bool = boolSyntax.mk_bool
 val fromMLstring = stringSyntax.fromMLstring
 fun natural value = numSyntax.mk_numeral (Arbnum.fromLargeInt (IntInf.toLarge value))
+fun dest_natural tm = IntInf.fromLarge (Arbnum.toLargeInt (numSyntax.dest_numeral tm))
 fun integer value = intSyntax.term_of_int (Arbint.fromLargeInt (IntInf.toLarge value))
 fun dest_integer tm = IntInf.fromLarge (Arbint.toLargeInt (intSyntax.int_of_term tm))
 val strip_comb = HolKernel.strip_comb

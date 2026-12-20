@@ -64,7 +64,7 @@ Proof
   simp[sym_gas_ok_def, create_safe_imp_gas_ok]
 QED
 
-Theorem decode_read_selected_numeric_own:
+Theorem read_selected_numeric_own:
   (if allow_own then label_flow_own_ok unit.cu_context
    else label_flow_ok unit.cu_context) /\ sym_unit_static_ok unit /\
   asm_static_wf p /\ code_labels_agree p lo /\
@@ -73,7 +73,7 @@ Theorem decode_read_selected_numeric_own:
     ps_dfs block_ops ps_dfs_after ps_after prefix_ops rest_ops k ps pc0
     s a ra pc_ret rest mem0 /\
   sym_frame_inv_own lo p env own unit.cu_context cpl fn ret srest labs ps a ss /\
-  active_inst fn i s /\ decode_read_at fn i s ==>
+  active_inst fn i s /\ MEM i.inst_opcode [MLOAD; ILOAD; SHA3] ==>
   ?out n smid off read_size stk.
     i.inst_outputs = [out] /\
     sym_steps p env n ss = SymOK smid /\
@@ -101,7 +101,7 @@ Theorem decode_read_selected_numeric_own:
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   Q.SUBGOAL_THEN `i.inst_opcode = MLOAD \/ i.inst_opcode = ILOAD \/ i.inst_opcode = SHA3`
-    ASSUME_TAC >- (drule decode_read_at_opcode >> simp_tac (srw_ss()) []) >>
+    ASSUME_TAC >- (fs[MEM]) >>
   drule_all body_plan_active_inst_reloc >> strip_tac >>
   drule_all body_plan_inv_inst_reloc >> strip_tac >>
   drule body_plan_inv_facts_reloc >> strip_tac >>
@@ -184,7 +184,7 @@ Proof
   suspend "arguments"
 QED
 
-Resume decode_read_selected_numeric_own[arguments]:
+Resume read_selected_numeric_own[arguments]:
   qabbrev_tac `pre_code = execute_plan cpl.cp_initial_fmp (iops ++ rops)` >>
   qabbrev_tac `post_code = execute_plan cpl.cp_initial_fmp (popops ++ optops)` >>
   `asm_block_at p mid.as_pc (AsmOp name :: post_code)` by
@@ -259,7 +259,7 @@ Resume decode_read_selected_numeric_own[arguments]:
   suspend "postfix"
 QED
 
-Resume decode_read_selected_numeric_own[postfix]:
+Resume read_selected_numeric_own[postfix]:
   `!w. op_kind_ok fn ret (Var out) (Val w)` by
     (gen_tac >> irule ordinary_output_kind >> conj_tac >- first_assum ACCEPT_TAC >>
      qexists_tac `i` >> fs[]) >>
@@ -321,7 +321,7 @@ Resume decode_read_selected_numeric_own[postfix]:
      simp[execute_plan_append, execute_plan_def, exec_stack_op_def,
           Abbr `pre_code`, Abbr `post_code`]) >>
   qunabbrev_tac `live` >> qunabbrev_tac `next_term` >>
-  drule_all decode_read_frame_advance_reloc >>
+  drule_all read_frame_advance_reloc >>
   disch_then (qx_choose_then `remaining_ops` (map_every assume_tac o CONJUNCTS)) >>
   qexistsl_tac [`ops`, `remaining_ops`, `final`] >>
   conj_tac >- first_assum ACCEPT_TAC >>
@@ -354,4 +354,46 @@ Resume decode_read_selected_numeric_own[postfix]:
   IF_CASES_TAC >> simp[plan_admin_op_def] >> metis_tac[optimistic_swap_plan_admin]
 QED
 
-Finalise decode_read_selected_numeric_own
+Finalise read_selected_numeric_own
+
+Theorem decode_read_selected_numeric_own:
+  (if allow_own then label_flow_own_ok unit.cu_context
+   else label_flow_ok unit.cu_context) /\ sym_unit_static_ok unit /\
+  asm_static_wf p /\ code_labels_agree p lo /\
+  body_plan_inv_reloc rp unit cpl p unit.cu_context lo (build_offset_to_pc p)
+    fi fn r lv dfg cfg ch growth sb ctr fn_ops ps_end bb ps_l h promised
+    ps_dfs block_ops ps_dfs_after ps_after prefix_ops rest_ops k ps pc0
+    s a ra pc_ret rest mem0 /\
+  sym_frame_inv_own lo p env own unit.cu_context cpl fn ret srest labs ps a ss /\
+  active_inst fn i s /\ decode_read_at fn i s ==>
+  ?out n smid off read_size stk.
+    i.inst_outputs = [out] /\
+    sym_steps p env n ss = SymOK smid /\
+    smid.sym_base.as_pc < LENGTH p /\
+    EL smid.sym_base.as_pc p = own_decode_read_opcode read_size /\
+    smid.sym_stack = MAP Val (own_decode_read_args off read_size) ++ stk /\
+    smid.sym_base.as_requests = s.vs_requests /\
+    smid.sym_base.as_call_ctx = s.vs_call_ctx /\
+    (!target_code j pre. j < n /\ sym_steps_own p env target_code j ss = SymOK pre ==>
+      pre.sym_base.as_pc < LENGTH p /\
+      sym_gas_ok (2 * dimword (:256)) (EL pre.sym_base.as_pc p) pre.sym_stack) /\
+    !w. ?m b bs.
+      sym_steps p env m (own_decode_read_result off read_size w smid) = SymOK bs /\
+      ?ops' remaining_ops final.
+        body_plan_inv_reloc rp unit cpl p unit.cu_context lo (build_offset_to_pc p)
+          fi fn r lv dfg cfg ch growth sb ctr fn_ops ps_end bb ps_l h promised
+          ps_dfs block_ops ps_dfs_after ps_after (prefix_ops ++ ops') remaining_ops (SUC k)
+          final pc0 (update_var out w s with vs_inst_idx := SUC k) b ra pc_ret rest mem0 /\
+        sym_frame_inv_own lo p env own unit.cu_context cpl fn ret srest labs final b bs /\
+        n + 1 + m <= LENGTH p /\
+        (!target_code j pre. j < m /\
+          sym_steps_own p env target_code j (own_decode_read_result off read_size w smid) = SymOK pre ==>
+          pre.sym_base.as_pc < LENGTH p /\
+          sym_gas_ok (2 * dimword (:256)) (EL pre.sym_base.as_pc p) pre.sym_stack)
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  drule_then assume_tac decode_read_at_opcode >>
+  mp_tac read_selected_numeric_own >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  disch_then ACCEPT_TAC
+QED

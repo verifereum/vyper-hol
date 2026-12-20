@@ -2,7 +2,7 @@
 Theory bodyAugImmRouteJoinMods
 Ancestors
   bodyWriteImmWordMods gasOutcomeFullBindMods bodyFullPostsMods
-  vyperStorageFootprint bodyPtrDefs
+  vyperStorageFootprint bodyPtrDefs ptrDiscipline
 
 Theorem augassign_immutable_route_join_mods:
   contract_inv mods exps ctx cenv cx /\
@@ -16,7 +16,7 @@ Theorem augassign_immutable_route_join_mods:
   (!x cap. cenv.ce_return_pc = SOME (PtrVar (Var x) cap) ==> not_fresh_at s3 x) /\
   ~w.vs_halted /\ w.vs_current_bb = s3.cs_current_bb /\ w.vs_inst_idx = LENGTH s3.cs_current_insts /\
   fn_has_code s3 sf func /\ evaluate_type (get_tenv cx) ty = SOME ptv /\
-  is_word_type ty /\ value_has_type ptv value /\
+  is_word_type ty /\ value_has_type ptv value /\ ghost_sites_placed ctx Gw w /\
   (!H. valid_horizon cx st0 H ee.storage_trace ==>
     stmt_state_rel H ctx func cenv cx ee w /\
     immutable_frame_mods func cenv cx ee w /\
@@ -46,7 +46,8 @@ Theorem augassign_immutable_route_join_mods:
       cenv_top_ext cenv ce fin.scopes /\ stmt_state_rel H ctx func ce cx fin t /\
       immutable_frame_mods func ce cx fin t /\ storage_well_formed_on cx fin (FST H) /\
       return_buf_frame d ce sf t /\ alloca_history func t /\ return_buf_sep d ce fin t /\
-      (ctx_has_dalloca ctx ==> allocas_below_fmp t) /\ s0.vs_alloca_next <= t.vs_alloca_next /\
+      (ctx_has_dalloca ctx ==> allocas_below_fmp t) /\ ghost_sites_placed ctx G t /\
+      s0.vs_alloca_next <= t.vs_alloca_next /\
       ghost_inv_at_mods (DF H) lo d ce cx fin G tn t /\
       (!x z. not_fresh_at sa x /\ lookup_var x s0 = SOME z ==> lookup_var x t = SOME z) /\
       (!aid b. FLOOKUP s0.vs_allocas aid = SOME b ==> FLOOKUP t.vs_allocas aid = SOME b) /\

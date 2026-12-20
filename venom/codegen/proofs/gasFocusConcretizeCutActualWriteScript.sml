@@ -56,7 +56,7 @@ Proof
   `EL q (done ++ [LENGTH h - 1]) = EL q done` by simp[EL_APPEND_EQN] >>
   gvs[] >>
   drule ptr_structural_transcript_erasure >> strip_tac >>
-  drule ptr_structural_trace_nop_interval >>
+  drule ptr_structural_trace_departure_successor >>
   disch_then (qspec_then `q` mp_tac) >> simp[] >> strip_tac >>
   `SUC (EL q done) < LENGTH h` by decide_tac >>
   drule ptr_structural_transcript_adjacent >>
@@ -146,7 +146,8 @@ Proof
      qpat_assum `(EL q ht).po_inst = _` SUBST1_TAC >> disch_tac >>
      `~MEM (EL (EL q done) h).po_inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
       ~decodeAbortDefs$pure_decode_opcode (EL (EL q done) h).po_inst.inst_opcode /\
-      (EL (EL q done) h).po_inst.inst_opcode <> ASSERT` by
+      (EL (EL q done) h).po_inst.inst_opcode <> ASSERT /\
+      (EL (EL q done) h).po_inst.inst_opcode <> NOP` by
        (qpat_x_assum `MEM _ (MSTORE::_)` (mp_tac o REWRITE_RULE [MEM]) >>
         POP_ASSUM_LIST (K all_tac) >> strip_tac >>
         simp[MEM, decodeAbortDefsTheory.pure_decode_opcode_def,

@@ -6,7 +6,11 @@
  * TOP-LEVEL: body_expr_full_ok_leaf and the body_*_case_full cases.
  *)
 Theory bodyFullCases
-Ancestors bodyFullIntCall bodyFullIntCallArgs bodyFullIntCallCallee bodyIntCallSource
+Ancestors
+  gasOutcomeFullPostPathMods[qualified,ignore_grammar]
+  bodyGhostSiteFragment[qualified,ignore_grammar]
+  ctorCallFreeExpr[qualified,ignore_grammar]
+  bodyFullIntCall bodyFullIntCallArgs bodyFullIntCallCallee bodyIntCallSource
   intCallResultsProps[qualified,ignore_grammar] constSubstMods finite_map[qualified]
   whitelistCheckerDecls[qualified] vyperTypeInvariants[qualified] bodyFullPostsMods[qualified]
   bodyFullAssign bodyFullAssignTuple bodyFullTupleLocalLayout
@@ -23,8 +27,10 @@ Ancestors bodyFullIntCall bodyFullIntCallArgs bodyFullIntCallCallee bodyIntCallS
   bodyFullTypeBuiltinEmpty bodyFullTypeBuiltinWords bodyFullTypeBuiltinConvert
   bodyFullTypeBuiltinExtract32 bodyFullTypeBuiltinAbiDecode bodyFullTypeBuiltinAbiEncode
   bodyFullRawCall bodyFullRawCallCalldata exprSimSource
+  unitShapeDefs
+  bodyFullAbiDecodeCallerEntry[qualified,ignore_grammar]
   bodyFullExtCallBodyOfVV bodyFullExtCallRequestStage bodyFullExtCallReadyReturn
-  bodyFullExtCallReturn abiDecodeValidJoint abiDecodeRejectJoint gasOutcomeFull
+  bodyFullExtCallReturn abiDecodeValidJoint gasOutcomeFull
   bodyFullBuiltinWord bodyFullExprGeneric bodyFullSend bodyFullHash staticWriteExit
   bodyFullBuiltinEnv
   bodyFullMakeArray bodyFullNamedConst bodyFullUnaryBuiltin
@@ -578,13 +584,61 @@ Proof
     (irule contract_inv_acyclic_struct_metadata >> goal_assum (drule_at Any)) >>
   rewrite_tac[expr_vv_sim_full_def] >> rpt gen_tac >>
   disch_then (map_every assume_tac o CONJUNCTS) >>
+  `ALL_DISTINCT (fn_labels func) /\ retpc_shape_ok func /\ opaque_use_ok func` by
+    (simp_tac bool_ss [venomInstTheory.fn_labels_def] >>
+     drule_all_then ACCEPT_TAC bodyFullAbiDecodeCallerEntryTheory.abi_decode_caller_function_shape) >>
   qmatch_goalsub_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ Q R` >>
+  qabbrev_tac `Qplaced = \H res ee G tn t.
+    t.vs_current_bb = sb.cs_current_bb /\ t.vs_inst_idx = LENGTH sb.cs_current_insts /\
+    (ghost_sites_placed ctx G t ==> Q H res ee G tn t)` >>
+  irule gasOutcomeFullPostPathModsTheory.gas_outcome_full_mods_post_source_path_horizon >>
+  qexists_tac `Qplaced` >> conj_tac
+  >- (qx_genl_tac [`marks`, `H`, `res`, `ee`, `G`, `tn`, `t`] >>
+      simp[NoAsms, Abbr `Qplaced`, Abbr `Q`] >>
+      disch_then (map_every assume_tac o CONJUNCTS) >>
+      `valid_horizon cx st0 H es'.storage_trace` by
+        (qpat_assum `!tail. eval_expr cx _ _ = _`
+           (qspec_then `[]` (fn eq =>
+              `valid_horizon cx st0 H
+                 (es' with gas_obs := gas_explicit marks s0.vs_gas_readings ++ []).storage_trace`
+                suffices_by simp[] >>
+              irule (INST_TYPE [alpha |-> ``:eval_result``]
+                vyperStorageFootprintTheory.valid_horizon_frame) >>
+              irule_at Any eq >>
+              simp[vyperStorageTraceTheory.evaluate_storage_trace_frame]))) >>
+      `alloca_inv s0` by
+        (qpat_assum `!H. valid_horizon _ _ H es'.storage_trace ==> stmt_state_rel _ _ _ _ _ es' s0 /\ _`
+           (drule_then (ACCEPT_TAC o CONJUNCT2 o
+              MATCH_MP stateRelProjTheory.stmt_state_rel_local_ptrs_alloca o CONJUNCT1))) >>
+      `cs_extends sa sb` by
+        (qpat_assum `compile_expr cenv ty _ sa = (vv,sb)`
+           (ACCEPT_TAC o CONJUNCT1 o MATCH_MP (cj 1 exprLoweringPropsTheory.compile_expr_grows))) >>
+      `EVERY (\inst. inst.inst_opcode <> PARAM) (added_insts sa sb)` by
+        (`added_insts sa sa = []` by
+           simp[loweringShapeDefsTheory.added_insts_def, listTheory.DROP_LENGTH_NIL] >>
+         qpat_assum `compile_expr cenv ty _ sa = (vv,sb)` (fn eq =>
+           let
+             val e = List.nth (snd (strip_comb (lhs (concl eq))), 2)
+             val suffix = Q.INST [
+               `prefix_len` |-> `LENGTH (loweringShapeDefs$state_insts sa)`,
+               `st` |-> `sa`, `ce` |-> `cenv`, `ty` |-> `ty`]
+               ctorCallFreeExprTheory.compile_expr_no_param_suffix
+           in
+             mp_tac (INST [``e:expr`` |-> e] suffix) >>
+             simp[NoAsms, eq, ctorCallFreeRulesTheory.state_inst_suffix_def,
+               GSYM loweringShapeDefsTheory.added_insts_def,
+               venomInstTheory.is_param_opcode_iff] >>
+             simp[listTheory.EVERY_MEM]
+           end)) >>
+      `ghost_sites_placed ctx G t` by
+        (drule_all_then ACCEPT_TAC bodyGhostSiteFragmentTheory.ghost_sites_placed_compiled_fragment) >>
+      qpat_assum `ghost_sites_placed ctx G t ==> _` (drule_then strip_assume_tac) >>
+      qexists_tac `tv` >> asm_rewrite_tac[]) >>
   irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_post_mono >>
-  qexistsl_tac [`Q`, `\H res ee gt r.
+  qexistsl_tac [`Qplaced`, `\H res ee gt r.
     (expr_exit res r /\ halt_exit H cx ee res r) /\
     (ctx_has_dalloca ctx ==> !h. r = Halt h ==> allocas_below_fmp h)`] >>
   BETA_TAC >> simp[Abbr `R`] >>
-  qunabbrev_tac `Q` >>
   irule (BETA_RULE (Q.SPEC
     `\H res ee gt r. expr_exit res r /\ halt_exit H cx ee res r`
     (Q.GEN `R` bodyFullBopInLiteralExitTheory.gas_outcome_full_mods_halt_room))) >>
@@ -599,10 +653,9 @@ Proof
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
   mp_tac extcall_return_full_lo_frame >>
   (impl_tac >- (rpt gen_tac >> MATCH_ACCEPT_TAC abi_valid_allocated_joint)) >>
-  (impl_tac >- (rpt gen_tac >> MATCH_ACCEPT_TAC abi_malformed_allocated_joint)) >>
   disch_then (fn th =>
     mp_tac extcall_ready_return_outcome_kept >>
-    (impl_tac >- (rpt gen_tac >> MATCH_ACCEPT_TAC (SPEC_ALL th)))) >>
+    (impl_tac >- MATCH_ACCEPT_TAC th)) >>
   disch_then (fn th =>
     irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_post_mono >>
     irule_at Any th) >>
@@ -617,10 +670,12 @@ Proof
   qexistsl_tac [`value`, `u`, `tn0`, `sr`, `sp`, `sb`, `sa`, `s0`,
                 `result`, `off`, `len`, `hasdef`, `gas`, `es'`, `env`,
                 `v15`, `dt`, `def`, `d`, `buf`, `es`, `v14`, `addr`, `G0`] >>
+  simp[Abbr `Qplaced`, Abbr `Q`] >>
   gvs[] >> reverse conj_tac
   >- (Cases_on `sig2 = NoneT` >>
       simp[contextTheory.vv_location_def,contextTheory.mk_ptr_def] >>
-      rpt gen_tac >> strip_tac >>
+      rpt gen_tac >> strip_tac >> simp[] >>
+      disch_tac >>
       rename1 `res = INL tv` >> qexists_tac `tv` >> simp[] >>
       rpt strip_tac >> disj1_tac >>
       qpat_assum `!v'. _ ==> vv_own _ _ _ _ _ _ _ _ _`
@@ -1055,10 +1110,11 @@ Resume selfdestruct_expr_full_from_interfaces[compiler]:
        (gas_shadow_expr e))` by
     irule gasShadowCompileStmtHelpersTheory.gas_shadow_stmt_lower_value_env >>
   asm "layout_contract" drule_all >> strip_tac >>
+  rename1 `compile_selfdestruct destruct_operand sm = ((),sb)` >>
   drule bodyFullBopOperandEntryTheory.expr_body_pre_mods_value_admissible >> strip_tac >>
   qpat_x_assum `expr_sim_full _ _ _ _ e _` mp_tac >>
   rewrite_tac[expr_sim_full_def] >>
-  disch_then (qspecl_then [`st0`, `sa`, `sm`, `shadow_sa`, `ssm`, `op'`,
+  disch_then (qspecl_then [`st0`, `sa`, `sm`, `shadow_sa`, `ssm`, `destruct_operand`,
     `s0`, `G0`, `tn0`] mp_tac) >>
   (impl_tac >- (rpt conj_tac >> FIRST [first_assum ACCEPT_TAC, simp[]])) >>
   strip_tac >> suspend "compose"
@@ -1138,9 +1194,9 @@ Resume selfdestruct_expr_full_from_interfaces[child_complete]:
   gvs[] >>
   `post_value_type cenv e = BaseT AddressT` by simp[is_word_type_def] >>
   `expr_post (storage_trace_horizon ee.storage_trace) ctx func cenv cx e
-     es sa sm s0 (ee with gas_obs := []) v op' t` by metis_tac[] >>
-  `eval_operand op' t = SOME (typed_val_to_w256 (BaseTV AddressT) v) /\ ~t.vs_halted /\
-   op_taint tn' op' = {} /\ op_prov G' op' = NONE` by
+     es sa sm s0 (ee with gas_obs := []) v destruct_operand t` by metis_tac[] >>
+  `eval_operand destruct_operand t = SOME (typed_val_to_w256 (BaseTV AddressT) v) /\ ~t.vs_halted /\
+   op_taint tn' destruct_operand = {} /\ op_prov G' destruct_operand = NONE` by
     (conj_tac
      >- (qpat_x_assum `expr_post _ _ _ _ _ _ _ _ _ _ _ _ _ _` mp_tac >>
          simp[NoAsms, expr_post_def] >> strip_tac >>
@@ -1170,7 +1226,7 @@ Resume selfdestruct_expr_full_from_interfaces[normal]:
        `INL v`, `cx`, `storage_trace_horizon ee.storage_trace`] mp_tac) >>
      simp[]) >>
   `gas_value_prefix (storage_trace_horizon ee.storage_trace) T
-     (ctx,func,cenv,cx) (expr_type e,e) (sa,sm,op')
+     (ctx,func,cenv,cx) (expr_type e,e) (sa,sm,destruct_operand)
      (es,s0) marks (v,ee,t)` by
     (simp[gasNormalPrefixTheory.gas_value_prefix_def] >>
      simp[gasSummaryTheory.gas_marked_exec_def,
@@ -1221,9 +1277,9 @@ Resume selfdestruct_expr_full_from_interfaces[static]:
       conj_tac
       >- (strip_tac >> drule_all selfdestruct_compiled_cursor >> strip_tac >>
           conj_tac
-          >- (simp[static_write_result_ok_inr] >> rpt strip_tac >>
-              drule_all static_write_abort_at_cursor >>
-              simp[venomRunBoundedTheory.inst_create_size_ok_def,mk_inst_def]) >>
+          >- (irule static_write_result_ok_non_create_cursor >>
+              qexistsl_tac [`bb`, `func`, `mk_inst sm.cs_next_id SELFDESTRUCT [destruct_operand] []`] >>
+              simp[mk_inst_def]) >>
           irule static_write_request_agreement_abort >>
           qpat_assum `!H. valid_horizon _ _ H ee.storage_trace ==> _ /\ _ /\ _`
             (drule_then strip_assume_tac) >>
@@ -1258,7 +1314,7 @@ Resume selfdestruct_expr_full_from_interfaces[overflow]:
       rewrite_tac[gasExemptOriginModsTheory.gas_exempt_origin_mods_def] >>
       qexistsl [`storage_trace_horizon ee.storage_trace`, `cenv`, `cx`, `ty`,
         `NoneT`, `e`, `NONE`, `sa`, `sb`, `sm`,
-        `StackValue NoneT (Lit 0w)`, `op'`, `v`,
+        `StackValue NoneT (Lit 0w)`, `destruct_operand`, `v`,
         `w2w (typed_val_to_w256 (BaseTV AddressT) v)`] >> simp[]) >>
   qexists `storage_trace_horizon ee.storage_trace` >> simp[] >>
   irule (cj 1 fragGasOriginPtrTheory.gas_origin_ptr_focus_rules) >>
@@ -1269,7 +1325,7 @@ QED
 
 Resume selfdestruct_expr_full_from_interfaces[halt]:
   `!H. valid_horizon cx st0 H ee.storage_trace ==>
-     ?u. step_inst_base (mk_inst sm.cs_next_id SELFDESTRUCT [op'] []) t = Halt u /\
+     ?u. step_inst_base (mk_inst sm.cs_next_id SELFDESTRUCT [destruct_operand] []) t = Halt u /\
          u.vs_returndata = [] /\
          halt_rel H cx
            (selfdestruct_final cx
@@ -1284,7 +1340,7 @@ Resume selfdestruct_expr_full_from_interfaces[halt]:
   `ctx_has_dalloca ctx ==> allocas_below_fmp u` by
     (qpat_assum `step_inst_base _ t = Halt u` mp_tac >>
      qpat_assum `ctx_has_dalloca ctx ==> allocas_below_fmp t` mp_tac >>
-     qpat_assum `eval_operand op' t = SOME _` mp_tac >>
+     qpat_assum `eval_operand destruct_operand t = SOME _` mp_tac >>
      POP_ASSUM_LIST (K all_tac) >> strip_tac >>
      simp[step_inst_base_opcode_eqs, mk_inst_def, eval_operands_def] >>
      rpt (COND_CASES_TAC >> simp[LET_THM]) >>

@@ -5057,6 +5057,40 @@ Proof
   shape_under_tac shape_step_emit_void_plain_mode `R` >> shape_opcode_tac
 QED
 
+Theorem compile_abi_decode_end_check_shape_mode[local]:
+  shape_mode_stable static R ==>
+  shape_mode_step static internal compiler_label
+    (\st. R st /\ EVERY (plain_operand st) [end_op;hi_op])
+    (compile_abi_decode_end_check end_op hi_op) (\u st. R st)
+Proof
+  strip_tac >> simp[abiEncoderTheory.compile_abi_decode_end_check_def] >>
+  shape_scalar_emit_bind_tac `R` `above` all_tac >>
+  shape_scalar_emit_bind_tac `R` `ok` all_tac >>
+  shape_under_tac shape_step_emit_void_plain_mode `R` >> shape_opcode_tac
+QED
+
+Theorem compile_abi_decode_ptr_bound_shape_mode[local]:
+  shape_mode_stable static R ==>
+  shape_mode_step static internal compiler_label
+    (\st. R st /\ EVERY (plain_operand st) [ptr_op;parent_op;hi_op])
+    (compile_abi_decode_ptr_bound ptr_op parent_op hi_op) (\u st. R st)
+Proof
+  strip_tac >> simp[abiEncoderTheory.compile_abi_decode_ptr_bound_def] >>
+  qmatch_goalsub_abbrev_tac `shape_mode_step static internal compiler_label P _ _` >>
+  `shape_mode_stable static P` by
+    (simp[Abbr `P`] >> ho_match_mp_tac shape_stable_conj_mode >> simp[] >>
+     mp_tac (Q.SPEC `[ptr_op;parent_op;hi_op]` shape_stable_plain_operands_mode) >> simp[]) >>
+  shape_scalar_emit_bind_tac `P` `underflow` (simp[Abbr `P`]) >>
+  qmatch_goalsub_abbrev_tac `shape_mode_step static internal compiler_label LowerFrame _ _` >>
+  `shape_mode_stable static LowerFrame` by
+    (simp[Abbr `LowerFrame`] >> ho_match_mp_tac shape_stable_conj_mode >> simp[] >>
+     mp_tac (Q.SPEC `[underflow]` shape_stable_plain_operands_mode) >> simp[]) >>
+  shape_scalar_emit_bind_tac `LowerFrame` `above` (simp[Abbr `LowerFrame`, Abbr `P`]) >>
+  shape_scalar_emit_bind_tac `R` `bad` (simp[Abbr `LowerFrame`, Abbr `P`]) >>
+  shape_scalar_emit_bind_tac `R` `ok` all_tac >>
+  shape_under_tac shape_step_emit_void_plain_mode `R` >> shape_opcode_tac
+QED
+
 fun decode_shape_load_bind_tac frame name normalize =
   shape_scalar_emit_bind_tac frame name
     (normalize >>
@@ -5065,7 +5099,7 @@ fun decode_shape_load_bind_tac frame name normalize =
 
 Theorem compile_getelemptr_abi_shape_supported_mode[local]:
   (load_opc = MLOAD \/ load_opc = CALLDATALOAD \/ load_opc = DLOAD) /\ shape_mode_stable static R ==>
-  shape_mode_step static internal compiler_label (\st. R st /\ EVERY (plain_operand st) [src_op;base_op])
+  shape_mode_step static internal compiler_label (\st. R st /\ EVERY (plain_operand st) [src_op;base_op;hi_op])
     (compile_getelemptr_abi src_op is_dyn abi_offset load_opc base_op hi_op)
     (\v st. R st /\ plain_operand st v)
 Proof
@@ -5074,7 +5108,7 @@ Proof
   qmatch_goalsub_abbrev_tac `shape_mode_step static internal compiler_label P _ _` >>
   `shape_mode_stable static P` by
     (simp[Abbr `P`] >> ho_match_mp_tac shape_stable_conj_mode >> simp[] >>
-     mp_tac (Q.SPEC `[src_op;base_op]` shape_stable_plain_operands_mode) >> simp[]) >>
+     mp_tac (Q.SPEC `[src_op;base_op;hi_op]` shape_stable_plain_operands_mode) >> simp[]) >>
   shape_scalar_emit_bind_tac `P` `head_op` (simp[Abbr `P`]) >>
   reverse (Cases_on `is_dyn`) >> simp[]
   >- (irule shape_step_return_mode >> simp[Abbr `P`]) >>
@@ -5092,9 +5126,8 @@ Proof
   qexists_tac `\u st. ActualFrame st` >> conj_tac
   >- (Cases_on `hi_op = Lit 0w` >> simp[]
       >- (irule shape_step_return_mode >> simp[]) >>
-      shape_scalar_emit_bind_tac `ActualFrame` `underflow` (simp[Abbr `ActualFrame`, Abbr `P`]) >>
-      shape_scalar_emit_bind_tac `ActualFrame` `ok_op` all_tac >>
-      shape_under_tac shape_step_emit_void_plain_mode `ActualFrame` >> shape_opcode_tac) >>
+      shape_under_tac compile_abi_decode_ptr_bound_shape_mode `ActualFrame` >>
+      simp[Abbr `ActualFrame`, Abbr `P`]) >>
   gen_tac >> simp[] >> irule shape_step_return_mode >> simp[Abbr `ActualFrame`, Abbr `P`]
 QED
 
@@ -5125,9 +5158,11 @@ Proof
   qexists_tac `\u st. PtrFrame st` >> conj_tac
   >- (Cases_on `hi_op = Lit 0w` >> simp[]
       >- (irule shape_step_return_mode >> simp[]) >>
-      shape_scalar_emit_bind_tac `PtrFrame` `bad_op` (simp[Abbr `PtrFrame`, Abbr `P`]) >>
-      shape_scalar_emit_bind_tac `PtrFrame` `ok_op` all_tac >>
-      shape_scalar_assert_tac `PtrFrame` >>
+      match_mp_tac shape_step_ignore_bind_mode >> qexists_tac `\u st. PtrFrame st` >> conj_tac
+      >- (shape_under_tac compile_abi_decode_ptr_bound_shape_mode `PtrFrame` >>
+          simp[Abbr `PtrFrame`, Abbr `P`]) >>
+      gen_tac >> simp[] >> Cases_on `load_opc = MLOAD` >> simp[]
+      >- (irule shape_step_return_mode >> simp[]) >>
       shape_scalar_emit_bind_tac `PtrFrame` `end_op` (simp[Abbr `PtrFrame`]) >>
       shape_under_tac compile_abi_decode_range_check_shape_mode `PtrFrame` >>
       simp[Abbr `PtrFrame`, Abbr `P`]) >>
@@ -5138,14 +5173,15 @@ Theorem compile_abi_decode_head_shape_mode[local]:
   shape_mode_stable static R ==>
   shape_mode_step static internal compiler_label
     (\st. R st /\ EVERY (plain_operand st) [src_op;hi_op])
-    (if hi_op = Lit 0w then return (Lit 0w)
+    (if hi_op = Lit 0w \/ load_opc = MLOAD then return (Lit 0w)
      else do head_end <- emit_op ADD [src_op; Lit 32w];
              compile_abi_decode_range_check src_op head_end hi_op;
              return head_end od)
     (\v st. R st /\ plain_operand st v)
 Proof
   strip_tac >> IF_CASES_TAC
-  >- (irule shape_step_return_mode >> simp[]) >>
+  >- (irule shape_step_return_mode >>
+      simp[plain_operand_def, stackPlanTypesTheory.is_label_operand_def]) >>
   qmatch_goalsub_abbrev_tac `shape_mode_step static internal compiler_label P _ _` >>
   `shape_mode_stable static P` by
     (simp[Abbr `P`] >> ho_match_mp_tac shape_stable_conj_mode >> simp[] >>
@@ -5249,27 +5285,43 @@ Resume compile_abi_decode_shape_supported_mode[bytes_copy]:
   match_mp_tac shape_step_ignore_bind_mode >> qexists_tac `\u st. LenFrame st` >> conj_tac
   >- (Cases_on `hi_op = Lit 0w` >> simp[]
       >- (irule shape_step_return_mode >> simp[]) >>
+      Cases_on `load_opc = MLOAD` >> simp[]
+      >- (shape_scalar_emit_bind_tac `LenFrame` `head_end`
+            (simp[Abbr `LenFrame`, Abbr `AddrFrame`, Abbr `HeadFrame`, Abbr `P`]) >>
+          shape_scalar_emit_bind_tac `LenFrame` `item_end` (simp[Abbr `LenFrame`]) >>
+          shape_under_tac compile_abi_decode_end_check_shape_mode `LenFrame` >>
+          simp[Abbr `LenFrame`, Abbr `AddrFrame`, Abbr `HeadFrame`, Abbr `P`]) >>
       shape_scalar_emit_bind_tac `LenFrame` `data_end`
         (simp[Abbr `LenFrame`, Abbr `AddrFrame`, Abbr `HeadFrame`]) >>
       shape_under_tac compile_abi_decode_range_check_shape_mode `LenFrame` >>
       simp[Abbr `LenFrame`, Abbr `AddrFrame`, Abbr `HeadFrame`, Abbr `P`]) >>
-  gen_tac >> simp[] >> IF_CASES_TAC
-  >- (qpat_assum `load_opc = MLOAD \/ load_opc = CALLDATALOAD \/ load_opc = DLOAD` strip_assume_tac >>
-      simp[] >> shape_under_tac shape_step_emit_void_plain_mode `R` >>
+  gen_tac >> simp[] >> reverse (Cases_on `load_opc = MLOAD`) >> simp[]
+  >- (qpat_assum `load_opc = MLOAD \/ load_opc = CALLDATALOAD \/ load_opc = DLOAD`
+        strip_assume_tac >>
+      gvs[] >> shape_under_tac shape_step_emit_void_plain_mode `R` >>
       simp[Abbr `LenFrame`, Abbr `AddrFrame`, Abbr `HeadFrame`, Abbr `P`] >> shape_opcode_tac) >>
-  shape_scalar_emit_bind_tac `LenFrame` `len_up` (simp[Abbr `LenFrame`]) >>
-  qmatch_goalsub_abbrev_tac `shape_mode_step static internal compiler_label UpFrame _ _` >>
-  `shape_mode_stable static UpFrame` by
-    (simp[Abbr `UpFrame`] >> ho_match_mp_tac shape_stable_conj_mode >> simp[] >>
-     mp_tac (Q.SPEC `[len_up]` shape_stable_plain_operands_mode) >> simp[]) >>
-  shape_scalar_emit_bind_tac `UpFrame` `mask` all_tac >>
-  shape_scalar_emit_bind_tac `LenFrame` `data_sz` (simp[Abbr `UpFrame`]) >>
-  shape_scalar_emit_bind_tac `LenFrame` `last_word`
-    (simp[Abbr `LenFrame`, Abbr `AddrFrame`, Abbr `HeadFrame`, Abbr `P`]) >>
-  shape_scalar_assert_tac `LenFrame` >>
-  shape_scalar_emit_bind_tac `LenFrame` `copy_sz` (simp[Abbr `LenFrame`]) >>
+  shape_scalar_emit_bind_tac `AddrFrame` `len2` (simp[Abbr `LenFrame`, Abbr `AddrFrame`]) >>
+  qmatch_goalsub_abbrev_tac `shape_mode_step static internal compiler_label ReloadFrame _ _` >>
+  `shape_mode_stable static ReloadFrame` by
+    (simp[Abbr `ReloadFrame`] >> ho_match_mp_tac shape_stable_conj_mode >> simp[] >>
+     mp_tac (Q.SPEC `[len2]` shape_stable_plain_operands_mode) >> simp[]) >>
+  shape_scalar_emit_bind_tac `ReloadFrame` `copy_sz` (simp[Abbr `ReloadFrame`]) >>
+  qmatch_goalsub_abbrev_tac `shape_mode_step static internal compiler_label CopyFrame _ _` >>
+  `shape_mode_stable static CopyFrame` by
+    (simp[Abbr `CopyFrame`] >> ho_match_mp_tac shape_stable_conj_mode >> simp[] >>
+     mp_tac (Q.SPEC `[copy_sz]` shape_stable_plain_operands_mode) >> simp[]) >>
+  shape_scalar_emit_bind_tac `CopyFrame` `mask` all_tac >>
+  qmatch_goalsub_abbrev_tac `shape_mode_step static internal compiler_label MaskFrame _ _` >>
+  `shape_mode_stable static MaskFrame` by
+    (simp[Abbr `MaskFrame`] >> ho_match_mp_tac shape_stable_conj_mode >> simp[] >>
+     mp_tac (Q.SPEC `[mask]` shape_stable_plain_operands_mode) >> simp[]) >>
+  shape_scalar_emit_bind_tac `MaskFrame` `len_up` (simp[Abbr `MaskFrame`, Abbr `CopyFrame`, Abbr `ReloadFrame`]) >>
+  shape_scalar_emit_bind_tac `CopyFrame` `data_sz` (simp[Abbr `MaskFrame`]) >>
+  shape_scalar_emit_bind_tac `CopyFrame` `last_word`
+    (simp[Abbr `CopyFrame`, Abbr `ReloadFrame`, Abbr `AddrFrame`, Abbr `HeadFrame`, Abbr `P`]) >>
+  shape_scalar_assert_tac `CopyFrame` >>
   shape_under_tac shape_step_emit_void_plain_mode `R` >>
-  simp[Abbr `LenFrame`, Abbr `AddrFrame`, Abbr `HeadFrame`, Abbr `P`] >> shape_opcode_tac
+  simp[Abbr `CopyFrame`, Abbr `ReloadFrame`, Abbr `AddrFrame`, Abbr `HeadFrame`, Abbr `P`] >> shape_opcode_tac
 QED
 Resume compile_abi_decode_shape_supported_mode[array]:
   rpt (FIRST [gen_tac, disch_tac]) >> simp[Once abiEncoderTheory.compile_abi_decode_to_buf_def] >>
@@ -5304,7 +5356,13 @@ Resume compile_abi_decode_shape_supported_mode[array]:
   match_mp_tac shape_step_ignore_bind_mode >> qexists_tac `\u st. AddrFrame st` >> conj_tac
   >- (Cases_on `hi_op = Lit 0w` >> simp[]
       >- (irule shape_step_return_mode >> simp[Abbr `CntFrame`]) >>
-      shape_scalar_emit_bind_tac `CntFrame` `payload_sz` (simp[Abbr `CntFrame`]) >>
+      Cases_on `load_opc = MLOAD` >> simp[] >>
+      shape_scalar_emit_bind_tac `CntFrame` `payload_sz` (simp[Abbr `CntFrame`])
+      >- (shape_scalar_emit_bind_tac `CntFrame` `payload_len` all_tac >>
+          shape_scalar_emit_bind_tac `CntFrame` `item_end`
+            (simp[Abbr `CntFrame`, Abbr `AddrFrame`, Abbr `HeadFrame`, Abbr `P`]) >>
+          shape_under_tac compile_abi_decode_end_check_shape_mode `AddrFrame` >>
+          simp[Abbr `CntFrame`, Abbr `AddrFrame`, Abbr `HeadFrame`, Abbr `P`]) >>
       shape_scalar_emit_bind_tac `CntFrame` `payload_end`
         (simp[Abbr `CntFrame`, Abbr `AddrFrame`, Abbr `HeadFrame`]) >>
       shape_under_tac compile_abi_decode_range_check_shape_mode `AddrFrame` >>
@@ -5368,7 +5426,9 @@ Resume compile_abi_decode_shape_supported_mode[complex]:
      mp_tac (Q.SPEC `[dst;src_op;base_op;hi_op]` shape_stable_plain_operands_mode) >> simp[]) >>
   shape_scalar_emit_bind_tac `P` `item_end` (simp[Abbr `P`]) >>
   match_mp_tac shape_step_ignore_bind_mode >> qexists_tac `\u st. P st` >> conj_tac
-  >- (shape_under_tac compile_abi_decode_range_check_shape_mode `P` >> simp[Abbr `P`]) >>
+  >- (Cases_on `load_opc = MLOAD` >> simp[]
+      >- (shape_under_tac compile_abi_decode_end_check_shape_mode `P` >> simp[Abbr `P`]) >>
+      shape_under_tac compile_abi_decode_range_check_shape_mode `P` >> simp[Abbr `P`]) >>
   gen_tac >> simp[] >>
   first_assum (fn th => shape_under_tac th `R`) >> simp[Abbr `P`]
 QED
@@ -5526,15 +5586,20 @@ Proof
     (simp[Abbr `LenFrame`] >> ho_match_mp_tac shape_stable_conj_mode >> simp[] >>
      mp_tac (Q.SPEC `[data_len]` shape_stable_plain_operands_mode) >> simp[]) >>
   shape_scalar_emit_bind_tac `LenFrame` `data_ptr` (simp[Abbr `LenFrame`, Abbr `P`]) >>
+  qmatch_goalsub_abbrev_tac `shape_mode_step static internal compiler_label PtrFrame _ _` >>
+  `shape_mode_stable static PtrFrame` by
+    (simp[Abbr `PtrFrame`] >> ho_match_mp_tac shape_stable_conj_mode >> simp[] >>
+     mp_tac (Q.SPEC `[data_ptr]` shape_stable_plain_operands_mode) >> simp[]) >>
+  shape_scalar_emit_bind_tac `PtrFrame` `hi` (simp[Abbr `PtrFrame`, Abbr `LenFrame`]) >>
   qmatch_goalsub_abbrev_tac `shape_mode_step static internal compiler_label DataFrame _ _` >>
   `shape_mode_stable static DataFrame` by
     (simp[Abbr `DataFrame`] >> ho_match_mp_tac shape_stable_conj_mode >> simp[] >>
-     mp_tac (Q.SPEC `[data_ptr]` shape_stable_plain_operands_mode) >> simp[]) >>
+     mp_tac (Q.SPEC `[hi]` shape_stable_plain_operands_mode) >> simp[]) >>
   match_mp_tac shape_step_ignore_bind_mode >> qexists_tac `\u st. DataFrame st` >> conj_tac
   >- (IF_CASES_TAC
-      >- (shape_scalar_emit_bind_tac `DataFrame` `valid` (simp[Abbr `DataFrame`, Abbr `LenFrame`]) >>
+      >- (shape_scalar_emit_bind_tac `DataFrame` `valid` (simp[Abbr `DataFrame`, Abbr `PtrFrame`, Abbr `LenFrame`]) >>
           shape_under_tac shape_step_emit_void_plain_mode `DataFrame` >> shape_opcode_tac) >>
-      shape_scalar_emit_bind_tac `DataFrame` `lt_min` (simp[Abbr `DataFrame`, Abbr `LenFrame`]) >>
+      shape_scalar_emit_bind_tac `DataFrame` `lt_min` (simp[Abbr `DataFrame`, Abbr `PtrFrame`, Abbr `LenFrame`]) >>
       qmatch_goalsub_abbrev_tac `shape_mode_step static internal compiler_label MinFrame _ _` >>
       `shape_mode_stable static MinFrame` by
         (simp[Abbr `MinFrame`] >> ho_match_mp_tac shape_stable_conj_mode >> simp[] >>
@@ -5544,7 +5609,7 @@ Proof
       `shape_mode_stable static GeFrame` by
         (simp[Abbr `GeFrame`] >> ho_match_mp_tac shape_stable_conj_mode >> simp[] >>
          mp_tac (Q.SPEC `[ge_min]` shape_stable_plain_operands_mode) >> simp[]) >>
-      shape_scalar_emit_bind_tac `GeFrame` `gt_max` (simp[Abbr `GeFrame`, Abbr `DataFrame`, Abbr `LenFrame`]) >>
+      shape_scalar_emit_bind_tac `GeFrame` `gt_max` (simp[Abbr `GeFrame`, Abbr `DataFrame`, Abbr `PtrFrame`, Abbr `LenFrame`]) >>
       shape_scalar_emit_bind_tac `GeFrame` `le_max` all_tac >>
       shape_scalar_emit_bind_tac `DataFrame` `valid` (simp[Abbr `GeFrame`]) >>
       shape_under_tac shape_step_emit_void_plain_mode `DataFrame` >> shape_opcode_tac) >>
@@ -5566,10 +5631,10 @@ Resume lower_abi_decode_shape_mode[decode_wrapper_finish]:
      mp_tac (Q.SPEC `[out_buf_alloc.buf_operand]` shape_stable_plain_operands_mode) >> simp[]) >>
   match_mp_tac shape_step_ignore_bind_mode >> qexists_tac `\u st. BufFrame st` >> conj_tac
   >- (shape_under_tac (cj 1 compile_abi_decode_shape_supported_mode) `BufFrame` >>
-      simp[Abbr `BufFrame`, Abbr `DataFrame`, Abbr `LenFrame`, plain_operand_def,
+      simp[Abbr `BufFrame`, Abbr `DataFrame`, Abbr `PtrFrame`, Abbr `LenFrame`, plain_operand_def,
            stackPlanTypesTheory.is_label_operand_def]) >>
   gen_tac >> simp[] >> irule shape_step_return_mode >>
-  simp[Abbr `BufFrame`, Abbr `DataFrame`, Abbr `LenFrame`, Abbr `P`]
+  simp[Abbr `BufFrame`, Abbr `DataFrame`, Abbr `PtrFrame`, Abbr `LenFrame`, Abbr `P`]
 QED
 Finalise lower_abi_decode_shape_mode[local]
 
@@ -7609,7 +7674,8 @@ Proof
   shape_call_jump_tac `P` >> shape_call_block_tac `P` >>
   match_mp_tac shape_step_bind_mode >> qexists_tac `\v st. P st /\ plain_operand st v` >> conj_tac
   >- (shape_under_tac compile_return_value_decode_shape_mode `P` >> simp[Abbr `P`]) >>
-  qx_gen_tac `hi` >> simp[] >>
+  qx_gen_tac `payload_bound` >> simp[] >>
+  shape_scalar_emit_bind_tac `P` `hi` (simp[Abbr `P`]) >>
   shape_call_effect_tac `P`
     (shape_under_tac (cj 1 compile_abi_decode_shape_supported_mode) `P` >>
      simp[Abbr `P`, plain_operand_def, stackPlanTypesTheory.is_label_operand_def]) >>
@@ -7849,7 +7915,8 @@ Resume compile_external_call_kwargs_shape_under_mode[return_value]:
      mp_tac (Q.SPEC `[result_buf.buf_operand]` shape_stable_plain_operands_mode) >> simp[]) >>
   match_mp_tac shape_step_bind_mode >> qexists_tac `\v st. ResultFrame st /\ plain_operand st v` >> conj_tac
   >- (shape_under_tac compile_return_value_decode_shape_mode `ResultFrame` >> simp[Abbr `ResultFrame`, Abbr `B`]) >>
-  gen_tac >> simp[] >>
+  qx_gen_tac `payload_bound` >> simp[] >>
+  shape_scalar_emit_bind_tac `ResultFrame` `hi` (simp[Abbr `ResultFrame`, Abbr `B`]) >>
   shape_call_effect_tac `ResultFrame`
     (shape_under_tac (cj 1 compile_abi_decode_shape_supported_mode) `ResultFrame` >>
      simp[Abbr `ResultFrame`, Abbr `B`, plain_operand_def, stackPlanTypesTheory.is_label_operand_def]) >>
@@ -10204,7 +10271,7 @@ Resume compile_call_raw_call_shape_mode[memory]:
   >- (irule shape_step_conseq_mode >> irule_at Any shape_step_emit_op_plain_mode >>
       qexists_tac `LenPre` >>
       simp[Abbr `LenPre`, Abbr `MemPre`, lowered_inst_mode_ok_def, mk_inst_def,
-        raw_opcode_ok_def, inst_shape_ok_def, label_positions_ok_def,
+        raw_opcode_ok_def, inst_shape_ok_def, label_positions_ok_def, operand_case_not_label,
         inst_jump_labels_ok_def, is_read0_opcode_def,
         is_terminator_def, is_param_opcode_def, plain_operand_def,
         stackPlanTypesTheory.is_label_operand_def]) >>
@@ -10512,7 +10579,7 @@ Resume compile_create_proxy_buf_shape_mode[preamble_offset]:
   simp[Abbr `A`, Abbr `B`, label_or_plain_def, plain_operand_def,
        stackPlanTypesTheory.is_label_operand_def, lowered_inst_mode_ok_def,
        raw_opcode_ok_def, inst_shape_ok_def, mk_inst_def,
-       label_positions_ok_def, inst_jump_labels_ok_def,
+       label_positions_ok_def, operand_case_not_label, inst_jump_labels_ok_def,
        is_terminator_def, is_param_opcode_def, is_read0_opcode_def]
 QED
 Resume compile_create_proxy_buf_shape_mode[post_offset]:
@@ -10523,7 +10590,7 @@ Resume compile_create_proxy_buf_shape_mode[post_offset]:
   simp[Abbr `A`, Abbr `B`, label_or_plain_def, plain_operand_def,
        stackPlanTypesTheory.is_label_operand_def, lowered_inst_mode_ok_def,
        raw_opcode_ok_def, inst_shape_ok_def, mk_inst_def,
-       label_positions_ok_def, inst_jump_labels_ok_def,
+       label_positions_ok_def, operand_case_not_label, inst_jump_labels_ok_def,
        is_terminator_def, is_param_opcode_def, is_read0_opcode_def]
 QED
 Resume compile_create_proxy_buf_shape_mode[store_target]:
@@ -10831,7 +10898,7 @@ Resume compile_create_snapshot_memory_shape_mode[snapshot_add]:
   conj_tac >- (mp_tac (Q.SPEC `[dst;src]` shape_stable_plain_operands_mode) >> simp[]) >>
   simp[plain_operand_def, stackPlanTypesTheory.is_label_operand_def,
     lowered_inst_mode_ok_def, raw_opcode_ok_def, inst_shape_ok_def,
-    mk_inst_def, label_positions_ok_def, inst_jump_labels_ok_def,
+    mk_inst_def, label_positions_ok_def, operand_case_not_label, inst_jump_labels_ok_def,
     is_terminator_def, is_param_opcode_def, is_read0_opcode_def]
 QED
 Finalise compile_create_snapshot_memory_shape_mode[local]
@@ -10964,7 +11031,7 @@ Resume compile_raw_create_shape_mode[raw_data]:
     simp[shape_mode_stable_def] >> metis_tac[plain_operand_mono_mode]) >>
   simp[Abbr `B`, plain_operand_def, stackPlanTypesTheory.is_label_operand_def,
     lowered_inst_mode_ok_def, raw_opcode_ok_def, inst_shape_ok_def,
-    mk_inst_def, label_positions_ok_def, inst_jump_labels_ok_def,
+    mk_inst_def, label_positions_ok_def, operand_case_not_label, inst_jump_labels_ok_def,
     is_terminator_def, is_param_opcode_def, is_read0_opcode_def]
 QED
 Resume compile_raw_create_shape_mode[raw_salt]:
@@ -11014,7 +11081,7 @@ Resume compile_raw_create_shape_mode[raw_destination]:
   qexists_tac `D` >> simp[] >>
   simp[Abbr `D`, Abbr `A`, Abbr `C`, plain_operand_def, stackPlanTypesTheory.is_label_operand_def,
     lowered_inst_mode_ok_def, raw_opcode_ok_def, inst_shape_ok_def,
-    mk_inst_def, label_positions_ok_def, inst_jump_labels_ok_def,
+    mk_inst_def, label_positions_ok_def, operand_case_not_label, inst_jump_labels_ok_def,
     is_terminator_def, is_param_opcode_def, is_read0_opcode_def] >>
   Cases_on `len` >> simp[stackPlanTypesTheory.is_label_operand_def]
 QED
@@ -11028,7 +11095,7 @@ Resume compile_raw_create_shape_mode[raw_total]:
   qexists_tac `D` >> simp[] >>
   simp[Abbr `D`, Abbr `A`, Abbr `C`, plain_operand_def, stackPlanTypesTheory.is_label_operand_def,
     lowered_inst_mode_ok_def, raw_opcode_ok_def, inst_shape_ok_def,
-    mk_inst_def, label_positions_ok_def, inst_jump_labels_ok_def,
+    mk_inst_def, label_positions_ok_def, operand_case_not_label, inst_jump_labels_ok_def,
     is_terminator_def, is_param_opcode_def, is_read0_opcode_def] >>
   Cases_on `args_len` >> simp[stackPlanTypesTheory.is_label_operand_def]
 QED
@@ -15324,37 +15391,6 @@ Proof
   strip_tac >> drule_all plain_operand_mono_mode >> simp[]
 QED
 
-Theorem compile_internal_param_decls_shape_mode[local]:
-  !params idx.
-    shape_mode_step static T compiler_label (\st. T)
-      (compile_internal_param_decls params idx)
-      (\r st. EVERY (\(name,is_stack,op). plain_operand st op) (FST r))
-Proof
-  Induct_on `params`
-  >- (gen_tac >> simp[compile_internal_param_decls_def] >>
-      irule shape_step_return_mode >> simp[]) >>
-  gen_tac >> PairCases_on `h` >> gen_tac >>
-  simp[compile_internal_param_decls_def] >>
-  irule shape_step_bind_mode >>
-  qexists_tac `\op st. plain_operand st op` >> reverse conj_tac
-  >- (mp_tac (Q.SPECL [`T`, `compiler_label`, `\st. T`, `PARAM`,
-          `[Lit (n2w idx)]`] shape_step_emit_op_mode) >>
-      simp[shape_mode_stable_def, label_or_plain_def, plain_operand_def,
-           stackPlanTypesTheory.is_label_operand_def, lowered_inst_mode_ok_def, mk_inst_def,
-           raw_opcode_ok_def, inst_shape_ok_def, inst_jump_labels_ok_def,
-           is_read0_opcode_def, label_positions_ok_def, operand_case_not_label, is_terminator_def]) >>
-  gen_tac >> BETA_TAC >> irule shape_step_bind_mode >>
-  qexists_tac `\r st. plain_operand st x /\
-    EVERY (\(name,is_stack,op). plain_operand st op) (FST r)` >>
-  conj_tac
-  >- (gen_tac >> BETA_TAC >> irule shape_step_return_mode >> simp[]) >>
-  first_x_assum (qspec_then `idx + 1` assume_tac) >>
-  drule shape_step_frame_mode >>
-  disch_then (qspec_then `\st. plain_operand st x` mp_tac) >>
-  simp[] >> disch_then irule >>
-  rw[shape_mode_stable_def] >> metis_tac[plain_operand_mono_mode]
-QED
-
 Theorem cenv_shape_ok_var_update_mode[local]:
   !st cenv op name sz.
     cenv_shape_mode_ok static st cenv /\ plain_operand st op ==>
@@ -15513,30 +15549,6 @@ val intfn_emit_simps =
    mk_inst_def, raw_opcode_ok_def, inst_shape_ok_def, inst_jump_labels_ok_def,
    is_read0_opcode_def, label_positions_ok_def, operand_case_not_label, is_terminator_def];
 
-
-Theorem internal_cenv_install_shape_mode[local]:
-  !cenv rb pc st.
-    (cenv_static_mode_ok static) cenv /\
-    (case rb of NONE => T | SOME op => plain_operand st op) /\
-    retpc_operand st pc ==>
-    cenv_shape_mode_ok static st
-      (cenv with <|ce_return_buf :=
-        (case (rb,cenv.ce_return_buf) of
-          (SOME op,SOME (MemLoc off sz)) => SOME (PtrVar op sz)
-        | _ => cenv.ce_return_buf);
-        ce_return_pc := SOME (PtrVar pc 0)|>)
-Proof
-  rpt gen_tac >> strip_tac >>
-  `cenv_shape_mode_ok static st
-     (cenv with <|ce_return_pc := NONE; ce_ctor_exit_label := NONE|>)` by
-    (irule cenv_static_ok_shape_ok_mode >>
-     gvs[cenv_static_mode_ok_def] >> metis_tac[]) >>
-  `!loc. cenv.ce_return_buf = SOME loc ==> ?off sz. loc = MemLoc off sz`
-    by metis_tac[cenv_static_mode_ok_def] >>
-  fs[cenv_shape_mode_ok_def] >>
-  Cases_on `rb` >> Cases_on `cenv.ce_return_buf` >>
-  rw[loc_shape_ok_def] >> res_tac >> gvs[loc_shape_ok_def]
-QED
 
 Theorem internal_fallthrough_shape_mode[local]:
   !pc ret_type is_nr nkey use_trans is_view.
@@ -15707,17 +15719,83 @@ Proof
   metis_tac[emit_op_facts]
 QED
 
-Theorem compile_internal_param_decls_keep_bb[local]:
-  !params idx st x st'.
-    compile_internal_param_decls params idx st = (x, st') ==>
+Triviality materialize_prologue_arg_frame:
+  !name stack op cenv st cenv' st'.
+    materialize_internal_params cenv [(name,stack,op)] st = (cenv',st') ==>
+    materialize_internal_params
+      (cenv with <|ce_return_pc := NONE; ce_ctor_exit_label := NONE|>)
+      [(name,stack,op)] st =
+      (cenv' with <|ce_return_pc := NONE; ce_ctor_exit_label := NONE|>,st') /\
     st'.cs_current_bb = st.cs_current_bb
 Proof
-  Induct_on `params`
-  >- simp[compile_internal_param_decls_def, comp_return_def] >>
-  qx_gen_tac `h` >> PairCases_on `h` >> rpt gen_tac >>
-  simp[compile_internal_param_decls_def, comp_bind_def, comp_return_def] >>
-  pairarg_tac >> simp[] >> pairarg_tac >> simp[] >> strip_tac >> gvs[] >>
-  drule emit_op_keep_bb >> first_x_assum drule >> simp[]
+  rpt gen_tac >> Cases_on `stack` >>
+  Cases_on `FLOOKUP cenv.ce_vars name` >>
+  simp[materialize_internal_params_def, comp_return_def] >>
+  strip_tac >> gvs[comp_return_def] >>
+  Cases_on `x` >>
+  gvs[emit_op_def, emit_void_def, comp_bind_def, comp_ignore_bind_def,
+      comp_return_def, fresh_id_def, fresh_var_def, emit_def]
+QED
+
+Triviality materialize_prologue_arg_shape_mode:
+  !name stack op cenv.
+    shape_mode_step static T compiler_label
+      (\st. cenv_shape_mode_ok static st
+        (cenv with <|ce_return_pc := NONE; ce_ctor_exit_label := NONE|>) /\
+        plain_operand st op)
+      (materialize_internal_params cenv [(name,stack,op)])
+      (\cenv' st. cenv_shape_mode_ok static st
+        (cenv' with <|ce_return_pc := NONE; ce_ctor_exit_label := NONE|>))
+Proof
+  rpt gen_tac >>
+  mp_tac (Q.SPECL [`[(name,stack,op)]`,
+    `cenv with <|ce_return_pc := NONE; ce_ctor_exit_label := NONE|>`]
+    materialize_internal_params_shape_mode) >>
+  simp[shape_mode_step_def] >> strip_tac >> rpt gen_tac >> strip_tac >>
+  drule materialize_prologue_arg_frame >> strip_tac >>
+  first_x_assum (drule_at (Pat `materialize_internal_params _ _ _ = _`)) >> simp[]
+QED
+
+Triviality compile_internal_prologue_args_shape_mode:
+  !params cenv idx.
+    shape_mode_step static T compiler_label
+      (\st. cenv_shape_mode_ok static st
+        (cenv with <|ce_return_pc := NONE; ce_ctor_exit_label := NONE|>))
+      (compile_internal_prologue_args cenv params idx)
+      (\r st. cenv_shape_mode_ok static st
+        (FST r with <|ce_return_pc := NONE; ce_ctor_exit_label := NONE|>))
+Proof
+  Induct
+  >- (simp[compile_internal_prologue_args_def] >>
+      rpt gen_tac >> irule shape_step_return_mode >> simp[]) >>
+  gen_tac >> PairCases_on `h` >> rpt gen_tac >>
+  simp[compile_internal_prologue_args_def] >>
+  irule shape_step_bind_mode >> qexists_tac
+    `\op st. cenv_shape_mode_ok static st
+      (cenv with <|ce_return_pc := NONE; ce_ctor_exit_label := NONE|>) /\
+      plain_operand st op` >> reverse conj_tac
+  >- (mp_tac (Q.SPECL [`T`, `compiler_label`,
+       `\st. cenv_shape_mode_ok static st
+         (cenv with <|ce_return_pc := NONE; ce_ctor_exit_label := NONE|>)`,
+       `PARAM`, `[Lit (n2w idx)]`] shape_step_emit_op_mode) >>
+      simp(cenv_shape_ok_stable_mode :: intfn_emit_simps)) >>
+  gen_tac >> BETA_TAC >> irule shape_step_bind_mode >>
+  qexists_tac `\cenv' st. cenv_shape_mode_ok static st
+    (cenv' with <|ce_return_pc := NONE; ce_ctor_exit_label := NONE|>)` >>
+  simp[materialize_prologue_arg_shape_mode]
+QED
+
+Triviality compile_internal_prologue_args_keep_bb:
+  !params cenv idx st res st'.
+    compile_internal_prologue_args cenv params idx st = (res,st') ==>
+    st'.cs_current_bb = st.cs_current_bb
+Proof
+  Induct >- simp[compile_internal_prologue_args_def, comp_return_def] >>
+  gen_tac >> PairCases_on `h` >> rpt gen_tac >>
+  simp[compile_internal_prologue_args_def, comp_bind_def] >>
+  pairarg_tac >> simp[] >> pairarg_tac >> simp[] >> strip_tac >>
+  drule emit_op_keep_bb >> strip_tac >> first_x_assum drule >> strip_tac >>
+  drule materialize_prologue_arg_frame >> simp[]
 QED
 
 (* The PARAM/RETPC_PARAM prologue, then the body via compile_stmt_shape with
@@ -15735,95 +15813,81 @@ Proof
   rpt gen_tac >> strip_tac >>
   rename1 `~supported_stmts_expr_exists (expr_shape_root_mode static) ss` >>
   simp[Once compile_internal_function_def, internal_comp_bind_return] >>
-  irule shape_step_bind_mode >>
-  qexists_tac `\rb st. (case rb of NONE => T | SOME op => plain_operand st op) /\
-    internal_label_ok st.cs_current_bb` >>
-  reverse conj_tac
-  >- (reverse (Cases_on `has_ret_buf`) >> simp[]
-      >- (irule shape_step_return_mode >> simp[]) >>
-      irule shape_step_bind_mode >>
-      qexists_tac `\op st. plain_operand st op /\ internal_label_ok st.cs_current_bb` >>
-      conj_tac
-      >- (gen_tac >> BETA_TAC >> irule shape_step_return_mode >> simp[]) >>
-      mp_tac (Q.SPECL [`T`, `compiler_label`, `\st. T`, `PARAM`, `[Lit 0w]`]
-        shape_step_emit_op_mode) >> simp intfn_emit_simps >> strip_tac >>
-      drule_then (qspec_then `internal_label_ok` mp_tac) shape_step_keep_bb_mode >>
-      impl_tac >- MATCH_ACCEPT_TAC emit_op_keep_bb >> simp[]) >>
-  qx_gen_tac `rb` >> BETA_TAC >>
   irule shape_step_bind_mode >> qexists_tac
-    `\r st. ((case rb of NONE => T | SOME op => plain_operand st op) /\
-       EVERY (\(name,is_stack,op). plain_operand st op) (FST r)) /\
-       internal_label_ok st.cs_current_bb` >>
-  reverse conj_tac
-  >- (qspecl_then [`params`, `if has_ret_buf then 1 else 0`] assume_tac
-        compile_internal_param_decls_shape_mode >>
-      drule shape_step_frame_mode >> disch_then (qspec_then
-        `\st. case rb of NONE => T | SOME op => plain_operand st op` mp_tac) >>
-      simp[] >> impl_tac
-      >- (Cases_on `rb` >> simp[shape_mode_stable_def] >>
-          metis_tac[plain_operand_mono_mode]) >> strip_tac >>
+    `\imm st. (!b. imm = SOME b ==> plain_operand st b) /\
+      internal_label_ok st.cs_current_bb` >> reverse conj_tac
+  >- (qspecl_then [`is_ctor`, `imm_len`] assume_tac compile_internal_imm_alloc_shape_mode >>
       drule_then (qspec_then `internal_label_ok` mp_tac) shape_step_keep_bb_mode >>
-      impl_tac >- MATCH_ACCEPT_TAC compile_internal_param_decls_keep_bb >>
+      impl_tac
+      >- (rpt gen_tac >> IF_CASES_TAC >>
+          simp[compile_fixed_region_with_id_def, comp_bind_def, comp_ignore_bind_def,
+               comp_return_def, fresh_id_def, fresh_var_def, emit_def] >>
+          strip_tac >> gvs[]) >>
       simp[]) >>
+  qx_gen_tac `imm` >> BETA_TAC >>
+  qabbrev_tac `imm_ok = \st. !b. imm = SOME b ==> plain_operand st b` >>
+  `shape_mode_stable static imm_ok` by
+    (simp[Abbr `imm_ok`, shape_mode_stable_def] >> metis_tac[plain_operand_mono_mode]) >>
+  irule shape_step_bind_mode >> qexists_tac
+    `\rb st. (imm_ok st /\ (!op. rb = SOME op ==> plain_operand st op)) /\
+       internal_label_ok st.cs_current_bb` >> reverse conj_tac
+  >- suspend "return_param" >>
+  qx_gen_tac `rb` >> BETA_TAC >>
+  qabbrev_tac `P = \st. imm_ok st /\ (!op. rb = SOME op ==> plain_operand st op)` >>
+  `shape_mode_stable static P` by
+    (simp[Abbr `P`] >> ho_match_mp_tac shape_stable_conj_mode >>
+     simp[shape_mode_stable_def] >> metis_tac[plain_operand_mono_mode]) >>
+  irule shape_step_bind_mode >> qexists_tac
+    `\r st. (P st /\ cenv_shape_mode_ok static st
+       (FST r with <|ce_return_pc := NONE; ce_ctor_exit_label := NONE|>)) /\
+       internal_label_ok st.cs_current_bb` >> reverse conj_tac
+  >- suspend "args" >>
   qx_gen_tac `r` >> BETA_TAC >>
   irule shape_step_bind_mode >> qexists_tac
-    `\pc st. ((case rb of NONE => T | SOME op => plain_operand st op) /\
-       EVERY (\(name,is_stack,op). plain_operand st op) (FST r)) /\
+    `\pc st. (P st /\ cenv_shape_mode_ok static st
+       (FST r with <|ce_return_pc := NONE; ce_ctor_exit_label := NONE|>)) /\
        retpc_operand st pc` >> reverse conj_tac
   >- (ho_match_mp_tac shape_step_emit_op_retpc_mode >>
-      ho_match_mp_tac shape_stable_conj_mode >> conj_tac
-      >- (Cases_on `rb` >> simp[shape_mode_stable_def] >>
-          metis_tac[plain_operand_mono_mode]) >>
-      simp[shape_mode_stable_def, EVERY_MEM, pairTheory.FORALL_PROD] >>
-      metis_tac[plain_operand_mono_mode]) >>
-  qx_gen_tac `pc` >> BETA_TAC >>
-  qmatch_goalsub_abbrev_tac `shape_mode_step static T compiler_label P _ _` >>
-  `shape_mode_stable static P` by
-    (Cases_on `rb` >>
-     simp[Abbr `P`, shape_mode_stable_def, EVERY_MEM, pairTheory.FORALL_PROD] >>
-     metis_tac[plain_operand_mono_mode, retpc_operand_mono_mode]) >>
-  irule shape_step_bind_mode >> qexists_tac `\imm st. P st /\ (!b. imm = SOME b ==> plain_operand st b)` >> reverse conj_tac
-  >- (irule shape_step_frame_from_mode >> irule_at Any compile_internal_imm_alloc_shape_mode >>
-      qexists_tac `P` >> simp[]) >>
-  qx_gen_tac `imm` >> simp[Abbr `P`] >>
-  qmatch_goalsub_abbrev_tac `materialize_internal_params cenv1 _` >>
-  irule shape_step_bind_mode >> qexists_tac
-    `\cenv2 st. retpc_operand st pc /\ cenv_shape_mode_ok static st cenv2 /\
-       (!b. imm = SOME b ==> plain_operand st b) /\
-       cenv2.ce_return_pc = SOME (PtrVar pc 0)` >> reverse conj_tac
-  >- suspend "materialize"
-  >> qx_gen_tac `cenv2` >> BETA_TAC >> suspend "suffix"
+      ho_match_mp_tac shape_stable_conj_mode >>
+      simp[cenv_shape_ok_stable_mode]) >>
+  qx_gen_tac `pc` >> BETA_TAC >> suspend "suffix"
 QED
-Resume compile_internal_function_shape_mode[materialize]:
-  qspecl_then [`FST r`, `cenv1`] assume_tac materialize_internal_params_shape_mode >>
-  drule shape_step_frame_mode >>
-  disch_then (qspec_then `\st. retpc_operand st pc /\ (!b. imm = SOME b ==> plain_operand st b)` mp_tac) >>
-  impl_tac
-  >- (simp[shape_mode_stable_def] >> metis_tac[retpc_operand_mono_mode, plain_operand_mono_mode]) >>
-  strip_tac >> irule shape_step_conseq_mode >>
-  goal_assum (drule_at Any) >> simp[] >> conj_tac
-  >- simp[Abbr `cenv1`] >>
-  rpt strip_tac >> simp[] >>
-  mp_tac (Q.SPECL [`cenv`, `rb`, `pc`, `st`] internal_cenv_install_shape_mode) >>
-  simp[Abbr `cenv1`]
+
+Resume compile_internal_function_shape_mode[return_param]:
+  reverse (Cases_on `has_ret_buf`) >> simp[]
+  >- (irule shape_step_return_mode >> simp[]) >>
+  irule shape_step_bind_mode >>
+  qexists_tac `\op st. (imm_ok st /\ plain_operand st op) /\
+    internal_label_ok st.cs_current_bb` >> conj_tac
+  >- (gen_tac >> BETA_TAC >> irule shape_step_return_mode >> simp[]) >>
+  mp_tac (Q.SPECL [`T`, `compiler_label`, `imm_ok`, `PARAM`, `[Lit 0w]`]
+    shape_step_emit_op_mode) >> simp intfn_emit_simps >> strip_tac >>
+  drule_then (qspec_then `internal_label_ok` mp_tac) shape_step_keep_bb_mode >>
+  impl_tac >- MATCH_ACCEPT_TAC emit_op_keep_bb >> simp[]
 QED
-Theorem cenv_shape_ok_alloca_locals_mode[local]:
-  cenv_shape_mode_ok static st (cenv with ce_alloca_locals := enabled) =
-  cenv_shape_mode_ok static st cenv
-Proof
-  simp[cenv_shape_mode_ok_def]
+
+Resume compile_internal_function_shape_mode[args]:
+  qspecl_then [`params`, `cenv`, `if has_ret_buf then 1 else 0`] assume_tac
+    compile_internal_prologue_args_shape_mode >>
+  drule shape_step_frame_mode >> disch_then (qspec_then `P` mp_tac) >>
+  simp[] >> strip_tac >>
+  drule_then (qspec_then `internal_label_ok` mp_tac) shape_step_keep_bb_mode >>
+  impl_tac >- MATCH_ACCEPT_TAC compile_internal_prologue_args_keep_bb >>
+  strip_tac >> irule shape_step_conseq_mode >> goal_assum (drule_at Any) >>
+  simp[] >> rpt strip_tac >> irule cenv_static_ok_shape_ok_mode >>
+  fs[cenv_static_mode_ok_def] >> conj_tac >> first_assum ACCEPT_TAC
 QED
 
 Resume compile_internal_function_shape_mode[suffix]:
-  Cases_on `cenv2.ce_return_pc = SOME (PtrVar pc 0)`
-  >- (simp[comp_ignore_bind_def] >> irule shape_step_conseq_mode >>
-      irule_at Any (SRULE [comp_ignore_bind_def, comp_bind_assoc,
-        internal_comp_bind_return, cenv_shape_ok_alloca_locals_mode]
-        (Q.SPECL [`cenv`, `cenv2 with <|ce_imm_alloca := imm; ce_alloca_locals := T|>`]
-          internal_installed_body_suffix_shape_mode)) >>
-      simp[cenv_shape_ok_alloca_locals_mode] >> rpt strip_tac >> fs[] >>
-      irule cenv_shape_ok_install_imm_alloca_mode >> simp[cenv_shape_ok_alloca_locals_mode]) >>
-  simp[shape_mode_step_def]
+  qmatch_goalsub_abbrev_tac `compile_stmts body_env NoLoop` >>
+  `body_env.ce_return_pc = SOME (PtrVar pc 0)` by simp[Abbr `body_env`] >>
+  simp[comp_ignore_bind_def] >> irule shape_step_conseq_mode >>
+  irule_at Any (SRULE [comp_ignore_bind_def, comp_bind_assoc, internal_comp_bind_return]
+    (Q.SPECL [`cenv`, `body_env`] internal_installed_body_suffix_shape_mode)) >>
+  simp[] >> rpt strip_tac >> simp[Abbr `body_env`] >>
+  fs[Abbr `P`, Abbr `imm_ok`, cenv_shape_mode_ok_def, cenv_static_mode_ok_def] >>
+  Cases_on `rb` >> Cases_on `cenv.ce_return_buf` >>
+  gvs[loc_shape_ok_def] >> metis_tac[]
 QED
 Finalise compile_internal_function_shape_mode
 

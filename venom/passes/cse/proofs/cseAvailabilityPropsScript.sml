@@ -486,8 +486,10 @@ Proof
  drule_all cse_query_operands_closed >>
  disch_then (qspecl_then [`fuel`, `ctx`] strip_assume_tac) >>
  `j.inst_opcode ≠ INVOKE ∧ ¬is_alloca_op i.inst_opcode` by
-   (fs[] >> Cases_on `i.inst_opcode` >>
-    fs[avail_nonidempotent_def, is_nonidempotent_def, is_alloca_op_def]) >>
+   (fs[] >>
+    qpat_assum `¬avail_nonidempotent i.inst_opcode` mp_tac >>
+    POP_ASSUM_LIST (K ALL_TAC) >> Cases_on `i.inst_opcode` >>
+    simp[avail_nonidempotent_def, is_nonidempotent_def, is_alloca_op_def]) >>
  mp_tac (Q.INST [`i` |-> `j`, `n` |-> `fuel`, `s` |-> `s`,
                  `s'` |-> `s'`, `t'` |-> `t'`, `ctx` |-> `ctx`] cse_step_replay_var_frame) >>
  simp[] >> strip_tac >>

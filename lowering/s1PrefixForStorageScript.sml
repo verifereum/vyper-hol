@@ -58,6 +58,7 @@ Theorem for_storage_body_invoke_prefix:
       (ei with scopes :=
         fmupdate id <|assignable := F; type := tyv; value := v|>
           FEMPTY::ei.scopes) s /\
+  ghost_sites_placed ctx G s /\
   alloca_history func s /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
   (!fn inst u. frag_reachable ctx func s fn inst u ==> dalloca_fmp_headroom inst u) /\

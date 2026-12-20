@@ -171,7 +171,8 @@ Proof
      simp[Abbr `k`, GSYM markerTheory.Abbrev_def] >>
      conj_tac >- fs[MEM, is_terminator_def] >>
      irule EVERY_MONOTONIC >>
-     qexists_tac `\i. pure_decode_opcode i.inst_opcode \/ i.inst_opcode = ASSERT` >>
+     qexists_tac `\i. pure_decode_opcode i.inst_opcode \/ i.inst_opcode = ASSERT \/
+       i.inst_opcode = NOP /\ i.inst_operands = [] /\ i.inst_outputs = []` >>
      conj_tac >- metis_tac[decodeStopReachTheory.decode_opcode_silent] >>
      simp[Abbr `suffix`, dftDecodePairedReadTheory.anchored_window_opcodes]) >>
   `TAKE k (DROP u.vs_inst_idx cut.bb_instructions) =

@@ -32,7 +32,8 @@ Proof
     (fs[ricf_execution_invariant_def, ricf_heterogeneous_source_ledger_def] >>
      metis_tac[occ_frame_reachable_projection]) >>
   `~MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
-    ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT` by
+    ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT /\
+    inst.inst_opcode <> NOP` by
     simp[MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
          decodeAbortDefsTheory.operand_only_opcode_def] >>
   drule_all_then strip_assume_tac decodeStopReachTheory.frame_reachable_while_not_decode_stop >>
@@ -62,10 +63,10 @@ Proof
      (impl_tac >- simp[]) >> simp[]) >>
   `ld_shared_agree D s.vs_call_ctx.cc_address tn s t /\
    t.vs_call_ctx = s.vs_call_ctx` by
-    (`ricf_opaque_frame_agree fn D (ircf_dead (ricf_original_copy_ids C) s stk)
+    (`ricf_opaque_frame_agree (ctx_has_dalloca C) fn D (ircf_dead (ricf_original_copy_ids C) s stk)
        sites (ricf_complete_params PG s.vs_params) G tn s t` by
        fs[ricf_execution_invariant_def] >>
-     qpat_x_assum `ricf_opaque_frame_agree _ _ _ _ _ _ _ _ _` mp_tac >>
+     qpat_x_assum `ricf_opaque_frame_agree (ctx_has_dalloca C) _ _ _ _ _ _ _ _ _` mp_tac >>
      simp[ricf_opaque_frame_agree_def, ricf_frame_agree_def] >> strip_tac >>
      drule taint_agree_shared >> drule taint_agree_call_ctx >>
      simp[ricf_opaque_view_def, ld_shared_agree_def]) >>

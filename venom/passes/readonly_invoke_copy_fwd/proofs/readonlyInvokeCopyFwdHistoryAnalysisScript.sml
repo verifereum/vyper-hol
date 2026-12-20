@@ -92,12 +92,9 @@ QED
    bp_segment_from_ops_runtime_region requires bp_ptr_sound, a fixed
    location and evaluated address; its existential natural address also
    needs alignment with the actual w2n address (avoid word wrap ambiguity).
-   bp_analyze_fixpoint/invariant prove iteration contracts, not soundness
-   at arbitrary frame_reachable states.  bp_process_block_sound processes
-   a block starting from a sound input BP, needs fresh tracked outputs,
-   alloca freshness and PHI conditions, and yields the PROCESSED BP.  It
-   does not supply soundness of original bp_analyze at an interior state
-   after edits or under recursion.  No such new invariant is assumed here.
+   The bp_analyze_fixpoint and bp_analyze_invariant contracts concern
+   iteration. Relating the original analysis to interior states after
+   edits or recursive calls requires a separate runtime invariant.
 
    Sufficient remaining direct route: source provenance exclusion comes
    from HistorySource; selected-call descendant write exclusion comes

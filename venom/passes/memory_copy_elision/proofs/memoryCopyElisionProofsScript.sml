@@ -627,8 +627,10 @@ Triviality bp_handle_inst_fst_eq[local]:
     FST (bp_handle_inst bp inst) =
       (bp_get_ptrs (SND (bp_handle_inst bp inst)) out <> bp_get_ptrs bp out)
 Proof
-  rpt strip_tac >>
-  simp[bp_handle_inst_def, LET_THM]
+  rpt strip_tac >> simp[bp_handle_inst_def] >>
+  qmatch_goalsub_abbrev_tac `bp_add_possible_ptrs bp out ps` >>
+  simp[bp_add_possible_ptrs_def] >>
+  rpt IF_CASES_TAC >> simp[bp_get_ptrs_update]
 QED
 
 Triviality bp_handle_inst_fst_ext[local]:
@@ -3042,11 +3044,15 @@ Theorem tracked_read_metadata[local]:
       (load_opcode_addr_space inst.inst_opcode)).ml_offset = SOME k /\
         k < dimword (:256)
 Proof
-  rpt gen_tac >> Cases_on `inst.inst_opcode` >>
-  simp[is_load_fact_opcode_def, load_opcode_addr_space_def,
-       bp_get_read_location_def] >>
+  rpt gen_tac >>
+  `is_load_fact_opcode inst.inst_opcode ==>
+    inst.inst_opcode = SLOAD \/ inst.inst_opcode = TLOAD` by
+    (Cases_on `inst.inst_opcode` >> simp[is_load_fact_opcode_def]) >>
+  strip_tac >>
+  qpat_x_assum `is_load_fact_opcode _ ==> _` (drule_then DISJ_CASES_TAC) >>
+  fs[load_opcode_addr_space_def, bp_get_read_location_def] >>
   namedCases_on `inst.inst_operands` ["", "addr ops"] >>
-  simp[ml_is_fixed_def, ml_undefined_def] >>
+  fs[ml_is_fixed_def, ml_undefined_def] >>
   Cases_on `ops` >> simp[ml_is_fixed_def, ml_undefined_def] >>
   rpt strip_tac >> gvs[optionTheory.IS_SOME_EXISTS] >>
   drule_all bp_segment_absolute >> simp[] >> strip_tac >> gvs[] >>

@@ -4,9 +4,10 @@
  *)
 Theory o1ContractMakeSsaPtrOk
 Ancestors
+  makeSsaCurrentPlacementDefs
   ptrDiscipline pointerConfinedDefs pointerConfinedProps unitShapeDefs
   venomInst venomWf cfgWf o1PassContract makeSsaDefs makeSsaCurrentProps
-  makeSsaCurrentCfg makeSsaCurrentOrigin makeSsaCurrentWfSsa
+  makeSsaPresortShape makeSsaCurrentCfg makeSsaCurrentOrigin makeSsaCurrentWfSsa
   makeSsaCurrentInputOk makeSsaCurrentNonDegenerate
   allocaRemapSSA mem2varBlockSimHelpers
   venomWfProps fmpRestoreCheck fmpRestoreEraseProps makeSsaCurrentRestore
@@ -32,7 +33,7 @@ Definition mssa_inst_origin_def:
 End
 
 Theorem mssa_origin:
-  make_ssa_input_ok fn /\ fn_inst_wf fn /\ wf_function fn /\
+  make_ssa_precondition fn /\ fn_inst_wf fn /\ wf_function fn /\
   first_block_no_preds fn /\ first_block_no_phi fn /\
   ir_supply_covers_fn s fn /\ ir_supply_inst_ok s /\
   make_ssa_current_fn s fn = (fn',s') ==>
@@ -40,17 +41,17 @@ Theorem mssa_origin:
 Proof
   strip_tac >> rewrite_tac[mssa_inst_origin_def] >>
   irule make_ssa_current_fn_origin >>
-  gvs[make_ssa_input_ok_def] >> metis_tac[]
+  gvs[make_ssa_precondition_def] >> metis_tac[]
 QED
 
 Theorem mssa_wf_ssa:
-  make_ssa_input_ok fn /\ fn_inst_wf fn /\ wf_function fn /\
+  make_ssa_precondition fn /\ fn_inst_wf fn /\ wf_function fn /\
   first_block_no_preds fn /\ first_block_no_phi fn /\
   ir_supply_covers_fn s fn /\ ir_supply_inst_ok s /\
   make_ssa_current_fn s fn = (fn',s') ==> wf_ssa fn'
 Proof
   strip_tac >> irule make_ssa_current_fn_wf_ssa >>
-  gvs[make_ssa_input_ok_def] >> metis_tac[]
+  gvs[make_ssa_precondition_def] >> metis_tac[]
 QED
 
 Theorem mssa_no_entry_edge:
@@ -59,8 +60,7 @@ Theorem mssa_no_entry_edge:
   fn_entry_label fn' = SOME entry ==> !l. ~fn_cfg_edge fn' l entry
 Proof
   strip_tac >>
-  `ALL_DISTINCT (fn_labels fn)` by gvs[wf_function_def] >>
-  drule_all make_ssa_current_fn_cfg >> strip_tac >>
+  drule_all make_ssa_sorted_cfg >> strip_tac >>
   gvs[fn_entry_label_def, entry_block_def, AllCaseEqs()] >>
   gvs[first_block_no_preds_def, listTheory.EVERY_MEM, fn_cfg_edge_def] >>
   metis_tac[]
@@ -76,7 +76,7 @@ Proof
 QED
 
 Theorem mssa_entry_no_phi:
-  make_ssa_input_ok fn /\ fn_inst_wf fn /\ wf_function fn /\
+  make_ssa_precondition fn /\ fn_inst_wf fn /\ wf_function fn /\
   first_block_no_preds fn /\ first_block_no_phi fn /\
   ir_supply_covers_fn s fn /\ ir_supply_inst_ok s /\
   make_ssa_current_fn s fn = (fn',s') /\
@@ -778,14 +778,14 @@ Proof
 QED
 
 Theorem mssa_reachable_output_identity:
-  make_ssa_input_ok fn /\ fn_inst_wf fn /\ wf_function fn /\
+  make_ssa_precondition fn /\ fn_inst_wf fn /\ wf_function fn /\
   first_block_no_preds fn /\ first_block_no_phi fn /\
   ir_supply_covers_fn s fn /\ ir_supply_inst_ok s /\
   make_ssa_current_fn s fn = (fn',s') ==> reachable_fn fn' = fn'
 Proof
   strip_tac >> irule mssa_reachable_fn_identity >> conj_tac
   >- (irule make_ssa_current_fn_all_reachable >>
-      gvs[make_ssa_input_ok_def, wf_function_def] >> metis_tac[]) >>
+      gvs[make_ssa_precondition_def, wf_function_def] >> metis_tac[]) >>
   irule mssa_wf_ssa >> metis_tac[]
 QED
 
@@ -815,7 +815,7 @@ QED
    pointer operands (fn's clause and phi_pv_all_var fn), and has at least
    one (ASSIGN: origin; PHI: make_ssa_current_fn_phis_non_degenerate, and
    no PHI sits in the entry block: its pairs are CFG edges into the block,
-   make_ssa_current_fn_cfg, first_block_no_preds).
+   make_ssa_sorted_cfg, first_block_no_preds).
 
    Then each conjunct of fn_ptr_ok P fn' follows from fn's: per
    instruction through orig and forward inclusion; the LT/GT/EQ exemption
@@ -1320,7 +1320,7 @@ Proof
 QED
 
 Theorem make_ssa_current_fn_pre_fmp_syntax_ok:
-  make_ssa_input_ok fn /\ fn_inst_wf fn /\ wf_function fn /\
+  make_ssa_precondition fn /\ fn_inst_wf fn /\ wf_function fn /\
   first_block_no_preds fn /\ first_block_no_phi fn /\
   ir_supply_covers_fn s fn /\ ir_supply_inst_ok s /\
   make_ssa_current_fn s fn = (fn',s') /\ pre_fmp_syntax_ok fn ==>
@@ -1362,7 +1362,7 @@ Proof
 QED
 
 Theorem make_ssa_current_fn_ptr_ok:
-  make_ssa_input_ok fn /\ fn_inst_wf fn /\ wf_function fn /\
+  make_ssa_precondition fn /\ fn_inst_wf fn /\ wf_function fn /\
   first_block_no_preds fn /\ first_block_no_phi fn /\
   ir_supply_covers_fn s fn /\ ir_supply_inst_ok s /\
   make_ssa_current_fn s fn = (fn',s') /\ fn_ptr_ok P fn ==>

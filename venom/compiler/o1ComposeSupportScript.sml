@@ -210,9 +210,9 @@ Theorem chain_facts_zero:
 Proof
   strip_tac >> irule stage_ctx_zero >> conj_tac
   >- (qx_gen_tac `i` >> disch_tac >> first_x_assum drule >>
-      rewrite_tac[chain_facts_def] >> strip_tac >>
+      rewrite_tac[chain_facts_def, chain_facts_at_def] >> strip_tac >>
       drule fn_chain_length >> Cases_on `FST (EL i chains)` >> simp[]) >>
-  conj_tac >- (rpt strip_tac >> first_x_assum drule >> simp[chain_facts_def]) >>
+  conj_tac >- (rpt strip_tac >> first_x_assum drule >> simp[chain_facts_def, chain_facts_at_def]) >>
   simp[]
 QED
 
@@ -294,7 +294,7 @@ QED
 
 Theorem mapped_pass_stage:
   o1_step_contract rp pass /\
-  run_mapped_functions rp pass u s = SOME (u',s') /\
+  run_mapped_functions rp [pass] u s = SOME (u',s') /\
   o1_ctx_shape u.cu_context /\ ALL_DISTINCT (unit_label_namespace u) /\
   ir_supply_inst_ok s ==>
   unit_labels_wf u' /\ ir_supply_inst_ok s' /\ o1_ctx_shape u'.cu_context /\
@@ -386,8 +386,8 @@ QED
 
 Theorem o1_pre_walk_runs:
   run_pipeline_stages rp o1_pipeline_spec.ps_pre_walk_stages u s = SOME (u',s') ==>
-  ?mid t. run_mapped_functions rp (CFP_Simple VP_SimplifyCFG) u s = SOME (mid,t) /\
-    run_mapped_functions rp (CFP_Simple VP_DretDesugar) mid t = SOME (u',s')
+  ?mid t. run_mapped_functions rp [CFP_Simple VP_SimplifyCFG] u s = SOME (mid,t) /\
+    run_mapped_functions rp [CFP_Simple VP_DretDesugar] mid t = SOME (u',s')
 Proof
   simp[o1_pipeline_spec_def, run_pipeline_stages_def, run_pipeline_stage_def] >>
   simp[AllCaseEqs()] >> metis_tac[]

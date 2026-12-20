@@ -3,15 +3,15 @@ Theory venomPassesHol
 Ancestors
   venomPassDispatcherProps
   (* phi elimination *)
-  phiElim o2ContractPhiElimination
+  phiElim o2ContractPhiElimination phiElimReachability
   (* revert-to-assert *)
-  rta
+  rta rtaWeakSsa
   (* simple rewrite passes *)
   assertElim
   overflowElim
   literalsCodesize
-  removeUnused
-  concretizeMemLoc
+  removeUnused removeUnusedCarries
+  concretizeMemLoc concretizeReachability
   (* FmpLowering stage proof *)
   ctxSealAgree
   fmpStageReclaimSound
@@ -25,20 +25,21 @@ Ancestors
   (* lower dload/dloadbytes *)
   lowerDload
   (* branch optimization *)
-  branchOpt
+  branchOpt branchOptCarries
   (* single use expansion *)
   singleUseExpansion
   (* assert combiner *)
-  assertCombiner
+  assertCombiner acReachability
   (* affine folding *)
-  affineFolding o2ContractAffineFolding
+  affineFolding o2ContractAffineFolding affineFoldingWfSsa
   (* algebraic optimization *)
-  algebraicOpt
+  algebraicOpt algebraicOptWfSsa
   (* mem2var promotion *)
-  mem2var
+  mem2var mem2varDefiniteAssignment
   (* CFG structural passes *)
   tailMerge
   simplifyCfg
+  o2ScfgDjumpEqualFuel
   o1SimplifyCfgGasEvents
   cfgNorm
   o1ContractCfgNormCursorBlocks
@@ -47,21 +48,32 @@ Ancestors
   o1ContractCfgNormJointCursors
   (* O2 data-section layout and the split-DJMP CFGNormalization stage *)
   o2CfgNormCorrectness
+  o2ScfgDjumpLayout
   o2ContractCfgNormCursorCalls o2ContractCfgNormCursorProjection
   o2ContractCfgNormCursorReturns o2ContractCfgNormJointCursors
   (* O2 instruction shape, pass contracts and data-reference obligation *)
   o2FunctionInlinerContract o2PassDataRefs
+  o2FinalDataLabelResolve[qualified,ignore_grammar]
+  o2EntrySections[qualified,ignore_grammar]
+  o2LinearDataRefs[qualified,ignore_grammar]
+  o2RevertPayloadInstances
+  decodeWindowRun[qualified,ignore_grammar] decodeWindowStutter[qualified,ignore_grammar]
+  o2ScheduleDecomp[qualified,ignore_grammar]
   (* O2 per-function passes between FmpLowering and FmpPrune *)
   o2MiddleStretch
   o2FrameRunner
   (* memory passes *)
-  loadElim
+  loadElim o2DynRootsDefs loadElimRootDominance loadElimFrameVisits loadElimTableRootFresh
+  loadElimDynArith loadElimTraceOccurrences loadElimDynRooted
+  o2HistoryTraceBridge loadElimStaticRooted
   deadStoreElim
   memoryCopyElision
+  mmSsaCarries
   (* dataflow-driven passes *)
   assignElim
-  cse
-  sccp
+  cse cseWfSsa cseReachability
+  sccp sccpWeakSsa
+  o2SimplifyCfgPtr[qualified,ignore_grammar] o2SccpPtr[qualified,ignore_grammar] o2AssignElimPtr[qualified,ignore_grammar]
   (* interprocedural *)
   functionInliner functionInlinerSiteInv
   functionInlinerNamespace functionInlinerPhiTransport functionInlinerSourcePrefix
@@ -72,6 +84,7 @@ Ancestors
   functionInlinerLoweredSeedHistory functionInlinerBlueprintSuffix
   (* configured pipeline runner structural guarantees *)
   venomPipelineRunnerProps venomPipelineData
+  o2ScfgOpcodeChain
   (* dead function traversal *)
   dftCorrectnessFinal
   dftGasPrefixProvider
@@ -79,6 +92,8 @@ Ancestors
   (* invoke copy forwarding *)
   internalReturnCopyFwdProofs
   readonlyInvokeCopyFwdProofs
+  copyFwdOpcodes
+  forwardingPairParamLayout
   (* SSA insertion for variables absent from liveness *)
   o1LabelFlowOwnPreWalk
   o1LabelFlowOwnFirstSsa
@@ -88,7 +103,8 @@ Ancestors
   o1LabelFlowOwnWalk
   o1LabelFlowOwnCompose
   (* symbolic layout and label flow through the O1 pipeline *)
-  o1CodeEndOffset o2FmpProtectedLifetime o1LabelFlowCompose o1SymStaticPipeline o1SymStaticData
+  o1CodeEndPipelineLift o1CodeEndWalkCompose
+  o2FmpProtectedLifetime o1LabelFlowCompose o1SymStaticPipeline o1SymStaticData
   o1LabelFlowOwnLate
   (* symbolic assembly finalizers and their codegen correctness bridge *)
   asmOptNonemptyFinalizer codegenAsmOpt

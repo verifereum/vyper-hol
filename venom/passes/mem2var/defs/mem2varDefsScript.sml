@@ -17,8 +17,8 @@
  *   m2v_can_promote_alloca      — check that every use is an address use
  *   m2v_promote_inst            — promote a single alloca use
  *   m2v_transform_function_checked — checked function-level transform
- *   m2v_stores_dominate_loads   — precondition: MSTOREs dominate MLOADs per alloca
- *   m2v_promotable_wf           — all promoted allocas satisfy domination
+ *   m2v_stores_dominate_loads   — a store to the slot on every entry path before each load
+ *   m2v_promotable_wf           — the precondition holds for all promoted allocas
  *
  * Upstream: vyperlang/vyper@8780b3134 (remove alloca_id)
  *)
@@ -85,12 +85,11 @@ Definition m2v_fresh_vars_def:
   m2v_fresh_vars fn = SND (SND (m2v_scan fn))
 End
 
-(* ===== Store-Dominates-Load Precondition ===== *)
+(* ===== Store-before-load precondition ===== *)
 
-(* For a given alloca output variable, every MLOAD use is dominated
-   by some MSTORE use of the same alloca.  Without this, promotion
-   can turn a read-from-zero-memory into a read-from-undefined-variable.
-   Python's SSA sandwich (MakeSSA before mem2var) ensures this in practice. *)
+(* Each load or return of a promoted slot must follow a store to the
+   slot on every path from the entry. Without this, promotion can
+   replace the memory read with a read of an undefined variable. *)
 Definition m2v_stores_dominate_loads_def:
   m2v_stores_dominate_loads fn alloca_out <=>
     !bb load_inst.
@@ -98,19 +97,12 @@ Definition m2v_stores_dominate_loads_def:
       MEM load_inst bb.bb_instructions /\
       (load_inst.inst_opcode = MLOAD \/ load_inst.inst_opcode = RETURN) /\
       MEM (Var alloca_out) load_inst.inst_operands ==>
-      ?store_bb store_inst.
-        MEM store_bb fn.fn_blocks /\
-        MEM store_inst store_bb.bb_instructions /\
-        store_inst.inst_opcode = MSTORE /\
-        MEM (Var alloca_out) store_inst.inst_operands /\
-        fn_dominates fn store_bb.bb_label bb.bb_label /\
-        (store_bb = bb ==>
-          ?i j. i < j /\ j < LENGTH bb.bb_instructions /\
-                EL i bb.bb_instructions = store_inst /\
-                EL j bb.bb_instructions = load_inst)
+      writes_on_all_paths
+        (\st. st.inst_opcode = MSTORE /\ MEM (Var alloca_out) st.inst_operands)
+        fn bb (SOME load_inst)
 End
 
-(* Every promoted alloca satisfies the store-dominates-load property. *)
+(* Every promoted alloca satisfies the store-before-load property. *)
 Definition m2v_promotable_wf_def:
   m2v_promotable_wf fn <=>
     let dfg = dfg_build_function fn in

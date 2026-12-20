@@ -35,8 +35,6 @@ Ancestors
   mmBlockSimProofs mmSupplyWfProofs mmSupplySsaProofs
   (* O1: lifting per-function pass facts to the stage contract *)
   o1PassLift
-  (* O1: DFT's request companion at an abort *)
-  dftRequestsGas
   (* O1: joint simulation, abort requests and memory for static frames *)
   o1StaticPipelineCorrect
   o1PipelineMemoryLoweredAbort
@@ -46,6 +44,7 @@ Ancestors
   codegenRequestPrefix callTraceFrame guardPushProjections
   gasFocusParentProofs gasFocusStaticPrefixDriver
   gasFocusConcretizeGhostCutHistory gasFocusConcretizeCutFrameSupport
+  ptrForwardRevertTaintProps[qualified,ignore_grammar]
   fnStaticAbortSim
   contextStaticAbortRel
   (* lowering: ABI correctness, target/place steps, typed copies and hashing,

@@ -51,7 +51,8 @@ Proof
     (fs[ricf_execution_invariant_def, ricf_heterogeneous_source_ledger_def] >>
      metis_tac[occ_frame_reachable_projection]) >>
   `~MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
-    ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT` by
+    ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT /\
+    inst.inst_opcode <> NOP` by
     fs[MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
        decodeAbortDefsTheory.operand_only_opcode_def] >>
   drule_all_then strip_assume_tac decodeStopReachTheory.frame_reachable_while_not_decode_stop >>
@@ -85,7 +86,7 @@ Proof
          iao_max_size := SOME sizeop|>`] ricf_execution_observer_read) >>
      (impl_tac >- (gvs[MEM] >> simp[mem_read_ops_def,
        source_memory_read_ranges_def, memory_range_of_operands_def])) >> simp[]) >>
-  `ricf_opaque_frame_agree fn D (ircf_dead (ricf_original_copy_ids C) s stk)
+  `ricf_opaque_frame_agree (ctx_has_dalloca C) fn D (ircf_dead (ricf_original_copy_ids C) s stk)
     sites (ricf_complete_params PG s.vs_params) G tn s t` by
     fs[ricf_execution_invariant_def] >>
   `t.vs_call_ctx = s.vs_call_ctx` by
@@ -117,7 +118,7 @@ Proof
      (s.vs_transient s.vs_call_ctx.cc_address)` by
     (fs[taint_within_def, Excl "consume_create_outcome_eq"] >> metis_tac[]) >>
   `ld_shared_agree D s.vs_call_ctx.cc_address tn s t` by
-    (qpat_assum `ricf_opaque_frame_agree _ _ _ _ _ _ _ _ _` mp_tac >>
+    (qpat_assum `ricf_opaque_frame_agree (ctx_has_dalloca C) _ _ _ _ _ _ _ _ _` mp_tac >>
      simp[NoAsms, ricf_opaque_frame_agree_def, ricf_frame_agree_def] >> strip_tac >>
      drule taint_agree_shared >> simp[ricf_opaque_view_def, ld_shared_agree_def]) >>
   `request_agree_except D rq rq'` by

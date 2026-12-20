@@ -76,9 +76,8 @@ Proof
   drule ptr_ledger_alignment_cursor >> strip_tac >>
   `((EL (EL r done) h).po_state.vs_inst_idx) =
     EL (EL r ht).po_state.vs_inst_idx indices` by
-    (qpat_x_assum `!k. _ <= k /\ _ ==> _`
-       (qspec_then `(EL (EL r done) h).po_state.vs_inst_idx` mp_tac) >>
-     gvs[] >> decide_tac) >>
+    gvs[concretizePtrPrefixLedgerTheory.ptr_ledger_block_alignment_def,
+        EL_COUNT_LIST, LENGTH_COUNT_LIST] >>
   qpat_x_assum `!j. j < LENGTH bbt.bb_instructions ==> _`
     (qspec_then `(EL r ht).po_state.vs_inst_idx` mp_tac) >>
   simp[] >> strip_tac >>

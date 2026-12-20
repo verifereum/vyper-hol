@@ -154,7 +154,8 @@ Theorem symbolic_frame_abi_decode:
 Proof
   strip_tac >> ho_match_mp_tac compile_abi_decode_to_buf_ind >>
   rpt strip_tac >>
-  simp[Once compile_abi_decode_to_buf_def, comp_ignore_bind_def] >>
+  simp[Once compile_abi_decode_to_buf_def, compile_abi_decode_end_check_def,
+       comp_ignore_bind_def] >>
   abi_frame_tac
 QED
 

@@ -28,7 +28,7 @@ Proof
 QED
 
 Theorem ricf_fields_frame_context[local]:
-  ricf_opaque_frame_agree fn D X sites PG G tn s t ==> t.vs_call_ctx = s.vs_call_ctx
+  ricf_opaque_frame_agree dyn fn D X sites PG G tn s t ==> t.vs_call_ctx = s.vs_call_ctx
 Proof
   strip_tac >> fs[ricf_opaque_frame_agree_def, ricf_frame_agree_def,
     taint_agree_def, ricf_opaque_view_def, ricf_retpc_view_def, frame_view_def,
@@ -48,9 +48,9 @@ Proof
      metis_tac[occ_frame_reachable_projection]) >>
   `EVERY (\f. f.cf_state.vs_call_ctx = s.vs_call_ctx) stk` by
     metis_tac[ricf_fields_source_contexts] >>
-  `ricf_opaque_frame_agree fn D (ircf_dead (ricf_original_copy_ids C) s stk) sites
+  `ricf_opaque_frame_agree (ctx_has_dalloca C) fn D (ircf_dead (ricf_original_copy_ids C) s stk) sites
     (ricf_complete_params PG s.vs_params) G rt s t /\
-   ricf_opaque_live_stack_agree D (ricf_original_copy_ids C) rt maps stk targets s t` by
+   ricf_opaque_live_stack_agree (ctx_has_dalloca C) D (ricf_original_copy_ids C) rt maps stk targets s t` by
     fs[ricf_execution_invariant_def] >>
   `t.vs_call_ctx = s.vs_call_ctx` by metis_tac[ricf_fields_frame_context] >>
   rpt strip_tac >>
@@ -58,7 +58,7 @@ Proof
     (fs[EVERY_EL] >> metis_tac[]) >>
   `(EL j targets).vs_call_ctx = (EL j stk).cf_state.vs_call_ctx` by
     (fs[ricf_opaque_live_stack_agree_def] >>
-     qpat_x_assum `!j. _ ==> ricf_opaque_frame_agree _ _ _ _ _ _ _ _ _`
+     qpat_x_assum `!j. _ ==> ricf_opaque_frame_agree (ctx_has_dalloca C) _ _ _ _ _ _ _ _ _`
        (qspec_then `j` mp_tac) >> simp[] >> strip_tac >>
      drule ricf_fields_frame_context >> simp[merge_callee_state_def]) >>
   simp[]

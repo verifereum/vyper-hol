@@ -109,9 +109,9 @@ End
 Definition fmp_dyn_visit_map_def:
   fmp_dyn_visit_map fr pt vs k a rmap <=>
     a < LENGTH vs /\ SND (SND (SND (EL a vs))) = pt.fdp_target /\
-    (o2FmpLoweringHandoffDefs$roots_at vs k).re_sites = (o2FmpLoweringHandoffDefs$roots_at vs a).re_sites /\
-    fmp_dyn_generation_map fr pt (o2FmpLoweringHandoffDefs$roots_at vs a) rmap /\
+    (o2DynRootsDefs$roots_at vs k).re_sites = (o2DynRootsDefs$roots_at vs a).re_sites /\
+    fmp_dyn_generation_map fr pt (o2DynRootsDefs$roots_at vs a) rmap /\
     (!gen c z. o2FmpLoweringHandoffDefs$gen_demanded vs k gen /\
-       FLOOKUP (o2FmpLoweringHandoffDefs$roots_at vs k).re_sites gen = SOME (c,z) ==>
-       fmp_dyn_live_generation fr pt (o2FmpLoweringHandoffDefs$roots_at vs a) gen)
+       FLOOKUP (o2DynRootsDefs$roots_at vs k).re_sites gen = SOME (c,z) ==>
+       fmp_dyn_live_generation fr pt (o2DynRootsDefs$roots_at vs a) gen)
 End
