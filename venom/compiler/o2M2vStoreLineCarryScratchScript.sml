@@ -3359,12 +3359,13 @@ Theorem m2v_w1_merge_step_exact[local]:
     (replace_block a.bb_label (merge_blocks a b) (remove_block b.bb_label f.fn_blocks))
     (bb_succs (merge_blocks a b)) /\
   fn_cfg_edge g x y ==>
-  let seg = if x = a.bb_label then [a.bb_label;b.bb_label] else [x] in
+  ?seg. seg = (if x = a.bb_label then [a.bb_label;b.bb_label] else [x]) /\
   seg <> [] /\ HD seg = x /\ is_fn_path f seg /\ fn_cfg_edge f (LAST seg) y /\
   !i. i.inst_opcode <> PHI /\ ~is_terminator i.inst_opcode ==>
     ((?bb. MEM bb g.fn_blocks /\ bb.bb_label = x /\ MEM i bb.bb_instructions) <=>
      ?bb. MEM bb f.fn_blocks /\ MEM bb.bb_label seg /\ MEM i bb.bb_instructions)
 Proof
+  PURE_REWRITE_TAC [UNWIND_THM2] >>
   strip_tac >>
   `ALL_DISTINCT (fn_labels f) /\ (!bb. MEM bb f.fn_blocks ==> bb_well_formed bb)` by fs[wf_function_def] >>
   `?out. lookup_block x g.fn_blocks = SOME out` by metis_tac[scfg_lookup_edge] >>
@@ -3393,9 +3394,9 @@ Theorem m2v_w1_merge_final_exact[local]:
   (!i. P i \/ Q i ==> i.inst_opcode <> PHI /\ ~is_terminator i.inst_opcode) /\
   MEM out g.fn_blocks /\ j < LENGTH out.bb_instructions /\
   (EL j out.bb_instructions).inst_opcode <> PHI ==>
-  let split = (out.bb_label = a.bb_label /\ LENGTH (FRONT a.bb_instructions) <= j) in
-  let seg = if split then [a.bb_label;b.bb_label] else [out.bb_label] in
-  let j0 = if split then j - LENGTH (FRONT a.bb_instructions) else j in
+  ?split. split = (out.bb_label = a.bb_label /\ LENGTH (FRONT a.bb_instructions) <= j) /\
+  ?seg. seg = (if split then [a.bb_label;b.bb_label] else [out.bb_label]) /\
+  ?j0. j0 = (if split then j - LENGTH (FRONT a.bb_instructions) else j) /\
   ?bb0. MEM bb0 f.fn_blocks /\ j0 < LENGTH bb0.bb_instructions /\
     EL j0 bb0.bb_instructions = EL j out.bb_instructions /\
     is_fn_path f seg /\ seg <> [] /\ HD seg = out.bb_label /\ LAST seg = bb0.bb_label /\
@@ -3404,6 +3405,7 @@ Theorem m2v_w1_merge_final_exact[local]:
     (!i. P i /\ (?q. fn_path_inst_before f seg j0 q i) ==>
          ?q. fn_path_inst_before g [out.bb_label] j q i)
 Proof
+  PURE_REWRITE_TAC [UNWIND_THM2] >>
   strip_tac >>
   `ALL_DISTINCT (fn_labels f) /\ (!bb. MEM bb f.fn_blocks ==> bb_well_formed bb)` by fs[wf_function_def] >>
   `lookup_block out.bb_label g.fn_blocks = SOME out` by simp[m2v_scfg_lookup_iff] >>
@@ -3464,11 +3466,11 @@ Theorem m2v_w1_merge_exact_cut:
   fn_entry_label f = fn_entry_label g /\
   !path bb j. is_fn_path g path /\ path <> [] /\ LAST path = bb.bb_label /\
     MEM bb g.fn_blocks /\ j < LENGTH bb.bb_instructions /\ C (EL j bb.bb_instructions) ==>
-    let split = (LAST path = a.bb_label /\ LENGTH (FRONT a.bb_instructions) <= j) in
+    ?split. split = (LAST path = a.bb_label /\ LENGTH (FRONT a.bb_instructions) <= j) /\
     let path0 =
       FLAT (MAP (\l. if l = a.bb_label then [a.bb_label;b.bb_label] else [l]) (FRONT path)) ++
       (if split then [a.bb_label;b.bb_label] else [LAST path]) in
-    let j0 = if split then j - LENGTH (FRONT a.bb_instructions) else j in
+    ?j0. j0 = (if split then j - LENGTH (FRONT a.bb_instructions) else j) /\
     ?bb0.
       MEM bb0 f.fn_blocks /\ j0 < LENGTH bb0.bb_instructions /\
       EL j0 bb0.bb_instructions = EL j bb.bb_instructions /\
@@ -3478,6 +3480,7 @@ Theorem m2v_w1_merge_exact_cut:
       (!i. P i /\ (?q. fn_path_inst_before f path0 j0 q i) ==>
            ?q. fn_path_inst_before g path j q i)
 Proof
+  PURE_REWRITE_TAC [UNWIND_THM2] >>
   strip_tac >> conj_tac
   >- metis_tac[scfg_chain_entry, scfg_merge_not_entry] >>
   `ALL_DISTINCT (fn_labels g)` by metis_tac[scfg_chain_distinct, wf_function_def] >>
@@ -3792,12 +3795,13 @@ Theorem m2v_w1_bypass_step_exact[local]:
   lookup_block b.bb_label f.fn_blocks = SOME b /\
   lookup_block target f.fn_blocks = SOME t /\
   do_merge_jump f a b lm = SOME (g,lm') /\ fn_cfg_edge g x y ==>
-  let seg = if x = a.bb_label /\ y = target then [x;b.bb_label] else [x] in
+  ?seg. seg = (if x = a.bb_label /\ y = target then [x;b.bb_label] else [x]) /\
   seg <> [] /\ HD seg = x /\ is_fn_path f seg /\ fn_cfg_edge f (LAST seg) y /\
   !i. i.inst_opcode <> PHI /\ ~is_terminator i.inst_opcode ==>
     ((?bb. MEM bb g.fn_blocks /\ bb.bb_label = x /\ MEM i bb.bb_instructions) <=>
      ?bb. MEM bb f.fn_blocks /\ MEM bb.bb_label seg /\ MEM i bb.bb_instructions)
 Proof
+  PURE_REWRITE_TAC [UNWIND_THM2] >>
   strip_tac >> drule_all m2v_scfg_bypass_edges >> strip_tac >>
   `ALL_DISTINCT (fn_labels f) /\ bb_well_formed b` by
     metis_tac[wf_function_def, lookup_block_member_label] >>
@@ -3855,18 +3859,6 @@ Proof
   qexists `old` >> simp[] >> metis_tac[lookup_block_member_label]
 QED
 
-Theorem m2v_w1_bypass_expansion_cons[local]:
-  FLAT (MAPi (\n l. if l = al /\ SUC n < LENGTH (x::y::xs) /\
-                    EL (SUC n) (x::y::xs) = target then [al;bl] else [l]) (x::y::xs)) =
-  (if x = al /\ y = target then [x;bl] else [x]) ++
-  FLAT (MAPi (\n l. if l = al /\ SUC n < LENGTH (y::xs) /\
-                    EL (SUC n) (y::xs) = target then [al;bl] else [l]) (y::xs))
-Proof
-  simp[indexedListsTheory.MAPi_def, combinTheory.o_DEF] >>
-  Cases_on `x = al /\ y = target` >> fs[] >>
-  `2 < SUC (SUC (LENGTH xs)) <=> 1 < SUC (LENGTH xs)` by decide_tac >> simp[]
-QED
-
 Theorem m2v_w1_bypass_exact_cut:
   wf_function f /\ first_block_no_preds f /\ can_bypass_jump f a b /\
   lookup_block a.bb_label f.fn_blocks = SOME a /\ lookup_block b.bb_label f.fn_blocks = SOME b /\
@@ -3876,9 +3868,9 @@ Theorem m2v_w1_bypass_exact_cut:
   fn_entry_label f = fn_entry_label g /\
   !path bb j. is_fn_path g path /\ path <> [] /\ LAST path = bb.bb_label /\
     MEM bb g.fn_blocks /\ j < LENGTH bb.bb_instructions /\ C (EL j bb.bb_instructions) ==>
-    let path0 = FLAT (MAPi (\n l.
+    ?path0. path0 = FLAT (MAPi (\n l.
       if l = a.bb_label /\ SUC n < LENGTH path /\ EL (SUC n) path = target
-      then [a.bb_label;b.bb_label] else [l]) path) in
+      then [a.bb_label;b.bb_label] else [l]) path) /\
     ?bb0.
       MEM bb0 f.fn_blocks /\ j < LENGTH bb0.bb_instructions /\
       (EL j bb0.bb_instructions).inst_opcode = (EL j bb.bb_instructions).inst_opcode /\
@@ -3890,6 +3882,7 @@ Theorem m2v_w1_bypass_exact_cut:
       (!i. P i /\ (?q. fn_path_inst_before f path0 j q i) ==>
            ?q. fn_path_inst_before g path j q i)
 Proof
+  PURE_REWRITE_TAC [UNWIND_THM2] >>
   strip_tac >> conj_tac
   >- metis_tac[scfg_bypass_entry, scfg_bypass_not_entry] >>
   `?t. lookup_block target f.fn_blocks = SOME t` by
@@ -3904,7 +3897,7 @@ Proof
       drule_all m2v_w1_bypass_final_exact >> simp[is_fn_path_def] >>
       disch_then (qx_choose_then `bb0` strip_assume_tac) >> qexists `bb0` >> simp[]) >>
   rename1 `x::y::tail` >>
-  simp_tac (srw_ss()) [Excl "MAPi_def", m2v_w1_bypass_expansion_cons, is_fn_path_def, LAST_CONS_cond] >>
+  simp_tac (srw_ss()) [Excl "MAPi_def", w1_bypass_expansion_cons, is_fn_path_def, LAST_CONS_cond] >>
   rpt gen_tac >> strip_tac >>
   drule_all m2v_w1_bypass_step_exact >> simp[Excl "MAPi_def"] >> strip_tac >>
   qpat_x_assum `!bb j. _` (qspecl_then [`bb`,`j`] mp_tac) >>
@@ -5109,7 +5102,7 @@ Proof
   (impl_tac >- (asm_rewrite_tac[] >> BETA_TAC >> conj_tac
                  >- metis_tac[m2v_w1_cut_noncontrol] >> rpt gen_tac >>
                  disch_then (DISJ_CASES_THEN SUBST1_TAC) >> simp[])) >>
-  simp_tac bool_ss [LET_THM] >>
+  simp_tac bool_ss [UNWIND_THM2, LET_THM] >>
   disch_then (CONJUNCTS_THEN2 assume_tac (mk_asm "cut")) >>
   qpat_x_assum `g = _` (mk_asm "merge") >>
   match_mp_tac (Q.INST [`f` |-> `f`] (REWRITE_RULE [AND_IMP_INTRO] m2v_w1_line_step)) >>
@@ -5154,7 +5147,7 @@ Proof
      `C` |-> `\i. i.inst_opcode = MLOAD \/ i.inst_opcode = RETURN`]
     m2v_w1_bypass_exact_cut) >>
   (impl_tac >- (asm_rewrite_tac[] >> BETA_TAC >> metis_tac[m2v_w1_cut_noncontrol])) >>
-  simp_tac bool_ss [LET_THM] >>
+  simp_tac bool_ss [UNWIND_THM2, LET_THM] >>
   disch_then (CONJUNCTS_THEN2 assume_tac (mk_asm "cut")) >>
   match_mp_tac (Q.INST [`f` |-> `f`] (REWRITE_RULE [AND_IMP_INTRO] m2v_w1_line_step)) >>
   asm_rewrite_tac[] >> rpt gen_tac >>

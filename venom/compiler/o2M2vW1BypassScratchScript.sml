@@ -182,12 +182,13 @@ QED
 
 Theorem w1_bypass_expansion_filter:
   !path. EVERY (\x. x <> bl) path ==>
-    let path0 = FLAT (MAPi (\n l. if l = al /\ SUC n < LENGTH path /\
-                          EL (SUC n) path = target then [al;bl] else [l]) path) in
+    ?path0. path0 = FLAT (MAPi (\n l. if l = al /\ SUC n < LENGTH path /\
+                          EL (SUC n) path = target then [al;bl] else [l]) path) /\
     FILTER (\x. x <> bl) path0 = path /\
     (path <> [] ==> path0 <> [] /\ LAST path0 = LAST path) /\
     (MEM bl path0 ==> MEM target path)
 Proof
+  PURE_REWRITE_TAC [UNWIND_THM2] >>
   Induct >- simp[] >> qx_gen_tac `x` >> rename1 `x::tail` >>
   Cases_on `tail` >- simp[MAPi_def] >> rename1 `x::y::ys` >>
   simp_tac (srw_ss()) [Excl "MAPi_def", w1_bypass_expansion_cons] >>
@@ -217,10 +218,11 @@ Theorem w1_bypass_retarget_jnz:
   i.inst_opcode = JNZ /\ inst_wf i /\ scfg_jnz_inst_ok i /\
   st.sl_executable /\ st.sl_targets = FEMPTY /\ w <> old /\
   FDOM (sccp_transfer_inst f i st).sl_targets = {w} ==>
-  let j = canon_jnz_inst (subst_label_inst old target i) in
-  (j.inst_opcode = JNZ /\ FDOM (sccp_transfer_inst g j st).sl_targets = {w}) \/
-  (j.inst_opcode = JMP /\ j.inst_operands = [Label w])
+  ?j. j = canon_jnz_inst (subst_label_inst old target i) /\
+  ((j.inst_opcode = JNZ /\ FDOM (sccp_transfer_inst g j st).sl_targets = {w}) \/
+  (j.inst_opcode = JMP /\ j.inst_operands = [Label w]))
 Proof
+  PURE_REWRITE_TAC [UNWIND_THM2] >>
   strip_tac >>
   `?c t e. i.inst_operands = [c; Label t; Label e]` by
     (qpat_x_assum `inst_wf i` mp_tac >> simp[inst_wf_def] >> metis_tac[]) >>
@@ -279,13 +281,14 @@ Theorem w1_bypass_retarget_run:
   EVERY (\i. ~is_terminator i.inst_opcode) (pre ++ FRONT xs) /\
   FDOM (FOLDL (\lat i. sccp_transfer_inst f i lat)
     (sccp_bottom with sl_executable := T) (pre ++ xs)).sl_targets = {w} ==>
-  let ys = MAP (\i. if is_terminator i.inst_opcode
-       then canon_jnz_inst (subst_label_inst old target i) else i) xs in
+  ?ys. ys = MAP (\i. if is_terminator i.inst_opcode
+       then canon_jnz_inst (subst_label_inst old target i) else i) xs /\
   ys <> [] /\
   ((LAST ys).inst_opcode = JNZ /\ FDOM (FOLDL (\lat i. sccp_transfer_inst g i lat)
        (sccp_bottom with sl_executable := T) (pre ++ ys)).sl_targets = {w} \/
    (LAST ys).inst_opcode = JMP /\ (LAST ys).inst_operands = [Label w])
 Proof
+  PURE_REWRITE_TAC [UNWIND_THM2] >>
   strip_tac >>
   `xs = FRONT xs ++ [LAST xs]` by simp[APPEND_FRONT_LAST] >>
   `is_terminator (LAST xs).inst_opcode` by simp[is_terminator_def] >>
@@ -304,8 +307,9 @@ Proof
       (sccp_bottom with sl_executable := T) (pre ++ FRONT xs) = st` by
     (simp[Abbr `st`] >> irule w1_bypass_fold_independent) >>
   strip_tac >>
-  drule_all (Q.INST [`g` |-> `g`, `target` |-> `target`] w1_bypass_retarget_jnz) >>
-  simp[]
+  drule_all (Q.INST [`g` |-> `g`, `target` |-> `target`]
+    (REWRITE_RULE [UNWIND_THM2] w1_bypass_retarget_jnz)) >>
+  simp[FOLDL_APPEND]
 QED
 
 Theorem w1_bypass_jmp_succs:
