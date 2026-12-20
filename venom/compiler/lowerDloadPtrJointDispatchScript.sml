@@ -293,6 +293,7 @@ Proof
 QED
 
 Theorem dload_joint_tracked_restore_next_static[local]:
+  ^(rhs (concl (DEPTH_CONV (REWR_CONV LET_THM THENC BETA_CONV) ``
   ctx_pass_stage rpolicy (CFP_Simple VP_LowerDload) view C C' /\
   dead_wf D /\ o1_ctx_shape C /\ o1_initial_state_ok vs /\
   vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs /\
@@ -306,9 +307,8 @@ Theorem dload_joint_tracked_restore_next_static[local]:
   active_inst g next (t1 with vs_inst_idx := SUC t.vs_inst_idx) ==>
   (^normal) F (\i n emitted. T) ds PH
     (step_prov PH H j t1) (step_taint j t t1 un) g next
-    (t1 with vs_inst_idx := SUC t.vs_inst_idx)
+    (t1 with vs_inst_idx := SUC t.vs_inst_idx)``)))
 Proof
-  CONV_TAC (DEPTH_CONV (REWR_CONV LET_THM THENC BETA_CONV)) >>
   CONV_TAC (REDEPTH_CONV BETA_CONV) >> strip_tac >>
   `emitted = [i] /\ n = 0 /\ j = i` by
     (drule lowerDloadPtrRelTheory.dload_control_match_expansion >> strip_tac >>
