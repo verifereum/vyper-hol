@@ -719,20 +719,44 @@ Proof
   cheat
 QED
 
+(* Every return of callee has the output count of each INVOKE of it in
+   caller.  Stated once; inline_support's conjunct in the walk-input text is
+   this over every reachable pair, beside IS_SOME (fn_retpc_param callee). *)
+Definition invoke_return_tie_def:
+  invoke_return_tie caller callee <=>
+    !inst args.
+      MEM inst (fn_insts caller) /\ inst.inst_opcode = INVOKE /\
+      inst.inst_operands = Label callee.fn_name :: args ==>
+      EVERY (\r. raw_return_user_arity r = SOME (LENGTH inst.inst_outputs))
+        (fn_return_insts callee)
+End
+
+(* The rotated operands of each INVOKE of callee in caller match callee's
+   entry parameters: the second clause of inline_entry_param_layout in the
+   walk-input text, read for one pair. *)
+Definition invoke_param_arity_def:
+  invoke_param_arity caller callee <=>
+    !inst args.
+      MEM inst (fn_insts caller) /\ inst.inst_opcode = INVOKE /\
+      inst.inst_operands = Label callee.fn_name :: args ==>
+      LENGTH (rotate_invoke_ops inst.inst_operands) =
+        LENGTH (get_params (fn_entry_insts callee))
+End
+
 (* W across one splice, from a caller allocation: the caller's members stay
    members, and a callee member of the parameter bound to an argument in
    the caller's W enters W under the splice's prefix (PARAM becomes a singly
    defined ASSIGN of the argument).  Distinct ids name the inlined call.
-   Every return of the callee has the INVOKE's output count (added after
-   the provability read), so each RET's ASSIGNs stay inside the outputs:
-   a conjunct of inliner_shape_ok_at ShapeO2 of the splice's context, the
-   per-splice premise of m2v_store_line_pre_walk_inline_site.
+   Suppliers at the splice: invoke_return_tie and invoke_param_arity from
+   the walk-input text's inline_support and inline_entry_param_layout at
+   the inliner's input, then invoke_ties_inline_at_site from site to site.
    param_inst_at k fixes a parameter only by Lit (n2w k), while the splice
-   binds by position, so the parameter count is bounded (added after the
-   second provability read): the entry block is shorter than the word size,
-   as inliner_input_guard asks, and the rotated INVOKE operands match the
-   callee's parameters, as inliner_shape_ok_at asks, so k < LENGTH args
-   stays below the bound too. *)
+   binds by position: the entry bound keeps every parameter index and k
+   (k < LENGTH args < LENGTH (get_params ...)) below the word size.  It is
+   the 19 Dec O2-entry count check's instruction count, which bounds the
+   entry block at the inliner's input; inline_at_site_entry_length carries
+   the entry form from site to site (inlining grows the caller's
+   instruction count, never its entry block). *)
 Theorem m2v_write_member_inline_caller:
   !caller callee site_id ist caller' ist' a ao.
     wf_function caller /\ fn_inst_wf caller /\
@@ -742,14 +766,7 @@ Theorem m2v_write_member_inline_caller:
     (!j x. MEM j (fn_insts caller) /\
            (MEM x j.inst_outputs \/ MEM (Var x) j.inst_operands) ==>
            !s. x <> STRCAT (inline_prefix ist.is_inline_count) s) /\
-    (!inst args.
-       MEM inst (fn_insts caller) /\ inst.inst_opcode = INVOKE /\
-       inst.inst_operands = Label callee.fn_name :: args ==>
-       LENGTH (rotate_invoke_ops inst.inst_operands) =
-         LENGTH (FILTER (\i. is_param_opcode i.inst_opcode)
-                   (fn_entry_insts callee)) /\
-       EVERY (\r. raw_return_user_arity r = SOME (LENGTH inst.inst_outputs))
-         (fn_return_insts callee)) /\
+    invoke_return_tie caller callee /\ invoke_param_arity caller callee /\
     inline_one_site caller callee site_id ist = SOME (caller',ist') /\
     MEM a (fn_insts caller) /\ a.inst_opcode = ALLOCA /\
     a.inst_outputs = [ao] ==>
@@ -782,6 +799,32 @@ Theorem m2v_write_member_inline_clone:
     m2v_write_member 0 caller'
       (STRCAT (inline_prefix ist.is_inline_count) ao0)
       (STRCAT (inline_prefix ist.is_inline_count) w0)
+Proof
+  cheat
+QED
+
+(* The two INVOKE ties across one inline_at_site step, on the reachable
+   part: the one site-to-site carry of each.  A cloned INVOKE keeps its
+   callee label and output count; RET and RETFMP of a clone become ASSIGNs
+   and a JMP, so the caller's returns are its own (a clone's DRET would
+   stay, hence no DRET, which DretDesugar leaves before the inliner); the
+   caller's entry parameters stay its entry block's prefix. *)
+Theorem invoke_ties_inline_at_site:
+  !C reach callee site_id ist fns ist'.
+    inline_at_site reach callee site_id C.ctx_functions ist = (fns,ist') /\
+    MEM callee (reachable_ctx C).ctx_functions /\
+    EVERY (\nm. fcg_is_reachable (fcg_analyze C) nm) reach /\
+    ALL_DISTINCT (MAP (\fn. fn.fn_name) C.ctx_functions) /\
+    EVERY (\fn. EVERY (\i. i.inst_opcode <> DRET) (fn_insts fn))
+      (reachable_ctx C).ctx_functions /\
+    (!f g. MEM f (reachable_ctx C).ctx_functions /\
+           MEM g (reachable_ctx C).ctx_functions ==>
+           invoke_return_tie f g /\ invoke_param_arity f g) ==>
+    EVERY (\fn. EVERY (\i. i.inst_opcode <> DRET) (fn_insts fn))
+      (reachable_ctx (C with ctx_functions := fns)).ctx_functions /\
+    (!f g. MEM f (reachable_ctx (C with ctx_functions := fns)).ctx_functions /\
+           MEM g (reachable_ctx (C with ctx_functions := fns)).ctx_functions ==>
+           invoke_return_tie f g /\ invoke_param_arity f g)
 Proof
   cheat
 QED
@@ -1016,9 +1059,82 @@ QED
 
 (* ----- Row-0 lowering obligation 2 ------------------------------------ *)
 
-(* The lowering output satisfies the pre-walk line.  Obligation 1 is
-   compile_copy_sarray_typed_forces_body above: the count-1 loop's exit
-   path, which has no write, takes the forced arm. *)
+(* A lowered function's declared return type is memory-returned (no stack
+   results) with n bytes: g is the internal function key's label, as
+   package_internal_fn_unit names it, and build_func_info_mods and
+   type_mem_bytes are read over the struct map the unit's compile
+   environment uses. *)
+Definition m2v_ret_mem_bytes_def:
+  m2v_ret_mem_bytes mods is_ctor (g : ir_function) n <=>
+    ?src fname arg_tys.
+      g.fn_name =
+        internal_fn_label
+          (build_func_ids_mods 0 mods (nsid_to_string (src,fname)))
+          (nsid_to_string (src,fname)) arg_tys is_ctor /\
+      build_func_return_type_mods mods (nsid_to_string (src,fname)) <> NoneT /\
+      FST (build_func_info_mods
+             (get_struct_fields (make_struct_fields_map_mods mods)) mods
+             (nsid_to_string (src,fname))) = 0 /\
+      type_mem_bytes (get_struct_fields (make_struct_fields_map_mods mods))
+        (build_func_return_type_mods mods (nsid_to_string (src,fname))) = n
+End
+
+(* Lowering side (i): a lowered function whose declared return type is
+   memory-returned with exactly 32 bytes satisfies the callee line, on its
+   first user parameter. *)
+Theorem m2v_callee_ret_line_lowering:
+  !deploy layouts target mods art exps rp rbc unit g.
+    check_contract deploy layouts target mods = SOME art /\
+    (if deploy then lower_vyper_deploy_unit_mods mods exps rp rbc
+     else lower_vyper_runtime_unit_mods mods exps rp) = SOME unit /\
+    MEM g unit.cu_context.ctx_functions /\
+    m2v_ret_mem_bytes mods deploy g 32 ==>
+    ?p. fn_user_param_insts g <> [] /\
+        (HD (fn_user_param_insts g)).inst_outputs = [p] /\
+        m2v_callee_ret_line unit.cu_context g p
+Proof
+  cheat
+QED
+
+(* Lowering side (ii): the allocation an INVOKE passes as return buffer has
+   the callee's declared return type's size (compile_call allocates it by
+   compile_alloc_buffer of the func_info's return-buffer size, which
+   intcall_return_buf_size_mods ties to the return type). *)
+Theorem m2v_ret_buf_size_lowering:
+  !deploy layouts target mods art exps rp rbc unit fn a ao n i v g.
+    check_contract deploy layouts target mods = SOME art /\
+    (if deploy then lower_vyper_deploy_unit_mods mods exps rp rbc
+     else lower_vyper_runtime_unit_mods mods exps rp) = SOME unit /\
+    MEM fn unit.cu_context.ctx_functions /\ MEM a (fn_insts fn) /\
+    a.inst_opcode = ALLOCA /\ a.inst_outputs = [ao] /\
+    a.inst_operands = [Lit n] /\
+    MEM i (fn_insts fn) /\ i.inst_opcode = INVOKE /\
+    1 < LENGTH i.inst_operands /\ EL 1 i.inst_operands = Var v /\
+    m2v_addr_member 0 fn ao v /\
+    icf_invoke_has_ret_buf (icf_fn_meta_of unit.cu_context)
+      unit.cu_context.ctx_functions i /\
+    MEM g unit.cu_context.ctx_functions /\
+    HD i.inst_operands = Label g.fn_name ==>
+    m2v_ret_mem_bytes mods deploy g (w2n n)
+Proof
+  cheat
+QED
+
+(* The store-line part of obligation 2: every lowered function satisfies
+   the pre-walk line in the lowered context. *)
+Theorem m2v_store_line_ctx_lowering:
+  !deploy layouts target mods art exps rp rbc unit.
+    check_contract deploy layouts target mods = SOME art /\
+    (if deploy then lower_vyper_deploy_unit_mods mods exps rp rbc
+     else lower_vyper_runtime_unit_mods mods exps rp) = SOME unit ==>
+    EVERY (m2v_store_line_ctx unit.cu_context) unit.cu_context.ctx_functions
+Proof
+  cheat
+QED
+
+(* The lowering output satisfies the pre-walk line: the store-line part by
+   m2v_store_line_ctx_lowering; the callee part at a guarded INVOKE by
+   m2v_ret_buf_size_lowering (w2n 32w = 32) and m2v_callee_ret_line_lowering. *)
 Theorem m2v_store_line_pre_walk_lowering:
   !deploy layouts target mods art exps rp rbc unit.
     check_contract deploy layouts target mods = SOME art /\
@@ -1125,12 +1241,8 @@ QED
    sccp_transfer_inst does not read fn.
    PHI keys are caller labels (added after the provability read): with the
    labels free of the prefix, no key is ret_lbl before the rename.
-   Supplier at P6: inliner_shape_ok_at ShapeO2 of the splice's context
-   (its PHI-label conjunct, for a reachable caller), the per-splice premise
-   m2v_store_line_pre_walk_inline_site already takes; site to site it is
-   carried by the ShapeO2 counterpart of inline_at_site_shape_ok
-   (functionInlinerSiteShape:5405, landed for ShapeO1), owed with the O2
-   inliner contract. *)
+   Supplier at P6: the caller has no PHI at all (no PHI at the lowering's
+   output, kept through P1 to P5, and inlining adds none: owed). *)
 Theorem branch_forces_inline_split:
   !caller callee site ist out ist' b idx u v w.
     inline_one_site caller callee site ist = SOME (out,ist') /\
@@ -1177,9 +1289,9 @@ QED
    - j lies inside the path's last block in out: the read premise of the
      line read at the output (m2v_store_line_ctx and m2v_callee_ret_line ask
      j < LENGTH bb.bb_instructions with LAST path = bb.bb_label);
-   - PHI keys are caller labels, and every return of the callee has the
-     INVOKE's output count: two conjuncts of inliner_shape_ok_at ShapeO2
-     of the splice's context, supplied as for branch_forces_inline_split. *)
+   - PHI keys are caller labels: the caller has no PHI at the splice, as
+     for branch_forces_inline_split;
+   - invoke_return_tie: supplied as for m2v_write_member_inline_caller. *)
 Theorem m2v_add_witness_inline_split:
   !caller callee site ist out ist' b idx a ao path j.
     inline_one_site caller callee site ist = SOME (out,ist') /\
@@ -1196,11 +1308,7 @@ Theorem m2v_add_witness_inline_split:
                EVERY (\op. !l. op = Label l ==> MEM l (fn_labels caller))
                  i.inst_operands)
       (fn_insts caller) /\
-    (!inst args.
-       MEM inst (fn_insts caller) /\ inst.inst_opcode = INVOKE /\
-       inst.inst_operands = Label callee.fn_name :: args ==>
-       EVERY (\r. raw_return_user_arity r = SOME (LENGTH inst.inst_outputs))
-         (fn_return_insts callee)) /\
+    invoke_return_tie caller callee /\
     MEM a (fn_insts caller) /\ a.inst_opcode = ALLOCA /\
     a.inst_outputs = [ao] /\
     is_fn_path out path /\ path <> [] /\

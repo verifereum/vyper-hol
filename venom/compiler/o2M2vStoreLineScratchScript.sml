@@ -334,17 +334,25 @@ Definition m2v_callee_ret_line_def:
       m2v_add_witness 0 g p path (SOME j)
 End
 
-(* The pre-walk form on a context: every function satisfies the line, and
-   every function with a memory return buffer satisfies the callee fact. *)
+(* The pre-walk form on a context: every function satisfies the line, and a
+   callee satisfies the callee fact wherever an INVOKE passes it, as return
+   buffer, an allocation the line guards there (the guard's return-buffer
+   disjunct, on a literal-32 ALLOCA), which is where the size is visible. *)
 Definition m2v_store_line_pre_walk_def:
   m2v_store_line_pre_walk C <=>
-    EVERY (\fn.
-      m2v_store_line_ctx C fn /\
-      (fn.fn_call_abi.ica_has_memory_return_buffer = SOME T ==>
-       ?p. fn_user_param_insts fn <> [] /\
-                (HD (fn_user_param_insts fn)).inst_outputs = [p] /\
-                m2v_callee_ret_line C fn p))
-      C.ctx_functions
+    EVERY (m2v_store_line_ctx C) C.ctx_functions /\
+    !fn a ao i v g.
+      MEM fn C.ctx_functions /\ MEM a (fn_insts fn) /\
+      a.inst_opcode = ALLOCA /\ a.inst_outputs = [ao] /\
+      a.inst_operands = [Lit (32w : bytes32)] /\
+      MEM i (fn_insts fn) /\ i.inst_opcode = INVOKE /\
+      1 < LENGTH i.inst_operands /\ EL 1 i.inst_operands = Var v /\
+      m2v_addr_member 0 fn ao v /\
+      icf_invoke_has_ret_buf (icf_fn_meta_of C) C.ctx_functions i /\
+      MEM g C.ctx_functions /\ HD i.inst_operands = Label g.fn_name ==>
+      ?p. fn_user_param_insts g <> [] /\
+          (HD (fn_user_param_insts g)).inst_outputs = [p] /\
+          m2v_callee_ret_line C g p
 End
 
 (* ===== Return-size line, R1 ===== *)
