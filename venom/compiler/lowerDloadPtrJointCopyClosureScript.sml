@@ -536,27 +536,27 @@ Finalise dload_joint_tracked_external_copy_routed_next_static
 
 
 Theorem dload_joint_tracked_external_copy_normal_next:
-  ^dload_joint_tracked_external_copy_normal_next_header
+  ^(rhs (concl (DEPTH_CONV (REWR_CONV LET_THM THENC BETA_CONV)
+    dload_joint_tracked_external_copy_normal_next_header)))
 Proof
-  CONV_TAC (DEPTH_CONV (REWR_CONV LET_THM THENC BETA_CONV)) >>
   disch_tac >> match_mp_tac dload_joint_tracked_external_copy_normal_next_static >>
   rule_assum_tac (REWRITE_RULE [o1_run_state_ok_def]) >>
   asm_simp_tac bool_ss []
 QED
 
 Theorem dload_joint_tracked_external_copy_next:
-  ^dload_joint_tracked_external_copy_next_header
+  ^(rhs (concl (DEPTH_CONV (REWR_CONV LET_THM THENC BETA_CONV)
+    dload_joint_tracked_external_copy_next_header)))
 Proof
-  CONV_TAC (DEPTH_CONV (REWR_CONV LET_THM THENC BETA_CONV)) >>
   disch_tac >> match_mp_tac dload_joint_tracked_external_copy_next_static >>
   rule_assum_tac (REWRITE_RULE [o1_run_state_ok_def]) >>
   asm_simp_tac bool_ss []
 QED
 
 Theorem dload_joint_tracked_external_copy_routed_next:
-  ^dload_joint_tracked_external_copy_routed_next_header
+  ^(rhs (concl (DEPTH_CONV (REWR_CONV LET_THM THENC BETA_CONV)
+    dload_joint_tracked_external_copy_routed_next_header)))
 Proof
-  CONV_TAC (DEPTH_CONV (REWR_CONV LET_THM THENC BETA_CONV)) >>
   disch_tac >> match_mp_tac dload_joint_tracked_external_copy_routed_next_static >>
   rule_assum_tac (REWRITE_RULE [o1_run_state_ok_def]) >>
   asm_simp_tac bool_ss []

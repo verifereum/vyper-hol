@@ -162,9 +162,9 @@ QED
 
 
 Theorem dload_joint_tracked_create_next:
-  ^dload_joint_tracked_create_next_header
+  ^(rhs (concl (DEPTH_CONV (REWR_CONV LET_THM THENC BETA_CONV)
+    dload_joint_tracked_create_next_header)))
 Proof
-  CONV_TAC (DEPTH_CONV (REWR_CONV LET_THM THENC BETA_CONV)) >>
   CONV_TAC (DEPTH_CONV BETA_CONV) >>
   disch_tac >> match_mp_tac dload_joint_tracked_create_next_static >>
   rule_assum_tac (REWRITE_RULE [o1_run_state_ok_def, IMP_CLAUSES, AND_CLAUSES] o

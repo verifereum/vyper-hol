@@ -6115,9 +6115,9 @@ QED
 Finalise ld_recursive_return_restore_static
 
 Theorem ld_recursive_return_restore:
-  ^ld_proposed_combined_return_restore
+  ^(rhs (concl (DEPTH_CONV (REWR_CONV LET_THM THENC BETA_CONV)
+    ld_proposed_combined_return_restore)))
 Proof
-  CONV_TAC (DEPTH_CONV (REWR_CONV LET_THM THENC BETA_CONV)) >>
   mp_tac ld_recursive_return_restore_static >>
   CONV_TAC (DEPTH_CONV BETA_CONV) >>
   rpt (ho_match_mp_tac MONO_ALL >> gen_tac) >>

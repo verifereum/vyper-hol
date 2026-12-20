@@ -166,9 +166,9 @@ Proof
 QED
 
 Theorem dload_joint_covered_next:
-  ^dload_joint_covered_next_header
+  ^(rhs (concl (DEPTH_CONV (REWR_CONV LET_THM THENC BETA_CONV)
+    dload_joint_covered_next_header)))
 Proof
-  CONV_TAC (DEPTH_CONV (REWR_CONV LET_THM THENC BETA_CONV)) >>
   CONV_TAC (DEPTH_CONV BETA_CONV) >>
   disch_tac >> match_mp_tac dload_joint_covered_next_static >>
   rule_assum_tac (REWRITE_RULE [o1PassContractTheory.o1_run_state_ok_def]) >>
@@ -219,9 +219,9 @@ Proof
 QED
 
 Theorem dload_joint_covered_shift_next:
-  ^dload_joint_covered_shift_next_header
+  ^(rhs (concl (DEPTH_CONV (REWR_CONV LET_THM THENC BETA_CONV)
+    dload_joint_covered_shift_next_header)))
 Proof
-  CONV_TAC (DEPTH_CONV (REWR_CONV LET_THM THENC BETA_CONV)) >>
   CONV_TAC (DEPTH_CONV BETA_CONV) >>
   disch_tac >> match_mp_tac (CONV_RULE (DEPTH_CONV BETA_CONV) dload_joint_covered_shift_next_static) >>
   rule_assum_tac (REWRITE_RULE [o1PassContractTheory.o1_run_state_ok_def]) >>
@@ -457,9 +457,9 @@ Proof
 QED
 
 Theorem dload_joint_covered_environment_next:
-  ^dload_joint_covered_environment_next_header
+  ^(rhs (concl (DEPTH_CONV (REWR_CONV LET_THM THENC BETA_CONV)
+    dload_joint_covered_environment_next_header)))
 Proof
-  CONV_TAC (DEPTH_CONV (REWR_CONV LET_THM THENC BETA_CONV)) >>
   CONV_TAC (DEPTH_CONV BETA_CONV) >>
   disch_tac >> match_mp_tac (CONV_RULE (DEPTH_CONV BETA_CONV) dload_joint_covered_environment_next_static) >>
   rule_assum_tac (REWRITE_RULE [o1PassContractTheory.o1_run_state_ok_def]) >>
@@ -902,9 +902,9 @@ Proof
 QED
 
 Theorem dload_joint_next:
-  ^dload_joint_next_header
+  ^(rhs (concl (DEPTH_CONV (REWR_CONV LET_THM THENC BETA_CONV)
+    dload_joint_next_header)))
 Proof
-  CONV_TAC (DEPTH_CONV (REWR_CONV LET_THM THENC BETA_CONV)) >>
   CONV_TAC (DEPTH_CONV BETA_CONV) >>
   disch_tac >> match_mp_tac dload_joint_next_static >>
   rule_assum_tac (REWRITE_RULE [o1PassContractTheory.o1_run_state_ok_def]) >>
@@ -970,9 +970,9 @@ Proof
 QED
 
 Theorem dload_joint_entry:
-  ^dload_joint_entry_header
+  ^(rhs (concl (DEPTH_CONV (REWR_CONV LET_THM THENC BETA_CONV)
+    dload_joint_entry_header)))
 Proof
-  CONV_TAC (DEPTH_CONV (REWR_CONV LET_THM THENC BETA_CONV)) >>
   CONV_TAC (DEPTH_CONV BETA_CONV) >>
   disch_tac >> match_mp_tac dload_joint_entry_static >>
   rule_assum_tac (REWRITE_RULE [o1PassContractTheory.o1_run_state_ok_def]) >>

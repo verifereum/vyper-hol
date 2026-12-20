@@ -142,9 +142,9 @@ QED
 Finalise dload_joint_reachable_if_next_static
 
 Theorem dload_joint_reachable_if_next:
-  ^dload_joint_reachable_if_next_header
+  ^(rhs (concl (DEPTH_CONV (REWR_CONV LET_THM THENC BETA_CONV)
+    dload_joint_reachable_if_next_header)))
 Proof
-  CONV_TAC (DEPTH_CONV (REWR_CONV LET_THM THENC BETA_CONV)) >>
   rpt gen_tac >> disch_tac >>
   disch_then (map_every assume_tac o CONJUNCTS) >>
   drule dload_joint_reachable_if_next_static >> disch_then irule >>
@@ -232,9 +232,9 @@ Proof
 QED
 
 Theorem dload_joint_reachable:
-  ^dload_joint_reachable_header
+  ^(rhs (concl (DEPTH_CONV (REWR_CONV LET_THM THENC BETA_CONV)
+    dload_joint_reachable_header)))
 Proof
-  CONV_TAC (DEPTH_CONV (REWR_CONV LET_THM THENC BETA_CONV)) >>
   rpt gen_tac >> disch_tac >>
   disch_then (map_every assume_tac o CONJUNCTS) >>
   drule dload_joint_reachable_static >> disch_then irule >>
