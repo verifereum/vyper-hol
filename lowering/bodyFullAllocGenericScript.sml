@@ -248,7 +248,7 @@ Proof
     (strip_tac >> irule inst_seq_ptr_ghost_sites_placed >>
      `inst_seq_ptr F ARB 0 ctx fn PG G tn (emitted_insts sa sb) s Gf tnf` by
        (irule inst_seq_ptr_restore_ctx >> simp[]) >>
-     qexistsl_tac [`ARB:dead`,`G`,`PG`,`emitted_insts sa sb`,`fn`,`0`,`s`,`tn`,`tnf`] >>
+     qexistsl_tac [`ARB:dead`,`G`,`PG`,`emitted_insts sa sb`,`fn`,`0`,`F`,`s`,`tn`,`tnf`] >>
      simp[bytes_copy_insts_def, mk_inst_def, is_terminator_def]) >>
   qexistsl_tac [`Gf`, `tnf`, `sf`] >> simp[] >> gen_tac >>
   `inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb) s Gf tnf` by

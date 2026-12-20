@@ -380,7 +380,8 @@ Resume make_ssa_order_frame_reachable_while[next]:
     (qx_choosel_then [`v`, `k`] strip_assume_tac)) >>
   qexistsl [`stkS`, `step_prov PG G0 inst v`, `step_taint inst u v tn0`,
             `fnS`, `k`, `v with vs_inst_idx := SUC u.vs_inst_idx`, `rest`] >>
-  simp[] >> irule frame_reachable_while_next >> simp[] >> metis_tac[]
+  simp[] >> irule (SIMP_RULE (srw_ss()) [] (Q.SPEC `F` frame_reachable_while_next)) >>
+  simp[] >> metis_tac[]
 QED
 
 Resume make_ssa_order_frame_reachable_while[block]:
@@ -432,7 +433,7 @@ Resume make_ssa_order_frame_reachable_while[call]:
             `calleeS`, `k`, `s1`, `[]`] >>
   simp[make_ssa_order_suspended_def, Abbr `frm`] >>
   conj_tac
-  >- (irule frame_reachable_while_call >> simp[] >> metis_tac[]) >>
+  >- (irule (SRULE [callee_entry_taint_false] (Q.SPEC `F` frame_reachable_while_call)) >> simp[] >> metis_tac[]) >>
   fs[taint_component_equality] >> qexists_tac `rest` >> simp[] >> metis_tac[]
 QED
 

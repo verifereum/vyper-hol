@@ -114,7 +114,7 @@ Proof
           gvs[Abbr `D0`] >> metis_tac[]) >>
       `ghost_sites_placed ctx G s ==> ghost_sites_placed ctx Gf t` by
         (strip_tac >> irule inst_seq_ptr_ghost_sites_placed >>
-         qexistsl [`D0`,`G`,`PG`,`code`,`func`,`0`,`s`,`tn`,`tnf`] >>
+         qexistsl [`D0`,`G`,`PG`,`code`,`func`,`0`,`F`,`s`,`tn`,`tnf`] >>
          fs[EVERY_MEM]) >>
       fs[venom_state_component_equality, lookup_var_def] >> metis_tac[]) >>
   `EVERY (\i. i.inst_opcode <> INVOKE /\ i.inst_opcode <> ALLOCA) code /\

@@ -111,9 +111,9 @@ Proof
   ho_match_mp_tac guarded_frame_reachable_ind >>
   rpt conj_tac >> rpt gen_tac >> strip_tac
   >- metis_tac[frame_reachable_entry]
-  >- metis_tac[frame_reachable_next]
+  >- metis_tac[SRULE [mode_step_taint_false] (Q.SPEC `F` frame_reachable_next)]
   >- metis_tac[frame_reachable_block]
-  >- metis_tac[frame_reachable_call]
+  >- metis_tac[SRULE [callee_entry_taint_false] (Q.SPEC `F` frame_reachable_call)]
   >> metis_tac[frame_reachable_ret]
 QED
 
@@ -140,7 +140,8 @@ Proof
      inlined_frames_fit vs C /\ inlined_dallocas_fit vs C ==>
      guarded_frame_reachable vs C stk PG G tn fn inst s`
   suffices_by metis_tac[] >>
-  ho_match_mp_tac frame_reachable_strongind >>
+  ho_match_mp_tac (SRULE [mode_step_taint_false, callee_entry_taint_false]
+    (Q.SPEC `F` frame_reachable_strongind)) >>
   rpt conj_tac >> rpt gen_tac >> strip_tac >> strip_tac
   >- (rename1 `active_inst fn inst s` >>
       `raw_reachable vs C fn inst s` by metis_tac[raw_reachable_entry] >>
@@ -196,7 +197,8 @@ Proof
     (ctx_has_dalloca C ==> vs.vs_alloca_next <= w2n vs.vs_initial_fmp) /\
     (!G tn fn i s. Q G tn fn i s ==> inliner_allocation_fits vs C i s) ==>
     guarded_frame_reachable vs C stk PG G tn fn i s` by
-   (ho_match_mp_tac frame_reachable_while_ind >>
+   (ho_match_mp_tac (SRULE [mode_step_taint_false, callee_entry_taint_false]
+      (Q.SPEC `F` frame_reachable_while_ind)) >>
     rpt conj_tac >> rpt gen_tac >> rpt strip_tac
     >- metis_tac[guarded_frame_reachable_entry]
     >- metis_tac[guarded_frame_reachable_next]

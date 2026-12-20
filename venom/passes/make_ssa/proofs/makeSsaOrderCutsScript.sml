@@ -411,7 +411,8 @@ Proof
     (irule make_ssa_order_drop_active >> simp[Abbr `t`, Abbr `st`, update_var_def] >>
      metis_tac[]) >>
   `frame_reachable_while F Q vs C stk PG (step_prov PG G p st) (step_taint p s st tn) fn i' t` by
-    (simp[Abbr `t`] >> irule frame_reachable_while_next >>
+    (simp[Abbr `t`] >>
+     irule (SIMP_RULE (srw_ss()) [] (Q.SPEC `F` frame_reachable_while_next)) >>
      simp[] >> metis_tac[make_ssa_order_while_active]) >>
   `make_ssa_params_ready ps t` by simp[make_ssa_params_ready_def, Abbr `t`, Abbr `st`, update_var_def] >>
   `step_prov PG G p st = step_prov PG G p ARB` by
