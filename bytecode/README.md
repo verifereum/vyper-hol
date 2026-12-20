@@ -48,6 +48,8 @@ current series contains:
 - `5493-allocation-ties.patch`, vyperlang/vyper#5493 (open): Venom
   breaks memory allocation ties by liveness discovery order at every
   optimization level.
+- `5515-dse-dalloca-rerun.patch`, vyperlang/vyper#5515 (open): dead store
+  elimination keeps a store live across a rerun of its base allocation.
 
 The pin's overlap helpers (`_subscript_read_write_overlap` and the risky-call
 walk in `codegen_venom/expr.py`) serve both rejections. The same check also

@@ -7,11 +7,11 @@ Ancestors
   frameRel contextCodegenRel codegenRel unitShapeDefs stackPlanGen
   stackPlanTypes planExec asmSem venomExecSemantics venomState venomInst
   dfgDefs list symPlannerSim prefixExec mixedPrefixSim symShuffleSim gasFrameSim
-  fnFrameStepsRevertForward
+  fnFrameStepsRevertForward o2UnitShapeDefs
 
 (* Parametric in execution, relation and frame: the canonical adapter uses
    sym_steps/asm_sym_rel/sym_frame_inv directly, without own-data bounds. *)
-Theorem sym_invoke_enter_callee_paired_local:
+Theorem sym_invoke_enter_callee_paired_local_at:
   !run rel frame abort_cut fuel ctx cp callee Inv cvs prog o2pc args rest srest lo st
    inst arg_ops nm nl ps dfg ops fn ra mem0 vs base r ret ss.
   (!j cas ret_off saved ret_lbl scas saved_sym cpc.
@@ -78,7 +78,7 @@ Theorem sym_invoke_enter_callee_paired_local:
     run (LENGTH (execute_plan cp.cp_initial_fmp (iops ++ rops)) + 3) ss = SymOK scas /\
     rel cas scas /\
     scas.sym_stack = [Lab ret_lbl 0] ++ MAP Val (REVERSE args) ++ saved_sym ++ srest /\
-    LIST_REL (op_kind_ok fn ret)
+    LIST_REL (op_kind_ok_at sh fn ret)
       (REVERSE (stack_pop (LENGTH arg_ops) arranged.ps_stack)) saved_sym /\
     scas.sym_mem_labels = sms.sym_mem_labels /\
     (!b. b IN FDOM scas.sym_mem_labels ==> context_spill_byte cp b) /\
@@ -117,7 +117,7 @@ Theorem sym_invoke_enter_callee_paired_local:
     run (LENGTH (execute_plan cp.cp_initial_fmp (iops ++ rops)) + 3) ss = SymOK scas /\
     rel cas scas /\
     scas.sym_stack = [Lab ret_lbl 0] ++ MAP Val (REVERSE args) ++ saved_sym ++ srest /\
-    LIST_REL (op_kind_ok fn ret)
+    LIST_REL (op_kind_ok_at sh fn ret)
       (REVERSE (stack_pop (LENGTH arg_ops) arranged.ps_stack)) saved_sym /\
     scas.sym_mem_labels = sms.sym_mem_labels /\
     (!b. b IN FDOM scas.sym_mem_labels ==> context_spill_byte cp b) /\
@@ -149,3 +149,7 @@ Proof
     `post`, `mid`, `saved`, `cas`, `pc`, `sms`, `scas`, `saved_sym`] >>
   simp[]
 QED
+
+Theorem sym_invoke_enter_callee_paired_local =
+  PURE_REWRITE_RULE [op_kind_ok_at_o1]
+    (Q.INST [`sh` |-> `ShapeO1`] (SPEC_ALL sym_invoke_enter_callee_paired_local_at))

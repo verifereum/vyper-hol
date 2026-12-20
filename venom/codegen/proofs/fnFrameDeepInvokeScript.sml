@@ -798,15 +798,14 @@ Proof
 QED
 
 Theorem invoke_enter_callee_plan:
-  !unit cp prog ctx lo o2pc liveness dfg cfg fn inst nl halting term label
+  !cp prog ctx lo o2pc liveness dfg cfg fn inst nl halting term label
    base ps vs st ops final r ra rest mem0 nm arg_ops callee args cvs.
-  ctx = unit.cu_context /\
-  unit_shape_ok unit /\
   codegen_context_obligations (\_ _ _ _. F) ctx cp /\
   MEM fn ctx.ctx_functions /\
   MEM fn.fn_name (fcg_analyze ctx).fcg_reachable /\
   inst.inst_opcode = INVOKE /\
   inst.inst_operands = Label nm :: arg_ops /\
+  EVERY (\op. ~is_label_operand op) arg_ops /\
   (!f inst callee_name args callee.
      MEM f ctx.ctx_functions /\ MEM f.fn_name (fcg_analyze ctx).fcg_reachable /\
      MEM inst (fn_insts f) /\
@@ -891,8 +890,8 @@ Theorem invoke_enter_callee_plan:
 Proof
   rpt gen_tac >> strip_tac >>
   rename1 `codegen_context_obligations _ ctx cplan` >>
-  `compute_operands inst = arg_ops /\ EVERY (\op. ~is_label_operand op) arg_ops` by
-    (irule invoke_compute_operands >> gvs[] >> metis_tac[]) >>
+  `compute_operands inst = arg_ops` by
+    metis_tac[invoke_compute_operands_from_args] >>
   drule_all invoke_callee_static_facts >> strip_tac >>
   `fn_has_retpc callee` by (first_x_assum irule >> metis_tac[]) >>
   `invoke_layout_wf ctx inst` by
@@ -941,10 +940,8 @@ QED
 Finalise invoke_enter_callee_plan
 
 Theorem invoke_enter_callee_marked:
-  !Inv unit cp prog ctx lo o2pc liveness dfg cfg fn inst nl halting term label
+  !Inv cp prog ctx lo o2pc liveness dfg cfg fn inst nl halting term label
    base ps vs st ops final r ra rest mem0 nm arg_ops callee args cvs.
-  ctx = unit.cu_context /\
-  unit_shape_ok unit /\
   codegen_context_obligations Inv ctx cp /\
   reachability_closed Inv ctx /\
   MEM fn ctx.ctx_functions /\
@@ -952,6 +949,7 @@ Theorem invoke_enter_callee_marked:
   Inv ctx fn inst vs /\ active_inst fn inst vs /\
   inst.inst_opcode = INVOKE /\
   inst.inst_operands = Label nm :: arg_ops /\
+  EVERY (\op. ~is_label_operand op) arg_ops /\
   (!f inst callee_name args callee.
      MEM f ctx.ctx_functions /\ MEM f.fn_name (fcg_analyze ctx).fcg_reachable /\
      MEM inst (fn_insts f) /\
@@ -1164,10 +1162,8 @@ Theorem gen_invoke_frame_sim_deep_resource_reachable_reloc:
    next_liveness is_halting next_is_term bb_label base ps vs as ops ps' r ra
    rest mem0 nm arg_ops.
     ctx = unit.cu_context /\
-    o2pc = build_offset_to_pc prog /\
     generate_context_plan ctx = SOME cp /\
     codegen_assembly rpolicy unit = SOME prog /\
-    unit_shape_ok unit /\
     codegen_context_obligations Inv ctx cp /\
     (safe ==> !f ins s. Inv ctx f ins s ==> inst_create_size_ok ins s) /\
     reachability_closed Inv ctx /\
@@ -1177,6 +1173,7 @@ Theorem gen_invoke_frame_sim_deep_resource_reachable_reloc:
     Inv ctx fn inst vs /\ active_inst fn inst vs /\
     inst.inst_opcode = INVOKE /\
     inst.inst_operands = Label nm :: arg_ops /\
+    EVERY (\op. ~is_label_operand op) arg_ops /\
     (!f inst callee_name args callee.
        MEM f ctx.ctx_functions /\ MEM f.fn_name (fcg_analyze ctx).fcg_reachable /\
        MEM inst (fn_insts f) /\
@@ -1325,7 +1322,7 @@ Resume gen_invoke_frame_sim_deep_resource_reachable_reloc[ok]:
      (LENGTH (execute_plan cplan.cp_initial_fmp (iops ++ rops)) + 3 + n) st` by
     invoke_create_prefix_tac >>
   drule_all invoke_plan_decompose >> strip_tac >>
-  map_every (fn q => qpat_x_assum q kall_tac) [`ctx = _`, `o2pc = _`] >>
+  qpat_x_assum `ctx = _` kall_tac >>
   gvs[] >>
   rename1 `emit_input_plan INVOKE _ _ ps = (iops, prepared)` >>
   rename1 `reorder_plan _ _ prepared = (rops, arranged)` >>
@@ -1535,6 +1532,7 @@ Theorem gen_invoke_frame_sim_deep_resource_reachable:
                (safe ==> create_safe_prefix lo o2pc prog n as))
 Proof
   rpt gen_tac >> strip_tac >>
+  `EVERY (\op. ~is_label_operand op) arg_ops` by metis_tac[invoke_compute_operands] >>
   drule_all gen_invoke_frame_sim_deep_resource_reachable_reloc >> simp[]
 QED
 
@@ -1668,10 +1666,8 @@ Theorem gen_invoke_frame_sim_deep_resource_reloc:
    next_liveness is_halting next_is_term bb_label base ps vs as ops ps' r ra
    rest mem0 nm arg_ops.
     ctx = unit.cu_context /\
-    o2pc = build_offset_to_pc prog /\
     generate_context_plan ctx = SOME cp /\
     codegen_assembly rpolicy unit = SOME prog /\
-    unit_shape_ok unit /\
     codegen_context_obligations Inv ctx cp /\
     (safe ==> !f ins s. Inv ctx f ins s ==> inst_create_size_ok ins s) /\
     reachability_closed Inv ctx /\
@@ -1681,6 +1677,7 @@ Theorem gen_invoke_frame_sim_deep_resource_reloc:
     Inv ctx fn inst vs /\ active_inst fn inst vs /\
     inst.inst_opcode = INVOKE /\
     inst.inst_operands = Label nm :: arg_ops /\
+    EVERY (\op. ~is_label_operand op) arg_ops /\
     (!f inst callee_name args callee.
        MEM f ctx.ctx_functions /\ MEM f.fn_name (fcg_analyze ctx).fcg_reachable /\
        MEM inst (fn_insts f) /\
@@ -1788,9 +1785,8 @@ Proof
   rpt gen_tac >> strip_tac >>
   irule gen_invoke_frame_sim_deep_resource_reachable_reloc >>
   rpt (goal_assum (drule_at Any)) >>
-  conj_tac >- (qexistsl [`arg_ops`, `nm`] >> simp[]) >>
-  simp[] >>
   conj_tac >- (qexistsl [`rpolicy`, `unit`] >> simp[]) >>
+  conj_tac >- (qexistsl [`arg_ops`, `nm`] >> simp[]) >>
   conj_tac >- (qexists `r` >> simp[]) >>
   conj_tac >-
    (qexists `Inv` >> gvs[] >>
@@ -1926,6 +1922,7 @@ Theorem gen_invoke_frame_sim_deep_resource:
                (safe ==> create_safe_prefix lo o2pc prog n as))
 Proof
   rpt gen_tac >> strip_tac >>
+  `EVERY (\op. ~is_label_operand op) arg_ops` by metis_tac[invoke_compute_operands] >>
   drule_all gen_invoke_frame_sim_deep_resource_reloc >> simp[]
 QED
 

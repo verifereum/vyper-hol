@@ -3,7 +3,8 @@ Ancestors
   decodeReadSelectedOwn decodeSuffixOwn decodeAbortBlock decodeAbortDefs decodeAbortReplay symFnSimSpec fnSimSpec
   fnBlockBody fnBlockBodySteps fnStaticAbortBodyFacts fnStaticAbortBoundary frameRel codegenSymRel asmOwnProtectedTrace asmSem asmSymSem
   asmOwnProtectedWithin asmOwnDecodeReadValue asmRunBounded asmSymWithin asmSymSemWithin
-  asmSplice asmSpliceOwn
+  asmSplice asmSpliceOwn codegenSymO2Mode codegenSymStaticAt o2DataLabelRefs
+  o2UnitShapeDefs asmSymTable asmSymTableProps
   venomInstructionLookup venomState venomInst venomExecSemantics list rich_list arithmetic
 
 Theorem decode_flat_length[local]:
@@ -30,17 +31,19 @@ Proof
   pure_rewrite_tac[MULT_CLAUSES] >> decide_tac
 QED
 
-Theorem decode_active_protected_suffix:
-  body_plan_inv_reloc rp unit cpl p unit.cu_context lo (build_offset_to_pc p)
+Theorem decode_active_protected_suffix_at:
+  body_plan_inv_reloc_at sh rp unit cpl p unit.cu_context lo o2pc
     fi fn r lv dfg cfg ch growth sb ctr fn_ops ps_end bb ps_l h promised
     ps_dfs block_ops ps_dfs_after ps_after prefix_ops rest_ops k ps pc0
     u a ra pc_ret rest mem0 /\
-  sym_frame_inv_own lo p env own unit.cu_context cpl fn ret srest labs ps a ss /\
+  sym_frame_inv_own_at sh lo p env own unit.cu_context cpl fn ret srest labs ps a ss /\
   decode_read_at fn inst u /\
-  code_labels_agree p lo /\ asm_static_wf p /\
-  (if allow_own then label_flow_own_ok unit.cu_context else label_flow_ok unit.cu_context) /\
+  asm_static_wf_tbl p /\
+  (if allow_own then label_flow_own_ok_at sh unit.cu_context
+   else sh = ShapeO1 /\ label_flow_ok unit.cu_context) /\
   (~allow_own \/ target_code = own) /\
-  sym_unit_static_ok unit /\ (!l. MEM (AsmDataHeader l) p ==> l IN FDOM env) ==>
+  sym_unit_static_ok_at sh unit /\
+  (sh = ShapeO2 ==> unit_data_refs_ok unit) /\ (!l. MEM (AsmDataHeader l) p ==> l IN FDOM env) ==>
   asm_own_protected_trace p env target_code u.vs_requests 1 ss /\
   sym_protected_within (sym_gas_ok (2 * dimword (:256))) p env target_code 1
     (SUC (SUC (LENGTH (FLAT (MAP fn_insts unit.cu_context.ctx_functions))) *
@@ -48,13 +51,15 @@ Theorem decode_active_protected_suffix:
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   `lookup_block u.vs_current_bb fn.fn_blocks = SOME bb /\ u.vs_inst_idx = k` by
-    fs[body_plan_inv_reloc_def] >>
+    fs[body_plan_inv_reloc_at_def] >>
   `k < LENGTH bb.bb_instructions /\ EL k bb.bb_instructions = inst` by
     (qpat_assum `decode_read_at fn inst u` mp_tac >>
      pure_rewrite_tac[decode_read_at_def] >> strip_tac >>
      gvs[get_instruction_def, AllCaseEqs()]) >>
-  drule_all body_plan_inv_inst_reloc >> strip_tac >>
-  drule_all decodeReadSelectedOwnTheory.decode_read_selected_numeric_own >>
+  drule_all body_plan_inv_inst_at >> strip_tac >>
+  mp_tac (Q.INST [`i` |-> `inst`, `s` |-> `u`] decode_read_selected_numeric_own_at) >>
+  impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+               Cases_on `allow_own` >> fs[]) >>
   disch_then (qx_choosel_then [`out`,`n`,`smid`,`off`,`read_size`,`stk`]
     (map_every assume_tac o CONJUNCTS)) >>
   `!w. pure_decode_run (DROP (SUC k) bb.bb_instructions)
@@ -66,7 +71,7 @@ Proof
   suspend "budget"
 QED
 
-Resume decode_active_protected_suffix[trace]:
+Resume decode_active_protected_suffix_at[trace]:
   pure_once_rewrite_tac[arithmeticTheory.ONE] >>
   pure_once_rewrite_tac[CONJUNCT2 asm_own_protected_trace_def] >> disj2_tac >>
   qexistsl_tac [`n`,`smid`,`off`,`read_size`,`stk`] >>
@@ -78,18 +83,18 @@ Resume decode_active_protected_suffix[trace]:
   irule asm_own_protected_trace_prepend >> qexistsl_tac [`m`,`bs`] >>
   conj_tac >- metis_tac[sym_steps_mode_ok, sym_steps_mode_def] >>
   simp[asm_own_protected_trace_def] >>
-  qpat_assum `body_plan_inv_reloc rp unit cpl p _ lo _ fi fn r lv dfg cfg ch
+  qpat_assum `body_plan_inv_reloc_at sh rp unit cpl p _ lo _ fi fn r lv dfg cfg ch
     growth sb ctr fn_ops ps_end bb ps_l h promised ps_dfs block_ops ps_dfs_after
     ps_after _ _ (SUC k) _ pc0 _ b ra pc_ret rest mem0` (fn plan =>
       mp_tac (Q.INST [`ss` |-> `bs`, `xs` |-> `DROP (SUC k) bb.bb_instructions`]
         (MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO]
-          (SPEC_ALL decode_suffix_frame_exit_own)) plan))) >>
+          (SPEC_ALL decode_suffix_frame_exit_own_at)) plan))) >>
   qpat_assum `!w. pure_decode_run _ _` (qspec_then `w` assume_tac) >>
   simp[update_var_def]
 QED
 
-Resume decode_active_protected_suffix[budget]:
-  drule body_plan_inv_facts_reloc >> strip_tac >>
+Resume decode_active_protected_suffix_at[budget]:
+  drule body_plan_inv_facts_at >> strip_tac >>
   `LENGTH bb.bb_instructions <= LENGTH (fn_insts fn)` by
     (simp[fn_insts_def, decode_block_length]) >>
   `LENGTH (fn_insts fn) <= LENGTH (FLAT (MAP fn_insts unit.cu_context.ctx_functions))` by
@@ -121,12 +126,12 @@ Resume decode_active_protected_suffix[budget]:
     (sym_gas_ok (2 * dimword (:256))) (\i. F) p
     (SUC (d * (LENGTH p + 8))) bs` by
     (qunabbrev_tac `d` >>
-     qpat_assum `body_plan_inv_reloc rp unit cpl p _ lo _ fi fn r lv dfg cfg ch
+     qpat_assum `body_plan_inv_reloc_at sh rp unit cpl p _ lo _ fi fn r lv dfg cfg ch
        growth sb ctr fn_ops ps_end bb ps_l h promised ps_dfs block_ops ps_dfs_after
        ps_after _ _ (SUC k) _ pc0 _ b ra pc_ret rest mem0` (fn plan =>
        mp_tac (Q.INST [`ss` |-> `bs`, `xs` |-> `DROP (SUC k) bb.bb_instructions`]
          (MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO]
-           (SPEC_ALL decode_suffix_frame_within_own)) plan))) >>
+           (SPEC_ALL decode_suffix_frame_within_own_at)) plan))) >>
      qpat_assum `!w. pure_decode_run _ _` (qspec_then `w` assume_tac) >>
      simp[]) >>
   irule sym_protected_within_mono >>
@@ -141,7 +146,32 @@ Resume decode_active_protected_suffix[budget]:
   simp[sym_protected_within_def]
 QED
 
-Finalise decode_active_protected_suffix
+Finalise decode_active_protected_suffix_at
+
+Theorem decode_active_protected_suffix:
+  body_plan_inv_reloc rp unit cpl p unit.cu_context lo (build_offset_to_pc p)
+    fi fn r lv dfg cfg ch growth sb ctr fn_ops ps_end bb ps_l h promised
+    ps_dfs block_ops ps_dfs_after ps_after prefix_ops rest_ops k ps pc0
+    u a ra pc_ret rest mem0 /\
+  sym_frame_inv_own lo p env own unit.cu_context cpl fn ret srest labs ps a ss /\
+  decode_read_at fn inst u /\
+  code_labels_agree p lo /\ asm_static_wf p /\
+  (if allow_own then label_flow_own_ok unit.cu_context else label_flow_ok unit.cu_context) /\
+  (~allow_own \/ target_code = own) /\
+  sym_unit_static_ok unit /\ (!l. MEM (AsmDataHeader l) p ==> l IN FDOM env) ==>
+  asm_own_protected_trace p env target_code u.vs_requests 1 ss /\
+  sym_protected_within (sym_gas_ok (2 * dimword (:256))) p env target_code 1
+    (SUC (SUC (LENGTH (FLAT (MAP fn_insts unit.cu_context.ctx_functions))) *
+          (LENGTH p + 8))) ss
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  `asm_static_wf_tbl p` by metis_tac[asm_static_wf_tbl_of_wf] >>
+  qhdtm_assum `body_plan_inv_reloc`
+    (strip_assume_tac o REWRITE_RULE [body_plan_inv_reloc_o1_alias_def]) >>
+  mp_tac (Q.INST [`sh` |-> `ShapeO1`, `o2pc` |-> `build_offset_to_pc p`]
+    decode_active_protected_suffix_at) >>
+  simp[GSYM sym_frame_inv_own_o1_def]
+QED
 
 Theorem decode_abort_cut_protected_trace:
   body_inv_abort_reloc rp unit cpl p unit.cu_context lo (build_offset_to_pc p)
@@ -166,6 +196,48 @@ Proof
   drule_all decode_active_protected_suffix >> simp[]
 QED
 
+Theorem decode_body_read_cut_at:
+  body_plan_inv_reloc_at sh rp unit cpl p unit.cu_context lo o2pc
+    fi fn r lv dfg cfg ch growth sb ctr fn_ops ps_end bb ps_l h promised
+    ps_dfs block_ops ps_dfs_after ps_after prefix_ops rest_ops k ps pc0
+    u a ra pc_ret rest mem0 /\
+  sym_frame_inv_own_at sh lo p env own unit.cu_context cpl fn ret srest labs ps a ss /\
+  decode_read_at fn inst u /\
+  asm_static_wf_tbl p /\
+  (if allow_own then label_flow_own_ok_at sh unit.cu_context
+   else sh = ShapeO1 /\ label_flow_ok unit.cu_context) /\
+  sym_unit_static_ok_at sh unit /\
+  (sh = ShapeO2 ==> unit_data_refs_ok unit) /\ (!l. MEM (AsmDataHeader l) p ==> l IN FDOM env) ==>
+  ?post n out.
+    block_rest fuel unit.cu_context fn bb u = Abort Revert_abort post /\
+    asm_steps lo o2pc p n a = AsmRevert out /\
+    venom_asm_terminal_rel post out /\
+    sym_decode_abort_at sh allow_own lo o2pc p env own unit.cu_context
+      a ss Revert_abort post
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  `lookup_block u.vs_current_bb fn.fn_blocks = SOME bb /\ u.vs_inst_idx = k /\
+    fn_frame_inv unit.cu_context cpl lo fn ra rest mem0 ps u a` by
+    fs[body_plan_inv_reloc_at_def] >>
+  `get_instruction bb k = SOME inst` by gvs[decode_read_at_def] >>
+  drule_all (SRULE [cost_le_def] (Q.INST [`d` |-> `LENGTH bb.bb_instructions - k`,
+    `q` |-> `NONE`] body_decode_read_revert_requests_at)) >>
+  disch_then (qspec_then `fuel` (qx_choosel_then [`post`, `n`, `out'`] strip_assume_tac)) >>
+  `a.as_requests = u.vs_requests` by (drule static_abort_frame_cut >> simp[]) >>
+  qexistsl_tac [`post`,`n`,`out'`] >> simp[block_rest_def] >>
+  `!target_code. (~allow_own \/ target_code = own) ==>
+    asm_own_protected_trace p env target_code u.vs_requests 1 ss /\
+    sym_protected_within (sym_gas_ok (2 * dimword (:256))) p env target_code 1
+      (SUC (SUC (LENGTH (FLAT (MAP fn_insts unit.cu_context.ctx_functions))) *
+        (LENGTH p + 8))) ss` by
+    (gen_tac >> disch_tac >> drule_all decode_active_protected_suffix_at >> simp[]) >>
+  Cases_on `sh` >> simp[sym_decode_abort_at_def, sym_decode_abort_def] >>
+  qexistsl_tac [`0`,`a`,`ss`] >>
+  simp[asm_steps_def, sym_steps_mode_def, sym_steps_mode_at_def, sym_steps_def, sym_steps_own_def,
+       asmSymTableTheory.sym_steps_own_tbl_def] >>
+  first_assum ACCEPT_TAC
+QED
+
 Theorem decode_body_read_cut:
   body_plan_inv_reloc rp unit cpl p unit.cu_context lo (build_offset_to_pc p)
     fi fn r lv dfg cfg ch growth sb ctr fn_ops ps_end bb ps_l h promised
@@ -184,16 +256,10 @@ Theorem decode_body_read_cut:
       a ss Revert_abort post
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
-  `lookup_block u.vs_current_bb fn.fn_blocks = SOME bb /\ u.vs_inst_idx = k /\
-    fn_frame_inv unit.cu_context cpl lo fn ra rest mem0 ps u a` by
-    fs[body_plan_inv_reloc_def] >>
-  `get_instruction bb k = SOME inst` by gvs[decode_read_at_def] >>
-  drule_all (SRULE [cost_le_def] (Q.INST [`d` |-> `LENGTH bb.bb_instructions - k`,
-    `q` |-> `NONE`] body_decode_read_revert_requests_reloc)) >>
-  disch_then (qspec_then `fuel` (qx_choosel_then [`post`, `n`, `out'`] strip_assume_tac)) >>
-  `a.as_requests = u.vs_requests` by (drule static_abort_frame_cut >> simp[]) >>
-  qexistsl_tac [`post`,`n`,`out'`] >> simp[block_rest_def] >>
-  simp[sym_decode_abort_def] >> qexistsl_tac [`0`,`a`,`ss`] >>
-  simp[asm_steps_def,sym_steps_mode_def,sym_steps_def,sym_steps_own_def] >>
-  gen_tac >> disch_tac >> drule_all decode_active_protected_suffix >> strip_tac >> simp[]
+  `asm_static_wf_tbl p` by metis_tac[asm_static_wf_tbl_of_wf] >>
+  qhdtm_assum `body_plan_inv_reloc`
+    (strip_assume_tac o REWRITE_RULE [body_plan_inv_reloc_o1_alias_def]) >>
+  mp_tac (Q.INST [`sh` |-> `ShapeO1`, `o2pc` |-> `build_offset_to_pc p`]
+    decode_body_read_cut_at) >>
+  simp[GSYM sym_frame_inv_own_o1_def]
 QED

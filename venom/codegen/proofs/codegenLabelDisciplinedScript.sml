@@ -28,7 +28,8 @@ Ancestors
   codegenSymbolicTerminalOwn codegenEntryFacts codegenEntrySymbolicOwn
   symFnStep symFnSimSpec codegenAsmStaticWf codegenSymRel codegenEntrySim
   codegenEntryRel asmSymBridge asmSymSem asmSymOwnStep fnSimSpec frameRel
-  contextCodegenRel codegenRel unitShapeDefs venomExecSemantics venomState
+  contextCodegenRel codegenRel unitShapeDefs o2UnitShapeDefs codegenSymO2Mode
+  venomExecSemantics venomState
   venomInst fcgDefs fcgAnalysisProps fcgPostorder fnPlanPlaceDfsBlock
   venomExecProps venomRetProps rich_list stackPlanGen fragExec finalizerContract
 
@@ -154,6 +155,43 @@ Proof
 QED
 
 (* General symbolic simulation over agreeing code labels and fixed code bytes. *)
+Theorem codegen_label_disciplined_mode_at:
+  !sh o2pc allow_own lo own fuel rpolicy unit cp prog Inv vs as env.
+    code_jump_map_ok prog lo o2pc /\
+    generate_context_plan unit.cu_context = SOME cp /\
+    codegen_assembly rpolicy unit = SOME prog /\
+    unit_shape_ok_at sh unit /\
+    codegen_context_obligations Inv unit.cu_context cp /\
+    codegen_reachability_package Inv unit.cu_context vs /\
+    codegen_asm_entry_rel_reloc lo cp prog vs as /\
+    focus_s7_symbolic_context_own_at sh allow_own unit prog /\
+    code_end_offset_ok_at sh Inv unit.cu_context /\
+    (!l. MEM (AsmDataHeader l) prog ==> l IN FDOM env) /\
+    asm_data_env_lo_ok lo prog env own /\
+    vs.vs_code = own /\
+    (sh = ShapeO2 ==> sym_table_lo_ok lo prog env) /\
+    ((?vs'. run_context fuel unit.cu_context vs = Halt vs') \/
+     (?a vs'. run_context fuel unit.cu_context vs = Abort a vs'))
+    ==>
+    (if sh = ShapeO2 then label_disciplined_own_tbl env own prog as
+     else if allow_own then label_disciplined_own env own prog as
+     else label_disciplined env prog as) \/
+    (?a vs'. run_context fuel unit.cu_context vs = Abort a vs' /\
+      sym_decode_abort_at sh allow_own lo o2pc prog env own
+        unit.cu_context as (sym_init as) a vs')
+Proof
+  rpt gen_tac >> rewrite_tac[codegen_asm_entry_rel_reloc_def] >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  `sym_fn_sim_at_own sh allow_own fuel` by simp[sym_fn_sims_all_own_at] >>
+  drule_all codegen_entry_terminal_own_conditional_at >>
+  disch_then (DISJ_CASES_THEN2 (qx_choose_then `n` assume_tac) assume_tac)
+  >- (disj1_tac >>
+      mp_tac (Q.SPECL [`sh`, `allow_own`, `prog`, `env`, `own`, `n`, `as`]
+        sym_steps_mode_terminal_disciplined_at) >>
+      Cases_on `sh` >> gvs[focus_s7_symbolic_context_own_at_def]) >>
+  disj2_tac >> first_assum ACCEPT_TAC
+QED
+
 Theorem codegen_label_disciplined_mode:
   !allow_own lo own fuel rpolicy unit cp prog Inv vs as env.
     code_labels_agree prog lo /\
@@ -177,15 +215,16 @@ Theorem codegen_label_disciplined_mode:
       sym_decode_abort allow_own lo (build_offset_to_pc prog) prog env own
         unit.cu_context as (sym_init as) a vs')
 Proof
-  rpt gen_tac >> rewrite_tac[codegen_asm_entry_rel_reloc_def] >>
-  disch_then (map_every assume_tac o CONJUNCTS) >>
-  `sym_fn_sim_at_own allow_own fuel` by simp[sym_fn_sims_all_own] >>
+  rpt gen_tac >> strip_tac >>
   `asm_static_wf prog`
     by metis_tac[codegen_context_obligations_def, codegen_asm_static_wf] >>
-  drule_all codegen_entry_terminal_own_conditional >>
-  disch_then (DISJ_CASES_THEN2 (qx_choose_then `n` assume_tac) assume_tac)
-  >- (disj1_tac >> drule_all sym_steps_mode_terminal_disciplined >> simp[]) >>
-  disj2_tac >> first_assum ACCEPT_TAC
+  `code_jump_map_ok prog lo (build_offset_to_pc prog)`
+    by (irule asmSymBridgeTheory.code_jump_map_ok_at_static_wf >>
+        fs[fnPlanPlaceRevertPostambleTheory.code_labels_agree_def]) >>
+  mp_tac (Q.SPECL [`ShapeO1`, `build_offset_to_pc prog`, `allow_own`, `lo`,
+    `own`, `fuel`, `rpolicy`, `unit`, `cp`, `prog`, `Inv`, `vs`, `as`, `env`]
+    codegen_label_disciplined_mode_at) >>
+  simp[focus_s7_symbolic_context_own_at_def]
 QED
 
 Theorem codegen_label_disciplined:

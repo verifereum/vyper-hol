@@ -84,7 +84,9 @@ Proof
     gvs[sym_frame_inv_def, asm_data_env_lo_ok_canonical, asm_sym_rel_def] >>
   `sym_frame_inv_own lo prog env vs.vs_code ctx cpl fn ret srest labs0 ps_after as1 ss1` by
     simp[sym_frame_inv_canonical_own] >>
-  drule_all_then assume_tac body_jump_entry_reloc_kernel >>
+  drule (iffLR body_inv_reloc_o1_alias_def) >> strip_tac >>
+  drule_all_then assume_tac
+    (Q.INST [`sh` |-> `ShapeO1`] body_jump_entry_reloc_kernel_at) >>
   `~vs1.vs_halted /\
    jump_clauses (sym_steps_mode F prog env vs.vs_code) (asm_sym_rel_own lo prog env vs.vs_code)
      lo o2pc prog cpl ctx fn mem0 pc_ret rest srest labs0 as ss (run_blocks fuel ctx fn vs1)`
@@ -147,6 +149,11 @@ fun canonical_prefix_tac th =
   disch_then (drule_at (Pat `sym_frame_inv_own`)) >>
   gns[] >> metis_tac[];
 
+Theorem jnz_wf_operands[local] =
+  PURE_REWRITE_RULE [o2UnitShapeDefsTheory.inst_shape_ok_at_o1]
+    (Q.INST [`sh` |-> `ShapeO1`]
+      symBodyStaticFactsTheory.jnz_wf_operands_at)
+
 Theorem sym_body_jump_prefix_canonical:
   canonical_jump_site /\ (inst.inst_opcode = JMP \/ inst.inst_opcode = JNZ) ==>
   jump_prefix_facts (sym_steps prog env) (sym_frame_inv prog env ctx cpl fn ret srest labs0)
@@ -163,7 +170,7 @@ Proof
     (BETA_TAC >> qpat_x_assum `inst.inst_opcode = JMP \/ inst.inst_opcode = JNZ` strip_assume_tac
      >- (drule_all_then assume_tac symBodyStaticFactsTheory.jmp_wf_operands >>
          canonical_prefix_tac sym_body_jmp_prefix_pointwise)
-     >- (drule_all_then assume_tac symBodyStaticFactsTheory.jnz_wf_operands >>
+     >- (drule_all_then assume_tac jnz_wf_operands >>
          `!c l1 l2. inst.inst_operands = [c;Label l1;Label l2] ==>
             eval_operand c vs = eval_operand c (frame_view fn ra vs)` by
            metis_tac[symBodyStaticFactsTheory.jnz_condition_frame_view] >>

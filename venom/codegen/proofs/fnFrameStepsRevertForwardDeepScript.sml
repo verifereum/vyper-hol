@@ -39,7 +39,6 @@ QED
 Theorem revert_forward_frame_sim_deep_reloc:
   !fuel ctx cp lo o2pc prog liveness dfg cfg fn bb i j base ps vs as ops
    ps_end ra rest mem0.
-    o2pc = build_offset_to_pc prog /\
     liveness = liveness_analyze fn /\ dfg = dfg_build_function fn /\
     cfg = cfg_analyze fn /\
     codegen_ready_fn fn /\ opaque_use_ok fn /\
@@ -77,7 +76,8 @@ Theorem revert_forward_frame_sim_deep_reloc:
 Proof
   rpt gen_tac >> strip_tac >> rpt gen_tac >> disch_tac >>
   drule rf_spills_separated_entry_marked >> strip_tac >>
-  drule_all rf_entry_forward_abort >> simp[]
+  drule_all rf_entry_forward_abort >>
+  disch_then (qspec_then `o2pc` mp_tac) >> simp[]
 QED
 
 Theorem revert_forward_frame_sim_deep:

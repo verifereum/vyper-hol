@@ -2,7 +2,7 @@
 Theory fnFramePrefixDriver
 Ancestors
   fnFramePrefix fnFramePrefixEntry fnFramePrefixStack fnFramePrefixDriverPrep
-  fnPlanPlaceRevertPostamble
+  fnPlanPlaceRevertPostamble codeJumpMap o2UnitShapeDefs
   fnBlockBodySteps fnBlockBodyClasses fnBlockBodyHelpers fnEntryParams
   frameJointTransition frameJointTrace frameJointRevert frameOriginHistory
   frameExecutionHistory
@@ -22,25 +22,44 @@ End
 
 (* Label-map parameterization; the canonical definition above is retained. *)
 Definition normal_frame_plan_reloc_def:
-  normal_frame_plan_reloc lo rpolicy unit cpl prog vs0 es0
+  normal_frame_plan_reloc sh lo o2pc rpolicy unit cpl prog vs0 es0
     (JointConfig stk PG G tn fn inst s oms om hs h) ast <=>
   ?saved ra rest mem0.
-    frame_stack_plan_reloc lo rpolicy unit cpl prog vs0 es0 stk fn saved ra rest mem0 /\
-    (active_frame_plan_reloc lo rpolicy unit cpl prog fn s ast ra rest mem0 \/
+    frame_stack_plan_reloc sh lo o2pc rpolicy unit cpl prog vs0 es0 stk fn saved ra rest mem0 /\
+    (active_frame_plan_reloc_at sh lo o2pc rpolicy unit cpl prog fn s ast ra rest mem0 \/
      ?entry pc_ret.
-       entry_frame_plan_reloc lo rpolicy unit cpl prog fn entry s ast ra pc_ret rest mem0)
+       entry_frame_plan_reloc_at sh lo o2pc rpolicy unit cpl prog fn entry s ast ra pc_ret rest mem0)
 End
+
+Triviality codegen_assembly_jump_map:
+  codegen_assembly rpolicy unit = SOME prog ==>
+  code_jump_map_ok prog (SND (compute_label_offsets prog)) (build_offset_to_pc prog)
+Proof
+  strip_tac >> irule code_jump_map_ok_at_assembly_offsets >> simp[] >>
+  metis_tac[fnPlanPlaceDfsBlockTheory.codegen_assembly_symbols_ok]
+QED
+
+Triviality normal_frame_plan_reloc_jump_map:
+  normal_frame_plan_reloc sh lo o2pc rpolicy unit cpl prog vs0 es0 q ast ==>
+  code_jump_map_ok prog (SND (compute_label_offsets prog)) (build_offset_to_pc prog)
+Proof
+  Cases_on `q` >>
+  rw[normal_frame_plan_reloc_def, active_frame_plan_reloc_at_def,
+     entry_frame_plan_reloc_at_def]
+  >- (fs[body_plan_inv_reloc_at_def] >> metis_tac[codegen_assembly_jump_map]) >>
+  metis_tac[codegen_assembly_jump_map]
+QED
 
 Theorem normal_frame_plan_reloc_specialize:
   normal_frame_plan rpolicy unit cpl prog vs0 es0 q ast <=>
-  normal_frame_plan_reloc (SND (compute_label_offsets prog))
+  normal_frame_plan_reloc ShapeO1 (SND (compute_label_offsets prog)) (build_offset_to_pc prog)
     rpolicy unit cpl prog vs0 es0 q ast /\
   (?tail. initial_ctx_rel_tail tail cpl prog unit.cu_context vs0 es0)
 Proof
   Cases_on `q` >>
   simp[normal_frame_plan_def, normal_frame_plan_reloc_def,
     frame_stack_plan_reloc_specialize,
-    active_frame_plan_reloc_specialize, entry_frame_plan_reloc_specialize] >>
+    active_frame_plan_reloc_at_specialize, entry_frame_plan_reloc_at_specialize] >>
   metis_tac[]
 QED
 
@@ -57,7 +76,7 @@ Theorem active_frame_local_step:
     active_frame_plan rpolicy unit cpl prog fn
       (post with vs_inst_idx := SUC s.vs_inst_idx) ast1 ra rest mem0
 Proof
-  rewrite_tac[GSYM active_frame_plan_reloc_specialize] >>
+  rewrite_tac[GSYM active_frame_plan_reloc_at_specialize] >>
   metis_tac[active_frame_local_step_reloc]
 QED
 
@@ -69,28 +88,28 @@ Theorem active_frame_rf_entry:
     joint_revert_suffix fn bb s.vs_inst_idx stopidx
       (JointConfig stk PG G tn fn inst s oms om hs h)
 Proof
-  rewrite_tac[GSYM active_frame_plan_reloc_specialize] >>
+  rewrite_tac[GSYM active_frame_plan_reloc_at_specialize] >>
   metis_tac[active_frame_rf_entry_reloc]
 QED
 
 Theorem entry_frame_plan_nonparam_reloc:
-  entry_frame_plan_reloc lo rpolicy unit cpl prog fn entry s ast ra pc_ret rest mem0 /\
-  code_labels_agree prog lo /\
+  entry_frame_plan_reloc_at sh lo o2pc rpolicy unit cpl prog fn entry s ast ra pc_ret rest mem0 /\
+  code_jump_map_ok prog lo o2pc /\
   active_inst fn inst s /\ ~is_param_opcode inst.inst_opcode ==>
   ?n ast1.
     0 < n /\
-    asm_steps lo (build_offset_to_pc prog) prog n ast = AsmOK ast1 /\
-    active_frame_plan_reloc lo rpolicy unit cpl prog fn s ast1 ra rest mem0
+    asm_steps lo o2pc prog n ast = AsmOK ast1 /\
+    active_frame_plan_reloc_at sh lo o2pc rpolicy unit cpl prog fn s ast1 ra rest mem0
 Proof
   strip_tac >>
   `s.vs_inst_idx <= LENGTH (get_params (HD fn.fn_blocks).bb_instructions)` by
-    fs[entry_frame_plan_reloc_def] >>
+    fs[entry_frame_plan_reloc_at_def] >>
   `s.vs_inst_idx = LENGTH (get_params (HD fn.fn_blocks).bb_instructions)` by
     (spose_not_then assume_tac >>
      `s.vs_inst_idx < LENGTH (get_params (HD fn.fn_blocks).bb_instructions)` by
        decide_tac >>
-     drule_all entry_frame_active_param_reloc >> simp[]) >>
-  drule_all entry_frame_plan_ready_reloc >> simp[]
+     drule_all entry_frame_active_param_at >> simp[]) >>
+  drule_all entry_frame_plan_ready_at >> simp[]
 QED
 
 Theorem entry_frame_plan_nonparam:
@@ -102,20 +121,23 @@ Theorem entry_frame_plan_nonparam:
       prog n ast = AsmOK ast1 /\
     active_frame_plan rpolicy unit cpl prog fn s ast1 ra rest mem0
 Proof
-  rewrite_tac[GSYM entry_frame_plan_reloc_specialize,
-    GSYM active_frame_plan_reloc_specialize] >>
-  metis_tac[entry_frame_plan_nonparam_reloc, code_labels_agree_refl]
+  rewrite_tac[GSYM entry_frame_plan_reloc_at_specialize,
+    GSYM active_frame_plan_reloc_at_specialize] >>
+  strip_tac >>
+  `codegen_assembly rpolicy unit = SOME prog` by fs[entry_frame_plan_reloc_at_def] >>
+  drule codegen_assembly_jump_map >> strip_tac >>
+  drule_all entry_frame_plan_nonparam_reloc >> simp[]
 QED
 
 Theorem normal_frame_plan_active_reloc:
-  normal_frame_plan_reloc lo rpolicy unit cpl prog vs0 es0
+  normal_frame_plan_reloc sh lo o2pc rpolicy unit cpl prog vs0 es0
     (JointConfig stk PG G tn fn inst s oms om hs h) ast /\
-  code_labels_agree prog lo /\
+  code_jump_map_ok prog lo o2pc /\
   active_inst fn inst s /\ ~is_param_opcode inst.inst_opcode ==>
   ?n ast1 saved ra rest mem0.
-    asm_steps lo (build_offset_to_pc prog) prog n ast = AsmOK ast1 /\
-    frame_stack_plan_reloc lo rpolicy unit cpl prog vs0 es0 stk fn saved ra rest mem0 /\
-    active_frame_plan_reloc lo rpolicy unit cpl prog fn s ast1 ra rest mem0
+    asm_steps lo o2pc prog n ast = AsmOK ast1 /\
+    frame_stack_plan_reloc sh lo o2pc rpolicy unit cpl prog vs0 es0 stk fn saved ra rest mem0 /\
+    active_frame_plan_reloc_at sh lo o2pc rpolicy unit cpl prog fn s ast1 ra rest mem0
 Proof
   rw[normal_frame_plan_reloc_def]
   >- (qexistsl_tac [`0`, `ast`, `saved`, `ra`, `rest`, `mem0`] >>
@@ -125,17 +147,17 @@ Proof
 QED
 
 Theorem normal_frame_next_step_reloc:
-  normal_frame_plan_reloc lo rpolicy unit cpl prog vs0 es0
+  normal_frame_plan_reloc sh lo o2pc rpolicy unit cpl prog vs0 es0
     (JointConfig stk PG G tn fn inst s oms om hs h) ast /\
-  code_labels_agree prog lo /\
+  code_jump_map_ok prog lo o2pc /\
   active_inst fn inst s /\ ~in_revert_forward fn s /\
   inst.inst_opcode <> INVOKE /\ ~is_terminator inst.inst_opcode /\
   source_memory_reads_disjoint cpl inst s /\
   context_source_memory_writes_disjoint cpl inst s /\
   step_inst fuel unit.cu_context inst s = OK post ==>
   ?n ast1.
-    asm_steps lo (build_offset_to_pc prog) prog n ast = AsmOK ast1 /\
-    normal_frame_plan_reloc lo rpolicy unit cpl prog vs0 es0
+    asm_steps lo o2pc prog n ast = AsmOK ast1 /\
+    normal_frame_plan_reloc sh lo o2pc rpolicy unit cpl prog vs0 es0
       (JointConfig stk PG' G' tn' fn inst'
         (post with vs_inst_idx := SUC s.vs_inst_idx) oms' om' hs' h') ast1
 Proof
@@ -144,14 +166,14 @@ Proof
       qexistsl_tac [`n`, `ast1`] >> conj_tac >- first_assum ACCEPT_TAC >>
       simp[normal_frame_plan_reloc_def] >> metis_tac[]) >>
   Cases_on `s.vs_inst_idx < LENGTH (get_params (HD fn.fn_blocks).bb_instructions)`
-  >- (drule_all entry_frame_active_param_reloc >> strip_tac >>
-      drule_all entry_frame_plan_next_reloc >>
+  >- (drule_all entry_frame_active_param_at >> strip_tac >>
+      drule_all entry_frame_plan_next_at >>
       disch_then (qspec_then `fuel` mp_tac) >> strip_tac >> gvs[] >>
       qexistsl_tac [`0`, `ast`] >> simp[asm_steps_def, normal_frame_plan_reloc_def] >>
       metis_tac[]) >>
   `s.vs_inst_idx = LENGTH (get_params (HD fn.fn_blocks).bb_instructions)` by
-    (fs[entry_frame_plan_reloc_def] >> gvs[] >> decide_tac) >>
-  drule_all entry_frame_plan_ready_reloc >>
+    (fs[entry_frame_plan_reloc_at_def] >> gvs[] >> decide_tac) >>
+  drule_all entry_frame_plan_ready_at >>
   disch_then (qx_choosel_then [`m`, `ready`] strip_assume_tac) >>
   drule_all active_frame_local_step_reloc >>
   disch_then (qx_choosel_then [`n`, `next`] strip_assume_tac) >>
@@ -163,9 +185,9 @@ QED
 
 Theorem normal_frame_initial_reloc:
   generate_context_plan unit.cu_context = SOME cpl /\
-  codegen_assembly rpolicy unit = SOME prog /\ unit_shape_ok unit /\
+  codegen_assembly rpolicy unit = SOME prog /\ unit_shape_ok_at sh unit /\
   codegen_context_obligations (\_ _ _ _. F) unit.cu_context cpl /\
-  code_labels_agree prog lo /\
+  code_jump_map_ok prog lo o2pc /\
   (!l. FLOOKUP vs0.vs_labels l = OPTION_MAP n2w (FLOOKUP lo l)) /\
   (!fe rest lbl.
     unit.cu_context.ctx_functions = fe :: rest /\
@@ -175,7 +197,7 @@ Theorem normal_frame_initial_reloc:
       (vs0 with <| vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0 |>)
       (entry_asm_state vs0 es0) 0w []) /\
   joint_initial vs0 unit.cu_context q ==>
-  normal_frame_plan_reloc lo rpolicy unit cpl prog vs0 es0 q (entry_asm_state vs0 es0)
+  normal_frame_plan_reloc sh lo o2pc rpolicy unit cpl prog vs0 es0 q (entry_asm_state vs0 es0)
 Proof
   strip_tac >>
   drule_all entry_frame_plan_initial_reloc >>
@@ -186,25 +208,25 @@ Proof
   gvs[lookup_function_def, FIND_thm] >>
   qabbrev_tac `start = vs0 with
     <| vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0 |>` >>
-  `entry_frame_plan_reloc lo rpolicy unit cpl prog fn start start
+  `entry_frame_plan_reloc_at sh lo o2pc rpolicy unit cpl prog fn start start
     (entry_asm_state vs0 es0) 0w 0 [] (entry_asm_state vs0 es0).as_memory` by
     fs[Abbr `start`] >>
   `codegen_ready_fn fn /\
    fn_entry_state_rel cpl fn start (entry_asm_state vs0 es0) 0w []` by
-    (fs[entry_frame_plan_reloc_def] >> metis_tac[body_fn_shape]) >>
+    (fs[entry_frame_plan_reloc_at_def] >> metis_tac[body_fn_shape_at]) >>
   `enters_block fn start (start with vs_inst_idx := 0)` by
     metis_tac[entry_prefix_enters] >>
   `s1 = start` by gvs[enters_block_def, Abbr `start`] >>
-  `frame_stack_plan_reloc lo rpolicy unit cpl prog vs0 es0 [] fn
+  `frame_stack_plan_reloc sh lo o2pc rpolicy unit cpl prog vs0 es0 [] fn
     (entry_asm_state vs0 es0) 0w [] (entry_asm_state vs0 es0).as_memory` by
     (fs[Abbr `start`] >> metis_tac[frame_stack_plan_reloc_entry]) >>
   simp[normal_frame_plan_reloc_def] >> metis_tac[]
 QED
 
 Theorem active_frame_call_entry_reloc:
-  frame_stack_plan_reloc lo rpolicy unit cpl prog vs0 es0 stk fn saved ra rest mem0 /\
+  frame_stack_plan_reloc sh lo o2pc rpolicy unit cpl prog vs0 es0 stk fn saved ra rest mem0 /\
   frame_history vs0 unit.cu_context stk PG G tn fn inst s hs history /\
-  active_frame_plan_reloc lo rpolicy unit cpl prog fn s ast ra rest mem0 /\
+  active_frame_plan_reloc_at sh lo o2pc rpolicy unit cpl prog fn s ast ra rest mem0 /\
   active_inst fn inst s /\ inst.inst_opcode = INVOKE /\
   inst.inst_operands = Label nm :: arg_ops /\
   lookup_function nm unit.cu_context.ctx_functions = SOME callee /\
@@ -213,23 +235,23 @@ Theorem active_frame_call_entry_reloc:
   f.cf_fn = fn /\ f.cf_inst = inst /\ f.cf_state = s ==>
   ?n cas ret_off residual.
     0 < n /\
-    asm_steps lo (build_offset_to_pc prog) prog n ast = AsmOK cas /\
-    frame_stack_plan_reloc lo rpolicy unit cpl prog vs0 es0 (f::stk) callee cas
+    asm_steps lo o2pc prog n ast = AsmOK cas /\
+    frame_stack_plan_reloc sh lo o2pc rpolicy unit cpl prog vs0 es0 (f::stk) callee cas
       (n2w ret_off) (residual ++ rest) cas.as_memory /\
-    entry_frame_plan_reloc lo rpolicy unit cpl prog callee cs s1 cas (n2w ret_off)
+    entry_frame_plan_reloc_at sh lo o2pc rpolicy unit cpl prog callee cs s1 cas (n2w ret_off)
       (ast.as_pc + n) (residual ++ rest) cas.as_memory
 Proof
   strip_tac >>
-  qhdtm_x_assum `active_frame_plan_reloc`
-    (strip_assume_tac o REWRITE_RULE [active_frame_plan_reloc_def]) >>
+  qhdtm_x_assum `active_frame_plan_reloc_at`
+    (strip_assume_tac o REWRITE_RULE [active_frame_plan_reloc_at_def]) >>
   drule_all frame_stack_plan_push_reloc >>
   disch_then (qx_choosel_then [`n`, `cas`, `ret_off`, `residual`, `j`]
     strip_assume_tac) >>
-  qhdtm_assum `body_plan_inv_reloc`
-    (strip_assume_tac o REWRITE_RULE [body_plan_inv_reloc_def]) >>
+  qhdtm_assum `body_plan_inv_reloc_at`
+    (strip_assume_tac o REWRITE_RULE [body_plan_inv_reloc_at_def]) >>
   `codegen_ready_fn callee` by
-    (qspecl_then [`unit.cu_context`, `unit`, `\_ _ _ _. F`, `cpl`, `j`, `callee`]
-       mp_tac body_fn_shape >> simp[]) >>
+    (qspecl_then [`sh`, `unit.cu_context`, `unit`, `\_ _ _ _. F`, `cpl`, `j`, `callee`]
+       mp_tac body_fn_shape_at >> simp[]) >>
   `enters_block callee cs (cs with vs_inst_idx := 0)` by
     metis_tac[entry_prefix_enters] >>
   `s1 = cs with vs_inst_idx := 0` by gvs[enters_block_def] >>
@@ -242,16 +264,16 @@ Proof
 QED
 
 Theorem normal_frame_jump_step_reloc:
-  normal_frame_plan_reloc lo rpolicy unit cpl prog vs0 es0
+  normal_frame_plan_reloc sh lo o2pc rpolicy unit cpl prog vs0 es0
     (JointConfig stk PG G tn fn inst s oms om hs h) ast /\
-  code_labels_agree prog lo /\
+  code_jump_map_ok prog lo o2pc /\
   active_inst fn inst s /\ is_terminator inst.inst_opcode /\
   step_inst fuel unit.cu_context inst s = OK post /\
   enters_block fn post s1 ==>
   ?n ast1.
     0 < n /\
-    asm_steps lo (build_offset_to_pc prog) prog n ast = AsmOK ast1 /\
-    normal_frame_plan_reloc lo rpolicy unit cpl prog vs0 es0
+    asm_steps lo o2pc prog n ast = AsmOK ast1 /\
+    normal_frame_plan_reloc sh lo o2pc rpolicy unit cpl prog vs0 es0
       (JointConfig stk PG' G' tn' fn inst' s1 oms' om' hs' h') ast1
 Proof
   strip_tac >>
@@ -269,9 +291,9 @@ Proof
 QED
 
 Theorem normal_frame_return_step_reloc:
-  normal_frame_plan_reloc lo rpolicy unit cpl prog vs0 es0
+  normal_frame_plan_reloc sh lo o2pc rpolicy unit cpl prog vs0 es0
     (JointConfig (f::stk) PG G tn fn inst s oms om hs h) ast /\
-  code_labels_agree prog lo /\
+  code_jump_map_ok prog lo o2pc /\
   joint_config_reachable vs0 unit.cu_context
     (JointConfig (f::stk) PG G tn fn inst s oms om hs h) /\
   active_inst fn inst s /\
@@ -280,8 +302,8 @@ Theorem normal_frame_return_step_reloc:
     (adopt_return_fmp ret (merge_callee_state f.cf_state send)) = SOME post ==>
   ?n ast1.
     0 < n /\
-    asm_steps lo (build_offset_to_pc prog) prog n ast = AsmOK ast1 /\
-    normal_frame_plan_reloc lo rpolicy unit cpl prog vs0 es0
+    asm_steps lo o2pc prog n ast = AsmOK ast1 /\
+    normal_frame_plan_reloc sh lo o2pc rpolicy unit cpl prog vs0 es0
       (JointConfig stk PG' G' tn' f.cf_fn inst'
         (post with vs_inst_idx := SUC f.cf_state.vs_inst_idx) oms' om' hs' h') ast1
 Proof
@@ -297,10 +319,10 @@ Proof
   disch_then (qx_choosel_then [`m`, `ready`, `saved`, `ra`, `rest`, `mem0`]
     strip_assume_tac) >>
   `inst.inst_opcode = RET` by
-    (qhdtm_assum `active_frame_plan_reloc`
-       (strip_assume_tac o REWRITE_RULE [active_frame_plan_reloc_def]) >>
-     drule_all body_plan_active_inst_reloc >> strip_tac >>
-     drule_all body_plan_inv_inst_reloc >> strip_tac >>
+    (qhdtm_assum `active_frame_plan_reloc_at`
+       (strip_assume_tac o REWRITE_RULE [active_frame_plan_reloc_at_def]) >>
+     drule_all body_plan_active_inst_at >> strip_tac >>
+     drule_all body_plan_inv_inst_at >> strip_tac >>
      metis_tac[codegen_ready_intret_opcode]) >>
   drule_all frame_stack_plan_ret_reloc >>
   disch_then (qx_choosel_then [`nr`, `asr`] strip_assume_tac) >>
@@ -316,9 +338,9 @@ Proof
 QED
 
 Theorem normal_frame_call_progress_reloc:
-  normal_frame_plan_reloc lo rpolicy unit cpl prog vs0 es0
+  normal_frame_plan_reloc sh lo o2pc rpolicy unit cpl prog vs0 es0
     (JointConfig stk PG G tn fn callinst s oms om hs h) ast /\
-  code_labels_agree prog lo /\
+  code_jump_map_ok prog lo o2pc /\
   joint_config_reachable vs0 unit.cu_context
     (JointConfig stk PG G tn fn callinst s oms om hs h) /\
   active_inst fn callinst s /\ callinst.inst_opcode = INVOKE /\
@@ -329,8 +351,8 @@ Theorem normal_frame_call_progress_reloc:
   f.cf_fn = fn /\ f.cf_inst = callinst /\ f.cf_state = s ==>
   ?n ast1.
     0 < n /\
-    asm_steps lo (build_offset_to_pc prog) prog n ast = AsmOK ast1 /\
-    normal_frame_plan_reloc lo rpolicy unit cpl prog vs0 es0
+    asm_steps lo o2pc prog n ast = AsmOK ast1 /\
+    normal_frame_plan_reloc sh lo o2pc rpolicy unit cpl prog vs0 es0
       (JointConfig (f::stk) PG' G' tn' callee inst' s1 oms' om' hs' h') ast1
 Proof
   strip_tac >>
@@ -352,9 +374,9 @@ Proof
 QED
 
 Theorem normal_frame_call_step_reloc:
-  normal_frame_plan_reloc lo rpolicy unit cpl prog vs0 es0
+  normal_frame_plan_reloc sh lo o2pc rpolicy unit cpl prog vs0 es0
     (JointConfig stk PG G tn fn callinst s oms om hs h) ast /\
-  code_labels_agree prog lo /\
+  code_jump_map_ok prog lo o2pc /\
   joint_config_reachable vs0 unit.cu_context
     (JointConfig stk PG G tn fn callinst s oms om hs h) /\
   active_inst fn callinst s /\ callinst.inst_opcode = INVOKE /\
@@ -364,34 +386,34 @@ Theorem normal_frame_call_step_reloc:
   enters_block callee cs s1 /\
   f.cf_fn = fn /\ f.cf_inst = callinst /\ f.cf_state = s ==>
   ?n ast1.
-    asm_steps lo (build_offset_to_pc prog) prog n ast = AsmOK ast1 /\
-    normal_frame_plan_reloc lo rpolicy unit cpl prog vs0 es0
+    asm_steps lo o2pc prog n ast = AsmOK ast1 /\
+    normal_frame_plan_reloc sh lo o2pc rpolicy unit cpl prog vs0 es0
       (JointConfig (f::stk) PG' G' tn' callee inst' s1 oms' om' hs' h') ast1
 Proof
   metis_tac[normal_frame_call_progress_reloc]
 QED
 
 Theorem normal_frame_fn_shape_reloc:
-  normal_frame_plan_reloc lo rpolicy unit cpl prog vs0 es0
+  normal_frame_plan_reloc sh lo o2pc rpolicy unit cpl prog vs0 es0
     (JointConfig stk PG G tn fn inst s oms om hs h) ast ==>
   codegen_ready_fn fn /\ ALL_DISTINCT (fn_labels fn)
 Proof
   strip_tac >>
   qhdtm_x_assum `normal_frame_plan_reloc`
     (strip_assume_tac o REWRITE_RULE [normal_frame_plan_reloc_def])
-  >- (fs[active_frame_plan_reloc_def] >> drule body_plan_inv_facts_reloc >>
+  >- (fs[active_frame_plan_reloc_at_def] >> drule body_plan_inv_facts_at >>
       simp[codegen_ready_fn_def, venomWfTheory.wf_function_def]) >>
-  fs[entry_frame_plan_reloc_def] >>
-  `codegen_ready_fn fn` by metis_tac[body_fn_shape] >>
+  fs[entry_frame_plan_reloc_at_def] >>
+  `codegen_ready_fn fn` by metis_tac[body_fn_shape_at] >>
   fs[codegen_ready_fn_def, venomWfTheory.wf_function_def]
 QED
 
 Theorem normal_frame_joint_step_reloc:
   joint_config_reachable vs0 unit.cu_context
     (JointConfig stk PG G tn fn inst s oms om hs h) /\
-  normal_frame_plan_reloc lo rpolicy unit cpl prog vs0 es0
+  normal_frame_plan_reloc sh lo o2pc rpolicy unit cpl prog vs0 es0
     (JointConfig stk PG G tn fn inst s oms om hs h) ast /\
-  code_labels_agree prog lo /\
+  code_jump_map_ok prog lo o2pc /\
   ~in_revert_forward fn s /\
   (inst.inst_opcode <> INVOKE /\ ~is_terminator inst.inst_opcode ==>
     source_memory_reads_disjoint cpl inst s /\
@@ -399,8 +421,8 @@ Theorem normal_frame_joint_step_reloc:
   joint_transition unit.cu_context
     (JointConfig stk PG G tn fn inst s oms om hs h) ev q' ==>
   ?n ast1.
-    asm_steps lo (build_offset_to_pc prog) prog n ast = AsmOK ast1 /\
-    normal_frame_plan_reloc lo rpolicy unit cpl prog vs0 es0 q' ast1
+    asm_steps lo o2pc prog n ast = AsmOK ast1 /\
+    normal_frame_plan_reloc sh lo o2pc rpolicy unit cpl prog vs0 es0 q' ast1
 Proof
   strip_tac >>
   qpat_x_assum `joint_transition _ _ _ _` mp_tac >>
@@ -423,8 +445,8 @@ Theorem normal_frame_plan_active:
     active_frame_plan rpolicy unit cpl prog fn s ast1 ra rest mem0
 Proof
   rewrite_tac[normal_frame_plan_reloc_specialize,
-    frame_stack_plan_reloc_specialize, GSYM active_frame_plan_reloc_specialize] >>
-  metis_tac[normal_frame_plan_active_reloc, code_labels_agree_refl]
+    frame_stack_plan_reloc_specialize, GSYM active_frame_plan_reloc_at_specialize] >>
+  metis_tac[normal_frame_plan_active_reloc, normal_frame_plan_reloc_jump_map]
 QED
 
 Theorem normal_frame_next_step:
@@ -443,7 +465,7 @@ Theorem normal_frame_next_step:
         (post with vs_inst_idx := SUC s.vs_inst_idx) oms' om' hs' h') ast1
 Proof
   rewrite_tac[normal_frame_plan_reloc_specialize] >>
-  metis_tac[normal_frame_next_step_reloc, code_labels_agree_refl]
+  metis_tac[normal_frame_next_step_reloc, normal_frame_plan_reloc_jump_map]
 QED
 
 
@@ -456,6 +478,8 @@ Theorem normal_frame_initial:
   normal_frame_plan rpolicy unit cpl prog vs0 es0 q (entry_asm_state vs0 es0)
 Proof
   rewrite_tac[normal_frame_plan_reloc_specialize] >> strip_tac >>
+  `code_jump_map_ok prog (SND (compute_label_offsets prog))
+      (build_offset_to_pc prog)` by metis_tac[codegen_assembly_jump_map] >>
   conj_tac
   >- (irule normal_frame_initial_reloc >> simp[] >> conj_tac
       >- metis_tac[entry_fn_entry_state_rel_tail] >>
@@ -532,8 +556,8 @@ Theorem active_frame_call_entry:
       (ast.as_pc + n) (residual ++ rest) cas.as_memory
 Proof
   rewrite_tac[frame_stack_plan_reloc_specialize,
-    GSYM active_frame_plan_reloc_specialize,
-    GSYM entry_frame_plan_reloc_specialize] >>
+    GSYM active_frame_plan_reloc_at_specialize,
+    GSYM entry_frame_plan_reloc_at_specialize] >>
   metis_tac[active_frame_call_entry_reloc]
 QED
 
@@ -551,7 +575,7 @@ Theorem normal_frame_jump_step:
       (JointConfig stk PG' G' tn' fn inst' s1 oms' om' hs' h') ast1
 Proof
   rewrite_tac[normal_frame_plan_reloc_specialize] >>
-  metis_tac[normal_frame_jump_step_reloc, code_labels_agree_refl]
+  metis_tac[normal_frame_jump_step_reloc, normal_frame_plan_reloc_jump_map]
 QED
 
 Theorem joint_config_readonly:
@@ -630,7 +654,7 @@ Theorem normal_frame_return_step:
         (post with vs_inst_idx := SUC f.cf_state.vs_inst_idx) oms' om' hs' h') ast1
 Proof
   rewrite_tac[normal_frame_plan_reloc_specialize] >>
-  metis_tac[normal_frame_return_step_reloc, code_labels_agree_refl]
+  metis_tac[normal_frame_return_step_reloc, normal_frame_plan_reloc_jump_map]
 QED
 
 Theorem normal_frame_call_progress_readonly[local]:
@@ -685,7 +709,7 @@ Theorem normal_frame_call_progress:
       (JointConfig (f::stk) PG' G' tn' callee inst' s1 oms' om' hs' h') ast1
 Proof
   rewrite_tac[normal_frame_plan_reloc_specialize] >>
-  metis_tac[normal_frame_call_progress_reloc, code_labels_agree_refl]
+  metis_tac[normal_frame_call_progress_reloc, normal_frame_plan_reloc_jump_map]
 QED
 
 Theorem normal_frame_call_step:
@@ -734,7 +758,7 @@ Theorem normal_frame_joint_step:
     normal_frame_plan rpolicy unit cpl prog vs0 es0 q' ast1
 Proof
   rewrite_tac[normal_frame_plan_reloc_specialize] >>
-  metis_tac[normal_frame_joint_step_reloc, code_labels_agree_refl]
+  metis_tac[normal_frame_joint_step_reloc, normal_frame_plan_reloc_jump_map]
 QED
 
 (* Every non-RF actual edge advances assembly or decreases the remaining
@@ -742,9 +766,9 @@ QED
 Theorem normal_frame_joint_progress_reloc:
   joint_config_reachable vs0 unit.cu_context
     (JointConfig stk PG G tn fn inst s oms om hs h) /\
-  normal_frame_plan_reloc lo rpolicy unit cpl prog vs0 es0
+  normal_frame_plan_reloc sh lo o2pc rpolicy unit cpl prog vs0 es0
     (JointConfig stk PG G tn fn inst s oms om hs h) ast /\
-  code_labels_agree prog lo /\
+  code_jump_map_ok prog lo o2pc /\
   ~in_revert_forward fn s /\
   (inst.inst_opcode <> INVOKE /\ ~is_terminator inst.inst_opcode ==>
     source_memory_reads_disjoint cpl inst s /\
@@ -753,8 +777,8 @@ Theorem normal_frame_joint_progress_reloc:
     (JointConfig stk PG G tn fn inst s oms om hs h) ev
     (JointConfig stk' PG' G' tn' fn' inst' t oms' om' hs' h') ==>
   ?n ast1.
-    asm_steps lo (build_offset_to_pc prog) prog n ast = AsmOK ast1 /\
-    normal_frame_plan_reloc lo rpolicy unit cpl prog vs0 es0
+    asm_steps lo o2pc prog n ast = AsmOK ast1 /\
+    normal_frame_plan_reloc sh lo o2pc rpolicy unit cpl prog vs0 es0
       (JointConfig stk' PG' G' tn' fn' inst' t oms' om' hs' h') ast1 /\
     (0 < n \/
      (n = 0 /\ inst.inst_opcode <> INVOKE /\ ~is_terminator inst.inst_opcode /\
@@ -768,10 +792,10 @@ Proof
   qpat_x_assum `joint_transition _ _ _ _` mp_tac >>
   simp[Once joint_transition_cases] >> rpt strip_tac >> gvs[]
   >- (drule_all normal_frame_fn_shape_reloc >> strip_tac >>
-      qmatch_goalsub_abbrev_tac `normal_frame_plan_reloc lo rpolicy unit cpl prog vs0 es0 qnext` >>
+      qmatch_goalsub_abbrev_tac `normal_frame_plan_reloc sh lo o2pc rpolicy unit cpl prog vs0 es0 qnext` >>
       `?n ast1.
-         asm_steps lo (build_offset_to_pc prog) prog n ast = AsmOK ast1 /\
-         normal_frame_plan_reloc lo rpolicy unit cpl prog vs0 es0 qnext ast1` by
+         asm_steps lo o2pc prog n ast = AsmOK ast1 /\
+         normal_frame_plan_reloc sh lo o2pc rpolicy unit cpl prog vs0 es0 qnext ast1` by
         (unabbrev_all_tac >> irule normal_frame_next_step_reloc >> simp[] >> metis_tac[]) >>
       `s'.vs_current_bb = s.vs_current_bb` by
         metis_tac[venomInstProofsTheory.step_preserves_control_flow] >>
@@ -783,11 +807,11 @@ Proof
       Cases_on `n = 0` >> simp[] >> qexists_tac `bb` >> simp[] >> decide_tac)
   >- (drule_all normal_frame_jump_step_reloc >> metis_tac[])
   >- (fs[decode_invoke_def, AllCaseEqs()] >>
-      qmatch_goalsub_abbrev_tac `normal_frame_plan_reloc lo rpolicy unit cpl prog vs0 es0 qnext` >>
+      qmatch_goalsub_abbrev_tac `normal_frame_plan_reloc sh lo o2pc rpolicy unit cpl prog vs0 es0 qnext` >>
       `?n ast1.
          0 < n /\
-         asm_steps lo (build_offset_to_pc prog) prog n ast = AsmOK ast1 /\
-         normal_frame_plan_reloc lo rpolicy unit cpl prog vs0 es0 qnext ast1` by
+         asm_steps lo o2pc prog n ast = AsmOK ast1 /\
+         normal_frame_plan_reloc sh lo o2pc rpolicy unit cpl prog vs0 es0 qnext ast1` by
         (unabbrev_all_tac >> irule normal_frame_call_progress_reloc >> simp[] >> metis_tac[]) >>
       metis_tac[]) >>
   drule_all normal_frame_return_step_reloc >> metis_tac[]
@@ -889,7 +913,7 @@ Theorem normal_frame_joint_progress:
           LENGTH bb.bb_instructions - s.vs_inst_idx))
 Proof
   rewrite_tac[normal_frame_plan_reloc_specialize] >>
-  metis_tac[normal_frame_joint_progress_reloc, code_labels_agree_refl]
+  metis_tac[normal_frame_joint_progress_reloc, normal_frame_plan_reloc_jump_map]
 QED
 
 (* Only the local range obligations at earlier occurrences are requested.
@@ -898,9 +922,9 @@ QED
 Theorem normal_frame_trace_prefix_reloc:
   !j.
   generate_context_plan unit.cu_context = SOME cpl /\
-  codegen_assembly rpolicy unit = SOME prog /\ unit_shape_ok unit /\
+  codegen_assembly rpolicy unit = SOME prog /\ unit_shape_ok_at sh unit /\
   codegen_context_obligations (\_ _ _ _. F) unit.cu_context cpl /\
-  code_labels_agree prog lo /\
+  code_jump_map_ok prog lo o2pc /\
   (!l. FLOOKUP vs0.vs_labels l = OPTION_MAP n2w (FLOOKUP lo l)) /\
   (!fe rest lbl.
     unit.cu_context.ctx_functions = fe :: rest /\
@@ -922,9 +946,9 @@ Theorem normal_frame_trace_prefix_reloc:
     context_source_memory_writes_disjoint cpl inst s) /\
   j <= LENGTH es ==>
   ?n ast.
-    asm_steps lo (build_offset_to_pc prog)
+    asm_steps lo o2pc
       prog n (entry_asm_state vs0 es0) = AsmOK ast /\
-    normal_frame_plan_reloc lo rpolicy unit cpl prog vs0 es0 (EL j (q0::qs)) ast
+    normal_frame_plan_reloc sh lo o2pc rpolicy unit cpl prog vs0 es0 (EL j (q0::qs)) ast
 Proof
   Induct >> rpt strip_tac
   >- (qexistsl_tac [`0`, `entry_asm_state vs0 es0`] >>
@@ -932,14 +956,14 @@ Proof
       metis_tac[joint_trace_def]) >>
   `j < LENGTH es /\ j <= LENGTH es` by decide_tac >>
   `?n ast.
-    asm_steps lo (build_offset_to_pc prog)
+    asm_steps lo o2pc
       prog n (entry_asm_state vs0 es0) = AsmOK ast /\
-    normal_frame_plan_reloc lo rpolicy unit cpl prog vs0 es0 (EL j (q0::qs)) ast` by
+    normal_frame_plan_reloc sh lo o2pc rpolicy unit cpl prog vs0 es0 (EL j (q0::qs)) ast` by
     (first_x_assum irule >> rpt conj_tac >> first_assum MATCH_ACCEPT_TAC) >>
   `?stk PG G tn fn inst s oms om hs h.
     EL j (q0::qs) = JointConfig stk PG G tn fn inst s oms om hs h` by
     (Cases_on `EL j (q0::qs)` >> metis_tac[]) >>
-  `normal_frame_plan_reloc lo rpolicy unit cpl prog vs0 es0
+  `normal_frame_plan_reloc sh lo o2pc rpolicy unit cpl prog vs0 es0
     (JointConfig stk PG G tn fn inst s oms om hs h) ast` by metis_tac[] >>
   drule normal_frame_fn_shape_reloc >> strip_tac >>
   `~in_revert_forward fn s` by
@@ -998,7 +1022,9 @@ Proof
       (vs0 with <| vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0 |>)
       (entry_asm_state vs0 es0) 0w []` by
     metis_tac[entry_fn_entry_state_rel_tail] >>
-  `code_labels_agree prog (SND (compute_label_offsets prog))` by simp[] >>
+  `code_jump_map_ok prog (SND (compute_label_offsets prog))
+      (build_offset_to_pc prog)` by metis_tac[codegen_assembly_jump_map] >>
+  `unit_shape_ok_at ShapeO1 unit` by simp[] >>
   drule_all normal_frame_trace_prefix_reloc >>
   strip_tac >> qexistsl_tac [`n`, `ast`] >> simp[] >> metis_tac[]
 QED
