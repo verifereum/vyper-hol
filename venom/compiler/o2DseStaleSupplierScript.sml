@@ -377,7 +377,9 @@ Resume dse_frame_restore_cuts[next]:
         fs[ptr_run_ok_def, allocas_below_fmp_def] >> metis_tac[]) >>
      `frame_reachable F vs C stk PG (step_prov PG G inst s')
         (step_taint inst s s' tn) fn inst' t` by
-       (qunabbrev_tac `t` >> irule frame_reachable_next >> metis_tac[]) >>
+       (qunabbrev_tac `t` >>
+        irule (SRULE [mode_step_taint_false] (Q.SPEC `F` frame_reachable_next)) >>
+        metis_tac[]) >>
      `allocas_below_fmp t` by
        (qpat_assum `!stk PG G tn fn inst u. _ ==> allocas_below_fmp u`
            (irule o SPEC_ALL) >> goal_assum (drule_at Any)) >>

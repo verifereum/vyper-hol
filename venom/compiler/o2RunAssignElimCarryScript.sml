@@ -386,7 +386,9 @@ Proof
     (simp[active_inst_def,Abbr`u`,Abbr`i2`] >> qexists_tac `bb` >> simp[]) >>
   `frame_reachable_while F (\G tn fn i s. ~decode_stop G tn fn s) vs C stk PG
     (step_prov PG G i s1) (step_taint i s s1 tn) fn i2 u` by
-    (simp[Abbr`u`] >> irule frame_reachable_while_next >> metis_tac[]) >>
+    (simp[Abbr`u`] >>
+     irule (SRULE [mode_step_taint_false] (Q.SPEC `F` frame_reachable_while_next)) >>
+     metis_tac[]) >>
   `keep2_frames_agree C' keep_paired stk PG (step_prov PG G i s1)
     (step_taint i s s1 tn) fn i2 u stk' PG' G' tn' fn' j t` by
     metis_tac[Abbr`u`] >>
@@ -569,7 +571,9 @@ Proof
      simp[] >> metis_tac[lookup_block_MEM,lookup_block_label]) >>
   `frame_reachable_while F (\G tn func i s. ~decode_stop G tn func s) vs C stk PG
     (step_prov PG G i s1) (step_taint i s s1 tn) func i2 s2` by
-    (simp[Abbr`s2`] >> irule frame_reachable_while_next >> metis_tac[]) >>
+    (simp[Abbr`s2`] >>
+     irule (SRULE [mode_step_taint_false] (Q.SPEC `F` frame_reachable_while_next)) >>
+     metis_tac[]) >>
   `keep2_state_agrees func fn' s2 t2` by
     fs[keep2_state_lookup,execution_frame_def,lookup_var_def,Abbr`s2`,Abbr`t2`] >>
   `keep2_frames_agree C' keep_paired stk PG (step_prov PG G i s1) (step_taint i s s1 tn)
@@ -946,7 +950,7 @@ Proof
   qabbrev_tac `frame' = <| cf_fn := fn'; cf_inst := j; cf_state := t; cf_params := PG'; cf_prov := G'; cf_tvar := tn'.t_var |>` >>
   `frame_reachable_while F (\G tn fn i s. ~decode_stop G tn fn s) vs C
      (frame::stk) (MAP (op_prov G) ops) FEMPTY (tn with t_var := FEMPTY) child i' s1` by
-    (simp[Abbr`frame`] >> irule frame_reachable_while_call >> metis_tac[]) >>
+    (simp[Abbr`frame`] >> irule (SRULE [callee_entry_taint_false] (Q.SPEC `F` frame_reachable_while_call)) >> metis_tac[]) >>
   `child.fn_name = nm` by metis_tac[ctxLookupAgreeHelpersTheory.lookup_function_selected_name] >>
   `child' = child with fn_blocks := child'.fn_blocks` by
     simp[assign_elim_function_def,function_map_transform_def] >>

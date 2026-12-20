@@ -4215,7 +4215,7 @@ Proof
   qpat_x_assum `fn' = dse_single_pass _ _ _` kall_tac >>
   `taint_ok fn tn inst s` by
     (drule_then assume_tac frame_history_erasure >>
-     mp_tac frame_reachable_while_not_decode_stop >>
+     mp_tac (Q.INST [`retaint` |-> `F`] frame_reachable_while_not_decode_stop) >>
      simp[decodeAbortDefsTheory.pure_decode_opcode_def,
           decodeAbortDefsTheory.operand_only_opcode_def] >> strip_tac >>
      qpat_x_assum `taintAgreeReadWindow$ptr_discipline_of F _ _ _ _` mp_tac >>
@@ -6788,7 +6788,7 @@ Proof
        `h'::hs'`, `[(dse_inst (ids callee) AddrSp_Memory i,ct)]`, `[]`, `{}`] >>
      gvs[dse_pending_hist_def, dse_free_fresh_def, op_taint_def] >>
      rpt conj_tac
-     >- (irule frame_reachable_while_call >> simp[] >> metis_tac[])
+     >- (irule (SRULE [callee_entry_taint_false] (Q.SPEC `F` frame_reachable_while_call)) >> simp[] >> metis_tac[])
      >- (irule frame_history_call >> simp[] >> metis_tac[])
      >- (irule frame_history_call >> simp[] >> metis_tac[]) >>
      qexistsl_tac [`tn`, `tg`] >> simp[])
@@ -6830,7 +6830,7 @@ Proof
                 set_prov_def, DRESTRICT_UNIV, Abbr `dead_ids`] >>
          `frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
            vs C stk PG G (step_taint inst s s' tn) fn inst1 s1` by
-           (mp_tac (Q.SPECL [`\G tn fn inst s. ~decode_stop G tn fn s`, `vs`, `C`, `stk`, `PG`,
+           (mp_tac (Q.SPECL [`F`, `\G tn fn inst s. ~decode_stop G tn fn s`, `vs`, `C`, `stk`, `PG`,
               `G`, `tn`, `fn`, `inst`, `inst1`, `s`, `s'`, `0`] frame_reachable_while_next) >>
             gvs[step_inst_non_invoke]) >>
          dse_joint_unfold_tac >>
@@ -6860,7 +6860,8 @@ Proof
      `frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
          vs C stk PG (step_prov PG G inst s') (step_taint inst s s' tn) fn inst1 s1` by
        (qpat_assum `s1 = _` SUBST_ALL_TAC >>
-        irule frame_reachable_while_next >> simp[] >> qexists_tac `0` >> fs[step_inst_non_invoke]) >>
+        irule (SRULE [mode_step_taint_false] (Q.SPEC `F` frame_reachable_while_next)) >>
+        simp[] >> qexists_tac `0` >> fs[step_inst_non_invoke]) >>
      dse_joint_unfold_tac >>
      qexistsl_tac [`stk`, `step_taint inst s s' tn`, `fn`, `inst1`, `s1`, `hs`, `h ++ [(inst1,s1)]`,
                    `hs'`, `h' ++ [(j1,t1)]`, `P'`, `Fr'`] >> gvs[Abbr `t1`, Abbr `dead_ids`])
@@ -6897,7 +6898,7 @@ Proof
                dse_pair_enters_block)) >> simp[] >> strip_tac >> simp[]) >>
      `frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
         vs C stk PG (entry_prov fn s' G) (entry_taint_vars fn s' tn) fn inst1 s1` by
-       (mp_tac (Q.SPECL [`\G tn fn inst s. ~decode_stop G tn fn s`, `vs`, `C`, `stk`, `PG`,
+       (mp_tac (Q.SPECL [`F`, `\G tn fn inst s. ~decode_stop G tn fn s`, `vs`, `C`, `stk`, `PG`,
           `G`, `tn`, `fn`, `inst`, `inst1`, `s`, `s'`, `s1`, `0`] frame_reachable_while_block) >>
         simp[step_inst_non_invoke]) >>
      dse_joint_unfold_tac >>
@@ -6950,7 +6951,7 @@ Proof
   rename1 `active_inst f.cf_fn inst1 s1` >>
   `frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
     vs C rest f.cf_params G1 tn1 f.cf_fn inst1 s1` by
-    (mp_tac (Q.SPECL [`\G tn fn inst s. ~decode_stop G tn fn s`, `vs`, `C`, `f`, `rest`,
+    (mp_tac (Q.SPECL [`F`, `\G tn fn inst s. ~decode_stop G tn fn s`, `vs`, `C`, `f`, `rest`,
        `PG`, `G`, `tn`, `fn`, `inst`, `s`, `ret`, `source_end`, `resumed`, `inst1`, `0`]
        frame_reachable_while_ret) >> gvs[step_inst_non_invoke]) >>
   dse_joint_unfold_tac >>
@@ -7209,7 +7210,7 @@ Proof
          simp[step_prov_def, set_prov_def, DRESTRICT_UNIV]) >>
       `frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
           vs C stk PG G (step_taint inst s se tn) fn inst1 s1` by
-        (mp_tac (Q.SPECL [`\G tn fn inst s. ~decode_stop G tn fn s`, `vs`, `C`, `stk`, `PG`,
+        (mp_tac (Q.SPECL [`F`, `\G tn fn inst s. ~decode_stop G tn fn s`, `vs`, `C`, `stk`, `PG`,
            `G`, `tn`, `fn`, `inst`, `inst1`, `s`, `se`, `0`] frame_reachable_while_next) >>
          simp[step_inst_non_invoke, Abbr `s1`]) >>
       qexistsl_tac [`G`, `step_taint inst s se tn`, `tg`] >> dse_active_pair_close_tac >>
@@ -7239,7 +7240,7 @@ Proof
       impl_tac >- gvs[dse_inst_def] >> strip_tac >>
       `frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
           vs C stk PG (entry_prov fn se G) (entry_taint_vars fn se tn) fn inst1 s1` by
-        (mp_tac (Q.SPECL [`\G tn fn inst s. ~decode_stop G tn fn s`, `vs`, `C`, `stk`, `PG`,
+        (mp_tac (Q.SPECL [`F`, `\G tn fn inst s. ~decode_stop G tn fn s`, `vs`, `C`, `stk`, `PG`,
            `G`, `tn`, `fn`, `inst`, `inst1`, `s`, `se`, `s1`, `0`] frame_reachable_while_block) >>
          simp[step_inst_non_invoke]) >>
       qexistsl_tac [`t1`, `entry_prov fn se G`, `entry_taint_vars fn se tn`,
@@ -7266,7 +7267,7 @@ Proof
   impl_tac >- gvs[dse_inst_def, Abbr `s1`, Abbr `P'`, Abbr `Fr'`] >> strip_tac >>
   `frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
       vs C stk PG (step_prov PG G inst se) (step_taint inst s se tn) fn inst1 s1` by
-    (mp_tac (Q.SPECL [`\G tn fn inst s. ~decode_stop G tn fn s`, `vs`, `C`, `stk`, `PG`,
+    (mp_tac (Q.SPECL [`F`, `\G tn fn inst s. ~decode_stop G tn fn s`, `vs`, `C`, `stk`, `PG`,
        `G`, `tn`, `fn`, `inst`, `inst1`, `s`, `se`, `0`] frame_reachable_while_next) >>
      simp[step_inst_non_invoke, Abbr `s1`]) >>
   qexistsl_tac [`step_prov PG G inst se`, `step_taint inst s se tn`, `step_taint inst t te tg`] >>
@@ -8039,7 +8040,7 @@ Resume dse_same_fuel_run[invoke]:
        `[(dse_inst (ids callee) AddrSp_Memory ci,ct)]`, `[]`, `{}`] >>
      asm_rewrite_tac[] >> simp[Abbr `f`, Abbr `g`, Abbr `CP`] >>
      rpt conj_tac
-     >- (irule frame_reachable_while_call >> simp[] >> metis_tac[])
+     >- (irule (SRULE [callee_entry_taint_false] (Q.SPEC `F` frame_reachable_while_call)) >> simp[] >> metis_tac[])
      >- (irule frame_history_call >> simp[] >> metis_tac[])
      >- (irule frame_history_call >> gvs[] >> qexists_tac `ct` >> simp[]) >>
      qexistsl_tac [`tn`, `tg`] >> fs[]) >>
@@ -8130,7 +8131,7 @@ Resume dse_same_fuel_run[invoke]:
   rename1 `frame_history vs C' stk' f.cf_params G1 tg2 _ _ ut1 _ _` >>
   `frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
       vs C stk f.cf_params G1 tn2 f.cf_fn i0 u1` by
-    (mp_tac (Q.SPECL [`\G tn fn inst s. ~decode_stop G tn fn s`, `vs`, `C`, `f`, `stk`,
+    (mp_tac (Q.SPECL [`F`, `\G tn fn inst s. ~decode_stop G tn fn s`, `vs`, `C`, `f`, `stk`,
       `CP`, `Gr`, `tr`, `callee`, `ri`, `sr`, `ret`, `se`, `u`, `i0`, `0`]
        frame_reachable_while_ret) >>
      simp[Abbr `f`, Abbr `u1`] >> gvs[]) >>
@@ -8698,12 +8699,12 @@ Resume dse_hist_walk[entry]:
   strip_tac >>
   `frame_reachable_while F (\G tn fn i s. ~decode_stop G tn fn s)
       vs C [] [] FEMPTY entry_taint fn inst t` by
-    (mp_tac (Q.SPECL [`\G tn fn i s. ~decode_stop G tn fn s`,
+    (mp_tac (Q.SPECL [`F`, `\G tn fn i s. ~decode_stop G tn fn s`,
       `vs`, `C`, `name`, `fn`, `lbl`, `inst`, `t`] frame_reachable_while_entry) >>
      simp[Abbr `s0`]) >>
   `frame_reachable_while F (\G tn fn i s. ~decode_stop G tn fn s)
       vs C' [] [] FEMPTY entry_taint fn' j t` by
-    (mp_tac (Q.SPECL [`\G tn fn i s. ~decode_stop G tn fn s`,
+    (mp_tac (Q.SPECL [`F`, `\G tn fn i s. ~decode_stop G tn fn s`,
       `vs`, `C'`, `name`, `fn'`, `lbl`, `j`, `t`] frame_reachable_while_entry) >>
      simp[Abbr `s0`]) >>
   dse_hist_unfold_tac >> disj2_tac >>
@@ -8729,7 +8730,9 @@ Resume dse_hist_walk[next]:
   rename1 `step_inst fuel C' j t = OK post` >>
   rename1 `active_inst fn' j1 (post with vs_inst_idx := SUC t.vs_inst_idx)` >>
   disj2_tac >>
-  conj_tac >- (irule frame_reachable_while_next >> simp[] >> metis_tac[]) >>
+  conj_tac
+  >- (irule (SRULE [mode_step_taint_false] (Q.SPEC `F` frame_reachable_while_next)) >>
+      simp[] >> metis_tac[]) >>
   `step_inst_base j t = OK post` by
     (qpat_x_assum `step_inst fuel C' j t = OK post` mp_tac >>
      qpat_assum `j.inst_opcode <> INVOKE` (fn th =>
@@ -8759,7 +8762,8 @@ Resume dse_hist_walk[next]:
   `frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
     vs C stk PG (step_prov PG G inst s') (step_taint inst s s' tn) fn inst1 s1` by
     (qpat_assum `s1 = _` SUBST_ALL_TAC >>
-     irule frame_reachable_while_next >> simp[] >> qexists_tac `0` >>
+     irule (SRULE [mode_step_taint_false] (Q.SPEC `F` frame_reachable_while_next)) >>
+     simp[] >> qexists_tac `0` >>
      fs[step_inst_non_invoke]) >>
   `dse_stale_vars (dse_single_pass dead_ids AddrSp_Memory fn) PG (h' ++ [(j1,t1)]) =
     dse_stale_vars fn PG (h ++ [(inst1,s1)])` by
@@ -8821,7 +8825,8 @@ Resume dse_hist_walk[deleted]:
   `frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
     vs C stk PG (step_prov PG G inst s') (step_taint inst s s' tn) fn inst1 s1` by
     (qpat_assum `s1 = _` SUBST_ALL_TAC >>
-     irule frame_reachable_while_next >> simp[] >> qexists_tac `0` >>
+     irule (SRULE [mode_step_taint_false] (Q.SPEC `F` frame_reachable_while_next)) >>
+     simp[] >> qexists_tac `0` >>
      fs[step_inst_non_invoke]) >>
   qexistsl_tac [`stk`, `step_taint inst s s' tn`, `fn`, `inst1`, `s1`, `hs`,
                 `h ++ [(inst1,s1)]`, `P'`, `Fr'`] >>
@@ -8870,7 +8875,7 @@ Resume dse_hist_walk[block]:
      fs[lookup_block_dse_single_pass, block_map_transform_def, dse_stale_phis_mapped]) >>
   `frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
     vs C stk PG (entry_prov fn s' G) (entry_taint_vars fn s' tn) fn inst1 s1` by
-    (mp_tac (Q.SPECL [`\G tn fn inst s. ~decode_stop G tn fn s`, `vs`, `C`, `stk`, `PG`,
+    (mp_tac (Q.SPECL [`F`, `\G tn fn inst s. ~decode_stop G tn fn s`, `vs`, `C`, `stk`, `PG`,
        `G`, `tn`, `fn`, `inst`, `inst1`, `s`, `s'`, `s1`, `0`] frame_reachable_while_block) >>
      simp[step_inst_non_invoke]) >>
   qexistsl_tac [`stk`, `entry_taint_vars fn s' tn`, `fn`, `inst1`, `s1`, `hs`,
@@ -8899,7 +8904,7 @@ Resume dse_hist_walk[call]:
   conj_tac >-
     (qpat_assum `C' = _` SUBST_ALL_TAC >>
      qpat_assum `fn' = dse_single_pass _ _ _` SUBST_ALL_TAC >>
-     irule frame_reachable_while_call >> simp[] >>
+     irule (SRULE [callee_entry_taint_false] (Q.SPEC `F` frame_reachable_while_call)) >> simp[] >>
      qpat_assum `lookup_function _ _ = SOME callee'` (ACCEPT_TAC o SIMP_RULE (srw_ss()) [])) >>
   `bp_get_read_location (dfg_build_function fn)
      (bp_analyze (cfg_analyze fn) fn) inst AddrSp_Memory = ml_undefined` by
@@ -8928,7 +8933,7 @@ Resume dse_hist_walk[call]:
       o2DseStaleTheory.dse_stale_vars_def, o2DseStaleTheory.dse_stale_observe_def,
       frame_prov_observe_def] >>
   rpt conj_tac
-  >- (irule frame_reachable_while_call >> simp[] >> metis_tac[])
+  >- (irule (SRULE [callee_entry_taint_false] (Q.SPEC `F` frame_reachable_while_call)) >> simp[] >> metis_tac[])
   >- (irule frame_history_call >> simp[] >> metis_tac[]) >>
   qexistsl_tac [`tn`, `tg`] >> simp[]
 QED
@@ -8982,7 +8987,7 @@ Resume dse_hist_walk[return]:
   rename1 `active_inst f.cf_fn inst1 s1` >>
   `frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
     vs C rest f.cf_params G1 tn1 f.cf_fn inst1 s1` by
-    (mp_tac (Q.SPECL [`\G tn fn inst s. ~decode_stop G tn fn s`, `vs`, `C`, `f`, `rest`,
+    (mp_tac (Q.SPECL [`F`, `\G tn fn inst s. ~decode_stop G tn fn s`, `vs`, `C`, `f`, `rest`,
        `PG`, `G`, `tn`, `fn`, `inst`, `s`, `ret`, `s_end`, `resumed`, `inst1`, `0`]
        frame_reachable_while_ret) >> gvs[step_inst_non_invoke]) >>
   `dse_stale_vars g.cf_fn g.cf_params (caller_h' ++ [(j1,t1)]) =

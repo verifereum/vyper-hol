@@ -596,7 +596,8 @@ Resume dse_key_step[ok]:
   qexistsl_tac [`step_prov PG G inst se`, `step_taint inst s se tn`] >>
   qexistsl_tac [`P1`, `bb`] >> simp[] >>
   conj_tac
-  >- (irule frame_reachable_while_next >> simp[] >> qexists_tac `0` >> simp[step_inst_non_invoke]) >>
+  >- (irule (SRULE [mode_step_taint_false] (Q.SPEC `F` frame_reachable_while_next)) >>
+      simp[] >> qexists_tac `0` >> simp[step_inst_non_invoke]) >>
   conj_tac
   >- (drule_all venomInstProofsTheory.step_preserves_control_flow >> simp[step_inst_non_invoke]) >>
   simp[deadStoreElimContinuationTheory.dse_pending_at_inst_idx]
@@ -795,7 +796,7 @@ Proof
       drule dse_key_enter_self >> disch_then (qspecl_then [`sp`, `ids callee`] strip_assume_tac) >>
       qexistsl_tac [`cs1`, `FEMPTY`, `tn with t_var := FEMPTY`] >> simp[] >>
       qexists_tac `[]` >> simp[dse_local_agrees_refl, dse_pending_at_empty, Abbr `g`, Abbr `f`] >>
-      irule frame_reachable_while_call >> simp[] >> metis_tac[]) >>
+      irule (SRULE [callee_entry_taint_false] (Q.SPEC `F` frame_reachable_while_call)) >> simp[] >> metis_tac[]) >>
   rpt strip_tac >>
   rename1 `step_inst_base ri rs = IntRet ret se` >>
   rename1 `step_inst_base ri rt = IntRet ret te` >>
@@ -816,7 +817,7 @@ Proof
   `u.vs_current_bb = s.vs_current_bb` by
     metis_tac[ptrDisciplineControlTheory.bind_return_current_bb] >>
   simp[] >>
-  mp_tac (Q.SPECL [`\G tn fn inst s. ~decode_stop G tn fn s`, `vs`, `C`, `f`, `stk`,
+  mp_tac (Q.SPECL [`F`, `\G tn fn inst s. ~decode_stop G tn fn s`, `vs`, `C`, `f`, `stk`,
     `MAP (op_prov G) ops`, `rG`, `rtn`, `callee`, `ri`, `rs`, `ret`, `se`, `u`, `ni`, `0`]
     frame_reachable_while_ret) >> fs[Abbr `f`, step_inst_non_invoke]
 QED
@@ -1819,8 +1820,11 @@ Proof
        (irule dse_key_active_pullback >> qexists_tac `te with vs_inst_idx := SUC t.vs_inst_idx` >>
         fs[dse_local_agrees_def, dse_operational_agrees_def]) >>
      qexistsl_tac [`stk`, `step_taint inst s se tn`, `fn`, `inst1`, `se with vs_inst_idx := SUC s.vs_inst_idx`, `P1`, `bb`] >>
-     simp[dse_key_pending_idx] >>
-     irule frame_reachable_while_next >> simp[] >> qexists_tac `0` >> simp[step_inst_non_invoke])
+     simp[dse_key_pending_idx] >> conj_tac
+     >- (irule (SRULE [mode_step_taint_false] (Q.SPEC `F` frame_reachable_while_next)) >>
+         simp[] >> qexists_tac `0` >> simp[step_inst_non_invoke]) >>
+     qpat_assum `j = dse_inst _ _ _` (fn eq => PURE_REWRITE_TAC [GSYM eq]) >>
+     fs[])
   >- (rename1 `step_inst fuel C' j t = OK te` >>
      rename1 `enters_block _ te t1` >> rename1 `active_inst _ j1 t1` >>
      `is_terminator inst.inst_opcode` by metis_tac[dse_inst_is_terminator] >>
@@ -1867,7 +1871,7 @@ Proof
        `tn with t_var := FEMPTY`, `callee`, `inst1`, `s1`, `[]`, `bb'`] >>
      qpat_assum `LIST_REL _ stk stk'` (assume_tac o SIMP_RULE (srw_ss()) []) >>
      simp[dse_pending_keys_def, dse_local_agrees_refl, dse_pending_at_empty, op_taint_def] >>
-     conj_tac >- (irule frame_reachable_while_call >> simp[] >> metis_tac[]) >>
+     conj_tac >- (irule (SRULE [callee_entry_taint_false] (Q.SPEC `F` frame_reachable_while_call)) >> simp[] >> metis_tac[]) >>
      conj_tac >- (qexistsl_tac [`tn`, `tg`] >> fs[dse_pending_keys_def, op_taint_def]) >>
      fs[dse_pending_keys_def, op_taint_def])
   >- (rename1 `step_inst fuel C' j t = IntRet ret te` >>
@@ -1899,7 +1903,7 @@ Proof
      `frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s) vs C rest f.cf_params
        (DRESTRICT f.cf_prov (COMPL (set f.cf_inst.inst_outputs)))
        (tn with t_var := DRESTRICT f.cf_tvar (COMPL (set f.cf_inst.inst_outputs))) f.cf_fn inst1 s1` by
-       (mp_tac (Q.SPECL [`\G tn fn inst s. ~decode_stop G tn fn s`, `vs`, `C`, `f`, `rest`,
+       (mp_tac (Q.SPECL [`F`, `\G tn fn inst s. ~decode_stop G tn fn s`, `vs`, `C`, `f`, `rest`,
            `PG`, `G`, `tn`, `fn`, `inst`, `s`, `ret`, `te`, `resumed`, `inst1`, `fuel`] frame_reachable_while_ret) >>
         simp[Abbr `s1`]) >>
      `MEM f.cf_fn C.ctx_functions` by
