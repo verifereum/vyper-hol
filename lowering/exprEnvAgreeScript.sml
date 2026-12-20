@@ -345,7 +345,7 @@ Proof
       qpat_assum `~supported_expr_exists
         (\x. (?t. x = Name t id) \/
              (?t tgt. x = Pop t tgt /\ target_root tgt = NameTarget id)) e`
-        (mp_tac o Q.INST [`k` |-> `n`] o MATCH_MP bool_chain_operands_supported) >>
+        (mp_tac o INST [``k:num`` |-> ``n:num``] o MATCH_MP bool_chain_operands_supported) >>
       simp[EVERY_MEM]) >>
   fs[EVERY_MEM] >>
   qpat_assum `!k b a. MEM a (bool_chain_operands b k _) ==> _`
@@ -369,7 +369,7 @@ Proof
   simp[supported_expr_exists_disj] >> rpt strip_tac >> res_tac >> fs[] >> metis_tac[]
 QED
 
-Theorem compile_expr_env_agree_mutual[local]:
+Theorem compile_expr_env_agree_mutual:
   (!ce ty e st. ^expr_ready ce vars tys cap e ==>
     compile_expr ^local_update ty e st = compile_expr ce ty e st) /\
   (!ce rt ty bi args st.
