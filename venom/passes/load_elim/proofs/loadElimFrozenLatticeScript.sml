@@ -643,6 +643,56 @@ Proof
   qpat_assum `!n. _ /\ _` (fn th => SIMP_TAC bool_ss [th])
 QED
 
+Theorem le_frozen_key_root_sites_stable:
+  wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn /\ first_block_no_phi fn /\
+  le_reachable_ssa fn /\ fn_entry_state fn s0 /\
+  le_configured_context ctx /\ ctx.lctx_dfg = dfg_build_function fn /\
+  ctx.lctx_bp = bp_analyze (cfg_analyze fn) fn /\
+  h = pre ++ StepOcc bb n k u t :: mid /\ le_occ_prefix C fn s0 h i s /\
+  vs = frame_visits [] (trace_function fuel C fn s0) /\ vs = visits ++ trace_rest /\
+  LIST_REL (\(j,x) (e,f,l,y). f = fn /\ j = l /\ x = y)
+    (le_occ_visits h ++ [(i,s)]) visits /\ le_dyn_rooted fn vs /\
+  (load_key_to_memloc ctx.lctx_dfg ctx.lctx_bp ctx.lctx_addr_space key).ml_alloca =
+    SOME (Allocation aid) /\ allocation_is_dynamic ctx.lctx_dfg (Allocation aid) /\
+  le_transfer_generates ctx (EL n bb.bb_instructions) key gen /\
+  FLOOKUP (unwrap_load_lattice (df_at NONE (load_analyze ctx fn)
+    s.vs_current_bb s.vs_inst_idx)) key = SOME ops /\
+  EVERY (le_retained_key_occ ctx fn key accept) mid ==>
+  !m. LENGTH (le_occ_visits pre) <= m /\ m <= LENGTH (le_occ_visits h) ==>
+    FLOOKUP (roots_at vs m).re_counts aid =
+      FLOOKUP (roots_at vs (LENGTH (le_occ_visits pre))).re_counts aid /\
+    le_site_at ctx.lctx_dfg vs m aid =
+      le_site_at ctx.lctx_dfg vs (LENGTH (le_occ_visits pre)) aid
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  namedCases_on `key` ["addr", "ml"]
+  >- (qpat_x_assum `(load_key_to_memloc _ _ _ _).ml_alloca = _`
+        (mp_tac o REWRITE_RULE [load_key_to_memloc_def]) >>
+      disch_then (strip_assume_tac o MATCH_MP le_operand_memloc_allocation) >>
+      qpat_x_assum `addr = Var v` SUBST_ALL_TAC >>
+      `fn_entry_label fn = SOME s0.vs_current_bb` by fs[fn_entry_state_def] >>
+      assume_tac (MATCH_MP (Q.INST [`ctx` |-> `ctx`] le_analyze_accumulating_fixpoint)
+        (ASSUME ``wf_function fn``)) >>
+      `EVERY (\q. v NOTIN le_occ_writes q) mid` by
+        (mp_tac (Q.INST [`key` |-> `LK_Op (Var v)`, `pre` |-> `pre`,
+          `g` |-> `StepOcc bb n k u t`, `mid` |-> `mid`, `ctx` |-> `ctx`]
+          le_retained_key_suffix_no_write) >>
+         impl_tac >- metis_tac[] >> simp[]) >>
+      drule_all le_frozen_generated_operand_root >> strip_tac >>
+      mp_tac (Q.INST [`key` |-> `LK_Op (Var v)`, `delta` |-> `off`]
+        le_frozen_operand_root_sites_stable) >>
+      impl_tac >- (SIMP_TAC bool_ss [] >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
+      strip_tac >> qx_gen_tac `m` >> strip_tac >>
+      `LENGTH (le_occ_visits pre) <= LENGTH (le_occ_visits h)` by decide_tac >>
+      first_assum (qspecl_then [`LENGTH (le_occ_visits pre)`] assume_tac) >>
+      first_x_assum (qspec_then `m` mp_tac) >> simp[]) >>
+  qpat_x_assum `(load_key_to_memloc _ _ _ _).ml_alloca = _`
+    (assume_tac o REWRITE_RULE [load_key_to_memloc_def]) >>
+  mp_tac (Q.INST [`key` |-> `LK_Loc ml`, `producer_value` |-> `gen`]
+    le_frozen_location_root_sites_stable) >>
+  impl_tac >- (SIMP_TAC bool_ss [] >> rpt conj_tac >> first_assum ACCEPT_TAC) >> simp[]
+QED
+
 Theorem le_occ_retained_location_range:
   le_occ_chain (le_occ_after g) mid s /\ EVERY (le_occ_valid C fn) mid /\
   le_location_range (le_occ_site dfg fn (pre ++ [g]) (le_occ_after g)) ml a len /\
