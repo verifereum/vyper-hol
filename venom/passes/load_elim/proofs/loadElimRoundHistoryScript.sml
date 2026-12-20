@@ -1375,6 +1375,71 @@ Proof
   drule_all le_round_history_exempt_before_point >> metis_tac[]
 QED
 
+Theorem le_round_prior_step_original:
+  wf_function original /\ fn_entry_state original s0 /\
+  le_round_alignment C original fn s0 G /\ le_occ_prefix C fn s0 es i s /\
+  le_original_visits_nonexempt C original s0 (LENGTH (le_occ_visits es)) /\
+  es = pre ++ StepOcc bb n fuel u t :: suffix ==>
+  ?oes oi os. le_occ_prefix C original s0 oes oi os /\
+    EVERY (le_occ_nonexempt original) oes /\ ~mem_check_exempt original oi os /\
+    LIST_REL (le_round_history_pair original fn G) oes pre /\
+    le_round_position original fn G os u
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  `LENGTH (le_occ_visits pre) < LENGTH (le_occ_visits es)` by
+    (qpat_assum `es = _` (fn th => PURE_ONCE_REWRITE_TAC [th]) >>
+     simp[le_occ_visits_append, le_occ_visits_def]) >>
+  qpat_assum `le_original_visits_nonexempt C original s0 (LENGTH (le_occ_visits es))`
+    strip_assume_tac >>
+  `le_occ_prefix C fn s0 pre (EL n bb.bb_instructions) u` by
+    metis_tac[le_occ_prefix_step_split] >>
+  mp_tac (Q.INST [`C` |-> `C`, `original` |-> `original`, `fn` |-> `fn`,
+    `s0` |-> `s0`, `G` |-> `G`, `es` |-> `pre`,
+    `i` |-> `EL n bb.bb_instructions`, `s` |-> `u`] le_round_alignment_at_count) >>
+  impl_tac
+  >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+      qexistsl [`fuel'`, `vs`] >> conj_tac >- first_assum ACCEPT_TAC >>
+      conj_tac >- decide_tac >>
+      qx_genl_tac [`k`, `e`, `j`, `r`] >>
+      disch_then (CONJUNCTS_THEN2 assume_tac assume_tac) >>
+      qpat_assum `!k e j r. _ ==> ~mem_check_exempt original j r`
+        (qspecl_then [`k`, `e`, `j`, `r`] match_mp_tac) >>
+      conj_tac >- decide_tac >> first_assum ACCEPT_TAC) >>
+  strip_tac >>
+  `LENGTH (le_occ_visits oes) = LENGTH (le_occ_visits pre)` by
+    metis_tac[le_round_occ_visits_length] >>
+  `LENGTH (le_occ_visits oes) < LENGTH vs` by decide_tac >>
+  mp_tac (Q.INST [`C` |-> `C`, `fn` |-> `original`, `s0` |-> `s0`,
+    `es` |-> `oes`, `i` |-> `oi`, `s` |-> `os`, `vs` |-> `vs`, `fuel` |-> `fuel'`]
+    le_occ_prefix_trace_visit_at) >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  strip_tac >> qexistsl [`oes`, `oi`, `os`] >> simp[] >>
+  rpt conj_tac >- (`LENGTH (le_occ_visits oes) < LENGTH (le_occ_visits es)` by decide_tac >>
+    metis_tac[]) >>
+  metis_tac[]
+QED
+
+Theorem le_round_unchanged_access_at_position:
+  wf_function original /\ wf_function fn /\ le_round_body_rewrites original fn /\
+  (!ob bb. MEM ob original.fn_blocks /\ MEM bb fn.fn_blocks /\ ob.bb_label = bb.bb_label ==>
+    LENGTH ob.bb_instructions <= LENGTH bb.bb_instructions) /\
+  le_round_position original fn G os s /\ active_inst original oi os /\ active_inst fn i s /\
+  ~MEM i.inst_opcode [PHI; ASSIGN; NOP] ==>
+  oi = i
+Proof
+  strip_tac >>
+  `os.vs_current_bb = s.vs_current_bb` by metis_tac[le_padded_control_normalized] >>
+  `get_instruction bb os.vs_inst_idx = SOME oi /\ get_instruction tb s.vs_inst_idx = SOME i` by
+    (simp[get_instruction_def] >>
+     metis_tac[le_active_inst_lookup, optionTheory.SOME_11]) >>
+  `LENGTH bb.bb_instructions <= LENGTH tb.bb_instructions` by
+    metis_tac[lookup_block_MEM, lookup_block_label] >>
+  `lookup_block os.vs_current_bb fn.fn_blocks = SOME tb` by metis_tac[] >>
+  drule_all le_round_body_rewrite_at >> strip_tac >>
+  `j = i` by metis_tac[optionTheory.SOME_11] >>
+  gvs[passSharedDefsTheory.mk_assign_inst_def, passSharedDefsTheory.mk_nop_inst_def]
+QED
+
 Theorem le_round_alignment_demanded:
   wf_function original /\ fn_entry_state original s0 /\
   le_round_alignment C original fn s0 G /\
