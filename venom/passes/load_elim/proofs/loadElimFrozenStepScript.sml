@@ -805,8 +805,9 @@ Theorem le_frozen_load_assign_at:
     ?recv recv'. compute_phi_action recv m (cfg_analyze original) result key
       s.vs_current_bb i = SOME (pa,recv')) /\
   demanded es s key /\
-  (!before join u p after.
-    es = before ++ PhiOcc join u p :: after /\
+  (!vs before join u p after.
+    FLOOKUP (unwrap_load_lattice (df_at NONE result s.vs_current_bb n)) key = SOME vs /\
+    1 < LENGTH vs /\ es = before ++ PhiOcc join u p :: after /\
     join.bb_label = find_join_block (cfg_analyze original) {} s.vs_current_bb /\
     (!b x y. MEM (PhiOcc b x y) after ==> b.bb_label <> join.bb_label) ==>
     demanded before u key) /\
@@ -828,6 +829,11 @@ Proof
          `n <= LENGTH orig.bb_instructions` by decide_tac >>
          drule_all le_frozen_singleton_load_read_at >> simp[]) >>
      qpat_x_assum `op = Var phi_out` SUBST_ALL_TAC >>
+     `!before join u p after.
+       es = before ++ PhiOcc join u p :: after /\
+       join.bb_label = find_join_block (cfg_analyze original) {} s.vs_current_bb /\
+       (!b x y. MEM (PhiOcc b x y) after ==> b.bb_label <> join.bb_label) ==>
+       demanded before u key` by metis_tac[] >>
      drule_all le_frozen_phi_load_read_at >> simp[]) >>
   pop_assum strip_assume_tac >>
   `!v. addr = Var v ==> v IN names` by
@@ -859,7 +865,7 @@ Proof
   fs[update_var_def]
 QED
 
-Triviality le_visited_inst_changed:
+Theorem le_visited_inst_changed:
   load_elim_inst (ctx with lctx_dfg := live) selected ll i = j /\ j <> i /\
   key = load_get_read_key live ctx.lctx_bp ctx.lctx_addr_space
     (normalize_operand live []) i ==>

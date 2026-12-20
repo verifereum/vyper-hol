@@ -7,7 +7,7 @@ Ancestors
   loadElimHomogeneousCurrentness loadElimLastWriter
   contextCodegenRel venomExecSemantics venomExecProofs venomExecProps venomInstProps
   loadElimRoundNames loadElimKeyShapeInvariant loadElimDefs loadElimResultComposition
-  loadElimSites loadElimConfiguredGeneration loadElimOccurrenceCoverage
+  loadElimSites loadElimCopyGraph loadElimReachableSSA loadElimConfiguredGeneration loadElimOccurrenceCoverage
   loadElimSingletonAvailability o2DynRootsDefs o2HistoryTraceBridge cfgTransformProofs
   venomState stateEquiv stateFrame venomInst venomWf venomFnInstsProofs
   finite_map pred_set arithmetic list
@@ -1453,6 +1453,540 @@ Proof
   `j = i` by metis_tac[optionTheory.SOME_11] >>
   gvs[passSharedDefsTheory.mk_assign_inst_def, passSharedDefsTheory.mk_nop_inst_def]
 QED
+
+Triviality le_round_load_access:
+  wf_function original /\ fn_inst_wf original /\ wf_ssa original /\ first_block_no_phi original /\
+  le_reachable_ssa original /\ fn_entry_state original s0 /\ le_sites_ok C original s0 /\
+  FINITE R /\ affine_pointer_ops original R /\
+  (!inst out rest.
+    MEM inst (fn_insts original) /\
+    (inst.inst_opcode = ALLOCA \/ inst.inst_opcode = DALLOCA \/ inst.inst_opcode = BUMP) /\
+    inst.inst_outputs = out::rest ==> out IN R) /\
+  non_mem_addr_ok original R /\
+  wf_function fn /\ fn_inst_wf fn /\ le_reachable_ssa fn /\ fn_entry_state fn s0 /\
+  le_configured_context ctx /\ ctx.lctx_dfg = dfg_build_function original /\
+  ctx.lctx_bp = bp_analyze (cfg_analyze original) original /\
+  le_round_body_rewrites original fn /\ le_round_preserves_allocations original fn /\
+  (!ob bb. MEM ob original.fn_blocks /\ MEM bb fn.fn_blocks /\ ob.bb_label = bb.bb_label ==>
+    LENGTH ob.bb_instructions <= LENGTH bb.bb_instructions) /\
+  le_occ_prefix C original s0 oes oi os /\ le_occ_prefix C fn s0 es i s /\
+  EVERY (le_occ_nonexempt original) oes /\ ~mem_check_exempt original oi os /\
+  le_round_position original fn H os s /\ DISJOINT H (set (fn_all_vars original)) /\
+  LIST_REL (le_round_history_pair original fn H) oes es /\
+  le_load_copy_graph ctx fn graph /\ le_copy_graph_sound graph es /\
+  le_phi_sink_graph graph live names rename /\
+  set (fn_all_vars original) SUBSET names /\
+  (ctx.lctx_addr_space = AddrSp_Memory ==>
+    fn = original /\ le_memory_copy_sources original ctx.lctx_bp graph /\
+    (!v. bp_get_ptrs ctx.lctx_bp v <> [] ==> dfg_get_def live v = dfg_get_def ctx.lctx_dfg v)) /\
+  i.inst_opcode = ctx.lctx_config.lc_load /\ i.inst_operands = [addr] /\ i.inst_outputs = [out] /\
+  key = load_get_read_key live ctx.lctx_bp ctx.lctx_addr_space (normalize_operand live []) i /\
+  FLOOKUP (unwrap_load_lattice (df_at NONE (load_analyze ctx original)
+    os.vs_current_bb os.vs_inst_idx)) key = SOME ops /\ ops <> [] ==>
+  le_trace_key_demand C original s0 ctx (LENGTH (le_occ_visits es)) key /\
+  (!ml a. key = LK_Loc ml /\ eval_operand addr s = SOME a ==>
+    le_location_range (le_occ_site ctx.lctx_dfg fn es s)
+      ml (w2n a) (addr_space_word_scale ctx.lctx_addr_space))
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >> drule_all le_configured_load_opcode >> strip_tac >>
+  `~MEM i.inst_opcode [PHI; ASSIGN; NOP]` by gvs[] >>
+  `active_inst original oi os /\ active_inst fn i s` by metis_tac[le_occ_prefix_active] >>
+  drule_all le_round_unchanged_access_at_position >> disch_then SUBST_ALL_TAC >>
+  `padded_exec_equiv H os s` by metis_tac[le_padded_control_normalized] >>
+  `le_occ_site ctx.lctx_dfg fn es s = le_occ_site ctx.lctx_dfg original oes os` by
+    metis_tac[le_round_occ_site_agree] >>
+  `LENGTH (le_occ_visits es) = LENGTH (le_occ_visits oes)` by metis_tac[le_round_occ_visits_length] >>
+  drule_all (Q.INST [`R` |-> `R`] le_frozen_aligned_load_access) >> simp[]
+QED
+
+Triviality le_round_join_key_demand:
+  wf_function original /\ fn_inst_wf original /\ wf_ssa original /\ first_block_no_phi original /\
+  le_reachable_ssa original /\ fn_entry_state original s0 /\ le_sites_ok C original s0 /\
+  FINITE R /\ affine_pointer_ops original R /\
+  (!inst out rest.
+    MEM inst (fn_insts original) /\
+    (inst.inst_opcode = ALLOCA \/ inst.inst_opcode = DALLOCA \/ inst.inst_opcode = BUMP) /\
+    inst.inst_outputs = out::rest ==> out IN R) /\
+  non_mem_addr_ok original R /\
+  le_configured_context ctx /\ ctx.lctx_dfg = dfg_build_function original /\
+  ctx.lctx_bp = bp_analyze (cfg_analyze original) original /\ wf_alias_sets ctx.lctx_aliases /\
+  le_occ_prefix C original s0 oes oi os /\ EVERY (le_occ_nonexempt original) oes /\
+  le_round_position original fn H os s /\
+  LIST_REL (le_round_history_pair original fn H) oes es /\
+  FLOOKUP (unwrap_load_lattice (df_at NONE (load_analyze ctx original)
+    os.vs_current_bb os.vs_inst_idx)) key = SOME ops /\ 1 < LENGTH ops /\
+  le_trace_key_demand C original s0 ctx (LENGTH (le_occ_visits es)) key /\
+  es = pre ++ PhiOcc join u p :: suffix /\
+  join.bb_label = find_join_block (cfg_analyze original) {} s.vs_current_bb /\
+  (!b x y. MEM (PhiOcc b x y) suffix ==> b.bb_label <> join.bb_label) ==>
+  le_trace_key_demand C original s0 ctx (LENGTH (le_occ_visits pre)) key
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  `s.vs_current_bb = os.vs_current_bb` by metis_tac[le_padded_control_normalized] >>
+  `LENGTH (le_occ_visits es) = LENGTH (le_occ_visits oes)` by metis_tac[le_round_occ_visits_length] >>
+  `LIST_REL (\oe e. le_frozen_occ_coordinates original fn oe e /\
+      padded_exec_equiv H (le_occ_pre oe) (le_occ_pre e) /\
+      (le_occ_pre oe).vs_prev_bb = (le_occ_pre e).vs_prev_bb)
+    oes (pre ++ PhiOcc join u p :: suffix)` by
+    (qpat_assum `es = _` (fn th => PURE_ONCE_REWRITE_TAC [GSYM th]) >>
+     irule LIST_REL_mono >> goal_assum (drule_at Any) >>
+     simp[le_padded_control_normalized]) >>
+  drule_all le_frozen_aligned_phi_occurrence >> strip_tac >>
+  `LIST_REL (le_round_history_pair original fn H) opre pre` by
+    (qpat_assum `LIST_REL (le_round_history_pair original fn H) oes es` mp_tac >>
+     qpat_assum `oes = _` (fn th => PURE_REWRITE_TAC [th]) >>
+     qpat_assum `es = _` (fn th => PURE_REWRITE_TAC [th]) >>
+     simp[LIST_REL_APPEND_EQ]) >>
+  `LENGTH (le_occ_visits pre) = LENGTH (le_occ_visits opre)` by metis_tac[le_round_occ_visits_length] >>
+  mp_tac (Q.INST [`C` |-> `C`, `R` |-> `R`, `ctx` |-> `ctx`, `original` |-> `original`,
+    `s0` |-> `s0`, `h` |-> `oes`, `i` |-> `oi`, `s` |-> `os`,
+    `ops` |-> `ops`, `key` |-> `key`, `pre` |-> `opre`, `join` |-> `ob`,
+    `u` |-> `ou`, `p` |-> `oq`, `suffix` |-> `osuffix`] le_occ_join_key_demand) >>
+  impl_tac >- (rpt conj_tac >> FIRST [first_assum ACCEPT_TAC, metis_tac[]]) >>
+  metis_tac[]
+QED
+
+Triviality le_round_singleton_copy_sound:
+  wf_function original /\ fn_inst_wf original /\ wf_ssa original /\ first_block_no_phi original /\
+  le_reachable_ssa original /\ fn_entry_state original s0 /\ le_sites_ok C original s0 /\
+  FINITE R /\ affine_pointer_ops original R /\
+  (!inst out rest.
+    MEM inst (fn_insts original) /\
+    (inst.inst_opcode = ALLOCA \/ inst.inst_opcode = DALLOCA \/ inst.inst_opcode = BUMP) /\
+    inst.inst_outputs = out::rest ==> out IN R) /\
+  non_mem_addr_ok original R /\
+  wf_function fn /\ fn_inst_wf fn /\ le_reachable_ssa fn /\ fn_entry_state fn s0 /\
+  le_configured_context ctx /\ ctx.lctx_dfg = dfg_build_function original /\
+  ctx.lctx_bp = bp_analyze (cfg_analyze original) original /\
+  le_round_body_rewrites original fn /\ le_round_preserves_allocations original fn /\
+  (!ob bb. MEM ob original.fn_blocks /\ MEM bb fn.fn_blocks /\ ob.bb_label = bb.bb_label ==>
+    LENGTH ob.bb_instructions <= LENGTH bb.bb_instructions) /\
+  le_round_alignment C original fn s0 H /\
+  le_original_visits_nonexempt C original s0 (LENGTH (le_occ_visits es)) /\
+  DISJOINT H (set (fn_all_vars original)) /\
+  le_occ_prefix C fn s0 es j s /\
+  fn_entry_label original = fn_entry_label fn /\ fn_cfg_edge original = fn_cfg_edge fn /\
+  le_frozen_lattice_sound C original fn (le_occ_site ctx.lctx_dfg fn)
+    (\h _. le_trace_key_demand C original s0 ctx (LENGTH (le_occ_visits h)))
+    ctx.lctx_addr_space (load_analyze ctx original) s0 /\
+  MEM bb fn.fn_blocks /\ lookup_block bb.bb_label original.fn_blocks = SOME orig /\
+  n < LENGTH orig.bb_instructions /\ k < LENGTH bb.bb_instructions /\
+  k = LENGTH bb.bb_instructions - LENGTH orig.bb_instructions + n /\
+  i = EL k bb.bb_instructions /\
+  le_load_copy_graph ctx fn graph /\ le_copy_graph_sound graph es /\
+  le_phi_sink_graph graph live names rename /\
+  set (fn_all_vars original) SUBSET names /\ set (fn_all_vars fn) SUBSET names /\
+  (ctx.lctx_addr_space = AddrSp_Memory ==>
+    fn = original /\ le_memory_copy_sources original ctx.lctx_bp graph /\
+    (!v. bp_get_ptrs ctx.lctx_bp v <> [] ==> dfg_get_def live v = dfg_get_def ctx.lctx_dfg v)) /\
+  i.inst_opcode = ctx.lctx_config.lc_load /\ i.inst_operands = [addr] /\ i.inst_outputs = [out] /\
+  key = load_get_read_key live ctx.lctx_bp ctx.lctx_addr_space (normalize_operand live []) i /\
+  FLOOKUP (unwrap_load_lattice (df_at NONE (load_analyze ctx original) bb.bb_label n)) key =
+    SOME [op] ==>
+  le_copy_graph_sound (dfg_add_defs graph [out] (mk_assign_inst i op)) es
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  `fn_entry_label fn = SOME s0.vs_current_bb` by fs[o1PassLiftTheory.fn_entry_state_def] >>
+  mp_tac (BETA_RULE (Q.INST [`C` |-> `C`, `original` |-> `original`, `fn` |-> `fn`,
+    `ctx` |-> `ctx`, `sites` |-> `le_occ_site ctx.lctx_dfg fn`, `demanded` |->
+      `\h _ key. le_trace_key_demand C original s0 ctx (LENGTH (le_occ_visits h)) key`,
+    `s0` |-> `s0`, `es` |-> `es`, `s` |-> `s`, `j` |-> `j`,
+    `bb` |-> `bb`, `orig` |-> `orig`, `n` |-> `n`, `k` |-> `k`, `i` |-> `i`,
+    `addr` |-> `addr`, `out` |-> `out`, `key` |-> `key`, `op` |-> `op`,
+    `graph` |-> `graph`, `live` |-> `live`, `names` |-> `names`, `rename` |-> `rename`]
+    le_frozen_singleton_visit_sound_at)) >>
+  disch_then match_mp_tac >>
+  rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+  qx_genl_tac [`pre`, `fuel`, `u`, `t`, `suffix`] >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  drule_all le_round_prior_step_original >>
+  disch_then (qx_choosel_then [`oes`, `oi`, `os`] (map_every assume_tac o CONJUNCTS)) >>
+  `le_occ_valid C fn (StepOcc bb k fuel u t)` by
+    metis_tac[le_occ_prefix_member, MEM_APPEND, MEM] >>
+  `lookup_block u.vs_current_bb fn.fn_blocks = SOME bb /\ u.vs_inst_idx = k` by
+    (fs[le_occ_valid_def] >> metis_tac[wf_lookup_block]) >>
+  `os.vs_current_bb = bb.bb_label` by metis_tac[le_padded_control_normalized, lookup_block_label] >>
+  `LENGTH orig.bb_instructions <= LENGTH bb.bb_instructions` by
+    metis_tac[lookup_block_MEM, lookup_block_label] >>
+  `os.vs_inst_idx = n` by
+    (qpat_assum `?b1 b2. lookup_block os.vs_current_bb original.fn_blocks = SOME b1 /\ _`
+       (qx_choosel_then [`b1`, `b2`] (map_every assume_tac o CONJUNCTS)) >>
+     `b1 = orig /\ b2 = bb` by metis_tac[optionTheory.SOME_11] >>
+     gvs[] >> decide_tac) >>
+  `le_copy_graph_sound graph pre` by
+    metis_tac[le_copy_graph_sound_subset, MEM_APPEND] >>
+  `FLOOKUP (unwrap_load_lattice (df_at NONE (load_analyze ctx original)
+    os.vs_current_bb os.vs_inst_idx)) key = SOME [op]` by metis_tac[] >>
+  mp_tac (Q.INST [`R` |-> `R`, `H` |-> `H`, `oes` |-> `oes`, `oi` |-> `oi`, `os` |-> `os`,
+    `es` |-> `pre`, `s` |-> `u`, `ops` |-> `[op]`, `C` |-> `C`, `original` |-> `original`,
+    `fn` |-> `fn`, `ctx` |-> `ctx`, `s0` |-> `s0`, `i` |-> `i`, `key` |-> `key`,
+    `graph` |-> `graph`, `live` |-> `live`, `names` |-> `names`, `rename` |-> `rename`,
+    `out` |-> `out`, `addr` |-> `addr`] le_round_load_access) >>
+  impl_tac >- (rpt conj_tac >> FIRST [first_assum ACCEPT_TAC, simp[] >> NO_TAC, metis_tac[]]) >>
+  simp[]
+QED
+
+Theorem le_frozen_round_active_step_at:
+  wf_function original /\ fn_inst_wf original /\ wf_ssa original /\ first_block_no_phi original /\
+  le_reachable_ssa original /\ fn_entry_state original s0 /\ le_sites_ok C original s0 /\
+  FINITE R /\ affine_pointer_ops original R /\
+  (!inst out rest.
+    MEM inst (fn_insts original) /\
+    (inst.inst_opcode = ALLOCA \/ inst.inst_opcode = DALLOCA \/ inst.inst_opcode = BUMP) /\
+    inst.inst_outputs = out::rest ==> out IN R) /\
+  non_mem_addr_ok original R /\ non_ptr_store_ok original R /\
+  wf_function fn /\ fn_inst_wf fn /\ le_reachable_ssa fn /\ wf_function out /\
+  fn_cfg_edge fn = fn_cfg_edge original /\ fn_labels fn = fn_labels original /\
+  cfg_analyze fn = cfg_analyze original /\ fn_entry_label fn = fn_entry_label original /\
+  fn_entry_state fn s0 /\
+  le_round_body_rewrites original fn /\ le_round_preserves_allocations original fn /\
+  le_round_alignment C original fn s0 H /\
+  (!ob bb. MEM ob original.fn_blocks /\ MEM bb fn.fn_blocks /\ ob.bb_label = bb.bb_label ==>
+    LENGTH ob.bb_instructions <= LENGTH bb.bb_instructions /\
+    !k. k < LENGTH ob.bb_instructions ==>
+      (EL (LENGTH bb.bb_instructions - LENGTH ob.bb_instructions + k)
+        bb.bb_instructions).inst_outputs = (EL k ob.bb_instructions).inst_outputs /\
+      !u. def_available_at original ob (SOME (EL k ob.bb_instructions)) u ==>
+          def_available_at fn bb
+            (SOME (EL (LENGTH bb.bb_instructions - LENGTH ob.bb_instructions + k)
+              bb.bb_instructions)) u) /\
+  le_occ_prefix C original s0 oes oi os /\ le_occ_prefix C fn s0 es i s /\
+  EVERY (le_occ_nonexempt original) oes /\ ~mem_check_exempt original oi os /\
+  LIST_REL (le_round_history_pair original fn H) oes es /\
+  le_round_position original fn H os s /\ DISJOINT H (set (fn_all_vars original)) /\
+  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+  lookup_block s.vs_current_bb original.fn_blocks = SOME orig /\
+  lookup_block s.vs_current_bb out.fn_blocks = SOME tb /\
+  s.vs_inst_idx = LENGTH bb.bb_instructions - LENGTH orig.bb_instructions + os.vs_inst_idx /\
+  t.vs_inst_idx + LENGTH bb.bb_instructions = s.vs_inst_idx + LENGTH tb.bb_instructions /\
+  active_inst out j t /\
+  le_configured_context ctx /\ ctx.lctx_dfg = dfg_build_function original /\
+  ctx.lctx_bp = bp_analyze (cfg_analyze original) original /\ wf_alias_sets ctx.lctx_aliases /\
+  (ctx.lctx_addr_space = AddrSp_Memory ==> fn = original) /\
+  result = load_analyze ctx original /\
+  visit = (ctx with lctx_dfg := dfg_build_function fn) /\
+  m = MAX (fn_max_inst_id fn) (PRE su.irs_next_inst) /\
+  collect_phi_actions su m visit (cfg_analyze original) result original fn = (actions,su',blocks) /\
+  out = FST (load_elim_one su visit (cfg_analyze original) result original fn) /\
+  le_frozen_lattice_sound C original fn (le_occ_site ctx.lctx_dfg fn)
+    (\h _. le_trace_key_demand C original s0 ctx (LENGTH (le_occ_visits h)))
+    ctx.lctx_addr_space result s0 /\
+  le_latest_captures m ctx (cfg_analyze original) result actions
+    (le_occ_site ctx.lctx_dfg fn)
+    (\h _. le_trace_key_demand C original s0 ctx (LENGTH (le_occ_visits h))) es t /\
+  le_round_name_bound original fn su /\
+  DISJOINT G (set (fn_all_vars original) UNION set (fn_all_vars fn)) /\
+  le_padded_control G (s with vs_inst_idx := 0) (t with vs_inst_idx := 0) /\
+  ~s0.vs_call_ctx.cc_static /\
+  (!inst. MEM inst (fn_insts fn) ==> inst.inst_opcode <> MEMTOP) /\
+  EVERY (\f. EVERY (\j. j.inst_opcode <> MEMTOP) (fn_insts f)) C.ctx_functions ==>
+  (is_terminator j.inst_opcode <=> is_terminator i.inst_opcode) /\
+  (j = i \/ ?visit_ctx selected ll. j = load_elim_inst visit_ctx selected ll i) /\
+  lift_result
+    (\u v. le_padded_control G (u with vs_inst_idx := 0) (v with vs_inst_idx := 0))
+    (padded_exec_equiv G) (padded_exec_equiv G)
+    (step_inst fuel C i s) (step_inst fuel C j t)
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  `fn_entry_label fn = SOME s0.vs_current_bb` by fs[o1PassLiftTheory.fn_entry_state_def] >>
+  `os.vs_current_bb = s.vs_current_bb /\ padded_exec_equiv H os s` by
+    metis_tac[le_padded_control_normalized] >>
+  `s.vs_current_bb = t.vs_current_bb` by metis_tac[le_padded_control_normalized] >>
+  `MEM bb fn.fn_blocks /\ MEM orig original.fn_blocks /\
+    bb.bb_label = orig.bb_label` by metis_tac[lookup_block_MEM, lookup_block_label] >>
+  `LENGTH orig.bb_instructions <= LENGTH bb.bb_instructions` by metis_tac[] >>
+  `LENGTH bb.bb_instructions <= LENGTH tb.bb_instructions` by metis_tac[le_round_block_length] >>
+  `active_inst fn i s` by metis_tac[le_occ_prefix_active] >>
+  qpat_assum `wf_function fn` (fn wf => qpat_assum `active_inst fn i s`
+    (strip_assume_tac o MATCH_MP le_active_inst_lookup o CONJ wf)) >>
+  qpat_assum `wf_function out` (fn wf => qpat_assum `active_inst out j t`
+    (strip_assume_tac o MATCH_MP le_active_inst_lookup o CONJ wf)) >>
+  `s.vs_inst_idx < LENGTH bb.bb_instructions /\ EL s.vs_inst_idx bb.bb_instructions = i /\
+    t.vs_inst_idx < LENGTH tb.bb_instructions /\ EL t.vs_inst_idx tb.bb_instructions = j` by
+    metis_tac[optionTheory.SOME_11] >>
+  `os.vs_inst_idx < LENGTH orig.bb_instructions /\
+    t.vs_inst_idx = LENGTH tb.bb_instructions - LENGTH orig.bb_instructions + os.vs_inst_idx` by
+    decide_tac >>
+  `~s.vs_call_ctx.cc_static` by metis_tac[le_occ_prefix_call_ctx] >>
+  `i.inst_opcode <> MEMTOP` by metis_tac[MEM_fn_insts, EL_MEM] >>
+  qabbrev_tac `names = set (fn_all_vars original) UNION set (fn_all_vars fn)` >>
+  suspend "graph"
+QED
+
+Resume le_frozen_round_active_step_at[graph]:
+  `!b ob. MEM b fn.fn_blocks /\ lookup_block b.bb_label original.fn_blocks = SOME ob ==>
+    LENGTH ob.bb_instructions <= LENGTH b.bb_instructions /\
+    !n v. n < LENGTH ob.bb_instructions /\
+      def_available_at original ob (SOME (EL n ob.bb_instructions)) v ==>
+      def_available_at fn b (SOME (EL (LENGTH b.bb_instructions -
+        LENGTH ob.bb_instructions + n) b.bb_instructions)) v` by
+    (rpt gen_tac >> strip_tac >>
+     `MEM ob original.fn_blocks /\ ob.bb_label = b.bb_label` by
+       metis_tac[lookup_block_MEM, lookup_block_label] >>
+     qpat_assum `!ob bb. MEM ob original.fn_blocks /\ _ ==> _`
+       (qspecl_then [`ob`, `b`] mp_tac) >>
+     simp[] >> strip_tac >> metis_tac[]) >>
+  `!ob bb. MEM ob original.fn_blocks /\ MEM bb fn.fn_blocks /\ ob.bb_label = bb.bb_label ==>
+    LENGTH ob.bb_instructions <= LENGTH bb.bb_instructions` by metis_tac[] >>
+  `ssa_form original /\ ssa_form fn` by metis_tac[le_reachable_ssa_unique] >>
+  `!v. bp_get_ptrs ctx.lctx_bp v <> [] ==> v IN names` by
+    (rpt strip_tac >> simp[Abbr `names`] >>
+     metis_tac[le_analyzed_tracked_var_source]) >>
+  `!v. bp_get_ptrs ctx.lctx_bp v <> [] ==>
+    dfg_get_def (dfg_build_function fn) v = dfg_get_def (dfg_build_function original) v` by
+    (rpt strip_tac >>
+     `bp_get_ptrs (bp_analyze (cfg_analyze original) original) v <> []` by metis_tac[] >>
+     drule_all le_round_body_rewrites_tracked_defs >> simp[]) >>
+  `!i v. MEM i (fn_insts fn) /\ i.inst_opcode = ctx.lctx_config.lc_load /\
+    i.inst_outputs = [v] ==> bp_get_ptrs ctx.lctx_bp v = []` by suspend "load_untracked" >>
+  `LENGTH (le_occ_visits oes) = LENGTH (le_occ_visits es)` by metis_tac[le_round_occ_visits_length] >>
+  `le_original_visits_nonexempt C original s0 (LENGTH (le_occ_visits es))` by
+    metis_tac[le_original_prefix_visits_nonexempt] >>
+  `set (fn_all_vars original) SUBSET names /\ set (fn_all_vars fn) SUBSET names` by simp[Abbr `names`] >>
+  qabbrev_tac `graph_ok = \graph. le_copy_graph_sound graph es /\
+    (ctx.lctx_addr_space = AddrSp_Memory ==> le_memory_copy_sources original ctx.lctx_bp graph)` >>
+  `le_copy_graph_sound (dfg_build_function fn) es` by metis_tac[le_copy_graph_sound_build] >>
+  `graph_ok (dfg_build_function fn)` by
+    (qpat_assum `Abbrev (graph_ok = _)`
+        (fn th => SUBST1_TAC (REWRITE_RULE [markerTheory.Abbrev_def] th)) >>
+     BETA_TAC >>
+     conj_tac >- first_assum ACCEPT_TAC >>
+     disch_tac >> `fn = original` by metis_tac[] >> simp[dfgDefsTheory.dfg_get_def_def] >> metis_tac[]) >>
+  `fn_entry_label original = fn_entry_label fn /\ fn_cfg_edge original = fn_cfg_edge fn` by
+    metis_tac[] >>
+  `names = set (fn_all_vars original) UNION set (fn_all_vars fn)` by simp[Abbr `names`] >>
+  qpat_x_assum `Abbrev (names = _)` (K ALL_TAC) >>
+  `collect_phi_actions su m visit (cfg_analyze original) (load_analyze ctx original)
+    original fn = (actions,su',blocks)` by metis_tac[] >>
+  mp_tac (BETA_RULE (Q.INST [`P` |-> `graph_ok`, `fn` |-> `fn`, `original` |-> `original`,
+    `ctx` |-> `ctx`, `visit` |-> `visit`, `m` |-> `m`, `names` |-> `names`,
+    `su` |-> `su`, `s0` |-> `s0`, `actions` |-> `actions`, `su'` |-> `su'`,
+    `blocks` |-> `blocks`] le_frozen_collected_graphs_with)) >>
+  impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> suspend "extend_graph") >>
+  strip_tac >>
+  `j = EL (LENGTH tb.bb_instructions - LENGTH orig.bb_instructions + os.vs_inst_idx)
+    tb.bb_instructions` by metis_tac[] >>
+  mp_tac (BETA_RULE (Q.INST [`P` |-> `\live graph.
+    graph_ok graph /\ (!v. bp_get_ptrs ctx.lctx_bp v <> [] ==>
+      dfg_get_def live v = dfg_get_def (dfg_build_function fn) v)`,
+    `ctx` |-> `ctx`, `visit` |-> `visit`, `original` |-> `original`,
+    `fn` |-> `fn`, `out` |-> `out`, `su` |-> `su`, `su'` |-> `su'`, `blocks` |-> `blocks`,
+    `actions` |-> `actions`, `bb` |-> `bb`, `orig` |-> `orig`, `tb` |-> `tb`,
+    `names` |-> `names`, `es` |-> `es`, `lbl` |-> `s.vs_current_bb`, `n` |-> `os.vs_inst_idx`,
+    `k` |-> `s.vs_inst_idx`, `j` |-> `j`, `result` |-> `result`] le_frozen_visit_at_with)) >>
+  impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
+    >- metis_tac[] >>
+    irule LIST_REL_mono >> goal_assum (drule_at Any) >>
+    qx_genl_tac [`src_bb`, `dst_bb`] >> BETA_TAC >>
+    disch_then (qx_choosel_then [`ob`, `tail`] (map_every assume_tac o CONJUNCTS)) >>
+    qexistsl [`ob`, `tail`] >> rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+    irule LIST_REL_mono >> goal_assum (drule_at Any) >>
+    qx_genl_tac [`item`, `inst_out`] >> PairCases_on `item` >>
+    PURE_REWRITE_TAC [pairTheory.UNCURRY] >> BETA_TAC >>
+    disch_then (qx_choosel_then [`live`, `selected`, `graph`, `rename`]
+      (map_every assume_tac o CONJUNCTS)) >>
+    qexistsl [`live`, `selected`, `graph`, `rename`] >>
+    qpat_assum `Abbrev (graph_ok = _)`
+      (fn th => assume_tac (BETA_RULE (AP_THM (REWRITE_RULE [markerTheory.Abbrev_def] th)
+        (Term `graph:dfg_analysis`)))) >>
+    rpt conj_tac >> FIRST [first_assum ACCEPT_TAC, metis_tac[]]) >>
+  disch_then (qx_choosel_then [`live`, `selected`, `graph`, `rename`]
+    (map_every assume_tac o CONJUNCTS)) >>
+  suspend "step"
+QED
+
+Resume le_frozen_round_active_step_at[load_untracked]:
+  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  CCONTR_TAC >>
+  `dfg_get_def (dfg_build_function fn) v = SOME i'` by metis_tac[o2RootOccurrenceTheory.le_ssa_output_def, MEM] >>
+  `dfg_get_def (dfg_build_function original) v = SOME i'` by metis_tac[] >>
+  `MEM i' (fn_insts original)` by metis_tac[dfgCorrectnessProofTheory.dfg_build_function_correct_proof] >>
+  drule_all le_analyzed_load_output_untracked >> simp[]
+QED
+
+Resume le_frozen_round_active_step_at[extend_graph]:
+  qx_genl_tac [`b`, `ob`, `n`, `k`, `inst`, `v`, `addr`, `op`, `live`, `graph`, `rename`] >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  qabbrev_tac `key = load_get_read_key live ctx.lctx_bp ctx.lctx_addr_space
+    (normalize_operand live []) inst` >>
+  `key = load_get_read_key live ctx.lctx_bp ctx.lctx_addr_space
+    (normalize_operand live []) inst` by simp[Abbr `key`] >>
+  qpat_assum `Abbrev (graph_ok = _)` (fn eq =>
+    qpat_assum `graph_ok graph` (map_every assume_tac o CONJUNCTS o BETA_RULE o
+      PURE_ONCE_REWRITE_RULE [REWRITE_RULE [markerTheory.Abbrev_def] eq])) >>
+  `ctx.lctx_addr_space = AddrSp_Memory ==>
+    fn = original /\ le_memory_copy_sources original ctx.lctx_bp graph /\
+    (!x. bp_get_ptrs ctx.lctx_bp x <> [] ==> dfg_get_def live x = dfg_get_def ctx.lctx_dfg x)` by
+    metis_tac[] >>
+  qpat_assum `Abbrev (graph_ok = _)`
+    (fn th => SUBST1_TAC (REWRITE_RULE [markerTheory.Abbrev_def] th)) >>
+  BETA_TAC >> conj_tac
+  >- (mp_tac (Q.INST [`C` |-> `C`, `R` |-> `R`, `H` |-> `H`, `ctx` |-> `ctx`,
+        `fn` |-> `fn`, `original` |-> `original`, `s0` |-> `s0`, `es` |-> `es`, `j` |-> `i`,
+        `s` |-> `s`, `bb` |-> `b`, `orig` |-> `ob`, `n` |-> `n`, `k` |-> `k`,
+        `i` |-> `inst`, `addr` |-> `addr`, `out` |-> `v`, `op` |-> `op`, `key` |-> `key`,
+        `graph` |-> `graph`, `live` |-> `live`, `names` |-> `names`, `rename` |-> `rename`]
+        le_round_singleton_copy_sound) >>
+      impl_tac >- (rpt conj_tac >> FIRST [first_assum ACCEPT_TAC, metis_tac[]]) >>
+      disch_then ACCEPT_TAC) >>
+  strip_tac >>
+  `fn = original` by metis_tac[] >>
+  `b = ob` by metis_tac[wf_lookup_block, optionTheory.SOME_11] >>
+  `ctx.lctx_config = memory_config /\ inst.inst_opcode = MLOAD` by
+    (qpat_assum `le_configured_context ctx` mp_tac >>
+     qpat_assum `ctx.lctx_addr_space = AddrSp_Memory` mp_tac >>
+     qpat_assum `inst.inst_opcode = ctx.lctx_config.lc_load` mp_tac >>
+     PURE_REWRITE_TAC [le_configured_context_def] >>
+     SIMP_TAC (srw_ss()) [memory_config_def]) >>
+  `k = n` by
+    (qpat_assum `k = _` mp_tac >>
+     qpat_assum `b = ob` (fn th => PURE_ONCE_REWRITE_TAC [th]) >> simp[]) >>
+  qpat_assum `non_ptr_store_ok original R`
+    (assume_tac o REWRITE_RULE [non_ptr_store_ok_def]) >>
+  qpat_assum `ctx.lctx_addr_space = AddrSp_Memory` (fn a =>
+    qpat_assum `ctx.lctx_addr_space = AddrSp_Memory ==> le_memory_copy_sources _ _ graph`
+      (map_every assume_tac o CONJUNCTS o C MATCH_MP a)) >>
+  mp_tac (Q.INST [`R` |-> `R`, `fn` |-> `original`, `ctx` |-> `ctx`, `i` |-> `inst`,
+    `bb` |-> `b`, `n` |-> `n`, `v` |-> `v`, `key` |-> `key`, `op` |-> `op`, `graph` |-> `graph`]
+    le_memory_copy_sources_add) >>
+  impl_tac >- (rpt conj_tac >> FIRST [first_assum ACCEPT_TAC, metis_tac[]]) >>
+  disch_then ACCEPT_TAC
+QED
+
+Resume le_frozen_round_active_step_at[step]:
+  `le_configured_context (ctx with lctx_dfg := live)` by fs[le_configured_context_def] >>
+  qpat_assum `Abbrev (graph_ok = _)` (fn eq =>
+    qpat_assum `graph_ok graph` (map_every assume_tac o CONJUNCTS o BETA_RULE o
+      PURE_ONCE_REWRITE_RULE [REWRITE_RULE [markerTheory.Abbrev_def] eq])) >>
+  `ctx.lctx_addr_space = AddrSp_Memory ==>
+    fn = original /\ le_memory_copy_sources original ctx.lctx_bp graph /\
+    (!v. bp_get_ptrs ctx.lctx_bp v <> [] ==> dfg_get_def live v = dfg_get_def ctx.lctx_dfg v)` by
+    metis_tac[] >>
+  `le_round_position original fn H os s` by metis_tac[] >>
+  `j = load_elim_inst (ctx with lctx_dfg := live) selected
+    (df_at NONE result s.vs_current_bb os.vs_inst_idx) i` by metis_tac[] >>
+  conj_tac
+  >- (eq_tac >> rpt strip_tac >> metis_tac[le_configured_terminator_unchanged, le_transformed_nonterm]) >>
+  conj_tac >- metis_tac[] >>
+  Cases_on `j = i`
+  >- (qpat_x_assum `j = load_elim_inst _ _ _ _` (K ALL_TAC) >>
+      qpat_x_assum `j = i` SUBST_ALL_TAC >>
+      irule le_padded_same_step_normalized >>
+      rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> rpt strip_tac >>
+      `MEM v (fn_all_vars fn)` by metis_tac[inst_operand_var_in_fn_all_vars, EL_MEM] >>
+      `v NOTIN G` by (fs[IN_DISJOINT, SUBSET_DEF] >> metis_tac[]) >>
+      fs[le_padded_control_normalized, padded_exec_equiv_def, lookup_var_def]) >>
+  qabbrev_tac `key = load_get_read_key live ctx.lctx_bp ctx.lctx_addr_space
+    (normalize_operand live []) i` >>
+  `key = load_get_read_key live ctx.lctx_bp ctx.lctx_addr_space
+    (normalize_operand live []) i` by simp[Abbr `key`] >>
+  qpat_assum `j = load_elim_inst _ _ _ _` (assume_tac o SYM) >>
+  drule_all le_visited_inst_changed >>
+  disch_then (DISJ_CASES_THEN2
+    (qx_choosel_then [`addr`, `dst`, `op`] (map_every assume_tac o CONJUNCTS))
+    (CONJUNCTS_THEN ASSUME_TAC))
+  >- suspend "load" >> suspend "store"
+QED
+
+Resume le_frozen_round_active_step_at[load]:
+  `?ops. FLOOKUP (unwrap_load_lattice (df_at NONE (load_analyze ctx original)
+      os.vs_current_bb os.vs_inst_idx)) key = SOME ops /\ ops <> []` by
+    (qpat_assum `_ \/ (?vs phi_out. _)`
+       (DISJ_CASES_THEN2 assume_tac
+         (qx_choosel_then [`values`, `phi_out`] (map_every assume_tac o CONJUNCTS)))
+     >- (qexists `[op]` >> conj_tac >- metis_tac[] >> REWRITE_TAC [NOT_CONS_NIL]) >>
+     qexists `values` >> conj_tac >- metis_tac[] >>
+     CCONTR_TAC >>
+     qpat_assum `~~(values = [])` (fn th =>
+       let val eq = SIMP_RULE bool_ss [] th in
+       qpat_assum `1 < LENGTH values` (mp_tac o PURE_ONCE_REWRITE_RULE [eq]) end) >>
+     EVAL_TAC) >>
+  Q.SUBGOAL_THEN `le_trace_key_demand C original s0 ctx (LENGTH (le_occ_visits es)) key /\
+    (!ml a. key = LK_Loc ml /\ eval_operand addr s = SOME a ==>
+      le_location_range (le_occ_site ctx.lctx_dfg fn es s)
+        ml (w2n a) (addr_space_word_scale ctx.lctx_addr_space))`
+    (CONJUNCTS_THEN ASSUME_TAC)
+  >- (mp_tac (Q.INST [`C` |-> `C`, `original` |-> `original`, `fn` |-> `fn`,
+       `oi` |-> `oi`, `i` |-> `i`, `oes` |-> `oes`, `es` |-> `es`,
+       `os` |-> `os`, `s` |-> `s`, `s0` |-> `s0`, `R` |-> `R`, `H` |-> `H`,
+       `ctx` |-> `ctx`, `graph` |-> `graph`, `live` |-> `live`, `names` |-> `names`,
+       `rename` |-> `rename`, `out` |-> `dst`, `addr` |-> `addr`, `key` |-> `key`,
+       `ops` |-> `ops`] le_round_load_access) >>
+     impl_tac >- (rpt conj_tac >> FIRST [first_assum ACCEPT_TAC, metis_tac[]]) >>
+     disch_then ACCEPT_TAC) >>
+  `!vs before join u p after.
+    FLOOKUP (unwrap_load_lattice (df_at NONE result s.vs_current_bb os.vs_inst_idx)) key = SOME vs /\
+    1 < LENGTH vs /\ es = before ++ PhiOcc join u p :: after /\
+    join.bb_label = find_join_block (cfg_analyze original) {} s.vs_current_bb /\
+    (!b x y. MEM (PhiOcc b x y) after ==> b.bb_label <> join.bb_label) ==>
+    le_trace_key_demand C original s0 ctx (LENGTH (le_occ_visits before)) key` by
+    suspend "join" >>
+  `actions = FST (collect_phi_actions su m visit (cfg_analyze original) result original fn)` by simp[] >>
+  `DISJOINT G (set (fn_all_vars original))` by metis_tac[DISJOINT_SUBSET] >>
+  mp_tac (BETA_RULE (Q.INST [`C` |-> `C`, `original` |-> `original`, `fn` |-> `fn`,
+    `s0` |-> `s0`, `es` |-> `es`, `s` |-> `s`, `t` |-> `t`, `G` |-> `G`,
+    `i` |-> `i`, `addr` |-> `addr`, `out` |-> `dst`, `op` |-> `op`, `key` |-> `key`,
+    `ctx` |-> `ctx`, `graph` |-> `graph`, `live` |-> `live`, `names` |-> `names`,
+    `rename` |-> `rename`, `bb` |-> `bb`, `orig` |-> `orig`, `n` |-> `os.vs_inst_idx`,
+    `su` |-> `su`, `m` |-> `m`, `visit` |-> `visit`, `result` |-> `result`, `actions` |-> `actions`,
+    `selected` |-> `selected`, `fuel` |-> `fuel`, `sites` |-> `le_occ_site ctx.lctx_dfg fn`,
+    `demanded` |-> `\h _ key. le_trace_key_demand C original s0 ctx (LENGTH (le_occ_visits h)) key`]
+    le_frozen_load_assign_at)) >>
+  impl_tac >- (rpt conj_tac >> FIRST [first_assum ACCEPT_TAC, metis_tac[]]) >>
+  disch_then (qx_choosel_then [`u`, `v`] (map_every assume_tac o CONJUNCTS)) >>
+  qpat_assum `j = mk_assign_inst i op` (fn th => PURE_ONCE_REWRITE_TAC [th]) >>
+  qpat_assum `step_inst fuel C i s = OK u` (fn th => PURE_ONCE_REWRITE_TAC [th]) >>
+  qpat_assum `step_inst fuel C (mk_assign_inst i op) t = OK v`
+    (fn th => PURE_ONCE_REWRITE_TAC [th]) >>
+  PURE_REWRITE_TAC [lift_result_def] >> BETA_TAC >> first_assum ACCEPT_TAC
+QED
+
+Resume le_frozen_round_active_step_at[join]:
+  qx_genl_tac [`join_ops`, `pre`, `join`, `u`, `p`, `suffix`] >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  mp_tac (Q.INST [`C` |-> `C`, `original` |-> `original`, `fn` |-> `fn`, `s0` |-> `s0`,
+    `ctx` |-> `ctx`, `R` |-> `R`, `H` |-> `H`, `oes` |-> `oes`, `oi` |-> `oi`,
+    `os` |-> `os`, `es` |-> `es`, `s` |-> `s`, `ops` |-> `join_ops`, `key` |-> `key`,
+    `pre` |-> `pre`, `join` |-> `join`, `u` |-> `u`, `p` |-> `p`, `suffix` |-> `suffix`]
+    le_round_join_key_demand) >>
+  impl_tac >- (rpt conj_tac >> FIRST [first_assum ACCEPT_TAC, metis_tac[]]) >>
+  disch_then ACCEPT_TAC
+QED
+
+Resume le_frozen_round_active_step_at[store]:
+  `~MEM i.inst_opcode [PHI; ASSIGN; NOP]` by
+    (drule_all le_configured_store_opcode >> SIMP_TAC (srw_ss()) [] >> strip_tac >>
+     qpat_assum `i.inst_opcode = _` (fn th => PURE_ONCE_REWRITE_TAC [th]) >>
+     EVAL_TAC) >>
+  `active_inst original oi os /\ active_inst fn i s` by metis_tac[le_occ_prefix_active] >>
+  `!ob bb. MEM ob original.fn_blocks /\ MEM bb fn.fn_blocks /\ ob.bb_label = bb.bb_label ==>
+    LENGTH ob.bb_instructions <= LENGTH bb.bb_instructions` by metis_tac[] >>
+  drule_all le_round_unchanged_access_at_position >> strip_tac >>
+  `inst_wf i` by
+    (qpat_assum `fn_inst_wf fn` (match_mp_tac o REWRITE_RULE [fn_inst_wf_def]) >>
+     qexists_tac `bb` >> conj_tac >- first_assum ACCEPT_TAC >>
+     metis_tac[EL_MEM]) >>
+  `LIST_REL (\oe e. le_frozen_occ_coordinates original fn oe e /\
+    padded_exec_equiv H (le_occ_post oe) (le_occ_post e)) oes es` by
+    (irule LIST_REL_mono >> goal_assum (drule_at Any) >> simp[]) >>
+  mp_tac (Q.INST [`G` |-> `H`, `H` |-> `G`, `k` |-> `fuel`, `R` |-> `R`,
+    `os0` |-> `s0`, `C` |-> `C`, `original` |-> `original`, `fn` |-> `fn`,
+    `oes` |-> `oes`, `oi` |-> `oi`, `os` |-> `os`, `es` |-> `es`, `i` |-> `i`,
+    `s` |-> `s`, `s0` |-> `s0`, `ctx` |-> `ctx`, `graph` |-> `graph`,
+    `live` |-> `live`, `names` |-> `names`, `rename` |-> `rename`, `selected` |-> `selected`]
+    le_frozen_aligned_source_store_at) >>
+  impl_tac >- (rpt conj_tac >> FIRST [first_assum ACCEPT_TAC, metis_tac[]]) >>
+  strip_tac >>
+  `padded_exec_equiv G s' t` by
+    metis_tac[padded_exec_equiv_trans, le_padded_control_normalized] >>
+  qpat_assum `j = mk_nop_inst i` (fn th => PURE_ONCE_REWRITE_TAC [th]) >>
+  qpat_assum `step_inst fuel C i s = OK s'` (fn th => PURE_ONCE_REWRITE_TAC [th]) >>
+  SIMP_TAC (srw_ss())
+    [passSharedPropsTheory.mk_nop_inst_correct, lift_result_def, le_padded_control_normalized] >>
+  metis_tac[le_padded_control_normalized]
+QED
+
+Finalise le_frozen_round_active_step_at
 
 Theorem le_round_alignment_demanded:
   wf_function original /\ fn_entry_state original s0 /\
