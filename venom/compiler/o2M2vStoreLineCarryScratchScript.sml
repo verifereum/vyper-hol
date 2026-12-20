@@ -37,6 +37,8 @@ Ancestors
   rangeEvalProofs valueRangeProofs algebraicOptRelationProofs
   algebraicOptDemandProofs algebraicOptComposeProofs algebraicOptCmpChunkProofs
   venomExecSemantics o2M2vAoWalkEndpointsScratch o2M2vAoWalkOffsetScratch
+  o2M2vMssaSccpBodyScratch o2M2vMssaSccpEdgeScratch o2M2vMssaSccpOrderScratch
+  makeSsaCurrentCutInv o1FrameLockstep makeSsaPresortShape
 
 (* ===== Common store-line transport ===== *)
 
@@ -1095,6 +1097,250 @@ Proof
   disj2_tac >> qexists_tac `n` >> simp[] >> metis_tac[]
 QED
 
+(* A singleton JNZ observation is monotone in exact constants. The two
+   targets cannot change under renaming, even when the condition improves. *)
+Theorem m2v_mssa_jnz_singleton[local]:
+  inst_pair sg i j /\ i.inst_opcode = JNZ /\
+  a.sl_executable /\ b.sl_executable /\ a.sl_targets = FEMPTY /\ b.sl_targets = FEMPTY /\
+  (!n x. FLOOKUP sg n = SOME x /\ const_lookup a.sl_vals x <> CL_Top /\
+     const_lookup a.sl_vals x <> CL_Bottom ==>
+     const_lookup a.sl_vals x = const_lookup b.sl_vals n) /\
+  FDOM (sccp_transfer_inst f i a).sl_targets = {w} ==>
+  FDOM (sccp_transfer_inst g j b).sl_targets = {w}
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  `j.inst_opcode = JNZ` by fs[inst_pair_def] >>
+  qpat_x_assum `FDOM _ = _` mp_tac >> simp[m2v_ao_walk_jnz_singleton] >>
+  disch_then (qx_choosel_then [`c`,`t`,`e`] strip_assume_tac) >>
+  `?c'. j.inst_operands = [c'; Label t; Label e] /\ op_rename sg c c'` by
+    (fs[inst_pair_def] >> rpt (pairarg_tac >> fs[]) >>
+     rpt (qpat_x_assum `LIST_REL _ _ _` mp_tac >> simp[LIST_REL_CONS1] >> strip_tac) >>
+     rpt conj_tac >>
+     qpat_x_assum `op_rename sg (Label _) _` mp_tac >>
+     qpat_x_assum `op_rename sg (Label _) _` mp_tac >>
+     simp[op_rename_def] >> rpt CASE_TAC >> fs[]) >>
+  qexistsl_tac [`c'`,`t`,`e`] >> simp[] >>
+  Cases_on `const_eval_operand a.sl_vals c` >> fs[]
+  >- (Cases_on `const_eval_operand b.sl_vals c'` >> simp[])
+  >- (`const_eval_operand a.sl_vals c <> CL_Top /\
+       const_eval_operand a.sl_vals c <> CL_Bottom` by simp[] >>
+      drule_all m2v_mssa_sccp_operand >> strip_tac >> gvs[]) >>
+  Cases_on `const_eval_operand b.sl_vals c'` >> simp[]
+QED
+
+Theorem m2v_mssa_run_last[local]:
+  xs <> [] ==>
+  FOLDL (\lat i. sccp_transfer_inst f i lat) a xs =
+  sccp_transfer_inst f (LAST xs)
+    (FOLDL (\lat i. sccp_transfer_inst f i lat) a (FRONT xs))
+Proof
+  strip_tac >>
+  `FRONT xs ++ [LAST xs] = xs` by simp[APPEND_FRONT_LAST] >>
+  metis_tac[m2v_order_sccp_run_snoc]
+QED
+
+Theorem m2v_mssa_jnz_run[local]:
+  current_wf_phi_context s fn renamed s' A H events /\ entry_block fn = SOME eb /\
+  EVERY (\i. i.inst_opcode <> PHI) (fn_insts fn) /\
+  lookup_block v fn.fn_blocks = SOME old /\ lookup_block v renamed = SOME new /\
+  a.sl_executable /\ b.sl_executable /\ a.sl_targets = FEMPTY /\ b.sl_targets = FEMPTY /\
+  (!n x. FLOOKUP (current_cut_sg fn A renamed H events v 0) n = SOME x /\
+    const_lookup a.sl_vals x <> CL_Top /\ const_lookup a.sl_vals x <> CL_Bottom ==>
+    const_lookup a.sl_vals x = const_lookup b.sl_vals n) /\
+  (LAST old.bb_instructions).inst_opcode = JNZ /\
+  FDOM (FOLDL (\lat i. sccp_transfer_inst fn i lat) a old.bb_instructions).sl_targets = {w} ==>
+  new.bb_instructions <> [] /\ (LAST new.bb_instructions).inst_opcode = JNZ /\
+  FDOM (FOLDL (\lat i. sccp_transfer_inst (fn with fn_blocks := renamed) i lat)
+    b new.bb_instructions).sl_targets = {w}
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  drule_all current_wf_phi_context_block_opcodes >> strip_tac >>
+  drule_all m2v_mssa_sccp_body_cut >> simp[LET_THM] >> strip_tac >>
+  `(LAST new.bb_instructions).inst_opcode = JNZ` by fs[inst_pair_def] >>
+  qpat_x_assum `FDOM _ = _` mp_tac >>
+  simp[Once m2v_mssa_run_last] >> strip_tac >>
+  simp[Once m2v_mssa_run_last] >> irule m2v_mssa_jnz_singleton >> metis_tac[]
+QED
+
+Theorem m2v_mssa_jmp_transfer[local]:
+  i.inst_opcode = JMP /\ i.inst_operands = [Label v] /\ a.sl_executable ==>
+  (sccp_transfer_inst f i a).sl_executable /\
+  FLOOKUP (sccp_transfer_inst f i a).sl_targets v <> NONE
+Proof
+  simp[sccp_transfer_inst_def, is_terminator_def, FUPDATE_LIST_THM, FLOOKUP_UPDATE]
+QED
+
+Theorem m2v_mssa_jmp_run[local]:
+  xs <> [] /\ (LAST xs).inst_opcode = JMP /\ (LAST xs).inst_operands = [Label v] /\
+  (FOLDL (\lat i. sccp_transfer_inst f i lat) z (FRONT xs)).sl_executable ==>
+  let a = FOLDL (\lat i. sccp_transfer_inst f i lat) z xs in
+  a.sl_executable /\ FLOOKUP a.sl_targets v <> NONE
+Proof
+  strip_tac >> simp[LET_THM, m2v_mssa_run_last] >>
+  drule_all m2v_mssa_jmp_transfer >> simp[]
+QED
+
+Theorem m2v_mssa_jmp_edge[local]:
+  lookup_block u fn.fn_blocks = SOME ub /\ ub.bb_instructions <> [] /\
+  (LAST ub.bb_instructions).inst_opcode = JMP /\
+  (LAST ub.bb_instructions).inst_operands = [Label v] ==> fn_cfg_edge fn u v
+Proof
+  strip_tac >> drule lookup_block_member_label >> strip_tac >>
+  simp[fn_cfg_edge_def] >> qexists_tac `ub` >>
+  Cases_on `ub.bb_instructions` >>
+  fs[bb_succs_def, get_successors_def, is_terminator_def, venomStateTheory.get_label_def]
+QED
+
+Theorem m2v_mssa_two_block_entry[local]:
+  current_wf_phi_context s fn renamed s' A H events /\ entry_block fn = SOME eb /\
+  EVERY (\i. i.inst_opcode <> PHI) (fn_insts fn) /\
+  lookup_block u fn.fn_blocks = SOME ub /\ lookup_block u renamed = SOME ub' /\
+  lookup_block v fn.fn_blocks = SOME vb /\ lookup_block v renamed = SOME vb' /\
+  (LAST ub.bb_instructions).inst_opcode = JMP /\
+  (LAST ub.bb_instructions).inst_operands = [Label v] ==>
+  let g = fn with fn_blocks := renamed in
+  let z = sccp_bottom with sl_executable := T in
+  let au = FOLDL (\lat i. sccp_transfer_inst fn i lat) z ub.bb_instructions in
+  let bu = FOLDL (\lat i. sccp_transfer_inst g i lat) z ub'.bb_instructions in
+  let a = sccp_edge_transfer fn u v au in
+  let b = sccp_edge_transfer g u v bu in
+  ub'.bb_instructions <> [] /\ (LAST ub'.bb_instructions).inst_opcode = JMP /\
+  (LAST ub'.bb_instructions).inst_operands = [Label v] /\
+  a.sl_executable /\ b.sl_executable /\ a.sl_targets = FEMPTY /\ b.sl_targets = FEMPTY /\
+  !n x. FLOOKUP (current_cut_sg fn A renamed H events v 0) n = SOME x /\
+    const_lookup a.sl_vals x <> CL_Top /\ const_lookup a.sl_vals x <> CL_Bottom ==>
+    const_lookup a.sl_vals x = const_lookup b.sl_vals n
+Proof
+  simp[LET_THM] >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  qabbrev_tac `z = sccp_bottom with sl_executable := T` >>
+  `?pre. A u = current_block_annotations ub pre` by
+    metis_tac[current_wf_phi_context_block_opcodes] >>
+  `z.sl_executable /\ z.sl_targets = FEMPTY /\ (!x. const_lookup z.sl_vals x = CL_Top)` by
+    simp[Abbr `z`, sccp_bottom_def, const_lookup_def] >>
+  mp_tac (Q.INST [`l` |-> `u`, `old` |-> `ub`, `new` |-> `ub'`,
+                  `a` |-> `z`, `b` |-> `z`] m2v_mssa_sccp_body_cut) >>
+  simp[LET_THM] >> strip_tac >>
+  `(LAST ub'.bb_instructions).inst_opcode = JMP /\
+   (LAST ub'.bb_instructions).inst_operands = [Label v]` by
+    (fs[inst_pair_def] >>
+     qpat_x_assum `LIST_REL _ _ _` mp_tac >> simp[LIST_REL_CONS1] >>
+     strip_tac >> qpat_x_assum `op_rename _ (Label _) _` mp_tac >>
+     simp[op_rename_def] >> CASE_TAC >> simp[]) >>
+  drule_all m2v_mssa_jmp_edge >> strip_tac >> simp[] >>
+  qpat_x_assum `FOLDL _ _ _ = FOLDL _ _ _` kall_tac >>
+  qmatch_goalsub_abbrev_tac `sccp_edge_transfer fn u v a` >>
+  qmatch_goalsub_abbrev_tac `sccp_edge_transfer (fn with fn_blocks := renamed) u v b` >>
+  `a.sl_executable /\ b.sl_executable /\ FLOOKUP a.sl_targets v <> NONE /\
+    FLOOKUP b.sl_targets v <> NONE` by
+    (mp_tac (Q.INST [`xs` |-> `ub.bb_instructions`, `f` |-> `fn`] m2v_mssa_jmp_run) >>
+     mp_tac (Q.INST [`xs` |-> `ub'.bb_instructions`, `f` |-> `fn with fn_blocks := renamed`]
+       m2v_mssa_jmp_run) >> simp[LET_THM, Abbr `a`, Abbr `b`]) >>
+  `!n x. FLOOKUP (current_cut_sg fn A renamed H events u (LENGTH ub.bb_instructions)) n = SOME x /\
+    const_lookup a.sl_vals x <> CL_Top /\ const_lookup a.sl_vals x <> CL_Bottom ==>
+    const_lookup a.sl_vals x = const_lookup b.sl_vals n` by
+    simp[Abbr `a`, Abbr `b`, m2v_mssa_run_last] >>
+  drule_all m2v_mssa_sccp_edge_entry >> simp[LET_THM]
+QED
+
+Theorem m2v_mssa_presort_block_wf[local]:
+  current_wf_phi_context s fn renamed s' A H events /\ entry_block fn = SOME eb /\
+  MEM new renamed ==> bb_well_formed new
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  drule_all current_wf_phi_context_lookup >> strip_tac >>
+  drule_all current_wf_phi_context_block_opcodes >> strip_tac >>
+  `wf_function fn` by fs[current_wf_phi_context_def] >>
+  `bb_well_formed old` by metis_tac[lookup_block_MEM,wf_function_def] >>
+  irule cfgNormSupplySimTheory.supply_bb_well_formed_opcodes >>
+  qexists_tac `old with bb_instructions := pre ++ old.bb_instructions` >>
+  reverse conj_tac
+  >- (CONV_TAC (DEPTH_CONV ETA_CONV) >> fs[MAP_APPEND]) >>
+  irule ao_bb_prefix_well_formed >>
+  simp[] >> fs[EVERY_MEM,is_terminator_def]
+QED
+
+Theorem m2v_mssa_presort_lookup[local]:
+  current_wf_phi_context s fn renamed s' A H events /\ entry_block fn = SOME eb /\
+  lookup_block l fn.fn_blocks = SOME old ==> ?new. lookup_block l renamed = SOME new
+Proof
+  strip_tac >>
+  `current_wf_precleanup_certificate s fn renamed s' A H events /\ wf_function fn /\
+   all_reachable fn` by fs[current_wf_phi_context_def] >>
+  drule_all current_wf_precleanup_successors >> disch_then (qspec_then `l` mp_tac) >>
+  Cases_on `lookup_block l renamed` >> simp[]
+QED
+
+Theorem m2v_mssa_branch_forces_presort[local]:
+  current_wf_phi_context s fn renamed s' A H events /\ entry_block fn = SOME eb /\
+  EVERY (\i. i.inst_opcode <> PHI) (fn_insts fn) /\ branch_forces F fn u v w ==>
+  branch_forces F (fn with fn_blocks := renamed) u v w
+Proof
+  simp[m2v_order_sccp_walk_shape, LET_THM] >> strip_tac >>
+  drule_all (Q.INST [`l` |-> `v`] m2v_mssa_presort_lookup) >> strip_tac >>
+  rename1 `lookup_block v renamed = SOME vb'` >>
+  qabbrev_tac `z = sccp_bottom with sl_executable := T` >>
+  Cases_on `u = v`
+  >- (qpat_x_assum `u = v` SUBST_ALL_TAC >> fs[] >>
+      `z.sl_executable /\ z.sl_targets = FEMPTY /\ (!x. const_lookup z.sl_vals x = CL_Top)` by
+        simp[Abbr `z`, sccp_bottom_def, const_lookup_def] >>
+      mp_tac (Q.INST [`v` |-> `v`, `old` |-> `vb`, `new` |-> `vb'`,
+                      `a` |-> `z`, `b` |-> `z`] m2v_mssa_jnz_run) >> simp[]) >>
+  fs[] >>
+  drule_all (Q.INST [`l` |-> `u`] m2v_mssa_presort_lookup) >> strip_tac >>
+  rename1 `lookup_block u renamed = SOME ub'` >>
+  drule_all m2v_mssa_two_block_entry >> simp[LET_THM] >> strip_tac >>
+  qmatch_asmsub_abbrev_tac `sccp_edge_transfer fn u v au` >>
+  qmatch_asmsub_abbrev_tac `sccp_edge_transfer (fn with fn_blocks := renamed) u v bu` >>
+  qabbrev_tac `a = sccp_edge_transfer fn u v au` >>
+  qabbrev_tac `b = sccp_edge_transfer (fn with fn_blocks := renamed) u v bu` >>
+  drule_all m2v_mssa_jnz_run >> strip_tac >>
+  simp[]
+QED
+
+Theorem m2v_mssa_branch_forces_forward:
+  current_wf_phi_context s fn renamed s' A H events /\ entry_block fn = SOME eb /\
+  EVERY (\i. i.inst_opcode <> PHI) (fn_insts fn) /\
+  fn'.fn_blocks = MAP make_ssa_order_block renamed /\ branch_forces F fn u v w ==>
+  branch_forces F fn' u v w
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  drule_all m2v_mssa_branch_forces_presort >> strip_tac >>
+  `ssa_form (fn with fn_blocks := renamed)` by metis_tac[current_wf_phi_context_ssa_form] >>
+  `!bb. MEM bb (fn with fn_blocks := renamed).fn_blocks ==> bb_well_formed bb` by
+    (simp[] >> metis_tac[m2v_mssa_presort_block_wf]) >>
+  irule m2v_mssa_sort_branch_forces >> qexists_tac `fn with fn_blocks := renamed` >> simp[]
+QED
+
+Theorem m2v_mssa_line_write_path[local]:
+  current_wf_phi_context s fn renamed s' A H events /\
+  entry_block fn = SOME eb /\ current_history_valid V H /\ wf_ssa fn' /\
+  fn'.fn_blocks = MAP make_ssa_order_block renamed /\
+  (!bb. MEM bb fn.fn_blocks ==> ?bb'.
+    MEM bb' fn'.fn_blocks /\ bb'.bb_label = bb.bb_label /\
+    MAP instruction_inst_id (FILTER (\i. ~is_pseudo i.inst_opcode) bb'.bb_instructions) =
+    MAP instruction_inst_id (FILTER (\i. ~is_pseudo i.inst_opcode) bb.bb_instructions)) /\
+  fn_inst_ids_distinct fn /\ ALL_DISTINCT (fn_labels fn) /\ ALL_DISTINCT (fn_labels fn') /\
+  MEM a (fn_insts fn) /\ a.inst_outputs = [ao] /\ a.inst_opcode = ALLOCA /\
+  MEM a' (fn_insts fn') /\ a'.inst_outputs = [ao'] /\ MEM (ta,ao,ao') H /\
+  MEM bb fn.fn_blocks /\ MEM bb' fn'.fn_blocks /\ bb.bb_label = bb'.bb_label /\
+  j < LENGTH bb.bb_instructions /\ j' < LENGTH bb'.bb_instructions /\
+  ~is_pseudo (EL j bb.bb_instructions).inst_opcode /\
+  ~is_pseudo (EL j' bb'.bb_instructions).inst_opcode /\
+  (EL j bb.bb_instructions).inst_id = (EL j' bb'.bb_instructions).inst_id /\
+  path <> [] /\ LAST path = bb.bb_label /\
+  fn_path_inst_before fn path j q wi /\ m2v_line_write 1 fn ao wi ==>
+  ?q' wi'. fn_path_inst_before fn' path j' q' wi' /\ m2v_line_write 2 fn' ao' wi'
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >> Cases_on `q` >>
+  `~is_pseudo wi.inst_opcode` by metis_tac[m2v_line_write_not_pseudo] >>
+  drule_all m2v_mssa_path_before >> strip_tac >>
+  `MEM wi (fn_insts fn) /\ MEM inst' (fn_insts fn')` by metis_tac[m2v_path_inst_member] >>
+  `!d. MEM d (fn_insts fn) /\ ~is_pseudo d.inst_opcode ==>
+       ?d'. MEM d' (fn_insts fn') /\ ~is_pseudo d'.inst_opcode /\ d'.inst_id = d.inst_id` by
+    (rpt strip_tac >> irule m2v_mssa_matching_inst >> metis_tac[]) >>
+  drule_all m2v_mssa_line_write_forward >> metis_tac[]
+QED
+
 Theorem m2v_store_line_make_ssa_carry:
   !s fn fn' s'.
     wf_function fn /\ fn_inst_wf fn /\ first_block_no_preds fn /\
@@ -1105,7 +1351,46 @@ Theorem m2v_store_line_make_ssa_carry:
     m2v_store_line 1 fn ==>
     m2v_store_line 2 fn'
 Proof
-  cheat
+  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  `make_ssa_input_ok fn` by metis_tac[m2v_mssa_no_phi_input] >>
+  `make_ssa_precondition fn` by
+    (fs[make_ssa_precondition_def, make_ssa_input_ok_def,
+        make_ssa_retained_phis_non_degenerate_def, EVERY_MEM] >>
+     metis_tac[mssa_mem_fn_insts]) >>
+  drule_all m2v_mssa_context >> strip_tac >>
+  drule_all mssa_origin >> strip_tac >>
+  `wf_ssa fn'` by metis_tac[mssa_wf_ssa] >>
+  drule_all make_ssa_sorted_wf_components >> strip_tac >>
+  `fn_inst_ids_distinct fn /\ ALL_DISTINCT (fn_labels fn) /\ ALL_DISTINCT (fn_labels fn')` by
+    (drule makeSsaCurrentPropsTheory.make_ssa_current_fn_labels >>
+     fs[wf_function_def, fn_labels_def]) >>
+  drule_all m2v_mssa_matching_blocks >> strip_tac >>
+  drule_all make_ssa_sorted_cfg >> strip_tac >>
+  `!u v w. branch_forces F fn u v w ==> branch_forces F fn' u v w` by
+    (rpt strip_tac >> drule_all m2v_mssa_branch_forces_forward >> simp[]) >>
+  match_mp_tac (Q.INST [`f` |-> `fn`, `k` |-> `1`] m2v_store_line_transport) >>
+  (conj_tac >- first_assum ACCEPT_TAC) >>
+  map_every qx_gen_tac [`a'`,`ao'`] >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  drule_all m2v_mssa_guard_back >> strip_tac >>
+  qexistsl_tac [`a`,`orig ao'`] >> (conj_tac >- metis_tac[]) >>
+  map_every qx_gen_tac [`bb'`,`j'`,`rv`,`rest`,`path`] >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  `!bb'. MEM bb' fn'.fn_blocks ==> ?bb.
+    MEM bb fn.fn_blocks /\ bb.bb_label = bb'.bb_label /\
+    MAP instruction_inst_id (FILTER (\i. ~is_pseudo i.inst_opcode) bb'.bb_instructions) =
+    MAP instruction_inst_id (FILTER (\i. ~is_pseudo i.inst_opcode) bb.bb_instructions)` by
+    (qpat_assum `!bb'. MEM bb' fn'.fn_blocks ==> _` (fn th => metis_tac[th])) >>
+  drule_all m2v_mssa_read_prefix_back >> strip_tac >>
+  qexistsl_tac [`bb`,`j`,`orig rv`,
+    `MAP (\op. case op of Var u => Var (orig u) | _ => op) rest`,`path`] >>
+  (conj_tac >- (fs[] >> metis_tac[])) >>
+  conj_tac
+  >- (rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+      `~is_pseudo (EL j bb.bb_instructions).inst_opcode /\
+       ~is_pseudo (EL j' bb'.bb_instructions).inst_opcode` by fs[is_pseudo_def] >>
+      `LAST path = bb.bb_label` by simp[] >>
+      disj1_tac >> drule_all m2v_mssa_line_write_path >> simp[]) >>
+  strip_tac >> disj2_tac >> drule_all m2v_mssa_add_forward >> simp[]
 QED
 
 Theorem m2v_ao_chain_forward[local]:
