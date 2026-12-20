@@ -1808,6 +1808,69 @@ Proof
   gvs[step_inst_base_opcode_eqs, exec_read1_def]
 QED
 
+Theorem le_frozen_visit_source_load_at:
+  wf_function fn /\ fn_inst_wf fn /\ le_reachable_ssa fn /\
+  fn_entry_state fn s0 /\
+  le_occ_prefix C fn s0 es i s /\ le_configured_context ctx /\
+  le_load_copy_graph ctx fn graph /\ le_copy_graph_sound graph es /\
+  le_phi_sink_graph graph live names rename /\
+  (!v. addr = Var v ==> v IN names) /\
+  (!v. key = LK_Op (Var v) ==> v IN names) /\
+  i.inst_opcode = ctx.lctx_config.lc_load /\ i.inst_operands = [addr] /\
+  i.inst_outputs = [out] /\
+  key = load_get_read_key live ctx.lctx_bp ctx.lctx_addr_space (normalize_operand live []) i /\
+  (!ml a. key = LK_Loc ml /\ eval_operand addr s = SOME a ==>
+    le_location_range site ml (w2n a) (addr_space_word_scale ctx.lctx_addr_space)) /\
+  le_key_read_at site ctx.lctx_addr_space key s = SOME w ==>
+  step_inst fuel C i s = OK (update_var out w s)
+Proof
+  strip_tac >>
+  drule_all le_configured_load_opcode >> strip_tac >>
+  `i.inst_opcode <> PHI /\ MEM addr i.inst_operands` by gvs[] >>
+  `fn_entry_label fn = SOME s0.vs_current_bb` by fs[fn_entry_state_def] >>
+  `le_key_address_at site ctx.lctx_addr_space key s = OPTION_MAP w2n (eval_operand addr s)` by
+    suspend "address" >>
+  Cases_on `eval_operand addr s` >> gvs[le_key_read_at_def] >>
+  simp[Once step_inst_def] >>
+  gvs[step_inst_base_opcode_eqs, exec_read1_def]
+QED
+
+Resume le_frozen_visit_source_load_at[address]:
+  Cases_on `key`
+  >- (rename1 `LK_Op operand = load_get_read_key _ _ _ _ _` >>
+      `operand = normalize_operand live [] addr` by gvs[load_get_read_key_def, AllCaseEqs()] >>
+      `normalize_operand live [] addr = normalize_operand graph [] addr` by
+        (irule le_phi_sink_normalize_present >> metis_tac[]) >>
+      `eval_operand (normalize_operand graph [] addr) s = eval_operand addr s` by
+        metis_tac[le_occ_operand_copy_normalize] >>
+      simp[le_key_address_at_def]) >>
+  rename1 `LK_Loc ml = load_get_read_key _ _ _ _ _` >>
+  `ml_is_fixed ml` by gvs[load_get_read_key_def, AllCaseEqs()] >>
+  `?a. eval_operand addr s = SOME a` by suspend "available" >>
+  pop_assum strip_assume_tac >>
+  qpat_assum `eval_operand addr s = SOME a` (fn th => PURE_REWRITE_TAC [th, optionTheory.OPTION_MAP_DEF]) >>
+  irule le_fixed_range_key_address >> metis_tac[]
+QED
+
+Resume le_frozen_visit_source_load_at[available]:
+  namedCases_on `addr` ["literal", "v", "lbl"] >> simp[eval_operand_def]
+  >- (drule le_occ_prefix_active >> strip_tac >>
+      drule_all le_active_inst_lookup >> strip_tac >>
+      `fn_reachable fn bb.bb_label /\ MEM bb fn.fn_blocks /\ MEM i bb.bb_instructions` by
+        metis_tac[le_occ_prefix_reachable, lookup_block_MEM, EL_MEM] >>
+      `def_available_at fn bb (SOME i) v` by
+        (irule le_reachable_ssa_ordinary_available >> gvs[]) >>
+      drule_all le_occ_available_value >> simp[]) >>
+  `i.inst_opcode <> DLOAD` by gvs[load_get_read_key_def, use_memloc_for_read_def] >>
+  `MEM (i.inst_opcode,ctx.lctx_addr_space)
+    [(MLOAD,AddrSp_Memory); (SLOAD,AddrSp_Storage); (TLOAD,AddrSp_Transient);
+     (CALLDATALOAD,AddrSp_Calldata)]` by fs[] >>
+  drule_all le_configured_read_location >> disch_then (qspecl_then [`ctx.lctx_bp`, `live`] assume_tac) >>
+  gvs[load_get_read_key_def, bp_segment_from_ops_def, ml_is_fixed_def, ml_undefined_def,
+    AllCaseEqs()]
+QED
+Finalise le_frozen_visit_source_load_at
+
 Theorem le_frozen_lattice_sound_from_witness:
   le_configured_context ctx /\
   (!h i s key op.
