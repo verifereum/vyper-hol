@@ -909,7 +909,7 @@ Proof
   simp[FOLDL_SNOC, rich_listTheory.TAKE_SNOC]
 QED
 
-Theorem trial_sccp_jmp_run[local]:
+Theorem trial_sccp_jmp_run:
   is <> [] /\ (LAST is).inst_opcode = JMP /\ (LAST is).inst_operands = [Label v] /\
   a.sl_executable ==>
   FLOOKUP (FOLDL (\lat i. sccp_transfer_inst fn i lat) a is).sl_targets v <> NONE
@@ -2335,7 +2335,7 @@ Proof
   Cases_on `MEM x outs` >> simp[foldl_fupdate_bottom]
 QED
 
-Theorem trial_const_operand_refine[local]:
+Theorem trial_const_operand_refine:
   (!x c. const_lookup a x = CL_Const c ==> const_lookup b x = CL_Const c) /\
   const_eval_operand a op = CL_Const c ==>
   const_eval_operand b op = CL_Const c

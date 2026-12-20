@@ -1,6 +1,6 @@
 Theory o2M2vPhiSccpEdgeScratch
 Ancestors
-  o2M2vMssaSccpEdgeScratch o2M2vMssaSccpOrderScratch
+  o2M2vStoreTrialScratch o2M2vMssaSccpEdgeScratch o2M2vMssaSccpOrderScratch
   phiSsa phiCopyRegion phiTransform phiDefs phiOrigins dfgDefs
   venomInst simplifyCfgDefs
   makeSsaCurrentLockstepShape sccpProofsBase sccpDefs venomWf venomWfProps
@@ -123,14 +123,6 @@ Proof
   strip_tac >> gvs[]
 QED
 
-Theorem m2v_phi_edge_operand_word:
-  (!x c. const_lookup a x = CL_Const c ==> const_lookup b x = CL_Const c) /\
-  const_eval_operand a op = CL_Const c ==>
-  const_eval_operand b op = CL_Const c
-Proof
-  Cases_on `op` >> simp[const_eval_operand_def] >> metis_tac[]
-QED
-
 Theorem m2v_phi_edge_keep_word:
   wf_ssa fn /\ fn_inst_wf fn /\ MEM bb fn.fn_blocks /\
   (!x c. const_lookup a.sl_vals x = CL_Const c ==> const_lookup b.sl_vals x = CL_Const c) /\
@@ -165,7 +157,7 @@ Proof
                    | SOME op => const_eval_operand vs op)` by
         (rpt gen_tac >> irule m2v_phi_edge_lookup_writer >> metis_tac[]) >>
       Cases_on `resolve_phi u i.inst_operands` >> fs[] >>
-      metis_tac[m2v_phi_edge_operand_word]) >>
+      metis_tac[trial_const_operand_refine]) >>
   `!j. MEM j bb.bb_instructions /\ j.inst_opcode = PHI ==> ~MEM x j.inst_outputs` by
     metis_tac[] >>
   `!j. MEM j (phiTransform$transform_block dfg bb).bb_instructions /\ j.inst_opcode = PHI ==>

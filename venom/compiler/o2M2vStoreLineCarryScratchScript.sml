@@ -40,7 +40,7 @@ Ancestors unitLabelMapIdentity[qualified,ignore_grammar]
   venomExecSemantics o2M2vAoWalkEndpointsScratch o2M2vAoWalkOffsetScratch
   o2M2vMssaSccpBodyScratch o2M2vMssaSccpEdgeScratch o2M2vMssaSccpOrderScratch
   makeSsaCurrentCutInv o1FrameLockstep makeSsaPresortShape
-  o2M2vPhiSccpForcingScratch[qualified,ignore_grammar]
+  o2M2vPhiSccpForcingScratch[qualified,ignore_grammar] o2M2vPhiSccpCopyScratch
 
 (* ===== Common store-line transport ===== *)
 
@@ -6567,16 +6567,6 @@ Proof
   metis_tac[trial_sccp_known_output_not_new]
 QED
 
-Theorem trial_sccp_fold_non_output[local]:
-  !is a. (!i. MEM i is ==> ~MEM x i.inst_outputs) ==>
-  const_lookup (FOLDL (\lat i. sccp_transfer_inst fn i lat) a is).sl_vals x =
-  const_lookup a.sl_vals x
-Proof
-  Induct >> simp[] >> rpt strip_tac >>
-  `~MEM x h.inst_outputs` by metis_tac[] >>
-  imp_res_tac sccp_transfer_non_output_flookup >> fs[const_lookup_def]
-QED
-
 Theorem trial_sccp_fold_arith_invariant:
   ssa_form fn /\ fn_inst_wf fn ==>
   !is a.
@@ -7211,7 +7201,7 @@ Theorem trial_ao_main_nonoutput_const[local]:
   const_lookup (FOLDL (\lat k. sccp_transfer_inst fn k lat) a
     (ao_transform_inst dfg ra lbl idx targets fr i)).sl_vals x = const_lookup a.sl_vals x
 Proof
-  strip_tac >> irule trial_sccp_fold_non_output >>
+  strip_tac >> irule m2v_phi_sccp_fold_frame >>
   `ao_rewrite_layout i fr (ao_transform_inst dfg ra lbl idx targets fr i)` by simp[ao_transform_inst_layout] >>
   drule ao_rewrite_layout_outputs >> simp[pred_setTheory.SUBSET_DEF,MEM_FLAT,MEM_MAP,PULL_EXISTS] >> metis_tac[]
 QED
@@ -7279,12 +7269,6 @@ Proof
     `targets` |-> `ao_compute_fn_iszero_targets fn`] trial_ao_main_nonoutput_const) >> simp[] >> metis_tac[]
 QED
 
-Theorem trial_sccp_fold_executable[local]:
-  !xs a. (FOLDL (\lat i. sccp_transfer_inst fn i lat) a xs).sl_executable = a.sl_executable
-Proof
-  Induct >> simp[sccp_transfer_executable]
-QED
-
 Theorem trial_sccp_step_support[local]:
   (!x w. const_lookup a.sl_vals x = CL_Const w ==> x IN V) /\
   (!x. MEM x i.inst_outputs ==> x IN V) ==>
@@ -7333,7 +7317,7 @@ Proof
   qabbrev_tac `a1 = sccp_transfer_inst fn h a` >>
   qabbrev_tac `b1 = FOLDL (\lat i. sccp_transfer_inst fn i lat) b
     (ao_transform_inst (dfg_build_function fn) (range_analyze fn) lbl idx (ao_compute_fn_iszero_targets fn) fr h)` >>
-  `a1.sl_executable /\ b1.sl_executable` by simp[Abbr `a1`,Abbr `b1`,sccp_transfer_executable,trial_sccp_fold_executable] >>
+  `a1.sl_executable /\ b1.sl_executable` by simp[Abbr `a1`,Abbr `b1`,sccp_transfer_executable,trial_sccp_fold_exec] >>
   `!i x c. MEM i xs /\ MEM x i.inst_outputs ==> const_lookup a1.sl_vals x <> CL_Const c` by
     (rpt strip_tac >> `~MEM x h.inst_outputs` by
        (qpat_x_assum `ALL_DISTINCT (_ ++ _)` (mp_tac o REWRITE_RULE[ALL_DISTINCT_APPEND]) >>
@@ -7517,22 +7501,6 @@ Proof
   qpat_x_assum `ALL_DISTINCT _` mp_tac >> simp[ALL_DISTINCT_APPEND]
 QED
 
-Theorem trial_ao_walk_empty_const[local,simp]:
-  const_lookup (sccp_bottom with sl_executable := T).sl_vals x = CL_Top
-Proof
-  simp[sccp_bottom_def,const_lookup_def]
-QED
-
-Theorem trial_ao_walk_fold_origin[local]:
-  const_lookup (FOLDL (\lat i. sccp_transfer_inst fn i lat)
-    (sccp_bottom with sl_executable := T) xs).sl_vals x = CL_Const w ==>
-  ?i. MEM i xs /\ MEM x i.inst_outputs
-Proof
-  strip_tac >> CCONTR_TAC >> fs[] >>
-  `!i. MEM i xs ==> ~MEM x i.inst_outputs` by metis_tac[] >>
-  drule trial_sccp_fold_non_output >> strip_tac >> fs[]
-QED
-
 Theorem trial_ao_walk_block_disjoint[local]:
   ssa_form fn /\ lookup_block u fn.fn_blocks = SOME P /\
   lookup_block v fn.fn_blocks = SOME B /\ u <> v /\
@@ -7671,7 +7639,7 @@ Proof
   disch_then (qspecl_then [`u`,`p.sl_vals`,`p with sl_targets := FEMPTY`] mp_tac) >> simp[] >>
   strip_tac >>
   `const_lookup p.sl_vals x = CL_Const w` by fs[const_lookup_def] >>
-  fs[Abbr `p`] >> metis_tac[trial_ao_walk_fold_origin]
+  fs[Abbr `p`] >> metis_tac[m2v_phi_sccp_start_const_writer]
 QED
 
 Theorem trial_ao_walk_edge_range[local]:
@@ -7706,7 +7674,7 @@ Theorem trial_ao_walk_pred_fresh[local]:
       (sccp_bottom with sl_executable := T) (FRONT P.bb_instructions)).sl_vals x <> CL_Const w
 Proof
   rpt strip_tac >>
-  drule trial_ao_walk_fold_origin >> strip_tac >>
+  drule m2v_phi_sccp_start_const_writer >> strip_tac >>
   metis_tac[trial_ao_walk_block_disjoint,rich_listTheory.MEM_FRONT_NOT_NIL]
 QED
 
@@ -7892,7 +7860,7 @@ Proof
       simp[LET_THM,Abbr `a`,Abbr `p`]) >>
   `a.sl_executable /\ b.sl_executable` by
     simp[Abbr `a`,Abbr `b`,Abbr `p`,Abbr `q`,trial_ao_walk_phis_executable,
-         trial_sccp_fold_executable,sccp_bottom_def] >>
+         trial_sccp_fold_exec,sccp_bottom_def] >>
   asm_rewrite_tac[] >> conj_tac
   >- (mp_tac (Q.INST [`u` |-> `u`,`v` |-> `v`,`P` |-> `P`] trial_ao_walk_edge_arith) >>
       asm_rewrite_tac[LET_THM] >> BETA_TAC >>
@@ -8158,7 +8126,7 @@ Resume trial_ao_cmp_step[removed]:
   `const_lookup a.sl_vals x = CL_Const w` by metis_tac[trial_sccp_known_output_not_new,MEM] >>
   `const_lookup (FOLDL (\lat j. sccp_transfer_inst fn j lat) b
       (ao_cmp_flip_apply_inst flips removes named i)).sl_vals x = const_lookup b.sl_vals x` by
-    (irule trial_sccp_fold_non_output >> simp[]) >>
+    (irule m2v_phi_sccp_fold_frame >> simp[]) >>
   qpat_assum `!x w. const_lookup a.sl_vals x = CL_Const w ==> if _ then _ else _`
     (fn rel => qpat_assum `const_lookup a.sl_vals x = CL_Const w`
       (fn known => mp_tac (MP (Q.SPECL [`x`,`w`] rel) known))) >> asm_rewrite_tac[]
@@ -8172,7 +8140,7 @@ Resume trial_ao_cmp_step[inserted]:
   `x <> action2` by metis_tac[pred_setTheory.IN_DIFF] >>
   `const_lookup (FOLDL (\lat j. sccp_transfer_inst fn j lat) b
       (ao_cmp_flip_apply_inst flips removes named i)).sl_vals x = const_lookup b.sl_vals x` by
-    (irule trial_sccp_fold_non_output >> simp[] >> rpt strip_tac >> gvs[]) >>
+    (irule m2v_phi_sccp_fold_frame >> simp[] >> rpt strip_tac >> gvs[]) >>
   qpat_assum `!x w. const_lookup a.sl_vals x = CL_Const w ==> if _ then _ else _`
     (fn rel => qpat_assum `const_lookup a.sl_vals x = CL_Const w`
       (fn known => mp_tac (MP (Q.SPECL [`x`,`w`] rel) known))) >> asm_rewrite_tac[]
@@ -8215,7 +8183,7 @@ Resume trial_ao_cmp_step[producer]:
   `const_lookup a.sl_vals x = CL_Const w` by metis_tac[trial_sccp_known_output_not_new,MEM] >>
   `const_lookup (FOLDL (\lat j. sccp_transfer_inst fn j lat) b
       (ao_cmp_flip_apply_inst flips removes named i)).sl_vals x = const_lookup b.sl_vals x` by
-    (irule trial_sccp_fold_non_output >> simp[] >> rpt strip_tac >> gvs[]) >>
+    (irule m2v_phi_sccp_fold_frame >> simp[] >> rpt strip_tac >> gvs[]) >>
   qpat_assum `!x w. const_lookup a.sl_vals x = CL_Const w ==> if _ then _ else _`
     (fn rel => qpat_assum `const_lookup a.sl_vals x = CL_Const w`
       (fn known => mp_tac (MP (Q.SPECL [`x`,`w`] rel) known))) >> asm_rewrite_tac[]
@@ -8250,7 +8218,7 @@ Proof
     (ao_cmp_flip_apply_inst flips removes named h)` >>
   `inst_wf h` by metis_tac[fn_inst_wf_def,fn_insts_mem_block] >>
   `a1.sl_executable /\ b1.sl_executable` by
-    simp[Abbr `a1`,Abbr `b1`,sccp_transfer_executable,trial_sccp_fold_executable] >>
+    simp[Abbr `a1`,Abbr `b1`,sccp_transfer_executable,trial_sccp_fold_exec] >>
   `!x. MEM x h.inst_outputs ==> MEM x supply.irs_used_vars` by
     (drule_all algebraicOptCmpCoherenceProofsTheory.ao_cmp_covered_inst_vars >>
      simp[pred_setTheory.SUBSET_DEF,inst_ir_vars_def] >> metis_tac[MEM_APPEND]) >>
@@ -8547,7 +8515,7 @@ Theorem trial_cmp_walk_fold_support[local]:
 Proof
   simp[EVERY_MEM] >> rpt strip_tac >> CCONTR_TAC >>
   `!i. MEM i xs ==> ~MEM x i.inst_outputs` by metis_tac[trial_cmp_walk_used_outputs] >>
-  drule trial_sccp_fold_non_output >> metis_tac[]
+  drule m2v_phi_sccp_fold_frame >> metis_tac[]
 QED
 
 Theorem trial_cmp_walk_phis_support[local]:
@@ -8631,7 +8599,7 @@ Proof
 QED
 
 Resume m2v_ao_walk_cmp_observes[fold]:
-  simp[Abbr `R`,trial_sccp_fold_executable] >> rpt gen_tac >> strip_tac >>
+  simp[Abbr `R`,trial_sccp_fold_exec] >> rpt gen_tac >> strip_tac >>
   conj_tac >- (match_mp_tac trial_cmp_walk_fold_support >> simp[]) >>
   mp_tac (Q.INST [`supply` |-> `s`,`supply'` |-> `last`] trial_ao_cmp_fold_slice) >>
   `flipped = ao_cmp_flipped (dfg_build_function fn) (fn_insts fn) flips` by
@@ -8737,7 +8705,7 @@ Proof
   >- (rpt strip_tac >> simp[trial_postcmp_walk_unselected,is_comparator_def]) >>
   conj_tac >- simp[Abbr `R`] >>
   conj_tac
-  >- (simp[Abbr `R`,trial_postcmp_walk_expand,trial_sccp_fold_executable] >>
+  >- (simp[Abbr `R`,trial_postcmp_walk_expand,trial_sccp_fold_exec] >>
       rpt gen_tac >> strip_tac >>
       `EVERY inst_wf xs` by (fs[EVERY_MEM] >> metis_tac[fn_inst_wf_def,fn_insts_mem_block]) >>
       qspecl_then [`xs`,`a`,`b`] mp_tac trial_ao_post_flip_cmp_slice >> asm_rewrite_tac[]) >>

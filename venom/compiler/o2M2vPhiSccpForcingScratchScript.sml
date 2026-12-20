@@ -1,6 +1,6 @@
 Theory o2M2vPhiSccpForcingScratch
 Ancestors
-  o2M2vStoreLineScratch o2M2vPhiSccpCopyScratch o2M2vPhiSccpBlockScratch
+  o2M2vStoreLineScratch o2M2vStoreTrialScratch o2M2vPhiSccpCopyScratch o2M2vPhiSccpBlockScratch
   o2M2vPhiSccpEdgeScratch phiTransform phiCopyRegion phiOrigins dfgDefs
   venomInst venomWf venomWfProps venomFnInstsProofs sccpDefs
   list rich_list finite_map pred_set simplifyCfgDefs
@@ -32,16 +32,6 @@ Proof
   simp[sccp_bottom_def,const_lookup_def] >> metis_tac[]
 QED
 
-Theorem m2v_phi_sccp_run_jmp_enabled:
-  xs <> [] /\ (LAST xs).inst_opcode = JMP /\ (LAST xs).inst_operands = [Label v] /\
-  a.sl_executable ==>
-  FLOOKUP (FOLDL (\lat i. sccp_transfer_inst fn i lat) a xs).sl_targets v <> NONE
-Proof
-  Cases_on `xs` using SNOC_CASES >>
-  simp[FOLDL_SNOC,m2v_phi_sccp_run_executable,Once sccp_transfer_inst_def,
-       is_terminator_def,FDOM_FUPDATE_LIST,flookup_thm]
-QED
-
 Theorem m2v_phi_sccp_start_edge_jnz:
   wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn /\
   lookup_block u fn.fn_blocks = SOME ub /\ lookup_block v fn.fn_blocks = SOME bb /\ u <> v /\
@@ -69,8 +59,8 @@ Proof
    (!x c. const_lookup a.sl_vals x = CL_Const c ==> const_lookup b.sl_vals x = CL_Const c)` by
     (mp_tac (Q.INST [`bb` |-> `ub`] m2v_phi_sccp_start_block) >> simp[]) >>
   `FLOOKUP a.sl_targets v <> NONE /\ FLOOKUP b.sl_targets v <> NONE` by
-    (conj_tac >- (simp[] >> irule m2v_phi_sccp_run_jmp_enabled >> simp[]) >>
-     simp[] >> irule m2v_phi_sccp_run_jmp_enabled >> simp[m2v_phi_sccp_last]) >>
+    (conj_tac >- (simp[] >> irule trial_sccp_jmp_run >> simp[]) >>
+     simp[] >> irule trial_sccp_jmp_run >> simp[m2v_phi_sccp_last]) >>
   `!x p i. MEM p fn.fn_blocks /\ MEM i p.bb_instructions /\
     is_pseudo i.inst_opcode /\ i.inst_opcode <> PHI /\ MEM x i.inst_outputs ==>
     const_lookup a.sl_vals x = CL_Top \/ const_lookup a.sl_vals x = CL_Bottom` by

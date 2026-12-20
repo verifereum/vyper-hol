@@ -110,12 +110,6 @@ Proof
   simp[FUN_EQ_THM,sccp_transfer_inst_def]
 QED
 
-Theorem m2v_phi_sccp_run_executable:
-  !xs a. (FOLDL (\lat i. sccp_transfer_inst f i lat) a xs).sl_executable = a.sl_executable
-Proof
-  Induct >> simp[sccp_transfer_executable]
-QED
-
 Theorem m2v_phi_sccp_step_frame:
   (i.inst_opcode = PHI \/ ~MEM x i.inst_outputs) ==>
   const_lookup (sccp_transfer_inst f i a).sl_vals x = const_lookup a.sl_vals x
@@ -184,7 +178,7 @@ Proof
       `?root. phi_single_origin dfg i = SOME root /\
               const_lookup b.sl_vals root = CL_Const c /\
               (!j. MEM j bb.bb_instructions ==> ~MEM root j.inst_outputs)` by metis_tac[] >>
-      irule m2v_phi_sccp_run_copy_word >> simp[m2v_phi_sccp_run_executable] >>
+      irule m2v_phi_sccp_run_copy_word >> simp[trial_sccp_fold_exec] >>
       conj_tac
       >- (qexists `root` >> simp[MEM_MAP,transform_inst_preserves_outputs] >>
           conj_tac
@@ -258,8 +252,8 @@ Proof
   disch_then (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC) >>
   `EVERY (\i. i.inst_opcode <> DJMP) (xs ++ [j])` by
     (fs[EVERY_MEM] >> metis_tac[is_terminator_def]) >>
-  conj_tac >- simp[m2v_phi_sccp_run_executable] >>
-  conj_tac >- simp[m2v_phi_sccp_run_executable] >>
+  conj_tac >- simp[trial_sccp_fold_exec] >>
+  conj_tac >- simp[trial_sccp_fold_exec] >>
   conj_tac
   >- (qspecl_then [`fn`,`xs ++ [j]`,`a`,`b`] mp_tac sccp_run_const_refine >> simp[]) >>
   rpt gen_tac >> strip_tac >> Cases_on `j.inst_opcode = JNZ`
@@ -267,7 +261,7 @@ Proof
   `j.inst_opcode = JMP` by metis_tac[] >>
   `t.sl_targets = r.sl_targets` by
     (simp[m2v_order_sccp_run_snoc] >> irule m2v_phi_sccp_jmp_targets >>
-     simp[m2v_phi_sccp_run_executable,trial_sccp_nonterm_targets]) >>
+     simp[trial_sccp_fold_exec,trial_sccp_nonterm_targets]) >>
   metis_tac[]
 QED
 
@@ -362,7 +356,7 @@ Proof
      qpat_assum `!x c. _ ==> const_lookup b.sl_vals x = CL_Const c`
        (qspecl_then [`x`,`c`] irule) >> simp[] >> metis_tac[]) >>
   `q.sl_executable /\ q.sl_targets = FEMPTY` by
-    (simp[Abbr `q`,Abbr `p`,m2v_phi_sccp_run_executable] >>
+    (simp[Abbr `q`,Abbr `p`,trial_sccp_fold_exec] >>
      `EVERY (\i. ~is_terminator i.inst_opcode) ps /\
       EVERY (\i. ~is_terminator i.inst_opcode) copies` by
        (fs[Abbr `copies`,EVERY_MEM,EVERY_MAP,combinTheory.o_DEF] >>
@@ -377,5 +371,5 @@ Proof
    (!w. FDOM u.sl_targets = {w} ==> FDOM r.sl_targets = {w})` by
     (irule m2v_phi_sccp_ordinary_run >> qexistsl [`a`,`q`,`fn`,`j`,`ordinary_front`] >>
      simp[Abbr `u`] >> metis_tac[]) >>
-  simp[m2v_phi_sccp_run_executable] >> metis_tac[]
+  simp[trial_sccp_fold_exec] >> metis_tac[]
 QED
