@@ -247,7 +247,7 @@ Overload "le_round_stage" = “\C fuel original fn su s.
   le_round_closure original fn su /\
   ?H. DISJOINT H (set (fn_all_vars original)) /\
     H SUBSET set (fn_all_assignments fn) /\
-    le_round_alignment C original fn s H /\
+    le_round_full_alignment C original fn s H /\
     le_round_result C fuel original fn s H”
 
 Triviality le_round_stage_initial:
@@ -324,7 +324,7 @@ Proof
      qpat_assum `EVERY _ (fn_insts fn)` (ACCEPT_TAC o SIMP_RULE bool_ss [EVERY_MEM])) >>
   disch_then (CONJUNCTS_THEN2 assume_tac assume_tac) >>
   conj_tac
-  >- (`le_round_alignment C fn out s G` by metis_tac[] >>
+  >- (`le_round_full_alignment C fn out s G` by metis_tac[] >>
       match_mp_tac (Q.INST [`fn` |-> `fn`, `H` |-> `H`, `G` |-> `G`] le_round_alignment_trans) >>
       rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
       metis_tac[le_round_body_lengths]) >>
