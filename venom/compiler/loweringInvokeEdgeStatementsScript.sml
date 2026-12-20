@@ -10,6 +10,7 @@ val lowering_succeeds = ``\deploy mods exps rp runtime_bc unit.
 
 val compile_stmts_invoke_edge = ``
   !ce lc ret stmts input inst target args.
+    ~supported_stmts_expr_exists expr_short_builtin_root stmts /\
     (!ty ann sid supplied default_ret e.
       supported_stmts_expr_exists
         (\x. x = Call ty (IntCall ann sid) supplied default_ret) stmts /\
