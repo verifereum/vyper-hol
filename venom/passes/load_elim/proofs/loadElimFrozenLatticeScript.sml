@@ -392,7 +392,7 @@ Theorem le_memory_retained_occ_keeps:
     ~bp_may_include_untracked_root ctx.lctx_dfg ctx.lctx_bp [] v ==>
     ?b z. sites aid = SOME (b,z) /\ b <= off /\ off + len <= b + z /\
           (!d. delta = SOME d ==> off = b + d)) /\
-  (!wk bid aid b z x l.
+  (!wk bid aid b z x l off len.
     (ctx.lctx_config.lc_store = SOME inst.inst_opcode /\
      wk = load_get_write_key ctx.lctx_dfg ctx.lctx_bp AddrSp_Memory
        (normalize_operand ctx.lctx_dfg []) inst \/
@@ -401,6 +401,7 @@ Theorem le_memory_retained_occ_keeps:
     key IN FDOM (load_invalidate ctx.lctx_dfg ctx.lctx_aliases ctx.lctx_bp AddrSp_Memory
       (unwrap_load_lattice
         (df_at NONE (load_analyze ctx fn) bb.bb_label n)) wk) /\
+    MEM (off,len) (source_memory_write_ranges inst u) /\ 0 < len /\
     rd.ml_alloca = SOME (Allocation aid) /\
     (load_key_to_memloc ctx.lctx_dfg ctx.lctx_bp AddrSp_Memory wk).ml_alloca =
       SOME (Allocation bid) /\ aid <> bid /\
