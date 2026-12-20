@@ -9,7 +9,8 @@ Ancestors
   cfgTransform dfgCorrectnessProof memoryCopyElisionSound stateEquiv
   stateFrame loadElimRoundComposition loadElimKeyShapeInvariant
   loadElimMemoryRel loadElimPaddedNoncall loadElimBPEmpty
-  loadElimReachableSSA loadElimActionFreshness loadElimRoundNames loadElimSentinelHelpers
+  loadElimActionFreshness loadElimRoundNames
+  loadElimSites o2DynRootsDefs pointerConfinedDefs venomFnScheduleRunner
 
 (* Result relations for load elimination.  A redundant store the pass
    removes may be the one that grew memory (Venom's mload doesn't grow
@@ -47,62 +48,36 @@ Proof
 QED
 
 Theorem load_elim_function_correct_proof:
-  !fuel ctx fn s.
-    wf_function fn /\
-    fn_inst_wf fn /\
-    wf_ssa fn /\
+  !fuel X su fn s R.
+    wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn /\ first_block_no_phi fn /\
     (!inst. MEM inst (fn_insts fn) ==> inst.inst_opcode <> MEMTOP) /\
-    (!inst. MEM inst (fn_insts fn) ==> inst.inst_opcode <> DALLOCA /\ inst.inst_opcode <> BUMP) /\
     EVERY (\f. !inst. MEM inst (fn_insts f) ==> inst.inst_opcode <> MEMTOP)
-      ctx.ctx_functions /\
-    s.vs_inst_idx = 0 /\
-    ~s.vs_call_ctx.cc_static /\
-    fn_entry_label fn = SOME s.vs_current_bb /\
-    dfg_assigns_sound (dfg_build_function fn) s /\
-    bp_ptr_sound (bp_analyze (cfg_analyze fn) fn) s /\
-    alloca_inv s /\
-    allocas_in_word s /\
-    bp_ptrs_bounded (bp_analyze (cfg_analyze fn) fn) fn s /\
-    bp_phis_closed (bp_analyze (cfg_analyze fn) fn) fn /\
-    bp_assigns_stable (bp_analyze (cfg_analyze fn) fn) (dfg_build_function fn) /\
-    (!bb s0 s_phi.
-       MEM bb fn.fn_blocks /\
-       MEM bb.bb_label (cfg_analyze fn).cfg_dfs_pre /\
-       eval_phis s0 bb.bb_instructions = OK s_phi /\
-       dfg_assigns_sound (dfg_build_function fn) s0 ==>
-       dfg_assigns_sound (dfg_build_function fn) s_phi) /\
-    (!fuel' run_ctx bb inst s0 s1.
-       MEM bb fn.fn_blocks /\ MEM inst bb.bb_instructions /\
-       inst_wf inst /\
-       dfg_assigns_sound (dfg_build_function fn) (s0 with vs_inst_idx := 0) /\
-       bp_ptr_sound (bp_analyze (cfg_analyze fn) fn) (s0 with vs_inst_idx := 0) /\
-       allocas_non_overlapping (s0 with vs_inst_idx := 0) /\
-       allocas_in_word (s0 with vs_inst_idx := 0) /\
-       bp_ptrs_bounded (bp_analyze (cfg_analyze fn) fn) fn (s0 with vs_inst_idx := 0) /\
-       step_inst fuel' run_ctx inst s0 = OK s1 ==>
-       dfg_assigns_sound (dfg_build_function fn) (s1 with vs_inst_idx := 0) /\
-       bp_ptr_sound (bp_analyze (cfg_analyze fn) fn) (s1 with vs_inst_idx := 0) /\
-       allocas_non_overlapping (s1 with vs_inst_idx := 0) /\
-       allocas_in_word (s1 with vs_inst_idx := 0) /\
-       bp_ptrs_bounded (bp_analyze (cfg_analyze fn) fn) fn (s1 with vs_inst_idx := 0)) /\
-    LENGTH s.vs_memory < dimword (:256) ==>
-    (?e. run_blocks fuel ctx fn s = Error e) \/
-    lift_result (le_state_equiv (le_new_vars (load_elim_census_supply fn) fn))
-      (le_exec_equiv (le_new_vars (load_elim_census_supply fn) fn))
-      (le_exec_equiv (le_new_vars (load_elim_census_supply fn) fn))
-      (run_blocks fuel ctx fn s)
-      (run_blocks fuel ctx (load_elim_function fn) s)
+      X.ctx_functions /\
+    ir_supply_covers_fn su fn /\
+    FINITE R /\ affine_pointer_ops fn R /\
+    (!inst out rest.
+       MEM inst (fn_insts fn) /\
+       (inst.inst_opcode = ALLOCA \/ inst.inst_opcode = DALLOCA \/
+        inst.inst_opcode = BUMP) /\
+       inst.inst_outputs = out::rest ==> out IN R) /\
+    (* No tracked memory pointer is the address operand of a non-memory load or store. *)
+    non_mem_addr_ok fn R /\
+    (* No tracked memory pointer is stored as the value of an MSTORE. *)
+    non_ptr_store_ok fn R /\
+    fn_entry_state fn s /\ ~s.vs_call_ctx.cc_static /\
+    le_sites_ok X fn s ==>
+    (?e. run_blocks fuel X fn s = Error e) \/
+    lift_result (le_state_equiv (le_new_vars su fn)) (le_exec_equiv (le_new_vars su fn))
+      (le_exec_equiv UNIV)
+      (run_blocks fuel X fn s)
+      (run_blocks fuel X (FST (load_elim_function_supplied su fn)) s)
 Proof
-  rpt gen_tac >> strip_tac >>
-  `le_step_preserves (bp_analyze (cfg_analyze fn) fn)
-     (dfg_build_function fn) fn` by
-    (pure_rewrite_tac[le_step_preserves_def, le_step_invariants_def] >>
-     qpat_x_assum `!fuel' run_ctx bb inst s0 s1. _` mp_tac >>
-     simp[] >> metis_tac[]) >>
-  `!v. bp_get_ptrs (bp_analyze (cfg_analyze fn) fn) v = []` by
-    (irule le_step_preserves_analyze_empty >> metis_tac[]) >>
-  PURE_REWRITE_TAC [le_state_equiv_padded, le_exec_equiv_padded, le_new_vars_def,
-    load_elim_function_def] >>
-  match_mp_tac (Q.INST [`C` |-> `ctx`] le_load_elim_supplied_run) >>
-  fs[listTheory.EVERY_MEM, le_wf_ssa_reachable, le_round_name_bound_initial] >> first_assum ACCEPT_TAC
+  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  PURE_REWRITE_TAC [le_state_equiv_padded, le_exec_equiv_padded, le_new_vars_def] >>
+  mp_tac (Q.INST [`C` |-> `X`, `R` |-> `R`] le_load_elim_rooted_supplied_run) >>
+  PURE_REWRITE_TAC [listTheory.EVERY_MEM] >> BETA_TAC >>
+  RULE_ASSUM_TAC (BETA_RULE o PURE_REWRITE_RULE [listTheory.EVERY_MEM]) >>
+  impl_tac >- (rpt conj_tac >> FIRST [first_assum ACCEPT_TAC,
+    match_mp_tac le_round_name_bound_covers_fn >> first_assum ACCEPT_TAC]) >>
+  disch_then ACCEPT_TAC
 QED
