@@ -6,6 +6,7 @@ Ancestors
   o2ScfgOpcodeAbsenceEarly o2ScfgOpcodeAbsenceLocal o2ScfgOpcodeAbsenceFrame o2ScfgOpcodeAbsenceSsa
   o2ScfgOpcodeAbsenceCfg o2ScfgOpcodeAbsenceMemMerge o2ScfgOpcodeAbsenceAlgebraic
   o2ScfgOpcodeAbsenceLoadElim
+  deadStoreElimRefProps[qualified,ignore_grammar]
   copyFwdOpcodes list
 
 Theorem o2_sccp_row:
@@ -46,6 +47,15 @@ Proof
   simp[EVERY_MEM] >> metis_tac[]
 QED
 
+Triviality dse_opcode_absence:
+  excluded <> NOP /\ EVERY (\i. i.inst_opcode <> excluded) (fn_insts f) ==>
+  EVERY (\i. i.inst_opcode <> excluded)
+    (fn_insts (deadStoreElimRefDefs$dse_ref_function_space space f))
+Proof
+  simp[EVERY_MEM] >>
+  metis_tac[deadStoreElimRefPropsTheory.dse_ref_function_space_inst_origin]
+QED
+
 Theorem o2_fn_pass_preserves_opcode_absence:
   !op pass rp unit s f out.
     MEM op [MEMTOP; DJMP] /\
@@ -75,13 +85,14 @@ Proof
       scfg_opcode_absence_mem_merge, scfg_opcode_absence_branch,
       scfg_opcode_absence_assert_combiner, scfg_opcode_absence_fmp_prune,
       scfg_opcode_absence_sue, scfg_opcode_absence_cfg_norm]
-    val forwarding = map (MATCH_MP forwarding_opcode_absence o Q.GEN `inst`)
+    val from_origin = dse_opcode_absence ::
+        map (MATCH_MP forwarding_opcode_absence o Q.GEN `inst`)
         [ircf_opcode_origin, ricf_opcode_origin]
     fun cases opcode =
       (first_assum (mp_tac o MATCH_MP (at_opcode opcode scfg_opcode_absence_simplify)) >>
        fs[] >> NO_TAC) ::
       map (fn th => drule_all_then ACCEPT_TAC (at_opcode opcode th)) direct @
-      map (fn th => irule (at_opcode opcode th) >> first_assum ACCEPT_TAC) forwarding @
+       map (fn th => irule (at_opcode opcode th) >> first_assum ACCEPT_TAC) from_origin @
       [(qpat_assum `load_elim_function_supplied s f = (_, _)` (fn _ =>
           mp_tac (Q.INST [`su` |-> `s`, `fn` |-> `f`]
             (at_opcode opcode scfg_opcode_absence_load_elim))) >>
