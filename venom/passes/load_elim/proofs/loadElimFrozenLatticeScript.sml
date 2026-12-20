@@ -370,6 +370,76 @@ Proof
   fs[EVERY_APPEND]
 QED
 
+Theorem le_memory_retained_occ_keeps:
+  wf_function fn /\ fn_inst_wf fn /\ le_reachable_ssa fn /\
+  fn_entry_label fn = SOME s0.vs_current_bb /\
+  le_occ_prefix C fn s0 h i s /\ MEM (StepOcc bb n fuel u t) h /\
+  le_configured_context ctx /\ ctx.lctx_addr_space = AddrSp_Memory /\
+  ctx.lctx_dfg = dfg_build_function fn /\ wf_alias_sets ctx.lctx_aliases /\
+  is_fixpoint (df_process_block Forward NONE load_join load_transfer
+    load_edge_transfer ctx (OPTION_MAP (\l. (l,SOME FEMPTY)) (fn_entry_label fn))
+    (cfg_analyze fn) fn.fn_blocks) (cfg_analyze fn).cfg_dfs_pre
+    (load_analyze ctx fn) /\
+  le_retained_key_occ ctx fn key accept (StepOcc bb n fuel u t) /\
+  inst = EL n bb.bb_instructions /\
+  rd = load_key_to_memloc ctx.lctx_dfg ctx.lctx_bp AddrSp_Memory key /\
+  le_location_range sites rd a 32 /\
+  (!ops w v aid delta off len.
+    mem_write_ops inst = SOME ops /\ eval_operand ops.iao_ofst u = SOME w /\
+    off = w2n w /\ MEM (off,len) (source_memory_write_ranges inst u) /\ 0 < len /\
+    (ops.iao_ofst = Var v \/ normalize_operand ctx.lctx_dfg [] ops.iao_ofst = Var v) /\
+    bp_ptr_from_op ctx.lctx_bp (Var v) = SOME (Ptr (Allocation aid) delta) /\
+    ~bp_may_include_untracked_root ctx.lctx_dfg ctx.lctx_bp [] v ==>
+    ?b z. sites aid = SOME (b,z) /\ b <= off /\ off + len <= b + z /\
+          (!d. delta = SOME d ==> off = b + d)) /\
+  (!wk bid aid b z x l.
+    (ctx.lctx_config.lc_store = SOME inst.inst_opcode /\
+     wk = load_get_write_key ctx.lctx_dfg ctx.lctx_bp AddrSp_Memory
+       (normalize_operand ctx.lctx_dfg []) inst \/
+     (is_copy_opcode inst.inst_opcode \/ inst.inst_opcode = EXTCODECOPY) /\
+     wk = LK_Loc (bp_get_write_location ctx.lctx_dfg ctx.lctx_bp inst AddrSp_Memory)) /\
+    key IN FDOM (load_invalidate ctx.lctx_dfg ctx.lctx_aliases ctx.lctx_bp AddrSp_Memory
+      (unwrap_load_lattice
+        (df_at NONE (load_analyze ctx fn) bb.bb_label n)) wk) /\
+    rd.ml_alloca = SOME (Allocation aid) /\
+    (load_key_to_memloc ctx.lctx_dfg ctx.lctx_bp AddrSp_Memory wk).ml_alloca =
+      SOME (Allocation bid) /\ aid <> bid /\
+    sites aid = SOME (b,z) /\ sites bid = SOME (x,l) /\ 0 < z /\ 0 < l ==>
+    regions_disjoint (b,z) (x,l)) ==>
+  le_occ_keeps AddrSp_Memory a (StepOcc bb n fuel u t)
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  `le_inst_operands_valid ctx.lctx_dfg inst u` by
+    metis_tac[le_occ_step_operands_valid] >>
+  drule_all le_occ_retained_transfer >> strip_tac >>
+  `inst_wf inst` by metis_tac[] >>
+  match_mp_tac (Q.INST [`n` |-> `n`, `fuel` |-> `fuel`, `bb` |-> `bb`,
+    `t` |-> `t`, `s` |-> `u`, `inst` |-> `inst`, `space` |-> `AddrSp_Memory`,
+    `ctx` |-> `ctx`, `key` |-> `key`, `ops` |-> `ops`, `rd` |-> `rd`,
+    `initial` |-> `df_at NONE (load_analyze ctx fn) bb.bb_label n`,
+    `sites` |-> `sites`, `a` |-> `a`] le_configured_retained_step_keeps) >>
+  rpt conj_tac >> ASM_REWRITE_TAC [] >>
+  qx_genl_tac [`wk`, `off`, `len`] >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  `0 < len` by decide_tac >>
+  `MEM (off,len) (source_memory_write_ranges inst u)` by fs[le_space_write_ranges_def] >>
+  qabbrev_tac `wr = load_key_to_memloc ctx.lctx_dfg ctx.lctx_bp AddrSp_Memory wk` >>
+  `le_location_range sites wr off len` by
+    (mp_tac (Q.INST [`s` |-> `u`, `wr` |-> `wr`, `wk` |-> `wk`, `sites` |-> `sites`,
+       `ctx` |-> `ctx`, `inst` |-> `inst`, `len` |-> `len`, `off` |-> `off`]
+       le_memory_invalidation_write_range) >>
+     gvs[Abbr `wr`] >> disch_then irule >> metis_tac[]) >>
+  qexists_tac `wr` >>
+  conj_tac >- simp[Abbr `wr`] >>
+  conj_tac >- gvs[venomEffectsTheory.addr_space_word_scale_def] >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  qx_genl_tac [`aid`, `bid`, `x`, `z`, `y`, `w`] >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  `0 < z /\ 0 < w` by
+    (gvs[Abbr `wr`, le_location_range_def] >> decide_tac) >>
+  gvs[Abbr `wr`] >> metis_tac[]
+QED
+
 Theorem le_frozen_point_key_var_source:
   wf_function fn /\ fn_inst_wf fn /\ le_reachable_ssa fn /\
   le_configured_context ctx /\ ctx.lctx_dfg = dfg_build_function fn /\
