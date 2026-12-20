@@ -4436,6 +4436,102 @@ Proof
   drule_all m2v_scfg_write_from_prefix >> simp[]
 QED
 
+(* ===== Walk row 0: coherent cut and ADD-witness transport ===== *)
+
+Theorem m2v_w1_counted_write_push:
+  fn_inst_ids_distinct f /\ fn_defs_reach_uses f /\ is_fn_path f path0 /\
+  fn_entry_label f = SOME (HD path0) /\
+  MEM a (fn_insts f) /\ a.inst_opcode = ALLOCA /\ a.inst_outputs = [ao] /\
+  (!i q. MEM i.inst_opcode [ALLOCA; ASSIGN; ADD; SUB] /\
+         fn_path_inst_before f path0 j0 q i ==> MEM i (fn_insts g)) /\
+  (!v. LENGTH (FILTER (\i. MEM v i.inst_outputs) (fn_insts g)) <=
+       LENGTH (FILTER (\i. MEM v i.inst_outputs) (fn_insts f))) /\
+  fn_path_inst_before f path0 j0 q0 wi /\ m2v_line_write 0 f ao wi /\
+  fn_path_inst_before g path j q wi ==>
+  m2v_line_write 0 g ao wi
+Proof
+  disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
+  mp_tac (Q.INST [`k` |-> `0`, `path` |-> `path0`, `j` |-> `j0`]
+    m2v_scfg_write_from_prefix) >>
+  (impl_tac >- asm_rewrite_tac[]) >> disch_then (mk_asm "write_member") >>
+  qpat_x_assum `m2v_line_write 0 f ao wi`
+    (strip_assume_tac o REWRITE_RULE[m2v_line_write_def])
+  >- (simp[m2v_line_write_def] >> DISJ1_TAC >>
+      asm "write_member" (fn th =>
+        metis_tac[th, m2v_scfg_protected_noncontrol, m2v_write_offset_operand,
+                  optionTheory.NOT_NONE_SOME])) >>
+  simp[m2v_line_write_def] >> DISJ2_TAC >> qexists_tac `w` >>
+  `wi.inst_opcode <> PHI` by simp[] >>
+  asm "write_member" (fn th => metis_tac[th])
+QED
+
+(* The cut carries both alternatives on the very same lifted path. The
+   allocation hypothesis of the ADD callback is already available from the
+   data pullback; it need not influence the choice of the cut. *)
+Theorem m2v_w1_line_step:
+  wf_function f /\ fn_defs_reach_uses f /\
+  (!i. MEM i (fn_insts g) /\ (i.inst_opcode = ALLOCA \/ i.inst_opcode = MSTORE) ==>
+       MEM i (fn_insts f)) /\
+  (!k ao v. m2v_addr_member k g ao v ==> m2v_addr_member k f ao v) /\
+  (!v. LENGTH (FILTER (\i. MEM v i.inst_outputs) (fn_insts g)) <=
+       LENGTH (FILTER (\i. MEM v i.inst_outputs) (fn_insts f))) /\
+  fn_entry_label f = fn_entry_label g /\
+  (!path bb j. is_fn_path g path /\ path <> [] /\ LAST path = bb.bb_label /\
+    MEM bb g.fn_blocks /\ j < LENGTH bb.bb_instructions /\
+    ((EL j bb.bb_instructions).inst_opcode = MLOAD \/
+     (EL j bb.bb_instructions).inst_opcode = RETURN) /\
+    fn_entry_label g = SOME (HD path) ==>
+    ?bb0 j0 path0.
+      MEM bb0 f.fn_blocks /\ j0 < LENGTH bb0.bb_instructions /\
+      (EL j0 bb0.bb_instructions).inst_opcode = (EL j bb.bb_instructions).inst_opcode /\
+      (!v rest. (EL j bb.bb_instructions).inst_operands = Var v::rest ==>
+           ?rs. (EL j0 bb0.bb_instructions).inst_operands = Var v::rs) /\
+      is_fn_path f path0 /\ path0 <> [] /\ HD path0 = HD path /\ LAST path0 = bb0.bb_label /\
+      (!i. i.inst_opcode = ALLOCA /\ (?q. fn_path_inst_before g path j q i) ==>
+           ?q. fn_path_inst_before f path0 j0 q i) /\
+      (!i. (MEM i.inst_opcode [ALLOCA; ASSIGN; ADD; SUB] \/
+            mem_write_ops i <> NONE \/ i.inst_opcode = INVOKE) /\
+           (?q. fn_path_inst_before f path0 j0 q i) ==>
+           ?q. fn_path_inst_before g path j q i) /\
+      (!a ao. MEM a (fn_insts f) /\ a.inst_opcode = ALLOCA /\ a.inst_outputs = [ao] /\
+              m2v_add_witness 0 f ao path0 NONE ==> m2v_add_witness 0 g ao path NONE)) ==>
+  m2v_store_line 0 f ==> m2v_store_line 0 g
+Proof
+  disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >> strip_tac >>
+  match_mp_tac (Q.INST [`f` |-> `f`, `k` |-> `0`] m2v_store_line_transport) >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  map_every qx_gen_tac [`a`,`ao`] >>
+  disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
+  `MEM a (fn_insts f)` by metis_tac[] >>
+  qexistsl [`a`,`ao`] >> conj_tac
+  >- (simp[] >> qpat_x_assum `?st v x. MEM st (fn_insts g) /\ _` strip_assume_tac >>
+      metis_tac[]) >>
+  map_every qx_gen_tac [`bb`,`j`,`v`,`rest`,`path`] >>
+  disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
+  qpat_x_assum `!path bb j. is_fn_path g path /\ _ ==> _`
+    (qspecl_then [`path`,`bb`,`j`] mp_tac) >> (impl_tac >- (simp[] >> metis_tac[])) >>
+  disch_then (qx_choose_then `bb0` (qx_choose_then `j0` (qx_choose_then `path0`
+    (REPEAT_TCL CONJUNCTS_THEN assume_tac)))) >>
+  qpat_x_assum `!u xs. (EL j bb.bb_instructions).inst_operands = Var u::xs ==> _`
+    (qspecl_then [`v`,`rest`] mp_tac) >> simp[] >>
+  disch_then (qx_choose_then `rs` assume_tac) >>
+  qexistsl [`bb0`,`j0`,`v`,`rs`,`path0`] >> conj_tac
+  >- (simp[] >> metis_tac[]) >>
+  reverse conj_tac >- (strip_tac >> DISJ2_TAC >> metis_tac[]) >>
+  `fn_inst_ids_distinct f` by fs[wf_function_def] >>
+  `fn_entry_label f = SOME (HD path0)` by metis_tac[] >>
+  `!i q. MEM i.inst_opcode [ALLOCA; ASSIGN; ADD; SUB] /\
+         fn_path_inst_before f path0 j0 q i ==> MEM i (fn_insts g)` by
+    (rpt gen_tac >> strip_tac >> metis_tac[m2v_path_inst_member]) >>
+  map_every qx_gen_tac [`q0`,`wi`] >>
+  disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
+  `?q. fn_path_inst_before g path j q wi` by
+    (fs[m2v_line_write_def] >> metis_tac[optionTheory.NOT_NONE_SOME]) >>
+  rename1 `fn_path_inst_before g path j q wi` >>
+  DISJ1_TAC >> qexistsl [`q`,`wi`] >> simp[] >>
+  drule_all m2v_w1_counted_write_push >> simp[]
+QED
+
 (* ===== Phi elimination: source copy chains and protected sites ===== *)
 
 Theorem m2v_phi_var_operand[local]:
