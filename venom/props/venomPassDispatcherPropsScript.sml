@@ -5,7 +5,7 @@ Ancestors
   simplifyCfgLabelProps lowerDloadSupplyProofs
   concretizeMemLocTransitionProofs fmpLowerProps fmpLowerInvokeProps
   dretDesugarProofs dftStructural venomInst list fmpRestoreCheck
-  copyFwdLabels
+  copyFwdLabels deadStoreElimRefProps
   cseTransformProps[qualified]
   mmSupplyWfProofs[qualified,ignore_grammar]
   mmSupplyWalkWfProofs[qualified,ignore_grammar]
@@ -198,6 +198,14 @@ Proof
           venomInstTheory.fn_static_input_eq_def,
           venomInstTheory.fn_static_layout_eq_def,
           venomInstTheory.fn_fmp_convention_eq_def])
+  >~ [`deadStoreElimRefDefs$dse_ref_function_space _ _`]
+  >- (qmatch_goalsub_rename_tac `deadStoreElimRefDefs$dse_ref_function_space space fn` >>
+      mp_tac (Q.SPECL [`space`, `fn`] dse_ref_function_space_blocks_only) >>
+      simp[venomInstTheory.ir_function_component_equality,
+           venomInstTheory.fn_identity_metadata_eq_def,
+           venomInstTheory.fn_static_input_eq_def,
+           venomInstTheory.fn_static_layout_eq_def,
+           venomInstTheory.fn_fmp_convention_eq_def])
   >~ [`internalReturnCopyFwdDefs$ircf_transform_function _ _ _ _`]
   >- (once_rewrite_tac
         [ircf_transform_function_with_blocks] >>
@@ -1218,6 +1226,11 @@ Proof
   gvs[execute_configured_fn_pass_def, fn_pass_output_def, introduces_no_invoke_edges_def,
       AllCaseEqs()] >>
   strip_tac >> gvs[]
+  >~ [`deadStoreElimRefDefs$dse_ref_function_space _ _`]
+  >- (simp[fcgDefsTheory.fcg_scan_function_def, invoke_target_member, EVERY_MEM] >>
+      rpt strip_tac >> rename1 `inst.inst_opcode = INVOKE` >>
+      `inst.inst_opcode <> NOP` by simp[] >>
+      metis_tac[dse_ref_function_space_inst_origin])
   >~ [`internalReturnCopyFwdDefs$ircf_transform_function _ _ _ _`]
   >- simp[ircf_preserves_labels, EVERY_MEM]
   >~ [`readonlyInvokeCopyFwdDefs$ricf_transform_function _ _ _ _`]

@@ -36,6 +36,10 @@
     {
       "path": "bytecode/patches/5493-allocation-ties.patch",
       "sha256": "398dbe3e70114cbbf298d731d43d6011cf586282278dba18d87f6439b8a790f3"
+    },
+    {
+      "path": "bytecode/patches/5515-dse-dalloca-rerun.patch",
+      "sha256": "5c1907a3fc6c5db9d9b5a1276591492fa1972db8b9beea7335315feaa2f31451"
     }
   ],
   "dependencies": {

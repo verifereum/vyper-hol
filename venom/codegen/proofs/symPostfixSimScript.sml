@@ -8,6 +8,16 @@ Ancestors
   stackPlanOps stackPlanGen stackModel planExec prefixExec prefixSim
   codegenSymRel asmSymSem asmSem asmOpSim finite_map list
 
+Theorem sym_kinds_ok_inventory_mono_at:
+  sym_kinds_ok_at sh cplan fn ret srest ps ss /\
+  qs.ps_stack = ps.ps_stack /\
+  (!op off. FLOOKUP qs.ps_spilled op = SOME off ==>
+            FLOOKUP ps.ps_spilled op = SOME off) ==>
+  sym_kinds_ok_at sh cplan fn ret srest qs ss
+Proof
+  simp[sym_kinds_ok_at_def] >> metis_tac[]
+QED
+
 Theorem sym_kinds_ok_inventory_mono:
   sym_kinds_ok cplan fn ret srest ps ss /\
   qs.ps_stack = ps.ps_stack /\
@@ -15,7 +25,8 @@ Theorem sym_kinds_ok_inventory_mono:
             FLOOKUP ps.ps_spilled op = SOME off) ==>
   sym_kinds_ok cplan fn ret srest qs ss
 Proof
-  simp[sym_kinds_ok_def] >> metis_tac[]
+  MATCH_ACCEPT_TAC (REWRITE_RULE [sym_kinds_ok_at_o1]
+    (Q.INST [`sh` |-> `ShapeO1`] sym_kinds_ok_inventory_mono_at))
 QED
 
 Theorem release_dead_spills_inventory_cong:
@@ -26,13 +37,21 @@ Proof
   simp[release_dead_spills_def]
 QED
 
+Theorem sym_kinds_ok_release_dead_spills_at:
+  sym_kinds_ok_at sh cplan fn ret srest ps ss ==>
+  sym_kinds_ok_at sh cplan fn ret srest (release_dead_spills nl ps) ss
+Proof
+  strip_tac >> irule sym_kinds_ok_inventory_mono_at >>
+  qexists `ps` >> simp[release_dead_spills_stack] >>
+  MATCH_ACCEPT_TAC fnFrameStepsRevertForwardTheory.rf_release_spill_lookup
+QED
+
 Theorem sym_kinds_ok_release_dead_spills:
   sym_kinds_ok cplan fn ret srest ps ss ==>
   sym_kinds_ok cplan fn ret srest (release_dead_spills nl ps) ss
 Proof
-  strip_tac >> irule sym_kinds_ok_inventory_mono >>
-  qexists `ps` >> simp[release_dead_spills_stack] >>
-  MATCH_ACCEPT_TAC fnFrameStepsRevertForwardTheory.rf_release_spill_lookup
+  MATCH_ACCEPT_TAC (REWRITE_RULE [sym_kinds_ok_at_o1]
+    (Q.INST [`sh` |-> `ShapeO1`] sym_kinds_ok_release_dead_spills_at))
 QED
 
 Theorem sym_kinds_ok_stack_replace:
@@ -65,29 +84,26 @@ Proof
   irule sym_kinds_ok_release_dead_spills >> simp[]
 QED
 
-Theorem sym_pop_top_sim:
+Theorem sym_pop_top_sim_at:
   0 < LENGTH ps.ps_stack /\
-  sym_kinds_ok cplan fn ret srest ps ss /\
+  sym_kinds_ok_at sh cplan fn ret srest ps ss /\
   asm_block_at p ss.sym_base.as_pc (execute_plan initial_fmp [SOPop 1]) ==>
   ?ss'. sym_steps p env (LENGTH (execute_plan initial_fmp [SOPop 1])) ss = SymOK ss' /\
-    sym_kinds_ok cplan fn ret srest (ps with ps_stack := stack_pop 1 ps.ps_stack) ss' /\
+    sym_kinds_ok_at sh cplan fn ret srest (ps with ps_stack := stack_pop 1 ps.ps_stack) ss' /\
     ss'.sym_base.as_pc = ss.sym_base.as_pc + LENGTH (execute_plan initial_fmp [SOPop 1]) /\
     ss'.sym_mem_labels = ss.sym_mem_labels
 Proof
   strip_tac >>
-  `prefix_wf lo (LENGTH ps.ps_stack) [SOPop 1] /\
-   prefix_spill_wf initial_fmp lo [SOPop 1] ps /\
-   EVERY is_prefix_op [SOPop 1]` by
-    simp[prefix_wf_def, stack_op_wf_def, mixedPrefixSimTheory.prefix_spill_wf_def,
-         mixedPrefixSimTheory.spill_op_wf_def, is_prefix_op_def] >>
-  `EVERY (\op. !l d. op <> SOPushOfst l d) [SOPop 1] /\
-   (!off b. MEM (SOSpill off) [SOPop 1] /\ in_mem_range off 32 b ==>
-      F /\ context_spill_byte cplan b)` by simp[] >>
-  drule_all (BETA_RULE (Q.INST [`R` |-> `\b:num. F`] (SPEC_ALL sym_prefix_ops_sim))) >>
-  disch_then (qspec_then `env` strip_assume_tac) >>
-  qexists `ss'` >>
-  gvs[planAlignTheory.sopop_align, stack_pop_def, FLOOKUP_EXT, FUN_EQ_THM]
+  mp_tac (Q.SPECL [`cplan`, `fn`, `ret`, `srest`, `ps`, `ss`, `initial_fmp`,
+    `FEMPTY`, `p`, `env`, `1`] sym_prefix_pop_at) >>
+  fs[execute_plan_def, mixedPrefixSimTheory.apply_prefix_op_def,
+     strongPrefixSimTheory.apply_simple_op_def, exec_stack_op_def, stack_pop_def] >>
+  decide_tac
 QED
+
+Theorem sym_pop_top_sim =
+  PURE_REWRITE_RULE [sym_kinds_ok_at_o1]
+    (Q.INST [`sh` |-> `ShapeO1`] sym_pop_top_sim_at)
 
 Theorem sym_popmany_plan_top_singleton_sim:
   stack_get_depth v ps.ps_stack = SOME 0 /\
@@ -235,30 +251,36 @@ Proof
   metis_tac[sym_kinds_ok_release_dead_spills, arithmeticTheory.ADD_COMM]
 QED
 
-Theorem assign_output_kind:
+Theorem assign_output_kind_at:
   ssa_form fn /\ MEM inst (fn_insts fn) /\ MEM x inst.inst_outputs /\
   inst.inst_opcode = ASSIGN /\ inst.inst_operands = [op] /\
   label_positions_ok inst ==>
-  (op_kind_ok fn ret (Var x) sv <=> op_kind_ok fn ret op sv)
+  (op_kind_ok_at sh fn ret (Var x) sv <=> op_kind_ok_at sh fn ret op sv)
 Proof
   strip_tac >> Cases_on `op`
-  >- metis_tac[assign_lit_output_kind]
-  >- metis_tac[assign_var_output_kind] >>
+  >- metis_tac[assign_lit_output_kind_at]
+  >- metis_tac[assign_var_output_kind_at] >>
   gvs[unitShapeDefsTheory.label_positions_ok_def,
       stackPlanTypesTheory.is_label_operand_def]
 QED
 
-Theorem sym_assign_rename_top:
+Theorem sym_assign_rename_top_at:
   ssa_form fn /\ MEM inst (fn_insts fn) /\ MEM x inst.inst_outputs /\
   inst.inst_opcode = ASSIGN /\ inst.inst_operands = [op] /\
   label_positions_ok inst /\ stack_peek 0 ps.ps_stack = op /\
-  sym_kinds_ok cplan fn ret srest ps ss ==>
-  sym_kinds_ok cplan fn ret srest
+  sym_kinds_ok_at sh cplan fn ret srest ps ss ==>
+  sym_kinds_ok_at sh cplan fn ret srest
     (ps with ps_stack := stack_poke 0 (Var x) ps.ps_stack) ss
 Proof
-  strip_tac >> irule symPhiRenameFactsTheory.sym_kinds_ok_poke >>
-  simp[] >> metis_tac[assign_output_kind]
+  strip_tac >> irule symPhiRenameFactsTheory.sym_kinds_ok_poke_at >>
+  simp[] >> metis_tac[assign_output_kind_at]
 QED
+
+Theorem sym_phi_rename_own[local] =
+  PURE_REWRITE_RULE [codegenSymRelTheory.sym_kinds_ok_at_o1, codegenSymRelTheory.op_kind_ok_at_o1,
+    codegenSymO2RelTheory.label_flow_own_ok_at_o1]
+    (Q.INST [`sh` |-> `ShapeO1`]
+      symPhiRenameFactsTheory.sym_phi_rename_own_at)
 
 Theorem sym_phi_rename:
   ssa_form fn /\ retpc_shape_ok fn /\ label_flow_ok ctx /\
@@ -270,7 +292,7 @@ Theorem sym_phi_rename:
   sym_kinds_ok cplan fn ret srest
     (ps with ps_stack := stack_poke d (Var x) ps.ps_stack) ss
 Proof
-  metis_tac[symPhiRenameFactsTheory.sym_phi_rename_own,
+  metis_tac[sym_phi_rename_own,
     codegenSymOwnRelTheory.label_flow_ok_imp_label_flow_own_ok]
 QED
 
@@ -289,18 +311,18 @@ Proof
 QED
 
 Theorem sym_kinds_ok_retained_spills:
-  sym_kinds_ok cplan fn ret srest ps ss /\
+  sym_kinds_ok_at sh cplan fn ret srest ps ss /\
   ss'.sym_stack = top ++ srest /\
-  LIST_REL (op_kind_ok fn ret) (REVERSE qs.ps_stack) top /\
+  LIST_REL (op_kind_ok_at sh fn ret) (REVERSE qs.ps_stack) top /\
   (!op off. FLOOKUP qs.ps_spilled op = SOME off ==>
      FLOOKUP ps.ps_spilled op = SOME off) /\
   (!op off b. FLOOKUP qs.ps_spilled op = SOME off /\
       in_mem_range off 32 b ==>
       FLOOKUP ss'.sym_mem_labels b = FLOOKUP ss.sym_mem_labels b) /\
   (!b. b IN FDOM ss'.sym_mem_labels ==> context_spill_byte cplan b) ==>
-  sym_kinds_ok cplan fn ret srest qs ss'
+  sym_kinds_ok_at sh cplan fn ret srest qs ss'
 Proof
-  simp[sym_kinds_ok_def] >> rpt strip_tac >>
+  simp[sym_kinds_ok_at_def] >> rpt strip_tac >>
   metis_tac[mem_sval_at_cong]
 QED
 
@@ -343,16 +365,16 @@ QED
    operand-keyed replay, not the physical symbolic machine. *)
 (* Physical scratch inventory: keys identify cells, not operand names. *)
 Definition scratch_mem_ok_def:
-  scratch_mem_ok fn ret slots labs <=>
+  scratch_mem_ok sh fn ret slots labs <=>
     !off op. FLOOKUP slots off = SOME op ==>
-      ?sv. op_kind_ok fn ret op sv /\ mem_sval_at labs off sv
+      ?sv. op_kind_ok_at sh fn ret op sv /\ mem_sval_at labs off sv
 End
 
 Theorem scratch_mem_ok_store:
-  scratch_mem_ok fn ret slots labs /\ op_kind_ok fn ret op sv /\
+  scratch_mem_ok sh fn ret slots labs /\ op_kind_ok_at sh fn ret op sv /\
   (!old at. FLOOKUP slots old = SOME at /\ old <> off ==>
      off + 32 <= old \/ old + 32 <= off) ==>
-  scratch_mem_ok fn ret (slots |+ (off,op))
+  scratch_mem_ok sh fn ret (slots |+ (off,op))
     (scratch_store_labels labs off sv)
 Proof
   simp[scratch_mem_ok_def, FLOOKUP_UPDATE] >> rpt strip_tac >>
@@ -362,16 +384,16 @@ Proof
 QED
 
 Theorem scratch_mem_ok_restore:
-  scratch_mem_ok fn ret slots ss.sym_mem_labels /\
+  scratch_mem_ok sh fn ret slots ss.sym_mem_labels /\
   FLOOKUP slots off = SOME op ==>
-  ?sv. op_kind_ok fn ret op sv /\ mem_sval_at ss.sym_mem_labels off sv
+  ?sv. op_kind_ok_at sh fn ret op sv /\ mem_sval_at ss.sym_mem_labels off sv
 Proof
   simp[scratch_mem_ok_def] >> metis_tac[]
 QED
 
 Theorem scratch_duplicate_cells_probe:
-  a + 32 <= b /\ op_kind_ok fn ret op sva /\ op_kind_ok fn ret op svb ==>
-  scratch_mem_ok fn ret (FEMPTY |+ (a,op) |+ (b,op))
+  a + 32 <= b /\ op_kind_ok_at sh fn ret op sva /\ op_kind_ok_at sh fn ret op svb ==>
+  scratch_mem_ok sh fn ret (FEMPTY |+ (a,op) |+ (b,op))
     (scratch_store_labels (scratch_store_labels labs a sva) b svb)
 Proof
   strip_tac >> irule scratch_mem_ok_store >> simp[FLOOKUP_UPDATE] >>
@@ -379,16 +401,16 @@ Proof
 QED
 
 Theorem op_kind_ok_word_irrelevant:
-  op_kind_ok fn ret op (Val w) = op_kind_ok fn ret op (Val v)
+  op_kind_ok_at sh fn ret op (Val w) = op_kind_ok_at sh fn ret op (Val v)
 Proof
-  Cases_on `op` >> simp[op_kind_ok_def]
+  Cases_on `sh` >> Cases_on `op` >> simp[op_kind_ok_at_def, op_kind_ok_def]
 QED
 
 Theorem sym_mload_scratch_kind:
   ss.sym_stack = Val off :: tail /\
-  op_kind_ok fn ret op sv /\ mem_sval_at ss.sym_mem_labels (w2n off) sv ==>
+  op_kind_ok_at sh fn ret op sv /\ mem_sval_at ss.sym_mem_labels (w2n off) sv ==>
   ?ss' value. sym_mload ss = SymOK ss' /\
-        ss'.sym_stack = value :: tail /\ op_kind_ok fn ret op value /\
+        ss'.sym_stack = value :: tail /\ op_kind_ok_at sh fn ret op value /\
         ss'.sym_mem_labels = ss.sym_mem_labels /\
         ss'.sym_base.as_pc = ss.sym_base.as_pc + 1
 Proof
@@ -401,11 +423,11 @@ QED
 
 Theorem scratch_store_step_inventory:
   ss.sym_stack = Val off :: sv :: tail /\
-  scratch_mem_ok fn ret slots ss.sym_mem_labels /\ op_kind_ok fn ret op sv /\
+  scratch_mem_ok sh fn ret slots ss.sym_mem_labels /\ op_kind_ok_at sh fn ret op sv /\
   (!old at. FLOOKUP slots old = SOME at /\ old <> w2n off ==>
     w2n off + 32 <= old \/ old + 32 <= w2n off) ==>
   ?ss'. sym_mstore ss = SymOK ss' /\ ss'.sym_stack = tail /\
-    scratch_mem_ok fn ret (slots |+ (w2n off,op)) ss'.sym_mem_labels /\
+    scratch_mem_ok sh fn ret (slots |+ (w2n off,op)) ss'.sym_mem_labels /\
     ss'.sym_base.as_pc = ss.sym_base.as_pc + 1 /\
     (!b. ~in_mem_range (w2n off) 32 b ==>
       FLOOKUP ss'.sym_mem_labels b = FLOOKUP ss.sym_mem_labels b)
@@ -416,11 +438,11 @@ QED
 
 Theorem scratch_restore_step_inventory:
   ss.sym_stack = Val off :: tail /\
-  scratch_mem_ok fn ret slots ss.sym_mem_labels /\
+  scratch_mem_ok sh fn ret slots ss.sym_mem_labels /\
   FLOOKUP slots (w2n off) = SOME op ==>
   ?ss' value. sym_mload ss = SymOK ss' /\
-    ss'.sym_stack = value :: tail /\ op_kind_ok fn ret op value /\
-    scratch_mem_ok fn ret slots ss'.sym_mem_labels /\
+    ss'.sym_stack = value :: tail /\ op_kind_ok_at sh fn ret op value /\
+    scratch_mem_ok sh fn ret slots ss'.sym_mem_labels /\
     ss'.sym_mem_labels = ss.sym_mem_labels /\
     ss'.sym_base.as_pc = ss.sym_base.as_pc + 1
 Proof
@@ -429,10 +451,10 @@ Proof
 QED
 
 Theorem scratch_store_retains_inventory:
-  scratch_mem_ok fn ret inventory labs /\
+  scratch_mem_ok sh fn ret inventory labs /\
   (!old op. FLOOKUP inventory old = SOME op ==>
     off + 32 <= old \/ old + 32 <= off) ==>
-  scratch_mem_ok fn ret inventory (scratch_store_labels labs off sv)
+  scratch_mem_ok sh fn ret inventory (scratch_store_labels labs off sv)
 Proof
   simp[scratch_mem_ok_def] >> metis_tac[scratch_store_labels_preserves_saved]
 QED
@@ -479,11 +501,11 @@ Proof
 QED
 
 Theorem sym_scratch_restore_run:
-  off < dimword (:256) /\ scratch_mem_ok fn ret slots ss.sym_mem_labels /\
+  off < dimword (:256) /\ scratch_mem_ok sh fn ret slots ss.sym_mem_labels /\
   FLOOKUP slots off = SOME op /\
   asm_block_at p ss.sym_base.as_pc (exec_stack_op initial_fmp (SORestore off)) ==>
   ?ss' value. sym_steps p env 2 ss = SymOK ss' /\
-    ss'.sym_stack = value :: ss.sym_stack /\ op_kind_ok fn ret op value /\
+    ss'.sym_stack = value :: ss.sym_stack /\ op_kind_ok_at sh fn ret op value /\
     ss'.sym_mem_labels = ss.sym_mem_labels /\
     ss'.sym_base.as_pc = ss.sym_base.as_pc + 2
 Proof
@@ -492,7 +514,7 @@ Proof
     <| sym_base := asm_next (ss.sym_base with as_stack := []);
        sym_stack := Val (n2w off) :: ss.sym_stack |>` >>
   `pushed.sym_stack = Val (n2w off) :: ss.sym_stack /\
-   scratch_mem_ok fn ret slots pushed.sym_mem_labels /\
+   scratch_mem_ok sh fn ret slots pushed.sym_mem_labels /\
    FLOOKUP slots (w2n (n2w off : bytes32)) = SOME op` by simp[Abbr `pushed`] >>
   drule_all scratch_restore_step_inventory >> strip_tac >>
   qexistsl [`ss'`, `value`] >> gvs[Abbr `pushed`, asm_next_def] >>
@@ -512,10 +534,10 @@ Proof
 QED
 
 Definition scratch_state_ok_def:
-  scratch_state_ok cplan fn ret srest ghost slots ss <=>
+  scratch_state_ok sh cplan fn ret srest ghost slots ss <=>
     (?top. ss.sym_stack = top ++ srest /\
-           LIST_REL (op_kind_ok fn ret) ghost top) /\
-    scratch_mem_ok fn ret slots ss.sym_mem_labels /\
+           LIST_REL (op_kind_ok_at sh fn ret) ghost top) /\
+    scratch_mem_ok sh fn ret slots ss.sym_mem_labels /\
     (!b. b IN FDOM ss.sym_mem_labels ==> context_spill_byte cplan b)
 End
 
@@ -551,14 +573,14 @@ Inductive scratch_replay:
 End
 
 Theorem scratch_state_store_run:
-  scratch_state_ok cplan fn ret srest (op :: g) slots ss /\
+  scratch_state_ok sh cplan fn ret srest (op :: g) slots ss /\
   off < dimword (:256) /\
   (!old at. FLOOKUP slots old = SOME at /\ old <> off ==>
     off + 32 <= old \/ old + 32 <= off) /\
   (!b. in_mem_range off 32 b ==> R b /\ context_spill_byte cplan b) /\
   asm_block_at p ss.sym_base.as_pc (exec_stack_op initial_fmp (SOSpill off)) ==>
   ?ss'. sym_steps p env 2 ss = SymOK ss' /\
-    scratch_state_ok cplan fn ret srest g (slots |+ (off,op)) ss' /\
+    scratch_state_ok sh cplan fn ret srest g (slots |+ (off,op)) ss' /\
     ss'.sym_base.as_pc = ss.sym_base.as_pc + 2 /\
     (!b. ~R b ==> FLOOKUP ss'.sym_mem_labels b = FLOOKUP ss.sym_mem_labels b)
 Proof
@@ -572,11 +594,11 @@ Proof
 QED
 
 Theorem scratch_state_restore_run:
-  scratch_state_ok cplan fn ret srest g slots ss /\
+  scratch_state_ok sh cplan fn ret srest g slots ss /\
   off < dimword (:256) /\ FLOOKUP slots off = SOME op /\
   asm_block_at p ss.sym_base.as_pc (exec_stack_op initial_fmp (SORestore off)) ==>
   ?ss'. sym_steps p env 2 ss = SymOK ss' /\
-    scratch_state_ok cplan fn ret srest (op :: g) slots ss' /\
+    scratch_state_ok sh cplan fn ret srest (op :: g) slots ss' /\
     ss'.sym_base.as_pc = ss.sym_base.as_pc + 2 /\
     ss'.sym_mem_labels = ss.sym_mem_labels
 Proof
@@ -587,11 +609,11 @@ QED
 
 
 Theorem scratch_state_dup_run:
-  scratch_state_ok cplan fn ret srest g slots ss /\
+  scratch_state_ok sh cplan fn ret srest g slots ss /\
   0 < n /\ n <= 16 /\ n <= LENGTH g /\
   asm_block_at p ss.sym_base.as_pc (exec_stack_op initial_fmp (SODup n)) ==>
   ?ss'. sym_steps p env 1 ss = SymOK ss' /\
-    scratch_state_ok cplan fn ret srest (EL (n-1) g :: g) slots ss' /\
+    scratch_state_ok sh cplan fn ret srest (EL (n-1) g :: g) slots ss' /\
     ss'.sym_base.as_pc = ss.sym_base.as_pc + 1 /\
     ss'.sym_mem_labels = ss.sym_mem_labels
 Proof
@@ -604,11 +626,11 @@ Proof
 QED
 
 Theorem scratch_state_swap_run:
-  scratch_state_ok cplan fn ret srest g slots ss /\
+  scratch_state_ok sh cplan fn ret srest g slots ss /\
   0 < n /\ n <= 16 /\ n < LENGTH g /\
   asm_block_at p ss.sym_base.as_pc (exec_stack_op initial_fmp (SOSwap n)) ==>
   ?ss'. sym_steps p env 1 ss = SymOK ss' /\
-    scratch_state_ok cplan fn ret srest
+    scratch_state_ok sh cplan fn ret srest
       (LUPDATE (HD g) n (LUPDATE (EL n g) 0 g)) slots ss' /\
     ss'.sym_base.as_pc = ss.sym_base.as_pc + 1 /\
     ss'.sym_mem_labels = ss.sym_mem_labels
@@ -639,10 +661,10 @@ Proof
 QED
 
 Theorem scratch_state_pop_run:
-  scratch_state_ok cplan fn ret srest g slots ss /\ n <= LENGTH g /\
+  scratch_state_ok sh cplan fn ret srest g slots ss /\ n <= LENGTH g /\
   asm_block_at p ss.sym_base.as_pc (exec_stack_op initial_fmp (SOPop n)) ==>
   ?ss'. sym_steps p env n ss = SymOK ss' /\
-    scratch_state_ok cplan fn ret srest (DROP n g) slots ss' /\
+    scratch_state_ok sh cplan fn ret srest (DROP n g) slots ss' /\
     ss'.sym_base.as_pc = ss.sym_base.as_pc + n /\
     ss'.sym_mem_labels = ss.sym_mem_labels
 Proof
@@ -657,10 +679,10 @@ QED
 
 Theorem scratch_replay_step_sim:
   scratch_replay_step cplan R op g slots final inventory /\
-  scratch_state_ok cplan fn ret srest g slots ss /\
+  scratch_state_ok sh cplan fn ret srest g slots ss /\
   asm_block_at p ss.sym_base.as_pc (exec_stack_op initial_fmp op) ==>
   ?ss'. sym_steps p env (LENGTH (exec_stack_op initial_fmp op)) ss = SymOK ss' /\
-    scratch_state_ok cplan fn ret srest final inventory ss' /\
+    scratch_state_ok sh cplan fn ret srest final inventory ss' /\
     ss'.sym_base.as_pc = ss.sym_base.as_pc + LENGTH (exec_stack_op initial_fmp op) /\
     (!b. ~R b ==> FLOOKUP ss'.sym_mem_labels b = FLOOKUP ss.sym_mem_labels b)
 Proof
@@ -678,10 +700,10 @@ Theorem scratch_replay_sim:
   !cplan R ops g slots final inventory.
   scratch_replay cplan R ops g slots final inventory ==>
   !fn ret srest ss p env initial_fmp.
-  scratch_state_ok cplan fn ret srest g slots ss /\
+  scratch_state_ok sh cplan fn ret srest g slots ss /\
   asm_block_at p ss.sym_base.as_pc (execute_plan initial_fmp ops) ==>
   ?ss'. sym_steps p env (LENGTH (execute_plan initial_fmp ops)) ss = SymOK ss' /\
-    scratch_state_ok cplan fn ret srest final inventory ss' /\
+    scratch_state_ok sh cplan fn ret srest final inventory ss' /\
     ss'.sym_base.as_pc = ss.sym_base.as_pc + LENGTH (execute_plan initial_fmp ops) /\
     (!b. ~R b ==> FLOOKUP ss'.sym_mem_labels b = FLOOKUP ss.sym_mem_labels b)
 Proof
@@ -1300,20 +1322,20 @@ Proof
 QED
 
 Theorem sym_kinds_ok_scratch_initial:
-  sym_kinds_ok cplan fn ret srest ps ss ==>
-  scratch_state_ok cplan fn ret srest (REVERSE ps.ps_stack) FEMPTY ss
+  sym_kinds_ok_at sh cplan fn ret srest ps ss ==>
+  scratch_state_ok sh cplan fn ret srest (REVERSE ps.ps_stack) FEMPTY ss
 Proof
-  simp[sym_kinds_ok_def, scratch_state_ok_def, scratch_mem_ok_def]
+  simp[sym_kinds_ok_at_def, scratch_state_ok_def, scratch_mem_ok_def]
 QED
 
 Theorem scratch_retained_kinds[local]:
-  sym_kinds_ok cplan fn ret srest ps ss /\
-  scratch_state_ok cplan fn ret srest (REVERSE qs.ps_stack) inventory ss' /\
+  sym_kinds_ok_at sh cplan fn ret srest ps ss /\
+  scratch_state_ok sh cplan fn ret srest (REVERSE qs.ps_stack) inventory ss' /\
   qs.ps_spilled = ps.ps_spilled /\
   (!b. (?op off. FLOOKUP ps.ps_spilled op = SOME off /\
           in_mem_range off 32 b) ==>
        FLOOKUP ss'.sym_mem_labels b = FLOOKUP ss.sym_mem_labels b) ==>
-  sym_kinds_ok cplan fn ret srest qs ss'
+  sym_kinds_ok_at sh cplan fn ret srest qs ss'
 Proof
   simp[scratch_state_ok_def] >> strip_tac >>
   irule sym_kinds_ok_retained_spills >> metis_tac[]
@@ -1327,10 +1349,10 @@ Theorem sym_scratch_replay_retained:
   (!tmp op off b. MEM (SOSpill tmp) ops /\
      FLOOKUP ps.ps_spilled op = SOME off /\ in_mem_range off 32 b ==>
      ~in_mem_range tmp 32 b) /\
-  sym_kinds_ok cplan fn ret srest ps ss /\
+  sym_kinds_ok_at sh cplan fn ret srest ps ss /\
   asm_block_at p ss.sym_base.as_pc (execute_plan initial_fmp ops) ==>
   ?ss'. sym_steps p env (LENGTH (execute_plan initial_fmp ops)) ss = SymOK ss' /\
-    sym_kinds_ok cplan fn ret srest qs ss' /\
+    sym_kinds_ok_at sh cplan fn ret srest qs ss' /\
     ss'.sym_base.as_pc = ss.sym_base.as_pc + LENGTH (execute_plan initial_fmp ops) /\
     (!b. ~R b ==> FLOOKUP ss'.sym_mem_labels b = FLOOKUP ss.sym_mem_labels b)
 Proof
@@ -1345,17 +1367,17 @@ Proof
   irule scratch_retained_kinds >> metis_tac[]
 QED
 
-Theorem sym_do_dup_sim_marked:
+Theorem sym_do_dup_sim_marked_at:
   dist < LENGTH ps.ps_stack /\ do_dup dist ps = (ops,qs) /\
   spill_alloc_layout_wf ps.ps_alloc ps.ps_spilled /\
   qs.ps_alloc.sa_next_offset <= dimword (:256) /\
   (!b. qs.ps_alloc.sa_spill_base <= b /\ b < qs.ps_alloc.sa_next_offset ==>
     R b /\ context_spill_byte cplan b) /\
   (!off b. MEM (SOSpill off) ops /\ in_mem_range off 32 b ==> R b) /\
-  sym_kinds_ok cplan fn ret srest ps ss /\
+  sym_kinds_ok_at sh cplan fn ret srest ps ss /\
   asm_block_at p ss.sym_base.as_pc (execute_plan initial_fmp ops) ==>
   ?ss'. sym_steps p env (LENGTH (execute_plan initial_fmp ops)) ss = SymOK ss' /\
-    sym_kinds_ok cplan fn ret srest qs ss' /\
+    sym_kinds_ok_at sh cplan fn ret srest qs ss' /\
     ss'.sym_base.as_pc = ss.sym_base.as_pc + LENGTH (execute_plan initial_fmp ops) /\
     (!b. ~R b ==> FLOOKUP ss'.sym_mem_labels b = FLOOKUP ss.sym_mem_labels b)
 Proof
@@ -1366,17 +1388,17 @@ Proof
   metis_tac[do_dup_spill_inventory_untouched, doSwapSimTheory.do_dup_multiplicity_layout]
 QED
 
-Theorem sym_do_swap_sim_marked:
+Theorem sym_do_swap_sim_marked_at:
   dist < LENGTH ps.ps_stack /\ do_swap dist ps = (ops,qs) /\
   spill_alloc_layout_wf ps.ps_alloc ps.ps_spilled /\
   qs.ps_alloc.sa_next_offset <= dimword (:256) /\
   (!b. qs.ps_alloc.sa_spill_base <= b /\ b < qs.ps_alloc.sa_next_offset ==>
     R b /\ context_spill_byte cplan b) /\
   (!off b. MEM (SOSpill off) ops /\ in_mem_range off 32 b ==> R b) /\
-  sym_kinds_ok cplan fn ret srest ps ss /\
+  sym_kinds_ok_at sh cplan fn ret srest ps ss /\
   asm_block_at p ss.sym_base.as_pc (execute_plan initial_fmp ops) ==>
   ?ss'. sym_steps p env (LENGTH (execute_plan initial_fmp ops)) ss = SymOK ss' /\
-    sym_kinds_ok cplan fn ret srest qs ss' /\
+    sym_kinds_ok_at sh cplan fn ret srest qs ss' /\
     ss'.sym_base.as_pc = ss.sym_base.as_pc + LENGTH (execute_plan initial_fmp ops) /\
     (!b. ~R b ==> FLOOKUP ss'.sym_mem_labels b = FLOOKUP ss.sym_mem_labels b)
 Proof
@@ -1386,6 +1408,10 @@ Proof
   qexistsl [`inventory`, `ps`, `R`] >>
   metis_tac[do_swap_spill_inventory_untouched, doSwapSimTheory.do_swap_multiplicity_layout]
 QED
+
+Theorem sym_do_swap_sim_marked =
+  PURE_REWRITE_RULE [sym_kinds_ok_at_o1]
+    (Q.INST [`sh` |-> `ShapeO1`] sym_do_swap_sim_marked_at)
 
 Theorem popmany_singleton_swap_decompose:
   stack_get_depth v ps.ps_stack = SOME d /\ do_swap d ps = (swap_ops,swapped) ==>
@@ -1568,16 +1594,16 @@ Proof
   metis_tac[arithmeticTheory.NOT_LESS]
 QED
 
-Theorem sym_do_dup_sim_marked_ops_bounded:
+Theorem sym_do_dup_sim_marked_ops_bounded_at:
   dist < LENGTH ps.ps_stack /\ do_dup dist ps = (ops,qs) /\
   spill_alloc_layout_wf ps.ps_alloc ps.ps_spilled /\
   (!off. MEM (SOSpill off) ops ==> off < dimword (:256)) /\
   (!off b. MEM (SOSpill off) ops /\ in_mem_range off 32 b ==>
     R b /\ context_spill_byte cplan b) /\
-  sym_kinds_ok cplan fn ret srest ps ss /\
+  sym_kinds_ok_at sh cplan fn ret srest ps ss /\
   asm_block_at p ss.sym_base.as_pc (execute_plan initial_fmp ops) ==>
   ?ss'. sym_steps p env (LENGTH (execute_plan initial_fmp ops)) ss = SymOK ss' /\
-    sym_kinds_ok cplan fn ret srest qs ss' /\
+    sym_kinds_ok_at sh cplan fn ret srest qs ss' /\
     ss'.sym_base.as_pc = ss.sym_base.as_pc + LENGTH (execute_plan initial_fmp ops) /\
     (!b. ~R b ==> FLOOKUP ss'.sym_mem_labels b = FLOOKUP ss.sym_mem_labels b)
 Proof
@@ -1588,16 +1614,16 @@ Proof
   metis_tac[do_dup_spill_inventory_untouched, doSwapSimTheory.do_dup_multiplicity_layout]
 QED
 
-Theorem sym_do_swap_sim_marked_ops_bounded:
+Theorem sym_do_swap_sim_marked_ops_bounded_at:
   dist < LENGTH ps.ps_stack /\ do_swap dist ps = (ops,qs) /\
   spill_alloc_layout_wf ps.ps_alloc ps.ps_spilled /\
   (!off. MEM (SOSpill off) ops ==> off < dimword (:256)) /\
   (!off b. MEM (SOSpill off) ops /\ in_mem_range off 32 b ==>
     R b /\ context_spill_byte cplan b) /\
-  sym_kinds_ok cplan fn ret srest ps ss /\
+  sym_kinds_ok_at sh cplan fn ret srest ps ss /\
   asm_block_at p ss.sym_base.as_pc (execute_plan initial_fmp ops) ==>
   ?ss'. sym_steps p env (LENGTH (execute_plan initial_fmp ops)) ss = SymOK ss' /\
-    sym_kinds_ok cplan fn ret srest qs ss' /\
+    sym_kinds_ok_at sh cplan fn ret srest qs ss' /\
     ss'.sym_base.as_pc = ss.sym_base.as_pc + LENGTH (execute_plan initial_fmp ops) /\
     (!b. ~R b ==> FLOOKUP ss'.sym_mem_labels b = FLOOKUP ss.sym_mem_labels b)
 Proof
@@ -1608,16 +1634,16 @@ Proof
   metis_tac[do_swap_spill_inventory_untouched, doSwapSimTheory.do_swap_multiplicity_layout]
 QED
 
-Theorem sym_swap_pop_sim_marked_ops_bounded:
+Theorem sym_swap_pop_sim_marked_ops_bounded_at:
   dist < LENGTH ps.ps_stack /\ do_swap dist ps = (swap_ops,swapped) /\
   spill_alloc_layout_wf ps.ps_alloc ps.ps_spilled /\
   (!off. MEM (SOSpill off) swap_ops ==> off < dimword (:256)) /\
   (!off b. MEM (SOSpill off) swap_ops /\ in_mem_range off 32 b ==>
     R b /\ context_spill_byte cplan b) /\
-  sym_kinds_ok cplan fn ret srest ps ss /\
+  sym_kinds_ok_at sh cplan fn ret srest ps ss /\
   asm_block_at p ss.sym_base.as_pc (execute_plan initial_fmp (swap_ops ++ [SOPop 1])) ==>
   ?ss'. sym_steps p env (LENGTH (execute_plan initial_fmp (swap_ops ++ [SOPop 1]))) ss = SymOK ss' /\
-    sym_kinds_ok cplan fn ret srest
+    sym_kinds_ok_at sh cplan fn ret srest
       (swapped with ps_stack := stack_pop 1 swapped.ps_stack) ss' /\
     ss'.sym_base.as_pc = ss.sym_base.as_pc + LENGTH (execute_plan initial_fmp (swap_ops ++ [SOPop 1])) /\
     (!b. ~R b ==> FLOOKUP ss'.sym_mem_labels b = FLOOKUP ss.sym_mem_labels b)
@@ -1626,25 +1652,25 @@ Proof
   `0 < LENGTH swapped.ps_stack` by
     (drule doSwapSimTheory.do_swap_stack_perm >> simp[] >> strip_tac >>
      imp_res_tac sortingTheory.PERM_LENGTH >> gvs[] >> decide_tac) >>
-  drule_all sym_do_swap_sim_marked_ops_bounded >>
+  drule_all sym_do_swap_sim_marked_ops_bounded_at >>
   disch_then (qspec_then `env` strip_assume_tac) >>
   `asm_block_at p ss'.sym_base.as_pc (execute_plan initial_fmp [SOPop 1])` by
     metis_tac[arithmeticTheory.ADD_COMM] >>
-  drule_all sym_pop_top_sim >>
+  drule_all sym_pop_top_sim_at >>
   disch_then (qspec_then `env` strip_assume_tac) >>
   qexists `ss''` >> simp[asmSpliceTheory.sym_steps_add] >> decide_tac
 QED
 
-Theorem sym_popmany_plan_singleton_sim_marked_ops_bounded:
+Theorem sym_popmany_plan_singleton_sim_marked_ops_bounded_at:
   stack_get_depth v ps.ps_stack = SOME dist /\ popmany_plan [v] ps = (ops,qs) /\
   spill_alloc_layout_wf ps.ps_alloc ps.ps_spilled /\
   (!off. MEM (SOSpill off) ops ==> off < dimword (:256)) /\
   (!off b. MEM (SOSpill off) ops /\ in_mem_range off 32 b ==>
     R b /\ context_spill_byte cplan b) /\
-  sym_kinds_ok cplan fn ret srest ps ss /\
+  sym_kinds_ok_at sh cplan fn ret srest ps ss /\
   asm_block_at p ss.sym_base.as_pc (execute_plan initial_fmp ops) ==>
   ?ss'. sym_steps p env (LENGTH (execute_plan initial_fmp ops)) ss = SymOK ss' /\
-    sym_kinds_ok cplan fn ret srest qs ss' /\
+    sym_kinds_ok_at sh cplan fn ret srest qs ss' /\
     ss'.sym_base.as_pc = ss.sym_base.as_pc + LENGTH (execute_plan initial_fmp ops) /\
     (!b. ~R b ==> FLOOKUP ss'.sym_mem_labels b = FLOOKUP ss.sym_mem_labels b)
 Proof
@@ -1652,7 +1678,7 @@ Proof
   rename1 `do_swap dist ps = (swap_ops,swapped)` >>
   drule_all popmany_singleton_swap_decompose >> strip_tac >> gvs[] >>
   `dist < LENGTH ps.ps_stack` by metis_tac[planAlignTheory.stack_get_depth_bound] >>
-  drule_all sym_swap_pop_sim_marked_ops_bounded >>
+  drule_all sym_swap_pop_sim_marked_ops_bounded_at >>
   disch_then (qspec_then `env` strip_assume_tac) >>
   qexists `ss'` >> simp[]
 QED
@@ -1709,25 +1735,25 @@ Proof
   metis_tac[scratch_ops_region_confined]
 QED
 
-Theorem sym_optimistic_swap_plan_postfix_sim_marked:
+Theorem sym_optimistic_swap_plan_postfix_sim_marked_at:
   optimistic_swap_plan dfg inst nl next_term ps = (ops,qs) /\
   spill_alloc_layout_wf ps.ps_alloc ps.ps_spilled /\
   (!off. MEM (SOSpill off) ops ==> off < dimword (:256)) /\
   (!off b. MEM (SOSpill off) ops /\ in_mem_range off 32 b ==>
     R b /\ context_spill_byte cplan b) /\
-  sym_kinds_ok cplan fn ret srest ps ss /\
+  sym_kinds_ok_at sh cplan fn ret srest ps ss /\
   asm_block_at p ss.sym_base.as_pc (execute_plan initial_fmp ops) ==>
   ?ss'. sym_steps p env (LENGTH (execute_plan initial_fmp ops)) ss = SymOK ss' /\
-    sym_kinds_ok cplan fn ret srest qs ss' /\
+    sym_kinds_ok_at sh cplan fn ret srest qs ss' /\
     ss'.sym_base.as_pc = ss.sym_base.as_pc + LENGTH (execute_plan initial_fmp ops) /\
     (!b. ~R b ==> FLOOKUP ss'.sym_mem_labels b = FLOOKUP ss.sym_mem_labels b)
 Proof
   strip_tac >> drule optimistic_swap_result_cases >> strip_tac
   >- (gvs[] >> qexists `ss` >> simp[execute_plan_def, asmSpliceTheory.sym_steps_def]) >>
-  drule_all sym_do_swap_sim_marked_ops_bounded >> simp[]
+  drule_all sym_do_swap_sim_marked_ops_bounded_at >> simp[]
 QED
 
-Theorem sym_regular_generated_postfix_sim_marked:
+Theorem sym_regular_generated_postfix_sim_marked_at:
   LENGTH inst.inst_outputs <= 1 /\
   (!out. inst.inst_outputs = [out] ==>
     stack_get_depth (Var out) ps7.ps_stack = SOME 0) /\
@@ -1741,21 +1767,25 @@ Theorem sym_regular_generated_postfix_sim_marked:
   (!off. MEM (SOSpill off) (pop_ops ++ opt_ops) ==> off < dimword (:256)) /\
   (!off b. MEM (SOSpill off) (pop_ops ++ opt_ops) /\ in_mem_range off 32 b ==>
     R b /\ context_spill_byte cplan b) /\
-  sym_kinds_ok cplan fn ret srest ps7 ss /\
+  sym_kinds_ok_at sh cplan fn ret srest ps7 ss /\
   asm_block_at p ss.sym_base.as_pc (execute_plan initial_fmp (pop_ops ++ opt_ops)) ==>
   ?ss'. sym_steps p env (LENGTH (execute_plan initial_fmp (pop_ops ++ opt_ops))) ss = SymOK ss' /\
-    sym_kinds_ok cplan fn ret srest qs ss' /\
+    sym_kinds_ok_at sh cplan fn ret srest qs ss' /\
     ss'.sym_base.as_pc = ss.sym_base.as_pc + LENGTH (execute_plan initial_fmp (pop_ops ++ opt_ops)) /\
     (!b. ~R b ==> FLOOKUP ss'.sym_mem_labels b = FLOOKUP ss.sym_mem_labels b)
 Proof
   strip_tac >> drule_all regular_postfix_cases >> strip_tac
   >- (gvs[] >> qexists `ss` >>
-      simp[execute_plan_def, asmSpliceTheory.sym_steps_def, sym_kinds_ok_release_dead_spills])
-  >- (gvs[] >> drule_all sym_optimistic_swap_plan_postfix_sim_marked >>
-      metis_tac[sym_kinds_ok_release_dead_spills, arithmeticTheory.ADD_COMM]) >>
-  gvs[] >> drule_all sym_popmany_plan_singleton_sim_marked_ops_bounded >>
-  metis_tac[sym_kinds_ok_release_dead_spills, arithmeticTheory.ADD_COMM]
+      simp[execute_plan_def, asmSpliceTheory.sym_steps_def, sym_kinds_ok_release_dead_spills_at])
+  >- (gvs[] >> drule_all sym_optimistic_swap_plan_postfix_sim_marked_at >>
+      metis_tac[sym_kinds_ok_release_dead_spills_at, arithmeticTheory.ADD_COMM]) >>
+  gvs[] >> drule_all sym_popmany_plan_singleton_sim_marked_ops_bounded_at >>
+  metis_tac[sym_kinds_ok_release_dead_spills_at, arithmeticTheory.ADD_COMM]
 QED
+
+Theorem sym_regular_generated_postfix_sim_marked =
+  PURE_REWRITE_RULE [sym_kinds_ok_at_o1]
+    (Q.INST [`sh` |-> `ShapeO1`] sym_regular_generated_postfix_sim_marked_at)
 
 (* BUMP cleanup is confined to its two newly pushed outputs. *)
 Theorem popmany_top_two_prefix:
@@ -1827,54 +1857,77 @@ Proof
   drule_all bump_popmany_nonhalting_prefix >> simp[]
 QED
 
-Theorem sym_bump_popmany_sim:
+Triviality sym_bump_popmany_sim_at:
   inst.inst_outputs = [ptr;next] /\ ptr <> next /\
   ps.ps_stack = residual ++ [Var ptr;Var next] /\
+  spill_alloc_layout_wf ps.ps_alloc ps.ps_spilled /\
   (if inst.inst_outputs = [] \/ halt then ([],ps)
    else popmany_plan (MAP Var (FILTER (\out. ~MEM out nl) inst.inst_outputs)) ps)
     = (ops,qs) /\
-  sym_kinds_ok cplan fn ret srest ps ss /\
+  sym_kinds_ok_at sh cplan fn ret srest ps ss /\
   asm_block_at p ss.sym_base.as_pc (execute_plan initial_fmp ops) ==>
   ?ss'. sym_steps p env (LENGTH (execute_plan initial_fmp ops)) ss = SymOK ss' /\
-    sym_kinds_ok cplan fn ret srest qs ss' /\
+    sym_kinds_ok_at sh cplan fn ret srest qs ss' /\
     ss'.sym_base.as_pc = ss.sym_base.as_pc + LENGTH (execute_plan initial_fmp ops) /\
     (!b. ~R b ==> FLOOKUP ss'.sym_mem_labels b = FLOOKUP ss.sym_mem_labels b)
 Proof
   strip_tac >> drule_all bump_popmany_prefix >>
   disch_then (qspecl_then [`ARB`, `initial_fmp`] strip_assume_tac) >>
-  `!off b. MEM (SOSpill off) ops /\ in_mem_range off 32 b ==>
-    R b /\ context_spill_byte cplan b` by simp[] >>
-  drule_all sym_prefix_ops_sim >> disch_then (qspec_then `env` strip_assume_tac) >>
-  qexists `ss'` >> gvs[]
+  Cases_on `halt` >- gvs[execute_plan_def, asmSpliceTheory.sym_steps_def] >>
+  Cases_on `MEM ptr nl` >> Cases_on `MEM next nl` >> gvs[]
+  >- gvs[popmany_plan_def, popmany_individual_def, execute_plan_def,
+         mixedPrefixSimTheory.apply_prefix_ops_def, asmSpliceTheory.sym_steps_def]
+  >- (`stack_get_depth (Var next) ps.ps_stack = SOME 0` by
+        simp[stack_get_depth_def, REVERSE_APPEND, stack_find_def] >>
+      irule (ONCE_REWRITE_RULE [arithmeticTheory.ADD_COMM]
+        sym_popmany_plan_singleton_sim_marked_ops_bounded_at) >>
+      simp[] >> qexistsl [`0`, `ps`, `Var next`] >> simp[])
+  >- (`stack_get_depth (Var ptr) ps.ps_stack = SOME 1` by
+        simp[stack_get_depth_def, REVERSE_APPEND, stack_find_def] >>
+      irule (ONCE_REWRITE_RULE [arithmeticTheory.ADD_COMM]
+        sym_popmany_plan_singleton_sim_marked_ops_bounded_at) >>
+      simp[] >> qexistsl [`1`, `ps`, `Var ptr`] >> simp[]) >>
+  `ops = [SOPop 1; SOPop 1]` by
+    gvs[popmany_plan_def, popmany_individual_def, is_contiguous_top_def,
+        sortingTheory.QSORT_DEF, sortingTheory.PARTITION_DEF, sortingTheory.PART_DEF,
+        stack_get_depth_def, stack_find_def, REVERSE_APPEND, stack_pop_def, TAKE_APPEND2] >>
+  `asm_block_at p ss.sym_base.as_pc (exec_stack_op initial_fmp (SOPop 2))` by
+    gvs[execute_plan_def, exec_stack_op_def, REPLICATE_APPEND] >>
+  mp_tac (Q.SPECL [`cplan`, `fn`, `ret`, `srest`, `ps`, `ss`, `initial_fmp`,
+    `ARB`, `p`, `env`, `2`] sym_prefix_pop_at) >>
+  gvs[execute_plan_def, exec_stack_op_def, mixedPrefixSimTheory.apply_prefix_ops_def,
+      mixedPrefixSimTheory.apply_prefix_op_def, strongPrefixSimTheory.apply_simple_op_def,
+      stack_pop_def, TAKE_APPEND1, TAKE_APPEND2] >>
+  strip_tac >> qexists `ss'` >> simp[]
 QED
 
-Theorem sym_postfix_optimistic_compose_marked:
+Triviality sym_postfix_optimistic_compose_marked_at:
   optimistic_swap_plan dfg inst nl next_term ps8 = (opt_ops,ps9) /\
   spill_alloc_layout_wf ps8.ps_alloc ps8.ps_spilled /\
   (!off. MEM (SOSpill off) opt_ops ==> off < dimword (:256)) /\
   (!off b. MEM (SOSpill off) opt_ops /\ in_mem_range off 32 b ==>
     R b /\ context_spill_byte cplan b) /\
   sym_steps p env (LENGTH (execute_plan initial_fmp pop_ops)) ss = SymOK mid /\
-  sym_kinds_ok cplan fn ret srest ps8 mid /\
+  sym_kinds_ok_at sh cplan fn ret srest ps8 mid /\
   mid.sym_base.as_pc = ss.sym_base.as_pc + LENGTH (execute_plan initial_fmp pop_ops) /\
   (!b. ~R b ==> FLOOKUP mid.sym_mem_labels b = FLOOKUP ss.sym_mem_labels b) /\
   asm_block_at p mid.sym_base.as_pc (execute_plan initial_fmp opt_ops) /\
   qs = release_dead_spills nl ps9 ==>
   ?ss'. sym_steps p env (LENGTH (execute_plan initial_fmp (pop_ops ++ opt_ops))) ss = SymOK ss' /\
-    sym_kinds_ok cplan fn ret srest qs ss' /\
+    sym_kinds_ok_at sh cplan fn ret srest qs ss' /\
     ss'.sym_base.as_pc = ss.sym_base.as_pc + LENGTH (execute_plan initial_fmp (pop_ops ++ opt_ops)) /\
     (!b. ~R b ==> FLOOKUP ss'.sym_mem_labels b = FLOOKUP ss.sym_mem_labels b)
 Proof
-  strip_tac >> drule_all sym_optimistic_swap_plan_postfix_sim_marked >>
+  strip_tac >> drule_all sym_optimistic_swap_plan_postfix_sim_marked_at >>
   disch_then (qspec_then `env` strip_assume_tac) >>
   `sym_steps p env (LENGTH (execute_plan initial_fmp pop_ops) +
     LENGTH (execute_plan initial_fmp opt_ops)) ss = SymOK ss'` by
     (once_rewrite_tac[asmSpliceTheory.sym_steps_add] >> simp[]) >>
   qexists `ss'` >> gvs[stackOpSimTheory.execute_plan_append,
-    sym_kinds_ok_release_dead_spills] >> metis_tac[]
+    sym_kinds_ok_release_dead_spills_at] >> metis_tac[]
 QED
 
-Theorem sym_bump_generated_postfix_sim_marked:
+Theorem sym_bump_generated_postfix_sim_marked_at:
   inst.inst_outputs = [ptr;next] /\ ptr <> next /\
   ps7.ps_stack = residual ++ [Var ptr;Var next] /\
   spill_alloc_layout_wf ps7.ps_alloc ps7.ps_spilled /\
@@ -1887,17 +1940,17 @@ Theorem sym_bump_generated_postfix_sim_marked:
   (!off. MEM (SOSpill off) (pop_ops ++ opt_ops) ==> off < dimword (:256)) /\
   (!off b. MEM (SOSpill off) (pop_ops ++ opt_ops) /\ in_mem_range off 32 b ==>
     R b /\ context_spill_byte cplan b) /\
-  sym_kinds_ok cplan fn ret srest ps7 ss /\
+  sym_kinds_ok_at sh cplan fn ret srest ps7 ss /\
   asm_block_at p ss.sym_base.as_pc (execute_plan initial_fmp (pop_ops ++ opt_ops)) ==>
   ?ss'. sym_steps p env (LENGTH (execute_plan initial_fmp (pop_ops ++ opt_ops))) ss = SymOK ss' /\
-    sym_kinds_ok cplan fn ret srest qs ss' /\
+    sym_kinds_ok_at sh cplan fn ret srest qs ss' /\
     ss'.sym_base.as_pc = ss.sym_base.as_pc + LENGTH (execute_plan initial_fmp (pop_ops ++ opt_ops)) /\
     (!b. ~R b ==> FLOOKUP ss'.sym_mem_labels b = FLOOKUP ss.sym_mem_labels b)
 Proof
   strip_tac >>
   `asm_block_at p ss.sym_base.as_pc (execute_plan initial_fmp pop_ops)` by
     gvs[stackOpSimTheory.execute_plan_append, stackOpSimTheory.asm_block_at_append] >>
-  drule_all sym_bump_popmany_sim >> disch_then (qspecl_then [`env`, `R`] strip_assume_tac) >>
+  drule_all sym_bump_popmany_sim_at >> disch_then (qspecl_then [`env`, `R`] strip_assume_tac) >>
   rename1 `sym_steps p env _ ss = SymOK mid` >>
   `spill_alloc_layout_wf ps8.ps_alloc ps8.ps_spilled` by
     (drule_all bump_popmany_prefix >> metis_tac[]) >>
@@ -1907,8 +1960,8 @@ Proof
   `!off b. MEM (SOSpill off) opt_ops /\ in_mem_range off 32 b ==>
     R b /\ context_spill_byte cplan b` by metis_tac[listTheory.MEM_APPEND] >>
   Cases_on `FILTER (\out. MEM out nl) inst.inst_outputs = []`
-  >- (gvs[stackOpSimTheory.execute_plan_append, execute_plan_def, sym_kinds_ok_release_dead_spills] >>
+  >- (gvs[stackOpSimTheory.execute_plan_append, execute_plan_def, sym_kinds_ok_release_dead_spills_at] >>
       metis_tac[]) >>
   `optimistic_swap_plan dfg inst nl next_term ps8 = (opt_ops,ps9)` by gvs[] >>
-  drule_all sym_postfix_optimistic_compose_marked >> simp[]
+  drule_all sym_postfix_optimistic_compose_marked_at >> simp[]
 QED

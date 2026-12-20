@@ -2,7 +2,7 @@
 Theory asmOwnDecodeReadReify
 Ancestors
   asmOwnDecodeReadValue asmSymBridge asmSymForwardOwn asmOpSim asmSem
-  asmSymSem asmIR keccak list arithmetic
+  asmSymSem asmIR keccak list arithmetic codegenSymRel o2UnitShapeDefs
 
 
 Overload own_decode_read_extent = ``\(off:bytes32) (read_size:bytes32 option).
@@ -42,19 +42,23 @@ Proof
 QED
 
 Theorem own_decode_read_patched_rel:
-  asm_sym_rel_own lo g env own b ss /\
+  asm_sym_rel_own_at sh lo g env own b ss /\
   b.as_stack = own_decode_read_args off read_size ++ rest ==>
-  asm_sym_rel_own lo g env own
+  asm_sym_rel_own_at sh lo g env own
     (asm_next (b with
       <|as_memory := asm_expand_memory (own_decode_read_extent off read_size) b.as_memory;
         as_stack := w :: rest|>))
     (own_decode_read_result off read_size w ss)
 Proof
   strip_tac >>
+  irule asm_sym_rel_own_at_preserved >>
+  reverse conj_tac >- (qexistsl [`b`, `ss`] >> simp[]) >>
+  `asm_sym_rel_own lo g env own b ss` by
+    (Cases_on `sh` >> fs[asm_sym_rel_own_at_def]) >>
   `LIST_REL (\sv u. sval_conc lo sv = SOME u)
       (DROP (LENGTH (own_decode_read_args off read_size)) ss.sym_stack) rest /\
     ss.sym_base.as_stack = []` by
-    (Cases_on `read_size` >> fs[asm_sym_rel_own_def, own_decode_read_args_def, LIST_REL_CONS2]) >>
+    (Cases_on `read_size` >> gvs[asm_sym_rel_own_def, own_decode_read_args_def, LIST_REL_CONS2]) >>
   mp_tac (Q.INST [
       `cs` |-> `b`, `ss` |-> `ss`, `tail` |-> `rest`,
       `k` |-> `LENGTH (own_decode_read_args off read_size)`,
@@ -74,17 +78,17 @@ Proof
 QED
 
 Theorem own_decode_read_result_reify_arbitrary:
-  asm_sym_rel_own lo g env own b ss /\
+  asm_sym_rel_own_at sh lo g env own b ss /\
   b.as_pc < LENGTH g /\ EL b.as_pc g = own_decode_read_opcode read_size /\
   b.as_stack = own_decode_read_args off read_size ++ rest ==>
   ?w loaded.
-    asm_steps lo (build_offset_to_pc g) g 1 b = AsmOK loaded /\
+    asm_steps lo o2pc g 1 b = AsmOK loaded /\
     loaded.as_call_ctx = b.as_call_ctx /\ loaded.as_stack = w :: rest /\
-    (!x. asm_sym_rel_own lo g env own (loaded with as_stack := x :: rest)
+    (!x. asm_sym_rel_own_at sh lo g env own (loaded with as_stack := x :: rest)
       (own_decode_read_result off read_size x ss))
 Proof
   strip_tac >>
-  mp_tac (Q.INST [`otp` |-> `build_offset_to_pc g`, `b` |-> `b`] own_decode_read_step) >>
+  mp_tac (Q.INST [`otp` |-> `o2pc`, `b` |-> `b`] own_decode_read_step) >>
   (impl_tac >- first_assum ACCEPT_TAC) >>
   disch_then (qx_choose_then `w` assume_tac) >>
   qexistsl_tac [`w`, `asm_next (b with
@@ -107,7 +111,10 @@ Theorem own_decode_read_result_reify:
     loaded.as_call_ctx = b.as_call_ctx /\
     asm_sym_rel_own lo g env own loaded (own_decode_read_result off read_size w ss)
 Proof
-  strip_tac >> drule_all own_decode_read_result_reify_arbitrary >>
+  strip_tac >>
+  drule_all (PURE_REWRITE_RULE [asm_sym_rel_own_at_o1]
+    (Q.INST [`sh` |-> `ShapeO1`, `o2pc` |-> `build_offset_to_pc g`]
+      own_decode_read_result_reify_arbitrary)) >>
   disch_then (qx_choosel_then [`w`, `loaded`] strip_assume_tac) >>
   qexistsl_tac [`w`, `loaded`] >> simp[] >>
   first_x_assum (qspec_then `w` mp_tac) >>

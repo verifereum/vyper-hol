@@ -554,7 +554,8 @@ Resume extcall_request_prefix[join]:
   qx_genl_tac [`kw_marks`,`kw_res`,`ke`,`G3`,`tn3`,`z`] >>
   disch_then (map_every assume_tac o CONJUNCTS) >>
   `valid_horizon cx st0 (storage_trace_horizon ke.storage_trace) ke.storage_trace` by
-    fs[vyperStorageFootprintTheory.storage_trace_domain_def] >>
+    (qpat_assum `storage_trace_domain cx st0 ke.storage_trace`
+      (ACCEPT_TAC o REWRITE_RULE [vyperStorageFootprintTheory.storage_trace_domain_def])) >>
   qpat_assum `!H. valid_horizon _ _ H ke.storage_trace ==> _`
     (drule_then strip_assume_tac) >>
   qpat_assum `!H res ke G tn z. Qkw H res ke G tn z ==> ?kws. res = INL kws`

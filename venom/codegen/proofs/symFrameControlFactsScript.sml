@@ -4,14 +4,15 @@ Theory symFrameControlFacts
 Ancestors
   codegenSymRel symPlannerBase stackModel stackPlanOps planAlign
   doSwapSim spillPlanSim mixedPrefixSim unitShapeDefs dfgDefs asmSymSem asmSymBridge
+  o2UnitShapeDefs
 
 (* Pointwise kind equivalence transports a typed symbolic stack. *)
-Theorem list_rel_op_kind_transport:
+Theorem list_rel_op_kind_transport_at:
   !xs vals ys fn ret.
-    LIST_REL (op_kind_ok fn ret) xs vals /\
-    LIST_REL (\x y. !sv. op_kind_ok fn ret x sv <=>
-                          op_kind_ok fn ret y sv) xs ys ==>
-    LIST_REL (op_kind_ok fn ret) ys vals
+    LIST_REL (op_kind_ok_at sh fn ret) xs vals /\
+    LIST_REL (\x y. !sv. op_kind_ok_at sh fn ret x sv <=>
+                          op_kind_ok_at sh fn ret y sv) xs ys ==>
+    LIST_REL (op_kind_ok_at sh fn ret) ys vals
 Proof
   Induct >> Cases_on `vals` >> Cases_on `ys` >> simp[] >>
   metis_tac[]
@@ -29,47 +30,47 @@ Proof
   gvs[stackModelTheory.stack_peek_def] >> metis_tac[]
 QED
 
-Theorem stack_exchange_op_kind_equiv:
+Theorem stack_exchange_op_kind_equiv_at:
   d < LENGTH xs /\ f < LENGTH xs /\
   op = stack_peek d xs /\
-  dfg = dfg_build_function fn /\ ssa_form fn /\ fn_shape_ok fn /\
+  dfg = dfg_build_function fn /\ ssa_form fn /\ fn_shape_ok_at sh fn /\
   operand_equiv dfg op (stack_peek f xs) ==>
-  LIST_REL (\x y. !sv. op_kind_ok fn ret x sv <=>
-                       op_kind_ok fn ret y sv)
+  LIST_REL (\x y. !sv. op_kind_ok_at sh fn ret x sv <=>
+                       op_kind_ok_at sh fn ret y sv)
     xs (stack_poke f op (stack_poke d (stack_peek f xs) xs))
 Proof
-  strip_tac >> drule_all symPlannerBaseTheory.op_kind_ok_operand_equiv >> strip_tac >>
+  strip_tac >> drule_all symPlannerBaseTheory.op_kind_ok_operand_equiv_at >> strip_tac >>
   rw[listTheory.LIST_REL_EL_EQN, stackModelTheory.stack_poke_def,
      listTheory.EL_LUPDATE] >>
   gvs[stackModelTheory.stack_peek_def] >> metis_tac[]
 QED
 
-Theorem sym_kinds_ok_stack_transport:
+Theorem sym_kinds_ok_stack_transport_at:
   !cp fn ret srest ps ss xs.
-  sym_kinds_ok cp fn ret srest ps ss /\
-  LIST_REL (\x y. !sv. op_kind_ok fn ret x sv <=>
-                       op_kind_ok fn ret y sv) ps.ps_stack xs ==>
-  sym_kinds_ok cp fn ret srest (ps with ps_stack := xs) ss
+  sym_kinds_ok_at sh cp fn ret srest ps ss /\
+  LIST_REL (\x y. !sv. op_kind_ok_at sh fn ret x sv <=>
+                       op_kind_ok_at sh fn ret y sv) ps.ps_stack xs ==>
+  sym_kinds_ok_at sh cp fn ret srest (ps with ps_stack := xs) ss
 Proof
-  rw[sym_kinds_ok_def] >>
+  rw[sym_kinds_ok_at_def] >>
   qexists_tac `top` >> simp[] >>
-  irule list_rel_op_kind_transport >> goal_assum (drule_at Any) >>
+  irule list_rel_op_kind_transport_at >> goal_assum (drule_at Any) >>
   simp[]
 QED
 
-Theorem sym_kinds_ok_reorder_relabel:
+Theorem sym_kinds_ok_reorder_relabel_at:
   !cp fn ret srest ps ss d f op dfg.
-  sym_kinds_ok cp fn ret srest ps ss /\
+  sym_kinds_ok_at sh cp fn ret srest ps ss /\
   d < LENGTH ps.ps_stack /\ f < LENGTH ps.ps_stack /\
   op = stack_peek d ps.ps_stack /\
-  dfg = dfg_build_function fn /\ ssa_form fn /\ fn_shape_ok fn /\
+  dfg = dfg_build_function fn /\ ssa_form fn /\ fn_shape_ok_at sh fn /\
   operand_equiv dfg op (stack_peek f ps.ps_stack) ==>
-  sym_kinds_ok cp fn ret srest
+  sym_kinds_ok_at sh cp fn ret srest
     (ps with ps_stack := stack_poke f op
       (stack_poke d (stack_peek f ps.ps_stack) ps.ps_stack)) ss
 Proof
-  rpt gen_tac >> strip_tac >> irule sym_kinds_ok_stack_transport >>
-  goal_assum (drule_at Any) >> irule stack_exchange_op_kind_equiv >>
+  rpt gen_tac >> strip_tac >> irule sym_kinds_ok_stack_transport_at >>
+  goal_assum (drule_at Any) >> irule stack_exchange_op_kind_equiv_at >>
   goal_assum (drule_at Any) >> gvs[]
 QED
 
@@ -95,23 +96,23 @@ Proof
   metis_tac[]
 QED
 
-Theorem word_kind_concretization:
-  MEM op ops /\ op_kind_ok fn ret op sv /\
-  (!op sv. MEM op ops /\ op_kind_ok fn ret op sv ==> ?w. sv = Val w) /\
+Theorem word_kind_concretization_at:
+  MEM op ops /\ op_kind_ok_at sh fn ret op sv /\
+  (!op sv. MEM op ops /\ op_kind_ok_at sh fn ret op sv ==> ?w. sv = Val w) /\
   sval_conc lo sv = SOME w ==> sv = Val w
 Proof
   strip_tac >> `?v. sv = Val v` by metis_tac[] >> gvs[sval_conc_def]
 QED
 
-Theorem word_kind_prefix_concretization:
+Theorem word_kind_prefix_concretization_at:
   !ops top values.
-  LIST_REL (op_kind_ok fn ret) ops top /\
-  (!op sv. MEM op ops /\ op_kind_ok fn ret op sv ==> ?w. sv = Val w) /\
+  LIST_REL (op_kind_ok_at sh fn ret) ops top /\
+  (!op sv. MEM op ops /\ op_kind_ok_at sh fn ret op sv ==> ?w. sv = Val w) /\
   LIST_REL (\sv w. sval_conc lo sv = SOME w)
     (top ++ srest) (values ++ rest) /\ LENGTH values = LENGTH ops ==>
   top = MAP Val values
 Proof
   Induct >> Cases_on `top` >> Cases_on `values` >>
   simp[] >> rpt strip_tac >>
-  metis_tac[word_kind_concretization, listTheory.MEM]
+  metis_tac[word_kind_concretization_at, listTheory.MEM]
 QED
