@@ -1612,6 +1612,19 @@ QED
 
 Finalise peak_typed_copy_family[local]
 
+Theorem peak_typed_copy_helper_steps:
+  (!cenv dst src dtys stys doff soff st. compile_state_ok st ==>
+    peak_copy_step st (SND (compile_typed_copy_fields cenv dst src dtys stys doff soff st))) /\
+  (!cenv dst dty src sty n st. compile_state_ok st ==>
+    peak_copy_step st (SND (compile_copy_sarray_typed cenv dst dty src sty n st))) /\
+  (!cenv dst dty cap src sty st. compile_state_ok st ==>
+    peak_copy_step st (SND (compile_copy_dynarray_typed cenv dst dty cap src sty st))) /\
+  (!cenv dst src dfs sfs doff soff st. compile_state_ok st ==>
+    peak_copy_step st (SND (compile_struct_typed_copy cenv dst src dfs sfs doff soff st)))
+Proof
+  mp_tac peak_typed_copy_family >> simp[peak_copy_action_def]
+QED
+
 Theorem peak_typed_copy_step:
   compile_state_ok st /\
   compile_store_memory_typed cenv dst dty src sty st = (x,st') ==>
@@ -1930,6 +1943,16 @@ Proof
   >> rpt gen_tac >> strip_tac >> rewrite_tac[peak_copy_elements_expand] >>
   irule peak_slot_loop_copy_action >> gen_tac >> simp[peak_slot_element_body_def] >>
   rpt (irule peak_copy_action_bind >> simp[] >> rpt gen_tac)
+QED
+
+Theorem peak_store_slots_helper_steps:
+  (!cenv src slot members mem_off slot_off transient st. compile_state_ok st ==>
+    peak_copy_step st (SND (compile_store_slots_members cenv src slot members
+      mem_off slot_off transient st))) /\
+  (!cenv src slot elem nwords transient st. compile_state_ok st ==>
+    peak_copy_step st (SND (compile_copy_elements_to_slots cenv src slot elem nwords transient st)))
+Proof
+  mp_tac peak_store_slots_copy_family >> simp[peak_copy_action_def]
 QED
 
 Theorem peak_store_slots_copy_step:
