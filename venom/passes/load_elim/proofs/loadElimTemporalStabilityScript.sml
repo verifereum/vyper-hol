@@ -102,27 +102,30 @@ Proof
   drule_all le_occ_interval_later_phi_coverage >> simp[]
 QED
 
-Theorem le_occ_assign_crossing:
+Triviality le_occ_available_source_no_write:
   wf_function fn /\ fn_inst_wf fn /\ le_reachable_ssa fn /\
   fn_entry_label fn = SOME s0.vs_current_bb /\
-  le_occ_prefix C fn s0 (pre ++ e::suffix) i s /\
-  lookup_block s.vs_current_bb fn.fn_blocks = SOME cb /\
-  def_available_at fn cb (SOME i) v /\
-  MEM db fn.fn_blocks /\ MEM di db.bb_instructions /\
-  di.inst_opcode = ASSIGN /\ di.inst_operands = [Var w] /\
-  di.inst_outputs = [v] /\ w IN le_occ_writes e ==>
-  le_occ_wrote suffix v
+  le_occ_prefix C fn s0 (pre ++ StepOcc db n k u t::suffix) i s /\
+  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+  def_available_at fn bb (SOME i) v /\
+  (EL n db.bb_instructions).inst_opcode <> PHI /\
+  MEM v (EL n db.bb_instructions).inst_outputs /\
+  def_available_at fn db (SOME (EL n db.bb_instructions)) w /\
+  EVERY (\q. v NOTIN le_occ_writes q) suffix ==>
+  EVERY (\q. w NOTIN le_occ_writes q) suffix
 Proof
-  strip_tac >>
-  `ssa_form fn` by metis_tac[le_reachable_ssa_unique] >>
-  `fn_reachable fn db.bb_label` by
-    (irule le_available_definition_reachable >> simp[] >>
-     qexistsl [`cb`, `di`, `SOME i`, `v`] >> simp[]) >>
-  `def_available_at fn db (SOME di) w` by
-    (irule le_reachable_ssa_ordinary_available >> simp[]) >>
-  irule le_occ_available_source_crossing >> simp[] >>
-  qexistsl [`C`, `cb`, `db`, `di`, `e`, `fn`, `i`, `pre`, `s`, `s0`, `w`] >>
-  simp[]
+  rpt strip_tac >>
+  `le_occ_valid C fn (StepOcc db n k u t)` by
+    (drule le_occ_prefix_valid >> simp[EVERY_MEM] >> metis_tac[]) >>
+  `MEM db fn.fn_blocks /\ MEM (EL n db.bb_instructions) db.bb_instructions` by
+    (fs[le_occ_valid_def] >> metis_tac[lookup_block_MEM, EL_MEM]) >>
+  simp[EVERY_MEM] >> rpt strip_tac >>
+  rename1 `MEM q suffix` >>
+  drule (iffLR MEM_SPLIT) >> strip_tac >> gvs[] >>
+  `le_occ_prefix C fn s0 ((pre ++ StepOcc db n k u t::l1) ++ q::l2) i s` by
+    (pure_rewrite_tac[GSYM APPEND_ASSOC, APPEND] >> asm_rewrite_tac[]) >>
+  drule_all le_occ_available_source_crossing >>
+  fs[le_occ_wrote_def, EVERY_MEM] >> metis_tac[]
 QED
 
 Theorem le_occ_assign_source_no_write:
@@ -137,18 +140,20 @@ Theorem le_occ_assign_source_no_write:
   EVERY (\q. v NOTIN le_occ_writes q) suffix ==>
   EVERY (\q. w NOTIN le_occ_writes q) suffix
 Proof
-  rpt strip_tac >>
+  strip_tac >>
   `le_occ_valid C fn (StepOcc db n k u t)` by
     (drule le_occ_prefix_valid >> simp[EVERY_MEM] >> metis_tac[]) >>
   `MEM db fn.fn_blocks /\ MEM (EL n db.bb_instructions) db.bb_instructions` by
     (fs[le_occ_valid_def] >> metis_tac[lookup_block_MEM, EL_MEM]) >>
-  simp[EVERY_MEM] >> rpt strip_tac >>
-  rename1 `MEM q suffix` >>
-  drule (iffLR MEM_SPLIT) >> strip_tac >> gvs[] >>
-  `le_occ_prefix C fn s0 ((pre ++ StepOcc db n k u t::l1) ++ q::l2) i s` by
-    (pure_rewrite_tac[GSYM APPEND_ASSOC, APPEND] >> asm_rewrite_tac[]) >>
-  drule_all le_occ_assign_crossing >>
-  fs[le_occ_wrote_def, EVERY_MEM] >> metis_tac[]
+  `ssa_form fn` by metis_tac[le_reachable_ssa_unique] >>
+  `fn_reachable fn db.bb_label` by
+    (irule le_available_definition_reachable >> simp[] >>
+     qexistsl [`bb`, `EL n db.bb_instructions`, `SOME i`, `v`] >> simp[]) >>
+  `def_available_at fn db (SOME (EL n db.bb_instructions)) w` by
+    (irule le_reachable_ssa_ordinary_available >> simp[]) >>
+  `(EL n db.bb_instructions).inst_opcode <> PHI /\
+   MEM v (EL n db.bb_instructions).inst_outputs` by simp[] >>
+  drule_all le_occ_available_source_no_write >> simp[]
 QED
 
 Theorem le_occ_assign_source_lookup:
@@ -181,18 +186,8 @@ Theorem le_occ_available_source_lookup:
   EVERY (\q. v NOTIN le_occ_writes q) suffix ==>
   lookup_var w s = lookup_var w t
 Proof
-  strip_tac >>
-  `le_occ_valid C fn (StepOcc db n k u t)` by
-    (drule le_occ_prefix_valid >> simp[EVERY_MEM] >> metis_tac[]) >>
-  `MEM db fn.fn_blocks /\ MEM (EL n db.bb_instructions) db.bb_instructions` by
-    (fs[le_occ_valid_def] >> metis_tac[lookup_block_MEM, EL_MEM]) >>
+  rpt strip_tac >>
   `EVERY (\q. w NOTIN le_occ_writes q) suffix` by
-    (simp[EVERY_MEM] >> rpt strip_tac >>
-     rename1 `MEM q suffix` >>
-     drule (iffLR MEM_SPLIT) >> strip_tac >> gvs[] >>
-     `le_occ_prefix C fn s0 ((pre ++ StepOcc db n k u t::l1) ++ q::l2) i s` by
-       (pure_rewrite_tac[GSYM APPEND_ASSOC, APPEND] >> asm_rewrite_tac[]) >>
-     drule_all le_occ_available_source_crossing >>
-     fs[le_occ_wrote_def, EVERY_MEM] >> metis_tac[]) >>
+    (drule_all le_occ_available_source_no_write >> simp[]) >>
   drule_all le_occ_prefix_suffix_lookup >> simp[le_occ_post_def]
 QED
