@@ -729,7 +729,10 @@ Theorem le_frozen_key_range_at_prefix:
     LENGTH (le_occ_visits pre) <= m /\ m <= LENGTH (le_occ_visits h) ==>
     le_site_at ctx.lctx_dfg vs m aid =
       le_site_at ctx.lctx_dfg vs (LENGTH (le_occ_visits pre)) aid) ==>
-  le_location_range (le_occ_site ctx.lctx_dfg fn (pre ++ g :: past) x) ml a len
+  le_location_range (le_occ_site ctx.lctx_dfg fn (pre ++ g :: past) x) ml a len /\
+  (!aid. ml.ml_alloca = SOME (Allocation aid) ==>
+    le_occ_site ctx.lctx_dfg fn (pre ++ g :: past) x aid =
+      le_occ_site ctx.lctx_dfg fn (pre ++ [g]) (le_occ_after g) aid)
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   `LENGTH (le_occ_visits pre) <= LENGTH (le_occ_visits (pre ++ g :: past)) /\
@@ -1077,6 +1080,140 @@ Resume le_occ_memory_retained_geometry[demand]:
   gvs[] >> metis_tac[gen_demanded_def, LESS_EQ_REFL]
 QED
 Finalise le_occ_memory_retained_geometry
+
+Theorem le_occ_memory_generated_range_kept:
+  wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn /\ first_block_no_phi fn /\
+  le_reachable_ssa fn /\ fn_entry_state fn s0 /\ le_sites_ok C fn s0 /\
+  le_configured_context ctx /\ ctx.lctx_dfg = dfg_build_function fn /\
+  ctx.lctx_bp = bp_analyze (cfg_analyze fn) fn /\ ctx.lctx_addr_space = AddrSp_Memory /\
+  wf_alias_sets ctx.lctx_aliases /\ le_dyn_rooted fn vs /\
+  vs = frame_visits [] (trace_function fuel C fn s0) /\ vs = visits ++ trace_rest /\
+  LIST_REL (\(j,x) (e,f,l,y). f = fn /\ j = l /\ x = y)
+    (le_occ_visits h ++ [(i,s)]) visits /\
+  g = StepOcc bb n k u t /\ h = pre ++ g :: mid /\ le_occ_prefix C fn s0 h i s /\
+  EVERY (le_occ_nonexempt fn) h /\ le_key_demanded ctx vs (LENGTH (le_occ_visits h)) key /\
+  le_transfer_generates ctx (EL n bb.bb_instructions) key gen /\
+  FLOOKUP (unwrap_load_lattice (df_at NONE (load_analyze ctx fn)
+    s.vs_current_bb s.vs_inst_idx)) key = SOME ops /\
+  EVERY (le_retained_key_occ ctx fn key accept) mid /\
+  ml = load_key_to_memloc ctx.lctx_dfg ctx.lctx_bp AddrSp_Memory key ==>
+  ?w. eval_operand (HD (EL n bb.bb_instructions).inst_operands) u = SOME w /\
+      le_location_range (le_occ_site ctx.lctx_dfg fn (pre ++ [g]) (le_occ_after g)) ml (w2n w) 32 /\
+      le_key_address_at (le_occ_site ctx.lctx_dfg fn (pre ++ [g]) (le_occ_after g))
+        AddrSp_Memory key (le_occ_after g) = SOME (w2n w) /\
+      EVERY (le_occ_keeps AddrSp_Memory (w2n w)) mid /\
+      (!aid. ml.ml_alloca = SOME (Allocation aid) ==>
+        le_occ_site ctx.lctx_dfg fn h s aid =
+          le_occ_site ctx.lctx_dfg fn (pre ++ [g]) (le_occ_after g) aid) /\
+      (!aid m. ml.ml_alloca = SOME (Allocation aid) /\
+        allocation_is_dynamic ctx.lctx_dfg (Allocation aid) /\
+        LENGTH (le_occ_visits pre) <= m /\ m <= LENGTH (le_occ_visits h) ==>
+        le_site_at ctx.lctx_dfg vs m aid =
+          le_site_at ctx.lctx_dfg vs (LENGTH (le_occ_visits pre)) aid)
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  `LENGTH visits = SUC (LENGTH (le_occ_visits h))` by
+    (drule LIST_REL_LENGTH >> simp[]) >>
+  `LENGTH (le_occ_visits h) < LENGTH vs` by simp[] >>
+  `h = pre ++ StepOcc bb n k u t :: mid` by simp[] >>
+  mp_tac (Q.INST [`vs` |-> `vs`, `fuel` |-> `fuel`] le_occ_memory_generated_geometry) >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  disch_then (CONJUNCTS_THEN2 assume_tac (qx_choose_then `w` (map_every assume_tac o CONJUNCTS))) >>
+  `le_location_range (le_occ_site ctx.lctx_dfg fn (pre ++ [g]) (le_occ_after g)) ml (w2n w) 32 /\
+   le_key_address_at (le_occ_site ctx.lctx_dfg fn (pre ++ [g]) (le_occ_after g))
+     AddrSp_Memory key (le_occ_after g) = SOME (w2n w)` by metis_tac[] >>
+  `!aid m. ml.ml_alloca = SOME (Allocation aid) /\
+    allocation_is_dynamic ctx.lctx_dfg (Allocation aid) /\
+    LENGTH (le_occ_visits pre) <= m /\ m <= LENGTH (le_occ_visits h) ==>
+    FLOOKUP (roots_at vs m).re_counts aid =
+      FLOOKUP (roots_at vs (LENGTH (le_occ_visits pre))).re_counts aid /\
+    le_site_at ctx.lctx_dfg vs m aid =
+      le_site_at ctx.lctx_dfg vs (LENGTH (le_occ_visits pre)) aid` by suspend "stability" >>
+  `!past rest j x. mid = past ++ rest /\ le_occ_prefix C fn s0 (pre ++ g :: past) j x ==>
+     le_location_range (le_occ_site ctx.lctx_dfg fn (pre ++ g :: past) x) ml (w2n w) 32 /\
+     (!aid. ml.ml_alloca = SOME (Allocation aid) ==>
+       le_occ_site ctx.lctx_dfg fn (pre ++ g :: past) x aid =
+       le_occ_site ctx.lctx_dfg fn (pre ++ [g]) (le_occ_after g) aid)` by suspend "range" >>
+  qexists_tac `w` >>
+  rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
+  >- suspend "keep"
+  >- (qpat_x_assum `!past rest j x. _` (qspecl_then [`mid`, `[]`, `i`, `s`] mp_tac) >>
+      SIMP_TAC bool_ss [APPEND_NIL] >> metis_tac[]) >>
+  metis_tac[]
+QED
+
+Resume le_occ_memory_generated_range_kept[stability]:
+  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  mp_tac (Q.INST [`aid` |-> `aid`] le_frozen_key_root_sites_stable) >>
+  impl_tac >- (rpt conj_tac >> FIRST [first_assum ACCEPT_TAC, metis_tac[]]) >>
+  disch_then (qspec_then `m` mp_tac) >>
+  ASM_SIMP_TAC bool_ss []
+QED
+
+Resume le_occ_memory_generated_range_kept[range]:
+  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  mp_tac (Q.INST [`len` |-> `32`, `a` |-> `w2n (w : 256 word)`] le_frozen_key_range_at_prefix) >>
+  impl_tac >- (rpt conj_tac >> FIRST [first_assum ACCEPT_TAC, metis_tac[]]) >>
+  simp[]
+QED
+
+Resume le_occ_memory_generated_range_kept[keep]:
+  simp[EVERY_MEM] >> qx_gen_tac `q` >> strip_tac >>
+  namedCases_on `q` ["wb wn wk wu wt", "pb pu pt"]
+  >- suspend "write" >>
+  simp[le_occ_keeps_def]
+QED
+
+Resume le_occ_memory_generated_range_kept[write]:
+  drule (iffLR MEM_SPLIT) >> disch_then (qx_choosel_then [`past`, `tail`] assume_tac) >>
+  qabbrev_tac `earlier = pre ++ g :: past` >>
+  `h = earlier ++ StepOcc wb wn wk wu wt :: tail` by simp[Abbr `earlier`] >>
+  `le_occ_prefix C fn s0 earlier (EL wn wb.bb_instructions) wu` by
+    metis_tac[le_occ_prefix_step_split] >>
+  `le_retained_key_occ ctx fn key accept (StepOcc wb wn wk wu wt)` by fs[EVERY_MEM] >>
+  `le_location_range (le_occ_site ctx.lctx_dfg fn earlier wu) ml (w2n w) 32` by
+    (qpat_assum `!past rest j x. _`
+       (qspecl_then [`past`, `StepOcc wb wn wk wu wt :: tail`, `EL wn wb.bb_instructions`, `wu`] mp_tac) >>
+     impl_tac >- metis_tac[markerTheory.Abbrev_def] >> simp[Abbr `earlier`]) >>
+  `LENGTH (le_occ_visits pre) <= LENGTH (le_occ_visits earlier) /\
+   LENGTH (le_occ_visits earlier) <= LENGTH (le_occ_visits h) /\
+   LENGTH (le_occ_visits pre) <= LENGTH (le_occ_visits h)` by
+    simp[Abbr `earlier`, o2HistoryTraceBridgeTheory.le_occ_visits_append, o2HistoryTraceBridgeTheory.le_occ_visits_def] >>
+  `le_key_demanded ctx vs (LENGTH (le_occ_visits earlier)) key` by
+    suspend "earlier_demand" >>
+  mp_tac (Q.INST [`pre` |-> `earlier`, `bb` |-> `wb`, `n` |-> `wn`, `k` |-> `wk`,
+    `u` |-> `wu`, `t` |-> `wt`, `rd` |-> `ml`, `a` |-> `w2n (w : 256 word)`]
+    le_occ_memory_retained_geometry) >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  simp[]
+QED
+
+Resume le_occ_memory_generated_range_kept[earlier_demand]:
+  qpat_assum `le_key_demanded ctx vs (LENGTH (le_occ_visits h)) key` mp_tac >>
+  `ml = load_key_to_memloc ctx.lctx_dfg ctx.lctx_bp ctx.lctx_addr_space key` by simp[] >>
+  PURE_REWRITE_TAC [le_key_demanded_def, GSYM (ASSUME
+    ``ml = load_key_to_memloc ctx.lctx_dfg ctx.lctx_bp ctx.lctx_addr_space key``)] >>
+  Cases_on `ml.ml_alloca` >> SIMP_TAC (srw_ss()) [] >>
+  rename1 `_ = SOME alloc` >> Cases_on `alloc` >>
+  rename1 `ml.ml_alloca = SOME (Allocation aid)` >>
+  SIMP_TAC (srw_ss()) [] >> strip_tac >> strip_tac >>
+  qpat_x_assum `allocation_is_dynamic _ _ ==> ?n j r. _`
+    (qx_choosel_then [`gen_count`, `use_visit`, `use_range`]
+      (map_every assume_tac o CONJUNCTS) o
+      (fn th => MP th (ASSUME ``allocation_is_dynamic ctx.lctx_dfg (Allocation aid)``))) >>
+  qpat_assum `!aid m. _ ==> FLOOKUP _ _ = _ /\ _` (fn th =>
+    map_every (fn lemma => mp_tac lemma >>
+      impl_tac >- (rpt conj_tac >>
+        FIRST [REFL_TAC, first_assum ACCEPT_TAC, ACCEPT_TAC (Q.SPEC `LENGTH (le_occ_visits h)` LESS_EQ_REFL)]) >>
+      disch_then (assume_tac o CONJUNCT1))
+      [Q.SPECL [`aid`, `LENGTH (le_occ_visits earlier)`] th,
+       Q.SPECL [`aid`, `LENGTH (le_occ_visits h)`] th]) >>
+  qexistsl_tac [`gen_count`, `use_visit`, `use_range`] >>
+  rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
+  >- metis_tac[] >>
+  metis_tac[LESS_EQ_TRANS]
+QED
+Finalise le_occ_memory_generated_range_kept
 
 Theorem le_memory_singleton_operand_no_allocation:
   wf_function fn /\ fn_inst_wf fn /\ ssa_form fn /\
