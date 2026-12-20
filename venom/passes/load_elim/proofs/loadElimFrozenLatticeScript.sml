@@ -27,7 +27,7 @@ Ancestors
   loadElimDynRooted loadElimTraceOccurrences o2DynRootsDefs o1PassLift
   loadElimStaticPhiInputs loadElimLatestRetention pointerConfinedDefs
   basePtrDefs loadElimOperandValidity loadElimSingletonSuffix loadElimSingletonAvailability
-  loadElimTableRootFresh
+  loadElimTableRootFresh loadElimStaticRooted
 
 Definition le_frozen_lattice_sound_def:
   le_frozen_lattice_sound C original fn sites demanded space result s0 <=>
@@ -588,6 +588,28 @@ Proof
     (fn th => PURE_REWRITE_TAC [le_site_at_def, th, ASSUME ``ctx.lctx_dfg = dfg_build_function fn``]) >>
   qpat_assum `vs = visits ++ trace_rest` (fn th => PURE_REWRITE_TAC [th]) >>
   qpat_assum `!n. _ /\ _` (fn th => SIMP_TAC bool_ss [th])
+QED
+
+Theorem le_occ_retained_location_range:
+  le_occ_chain (le_occ_after g) mid s /\ EVERY (le_occ_valid C fn) mid /\
+  le_location_range (le_occ_site dfg fn (pre ++ [g]) (le_occ_after g)) ml a len /\
+  (!aid. ml.ml_alloca = SOME (Allocation aid) /\ allocation_is_dynamic dfg (Allocation aid) ==>
+     le_occ_site dfg fn (pre ++ g :: mid) s aid =
+     le_occ_site dfg fn (pre ++ [g]) (le_occ_after g) aid) ==>
+  le_location_range (le_occ_site dfg fn (pre ++ g :: mid) s) ml a len /\
+  (!aid. ml.ml_alloca = SOME (Allocation aid) ==>
+    le_occ_site dfg fn (pre ++ g :: mid) s aid =
+    le_occ_site dfg fn (pre ++ [g]) (le_occ_after g) aid)
+Proof
+  strip_tac >>
+  Cases_on `ml.ml_alloca` >> gvs[le_location_range_def] >>
+  rename1 `ml.ml_alloca = SOME alloc` >> Cases_on `alloc` >>
+  rename1 `ml.ml_alloca = SOME (Allocation aid)` >>
+  fs[] >> strip_tac >>
+  `le_occ_site dfg fn (pre ++ g :: mid) s aid = SOME (b,z)` by
+    (Cases_on `allocation_is_dynamic dfg (Allocation aid)` >- metis_tac[] >>
+     fs[le_occ_site_def] >> metis_tac[le_occ_chain_static_site_preserved]) >>
+  simp[]
 QED
 
 Theorem le_memory_singleton_operand_no_allocation:
