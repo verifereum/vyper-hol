@@ -74,7 +74,7 @@ Theorem load_elim_function_correct_proof:
 Proof
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
   PURE_REWRITE_TAC [le_state_equiv_padded, le_exec_equiv_padded, le_new_vars_def] >>
-  mp_tac (Q.INST [`C` |-> `X`, `R` |-> `R`] le_load_elim_rooted_supplied_run) >>
+  mp_tac (Q.INST [`C` |-> `X`, `R` |-> `R`] le_load_elim_supplied_run) >>
   PURE_REWRITE_TAC [listTheory.EVERY_MEM] >> BETA_TAC >>
   RULE_ASSUM_TAC (BETA_RULE o PURE_REWRITE_RULE [listTheory.EVERY_MEM]) >>
   impl_tac >- (rpt conj_tac >> FIRST [first_assum ACCEPT_TAC,
