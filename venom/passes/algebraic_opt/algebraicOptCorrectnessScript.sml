@@ -5,9 +5,9 @@ Ancestors
   algebraicOptDefs algebraicOptOffsetProofs algebraicOptMainRunProofs
   algebraicOptCmpRunProofs algebraicOptMainShapeProofs
 
-(* Algebraic optimization, with inserted instructions named from the
-   supply, preserves the result of a run from the function's entry, up to
-   the variables it takes from the supply, unless the original run fails. *)
+(* When the original run is not an error, an OK result may differ in
+   variables taken from the supply. Terminal and abort results agree on
+   the execution frame. *)
 Theorem ao_transform_function_correct:
   !fuel ctx fn s sup fn' sup'.
     wf_function fn /\
@@ -54,7 +54,8 @@ Proof
   `EVERY o2_label_positions_ok (fn_insts fn0)` by
     (qspecl_then [`fn`, `fn0`] mp_tac ao_offset_function_label_contract >> simp[Abbr `fn0`]) >>
   `ir_supply_covers_fn supply fn0` by
-    (irule ao_offset_function_coverage >> qexists_tac `fn` >> simp[Abbr `fn0`]) >>
+    (qspecl_then [`fn`, `fn0`, `supply`] mp_tac ao_offset_function_coverage >>
+     simp[Abbr `fn0`]) >>
   `fn_entry_label fn0 = SOME s.vs_current_bb` by simp[Abbr `fn0`, ao_offset_entry_label] >>
   `!i x. MEM i (fn_insts fn0) /\ MEM x i.inst_outputs ==> lookup_var x s = NONE` by
     (rpt strip_tac >> irule ao_offset_function_initial_absence >>

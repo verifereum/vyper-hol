@@ -216,3 +216,11 @@ Proof
     qpat_assum `fr.hfr_target = stretch_ctx C form 38 g` (fn ctx_eq =>
       qpat_assum `o2FmpLoweringHandoffDefs$dyn_sep _` (ACCEPT_TAC o SUBS [fn_eq, ctx_eq])))
 QED
+
+val _ =
+  if List.all (null o free_vars o concl)
+      [fmp_handoff_dyn_entry_readings, fmp_handoff_dyn_map,
+       o2FmpHandoffDynBoundsTheory.fmp_handoff_dyn_bounds,
+       o2FmpHandoffDynMapTheory.fmp_handoff_dyn_disjoint]
+  then ()
+  else raise Fail "Free variables in the FmpLowering proof statements"

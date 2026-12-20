@@ -3,8 +3,10 @@ Ancestors
   loadElimStaticPhiClosure loadElimRoundStructure loadElimRoundUniqueness loadElimDefs
   loadElimKeyShapeInvariant loadElimOriginHelpers branchOptCheckProofs
   loadElimOperationalHistory loadElimTargetWrites loadElimPhiCapture loadElimOccurrenceCoverage
-  passSimulationProps passTransform indexedLists venomWf venomInst
-  venomExecProofs list rich_list arithmetic
+  passSimulationProps passTransform passSharedDefs indexedLists venomWf venomInst
+  venomExecProofs list rich_list arithmetic pred_set
+  loadElimCopyGraph loadElimRootDominance o2RootOccurrence concretizeAnalysisScan
+  dfgDefs passSharedProps basePtrDefs venomFnInstsProofs venomExecProps
 
 Theorem le_round_block_coordinates:
   lookup_block lbl fn.fn_blocks = SOME bb ==>
@@ -24,6 +26,196 @@ Proof
     (assume_tac o MATCH_MP le_round_blocks o SYM) >>
   `bb.bb_label = lbl` by metis_tac[lookup_block_label] >>
   imp_res_tac lookup_block_LIST_REL >> gvs[] >> metis_tac[]
+QED
+
+Overload "le_round_inst_rewrite" = ``
+  \i j. i = j \/
+    (MEM i.inst_opcode [MLOAD; SLOAD; TLOAD; CALLDATALOAD; DLOAD] /\
+      ?op. j = mk_assign_inst i op) \/
+    (MEM i.inst_opcode [MSTORE; SSTORE; TSTORE] /\ j = mk_nop_inst i)``
+
+Overload "le_round_body_rewrites" = ``
+  \fn out. !lbl bb tb n.
+    lookup_block lbl fn.fn_blocks = SOME bb /\
+    lookup_block lbl out.fn_blocks = SOME tb /\ n < LENGTH bb.bb_instructions ==>
+    le_round_inst_rewrite (EL n bb.bb_instructions)
+      (EL (LENGTH tb.bb_instructions - LENGTH bb.bb_instructions + n) tb.bb_instructions)``
+
+Theorem le_round_body_rewrites_refl:
+  le_round_body_rewrites fn fn
+Proof
+  rpt strip_tac >> `bb = tb` by metis_tac[optionTheory.SOME_11] >> gvs[]
+QED
+
+Theorem le_round_body_rewrites_step:
+  le_configured_context ctx ==>
+  le_round_body_rewrites fn (FST (load_elim_one su ctx g result original fn))
+Proof
+  strip_tac >>
+  `MEM ctx.lctx_config.lc_load [MLOAD; SLOAD; TLOAD; CALLDATALOAD; DLOAD] /\
+    !st. ctx.lctx_config.lc_store = SOME st ==> MEM st [MSTORE; SSTORE; TSTORE]` by
+    gvs[le_configured_context_def, memory_config_def, storage_config_def,
+        transient_config_def, calldataload_config_def, dload_config_def] >>
+  rpt gen_tac >> strip_tac >>
+  qpat_assum `lookup_block lbl fn.fn_blocks = SOME bb`
+    (strip_assume_tac o MATCH_MP (Q.INST [`su` |-> `su`, `ctx` |-> `ctx`,
+      `g` |-> `g`, `result` |-> `result`, `original` |-> `original`]
+      le_round_block_coordinates)) >>
+  fs[LIST_REL_EL_EQN] >>
+  first_x_assum (qspec_then `n` mp_tac) >>
+  simp[EL_APPEND_EQN] >> strip_tac >> gvs[EL_APPEND_EQN] >>
+  qabbrev_tac `i = EL n bb.bb_instructions` >>
+  qabbrev_tac `j = load_elim_inst (ctx with lctx_dfg := graph) selected ll i` >>
+  Cases_on `i = j` >> simp[] >>
+  `load_elim_inst (ctx with lctx_dfg := graph) selected ll i = j` by
+    fs[Abbr `i`, Abbr `j`] >>
+  `j <> i` by metis_tac[] >>
+  drule_all load_elim_inst_changed >>
+  disch_then (strip_assume_tac o SIMP_RULE (srw_ss()) []) >>
+  metis_tac[]
+QED
+
+Triviality le_round_inst_rewrite_trans:
+  le_round_inst_rewrite i j /\ le_round_inst_rewrite j k ==>
+  le_round_inst_rewrite i k
+Proof
+  rpt strip_tac >> gvs[mk_assign_inst_def, mk_nop_inst_def] >> metis_tac[]
+QED
+
+Theorem le_round_body_rewrites_trans:
+  le_round_body_rewrites original fn /\ le_round_body_rewrites fn out /\
+  (!lbl ob tb. lookup_block lbl original.fn_blocks = SOME ob /\
+    lookup_block lbl out.fn_blocks = SOME tb ==>
+    ?bb. lookup_block lbl fn.fn_blocks = SOME bb /\
+      LENGTH ob.bb_instructions <= LENGTH bb.bb_instructions /\
+      LENGTH bb.bb_instructions <= LENGTH tb.bb_instructions) ==>
+  le_round_body_rewrites original out
+Proof
+  strip_tac >> qx_genl_tac [`lbl`, `ob`, `tb`, `n`] >> strip_tac >>
+  qpat_x_assum `!lbl ob tb. _ ==> _` drule_all >> strip_tac >>
+  qabbrev_tac `k = LENGTH bb.bb_instructions - LENGTH ob.bb_instructions + n` >>
+  `k < LENGTH bb.bb_instructions /\
+   LENGTH tb.bb_instructions - LENGTH bb.bb_instructions + k =
+      LENGTH tb.bb_instructions - LENGTH ob.bb_instructions + n` by
+    (simp[Abbr `k`] >> decide_tac) >>
+  `le_round_inst_rewrite (EL n ob.bb_instructions) (EL k bb.bb_instructions)` by
+    (qunabbrev_tac `k` >> qpat_assum `le_round_body_rewrites original fn`
+      (qspecl_then [`lbl`, `ob`, `bb`, `n`] mp_tac) >> simp[]) >>
+  `le_round_inst_rewrite (EL k bb.bb_instructions)
+     (EL (LENGTH tb.bb_instructions - LENGTH ob.bb_instructions + n) tb.bb_instructions)` by
+    (qpat_assum `le_round_body_rewrites fn out`
+      (qspecl_then [`lbl`, `bb`, `tb`, `k`] mp_tac) >> simp[]) >>
+  irule le_round_inst_rewrite_trans >> qexists `EL k bb.bb_instructions` >>
+  fs[] >> metis_tac[]
+QED
+
+Theorem le_round_body_rewrite_at:
+  le_round_body_rewrites fn out /\
+  lookup_block lbl fn.fn_blocks = SOME bb /\ lookup_block lbl out.fn_blocks = SOME tb /\
+  LENGTH bb.bb_instructions <= LENGTH tb.bb_instructions /\
+  m + LENGTH bb.bb_instructions = n + LENGTH tb.bb_instructions /\
+  get_instruction bb n = SOME i ==>
+  ?j. get_instruction tb m = SOME j /\ le_round_inst_rewrite i j
+Proof
+  strip_tac >> fs[get_instruction_def, AllCaseEqs()] >>
+  `m < LENGTH tb.bb_instructions /\
+   m = LENGTH tb.bb_instructions - LENGTH bb.bb_instructions + n` by decide_tac >>
+  qpat_assum `!lbl bb tb n. _ ==> _`
+    (qspecl_then [`lbl`, `bb`, `tb`, `n`] mp_tac) >>
+  simp[]
+QED
+
+Triviality le_round_tracked_producer_unchanged:
+  ssa_form original /\ MEM i (fn_insts original) /\ inst_wf i /\
+  MEM v i.inst_outputs /\ bp_get_ptrs (bp_analyze (cfg_analyze original) original) v <> [] /\
+  le_round_inst_rewrite i j ==> j = i
+Proof
+  strip_tac >> simp[]
+  >- (mp_tac (Q.SPEC `i` passSharedPropsTheory.inst_wf_read1_shape) >>
+      impl_tac >- fs[] >> strip_tac >>
+      `i.inst_outputs = [v]` by fs[] >>
+      drule_all le_analyzed_read_output_untracked >> simp[]) >>
+  gvs[inst_wf_def, LENGTH_NIL]
+QED
+
+Theorem le_round_body_rewrites_tracked_defs:
+  wf_function original /\ fn_inst_wf original /\ ssa_form original /\
+  wf_function fn /\ ssa_form fn /\ fn_labels fn = fn_labels original /\
+  le_round_body_rewrites original fn /\
+  (!ob bb. MEM ob original.fn_blocks /\ MEM bb fn.fn_blocks /\
+    ob.bb_label = bb.bb_label ==> LENGTH ob.bb_instructions <= LENGTH bb.bb_instructions) /\
+  bp_get_ptrs (bp_analyze (cfg_analyze original) original) v <> [] ==>
+  dfg_get_def (dfg_build_function fn) v = dfg_get_def (dfg_build_function original) v
+Proof
+  strip_tac >> drule_all le_bp_analyze_scanned_output >> strip_tac >>
+  `MEM i (fn_insts original)` by metis_tac[bp_scan_insts_member] >>
+  `?ob. MEM ob original.fn_blocks /\ MEM i ob.bb_instructions` by
+    (fs[fn_insts_def, simplifyCfgLabelPropsTheory.fn_insts_blocks_mem] >> metis_tac[]) >>
+  pop_assum strip_assume_tac >>
+  `lookup_block ob.bb_label original.fn_blocks = SOME ob /\
+   ?bb. lookup_block ob.bb_label fn.fn_blocks = SOME bb` by
+    metis_tac[wf_lookup_block, le_round_current_label_lookup] >>
+  pop_assum strip_assume_tac >>
+  `MEM bb fn.fn_blocks /\ bb.bb_label = ob.bb_label` by
+    metis_tac[lookup_block_MEM, lookup_block_label] >>
+  `?n. n < LENGTH ob.bb_instructions /\ EL n ob.bb_instructions = i` by
+    metis_tac[MEM_EL] >>
+  pop_assum strip_assume_tac >>
+  qabbrev_tac `m = LENGTH bb.bb_instructions - LENGTH ob.bb_instructions + n` >>
+  `m < LENGTH bb.bb_instructions` by
+    (`LENGTH ob.bb_instructions <= LENGTH bb.bb_instructions` by metis_tac[] >>
+     simp[Abbr `m`] >> decide_tac) >>
+  `inst_wf i` by metis_tac[fn_inst_wf_def] >>
+  `EL m bb.bb_instructions = i` by
+    (irule le_round_tracked_producer_unchanged >> simp[] >>
+     qpat_assum `le_round_body_rewrites original fn`
+       (qspecl_then [`ob.bb_label`, `ob`, `bb`, `n`] mp_tac) >>
+     simp[Abbr `m`] >> metis_tac[]) >>
+  `MEM i (fn_insts fn)` by metis_tac[EL_MEM, MEM_fn_insts] >>
+  metis_tac[le_ssa_output_def]
+QED
+
+Theorem le_round_point_replacement:
+  lookup_block lbl fn.fn_blocks = SOME bb /\
+  lookup_block lbl (FST (load_elim_one su ctx g result original fn)).fn_blocks = SOME tb /\
+  n < LENGTH bb.bb_instructions /\
+  i = EL n bb.bb_instructions /\
+  j = EL (LENGTH tb.bb_instructions - LENGTH bb.bb_instructions + n) tb.bb_instructions /\
+  i <> j ==>
+  (i.inst_opcode = ctx.lctx_config.lc_load \/
+   ctx.lctx_config.lc_store = SOME i.inst_opcode) /\
+  (j.inst_opcode = ASSIGN \/ j.inst_opcode = NOP)
+Proof
+  strip_tac >>
+  qpat_assum `lookup_block lbl fn.fn_blocks = SOME bb`
+    (strip_assume_tac o MATCH_MP (Q.INST [`su` |-> `su`, `ctx` |-> `ctx`,
+      `g` |-> `g`, `result` |-> `result`, `original` |-> `original`]
+      le_round_block_coordinates)) >>
+  fs[LIST_REL_EL_EQN] >>
+  first_x_assum (qspec_then `n` mp_tac) >>
+  simp[EL_APPEND_EQN] >> strip_tac >> gvs[EL_APPEND_EQN] >>
+  mp_tac (Q.INST [`ctx` |-> `ctx with lctx_dfg := graph`,
+    `actions` |-> `selected`, `inst` |-> `EL n bb.bb_instructions`, `transformed` |->
+    `load_elim_inst (ctx with lctx_dfg := graph) selected ll (EL n bb.bb_instructions)`]
+    load_elim_inst_changed) >>
+  impl_tac >- metis_tac[] >>
+  simp[] >> strip_tac >> gvs[mk_assign_inst_def, mk_nop_inst_def]
+QED
+
+Theorem le_round_unchanged_fetch:
+  lookup_block lbl fn.fn_blocks = SOME bb /\
+  lookup_block lbl (FST (load_elim_one su ctx g result original fn)).fn_blocks = SOME tb /\
+  get_instruction bb k = SOME i /\
+  (!graph selected ll. load_elim_inst (ctx with lctx_dfg := graph) selected ll i = i) ==>
+  get_instruction tb (LENGTH tb.bb_instructions - LENGTH bb.bb_instructions + k) = SOME i
+Proof
+  strip_tac >>
+  qpat_assum `lookup_block lbl fn.fn_blocks = SOME bb`
+    (strip_assume_tac o MATCH_MP (Q.INST [`su` |-> `su`, `ctx` |-> `ctx`, `g` |-> `g`,
+      `result` |-> `result`, `original` |-> `original`] le_round_block_coordinates)) >>
+  gvs[LIST_REL_EL_EQN, get_instruction_def, AllCaseEqs()] >>
+  qpat_x_assum `!n. n < LENGTH _ ==> _` (qspec_then `k` mp_tac) >>
+  simp[EL_APPEND_EQN] >> metis_tac[]
 QED
 
 Triviality le_round_body_phi_prefix:

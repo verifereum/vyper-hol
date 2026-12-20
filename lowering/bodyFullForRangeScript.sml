@@ -5729,10 +5729,11 @@ Resume range_full_round_with_entry[backedge]:
      rpt conj_tac >> first_assum (ACCEPT_TAC o
            SRULE [lookup_var_def, allocas_from_def])) >>
   `ctx_has_dalloca ctx ==> allocas_below_fmp at_incr` by
-    (qpat_assum `ctx_has_dalloca ctx ==> allocas_below_fmp t'` mp_tac >>
-     Cases_on `landing_raw = INL ()` >>
-     pop_assum (fn th => simp[NoAsms, th, Abbr `at_incr`, jump_to_def, allocas_below_fmp_def]) >>
-     POP_ASSUM_LIST (K ALL_TAC) >> metis_tac[]) >>
+    (`allocas_below_fmp at_incr <=> allocas_below_fmp t'` by
+       (Cases_on `landing_raw = INL ()` >>
+        pop_assum (fn th =>
+          simp[NoAsms, th, Abbr `at_incr`, jump_to_def, allocas_below_fmp_def])) >>
+     pop_assum SUBST1_TAC >> first_assum ACCEPT_TAC) >>
   `gas_origin_ptr_path retaint (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
      (t',G1,tn1) []
      (OK (jump_to cond_lbl (update_var cv (countw+1w) (update_var nv (countw+1w) at_incr))),
@@ -5944,9 +5945,11 @@ Resume range_full_round_with_entry[backedge]:
         pop_assum (fn th => simp[NoAsms, Abbr `at_incr`, th,
           gasOriginGhostSitePlacementTheory.ghost_sites_placed_jump_to]) >>
         first_assum ACCEPT_TAC) >>
-     qpat_assum `ghost_sites_placed ctx G1 at_incr` (mp_tac o REWRITE_RULE [ghost_sites_placed_def]) >>
-     simp[NoAsms, ghost_sites_placed_def, FLOOKUP_DRESTRICT, AllCaseEqs()] >>
-     metis_tac[]) >>
+     irule ghostSitePlacementTheory.ghost_sites_placed_mono >>
+     qexists_tac `at_incr` >>
+     simp[NoAsms, jump_to_def, update_var_def, DRESTRICT_DRESTRICT] >>
+     irule ghostSitePlacementTheory.ghost_sites_placed_restrict >>
+     first_assum ACCEPT_TAC) >>
   conj_tac
   >- (qpat_assum `keep_ctor ==> ctor_immutable_kept _ _ _ _ _ _ t' tn1` mp_tac >>
       qpat_assum `cenv.ce_modules = mods` (fn eq => PURE_REWRITE_TAC [eq]) >>

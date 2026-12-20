@@ -34,10 +34,12 @@ QED
 
 Theorem entry_checks_start_allocation_resources_at:
   dispatch_entry_frame lo initial s /\ abi_alloca_history code s /\ vars_pc_only s t ==>
-  t.vs_alloca_next = lo /\ alloca_inv t /\ abi_alloca_history code t
+  dispatch_entry_frame lo initial t /\ t.vs_alloca_next = lo /\
+  alloca_inv t /\ abi_alloca_history code t
 Proof
   strip_tac >> drule_all dispatch_entry_frame_vars_pc_suffix >>
-  disch_then (strip_assume_tac o MATCH_MP registration_start_resources_at) >>
+  disch_then (fn frame =>
+    assume_tac frame >> strip_assume_tac (MATCH_MP registration_start_resources_at frame)) >>
   metis_tac[abi_alloca_history_frame, vars_pc_only_allocas]
 QED
 
@@ -60,8 +62,7 @@ Proof
   disch_tac >>
   irule frag_exec_conseq >> goal_assum (drule_at Any) >> simp[] >>
   rpt strip_tac >>
-  drule_all_then strip_assume_tac entry_checks_start_allocation_resources_at >>
-  drule_all dispatch_entry_frame_vars_pc_suffix >> simp[]
+  drule_all_then strip_assume_tac entry_checks_start_allocation_resources_at >> simp[]
 QED
 
 Theorem entry_root_frontier_at:

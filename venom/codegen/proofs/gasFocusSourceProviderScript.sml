@@ -1,9 +1,11 @@
 Theory gasFocusSourceProvider
 Ancestors
+  fmpCodeEndOriginProps[qualified,ignore_grammar]
   ptrSafeRun[qualified] venomInstProps[qualified,ignore_grammar] lowerDloadSourceInterface[qualified,ignore_grammar] lowerDloadSafetyKernel[qualified,ignore_grammar]
   gasFocusFmpCutFieldMemory[qualified,ignore_grammar] contextActiveInstProps
   gasFocusLowerDloadControlEntryExact[qualified,ignore_grammar]
   o1CodeEndFmpTransport[qualified,ignore_grammar]
+  o2UnitShapeProps[qualified,ignore_grammar]
   o1CodeEndSimplifyCfgTransport[qualified,ignore_grammar]
   o1CodeEndSsaTransport[qualified,ignore_grammar]
   o1CodeEndSueTransport[qualified,ignore_grammar]
@@ -540,7 +542,7 @@ Proof
         (simp[o2UnitShapeDefsTheory.fn_shape_ok_at_o1] >>
          `MEM fn C3.ctx_functions` by metis_tac[lookup_function_MEM] >>
          fs[o1_ctx_shape_def, EVERY_MEM, o1_fn_shape_def]) >>
-      drule o1CodeEndFmpTransportTheory.fn_shape_ok_at_dalloca_label_free >> strip_tac >>
+      drule o2UnitShapePropsTheory.fn_shape_ok_at_dalloca_label_free >> strip_tac >>
       `code_end_var fn x` by
         (drule o1CodeEndFmpTransportTheory.fmp_code_end_var_backward >> metis_tac[]) >>
       `IS_SOME (lookup_var x s)` by fs[] >>
@@ -2412,70 +2414,6 @@ Proof
   rpt conj_tac >> first_assum ACCEPT_TAC
 QED
 
-(* Two adjacent kept instructions remain adjacent: neither is a reclaim
-   point, and root installation cannot split this pair. *)
-
-Theorem focus_c4_code_end_seed_origin[local]:
-  fmp_stage_lowered infos ctx runner f g /\ pre_fmp_syntax_ok f /\
-  (!i l. MEM i (fn_insts f) /\ i.inst_opcode = DALLOCA ==>
-    ~MEM (Label l) i.inst_operands) /\
-  MEM j (fn_insts g) /\ j.inst_opcode = ADD /\
-  j.inst_operands = [Label "code_end"; op] ==>
-  MEM j (fn_insts f)
-Proof
-  strip_tac >> drule_all o1CodeEndFmpTransportTheory.fmp_stage_lowered_inst_origin >>
-  disch_then (DISJ_CASES_THEN2 assume_tac
-    (qx_choosel_then [`ef`, `ec`, `sp`, `s1`, `info`, `users`, `oldpc`, `suffix`,
-       `root`, `newpc`, `s2`, `plan`, `roots`, `s3`, `blocks`, `s4`]
-       (map_every assume_tac o CONJUNCTS)))
-  >- simp[fn_insts_def] >>
-  drule_all fmp_make_root_layout_opaque_shape >> strip_tac >>
-  `MEM j (fn_insts_blocks blocks)` by
-    (qpat_x_assum `MEM j (fn_insts_blocks blocks) \/ _`
-       (DISJ_CASES_THEN2 ACCEPT_TAC (DISJ_CASES_THEN assume_tac))
-     >- (qpat_assum `!i. MEM i (OPTION_TO_LIST root) ==>
-                         MEM i.inst_opcode [INITIAL_FMP; FMP_PARAM]`
-          (qspec_then `j` mp_tac) >>
-        (gvs[listTheory.MEM])) >>
-     qpat_x_assum `MEM j (OPTION_TO_LIST newpc) \/ _`
-       (DISJ_CASES_THEN assume_tac)
-     >- (qpat_assum `!i. MEM i (OPTION_TO_LIST newpc) ==> i.inst_opcode = RETPC_PARAM`
-          (qspec_then `j` mp_tac) >> gvs[]) >>
-     qpat_assum `(if _ then _ else _) = SOME (roots,s3)` mp_tac >>
-     simp[AllCaseEqs(), FLOOKUP_EMPTY] >> strip_tac >> gvs[FLOOKUP_EMPTY] >>
-     drule_all fmpEntryRootPhaseTheory.fmp_make_entry_roots_bound >> simp[]) >>
-  qpat_x_assum `MEM j (fn_insts_blocks blocks)` mp_tac >>
-  pure_rewrite_tac[fn_insts_blocks_MEM] >> strip_tac >>
-  drule_all fmp_lower_blocks_origin >> strip_tac
-  >- (rename1 `fmp_lower_inst _ _ _ _ src_inst = SOME _` >>
-      `MEM src_inst (fn_insts ef)` by
-        (simp[fn_insts_def, fn_insts_blocks_MEM] >> metis_tac[]) >>
-      `MEM src_inst (fn_insts f)` by
-        (qpat_assum `ef = strip_dalloca_restores f` (fn th =>
-           qpat_assum `MEM src_inst (fn_insts ef)`
-             (mp_tac o REWRITE_RULE
-               [th, fmpRestoreErasePropsTheory.strip_dalloca_restores_insts])) >>
-         simp[MEM_FILTER]) >>
-      gvs[fmp_lower_inst_def, AllCaseEqs(), mk_inst_def] >> metis_tac[MEM]) >>
-  gvs[mk_inst_def]
-QED
-
-Theorem focus_c4_protected_uses_origin[local]:
-  fmp_stage_lowered infos ctx runner f g /\ pre_fmp_syntax_ok f /\
-  middle_code_end_lifetime f /\ code_end_var f x ==>
-  !j. MEM j (fn_insts g) /\ (MEM x j.inst_outputs \/ MEM (Var x) j.inst_operands) ==>
-      MEM j (fn_insts f)
-Proof
-  strip_tac >>
-  gvs[middle_code_end_lifetime_def] >>
-  first_x_assum drule >> strip_tac >>
-  `!i. MEM i (fn_insts f) /\ MEM (Var x) i.inst_operands ==>
-    i.inst_opcode = CODECOPY` by
-    (simp[fn_insts_def, fn_insts_blocks_MEM] >> metis_tac[]) >>
-  rpt strip_tac >> irule o1CodeEndFmpTransportTheory.fmp_lowered_protected_origin >>
-  metis_tac[MEM]
-QED
-
 Theorem focus_c4_code_end_var_backward[local]:
   !g x. code_end_var g x ==> !infos ctx runner f.
     fmp_stage_lowered infos ctx runner f g /\ pre_fmp_syntax_ok f /\
@@ -2483,13 +2421,19 @@ Theorem focus_c4_code_end_var_backward[local]:
       ~MEM (Label l) i.inst_operands) /\
     middle_code_end_lifetime f ==> code_end_var f x
 Proof
-  Induct_on `code_end_var` >> rpt strip_tac
-  >- metis_tac[focus_c4_code_end_seed_origin, code_end_var_rules] >>
-  rename1 `inst.inst_operands = [Var y]` >>
-  `code_end_var f y` by metis_tac[] >>
-  `MEM (Var y) inst.inst_operands` by simp[MEM] >>
-  `MEM inst (fn_insts f)` by metis_tac[focus_c4_protected_uses_origin] >>
-  metis_tac[code_end_var_rules]
+  rpt strip_tac >>
+  `!y. code_end_var f y ==> ~fmpStepStack$fmp_dalloca_output f y` by
+    (rpt strip_tac >>
+     qpat_x_assum `fmpStepStack$fmp_dalloca_output f y`
+       (strip_assume_tac o REWRITE_RULE [fmpStepStackTheory.fmp_dalloca_output_def]) >>
+     qpat_assum `middle_code_end_lifetime f`
+       (mp_tac o REWRITE_RULE [middle_code_end_lifetime_def]) >>
+     disch_then drule >> strip_tac >>
+     qpat_assum `!k. MEM k (fn_insts f) /\ MEM _ k.inst_outputs ==> _`
+       (qspec_then `inst` mp_tac) >>
+     impl_tac >- simp[] >> disch_then SUBST_ALL_TAC >> gvs[]) >>
+  drule fmpCodeEndOriginPropsTheory.fmp_code_end_var_backward_no_dalloca >>
+  disch_then (qspecl_then [`infos`, `ctx`, `runner`, `f`] mp_tac) >> simp[]
 QED
 
 Theorem focus_c4_lowered_lifetime[local]:
@@ -2500,39 +2444,13 @@ Theorem focus_c4_lowered_lifetime[local]:
     ~MEM (Label l) i.inst_operands) /\
   middle_code_end_lifetime f ==> middle_code_end_lifetime g
 Proof
-  strip_tac >> simp[middle_code_end_lifetime_def] >> gen_tac >> strip_tac >>
-  `code_end_var f x` by metis_tac[focus_c4_code_end_var_backward] >>
-  `!j. MEM j (fn_insts g) /\ (MEM x j.inst_outputs \/ MEM (Var x) j.inst_operands) ==>
-      MEM j (fn_insts f)` by metis_tac[focus_c4_protected_uses_origin] >>
-  fs[middle_code_end_lifetime_def] >>
-  first_x_assum drule >> strip_tac >>
-  qexistsl [`d`, `op`] >> simp[] >> rpt conj_tac
-  >- (qpat_assum `MEM d (fn_insts f)`
-         (mp_tac o REWRITE_RULE [fn_insts_def, fn_insts_blocks_MEM]) >>
-      strip_tac >> rename1 `MEM d b.bb_instructions` >>
-      `lookup_block b.bb_label f.fn_blocks = SOME b` by metis_tac[wf_lookup_block] >>
-      `?i. i < LENGTH b.bb_instructions /\ d = EL i b.bb_instructions` by
-        metis_tac[MEM_EL] >>
-      `pre_fmp_opcode d.inst_opcode /\ ~MEM d.inst_opcode [DALLOCA; INVOKE; RETPC_PARAM]` by
-        simp[fmpRestoreCheckTheory.pre_fmp_opcode_def] >>
-      drule_all fmp_stage_kept_inst >> strip_tac >>
-      simp[fn_insts_def, fn_insts_blocks_MEM] >>
-      metis_tac[EL_MEM, lookup_block_MEM]) >>
-  rpt gen_tac >> strip_tac >>
-  `MEM j (fn_insts g)` by (simp[fn_insts_def, fn_insts_blocks_MEM] >> metis_tac[]) >>
-  `MEM j (fn_insts f)` by metis_tac[] >>
-  qpat_x_assum `MEM j (fn_insts f)`
-    (qx_choose_then `src` strip_assume_tac o REWRITE_RULE [fn_insts_def, fn_insts_blocks_MEM]) >>
-  `lookup_block src.bb_label f.fn_blocks = SOME src` by metis_tac[wf_lookup_block] >>
-  qpat_assum `!bb j. _ ==> j.inst_opcode = CODECOPY /\ _` (qspecl_then [`src`, `j`] mp_tac) >>
-  (impl_tac >- simp[]) >> strip_tac >>
-  qpat_x_assum `src.bb_instructions = _`
-    (assume_tac o REWRITE_RULE [GSYM APPEND_ASSOC, APPEND]) >>
-  drule_all o1CodeEndFmpTransportTheory.fmp_code_end_adjacent >> strip_tac >>
-  `MEM bg g.fn_blocks` by metis_tac[lookup_block_MEM] >>
-  `MEM j bg.bb_instructions` by simp[] >>
-  `bb = bg` by metis_tac[inst_in_unique_block] >>
-  fs[APPEND] >> metis_tac[]
+  strip_tac >>
+  `!x. code_end_var g x ==> code_end_var f x` by
+    (rpt strip_tac >> drule focus_c4_code_end_var_backward >>
+     disch_then (qspecl_then [`infos`, `ctx`, `runner`, `f`] mp_tac) >> simp[]) >>
+  mp_tac (Q.INST [`infos` |-> `infos`, `ctx` |-> `ctx`, `runner` |-> `runner`,
+    `f` |-> `f`, `g` |-> `g`] o1CodeEndFmpTransportTheory.fmp_lowered_lifetime_transport) >>
+  simp[]
 QED
 
 Theorem focus_c4_actual_lowered[local]:
@@ -2565,7 +2483,7 @@ Proof
   `fn_shape_ok_at ShapeO1 src` by
     fs[o2UnitShapeDefsTheory.fn_shape_ok_at_o1, o1_ctx_shape_def,
        EVERY_MEM, o1_fn_shape_def] >>
-  drule o1CodeEndFmpTransportTheory.fn_shape_ok_at_dalloca_label_free >> strip_tac >>
+  drule o2UnitShapePropsTheory.fn_shape_ok_at_dalloca_label_free >> strip_tac >>
   irule focus_c4_lowered_lifetime >> conj_tac
   >- (fs[o1_ctx_shape_def, EVERY_MEM, o1_fn_shape_def, wf_function_def] >> metis_tac[]) >>
   qexistsl [`observed.cu_context`, `src`, `infos`, `runner`] >>

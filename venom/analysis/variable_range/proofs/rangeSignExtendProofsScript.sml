@@ -1,58 +1,7 @@
 Theory rangeSignExtendProofs
 Ancestors
   rangeEvalProofs rangeEvalDefs valueRangeDefs valueRangeProofs
-  venomExecSemantics intBits vyperValueOperation rangeEvalSubProofs
-
-Theorem i2w_signed_int_mod_sign_extend:
-  !j x. j <= 30 ==>
-        (integer_word$i2w (signed_int_mod (8 * (j + 1)) x) : bytes32) =
-        sign_extend (n2w j) (integer_word$i2w x)
-Proof
-  rpt strip_tac >>
-  `fcp$dimindex (:256) = 256` by simp[fcpLib.INDEX_CONV ``fcp$dimindex(:256)``] >>
-  `w2n (n2w j : bytes32) = j` by simp[wordsTheory.w2n_n2w, wordsTheory.dimword_def] >>
-  simp[sign_extend_def, signed_int_mod_def] >>
-  qabbrev_tac `b = 8 * (j + 1)` >>
-  `0 < b /\ b < 256 /\ 8 * j + 7 = b - 1 /\ 8 * j + 8 = b` by
-    simp[Abbr `b`] >>
-  asm_rewrite_tac[] >>
-  `(1w:bytes32) << b - 1w = n2w (2 ** b - 1)` by
-    (`(1w:bytes32) << b = n2w (2 ** b)` by simp[wordsTheory.word_lsl_n2w] >>
-     simp[wordsTheory.n2w_sub]) >>
-  `(integer_word$i2w x >>> (b - 1) && 1w = (1w:bytes32)) <=>
-   (integer_word$i2w x : bytes32) ' (b - 1)` by
-    (irule lsr_and_1 >> simp[]) >>
-  asm_rewrite_tac[] >>
-  `(integer_word$i2w (x % &(2 ** b)) : bytes32) =
-   integer_word$i2w x && n2w (2 ** b - 1)` by
-    (irule i2w_mod_pow2 >> simp[]) >>
-  `0 <= x % &(2 ** b) /\ x % &(2 ** b) < &(2 ** b)` by
-    (mp_tac (Q.SPECL [`x`, `&(2 ** b)`] integerTheory.INT_MOD_BOUNDS) >> simp[]) >>
-  qabbrev_tac `rm = x % &(2 ** b)` >>
-  `?tn. rm = &tn` by metis_tac[integerTheory.NUM_POSINT_EXISTS] >>
-  `tn < 2 ** b` by fs[] >>
-  qpat_x_assum `integer_word$i2w rm = _` mp_tac >>
-  asm_rewrite_tac[integer_wordTheory.i2w_pos] >> strip_tac >>
-  `(integer_word$i2w x : bytes32) ' (b - 1) =
-   (integer_word$i2w x && n2w (2 ** b - 1) : bytes32) ' (b - 1)` by
-    simp[wordsTheory.word_and_def, fcpTheory.FCP_BETA,
-         wordsTheory.word_index, bitTheory.BIT_EXP_SUB1] >>
-  `(n2w tn : bytes32) ' (b - 1) <=> 2 ** (b - 1) <= tn` by
-    (simp[wordsTheory.word_index] >> irule bit_top >> simp[]) >>
-  `(integer_word$i2w x : bytes32) ' (b - 1) <=> 2 ** (b - 1) <= tn` by
-    (qpat_x_assum `integer_word$i2w x ' _ <=> (_ && _) ' _` SUBST1_TAC >>
-     qpat_x_assum `n2w tn = _` (SUBST1_TAC o SYM) >> asm_rewrite_tac[]) >>
-  `&tn >= (&(2 ** (b - 1)) : int) <=> 2 ** (b - 1) <= tn` by
-    simp[integerTheory.INT_GE, integerTheory.INT_LE] >>
-  qpat_assum `&tn >= _ <=> _` (fn th1 =>
-    qpat_assum `integer_word$i2w x ' _ <=> 2 ** _ <= tn` (fn th2 =>
-      ONCE_REWRITE_TAC [th1, th2])) >>
-  Cases_on `2 ** (b - 1) <= tn` >> pure_asm_rewrite_tac[COND_CLAUSES]
-  >- (REWRITE_TAC[GSYM i2w_sub, integer_wordTheory.i2w_pos] >>
-      qpat_x_assum `n2w tn = _` SUBST1_TAC >> irule neg_mask >> simp[]) >>
-  REWRITE_TAC[integer_wordTheory.i2w_pos] >>
-  qpat_x_assum `n2w tn = _` ACCEPT_TAC
-QED
+  venomExecSemantics intBits vyperValueOperation intSignExtend
 
 Triviality sign_extend_mod:
   ∀j x. j < 32 ⇒

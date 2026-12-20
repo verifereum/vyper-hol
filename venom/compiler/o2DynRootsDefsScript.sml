@@ -120,3 +120,25 @@ Definition frame_visits_def:
   frame_visits p (vs : list_visit list) =
     FILTER (\((q,d,id),f,i,s). q = p) vs
 End
+
+Definition le_nonmemory_opcodes_def:
+  le_nonmemory_opcodes = [SLOAD; SSTORE; TLOAD; TSTORE; CALLDATALOAD; DLOAD]
+End
+
+Definition non_mem_addr_ok_def:
+  non_mem_addr_ok fn (roots : string set) <=>
+    let pv = pointer_derived_vars fn roots in
+    !inst v rest.
+      MEM inst (fn_insts fn) /\
+      MEM inst.inst_opcode le_nonmemory_opcodes /\
+      inst.inst_operands = Var v :: rest ==>
+      v NOTIN pv
+End
+
+Definition non_ptr_store_ok_def:
+  non_ptr_store_ok fn (roots : string set) <=>
+    !inst a v.
+      MEM inst (fn_insts fn) /\ inst.inst_opcode = MSTORE /\
+      inst.inst_operands = [a; Var v] ==>
+      v NOTIN pointer_derived_vars fn roots
+End

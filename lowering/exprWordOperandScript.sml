@@ -397,10 +397,8 @@ Proof
   >~ [`Len`] >- metis_tac[word_builtin_len]
   >~ [`MethodId`] >- metis_tac[word_builtin_method_id]
   >~ [`compile_builtin_dispatch_body _ _ _ _ Shift _ _ = _`] >-
-    (gvs[compile_builtin_dispatch_body_def, LET_THM] >>
-     rpt (pairarg_tac >> gvs[]) >>
-     irule as_stack_val_word_result_ok >> goal_assum (drule_at Any) >>
-     metis_tac[compile_shift_safe_operand])
+    (drule shift_dispatch_safe_operand >> simp[word_result_ok_def] >>
+     strip_tac >> gvs[word_result_ok_def])
   >~ [`NamedConst`] >-
     (gvs[well_typed_expr_def, well_typed_builtin_app_def] >>
      gvs[compile_builtin_dispatch_body_def, LET_THM] >>
