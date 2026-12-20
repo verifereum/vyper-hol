@@ -65,6 +65,8 @@ Ancestors
   o2LateFmp[qualified,ignore_grammar] o2LateMakeSsa[qualified,ignore_grammar]
   o2LatePhiElim[qualified,ignore_grammar] o2LateSccp[qualified,ignore_grammar]
   o2LateSimplifyCfg[qualified,ignore_grammar] o2LateMemMerge[qualified,ignore_grammar]
+  (* O2 AssignElimination and RemoveUnused keep-run proofs *)
+  o2RunRemoveUnusedKeep[qualified,ignore_grammar]
   (* memory passes *)
   loadElim o2DynRootsDefs loadElimRootDominance loadElimFrameVisits loadElimTableRootFresh
   loadElimDynArith loadElimTraceOccurrences loadElimDynRooted
