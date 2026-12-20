@@ -6,17 +6,6 @@ Ancestors
   loadElimPaddedCalls loadElimPaddedNoncall loadElimMemoryRel
   venomExecSemantics venomInst venomState venomWf list
 
-Theorem mid_fn_rel_strengthen_guard:
-  mid_fn_rel Guard X X' g g' /\ (!s. Guard' X g s ==> Guard X g s) ==>
-  mid_fn_rel Guard' X X' g g'
-Proof
-  strip_tac >> simp[mid_fn_rel_def] >> rpt gen_tac >> strip_tac >>
-  qpat_x_assum `mid_fn_rel Guard X X' g g'` mp_tac >>
-  simp[mid_fn_rel_def] >>
-  disch_then (qspecl_then [`s`, `t`] mp_tac) >>
-  simp[] >> metis_tac[]
-QED
-
 Triviality callee_first_scope:
   callee_first names fns /\ MEM fn fns /\
   (fn.fn_name = g \/ list_precedes fn.fn_name g names) ==>
@@ -48,8 +37,8 @@ QED
 
 Theorem stretch_contexts_agree_on_callees:
   (form p g).fn_name = g /\ (form q g).fn_name = g /\
-  callee_first (ctx_fn_names C) (MAP (form 56) (ctx_fn_names C)) ==>
-  ctx_agree (\h. list_precedes h g (ctx_fn_names C))
+  callee_first names (MAP (form 56) (ctx_fn_names C)) ==>
+  ctx_agree (\h. list_precedes h g names)
     (stretch_ctx C form p g) (stretch_ctx C form q g)
 Proof
   simp[ctx_agree_def] >> rpt strip_tac >>
@@ -65,8 +54,8 @@ QED
 
 Theorem stretch_function_callee_scope:
   MEM g (ctx_fn_names C) /\ (form p g).fn_name = g /\
-  callee_first (ctx_fn_names C) (MAP (form p) (ctx_fn_names C)) ==>
-  fn_calls_within (\h. list_precedes h g (ctx_fn_names C)) (form p g)
+  callee_first names (MAP (form p) (ctx_fn_names C)) ==>
+  fn_calls_within (\h. list_precedes h g names) (form p g)
 Proof
   strip_tac >> irule callee_first_scope >> simp[] >>
   qexists_tac `MAP (form p) (ctx_fn_names C)` >>
@@ -108,7 +97,7 @@ Proof
   simp[] >> metis_tac[analysisSimProofsBaseTheory.lift_result_error_left]
 QED
 
-Theorem mid_frame_same_function_control[local]:
+Theorem mid_frame_same_function_control:
   fn_entry_state fn s /\ fn_entry_state fn t /\
   s.vs_params = t.vs_params /\ s.vs_return_pc_token = t.vs_return_pc_token /\
   mid_frame_eq (s with vs_gas_readings := t.vs_gas_readings) t ==>
@@ -170,11 +159,11 @@ QED
 
 Theorem stretch_callee_continuation:
   (form p g).fn_name = g /\ (form q g).fn_name = g /\
-  callee_first (ctx_fn_names C) (MAP (form 56) (ctx_fn_names C)) /\
+  callee_first names (MAP (form 56) (ctx_fn_names C)) /\
   EVERY (\fn. EVERY (\i. i.inst_opcode <> MEMTOP) (fn_insts fn))
     (stretch_ctx C form p g).ctx_functions ==>
   mid_callee_continuation (stretch_ctx C form p g) (stretch_ctx C form q g) g
-    (\h. list_precedes h g (ctx_fn_names C))
+    (\h. list_precedes h g names)
 Proof
   strip_tac >> irule mid_callee_continuation_from_agreement >> simp[] >>
   irule stretch_contexts_agree_on_callees >> simp[]
