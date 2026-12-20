@@ -40,6 +40,7 @@ Ancestors unitLabelMapIdentity[qualified,ignore_grammar]
   venomExecSemantics o2M2vAoWalkEndpointsScratch o2M2vAoWalkOffsetScratch
   o2M2vMssaSccpBodyScratch o2M2vMssaSccpEdgeScratch o2M2vMssaSccpOrderScratch
   makeSsaCurrentCutInv o1FrameLockstep makeSsaPresortShape
+  o2M2vPhiSccpForcingScratch[qualified,ignore_grammar]
 
 (* ===== Common store-line transport ===== *)
 
@@ -9380,45 +9381,86 @@ Proof
   disch_tac >> disj2_tac >> drule_all m2v_ao_walk_add_forward >> simp[]
 QED
 
-(* PhiElimination, row 2 to 3. *)
-(* TEMPORARILY CHEATED - the line now counts every m2v_line_write clause and the
-   ADD-witness disjunct; the transport callback is widened to match.  Old proof
-   kept for the carries prover:
+Theorem m2v_phi_walk_counted_write[local]:
+  m2v_line_write 2 fn ao i ==>
+  (~is_pseudo i.inst_opcode /\ i.inst_opcode <> ASSIGN) /\
+  m2v_line_write 3 (phiTransform$transform_function fn) ao i
 Proof
-  gen_tac >> strip_tac >>
-  match_mp_tac (Q.INST [`f` |-> `fn`, `k` |-> `2`] m2v_store_line_transport) >>
-  conj_tac >- first_assum ACCEPT_TAC >> rpt gen_tac >>
-  disch_then (map_every assume_tac o CONJUNCTS) >>
-  `!v. m2v_addr_member 3 (phiTransform$transform_function fn) ao v ==>
-       m2v_addr_member 2 fn ao v` by
-    (mp_tac (Q.INST [`l` |-> `3`, `k` |-> `2`] m2v_phi_addr_back) >> simp[]) >>
-  `MEM a (fn_insts fn)` by
-    (mp_tac (Q.INST [`j` |-> `a`, `fn` |-> `fn`] m2v_phi_inst_origin) >> simp[]) >>
-  conj_tac
-  >- (simp[] >> qpat_x_assum `?st v x. _` strip_assume_tac >>
-      `MEM st (fn_insts fn)` by
-        (mp_tac (Q.INST [`j` |-> `st`, `fn` |-> `fn`] m2v_phi_inst_origin) >> simp[]) >>
-      qexistsl [`st`,`v`,`x`] >> simp[]) >>
-  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
-  drule_all (Q.INST [`out` |-> `phiTransform$transform_function fn`] m2v_phi_site_transport
-    |> SIMP_RULE (srw_ss()) []) >>
-  disch_then (CONJUNCTS_THEN2 assume_tac (CONJUNCTS_THEN2 assume_tac
-    (qx_choose_then `bb0` (qx_choose_then `j0` (map_every assume_tac o CONJUNCTS))))) >>
-  qexistsl [`bb0`,`j0`,`v`,`rest`,`path`] >> conj_tac
-  >- (simp[] >> metis_tac[]) >>
-  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
-  `?q. fn_path_inst_before (phiTransform$transform_function fn) path j q wi0` by metis_tac[] >>
-  qexistsl [`q`,`wi0`,`ops0`,`w0`] >> simp[] >>
-  mp_tac (Q.INST [`k` |-> `2`, `l` |-> `3`] m2v_phi_write_forward) >> simp[]
+  `!w. m2v_write_member 2 fn ao w ==>
+       m2v_write_member 3 (phiTransform$transform_function fn) ao w` by
+    simp[Q.INST [`k` |-> `2`, `l` |-> `3`] m2v_phi_write_forward] >>
+  simp[m2v_line_write_def] >> strip_tac
+  >- (conj_tac
+      >- (conj_tac >- metis_tac[m2v_mem_write_not_pseudo] >>
+          strip_tac >> fs[memLocDefsTheory.mem_write_ops_def]) >>
+      metis_tac[]) >>
+  simp[is_pseudo_def] >> metis_tac[]
 QED
-*)
+
+Theorem m2v_phi_walk_add_forward[local]:
+  wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn /\
+  m2v_add_witness 2 fn ao path NONE ==>
+  m2v_add_witness 3 (phiTransform$transform_function fn) ao path NONE
+Proof
+  simp[m2v_add_witness_def] >>
+  disch_then (CONJUNCTS_THEN2 ASSUME_TAC (CONJUNCTS_THEN2 ASSUME_TAC
+    (CONJUNCTS_THEN2 ASSUME_TAC strip_assume_tac))) >>
+  qabbrev_tac `P = \i:instruction. ~is_pseudo i.inst_opcode /\ i.inst_opcode <> ASSIGN` >>
+  mp_tac (Q.INST [`P` |-> `P`] m2v_phi_matching_blocks) >>
+  (impl_tac >- simp[Abbr `P`]) >>
+  disch_then (drule_then strip_assume_tac o CONJUNCT1) >>
+  `MEM i (FILTER P w_bb.bb_instructions)` by simp[MEM_FILTER,Abbr `P`,is_pseudo_def] >>
+  rename1 `FILTER P outbb.bb_instructions = FILTER P w_bb.bb_instructions` >>
+  `MEM i outbb.bb_instructions` by metis_tac[MEM_FILTER] >>
+  `m2v_write_member 3 (phiTransform$transform_function fn) ao m` by
+    simp[Q.INST [`k` |-> `2`, `l` |-> `3`] m2v_phi_write_forward] >>
+  qexistsl [`outbb`,`i`,`x`,`y`,`m`] >> gvs[] >>
+  disj2_tac >> qexists `n` >> simp[] >>
+  metis_tac[o2M2vPhiSccpForcingScratchTheory.m2v_phi_branch_forces_walk_forward]
+QED
+
+(* PhiElimination, row 2 to 3. *)
 Theorem m2v_store_line_phi_elim_carry:
   !fn.
     wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn /\
     m2v_store_line 2 fn ==>
     m2v_store_line 3 (phiTransform$transform_function fn)
 Proof
-  cheat
+  gen_tac >> disch_then (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC) >>
+  match_mp_tac (Q.INST [`f` |-> `fn`, `k` |-> `2`] m2v_store_line_transport) >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  rpt gen_tac >> disch_then (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC) >>
+  `!v. m2v_addr_member 3 (phiTransform$transform_function fn) ao v ==>
+       m2v_addr_member 2 fn ao v` by
+    simp[Q.INST [`l` |-> `3`, `k` |-> `2`] m2v_phi_addr_back] >>
+  `MEM a (fn_insts fn)` by
+    (mp_tac (Q.INST [`j` |-> `a`] m2v_phi_inst_origin) >> simp[]) >>
+  qexistsl [`a`,`ao`] >> conj_tac
+  >- (simp[] >> qpat_x_assum `?st v x. _` strip_assume_tac >>
+      `MEM st (fn_insts fn)` by
+        (mp_tac (Q.INST [`j` |-> `st`] m2v_phi_inst_origin) >> simp[]) >>
+      qexistsl [`st`,`v`,`x`] >> simp[]) >>
+  rpt gen_tac >> disch_then (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC) >>
+  qabbrev_tac `out = phiTransform$transform_function fn` >>
+  qabbrev_tac `P = \i:instruction. ~is_pseudo i.inst_opcode /\ i.inst_opcode <> ASSIGN` >>
+  `P (EL j bb.bb_instructions)` by fs[Abbr `P`,is_pseudo_def] >>
+  `!i. P i ==> ~is_pseudo i.inst_opcode /\ i.inst_opcode <> ASSIGN` by simp[Abbr `P`] >>
+  `out = phiTransform$transform_function fn` by simp[Abbr `out`] >>
+  `is_fn_path fn path /\ fn_entry_label fn = fn_entry_label out` by
+    metis_tac[phiSsaTheory.phi_transform_path,phiSsaTheory.phi_transform_entry_label] >>
+  drule_all (Q.INST [`P` |-> `P`] m2v_phi_filtered_site) >>
+  disch_then (qx_choosel_then [`bb0`,`j0`] (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC)) >>
+  qpat_x_assum `out = phiTransform$transform_function fn` kall_tac >>
+  qexistsl [`bb0`,`j0`,`v`,`rest`,`path`] >> conj_tac
+  >- (`P a` by simp[Abbr `P`,is_pseudo_def] >> simp[] >> metis_tac[]) >>
+  conj_tac
+  >- (rpt gen_tac >> strip_tac >> disj1_tac >>
+      drule m2v_phi_walk_counted_write >> strip_tac >>
+      `P wi0` by simp[Abbr `P`] >>
+      `?q. fn_path_inst_before out path j q wi0` by metis_tac[] >>
+      qexistsl [`q`,`wi0`] >> simp[Abbr `out`]) >>
+  disch_tac >> disj2_tac >> simp[Abbr `out`] >>
+  drule_all m2v_phi_walk_add_forward >> simp[]
 QED
 
 (* AffineFolding, row 3 to 4. *)
