@@ -497,3 +497,59 @@ Proof
   qpat_assum `!j. LENGTH (le_occ_visits pre) < j /\ _ ==> _`
     (qspec_then `step_index` match_mp_tac) >> decide_tac
 QED
+
+Theorem le_table_root_sites_stable_from_generator:
+  wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn /\ first_block_no_phi fn /\
+  fn_entry_state fn s /\
+  le_configured_context ctx /\ ctx.lctx_dfg = dfg_build_function fn /\
+  ctx.lctx_bp = bp_analyze (cfg_analyze fn) fn /\
+  vs = frame_visits [] (trace_function fuel X fn s) /\ vs = prefix ++ suffix /\
+  LIST_REL (\(i,u) (e,f,j,v). f = fn /\ i = j /\ u = v)
+    ((le_occ_visits pre ++ [(gen,u)]) ++ le_occ_visits mid ++ [(inst,t)]) prefix /\
+  key = LK_Loc ml /\ ml.ml_alloca = SOME (Allocation aid) /\
+  allocation_is_dynamic ctx.lctx_dfg (Allocation aid) /\
+  key IN FDOM (unwrap_load_lattice
+    (df_at NONE (load_analyze ctx fn) t.vs_current_bb t.vs_inst_idx)) /\
+  le_transfer_generates ctx gen key op /\
+  (!bb n k v w value. MEM (StepOcc bb n k v w) mid ==>
+     ~le_transfer_generates ctx (EL n bb.bb_instructions) key value) ==>
+  !j n. LENGTH (le_occ_visits pre) <= j /\
+        j <= SUC (LENGTH (le_occ_visits pre)) + LENGTH (le_occ_visits mid) ==>
+    FLOOKUP (roots_at vs j).re_counts aid =
+      FLOOKUP (roots_at vs (LENGTH (le_occ_visits pre))).re_counts aid /\
+    FLOOKUP (roots_at vs j).re_sites (aid,n) =
+      FLOOKUP (roots_at vs (LENGTH (le_occ_visits pre))).re_sites (aid,n)
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  mp_tac (Q.INST [`fn` |-> `fn`, `ctx` |-> `ctx`, `vs` |-> `vs`,
+    `s` |-> `s`, `X` |-> `X`, `fuel` |-> `fuel`, `prefix` |-> `prefix`,
+    `suffix` |-> `suffix`, `pre` |-> `pre`, `gen` |-> `gen`, `u` |-> `u`,
+    `mid` |-> `mid`, `inst` |-> `inst`, `t` |-> `t`, `key` |-> `key`,
+    `ml` |-> `ml`, `aid` |-> `aid`] le_table_root_sites_stable) >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >> strip_tac >>
+  qabbrev_tac `k = LENGTH (le_occ_visits pre)` >>
+  `k < LENGTH vs /\ ?e. EL k vs = (e,fn,gen,u)` by
+    (qpat_assum `LIST_REL _ _ prefix`
+       (mp_tac o Q.INST [`k` |-> `k`, `suffix` |-> `suffix`] o
+        MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO] frame_history_trace_prefix_index)) >>
+     simp[Abbr `k`, EL_APPEND_EQN]) >>
+  pop_assum strip_assume_tac >>
+  `dyn_alloc_site gen u = NONE` by
+    (fs[le_transfer_generates_def] >>
+     imp_res_tac le_configured_load_opcode >>
+     imp_res_tac le_configured_store_opcode >> gvs[dyn_alloc_site_def]) >>
+  `(roots_at vs (SUC k)).re_counts = (roots_at vs k).re_counts /\
+   (roots_at vs (SUC k)).re_sites = (roots_at vs k).re_sites` by
+    (`roots_at vs (SUC k) =
+      visit_roots (gen_step gen u (roots_at vs k)) (EL (SUC k) vs)` by
+       simp[roots_at_def, TAKE_SUC, FOLDL_APPEND, visit_step_def] >>
+     pop_assum SUBST1_TAC >>
+     qabbrev_tac `next = EL (SUC k) vs` >>
+     PairCases_on `next` >>
+     simp[visit_roots_def, entry_roots_def, gen_step_def] >>
+     rpt CASE_TAC >> simp[]) >>
+  rpt gen_tac >> strip_tac >>
+  Cases_on `j = k` >- simp[] >>
+  `SUC k <= j` by decide_tac >>
+  res_tac >> simp[]
+QED
