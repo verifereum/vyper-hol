@@ -60,11 +60,12 @@ entry world.
 ## S4: O1 simulation and halting CREATE
 
 - Contract: `o1StaticPipelineCorrect.run_venom_pipeline_correct`
-- Ordinary execution supplies simulation and the lowered-memory invariant.
-  The static-abort case supplies simulation and memory facts outside the
-  static prefix. The halting-CREATE case supplies a joint trace to the
-  exemption. Both exceptional cases give a source exceptional halt on
-  termination.
+- Forward simulation holds in all three memory cases. The ordinary case gives
+  the lowered-memory invariant. The static-abort case gives memory facts
+  outside the static prefix. The halting-CREATE case gives a joint trace to
+  the exemption. In the latter two cases a terminating source run ends in
+  `ExHalt_abort`. The fixed-fuel theorem `run_venom_pipeline_fuel` also
+  preserves exact revert returndata.
 - Hypotheses crossing the boundary:
 - Producers:
 

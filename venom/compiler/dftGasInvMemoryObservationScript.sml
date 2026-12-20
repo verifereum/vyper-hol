@@ -370,19 +370,9 @@ Proof
     (qspecl_then [`srcpre`, `pseudos`, `s0`, `sS`] mp_tac
        (Q.INST [`b` |-> `inst::srcpost`, `ctx` |-> `C`] inv_ev_ftrace_slice) >>
      simp[APPEND_ASSOC]) >>
-  `sS.vs_inst_idx = LENGTH pseudos + LENGTH srcpre` by
-    metis_tac[inv_ev_ftrace_idx] >>
-  `get_instruction bb sS.vs_inst_idx = SOME inst` by
-    simp[get_instruction_def, EL_APPEND_EQN] >>
-  `active_inst fn start s0` by
-    (qpat_assum `ev_reachable orc initial C p d fn start s0`
-      (mp_tac o ONCE_REWRITE_RULE [ev_reachable_cases]) >> metis_tac[]) >>
-  `ALL_DISTINCT (fn_labels fn)` by fs[dft_fn_rel_def, wf_function_def] >>
-  drule_all active_inst_lookup_distinct >> strip_tac >>
-  `get_instruction bb s0.vs_inst_idx = SOME start` by metis_tac[optionTheory.SOME_11] >>
-  `bb.bb_label = s0.vs_current_bb` by metis_tac[lookup_block_label] >>
   `ev_reachable orc initial C p d fn inst sS` by
-    (irule inv_ev_prefix_reachable >> qexistsl_tac [`bb`,`start`,`LENGTH srcpre`,`s0`] >>
+    (irule inv_ev_ftrace_reaches_next >> conj_tac >- first_assum ACCEPT_TAC >>
+     qexistsl_tac [`srcpre`, `bb`, `start`, `pseudos`, `srcpost`, `s0`] >>
      simp[]) >>
   drule_all inv_lookup_normalized_observation_success >> strip_tac >>
   `EVERY (\x. dft_gas_swap_pair x inst) (FILTER (\i. ~MEM i consumed) srcpre) /\

@@ -594,19 +594,6 @@ Proof
   metis_tac[halt_run_shared_end]
 QED
 
-
-Theorem halt_next_clip:
-  next_inst (halt_clip_state n s) = halt_clip_state n (next_inst s)
-Proof
-  simp[next_inst_def, venom_state_component_equality]
-QED
-
-Theorem clip_update:
-  update_var v w (halt_clip_state n s) = halt_clip_state n (update_var v w s)
-Proof
-  simp[update_var_def, venom_state_component_equality]
-QED
-
 Theorem create_halt_exempt_no_memory_write:
   create_halt_exempt M fn s /\
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
