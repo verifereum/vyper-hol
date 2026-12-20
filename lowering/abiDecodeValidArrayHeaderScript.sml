@@ -434,7 +434,16 @@ Proof
         simp[Abbr `lp`, allocas_below_fmp_def]) >> simp[]) >>
   `!op. op IN ({pos;Var out';hi} UNION IMAGE Lit UNIV) ==>
     op_prov Gl op = NONE /\ op_taint tl op = {}` by
-    (Cases_on `pos` >> Cases_on `hi` >>
+    (qpat_assum `!x. not_fresh_at sa x ==> lookup_var x loaded = _ /\ _` mp_tac >>
+     qpat_assum `!x. pos = Var x \/ hi = Var x ==> _` mp_tac >>
+     qpat_assum `op_prov G pos = NONE` mp_tac >>
+     qpat_assum `op_taint tn pos = {}` mp_tac >>
+     qpat_assum `op_prov G hi = NONE` mp_tac >>
+     qpat_assum `op_taint tn hi = {}` mp_tac >>
+     qpat_assum `op_prov Gl (Var out') = NONE` mp_tac >>
+     qpat_assum `op_taint tl (Var out') = {}` mp_tac >>
+     POP_ASSUM_LIST kall_tac >>
+     Cases_on `pos` >> Cases_on `hi` >>
      simp[IN_IMAGE, DISJ_IMP_THM, FORALL_AND_THM] >>
      rpt strip_tac >> gvs[op_prov_def, op_taint_def]) >>
   drule_all abi_decode_scalar_run_frame >>

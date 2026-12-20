@@ -1,5 +1,6 @@
 Theory o2ContractCfgNormCursors
 Ancestors
+  o2DataLabelRefs
   o1ContractCfgNormJointCursors o1ContractCfgNormCursors o1ContractCfgNorm o2CfgNormShape
   o2DataLayout o2UnitShapeDefs o2CfgNormCut o2CfgNormPrimitive
   cfgNormSupplySim frameJointTransition venomFnInstsProofs

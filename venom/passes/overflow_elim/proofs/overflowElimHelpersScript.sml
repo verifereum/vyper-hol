@@ -16,7 +16,7 @@ Ancestors
   venomExecSemantics venomState venomInst venomWf
   venomInstProps venomExecProps
   execEquivParamProps
-  rangeAnalysisDefs rangeEvalDefs valueRangeDefs
+  rangeAnalysisDefs rangeEvalDefs valueRangeDefs valueRangeProofs
   rangeAnalysisProofs
   dfAnalyzeWidenDefs
   dfgDefs dfgAnalysisProps dfgSoundDefs dfgSoundProofs
@@ -30,12 +30,13 @@ Libs
    Section 2: The core arithmetic soundness argument
    ================================================================ *)
 
-(* Helper: range_nonneg + in_range ==> non-negative word value *)
+(* Nonnegative ranges bound the unsigned reading of the word. *)
 Theorem range_nonneg_in_range_nonneg_w2i:
-  !r w. range_nonneg r /\ in_range r w ==> 0 <= w2i w /\ w2i w <= vr_hi r
+  !r w. range_nonneg r /\ in_range r w ==>
+    vr_lo r <= &w2n w /\ &w2n w <= vr_hi r
 Proof
-  Cases_on `r` >> simp[range_nonneg_def, in_range_def, vr_hi_def] >>
-  rpt strip_tac >> Omega.OMEGA_TAC
+  Cases_on `r` >> simp[range_nonneg_def, vr_lo_def, vr_hi_def] >>
+  metis_tac[in_range_unsigned_bounds]
 QED
 
 (* Helper: non-negative w2i implies w2n = Num(w2i) *)
@@ -71,19 +72,11 @@ Theorem add_no_overflow_lt_zero:
 Proof
   rpt strip_tac >>
   imp_res_tac range_nonneg_in_range_nonneg_w2i >>
-  `w2n wx = Num (w2i wx)` by metis_tac[nonneg_w2i_eq_w2n] >>
-  `w2n wy = Num (w2i wy)` by metis_tac[nonneg_w2i_eq_w2n] >>
   `w2n wx + w2n wy < dimword (:256)` by
-    (`0 <= vr_hi xr /\ 0 <= vr_hi yr` by
-       (Cases_on `xr` >> Cases_on `yr` >>
-        fs[range_nonneg_def, vr_hi_def] >> Omega.OMEGA_TAC) >>
-     `Num (w2i wx) + Num (w2i wy) <= Num (vr_hi xr + vr_hi yr)` by
-       Omega.OMEGA_TAC >>
-     `Num (vr_hi xr + vr_hi yr) <= Num UINT256_MAX_int` by
-       Omega.OMEGA_TAC >>
-     `Num UINT256_MAX_int < dimword (:256)` by
-       (mp_tac Num_UINT256_MAX_int >> DECIDE_TAC) >>
-     DECIDE_TAC) >>
+    (`&(w2n wx + w2n wy) <= UINT256_MAX_int` by
+       (simp[integerTheory.INT_OF_NUM_ADD] >> intLib.ARITH_TAC) >>
+     `w2n wx + w2n wy <= Num UINT256_MAX_int` by intLib.ARITH_TAC >>
+     mp_tac Num_UINT256_MAX_int >> DECIDE_TAC) >>
   imp_res_tac wordsTheory.w2n_add_2 >>
   simp[bool_to_word_def]
 QED
@@ -100,13 +93,7 @@ Theorem sub_no_underflow_gt_zero:
 Proof
   rpt strip_tac >>
   imp_res_tac range_nonneg_in_range_nonneg_w2i >>
-  `0 <= w2i wx /\ 0 <= w2i wy` by simp[] >>
-  `w2n wx = Num (w2i wx)` by metis_tac[nonneg_w2i_eq_w2n] >>
-  `w2n wy = Num (w2i wy)` by metis_tac[nonneg_w2i_eq_w2n] >>
-  `w2n wy <= w2n wx` by
-    (Cases_on `xr` >> Cases_on `yr` >>
-     fs[range_nonneg_def, vr_lo_def, vr_hi_def, in_range_def] >>
-     Omega.OMEGA_TAC) >>
+  `w2n wy <= w2n wx` by intLib.ARITH_TAC >>
   `wy <=+ wx` by simp[wordsTheory.WORD_LS] >>
   imp_res_tac wordsTheory.word_sub_w2n >>
   simp[bool_to_word_def]

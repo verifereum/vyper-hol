@@ -38,7 +38,7 @@ Theorem ptr_focus_invoke_successor:
         entries |+ (LENGTH h,LENGTH ht))]) ++ snapshots)
       ((LENGTH h - 1,LENGTH ht - 1)::calls) ws /\
     (ptr_gap_scan bb n b).po_fn = f /\
-    (ptr_gap_scan bb n b).po_inst.inst_opcode <> NOP /\
+    (ptr_gap_scan bb n b).po_state.vs_inst_idx = zt.po_state.vs_inst_idx /\
     zt.po_inst = concretize_inst_with_positions (lp f)
       (ptr_gap_scan bb n b).po_inst
 Proof
