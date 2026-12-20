@@ -1068,35 +1068,6 @@ Proof
   disch_then drule_all >> strip_tac >> gvs[] >> metis_tac[]
 QED
 
-Triviality ircf_decode_read_exec_block:
-  get_instruction bb s.vs_inst_idx = SOME inst /\
-  MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
-  step_inst_base inst s = OK u /\
-  pure_decode_run instrs (u with vs_inst_idx := SUC s.vs_inst_idx) /\
-  SUC s.vs_inst_idx + LENGTH instrs <= LENGTH bb.bb_instructions /\
-  (!j. j < LENGTH instrs /\
-       (pure_decode_opcode (EL j instrs).inst_opcode \/ (EL j instrs).inst_opcode = ASSERT \/
-        ((EL j instrs).inst_opcode = NOP /\
-         (EL j instrs).inst_operands = [] /\ (EL j instrs).inst_outputs = [])) ==>
-       EL (SUC s.vs_inst_idx + j) bb.bb_instructions = EL j instrs) ==>
-  ?post. exec_block k C bb s = Abort Revert_abort post
-Proof
-  strip_tac >>
-  `!i. i < LENGTH instrs /\
-       (pure_decode_opcode (EL i instrs).inst_opcode \/ (EL i instrs).inst_opcode = ASSERT \/
-        ((EL i instrs).inst_opcode = NOP /\
-         (EL i instrs).inst_operands = [] /\ (EL i instrs).inst_outputs = [])) ==>
-       get_instruction bb (SUC s.vs_inst_idx + i) = SOME (EL i instrs)` by
-    (gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
-     `SUC s.vs_inst_idx + i < LENGTH bb.bb_instructions` by decide_tac >>
-     qpat_assum `!j. j < LENGTH instrs /\ _ ==> _` (qspec_then `i` mp_tac) >>
-     (impl_tac >- asm_rewrite_tac[]) >>
-     disch_tac >> pure_rewrite_tac[get_instruction_def] >> asm_rewrite_tac[]) >>
-  drule_all (Q.INST [`fuel` |-> `k`, `ctx` |-> `C`, `suffix` |-> `instrs`]
-    decodeAbortBlockTheory.decode_read_block_observations) >>
-  metis_tac[]
-QED
-
 Theorem ircf_runner_halted_ok:
   !D lo vs C fn_meta rma k stk PG G tn fn s t bb inst u.
     o1_ctx_shape C /\ EVERY wf_ssa C.ctx_functions /\
