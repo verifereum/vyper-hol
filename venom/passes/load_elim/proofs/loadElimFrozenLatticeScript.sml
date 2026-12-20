@@ -764,6 +764,81 @@ Proof
   impl_tac >- metis_tac[] >> simp[]
 QED
 
+Theorem le_frozen_join_location_sites:
+  wf_function fn /\ fn_entry_state fn s0 /\ le_configured_context ctx /\
+  vs = frame_visits [] (trace_function fuel C fn s0) /\
+  g = StepOcc bb n k u t /\ h = pre ++ PhiOcc join p v :: suffix /\
+  pre = front ++ g :: mid /\ le_occ_prefix C fn s0 h i s /\
+  LENGTH (le_occ_visits h) < LENGTH vs /\
+  le_transfer_generates ctx (EL n bb.bb_instructions) (LK_Loc ml) gen /\
+  ml.ml_alloca = SOME (Allocation aid) /\
+  le_location_range (le_occ_site ctx.lctx_dfg fn (front ++ [g]) (le_occ_after g)) ml a len /\
+  (!m. allocation_is_dynamic ctx.lctx_dfg (Allocation aid) /\
+    LENGTH (le_occ_visits front) <= m /\ m <= LENGTH (le_occ_visits h) ==>
+    le_site_at ctx.lctx_dfg vs m aid =
+      le_site_at ctx.lctx_dfg vs (LENGTH (le_occ_visits front)) aid) ==>
+  le_occ_site ctx.lctx_dfg fn h s aid =
+    le_occ_site ctx.lctx_dfg fn (front ++ [g]) (le_occ_after g) aid /\
+  le_occ_site ctx.lctx_dfg fn pre p aid =
+    le_occ_site ctx.lctx_dfg fn (front ++ [g]) (le_occ_after g) aid
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  Cases_on `allocation_is_dynamic ctx.lctx_dfg (Allocation aid)`
+  >- suspend "dynamic" >>
+  `?b z. le_occ_site ctx.lctx_dfg fn (front ++ [g]) (le_occ_after g) aid = SOME (b,z)` by
+    (qpat_x_assum `le_location_range _ _ _ _` mp_tac >>
+     simp[le_location_range_def] >> metis_tac[]) >>
+  pop_assum strip_assume_tac >>
+  `h = front ++ g :: (mid ++ PhiOcc join p v :: suffix)` by simp[] >>
+  `le_occ_site ctx.lctx_dfg fn h s aid = SOME (b,z)` by
+    metis_tac[le_occ_prefix_static_site_preserved] >>
+  asm_rewrite_tac[] >>
+  `le_occ_chain (le_occ_after g) mid p /\ EVERY (le_occ_valid C fn) mid` by
+    (qpat_assum `le_occ_prefix C fn s0 h i s`
+       (fn th => mp_tac (MATCH_MP le_occ_prefix_chain th) >>
+                 mp_tac (MATCH_MP le_occ_prefix_valid th)) >>
+     simp[le_occ_chain_append, le_occ_chain_def, le_occ_pre_def] >> metis_tac[]) >>
+  fs[le_occ_site_def] >>
+  metis_tac[le_occ_chain_static_site_preserved]
+QED
+
+Resume le_frozen_join_location_sites[dynamic]:
+  `le_occ_prefix C fn s0 front (EL n bb.bb_instructions) u` by
+    metis_tac[le_occ_prefix_step_split, APPEND_ASSOC, APPEND] >>
+  `le_occ_valid C fn g` by
+    (irule le_occ_prefix_member >> qexistsl [`h`, `i`, `s`, `s0`] >> simp[]) >>
+  `step_inst k C (EL n bb.bb_instructions) u = OK t` by gvs[le_occ_valid_def] >>
+  `le_occ_site ctx.lctx_dfg fn (front ++ [g]) (le_occ_after g) =
+    le_occ_site ctx.lctx_dfg fn (front ++ [g]) t` by
+    rw[FUN_EQ_THM, le_occ_after_def, le_occ_site_def] >>
+  `le_occ_site ctx.lctx_dfg fn (front ++ [g]) t = le_occ_site ctx.lctx_dfg fn front u` by
+    metis_tac[le_occ_site_generator] >>
+  `LENGTH (le_occ_visits front) <= LENGTH (le_occ_visits pre) /\
+   LENGTH (le_occ_visits pre) <= LENGTH (le_occ_visits h)` by
+    simp[o2HistoryTraceBridgeTheory.le_occ_visits_append, o2HistoryTraceBridgeTheory.le_occ_visits_def] >>
+  `LENGTH (le_occ_visits front) < LENGTH vs` by decide_tac >>
+  `le_occ_site ctx.lctx_dfg fn front u = le_site_at ctx.lctx_dfg vs (LENGTH (le_occ_visits front))` by
+    (drule_all (Q.INST [`es` |-> `front`, `i` |-> `EL n bb.bb_instructions`, `s` |-> `u`]
+       le_occ_prefix_trace_roots_at) >> metis_tac[le_occ_site_at_visit]) >>
+  `le_occ_site ctx.lctx_dfg fn h s = le_site_at ctx.lctx_dfg vs (LENGTH (le_occ_visits h))` by
+    (mp_tac (Q.INST [`es` |-> `h`, `i` |-> `i`, `s` |-> `s`]
+       le_occ_prefix_trace_roots_at) >>
+     impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+     metis_tac[le_occ_site_at_visit]) >>
+  mp_tac (Q.INST [`dfg` |-> `ctx.lctx_dfg`, `bb` |-> `join`, `u` |-> `p`, `p` |-> `v`]
+    le_occ_phi_site_at_visit) >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >> strip_tac >>
+  `LENGTH (le_occ_visits front) <= LENGTH (le_occ_visits h)` by decide_tac >>
+  conj_tac
+  >- (qpat_assum `!m. _ ==> _` (qspec_then `LENGTH (le_occ_visits h)` mp_tac) >>
+      impl_tac >- (rpt conj_tac >> FIRST [first_assum ACCEPT_TAC, decide_tac]) >>
+      metis_tac[]) >>
+  qpat_assum `!m. _ ==> _` (qspec_then `LENGTH (le_occ_visits pre)` mp_tac) >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  metis_tac[]
+QED
+Finalise le_frozen_join_location_sites
+
 Theorem le_occ_memory_generated_word:
   wf_function fn /\ fn_inst_wf fn /\ le_reachable_ssa fn /\
   fn_entry_label fn = SOME s0.vs_current_bb /\
