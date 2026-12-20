@@ -315,3 +315,44 @@ Theorem le_static_access_geometry:
 Proof
   mp_tac (Q.INST [`src` |-> `v`] le_static_address_access_geometry) >> simp[]
 QED
+
+Theorem le_static_original_address_access_geometry:
+  wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn /\ first_block_no_phi fn /\
+  le_reachable_ssa fn /\ fn_entry_state fn s0 /\ fn_entry_label fn = SOME s0.vs_current_bb /\
+  vs = frame_visits [] (trace_function fuel C fn s0) /\
+  k < LENGTH vs /\ EL k vs = (e,fn,inst,s) /\
+  le_occ_prefix C fn s0 es inst s /\ lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+  inst.inst_opcode <> PHI /\ MEM addr inst.inst_operands /\
+  dfg = dfg_build_function fn /\ bp = bp_analyze (cfg_analyze fn) fn /\
+  le_static_sites_ok fn vs k /\ le_static_access_ok fn inst s /\
+  ~mem_check_exempt fn inst s /\
+  (mem_write_ops inst = SOME ops /\ MEM (w2n w,len) (source_memory_write_ranges inst s) \/
+   mem_read_ops inst = SOME ops /\ MEM (w2n w,len) (source_memory_read_ranges inst s)) /\
+  0 < len /\ ops.iao_ofst = addr /\ eval_operand addr s = SOME w /\
+  (addr = Var v \/ normalize_operand dfg [] addr = Var v) /\
+  bp_ptr_from_op bp (Var v) = SOME (Ptr (Allocation aid) delta) /\
+  ~bp_may_include_untracked_root dfg bp [] v /\
+  ~allocation_is_dynamic dfg (Allocation aid) ==>
+  aid IN le_static_ids fn /\
+  ?b z. le_site_at dfg vs k aid = SOME (b,z) /\ b <= w2n w /\ w2n w + len <= b + z /\
+        (!d. delta = SOME d ==> w2n w = b + d)
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  `?src. addr = Var src /\ bp_get_ptrs bp src = bp_get_ptrs bp v /\
+     lookup_var v s = SOME w` by
+    (qpat_x_assum `addr = Var v \/ _` strip_assume_tac
+     >- (qexists_tac `v` >> fs[eval_operand_def]) >>
+     mp_tac (Q.INST [`R` |-> `FOLDL (le_occ_root_step fn) empty_roots es`]
+       le_occ_normalize_address_root) >>
+     impl_tac >- (rpt conj_tac >> FIRST [REFL_TAC, first_assum ACCEPT_TAC]) >>
+     strip_tac >>
+     qexists_tac `src` >> fs[eval_operand_def]) >>
+  pop_assum strip_assume_tac >>
+  `ops.iao_ofst = Var src` by metis_tac[] >>
+  mp_tac (Q.INST [`s` |-> `s0`, `t` |-> `s`, `dfg` |-> `dfg`, `bp` |-> `bp`,
+    `vs` |-> `vs`, `k` |-> `k`, `e` |-> `e`, `inst` |-> `inst`,
+    `fuel` |-> `fuel`, `C` |-> `C`, `ops` |-> `ops`, `src` |-> `src`,
+    `aid` |-> `aid`, `delta` |-> `delta`, `len` |-> `len`, `w` |-> `w`, `v` |-> `v`]
+    le_static_address_access_geometry) >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >> simp[]
+QED
