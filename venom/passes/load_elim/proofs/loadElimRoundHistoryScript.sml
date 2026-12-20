@@ -2122,7 +2122,7 @@ Proof
   strip_tac >>
   `le_frozen_lattice_sound C original original (\h s aid. FLOOKUP s.vs_allocas aid) (\_ _ _. T)
      ctx.lctx_addr_space (load_analyze ctx original) s0` by
-    metis_tac[le_frozen_lattice_sound_initial] >>
+    metis_tac[le_frozen_unrooted_lattice_sound_initial] >>
   match_mp_tac (BETA_RULE (Q.INST [`G` |-> `H`, `os0` |-> `s0`,
     `paired` |-> `le_round_history_pair original fn H`,
     `osites` |-> `\_ s aid. FLOOKUP s.vs_allocas aid`,

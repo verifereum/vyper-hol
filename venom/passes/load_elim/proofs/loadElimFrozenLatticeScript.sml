@@ -27,7 +27,7 @@ Ancestors
   loadElimDynRooted loadElimTraceOccurrences o2DynRootsDefs o1PassLift
   loadElimStaticPhiInputs loadElimLatestRetention pointerConfinedDefs
   basePtrDefs loadElimOperandValidity loadElimSingletonSuffix loadElimSingletonAvailability
-  loadElimTableRootFresh loadElimStaticRooted o2FmpLoweringHandoffDefs loadElimOccurrenceCoverage
+  loadElimTableRootFresh loadElimStaticRooted o2FmpLoweringHandoffDefs loadElimOccurrenceCoverage loadElimDynArith
 
 Definition le_frozen_lattice_sound_def:
   le_frozen_lattice_sound C original fn sites demanded space result s0 <=>
@@ -1877,7 +1877,183 @@ Proof
   metis_tac[]
 QED
 
+Theorem le_frozen_lattice_witness:
+  wf_function original /\ fn_inst_wf original /\ wf_ssa original /\ first_block_no_phi original /\
+  le_reachable_ssa original /\ fn_entry_state original s0 /\ le_sites_ok C original s0 /\
+  FINITE R /\ affine_pointer_ops original R /\
+  (!inst out rest.
+    MEM inst (fn_insts original) /\
+    (inst.inst_opcode = ALLOCA \/ inst.inst_opcode = DALLOCA \/ inst.inst_opcode = BUMP) /\
+    inst.inst_outputs = out::rest ==> out IN R) /\
+  non_mem_addr_ok original R /\
+  le_configured_context ctx /\ ctx.lctx_dfg = dfg_build_function original /\
+  ctx.lctx_bp = bp_analyze (cfg_analyze original) original /\ wf_alias_sets ctx.lctx_aliases /\
+  sites = le_occ_site ctx.lctx_dfg original /\
+  demanded = (\h _. demand_at (LENGTH (le_occ_visits h))) /\
+  (!k key. demand_at k key ==> ?fuel vs.
+    vs = frame_visits [] (trace_function fuel C original s0) /\ k < LENGTH vs /\
+    le_key_demanded ctx vs k key /\ (!j. j < k ==> ~visit_exempt (EL j vs))) ==>
+  (!h i s key op.
+     le_occ_prefix C original s0 h i s /\
+     FLOOKUP (unwrap_load_lattice
+       (df_at NONE (load_analyze ctx original) s.vs_current_bb s.vs_inst_idx)) key =
+       SOME [op] /\
+     demanded h s key ==>
+     ?a g mid. le_lattice_witness ctx sites dfg_empty key op op a h s g mid) /\
+  (!h i s key vs pre join u p suffix.
+     le_occ_prefix C original s0 h i s /\
+     FLOOKUP (unwrap_load_lattice
+       (df_at NONE (load_analyze ctx original) s.vs_current_bb s.vs_inst_idx)) key =
+       SOME vs /\ 1 < LENGTH vs /\
+     h = pre ++ PhiOcc join u p :: suffix /\
+     join.bb_label = find_join_block (cfg_analyze original) {} s.vs_current_bb /\
+     (!b x y. MEM (PhiOcc b x y) suffix ==> b.bb_label <> join.bb_label) /\
+     demanded h s key ==>
+     ?a. le_key_address_at (sites h s) ctx.lctx_addr_space key s = SOME a /\
+         le_key_address_at (sites pre u) ctx.lctx_addr_space key u = SOME a /\
+         a < dimword (:256) /\
+         EVERY (le_occ_keeps ctx.lctx_addr_space a) (PhiOcc join u p :: suffix)) /\
+  (!h i s pre bb u p suffix pred key op.
+     le_occ_prefix C original s0 h i s /\
+     h = pre ++ PhiOcc bb u p :: suffix /\ pre <> [] /\
+     u.vs_prev_bb = SOME pred /\
+     FLOOKUP (unwrap_load_lattice
+       (df_boundary NONE (load_analyze ctx original) pred)) key = SOME [op] /\
+     demanded pre u key ==>
+     ?a g mid. le_lattice_witness ctx sites dfg_empty key op op a pre u g mid)
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  `ssa_form original` by metis_tac[le_reachable_ssa_unique] >>
+  `fn_entry_label original = SOME s0.vs_current_bb` by fs[fn_entry_state_def] >>
+  `!inst v rest.
+    MEM inst (fn_insts original) /\ MEM inst.inst_opcode le_nonmemory_opcodes /\
+    inst.inst_operands = Var v :: rest ==> v NOTIN pointer_derived_vars original R` by
+    fs[non_mem_addr_ok_def] >>
+  `is_fixpoint (df_process_block Forward NONE load_join load_transfer
+    load_edge_transfer ctx (OPTION_MAP (\l. (l,SOME FEMPTY)) (fn_entry_label original))
+    (cfg_analyze original) original.fn_blocks) (cfg_analyze original).cfg_dfs_pre
+    (load_analyze ctx original)` by metis_tac[le_analyze_accumulating_fixpoint] >>
+  `!h i s k key. le_occ_prefix C original s0 h i s /\ demand_at k key ==>
+    ?fuel vs visits trace_rest.
+      vs = frame_visits [] (trace_function fuel C original s0) /\ vs = visits ++ trace_rest /\
+      LIST_REL (\(j,x) (e,f,l,y). f = original /\ j = l /\ x = y)
+        (le_occ_visits h ++ [(i,s)]) visits /\
+      le_key_demanded ctx vs k key /\ (!j. j < k ==> ~visit_exempt (EL j vs)) /\
+      le_dyn_rooted original vs` by suspend "cover" >>
+  qpat_x_assum `sites = _` SUBST_ALL_TAC >>
+  qpat_x_assum `demanded = _` SUBST_ALL_TAC >>
+  BETA_TAC >>
+  Cases_on `ctx.lctx_addr_space = AddrSp_Memory`
+  >- suspend "memory" >>
+  suspend "nonmemory"
+QED
+
+Resume le_frozen_lattice_witness[cover]:
+  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  qpat_assum `!k key. demand_at _ _ ==> _` drule >>
+  disch_then (qx_choosel_then [`fuel`, `vs`] (map_every assume_tac o CONJUNCTS)) >>
+  drule_all le_occ_prefix_demand_trace >>
+  disch_then (qx_choosel_then [`m`, `ws`, `pre`, `rest`] (map_every assume_tac o CONJUNCTS)) >>
+  qexistsl_tac [`m`, `ws`, `pre`, `rest`] >>
+  rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+  `!inst out rest. MEM inst (fn_insts original) /\
+    (inst.inst_opcode = DALLOCA \/ inst.inst_opcode = BUMP) /\
+    inst.inst_outputs = out::rest ==> out IN R` by metis_tac[] >>
+  mp_tac (Q.INST [`fn` |-> `original`, `s` |-> `s0`] le_dyn_rooted_trace) >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  disch_then (qspecl_then [`m`, `C`] mp_tac) >>
+  impl_tac >- metis_tac[loadElimDynArithTheory.le_dyn_arith_ok_from_affine] >>
+  metis_tac[]
+QED
+
+Resume le_frozen_lattice_witness[nonmemory]:
+  rpt conj_tac >> rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS)
+  >- (drule_all (Q.INST [`fn` |-> `original`] le_nonmemory_singleton_witness) >>
+      disch_then (qspec_then `le_occ_site ctx.lctx_dfg original` ACCEPT_TAC))
+  >- (mp_tac (Q.INST [`C` |-> `C`, `R` |-> `R`, `ctx` |-> `ctx`, `fn` |-> `original`,
+        `h` |-> `h`, `i` |-> `i`, `s0` |-> `s0`,
+        `ops` |-> `vs`, `sites` |-> `le_occ_site ctx.lctx_dfg original`] le_nonmemory_join_witness) >>
+      impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >> simp[]) >>
+  mp_tac (Q.INST [`C` |-> `C`, `ctx` |-> `ctx`, `fn` |-> `original`, `i` |-> `i`,
+    `s0` |-> `s0`, `dfg` |-> `ctx.lctx_dfg`] le_occ_predecessor_singleton_witness) >>
+  impl_tac
+  >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
+      >- metis_tac[] >>
+      rpt strip_tac >> drule_all le_nonmemory_singleton_witness >> metis_tac[]) >>
+  simp[]
+QED
+
+Resume le_frozen_lattice_witness[memory]:
+  rpt conj_tac >> rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS)
+  >- suspend "singleton"
+  >- suspend "join" >>
+  suspend "predecessor"
+QED
+
+Resume le_frozen_lattice_witness[singleton]:
+  qpat_assum `!h i s k key. _ ==> _`
+    (qspecl_then [`h`, `i`, `s`, `LENGTH (le_occ_visits h)`, `key`] mp_tac) >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >> strip_tac >>
+  `EVERY (le_occ_nonexempt original) h` by
+    metis_tac[le_occ_nonexempt_from_trace, LESS_EQ_REFL] >>
+  drule_all le_memory_singleton_witness >> simp[]
+QED
+
+Resume le_frozen_lattice_witness[join]:
+  qpat_assum `!h i s k key. _ ==> _`
+    (qspecl_then [`h`, `i`, `s`, `LENGTH (le_occ_visits h)`, `key`] mp_tac) >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >> strip_tac >>
+  `EVERY (le_occ_nonexempt original) h` by
+    metis_tac[le_occ_nonexempt_from_trace, LESS_EQ_REFL] >>
+  drule_all le_memory_join_witness >> simp[]
+QED
+
+Resume le_frozen_lattice_witness[predecessor]:
+  rename1 `h = hist_pre ++ PhiOcc bb u p :: suffix` >>
+  qpat_assum `!h i s k key. _ ==> _`
+    (qspecl_then [`h`, `i`, `s`, `LENGTH (le_occ_visits hist_pre)`, `key`] mp_tac) >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >> strip_tac >>
+  `LIST_REL (\(j,x) (e,f,l,y). f = original /\ j = l /\ x = y)
+    (le_occ_visits hist_pre ++ le_occ_visits suffix ++ [(i,s)]) visits` by
+    (qpat_x_assum `h = _` (fn eq =>
+       qpat_assum `LIST_REL _ (le_occ_visits h ++ _) _` (mp_tac o REWRITE_RULE [eq])) >>
+     SIMP_TAC (srw_ss()) [o2HistoryTraceBridgeTheory.le_occ_visits_append,
+       o2HistoryTraceBridgeTheory.le_occ_visits_def, APPEND_ASSOC]) >>
+  `EVERY (le_occ_nonexempt original) hist_pre` by
+    (mp_tac (Q.INST [`fn` |-> `original`, `es` |-> `hist_pre`, `later` |-> `le_occ_visits suffix ++ [(i,s)]`,
+       `pre` |-> `visits`, `rest` |-> `trace_rest`, `k` |-> `LENGTH (le_occ_visits hist_pre)`]
+       le_occ_nonexempt_from_trace) >>
+     impl_tac >- (rpt conj_tac >> FIRST [first_assum ACCEPT_TAC, simp[]]) >> simp[]) >>
+  drule_all le_memory_predecessor_witness >> simp[]
+QED
+Finalise le_frozen_lattice_witness
+
 Theorem le_frozen_lattice_sound_initial:
+  wf_function original /\ fn_inst_wf original /\ wf_ssa original /\ first_block_no_phi original /\
+  le_reachable_ssa original /\ fn_entry_state original s0 /\ le_sites_ok C original s0 /\
+  FINITE R /\ affine_pointer_ops original R /\
+  (!inst out rest.
+    MEM inst (fn_insts original) /\
+    (inst.inst_opcode = ALLOCA \/ inst.inst_opcode = DALLOCA \/ inst.inst_opcode = BUMP) /\
+    inst.inst_outputs = out::rest ==> out IN R) /\
+  non_mem_addr_ok original R /\
+  le_configured_context ctx /\ ctx.lctx_dfg = dfg_build_function original /\
+  ctx.lctx_bp = bp_analyze (cfg_analyze original) original /\ wf_alias_sets ctx.lctx_aliases /\
+  sites = le_occ_site ctx.lctx_dfg original /\
+  demanded = (\h _. demand_at (LENGTH (le_occ_visits h))) /\
+  (!k key. demand_at k key ==> ?fuel vs.
+    vs = frame_visits [] (trace_function fuel C original s0) /\ k < LENGTH vs /\
+    le_key_demanded ctx vs k key /\ (!j. j < k ==> ~visit_exempt (EL j vs))) ==>
+  le_frozen_lattice_sound C original original sites demanded
+    ctx.lctx_addr_space (load_analyze ctx original) s0
+Proof
+  strip_tac >> match_mp_tac le_frozen_lattice_sound_from_witness >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  mp_tac le_frozen_lattice_witness >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >> simp[]
+QED
+
+Theorem le_frozen_unrooted_lattice_sound_initial:
   wf_function fn /\ fn_inst_wf fn /\ le_reachable_ssa fn /\
   le_configured_context ctx /\ ctx.lctx_dfg = dfg_build_function fn /\
   (!v. bp_get_ptrs ctx.lctx_bp v = []) /\ wf_alias_sets ctx.lctx_aliases /\
