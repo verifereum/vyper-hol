@@ -8,6 +8,7 @@ Ancestors
   loadElimOperationalHistory loadElimHistoryHelpers
   loadElimHomogeneousCurrentness loadElimStructuralCurrentness
   loadElimReachedSourceAgreement loadElimDefinitionCuts loadElimStaticGeneration
+  loadElimSelectedGeneration loadElimTransferProvenance
   loadElimAbsoluteKey loadElimSingletonCurrentness
   loadElimAssignSemantics loadElimCopyGraph loadElimReachedNormalize
   loadElimConfiguredGeneration loadElimKeyReadOperational
@@ -396,6 +397,50 @@ Proof
   `MEM inst bb.bb_instructions` by metis_tac[MEM_TAKE] >>
   drule_all le_generator_key_variable_available >>
   simp[def_available_at_def] >> metis_tac[inst_output_in_fn_all_vars]
+QED
+
+Theorem le_memory_singleton_operand_no_allocation:
+  wf_function fn /\ fn_inst_wf fn /\ ssa_form fn /\
+  le_configured_context ctx /\ ctx.lctx_config = memory_config /\
+  ctx.lctx_bp = bp_analyze (cfg_analyze fn) fn /\
+  FINITE R /\
+  (!inst out rest.
+     MEM inst (fn_insts fn) /\
+     (inst.inst_opcode = ALLOCA \/ inst.inst_opcode = DALLOCA \/
+      inst.inst_opcode = BUMP) /\
+     inst.inst_outputs = out::rest ==> out IN R) /\
+  (!inst a v.
+     MEM inst (fn_insts fn) /\ inst.inst_opcode = MSTORE /\
+     inst.inst_operands = [a; Var v] ==>
+     v NOTIN pointer_derived_vars fn R) /\
+  MEM bb fn.fn_blocks /\ fn_reachable fn bb.bb_label /\ n <= LENGTH bb.bb_instructions /\
+  FLOOKUP (unwrap_load_lattice (df_at NONE (load_analyze ctx fn) bb.bb_label n)) key =
+    SOME [Var v] ==>
+  !aid off. ~MEM (Ptr (Allocation aid) off) (bp_get_ptrs ctx.lctx_bp v)
+Proof
+  strip_tac >>
+  qpat_assum `fn_reachable fn bb.bb_label` mp_tac >>
+  pure_rewrite_tac[fn_reachable_def] >> strip_tac >>
+  drule rtc_to_fn_path >> strip_tac >>
+  `is_fixpoint (df_process_block Forward NONE load_join load_transfer
+    load_edge_transfer ctx (OPTION_MAP (\l. (l,SOME FEMPTY)) (fn_entry_label fn))
+    (cfg_analyze fn) fn.fn_blocks) (cfg_analyze fn).cfg_dfs_pre
+    (load_analyze ctx fn)` by metis_tac[le_analyze_accumulating_fixpoint] >>
+  `?gen. MEM gen (fn_insts fn) /\ le_transfer_generates ctx gen key (Var v)` by
+    (drule_at (Pat `FLOOKUP _ _ = SOME _`) le_static_path_member_generation >>
+     disch_then (qspec_then `path` mp_tac) >> impl_tac >- simp[] >>
+     simp[] >> metis_tac[MEM_fn_insts, MEM_TAKE]) >>
+  pop_assum strip_assume_tac >>
+  qpat_x_assum `le_transfer_generates _ _ _ _` mp_tac >>
+  simp[le_transfer_generates_def, memory_config_def] >> strip_tac
+  >- (qpat_x_assum `ctx.lctx_bp = _` (fn th => PURE_ONCE_REWRITE_TAC [th]) >>
+      `bp_get_ptrs (bp_analyze (cfg_analyze fn) fn) v = []` by
+        (irule le_analyzed_read_output_untracked >> simp[] >> qexists `gen` >> simp[]) >>
+      simp[]) >>
+  rpt strip_tac >>
+  `v IN pointer_derived_vars fn R` by
+    (irule le_ptr_closure >> metis_tac[]) >>
+  metis_tac[]
 QED
 
 Theorem le_frozen_visit_key_address_option:
