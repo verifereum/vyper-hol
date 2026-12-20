@@ -5,6 +5,7 @@ Ancestors
   venomFnScheduleRunner venomInst fcgDefs fcgBridge irSupply
   compileUnit vyperCompiler vyperTypeContract loweringInvokeOriginScratch string list
   loweringParamPrefix paramLayout functionInlinerContract functionInlinerSiteShape
+  cfgTransformProps cfgTransform venomFnInstsProofs ASCIInumbers
 
 val invoke_origin = ``\(unit : compilation_unit).
   unit.cu_context.ctx_entry = SOME (if deploy then "__deploy" else "__entry") /\
@@ -120,4 +121,20 @@ Proof
   `decode_invoke inst = SOME (callee.fn_name,args)`
     by simp[venomExecSemanticsTheory.decode_invoke_def] >>
   drule_all (BETA_RULE lower_vyper_unit_invoke_physical_arity) >> simp[]
+QED
+
+(* The lowered_unit_var_names conclusion covers all operands of the
+   packaged functions, including instructions in unreachable blocks. *)
+Triviality no_inline_prefix_of_unit_var_names:
+  EVERY (\v. ?n. v = "%" ++ toString n) (unit_ir_vars unit) ==>
+  EVERY (\fn. EVERY (\v. ~isPREFIX "inl" v) (cfgTransform$fn_all_vars fn))
+    (reachable_ctx unit.cu_context).ctx_functions
+Proof
+  simp[fn_all_vars_in, inst_vars_in_def, EVERY_MEM, reachable_ctx_def, MEM_FILTER] >>
+  rpt strip_tac >>
+  qpat_x_assum `!v. MEM v (unit_ir_vars unit) ==> _` (qspec_then `v` mp_tac) >>
+  impl_tac
+  >- (fs[MEM_unit_ir_vars, fn_insts_def, fn_insts_blocks_flat, MEM_FLAT,
+         MEM_MAP, PULL_EXISTS, inst_ir_vars_def] >> metis_tac[]) >>
+  strip_tac >> gvs[isPREFIX_THM]
 QED
