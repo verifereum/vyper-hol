@@ -13,7 +13,7 @@ Ancestors
   concretizePtrBPOrigins concretizeMemLocDefs basePtrConvergence
   pointerConfinedDefs lowerDloadPtrClosure pred_set
   loadElimOccurrenceCoverage o2HistoryTraceBridge loadElimSingletonAvailability
-  simplifyCfgAvailability venomWfProps
+  simplifyCfgAvailability venomWfProps o2FmpLoweringHandoffDefs
 
 Triviality le_frame_visits_fuel_prefix:
   n <= m ==>
@@ -390,6 +390,58 @@ Definition le_static_access_ok_def:
       ?b z. FLOOKUP t.vs_allocas aid = SOME (b,z) /\ b <= off /\ off + len <= b + z
 End
 
+Definition le_sites_ok_def:
+  le_sites_ok X fn s <=>
+    !fuel.
+      let vs = frame_visits [] (trace_function fuel X fn s) in
+      dyn_sep vs /\
+      (!k. k < LENGTH vs ==> le_static_sites_ok fn vs k) /\
+      EVERY (\(e,f,inst,t). le_static_access_ok fn inst t) vs
+End
+
+Definition le_key_demanded_def:
+  le_key_demanded ctx vs k key <=>
+    case (load_key_to_memloc ctx.lctx_dfg ctx.lctx_bp ctx.lctx_addr_space key).ml_alloca of
+      NONE => T
+    | SOME (Allocation aid) =>
+        if allocation_is_dynamic ctx.lctx_dfg (Allocation aid) then
+          ?n j r. FLOOKUP (roots_at vs k).re_counts aid = SOME n /\
+            k <= j /\ j < LENGTH vs /\ ~visit_exempt (EL j vs) /\
+            gen_access (roots_at vs j) (EL j vs) (aid,n) r
+        else T
+End
+
+Theorem le_key_demanded_earlier:
+  k <= j /\ le_key_demanded ctx vs j key /\
+  (!aid. (load_key_to_memloc ctx.lctx_dfg ctx.lctx_bp ctx.lctx_addr_space key).ml_alloca =
+         SOME (Allocation aid) ==>
+    FLOOKUP (roots_at vs k).re_counts aid = FLOOKUP (roots_at vs j).re_counts aid) ==>
+  le_key_demanded ctx vs k key
+Proof
+  Cases_on `(load_key_to_memloc ctx.lctx_dfg ctx.lctx_bp ctx.lctx_addr_space key).ml_alloca`
+  >- simp[le_key_demanded_def] >>
+  rename1 `_ = SOME alloc` >> Cases_on `alloc` >>
+  simp[le_key_demanded_def] >>
+  metis_tac[LESS_EQ_TRANS]
+QED
+
+Theorem le_dynamic_sites_disjoint:
+  dyn_sep vs /\ k < LENGTH vs /\
+  allocation_is_dynamic dfg (Allocation aid) /\
+  allocation_is_dynamic dfg (Allocation bid) /\ aid <> bid /\
+  FLOOKUP (roots_at vs k).re_counts aid = SOME n /\
+  FLOOKUP (roots_at vs k).re_counts bid = SOME m /\
+  gen_demanded vs k (aid,n) /\ gen_demanded vs k (bid,m) /\
+  le_site_at dfg vs k aid = SOME (a,z) /\ le_site_at dfg vs k bid = SOME (b,w) /\
+  0 < z /\ 0 < w ==>
+  regions_disjoint (a,z) (b,w)
+Proof
+  strip_tac >> gvs[le_site_at_def] >>
+  qpat_x_assum `dyn_sep vs` (mp_tac o REWRITE_RULE [dyn_sep_def]) >>
+  disch_then (qspec_then `k` mp_tac) >> simp[regions_disjoint_def] >>
+  metis_tac[pairTheory.PAIR_EQ]
+QED
+
 Theorem le_static_site_disjoint:
   le_static_sites_ok fn vs k /\
   aid IN le_static_ids fn /\ ~allocation_is_dynamic dfg (Allocation aid) /\
@@ -450,6 +502,29 @@ Proof
        (irule MOD_UNIQUE >> qexists_tac `1` >> simp[] >> decide_tac) >>
      decide_tac) >>
   fs[LESS_MOD] >> decide_tac
+QED
+
+Theorem le_dynamic_access_contained:
+  dyn_sep vs /\ k < LENGTH vs /\ EL k vs = (e,fn,inst,s) /\
+  ~visit_exempt (EL k vs) /\
+  (mem_write_ops inst = SOME ops /\ MEM (off,len) (source_memory_write_ranges inst s) \/
+   mem_read_ops inst = SOME ops /\ MEM (off,len) (source_memory_read_ranges inst s)) /\
+  len <> 0 /\ ops.iao_ofst = Var src /\
+  FLOOKUP (roots_at vs k).re_vars src = SOME (aid,n) /\
+  FLOOKUP (roots_at vs k).re_counts aid = SOME n /\
+  allocation_is_dynamic dfg (Allocation aid) ==>
+  gen_access (roots_at vs k) (EL k vs) (aid,n) (off,len) /\
+  ?b z. le_site_at dfg vs k aid = SOME (b,z) /\
+        b <= off /\ off + len <= b + z /\ b + z <= dimword (:256)
+Proof
+  strip_tac >>
+  `gen_access (roots_at vs k) (EL k vs) (aid,n) (off,len)` by
+    (simp[gen_access_def] >> metis_tac[]) >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  qpat_x_assum `dyn_sep vs` (mp_tac o REWRITE_RULE [dyn_sep_def]) >>
+  disch_then (qspec_then `k` mp_tac) >>
+  simp[] >> strip_tac >>
+  simp[le_site_at_def] >> metis_tac[]
 QED
 
 Theorem le_occ_normalize_address_root:
