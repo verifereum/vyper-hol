@@ -101,7 +101,8 @@ QED
 
 Theorem bp_segment_region_matches:
   !dfg.
-    bp_ptr_sound bp s /\ bp_accesses_in_own_alloca bp inst s /\
+    ((bp_ptr_sound bp s /\ bp_accesses_in_own_alloca bp inst s) \/
+     (!v. ops.iao_ofst = Var v ==> bp_get_ptrs bp v = [])) /\
     bp_access_ops sp inst ops /\
     eval_operand ops.iao_ofst s = SOME w /\
     ops.iao_max_size = SOME maxop /\ eval_operand maxop s = SOME bound /\
@@ -110,7 +111,7 @@ Theorem bp_segment_region_matches:
        ?szword. eval_operand sizeop s = SOME szword /\ len <= w2n szword) ==>
     dse_region_matches (bp_segment_from_ops dfg bp ops) s (w2n w) len
 Proof
-  rpt strip_tac >>
+  gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
   Cases_on `len = 0` >- simp[dse_region_matches_empty] >>
   `bound <> 0w` by (strip_tac >> gvs[]) >>
   rewrite_tac[dse_region_matches_def] >> conj_tac
@@ -120,6 +121,8 @@ Proof
   gvs[bp_segment_from_ops_def, eval_operand_def, ml_undefined_def]
   >> rename1 `ops.iao_ofst = Var v` >>
   Cases_on `bp_ptr_from_op bp (Var v)` >> simp[] >>
+  `bp_ptr_sound bp s /\ bp_accesses_in_own_alloca bp inst s` by
+    gvs[bp_ptr_from_op_def] >>
   rename1 `bp_ptr_from_op bp (Var v) = SOME ptr` >>
   Cases_on `bp_may_include_untracked_root dfg bp [] v` >- simp[] >>
   simp[] >> Cases_on `ptr` >> rename1 `Ptr al off` >>
