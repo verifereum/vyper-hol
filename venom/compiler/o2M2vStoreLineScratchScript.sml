@@ -317,6 +317,48 @@ Definition m2v_store_line_pre_walk_def:
       C.ctx_functions
 End
 
+(* ===== Return-size line, R1 ===== *)
+
+(* m2v_addr_at k fn ao v off: v holds ao's address plus net literal offset
+   off.  ASSIGN keeps the offset, any PHI input gives the output at its
+   offset, and up to row 4 an ADD or SUB with a literal moves it. *)
+Inductive m2v_addr_at:
+[~root:]
+  m2v_addr_at k fn ao ao (0w : bytes32)
+[~assign:]
+  MEM i (fn_insts fn) /\ i.inst_opcode = ASSIGN /\
+  i.inst_operands = [Var u] /\ i.inst_outputs = [v] /\
+  m2v_addr_at k fn ao u off ==>
+  m2v_addr_at k fn ao v off
+[~phi:]
+  MEM i (fn_insts fn) /\ i.inst_opcode = PHI /\
+  MEM (Var u) i.inst_operands /\ i.inst_outputs = [v] /\
+  m2v_addr_at k fn ao u off ==>
+  m2v_addr_at k fn ao v off
+[~add:]
+  k <= 4 /\ MEM i (fn_insts fn) /\ i.inst_opcode = ADD /\
+  (i.inst_operands = [Var u; Lit c] \/ i.inst_operands = [Lit c; Var u]) /\
+  i.inst_outputs = [v] /\ m2v_addr_at k fn ao u off ==>
+  m2v_addr_at k fn ao v (off + c)
+[~sub:]
+  k <= 4 /\ MEM i (fn_insts fn) /\ i.inst_opcode = SUB /\
+  i.inst_operands = [Var u; Lit c] /\ i.inst_outputs = [v] /\
+  m2v_addr_at k fn ao u off ==>
+  m2v_addr_at k fn ao v (off - c)
+End
+
+(* Every RETURN whose address is ao's at net offset 0 returns at most 32
+   literal bytes. *)
+Definition m2v_return_size_line_def:
+  m2v_return_size_line k fn <=>
+    !a ao inst v rest.
+      MEM a (fn_insts fn) /\ a.inst_opcode = ALLOCA /\
+      a.inst_outputs = [ao] /\ a.inst_operands = [Lit (32w : bytes32)] /\
+      MEM inst (fn_insts fn) /\ inst.inst_opcode = RETURN /\
+      inst.inst_operands = Var v :: rest /\ m2v_addr_at k fn ao v 0w ==>
+      ?n. rest = [Lit n] /\ w2n n <= 32
+End
+
 (* ===== Statements ===== *)
 
 (* At Mem2Var's input the line gives the reader's premise.  Each hypothesis

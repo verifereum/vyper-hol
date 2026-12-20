@@ -47,3 +47,54 @@ Theorem sccp_executable_has_contributing_edge:
 Proof
   cheat
 QED
+
+(* Q1: which way the const_meet order runs, and why the analysis value of
+   v's JNZ condition cannot sit above the constant branch_forces computes.
+
+   Order: a below b  <=>  const_meet a b = a   (sccpDefs:33-41).
+   CL_Top is the top (meet identity), CL_Bottom the overdefined element and
+   the least; sccp_bottom's values are all CL_Top (FEMPTY under
+   const_lookup), so the branch_forces run starts at the top.
+
+   The 5->6 sketch's inequality is  analysis below run  at every point of
+   u and v (monotonicity from the top start, deliverable 1 (b) at the edge).
+   At v's JNZ the run holds CL_Const c, so the analysis holds CL_Const c or
+   CL_Bottom: the third order fact.  An element strictly above CL_Const c is
+   CL_Top only, and it is excluded by the same inequality (fourth fact).
+   No per-instruction argument about where the condition is defined is
+   needed: only the transfer definitions' monotonicity.
+
+   And the carry needs less than "not both targets": CL_Bottom does give
+   both targets, and sccp_inst then keeps the JNZ (sccpDefs:327-336), so w
+   stays a successor.  What would break the carry is a CL_Const selecting
+   the other label, or a CL_Label; neither is below CL_Const c. *)
+
+Theorem const_meet_top_identity:
+  !x. const_meet CL_Top x = x /\ const_meet x CL_Top = x
+Proof
+  cheat
+QED
+
+Theorem const_meet_bottom_least:
+  !x. const_meet CL_Bottom x = CL_Bottom
+Proof
+  cheat
+QED
+
+Theorem const_below_const:
+  !a c. const_meet a (CL_Const c) = a <=> a = CL_Const c \/ a = CL_Bottom
+Proof
+  cheat
+QED
+
+Theorem const_top_not_below_const:
+  !c. const_meet CL_Top (CL_Const c) <> CL_Top
+Proof
+  cheat
+QED
+
+Theorem sccp_bottom_vals_top:
+  !x. const_lookup sccp_bottom.sl_vals x = CL_Top
+Proof
+  cheat
+QED
