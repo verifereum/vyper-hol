@@ -1801,3 +1801,92 @@ Proof
     metis_tac[lookup_block_MEM, lookup_block_label] >>
   qexistsl [`oes`, `oi`, `os`, `tb`, `bb`] >> simp[] >> decide_tac
 QED
+
+Theorem le_round_run_on_original_prefix:
+  wf_function original /\ wf_function fn /\ wf_function out /\ fn_entry_state original s0 /\
+  le_round_alignment C original fn s0 H /\
+  (!h t v. captures h t /\ (!x. lookup_var x v = lookup_var x t) ==> captures h v) /\
+  le_round_entry_relation C fn out s0 G captures /\ captures [] t0 /\
+  le_padded_control G (s0 with vs_inst_idx := 0) (t0 with vs_inst_idx := 0) /\
+  (!es i s j t k bb tb oes oi os.
+    le_occ_prefix C fn s0 es i s /\ le_round_position fn out G s t /\
+    captures es t /\ active_inst out j t /\
+    lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+    lookup_block t.vs_current_bb out.fn_blocks = SOME tb /\
+    le_occ_prefix C original s0 oes oi os /\ EVERY (le_occ_nonexempt original) oes /\
+    LIST_REL (le_round_history_pair original fn H) oes es /\
+    le_round_position original fn H os s ==>
+    if mem_check_exempt original oi os then
+      (?e. exec_block k C bb s = Error e) \/
+      (?reason u v. exec_block k C bb s = Abort reason u /\
+        exec_block k C tb t = Abort reason v /\ padded_exec_equiv UNIV u v)
+    else
+      (is_terminator j.inst_opcode <=> is_terminator i.inst_opcode) /\
+      lift_result
+        (\u v. le_padded_control G (u with vs_inst_idx := 0) (v with vs_inst_idx := 0))
+        (padded_exec_equiv G) (padded_exec_equiv UNIV)
+        (step_inst k C i s) (step_inst k C j t) /\
+      !u v. step_inst k C i s = OK u /\ step_inst k C j t = OK v ==>
+        captures (es ++ [StepOcc bb s.vs_inst_idx k s u]) v) ==>
+  (?e. run_blocks fuel C fn s0 = Error e) \/
+  lift_result (le_padded_control G) (padded_exec_equiv G) (padded_exec_equiv UNIV)
+    (run_blocks fuel C fn s0) (run_blocks fuel C out t0)
+Proof
+  strip_tac >>
+  qabbrev_tac `kept = \h t. captures h t /\
+    le_original_visits_nonexempt C original s0 (LENGTH (le_occ_visits h))` >>
+  mp_tac (Q.INST [`C` |-> `C`, `fn` |-> `fn`, `out` |-> `out`, `s0` |-> `s0`,
+    `G` |-> `G`, `abort_rel` |-> `padded_exec_equiv UNIV`, `captures` |-> `kept`] le_round_run) >>
+  impl_tac >- suspend "driver" >>
+  disch_then (qspecl_then [`fuel`, `s0`, `t0`] mp_tac) >>
+  impl_tac >- suspend "initial" >>
+  simp[]
+QED
+
+Resume le_round_run_on_original_prefix[driver]:
+  conj_tac >- first_assum ACCEPT_TAC >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  conj_tac >- (simp[Abbr `kept`] >> metis_tac[]) >>
+  conj_tac >- suspend "step" >>
+  SIMP_TAC bool_ss [Abbr `kept`] >>
+  rpt gen_tac >> disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  qpat_assum `le_round_entry_relation C fn out s0 G captures`
+    (qspecl_then [`es`, `u`, `v`, `bb`, `p`, `i`] mp_tac) >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  disch_then (qx_choosel_then [`tb`, `q`, `j`] (MAP_EVERY assume_tac o CONJUNCTS)) >>
+  qexistsl [`tb`, `q`, `j`] >>
+  ASM_SIMP_TAC bool_ss [le_occ_visits_append, le_occ_visits_def, APPEND_NIL]
+QED
+
+Resume le_round_run_on_original_prefix[step]:
+  SIMP_TAC bool_ss [Abbr `kept`] >> rpt gen_tac >>
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  mp_tac (Q.INST [`C` |-> `C`, `original` |-> `original`, `fn` |-> `fn`,
+    `s0` |-> `s0`, `G` |-> `H`, `es` |-> `es`, `i` |-> `i`, `s` |-> `s`]
+    le_round_alignment_at_count) >>
+  impl_tac >- (rpt conj_tac >> FIRST [first_assum ACCEPT_TAC, simp[] >> first_assum ACCEPT_TAC]) >>
+  disch_then (qx_choosel_then [`oes`, `oi`, `os`] (MAP_EVERY assume_tac o CONJUNCTS)) >>
+  qpat_assum `!es i s j t k bb tb oes oi os. _`
+    (qspecl_then [`es`, `i`, `s`, `j`, `t`, `k`, `bb`, `tb`, `oes`, `oi`, `os`] mp_tac) >>
+  impl_tac >- (rpt conj_tac >> FIRST [first_assum ACCEPT_TAC, metis_tac[]]) >>
+  Cases_on `mem_check_exempt original oi os`
+  >- (simp[] >> disch_then (DISJ_CASES_THEN assume_tac)
+      >- (disj1_tac >> first_assum ACCEPT_TAC) >>
+      disj2_tac >> disj1_tac >> first_assum ACCEPT_TAC) >>
+  simp[] >> disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  disj2_tac >> disj2_tac >> rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+  rpt strip_tac >>
+  `LENGTH (le_occ_visits es) = LENGTH (le_occ_visits oes)` by
+    metis_tac[le_round_occ_visits_length] >>
+  simp[le_occ_visits_append, le_occ_visits_def] >>
+  match_mp_tac (SIMP_RULE (srw_ss()) [ADD1] (Q.INST [`h` |-> `oes`, `i` |-> `oi`, `s` |-> `os`]
+    le_original_prefix_next_visit_nonexempt)) >> simp[]
+QED
+
+Resume le_round_run_on_original_prefix[initial]:
+  conj_tac >- first_assum ACCEPT_TAC >>
+  qexists `[]` >> SIMP_TAC bool_ss [Abbr `kept`, APPEND, le_occ_visits_def, LENGTH] >>
+  conj_tac >- (simp[] >> qexistsl [`0`, `frame_visits [] (trace_function 0 C original s0)`] >> simp[]) >>
+  rpt strip_tac >> match_mp_tac (cj 1 le_occ_prefix_rules) >> metis_tac[]
+QED
+Finalise le_round_run_on_original_prefix
