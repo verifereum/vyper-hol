@@ -1506,6 +1506,44 @@ Proof
   metis_tac[le_round_history_trans]
 QED
 
+Theorem le_round_exempt_position_abort:
+  le_round_body_rewrites original fn /\ le_round_body_rewrites original out /\
+  le_round_position original fn H os s /\ le_round_position original out target_fresh os t /\
+  lookup_block os.vs_current_bb original.fn_blocks = SOME ob /\
+  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+  lookup_block t.vs_current_bb out.fn_blocks = SOME tb /\
+  LENGTH ob.bb_instructions <= LENGTH bb.bb_instructions /\
+  LENGTH ob.bb_instructions <= LENGTH tb.bb_instructions /\
+  mem_check_exempt original oi os /\
+  EVERY (\f. EVERY (\j. j.inst_opcode <> MEMTOP) (fn_insts f)) C.ctx_functions /\
+  DISJOINT (H UNION target_fresh) (set (fn_all_vars original)) /\
+  (!op. get_instruction bb s.vs_inst_idx = SOME (mk_assign_inst oi op) ==>
+    ?w. eval_operand op s = SOME w) /\
+  (!op. get_instruction tb t.vs_inst_idx = SOME (mk_assign_inst oi op) ==>
+    ?w. eval_operand op t = SOME w) ==>
+  (?e. exec_block fuel C bb s = Error e) \/
+  ?reason u v. exec_block fuel C bb s = Abort reason u /\
+    exec_block fuel C tb t = Abort reason v /\ padded_exec_equiv UNIV u v
+Proof
+  strip_tac >>
+  `os.vs_current_bb = s.vs_current_bb /\ os.vs_current_bb = t.vs_current_bb` by
+    metis_tac[le_padded_control_normalized] >>
+  `!j v. MEM j ob.bb_instructions /\ MEM (Var v) j.inst_operands ==>
+    v NOTIN H /\ v NOTIN target_fresh` by
+    (rpt strip_tac >>
+     `MEM ob original.fn_blocks` by metis_tac[lookup_block_MEM] >>
+     `MEM v (fn_all_vars original)` by metis_tac[inst_operand_var_in_fn_all_vars] >>
+     fs[IN_DISJOINT] >> metis_tac[]) >>
+  irule le_padded_abort_replay_agree >> qexists `exec_block fuel C ob os` >>
+  conj_tac
+  >- (match_mp_tac (Q.INST [`fn` |-> `original`, `out` |-> `fn`, `G` |-> `H`, `i` |-> `oi`]
+        le_round_body_rewrites_exempt_abort) >>
+      rpt conj_tac >> FIRST [first_assum ACCEPT_TAC, metis_tac[optionTheory.SOME_11]]) >>
+  match_mp_tac (Q.INST [`fn` |-> `original`, `out` |-> `out`, `G` |-> `target_fresh`, `i` |-> `oi`]
+    le_round_body_rewrites_exempt_abort) >>
+  rpt conj_tac >> FIRST [first_assum ACCEPT_TAC, metis_tac[optionTheory.SOME_11]]
+QED
+
 Theorem le_round_alignment_at_pair:
   (!ob bb. MEM ob original.fn_blocks /\ MEM bb fn.fn_blocks /\ ob.bb_label = bb.bb_label ==>
     LENGTH ob.bb_instructions <= LENGTH bb.bb_instructions) /\
