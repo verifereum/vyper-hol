@@ -457,6 +457,44 @@ Proof
   metis_tac[le_dynamic_reached_address_site]
 QED
 
+Theorem le_occ_dynamic_memory_load_site:
+  wf_function fn /\ fn_inst_wf fn /\ le_reachable_ssa fn /\ fn_entry_state fn s0 /\
+  le_occ_prefix C fn s0 es inst s /\
+  k < LENGTH vs /\ EL k vs = (e,fn,inst,s) /\
+  roots_at vs k = FOLDL (le_occ_root_step fn) empty_roots es /\ le_dyn_rooted fn vs /\
+  dfg = dfg_build_function fn /\ bp = bp_analyze (cfg_analyze fn) fn /\
+  inst.inst_opcode = MLOAD /\ inst.inst_operands = [addr] /\
+  (addr = Var v \/ normalize_operand dfg [] addr = Var v) /\
+  bp_ptr_from_op bp (Var v) = SOME (Ptr (Allocation aid) delta) /\
+  ~bp_may_include_untracked_root dfg bp [] v /\ allocation_is_dynamic dfg (Allocation aid) ==>
+  ?src ops w n b z. addr = Var src /\
+    mem_read_ops inst = SOME ops /\ ops.iao_ofst = Var src /\
+    eval_operand addr s = SOME w /\ source_memory_read_ranges inst s = [(w2n w,32)] /\
+    FLOOKUP (roots_at vs k).re_vars src = SOME (aid,n) /\
+    FLOOKUP (roots_at vs k).re_counts aid = SOME n /\
+    le_site_at dfg vs k aid = SOME (b,z) /\
+    (!d. delta = SOME d ==> w = n2w (b + d))
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  `?raw. addr = Var raw` by (Cases_on `addr` >> fs[normalize_operand_def]) >>
+  pop_assum strip_assume_tac >>
+  `inst.inst_operands = [Var raw]` by simp[] >>
+  drule_all le_occ_memory_load_range >> strip_tac >>
+  `eval_operand addr s = SOME w` by simp[] >>
+  `?bb. lookup_block s.vs_current_bb fn.fn_blocks = SOME bb` by
+    metis_tac[le_occ_prefix_active, le_active_inst_lookup] >>
+  pop_assum strip_assume_tac >>
+  `fn_entry_label fn = SOME s0.vs_current_bb` by fs[o1PassLiftTheory.fn_entry_state_def] >>
+  mp_tac (Q.INST [`C` |-> `C`, `fn` |-> `fn`, `s0` |-> `s0`, `es` |-> `es`,
+    `inst` |-> `inst`, `s` |-> `s`, `bb` |-> `bb`, `addr` |-> `addr`,
+    `k` |-> `k`, `e` |-> `e`, `vs` |-> `vs`, `dfg` |-> `dfg`, `bp` |-> `bp`,
+    `v` |-> `v`, `w` |-> `w`, `aid` |-> `aid`, `delta` |-> `delta`]
+    le_dynamic_original_address_site) >>
+  impl_tac >- (rpt conj_tac >> FIRST [first_assum ACCEPT_TAC, simp[]]) >>
+  strip_tac >>
+  qexistsl [`raw`, `ops`, `w`, `n`, `b`, `z`] >> gvs[]
+QED
+
 Triviality le_unbounded_bp_origins:
   ssa_form fn ==> ptr_bp_origins fn (bp_analyze cfg fn)
 Proof
