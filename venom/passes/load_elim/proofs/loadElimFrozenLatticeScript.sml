@@ -1215,6 +1215,52 @@ Resume le_occ_memory_generated_range_kept[earlier_demand]:
 QED
 Finalise le_occ_memory_generated_range_kept
 
+Theorem le_memory_singleton_witness:
+  wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn /\ first_block_no_phi fn /\
+  le_reachable_ssa fn /\ fn_entry_state fn s0 /\ le_sites_ok C fn s0 /\
+  le_configured_context ctx /\ ctx.lctx_dfg = dfg_build_function fn /\
+  ctx.lctx_bp = bp_analyze (cfg_analyze fn) fn /\ ctx.lctx_addr_space = AddrSp_Memory /\
+  wf_alias_sets ctx.lctx_aliases /\ le_dyn_rooted fn vs /\
+  vs = frame_visits [] (trace_function fuel C fn s0) /\ vs = visits ++ trace_rest /\
+  LIST_REL (\(j,x) (e,f,l,y). f = fn /\ j = l /\ x = y)
+    (le_occ_visits h ++ [(i,s)]) visits /\
+  le_occ_prefix C fn s0 h i s /\ EVERY (le_occ_nonexempt fn) h /\
+  le_key_demanded ctx vs (LENGTH (le_occ_visits h)) key /\
+  FLOOKUP (unwrap_load_lattice
+    (df_at NONE (load_analyze ctx fn) s.vs_current_bb s.vs_inst_idx)) key = SOME [op] ==>
+  ?a g mid. le_lattice_witness ctx (le_occ_site ctx.lctx_dfg fn)
+    dfg_empty key op op a h s g mid
+Proof
+  strip_tac >>
+  `is_fixpoint (df_process_block Forward NONE load_join load_transfer
+    load_edge_transfer ctx (OPTION_MAP (\l. (l,SOME FEMPTY)) (fn_entry_label fn))
+    (cfg_analyze fn) fn.fn_blocks) (cfg_analyze fn).cfg_dfs_pre
+    (load_analyze ctx fn)` by metis_tac[le_analyze_accumulating_fixpoint] >>
+  `fn_entry_label fn = SOME s0.vs_current_bb` by fs[fn_entry_state_def] >>
+  match_mp_tac (Q.INST [`C` |-> `C`, `fn` |-> `fn`, `s0` |-> `s0`, `i` |-> `i`]
+    le_occ_prefix_singleton_generator_witness) >> simp[] >>
+  conj_tac >- metis_tac[le_occ_step_operands_valid] >>
+  qx_genl_tac [`pre`, `bb`, `n`, `k`, `u`, `t`, `mid`] >> strip_tac >>
+  `EVERY (le_retained_key_occ ctx fn key (\_. T)) mid` by
+    (simp[EVERY_MEM] >> rpt strip_tac >>
+     match_mp_tac (Q.INST [`C` |-> `C`, `h` |-> `h`, `s0` |-> `s0`, `i` |-> `i`,
+       `op` |-> `op`, `s` |-> `s`] le_occ_singleton_retains_key) >>
+     fs[EVERY_MEM] >> metis_tac[MEM_APPEND, MEM]) >>
+  mp_tac (Q.INST [`C` |-> `C`, `fn` |-> `fn`, `s0` |-> `s0`, `i` |-> `i`,
+    `s` |-> `s`, `h` |-> `h`, `pre` |-> `pre`, `mid` |-> `mid`,
+    `g` |-> `StepOcc bb n k u t`, `gen` |-> `op`, `ops` |-> `[op]`,
+    `vs` |-> `vs`, `fuel` |-> `fuel`, `accept` |-> `\_. T`,
+    `ml` |-> `load_key_to_memloc ctx.lctx_dfg ctx.lctx_bp AddrSp_Memory key`]
+    le_occ_memory_generated_range_kept) >>
+  impl_tac >- (rpt conj_tac >> FIRST [REFL_TAC, first_assum ACCEPT_TAC, simp[]]) >>
+  disch_then (qx_choose_then `w` (map_every assume_tac o CONJUNCTS)) >>
+  `addr_space_word_scale ctx.lctx_addr_space = 32` by simp[venomEffectsTheory.addr_space_word_scale_def] >>
+  rpt conj_tac >> rpt gen_tac >> strip_tac
+  >- (gvs[load_key_to_memloc_def] >> metis_tac[optionTheory.SOME_11])
+  >- gvs[load_key_to_memloc_def] >>
+  metis_tac[optionTheory.SOME_11]
+QED
+
 Theorem le_memory_singleton_operand_no_allocation:
   wf_function fn /\ fn_inst_wf fn /\ ssa_form fn /\
   le_configured_context ctx /\ ctx.lctx_config = memory_config /\
