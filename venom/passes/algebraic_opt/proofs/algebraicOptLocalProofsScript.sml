@@ -1,6 +1,6 @@
 Theory algebraicOptLocalProofs
 Ancestors
-  algebraicOptDefs venomExecSemantics venomState stateFrame algebraicOptRangeLocalProofs
+  algebraicOptDefs venomExecSemantics venomState stateFrame algebraicOptRangeLocalProofs rangeSignExtendProofs valueRangeProofs
 Libs
   wordsLib
 
@@ -367,9 +367,18 @@ Proof
   `sign_extend n v2 = v2` by
     (`n = n2w (w2n n)` by simp[] >> pop_assum SUBST1_TAC >>
      irule ao_sign_extend_within >>
+     `8 * (w2n (n:256 word) + 1) ≤ 256` by simp[] >>
+     `vr_hi (range_get_range ra lbl idx b) ≤ INT256_MAX` by
+       (mp_tac (Q.SPEC `8 * (w2n (n:256 word) + 1)` signextend_bounds) >>
+        simp[] >> intLib.ARITH_TAC) >>
      Cases_on `range_get_range ra lbl idx b` >>
-     gvs[valueRangeDefsTheory.in_range_def,
-         valueRangeDefsTheory.vr_is_top_def, valueRangeDefsTheory.vr_lo_def,
-         valueRangeDefsTheory.vr_hi_def] >> Cooper.COOPER_TAC) >>
+     gvs[in_range_bottom, valueRangeDefsTheory.vr_is_top_def,
+         valueRangeDefsTheory.vr_lo_def, valueRangeDefsTheory.vr_hi_def] >>
+     drule_all in_range_signed_bounds >> intLib.ARITH_TAC) >>
+  `¬vr_is_bottom (range_get_range ra lbl idx b)` by
+    (Cases_on `range_get_range ra lbl idx b` >>
+     gvs[valueRangeDefsTheory.vr_is_bottom_def, in_range_bottom]) >>
+  gvs[] >>
+  gvs (local_opcode_eqs [``venomInst$ASSIGN``]) >>
   simp[exec_pure1_def]
 QED

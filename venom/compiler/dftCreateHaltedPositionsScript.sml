@@ -12,8 +12,6 @@ Ancestors
   venomEffects venomCallOracleDefs oracleExecProps extCallOracle vfmConstants
   arithmetic list rich_list sorting pred_set words
 
-Overload create_at[local] = ``\i. MEM i.inst_opcode [CREATE; CREATE2]``
-
 Overload retained_requests[local] =
   ``\s r. !u. (r = OK u \/ ?ret. r = IntRet ret u) ==> s.vs_requests <<= u.vs_requests``
 

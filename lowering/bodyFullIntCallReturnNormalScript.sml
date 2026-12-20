@@ -642,14 +642,29 @@ Proof
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
   drule run_inst_seq_memory_length >>
   disch_then (assume_tac o SIMP_RULE (srw_ss()) []) >>
+  rename1 `cenv.ce_func_info _ = (ret_words,_,_)` >>
+  qspecl_then [`mods`,`exps`,`caller_src`,`caller_tops`,`src`,`callee_tops`,
+    `ctx`,`func`,`cenv`,`cx`,`tenv`,`ty`,`ann`,`name`,`es`,`dflt`,`es0`,
+    `sa`,`sm`,`vv`,`s0`,`DF`,`lo`,`d`,`H`,`G0`,`tn0`,`mut`,`nr`,`args`,
+    `ret`,`ss`,`rr`,`prev`,`penv`,`rtv`,`es1`,`t`,`G`,`tn`,`ret_words`,
+    `rbs`,`pvs`,`v`,`ee`,`Gc`,`tc`,`ir`,`cs`,`returned`,`out`,`outs`,
+    `rbuf`,`root`,`off`,`st4`,`stored`,`Gs`,`ts`,`abstract`]
+    mp_tac intcall_return_register_frame_certificate >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  disch_then assume_tac >>
   conj_tac >- suspend "value_post" >>
   conj_tac >- (drule_all intcall_return_register_value_certificate >> simp[]) >>
   conj_tac >- suspend "position" >>
   conj_tac >- suspend "history" >>
   conj_tac >- suspend "frontier" >>
-  conj_tac >- (drule_all intcall_return_register_frame_certificate >> simp[]) >>
+  conj_tac >-
+    qpat_assum `stmt_state_rel _ _ _ _ _ _ (stored with vs_inst_idx := _) /\ _`
+      (ACCEPT_TAC o cj 11) >>
   conj_tac >- (drule_all intcall_return_register_value_certificate >> simp[]) >>
-  conj_tac >- (drule_all intcall_return_register_frame_certificate >> simp[]) >>
+  conj_tac >-
+    qpat_assum `stmt_state_rel _ _ _ _ _ _ (stored with vs_inst_idx := _) /\ _`
+      (ACCEPT_TAC o cj 4) >>
+  qpat_x_assum `stmt_state_rel _ _ _ _ _ _ (stored with vs_inst_idx := _) /\ _` kall_tac >>
   conj_tac >- simp[contextTheory.vv_location_def, contextTheory.base_ptr_def] >>
   conj_tac >- simp[] >>
   conj_tac >- suspend "buffer" >>
@@ -658,7 +673,8 @@ QED
 
 Resume intcall_return_register_post[value_post]:
   drule_all intcall_return_register_value_certificate >> strip_tac >>
-  drule_all intcall_return_register_frame_certificate >> strip_tac >>
+  qpat_x_assum `stmt_state_rel _ _ _ _ _ _ (stored with vs_inst_idx := _) /\ _`
+    (map_every assume_tac o CONJUNCTS) >>
   drule_all intcall_return_register_type_facts >> strip_tac >>
   qpat_x_assum `!out. vv_holds _ _ _ _ _ _ _ /\ _`
     (qspec_then `out` strip_assume_tac) >>

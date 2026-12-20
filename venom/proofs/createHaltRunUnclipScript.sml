@@ -8,11 +8,6 @@ Ancestors
   arithmetic finite_map list rich_list pred_set words
 
 Overload unclip_state[local] = ``\n s. s with vs_outcomes := TAKE n s.vs_outcomes``
-Overload pinned[local] =
-  ``\M j RQ SZ fn i st. M fn i st /\
-    (st.vs_inst_idx = j ==>
-       st.vs_requests = RQ /\ eval_operand (EL 2 i.inst_operands) st = SOME SZ)``
-
 val _ = augment_srw_ss [rewrites [operand_outcomes_update]];
 
 Triviality clip_ok_full:
@@ -48,12 +43,3 @@ Proof
   strip_tac >> drule clip_ok_full >> strip_tac >>
   drule_all halt_plain_clip_ok >> disch_then (qspec_then `n` mp_tac) >> simp[]
 QED
-
-Overload full_stop_possible[local] =
-  ``\SZ RQ s. w2n SZ > 2 * max_code_size \/ s.vs_call_ctx.cc_static \/
-          LENGTH s.vs_outcomes <= LENGTH RQ - LENGTH s.vs_requests``
-
-Overload create_at[local] = ``\i. MEM i.inst_opcode [CREATE; CREATE2]``
-
-
-val _ = augment_srw_ss [rewrites [halt_next_clip, clip_update]];

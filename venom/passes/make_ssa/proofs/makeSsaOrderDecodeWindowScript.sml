@@ -112,7 +112,7 @@ QED
 Theorem make_ssa_decode_window_ready:
   read_window_anchored xs k m ==> !i. k <= i /\ i <= m ==>
     i < LENGTH xs /\ (pure_decode_opcode (EL i xs).inst_opcode \/
-                     MEM (EL i xs).inst_opcode [MLOAD; ILOAD; SHA3; ASSERT])
+                     MEM (EL i xs).inst_opcode [MLOAD; ILOAD; SHA3; ASSERT; NOP])
 Proof
   disch_then (map_every assume_tac o CONJUNCTS o REWRITE_RULE [read_window_anchored_def]) >>
   rpt gen_tac >> strip_tac >>
@@ -150,7 +150,7 @@ QED
 Theorem make_ssa_filter_decode_window[local]:
   read_window_anchored xs k m /\
   (!i. i < LENGTH xs /\ (pure_decode_opcode (EL i xs).inst_opcode \/
-                        MEM (EL i xs).inst_opcode [MLOAD; ILOAD; SHA3; ASSERT]) ==>
+                        MEM (EL i xs).inst_opcode [MLOAD; ILOAD; SHA3; ASSERT; NOP]) ==>
         keep (EL i xs)) /\
   pos = (\j. LENGTH pre + LENGTH (FILTER keep (TAKE j xs))) /\
   ys = pre ++ FILTER keep xs ==>
@@ -162,7 +162,7 @@ Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   qabbrev_tac `ready = \i. i < LENGTH xs /\
     (pure_decode_opcode (EL i xs).inst_opcode \/
-     MEM (EL i xs).inst_opcode [MLOAD; ILOAD; SHA3; ASSERT])` >>
+     MEM (EL i xs).inst_opcode [MLOAD; ILOAD; SHA3; ASSERT; NOP])` >>
   `!i. ready i ==> i < LENGTH xs /\ keep (EL i xs)` by
     (simp[Abbr `ready`] >> fs[] >> metis_tac[]) >>
   `!i. ready i ==> pos i < LENGTH ys /\ EL (pos i) ys = EL i xs /\
@@ -223,7 +223,7 @@ Proof
   mp_tac make_ssa_filter_decode_window >> impl_tac
   >- (rpt conj_tac
       >- first_assum ACCEPT_TAC
-      >- (simp_tac bool_ss [Abbr `keep`] >> metis_tac[decode_window_opcode_facts])
+      >- (simp_tac bool_ss [Abbr `keep`] >> metis_tac[read_window_opcode_facts])
       >- simp[Abbr `pos`]
       >- fs[Abbr `keep`, Abbr `pre`]) >>
   strip_tac >>

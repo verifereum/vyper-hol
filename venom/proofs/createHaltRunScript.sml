@@ -280,14 +280,6 @@ Proof
   metis_tac[TAKE_DROP, APPEND_11]
 QED
 
-Overload halt_create_at[local] =
-  ``\bb m. ?i. get_instruction bb m = SOME i /\
-                 (i.inst_opcode = CREATE \/ i.inst_opcode = CREATE2)``
-
-Overload halt_clip_pos[local] =
-  ``\bb j idx n. HD (DROP n (FILTER (halt_create_at bb)
-                 (GENLIST (\d. d + idx) (j - idx))) ++ [j])``
-
 Theorem create_halt_run_index_le:
   !tv s. create_halt_run M fn bb j tv s ==> s.vs_inst_idx <= j
 Proof
@@ -314,7 +306,7 @@ Proof
   Cases_on `block_step bb s` >> rename1 `block_step bb s = (res,finished)` >>
   Cases_on `res` >> Cases_on `finished` >> simp[] >>
   rpt (COND_CASES_TAC >> fs[]) >>
-  simp[AllCaseEqs()] >> rpt strip_tac >> fs[AllCaseEqs()] >> rpt strip_tac >>
+  simp[AllCaseEqs()] >> rpt strip_tac >> fs[] >> rpt strip_tac >>
   qpat_assum `!post ts. _` irule >>
   imp_res_tac block_step_increments_idx >>
   let

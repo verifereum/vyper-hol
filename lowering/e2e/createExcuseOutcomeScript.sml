@@ -7,6 +7,7 @@ Ancestors
   frameJointTrace e2eRequestCutDefs unitMemInv decodeAbortDefs
   unitShapeDefs codegenLabelDisciplined codegenSymRel venomState venomWf
   venomInst venomCallOracleDefs e2eDefs callTrace frameOutcome deployFrameReplay
+  e2eOptEntry o1PipelineCorrect ownSymSrcUnit symbolResolve codegenSymOwnRel venomRunBounded
   vyperInterpreter vfmExecution vfmContext list finite_map words
 
 fun create_excuse_close_tac es0 met_close unmet_close =
@@ -60,7 +61,7 @@ fun create_excuse_close_tac es0 met_close unmet_close =
   match_mp_tac unmet_close >>
   fs[Abbr `E`]
 
-Theorem call_create_excuse_frame_outcome:
+Theorem call_create_excuse_frame_outcome[local]:
 ∀final r0 fin es0 rpolicy pad Q h0 hs0 om0 oms0 inst0 fn0 tn0 G0 PG0 stk0
     qlast evs eom s0 qs q0 j0 prog' prog vs0 cpl unit.
   generate_context_plan unit.cu_context = SOME cpl ∧
@@ -104,6 +105,70 @@ Proof
     (Q.SPECL [`final`, `r0`, `h`, `RQ`, `es0`, `vs0.vs_data_section`,
       `asm_data_env prog' vs0.vs_code`, `E`, `prog'`, `prog`, `rpolicy`, `fin`]
       call_excuse_close_unmet_count)
+QED
+
+Theorem call_create_window_frame_outcome:
+  !final r0 fin es0 rpolicy h0 hs0 om0 oms0 inst0 fn0 tn0 G0 PG0 stk0
+    qlast evs eom s0 qs q0 j0 prog' prog vs0 cplan unit out Q.
+  (?pad. create_halt_exempt
+    (\fn' i u. lowered_mem_fact eom out.po_unit.cu_context fn' i u /\ Q fn' i u)
+    fn0 (s0 with vs_gas_readings := s0.vs_gas_readings ++ pad)) ==>
+  o1PipelineCorrect$o1_pipeline rpolicy unit = SOME out /\
+  o1_source_unit_ok unit /\ unit_entry_no_params unit /\
+  unit_defs_reach_uses unit /\ unit_fmp_unsealed unit /\
+  label_flow_own_ok unit.cu_context /\
+  (!fn inst. MEM fn unit.cu_context.ctx_functions /\ MEM inst (fn_insts fn) ==>
+             ~MEM (Label "code_end") inst.inst_operands) /\
+  EVERY (\ds. EVERY (\di. case di of DataBytes _ => T | DataLabel _ => F)
+                    ds.ds_items) unit.cu_data_segment /\
+  ((?fn inst. MEM fn unit.cu_context.ctx_functions /\
+              MEM inst (fn_insts fn) /\
+              MEM (Label "runtime_begin") inst.inst_operands) ==>
+   EXISTS (\ds. ds.ds_label = "runtime_begin") unit.cu_data_segment) /\
+  codegen_assembly rpolicy out.po_unit = SOME prog /\
+  generate_context_plan out.po_unit.cu_context = SOME cplan /\
+  fin IN accepted_finalizers /\ fin rpolicy prog = SOME prog' /\
+  vs0.vs_code = assemble prog' ++ vs0.vs_data_section /\
+  codegen_asm_entry_rel_reloc (lo_reloc prog prog') cplan prog vs0
+    (entry_asm_state vs0 es0) /\
+  asm_frame_rel prog' vs0.vs_data_section es0 (entry_asm_state vs0 es0) es0 /\
+  vs0 = opt_entry_state_own prog prog' cplan es0 /\
+  run_call es0 = SOME (r0,final) /\
+  (!i stk1 PG1 G1 tn1 fn1 inst1 s1 oms1 om1 hs1 h1.
+     i < j0 /\
+     EL i (q0::qs) = JointConfig stk1 PG1 G1 tn1 fn1 inst1 s1 oms1 om1 hs1 h1 /\
+     request_cut (LENGTH s0.vs_requests) s1 /\ ~in_static_abort_prefix fn1 s1 ==>
+     code_end_offset_ok (\c fn' inst' u. fn' = fn1 /\ inst' = inst1 /\ u = s1)
+       out.po_unit.cu_context) /\ max_live_eom out.po_unit.cu_context = SOME eom /\
+  joint_trace vs0 out.po_unit.cu_context q0 evs qs qlast /\ j0 <= LENGTH evs /\
+  EL j0 (q0::qs) = JointConfig stk0 PG0 G0 tn0 fn0 inst0 s0 oms0 om0 hs0 h0 /\
+  (!i stk PG G tn fn inst s oms om hs h.
+     i < j0 /\ EL i (q0::qs) = JointConfig stk PG G tn fn inst s oms om hs h ==>
+     lowered_mem_fact eom out.po_unit.cu_context fn inst s /\ inst_create_size_ok inst s) /\
+  ~lowered_mem_fact eom out.po_unit.cu_context fn0 inst0 s0
+  ==> ?exc post lgs. frame_outcome es0 r0 final (SOME exc) post lgs
+Proof
+  rpt gen_tac >> strip_tac >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  qspecl_then [`rpolicy`, `unit`, `out`, `prog`, `cplan`, `fin`, `prog'`,
+    `vs0`, `es0`] mp_tac request_cut_codegen_setup >>
+  impl_tac >- asm_rewrite_tac[] >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  qpat_assum `vs0 = opt_entry_state_own _ _ _ _` (fn entry =>
+    qspecl_then [`prog`, `prog'`, `cplan`, `es0`]
+      (strip_assume_tac o REWRITE_RULE [GSYM entry]) opt_entry_state_own_count) >>
+  `!i stk PG G tn fn inst s oms om hs h.
+      i < j0 /\ EL i (q0::qs) = JointConfig stk PG G tn fn inst s oms om hs h ==>
+      lowered_mem_fact eom out.po_unit.cu_context fn inst s` by
+    (rpt gen_tac >> strip_tac >>
+     qpat_assum `!i stk PG G tn fn inst s oms om hs h. _ ==>
+         lowered_mem_fact _ _ fn inst s /\ _`
+       (drule_all_then (ACCEPT_TAC o CONJUNCT1))) >>
+  qspecl_then [`final`, `r0`, `fin`, `es0`, `rpolicy`, `pad`, `Q`,
+    `h0`, `hs0`, `om0`, `oms0`, `inst0`, `fn0`, `tn0`, `G0`, `PG0`, `stk0`,
+    `qlast`, `evs`, `eom`, `s0`, `qs`, `q0`, `j0`, `prog'`, `prog`, `vs0`,
+    `cplan`, `out.po_unit`] match_mp_tac call_create_excuse_frame_outcome >>
+  rpt conj_tac >> first_assum ACCEPT_TAC
 QED
 
 Theorem deploy_create_excuse_outcome:

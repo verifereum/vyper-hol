@@ -46,7 +46,8 @@ uv pip install --python /tmp/assignment-order-evm/bin/python py-evm==0.12.1b1
 The runner checks genuine `REVERT` for x03, return data, and raw storage slots.
 The s11 external-call stub returns 7.
 
-Regenerate the oracle with the pinned Vyper installed in an isolated environment:
+Regenerate the oracle with the patched Vyper environment from
+[`python-o1-bytecode-fixtures --install`](../README.md).
 
 ```sh
 /path/to/vyper-env/bin/python bytecode/python_o1_bytecode_oracle.py \

@@ -53,7 +53,12 @@ Ancestors
   o2ContractCfgNormCursorReturns o2ContractCfgNormJointCursors
   (* O2 instruction shape, pass contracts and data-reference obligation *)
   o2FunctionInlinerContract o2PassDataRefs
+  o2FinalDataLabelResolve[qualified,ignore_grammar]
+  o2EntrySections[qualified,ignore_grammar]
+  o2LinearDataRefs[qualified,ignore_grammar]
   o2RevertPayloadInstances
+  decodeWindowRun[qualified,ignore_grammar] decodeWindowStutter[qualified,ignore_grammar]
+  o2ScheduleDecomp[qualified,ignore_grammar]
   (* O2 per-function passes between FmpLowering and FmpPrune *)
   o2MiddleStretch
   o2FrameRunner

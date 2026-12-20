@@ -216,10 +216,21 @@ Proof
     (CONJUNCTS_THEN2 assume_tac strip_assume_tac))
   >- (simp[Once pure_decode_run_def, decode_fault_at_def] >>
       fs[decode_fault_at_def] >> metis_tac[MEM]) >>
+  Cases_on `h.inst_opcode = NOP`
+  >- (`h.inst_operands = [] /\ h.inst_outputs = []` by
+        fs[pure_decode_opcode_def, operand_only_opcode_def] >>
+      `s' = s` by fs[step_inst_base_opcode_eqs] >>
+      simp[Once pure_decode_run_def, step_inst_base_opcode_eqs] >>
+      disj2_tac >> first_x_assum irule >>
+      qexists_tac `s with vs_inst_idx := SUC s.vs_inst_idx` >>
+      simp[lookup_var_set_inst_idx] >> rpt strip_tac >>
+      qpat_x_assum `!a i b v. h::xs = _ /\ _ ==> _`
+         (qspecl_then [`h::a`, `i`, `b`, `v`] mp_tac) >>
+      fs[]) >>
   `~MEM h.inst_opcode [MLOAD; ILOAD; SHA3]` by
     fs[pure_decode_opcode_def, operand_only_opcode_def] >>
   mp_tac (Q.INST [`i` |-> `h`, `u` |-> `s'`] clean_decode_step) >>
-  simp[] >> impl_tac >- metis_tac[] >> disch_then strip_assume_tac >>
+  simp[] >> impl_tac >- fs[] >> disch_then strip_assume_tac >>
   simp[Once pure_decode_run_def]
   >- (disj2_tac >> first_x_assum irule >>
       qexists_tac `s with vs_inst_idx := SUC s.vs_inst_idx` >>

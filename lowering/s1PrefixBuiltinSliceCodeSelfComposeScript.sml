@@ -84,7 +84,7 @@ Proof
        (mp_tac o MATCH_MP slice_typed_args) >> simp[vyperASTTheory.expr_type_def]) >>
   `?lt j. len = Literal lt (IntL j)` by
     (qpat_x_assum `slice_operands_ok _ _` mp_tac >>
-     simp[vyperTypeSystemTheory.slice_operands_ok_def] >>
+     simp[NoAsms, vyperTypeSystemTheory.slice_operands_ok_def] >>
      Cases_on `len` >> simp[] >>
      rename1 `Literal lt lit` >> Cases_on `lit` >> simp[]) >>
   gvs[] >>
