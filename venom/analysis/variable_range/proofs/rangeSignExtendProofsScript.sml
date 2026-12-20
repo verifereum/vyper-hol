@@ -1,25 +1,7 @@
 Theory rangeSignExtendProofs
 Ancestors
   rangeEvalProofs rangeEvalDefs valueRangeDefs valueRangeProofs
-  venomExecSemantics intBits vyperValueOperation
-
-Theorem word_i2w_neg[local]:
-  -(i2w b : 'a word) = i2w (-b)
-Proof
-  `i2w (-b) + i2w b = 0w : 'a word` by (
-    rewrite_tac[integer_wordTheory.word_i2w_add] >>
-    `(-b + b : int) = 0` by Cooper.COOPER_TAC >>
-    pop_assum (fn th => rewrite_tac[th]) >>
-    simp[integer_wordTheory.i2w_def]) >>
-  fs[wordsTheory.WORD_SUM_ZERO]
-QED
-
-Theorem word_i2w_sub[local]:
-  i2w a - i2w b = i2w (a - b) : 'a word
-Proof
-  rewrite_tac[wordsTheory.word_sub_def, integerTheory.int_sub] >>
-  rewrite_tac[GSYM integer_wordTheory.word_i2w_add, word_i2w_neg]
-QED
+  venomExecSemantics intBits vyperValueOperation rangeEvalSubProofs
 
 Theorem i2w_signed_int_mod_sign_extend:
   !j x. j <= 30 ==>
@@ -66,7 +48,7 @@ Proof
     qpat_assum `integer_word$i2w x ' _ <=> 2 ** _ <= tn` (fn th2 =>
       ONCE_REWRITE_TAC [th1, th2])) >>
   Cases_on `2 ** (b - 1) <= tn` >> pure_asm_rewrite_tac[COND_CLAUSES]
-  >- (REWRITE_TAC[GSYM word_i2w_sub, integer_wordTheory.i2w_pos] >>
+  >- (REWRITE_TAC[GSYM i2w_sub, integer_wordTheory.i2w_pos] >>
       qpat_x_assum `n2w tn = _` SUBST1_TAC >> irule neg_mask >> simp[]) >>
   REWRITE_TAC[integer_wordTheory.i2w_pos] >>
   qpat_x_assum `n2w tn = _` ACCEPT_TAC

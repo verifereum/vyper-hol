@@ -8,6 +8,7 @@
 Theory rangeEvalProofs
 Ancestors
   valueRangeDefs rangeEvalDefs valueRangeProofs integer_word rangeEvalWordOps
+  rangeEvalSubProofs
 Libs
   integerTheory integer_wordTheory intLib fcpLib
 
@@ -182,12 +183,6 @@ Triviality range_not_bottom:
   ∀r w. in_range r w ⇒ ¬vr_is_bottom r
 Proof
   Cases >> simp[vr_is_bottom_def, in_range_bottom]
-QED
-
-Triviality i2w_sub:
-  ∀a b. (i2w a : 256 word) - i2w b = i2w (a - b)
-Proof
-  simp[wordsTheory.WORD_EQ_SUB_RADD, word_i2w_add]
 QED
 
 (* ===== ADD soundness ===== *)
