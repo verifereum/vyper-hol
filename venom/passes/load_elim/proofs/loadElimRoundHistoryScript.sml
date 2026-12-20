@@ -1593,6 +1593,80 @@ Proof
   rpt conj_tac >> FIRST [first_assum ACCEPT_TAC, simp[] >> metis_tac[]]
 QED
 
+Overload "le_round_executed_cut"[local] = ``
+  \C original out s0 t0 G tes.
+    ?oes oi os cut j r bb n k u tail.
+      le_occ_prefix C original s0 oes oi os /\ EVERY (le_occ_nonexempt original) oes /\
+      le_occ_prefix C out t0 cut j r /\
+      LIST_REL (le_round_history_pair original out G) oes cut /\
+      le_round_position original out G os r /\ mem_check_exempt original oi os /\
+      tes = cut ++ StepOcc bb n k r u :: tail``
+
+Triviality le_round_executed_cut_append:
+  le_round_executed_cut C original out s0 t0 G tes ==>
+  le_round_executed_cut C original out s0 t0 G (tes ++ more)
+Proof
+  strip_tac >>
+  qexistsl [`oes`, `oi`, `os`, `cut`, `j`, `r`, `bb`, `n`, `k`, `u`, `tail ++ more`] >>
+  simp[] >> metis_tac[]
+QED
+
+Theorem le_round_alignment_before_step:
+  (!ob bb. MEM ob original.fn_blocks /\ MEM bb fn.fn_blocks /\ ob.bb_label = bb.bb_label ==>
+    LENGTH ob.bb_instructions <= LENGTH bb.bb_instructions) /\
+  (!bb tb. MEM bb fn.fn_blocks /\ MEM tb out.fn_blocks /\ bb.bb_label = tb.bb_label ==>
+    LENGTH bb.bb_instructions <= LENGTH tb.bb_instructions) /\
+  le_round_alignment C original fn s0 H /\
+  le_occ_prefix C fn s0 es i s /\ le_occ_prefix C out t0 tes j t /\
+  LIST_REL (le_round_history_pair fn out G) es tes /\ le_round_position fn out G s t ==>
+  (?oes oi os. le_occ_prefix C original s0 oes oi os /\
+     EVERY (le_occ_nonexempt original) oes /\
+     LIST_REL (le_round_history_pair original fn H) oes es /\
+     le_round_position original fn H os s /\ ~mem_check_exempt original oi os) \/
+  le_round_executed_cut C original out s0 t0 (H UNION G)
+    (tes ++ StepOcc tb n k t v :: tail)
+Proof
+  strip_tac >>
+  qpat_assum `le_round_alignment C original fn s0 H`
+    (qspecl_then [`es`, `i`, `s`] mp_tac) >>
+  impl_tac >- first_assum ACCEPT_TAC >>
+  disch_then (qx_choosel_then [`oes`, `oi`, `os`, `pre`, `ir`, `r`] strip_assume_tac)
+  >- (qpat_x_assum `pre = es` SUBST_ALL_TAC >>
+      qpat_x_assum `ir = i` SUBST_ALL_TAC >>
+      qpat_x_assum `r = s` SUBST_ALL_TAC >>
+      Cases_on `mem_check_exempt original oi os`
+      >- (disj2_tac >>
+          `le_round_position original out (H UNION G) os t` by
+            (match_mp_tac (Q.INST [`fn` |-> `fn`, `s` |-> `s`] le_round_position_trans) >>
+             metis_tac[]) >>
+          `LIST_REL (le_round_history_pair original out (H UNION G)) oes tes` by
+            metis_tac[le_round_history_trans] >>
+          qexistsl [`oes`, `oi`, `os`, `tes`, `j`, `t`, `tb`, `n`, `k`, `v`, `tail`] >>
+          rpt conj_tac >> FIRST [first_assum ACCEPT_TAC, simp[] >> metis_tac[]]) >>
+      disj1_tac >> qexistsl [`oes`, `oi`, `os`] >>
+      rpt conj_tac >> FIRST [first_assum ACCEPT_TAC, simp[] >> metis_tac[]]) >>
+  disj2_tac >>
+  `le_round_executed_cut C original out s0 t0 (H UNION G) tes` suffices_by
+    (disch_tac >> match_mp_tac le_round_executed_cut_append >> first_assum ACCEPT_TAC) >>
+  qpat_x_assum `es = _` SUBST_ALL_TAC >>
+  rename1 `lookup_block os.vs_current_bb original.fn_blocks = SOME source` >>
+  rename1 `lookup_block r.vs_current_bb fn.fn_blocks = SOME middle` >>
+  rename1 `le_occ_prefix C fn s0 (pre ++ StepOcc passed n0 k0 r mid :: remaining) i s` >>
+  mp_tac (Q.INST [`original` |-> `original`, `fn` |-> `fn`, `out` |-> `out`,
+    `H` |-> `H`, `G` |-> `G`, `C` |-> `C`, `s0` |-> `s0`, `t0` |-> `t0`,
+    `pre` |-> `pre`, `bb` |-> `passed`, `n` |-> `n0`, `k` |-> `k0`, `r` |-> `r`,
+    `u` |-> `mid`, `tail` |-> `remaining`, `i` |-> `i`, `s` |-> `s`, `j` |-> `j`,
+    `t` |-> `t`, `tes` |-> `tes`, `oes` |-> `oes`, `os` |-> `os`]
+    le_round_history_cut_trans) >>
+  impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+    qexistsl [`source`, `middle`] >> simp[]) >>
+  disch_then (qx_choosel_then [`cut`, `target`, `m`, `fuel`, `rt`, `ut`, `rest`]
+    strip_assume_tac) >>
+  qexistsl [`oes`, `oi`, `os`, `cut`, `EL m target.bb_instructions`, `rt`,
+    `target`, `m`, `fuel`, `ut`, `rest`] >>
+  rpt conj_tac >> FIRST [first_assum ACCEPT_TAC, simp[] >> metis_tac[]]
+QED
+
 Theorem le_round_alignment_trans:
   (!ob bb. MEM ob original.fn_blocks /\ MEM bb fn.fn_blocks /\ ob.bb_label = bb.bb_label ==>
     LENGTH ob.bb_instructions <= LENGTH bb.bb_instructions) /\
