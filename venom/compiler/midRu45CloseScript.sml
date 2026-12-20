@@ -167,7 +167,7 @@ Proof
     (gen_tac >>
      mp_tac (Q.INST [`C` |-> `X`,`D` |-> `Y`,`fn` |-> `f`,`fn'` |-> `h`,`root` |-> `s`] ru45_run) >>
      disch_then (qspecl_then [`fuel`,`s`,`t0`] mp_tac) >>
-     impl_tac >- (simp[Abbr `h`,Abbr `del`] >> metis_tac[markerTheory.Abbrev_def]) >>
+     impl_tac >- fs[Abbr `h`,Abbr `del`] >>
      simp_tac std_ss []) >>
   `!fuel. lift_result (le_padded_control {}) (padded_exec_equiv {}) (padded_exec_equiv {})
       (run_blocks fuel Y h t0) (run_blocks fuel Y h t) /\

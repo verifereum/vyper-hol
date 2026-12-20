@@ -262,8 +262,8 @@ Proof
   `TAKE e bb.bb_instructions = TAKE b bb.bb_instructions ++ EL b bb.bb_instructions ::
        TAKE (e - SUC b) (DROP (SUC b) bb.bb_instructions)` by
     (`b < LENGTH bb.bb_instructions /\ SUC b + (e - SUC b) = e` by decide_tac >>
-     mp_tac (Q.SPECL [`SUC b`,`e - SUC b`,`bb.bb_instructions`] TAKE_SUM) >>
-     mp_tac (Q.SPECL [`b`,`1`,`bb.bb_instructions`] TAKE_SUM) >>
+     mp_tac (Q.ISPECL [`SUC b`,`e - SUC b`,`bb.bb_instructions`] TAKE_SUM) >>
+     mp_tac (Q.ISPECL [`b`,`1`,`bb.bb_instructions`] TAKE_SUM) >>
      simp[GSYM arithmeticTheory.ADD1] >> metis_tac[APPEND_ASSOC,APPEND]) >>
   pop_assum SUBST1_TAC >>
   REWRITE_TAC [REVERSE_APPEND, REVERSE_DEF, SNOC_APPEND, GSYM APPEND_ASSOC, APPEND] >>
