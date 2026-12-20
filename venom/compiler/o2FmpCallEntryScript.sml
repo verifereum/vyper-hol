@@ -223,7 +223,7 @@ Proof
     (drule_then strip_assume_tac) >> simp[]
 QED
 
-Theorem fmp_stack_gas_variant_saved_bound[local]:
+Theorem fmp_stack_gas_variant_saved_bound:
   !stk stk'. stack_gas_variant stk stk' ==>
     (EVERY (\f. w2n f.cf_state.vs_fmp <= lim) stk <=>
      EVERY (\f. w2n f.cf_state.vs_fmp <= lim) stk')
