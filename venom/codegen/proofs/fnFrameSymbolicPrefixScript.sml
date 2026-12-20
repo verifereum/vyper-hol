@@ -2652,7 +2652,7 @@ Proof
   qexistsl_tac [`ops`, `ps'`, `rest'`, `n`, `ast1`, `ss1`] >> simp[]
 QED
 
-Theorem sym_body_plan_ordinary_ok_own_bounded[local]:
+Theorem sym_body_plan_ordinary_ok_own_bounded:
   body_plan_inv_reloc rpolicy unit cpl prog unit.cu_context
     lo (build_offset_to_pc prog)
     i fn r liveness dfg cfg ch growth spill_base lbl_ctr fn_ops ps_end

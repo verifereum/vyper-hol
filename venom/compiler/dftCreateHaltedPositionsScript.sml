@@ -1,16 +1,9 @@
 Theory dftCreateHaltedPositions
 Ancestors
-  dftCreateWalkReference dftCrossedCreateFields dftCreateHaltPrefix dftCreateHaltSchedule
-  createHaltRun createHaltRunPin createHaltRunUnclip createHaltDefs dftGasAheadDefs
-  dftGasInvInversion dftGasInvTraceOrder dftGasInvFlexibleTrace dftGasInvCreateCrossing
-  dftGasInvPrefixReach dftGasToListReachBoundary dftGasRequestObservation dftGasOracleDefs
-  dftGasInvCallBoundary concretizeLayoutRequestRelations jointRequestCut
-  dftLifting[qualified] dftRunRel dftWf dftScheduleOrder dftStructural dftCorrectness
-  dftDefs passSharedDefs
-  o1PassContract o2PassContract unitShapeDefs contextCodegenRel lowerDloadPtrCreateInterfaces
-  venomExecSemantics venomExecProofs venomInstProofs1 venomState venomInst venomWf
-  venomEffects venomCallOracleDefs oracleExecProps extCallOracle vfmConstants
-  arithmetic list rich_list sorting pred_set words
+  dftGasInvFlexibleTrace dftGasRequestObservation dftGasOracleDefs
+  concretizeLayoutRequestRelations jointRequestCut
+  venomExecSemantics venomExecProofs venomInstProofs1 venomState venomInst
+  extCallOracle list rich_list
 
 Overload retained_requests[local] =
   ``\s r. !u. (r = OK u \/ ?ret. r = IntRet ret u) ==> s.vs_requests <<= u.vs_requests``

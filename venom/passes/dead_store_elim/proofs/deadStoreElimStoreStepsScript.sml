@@ -378,15 +378,16 @@ Theorem dse_local_agrees_mstore_step:
   dse_local_agrees sp P s t /\
   dse_pending_at cfg bp sp fn bb s.vs_inst_idx P s /\
   get_instruction bb s.vs_inst_idx = SOME inst /\
-  alloca_inv s /\ bp_ptr_sound bp s /\
-  bp_accesses_in_own_alloca bp inst s /\ step_inst fuel ctx inst s = OK s1 ==>
+  alloca_inv s /\ ((bp_ptr_sound bp s /\ bp_accesses_in_own_alloca bp inst s) \/
+   sp <> AddrSp_Memory) /\ step_inst fuel ctx inst s = OK s1 ==>
   ?P1 t1. step_inst fuel ctx inst t = OK t1 /\
     dse_local_agrees sp P1 (s1 with vs_inst_idx := SUC s.vs_inst_idx)
       (t1 with vs_inst_idx := SUC t.vs_inst_idx) /\
     dse_pending_at cfg bp sp fn bb (SUC s.vs_inst_idx) P1 s1
 Proof
-  strip_tac >> Cases_on `sp = AddrSp_Memory`
-  >- (qpat_x_assum `sp = AddrSp_Memory` SUBST_ALL_TAC >>
+  disch_then (map_every assume_tac o CONJUNCTS) >> Cases_on `sp = AddrSp_Memory`
+  >- (`bp_ptr_sound bp s /\ bp_accesses_in_own_alloca bp inst s` by metis_tac[] >>
+      qpat_x_assum `sp = AddrSp_Memory` SUBST_ALL_TAC >>
       drule_all dse_local_agrees_mstore_memory_step >> simp[]) >>
   drule_all dse_local_agrees_mstore_other_step >> metis_tac[]
 QED
@@ -488,11 +489,11 @@ Theorem dse_key_store_write_region:
   !dfg.
     ((inst.inst_opcode = SSTORE /\ sp = AddrSp_Storage) \/
      (inst.inst_opcode = TSTORE /\ sp = AddrSp_Transient)) /\
-    inst.inst_operands = [addr; value] /\ bp_ptr_sound bp s /\
-    bp_accesses_in_own_alloca bp inst s /\ eval_operand addr s = SOME k ==>
+    inst.inst_operands = [addr; value] /\ ((bp_ptr_sound bp s /\ bp_accesses_in_own_alloca bp inst s) \/
+     (!v. addr = Var v ==> bp_get_ptrs bp v = [])) /\ eval_operand addr s = SOME k ==>
     dse_region_matches (bp_get_write_location dfg bp inst sp) s (w2n k) 1
 Proof
-  gen_tac >> strip_tac >>
+  gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
   `bp_get_write_location dfg bp inst sp =
     bp_segment_from_ops dfg bp <|iao_ofst := addr; iao_size := SOME (Lit 1w);
                                  iao_max_size := SOME (Lit 1w)|>` by
@@ -526,7 +527,8 @@ Theorem dse_key_store_clobber_key:
     ((inst.inst_opcode = SSTORE /\ sp = AddrSp_Storage) \/
      (inst.inst_opcode = TSTORE /\ sp = AddrSp_Transient)) /\
     inst.inst_operands = [addr; value] /\ eval_operand addr s = SOME k /\
-    bp_ptr_sound bp s /\ bp_accesses_in_own_alloca bp inst s /\
+    ((bp_ptr_sound bp s /\ bp_accesses_in_own_alloca bp inst s) \/
+     (!v. addr = Var v ==> bp_get_ptrs bp v = [])) /\
     MEM (loc,(a,n)) P /\ dse_inst_clobbers dfg bp sp loc inst ==>
     (n2w a : bytes32) = k
 Proof
@@ -548,7 +550,8 @@ Theorem dse_key_store_pending_step:
   ((inst.inst_opcode = SSTORE /\ sp = AddrSp_Storage) \/
    (inst.inst_opcode = TSTORE /\ sp = AddrSp_Transient)) /\
   inst.inst_operands = [addr; value] /\ eval_operand addr s = SOME k /\
-  bp_ptr_sound bp s /\ bp_accesses_in_own_alloca bp inst s ==>
+  ((bp_ptr_sound bp s /\ bp_accesses_in_own_alloca bp inst s) \/
+     (!v. addr = Var v ==> bp_get_ptrs bp v = [])) ==>
   dse_pending_at cfg bp sp fn bb (SUC idx)
     (FILTER (\(loc,(a,n)). n2w a <> k) P) s
 Proof
@@ -566,7 +569,8 @@ Theorem dse_key_store_pending_insert:
     ((inst.inst_opcode = SSTORE /\ sp = AddrSp_Storage) \/
      (inst.inst_opcode = TSTORE /\ sp = AddrSp_Transient)) /\
     inst.inst_operands = [addr; value] /\ eval_operand addr s = SOME k /\
-    bp_ptr_sound bp s /\ bp_accesses_in_own_alloca bp inst s /\
+    ((bp_ptr_sound bp s /\ bp_accesses_in_own_alloca bp inst s) \/
+     (!v. addr = Var v ==> bp_get_ptrs bp v = [])) /\
     ml_is_fixed (bp_get_write_location dfg bp inst sp) /\
     dse_suffix_dead cfg FEMPTY bp (bp_get_write_location dfg bp inst sp) sp fn bb (SUC idx) ==>
     dse_pending_at cfg bp sp fn bb (SUC idx)
@@ -592,7 +596,8 @@ Theorem dse_local_agrees_key_store_deleted_step:
     inst.inst_outputs = [] /\ dse_local_agrees sp P s t /\
     dse_pending_at cfg bp sp fn bb s.vs_inst_idx P s /\
     get_instruction bb s.vs_inst_idx = SOME inst /\
-    bp_ptr_sound bp s /\ bp_accesses_in_own_alloca bp inst s /\
+    ((bp_ptr_sound bp s /\ bp_accesses_in_own_alloca bp inst s) \/
+     (!v rest. inst.inst_operands = Var v::rest ==> bp_get_ptrs bp v = [])) /\
     ml_is_fixed (bp_get_write_location dfg bp inst sp) /\
     (bp_get_write_location dfg bp inst sp).ml_size <> SOME 0 /\
     dse_suffix_dead cfg FEMPTY bp (bp_get_write_location dfg bp inst sp) sp fn bb
@@ -669,7 +674,8 @@ Theorem dse_local_agrees_key_store_same_step:
   dse_local_agrees sp P s t /\
   dse_pending_at cfg bp sp fn bb s.vs_inst_idx P s /\
   get_instruction bb s.vs_inst_idx = SOME inst /\
-  bp_ptr_sound bp s /\ bp_accesses_in_own_alloca bp inst s /\
+  ((bp_ptr_sound bp s /\ bp_accesses_in_own_alloca bp inst s) \/
+     (!v rest. inst.inst_operands = Var v::rest ==> bp_get_ptrs bp v = [])) /\
   step_inst fuel ctx inst s = OK s1 ==>
   ?P1 t1. step_inst fuel ctx inst t = OK t1 /\
     dse_local_agrees sp P1 (s1 with vs_inst_idx := SUC s.vs_inst_idx)
@@ -755,14 +761,14 @@ Theorem dse_local_agrees_key_store_step:
   dse_local_agrees sp P s t /\
   dse_pending_at cfg bp sp fn bb s.vs_inst_idx P s /\
   get_instruction bb s.vs_inst_idx = SOME inst /\
-  alloca_inv s /\ bp_ptr_sound bp s /\
-  bp_accesses_in_own_alloca bp inst s /\ step_inst fuel ctx inst s = OK s1 ==>
+  alloca_inv s /\ ((bp_ptr_sound bp s /\ bp_accesses_in_own_alloca bp inst s) \/
+     (!v rest. inst.inst_operands = Var v::rest ==> bp_get_ptrs bp v = [])) /\ step_inst fuel ctx inst s = OK s1 ==>
   ?P1 t1. step_inst fuel ctx inst t = OK t1 /\
     dse_local_agrees sp P1 (s1 with vs_inst_idx := SUC s.vs_inst_idx)
       (t1 with vs_inst_idx := SUC t.vs_inst_idx) /\
     dse_pending_at cfg bp sp fn bb (SUC s.vs_inst_idx) P1 s1
 Proof
-  strip_tac >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
   Cases_on `sp = (if inst.inst_opcode = SSTORE then AddrSp_Storage else AddrSp_Transient)`
   >- (irule dse_local_agrees_key_store_same_step >> gvs[] >> metis_tac[]) >>
   drule_all dse_local_agrees_key_store_other_step >> metis_tac[]

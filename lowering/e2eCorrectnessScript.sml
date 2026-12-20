@@ -1765,7 +1765,11 @@ Proof
       `cplan`, `unit`, `out`]
       (match_mp_tac o BETA_RULE o C HO_MATCH_MP window)
       call_create_window_frame_outcome) >>
-  rpt conj_tac >> asm_rewrite_tac[]
+  rpt conj_tac >> asm_rewrite_tac[] >>
+  rpt gen_tac >> strip_tac >>
+  qpat_assum `!i stk PG G tn fn inst s oms om hs h. _ ==>
+      lowered_mem_fact _ _ fn inst s /\ _`
+    (drule_all_then (ACCEPT_TAC o CONJUNCT1))
 QED
 
 (* Where the frame is not starved and the gas link holds, the call result

@@ -273,7 +273,7 @@ Proof
 QED
 
 (* FDOM of ma_add_location *)
-Theorem ma_add_location_fdom[local]:
+Theorem ma_add_location_fdom:
   ∀sets loc.
     FDOM (ma_add_location sets loc) = loc INSERT FDOM sets
 Proof
@@ -332,7 +332,7 @@ Proof
   ]
 QED
 
-Theorem ma_add_location_preserves_wf[local]:
+Theorem ma_add_location_preserves_wf:
   ∀sets loc.
     wf_alias_sets sets ⇒
     wf_alias_sets (ma_add_location sets loc)

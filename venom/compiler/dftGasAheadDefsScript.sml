@@ -54,6 +54,32 @@ Proof
   simp[gas_ahead_agree_def, gas_ahead_agree_upto_def] >> metis_tac[]
 QED
 
+Theorem gas_ahead_agree_upto_next:
+  gas_ahead_agree_upto orc p d fn s n /\
+  s'.vs_current_bb = s.vs_current_bb /\ s'.vs_inst_idx = SUC s.vs_inst_idx /\
+  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+  get_instruction bb s.vs_inst_idx = SOME i /\
+  i.inst_opcode <> INVOKE /\ Eff_MEMORY NOTIN write_effects i.inst_opcode /\
+  (if MEM i.inst_opcode [CREATE; CREATE2] then SUC n' = n else n' = n) /\
+  s'.vs_gas_readings = DROP (if i.inst_opcode = GAS then 1 else 0) s.vs_gas_readings ==>
+  gas_ahead_agree_upto orc p d fn s' n'
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  qpat_x_assum `gas_ahead_agree_upto _ _ _ _ _ _` (assume_tac o REWRITE_RULE [gas_ahead_agree_upto_def]) >>
+  rw[gas_ahead_agree_upto_def] >>
+  `s.vs_inst_idx < m /\ s.vs_inst_idx < LENGTH bb.bb_instructions` by decide_tac >>
+  `EL s.vs_inst_idx bb.bb_instructions = i` by gvs[get_instruction_def] >>
+  `TAKE (m - s.vs_inst_idx) (DROP s.vs_inst_idx bb.bb_instructions) =
+    i :: TAKE (m - SUC s.vs_inst_idx) (DROP (SUC s.vs_inst_idx) bb.bb_instructions)` by
+    (`m - s.vs_inst_idx = SUC (m - SUC s.vs_inst_idx)` by decide_tac >>
+     `s.vs_inst_idx + 1 = SUC s.vs_inst_idx` by decide_tac >>
+     simp[Once DROP_EL_CONS, TAKE_def]) >>
+  qpat_x_assum `!bb m. _` (qspecl_then [`bb`, `m`] mp_tac) >>
+  Cases_on `MEM i.inst_opcode [CREATE; CREATE2]` >> Cases_on `i.inst_opcode = GAS` >>
+  full_simp_tac (srw_ss()) [DROP_DROP_T, MEM, GSYM SUC_ONE_ADD] >>
+  impl_tac >- decide_tac >> simp[GSYM ADD1]
+QED
+
 Theorem gas_pad_agree:
   (!bb' m.
      lookup_block t.vs_current_bb fn'.fn_blocks = SOME bb' /\

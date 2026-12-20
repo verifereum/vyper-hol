@@ -143,3 +143,36 @@ Proof
     (fs[ptr_discipline_of_def, ptr_state_ok_def] >> metis_tac[]) >>
   irule ld_frame_reachable_access_read_byte_window >> metis_tac[]
 QED
+
+Theorem ld_frame_reachable_access_read_range:
+  frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
+    vs C stk PG G tn fn inst s /\
+  vs.vs_allocas = FEMPTY /\ ptr_discipline_of F P lo C vs /\
+  ~in_revert_forward fn s /\ access_ok lo G fn inst s /\
+  MEM (off,len) (source_memory_read_ranges inst s) ==>
+  len = 0 \/ off + len <= s.vs_alloca_next \/
+  (ctx_has_dalloca C /\ w2n s.vs_initial_fmp <= off)
+Proof
+  strip_tac >> Cases_on `len = 0` >> simp[] >>
+  drule_then assume_tac decodeStopReachTheory.frame_reachable_while_unrestricted >>
+  `lo <= vs.vs_alloca_next` by fs[ptr_discipline_of_def] >>
+  `vs.vs_alloca_next <= s.vs_alloca_next` by
+    metis_tac[ld_frame_reachable_current_initial_frontier] >>
+  Cases_on `off + len <= lo` >- decide_tac >>
+  `len <> 0 /\ lo < off + len` by decide_tac >>
+  `frame_sites (dyn_site C vs) stk PG G s` by
+    (drule ld_guarded_frame_sites >> simp[] >> metis_tac[]) >>
+  gvs[access_ok_def] >>
+  qpat_x_assum `!off len. MEM (off,len) (source_memory_read_ranges inst s) /\ _ ==> _`
+    (qspecl_then [`off`, `len`] mp_tac) >>
+  simp[] >> strip_tac >>
+  Cases_on `dyn_site C vs (b,sz)`
+  >- (`s.vs_initial_fmp = vs.vs_initial_fmp` by
+        metis_tac[ptrDisciplineEmptyTaintTheory.frame_reachable_initial_fmp] >>
+      fs[dyn_site_def] >> decide_tac) >>
+  `b + sz <= s.vs_alloca_next` by
+    (irule ld_cache_or_saved_site_bound >>
+     qpat_assum `frame_reachable F _ _ _ _ _ _ _ _ _` (irule_at Any) >>
+     fs[frame_sites_def, prov_sites_def] >> metis_tac[]) >>
+  decide_tac
+QED

@@ -4,7 +4,7 @@ Ancestors
   concretizeLayoutCutSafe gasCount stateEquiv contextCodegenRel
   venomExecSemantics venomState codegenRel list rich_list arithmetic
 
-Theorem step_taint_gas_update[simp,local]:
+Theorem step_taint_gas_update[simp]:
   step_taint inst (s with vs_gas_readings := gs)
     (t with vs_gas_readings := hs) tn = step_taint inst s t tn
 Proof
@@ -14,7 +14,7 @@ Proof
        sized_source_write_range_def]
 QED
 
-Theorem step_prov_gas_update[simp,local]:
+Theorem step_prov_gas_update[simp]:
   step_prov PG G inst (s with vs_gas_readings := gs) = step_prov PG G inst s
 Proof
   simp[step_prov_def, out_prov_def, lookup_var_def]
