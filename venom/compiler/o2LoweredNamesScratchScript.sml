@@ -4,7 +4,7 @@
 Theory o2LoweredNamesScratch
 Ancestors
   compileUnit irSupply cfgTransform venomPassSchedule venomPipelineRunner
-  fcgPruning fcgDefs string list
+  fcgPruning fcgDefs callLayoutDefs functionInlinerContract string list
 
 val lowering_succeeds = ``\deploy mods exps rp runtime_bc unit.
   (if deploy then lower_vyper_deploy_unit_mods mods exps rp runtime_bc
@@ -79,12 +79,24 @@ Proof
   cheat
 QED
 
-(* 3a. Each pre-walk stage keeps conjunct 14, with no hypothesis. *)
+(* 3a. Each pre-walk stage keeps conjunct 14. At the inline stage the
+   splice writes the callee's i-th return value to EL i of the INVOKE's
+   outputs, so it takes inline_support's return-arity conjunct
+   (o2WalkInputStatements, unfolded) of the stage's input. *)
 Theorem o2_pre_walk_stage_no_alloca_names:
   !rp threshold stage unit supply unit' supply'.
     MEM stage (^o2_pre_walk_stages threshold) /\
     run_pipeline_stage rp stage unit supply = SOME (unit',supply') /\
-    EVERY ^no_alloca_names unit.cu_context.ctx_functions ==>
+    EVERY ^no_alloca_names unit.cu_context.ctx_functions /\
+    (stage = PS_InlineFunctions threshold ==>
+     !caller inst callee args.
+       MEM caller (reachable_ctx unit.cu_context).ctx_functions /\
+       MEM inst (fn_insts caller) /\
+       MEM callee (reachable_ctx unit.cu_context).ctx_functions /\
+       inst.inst_opcode = INVOKE /\ inst.inst_operands = Label callee.fn_name :: args ==>
+       IS_SOME (fn_retpc_param callee) /\
+       EVERY (\r. raw_return_user_arity r = SOME (LENGTH inst.inst_outputs))
+         (fn_return_insts callee)) ==>
     EVERY ^no_alloca_names unit'.cu_context.ctx_functions
 Proof
   cheat
