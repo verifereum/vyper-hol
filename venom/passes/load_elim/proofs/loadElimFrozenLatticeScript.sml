@@ -348,14 +348,7 @@ Proof
   `le_occ_post g = y` by simp[Abbr `g`, le_occ_post_def] >>
   `!v. key = LK_Op (Var v) ==>
     EVERY (\q. v NOTIN le_occ_writes q) (mid ++ PhiOcc join u p :: suffix)` by
-    (pure_rewrite_tac[EVERY_MEM] >> gen_tac >> disch_tac >> qx_gen_tac `q` >> disch_tac >>
-     `MEM q h` by metis_tac[MEM_APPEND, MEM] >>
-     `le_retained_key_occ ctx fn (LK_Op (Var v)) (\_. T) q` by fs[EVERY_MEM] >>
-     CONV_TAC BETA_CONV >>
-     match_mp_tac (Q.INST [`C` |-> `C`, `accept` |-> `\_. T`, `ctx` |-> `ctx`,
-       `h` |-> `h`, `fn` |-> `fn`, `i` |-> `i`, `s` |-> `s`, `s0` |-> `s0`]
-       le_retained_key_occ_no_write) >>
-     simp[]) >>
+    metis_tac[le_retained_key_suffix_no_write] >>
   mp_tac (Q.INST [`C` |-> `C`, `i` |-> `i`, `fn` |-> `fn`, `s0` |-> `s0`,
     `h` |-> `h`, `front` |-> `front`, `g` |-> `g`, `mid` |-> `mid`,
     `join` |-> `join`, `p` |-> `p`, `suffix` |-> `suffix`, `u` |-> `u`,

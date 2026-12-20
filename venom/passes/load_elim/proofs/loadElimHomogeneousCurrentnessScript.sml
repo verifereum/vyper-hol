@@ -222,6 +222,25 @@ Proof
   Cases_on `e` >> gvs[le_retained_key_occ_def] >> metis_tac[]
 QED
 
+Theorem le_retained_key_suffix_no_write:
+  wf_function fn /\ fn_inst_wf fn /\ le_reachable_ssa fn /\
+  le_configured_context ctx /\ ctx.lctx_dfg = dfg_build_function fn /\
+  fn_entry_label fn = SOME s0.vs_current_bb /\
+  is_fixpoint (df_process_block Forward NONE load_join load_transfer
+    load_edge_transfer ctx (OPTION_MAP (\l. (l,SOME FEMPTY)) (fn_entry_label fn))
+    (cfg_analyze fn) fn.fn_blocks) (cfg_analyze fn).cfg_dfs_pre
+    (load_analyze ctx fn) /\
+  le_occ_prefix C fn s0 (pre ++ g :: mid) i s /\
+  EVERY (le_retained_key_occ ctx fn key accept) mid ==>
+  !v. key = LK_Op (Var v) ==> EVERY (\q. v NOTIN le_occ_writes q) mid
+Proof
+  strip_tac >> qx_gen_tac `v` >> strip_tac >>
+  simp[EVERY_MEM] >> qx_gen_tac `q` >> strip_tac >>
+  `le_retained_key_occ ctx fn (LK_Op (Var v)) accept q` by fs[EVERY_MEM] >>
+  irule le_retained_key_occ_no_write >>
+  qexistsl [`C`, `accept`, `ctx`, `fn`, `pre ++ g :: mid`, `i`, `s`, `s0`] >> simp[]
+QED
+
 Theorem le_analyze_list_step[local]:
   wf_function fn /\
   is_fixpoint (df_process_block Forward NONE load_join load_transfer
