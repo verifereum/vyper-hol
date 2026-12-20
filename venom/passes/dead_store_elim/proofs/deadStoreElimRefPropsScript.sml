@@ -48,7 +48,7 @@ Proof
   IF_CASES_TAC >> gvs[] >> metis_tac[mk_nop_idempotent]
 QED
 
-Triviality dse_ref_function_space_block_origin:
+Theorem dse_ref_function_space_block_origin:
   !space fn. LIST_REL ^dse_block_origin
     (dse_ref_function_space space fn).fn_blocks fn.fn_blocks
 Proof
