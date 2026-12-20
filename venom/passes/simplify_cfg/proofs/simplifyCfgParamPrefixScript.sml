@@ -440,7 +440,7 @@ Proof
   metis_tac[subst_label_map_entry_params, subst_label_map_inst_def]
 QED
 
-Theorem subst_label_map_succs[local]:
+Theorem subst_label_map_succs:
   (!l. MEM l (bb_succs bb) ==> ~MEM l (MAP FST lm)) ==>
   bb_succs (subst_label_map_block lm bb) = bb_succs bb
 Proof
