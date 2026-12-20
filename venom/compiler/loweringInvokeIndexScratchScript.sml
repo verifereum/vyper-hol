@@ -8095,6 +8095,17 @@ Proof
   rule_assum_tac BETA_RULE >> fs[EVERY_MEM, combinTheory.o_DEF]
 QED
 
+val reachable_invoke_property = ``\P ctx.
+  !func inst nm args callee.
+    MEM func (reachable_ctx ctx).ctx_functions /\ MEM inst (fn_insts func) /\
+    inst.inst_opcode = INVOKE /\ decode_invoke inst = SOME (nm,args) /\
+    lookup_function nm (reachable_ctx ctx).ctx_functions = SOME callee ==>
+    P (inst:instruction) (nm:string) (args:operand list) (callee:ir_function)``;
+
+val invoke_arity = ``\inst (nm:string) (args:operand list) (callee:ir_function).
+  LENGTH (rotate_invoke_ops inst.inst_operands) =
+    LENGTH (FILTER (\i. is_param_opcode i.inst_opcode) (fn_entry_insts callee))``;
+
 val reachable_invoke_arity_at = ``\ctx.
   !func inst nm args callee.
     MEM func (reachable_ctx ctx).ctx_functions /\ MEM inst (fn_insts func) /\
@@ -8117,7 +8128,7 @@ Proof
   irule distinct_function_names_unique >> metis_tac[]
 QED
 
-Triviality reachable_context_invoke_arity:
+Triviality reachable_context_invoke_properties:
   ctx_wf ctx /\ ctx.ctx_entry = SOME entry /\
   (!func. lookup_function entry ctx.ctx_functions = SOME func ==>
     EVERY (\i. i.inst_opcode = INVOKE ==> Q i) (fn_insts func)) /\
@@ -8125,9 +8136,8 @@ Triviality reachable_context_invoke_arity:
      decode_invoke inst = SOME (nm,args) /\
      lookup_function nm ctx.ctx_functions = SOME callee ==>
      EVERY (\i. i.inst_opcode = INVOKE ==> Q i) (fn_insts callee) /\
-     LENGTH (rotate_invoke_ops inst.inst_operands) =
-       LENGTH (FILTER (\i. is_param_opcode i.inst_opcode) (fn_entry_insts callee))) ==>
-  ^reachable_invoke_arity_at ctx
+     P inst nm args callee) ==>
+  ^reachable_invoke_property (\inst nm args callee. Q inst /\ P inst nm args callee) ctx
 Proof
   BETA_TAC >> disch_then (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC) >>
   `!nm. fcg_path ctx entry nm ==>
@@ -8191,9 +8201,11 @@ Triviality packaged_module_reachable_invoke_arity:
   out.ctx_functions = ctx.ctx_functions /\ out.ctx_entry = SOME entry_name /\
   action (initial_compile_state entry_name) = ((),start) /\
   (!func. ^contained_unit_invokes func (^module_arity_at deploy mods layouts addr) action) ==>
-  ^reachable_invoke_arity_at out
+  ^reachable_invoke_property (\inst nm args callee.
+    ^module_arity_at deploy mods layouts addr inst /\ ^invoke_arity inst nm args callee) out
 Proof
-  BETA_TAC >> disch_then (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC) >>
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
+  disch_then (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC) >>
   drule extract_context_internal_names >> strip_tac >>
   drule lowering_context_ok_integrity >> strip_tac >>
   `ctx_wf out` by
@@ -8221,7 +8233,8 @@ Proof
      qpat_assum `EVERY _ (all_blocks start)` mp_tac >>
      simp_tac (srw_ss()) [EVERY_MEM, MEM_MAP] >> metis_tac[]) >>
   match_mp_tac (full_beta (Q.INST [`ctx` |-> `out`, `entry` |-> `entry_name`,
-    `Q` |-> `^module_arity_at deploy mods layouts addr`] reachable_context_invoke_arity)) >>
+    `Q` |-> `^module_arity_at deploy mods layouts addr`,
+    `P` |-> `^invoke_arity`] reachable_context_invoke_properties)) >>
   simp_tac bool_ss [] >>
   rpt (conj_tac >- first_assum ACCEPT_TAC) >>
   conj_tac
@@ -8236,7 +8249,7 @@ Proof
       >- (rpt (conj_tac >- first_assum ACCEPT_TAC) >>
           qpat_assum `!func st. ci_mono _ _ /\ _`
             (ACCEPT_TAC o full_beta o Q.SPEC `func`)) >>
-      simp_tac bool_ss []) >>
+  simp_tac bool_ss []) >>
   qx_genl_tac [`inst`,`nm`,`args`,`callee`] >> strip_tac >>
   rename1 `MEM (FunctionDecl vis mut nr raw name formals defaults ret stmts) tops` >>
   qpat_x_assum `decode_invoke inst = SOME (nm,args)` mp_tac >>
@@ -8306,12 +8319,13 @@ Proof
   simp_tac bool_ss []
 QED
 
-Theorem lower_vyper_deploy_module_invoke_arity:
+Triviality lower_vyper_deploy_module_invoke_properties:
   check_contract T layouts addr mods = SOME art /\
   lower_vyper_deploy_unit_mods mods exps rp bc = SOME unit ==>
-  ^reachable_invoke_arity_at unit.cu_context
+  ^reachable_invoke_property (\inst nm args callee.
+    ^module_arity_at T mods layouts addr inst /\ ^invoke_arity inst nm args callee) unit.cu_context
 Proof
-  BETA_TAC >> strip_tac >>
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> strip_tac >>
   Cases_on `classify_functions_unit mods exps` >> rename1 `_ = (exts,classified)` >>
   PairCases_on `classified` >>
   Cases_on `classified2`
@@ -8392,6 +8406,16 @@ Proof
       impl_tac >- (rpt (conj_tac >- first_assum ACCEPT_TAC) >> fs[markerTheory.Abbrev_def]) >>
       simp_tac bool_ss []]) >>
   simp_tac bool_ss [CONJ_ASSOC]
+QED
+
+Theorem lower_vyper_deploy_module_invoke_arity:
+  check_contract T layouts addr mods = SOME art /\
+  lower_vyper_deploy_unit_mods mods exps rp bc = SOME unit ==>
+  ^reachable_invoke_arity_at unit.cu_context
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> strip_tac >>
+  mp_tac (full_beta lower_vyper_deploy_module_invoke_properties) >>
+  asm_simp_tac bool_ss [IMP_CONJ_THM, FORALL_AND_THM] >> strip_tac >> first_assum ACCEPT_TAC
 QED
 
 Triviality exported_fallback_allocated_decl:
@@ -8840,13 +8864,14 @@ Proof
   asm_simp_tac bool_ss []
 QED
 
-Theorem lower_vyper_runtime_module_invoke_arity:
+Triviality lower_vyper_runtime_module_invoke_properties:
   check_contract F layouts addr mods = SOME art /\
   exports_ok layouts addr mods exps /\
   lower_vyper_runtime_unit_mods mods exps rp = SOME unit ==>
-  ^reachable_invoke_arity_at unit.cu_context
+  ^reachable_invoke_property (\inst nm args callee.
+    ^module_arity_at F mods layouts addr inst /\ ^invoke_arity inst nm args callee) unit.cu_context
 Proof
-  BETA_TAC >> strip_tac >>
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> strip_tac >>
   Cases_on `classify_functions_unit mods exps` >>
   rename1 `_ = (exts,classified)` >> PairCases_on `classified` >>
   qabbrev_tac `sources = order_internals_unit
@@ -8938,4 +8963,15 @@ Proof
       (simp[Abbr `sources`, order_internals_unit_mem, pairTheory.FORALL_PROD] >> NO_TAC),
       (simp[Abbr `packages`] >> NO_TAC)]) >>
   simp_tac bool_ss [CONJ_ASSOC]
+QED
+
+Theorem lower_vyper_runtime_module_invoke_arity:
+  check_contract F layouts addr mods = SOME art /\
+  exports_ok layouts addr mods exps /\
+  lower_vyper_runtime_unit_mods mods exps rp = SOME unit ==>
+  ^reachable_invoke_arity_at unit.cu_context
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> strip_tac >>
+  mp_tac (full_beta lower_vyper_runtime_module_invoke_properties) >>
+  asm_simp_tac bool_ss [IMP_CONJ_THM, FORALL_AND_THM] >> strip_tac >> first_assum ACCEPT_TAC
 QED
