@@ -73,3 +73,52 @@ Definition m2v_mutable_arg_guard_def:
       ~(pos = 1 /\
         icf_invoke_has_ret_buf (icf_fn_meta_of C) C.ctx_functions i)
 End
+
+(* branch_forces fn u v w: the landed SCCP evaluation, started from an
+   executable empty lattice (every variable CL_Top), run through the
+   instructions of u, then across the edge u -> v (sccp_edge_transfer: v's
+   PHIs from u's values, targets reset), then through v, leaves exactly the
+   target w; v ends in a JNZ.  With u = v the run starts at v and its PHIs
+   stay CL_Top.  u <> v needs u to end in JMP [Label v].  Every step is
+   sccp_transfer_inst / sccp_edge_transfer (sccpDefs:178, :261): no second
+   evaluator. *)
+Definition branch_forces_def:
+  branch_forces fn u v w <=>
+    let run = FOLDL (\lat i. sccp_transfer_inst fn i lat) in
+    let start = sccp_bottom with sl_executable := T in
+    ?vb. lookup_block v fn.fn_blocks = SOME vb /\
+         vb.bb_instructions <> [] /\
+         (LAST vb.bb_instructions).inst_opcode = JNZ /\
+         if u = v then FDOM (run start vb.bb_instructions).sl_targets = {w}
+         else
+           ?ub. lookup_block u fn.fn_blocks = SOME ub /\
+                ub.bb_instructions <> [] /\
+                (LAST ub.bb_instructions).inst_opcode = JMP /\
+                (LAST ub.bb_instructions).inst_operands = [Label v] /\
+                FDOM (run (sccp_edge_transfer fn u v
+                             (run start ub.bb_instructions))
+                          vb.bb_instructions).sl_targets = {w}
+End
+
+(* The repair's disjunct, stated once for the caller line and the callee
+   fact.  For allocation output ao at row k and an entry path: some block
+   w_bb holds an ADD with an operand in W.  Rows 0 to 5: both operands are
+   variables, and w_bb lies on the path or is forced from a block v before
+   the path's last one, with u = v or u the block before v on the path.
+   Rows 6 to 8: w_bb is reachable, and the other operand is unconstrained
+   (SCCP at 5 -> 6 may turn it into a literal). *)
+Definition m2v_add_witness_def:
+  m2v_add_witness k fn ao path <=>
+    ?w_bb i x y m.
+      MEM w_bb fn.fn_blocks /\ MEM i w_bb.bb_instructions /\
+      i.inst_opcode = ADD /\ i.inst_operands = [x; y] /\
+      (x = Var m \/ y = Var m) /\ m2v_write_member k fn ao m /\
+      if k <= 5 then
+        (?a b. x = Var a /\ y = Var b) /\
+        (MEM w_bb.bb_label path \/
+         ?n. n < LENGTH path - 1 /\
+             (branch_forces fn (EL n path) (EL n path) w_bb.bb_label \/
+              0 < n /\
+              branch_forces fn (EL (n - 1) path) (EL n path) w_bb.bb_label))
+      else fn_reachable fn w_bb.bb_label
+End
