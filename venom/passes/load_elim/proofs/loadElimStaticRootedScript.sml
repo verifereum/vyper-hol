@@ -58,6 +58,20 @@ Proof
   metis_tac[le_occ_static_site_preserved]
 QED
 
+Theorem le_occ_prefix_static_site_preserved:
+  le_occ_prefix C fn s0 (pre ++ g :: mid) i s /\
+  ~allocation_is_dynamic dfg (Allocation aid) /\
+  le_occ_site dfg fn (pre ++ [g]) (le_occ_after g) aid = SOME site ==>
+  le_occ_site dfg fn (pre ++ g :: mid) s aid = SOME site
+Proof
+  strip_tac >>
+  `le_occ_chain (le_occ_after g) mid s` by
+    (drule le_occ_prefix_chain >> simp[le_occ_chain_append, le_occ_chain_def] >> metis_tac[]) >>
+  `EVERY (le_occ_valid C fn) mid` by (drule le_occ_prefix_valid >> simp[]) >>
+  fs[le_occ_site_def] >>
+  metis_tac[le_occ_chain_static_site_preserved]
+QED
+
 Triviality le_static_site_persists:
   step_inst fuel C inst s = OK t /\ FLOOKUP s.vs_allocas aid = SOME site ==>
   FLOOKUP t.vs_allocas aid = SOME site
