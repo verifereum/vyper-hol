@@ -177,19 +177,19 @@ QED
 
 (* R relates each raw-reachable state of the output context to a
    raw-reachable state of the input context, and carries the memory fact
-   across. *)
+   across.  Both runs start from the same initial state. *)
 Theorem mem_inv_transport:
   (?name fn lbl.
      ctx'.ctx_entry = SOME name /\
      lookup_function name ctx'.ctx_functions = SOME fn /\
      fn_entry_label fn = SOME lbl) /\
   (!fn' inst' s'.
-     raw_reachable vs' ctx' fn' inst' s' ==>
+     raw_reachable vs ctx' fn' inst' s' ==>
      ?fn inst s. raw_reachable vs ctx fn inst s /\ R fn inst s fn' inst' s') /\
   (!fn inst s fn' inst' s'.
      R fn inst s fn' inst' s' /\ M ctx fn inst s ==> M' ctx' fn' inst' s') /\
   mem_inv M ctx vs ==>
-  mem_inv M' ctx' vs'
+  mem_inv M' ctx' vs
 Proof
   rw[mem_inv_raw_reachable] >> metis_tac[]
 QED

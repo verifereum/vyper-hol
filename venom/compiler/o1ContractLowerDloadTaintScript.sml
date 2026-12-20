@@ -597,7 +597,7 @@ QED
 Theorem taint_within_observation_transport:
   dead_wf D /\ taint_within D C vs /\
   (!stk PG G tt fn j t fuel t'.
-    frame_reachable vs' C' stk PG G tt fn j t /\ active_inst fn j t /\
+    frame_reachable vs C' stk PG G tt fn j t /\ active_inst fn j t /\
     j.inst_opcode <> INVOKE /\ step_inst fuel C' j t = OK t' /\
     LENGTH t.vs_requests < LENGTH t'.vs_requests ==>
     ?stk0 PG0 G0 tn fn0 inst s s' fuel0.
@@ -616,7 +616,7 @@ Theorem taint_within_observation_transport:
         (s.vs_transient s.vs_call_ctx.cc_address)
         (t.vs_transient t.vs_call_ctx.cc_address) /\
       tt.t_stor SUBSET tn.t_stor /\ tt.t_trans SUBSET tn.t_trans) /\
-  (!t tt Rt. final_taint vs' C' t tt Rt ==>
+  (!t tt Rt. final_taint vs C' t tt Rt ==>
     ?s tn R. final_taint vs C s tn R /\
       t.vs_call_ctx.cc_address = s.vs_call_ctx.cc_address /\
       storage_agree_except
@@ -634,7 +634,7 @@ Theorem taint_within_observation_transport:
         EL i s.vs_returndata = EL i t.vs_returndata) /\
       tt.t_stor SUBSET tn.t_stor /\ tt.t_trans SUBSET tn.t_trans /\
       tt.t_imm SUBSET tn.t_imm /\ Rt SUBSET R) ==>
-  taint_within D C' vs'
+  taint_within D C' vs
 Proof
   strip_tac >> rewrite_tac[taint_within_def] >> conj_tac
   >- (rpt gen_tac >> strip_tac >>
