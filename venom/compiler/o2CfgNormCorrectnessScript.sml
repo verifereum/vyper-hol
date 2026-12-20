@@ -1,5 +1,6 @@
 Theory o2CfgNormCorrectness
 Ancestors
+  o2DataLabelRefs
   o2CfgNormChunks o2CfgNormShape o2CfgNormFrameFuel o2DataLayout
   o2CfgNormFrameTrace o2CfgNormFramePrefix o2CfgNormCallOracle
   o1PassLift o1PassContract o1ContractCfgNorm venomInst venomState

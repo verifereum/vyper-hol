@@ -62,7 +62,7 @@ Theorem ptr_discipline_upto_nonwindow:
   ptr_discipline_upto lo n C vs /\
   frame_reachable vs C stk PG G tn fn inst s /\ gas_cut n vs s /\
   ~MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
-  ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT ==>
+  ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT /\ inst.inst_opcode <> NOP ==>
   access_ok lo G fn inst s /\ taint_ok fn tn inst s /\
   (ctx_has_dalloca C ==> allocas_below_fmp s)
 Proof

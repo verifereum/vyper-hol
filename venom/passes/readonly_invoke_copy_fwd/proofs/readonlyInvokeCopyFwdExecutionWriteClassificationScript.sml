@@ -66,7 +66,8 @@ Proof
      metis_tac[occ_frame_reachable_projection]) >>
   `source_memory_write_ranges inst s <> []` by (strip_tac >> fs[]) >>
   `~MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
-    ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT` by
+    ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT /\
+    inst.inst_opcode <> NOP` by
     (drule contextCodegenRelPropsTheory.source_memory_write_ranges_opcode_coverage >>
      strip_tac >> simp[MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
           decodeAbortDefsTheory.operand_only_opcode_def]) >>
@@ -166,7 +167,8 @@ Proof
     metis_tac[occ_frame_reachable_projection] >>
   `source_memory_write_ranges inst s <> []` by (strip_tac >> fs[]) >>
   `~MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
-    ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT` by
+    ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT /\
+    inst.inst_opcode <> NOP` by
     (drule contextCodegenRelPropsTheory.source_memory_write_ranges_opcode_coverage >>
      strip_tac >> simp[MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
           decodeAbortDefsTheory.operand_only_opcode_def]) >>
@@ -230,7 +232,8 @@ Proof
     metis_tac[occ_frame_reachable_projection] >>
   `source_memory_write_ranges inst s <> []` by (strip_tac >> fs[]) >>
   `~MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
-    ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT` by
+    ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT /\
+    inst.inst_opcode <> NOP` by
     (drule contextCodegenRelPropsTheory.source_memory_write_ranges_opcode_coverage >>
      strip_tac >> simp[MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
           decodeAbortDefsTheory.operand_only_opcode_def]) >>

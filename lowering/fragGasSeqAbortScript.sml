@@ -97,8 +97,8 @@ Proof
   pop_assum (CONJUNCTS_THEN2 assume_tac (qx_choose_then `u` strip_assume_tac)) >>
   `~is_terminator h.inst_opcode /\ h.inst_opcode <> INVOKE /\ h.inst_opcode <> GAS` by
     (Q.SUBGOAL_THEN `pure_decode_opcode h.inst_opcode \/
-        MEM h.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT]`
-       (mp_tac o MATCH_MP decode_window_opcode_facts) >- fs[] >>
+        MEM h.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT; NOP]`
+       (mp_tac o MATCH_MP read_window_opcode_facts) >- fs[] >>
      simp[]) >>
   `step_inst 0 ARB h s = OK u` by simp[step_inst_non_invoke] >>
   `~u.vs_halted /\ u.vs_current_bb = s.vs_current_bb` by

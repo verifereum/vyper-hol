@@ -11,7 +11,8 @@ Ancestors
 
 Overload order_decode_ready[local] =
   ``\i. MEM i.inst_opcode [MLOAD; ILOAD; SHA3] \/
-        pure_decode_opcode i.inst_opcode \/ i.inst_opcode = ASSERT``
+        pure_decode_opcode i.inst_opcode \/ i.inst_opcode = ASSERT \/
+        i.inst_opcode = NOP``
 
 Overload order_decode_live[local] =
   ``\ps v. !p. MEM p ps ==> ~MEM v p.inst_outputs``
@@ -20,9 +21,9 @@ Theorem order_decode_ready_kept[local]:
   order_decode_ready i ==> ~is_pseudo i.inst_opcode /\ ~is_param_opcode i.inst_opcode
 Proof
   disch_tac >>
-  `pure_decode_opcode i.inst_opcode \/ MEM i.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT]` by
+  `pure_decode_opcode i.inst_opcode \/ MEM i.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT; NOP]` by
     (fs[MEM] >> metis_tac[]) >>
-  fs[MEM] >> metis_tac[REWRITE_RULE [MEM] decode_window_opcode_facts,
+  fs[MEM] >> metis_tac[REWRITE_RULE [MEM] read_window_opcode_facts,
                        fmpStepContractTheory.is_pseudo_param_or_phi]
 QED
 
@@ -180,11 +181,14 @@ Proof
   `inst_wf h /\ EVERY inst_wf prefix` by fs[] >>
   `!v. MEM (Var v) h.inst_operands ==> live v` by metis_tac[MEM] >>
   qpat_x_assum `pure_decode_run (_::_) u`
-    (strip_assume_tac o PURE_REWRITE_RULE [Once pure_decode_run_def])
+    (DISJ_CASES_TAC o PURE_REWRITE_RULE [Once pure_decode_run_def])
   >- (`decode_fault_at h q` by (fs[decode_fault_at_def] >> metis_tac[order_decode_eval, MEM]) >>
       rw[Once pure_decode_run_def]) >>
+  pop_assum (CONJUNCTS_THEN2 assume_tac (qx_choose_then `s'` strip_assume_tac)) >>
   `?q'. step_inst_base h q = OK q' /\ order_decode_agree live s' q'` by
-    (irule order_decode_step >> simp[] >> qexists_tac `u` >> simp[]) >>
+    (irule order_decode_step >> simp[] >> conj_tac
+     >- (qexists_tac `u` >> simp[]) >>
+     metis_tac[]) >>
   `pure_decode_run prefix (q' with vs_inst_idx := SUC q.vs_inst_idx)` by
     (first_x_assum irule >> simp[] >> conj_tac >- metis_tac[MEM] >>
      qexists_tac `s' with vs_inst_idx := SUC u.vs_inst_idx` >> fs[lookup_var_def]) >>
