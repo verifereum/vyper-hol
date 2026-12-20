@@ -5,7 +5,7 @@ Ancestors
   venomInst venomState venomExecSemantics venomExecProofs venomExecProps venomInstProofs
   finite_map list arithmetic algebraicOptDominanceProofs
 
-Triviality available_before_succ:
+Theorem available_before_succ:
   wf_function fn /\ MEM bb fn.fn_blocks /\ SUC n < LENGTH bb.bb_instructions /\
   ~MEM v (EL n bb.bb_instructions).inst_outputs /\
   def_available_at fn bb (SOME (EL (SUC n) bb.bb_instructions)) v ==>
@@ -88,7 +88,7 @@ Proof
   drule phi_prefix_length_el_phi >> simp[]
 QED
 
-Triviality assign_elim_entry_copy_unavailable:
+Theorem assign_elim_entry_copy_unavailable:
   wf_function fn /\ ssa_form fn /\ MEM bb fn.fn_blocks /\
   phi_prefix_length bb.bb_instructions < LENGTH bb.bb_instructions /\
   fn_entry_label fn = SOME bb.bb_label /\
@@ -102,7 +102,7 @@ Proof
   simp[is_fn_path_def] >> metis_tac[same_label_same_block]
 QED
 
-Triviality assign_elim_copy_pred_available:
+Theorem assign_elim_copy_pred_available:
   wf_function fn /\ ssa_form fn /\ MEM bb fn.fn_blocks /\ MEM next fn.fn_blocks /\
   fn_reachable fn bb.bb_label /\ fn_cfg_edge fn bb.bb_label next.bb_label /\
   is_terminator term.inst_opcode /\ term = LAST bb.bb_instructions /\
@@ -126,6 +126,34 @@ Proof
     (strip_tac >> gvs[LAST_EL, is_terminator_def]) >> decide_tac
 QED
 
+Theorem assign_elim_copy_phi_no_write:
+  wf_function fn /\ ssa_form fn /\ fn_defs_reach_uses fn /\ MEM bb fn.fn_blocks /\
+  phi_prefix_length bb.bb_instructions < LENGTH bb.bb_instructions /\
+  FLOOKUP (assign_elim_copy fn) v = SOME src /\
+  def_available_at fn bb (SOME (EL (phi_prefix_length bb.bb_instructions) bb.bb_instructions)) v ==>
+  !i. MEM i (TAKE (phi_prefix_length bb.bb_instructions) bb.bb_instructions) ==>
+      ~MEM v i.inst_outputs /\ (!w. src = Var w ==> ~MEM w i.inst_outputs)
+Proof
+  strip_tac >> drule_all assign_elim_copy_entry_location >> strip_tac >>
+  rename1 `di.inst_opcode = ASSIGN` >> rename1 `MEM di db.bb_instructions` >>
+  rpt strip_tac >> drule phi_prefix_mem >> strip_tac
+  >- (`i = di` by metis_tac[ssa_form_output_unique, MEM] >> gvs[]) >>
+  gvs[] >>
+  rename1 `FLOOKUP (assign_elim_copy fn) v = SOME (Var w)` >>
+  drule_all assign_elim_copy_available >> strip_tac >>
+  rename1 `is_forwardable_assign (phi_used_vars fn) writer` >>
+  rename1 `MEM writer writer_bb.bb_instructions` >>
+  `writer = di` by metis_tac[ssa_form_output_unique, MEM] >>
+  `writer_bb = db` by metis_tac[wf_function_instruction_block] >> gvs[] >>
+  `fn_dominates fn bb.bb_label db.bb_label` by
+    (qpat_x_assum `def_available_at fn db (SOME di) w` mp_tac >>
+     simp[def_available_at_def] >> strip_tac >>
+     `def_inst = i` by metis_tac[ssa_form_output_unique] >>
+     `def_bb = bb` by metis_tac[wf_function_instruction_block] >> gvs[]) >>
+  `db.bb_label = bb.bb_label` by metis_tac[ao_fn_dominates_antisym] >>
+  metis_tac[same_label_same_block]
+QED
+
 Triviality assign_elim_copy_phi_frame:
   wf_function fn /\ ssa_form fn /\ fn_defs_reach_uses fn /\ MEM bb fn.fn_blocks /\
   phi_prefix_length bb.bb_instructions < LENGTH bb.bb_instructions /\
@@ -135,35 +163,16 @@ Triviality assign_elim_copy_phi_frame:
   eval_operand (Var v) t = eval_operand (Var v) s /\
   eval_operand src t = eval_operand src s
 Proof
-  strip_tac >> drule_all assign_elim_copy_entry_location >> strip_tac >>
-  rename1 `di.inst_opcode = ASSIGN` >> rename1 `MEM di db.bb_instructions` >>
+  strip_tac >>
+  `!i. MEM i (TAKE (phi_prefix_length bb.bb_instructions) bb.bb_instructions) ==>
+      ~MEM v i.inst_outputs /\ (!w. src = Var w ==> ~MEM w i.inst_outputs)` by
+    metis_tac[assign_elim_copy_phi_no_write] >>
   `lookup_var v t = lookup_var v s` by
-    (irule eval_phis_lookup_frame >> qexists_tac `bb.bb_instructions` >>
-     simp[] >> rpt strip_tac >> drule phi_prefix_mem >> strip_tac >>
-     `i = di` by metis_tac[ssa_form_output_unique, MEM] >> gvs[]) >>
+    (irule eval_phis_lookup_frame >> qexists_tac `bb.bb_instructions` >> simp[] >> metis_tac[]) >>
   simp[eval_operand_def] >> Cases_on `src` >> simp[eval_operand_def]
-  >- suspend "variable" >>
+  >- (irule eval_phis_lookup_frame >> qexists_tac `bb.bb_instructions` >> simp[] >> metis_tac[]) >>
   metis_tac[eval_phis_preserves_labels]
 QED
-
-Resume assign_elim_copy_phi_frame[variable]:
-  rename1 `FLOOKUP (assign_elim_copy fn) v = SOME (Var w)` >>
-  drule_all assign_elim_copy_available >> strip_tac >>
-  rename1 `is_forwardable_assign (phi_used_vars fn) writer` >>
-  rename1 `MEM writer writer_bb.bb_instructions` >>
-  `writer = di` by metis_tac[ssa_form_output_unique, MEM] >>
-  `writer_bb = db` by metis_tac[wf_function_instruction_block] >> gvs[] >>
-  irule eval_phis_lookup_frame >> qexists_tac `bb.bb_instructions` >>
-  simp[] >> rpt strip_tac >> drule phi_prefix_mem >> strip_tac >>
-  `fn_dominates fn bb.bb_label db.bb_label` by
-    (qpat_x_assum `def_available_at fn db (SOME di) w` mp_tac >>
-     simp[def_available_at_def] >> strip_tac >>
-     `def_inst = i` by metis_tac[ssa_form_output_unique] >>
-     `def_bb = bb` by metis_tac[wf_function_instruction_block] >> gvs[]) >>
-  `db.bb_label = bb.bb_label` by metis_tac[ao_fn_dominates_antisym] >>
-  metis_tac[same_label_same_block]
-QED
-Finalise assign_elim_copy_phi_frame[local]
 
 Triviality assign_elim_copy_at_entry:
   wf_function fn /\ ssa_form fn /\ fn_entry_state fn s0 /\
@@ -248,7 +257,7 @@ Proof
   Cases_on `src` >> gvs[eval_operand_def, lookup_var_def]
 QED
 
-Triviality assign_elim_eval_resolve:
+Theorem assign_elim_eval_resolve:
   !n op.
     wf_function fn /\ ssa_form fn /\ fn_defs_reach_uses fn /\
     (!v. op = Var v ==> def_available_at fn bb point v) /\
