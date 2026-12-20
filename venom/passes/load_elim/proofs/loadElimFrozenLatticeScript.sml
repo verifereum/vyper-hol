@@ -902,6 +902,82 @@ Proof
   metis_tac[le_key_address_at_occ_after]
 QED
 
+Theorem le_occ_memory_key_access:
+  wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn /\ first_block_no_phi fn /\
+  le_reachable_ssa fn /\ fn_entry_state fn s0 /\ le_sites_ok C fn s0 /\
+  le_configured_context ctx /\ ctx.lctx_dfg = dfg_build_function fn /\
+  ctx.lctx_bp = bp_analyze (cfg_analyze fn) fn /\ ctx.lctx_addr_space = AddrSp_Memory /\
+  vs = frame_visits [] (trace_function fuel C fn s0) /\ le_dyn_rooted fn vs /\
+  le_occ_prefix C fn s0 es inst s /\ k = LENGTH (le_occ_visits es) /\ k < LENGTH vs /\
+  ~mem_check_exempt fn inst s /\ le_transfer_generates ctx inst key gen /\
+  ops.iao_ofst = HD inst.inst_operands /\ eval_operand ops.iao_ofst s = SOME w /\
+  (mem_read_ops inst = SOME ops /\ MEM (w2n w,32) (source_memory_read_ranges inst s) \/
+   mem_write_ops inst = SOME ops /\ MEM (w2n w,32) (source_memory_write_ranges inst s)) /\
+  ml = load_key_to_memloc ctx.lctx_dfg ctx.lctx_bp AddrSp_Memory key ==>
+  le_key_demanded ctx vs k key /\
+  le_location_range (le_occ_site ctx.lctx_dfg fn es s) ml (w2n w) 32
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  mp_tac (Q.INST [`i` |-> `inst`] le_occ_prefix_trace_roots_at) >>
+  impl_tac >- (rpt conj_tac >> FIRST [first_assum ACCEPT_TAC, metis_tac[]]) >> strip_tac >>
+  `le_occ_site ctx.lctx_dfg fn es s = le_site_at ctx.lctx_dfg vs k` by
+    metis_tac[le_occ_site_at_visit] >>
+  `!v aid delta.
+    (ops.iao_ofst = Var v \/ normalize_operand ctx.lctx_dfg [] ops.iao_ofst = Var v) /\
+    bp_ptr_from_op ctx.lctx_bp (Var v) = SOME (Ptr (Allocation aid) delta) /\
+    ~bp_may_include_untracked_root ctx.lctx_dfg ctx.lctx_bp [] v ==>
+    (?b z. le_site_at ctx.lctx_dfg vs k aid = SOME (b,z) /\ b <= w2n w /\ w2n w + 32 <= b + z /\
+       (!d. delta = SOME d ==> w2n w = b + d)) /\
+    (allocation_is_dynamic ctx.lctx_dfg (Allocation aid) ==>
+      ?n. FLOOKUP (roots_at vs k).re_counts aid = SOME n /\
+          gen_access (roots_at vs k) (EL k vs) (aid,n) (w2n w,32))` by suspend "geometry" >>
+  conj_tac >- suspend "demand" >>
+  `le_inst_operands_valid ctx.lctx_dfg inst s` by
+    (simp[le_inst_operands_valid_def, EVERY_MEM] >> rpt strip_tac >>
+     `frame_reach C fn s0 inst s` by metis_tac[le_occ_prefix_forget] >>
+     `inst.inst_opcode <> PHI` by
+       (fs[le_transfer_generates_def] >>
+        imp_res_tac le_configured_load_opcode >> imp_res_tac le_configured_store_opcode >> gvs[]) >>
+     metis_tac[le_frame_use_chain_valid, fn_entry_state_def]) >>
+  mp_tac (Q.INST [`op` |-> `gen`, `sites` |-> `le_occ_site ctx.lctx_dfg fn es s`]
+    le_configured_generation_location_range) >>
+  PURE_REWRITE_TAC [ASSUME ``ctx.lctx_addr_space = AddrSp_Memory``,
+    venomEffectsTheory.addr_space_word_scale_def, GSYM (ASSUME
+      ``ml = load_key_to_memloc ctx.lctx_dfg ctx.lctx_bp AddrSp_Memory key``)] >>
+  impl_tac >- (rpt conj_tac >> FIRST [first_assum ACCEPT_TAC, metis_tac[]]) >>
+  simp[]
+QED
+
+Resume le_occ_memory_key_access[geometry]:
+  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  mp_tac (Q.INST [`dfg` |-> `ctx.lctx_dfg`, `bp` |-> `ctx.lctx_bp`, `len` |-> `32`]
+    le_original_memory_access_geometry) >>
+  impl_tac >- (rpt conj_tac >> FIRST [first_assum ACCEPT_TAC, metis_tac[], decide_tac]) >>
+  Cases_on `allocation_is_dynamic ctx.lctx_dfg (Allocation aid)` >> simp[]
+QED
+
+Resume le_occ_memory_key_access[demand]:
+  `ml = load_key_to_memloc ctx.lctx_dfg ctx.lctx_bp ctx.lctx_addr_space key` by simp[] >>
+  PURE_REWRITE_TAC [le_key_demanded_def, GSYM (ASSUME
+    ``ml = load_key_to_memloc ctx.lctx_dfg ctx.lctx_bp ctx.lctx_addr_space key``)] >>
+  Cases_on `ml.ml_alloca` >> simp[] >>
+  rename1 `ml.ml_alloca = SOME alloc` >> Cases_on `alloc` >>
+  rename1 `ml.ml_alloca = SOME (Allocation aid)` >>
+  SIMP_TAC (srw_ss()) [] >> strip_tac >>
+  `(load_key_to_memloc ctx.lctx_dfg ctx.lctx_bp ctx.lctx_addr_space key).ml_alloca =
+    SOME (Allocation aid)` by metis_tac[] >>
+  drule_all le_configured_generation_allocated_address >>
+  disch_then (qx_choosel_then [`v`, `delta`] (map_every assume_tac o CONJUNCTS)) >>
+  qpat_assum `!v aid delta. _ ==> _` (qspecl_then [`v`, `aid`, `delta`] mp_tac) >>
+  impl_tac >- metis_tac[] >> strip_tac >>
+  `EL k vs = (e,fn,inst,s)` by metis_tac[] >>
+  `~visit_exempt (EL k vs)` by
+    (qpat_assum `EL k vs = (_,fn,inst,s)` (fn th => PURE_REWRITE_TAC [th, visit_exempt_def]) >>
+     first_assum ACCEPT_TAC) >>
+  metis_tac[LESS_EQ_REFL]
+QED
+Finalise le_occ_memory_key_access
+
 Theorem le_occ_memory_generated_geometry:
   wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn /\ first_block_no_phi fn /\
   le_reachable_ssa fn /\ fn_entry_state fn s0 /\ le_sites_ok C fn s0 /\
