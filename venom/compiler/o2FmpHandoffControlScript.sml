@@ -53,8 +53,12 @@ Proof
     metis_tac[step_inst_ok_terminator_jump, MEM] >>
   qpat_x_assum `fmp_handoff_frame_pre _ _ _ _ _ _ _ _ _ _ _ _`
     (map_every assume_tac o CONJUNCTS o REWRITE_RULE [fmp_handoff_frame_pre_def]) >>
-  qpat_x_assum `?ss. stack_gas_variant _ ss /\ frame_reachable_while F _ _ _ ss _ _ _ _ _ _`
-    (qx_choose_then `stk` strip_assume_tac) >>
+  qpat_assum `fmp_handoff_reach _ _ _ _ _ _`
+    (qspec_then `t.vs_gas_readings` strip_assume_tac o REWRITE_RULE [fmp_handoff_reach_def]) >>
+  rename1 `stack_gas_variant fr.hfr_stack stk` >>
+  `(s with vs_gas_readings := t.vs_gas_readings) = s` by simp[venom_state_component_equality] >>
+  qpat_assum `(s with vs_gas_readings := t.vs_gas_readings) = s`
+    (fn th => RULE_ASSUM_TAC (REWRITE_RULE [th])) >>
   conj_tac
   >- (`gas_count_step 0 fr.hfr_source i s = 0` by
         (fs[Once gas_count_step_def, MEM] >> metis_tac[]) >>
@@ -67,11 +71,12 @@ Proof
       qpat_x_assum `fmp_handoff_reach _ _ _ _ _ _`
         (qspec_then `zs` strip_assume_tac o REWRITE_RULE [fmp_handoff_reach_def]) >>
       qexists_tac `ss` >> simp[] >>
-      mp_tac (Q.SPECL [`F`, `fmp_src_root fr.hfr_root fr.hfr_raw_fmp (p ++ zs)`,
+      mp_tac (Q.SPECL [`F`, `\G tn fn i s. ~decode_stop G tn fn s`,
+        `fmp_src_root fr.hfr_root fr.hfr_raw_fmp (p ++ zs)`,
         `fr.hfr_source`, `ss`, `fr.hfr_params`, `G`, `tn`, `fr.hfr_fn`,
         `i`, `j`, `s with vs_gas_readings := zs`, `u with vs_gas_readings := zs`,
-        `s1 with vs_gas_readings := zs`, `0`] frame_reachable_block) >>
-      simp[entry_prov_def, entry_taint_vars_def] >>
+        `s1 with vs_gas_readings := zs`, `0`] frame_reachable_while_block) >>
+      simp[entry_prov_def, entry_taint_vars_def,decode_stop_gas_readings] >>
       metis_tac[enters_block_gas_update]) >>
   qexists_tac `stk` >> simp[] >>
   mp_tac (Q.SPECL [`F`, `\G tn fn i s. ~decode_stop G tn fn s`,
@@ -251,7 +256,8 @@ Theorem fmp_handoff_jump_proved:
     fr.hfr_entry_lo = w2n fr.hfr_root.vs_initial_fmp) ==>
   fmp_handoff_jump fr
 Proof
-  strip_tac >> rw[fmp_handoff_jump_def] >>
+  strip_tac >> simp[fmp_handoff_jump_def] >> rpt gen_tac >>
+  DISCH_THEN (map_every assume_tac o CONJUNCTS) >>
   qpat_assum `fmp_handoff_point _ _ _ _ _ _ _ _ _ _ _ _ _`
     (map_every assume_tac o CONJUNCTS o REWRITE_RULE [fmp_handoff_point_def]) >>
   qabbrev_tac `a = fmp_handoff_align s t` >>
@@ -270,6 +276,13 @@ Proof
        `s` |-> `a`, `t` |-> `a`, `r` |-> `OK u`] jump_success_transport) >>
      simp[terminates_def] >> metis_tac[]) >>
   qpat_x_assum `u = jump_to lbl a` SUBST_ALL_TAC >>
+  `fmp_handoff_reach fr p i G tn a` by fs[fmp_handoff_frame_pre_def] >>
+  Q.SUBGOAL_THEN `?ss. stack_gas_variant stk ss /\
+    frame_reachable F (fmp_src_root fr.hfr_root fr.hfr_raw_fmp fr.hfr_filling)
+      fr.hfr_source ss fr.hfr_params G tn fr.hfr_fn i
+      (a with vs_gas_readings := s.vs_gas_readings)` ASSUME_TAC
+  >- (drule_all fmp_handoff_reach_fixed >> strip_tac >>
+     qexists_tac `ss` >> simp[] >> metis_tac[frame_reachable_while_unrestricted]) >>
   drule_all fmp_stretch_jump_step >>
   disch_then (qx_choose_then `bt` (map_every assume_tac o CONJUNCTS)) >>
   `bt = b'` by metis_tac[optionTheory.SOME_11] >>

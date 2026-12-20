@@ -1,7 +1,7 @@
 Theory o2MiddleStretchDefs
 Ancestors
   o1FnScheduleDecomp fmpPruneSim o1PassLift dftRunRel dftGasFromListTraceDefs
-  codegenRel stateFrame passSimulationDefs
+  codegenRel stateFrame passSimulationDefs gasEventPadding gasEvents gasCount
   venomExecSemantics venomInst venomState words list
 
 (* The per-function contract for positions 39--55 of the O2 walk. *)
@@ -40,16 +40,27 @@ Definition frame_entry_ok_def:
 End
 
 Definition mid_fn_rel_def:
-  mid_fn_rel Guard X X' g g' <=>
+  mid_fn_rel Guard del X X' g g' <=>
+    let N = (\r. (?ir u. r = IntRet ir u) \/ (?u. r = Halt u)) in
     !s t. fn_entry_state g s /\ fn_entry_state g' t /\
-          (!gs. Guard X g (s with vs_gas_readings := gs)) /\
+          Guard X g s /\
           s.vs_params = t.vs_params /\
           s.vs_return_pc_token = t.vs_return_pc_token /\
-          mid_frame_eq (s with vs_gas_readings := t.vs_gas_readings) t ==>
-      ?gs. (t.vs_gas_readings = [] ==> gs = []) /\
-           runs_rel mid_res
-             (\fuel. run_blocks fuel X g (s with vs_gas_readings := gs))
-             (\fuel. run_blocks fuel X' g' t)
+          mid_frame_eq (s with vs_gas_readings := t.vs_gas_readings) t /\
+          (!fuel. gas_event_pad del (gas_events_blocks fuel X g s)
+                    s.vs_gas_readings t.vs_gas_readings) /\
+          (!fuel. N (run_blocks fuel X g s) ==>
+             DROP (gas_count_blocks fuel X g s) s.vs_gas_readings =
+             DROP (LENGTH (FILTER (\e. ~del e) (gas_events_blocks fuel X g s)))
+               t.vs_gas_readings) ==>
+      runs_rel mid_res (\fuel. run_blocks fuel X g s)
+                       (\fuel. run_blocks fuel X' g' t) /\
+      (!fuel fuel'. N (run_blocks fuel X g s) /\ N (run_blocks fuel' X' g' t) ==>
+         gas_events_blocks fuel' X' g' t =
+           FILTER (\e. ~del e) (gas_events_blocks fuel X g s)) /\
+      (!fuel. ?fuel' extra.
+         gas_events_blocks fuel' X' g' t =
+           FILTER (\e. ~del e) (gas_events_blocks fuel X g s) ++ extra)
 End
 
 Definition mid_contexts_agree_off_def:
@@ -90,8 +101,9 @@ Definition stretch_ctx_def:
 End
 
 Definition mid_position_def:
-  mid_position C form Guard (p : num) <=>
+  mid_position C form Guard Del (p : num) <=>
     !g. MEM g (ctx_fn_names C) ==>
-        mid_fn_rel Guard (stretch_ctx C form (p - 1) g) (stretch_ctx C form p g)
+        mid_fn_rel Guard (Del g)
+          (stretch_ctx C form (p - 1) g) (stretch_ctx C form p g)
           (form (p - 1) g) (form p g)
 End

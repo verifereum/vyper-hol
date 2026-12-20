@@ -100,7 +100,7 @@ QED
 
 Theorem fmp_stretch_internal_entry:
   fmp0 = w2n vs'.vs_initial_fmp /\ raw0 = w2n fmp /\
-  fmp_stretch_root D X X' vs' fmp eom /\
+  fmp_stretch_root D X X' vs' fmp eom gs /\
   fmp_stretch_entry D X (fmp_src_root vs' fmp gs) vs' fmp eom
     sm lo stk PG G tn p fl g g' ei s t /\
   lookup_function g.fn_name X.ctx_functions = SOME g /\
@@ -108,7 +108,7 @@ Theorem fmp_stretch_internal_entry:
   fn_pass_step rpolicy (CFP_Simple VP_FmpLowering) observed sp g out /\
   out.fpo_function = g' /\
   fmp_lowering_view X' g observed /\
-  fmp_stretch_callees X X' vs' fmp eom g /\
+  fmp_stretch_callees Del X X' vs' fmp eom g /\
   ~fn_is_context_entry X g ==>
   ?infos.
     analyze_fmp_context (strip_ctx_dalloca_restores observed.cu_context) =
@@ -121,12 +121,11 @@ Proof
   strip_tac >>
   qpat_x_assum `fmp0 = _` SUBST_ALL_TAC >>
   qpat_x_assum `raw0 = _` SUBST_ALL_TAC >>
-  qpat_assum `fmp_stretch_root _ _ _ _ _ _`
+  qpat_assum `fmp_stretch_root _ _ _ _ _ _ _`
     (strip_assume_tac o REWRITE_RULE [fmp_stretch_root_def]) >>
   `fmp_free_ctx X` by
-    (qpat_assum `!gs. fmp_stage_input _ _ _`
-       (qspec_then `gs` (strip_assume_tac o REWRITE_RULE
-         [fmp_stage_input_def, o1_static_inv_def])) >>
+    (qpat_assum `fmp_stage_input _ _ _`
+       (strip_assume_tac o REWRITE_RULE [fmp_stage_input_def, o1_static_inv_def]) >>
      first_assum ACCEPT_TAC) >>
   `MEM g X.ctx_functions` by metis_tac[lookup_function_MEM] >>
   `wf_function g /\ pre_fmp_syntax_ok g /\ g.fn_fmp_signature = NONE` by
@@ -260,7 +259,7 @@ QED
 Theorem fmp_stretch_context_entry:
   fmp0 = w2n vs'.vs_initial_fmp /\ raw0 = w2n fmp /\
   runner = FST (fresh_ir_var sp) /\
-  fmp_stretch_root D X X' vs' fmp eom /\
+  fmp_stretch_root D X X' vs' fmp eom gs /\
   fmp_stretch_entry D X (fmp_src_root vs' fmp gs) vs' fmp eom
     FEMPTY fmp0 [] PG G tn p NONE g g' ei s t /\
   lookup_function g.fn_name X.ctx_functions = SOME g /\
@@ -268,7 +267,7 @@ Theorem fmp_stretch_context_entry:
   fn_pass_step rpolicy (CFP_Simple VP_FmpLowering) observed sp g out /\
   out.fpo_function = g' /\
   fmp_lowering_view X' g observed /\
-  fmp_stretch_callees X X' vs' fmp eom g /\
+  fmp_stretch_callees Del X X' vs' fmp eom g /\
   fn_is_context_entry X g /\
   fmp_stage_lowered infos observed.cu_context runner g g' ==>
   ?n t0 lo0 fl0 lbl bb'.
@@ -298,16 +297,15 @@ Proof
   strip_tac >>
   qpat_x_assum `fmp0 = _` SUBST_ALL_TAC >>
   qpat_x_assum `raw0 = _` SUBST_ALL_TAC >>
-  qpat_assum `fmp_stretch_root _ _ _ _ _ _`
+  qpat_assum `fmp_stretch_root _ _ _ _ _ _ _`
     (strip_assume_tac o REWRITE_RULE [fmp_stretch_root_def]) >>
   `MEM g X.ctx_functions` by metis_tac[lookup_function_MEM] >>
   `wf_function g /\ first_block_no_preds g /\ first_block_no_phi g /\
     entry_fn_no_params g` by
     fs[o1_ctx_shape_at_def, o1_fn_shape_at_def, EVERY_MEM, fn_is_context_entry_def] >>
   `!l ending. FLOOKUP g.fn_bb_eom l = SOME ending ==> ending <= eom` by
-    (qpat_assum `!gs. fmp_stage_input _ _ _`
-       (qspec_then `gs` (strip_assume_tac o REWRITE_RULE
-          [fmp_stage_input_def, o1_static_inv_def])) >>
+    (qpat_assum `fmp_stage_input _ _ _`
+       (strip_assume_tac o REWRITE_RULE [fmp_stage_input_def, o1_static_inv_def]) >>
      fs[fn_is_context_entry_def] >> metis_tac[]) >>
   `fn_is_context_entry observed.cu_context g` by
     fs[fmp_lowering_view_def, fn_is_context_entry_def] >>
@@ -436,7 +434,7 @@ QED
 Theorem fmp_stretch_context_entry_sites:
   fmp0 = w2n vs'.vs_initial_fmp /\ raw0 = w2n fmp /\
   runner = FST (fresh_ir_var sp) /\
-  fmp_stretch_root D X X' vs' fmp eom /\
+  fmp_stretch_root D X X' vs' fmp eom gs /\
   fmp_stretch_entry D X (fmp_src_root vs' fmp gs) vs' fmp eom
     FEMPTY fmp0 [] PG G tn p NONE g g' ei s t /\
   lookup_function g.fn_name X.ctx_functions = SOME g /\
@@ -444,14 +442,14 @@ Theorem fmp_stretch_context_entry_sites:
   fn_pass_step rpolicy (CFP_Simple VP_FmpLowering) observed sp g out /\
   out.fpo_function = g' /\
   fmp_lowering_view X' g observed /\
-  fmp_stretch_callees X X' vs' fmp eom g /\
+  fmp_stretch_callees Del X X' vs' fmp eom g /\
   fn_is_context_entry X g /\
   fmp_stage_lowered infos observed.cu_context runner g g' ==>
   source_frame_sites raw0 [] PG G g
     (s with vs_gas_readings := t.vs_gas_readings)
 Proof
   strip_tac >>
-  qpat_assum `fmp_stretch_root _ _ _ _ _ _`
+  qpat_assum `fmp_stretch_root _ _ _ _ _ _ _`
     (strip_assume_tac o REWRITE_RULE [fmp_stretch_root_def]) >>
   `MEM g X.ctx_functions` by metis_tac[lookup_function_MEM] >>
   `wf_function g /\ first_block_no_phi g` by
