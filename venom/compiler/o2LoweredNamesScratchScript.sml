@@ -1,6 +1,21 @@
 (* Scratch: lowered variable names, the O2 row's no-alloca_ conjunct up to
    Mem2Var's input, and the inliner's no-inl name clauses.
-   Statements only. *)
+   Statements only.
+
+   Facts 3b's proof cites, all at walk-input head 28b17b2731:
+   - inliner shape at the inline stage's input: o2_inline_input_shape
+     (o2WalkInputStatements:829), from inline_support and the no-PHI fact
+     o2_pre_inline_pin_opcodes (o2PreInlineAddOrder:77);
+   - DALLOCA single definition on the reachable functions:
+     o2_pre_inline_single_writers (o2PreWalkSingleWriters:268);
+   - 3a's site premise: its label half is inline_support's second conjunct
+     (no "inl" prefix in unit_label_namespace), its variable half the third
+     (no "inl" prefix in fn_all_vars of reachable functions); its id half
+     holds by inliner_initial_id_bound. 2c/2d cover function names only.
+   Not theorems at that head: o2_lowered_inline_support (:194),
+   o2_simplify_cfg_inline_support (:203) and o2_forwarding_inline_support
+   (:217) are statement terms owned by the walk-input worker. Here 1 and
+   2a-2d are cheats; 56bc338cf9 proves 1, and 2a-2d from it. *)
 Theory o2LoweredNamesScratch
 Ancestors
   compileUnit irSupply cfgTransform venomPassSchedule venomPipelineRunner
@@ -112,6 +127,7 @@ Theorem o2_walk_input_no_alloca_names:
   !deploy mods exps rp runtime_bc unit layouts addr art threshold pre supply.
     ^lowering_succeeds deploy mods exps rp runtime_bc unit /\
     check_contract deploy layouts addr mods = SOME art /\
+    exports_ok layouts addr mods exps /\
     unit_wf unit /\
     run_pipeline_stages rp (^o2_pre_walk_stages threshold) unit
       (init_ir_supply unit) = SOME (pre,supply) ==>
