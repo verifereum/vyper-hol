@@ -3,25 +3,6 @@ Ancestors
   asmOwnProtectedRenameSite asmOwnProtectedWindow asmOwnMergeRename asmSpliceOwn
   asmSymSem asmWf asmSem asmIR list arithmetic
 
-Theorem own_rename_redirect_window:
-  p = pre ++ AsmLabel x :: next :: third :: more /\ asm_static_wf p /\
-  (next = AsmLabel y /\ y <> x \/ next = AsmPushLabel y /\ third = AsmOp "JUMP") /\
-  INDEX_OF (AsmLabel x) p = SOME t.sym_base.as_pc /\ t.sym_base.as_stack = [] ==>
-  ?d. 0 < d /\
-      (!k a. k < d /\ sym_steps_own p env own k t = SymOK a ==>
-         EL a.sym_base.as_pc p <> AsmOp "MLOAD" /\
-         EL a.sym_base.as_pc p <> AsmOp "MCOPY" /\
-         EL a.sym_base.as_pc p <> AsmOp "SHA3") /\
-      sym_steps_own p env own d t =
-        (case INDEX_OF (AsmLabel y) p of NONE => SymBad "jump target"
-          | SOME j => SymOK (sym_with_pc j t))
-Proof
-  disch_then (mp_tac o MATCH_MP own_rename_redirect_window_marked) >>
-  disch_then (qx_choose_then `d` strip_assume_tac) >>
-  qexists_tac `d` >> simp[] >> rpt strip_tac >>
-  qpat_assum `!k a. k < d /\ _ ==> _` drule_all >>
-  simp[asm_own_protected_mark_def]
-QED
 
 Theorem own_rename_fetch:
   rn_rel x y a b /\ a.sym_base.as_pc < LENGTH p /\

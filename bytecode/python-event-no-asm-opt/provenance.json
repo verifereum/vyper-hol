@@ -1,5 +1,5 @@
 {
-  "bytecode_generator_sha256": "3dd0ea03e05ae57a173eca889cb4fdfd79501ac88a614e3cd4e7dc2a19f3ff41",
+  "bytecode_generator_sha256": "1de2d69ad613c7747fb542b6c7e29cb2aae7cf592034a0061f6d3d9837c2843e",
   "checker_import_sources": {
     "libp.vy": "5e24e958122a91bacd0df445c18612d4cdc5ce065bba87523af38af69e26b274"
   },
@@ -20,12 +20,24 @@
       "source_sha256": "c2c5bb52c3bad3c565729c792421ebbbf8d22ebadd9e6fcf941c4f8a3dc42f52"
     }
   },
-  "compiler_patches": {
-    "bytecode/patches/5350-pop-subscript-overlap.patch": "f5da4c6012c57b7113c68f9f83a0171999a2818a86c18a5a5bf038a0e19db3dd",
-    "bytecode/patches/5470-constant-use-site-fold.patch": "08cfe29a155ad745fac22f7de3bc04f73271d196d501addecd8ac7eab00bec62",
-    "bytecode/patches/5478-unsigned-shift.patch": "6a8e7adb44d7ff11e90b1d32f0abbce8d04aa64378b7c0c02b519136d0287f3b",
-    "bytecode/patches/5493-allocation-ties.patch": "398dbe3e70114cbbf298d731d43d6011cf586282278dba18d87f6439b8a790f3"
-  },
+  "compiler_patches": [
+    {
+      "path": "bytecode/patches/5350-pop-subscript-overlap.patch",
+      "sha256": "f5da4c6012c57b7113c68f9f83a0171999a2818a86c18a5a5bf038a0e19db3dd"
+    },
+    {
+      "path": "bytecode/patches/5470-constant-use-site-fold.patch",
+      "sha256": "08cfe29a155ad745fac22f7de3bc04f73271d196d501addecd8ac7eab00bec62"
+    },
+    {
+      "path": "bytecode/patches/5478-unsigned-shift.patch",
+      "sha256": "6a8e7adb44d7ff11e90b1d32f0abbce8d04aa64378b7c0c02b519136d0287f3b"
+    },
+    {
+      "path": "bytecode/patches/5493-allocation-ties.patch",
+      "sha256": "398dbe3e70114cbbf298d731d43d6011cf586282278dba18d87f6439b8a790f3"
+    }
+  ],
   "dependencies": {
     "cbor2": "5.9.0",
     "immutables": "0.21",
@@ -85,7 +97,7 @@
       "source_sha256": "280fc1758f7adc1af409620a8f2ea292ef5715081a60da5a9e9dae2058044a24"
     }
   },
-  "generator_sha256": "0bd8d4a1caf1ca10be754e154facafa3e3ecde470fde3aa86f63c6f0e4531a30",
+  "generator_sha256": "0bdda1a1dedb3528fae7278c25461cc2389a16fedcf576240a4762620ec22d1b",
   "producer": "pinned Python Vyper",
   "python_version": "3.11.11",
   "sanitizer_sha256": "24586f71cde8d468229e73d945f9c5728ce8bcc93320300403c0105dd554f695",

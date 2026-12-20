@@ -2,6 +2,8 @@ Theory createHaltDefs
 Ancestors
   venomEffects venomExecSemantics
 
+(* This walk steps past assertion aborts. Codegen also accounts for an
+   assertion that stops the actual execution before CREATE. *)
 Definition create_halt_run_def:
   create_halt_run M (fn:ir_function) bb j tv s <=>
     case get_instruction bb s.vs_inst_idx of

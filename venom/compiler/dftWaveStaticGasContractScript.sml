@@ -36,7 +36,7 @@ Proof
   metis_tac[ev_reachable_primitive_abort]
 QED
 
-Theorem dft_replay_gas_wave_effects[local]:
+Theorem dft_replay_gas_wave_effects:
   LIST_REL (\fn fn'. fn' = dft_fn fn) C.ctx_functions C'.ctx_functions /\
   LIST_REL dft_fn_rel C.ctx_functions C'.ctx_functions /\
   C'.ctx_entry = C.ctx_entry /\ C'.ctx_global_reserved = C.ctx_global_reserved /\

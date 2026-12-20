@@ -316,54 +316,10 @@ Proof
     (irule dft_stage_wf_ssa >> metis_tac[]) >>
   `ctx_labels_bound C7 vs_out.vs_labels` by
     (irule dft_ctx_labels_bound >> simp[]) >>
-  `ctx_sim_fuel I D C7 C8 (vs_out with vs_gas_readings := rds) vs_out /\
-   (!fuel fuel' post tpost.
-     run_context fuel C7 (vs_out with vs_gas_readings := rds) = Abort Revert_abort post /\
-     run_context fuel' C8 vs_out = Abort Revert_abort tpost ==>
-     tpost.vs_returndata = post.vs_returndata) /\
-   ctx_abort_rq D C7 C8 (vs_out with vs_gas_readings := rds) vs_out` by
-   (conj_tac
-   >- (rw[ctx_sim_fuel_def] >>
-       irule gas_dft_dead_result >>
-       simp[run_context_not_ok, o1_ctx_shape_no_intret] >>
-       qexistsl [`ev_context orc fuel C7 vs_out`, `ev_context orc fuel C8 vs_out`] >>
-       simp[] >> irule dft_ev_context_sim_static >> simp[] >>
-       metis_tac[gas_res_rel_terminates]) >>
-   conj_tac
-   >- (rpt gen_tac >> strip_tac >>
-       qpat_x_assum `!n. gas_res_rel (run_context n C7 _) _`
-         (qspec_then `fuel` mp_tac) >>
-       simp[gas_res_rel_abort] >> strip_tac >>
-       rename1 `ev_context orc fuel C7 vs_out = Abort Revert_abort a` >>
-       `?b. ev_context orc fuel C8 vs_out = Abort Revert_abort b /\
-            b.vs_returndata = a.vs_returndata` by
-         (irule dft_ev_context_revert_payload >> qexists_tac `C7` >> simp[] >>
-          first_assum ACCEPT_TAC) >>
-       qpat_x_assum `!n. gas_res_rel (run_context n C8 _) _`
-         (qspec_then `fuel` mp_tac) >>
-       simp[gas_res_rel_abort] >> strip_tac >>
-       rename1 `run_context fuel C8 vs_out = Abort Revert_abort dst` >>
-       `dst.vs_returndata = post.vs_returndata` by
-         fs[gas_variant_def, venom_state_component_equality] >>
-       `dst = tpost` suffices_by (disch_then (SUBST1_TAC o SYM) >> simp[]) >>
-       irule run_context_revert_unique >> metis_tac[]) >>
-   rw[ctx_abort_rq_def] >>
-   qpat_x_assum `!fuel. gas_res_rel (run_context fuel C7 _) _`
-     (qspec_then `fuel` mp_tac) >>
-   simp[] >> disch_tac >>
-   `terminates (ev_context orc fuel C7 vs_out)` by
-     (irule gas_res_rel_terminates >> goal_assum (drule_at Any) >>
-      simp[passSimulationDefsTheory.terminates_def]) >>
-   `dft_rq_res_rel D (ev_context orc fuel C7 vs_out)
-                      (ev_context orc fuel C8 vs_out)` by
-     (irule dft_ev_context_sim_rq_static >> simp[] >> metis_tac[]) >>
-   drule (cj 1 gas_res_rel_abort_requests) >> strip_tac >>
-   gvs[dft_rq_res_rel_abort] >>
-   qpat_x_assum `!fuel. gas_res_rel (run_context fuel C8 _) _`
-     (qspec_then `fuel` mp_tac) >>
-   simp[gas_res_rel_abort] >> strip_tac >>
-   qexists_tac `fuel` >>
-   metis_tac[gas_variant_requests]) >>
+  `C8.ctx_global_reserved = C7.ctx_global_reserved` by fs[ctx_pass_stage_def] >>
+  drule_all (Q.INST [`C` |-> `C7`, `C'` |-> `C8`]
+    dft_replay_gas_wave_effects) >>
+  disch_then (qspec_then `D` mp_tac) >> simp[] >> strip_tac >>
   `ctx_sim_fuel (cfg_norm_fuel C9) D C8 C9 vs_out vs_out /\
    ctx_abort_rq D C8 C9 vs_out vs_out` by
     (conj_tac

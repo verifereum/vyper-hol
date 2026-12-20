@@ -5,11 +5,6 @@ Ancestors
   venomEffects venomInst venomState venomWf stateFrame venomCallOracleDefs
   arithmetic finite_map list rich_list pred_set pair venomRunBounded
 
-Overload pin_predicate[local] =
-  ``\M j RQ SZ fn i st. M fn i st /\
-       (st.vs_inst_idx = j ==>
-          st.vs_requests = RQ /\ eval_operand (EL 2 i.inst_operands) st = SOME SZ)``
-
 Overload pin_request[local] =
   ``\M j RQ SZ rq RD. \fn i st. M fn i st /\
          (st.vs_inst_idx = j ==>

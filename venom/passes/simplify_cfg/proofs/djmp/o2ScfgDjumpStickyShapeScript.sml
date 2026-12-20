@@ -1047,8 +1047,10 @@ Proof
       disch_then (fn th => conj_tac >- ACCEPT_TAC (CONJUNCT1 th) >>
         assume_tac (CONJUNCT2 th)) >>
       metis_tac[scfg_o2_bisim_trans]) >>
-  disch_then (qspecl_then [`f`, `lm`, `vis`, `lbl`] mp_tac o CONJUNCT1) >>
-  simp[scfg_o2_bisim_refl]
+  disch_then (qspecl_then [`f`, `lm`, `vis`, `lbl`]
+    (fn th => disch_tac >> MATCH_MP_TAC th) o CONJUNCT1) >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  MATCH_ACCEPT_TAC scfg_o2_bisim_refl
 QED
 
 Triviality scfg_o2_round:

@@ -376,9 +376,9 @@ Resume codegen_request_cut_outcome_finalizer[first_window]:
   qspecl_then [`rpolicy`, `out.po_unit`, `cplan`, `prog`,
     `lo_reloc prog prog'`, `env`, `vs0`, `es`, `stk0`, `PG0`, `G0`,
     `tn0`, `fn0`, `inst0`, `s0`, `oms0`, `om0`, `hs0`, `h0`, `ast0`, `ss0`,
-    `bb`, `j`, `n`, `pad`] mp_tac create_window_induction >>
-  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
-  disch_then (map_every assume_tac o CONJUNCTS) >>
+    `bb`, `j`, `n`, `pad`] mp_tac create_window_general >>
+  impl_tac >- (BETA_TAC >> fs[] >> decide_tac) >>
+  disch_then (map_every assume_tac o CONJUNCTS o CONJUNCT1) >>
   `(entry_asm_state vs0 es).as_pc = 0 /\
     (entry_asm_state vs0 es).as_code = vs0.vs_code` by simp[entry_asm_state_def] >>
   `LENGTH s0.vs_requests <= LENGTH t.vs_requests` by
