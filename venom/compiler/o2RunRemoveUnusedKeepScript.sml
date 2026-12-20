@@ -2653,10 +2653,10 @@ Theorem ru_keep_taint_within[local]:
 Proof
   strip_tac >>
   `o1_ctx_shape_at ShapeO2 C` by fs[o2_src_pre_def] >>
-  mp_tac (Q.INST [`C'` |-> `Ck`] o1ContractLowerDloadTaintTheory.taint_within_observation_transport) >> impl_tac >- (
   `dead_wf D /\ taint_within D C vs` by fs[o2_src_pre_def,src_inv_of_def] >>
-  conj_tac >- first_assum ACCEPT_TAC >> conj_tac >- first_assum ACCEPT_TAC >> conj_tac
-  >- (rpt gen_tac >> disch_then (map_every ASSUME_TAC o CONJUNCTS) >>
+  PURE_REWRITE_TAC [taint_within_def] >> conj_tac
+  >- (map_every qx_gen_tac [`stk`,`PG`,`G`,`tt`,`fn`,`j`,`t`,`fuel`,`t'`] >>
+      disch_then (map_every ASSUME_TAC o CONJUNCTS) >>
       `~MEM j.inst_opcode [MLOAD; ILOAD; SHA3] /\ ~pure_decode_opcode j.inst_opcode /\
        j.inst_opcode <> ASSERT /\ j.inst_opcode <> NOP` by
         (spose_not_then assume_tac >>
@@ -2671,7 +2671,6 @@ Proof
       `keep2_result_rel fn0 fn (step_inst fuel C i s) (step_inst fuel Ck j t)` by metis_tac[ru_pair_step] >>
       `?s'. step_inst fuel C i s = OK s' /\ keep2_state_agrees fn0 fn s' t'` by
         (Cases_on `step_inst fuel C i s` >> gvs[keep2_result_rel_def]) >>
-      qexistsl_tac [`stk0`,`PG0`,`G0`,`tn`,`fn0`,`i`,`s`,`s'`,`fuel`] >>
       `s.vs_requests = t.vs_requests /\ s'.vs_requests = t'.vs_requests /\
        s.vs_accounts = t.vs_accounts /\ s.vs_transient = t.vs_transient /\ s.vs_call_ctx = t.vs_call_ctx` by
         fs[keep2_state_agrees_def,execution_frame_def,venom_state_component_equality] >>
@@ -2679,7 +2678,11 @@ Proof
         (qpat_assum `keep2_ghosts _ _ _ _ _ _` (strip_assume_tac o REWRITE_RULE [keep2_ghosts_def]) >>
          qpat_assum `tt with t_var := FEMPTY = tn with t_var := FEMPTY`
            (ACCEPT_TAC o SIMP_RULE (srw_ss()) [] o Q.AP_TERM `\tn. (tn.t_stor,tn.t_trans)`)) >>
-      simp[storage_agree_except_def,word_agree_except_def] >> metis_tac[scfg_frame_reachable_active]) >>
+      mp_tac (Q.INST [`stk` |-> `stk0`,`PG` |-> `PG0`,`G` |-> `G0`,
+        `fn` |-> `fn0`,`inst` |-> `i`] o1ContractLowerDloadTaintTheory.request_taint_transport) >>
+      impl_tac >- (simp[storage_agree_except_def,word_agree_except_def] >>
+                    metis_tac[scfg_frame_reachable_active]) >>
+      simp[]) >>
   map_every qx_gen_tac [`h'`,`tt`,`Rt`] >> strip_tac >>
   qpat_x_assum `final_taint _ _ _ _ _` (strip_assume_tac o REWRITE_RULE [final_taint_def]) >>
   `~MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\ ~pure_decode_opcode inst.inst_opcode /\
@@ -2709,9 +2712,13 @@ Proof
     (qpat_assum `execution_frame (h with vs_gas_readings := []) = _`
       (ACCEPT_TAC o SIMP_RULE (srw_ss()) [execution_frame_def] o Q.AP_TERM
        `\s. (s.vs_accounts,s.vs_transient,s.vs_call_ctx,s.vs_immutables,s.vs_returndata)`)) >>
-  qexistsl_tac [`h`,`step_taint i s_src h tn`,`ret_taint tn i s_src`] >>
-  conj_tac >- (simp[final_taint_def] >> qexistsl_tac [`stk0`,`PG0`,`G0`,`tn`,`fn0`,`i`,`s_src`,`fuel`] >> simp[] >> metis_tac[scfg_frame_reachable_active]) >>
-  simp[storage_agree_except_def,word_agree_except_def,imms_agree_except_def]) >> simp[]
+  `final_taint vs C h (step_taint i s_src h tn) (ret_taint tn i s_src)` by
+    (simp[final_taint_def] >>
+     qexistsl_tac [`stk0`,`PG0`,`G0`,`tn`,`fn0`,`i`,`s_src`,`fuel`] >>
+     simp[] >> metis_tac[scfg_frame_reachable_active]) >>
+  mp_tac (Q.INST [`s` |-> `h`,`t` |-> `h'`,`tn` |-> `step_taint i s_src h tn`,
+    `R` |-> `ret_taint tn i s_src`] o1ContractLowerDloadTaintTheory.final_taint_transport) >>
+  simp[storage_agree_except_def,word_agree_except_def,imms_agree_except_def]
 QED
 
 Theorem ru_keep_mem_inv[local]:
@@ -2749,13 +2756,7 @@ Proof
     (rpt gen_tac >> simp[pullback_mem_pair_def] >> strip_tac
      >- metis_tac[ru_keep_mem_carry,ru_keep_pair_def] >>
      metis_tac[decode_prefix_mem_carry]) >>
-  rpt conj_tac
-  >- (irule (Q.INST [`M` |-> `raw_mem_ok`,`R` |-> `pullback_mem_pair vs C (ru_keep_pair vs vs' C Ck)`,
-        `ctx` |-> `C`,`vs` |-> `vs`] mem_inv_transport) >> simp[] >> metis_tac[])
-  >- (irule (Q.INST [`M` |-> `dload_offset_ok`,`R` |-> `pullback_mem_pair vs C (ru_keep_pair vs vs' C Ck)`,
-        `ctx` |-> `C`,`vs` |-> `vs`] mem_inv_transport) >> simp[] >> metis_tac[]) >>
-  irule (Q.INST [`M` |-> `dload_headroom_ok`,`R` |-> `pullback_mem_pair vs C (ru_keep_pair vs vs' C Ck)`,
-        `ctx` |-> `C`,`vs` |-> `vs`] mem_inv_transport) >> simp[] >> metis_tac[]
+  fs[mem_inv_raw_reachable] >> metis_tac[]
 
 QED
 
