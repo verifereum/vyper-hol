@@ -2808,3 +2808,71 @@ Resume le_round_run_on_original_prefix[initial]:
   rpt strip_tac >> match_mp_tac (cj 1 le_occ_prefix_rules) >> metis_tac[]
 QED
 Finalise le_round_run_on_original_prefix
+
+Triviality le_round_enter_guarded:
+  wf_function original /\ fn_inst_wf original /\ le_reachable_ssa original /\
+  wf_function fn /\ fn_inst_wf fn /\
+  cfg_analyze fn = cfg_analyze original /\ fn_labels fn = fn_labels original /\
+  fn_entry_label original = SOME s0.vs_current_bb /\ fn_entry_label fn = fn_entry_label original /\
+  (!pb v. MEM pb original.fn_blocks /\ def_available_at original pb NONE v ==>
+    ?pb'. MEM pb' fn.fn_blocks /\ pb'.bb_label = pb.bb_label /\
+      def_available_at fn pb' NONE v) /\
+  le_occ_prefix C fn s0 (h ++ [PhiOcc bb u p]) i
+    (p with vs_inst_idx := phi_prefix_length bb.bb_instructions) /\
+  le_configured_context visit /\ le_configured_context ctx /\ result = load_analyze ctx original /\
+  le_frozen_lattice_sound C original fn sites demanded
+    visit.lctx_addr_space result s0 /\
+  m = MAX (fn_max_inst_id fn) (PRE su.irs_next_inst) /\
+  actions = FST (collect_phi_actions su m visit (cfg_analyze original) result original fn) /\
+  out = FST (load_elim_one su visit (cfg_analyze original) result original fn) /\
+  lookup_block u.vs_current_bb fn.fn_blocks = SOME bb /\
+  lookup_block r.vs_current_bb out.fn_blocks = SOME tb /\
+  le_padded_control G (u with vs_inst_idx := 0) (r with vs_inst_idx := 0) /\
+  DISJOINT G (set (fn_all_vars original)) /\ DISJOINT G (set (fn_all_vars fn)) /\
+  (!pa. MEM pa actions ==> pa.pa_phi_out IN G) /\
+  le_latest_captures m visit (cfg_analyze original) result actions
+    sites demanded h r /\
+  eval_phis u bb.bb_instructions = OK p ==>
+  ?q. eval_phis r tb.bb_instructions = OK q /\
+  le_round_history_pair fn out G (PhiOcc bb u p) (PhiOcc tb r q) /\
+  le_round_position fn out G (p with vs_inst_idx := phi_prefix_length bb.bb_instructions)
+    (q with vs_inst_idx := phi_prefix_length tb.bb_instructions) /\
+  le_latest_captures m visit (cfg_analyze original) result actions
+    sites demanded (h ++ [PhiOcc bb u p])
+    (q with vs_inst_idx := phi_prefix_length tb.bb_instructions)
+Proof
+  strip_tac >>
+  `u.vs_current_bb = r.vs_current_bb /\ u.vs_prev_bb = r.vs_prev_bb /\
+    padded_exec_equiv G u r` by metis_tac[le_padded_control_normalized] >>
+  `u.vs_labels = r.vs_labels` by
+    fs[padded_exec_equiv_def, execution_frame_def, venom_state_component_equality] >>
+  `bb.bb_label = u.vs_current_bb` by metis_tac[lookup_block_label] >>
+  `lookup_block bb.bb_label
+      (FST (load_elim_one su visit (cfg_analyze original) result original fn)).fn_blocks = SOME tb` by
+    metis_tac[] >>
+  `fn_entry_label fn = SOME s0.vs_current_bb` by metis_tac[] >>
+  drule_all le_occ_prefix_actual_phis_captures_guarded >> strip_tac >>
+  qexists `q` >> conj_tac >- first_assum ACCEPT_TAC >>
+  `p.vs_current_bb = u.vs_current_bb /\ p.vs_prev_bb = u.vs_prev_bb` by
+    (qpat_assum `eval_phis u _ = OK p` (fn th =>
+       mp_tac (MATCH_MP eval_phis_only_updates_vs_vars th)) >>
+     disch_then (fn th => CONV_TAC (LAND_CONV (ONCE_REWRITE_CONV [th])) >>
+       CONV_TAC (RAND_CONV (ONCE_REWRITE_CONV [th]))) >> simp[]) >>
+  `fn_reachable fn bb.bb_label` by
+    (irule le_occ_prefix_reachable >> simp[] >>
+     qexistsl [`C`, `h ++ [PhiOcc bb u p]`, `i`, `p with vs_inst_idx := phi_prefix_length bb.bb_instructions`, `s0`] >>
+     simp[] >> metis_tac[]) >>
+  conj_tac >- metis_tac[le_round_phi_occ_pair] >>
+  conj_tac
+  >- (simp[le_padded_control_normalized, le_round_padded_indices] >>
+      `lookup_block u.vs_current_bb
+         (FST (load_elim_one su visit (cfg_analyze original) result original fn)).fn_blocks =
+         SOME tb` by metis_tac[] >>
+      drule_all le_round_phi_offset >> strip_tac >>
+      qexistsl [`bb`, `tb`] >> simp[] >>
+      rpt conj_tac
+      >- metis_tac[] >- metis_tac[] >>
+      decide_tac) >>
+  irule le_latest_captures_lookup_transport >>
+  qexists `q` >> simp[lookup_var_def]
+QED
