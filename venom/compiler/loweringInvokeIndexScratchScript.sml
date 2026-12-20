@@ -1,6 +1,6 @@
 Theory loweringInvokeIndexScratch
 Ancestors
-  list rich_list pair callLayoutDefs compileVyper compileEnv emitHelper venomInst
+  list rich_list pair callLayoutDefs compileVyper compileEnv emitHelper venomInst ASCIInumbers
   exprLowering exprLoweringProps fragExec functionInlinerDefs functionInlinerPtrCheck vyperTypeContract
   compilerInstructionSuffix loweringShapeDefs intCallStep intCallResult moduleLowering
   venomExecSemantics relation functionInlinerContract fcgAnalysisProps venomWf
@@ -43,17 +43,15 @@ Triviality fresh_vars_keeps_code:
   !n first outs last.
     fresh_vars n first = (outs,last) ==>
     LENGTH outs = n /\ same_blocks first last /\ first.cs_current_insts = last.cs_current_insts /\
-    first.cs_next_id = last.cs_next_id
+    first.cs_next_id = last.cs_next_id /\ ALL_DISTINCT outs
 Proof
-  Induct >> simp[fresh_vars_def, comp_return_def, comp_bind_def, same_blocks_def] >>
-  rpt gen_tac >> rpt (pairarg_tac >> gvs[fresh_var_def]) >>
-  strip_tac >> gvs[] >> first_x_assum drule >> simp[same_blocks_def]
+  simp[fresh_vars_interval, same_blocks_def, ALL_DISTINCT_GENLIST, toString_11]
 QED
 
 Triviality multi_invoke_suffix:
   emit_multi_op INVOKE ops n first = (outs,last) ==>
   same_blocks first last /\ ci_mono first last /\
-  ?names. outs = MAP Var names /\ LENGTH names = n /\
+  ?names. outs = MAP Var names /\ LENGTH names = n /\ ALL_DISTINCT names /\
           emitted_insts first last = [mk_inst first.cs_next_id INVOKE ops names]
 Proof
   strip_tac >>
@@ -113,6 +111,7 @@ Triviality intcall_invoke_origins_and_operands:
     emitted_insts before_invoke after_invoke = [call_inst] /\
     call_inst.inst_opcode = INVOKE /\
     LENGTH call_inst.inst_outputs = returns_count /\
+    ALL_DISTINCT call_inst.inst_outputs /\
     decode_invoke call_inst = SOME
       (internal_fn_label (cenv.ce_func_ids (nsid_to_string func_id))
         (nsid_to_string func_id) (cenv.ce_func_param_types (nsid_to_string func_id))
@@ -148,6 +147,7 @@ Proof
       emitted_insts before_invoke after_invoke = [call_inst] /\
       call_inst.inst_opcode = INVOKE /\
       LENGTH call_inst.inst_outputs = ret_count /\
+      ALL_DISTINCT call_inst.inst_outputs /\
       decode_invoke call_inst = SOME
         (internal_fn_label (cenv.ce_func_ids (nsid_to_string func_id))
           (nsid_to_string func_id) (cenv.ce_func_param_types (nsid_to_string func_id))
@@ -1280,6 +1280,7 @@ val direct_invoke_cut = ``\ce id es start end_call func inst.
       emitted_insts before_invoke after_invoke = [inst] /\
       inst.inst_opcode = INVOKE /\
       LENGTH inst.inst_outputs = returns_count /\
+      ALL_DISTINCT inst.inst_outputs /\
       decode_invoke inst = SOME
         (internal_fn_label (ce.ce_func_ids (nsid_to_string id))
           (nsid_to_string id) (ce.ce_func_param_types (nsid_to_string id))
@@ -7764,6 +7765,7 @@ Triviality checked_module_invoke_size:
     decode_invoke inst = SOME
       (internal_fn_label (build_func_ids_mods 0 mods (nsid_to_string (src,name)))
         (nsid_to_string (src,name)) (MAP SND formals) deploy,args) /\
+    ALL_DISTINCT inst.inst_outputs /\
     LENGTH inst.inst_outputs = returns_stack_count
       (\s. MAP (FST o SND) (get_struct_fields (make_struct_fields_map_mods mods) s)) ret /\
     LENGTH (rotate_invoke_ops inst.inst_operands) =
@@ -7806,6 +7808,7 @@ Proof
   conj_tac >- first_assum ACCEPT_TAC >>
   conj_tac >- first_assum ACCEPT_TAC >>
   conj_tac >- fs[] >>
+  conj_tac >- first_assum ACCEPT_TAC >>
   conj_tac
   >- (qpat_assum `LENGTH inst.inst_outputs = _` SUBST1_TAC >>
       qpat_assum `ce.ce_func_info = _` (fn eq => fs[eq, compute_func_info_def]) >>
@@ -8974,4 +8977,26 @@ Proof
   CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> strip_tac >>
   mp_tac (full_beta lower_vyper_runtime_module_invoke_properties) >>
   asm_simp_tac bool_ss [IMP_CONJ_THM, FORALL_AND_THM] >> strip_tac >> first_assum ACCEPT_TAC
+QED
+
+Theorem lowering_module_invoke_outputs_distinct:
+  (if deploy then lower_vyper_deploy_unit_mods mods exps rp runtime_bc
+   else lower_vyper_runtime_unit_mods mods exps rp) = SOME unit /\
+  check_contract deploy layouts addr mods = SOME art /\ exports_ok layouts addr mods exps /\
+  MEM caller (reachable_ctx unit.cu_context).ctx_functions /\
+  MEM inst (fn_insts caller) /\ inst.inst_opcode = INVOKE /\
+  decode_invoke inst = SOME (nm,args) /\
+  lookup_function nm (reachable_ctx unit.cu_context).ctx_functions = SOME callee ==>
+  ALL_DISTINCT inst.inst_outputs
+Proof
+  Cases_on `deploy` >> simp_tac bool_ss [] >> strip_tac
+  >- (mp_tac (full_beta (Q.INST [`bc` |-> `runtime_bc`]
+        lower_vyper_deploy_module_invoke_properties)) >>
+      asm_rewrite_tac [] >>
+      disch_then (qspecl_then [`caller`, `inst`, `nm`, `args`, `callee`] mp_tac) >>
+      asm_rewrite_tac [] >> rpt strip_tac >> first_assum ACCEPT_TAC) >>
+  mp_tac (full_beta lower_vyper_runtime_module_invoke_properties) >>
+  asm_rewrite_tac [] >>
+  disch_then (qspecl_then [`caller`, `inst`, `nm`, `args`, `callee`] mp_tac) >>
+  asm_rewrite_tac [] >> rpt strip_tac >> first_assum ACCEPT_TAC
 QED
