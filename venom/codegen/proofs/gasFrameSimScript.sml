@@ -562,7 +562,6 @@ Theorem gas_inst_frame_sim:
   !fuel ctx cp lo o2pc prog liveness dfg cfg fn inst next_liveness
    is_halting next_is_term bb_label base ps vs as ops ps' r ra rest mem0.
     lo = SND (compute_label_offsets prog) /\
-    o2pc = build_offset_to_pc prog /\
     inst.inst_opcode <> INVOKE /\
     inst.inst_opcode = GAS /\
     (* inst_wf doesn't fix the operand count of the read-only opcodes. *)
@@ -707,7 +706,6 @@ Theorem gas_inst_frame_sim_owned:
   !fuel ctx cp lo o2pc prog liveness dfg cfg fn inst next_liveness
    is_halting next_is_term bb_label base ps vs as ops ps' r ra rest mem0.
     lo = SND (compute_label_offsets prog) /\
-    o2pc = build_offset_to_pc prog /\
     inst.inst_opcode <> INVOKE /\
     inst.inst_opcode = GAS /\
     (* inst_wf doesn't fix the operand count of the read-only opcodes. *)

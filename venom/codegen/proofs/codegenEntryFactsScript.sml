@@ -3,7 +3,7 @@ Theory codegenEntryFacts
 Ancestors
   codegenEntryRel frameRel codegenRel contextCodegenRel
   codegen asmSem venomExecSemantics venomState
-  unitShapeDefs stackPlanGen stackOpSim fnPlanPlaceFnRegion
+  unitShapeDefs o2UnitShapeDefs stackPlanGen stackOpSim fnPlanPlaceFnRegion
   callLayoutDefs fmpWfDefs venomWf venomInst
   venomExecProps venomRetProps fmpLowerProps
   fmpWfProps
@@ -92,8 +92,8 @@ Proof
   simp[GSYM reachable_call_graph_acyclic_def]
 QED
 
-Theorem codegen_invoke_targets_retpc:
-  unit_shape_ok unit /\ codegen_context_obligations Inv unit.cu_context cp ==>
+Theorem codegen_invoke_targets_retpc_at:
+  unit_shape_ok_at sh unit /\ codegen_context_obligations Inv unit.cu_context cp ==>
   !f inst callee_name args callee.
     MEM f unit.cu_context.ctx_functions /\
     MEM f.fn_name (fcg_analyze unit.cu_context).fcg_reachable /\
@@ -105,7 +105,7 @@ Proof
   strip_tac >> rpt gen_tac >> strip_tac >>
   `?fe rest. unit.cu_context.ctx_functions = fe :: rest /\
              unit.cu_context.ctx_entry = SOME fe.fn_name`
-    by gvs[unit_shape_ok_def, entry_fn_first_def] >>
+    by (Cases_on `sh` >> gvs[unit_shape_ok_at_def, unit_shape_ok_def, entry_fn_first_def]) >>
   `ctx_wf unit.cu_context /\ codegen_ready unit.cu_context /\
    fmp_lowered_context_wf unit.cu_context /\
    reachable_call_graph_acyclic unit.cu_context`
@@ -123,6 +123,19 @@ Proof
         simp[lookup_function_def, FIND_thm] >> metis_tac[FIND_MEM]) >>
   irule retpc_param_has_retpc >>
   gvs[codegen_ready_def, codegen_ready_fn_def, EVERY_MEM]
+QED
+
+Theorem codegen_invoke_targets_retpc:
+  unit_shape_ok unit /\ codegen_context_obligations Inv unit.cu_context cp ==>
+  !f inst callee_name args callee.
+    MEM f unit.cu_context.ctx_functions /\
+    MEM f.fn_name (fcg_analyze unit.cu_context).fcg_reachable /\
+    MEM inst (fn_insts f) /\ inst.inst_opcode = INVOKE /\
+    inst.inst_operands = Label callee_name :: args /\
+    lookup_function callee_name unit.cu_context.ctx_functions = SOME callee ==>
+    fn_has_retpc callee
+Proof
+  mp_tac (Q.INST [`sh` |-> `ShapeO1`] codegen_invoke_targets_retpc_at) >> simp[]
 QED
 
 Theorem entry_fn_entry_state_rel_tail:
