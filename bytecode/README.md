@@ -55,6 +55,11 @@ makes the pin copy an rvalue subscript's base to memory before evaluating an
 index that can make that base stale, and read the copy.
 
 The provenance's `vyper_commit` names the unpatched base revision.
+`compiler_patches` lists each patch's repository-relative path and SHA-256
+digest in application order. The installer stamps the copies it applies.
+The generator verifies that stamp against the current checkout before recording
+the series. If you have an older oracle environment, use
+`python-o1-bytecode-fixtures --install` to create a fresh one.
 
 Name a new patch `<upstream-pr>-<slug>.patch`, and start it with the upstream
 PR URL and its merge status (including the merge commit when merged). Keep

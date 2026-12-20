@@ -122,28 +122,3 @@ Proof
   fs[] >>
   metis_tac[optionTheory.SOME_11]
 QED
-
-Overload clip_outcomes[local] =
-  ``\n s. s with vs_outcomes := TAKE n s.vs_outcomes``
-
-Overload replay_agree[local] =
-  ``\tv s t. (?n. state_frame s = state_frame (clip_outcomes n t)) /\
-    (!x. x NOTIN tv ==> lookup_var x s = lookup_var x t)``
-
-Overload uses_taint[local] =
-  ``\i tv. ?x. MEM (Var x) i.inst_operands /\ x IN tv``
-
-Overload replaced_step[local] =
-  ``\M fn bb a b.
-       ?i u.
-         get_instruction bb a.vs_inst_idx = SOME i /\
-         (MEM i.inst_opcode [ASSERT; ASSERT_UNREACHABLE] /\
-          (!e c. block_step bb a <> (Error e,c)) /\ b = next_inst a \/
-          ~MEM i.inst_opcode [ASSERT; ASSERT_UNREACHABLE] /\
-          block_step bb a = (OK u,F) /\
-          (b = u \/
-           ?out w.
-             Eff_MEMORY IN read_effects i.inst_opcode /\ ~M fn i a /\
-             i.inst_outputs = [out] /\ b = update_var out w u))``
-
-Overload native_step[local] = ``\bb x y. block_step bb x = (OK y,F)``

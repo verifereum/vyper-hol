@@ -987,35 +987,19 @@ Resume vyper_call_correct_guarded_mods[linked_runtime_create_exit]:
       (qx_choosel_then [`eom`, `q0`, `evs`, `qs`, `qlast`, `j0`, `stk0`,
         `PG0`, `G0`, `tn0`, `fn0`, `inst0`, `s0`, `oms0`, `om0`, `hs0`, `h0`]
         (map_every assume_tac o CONJUNCTS)) ASSUME_TAC) >>
-  qpat_x_assum `?pad. create_halt_exempt _ _ _` (qx_choose_then `pad` assume_tac) >>
-  qspecl_then [`rpolicy`, `runtime_unit`, `runtime_out`, `prog`, `cplan`,
-    `fin`, `prog'`, `vs`, `es`] mp_tac requestCutGasCountTheory.request_cut_codegen_setup >>
-  impl_tac >- asm_rewrite_tac[] >>
-  disch_then (map_every assume_tac o CONJUNCTS) >>
-  qpat_assum `Abbrev (vs = opt_entry_state_own _ _ _ _)` (fn entry =>
-    qspecl_then [`prog`, `prog'`, `cplan`, `es`]
-      (strip_assume_tac o REWRITE_RULE [GSYM (REWRITE_RULE [markerTheory.Abbrev_def] entry)])
-      requestCutGasCountTheory.opt_entry_state_own_count) >>
-  `!i stk PG G tn fn inst s oms om hs h.
-      i < j0 /\ EL i (q0::qs) = JointConfig stk PG G tn fn inst s oms om hs h ==>
-      lowered_mem_fact eom runtime_out.po_unit.cu_context fn inst s` by
-    (rpt gen_tac >> strip_tac >>
-     qpat_assum `!i stk PG G tn fn inst s oms om hs h. _ ==>
-         lowered_mem_fact _ _ fn inst s /\ _`
-       (drule_all_then (ACCEPT_TAC o CONJUNCT1))) >>
   Q.SUBGOAL_THEN `?exc out lgs. frame_outcome es r es' (SOME exc) out lgs` assume_tac
-  >- (qpat_assum `create_halt_exempt _ fn0 _` (fn th =>
-       let
-         val (args, body) = strip_abs (hd (snd (strip_comb (concl th))))
-         val extra = list_mk_abs (args, snd (dest_conj body))
-       in
-         qspecl_then [`es'`, `r`, `fin`, `es`, `rpolicy`, `pad`, `^extra`,
-           `h0`, `hs0`, `om0`, `oms0`, `inst0`, `fn0`, `tn0`, `G0`, `PG0`,
-           `stk0`, `qlast`, `evs`, `eom`, `s0`, `qs`, `q0`, `j0`, `prog'`,
-           `prog`, `vs`, `cplan`, `runtime_out.po_unit`]
-           (match_mp_tac o BETA_RULE) call_create_excuse_frame_outcome
-       end) >>
-      rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  >- (qpat_assum `?pad. create_halt_exempt _ _ _` (fn window =>
+        qspecl_then [`es'`, `r`, `fin`, `es`, `rpolicy`,
+          `h0`, `hs0`, `om0`, `oms0`, `inst0`, `fn0`, `tn0`, `G0`, `PG0`, `stk0`,
+          `qlast`, `evs`, `eom`, `s0`, `qs`, `q0`, `j0`, `prog'`, `prog`, `vs`,
+          `cplan`, `runtime_unit`, `runtime_out`]
+          (match_mp_tac o BETA_RULE o C HO_MATCH_MP window)
+          call_create_window_frame_outcome) >>
+      rpt conj_tac >>
+      FIRST [first_assum ACCEPT_TAC,
+        qpat_assum `Abbrev (vs = opt_entry_state_own _ _ _ _)`
+          (PURE_REWRITE_TAC o single o REWRITE_RULE [markerTheory.Abbrev_def]) >>
+        asm_rewrite_tac[]]) >>
   linked_runtime_exception_tac
 QED
 

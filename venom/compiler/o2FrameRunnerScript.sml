@@ -1290,7 +1290,10 @@ Proof
                   (qspecl_then [`D`, `p`, `sm`, `lo`, `fl`, `G`, `tn`, `i`,
                      `b`, `b'`, `s`, `t`, `Abort a u`] mp_tac) >>
                 impl_tac >- (asm_rewrite_tac[] >> metis_tac[]) >>
-                simp[Abbr `sa`])
+                qpat_assum `Align s t = sa` (PURE_REWRITE_TAC o single) >>
+                qpat_assum `Abbrev (sa = _)`
+                  (PURE_REWRITE_TAC o single o REWRITE_RULE [markerTheory.Abbrev_def]) >>
+                disch_then ACCEPT_TAC)
             >- (rename1 `step_inst 0 X i sa = IntRet ir u` >>
                 simp_tac (srw_ss()) [Abbr `Complete`] >>
                 qexists_tac `t.vs_gas_readings` >> simp_tac (srw_ss()) [] >>

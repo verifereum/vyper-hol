@@ -534,7 +534,7 @@ Proof
   drule ptr_raw_reachable_frame >> metis_tac[frame_reachable_oracle_length]
 QED
 
-Theorem walk_lower_dload:
+Theorem walk_lower_dload[local]:
   !nbytes salt sz off value j g t names v D CT C view rp.
   (!rq rqs. record_request rq rqs = rqs ++ [rq]) /\
   ctx_pass_stage rp (CFP_Simple VP_LowerDload) view C CT /\
@@ -569,7 +569,7 @@ Proof
   simp[] >> decide_tac
 QED
 
-Theorem walk_concretize:
+Theorem walk_concretize[local]:
   !nbytes salt sz off value t j g eom D v CT C rp.
   (!rq rqs. record_request rq rqs = rqs ++ [rq]) /\
   ctx_pass_stage rp (CFP_Simple VP_ConcretizeMemLoc) (o1_walk_view rp 2) C CT /\
@@ -605,7 +605,7 @@ Proof
   simp[] >> decide_tac
 QED
 
-Theorem walk_make_ssa:
+Theorem walk_make_ssa[local]:
   !nbytes salt sz off value t j g v CT C view rp.
   (!rq rqs. record_request rq rqs = rqs ++ [rq]) /\
   ctx_pass_stage rp (CFP_Simple VP_MakeSSA) view C CT /\
@@ -636,7 +636,7 @@ Proof
   simp[] >> decide_tac
 QED
 
-Theorem walk_sue:
+Theorem walk_sue[local]:
   !nbytes salt sz off value t j g v CT C view rp.
   (!rq rqs. record_request rq rqs = rqs ++ [rq]) /\
   ctx_pass_stage rp (CFP_Simple VP_SingleUseExpansion) view C CT /\
@@ -673,7 +673,7 @@ Proof
   simp[] >> decide_tac
 QED
 
-Theorem walk_fmp:
+Theorem walk_fmp[local]:
   !nbytes salt sz off value t j g eom fmp vt v CT C D rp.
   (!rq rqs. record_request rq rqs = rqs ++ [rq]) /\
   fmp_stage_ctx rp D C CT v vt fmp eom /\
@@ -703,7 +703,7 @@ Proof
   simp[] >> decide_tac
 QED
 
-Theorem walk_simplify_cfg:
+Theorem walk_simplify_cfg[local]:
   !nbytes salt sz off value t j g v CT C view rp.
   (!rq rqs. record_request rq rqs = rqs ++ [rq]) /\
   ctx_pass_stage rp (CFP_Simple VP_SimplifyCFG) view C CT /\

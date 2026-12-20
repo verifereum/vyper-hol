@@ -2264,90 +2264,17 @@ Triviality window_entry_ready_counted:
     active_frame_symbolic_plan_own lo env own rpolicy unit cpl prog fn s ast1
       ra rest mem0 ret srest labs0 ss1
 Proof
-  pure_rewrite_tac [entry_frame_symbolic_plan_own_def, focus_s7_symbolic_context_own_def] >>
   strip_tac >>
-  qpat_x_assum `entry_frame_plan_reloc _ _ _ _ _ _ _ _ _ _ _ _ _`
-    (strip_assume_tac o REWRITE_RULE [entry_frame_plan_reloc_def]) >>
-  `s.vs_inst_idx = k` by fs[] >>
-  `s = entry_bind_pairs
-    (entry_param_pairs entry (get_params (HD fn.fn_blocks).bb_instructions)) entry
-      with vs_inst_idx := LENGTH (get_params (HD fn.fn_blocks).bb_instructions)` by fs[] >>
-  `codegen_ready_fn fn /\ retpc_shape_ok fn /\ opaque_use_ok fn` by
-    metis_tac[body_fn_shape] >>
-  drule_all region_fn_plan >> strip_tac >>
-  drule_all entry_block_plan >> strip_tac >>
-  `!off. MEM (SOSpill off) param_ops ==> off < dimword (:256)` by
-    metis_tac[entry_step_spill_bound] >>
-  `asm_block_at prog ast.as_pc
-     (execute_plan cpl.cp_initial_fmp
-       (SOLabel (HD fn.fn_blocks).bb_label :: param_ops ++ body_ops)) /\
-   asm_block_at prog ast.as_pc
-     (execute_plan cpl.cp_initial_fmp
-       (SOLabel (HD fn.fn_blocks).bb_label :: param_ops))` by
-    (qpat_x_assum `asm_block_at _ _ (execute_plan _ r.sr_plan)` mp_tac >>
-     qpat_assum `r.sr_plan = _` (fn th => rewrite_tac[th]) >>
-     rewrite_tac[execute_plan_append, stackOpSimTheory.asm_block_at_append] >>
-     rpt strip_tac >> fs[]) >>
-  `ps1.ps_alloc.sa_next_offset <= r.sr_spill_end` by decide_tac >>
-  `?ast1 ss1.
-    asm_steps lo (build_offset_to_pc prog) prog
-      (LENGTH (execute_plan cpl.cp_initial_fmp
-        (SOLabel (HD fn.fn_blocks).bb_label :: param_ops))) ast = AsmOK ast1 /\
-    ast1.as_pc = ast.as_pc + LENGTH (execute_plan cpl.cp_initial_fmp
-        (SOLabel (HD fn.fn_blocks).bb_label :: param_ops)) /\
-    fn_frame_inv unit.cu_context cpl lo fn ra rest ast.as_memory ps1 s ast1 /\
-    sym_steps_mode T prog env own (LENGTH (execute_plan cpl.cp_initial_fmp
-        (SOLabel (HD fn.fn_blocks).bb_label :: param_ops))) ss = SymOK ss1 /\
-    sym_frame_inv_own lo prog env own unit.cu_context cpl fn ret srest
-      ss.sym_mem_labels ps1 ast1 ss1` by
-    (irule symFrameBoundaryOwnTheory.sym_entry_prefix_asm_own >> simp[] >>
-     conj_tac >-
-       (goal_assum (drule_at Any) >> simp[] >>
-        qexistsl [`cleanup_caller_height (LENGTH unit.cu_context.ctx_functions)
-          unit.cu_context (fcg_analyze unit.cu_context) fn.fn_name`,
-          `cleanup_growth_table unit.cu_context (fcg_analyze unit.cu_context)`,
-          `lbl_ctr`, `r.sr_spill_base`] >> simp[]) >>
-     qexists `entry` >> simp[]) >>
-  `!at. MEM at ps1.ps_stack \/ at IN FDOM ps1.ps_spilled ==>
-    normalize_operand (dfg_build_function fn) [] at = at` by
-    (rpt strip_tac >> irule entry_plan_normalize >> simp[] >> metis_tac[]) >>
-  drule_at (Pat `codegen_context_obligations _ _ _`) codegen_invoke_targets_retpc >>
-  simp[] >> strip_tac >>
-  `!l. FLOOKUP s.vs_labels l = OPTION_MAP n2w (FLOOKUP lo l)` by
-    gvs[entry_bind_pairs_normal] >>
-  `?a'. asm_steps lo (build_offset_to_pc prog) prog
-      (LENGTH (execute_plan cpl.cp_initial_fmp
-        (SOLabel (HD fn.fn_blocks).bb_label :: param_ops))) ast = AsmOK a' /\
-    a'.as_pc = ast.as_pc + LENGTH (execute_plan cpl.cp_initial_fmp
-        (SOLabel (HD fn.fn_blocks).bb_label :: param_ops)) /\
-    fn_frame_inv unit.cu_context cpl lo fn ra rest ast.as_memory ps1 s a' /\
-    create_safe_prefix lo (build_offset_to_pc prog) prog
-      (LENGTH (execute_plan cpl.cp_initial_fmp
-        (SOLabel (HD fn.fn_blocks).bb_label :: param_ops))) ast` by
-    (irule fnEntryParamsTheory.entry_prefix_asm_exact_reloc >>
-     simp[] >> metis_tac[LESS_EQ_REFL]) >>
-  `LENGTH (execute_plan cpl.cp_initial_fmp
-    (SOLabel (HD fn.fn_blocks).bb_label :: param_ops)) <= LENGTH prog` by
-    (irule asm_block_at_length >> qexists_tac `ast.as_pc` >> first_assum ACCEPT_TAC) >>
-  `sym_steps_own prog env own
-    (LENGTH (execute_plan cpl.cp_initial_fmp
-      (SOLabel (HD fn.fn_blocks).bb_label :: param_ops))) ss = SymOK ss1` by
-    fs[sym_steps_mode_def] >>
-  qexistsl [`LENGTH (execute_plan cpl.cp_initial_fmp
-    (SOLabel (HD fn.fn_blocks).bb_label :: param_ops))`, `ast1`, `ss1`] >>
-  asm_rewrite_tac[] >>
-  conj_tac >-
-    (mp_tac (Q.INST [`a` |-> `ast`, `p` |-> `prog`, `ss'` |-> `ss1`,
-       `steps` |-> `LENGTH (execute_plan cpl.cp_initial_fmp
-         (SOLabel (HD fn.fn_blocks).bb_label :: param_ops))`] window_symbolic_gas_prefix) >>
-     impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
-     simp[NoAsms]) >>
-  simp[active_frame_symbolic_plan_own_def] >>
-  irule_at Any entry_body_plan_reloc >> simp[] >>
-  qexistsl [`ps_end`, `ps_after`, `ps1`, `pc_ret`, `ast.as_pc`,
-    `param_ops`, `lbl_ctr`, `i`, `body_ops`] >>
-  gvs[entry_bind_pairs_normal, APPEND] >>
-  fs[fn_entry_state_rel_def] >> metis_tac[]
+  drule_all entry_frame_symbolic_plan_ready_own_bounded >>
+  simp[sym_steps_mode_def] >>
+  disch_then (qx_choosel_then [`steps`, `ast1`, `ss1`] strip_assume_tac) >>
+  `asm_static_wf prog /\ asm_sym_rel_own lo prog env own ast ss` by
+    fs[entry_frame_symbolic_plan_own_def, focus_s7_symbolic_context_own_def] >>
+  drule asm_steps_ok_create_safe_prefix >> strip_tac >>
+  qexistsl_tac [`steps`, `ast1`, `ss1`] >> asm_rewrite_tac[] >>
+  mp_tac (Q.INST [`a` |-> `ast`, `p` |-> `prog`, `ss'` |-> `ss1`]
+    window_symbolic_gas_prefix) >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >> simp[NoAsms]
 QED
 
 Triviality window_entry_general:
@@ -2597,41 +2524,3 @@ QED
 Finalise create_window_general_proof[local]
 
 Theorem create_window_general = BETA_RULE create_window_general_proof
-
-Triviality create_window_induction_proof:
-  !rpolicy unit cpl prog lo env vs0 es0 stk0 PG0 G0 tn0 fn0 inst0 s0 oms0 om0 hs0 h0 ast0 ss0 bb j n pad.
-  generate_context_plan unit.cu_context = SOME cpl /\
-  codegen_assembly rpolicy unit = SOME prog /\ unit_shape_ok unit /\
-  codegen_context_obligations (\_ _ _ _. F) unit.cu_context cpl /\
-  codegen_asm_entry_rel_reloc lo cpl prog vs0 (entry_asm_state vs0 es0) /\
-  code_labels_agree prog lo /\
-  (!l. MEM (AsmDataHeader l) prog ==> l IN FDOM env) /\
-  asm_data_env_lo_ok lo prog env vs0.vs_code /\
-  focus_s7_symbolic_context_own T unit prog /\
-  joint_config_reachable vs0 unit.cu_context (JointConfig stk0 PG0 G0 tn0 fn0 inst0 s0 oms0 om0 hs0 h0) /\
-  normal_frame_symbolic_plan_own T lo env vs0.vs_code rpolicy unit cpl prog vs0 es0
-    (JointConfig stk0 PG0 G0 tn0 fn0 inst0 s0 oms0 om0 hs0 h0) ast0 ss0 /\
-  lookup_block s0.vs_current_bb fn0.fn_blocks = SOME bb /\
-  create_halt_run (window_pred cpl) fn0 bb j {} (window_state n pad s0) /\
-  n < LENGTH s0.vs_outcomes ==>
-  (window_gas_count bb j s0 <= LENGTH s0.vs_gas_readings ==>
-    ?ht RQ SZ rq RD.
-      asm_own_read_trace (window_exit env vs0.vs_code RQ SZ rq RD) (\a. T)
-        prog env vs0.vs_code ht ss0 /\
-      create_halt_run (window_pin (window_pred cpl) j RQ SZ rq (RD ++ pad))
-        fn0 bb j {} (window_state n pad s0)) /\
-  (~(window_gas_count bb j s0 <= LENGTH s0.vs_gas_readings) ==>
-    ?ht RQ. LENGTH RQ <= LENGTH s0.vs_requests + n /\
-      !SZ rq RD. asm_own_read_trace (window_exit env vs0.vs_code RQ SZ rq RD)
-        (\a. T) prog env vs0.vs_code ht ss0)
-Proof
-  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
-  mp_tac (Q.SPECL [
-    `rpolicy`, `unit`, `cpl`, `prog`, `lo`, `env`, `vs0`, `es0`,
-    `stk0`, `PG0`, `G0`, `tn0`, `fn0`, `inst0`, `s0`, `oms0`, `om0`, `hs0`, `h0`,
-    `ast0`, `ss0`, `bb`, `j`, `n`, `pad`] create_window_general) >>
-  impl_tac >- (BETA_TAC >> fs[] >> decide_tac) >>
-  disch_then (mp_tac o CONJUNCT1) >> simp[NoAsms]
-QED
-
-Theorem create_window_induction = BETA_RULE create_window_induction_proof

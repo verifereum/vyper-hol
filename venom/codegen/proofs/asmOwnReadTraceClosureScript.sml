@@ -32,105 +32,37 @@ Proof
   rw[] >> fs[own_create_step, concrete_rel]
 QED
 
+Overload window_recording_exit[local] =
+  ``\prog env own RQ SZ rq RD result.
+    (((?out. result = SymRevert out /\ isPREFIX out.sym_base.as_requests RQ) \/
+     (?out. result = SymFault out /\ isPREFIX out.sym_base.as_requests RQ) \/
+     (?c c' v off stk. result = SymOK c /\ c.sym_base.as_pc < LENGTH prog /\
+        MEM (EL c.sym_base.as_pc prog) [AsmOp "CREATE"; AsmOp "CREATE2"] /\
+        c.sym_stack = Val v :: Val off :: Val SZ :: stk /\
+        LENGTH c.sym_base.as_requests = LENGTH RQ /\
+        c.sym_base.as_gas_readings = RD /\
+        sym_steps_own prog env own 1 c = SymOK c' /\
+        c'.sym_base.as_requests = RQ ++ [rq])) \/
+     (?g. result = SymOK g /\ g.sym_base.as_pc < LENGTH prog /\
+        EL g.sym_base.as_pc prog = AsmOp "GAS" /\ g.sym_base.as_gas_readings = []))``
+
 Theorem asm_own_read_trace_window_closed:
   !p q.
-    (!r.
-    (((?out. r = SymRevert out /\ isPREFIX out.sym_base.as_requests RQ) \/
-     (?out. r = SymFault out /\ isPREFIX out.sym_base.as_requests RQ) \/
-     (?c c' v off stk. r = SymOK c /\ c.sym_base.as_pc < LENGTH p /\
-        MEM (EL c.sym_base.as_pc p) [AsmOp "CREATE"; AsmOp "CREATE2"] /\
-        c.sym_stack = Val v :: Val off :: Val SZ :: stk /\
-        LENGTH c.sym_base.as_requests = LENGTH RQ /\
-        c.sym_base.as_gas_readings = RD /\
-        sym_steps_own p env own 1 c = SymOK c' /\
-        c'.sym_base.as_requests = RQ ++ [rq])) \/
-     (?g. r = SymOK g /\ g.sym_base.as_pc < LENGTH p /\
-        EL g.sym_base.as_pc p = AsmOp "GAS" /\ g.sym_base.as_gas_readings = [])) ==>
-    sym_terminal r \/ ?a. r = SymOK a) /\
+    (!r. window_recording_exit p env own RQ SZ rq RD r ==>
+      sym_terminal r \/ ?a. r = SymOK a) /\
     (!r r'. sym_terminal r /\ sym_result_rel r r' /\
-    (((?out. r = SymRevert out /\ isPREFIX out.sym_base.as_requests RQ) \/
-     (?out. r = SymFault out /\ isPREFIX out.sym_base.as_requests RQ) \/
-     (?c c' v off stk. r = SymOK c /\ c.sym_base.as_pc < LENGTH p /\
-        MEM (EL c.sym_base.as_pc p) [AsmOp "CREATE"; AsmOp "CREATE2"] /\
-        c.sym_stack = Val v :: Val off :: Val SZ :: stk /\
-        LENGTH c.sym_base.as_requests = LENGTH RQ /\
-        c.sym_base.as_gas_readings = RD /\
-        sym_steps_own p env own 1 c = SymOK c' /\
-        c'.sym_base.as_requests = RQ ++ [rq])) \/
-     (?g. r = SymOK g /\ g.sym_base.as_pc < LENGTH p /\
-        EL g.sym_base.as_pc p = AsmOp "GAS" /\ g.sym_base.as_gas_readings = [])) ==>
-    (((?out. r' = SymRevert out /\ isPREFIX out.sym_base.as_requests RQ) \/
-     (?out. r' = SymFault out /\ isPREFIX out.sym_base.as_requests RQ) \/
-     (?c c' v off stk. r' = SymOK c /\ c.sym_base.as_pc < LENGTH q /\
-        MEM (EL c.sym_base.as_pc q) [AsmOp "CREATE"; AsmOp "CREATE2"] /\
-        c.sym_stack = Val v :: Val off :: Val SZ :: stk /\
-        LENGTH c.sym_base.as_requests = LENGTH RQ /\
-        c.sym_base.as_gas_readings = RD /\
-        sym_steps_own q env own 1 c = SymOK c' /\
-        c'.sym_base.as_requests = RQ ++ [rq])) \/
-     (?g. r' = SymOK g /\ g.sym_base.as_pc < LENGTH q /\
-        EL g.sym_base.as_pc q = AsmOp "GAS" /\ g.sym_base.as_gas_readings = []))) /\
-    (!a.
-    (((?out. SymOK a = SymRevert out /\ isPREFIX out.sym_base.as_requests RQ) \/
-     (?out. SymOK a = SymFault out /\ isPREFIX out.sym_base.as_requests RQ) \/
-     (?c c' v off stk. SymOK a = SymOK c /\ c.sym_base.as_pc < LENGTH p /\
-        MEM (EL c.sym_base.as_pc p) [AsmOp "CREATE"; AsmOp "CREATE2"] /\
-        c.sym_stack = Val v :: Val off :: Val SZ :: stk /\
-        LENGTH c.sym_base.as_requests = LENGTH RQ /\
-        c.sym_base.as_gas_readings = RD /\
-        sym_steps_own p env own 1 c = SymOK c' /\
-        c'.sym_base.as_requests = RQ ++ [rq])) \/
-     (?g. SymOK a = SymOK g /\ g.sym_base.as_pc < LENGTH p /\
-        EL g.sym_base.as_pc p = AsmOp "GAS" /\ g.sym_base.as_gas_readings = [])) ==>
-    a.sym_base.as_pc < LENGTH p /\ asm_own_protected_mark (EL a.sym_base.as_pc p)) /\
+      window_recording_exit p env own RQ SZ rq RD r ==>
+      window_recording_exit q env own RQ SZ rq RD r') /\
+    (!a. window_recording_exit p env own RQ SZ rq RD (SymOK a) ==>
+      a.sym_base.as_pc < LENGTH p /\ asm_own_protected_mark (EL a.sym_base.as_pc p)) /\
     (!a b. b = sym_with_pc b.sym_base.as_pc a /\
-      (((?out. SymOK a = SymRevert out /\ isPREFIX out.sym_base.as_requests RQ) \/
-     (?out. SymOK a = SymFault out /\ isPREFIX out.sym_base.as_requests RQ) \/
-     (?c c' v off stk. SymOK a = SymOK c /\ c.sym_base.as_pc < LENGTH p /\
-        MEM (EL c.sym_base.as_pc p) [AsmOp "CREATE"; AsmOp "CREATE2"] /\
-        c.sym_stack = Val v :: Val off :: Val SZ :: stk /\
-        LENGTH c.sym_base.as_requests = LENGTH RQ /\
-        c.sym_base.as_gas_readings = RD /\
-        sym_steps_own p env own 1 c = SymOK c' /\
-        c'.sym_base.as_requests = RQ ++ [rq])) \/
-     (?g. SymOK a = SymOK g /\ g.sym_base.as_pc < LENGTH p /\
-        EL g.sym_base.as_pc p = AsmOp "GAS" /\ g.sym_base.as_gas_readings = [])) /\
+      window_recording_exit p env own RQ SZ rq RD (SymOK a) /\
       b.sym_base.as_pc < LENGTH q /\ EL b.sym_base.as_pc q = EL a.sym_base.as_pc p ==>
-      (((?out. SymOK b = SymRevert out /\ isPREFIX out.sym_base.as_requests RQ) \/
-     (?out. SymOK b = SymFault out /\ isPREFIX out.sym_base.as_requests RQ) \/
-     (?c c' v off stk. SymOK b = SymOK c /\ c.sym_base.as_pc < LENGTH q /\
-        MEM (EL c.sym_base.as_pc q) [AsmOp "CREATE"; AsmOp "CREATE2"] /\
-        c.sym_stack = Val v :: Val off :: Val SZ :: stk /\
-        LENGTH c.sym_base.as_requests = LENGTH RQ /\
-        c.sym_base.as_gas_readings = RD /\
-        sym_steps_own q env own 1 c = SymOK c' /\
-        c'.sym_base.as_requests = RQ ++ [rq])) \/
-     (?g. SymOK b = SymOK g /\ g.sym_base.as_pc < LENGTH q /\
-        EL g.sym_base.as_pc q = AsmOp "GAS" /\ g.sym_base.as_gas_readings = []))) /\
+      window_recording_exit q env own RQ SZ rq RD (SymOK b)) /\
     (!x y a b. rn_rel x y a b /\
-      (((?out. SymOK a = SymRevert out /\ isPREFIX out.sym_base.as_requests RQ) \/
-     (?out. SymOK a = SymFault out /\ isPREFIX out.sym_base.as_requests RQ) \/
-     (?c c' v off stk. SymOK a = SymOK c /\ c.sym_base.as_pc < LENGTH p /\
-        MEM (EL c.sym_base.as_pc p) [AsmOp "CREATE"; AsmOp "CREATE2"] /\
-        c.sym_stack = Val v :: Val off :: Val SZ :: stk /\
-        LENGTH c.sym_base.as_requests = LENGTH RQ /\
-        c.sym_base.as_gas_readings = RD /\
-        sym_steps_own p env own 1 c = SymOK c' /\
-        c'.sym_base.as_requests = RQ ++ [rq])) \/
-     (?g. SymOK a = SymOK g /\ g.sym_base.as_pc < LENGTH p /\
-        EL g.sym_base.as_pc p = AsmOp "GAS" /\ g.sym_base.as_gas_readings = [])) /\
+      window_recording_exit p env own RQ SZ rq RD (SymOK a) /\
       b.sym_base.as_pc < LENGTH q /\ EL b.sym_base.as_pc q = EL a.sym_base.as_pc p ==>
-      (((?out. SymOK b = SymRevert out /\ isPREFIX out.sym_base.as_requests RQ) \/
-     (?out. SymOK b = SymFault out /\ isPREFIX out.sym_base.as_requests RQ) \/
-     (?c c' v off stk. SymOK b = SymOK c /\ c.sym_base.as_pc < LENGTH q /\
-        MEM (EL c.sym_base.as_pc q) [AsmOp "CREATE"; AsmOp "CREATE2"] /\
-        c.sym_stack = Val v :: Val off :: Val SZ :: stk /\
-        LENGTH c.sym_base.as_requests = LENGTH RQ /\
-        c.sym_base.as_gas_readings = RD /\
-        sym_steps_own q env own 1 c = SymOK c' /\
-        c'.sym_base.as_requests = RQ ++ [rq])) \/
-     (?g. SymOK b = SymOK g /\ g.sym_base.as_pc < LENGTH q /\
-        EL g.sym_base.as_pc q = AsmOp "GAS" /\ g.sym_base.as_gas_readings = []))) /\
+      window_recording_exit q env own RQ SZ rq RD (SymOK b)) /\
     (!a b. a.sym_base.as_requests = b.sym_base.as_requests /\ T ==> T)
 Proof
   rpt gen_tac >> rpt conj_tac

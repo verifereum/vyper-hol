@@ -525,11 +525,10 @@ Proof
   simp[LENGTH_TAKE_EQ]
 QED
 
-Theorem window_exit_request_agrees:
-  !D rp view C7 C8 C9 orc vs0 p d fn7 bb7 y sy u7 m k packet
+Theorem window_exit_request_eq:
+  !rp view C7 C8 C9 orc vs0 p d fn7 bb7 y sy u7 m k packet
    stk8 PG8 G8 tn8 fn8 inst8 s8 oms8 om8 hs8 h8
    stk9 PG9 G9 tn9 fn9 inst9 s9 oms9 om9 hs9 h9 M bb j pad RQ SZ rq RD.
-    dead_wf D /\
     LIST_REL (\f g. g = dft_fn f) C7.ctx_functions C8.ctx_functions /\
     LIST_REL dft_fn_rel C7.ctx_functions C8.ctx_functions /\
     C8.ctx_entry = C7.ctx_entry /\ o1_ctx_shape C7 /\
@@ -571,13 +570,13 @@ Theorem window_exit_request_agrees:
       (s8 with <|vs_gas_readings := s8.vs_gas_readings ++ pad;
                  vs_outcomes := TAKE (k - LENGTH s8.vs_requests) s8.vs_outcomes|>)
       (k - LENGTH s8.vs_requests) ==>
-    LENGTH RQ = k /\ request_agree_except D (EL k u7.vs_requests) rq
+    LENGTH RQ = k /\ EL k u7.vs_requests = rq
 Proof
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
   suspend "cfg"
 QED
 
-Resume window_exit_request_agrees[cfg]:
+Resume window_exit_request_eq[cfg]:
   mp_tac (Q.INST [`pinned` |-> `window_fields RQ SZ rq RD`] cfg_window_back) >>
   impl_tac >-
     (BETA_TAC >> rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
@@ -600,7 +599,7 @@ Resume window_exit_request_agrees[cfg]:
   suspend "walk"
 QED
 
-Resume window_exit_request_agrees[walk]:
+Resume window_exit_request_eq[walk]:
   qabbrev_tac `pinned = \(fn:ir_function) i st. st.vs_inst_idx = j ==> window_fields RQ SZ rq RD i st` >>
   qpat_assum `EVERY inst_wf bb8.bb_instructions` (fn wf =>
     qpat_assum `create_halt_run pinned fn8 bb8 j {} a` (fn run =>
@@ -638,7 +637,7 @@ Resume window_exit_request_agrees[walk]:
   suspend "oracle"
 QED
 
-Resume window_exit_request_agrees[oracle]:
+Resume window_exit_request_eq[oracle]:
   `(a with <|vs_outcomes := a.vs_outcomes ++ DROP (k - LENGTH s8.vs_requests) s8.vs_outcomes;
              vs_gas_readings := vs0.vs_gas_readings; vs_inst_idx := s8.vs_inst_idx|>) = tOracle` by
     simp[Abbr `a`, Abbr `tOracle`, TAKE_DROP, venom_state_component_equality, venom_state_fupdcanon] >>
@@ -660,7 +659,7 @@ Resume window_exit_request_agrees[oracle]:
   suspend "source"
 QED
 
-Resume window_exit_request_agrees[source]:
+Resume window_exit_request_eq[source]:
   qpat_x_assum `ry = (z with <|vs_outcomes := _; vs_gas_readings := _; vs_inst_idx := _|>)` (fn rebase =>
     `ry.vs_requests = z.vs_requests /\ ry.vs_call_ctx = z.vs_call_ctx /\
      ry.vs_accounts = z.vs_accounts /\ ry.vs_transient = z.vs_transient /\
@@ -694,7 +693,7 @@ Resume window_exit_request_agrees[source]:
   suspend "prefix"
 QED
 
-Resume window_exit_request_agrees[prefix]:
+Resume window_exit_request_eq[prefix]:
   `~is_pseudo inst8.inst_opcode` by metis_tac[dftGasInvObservationSetupTheory.inv_memory_observation_nonpseudo] >>
   mp_tac (Q.INST [`C` |-> `C7`, `C'` |-> `C8`, `initial` |-> `vs0`,
     `fn` |-> `fn7`, `fn'` |-> `fn8`, `bb` |-> `bb7`, `bb'` |-> `bb8`,
@@ -736,7 +735,7 @@ Resume window_exit_request_agrees[prefix]:
   suspend "normalize"
 QED
 
-Resume window_exit_request_agrees[normalize]:
+Resume window_exit_request_eq[normalize]:
   mp_tac (Q.INST [`fn` |-> `fn7`, `fn'` |-> `fn8`, `bb` |-> `bb7`, `bb'` |-> `bb8`,
     `name` |-> `s0.vs_current_bb`, `pseudos` |-> `ps`,
     `targetobs` |-> `inst8`, `obs` |-> `inst8`, `sT` |-> `tOracle`, `ctx` |-> `C7`]
@@ -791,7 +790,7 @@ Resume window_exit_request_agrees[normalize]:
   suspend "cross"
 QED
 
-Resume window_exit_request_agrees[cross]:
+Resume window_exit_request_eq[cross]:
   `ALL_DISTINCT (MAP (\i. i.inst_id) bb8.bb_instructions)` by
     (`PERM (MAP (\i. i.inst_id) bb8.bb_instructions)
            (MAP (\i. i.inst_id) bb7.bb_instructions)` by
@@ -829,7 +828,7 @@ Resume window_exit_request_agrees[cross]:
   suspend "record"
 QED
 
-Resume window_exit_request_agrees[record]:
+Resume window_exit_request_eq[record]:
   `MEM (EL j bb8.bb_instructions) bb8.bb_instructions` by (irule EL_MEM >> first_assum ACCEPT_TAC) >>
   `MEM y bb7.bb_instructions` by simp[MEM_APPEND] >>
   `MEM (EL j bb8.bb_instructions) bb7.bb_instructions` by
@@ -919,8 +918,7 @@ Resume window_exit_request_agrees[record]:
                 (Q.AP_TERM `LENGTH:call_request list -> num`
                   (TRANS (SYM pin) (TRANS (SYM native) (TRANS (SYM rebase) source))))
                 (ASSUME ``LENGTH sy.vs_requests = k``))))))) >>
-  qpat_assum `EL k u7.vs_requests = rq` SUBST1_TAC >>
-  irule request_agree_except_refl
+  first_assum ACCEPT_TAC
 QED
 
-Finalise window_exit_request_agrees
+Finalise window_exit_request_eq
