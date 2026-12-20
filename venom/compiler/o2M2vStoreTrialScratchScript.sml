@@ -920,31 +920,6 @@ Proof
   cheat
 QED
 
-(* CANDIDATE, NOT ADOPTED: the return-buffer clause, for a function g whose
-   return buffer is its first user parameter p.  The class is the pointer
-   closure the pointer-parameter classification computes with
-   (fn_ptr_params, pv_closure fn [out]); pointer_derived_vars g {p} is that
-   set whenever pv_closure g [p] closes (pv_closure_set).  Every occurrence
-   of a member is the address of a memory write, with no other operand of
-   that write in the class; the return-buffer position of an INVOKE whose
-   callee has one; or an operand of a pointer-preserving instruction.  Not
-   used by any statement here. *)
-Definition m2v_ret_buf_uses_def:
-  m2v_ret_buf_uses C g p <=>
-    !i u.
-      MEM i (fn_insts g) /\ MEM (Var u) i.inst_operands /\
-      u IN pointer_derived_vars g {p} ==>
-      (?ops w.
-         mem_write_ops i = SOME ops /\ ops.iao_ofst = Var w /\
-         FILTER (\op. ?x. op = Var x /\ x IN pointer_derived_vars g {p})
-           i.inst_operands = [Var w]) \/
-      (i.inst_opcode = INVOKE /\
-       icf_invoke_has_ret_buf (icf_fn_meta_of C) C.ctx_functions i /\
-       EVERY (\op. !x. op = Var x ==> x NOTIN pointer_derived_vars g {p})
-         (DROP 2 i.inst_operands)) \/
-      is_pointer_preserving_op i.inst_opcode
-End
-
 (* ===================================================================== *)
 (* The split at row 0: the pre-walk witness (jo = SOME j) before the     *)
 (* walk, the walk witness (jo = NONE) in it, and the bridge between.     *)
