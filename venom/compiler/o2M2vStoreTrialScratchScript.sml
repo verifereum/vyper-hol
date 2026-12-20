@@ -1894,8 +1894,33 @@ Proof
   metis_tac[]
 QED
 
-(* WIP hand proof; original author placeholder retained. Common setup and left-window case checked.
-   Remaining: right-window glue, unchanged-block case, and forced-branch arm.
+Theorem m2v_add_witness_scfg_merge:
+  !f g a b k ao path j jo.
+    wf_function f /\ fn_inst_wf f /\ first_block_no_preds f /\
+    EVERY (\i. i.inst_opcode <> PHI) (fn_insts f) /\
+    can_merge_blocks f a b /\
+    lookup_block a.bb_label f.fn_blocks = SOME a /\
+    lookup_block b.bb_label f.fn_blocks = SOME b /\
+    g = f with fn_blocks :=
+      update_succ_phi_labels b.bb_label a.bb_label
+        (replace_block a.bb_label (merge_blocks a b)
+           (remove_block b.bb_label f.fn_blocks))
+        (bb_succs (merge_blocks a b)) /\
+    k <= 4 /\ (jo = NONE \/ jo = SOME j) /\
+    is_fn_path g path /\ path <> [] /\
+    (?e. fn_entry_label g = SOME e /\ HD path = e) /\
+    m2v_add_witness k f ao
+      (FLAT (MAP (\l. if l = a.bb_label then [a.bb_label; b.bb_label]
+                      else [l]) (FRONT path)) ++
+       (if LAST path = a.bb_label /\
+           LENGTH (FRONT a.bb_instructions) <= j
+        then [a.bb_label; b.bb_label] else [LAST path]))
+      (if jo = NONE then NONE
+       else if LAST path = a.bb_label /\
+               LENGTH (FRONT a.bb_instructions) <= j
+       then SOME (j - LENGTH (FRONT a.bb_instructions))
+       else SOME j) ==>
+    m2v_add_witness k g ao path jo
 Proof
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
   `a.bb_label <> b.bb_label` by metis_tac[can_merge_blocks_distinct] >>
@@ -1956,7 +1981,7 @@ Proof
   >- first_assum ACCEPT_TAC
   >- (first_x_assum (qspecl_then [`k`,`ao`,`m`] mp_tac) >> simp[])
   >- first_assum ACCEPT_TAC >>
-  qpat_x_assum `MEM wb.bb_label xp /\ _ \/ _` strip_assume_tac
+  qpat_x_assum `MEM wb.bb_label xp /\ _ \/ _` (DISJ_CASES_THEN (map_every assume_tac o CONJUNCTS))
   >- (disj1_tac >> conj_tac
       >- (qpat_x_assum `path = p ++ [l]` (fn th => PURE_REWRITE_TAC[GSYM th]) >>
           metis_tac[]) >>
@@ -1987,43 +2012,96 @@ Proof
           `~MEM wb.bb_label (FRONT xp)` by metis_tac[] >>
           `out.bb_instructions = FRONT a.bb_instructions ++ b.bb_instructions` by simp[] >>
           `ALL_DISTINCT (FRONT a.bb_instructions ++ b.bb_instructions)` by metis_tac[] >>
-          simp[] >> rpt strip_tac >> irule trial_merge_window_right >> simp[] >> qexists `i` >> simp[] >> metis_tac[]) >>
+          simp[] >> rpt strip_tac >> irule trial_merge_window_right >> simp[] >> conj_tac
+          >- (qpat_x_assum `!j. jo' = SOME j /\ _ ==> _` (qspec_then `j - LENGTH (FRONT a.bb_instructions)` mp_tac) >> simp[]) >>
+          metis_tac[]) >>
       `~split` by metis_tac[] >>
       `jo' = SOME j` by simp[Abbr `jo'`] >>
       `~MEM wb.bb_label (FRONT xp)` by metis_tac[] >>
-      fs[] >> metis_tac[]) >>
-  metis_tac[]
-QED
-*)
-Theorem m2v_add_witness_scfg_merge:
-  !f g a b k ao path j jo.
-    wf_function f /\ fn_inst_wf f /\ first_block_no_preds f /\
-    EVERY (\i. i.inst_opcode <> PHI) (fn_insts f) /\
-    can_merge_blocks f a b /\
-    lookup_block a.bb_label f.fn_blocks = SOME a /\
-    lookup_block b.bb_label f.fn_blocks = SOME b /\
-    g = f with fn_blocks :=
-      update_succ_phi_labels b.bb_label a.bb_label
-        (replace_block a.bb_label (merge_blocks a b)
-           (remove_block b.bb_label f.fn_blocks))
-        (bb_succs (merge_blocks a b)) /\
-    k <= 4 /\ (jo = NONE \/ jo = SOME j) /\
-    is_fn_path g path /\ path <> [] /\
-    (?e. fn_entry_label g = SOME e /\ HD path = e) /\
-    m2v_add_witness k f ao
-      (FLAT (MAP (\l. if l = a.bb_label then [a.bb_label; b.bb_label]
-                      else [l]) (FRONT path)) ++
-       (if LAST path = a.bb_label /\
-           LENGTH (FRONT a.bb_instructions) <= j
-        then [a.bb_label; b.bb_label] else [LAST path]))
-      (if jo = NONE then NONE
-       else if LAST path = a.bb_label /\
-               LENGTH (FRONT a.bb_instructions) <= j
-       then SOME (j - LENGTH (FRONT a.bb_instructions))
-       else SOME j) ==>
-    m2v_add_witness k g ao path jo
-Proof
-  cheat
+      simp[] >>
+      qpat_x_assum `!j. jo' = SOME j /\ _ ==> _` (qspec_then `j` mp_tac) >> ASM_REWRITE_TAC[]) >>
+  `ALL_DISTINCT (fn_labels f)` by fs[wf_function_def] >>
+  `(!v. fn_cfg_edge f a.bb_label v ==> v = b.bb_label) /\
+    (!u. fn_cfg_edge f u b.bb_label ==> u = a.bb_label)` by metis_tac[trial_merge_edge_constraints] >>
+  qpat_assum `g = f with fn_blocks := _` (fn th => PURE_REWRITE_TAC[GSYM th]) >>
+  qpat_assum `path = p ++ [l]` (fn th => PURE_REWRITE_TAC[GSYM th]) >>
+  Cases_on `wb.bb_label = b.bb_label`
+  >- (`MEM a.bb_label (FRONT xp)` by
+        (qpat_x_assum `?n. n < LENGTH xp - 1 /\ _` (qx_choose_then `n` strip_assume_tac) >>
+         `xp <> []` by (simp[Abbr `xp`] >> IF_CASES_TAC >> simp[]) >>
+         `EL n xp = a.bb_label` by metis_tac[trial_branch_forces_edges] >>
+         `n < LENGTH (FRONT xp)` by simp[LENGTH_FRONT] >>
+         `EL n (FRONT xp) = EL n xp` by metis_tac[EL_FRONT,NULL_EQ_NIL] >>
+         metis_tac[EL_MEM]) >>
+      `out.bb_label = a.bb_label /\ wb = b` by metis_tac[] >>
+      `xp <> []` by (simp[Abbr `xp`] >> IF_CASES_TAC >> simp[]) >>
+      `MEM a.bb_label xp` by metis_tac[MEM_FRONT_NOT_NIL] >>
+      disj1_tac >> conj_tac >- metis_tac[] >>
+      rpt gen_tac >> strip_tac >>
+      `jo = SOME j` by metis_tac[optionTheory.NOT_NONE_SOME] >>
+      `j' = j` by metis_tac[optionTheory.SOME_11] >>
+      `~MEM a.bb_label p` by metis_tac[markerTheory.Abbrev_def] >>
+      `split` by metis_tac[] >>
+      `LENGTH (FRONT a.bb_instructions) <= j` by (qpat_x_assum `split` mp_tac >> simp[Abbr `split`]) >>
+      `IS_SOME jo` by simp[] >>
+      `IS_SOME jo'` by metis_tac[] >>
+      `ALL_DISTINCT b.bb_instructions` by metis_tac[trial_block_distinct] >>
+      `!idx. idx < LENGTH b.bb_instructions /\ EL idx b.bb_instructions = i /\
+          j-LENGTH (FRONT a.bb_instructions) < idx ==>
+          EVERY (\l. l.inst_opcode <> INVOKE)
+            (TAKE (idx-(j-LENGTH (FRONT a.bb_instructions))) (DROP (j-LENGTH (FRONT a.bb_instructions)) b.bb_instructions))` by
+        (rpt strip_tac >>
+         `?pre post. b.bb_instructions = pre ++ [i] ++ post /\ EVERY (\l. l.inst_opcode <> INVOKE) pre` by metis_tac[] >>
+         irule trial_window_from_head >> simp[] >>
+         metis_tac[]) >>
+      `out.bb_instructions = FRONT a.bb_instructions ++ b.bb_instructions` by simp[] >>
+      `ALL_DISTINCT (FRONT a.bb_instructions ++ b.bb_instructions)` by metis_tac[trial_block_distinct] >>
+      simp[] >> rpt strip_tac >> irule trial_merge_window_right >> simp[] >>
+      metis_tac[]) >>
+  disj2_tac >> conj_tac
+  >- (strip_tac >>
+      `IS_SOME jo'` by metis_tac[] >>
+      `?pre post. wb.bb_instructions = pre ++ [i] ++ post /\ EVERY (\l. l.inst_opcode <> INVOKE) pre` by metis_tac[] >>
+      qpat_x_assum `?pre post. _` strip_assume_tac >>
+      Cases_on `wb.bb_label = a.bb_label`
+      >- (`wb = a` by metis_tac[] >>
+          `a.bb_instructions = pre ++ [i] ++ post` by metis_tac[] >>
+          `post <> []` by
+            (strip_tac >> `bb_well_formed a` by metis_tac[wf_function_def] >>
+             `is_terminator (LAST a.bb_instructions).inst_opcode` by
+               (qpat_x_assum `bb_well_formed a` mp_tac >> simp[bb_well_formed_def]) >>
+             `LAST a.bb_instructions = i` by (qpat_assum `a.bb_instructions = _` (fn th => ONCE_REWRITE_TAC[th]) >> simp[LAST_APPEND_NOT_NIL]) >>
+             metis_tac[is_terminator_def]) >>
+          qexistsl [`pre`,`FRONT post ++ b.bb_instructions`] >>
+          `FRONT a.bb_instructions = pre ++ [i] ++ FRONT post` by simp[FRONT_APPEND_NOT_NIL] >>
+          simp[APPEND_ASSOC]) >>
+      qexistsl [`pre`,`post`] >> simp[]) >>
+  `out.bb_label = wb.bb_label` by simp[] >>
+  `!u v. branch_forces (IS_SOME jo) f u v wb.bb_label ==>
+     v <> a.bb_label /\
+     (u = a.bb_label /\ u <> v ==> v = b.bb_label) /\
+     (v = b.bb_label /\ u <> v ==> u = a.bb_label) /\
+     branch_forces (IS_SOME jo) g
+       (if u = b.bb_label then a.bb_label else u)
+       (if v = b.bb_label then a.bb_label else v) wb.bb_label` by
+    (rpt gen_tac >> strip_tac >>
+     `fn_cfg_edge f v wb.bb_label /\ (u <> v ==> fn_cfg_edge f u v)` by
+       metis_tac[trial_branch_forces_edges] >>
+     `v <> a.bb_label` by metis_tac[] >>
+     simp[] >> rpt conj_tac
+     >- metis_tac[]
+     >- metis_tac[] >>
+     qpat_assum `g = f with fn_blocks := _` (fn th => PURE_REWRITE_TAC[GSYM th]) >>
+     qpat_x_assum `g = f with fn_blocks := _` kall_tac >>
+     mp_tac (Q.INST [`f` |-> `f`, `g` |-> `g`, `a` |-> `a`, `b` |-> `b`,
+       `u` |-> `u`, `v` |-> `v`, `w` |-> `wb.bb_label`, `tl` |-> `IS_SOME (jo:num option)`] trial_merge_branch_transport) >>
+     ASM_REWRITE_TAC[]) >>
+  qpat_assum `out.bb_label = wb.bb_label` (fn th => PURE_REWRITE_TAC[th]) >>
+  irule (BETA_RULE (Q.INST [`R` |-> `\u v. branch_forces (IS_SOME (jo:num option)) f u v wb.bb_label`,
+                 `Rout` |-> `\u v. branch_forces (IS_SOME (jo:num option)) g u v wb.bb_label`]
+          (INST_TYPE [alpha |-> stringSyntax.string_ty] trial_expanded_branch_occurrence))) >>
+  qexistsl [`a.bb_label`,`b.bb_label`,`f`,`l`,`p`,`split`,`xp`] >>
+  rpt conj_tac >> (first_assum ACCEPT_TAC ORELSE simp[Abbr `xp`])
 QED
 
 (* Bypass of b = [JMP t] behind a's JNZ (do_merge_jump), with the
