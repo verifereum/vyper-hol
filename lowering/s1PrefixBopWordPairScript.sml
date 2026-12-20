@@ -29,7 +29,7 @@ Proof
   drule expr_body_pre_bop >> strip_tac >>
   `body_expr_full_ok cx e1 /\ body_expr_prefix_ok cx e1` by
     gvs[body_exprs_full_ok_cons, body_exprs_prefix_ok_def] >>
-  `expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  `expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
      cenv cx (expr_type e1) e1 es` by
     metis_tac[body_expr_full_ok_simulations] >>
   `expr_sim_prefix (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
@@ -41,7 +41,7 @@ Proof
     (simp[expr_sim_full_pre_def] >> metis_tac[expr_body_pre_gas_admissible]) >>
   qpat_assum `expr_sim_prefix _ _ _ _ e1 es`
     (drule_then assume_tac o REWRITE_RULE [expr_sim_prefix_def]) >>
-  qpat_assum `expr_sim_full _ _ _ _ e1 es`
+  qpat_assum `expr_sim_full F _ _ _ _ e1 es`
     (drule_then assume_tac o REWRITE_RULE [expr_sim_full_eq]) >>
   qpat_assum `cenv.ce_modules = [(NONE,cx_tops cx)]` (fn pin =>
     qpat_x_assum `gas_outcome_full_mods F _ cenv.ce_modules _ _ _ _ _ _`
@@ -129,13 +129,13 @@ Resume bop_word_pair_value_prefix[right_prefix]:
      cenv cx (expr_type e1) e2 mid
      (st0,s1,s2,shadow_s1,shadow_s2,y,t,G1,tn1)` by
     (simp[expr_sim_full_pre_def] >> metis_tac[expr_body_pre_gas_admissible]) >>
-  `expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  `expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
     cenv cx (expr_type e1) e2 mid` by metis_tac[body_expr_full_ok_simulations] >>
   `expr_sim_prefix (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
     cenv cx (expr_type e1) e2 mid` by metis_tac[body_expr_prefix_ok_def] >>
   qpat_assum `expr_sim_prefix _ _ _ _ e2 mid`
     (drule_then assume_tac o REWRITE_RULE [expr_sim_prefix_def]) >>
-  qpat_assum `expr_sim_full _ _ _ _ e2 mid`
+  qpat_assum `expr_sim_full F _ _ _ _ e2 mid`
     (drule_then assume_tac o REWRITE_RULE [expr_sim_full_eq]) >>
   qpat_assum `cenv.ce_modules = [(NONE,cx_tops cx)]` (fn pin =>
     qpat_x_assum `gas_outcome_full_mods F _ cenv.ce_modules _ _ _ _ _ _`

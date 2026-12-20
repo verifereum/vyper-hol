@@ -1218,7 +1218,7 @@ Proof
         simp[] >> disch_then (qspec_then `s7` mp_tac) >>
         simp[state_inst_suffix_def, DROP_LENGTH_NIL]) >>
      qpat_assum `r = OK z` (fn run =>
-       qpat_assum `gas_origin_ptr_path _ (t7,G7,tn7) [] (r,Gf,tnf)` (fn path =>
+       qpat_assum `gas_origin_ptr_path F _ (t7,G7,tn7) [] (r,Gf,tnf)` (fn path =>
          qpat_assum `contract_inv mods exps ctx cenv cx` (fn inv =>
            mp_tac (MATCH_MP (MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO]
              (Q.INST [`sa` |-> `s7`,`sb` |-> `sb`] ghost_sites_placed_compiled_fragment))

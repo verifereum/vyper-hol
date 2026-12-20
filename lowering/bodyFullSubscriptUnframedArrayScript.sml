@@ -988,7 +988,7 @@ val array_select_code_facts_tac =
 
 fun array_select_placement_tac from =
   `ghost_sites_placed ctx Gf sf` by
-    (qpat_assum `gas_origin_ptr_path _ (_,Gi,tni) _ (OK sf,Gf,tf)` (fn path =>
+    (qpat_assum `gas_origin_ptr_path F _ (_,Gi,tni) _ (OK sf,Gf,tf)` (fn path =>
        qpat_assum `contract_inv mods exps ctx cenv cx` (fn inv =>
          mp_tac (MATCH_MP (MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO]
            (Q.INST [`sa` |-> from,`sb` |-> `sb`]
@@ -1082,7 +1082,7 @@ Resume subscript_unframed_array_vv_full[value_fixed_select]:
   once_rewrite_tac[GSYM gasOutcomeFullTheory.gas_outcome_full_singleton_def] >>
   simp[mk_ptr_def, vv_location_def, vv_operand_def, post_value_type_def] >>
   irule bodyFullIfExpReachTheory.gas_outcome_full_post_path >>
-  irule_at (Pat `gas_outcome_full F _ _ _ _ _ _ _ _ _`)
+  irule_at (Pat `gas_outcome_full F _ _ _ _ _ _ _ _`)
     (SIMP_RULE (srw_ss()) [mk_ptr_def, vv_location_def, vv_operand_def,
                            post_value_type_def]
        (Q.INST [`allow_detached` |-> `T`] subscript_fixed_memory_select_full)) >>
@@ -1164,7 +1164,7 @@ Resume subscript_unframed_array_vv_full[value_dynamic_select]:
   once_rewrite_tac[GSYM gasOutcomeFullTheory.gas_outcome_full_singleton_def] >>
   simp[mk_ptr_def, vv_location_def, vv_operand_def, post_value_type_def] >>
   irule bodyFullIfExpReachTheory.gas_outcome_full_post_path >>
-  irule_at (Pat `gas_outcome_full _ _ _ _ _ _ _ _ _ _ _`)
+  irule_at (Pat `gas_outcome_full F _ _ _ _ _ _ _ _`)
     (SIMP_RULE (srw_ss()) [mk_ptr_def, vv_location_def, vv_operand_def, post_value_type_def]
       (Q.INST [`allow_detached` |-> `T`, `ce` |-> `cenv`, `obj` |-> `e1`,
         `es` |-> `es`, `s0` |-> `s0`, `sa` |-> `sa`, `sb` |-> `sb`,
@@ -1378,7 +1378,7 @@ Resume subscript_unframed_array_vv_full[copied_fixed]:
   once_rewrite_tac[GSYM gasOutcomeFullTheory.gas_outcome_full_singleton_def] >>
   simp[mk_ptr_def, vv_location_def, vv_operand_def, post_value_type_def] >>
   irule bodyFullIfExpReachTheory.gas_outcome_full_post_path >>
-  irule_at (Pat `gas_outcome_full F _ _ _ _ _ _ _ _ _`)
+  irule_at (Pat `gas_outcome_full F _ _ _ _ _ _ _ _`)
     (SIMP_RULE (srw_ss()) [mk_ptr_def, vv_location_def, vv_operand_def,
                            post_value_type_def]
        (Q.INST [`allow_detached` |-> `F`] subscript_fixed_memory_select_full)) >>
@@ -1417,7 +1417,7 @@ Resume subscript_unframed_array_vv_full[copied_dynamic]:
   once_rewrite_tac[GSYM gasOutcomeFullTheory.gas_outcome_full_singleton_def] >>
   simp[mk_ptr_def, vv_location_def, vv_operand_def, post_value_type_def] >>
   irule bodyFullIfExpReachTheory.gas_outcome_full_post_path >>
-  irule_at (Pat `gas_outcome_full _ _ _ _ _ _ _ _ _ _ _`) (SIMP_RULE (srw_ss()) [mk_ptr_def, vv_location_def, vv_operand_def,
+  irule_at (Pat `gas_outcome_full F _ _ _ _ _ _ _ _`) (SIMP_RULE (srw_ss()) [mk_ptr_def, vv_location_def, vv_operand_def,
                                post_value_type_def]
        (Q.INST [`allow_detached` |-> `F`] subscript_dynamic_value_select_refs_full)) >>
   simp[] >>

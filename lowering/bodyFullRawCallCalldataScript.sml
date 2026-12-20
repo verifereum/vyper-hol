@@ -405,7 +405,7 @@ Resume raw_call_calldata_word_success_to_call_kept[output_buffer]:
           `prefix_len` |-> `LENGTH (state_insts s2)`, `st` |-> `s2`,
           `gas` |-> `go`] opcode_every_default_gas) >>
         simp[state_inst_suffix_def, DROP_LENGTH_NIL]) >>
-     qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path _ (tk,GK,tnK) _ _ /\ _`
+     qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path F _ (tk,GK,tnK) _ _ /\ _`
        (drule_then (calldata_placement_from_path `s2` `s3` o CONJUNCT1))) >>
   `ctx_has_dalloca ctx ==> allocas_below_fmp tg /\
     tg.vs_alloca_next + pending_alloca_size func tg <= w2n tg.vs_initial_fmp` by
@@ -476,7 +476,7 @@ Resume raw_call_calldata_word_success_to_call_kept[output_buffer]:
           `n` |-> `flags.rcf_max_outsize`] opcode_every_raw_call_outbuf) >>
         simp[] >> disch_then (qspec_then `s3` mp_tac) >>
         simp[state_inst_suffix_def, DROP_LENGTH_NIL]) >>
-     qpat_assum `!D explicit. gas_origin_ptr_path _ (tg,GG,tnG) [] _`
+     qpat_assum `!D explicit. gas_origin_ptr_path F _ (tg,GG,tnG) [] _`
        (qspecl_then [`DF (storage_trace_horizon esK.storage_trace)`,
          `gas_explicit_sites ctx shadow_ctx`] (calldata_placement_from_path `s3` `s4`))) >>
   `ctor_immutable_kept lo [] cenv cx tk tnK tout tnout` by
@@ -619,7 +619,7 @@ Resume raw_call_calldata_word_success_to_call_kept[call]:
           `prefix_len` |-> `LENGTH (state_insts s4)`] opcode_every_msg_data_to_memory) >>
         simp[] >> disch_then (qspec_then `s4` mp_tac) >>
         simp[state_inst_suffix_def, DROP_LENGTH_NIL]) >>
-     qpat_assum `!D explicit. gas_origin_ptr_path _ (tout,Gout,tnout) [] _`
+     qpat_assum `!D explicit. gas_origin_ptr_path F _ (tout,Gout,tnout) [] _`
        (qspecl_then [`DF H0`, `gas_explicit_sites ctx shadow_ctx`]
          (calldata_placement_from_path `s4` `s5`))) >>
   `alloca_history func t7` by

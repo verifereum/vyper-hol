@@ -58,7 +58,7 @@ Proof
   `expr_body_pre_mods [(NONE,tops)] cenv cx env e es` by
     metis_tac[exprBodyPrePropsTheory.body_inv_expr_body_pre_mods] >>
   `expr_type e = BaseT BoolT` by fs[type_stmt_assert_custom] >>
-  `expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  `expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
      cenv cx (BaseT BoolT) e es` by
     (irule (cj 1 bodyFullSimProjectionTheory.body_expr_full_ok_simulations) >>
      simp[] >> qexistsl_tac [`env`, `tops`] >> simp[]) >>
@@ -75,7 +75,7 @@ Proof
     metis_tac[assert_custom_expr_admissible] >>
   `!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==>
     not_fresh_at sa x` by metis_tac[ret_pc_ok_def] >>
-  qpat_x_assum `expr_sim_full _ _ _ _ e es`
+  qpat_x_assum `expr_sim_full F _ _ _ _ e es`
     (drule_all o REWRITE_RULE [expr_sim_full_def]) >>
   simp[GSYM gasOutcomeFullTheory.gas_outcome_full_singleton_def] >> strip_tac >>
   qpat_x_assum `expr_sim_prefix _ _ _ _ e es`

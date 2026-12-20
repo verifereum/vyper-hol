@@ -21,7 +21,7 @@ Theorem ifexp_vv_prefix_root_uniform:
   (!tvt. evaluate_type (get_tenv cx) t = SOME tvt /\ ~is_word_type t ==>
      type_memory_size tvt < 2 ** 64) /\
   evaluate_type (get_tenv cx) t = SOME rty /\
-  expr_sim_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func) cenv cx (BaseT BoolT) c es /\
+  expr_sim_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func) cenv cx (BaseT BoolT) c es /\
   expr_sim_prefix (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func) cenv cx (BaseT BoolT) c es /\
   (!gs v es1.
      bind (eval_expr cx c) (read_result cx) (es with gas_obs := gs) =
@@ -57,7 +57,7 @@ Proof
     (mp_tac o REWRITE_RULE [expr_sim_prefix_def,expr_sim_full_pre_def]) >>
   disch_then (qspecl_then [`st0`,`sa`,`sc`,`shadow_sa`,`shadow_sc`,`cop`,`s0`,`G0`,`tn0`] mp_tac) >>
   (impl_tac >- (simp[] >> rpt conj_tac >> first_assum ACCEPT_TAC)) >> strip_tac >>
-  qpat_x_assum `expr_sim_full _ _ _ _ c _`
+  qpat_x_assum `expr_sim_full F _ _ _ _ c _`
     (mp_tac o REWRITE_RULE [expr_sim_full_def]) >>
   disch_then (qspecl_then [`st0`,`sa`,`sc`,`shadow_sa`,`shadow_sc`,`cop`,`s0`,`G0`,`tn0`] mp_tac) >>
   (impl_tac >- (simp[] >> rpt conj_tac >> first_assum ACCEPT_TAC)) >> strip_tac >>

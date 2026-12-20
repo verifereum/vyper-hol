@@ -139,7 +139,7 @@ Resume raw_log_expr_sim_prefix[data]:
      irule body_const_cells_agree_exprs >>
      qpat_assum `!tail. eval_exprs _ _ _ = _` (qspec_then `[]` (irule_at Any)) >>
      simp[body_const_cells_agree_state_updates]) >>
-  `expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  `expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
       cenv cx (expr_type data) data mid /\
    expr_sim_prefix (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
       cenv cx (expr_type data) data mid` by

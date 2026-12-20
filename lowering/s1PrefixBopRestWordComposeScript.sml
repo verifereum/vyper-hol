@@ -39,7 +39,7 @@ Proof
     (irule expr_body_pre_builtin_arg >>
      conj_tac >- metis_tac[expr_body_pre_static_facts] >>
      qexistsl [`ann`, `[e1;e2]`, `Bop bop`, `es`] >> simp[]) >>
-  `expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  `expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
      cenv cx (expr_type e1) e1 es` by
     (`body_expr_full_ok cx e1` by fs[Once body_exprs_full_ok_cons] >>
      metis_tac[body_expr_full_ok_simulations]) >>
@@ -57,7 +57,7 @@ Proof
   drule_all rest_word_full_compile_layout >> strip_tac >>
   `gas_admissible (bind (eval_expr cx e1) (read_result cx)) expr_res_ok es` by
     metis_tac[bop_first_admissible] >>
-  qpat_x_assum `expr_sim_full _ _ _ _ e1 _` mp_tac >>
+  qpat_x_assum `expr_sim_full F _ _ _ _ e1 _` mp_tac >>
   rewrite_tac[expr_sim_full_def] >> disch_then drule_all >>
   simp[GSYM gasOutcomeFullTheory.gas_outcome_full_singleton_def] >> strip_tac >>
   qpat_x_assum `expr_sim_prefix _ _ _ _ e1 _` mp_tac >>

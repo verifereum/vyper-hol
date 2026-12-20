@@ -248,7 +248,7 @@ QED
 val subscript_memory_select_placement_tac =
   `ghost_sites_placed ctx Gf sf` by
     (irule bodyGhostSiteFragmentTheory.ghost_sites_placed_compiled_fragment >>
-     qpat_assum `gas_origin_ptr_path _ (it,Gi,tni) _ (OK sf,Gf,tf)` (irule_at Any) >>
+     qpat_assum `gas_origin_ptr_path F _ (it,Gi,tni) _ (OK sf,Gf,tf)` (irule_at Any) >>
      qpat_assum `contract_inv mods exps ctx cenv cx` (irule_at Any) >>
      qpat_assum `cs_extends st2 sb` (irule_at Any) >>
      rpt conj_tac >> first_assum ACCEPT_TAC);
@@ -333,7 +333,7 @@ Resume subscript_nocopy_memory_place_select_full[fixed]:
       (assume_tac o SRULE [vv_operand_def, word_scale_def, elem_size_in_location_def,
                            is_slot_addressed_def, sz_th])) >>
   BETA_TAC >> irule bodyFullIfExpReachTheory.gas_outcome_full_post_path >>
-  irule_at (Pat `gas_outcome_full F _ _ _ _ _ _ _ _ _`)
+  irule_at (Pat `gas_outcome_full F _ _ _ _ _ _ _ _`)
     (Q.INST [`ce` |-> `cenv`, `obj` |-> `e1`, `es` |-> `es`, `s0` |-> `s0`,
              `sa` |-> `sa`, `sb` |-> `sb`, `G0` |-> `G0`, `tn0` |-> `tn0`,
              `d` |-> `d`, `dst` |-> `dst`, `sn` |-> `st2`]
@@ -425,7 +425,7 @@ Resume subscript_nocopy_memory_place_select_full[dynamic]:
         (assume_tac o SRULE [vv_operand_def, word_scale_def, load_th,
                              elem_size_in_location_def, is_slot_addressed_def, sz_th]))) >>
   BETA_TAC >> irule bodyFullIfExpReachTheory.gas_outcome_full_post_path >>
-  irule_at (Pat `gas_outcome_full F _ _ _ _ _ _ _ _ _`)
+  irule_at (Pat `gas_outcome_full F _ _ _ _ _ _ _ _`)
     (Q.INST [`ce` |-> `cenv`, `obj` |-> `e1`, `es` |-> `es`, `s0` |-> `s0`,
              `sa` |-> `sa`, `sb` |-> `sb`, `G0` |-> `G0`, `tn0` |-> `tn0`,
              `d` |-> `d`, `dst` |-> `dst`, `sn` |-> `st2`]

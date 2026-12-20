@@ -330,7 +330,7 @@ Resume append_immutable_rhs_prefix_entry[rhs_pre]:
 QED
 
 Resume append_immutable_rhs_prefix_entry[rhs_full]:
-  `expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx elem e mid` by
+  `expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx elem e mid` by
     (irule (cj 1 body_expr_full_ok_simulations) >>
      simp[] >> qexistsl_tac [`env`,`tops`] >> simp[]) >>
   `cx_tops cx = tops` by metis_tac[bodyInvCodePropsTheory.body_inv_main_code] >>
@@ -338,7 +338,7 @@ Resume append_immutable_rhs_prefix_entry[rhs_full]:
     metis_tac[bodySimTheory.body_inv_contract,bodyInvCodePropsTheory.contract_inv_cenv_modules] >>
   qpat_assum `cx_tops cx = tops` (fn th => rewrite_tac[th]) >>
   qpat_assum `cenv.ce_modules = [(NONE,tops)]` (fn pin =>
-    qpat_x_assum `expr_sim_full _ _ _ _ _ _`
+    qpat_x_assum `expr_sim_full F _ _ _ _ _ _`
       (drule_then (mp_then Any irule gas_outcome_full_post_source) o
        REWRITE_RULE [expr_sim_full_eq, pin,
          GSYM gasOutcomeFullTheory.gas_outcome_full_singleton_def])) >>
@@ -948,7 +948,7 @@ Proof
   simp[stmts_env_cs_mono] >> rpt conj_tac
   >~ [`ctx_has_dalloca _ /\ _ ==> _`]
   >- metis_tac[body_inv_no_phi]
-  >~ [`expr_sim_full _ _ _ _ _ _`]
+  >~ [`expr_sim_full F _ _ _ _ _ _`]
   >- (drule_all body_expr_full_ok_simulations >> metis_tac[])
   >~ [`expr_sim_prefix _ _ _ _ _ _`]
   >- (drule (cj 1 (iffLR (cj 1 body_expr_prefix_ok_def))) >> metis_tac[])

@@ -38,7 +38,7 @@ Proof
        `value` |-> `value`, `src_loc` |-> `src_loc`]
        (SPEC_ALL opcode_every_assign_value)) >>
      simp[state_inst_suffix_def, DROP_LENGTH_NIL]) >>
-  qpat_assum `gas_origin_ptr_path _ _ _ _` (fn path =>
+  qpat_assum `gas_origin_ptr_path F _ _ _ _` (fn path =>
     qpat_assum `contract_inv mods exps ctx old cx` (fn inv =>
       mp_tac (MATCH_MP (MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO]
         (Q.INST [`sa` |-> `sa`,`sb` |-> `sb`] ghost_sites_placed_compiled_fragment))

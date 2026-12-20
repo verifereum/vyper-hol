@@ -334,7 +334,7 @@ Proof
        `vv` |-> `av`] opcode_every_ifexp_arm) >>
      simp[loweringShapeDefsTheory.added_insts_def,state_inst_suffix_def,listTheory.DROP_LENGTH_NIL]) >>
   `ghost_sites_placed ctx Gz z'` by
-    (qpat_assum `!H. valid_horizon _ _ H ee.storage_trace ==> gas_origin_ptr_path _ _ _ _ /\ _`
+    (qpat_assum `!H. valid_horizon _ _ H ee.storage_trace ==> gas_origin_ptr_path F _ _ _ _ /\ _`
        (drule_then (fn facts =>
           qpat_assum `contract_inv mods exps ctx cenv cx` (fn inv =>
             qpat_assum `cs_extends sm sb`

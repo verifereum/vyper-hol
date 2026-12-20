@@ -75,7 +75,7 @@ Proof
      conj_tac >- simp[] >> goal_assum (drule_at Any) >> simp[]) >>
   `body_expr_full_ok cx src /\ body_expr_prefix_ok cx src` by
     fs[Once body_exprs_full_ok_cons,body_exprs_prefix_ok_def] >>
-  `expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  `expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
       cenv cx (expr_type src) src es` by
     (irule (cj 1 body_expr_full_ok_simulations) >> asm_rewrite_tac[] >>
      qexistsl_tac [`env`,`tops`] >> simp[]) >>
@@ -99,7 +99,7 @@ Proof
      (bind (eval_expr cx src) (read_result cx)) (es,s0,G0,tn0)` by
     (qpat_assum `expr_sim_prefix _ _ _ _ src _` (mp_tac o REWRITE_RULE[expr_sim_prefix_def]) >>
      disch_then (drule_then ACCEPT_TAC)) >>
-  qpat_assum `expr_sim_full _ _ _ _ src _` (mp_tac o REWRITE_RULE[expr_sim_full_def]) >>
+  qpat_assum `expr_sim_full F _ _ _ _ src _` (mp_tac o REWRITE_RULE[expr_sim_full_def]) >>
   disch_then (qspecl_then [`st0`,`sa`,`st1`,`shadow_sa`,`shadow_s1`,
     `src_op`,`s0`,`G0`,`tn0`] mp_tac) >>
   (impl_tac >- (simp[] >> first_assum ACCEPT_TAC)) >> strip_tac >>
@@ -308,12 +308,12 @@ QED
 Resume slice_builtin_none_vv_prefix[bounds]:
   `ghost_sites_placed ctx Gu u` by
     (qpat_assum `!H. valid_horizon _ _ H _ ==>
-         gas_origin_ptr_path _ (t,G1,tn1) [] (OK u,Gu,tu) /\ _`
+         gas_origin_ptr_path _ _ (t,G1,tn1) [] (OK u,Gu,tu) /\ _`
        (qspec_then `storage_trace_horizon mid.storage_trace`
          (drule_then (assume_tac o CONJUNCT1))) >>
      `cs_extends st1 sc` by fs[ci_mono_def] >>
      irule ghost_sites_placed_compiled_fragment >>
-     qpat_assum `gas_origin_ptr_path _ (t,G1,tn1) [] (OK u,Gu,tu)` (irule_at Any) >>
+     qpat_assum `gas_origin_ptr_path _ _ (t,G1,tn1) [] (OK u,Gu,tu)` (irule_at Any) >>
      qpat_assum `contract_inv [(NONE,tops)] [] ctx cenv cx` (irule_at Any) >>
      qpat_assum `fn_has_code st1 sc func` (irule_at Any) >>
      rpt conj_tac >> first_assum ACCEPT_TAC) >>
@@ -325,7 +325,7 @@ Resume slice_builtin_none_vv_prefix[bounds]:
       (qspec_then `H` (drule_then strip_assume_tac)) >> simp[])) >>
   `body_expr_full_ok cx start /\ body_expr_prefix_ok cx start` by
     fs[Once body_exprs_full_ok_cons,body_exprs_prefix_ok_def] >>
-  `expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx ty start mid` by
+  `expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx ty start mid` by
     (irule (cj 1 body_expr_full_ok_simulations) >> asm_rewrite_tac[] >>
      qexistsl_tac [`env`,`tops`] >> simp[]) >>
   `expr_sim_prefix (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx ty start mid` by
@@ -345,7 +345,7 @@ Resume slice_builtin_none_vv_prefix[bounds]:
      (bind (eval_expr cx start) (read_result cx)) (mid,u,Gu,tu)` by
     (qpat_assum `expr_sim_prefix _ _ _ _ start _` (mp_tac o REWRITE_RULE[expr_sim_prefix_def]) >>
      disch_then (drule_then ACCEPT_TAC)) >>
-  qpat_assum `expr_sim_full _ _ _ _ start _` (mp_tac o REWRITE_RULE[expr_sim_full_def]) >>
+  qpat_assum `expr_sim_full F _ _ _ _ start _` (mp_tac o REWRITE_RULE[expr_sim_full_def]) >>
   disch_then (qspecl_then [`st0`,`sc`,`sd`,`shadow_sc`,`shadow_sd`,
     `start_op`,`u`,`Gu`,`tu`] mp_tac) >>
   (impl_tac >- (qpat_assum `expr_sim_full_pre _ _ _ _ start _ _` mp_tac >>

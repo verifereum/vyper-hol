@@ -162,9 +162,9 @@ Proof
         (BETA_TAC >> disch_then (qx_choosel_then [`u`,`Hf`,`zf`] strip_assume_tac) >>
          qexistsl_tac [`u`,`Hf`,`zf`] >> conj_tac >- asm_rewrite_tac[] >>
          rpt gen_tac >>
-         qpat_assum `!D explicit. gas_origin_ptr_path _ (r,H,z) [] _`
+         qpat_assum `!D explicit. gas_origin_ptr_path F _ (r,H,z) [] _`
            (qspecl_then [`D`,`explicit`] mp_tac) >>
-         qpat_assum `!D explicit. gas_origin_ptr_path _ (s,G,tn) [] (OK r,H,z)`
+         qpat_assum `!D explicit. gas_origin_ptr_path F _ (s,G,tn) [] (OK r,H,z)`
            (qspecl_then [`D`,`explicit`] mp_tac) >>
          POP_ASSUM_LIST (K all_tac) >>
          metis_tac[gas_origin_ptr_path_append, APPEND_NIL]) >>

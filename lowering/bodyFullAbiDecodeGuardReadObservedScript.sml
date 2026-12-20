@@ -634,7 +634,7 @@ Proof
      simp[mk_inst_def, is_terminator_def, LENGTH_NIL, FILTER_EQ_NIL, EVERY_CONJ]) >>
   `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK t,Gf,tnf)` by
     (gen_tac >> simp[Abbr `t`, NoAsms] >>
-     qpat_assum `!D lower explicit ctx' func. _ ==> gas_origin_ptr_path _ _ _ _`
+     qpat_assum `!D lower explicit ctx' func. _ ==> gas_origin_ptr_path F _ _ _ _`
        (qspecl_then [`D`, `lo`, `explicit`, `ctx`, `fn`] mp_tac) >> simp[]) >>
   `t.vs_allocas = s.vs_allocas` by simp[Abbr `t`] >>
   `allocas_from lo t` by

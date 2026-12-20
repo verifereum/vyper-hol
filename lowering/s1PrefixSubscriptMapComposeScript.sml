@@ -14,7 +14,7 @@ Theorem mapping_key_sims[local]:
   body_const_cells_agree [(NONE,tops)] cx env es /\
   expr_body_pre cenv cx env e es /\
   body_expr_full_ok cx e /\ body_expr_prefix_ok cx e ==>
-  expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx ty e es /\
+  expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx ty e es /\
   expr_sim_prefix (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx ty e es
 Proof
   strip_tac >> conj_tac
@@ -173,7 +173,7 @@ Resume mapping_subscript_children_prefix[continuation]:
     (irule body_const_cells_agree_expr >>
      goal_assum (drule_at (Pat `eval_expr _ _ _ = _`)) >>
      drule expr_map_pre_checked_type >> simp[]) >>
-  `expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx (expr_type e2) e2 mid /\
+  `expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx (expr_type e2) e2 mid /\
    expr_sim_prefix (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx (expr_type e2) e2 mid` by
     (irule mapping_key_sims >>
      `body_expr_full_ok cx e2 /\ body_expr_prefix_ok cx e2` by
@@ -213,7 +213,7 @@ Resume mapping_subscript_children_prefix[key_bind]:
        (mp_tac o REWRITE_RULE [expr_sim_prefix_def]) >>
      disch_then (qspecl_then [`st0`,`sm`,`sn`,`shadow_sm`,`shadow_sn`,
                              `key`,`t`,`G1`,`tn1`] mp_tac) >> asm_rewrite_tac[]) >>
-  qpat_x_assum `expr_sim_full _ _ _ _ e2 mid`
+  qpat_x_assum `expr_sim_full F _ _ _ _ e2 mid`
     (mp_tac o REWRITE_RULE [expr_sim_full_def]) >>
   disch_then (qspecl_then [`st0`,`sm`,`sn`,`shadow_sm`,`shadow_sn`,
                           `key`,`t`,`G1`,`tn1`] mp_tac) >>

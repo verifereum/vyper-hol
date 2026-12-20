@@ -2261,7 +2261,7 @@ Resume lower_vyper_runtime_unit_reverts_mods[grouped_rejection]:
         `ghost_sites_placed unit.cu_context Gu seed` by
           (simp[NoAsms, Abbr `seed`, ghost_sites_placed_def] >>
            pure_rewrite_tac [GSYM ghost_sites_placed_def] >>
-           qpat_assum `!D. gas_origin_ptr_path _ (start,FEMPTY,entry_taint) [] (OK u,Gu,tu)`
+           qpat_assum `!D. gas_origin_ptr_path _ _ (start,FEMPTY,entry_taint) [] (OK u,Gu,tu)`
              (qspec_then `ARB` (mp_then Any irule gas_origin_ptr_path_empty_ghost_sites_placed)) >>
            rpt conj_tac >> first_assum ACCEPT_TAC) >>
         (let

@@ -303,7 +303,7 @@ Proof
            cj 1 ctorCallFreeValuesTheory.outcomes_free_typed_copy]) >>
           simp[ctorCallFreeRulesTheory.state_inst_suffix_def, rich_listTheory.DROP_LENGTH_NIL])) >>
      pop_assum strip_assume_tac >>
-     qpat_assum `!D. gas_origin_ptr_path _ (t,G1,tn1) [] (OK u,G2,tn2)`
+     qpat_assum `!D. gas_origin_ptr_path _ _ (t,G1,tn1) [] (OK u,G2,tn2)`
        (qspec_then `DF H`
           (mp_then Any (drule_all_then ACCEPT_TAC)
              bodyGhostSiteFragmentTheory.ghost_sites_placed_compiled_fragment))) >>

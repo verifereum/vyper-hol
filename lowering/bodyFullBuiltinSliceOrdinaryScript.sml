@@ -53,7 +53,7 @@ fun slice_capture_placement captured =
     (qpat_assum `expr_post (storage_trace_horizon _) ctx func cenv cx src es sa st1 s0 mid _ _ t`
        (ACCEPT_TAC o cj 2 o MATCH_MP stmt_state_rel_local_ptrs_alloca o
         MATCH_MP exprSimWordArgsTheory.expr_post_state)) >>
-  qpat_assum `!D. gas_origin_ptr_path _ (t,G1,tn1) [] (OK ^captured,capture_G,capture_tn)`
+  qpat_assum `!D. gas_origin_ptr_path F _ (t,G1,tn1) [] (OK ^captured,capture_G,capture_tn)`
     (qspec_then `DF (storage_trace_horizon mid.storage_trace)` (fn path =>
       qpat_assum `contract_inv mods exps ctx cenv cx` (fn inv =>
         mp_tac (MATCH_MP (MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO]

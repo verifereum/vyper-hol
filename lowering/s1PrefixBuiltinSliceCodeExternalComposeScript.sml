@@ -19,8 +19,8 @@ Theorem slice_builtin_external_vv_prefix_from_tail:
     expr_sim_inv cenv cx env ee /\ (e = start \/ e = len \/ e = addr) /\
     body_expr_full_ok cx e /\ body_inv tops ctx cenv cx /\
     shadow_body_inv tops ctx shadow_ctx  ==>
-    expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx ty e ee /\
-    expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx ty e ee) /\
+    expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx ty e ee /\
+    expr_vv_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx ty e ee) /\
   (!cenv cx env a n ct addr start len es ee e tops ctx DF lo d shadow_ctx PG func shadow_func ty.
     expr_body_pre cenv cx env
       (Builtin a (Slice n) [Builtin ct (Acc Code) [addr];start;len]) es /\
@@ -67,7 +67,7 @@ Proof
   drule expr_body_pre_static_facts >> strip_tac >>
   `body_expr_full_ok cx start` by fs[Once body_exprs_full_ok_cons] >>
   `body_expr_prefix_ok cx start` by fs[body_exprs_prefix_ok_def] >>
-  `expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx ty start es` by
+  `expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx ty start es` by
     (asm "child_full" (irule o cj 1) >> simp[] >>
      qexistsl_tac [`a`,`addr`,`code_ty`,`env`,`es`,`len`,`n`,`start`,`tops`] >> simp[]) >>
   `expr_sim_prefix (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx ty start es` by
@@ -138,7 +138,7 @@ Resume slice_builtin_external_vv_prefix_from_tail[start]:
        (irule o REWRITE_RULE[expr_sim_prefix_def]) >>
      qexistsl_tac [`sh_start_op`,`sa`,`sm`,`shadow_sa`,`sh_sm`] >>
      simp[expr_sim_full_pre_def] >> first_assum ACCEPT_TAC) >>
-  qpat_x_assum `expr_sim_full _ _ _ _ start _` (mp_tac o REWRITE_RULE[bodySimFullTheory.expr_sim_full_def]) >>
+  qpat_x_assum `expr_sim_full F _ _ _ _ start _` (mp_tac o REWRITE_RULE[bodySimFullTheory.expr_sim_full_def]) >>
   disch_then (qspecl_then [`st0`,`sa`,`sm`,`shadow_sa`,`sh_sm`,`sh_start_op`,`s0`,`G0`,`tn0`] mp_tac) >>
   (impl_tac >- (simp[] >> first_assum ACCEPT_TAC)) >>
   qpat_assum `cenv.ce_modules = [(NONE,cx_tops cx)]` (fn pin =>
@@ -232,7 +232,7 @@ Resume slice_builtin_external_vv_prefix_from_tail[length_source]:
      simp[NoAsms,body_exprs_prefix_ok_def] >>
      strip_tac >> first_x_assum irule >> goal_assum (drule_at Any) >>
      goal_assum (drule_at Any) >> simp[]) >>
-  `expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx ty len mid` by
+  `expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx ty len mid` by
     (asm "child_full" (irule o cj 1) >> simp[] >>
      qexistsl_tac [`a`,`addr`,`code_ty`,`env`,`es`,`len`,`n`,`start`,`tops`] >> simp[]) >>
   `expr_sim_prefix (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx ty len mid` by
@@ -260,7 +260,7 @@ Resume slice_builtin_external_vv_prefix_from_tail[length_bind]:
        (irule o REWRITE_RULE[expr_sim_prefix_def]) >>
      qexistsl_tac [`len_op`,`sm`,`sn`,`sh_sm`,`sh_sn`] >>
      simp[expr_sim_full_pre_def] >> first_assum ACCEPT_TAC) >>
-  qpat_x_assum `expr_sim_full _ _ _ _ len _` (mp_tac o REWRITE_RULE[bodySimFullTheory.expr_sim_full_def]) >>
+  qpat_x_assum `expr_sim_full F _ _ _ _ len _` (mp_tac o REWRITE_RULE[bodySimFullTheory.expr_sim_full_def]) >>
   disch_then (qspecl_then [`st0`,`sm`,`sn`,`sh_sm`,`sh_sn`,`len_op`,`t`,`G1`,`tn1`] mp_tac) >>
   (impl_tac >- (simp[] >> first_assum ACCEPT_TAC)) >>
   qpat_assum `cenv.ce_modules = [(NONE,cx_tops cx)]` (fn pin =>
@@ -349,7 +349,7 @@ Resume slice_builtin_external_vv_prefix_from_tail[address_source]:
   `body_expr_prefix_ok cx addr` by
     (qpat_assum `!st vs z. eval_exprs cx [start;len] st = _ ==> body_exprs_prefix_ok cx [addr]`
        (drule_then mp_tac) >> simp[body_exprs_prefix_ok_def]) >>
-  `expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx ty addr mid2` by
+  `expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx ty addr mid2` by
     (asm "child_full" (irule o cj 1) >> simp[] >>
      qexistsl_tac [`a`,`addr`,`code_ty`,`env`,`es`,`len`,`n`,`start`,`tops`] >> simp[]) >>
   `expr_sim_prefix (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx ty addr mid2` by
@@ -375,7 +375,7 @@ Resume slice_builtin_external_vv_prefix_from_tail[address_bind]:
        (irule o REWRITE_RULE[expr_sim_prefix_def]) >>
      qexistsl_tac [`addr_op`,`sn`,`sp`,`sh_sn`,`sh_sp`] >>
      simp[expr_sim_full_pre_def] >> first_assum ACCEPT_TAC) >>
-  qpat_x_assum `expr_sim_full _ _ _ _ addr _` (mp_tac o REWRITE_RULE[bodySimFullTheory.expr_sim_full_def]) >>
+  qpat_x_assum `expr_sim_full F _ _ _ _ addr _` (mp_tac o REWRITE_RULE[bodySimFullTheory.expr_sim_full_def]) >>
   disch_then (qspecl_then [`st0`,`sn`,`sp`,`sh_sn`,`sh_sp`,`addr_op`,`u`,`G2`,`tn2`] mp_tac) >>
   (impl_tac >- (simp[] >> first_assum ACCEPT_TAC)) >>
   qpat_assum `cenv.ce_modules = [(NONE,cx_tops cx)]` (fn pin =>

@@ -10,7 +10,7 @@ Ancestors
 
 Theorem word_wei_sim_prefix:
   (!e. MEM e args /\ expr_body_pre cenv cx env e es ==>
-       expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+       expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
          cenv cx (expr_type e) e es /\
        expr_sim_prefix (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
          cenv cx (expr_type e) e es) /\
@@ -45,7 +45,7 @@ Proof
   `gas_admissible (bind (eval_expr cx e) (read_result cx)) expr_res_ok es` by
     metis_tac[expr_body_pre_gas_admissible] >>
   qpat_assum `expr_type e = BaseT (UintT _)` (fn child_type =>
-    qpat_x_assum `expr_sim_full _ _ _ _ e es`
+    qpat_x_assum `expr_sim_full F _ _ _ _ e es`
       (drule_all o REWRITE_RULE[expr_sim_full_def] o
        ONCE_REWRITE_RULE[GSYM child_type])) >>
   strip_tac >>

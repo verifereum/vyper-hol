@@ -353,7 +353,7 @@ Proof
      fs[supportedStmtTraverseTheory.supported_stmt_expr_exists_def,
         supportedStmtTraverseTheory.supported_assignment_exists_def,
         supportedExprTraverseTheory.supported_expr_exists_def]) >>
-  `expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  `expr_vv_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
      cenv cx (expr_type e) e es` by
     (drule_all_then (irule o cj 2) body_expr_full_ok_simulations) >>
   `expr_vv_sim_prefix (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
@@ -940,7 +940,7 @@ Proof
      >- (qexists_tac `Assign (BaseTarget t) e` >>
          fs[supportedStmtTraverseTheory.supported_stmt_expr_exists_def]) >>
      qexistsl_tac [`ctx`,`tops`] >> simp[]) >>
-  `expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  `expr_vv_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
       cenv cx (expr_type e) e es` by
     (irule (cj 2 body_expr_full_ok_simulations) >> simp[] >>
      qexistsl_tac [`env`,`tops`] >> simp[]) >>
@@ -972,7 +972,7 @@ Proof
        (qspecl_then [`st0`,`sa`,`sr`,`shadow_sa`,`tr`,`vv0`,`s0`,`G0`,`tn0`] mp_tac o
         REWRITE_RULE [expr_vv_sim_prefix_def,expr_vv_sim_full_pre_def]) >>
      disch_then irule >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
-  qpat_x_assum `expr_vv_sim_full _ _ _ _ _ _`
+  qpat_x_assum `expr_vv_sim_full F _ _ _ _ _ _`
     (qspecl_then [`st0`,`sa`,`sr`,`shadow_sa`,`tr`,`vv0`,`s0`,`G0`,`tn0`] mp_tac o
      REWRITE_RULE [expr_vv_sim_full_def]) >>
   (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
@@ -1201,7 +1201,7 @@ Resume body_assign_nested_nonempty_immutable_prefix[snapshot]:
           `vv` |-> `vv_with_type (lowered_value_type cenv e) vv0`, `st` |-> `sr`]
           ctorCallFreeValuesTheory.opcode_every_snapshot_vv) >>
         simp[ctorCallFreeRulesTheory.state_inst_suffix_def, DROP_LENGTH_NIL]) >>
-     qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path _ (s,G,tn) [] (OK u,Gu,tnu) /\ _`
+     qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path _ _ (s,G,tn) [] (OK u,Gu,tnu) /\ _`
        (qspec_then `H0` (drule_then (fn th =>
          qpat_assum `contract_inv [(NONE,tops)] [] ctx cenv cx` (fn inv =>
            mp_tac (MATCH_MP (MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO]
@@ -1482,7 +1482,7 @@ Proof
               supportedStmtTraverseTheory.supported_assignment_exists_def]) >>
      simp[vyperContextTheory.type_env_all_modules_def,
           vyperContextTheory.type_env_def, finite_mapTheory.FUNION_FEMPTY_2]) >>
-  `expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  `expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
      cenv cx (expr_type e) e es` by
     metis_tac[body_expr_full_ok_simulations] >>
   `expr_sim_prefix (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
@@ -1495,7 +1495,7 @@ Proof
   gnvs[] >>
   rename1 `lower_value compile_expr cenv (expr_type e) e sa = (op,sm)` >>
   rename1 `gas_shadow_state sm shadow_sm` >>
-  qpat_x_assum `expr_sim_full _ _ _ _ _ _` (mp_tac o REWRITE_RULE[expr_sim_full_def]) >>
+  qpat_x_assum `expr_sim_full F _ _ _ _ _ _` (mp_tac o REWRITE_RULE[expr_sim_full_def]) >>
   disch_then (qspecl_then [`st0`,`sa`,`sm`,`shadow_sa`,`shadow_sm`,
     `op`,`s0`,`G0`,`tn0`] mp_tac) >>
   (impl_tac >- (simp[] >> rpt conj_tac >> first_assum ACCEPT_TAC)) >>

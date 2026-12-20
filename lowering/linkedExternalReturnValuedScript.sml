@@ -123,7 +123,7 @@ Theorem return_valued_frag_full_mods_valued_midpoint_lifted:
   (gas_admissible (monad_bind (eval_expr cx e) (read_result cx))
          expr_res_ok es) ⇒
   (∀x sz. ce.ce_return_pc = SOME (PtrVar (Var x) sz) ⇒ not_fresh_at sa x) ⇒
-  (expr_vv_sim_full_mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) ce cx
+  (expr_vv_sim_full_mods F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) ce cx
          ret e es) ⇒
   (gas_outcome_full_mods F
          (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG) ce.ce_modules cx
@@ -2789,9 +2789,9 @@ Theorem return_valued_frag_full_mods:
   stmt_exprs_ok ce (Return (SOME e)) /\
   IS_SOME (type_stmt env ret (Return (SOME e))) /\
   call_evaluation_safe cx (int_calls_expr e) /\
-  (!ty. expr_sim_full_mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+  (!ty. expr_sim_full_mods F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
           ce cx ty e es /\
-        expr_vv_sim_full_mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+        expr_vv_sim_full_mods F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
           ce cx ty e es) /\
   (!H v us ss.
     (if ce.ce_raw_return then raw_return_bytes v = SOME ss.vs_returndata
@@ -2855,7 +2855,7 @@ Proof
   `!x sz. ce.ce_return_pc = SOME (PtrVar (Var x) sz) ==>
      not_fresh_at sa x` by simp[] >>
   qpat_x_assum `!ty. _` (qspec_then `ret` strip_assume_tac) >>
-  qpat_x_assum `expr_sim_full_mods _ _ _ _ _ _` mp_tac >>
+  qpat_x_assum `expr_sim_full_mods F _ _ _ _ _ _` mp_tac >>
   pure_rewrite_tac[expr_sim_full_mods_def] >>
   disch_then (qspecl_then [`st0`, `sa`, `sm`, `shadow_sa`, `shadow_sm`,
                            `op`, `s0`, `G0`, `tn0`] mp_tac) >>

@@ -293,7 +293,8 @@ Proof
          qexists_tac `step_inst fuel ctx inst` >> simp[]) >>
       once_rewrite_tac[ghost_step_def] >> simp[] >>
       Cases_on `step_inst fuel ctx inst s` >>
-      gvs[exec_result_map_def, SRULE [] step_taint_fmp_fields,
+      gvs[exec_result_map_def, mode_step_taint_def, alloca_retaint_def,
+          SRULE [] step_taint_fmp_fields,
           PURE_REWRITE_RULE [venom_state_fupdcanon] step_prov_fmp_fields])
   >- (rpt gen_tac >> strip_tac >> strip_tac >> rpt gen_tac >> fs[] >>
       once_rewrite_tac[ghost_block_def] >> simp[] >>

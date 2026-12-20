@@ -8299,7 +8299,7 @@ val linked_registered_body_apply_tac =
           (mp_tac o PURE_REWRITE_RULE [raw_variant_def, gas_variant_def]) >>
         disch_then (mp_tac o Q.AP_TERM `\x. x.vs_allocas`) >>
         simp[NoAsms, Abbr `vs`, opt_entry_state_own_def, entry_venom_state_fresh]) >>
-     qpat_assum `!D explicit. gas_origin_ptr_path _ _ [] (OK actual,Gbody,tnbody)`
+     qpat_assum `!D explicit. gas_origin_ptr_path F _ _ [] (OK actual,Gbody,tnbody)`
        (qspecl_then [`ARB`, `ARB`] (mp_then Any irule gas_origin_ptr_path_empty_ghost_sites_placed)) >>
      simp[venomMemPropsTheory.alloca_inv_empty]) >>
   asm "linked_ctor_body_frag" (qspec_then `[]` mp_tac) >>

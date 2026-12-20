@@ -95,7 +95,7 @@ Proof
   `expr_body_pre ce cx env obj es` by
     metis_tac[expr_body_pre_array_subscript_base,
               copies_subscript_base_not_array_slot_base] >>
-  `expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) ce cx ty obj es` by
+  `expr_vv_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) ce cx ty obj es` by
     (irule (cj 2 body_expr_full_ok_simulations) >>
      simp[] >> qexistsl [`env`,`tops`] >> simp[]) >>
   `expr_vv_sim_prefix (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) ce cx ty obj es` by
@@ -124,7 +124,7 @@ Proof
     (mp_tac o REWRITE_RULE [expr_vv_sim_prefix_def, expr_vv_sim_full_pre_def]) >>
   disch_then (qspecl_then [`st0`,`sa`,`sm`,`shadow_sa`,`shm`,`bvv`,`s0`,`G0`,`tn0`] mp_tac) >>
   (impl_tac >- (simp[] >> first_assum ACCEPT_TAC)) >> strip_tac >>
-  qpat_x_assum `expr_vv_sim_full _ _ _ _ obj _` (mp_tac o REWRITE_RULE [expr_vv_sim_full_def]) >>
+  qpat_x_assum `expr_vv_sim_full F _ _ _ _ obj _` (mp_tac o REWRITE_RULE [expr_vv_sim_full_def]) >>
   disch_then (qspecl_then [`st0`,`sa`,`sm`,`shadow_sa`,`shm`,`bvv`,`s0`,`G0`,`tn0`] mp_tac) >>
   (impl_tac >- (simp[] >> first_assum ACCEPT_TAC)) >>
   asm_rewrite_tac[GSYM gasOutcomeFullTheory.gas_outcome_full_singleton_def] >>

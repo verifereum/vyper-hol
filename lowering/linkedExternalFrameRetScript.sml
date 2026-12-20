@@ -26,7 +26,7 @@ Theorem linked_external_frame_ret_ok_full:
       cx.txn.function_name External tops /\
   external_return_type_mods mods exps cx.txn.function_name = ret /\
   (ret = NoneT ==> tx_return_bytes_mods mods exps cx.txn NoneV []) ==>
-  frame_ret_ok_full_mods mods (DF,0,d,ctx,shadow_ctx,PG,func,shadow_func)
+  frame_ret_ok_full_mods F mods (DF,0,d,ctx,shadow_ctx,PG,func,shadow_func)
     cx (\H v ee gt r. ?tv v' us.
       evaluate_type (get_tenv cx) ret = SOME tv /\ safe_cast tv v = SOME v' /\
       unlock_if_nr cx nr (is_view_mut mut) ee = (INL (),us) /\

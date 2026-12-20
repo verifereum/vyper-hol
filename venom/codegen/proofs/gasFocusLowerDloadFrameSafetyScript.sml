@@ -1976,7 +1976,8 @@ Proof
   `frame_reachable F vs C stk PG (step_prov PG G inst s')
     (step_taint inst s s' tn) fn inst'
     (s' with vs_inst_idx := SUC s.vs_inst_idx)` by
-    (irule frame_reachable_next >>
+    (irule (SRULE [ptrDisciplineTheory.mode_step_taint_false]
+        (Q.SPEC `F` frame_reachable_next)) >>
      simp[venomInstTheory.is_terminator_def] >> metis_tac[]) >>
   `dload_headroom_ok C fn inst' (s' with vs_inst_idx := SUC s.vs_inst_idx)` by
     metis_tac[lowerDloadPtrSourceInvTheory.mem_inv_frame_reachable] >>
@@ -2003,7 +2004,8 @@ Proof
   `frame_reachable F vs C stk PG (step_prov PG G inst s')
     (step_taint inst s s' tn) fn inst'
     (s' with vs_inst_idx := SUC s.vs_inst_idx)` by
-    (irule frame_reachable_next >>
+    (irule (SRULE [ptrDisciplineTheory.mode_step_taint_false]
+        (Q.SPEC `F` frame_reachable_next)) >>
      simp[venomInstTheory.is_terminator_def] >> metis_tac[]) >>
   `dload_headroom_ok C fn inst' (s' with vs_inst_idx := SUC s.vs_inst_idx)` by
     metis_tac[lowerDloadPtrSourceInvTheory.mem_inv_frame_reachable] >>
@@ -2919,7 +2921,8 @@ val ld_frame_singleton_reachable_tac =
   qpat_x_assum `Abbrev (sn = _)`
     (SUBST_ALL_TAC o REWRITE_RULE[markerTheory.Abbrev_def]) >>
   rewrite_tac[GSYM arithmeticTheory.ADD1] >>
-  irule frame_reachable_while_next >> BETA_TAC >>
+  irule (SRULE [ptrDisciplineTheory.mode_step_taint_false]
+        (Q.SPEC `F` frame_reachable_while_next)) >> BETA_TAC >>
   qpat_assum `step_inst _ C inst f.lf_src = OK ss` (irule_at Any) >>
   rpt conj_tac >> first_assum ACCEPT_TAC;
 
@@ -3306,6 +3309,7 @@ Resume ld_frame_actual_occurrence[ret]:
 QED
 
 Resume ld_frame_actual_occurrence[next]:
+  REWRITE_TAC[ptrDisciplineTheory.mode_step_taint_false] >>
   `gas_cut n vs t` by
     (irule ld_step_ok_cut_back >> qexistsl [`C'`,`fuel`,`ti`,`s'`] >>
      fs[gas_cut_def]) >>
@@ -3448,7 +3452,8 @@ Resume ld_frame_actual_occurrence[dload]:
     fn i s1` by
     (qpat_assum `ld_sync _ _ _ _ _ _ _ _ fn i s1 _ _ _ _`
        (strip_assume_tac o MATCH_MP ld_sync_source) >>
-     simp[NoAsms, Abbr `s1`] >> irule frame_reachable_while_next >>
+     simp[NoAsms, Abbr `s1`] >> irule (SRULE [ptrDisciplineTheory.mode_step_taint_false]
+        (Q.SPEC `F` frame_reachable_while_next)) >>
      BETA_TAC >>
      qpat_assum `step_inst _ C inst s = OK ss` (irule_at Any) >>
      qpat_assum `inst.inst_opcode = _` (fn th => simp[NoAsms,th,is_terminator_def]) >>
@@ -3666,7 +3671,8 @@ Resume ld_frame_actual_occurrence[bytes_frame]:
     fn i s1` by
     (qpat_assum `ld_sync _ _ _ _ _ _ _ _ fn i s1 _ _ _ _`
        (strip_assume_tac o MATCH_MP ld_sync_source) >>
-     simp[NoAsms, Abbr `s1`] >> irule frame_reachable_while_next >>
+     simp[NoAsms, Abbr `s1`] >> irule (SRULE [ptrDisciplineTheory.mode_step_taint_false]
+        (Q.SPEC `F` frame_reachable_while_next)) >>
      BETA_TAC >>
      qpat_assum `step_inst _ C inst s = OK ss` (irule_at Any) >>
      qpat_assum `inst.inst_opcode = _` (fn th => simp[NoAsms,th,is_terminator_def]) >>

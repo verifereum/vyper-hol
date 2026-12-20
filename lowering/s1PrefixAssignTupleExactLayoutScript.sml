@@ -79,7 +79,7 @@ Proof
      conj_tac >- (qexists_tac `gs` >> first_assum ACCEPT_TAC) >>
      qexistsl_tac [`ctx`,`tops`] >> simp[]) >>
   drule_then assume_tac expr_body_pre_gas_admissible >>
-  `expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  `expr_vv_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
      cenv cx (TupleT tys) e es` by metis_tac[body_expr_full_ok_simulations] >>
   `lowered_value_type cenv e = TupleT tys` by simp[] >>
   drule_all_then strip_assume_tac tuple_exact_rhs_unwrap_ready >>
@@ -99,7 +99,7 @@ Proof
     (mp_tac o REWRITE_RULE[expr_sim_prefix_def,expr_sim_full_pre_def]) >>
   disch_then (qspecl_then [`st0`,`sa`,`su`,`shadow_sa`,`shadow_su`,`op`,`s0`,`G0`,`tn0`] mp_tac) >>
   (impl_tac >- (simp[] >> rpt conj_tac >> first_assum ACCEPT_TAC)) >> strip_tac >>
-  drule_at (Pat `expr_vv_sim_full _ _ _ _ _ _`)
+  drule_at (Pat `expr_vv_sim_full _ _ _ _ _ _ _`)
     bodyFullOfVVTheory.expr_sim_full_of_vv_with_unwrap_owner >>
   disch_then (qspec_then `rty`
     (qspecl_then [`st0`,`sa`,`su`,`shadow_sa`,`shadow_su`,`op`,`s0`,`G0`,`tn0`] mp_tac)) >>
@@ -215,13 +215,13 @@ Resume tuple_assign_exact_owned_rhs_prefix[store_placement]:
   `gas_origin_ptr_path F (DF (storage_trace_horizon mid.storage_trace),lo,
        gas_explicit_sites ctx shadow_ctx,ctx,func,PG) (s0,G0,tn0) marks (OK u,Gu,tu)` by
     (qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==>
-       gas_origin_ptr_path _ (s0,G0,tn0) marks (OK t,G1,tn1) /\ _`
+       gas_origin_ptr_path _ _ (s0,G0,tn0) marks (OK t,G1,tn1) /\ _`
        (drule_then (fn rhs => qspecl_then [`t`,`G1`,`tn1`,`[]`,`OK u`,`Gu`,`tu`] mp_tac
           (MATCH_MP gas_origin_ptr_path_append (CONJUNCT1 rhs)))) >>
      simp[]) >>
   `ghost_sites_placed ctx Gu u` by
     (drule_then assume_tac bodySimTheory.body_inv_contract >>
-     qpat_assum `gas_origin_ptr_path _ (s0,G0,tn0) marks (OK u,Gu,tu)` (fn path =>
+     qpat_assum `gas_origin_ptr_path _ _ (s0,G0,tn0) marks (OK u,Gu,tu)` (fn path =>
        qpat_assum `contract_inv _ _ ctx cenv cx` (fn inv =>
          qpat_assum `cs_extends sa cur`
            (mp_then (Pat `cs_extends _ _`) mp_tac (MATCH_MP (MATCH_MP

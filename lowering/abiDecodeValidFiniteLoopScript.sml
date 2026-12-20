@@ -549,10 +549,10 @@ Proof
   map_every (fn edge =>
     qpat_assum edge (qspecl_then [`D`,`explicit`]
       (mp_then Any irule fragGasOriginPtrLoopTheory.gas_origin_ptr_path_trans)))
-    [`!D explicit. gas_origin_ptr_path _ (s,G,tn) [] _`,
-     `!D explicit. gas_origin_ptr_path _ (s1,G1,tn1) [] _`,
-     `!D explicit. gas_origin_ptr_path _ (s3,G3,tn3) [] _`,
-     `!D explicit. gas_origin_ptr_path _ (s4,G4,tn4) [] _`] >>
+    [`!D explicit. gas_origin_ptr_path F _ (s,G,tn) [] _`,
+     `!D explicit. gas_origin_ptr_path F _ (s1,G1,tn1) [] _`,
+     `!D explicit. gas_origin_ptr_path F _ (s3,G3,tn3) [] _`,
+     `!D explicit. gas_origin_ptr_path F _ (s4,G4,tn4) [] _`] >>
   first_assum MATCH_ACCEPT_TAC
 QED
 
@@ -901,12 +901,12 @@ Proof
   `!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK b,GB,tnB)` by
     (rpt gen_tac >> irule gas_origin_ptr_path_trans >> qexistsl_tac [`GR`,`r`,`tnR`] >> simp[]) >>
   `abi_decode_sim ctx func s b` by
-    (qpat_assum `!D explicit. gas_origin_ptr_path _ (s,G,tn) [] _`
+    (qpat_assum `!D explicit. gas_origin_ptr_path F _ (s,G,tn) [] _`
        (qspecl_then [`ARB:dead`,`{}`] (mp_tac o MATCH_MP gas_origin_ptr_path_exec)) >>
      simp[exit_result_def,abi_decode_sim_def] >> metis_tac[]) >>
   `alloca_history func b` by
     (irule body_full_path_alloca_history >> simp[] >>
-     qexistsl_tac [`ARB:dead`,`G`,`GB`,`PG`,`ctx`,`{}`,`lo`,`[]`,`s`,`tn`,`tnB`] >> simp[]) >>
+     qexistsl_tac [`ARB:dead`,`G`,`GB`,`PG`,`ctx`,`{}`,`lo`,`[]`,`F`,`s`,`tn`,`tnB`] >> simp[]) >>
   `ptr_covers GB tnB ip b 32 /\ lookup_var ip b = SOME (n2w slot)` by
     (qpat_assum `!x. not_fresh_at st x ==> _` (qspec_then `ip` mp_tac) >>
      simp_tac bool_ss [] >>

@@ -1362,7 +1362,7 @@ Proof
     (irule ptr_covers_mono >> qexists_tac `capacity` >> asm_rewrite_tac[]) >>
   `is_bytestring_type dty ==> is_bytestring_type sty` by simp[] >>
   drule_all logStoreDataOriginPtrTheory.compile_store_memory_origin_ptr_path >>
-  disch_then (qspecl_then [`explicit`, `PG`] strip_assume_tac) >>
+  disch_then (qspecl_then [`F`, `explicit`, `PG`] strip_assume_tac) >>
   qpat_assum `typed_copy_state_frame _ _ _ _ _`
     (strip_assume_tac o REWRITE_RULE [typed_copy_state_frame_def]) >>
   `t.vs_allocas = s.vs_allocas` by

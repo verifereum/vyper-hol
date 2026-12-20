@@ -14,7 +14,7 @@ Theorem hash_vv_sim_prefix:
   !DF lo d ctx shadow_ctx PG func shadow_func cenv cx env ty ann bt e es.
   (bt = Keccak256 \/ bt = Sha256) /\
   expr_body_pre cenv cx env (Builtin ann bt [e]) es /\
-  expr_sim_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+  expr_sim_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cenv cx (expr_type e) e es /\
   expr_sim_prefix (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cenv cx (expr_type e) e es ==>
@@ -76,7 +76,7 @@ Proof
     (drule expr_body_pre_builtin_arg >> disch_then irule >> gvs[expr_body_pre_def]) >>
   `gas_admissible (bind (eval_expr cx e) (read_result cx)) expr_res_ok es` by
     metis_tac[expr_body_pre_gas_admissible] >>
-  qpat_x_assum `expr_sim_full _ _ _ _ _ _`
+  qpat_x_assum `expr_sim_full F _ _ _ _ _ _`
     (qspecl_then [`st0`,`sa`,`sm`,`shadow_sa`,`shadow_sm`,`v`,`s0`,`G0`,`tn0`] mp_tac o
       REWRITE_RULE [expr_sim_full_def]) >>
   (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >> strip_tac >>
@@ -138,8 +138,9 @@ Proof
     (qpat_assum `expr_body_pre _ _ _ (Builtin _ _ _) _`
        (mp_then Any irule hash_vv_sim_prefix) >> simp[] >>
      conj_tac
-     >- (drule_all body_expr_full_ok_simulations >> simp[]) >>
-     qpat_x_assum `body_expr_prefix_ok _ _` (mp_tac o ONCE_REWRITE_RULE [body_expr_prefix_ok_def]) >>
-     metis_tac[]) >>
+     >- (qpat_x_assum `body_expr_prefix_ok _ _`
+           (mp_tac o CONJUNCT1 o ONCE_REWRITE_RULE [body_expr_prefix_ok_def]) >>
+         metis_tac[]) >>
+     drule_all body_expr_full_ok_simulations >> simp[]) >>
   simp[expr_sim_prefix_of_vv]
 QED

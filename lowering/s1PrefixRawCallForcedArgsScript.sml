@@ -40,7 +40,7 @@ Proof
       (irule gas_outcome_full_post_path >>
        qpat_assum `gas_outcome_full F _ _ _ _ source _ Q R` (irule_at Any) >>
        simp[] >> rpt strip_tac >> irule gas_origin_ptr_path_dalloca_fmp_headroom >>
-       goal_assum (drule_at (Pat `gas_origin_ptr_path F _ _ _ _`)) >> metis_tac[]) >>
+       goal_assum (drule_at (Pat `gas_origin_ptr_path _ _ _ _ _`)) >> metis_tac[]) >>
   `gas_outcome_full F (DF,lo,explicit,ctx,func,PG) tops cx st0 source (ei,si,Gi,tni)
     (\H res ee G tn t. Q H res ee G tn t /\ ~t.vs_halted /\ ee.gas_obs = [] /\
        (!fn inst z. frag_reachable ctx func t fn inst z ==> dalloca_fmp_headroom inst z))
@@ -146,7 +146,7 @@ Proof
     (strip_assume_tac o ONCE_REWRITE_RULE [body_exprs_full_ok_cons]) >>
   qpat_assum `body_exprs_prefix_ok cx (a::d::kws)`
     (strip_assume_tac o ONCE_REWRITE_RULE [body_exprs_prefix_ok_def]) >>
-  `expr_sim_full (DF,lo,dframe,ctx,shadow_ctx,PG,func,shadow_func)
+  `expr_sim_full F (DF,lo,dframe,ctx,shadow_ctx,PG,func,shadow_func)
       cenv cx (BaseT AddressT) a es` by
     (drule (cj 1 body_expr_full_ok_simulations) >> metis_tac[]) >>
   `expr_sim_prefix (DF,lo,dframe,ctx,shadow_ctx,PG,func,shadow_func)
@@ -159,7 +159,7 @@ Proof
   disch_then (qspecl_then [`st0`,`sa`,`s1`,`shadow_sa`,`shadow_s1`,
                            `addr`,`s0`,`G0`,`tn0`] mp_tac) >>
   (impl_tac >- (simp[] >> metis_tac[])) >> strip_tac >>
-  qpat_x_assum `expr_sim_full _ _ _ _ a _` (mp_tac o REWRITE_RULE[expr_sim_full_def]) >>
+  qpat_x_assum `expr_sim_full F _ _ _ _ a _` (mp_tac o REWRITE_RULE[expr_sim_full_def]) >>
   disch_then (qspecl_then [`st0`,`sa`,`s1`,`shadow_sa`,`shadow_s1`,
                            `addr`,`s0`,`G0`,`tn0`] mp_tac) >>
   (impl_tac >- (simp[] >> metis_tac[])) >>
@@ -200,7 +200,7 @@ Resume raw_call_forced_args_prefix[address]:
     (strip_assume_tac o ONCE_REWRITE_RULE [body_exprs_full_ok_cons]) >>
   qpat_assum `body_exprs_prefix_ok cx (d::kws)`
     (strip_assume_tac o ONCE_REWRITE_RULE [body_exprs_prefix_ok_def]) >>
-  `expr_sim_full (DF,lo,dframe,ctx,shadow_ctx,PG,func,shadow_func)
+  `expr_sim_full F (DF,lo,dframe,ctx,shadow_ctx,PG,func,shadow_func)
       cenv cx (expr_type d) d esA` by
     (irule (cj 1 body_expr_full_ok_simulations) >> metis_tac[]) >>
   `expr_sim_prefix (DF,lo,dframe,ctx,shadow_ctx,PG,func,shadow_func)
@@ -234,7 +234,7 @@ Resume raw_call_forced_args_prefix[address]:
   disch_then (qspecl_then [`st0`,`s1`,`s2`,`shadow_s1`,`shadow_s2`,
                            `data`,`tA`,`GA`,`tnA`] mp_tac) >>
   (impl_tac >- (simp[] >> metis_tac[])) >> strip_tac >>
-  qpat_x_assum `expr_sim_full _ _ _ _ d _` (mp_tac o REWRITE_RULE[expr_sim_full_def]) >>
+  qpat_x_assum `expr_sim_full F _ _ _ _ d _` (mp_tac o REWRITE_RULE[expr_sim_full_def]) >>
   disch_then (qspecl_then [`st0`,`s1`,`s2`,`shadow_s1`,`shadow_s2`,
                            `data`,`tA`,`GA`,`tnA`] mp_tac) >>
   (impl_tac >- (simp[] >> metis_tac[])) >>

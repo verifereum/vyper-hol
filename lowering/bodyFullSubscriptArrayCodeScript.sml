@@ -828,7 +828,7 @@ Resume subscript_array_framed_code_full[fixed_selection]:
   `ghost_sites_placed ctx Gf sf` by
     (qpat_assum `ghost_sites_placed ctx Gb ib ==> ghost_sites_placed ctx Gf sf` irule >>
      first_assum ACCEPT_TAC) >>
-  irule_at (Pat `gas_outcome_full F _ _ _ _ _ _ _ _ _`)
+  irule_at (Pat `gas_outcome_full F _ _ _ _ _ _ _ _`)
     (SIMP_RULE (srw_ss()) [contextTheory.mk_ptr_def] code_array_selected_outcome_tail) >>
   simp[ignore_bind_def,bind_def,return_def] >>
   qexistsl_tac [`tnf`, `sf`, `Gf`] >>
@@ -1066,7 +1066,7 @@ Resume subscript_array_framed_code_full[dynamic_selection]:
   `ghost_sites_placed ctx Gf sf` by
     (qpat_assum `ghost_sites_placed ctx Gb ib ==> ghost_sites_placed ctx Gf sf` irule >>
      first_assum ACCEPT_TAC) >>
-  irule_at (Pat `gas_outcome_full F _ _ _ _ _ _ _ _ _`)
+  irule_at (Pat `gas_outcome_full F _ _ _ _ _ _ _ _`)
     (SIMP_RULE (srw_ss()) [contextTheory.mk_ptr_def] code_array_selected_outcome_tail) >>
   simp[ignore_bind_def,bind_def,return_def] >>
   qexistsl_tac [`tnf`, `sf`, `Gf`] >>

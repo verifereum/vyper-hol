@@ -57,7 +57,7 @@ fun finish_storage_stop_tac g =
    rpt (conj_tac >- first_assum ACCEPT_TAC) >>
    conj_tac >-
      (qpat_assum `!D s GG tt marks t G1 tn1. _ ==> ghost_sites_placed ctx G1 t` irule >>
-      qpat_assum `gas_origin_ptr_path _ (s,gg,tt) [] (OK t,G1,tn1)` (irule_at Any) >>
+      qpat_assum `gas_origin_ptr_path _ _ (s,gg,tt) [] (OK t,G1,tn1)` (irule_at Any) >>
       rpt conj_tac >> first_assum ACCEPT_TAC) >>
    with_storage_abbrev `Abbrev (Keep = _)` (fn keep =>
      qpat_assum `!H. valid_horizon _ _ H ei.storage_trace ==> Keep s tt`
@@ -505,7 +505,7 @@ Resume for_captured_storage_continue_rounds_cut_kept[rounds]:
      alloca_inv s /\ ghost_sites_placed ctx GG s /\
      s.vs_current_bb = cond /\ s.vs_inst_idx = 0 ==> ghost_sites_placed ctx G1 t` by
     (rpt gen_tac >> strip_tac >>
-     qpat_assum `gas_origin_ptr_path _ (s,GG,tt) marks (OK t,G1,tn1)` (fn path =>
+     qpat_assum `gas_origin_ptr_path _ _ (s,GG,tt) marks (OK t,G1,tn1)` (fn path =>
        irule (REWRITE_RULE [AND_IMP_INTRO] (MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO]
          bodyGhostSiteFragmentTheory.ghost_sites_placed_path_at_body_opcode) path))) >>
      qpat_assum `contract_inv mods exps ctx c cx` (irule_at Any) >>
@@ -931,7 +931,7 @@ Resume for_captured_storage_continue_rounds_cut_kept[cons]:
      conj_tac >- first_assum ACCEPT_TAC >>
      conj_tac >- (qpat_assum `Live H _ rs ee _ _ _` (irule_at Any)) >>
      conj_tac >-
-       (qpat_assum `gas_origin_ptr_path _ (s,g,tt) _ (OK _,_,_)`
+       (qpat_assum `gas_origin_ptr_path _ _ (s,g,tt) _ (OK _,_,_)`
          (mp_then (Pos hd) mp_tac gas_origin_ptr_path_dalloca_fmp_headroom) >> asm_rewrite_tac[]) >>
      conj_tac >- (simp[NoAsms,Abbr `Keep`] >> first_assum ACCEPT_TAC) >>
      first_assum ACCEPT_TAC) >>
@@ -1106,7 +1106,7 @@ Resume for_captured_storage_continue_rounds_cut_kept[head_cut]:
   rpt gen_tac >> strip_tac >>
   `ghost_sites_placed ctx G' t` by
     (qpat_assum `!D s GG tt marks t G1 tn1. _ ==> ghost_sites_placed ctx G1 t` irule >>
-     qpat_assum `gas_origin_ptr_path _ (s,g,tt) marks (OK t,G',tn')` (irule_at Any) >>
+     qpat_assum `gas_origin_ptr_path _ _ (s,g,tt) marks (OK t,G',tn')` (irule_at Any) >>
      rpt conj_tac >> first_assum ACCEPT_TAC) >>
   rpt (conj_tac >- first_assum ACCEPT_TAC) >>
   rename1 `read_result cx a ei = (INL v,ei)` >>

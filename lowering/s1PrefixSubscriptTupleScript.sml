@@ -16,7 +16,7 @@ Theorem subscript_tuple_vv_sim_prefix:
   expr_type obj = TupleT tys /\
   place_type cenv obj = ValPT (TupleT tys) /\
   post_value_type cenv obj = expr_type obj /\
-  expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  expr_vv_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
       cenv cx ty obj es /\
   expr_vv_sim_prefix (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
       cenv cx ty obj es ==>
@@ -58,7 +58,7 @@ Proof
   qpat_x_assum `expr_vv_sim_prefix _ _ _ _ obj _`
     (drule_all o REWRITE_RULE[expr_vv_sim_prefix_def, expr_vv_sim_full_pre_def]) >>
   strip_tac >>
-  qpat_x_assum `expr_vv_sim_full _ _ _ _ obj _`
+  qpat_x_assum `expr_vv_sim_full F _ _ _ _ obj _`
     (drule_all o REWRITE_RULE[expr_vv_sim_full_def]) >> strip_tac >>
   qabbrev_tac `Q = \(H : (bool # 256 word # type_value) list # num list)
     (res : eval_result + exception) ee (G : string |-> num # num) (tn : taint) t.

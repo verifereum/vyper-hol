@@ -116,7 +116,7 @@ Resume raw_log_topics_suffix_acc_prefix[head]:
     (fs[ci_mono_def] >> metis_tac[fragExecTheory.fn_has_code_split]) >>
   `body_expr_full_ok cx e /\ body_expr_prefix_ok cx e` by
     fs[body_exprs_full_ok_cons, body_exprs_prefix_ok_def] >>
-  `expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  `expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
      cenv cx (expr_type e) e es` by
     (irule (cj 1 body_expr_full_ok_simulations) >>
      conj_tac >- first_assum ACCEPT_TAC >>
@@ -134,7 +134,7 @@ Resume raw_log_topics_suffix_acc_prefix[head]:
        (mp_tac o REWRITE_RULE [expr_sim_prefix_def,expr_sim_full_pre_def]) >>
      disch_then (qspecl_then [`st0`,`sa`,`sm`,`shadow_sa`,`shadow_sm`,`op`,`s`,`G0`,`tn0`] mp_tac) >>
      simp[] >> disch_then irule >> first_assum ACCEPT_TAC) >>
-  qpat_x_assum `expr_sim_full _ _ _ _ _ _`
+  qpat_x_assum `expr_sim_full F _ _ _ _ _ _`
     (mp_tac o REWRITE_RULE [expr_sim_full_def]) >>
   disch_then (qspecl_then [`st0`,`sa`,`sm`,`shadow_sa`,`shadow_sm`,`op`,`s`,`G0`,`tn0`] mp_tac) >>
   (impl_tac >- (simp[] >> first_assum ACCEPT_TAC)) >>

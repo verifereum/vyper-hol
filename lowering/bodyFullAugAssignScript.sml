@@ -1235,7 +1235,7 @@ Proof
   asm "loadPost" (qspec_then `storage_trace_horizon st.storage_trace` mp_tac) >>
   (impl_tac >- first_assum ACCEPT_TAC) >> strip_tac >>
   `ghost_sites_placed ctx Gload u` by
-    (qpat_assum `gas_origin_ptr_path _ (v,Gtarget,tnt) [] (OK u,Gload,tnload)`
+    (qpat_assum `gas_origin_ptr_path F _ (v,Gtarget,tnt) [] (OK u,Gload,tnload)`
        (fn path =>
           let val rule = REWRITE_RULE [GSYM AND_IMP_INTRO] ghost_sites_placed_compiled_fragment
               val tail = PART_MATCH (fst o dest_imp) rule (concl path)

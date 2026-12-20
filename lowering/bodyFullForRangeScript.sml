@@ -3826,7 +3826,7 @@ Resume range_checked_entry_full[success]:
           gasOriginGhostSitePlacementTheory.ghost_sites_placed_jump_to,
           ghostSitePlacementTheory.ghost_sites_placed_inst_idx] >>
      irule gasOriginGhostSitePlacementTheory.inst_seq_ptr_ghost_sites_placed >>
-     qpat_assum `!D. inst_seq_ptr F D 0 ctx func PG GA tnA code s G' tn'`
+     qpat_assum `!D. inst_seq_ptr retaint D 0 ctx func PG GA tnA code s G' tn'`
        (qspec_then `ARB` (irule_at Any)) >>
      qpat_assum `run_inst_seq code s = OK u7` (irule_at Any) >>
      Cases_on `is_signed_type fty` >>

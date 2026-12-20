@@ -167,7 +167,7 @@ Resume grouped_omitted_initializers_mods[expression]:
   qpat_assum `body_expr_full_ok_mods mods exps cx e`
     (strip_assume_tac o ONCE_REWRITE_RULE [body_expr_full_ok_mods_def]) >>
   qpat_assum `!DF lo d PG src tops ctx shadow_ctx fn shfn ce env ty es.
-      _ ==> expr_sim_full_mods _ _ _ _ _ _ /\ _`
+      _ ==> expr_sim_full_mods F _ _ _ _ _ _ /\ _`
     (qspecl_then [`DF`,`0`,`NONE`,`PG`,`src`,`tops`,`ctx`,`shadow_ctx`,`fn`,`shfn`,
                   `ce with ce_vars := FEMPTY`,`env`,`ty`,`es`] mp_tac) >>
   impl_tac >- (rpt conj_tac >> FIRST_ASSUM ACCEPT_TAC) >>

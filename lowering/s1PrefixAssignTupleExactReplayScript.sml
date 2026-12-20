@@ -168,7 +168,7 @@ Resume tuple_assign_exact_residual_store_prefix[tail_placement]:
      mp_tac (Q.INST [`a` |-> `cur`, `b` |-> `sm`, `c` |-> `sb`, `d` |-> `sb`]
        tuple_code_interval_no_param) >> simp[cs_extends_refl]) >>
   `ghost_sites_placed ctx G1 t` by
-    (qpat_assum `gas_origin_ptr_path _ (u,Gu,tu) _ (OK t,G1,tn1)` (fn path =>
+    (qpat_assum `gas_origin_ptr_path _ _ (u,Gu,tu) _ (OK t,G1,tn1)` (fn path =>
        qpat_assum `contract_inv _ _ ctx cenv cx` (fn inv =>
          qpat_assum `cs_extends cur sm`
            (mp_then (Pat `cs_extends _ _`) mp_tac (MATCH_MP (MATCH_MP

@@ -189,14 +189,14 @@ Resume augassign_toplevel_immutable_prefix[rhs]:
      rpt strip_tac >> asm "loadPost" (drule_then strip_assume_tac) >> simp[]) >>
   `body_expr_full_ok cx e /\ body_expr_prefix_ok cx e` by
     (conj_tac >> first_assum irule >> rpt (first_assum (irule_at Any))) >>
-  `expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx aty e es` by
+  `expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx aty e es` by
     (irule (cj 1 (REWRITE_RULE [AND_IMP_INTRO] body_expr_full_ok_simulations)) >>
      rpt (first_assum (irule_at Any))) >>
   `expr_sim_prefix (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx aty e es` by
     (qpat_x_assum `body_expr_prefix_ok _ _`
        (mp_tac o CONJUNCT1 o ONCE_REWRITE_RULE [body_expr_prefix_ok_def]) >>
      metis_tac[]) >>
-  qpat_x_assum `expr_sim_full _ _ _ _ _ _`
+  qpat_x_assum `expr_sim_full F _ _ _ _ _ _`
     (mp_tac o REWRITE_RULE [expr_sim_full_eq]) >>
   disch_then (drule_then assume_tac) >>
   qpat_x_assum `gas_outcome_full_mods F _ cenv.ce_modules _ _ _ _ _ _` mp_tac >>

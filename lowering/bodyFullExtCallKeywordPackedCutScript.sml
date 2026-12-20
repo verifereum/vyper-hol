@@ -608,7 +608,7 @@ Resume extcall_request_keyword_packed_cut[packed]:
      simp_tac std_ss [] >>
      disch_then (fn eq => simp[NoAsms, eq, loweringShapeDefsTheory.added_insts_def])) >>
   `ghost_sites_placed ctx Gg zg` by
-    (qpat_assum `!H. valid_horizon _ _ H ke.storage_trace ==> gas_origin_ptr_path _ (z,G3,tn3) _ _ /\ _`
+    (qpat_assum `!H. valid_horizon _ _ H ke.storage_trace ==> gas_origin_ptr_path F _ (z,G3,tn3) _ _ /\ _`
        (qspec_then `pack_h` mp_tac) >>
      impl_tac >- simp[Abbr `pack_h`] >>
      disch_then (assume_tac o CONJUNCT1) >>
@@ -631,7 +631,7 @@ Resume extcall_request_keyword_packed_cut[packed]:
        qpat_assum `EVERY _ (added_insts s5 sb)` mp_tac >>
        simp[NoAsms, eq])) >>
   `alloca_inv zg` by
-    (qpat_assum `!H. valid_horizon _ _ H ke.storage_trace ==> gas_origin_ptr_path _ (z,G3,tn3) _ _ /\ _`
+    (qpat_assum `!H. valid_horizon _ _ H ke.storage_trace ==> gas_origin_ptr_path F _ (z,G3,tn3) _ _ /\ _`
        (qspec_then `pack_h` mp_tac) >>
      impl_tac >- simp[Abbr `pack_h`] >>
      strip_tac >>
@@ -639,7 +639,7 @@ Resume extcall_request_keyword_packed_cut[packed]:
        (ACCEPT_TAC o CONJUNCT2 o MATCH_MP stateRelProjTheory.stmt_state_rel_local_ptrs_alloca)) >>
   `ghost_sites_placed ctx Gf t_pack` by
     (first_assum (map_every assume_tac o CONJUNCTS o MATCH_MP (iffLR extcall_request_ready_def)) >>
-     qpat_assum `!D. gas_origin_ptr_path _ (zg,Gg,tng) [] (OK t_pack,Gf,tf)`
+     qpat_assum `!D. gas_origin_ptr_path F _ (zg,Gg,tng) [] (OK t_pack,Gf,tf)`
        (qspec_then `DF pack_h` assume_tac) >>
      drule_all_then ACCEPT_TAC bodyGhostSiteFragmentTheory.ghost_sites_placed_compiled_fragment) >>
   qexistsl_tac [`calldata`,`t_pack`,`Gf`,`tf`] >> asm_rewrite_tac[]

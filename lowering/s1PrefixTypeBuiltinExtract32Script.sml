@@ -66,7 +66,7 @@ Proof
        (qspecl_then [`s2`,`sh2`] mp_tac o REWRITE_RULE [gasShadowStateTheory.gas_shadow_compiles_def]) >>
      simp[]) >>
   `expr_body_pre cenv cx env src es'` by metis_tac[expr_body_pre_type_builtin_head] >>
-  `expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx (expr_type src) src es'` by
+  `expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx (expr_type src) src es'` by
     (`body_expr_full_ok cx src` by fs[body_exprs_full_ok_cons] >>
      drule_all body_expr_full_ok_simulations >> simp[]) >>
   `expr_sim_prefix (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx (expr_type src) src es'` by
@@ -77,7 +77,7 @@ Proof
     (mp_tac o REWRITE_RULE [expr_sim_prefix_def,expr_sim_full_pre_def]) >>
   disch_then (qspecl_then [`st0`,`sa`,`s1`,`shadow_sa`,`sh1`,`src_op`,`s0`,`G0`,`tn0`] mp_tac) >>
   impl_tac >- (simp[] >> metis_tac[]) >> strip_tac >>
-  qpat_x_assum `expr_sim_full _ _ _ _ src _`
+  qpat_x_assum `expr_sim_full F _ _ _ _ src _`
     (mp_tac o REWRITE_RULE [bodySimFullTheory.expr_sim_full_def]) >>
   disch_then (qspecl_then [`st0`,`sa`,`s1`,`shadow_sa`,`sh1`,`src_op`,`s0`,`G0`,`tn0`] mp_tac) >>
   impl_tac >- (simp[] >> metis_tac[]) >>
@@ -254,7 +254,7 @@ Resume extract32_expr_prefix_ok[offset_inputs]:
           `prefix_len` |-> `LENGTH (state_insts s1)`, `st` |-> `s1`, `src` |-> `Var sv`]
           ctorCallFreeMemoryTheory.opcode_every_bytestring_src) >>
         simp[ctorCallFreeRulesTheory.state_inst_suffix_def, rich_listTheory.DROP_LENGTH_NIL]) >>
-     qpat_assum `gas_origin_ptr_path _ (t,G1,tn1) [] (OK u,G2,tn2)` (fn path =>
+     qpat_assum `gas_origin_ptr_path _ _ (t,G1,tn1) [] (OK u,G2,tn2)` (fn path =>
        let
          val rule = REWRITE_RULE [GSYM AND_IMP_INTRO]
            bodyGhostSiteFragmentTheory.ghost_sites_placed_compiled_fragment
@@ -273,12 +273,12 @@ Resume extract32_expr_prefix_ok[offset_inputs]:
     metis_tac[bodyFullIfExpReachTheory.body_inv_no_phi] >>
   `!fn inst z. frag_reachable ctx func t fn inst z ==> dalloca_fmp_headroom inst z` by
     (qpat_assum `gas_origin_ptr_path F _ (s0,G0,tn0) _ (OK t,G1,tn1)`
-       (mp_then (Pat `gas_origin_ptr_path F _ _ _ _`) mp_tac
+       (mp_then (Pat `gas_origin_ptr_path _ _ _ _ _`) mp_tac
           bodyFullIfExpReachTheory.gas_origin_ptr_path_dalloca_fmp_headroom) >>
      simp[] >> metis_tac[]) >>
   `!fn inst z. frag_reachable ctx func u fn inst z ==> dalloca_fmp_headroom inst z` by
     (qpat_assum `gas_origin_ptr_path F _ (t,G1,tn1) [] (OK u,G2,tn2)`
-       (mp_then (Pat `gas_origin_ptr_path F _ _ _ _`) mp_tac
+       (mp_then (Pat `gas_origin_ptr_path _ _ _ _ _`) mp_tac
           bodyFullIfExpReachTheory.gas_origin_ptr_path_dalloca_fmp_headroom) >>
      simp[] >> metis_tac[]) >>
   simp[] >>

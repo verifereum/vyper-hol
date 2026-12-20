@@ -219,7 +219,7 @@ Resume abi_decode_bytes_case_observed_conditional[short]:
   qexistsl [`Abort Revert_abort stop_post`,`Gz`,`Tz`] >>
   conj_tac >- (gen_tac >> disch_tac >> first_assum MATCH_ACCEPT_TAC) >>
   conj_tac
-  >- (qpat_assum `!D. gas_origin_ptr_path _ (s,G,tn) [] (Abort Revert_abort stop_post,Gz,Tz)`
+  >- (qpat_assum `!D. gas_origin_ptr_path F _ (s,G,tn) [] (Abort Revert_abort stop_post,Gz,Tz)`
         (qspec_then `ARB` assume_tac) >>
       Q.SUBGOAL_THEN `n < w2n (mload a s) \/ e < a+32+w2n (mload a s)`
         assume_tac >- decide_tac >>
@@ -1217,7 +1217,7 @@ Resume abi_decode_bytes_case_observed_conditional[end_revert]:
   qexistsl [`Abort Revert_abort stop_post`,`Gz`,`Tz`] >>
   conj_tac >- (gen_tac >> disch_tac >> first_assum MATCH_ACCEPT_TAC) >>
   conj_tac
-  >- (qpat_assum `!D. gas_origin_ptr_path _ (s,G,tn) [] (Abort Revert_abort stop_post,Gz,Tz)`
+  >- (qpat_assum `!D. gas_origin_ptr_path F _ (s,G,tn) [] (Abort Revert_abort stop_post,Gz,Tz)`
         (qspec_then `ARB` assume_tac) >>
       Q.SUBGOAL_THEN `n < w2n (mload a s) \/ e < a+32+w2n (mload a s)`
         assume_tac >- (disj2_tac >> qpat_assum `Abbrev (c = _)`

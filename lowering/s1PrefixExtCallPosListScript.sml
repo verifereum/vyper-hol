@@ -286,7 +286,7 @@ Resume extcall_request_positional_packing_prefix[packing_bind]:
      `!bb. MEM bb func.fn_blocks ==> phi_prefix_length bb.bb_instructions = 0` by
        (rpt strip_tac >> metis_tac[bodyFullIfExpReachTheory.body_inv_no_phi]) >>
      qpat_assum `gas_origin_ptr_path F _ (s0,G0,tn0) _ (OK t,_,_)`
-       (mp_then (Pat `gas_origin_ptr_path F _ _ _ _`) mp_tac
+       (mp_then (Pat `gas_origin_ptr_path _ _ _ _ _`) mp_tac
           bodyFullIfExpReachTheory.gas_origin_ptr_path_dalloca_fmp_headroom) >>
      metis_tac[]) >>
   irule gas_prefix_full_bind >>

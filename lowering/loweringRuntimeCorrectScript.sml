@@ -818,7 +818,7 @@ Proof
      `alloca_inv entry` by
        (irule venomMemPropsTheory.alloca_inv_empty >>
         fs[Abbr `entry`, initial_venom_state_rel_def]) >>
-     qpat_assum `gas_origin_ptr_path _ (entry,FEMPTY,entry_taint) _ (OK s_b,G_b,tn_b)`
+     qpat_assum `gas_origin_ptr_path _ _ (entry,FEMPTY,entry_taint) _ (OK s_b,G_b,tn_b)`
        (mp_tac o MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO]
                              gas_origin_ptr_path_empty_ghost_sites_placed)) >>
      simp[]) >>

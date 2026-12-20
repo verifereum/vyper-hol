@@ -96,11 +96,11 @@ Resume abi_decode_complex_prefix_observed_slice[reject]:
     fs[EVERY_MEM] >>
   `!obs. fn_has_code start sb obs ==> gas_path ctx obs s 0 (Abort Revert_abort t)` by
     (qpat_assum `?H. V H` strip_assume_tac >>
-     qpat_assum `!H. V H ==> gas_origin_ptr_path _ _ _ (Abort Revert_abort t,_,_)`
+     qpat_assum `!H. V H ==> gas_origin_ptr_path F _ _ _ (Abort Revert_abort t,_,_)`
        (drule_then assume_tac) >>
-     qpat_assum `gas_origin_ptr_path _ (s,G,tn) [] (Abort Revert_abort t,Gf,tnf)`
+     qpat_assum `gas_origin_ptr_path _ _ (s,G,tn) [] (Abort Revert_abort t,Gf,tnf)`
        (fn th =>
-         let val dead = fst (pairSyntax.dest_pair (hd (snd (strip_comb (concl th)))))
+         let val dead = fst (pairSyntax.dest_pair (List.nth (snd (strip_comb (concl th)), 1)))
          in mp_tac (INST [mk_var ("D",type_of dead) |-> dead]
            (Q.INST [`sa` |-> `start`, `code` |-> `emitted_insts start sb`,
              `t` |-> `raw`, `r` |-> `t`, `sb` |-> `sb`, `fn` |-> `fn`]

@@ -4158,7 +4158,7 @@ val linked_registered_return_frame_tac =
          conj_tac >> first_assum ACCEPT_TAC) >>
      qpat_assum `nr ==> cx.nonreentrant_slot = SOME global_nonreentrant_slot /\ _`
        (fn guard => qpat_assum `nr` (ACCEPT_TAC o CONJUNCT1 o MATCH_MP guard))) >>
-  `frame_ret_ok_full_mods mods
+  `frame_ret_ok_full_mods F mods
        ((\H. cx_dead H cx),0,NONE,unit.cu_context,shadow_unit.cu_context,[],fn,shadow_fn)
        cx RetQ registered_env ret` by
     linked_return_frame_tac `RetQ` `registered_env` `cx` `ret`
@@ -4489,9 +4489,9 @@ val linked_registered_placement_tac =
        (irule venomMemPropsTheory.alloca_inv_empty >>
         qpat_assum `initial_venom_state_rel_mods mods am tx vs` mp_tac >>
         simp[NoAsms,Abbr `start`,initial_venom_state_rel_mods_def]) >>
-     qpat_assum `!D. gas_origin_ptr_path _ (_,FEMPTY,entry_taint) _ (OK s_b,G_b,tn_b)`
+     qpat_assum `!D. gas_origin_ptr_path _ _ (_,FEMPTY,entry_taint) _ (OK s_b,G_b,tn_b)`
        (qspec_then `(ARB : dead)`
-         (mp_then (Pat `gas_origin_ptr_path _ _ _ _`) mp_tac
+         (mp_then (Pat `gas_origin_ptr_path _ _ _ _ _`) mp_tac
            gas_origin_ptr_path_empty_ghost_sites_placed)) >>
      impl_tac >- (conj_tac >> first_assum ACCEPT_TAC) >>
      disch_then ACCEPT_TAC);
@@ -11295,7 +11295,7 @@ Resume linked_runtime_dispatched_readings_certificate[linked_grouped_default_omi
          `default_env.ce_return_pc = NONE`, `default_env.ce_return_buf = NONE`]) >>
      rpt conj_tac >> first_assum ACCEPT_TAC) >>
   `ghost_sites_placed unit.cu_context Gsupplied supplied` by
-    (qpat_assum `!D explicit. gas_origin_ptr_path _ (start,FEMPTY,entry_taint) []
+    (qpat_assum `!D explicit. gas_origin_ptr_path _ _ (start,FEMPTY,entry_taint) []
           (OK supplied,Gsupplied,tnsupplied)`
        (qspecl_then [`ARB`,`ARB`] (mp_then Any irule gas_origin_ptr_path_empty_ghost_sites_placed)) >>
      rpt conj_tac >> first_assum ACCEPT_TAC) >>
@@ -13531,7 +13531,7 @@ Resume linked_runtime_dispatched_readings_certificate[linked_grouped_default_loc
     external_call_result_rel_mods H mods exps ret cx.txn
       (INL v', finalize_pending_deletions
         (abstract_machine_from_state cx.sources am.exports cx.layouts us), us.requests) r` >>
-  `frame_ret_ok_full_mods mods
+  `frame_ret_ok_full_mods F mods
       ((\H. cx_dead H cx),0,NONE,unit.cu_context,shadow_unit.cu_context,[],fn,shfn)
       cx RetQ registered_env ret` by
     (simp_tac bool_ss [Abbr `RetQ`] >>

@@ -58,7 +58,7 @@ Proof
        simp[GSYM storage_trace_domain_def] >>
      qpat_assum `!H. valid_horizon cx st0 H src.storage_trace ==> stmt_state_rel _ _ _ _ _ _ s /\ _`
        (drule_then (ACCEPT_TAC o CONJUNCT2 o MATCH_MP stmt_state_rel_local_ptrs_alloca o CONJUNCT1))) >>
-  qpat_assum `gas_origin_ptr_path _ (s,G,tn) marks (OK s2,G2,tn2)` (fn path =>
+  qpat_assum `gas_origin_ptr_path _ _ (s,G,tn) marks (OK s2,G2,tn2)` (fn path =>
     qpat_assum `contract_inv mods exps ctx cenv cx` (fn inv =>
       qpat_assum `cs_extends c c2`
         (mp_then (Pat `cs_extends _ _`) mp_tac (MATCH_MP (MATCH_MP

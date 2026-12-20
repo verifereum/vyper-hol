@@ -326,7 +326,7 @@ Resume target_subscript_sim_prefix[index_pre]:
     (`?s p s'. eval_base_place cx bt s = (INL p,s')` suffices_by
        (disch_tac >> fs[body_base_target_full_ok_def, body_base_target_prefix_ok_def]) >>
      qpat_assum `eval_base_place cx bt _ = (INL pv,mid1)` (irule_at Any)) >>
-  `expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx (expr_type e) e mid1 /\
+  `expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx (expr_type e) e mid1 /\
    expr_sim_prefix (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx (expr_type e) e mid1` by
     (conj_tac
      >- (irule (cj 1 body_expr_full_ok_simulations) >>
@@ -367,7 +367,7 @@ Resume target_subscript_sim_prefix[index_run]:
     (qpat_x_assum `expr_sim_prefix _ _ _ _ _ _` (mp_tac o REWRITE_RULE[expr_sim_prefix_def]) >>
      disch_then (qspecl_then [`st0`,`sm`,`sn`,`shadow_sm`,`shadow_sn`,`iop`,`t1`,`G1`,`tn1`] mp_tac) >>
      (impl_tac >- (asm_rewrite_tac[expr_sim_full_pre_def])) >> simp[]) >>
-  qpat_x_assum `expr_sim_full _ _ _ _ _ _` (mp_tac o REWRITE_RULE[expr_sim_full_def]) >>
+  qpat_x_assum `expr_sim_full F _ _ _ _ _ _` (mp_tac o REWRITE_RULE[expr_sim_full_def]) >>
   disch_then (qspecl_then [`st0`,`sm`,`sn`,`shadow_sm`,`shadow_sn`,`iop`,`t1`,`G1`,`tn1`] mp_tac) >>
   (impl_tac >- asm_rewrite_tac[]) >>
   qpat_assum `cenv.ce_modules = [(NONE,cx_tops cx)]` (fn pin =>

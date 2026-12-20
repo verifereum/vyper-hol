@@ -14,7 +14,7 @@ Proof
 QED
 
 Theorem slice_length_terminal_prefix[local]:
-  expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) ce cx ty len mid /\
+  expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) ce cx ty len mid /\
   expr_sim_prefix (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) ce cx ty len mid /\
   expr_sim_full_pre (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) ce cx ty len mid
     (st0,sd,se,shadow_sd,shadow_se,lop,t,G,tn) ==>

@@ -18,7 +18,7 @@ Theorem intcall_args_preallocation_placement:
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   irule ghost_sites_placed_compiled_fragment >>
-  qpat_assum `gas_origin_ptr_path _ _ [] _` (irule_at Any) >>
+  qpat_assum `gas_origin_ptr_path F _ _ [] _` (irule_at Any) >>
   qpat_assum `contract_inv _ _ ctx cenv cx` (irule_at Any) >>
   qpat_assum `fn_has_code sa sb func` (irule_at Any) >>
   asm_rewrite_tac[] >>

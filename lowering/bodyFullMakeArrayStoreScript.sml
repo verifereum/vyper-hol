@@ -980,7 +980,7 @@ Resume make_array_slot_full_bundled[aggregate_store]:
   mp_tac (Q.INST [`sa` |-> `sc`, `s` |-> `z`, `G` |-> `G'`, `tn` |-> `tn'`,
     `xd` |-> `out`, `dw` |-> `n2w (base+off)`,
     `sty` |-> `lowered_value_type cenv e`, `tenv` |-> `get_tenv cx`,
-    `explicit` |-> `gas_explicit_sites ctx shadow_ctx`]
+    `explicit` |-> `gas_explicit_sites ctx shadow_ctx`, `retaint` |-> `F`]
     compile_store_memory_origin_ptr_path) >>
   (impl_tac >- (simp[] >> first_assum ACCEPT_TAC)) >> strip_tac >>
   qpat_assum `w2n (n2w (base+off):bytes32) = base+off`
@@ -1072,7 +1072,7 @@ Resume make_array_slot_full_bundled[finish_placement]:
      qpat_assum `emit_op ADD _ sm = _` (irule_at Any) >>
      qpat_assum `unwrap_value cenv vv sn = _` (irule_at Any) >>
      qpat_assum `compile_store_memory cenv src dst dty _ sc = ((),sb)` (irule_at Any)) >>
-  qpat_assum `!H. valid_horizon _ _ H ee.storage_trace ==> gas_origin_ptr_path _ (t,G1,tn1) [] (OK u,Gf,tnf)`
+  qpat_assum `!H. valid_horizon _ _ H ee.storage_trace ==> gas_origin_ptr_path F _ (t,G1,tn1) [] (OK u,Gf,tnf)`
     (qspec_then `storage_trace_horizon ee.storage_trace` (drule_then (fn path =>
        qpat_assum `contract_inv mods exps ctx cenv cx` (fn inv =>
          mp_tac (MATCH_MP (MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO]

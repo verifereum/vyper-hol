@@ -614,9 +614,9 @@ Resume extcall_return_full_lo_frame[has_horizon]:
       disch_then (qspec_then `PG` (qx_choosel_then [`u`,`Gu`,`tu`] strip_assume_tac)) >>
       `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (t,G,tn) [] (OK u,Gu,tu)` by
         (qx_gen_tac `D` >>
-         qpat_assum `!D. gas_origin_ptr_path _ (t,G,tn) [] (OK u0,Gsize,tsize)`
+         qpat_assum `!D. gas_origin_ptr_path _ _ (t,G,tn) [] (OK u0,Gsize,tsize)`
            (qspec_then `D` mp_tac) >>
-         qpat_assum `!D explicit. gas_origin_ptr_path _ (u0,Gsize,tsize) [] (OK u,Gu,tu)`
+         qpat_assum `!D explicit. gas_origin_ptr_path _ _ (u0,Gsize,tsize) [] (OK u,Gu,tu)`
            (qspecl_then [`D`,`explicit`] mp_tac) >>
          POP_ASSUM_LIST (K ALL_TAC) >>
          metis_tac[gas_origin_ptr_path_append,listTheory.APPEND]) >>
@@ -671,7 +671,7 @@ Resume extcall_return_full_lo_frame[has_horizon]:
       `alloca_history func u /\ wb_frame cenv es ee sa s0 u /\
        s0.vs_alloca_next <= u.vs_alloca_next` by
         (conj_tac >-
-           (qpat_assum `!D. gas_origin_ptr_path _ (t,G,tn) [] (OK u,Gu,tu)`
+           (qpat_assum `!D. gas_origin_ptr_path _ _ (t,G,tn) [] (OK u,Gu,tu)`
               (qspec_then `ARB:dead`
                 (mp_then Any mp_tac bodyFullPathHistoryTheory.body_full_path_alloca_history)) >>
             simp[]) >>

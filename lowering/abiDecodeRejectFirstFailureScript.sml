@@ -129,7 +129,7 @@ Proof
   `!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK loaded,HG,th)` by
     (rpt gen_tac >> simp[Abbr `loaded`, NoAsms] >>
-     qpat_assum `!D lower explicit ctx' f. _ ==> gas_origin_ptr_path _ _ _ _`
+     qpat_assum `!D lower explicit ctx' f. _ ==> gas_origin_ptr_path _ _ _ _ _`
        (qspecl_then [`D`, `lo`, `explicit`, `ctx`, `func`] mp_tac) >>
      simp[w2n_n2w]) >>
   `eval_operand value loaded = SOME (abi_decode_load MLOAD (n2w (B+p):bytes32) s) /\

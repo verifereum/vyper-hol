@@ -145,7 +145,7 @@ Resume binary_word_builtin_sim_prefix[bind]:
          (simp[Abbr `pow_source`, vyperStateTheory.bind_def] >> rpt gen_tac >>
           BasicProvers.EVERY_CASE_TAC >> simp[]) >>
        drule gas_prefix_full_state_cong >> disch_then (fn th => simp[th])) >>
-  qpat_x_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _` mp_tac >>
+  qpat_x_assum `gas_outcome_full_mods F _ _ _ _ _ _ _ _` mp_tac >>
   simp[GSYM gasOutcomeFullTheory.gas_outcome_full_singleton_def] >> strip_tac >>
   qmatch_asmsub_abbrev_tac `gas_outcome_full F cfg tops0 cx st0 src start leftQ leftR` >>
   `gas_outcome_full F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
@@ -158,7 +158,7 @@ Resume binary_word_builtin_sim_prefix[bind]:
      simp[Abbr `cfg`, Abbr `start`] >> rpt gen_tac >> strip_tac >> conj_tac
      >- (drule fragGasOriginPtrExecTheory.gas_origin_ptr_path_exec >>
          simp[fragExecTheory.exit_result_def]) >>
-     qpat_assum `gas_origin_ptr_path _ (s0,G0,tn0) _ (OK t,_,_)` (fn path =>
+     qpat_assum `gas_origin_ptr_path _ _ (s0,G0,tn0) _ (OK t,_,_)` (fn path =>
        qpat_assum `!bb. MEM bb func.fn_blocks ==> _` (fn no_phi =>
          qpat_assum `!fn i u. frag_reachable ctx func s0 fn i u ==> _` (fn headroom =>
            ACCEPT_TAC (MATCH_MP gas_origin_ptr_path_dalloca_fmp_headroom

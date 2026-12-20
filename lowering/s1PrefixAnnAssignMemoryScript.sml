@@ -26,8 +26,8 @@ Theorem annassign_memory_prefix_execution:
     arg_type_fits (lowered_value_type cenv e) (expr_type e)) /\
   (!sa ce r ty. declare_local cenv id typ sa = (ce,r) ==>
     body_inv tops ctx ce cx /\ expr_body_pre ce cx env e es /\
-    expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) ce cx ty e es /\
-    expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) ce cx ty e es) /\
+    expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) ce cx ty e es /\
+    expr_vv_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) ce cx ty e es) /\
   (!sa ce r ty. declare_local cenv id typ sa = (ce,r) ==>
     body_inv tops ctx ce cx /\ expr_body_pre ce cx env e es /\
     expr_sim_prefix (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) ce cx ty e es /\

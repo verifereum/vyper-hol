@@ -50,7 +50,7 @@ Proof
           supported_expr_exists_def, supported_exprs_exists_every] >>
      strip_tac >> rpt conj_tac >- metis_tac[expr_sim_inv_split_def] >>
      metis_tac[]) >>
-  `expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  `expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
       cenv cx (expr_type e) e es` by
     (gvs[body_exprs_full_ok_cons, body_exprs_full_ok_nil] >>
      metis_tac[body_expr_full_ok_simulations]) >>
@@ -87,7 +87,7 @@ Proof
   drule_all raw_revert_layout_shadow >> strip_tac >>
   `gas_admissible (bind (eval_expr cx e) (read_result cx)) expr_res_ok es` by
     metis_tac[expr_body_pre_gas_admissible] >>
-  qpat_x_assum `expr_sim_full _ _ _ _ e _` mp_tac >>
+  qpat_x_assum `expr_sim_full F _ _ _ _ e _` mp_tac >>
   rewrite_tac[expr_sim_full_def] >>
   disch_then (qspecl_then [`st0`, `sa`, `sm`, `shadow_sa`, `ssm`, `data`,
     `s0`, `G0`, `tn0`] mp_tac) >>

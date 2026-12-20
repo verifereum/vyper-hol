@@ -112,7 +112,7 @@ Proof
      simp[] >> conj_tac
      >- (qexists_tac `Assign (BaseTarget t) e` >> simp[supported_stmt_expr_exists_def]) >>
      qexistsl_tac [`ctx`,`tops`] >> simp[]) >>
-  `expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  `expr_vv_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
       cenv cx (expr_type e) e es` by
     (irule (cj 2 body_expr_full_ok_simulations) >> simp[] >>
      qexistsl_tac [`env`,`tops`] >> simp[]) >>
@@ -138,7 +138,7 @@ Proof
        (qspecl_then [`st0`,`sa`,`sr`,`shadow_sa`,`tr`,`vv0`,`s0`,`G0`,`tn0`] mp_tac o
         REWRITE_RULE [expr_vv_sim_prefix_def,expr_vv_sim_full_pre_def]) >>
      disch_then irule >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
-  qpat_x_assum `expr_vv_sim_full _ _ _ _ _ _`
+  qpat_x_assum `expr_vv_sim_full F _ _ _ _ _ _`
     (qspecl_then [`st0`,`sa`,`sr`,`shadow_sa`,`tr`,`vv0`,`s0`,`G0`,`tn0`] mp_tac o
      REWRITE_RULE [expr_vv_sim_full_def]) >>
   (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
@@ -313,7 +313,7 @@ Resume body_assign_residual_value_from_target[snapshot]:
         mp_tac (Q.SPECL [`cenv`, `T`, `vv_with_type (lowered_value_type cenv e) vv0`, `sr`]
           exprLoweringPropsTheory.ci_mono_compile_snapshot_vv) >>
         simp[ci_mono_def]) >>
-     qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path _ (s,G,tn) [] (OK u,Gu,tnu) /\ _`
+     qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path _ _ (s,G,tn) [] (OK u,Gu,tnu) /\ _`
        (qspec_then `storage_trace_horizon mid.storage_trace` mp_tac) >>
      (impl_tac >- fs[storage_trace_domain_def]) >>
      disch_then (fn th =>

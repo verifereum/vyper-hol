@@ -132,7 +132,7 @@ Theorem array_prepare_observe_revert[local]:
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   `fn_has_code start guard_st fn` by simp[] >>
-  qpat_assum `!D explicit. gas_origin_ptr_path _ _ _ _`
+  qpat_assum `!D explicit. gas_origin_ptr_path F _ _ _ _`
     (qspecl_then [`ARB`,`ARB`] assume_tac) >>
   mp_tac (Q.INST [`src` |-> `sp`, `hi` |-> `hp`, `sa` |-> `start`,
     `sb` |-> `guard_st`, `max_count` |-> `maxn`, `h` |-> `e`,

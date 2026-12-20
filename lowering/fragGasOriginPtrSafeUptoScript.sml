@@ -181,7 +181,8 @@ Proof
     metis_tac[step_preserves_control_flow] >>
   `!fuel. ghost_step F fuel ctx PG G tn inst s =
           (step_prov PG G inst s', step_taint inst s s' tn)` by
-    metis_tac[ghost_step_non_invoke] >>
+    metis_tac[SRULE [ptrDisciplineTheory.mode_step_taint_false]
+      (Q.INST [`retaint` |-> `F`] ghost_step_non_invoke)] >>
   conj_tac
   >- (strip_tac >> qpat_x_assum `run_safe _ _ _ _ _ _ _ _` mp_tac >>
       simp[run_safe_def, ptr_safe_run_def] >> rpt strip_tac >>
@@ -458,7 +459,8 @@ Proof
     metis_tac[step_inst_non_invoke_fuel] >>
   `!fe. ghost_step F fe ctx PG G tn inst s =
         (step_prov PG G inst s', step_taint inst s s' tn)` by
-    metis_tac[ghost_step_non_invoke] >>
+    metis_tac[SRULE [ptrDisciplineTheory.mode_step_taint_false]
+      (Q.INST [`retaint` |-> `F`] ghost_step_non_invoke)] >>
   drule_all focus_at_first >> strip_tac >> gvs[] >>
   drule gas_origin_ptr_edge_common_fuel >>
   disch_then (CONJUNCTS_THEN2 assume_tac

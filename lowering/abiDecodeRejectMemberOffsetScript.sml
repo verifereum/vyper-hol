@@ -165,7 +165,7 @@ Resume malformed_dynamic_member_offset_cut[prefix]:
     (gen_tac >>
      mp_tac (Q.INST [`D` |-> `empty_dead`, `explicit` |-> `explicit`,
        `code` |-> `emitted_insts sa c2`, `t` |-> `stop with vs_inst_idx := s.vs_inst_idx`,
-       `G'` |-> `H`, `tn'` |-> `tn1`, `bb` |-> `bb`]
+       `G'` |-> `H`, `tn'` |-> `tn1`, `bb` |-> `bb`, `retaint` |-> `F`]
        (SPEC_ALL run_inst_seq_origin_ptr_lift)) >>
      impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
      disch_then (mp_tac o CONJUNCT1) >>

@@ -398,7 +398,7 @@ Resume annassign_other_typed_full_execution[pure]:
       qpat_assum `compile_assign_value cenv' _ _ _ _ _ _ _ _ b = ((),sb)`
         (mp_then Any mp_tac ghost_sites_placed_compile_assign_value) >>
       disch_then (fn th =>
-        qpat_assum `!D. gas_origin_ptr_path _ (t,G1,tn1) [] (OK u,Gu,tu)`
+        qpat_assum `!D. gas_origin_ptr_path F _ (t,G1,tn1) [] (OK u,Gu,tu)`
           (qspec_then `DF H` (mp_then Any mp_tac th))) >>
       disch_then (fn th => qpat_assum `contract_inv mods exps ctx cenv cx`
         (mp_then Any mp_tac th)) >>

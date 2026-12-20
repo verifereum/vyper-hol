@@ -214,7 +214,7 @@ Proof
   disch_then (drule_at (Pat `allocas_from _ _`)) >>
   disch_then (drule_at (Pat `fn_has_code _ _ _`)) >>
   disch_then (drule_at (Pat `ctx_has_dalloca _ ==> allocas_below_fmp _`)) >>
-  disch_then (qspecl_then [`explicit`,`PG`] mp_tac) >>
+  disch_then (qspecl_then [`retaint`,`explicit`,`PG`] mp_tac) >>
   (impl_tac >- (simp[] >> rpt conj_tac >> first_assum ACCEPT_TAC)) >>
   strip_tac >>
   `alloca_history func t'` by
@@ -3293,10 +3293,11 @@ Proof
      simp[]) >>
   drule_all (INST_TYPE [``:'b`` |-> ``:256``]
     bodyFullAllocaFreshTheory.alloc_buffer_origin_ptr_path_with_raw_endpoint) >>
-  disch_then (qspecl_then [`tn1`,`gas_explicit_sites ctx shadow_ctx`,`PG`,`G1`]
+  disch_then (qspecl_then [`tn1`,`F`,`gas_explicit_sites ctx shadow_ctx`,`PG`,`G1`]
     (qx_choose_then `aq` (qx_choose_then `aw` (qx_choose_then `at`
       (qx_choose_then `aG` (qx_choose_then `atn`
-        (qx_choose_then `araw` strip_assume_tac))))))) >>
+        (qx_choose_then `araw` (strip_assume_tac o PURE_REWRITE_RULE
+          [ptrDisciplineTheory.mode_step_taint_false, AND_CLAUSES, OR_CLAUSES])))))))) >>
   `!op. IS_SOME (eval_operand op t) ==> IS_SOME (eval_operand op at)` by
     (qpat_assum `at = araw with vs_inst_idx := _` mp_tac >>
      qpat_assum `run_inst_seq (emitted_insts ci ca) t = OK araw` mp_tac >>
@@ -5030,7 +5031,8 @@ Proof
              rich_listTheory.IS_PREFIX_APPEND,
              DROP_APPEND1, DROP_APPEND2]) >>
       qpat_assum `compile_store_bytestring (Var src) (Var aq) cu = ((),cs)`
-        (mp_then Any mp_tac bodyFullAllocGenericTheory.compile_store_bytestring_origin_ptr_path) >>
+        (mp_then Any mp_tac (Q.INST [`retaint` |-> `F`]
+          bodyFullAllocGenericTheory.compile_store_bytestring_origin_ptr_path)) >>
       disch_then (drule_at (Pat `lookup_var _ _ = SOME _`)) >>
       disch_then (drule_at (Pat `lookup_var _ _ = SOME _`)) >>
       disch_then (drule_at (Pat `mload _ _ = _`)) >>
@@ -6036,14 +6038,18 @@ Proof
     (qpat_assum `ctx_has_dalloca ctx ==> !pre i post u. _` mp_tac >>
      simp[listTheory.APPEND_ASSOC]) >>
   disch_then (qx_choose_then `j` strip_assume_tac) >>
-  `!D. ?G' tn'. inst_seq_ptr retaint D 0 ctx fn PG G tn code s G' tn'` by
+  `EVERY (\i. i.inst_opcode <> ALLOCA) code` by
+    (Cases_on `view` >>
+     simp[Abbr `code`, transientLockPropsTheory.transient_lock_code_def,
+          emitHelperPropsTheory.mk_inst_opcode]) >>
+  `!D. ?G' tn'. inst_seq_ptr F D 0 ctx fn PG G tn code s G' tn'` by
     (gen_tac >> simp[Abbr `code`] >>
      irule transientLockPtrTheory.transient_lock_abort_ptr_ghost >> simp[]) >>
-  qpat_assum `!D. ?G' tn'. inst_seq_ptr retaint D 0 _ _ _ _ _ _ _ G' tn'`
+  qpat_assum `!D. ?G' tn'. inst_seq_ptr F D 0 _ _ _ _ _ _ _ G' tn'`
     (qspec_then `ARB` (qx_choose_then `J` (qx_choose_then `tj` assume_tac))) >>
-  `!D. inst_seq_ptr retaint D lo ctx fn PG G tn code s J tj` by
+  `!D. inst_seq_ptr F D lo ctx fn PG G tn code s J tj` by
     (gen_tac >>
-     qpat_assum `!D. ?G' tn'. inst_seq_ptr retaint D 0 _ _ _ _ _ _ _ G' tn'`
+     qpat_assum `!D. ?G' tn'. inst_seq_ptr F D 0 _ _ _ _ _ _ _ G' tn'`
        (qspec_then `D` (qx_choose_then `J1` (qx_choose_then `tk` assume_tac))) >>
      `J1 = J /\ tk = tj` by
        (irule fragGasSeqPtrTheory.inst_seq_ptr_ghost_unique >> metis_tac[]) >>
@@ -6078,7 +6084,7 @@ Proof
   rpt gen_tac >>
   qpat_assum `!D lo explicit PG G tn HG th. _ ==> _`
     (qspecl_then [`D`,`lo`,`explicit`,`PG`,`G`,`tn`,`J`,`tj`] mp_tac) >>
-  simp[Abbr `a`]
+  simp[Abbr `a`, fragGasSeqPtrTheory.inst_seq_ptr_non_alloca]
 QED
 
 Theorem args_lock_abort_callee[local]:
@@ -6108,7 +6114,7 @@ Proof
       qpat_assum `!H. valid_horizon _ _ H _ ==> _` drule >>
       DISCH_THEN (MAP_EVERY ASSUME_TAC o CONJUNCTS) >>
       drule_all args_transient_lock_abort_origin_ptr >>
-      disch_then (qspecl_then [`MAP (op_prov G) ops`, `Gs`]
+      disch_then (qspecl_then [`retaint`, `MAP (op_prov G) ops`, `Gs`]
         (qx_choose_then `t` (qx_choose_then `G'` (qx_choose_then `tn'`
           (MAP_EVERY ASSUME_TAC o CONJUNCTS))))) >>
       qexistsl_tac [`Abort (if tload (n2w key) s = 1w
@@ -6275,7 +6281,7 @@ Proof
   `!loc. ce.ce_return_buf = SOME loc ==> ?off sz. loc = MemLoc off sz` by metis_tac[] >>
   `!loc. ce.ce_return_pc = SOME loc ==> ?off sz. loc = MemLoc off sz` by metis_tac[] >>
   drule_all (Q.INST [`es` |-> `ed with scopes := [penv]`, `G` |-> `FEMPTY`,
-    `explicit` |-> `gas_explicit_sites ctx shadow_ctx`]
+    `explicit` |-> `gas_explicit_sites ctx shadow_ctx`, `retaint` |-> `F`]
     intCallInterleavedPrologueTheory.intcall_interleaved_prologue) >>
   disch_then (qspec_then `shadow_ctx`
     (qx_choosel_then [`pc_end`,`mid`,`J`,`tj`,`mr`] (map_every assume_tac o CONJUNCTS))) >>
@@ -6309,7 +6315,8 @@ Proof
        (qpat_assum `!aid. aid IN FDOM mid.vs_allocas ==> aid < pc_end.cs_next_id`
           (qspec_then `pc_end.cs_next_id` mp_tac) >>
         simp[NoAsms, prim_recTheory.LESS_REFL]) >>
-     drule_all (Q.INST [`G` |-> `J`, `tn` |-> `tj`, `PG` |-> `PGc`]
+     drule_all (Q.INST [`G` |-> `J`, `tn` |-> `tj`, `PG` |-> `PGc`,
+       `retaint` |-> `F`]
        intCallPrologueScratchTheory.intcall_callee_scratch_joint) >>
      disch_then (qspecl_then [`tj`,`PGc`,`J`]
        (qx_choosel_then [`s`,`Gs`,`ts`] (map_every assume_tac o CONJUNCTS))) >>
@@ -7767,7 +7774,7 @@ Theorem intcall_args_supplied_stage_setup:
     type_memory_bytes cenv ret < 2 ** 64 /\ rc' <= 2 /\ rbs < 2 ** 64 /\
     allocas_from lo s0 /\ lo <= s0.vs_alloca_next /\
     buf_n = (if 0 < rc' then 32 * rc' else rbs) /\ buf_n < dimword (:256) /\
-    (!D. gas_origin_ptr_path retaint (D,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+    (!D. gas_origin_ptr_path F (D,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
           (s0,G0,tn0) [] (OK entry,Ga,tna)) /\
     (0 < rc' \/ 0 < rbs ==>
        ?rb q (w:bytes32). compile_alloc_buffer buf_n sa = (rb,st2) /\
@@ -8133,7 +8140,7 @@ Proof
        (drule_then strip_assume_tac) >>
      drule_then ACCEPT_TAC bodyFullHashKeccakFixedTheory.stmt_state_rel_allocas_below_fmp) >>
   `!fn inst u. frag_reachable ctx func entry fn inst u ==> dalloca_fmp_headroom inst u` by
-    (qpat_assum `!D. gas_origin_ptr_path retaint _ (s0,G0,tn0) [] (OK entry,Ga,tna)`
+    (qpat_assum `!D. gas_origin_ptr_path F _ (s0,G0,tn0) [] (OK entry,Ga,tna)`
        (qspec_then `(ARB : dead)` (fn path =>
          qpat_assum `!bb. MEM bb func.fn_blocks ==> phi_prefix_length _ = 0` (fn no_phi =>
            qpat_assum `!fn i u. frag_reachable ctx func s0 fn i u ==> _`
@@ -8277,7 +8284,7 @@ Theorem intcall_args_after_defaults_data:
   (rc' = 0 /\ rbs = 0 ==> ?ignored. st2 = sa /\
      emit_void INVOKE (Label ilabel::(sup_ops ++ def_ops)) st3 = (ignored,sm) /\
      vv = StackValue (cenv.ce_func_return_type (nsid_to_string (src,name))) (Lit 0w)) /\
-  (!D. gas_origin_ptr_path retaint (D,lo,explicit,ctx,func,PG)
+  (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
        (s0,G0,tn0) [] (OK entry,Ga,tna)) /\
   (0 < rc' \/ 0 < rbs ==> ?rb q (w:bytes32).
      compile_alloc_buffer (if 0 < rc' then 32 * rc' else rbs) sa = (rb,st2) /\
@@ -8477,11 +8484,11 @@ Proof
        (fn th => pure_once_rewrite_tac[GSYM th]) >>
      first_assum ACCEPT_TAC) >>
   `!inst. active_inst func inst u ==> frag_reachable ctx func s0 func inst u` by
-    (qpat_assum `!D. gas_origin_ptr_path retaint _ (s0,G0,tn0) [] (OK entry,Ga,tna)`
+    (qpat_assum `!D. gas_origin_ptr_path F _ (s0,G0,tn0) [] (OK entry,Ga,tna)`
        (qspec_then `DF (storage_trace_horizon ed.storage_trace)` assume_tac) >>
      map_every (fn pat => qpat_assum pat mp_tac)
        [`contract_inv mods exps ctx cenv cx`, `MEM func ctx.ctx_functions`,
-        `gas_origin_ptr_path retaint _ (s0,G0,tn0) [] (OK entry,Ga,tna)`,
+        `gas_origin_ptr_path F _ (s0,G0,tn0) [] (OK entry,Ga,tna)`,
         `gas_path ctx func entry (LENGTH marks) (OK t)`,
         `gas_path ctx func t (LENGTH dm) (OK u)`] >>
      POP_ASSUM_LIST (K ALL_TAC) >> metis_tac[args_invoke_reach]) >>

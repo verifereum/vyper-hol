@@ -621,7 +621,7 @@ Resume extcall_return_full_default_value[widened_store]:
     [`xs` |-> `src`, `xd` |-> `q`, `dty` |-> `ret_type`, `sty` |-> `default_ty`,
      `sa` |-> `ds`, `sb` |-> `de`, `stv` |-> `tv`, `dtv` |-> `rtv`,
      `v` |-> `dv`, `tenv` |-> `get_tenv cx`, `s` |-> `u`,
-     `G` |-> `Gu`, `tn` |-> `tu`, `sw` |-> `w`]
+     `G` |-> `Gu`, `tn` |-> `tu`, `sw` |-> `w`, `retaint` |-> `F`]
     logStoreDataOriginPtrTheory.compile_store_memory_origin_ptr_path) >>
   (impl_tac >-
      (rpt conj_tac >> asm_rewrite_tac[] >> simp[] >>

@@ -374,7 +374,7 @@ Proof
   `ghost_sites_placed unit.cu_context G (u with vs_outcomes := [])` by
     (simp[NoAsms, ghost_sites_placed_def] >>
      pure_rewrite_tac [GSYM ghost_sites_placed_def] >>
-     qpat_assum `gas_origin_ptr_path _ (_,FEMPTY,entry_taint) [] (OK u,G,tn)`
+     qpat_assum `gas_origin_ptr_path _ _ (_,FEMPTY,entry_taint) [] (OK u,G,tn)`
        (mp_then Any irule gas_origin_ptr_path_empty_ghost_sites_placed) >>
      rpt conj_tac >>
      FIRST [drule_then ACCEPT_TAC lookup_function_MEM,

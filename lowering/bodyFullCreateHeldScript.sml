@@ -1321,7 +1321,7 @@ Resume proxy_buf_origin_window_kept[pack]:
      `EVERY (\i. i.inst_opcode <> PARAM) (added_insts sa sb)` by
        qpat_assum `compile_create_proxy_buf _ sa = _`
          (no_param_suffix_tac loweringCreateOpcodesTheory.opcode_every_create_proxy_buf) >>
-     qpat_assum `!D. gas_origin_ptr_path _ (s,G,tn) [] (OK t,G',tn')`
+     qpat_assum `!D. gas_origin_ptr_path _ _ (s,G,tn) [] (OK t,G',tn')`
        (qspec_then `ARB` (placed_fragment_tac (`sa`,`sb`)))) >>
   `alloca_history func t` by
     (qpat_assum `!D. gas_origin_ptr_path F (D,_,_,_,_,_) (s,G,tn) [] (OK t,G',tn')`
@@ -6437,7 +6437,7 @@ Resume create_copy_prepared_path_no_phi[pack]:
      disch_then (qspecl_then [`s`,`func`] mp_tac) >>
      impl_tac >- asm_rewrite_tac[] >>
      disch_then (qx_choosel_then [`size_var`,`bb0`] strip_assume_tac) >>
-     qpat_assum `!D explicit. gas_origin_ptr_path _ (s,G,tn) [] (OK t,Gwrite,tt)`
+     qpat_assum `!D explicit. gas_origin_ptr_path _ _ (s,G,tn) [] (OK t,Gwrite,tt)`
        (qspecl_then [`ARB`,`ARB`] (fn path =>
          irule (REWRITE_RULE [AND_IMP_INTRO]
            (MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO]
@@ -11783,9 +11783,9 @@ Resume blueprint_raw_args_cut_mods_kept[copy_header_post]:
      `EVERY (\i. i.inst_opcode <> PARAM) (added_insts sn sb)` by no_param_emit_tac `sn` >>
      append_no_param_fragment (`sm`,`sd`,`sn`) >>
      append_no_param_fragment (`sm`,`sn`,`sb`) >>
-     qpat_assum `!H. _ ==> gas_origin_ptr_path _ (t,G1,tn1) [] (OK h,Gh,th)`
+     qpat_assum `!H. _ ==> gas_origin_ptr_path _ _ (t,G1,tn1) [] (OK h,Gh,th)`
        (qspec_then `storage_trace_horizon ee.storage_trace` (drule_then assume_tac)) >>
-     qpat_assum `gas_origin_ptr_path _ (t,G1,tn1) [] (OK h,Gh,th)`
+     qpat_assum `gas_origin_ptr_path _ _ (t,G1,tn1) [] (OK h,Gh,th)`
        (placed_fragment_tac (`sm`,`sb`))) >>
   `return_buf_frame d cenv sb h` by
     (irule bodyMemoryDefsTheory.return_buf_frame_frame >>
@@ -12042,7 +12042,7 @@ Resume blueprint_raw_args_cut_mods_kept[borrow_post]:
     (`alloca_inv t` by
        (qpat_assum `stmt_state_rel _ ctx func cenv cx ee t`
           (ACCEPT_TAC o CONJUNCT2 o MATCH_MP stateRelProjTheory.stmt_state_rel_local_ptrs_alloca)) >>
-     qpat_assum `!D explicit. gas_origin_ptr_path _ (t,G1,tn1) [] (OK z,Gz,tz)`
+     qpat_assum `!D explicit. gas_origin_ptr_path _ _ (t,G1,tn1) [] (OK z,Gz,tz)`
        (qspecl_then [`DF (storage_trace_horizon ee.storage_trace)`,`gas_explicit_sites ctx shadow_ctx`]
          (mp_then Any mp_tac ghost_sites_placed_emit_op_path)) >>
      disch_then (fn th =>
@@ -12532,7 +12532,7 @@ Resume create_blueprint_finish_no_phi[dispatch]:
        (match_mp_tac (Q.SPECL [`sm`,`sm`,`sp`,`sb`,`func`] fragExecTheory.fn_has_code_mid) >>
         simp[cs_extends_refl] >> metis_tac[cs_extends_trans]) >>
      `~MEM EXTCODESIZE [ASSIGN; PARAM; ALLOCA; MSTORE; RETPC_PARAM]` by simp[NoAsms] >>
-     qpat_assum `!D explicit. gas_origin_ptr_path _ (s,G,tn) [] (OK t,Gmat,tt)`
+     qpat_assum `!D explicit. gas_origin_ptr_path _ _ (s,G,tn) [] (OK t,Gmat,tt)`
        (qspecl_then [`DF (storage_trace_horizon ee.storage_trace)`,`explicit`]
          (mp_then Any mp_tac ghost_sites_placed_emit_op_path)) >>
      disch_then (fn th =>
@@ -12799,7 +12799,7 @@ Resume blueprint_encoded_args_pack_from_rows_kept[transport]:
          (no_param_suffix_tac
            loweringExtCallOpcodesTheory.opcode_every_abi_encode_values_to_buf) >>
      append_no_param_fragment (`se`,`st`,`sb`) >>
-     qpat_assum `!D. gas_origin_ptr_path _ (rs,Gr,tr) [] (OK z,Gz,tz)`
+     qpat_assum `!D. gas_origin_ptr_path _ _ (rs,Gr,tr) [] (OK z,Gz,tz)`
        (qspec_then `DF (storage_trace_horizon ee.storage_trace)`
          (placed_fragment_tac (`se`,`sb`)))) >>
   `!H. valid_horizon cx st0 H ee.storage_trace ==>
@@ -15998,7 +15998,7 @@ Resume raw_create_encoded_args_cut_kept[join_paths]:
      append_no_param_fragment (`se`,`b`,`c`) >>
      append_no_param_fragment (`se`,`c`,`en`) >>
      append_no_param_fragment (`se`,`en`,`sb`) >>
-     qpat_assum `!D. gas_origin_ptr_path _ (rs,Gr,tr) [] (OK z,Gz,tz)`
+     qpat_assum `!D. gas_origin_ptr_path _ _ (rs,Gr,tr) [] (OK z,Gz,tz)`
        (qspec_then `DF (storage_trace_horizon ee.storage_trace)`
          (placed_fragment_tac (`se`,`sb`)))) >>
   `!H. valid_horizon cx st0 H ee.storage_trace ==>
@@ -16712,9 +16712,9 @@ Resume raw_create_bytecode_cut_kept[header_paths]:
      `EVERY (\i. i.inst_opcode <> PARAM) (added_insts c sb)` by no_param_emit_tac `c` >>
      append_no_param_fragment (`a`,`b`,`c`) >>
      append_no_param_fragment (`a`,`c`,`sb`) >>
-     qpat_assum `!H. _ ==> gas_origin_ptr_path _ (t,G1,tn1) [] (OK z,Gz,tz)`
+     qpat_assum `!H. _ ==> gas_origin_ptr_path _ _ (t,G1,tn1) [] (OK z,Gz,tz)`
        (qspec_then `storage_trace_horizon ee.storage_trace` (drule_then assume_tac)) >>
-     qpat_assum `gas_origin_ptr_path _ (t,G1,tn1) [] (OK z,Gz,tz)`
+     qpat_assum `gas_origin_ptr_path _ _ (t,G1,tn1) [] (OK z,Gz,tz)`
        (placed_fragment_tac (`a`,`sb`))) >>
   `!H. valid_horizon cx st0 H ee.storage_trace ==>
     valid_horizon cx st0 H es.storage_trace /\

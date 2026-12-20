@@ -420,7 +420,7 @@ Resume abi_decode_singleton_vv_full[continuation]:
         irule (SIMP_RULE (srw_ss()) [] (Q.INST [`P` |-> `\opc. opc <> PARAM`,
           `allow_params` |-> `F`] ctorCallFreeABITheory.opcode_every_lower_abi_decode)) >>
         simp[ctorCallFreeRulesTheory.state_inst_suffix_def, DROP_LENGTH_NIL]) >>
-     qpat_assum `gas_origin_ptr_path _ (s,G1,tn1) _ (OK t,G',tn')` (fn path =>
+     qpat_assum `gas_origin_ptr_path _ _ (s,G1,tn1) _ (OK t,G',tn')` (fn path =>
        irule (MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO]
          (Q.INST [`sa` |-> `start`, `sb` |-> `sb`] ghost_sites_placed_compiled_fragment)) path)) >>
      qpat_assum `contract_inv mods exps ctx ce cx` (irule_at Any) >> simp[] >>

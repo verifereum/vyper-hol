@@ -149,7 +149,8 @@ Proof
        vs C stk PG (step_prov PG G inst ss) (step_taint inst s ss tn)
        fn ni g.lf_src` by
     (simp[Abbr `g`, Abbr `s1`] >> rpt strip_tac >>
-     irule ptrDisciplineTheory.frame_reachable_while_next >> simp[] >>
+     irule (SRULE [ptrDisciplineTheory.mode_step_taint_false]
+        (Q.SPEC `F` ptrDisciplineTheory.frame_reachable_while_next)) >> simp[] >>
      metis_tac[ld_sync_source]) >>
   qpat_assum `^ld_probe_stable lo P Sigma names fs f A A (f::fs)`
     (strip_assume_tac o SIMP_RULE (srw_ss()) []) >>
@@ -538,7 +539,8 @@ Resume ld_focus_raw_cut_coverage[dload]:
       vs C stk PG (step_prov PG G inst ss) (step_taint inst s ss tn)
       source ni g.lf_src` by
     (simp[Abbr `g`] >> rpt strip_tac >>
-     irule ptrDisciplineTheory.frame_reachable_while_next >> simp[] >> metis_tac[]) >>
+     irule (SRULE [ptrDisciplineTheory.mode_step_taint_false]
+        (Q.SPEC `F` ptrDisciplineTheory.frame_reachable_while_next)) >> simp[] >> metis_tac[]) >>
   `^raw_point gn j (u with vs_inst_idx := SUC t.vs_inst_idx)` by
     (BETA_TAC >> irule (BETA_RULE ld_focus_raw_successor) >>
      conj_tac >- first_assum ACCEPT_TAC >>
@@ -580,7 +582,8 @@ Resume ld_focus_raw_cut_coverage[bytes]:
       vs C stk PG (step_prov PG G inst ss) (step_taint inst s ss tn)
       source ni g.lf_src` by
     (simp[Abbr `g`] >> rpt strip_tac >>
-     irule ptrDisciplineTheory.frame_reachable_while_next >> simp[] >> metis_tac[]) >>
+     irule (SRULE [ptrDisciplineTheory.mode_step_taint_false]
+        (Q.SPEC `F` ptrDisciplineTheory.frame_reachable_while_next)) >> simp[] >> metis_tac[]) >>
   `^raw_point gn j (u with vs_inst_idx := SUC t.vs_inst_idx)` by
     (BETA_TAC >> irule (BETA_RULE ld_focus_raw_successor) >>
      conj_tac >- first_assum ACCEPT_TAC >>
@@ -635,7 +638,8 @@ fun pack_singleton th =
   `frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
      vs C stk PG (step_prov PG G inst ss) (step_taint inst s ss tn)
        source i (ss with vs_inst_idx := SUC s.vs_inst_idx)` by
-    (irule ptrDisciplineTheory.frame_reachable_while_next >> simp[] >>
+    (irule (SRULE [ptrDisciplineTheory.mode_step_taint_false]
+        (Q.SPEC `F` ptrDisciplineTheory.frame_reachable_while_next)) >> simp[] >>
      metis_tac[ld_sync_source]) >>
   qexistsl [`stk`,`PG`,`step_prov PG G inst ss`,`step_taint inst s ss tn`,
     `source`,`i`,`ss with vs_inst_idx := SUC s.vs_inst_idx`,
@@ -836,7 +840,8 @@ Resume ld_focus_raw_cut_coverage[singleton_cached]:
      `g.lf_src = (ss with vs_inst_idx := SUC s.vs_inst_idx)` by metis_tac[] >>
      qpat_assum `g.lf_src = (ss with vs_inst_idx := SUC s.vs_inst_idx)`
        (fn th => RULE_ASSUM_TAC (ONCE_REWRITE_RULE [th]) >> once_rewrite_tac[th]) >>
-     irule ptrDisciplineTheory.frame_reachable_while_next >> BETA_TAC >>
+     irule (SRULE [ptrDisciplineTheory.mode_step_taint_false]
+        (Q.SPEC `F` ptrDisciplineTheory.frame_reachable_while_next)) >> BETA_TAC >>
      rpt (conj_tac >- first_assum ACCEPT_TAC) >>
      conj_tac >- (qexists_tac `0` >> first_assum ACCEPT_TAC) >>
      rpt conj_tac >> first_assum ACCEPT_TAC) >>
@@ -890,7 +895,8 @@ Resume ld_focus_raw_cut_coverage[singleton_fresh]:
      simp[NoAsms]) >>
   `frame_reachable F vs C stk PG (step_prov PG G inst ss) (step_taint inst s ss tn)
       source i sn` by
-    (simp[NoAsms, Abbr `sn`] >> irule frame_reachable_next >>
+    (simp[NoAsms, Abbr `sn`] >> irule (SRULE [ptrDisciplineTheory.mode_step_taint_false]
+        (Q.SPEC `F` frame_reachable_next)) >>
      metis_tac[]) >>
   suspend "singleton_fresh_update"
 QED
@@ -983,7 +989,8 @@ Resume ld_focus_raw_cut_coverage[singleton_fresh_pack]:
        (fn th => RULE_ASSUM_TAC (ONCE_REWRITE_RULE [th]) >> once_rewrite_tac[th]) >>
      `tn' = step_taint inst s ss tn` by metis_tac[] >>
      qpat_assum `tn' = step_taint inst s ss tn` SUBST1_TAC >>
-     irule ptrDisciplineTheory.frame_reachable_while_next >> BETA_TAC >>
+     irule (SRULE [ptrDisciplineTheory.mode_step_taint_false]
+        (Q.SPEC `F` ptrDisciplineTheory.frame_reachable_while_next)) >> BETA_TAC >>
      rpt (conj_tac >- first_assum ACCEPT_TAC) >>
      conj_tac >- (qexists_tac `0` >> first_assum ACCEPT_TAC) >>
      rpt conj_tac >> first_assum ACCEPT_TAC) >>

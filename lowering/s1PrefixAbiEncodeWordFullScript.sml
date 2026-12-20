@@ -12,7 +12,7 @@ Ancestors
 Theorem abi_encode_word_vv_prefix_from_packaging:
   body_inv tops ctx ce cx /\
   expr_body_pre ce cx env (TypeBuiltin ann (AbiEncode F mid) ty [e]) es /\
-  expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
     ce cx (expr_type e) e es /\
   expr_sim_prefix (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
     ce cx (expr_type e) e es /\
@@ -96,7 +96,7 @@ Resume abi_encode_word_vv_prefix_from_packaging[compose]:
   qpat_x_assum `expr_sim_prefix _ _ _ _ e es`
     (drule_all o REWRITE_RULE[expr_sim_prefix_def, expr_sim_full_pre_def]) >>
   strip_tac >>
-  qpat_x_assum `expr_sim_full _ _ _ _ e es`
+  qpat_x_assum `expr_sim_full F _ _ _ _ e es`
     (drule_all o REWRITE_RULE[expr_sim_full_def]) >> strip_tac >>
   `ce.ce_modules = [(NONE,cx_tops cx)]` by
     metis_tac[bodySimTheory.body_inv_contract,

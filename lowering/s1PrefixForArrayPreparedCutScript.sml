@@ -225,7 +225,7 @@ Resume for_array_prepared_expr_cut_frag_prefix[normal]:
   qabbrev_tac `H0 = storage_trace_horizon em.storage_trace` >>
   `valid_horizon cx st0 H0 em.storage_trace` by fs[Abbr `H0`,storage_trace_domain_def] >>
   `ghost_sites_placed ctx G u` by
-    (qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path _ _ _ _ /\ _ /\ ghost_sites_placed ctx G u`
+    (qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path _ _ _ _ _ /\ _ /\ ghost_sites_placed ctx G u`
        (qspec_then `H0` (drule_then (ACCEPT_TAC o cj 3)))) >>
   qpat_assum `!H. valid_horizon _ _ H _ ==> for_array_expr_endpoint _ _ _ _ _ _ H _ _ _ _ _`
     (qspec_then `H0` (drule_then (strip_assume_tac o REWRITE_RULE [for_array_expr_endpoint_def]))) >>

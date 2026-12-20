@@ -83,7 +83,7 @@ Proof
   `expr_body_pre_mods [(NONE,tops)] cenv cx env e es` by
     metis_tac[exprBodyPrePropsTheory.body_inv_expr_body_pre_mods] >>
   `expr_type e = BaseT BoolT` by fs[type_stmt_assert_reason] >>
-  `expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  `expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
      cenv cx (BaseT BoolT) e es` by
     (irule (cj 1 bodyFullSimProjectionTheory.body_expr_full_ok_simulations) >>
      simp[] >> qexistsl_tac [`env`, `tops`] >> simp[]) >>
@@ -102,7 +102,7 @@ Proof
   rewrite_tac[expr_sim_prefix_def, expr_sim_full_pre_def] >>
   disch_then (qspecl_then [`st0`,`sa`,`s1`,`shadow_sa`,`t1`,`op`,`s0`,`G0`,`tn0`] mp_tac) >>
   (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >> strip_tac >>
-  qpat_x_assum `expr_sim_full _ _ _ _ _ _` mp_tac >>
+  qpat_x_assum `expr_sim_full F _ _ _ _ _ _` mp_tac >>
   rewrite_tac[expr_sim_full_def] >>
   disch_then (qspecl_then [`st0`,`sa`,`s1`,`shadow_sa`,`t1`,`op`,`s0`,`G0`,`tn0`] mp_tac) >>
   (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>

@@ -381,7 +381,7 @@ Resume abi_decode_loop_select_joint_exact[select_pass]:
   disch_then (qx_choosel_then [`Gm`,`tm`] (map_every assume_tac o CONJUNCTS)) >>
   `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (t,Gf,tnf) [] (OK m,Gm,tm)` by
     (gen_tac >> simp_tac (srw_ss()) [Abbr `m`] >>
-     qpat_assum `!D lower explicit ctx' func. _ ==> gas_origin_ptr_path _ _ _ _`
+     qpat_assum `!D lower explicit ctx' func. _ ==> gas_origin_ptr_path F _ _ _ _`
        (qspecl_then [`D`,`lo`,`explicit`,`ctx`,`fn`] MATCH_MP_TAC) >>
      rpt conj_tac >> first_assum ACCEPT_TAC) >>
   `cmp.cs_current_bb = cut.cs_current_bb` by

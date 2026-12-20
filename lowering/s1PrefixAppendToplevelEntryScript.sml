@@ -202,7 +202,7 @@ Resume append_toplevel_prefix_entry[rhs_sim]:
   `expr_sim_full_pre (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx elem e mid
     (st0,sa,sm,shadow_sa,shadow_sm,op,s0,G0,tn0)` by
     (simp[expr_sim_full_pre_def] >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
-  `expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx elem e mid` by
+  `expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx elem e mid` by
     (irule (cj 1 body_expr_full_ok_simulations) >>
      goal_assum (drule_at Any) >> goal_assum (drule_at Any) >> simp[]) >>
   `expr_sim_prefix (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx elem e mid` by
@@ -215,7 +215,7 @@ Resume append_toplevel_prefix_entry[rhs_sim]:
   `cenv.ce_modules = [(NONE,cx_tops cx)]` by
     metis_tac[bodySimTheory.body_inv_contract, contract_inv_cenv_modules,
               body_inv_main_code] >>
-  qpat_x_assum `expr_sim_full _ _ _ _ _ _`
+  qpat_x_assum `expr_sim_full F _ _ _ _ _ _`
     (mp_tac o REWRITE_RULE [expr_sim_full_def]) >>
   disch_then drule_all >>
   asm_rewrite_tac[GSYM gas_outcome_full_singleton_def] >> strip_tac >>

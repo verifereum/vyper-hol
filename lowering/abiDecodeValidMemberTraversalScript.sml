@@ -197,7 +197,7 @@ Proof
   rpt gen_tac >>
   `s.vs_inst_idx + LENGTH (emitted_insts sa sb) = LENGTH sb.cs_current_insts` by simp[] >>
   mp_tac (Q.INST [`code` |-> `emitted_insts sa sb`, `bb` |-> `bb`,
-     `G'` |-> `H`, `tn'` |-> `u`] run_inst_seq_origin_ptr_lift) >>
+     `G'` |-> `H`, `tn'` |-> `u`] (Q.INST [`retaint` |-> `F`] run_inst_seq_origin_ptr_lift)) >>
   impl_tac
   >- (simp[mk_inst_def, is_terminator_def, IS_PREFIX_APPEND] >> rpt strip_tac >>
       irule dalloca_no_wrap_non_dalloca >> Cases_on `pre` >> gvs[]) >>
@@ -822,7 +822,7 @@ Proof
   `s.vs_inst_idx + LENGTH (emitted_insts sa sb) = LENGTH sb.cs_current_insts` by
     (fs[IS_PREFIX_APPEND] >> simp[emitted_insts_def, DROP_LENGTH_APPEND]) >>
   mp_tac (Q.INST [`code` |-> `emitted_insts sa sb`, `bb` |-> `bb`,
-    `G'` |-> `H`, `tn'` |-> `u`] run_inst_seq_origin_ptr_lift) >>
+    `G'` |-> `H`, `tn'` |-> `u`] (Q.INST [`retaint` |-> `F`] run_inst_seq_origin_ptr_lift)) >>
   impl_tac >- (simp[IS_PREFIX_APPEND] >> metis_tac[APPEND_ASSOC, APPEND]) >>
   simp[]
 QED
@@ -934,9 +934,9 @@ Proof
       `u with vs_inst_idx := LENGTH sb.cs_current_insts =
        t with vs_inst_idx := LENGTH sb.cs_current_insts` by simp[] >>
       pop_assum (fn th => once_rewrite_tac [th]) >>
-      qpat_assum `!D explicit. gas_origin_ptr_path _ (s,G,tn) _ _`
+      qpat_assum `!D explicit. gas_origin_ptr_path F _ (s,G,tn) _ _`
         (qspecl_then [`D`,`explicit`] mp_tac) >>
-      qpat_assum `!D explicit. gas_origin_ptr_path _ (r',G1,tn1) _ _`
+      qpat_assum `!D explicit. gas_origin_ptr_path F _ (r',G1,tn1) _ _`
         (qspecl_then [`D`,`explicit`] mp_tac) >>
       simp[Abbr `r'`] >>
       metis_tac[gas_origin_ptr_path_append, APPEND_NIL]) >>

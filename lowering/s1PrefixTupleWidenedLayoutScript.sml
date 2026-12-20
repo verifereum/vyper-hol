@@ -236,7 +236,7 @@ Resume tuple_assign_widened_prefix_from_heads[write]:
          gas_explicit_sites ctx shadow_ctx,ctx,func,PG) (s1,G1,tn1) marks (OK q,Gq,tq)` by
        (`valid_horizon cx st0 (storage_trace_horizon mid.storage_trace) mid.storage_trace`
           by simp[GSYM vyperStorageFootprintTheory.storage_trace_domain_def] >>
-        qpat_assum `!H. valid_horizon cx st0 H mid.storage_trace ==> gas_origin_ptr_path _ _ _ _`
+        qpat_assum `!H. valid_horizon cx st0 H mid.storage_trace ==> gas_origin_ptr_path _ _ _ _ _`
           (drule_then (fn path => qspecl_then [`sp`,`Gp`,`tp`,`[]`,`OK q`,`Gq`,`tq`] mp_tac
              (MATCH_MP gas_origin_ptr_path_append path))) >> simp[]) >>
      drule_all_then ACCEPT_TAC

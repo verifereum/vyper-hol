@@ -1756,7 +1756,7 @@ Resume append_storage_aggregate_cont_full[outcome_post]:
        (s,G,tn) [] (OK u,Gc,tf)` by
        (irule fragGasOriginPtrLoopTheory.gas_origin_ptr_path_trans >>
         qexistsl_tac [`Gs`,`staged`,`ts`] >> simp[]) >>
-     qpat_assum `gas_origin_ptr_path _ (s,G,tn) [] (OK u,Gc,tf)`
+     qpat_assum `gas_origin_ptr_path F _ (s,G,tn) [] (OK u,Gc,tf)`
        (append_compiled_placement `sa` `sf`)) >>
   BETA_TAC >> qexists_tac `cenv` >>
   conj_tac >- first_assum ACCEPT_TAC >>
@@ -2465,7 +2465,7 @@ Resume append_nested_storage_cont_framed[source_success]:
            (t,G,tn) [] (OK (u with vs_inst_idx := LENGTH sb.cs_current_insts),Gf,tf)`
           (qspecl_then [`DF H`, `{}:(string # num) set`] assume_tac) >>
         irule ghost_sites_placed_compiled_fragment >>
-        qpat_assum `gas_origin_ptr_path _ (t,G,tn) [] (OK _,Gf,tf)` (irule_at Any) >>
+        qpat_assum `gas_origin_ptr_path F _ (t,G,tn) [] (OK _,Gf,tf)` (irule_at Any) >>
         qpat_assum `contract_inv mods exps ctx cenv cx` (irule_at Any) >>
         qpat_assum `cs_extends sm sb` (irule_at Any) >>
         rpt conj_tac >> first_assum ACCEPT_TAC) >>
@@ -3832,7 +3832,7 @@ Resume append_nested_memory_cont_full[success]:
      `alloca_inv s` by
        (qpat_assum `stmt_state_rel H0 ctx func cenv cx mid s`
           (ACCEPT_TAC o cj 2 o MATCH_MP stmt_state_rel_local_ptrs_alloca)) >>
-     qpat_assum `!D. gas_origin_ptr_path _ (s,G,tn) [] (OK t,Gf,tf)`
+     qpat_assum `!D. gas_origin_ptr_path F _ (s,G,tn) [] (OK t,Gf,tf)`
        (qspec_then `DF H0` (fn path =>
          qpat_assum `contract_inv mods exps ctx cenv cx` (fn inv =>
            mp_tac (MATCH_MP (MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO]
@@ -4677,7 +4677,7 @@ Resume body_append_local_nonword_frag_full[staged_suffix]:
      `alloca_inv t` by
        (qpat_assum `stmt_state_rel (storage_trace_horizon _) ctx func cenv cx mid' t`
           (ACCEPT_TAC o cj 2 o MATCH_MP stmt_state_rel_local_ptrs_alloca)) >>
-     qpat_assum `!H. gas_origin_ptr_path _ (t,G1,tn1) [] (OK staged,Gs,ts)`
+     qpat_assum `!H. gas_origin_ptr_path F _ (t,G1,tn1) [] (OK staged,Gs,ts)`
        (qspec_then `storage_trace_horizon mid'.storage_trace` (fn path =>
          qpat_assum `contract_inv cenv.ce_modules exps ctx cenv cx` (fn inv =>
            mp_tac (MATCH_MP (MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO]
@@ -11287,7 +11287,7 @@ val append_endpoint_placement_tac =
         rewrite_tac[loweringShapeDefsTheory.added_insts_def, GSYM state_inst_suffix_def] >>
         irule (append_no_param ctorCallFreeStmtAssignTheory.outcomes_free_recheck_target) >>
         simp[state_inst_suffix_def, DROP_LENGTH_NIL]) >>
-     qpat_assum `!D. gas_origin_ptr_path _ (u,Gr,trhs) [] (OK gu,Gg,tg)`
+     qpat_assum `!D. gas_origin_ptr_path F _ (u,Gr,trhs) [] (OK gu,Gg,tg)`
        (qspec_then `DF H` (append_compiled_placement `sm` `sr`)));
 
 Resume body_append_nested_frag_full[immutable_append_compile]:
@@ -11990,7 +11990,7 @@ Resume body_append_nested_frag_full[immutable_append_source]:
      `cs_extends ast sb` by
        (qpat_assum `ci_mono ast sb`
           (ACCEPT_TAC o cj 1 o REWRITE_RULE [ci_mono_def])) >>
-     qpat_assum `!D. gas_origin_ptr_path _ (ready,Js,ts) [] (OK q,Jf,tf)`
+     qpat_assum `!D. gas_origin_ptr_path F _ (ready,Js,ts) [] (OK q,Jf,tf)`
        (qspec_then `DF H` (append_compiled_placement `ast` `sb`))) >>
   `allocas_from lo s0` by
     (qpat_assum `!H. valid_horizon cx st0 H es.storage_trace ==> _`
@@ -12175,7 +12175,7 @@ val append_staged_placement_tac =
         qpat_assum `cs_extends sd sb` mp_tac >>
         POP_ASSUM_LIST kall_tac >> metis_tac[fragExecTheory.fn_has_code_split]) >>
      `ghost_sites_placed ctx Gs staged` by
-       (qpat_assum `!D. gas_origin_ptr_path _ (gu,Gg,tg) [] (OK staged,Gs,_)`
+       (qpat_assum `!D. gas_origin_ptr_path F _ (gu,Gg,tg) [] (OK staged,Gs,_)`
          (qspec_then `DF H` (append_compiled_placement `sr` `sd`)));
 
 Resume body_append_nested_frag_full[immutable_append_stage_frame]:
@@ -13334,7 +13334,7 @@ Resume body_append_nested_frag_full[linked_endpoint_storage_aggregate_apply]:
     (Q.INST [`mods` |-> `[(NONE,cx_tops cx)]`] (SPEC_ALL
        bodyFullTargetDefsTheory.gas_outcome_full_mods_change_modules)) >>
   pure_rewrite_tac [GSYM gasOutcomeFullTheory.gas_outcome_full_singleton_def] >>
-  irule_at (Pat `gas_outcome_full F _ _ _ _ _ _ _ _ _`) append_storage_aggregate_cont_full >>
+  irule_at (Pat `gas_outcome_full F _ _ _ _ _ _ _ _`) append_storage_aggregate_cont_full >>
   qpat_assum `contract_inv _ _ ctx cenv cx` (irule_at Any) >>
   qpat_assum `compile_dynarray_append cenv (Var x) _ 1 _ elem elem _ F (if tr then _ else _) sd = ((),sb)` (irule_at Any) >>
   qpat_assum `compile_alloc_buffer (type_memory_size tv) sr = (tmp,sc)` (irule_at Any) >>
@@ -14737,7 +14737,7 @@ QED
 
 Resume body_append_storage_aggregate_frag_full[suffix_cont]:
   irule gasOutcomeFullTheory.gas_outcome_full_post_mono >>
-  irule_at (Pat `gas_outcome_full F _ _ _ _ _ _ _ _ _`) append_storage_aggregate_cont_full >>
+  irule_at (Pat `gas_outcome_full F _ _ _ _ _ _ _ _`) append_storage_aggregate_cont_full >>
   qpat_assum `contract_inv _ _ ctx cenv cx` (irule_at Any) >>
   qpat_assum `compile_dynarray_append cenv (Lit _) _ 1 _ elem elem _ F _ sd = ((),sb)`
     (irule_at Any) >>

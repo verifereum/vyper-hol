@@ -35,7 +35,7 @@ Proof
        (mp_then Any mp_tac exprSimHypsTheory.expr_body_pre_type_evaluates) >>
      simp[expr_type_def, optionTheory.IS_SOME_EXISTS]) >>
   conj_asm2_tac >- metis_tac[expr_sim_prefix_of_vv] >>
-  `expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  `expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
      cenv cx (BaseT BoolT) e1 es` by
     (drule_all bodyFullSimProjectionTheory.body_expr_full_ok_simulations >> simp[]) >>
   `expr_sim_prefix (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)

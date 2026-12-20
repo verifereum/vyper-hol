@@ -447,7 +447,7 @@ Resume for_captured_storage_initial_full_kept[packet]:
        (qpat_assum `!H. valid_horizon _ _ H _ ==> stmt_state_rel H _ _ _ _ _ b`
          (qspec_then `H0` (drule_then
            (ACCEPT_TAC o cj 2 o MATCH_MP stateRelProjTheory.stmt_state_rel_local_ptrs_alloca)))) >>
-     qpat_assum `!D. gas_origin_ptr_path _ (b,Gb,tb) [] (OK t,G1,tn1)`
+     qpat_assum `!D. gas_origin_ptr_path _ _ (b,Gb,tb) [] (OK t,G1,tn1)`
        (qspec_then `DF H0` (fn path =>
          irule (REWRITE_RULE [AND_IMP_INTRO]
            (MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO]

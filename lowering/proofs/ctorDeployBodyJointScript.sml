@@ -627,7 +627,7 @@ Proof
         disch_then (mp_tac o Q.AP_TERM `\x. x.vs_allocas`) >>
         simp[opt_deploy_entry_state_own_def, opt_entry_state_own_def,
              entry_venom_state_def, init_venom_state_def]) >>
-     qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path _ _ _ (OK s0,G0,tn0)`
+     qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path F _ _ _ (OK s0,G0,tn0)`
        (drule_then assume_tac) >>
      drule gas_origin_ptr_path_empty_ghost_sites_placed >>
      simp[venomMemPropsTheory.alloca_inv_empty]) >>

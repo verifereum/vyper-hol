@@ -425,7 +425,7 @@ Proof
      `u.vs_current_bb = sb.cs_current_bb /\ u.vs_inst_idx = LENGTH sb.cs_current_insts` by
        fs[stmt_lands_def] >>
      qexists_tac `cf` >> asm_rewrite_tac[] >>
-     qpat_assum `gas_origin_ptr_path _ (s0,G0,tn0) ms (OK u,G,tn)` (fn path =>
+     qpat_assum `gas_origin_ptr_path F _ (s0,G0,tn0) ms (OK u,G,tn)` (fn path =>
        irule (REWRITE_RULE [AND_IMP_INTRO]
          (MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO]
           bodyGhostSiteFragmentTheory.ghost_sites_placed_compiled_fragment) path))) >>
@@ -3045,7 +3045,7 @@ Resume body_extend_case_full[storage_tail_static]:
     (irule static_write_request_agreement_abort >>
      qpat_assum `aborted.vs_requests = unwrapped.vs_requests` SUBST1_TAC >>
      qpat_assum `!h. valid_horizon cx st0 h rhs_state.storage_trace ==>
-        gas_origin_ptr_path _ (gu,Gg,tg) [] (OK staged_state,Gs,ts) /\
+        gas_origin_ptr_path F _ (gu,Gg,tg) [] (OK staged_state,Gs,ts) /\
         expr_post h ctx func cenv cx e mid sp after_unwrap target_state rhs_state _ _ unwrapped /\ _`
        (qspec_then `hh` (drule_then
           (ACCEPT_TAC o cj 12 o REWRITE_RULE [state_rel_def] o

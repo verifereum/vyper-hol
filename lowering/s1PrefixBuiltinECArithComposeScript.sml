@@ -103,7 +103,7 @@ Resume ec_arith_builtin_vv_sim_prefix[first_operand]:
     (qpat_assum `expr_body_pre _ _ _ (Builtin _ _ [e1;e2]) _`
        (mp_then Any mp_tac exprOpenFirstOperandTheory.expr_body_pre_builtin_head) >>
      simp[]) >>
-  `expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  `expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
       cenv cx (expr_type e1) e1 es /\
    expr_sim_prefix (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
       cenv cx (expr_type e1) e1 es` by
@@ -116,7 +116,7 @@ Resume ec_arith_builtin_vv_sim_prefix[first_operand]:
      strip_tac >> first_x_assum drule_all >> simp[]) >>
   `gas_admissible (bind (eval_expr cx e1) (read_result cx)) expr_res_ok es` by
     metis_tac[exprSimSourceTheory.expr_body_pre_gas_admissible] >>
-  qpat_x_assum `expr_sim_full _ _ _ _ e1 _`
+  qpat_x_assum `expr_sim_full F _ _ _ _ e1 _`
     (mp_tac o REWRITE_RULE[expr_sim_full_def]) >>
   disch_then (qspecl_then [`st0`,`sa`,`s1`,`shadow_sa`,`sh1`,`x`,`s0`,`G0`,`tn0`] mp_tac) >>
   qpat_assum `cenv.ce_modules = _`
@@ -183,7 +183,7 @@ Resume ec_arith_builtin_vv_sim_prefix[second_operand]:
     (`well_typed_expr env e1` by metis_tac[exprBodyPrePropsTheory.expr_body_pre_static_facts] >>
      irule body_const_cells_agree_expr_read >>
      goal_assum (drule_at (Pat `bind (eval_expr _ _) _ _ = _`)) >> simp[]) >>
-  `expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  `expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
       cenv cx (expr_type e2) e2 mid /\
    expr_sim_prefix (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
       cenv cx (expr_type e2) e2 mid` by
@@ -242,7 +242,7 @@ Resume ec_arith_builtin_vv_sim_prefix[second_pre]:
 QED
 
 Resume ec_arith_builtin_vv_sim_prefix[second_bind]:
-  qpat_x_assum `expr_sim_full _ _ _ _ e2 _`
+  qpat_x_assum `expr_sim_full F _ _ _ _ e2 _`
     (mp_tac o REWRITE_RULE[expr_sim_full_def]) >>
   disch_then (qspecl_then [`st0`,`s1`,`s2`,`sh1`,`sh2`,`y`,`t`,`G1`,`tn1`] mp_tac) >>
   (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>

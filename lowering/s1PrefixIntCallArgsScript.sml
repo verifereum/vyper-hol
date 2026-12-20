@@ -147,7 +147,7 @@ Proof
            CONJUNCT1 o C MATCH_MP horizon o SPEC_ALL))) >>
   `ghost_sites_placed ctx Ga entry` by
     (irule intcall_args_preallocation_placement >>
-     qpat_assum `!D. gas_origin_ptr_path _ (s0,G0,tn0) [] (OK entry,Ga,tna)`
+     qpat_assum `!D. gas_origin_ptr_path _ _ (s0,G0,tn0) [] (OK entry,Ga,tna)`
        (qspec_then `DF (storage_trace_horizon es0.storage_trace)` (irule_at Any)) >>
      qpat_assum `contract_inv [(NONE,tops)] [] ctx cenv cx` (irule_at Any) >>
      qpat_assum `fn_has_code sa st2 func` (irule_at Any) >>

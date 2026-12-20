@@ -152,7 +152,8 @@ Resume ld_focus_image_body_next[last]:
     vs C stk PG (step_prov PG G inst ss) (step_taint inst s ss tn)
     fn i g.lf_src` by
     (qpat_assum `g.lf_src = _` (fn th => REWRITE_TAC[th]) >>
-     irule ptrDisciplineTheory.frame_reachable_while_next >>
+     irule (SRULE [ptrDisciplineTheory.mode_step_taint_false]
+       (Q.SPEC `F` ptrDisciplineTheory.frame_reachable_while_next)) >>
      metis_tac[ld_sync_source]) >>
   qexistsl_tac [`PG`,`step_prov PG G inst ss`,`step_taint inst s ss tn`,`i`,
                 `g.lf_src`,`q`,`A`,`g::fs`,`N`,`Y`,`q.vs_inst_idx`,`0`,`j`] >>

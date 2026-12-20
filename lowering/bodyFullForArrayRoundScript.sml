@@ -2183,7 +2183,7 @@ Resume for_nonslot_array_entry_full_kept[control_transport]:
        (qpat_assum `!H. stmt_state_rel H ctx func c cx em u ==> _`
           (qspec_then `storage_trace_horizon em.storage_trace`
             (drule_then (ACCEPT_TAC o cj 2 o MATCH_MP stateRelProjTheory.stmt_state_rel_local_ptrs_alloca)))) >>
-     qpat_assum `!D. gas_origin_ptr_path _ (b,Gb,tb) [] (OK s,G,tn)`
+     qpat_assum `!D. gas_origin_ptr_path F _ (b,Gb,tb) [] (OK s,G,tn)`
        (qspec_then `DF (storage_trace_horizon em.storage_trace)` (fn path =>
          irule (REWRITE_RULE [AND_IMP_INTRO]
            (MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO]
@@ -5822,7 +5822,7 @@ Resume for_nonslot_array_round_contracts_at_with_prefix_kept[round_packets]:
         qpat_assum `~array_iter_rereads_length c bd loc loop_body` (fn guard =>
           qpat_assum `lookup_block cond func.fn_blocks = _` (fn th =>
             simp[NoAsms,th,guard,get_instruction_def,mk_inst_def,iter_condition_insts_def]))) >>
-     qpat_assum `gas_origin_ptr_path _ (z,J,tz) [] (OK t,G1,tn1)` (fn path =>
+     qpat_assum `gas_origin_ptr_path F _ (z,J,tz) [] (OK t,G1,tn1)` (fn path =>
        irule (REWRITE_RULE [AND_IMP_INTRO]
          (MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO]
              bodyGhostSiteFragmentTheory.ghost_sites_placed_path_at_body_opcode) path))) >>
@@ -5931,7 +5931,7 @@ Resume for_nonslot_array_round_contracts_at_with_prefix_kept[nil]:
   disch_then (qspecl_then [`es`,`z`,`J`,`tz`] mp_tac) >>
   (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
   strip_tac >>
-  rename1 `gas_origin_ptr_path _ _ _ (OK t,G1,tn1) /\ _` >>
+  rename1 `gas_origin_ptr_path F _ _ _ (OK t,G1,tn1) /\ _` >>
   qexistsl [`t`,`G1`,`tn1`] >> gen_tac >> disch_tac >>
   qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path F _ (z,J,tz) _ _ /\ _`
     (qspec_then `H` (drule_then mp_tac)) >>
@@ -5995,7 +5995,7 @@ Resume for_nonslot_array_round_contracts_at_with_prefix_kept[cons]:
        (qpat_assum `Live _ _ _ _ _ _ z` (mp_tac o REWRITE_RULE [markerTheory.Abbrev_def]) >>
         simp[NoAsms,Abbr `Live`,for_nonslot_live_def] >>
         strip_tac >> drule_then (ACCEPT_TAC o cj 2) stateRelProjTheory.stmt_state_rel_local_ptrs_alloca) >>
-     qpat_assum `!H. valid_horizon cx st0 H es.storage_trace ==> gas_origin_ptr_path _ _ _ _ /\ _`
+     qpat_assum `!H. valid_horizon cx st0 H es.storage_trace ==> gas_origin_ptr_path F _ _ _ _ /\ _`
        (drule_then (assume_tac o cj 1)) >>
      qpat_assum `!D z J tz t G1 tn1. _ ==> ghost_sites_placed ctx G1 t`
        (qspecl_then [`DF (storage_trace_horizon es.storage_trace)`,`z`,`J`,`tz`,`t`,`Gf`,`tnf`]

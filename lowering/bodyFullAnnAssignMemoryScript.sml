@@ -1523,7 +1523,7 @@ Resume annassign_memory_full_execution[ordinary_pure]:
      qpat_assum `compile_assign_value cenv' (Var p) LocMemory op F _ _ _ _ b = ((),sb)`
        (mp_then Any mp_tac ghost_sites_placed_compile_assign_value) >>
      disch_then (fn th =>
-       qpat_assum `!D. gas_origin_ptr_path _ (t,G1,tn1) [] (OK u,Gf,tf)`
+       qpat_assum `!D. gas_origin_ptr_path F _ (t,G1,tn1) [] (OK u,Gf,tf)`
          (qspec_then `DF H` (mp_then Any mp_tac th))) >>
      disch_then (fn th => qpat_assum `contract_inv mods exps ctx cenv cx`
        (mp_then Any mp_tac th)) >>

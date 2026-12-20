@@ -444,7 +444,7 @@ Proof
      rewrite_tac[abi_decode_member_head_sum]) >>
   `!H. V H ==> gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK u,Gf,tnf)` by
     (rpt strip_tac >>
-     qpat_assum `!D explicit. gas_origin_ptr_path _ (s,G,tn) [] (OK u,Gf,tnf)`
+     qpat_assum `!D explicit. gas_origin_ptr_path F _ (s,G,tn) [] (OK u,Gf,tnf)`
        (qspecl_then [`DF H`, `explicit`] ACCEPT_TAC)) >>
   `compile_abi_decode_complex_elems dst src opc base_op hi infos 0 0 sb = ((),finish')` by
     (qpat_assum `opc = MLOAD` (PURE_ONCE_REWRITE_TAC o single) >> first_assum ACCEPT_TAC) >>
@@ -491,7 +491,7 @@ Proof
   disch_then (qx_choosel_then [`post`, `Gf`, `tnf`] (map_every assume_tac o CONJUNCTS)) >>
   `?j. post = raw with vs_inst_idx := j` by
     (qpat_assum `?H. V H` strip_assume_tac >>
-     qpat_assum `!D explicit. gas_origin_ptr_path _ (s,G,tn) [] (Abort Revert_abort post,Gf,tnf)`
+     qpat_assum `!D explicit. gas_origin_ptr_path F _ (s,G,tn) [] (Abort Revert_abort post,Gf,tnf)`
        (qspecl_then [`DF H`, `explicit`] assume_tac) >>
      `EVERY (\i. i.inst_opcode <> GAS /\ i.inst_opcode <> INVOKE /\
              ~is_terminator i.inst_opcode) (emitted_insts start sb)` by fs[EVERY_MEM] >>

@@ -115,7 +115,7 @@ Proof
          `s` |-> `Assign (TupleTarget gs) e`]
         stmtExprAllocationPrePropsTheory.body_inv_stmt_expr_pre_singleton) >>
      fs[supportedStmtTraverseTheory.supported_stmt_expr_exists_def]) >>
-  `expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  `expr_vv_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
      cenv cx (expr_type e) e es` by
     metis_tac[body_expr_full_ok_simulations] >>
   drule_then strip_assume_tac bodyFullAssignImmutableFrontierTheory.body_post_value_read_typed_mods >>
@@ -134,7 +134,7 @@ Proof
   `expr_sim_full_pre (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx (expr_type e) e es
      (st0,sa,su,shadow_sa,shadow_su,op,s0,G0,tn0)` by
     (simp[expr_sim_full_pre_def] >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
-  drule_at (Pat `expr_vv_sim_full _ _ _ _ _ _`)
+  drule_at (Pat `expr_vv_sim_full _ _ _ _ _ _ _`)
     bodyFullOfVVTheory.expr_sim_full_of_vv_with_unwrap_owner >>
   disch_then (qspec_then `rty`
     (qspecl_then [`st0`,`sa`,`su`,`shadow_sa`,`shadow_su`,`op`,`s0`,`G0`,`tn0`] mp_tac)) >>
@@ -223,17 +223,17 @@ Resume tuple_widened_prefix_from_nested_heads[loaded_placement]:
      `fn_has_code su ss func` by metis_tac[fn_has_code_split] >>
      `alloca_inv v` by
        (qpat_assum `!H. valid_horizon cx st0 H ee.storage_trace ==>
-            gas_origin_ptr_path _ _ _ _ /\ expr_post H ctx func cenv cx e es sa su s0 ee v' op v /\ _`
+            gas_origin_ptr_path _ _ _ _ _ /\ expr_post H ctx func cenv cx e es sa su s0 ee v' op v /\ _`
           (drule_then (ACCEPT_TAC o CONJUNCT2 o MATCH_MP stmt_state_rel_local_ptrs_alloca o
              MATCH_MP exprSimWordArgsTheory.expr_post_state o cj 2))) >>
      `ghost_sites_placed ctx G' v /\ v.vs_current_bb = su.cs_current_bb /\
         v.vs_inst_idx = LENGTH su.cs_current_insts` by
        (qpat_assum `!H. valid_horizon cx st0 H ee.storage_trace ==>
-            gas_origin_ptr_path _ _ _ _ /\ expr_post H ctx func cenv cx e es sa su s0 ee v' op v /\ _`
+            gas_origin_ptr_path _ _ _ _ _ /\ expr_post H ctx func cenv cx e es sa su s0 ee v' op v /\ _`
           (drule_then strip_assume_tac) >> simp[]) >>
      `EVERY (\i. i.inst_opcode <> PARAM) (added_insts su ss)` by
        (irule tuple_code_interval_no_param >> simp[] >> qexistsl_tac [`sa`,`sb`] >> simp[]) >>
-     qpat_assum `!D. gas_origin_ptr_path _ (v,G',tn') [] (OK t,Gf,tf)`
+     qpat_assum `!D. gas_origin_ptr_path _ _ (v,G',tn') [] (OK t,Gf,tf)`
        (qspec_then `DF (storage_trace_horizon ee.storage_trace)` (fn path =>
          qpat_assum `contract_inv _ _ ctx cenv cx` (fn inv =>
            qpat_assum `cs_extends su ss`
@@ -351,7 +351,7 @@ Resume tuple_widened_prefix_from_nested_heads[direct_name]:
   (impl_tac >- simp[alistTheory.ALOOKUP_def]) >>
   disch_then (qx_choosel_then [`wc`,`swc`,`ff`,`q`,`Gq`,`tq`] strip_assume_tac) >>
   `ghost_sites_placed ctx Gq q` by
-    (qpat_assum `!D. gas_origin_ptr_path _ (s1,G1,tn1) [] (OK q,Gq,tq)`
+    (qpat_assum `!D. gas_origin_ptr_path _ _ (s1,G1,tn1) [] (OK q,Gq,tq)`
        (qspec_then `DF (storage_trace_horizon src0.storage_trace)` assume_tac) >>
      drule_all_then ACCEPT_TAC
        (Q.INST [`j` |-> `j`, `c` |-> `c0`, `c2` |-> `wc`]
@@ -510,7 +510,7 @@ Resume tuple_widened_prefix_from_nested_heads[write_success]:
     (`gas_origin_ptr_path F (DF (storage_trace_horizon mid.storage_trace),lo,
          gas_explicit_sites ctx shadow_ctx,ctx,func,PG) (s1,G1,tn1) headmarks (OK q,Gq,tq)` by
        (qpat_assum `!H. valid_horizon cx st0 H mid.storage_trace ==>
-          gas_origin_ptr_path _ (s1,G1,tn1) headmarks (OK sp,Gp,tp)`
+          gas_origin_ptr_path _ _ (s1,G1,tn1) headmarks (OK sp,Gp,tp)`
           (drule_then (fn path => qspecl_then [`sp`,`Gp`,`tp`,`[]`,`OK q`,`Gq`,`tq`] mp_tac
              (MATCH_MP gas_origin_ptr_path_append path))) >> simp[]) >>
      drule_all_then ACCEPT_TAC
@@ -537,7 +537,7 @@ Resume tuple_widened_prefix_from_nested_heads[write_static]:
   simp[Abbr `storeR`,exit_result_def,create_size_exit_ok_def] >>
   qx_gen_tac `H` >> disch_tac >>
   qpat_assum `!H. valid_horizon cx st0 H mid.storage_trace ==>
-      gas_origin_ptr_path _ (sp,Gp,tp) [] _ /\ _`
+      gas_origin_ptr_path _ _ (sp,Gp,tp) [] _ /\ _`
     (qspec_then `H` (drule_then (fn facts => simp[NoAsms,facts])))
 QED
 

@@ -256,7 +256,7 @@ QED
 
 Resume grouped_default_passing_execution_trace[omitted_suffix]:
   `ghost_sites_placed ^pctx J t` by
-    (qpat_assum `!D e. gas_origin_ptr_path _ (^pentry,FEMPTY,entry_taint) [] (OK t,J,tz)`
+    (qpat_assum `!D e. gas_origin_ptr_path _ _ (^pentry,FEMPTY,entry_taint) [] (OK t,J,tz)`
        (qspecl_then [`ARB`,`ARB`] assume_tac) >>
      drule_all_then ACCEPT_TAC gas_origin_ptr_path_empty_ghost_sites_placed) >>
   `body_const_cells_agree [(NONE,tops)] ^pcx ^penv es` by
@@ -315,7 +315,7 @@ Resume grouped_default_passing_execution_trace[normal]:
   qmatch_asmsub_rename_tac `INL values : value list + exception` >>
   qpat_x_assum `?r U V. !H. _`
     (qx_choosel_then [`r`,`Gu`,`tu`] assume_tac) >>
-  qpat_assum `!H. valid_horizon _ _ H ee.storage_trace ==> gas_origin_ptr_path _ _ _ _ /\ _`
+  qpat_assum `!H. valid_horizon _ _ H ee.storage_trace ==> gas_origin_ptr_path _ _ _ _ _ /\ _`
     (qspec_then `storage_trace_horizon es.storage_trace` (drule_then strip_assume_tac))
   >- (rename1 `r = OK u` >> disj2_tac >>
       qexistsl_tac [`slots`,`last`,`t`,`J`,`tz`,`marks`,`values`,`ee`,`u`,`Gu`,`tu`] >>
@@ -378,14 +378,14 @@ Resume grouped_default_passing_execution_trace[exception]:
     (qx_choosel_then [`r`,`Gu`,`tu`] assume_tac) >>
   qexistsl_tac [`r`,`Gu`,`tu`] >>
   `MEM fn (^pctx).ctx_functions` by metis_tac[venomInstTheory.lookup_function_MEM] >>
-  qpat_assum `!H. valid_horizon _ _ H ee.storage_trace ==> gas_origin_ptr_path _ _ _ _ /\ _`
+  qpat_assum `!H. valid_horizon _ _ H ee.storage_trace ==> gas_origin_ptr_path _ _ _ _ _ /\ _`
     (qspec_then `storage_trace_horizon es.storage_trace` (drule_then strip_assume_tac o
        SIMP_RULE bool_ss [sumTheory.sum_distinct1, sumTheory.INR_11])) >>
   conj_tac >- first_assum ACCEPT_TAC >>
   conj_tac >- first_assum ACCEPT_TAC >>
   conj_tac >- metis_tac[] >>
   qx_gen_tac `h` >> disch_tac >>
-  qpat_assum `!H. valid_horizon _ _ H ee.storage_trace ==> gas_origin_ptr_path _ _ _ _ /\ _`
+  qpat_assum `!H. valid_horizon _ _ H ee.storage_trace ==> gas_origin_ptr_path _ _ _ _ _ /\ _`
     (qspec_then `h` (drule_then strip_assume_tac o
         SIMP_RULE bool_ss [sumTheory.sum_distinct1, sumTheory.INR_11])) >>
   fs[initial_evaluation_context_def] >>

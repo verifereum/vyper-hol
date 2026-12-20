@@ -167,7 +167,7 @@ Proof
   qexistsl [`Gz`,`z`,`tz`] >>
   conj_tac >-
     (qx_gen_tac `H` >> disch_tac >>
-     qpat_assum `!D. gas_origin_ptr_path _ (rs,Gr,tr) [] (OK z,Gz,tz)`
+     qpat_assum `!D. gas_origin_ptr_path _ _ (rs,Gr,tr) [] (OK z,Gz,tz)`
        (qspec_then `DF H` ACCEPT_TAC)) >>
   qpat_assum `!vs bytes ee Gz tz z marks. _ ==> gas_prefix_full _ _ _ (next vs) _`
     (qspecl_then [`vs`,`bytes`,`ee`,`Gz`,`tz`,`z`,`marks`] mp_tac) >>

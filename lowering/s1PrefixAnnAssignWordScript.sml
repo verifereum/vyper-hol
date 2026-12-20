@@ -11,7 +11,7 @@ Theorem annassign_word_prefix_execution_sep:
   lookup_scopes id es.scopes = NONE /\
   expr_sim_inv cenv cx env es /\
   expr_body_pre cenv' cx env e es /\
-  expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv' cx (expr_type e) e es /\
+  expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv' cx (expr_type e) e es /\
   expr_sim_prefix (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv' cx (expr_type e) e es /\
   gas_shadow_state sa shadow_sa /\
   gas_shadow_state sf shadow_sf /\
@@ -167,7 +167,7 @@ Resume annassign_word_prefix_execution_sep[source]:
     (qpat_assum `expr_sim_prefix _ _ _ _ _ _`
        (drule_all o REWRITE_RULE [expr_sim_prefix_def, expr_sim_full_pre_def]) >> simp[]) >>
   drule eval_annassign_action >> disch_then (qspecl_then [`id`,`e`] SUBST1_TAC) >>
-  qpat_assum `expr_sim_full _ _ _ _ _ _`
+  qpat_assum `expr_sim_full F _ _ _ _ _ _`
     (drule_all o REWRITE_RULE [expr_sim_full_def]) >> strip_tac >>
   `gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
      cenv'.ce_modules cx st0 (bind (eval_expr cx e) (read_result cx)) (es,t,G',tn')
@@ -198,7 +198,7 @@ Theorem annassign_word_prefix_execution:
   lookup_scopes id es.scopes = NONE /\
   expr_sim_inv cenv cx env es /\
   expr_body_pre cenv' cx env e es /\
-  expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv' cx (expr_type e) e es /\
+  expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv' cx (expr_type e) e es /\
   expr_sim_prefix (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv' cx (expr_type e) e es /\
   gas_shadow_state sa shadow_sa /\
   gas_shadow_state sf shadow_sf /\

@@ -73,7 +73,7 @@ Theorem body_exprs_full_ok_cons_value[local]:
   shadow_body_inv tops ctx shadow_ctx /\
   body_const_cells_agree [(NONE,tops)] cx env es /\
   expr_body_pre cenv cx env e es ==>
-  expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx ty e es
+  expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx ty e es
 Proof
   simp[Once body_exprs_full_ok_cons] >>
   metis_tac[body_expr_full_ok_simulations]
@@ -112,7 +112,7 @@ Proof
        (map_every assume_tac o CONJUNCTS)
      >- simp[] >>
      drule_all bop_bytestring_selected_code_intervals >> simp[] >> strip_tac >> simp[]) >>
-  `expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  `expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
      cenv cx (expr_type e1) e1 es` by
     (irule body_exprs_full_ok_cons_value >>
      qpat_assum `body_exprs_full_ok cx [e1;e2]` (irule_at Any) >> metis_tac[]) >>

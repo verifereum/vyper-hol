@@ -3807,7 +3807,7 @@ Proof
     `retaint` |-> `retaint`,
     `explicit` |-> `gas_explicit_sites ctx shadow_ctx`]
     intcall_interleaved_prologue) >>
-  disch_then (qspecl_then [`retaint`,`shadow_ctx`] (qx_choose_then `pc_end`
+  disch_then (qspecl_then [`shadow_ctx`,`retaint`] (qx_choose_then `pc_end`
     (qx_choose_then `at_mat` (qx_choose_then `Gmat` (qx_choose_then `tnmat`
       (qx_choose_then `mr` (MAP_EVERY ASSUME_TAC o CONJUNCTS))))))) >>
   (* The same returned compile environment is used by entry, scratch and body. *)

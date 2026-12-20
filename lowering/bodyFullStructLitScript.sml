@@ -176,7 +176,7 @@ Proof
        (mp_tac o MATCH_MP bodyFullHashKeccakFixedTheory.stmt_state_rel_allocas_below_fmp) >>
      simp[]) >>
   drule_all (INST_TYPE [``:'b`` |-> ``:256``] alloc_buffer_origin_ptr_path_exact) >>
-  disch_then (qspecl_then [`tn0`, `explicit`, `PG`, `G0`] strip_assume_tac) >>
+  disch_then (qspecl_then [`tn0`, `F`, `explicit`, `PG`, `G0`] strip_assume_tac) >>
   `!H. valid_horizon cx st0 H es.storage_trace ==>
     stmt_state_rel H ctx func cenv cx es t /\
     storage_well_formed_on cx es (FST H) /\
@@ -783,7 +783,7 @@ Proof
      rpt (conj_tac >- first_assum ACCEPT_TAC) >>
      rpt strip_tac >> first_assum (drule_then strip_assume_tac) >>
      rpt conj_tac >> first_assum ACCEPT_TAC)) >> strip_tac >>
-  qmatch_assum_abbrev_tac ` F _ _ _ _ _ _ childQ childR` >>
+  qmatch_assum_abbrev_tac `gas_outcome_full_mods F _ _ _ _ _ _ childQ childR` >>
   rewrite_tac[exprSimWordArgsTheory.eval_exprs_cons_action, bind_assoc] >>
   irule gas_outcome_full_mods_bind_all_path >>
   rpt conj_tac
@@ -1303,7 +1303,7 @@ Proof
   disch_then (mp_tac o Q.INST
     [`lo` |-> `lo`, `explicit` |-> `gas_explicit_sites ctx shadow_ctx`, `PG` |-> `PG`,
      `ctx` |-> `ctx`, `tn` |-> `tn''`, `G` |-> `G''`, `dtv` |-> `ftv`,
-     `dw` |-> `(n2w (addr+off)):256 word`] o SPEC_ALL) >>
+     `dw` |-> `(n2w (addr+off)):256 word`, `retaint` |-> `F`] o SPEC_ALL) >>
   (impl_tac >- simp[]) >>
   strip_tac >> goal_assum (drule_at Any) >> simp[] >>
   goal_assum (drule_at Any) >> simp[] >>
@@ -1410,7 +1410,7 @@ Proof
   `gas_origin_ptr_path F (DF (storage_trace_horizon mid.storage_trace),lo,
       gas_explicit_sites ctx shadow_ctx,ctx,func,PG) (t,G1,tn1) [] (OK u,G2,tn2)` by simp[] >>
   `ghost_sites_placed ctx G2 u` by
-    (qpat_assum `gas_origin_ptr_path _ (t,G1,tn1) [] (OK u,G2,tn2)` (fn path =>
+    (qpat_assum `gas_origin_ptr_path _ _ (t,G1,tn1) [] (OK u,G2,tn2)` (fn path =>
        qpat_assum `contract_inv mods exps ctx ce cx` (fn inv =>
          mp_tac (MATCH_MP (MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO]
            (Q.INST [`sa` |-> `sm`, `sb` |-> `ss`]
