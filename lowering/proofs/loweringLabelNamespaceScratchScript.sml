@@ -3,6 +3,7 @@ Ancestors
   vyperCompiler venomCompilerWf venomInst loweringShapeDefs loweringShapeProps
   loweringPackageInsts ctorGeneratorShape supportedExprTraverse list pair string
   compileUnit compileVyper compileUnitPackageShape loweringShapeSource
+  runtimeUnitShapeMods
 
 val outside_inline = ``\(bb : basic_block). ~isPREFIX "inl" bb.bb_label``
 
@@ -66,7 +67,7 @@ QED
 
 val labels_simp = [unit_label_namespace_def, EVERY_FLAT, EVERY_MAP, fn_labels_def]
 
-Theorem run_module_runtime_label_namespace:
+Triviality run_module_runtime_label_namespace:
   run_lowering sels externals internals fallback rp buckets metadata dense info
     "__entry" = SOME unit /\
   EVERY (\(sel,lbl,z). isPREFIX "fn_" lbl) sels /\
@@ -89,7 +90,7 @@ Proof
   simp[] >> metis_tac[]
 QED
 
-Theorem run_module_grouped_label_namespace:
+Triviality run_module_grouped_label_namespace:
   run_grouped_lowering groups internals fallback rp "__entry" = SOME unit /\
   EVERY (external_group_shape_mode_ok F) groups /\
   fallback_shape_mode_ok F fallback /\
@@ -173,4 +174,60 @@ Proof
       gen_tac >> rename1 `MEM f _ ==> _` >> PairCases_on `f` >>
       simp[dynamic_raw_stmt_shape]) >>
   strip_tac >> simp[] >> rpt conj_tac >> first_assum ACCEPT_TAC
+QED
+
+Triviality packaged_fallback_shape_dynamic:
+  fallback_shape_mode_ok F
+    (set_fallback_package_target target
+      (package_fallback_fn_unit mods trans (keymap : string -> num) fallback))
+Proof
+  Cases_on `fallback` >>
+  simp[package_fallback_fn_unit_def, set_fallback_package_target_def,
+       fallback_shape_mode_ok_def] >>
+  rename1 `package_fallback_fn_unit _ _ _ (SOME decl)` >>
+  PairCases_on `decl` >>
+  `external_fn_shape_mode_ok F
+    (set_external_package_target target
+      (package_external_fn_unit mods trans keymap
+        (decl0,decl1,decl2,decl3,decl4,decl5,([] : expr list),decl7,decl8)))` by
+    simp[package_external_fn_unit_shape_dynamic] >>
+  gvs[package_external_fn_unit_def, set_external_package_target_def,
+       external_fn_shape_mode_ok_def, package_fallback_fn_unit_def,
+       set_fallback_package_target_def, fallback_shape_mode_ok_def]
+QED
+
+Theorem lowered_runtime_label_namespace:
+  lower_vyper_runtime_unit_mods mods exps rp = SOME unit ==>
+  ^labels_ok unit
+Proof
+  BETA_TAC >>
+  Cases_on `classify_functions_unit mods exps` >> PairCases_on `r` >>
+  PURE_ASM_REWRITE_TAC[lower_vyper_runtime_unit_mods_def, LET_THM] >>
+  CONV_TAC (DEPTH_CONV (BETA_CONV ORELSEC pairLib.PAIRED_BETA_CONV)) >>
+  qmatch_goalsub_abbrev_tac `if admitted then (if _ then _ else _) else NONE` >>
+  reverse (Cases_on `admitted`) >- simp[] >>
+  qpat_x_assum `Abbrev (admitted = _)` kall_tac >>
+  PURE_REWRITE_TAC [COND_CLAUSES] >>
+  qmatch_goalsub_abbrev_tac `run_grouped_lowering _ ips fps _ _` >>
+  `EVERY (internal_fn_shape_mode_ok F) ips /\
+   EVERY (\d. internal_label_ok (FST d)) (internal_fn_descriptors ips)` by
+    (qpat_assum `Abbrev (ips = _)`
+       (assume_tac o PURE_REWRITE_RULE[markerTheory.Abbrev_def]) >>
+     drule (Q.INST [`static` |-> `F`] package_internal_fn_unit_shape) >>
+     impl_tac >-
+       simp[EVERY_MEM, FORALL_PROD, expr_shape_root_mode_dynamic,
+            dynamic_raw_expr_shape, dynamic_raw_stmt_shape] >>
+     disch_then ACCEPT_TAC) >>
+  `fallback_shape_mode_ok F fps` by
+    simp[Abbr `fps`, packaged_fallback_shape_dynamic] >>
+  IF_CASES_TAC
+  >- (IF_CASES_TAC >> simp[] >> strip_tac >>
+      drule (BETA_RULE run_module_grouped_label_namespace) >>
+      simp[EVERY_MAP, EVERY_MEM] >>
+      metis_tac[package_external_fn_unit_shape_dynamic,
+                package_external_group_unit_shape_from_package]) >>
+  strip_tac >>
+  drule (BETA_RULE run_module_runtime_label_namespace) >>
+  simp[build_selectors_fn_labels, EVERY_MAP, EVERY_MEM,
+       package_external_fn_unit_shape_dynamic]
 QED
