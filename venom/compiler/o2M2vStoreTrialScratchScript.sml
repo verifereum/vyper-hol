@@ -6,6 +6,7 @@ Ancestors
   venomFnScheduleRunner irSupply simplifyCfgDefs assignElimDefs mem2varDefs
   dfgDefs unitShapeDefs o1PassContract simplifyCfgReachuses
   venomWeakSsaDefs assignElimPassProofs venomPipelineRunner venomPassSchedule
+  o2PtrRow paramLayout memLocDefs ptrDiscipline
 
 (* SCCP 5->6 carry, first obligation: a block SCCP marks executable has a
    contributing initialization edge.  Over landed SCCP definitions only
@@ -323,9 +324,7 @@ QED
 (* ===================================================================== *)
 (* Pre-walk guard-back: guard ON at a stage's output implies guard ON at  *)
 (* its input, for the same ALLOCA in the same-named function.  Statements *)
-(* only.  The inliner input -> row 0 transition is STOPPED (mailed): its  *)
-(* implication needs the readonly-args analysis to see every write        *)
-(* through M's fold arm, which no row gives.                              *)
+(* only.  The inliner input -> row 0 transition is the last theorem.      *)
 (*                                                                        *)
 (* Owed per transition besides the per-pass guard-back: the analysis's    *)
 (* verdict at a matched INVOKE slot, mutable at the output, is mutable at *)
@@ -398,6 +397,49 @@ Theorem m2v_ctx_guard_back_discard:
     m2v_ctx_guard unit'.cu_context fn' ao ==>
     ?fn. MEM fn unit.cu_context.ctx_functions /\ fn.fn_name = fn'.fn_name /\
          MEM a (fn_insts fn) /\ m2v_ctx_guard unit.cu_context fn ao
+Proof
+  cheat
+QED
+
+(* Inliner input -> row 0 (the inliner's output).  The allocation at the
+   output is matched to an allocation of the input: the same instruction in
+   the same-named function, or one the inliner cloned, whose output carries
+   the clone prefix.
+   Cited: the pointer row at one P for every function (the 21 refused
+   followed opcodes; the call clause puts a tracked argument at a pointer
+   position), the parameter layout (the running parameter count is the
+   PARAM index), and the comparison fact, stated once here as the premise
+   naming LT and GT: the output of an LT or GT over two tracked variables
+   reaches, through the followed opcodes, no memory write's address, no
+   INVOKE argument and no RET operand. *)
+Theorem m2v_ctx_guard_back_inline:
+  !rpolicy th unit supply unit' supply' P fn' a ao.
+    EVERY wf_function unit.cu_context.ctx_functions /\
+    EVERY fn_inst_wf unit.cu_context.ctx_functions /\
+    EVERY (\fn. o2_ptr_ok P fn /\ param_layout_ok fn)
+      unit.cu_context.ctx_functions /\
+    (!fn i u w b v j.
+       MEM fn unit.cu_context.ctx_functions /\ MEM i (fn_insts fn) /\
+       (i.inst_opcode = LT \/ i.inst_opcode = GT) /\
+       i.inst_operands = [Var u; Var w] /\
+       u IN fn_pv P fn /\ w IN fn_pv P fn /\ i.inst_outputs = [b] /\
+       m2v_addr_member 0 fn b v /\ MEM j (fn_insts fn) ==>
+       (!ops. mem_write_ops j = SOME ops ==> ops.iao_ofst <> Var v) /\
+       (j.inst_opcode = INVOKE ==> ~MEM (Var v) (TL j.inst_operands)) /\
+       (j.inst_opcode = RET ==> ~MEM (Var v) j.inst_operands)) /\
+    run_pipeline_stage rpolicy (PS_InlineFunctions th) unit supply =
+      SOME (unit',supply') /\
+    MEM fn' unit'.cu_context.ctx_functions /\
+    MEM a (fn_insts fn') /\ a.inst_opcode = ALLOCA /\ a.inst_outputs = [ao] /\
+    a.inst_operands = [Lit (32w : bytes32)] /\
+    m2v_ctx_guard unit'.cu_context fn' ao ==>
+    ?fn a0 ao0.
+      MEM fn unit.cu_context.ctx_functions /\ MEM a0 (fn_insts fn) /\
+      a0.inst_opcode = ALLOCA /\ a0.inst_outputs = [ao0] /\
+      a0.inst_operands = [Lit (32w : bytes32)] /\
+      ((fn.fn_name = fn'.fn_name /\ a0 = a) \/
+       ?pre. pre <> "" /\ ao = STRCAT pre ao0) /\
+      m2v_ctx_guard unit.cu_context fn ao0
 Proof
   cheat
 QED
