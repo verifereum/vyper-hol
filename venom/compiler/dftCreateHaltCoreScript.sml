@@ -142,9 +142,10 @@ Proof
   rpt strip_tac
   >- (fs[decodeAbortDefsTheory.decode_fault_at_def] >>
       fs[ev_step_ordinary, step_inst_non_invoke, step_inst_base_opcode_eqs]) >>
-  Cases_on `pure_decode_opcode h.inst_opcode \/ h.inst_opcode = ASSERT` >> fs[] >>
+  Cases_on `pure_decode_opcode h.inst_opcode \/ h.inst_opcode = ASSERT \/
+            h.inst_opcode = NOP` >> fs[] >>
   `h.inst_opcode <> GAS /\ h.inst_opcode <> INVOKE` by
-    metis_tac[decodeAbortDefsTheory.decode_window_opcode_facts, MEM] >>
+    metis_tac[decodeAbortDefsTheory.read_window_opcode_facts, MEM] >>
   fs[ev_step_ordinary, step_inst_non_invoke] >> metis_tac[]
 QED
 
