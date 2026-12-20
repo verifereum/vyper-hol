@@ -27,7 +27,7 @@ Theorem ricf_analysis_readonly_origin_contract_fn:
   ALL_DISTINCT (MAP (\f. f.fn_name) C.ctx_functions) /\
   MEM fn C.ctx_functions /\ wf_ssa fn /\ ricf_param_order_ok fn /\
   fn_inst_wf fn ==>
-  readonly_origin_contract (rma_is_readonly (readonly_mem_analyze C))
+  readonly_origin_contract C.ctx_functions (rma_is_readonly (readonly_mem_analyze C))
     (ricf_analysis_origins C) fn
 Proof
   strip_tac >> rewrite_tac[readonly_origin_contract_def] >> rpt conj_tac
@@ -63,7 +63,7 @@ Theorem ricf_analysis_readonly_origin_contract:
   ALL_DISTINCT (MAP (\f. f.fn_name) C.ctx_functions) /\
   EVERY wf_ssa C.ctx_functions /\
   EVERY ricf_param_order_ok C.ctx_functions ==>
-  EVERY (readonly_origin_contract (rma_is_readonly (readonly_mem_analyze C))
+  EVERY (readonly_origin_contract C.ctx_functions (rma_is_readonly (readonly_mem_analyze C))
     (ricf_analysis_origins C)) C.ctx_functions
 Proof
   simp[EVERY_MEM] >> rpt strip_tac >>

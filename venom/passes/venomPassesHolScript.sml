@@ -89,7 +89,9 @@ Ancestors
   dftFinitePacketHol
   (* invoke copy forwarding *)
   internalReturnCopyFwdProofs
+  copyForwardingBlockDefs
   readonlyInvokeCopyFwdProofs
+  readonlyInvokeCopyFwdExecutionFamily readonlyInvokeCopyFwdExecutionAssembly readonlyInvokeCopyFwdZeroSite
   copyFwdOpcodes
   forwardingPairParamLayout
   (* SSA insertion for variables absent from liveness *)
