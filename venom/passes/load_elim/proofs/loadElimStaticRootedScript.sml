@@ -8,7 +8,7 @@ Ancestors
   venomInstIdsProps venomFnInstsProofs cfgDefs dftGasFromListTraceDefs
   finite_map list rich_list words pred_set alist
   o2RootOccurrence codegenRel memLocDefs contextCodegenRel arithmetic
-  frameOriginCache allocaCacheProps
+  frameOriginCache allocaCacheProps lowerDloadDescriptorObservation o2FmpLoweringHandoffDefs
 
 Overload static_tracked[local] = ``
   \fn v aid off.
@@ -356,3 +356,74 @@ Proof
     le_static_address_access_geometry) >>
   impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >> simp[]
 QED
+
+Theorem le_original_memory_access_geometry:
+  wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn /\ first_block_no_phi fn /\
+  le_reachable_ssa fn /\ fn_entry_state fn s0 /\
+  vs = frame_visits [] (trace_function fuel C fn s0) /\ le_sites_ok C fn s0 /\
+  k < LENGTH vs /\ EL k vs = (e,fn,inst,s) /\
+  le_occ_prefix C fn s0 es inst s /\ roots_at vs k = FOLDL (le_occ_root_step fn) empty_roots es /\
+  le_dyn_rooted fn vs /\ ~mem_check_exempt fn inst s /\
+  dfg = dfg_build_function fn /\ bp = bp_analyze (cfg_analyze fn) fn /\
+  (mem_write_ops inst = SOME ops /\ MEM (w2n w,len) (source_memory_write_ranges inst s) \/
+   mem_read_ops inst = SOME ops /\ MEM (w2n w,len) (source_memory_read_ranges inst s)) /\
+  0 < len /\ eval_operand ops.iao_ofst s = SOME w /\
+  (ops.iao_ofst = Var v \/ normalize_operand dfg [] ops.iao_ofst = Var v) /\
+  bp_ptr_from_op bp (Var v) = SOME (Ptr (Allocation aid) delta) /\
+  ~bp_may_include_untracked_root dfg bp [] v ==>
+  (?b z. le_site_at dfg vs k aid = SOME (b,z) /\ b <= w2n w /\ w2n w + len <= b + z /\
+         (!d. delta = SOME d ==> w2n w = b + d)) /\
+  (if allocation_is_dynamic dfg (Allocation aid) then
+     ?n. FLOOKUP (roots_at vs k).re_counts aid = SOME n /\
+         gen_access (roots_at vs k) (EL k vs) (aid,n) (w2n w,len)
+   else aid IN le_static_ids fn)
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  `dyn_sep vs /\ le_static_sites_ok fn vs k /\ le_static_access_ok fn inst s` by
+    (qpat_x_assum `le_sites_ok _ _ _` (qspec_then `fuel` mp_tac o REWRITE_RULE [le_sites_ok_def]) >>
+     SIMP_TAC bool_ss [LET_THM] >> BETA_TAC >>
+     qpat_assum `vs = _` (fn eq => PURE_REWRITE_TAC [GSYM eq]) >>
+     disch_then (map_every assume_tac o CONJUNCTS) >> rpt conj_tac
+     >- first_assum ACCEPT_TAC
+     >- (first_x_assum irule >> first_assum ACCEPT_TAC) >>
+     qpat_x_assum `EVERY _ vs` (qspec_then `k` mp_tac o REWRITE_RULE [EVERY_EL]) >>
+     asm_rewrite_tac[] >> simp[]) >>
+  `?bb. lookup_block s.vs_current_bb fn.fn_blocks = SOME bb` by
+    metis_tac[le_occ_prefix_active, le_active_inst_lookup] >>
+  pop_assum strip_assume_tac >>
+  `inst.inst_opcode <> PHI /\ MEM ops.iao_ofst inst.inst_operands` by
+    (mp_tac (Q.INST [`inst` |-> `inst`, `ops` |-> `ops`] ld_descriptor_offset_operand) >>
+     simp[] >> metis_tac[]) >>
+  `fn_entry_label fn = SOME s0.vs_current_bb` by fs[fn_entry_state_def] >>
+  Cases_on `allocation_is_dynamic dfg (Allocation aid)`
+  >- suspend "dynamic" >>
+  asm_rewrite_tac[] >>
+  mp_tac (Q.INST [`addr` |-> `ops.iao_ofst`] le_static_original_address_access_geometry) >>
+  impl_tac >- (rpt conj_tac >> FIRST [REFL_TAC, first_assum ACCEPT_TAC]) >>
+  metis_tac[]
+QED
+
+Resume le_original_memory_access_geometry[dynamic]:
+  SIMP_TAC bool_ss [ASSUME ``allocation_is_dynamic dfg (Allocation aid)``] >>
+  drule_all (Q.INST [`addr` |-> `ops.iao_ofst`] le_dynamic_original_address_site) >>
+  disch_then (qx_choosel_then [`src`, `n`, `b`, `z`] (map_every assume_tac o CONJUNCTS)) >>
+  `~visit_exempt (EL k vs)` by fs[visit_exempt_def] >>
+  `len <> 0` by decide_tac >>
+  mp_tac (Q.INST [`off` |-> `w2n (w : 256 word)`] le_dynamic_access_contained) >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  disch_then (CONJUNCTS_THEN2 assume_tac (qx_choosel_then [`b'`, `z'`] strip_assume_tac)) >>
+  `b' = b /\ z' = z` by metis_tac[optionTheory.SOME_11, pairTheory.PAIR_EQ] >>
+  qpat_x_assum `b' = b` SUBST_ALL_TAC >> qpat_x_assum `z' = z` SUBST_ALL_TAC >>
+  conj_tac
+  >- (qexistsl [`b`, `z`] >>
+      conj_tac >- first_assum ACCEPT_TAC >>
+      conj_tac >- first_assum ACCEPT_TAC >>
+      conj_tac >- first_assum ACCEPT_TAC >>
+      rpt strip_tac >>
+      `ssa_form fn` by fs[wf_ssa_def] >>
+      `bp_ptr_from_op bp (Var v) = SOME (Ptr (Allocation aid) (SOME d))` by metis_tac[] >>
+      `w = n2w (b + d)` by metis_tac[] >>
+      drule_all le_fixed_offset_within_site >> simp[]) >>
+  qexists_tac `n` >> conj_tac >> first_assum ACCEPT_TAC
+QED
+Finalise le_original_memory_access_geometry
