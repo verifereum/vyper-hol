@@ -219,7 +219,7 @@ Theorem le_padded_abort_replay_agree:
    (?reason u v. r = Abort reason u /\ r1 = Abort reason v /\ padded_exec_equiv UNIV u v)) /\
   ((?e f. r = Error e /\ r2 = Error f) \/
    (?reason u v. r = Abort reason u /\ r2 = Abort reason v /\ padded_exec_equiv UNIV u v)) ==>
-  (?e. r1 = Error e) \/
+  (?e f. r1 = Error e /\ r2 = Error f) \/
   ?reason u v. r1 = Abort reason u /\ r2 = Abort reason v /\ padded_exec_equiv UNIV u v
 Proof
   rpt strip_tac >> gvs[] >>
