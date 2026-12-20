@@ -30,15 +30,42 @@ Triviality ircf_block_fold_every:
   (!i. P i ==> P (mk_nop_inst i)) /\
   (!i r. P i ==>
     P (i with inst_operands := MAP (\op. case op of Var x => Var (r x) | _ => op)
-      i.inst_operands)) ==>
-  !is ctx acc. EVERY P (SND acc).bb_instructions ==>
-  EVERY P (SND (FOLDL (ircf_block_step ctx) acc is)).bb_instructions
+      i.inst_operands)) /\
+  EVERY P bb.bb_instructions ==>
+  EVERY P (SND (SND (ircf_transform_block ctx fn pre post bb))).bb_instructions
 Proof
-  strip_tac >> Induct >> simp[] >> rpt strip_tac >>
-  first_x_assum irule >> PairCases_on `acc` >> fs[] >>
+  strip_tac >> simp[ircf_transform_block_eq_foldl] >>
+  qmatch_goalsub_abbrev_tac `FOLDL advance _ _` >>
+  `!indices acc. EVERY P (SND (SND acc)).bb_instructions ==>
+    EVERY P (SND (SND (FOLDL advance acc indices))).bb_instructions` suffices_by simp[] >>
+  Induct >> simp[] >> rpt strip_tac >>
+  first_x_assum irule >> PairCases_on `acc` >> fs[Abbr `advance`] >>
   simp[ircf_block_step_def] >> rpt (COND_CASES_TAC >> simp[]) >>
-  Cases_on `ircf_try_forward ctx acc1 h` >> simp[] >>
+  Cases_on `ircf_try_forward acc1 acc2 h` >> simp[] >>
   drule_all ircf_try_forward_every >> simp[]
+QED
+
+Triviality ircf_function_blocks_rel:
+  (!ctx pre post bb. R bb (SND (SND (ircf_transform_block ctx fn pre post bb)))) ==>
+  LIST_REL R fn.fn_blocks (ircf_transform_function metadata funcs rma fn).fn_blocks
+Proof
+  strip_tac >> simp[ircf_transform_function_def, pairTheory.UNCURRY, LET_THM] >>
+  qmatch_goalsub_abbrev_tac `FOLDL advance _ _` >>
+  `!indices changed ctx acc old. LIST_REL R old acc ==>
+    LIST_REL R (old ++ MAP (\k. EL k fn.fn_blocks) indices)
+      (SND (SND (FOLDL advance (changed,ctx,acc) indices)))` by
+    (Induct >> simp[] >> rpt gen_tac >> strip_tac >>
+     qabbrev_tac `result = ircf_transform_block ctx fn acc
+       (DROP (h + 1) fn.fn_blocks) (EL h fn.fn_blocks)` >>
+     first_x_assum (qspecl_then
+       [`changed \/ FST result`, `FST (SND result)`, `acc ++ [SND (SND result)]`,
+        `old ++ [EL h fn.fn_blocks]`] mp_tac) >>
+     impl_tac >- (irule LIST_REL_APPEND_suff >> simp[Abbr `result`]) >>
+     simp[Abbr `advance`, Abbr `result`] >> simp_tac bool_ss [GSYM APPEND_ASSOC, APPEND]) >>
+  `MAP (\k. EL k fn.fn_blocks) (COUNT_LIST (LENGTH fn.fn_blocks)) = fn.fn_blocks` by
+    simp[LIST_EQ_REWRITE, LENGTH_COUNT_LIST, EL_MAP, EL_COUNT_LIST] >>
+  first_x_assum (qspecl_then [`COUNT_LIST (LENGTH fn.fn_blocks)`,`F`,
+    `icf_build_ctx metadata funcs rma fn`,`[]`,`[]`] mp_tac) >> simp[]
 QED
 
 Theorem ircf_transform_function_every:
@@ -49,20 +76,12 @@ Theorem ircf_transform_function_every:
   EVERY P (fn_insts fn) ==>
   EVERY P (fn_insts (ircf_transform_function metadata funcs rma fn))
 Proof
-  strip_tac >> simp[ircf_transform_function_def] >>
-  qabbrev_tac `ctx = icf_build_ctx metadata funcs rma fn` >> gvs[] >>
-  pairarg_tac >> simp[] >>
-  `new_blocks = MAP (\bb. SND (ircf_transform_block ctx bb)) fn.fn_blocks` by
-    (mp_tac (Q.ISPECL [`ircf_transform_block ctx`, `fn.fn_blocks`, `F`, `[]:basic_block list`]
-       FOLDL_block_pass_SND) >> fs[pairTheory.UNCURRY]) >>
-  `EVERY P (fn_insts (fn with fn_blocks := new_blocks))` by
-    (fs[fn_insts_def, fn_insts_blocks_flat, EVERY_FLAT, EVERY_MAP] >>
-     PURE_ONCE_REWRITE_TAC[EVERY_MEM] >> rpt strip_tac >>
-     simp[ircf_transform_block_eq_foldl] >>
-     irule ircf_block_fold_every >> simp[] >>
-     fs[EVERY_MEM] >> metis_tac[]) >>
-  IF_CASES_TAC >> simp[] >>
-  gvs[EVERY_MEM] >> metis_tac[clear_nops_fn_insts_subset]
+  strip_tac >>
+  mp_tac (Q.INST [`R` |-> `\bb bb'. EVERY P bb.bb_instructions ==>
+                          EVERY P bb'.bb_instructions`] ircf_function_blocks_rel) >>
+  impl_tac >- (BETA_TAC >> metis_tac[ircf_block_fold_every]) >>
+  fs[fn_insts_def, fn_insts_blocks_flat, EVERY_FLAT, EVERY_MAP] >>
+  fs[LIST_REL_EL_EQN, EVERY_EL] >> metis_tac[]
 QED
 
 Theorem ircf_transform_function_add_label_first:
@@ -82,50 +101,38 @@ Proof
   Cases_on `last` >> gvs[] >> metis_tac[]
 QED
 
+Triviality ircf_function_insts_compatible:
+  LIST_REL icf_inst_cfg_compat (fn_insts fn)
+    (fn_insts (ircf_transform_function metadata funcs rma fn))
+Proof
+  simp[fn_insts_def, fn_insts_blocks_flat] >> irule list_rel_flat >>
+  simp[LIST_REL_MAP1, LIST_REL_MAP2] >>
+  irule (BETA_RULE (Q.INST [`R` |-> `\bb bb'. LIST_REL icf_inst_cfg_compat
+    bb.bb_instructions bb'.bb_instructions`] ircf_function_blocks_rel)) >>
+  rpt gen_tac >> Cases_on `ircf_transform_block ctx fn pre post bb` >>
+  PairCases_on `r` >> simp[] >> metis_tac[ircf_transform_block_cfg_compat]
+QED
+
 Theorem ircf_transform_function_single_writers:
   icf_outputs_single_def ops fn ==>
   icf_outputs_single_def ops (ircf_transform_function metadata funcs rma fn)
 Proof
-  strip_tac >> simp[ircf_transform_function_def] >>
-  qabbrev_tac `ctx = icf_build_ctx metadata funcs rma fn` >> gvs[] >>
-  pairarg_tac >> simp[] >>
-  `new_blocks = MAP (\bb. SND (ircf_transform_block ctx bb)) fn.fn_blocks` by
-    (mp_tac (Q.ISPECL [`ircf_transform_block ctx`, `fn.fn_blocks`, `F`, `[]:basic_block list`]
-       FOLDL_block_pass_SND) >> fs[pairTheory.UNCURRY]) >>
-  `icf_outputs_single_def ops (fn with fn_blocks := new_blocks)` by
-    (irule icf_outputs_single_def_list_rel >> qexists_tac `fn` >>
-     simp[fn_insts_def, fn_insts_blocks_flat] >> irule list_rel_flat >>
-     simp[LIST_REL_MAP1, LIST_REL_MAP2] >>
-     irule LIST_REL_refl >> gen_tac >>
-     Cases_on `ircf_transform_block ctx x` >>
-     drule ircf_transform_block_cfg_compat >> simp[] >> rpt strip_tac >>
-     fs[LIST_REL_EL_EQN] >> rpt strip_tac >>
-     first_x_assum (qspec_then `n` mp_tac) >> simp[] >>
-     rw[icf_inst_cfg_compat_def, icf_inst_compat_def, mk_nop_inst_def] >> gvs[]) >>
-  IF_CASES_TAC >> simp[icf_outputs_single_def_clear_nops]
+  strip_tac >> irule icf_outputs_single_def_list_rel >> qexists_tac `fn` >> simp[] >>
+  mp_tac ircf_function_insts_compatible >>
+  simp[LIST_REL_EL_EQN] >> rpt strip_tac >>
+  first_x_assum (qspec_then `n` mp_tac) >> simp[] >>
+  rw[icf_inst_cfg_compat_def, icf_inst_compat_def, mk_nop_inst_def] >> gvs[]
 QED
 
 Theorem ircf_transform_function_inst_ids_distinct:
   fn_inst_ids_distinct fn ==>
   fn_inst_ids_distinct (ircf_transform_function metadata funcs rma fn)
 Proof
-  strip_tac >> simp[ircf_transform_function_def] >>
-  qabbrev_tac `ctx = icf_build_ctx metadata funcs rma fn` >> gvs[] >>
-  pairarg_tac >> simp[] >>
-  `new_blocks = MAP (\bb. SND (ircf_transform_block ctx bb)) fn.fn_blocks` by
-    (mp_tac (Q.ISPECL [`ircf_transform_block ctx`, `fn.fn_blocks`, `F`, `[]:basic_block list`]
-       FOLDL_block_pass_SND) >> fs[pairTheory.UNCURRY]) >>
-  `!bb. MAP (\i. i.inst_id) (SND (ircf_transform_block ctx bb)).bb_instructions =
-        MAP (\i. i.inst_id) bb.bb_instructions` by
-    (gen_tac >> Cases_on `ircf_transform_block ctx bb` >>
-     drule ircf_transform_block_cfg_compat >> strip_tac >>
-     drule_all LIST_REL_icf_inst_cfg_compat_bb_wf_succs >> simp[]) >>
-  `MAP (\i. i.inst_id) (fn_insts (fn with fn_blocks := new_blocks)) =
+  `MAP (\i. i.inst_id) (fn_insts (ircf_transform_function metadata funcs rma fn)) =
     MAP (\i. i.inst_id) (fn_insts fn)` by
-    simp[fn_insts_def, fn_insts_blocks_map_id, MAP_MAP_o, combinTheory.o_DEF] >>
-  `!f. fn_inst_ids_distinct f <=> ALL_DISTINCT (MAP (\i. i.inst_id) (fn_insts f))` by
-    simp[fn_inst_ids_distinct_def, fn_insts_def, fn_insts_blocks_map_id] >>
-  IF_CASES_TAC >> fs[fn_insts_clear_nops_filter] >>
-  metis_tac[rich_listTheory.sublist_ALL_DISTINCT, rich_listTheory.MAP_SUBLIST,
-            rich_listTheory.FILTER_sublist]
+    (mp_tac ircf_function_insts_compatible >> simp[LIST_REL_EL_EQN] >>
+     strip_tac >> irule LIST_EQ >> simp[EL_MAP] >> strip_tac >> fs[] >>
+     first_x_assum (qspec_then `x` mp_tac) >>
+     fs[icf_inst_cfg_compat_def, icf_inst_compat_def]) >>
+  fs[fn_inst_ids_distinct_def, fn_insts_def, fn_insts_blocks_map_id]
 QED
