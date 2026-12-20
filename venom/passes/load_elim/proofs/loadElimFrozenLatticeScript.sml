@@ -1261,6 +1261,81 @@ Proof
   metis_tac[optionTheory.SOME_11]
 QED
 
+Theorem le_memory_join_witness:
+  wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn /\ first_block_no_phi fn /\
+  le_reachable_ssa fn /\ fn_entry_state fn s0 /\ le_sites_ok C fn s0 /\
+  le_configured_context ctx /\ ctx.lctx_dfg = dfg_build_function fn /\
+  ctx.lctx_bp = bp_analyze (cfg_analyze fn) fn /\ ctx.lctx_addr_space = AddrSp_Memory /\
+  wf_alias_sets ctx.lctx_aliases /\ le_dyn_rooted fn vs /\
+  vs = frame_visits [] (trace_function fuel C fn s0) /\ vs = visits ++ trace_rest /\
+  LIST_REL (\(j,x) (e,f,l,y). f = fn /\ j = l /\ x = y)
+    (le_occ_visits h ++ [(i,s)]) visits /\
+  le_occ_prefix C fn s0 h i s /\ EVERY (le_occ_nonexempt fn) h /\
+  le_key_demanded ctx vs (LENGTH (le_occ_visits h)) key /\
+  FLOOKUP (unwrap_load_lattice
+    (df_at NONE (load_analyze ctx fn) s.vs_current_bb s.vs_inst_idx)) key = SOME ops /\
+  1 < LENGTH ops /\ h = pre ++ PhiOcc join u p :: suffix /\
+  join.bb_label = find_join_block (cfg_analyze fn) {} s.vs_current_bb /\
+  (!b x y. MEM (PhiOcc b x y) suffix ==> b.bb_label <> join.bb_label) ==>
+  ?a. le_key_address_at (le_occ_site ctx.lctx_dfg fn h s) AddrSp_Memory key s = SOME a /\
+      le_key_address_at (le_occ_site ctx.lctx_dfg fn pre u) AddrSp_Memory key u = SOME a /\
+      a < dimword (:256) /\
+      EVERY (le_occ_keeps AddrSp_Memory a) (PhiOcc join u p :: suffix)
+Proof
+  strip_tac >>
+  `is_fixpoint (df_process_block Forward NONE load_join load_transfer
+    load_edge_transfer ctx (OPTION_MAP (\l. (l,SOME FEMPTY)) (fn_entry_label fn))
+    (cfg_analyze fn) fn.fn_blocks) (cfg_analyze fn).cfg_dfs_pre
+    (load_analyze ctx fn)` by metis_tac[le_analyze_accumulating_fixpoint] >>
+  `fn_entry_label fn = SOME s0.vs_current_bb` by fs[fn_entry_state_def] >>
+  `LENGTH visits = SUC (LENGTH (le_occ_visits h))` by
+    (drule LIST_REL_LENGTH >> simp[]) >>
+  `LENGTH (le_occ_visits h) < LENGTH vs` by simp[] >>
+  `le_occ_prefix C fn s0 (pre ++ PhiOcc join u p :: suffix) i s` by metis_tac[] >>
+  mp_tac (Q.INST [`C` |-> `C`, `fn` |-> `fn`, `pre` |-> `pre`, `s0` |-> `s0`,
+    `i` |-> `i`, `p` |-> `p`, `ops` |-> `ops`, `ctx` |-> `ctx`]
+    le_occ_latest_join_generation) >>
+  impl_tac >- (simp[] >> metis_tac[]) >>
+  disch_then (qx_choosel_then [`front`, `bb`, `n`, `k`, `x`, `y`, `mid`, `gen`] strip_assume_tac) >>
+  qabbrev_tac `g = StepOcc bb n k x y` >>
+  qabbrev_tac `ml = load_key_to_memloc ctx.lctx_dfg ctx.lctx_bp AddrSp_Memory key` >>
+  `h = front ++ g :: (mid ++ PhiOcc join u p :: suffix)` by simp[Abbr `g`] >>
+  mp_tac (Q.INST [`pre` |-> `front`, `mid` |-> `mid ++ PhiOcc join u p :: suffix`,
+    `u` |-> `x`, `t` |-> `y`,  `accept` |-> `\_. T`, `vs` |-> `vs`, `fuel` |-> `fuel`]
+    le_occ_memory_generated_range_kept) >>
+  impl_tac >- (rpt conj_tac >> FIRST [first_assum ACCEPT_TAC, simp[Abbr `g`, Abbr `ml`]]) >>
+  disch_then (qx_choose_then `w` (map_every assume_tac o CONJUNCTS)) >>
+  `!v. key = LK_Op (Var v) ==>
+    EVERY (\q. v NOTIN le_occ_writes q) (mid ++ PhiOcc join u p :: suffix)` by
+    metis_tac[le_retained_key_suffix_no_write] >>
+  mp_tac (Q.INST [`C` |-> `C`, `i` |-> `i`, `fn` |-> `fn`, `s0` |-> `s0`,
+    `h` |-> `h`, `front` |-> `front`, `g` |-> `g`, `mid` |-> `mid`,
+    `join` |-> `join`, `p` |-> `p`, `suffix` |-> `suffix`, `u` |-> `u`,
+    `s` |-> `s`, `sites` |-> `le_occ_site ctx.lctx_dfg fn`, `key` |-> `key`,
+    `space` |-> `AddrSp_Memory`, `a` |-> `w2n (w : 256 word)`]
+    (INST_TYPE [alpha |-> ``:num``] le_occ_join_kept_key_address)) >>
+  impl_tac
+  >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
+      >- metis_tac[markerTheory.Abbrev_def] >>
+      suspend "location") >>
+  strip_tac >> qexists_tac `w2n w` >>
+  `pre = front ++ g :: mid` by metis_tac[markerTheory.Abbrev_def] >>
+  qpat_x_assum `pre = front ++ g :: mid` (fn th => PURE_REWRITE_TAC[th]) >>
+  asm_rewrite_tac[wordsTheory.w2n_lt] >>
+  fs[EVERY_APPEND]
+QED
+
+Resume le_memory_join_witness[location]:
+  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  `ml' = ml` by fs[Abbr `ml`, load_key_to_memloc_def] >>
+  mp_tac (Q.INST [`vs` |-> `vs`, `fuel` |-> `fuel`, `u` |-> `x`, `t` |-> `y`,
+    `p` |-> `u`, `v` |-> `p`, `a` |-> `w2n (w : 256 word)`, `len` |-> `32`]
+    le_frozen_join_location_sites) >>
+  impl_tac >- (rpt conj_tac >> FIRST [first_assum ACCEPT_TAC, metis_tac[markerTheory.Abbrev_def]]) >>
+  metis_tac[markerTheory.Abbrev_def]
+QED
+Finalise le_memory_join_witness
+
 Theorem le_memory_singleton_operand_no_allocation:
   wf_function fn /\ fn_inst_wf fn /\ ssa_form fn /\
   le_configured_context ctx /\ ctx.lctx_config = memory_config /\
