@@ -21,16 +21,28 @@ Theorem method_id_bytes_hash_mem_ok:
     run_inst_seq_mem_ok (emitted_insts sa sb) s
 Proof
   rpt gen_tac >> strip_tac >>
-  Cases_on `emit_op MLOAD [src] sa` >> rename1 `_ = (lp,sl)` >>
-  Cases_on `emit_op ADD [src; Lit 32w] sl` >> rename1 `_ = (dp,sm)` >>
+  Cases_on `emit_op ADD [src; Lit 32w] sa` >> rename1 `_ = (dp,sl)` >>
+  Cases_on `emit_op MLOAD [src] sl` >> rename1 `_ = (lp,sm)` >>
   `emit_op SHA3 [dp; lp] sm = (op,sb)` by
     gvs[compile_keccak256_bytes_def, comp_bind_def] >>
-  `compile_bytestring_src src sa = ((lp,dp),sm)` by
-    simp[compile_bytestring_src_def, comp_bind_def, comp_return_def] >>
   `run_inst_seq_mem_ok (emitted_insts sa sm) s` by
-    (irule compile_bytestring_src_mem_ok >> goal_assum (drule_at Any) >>
-     simp[w2n_n2w, MOD_LESS]) >>
-  drule_all hash_data_prefix_run >> strip_tac >>
+    (qpat_assum `emit_op ADD [_; Lit 32w] sa = _`
+       (strip_assume_tac o MATCH_MP emitted_insts_emit_op) >>
+     qpat_assum `emit_op MLOAD [_] sl = _`
+       (strip_assume_tac o MATCH_MP emitted_insts_emit_op) >>
+     `emitted_insts sa sm = emitted_insts sa sl ++ emitted_insts sl sm` by
+       (irule emitted_insts_append >> simp[]) >>
+     qabbrev_tac `p = STRING #"%" (toString sa.cs_next_var)` >>
+     `step_inst_base (mk_inst sa.cs_next_id ADD [src; Lit 32w] [p]) s =
+      OK (update_var p (n2w b + 32w) s)` by
+       (irule emitHelperPropsTheory.step_ADD >> simp[eval_operand_def]) >>
+     `eval_operand src (update_var p (n2w b + 32w) s) = SOME (n2w b)` by
+       (Cases_on `src` >> gvs[Abbr `p`, eval_operand_def, lookup_var_update_var,
+         loweringStateRelDefsTheory.not_fresh_at_def]) >>
+     simp[run_inst_seq_mem_ok_cons, below_frontier_no_ranges] >>
+     simp[run_inst_seq_mem_ok_last, below_frontier_MLOAD, w2n_n2w,
+          arithmeticTheory.MOD_LESS, update_var_def, mk_inst_def]) >>
+  drule_all (SIMP_RULE bool_ss [] (Q.SPEC `T` hash_data_prefix_run)) >> strip_tac >>
   qpat_assum `emit_op SHA3 _ _ = _` (strip_assume_tac o MATCH_MP emitted_insts_emit_op) >>
   `emitted_insts sa sb = emitted_insts sa sm ++ emitted_insts sm sb` by
     (irule emitted_insts_append >> simp[]) >>

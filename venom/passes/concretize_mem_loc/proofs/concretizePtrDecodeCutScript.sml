@@ -16,15 +16,11 @@ Ancestors
   ptrDiscipline venomInst venomState venomExecSemantics finite_map option
   words pred_set rich_list list arithmetic
 
-Theorem ptr_decode_cursor_opcode:
+Triviality ptr_decode_cursor_opcode:
   active_inst fn inst s /\ decode_stop G tn fn s ==>
-  inst.inst_opcode <> NOP /\ inst.inst_opcode <> ALLOCA
+  inst.inst_opcode <> ALLOCA
 Proof
-  strip_tac >>
-  `MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] \/
-   pure_decode_opcode inst.inst_opcode \/ inst.inst_opcode = ASSERT` by
-    metis_tac[decode_frame_window] >>
-  metis_tac[decode_window_opcode_facts, MEM]
+  metis_tac[decode_frame_window, read_window_opcode_facts, MEM]
 QED
 
 Theorem ptr_decode_cursor_prefix:
@@ -35,52 +31,23 @@ Theorem ptr_decode_cursor_prefix:
     get_instruction bb a.po_state.vs_inst_idx = SOME a.po_inst /\
     !prefix tail. DROP a.po_state.vs_inst_idx bb.bb_instructions = prefix ++ tail /\
       EVERY (\i. MEM i.inst_opcode [MLOAD; ILOAD; SHA3] \/
-                  pure_decode_opcode i.inst_opcode \/ i.inst_opcode = ASSERT) prefix ==>
+                  pure_decode_opcode i.inst_opcode \/ i.inst_opcode = ASSERT \/
+                  i.inst_opcode = NOP) prefix ==>
       ?tail'. DROP at.po_state.vs_inst_idx bbt.bb_instructions = prefix ++ tail'
 Proof
-  strip_tac >>
-  `a.po_inst.inst_opcode <> NOP` by
-    metis_tac[ptr_decode_cursor_opcode] >>
-  fs[ptr_paired_cursor_def] >>
-  `a.po_state.vs_inst_idx = EL at.po_state.vs_inst_idx indices` by
-    (CCONTR_TAC >>
-     `a.po_state.vs_inst_idx < EL at.po_state.vs_inst_idx indices` by decide_tac >>
-     metis_tac[arithmeticTheory.LESS_EQ_REFL]) >>
-  `a.po_state.vs_inst_idx < LENGTH bb.bb_instructions` by
-    (drule ptr_ledger_alignment_cursor >> strip_tac >>
-     first_x_assum (qspec_then `at.po_state.vs_inst_idx` mp_tac) >> simp[]) >>
-  simp[get_instruction_def] >>
-  rpt strip_tac >>
-  drule_all ptr_ledger_alignment_prefix_count >> strip_tac >>
+  strip_tac >> fs[ptr_paired_cursor_def] >>
   drule ptr_ledger_alignment_image >> strip_tac >>
-  qabbrev_tac `earlier = TAKE (EL at.po_state.vs_inst_idx indices) bb.bb_instructions` >>
-  `LENGTH (FILTER (\i. i.inst_opcode <> NOP)
-    (MAP (concretize_inst_with_positions (lp a.po_fn)) earlier)) = at.po_state.vs_inst_idx` by
-    fs[Abbr `earlier`] >>
-  `bb.bb_instructions = earlier ++ prefix ++ tail` by
-    (`earlier ++ DROP (EL at.po_state.vs_inst_idx indices) bb.bb_instructions =
-      bb.bb_instructions` by
-       simp[NoAsms, Abbr `earlier`, TAKE_DROP] >>
-     qpat_x_assum `earlier ++ DROP _ _ = _` mp_tac >> simp[]) >>
-  `EVERY (\i. i.inst_opcode <> ALLOCA /\ i.inst_opcode <> NOP) prefix` by
-    (qpat_x_assum `EVERY _ prefix`
-      (assume_tac o REWRITE_RULE [EVERY_MEM]) >>
-     simp[EVERY_MEM] >> rpt strip_tac >>
+  `at.po_state.vs_inst_idx < LENGTH bb.bb_instructions` by
+    gvs[ptr_ledger_block_alignment_def, LENGTH_COUNT_LIST] >>
+  simp[get_instruction_def] >> rpt strip_tac >>
+  `EVERY (\i. i.inst_opcode <> ALLOCA) prefix` by
+    (fs[EVERY_MEM] >> rpt strip_tac >>
      qpat_x_assum `!i. MEM i prefix ==> _` drule >>
      simp[pure_decode_opcode_def, operand_only_opcode_def]) >>
   `MAP (concretize_inst_with_positions (lp a.po_fn)) prefix = prefix` by
     (irule LIST_EQ >> simp[EL_MAP] >> rpt strip_tac >>
      irule concretize_positions_unchanged >> fs[EVERY_EL]) >>
-  `FILTER (\i. i.inst_opcode <> NOP) prefix = prefix` by
-    fs[FILTER_EQ_ID, EVERY_MEM] >>
-  qpat_assum `bb.bb_instructions = earlier ++ prefix ++ tail`
-    (fn th => qpat_x_assum `bbt.bb_instructions = _`
-      (SUBST1_TAC o ONCE_REWRITE_RULE [th])) >>
-  simp[MAP_APPEND, FILTER_APPEND] >>
-  qpat_x_assum `LENGTH (FILTER _ (MAP _ earlier)) = _`
-    (fn th => ONCE_REWRITE_TAC [GSYM th]) >>
-  pure_once_rewrite_tac[GSYM APPEND_ASSOC] >>
-  pure_rewrite_tac[DROP_LENGTH_APPEND] >> metis_tac[]
+  simp[GSYM MAP_DROP, MAP_APPEND]
 QED
 
 Theorem ptr_decode_same_tag_from_layout:
@@ -305,7 +272,8 @@ Theorem ptr_paired_decode_relocation_upto:
     get_instruction bb a.po_state.vs_inst_idx = SOME a.po_inst /\
     (!prefix tail. DROP a.po_state.vs_inst_idx bb.bb_instructions = prefix ++ tail /\
       EVERY (\i. MEM i.inst_opcode [MLOAD; ILOAD; SHA3] \/
-                  pure_decode_opcode i.inst_opcode \/ i.inst_opcode = ASSERT) prefix ==>
+                  pure_decode_opcode i.inst_opcode \/ i.inst_opcode = ASSERT \/
+                  i.inst_opcode = NOP) prefix ==>
       ?tail'. DROP at.po_state.vs_inst_idx bbt.bb_instructions = prefix ++ tail') /\
     (!v b sz. FLOOKUP a.po_prov v = SOME (b,sz) ==>
       (move v = b \/ move v + sz < dimword (:256)) /\
@@ -373,7 +341,8 @@ Theorem ptr_paired_decode_layout_witness:
     get_instruction bb a.po_state.vs_inst_idx = SOME a.po_inst /\
     (!prefix tail. DROP a.po_state.vs_inst_idx bb.bb_instructions = prefix ++ tail /\
       EVERY (\i. MEM i.inst_opcode [MLOAD; ILOAD; SHA3] \/
-                  pure_decode_opcode i.inst_opcode \/ i.inst_opcode = ASSERT) prefix ==>
+                  pure_decode_opcode i.inst_opcode \/ i.inst_opcode = ASSERT \/
+                  i.inst_opcode = NOP) prefix ==>
       ?tail'. DROP at.po_state.vs_inst_idx bbt.bb_instructions = prefix ++ tail') /\
     (!u v b sz. FLOOKUP a.po_prov u = SOME (b,sz) /\ FLOOKUP a.po_prov v = SOME (b,sz) /\
       0 < sz ==> FLOOKUP TG u = FLOOKUP TG v) /\
@@ -423,17 +392,16 @@ Theorem ptr_decode_cursor_location[local]:
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   fs[ptr_paired_cursor_def] >>
-  `a.po_inst.inst_opcode <> NOP /\ a.po_inst.inst_opcode <> ALLOCA` by
-    metis_tac[ptr_decode_cursor_opcode] >>
+  `a.po_inst.inst_opcode <> ALLOCA` by metis_tac[ptr_decode_cursor_opcode] >>
   `EL at.po_state.vs_inst_idx indices = a.po_state.vs_inst_idx` by
-    (CCONTR_TAC >> `a.po_state.vs_inst_idx < EL at.po_state.vs_inst_idx indices` by decide_tac >>
-     metis_tac[LESS_EQ_REFL]) >>
+    metis_tac[ptr_ledger_alignment_prefix_count] >>
   `at.po_state.vs_inst_idx < LENGTH bbt.bb_instructions /\
    EL at.po_state.vs_inst_idx bbt.bb_instructions = a.po_inst` by
     (drule ptr_ledger_alignment_cursor >> strip_tac >>
      first_x_assum (qspec_then `at.po_state.vs_inst_idx` mp_tac) >>
      simp[] >> strip_tac >>
      irule concretizeStepStructureTheory.concretize_positions_unchanged >>
+     qpat_assum `a.po_state.vs_inst_idx = at.po_state.vs_inst_idx` (SUBST1_TAC o SYM) >>
      qpat_assum `a.po_inst = _` (SUBST1_TAC o SYM) >> first_assum ACCEPT_TAC) >>
   qexists_tac `indices` >> simp[get_instruction_def]
 QED
@@ -494,7 +462,8 @@ Theorem ptr_decode_cursor_relocated_read:
     get_instruction bb a.po_state.vs_inst_idx = SOME a.po_inst /\
     (!prefix tail. DROP a.po_state.vs_inst_idx bb.bb_instructions = prefix ++ tail /\
       EVERY (\i. MEM i.inst_opcode [MLOAD; ILOAD; SHA3] \/
-                  pure_decode_opcode i.inst_opcode \/ i.inst_opcode = ASSERT) prefix ==>
+                  pure_decode_opcode i.inst_opcode \/ i.inst_opcode = ASSERT \/
+                  i.inst_opcode = NOP) prefix ==>
       ?tail'. DROP at.po_state.vs_inst_idx bbt.bb_instructions = prefix ++ tail') /\
     (!v b sz. FLOOKUP a.po_prov v = SOME (b,sz) ==>
       (move v = b \/ move v + sz < dimword (:256)) /\

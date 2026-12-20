@@ -102,7 +102,7 @@ Proof
 QED
 
 Theorem abi_decode_dynamic_singleton_phases:
-  dec_info_needs_offset di ==>
+  dec_info_needs_offset di /\ opc <> MLOAD ==>
   compile_abi_decode_to_buf dst src opc base_op hi (DecComplex T [(di,32,mem_sz)]) =
     do child_ops <- abi_decode_singleton_setup dst src opc base_op hi;
        compile_abi_decode_to_buf (SND child_ops) (FST child_ops) opc base_op hi di
@@ -111,7 +111,24 @@ Proof
   strip_tac >>
   CONV_TAC (LAND_CONV (ONCE_REWRITE_CONV [compile_abi_decode_to_buf_def])) >>
   Cases_on `hi = Lit 0w` >>
-  simp[FUN_EQ_THM, abi_decode_singleton_setup_def, abi_decode_complex_head_guard_def,
+  gvs[FUN_EQ_THM, abi_decode_singleton_setup_def, abi_decode_complex_head_guard_def,
+       abi_decode_le_guard_def, abi_decode_dynamic_singleton_members,
+       comp_bind_def, comp_ignore_bind_def, comp_return_def] >>
+  rpt gen_tac >> rpt (pairarg_tac >> gvs[])
+QED
+
+
+Theorem abi_decode_memory_singleton_phases:
+  dec_info_needs_offset di ==>
+  compile_abi_decode_to_buf dst src MLOAD base_op hi (DecComplex T [(di,32,mem_sz)]) =
+    do child_ops <- abi_decode_memory_singleton_setup dst src base_op hi;
+       compile_abi_decode_to_buf (SND child_ops) (FST child_ops) MLOAD base_op hi di
+    od
+Proof
+  strip_tac >>
+  CONV_TAC (LAND_CONV (ONCE_REWRITE_CONV [compile_abi_decode_to_buf_def])) >>
+  Cases_on `hi = Lit 0w` >>
+  simp[FUN_EQ_THM, abi_decode_memory_singleton_setup_def, abi_decode_complex_end_guard_def,
        abi_decode_le_guard_def, abi_decode_dynamic_singleton_members,
        comp_bind_def, comp_ignore_bind_def, comp_return_def] >>
   rpt gen_tac >> rpt (pairarg_tac >> gvs[])

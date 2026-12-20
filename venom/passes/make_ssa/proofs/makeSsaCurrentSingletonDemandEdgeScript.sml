@@ -1,5 +1,6 @@
 Theory makeSsaCurrentSingletonDemandEdge
 Ancestors
+  makeSsaCurrentPlacementDefs
   makeSsaCurrentEdgeTransport makeSsaCurrentSingletonCut
   makeSsaCurrentDemandedCut makeSsaCurrentDemandDominance
   makeSsaCurrentPlacementCut makeSsaCurrentWfSsa makeSsaCurrentAvailability

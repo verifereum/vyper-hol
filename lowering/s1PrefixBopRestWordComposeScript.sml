@@ -151,6 +151,9 @@ Resume compile_rest_word_membership_prefix[array_prefix]:
    t.vs_inst_idx = LENGTH s1.cs_current_insts /\ alloca_history func t /\
    (ctx_has_dalloca ctx ==> allocas_below_fmp t)` by
     (fs[Abbr `needleQ`] >> metis_tac[]) >>
+  `ghost_sites_placed ctx G1 t` by
+    (qpat_assum `needleQ _ (INL v) mid G1 tn1 t` mp_tac >>
+     simp[NoAsms, Abbr `needleQ`]) >>
   qpat_x_assum `expr_vv_sim_prefix _ _ _ _ _ _` mp_tac >>
   rewrite_tac[expr_vv_sim_prefix_def, expr_vv_sim_full_pre_def] >>
   disch_then drule_all >> strip_tac >>

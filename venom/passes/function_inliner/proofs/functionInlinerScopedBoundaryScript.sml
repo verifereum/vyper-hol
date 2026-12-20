@@ -1300,7 +1300,7 @@ Triviality inl_boundary_source_shape:
     (JointConfig stk PG G tn fn i s oms om hs h)
     n owner U B HP H f fs a suspended sites dyn /\ inliner_shape_ok C ==>
   frame_reachable vs C stk PG G tn fn i s /\ active_inst fn i s /\
-  wf_function fn /\ inst_wf i /\ opaque_use_ok fn /\ canonical_param_prefix fn /\ retpc_shape_ok fn /\
+  wf_function fn /\ inst_wf i /\ opaque_use_ok fn /\ param_layout_ok fn /\ retpc_shape_ok fn /\
   ALL_DISTINCT (fn_labels fn) /\ MEM fn (reachable_ctx C).ctx_functions
 Proof
   simp[inl_site_boundary_projected_def] >>

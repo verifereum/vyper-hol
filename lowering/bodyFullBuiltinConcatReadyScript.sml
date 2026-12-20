@@ -1,6 +1,6 @@
 (* Shared entry invariant for the full and request-prefix Concat loops. *)
 Theory bodyFullBuiltinConcatReady
-Ancestors bodyFullPreds bodySimFull gasShadowState gasShadowUnit
+Ancestors ptrDiscipline bodyFullPreds bodySimFull gasShadowState gasShadowUnit
   bodyFullShadowBodyInv[qualified]
   bodyInvSplit[qualified]
   bodyFullPredsMods[qualified]
@@ -40,6 +40,7 @@ Definition concat_loop_ready_def:
     shadow_body_inv_mods mods exps ctx shadow_ctx /\
     (!fn inst z. frag_reachable ctx func s0 fn inst z ==> dalloca_fmp_headroom inst z) /\
     (ctx_has_dalloca ctx ==> allocas_below_fmp s0) /\
+    ghost_sites_placed ctx G0 s0 /\
     (!H. dead_lo_ok H (DF H) lo cenv cx) /\
     return_buf_frame d cenv sa s0 /\ alloca_history func s0 /\
     (!z sz. cenv.ce_return_buf = SOME (PtrVar (Var z) sz) ==> not_fresh_at sa z) /\

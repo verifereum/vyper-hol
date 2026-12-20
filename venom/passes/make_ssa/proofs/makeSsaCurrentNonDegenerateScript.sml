@@ -10,12 +10,13 @@
  *)
 Theory makeSsaCurrentNonDegenerate
 Ancestors
+  makeSsaCurrentPlacementDefs
   makeSsaDefs venomWf cfgWf venomInst irSupply unitShapeDefs
   o1PassContract makeSsaCurrentNonDegTransport makeSsaCurrentNonDegPhiInput
 
 (* Why it holds (intuition only; the proof's structure is free).
 
-   No entry label: fn' = fn, and make_ssa_input_ok has fn_phis_non_degenerate.
+   No entry label: fn' = fn, and make_ssa_precondition has fn_phis_non_degenerate.
 
    had_phis (blocks_have_leading_phi fn.fn_blocks): the output blocks are
    simplify_current_phis_if T bbs2.  bb_well_formed keeps PHIs in a block
@@ -42,7 +43,7 @@ Ancestors
    (make_ssa_current_fn_wf_ssa) makes definitions and names one-to-one. *)
 
 Theorem make_ssa_current_fn_phis_non_degenerate:
-  make_ssa_input_ok fn /\ fn_inst_wf fn /\ wf_function fn /\
+  make_ssa_precondition fn /\ fn_inst_wf fn /\ wf_function fn /\
   first_block_no_preds fn /\ first_block_no_phi fn /\
   ir_supply_covers_fn s fn /\ ir_supply_inst_ok s /\
   make_ssa_current_fn s fn = (fn',s') ==>

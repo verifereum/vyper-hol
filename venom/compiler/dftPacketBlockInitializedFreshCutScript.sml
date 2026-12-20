@@ -1,5 +1,6 @@
 Theory dftPacketBlockInitializedFreshCut
 Ancestors
+  dftGasInvObservationSetup[qualified,ignore_grammar]
   dftPacketBlockRootedCertificate dftPacketReturnAnchorState
   dftPacketBlockHistoryRootPrefix dftPacketBlockHistoryFrame[qualified]
   dftPacketFreshBodyObservation dftPacketFillingBoundary
@@ -109,7 +110,7 @@ Proof
   >- (rpt gen_tac >> strip_tac >>
       `next = EL s.vs_inst_idx ps` by gvs[get_instruction_def,EL_APPEND1] >>
       `is_pseudo next.inst_opcode` by fs[EVERY_EL] >>
-      metis_tac[dftGasInvMemoryObservationTheory.inv_memory_observation_nonpseudo]) >>
+      metis_tac[dftGasInvObservationSetupTheory.inv_memory_observation_nonpseudo]) >>
   qpat_assum `mcut = FLAT _` SUBST1_TAC >>
   rpt gen_tac >> strip_tac >>
   drule_all block_initialized_observation_replay >> simp[NoAsms]

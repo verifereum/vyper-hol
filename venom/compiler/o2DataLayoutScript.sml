@@ -11,65 +11,7 @@
  *)
 Theory o2DataLayout
 Ancestors
-  cfgNormCorrectness unitLabelMap venomFnScheduleRunner symbolResolve
-
-(* ===== Labels an instruction reads as values or jumps to by address ===== *)
-
-(* PHI's value operands, paired with their source labels as resolve_phi
-   reads them. *)
-Definition phi_value_operands_def:
-  phi_value_operands [] = [] /\
-  phi_value_operands [_] = [] /\
-  phi_value_operands (Label _ :: v :: rest) = v :: phi_value_operands rest /\
-  phi_value_operands (_ :: _ :: rest) = phi_value_operands rest
-End
-
-(* The operands an instruction reads as values: not jump targets, PHI
-   source labels or the INVOKE target. *)
-Definition inst_value_operands_def:
-  inst_value_operands inst =
-    case (inst.inst_opcode, inst.inst_operands) of
-      (JMP, _) => []
-    | (PHI, ops) => phi_value_operands ops
-    | (JNZ, c :: _) => [c]
-    | (DJMP, sel :: _) => [sel]
-    | (INVOKE, _ :: args) => args
-    | (_, ops) => ops
-End
-
-(* l is a label some DJMP of C lists. *)
-Definition ctx_djmp_listed_def:
-  ctx_djmp_listed (C : venom_context) l <=>
-    ?fn inst sel ops.
-      MEM fn C.ctx_functions /\ MEM inst (fn_insts fn) /\
-      inst.inst_opcode = DJMP /\ inst.inst_operands = sel :: ops /\
-      MEM (Label l) ops
-End
-
-(* ===== Ownership: a static fact of the unit ===== *)
-
-(* Section labels are distinct and apart from block labels; neither kind
-   is the codegen's own "code_end" or "revert"; a label read as a value is a
-   section label or "code_end", never a block label; every label a DJMP
-   lists is a data item, so its jump table keeps its JUMPDEST through the
-   assembly optimizer. *)
-Definition unit_data_refs_ok_def:
-  unit_data_refs_ok unit <=>
-    ALL_DISTINCT (MAP (\ds. ds.ds_label) unit.cu_data_segment) /\
-    ~MEM "code_end" (unit_label_namespace unit) /\
-    ~MEM "revert" (unit_label_namespace unit) /\
-    (!ds. MEM ds unit.cu_data_segment ==>
-          ~MEM ds.ds_label (unit_label_namespace unit) /\
-          ds.ds_label <> "code_end" /\ ds.ds_label <> "revert") /\
-    (!l. ctx_djmp_listed unit.cu_context l ==>
-         MEM l (unit_data_label_refs unit)) /\
-    !fn inst l. MEM fn unit.cu_context.ctx_functions /\
-                MEM inst (fn_insts fn) /\
-                MEM (Label l) (inst_value_operands inst) ==>
-      ~MEM l (unit_label_namespace unit) /\
-      (l = "code_end" \/
-       ?ds. MEM ds unit.cu_data_segment /\ ds.ds_label = l)
-End
+  o2DataLabelRefs cfgNormCorrectness unitLabelMap venomFnScheduleRunner symbolResolve
 
 (* ===== The layout of one unit in one state ===== *)
 
@@ -104,13 +46,6 @@ Definition unit_data_layout_def:
 End
 
 (* ===== Two runs of a pass that relabels data ===== *)
-
-(* A label after the relabels, applied in order as
-   apply_unit_data_relabels applies them to the data items. *)
-Definition relabel_label_def:
-  relabel_label rels l =
-    FOLDL (\cur (old,new). if cur = old then new else cur) l rels
-End
 
 (* s' is s with the label map of unit's output: the section labels and
    "code_end" keep their addresses, and each label a data item of unit

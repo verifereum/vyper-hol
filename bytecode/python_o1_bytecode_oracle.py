@@ -8,6 +8,7 @@ import hashlib
 import json
 import platform
 import sys
+from dataclasses import asdict
 from importlib.metadata import version
 from pathlib import Path
 
@@ -53,6 +54,7 @@ def canonical_hex(value: str, field: str, source: Path) -> str:
 def main() -> None:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
     from vyper_annotated_ast import install_annotated_ast_export
+    from vyper_oracle_installation import require_patched_vyper
 
     install_annotated_ast_export()
     args = parse_args()
@@ -72,6 +74,7 @@ def main() -> None:
         raise RuntimeError(
             f"imported Vyper from {imported_from}, outside isolated environment {install_root}"
         )
+    patches = require_patched_vyper()
 
     manifest_stems = [
         line.strip()
@@ -159,6 +162,7 @@ def main() -> None:
         "python_version": platform.python_version(),
         "uv_version": args.generator_uv,
         "dependencies": dependencies,
+        "compiler_patches": [asdict(patch) for patch in patches],
         "settings": {
             "experimental_codegen": True,
             "optimization_level": level.name,

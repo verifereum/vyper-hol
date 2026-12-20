@@ -14,7 +14,8 @@
  * entryPtrSeamPrefix's external_entry_reaches_registration_ptr_nr provides.
  *)
 Theory entryPtrSeamRegister
-Ancestors allocaFrontierRoom allocaSiteResource compileAllocaProvenance
+Ancestors dispatchEntryResources dispatchEntryRelations
+  dispatchEntryCheckResources dispatchFrameDefs entryRegistrationParameters allocaFrontierRoom allocaSiteResource compileAllocaProvenance
   decoderOriginAllocationFrame fragGasPathFrameMem
   memSafeRun unitTransformDefs codegenRel venomInstProofs
   fragGasOriginPtr fragGasOrigin fragGasSeqPtr fragGasSeqMem instMemFrontier ptrSafetyTransport decoderNavigationPtr decoderMemberPrefixPtr
@@ -125,12 +126,10 @@ Theorem registration_start_resources:
   s.vs_memory = [] /\ alloca_inv s /\ allocas_from lower s /\
   s.vs_call_ctx = vs.vs_call_ctx
 Proof
-  simp[initial_venom_state_rel_def, vars_pc_only_def,
-       venom_state_component_equality] >>
-  rpt strip_tac >>
-  simp[venomMemDefsTheory.alloca_inv_def,
-       venomMemDefsTheory.allocas_non_overlapping_def,
-       venomMemDefsTheory.alloca_next_valid_def, allocas_from_def]
+  strip_tac >>
+  `dispatch_entry_frame 0 vs s` by fs[dispatch_entry_frame_zero, initial_venom_state_rel_def] >>
+  drule registration_start_resources_at >>
+  fs[vars_pc_only_def, venom_state_component_equality, initial_venom_state_rel_def, allocas_from_def]
 QED
 
 (* Without dynamic allocation, the logical entry relation does not constrain
@@ -246,72 +245,12 @@ Theorem registration_initial_ptr_resources:
     phi_prefix_length bb.bb_instructions = 0)
 Proof
   strip_tac >>
-  `vars_pc_only vs s` by
-    gvs[vars_pc_only_def, venom_state_component_equality] >>
-  drule_all registration_start_resources >>
-  disch_then (qspec_then `0` strip_assume_tac) >>
   drule registration_runtime_acceptance >> strip_tac >>
-  drule_all registration_empty_frontier >>
+  drule_all registration_initial_ptr_resources_zero >> strip_tac >>
+  drule_all (SIMP_RULE (srw_ss()) []
+    (Q.INST [`lo` |-> `0`] (SPEC_ALL registration_initial_ptr_resources_at))) >>
   disch_then (qspec_then `site` strip_assume_tac) >>
-  asm_rewrite_tac [] >> rpt strip_tac >>
-  irule acceptedContextPhiTheory.lowering_context_ok_block_phi >>
-  goal_assum (drule_at Any) >> goal_assum (drule_at Any) >>
-  asm_rewrite_tac [] >> qexists_tac `"__entry"` >> asm_rewrite_tac []
-QED
-
-Theorem registration_package_inputs:
-  ALL_DISTINCT (FLAT (MAP (type_def_keys_toplevel (NONE:num option)) tops)) /\
-  ALL_DISTINCT (MAP FST args) /\
-  set_external_package_target target
-    (package_external_fn tops ut nk (mut,nr,rr,name,args,dflts,ret,fbody)) =
-    (lbl,ce,pos,mincd,pay,nr',key,ut',iv,fbody',rt) ==>
-  pos = build_positional_args ce args /\ dec_cenv_agrees ce (type_env tops) /\
-  EVERY (\a. ?off. FLOOKUP ce.ce_vars (FST a) =
-    SOME (MemLoc off (type_memory_bytes ce (SND a)))) args /\
-  (!k. ~MEM k (MAP FST args) ==> FLOOKUP ce.ce_vars k = NONE)
-Proof
-  strip_tac >>
-  Cases_on `package_external_fn tops ut nk (mut,nr,rr,name,args,dflts,ret,fbody)` >>
-  PairCases_on `r` >> gvs[set_external_package_target_def] >>
-  drule_all package_external_fn_dec_cenv_agrees >> strip_tac >>
-  drule_all package_external_fn_vars >> strip_tac >>
-  `!ty. type_memory_bytes (r0 with ce_target := target) ty = type_memory_bytes r0 ty` by
-    (gen_tac >> irule type_memory_bytes_struct_fields >> simp[]) >>
-  `build_positional_args (r0 with ce_target := target) args = build_positional_args r0 args` by
-    (irule build_positional_args_layout_cong >> simp[]) >>
-  gvs[dec_cenv_agrees_def]
-QED
-
-Theorem registration_package_decoder_layout:
-  set_external_package_target target
-    (package_external_fn tops ut nk
-      (mut,nr,rr,name,args,dflts,ret,fbody)) =
-    (lbl,ce,pos,mincd,pay,nr',key,ut',iv,fbody',rt) ==>
-  ce.ce_struct_fields =
-    (build_compile_env tops External mut name args ret fbody ut).ce_struct_fields /\
-  ce.ce_flag_n_members =
-    (build_compile_env tops External mut name args ret fbody ut).ce_flag_n_members
-Proof
-  simp[package_external_fn_def, set_external_package_target_def,
-       update_cenv_nonreentrant_def] >>
-  Cases_on `ret = NoneT` >>
-  simp[update_cenv_ret_abi_def] >> strip_tac >> gvs[]
-QED
-
-Theorem registration_package_coherent:
-  contract_namespaces_ok dep [((NONE:num option),tops)] /\
-  assignable_type (type_env tops) ty /\
-  evaluate_type (type_env tops) ty = SOME tv /\
-  set_external_package_target target
-    (package_external_fn tops ut nk
-      (mut,nr,rr,name,args,dflts,ret,fbody)) =
-    (lbl,ce,pos,mincd,pay,nr',key,ut',iv,fbody',rt) ==>
-  abi_decoder_coherent ce (type_env tops) ce.ce_struct_fields ty tv
-Proof
-  strip_tac >> drule registration_package_decoder_layout >> strip_tac >>
-  irule abiDecoderCoherenceTheory.abi_decoder_coherent_layout_transport >>
-  qexists_tac `build_compile_env tops External mut name args ret fbody ut` >>
-  simp[] >> irule abi_caller_coherent >> metis_tac[]
+  asm_rewrite_tac[]
 QED
 
 Theorem registration_bound_parameters:
@@ -331,72 +270,6 @@ Proof
   drule abi_caller_coherent_from_metadata >> strip_tac >>
   first_x_assum irule >> simp[]
 QED
-
-Theorem registration_source_parameter_inputs_nr:
-  supported_program tops /\ source_typing_ok tops am tx /\
-  lookup_function NONE tx.function_name External tops =
-    SOME (mut,nr,args,[],ret,fbody) /\
-  bind_arguments (type_env tops) args tx.args = SOME scope /\
-  set_external_package_target target
-    (package_external_fn tops ut nk (mut,nr,rr,tx.function_name,args,[],ret,fbody)) =
-    (lbl,ce,pos,mincd,pay,nr',key,ut',iv,fbody',rt) ==>
-  ALL_DISTINCT (MAP FST args) /\ pos = build_positional_args ce args /\
-  dec_cenv_agrees ce (type_env tops) /\
-  (!k. ~MEM k (MAP FST args) ==> FLOOKUP ce.ce_vars k = NONE) /\
-  ?tvs.
-    LIST_REL (\ty tv. evaluate_type (type_env tops) ty = SOME tv)
-      (MAP SND args) tvs /\
-    LIST_REL (abi_decoder_coherent ce (type_env tops) ce.ce_struct_fields)
-      (MAP SND args) tvs /\
-    LIST_REL value_has_type tvs tx.args /\
-    (!i. i < LENGTH args ==> ?off.
-      FLOOKUP ce.ce_vars (FST (EL i args)) =
-        SOME (MemLoc off (type_memory_size (EL i tvs))))
-Proof
-  strip_tac >>
-  `params_ok (type_env tops) args` by suspend "params" >>
-  `contract_namespaces_ok F [((NONE:num option),tops)]` by
-    (fs[e2eDefsTheory.source_typing_ok_def] >>
-     drule vyperTypeContractContextTheory.check_contract_namespaces_ok >> simp[]) >>
-  `ALL_DISTINCT (FLAT (MAP (type_def_keys_toplevel (NONE:num option)) tops))` by
-    metis_tac[source_typing_ok_type_def_keys_distinct] >>
-  `ALL_DISTINCT (MAP FST args)` by fs[vyperTypeContractTheory.params_ok_def] >>
-  drule_all registration_package_inputs >> strip_tac >>
-  asm_rewrite_tac [] >>
-  drule bind_arguments_values_typed >> strip_tac >>
-  qexists_tac `tvs` >> asm_rewrite_tac [] >>
-  conj_tac >- suspend "coherent" >>
-  conj_tac >- gvs[vyperTypeDefaultsTheory.values_have_types_LIST_REL] >>
-  rpt strip_tac >>
-  `MEM (EL i args) args` by simp[EL_MEM] >>
-  `?off. FLOOKUP ce.ce_vars (FST (EL i args)) =
-    SOME (MemLoc off (type_memory_bytes ce (SND (EL i args))))` by
-    fs[EVERY_MEM] >>
-  qexists_tac `off` >> asm_rewrite_tac [] >> AP_TERM_TAC >> AP_TERM_TAC >>
-  fs[dec_cenv_agrees_def, LIST_REL_EL_EQN] >>
-  first_x_assum irule >> simp[EL_MAP] >>
-  qpat_x_assum `!n. n < LENGTH args ==> _`
-    (qspec_then `i` mp_tac) >> simp[EL_MAP]
-QED
-
-Resume registration_source_parameter_inputs_nr[params]:
-  `supported_declaration_headers tops` by fs[supported_program_def] >>
-  drule_all source_typing_ok_params_ok >> simp[]
-QED
-
-Resume registration_source_parameter_inputs_nr[coherent]:
-  fs[LIST_REL_EL_EQN] >> rpt strip_tac >>
-  `evaluate_type (type_env tops) (EL n (MAP SND args)) = SOME (EL n tvs)` by
-    (first_x_assum irule >> simp[]) >>
-  `assignable_type (type_env tops) (EL n (MAP SND args))` by
-    (fs[vyperTypeContractTheory.params_ok_def, EVERY_MEM] >>
-     qpat_x_assum `!e. MEM e args ==> (\(nm,ty). assignable_type (type_env tops) ty) e`
-       (qspec_then `EL n args` mp_tac) >>
-     simp[EL_MEM, EL_MAP] >> Cases_on `EL n args` >> simp[]) >>
-  drule_all registration_package_coherent >> simp[]
-QED
-
-Finalise registration_source_parameter_inputs_nr
 
 Theorem registration_source_parameter_inputs:
   supported_program tops /\ source_typing_ok tops am tx /\
@@ -464,76 +337,13 @@ Theorem registration_owned_entry_inputs_nr:
       type_memory_size (EL i tvs) < dimword (:256))
 Proof
   strip_tac >>
-  drule_all registration_source_parameter_inputs_nr >> strip_tac >>
-  drule_all registration_initial_ptr_resources >>
-  disch_then (qspec_then `site` strip_assume_tac) >>
-  `LENGTH vs.vs_call_ctx.cc_calldata < dimword (:256)` by
-    (fs[initial_venom_state_rel_def, venom_env_rel_def, call_ctx_rel_def,
-        e2eDefsTheory.source_typing_ok_def,
-        vyperTypeContractSoundnessTheory.call_tx_well_typed_def] >>
-     gvs[wordsTheory.dimword_def]) >>
-  asm_rewrite_tac [] >> qexists_tac `tvs` >> asm_rewrite_tac [] >>
-  drule_all registration_external_allocs_ok >>
-  simp[constSubstTheory.subst_consts_fn_def] >> strip_tac >>
-  `ALL_DISTINCT (FLAT (MAP (type_def_keys_toplevel (NONE:num option)) tops))` by
-    metis_tac[source_typing_ok_type_def_keys_distinct] >>
-  rpt strip_tac >>
-  `evaluate_type (type_env tops) (SND (EL i args)) = SOME (EL i tvs)` by
-    (fs[LIST_REL_EL_EQN, EL_MAP] >> metis_tac[]) >>
-  `type_memory_size (EL i tvs) < 2 ** 64` by
-    (irule registration_parameter_memory_limit >>
-     goal_assum (drule_at Any) >> simp[] >>
-     goal_assum (drule_at Any) >> simp[] >>
-     qexists_tac `FST (EL i args)` >> simp[EL_MEM]) >>
-  `2 ** 64 < dimword (:256)` by
-    (rewrite_tac[wordsTheory.dimword_def, fcpTheory.index_bit0,
-       fcpTheory.finite_bit0, fcpTheory.index_one, fcpTheory.finite_one] >>
-     EVAL_TAC) >> decide_tac
-QED
-
-Theorem registration_owned_entry_inputs:
-  lower_vyper_runtime_unit tops rpolicy = SOME unit /\
-  supported_program tops /\ source_typing_ok tops am tx /\
-  valid_vyper_call tops tx vs.vs_call_ctx.cc_calldata ret /\
-  initial_venom_state_rel tops am tx vs /\
-  lookup_function NONE tx.function_name External tops =
-    SOME (mut,F,args,[],ret,fbody) /\
-  bind_arguments (type_env tops) args tx.args = SOME scope /\
-  set_external_package_target target
-    (package_external_fn tops ut nk (mut,F,rr,tx.function_name,args,[],ret,fbody)) =
-    (lbl,ce,pos,mincd,pay,nr',key,ut',iv,fbody',rt) /\
-  vars_pc_only (vs with <| vs_prev_bb := NONE; vs_current_bb := elbl;
-    vs_inst_idx := 0 |>) s /\
-  lookup_function "__entry" unit.cu_context.ctx_functions = SOME fn /\
-  ~ctx_has_dalloca unit.cu_context ==>
-  ALL_DISTINCT (MAP FST args) /\ pos = build_positional_args ce args /\
-  dec_cenv_agrees ce (type_env tops) /\
-  (!k. ~MEM k (MAP FST args) ==> FLOOKUP ce.ce_vars k = NONE) /\
-  s.vs_allocas = FEMPTY /\ s.vs_alloca_next = 0 /\ s.vs_memory = [] /\
-  alloca_inv s /\ allocas_from 0 s /\ s.vs_call_ctx = vs.vs_call_ctx /\
-  alloca_frontier_inv unit.cu_context fn site s /\
-  unit_alloca_budget unit.cu_context < dimword (:256) /\
-  (!label bb. lookup_block label fn.fn_blocks = SOME bb ==>
-    phi_prefix_length bb.bb_instructions = 0) /\
-  calldata_encodes (type_env tops) tx.function_name (MAP SND args)
-    tx.args vs.vs_call_ctx.cc_calldata /\
-  LENGTH vs.vs_call_ctx.cc_calldata < dimword (:256) /\
-  ?tvs.
-    LIST_REL (\ty tv. evaluate_type (type_env tops) ty = SOME tv)
-      (MAP SND args) tvs /\
-    LIST_REL (abi_decoder_coherent ce (type_env tops) ce.ce_struct_fields)
-      (MAP SND args) tvs /\
-    LIST_REL value_has_type tvs tx.args /\
-    (!i. i < LENGTH args ==> ?off.
-      FLOOKUP ce.ce_vars (FST (EL i args)) =
-        SOME (MemLoc off (type_memory_size (EL i tvs)))) /\
-    (!i. i < LENGTH args ==>
-      type_memory_size (EL i tvs) < dimword (:256))
-Proof
-  strip_tac >>
-  drule_all valid_vyper_call_selected_calldata >> strip_tac >>
-  drule_all (Q.INST [`nr` |-> `F`] registration_owned_entry_inputs_nr) >>
-  disch_then (qspec_then `site` ACCEPT_TAC)
+  drule registration_runtime_acceptance >> strip_tac >>
+  drule_all registration_external_allocs_ok >> strip_tac >>
+  drule_all registration_initial_ptr_resources_zero >> strip_tac >>
+  (mp_tac (Q.INST [`lo` |-> `0`] (SPEC_ALL registration_owned_entry_inputs_nr_at)) >>
+   impl_tac >- (asm_simp_tac (srw_ss()) [] >> qexists_tac `rr'` >> first_assum ACCEPT_TAC)) >>
+  strip_tac >> asm_rewrite_tac[] >>
+  qexists_tac `tvs` >> asm_rewrite_tac[]
 QED
 
 (* A selected argument occupies its canonical tuple window, including dynamic
@@ -1144,12 +954,14 @@ Proof
   `abi_decode_source_opcode CALLDATALOAD /\
    eval_operand (Lit 4w) allocated = SOME (n2w 4) /\
    (dyn ==> eval_operand (Lit 0w) allocated = SOME (n2w 0) /\
-     abi_decode_load CALLDATALOAD (n2w (0+(4+off)) : bytes32) allocated = n2w delta /\
+     abi_decode_load CALLDATALOAD (n2w (4+off) : bytes32) allocated = n2w delta /\
      4+delta < dimword (:256))` by
     gvs[abiDecoderContractTheory.abi_decode_source_opcode_def, eval_operand_def,
         abiDecoderContractTheory.abi_decode_load_def,
         abiDecoderContractTheory.abi_decode_source_def] >>
-  drule_all abiDecoderReentryPointerTheory.abi_decoder_member_pointer_sequence >>
+  drule_all (SIMP_RULE bool_ss [arithmeticTheory.ADD_CLAUSES]
+    (Q.INST [`src_base` |-> `0`, `hi` |-> `Lit 0w`]
+      abiDecoderReentryPointerTheory.abi_decoder_member_pointer_sequence)) >>
   strip_tac >> rename1 `run_inst_seq (emitted_insts a first) allocated = OK ready` >>
   `(!q. Lit 4w = Var q ==> not_fresh_at a q) /\
    op_taint u (Lit 4w) = {} /\ op_prov H (Lit 4w) = NONE` by
@@ -1219,6 +1031,7 @@ Proof
     (qpat_x_assum `compile_getelemptr_abi _ _ _ _ _ _ _ = _` mp_tac >>
      Cases_on `dyn` >>
      simp[abiEncoderTheory.compile_getelemptr_abi_def,
+          abiEncoderTheory.compile_abi_decode_ptr_bound_def,
           abiEncoderTheory.compile_abi_dec_addr_def, comp_bind_def,
           comp_ignore_bind_def, comp_return_def] >>
      rpt (pairarg_tac >> fs[]) >> strip_tac >> gvs[] >>
@@ -1918,7 +1731,11 @@ Proof
      4+delta < dimword (:256))` by
     (simp[eval_operand_def, abiDecoderContractTheory.abi_decode_source_opcode_def] >>
      strip_tac >> fs[]) >>
-  drule_all abiDecoderReentryPointerTheory.abi_decoder_member_pointer_sequence >>
+  mp_tac (Q.INST [`src` |-> `Lit 4w`, `base_op` |-> `Lit 0w`,
+    `hi` |-> `Lit 0w`, `opc` |-> `CALLDATALOAD`, `sb` |-> `4`,
+    `src_base` |-> `0`, `payload_off` |-> `delta`, `member_op` |-> `src`,
+    `st'` |-> `mid`] abiDecoderReentryPointerTheory.abi_decoder_member_pointer_sequence) >>
+  impl_tac >- simp[] >>
   disch_then (qx_choose_then `raw` strip_assume_tac) >>
   `(!q. Lit 4w = Var q ==> not_fresh_at st q) /\
    op_taint tn (Lit 4w) = {} /\ op_prov G (Lit 4w) = NONE` by
@@ -4236,40 +4053,6 @@ Proof
   rpt strip_tac >> decide_tac
 QED
 
-Theorem registration_indexed_locals_ghost:
-  bind_arguments tenv args vals = SOME env /\
-  ALL_DISTINCT (MAP FST args) /\
-  LIST_REL (\ty tv. evaluate_type tenv ty = SOME tv) (MAP SND args) tvs /\
-  es.scopes = [env] /\
-  (!j. j < LENGTH args ==> ?q p n.
-    FLOOKUP cenv.ce_vars (FST (EL j args)) = SOME (PtrVar (Var q) n) /\
-    lookup_var q s = SOME (n2w p) /\ p < dimword (:256) /\
-    ptr_covers G tn q s n /\
-    (!mem. mem_agree_outside tn.t_mem s.vs_memory mem ==>
-      val_in_memory (EL j tvs) (EL j vals) p mem)) /\
-  (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==>
-    op_taint tn (Var x) = {}) /\
-  tn.t_stor = {} /\ tn.t_trans = {} /\ tn.t_imm = {} ==>
-  ghost_inv H NONE cenv cx es G tn s
-Proof
-  strip_tac >>
-  simp[bodyPtrDefsTheory.ghost_inv_def, bodyPtrDefsTheory.return_buf_ptr_def,
-       bodyPtrDefsTheory.stor_taint_ok_def] >>
-  rpt gen_tac >> strip_tac >>
-  `FLOOKUP env name = SOME entry` by
-    gvs[vyperStateTheory.lookup_scopes_def, AllCaseEqs()] >>
-  drule_all vyperTypeBindArgumentsTheory.bind_arguments_scope_lookup >> strip_tac >>
-  `?j. j < LENGTH args /\ EL j args = (name,typ)` by metis_tac[MEM_EL] >>
-  drule_all bind_arguments_lookup_index >> strip_tac >>
-  qpat_assum `LIST_REL (\ty tv. evaluate_type _ ty = SOME tv) _ _`
-    (mp_tac o SRULE [LIST_REL_EL_EQN]) >> strip_tac >>
-  `evaluate_type tenv (SND (EL j args)) = SOME (EL j tvs)` by
-    metis_tac[EL_MAP] >>
-  qpat_x_assum `!j. j < LENGTH args ==> ?q p n. _`
-    (qspec_then `j` mp_tac) >> simp[] >> strip_tac >>
-  gvs[]
-QED
-
 (* Storage and transient metadata observe only their own location classes. *)
 Theorem module_location_relations_cong:
   !c1 c2 cx.
@@ -4282,27 +4065,6 @@ Theorem module_location_relations_cong:
     (transient_vars_rel c1 cx <=> transient_vars_rel c2 cx)
 Proof
   rpt strip_tac >> simp[storage_vars_rel_def, transient_vars_rel_def]
-QED
-
-Theorem registration_external_return_pc:
-  set_external_package_target target
-    (package_external_fn tops ut nk (mut,nr,rr,name,args,dflts,ret,fbody)) =
-    (lbl,cenv0,pos,mincd,pay,nr',key,ut',iv,fbody',rt) /\
-  cenv = cenv0 with ce_vars := cenv.ce_vars ==>
-  cenv.ce_return_pc = NONE
-Proof
-  strip_tac >>
-  `cenv.ce_return_pc = cenv0.ce_return_pc` by
-    (qpat_assum `cenv = cenv0 with ce_vars := cenv.ce_vars`
-      (fn th => pure_once_rewrite_tac[th]) >> simp[]) >>
-  `cenv0.ce_return_pc = NONE` by
-    (qpat_x_assum `set_external_package_target _ _ = _` mp_tac >>
-     POP_ASSUM_LIST (K all_tac) >>
-     simp[package_external_fn_def, set_external_package_target_def] >> strip_tac >>
-     gvs[update_cenv_nonreentrant_def] >>
-     rw[update_cenv_ret_abi_def, build_compile_env_def] >>
-     rpt (pairarg_tac >> gvs[])) >>
-  simp[]
 QED
 
 Theorem registration_actual_endpoint_relations_from_prefix:
@@ -4350,90 +4112,9 @@ Theorem registration_actual_endpoint_relations_from_prefix:
     es0 G0 tn0 s0
 Proof
   strip_tac >>
-  conj_tac >- suspend "actual_stmt" >>
-  `ALL_DISTINCT (MAP FST args)` by
-    (drule_all registration_source_parameter_inputs_nr >> simp[]) >>
-  `es0.scopes = [env]` by
-    (drule send_call_value_accounts >> simp[initial_state_def]) >>
-  irule registration_indexed_locals_ghost >>
-  conj_tac >- (drule_all_then assume_tac registration_external_return_pc >> simp[]) >>
-  simp[] >>
-  qexistsl_tac [`args`, `type_env tops`, `tvs`, `tx.args`] >> simp[] >>
-  rpt strip_tac >>
-  qpat_x_assum `!j. j < LENGTH args ==> ?aid q p n. _`
-    (qspec_then `j` mp_tac) >> simp[] >> strip_tac >>
-  qexistsl_tac [`q`, `p`, `n`] >> simp[] >>
-  `p + n <= s0.vs_alloca_next` by
-    metis_tac[venomMemDefsTheory.alloca_inv_def,
-      venomMemDefsTheory.alloca_next_valid_def] >>
-  `unit_alloca_budget unit.cu_context < dimword (:256)` by
-    (drule_all registration_initial_ptr_resources >>
-     disch_then (qspec_then `site` strip_assume_tac) >> simp[]) >>
-  qpat_x_assum `alloca_frontier_inv _ _ _ s0` mp_tac >>
-  simp[allocaFrontierBoundTheory.alloca_frontier_inv_def] >> decide_tac
+  drule_all_then assume_tac registration_dispatch_frame_zero >>
+  drule_all_then MATCH_ACCEPT_TAC registration_actual_endpoint_relations_from_prefix_at
 QED
-
-Resume registration_actual_endpoint_relations_from_prefix[actual_stmt]:
-  `cenv0.ce_modules = [(NONE,tops)] /\ cenv0.ce_module = NONE /\
-   ~cenv0.ce_is_ctor /\ cenv0.ce_imm_alloca = NONE /\
-   cenv0.ce_module_vars = add_immutable_locations
-     (get_struct_fields (make_struct_fields_map tops)) tops 0
-     (add_module_var_locations tops FEMPTY)` by
-    (qpat_x_assum `set_external_package_target _ _ = _` mp_tac >>
-     POP_ASSUM_LIST (K all_tac) >>
-     simp[package_external_fn_def, set_external_package_target_def] >> strip_tac >>
-     gvs[update_cenv_nonreentrant_def] >>
-     rw[update_cenv_ret_abi_def, build_compile_env_def] >>
-     rpt (pairarg_tac >> gvs[])) >>
-  `cenv.ce_modules = [(NONE,tops)] /\ cenv.ce_module = NONE /\
-   ~cenv.ce_is_ctor /\ cenv.ce_imm_alloca = NONE /\
-   cenv.ce_module_vars = cenv0.ce_module_vars` by
-    (qpat_assum `cenv = cenv0 with ce_vars := cenv.ce_vars`
-      (fn th => pure_once_rewrite_tac[th]) >> simp[]) >>
-  `unit_alloca_budget unit.cu_context < dimword (:256)` by
-    (drule_all registration_initial_ptr_resources >>
-     disch_then (qspec_then `site` strip_assume_tac) >> simp[]) >>
-  `alloca_room unit.cu_context efn s0` by
-    (drule_all registration_frontier_alloca_room >> simp[]) >>
-  irule stateRelProjTheory.stmt_state_rel_intro >>
-  simp[immutable_alloca_sep_def, immutable_decl_sep_def, immutable_base_zero_def] >>
-  conj_tac >- first_assum ACCEPT_TAC >>
-  suspend "actual_state"
-QED
-
-Resume registration_actual_endpoint_relations_from_prefix[actual_state]:
-  `supported_declaration_headers tops` by fs[supported_program_def] >>
-  drule source_typing_ok_vtype_keys_distinct >> strip_tac >>
-  `storage_vars_rel cenv (initial_evaluation_context am.sources am.layouts tx NONE) /\
-   transient_vars_rel cenv (initial_evaluation_context am.sources am.layouts tx NONE)` by
-    (irule entry_storage_vars_rel_immutable >> simp[initial_evaluation_context_def] >>
-     qexistsl_tac [`am`, `tops`, `tx`] >> simp[]) >>
-  `immutable_section_layout cenv tops` by
-    (qspecl_then [`tops`, `External`, `mut`, `tx.function_name`, `args`, `ret`,
-       `fbody`, `F`] mp_tac
-       immutableLocationPropsTheory.immutable_build_compile_env_layout >>
-     qpat_x_assum `cenv.ce_module_vars = cenv0.ce_module_vars` mp_tac >>
-     qpat_x_assum `cenv0.ce_module_vars = _` mp_tac >>
-     POP_ASSUM_LIST (K all_tac) >>
-     simp[immutableRelationTheory.immutable_section_layout_def,
-       build_compile_env_def] >> rpt (pairarg_tac >> gvs[])) >>
-  qpat_x_assum `vars_pc_only _ s1` mp_tac >>
-  simp[vars_pc_only_def, venom_state_component_equality] >> strip_tac >>
-  drule send_call_value_accounts >> strip_tac >>
-  `immutables_rel cenv tx.target NONE F es0 s0` by
-    (irule immutableSectionRelTheory.immutables_section_rel_runtime_fallback >>
-     qexistsl_tac [`vs.vs_data_section`, `tops`] >>
-     gvs[initial_venom_state_rel_def, initial_state_def,
-         e2eDefsTheory.account_immutables_def, initial_evaluation_context_def]) >>
-  gvs[initial_venom_state_rel_def, venom_env_rel_def, state_rel_def,
-      initial_state_def, initial_evaluation_context_def] >>
-  `s0.vs_call_ctx.cc_address = tx.target` by fs[call_ctx_rel_def] >>
-  simp[storage_rel_def, transient_rel_def, contract_storage_def,
-       contract_transient_def, logs_rel_def, accounts_rel_def,
-       accounts_agree_def, transient_agree_def]
-QED
-
-Finalise registration_actual_endpoint_relations_from_prefix
 
 Theorem registration_actual_endpoint_relations_nr:
   lower_vyper_runtime_unit tops rpolicy = SOME unit /\

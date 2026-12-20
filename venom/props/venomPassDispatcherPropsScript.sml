@@ -15,6 +15,8 @@ Ancestors
   algebraicOptShapeProofs[qualified,ignore_grammar]
   assignElimStructure[qualified,ignore_grammar]
   rtaSupplyProofs[qualified,ignore_grammar]
+  loadElimDefs[qualified,ignore_grammar]
+  loadElimRoundStructure[qualified,ignore_grammar]
 
 Theorem strip_dalloca_restores_scan[local]:
   fcg_scan_function (strip_dalloca_restores fn) = fcg_scan_function fn
@@ -157,6 +159,26 @@ Proof
       venomInstTheory.ir_function_component_equality]
 QED
 
+Triviality load_elim_round_blocks_only:
+  (FST (loadElimDefs$load_elim_one s ctx g result original fn)
+    with fn_blocks := blocks) = fn with fn_blocks := blocks
+Proof
+  simp[loadElimDefsTheory.load_elim_one_def, LET_THM] >>
+  pairarg_tac >> simp[passTransformTheory.function_map_transform_def]
+QED
+
+Triviality load_elim_supplied_blocks_only:
+  loadElimDefs$load_elim_function_supplied s fn = (out,s') ==>
+  out with fn_blocks := fn.fn_blocks = fn
+Proof
+  strip_tac >>
+  `out = FST (loadElimDefs$load_elim_function_supplied s fn)` by simp[] >>
+  pop_assum SUBST1_TAC >>
+  PURE_REWRITE_TAC [loadElimDefsTheory.load_elim_function_supplied_def,
+                    LET_THM, pairTheory.UNCURRY] >> BETA_TAC >>
+  PURE_REWRITE_TAC [load_elim_round_blocks_only] >> simp[]
+QED
+
 Theorem execute_configured_fn_pass_effects:
   execute_configured_fn_pass rpolicy pass unit s fn = SOME out ==>
   fn_pass_effects_hold (fn_pass_tag pass) fn out
@@ -187,6 +209,13 @@ Proof
   >- (once_rewrite_tac
         [ricf_transform_function_with_blocks] >>
       simp[venomInstTheory.fn_identity_metadata_eq_def,
+           venomInstTheory.fn_static_input_eq_def,
+           venomInstTheory.fn_static_layout_eq_def,
+           venomInstTheory.fn_fmp_convention_eq_def])
+  >~ [`loadElimDefs$load_elim_function_supplied _ _ = _`]
+  >- (drule load_elim_supplied_blocks_only >>
+      simp[venomInstTheory.ir_function_component_equality,
+           venomInstTheory.fn_identity_metadata_eq_def,
            venomInstTheory.fn_static_input_eq_def,
            venomInstTheory.fn_static_layout_eq_def,
            venomInstTheory.fn_fmp_convention_eq_def]) >>
@@ -1313,6 +1342,13 @@ Proof
         [venomInstTheory.fn_insts_def, venomWfPropsTheory.fn_insts_blocks_flat]
         mm_transform_function_supply_origin) >>
       metis_tac[])
+  >~ [`loadElimDefs$load_elim_function_supplied _ _ = _`]
+  >- (rw[] >>
+      rename1 `inst.inst_operands = Label target::rest` >>
+      qexistsl [`inst`, `rest`] >> simp[] >>
+      mp_tac (Q.INST [`su` |-> `s`, `fn` |-> `fn`, `i` |-> `inst`]
+        loadElimRoundStructureTheory.le_supplied_invoke_origin) >>
+      simp[venomInstTheory.fn_insts_def, venomWfPropsTheory.fn_insts_blocks_flat])
 QED
 
 Theorem execute_configured_fn_pass_o1_suffix_no_raw_fmp_ops:

@@ -201,7 +201,9 @@ Proof
     (abi_decode_source DLOAD s) = enc (Array NONE (vyper_to_abi_type env ty)) (ListV avs)` by
     fs[abi_decode_source_def, Excl "enc_def"] >>
   `sb + LENGTH (enc (Array NONE (vyper_to_abi_type env ty)) (ListV avs)) < dimword (:256)` by
-    fs[abi_decoder_ranges_def, eval_operand_def, Excl "enc_def"] >>
+    (qhdtm_assum `abi_decoder_ranges`
+       (mp_tac o el 5 o CONJUNCTS o PURE_REWRITE_RULE [abi_decoder_ranges_def]) >>
+     simp_tac bool_ss [ADD_CLAUSES]) >>
   drule_all canonical_dynamic_array_count_load >> strip_tac >>
   `abi_decode_load DLOAD (n2w sb : bytes32) s = n2w (LENGTH vs)` by
     (qpat_x_assum `abi_decode_load _ _ _ = _` mp_tac >> asm_rewrite_tac[]) >>

@@ -22,7 +22,6 @@ Definition abi_valid_allocated_entry_def:
     abi_malformed_entry H ctx func cenv cx es st
       (abi_malformed_scratch_sites st en func) dstid live
       base_op hi src dst B L xs p d (type_memory_bytes ce ty) s /\
-    p <= L /\
     vyper_decode_valid_enc (vyper_to_abi_type env ty) (DROP p xs) /\
     abi_to_vyper env ty (dec (vyper_to_abi_type env ty) (DROP p xs)) = SOME v /\
     (is_dynamic (vyper_to_abi_type env ty) \/

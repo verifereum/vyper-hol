@@ -187,6 +187,20 @@ Proof
   simp[decode_certificate_emit_void]
 QED
 
+Theorem decode_certificate_abi_decode_ptr_bound:
+  decode_certificate (compile_abi_decode_ptr_bound ptr_op parent_op hi)
+Proof
+  simp[compile_abi_decode_ptr_bound_def, decode_certificate_bind,
+       decode_certificate_emit_op, decode_certificate_emit_void]
+QED
+
+Theorem decode_certificate_abi_decode_end_check:
+  decode_certificate (compile_abi_decode_end_check end_op hi)
+Proof
+  simp[compile_abi_decode_end_check_def, decode_certificate_bind,
+       decode_certificate_emit_op, decode_certificate_emit_void]
+QED
+
 Theorem decode_certificate_getelemptr_abi:
   decode_certificate (compile_getelemptr_abi src dyn off opc bop hi)
 Proof
@@ -194,11 +208,13 @@ Proof
   simp[compile_getelemptr_abi_def, decode_certificate_ignore_bind,
        decode_certificate_bind, decode_certificate_emit_op,
        decode_certificate_emit_void, decode_certificate_abi_dec_addr,
+       decode_certificate_abi_decode_ptr_bound,
        decode_certificate_return] >>
   rewrite_tac[comp_ignore_bind_def] >>
   rpt (match_mp_tac decode_certificate_bind >> conj_tac
        >- simp[decode_certificate_bind, decode_certificate_emit_op,
                decode_certificate_emit_void, decode_certificate_abi_dec_addr,
+               decode_certificate_abi_decode_ptr_bound,
                decode_certificate_return] >> gen_tac >> BETA_TAC) >>
   simp[decode_certificate_return]
 QED
@@ -206,15 +222,17 @@ QED
 Theorem decode_certificate_abi_decode_dyn_elem_ptr:
   decode_certificate (compile_abi_decode_dyn_elem_ptr opc bop src data_op hi sz)
 Proof
-  Cases_on `hi = Lit 0w` >>
+  Cases_on `hi = Lit 0w` >> Cases_on `opc = MLOAD` >>
   simp[compile_abi_decode_dyn_elem_ptr_def, decode_certificate_ignore_bind,
        decode_certificate_bind, decode_certificate_emit_op,
        decode_certificate_emit_void, decode_certificate_abi_dec_addr,
+       decode_certificate_abi_decode_ptr_bound,
        decode_certificate_abi_decode_range_check, decode_certificate_return] >>
   rewrite_tac[comp_ignore_bind_def, comp_bind_assoc] >>
   rpt (match_mp_tac decode_certificate_bind >> conj_tac
        >- simp[decode_certificate_bind, decode_certificate_emit_op,
                decode_certificate_emit_void, decode_certificate_abi_dec_addr,
+               decode_certificate_abi_decode_ptr_bound,
                decode_certificate_abi_decode_range_check,
                decode_certificate_return] >> gen_tac >> BETA_TAC) >>
   simp[decode_certificate_return]

@@ -54,6 +54,7 @@ Theorem intcall_return_unwrap_kept:
         vv_store_bound cx (post_value_type cenv (Call ann (IntCall abstract (src,name)) es dflt))
           (lowered_value_type cenv (Call ann (IntCall abstract (src,name)) es dflt)) ee tv vv t' /\
         t'.vs_current_bb = sm.cs_current_bb /\ t'.vs_inst_idx = LENGTH sm.cs_current_insts /\
+        ghost_sites_placed ctx G t' /\
         alloca_history func t' /\
         (ctx_has_dalloca ctx ==> allocas_below_fmp t') /\ s0.vs_alloca_next <= t'.vs_alloca_next /\
         ghost_inv_at (DF H) lo d cenv cx ee G tn t' /\
@@ -85,6 +86,7 @@ Theorem intcall_return_unwrap_kept:
           es0 sa sb s0 ee v op t' /\
         expr_store_bound cx (post_value_type cenv (Call ann (IntCall abstract (src,name)) es dflt)) v op t' /\
         t'.vs_current_bb = sb.cs_current_bb /\ t'.vs_inst_idx = LENGTH sb.cs_current_insts /\
+        ghost_sites_placed ctx G t' /\
         alloca_history func t' /\
         (ctx_has_dalloca ctx ==> allocas_below_fmp t') /\ s0.vs_alloca_next <= t'.vs_alloca_next /\
         ghost_inv_at (DF H) lo d cenv cx ee G tn t' /\
@@ -136,10 +138,12 @@ Proof
   >- (irule gas_outcome_full_mods_post_source >> first_assum (irule_at Any) >>
       simp[Abbr `childR`] >> rpt strip_tac >> Cases_on `res`
       >- (Cases_on `r` >> fs[exprSimDefsTheory.expr_exit_def]) >>
+      qpat_x_assum `halt_exit _ _ _ (INR _) r` mp_tac >>
+      qpat_x_assum `expr_exit (INR _) r` mp_tac >>
       Cases_on `r` >> Cases_on `y` >>
-      gvs[exprSimDefsTheory.expr_exit_def, exprSimDefsTheory.halt_exit_def] >>
-      rename1 `expr_exit (INR (Error err)) _` >>
-      Cases_on `err` >> fs[exprSimDefsTheory.expr_exit_def]) >>
+      simp[exprSimDefsTheory.expr_exit_def, exprSimDefsTheory.halt_exit_def] >>
+      rename1 `expr_exit (INR (Error err)) _ ==> _` >>
+      Cases_on `err` >> simp[exprSimDefsTheory.expr_exit_def]) >>
   suspend "read"
 QED
 
@@ -189,7 +193,16 @@ Resume intcall_return_unwrap_kept[read]:
       `G` |-> `G1`, `tn` |-> `tn1`, `Gi` |-> `G0`, `ti` |-> `tn0`, `es` |-> `es0`,
       `rty` |-> `rt`, `explicit` |-> `gas_explicit_sites ctx shadow_ctx`]
       (SPEC_ALL unwrap_value_origin_ptr_lo_frame)) >>
-  (impl_tac >- fs[Excl "post_value_type_def", arithmeticTheory.ADD_COMM]) >>
+  impl_tac
+  >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+      simp[Excl "post_value_type_def", arithmeticTheory.ADD_COMM] >>
+      disch_then (fn location =>
+        qpat_assum `cenv.ce_is_ctor /\ vv_location vv = SOME LocCode ==> _`
+          (qx_choose_then `decoded` strip_assume_tac o C MATCH_MP location)) >>
+      qexists_tac `decoded` >> simp[] >>
+      qpat_assum `!rt w. evaluate_type (get_tenv cx) (post_value_type cenv call) = SOME rt /\ _ ==> _`
+        (qspec_then `rt` mp_tac) >>
+      simp[Excl "post_value_type_def", arithmeticTheory.ADD_COMM]) >>
   disch_then (qx_choosel_then [`v`,`z`,`G'`,`tn'`] strip_assume_tac) >>
   `kept z tn'` by
     (first_assum irule >> qexistsl_tac [`s`,`tn1`] >> simp[]) >>
@@ -245,6 +258,7 @@ Theorem intcall_return_unwrap:
         vv_store_bound cx (post_value_type cenv (Call ann (IntCall abstract (src,name)) es dflt))
           (lowered_value_type cenv (Call ann (IntCall abstract (src,name)) es dflt)) ee tv vv t' /\
         t'.vs_current_bb = sm.cs_current_bb /\ t'.vs_inst_idx = LENGTH sm.cs_current_insts /\
+        ghost_sites_placed ctx G t' /\
         alloca_history func t' /\
         (ctx_has_dalloca ctx ==> allocas_below_fmp t') /\ s0.vs_alloca_next <= t'.vs_alloca_next /\
         ghost_inv_at (DF H) lo d cenv cx ee G tn t' /\
@@ -276,6 +290,7 @@ Theorem intcall_return_unwrap:
           es0 sa sb s0 ee v op t' /\
         expr_store_bound cx (post_value_type cenv (Call ann (IntCall abstract (src,name)) es dflt)) v op t' /\
         t'.vs_current_bb = sb.cs_current_bb /\ t'.vs_inst_idx = LENGTH sb.cs_current_insts /\
+        ghost_sites_placed ctx G t' /\
         alloca_history func t' /\
         (ctx_has_dalloca ctx ==> allocas_below_fmp t') /\ s0.vs_alloca_next <= t'.vs_alloca_next /\
         ghost_inv_at (DF H) lo d cenv cx ee G tn t' /\

@@ -342,6 +342,8 @@ Proof
   qpat_x_assum `compile_copy_dynarray_typed _ _ _ _ _ _ _ = _` mp_tac >>
   simp[Once (cj 6 compile_store_memory_typed_def), comp_bind_def,
        comp_ignore_bind_def, comp_return_def] >>
+  ntac 8 (pairarg_tac >> gvs[]) >>
+  ntac 8 (pairarg_tac >> gvs[]) >>
   rpt (pairarg_tac >> gvs[]) >>
   gvs[new_block_def, emit_op_def, emit_inst_def, emit_void_def,
       comp_bind_def, comp_ignore_bind_def, comp_return_def,

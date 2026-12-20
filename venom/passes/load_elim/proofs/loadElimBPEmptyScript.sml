@@ -1,7 +1,7 @@
 Theory loadElimBPEmpty
 Ancestors
   finite_map pred_set list basePtrDefs venomInst venomExecProps dfIterateDefs
-  While loadElimAllocationExclusion venomWf venomFnInstsProofs
+  While venomWf venomFnInstsProofs
 
 Definition le_bp_empty_writes_def:
   le_bp_empty_writes inst =
@@ -128,15 +128,6 @@ Proof
   metis_tac[le_bp_empty_pass]
 QED
 
-Theorem le_df_iterate_one_step:
-  f (f x) = f x ==> df_iterate f x = f x
-Proof
-  strip_tac >> simp[df_iterate_def]
-  >> once_rewrite_tac[WHILE]
-  >> Cases_on `f x = x` >> simp[]
-  >> once_rewrite_tac[WHILE] >> simp[]
-QED
-
 Theorem le_bp_analyze_empty:
   (!bb inst. MEM bb fn.fn_blocks /\ MEM inst bb.bb_instructions ==>
              inst.inst_opcode <> ALLOCA /\ inst.inst_opcode <> DALLOCA /\ inst.inst_opcode <> BUMP) ==>
@@ -150,33 +141,8 @@ Proof
   once_rewrite_tac[WHILE] >> simp[]
 QED
 
-Theorem le_step_preserves_analyze_empty:
-  fn_inst_wf fn /\ le_step_preserves bp dfg fn /\
-  bp_assigns_stable bp dfg /\ dfg_assigns_sound dfg s /\
-  (!inst. MEM inst (fn_insts fn) ==>
-    inst.inst_opcode <> DALLOCA /\ inst.inst_opcode <> BUMP) ==>
-  (!v. bp_get_ptrs (bp_analyze cfg fn) v = [])
-Proof
-  strip_tac >> irule le_bp_analyze_empty >> rpt gen_tac >> strip_tac
-  >> simp[] >> rpt conj_tac
-  >- (irule le_step_preserves_no_alloca >>
-      gvs[fn_inst_wf_def] >> metis_tac[])
-  >> drule_all MEM_fn_insts >> metis_tac[]
-QED
-
 Theorem le_bp_empty_ptr_from_op:
   (!v. bp_get_ptrs bp v = []) ==> bp_ptr_from_op bp op = NONE
 Proof
   strip_tac >> Cases_on `op` >> simp[bp_ptr_from_op_def]
-QED
-
-Theorem le_step_preserves_analyze_ptr_none:
-  fn_inst_wf fn /\ le_step_preserves bp dfg fn /\
-  bp_assigns_stable bp dfg /\ dfg_assigns_sound dfg s /\
-  (!inst. MEM inst (fn_insts fn) ==>
-    inst.inst_opcode <> DALLOCA /\ inst.inst_opcode <> BUMP) ==>
-  bp_ptr_from_op (bp_analyze cfg fn) op = NONE
-Proof
-  strip_tac >> irule le_bp_empty_ptr_from_op
-  >> metis_tac[le_step_preserves_analyze_empty]
 QED
