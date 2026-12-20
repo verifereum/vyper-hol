@@ -3441,3 +3441,46 @@ Resume le_frozen_rooted_round[history_step]:
   Cases_on `step_inst k C i s` >> fs[lift_result_def] >> metis_tac[]
 QED
 Finalise le_frozen_rooted_round
+
+Theorem le_frozen_trace_lattice:
+  wf_function original /\ fn_inst_wf original /\ wf_ssa original /\ first_block_no_phi original /\
+  le_reachable_ssa original /\ fn_entry_state original s0 /\ le_sites_ok C original s0 /\
+  FINITE R /\ affine_pointer_ops original R /\
+  (!inst out rest.
+    MEM inst (fn_insts original) /\
+    (inst.inst_opcode = ALLOCA \/ inst.inst_opcode = DALLOCA \/ inst.inst_opcode = BUMP) /\
+    inst.inst_outputs = out::rest ==> out IN R) /\
+  non_mem_addr_ok original R /\
+  le_configured_context ctx /\ ctx.lctx_dfg = dfg_build_function original /\
+  ctx.lctx_bp = bp_analyze (cfg_analyze original) original /\ wf_alias_sets ctx.lctx_aliases /\
+  le_round_alignment C original fn s0 H /\ le_round_preserves_allocations original fn /\
+  DISJOINT H (set (fn_all_vars original)) /\
+  (!ob bb. MEM ob original.fn_blocks /\ MEM bb fn.fn_blocks /\ ob.bb_label = bb.bb_label ==>
+    LENGTH ob.bb_instructions <= LENGTH bb.bb_instructions) ==>
+  le_frozen_lattice_sound C original fn (le_occ_site ctx.lctx_dfg fn)
+    (\h _. le_trace_key_demand C original s0 ctx (LENGTH (le_occ_visits h)))
+    ctx.lctx_addr_space (load_analyze ctx original) s0
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  mp_tac (BETA_RULE (Q.INST [`demand_at` |-> `le_trace_key_demand C original s0 ctx`]
+    le_frozen_rooted_lattice_from_alignment)) >>
+  impl_tac >-
+    (rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
+     >- (rpt gen_tac >> strip_tac >>
+         qexistsl [`fuel`, `vs`] >>
+         conj_tac >- first_assum ACCEPT_TAC >>
+         conj_tac >- decide_tac >>
+         rpt strip_tac >>
+         rename1 `j < k` >>
+         qpat_assum `!j. j < k ==> ~visit_exempt (EL j vs)` (qspec_then `j` mp_tac) >>
+         qpat_assum `EL j vs = _` (fn th => PURE_ONCE_REWRITE_TAC [th]) >>
+         PURE_REWRITE_TAC [o2FmpLoweringHandoffDefsTheory.visit_exempt_def] >>
+         metis_tac[]) >>
+     mp_tac (BETA_RULE (Q.INST [`demand_at` |-> `le_trace_key_demand C original s0 ctx`,
+       `demanded` |->
+         `\h _. le_trace_key_demand C original s0 ctx (LENGTH (le_occ_visits h))`,
+       `sites` |-> `le_occ_site ctx.lctx_dfg original`] le_frozen_lattice_sound_initial)) >>
+     impl_tac >- (rpt conj_tac >> FIRST [REFL_TAC, first_assum ACCEPT_TAC, simp[]]) >>
+     disch_then ACCEPT_TAC) >>
+  disch_then ACCEPT_TAC
+QED
