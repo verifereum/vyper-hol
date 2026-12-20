@@ -491,6 +491,38 @@ Proof
   cheat
 QED
 
+(* The line moves from a context to its reachable part.  For a reachable
+   function every context read in the guard, the reads and the writes is
+   local to its reachable callees: icf_invoke_has_ret_buf looks up the
+   callee by name (FIND, and the last binding in icf_fn_meta_of), and a
+   callee of a reachable function present in C is reachable
+   (fcg_analyze_reachable_sound, fcg_analyze_reachable_complete).  The
+   readonly analysis is the one global read: rma_analyze_fn reads only the
+   callee entries and the callee's presence, so the result over C cut to
+   the reachable names is a post-fixpoint over reachable_ctx C and the
+   result over reachable_ctx C is one over C; (A) at both contexts makes
+   the two agree on reachable names.  (A) is the pair row's owed analysis
+   lemma, taken as a hypothesis as in the inliner texts below. *)
+Theorem m2v_store_line_pre_walk_reachable:
+  !C.
+    ALL_DISTINCT (MAP (\f. f.fn_name) C.ctx_functions) /\
+    (!C0. ALL_DISTINCT (MAP (\f. f.fn_name) C0.ctx_functions) ==>
+     !st. (!nm s k. FLOOKUP st nm = SOME s /\ k < LENGTH s /\ EL k s ==>
+             ?f. MEM f C0.ctx_functions /\ f.fn_name = nm /\
+                 k < LENGTH
+                   (rma_analyze_fn C0.ctx_functions st (fn_var_defs f)
+                      (collect_param_info (icf_fn_meta_of C0) f) f) /\
+                 EL k
+                   (rma_analyze_fn C0.ctx_functions st (fn_var_defs f)
+                      (collect_param_info (icf_fn_meta_of C0) f) f)) ==>
+          !nm k. rma_is_readonly st nm k ==>
+                 rma_is_readonly (readonly_mem_analyze C0) nm k) /\
+    m2v_store_line_pre_walk C ==>
+    m2v_store_line_pre_walk (reachable_ctx C)
+Proof
+  cheat
+QED
+
 (* The guard-back across the inliner is stated per splice, so that the
    origin of a cloned allocation is the callee of that splice and its
    prefix is that splice's prefix, as the landed origin lemmas give them
