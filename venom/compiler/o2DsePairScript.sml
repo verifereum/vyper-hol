@@ -5811,7 +5811,9 @@ Proof
        (MEM i (fn_insts fn') <=> MEM i (fn_insts fn))` by
     (rpt strip_tac >>
      qpat_x_assum `!i. _ ==> (MEM i (fn_insts fn') <=> _)` irule >>
-     Cases_on `sp` >> Cases_on `i.inst_opcode` >>
+     qpat_x_assum `MEM i.inst_opcode _`
+       (strip_assume_tac o SIMP_RULE (srw_ss()) []) >>
+     Cases_on `sp` >>
      gvs[is_memory_def_opcode_def, venomEffectsTheory.write_effects_def,
          venomEffectsTheory.empty_effects_def]) >>
   `alloca_roots fn' = alloca_roots fn /\ ptr_roots ptrs fn' = ptr_roots ptrs fn` by
