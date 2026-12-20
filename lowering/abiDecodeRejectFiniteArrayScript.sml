@@ -851,7 +851,9 @@ Proof
        qpat_assum `abi_decoder_operand_live nav.cs_next_var (Var ep)`
          (fn live => mp_tac (MATCH_MP loop_child_address_writes (CONJ th live)))) >>
      disch_then (qx_choose_then `dest_code` strip_assume_tac) >>
-     `lookup_block sb.cs_current_bb func.fn_blocks = SOME bb` by metis_tac[] >>
+     `lookup_block sb.cs_current_bb func.fn_blocks = SOME bb` by
+       (qpat_assum `u.vs_current_bb = sb.cs_current_bb` (once_rewrite_tac o single o SYM) >>
+        first_assum ACCEPT_TAC) >>
      qpat_x_assum `di = type_to_abi_dec_info _ _ _` kall_tac >>
      qpat_x_assum `di = _` SUBST_ALL_TAC
      >- (drule_all loop_bytes_child_prefix >> strip_tac >>
@@ -868,7 +870,10 @@ Proof
      rpt conj_tac >> first_assum ACCEPT_TAC) >>
   `(^child_ghosts) child q r memsz u Gu tu ((^short_anchor) di q u)` by
     (BETA_TAC >> asm "short_anchor" (qx_choose_then `ep` (map_every assume_tac o CONJUNCTS)) >>
-     `~retpc_var func ep` by metis_tac[operand_11] >>
+     `~retpc_var func ep` by
+       (qpat_assum `?ep. hi = Var ep /\ ~retpc_var func ep` mp_tac >>
+        qpat_assum `hi = Var ep` SUBST1_TAC >>
+        simp[NoAsms]) >>
      qpat_x_assum `?src. child = Var src /\ _` (qx_choose_then `src` strip_assume_tac) >>
      asm_rewrite_tac[] >> qexistsl [`src`,`ep`] >> asm_rewrite_tac[] >>
      conj_tac >- (qexistsl [`b`,`k`] >> asm_rewrite_tac[]) >>
@@ -878,7 +883,14 @@ Proof
   asm "reject" (qspecl_then [`H0`,`r`,`child`,`hi`,`sb`,`se`,`func`,`ctx`,`cenv`,`cx`,`es`,
     `dstid`,`live`,`B`,`L`,`xs`,`q`,`d+32+j*memsz`,`u`,`ceiling`,
     `Gu`,`tu`,`lo`,`PG`] mp_tac) >>
-  (impl_tac >- (BETA_TAC >> gvs[] >> metis_tac[])) >>
+  (impl_tac >-
+    (BETA_TAC >> gvs[] >> rpt conj_tac >>
+     FIRST [first_assum ACCEPT_TAC,
+       qexists_tac `av` >> first_assum ACCEPT_TAC,
+       gen_tac >> disch_tac >>
+       qpat_assum `lookup_block sb.cs_current_bb func.fn_blocks = SOME bb` (fn lookup =>
+         qpat_assum `!bb. lookup_block sb.cs_current_bb func.fn_blocks = SOME bb ==> _ /\ _`
+           (FIRST o map ACCEPT_TAC o CONJUNCTS o (fn th => MATCH_MP th lookup)))])) >>
   disch_then (qx_choosel_then [`w`,`Gw`,`tw`] strip_assume_tac) >>
   qexistsl [`w`,`Gw`,`tw`] >> simp[] >> rpt gen_tac >>
   irule fragGasOriginPtrLoopTheory.gas_origin_ptr_path_trans >>

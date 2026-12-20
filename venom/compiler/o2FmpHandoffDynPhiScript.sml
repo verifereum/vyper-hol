@@ -10,28 +10,28 @@ Ancestors
 
 Theorem fmp_dyn_jump_gen_step:
   inst_wf i /\ MEM i.inst_opcode [JMP; JNZ; DJMP] ==>
-  o2FmpLoweringHandoffDefs$gen_step i t R = R
+  o2DynRootsDefs$gen_step i t R = R
 Proof
   strip_tac >>
   `is_terminator i.inst_opcode` by fs[is_terminator_def] >>
   `i.inst_outputs = []` by metis_tac[terminator_no_outputs] >>
-  fs[o2FmpLoweringHandoffDefsTheory.gen_step_def,
-     o2FmpLoweringHandoffDefsTheory.dyn_alloc_site_def, set_prov_def, MEM, DRESTRICT_UNIV]
+  fs[o2DynRootsDefsTheory.gen_step_def,
+     o2DynRootsDefsTheory.dyn_alloc_site_def, set_prov_def, MEM, DRESTRICT_UNIV]
 QED
 
 Theorem fmp_dyn_entered_visit_roots:
   enters_block fn s t ==>
-  o2FmpLoweringHandoffDefs$visit_roots R (ev,fn,i,t) =
-  o2FmpLoweringHandoffDefs$entry_roots fn t R
+  o2DynRootsDefs$visit_roots R (ev,fn,i,t) =
+  o2DynRootsDefs$entry_roots fn t R
 Proof
   strip_tac >> drule enters_block_control_labels >> strip_tac >>
-  fs[enters_block_def, o2FmpLoweringHandoffDefsTheory.visit_roots_def,
-     o2FmpLoweringHandoffDefsTheory.block_entry_visit_def]
+  fs[enters_block_def, o2DynRootsDefsTheory.visit_roots_def,
+     o2DynRootsDefsTheory.block_entry_visit_def]
 QED
 
 Triviality fmp_dyn_phi_lookup:
   collect_phis ts = collect_phis ss /\
-  FLOOKUP (o2FmpLoweringHandoffDefs$phis_roots prev (vars : string |-> num # num) ts) v = SOME g ==>
+  FLOOKUP (o2DynRootsDefs$phis_roots prev (vars : string |-> num # num) ts) v = SOME g ==>
   ?u. phi_eff prev v ss = SOME (Var u) /\ FLOOKUP vars u = SOME g
 Proof
   strip_tac >>
@@ -56,7 +56,7 @@ Triviality fmp_dyn_jump_phi_origin:
   enters_block fr.hfr_fn' (jump_to lbl pt.fdp_target) tphi /\
   next.fdp_prov = entry_prov fr.hfr_fn (jump_to lbl a) pt.fdp_prov /\
   MEM v (fmp_dyn_live fr next) /\
-  FLOOKUP (o2FmpLoweringHandoffDefs$entry_roots fr.hfr_fn' tphi R).re_vars v = SOME g ==>
+  FLOOKUP (o2DynRootsDefs$entry_roots fr.hfr_fn' tphi R).re_vars v = SOME g ==>
   ?u. MEM u (fmp_dyn_live fr pt) /\ FLOOKUP R.re_vars u = SOME g /\
       FLOOKUP next.fdp_prov v = FLOOKUP pt.fdp_prov u
 Proof
@@ -85,9 +85,9 @@ Proof
   qpat_assum `tphi.vs_current_bb = lbl` (fn loc =>
   qpat_assum `tphi.vs_prev_bb = SOME a.vs_current_bb` (fn prev =>
   qpat_assum `lookup_block lbl fr.hfr_fn'.fn_blocks = SOME bt` (fn lookup =>
-    qpat_x_assum `FLOOKUP (o2FmpLoweringHandoffDefs$entry_roots _ _ _).re_vars _ = _`
+    qpat_x_assum `FLOOKUP (o2DynRootsDefs$entry_roots _ _ _).re_vars _ = _`
       (assume_tac o SIMP_RULE (srw_ss())
-        [o2FmpLoweringHandoffDefsTheory.entry_roots_def, loc, prev, lookup])))) >>
+        [o2DynRootsDefsTheory.entry_roots_def, loc, prev, lookup])))) >>
   drule_all fmp_dyn_phi_lookup >> strip_tac >>
   qexists_tac `u` >> simp[] >>
   conj_tac
@@ -133,14 +133,14 @@ Theorem fmp_dyn_generation_map_jump:
   next.fdp_prov = entry_prov fr.hfr_fn (jump_to lbl a) pt.fdp_prov /\
   next.fdp_sites SUBMAP pt.fdp_sites /\
   fmp_dyn_generation_map fr pt R rmap /\
-  R' = o2FmpLoweringHandoffDefs$entry_roots fr.hfr_fn' tphi R ==>
+  R' = o2DynRootsDefs$entry_roots fr.hfr_fn' tphi R ==>
   fmp_dyn_generation_map fr next R' rmap /\
   !g. fmp_dyn_live_generation fr next R' g ==> fmp_dyn_live_generation fr pt R g
 Proof
   DISCH_THEN (map_every assume_tac o CONJUNCTS) >>
   `R'.re_sites = R.re_sites` by
     (qpat_assum `R' = _` SUBST1_TAC >>
-     simp[o2FmpLoweringHandoffDefsTheory.entry_roots_def] >> CASE_TAC >> simp[]) >>
+     simp[o2DynRootsDefsTheory.entry_roots_def] >> CASE_TAC >> simp[]) >>
   `!v g. MEM v (fmp_dyn_live fr next) /\ FLOOKUP R'.re_vars v = SOME g ==>
     fmp_dyn_live_generation fr pt R g /\
     ?site. FLOOKUP rmap g = SOME site /\ FLOOKUP next.fdp_prov v = SOME site` by

@@ -16,10 +16,16 @@ fun prove_request_cut_static_crossing terminal =
   mp_tac request_cut_cfg_static_abort >>
   (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
   disch_then (qx_choosel_then [`abort_inst`, `stop`, `ab`, `end9`] strip_assume_tac) >>
+  `vs0.vs_call_ctx.cc_static` by
+    (drule_all_then mp_tac requestCutCfgStaticTheory.request_cut_cfg_static_prefix >>
+     qpat_assum `raw_reachable vs0 unit.cu_context fn9 inst9 s9`
+       (SUBST1_TAC o SYM o MATCH_MP dftGasInvOracleFrameTheory.raw_reachable_call_ctx) >>
+     simp[in_static_abort_prefix_def]) >>
   mp_tac (Q.INST [`guarded` |-> `fin = asm_opt_finalizer`,
     `C9` |-> `unit.cu_context`] request_cut_covered_invariants) >>
   (impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> metis_tac[])) >>
-  strip_tac >>
+  disch_then (CONJUNCTS_THEN2
+    (fn th => qpat_assum `vs0.vs_call_ctx.cc_static` (assume_tac o MP th)) assume_tac) >>
   mp_tac (Q.INST [`C` |-> `unit.cu_context`, `fn` |-> `fn9`, `s` |-> `stop`,
     `inst` |-> `abort_inst`, `ab` |-> `ab`, `post` |-> `end9`, `fuel` |-> `0`,
     `v` |-> `vs0`, `guarded` |-> `fin = asm_opt_finalizer`] request_cut_abort_invariants) >>

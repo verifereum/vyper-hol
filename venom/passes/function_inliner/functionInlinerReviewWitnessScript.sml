@@ -162,7 +162,7 @@ Theorem shape_ok_param_once[local]:
        (FILTER (\i. i.inst_opcode = PARAM) (fn_insts fn))))
 Proof
   simp[inliner_shape_ok_def] >> strip_tac >>
-  qpat_x_assum `EVERY (\fn. canonical_param_prefix fn /\ _) _`
+  qpat_x_assum `EVERY (\fn. param_layout_ok fn /\ _) _`
     (mp_tac o REWRITE_RULE [EVERY_MEM]) >>
   disch_then drule >> simp[EVERY_MEM]
 QED

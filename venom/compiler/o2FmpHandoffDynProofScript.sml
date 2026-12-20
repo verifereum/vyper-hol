@@ -31,8 +31,8 @@ Theorem fmp_dyn_block_map_ind[local]:
     (!w tphi bb1 next j mapp.
       fmp_dyn_next_block fr bb fuel rest pt w /\
       fmp_dyn_entered_point fr D w tphi bb1 next /\ DROP j vs = rest /\
-      fmp_dyn_generation_map fr next (o2FmpLoweringHandoffDefs$roots_at vs j) mapp /\
-      FDOM mapp = FDOM (o2FmpLoweringHandoffDefs$roots_at vs j).re_sites ==>
+      fmp_dyn_generation_map fr next (o2DynRootsDefs$roots_at vs j) mapp /\
+      FDOM mapp = FDOM (o2DynRootsDefs$roots_at vs j).re_sites ==>
       fmp_dyn_mapped_suffix fr D vs j next mapp) ==>
     fmp_dyn_mapped_suffix fr D vs k pt rmap
 Proof
@@ -49,8 +49,8 @@ Proof
       (!w tphi bb1 next j mapp.
         fmp_dyn_next_block fr bb fuel rest pt w /\
         fmp_dyn_entered_point fr D w tphi bb1 next /\ DROP j vs = rest /\
-        fmp_dyn_generation_map fr next (o2FmpLoweringHandoffDefs$roots_at vs j) mapp /\
-        FDOM mapp = FDOM (o2FmpLoweringHandoffDefs$roots_at vs j).re_sites ==>
+        fmp_dyn_generation_map fr next (o2DynRootsDefs$roots_at vs j) mapp /\
+        FDOM mapp = FDOM (o2DynRootsDefs$roots_at vs j).re_sites ==>
         fmp_dyn_mapped_suffix fr D vs j next mapp) ==>
       fmp_dyn_mapped_suffix fr D vs k pt rmap` suffices_by metis_tac[] >>
   completeInduct_on `n` >> rpt gen_tac >> DISCH_THEN (map_every assume_tac o CONJUNCTS) >>
@@ -117,18 +117,18 @@ QED
 Theorem fmp_handoff_dyn_map:
   !rpolicy observed sp out fr D gs0 G tn p fl ei s t gs fuel vs.
     fmp_dyn_entry rpolicy observed sp out fr D gs0 G tn p fl ei s t /\
-    vs = o2FmpLoweringHandoffDefs$frame_visits [] (trace_function fuel fr.hfr_target
+    vs = o2DynRootsDefs$frame_visits [] (trace_function fuel fr.hfr_target
       fr.hfr_fn' (t with vs_gas_readings := gs)) ==>
     ?rmap. !k. k < LENGTH vs ==> ?pt a.
       fmp_dyn_visit fr D pt (EL k vs) /\ fmp_dyn_visit_map fr pt vs k a rmap /\
       (pt.fdp_target = SND (SND (SND (EL k vs))) ==> a = k) /\
       !event i t' c z.
         EL k vs = (event,fr.hfr_fn',i,t') /\ i.inst_opcode = BUMP /\
-        o2FmpLoweringHandoffDefs$dyn_alloc_site i t' = SOME (c,z) ==>
+        o2DynRootsDefs$dyn_alloc_site i t' = SOME (c,z) ==>
         pt.fdp_inst.inst_opcode = DALLOCA /\
         FLOOKUP rmap
           (i.inst_id, SUC (option_CASE
-             (FLOOKUP (o2FmpLoweringHandoffDefs$roots_at vs k).re_counts i.inst_id) 0 I)) =
+             (FLOOKUP (o2DynRootsDefs$roots_at vs k).re_counts i.inst_id) 0 I)) =
           SOME (w2n pt.fdp_source.vs_fmp,z)
 Proof
   rpt gen_tac >> DISCH_THEN (map_every assume_tac o CONJUNCTS) >>
@@ -177,7 +177,7 @@ Proof
           fmp_dyn_block_map_ind) >>
         simp[]) >>
      disch_then (qspecl_then [`fuel`,`0`,`w`,`w`,`bb`,`pt`,`vs`,`0`,`FEMPTY`] mp_tac) >>
-     simp[Abbr `fr0`, fmp_dyn_generation_map_def, o2FmpLoweringHandoffDefsTheory.empty_roots_def]) >>
+     simp[Abbr `fr0`, fmp_dyn_generation_map_def, o2DynRootsDefsTheory.empty_roots_def]) >>
   qpat_x_assum `fmp_dyn_mapped_suffix fr0 D vs 0 pt FEMPTY`
     (qx_choose_then `rmap` (map_every assume_tac o CONJUNCTS) o
      SRULE [fmp_dyn_mapped_suffix_def]) >>
@@ -201,7 +201,7 @@ Proof
   DISCH_THEN (map_every assume_tac o CONJUNCTS) >>
   drule_all fmp_dyn_entry_intro >> disch_then (qx_choose_then `fr` strip_assume_tac) >>
   rpt gen_tac >>
-  qabbrev_tac `vs = o2FmpLoweringHandoffDefs$frame_visits []
+  qabbrev_tac `vs = o2DynRootsDefs$frame_visits []
     (trace_function fuel fr.hfr_target fr.hfr_fn' (t with vs_gas_readings := gs))` >>
   mp_tac (Q.SPECL [`rpolicy`,`observed`,`sp`,`out`,`fr`,`D`,`gs0`,`G`,`tn`,
     `p`,`fl`,`ei`,`s`,`t`,`gs`,`fuel`,`vs`] fmp_handoff_dyn_map) >>

@@ -4,7 +4,8 @@ Ancestors
   dftGasNativePrefixReplay
   dftGasInvReachSlice dftGasInvPrefixRun
   dftStaticReachAvailability dftStaticInvokeTrace
-  dftGasInvCallerInput dftGasInvExtraction dftGasInvReachAvailability dftGasInvPrefixReach
+  dftGasInvExtraction[qualified]
+  dftGasInvCallerInput dftGasInvTraceOrder dftGasInvReachAvailability dftGasInvPrefixReach
   o1PassContract contextCodegenRel venomInstProofs1 venomExecProofs
   dftGasInvInversion dftGasInvFlexibleTrace dftGasInvResidualTrace
   dftGasInvSSAProbe dftGasInvOracleFrame dftGasInvCrossingProbe dftGasOracleDefs
@@ -76,7 +77,7 @@ Proof
      gvs[ALL_DISTINCT_APPEND, EVERY_MEM] >> metis_tac[]) >>
   `wf_function fn /\ wf_ssa fn` by metis_tac[dft_fn_rel_def] >>
   drule_all inv_lookup_block_contract >> strip_tac >>
-  drule_all inv_lookup_unordered_predecessors >> strip_tac >>
+  drule_all dftGasInvExtractionTheory.inv_lookup_unordered_predecessors >> strip_tac >>
   drule_all inv_lookup_call_crossings >> strip_tac >>
   `dft_remaining_inv fn bb
       (FILTER (\i. ~MEM i consumed) srcpre ++

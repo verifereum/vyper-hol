@@ -1,6 +1,6 @@
 Theory dftGasInvFixedTrace
 Ancestors
-  dftGasInvExtraction dftGasInvFlexibleTrace dftGasInvCallExchange
+  dftGasInvTraceOrder dftGasInvFlexibleTrace dftGasInvCallExchange
   dftGasInvResidualTrace dftGasInvInversion dftGasOracleDefs
   dftRunRel dftScheduleOrder dftStructural dftSsaPreserve dftPermSim
   venomInst venomState list rich_list sorting pred_set

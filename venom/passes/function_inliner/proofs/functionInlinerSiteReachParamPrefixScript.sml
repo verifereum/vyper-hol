@@ -26,7 +26,11 @@ Proof
   `active_inst site.site_caller p.rc_inst p.rc_state /\
    active_inst site.site_callee s.rc_inst s.rc_state /\
    active_inst site.site_target t.rc_inst t.rc_state` by metis_tac[] >>
-  drule_all inl_reach_param_layout_fetch >> strip_tac >> first_assum ACCEPT_TAC
+  qabbrev_tac `ordinal = LENGTH (FILTER (\x. is_param_opcode x.inst_opcode)
+    (TAKE s.rc_state.vs_inst_idx (fn_entry_insts site.site_callee)))` >>
+  `ordinal = LENGTH (FILTER (\x. is_param_opcode x.inst_opcode)
+    (TAKE s.rc_state.vs_inst_idx (fn_entry_insts site.site_callee)))` by simp[Abbr`ordinal`] >>
+  drule_all inl_reach_param_layout_fetch >> simp[Abbr`ordinal`] >> metis_tac[]
 QED
 
 Theorem inl_reach_prefix_clone_param:
