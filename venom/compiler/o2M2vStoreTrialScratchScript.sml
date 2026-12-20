@@ -13,6 +13,8 @@ Ancestors
   callLayoutDefs venomExecSemantics unitShapeDefs
   finite_map rich_list list sccpProofsBase venomInst venomState
   simplifyCfgMergeStatic simplifyCfgStruct simplifyCfgPhiProps
+  simplifyCfgWfssa simplifyCfgBypassDataflow simplifyCfgInvariant
+  simplifyCfgPhiRepair simplifyCfgSsaform cfgWf makeSsaCurrentCfg
   simplifyCfgChainDataflow cfgTransform cfgTransformProps venomExecProps
   venomExecProofs venomFnInstsProofs sorting simplifyCfgDataflow venomWfProps
   functionInlinerWf functionInlinerSiteLayout functionInlinerPhiTransport
@@ -307,6 +309,215 @@ QED
 (* ----- 7. The weakened witness across 6 -> 7 and 7 -> 8 ---------------- *)
 
 (* From row 6 on the witness does not read the path. *)
+(* A merge preserves every ordinary defining instruction. *)
+Theorem m2v_scfg_merge_retains_def[local]:
+  wf_function f /\ fn_inst_wf f /\ ssa_form f /\
+  MEM a f.fn_blocks /\ MEM b f.fn_blocks /\ can_merge_blocks f a b /\
+  MEM i (fn_insts f) /\ i.inst_opcode <> PHI /\ MEM v i.inst_outputs /\
+  g = (f with fn_blocks := update_succ_phi_labels b.bb_label a.bb_label
+    (replace_block a.bb_label (merge_blocks a b) (remove_block b.bb_label f.fn_blocks))
+    (bb_succs (merge_blocks a b))) ==>
+  MEM i (fn_insts g)
+Proof
+  strip_tac >>
+  `!j. MEM j (fn_insts f) /\ MEM v j.inst_outputs ==> j = i` by
+    metis_tac[ssa_form_output_unique, fn_insts_mem_block] >>
+  `EVERY (\bb. EVERY (\j. MEM v j.inst_outputs ==> j = i) bb.bb_instructions)
+         g.fn_blocks` by
+    (gvs[] >> irule chain_merge_every_inst >>
+     simp[EVERY_MEM, subst_label_inst_def] >>
+     metis_tac[MEM_fn_insts]) >>
+  qpat_x_assum `MEM i (fn_insts f)` (strip_assume_tac o MATCH_MP fn_insts_mem_block) >>
+  drule_all chain_merge_output_witness >> strip_tac >>
+  `inst' = i` by (gvs[EVERY_MEM] >> metis_tac[]) >>
+  irule MEM_fn_insts >> simp[] >> metis_tac[]
+QED
+
+Theorem m2v_scfg_bypass_retains_def[local]:
+  wf_function f /\ fn_inst_wf f /\
+  lookup_block a.bb_label f.fn_blocks = SOME a /\
+  lookup_block b.bb_label f.fn_blocks = SOME b /\ can_bypass_jump f a b /\
+  do_merge_jump f a b lm = SOME (g,lm') /\
+  MEM i (fn_insts f) /\ i.inst_opcode <> PHI /\ MEM v i.inst_outputs ==>
+  MEM i (fn_insts g)
+Proof
+  strip_tac >>
+  drule_all fn_insts_mem_block >> strip_tac >>
+  `~is_terminator i.inst_opcode` by
+    metis_tac[fn_inst_wf_def, terminator_no_outputs, MEM] >>
+  `bb.bb_label <> b.bb_label` by
+    (strip_tac >> `bb = b` by
+       metis_tac[lookup_block_member_label, wf_function_def, same_label_same_block] >>
+     gvs[] >> imp_res_tac lookup_block_member_label >>
+     metis_tac[bypassed_block_no_outputs, MEM]) >>
+  drule_all do_merge_jump_output_block >> strip_tac >>
+  drule_all do_merge_jump_block_map >>
+  disch_then (qx_choose_then `src` (qx_choose_then `target` strip_assume_tac)) >>
+  `src = bb` by metis_tac[same_label_same_block] >>
+  gvs[] >>
+  irule MEM_fn_insts >> goal_assum (drule_at Any) >>
+  simp[MEM_MAP] >>
+  qexists `i` >> simp[] >> rpt IF_CASES_TAC >> gvs[update_phi_bypass_non_phi]
+QED
+
+Theorem m2v_scfg_fix_retains_nonphi[local]:
+  MEM i (fn_insts f) /\ i.inst_opcode <> PHI ==>
+  MEM i (fn_insts (fix_all_phis f))
+Proof
+  strip_tac >> drule fn_insts_mem_block >> strip_tac >>
+  irule MEM_fn_insts >>
+  qexists `fix_phis_in_block (pred_labels f bb.bb_label) bb` >>
+  conj_tac
+  >- (simp[fix_all_phis_def, MEM_MAP] >> qexists `bb` >> simp[]) >>
+  simp[fix_phis_in_block_def, MEM_FILTER, MEM_MAP] >>
+  qexists `i` >> simp[fix_phi_inst_non_phi]
+QED
+
+Theorem m2v_scfg_round_retains_def[local]:
+  scfg_reachuses_inv f /\ ssa_form f /\
+  MEM bb f.fn_blocks /\ fn_reachable f bb.bb_label /\
+  MEM i bb.bb_instructions /\ i.inst_opcode <> PHI /\ MEM v i.inst_outputs ==>
+  ?out. MEM out (FST (simplify_cfg_round_with_labels f)).fn_blocks /\
+        fn_reachable (FST (simplify_cfg_round_with_labels f)) out.bb_label /\
+        MEM i out.bb_instructions
+Proof
+  strip_tac >>
+  Cases_on `fn_entry_label f`
+  >- (fs[fn_reachable_def]) >>
+  qabbrev_tac `start = fix_all_phis (remove_unreachable_blocks f)` >>
+  `wf_function f` by fs[scfg_reachuses_inv_def] >>
+  `MEM i (fn_insts (remove_unreachable_blocks f))` by
+    metis_tac[remove_unreachable_blocks_member, MEM_fn_insts] >>
+  `scfg_collapse_inv start /\ all_reachable start /\ ssa_form start /\
+    MEM i (fn_insts start)` by
+    (simp[Abbr `start`, repair_reachable_collapse_inv,
+          m2v_scfg_fix_retains_nonphi] >>
+     metis_tac[remove_unreachable_blocks_wf, remove_unreachable_blocks_reachable,
+       remove_unreachable_blocks_ssa, fix_all_phis_all_reachable, fix_all_phis_ssa]) >>
+  qabbrev_tac `Q = \g. scfg_collapse_inv g /\ all_reachable g /\
+                       ssa_form g /\ MEM i (fn_insts g)` >>
+  `!g lm vis lbl. Q g ==> Q (FST (collapse_dfs g lm vis lbl))` by
+    (ho_match_mp_tac collapse_dfs_preserves_predicate >>
+     simp[Abbr `Q`] >> conj_tac >> rpt strip_tac
+     >- metis_tac[do_merge_jump_collapse_inv]
+     >- (fs[scfg_collapse_inv_def, scfg_reachuses_inv_def] >>
+         metis_tac[do_merge_jump_all_reachable_jnz])
+     >- (fs[scfg_collapse_inv_def, scfg_reachuses_inv_def] >>
+         metis_tac[do_merge_jump_ssa])
+     >- (fs[scfg_collapse_inv_def, scfg_reachuses_inv_def] >>
+         metis_tac[m2v_scfg_bypass_retains_def])
+     >- metis_tac[chain_merge_collapse_inv, lookup_block_member_label]
+     >- (fs[scfg_collapse_inv_def, scfg_reachuses_inv_def] >>
+         metis_tac[chain_merge_all_reachable, lookup_block_member_label])
+     >- (fs[scfg_collapse_inv_def, scfg_reachuses_inv_def] >>
+         metis_tac[chain_merge_ssa, lookup_block_member_label]) >>
+     fs[scfg_collapse_inv_def, scfg_reachuses_inv_def] >>
+     metis_tac[m2v_scfg_merge_retains_def, lookup_block_member_label]) >>
+  Cases_on `collapse_dfs start [] [] x` >> PairCases_on `r` >>
+  rename1 `collapse_dfs start [] [] entry = (g,lm,vis)` >>
+  `Q g` by
+    (first_x_assum (qspecl_then [`start`,`[]`,`[]`,`entry`] mp_tac) >>
+     simp[Abbr `Q`]) >>
+  `ALL_DISTINCT (fn_labels start)` by
+    fs[scfg_collapse_inv_def, scfg_reachuses_inv_def, wf_function_def] >>
+  `subst_block_labels_fn lm g = g` by
+    (irule subst_block_labels_fn_inactive >>
+     fs[Abbr `Q`, scfg_collapse_inv_def, scfg_reachuses_inv_def] >>
+     metis_tac[simplifyCfgStructTheory.collapse_dfs_sources_absent]) >>
+  `wf_function g /\ all_reachable g /\ MEM i (fn_insts g)` by
+    fs[Abbr `Q`, scfg_collapse_inv_def, scfg_reachuses_inv_def] >>
+  `MEM i (fn_insts (remove_unreachable_blocks g))` by
+    metis_tac[fn_insts_mem_block, remove_unreachable_blocks_member,
+              MEM_fn_insts, all_reachable_def] >>
+  `fix_all_phis (remove_unreachable_blocks f) = start` by simp[Abbr `start`] >>
+  simp[simplify_cfg_round_with_labels_def] >>
+  `MEM i (fn_insts (fix_all_phis (remove_unreachable_blocks g)))` by
+    metis_tac[m2v_scfg_fix_retains_nonphi] >>
+  `all_reachable (fix_all_phis (remove_unreachable_blocks g))` by
+    simp[remove_unreachable_blocks_wf, remove_unreachable_blocks_reachable,
+         fix_all_phis_all_reachable] >>
+  metis_tac[fn_insts_mem_block, all_reachable_def]
+QED
+
+Theorem m2v_scfg_iter_retains_def[local]:
+  !n f bb i v.
+    scfg_reachuses_inv f /\ ssa_form f /\
+    MEM bb f.fn_blocks /\ fn_reachable f bb.bb_label /\
+    MEM i bb.bb_instructions /\ i.inst_opcode <> PHI /\ MEM v i.inst_outputs ==>
+    ?out. MEM out (FST (simplify_cfg_iter_with_labels n f)).fn_blocks /\
+          fn_reachable (FST (simplify_cfg_iter_with_labels n f)) out.bb_label /\
+          MEM i out.bb_instructions
+Proof
+  Induct >- (simp[simplify_cfg_iter_with_labels_def] >> metis_tac[]) >>
+  rpt strip_tac >>
+  drule_all m2v_scfg_round_retains_def >> strip_tac >>
+  `scfg_reachuses_inv (FST (simplify_cfg_round_with_labels f))` by
+    simp[simplify_cfg_round_reachuses_inv] >>
+  `ssa_form (FST (simplify_cfg_round_with_labels f))` by
+    (fs[scfg_reachuses_inv_def] >> metis_tac[simplify_cfg_round_ssa, simplify_cfg_round_def]) >>
+  Cases_on `simplify_cfg_round_with_labels f` >> gvs[] >>
+  simp[simplify_cfg_iter_with_labels_def] >>
+  IF_CASES_TAC >- (qexists `bb` >> simp[]) >>
+  Cases_on `simplify_cfg_iter_with_labels n q` >> gvs[] >>
+  metis_tac[pairTheory.FST]
+QED
+
+Theorem m2v_scfg_live_producer[local]:
+  wf_function f /\ ssa_form f /\ fn_defs_reach_uses f /\
+  MEM bb f.fn_blocks /\ fn_reachable f bb.bb_label /\
+  MEM use bb.bb_instructions /\ use.inst_opcode <> PHI /\
+  MEM (Var v) use.inst_operands /\ MEM d (fn_insts f) /\
+  MEM v d.inst_outputs ==>
+  ?db. MEM db f.fn_blocks /\ fn_reachable f db.bb_label /\
+       MEM d db.bb_instructions
+Proof
+  strip_tac >>
+  `def_on_all_paths f bb (SOME use) v` by
+    (fs[fn_defs_reach_uses_def] >> metis_tac[]) >>
+  drule_all fn_insts_mem_block >> strip_tac >>
+  drule_all def_on_all_paths_dominating_witness >>
+  metis_tac[fn_dominates_dom_reachable]
+QED
+
+Theorem m2v_scfg_write_for_live_use[local]:
+  wf_function f /\ ssa_form f /\ fn_defs_reach_uses f /\
+  ssa_form g /\
+  (!bb i v. MEM bb f.fn_blocks /\ fn_reachable f bb.bb_label /\
+    MEM i bb.bb_instructions /\ i.inst_opcode <> PHI /\ MEM v i.inst_outputs ==>
+    MEM i (fn_insts g)) /\
+  MEM a (fn_insts f) /\ a.inst_opcode = ALLOCA /\ a.inst_outputs = [ao] ==>
+  !m. m2v_write_member 6 f ao m ==>
+    !bb use. MEM bb f.fn_blocks /\ fn_reachable f bb.bb_label /\
+      MEM use bb.bb_instructions /\ use.inst_opcode <> PHI /\
+      MEM (Var m) use.inst_operands ==> m2v_write_member 7 g ao m
+Proof
+  strip_tac >>
+  `!v i. MEM i (fn_insts g) /\ MEM v i.inst_outputs ==>
+     LENGTH (FILTER (\d. MEM v d.inst_outputs) (fn_insts g)) = 1` by
+    (rpt strip_tac >>
+     `MEM i (FILTER (\d. MEM v d.inst_outputs) (fn_insts g))` by simp[MEM_FILTER] >>
+     `LENGTH (FILTER (\d. MEM v d.inst_outputs) (fn_insts g)) <= 1` by
+       metis_tac[ssa_outputs_single_def, ssa_form_def] >>
+     Cases_on `FILTER (\d. MEM v d.inst_outputs) (fn_insts g)` >> gvs[] >>
+     Cases_on `t` >> gvs[]) >>
+  ho_match_mp_tac m2v_write_member_ind >> simp[] >> conj_tac >>
+  rpt strip_tac
+  >- (`MEM ao a.inst_outputs` by simp[] >>
+      drule_all m2v_scfg_live_producer >> strip_tac >>
+      `a.inst_opcode <> PHI` by simp[] >>
+      `MEM a (fn_insts g)` by metis_tac[] >>
+      irule (cj 1 m2v_write_member_rules) >> metis_tac[]) >>
+  rename1 `i.inst_outputs = [dst]` >> rename1 `i.inst_operands = [Var src]` >>
+  `MEM dst i.inst_outputs` by simp[] >>
+  drule_all m2v_scfg_live_producer >> strip_tac >>
+  `i.inst_opcode <> PHI` by simp[] >>
+  `MEM i (fn_insts g)` by metis_tac[] >>
+  irule (cj 2 m2v_write_member_rules) >> conj_tac
+  >- metis_tac[] >>
+  qexistsl [`i`,`src`] >> simp[] >>
+  first_x_assum irule >> qexistsl [`db`,`i`] >> simp[]
+QED
+
 Theorem m2v_add_witness_simplify_cfg_phi_carry:
   !fn a ao path path'.
     wf_function fn /\ fn_inst_wf fn /\ first_block_no_preds fn /\
@@ -315,7 +526,40 @@ Theorem m2v_add_witness_simplify_cfg_phi_carry:
     m2v_add_witness 6 fn ao path NONE ==>
     m2v_add_witness 7 (simplify_cfg_fn fn) ao path' NONE
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >>
+  `scfg_phi_safe fn` by
+    (fs[scfg_phi_safe_def, first_block_no_phi_def, ssa_weak_def] >>
+     conj_tac >- metis_tac[ssa_form_output_unique] >>
+     rpt strip_tac >>
+     `fn_cfg_edge fn pred_bb.bb_label bb.bb_label` by
+       (simp[fn_cfg_edge_def] >> metis_tac[]) >>
+     fs[fn_phis_cover_preds_def] >> metis_tac[phi_pairs_resolve_phi_some]) >>
+  `scfg_reachuses_inv fn /\ ssa_form fn` by
+    fs[ssa_weak_def, scfg_reachuses_inv_def] >>
+  `!bb i v. MEM bb fn.fn_blocks /\ fn_reachable fn bb.bb_label /\
+    MEM i bb.bb_instructions /\ i.inst_opcode <> PHI /\ MEM v i.inst_outputs ==>
+    ?out. MEM out (simplify_cfg_fn fn).fn_blocks /\
+          fn_reachable (simplify_cfg_fn fn) out.bb_label /\ MEM i out.bb_instructions` by
+    (rpt strip_tac >> simp[simplify_cfg_fn_def, simplify_cfg_fn_with_labels_def] >>
+     irule m2v_scfg_iter_retains_def >> metis_tac[]) >>
+  `ssa_form (simplify_cfg_fn fn)` by
+    simp[simplify_cfg_fn_def, simplify_cfg_fn_with_labels_def,
+         simplify_cfg_iter_with_labels_ssa] >>
+  fs[m2v_add_witness_def] >>
+  `LENGTH i.inst_outputs = 1` by
+    (`inst_wf i` by metis_tac[fn_inst_wf_def] >> qpat_x_assum `inst_wf i` mp_tac >> simp[inst_wf_def]) >>
+  `?v. MEM v i.inst_outputs` by
+    (Cases_on `i.inst_outputs` >> gvs[]) >>
+  `i.inst_opcode <> PHI` by simp[] >>
+  `?out. MEM out (simplify_cfg_fn fn).fn_blocks /\
+         fn_reachable (simplify_cfg_fn fn) out.bb_label /\ MEM i out.bb_instructions` by
+    metis_tac[] >>
+  `m2v_write_member 7 (simplify_cfg_fn fn) ao m` by
+    (irule m2v_scfg_write_for_live_use >>
+     conj_tac >- simp[] >>
+     qexistsl [`a`,`w_bb`,`fn`,`i`] >>
+     fs[ssa_weak_def] >> metis_tac[MEM_fn_insts, MEM]) >>
+  qexistsl [`out`,`i`,`x`,`y`,`m`] >> simp[]
 QED
 
 (* AssignElimination may replace the W operand m by the end of its copy
