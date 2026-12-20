@@ -196,7 +196,6 @@ Proof
   simp[is_terminator_def,is_effect_free_op_def] >>
   `~preserve i.inst_opcode /\ is_removable i` by
     metis_tac[ru_function_inst_members] >>
-  drule_all removable_not_preserved_effect_free >>
-  fs[is_removable_def,is_volatile_def] >>
-  Cases_on `i.inst_opcode` >> fs[is_volatile_def,is_terminator_def,is_effect_free_op_def]
+  Cases_on `i.inst_opcode` >>
+  fs[is_removable_def,is_volatile_def,is_terminator_def,is_effect_free_op_def]
 QED

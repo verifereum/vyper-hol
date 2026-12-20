@@ -10,15 +10,8 @@ Ancestors
   list rich_list finite_map pred_set relation arithmetic
   lowerDloadSafetyAmbient o1FrameLockstep ptrDiscipline o1PassContract o2PtrRow
   ptrSafeRun unitShapeDefs o1ContractSimplifyCfgSrcFrame o2PtrRunDriver
+  lowerDloadPtrStatic[qualified,ignore_grammar]
   contextCodegenRel o2PassContract o2UnitShapeDefs venomExecProofs venomInstProps
-
-Theorem ru_kept_operands[local]:
-  MEM i (fn_insts fn') /\ MEM (Var v) i.inst_operands ==>
-  MEM v (fn_ir_vars fn')
-Proof
-  simp[fn_ir_vars_member] >>
-  metis_tac[fn_insts_mem_block,operand_var_in_inst_uses]
-QED
 
 Theorem ru_pure_filter[local]:
   fn' = remove_unused_function_with remove_unused_keep_alloca_op fn /\
@@ -38,7 +31,7 @@ Proof
       `!op. MEM op h.inst_operands ==> eval_operand op t = eval_operand op s` by
         (rpt strip_tac >> Cases_on `op` >>
          fs[eval_operand_def,execution_equiv_def,execution_frame_def] >>
-         metis_tac[ru_kept_operands]) >>
+         metis_tac[lowerDloadPtrStaticTheory.fn_ir_vars_operand]) >>
       simp_tac std_ss [FILTER,COND_CLAUSES,Once pure_decode_run_def] >>
       asm_rewrite_tac[Once pure_decode_run_def] >> disj1_tac >> metis_tac[decode_fault_at_def,MEM]) >>
   pop_assum (CONJUNCTS_THEN2 ASSUME_TAC (qx_choose_then `u` strip_assume_tac)) >>
@@ -46,7 +39,7 @@ Proof
   >- (`?v. step_inst_base h t = OK v /\
           execution_equiv (COMPL (set (fn_ir_vars fn'))) u v` by
         (irule read_window_step_execution_equiv >>
-         simp[] >> metis_tac[ru_kept_operands]) >>
+         simp[] >> metis_tac[lowerDloadPtrStaticTheory.fn_ir_vars_operand]) >>
       simp[Once pure_decode_run_def] >> DISJ2_TAC >>
       first_x_assum irule >> simp[] >>
       qexists_tac `u with vs_inst_idx := SUC s.vs_inst_idx` >>
@@ -366,7 +359,7 @@ Resume ru_hyp_prefix[kept_read]:
      execution_equiv (COMPL (set (fn_ir_vars fn'))) u' v'` by
     (mp_tac (Q.INST [`inst` |-> `EL p xs`,`s` |-> `u`,`t` |-> `v`,`s'` |-> `u'`,
        `mask` |-> `COMPL (set (fn_ir_vars fn'))`] read_window_step_execution_equiv) >>
-     impl_tac >- (rpt conj_tac >> simp_tac (srw_ss()) [] >> metis_tac[ru_kept_operands,MEM]) >>
+     impl_tac >- (rpt conj_tac >> simp_tac (srw_ss()) [] >> metis_tac[lowerDloadPtrStaticTheory.fn_ir_vars_operand,MEM]) >>
      disch_then ACCEPT_TAC) >>
   qabbrev_tac `m' = LENGTH (FILTER ^keep (TAKE m xs))` >>
   `read_window_anchored ys j m'` by
