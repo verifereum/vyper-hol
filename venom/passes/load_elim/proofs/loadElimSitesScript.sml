@@ -384,6 +384,37 @@ Proof
   qexistsl [`src`, `n`, `b`, `z`] >> metis_tac[]
 QED
 
+Theorem le_dynamic_original_address_site:
+  wf_function fn /\ fn_inst_wf fn /\ le_reachable_ssa fn /\
+  fn_entry_label fn = SOME s0.vs_current_bb /\ le_occ_prefix C fn s0 es inst s /\
+  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+  inst.inst_opcode <> PHI /\ MEM addr inst.inst_operands /\
+  k < LENGTH vs /\ EL k vs = (e,fn,inst,s) /\
+  roots_at vs k = FOLDL (le_occ_root_step fn) empty_roots es /\ le_dyn_rooted fn vs /\
+  dfg = dfg_build_function fn /\ bp = bp_analyze (cfg_analyze fn) fn /\
+  (addr = Var v \/ normalize_operand dfg [] addr = Var v) /\
+  eval_operand addr s = SOME w /\
+  bp_ptr_from_op bp (Var v) = SOME (Ptr (Allocation aid) delta) /\
+  ~bp_may_include_untracked_root dfg bp [] v /\ allocation_is_dynamic dfg (Allocation aid) ==>
+  ?src n b z. addr = Var src /\
+    FLOOKUP (roots_at vs k).re_vars src = SOME (aid,n) /\
+    FLOOKUP (roots_at vs k).re_counts aid = SOME n /\
+    le_site_at dfg vs k aid = SOME (b,z) /\
+    (!d. delta = SOME d ==> w = n2w (b + d))
+Proof
+  strip_tac
+  >- (`MEM bb fn.fn_blocks /\ fn_reachable fn bb.bb_label` by
+        metis_tac[lookup_block_MEM, le_occ_prefix_reachable] >>
+      `MEM inst bb.bb_instructions` by
+        metis_tac[le_occ_prefix_active, le_active_inst_lookup, optionTheory.SOME_11, EL_MEM] >>
+      `def_available_at fn bb (SOME inst) v` by
+        (irule le_reachable_ssa_ordinary_available >> metis_tac[]) >>
+      `lookup_var v s = SOME w` by gvs[eval_operand_def] >>
+      drule_all le_dynamic_site_value_at >> strip_tac >>
+      qexistsl [`v`, `n`, `b`, `z`] >> metis_tac[]) >>
+  metis_tac[le_dynamic_reached_address_site]
+QED
+
 Triviality le_unbounded_bp_origins:
   ssa_form fn ==> ptr_bp_origins fn (bp_analyze cfg fn)
 Proof
