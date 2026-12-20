@@ -796,7 +796,11 @@ fun finish_kept_step th =
   simp_tac (srw_ss()) [] >> strip_tac >>
   drule fmp_stack_gas_variant_base >> strip_tac >>
   qpat_assum `step_inst 0 fr.hfr_target i t = OK _`
-    (exists_tac o rand o rhs o concl) >> gvs[];
+    (exists_tac o rand o rhs o concl) >>
+  qpat_assum `a.vs_inst_idx = s.vs_inst_idx` (fn idx =>
+    qpat_assum `!raw0. fmp_frame_base raw0 stk = fmp_frame_base raw0 fr.hfr_stack`
+      (fn base => RULE_ASSUM_TAC (PURE_REWRITE_RULE [idx, base]))) >>
+  simp[];
 
 Theorem fmp_handoff_kept_ordinary_sites:
   wf_function fr.hfr_fn' /\
