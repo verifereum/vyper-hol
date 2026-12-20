@@ -73,7 +73,7 @@ Proof
     (qpat_assum `stmt_state_rel H0 ctx func cenv cx es s`
        (ACCEPT_TAC o MATCH_MP bodyFullHashKeccakFixedTheory.stmt_state_rel_allocas_below_fmp)) >>
   drule_all (INST_TYPE [beta |-> alpha] alloc_buffer_origin_ptr_path_exact) >>
-  disch_then (qspecl_then [`tn`, `explicit`, `PG`, `G`] strip_assume_tac) >>
+  disch_then (qspecl_then [`tn`, `F`, `explicit`, `PG`, `G`] strip_assume_tac) >>
   suspend "tail"
 QED
 
@@ -270,7 +270,7 @@ Resume mapping_slot_full_run_kept[runtime]:
   metis_tac[]
 QED
 Resume mapping_slot_full_run_kept[immutable_frame]:
-  simp[ctor_immutable_kept_def]
+  simp[ctor_immutable_kept_def] >> rpt strip_tac >> decide_tac
 QED
 Resume mapping_slot_full_run_kept[placement]:
   PURE_REWRITE_TAC [ghost_sites_placed_inst_idx] >> strip_tac >>

@@ -706,7 +706,7 @@ Proof
      strip_tac >> gvs[]) >>
   `ghost_sites_placed ctx G s ==> ghost_sites_placed ctx Gf t` by
     (strip_tac >> irule inst_seq_ptr_ghost_sites_placed >>
-     qexistsl [`D`,`G`,`PG`,`emitted_insts sa sb`,`func`,`lo`,`s`,`tn`,`tnf`] >>
+     qexistsl [`D`,`G`,`PG`,`emitted_insts sa sb`,`func`,`lo`,`F`,`s`,`tn`,`tnf`] >>
      drule copy_ctor_load_shape >> simp[listTheory.EVERY_MEM] >>
      strip_tac >> conj_tac
      >- (rpt strip_tac >> res_tac >> gvs[venomInstTheory.is_terminator_def]) >>

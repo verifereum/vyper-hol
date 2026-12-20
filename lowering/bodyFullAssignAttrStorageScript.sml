@@ -287,7 +287,7 @@ Resume compile_assign_attr_storage_full[static]:
           simp_tac bool_ss [th, write_storage_slot_eq, pairTheory.PAIR_EQ]) >>
         disch_then (SUBST1_TAC o SYM) >> simp[]) >>
      qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==>
-       gas_origin_ptr_path _ _ _ (OK z,Gu,tu) /\ _`
+       gas_origin_ptr_path F _ _ _ (OK z,Gu,tu) /\ _`
        (drule_then strip_assume_tac) >>
      fs[halt_state_def, set_returndata_def, expr_post_def, stmt_state_rel_def, state_rel_def]) >>
   conj_tac
