@@ -483,6 +483,28 @@ Proof
   Cases_on `h` >> simp[] >> Cases_on `t` >> simp[]
 QED
 
+Theorem le_segment_root_operand:
+  (bp_segment_from_ops dfg bp ops).ml_alloca = SOME (Allocation aid) ==>
+  ?v off. ops.iao_ofst = Var v /\
+    bp_ptr_from_op bp (Var v) = SOME (Ptr (Allocation aid) off) /\
+    ~bp_may_include_untracked_root dfg bp [] v
+Proof
+  Cases_on `ops.iao_ofst` >>
+  simp[bp_segment_from_ops_def, ml_undefined_def] >>
+  rename1 `ops.iao_ofst = Var v` >> Cases_on `bp_ptr_from_op bp (Var v)` >> simp[] >>
+  Cases_on `x` >> Cases_on `bp_may_include_untracked_root dfg bp [] v` >> simp[]
+QED
+
+Theorem le_operand_memloc_allocation:
+  (operand_to_memloc dfg bp space op).ml_alloca = SOME (Allocation aid) ==>
+  ?v off. op = Var v /\
+    bp_ptr_from_op bp (Var v) = SOME (Ptr (Allocation aid) off) /\
+    ~bp_may_include_untracked_root dfg bp [] v
+Proof
+  Cases_on `op` >> simp[operand_to_memloc_def, ml_undefined_def] >>
+  strip_tac >> drule le_segment_root_operand >> simp[]
+QED
+
 Theorem le_segment_tracked_defs_congruent:
   (!v. bp_get_ptrs bp v <> [] ==> dfg_get_def left v = dfg_get_def right v) ==>
   bp_segment_from_ops left bp ops = bp_segment_from_ops right bp ops

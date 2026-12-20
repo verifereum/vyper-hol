@@ -322,18 +322,6 @@ Proof
   simp[] >> strip_tac >> fs[]
 QED
 
-Theorem le_segment_root_operand[local]:
-  (bp_segment_from_ops dfg bp ops).ml_alloca = SOME (Allocation aid) ==>
-  ?v off. ops.iao_ofst = Var v /\
-    bp_ptr_from_op bp (Var v) = SOME (Ptr (Allocation aid) off) /\
-    ~bp_may_include_untracked_root dfg bp [] v
-Proof
-  Cases_on `ops.iao_ofst` >>
-  simp[bp_segment_from_ops_def, ml_undefined_def] >>
-  rename1 `ops.iao_ofst = Var v` >> Cases_on `bp_ptr_from_op bp (Var v)` >> simp[] >>
-  Cases_on `x` >> Cases_on `bp_may_include_untracked_root dfg bp [] v` >> simp[]
-QED
-
 Theorem le_rooted_generator_operand[local]:
   le_configured_context ctx /\ le_transfer_generates ctx inst (LK_Loc ml) op /\
   ml.ml_alloca = SOME (Allocation aid) ==>

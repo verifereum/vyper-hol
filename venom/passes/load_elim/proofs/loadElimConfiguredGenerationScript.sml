@@ -201,6 +201,20 @@ Proof
   metis_tac[le_configured_generation_location]
 QED
 
+Theorem le_configured_generation_allocated_address:
+  le_configured_context ctx /\ le_transfer_generates ctx inst key op /\
+  (load_key_to_memloc ctx.lctx_dfg ctx.lctx_bp ctx.lctx_addr_space key).ml_alloca =
+    SOME (Allocation aid) ==>
+  ?v off.
+    (HD inst.inst_operands = Var v \/
+     normalize_operand ctx.lctx_dfg [] (HD inst.inst_operands) = Var v) /\
+    bp_ptr_from_op ctx.lctx_bp (Var v) = SOME (Ptr (Allocation aid) off) /\
+    ~bp_may_include_untracked_root ctx.lctx_dfg ctx.lctx_bp [] v
+Proof
+  strip_tac >> drule_all le_configured_generation_key_memloc >> strip_tac >>
+  metis_tac[le_operand_memloc_allocation]
+QED
+
 Theorem le_configured_memory_generation_range:
   le_configured_context ctx /\ ctx.lctx_addr_space = AddrSp_Memory /\
   le_transfer_generates ctx inst key op /\ step_inst fuel C inst s = OK t /\
