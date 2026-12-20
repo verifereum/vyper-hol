@@ -10,7 +10,7 @@ Ancestors
   taintAgree taintAgreeReadWindow[qualified] taintAgreeInternalReturn
   decodeStopReach passSimulationDefs o1LowerDloadStackFrontier
   concretizeMemLocDefs concretizePtrKillProbe concretizePtrProtectedPrefix
-  o2StaleRunCarryScratch
+  o2StaleRunCarry
   o1LowerDloadShared dftGasRequestObservation venomExecSemantics
   deadStoreElimProofs deadStoreElimStoreSteps deadStoreElimCopySteps
   deadStoreElimDefs deadStoreElimStructure passTransform

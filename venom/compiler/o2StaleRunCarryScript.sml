@@ -1,4 +1,4 @@
-Theory o2StaleRunCarryScratch
+Theory o2StaleRunCarry
 Ancestors
   o2DseStale o2PtrRunDriver o1FrameLockstep frameExecutionHistory
   ptrDiscipline decodeStopReach decodeAbortDefs contextCodegenRel

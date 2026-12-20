@@ -1,4 +1,4 @@
-Theory o2DseStaleSupplierScratch
+Theory o2DseStaleSupplier
 Ancestors
   o2DseStale functionInlinerRestoreContract o2PtrRow o2PtrRunDriver
   o2PassContract unitShapeDefs unitMemInv venomState venomInst finite_map list
