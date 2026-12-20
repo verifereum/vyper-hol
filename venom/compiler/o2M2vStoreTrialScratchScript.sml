@@ -16,6 +16,8 @@ Ancestors
   simplifyCfgChainDataflow cfgTransform cfgTransformProps venomExecProps
   venomExecProofs venomFnInstsProofs sorting simplifyCfgDataflow venomWfProps
   functionInlinerWf functionInlinerSiteLayout functionInlinerPhiTransport
+  o2M2vInlineWriterCountScratch o2M2vInlineRetainedMemberScratch
+  o2M2vInlineCloneEmissionScratch o2M2vInlineCloneMemberScratch
 
 (* SCCP 5->6 carry, first obligation: a block SCCP marks executable has a
    contributing initialization edge.  Over landed SCCP definitions only
@@ -749,6 +751,47 @@ Definition invoke_param_arity_def:
                   (fn_entry_insts callee))
 End
 
+Theorem trial_inline_site_selected_call[local]:
+  find_invoke_site callee.fn_name site caller.fn_blocks 0 = SOME (b,idx) /\
+  call = EL idx (EL b caller.fn_blocks).bb_instructions ==>
+  MEM call (fn_insts caller) /\ call.inst_opcode = INVOKE /\
+  call.inst_id = site /\ ?args. call.inst_operands = Label callee.fn_name :: args
+Proof
+  strip_tac >> drule find_invoke_site_indices >> simp[] >> strip_tac >>
+  metis_tac[MEM_fn_insts, EL_MEM]
+QED
+
+Theorem m2v_inline_caller_write_member:
+  inline_one_site caller callee site ist = SOME (out,ist') /\
+  find_invoke_site callee.fn_name site caller.fn_blocks 0 = SOME (b,idx) /\
+  (!i x. MEM i (fn_insts caller) /\ MEM x i.inst_outputs ==>
+         !s. x <> STRCAT (inline_prefix ist.is_inline_count) s) /\
+  invoke_return_tie caller callee /\
+  MEM a (fn_insts caller) /\ a.inst_opcode = ALLOCA /\ a.inst_outputs = [ao] ==>
+  !w. m2v_write_member 0 caller ao w ==> m2v_write_member 0 out ao w
+Proof
+  strip_tac >>
+  qabbrev_tac `call = EL idx (EL b caller.fn_blocks).bb_instructions` >>
+  `MEM call (fn_insts caller) /\ call.inst_opcode = INVOKE /\
+   call.inst_id = site /\ ?args. call.inst_operands = Label callee.fn_name :: args` by
+    (drule trial_inline_site_selected_call >> simp[Abbr `call`]) >>
+  `EVERY (\r. raw_return_user_arity r = SOME (LENGTH call.inst_outputs))
+     (fn_return_insts callee)` by fs[invoke_return_tie_def] >>
+  gen_tac >> strip_tac >> irule m2v_inline_retained_write_member >>
+  qexistsl_tac [`a`, `b`, `callee`, `caller`, `idx`, `ist`, `ist'`, `site`] >>
+  simp[] >> rpt strip_tac >- metis_tac[] >>
+  irule m2v_inline_old_writer_count >>
+  qexistsl_tac [`b`, `callee`, `idx`, `ist`, `ist'`, `site`] >>
+  fs[Abbr `call`]
+QED
+
+Theorem m2v_write_member_root_writer_count:
+  !k fn ao w. m2v_write_member k fn ao w ==>
+    LENGTH (FILTER (\d. MEM ao d.inst_outputs) (fn_insts fn)) = 1
+Proof
+  ntac 3 gen_tac >> ho_match_mp_tac m2v_write_member_ind >> simp[]
+QED
+
 (* W across one splice, from a caller allocation: the caller's members stay
    members, and a callee member of the parameter bound to an argument in
    the caller's W enters W under the splice's prefix (PARAM becomes a singly
@@ -789,7 +832,49 @@ Theorem m2v_write_member_inline_caller:
        m2v_write_member 0 caller' ao
          (STRCAT (inline_prefix ist.is_inline_count) w0))
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >>
+  `?b idx. find_invoke_site callee.fn_name site_id caller.fn_blocks 0 = SOME (b,idx)` by
+    (drule inline_one_site_cases >> metis_tac[]) >>
+  `!w. m2v_write_member 0 caller ao w ==> m2v_write_member 0 caller' ao w` by
+    (gen_tac >> strip_tac >> drule m2v_inline_caller_write_member >>
+     disch_then drule >> metis_tac[]) >>
+  asm_rewrite_tac[] >> rpt gen_tac >> strip_tac >>
+  qabbrev_tac `selected = EL idx (EL b caller.fn_blocks).bb_instructions` >>
+  `MEM selected (fn_insts caller) /\ selected.inst_opcode = INVOKE /\
+   selected.inst_id = site_id` by
+    (drule trial_inline_site_selected_call >> simp[Abbr `selected`]) >>
+  `call = selected` by
+    (qspec_then `\i. i.inst_id` mp_tac mem2varProofsTheory.ALL_DISTINCT_MAP_IMP >>
+     simp[] >> metis_tac[]) >>
+  qpat_x_assum `call = selected` SUBST_ALL_TAC >>
+  `selected.inst_operands = Label callee.fn_name :: args` by
+    fs[decode_invoke_def, AllCaseEqs()] >>
+  `LENGTH (rotate_invoke_ops selected.inst_operands) =
+   LENGTH (FILTER (\i. is_param_opcode i.inst_opcode) (fn_entry_insts callee))` by
+    (fs[invoke_param_arity_def] >> metis_tac[]) >>
+  `EVERY (\r. raw_return_user_arity r = SOME (LENGTH selected.inst_outputs))
+     (fn_return_insts callee)` by fs[invoke_return_tie_def] >>
+  `!x. LENGTH (FILTER (\i. MEM (STRCAT (inline_prefix ist.is_inline_count) x)
+               i.inst_outputs) (fn_insts caller')) =
+       LENGTH (FILTER (\i. MEM x i.inst_outputs) (fn_insts callee))` by
+    (gen_tac >> irule m2v_inline_prefixed_writer_count >> simp[] >>
+     qexistsl_tac [`b`, `caller`, `idx`, `ist'`, `site_id`] >>
+     fs[Abbr `selected`] >> metis_tac[]) >>
+  `?q. MEM q (fn_insts caller') /\ q.inst_opcode = ASSIGN /\
+       q.inst_operands = [Var u] /\
+       q.inst_outputs = [STRCAT (inline_prefix ist.is_inline_count) p]` by
+    (irule m2v_inline_clone_param_assign >>
+     qexistsl_tac [`args`, `b`, `selected`, `callee`, `caller`,
+                   `pinst`, `idx`, `ist'`, `k`, `site_id`] >>
+     fs[Abbr `selected`]) >>
+  `m2v_write_member 0 caller' ao (STRCAT (inline_prefix ist.is_inline_count) p)` by
+    (irule m2v_write_member_assign >> conj_tac
+     >- (simp[] >> metis_tac[m2v_write_member_root_writer_count]) >>
+     qexistsl_tac [`q`, `u`] >> simp[]) >>
+  irule m2v_inline_cloned_write_member_from_seed >> qexistsl_tac [`callee`, `p`] >>
+  simp[] >> rpt gen_tac >> disch_then (CONJUNCTS_THEN assume_tac) >>
+  drule m2v_inline_clone_copy_fields >> disch_then drule >> simp[] >>
+  disch_then (qspec_then `i` mp_tac) >> simp[]
 QED
 
 (* W across one splice, from a cloned allocation: the image of the callee's
