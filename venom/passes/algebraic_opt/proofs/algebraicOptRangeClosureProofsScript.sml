@@ -249,7 +249,7 @@ Resume ao_source_prefix_range_edge_sound[edge]:
           rangeEvalDefsTheory.in_range_state_def] >> first_assum ACCEPT_TAC) >>
   simp[] >> metis_tac[]
 QED
-Finalise ao_source_prefix_range_edge_sound
+Finalise ao_source_prefix_range_edge_sound[local]
 
 Theorem ao_source_prefix_range_sound:
   !ctx fn s0 n k phase s.
