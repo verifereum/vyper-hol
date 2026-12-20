@@ -12,7 +12,7 @@ Overload vars_below =
       !v. (case FLOOKUP tv' v of SOME (m:num set) => m | NONE => {}) SUBSET
           (case FLOOKUP tv v of SOME m => m | NONE => {})``
 
-Theorem op_taint_mono[local]:
+Theorem op_taint_mono:
   (!v. op_taint tn' (Var v) SUBSET op_taint tn (Var v)) ==>
   op_taint tn' op SUBSET op_taint tn op
 Proof
