@@ -14849,7 +14849,7 @@ Resume compile_linear_dispatch_prefix_shape_mode[load]:
        inst_jump_labels_ok_def, stackPlanTypesTheory.is_label_operand_def]
 QED
 
-Finalise compile_linear_dispatch_prefix_shape_mode[local]
+Finalise compile_linear_dispatch_prefix_shape_mode
 
 (* Straight-line code, fresh labels and JMPs to the selector labels. *)
 Theorem compile_selector_dispatch_linear_shape_mode:
@@ -15439,7 +15439,7 @@ Proof
   conj_tac >- simp[] >> irule compile_register_positional_args_shape_mode
 QED
 
-Theorem compile_external_fn_body_shape_mode[local]:
+Theorem compile_external_fn_body_shape_mode:
   !lbl package.
     external_fn_shape_mode_ok static (lbl,package) ==>
     shape_mode_step static F jump_label_ok (\st. T)
@@ -15482,7 +15482,7 @@ Proof
   ho_match_mp_tac shape_step_new_block_mode >> simp[shape_mode_stable_def]
 QED
 
-Theorem compile_linear_fn_checks_shape_mode[local]:
+Theorem compile_linear_fn_checks_shape_mode:
   !selectors method_id external_fns.
     EVERY (\(sel,lbl). isPREFIX "fn_" lbl) selectors /\
     EVERY (external_fn_shape_mode_ok static) external_fns ==>
