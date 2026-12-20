@@ -1,6 +1,7 @@
 (* Static memory and revert-forward observations at aligned CFG cursors. *)
 Theory o2CfgNormFrameObservations
 Ancestors
+  o2DataLabelRefs
   o2CfgNormCut o2CfgNormPrimitive o2CfgNormShape o2DataLayout
   o1ContractCfgNorm o1PassLift cfgNormSupplySim contextCodegenRel codegenRel
   unitMemInv unitTransformDefs venomExecProofs venomFnInstsProofs venomInst

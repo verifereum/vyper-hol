@@ -23,7 +23,8 @@ Proof
   `frame_reachable vs C stk PG G tn fn inst s` by
     metis_tac[ld_joint_source, occ_frame_reachable_projection] >>
   `~MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
-   ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT` by
+   ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT /\
+   inst.inst_opcode <> NOP` by
     fs[decodeAbortDefsTheory.pure_decode_opcode_def,
        decodeAbortDefsTheory.operand_only_opcode_def] >>
   drule_all_then strip_assume_tac

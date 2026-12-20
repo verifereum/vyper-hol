@@ -7,6 +7,7 @@ Theory o1ScheduleDecompHelpers
 Ancestors
   o1FnScheduleDecomp o1PassContract venomFnScheduleRunnerProps
   venomFnScheduleRunner venomInst venomWf fcgDefs list rich_list
+  o2PassContract fnScheduleContextShape
 
 Theorem lookup_function_member_iff:
   ALL_DISTINCT (MAP (\f. f.fn_name) fns) ==>
@@ -63,15 +64,15 @@ Proof
   simp[ctx_wf_def, ctx_distinct_fn_names_def, ctx_has_entry_def]
 QED
 
-Theorem o1_ctx_shape_transport:
-  o1_ctx_shape ctx /\ ctx_fn_names ctx' = ctx_fn_names ctx /\
+Theorem o1_ctx_shape_transport_at:
+  o1_ctx_shape_at shape ctx /\ ctx_fn_names ctx' = ctx_fn_names ctx /\
   ctx'.ctx_entry = ctx.ctx_entry /\ ctx_inst_ids_distinct ctx' /\
-  EVERY (o1_fn_shape ctx) ctx'.ctx_functions ==>
-  o1_ctx_shape ctx'
+  EVERY (o1_fn_shape_at shape ctx) ctx'.ctx_functions ==>
+  o1_ctx_shape_at shape ctx'
 Proof
-  rpt strip_tac >> simp[o1_ctx_shape_def] >> conj_tac
-  >- metis_tac[ctx_wf_names_entry, o1_ctx_shape_def]
-  >> gvs[EVERY_MEM] >> metis_tac[o1_fn_shape_ctx_eq]
+  rpt strip_tac >> simp[o1_ctx_shape_at_components] >> conj_tac
+  >- metis_tac[ctx_wf_names_entry, o1_ctx_shape_at_components]
+  >> gvs[EVERY_MEM] >> metis_tac[o1_fn_shape_at_ctx_eq]
 QED
 
 Theorem lookup_unique_function_member_iff:

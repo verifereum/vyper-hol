@@ -254,7 +254,10 @@ Proof
      simp[supportedExprTraverseTheory.supported_expr_exists_def,
           supportedExprTraverseTheory.supported_exprs_exists_every, EXISTS_MEM] >>
      disj2_tac >> qexists `e` >> simp[]) >>
-  Cases_on `args` >- gvs[] >> rename1 `addr::tail` >>
+  Cases_on `args`
+  >- (qpat_x_assum `LENGTH [] = 1 + LENGTH ats + LENGTH opts` mp_tac >>
+      simp[NoAsms]) >>
+  rename1 `addr::tail` >>
   drule_all_then
     (qx_choosel_then [`ao`,`av`,`vo`,`go`,`def`,`gas`,`s1`,`s2`,`s3`,`s5`,`result`,
        `shadow_s1`,`shadow_s2`,`shadow_s3`,`s5'`,`shadow_go`,`gas'`,`result'`]
@@ -464,7 +467,10 @@ Resume extcall_request_prefix[keywords]:
            extcall_positional_post F DF lo d ctx func cenv cx env kw_es _ av s1 s2 mid t G1 tn1 H
              (INL vs) ee G2 tn2 u`
            (drule_then (strip_assume_tac o SRULE [bodyFullExtCallPosListTheory.extcall_positional_post_def])) >>
-         gvs[]) >>
+         conj_tac >- first_assum ACCEPT_TAC >>
+         conj_tac >- first_assum ACCEPT_TAC >>
+         qpat_assum `LIST_REL _ (ZIP (TAKE (LENGTH ats) tail,av)) vs`
+           (ACCEPT_TAC o ONCE_REWRITE_RULE [arithmeticTheory.ADD_COMM])) >>
      gen_tac >> disch_tac >>
      qpat_assum `!H. valid_horizon _ _ H ke.storage_trace ==> _`
        (drule_then strip_assume_tac) >> asm_rewrite_tac[])) >>

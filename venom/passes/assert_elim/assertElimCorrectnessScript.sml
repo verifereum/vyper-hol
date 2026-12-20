@@ -47,6 +47,7 @@ Theorem assert_elim_function_correct:
         [cond; Label true_lbl; Label false_lbl] ==>
       true_lbl <> false_lbl) /\
     s.vs_inst_idx = 0 /\
+    s.vs_prev_bb = NONE /\
     fn_entry_label fn = SOME s.vs_current_bb /\
     dfg_sound (dfg_build_function fn) s.vs_vars /\
     (!vv dinst u.
