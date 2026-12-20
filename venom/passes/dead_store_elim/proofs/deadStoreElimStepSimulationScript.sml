@@ -23,14 +23,20 @@ Theorem dse_nonterminator_step:
   get_instruction bb s.vs_inst_idx = SOME inst /\
   dse_local_agrees sp P s t /\
   dse_pending_at (cfg_analyze fn) bp sp fn bb s.vs_inst_idx P s /\
-  alloca_inv s /\ bp_ptr_sound bp s /\ bp_accesses_in_own_alloca bp inst s /\
+  alloca_inv s /\ ((bp_ptr_sound bp s /\ bp_accesses_in_own_alloca bp inst s) \/
+   (sp <> AddrSp_Memory /\
+    (!v rest. inst.inst_opcode IN {SLOAD; TLOAD; SSTORE; TSTORE} /\
+       inst.inst_operands = Var v::rest ==> bp_get_ptrs bp v = []))) /\
   ~is_terminator inst.inst_opcode /\ step_inst fuel ctx inst s = OK s1 ==>
   ?P1 t1. step_inst fuel ctx (dse_inst ids sp inst) t = OK t1 /\
     dse_local_agrees sp P1 (s1 with vs_inst_idx := SUC s.vs_inst_idx)
       (t1 with vs_inst_idx := SUC t.vs_inst_idx) /\
     dse_pending_at (cfg_analyze fn) bp sp fn bb (SUC s.vs_inst_idx) P1 s1
 Proof
-  strip_tac >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  Q.SUBGOAL_THEN `(bp_ptr_sound bp s /\ bp_accesses_in_own_alloca bp inst s) \/
+    sp <> AddrSp_Memory` assume_tac
+  >- metis_tac[] >>
   `MEM bb fn.fn_blocks` by metis_tac[lookup_block_MEM] >>
   `s.vs_inst_idx < LENGTH bb.bb_instructions /\
    EL s.vs_inst_idx bb.bb_instructions = inst` by
@@ -69,6 +75,12 @@ Resume dse_nonterminator_step[memory]:
   >- (`dse_inst ids sp inst = inst` by
         (simp[dse_inst_def] >>
          fs[is_memory_def_opcode_def, write_effects_def, empty_effects_def]) >>
+      Q.SUBGOAL_THEN `(bp_ptr_sound bp s /\ bp_accesses_in_own_alloca bp inst s) \/
+        (sp <> AddrSp_Memory /\
+         (!v rest. inst.inst_opcode IN {SLOAD; TLOAD} /\
+            inst.inst_operands = Var v::rest ==> bp_get_ptrs bp v = []))` assume_tac
+      >- (qpat_assum `_ \/ (sp <> AddrSp_Memory /\ _)` mp_tac >>
+          strip_tac >> simp[] >> rpt strip_tac >> res_tac >> fs[]) >>
       drule_all dse_local_agrees_load_step >> strip_tac >>
       qexistsl_tac [`P`, `t1`] >> simp[]) >>
   Cases_on `inst.inst_id IN ids`
@@ -87,6 +99,7 @@ Resume dse_nonterminator_step[deleted]:
              qpat_x_assum `is_memory_def_opcode _ _` mp_tac >>
              Cases_on `sp` >> simp[is_memory_def_opcode_def, write_effects_def,
                empty_effects_def]) >>
+          `bp_ptr_sound bp s /\ bp_accesses_in_own_alloca bp inst s` by metis_tac[] >>
           qpat_x_assum `sp = AddrSp_Memory` SUBST_ALL_TAC >>
           drule_all (Q.SPEC `dfg_build_function fn`
             dse_local_agrees_mstore_deleted_step) >> strip_tac >>
@@ -100,14 +113,18 @@ Resume dse_nonterminator_step[deleted]:
              qpat_x_assum `is_memory_def_opcode _ _` mp_tac >>
              Cases_on `sp` >> simp[is_memory_def_opcode_def, write_effects_def,
                empty_effects_def]) >>
+          Q.SUBGOAL_THEN `(bp_ptr_sound bp s /\ bp_accesses_in_own_alloca bp inst s) \/
+            (!v rest. inst.inst_operands = Var v::rest ==> bp_get_ptrs bp v = [])` assume_tac
+          >- (qpat_assum `_ \/ (sp <> AddrSp_Memory /\ _)` mp_tac >>
+              strip_tac >> simp[] >> rpt strip_tac >> res_tac >> fs[]) >>
           qpat_x_assum `sp = _` SUBST_ALL_TAC >>
           drule_at (Pat `dse_local_agrees _ _ _ _`)
             (Q.SPEC `dfg_build_function fn` dse_local_agrees_key_store_deleted_step) >>
           disch_then (drule_at (Pat `dse_pending_at _ _ _ _ _ _ _ _`)) >>
           disch_then (drule_at (Pat `step_inst _ _ _ _ = OK _`)) >>
-          simp[] >> strip_tac >>
-          qexistsl_tac [`P1`, `t`] >>
-          simp[mk_nop_inst_def, step_inst_non_invoke, step_inst_base_opcode_eqs]) >>
+          impl_tac >- (simp[] >> metis_tac[]) >> strip_tac >>
+          gvs[mk_nop_inst_def, step_inst_non_invoke, step_inst_base_opcode_eqs] >>
+          metis_tac[]) >>
       suspend "deleted_copy"
 QED
 
@@ -122,6 +139,7 @@ Resume dse_nonterminator_step[deleted_copy]:
          qpat_x_assum `is_memory_def_opcode _ _` mp_tac >>
          Cases_on `sp` >> simp[is_memory_def_opcode_def, write_effects_def,
            empty_effects_def]) >>
+      `bp_ptr_sound bp s /\ bp_accesses_in_own_alloca bp inst s` by metis_tac[] >>
       qpat_x_assum `sp = AddrSp_Memory` SUBST_ALL_TAC >>
       Cases_on `inst.inst_opcode = MCOPY`
       >- (drule_all (Q.SPEC `dfg_build_function fn`
@@ -140,7 +158,11 @@ Resume dse_nonterminator_step[retained]:
   Cases_on `inst.inst_opcode IN {MSTORE; MSTORE8}`
   >- (drule_all dse_local_agrees_mstore_step >> simp[]) >>
   Cases_on `inst.inst_opcode IN {SSTORE; TSTORE}`
-  >- (drule_all dse_local_agrees_key_store_step >> simp[]) >>
+  >- (Q.SUBGOAL_THEN `(bp_ptr_sound bp s /\ bp_accesses_in_own_alloca bp inst s) \/
+        (!v rest. inst.inst_operands = Var v::rest ==> bp_get_ptrs bp v = [])` assume_tac
+      >- (qpat_assum `_ \/ (sp <> AddrSp_Memory /\ _)` mp_tac >>
+          strip_tac >> simp[] >> rpt strip_tac >> res_tac >> fs[]) >>
+      drule_all dse_local_agrees_key_store_step >> simp[]) >>
   Cases_on `inst.inst_opcode = MCOPY`
   >- (drule_all dse_local_agrees_mcopy_step >> simp[]) >>
   Cases_on `inst.inst_opcode IN {CALLDATACOPY; CODECOPY; DLOADBYTES}`
@@ -231,6 +253,7 @@ Resume dse_nonterminator_step[external]:
      qpat_assum `~dse_barrier_case _ _` mp_tac >>
      rpt (pop_assum kall_tac) >>
      simp[dse_barrier_case_def] >> metis_tac[]) >>
+  `bp_ptr_sound bp s /\ bp_accesses_in_own_alloca bp inst s` by metis_tac[] >>
   qpat_x_assum `sp = AddrSp_Memory` SUBST_ALL_TAC >>
   `allocas_non_overlapping s` by fs[alloca_inv_def] >>
   `s.vs_inst_idx = t.vs_inst_idx` by
@@ -379,13 +402,14 @@ Theorem dse_non_ok_step:
   dse_local_agrees sp P s t /\
   dse_pending_at (cfg_analyze fn) bp sp fn bb s.vs_inst_idx P s /\
   ~s.vs_call_ctx.cc_static /\
-  alloca_inv s /\ bp_ptr_sound bp s /\ bp_accesses_in_own_alloca bp inst s /\
+  alloca_inv s /\ ((bp_ptr_sound bp s /\ bp_accesses_in_own_alloca bp inst s) \/
+   sp <> AddrSp_Memory) /\
   ~(?s1. step_inst fuel ctx inst s = OK s1) ==>
   (?e. step_inst fuel ctx inst s = Error e) \/
   lift_result (dse_equiv sp) (dse_equiv sp) (dse_equiv sp)
     (step_inst fuel ctx inst s) (step_inst fuel ctx (dse_inst ids sp inst) t)
 Proof
-  strip_tac >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
   `MEM inst (fn_insts fn)` by metis_tac[dse_current_inst_mem] >>
   Cases_on `dse_barrier_case sp inst.inst_opcode`
   >- (`dse_inst ids sp inst = inst` by
@@ -459,6 +483,7 @@ Resume dse_non_ok_step[selfdestruct_result]:
      qpat_assum `inst.inst_opcode = SELFDESTRUCT` mp_tac >>
      qpat_assum `~dse_barrier_case _ _` mp_tac >>
      rpt (pop_assum kall_tac) >> simp[dse_barrier_case_def] >> metis_tac[]) >>
+  `bp_ptr_sound bp s /\ bp_accesses_in_own_alloca bp inst s` by metis_tac[] >>
   qpat_x_assum `sp = AddrSp_Memory` SUBST_ALL_TAC >>
   drule_all dse_selfdestruct_results >>
   disch_then (qspecl_then [`fuel`, `ctx`] mp_tac) >>
@@ -476,6 +501,7 @@ Resume dse_non_ok_step[create_result]:
      qpat_assum `inst.inst_opcode IN {CREATE; CREATE2}` mp_tac >>
      qpat_assum `~dse_barrier_case _ _` mp_tac >>
      rpt (pop_assum kall_tac) >> simp[dse_barrier_case_def] >> metis_tac[]) >>
+  `bp_ptr_sound bp s /\ bp_accesses_in_own_alloca bp inst s` by metis_tac[] >>
   qpat_x_assum `sp = AddrSp_Memory` SUBST_ALL_TAC >>
   drule dse_create_result_cases >>
   disch_then (qspecl_then [`s`, `fuel`, `ctx`] mp_tac) >>
@@ -498,6 +524,7 @@ Resume dse_non_ok_step[call_result]:
      qpat_assum `inst.inst_opcode IN {CALL; STATICCALL; DELEGATECALL}` mp_tac >>
      qpat_assum `~dse_barrier_case _ _` mp_tac >>
      rpt (pop_assum kall_tac) >> simp[dse_barrier_case_def] >> metis_tac[]) >>
+  `bp_ptr_sound bp s /\ bp_accesses_in_own_alloca bp inst s` by metis_tac[] >>
   qpat_x_assum `sp = AddrSp_Memory` SUBST_ALL_TAC >>
   `inst.inst_outputs <> []` by
     (qpat_x_assum `step_inst _ _ _ s = Abort _ _` mp_tac >>
@@ -513,7 +540,7 @@ Finalise dse_non_ok_step
 
 (* Storage and transient DSE treat every opcode that can halt or return as a
    read barrier, so the remaining non-barrier opcodes never terminate. *)
-Theorem dse_key_nonbarrier_not_terminal[local]:
+Theorem dse_key_nonbarrier_not_terminal:
   sp IN {AddrSp_Storage; AddrSp_Transient} /\
   ~dse_barrier_case sp inst.inst_opcode /\ ~s.vs_call_ctx.cc_static ==>
   (!s1. step_inst fuel ctx inst s <> Halt s1) /\
@@ -573,6 +600,9 @@ Proof
       simp[lift_result_def, dse_equiv_refl]) >>
   Cases_on `sp = AddrSp_Memory`
   >- (qpat_x_assum `sp = AddrSp_Memory` SUBST_ALL_TAC >>
+      Q.SUBGOAL_THEN `(bp_ptr_sound bp s /\ bp_accesses_in_own_alloca bp inst s) \/
+        AddrSp_Memory <> AddrSp_Memory` assume_tac
+      >- simp[] >>
       drule_all dse_non_ok_step >> metis_tac[]) >>
   `sp IN {AddrSp_Storage; AddrSp_Transient}` by fs[] >>
   drule_all dse_key_nonbarrier_not_terminal >>
@@ -616,6 +646,9 @@ Theorem dse_abort_step:
 Proof
   strip_tac >>
   `~(?u. step_inst fuel ctx inst s = OK u)` by simp[] >>
+  Q.SUBGOAL_THEN `(bp_ptr_sound bp s /\ bp_accesses_in_own_alloca bp inst s) \/
+    sp <> AddrSp_Memory` assume_tac
+  >- metis_tac[] >>
   drule_all dse_non_ok_step >> simp[] >> strip_tac >>
   Cases_on `step_inst fuel ctx (dse_inst ids sp inst) t` >>
   gvs[lift_result_def]
