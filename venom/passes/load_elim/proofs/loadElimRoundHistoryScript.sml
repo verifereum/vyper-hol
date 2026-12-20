@@ -1314,27 +1314,65 @@ Overload "le_original_visits_nonexempt"[local] = ``
     vs = frame_visits [] (trace_function fuel C original s0) /\ n <= LENGTH vs /\
     !k e i u. k < n /\ EL k vs = (e,original,i,u) ==> ~mem_check_exempt original i u``
 
-Theorem le_original_prefix_visits_nonexempt:
+Triviality le_original_trace_nonexempt:
   le_occ_prefix C original s0 h i s /\ wf_function original /\ fn_entry_state original s0 /\
-  EVERY (le_occ_nonexempt original) h ==>
-  le_original_visits_nonexempt C original s0 (LENGTH (le_occ_visits h))
+  n <= SUC (LENGTH (le_occ_visits h)) /\
+  (!k. k < n ==> (\(inst,u). ~mem_check_exempt original inst u)
+    (EL k (le_occ_visits h ++ [(i,s)]))) ==>
+  le_original_visits_nonexempt C original s0 n
 Proof
   strip_tac >> drule_all le_occ_prefix_trace_visits >>
   disch_then (qx_choosel_then [`fuel`, `pre`, `suffix`] strip_assume_tac) >>
   `LENGTH pre = SUC (LENGTH (le_occ_visits h))` by
     (drule LIST_REL_LENGTH >> simp[]) >>
   qexistsl [`fuel`, `pre ++ suffix`] >> simp[] >>
-  `EVERY (\(inst,u). ~mem_check_exempt original inst u) (le_occ_visits h)` by
-    fs[le_occ_nonexempt_visits] >>
   rpt strip_tac >>
   `k < LENGTH (le_occ_visits h ++ [(i,s)])` by simp[] >>
   drule_all frame_history_trace_prefix_index >>
   disch_then (qspec_then `suffix` strip_assume_tac) >>
-  qpat_x_assum `EVERY _ (le_occ_visits h)`
-    (mp_tac o REWRITE_RULE [EVERY_EL]) >>
-  disch_then (qspec_then `k` mp_tac) >>
-  simp[rich_listTheory.EL_APPEND1] >>
-  gvs[EL_APPEND_EQN]
+  rename1 `mem_check_exempt original target_inst target_state` >>
+  `EL k (le_occ_visits h ++ [(i,s)]) = (target_inst,target_state)` by metis_tac[pairTheory.PAIR, pairTheory.PAIR_EQ] >>
+  qpat_x_assum `!k. k < n ==> _` (qspec_then `k` mp_tac) >> fs[]
+QED
+
+Theorem le_original_prefix_visits_nonexempt:
+  le_occ_prefix C original s0 h i s /\ wf_function original /\ fn_entry_state original s0 /\
+  EVERY (le_occ_nonexempt original) h ==>
+  le_original_visits_nonexempt C original s0 (LENGTH (le_occ_visits h))
+Proof
+  strip_tac >> match_mp_tac le_original_trace_nonexempt >>
+  simp[EL_APPEND_EQN] >>
+  fs[le_occ_nonexempt_visits, EVERY_EL]
+QED
+
+Theorem le_original_prefix_next_visit_nonexempt:
+  le_occ_prefix C original s0 h i s /\ wf_function original /\ fn_entry_state original s0 /\
+  EVERY (le_occ_nonexempt original) h /\ ~mem_check_exempt original i s ==>
+  le_original_visits_nonexempt C original s0 (SUC (LENGTH (le_occ_visits h)))
+Proof
+  strip_tac >> match_mp_tac le_original_trace_nonexempt >>
+  simp[] >> rpt strip_tac >>
+  Cases_on `k < LENGTH (le_occ_visits h)`
+  >- fs[le_occ_nonexempt_visits, EVERY_EL, EL_APPEND_EQN] >>
+  `k = LENGTH (le_occ_visits h)` by decide_tac >>
+  simp[rich_listTheory.EL_LENGTH_APPEND_0]
+QED
+
+Theorem le_round_alignment_at_count:
+  wf_function original /\ fn_entry_state original s0 /\
+  le_round_alignment C original fn s0 G /\ le_occ_prefix C fn s0 es i s /\
+  le_original_visits_nonexempt C original s0 (LENGTH (le_occ_visits es)) ==>
+  ?oes oi os. le_occ_prefix C original s0 oes oi os /\
+    EVERY (le_occ_nonexempt original) oes /\
+    LIST_REL (le_round_history_pair original fn G) oes es /\
+    le_round_position original fn G os s
+Proof
+  strip_tac >>
+  qpat_assum `le_round_alignment C original fn s0 G`
+    (qspecl_then [`es`, `i`, `s`] mp_tac) >>
+  impl_tac >- first_assum ACCEPT_TAC >> strip_tac
+  >- (gvs[] >> qexistsl [`oes`, `oi`, `os`] >> simp[] >> qexists `tb` >> simp[]) >>
+  drule_all le_round_history_exempt_before_point >> metis_tac[]
 QED
 
 Theorem le_round_alignment_demanded:
@@ -1353,11 +1391,9 @@ Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   `le_original_visits_nonexempt C original s0 (LENGTH (le_occ_visits es))` by
     (pop_assum strip_assume_tac >> fs[le_occ_visits_append, le_occ_visits_def] >> metis_tac[]) >>
-  qpat_assum `le_round_alignment C original fn s0 G`
-    (qspecl_then [`es`, `i`, `s`] mp_tac) >>
-  impl_tac >- first_assum ACCEPT_TAC >> strip_tac
-  >- (gvs[] >> qexistsl [`oes`, `oi`, `os`] >> simp[] >> qexists `tb` >> simp[]) >>
-  drule_all le_round_history_exempt_before_point >> metis_tac[]
+  match_mp_tac (Q.INST [`i` |-> `i`] le_round_alignment_at_count) >>
+  rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> qexistsl [`fuel`, `vs`] >>
+  gvs[le_occ_visits_append, le_occ_visits_def] >> first_assum ACCEPT_TAC
 QED
 
 Triviality le_round_occ_self:
