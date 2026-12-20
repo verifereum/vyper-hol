@@ -715,6 +715,55 @@ Proof
   simp[]
 QED
 
+Theorem le_frozen_key_range_at_prefix:
+  wf_function fn /\ fn_entry_state fn s0 /\ le_configured_context ctx /\
+  vs = frame_visits [] (trace_function fuel C fn s0) /\
+  g = StepOcc bb n k u t /\ h = pre ++ g :: mid /\ mid = past ++ rest /\
+  le_occ_prefix C fn s0 h i s /\ le_occ_prefix C fn s0 (pre ++ g :: past) j x /\
+  LENGTH (le_occ_visits h) < LENGTH vs /\
+  le_transfer_generates ctx (EL n bb.bb_instructions) key gen /\
+  ml = load_key_to_memloc ctx.lctx_dfg ctx.lctx_bp ctx.lctx_addr_space key /\
+  le_location_range (le_occ_site ctx.lctx_dfg fn (pre ++ [g]) (le_occ_after g)) ml a len /\
+  (!aid m. ml.ml_alloca = SOME (Allocation aid) /\
+    allocation_is_dynamic ctx.lctx_dfg (Allocation aid) /\
+    LENGTH (le_occ_visits pre) <= m /\ m <= LENGTH (le_occ_visits h) ==>
+    le_site_at ctx.lctx_dfg vs m aid =
+      le_site_at ctx.lctx_dfg vs (LENGTH (le_occ_visits pre)) aid) ==>
+  le_location_range (le_occ_site ctx.lctx_dfg fn (pre ++ g :: past) x) ml a len
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  `LENGTH (le_occ_visits pre) <= LENGTH (le_occ_visits (pre ++ g :: past)) /\
+   LENGTH (le_occ_visits (pre ++ g :: past)) <= LENGTH (le_occ_visits h)` by
+    simp[o2HistoryTraceBridgeTheory.le_occ_visits_append, o2HistoryTraceBridgeTheory.le_occ_visits_def] >>
+  `le_occ_prefix C fn s0 pre (EL n bb.bb_instructions) u` by
+    metis_tac[le_occ_prefix_step_split] >>
+  `MEM g h` by simp[] >>
+  `le_occ_valid C fn g` by metis_tac[le_occ_prefix_member] >>
+  `step_inst k C (EL n bb.bb_instructions) u = OK t` by gvs[le_occ_valid_def] >>
+  `le_occ_site ctx.lctx_dfg fn (pre ++ [g]) (le_occ_after g) =
+    le_occ_site ctx.lctx_dfg fn (pre ++ [g]) t` by
+    rw[FUN_EQ_THM, le_occ_after_def, le_occ_site_def] >>
+  `le_occ_site ctx.lctx_dfg fn (pre ++ [g]) t = le_occ_site ctx.lctx_dfg fn pre u` by
+    metis_tac[le_occ_site_generator] >>
+  `LENGTH (le_occ_visits pre) < LENGTH vs /\
+   LENGTH (le_occ_visits (pre ++ g :: past)) < LENGTH vs` by decide_tac >>
+  `le_occ_site ctx.lctx_dfg fn pre u = le_site_at ctx.lctx_dfg vs (LENGTH (le_occ_visits pre))` by
+    (mp_tac (Q.INST [`es` |-> `pre`, `i` |-> `EL n bb.bb_instructions`, `s` |-> `u`]
+      le_occ_prefix_trace_roots_at) >> impl_tac >- simp[] >>
+     metis_tac[le_occ_site_at_visit]) >>
+  `le_occ_site ctx.lctx_dfg fn (pre ++ g :: past) x =
+    le_site_at ctx.lctx_dfg vs (LENGTH (le_occ_visits (pre ++ g :: past)))` by
+    (mp_tac (Q.INST [`es` |-> `pre ++ g :: past`, `i` |-> `j`, `s` |-> `x`]
+      le_occ_prefix_trace_roots_at) >> impl_tac >- simp[] >>
+     metis_tac[le_occ_site_at_visit]) >>
+  `le_occ_chain (le_occ_after g) past x /\ EVERY (le_occ_valid C fn) past` by
+    metis_tac[le_occ_prefix_chain, le_occ_chain_append, le_occ_chain_def,
+      le_occ_prefix_valid, EVERY_APPEND, EVERY_DEF] >>
+  mp_tac (Q.INST [`mid` |-> `past`, `s` |-> `x`, `dfg` |-> `ctx.lctx_dfg`]
+    le_occ_retained_location_range) >>
+  impl_tac >- metis_tac[] >> simp[]
+QED
+
 Theorem le_occ_memory_generated_word:
   wf_function fn /\ fn_inst_wf fn /\ le_reachable_ssa fn /\
   fn_entry_label fn = SOME s0.vs_current_bb /\
