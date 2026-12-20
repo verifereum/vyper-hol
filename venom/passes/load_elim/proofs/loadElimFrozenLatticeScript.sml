@@ -1327,6 +1327,216 @@ Proof
   simp[le_load_copy_graph_def]
 QED
 
+Theorem le_frozen_collected_graphs_with:
+  wf_function original /\ fn_inst_wf original /\ le_reachable_ssa original /\
+  wf_function fn /\ fn_inst_wf fn /\ le_reachable_ssa fn /\
+  fn_entry_label original = fn_entry_label fn /\ fn_cfg_edge original = fn_cfg_edge fn /\
+  fn_labels fn = fn_labels original /\ fn_entry_label fn = SOME s0.vs_current_bb /\
+  (!bb orig. MEM bb fn.fn_blocks /\
+    lookup_block bb.bb_label original.fn_blocks = SOME orig ==>
+    LENGTH orig.bb_instructions <= LENGTH bb.bb_instructions /\
+    !n v. n < LENGTH orig.bb_instructions /\
+      def_available_at original orig (SOME (EL n orig.bb_instructions)) v ==>
+      def_available_at fn bb (SOME (EL (LENGTH bb.bb_instructions -
+        LENGTH orig.bb_instructions + n) bb.bb_instructions)) v) /\
+  le_configured_context ctx /\ ctx.lctx_dfg = dfg_build_function original /\
+  (!i v. MEM i (fn_insts fn) /\ i.inst_opcode = ctx.lctx_config.lc_load /\
+    i.inst_outputs = [v] ==> bp_get_ptrs ctx.lctx_bp v = []) /\
+  le_occ_prefix C fn s0 es i s /\
+  names = set (fn_all_vars original) UNION set (fn_all_vars fn) /\
+  le_round_name_bound original fn su /\
+  (!v. bp_get_ptrs ctx.lctx_bp v <> [] ==> v IN names) /\
+  (!bb orig n k inst v addr op live graph rename.
+    MEM bb fn.fn_blocks /\ lookup_block bb.bb_label original.fn_blocks = SOME orig /\
+    n < LENGTH orig.bb_instructions /\ k < LENGTH bb.bb_instructions /\
+    k = LENGTH bb.bb_instructions - LENGTH orig.bb_instructions + n /\
+    inst = EL k bb.bb_instructions /\
+    le_load_copy_graph ctx fn graph /\ le_copy_graph_sound graph es /\
+    le_phi_sink_graph graph live names rename /\
+    (!x. bp_get_ptrs ctx.lctx_bp x <> [] ==>
+      dfg_get_def live x = dfg_get_def (dfg_build_function fn) x) /\
+    inst.inst_opcode = ctx.lctx_config.lc_load /\ inst.inst_operands = [addr] /\
+    inst.inst_outputs = [v] /\
+    FLOOKUP (unwrap_load_lattice (df_at NONE (load_analyze ctx original) bb.bb_label n))
+      (load_get_read_key live ctx.lctx_bp ctx.lctx_addr_space
+        (normalize_operand live []) inst) = SOME [op] ==>
+    le_copy_graph_sound (dfg_add_defs graph [v] (mk_assign_inst inst op)) es) /\
+  visit = (ctx with lctx_dfg := dfg_build_function fn) /\
+  collect_phi_actions su m visit (cfg_analyze original) (load_analyze ctx original)
+    original fn = (actions,su',blocks) ==>
+  LIST_REL (\bb b. ?orig tail.
+    lookup_block bb.bb_label original.fn_blocks = SOME orig /\
+    b.bb_label = bb.bb_label /\
+    b.bb_instructions = TAKE (LENGTH bb.bb_instructions - LENGTH orig.bb_instructions)
+      bb.bb_instructions ++ tail /\
+    LIST_REL (\(n,inst) out. ?live selected graph rename.
+      le_load_copy_graph ctx fn graph /\ le_copy_graph_sound graph es /\
+      le_phi_sink_graph graph live names rename /\ INJ rename names UNIV /\
+      (!v. bp_get_ptrs ctx.lctx_bp v <> [] ==>
+        dfg_get_def live v = dfg_get_def (dfg_build_function fn) v) /\
+      set selected SUBSET set actions /\
+      (!pa. MEM pa selected ==>
+        ?recv recv'. compute_phi_action recv m (cfg_analyze original) (load_analyze ctx original)
+          (load_get_read_key live ctx.lctx_bp ctx.lctx_addr_space
+            (normalize_operand live []) inst) bb.bb_label inst = SOME (pa,recv')) /\
+      out = load_elim_inst (ctx with lctx_dfg := live) selected
+        (df_at NONE (load_analyze ctx original) bb.bb_label n) inst)
+      (MAPi (\n inst. (n,inst))
+        (DROP (LENGTH bb.bb_instructions - LENGTH orig.bb_instructions)
+          bb.bb_instructions)) tail) fn.fn_blocks blocks
+Proof
+strip_tac >>
+  qabbrev_tac `valid = \live graph rename.
+    le_load_copy_graph ctx fn graph /\ le_copy_graph_sound graph es /\
+    le_phi_sink_graph graph live names rename /\ INJ rename names UNIV /\
+    (!v. bp_get_ptrs ctx.lctx_bp v <> [] ==>
+      dfg_get_def live v = dfg_get_def (dfg_build_function fn) v)` >>
+  qabbrev_tac `pending = \rest supply live.
+    ALL_DISTINCT (FLAT (MAP (\j. j.inst_outputs) rest)) /\
+    names SUBSET set supply.irs_used_vars /\
+    ?graph rename. valid live graph rename /\
+      (!v. v IN names /\ rename v <> v ==> MEM (rename v) supply.irs_used_vars) /\
+      (!j v. MEM j rest /\ MEM v j.inst_outputs ==>
+        rename v = v /\ FLOOKUP graph.dfg_defs v =
+          FLOOKUP (dfg_build_function fn).dfg_defs v)` >>
+  `ssa_form fn` by metis_tac[le_reachable_ssa_unique] >>
+  `set (fn_all_vars original) SUBSET names /\ set (fn_all_vars fn) SUBSET names` by simp[] >>
+  `ctx.lctx_config.lc_load <> ASSIGN /\ ctx.lctx_config.lc_load <> INVOKE` by
+    gvs[le_configured_context_def, memory_config_def, storage_config_def,
+        transient_config_def, dload_config_def, calldataload_config_def] >>
+  mp_tac (Q.INST [`ctx` |-> `visit`, `cfg` |-> `cfg_analyze original`,
+    `result` |-> `load_analyze ctx original`, `P` |-> `pending`,
+    `Q` |-> `\bb:basic_block item:num # instruction live.
+      ?graph:dfg_analysis. ?rename:string -> string. valid live graph rename`]
+    le_collected_block_bodies_invariant) >>
+  simp[] >> impl_tac
+  >- (conj_tac >- suspend "visit" >> suspend "initial") >>
+  strip_tac >>
+  qpat_x_assum `LIST_REL _ _ _` (strip_assume_tac o ONCE_REWRITE_RULE [LIST_REL_EL_EQN]) >>
+  ONCE_REWRITE_TAC [LIST_REL_EL_EQN] >> conj_tac >- first_assum ACCEPT_TAC >>
+  qx_gen_tac `idx` >> strip_tac >>
+  qabbrev_tac `bb = EL idx fn.fn_blocks` >>
+  `MEM bb fn.fn_blocks` by simp[Abbr `bb`, EL_MEM] >>
+  `?orig. lookup_block bb.bb_label original.fn_blocks = SOME orig` by
+    metis_tac[le_round_current_label_lookup] >>
+  pop_assum strip_assume_tac >>
+  qpat_x_assum `!n. n < LENGTH fn.fn_blocks ==> _` (qspec_then `idx` mp_tac) >>
+  simp[Abbr `bb`] >> strip_tac >>
+  qexists `tail` >> simp[] >>
+  irule LIST_REL_mono >> goal_assum (drule_at Any) >>
+  qx_genl_tac [`item`, `out`] >> PairCases_on `item` >>
+  simp[Abbr `valid`] >> rpt strip_tac >> metis_tac[]
+QED
+
+Resume le_frozen_collected_graphs_with[visit]:
+  qx_genl_tac [`bb`, `item`, `rest`, `acts`, `supply`, `live`, `insts`,
+    `acts2`, `supply2`, `live2`, `insts2`] >>
+  PairCases_on `item` >> simp[] >> strip_tac >>
+  rename1 `load_elim_visit_inst _ _ _ _ _ _ (n,j) = _` >>
+  `?orig. lookup_block bb.bb_label original.fn_blocks = SOME orig` by
+    metis_tac[le_round_current_label_lookup] >>
+  pop_assum strip_assume_tac >>
+  qabbrev_tac `k = LENGTH bb.bb_instructions - LENGTH orig.bb_instructions + n` >>
+  `LENGTH orig.bb_instructions <= LENGTH bb.bb_instructions` by metis_tac[] >>
+  `n < LENGTH orig.bb_instructions /\ k < LENGTH bb.bb_instructions /\
+   j = EL k bb.bb_instructions` by
+    (qpat_x_assum `MEM (n,j) (MAPi _ _)` mp_tac >>
+     simp[MEM_MAPi, LENGTH_DROP, EL_DROP, Abbr `k`] >> decide_tac) >>
+  `MEM j bb.bb_instructions /\ MEM j (fn_insts fn)` by
+    metis_tac[EL_MEM, MEM_fn_insts] >>
+  qpat_x_assum `pending _ _ _` mp_tac >>
+  simp[Abbr `pending`, Abbr `valid`, ALL_DISTINCT_APPEND] >> strip_tac >>
+  `(!v. MEM v j.inst_outputs ==> v IN names /\ rename v = v /\
+     FLOOKUP graph.dfg_defs v = SOME j /\
+     FLOOKUP (dfg_build_function fn).dfg_defs v = SOME j)` by
+    (rpt strip_tac >>
+     `MEM v (fn_all_vars fn)` by metis_tac[inst_output_in_fn_all_vars] >>
+     drule_all le_ssa_output_def >> fs[dfg_get_def_def] >> metis_tac[]) >>
+  qabbrev_tac `key = load_get_read_key live ctx.lctx_bp ctx.lctx_addr_space
+    (normalize_operand live []) j` >>
+  `(!w. FLOOKUP (unwrap_load_lattice
+      (df_at NONE (load_analyze ctx original) bb.bb_label n)) key = SOME [Var w] ==>
+    w IN names /\ (fn_reachable fn bb.bb_label ==>
+      def_available_at fn bb (SOME j) w))` by suspend "available" >>
+  mp_tac (le_visit_copy_graph |>
+    Q.GEN `P` |> Q.SPEC `\graph. le_copy_graph_sound graph es` |>
+    Q.INST [`ctx` |-> `visit`, `cfg` |-> `cfg_analyze original`,
+      `result` |-> `load_analyze ctx original`, `lbl` |-> `bb.bb_label`,
+      `i` |-> `j`, `actions` |-> `acts`, `actions'` |-> `acts2`,
+      `su` |-> `supply`, `su'` |-> `supply2`, `live'` |-> `live2`,
+      `insts'` |-> `insts2`]) >>
+  simp[Abbr `key`] >> impl_tac >- suspend "extend" >>
+  strip_tac >>
+  `!v. bp_get_ptrs ctx.lctx_bp v <> [] ==>
+    dfg_get_def live2 v = dfg_get_def (dfg_build_function fn) v` by suspend "tracked" >>
+  `!inst v. MEM inst rest /\ MEM v inst.inst_outputs ==>
+    rename' v = v /\ FLOOKUP graph'.dfg_defs v =
+      FLOOKUP (dfg_build_function fn).dfg_defs v` by
+    (rpt gen_tac >> strip_tac >>
+     `MEM v (FLAT (MAP (\x. x.inst_outputs) rest))` by
+       (simp[MEM_FLAT, MEM_MAP, PULL_EXISTS] >> metis_tac[]) >>
+     `~MEM v j.inst_outputs` by metis_tac[] >>
+     metis_tac[]) >>
+  simp[] >> conj_tac
+  >- (qexistsl [`graph'`, `rename'`] >> simp[] >> metis_tac[]) >>
+  qexistsl [`graph`, `rename`] >> simp[]
+QED
+
+Resume le_frozen_collected_graphs_with[available]:
+  rpt gen_tac >> strip_tac >>
+  `MEM orig original.fn_blocks /\ orig.bb_label = bb.bb_label` by
+    metis_tac[lookup_block_MEM, lookup_block_label] >>
+  `MEM w (fn_all_vars original)` by
+    (irule le_analyze_point_var_source >> simp[] >>
+     qexistsl [`orig`, `ctx`, `key`, `bb.bb_label`, `n`, `[Var w]`] >> simp[]) >>
+  conj_tac >- (fs[SUBSET_DEF] >> metis_tac[]) >>
+  strip_tac >>
+  `fn_reachable original orig.bb_label` by gvs[fn_reachable_def] >>
+  `def_available_at original orig (SOME (EL n orig.bb_instructions)) w` by
+    (irule le_static_singleton_point_available >> simp[] >>
+     qexistsl [`ctx`, `key`] >> simp[]) >>
+  metis_tac[]
+QED
+
+Resume le_frozen_collected_graphs_with[extend]:
+  qpat_x_assum `visit = _` SUBST_ALL_TAC >> simp[] >> rpt conj_tac
+  >- metis_tac[]
+  >- (qx_genl_tac [`v`, `addr`, `op`] >> strip_tac >>
+      qpat_assum `!bb orig n k inst v addr op live graph rename. _ ==> _`
+        (qspecl_then [`bb`, `orig`, `n`, `k`, `j`, `v`, `addr`, `op`,
+          `live`, `graph`, `rename`] mp_tac) >>
+      simp[]) >>
+  metis_tac[]
+QED
+
+Resume le_frozen_collected_graphs_with[tracked]:
+  qpat_x_assum `visit = _` SUBST_ALL_TAC >>
+  qpat_x_assum `names = _` SUBST_ALL_TAC >>
+  `!v. bp_get_ptrs ctx.lctx_bp v <> [] ==> MEM v supply.irs_used_vars` by
+    (fs[SUBSET_DEF] >> metis_tac[]) >>
+  `!v. (EL k bb.bb_instructions).inst_opcode = ctx.lctx_config.lc_load /\
+       (EL k bb.bb_instructions).inst_outputs = [v] ==>
+       bp_get_ptrs ctx.lctx_bp v = []` by metis_tac[] >>
+  mp_tac (Q.INST [`ctx` |-> `ctx with lctx_dfg := dfg_build_function fn`,
+    `i` |-> `EL k bb.bb_instructions`, `su` |-> `supply`, `su'` |-> `supply2`,
+    `live` |-> `live`, `live'` |-> `live2`, `actions` |-> `acts`, `actions'` |-> `acts2`,
+    `insts` |-> `insts`, `insts'` |-> `insts2`, `n` |-> `n`, `lbl` |-> `bb.bb_label`,
+    `cfg` |-> `cfg_analyze original`, `result` |-> `load_analyze ctx original`, `m` |-> `m`]
+    le_visit_preserves_tracked_defs) >>
+  simp[] >> metis_tac[]
+QED
+
+Resume le_frozen_collected_graphs_with[initial]:
+  simp[Abbr `pending`, Abbr `valid`] >>
+  conj_tac >-
+    (qpat_assum `ssa_form fn` (mp_tac o MATCH_MP le_visited_outputs_distinct) >> simp[]) >>
+  conj_tac >- fs[le_round_name_bound_def, UNION_SUBSET] >>
+  qexistsl [`dfg_build_function fn`, `\v. v`] >>
+  simp[le_load_copy_graph_def, INJ_DEF, le_phi_sink_graph_build] >>
+  metis_tac[le_copy_graph_sound_build]
+QED
+Finalise le_frozen_collected_graphs_with
+
 Theorem le_frozen_collected_graphs:
   wf_function original /\ fn_inst_wf original /\ le_reachable_ssa original /\
   wf_function fn /\ fn_inst_wf fn /\ le_reachable_ssa fn /\
@@ -1369,136 +1579,25 @@ Theorem le_frozen_collected_graphs:
           bb.bb_instructions)) tail) fn.fn_blocks blocks
 Proof
   strip_tac >>
-  qabbrev_tac `valid = \live graph rename.
-    le_load_copy_graph ctx fn graph /\ le_copy_graph_sound graph es /\
-    le_phi_sink_graph graph live names rename /\ INJ rename names UNIV` >>
-  qabbrev_tac `pending = \rest supply live.
-    ALL_DISTINCT (FLAT (MAP (\j. j.inst_outputs) rest)) /\
-    names SUBSET set supply.irs_used_vars /\
-    ?graph rename. valid live graph rename /\
-      (!v. v IN names /\ rename v <> v ==> MEM (rename v) supply.irs_used_vars) /\
-      (!j v. MEM j rest /\ MEM v j.inst_outputs ==>
-        rename v = v /\ FLOOKUP graph.dfg_defs v =
-          FLOOKUP (dfg_build_function fn).dfg_defs v)` >>
-  `ssa_form fn` by metis_tac[le_reachable_ssa_unique] >>
-  `set (fn_all_vars original) SUBSET names /\ set (fn_all_vars fn) SUBSET names` by simp[] >>
-  `ctx.lctx_config.lc_load <> ASSIGN /\ ctx.lctx_config.lc_load <> INVOKE` by
-    gvs[le_configured_context_def, memory_config_def, storage_config_def,
-        transient_config_def, dload_config_def, calldataload_config_def] >>
-  mp_tac (Q.INST [`ctx` |-> `visit`, `cfg` |-> `cfg_analyze original`,
-    `result` |-> `load_analyze ctx original`, `P` |-> `pending`,
-    `Q` |-> `\bb:basic_block item:num # instruction live.
-      ?graph:dfg_analysis. ?rename:string -> string. valid live graph rename`]
-    le_collected_block_bodies_invariant) >>
+  mp_tac (Q.INST [`C` |-> `C`, `ctx` |-> `ctx`, `original` |-> `original`,
+    `fn` |-> `fn`, `s0` |-> `s0`, `es` |-> `es`, `i` |-> `i`, `s` |-> `s`,
+    `m` |-> `m`, `su` |-> `su`, `su'` |-> `su'`, `visit` |-> `visit`,
+    `actions` |-> `actions`, `blocks` |-> `blocks`, `names` |-> `names`]
+    le_frozen_collected_graphs_with) >>
   simp[] >> impl_tac
-  >- (conj_tac >- suspend "visit" >> suspend "initial") >>
-  strip_tac >>
-  qpat_x_assum `LIST_REL _ _ _` (strip_assume_tac o ONCE_REWRITE_RULE [LIST_REL_EL_EQN]) >>
-  ONCE_REWRITE_TAC [LIST_REL_EL_EQN] >> conj_tac >- first_assum ACCEPT_TAC >>
-  qx_gen_tac `idx` >> strip_tac >>
-  qabbrev_tac `bb = EL idx fn.fn_blocks` >>
-  `MEM bb fn.fn_blocks` by simp[Abbr `bb`, EL_MEM] >>
-  `?orig. lookup_block bb.bb_label original.fn_blocks = SOME orig` by
-    metis_tac[le_round_current_label_lookup] >>
-  pop_assum strip_assume_tac >>
-  qpat_x_assum `!n. n < LENGTH fn.fn_blocks ==> _` (qspec_then `idx` mp_tac) >>
-  simp[Abbr `bb`] >> strip_tac >>
-  qexists `tail` >> simp[] >>
-  irule LIST_REL_mono >> goal_assum (drule_at Any) >>
-  qx_genl_tac [`item`, `out`] >> PairCases_on `item` >>
-  simp[Abbr `valid`] >> rpt strip_tac >> metis_tac[]
-QED
-
-Resume le_frozen_collected_graphs[visit]:
-  qx_genl_tac [`bb`, `item`, `rest`, `acts`, `supply`, `live`, `insts`,
-    `acts2`, `supply2`, `live2`, `insts2`] >>
-  PairCases_on `item` >> simp[] >> strip_tac >>
-  rename1 `load_elim_visit_inst _ _ _ _ _ _ (n,j) = _` >>
-  `?orig. lookup_block bb.bb_label original.fn_blocks = SOME orig` by
-    metis_tac[le_round_current_label_lookup] >>
-  pop_assum strip_assume_tac >>
-  qabbrev_tac `k = LENGTH bb.bb_instructions - LENGTH orig.bb_instructions + n` >>
-  `LENGTH orig.bb_instructions <= LENGTH bb.bb_instructions` by metis_tac[] >>
-  `n < LENGTH orig.bb_instructions /\ k < LENGTH bb.bb_instructions /\
-   j = EL k bb.bb_instructions` by
-    (qpat_x_assum `MEM (n,j) (MAPi _ _)` mp_tac >>
-     simp[MEM_MAPi, LENGTH_DROP, EL_DROP, Abbr `k`] >> decide_tac) >>
-  `MEM j bb.bb_instructions /\ MEM j (fn_insts fn)` by
-    metis_tac[EL_MEM, MEM_fn_insts] >>
-  qpat_x_assum `pending _ _ _` mp_tac >>
-  simp[Abbr `pending`, Abbr `valid`, ALL_DISTINCT_APPEND] >> strip_tac >>
-  `(!v. MEM v j.inst_outputs ==> v IN names /\ rename v = v /\
-     FLOOKUP graph.dfg_defs v = SOME j /\
-     FLOOKUP (dfg_build_function fn).dfg_defs v = SOME j)` by
-    (rpt strip_tac >>
-     `MEM v (fn_all_vars fn)` by metis_tac[inst_output_in_fn_all_vars] >>
-     drule_all le_ssa_output_def >> fs[dfg_get_def_def] >> metis_tac[]) >>
-  qabbrev_tac `key = load_get_read_key live ctx.lctx_bp ctx.lctx_addr_space
-    (normalize_operand live []) j` >>
-  `(!w. FLOOKUP (unwrap_load_lattice
-      (df_at NONE (load_analyze ctx original) bb.bb_label n)) key = SOME [Var w] ==>
-    w IN names /\ (fn_reachable fn bb.bb_label ==>
-      def_available_at fn bb (SOME j) w))` by suspend "available" >>
-  mp_tac (le_visit_copy_graph |>
-    Q.GEN `P` |> Q.SPEC `\graph. le_copy_graph_sound graph es` |>
-    Q.INST [`ctx` |-> `visit`, `cfg` |-> `cfg_analyze original`,
-      `result` |-> `load_analyze ctx original`, `lbl` |-> `bb.bb_label`,
-      `i` |-> `j`, `actions` |-> `acts`, `actions'` |-> `acts2`,
-      `su` |-> `supply`, `su'` |-> `supply2`, `live'` |-> `live2`,
-      `insts'` |-> `insts2`]) >>
-  simp[Abbr `key`] >> impl_tac >- suspend "extend" >>
-  strip_tac >>
-  `!inst v. MEM inst rest /\ MEM v inst.inst_outputs ==>
-    rename' v = v /\ FLOOKUP graph'.dfg_defs v =
-      FLOOKUP (dfg_build_function fn).dfg_defs v` by
-    (rpt gen_tac >> strip_tac >>
-     `MEM v (FLAT (MAP (\x. x.inst_outputs) rest))` by
-       (simp[MEM_FLAT, MEM_MAP, PULL_EXISTS] >> metis_tac[]) >>
-     `~MEM v j.inst_outputs` by metis_tac[] >>
-     metis_tac[]) >>
-  simp[] >> conj_tac
-  >- (qexistsl [`graph'`, `rename'`] >> simp[] >> metis_tac[]) >>
-  qexistsl [`graph`, `rename`] >> simp[]
-QED
-
-Resume le_frozen_collected_graphs[available]:
-  rpt gen_tac >> strip_tac >>
-  `MEM orig original.fn_blocks /\ orig.bb_label = bb.bb_label` by
-    metis_tac[lookup_block_MEM, lookup_block_label] >>
-  `MEM w (fn_all_vars original)` by
-    (irule le_analyze_point_var_source >> simp[] >>
-     qexistsl [`orig`, `ctx`, `key`, `bb.bb_label`, `n`, `[Var w]`] >> simp[]) >>
-  conj_tac >- (fs[SUBSET_DEF] >> metis_tac[]) >>
-  strip_tac >>
-  `fn_reachable original orig.bb_label` by gvs[fn_reachable_def] >>
-  `def_available_at original orig (SOME (EL n orig.bb_instructions)) w` by
-    (irule le_static_singleton_point_available >> simp[] >>
-     qexistsl [`ctx`, `key`] >> simp[]) >>
-  metis_tac[]
-QED
-
-Resume le_frozen_collected_graphs[extend]:
-  qpat_x_assum `visit = _` SUBST_ALL_TAC >> simp[] >> rpt conj_tac
-  >- metis_tac[]
-  >- (qx_genl_tac [`v`, `addr`, `op`] >> strip_tac >>
-      mp_tac (Q.INST [`i` |-> `EL k bb.bb_instructions`, `j` |-> `i`,
-        `out` |-> `v`, `key` |-> `load_get_read_key live ctx.lctx_bp
-          ctx.lctx_addr_space (normalize_operand live []) (EL k bb.bb_instructions)`]
-        le_frozen_singleton_visit_sound) >>
+  >- (rpt gen_tac >> strip_tac >>
+      qabbrev_tac `k = LENGTH bb.bb_instructions - LENGTH orig.bb_instructions + n` >>
+      mp_tac (Q.INST [`C` |-> `C`, `addr` |-> `addr`, `ctx` |-> `ctx`,
+        `bb` |-> `bb`, `fn` |-> `fn`, `j` |-> `i`, `k` |-> `k`,
+        `i` |-> `EL k bb.bb_instructions`, `out` |-> `v`, `n` |-> `n`, `op` |-> `op`,
+        `key` |-> `load_get_read_key live ctx.lctx_bp ctx.lctx_addr_space
+                    (normalize_operand live []) (EL k bb.bb_instructions)`,
+        `live` |-> `live`, `graph` |-> `graph`, `es` |-> `es`, `names` |-> `names`,
+        `orig` |-> `orig`, `original` |-> `original`, `rename` |-> `rename`,
+        `s` |-> `s`, `s0` |-> `s0`] le_frozen_singleton_visit_sound) >>
       simp[Abbr `k`]) >>
-  metis_tac[]
+  simp[]
 QED
-
-Resume le_frozen_collected_graphs[initial]:
-  simp[Abbr `pending`, Abbr `valid`] >>
-  conj_tac >-
-    (qpat_assum `ssa_form fn` (mp_tac o MATCH_MP le_visited_outputs_distinct) >> simp[]) >>
-  conj_tac >- fs[le_round_name_bound_def, UNION_SUBSET] >>
-  qexistsl [`dfg_build_function fn`, `\v. v`] >>
-  simp[le_load_copy_graph_def, INJ_DEF, le_phi_sink_graph_build] >>
-  metis_tac[le_copy_graph_sound_build]
-QED
-Finalise le_frozen_collected_graphs
 
 Theorem le_frozen_visit_at:
   visit = (ctx with lctx_dfg := dfg_build_function fn) /\
