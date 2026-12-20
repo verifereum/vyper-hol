@@ -4,6 +4,7 @@ Ancestors
   o2ForwardingWalkInput o2PassContract unitShapeDefs venomCompilerWf
   venomFnScheduleRunner venomInst fcgDefs fcgBridge irSupply
   compileUnit vyperCompiler vyperTypeContract loweringInvokeOriginScratch string list
+  loweringParamPrefix paramLayout functionInlinerContract functionInlinerSiteShape
 
 val invoke_origin = ``\(unit : compilation_unit).
   unit.cu_context.ctx_entry = SOME (if deploy then "__deploy" else "__entry") /\
@@ -90,4 +91,33 @@ Proof
      gvs[run_lowering_def, run_grouped_lowering_def, AllCaseEqs(),
          lowering_policy_ok_def]) >>
   mp_tac o2_lowered_walk_input_linear >> asm_rewrite_tac []
+QED
+
+Theorem o2_lowered_inline_entry_param_layout:
+  (if deploy then lower_vyper_deploy_unit_mods mods exps rp runtime_bc
+   else lower_vyper_runtime_unit_mods mods exps rp) = SOME unit /\
+  check_contract deploy layouts addr mods = SOME art /\
+  exports_ok layouts addr mods exps /\ unit_wf unit ==>
+  EVERY param_layout_ok (reachable_ctx unit.cu_context).ctx_functions /\
+  (!caller inst callee args.
+     MEM caller (reachable_ctx unit.cu_context).ctx_functions /\
+     MEM inst (fn_insts caller) /\
+     MEM callee (reachable_ctx unit.cu_context).ctx_functions /\
+     inst.inst_opcode = INVOKE /\ inst.inst_operands = Label callee.fn_name :: args ==>
+     LENGTH (rotate_invoke_ops inst.inst_operands) =
+       LENGTH (FILTER (\i. is_param_opcode i.inst_opcode) (fn_entry_insts callee)))
+Proof
+  strip_tac >> conj_tac
+  >- (drule lower_vyper_unit_param_layout_ok >>
+      simp[reachable_ctx_def, EVERY_MEM, MEM_FILTER]) >>
+  rpt strip_tac >>
+  `ctx_wf (reachable_ctx unit.cu_context)` by
+    (irule reachable_ctx_wf_of_ctx_wf >>
+     drule_all o2_lowered_walk_input >>
+     simp[o1_ctx_shape_at_def]) >>
+  `lookup_function callee.fn_name (reachable_ctx unit.cu_context).ctx_functions = SOME callee`
+    by metis_tac[ctx_wf_lookup_function_self] >>
+  `decode_invoke inst = SOME (callee.fn_name,args)`
+    by simp[venomExecSemanticsTheory.decode_invoke_def] >>
+  drule_all (BETA_RULE lower_vyper_unit_invoke_physical_arity) >> simp[]
 QED

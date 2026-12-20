@@ -281,6 +281,7 @@ val o2_pin_walk_input = ``
   !deploy mods exps rp runtime_bc unit layouts addr art threshold pre supply entry.
     ^lowering_succeeds deploy mods exps rp runtime_bc unit /\
     check_contract deploy layouts addr mods = SOME art /\
+    exports_ok layouts addr mods exps /\
     unit_wf unit /\
     run_pipeline_stages rp
       [PS_MapFunctions [CFP_Simple VP_SimplifyCFG];
