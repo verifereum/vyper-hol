@@ -1336,6 +1336,95 @@ Resume le_memory_join_witness[location]:
 QED
 Finalise le_memory_join_witness
 
+Theorem le_memory_predecessor_witness:
+  wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn /\ first_block_no_phi fn /\
+  le_reachable_ssa fn /\ fn_entry_state fn s0 /\ le_sites_ok C fn s0 /\
+  le_configured_context ctx /\ ctx.lctx_dfg = dfg_build_function fn /\
+  ctx.lctx_bp = bp_analyze (cfg_analyze fn) fn /\ ctx.lctx_addr_space = AddrSp_Memory /\
+  wf_alias_sets ctx.lctx_aliases /\ le_dyn_rooted fn vs /\
+  vs = frame_visits [] (trace_function fuel C fn s0) /\ vs = visits ++ trace_rest /\
+  LIST_REL (\(j,x) (e,f,l,y). f = fn /\ j = l /\ x = y)
+    (le_occ_visits h ++ [(i,s)]) visits /\
+  le_occ_prefix C fn s0 h i s /\ EVERY (le_occ_nonexempt fn) h /\
+  h = pre ++ PhiOcc bb u p :: suffix /\ pre <> [] /\ u.vs_prev_bb = SOME pred /\
+  le_key_demanded ctx vs (LENGTH (le_occ_visits pre)) key /\
+  FLOOKUP (unwrap_load_lattice (df_boundary NONE (load_analyze ctx fn) pred)) key = SOME [op] ==>
+  ?a g mid. le_lattice_witness ctx (le_occ_site ctx.lctx_dfg fn)
+    dfg_empty key op op a pre u g mid
+Proof
+  strip_tac >>
+  `is_fixpoint (df_process_block Forward NONE load_join load_transfer
+    load_edge_transfer ctx (OPTION_MAP (\l. (l,SOME FEMPTY)) (fn_entry_label fn))
+    (cfg_analyze fn) fn.fn_blocks) (cfg_analyze fn).cfg_dfs_pre
+    (load_analyze ctx fn)` by metis_tac[le_analyze_accumulating_fixpoint] >>
+  `fn_entry_label fn = SOME s0.vs_current_bb` by fs[fn_entry_state_def] >>
+  `LENGTH visits = SUC (LENGTH (le_occ_visits h))` by
+    (drule LIST_REL_LENGTH >> simp[]) >>
+  `LENGTH (le_occ_visits h) < LENGTH vs` by simp[] >>
+  `le_occ_prefix C fn s0 (pre ++ PhiOcc bb u p :: suffix) i s` by metis_tac[] >>
+  mp_tac (Q.INST [`dfg` |-> `ctx.lctx_dfg`, `i` |-> `i`, `s` |-> `s`,
+    `C` |-> `C`, `fn` |-> `fn`, `s0` |-> `s0`]
+    le_occ_predecessor_singleton_witness) >>
+  impl_tac >- suspend "predecessor" >>
+  simp[]
+QED
+
+Resume le_memory_predecessor_witness[predecessor]:
+  rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+  qx_genl_tac [`front`, `prev`, `j`, `t`, `k`] >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  `MEM (StepOcc prev t.vs_inst_idx k t u) h` by simp[] >>
+  `le_occ_valid C fn (StepOcc prev t.vs_inst_idx k t u)` by
+    metis_tac[le_occ_prefix_member] >>
+  `lookup_block t.vs_current_bb fn.fn_blocks = SOME prev` by
+    fs[le_occ_valid_def] >>
+  `j = EL t.vs_inst_idx prev.bb_instructions` by
+    metis_tac[le_occ_prefix_active, le_active_inst_lookup, optionTheory.SOME_11] >>
+  `le_occ_visits h ++ [(i,s)] =
+    (le_occ_visits front ++ [(j,t)]) ++ le_occ_visits suffix ++ [(i,s)]` by
+    simp[o2HistoryTraceBridgeTheory.le_occ_visits_append, o2HistoryTraceBridgeTheory.le_occ_visits_def] >>
+  `?before after.
+    vs = before ++ after /\
+    LIST_REL (\(j,x) (e,f,l,y). f = fn /\ j = l /\ x = y)
+      (le_occ_visits front ++ [(j,t)]) before` by suspend "split" >>
+  `LENGTH before = SUC (LENGTH (le_occ_visits front))` by
+    (qpat_assum `LIST_REL _ (le_occ_visits front ++ _) _` (mp_tac o MATCH_MP LIST_REL_LENGTH) >> simp[]) >>
+  `LENGTH (le_occ_visits front) < LENGTH vs` by simp[] >>
+  `EVERY (le_occ_nonexempt fn) front` by fs[EVERY_APPEND] >>
+  `le_key_demanded ctx vs (LENGTH (le_occ_visits front)) key` by suspend "demand" >>
+  mp_tac (Q.INST [`fuel` |-> `fuel`, `vs` |-> `vs`, `visits` |-> `before`,
+    `trace_rest` |-> `after`, `h` |-> `front`, `i` |-> `j`, `s` |-> `t`]
+    le_memory_singleton_witness) >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  simp[]
+QED
+
+Resume le_memory_predecessor_witness[split]:
+  qpat_assum `le_occ_visits h ++ _ = _` (fn eq =>
+    qpat_assum `LIST_REL _ (le_occ_visits h ++ _) visits` (mp_tac o REWRITE_RULE [eq])) >>
+  SIMP_TAC (srw_ss()) [LIST_REL_SPLIT1, PULL_EXISTS] >>
+  metis_tac[APPEND_ASSOC]
+QED
+
+Resume le_memory_predecessor_witness[demand]:
+  mp_tac (Q.INST [`es` |-> `front`, `i` |-> `j`, `s` |-> `t`]
+    le_occ_prefix_trace_roots_at) >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >> strip_tac >>
+  mp_tac (Q.INST [`dfg` |-> `ctx.lctx_dfg`] le_occ_phi_site_at_visit) >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >> strip_tac >>
+  `(roots_at vs (LENGTH (le_occ_visits pre))).re_counts =
+    (roots_at vs (LENGTH (le_occ_visits front))).re_counts` by
+    (mp_tac (Q.INST [`n` |-> `t.vs_inst_idx`, `bb` |-> `prev`, `fuel` |-> `k`,
+       `s` |-> `t`, `t` |-> `u`, `h` |-> `front`, `R` |-> `empty_roots`]
+       le_occ_terminator_counts) >> metis_tac[]) >>
+  `LENGTH (le_occ_visits front) <= LENGTH (le_occ_visits pre)` by
+    simp[o2HistoryTraceBridgeTheory.le_occ_visits_append, o2HistoryTraceBridgeTheory.le_occ_visits_def] >>
+  irule le_key_demanded_earlier >>
+  qexists_tac `LENGTH (le_occ_visits pre)` >>
+  simp[]
+QED
+Finalise le_memory_predecessor_witness
+
 Theorem le_memory_singleton_operand_no_allocation:
   wf_function fn /\ fn_inst_wf fn /\ ssa_form fn /\
   le_configured_context ctx /\ ctx.lctx_config = memory_config /\
