@@ -1,6 +1,6 @@
 Theory o2DataLayoutProofs
 Ancestors
-  o2DataLayout o1PassLift o1PassContract finite_map unitTransformDefs
+  o2DataLabelRefs o2DataLayout o1PassLift o1PassContract finite_map unitTransformDefs
   stateEquiv venomExecSemantics venomState passSimulationDefs
   unitLabelMap venomFnScheduleRunnerProps venomCompilerTypes venomInst
   venomCompilerWf venomExecProofs symbolResolve asmIR
@@ -11,76 +11,6 @@ Theorem unit_result_rel_with_labels[local]:
 Proof
   Cases_on `r` >> Cases_on `r'` >>
   simp[unit_result_rel_def, result_with_labels_def, observable_equiv_def]
-QED
-
-Theorem fold_data_relabels_section[local]:
-  !rels ds.
-    FOLDL (\section entry. map_unit_data_section [entry] section) ds rels =
-    ds with ds_items := MAP
-      (\item. case item of
-         DataBytes bytes => DataBytes bytes
-       | DataLabel l => DataLabel (relabel_label rels l)) ds.ds_items
-Proof
-  Induct
-  >- (simp[relabel_label_def] >>
-      `(\item. case item of DataBytes bytes => DataBytes bytes
-                         | DataLabel l => DataLabel l) = I`
-        by (simp[FUN_EQ_THM] >> Cases >> simp[]) >>
-      simp[]) >>
-  Cases_on `h` >>
-  simp[map_unit_data_section_def, MAP_MAP_o, combinTheory.o_DEF,
-       data_section_component_equality] >>
-  gen_tac >> irule MAP_CONG >> simp[] >>
-  Cases >> simp[map_unit_data_item_def, relabel_label_def, ALOOKUP_def] >>
-  Cases_on `q = s` >> simp[]
-QED
-
-Theorem apply_unit_data_relabels_items:
-  (apply_unit_data_relabels rels unit).cu_data_segment =
-  MAP (\ds. ds with ds_items := MAP
-        (\item. case item of
-           DataBytes bytes => DataBytes bytes
-         | DataLabel l => DataLabel (relabel_label rels l)) ds.ds_items)
-      unit.cu_data_segment
-Proof
-  simp[apply_unit_data_relabels_segment, fold_data_relabels_section]
-QED
-
-Theorem apply_unit_data_relabels_refs:
-  unit_data_label_refs (apply_unit_data_relabels rels unit) =
-  MAP (relabel_label rels) (unit_data_label_refs unit)
-Proof
-  simp[unit_data_label_refs_def, apply_unit_data_relabels_items,
-       MAP_FLAT, MAP_MAP_o, combinTheory.o_DEF] >>
-  AP_TERM_TAC >> irule MAP_CONG >> simp[] >> rpt strip_tac >>
-  simp[data_section_label_refs_def, MAP_FLAT, MAP_MAP_o, combinTheory.o_DEF] >>
-  AP_TERM_TAC >> irule MAP_CONG >> simp[] >> Cases >>
-  simp[data_item_label_refs_def]
-QED
-
-Theorem apply_unit_data_relabels_headers:
-  MAP (\ds. ds.ds_label) (apply_unit_data_relabels rels unit).cu_data_segment =
-  MAP (\ds. ds.ds_label) unit.cu_data_segment
-Proof
-  simp[apply_unit_data_relabels_items, MAP_MAP_o, combinTheory.o_DEF]
-QED
-
-Theorem relabel_label_append:
-  relabel_label (xs ++ ys) = relabel_label ys o relabel_label xs
-Proof
-  simp[FUN_EQ_THM, relabel_label_def, FOLDL_APPEND]
-QED
-
-Theorem relabel_label_nil[simp]:
-  relabel_label [] = I
-Proof
-  simp[FUN_EQ_THM, relabel_label_def]
-QED
-
-Theorem relabel_label_cons:
-  !p ps. relabel_label (p::ps) = relabel_label ps o relabel_label [p]
-Proof
-  simp[FUN_EQ_THM, relabel_label_def, pairTheory.FORALL_PROD]
 QED
 
 Theorem relabel_label_in_set:
@@ -208,7 +138,7 @@ Proof
   simp[resolve_label_addr_def, SING_DEF, CHOICE_SING]
 QED
 
-Theorem resolve_label_addr_pullback[local]:
+Theorem resolve_label_addr_pullback:
   (!k. FLOOKUP m k = if k IN keys then FLOOKUP n (move k) else NONE) /\
   (!k j. k IN keys /\ j IN keys /\ move k = move j ==> k = j) /\
   l IN keys /\ resolve_label_addr n a = SOME (move l) ==>
@@ -262,7 +192,7 @@ Proof
   metis_tac[]
 QED
 
-Theorem data_sections_laid_out_pullback[local]:
+Theorem data_sections_laid_out_pullback:
   labels_relabeled unit rels s t /\
   EVERY (data_section_laid_out t)
     (apply_unit_data_relabels rels (unit with cu_context := ctx)).cu_data_segment ==>
@@ -286,7 +216,7 @@ Proof
   metis_tac[]
 QED
 
-Theorem unit_label_refs_avoid_fixed[local]:
+Theorem unit_label_refs_avoid_fixed:
   unit_labels_wf unit /\ unit_data_refs_ok unit /\
   MEM l (unit_data_label_refs unit) ==>
   l <> "code_end" /\ ~MEM l (MAP (\ds. ds.ds_label) unit.cu_data_segment)

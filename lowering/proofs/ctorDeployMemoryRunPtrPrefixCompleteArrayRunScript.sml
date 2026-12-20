@@ -219,12 +219,20 @@ Proof
     (`!op w. abi_decoder_operand_live next op /\ eval_operand op initial = SOME w ==>
         eval_operand op s = SOME w` by
        (rpt strip_tac >> drule_all deploy_ctor_array_observation_operand >> simp[]) >>
-     fs[abi_decoder_ranges_def, eval_operand_def, Excl "enc_def"] >> conj_tac >> first_x_assum irule >> simp[]) >>
+     qpat_assum `abi_decoder_ranges _ _ _ src _ _ sb _ _ _ _ _ initial`
+       (assume_tac o cj 3 o PURE_REWRITE_RULE [abi_decoder_ranges_def]) >>
+     conj_tac >> first_x_assum irule >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
   `mem_bytes_at sb (LENGTH (enc (Array NONE (vyper_to_abi_type env ty)) (ListV avs)))
     (abi_decode_source DLOAD s) = enc (Array NONE (vyper_to_abi_type env ty)) (ListV avs)` by
-    fs[abi_decode_source_def, Excl "enc_def"] >>
+    (simp_tac (srw_ss()) [abi_decode_source_def, Excl "enc_def"] >>
+     qpat_assum `(^Ok) k ctx func site ids D N d outsz next limit_st
+                         tv vs slot_id slot initial j j s`
+       (SUBST1_TAC o cj 12 o BETA_RULE) >>
+     first_assum ACCEPT_TAC) >>
   `sb + LENGTH (enc (Array NONE (vyper_to_abi_type env ty)) (ListV avs)) < dimword(:256)` by
-    fs[abi_decoder_ranges_def, eval_operand_def,Excl "enc_def"] >>
+    (qpat_assum `abi_decoder_ranges _ _ _ src _ _ sb _ _ _ _ _ initial`
+       (mp_tac o cj 5 o PURE_REWRITE_RULE [abi_decoder_ranges_def]) >>
+     simp_tac bool_ss [arithmeticTheory.ADD_CLAUSES]) >>
   drule_all canonical_dynamic_array_count_load >> strip_tac >>
   `abi_decode_load DLOAD (n2w sb:bytes32) s = n2w (LENGTH vs)` by
     (qpat_x_assum `abi_decode_load _ _ _ = _` mp_tac >> asm_rewrite_tac[]) >>
@@ -238,7 +246,17 @@ Proof
      `32 <= LENGTH (enc (Array NONE (vyper_to_abi_type env ty)) (ListV avs))` by
        (irule contractABIPropsTheory.canonical_dynamic_array_head_min >> simp[contractABITheory.is_dynamic_def]) >>
      `sb < dimword(:256)` by decide_tac >>
-     fs[w2n_n2w,Excl "enc_def"] >> decide_tac) >>
+
+qpat_assum `checked ==> alloca_history func s /\ _`
+       (strip_assume_tac o UNDISCH) >>
+     conj_tac >- first_assum ACCEPT_TAC >>
+     qpat_assum `(^Ok) k ctx func site ids D N d outsz next limit_st
+                         tv vs slot_id slot initial j j s`
+       (SUBST1_TAC o cj 12 o BETA_RULE) >>
+     qpat_assum `sb + LENGTH (enc _ _) <= LENGTH initial.vs_data_section` mp_tac >>
+     qpat_assum `32 <= LENGTH (enc _ _)` mp_tac >>
+     qpat_assum `sb < dimword(:256)` mp_tac >>
+     POP_ASSUM_LIST (K ALL_TAC) >> simp[w2n_n2w] >> decide_tac) >>
   `abi_decode_loop_cfg func hdr st.cs_current_bb exit_lbl hid (Var slot_var) src DLOAD
     (STRING #"%" (toString header_var)) (STRING #"%" (toString (header_var+1)))
     (STRING #"%" (toString (header_var+2))) (STRING #"%" (toString (header_var+3)))` by
@@ -666,7 +684,7 @@ Proof
          qpat_assum `abi_decoder_operand_live middle.cs_next_var (Var _)` mp_tac >>
          simp_tac (srw_ss()) [abi_decoder_operand_live_def,IN_DEF,
            abi_decoder_older_vars_def,not_fresh_at_def]) >>
-     fs[]) >>
+     qpat_assum `Lit (0w:bytes32) = Var _` (CONTR_TAC o SIMP_RULE (srw_ss()) [])) >>
   `!x. abi_decoder_older_vars next x ==> not_fresh_at middle x` by
     (fs[abi_decoder_older_vars_def,not_fresh_at_def] >> metis_tac[LESS_LESS_EQ_TRANS]) >>
   `not_fresh_at middle (STRING #"%" (toString st.cs_next_var))` by
@@ -1231,7 +1249,7 @@ Proof
          qpat_assum `abi_decoder_operand_live middle.cs_next_var (Var _)` mp_tac >>
          simp_tac (srw_ss()) [abi_decoder_operand_live_def,IN_DEF,
            abi_decoder_older_vars_def,not_fresh_at_def]) >>
-     fs[]) >>
+     qpat_assum `Lit (0w:bytes32) = Var _` (CONTR_TAC o SIMP_RULE (srw_ss()) [])) >>
   `!x. abi_decoder_older_vars next x ==> not_fresh_at middle x` by
     (fs[abi_decoder_older_vars_def,not_fresh_at_def] >> metis_tac[LESS_LESS_EQ_TRANS]) >>
   `not_fresh_at middle (STRING #"%" (toString st.cs_next_var))` by

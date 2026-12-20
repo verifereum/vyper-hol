@@ -21,6 +21,7 @@ Theorem make_tuple_allocation_loop_entry:
   (!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
   (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
   return_buf_frame d cenv sa s0 /\ alloca_history func s0 /\
+  ghost_sites_placed ctx G0 s0 /\
   (!fn inst z. frag_reachable ctx func s0 fn inst z ==> dalloca_fmp_headroom inst z) /\
   (!H. valid_horizon cx st0 H es.storage_trace ==>
     stmt_state_rel H ctx func cenv cx es s0 /\
@@ -50,6 +51,7 @@ Theorem make_tuple_allocation_loop_entry:
     w2n w + type_memory_size_list tvs <= si.vs_alloca_next /\
     (!name b len. local_region cenv es.scopes si name b len ==>
       loweringStateRelDefs$regions_disjoint (w2n w) (type_memory_size_list tvs) b len) /\
+    ghost_sites_placed ctx Gi si /\
     alloca_history func si /\ s0.vs_alloca_next <= si.vs_alloca_next /\
     (!a b. FLOOKUP s0.vs_allocas a = SOME b ==> FLOOKUP si.vs_allocas a = SOME b) /\
     wb_frame cenv es es sa s0 si /\ ghost_kept_at lo cenv es sa G0 tn0 s0 Gi tni /\
@@ -89,6 +91,9 @@ Proof
     `mods` |-> `[(NONE,tops)]`] make_array_init_full) >>
   (impl_tac >- simp[]) >>
   disch_then (qx_choosel_then [`q`,`w`,`si`,`Gi`,`tni`] strip_assume_tac) >>
+  `ghost_sites_placed ctx Gi si` by
+    (qpat_assum `ghost_sites_placed ctx G0 s0 ==> ghost_sites_placed ctx Gi si`
+       (drule_then ACCEPT_TAC)) >>
   `u = Var q /\ su = Var q` by metis_tac[compiler_make_tuple_result] >> gvs[] >>
   `LIST_REL (\t tv. type_memory_bytes cenv t = type_memory_size tv) tys tvs` by
     (drule vyperTypeABITheory.OPT_MMAP_LIST_REL >>

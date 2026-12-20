@@ -356,12 +356,14 @@ Resume concat_sim_full[representation]:
 QED
 
 Resume concat_sim_full[frames]:
+  `ghost_sites_placed ctx G6 t6` by res_tac >>
   qpat_assum `stmt_state_rel H ctx func cenv cx ee t6`
     (fn th => simp[NoAsms, MATCH_MP bodyFullHashKeccakFixedTheory.stmt_state_rel_allocas_below_fmp th]) >>
   map_every (fn q => qpat_assum q (fn th => simp[NoAsms,th]))
     [`t6.vs_current_bb = sb.cs_current_bb`,
      `t6.vs_inst_idx = LENGTH sb.cs_current_insts`,
      `alloca_history func t6`,
+     `ghost_sites_placed ctx G6 t6`,
      `s0.vs_alloca_next <= t6.vs_alloca_next`,
      `ghost_inv_at (DF H) lo d cenv cx ee G6 tn6 t6`,
      `ptr_buf_ok cenv (Builtin a (Concat n) args) (Var bv) G6 t6`] >>

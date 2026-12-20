@@ -34,6 +34,7 @@ Theorem raw_call_calldata_words_prefix_replay_by:
   (!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
   (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
   return_buf_frame dframe cenv sa s0 /\ alloca_history func s0 /\
+  ghost_sites_placed ctx G0 s0 /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp s0) /\
   (!H. valid_horizon cx st0 H es.storage_trace ==>
     stmt_state_rel H ctx func cenv cx es s0 /\
@@ -54,6 +55,7 @@ Theorem raw_call_calldata_words_prefix_replay_by:
       typed_args_post H ctx func cenv cx es sa s0 esK (a::kws) (addr::xs) vs tk /\
       tk.vs_current_bb = s2.cs_current_bb /\
       tk.vs_inst_idx = LENGTH s2.cs_current_insts /\
+      ghost_sites_placed ctx GK tk /\
       alloca_history func tk /\ s0.vs_alloca_next <= tk.vs_alloca_next /\
       ghost_inv_at (DF H) lo dframe cenv cx esK GK tnK tk /\
       ghost_kept_at lo cenv es sa G0 tn0 s0 GK tnK /\
@@ -92,17 +94,20 @@ Proof
        typed_args_post H ctx func cenv cx es sa s0 mid (a::kws) (addr::xs) vs t /\
        t.vs_current_bb = s2.cs_current_bb /\
        t.vs_inst_idx = LENGTH s2.cs_current_insts /\
+       ghost_sites_placed ctx G t /\
        alloca_history func t /\ s0.vs_alloca_next <= t.vs_alloca_next /\
        ghost_inv_at (DF H) lo dframe cenv cx mid G tn t /\
        ghost_kept_at lo cenv es sa G0 tn0 s0 G tn /\
-       EVERY (\x. op_taint tn x = {}) (addr::xs))
+       EVERY (\x. op_taint tn x = {}) (addr::xs) /\
+       ctor_immutable_kept lo (FLAT (MAP (expr_accesses cenv.ce_modules) (a::kws)))
+         cenv cx s0 tn0 t tn)
      (\H rr mid gt r. wb_args_exit rr r /\ halt_exit H cx mid rr r /\
        (ctx_has_dalloca ctx ==> !u. r = Halt u ==> allocas_below_fmp u))` by
     (pure_once_rewrite_tac[gasOutcomeFullTheory.gas_outcome_full_singleton_def] >>
      qpat_assum `cx_tops cx = tops` (pure_once_rewrite_tac o single) >>
      qpat_assum `cenv.ce_modules = _` (pure_once_rewrite_tac o single o SYM) >>
      irule (Q.INST [`mods` |-> `[(NONE,tops)]`, `exps` |-> `[]`]
-       lower_word_args_by_type_sim_full) >>
+       lower_word_args_by_type_sim_full_kept) >>
      qpat_assum `lower_word_args cenv tyf (a::kws) sa = _` (irule_at Any) >>
      qpat_assum `lower_word_args _ tyf (MAP gas_shadow_expr _) _ = _` (irule_at Any) >>
      qpat_assum `body_const_cells_agree [(NONE,tops)] cx env es` (irule_at Any) >>

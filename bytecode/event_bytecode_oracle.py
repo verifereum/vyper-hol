@@ -122,10 +122,6 @@ def main():
         provenance["verified_compiler_sources_sha256"] = hashlib.sha256(
             json.dumps(compiler_sources, sort_keys=True).encode()).hexdigest()
         provenance["verified_compiler_source_count"] = len(compiler_sources)
-        provenance["compiler_patches"] = {
-            path.relative_to(repo).as_posix(): hashlib.sha256(path.read_bytes()).hexdigest()
-            for path in sorted((base / "patches").glob("*.patch"))
-        }
         provenance["generator_sha256"] = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
         provenance["bytecode_generator_sha256"] = hashlib.sha256(
             (base / "python_o1_bytecode_oracle.py").read_bytes()).hexdigest()

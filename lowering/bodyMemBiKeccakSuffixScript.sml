@@ -98,8 +98,8 @@ Theorem keccak_memory_suffix_mem_ok:
   (n = 0 \/ b + 32 + n <= s.vs_alloca_next) ==>
   run_inst_seq_mem_ok (emitted_insts sa sb) s
 Proof
-  simp[compile_keccak256_bytes_def, comp_bind_def, comp_ignore_bind_def,
-       comp_return_def, emit_op_def, fresh_id_def, fresh_var_def, emit_def] >>
+  simp[compile_keccak256_bytes_def, comp_bind_def, comp_return_def,
+       comp_ignore_bind_def, emit_op_def, fresh_id_def, fresh_var_def, emit_def] >>
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
   `!k. LENGTH sa.cs_current_insts - (LENGTH sa.cs_current_insts + k) = 0`
     by decide_tac >>
@@ -107,25 +107,24 @@ Proof
       cs_current_insts := _ |> = sb` (SUBST1_TAC o SYM) >>
   simp[emitted_insts_def, DROP_APPEND] >>
   rewrite_tac[run_inst_seq_mem_ok_cons] >> conj_tac
-  >- simp[below_frontier_MLOAD] >>
-  drule step_MLOAD_local >>
-  disch_then (qspecl_then [`STRING #"%" (toString sa.cs_next_var)`,
-                          `sa.cs_next_id`] assume_tac) >>
-  simp[] >>
-  `eval_operand x (update_var (STRING #"%" (toString sa.cs_next_var))
-      (mload b s) s) = SOME (n2w b)` by
-    (irule eval_operand_update_other_local >> simp[] >>
-     rpt strip_tac >> first_x_assum drule >> simp[not_fresh_at_def]) >>
-  conj_tac
   >- (irule below_frontier_no_ranges >> simp[mk_inst_def]) >>
   drule step_ADD >>
   disch_then (qspec_then `Lit 32w` mp_tac) >>
   simp[eval_operand_def] >>
-  disch_then (qspecl_then [`sa.cs_next_id + 1`,
-    `STRING #"%" (toString (sa.cs_next_var + 1))`] assume_tac) >>
+  disch_then (qspecl_then [`sa.cs_next_id`,
+    `STRING #"%" (toString sa.cs_next_var)`] assume_tac) >>
+  simp[] >>
+  `eval_operand x (update_var (STRING #"%" (toString sa.cs_next_var))
+      (n2w b + 32w) s) = SOME (n2w b)` by
+    (irule eval_operand_update_other_local >> simp[] >>
+     rpt strip_tac >> first_x_assum drule >> simp[loweringStateRelDefsTheory.not_fresh_at_def]) >>
+  conj_tac >- simp[below_frontier_MLOAD, update_var_def] >>
+  drule step_MLOAD_local >>
+  disch_then (qspecl_then [`STRING #"%" (toString (sa.cs_next_var + 1))`,
+                          `sa.cs_next_id + 1`] assume_tac) >>
   simp[run_inst_seq_mem_ok_last, below_frontier_SHA3] >>
   simp[eval_operand_def, lookup_var_def, update_var_def,
-       FLOOKUP_UPDATE, ASCIInumbersTheory.toString_inj,
+       finite_mapTheory.FLOOKUP_UPDATE, ASCIInumbersTheory.toString_inj,
        GSYM mem_word_at_eq_mload, GSYM word_add_n2w] >>
   Cases_on `n = 0` >> simp[] >>
   `n2w b + 32w = (n2w (b + 32):256 word)` by simp[word_add_n2w] >>

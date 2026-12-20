@@ -13,7 +13,7 @@
 Theory functionInlinerShapeCheck
 Ancestors
   functionInlinerContract o1SourceUnitCheck defsReachCheck o1PassContract
-  contextCodegenRel callLayoutDefs unitShapeDefs dretDesugarDefs fcgDefs
+  contextCodegenRel callLayoutDefs paramLayout unitShapeDefs dretDesugarDefs fcgDefs
   venomWf venomInst cfgTransform cfgTransformProps list rich_list string
 Libs
   BasicProvers
@@ -213,7 +213,7 @@ QED
 
 Definition inliner_fn_shape_check_def:
   inliner_fn_shape_check R rank fn <=>
-    canonical_param_prefix fn /\ opaque_use_check fn /\
+    param_layout_ok fn /\ opaque_use_check fn /\
     retpc_shape_check fn /\ phis_cover_preds_check fn /\
     EVERY (\x. LENGTH (FILTER (\i. MEM x i.inst_outputs) (fn_insts fn)) = 1)
       (FLAT (MAP (\i. i.inst_outputs)
@@ -235,7 +235,7 @@ Definition inliner_fn_shape_check_def:
              EVERY (\callee. callee.fn_name = l ==>
                IS_SOME (fn_retpc_param callee) /\
                LENGTH (rotate_invoke_ops inst.inst_operands) =
-                 LENGTH (get_params (fn_entry_insts callee)) /\
+                 LENGTH (FILTER (\i. is_param_opcode i.inst_opcode) (fn_entry_insts callee)) /\
                EVERY (\r. raw_return_user_arity r =
                             SOME (LENGTH inst.inst_outputs))
                  (fn_return_insts callee)) R.ctx_functions
@@ -284,7 +284,7 @@ Theorem inliner_arity_check_sound[local]:
   inst.inst_operands = Label callee.fn_name :: args ==>
   IS_SOME (fn_retpc_param callee) /\
   LENGTH (rotate_invoke_ops inst.inst_operands) =
-    LENGTH (get_params (fn_entry_insts callee)) /\
+    LENGTH (FILTER (\i. is_param_opcode i.inst_opcode) (fn_entry_insts callee)) /\
   EVERY (\r. raw_return_user_arity r = SOME (LENGTH inst.inst_outputs))
     (fn_return_insts callee)
 Proof

@@ -1,5 +1,6 @@
 Theory bodyFullExtCallRequestPackingContinuation
 Ancestors
+  ptrDiscipline
   bodyFullExtCallCallStage gasExplicitSites gasOutcomeFullStmts
 
 (* The empty-mark packing path and the call continuation share one endpoint,
@@ -44,12 +45,13 @@ Theorem extcall_request_packing_continuation:
           (abi_static_size cenv.ce_struct_fields
             (if needs_external_call_wrap rt then TupleT [rt] else rt))
           (abi_size_bound cenv.ce_struct_fields
-            (if needs_external_call_wrap rt then TupleT [rt] else rt))) (\hi.
-        comp_ignore_bind
-          (compile_abi_decode_to_buf r.buf_operand (Lit 0w) MLOAD buf hi
-            (type_to_abi_dec_info cenv.ce_struct_fields cenv
-              (if needs_external_call_wrap rt then TupleT [rt] else rt)))
-          (comp_return r.buf_operand))))
+            (if needs_external_call_wrap rt then TupleT [rt] else rt))) (\bound.
+        comp_bind (emit_op ADD [buf;bound]) (\hi.
+          comp_ignore_bind
+            (compile_abi_decode_to_buf r.buf_operand buf MLOAD (Lit 0w) hi
+              (type_to_abi_dec_info cenv.ce_struct_fields cenv
+                (if needs_external_call_wrap rt then TupleT [rt] else rt)))
+            (comp_return r.buf_operand)))))
     addr buf hasdef def dt sr = (result,sb) /\
   vv = (if rt = NoneT then StackValue ann result
         else LocatedValue ann (mk_ptr result LocMemory)) /\
@@ -71,6 +73,7 @@ Theorem extcall_request_packing_continuation:
         aid < sp.cs_next_id) /\
     (!D. gas_origin_ptr_path (D,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       (zg,Gg,tng) [] (OK t,Gf,tf)) /\
+    ghost_sites_placed ctx Gf t /\
     alloca_history func t /\ allocas_from lo t /\
     lo <= t.vs_alloca_next /\ s0.vs_alloca_next <= t.vs_alloca_next /\
     (!H. valid_horizon cx st0 H ke.storage_trace ==>
@@ -133,12 +136,13 @@ Theorem extcall_request_packing_continuation:
             (abi_static_size cenv.ce_struct_fields
               (if needs_external_call_wrap rt then TupleT [rt] else rt))
             (abi_size_bound cenv.ce_struct_fields
-              (if needs_external_call_wrap rt then TupleT [rt] else rt))) (\hi.
-          comp_ignore_bind
-            (compile_abi_decode_to_buf r.buf_operand (Lit 0w) MLOAD buf hi
-              (type_to_abi_dec_info cenv.ce_struct_fields cenv
-                (if needs_external_call_wrap rt then TupleT [rt] else rt)))
-            (comp_return r.buf_operand))))
+              (if needs_external_call_wrap rt then TupleT [rt] else rt))) (\bound.
+          comp_bind (emit_op ADD [buf;bound]) (\hi.
+            comp_ignore_bind
+              (compile_abi_decode_to_buf r.buf_operand buf MLOAD (Lit 0w) hi
+                (type_to_abi_dec_info cenv.ce_struct_fields cenv
+                  (if needs_external_call_wrap rt then TupleT [rt] else rt)))
+              (comp_return r.buf_operand)))))
       addr buf hasdef def dt sr = (result,sb) /\
     vv = (if rt = NoneT then StackValue ann result
           else LocatedValue ann (mk_ptr result LocMemory)) /\
@@ -159,6 +163,7 @@ Theorem extcall_request_packing_continuation:
         aid < sp.cs_next_id) /\
     alloca_history func t /\ allocas_from lo t /\ lo <= t.vs_alloca_next /\
     s0.vs_alloca_next <= t.vs_alloca_next /\ ghost_kept_at lo cenv es sa G0 tn0 s0 G tn /\
+    ghost_sites_placed ctx G t /\
     (!H. valid_horizon cx st0 H ee.storage_trace ==> ghost_inv_at (DF H) lo d cenv cx ee G tn t) /\
     (!gw g. eval_operand gas t = SOME gw /\
       OPTION_BIND (ext_call_kwarg EKGas opts kws) dest_NumV = SOME g ==> g = w2n gw) /\

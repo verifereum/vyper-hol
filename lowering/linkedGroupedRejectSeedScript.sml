@@ -52,6 +52,7 @@ Theorem row22_omitted_seed_path_mods:
       storage_well_formed_on cx es (FST H) /\
       ghost_inv_at (DF H) 0 NONE (ce with ce_vars := FEMPTY) cx es G tn s) /\
     expr_sim_inv_mods mods (ce with ce_vars := FEMPTY) cx env es /\
+    ghost_sites_placed ctx G s /\
     alloca_history fn s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
     (!f inst u. frag_reachable ctx fn s f inst u ==> dalloca_fmp_headroom inst u) /\
     ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\

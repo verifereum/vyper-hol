@@ -3044,11 +3044,15 @@ Theorem tracked_read_metadata[local]:
       (load_opcode_addr_space inst.inst_opcode)).ml_offset = SOME k /\
         k < dimword (:256)
 Proof
-  rpt gen_tac >> Cases_on `inst.inst_opcode` >>
-  simp[is_load_fact_opcode_def, load_opcode_addr_space_def,
-       bp_get_read_location_def] >>
+  rpt gen_tac >>
+  `is_load_fact_opcode inst.inst_opcode ==>
+    inst.inst_opcode = SLOAD \/ inst.inst_opcode = TLOAD` by
+    (Cases_on `inst.inst_opcode` >> simp[is_load_fact_opcode_def]) >>
+  strip_tac >>
+  qpat_x_assum `is_load_fact_opcode _ ==> _` (drule_then DISJ_CASES_TAC) >>
+  fs[load_opcode_addr_space_def, bp_get_read_location_def] >>
   namedCases_on `inst.inst_operands` ["", "addr ops"] >>
-  simp[ml_is_fixed_def, ml_undefined_def] >>
+  fs[ml_is_fixed_def, ml_undefined_def] >>
   Cases_on `ops` >> simp[ml_is_fixed_def, ml_undefined_def] >>
   rpt strip_tac >> gvs[optionTheory.IS_SOME_EXISTS] >>
   drule_all bp_segment_absolute >> simp[] >> strip_tac >> gvs[] >>

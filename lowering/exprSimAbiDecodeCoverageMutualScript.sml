@@ -41,10 +41,12 @@ Resume abi_decode_id_coverage_mutual[bytes]:
   ntac 3 COVERAGE_BIND >> COVERAGE_IGNORE >>
   ho_match_mp_tac abi_decode_id_coverage_ignore_bind >> conj_tac
   >- (IF_CASES_TAC >> simp[abi_decode_id_coverage_return] >>
+      IF_CASES_TAC
+      >- (ntac 2 COVERAGE_BIND >> simp[abi_decode_id_coverage_end_check]) >>
       COVERAGE_BIND >> simp[abi_decode_id_coverage_range_check]) >>
   IF_CASES_TAC
-  >- (Cases_on `opc` >> simp coverage_simps) >>
-  ntac 4 COVERAGE_BIND >> COVERAGE_IGNORE >> COVERAGE_BIND >> simp coverage_simps
+  >- (ntac 6 COVERAGE_BIND >> COVERAGE_IGNORE >> simp coverage_simps) >>
+  Cases_on `opc` >> simp coverage_simps
 QED
 
 Resume abi_decode_id_coverage_mutual[array]:
@@ -54,6 +56,8 @@ Resume abi_decode_id_coverage_mutual[array]:
   ntac 3 COVERAGE_BIND >> COVERAGE_IGNORE >>
   ho_match_mp_tac abi_decode_id_coverage_ignore_bind >> conj_tac
   >- (IF_CASES_TAC >> simp[abi_decode_id_coverage_return] >>
+      IF_CASES_TAC
+      >- (ntac 3 COVERAGE_BIND >> simp[abi_decode_id_coverage_end_check]) >>
       ntac 2 COVERAGE_BIND >> simp[abi_decode_id_coverage_range_check]) >>
   COVERAGE_BIND >> COVERAGE_IGNORE >>
   simp_tac pure_ss [LET_THM] >> BETA_TAC >> IF_CASES_TAC >> gvs[]
@@ -70,7 +74,8 @@ Resume abi_decode_id_coverage_mutual[complex]:
         mp_tac) >> simp[]) >>
   COVERAGE_BIND >>
   ho_match_mp_tac abi_decode_id_coverage_ignore_bind >> conj_tac
-  >- simp[abi_decode_id_coverage_range_check] >>
+  >- (IF_CASES_TAC >>
+      simp[abi_decode_id_coverage_range_check, abi_decode_id_coverage_end_check]) >>
   first_x_assum (qspec_then `FOLDR (\(_,abi_sz:num,_) acc. abi_sz + acc) 0 elems`
     mp_tac) >> simp[]
 QED
@@ -107,7 +112,7 @@ Finalise abi_decode_id_coverage_mutual
 Theorem abi_decode_id_coverage_lower:
   abi_decode_id_coverage (lower_abi_decode data info mn mx outsz)
 Proof
-  rewrite_tac[lower_abi_decode_def] >> ntac 2 COVERAGE_BIND >>
+  rewrite_tac[lower_abi_decode_def] >> ntac 3 COVERAGE_BIND >>
   ho_match_mp_tac abi_decode_id_coverage_ignore_bind >> conj_tac
   >- (IF_CASES_TAC
       >- (COVERAGE_BIND >> simp coverage_simps) >>

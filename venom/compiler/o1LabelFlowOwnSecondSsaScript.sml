@@ -1,5 +1,6 @@
 Theory o1LabelFlowOwnSecondSsa
 Ancestors
+  makeSsaCurrentPlacementDefs makeSsaCurrentInputOk
   codegenSymOwnRel o1LabelFlowMiddle o1LabelFlowMiddleSsa
   o1LabelFlowMiddleInsertion o1LabelFlowMiddleTraversal
   o1LabelFlowMiddleCleanupFlow o1LabelFlowRetention o1ContractMakeSsaReplay
@@ -163,6 +164,7 @@ Proof
   `o1_fn_shape observed.cu_context f` by
     fs[o1_ctx_shape_def, EVERY_MEM] >>
   `make_ssa_input_ok f` by fs[o1_fn_row_def] >>
+  `make_ssa_precondition f` by fs[make_ssa_input_ok_iff_precondition] >>
   drule make_ssa_pass_step_replay >> strip_tac >>
   `o1_fn_shape observed.cu_context out.fpo_function` by
     (irule make_ssa_current_fn_o1_shape >> metis_tac[]) >>

@@ -10,7 +10,7 @@
  * up degenerate PHIs.  A run of the output matches the input's run block
  * for block; the renamed variables hold the values of the originals.
  *
- * Premises (make_ssa_input_ok unfolds to the first seven): definite
+ * Premises (make_ssa_precondition unfolds to the first seven): definite
  * assignment (fn_defs_reach_uses) makes every PHI value
  * defined at its predecessor's end; all_reachable makes the dominator tree
  * cover every block, so every block is renamed; fn_phi_operands_single_def
@@ -34,9 +34,10 @@ Ancestors
   makeSsaCurrentCopyPrefixRuntime makeSsaEntryPrefix makeSsaPresortLockstep makeSsaCurrentSourceCuts list rich_list
   makeSsaCurrentReverseRuntime makeSsaCurrentExecRuntime
   venomWfProps analysisSimProofsBase venomExecProofs relation
+  makeSsaCurrentPlacementDefs
 
 Theorem make_ssa_presort_fn_bisim:
-  make_ssa_input_ok fn /\ fn_inst_wf fn /\ wf_function fn /\
+  make_ssa_precondition fn /\ fn_inst_wf fn /\ wf_function fn /\
   first_block_no_preds fn /\ first_block_no_phi fn /\
   ir_supply_covers_fn s fn /\ ir_supply_inst_ok s /\
   current_structural_certificate s fn fn' s' A H events /\
@@ -298,7 +299,7 @@ QED
 Finalise current_prepared_run_forward[local]
 
 Theorem current_entry_run_forward[local]:
-  make_ssa_input_ok fn /\ fn_inst_wf fn /\ wf_function fn /\
+  make_ssa_precondition fn /\ fn_inst_wf fn /\ wf_function fn /\
   first_block_no_preds fn /\ first_block_no_phi fn /\
   ir_supply_covers_fn s fn /\ ir_supply_inst_ok s /\
   current_structural_certificate s fn fn' s' A H events /\
@@ -402,8 +403,8 @@ QED
 
 Resume current_exec_block_reverse[term_ok]:
   `p /\ inst'.inst_opcode <> INVOKE` by
-    (Cases_on `p` >> gvs[] >>
-     Cases_on `inst'.inst_opcode` >> fs[is_terminator_def]) >> gvs[] >>
+    (Cases_on `p` >> gvs[is_terminator_def] >>
+     Cases_on `inst'.inst_opcode = INVOKE` >> gvs[is_terminator_def]) >> gvs[] >>
   drule_all lockstep_step >> strip_tac >>
   `is_terminator inst.inst_opcode` by (fs[inst_pair_def] >> metis_tac[]) >>
   pure_once_rewrite_tac[exec_block_def] >> simp[] >>
@@ -548,7 +549,7 @@ QED
 Finalise current_run_blocks_reverse[local]
 
 Theorem current_entry_run_reverse[local]:
-  make_ssa_input_ok fn /\ fn_inst_wf fn /\ wf_function fn /\
+  make_ssa_precondition fn /\ fn_inst_wf fn /\ wf_function fn /\
   first_block_no_preds fn /\ first_block_no_phi fn /\
   ir_supply_covers_fn s fn /\ ir_supply_inst_ok s /\
   current_structural_certificate s fn fn' s' A H events /\ wf_function fn' /\

@@ -4,10 +4,11 @@ Ancestors
   makeSsaRfTransport makeSsaCurrentLockstep makeSsaCurrentLockstepRf
   o1PassLift o1FrameLockstep o1PassContract makeSsaDefs venomWf
   cfgWf venomInst irSupply unitShapeDefs list
+  makeSsaCurrentPlacementDefs
 
 Theorem make_ssa_presort_frame_sim_rf:
   ctx_bisim C C' /\
-  make_ssa_input_ok fn /\ fn_inst_wf fn /\ wf_function fn /\
+  make_ssa_precondition fn /\ fn_inst_wf fn /\ wf_function fn /\
   first_block_no_preds fn /\ first_block_no_phi fn /\
   ir_supply_covers_fn s fn /\ ir_supply_inst_ok s /\
   current_structural_certificate s fn fn' s' A H events /\
@@ -15,7 +16,7 @@ Theorem make_ssa_presort_frame_sim_rf:
   frame_sim_rf L C C' fn fn'
 Proof
   strip_tac >>
-  `all_reachable fn` by fs[make_ssa_input_ok_def] >>
+  `all_reachable fn` by fs[make_ssa_precondition_def] >>
   `?eb. entry_block fn = SOME eb` by
     (Cases_on `fn.fn_blocks` >>
      fs[wf_function_def, fn_has_entry_def, entry_block_def]) >>
@@ -33,6 +34,6 @@ Proof
       drule_all rf_phase_certificate_at >> simp[]) >>
   conj_tac
   >- (rpt strip_tac >> irule make_ssa_presort_decode_read >>
-      fs[make_ssa_input_ok_def] >> metis_tac[]) >>
+      fs[make_ssa_precondition_def] >> metis_tac[]) >>
   rpt strip_tac >> irule frame_reach_lockstep_rel >> metis_tac[]
 QED

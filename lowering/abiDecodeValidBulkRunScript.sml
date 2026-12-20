@@ -7,7 +7,7 @@ Ancestors
   abiMalformedSiteFrame compileEnv loweringStateRelDefs abiDecoderBulk
   abiDecoderTypedCompose abiValidDecodedMetadata abiStaticLayoutProps
   abiDecoderTypedContract abiDecoderLayout vyperABI vyperTyping venomMemDefs
-  valueEncodingDefs
+  valueEncodingDefs abiStaticDynarrayLayout valueEncodingProps contractABI arithmetic byte
 
 Theorem abi_valid_allocated_bulk_reach_run:
   type_to_abi_dec_info sf ce (ArrayT ty (Dynamic maxn)) =
@@ -77,7 +77,8 @@ Theorem abi_valid_allocated_bulk_count:
     (ArrayTV tv (Dynamic maxn)) v ctx func cenv cx es
     st en base_op hi src dst B L xs p d dstid live ceiling s ==>
   ?vs. v = ArrayV (DynArrayV vs) /\ all_have_type tv vs /\
-    LENGTH vs <= maxn /\ mload (B+p) s = n2w (LENGTH vs)
+    LENGTH vs <= maxn /\ mload (B+p) s = n2w (LENGTH vs) /\
+    p + 32 + LENGTH vs * abi_sz <= L
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   qhdtm_assum `abi_valid_allocated_entry`
@@ -103,5 +104,12 @@ Proof
   `mem_bytes_at (B+p) (LENGTH (enc (Array NONE (vyper_to_abi_type env ty)) (ListV avs))) s.vs_memory =
     enc (Array NONE (vyper_to_abi_type env ty)) (ListV avs)` by metis_tac[] >>
   drule_all static_dynarray_source_windows >> strip_tac >>
-  qexists_tac `vs` >> fs[mload_def, mem_word_at_def, mem_bytes_at_def]
+  drule_all static_same_canonical_layout >> strip_tac >>
+  `LENGTH (enc (Array NONE (vyper_to_abi_type env ty)) (ListV avs)) =
+    32 + LENGTH vs * abi_sz` by
+    simp[static_dynarray_encoding, LENGTH_word_to_bytes, Excl "enc_def"] >>
+  `32 + LENGTH vs * abi_sz <= L-p` by metis_tac[] >>
+  `p + 32 + LENGTH vs * abi_sz <= L` by decide_tac >>
+  qexists_tac `vs` >> asm_simp_tac bool_ss [] >>
+  fs[mload_def, mem_word_at_def, mem_bytes_at_def]
 QED

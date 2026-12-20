@@ -11,6 +11,8 @@ Ancestors
   vyperInterpreter vyperState venomState venomInst list finite_map
   gasOutcomeFullMods[qualified] gasOutcomeFullBindMods gasExemptCertMods
   linkedExprResultTyping stmtSimProps[qualified] haltExitProj[qualified]
+  bodyGhostSiteFragment bodyInvSplit compilerInstructionSuffix
+  ctorCallFreeMemory ctorCallFreeRules loweringShapeDefs
 
 Theorem len_full_compose:
   (!DF lo d explicit ctx func PG cenv cx env e es st0 sa sm sb s0
@@ -77,6 +79,7 @@ Theorem len_full_compose:
     (!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sm x) /\
     (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sm x) /\
     (!H. dead_lo_ok H (DF H) lo cenv cx) /\
+    contract_inv mods exps ctx cenv cx /\ MEM func ctx.ctx_functions /\
     gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) cenv.ce_modules cx st0
       (eval_expr cx e) (es,s0,G0,tn0)
       (\H res ee G tn t. ?tv. res = INL tv /\
@@ -84,6 +87,7 @@ Theorem len_full_compose:
         vv_store_bound cx (post_value_type cenv e) (lowered_value_type cenv e) ee tv vv t /\
         t.vs_current_bb = sm.cs_current_bb /\ t.vs_inst_idx = LENGTH sm.cs_current_insts /\
         alloca_history func t /\ s0.vs_alloca_next <= t.vs_alloca_next /\
+        ghost_sites_placed ctx G t /\
         ghost_inv_at (DF H) lo d cenv cx ee G tn t /\
         ptr_vv_ok cx (post_value_type cenv e) tv vv ee G tn t /\
         (cenv.ce_is_ctor /\ vv_location vv = SOME LocCode ==>
@@ -110,6 +114,7 @@ Theorem len_full_compose:
         expr_store_bound cx (BaseT (UintT 256)) v op t /\
         t.vs_current_bb = sb.cs_current_bb /\ t.vs_inst_idx = LENGTH sb.cs_current_insts /\
         alloca_history func t /\ (ctx_has_dalloca ctx ==> allocas_below_fmp t) /\
+        ghost_sites_placed ctx G t /\
         s0.vs_alloca_next <= t.vs_alloca_next /\
         ghost_inv_at (DF H) lo d cenv cx ee G tn t /\
         ptr_val_ok cx (post_value_type cenv (Builtin (BaseT (UintT 256)) Len [e])) v op G tn t /\
@@ -195,6 +200,30 @@ Resume len_full_compose[continuation]:
   qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> gas_origin_ptr_path _ _ _ _ /\ _`
     (qspec_then `H` mp_tac) >>
   (impl_tac >- first_assum ACCEPT_TAC) >> strip_tac >>
+  `ghost_sites_placed ctx G2 z` by
+    (`alloca_inv t` by
+       qpat_assum `vv_post _ _ _ _ _ _ _ _ _ _ _ _ _ t`
+        (ACCEPT_TAC o CONJUNCT2 o MATCH_MP stateRelProjTheory.stmt_state_rel_local_ptrs_alloca o
+         CONJUNCT1 o REWRITE_RULE [loweringPostsTheory.vv_post_def]) >>
+     `cs_extends sm sb` by metis_tac[len_load_extends] >>
+     `EVERY (\i. i.inst_opcode <> PARAM) (added_insts sm sb)` by
+       (rewrite_tac[added_insts_def, GSYM state_inst_suffix_def] >>
+        mp_tac (Q.INST [`allow_params` |-> `F`, `P` |-> `\opc. opc <> PARAM`,
+          `prefix_len` |-> `LENGTH (state_insts sm)`, `st` |-> `sm`,
+          `ctor` |-> `cenv.ce_is_ctor`, `imm` |-> `cenv.ce_imm_alloca`,
+          `ptr_op` |-> `vv_operand vv`,
+          `loc` |-> `case vv_location vv of NONE => LocMemory | SOME l => l`]
+          opcode_every_builtin_len) >>
+        simp[state_inst_suffix_def, rich_listTheory.DROP_LENGTH_NIL]) >>
+     qpat_assum `gas_origin_ptr_path _ (t,G1,tn1) [] (OK z,G2,tn2)` (fn path =>
+       let
+         val rule = REWRITE_RULE [GSYM AND_IMP_INTRO] ghost_sites_placed_compiled_fragment
+         val tail = PART_MATCH (fst o dest_imp) rule (concl path)
+       in
+         mp_tac (MP (Q.INST [`sa` |-> `sm`, `sb` |-> `sb`,
+           `mods` |-> `mods`, `exps` |-> `exps`, `ce` |-> `cenv`, `cx` |-> `cx`] tail) path)
+       end) >>
+     asm_rewrite_tac[]) >>
   `ctor_immutable_kept lo
     (expr_accesses cenv.ce_modules (Builtin (BaseT (UintT 256)) Len [e]))
     cenv cx s0 tn0 z tn2` by

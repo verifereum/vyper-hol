@@ -38,6 +38,7 @@ Proof
   simp[inst_create_size_ok_def]
 QED
 
+
 Theorem prune_unit_opcode_every[local]:
   !unit fcg P.
   (!f. MEM f unit.cu_context.ctx_functions ==> EVERY P (fn_insts f)) ==>

@@ -22,7 +22,7 @@ Proof
   qexistsl [`STRING #"%" (toString st0.cs_next_var)`,
     `STRING #"%" (toString (st0.cs_next_var + 1))`] >>
   simp_tac (srw_ss()) [DROP_LENGTH_APPEND, run_inst_seq_def, mk_inst_def] >>
-  simp_tac (srw_ss()) [Once step_inst_base_def, exec_read0_def] >>
+  simp_tac (srw_ss()) [Once step_inst_base_opcode_eqs, exec_read0_def] >>
   simp_tac (srw_ss()) [Once step_inst_base_def, exec_pure1_def,
     eval_operand_def, lookup_var_def, update_var_def,
     finite_mapTheory.FLOOKUP_UPDATE, bool_to_word_def] >>

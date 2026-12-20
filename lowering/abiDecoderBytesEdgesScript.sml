@@ -73,18 +73,12 @@ QED
 
 (* A sentinel bound removes guards, not the syntactic-base copy choice. *)
 Theorem abi_decode_bytes_sentinel_base_branches:
-  abi_decode_source_opcode opc ==>
-  (compile_abi_decode_to_buf dst pos opc (Lit 0w) (Lit 0w) (DecBytestring n) =
+  abi_decode_source_opcode opc /\ opc <> MLOAD ==>
+  compile_abi_decode_to_buf dst pos opc (Lit 0w) (Lit 0w) (DecBytestring n) =
     do cnt <- abi_decode_count_guard opc pos n;
        emit_void (abi_decode_copy_opcode opc)
          [dst; pos; Lit (n2w (abi_decode_bytes_copy_size n))]
-    od) /\
-  (base_op <> Lit 0w ==>
-   compile_abi_decode_to_buf dst pos opc base_op (Lit 0w) (DecBytestring n) =
-    do addr <- compile_abi_dec_addr base_op pos;
-       cnt <- abi_decode_count_guard opc addr n;
-       abi_decode_bytes_runtime_tail dst addr cnt
-    od)
+    od
 Proof
   strip_tac >> simp[abi_decode_bytes_sentinel, compile_abi_dec_addr_def,
                    comp_bind_def, comp_return_def, FUN_EQ_THM]

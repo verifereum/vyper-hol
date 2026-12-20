@@ -26,7 +26,7 @@ Ancestors
   bodyInvSplit[qualified]
   gasOutcomeFullMods[qualified]
   gasOutcomeFullBindMods bodyAnnAssignRhsTypingMods
-  exprSimIfExpCompat[qualified]
+  exprSimIfExpCompat[qualified] ghostSitePlacement
 
 (* The physical source footprint is positive and fits in the destination;
    its runtime type is not identified with the destination runtime type. *)
@@ -151,12 +151,14 @@ Theorem annassign_memory_full_empty_post[local]:
   allocas_from lo s /\ lo <= s.vs_alloca_next /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
   fn_has_code b sf func /\ ~s.vs_halted /\ ~block_is_terminated sf /\
   s.vs_current_bb = b.cs_current_bb /\ s.vs_inst_idx = LENGTH b.cs_current_insts /\
-  return_buf_frame d ce b s /\ alloca_history func s ==>
+  return_buf_frame d ce b s /\ alloca_history func s /\
+  ghost_sites_placed ctx G s ==>
   ?t Gf tf.
     lookup_var p t = SOME w /\
     FLOOKUP t.vs_allocas inst.inst_id = SOME (w2n w,sz) /\
     (!DF. gas_origin_ptr_path (DF,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK t,Gf,tf)) /\
+    ghost_sites_placed ctx Gf t /\
     !H. valid_horizon cx st0 H out.storage_trace ==>
       stmt_lands lctx sf (INL ()) t /\ ~t.vs_halted /\ ~block_is_terminated sf /\
       cenv_top_ext old ce out.scopes /\
@@ -192,6 +194,11 @@ Proof
   conj_tac >- fs[typed_copy_state_frame_def, venom_state_component_equality] >>
   conj_tac >- fs[typed_copy_state_frame_def, venom_state_component_equality] >>
   (conj_tac >- first_assum ACCEPT_TAC) >>
+  (conj_tac >-
+    (`Gf = G` by simp[finite_mapTheory.fmap_eq_flookup] >>
+     `t.vs_alloca_next = s.vs_alloca_next /\ t.vs_initial_fmp = s.vs_initial_fmp` by
+       fs[typed_copy_state_frame_def, venom_state_component_equality] >>
+     irule ghost_sites_placed_mono >> qexists_tac `s` >> simp[])) >>
   `t.vs_allocas = s.vs_allocas /\ t.vs_alloca_next = s.vs_alloca_next` by
     fs[typed_copy_state_frame_def, venom_state_component_equality] >>
   `ctx_has_dalloca ctx ==> allocas_below_fmp t` by
@@ -278,6 +285,7 @@ Theorem annassign_memory_full_raw_rhs_from_entry:
   (!x cap. ce.ce_return_buf = SOME (PtrVar (Var x) cap) ==> not_fresh_at a x) /\
   (!x cap. ce.ce_return_pc = SOME (PtrVar (Var x) cap) ==> not_fresh_at a x) /\
   gas_admissible (eval_expr cx e) expr_vv_res_ok es /\
+  ghost_sites_placed ctx Ga entry /\
   return_buf_frame d ce a entry /\ alloca_history func entry /\
   (!fn inst z. frag_reachable ctx func entry fn inst z ==> dalloca_fmp_headroom inst z) /\
   (!H. valid_horizon cx st0 H es.storage_trace ==>
@@ -323,6 +331,7 @@ Theorem annassign_memory_full_raw_rhs_from_entry:
       (!ann q. vv = LocatedValue ann q /\ q.ptr_location = LocMemory ==>
         ptr_buf_ok ce e q.ptr_operand G u) /\
       ~u.vs_halted /\ u.vs_current_bb = b.cs_current_bb /\
+      ghost_sites_placed ctx G u /\
       u.vs_inst_idx = LENGTH b.cs_current_insts /\ alloca_history func u /\
       entry.vs_alloca_next <= u.vs_alloca_next /\
       ghost_inv_at (DF H) lo d ce cx mid G tn u /\
@@ -468,7 +477,8 @@ Theorem annassign_memory_full_physical_rhs_from_entry[local]:
     entry.vs_inst_idx = LENGTH a.cs_current_insts /\
     entry with <|vs_vars := s0.vs_vars; vs_allocas := s0.vs_allocas;
       vs_alloca_next := s0.vs_alloca_next; vs_inst_idx := s0.vs_inst_idx|> = s0 /\
-    alloca_history func entry /\ s0.vs_alloca_next <= entry.vs_alloca_next /\
+    alloca_history func entry /\ ghost_sites_placed ctx Ga entry /\
+    s0.vs_alloca_next <= entry.vs_alloca_next /\
     lookup_var p entry = SOME w /\ ptr_covers Ga tna p entry sz /\
     FLOOKUP entry.vs_allocas sa.cs_next_id = SOME (w2n w,sz) /\
     FLOOKUP Ga p = SOME (w2n w,sz) /\
@@ -517,7 +527,8 @@ Theorem annassign_memory_full_physical_rhs_from_entry[local]:
         expr_store_bound cx (post_value_type ce e) v op u /\
         ~u.vs_halted /\ mid.gas_obs = [] /\
         u.vs_current_bb = b.cs_current_bb /\ u.vs_inst_idx = LENGTH b.cs_current_insts /\
-        alloca_history func u /\ (ctx_has_dalloca ctx ==> allocas_below_fmp u) /\
+        alloca_history func u /\ ghost_sites_placed ctx G u /\
+        (ctx_has_dalloca ctx ==> allocas_below_fmp u) /\
         entry.vs_alloca_next <= u.vs_alloca_next /\
         ghost_inv_at (DF H) lo d ce cx mid G tn u /\
         ptr_val_ok cx (post_value_type ce e) v op G tn u /\
@@ -738,6 +749,8 @@ Resume annassign_memory_full_physical_rhs_from_entry[unwrap]:
   rpt strip_tac >>
   qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path _ _ _ _ /\ _`
     (drule_then strip_assume_tac) >>
+  qpat_assum `ghost_sites_placed ctx G1 s ==> ghost_sites_placed ctx G' z`
+    (drule_then assume_tac) >>
   `valid_horizon cx st0 H es.storage_trace` by
     (qpat_assum `eval_expr cx e _ = (INL tv,mid)`
        (mp_then (Pat `f st = _`) mp_tac vyperStorageFootprintTheory.valid_horizon_frame) >>
@@ -918,6 +931,8 @@ Proof
   drule_all annassign_full_alloc_entry >>
   disch_then (qspecl_then [`PG`, `gas_explicit_sites ctx shadow_ctx`]
     (qx_choosel_then [`w`, `entry`, `Ga`, `tna`] strip_assume_tac)) >>
+  qpat_assum `ghost_sites_placed ctx G0 s0 ==> ghost_sites_placed ctx Ga entry`
+    (drule_then assume_tac) >>
   `!bb. MEM bb func.fn_blocks ==> phi_prefix_length bb.bb_instructions = 0` by
     metis_tac[bodyFullIfExpReachTheory.body_inv_no_phi_mods] >>
   `!fn inst z. frag_reachable ctx func entry fn inst z ==> dalloca_fmp_headroom inst z` by
@@ -1500,6 +1515,21 @@ Resume annassign_memory_full_execution[ordinary_pure]:
     (qspec_then `H` mp_tac) >>
   (impl_tac >- first_assum ACCEPT_TAC) >>
   strip_tac >>
+  `ghost_sites_placed ctx Gf u` by
+    (`alloca_inv t` by
+       (qpat_assum `stmt_state_rel (storage_trace_horizon mid.storage_trace)
+           ctx func cenv' cx mid t`
+          (ACCEPT_TAC o CONJUNCT2 o MATCH_MP stmt_state_rel_local_ptrs_alloca)) >>
+     qpat_assum `compile_assign_value cenv' (Var p) LocMemory op F _ _ _ _ b = ((),sb)`
+       (mp_then Any mp_tac ghost_sites_placed_compile_assign_value) >>
+     disch_then (fn th =>
+       qpat_assum `!D. gas_origin_ptr_path _ (t,G1,tn1) [] (OK u,Gf,tf)`
+         (qspec_then `DF H` (mp_then Any mp_tac th))) >>
+     disch_then (fn th => qpat_assum `contract_inv mods exps ctx cenv cx`
+       (mp_then Any mp_tac th)) >>
+     disch_then (fn th => qpat_assum `stmt_lands lctx sb (INL ()) u`
+       (mp_then Any mp_tac th)) >>
+     asm_rewrite_tac[]) >>
   `return_buf_sep d cenv' out u` by
     (`MAP FDOM (sc::rest) = MAP FDOM es.scopes` by
        (qpat_assum `!tail. bind (eval_expr cx e) (read_result cx) _ = _`

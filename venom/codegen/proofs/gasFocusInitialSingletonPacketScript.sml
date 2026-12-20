@@ -1,5 +1,6 @@
 Theory gasFocusInitialSingletonPacket
 Ancestors
+  dftGasInvObservationSetup[qualified,ignore_grammar]
   gasFocusInitialSingletonCut gasFocusInitialRowReplay
   dftFinitePacket
   dftPacketEntryReplay dftPacketFirstBodyFrame dftGasFromListTraceDefs
@@ -266,7 +267,7 @@ Resume focus_initial_singleton_packet_at[memory_predecessors]:
     (qpat_x_assum `LIST_REL _ rho' _` mp_tac >>
      Cases_on `rho'` >> Cases_on `bt.bb_instructions` >> gvs[]) >>
   `EL (HD rho') bb.bb_instructions = HD bt.bb_instructions` by
-    (drule_all dftGasInvMemoryObservationTheory.inv_memory_observation_original >> simp[]) >>
+    (drule_all dftGasInvObservationSetupTheory.inv_memory_observation_original >> simp[]) >>
   simp[] >>
   `EVERY (\i. ~is_terminator i.inst_opcode) (TAKE (HD rho') bb.bb_instructions) /\
     (!r. r < HD rho' /\ (EL r bb.bb_instructions).inst_opcode = INVOKE ==>

@@ -58,6 +58,27 @@ Proof
   metis_tac[le_padded_result_error_target, le_padded_result_trans]
 QED
 
+Theorem le_padded_result_abort_widen:
+  A SUBSET B /\
+  lift_result (le_padded_control A) (padded_exec_equiv A) (padded_exec_equiv UNIV) r t ==>
+  lift_result (le_padded_control B) (padded_exec_equiv B) (padded_exec_equiv UNIV) r t
+Proof
+  Cases_on `r` >> Cases_on `t` >> simp[lift_result_def] >>
+  metis_tac[le_padded_control_widen, le_padded_exec_widen]
+QED
+
+Theorem le_padded_result_abort_or_error_trans:
+  ((?e. r = Error e) \/
+    lift_result (le_padded_control B) (padded_exec_equiv B) (padded_exec_equiv UNIV) r s) /\
+  ((?e. s = Error e) \/
+    lift_result (le_padded_control B) (padded_exec_equiv B) (padded_exec_equiv UNIV) s t) ==>
+  (?e. r = Error e) \/
+    lift_result (le_padded_control B) (padded_exec_equiv B) (padded_exec_equiv UNIV) r t
+Proof
+  Cases_on `r` >> Cases_on `s` >> Cases_on `t` >> simp[lift_result_def] >>
+  metis_tac[le_padded_control_trans, padded_exec_equiv_trans]
+QED
+
 Theorem le_exact_exec_padded:
   execution_equiv A s t ==> padded_exec_equiv A s t
 Proof

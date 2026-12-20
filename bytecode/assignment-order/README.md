@@ -24,10 +24,9 @@ in `evalAssignmentOrderTheory` and the per-fixture compiler checks:
   `aug_memory_shrink` and `aug_memory_shrink_append`.
 - Supported-program acceptance and exact deployment/runtime bytecode equality
   for c08, c09, g6, x04 and g19.
-- s11 is supported and compiles, but differs from its oracle by the bounded
-  return-data decode guards (`../pending-bounded-decode-guards.md`). Its
-  fixture theory proves it differs, so a change that makes it match fails
-  the build.
+- s11 checks an external-call result used in a storage assignment. Its
+  kernel bytecode check is tracked separately from
+  [native bounded-decoder parity](../pending-bounded-decode-guards.md).
 - Flat tuple assignment support, nested tuple rejection, and exclusion of the
   nested-pop compiler form.
 - Nine interpreter regressions cover assignment side effects, delayed storage
@@ -47,7 +46,8 @@ uv pip install --python /tmp/assignment-order-evm/bin/python py-evm==0.12.1b1
 The runner checks genuine `REVERT` for x03, return data, and raw storage slots.
 The s11 external-call stub returns 7.
 
-Regenerate the oracle with the pinned Vyper installed in an isolated environment:
+Regenerate the oracle with the patched Vyper environment from
+[`python-o1-bytecode-fixtures --install`](../README.md).
 
 ```sh
 /path/to/vyper-env/bin/python bytecode/python_o1_bytecode_oracle.py \

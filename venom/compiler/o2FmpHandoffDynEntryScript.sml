@@ -87,7 +87,7 @@ QED
 Theorem fmp_handoff_dyn_trace:
   !rpolicy observed sp out fr D gs0 G tn p fl ei s t gs fuel vs.
     fmp_dyn_entry rpolicy observed sp out fr D gs0 G tn p fl ei s t /\
-    vs = o2FmpLoweringHandoffDefs$frame_visits [] (trace_function fuel fr.hfr_target
+    vs = o2DynRootsDefs$frame_visits [] (trace_function fuel fr.hfr_target
       fr.hfr_fn' (t with vs_gas_readings := gs)) ==>
     !k. k < LENGTH vs ==> ?pt. fmp_dyn_visit fr D pt (EL k vs)
 Proof

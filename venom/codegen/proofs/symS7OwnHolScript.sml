@@ -1,10 +1,11 @@
 (* Symbolic S7 own-code proofs. New companion theories are rooted here. *)
 Theory symS7OwnHol
 Ancestors
-  codegenSymO2Rel
+  codegenSymO2Rel codegenSymStaticAt djmpStepFacts
   asmOwnCodeInvariant asmSymExceptionalOwn asmSymForwardOwn
   asmSymModeInterfaceOwn asmSymModeOwn asmSymOwnStep asmSymRelocLabelsOwn
   codegenEntrySymbolicOwn codegenSymbolicTerminalOwn fnFramePairedPrefixOwn
+  jointTraceMemory
   symBlockBodyResultOwn symBodyCanonicalClient symBodyInvokeCanonical symBodyCanonicalPrepare symBodyOwnClient symBodyOwnPrepare symBlockBodyOwnCore symBodySuccessorPointwise symBodyAlgebra symBodyJumpOwn symBodyInvokeOwn symBodyInvokePointwise symBodyStaticFacts symBodyOrdinaryOwn symBodyTerminalOwn symBumpOwn symBumpRunOwn symControlPrefixOwn symFrameControlOwn symFrameControlDischargeOwn
   symControlReplayOwn symEmitCodecopyOwn symEmitDischargeOwn symEmitFrameOwn
   symEmitCodecopyDecode symEmitCodesizeOwn symEmitDataReplay symEmitFixedBlockSuffix symEmitNamedDispatch

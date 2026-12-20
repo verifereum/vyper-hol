@@ -663,12 +663,38 @@ Definition wf_ssa_def:
   wf_ssa fn <=> ssa_form fn /\ def_dominates_uses fn
 End
 
+Definition writes_on_all_paths_def:
+  writes_on_all_paths P fn bb use_inst_opt <=>
+    !path.
+      is_fn_path fn path /\ path <> [] /\
+      (?entry. fn_entry_label fn = SOME entry /\ HD path = entry) /\
+      LAST path = bb.bb_label ==>
+      (?k w_bb w_inst.
+         k < LENGTH path - 1 /\
+         MEM w_bb fn.fn_blocks /\ w_bb.bb_label = EL k path /\
+         MEM w_inst w_bb.bb_instructions /\
+         P w_inst) \/
+      (?i. i < LENGTH bb.bb_instructions /\
+           P (EL i bb.bb_instructions) /\
+           case use_inst_opt of
+             NONE => T
+           | SOME use_inst =>
+               ?j. i < j /\ j < LENGTH bb.bb_instructions /\
+                   EL j bb.bb_instructions = use_inst)
+End
+
 (* v is written on every CFG path from the entry to a point of bb: in an
    earlier block of the path, or in bb before the point.  The point is as in
    def_available_at: NONE is the end of bb, SOME use_inst just before
    use_inst.  Unlike def_available_at, different paths may use different
-   definitions, so this holds of code that is not in SSA form. *)
-Definition def_on_all_paths_def:
+   definitions, so this holds of code that is not in SSA form.
+   This is the instance of writes_on_all_paths for writes to v. *)
+Definition def_on_all_paths_writes_def:
+  def_on_all_paths fn bb use_inst_opt v <=>
+    writes_on_all_paths (\i. MEM v i.inst_outputs) fn bb use_inst_opt
+End
+
+Theorem def_on_all_paths_def:
   def_on_all_paths fn bb use_inst_opt v <=>
     !path.
       is_fn_path fn path /\ path <> [] /\
@@ -686,7 +712,9 @@ Definition def_on_all_paths_def:
            | SOME use_inst =>
                ?j. i < j /\ j < LENGTH bb.bb_instructions /\
                    EL j bb.bb_instructions = use_inst)
-End
+Proof
+  simp[def_on_all_paths_writes_def, writes_on_all_paths_def]
+QED
 
 (* Definite assignment: every ordinary use, and every PHI value at the end
    of its predecessor, is written on every path from the entry.  Uses in

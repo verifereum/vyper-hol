@@ -3,7 +3,7 @@ Theory abiDecoderPrimitiveSource
 Ancestors
   abiDecoderSourceFacts abiDecoderSigned convertScalarEncoding
   abiDecoderClamp valueEncoding venomExecSemantics integer_word words
-  arithmetic list rich_list byte contractABI exprSimArith convertScalarBytesRun exprSimConvert vyperArith
+  arithmetic list rich_list byte contractABI exprSimArith intSignExtend convertScalarBytesRun exprSimConvert vyperArith
   vyperValueOperation vyperABI vyperValue convertScalarBytes
   abiDecoderCoherence vyperTypeSystem exprLowering
 Libs

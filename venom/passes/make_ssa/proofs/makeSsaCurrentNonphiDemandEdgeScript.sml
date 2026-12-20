@@ -1,5 +1,6 @@
 Theory makeSsaCurrentNonphiDemandEdge
 Ancestors
+  makeSsaCurrentPlacementDefs
   makeSsaCurrentEdgeTransport makeSsaCurrentLiveTransport
   makeSsaCurrentWfSsa makeSsaCurrentDemand livenessDefs
   venomInst venomExecSemantics list alist
