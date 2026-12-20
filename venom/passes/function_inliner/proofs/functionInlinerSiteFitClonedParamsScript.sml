@@ -139,13 +139,25 @@ Proof
    cf.cf_state.vs_current_bb = site.site_block.bb_label /\
    cf.cf_state.vs_inst_idx = site.site_index /\
    inl_clone_pc site.site_prefix s a.ia_state` by metis_tac[] >>
+  qabbrev_tac `ordinal = LENGTH (FILTER (\x. is_param_opcode x.inst_opcode)
+    (TAKE s.vs_inst_idx (fn_entry_insts site.site_callee)))` >>
+  `ordinal = LENGTH (FILTER (\x. is_param_opcode x.inst_opcode)
+    (TAKE s.vs_inst_idx (fn_entry_insts site.site_callee)))` by simp[Abbr`ordinal`] >>
   `?xs v. cf.cf_inst.inst_operands = Label site.site_callee.fn_name::xs /\
-    s.vs_inst_idx < dimword (:256) /\ i.inst_operands = [Lit (n2w s.vs_inst_idx)] /\
-    i.inst_outputs = [v] /\ (i.inst_opcode = PARAM ==> s.vs_inst_idx < LENGTH xs) /\
-    (i.inst_opcode = RETPC_PARAM ==> s.vs_inst_idx = LENGTH xs /\ retpc_var site.site_callee v) /\
-    a.ia_inst.inst_opcode = ASSIGN /\ a.ia_inst.inst_operands = [EL s.vs_inst_idx (xs ++ [Lit 0w])] /\
+    s.vs_inst_idx < dimword (:256) /\ i.inst_operands = [Lit (n2w ordinal)] /\
+    i.inst_outputs = [v] /\ (i.inst_opcode = PARAM ==> ordinal < LENGTH xs) /\
+    (i.inst_opcode = RETPC_PARAM ==> ordinal = LENGTH xs /\ retpc_var site.site_callee v) /\
+    a.ia_inst.inst_opcode = ASSIGN /\ a.ia_inst.inst_operands = [EL ordinal (xs ++ [Lit 0w])] /\
     a.ia_inst.inst_outputs = [STRCAT site.site_prefix v]` by
-    (drule_all inl_reach_param_layout_fetch >> simp[]) >>
+    (drule_all inl_reach_param_layout_fetch >> simp[Abbr`ordinal`]) >>
+  `ordinal <= s.vs_inst_idx` by
+    (simp_tac bool_ss [Abbr`ordinal`] >> irule LESS_EQ_TRANS >>
+     qexists_tac `LENGTH (TAKE s.vs_inst_idx (fn_entry_insts site.site_callee))` >>
+     conj_tac >- MATCH_ACCEPT_TAC LENGTH_FILTER_LEQ >>
+     simp[LENGTH_TAKE_EQ]) >>
+  `ordinal < dimword (:256)` by decide_tac >>
+  qpat_x_assum `Abbrev (ordinal = _)` (K ALL_TAC) >>
+  qpat_x_assum `ordinal = LENGTH _` (K ALL_TAC) >>
   `xs = ops` by fs[decode_invoke_def, AllCaseEqs()] >>
   `a.ia_inst.inst_outputs = MAP f.if_var i.inst_outputs` by simp[] >>
   `vs.vs_vars = FEMPTY` by fs[o1_run_state_ok_def, o1_initial_state_ok_def] >>
@@ -156,8 +168,8 @@ Proof
 QED
 
 Resume inl_fit_cloned_param_effect[parameter]:
-  `s.vs_inst_idx < LENGTH ops` by fs[] >>
-  qabbrev_tac `op = EL s.vs_inst_idx ops` >>
+  `ordinal < LENGTH ops` by fs[] >>
+  qabbrev_tac `op = EL ordinal ops` >>
   `a.ia_inst.inst_operands = [op]` by simp[Abbr`op`, EL_APPEND1] >>
   `MEM op ops` by simp[Abbr`op`, EL_MEM] >>
   `MEM cf.cf_fn (reachable_ctx C).ctx_functions` by fs[inl_site_layout_def, LET_THM] >>
@@ -165,8 +177,8 @@ Resume inl_fit_cloned_param_effect[parameter]:
   qpat_x_assum `xs = ops` SUBST_ALL_TAC >>
   drule_all inl_saved_call_operand_clean >> strip_tac >>
   drule (iffLR inl_eval_operands_list_rel) >> simp[LIST_REL_EL_EQN] >> strip_tac >>
-  `eval_operand op g.if_state = SOME (EL s.vs_inst_idx s.vs_params)` by
-    (qpat_x_assum `!k. k < LENGTH ops ==> _` (qspec_then `s.vs_inst_idx` mp_tac) >>
+  `eval_operand op g.if_state = SOME (EL ordinal s.vs_params)` by
+    (qpat_x_assum `!k. k < LENGTH ops ==> _` (qspec_then `ordinal` mp_tac) >>
      simp[Abbr`op`]) >>
   `inl_vars_agree sites dyn g a.ia_state` by
     (qpat_assum `inl_R _ _ _ _ _ _ _ _` (mp_tac o SIMP_RULE (srw_ss()) [inl_R_def,LET_THM]) >> simp[]) >>

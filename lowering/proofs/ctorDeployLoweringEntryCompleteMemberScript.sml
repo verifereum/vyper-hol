@@ -1202,7 +1202,9 @@ Proof
   drule abi_decode_member_setup_counters >> strip_tac >>
   `prepared.vs_allocas = initial.vs_allocas /\
    prepared.vs_alloca_next = initial.vs_alloca_next` by
-    fs[abi_decoder_address_frame_def, Excl "enc_def"] >>
+    (qpat_assum `abi_decoder_address_frame _ initial prepared`
+       (mp_tac o PURE_REWRITE_RULE [abi_decoder_address_frame_def]) >>
+     simp[NoAsms]) >>
   drule_all deploy_ctor_array_allocation_state >> strip_tac >>
   `?after_head. (^HcompleteGas) ctx func site ids D N limit_st tv v
     (d + SUM (MAP (type_memory_bytes ce) pretys)) (type_memory_bytes ce ty)

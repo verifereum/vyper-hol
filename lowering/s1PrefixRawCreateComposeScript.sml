@@ -287,7 +287,10 @@ Resume raw_create_expr_prefix_from_dispatch[scalar]:
                                                    NONE => [] | SOME salt_v => [salt_v])))))` by
     (irule vyperInterpreterTheory.bind_cong_implicit >> simp[] >>
      rpt strip_tac >> drule vyperInterpreterTheory.eval_exprs_length >>
-     Cases_on `salted` >> fs[LENGTH_EQ_NUM_compute] >> rpt strip_tac >> gvs[]) >>
+     Cases_on `salted` >>
+     qpat_assum `LENGTH salts = _` (fn len => simp[NoAsms, len]) >>
+     POP_ASSUM_LIST kall_tac >>
+     simp[LENGTH_EQ_NUM_compute] >> rpt strip_tac >> gvs[]) >>
   pop_assum SUBST1_TAC >>
   rewrite_tac[gas_outcome_full_singleton_def] >>
   qpat_assum `cenv.ce_modules = _` (fn th => once_rewrite_tac[GSYM th]) >>

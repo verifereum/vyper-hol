@@ -413,9 +413,17 @@ Resume abi_decode_dyn_loop_word_frame_split_entry[body_post]:
       (i IN tnf.t_mem ==> i IN tnin.t_mem)` by
     (gen_tac >> disch_tac >>
      qpat_assum `!i. i < lo ==> mem_bytes_at i 1 t.vs_memory = _ /\ _`
-       (qspec_then `i` (mp_tac o UNDISCH)) >>
+       (qspec_then `i` (strip_assume_tac o UNDISCH)) >>
      qpat_assum `!i. i < lo ==> mem_bytes_at i 1 u.vs_memory = _ /\ _`
-       (qspec_then `i` (mp_tac o UNDISCH)) >> simp[]) >>
+       (qspec_then `i` (strip_assume_tac o UNDISCH)) >>
+     conj_tac
+     >- (qpat_assum `mem_bytes_at i 1 t.vs_memory = mem_bytes_at i 1 u.vs_memory` (fn tu =>
+           qpat_assum `mem_bytes_at i 1 u.vs_memory = mem_bytes_at i 1 sin.vs_memory`
+             (ACCEPT_TAC o TRANS tu))) >>
+     disch_tac >>
+     qpat_assum `i IN tnu.t_mem ==> i IN tnin.t_mem` match_mp_tac >>
+     qpat_assum `i IN tnf.t_mem ==> i IN tnu.t_mem` match_mp_tac >>
+     first_assum ACCEPT_TAC) >>
   rpt (FIRST [first_assum ACCEPT_TAC, conj_tac])
   >- (qx_gen_tac `x` >> disch_tac >>
       asm "cumulative" (qspec_then `x` mp_tac) >>
@@ -502,10 +510,9 @@ Theorem abi_decode_dyn_loop_word_frame_from_body:
   ^runtime_loop_word_frame_statement
 Proof
   CONV_TAC (REDEPTH_CONV BETA_CONV) >>
-  simp_tac bool_ss [] >> qx_gen_tac `keep_word` >> disch_tac >>
+  qx_gen_tac `keep_word` >> disch_tac >>
   qspec_then `keep_word` (mp_tac o CONV_RULE (REDEPTH_CONV BETA_CONV))
     abi_decode_dyn_loop_word_frame_split_entry >>
-  CONV_TAC (LAND_CONV (simpLib.SIMP_CONV bool_ss [])) >>
   (impl_tac >- first_assum ACCEPT_TAC) >>
   rpt (ho_match_mp_tac InductiveDefinitionContextTheory.MONO_FORALL >> gen_tac) >>
   (match_mp_tac boolTheory.MONO_IMP >> conj_tac >- (disch_then ACCEPT_TAC)) >>

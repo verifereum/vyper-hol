@@ -91,5 +91,30 @@ Proof
   RULE_ASSUM_TAC (PURE_REWRITE_RULE [GSYM APPEND_ASSOC, APPEND]) >>
   PURE_REWRITE_TAC [GSYM APPEND_ASSOC, APPEND]
   >- end_anchor 6
-  >- end_anchor 10
+  >- (irule (cj 2 anchored_before_rules) >>
+      qexists_tac `LENGTH st.cs_current_insts+2` >>
+      fs[EL_APPEND_EQN, mk_inst_def, MIN_DEF, LENGTH_APPEND,
+         pure_decode_opcode_def, operand_only_opcode_def] >>
+      conj_tac
+      >- (rpt strip_tac >> gvs[] >> irule (cj 1 anchored_before_rules)
+          >- (qexistsl_tac [`LENGTH st.cs_current_insts+10`,
+                             `LENGTH st.cs_current_insts+10`] >>
+              simp[relationTheory.RTC_REFL, EL_APPEND_EQN, MIN_DEF, MAX_DEF] >>
+              setup_no_writes 2 10)
+          >- (qexistsl_tac [`LENGTH st.cs_current_insts+8`,
+                             `LENGTH st.cs_current_insts+3`] >>
+              simp[EL_APPEND_EQN, mk_inst_def, MIN_DEF, MAX_DEF] >>
+              conj_tac >- setup_no_writes 2 3 >>
+              setup_guard_steps 10 >>
+              simp_tac bool_ss [pure_dda_step_def, writes_between_def] >>
+              simp[EL_APPEND_EQN, mk_inst_def, pure_decode_opcode_def, operand_only_opcode_def] >>
+              conj_tac >- (gen_tac >> decide_tac) >>
+              conj_tac
+              >- (qx_gen_tac `i` >>
+                  Cases_on `i <= LENGTH st.cs_current_insts + 4` >> simp[] >>
+                  Cases_on `i < LENGTH st.cs_current_insts + 7` >> simp[] >>
+                  split_setup_index 5 7 >>
+                  gvs[ASCIInumbersTheory.toString_inj]) >>
+              gen_tac >> decide_tac)) >>
+      setup_hi_no_writes 10)
 QED

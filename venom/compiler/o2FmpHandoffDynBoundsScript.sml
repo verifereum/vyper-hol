@@ -351,16 +351,16 @@ Theorem fmp_handoff_dyn_bounds:
       k < LENGTH vs /\ fmp_dyn_visit fr D pt (EL k vs) /\
       fmp_dyn_visit_map fr pt vs k a rmap /\
       (pt.fdp_target = SND (SND (SND (EL k vs))) ==> a = k) /\
-      o2FmpLoweringHandoffDefs$gen_access (o2FmpLoweringHandoffDefs$roots_at vs k) (EL k vs) gen (off,len) /\
+      o2FmpLoweringHandoffDefs$gen_access (o2DynRootsDefs$roots_at vs k) (EL k vs) gen (off,len) /\
       ~o2FmpLoweringHandoffDefs$visit_exempt (EL k vs) ==>
-      ?b z. FLOOKUP (o2FmpLoweringHandoffDefs$roots_at vs k).re_sites gen = SOME (b,z) /\
+      ?b z. FLOOKUP (o2DynRootsDefs$roots_at vs k).re_sites gen = SOME (b,z) /\
             b <= off /\ off + len <= b + z /\ b + z <= dimword (:256)
 Proof
   rpt gen_tac >> DISCH_THEN (map_every assume_tac o CONJUNCTS) >>
   qabbrev_tac `visit = EL k vs` >> PairCases_on `visit` >>
   qpat_assum `fmp_dyn_visit _ _ _ _`
     (mp_tac o MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO] (Q.INST
-      [`R` |-> `o2FmpLoweringHandoffDefs$roots_at vs k`] fmp_dyn_visit_access_kept))) >>
+      [`R` |-> `o2DynRootsDefs$roots_at vs k`] fmp_dyn_visit_access_kept))) >>
   impl_tac >- fs[] >>
   DISCH_THEN (map_every assume_tac o CONJUNCTS) >>
   gvs[fmp_dyn_visit_map_def] >>
@@ -369,7 +369,7 @@ Proof
   qpat_x_assum `?bb. lookup_block _ _ = SOME bb /\ _`
     (qx_choose_then `bb` (assume_tac o CONJUNCT1)) >>
   gvs[o2FmpLoweringHandoffDefsTheory.gen_access_def, o2FmpLoweringHandoffDefsTheory.visit_exempt_def] >>
-  (let val th = Q.INST [`R` |-> `o2FmpLoweringHandoffDefs$roots_at vs a`,
+  (let val th = Q.INST [`R` |-> `o2DynRootsDefs$roots_at vs a`,
                           `bt` |-> `bb`] fmp_dyn_kept_range_bounded
    in FIRST [
      qpat_assum `mem_write_ops pt.fdp_inst = SOME ops` (fn _ => mp_tac (Q.INST [`writing` |-> `T`] th)),

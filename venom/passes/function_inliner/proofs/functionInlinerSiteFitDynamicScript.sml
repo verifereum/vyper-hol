@@ -13,7 +13,7 @@ Ancestors
 Theorem inl_fit_reachable_fn_shape:
   inliner_shape_ok C /\ raw_reachable vs C fn i s ==>
   o1_fn_shape (reachable_ctx C) fn /\ opaque_use_ok fn /\
-  canonical_param_prefix fn /\ retpc_shape_ok fn /\
+  param_layout_ok fn /\ retpc_shape_ok fn /\
   EVERY (\j.
     (j.inst_opcode = PHI ==>
      EVERY (\op. !l. op = Label l ==> MEM l (fn_labels fn)) j.inst_operands) /\

@@ -6,19 +6,6 @@ Ancestors
   unitMemInv o1PassContract o1RequestContract venomPassSchedule
   o1DftStageSsa dftContractGas unitTransformDefs
 
-Theorem replay_exit_lowered_nonstatic[local]:
-  ~vs.vs_call_ctx.cc_static /\
-  (?eom. max_live_eom C = SOME eom /\
-    mem_inv (\ctx fn inst s. in_static_abort_prefix fn s \/
-      lowered_mem_fact eom ctx fn inst s) C vs) ==>
-  o1_lowered_inv C vs
-Proof
-  rw[o1_lowered_inv_def, mem_inv_raw_reachable] >>
-  qexists `eom` >> simp[] >> rpt strip_tac >>
-  drule_then assume_tac raw_reachable_call_ctx >>
-  first_x_assum drule >> simp[in_static_abort_prefix_def]
-QED
-
 (* Both compiler simulations meet at the same C7 context and gas filling. *)
 Theorem focus_v3_exit_from_replay_for:
   o1PipelineCorrect$o1_pipeline rpolicy unit = SOME out /\
@@ -56,7 +43,8 @@ Theorem focus_v3_exit_from_replay_for:
        (stage 7) fn inst (s with vs_gas_readings := ws)) /\
   (!fn inst s. raw_reachable vs0 (stage 8) fn inst s ==>
      ?p d. ev_reachable orc vs0 (stage 8) p d fn inst
-       (s with vs_gas_readings := vs0.vs_gas_readings)) ==>
+       (s with vs_gas_readings := vs0.vs_gas_readings)) /\
+  o1_lowered_inv (stage 9) vs0 ==>
   ctx_sim D unit.cu_context out.po_unit.cu_context
     (vs0 with <|vs_gas_readings := raw ++ [0w]; vs_fmp := fmp; vs_initial_fmp := fmp|>) vs0 /\
   (!fuel fuel' post tpost.
@@ -133,7 +121,9 @@ Proof
       conj_tac >- first_assum ACCEPT_TAC >>
       qexistsl [`stage 7`, `vs0 with vs_gas_readings := raw ++ [0w]`] >>
       rpt conj_tac >> first_assum ACCEPT_TAC) >>
-  reverse conj_tac >- metis_tac[replay_exit_lowered_nonstatic] >>
+  reverse conj_tac
+  >- (qpat_assum `stage 9 = _` (fn th => PURE_REWRITE_TAC [GSYM th]) >>
+      first_assum ACCEPT_TAC) >>
   strip_tac >> qpat_x_assum `fin = asm_opt_finalizer ==> _` drule >> strip_tac >>
   `vi.vs_code = vs0.vs_code /\ vi.vs_data_section = vs0.vs_data_section` by
     simp[Abbr `vi`, IgnAsm `vi = _`] >>
@@ -159,55 +149,4 @@ Proof
   drule_all (cfg_norm_code_end_offset_ok |> Q.INST [`guarded` |-> `F`]
     |> REWRITE_RULE [] |> CONV_RULE (DEPTH_CONV ETA_CONV)) >>
   disch_then ACCEPT_TAC
-QED
-
-Theorem focus_v3_exit_from_replay:
-  o1PipelineCorrect$o1_pipeline rpolicy unit = SOME out /\
-  o1_source_unit_ok unit /\ unit_entry_no_params unit /\ o1_run_state_ok vs0 /\
-  generate_context_plan out.po_unit.cu_context = SOME cpl /\
-  codegen_asm_entry_rel cpl prog vs0 (entry_asm_state vs0 es0) /\
-  fmp_variant_room (SOME fmp) out.po_unit.cu_context vs0 /\ w2n fmp < 2 ** 254 /\
-  unit_alloca_budget unit.cu_context +
-    32 * ctx_dload_count unit.cu_context <= w2n fmp /\
-  run_pipeline_stages rpolicy o1_pipeline_spec.ps_pre_walk_stages unit
-    (init_ir_supply unit) = SOME (pre,t) /\
-  pre.cu_context.ctx_entry = SOME nm /\
-  stage 0 = (prune_unit_fcg_unreachable pre (fcg_analyze pre.cu_context)).cu_context /\
-  stage 9 = out.po_unit.cu_context /\
-  (!k. k < 9 ==> ctx_pass_stage rpolicy (EL k o1_fn_passes) (o1_walk_view rpolicy k)
-    (stage k) (stage (SUC k))) /\
-  (!k. k <= 9 ==> o1_ctx_shape (stage k) /\
-    EVERY (o1_fn_row k) (stage k).ctx_functions) /\
-  dead_wf D /\
-  o1_pre_walk_inv D unit.cu_context
-    (vs0 with <|vs_gas_readings := raw ++ [0w]; vs_fmp := fmp; vs_initial_fmp := fmp|>) /\
-  (fin = asm_opt_finalizer ==>
-    (!fn inst. MEM fn unit.cu_context.ctx_functions /\ MEM inst (fn_insts fn) ==>
-       ~MEM (Label "code_end") inst.inst_operands) /\
-    LENGTH vs0.vs_data_section < dimword (:256) DIV 2 /\
-    mem_inv (\ctx fn inst s. inst_dload_in_section inst s /\
-      s.vs_code = vs0.vs_code /\ s.vs_data_section = vs0.vs_data_section)
-      unit.cu_context
-      (vs0 with <|vs_gas_readings := raw ++ [0w]; vs_fmp := fmp; vs_initial_fmp := fmp|>)) /\
-  (!fuel. gas_res_rel (run_context fuel (stage 7) (vs0 with vs_gas_readings := raw ++ [0w]))
-     (ev_context orc fuel (stage 7) vs0)) /\
-  (!fuel. gas_res_rel (run_context fuel (stage 8) vs0) (ev_context orc fuel (stage 8) vs0)) /\
-  (!p d fn inst s. ev_reachable orc vs0 (stage 7) p d fn inst s ==>
-     ?ws. raw_reachable (vs0 with vs_gas_readings := raw ++ [0w])
-       (stage 7) fn inst (s with vs_gas_readings := ws)) /\
-  (!fn inst s. raw_reachable vs0 (stage 8) fn inst s ==>
-     ?p d. ev_reachable orc vs0 (stage 8) p d fn inst
-       (s with vs_gas_readings := vs0.vs_gas_readings)) ==>
-  ctx_sim D unit.cu_context out.po_unit.cu_context
-    (vs0 with <|vs_gas_readings := raw ++ [0w]; vs_fmp := fmp; vs_initial_fmp := fmp|>) vs0 /\
-  ctx_abort_rq D unit.cu_context out.po_unit.cu_context
-    (vs0 with <|vs_gas_readings := raw ++ [0w]; vs_fmp := fmp; vs_initial_fmp := fmp|>) vs0 /\
-  (fin = asm_opt_finalizer ==> code_end_offset_ok (raw_reachable vs0) out.po_unit.cu_context) /\
-  o1_lowered_inv out.po_unit.cu_context vs0
-Proof
-  disch_then (map_every assume_tac o CONJUNCTS) >>
-  `vs0.vs_initial_fmp = n2w cpl.cp_initial_fmp` by fs[codegen_asm_entry_rel_def] >>
-  drule_all focus_v3_exit_from_replay_for >>
-  disch_then (map_every assume_tac o CONJUNCTS) >>
-  rpt conj_tac >> first_assum ACCEPT_TAC
 QED

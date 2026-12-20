@@ -32,21 +32,21 @@ Theorem fmp_dyn_mapped_blocks_ind:
     (!w tphi bb1 next j mapp.
       fmp_dyn_next_block fr bb n rest pt w /\
       fmp_dyn_entered_point fr D w tphi bb1 next /\ DROP j vs = rest /\
-      fmp_dyn_generation_map fr next (o2FmpLoweringHandoffDefs$roots_at vs j) mapp /\
-      FDOM mapp = FDOM (o2FmpLoweringHandoffDefs$roots_at vs j).re_sites ==>
+      fmp_dyn_generation_map fr next (o2DynRootsDefs$roots_at vs j) mapp /\
+      FDOM mapp = FDOM (o2DynRootsDefs$roots_at vs j).re_sites ==>
       fmp_dyn_mapped_suffix fr D vs j next mapp) ==>
     fmp_dyn_mapped_suffix fr D vs k pt rmap) ==>
   !fuel d w tphi bb pt vs k rmap.
     fmp_dyn_entered_point fr D w tphi bb pt /\
-    DROP k vs = o2FmpLoweringHandoffDefs$frame_visits []
+    DROP k vs = o2DynRootsDefs$frame_visits []
       (trace_blocks [] d fuel fr.hfr_target fr.hfr_fn' w) /\
-    fmp_dyn_generation_map fr pt (o2FmpLoweringHandoffDefs$roots_at vs k) rmap /\
-    FDOM rmap = FDOM (o2FmpLoweringHandoffDefs$roots_at vs k).re_sites ==>
+    fmp_dyn_generation_map fr pt (o2DynRootsDefs$roots_at vs k) rmap /\
+    FDOM rmap = FDOM (o2DynRootsDefs$roots_at vs k).re_sites ==>
     fmp_dyn_mapped_suffix fr D vs k pt rmap
 Proof
   DISCH_THEN (map_every assume_tac o CONJUNCTS) >>
   Induct
-  >- (simp[Once trace_defs, o2FmpLoweringHandoffDefsTheory.frame_visits_def] >>
+  >- (simp[Once trace_defs, o2DynRootsDefsTheory.frame_visits_def] >>
       metis_tac[fmp_dyn_mapped_suffix_end, DROP_EQ_NIL]) >>
   rpt gen_tac >> DISCH_THEN (map_every assume_tac o CONJUNCTS) >>
   Cases_on `LENGTH vs <= k` >- simp[fmp_dyn_mapped_suffix_end] >>
@@ -62,10 +62,10 @@ Proof
   qabbrev_tac `r = exec_block fuel fr.hfr_target bb tphi` >>
   qabbrev_tac `rest = case r of
        OK w' => if w'.vs_halted then [] else
-         o2FmpLoweringHandoffDefs$frame_visits [] (trace_blocks [] (SUC d) fuel fr.hfr_target fr.hfr_fn' w')
+         o2DynRootsDefs$frame_visits [] (trace_blocks [] (SUC d) fuel fr.hfr_target fr.hfr_fn' w')
      | _ => []` >>
   `DROP k vs =
-    o2FmpLoweringHandoffDefs$frame_visits [] (trace_block [] (SUC d) fuel fr.hfr_target fr.hfr_fn' bb tphi) ++ rest` by
+    o2DynRootsDefs$frame_visits [] (trace_block [] (SUC d) fuel fr.hfr_target fr.hfr_fn' bb tphi) ++ rest` by
     (mp_tac (Q.INST [`s` |-> `w`, `t` |-> `tphi`, `n` |-> `fuel`, `p` |-> `[]`,
         `ctx` |-> `fr.hfr_target`, `fn` |-> `fr.hfr_fn'`] fmp_dyn_trace_blocks_entered) >>
      simp[Abbr `rest`, Abbr `r`]) >>
@@ -76,7 +76,7 @@ Proof
   >- (simp[] >> qx_gen_tac `j` >>
       DISCH_THEN (map_every assume_tac o CONJUNCTS) >>
       `!w'. fmp_dyn_next_block fr bb fuel rest pt w' ==>
-        rest = o2FmpLoweringHandoffDefs$frame_visits [] (trace_blocks [] (SUC d) fuel fr.hfr_target fr.hfr_fn' w')` by
+        rest = o2DynRootsDefs$frame_visits [] (trace_blocks [] (SUC d) fuel fr.hfr_target fr.hfr_fn' w')` by
         (simp[fmp_dyn_next_block_def] >>
          qx_gen_tac `w'` >> DISCH_THEN (map_every assume_tac o CONJUNCTS) >>
          `r = OK w'` by metis_tac[] >>
@@ -88,7 +88,7 @@ Proof
       impl_tac
       >- (simp[] >> conj_tac
           >- (qx_gen_tac `w'` >> strip_tac >>
-              `rest = o2FmpLoweringHandoffDefs$frame_visits []
+              `rest = o2DynRootsDefs$frame_visits []
                  (trace_blocks [] (SUC d) fuel fr.hfr_target fr.hfr_fn' w')` by metis_tac[] >>
               `rest <> []` by
                 qpat_assum `fmp_dyn_next_block fr bb fuel rest pt w'`

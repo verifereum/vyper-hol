@@ -500,7 +500,7 @@ Resume extract32_vv_full[suffix_apply]:
   irule_at Any (Q.INST [`srcop` |-> `Var sv`] extract32_suffix_full) >>
   qpat_assum `compile_clamp_basetype _ _ _ = _` (irule_at Any) >>
   qpat_assum `compile_extract32_load _ _ _ _ = _` (irule_at Any) >>
-  simp[] >>
+  asm_simp_tac bool_ss [] >> simp[NoAsms] >>
   qexistsl_tac [`tn0`, `sv`, `sa`, `s0`, `p`, `es`, `d`, `cenv`, `G0`] >>
   simp[] >>
   suspend "suffix_conditions"

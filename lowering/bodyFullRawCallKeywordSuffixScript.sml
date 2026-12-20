@@ -155,7 +155,7 @@ Resume raw_call_forced_data_kwargs_full_from_action_kept[header]:
     (qpat_assum `lower_value compile_expr cenv (expr_type d) d s1 = _` mp_tac >>
      qpat_assum `local_ptrs_reserved cenv s1` mp_tac >> POP_ASSUM_LIST (K all_tac) >>
      metis_tac[exprOperandVarTheory.compile_lower_value_var]) >>
-  drule_all exprSimHashTheory.hash_data_prefix_run >> strip_tac >>
+  drule_all (SIMP_RULE bool_ss [] (Q.SPEC `F` exprSimHashTheory.hash_data_prefix_run)) >> strip_tac >>
   `(!z sz. cenv.ce_return_buf = SOME (PtrVar (Var z) sz) ==> not_fresh_at s2 z) /\
    (!z sz. cenv.ce_return_pc = SOME (PtrVar (Var z) sz) ==> not_fresh_at s2 z)` by
     metis_tac[loweringShapeDefsTheory.not_fresh_at_mono] >>

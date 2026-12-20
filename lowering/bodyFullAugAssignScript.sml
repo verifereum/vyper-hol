@@ -1879,8 +1879,13 @@ Resume augassign_frag_full_pre[bare_load_post]:
     (mp_then (Pat `lower_value _ (gas_shadow_env _ _) _ _ _ = _`) mp_tac th)) >>
   disch_then (fn th => qpat_assum `target_ptr_ok _ _ _ Gload tnload u`
     (mp_then (Pat `target_ptr_ok _ _ _ _ _ _`) mp_tac th)) >>
-  disch_then (fn th => drule_all (SIMP_RULE (srw_ss()) [] th)) >>
-  disch_then (qspecl_then [`RetQ`,`PG`] assume_tac) >>
+  disch_then (qspecl_then
+    [`typed_val_to_w256 tv v`,`es`,`es`,`tops`,`TopLevelNameTarget (src,id)`,
+     `es`,`st0`,`es`,`es`,`shadow_func`,`shadow_ctx`,`tv`,`old`,`mods`,
+     `lo`,`func`,`exps`,`es`,`es`,`env`,`d`,`cx`,`v`,`ctx`,
+     `n2w off`,`RetQ`,`PG`,`DF`] mp_tac o SIMP_RULE (srw_ss()) []) >>
+  (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
+  disch_then assume_tac >>
   suspend "bare_rhs_bind"
 QED
 
