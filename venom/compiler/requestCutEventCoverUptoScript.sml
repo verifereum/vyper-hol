@@ -42,16 +42,15 @@ Proof
   metis_tac[]
 QED
 
-(* A recording step on the agreed prefix bounds every event visit at the
-   same request cut, even when the native source's later GAS keys differ. *)
-Theorem request_cut_native_event_cover_upto:
+Theorem native_event_cover_at_cut[local]:
   EVERY wf_function C.ctx_functions /\
   EVERY (\fn. EVERY (\bb. ALL_DISTINCT (MAP (\i. i.inst_id) bb.bb_instructions)) fn.fn_blocks)
     C.ctx_functions /\
   dftGasFromListTraceDefs$trace_context fuel C (initial with vs_gas_readings := filling) =
     pre ++ ((p,d,i.inst_id),fn,i,s)::after /\
-  trace_agrees orc pre /\ i.inst_opcode <> GAS /\ i.inst_opcode <> INVOKE /\
-  step_inst n C i s = OK u /\ k < LENGTH u.vs_requests /\
+  trace_agrees orc pre /\ i.inst_opcode <> GAS /\
+  (k < LENGTH s.vs_requests \/
+   i.inst_opcode <> INVOKE /\ ?n u. step_inst n C i s = OK u /\ k < LENGTH u.vs_requests) /\
   ev_reachable orc initial C a e g inst t /\ LENGTH t.vs_requests <= k ==>
   ?ws. raw_reachable (initial with vs_gas_readings := filling) C g inst (t with vs_gas_readings := ws)
 Proof
@@ -106,16 +105,27 @@ Proof
   `?key y. EL j rows = (key,g,inst,y) /\
     t = (y with vs_gas_readings := initial.vs_gas_readings)` by
     (qabbrev_tac `row = EL j rows` >> PairCases_on `row` >> gvs[] >> metis_tac[]) >>
-  `x = (s with vs_gas_readings := x.vs_gas_readings)` by
-    (qpat_assum `x with vs_gas_readings := _ = _`
-       (mp_tac o Q.AP_TERM `\z. z with vs_gas_readings := x.vs_gas_readings`) >>
-     simp[venom_state_component_equality]) >>
-  `step_inst n C i x = OK (u with vs_gas_readings := x.vs_gas_readings)` by
-    (mp_tac (Q.INST [`inst` |-> `i`, `gs` |-> `x.vs_gas_readings`] step_base_restore) >>
-     qpat_x_assum `step_inst n C i s = OK u` mp_tac >>
-     simp[step_inst_non_invoke, restore_rel_cases] >> metis_tac[]) >>
   `j <= LENGTH pre` by
     (spose_not_then assume_tac >> `LENGTH pre < j` by decide_tac >>
+     qpat_x_assum `k < LENGTH s.vs_requests \/ _`
+       (DISJ_CASES_THEN2 assume_tac
+         (CONJUNCTS_THEN2 assume_tac (qx_choosel_then [`n`, `u`] strip_assume_tac)))
+     >- (`LENGTH x.vs_requests = LENGTH s.vs_requests` by
+           (qpat_assum `x with vs_gas_readings := _ = _`
+              (mp_tac o Q.AP_TERM `\z. LENGTH z.vs_requests`) >> simp[]) >>
+         mp_tac (Q.INST [`a` |-> `LENGTH (pre:list_visit list)`, `b` |-> `j`,
+           `v` |-> `initial with vs_gas_readings := readings`, `s` |-> `x`, `t` |-> `y`,
+           `fuel` |-> `bound`, `key` |-> `key`, `key'` |-> `key'`,
+           `fn'` |-> `g`, `i'` |-> `inst`] native_trace_request_count_mono) >>
+         (impl_tac >- (rpt conj_tac >> simp[Abbr `rows`])) >> fs[]) >>
+     `x = (s with vs_gas_readings := x.vs_gas_readings)` by
+       (qpat_assum `x with vs_gas_readings := _ = _`
+          (mp_tac o Q.AP_TERM `\z. z with vs_gas_readings := x.vs_gas_readings`) >>
+        simp[venom_state_component_equality]) >>
+     `step_inst n C i x = OK (u with vs_gas_readings := x.vs_gas_readings)` by
+       (mp_tac (Q.INST [`inst` |-> `i`, `gs` |-> `x.vs_gas_readings`] step_base_restore) >>
+        qpat_x_assum `step_inst n C i s = OK u` mp_tac >>
+        simp[step_inst_non_invoke, restore_rel_cases] >> metis_tac[]) >>
      mp_tac (Q.INST [`a` |-> `LENGTH (pre:list_visit list)`, `b` |-> `j`,
        `v` |-> `initial with vs_gas_readings := readings`, `s` |-> `x`, `t` |-> `y`,
        `fuel` |-> `bound`, `key` |-> `key`, `key'` |-> `key'`,
@@ -143,4 +153,38 @@ Proof
   `t with vs_gas_readings := z.vs_gas_readings = z` by
     fs[venom_state_component_equality] >>
   qexists_tac `z.vs_gas_readings` >> simp[]
+QED
+
+(* A recording step on the agreed prefix bounds every event visit at the
+   same request cut, even when the native source's later GAS keys differ. *)
+Theorem request_cut_native_event_cover_upto:
+  EVERY wf_function C.ctx_functions /\
+  EVERY (\fn. EVERY (\bb. ALL_DISTINCT (MAP (\i. i.inst_id) bb.bb_instructions)) fn.fn_blocks)
+    C.ctx_functions /\
+  dftGasFromListTraceDefs$trace_context fuel C (initial with vs_gas_readings := filling) =
+    pre ++ ((p,d,i.inst_id),fn,i,s)::after /\
+  trace_agrees orc pre /\ i.inst_opcode <> GAS /\ i.inst_opcode <> INVOKE /\
+  step_inst n C i s = OK u /\ k < LENGTH u.vs_requests /\
+  ev_reachable orc initial C a e g inst t /\ LENGTH t.vs_requests <= k ==>
+  ?ws. raw_reachable (initial with vs_gas_readings := filling) C g inst (t with vs_gas_readings := ws)
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  mp_tac native_event_cover_at_cut >>
+  (impl_tac >- (asm_rewrite_tac[] >>
+     disj2_tac >> qexistsl_tac [`n`, `u`] >> asm_rewrite_tac[])) >>
+  disch_then ACCEPT_TAC
+QED
+
+Theorem request_cut_native_event_cover_before_count:
+  EVERY wf_function C.ctx_functions /\
+  EVERY (\fn. EVERY (\bb. ALL_DISTINCT (MAP (\i. i.inst_id) bb.bb_instructions)) fn.fn_blocks)
+    C.ctx_functions /\
+  dftGasFromListTraceDefs$trace_context fuel C (initial with vs_gas_readings := filling) =
+    pre ++ ((p,d,i.inst_id),fn,i,s)::after /\
+  trace_agrees orc pre /\ i.inst_opcode <> GAS /\ k < LENGTH s.vs_requests /\
+  ev_reachable orc initial C a e g inst t /\ LENGTH t.vs_requests <= k ==>
+  ?ws. raw_reachable (initial with vs_gas_readings := filling) C g inst (t with vs_gas_readings := ws)
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  mp_tac native_event_cover_at_cut >> asm_rewrite_tac[]
 QED

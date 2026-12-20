@@ -12,7 +12,7 @@ Ancestors
   venomPipelineDriver venomPassSchedule venomPipelineRunner venomCompilerWf
   venomWf list ctxLookupAgreeHelpers
   venomRunBounded unitMemInv ctxLookupAgree stepWriteFootprintBase contextCodegenRel
-  o1PassContract
+  o1PassContract createHaltDefs createHaltRun
 
 (* Opcode absence gives the CREATE-size invariant for arbitrary entry states. *)
 Theorem mem_inv_create_size_ok_no_create:
@@ -37,6 +37,7 @@ Proof
     metis_tac[venomInstTheory.lookup_function_MEM] >>
   simp[inst_create_size_ok_def]
 QED
+
 
 Theorem prune_unit_opcode_every[local]:
   !unit fcg P.

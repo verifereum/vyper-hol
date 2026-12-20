@@ -354,8 +354,10 @@ Proof
   strip_tac >>
   `expr_body_pre cenv cx env e es0` by metis_tac[literal_body_operand_pre] >>
   `env.type_defs = get_tenv cx` by
-    fs[expr_body_pre_def, expr_sim_inv_def, env_consistent_def,
-       env_context_consistent_def] >>
+    qpat_assum `expr_sim_inv cenv cx env es0`
+      (ACCEPT_TAC o CONJUNCT1 o PURE_REWRITE_RULE [env_context_consistent_def] o
+       CONJUNCT1 o PURE_REWRITE_RULE [env_consistent_def] o
+       CONJUNCT1 o PURE_REWRITE_RULE [expr_sim_inv_def]) >>
   drule_all expr_body_pre_res_ok >> disch_tac >>
   drule_all expr_body_pre_eval >> strip_tac >> simp[] >>
   rpt strip_tac >> first_x_assum drule >>

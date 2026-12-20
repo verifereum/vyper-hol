@@ -150,6 +150,19 @@ Proof
     EL k insts :: TAKE (b-SUC k) (DROP (SUC k) insts)` by
     (irule current_prefix_suffix_cons >> simp[]) >>
   simp[] >> irule current_prefix_map_copy >>
-  metis_tac[arithmeticTheory.LESS_EQ, arithmeticTheory.LESS_EQ_TRANS,
-    arithmeticTheory.LESS_OR_EQ]
+  `a <= SUC k /\ SUC k <= b` by decide_tac >>
+  rpt conj_tac
+  >~ [`current_prefix_functional (current_prefix_back owner (EL k insts :: _) M)`]
+  >- (qpat_assum `!j. a <= j /\ j <= b ==> current_prefix_functional _`
+        (qspec_then `k` mp_tac) >>
+      (impl_tac >- decide_tac) >>
+      qpat_assum `TAKE (b-k) (DROP k insts) = _`
+        (fn th => simp_tac bool_ss [th]))
+  >~ [`current_prefix_functional (current_prefix_back owner (TAKE (b-SUC k) _) M)`]
+  >- (qpat_assum `!j. a <= j /\ j <= b ==> current_prefix_functional _`
+        (qspec_then `SUC k` mp_tac) >> asm_simp_tac bool_ss []) >>
+  qpat_assum `!j dst src x. a <= j /\ j < b /\ _ ==> _`
+    (qspec_then `k` mp_tac) >>
+  qpat_assum `!j. a <= j /\ j < b ==> _ \/ _`
+    (qspec_then `k` mp_tac) >> asm_simp_tac bool_ss []
 QED

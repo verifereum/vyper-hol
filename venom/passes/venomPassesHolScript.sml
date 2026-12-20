@@ -70,6 +70,7 @@ Ancestors
   assignElim
   cse cseWfSsa cseReachability
   sccp sccpWeakSsa
+  o2SimplifyCfgPtr[qualified,ignore_grammar] o2SccpPtr[qualified,ignore_grammar] o2AssignElimPtr[qualified,ignore_grammar]
   (* interprocedural *)
   functionInliner functionInlinerSiteInv
   functionInlinerNamespace functionInlinerPhiTransport functionInlinerSourcePrefix
@@ -89,6 +90,7 @@ Ancestors
   internalReturnCopyFwdProofs
   readonlyInvokeCopyFwdProofs
   copyFwdOpcodes
+  forwardingPairParamLayout
   (* SSA insertion for variables absent from liveness *)
   o1LabelFlowOwnPreWalk
   o1LabelFlowOwnFirstSsa
@@ -98,7 +100,8 @@ Ancestors
   o1LabelFlowOwnWalk
   o1LabelFlowOwnCompose
   (* symbolic layout and label flow through the O1 pipeline *)
-  o1CodeEndOffset o2FmpProtectedLifetime o1LabelFlowCompose o1SymStaticPipeline o1SymStaticData
+  o1CodeEndPipelineLift o1CodeEndWalkCompose
+  o2FmpProtectedLifetime o1LabelFlowCompose o1SymStaticPipeline o1SymStaticData
   o1LabelFlowOwnLate
   (* symbolic assembly finalizers and their codegen correctness bridge *)
   asmOptNonemptyFinalizer codegenAsmOpt

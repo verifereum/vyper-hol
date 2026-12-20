@@ -68,7 +68,8 @@ Proof
   strip_tac >>
   gvs[inst_pair_def] >>
   Cases_on `inst.inst_opcode` >>
-  simp[memLocDefsTheory.mem_write_ops_def] >>
+  asm_rewrite_tac [memLocDefsTheory.mem_write_ops_def, venomInstTheory.opcode_case_def] >>
+  simp_tac (srw_ss()) [] >>
   namedCases_on `inst.inst_operands` ["", "a xs"] >>
   gvs[listTheory.LIST_REL_CONS1] >>
   namedCases_on `xs` ["", "b ys"] >> gvs[listTheory.LIST_REL_CONS1] >>
