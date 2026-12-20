@@ -28,31 +28,59 @@ Proof
   simp[o2DynRootsDefsTheory.frame_visits_def, FILTER_APPEND_DISTRIB]
 QED
 
+Triviality le_roots_at_append:
+  k < LENGTH vs ==>
+  EL k (vs ++ later) = EL k vs /\ roots_at (vs ++ later) k = roots_at vs k
+Proof
+  strip_tac >> simp[roots_at_def, EL_APPEND1, TAKE_APPEND1]
+QED
+
+Theorem le_occ_prefix_trace_roots_at:
+  le_occ_prefix C fn s0 es i s /\ wf_function fn /\ fn_entry_state fn s0 /\
+  vs = frame_visits [] (trace_function fuel C fn s0) /\
+  LENGTH (le_occ_visits es) < LENGTH vs ==>
+  (?e. EL (LENGTH (le_occ_visits es)) vs = (e,fn,i,s)) /\
+  roots_at vs (LENGTH (le_occ_visits es)) = FOLDL (le_occ_root_step fn) empty_roots es
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  drule_all le_occ_prefix_trace_visits >>
+  disch_then (qx_choosel_then [`n`, `pre`, `trace_rest`] strip_assume_tac) >>
+  qabbrev_tac `witness = frame_visits [] (trace_function n C fn s0)` >>
+  qabbrev_tac `k = LENGTH (le_occ_visits es)` >>
+  `(?e. EL k witness = (e,fn,i,s)) /\
+    roots_at witness k = FOLDL (le_occ_root_step fn) empty_roots es /\ k < LENGTH witness` by
+    (mp_tac (Q.INST [`C` |-> `C`, `fn` |-> `fn`, `s0` |-> `s0`, `i` |-> `i`, `s` |-> `s`,
+       `es` |-> `es`, `fuel` |-> `n`, `vs` |-> `witness`, `rest` |-> `[]`,
+       `prefix` |-> `pre`, `suffix` |-> `trace_rest`] le_occ_prefix_roots_at_in_history) >>
+     SIMP_TAC (srw_ss()) [GSYM (ASSUME ``Abbrev (k = LENGTH (le_occ_visits es))``
+       |> REWRITE_RULE [markerTheory.Abbrev_def])] >>
+     impl_tac >- (rpt conj_tac >> FIRST [first_assum ACCEPT_TAC, fs[Abbr `witness`]]) >>
+     metis_tac[]) >>
+  pop_assum strip_assume_tac >>
+  `k < LENGTH vs` by fs[Abbr `k`] >>
+  `EL k vs = EL k witness /\ roots_at vs k = roots_at witness k` by
+    (Cases_on `n <= fuel`
+     >- (mp_tac (Q.INST [`C` |-> `C`, `fn` |-> `fn`, `s0` |-> `s0`,
+           `n` |-> `n`, `m` |-> `fuel`] le_frame_visits_fuel_prefix) >>
+         impl_tac >- first_assum ACCEPT_TAC >> strip_tac >>
+         `?more. vs = witness ++ more` by (fs[Abbr `witness`] >> metis_tac[]) >>
+         metis_tac[le_roots_at_append]) >>
+     `fuel <= n` by decide_tac >>
+     mp_tac (Q.INST [`C` |-> `C`, `fn` |-> `fn`, `s0` |-> `s0`,
+       `n` |-> `fuel`, `m` |-> `n`] le_frame_visits_fuel_prefix) >>
+     impl_tac >- first_assum ACCEPT_TAC >> strip_tac >>
+     `?more. witness = vs ++ more` by (fs[Abbr `witness`] >> metis_tac[]) >>
+     metis_tac[le_roots_at_append]) >>
+  asm_rewrite_tac[] >> qexists_tac `e` >> REFL_TAC
+QED
+
 Theorem le_occ_prefix_trace_visit_at:
   le_occ_prefix C fn s0 es i s /\ wf_function fn /\ fn_entry_state fn s0 /\
   vs = frame_visits [] (trace_function fuel C fn s0) /\
   LENGTH (le_occ_visits es) < LENGTH vs ==>
   ?e. EL (LENGTH (le_occ_visits es)) vs = (e,fn,i,s)
 Proof
-  strip_tac >> drule_all le_occ_prefix_trace_visits >>
-  disch_then (qx_choosel_then [`n`, `pre`, `suffix`] strip_assume_tac) >>
-  qabbrev_tac `k = LENGTH (le_occ_visits es)` >>
-  `k < LENGTH (le_occ_visits es ++ [(i,s)])` by simp[Abbr `k`] >>
-  drule_all frame_history_trace_prefix_index >>
-  disch_then (qspec_then `suffix` mp_tac) >>
-  simp[Abbr `k`, EL_LENGTH_APPEND_0] >> strip_tac >>
-  rename1 `EL (LENGTH (le_occ_visits es)) (pre ++ suffix) = (tag,fn,i,s)` >>
-  qexists `tag` >>
-  Cases_on `n <= fuel`
-  >- (mp_tac (Q.INST [`C` |-> `C`, `fn` |-> `fn`, `s0` |-> `s0`,
-        `n` |-> `n`, `m` |-> `fuel`] le_frame_visits_fuel_prefix) >>
-      simp[] >> strip_tac >> gvs[EL_APPEND1]) >>
-  `fuel <= n` by decide_tac >>
-  mp_tac (Q.INST [`C` |-> `C`, `fn` |-> `fn`, `s0` |-> `s0`,
-    `n` |-> `fuel`, `m` |-> `n`] le_frame_visits_fuel_prefix) >>
-  simp[] >> disch_then (qx_choose_then `extra` strip_assume_tac) >>
-  `pre ++ suffix = frame_visits [] (trace_function fuel C fn s0) ++ extra` by metis_tac[] >>
-  gvs[EL_APPEND1]
+  strip_tac >> drule_all le_occ_prefix_trace_roots_at >> simp[]
 QED
 
 Theorem le_occ_available_value:
