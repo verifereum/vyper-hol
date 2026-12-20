@@ -1,7 +1,7 @@
 Theory cseReachability
 Ancestors
   cfgReachability cseDefs cseSsaProps cseTransformProps
-  passSharedDefs passSharedProps
+  passSharedDefs passSharedProps passSharedCleanupCfg
   cfgWf venomWf venomInst list pred_set While
 
 Triviality single_pass_reachable:
@@ -19,29 +19,6 @@ Proof
   simp[cse_iterate_def] >>
   ho_match_mp_tac OWHILE_IND >> simp_tac std_ss [BETA_THM] >>
   rpt strip_tac >> metis_tac[single_pass_reachable, cse_single_pass_preserves_wf_function]
-QED
-
-Theorem clear_nops_cfg:
-  wf_function func ==>
-  fn_cfg_edge (clear_nops_function func) = fn_cfg_edge func /\
-  fn_dominates (clear_nops_function func) = fn_dominates func
-Proof
-  strip_tac >>
-  `fn_cfg_edge (clear_nops_function func) = fn_cfg_edge func` by (
-    `!bb. MEM bb func.fn_blocks ==>
-          bb_succs (clear_nops_block bb) = bb_succs bb` by
-      metis_tac[clear_nops_succs, wf_function_def] >>
-    simp[FUN_EQ_THM, fn_cfg_edge_def, clear_nops_function_def,
-         MEM_MAP, PULL_EXISTS] >>
-    rpt gen_tac >> eq_tac >> strip_tac >>
-    rename1 `MEM bb func.fn_blocks` >>
-    first_x_assum drule >> strip_tac >>
-    qexists_tac `bb` >> fs[clear_nops_block_def]) >>
-  `!path. is_fn_path (clear_nops_function func) path = is_fn_path func path` by (
-    Induct >> simp[is_fn_path_def] >>
-    gen_tac >> Cases_on `path` >> fs[is_fn_path_def]) >>
-  simp[FUN_EQ_THM, fn_dominates_def, fn_reachable_def,
-       clear_nops_preserves_entry_label]
 QED
 
 Triviality cleanup_reachable:

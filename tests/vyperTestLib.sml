@@ -99,12 +99,6 @@ val allowed_test_names = [
 
 (* Tests excluded by name - require architectural changes *)
 val excluded_test_names = [
-
-
-  (* Tests using shift() builtin which is not yet translated.
-     TODO: add shift builtin support *)
-  "test_uint256_mulmod_complex",
-  "test_shift_builtin_negative_literal*",
   (* Compiles with unbounded (INF-length) types, which are not modelled;
      stays excluded *)
   "test_json_abi_bytes_slice",

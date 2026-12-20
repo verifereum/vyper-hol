@@ -248,7 +248,7 @@ QED
 
 Theorem ao_offset_function_coverage:
   !fn fn0 supply.
-  ir_supply_covers_fn supply fn /\ EVERY o2_label_positions_ok (fn_insts fn) /\
+  ir_supply_covers_fn supply fn /\
   fn0 = fn with fn_blocks := MAP (\bb. bb with bb_instructions :=
     MAP ao_handle_offset_inst bb.bb_instructions) fn.fn_blocks ==>
   ir_supply_covers_fn supply fn0

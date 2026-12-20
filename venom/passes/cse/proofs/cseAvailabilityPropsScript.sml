@@ -1617,7 +1617,7 @@ val eval_operand_after_jump =
 Theorem cse_eval_operands_jump[local]:
  eval_operands ops (jump_to lbl s) = eval_operands ops s
 Proof
- Induct_on `ops` >> simp[eval_operands_def, eval_operand_after_jump]
+ irule venomStateTheory.eval_operands_agree >> simp[eval_operand_after_jump]
 QED
 
 Theorem cse_exec_query_jump[local]:

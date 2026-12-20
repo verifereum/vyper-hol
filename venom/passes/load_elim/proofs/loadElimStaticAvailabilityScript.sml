@@ -138,3 +138,37 @@ Proof
   `fn_entry_label fn = SOME (HD path)` by metis_tac[] >>
   irule le_static_singleton_path_definition >> simp[] >> metis_tac[]
 QED
+
+Theorem le_static_operand_key_available:
+  wf_function fn /\ fn_inst_wf fn /\ le_reachable_ssa fn /\
+  le_configured_context ctx /\ ctx.lctx_dfg = dfg_build_function fn /\
+  MEM bb fn.fn_blocks /\ fn_reachable fn bb.bb_label /\ n < LENGTH bb.bb_instructions /\
+  FLOOKUP (unwrap_load_lattice
+    (df_at NONE (load_analyze ctx fn) bb.bb_label n)) (LK_Op (Var v)) = SOME vs ==>
+  def_available_at fn bb (SOME (EL n bb.bb_instructions)) v
+Proof
+  strip_tac >> irule def_on_all_paths_available >>
+  simp[] >> conj_tac >- metis_tac[le_reachable_ssa_unique] >>
+  simp[def_on_all_paths_def] >> rpt strip_tac >>
+  `fn_entry_label fn = SOME (HD path)` by metis_tac[] >>
+  `n <= LENGTH bb.bb_instructions` by simp[] >>
+  `is_fixpoint (df_process_block Forward NONE load_join load_transfer
+    load_edge_transfer ctx (OPTION_MAP (\l. (l,SOME FEMPTY)) (fn_entry_label fn))
+    (cfg_analyze fn) fn.fn_blocks) (cfg_analyze fn).cfg_dfs_pre
+    (load_analyze ctx fn)` by
+    simp[loadElimBoundaryProvenanceTheory.le_analyze_accumulating_fixpoint] >>
+  drule_all le_static_path_presence_generation >> strip_tac
+  >- (`fn_reachable fn gb.bb_label` by
+        (irule entry_path_member_reachable >>
+         qexistsl [`HD path`, `path`] >> simp[EL_MEM]) >>
+      drule_all le_generator_key_variable_available >> strip_tac >>
+      disj1_tac >> irule le_path_available_earlier >> metis_tac[]) >>
+  `MEM inst bb.bb_instructions` by metis_tac[MEM_TAKE] >>
+  drule_all le_generator_key_variable_available >> strip_tac >>
+  `(?k db di. k < LENGTH path - 1 /\ MEM db fn.fn_blocks /\
+      db.bb_label = EL k path /\ MEM di db.bb_instructions /\ MEM v di.inst_outputs) \/
+    (?i. i < n /\ MEM v (EL i bb.bb_instructions).inst_outputs)` by
+    (irule le_path_available_current >> metis_tac[])
+  >- metis_tac[] >>
+  disj2_tac >> qexists `i` >> simp[] >> qexists `n` >> simp[]
+QED

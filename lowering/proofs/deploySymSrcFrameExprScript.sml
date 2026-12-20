@@ -1,6 +1,7 @@
 Theory deploySymSrcFrameExpr
 Ancestors
-  deploySymSrcBlockFrame deploySymSrcFrameExprHelpers exprLowering exprCallBounds
+  deploySymSrcBlockFrame deploySymSrcFrameExprHelpers deploySymSrcFrameABI
+  exprLowering exprCallBounds
   emitHelper compileEnv builtinAbi builtinBytes context symbolicSourceCompilerFrame
   symbolicSourceBoolChainFrame symbolicSourceCompilerBuiltinFrame[qualified]
 
@@ -139,11 +140,7 @@ Proof
       rpt strip_tac >> simp[deploy_blocks_frame_equation] >>
       gvs[pairTheory.ELIM_UNCURRY, deploy_blocks_frame_equation])
   >~ [`compile_builtin_dispatch_body _ _ _ _ Shift _`]
-  >- (`!x y sx sy. deploy_blocks_frame (compile_shift x y sx sy)` by
-        (rpt gen_tac >>
-         irule (specialize_frame symbolicSourceCompilerBuiltinFrameTheory.symbolic_frame_shift) >>
-         simp[]) >>
-      `compile_builtin_dispatch_body cfn cenv ret_ty ty Shift args =
+  >- (`compile_builtin_dispatch_body cfn cenv ret_ty ty Shift args =
          comp_bind (lower_value cfn cenv (expr_type (HD args)) (HD args))
            (\v. comp_bind (lower_value cfn cenv (expr_type (EL 1 args)) (EL 1 args))
              (\n st. as_stack_val ret_ty

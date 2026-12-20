@@ -41,9 +41,7 @@ val intro = if public then ""
        \`call_premises_deployed` relates the deployed and entry premises \
        \to source typing, call state and initial storage validity."
 
-val exporterInfo = if exporterRevision = "" then
-  " The pinned exporter may show a helper's defining equations under the first function \
-  \in its mutual-recursion block."
+val exporterInfo = if exporterRevision = "" then ""
   else " Dossier exporter patch `" ^ exporterRevision ^ "`."
 
 val boundaryStops =

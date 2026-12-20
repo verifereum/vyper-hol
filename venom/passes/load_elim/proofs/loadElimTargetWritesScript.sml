@@ -84,21 +84,6 @@ Proof
   simp[SUBSET_DEF] >> metis_tac[]
 QED
 
-Theorem le_collected_transformed_output_fresh:
-  ~MEM pa.pa_phi_out (fn_all_vars fn) /\
-  MEM pa (FST (collect_phi_actions su m ctx cfg result original fn)) /\
-  MEM bb fn.fn_blocks /\ MEM inst bb.bb_instructions ==>
-  ~MEM pa.pa_phi_out (load_elim_inst ctx actions ll inst).inst_outputs
-Proof
-  strip_tac >>
-  mp_tac le_transformed_outputs_subset >> simp[SUBSET_DEF] >>
-  strip_tac >> strip_tac >>
-  `MEM pa.pa_phi_out inst.inst_outputs` by metis_tac[] >>
-  qpat_x_assum `~MEM _ (fn_all_vars fn)` mp_tac >>
-  simp[cfgTransformTheory.fn_all_vars_def, MEM_FLAT, MEM_MAP, PULL_EXISTS] >>
-  metis_tac[]
-QED
-
 Theorem le_collected_other_join_phi_fresh:
   wf_function fn /\ le_configured_context ctx /\
   ~MEM pa.pa_phi_out (fn_all_vars fn) /\

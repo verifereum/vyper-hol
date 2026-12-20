@@ -23,6 +23,27 @@ Proof
   Cases_on `past` >> gvs[]
 QED
 
+Theorem le_occ_prefix_phi_split:
+  !C fn s0 es i s. le_occ_prefix C fn s0 es i s ==>
+  !pre bb u p suffix. es = pre ++ PhiOcc bb u p :: suffix ==>
+  ?j. le_occ_prefix C fn s0 (pre ++ [PhiOcc bb u p]) j
+    (p with vs_inst_idx := phi_prefix_length bb.bb_instructions)
+Proof
+  ho_match_mp_tac le_occ_prefix_strongind >> rpt conj_tac
+  >- (rpt gen_tac >> strip_tac >> Cases_on `pre` >> simp[] >>
+      metis_tac[cj 1 le_occ_prefix_rules])
+  >- (rpt gen_tac >> strip_tac >> rpt gen_tac >>
+      simp[APPEND_EQ_APPEND] >> strip_tac
+      >- (Cases_on `l` >> gvs[] >> metis_tac[]) >>
+      Cases_on `l` >> gvs[]) >>
+  rpt gen_tac >> strip_tac >> rpt gen_tac >>
+  simp[APPEND_EQ_APPEND] >> strip_tac
+  >- (Cases_on `l` >> gvs[] >> metis_tac[]) >>
+  Cases_on `l` >> gvs[] >>
+  Cases_on `t` >> gvs[] >>
+  metis_tac[cj 3 le_occ_prefix_rules, APPEND, APPEND_ASSOC]
+QED
+
 Theorem le_occ_prefix_step_before:
   !C fn s0 es i s. le_occ_prefix C fn s0 es i s ==>
   !bb n fuel pre post. MEM (StepOcc bb n fuel pre post) es ==>

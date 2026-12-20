@@ -5,6 +5,7 @@ Ancestors
   loadElimActionFreshness
   passSharedDefs simplifyCfgLabelProps dfgAnalysisProps dfgDefs venomWf venomWfProps
   loadElimBPEmpty loadElimKeyReadOperational basePtrDefs loadElimAssignSemantics
+  loadElimRootDominance concretizeAnalysisScan basePtrConvergenceTransfer
   cfgTransform cfgTransformProofs venomFnInstsProofs venomExecProps venomState venomInst
   finite_map list pred_set
 
@@ -139,6 +140,112 @@ Proof
   simp[normalize_operand_def]
 QED
 
+Triviality le_copy_graph_allocation_stop:
+  normalize_operand graph visited (Var u) = Var v /\
+  MEM (Ptr (Allocation aid) off) (bp_get_ptrs bp v) /\
+  (!x. bp_get_ptrs bp x <> [] ==>
+    dfg_get_def graph x = dfg_get_def (dfg_build_function fn) x) /\
+  (case dfg_get_def graph u of NONE => T
+   | SOME di => di.inst_opcode <> ASSIGN \/ LENGTH di.inst_operands <> 1) ==>
+  normalize_operand (dfg_build_function fn) visited (Var u) = Var v /\
+  ?x. Var u = Var x /\ bp_get_ptrs bp x = bp_get_ptrs bp v
+Proof
+  Cases_on `dfg_get_def graph u` >> strip_tac
+  >- (`v = u` by
+        (qpat_x_assum `normalize_operand graph _ _ = _` mp_tac >>
+         simp[Once normalize_operand_def, GSYM dfg_get_def_def]) >>
+      `bp_get_ptrs bp u <> []` by metis_tac[MEM] >>
+      `dfg_get_def (dfg_build_function fn) u = NONE` by metis_tac[] >>
+      simp[Once normalize_operand_def, GSYM dfg_get_def_def]) >>
+  rename1 `dfg_get_def graph u = SOME di` >>
+  `di.inst_opcode <> ASSIGN \/ LENGTH di.inst_operands <> 1` by fs[] >>
+  `v = u` by
+    (qpat_x_assum `normalize_operand graph _ _ = _` mp_tac >>
+     simp[Once normalize_operand_def, GSYM dfg_get_def_def] >>
+     Cases_on `di.inst_operands` >> fs[] >> Cases_on `t` >> fs[]) >>
+  `bp_get_ptrs bp u <> []` by metis_tac[MEM] >>
+  `dfg_get_def (dfg_build_function fn) u = SOME di` by metis_tac[] >>
+  simp[Once normalize_operand_def, GSYM dfg_get_def_def] >>
+  Cases_on `di.inst_operands` >> fs[] >> Cases_on `t` >> fs[]
+QED
+
+Theorem le_copy_graph_normalize_allocation:
+  !graph visited op v.
+    wf_function fn /\ fn_inst_wf fn /\ le_reachable_ssa fn /\
+    MEM bb fn.fn_blocks /\ MEM i bb.bb_instructions /\ fn_reachable fn bb.bb_label /\
+    bp = bp_analyze (cfg_analyze fn) fn /\ le_load_copy_graph ctx fn graph /\
+    (!u. bp_get_ptrs bp u <> [] ==>
+      dfg_get_def graph u = dfg_get_def (dfg_build_function fn) u) /\
+    (!u. op = Var u ==> def_available_at fn bb (SOME i) u) /\
+    (!u src di.
+      def_available_at fn bb (SOME i) u /\
+      FLOOKUP graph.dfg_defs u = SOME di /\ di.inst_opcode = ASSIGN /\
+      di.inst_operands = [Var src] /\
+      dfg_get_def (dfg_build_function fn) u <> SOME di ==>
+      !off. ~MEM (Ptr (Allocation aid) off) (bp_get_ptrs bp src)) /\
+    normalize_operand graph visited op = Var v /\
+    MEM (Ptr (Allocation aid) off) (bp_get_ptrs bp v) ==>
+    normalize_operand (dfg_build_function fn) visited op = Var v /\
+    ?u. op = Var u /\ bp_get_ptrs bp u = bp_get_ptrs bp v
+Proof
+  recInduct normalize_operand_ind >> rpt conj_tac
+  >- (rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
+      Cases_on `MEM v visited`
+      >- (gvs[Once normalize_operand_def] >> simp[Once normalize_operand_def]) >>
+      Cases_on `FLOOKUP dfg.dfg_defs v`
+      >- (match_mp_tac (Q.INST [`graph` |-> `dfg`, `bp` |-> `bp`,
+          `aid` |-> `aid`, `off` |-> `off`] le_copy_graph_allocation_stop) >>
+          simp[dfg_get_def_def]) >>
+      rename1 `FLOOKUP dfg.dfg_defs v = SOME di` >>
+      reverse (Cases_on `di.inst_opcode = ASSIGN`)
+      >- (match_mp_tac (Q.INST [`graph` |-> `dfg`, `bp` |-> `bp`,
+          `aid` |-> `aid`, `off` |-> `off`] le_copy_graph_allocation_stop) >>
+          simp[dfg_get_def_def]) >>
+      Cases_on `di.inst_operands`
+      >- (match_mp_tac (Q.INST [`graph` |-> `dfg`, `bp` |-> `bp`,
+          `aid` |-> `aid`, `off` |-> `off`] le_copy_graph_allocation_stop) >>
+          simp[dfg_get_def_def]) >>
+      reverse (Cases_on `t`)
+      >- (match_mp_tac (Q.INST [`graph` |-> `dfg`, `bp` |-> `bp`,
+          `aid` |-> `aid`, `off` |-> `off`] le_copy_graph_allocation_stop) >>
+          simp[dfg_get_def_def]) >>
+      `normalize_operand dfg visited (Var v) = normalize_operand dfg (v::visited) h` by
+        (SIMP_TAC (srw_ss()) [Once normalize_operand_def] >> simp[]) >>
+      qpat_assum `normalize_operand dfg visited (Var v) = normalize_operand dfg (v::visited) h`
+        (fn eq => qpat_x_assum `normalize_operand dfg visited (Var v) = Var _`
+           (assume_tac o REWRITE_RULE [eq])) >>
+      Cases_on `h`
+      >- (qpat_x_assum `normalize_operand dfg (v::visited) (Lit _) = Var _` mp_tac >>
+          simp[Once normalize_operand_def])
+      >- suspend "assign" >>
+      qpat_x_assum `normalize_operand dfg (v::visited) (Label _) = Var _` mp_tac >>
+      simp[Once normalize_operand_def]) >>
+  simp[normalize_operand_def]
+QED
+
+Resume le_copy_graph_normalize_allocation[assign]:
+  rename1 `di.inst_operands = [Var src]` >>
+  rename1 `normalize_operand dfg (v::visited) (Var src) = Var dst` >>
+  `def_available_at fn bb (SOME i) v` by metis_tac[] >>
+  `def_available_at fn bb (SOME i) src` by
+    (irule le_copy_graph_source_available >> metis_tac[]) >>
+  `normalize_operand (dfg_build_function fn) (v::visited) (Var src) = Var dst /\
+   ?u. Var src = Var u /\ bp_get_ptrs bp u = bp_get_ptrs bp dst` by
+    (first_x_assum (qspecl_then [`di`, `Var src`, `[]`] mp_tac) >>
+     impl_tac >- simp[] >> disch_then (qspec_then `dst` mp_tac) >> gvs[] >> metis_tac[]) >>
+  `dfg_get_def (dfg_build_function fn) v = SOME di` by metis_tac[] >>
+  `di.inst_outputs = [v]` by
+    (drule dfg_build_function_correct >> strip_tac >>
+     `inst_wf di` by (qpat_x_assum `fn_inst_wf fn` mp_tac >> simp[fn_inst_wf_def] >> metis_tac[fn_insts_mem_block]) >>
+     fs[inst_wf_def] >> Cases_on `di.inst_outputs` >> gvs[] >>
+     Cases_on `t` >> gvs[]) >>
+  conj_tac
+  >- (fs[dfg_get_def_def] >> simp[Once normalize_operand_def]) >>
+  `ssa_form fn` by metis_tac[le_reachable_ssa_unique] >>
+  metis_tac[le_bp_available_assign_ptrs]
+QED
+Finalise le_copy_graph_normalize_allocation
+
 Theorem le_copy_graph_output_source_available:
   wf_function fn /\ fn_inst_wf fn /\ le_reachable_ssa fn /\
   le_load_copy_graph ctx fn graph /\
@@ -268,7 +375,7 @@ Resume le_copy_graph_normalize_phi_sinks[sink]:
   `~MEM v visited /\ ~MEM (rename v) (v::visited)` by
     (fs[EVERY_MEM] >> metis_tac[]) >>
   `normalize_operand dfg visited (Var v) = Var v` by
-    (Cases_on `FLOOKUP dfg.dfg_defs v` >> simp[Once normalize_operand_def]) >>
+    (Cases_on `FLOOKUP dfg.dfg_defs v` >> fs[Once normalize_operand_def]) >>
   simp[Once normalize_operand_def] >>
   Cases_on `FLOOKUP live.dfg_defs (rename v)` >> simp[Once normalize_operand_def]
 QED
@@ -423,6 +530,61 @@ Resume le_visit_graph_cases[load]:
 QED
 Finalise le_visit_graph_cases
 
+Theorem le_analyzed_read_output_untracked:
+  ssa_form original /\ MEM i (fn_insts original) /\
+  MEM i.inst_opcode [MLOAD; SLOAD; TLOAD; CALLDATALOAD; DLOAD] /\
+  i.inst_outputs = [v] ==>
+  bp_get_ptrs (bp_analyze (cfg_analyze original) original) v = []
+Proof
+  CCONTR_TAC >> fs[] >>
+  `i.inst_opcode <> PHI /\ i.inst_opcode <> BUMP` by simp[] >>
+  `bp_inst_output i = SOME v` by simp[bp_inst_output_def, inst_output_def] >>
+  drule_all (SIMP_RULE (srw_ss()) [] (Q.INST [`bp` |->
+    `bp_analyze (cfg_analyze original) original`, `cfg` |-> `cfg_analyze original`,
+    `fn` |-> `original`] le_bp_analyze_nonphi_write)) >> strip_tac >>
+  qpat_x_assum `bp_write _ _ _` mp_tac >> simp[Once bp_write_cases] >>
+  gvs[]
+QED
+
+Theorem le_analyzed_load_output_untracked:
+  ssa_form original /\ le_configured_context ctx /\
+  ctx.lctx_bp = bp_analyze (cfg_analyze original) original /\
+  MEM i (fn_insts original) /\ i.inst_opcode = ctx.lctx_config.lc_load /\
+  i.inst_outputs = [v] ==>
+  bp_get_ptrs ctx.lctx_bp v = []
+Proof
+  strip_tac >> simp[] >> irule le_analyzed_read_output_untracked >> simp[] >>
+  qexists `i` >>
+  gvs[le_configured_context_def, memory_config_def, storage_config_def,
+      transient_config_def, calldataload_config_def, dload_config_def]
+QED
+
+Theorem le_analyzed_tracked_var_source:
+  ssa_form fn /\ bp_get_ptrs (bp_analyze (cfg_analyze fn) fn) v <> [] ==>
+  MEM v (fn_all_vars fn)
+Proof
+  strip_tac >> drule_all le_bp_analyze_scanned_output >> strip_tac >>
+  drule bp_scan_insts_member >> simp[fn_insts_def, fn_insts_blocks_mem] >>
+  metis_tac[inst_output_in_fn_all_vars]
+QED
+
+Theorem le_visit_preserves_tracked_defs:
+  ctx.lctx_config.lc_load <> ASSIGN /\ ctx.lctx_config.lc_load <> INVOKE /\
+  (!v. i.inst_opcode = ctx.lctx_config.lc_load /\ i.inst_outputs = [v] ==>
+    bp_get_ptrs ctx.lctx_bp v = []) /\
+  (!v. bp_get_ptrs ctx.lctx_bp v <> [] ==> MEM v su.irs_used_vars) /\
+  load_elim_visit_inst ctx cfg result m lbl (actions,su,live,insts) (n,i) =
+    (actions',su',live',insts') ==>
+  !v. bp_get_ptrs ctx.lctx_bp v <> [] ==>
+    MEM v su'.irs_used_vars /\ dfg_get_def live' v = dfg_get_def live v
+Proof
+  strip_tac >> drule_all le_visit_graph_cases >> strip_tac >> simp[] >>
+  qx_gen_tac `u` >> strip_tac >>
+  `u <> v` by metis_tac[] >>
+  simp[dfg_get_def_def, dfg_add_defs_def, FLOOKUP_UPDATE] >>
+  metis_tac[]
+QED
+
 Theorem le_load_copy_graph_singleton:
   le_load_copy_graph ctx fn graph /\
   MEM bb fn.fn_blocks /\ n < LENGTH bb.bb_instructions /\
@@ -509,8 +671,9 @@ Resume le_visit_copy_graph[phi]:
 QED
 Finalise le_visit_copy_graph
 
-Triviality le_empty_segment_graph_independent:
-  (!v. bp_get_ptrs bp v = []) ==>
+Triviality le_segment_graph_agreement:
+  (!v. addr = Var v ==> bp_get_ptrs bp v = [] \/
+    !u. bp_get_ptrs bp u <> [] ==> dfg_get_def live u = dfg_get_def graph u) ==>
   bp_segment_from_ops live bp
     <|iao_ofst := addr;
       iao_size := SOME (Lit (n2w (addr_space_word_scale space)));
@@ -520,12 +683,15 @@ Triviality le_empty_segment_graph_independent:
       iao_size := SOME (Lit (n2w (addr_space_word_scale space)));
       iao_max_size := SOME (Lit (n2w (addr_space_word_scale space)))|>
 Proof
-  strip_tac >>
-  `bp_ptr_from_op bp addr = NONE` by metis_tac[le_bp_empty_ptr_from_op] >>
-  Cases_on `addr` >> gvs[bp_segment_from_ops_def]
+  Cases_on `addr`
+  >- simp[bp_segment_from_ops_def]
+  >- (simp[] >> strip_tac
+      >- simp[bp_segment_from_ops_def, bp_ptr_from_op_def] >>
+      irule le_segment_tracked_defs_congruent >> simp[]) >>
+  simp[bp_segment_from_ops_def]
 QED
 
-Triviality le_phi_sink_normalize_present:
+Theorem le_phi_sink_normalize_present:
   le_phi_sink_graph graph live names rename /\
   (!v. addr = Var v ==> v IN names) /\
   (!v. normalize_operand live [] addr = Var v ==> v IN names) ==>
@@ -540,8 +706,9 @@ Proof
   metis_tac[]
 QED
 
-Theorem le_empty_read_key_phi_sinks:
-  (!v. bp_get_ptrs bp v = []) /\
+Theorem le_read_key_phi_sinks:
+  (!v. addr = Var v ==> bp_get_ptrs bp v = [] \/
+    !u. bp_get_ptrs bp u <> [] ==> dfg_get_def live u = dfg_get_def graph u) /\
   MEM (i.inst_opcode,space)
     [(MLOAD,AddrSp_Memory); (SLOAD,AddrSp_Storage); (TLOAD,AddrSp_Transient);
      (CALLDATALOAD,AddrSp_Calldata); (DLOAD,AddrSp_Data)] /\
@@ -565,14 +732,15 @@ Proof
      (CALLDATALOAD,AddrSp_Calldata)]` by gvs[] >>
   drule_all le_configured_read_location >> strip_tac >>
   `bp_get_read_location live bp i space = bp_get_read_location graph bp i space` by
-    (simp[] >> irule le_empty_segment_graph_independent >> simp[]) >>
+    (simp[] >> irule le_segment_graph_agreement >> simp[]) >>
   qpat_x_assum `!v. load_get_read_key _ _ _ _ _ = _ ==> _` mp_tac >>
   simp[load_get_read_key_def] >> IF_CASES_TAC >> simp[] >> strip_tac >>
   irule le_phi_sink_normalize_present >> metis_tac[]
 QED
 
-Theorem le_empty_write_key_phi_sinks:
-  (!v. bp_get_ptrs bp v = []) /\
+Theorem le_write_key_phi_sinks:
+  (!v. addr = Var v ==> bp_get_ptrs bp v = [] \/
+    !u. bp_get_ptrs bp u <> [] ==> dfg_get_def live u = dfg_get_def graph u) /\
   MEM (i.inst_opcode,space)
     [(MSTORE,AddrSp_Memory); (SSTORE,AddrSp_Storage); (TSTORE,AddrSp_Transient)] /\
   i.inst_operands = [addr;value] /\ le_phi_sink_graph graph live names rename /\
@@ -586,7 +754,7 @@ Proof
   `use_memloc_for_write space` by gvs[use_memloc_for_write_def] >>
   drule_all le_configured_write_location >> strip_tac >>
   `bp_get_write_location live bp i space = bp_get_write_location graph bp i space` by
-    (simp[] >> irule le_empty_segment_graph_independent >> simp[]) >>
+    (simp[] >> irule le_segment_graph_agreement >> simp[]) >>
   qpat_x_assum `!v. load_get_write_key _ _ _ _ _ = _ ==> _` mp_tac >>
   simp[load_get_write_key_def] >> IF_CASES_TAC >> simp[] >>
   strip_tac >> irule le_phi_sink_normalize_present >> metis_tac[]
