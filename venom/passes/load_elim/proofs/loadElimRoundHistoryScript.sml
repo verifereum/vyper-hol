@@ -2049,6 +2049,30 @@ Resume le_round_history_on_original_prefix[step_cut_block]:
 QED
 Finalise le_round_history_on_original_prefix
 
+Theorem le_round_alignment_from_history:
+  (!ob bb. MEM ob original.fn_blocks /\ MEM bb fn.fn_blocks /\ ob.bb_label = bb.bb_label ==>
+    LENGTH ob.bb_instructions <= LENGTH bb.bb_instructions) /\
+  (!bb tb. MEM bb fn.fn_blocks /\ MEM tb out.fn_blocks /\ bb.bb_label = tb.bb_label ==>
+    LENGTH bb.bb_instructions <= LENGTH tb.bb_instructions) /\
+  le_round_alignment C original fn s0 H /\
+  (!tes j t. le_occ_prefix C out s0 tes j t ==>
+    (?es i s. le_occ_prefix C fn s0 es i s /\
+      LIST_REL (le_round_history_pair fn out G) es tes /\
+      le_round_position fn out G s t) \/
+    le_round_executed_cut C original out s0 s0 (H UNION G) tes) ==>
+  le_round_alignment C original out s0 (H UNION G)
+Proof
+  strip_tac >> rpt gen_tac >> strip_tac >>
+  qpat_assum `!tes j t. le_occ_prefix C out s0 tes j t ==> _` drule >>
+  disch_then (DISJ_CASES_THEN2 strip_assume_tac strip_assume_tac)
+  >- (rename1 `le_occ_prefix C fn s0 middle mi ms` >>
+      match_mp_tac (Q.INST [`fn` |-> `fn`, `es` |-> `middle`,
+        `i` |-> `mi`, `s` |-> `ms`] le_round_alignment_at_pair) >>
+      rpt conj_tac >> FIRST [first_assum ACCEPT_TAC, metis_tac[]]) >>
+  qexistsl [`oes`, `oi`, `os`, `cut`, `j`, `r`] >>
+  rpt conj_tac >> FIRST [first_assum ACCEPT_TAC, metis_tac[]]
+QED
+
 Theorem le_round_alignment_trans:
   (!ob bb. MEM ob original.fn_blocks /\ MEM bb fn.fn_blocks /\ ob.bb_label = bb.bb_label ==>
     LENGTH ob.bb_instructions <= LENGTH bb.bb_instructions) /\
