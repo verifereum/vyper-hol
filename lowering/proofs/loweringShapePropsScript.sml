@@ -7284,7 +7284,7 @@ Resume compile_stage_intcall_args_shape_mode[buffer]:
   qx_gen_tac `rest` >> simp[] >> irule shape_step_return_mode >>
   simp[Abbr `HeadFrame`, Abbr `ValFrame`, Abbr `P`]
 QED
-Finalise compile_stage_intcall_args_shape_mode[local]
+Finalise compile_stage_intcall_args_shape_mode
 
 Theorem compile_materialize_vv_shape_under_mode:
   shape_mode_stable static R ==>
