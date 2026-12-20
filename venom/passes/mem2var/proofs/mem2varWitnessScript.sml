@@ -229,7 +229,7 @@ QED
 (* Evaluate the block one instruction at a time. Loaded data and the
    revert-forwarding test are irrelevant to this witness's pointer checks. *)
 val eval_ptr_witness = CONV_TAC (computeLib.RESTR_EVAL_CONV
-  [``ptr_safe_block F``, ``ptr_inst_ok``, ``mload``,
+  [``ptr_safe_block``, ``ptr_inst_ok``, ``mload``,
    ``contextCodegenRel$in_revert_forward``]);
 
 val check_ptr_witness = simp[ptr_inst_ok_def] >> eval_ptr_witness >>

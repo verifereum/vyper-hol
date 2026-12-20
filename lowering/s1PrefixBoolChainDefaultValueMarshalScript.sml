@@ -26,5 +26,5 @@ Proof
   simp[compile_stage_intcall_args_def, comp_bind_def, comp_return_def,
        unwrap_value_def] >>
   strip_tac >> gvs[] >>
-  rpt strip_tac >> irule (CONJUNCT1 gas_origin_ptr_path_rules) >> simp[]
+  rpt strip_tac >> irule (cj 1 gas_origin_ptr_path_rules) >> simp[]
 QED

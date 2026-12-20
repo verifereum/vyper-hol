@@ -19,7 +19,8 @@ Proof
   >- (irule (cj 2 gas_origin_ptr_focus_rules) >> metis_tac[])
   >- (rewrite_tac[GSYM APPEND_ASSOC] >>
       irule (cj 2 gas_origin_ptr_focus_rules) >> metis_tac[])
-  >> irule (cj 3 gas_origin_ptr_focus_rules) >> metis_tac[]
+  >> irule (cj 3 gas_origin_ptr_focus_rules) >>
+  simp[ptrDisciplineTheory.callee_entry_taint_false] >> metis_tac[]
 QED
 
 Triviality indexed_site_prepend_focus:
