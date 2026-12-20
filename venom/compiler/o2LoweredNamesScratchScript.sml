@@ -62,6 +62,23 @@ Proof
   cheat
 QED
 
+(* 2d. 2c at the inliner's input: the first three pre-walk stages keep
+   ctx_fn_names (run_pipeline_stage_structural, venomPipelineRunnerProps:114),
+   and ctx_fn_names is MAP fn_name. *)
+Theorem o2_inline_input_no_inl_fn_names:
+  !deploy mods exps rp runtime_bc unit u s.
+    ^lowering_succeeds deploy mods exps rp runtime_bc unit /\
+    run_pipeline_stages rp
+      [PS_MapFunctions [CFP_Simple VP_SimplifyCFG];
+       PS_MapFunctions [CFP_Simple VP_InternalReturnCopyForwarding;
+                        CFP_Simple VP_ReadonlyInvokeArgCopyForwarding];
+       PS_MapFunctions [CFP_Simple VP_DretDesugar]] unit
+      (init_ir_supply unit) = SOME (u,s) ==>
+    EVERY (\fn. ~isPREFIX "inl" fn.fn_name) u.cu_context.ctx_functions
+Proof
+  cheat
+QED
+
 (* 3a. Each pre-walk stage keeps conjunct 14, with no hypothesis. *)
 Theorem o2_pre_walk_stage_no_alloca_names:
   !rp threshold stage unit supply unit' supply'.
