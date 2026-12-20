@@ -1,6 +1,6 @@
 Theory loadElimKeyRead
 Ancestors
-  loadElimDefs memLocDefs venomState venomEffects words list
+  loadElimDefs memLocDefs venomState venomEffects words list finite_map arithmetic
 
 (* Address resolution is partial: a fixed location must describe exactly one
    word of the selected address space, at a representable address. *)
@@ -123,4 +123,63 @@ Theorem le_key_address_location_transport:
   le_key_address space (LK_Loc ml) t = le_key_address space (LK_Loc ml) s
 Proof
   simp[le_key_address_def]
+QED
+
+Definition le_key_address_at_def:
+  (le_key_address_at site space (LK_Op op) s =
+     OPTION_MAP w2n (eval_operand op s)) /\
+  (le_key_address_at site space (LK_Loc ml) s =
+     case (ml.ml_offset, ml.ml_size, ml.ml_alloca) of
+       (SOME off, SOME sz, NONE) =>
+         if sz = addr_space_word_scale space /\ off < dimword (:256)
+         then SOME off else NONE
+     | (SOME off, SOME sz, SOME (Allocation aid)) =>
+         OPTION_BIND (site aid) (\p.
+           let a = FST p + off in
+           if sz = addr_space_word_scale space /\ a < dimword (:256)
+           then SOME a else NONE)
+     | _ => NONE)
+End
+
+Definition le_key_read_at_def:
+  le_key_read_at site space key s =
+    OPTION_BIND (le_key_address_at site space key s) (\a. le_read_address space a s)
+End
+
+Theorem le_key_read_at_allocas[simp]:
+  le_key_read_at (FLOOKUP s.vs_allocas) space key s = le_key_read space key s
+Proof
+  `le_key_address_at (FLOOKUP s.vs_allocas) space key s = le_key_address space key s` by
+    (Cases_on `key` >>
+     simp[le_key_address_at_def, le_key_address_def, memloc_runtime_region_def] >>
+     rpt (BasicProvers.TOP_CASE_TAC >> fs[]) >>
+     gvs[AllCaseEqs(), arithmeticTheory.ADD_COMM]) >>
+  simp[le_key_read_at_def, le_key_read_def] >>
+  Cases_on `le_key_address space key s` >> simp[]
+QED
+
+Definition le_rooted_key_def:
+  (le_rooted_key space (LK_Op op) = T) /\
+  (le_rooted_key space (LK_Loc ml) <=>
+    ml.ml_size = SOME (addr_space_word_scale space) /\
+    ?off. ml.ml_offset = SOME off /\ off < dimword (:256))
+End
+
+Theorem le_key_address_at_same_location:
+  (!aid. ml.ml_alloca = SOME (Allocation aid) ==> sites' aid = sites aid) ==>
+  le_key_address_at sites' space (LK_Loc ml) t =
+  le_key_address_at sites space (LK_Loc ml) s
+Proof
+  simp[le_key_address_at_def] >> strip_tac >>
+  rpt (BasicProvers.TOP_CASE_TAC >> gvs[])
+QED
+
+Theorem le_key_address_at_bound_location:
+  ml.ml_offset = SOME d /\ ml.ml_size = SOME (addr_space_word_scale space) /\
+  ml.ml_alloca = SOME (Allocation aid) /\ sites aid = SOME (b,z) /\
+  w2n (w:256 word) = b + d ==>
+  le_key_address_at sites space (LK_Loc ml) s = SOME (w2n w)
+Proof
+  strip_tac >> `b + d < dimword (:256)` by metis_tac[w2n_lt] >>
+  simp[le_key_address_at_def]
 QED

@@ -63,7 +63,9 @@ Ancestors
   o2MiddleStretch
   o2FrameRunner
   (* memory passes *)
-  loadElim
+  loadElim o2DynRootsDefs loadElimRootDominance loadElimFrameVisits loadElimTableRootFresh
+  loadElimDynArith loadElimTraceOccurrences loadElimDynRooted
+  o2HistoryTraceBridge loadElimStaticRooted
   deadStoreElim
   memoryCopyElision
   mmSsaCarries
