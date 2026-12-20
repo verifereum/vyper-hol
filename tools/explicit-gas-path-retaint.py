@@ -12,13 +12,35 @@ import subprocess
 RELATIONS = """
 gas_path_ptr gas_path_ptr_edge gas_origin_ptr_path gas_origin_ptr_edge gas_origin_ptr_focus
 inst_seq_ptr
+pullback_at pullback_cases pullback_or_stopped ptr_run_ok
+pulls_back pulls_back_plain boundary_run_ok boundary_union_ok
+ptr_discipline_of src_inv_of
 gas_outcome_full gas_outcome_full_mods
 typed_copy_origin_ptr_entry
 stmt_frag_full stmt_frag_full_mods
 """.split()
 
 # The singleton outcome forwards the mode to the linked outcome.
-MODE_DECLARATIONS = {
+DRIVER_MODE_DECLARATIONS = {
+    "pullback_at_def",
+    "pullback_cases_def",
+    "pullback_or_stopped_def",
+    "ptr_run_ok_def",
+    "pulls_back_def",
+    "pulls_back_plain_def",
+    "boundary_run_ok_def",
+    "boundary_union_ok_def",
+    "ptr_discipline_of_def",
+    "src_inv_of_def",
+    "frame_pullback_rel",
+    "driver_ptr_run_carry",
+    "driver_ptr_run_carry_plain",
+    "ptr_discipline_of_fn_ptr_ok",
+    "ptr_discipline_of_run_ok",
+    "src_inv_of_o2_defs",
+}
+
+MODE_DECLARATIONS = DRIVER_MODE_DECLARATIONS | {
     "gas_outcome_full_mods_def",
     "gas_outcome_full_singleton_def",
     "inst_seq_ptr_def",

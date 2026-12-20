@@ -265,7 +265,7 @@ Theorem abi_decoder_bytestring_reflected_total:
   eval_operand base_op s = SOME (n2w b) /\
   eval_operand hi s = SOME (n2w h) /\
   eval_operand dst s = SOME (n2w d) /\
-  b+h < dimword (:256) /\ n+32 < dimword (:256) /\
+  b+h < dimword (:256) /\ p+32+n < dimword (:256) /\
   d+(32+32*((n+31) DIV 32)) < dimword (:256) /\
   (b+h <= d \/ d+(32+32*((n+31) DIV 32)) <= b) /\
   mem_bytes_at (b+p) (h-p) s.vs_memory = bs /\ fresh_vars_wrt st s ==>

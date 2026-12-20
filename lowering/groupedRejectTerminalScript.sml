@@ -4,7 +4,7 @@ Ancestors
   ptrDiscipline fragGasOriginPtr list fragExec fragGasOrigin fragGasPath fragGasPathPtr
   gasEvents ptrSafeRun oracleExecProps pred_set opcodeClass venomExecSemantics venomInst
   venomState callRejectMemory[ignore_grammar] venomExecProofs compileEnv vyperContext finite_map
-  rich_list words pair arithmetic relation vyperAST
+  rich_list words pair arithmetic relation vyperAST decodeStopReach decodeAbortBlock
 Libs
   runtimeDefaultRejectSyntaxLib
 
@@ -147,7 +147,8 @@ Proof
   gvs[pairTheory.PAIR_EQ, exit_result_def]
   >- (disj2_tac >> qexistsl_tac [`s`,`G`,`tn`,`[]`] >> simp[gas_origin_ptr_path_rules])
   >- suspend "continue"
-  >> suspend "abort"
+  >- suspend "abort"
+  >> suspend "decode_stop"
 QED
 
 Resume entry_replay_default_through_cut[continue]:
@@ -213,6 +214,27 @@ Resume entry_replay_default_through_cut[abort]:
   qpat_x_assum `r = Abort Revert_abort z` SUBST_ALL_TAC >>
   disj1_tac >> qexistsl_tac [`z`,`G'`,`tn'`,`MAP (K F) marks`] >>
   simp[] >> metis_tac[cj 3 gas_origin_ptr_path_rules]
+QED
+
+Resume entry_replay_default_through_cut[decode_stop]:
+  `~s.vs_halted` by
+    (qpat_x_assum `gas_path _ _ _ _ _` mp_tac >>
+     simp[Once gas_path_cases, gas_path_edge_def] >> metis_tac[]) >>
+  Cases_on `at_cut s`
+  >- (disj2_tac >> qexistsl_tac [`s`,`G`,`tn`,`[]`] >> simp[gas_origin_ptr_path_rules]) >>
+  drule_all decode_stop_at_block >> strip_tac >>
+  `post.vs_returndata = []` by
+    (mp_tac (Q.INST [`tb` |-> `bb`, `ctx` |-> `ctx`, `fuel` |-> `fuel`]
+       decode_abort_prefix_block_replay) >>
+     simp[] >> strip_tac >>
+     rename1 `exec_block fuel ctx bb s = Abort Revert_abort final` >>
+     qpat_x_assum `run_from fuel ctx fn s = Abort Revert_abort post` mp_tac >>
+     simp[run_from_def] >>
+     qpat_x_assum `final = revert_state _` (mp_tac o Q.AP_TERM `\t. t.vs_returndata`) >>
+     simp[revert_state_def, set_returndata_def] >> metis_tac[]) >>
+  disj1_tac >> qexistsl_tac [`post`,`G'`,`tn'`,`[]`] >> simp[] >>
+  gen_tac >> irule (cj 4 gas_origin_ptr_path_rules) >>
+  simp[] >> metis_tac[]
 QED
 
 Finalise entry_replay_default_through_cut

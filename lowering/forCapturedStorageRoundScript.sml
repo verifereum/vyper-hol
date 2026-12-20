@@ -19,6 +19,7 @@ Ancestors
   bodySim gasExplicitSites bodyFullForExprCut
   forCapturedStorageStagesMods forStorageBodyLandMods forBodyLandOutcomeMods
   gasOutcomeFullBindMods gasOutcomeInitialDomainMods bodyInvCodeProps
+  gasOriginGhostSitePlacement[qualified]
 
 Theorem for_captured_storage_nil_full_frame:
   local_ptrs_reserved c0 sa0 /\
@@ -380,6 +381,7 @@ Theorem for_captured_storage_backedge[local]:
   p <> idx /\ p <> out /\
   (!x. lvo = Var x ==> x <> idx /\ x <> out) /\
   (!x. bop = Var x ==> x <> idx /\ x <> out) /\
+  ghost_sites_placed ctx G s /\
   (keep_ctor ==> ctor_immutable_kept lo accs c0 cx sF tnF s tn) /\
   k < len /\ body_stmts_full_ok_mods F c0.ce_modules exps cx stmts /\
   (!H. valid_horizon cx st0 H ee.storage_trace ==>
@@ -391,6 +393,7 @@ Theorem for_captured_storage_backedge[local]:
     for_captured_storage_live exps (DF,lo,d,ctx,func,cx,c0,id,env,sty,stmts)
       (e0,sa0,s0,G0,tn0) (em,sbExpr,bop,tr,slot,stv,bd,vs,len)
       (lvo,idx,cond) (p,dst,nb,sd,stage) (H,SUC k,rs,ee,Gf,tf,t) /\
+    ghost_sites_placed ctx Gf t /\
     (keep_ctor ==> ctor_immutable_kept lo accs c0 cx sF tnF t tf)
 Proof
   strip_tac >>
@@ -413,7 +416,15 @@ Proof
   qpat_assum `tnf = _` (fn th => pure_rewrite_tac [GSYM th]) >>
   conj_tac >- first_assum ACCEPT_TAC >>
   reverse conj_tac >-
-    (qpat_assum `t = jump_to _ _` (fn th =>
+    (conj_tac >-
+       (qpat_assum `t = jump_to _ _` (fn state =>
+          qpat_assum `Gf = DRESTRICT _ _` (fn prov =>
+            simp[NoAsms, state, prov, ghost_sites_placed_def, jump_to_def,
+                 update_var_def, FLOOKUP_DRESTRICT, AllCaseEqs()])) >>
+        qpat_assum `ghost_sites_placed ctx G s`
+          (mp_tac o REWRITE_RULE [ghost_sites_placed_def]) >>
+        metis_tac[]) >>
+     qpat_assum `t = jump_to _ _` (fn th =>
        qpat_assum `tnf = _` (fn tn_eq =>
          pure_rewrite_tac [th,tn_eq,ctor_immutable_kept_def])) >>
      qpat_assum `keep_ctor ==> ctor_immutable_kept _ _ _ _ _ _ _ _` mp_tac >>
@@ -551,6 +562,7 @@ Theorem for_captured_storage_round_from_head_kept:
             (cx,c0,bc,extend_local env id typ F,sb0,stmts) (e0,sa0,s0,G0,tn0)
             (idx,p,dst,lvo,len,inst,nb) (H,eb,j,z,GG,tt) /\
           bodyFullForArrayRound$nonslot_stage_at stage GG tt z /\
+          ghost_sites_placed ctx GG z /\
           eval_operand bop z = SOME slot /\ op_taint tt bop = {} /\ a::rs = DROP j vs /\
           (keep_ctor ==> ctor_immutable_kept lo [] c0 cx s tn z tt))
       (\H res ee gt r. ?ex. res = INR ex /\ for_array_loop_exit ctx cx RetQ H (INR ex) ee gt r /\
@@ -564,9 +576,11 @@ Theorem for_captured_storage_round_from_head_kept:
       ?b. res = INL b /\
         (b ==> for_array_loop_post (DF,lo,d,ctx,func) c0 cx lctx
           (e0,sa0,s0,G0,tn0) sb H (INL ()) ee GG tt z /\
+          ghost_sites_placed ctx GG z /\
           (keep_ctor ==> ctor_immutable_kept lo (stmts_accesses mods stmts) c0 cx s tn z tt)) /\
         (~b ==> body_const_cells_agree mods cx env ee /\
-          (keep_ctor ==> ctor_immutable_kept lo (stmts_accesses mods stmts) c0 cx s tn z tt) /\
+          (ghost_sites_placed ctx GG z /\
+           (keep_ctor ==> ctor_immutable_kept lo (stmts_accesses mods stmts) c0 cx s tn z tt)) /\
           ?j. for_captured_storage_live exps (DF,lo,d,ctx,func,cx,c0,id,env,sty,stmts)
           (e0,sa0,s0,G0,tn0) (em,sbExpr,bop,tr,slot,stv,bd,vs,len)
           (lvo,idx,cond) (p,dst,nb,sd,stage) (H,j,rs,ee,GG,tt,z)))
@@ -586,8 +600,9 @@ Proof
     (rpt strip_tac >> drule_all body_inv_no_phi_mods >> simp[]) >>
   ho_match_mp_tac (BETA_RULE (Q.INST [
     `cur` |-> `cur`,
-    `Keep` |-> `\tt z. keep_ctor ==> ctor_immutable_kept lo
-      (stmts_accesses mods stmts) c0 cx s tn z tt`,
+    `Keep` |-> `\GG tt z. ghost_sites_placed ctx GG z /\
+      (keep_ctor ==> ctor_immutable_kept lo
+        (stmts_accesses mods stmts) c0 cx s tn z tt)`,
     `Guard` |-> `body_const_cells_agree mods cx env`,
     `Entry` |-> `\H ei v j z GG tt.
       for_captured_storage_round_entry exps (DF,lo,d,ctx,func)
@@ -595,6 +610,7 @@ Proof
         (idx,p,dst,lvo,len,inst,nb)
         (H,for_captured_storage_round_scope id tyv ei v,j,z,GG,tt) /\
       bodyFullForArrayRound$nonslot_stage_at stage GG tt z /\
+      ghost_sites_placed ctx GG z /\
       (keep_ctor ==> ctor_immutable_kept lo [] c0 cx s tn z tt)`]
     for_captured_storage_cons_from_stages_mods_kept)) >>
   rpt (conj_tac >- first_assum ACCEPT_TAC) >>
@@ -649,7 +665,7 @@ Resume for_captured_storage_round_from_head_kept[backedge]:
   qpat_x_assum `si.cs_current_bb = incr` (SUBST_ALL_TAC o SYM) >>
   irule for_captured_storage_backedge >>
   rpt (conj_tac >- first_assum ACCEPT_TAC) >>
-  reverse conj_tac >- first_assum ACCEPT_TAC >>
+  reverse conj_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
   qexistsl [`a`,`out`,`si`,`sk`,`sl`,`sm`] >>
   rpt conj_tac >> first_assum ACCEPT_TAC
 QED
@@ -770,6 +786,11 @@ Resume for_captured_storage_round_from_head_kept[raw_land]:
     (qspec_then `H` (drule_then (strip_assume_tac o REWRITE_RULE [for_captured_storage_live_def]))) >>
   qpat_assum `!H. valid_horizon _ _ H eb.storage_trace ==> stmt_state_rel _ _ _ _ _ _ _ /\ _`
     (qspec_then `H` (drule_then strip_assume_tac)) >>
+  `ghost_sites_placed ctx G1 (if raw = INL () then jump_to incr t else t)` by
+    (qpat_assum `?c3. stmt_lands _ _ raw t /\ _`
+       (qx_choose_then `c3` (map_every assume_tac o CONJUNCTS)) >>
+     Cases_on `raw = INL ()` >>
+     simp[gasOriginGhostSitePlacementTheory.ghost_sites_placed_jump_to]) >>
   `keep_ctor ==> ctor_immutable_kept lo (stmts_accesses mods stmts) c0 cx
       s tn (if raw = INL () then jump_to incr t else t) tn1` by
     (disch_tac >>
@@ -855,8 +876,14 @@ Resume for_captured_storage_round_from_head_kept[apply_land]:
   mp_tac (Q.INST [`s` |-> `z`, `G` |-> `GG`, `tn` |-> `tt`]
     (BETA_RULE (SPEC_ALL for_storage_body_post_land_at_mods))) >>
   qpat_assum `eb = ei with scopes := _` (fn eq => pure_rewrite_tac[GSYM eq]) >>
-  impl_tac >- (qpat_assum `inst.inst_id = sd.cs_next_id` (SUBST1_TAC o SYM) >>
-               rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  impl_tac >-
+    (qpat_assum `inst.inst_id = sd.cs_next_id` (SUBST1_TAC o SYM) >>
+     rpt (conj_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
+     conj_tac >-
+       (qpat_assum `?c3. stmt_lands _ _ raw t /\ _`
+          (qx_choose_then `c3` (map_every assume_tac o CONJUNCTS)) >>
+        qexists_tac `c3` >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
+     rpt conj_tac >> first_assum ACCEPT_TAC) >>
   suspend "pack_landing"
 QED
 
@@ -866,7 +893,7 @@ Resume for_captured_storage_round_from_head_kept[pack_landing]:
   conj_tac
   >- (disch_tac >> qpat_assum `b ==> ?c. stmt_lands _ _ _ _ /\ _`
        (drule_then (qx_choose_then `c` strip_assume_tac)) >>
-      reverse conj_tac >- first_assum ACCEPT_TAC >>
+      reverse conj_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
       qpat_x_assum `c = c0` SUBST_ALL_TAC >>
       simp_tac bool_ss [for_array_loop_post_def] >>
       rpt conj_tac >> first_assum ACCEPT_TAC) >>
@@ -877,7 +904,7 @@ QED
 
 Resume for_captured_storage_round_from_head_kept[pack_live]:
   conj_tac >- simp[] >>
-  conj_tac >- first_assum ACCEPT_TAC >>
+  conj_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
   conj_tac >- (
     `ei.storage_trace = es.storage_trace` by simp[Abbr `ei`] >>
     `(ef with scopes := rest).storage_trace =
@@ -960,6 +987,7 @@ Theorem for_captured_storage_round_from_head:
             (cx,c0,bc,extend_local env id typ F,sb0,stmts) (e0,sa0,s0,G0,tn0)
             (idx,p,dst,lvo,len,inst,nb) (H,eb,j,z,GG,tt) /\
           bodyFullForArrayRound$nonslot_stage_at stage GG tt z /\
+          ghost_sites_placed ctx GG z /\
           eval_operand bop z = SOME slot /\ op_taint tt bop = {} /\ a::rs = DROP j vs)
       (\H res ee gt r. ?ex. res = INR ex /\ for_array_loop_exit ctx cx RetQ H (INR ex) ee gt r)) ==>
   gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG) mods cx st0
@@ -969,8 +997,10 @@ Theorem for_captured_storage_round_from_head:
     (\H res ee GG tt z. ee.gas_obs = [] /\ ~z.vs_halted /\
       ?b. res = INL b /\
         (b ==> for_array_loop_post (DF,lo,d,ctx,func) c0 cx lctx
-          (e0,sa0,s0,G0,tn0) sb H (INL ()) ee GG tt z) /\
+          (e0,sa0,s0,G0,tn0) sb H (INL ()) ee GG tt z /\
+          ghost_sites_placed ctx GG z) /\
         (~b ==> body_const_cells_agree mods cx env ee /\
+          ghost_sites_placed ctx GG z /\
           ?j. for_captured_storage_live exps (DF,lo,d,ctx,func,cx,c0,id,env,sty,stmts)
           (e0,sa0,s0,G0,tn0) (em,sbExpr,bop,tr,slot,stv,bd,vs,len)
           (lvo,idx,cond) (p,dst,nb,sd,stage) (H,j,rs,ee,GG,tt,z)))

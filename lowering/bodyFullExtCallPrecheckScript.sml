@@ -361,7 +361,8 @@ Theorem extcall_precheck_to_call:
           op_taint tn1 op = op_taint tn op /\
           (!x. op = Var x ==> FLOOKUP G1 x = FLOOKUP G x)) /\
         (!ty v op. safe_operand sp op /\ ptr_mem_ok cx ty v op G tn s ==>
-          ptr_mem_ok cx ty v op G1 tn1 t)
+          ptr_mem_ok cx ty v op G1 tn1 t) /\
+        (ghost_sites_placed ctx G s ==> ghost_sites_placed ctx G1 t)
     else ?aw. eval_operand addr s = SOME aw /\
       r = Abort Revert_abort (revert_state (set_returndata []
         (update_var (STRING #"%" (toString sp.cs_next_var))
@@ -412,6 +413,12 @@ Proof
   drule_all emit_op_fetch_boundary >>
   disch_then (qx_choose_then `call_out` (qx_choose_then `call_bb` strip_assume_tac)) >>
   `~not_fresh_at sb call_out` by metis_tac[] >>
+  `ghost_sites_placed ctx G s ==> ghost_sites_placed ctx Gc t0` by
+    (Cases_on `ret_type = NoneT /\ ~skip` >>
+     simp[Abbr `t0`, Abbr `Gc`, ghost_sites_placed_def, update_var_def] >>
+     rpt strip_tac >>
+     fs[DOMSUB_FLOOKUP_THM, AllCaseEqs()] >>
+     metis_tac[]) >>
   qexistsl_tac [`OK t0`,`Gc`,`tc`] >> asm "after_check" (fn th => simp[th]) >>
   reverse (Cases_on `ret_type = NoneT /\ ~skip`)
   >- (Cases_on `ret_type = NoneT` >> Cases_on `skip` >>

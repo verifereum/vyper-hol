@@ -79,7 +79,7 @@ Proof
 QED
 
 
-Theorem request_cut_symbolic_active_abort_terminal_own[local]:
+Theorem request_cut_symbolic_active_abort_terminal_own:
   active_frame_symbolic_plan_own lo env own rp unit cpl prog fn s ast
     ra rest mem0 ret srest labs0 ss /\
   code_labels_agree prog lo /\ focus_s7_symbolic_context_own allow_own unit prog /\

@@ -12,6 +12,7 @@ Ancestors
   loweringPosts bodyMemoryDefs exprSimWordArgs vyperStorageFootprint
   vyperStorageTrace vyperStatePreservation vyperInterpreter vyperState
   compileEnv exprLowering bodyPtrDefs venomState freshWrites
+  bodyGhostSiteFragment ctorCallFreeMemory[qualified]
 Libs
   monadsyntax
 
@@ -193,6 +194,12 @@ Proof
   `(!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at st1 x) /\
    (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at st1 x)` by
     (rpt strip_tac >> irule not_fresh_at_mono >> qexists_tac `sa` >> simp[]) >>
+  `contract_inv [(NONE,tops)] [] ctx cenv cx` by
+    (drule_then ACCEPT_TAC bodySimTheory.body_inv_contract) >>
+  `alloca_inv t` by
+    (qpat_assum `expr_post (storage_trace_horizon _) ctx func cenv cx src es sa st1 s0 mid _ _ t`
+       (ACCEPT_TAC o cj 2 o MATCH_MP stateRelProjTheory.stmt_state_rel_local_ptrs_alloca o
+        MATCH_MP exprSimWordArgsTheory.expr_post_state)) >>
   `?u Gu tu.
      (!H. valid_horizon cx st0 H mid.storage_trace ==>
        gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
@@ -204,6 +211,7 @@ Proof
      u.vs_inst_idx = LENGTH sc.cs_current_insts /\ ~u.vs_halted /\
      alloca_history func u /\ (ctx_has_dalloca ctx ==> allocas_below_fmp u) /\
      return_buf_frame d cenv sc u /\
+     EVERY (\i. i.inst_opcode <> PARAM) (added_insts st1 sc) /\
      (!fn inst z. frag_reachable ctx func u fn inst z ==> dalloca_fmp_headroom inst z)` by
     (Cases_on `is_bytestring_type (expr_type src)`
      >- suspend "dynamic_capture" >> suspend "fixed_capture") >>
@@ -234,6 +242,13 @@ Resume slice_builtin_none_vv_prefix[dynamic_capture]:
   disch_then (qx_choosel_then [`captured`,`Gu`,`tu`,`srcvar`,`p`,`bs`,`u`]
     (map_every assume_tac o CONJUNCTS)) >>
   qpat_x_assum `u = _` kall_tac >>
+  `EVERY (\i. i.inst_opcode <> PARAM) (added_insts st1 sc)` by
+    (rewrite_tac[loweringShapeDefsTheory.added_insts_def,
+                 GSYM ctorCallFreeRulesTheory.state_inst_suffix_def] >>
+     mp_tac (Q.INST [`allow_params` |-> `F`, `P` |-> `\opc. opc <> PARAM`,
+       `prefix_len` |-> `LENGTH (state_insts st1)`, `st` |-> `st1`, `src` |-> `src_op`]
+       ctorCallFreeMemoryTheory.opcode_every_bytestring_src) >>
+     simp[ctorCallFreeRulesTheory.state_inst_suffix_def, rich_listTheory.DROP_LENGTH_NIL]) >>
   qexistsl_tac [`u`,`Gu`,`tu`] >>
   simp[] >> rpt conj_tac >> first_assum ACCEPT_TAC
 QED
@@ -275,6 +290,14 @@ Resume slice_builtin_none_vv_prefix[fixed_capture]:
     simp[] >> rpt conj_tac >> first_assum ACCEPT_TAC)) >>
   disch_then (qx_choosel_then [`root`,`p`,`word`,`u`,`Gu`,`tu`]
     (map_every assume_tac o CONJUNCTS)) >>
+  `EVERY (\i. i.inst_opcode <> PARAM) (added_insts st1 sc)` by
+    (qpat_assum `compile_alloc_buffer 32 st1 = (buf,sm)`
+       (strip_assume_tac o MATCH_MP compilerInstructionSuffixTheory.added_insts_allocate) >>
+     qpat_assum `emit_void MSTORE [buf.buf_operand;src_op] sm = ((),sc)`
+       (strip_assume_tac o MATCH_MP compilerInstructionSuffixTheory.added_insts_emit_void) >>
+     `cs_extends st1 sm /\ cs_extends sm sc` by fs[ci_mono_def] >>
+     drule_all compilerInstructionSuffixTheory.added_insts_append >>
+     disch_then SUBST1_TAC >> simp[venomInstTheory.mk_inst_def]) >>
   qexistsl_tac [`u`,`Gu`,`tu`] >> simp[] >> rpt conj_tac >>
   asm_rewrite_tac[] >>
   gen_tac >> disch_tac >>
@@ -283,6 +306,17 @@ Resume slice_builtin_none_vv_prefix[fixed_capture]:
 QED
 
 Resume slice_builtin_none_vv_prefix[bounds]:
+  `ghost_sites_placed ctx Gu u` by
+    (qpat_assum `!H. valid_horizon _ _ H _ ==>
+         gas_origin_ptr_path _ (t,G1,tn1) [] (OK u,Gu,tu) /\ _`
+       (qspec_then `storage_trace_horizon mid.storage_trace`
+         (drule_then (assume_tac o CONJUNCT1))) >>
+     `cs_extends st1 sc` by fs[ci_mono_def] >>
+     irule ghost_sites_placed_compiled_fragment >>
+     qpat_assum `gas_origin_ptr_path _ (t,G1,tn1) [] (OK u,Gu,tu)` (irule_at Any) >>
+     qpat_assum `contract_inv [(NONE,tops)] [] ctx cenv cx` (irule_at Any) >>
+     qpat_assum `fn_has_code st1 sc func` (irule_at Any) >>
+     rpt conj_tac >> first_assum ACCEPT_TAC) >>
   irule gas_prefix_full_zero_prefix_guarded >>
   simp[slice_read_frame,slice_terminal_source_frame,storage_trace_frame_bind_all] >>
   qexistsl_tac [`Gu`,`u`,`tu`] >>

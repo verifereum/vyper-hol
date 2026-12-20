@@ -35,7 +35,7 @@ Definition abi_decoder_valid_bytes_pre_def:
     mem_bytes_at (B + sb) (LENGTH bs) (abi_decode_source opc s) = bs /\
     n < dimword (:256) /\ B + sb + LENGTH bs < dimword (:256) /\
     eval_operand base_op s = SOME (n2w B) /\
-    (base_op <> Lit 0w ==>
+    (base_op <> Lit 0w \/ opc = MLOAD ==>
       B + sb + 32 + LENGTH payload <= d \/ d + abi_decode_bytes_copy_size n <= B + sb) /\
     d + abi_decode_bytes_copy_size n < dimword (:256) /\
     eval_operand src s = SOME (n2w sb) /\ eval_operand dst s = SOME (n2w d) /\
@@ -87,21 +87,23 @@ Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   qhdtm_x_assum `abi_decoder_valid_bytes_pre`
     (MAP_EVERY assume_tac o CONJUNCTS o PURE_REWRITE_RULE [abi_decoder_valid_bytes_pre_def]) >>
-  `base_op <> Lit 0w ==>
-     LENGTH payload + 31 < dimword (:256) /\ B + sb < dimword (:256) /\
-     d + abi_decode_bytes_copy_size n < dimword (:256) /\
-     (B + sb + 32 + LENGTH payload <= d \/ d + abi_decode_bytes_copy_size n <= B + sb)`
-    by simp[] >>
+  `(opc <> MLOAD ==>
+      sb < dimword (:256) /\ d < dimword (:256) /\
+      abi_decode_bytes_copy_size n < dimword (:256)) /\
+   (opc = MLOAD ==>
+      B + sb < dimword (:256) /\ d + abi_decode_bytes_copy_size n < dimword (:256) /\
+      (B + sb + 32 + LENGTH payload <= d \/
+       d + abi_decode_bytes_copy_size n <= B + sb))` by simp[] >>
   drule_all abi_decode_bytes_sequence >> strip_tac >>
   rename1 `run_inst_seq (emitted_insts st st') s = OK t` >>
   `val_in_memory (BaseTV (BytesT (Dynamic n))) (vyperValue$BytesV payload) d t.vs_memory` by
-    (Cases_on `base_op = Lit 0w`
-     >- (`B = 0` by gvs[eval_operand_def, n2w_11] >>
-         gvs[] >> irule val_in_memory_relocate >> asm_simp_tac bool_ss [] >>
-         qexistsl_tac [`abi_decode_source opc s`, `abi_decode_bytes_copy_size n`, `sb`] >>
-         asm_simp_tac bool_ss [cj 2 abi_decoder_bytes_copy_size, LESS_EQ_REFL, EQ_SYM_EQ]) >>
-     `opc = MLOAD` by metis_tac[] >> fs[abi_decode_source_def] >>
-     irule abi_decoder_bytes_runtime_value >>
-     qexistsl_tac [`B + sb`, `s.vs_memory`] >> simp[]) >>
+    (Cases_on `opc = MLOAD`
+     >- (fs[abi_decode_source_def] >> irule abi_decoder_bytes_runtime_value >>
+         qexistsl_tac [`B + sb`, `s.vs_memory`] >> simp[]) >>
+     `base_op = Lit 0w` by metis_tac[] >>
+     `B = 0` by gvs[eval_operand_def, n2w_11] >>
+     gvs[] >> irule val_in_memory_relocate >> asm_simp_tac bool_ss [] >>
+     qexistsl_tac [`abi_decode_source opc s`, `abi_decode_bytes_copy_size n`, `sb`] >>
+     asm_simp_tac bool_ss [cj 2 abi_decoder_bytes_copy_size, LESS_EQ_REFL, EQ_SYM_EQ]) >>
   qexists_tac `t` >> asm_simp_tac bool_ss [abi_decoder_string_memory]
 QED

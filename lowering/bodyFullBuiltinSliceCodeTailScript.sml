@@ -13,8 +13,46 @@ Ancestors bodyPtrDefs[qualified,ignore_grammar]
   fragExec emitHelperProps bodyPtrBytestringBuiltinsSlice
   bodyPtrBytestringBuiltinsBuffer loweringPosts loweringStateRelDefs
   reasonCodeResourcesPtr bodyPtrAttributeFields stateRelProj
+  bodyGhostSiteFragment[qualified] ctorCallFreeRules[qualified]
+  ctorCallFreeMemory[qualified] bodyInvSplit[qualified]
 Libs
   horizonTypeLib
+
+val code_slice_no_param = SIMP_RULE (srw_ss()) [] o
+  Q.INST [`allow_params` |-> `F`, `P` |-> `\opc. opc <> PARAM`];
+
+Triviality slice_code_tail_no_param:
+  MEM query_op [CODESIZE;EXTCODESIZE] /\ MEM copy_op [CODECOPY;EXTCODECOPY] /\
+  emit_op query_op query_ops sa = (limit,sc) /\
+  compile_assert_slice_bounds start cnt limit sc = ((),sd) /\
+  compile_slice_out_buf N sd = ((out,data),se) /\
+  emit_void copy_op copy_ops se = ((),sf) /\
+  emit_void MSTORE [out;cnt] sf = ((),sb) ==>
+  EVERY (\i. i.inst_opcode <> PARAM) (added_insts sa sb)
+Proof
+  strip_tac >>
+  rewrite_tac[loweringShapeDefsTheory.added_insts_def,
+    GSYM ctorCallFreeRulesTheory.state_inst_suffix_def] >>
+  qpat_assum `emit_void MSTORE _ sf = _`
+    (SUBST1_TAC o SYM o SIMP_RULE (srw_ss()) [] o Q.AP_TERM `SND`) >>
+  match_mp_tac (code_slice_no_param ctorCallFreeRulesTheory.opcode_every_emit_void_suffix) >>
+  simp[NoAsms] >>
+  qpat_assum `emit_void copy_op _ se = _`
+    (SUBST1_TAC o SYM o SIMP_RULE (srw_ss()) [] o Q.AP_TERM `SND`) >>
+  match_mp_tac (code_slice_no_param ctorCallFreeRulesTheory.opcode_every_emit_void_suffix) >>
+  conj_tac >- (qpat_assum `MEM copy_op _` (strip_assume_tac o SIMP_RULE (srw_ss()) []) >> simp[]) >>
+  qpat_assum `compile_slice_out_buf N sd = _`
+    (SUBST1_TAC o SYM o SIMP_RULE (srw_ss()) [] o Q.AP_TERM `SND`) >>
+  match_mp_tac (code_slice_no_param ctorCallFreeMemoryTheory.opcode_every_slice_out_buf) >>
+  qpat_assum `compile_assert_slice_bounds _ _ _ sc = _`
+    (SUBST1_TAC o SYM o SIMP_RULE (srw_ss()) [] o Q.AP_TERM `SND`) >>
+  match_mp_tac (code_slice_no_param ctorCallFreeMemoryTheory.outcomes_free_compile_assert_slice_bounds) >>
+  qpat_assum `emit_op query_op _ sa = _`
+    (SUBST1_TAC o SYM o SIMP_RULE (srw_ss()) [] o Q.AP_TERM `SND`) >>
+  match_mp_tac (code_slice_no_param ctorCallFreeRulesTheory.opcode_every_emit_op_suffix) >>
+  qpat_assum `MEM query_op _` (strip_assume_tac o SIMP_RULE (srw_ss()) []) >>
+  simp[ctorCallFreeRulesTheory.state_inst_suffix_def, DROP_LENGTH_NIL]
+QED
 
 Theorem slice_code_tail_full:
   emit_op query_op query_ops sa = (limit,sc) /\
@@ -23,6 +61,8 @@ Theorem slice_code_tail_full:
   emit_void copy_op copy_ops se = ((),sf) /\
   emit_void MSTORE [out;cnt] sf = ((),sb) /\
   fn_has_code sa sb func /\ fn_inst_ids_distinct func /\
+  contract_inv mods exps ctx cenv cx /\ MEM func ctx.ctx_functions /\
+  ghost_sites_placed ctx G s /\
   local_ptrs_reserved cenv sa /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp s /\
     s.vs_alloca_next + pending_alloca_size func s <= w2n s.vs_initial_fmp) /\
@@ -87,6 +127,7 @@ Theorem slice_code_tail_full:
       t.vs_current_bb = sb.cs_current_bb /\ t.vs_inst_idx = LENGTH sb.cs_current_insts /\
       alloca_history func t /\ s.vs_alloca_next <= t.vs_alloca_next /\
       ghost_inv_at (DF H) lo d cenv cx ee HG tm t /\
+      ghost_sites_placed ctx HG t /\
       ptr_vv_ok cx (BaseT (BytesT (Dynamic n)))
         (Value (BytesV (TAKE k (DROP i code))))
         (LocatedValue (BaseT (BytesT (Dynamic n))) (mk_ptr out LocMemory)) ee HG tm t /\
@@ -382,6 +423,25 @@ Resume slice_code_tail_full[post]:
        (qspec_then `D` mp_tac) >>
      rpt (pop_assum kall_tac) >>
      metis_tac[fragGasOriginPtrTheory.gas_origin_ptr_path_append,listTheory.APPEND_NIL]) >>
+  `cs_extends sa sb` by
+    (map_every (fn q => qpat_assum q mp_tac)
+      [`cs_extends sa sc`, `cs_extends sc sd`, `cs_extends sd se`,
+       `cs_extends se sf`, `cs_extends sf sb`] >>
+     rpt (pop_assum kall_tac) >> metis_tac[compileEnvTheory.cs_extends_trans]) >>
+  `MEM copy_op [CODECOPY;EXTCODECOPY]` by
+    (qpat_assum `copy_shape` mp_tac >> simp[NoAsms, Abbr `copy_shape`] >>
+     strip_tac >> simp[]) >>
+  `EVERY (\i. i.inst_opcode <> PARAM) (added_insts sa sb)` by
+    (drule_all slice_code_tail_no_param >> simp[]) >>
+  `ghost_sites_placed ctx HG target` by
+    (qpat_assum `!D. gas_origin_ptr_path _ (s,G,tn) [] (OK target,HG,tm)`
+      (qspec_then `DF (storage_trace_horizon es.storage_trace)` (fn path =>
+        qpat_assum `contract_inv mods exps ctx cenv cx` (fn inv =>
+          mp_tac (MATCH_MP (MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO]
+            (Q.INST [`sa` |-> `sa`, `sb` |-> `sb`]
+              bodyGhostSiteFragmentTheory.ghost_sites_placed_compiled_fragment)) path) inv)))) >>
+     disch_then (match_mp_tac o REWRITE_RULE [AND_IMP_INTRO]) >>
+     rpt conj_tac >> first_assum ACCEPT_TAC) >>
   `tn5.t_mem = tn.t_mem /\ tn5.t_stor = tn.t_stor /\
    tn5.t_trans = tn.t_trans /\ tn5.t_imm = tn.t_imm` by simp[] >>
   `!x. not_fresh_at sa x ==>

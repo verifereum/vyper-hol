@@ -1,7 +1,7 @@
 (* Joint Assign storage continuation, after the forced RHS. *)
 Theory bodyFullAssignToplevelTail
 Ancestors
-  stmtSimAssignStorage augAssignFullStore augAssignFullStoreGhost
+  stmtSimAssignStorage augAssignFullStore augAssignFullStoreGhost staticWriteExit
   bodyMemoryDefs bodySimFull gasOutcomeFull gasOutcomeFullCompose accountsRelProps stmtSimProps
   allocaHistory exprLoweringProps vyperTyping loweringPosts stmtSimDefs
   vyperStorageFootprint vyperStorageBackend vyperState emitHelper
@@ -65,12 +65,23 @@ Proof
   `create_size_exit_ok ctx (INR (Error (RuntimeError "write in static context")))
      (Abort ExHalt_abort (halt_state (set_returndata [] t)))` by
     simp[halt_state_def, set_returndata_def] >>
+  `MEM func ctx.ctx_functions ==>
+    static_write_result_ok ctx (INR (Error (RuntimeError "write in static context")) : unit + exception)
+      (Abort ExHalt_abort (halt_state (set_returndata [] t))) /\
+    static_write_request_agreement H cx.txn.target ctx ee.requests
+      (Abort ExHalt_abort (halt_state (set_returndata [] t)))` by
+    (strip_tac >> conj_tac
+     >- (irule storage_emit_static_result_ok >>
+         qexistsl_tac [`Lit (n2w slot)`, `func`, `sb`, `sf`, `tr`, `op`] >> simp[]) >>
+     irule static_write_request_agreement_abort >>
+     fs[halt_state_def, set_returndata_def, stmt_state_rel_def, state_rel_def]) >>
   simp[] >> conj_tac
   >- (irule storage_emit_static_origin_ptr >> simp[] >>
       qexistsl_tac [`n2w slot`, `Lit (n2w slot)`, `sb`, `sf`, `tr`, `op`, `w`] >>
       simp[eval_operand_def, op_taint_def]) >>
-  simp[stmt_exit_ptr_def, exprSimDefsTheory.expr_exit_def,
-       halt_state_def, set_returndata_def, exprSimDefsTheory.halt_exit_def]
+  gs[stmt_exit_ptr_def, exprSimDefsTheory.expr_exit_def,
+     halt_state_def, set_returndata_def, exprSimDefsTheory.halt_exit_def] >>
+  metis_tac[]
 QED
 
 Theorem body_assign_toplevel_word_full_store_post:

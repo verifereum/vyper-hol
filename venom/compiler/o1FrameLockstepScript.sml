@@ -81,16 +81,6 @@ Definition out_rename_ok_def:
       (~MEM x' outs' /\ ~MEM x outs /\ FLOOKUP sg x' = SOME x)
 End
 
-(* After an output-only step: an ASSIGN of a variable takes that
-   variable's pairing; anything it doesn't write keeps its own. *)
-Definition copy_rename_ok_def:
-  copy_rename_ok sg inst' sg' <=>
-    !x' x. FLOOKUP sg' x' = SOME x ==>
-      (inst'.inst_opcode = ASSIGN /\ inst'.inst_outputs = [x'] /\
-       ?z'. inst'.inst_operands = [Var z'] /\ FLOOKUP sg z' = SOME x) \/
-      (~MEM x' inst'.inst_outputs /\ FLOOKUP sg x' = SOME x)
-End
-
 (* What the leading PHIs of insts write to x, entering from prev: NONE if
    none writes it; SOME (SOME op) if the first that does copies op;
    SOME NONE if it leaves x without a ghost. *)
@@ -148,6 +138,23 @@ Definition block_insts_def:
     | NONE => []
 End
 
+(* After the input PHI batch, x and y both read the old y. *)
+Definition phi_alias_def:
+  phi_alias fn s x y <=>
+    phi_eff s.vs_prev_bb x (block_insts fn s.vs_current_bb) = SOME (Var y) /\
+    phi_eff s.vs_prev_bb y (block_insts fn s.vs_current_bb) = SOME (Var y)
+End
+
+(* An output-only copy takes its source's pairing or an input alias. *)
+Definition copy_rename_ok_def:
+  copy_rename_ok fn s sg inst' sg' <=>
+    !x' x. FLOOKUP sg' x' = SOME x ==>
+      (inst'.inst_opcode = ASSIGN /\ inst'.inst_outputs = [x'] /\
+       ?z' y. inst'.inst_operands = [Var z'] /\ FLOOKUP sg z' = SOME y /\
+              (y = x \/ phi_alias fn s x y)) \/
+      (~MEM x' inst'.inst_outputs /\ FLOOKUP sg x' = SOME x)
+End
+
 (* After entering a block: a pairing reads, through the PHIs, operands
    the old renaming pairs. *)
 Definition phis_rename_ok_def:
@@ -182,7 +189,7 @@ Definition lockstep_sim_def:
        R F (inst,s) sg (inst',s') /\ step_inst fuel C' inst' s' = OK t' /\
        active_inst fn' j' (t' with vs_inst_idx := SUC s'.vs_inst_idx) ==>
        ?p sg'. R p (inst,s) sg' (j', t' with vs_inst_idx := SUC s'.vs_inst_idx) /\
-               copy_rename_ok sg inst' sg') /\
+               copy_rename_ok fn s sg inst' sg') /\
     (!inst s sg inst' s' fuel t'.
        R T (inst,s) sg (inst',s') /\ inst'.inst_opcode <> INVOKE /\
        step_inst fuel C' inst' s' = OK t' ==>
@@ -190,8 +197,8 @@ Definition lockstep_sim_def:
            execution_frame t' = execution_frame t /\
            (~is_terminator inst'.inst_opcode ==>
             !j'. active_inst fn' j' (t' with vs_inst_idx := SUC s'.vs_inst_idx) ==>
-              ?p j sg'.
-                R p (j, t with vs_inst_idx := SUC s.vs_inst_idx) sg'
+              ?j sg'.
+                R T (j, t with vs_inst_idx := SUC s.vs_inst_idx) sg'
                   (j', t' with vs_inst_idx := SUC s'.vs_inst_idx) /\
                 out_rename_ok sg inst.inst_outputs inst'.inst_outputs sg') /\
            (is_terminator inst'.inst_opcode ==>
@@ -219,10 +226,10 @@ Definition lockstep_sim_def:
        bind_outputs inst'.inst_outputs ret.iret_values
          (adopt_return_fmp ret (merge_callee_state s' e')) = SOME t' /\
        active_inst fn' j' (t' with vs_inst_idx := SUC s'.vs_inst_idx) ==>
-       ?p j t sg'.
+       ?j t sg'.
          bind_outputs inst.inst_outputs ret.iret_values
            (adopt_return_fmp ret (merge_callee_state s e)) = SOME t /\
-         R p (j, t with vs_inst_idx := SUC s.vs_inst_idx) sg'
+         R T (j, t with vs_inst_idx := SUC s.vs_inst_idx) sg'
            (j', t' with vs_inst_idx := SUC s'.vs_inst_idx) /\
          out_rename_ok sg inst.inst_outputs inst'.inst_outputs sg')
 End
@@ -738,6 +745,22 @@ Proof
   strip_tac >> gvs[step_inst_non_invoke, step_inst_base_def, AllCaseEqs()]
 QED
 
+Theorem state_rel_copy:
+  state_rel sg st st' /\ copy_rename_ok fn st sg inst' sg1 /\
+  (inst'.inst_opcode = ASSIGN \/ inst'.inst_opcode = NOP) /\
+  step_inst fuel C' inst' st' = OK t' /\
+  (!x y. phi_alias fn st x y ==> lookup_var x st = lookup_var y st) ==>
+  state_rel sg1 st t'
+Proof
+  strip_tac >>
+  drule_at (Pos last) step_inst_copy >> (impl_tac >- fs[]) >> strip_tac >>
+  gvs[state_rel_def, vars_rel_def, copy_rename_ok_def,
+      update_var_def, lookup_var_def, execution_frame_def] >>
+  rpt strip_tac >>
+  qpat_x_assum `!x' x. FLOOKUP sg1 x' = SOME x ==> _` drule >> strip_tac >> gvs[] >>
+  gvs[eval_operand_def, lookup_var_def, FLOOKUP_UPDATE] >> metis_tac[]
+QED
+
 Theorem step_inst_copy_not_intret:
   (inst'.inst_opcode = ASSIGN \/ inst'.inst_opcode = NOP) ==>
   (!v e. step_inst fuel C inst' s' <> IntRet v e) /\
@@ -756,7 +779,9 @@ QED
 Theorem step_ghost_copy:
   (inst'.inst_opcode = ASSIGN \/ inst'.inst_opcode = NOP) /\
   step_inst fuel C inst' s' = OK t' /\
-  copy_rename_ok sg inst' sg' /\ ghost_rel sg G tn G' tn' ==>
+  copy_rename_ok fn s sg inst' sg' /\ ghost_rel sg G tn G' tn' /\
+  (!x y. phi_alias fn s x y ==>
+    FLOOKUP G x = FLOOKUP G y /\ var_taint tn.t_var x = var_taint tn.t_var y) ==>
   execution_frame t' = execution_frame s' /\
   ghost_rel sg' G tn (step_prov PG G' inst' t') (step_taint inst' s' t' tn')
 Proof
@@ -778,10 +803,13 @@ Proof
       step_writes_def, range_bytes_def, store_taint_def,
       imm_taint_def, adopt_reset_def, ghost_rel_def] >>
   gvs[vars_ghost_rel_def, copy_rename_ok_def, FLOOKUP_set_prov,
-      var_taint_set] >> rpt strip_tac >> first_x_assum drule >> strip_tac >>
+      var_taint_set] >> rpt strip_tac >>
+  qpat_x_assum `!x' x. FLOOKUP sg' x' = SOME x ==> _` drule >> strip_tac >>
   gvs[out_prov_def, out_taint_def, first_prov_def, op_prov_def,
       eval_operand_def, lookup_var_def, op_taint_var] >>
-  BasicProvers.every_case_tac >> gvs[] >> res_tac >> gvs[]
+  BasicProvers.every_case_tac >> gvs[] >> res_tac >> gvs[] >>
+  qpat_assum `!x y. phi_alias fn s x y ==> _` drule >> strip_tac >>
+  gvs[] >> metis_tac[]
 QED
 
 (* ===== Entering a block ===== *)
@@ -837,6 +865,20 @@ Theorem entry_ghost_rel:
 Proof
   rw[ghost_rel_def, entry_ghost_block_insts] >>
   irule phis_ghost_rel >> simp[] >> qexists `sg` >> simp[]
+QED
+
+Theorem entry_alias_ghosts[local]:
+  enters_block fn t s /\ phi_alias fn s x y ==>
+  FLOOKUP (entry_prov fn t G) x = FLOOKUP (entry_prov fn t G) y /\
+  var_taint (entry_taint_vars fn t tn).t_var x =
+    var_taint (entry_taint_vars fn t tn).t_var y
+Proof
+  strip_tac >>
+  `s.vs_current_bb = t.vs_current_bb /\ s.vs_prev_bb = t.vs_prev_bb` by
+    (fs[enters_block_def] >>
+     gvs[] >> drule venomExecProofsTheory.eval_phis_only_updates_vs_vars >>
+     disch_then (mp_tac o AP_TERM ``\u. (u.vs_current_bb,u.vs_prev_bb)``) >> simp[]) >>
+  fs[phi_alias_def, entry_ghost_block_insts, FLOOKUP_phis_prov, var_taint_phis_taint]
 QED
 
 (* ===== Labels ===== *)
@@ -1009,7 +1051,7 @@ Theorem lockstep_copy:
   R F (inst,s) sg (inst',s') /\ step_inst fuel C' inst' s' = OK t' /\
   active_inst fn' j' (t' with vs_inst_idx := SUC s'.vs_inst_idx) ==>
   ?p sg'. R p (inst,s) sg' (j', t' with vs_inst_idx := SUC s'.vs_inst_idx) /\
-          copy_rename_ok sg inst' sg'
+          copy_rename_ok fn s sg inst' sg'
 Proof
   lockstep_clause_tac 2
 QED
@@ -1022,8 +1064,8 @@ Theorem lockstep_step:
       execution_frame t' = execution_frame t /\
       (~is_terminator inst'.inst_opcode ==>
        !j'. active_inst fn' j' (t' with vs_inst_idx := SUC s'.vs_inst_idx) ==>
-         ?p j sg'.
-           R p (j, t with vs_inst_idx := SUC s.vs_inst_idx) sg'
+         ?j sg'.
+           R T (j, t with vs_inst_idx := SUC s.vs_inst_idx) sg'
              (j', t' with vs_inst_idx := SUC s'.vs_inst_idx) /\
            out_rename_ok sg inst.inst_outputs inst'.inst_outputs sg') /\
       (is_terminator inst'.inst_opcode ==>
@@ -1066,10 +1108,10 @@ Theorem lockstep_resume:
   bind_outputs inst'.inst_outputs ret.iret_values
     (adopt_return_fmp ret (merge_callee_state s' e')) = SOME t' /\
   active_inst fn' j' (t' with vs_inst_idx := SUC s'.vs_inst_idx) ==>
-  ?p j t sg'.
+  ?j t sg'.
     bind_outputs inst.inst_outputs ret.iret_values
       (adopt_return_fmp ret (merge_callee_state s e)) = SOME t /\
-    R p (j, t with vs_inst_idx := SUC s.vs_inst_idx) sg'
+    R T (j, t with vs_inst_idx := SUC s.vs_inst_idx) sg'
       (j', t' with vs_inst_idx := SUC s'.vs_inst_idx) /\
     out_rename_ok sg inst.inst_outputs inst'.inst_outputs sg'
 Proof
@@ -1081,12 +1123,12 @@ Theorem code_end_certified_resume[local]:
   bind_outputs f'.cf_inst.inst_outputs ret.iret_values
     (adopt_return_fmp ret (merge_callee_state f'.cf_state e')) = SOME t' /\
   active_inst f'.cf_fn j' (t' with vs_inst_idx := SUC f'.cf_state.vs_inst_idx) ==>
-  ?posF RF sgF pF jF tF sgF'.
+  ?posF RF sgF jF tF sgF'.
     (!l k. posF l (SUC k) = SUC (posF l k)) /\
     lockstep_sim L C C' f.cf_fn f'.cf_fn posF RF /\ cert f.cf_fn f'.cf_fn posF RF /\
     bind_outputs f.cf_inst.inst_outputs ret.iret_values
       (adopt_return_fmp ret (merge_callee_state f.cf_state e)) = SOME tF /\
-    RF pF (jF, tF with vs_inst_idx := SUC f.cf_state.vs_inst_idx) sgF'
+    RF T (jF, tF with vs_inst_idx := SUC f.cf_state.vs_inst_idx) sgF'
        (j', t' with vs_inst_idx := SUC f'.cf_state.vs_inst_idx) /\
     out_rename_ok sgF f.cf_inst.inst_outputs f'.cf_inst.inst_outputs sgF' /\
     vars_ghost_rel sgF f.cf_prov f.cf_tvar f'.cf_prov f'.cf_tvar /\
@@ -1121,10 +1163,10 @@ Proof
   strip_tac >>
   `code_end_certified_frame (\fn fn' pos R. Q fn fn' pos) L C C' f f'` by
     fs[frame_pair_certified] >>
-  drule_all code_end_certified_resume >> simp[]
+  drule_all code_end_certified_resume >> metis_tac[]
 QED
 
-Theorem frame_reachable_while_lockstep_certified:
+Theorem frame_reachable_while_lockstep_alias[local]:
   !target_guard vs C' stk' PG G' tn' fn' inst' s'.
     frame_reachable_while F target_guard vs C' stk' PG G' tn' fn' inst' s' ==>
     !source_guard cert C. code_end_certified_ctx cert vs.vs_labels C C' /\
@@ -1138,7 +1180,9 @@ Theorem frame_reachable_while_lockstep_certified:
       (!l k. pos l (SUC k) = SUC (pos l k)) /\
       lockstep_sim vs.vs_labels C C' fn fn' pos R /\ cert fn fn' pos R /\
       R p (inst,s) sg (inst',s') /\ ghost_rel sg G tn G' tn' /\
-      LIST_REL (code_end_certified_frame cert vs.vs_labels C C') stk stk'
+      LIST_REL (code_end_certified_frame cert vs.vs_labels C C') stk stk' /\
+      (~p ==> !x y. phi_alias fn s x y ==>
+        FLOOKUP G x = FLOOKUP G y /\ var_taint tn.t_var x = var_taint tn.t_var y)
 Proof
   ho_match_mp_tac
     (SIMP_RULE (srw_ss()) [] (Q.SPEC `F` frame_reachable_while_ind)) >>
@@ -1150,7 +1194,7 @@ Proof
   >> suspend "ret"
 QED
 
-Resume frame_reachable_while_lockstep_certified[entry]:
+Resume frame_reachable_while_lockstep_alias[entry]:
   rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
   drule_all code_end_certified_lookup >>
   disch_then (qx_choosel_then [`fn`,`pos`,`R`] strip_assume_tac) >>
@@ -1169,7 +1213,7 @@ Resume frame_reachable_while_lockstep_certified[entry]:
   irule frame_reachable_while_entry >> gvs[Abbr `s0`]
 QED
 
-Resume frame_reachable_while_lockstep_certified[next]:
+Resume frame_reachable_while_lockstep_alias[next]:
   rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
   first_x_assum drule_all >>
   disch_then (qx_choosel_then [`stk`,`G`,`tn`,`fn`,`inst`,`s`,`p`,`sg`,`pos`,`R`] strip_assume_tac) >>
@@ -1186,9 +1230,9 @@ Resume frame_reachable_while_lockstep_certified[next]:
       gvs[] >>
       qpat_x_assum `!j'. active_inst fn' j' _ ==> _` drule >> strip_tac >>
       imp_res_tac lockstep_rel >>
-      rename1 `R p2 (j,_) sg2 (inst'',_)` >>
+      rename1 `R T (j,_) sg2 (inst'',_)` >>
       qexistsl [`stk`, `step_prov PG G inst t`, `step_taint inst s t tn`,
-                `fn`, `j`, `t with vs_inst_idx := SUC s.vs_inst_idx`, `p2`,
+                `fn`, `j`, `t with vs_inst_idx := SUC s.vs_inst_idx`, `T`,
                 `sg2`, `pos`, `R`] >>
       simp[] >> conj_tac
       >- (irule (SIMP_RULE (srw_ss()) [] (Q.SPEC `F` frame_reachable_while_next)) >> simp[] >> metis_tac[]) >>
@@ -1200,7 +1244,7 @@ Resume frame_reachable_while_lockstep_certified[next]:
   simp[] >> irule (cj 2 step_ghost_copy) >> simp[] >> metis_tac[]
 QED
 
-Resume frame_reachable_while_lockstep_certified[block]:
+Resume frame_reachable_while_lockstep_alias[block]:
   rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
   first_x_assum drule_all >>
   disch_then (qx_choosel_then [`stk`,`G`,`tn`,`fn`,`inst`,`s`,`p`,`sg`,`pos`,`R`] strip_assume_tac) >>
@@ -1224,10 +1268,12 @@ Resume frame_reachable_while_lockstep_certified[block]:
             `jN`, `t1N`, `pN`, `sgN`, `pos`, `R`] >>
   simp[] >> conj_tac
   >- (irule frame_reachable_while_block >> simp[] >> metis_tac[]) >>
-  irule entry_ghost_rel >> simp[] >> qexists `sg` >> simp[]
+  conj_tac
+  >- (irule entry_ghost_rel >> simp[] >> qexists `sg` >> simp[]) >>
+  metis_tac[entry_alias_ghosts]
 QED
 
-Resume frame_reachable_while_lockstep_certified[call]:
+Resume frame_reachable_while_lockstep_alias[call]:
   rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
   first_x_assum drule_all >>
   disch_then (qx_choosel_then [`stk`,`G`,`tn`,`fn`,`inst`,`s`,`p`,`sg`,`pos`,`R`] strip_assume_tac) >>
@@ -1287,7 +1333,7 @@ Resume frame_reachable_while_lockstep_certified[call]:
   fs[ghost_rel_def, vars_ghost_rel_def, var_taint_def]
 QED
 
-Resume frame_reachable_while_lockstep_certified[ret]:
+Resume frame_reachable_while_lockstep_alias[ret]:
   rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
   first_x_assum drule_all >>
   disch_then (qx_choosel_then [`stk`,`G`,`tn`,`fn`,`inst`,`s`,`p`,`sg`,`pos`,`R`] strip_assume_tac) >>
@@ -1310,7 +1356,7 @@ Resume frame_reachable_while_lockstep_certified[ret]:
          `sg`, `G`, `tn`, `G'`, `tn'`] mp_tac) >> fs[]) >>
   drule_all lockstep_intret >> strip_tac >>
   drule_all code_end_certified_resume >>
-  disch_then (qx_choosel_then [`posF`,`RF`,`sgF`,`pF`,`jF`,`tF`,`sgF'`] strip_assume_tac) >>
+  disch_then (qx_choosel_then [`posF`,`RF`,`sgF`,`jF`,`tF`,`sgF'`] strip_assume_tac) >>
   `frame_reachable_while F source_guard vs C stkS fr.cf_params
      (DRESTRICT fr.cf_prov (COMPL (set fr.cf_inst.inst_outputs)))
      (tn with t_var := DRESTRICT fr.cf_tvar (COMPL (set fr.cf_inst.inst_outputs)))
@@ -1321,13 +1367,37 @@ Resume frame_reachable_while_lockstep_certified[ret]:
             `tn with t_var :=
                DRESTRICT fr.cf_tvar (COMPL (set fr.cf_inst.inst_outputs))`,
             `fr.cf_fn`, `jF`,
-            `tF with vs_inst_idx := SUC fr.cf_state.vs_inst_idx`, `pF`,
+            `tF with vs_inst_idx := SUC fr.cf_state.vs_inst_idx`, `T`,
             `sgF'`, `posF`, `RF`] >>
   fs[ghost_rel_def] >> irule ret_ghost_rel >> qexists `sgF` >> simp[]
 QED
 
-Finalise frame_reachable_while_lockstep_certified
+Finalise frame_reachable_while_lockstep_alias[local]
 
+
+Theorem frame_reachable_while_lockstep_certified:
+  !target_guard vs C' stk' PG G' tn' fn' inst' s'.
+    frame_reachable_while F target_guard vs C' stk' PG G' tn' fn' inst' s' ==>
+    !source_guard cert C. code_end_certified_ctx cert vs.vs_labels C C' /\
+      vs.vs_vars = FEMPTY /\ ~vs.vs_halted /\
+      (!f g pos R i j u t sg G1 tn1 G2 tn2.
+         cert f g pos R /\ R T (i,u) sg (j,t) /\
+         ghost_rel sg G1 tn1 G2 tn2 /\ target_guard G2 tn2 g j t ==>
+         source_guard G1 tn1 f i u) ==>
+    ?stk G tn fn inst s p sg pos R.
+      frame_reachable_while F source_guard vs C stk PG G tn fn inst s /\
+      (!l k. pos l (SUC k) = SUC (pos l k)) /\
+      lockstep_sim vs.vs_labels C C' fn fn' pos R /\ cert fn fn' pos R /\
+      R p (inst,s) sg (inst',s') /\ ghost_rel sg G tn G' tn' /\
+      LIST_REL (code_end_certified_frame cert vs.vs_labels C C') stk stk'
+Proof
+  rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
+  drule frame_reachable_while_lockstep_alias >>
+  disch_then (qspecl_then [`source_guard`, `cert`, `C`] mp_tac) >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  strip_tac >> qexistsl [`stk`, `G`, `tn`, `fn`, `inst`, `s`, `p`, `sg`, `pos`, `R`] >>
+  simp[]
+QED
 
 Theorem code_end_frame_reachable_certified:
   !vs C' stk' PG G' tn' fn' inst' s'.

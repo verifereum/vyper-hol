@@ -20,7 +20,7 @@ Ancestors exprSimAggregateNestedStore[qualified,ignore_grammar]
   vyperTypeCallStackSoundness vyperTypeExprSoundness vyperTypeInvariants
   stmtLowering context compileEnv gasShadowState gasShadowCompileStmtHelpers gasShadowCompileStmtCases
   gasOutcomeFullCompose gasStorage vyperStorageTrace vyperStorageFootprint
-  logComposeFacts gasExemptCert exprSimDefs stmtSimDefs bodyPtrDefs
+  logComposeFacts gasExemptCert exprSimDefs stmtSimDefs bodyPtrDefs staticWriteExit createSizeExit
   eventLogSplitProps eventEncodingProps vyperEventArgCompat vyperTypeArgFits
   abiLogSourceEncoding typedLogSplitComplete stmtSimLogSource vyperTypeABI vyperEventSoundness
   vyperEventCompatibility vyperEvent vyperABI supportedTypes e2eDefs vyperTypeContract
@@ -59,6 +59,8 @@ Ancestors exprSimAggregateNestedStore[qualified,ignore_grammar]
   bodyLogLinkedMetadata bodyLogLinkedArgs bodyFullReturnBufAllocas
   gasOutcomeFullBindMods gasExemptCertMods createCtorEncoderReadMods
   bodyFullTargetDefs[qualified]
+  bodyGhostSiteFragment ghostSitePlacement loweringShapeDefs ctorCallFreeRules ctorCallFreeStmtLogs
+  ctorCallFreeValues loweringExtCallOpcodes
 
 Libs horizonTypeLib
 
@@ -566,10 +568,13 @@ Theorem compile_log_emit_static_origin_ptr_path:
   fn_has_code sa sb func /\ s.vs_current_bb = sa.cs_current_bb /\
   s.vs_inst_idx = LENGTH sa.cs_current_insts /\
   allocas_from lo s /\ lo <= s.vs_alloca_next ==>
+  (MEM func ctx.ctx_functions ==>
+   static_write_result_ok ctx (INR (Error (RuntimeError "write in static context")) :
+     unit + exception) (Abort ExHalt_abort (halt_state (set_returndata [] s)))) /\
   !D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
     (Abort ExHalt_abort (halt_state (set_returndata [] s)),G,tn)
 Proof
-  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >> gen_tac >>
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   qabbrev_tac `inst = mk_inst sa.cs_next_id LOG
     (Lit (n2w (LENGTH topic_ops)) :: REVERSE topic_ops ++ [len_op;ptr_op]) []` >>
   `step_inst_base inst s = Abort ExHalt_abort (halt_state (set_returndata [] s))` by
@@ -585,8 +590,6 @@ Proof
     (gvs[access_ok_def] >> rpt strip_tac >> metis_tac[arithmeticTheory.ADD_EQ_0]) >>
   `step_inst 0 ctx inst s = Abort ExHalt_abort (halt_state (set_returndata [] s))` by
     simp[step_inst_non_invoke, Abbr `inst`, mk_inst_def] >>
-  `ptr_inst_ok D lo 0 ctx func G tn inst s` by
-    simp[ptr_inst_ok_def, Abbr `inst`, mk_inst_def, step_inst_non_invoke] >>
   `inst_mem_below_frontier inst s /\ inst_dload_in_section inst s` by
     (simp[Abbr `inst`, memSafeRunTheory.inst_dload_in_section_other] >>
      qspecl_then [`sa.cs_next_id`, `LENGTH topic_ops`, `REVERSE topic_ops`,
@@ -601,6 +604,12 @@ Proof
     (gvs[fn_has_code_def] >> metis_tac[]) >>
   `get_instruction bb s.vs_inst_idx = SOME inst` by
     (gvs[IS_PREFIX_APPEND, get_instruction_def, EL_APPEND_EQN] >> simp[]) >>
+  conj_tac
+  >- (strip_tac >> irule static_write_result_ok_non_create_cursor >>
+      qexistsl_tac [`bb`, `func`, `inst`] >> simp[Abbr `inst`, mk_inst_def]) >>
+  gen_tac >>
+  `ptr_inst_ok D lo 0 ctx func G tn inst s` by
+    simp[ptr_inst_ok_def, Abbr `inst`, mk_inst_def, step_inst_non_invoke] >>
   `gas_origin_ptr_edge F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
     (Abort ExHalt_abort (halt_state (set_returndata [] s)),G,tn)` by
     (rewrite_tac[fragGasOriginPtrTheory.gas_origin_ptr_edge_def] >> conj_tac
@@ -678,7 +687,8 @@ Theorem log_full_emit_outcome[local]:
   stmt_state_rel (H0:(bool # bytes32 # type_value) list # num list) ctx func ce cx es s0 /\
   local_ptrs_reserved ce sa /\ return_buf_frame d ce sa s0 /\ return_buf_sep d ce es s0 /\
   sa.cs_next_var <= send.cs_next_var /\ s0.vs_alloca_next <= u.vs_alloca_next /\
-  alloca_history func u /\ MAP FDOM mid.scopes = MAP FDOM es.scopes /\
+  alloca_history func u /\ ghost_sites_placed ctx Gu u /\
+  MAP FDOM mid.scopes = MAP FDOM es.scopes /\
   wb_frame ce es mid sa s0 u /\ ghost_kept_at lo ce es sa G0 tn0 s0 Gu tu /\
   ctor_immutable_kept lo accs ce cx s0 tn0 u tu ==>
   gas_outcome_full F (DF,lo,explicit,ctx,func,PG) (cx_tops cx) cx st0
@@ -694,6 +704,7 @@ Theorem log_full_emit_outcome[local]:
          storage_well_formed_on cx ee (FST H) /\ return_buf_frame d ce' sb v /\
          alloca_history func v /\ return_buf_sep d ce' ee v /\
          (ctx_has_dalloca ctx ==> allocas_below_fmp v) /\
+         ghost_sites_placed ctx G' v /\
          s0.vs_alloca_next <= v.vs_alloca_next /\ ghost_inv_at (DF H) lo d ce' cx ee G' tn' v /\
          (!x w. not_fresh_at sa x /\ lookup_var x s0 = SOME w ==> lookup_var x v = SOME w) /\
          (!aid b. FLOOKUP s0.vs_allocas aid = SOME b ==> FLOOKUP v.vs_allocas aid = SOME b) /\
@@ -724,7 +735,10 @@ Proof
     (qpat_assum `stmt_state_rel hz ctx func ce cx mid u`
        (ACCEPT_TAC o MATCH_MP stmt_state_rel_allocas_below_fmp)) >>
   Cases_on `cx.txn.is_static`
-  >- (`!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (u,Gu,tu) []
+  >- (`(MEM func ctx.ctx_functions ==>
+          static_write_result_ok ctx (INR (Error (RuntimeError "write in static context")) :
+            unit + exception) (Abort ExHalt_abort (halt_state (set_returndata [] u)))) /\
+        !D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (u,Gu,tu) []
           (Abort ExHalt_abort (halt_state (set_returndata [] u)),Gu,tu)` by
         (mp_tac (Q.INST [`topic_ops` |-> `ops`, `sa` |-> `send`, `s` |-> `u`,
            `G` |-> `Gu`, `tn` |-> `tu`] (SPEC_ALL compile_log_emit_static_origin_ptr_path)) >>
@@ -744,7 +758,12 @@ Proof
       qx_gen_tac `H` >> strip_tac >> BETA_TAC >>
       conj_tac
       >- (irule gas_origin_ptr_path_trans >> qexistsl_tac [`Gu`,`u`,`tu`] >> simp[]) >>
-      simp[stmt_exit_ptr_def, expr_exit_def, halt_exit_def]) >>
+      simp[stmt_exit_ptr_def, expr_exit_def, halt_exit_def, create_size_exit_ok_static] >>
+      strip_tac >> irule static_write_request_agreement_abort >>
+      simp[halt_state_def, set_returndata_def] >>
+      qpat_assum `!H. valid_horizon cx st0 H mid.storage_trace ==> _`
+        (qspec_then `H` (drule_then (mp_tac o MATCH_MP stmt_state_rel_state_rel o cj 1))) >>
+      simp[NoAsms,state_rel_def]) >>
   qabbrev_tac `done_es = mid with logs := mid.logs ++ [ev]` >>
   qabbrev_tac `fin = u with <|vs_logs := u.vs_logs ++ [ev];
       vs_inst_idx := LENGTH sb.cs_current_insts|>` >>
@@ -830,6 +849,8 @@ Proof
   `ctor_immutable_kept lo accs ce cx s0 tn0 fin tu` by
     (qpat_assum `ctor_immutable_kept lo accs ce cx s0 tn0 u tu` mp_tac >>
      simp[NoAsms,ctor_immutable_kept_def,Abbr `fin`]) >>
+  `ghost_sites_placed ctx Gu fin` by
+    (irule ghost_sites_placed_mono >> qexists_tac `u` >> simp[Abbr `fin`]) >>
   qexists_tac `ce` >>
   asm_rewrite_tac[cenv_top_ext_refl]
 QED
@@ -1509,6 +1530,25 @@ Resume compile_log_frag_full_from_arguments[selected_data]:
     (qexists_tac `storage_trace_horizon mid.storage_trace` >> first_assum ACCEPT_TAC) >>
   qpat_assum `log_topic_state ctx func cenv cx st0 mid DF lo d sm t G1 tn1 se tp Gp tnp`
     (strip_assume_tac o REWRITE_RULE [log_topic_state_def]) >>
+  `ghost_sites_placed ctx Gp tp` by
+    (`alloca_inv t` by
+       (qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> stmt_state_rel H ctx func cenv cx mid t /\ _`
+          (qspec_then `storage_trace_horizon mid.storage_trace` (drule_then
+             (ACCEPT_TAC o CONJUNCT2 o MATCH_MP stmt_state_rel_local_ptrs_alloca o CONJUNCT1)))) >>
+     `cs_extends sm se` by fs[ci_mono_def] >>
+     `EVERY (\i. i.inst_opcode <> PARAM) (added_insts sm se)` by
+       (rewrite_tac [added_insts_def, GSYM state_inst_suffix_def] >>
+        mp_tac (Q.INST [`allow_params` |-> `F`, `P` |-> `\opc. opc <> PARAM`,
+          `prefix_len` |-> `LENGTH (state_insts sm)`] outcomes_free_compile_log_saved_topics) >>
+        simp[] >> disch_then (qspecl_then [`raw_topics`,`cenv`,`sm`] mp_tac) >>
+        simp[state_inst_suffix_def, DROP_LENGTH_NIL]) >>
+     qpat_assum `!D. gas_origin_ptr_path _ (t,G1,tn1) [] (OK tp,Gp,tnp)`
+       (qspec_then `DF (storage_trace_horizon mid.storage_trace)` (fn path =>
+          qpat_assum `contract_inv mods exps ctx cenv cx` (fn inv =>
+            mp_tac (MATCH_MP (MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO]
+              (Q.INST [`sa` |-> `sm`,`sb` |-> `se`] ghost_sites_placed_compiled_fragment))
+              path) inv)))) >>
+     asm_rewrite_tac []) >>
   `MAP FDOM es.scopes = MAP FDOM mid.scopes` by
     qpat_assum `MAP FDOM mid.scopes = MAP FDOM es.scopes` (ACCEPT_TAC o SYM) >>
   `wb_frame cenv es mid sa s0 tp` by
@@ -1589,6 +1629,7 @@ Resume compile_log_frag_full_from_arguments[empty_data]:
      >- (qexists_tac `storage_trace_horizon mid.storage_trace` >> first_assum ACCEPT_TAC) >>
      first_assum ACCEPT_TAC) >>
   disch_then (qx_choosel_then [`p`,`w`,`u`,`Gu`,`tu`,`inst`] strip_assume_tac) >>
+  `ghost_sites_placed ctx Gu u` by simp[] >>
   qpat_x_assum `buf.buf_operand = Var p` SUBST_ALL_TAC >>
   `sa.cs_next_id <= se.cs_next_id /\ sa.cs_next_var <= alloc_end.cs_next_var /\
     s0.vs_alloca_next <= u.vs_alloca_next` by
@@ -1827,14 +1868,11 @@ Resume compile_log_frag_full_from_arguments[direct_rows]:
              abi_encode_values_index_bounds)) >>
          impl_tac >-
            (rpt conj_tac
-            >~ [`_ = head_lengths _ _ (* g *)`] >- simp_tac bool_ss [Abbr `hl`]
-            >~ [`_ = _ + LENGTH (FLAT (abi_tuple_tails _ _)) (* g *)`]
-            >- simp_tac bool_ss [Abbr `off`]
-            >>~- ([`_ = EL _ _ (* g *)`], simp_tac bool_ss [Abbr `at`,Abbr `av`])
-            >~ [`LENGTH bytes = LENGTH (enc _ _) (* g *)`]
-            >- qpat_assum `bytes = enc _ _` (fn eq => simp_tac bool_ss [eq])
-            >~ [`_ = SUM _ (* g *)`] >- simp_tac bool_ss [Abbr `head`] >>
-            first_assum ACCEPT_TAC) >>
+            >> FIRST [first_assum ACCEPT_TAC,
+                      (simp_tac bool_ss [Abbr `hl`, Abbr `off`, Abbr `at`,
+                                          Abbr `av`, Abbr `head`] >> NO_TAC),
+                      qpat_assum `bytes = enc _ _`
+                        (fn eq => simp_tac bool_ss [eq])]) >>
          disch_then ACCEPT_TAC) >>
       `off <= capacity /\ (is_dynamic at ==> off + LENGTH (enc at av) <= capacity)` by
         (conj_tac >- decide_tac >> disch_tac >>
@@ -1930,17 +1968,47 @@ Resume compile_log_frag_full_from_arguments[direct_rows]:
   qpat_assum `LIST_REL (\op w. safe_operand se op /\ eval_operand op z = SOME w /\
       op_taint tz op = {}) all_ops _`
     (strip_assume_tac o MATCH_MP log_topics_values) >>
-  `!D. gas_origin_ptr_path F (D,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG) (t,G1,tn1) [] (OK z,Gz,tz)` by
-    (gen_tac >> irule gas_origin_ptr_path_trans >> qexistsl_tac [`Gp`,`tp`,`tnp`] >>
-     conj_tac
-     >- (qpat_assum `!D. gas_origin_ptr_path F _ (t,G1,tn1) [] (OK tp,Gp,tnp)`
-           (qspec_then `D` ACCEPT_TAC)) >>
-     irule gas_origin_ptr_path_trans >> qexistsl_tac [`Gu`,`u`,`tu`] >>
+  `!D. gas_origin_ptr_path F (D,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+    (tp,Gp,tnp) [] (OK z,Gz,tz)` by
+    (gen_tac >> irule gas_origin_ptr_path_trans >> qexistsl_tac [`Gu`,`u`,`tu`] >>
      conj_tac
      >- (qpat_assum `!D. gas_origin_ptr_path F _ (tp,Gp,tnp) [] (OK u,Gu,tu)`
            (qspec_then `D` ACCEPT_TAC)) >>
      qpat_assum `!D. gas_origin_ptr_path F _ (u,Gu,tu) [] (OK z,Gz,tz)`
        (qspec_then `D` ACCEPT_TAC)) >>
+  `!D. gas_origin_ptr_path F (D,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+    (t,G1,tn1) [] (OK z,Gz,tz)` by
+    (gen_tac >> irule gas_origin_ptr_path_trans >> qexistsl_tac [`Gp`,`tp`,`tnp`] >>
+     conj_tac
+     >- (qpat_assum `!D. gas_origin_ptr_path _ (t,G1,tn1) [] (OK tp,Gp,tnp)`
+           (qspec_then `D` ACCEPT_TAC)) >>
+     qpat_assum `!D. gas_origin_ptr_path _ (tp,Gp,tnp) [] (OK z,Gz,tz)`
+       (qspec_then `D` ACCEPT_TAC)) >>
+  `ghost_sites_placed ctx Gz z` by
+    (`alloca_inv tp` by
+       (qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> stmt_state_rel H ctx func cenv cx mid tp /\ _`
+          (qspec_then `storage_trace_horizon mid.storage_trace` (drule_then
+             (ACCEPT_TAC o CONJUNCT2 o MATCH_MP stmt_state_rel_local_ptrs_alloca o CONJUNCT1)))) >>
+     `cs_extends se enc_end` by metis_tac[ci_mono_trans, ci_mono_def] >>
+     `fn_has_code se enc_end func` by metis_tac[fn_has_code_split, ci_mono_def] >>
+     `EVERY (\i. i.inst_opcode <> PARAM) (added_insts se enc_end)` by
+       (rewrite_tac [added_insts_def, GSYM state_inst_suffix_def] >>
+        qpat_assum `compile_abi_encode_values_to_buf cenv (Var p) data_rows alloc_end = (data_len,enc_end)`
+          (fn code => SUBST1_TAC (SYM (REWRITE_RULE [pairTheory.SND] (Q.AP_TERM `SND` code)))) >>
+        irule (SIMP_RULE (srw_ss()) [] (Q.INST [`allow_params` |-> `F`,
+          `P` |-> `\opc. opc <> PARAM`] opcode_every_abi_encode_values_to_buf)) >>
+        qpat_assum `compile_alloc_buffer _ se = (buf,alloc_end)`
+          (fn code => SUBST1_TAC (SYM (REWRITE_RULE [pairTheory.SND] (Q.AP_TERM `SND` code)))) >>
+        irule (SIMP_RULE (srw_ss()) [] (Q.INST [`P` |-> `\opc. opc <> PARAM`]
+          outcomes_free_alloc_buffer_suffix)) >>
+        simp[state_inst_suffix_def, DROP_LENGTH_NIL]) >>
+     qpat_assum `!D. gas_origin_ptr_path _ (tp,Gp,tnp) [] (OK z,Gz,tz)`
+       (qspec_then `DF (storage_trace_horizon mid.storage_trace)` (fn path =>
+          qpat_assum `contract_inv mods exps ctx cenv cx` (fn inv =>
+            mp_tac (MATCH_MP (MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO]
+              (Q.INST [`sa` |-> `se`,`sb` |-> `enc_end`] ghost_sites_placed_compiled_fragment))
+              path) inv)))) >>
+     asm_rewrite_tac []) >>
   `sa.cs_next_id <= se.cs_next_id` by
     (qpat_assum `sa.cs_next_id <= sm.cs_next_id` mp_tac >>
      qpat_assum `sm.cs_next_id <= se.cs_next_id` mp_tac >>

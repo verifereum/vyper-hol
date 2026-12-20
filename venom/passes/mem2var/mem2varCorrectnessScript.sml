@@ -71,7 +71,7 @@ Proof
 QED
 
 (* bb_succs preserved by m2v_bt *)
-Theorem m2v_bt_succs[local]:
+Theorem m2v_bt_succs:
   !fn bb. bb_well_formed bb ==>
     bb_succs (m2v_bt fn bb) = bb_succs bb
 Proof
@@ -198,7 +198,7 @@ Proof
 QED
 
 (* m2v_rewrite_inst never introduces PHI opcodes *)
-Theorem m2v_rewrite_inst_preserves_phi[local]:
+Theorem m2v_rewrite_inst_preserves_phi:
   !fn inst x. MEM x (m2v_rewrite_inst fn inst) ==>
     x.inst_opcode = PHI ==> inst.inst_opcode = PHI
 Proof
@@ -252,7 +252,7 @@ Proof
 QED
 
 (* PHI instructions pass through m2v_rewrite_inst unchanged *)
-Theorem m2v_rewrite_inst_phi[local]:
+Theorem m2v_rewrite_inst_phi:
   !fn inst. inst.inst_opcode = PHI ==>
     m2v_rewrite_inst fn inst = [inst]
 Proof
@@ -372,7 +372,7 @@ Proof
   drule m2v_rewrite_inst_wf >> simp[EVERY_MEM] >> metis_tac[]
 QED
 
-Theorem m2v_rewrite_promoted_store[local]:
+Theorem m2v_rewrite_promoted_store:
   !fn bb inst ao pvar.
     ssa_form fn /\ MEM bb fn.fn_blocks /\
     MEM inst bb.bb_instructions /\ inst.inst_opcode = MSTORE /\
@@ -520,32 +520,43 @@ Proof
      metis_tac[bb_well_formed_def]) >>
   rw[m2v_pvars_at_current_def] >>
   irule m2v_pvars_set_init >> rpt strip_tac >> gvs[] >>
-  `store_bb.bb_label <> bb'.bb_label` by
-    metis_tac[same_label_same_block] >>
-  `fn_dominates fn store_bb.bb_label bb.bb_label` by
-    (irule fn_dominates_predecessor >> conj_tac >- metis_tac[] >>
-     qexists_tac `bb'.bb_label` >> simp[fn_cfg_edge_def] >>
+  Cases_on `?inst. MEM inst bb.bb_instructions /\ inst.inst_opcode = MSTORE /\
+                   MEM (Var ao) inst.inst_operands`
+  >- (pop_assum (qx_choose_then `inst` strip_assume_tac) >>
+      mp_tac (Q.SPECL [`fn`, `bb`, `inst`, `ao`, `pvar`, `fuel`, `ctx`, `s2`, `s2'`]
+                      m2v_run_block_store_defined) >> simp[]) >>
+  mp_tac (Q.SPECL [`fn`, `bb`, `fuel`, `ctx`, `s2`, `s2'`, `pvar`]
+                  m2v_run_block_defined_preserved) >>
+  simp[] >> disch_then irule >>
+  `m2v_pvars_set fn bb 0 s2` by metis_tac[m2v_pvars_at_current_def] >>
+  qpat_x_assum `m2v_pvars_set fn bb 0 s2`
+    (mp_tac o Q.SPECL [`ao`, `pvar`, `32`] o REWRITE_RULE [m2v_pvars_set_def]) >>
+  simp[] >> disch_then irule >> rpt strip_tac >>
+  `fn_cfg_edge fn bb.bb_label bb'.bb_label` by
+    (simp[fn_cfg_edge_def] >> metis_tac[]) >>
+  `is_fn_path fn (path ++ [bb'.bb_label])` by metis_tac[is_fn_path_snoc] >>
+  qpat_x_assum `!path. is_fn_path fn path /\ _ ==> _`
+    (qspec_then `path ++ [bb'.bb_label]` mp_tac) >>
+  simp[LAST_APPEND, HD_APPEND_NOT_NIL] >> strip_tac >>
+  fs[EL_APPEND_EQN] >>
+  `k < LENGTH path - 1` by
+    (CCONTR_TAC >>
+     `k = LENGTH path - 1` by decide_tac >>
+     `EL k path = LAST path` by
+       (qspec_then `path` mp_tac LAST_EL >> simp[arithmeticTheory.PRE_SUB1]) >>
+     `w_bb = bb` by metis_tac[same_label_same_block] >>
      metis_tac[]) >>
-  Cases_on `store_bb = bb`
-  >- (gvs[] >> irule m2v_run_block_store_defined >>
-      goal_assum (drule_at Any) >> metis_tac[]) >>
-  `IS_SOME (lookup_var pvar s2)` by
-    (gvs[m2v_pvars_at_current_def, m2v_pvars_set_def] >> metis_tac[]) >>
-  metis_tac[m2v_run_block_defined_preserved]
+  qexistsl_tac [`k`, `w_bb`, `w_inst`] >> simp[]
 QED
-
 
 Theorem m2v_entry_pvars_set[local]:
   !fn bb s. wf_function fn /\ MEM bb fn.fn_blocks /\
     fn_entry_label fn = SOME bb.bb_label ==> m2v_pvars_set fn bb 0 s
 Proof
   rpt strip_tac >> irule m2v_pvars_set_init >> rpt strip_tac >>
-  `store_bb.bb_label = bb.bb_label` by
-    (qpat_x_assum `fn_dominates _ _ _` mp_tac >>
-     simp[fn_dominates_def] >> strip_tac >>
-     first_x_assum (qspec_then `[bb.bb_label]` mp_tac) >>
-     simp[is_fn_path_def]) >>
-  metis_tac[same_label_same_block]
+  qpat_x_assum `!path. is_fn_path fn path /\ _ ==> _`
+    (qspec_then `[bb.bb_label]` mp_tac) >>
+  simp[is_fn_path_def]
 QED
 
 Theorem m2v_checked_entry_label[local]:

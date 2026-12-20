@@ -27,6 +27,7 @@ Theorem raw_log_fixed_data_full:
     (!fn inst t. frag_reachable ctx func s0 fn inst t ==> dalloca_fmp_headroom inst t) /\
     (ctx_has_dalloca ctx ==> allocas_below_fmp s0 /\
       !bb. MEM bb func.fn_blocks ==> phi_prefix_length bb.bb_instructions = 0) /\
+    ghost_sites_placed ctx G0 s0 /\
     (!H. dead_lo_ok H (DF H) lo cenv cx) /\
     (!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
     (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
@@ -75,6 +76,7 @@ Theorem raw_log_fixed_data_full:
           es sa sb s0 ee v (Lit 0w) t /\
         expr_store_bound cx (expr_type (Call ann RawLog es_call dflt)) v (Lit 0w) t /\
         t.vs_current_bb = sb.cs_current_bb /\ t.vs_inst_idx = LENGTH sb.cs_current_insts /\
+        ghost_sites_placed ctx G t /\
         alloca_history func t /\ s0.vs_alloca_next <= t.vs_alloca_next /\
         ghost_inv_at (DF H) lo d cenv cx ee G tn t /\
         ptr_val_ok cx (post_value_type cenv (Call ann RawLog es_call dflt)) v (Lit 0w) G tn t /\

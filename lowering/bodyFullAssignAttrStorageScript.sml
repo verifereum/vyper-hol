@@ -1,7 +1,7 @@
 (* Direct joint execution of a word-field assignment. *)
 Theory bodyFullAssignAttrStorage
 Ancestors
-  bodyFullShared bodyFullAssignAttrStorageAddress bodyFullAssignAttrStorageStore augAssignFullStore
+  bodyFullShared bodyFullAssignAttrStorageAddress bodyFullAssignAttrStorageStore augAssignFullStore staticWriteExit
   bodyFullUnwrapWord bodyFullHashKeccakFixed bodySimFull gasOutcomeFullCompose gasOutcomeFull
   stmtSimAssignAttrStorage stmtSimAssignStorage stmtSimForced assignTuplePtrStorage
   stmtSimProps stmtSimDefs bodyMemoryDefs bodyPtrDefs
@@ -185,6 +185,7 @@ Resume compile_assign_attr_storage_full[continue]:
        (get_struct_fields cenv.ce_struct_fields (nsid_to_string sid)) fld`]
     storage_field_address_full_kept) >>
   (impl_tac >- (simp[] >> metis_tac[])) >> strip_tac >>
+  `ghost_sites_placed ctx HG q` by (first_x_assum irule >> first_assum ACCEPT_TAC) >>
   `!x. vv_operand vv = Var x ==> not_fresh_at sm x` by
     metis_tac[cj 1 compiler_compile_var] >>
   `!t' p. vv = LocatedValue t' p /\ p.ptr_location = LocMemory ==>
@@ -210,6 +211,8 @@ Resume compile_assign_attr_storage_full[continue]:
   (impl_tac >- (simp[] >> metis_tac[])) >> strip_tac >>
   rename1 `read_result cx tv mid = (INL v,mid)` >>
   rename1 `ptr_val_ok cx _ v op Gu tu z` >>
+  `ghost_sites_placed ctx Gu z` by
+    (qpat_assum `ghost_sites_placed ctx HG q ==> _` irule >> first_assum ACCEPT_TAC) >>
   qpat_assum `!H. valid_horizon cx st0 H mid.storage_trace ==>
        gas_origin_ptr_path F _ _ _ _ /\ _`
     (qspec_then `storage_trace_horizon mid.storage_trace` mp_tac) >>
@@ -271,6 +274,22 @@ Resume compile_assign_attr_storage_full[static]:
     (irule storage_emit_static_origin_ptr >> simp[] >>
      qexistsl [`n2w slot + n2w off`, `dst`, `su`, `sb`, `tr`, `op`,
        `typed_val_to_w256 ftv v`] >> simp[]) >>
+  `static_write_result_ok ctx (INR (Error (RuntimeError "write in static context")) : unit + exception)
+     (Abort ExHalt_abort (halt_state (set_returndata [] z)))` by
+    (irule storage_emit_static_result_ok >>
+     qexistsl_tac [`dst`, `func`, `su`, `sb`, `tr`, `op`] >> simp[]) >>
+  `static_write_request_agreement H cx.txn.target ctx ff.requests
+     (Abort ExHalt_abort (halt_state (set_returndata [] z)))` by
+    (irule static_write_request_agreement_abort >>
+     `ff.requests = mid.requests` by
+       (qpat_assum `write_storage_slot _ _ _ _ _ _ = _` mp_tac >>
+        qpat_assum `cx.txn.is_static` (fn th =>
+          simp_tac bool_ss [th, write_storage_slot_eq, pairTheory.PAIR_EQ]) >>
+        disch_then (SUBST1_TAC o SYM) >> simp[]) >>
+     qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==>
+       gas_origin_ptr_path _ _ _ (OK z,Gu,tu) /\ _`
+       (drule_then strip_assume_tac) >>
+     fs[halt_state_def, set_returndata_def, expr_post_def, stmt_state_rel_def, state_rel_def]) >>
   conj_tac
   >- (qpat_assum `!D. gas_origin_ptr_path F _ _ _ _`
         (qspec_then `DF H` assume_tac) >>
@@ -282,8 +301,8 @@ Resume compile_assign_attr_storage_full[static]:
       qpat_assum `gas_origin_ptr_path F _ (z,Gu,tu) [] _` mp_tac >>
       rpt (pop_assum kall_tac) >> rpt strip_tac >>
       metis_tac[gas_origin_ptr_path_append, APPEND_NIL]) >>
-  simp[halt_state_def, set_returndata_def, stmt_exit_ptr_def, expr_exit_def,
-       halt_exit_def, create_size_exit_ok_static]
+  gs[halt_state_def, set_returndata_def, stmt_exit_ptr_def, expr_exit_def,
+     halt_exit_def, create_size_exit_ok_static]
 QED
 
 Resume compile_assign_attr_storage_full[store]:
@@ -480,11 +499,11 @@ Resume compile_assign_attr_storage_full[store]:
      tstore_def, sstore_def, lookup_var_def] >>
   map_every (fn pat => qpat_assum pat mp_tac)
     [`!x. not_fresh_at sa x ==> FLOOKUP Gu x = FLOOKUP G0 x /\ _`,
-     `ctx_has_dalloca ctx ==> allocas_below_fmp z`,
+     `ctx_has_dalloca ctx ==> allocas_below_fmp z`, `ghost_sites_placed ctx Gu z`,
      `(step_taint _ _ _ _).t_var = tu.t_var`, `dst = Var out`,
      `ftv = rty`, `off = struct_field_offset_slots _ fld`] >>
-  rpt (pop_assum kall_tac) >> rpt strip_tac >> gvs[allocas_below_fmp_def] >>
-  first_assum ACCEPT_TAC
+  rpt (pop_assum kall_tac) >> rpt strip_tac >> gvs[allocas_below_fmp_def, ghost_sites_placed_def] >>
+  metis_tac[]
 QED
 
 Finalise compile_assign_attr_storage_full

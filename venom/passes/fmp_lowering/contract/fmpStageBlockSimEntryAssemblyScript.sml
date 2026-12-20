@@ -16,7 +16,7 @@ Ancestors
   ptrDiscipline o1LowerDloadShared venomLayout venomInstProps
   cfgDefs cfgHelpers frameCfgBoundary fmpStageFmpStepsEntryState relation analysisSimDefs rich_list finite_map list option arithmetic
 
-Theorem fmp_entry_lowered_analysis[local]:
+Theorem fmp_entry_lowered_analysis:
   fmp_stage_lowered infos ctx runner fn fn' /\
   fn.fn_fmp_signature = NONE ==>
   ?states. fmp_reclaim_states infos (strip_dalloca_restores fn) = SOME states
@@ -521,7 +521,7 @@ Proof
   gvs[EVERY_MEM] >> metis_tac[]
 QED
 
-Theorem fmp_entry_effect_live_erased[local]:
+Theorem fmp_entry_effect_live_erased:
   wf_function fn /\ fn_inst_wf fn /\ ssa_form fn /\ MEM bb fn.fn_blocks /\
   fmp_reclaim_states infos (strip_dalloca_restores fn) = SOME states /\
   MEM pl (cfg_analyze (strip_dalloca_restores fn)).cfg_dfs_pre /\
@@ -638,7 +638,7 @@ Proof
   drule_all fmp_entry_effect_live_erased >> simp[]
 QED
 
-Theorem fmp_entry_phi_read_collect[local]:
+Theorem fmp_entry_phi_read_collect:
   !ins. phi_read prev v (collect_phis ins) = phi_read prev v ins
 Proof
   Induct >> simp[collect_phis_def, phi_read_def] >> gen_tac >>

@@ -1,47 +1,52 @@
-(*
- * MakeSSA's first O1 run keeps the output's taint within the dead
- * bytes D: each output function runs in lockstep with its input
- * (makeSsaCurrentLockstep), and o1FrameLockstep carries taint_within over
- * such a context.
- *)
 Theory o1ContractMakeSsaTaint
 Ancestors
-  o1PassContract ptrDiscipline unitMemInv venomPassSchedule list makeSsaCurrentLockstep
-  makeSsaCurrentSim o1ContractMakeSsaReplay o1PassLift o1FrameLockstep unitTransformDefs
+  makeSsaCurrentPlacementDefs
+  o1PassContract ptrDiscipline unitMemInv venomPassSchedule list
+  o1ContractMakeSsaPresort o1FrameLockstep unitTransformDefs o1MakeSsaOrderRequests
+
+Triviality taint_within_ordered:
+  EVERY (\f. wf_function f /\ fn_inst_wf f /\ wf_ssa f) C.ctx_functions /\
+  taint_within F D C vs ==> taint_within F D (ordered_ctx C) vs
+Proof
+  rewrite_tac[taint_within_def] >> strip_tac >> conj_tac
+  >- (rpt gen_tac >> strip_tac >> drule_all make_ssa_order_request_frame >> strip_tac >>
+      first_x_assum drule_all >>
+      imp_res_tac execution_frame_fields >> simp[]) >>
+  simp[Once final_taint_def] >> rpt gen_tac >> strip_tac >>
+  drule_all make_ssa_order_halt_frame >> strip_tac >>
+  rename1 `frame_reachable F vs C stk0 PG G0 tn0 fn0 i u` >>
+  `final_taint F vs C h (step_taint i u h tn0) (ret_taint tn0 i u)` by
+    (simp[final_taint_def] >>
+     qexistsl [`stk0`, `PG`, `G0`, `tn0`, `fn0`, `i`, `u`, `fuel`] >> simp[]) >>
+  first_x_assum drule >> imp_res_tac execution_frame_fields >> gvs[]
+QED
 
 Theorem make_ssa_stage_taint_initial:
   !rpolicy D view C C' vs names.
     ctx_pass_stage rpolicy (CFP_Simple VP_MakeSSA) view C C' /\
     dead_wf D /\ o1_ctx_shape C /\ o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\
     code_layout_valid vs /\
-    o1_src_inv D C vs /\ EVERY make_ssa_input_ok C.ctx_functions /\
+    o1_src_inv D C vs /\ EVERY make_ssa_precondition C.ctx_functions /\
     callee_first names C.ctx_functions ==>
     taint_within F D C' vs
 Proof
   rpt strip_tac >>
-  `vs.vs_vars = FEMPTY /\ ~vs.vs_halted` by
-    gvs[o1_initial_state_ok_def] >>
-  `taint_within F D C vs` by gvs[o1_src_inv_def] >>
-  drule make_ssa_stage_length >> strip_tac >>
-  drule make_ssa_stage_functions >> strip_tac >>
-  drule_all make_ssa_stage_bisim >> strip_tac >>
-  `lockstep_ctx (\fn fn' pos. T) vs.vs_labels C C'` by
-    (simp[lockstep_ctx_def, LIST_REL_EL_EQN] >> rpt strip_tac >>
-     drule_all make_ssa_stage_el >> strip_tac >>
-     `fn_bisim (EL n C.ctx_functions) (EL n C'.ctx_functions)` by
-       (irule make_ssa_current_fn_fn_bisim >>
-        gvs[make_ssa_input_ok_def] >> metis_tac[]) >>
-     fs[fn_bisim_def] >>
-     qexists `make_ssa_pos (EL n C.ctx_functions) (EL n C'.ctx_functions)` >>
-     irule make_ssa_current_fn_frame_lockstep >> metis_tac[]) >>
-  drule_all taint_within_lockstep >> simp[]
+  `vs.vs_vars = FEMPTY /\ ~vs.vs_halted` by gvs[o1_initial_state_ok_def] >>
+  `taint_within F D C vs` by fs[o1_src_inv_def] >>
+  drule_all make_ssa_stage_presort >> strip_tac >>
+  `EVERY (\f. wf_function f /\ fn_inst_wf f /\ wf_ssa f) C0.ctx_functions` by
+    metis_tac[make_ssa_presort_wf] >>
+  drule_all make_ssa_presort_lockstep >>
+  disch_then (qspec_then `vs.vs_labels` assume_tac) >>
+  `taint_within F D C0 vs` by metis_tac[taint_within_lockstep] >>
+  metis_tac[taint_within_ordered]
 QED
 
 Theorem make_ssa_stage_taint:
   !rpolicy D view C C' vs names.
     ctx_pass_stage rpolicy (CFP_Simple VP_MakeSSA) view C C' /\
     dead_wf D /\ o1_ctx_shape C /\ o1_run_state_ok vs /\
-    o1_src_inv D C vs /\ EVERY make_ssa_input_ok C.ctx_functions /\
+    o1_src_inv D C vs /\ EVERY make_ssa_precondition C.ctx_functions /\
     callee_first names C.ctx_functions ==>
     taint_within F D C' vs
 Proof

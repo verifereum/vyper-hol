@@ -2,6 +2,7 @@
    the prefix's actual endpoint and the same horizon as the whole run. *)
 Theory gasOutcomeFullBindMods
 Ancestors
+  staticWriteExit
   gasOutcomeFullMods gasOutcomeFull gasExemptCertMods
   fragGasOriginPtr fragGasOrigin gasOutcome gasStorage gasSummaryCompose
   gasSummary fragGasPathPtr fragGasPathMem fragGasPath fragGasMode fragExec
@@ -89,7 +90,8 @@ Proof
       qexistsl_tac [`INR exc`, `ee`, `r`, `G'`, `tn'`] >>
       conj_tac >- (irule gas_source_bind_exception >> simp[]) >>
       conj_tac >- first_assum ACCEPT_TAC >>
-      rpt strip_tac >> res_tac >> gvs[fragExecTheory.exit_result_def]) >>
+      rpt strip_tac >> res_tac >>
+      gvs[fragExecTheory.exit_result_def, static_write_result_ok_inr]) >>
   strip_tac >> gvs[] >>
   `!H. valid_horizon cx st0 H ee.storage_trace ==>
        Q1 H res (ee with gas_obs := []) G' tn' t` by

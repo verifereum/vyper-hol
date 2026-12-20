@@ -48,7 +48,7 @@ Proof
   strip_tac >>
   `b < dimword (:256)` by decide_tac >>
   `!x. data_op = Var x ==> not_fresh_at sm x` by fs[] >>
-  drule_all hash_data_prefix_run >> strip_tac >>
+  drule_all (SIMP_RULE bool_ss [] (Q.SPEC `F` hash_data_prefix_run)) >> strip_tac >>
   gvs[emit_op_def, comp_bind_def, comp_ignore_bind_def, comp_return_def,
       fresh_var_def, fresh_id_def, emit_def] >>
   rename1 `ptr_covers G tn src s _` >>

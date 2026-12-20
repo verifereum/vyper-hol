@@ -1,8 +1,10 @@
 Theory o2FmpLoweringHandoffDefs
 Ancestors
+  o2DynRootsDefs
   o2MiddleStretchDefs o2PassContract o1PassContract fmpStageRel
   fmpLowerSequenceExec o1LowerDloadRelocationKernel o1LowerDloadShared
-  ptrDiscipline contextCodegenRel o1PassLift venomExecSemantics venomInst
+  ptrDiscipline contextCodegenRel codegenRel dftGasFromListTraceDefs
+  o1PassLift venomExecSemantics venomInst
   venomState passSimulationDefs finite_map list option
 
 (* Read a flag from a function's optional FMP signature. *)
@@ -171,4 +173,80 @@ Definition fmp_lowering_view_def:
                 fmp_seal_layout_matches_fn h' sig /\
                 fmp_expected_user_return_arity sig h =
                   fmp_expected_user_return_arity sig h'
+End
+
+Definition fmp_handoff_def:
+  fmp_handoff rpolicy C form fmp eom <=>
+    !g. MEM g (ctx_fn_names C) ==>
+      let X = all_at C form 37 in
+      let X' = stretch_ctx C form 38 g in
+      !vs' observed sp out.
+        lookup_function (form 37 g).fn_name X.ctx_functions = SOME (form 37 g) /\
+        lookup_function (form 37 g).fn_name X'.ctx_functions = SOME (form 38 g) /\
+        fn_pass_step rpolicy (CFP_Simple VP_FmpLowering)
+          observed sp (form 37 g) out /\
+        out.fpo_function = form 38 g /\
+        fmp_lowering_view X' (form 37 g) observed /\
+        fmp_stretch_callees X X' vs' fmp eom (form 37 g) ==>
+        fmp_stretch_fn_rel X X' vs' fmp eom (form 37 g) (form 38 g)
+End
+
+Definition gen_access_def:
+  gen_access R ((e,fn,inst,s) : list_visit) g (off,len) <=>
+    len <> 0 /\
+    ((?ops v. mem_write_ops inst = SOME ops /\ ops.iao_ofst = Var v /\
+              FLOOKUP R.re_vars v = SOME g /\
+              MEM (off,len) (source_memory_write_ranges inst s)) \/
+     (?ops v. mem_read_ops inst = SOME ops /\ ops.iao_ofst = Var v /\
+              FLOOKUP R.re_vars v = SOME g /\
+              MEM (off,len) (source_memory_read_ranges inst s)))
+End
+
+Definition visit_exempt_def:
+  visit_exempt ((e,fn,inst,s) : list_visit) <=> mem_check_exempt fn inst s
+End
+
+Definition gen_demanded_def:
+  gen_demanded vs k g <=>
+    ?j r. k <= j /\ j < LENGTH vs /\ gen_access (roots_at vs j) (EL j vs) g r
+End
+
+Definition dyn_sep_def:
+  dyn_sep (vs : list_visit list) <=>
+    !k. k < LENGTH vs ==>
+      (!g off len.
+         gen_access (roots_at vs k) (EL k vs) g (off,len) /\
+         ~visit_exempt (EL k vs) ==>
+         ?b z. FLOOKUP (roots_at vs k).re_sites g = SOME (b,z) /\
+               b <= off /\ off + len <= b + z /\ b + z <= dimword (:256)) /\
+      (!g1 g2 b1 z1 b2 z2.
+         g1 <> g2 /\ gen_demanded vs k g1 /\ gen_demanded vs k g2 /\
+         FLOOKUP (roots_at vs k).re_sites g1 = SOME (b1,z1) /\
+         FLOOKUP (roots_at vs k).re_sites g2 = SOME (b2,z2) /\
+         0 < z1 /\ 0 < z2 ==>
+         b1 + z1 <= b2 \/ b2 + z2 <= b1)
+End
+
+Definition dyn_sep_guard_def:
+  dyn_sep_guard X fn s <=>
+    !fuel. dyn_sep (frame_visits [] (trace_function fuel X fn s))
+End
+
+Definition fmp_handoff_dyn_sep_def:
+  fmp_handoff_dyn_sep rpolicy C form fmp eom <=>
+    !g. MEM g (ctx_fn_names C) ==>
+      let X = all_at C form 37 in
+      let X' = stretch_ctx C form 38 g in
+      !vs' observed sp out D gs0 sm lo stk PG G tn p fl ei s t.
+        lookup_function (form 37 g).fn_name X.ctx_functions = SOME (form 37 g) /\
+        lookup_function (form 37 g).fn_name X'.ctx_functions = SOME (form 38 g) /\
+        fn_pass_step rpolicy (CFP_Simple VP_FmpLowering)
+          observed sp (form 37 g) out /\
+        out.fpo_function = form 38 g /\
+        fmp_lowering_view X' (form 37 g) observed /\
+        fmp_stretch_callees X X' vs' fmp eom (form 37 g) /\
+        fmp_stretch_root D X X' vs' fmp eom /\
+        fmp_stretch_entry D X (fmp_src_root vs' fmp gs0) vs' fmp eom
+          sm lo stk PG G tn p fl (form 37 g) (form 38 g) ei s t ==>
+        !gs. dyn_sep_guard X' (form 38 g) (t with vs_gas_readings := gs)
 End

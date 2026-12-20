@@ -11,8 +11,8 @@ Ancestors
 
 Theorem sha_bytes_prepare_frame_at:
   !D lo H ctx fn PG G tn s bb x sa len_op sl data_op sm b base cap n d cenv cx es.
-  emit_op MLOAD [Var x] sa = (len_op,sl) /\
-  emit_op ADD [Var x;Lit 32w] sl = (data_op,sm) /\ not_fresh_at sa x /\
+  emit_op ADD [Var x;Lit 32w] sa = (data_op,sl) /\
+  emit_op MLOAD [Var x] sl = (len_op,sm) /\ not_fresh_at sa x /\
   eval_operand (Var x) s = SOME (n2w b) /\
   FLOOKUP G x = SOME (base,cap) /\ base <= b /\ b+32+n <= base+cap /\
   b+32 < dimword (:256) /\ n < dimword (:256) /\ op_taint tn (Var x) = {} /\
@@ -46,7 +46,7 @@ Proof
   rpt gen_tac >> strip_tac >>
   `b < dimword (:256)` by decide_tac >>
   `!z. Var x = Var z ==> not_fresh_at sa z` by simp[] >>
-  drule_all hash_data_prefix_run >> strip_tac >>
+  drule_all (SIMP_RULE bool_ss [] (Q.SPEC `T` hash_data_prefix_run)) >> strip_tac >>
   `!i. b <= i /\ i < b+32 ==> i NOTIN tn.t_mem` by
     (rpt gen_tac >> strip_tac >>
      qpat_x_assum `!i. _ ==> i NOTIN tn.t_mem` irule >> decide_tac) >>
@@ -78,9 +78,13 @@ Proof
     (gen_tac >>
      `inst_seq_ptr F D' 0 (ctx with ctx_functions := []) fn PG G tn
        (emitted_insts sa sm) s G1 tn1` by
-       (gvs[] >> irule hash_bytes_prepare_inst_seq >>
-        simp[ALL_DISTINCT, toString_inj] >>
-        qexistsl_tac [`b`, `n`] >> simp[] >> decide_tac) >>
+       (rename1 `FLOOKUP G x = SOME (rootbase,cap)` >>
+        mp_tac (Q.SPECL [`D'`, `ctx with ctx_functions := []`, `fn`, `PG`,
+          `G`, `tn`, `s`, `sa.cs_next_id+1`, `sa.cs_next_id`, `x`,
+          `STRING #"%" (toString (sa.cs_next_var+1))`,
+          `STRING #"%" (toString sa.cs_next_var)`, `b`, `rootbase`, `cap`, `n`]
+          (SIMP_RULE bool_ss [] (Q.SPEC `T` hash_bytes_prepare_inst_seq))) >>
+        gvs[ALL_DISTINCT, toString_inj] >> decide_tac) >>
      `inst_seq_ptr F D' 0 ctx fn PG G tn (emitted_insts sa sm) s G1 tn1` by
        (irule inst_seq_ptr_restore_ctx >>
         simp[mk_inst_def, is_terminator_def, is_alloca_op_def]) >>
@@ -109,7 +113,7 @@ Proof
    not_fresh_at sm (STRING #"%" (toString (sa.cs_next_var+1)))` by
     (qpat_x_assum `!z. len_op = Var z \/ data_op = Var z ==> _` mp_tac >>
      simp[] >> metis_tac[]) >>
-  qexistsl_tac [`t`, `G1`, `tn1`, `STRING #"%" (toString (sa.cs_next_var+1))`] >>
+  qexistsl_tac [`t`, `G1`, `tn1`, `STRING #"%" (toString sa.cs_next_var)`] >>
   simp[] >> conj_tac >-
     (simp[ptr_covers_def, op_taint_def, FLOOKUP_UPDATE, toString_inj] >>
      qexists_tac `n2w (b+32)` >> gvs[eval_operand_def] >> decide_tac) >>

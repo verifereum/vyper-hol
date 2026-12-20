@@ -1,6 +1,6 @@
 (* Continue a normal grouped initializer at the common positional registration. *)
 Theory groupedDefaultBoundEntry
-Ancestors
+Ancestors entryRegistrationParameters
   groupedRuntimeEndpoint groupedRegisteredBody groupedEntryCommon groupedDefaultBinding
   groupedDefaultArguments groupedDefaultHorizon groupedEntryPackage fragGasOriginPtrDead
   entryPtrSeamRegister entryLocals argumentRegistrationOpen defaultEntrySourcePreparation

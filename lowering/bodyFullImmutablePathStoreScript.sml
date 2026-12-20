@@ -222,6 +222,7 @@ Theorem immutable_path_write_outcome_kept:
       (!aid a n i. FLOOKUP s0.vs_allocas aid = SOME (a,n) /\ aid < sa.cs_next_id /\
         (!name b cap. local_region ce es.scopes s0 name b cap ==> a+n <= b \/ b+cap <= a) /\
         a <= i /\ i < a+n /\ i IN tn'.t_mem ==> i IN tn0.t_mem) /\
+      (ghost_sites_placed ctx Gf q ==> ghost_sites_placed ctx G' t) /\
       ctor_immutable_kept lo [WriteAcc (StateRef (owner,id))] ce cx s tn t tn') R
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>

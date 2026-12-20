@@ -402,7 +402,7 @@ Resume create_blueprint_expr_prefix_ok[ctor]:
     expr_sim_inv cenv cx env eu /\
     wb_frame cenv et eu a st u /\ ghost_kept_at lo cenv et a Gtar tnt st Gu tu /\
     st.vs_alloca_next <= u.vs_alloca_next /\ alloca_history func u /\ return_buf_frame d' cenv ca u /\
-    (ctx_has_dalloca ctx ==> allocas_below_fmp u) /\
+    (ctx_has_dalloca ctx ==> allocas_below_fmp u) /\ ghost_sites_placed ctx Gu u /\
     (!fn i z. frag_reachable ctx func u fn i z ==> dalloca_fmp_headroom i z) /\
     ~u.vs_halted /\ u.vs_current_bb = ca.cs_current_bb /\ u.vs_inst_idx = LENGTH ca.cs_current_insts /\
     (!v. p = Var v \/ n = Var v ==> not_fresh_at ca v) /\

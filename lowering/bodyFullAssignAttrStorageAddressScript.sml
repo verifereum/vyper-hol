@@ -3,6 +3,7 @@
 Theory bodyFullAssignAttrStorageAddress
 Ancestors
   bodyFullGhostFrame bodyFullUnwrapRun typedCopyOriginPtrBase bodyFullHashKeccakFixed
+  bodyFullSubscriptArrayCodeOps
   fragGasOriginPtrDead fragGasOriginPtr bodyPtrDefs exprSimVVFrame
   exprSimMemDefs loweringPosts exprOperandVar exprSimProps
   exprLoweringProps exprLowering emitHelperProps emitHelper freshWrites
@@ -62,7 +63,8 @@ Theorem storage_field_address_full_kept:
          op_taint tf (Var x) = op_taint tn (Var x)) /\
     q.vs_allocas = s.vs_allocas /\ q.vs_alloca_next = s.vs_alloca_next /\
     ~q.vs_halted /\ q.vs_current_bb = sn.cs_current_bb /\
-    q.vs_inst_idx = LENGTH sn.cs_current_insts /\ tf.t_mem = tn.t_mem
+    q.vs_inst_idx = LENGTH sn.cs_current_insts /\ tf.t_mem = tn.t_mem /\
+    (ghost_sites_placed ctx G s ==> ghost_sites_placed ctx HG q)
 Proof
   strip_tac >>
   `valid_horizon cx st0 (storage_trace_horizon ee.storage_trace)
@@ -193,6 +195,11 @@ Proof
      rpt (pop_assum kall_tac) >> rpt strip_tac >>
      qpat_assum `cenv.ce_is_ctor /\ vv_location vv = SOME LocCode ==> _` drule_all >>
      strip_tac >> qexists_tac `v` >> fs[]) >>
+  `ghost_sites_placed ctx G s ==> ghost_sites_placed ctx HG q` by
+    (strip_tac >>
+     qpat_assum `q = _` (REWRITE_TAC o single) >>
+     qpat_assum `HG = _` (REWRITE_TAC o single) >>
+     irule ghost_sites_placed_scalar_binop >> simp[]) >>
   qexistsl_tac [`out`, `q`, `HG`, `tf`] >> asm_rewrite_tac[] >> metis_tac[]
 QED
 

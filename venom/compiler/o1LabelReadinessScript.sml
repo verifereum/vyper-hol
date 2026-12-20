@@ -7,11 +7,13 @@ Ancestors
   o1LabelReadinessCfgNorm o1LabelReadinessDload o1LabelReadinessSsa
   o1LabelReadinessSimplify singleUseExpansionSupplyLabels venomPassDispatcher
   assignElimCorrectness[qualified,ignore_grammar]
+  loadElimLabelOrigin[qualified,ignore_grammar]
   venomPassDispatcherProps[qualified,ignore_grammar]
   algebraicOptMainShapeProofs[qualified,ignore_grammar]
   acSupplyProofs[qualified,ignore_grammar] assertCombinerDefs
   branchOptSupplyProofs[qualified,ignore_grammar]
   rtaSupplyProofs[qualified,ignore_grammar]
+  copyFwdLabels
 Libs
   indexedListsTheory
 
@@ -188,7 +190,7 @@ QED
 
 Triviality ao_label_absent:
   algebraicOptDefs$ao_transform_function_supply s fn = (out,s') /\
-  EVERY label_positions_ok (fn_insts fn) /\ ~MEM l (fn_ir_labels fn) ==>
+  EVERY o2_label_positions_ok (fn_insts fn) /\ ~MEM l (fn_ir_labels fn) ==>
   EVERY (\i. ~MEM (Label l) i.inst_operands) (fn_insts out)
 Proof
   simp[algebraicOptDefsTheory.ao_transform_function_supply_def, AllCaseEqs()] >>
@@ -212,6 +214,16 @@ Proof
        venomInstTheory.fn_insts_def, venomWfPropsTheory.fn_insts_blocks_flat,
        MEM_FLAT, MEM_MAP, PULL_EXISTS] >>
   metis_tac[ao_post_flip_cmp_label]
+QED
+
+Triviality instruction_label_origin_of_subset:
+  set (FLAT (MAP inst_ir_labels (fn_insts new_fn))) SUBSET
+  set (FLAT (MAP inst_ir_labels (fn_insts old_fn))) /\
+  MEM inst (fn_insts new_fn) /\ MEM (Label l) inst.inst_operands ==>
+  ?original. MEM original (fn_insts old_fn) /\ MEM (Label l) original.inst_operands
+Proof
+  simp[pred_setTheory.SUBSET_DEF, MEM_FLAT, MEM_MAP, PULL_EXISTS, irSupplyTheory.inst_ir_labels_def,
+       irSupplyTheory.MEM_operand_ir_labels] >> metis_tac[]
 QED
 
 Theorem fn_pass_step_no_runtime_begin:
@@ -296,9 +308,9 @@ Proof
         branchOptSupplyProofsTheory.branch_opt_function_supply_label_origin) >>
       metis_tac[])
   >~ [`algebraicOptDefs$ao_transform_function_supply _ _ = _`]
-  >- (drule o1ContractCfgNormTheory.o1_fn_shape_label_positions_ok >>
-      strip_tac >>
-      gvs[o1_fn_shape_def, unitShapeDefsTheory.fn_shape_ok_def] >>
+  >- (gvs[o1_fn_shape_def, unitShapeDefsTheory.fn_shape_ok_def] >>
+      `EVERY o2_label_positions_ok (fn_insts fn)` by
+        (fs[EVERY_MEM] >> metis_tac[o2UnitShapeDefsTheory.inst_shape_ok_o2_label_positions_ok]) >>
       `~MEM "runtime_begin" (fn_ir_labels fn)` by
         (Cases_on `fn.fn_blocks` >>
          gvs[irSupplyTheory.fn_ir_labels_def, irSupplyFreshPropsTheory.blocks_ir_labels_mem,
@@ -322,6 +334,16 @@ Proof
         [venomInstTheory.fn_insts_def, venomWfPropsTheory.fn_insts_blocks_flat]
         venomPassDispatcherPropsTheory.mm_transform_function_supply_label_origin) >>
       metis_tac[])
+  >~ [`loadElimDefs$load_elim_function_supplied _ _ = _`]
+  >- (`wf_function fn /\ ~MEM "runtime_begin" (fn_labels fn)` by
+        (fs[o1_fn_shape_def, unitShapeDefsTheory.fn_shape_ok_def, fn_labels_def,
+             MEM_MAP, EVERY_MEM, unitShapeDefsTheory.reserved_label_def] >>
+         metis_tac[]) >>
+      mp_tac (Q.INST [`l` |-> `"runtime_begin"`, `su` |-> `s`]
+        loadElimLabelOriginTheory.le_supplied_label_absent) >>
+      simp[EVERY_MEM, EXISTS_MEM, combinTheory.o_DEF,
+           venomInstTheory.fn_insts_def, venomWfPropsTheory.fn_insts_blocks_flat] >>
+      metis_tac[])
   >~ [`rtaDefs$rta_transform_function_supply _ _ = _`]
   >- (gvs[rtaDefsTheory.rta_transform_function_supply_def,
            AllCaseEqs(), MEM_FLAT, PULL_EXISTS, MEM_MAP] >>
@@ -334,7 +356,13 @@ Proof
            passTransformTheory.analysis_block_transform_def,
            passTransformTheory.function_map_transform_def,
            MEM_FLAT, PULL_EXISTS, MEM_MAP, MEM_FILTER, indexedListsTheory.MEM_MAPi] >>
-      metis_tac[sccp_label_origin, MEM_EL]) >>
+      metis_tac[sccp_label_origin, MEM_EL])
+  >~ [`internalReturnCopyFwdDefs$ircf_transform_function _ _ _ _`]
+  >- metis_tac[ircf_preserves_labels, instruction_label_origin_of_subset, fn_insts_def,
+               venomWfPropsTheory.fn_insts_blocks_flat]
+  >~ [`readonlyInvokeCopyFwdDefs$ricf_transform_function _ _ _ _`]
+  >- metis_tac[ricf_preserves_labels, instruction_label_origin_of_subset, fn_insts_def,
+               venomWfPropsTheory.fn_insts_blocks_flat] >>
   imp_res_tac (SIMP_RULE (srw_ss())
     [venomInstTheory.fn_insts_def, venomWfPropsTheory.fn_insts_blocks_flat]
     venomPassDispatcherPropsTheory.cse_function_operand_origin) >>

@@ -322,7 +322,7 @@ Theorem extcall_return_full_default_value:
          (!i. i < lo ==>
            mem_bytes_at i 1 t'.vs_memory = mem_bytes_at i 1 t.vs_memory /\
            (i IN tn'.t_mem ==> i IN tn.t_mem))) \/
-         (exit_result r /\ create_size_exit_ok ctx res r /\ expr_exit res r)))
+         ((?z. r = Abort Revert_abort z) /\ expr_exit res r)))
 Proof
   rpt gen_tac >> strip_tac >>
   gvs[comp_bind_def] >> pairarg_tac >> gvs[] >>
@@ -641,7 +641,8 @@ Resume extcall_return_full_default_value[flat_store]:
      qpat_assum `stmt_state_rel h _ _ _ _ _ u`
        (mp_then Any ACCEPT_TAC stateRelProjTheory.stmt_state_rel_alloca_room)) >>
   `u.vs_alloca_next < dimword (:256)` by
-    (fs[exprLoweringPropsTheory.alloca_room_def] >> decide_tac) >>
+    (fs[exprLoweringPropsTheory.alloca_room_def,
+         wordsTheory.dimword_def, venomLayoutTheory.dimindex_256] >> decide_tac) >>
   `type_memory_size rtv <> 0 ==>
      (?x. default_op = Var x /\ ptr_covers Gu tu x u (type_memory_size rtv)) /\
      ptr_covers Gu tu q u (type_memory_size rtv) /\

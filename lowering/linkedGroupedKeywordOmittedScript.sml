@@ -24,6 +24,7 @@ Theorem grouped_keyword_omitted_expression_mods:
   runtime_constant_expr mods e /\ type_widens_to (get_tenv cx) (expr_type e) ty /\
   expr_body_pre_mods mods (ce with ce_vars := FEMPTY) cx env e es /\
   acyclic_struct_metadata ce.ce_struct_fields /\
+  contract_inv mods exps ctx (ce with ce_vars := FEMPTY) cx /\ MEM fn ctx.ctx_functions /\
   lower_value compile_expr (ce with ce_vars := FEMPTY) ty e sa = (src,mid) /\
   local_ptrs_reserved (ce with ce_vars := FEMPTY) sa /\ fn_inst_ids_distinct fn /\
   gas_outcome_full_mods F (DF,0,explicit,ctx,fn,PG) mods cx st0
@@ -75,6 +76,7 @@ Theorem grouped_keyword_omitted_expression_mods:
           ghost_inv_at (DF H) 0 NONE (ce with ce_vars := FEMPTY) cx ee J tz u /\
           ee.scopes = es.scopes /\ expr_sim_inv_mods mods (ce with ce_vars := FEMPTY) cx env ee /\
           alloca_history fn u /\ (ctx_has_dalloca ctx ==> allocas_below_fmp u) /\
+          ghost_sites_placed ctx J u /\
           u.vs_current_bb = last.cs_current_bb /\
           u.vs_inst_idx = LENGTH last.cs_current_insts /\ ~u.vs_halted)
     (\H res ee gt r. expr_exit res r /\ halt_exit H cx ee res r /\
@@ -102,12 +104,12 @@ Proof
     (qpat_assum `!vv. res = INL vv ==> _` (qspec_then `v` match_mp_tac) >>
      first_assum ACCEPT_TAC) >>
   qpat_assum `res = INL v` SUBST_ALL_TAC >>
-  mp_tac (Q.INST [`H` |-> `H0`, `v` |-> `v`, `G1` |-> `G1`, `tn1` |-> `tn1`,
+  mp_tac (Q.INST [`contract_mods` |-> `mods`,
+    `H` |-> `H0`, `v` |-> `v`, `G1` |-> `G1`, `tn1` |-> `tn1`,
     `explicit` |-> `explicit`]
     (INST_TYPE [alpha |-> ``:256``] (SPEC_ALL grouped_keyword_omitted_store))) >>
   impl_tac >-
-    (asm_rewrite_tac[] >> simp[expr_sim_full_post_def] >>
-     qexists_tac `v` >> asm_rewrite_tac[]) >>
+    (asm_rewrite_tac[] >> simp[expr_sim_full_post_def]) >>
   disch_then (qx_choosel_then [`u`,`J`,`tz`] strip_assume_tac) >>
   qexistsl_tac [`u`,`J`,`tz`] >> gen_tac >> strip_tac >>
   conj_tac

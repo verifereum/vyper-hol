@@ -2439,7 +2439,7 @@ Proof
   TRY (qpat_x_assum `n = 0` mp_tac >>
        qpat_assum `n = 1` mp_tac >> simp[NoAsms] >> NO_TAC) >>
   `?a c av. code = [a;c] /\ a.inst_opcode = ADD /\
-      a.inst_operands = [off;Label "code_end"] /\ a.inst_outputs = [av] /\
+      a.inst_operands = [Label "code_end";off] /\ a.inst_outputs = [av] /\
       c.inst_opcode = CODECOPY /\ c.inst_operands = [dst;Var av;sz] /\
       c.inst_outputs = [] /\ av NOTIN set a1.irs_used_vars` by
     (qpat_assum `lower_dload_inst_supply a1 i = _` mp_tac >>
@@ -3277,7 +3277,7 @@ Proof
   `?a b c d av bv. code = [a;b;c;d] /\
       a.inst_opcode = ALLOCA /\ a.inst_operands = [Lit 32w] /\
       a.inst_outputs = [av] /\
-      b.inst_opcode = ADD /\ b.inst_operands = [off;Label "code_end"] /\
+      b.inst_opcode = ADD /\ b.inst_operands = [Label "code_end";off] /\
       b.inst_outputs = [bv] /\
       c.inst_opcode = CODECOPY /\ c.inst_operands = [Var av;Var bv;Lit 32w] /\
       c.inst_outputs = [] /\

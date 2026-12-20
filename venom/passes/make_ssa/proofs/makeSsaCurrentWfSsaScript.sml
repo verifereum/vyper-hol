@@ -11,10 +11,12 @@
  *)
 Theory makeSsaCurrentWfSsa
 Ancestors
+  makeSsaCurrentPlacementDefs
   livenessTransferProofs passSharedList
   makeSsaDefs makeSsaCurrentProps venomWf cfgWf venomInst irSupply
   unitShapeDefs o1PassContract makeSsaCurrentRenameTrace list
   makeSsaCurrentSourceCuts makeSsaCurrentAllocation makeSsaCurrentTreeTrace
+  makeSsaPresortCertificate makeSsaPresortShape makeSsaOrder makeSsaOrderSsa
   makeSsaCurrentFinalBlock makeSsaCurrentTreePaths makeSsaCurrentTraceCertificate
   makeSsaCurrentAvailability venomExecProofs allocaRemapSSA
   makeSsaCurrentCleanupShape sorting venomFnScheduleRunner
@@ -29,7 +31,7 @@ Ancestors
   makeSsaCurrentDefSupport makeSsaCurrentPlacement makeSsaCurrentFrontier
   makeSsaCurrentInduct makeSsaCurrentSelectedLive cfgDefs cfgHelpers finite_map
   codegenReadyCompute makeSsaCurrentCfg livenessProofs venomFnInstsProofs
-  venomWfProps
+  venomWfProps cfgPredListDistinct
 Libs
   rich_listTheory
 
@@ -1004,24 +1006,20 @@ Proof
   simp[SF ETA_ss]
 QED
 
-Theorem current_wf_named_structural_certificate:
+Theorem current_wf_presort_names_for_ssa[local]:
   wf_function fn /\ all_reachable fn /\ entry_block fn = SOME eb /\
   ir_supply_covers_fn s fn /\ ir_supply_inst_ok s /\
   make_ssa_current_fn s fn = (fn',s') ==>
-  ?A H events V.
-    current_structural_certificate s fn fn' s' A H events /\
+  ?fn0 A H events V.
+    current_structural_certificate s fn fn0 s' A H events /\
+    fn' = fn0 with fn_blocks := MAP make_ssa_order_block fn0.fn_blocks /\
     current_history_valid V H /\ current_annotation_separation A /\
     ALL_DISTINCT (MAP current_event_label events) /\
     EVERY (current_event_valid A V) events /\
     EVERY (current_event_names H V) events /\
-    EVERY (current_event_trace A H) events /\
-    (!ev k j. MEM ev events /\
-      k < LENGTH (A (current_event_label ev)) /\
-      j < LENGTH (EL k (A (current_event_label ev))) ==>
-      current_wf_output_at A H ev k
-        (FST (EL j (EL k (A (current_event_label ev))))))
+    EVERY (current_event_trace A H) events
 Proof
-  strip_tac >> drule_all current_make_ssa_stages >> strip_tac >>
+  strip_tac >> drule_all make_ssa_presort_stages >> strip_tac >>
   `MAP (\b. b.bb_label) ins = MAP (\b. b.bb_label) fn.fn_blocks /\
     ssa_vars_covered si (FLAT (MAP block_ir_vars ins)) /\
     ssa_vars_covered si (MAP FST defs)` by
@@ -1045,11 +1043,11 @@ Proof
     metis_tac[cj 1 current_trace_event_labels_distinct] >>
   `EVERY (current_event_trace (current_annotation_map ins annsss) H') events` by
     metis_tac[cj 1 current_tree_trace_events] >>
-  qexistsl_tac [`current_annotation_map ins annsss`, `H'`, `events`,
-    `FLAT (MAP block_ir_vars ins)`] >> simp[] >> conj_tac
-  >- (simp[current_structural_certificate_def] >> metis_tac[]) >>
-  rpt strip_tac >> irule current_wf_event_output_at >>
-  fs[EVERY_MEM] >> metis_tac[]
+  qexistsl_tac [`fn with fn_blocks :=
+    simplify_current_phis_if (blocks_have_leading_phi fn.fn_blocks) renamed`,
+    `current_annotation_map ins annsss`, `H'`, `events`,
+    `FLAT (MAP block_ir_vars ins)`] >>
+  simp[current_structural_certificate_def] >> metis_tac[]
 QED
 
 Theorem current_wf_run_ssa_form:
@@ -1060,12 +1058,14 @@ Proof
   strip_tac >> Cases_on `entry_block fn`
   >- (gvs[entry_block_def, fn_entry_label_def, make_ssa_current_fn_def,
         ssa_form_def, fn_insts_def, fn_insts_blocks_flat, NULL_EQ]) >>
-  drule_all current_wf_named_structural_certificate >> strip_tac >>
+  drule_all current_wf_presort_names_for_ssa >> strip_tac >>
   `ALL_DISTINCT (FLAT (MAP (\ev. FLAT (MAP instruction_inst_outputs
     (current_event_renamed_block ev).bb_instructions)) events))` by
     (irule (SRULE [SF ETA_ss] current_wf_events_outputs_distinct) >>
      metis_tac[]) >>
-  irule current_wf_certificate_ssa_form >> metis_tac[]
+  `ssa_form fn0` by (irule current_wf_certificate_ssa_form >> metis_tac[]) >>
+  qpat_x_assum `fn' = _` SUBST1_TAC >>
+  simp[make_ssa_order_ssa_form]
 QED
 
 Theorem current_wf_path_annotation_origin:
@@ -2589,6 +2589,59 @@ Proof
   metis_tac[current_demand_rules]
 QED
 
+Theorem current_wf_input_phi_constant_source[local]:
+  wf_function fn /\ fn_defs_reach_uses fn /\ fn_phi_operands_single_def fn /\
+  fn_phis_cover_preds fn /\ fn_reachable fn h /\
+  fn_entry_label fn = SOME entry /\ entry <> h /\
+  lookup_block h fn.fn_blocks = SOME old /\
+  k < LENGTH old.bb_instructions /\ (EL k old.bb_instructions).inst_opcode = PHI /\
+  (!p w. MEM (p,w) (phi_pairs (EL k old.bb_instructions).inst_operands) ==> w = v) ==>
+  ?db di. MEM db fn.fn_blocks /\ MEM di db.bb_instructions /\
+    MEM v di.inst_outputs /\ db.bb_label <> h /\ fn_dominates fn db.bb_label h /\
+    (!j. MEM j old.bb_instructions ==> ~MEM v j.inst_outputs)
+Proof
+  strip_tac >>
+  `MEM old fn.fn_blocks /\ old.bb_label = h /\
+   MEM (EL k old.bb_instructions) old.bb_instructions` by
+    metis_tac[lookup_block_MEM, lookup_block_label, EL_MEM] >>
+  `!p. fn_cfg_edge fn p h ==>
+     MEM (p,v) (phi_pairs (EL k old.bb_instructions).inst_operands)` by
+    metis_tac[fn_phis_cover_preds_def] >>
+  `!path p. is_fn_path fn path /\ path <> [] /\ HD path = entry /\
+     LAST path = p /\ fn_cfg_edge fn p h ==>
+     ?db di. MEM db fn.fn_blocks /\ MEM di db.bb_instructions /\
+       MEM v di.inst_outputs /\ MEM db.bb_label path` by
+    (rpt strip_tac >>
+     `?pb. MEM pb fn.fn_blocks /\ pb.bb_label = p` by
+       metis_tac[fn_cfg_edge_def] >>
+     `def_on_all_paths fn pb NONE v` by metis_tac[fn_defs_reach_uses_def] >>
+     qpat_x_assum `def_on_all_paths _ _ _ _` mp_tac >>
+     simp[def_on_all_paths_def] >>
+     disch_then (qspec_then `path` mp_tac) >> simp[] >> strip_tac
+     >- (qexistsl_tac [`def_bb`, `def_inst`] >> simp[] >>
+         irule EL_MEM >> decide_tac) >>
+     qexistsl_tac [`pb`, `EL i pb.bb_instructions`] >> simp[EL_MEM] >>
+     metis_tac[LAST_MEM]) >>
+  drule_all current_wf_first_entry_path >> strip_tac >>
+  `LENGTH (FILTER (\i. MEM v i.inst_outputs) (fn_insts fn)) <= 1` by
+    metis_tac[fn_phi_operands_single_def_def] >>
+  `?db di. MEM db fn.fn_blocks /\ MEM di db.bb_instructions /\
+    MEM v di.inst_outputs /\ MEM db.bb_label path` by metis_tac[] >>
+  `db.bb_label <> h` by metis_tac[] >>
+  qexistsl_tac [`db`, `di`] >> simp[] >> conj_tac
+  >- (simp[fn_dominates_def] >> rpt strip_tac >>
+      drule_all current_wf_first_visit_decomposition >> strip_tac >>
+      `pre <> []` by (Cases_on `pre` >> gvs[]) >>
+      Cases_on `pre` using SNOC_CASES >> gvs[SNOC_APPEND] >>
+      rule_assum_tac (PURE_REWRITE_RULE [GSYM APPEND_ASSOC, APPEND]) >>
+      drule current_wf_path_last_edge >> strip_tac >>
+      `?b j. MEM b fn.fn_blocks /\ MEM j b.bb_instructions /\
+        MEM v j.inst_outputs /\ MEM b.bb_label (l ++ [x])` by
+        (Cases_on `l` >> gvs[] >> metis_tac[]) >>
+      `b = db` by metis_tac[current_single_def_occurrence] >> gvs[]) >>
+  metis_tac[current_single_def_occurrence]
+QED
+
 Theorem current_wf_precleanup_exit_available:
   current_wf_precleanup_certificate s fn renamed s' A H events /\
   wf_function fn /\ fn_inst_wf fn /\ fn_defs_reach_uses fn /\
@@ -2762,7 +2815,7 @@ Definition current_wf_phi_context_def:
       ALL_DISTINCT (MAP FST (phi_pairs inst.inst_operands)) /\
       !l v. MEM (l,v) (phi_pairs inst.inst_operands) ==>
         fn_cfg_edge fn l bb.bb_label) /\
-    fn_phi_outputs_single_def fn /\ fn_phis_non_degenerate fn /\
+    fn_phi_outputs_single_def fn /\ make_ssa_retained_phis_non_degenerate fn /\
     all_reachable fn /\ fn_inst_wf fn /\ wf_function fn /\
     first_block_no_preds fn /\ first_block_no_phi fn /\
     ir_supply_covers_fn s fn /\ ir_supply_inst_ok s
@@ -2777,7 +2830,7 @@ Theorem current_wf_phi_context_intro:
     ALL_DISTINCT (MAP FST (phi_pairs inst.inst_operands)) /\
     !l v. MEM (l,v) (phi_pairs inst.inst_operands) ==>
       fn_cfg_edge fn l bb.bb_label) /\
-  fn_phi_outputs_single_def fn /\ fn_phis_non_degenerate fn /\
+  fn_phi_outputs_single_def fn /\ make_ssa_retained_phis_non_degenerate fn /\
   all_reachable fn /\ fn_inst_wf fn /\ wf_function fn /\
   first_block_no_preds fn /\ first_block_no_phi fn /\
   ir_supply_covers_fn s fn /\ ir_supply_inst_ok s ==>
@@ -3016,27 +3069,28 @@ QED
 Theorem current_wf_original_phi_input_witnesses:
   current_wf_phi_context s fn renamed s' A H events /\
   current_wf_original_phi_at fn A renamed h k q slots /\
-  lookup_block h fn.fn_blocks = SOME old ==>
-  ?out i1 p1 v1 i2 p2 v2.
-    (EL k old.bb_instructions).inst_outputs = [out] /\
+  lookup_block h fn.fn_blocks = SOME old /\
+  (EL k old.bb_instructions).inst_outputs = [out] /\
+  (current_actual_inserted fn out h \/ ?l. MEM (l,out) slots) ==>
+  ?i1 p1 v1 i2 p2 v2.
     i1 < LENGTH slots /\ EL i1 slots = (p1,v1) /\
     i2 < LENGTH slots /\ EL i2 slots = (p2,v2) /\
     v1 <> out /\ v2 <> out /\ v1 <> v2
 Proof
-  rewrite_tac[current_wf_phi_context_def, current_wf_original_phi_at_def] >>
-  strip_tac >>
-  rpt (qpat_x_assum `_.inst_operands = current_phi_slots _` kall_tac) >> gvs[] >>
-  `MEM old fn.fn_blocks /\ MEM (EL k old.bb_instructions) old.bb_instructions` by
-    metis_tac[lookup_block_MEM, MEM_EL] >>
-  `inst_wf (EL k old.bb_instructions)` by metis_tac[fn_inst_wf_def] >>
-  `?out. (EL k old.bb_instructions).inst_outputs = [out]` by
-    (qpat_x_assum `inst_wf _` mp_tac >>
-     simp[inst_wf_def, LENGTH_EQ_NUM_compute]) >>
-  `MEM (EL k old.bb_instructions) (fn_insts fn)` by
-    (simp[fn_insts_def, MEM_fn_insts_blocks_iff] >> metis_tac[]) >>
-  fs[fn_phis_non_degenerate_def] >>
-  first_x_assum drule >> simp[] >> strip_tac >>
-  gvs[MEM_EL] >> metis_tac[]
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  `k < LENGTH old.bb_instructions /\
+   (EL k old.bb_instructions).inst_opcode = PHI /\
+   slots = phi_pairs (EL k old.bb_instructions).inst_operands` by
+    (qpat_x_assum `current_wf_original_phi_at _ _ _ _ _ _ _` mp_tac >>
+     rewrite_tac[current_wf_original_phi_at_def] >> strip_tac >>
+     qpat_x_assum `_.inst_operands = current_phi_slots _` kall_tac >> gvs[]) >>
+  `MEM old fn.fn_blocks /\ MEM (EL k old.bb_instructions) old.bb_instructions /\
+   old.bb_label = h` by metis_tac[lookup_block_MEM, lookup_block_label, MEM_EL] >>
+  `make_ssa_retained_phis_non_degenerate fn` by fs[current_wf_phi_context_def] >>
+  qpat_x_assum `make_ssa_retained_phis_non_degenerate _`
+    (mp_tac o REWRITE_RULE [make_ssa_retained_phis_non_degenerate_def]) >>
+  disch_then (qspecl_then [`old`, `EL k old.bb_instructions`, `out`] mp_tac) >>
+  simp[] >> metis_tac[MEM_EL]
 QED
 
 Theorem current_wf_original_phi_shape:
@@ -3094,14 +3148,17 @@ Theorem current_wf_original_phi_witnesses:
   current_wf_phi_context s fn renamed s' A H events /\
   entry_block fn = SOME eb /\
   current_wf_original_phi_at fn A renamed h k q slots /\
-  lookup_block h fn.fn_blocks = SOME old /\ lookup_block h renamed = SOME new ==>
-  ?out pairs p1 n1 p2 n2.
-    (EL q new.bb_instructions).inst_outputs = [out] /\
+  lookup_block h fn.fn_blocks = SOME old /\ lookup_block h renamed = SOME new /\
+  (EL k old.bb_instructions).inst_outputs = [out] /\
+  (current_actual_inserted fn out h \/ ?l. MEM (l,out) slots) ==>
+  ?out' pairs p1 n1 p2 n2.
+    (EL q new.bb_instructions).inst_outputs = [out'] /\
     (EL q new.bb_instructions).inst_operands = current_phi_slots pairs /\
     MEM (p1,n1) pairs /\ MEM (p2,n2) pairs /\
-    n1 <> out /\ n2 <> out /\ n1 <> n2
+    n1 <> out' /\ n2 <> out' /\ n1 <> n2
 Proof
-  strip_tac >> drule_all current_wf_original_phi_input_witnesses >> strip_tac >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  drule_all current_wf_original_phi_input_witnesses >> strip_tac >>
   drule_all current_wf_original_phi_shape >> strip_tac >>
   mp_tac (Q.INST [`i` |-> `i1`, `p` |-> `p1`, `v` |-> `v1`]
     (SPEC_ALL current_wf_original_phi_pair)) >>
@@ -3134,13 +3191,66 @@ Theorem current_wf_original_phi_retained:
   current_wf_phi_context s fn renamed s' A H events /\
   entry_block fn = SOME eb /\
   current_wf_original_phi_at fn A renamed h k q slots /\
-  lookup_block h fn.fn_blocks = SOME old /\ lookup_block h renamed = SOME new ==>
+  lookup_block h fn.fn_blocks = SOME old /\ lookup_block h renamed = SOME new /\
+  (EL k old.bb_instructions).inst_outputs = [out] /\
+  (current_actual_inserted fn out h \/ ?l. MEM (l,out) slots) ==>
   simplify_current_phi (EL q new.bb_instructions) = EL q new.bb_instructions
 Proof
-  strip_tac >> drule_all current_wf_original_phi_witnesses >> strip_tac >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  drule_all current_wf_original_phi_witnesses >> strip_tac >>
   irule current_phi_slots_retained >>
   ` (EL q new.bb_instructions).inst_opcode = PHI` by
     (fs[current_wf_original_phi_at_def] >> metis_tac[]) >>
+  metis_tac[]
+QED
+
+Theorem current_wf_original_phi_copy_pair[local]:
+  current_wf_phi_context s fn renamed s' A H events /\
+  entry_block fn = SOME eb /\
+  current_wf_original_phi_at fn A renamed h k q slots /\
+  lookup_block h fn.fn_blocks = SOME old /\ lookup_block h renamed = SOME new /\
+  (EL q new.bb_instructions).inst_outputs = [d] /\
+  simplify_current_phi (EL q new.bb_instructions) =
+    (EL q new.bb_instructions) with <|inst_opcode := ASSIGN; inst_operands := [Var src]|> /\
+  MEM (p,v) slots ==>
+  ?out ev. (EL k old.bb_instructions).inst_outputs = [out] /\
+    current_wf_token_owner fn (CurrentOriginal h k 0) out /\
+    current_token_name H (CurrentOriginal h k 0) = SOME d /\
+    MEM ev events /\ current_event_label ev = p /\
+    current_wf_token_owner fn (current_event_exit_env ev v) v /\
+    (!w. current_event_exit_env ev v <> CurrentDefault w) /\
+    current_token_name H (current_event_exit_env ev v) = SOME src
+Proof
+  strip_tac >>
+  `k < LENGTH old.bb_instructions /\
+   (EL k old.bb_instructions).inst_opcode = PHI /\
+   (EL q new.bb_instructions).inst_opcode = PHI` by
+    (fs[current_wf_original_phi_at_def] >> metis_tac[]) >>
+  `fn_inst_wf fn` by fs[current_wf_phi_context_def] >>
+  `inst_wf (EL k old.bb_instructions)` by
+    metis_tac[fn_inst_wf_def, lookup_block_MEM, EL_MEM] >>
+  `?out. (EL k old.bb_instructions).inst_outputs = [out]` by
+    (qpat_x_assum `inst_wf _` mp_tac >> simp[inst_wf_def, LENGTH_EQ_1]) >>
+  `!l. ~MEM (l,out) slots` by
+    (rpt strip_tac >>
+     `simplify_current_phi (EL q new.bb_instructions) = EL q new.bb_instructions` by
+       metis_tac[current_wf_original_phi_retained] >>
+     gvs[instruction_component_equality]) >>
+  `v <> out` by metis_tac[] >>
+  `0 < LENGTH (EL k old.bb_instructions).inst_outputs` by simp[] >>
+  drule_all (Q.INST [`j` |-> `0`] current_wf_original_phi_output) >>
+  strip_tac >> gvs[] >>
+  drule_all current_wf_original_phi_shape >> strip_tac >>
+  `?i. i < LENGTH slots /\ EL i slots = (p,v)` by metis_tac[MEM_EL] >>
+  drule_all current_wf_original_phi_pair >> strip_tac >>
+  `current_wf_precleanup_certificate s fn renamed s' A H events /\
+   wf_function fn /\ all_reachable fn /\ ir_supply_covers_fn s fn /\
+   ir_supply_inst_ok s` by fs[current_wf_phi_context_def] >>
+  drule_all current_wf_precleanup_names >> strip_tac >>
+  `n <> d` by metis_tac[current_wf_owned_names_distinct, current_token_distinct] >>
+  `LENGTH pairs = LENGTH slots` by metis_tac[LENGTH_MAP] >>
+  `MEM (p,n) pairs` by metis_tac[MEM_EL] >>
+  `n = src` by metis_tac[current_phi_slots_copy] >>
   metis_tac[]
 QED
 
@@ -4115,57 +4225,12 @@ Proof
   irule current_wf_precleanup_exit_available >> metis_tac[]
 QED
 
-Theorem current_wf_ordered_insert_distinct[local]:
-  !x xs. ALL_DISTINCT xs ==> ALL_DISTINCT (ordered_set_insert x xs)
-Proof
-  simp[ordered_set_insert_def] >> rpt strip_tac >>
-  IF_CASES_TAC >> simp[ALL_DISTINCT_APPEND]
-QED
-
-Theorem current_wf_map_update_distinct[local]:
-  (!k. ALL_DISTINCT (fmap_lookup_list m k)) /\ ALL_DISTINCT xs ==>
-  !k. ALL_DISTINCT (fmap_lookup_list (m |+ (l,xs)) k)
-Proof
-  simp[fmap_lookup_list_def, finite_mapTheory.FLOOKUP_UPDATE] >>
-  rpt strip_tac >> IF_CASES_TAC >> simp[]
-QED
-
-Theorem current_wf_init_fold_distinct[local]:
-  !bbs m. (!k. ALL_DISTINCT (fmap_lookup_list m k)) ==>
-  !k. ALL_DISTINCT (fmap_lookup_list
-    (FOLDL (\m bb. m |+ (bb.bb_label, [])) m bbs) k)
-Proof
-  Induct >> simp[] >> rpt strip_tac >> first_x_assum irule >>
-  irule current_wf_map_update_distinct >> simp[]
-QED
-
-Theorem current_wf_pred_inner_distinct[local]:
-  !ls m l. (!k. ALL_DISTINCT (fmap_lookup_list m k)) ==>
-  !k. ALL_DISTINCT (fmap_lookup_list
-    (FOLDR (\succ m2. m2 |+ (succ, ordered_set_insert l (fmap_lookup_list m2 succ))) m ls) k)
-Proof
-  Induct >> simp[] >> rpt strip_tac >>
-  irule current_wf_map_update_distinct >>
-  simp[current_wf_ordered_insert_distinct]
-QED
-
-Theorem current_wf_pred_outer_distinct[local]:
-  !bbs m succs. (!k. ALL_DISTINCT (fmap_lookup_list m k)) ==>
-  !k. ALL_DISTINCT (fmap_lookup_list
-    (FOLDL (\m bb. FOLDR (\succ m2.
-       m2 |+ (succ, ordered_set_insert bb.bb_label (fmap_lookup_list m2 succ)))
-       m (fmap_lookup_list succs bb.bb_label)) m bbs) k)
-Proof
-  Induct >> simp[] >> rpt strip_tac >> first_x_assum irule >>
-  irule current_wf_pred_inner_distinct >> simp[]
-QED
-
 Theorem current_wf_build_preds_distinct:
   !bbs succs h. ALL_DISTINCT (fmap_lookup_list (build_preds bbs succs) h)
 Proof
   rpt gen_tac >> simp[build_preds_def] >>
-  irule current_wf_pred_outer_distinct >>
-  simp[init_preds_def] >> irule current_wf_init_fold_distinct >>
+  irule pred_outer_fold_distinct >>
+  simp[init_preds_def] >> irule pred_init_fold_distinct >>
   simp[fmap_lookup_list_def]
 QED
 
@@ -4291,6 +4356,7 @@ Theorem current_wf_exceptional_original_source:
   current_wf_phi_context s fn renamed s' A H events /\
   entry_block fn = SOME eb /\ lookup_block h fn.fn_blocks = SOME old /\
   lookup_block h renamed = SOME new /\ k < LENGTH old.bb_instructions /\
+  current_wf_inserted_phi_at A renamed h q v /\
   (EL k old.bb_instructions).inst_opcode = PHI /\
   (EL k old.bb_instructions).inst_outputs = [v] ==>
   ?r slots n. current_wf_original_phi_at fn A renamed h k r slots /\
@@ -4299,21 +4365,27 @@ Theorem current_wf_exceptional_original_source:
     simplify_current_phi (EL r new.bb_instructions) = EL r new.bb_instructions
 Proof
   strip_tac >>
-  `fn_phis_non_degenerate fn` by fs[current_wf_phi_context_def] >>
-  `MEM (EL k old.bb_instructions) (fn_insts fn)` by
-    (simp[fn_insts_def, MEM_fn_insts_blocks_iff] >>
-     metis_tac[lookup_block_MEM, EL_MEM]) >>
+  `current_actual_inserted fn v h` by
+    metis_tac[current_wf_inserted_phi_prefix] >>
+  `old.bb_label = h /\ MEM old fn.fn_blocks /\
+   MEM (EL k old.bb_instructions) old.bb_instructions` by
+    metis_tac[lookup_block_label, lookup_block_MEM, EL_MEM] >>
+  `make_ssa_retained_phis_non_degenerate fn` by fs[current_wf_phi_context_def] >>
   `?p w. MEM (p,w) (phi_pairs (EL k old.bb_instructions).inst_operands)` by
-    (fs[fn_phis_non_degenerate_def] >> metis_tac[]) >>
+    (qpat_x_assum `make_ssa_retained_phis_non_degenerate _`
+       (mp_tac o REWRITE_RULE [make_ssa_retained_phis_non_degenerate_def]) >>
+     disch_then (qspecl_then [`old`, `EL k old.bb_instructions`, `v`] mp_tac) >>
+     simp[] >> metis_tac[]) >>
   `?i. i < LENGTH (phi_pairs (EL k old.bb_instructions).inst_operands) /\
     EL i (phi_pairs (EL k old.bb_instructions).inst_operands) = (p,w)` by
     metis_tac[MEM_EL] >>
   mp_tac (Q.INST [`slots` |-> `phi_pairs (EL k old.bb_instructions).inst_operands`,
     `v` |-> `w`] (SPEC_ALL current_wf_original_phi_slot)) >>
   (impl_tac >- metis_tac[]) >> strip_tac >>
+  rename1 `current_wf_original_phi_at fn A renamed h k r _` >>
   `0 < LENGTH (EL k old.bb_instructions).inst_outputs` by simp[] >>
   drule_all current_wf_original_phi_output >> strip_tac >>
-  qexistsl_tac [`q`, `phi_pairs (EL k old.bb_instructions).inst_operands`, `n'`] >>
+  qexistsl_tac [`r`, `phi_pairs (EL k old.bb_instructions).inst_operands`, `n'`] >>
   simp[] >> metis_tac[current_wf_original_phi_retained, optionTheory.SOME_11]
 QED
 
@@ -4533,6 +4605,68 @@ Proof
   `LENGTH (EL k old.bb_instructions).inst_outputs = 1` by
     (qpat_x_assum `inst_wf _` mp_tac >> simp[inst_wf_def]) >>
   metis_tac[LENGTH_EQ_1]
+QED
+
+Theorem current_wf_original_phi_copy_source:
+  current_wf_phi_context s fn renamed s' A H events /\
+  entry_block fn = SOME eb /\
+  current_wf_original_phi_at fn A renamed h k q slots /\
+  lookup_block h fn.fn_blocks = SOME old /\ lookup_block h renamed = SOME new /\
+  (EL q new.bb_instructions).inst_outputs = [d] /\
+  simplify_current_phi (EL q new.bb_instructions) =
+    (EL q new.bb_instructions) with <|inst_opcode := ASSIGN; inst_operands := [Var src]|> ==>
+  ?out v db di. (EL k old.bb_instructions).inst_outputs = [out] /\
+    current_wf_token_owner fn (CurrentOriginal h k 0) out /\
+    current_token_name H (CurrentOriginal h k 0) = SOME d /\
+    MEM db fn.fn_blocks /\ MEM di db.bb_instructions /\ MEM v di.inst_outputs /\
+    db.bb_label <> h /\ fn_dominates fn db.bb_label h /\
+    (!j. MEM j old.bb_instructions ==> ~MEM v j.inst_outputs) /\
+    (?p. fn_cfg_edge fn p h) /\
+    (!p. fn_cfg_edge fn p h ==>
+       MEM (p,v) slots /\
+       ?ev. MEM ev events /\ current_event_label ev = p /\
+         current_wf_token_owner fn (current_event_exit_env ev v) v /\
+         (!w. current_event_exit_env ev v <> CurrentDefault w) /\
+         current_token_name H (current_event_exit_env ev v) = SOME src)
+Proof
+  strip_tac >>
+  `k < LENGTH old.bb_instructions /\ q < LENGTH new.bb_instructions /\
+   (EL k old.bb_instructions).inst_opcode = PHI /\
+   (EL q new.bb_instructions).inst_opcode = PHI /\
+   slots = phi_pairs (EL k old.bb_instructions).inst_operands` by
+    (qpat_assum `current_wf_original_phi_at _ _ _ _ _ _ _`
+       (mp_tac o REWRITE_RULE [current_wf_original_phi_at_def]) >>
+     strip_tac >> qpat_x_assum `_.inst_operands = current_phi_slots _` kall_tac >>
+     gvs[]) >>
+  `wf_function fn /\ fn_defs_reach_uses fn /\ fn_phi_operands_single_def fn /\
+   fn_phis_cover_preds fn /\ all_reachable fn /\ ir_supply_covers_fn s fn /\
+   ir_supply_inst_ok s /\ current_wf_precleanup_certificate s fn renamed s' A H events` by
+    fs[current_wf_phi_context_def] >>
+  `MEM old fn.fn_blocks /\ old.bb_label = h /\
+   MEM (EL k old.bb_instructions) old.bb_instructions` by
+    metis_tac[lookup_block_MEM, lookup_block_label, EL_MEM] >>
+  `fn_reachable fn h` by
+    (fs[all_reachable_def, fn_labels_def, MEM_MAP] >> metis_tac[]) >>
+  `fn_entry_label fn = SOME eb.bb_label` by simp[fn_entry_label_def] >>
+  `eb.bb_label <> h` by (drule_all current_wf_phi_occurrence_nonentry >> simp[]) >>
+  `!p. fn_cfg_edge fn p h ==> ?w. MEM (p,w) slots` by
+    metis_tac[fn_phis_cover_preds_def] >>
+  drule_all current_wf_first_entry_path >> strip_tac >>
+  `?v. MEM (pred,v) slots` by metis_tac[] >>
+  drule_all current_wf_original_phi_copy_pair >> strip_tac >>
+  drule_all current_wf_precleanup_names >> strip_tac >>
+  `!p w. MEM (p,w) slots ==> w = v` by
+    (rpt strip_tac >>
+     drule_all (Q.INST [`p` |-> `p`, `v` |-> `w`] current_wf_original_phi_copy_pair) >>
+     strip_tac >> metis_tac[current_wf_owned_names_distinct]) >>
+  `!p w. MEM (p,w) (phi_pairs (EL k old.bb_instructions).inst_operands) ==> w = v` by
+    metis_tac[] >>
+  drule_all current_wf_input_phi_constant_source >> strip_tac >>
+  qexistsl_tac [`out`, `v`, `db`, `di`] >> simp[] >> conj_tac
+  >- metis_tac[] >>
+  rpt strip_tac >>
+  `MEM (p,v) slots` by metis_tac[] >> simp[] >>
+  metis_tac[current_wf_original_phi_copy_pair]
 QED
 
 Theorem current_wf_edge_shape_outputs:
@@ -5772,19 +5906,27 @@ Theorem make_ssa_current_fn_wf_ssa:
      ALL_DISTINCT (MAP FST (phi_pairs inst.inst_operands)) /\
      !l v. MEM (l,v) (phi_pairs inst.inst_operands) ==>
        fn_cfg_edge fn l bb.bb_label) /\
-  fn_phi_outputs_single_def fn /\ fn_phis_non_degenerate fn /\
+  fn_phi_outputs_single_def fn /\ make_ssa_retained_phis_non_degenerate fn /\
   all_reachable fn /\ fn_inst_wf fn /\ wf_function fn /\
   first_block_no_preds fn /\ first_block_no_phi fn /\
   ir_supply_covers_fn s fn /\ ir_supply_inst_ok s /\
   make_ssa_current_fn s fn = (fn',s') ==>
   wf_ssa fn'
 Proof
-  strip_tac >> rewrite_tac[wf_ssa_def] >> conj_tac
-  >- (irule current_wf_run_ssa_form >> metis_tac[]) >>
-  Cases_on `entry_block fn`
-  >- (gvs[entry_block_def, fn_entry_label_def, make_ssa_current_fn_def,
-          def_dominates_uses_def, NULL_EQ]) >>
-  drule_all current_wf_named_structural_certificate >> strip_tac >>
+  strip_tac >>
+  `?eb. entry_block fn = SOME eb` by
+    (Cases_on `fn.fn_blocks` >> gvs[wf_function_def, fn_has_entry_def, entry_block_def]) >>
+  pop_assum strip_assume_tac >>
+  drule_all current_wf_presort_names_for_ssa >> strip_tac >>
+  drule_all current_structural_certificate_wf >> strip_tac >>
+  simp[] >> irule make_ssa_order_wf_ssa >>
+  `wf_ssa fn0` suffices_by fs[wf_function_def, EVERY_MEM] >>
+  rewrite_tac[wf_ssa_def] >> conj_tac
+  >- (`ALL_DISTINCT (FLAT (MAP (\ev. FLAT (MAP instruction_inst_outputs
+        (current_event_renamed_block ev).bb_instructions)) events))` by
+       (irule (SRULE [SF ETA_ss] current_wf_events_outputs_distinct) >>
+        metis_tac[]) >>
+      irule current_wf_certificate_ssa_form >> metis_tac[]) >>
   qpat_x_assum `current_structural_certificate _ _ _ _ _ _ _` mp_tac >>
   rewrite_tac[current_wf_precleanup_certificate_stages] >> strip_tac >>
   `current_wf_phi_context s fn renamed s' A H events` by

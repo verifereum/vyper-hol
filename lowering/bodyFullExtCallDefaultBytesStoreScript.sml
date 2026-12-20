@@ -43,7 +43,8 @@ Theorem bytestring_store_extent_joint:
               vs_inst_idx := s.vs_inst_idx|>) = s /\
     tm.t_stor = tn.t_stor /\ tm.t_trans = tn.t_trans /\ tm.t_imm = tn.t_imm /\
     u.vs_current_bb = sb.cs_current_bb /\
-    u.vs_inst_idx = LENGTH sb.cs_current_insts /\ ~u.vs_halted
+    u.vs_inst_idx = LENGTH sb.cs_current_insts /\ ~u.vs_halted /\
+    (ghost_sites_placed ctx G s ==> ghost_sites_placed ctx Gf u)
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   `compile_store_bytestring (Var src) (Var dst) sa = ((),sb)` by
@@ -145,6 +146,8 @@ Resume bytestring_store_extent_joint[exit]:
          decide_tac) >>
      conj_tac
      >- asm_rewrite_tac[placeMemoryTypedPrimitiveTheory.mcopy_memory_length] >>
+     qpat_assum `ghost_sites_placed ctx G s ==> ghost_sites_placed ctx Gf t`
+       (fn placed => simp[placed,ghostSitePlacementTheory.ghost_sites_placed_inst_idx]) >>
      qpat_x_assum `t with <|vs_vars := _; vs_memory := _|> = s` mp_tac >>
      fs[venomStateTheory.venom_state_component_equality,
         exprLoweringPropsTheory.same_blocks_def]) >>
@@ -191,7 +194,8 @@ Theorem extcall_default_bytes_store_capacity_joint:
               vs_inst_idx := s.vs_inst_idx|>) = s /\
     tm.t_stor = tn.t_stor /\ tm.t_trans = tn.t_trans /\ tm.t_imm = tn.t_imm /\
     u.vs_current_bb = sb.cs_current_bb /\
-    u.vs_inst_idx = LENGTH sb.cs_current_insts /\ ~u.vs_halted
+    u.vs_inst_idx = LENGTH sb.cs_current_insts /\ ~u.vs_halted /\
+    (ghost_sites_placed ctx G s ==> ghost_sites_placed ctx Gf u)
 Proof
   strip_tac >>
   `val_store_size stv v <= type_memory_size stv` by simp[exprSimPropsTheory.val_store_size_le] >>

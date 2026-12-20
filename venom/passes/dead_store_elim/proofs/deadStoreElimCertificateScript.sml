@@ -155,7 +155,7 @@ Proof
   `!vs d e i. d.dfg_defs = e.dfg_defs ==>
      (dfg_add_defs d vs i).dfg_defs =
      (dfg_add_defs e vs i).dfg_defs` by
-    (Induct >> simp[dfgDefsTheory.dfg_add_defs_def] >> metis_tac[]) >>
+    (Induct >> simp[dfgDefsTheory.dfg_add_defs_def]) >>
   `!is d e.
      d.dfg_defs = e.dfg_defs /\
      (!i. MEM i is /\ i.inst_id IN ids ==> i.inst_outputs = []) ==>
@@ -164,7 +164,7 @@ Proof
     (Induct >> simp[dfgDefsTheory.dfg_build_insts_rev_def] >> rpt strip_tac >>
      first_x_assum irule >> conj_tac
      >- metis_tac[] >>
-     simp[dfgDefsTheory.dfg_add_inst_def, dse_inst_def] >> IF_CASES_TAC
+     simp[dfgDefsTheory.dfg_set_inst_by_id_def, dse_inst_def] >> IF_CASES_TAC
      >- (`h.inst_outputs = []` by metis_tac[] >>
          simp[mk_nop_inst_def, dfgDefsTheory.dfg_add_defs_def]) >>
      metis_tac[]) >>

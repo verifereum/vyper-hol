@@ -33,6 +33,7 @@ Theorem lower_word_args_by_type_prefix:
     (!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
     (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
     return_buf_frame d cenv sa s0 /\ alloca_history func s0 /\
+    ghost_sites_placed ctx G0 s0 /\
     (ctx_has_dalloca ctx ==> allocas_below_fmp s0) /\
     (!H. valid_horizon cx st0 H es.storage_trace ==>
       stmt_state_rel H ctx func cenv cx es s0 /\

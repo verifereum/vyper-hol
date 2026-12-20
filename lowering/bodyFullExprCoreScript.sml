@@ -750,6 +750,7 @@ Resume bop_bytestring_eqne_sim_full[digest_suffix]:
     (irule bop_operand_frames >> qexistsl_tac [`t`, `tn1`, `tn2`, `u`] >> simp[]) >>
   qpat_assum `ctor_immutable_kept lo (expr_accesses _ (Builtin _ _ _)) cenv cx s0 tn0 final tnf`
     (fn frame => simp_tac bool_ss [frame]) >>
+  qpat_assum `ghost_sites_placed ctx Gf final` (fn placed => simp_tac bool_ss [placed]) >>
   pure_rewrite_tac[post_value_type_def] >>
   irule (PURE_REWRITE_RULE [post_value_type_def] bop_bytestring_final_post) >>
   simp[] >>
@@ -1067,10 +1068,18 @@ Proof
           (rpt conj_tac
            >~ [`?n. expr_type e1 = BaseT (BytesT (Fixed n))`] >-
              (qexists_tac `m` >> first_assum ACCEPT_TAC) >>
-           first_assum ACCEPT_TAC)) >>
+           FIRST [first_assum ACCEPT_TAC,
+             gen_tac >> disch_tac >>
+             first_assum (drule_then (map_every assume_tac o CONJUNCTS)) >>
+             rpt conj_tac >> first_assum ACCEPT_TAC])) >>
         disch_then (map_every assume_tac o CONJUNCTS) >>
         mp_tac bop_suffix_full_halt >>
-        (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
+        (impl_tac >-
+          (rpt conj_tac >>
+           FIRST [first_assum ACCEPT_TAC,
+             gen_tac >> disch_tac >>
+             first_assum (drule_then (map_every assume_tac o CONJUNCTS)) >>
+             rpt conj_tac >> first_assum ACCEPT_TAC])) >>
         disch_then (fn outcome =>
           irule gas_outcome_full_mods_post_mono >> irule_at Any (BETA_RULE outcome)) >>
         simp[Abbr `Q`, expr_type_def] >>

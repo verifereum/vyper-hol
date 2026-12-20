@@ -251,10 +251,13 @@ Proof
           first_x_assum drule_all >> strip_tac >>
           metis_tac[ptr_edge_continue]) >>
       disj2_tac >> simp[] >>
-      metis_tac[ptr_edge_continue, exit_result_not_error]) >>
-  rpt gen_tac >> strip_tac >>
-  conj_tac >- metis_tac[gas_path_ptr_edge_erase, gas_path_rules] >>
-  disj2_tac >> simp[] >> metis_tac[ptr_edge_exit]
+      metis_tac[ptr_edge_continue, exit_result_not_error])
+  >- (rpt gen_tac >> strip_tac >>
+      conj_tac >- metis_tac[gas_path_ptr_edge_erase, gas_path_rules] >>
+      disj2_tac >> simp[] >> metis_tac[ptr_edge_exit]) >>
+  rpt gen_tac >> strip_tac >> simp[exit_result_def] >>
+  qexists_tac `fuel` >> simp[ptr_safe_run_def] >>
+  Cases_on `get_instruction bb s.vs_inst_idx` >> simp[Once ptr_safe_block_def]
 QED
 
 Theorem gas_path_ptr_exit_unique:

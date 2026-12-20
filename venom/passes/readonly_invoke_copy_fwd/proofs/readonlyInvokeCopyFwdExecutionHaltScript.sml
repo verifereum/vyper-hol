@@ -62,10 +62,10 @@ Proof
      (impl_tac >- simp[]) >> simp[]) >>
   `ld_shared_agree D s.vs_call_ctx.cc_address tn s t /\
    t.vs_call_ctx = s.vs_call_ctx` by
-    (`ricf_opaque_frame_agree fn D (ircf_dead (ricf_original_copy_ids C) s stk)
+    (`ricf_opaque_frame_agree (ctx_has_dalloca C) fn D (ircf_dead (ricf_original_copy_ids C) s stk)
        sites (ricf_complete_params PG s.vs_params) G tn s t` by
        fs[ricf_execution_invariant_def] >>
-     qpat_x_assum `ricf_opaque_frame_agree _ _ _ _ _ _ _ _ _` mp_tac >>
+     qpat_x_assum `ricf_opaque_frame_agree (ctx_has_dalloca C) _ _ _ _ _ _ _ _ _` mp_tac >>
      simp[ricf_opaque_frame_agree_def, ricf_frame_agree_def] >> strip_tac >>
      drule taint_agree_shared >> drule taint_agree_call_ctx >>
      simp[ricf_opaque_view_def, ld_shared_agree_def]) >>

@@ -30,6 +30,7 @@ Theorem unit_execution_compose_result_horizon_mods:
     (!gx err ee cr am' rqs obs.
        (!tail. source (es0 with gas_obs := gx ++ tail) =
                (INR (Error err), ee with gas_obs := tail)) /\
+       ~vs0.vs_call_ctx.cc_static /\
        unspecified_behaviour_exempt_mods mods err /\
        CT gx = (cr, am', rqs, obs) ==>
        EX (cr, am', rqs)) /\
@@ -139,6 +140,7 @@ Theorem unit_execution_compose_result_mods:
     (!gx err ee cr am' rqs obs.
        (!tail. source (es0 with gas_obs := gx ++ tail) =
                (INR (Error err), ee with gas_obs := tail)) /\
+       ~vs0.vs_call_ctx.cc_static /\
        unspecified_behaviour_exempt_mods mods err /\
        CT gx = (cr, am', rqs, obs) ==>
        EX (cr, am', rqs)) /\
@@ -223,6 +225,7 @@ Theorem unit_execution_compose_result_horizon:
     (!gx err ee cr am' rqs obs.
        (!tail. source (es0 with gas_obs := gx ++ tail) =
                (INR (Error err), ee with gas_obs := tail)) /\
+       ~vs0.vs_call_ctx.cc_static /\
        unspecified_behaviour_exempt tops err /\
        CT gx = (cr, am', rqs, obs) ==>
        EX (cr, am', rqs)) /\

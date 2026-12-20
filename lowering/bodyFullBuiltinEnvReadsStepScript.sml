@@ -6,7 +6,7 @@ Ancestors
   exprLoweringProps emitHelperProps exprSimProps
   exprLowering compileEnv vyperContext valueEncoding valueEncodingProofs
   loweringStateRelDefs venomExecSemantics venomInst venomState
-  ptrSafeRun ptrDiscipline instMemFrontier memSafeRun
+  ptrSafeRun ptrDiscipline instMemFrontier memSafeRun gasOriginGhostSitePlacement
   words list finite_map
 
 Theorem env_reads_step_full:
@@ -17,7 +17,7 @@ Theorem env_reads_step_full:
   local_ptrs_reserved cenv sa /\
   (!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
   (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
-  alloca_history func s0 /\ ~s0.vs_halted /\
+  alloca_history func s0 /\ ghost_sites_placed ctx G0 s0 /\ ~s0.vs_halted /\
   s0.vs_current_bb = sa.cs_current_bb /\
   s0.vs_inst_idx = LENGTH sa.cs_current_insts /\
   (!H. valid_horizon cx st0 H es.storage_trace ==>
@@ -28,7 +28,7 @@ Theorem env_reads_step_full:
     stmt_state_rel H ctx func cenv cx es t /\
     eval_operand op t = SOME (val_to_w256 v) /\
     t.vs_current_bb = sb.cs_current_bb /\ t.vs_inst_idx = LENGTH sb.cs_current_insts /\
-    alloca_history func t /\ t.vs_memory = s0.vs_memory /\
+    alloca_history func t /\ ghost_sites_placed ctx G' t /\ t.vs_memory = s0.vs_memory /\
     t.vs_allocas = s0.vs_allocas /\ t.vs_alloca_next = s0.vs_alloca_next /\
     tn'.t_mem = tn0.t_mem /\
     (!x. not_fresh_at sa x ==>
@@ -92,6 +92,10 @@ Proof
       disch_then (qspecl_then [`[]`, `OK (u with vs_inst_idx := SUC s0.vs_inst_idx)`,
         `step_prov PG G0 inst u`, `step_taint inst s0 u tn0`] mp_tac) >>
       gvs[] >> metis_tac[]) >>
+  `ghost_sites_placed ctx (step_prov PG G0 inst u) u` by
+    (irule ghost_sites_placed_step_base_no_alloca >>
+     qpat_assum `step_inst_base inst s0 = OK u` (irule_at Any) >>
+     simp[Abbr `inst`,Abbr `opc`,mk_inst_def]) >>
   `~not_fresh_at sa out` by simp[Abbr `out`, not_fresh_at_def] >>
   `!x. not_fresh_at sa x ==> x <> out` by metis_tac[] >>
   `not_local_ptr cenv es.scopes out` by metis_tac[exprSimOperandsTheory.fresh_not_local_ptr] >>
@@ -122,6 +126,7 @@ Proof
            new_site_bytes_def, step_writes_def, written_taint_def, range_bytes_def,
            codegenRelTheory.source_memory_write_ranges_def,
            FLOOKUP_DEF, pred_setTheory.EXTENSION] >> metis_tac[]) >>
+  simp[ghostSitePlacementTheory.ghost_sites_placed_inst_idx] >>
   simp[Abbr `u`, Abbr `out`, update_var_def, eval_operand_def,
        lookup_var_def, FLOOKUP_UPDATE, Abbr `inst`, Abbr `opc`, mk_inst_def,
        step_prov_def, out_prov_def, set_prov_def, op_prov_def,

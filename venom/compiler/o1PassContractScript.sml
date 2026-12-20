@@ -673,7 +673,7 @@ QED
    the dynamic-memory pointer at the run's initial free-memory pointer,
    as the entry state has it (FmpLowering seeds its pointer variable from
    vs_initial_fmp), and "code_end" bound to the code/data boundary
-   (code_layout_valid), which LowerDload's ADD [_; Label "code_end"]
+   (code_layout_valid), which LowerDload's ADD [Label "code_end"; _]
    reads.  The call is not static, as the entry state's call is
    (call_state_rel): under a static call SSTORE and the other state
    writes abort, and DFT, which does not order them against the reads
@@ -846,6 +846,18 @@ Definition o1_walk_src_inv_def:
     EVERY make_ssa_input_ok C.ctx_functions
 End
 
+Definition ctx_invoke_param_arity_ok_def:
+  ctx_invoke_param_arity_ok C <=>
+    !caller inv name args callee param idx.
+      MEM caller C.ctx_functions /\ MEM inv (fn_insts caller) /\
+      inv.inst_opcode = INVOKE /\ decode_invoke inv = SOME (name,args) /\
+      lookup_function name C.ctx_functions = SOME callee /\
+      MEM param (fn_insts callee) /\
+      (param.inst_opcode = PARAM \/ param.inst_opcode = FMP_PARAM) /\
+      param.inst_operands = [Lit idx] ==>
+      w2n idx < LENGTH args
+End
+
 (* After ConcretizeMemLoc: every access below the context's layout end,
    max_live_eom (the largest function layout end and global reserved end),
    where codegen's spill regions start, or in the dynamic region.  The
@@ -904,7 +916,8 @@ End
 Definition o1_inv_def:
   o1_inv (D : dead) (k : num) =
     if k = 0 then
-      (\C vs. o1_walk_src_inv D C vs /\ ?names. callee_first names C.ctx_functions)
+      (\C vs. o1_walk_src_inv D C vs /\ ctx_invoke_param_arity_ok C /\
+               ?names. callee_first names C.ctx_functions)
     else if k <= 2 then
       (\C vs. o1_src_inv D C vs /\ EVERY make_ssa_input_ok C.ctx_functions /\
                EVERY ssa_form C.ctx_functions /\

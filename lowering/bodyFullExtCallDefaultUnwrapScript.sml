@@ -156,6 +156,7 @@ Theorem extcall_default_unwrap_store_entry:
     ghost_kept_at lo cenv es sa Gi ti s0 G' tn' /\
     ghost_kept_at lo cenv ee sn Ga ta u G' tn' /\
     wb_frame cenv ee ee sn u z /\
+    (ghost_sites_placed ctx Ga u ==> ghost_sites_placed ctx G' z) /\
     (!x. not_fresh_at sn x ==> lookup_var x z = lookup_var x u /\
          FLOOKUP G' x = FLOOKUP Ga x /\ op_taint tn' (Var x) = op_taint ta (Var x)) /\
     alloca_history func z /\ allocas_from lo z /\ lo <= z.vs_alloca_next /\

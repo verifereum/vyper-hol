@@ -2,7 +2,7 @@
 Theory bodyFullForHandlers
 Ancestors
   bodyFullForControl bodyPtrDefs exprSimDefs stmtSimForArrayLoop
-  createSizeExit gasOutcomeFullStmts gasOutcomeFull gasExemptCert gasSummary gasStorage
+  createSizeExit staticWriteExit gasOutcomeFullStmts gasOutcomeFull gasExemptCert gasSummary gasStorage
   fragGasOriginPtr fragGasOrigin vyperEvalPreservesScopes vyperInterpreter
   vyperState vyperStorageFootprint list
 
@@ -93,6 +93,12 @@ Resume for_body_cleanup_full[ordinary]:
       qpat_assum `create_size_exit_ok _ _ _`
         (mp_tac o REWRITE_RULE [create_size_exit_ok_def]) >>
       simp[] >> disch_then SUBST1_TAC >> simp[]) >>
+  conj_tac
+  >- (strip_tac >> simp[] >>
+      rw[static_write_result_ok_def] >>
+      qpat_assum `MEM func ctx.ctx_functions ==> _ /\ _`
+        (drule_then (mp_tac o REWRITE_RULE [static_write_result_ok_def] o CONJUNCT1)) >>
+      simp[] >> disch_then (drule_then SUBST1_TAC) >> simp[]) >>
   qexistsl_tac [`res`, `sc`] >> fs[]
 QED
 

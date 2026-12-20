@@ -32,9 +32,10 @@ Proof
   >- (irule (cj 2 gas_origin_ptr_path_rules) >>
       simp[gas_origin_ptr_edge_def] >>
       metis_tac[gas_path_ptr_edge_dead_mono])
-  >> irule (cj 3 gas_origin_ptr_path_rules) >>
-  simp[gas_origin_ptr_edge_def] >>
-  metis_tac[gas_path_ptr_edge_dead_mono]
+  >- (irule (cj 3 gas_origin_ptr_path_rules) >>
+      simp[gas_origin_ptr_edge_def] >>
+      metis_tac[gas_path_ptr_edge_dead_mono]) >>
+  irule (cj 4 gas_origin_ptr_path_rules) >> simp[] >> metis_tac[]
 QED
 
 Theorem gas_origin_ptr_path_from_no_dead:

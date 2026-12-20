@@ -27,7 +27,7 @@ Ancestors
    ir_supply_inst_ok returns ids above every used id, hence outside the
    function's ids when the supply covers it; the new variables come from
    fresh_ir_var, which avoids irs_used_vars.  The only label operand added
-   is "code_end" as ADD's second operand, which label_positions_ok admits
+   is "code_end" as ADD's first operand, which label_positions_ok admits
    and which is reserved. *)
 
 Theorem lower_dload_inst_supply_nonempty:

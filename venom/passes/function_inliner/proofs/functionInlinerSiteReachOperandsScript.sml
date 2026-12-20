@@ -128,7 +128,7 @@ Proof
   simp[clone_instruction_def] >> strip_tac >>
   `label_positions_ok i` by
     (fs[inliner_shape_ok_def, LET_THM, EVERY_MEM] >>
-     qpat_assum `!fn. MEM fn (reachable_ctx C).ctx_functions ==> canonical_param_prefix fn /\ _`
+     qpat_assum `!fn. MEM fn (reachable_ctx C).ctx_functions ==> param_layout_ok fn /\ _`
        (qspec_then `fn` mp_tac) >> simp[] >> metis_tac[]) >>
   qpat_x_assum `label_positions_ok i` mp_tac >>
   simp[label_positions_ok_def, inl_map_operand_def] >>

@@ -202,6 +202,10 @@ Proof
          first_assum ACCEPT_TAC) >>
       `body_exprs_full_ok_mods [(NONE,tops)] [] cx kws` by
         (drule bodyFullPredsModsTheory.body_expr_full_ok_mods_singleton >> simp[]) >>
+      `valid_horizon cx st0 (storage_trace_horizon esD.storage_trace) esD.storage_trace` by
+        fs[storage_trace_domain_def] >>
+      qpat_assum `!H. valid_horizon _ _ H esD.storage_trace ==> _`
+        (drule_then strip_assume_tac) >>
       ASM_REWRITE_TAC [] >> BETA_TAC >>
       conj_tac
       >- (gen_tac >> strip_tac >>
@@ -224,7 +228,8 @@ Proof
       qpat_assum `!H. valid_horizon _ _ H esD.storage_trace ==> _`
         (drule_then strip_assume_tac) >>
       mp_tac (Q.INST [`ann` |-> `raw_call_return_type flags`, `cap` |-> `n`,
-        `mods` |-> `[(NONE,tops)]`, `base'` |-> `base_addr`, `cap'` |-> `extent`,
+        `mods` |-> `[(NONE,tops)]`, `exps` |-> `[]`,
+        `base'` |-> `base_addr`, `cap'` |-> `extent`,
         `gsK` |-> `gasSummary$gas_explicit marks t4.vs_gas_readings`]
         raw_call_kwargs_prepared_entry) >>
       (impl_tac >- (ASM_REWRITE_TAC [] >> conj_tac
@@ -267,7 +272,8 @@ QED
 
 Resume raw_call_expr_vv_prefix[prepared_action]:
   markerLib.RESUME_TAC >>
-  mp_tac (Q.INST [`mods` |-> `[(NONE,tops)]`] raw_call_prepared_action_full) >>
+  mp_tac (Q.INST [`mods` |-> `[(NONE,tops)]`, `exps` |-> `[]`]
+    raw_call_prepared_action_full) >>
   (impl_tac >- (reverse (rpt conj_tac)
     >- (gen_tac >> strip_tac >>
         qpat_assum `!H. valid_horizon _ _ H esK.storage_trace ==> _`

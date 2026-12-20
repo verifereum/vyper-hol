@@ -11,16 +11,28 @@ Ancestors compileVyper compileUnit evalCompiler evalCompilerSubsetAbiBuiltins ev
   evalCompilerSubsetAbiExternalCalls evalCompilerSubsetAbiExternal evalCompilerSubsetAbiInternalCalls
   evalCompilerSubsetBuiltins evalCompilerSubsetControlDeploy evalCompilerSubsetScalars evalCompilerSubsetState
   integer_word alist jsonToVyperCV vyperTestRunner supportedProgram asmOptimizer dispatchForTesting
-  decodePinOrder expMod venomPositionTrace
+  expMod venomPositionTrace
 Libs EmitML finite_mapLib wordsLib cv_typeLib memoryStoreWitnessLib
 
+val o1_stage_schedules = ``
+  FLAT (MAP (\stage. case stage of PS_MapFunctions passes => [passes]
+                                 (* the inlining stage is not emitted *)
+                                 | PS_InlineFunctions threshold => []
+                                 | PS_DiscardAnalyses => [])
+    (o1_pipeline_spec.ps_pre_walk_stages ++
+     o1_pipeline_spec.ps_post_walk_stages))``;
+
+Theorem o1_native_schedule_stages[local]:
+  ^o1_stage_schedules =
+  [[CFP_Simple VP_SimplifyCFG]; [CFP_Simple VP_DretDesugar]]
+Proof
+  EVAL_TAC
+QED
+
 val o1_schedules = let
-  val schedule = ``o1_pipeline_spec.ps_fn_passes ::
-    FLAT (MAP (\stage. case stage of PS_MapFunctions pass => [[pass]]
-                                   | PS_DiscardAnalyses => [])
-      (o1_pipeline_spec.ps_pre_walk_stages ++
-       o1_pipeline_spec.ps_post_walk_stages))``
-in fst (listSyntax.dest_list (rhs (concl (EVAL schedule)))) end;
+  val fn_passes = rhs (concl (EVAL ``o1_pipeline_spec.ps_fn_passes``))
+  val stages = rhs (concl o1_native_schedule_stages)
+in fn_passes :: fst (listSyntax.dest_list stages) end;
 val o1_passes = Lib.op_mk_set aconv
   (List.concat (map (fst o listSyntax.dest_list) o1_schedules));
 val o1_pass_list = listSyntax.mk_list (o1_passes, ``:configured_fn_pass``);
@@ -198,7 +210,7 @@ val () = computeLib.upd_compset (computeLib.add_thms
 
 (* Static annotations read by holbuild; no-ops when the script runs. *)
 fun holbuild_extra_outputs (_ : string list) = ();
-val () = holbuild_extra_outputs ["compilerNativeML.sml", "compilerNativePinDecodeML.sml",
+val () = holbuild_extra_outputs ["compilerNativeML.sml",
                               "compilerNativePositionML.sml"];
 fun holbuild_extra_deps (_ : string list) = ();
 val () = holbuild_extra_deps
@@ -535,9 +547,8 @@ val output_dir =
   else "bytecode/native";
 
 (* One emission into <module_name>ML.sml, whose structures are named after
-   it.  overrides gives, for a constant, the equations to emit instead of its
-   own; extra_text is appended to the top structure. *)
-fun emit (module_name, overrides : (key * term list) list, extra_text, position_trace) = let
+   it. *)
+fun emit (module_name, position_trace) = let
 
 (* ---------- compset view ---------- *)
 val rules_tab = List.foldl (fn (((n, t), trs), d) =>
@@ -762,11 +773,9 @@ val rewrite_rhs_conv =
   QCONV (Ho_Rewrite.PURE_REWRITE_CONV code_rewrites) THENC
   QCONV (Ho_Rewrite.PURE_REWRITE_CONV [boolTheory.IMP_DISJ_THM]);
 fun rewrite_rhs eq = mk_eq (lhs eq, rhs (concl (rewrite_rhs_conv (rhs eq))));
-fun def_rules k = map rewrite_rhs (case Lib.assoc1 k overrides of
-    SOME (_, eqs) => eqs
-  | NONE => case Lib.assoc1 k code_equations of
-      SOME (_, th) => code_eqs th
-    | NONE => def_rules0 k)
+fun def_rules k = map rewrite_rhs (case Lib.assoc1 k code_equations of
+    SOME (_, th) => code_eqs th
+  | NONE => def_rules0 k)
 and def_rules0 k = let
   val c = generic k
   val rules = List.filter (about c) (rrules k)
@@ -882,21 +891,6 @@ fun visit u c =
 val translated_sources_ty = let
   val result_ty = snd (dom_rng (type_of ``translate_annotated_ast``))
 in fst (pairSyntax.dest_prod (optionSyntax.dest_option result_ty)) end;
-val has_rejected_expr_tm = let
-  val decode = cv_typeLib.to_term_for translated_sources_ty
-in
-  ``\sources. EXISTS (\(_, tops). EXISTS (\top.
-      case top of
-      | FunctionDecl _ _ _ _ _ _ defaults _ stmts =>
-          supported_exprs_exists ($= rejected_expr) defaults \/
-          supported_stmts_expr_exists ($= rejected_expr) stmts
-      | VariableDecl _ (Constant e gb) _ _ _ =>
-          supported_expr_exists ($= rejected_expr) e \/
-          (case gb of
-             SOME g => supported_expr_exists ($= rejected_expr) g
-           | NONE => F)
-      | _ => F) tops) (^decode sources)``
-end;
 val annotate_slots_tm = let
   val c = ``annotate_sources_slots``
   val sources_ty = fst (dom_rng (snd (dom_rng (type_of c))))
@@ -932,7 +926,6 @@ val entries = [
   ("compile", ``compile_vyper_o1 (K SOME)``),
   ("compile_asm_opt", ``compile_vyper_o1 asm_opt_finalizer``),
   ("compile_sparse", ``compile_vyper_dispatch_for_testing Sparse``),
-  ("has_rejected_expr", has_rejected_expr_tm),
   ("annotate_sources_slots", annotate_slots_tm),
   ("compile_mods", compile_mods_tm ``K SOME : assembly_finalizer``),
   ("compile_mods_asm_opt", compile_mods_tm ``asm_opt_finalizer``),
@@ -1671,57 +1664,25 @@ val () = let val o' = TextIO.openOut generated_path in
                       String.concatWith "\n" (rev (!indexed_decls)) ^ "\n\n"
         else "") ^ String.concat texts)) def_chunks) ^
     structure_text (module_name ^ "ML") (length def_chunks)
-      (fixtures_text ^ entries_text ^ trace_entries ^ extra_text));
+      (fixtures_text ^ entries_text ^ trace_entries));
   TextIO.closeOut o' end;
 in () end;
 
-val () = emit ("compilerNative", [], "", false);
+val () = emit ("compilerNative", false);
 
-(* The swapped emission, for the check that the decoder_divergent fixtures
-   and the decode-guards export rows differ only through the bounded decode:
-   compile_abi_decode_to_buf and lower_abi_decode are emitted as the test
-   copies in the pinned compiler's order (decodePinOrderScript.sml).  It writes
-   decoder_copy_current: whether main's replaced definitions still have the
-   fingerprint the copy was made from.  Its failure must not fail the
-   standing emission above, so any exception, a copy whose arguments no
-   longer fit main's definition included, becomes a generated file that stops
-   the swapped runner's compile with the message.  (A renamed definition that
-   this code names is a static error, which fails the theory.) *)
-fun emit_override (thy, name, copy_def) = let
-  val eq = snd (strip_forall (concl copy_def))
-  val c = prim_mk_const {Thy = thy, Name = name}
-in (key c, [mk_eq (list_mk_comb (c, snd (strip_comb (lhs eq))), rhs eq)]) end;
-fun emit_pin_decode () = let
-  val overrides = map emit_override
-    [("abiEncoder", "compile_abi_decode_to_buf", decodePinOrderTheory.pin_order_decode_entry_def),
-     ("builtinAbi", "lower_abi_decode", decodePinOrderTheory.pin_order_lower_abi_decode_def)]
-  val main_fingerprint = Portable.md5sum (String.concatWith "\n"
-    (map (term_to_string o concl) [abiEncoderTheory.compile_abi_decode_to_buf_def,
-                                   abiEncoderTheory.compile_abi_decode_dyn_elem_ptr_def,
-                                   abiEncoderTheory.compile_abi_decode_range_check_def,
-                                   builtinAbiTheory.lower_abi_decode_def]))
-  val () = pr ("main decoder fingerprint: " ^ main_fingerprint ^ "\n")
-  val copy_fingerprint = stringSyntax.fromHOLstring
-    (rhs (concl decodePinOrderTheory.pin_order_decode_main_fingerprint_def))
-in emit ("compilerNativePinDecode", overrides,
-     "val decoder_copy_current = " ^ Bool.toString (main_fingerprint = copy_fingerprint) ^ "\n", false)
-end;
 fun emit_failure module_name reason e = let
   val o' = TextIO.openOut (OS.Path.concat (output_dir, module_name ^ "ML.sml"))
 in TextIO.output (o', "val () = raise Fail " ^
      Lib.mlquote (reason ^ ": " ^ General.exnMessage e) ^ ";\n");
    TextIO.closeOut o' end;
 
-val () = emit_pin_decode ()
-  handle e => emit_failure "compilerNativePinDecode" "the swapped decoder emission failed" e;
-
 fun emit_position () = let
   val spec = REWRITE_RULE [venomPassScheduleTheory.o1_fn_passes_def]
     venomPassScheduleTheory.o1_pipeline_spec_def
   val () = if aconv (rhs (concl spec))
        ``<|ps_pre_walk_stages :=
-             [PS_MapFunctions (CFP_Simple VP_SimplifyCFG);
-              PS_MapFunctions (CFP_Simple VP_DretDesugar);
+             [PS_MapFunctions [CFP_Simple VP_SimplifyCFG];
+              PS_MapFunctions [CFP_Simple VP_DretDesugar];
               PS_DiscardAnalyses];
            ps_fn_passes :=
              [CFP_Simple VP_MakeSSA; CFP_Simple VP_LowerDload;
@@ -1734,7 +1695,7 @@ fun emit_position () = let
            ps_post_walk_stages := [];
            ps_final_assembly := FAP_Optimize|>``
     then () else raise Fail "update the Venom position trace for the new O1 schedule"
-in emit ("compilerNativePosition", [], "", true) end;
+in emit ("compilerNativePosition", true) end;
 
 val () = emit_position ()
   handle e => emit_failure "compilerNativePosition" "the Venom position emission failed" e;

@@ -89,7 +89,7 @@ Proof
   rename1 `FLOOKUP G x = SOME (rootbase,cap)` >>
   `b < dimword (:256)` by decide_tac >>
   `!z. Var x = Var z ==> not_fresh_at s2 z` by simp[] >>
-  drule_all hash_data_prefix_run >> strip_tac >> gvs[] >>
+  drule_all (SIMP_RULE bool_ss [] (Q.SPEC `F` hash_data_prefix_run)) >> strip_tac >> gvs[] >>
   `?l p. len = Var l /\ data_op = Var p /\ ALL_DISTINCT [x;l;p] /\
     emitted_insts s2 s4 =
       [mk_inst s2.cs_next_id MLOAD [Var x] [l];
@@ -157,7 +157,8 @@ Resume raw_call_header_joint[path]:
   gen_tac >>
   `inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts s2 s4) s G4 tn4` by
     (simp[Abbr `G4`, Abbr `tn4`] >>
-     irule bodyPtrHashBuiltinsShaPrefixTheory.hash_bytes_prepare_inst_seq >>
+     irule (SIMP_RULE bool_ss [] (Q.SPEC `F`
+       bodyPtrHashBuiltinsShaPrefixTheory.hash_bytes_prepare_inst_seq)) >>
      simp[] >> qexistsl_tac [`b`, `LENGTH bs`] >> simp[] >> decide_tac) >>
   `EVERY (\i. i.inst_opcode <> INVOKE /\ i.inst_opcode <> ALLOCA)
       (emitted_insts s2 s4)` by simp[mk_inst_def] >>

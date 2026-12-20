@@ -576,7 +576,7 @@ Proof
   Cases_on `emit_op ADD [src_op; Lit 32w] sl` >> rename1 `_ = (dp,sc)` >>
   gvs[compile_bytestring_src_def, comp_bind_def, comp_return_def] >>
   `b < dimword (:256)` by decide_tac >>
-  drule_all hash_data_prefix_run >> strip_tac >>
+  drule_all (SIMP_RULE bool_ss [] (Q.SPEC `F` hash_data_prefix_run)) >> strip_tac >>
   qexists_tac `t` >> simp[w2n_n2w] >>
   `t.vs_alloca_next = s.vs_alloca_next` by
     (qpat_x_assum `t with vs_vars := _ = s`

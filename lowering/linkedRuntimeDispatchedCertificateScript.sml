@@ -1,6 +1,7 @@
 (* Fix the compiled GAS shadow before taking the raw runtime state. *)
 Theory linkedRuntimeDispatchedCertificate
-Ancestors
+Ancestors dispatchEntryRelationsMods
+  e2eModsSourceBoundary staticWriteExit
   sourceUnitExecutionMods gasShadowRunLowering gasShadowUnit
   gasShadowModuleDefs compileUnit compileVyper vyperCompiler list pair option
   linkedContractInvProducer bodyInvSplit runtimeUnitShapeMods
@@ -24,7 +25,7 @@ Ancestors
   exprLoweringProps ptrDiscipline
   vyperCall finite_map venomFnInstsProofs vyperTypeContractGetter
   entryPtrSeamRegister entryPtrSeamRegisterMods decoderOriginAllocationFrame entryReachBodyFmp
-  bodyPtrDefs fragGasOriginPtr bodyLoopCalls linkedBodyLoopCalls
+  bodyPtrDefs fragGasOriginPtr gasOriginGhostSitePlacement bodyLoopCalls linkedBodyLoopCalls
   externalBodySupport externalBodyFrame bodyInvCodeProps vyperTypeInvariants nonreentrantEntryPath
   vyperTypeContractSoundness vyperTypeExternalDefaults vyperTypeCallStackSoundness
   gasShadowRuntimeBodies gasShadowState gasShadowRuntimeOps gasShadowRuntimeRegisterEnv
@@ -4482,6 +4483,19 @@ val linked_registered_storage_prefix_tac =
      simp[NoAsms, initial_state_def]) >>
   linked_registered_storage_lock_tac;
 
+val linked_registered_placement_tac =
+  `ghost_sites_placed unit.cu_context G_b s_b` by
+    (`alloca_inv start` by
+       (irule venomMemPropsTheory.alloca_inv_empty >>
+        qpat_assum `initial_venom_state_rel_mods mods am tx vs` mp_tac >>
+        simp[NoAsms,Abbr `start`,initial_venom_state_rel_mods_def]) >>
+     qpat_assum `!D. gas_origin_ptr_path _ (_,FEMPTY,entry_taint) _ (OK s_b,G_b,tn_b)`
+       (qspec_then `(ARB : dead)`
+         (mp_then (Pat `gas_origin_ptr_path _ _ _ _`) mp_tac
+           gas_origin_ptr_path_empty_ghost_sites_placed)) >>
+     impl_tac >- (conj_tac >> first_assum ACCEPT_TAC) >>
+     disch_then ACCEPT_TAC);
+
 fun linked_registered_run_with_tac stmt_end shadow_stmt_end =
   qpat_assum `stmt_frag_full_mods F _ cx NoLoop RetQ registered_env _ _ _ _ es_lock`
     (mp_tac o REWRITE_RULE [stmt_frag_full_mods_def]) >>
@@ -4517,6 +4531,7 @@ val linked_registered_run_tac =
 Resume linked_runtime_dispatched_readings_certificate[linked_linear_declared_body_frame]:
   linked_registered_immutable_frame_tac >>
   linked_registered_storage_prefix_tac >>
+  linked_registered_placement_tac >>
   linked_registered_run_tac >>
   suspend "linked_linear_declared_body_compose"
 QED
@@ -4580,14 +4595,12 @@ Resume linked_runtime_dispatched_readings_certificate[linked_linear_declared_bod
   suspend "linked_linear_declared_compose_result"
 QED
 
-(* Keep the folded size clause in R so the existing composition rule passes
-   it to the exit callback for the same body result and terminal. The caller
-   supplies the horizon transfer and all-tail replay for its selected entry. *)
+(* Pass the body exit facts to the selected entry's result callback. *)
 fun linked_compose_result_tac {outcome, property, start, trace, relation, exempt, prefix} =
   qpat_assum outcome (fn raw_outcome =>
     let
       val body_outcome = CONV_RULE (REWR_CONV (GSYM
-        runtimeBodyComposeCreateSizeTheory.gas_outcome_full_mods_record_create_size)) raw_outcome
+        runtimeBodyComposeCreateSizeTheory.gas_outcome_full_mods_record_exit_facts)) raw_outcome
     in
       assume_tac (BETA_RULE body_outcome) >>
       (PART_MATCH
@@ -4613,8 +4626,10 @@ fun linked_registered_compose_tac {horizon_tac, tails_tac, exempt_tac,
      trace = `\gs. call_external_trace (SOME vs.vs_outcomes) gs am tx`,
      relation = `\(H:(bool # bytes32 # type_value) list # num list) c r.
        create_size_exit_ok unit.cu_context (FST c) r /\
+       (static_write_result_ok unit.cu_context (FST c) r /\
+        static_write_request_agreement H tx.target unit.cu_context (SND (SND c)) r) /\
        external_call_result_rel_mods H mods exps ret tx c r`,
-     exempt = `source_exempt_mods mods`, prefix = `[]:bool list`} >>
+     exempt = `\c. ~tx.is_static /\ source_exempt_mods mods c`, prefix = `[]:bool list`} >>
   impl_tac
   >- (conj_tac >- simp[NoAsms, vyperStorageTraceTheory.evaluate_storage_trace_frame] >>
       conj_tac >- first_assum ACCEPT_TAC >>
@@ -4704,14 +4719,25 @@ fun linked_registered_trace_exempt_with_tac replay_trace fullgas =
   qpat_assum `!e. res = INR e /\ _ ==> call_res = _ /\ _`
     (qspec_then `Error err` mp_tac) >>
   simp[NoAsms, Abbr `res`] >> strip_tac >>
-  qpat_assum `call_res = INR (Error err)` SUBST1_TAC >>
-  simp[];
+  qpat_assum `call_res = INR (Error err)` SUBST1_TAC;
+
+val linked_registered_trace_exempt_finish_tac =
+  conj_tac
+  >- (`start.vs_call_ctx.cc_static = tx.is_static` by
+        (qpat_assum `initial_venom_state_rel_mods mods am tx vs` mp_tac >>
+         simp[NoAsms,Abbr `start`,initial_venom_state_rel_mods_def,venom_env_rel_def,
+              loweringStateRelDefsTheory.call_ctx_rel_def]) >>
+      qpat_assum `~start.vs_call_ctx.cc_static` (fn nonstatic =>
+        qpat_assum `start.vs_call_ctx.cc_static = tx.is_static`
+          (fn eq => ACCEPT_TAC (REWRITE_RULE [eq] nonstatic)))) >>
+  first_assum ACCEPT_TAC;
 
 val linked_registered_trace_exempt_tac =
   linked_registered_trace_exempt_with_tac linked_selected_trace_tac `gx`;
 
 Resume linked_runtime_dispatched_readings_certificate[linked_linear_trace_exempt]:
-  linked_registered_trace_exempt_tac
+  linked_registered_trace_exempt_tac >>
+  linked_registered_trace_exempt_finish_tac
 QED
 
 fun linked_registered_trace_tails_with_tac replay_as fullgas fulltail =
@@ -4794,13 +4820,15 @@ Resume linked_runtime_dispatched_readings_certificate[linked_linear_trace_readin
   linked_registered_trace_readings_tac
 QED
 
-fun linked_registered_trace_exit_with_tac replay_trace fullgas abort_or_halt_tac =
+fun linked_registered_trace_exit_with_tac replay_trace fullgas =
   qx_genl_tac [`gx`,`res`,`ee`,`H`,`gt`,`r`,`cr`,`am'`,`rqs`,`obs`] >>
   BETA_TAC >> disch_then (map_every assume_tac o CONJUNCTS) >>
   linked_body_eval_tac >>
   linked_unlock_at_empty_gas_tac >>
   replay_trace `gx` `res` `ee with gas_obs := []` `eu` >>
-  linked_trace_match_tac fullgas (strip_assume_tac o SIMP_RULE (srw_ss()) []) >>
+  linked_trace_match_tac fullgas (strip_assume_tac o SIMP_RULE (srw_ss()) []);
+
+val linked_registered_trace_exit_facts_tac =
   conj_tac
   >- (rewrite_tac [createSizeExitTheory.create_size_exit_ok_def] >> strip_tac >>
       qpat_assum `create_size_exit_ok unit.cu_context res r`
@@ -4814,6 +4842,25 @@ fun linked_registered_trace_exit_with_tac replay_trace fullgas abort_or_halt_tac
   `cx.sources = am.sources /\ cx.layouts = am.layouts /\ cx.txn = tx` by
     simp[NoAsms, Abbr `cx`, initial_evaluation_context_def] >>
   pop_assum (map_every assume_tac o CONJUNCTS) >>
+  conj_tac
+  >- (`!err. res = INR (Error err) ==> cr = INR (Error err) /\ rqs = ee.requests` by
+        (gen_tac >> strip_tac >>
+         qpat_assum `!e. res = INR e /\ _ ==> call_res = _ /\ _`
+           (qspec_then `Error err` mp_tac) >>
+         simp[]) >>
+      PURE_REWRITE_TAC [SND] >>
+      qpat_assum `MEM fn unit.cu_context.ctx_functions ==> static_write_result_ok _ res r /\ _`
+        (drule_then (fn facts => qpat_assum `cx.txn = tx` (fn txn =>
+          qpat_assum `!err. res = INR (Error err) ==> cr = _ /\ _` (fn trace =>
+            let
+              val facts' = SIMP_RULE (srw_ss()) [txn] facts
+              val premises = CONJ (CONJUNCT1 facts') (CONJ (CONJUNCT2 facts') trace)
+            in
+              ACCEPT_TAC (MATCH_MP (INST_TYPE [alpha |-> ``:unit``]
+                runtimeBodyComposeCreateSizeTheory.static_write_exit_facts_forward) premises)
+            end)))));
+
+fun linked_registered_trace_exit_finish_tac abort_or_halt_tac =
   qpat_assum `!tail. stmt_exit_ptr (RetQ H) _ res gt r`
     (qspec_then `[]` mp_tac) >>
   PURE_REWRITE_TAC [stmt_exit_ptr_def] >>
@@ -4850,7 +4897,9 @@ val linked_registered_trace_exit_tac =
   linked_registered_trace_exit_with_tac linked_selected_trace_tac `gx`;
 
 Resume linked_runtime_dispatched_readings_certificate[linked_linear_trace_exit]:
-  linked_registered_trace_exit_tac (suspend "linked_linear_trace_abort_or_halt")
+  linked_registered_trace_exit_tac >>
+  linked_registered_trace_exit_facts_tac >>
+  linked_registered_trace_exit_finish_tac (suspend "linked_linear_trace_abort_or_halt")
 QED
 
 val linked_registered_abort_or_halt_tac =
@@ -5017,7 +5066,8 @@ QED
 
 fun linked_registered_fallthrough_result_with_tac replay_trace fullgas =
   qx_genl_tac [`cr`,`am'`,`rqs`,`obs`] >> strip_tac >>
-  simp_tac bool_ss [createSizeExitTheory.create_size_exit_ok_non_exhalt] >>
+  simp_tac bool_ss [createSizeExitTheory.create_size_exit_ok_non_exhalt,
+    static_write_exit_non_exhalt] >>
   linked_unlock_at_empty_gas_tac >>
   replay_trace `gx` `res` `ee with gas_obs := []` `eu` >>
   linked_trace_match_tac fullgas (strip_assume_tac o SIMP_RULE (srw_ss()) []) >>
@@ -5147,22 +5197,24 @@ fun linked_registered_finish_with_tac shadow_name result_marks prepare_tac norma
                     [markerTheory.Abbrev_def]) [start, sites])))))) >>
       qpat_x_assum `(_ /\ ?H l p g t f. gas_origin_ptr_focus F _ _ _ _) \/
                      (?r. exit_result r /\ _)`
-        (DISJ_CASES_THEN2 assume_tac (qx_choose_then `out_r` strip_assume_tac))
-      >- (disj1_tac >> first_assum ACCEPT_TAC) >>
+        (DISJ_CASES_THEN2 (CONJUNCTS_THEN2 (map_every assume_tac o CONJUNCTS) assume_tac)
+          (qx_choose_then `out_r` strip_assume_tac))
+      >- (disj1_tac >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
       disj2_tac >> qexists_tac `out_r` >>
       conj_tac >- first_assum ACCEPT_TAC >>
       `valid_horizon cx (initial_state am []) (storage_trace_horizon out_obs) out_obs` by
         (qpat_assum `storage_trace_domain cx _ out_obs`
           (ACCEPT_TAC o PURE_REWRITE_RULE [storage_trace_domain_def])) >>
-      conj_tac
-      >- (qpat_assum `!H. valid_horizon cx _ H out_obs ==> _`
-            (qspec_then `storage_trace_horizon out_obs` drule) >>
-          strip_tac >> first_assum ACCEPT_TAC) >>
-      conj_tac >- first_assum ACCEPT_TAC >>
-      conj_tac >- first_assum ACCEPT_TAC >>
-      gen_tac >> disch_tac >>
-      qpat_assum `!H. valid_horizon cx _ H out_obs ==> _` drule >>
-      strip_tac >> conj_tac >> first_assum ACCEPT_TAC) >>
+      qpat_assum `!H. valid_horizon cx _ H out_obs ==> _`
+        (qspec_then `storage_trace_horizon out_obs` (fn at_horizon =>
+          qpat_assum `valid_horizon cx _ (storage_trace_horizon out_obs) out_obs`
+            (strip_assume_tac o MATCH_MP at_horizon))) >>
+      rpt (conj_tac >- first_assum ACCEPT_TAC) >>
+      qx_gen_tac `H` >> disch_tac >>
+      qpat_assum `!H. valid_horizon cx _ H out_obs ==> _`
+        (qspec_then `H` (fn at_horizon =>
+          qpat_assum `valid_horizon cx _ H out_obs` (strip_assume_tac o MATCH_MP at_horizon))) >>
+      rpt conj_tac >> first_assum ACCEPT_TAC) >>
   disch_tac >> qx_gen_tac `tail` >>
   qpat_assum `!tail. call_external_trace (SOME vs.vs_outcomes) _ am tx =
     (out,out_am,out_rqs,out_obs)`
@@ -5227,7 +5279,11 @@ val linked_registered_lock_abort_source_tac =
       SOME (mut,T,args,[],ret,fbody)` by
     (`cx = initial_evaluation_context am.sources am.layouts tx src` by
        simp[NoAsms, Abbr `cx`] >>
-     drule_all linkedRuntimeSourceLookupTheory.linked_runtime_source_lookup >>
+     mp_tac (Q.INST [`cx` |-> `cx`, `src` |-> `src`, `am` |-> `am`,
+                     `tx` |-> `tx`, `exps` |-> `exps`, `mods` |-> `mods`,
+                     `tops` |-> `tops`]
+       linkedRuntimeSourceLookupTheory.linked_runtime_source_lookup) >>
+     impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
      qpat_assum `vyperInterpreter$lookup_function src tx.function_name External tops = _`
        (fn lookup => simp[NoAsms, lookup])) >>
   `LENGTH args = LENGTH tx.args` by
@@ -5350,9 +5406,19 @@ fun linked_terminal_execution_tac shadow result trace_witnesses result_rel_tac =
       simp[createSizeExitTheory.create_size_exit_ok_def,
            createSizeExitTheory.oversized_create_abort_non_exhalt,
            createSizeExitTheory.oversized_create_abort_static])) >>
+  (conj_tac >-
+     (qpat_assum `static_write_result_ok _ (INR lock_err : unit + exception) _` mp_tac >>
+      simp[NoAsms, static_write_result_ok_inr])) >>
   (conj_tac >- first_assum ACCEPT_TAC) >>
   (conj_tac >- first_assum ACCEPT_TAC) >>
-  rpt gen_tac >> disch_tac >> (conj_tac >- result_rel_tac) >>
+  qx_gen_tac `H` >> disch_tac >> (conj_tac >- result_rel_tac) >>
+  conj_tac
+  >- (`cx.txn.target = tx.target` by
+        simp[NoAsms, Abbr `cx`, initial_evaluation_context_def] >>
+      qpat_assum `!H. static_write_request_agreement H cx.txn.target _ _ _`
+        (qspec_then `H` (fn req =>
+          qpat_assum `cx.txn.target = tx.target` (fn target =>
+            ACCEPT_TAC (REWRITE_RULE [target] req))))) >>
   first_assum (fn th => MATCH_ACCEPT_TAC (SPEC_ALL th));
 
 val linked_lock_abort_domain_from_empty_tac =
@@ -5388,7 +5454,6 @@ val linked_registered_lock_abort_domain_tac =
   linked_lock_abort_domain_from_empty_tac;
 
 val linked_registered_lock_abort_finish_tac =
-  linked_terminal_abort_path_tac ``[]:bool list`` ``Abort abort s_abort`` >>
   qexists_tac `[]` >> reverse conj_tac
   >- (disch_tac >> qx_gen_tac `tail` >>
       qpat_assum `!tail. call_external_trace _ tail am tx = (INR lock_err,_,_,_)`
@@ -5403,6 +5468,7 @@ val linked_registered_lock_abort_finish_tac =
 
 Resume linked_runtime_dispatched_readings_certificate[linked_linear_declared_lock_abort_certificate]:
   linked_registered_lock_abort_domain_tac >>
+  linked_terminal_abort_path_tac ``[]:bool list`` ``Abort abort s_abort`` >>
   linked_registered_lock_abort_finish_tac
 QED
 
@@ -6456,6 +6522,7 @@ Resume linked_runtime_dispatched_readings_certificate[linked_linear_getter_lock_
   linked_registered_lock_abort_tac >>
   linked_registered_lock_abort_source_tac >>
   linked_registered_lock_abort_domain_tac >>
+  linked_terminal_abort_path_tac ``[]:bool list`` ``Abort abort s_abort`` >>
   linked_registered_lock_abort_finish_tac
 QED
 
@@ -6475,6 +6542,7 @@ Resume linked_runtime_dispatched_readings_certificate[linked_linear_getter_lock_
     drule_then ACCEPT_TAC contract_inv_immutable_section_layout >>
   linked_registered_immutable_frame_tac >>
   linked_registered_storage_prefix_tac >>
+  linked_registered_placement_tac >>
   linked_registered_run_tac >>
   linked_registered_trace_inputs_tac >>
   linked_registered_compose_tac
@@ -6496,7 +6564,8 @@ Resume linked_runtime_dispatched_readings_certificate[linked_linear_getter_trace
 QED
 
 Resume linked_runtime_dispatched_readings_certificate[linked_linear_getter_trace_exempt]:
-  linked_registered_trace_exempt_tac
+  linked_registered_trace_exempt_tac >>
+  linked_registered_trace_exempt_finish_tac
 QED
 
 val linked_positional_getter_no_fallthrough_tac =
@@ -6524,7 +6593,9 @@ Resume linked_runtime_dispatched_readings_certificate[linked_linear_getter_fallt
 QED
 
 Resume linked_runtime_dispatched_readings_certificate[linked_linear_getter_exit]:
-  linked_registered_trace_exit_tac (suspend "linked_linear_getter_abort_or_halt")
+  linked_registered_trace_exit_tac >>
+  linked_registered_trace_exit_facts_tac >>
+  linked_registered_trace_exit_finish_tac (suspend "linked_linear_getter_abort_or_halt")
 QED
 
 Resume linked_runtime_dispatched_readings_certificate[linked_linear_getter_abort_or_halt]:
@@ -7681,6 +7752,7 @@ Resume linked_runtime_dispatched_readings_certificate[linked_linear_fallback_loc
   linked_registered_lock_abort_tac >>
   linked_registered_lock_abort_source_tac >>
   linked_registered_lock_abort_domain_tac >>
+  linked_terminal_abort_path_tac ``[]:bool list`` ``Abort abort s_abort`` >>
   linked_registered_lock_abort_finish_tac
 QED
 
@@ -7697,6 +7769,7 @@ Resume linked_runtime_dispatched_readings_certificate[linked_linear_fallback_loc
   linked_registered_reachability_tac >>
   linked_registered_immutable_frame_tac >>
   linked_registered_storage_prefix_tac >>
+  linked_registered_placement_tac >>
   linked_registered_run_tac >>
   linked_registered_trace_inputs_tac >>
   linked_registered_compose_tac
@@ -7718,7 +7791,8 @@ Resume linked_runtime_dispatched_readings_certificate[linked_linear_fallback_tra
 QED
 
 Resume linked_runtime_dispatched_readings_certificate[linked_linear_fallback_trace_exempt]:
-  linked_registered_trace_exempt_tac
+  linked_registered_trace_exempt_tac >>
+  linked_registered_trace_exempt_finish_tac
 QED
 
 Resume linked_runtime_dispatched_readings_certificate[linked_linear_fallback_fallthrough]:
@@ -7736,7 +7810,9 @@ Resume linked_runtime_dispatched_readings_certificate[linked_linear_fallback_fal
 QED
 
 Resume linked_runtime_dispatched_readings_certificate[linked_linear_fallback_exit]:
-  linked_registered_trace_exit_tac (suspend "linked_linear_fallback_abort_or_halt")
+  linked_registered_trace_exit_tac >>
+  linked_registered_trace_exit_facts_tac >>
+  linked_registered_trace_exit_finish_tac (suspend "linked_linear_fallback_abort_or_halt")
 QED
 
 Resume linked_runtime_dispatched_readings_certificate[linked_linear_fallback_abort_or_halt]:
@@ -7778,9 +7854,13 @@ Resume linked_runtime_dispatched_readings_certificate[linked_grouped_active_body
       ["__entry"]` by simp[initial_compile_state_def, all_blocks_def] >>
      qpat_assum `cs_extends (initial_compile_state "__entry") se`
        (mp_tac o MATCH_MP block_labels_cs_extends) >>
-     simp[] >> strip_tac >>
+     qpat_assum `MAP (\bb. bb.bb_label) (all_blocks (initial_compile_state "__entry")) = _`
+       (fn labels => simp[NoAsms, labels]) >> strip_tac >>
+     qpat_assum `fn.fn_blocks = order_abi_encode_blocks (all_blocks se ++ rest)`
+       (fn blocks => PURE_REWRITE_TAC [fn_entry_label_def, entry_block_def, blocks]) >>
      Cases_on `all_blocks se` >>
-     gvs[fn_entry_label_def, entry_block_def, NULL_EQ, order_abi_encode_blocks_entry]) >>
+     qpat_assum `MAP (\bb. bb.bb_label) _ = "__entry"::_` mp_tac >>
+     simp[NoAsms, NULL_EQ, order_abi_encode_blocks_entry]) >>
   drule_all grouped_shadow_entry_dispatch >>
   disch_then (qx_choosel_then
     [`shunit`,`shfn`,`sf`,`fall_lbl`,`jobs`,`sd`,`shd`,`sx`,`shx`,`sn`,`shn`,`se`,`she`]
@@ -8176,7 +8256,7 @@ val linked_grouped_fallback_reject_tac =
       asm_rewrite_tac[] >> disj2_tac >> qexists_tac `Abort Revert_abort abort_state` >>
       qpat_assum `Abbrev (start = _)` (fn initial =>
         PURE_REWRITE_TAC [GSYM (REWRITE_RULE [markerTheory.Abbrev_def] initial)]) >>
-      simp[exit_result_def, external_call_result_rel_mods_def]) >>
+      simp[exit_result_def, external_call_result_rel_mods_def, static_write_exit_non_exhalt]) >>
   disch_tac >> qx_gen_tac `tail` >>
   qpat_assum `!gobs. call_external_trace _ _ _ _ = _`
     (qspec_then `gas_explicit [] vs.vs_gas_readings ++ tail`
@@ -8530,7 +8610,9 @@ QED
 
 Resume linked_runtime_dispatched_readings_certificate[linked_grouped_fallback_lock_abort]:
   linked_registered_lock_abort_tac >> linked_registered_lock_abort_source_tac >>
-  linked_registered_lock_abort_domain_tac >> linked_registered_lock_abort_finish_tac
+  linked_registered_lock_abort_domain_tac >>
+  linked_terminal_abort_path_tac ``[]:bool list`` ``Abort abort s_abort`` >>
+  linked_registered_lock_abort_finish_tac
 QED
 
 Resume linked_runtime_dispatched_readings_certificate[linked_grouped_fallback_lock_success]:
@@ -8541,6 +8623,7 @@ Resume linked_runtime_dispatched_readings_certificate[linked_grouped_fallback_lo
   linked_registered_fragment_tac >> linked_registered_shadow_tac >>
   linked_registered_admissible_tac >> linked_registered_reachability_tac >>
   linked_registered_immutable_frame_tac >> linked_registered_storage_prefix_tac >>
+  linked_registered_placement_tac >>
   linked_registered_run_tac >> linked_registered_trace_inputs_tac >>
   linked_registered_compose_tac
     {horizon_tac = suspend "linked_grouped_fallback_trace_horizon",
@@ -8561,7 +8644,8 @@ Resume linked_runtime_dispatched_readings_certificate[linked_grouped_fallback_tr
 QED
 
 Resume linked_runtime_dispatched_readings_certificate[linked_grouped_fallback_trace_exempt]:
-  linked_registered_trace_exempt_tac
+  linked_registered_trace_exempt_tac >>
+  linked_registered_trace_exempt_finish_tac
 QED
 
 Resume linked_runtime_dispatched_readings_certificate[linked_grouped_fallback_trace_fallthrough]:
@@ -8570,7 +8654,9 @@ Resume linked_runtime_dispatched_readings_certificate[linked_grouped_fallback_tr
 QED
 
 Resume linked_runtime_dispatched_readings_certificate[linked_grouped_fallback_trace_exit]:
-  linked_registered_trace_exit_tac linked_registered_abort_or_halt_tac
+  linked_registered_trace_exit_tac >>
+  linked_registered_trace_exit_facts_tac >>
+  linked_registered_trace_exit_finish_tac linked_registered_abort_or_halt_tac
 QED
 
 Resume linked_runtime_dispatched_readings_certificate[linked_grouped_fallback_trace_readings]:
@@ -9102,7 +9188,7 @@ val linked_grouped_reject_execution_tac =
   asm_rewrite_tac[] >> disj2_tac >> qexists_tac `Abort Revert_abort abort_state` >>
   qpat_assum `Abbrev (start = _)` (fn start =>
     PURE_REWRITE_TAC [GSYM (REWRITE_RULE [markerTheory.Abbrev_def] start)]) >>
-  simp[exit_result_def, external_call_result_rel_mods_def];
+  simp[exit_result_def, external_call_result_rel_mods_def, static_write_exit_non_exhalt];
 
 val linked_grouped_reject_no_gas_tac =
   disch_tac >> qx_gen_tac `tail` >>
@@ -9152,11 +9238,13 @@ Resume linked_runtime_dispatched_readings_certificate[linked_grouped_legacy_valu
      `checks` |-> `opened`, `m` |-> `mc`, `reg` |-> `checked`,
      `ctx` |-> `unit.cu_context`, `site` |-> `ARB`, `s` |-> `start`,
      `Ghit` |-> `Gh`, `tnhit` |-> `tnh`] grouped_legacy_check_seam) >>
-  impl_tac >- (rpt conj_tac >>
-    (first_assum ACCEPT_TAC ORELSE
-     qpat_assum `ctx_has_dalloca unit.cu_context ==>
-       unit_alloca_budget unit.cu_context <= w2n vs.vs_initial_fmp /\ _`
-       (fn bounds => simp[NoAsms, bounds]))) >>
+  impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
+    >~ [`unit_alloca_budget unit.cu_context < 2 ** 254`]
+    >- (drule allocaFrontierRoomTheory.lowering_context_ok_alloca_headroom >> simp[])
+    >~ [`ctx_has_dalloca unit.cu_context ==> unit_alloca_budget _ <= _ /\ _`]
+    >- (qpat_assum `ctx_has_dalloca unit.cu_context ==>
+          unit_alloca_budget unit.cu_context <= w2n vs.vs_initial_fmp /\ _`
+          (fn bounds => simp[NoAsms, bounds]))) >>
   disch_then (CONJUNCTS_THEN2 assume_tac assume_tac) >>
   linked_grouped_value_frame_tac >>
   Cases_on `mut <> Payable /\ tx.value <> 0`
@@ -9757,6 +9845,7 @@ Resume linked_runtime_dispatched_readings_certificate[linked_grouped_legacy_decl
   linked_registered_lock_abort_tac >>
   linked_registered_lock_abort_source_tac >>
   linked_registered_lock_abort_domain_tac >>
+  linked_terminal_abort_path_tac ``[]:bool list`` ``Abort abort s_abort`` >>
   linked_registered_lock_abort_finish_tac
 QED
 
@@ -9764,6 +9853,7 @@ Resume linked_runtime_dispatched_readings_certificate[linked_grouped_legacy_gett
   linked_registered_lock_abort_tac >>
   linked_registered_lock_abort_source_tac >>
   linked_registered_lock_abort_domain_tac >>
+  linked_terminal_abort_path_tac ``[]:bool list`` ``Abort abort s_abort`` >>
   linked_registered_lock_abort_finish_tac
 QED
 
@@ -9787,6 +9877,7 @@ Resume linked_runtime_dispatched_readings_certificate[linked_grouped_legacy_decl
     drule_then ACCEPT_TAC contract_inv_immutable_section_layout >>
   linked_registered_immutable_frame_tac >>
   linked_registered_storage_prefix_tac >>
+  linked_registered_placement_tac >>
   linked_registered_run_tac >>
   linked_registered_trace_inputs_tac >>
   linked_registered_compose_tac
@@ -9815,6 +9906,7 @@ Resume linked_runtime_dispatched_readings_certificate[linked_grouped_legacy_gett
     drule_then ACCEPT_TAC contract_inv_immutable_section_layout >>
   linked_registered_immutable_frame_tac >>
   linked_registered_storage_prefix_tac >>
+  linked_registered_placement_tac >>
   linked_registered_run_tac >>
   linked_registered_trace_inputs_tac >>
   linked_registered_compose_tac
@@ -9836,7 +9928,8 @@ Resume linked_runtime_dispatched_readings_certificate[linked_grouped_legacy_decl
 QED
 
 Resume linked_runtime_dispatched_readings_certificate[linked_grouped_legacy_declared_exempt]:
-  linked_registered_trace_exempt_tac
+  linked_registered_trace_exempt_tac >>
+  linked_registered_trace_exempt_finish_tac
 QED
 
 Resume linked_runtime_dispatched_readings_certificate[linked_grouped_legacy_declared_fallthrough]:
@@ -9854,7 +9947,9 @@ Resume linked_runtime_dispatched_readings_certificate[linked_grouped_legacy_decl
 QED
 
 Resume linked_runtime_dispatched_readings_certificate[linked_grouped_legacy_declared_exit]:
-  linked_registered_trace_exit_tac (suspend "linked_grouped_legacy_declared_abort_or_halt")
+  linked_registered_trace_exit_tac >>
+  linked_registered_trace_exit_facts_tac >>
+  linked_registered_trace_exit_finish_tac (suspend "linked_grouped_legacy_declared_abort_or_halt")
 QED
 
 Resume linked_runtime_dispatched_readings_certificate[linked_grouped_legacy_declared_abort_or_halt]:
@@ -9878,7 +9973,8 @@ Resume linked_runtime_dispatched_readings_certificate[linked_grouped_legacy_gett
 QED
 
 Resume linked_runtime_dispatched_readings_certificate[linked_grouped_legacy_getter_exempt]:
-  linked_registered_trace_exempt_tac
+  linked_registered_trace_exempt_tac >>
+  linked_registered_trace_exempt_finish_tac
 QED
 
 Resume linked_runtime_dispatched_readings_certificate[linked_grouped_legacy_getter_fallthrough]:
@@ -9886,7 +9982,9 @@ Resume linked_runtime_dispatched_readings_certificate[linked_grouped_legacy_gett
 QED
 
 Resume linked_runtime_dispatched_readings_certificate[linked_grouped_legacy_getter_exit]:
-  linked_registered_trace_exit_tac (suspend "linked_grouped_legacy_getter_abort_or_halt")
+  linked_registered_trace_exit_tac >>
+  linked_registered_trace_exit_facts_tac >>
+  linked_registered_trace_exit_finish_tac (suspend "linked_grouped_legacy_getter_abort_or_halt")
 QED
 
 Resume linked_runtime_dispatched_readings_certificate[linked_grouped_legacy_getter_abort_or_halt]:
@@ -10683,6 +10781,8 @@ Resume linked_runtime_dispatched_readings_certificate[linked_grouped_default_omi
     (qpat_assum `Abbrev (empty_entry = _)` (fn alias =>
        PURE_ONCE_REWRITE_TAC [GSYM (REWRITE_RULE [markerTheory.Abbrev_def] alias)]) >>
      first_assum ACCEPT_TAC) >>
+  `unit_alloca_budget unit.cu_context < 2 ** 254` by
+    (drule allocaFrontierRoomTheory.lowering_context_ok_alloca_headroom >> simp[]) >>
   `!H:(bool # 256 word # type_value) list # num list.
       stmt_state_rel H unit.cu_context fn default_env cx seed supplied` by
     (qx_gen_tac `horizon` >>
@@ -10700,7 +10800,8 @@ Resume linked_runtime_dispatched_readings_certificate[linked_grouped_default_omi
      impl_tac
      >- (simp[NoAsms, bind_arguments_def, vars_pc_only_def, venom_state_component_equality] >>
          rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
-         first_assum ACCEPT_TAC) >>
+         qpat_assum `unit_alloca_budget unit.cu_context < 2 ** 254`
+           (ACCEPT_TAC o SIMP_RULE (srw_ss()) [])) >>
      disch_then (MATCH_ACCEPT_TAC o CONJUNCT1)) >>
   `immutable_frame_mods fn default_env cx seed supplied` by
     (qpat_assum `~default_env.ce_is_ctor` (fn runtime =>
@@ -11192,6 +11293,11 @@ Resume linked_runtime_dispatched_readings_certificate[linked_grouped_default_omi
         (assume_tac o SIMP_RULE (srw_ss()) [REWRITE_RULE [markerTheory.Abbrev_def] ce]))
         [`~default_env.ce_is_ctor`, `default_env.ce_imm_alloca = NONE`,
          `default_env.ce_return_pc = NONE`, `default_env.ce_return_buf = NONE`]) >>
+     rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  `ghost_sites_placed unit.cu_context Gsupplied supplied` by
+    (qpat_assum `!D explicit. gas_origin_ptr_path _ (start,FEMPTY,entry_taint) []
+          (OK supplied,Gsupplied,tnsupplied)`
+       (qspecl_then [`ARB`,`ARB`] (mp_then Any irule gas_origin_ptr_path_empty_ghost_sites_placed)) >>
      rpt conj_tac >> first_assum ACCEPT_TAC) >>
   `ctx_has_dalloca unit.cu_context ==> allocas_below_fmp supplied` by
     qpat_assum `!H. stmt_state_rel H unit.cu_context fn default_env cx seed supplied`
@@ -12183,7 +12289,8 @@ Resume linked_runtime_dispatched_readings_certificate[linked_grouped_default_omi
     (qx_choose_then `keyword_state` (CONJUNCTS_THEN2 assume_tac
       (qx_choose_then `defaults` (map_every assume_tac o CONJUNCTS))))
     (CONJUNCTS_THEN2 assume_tac (CONJUNCTS_THEN2 assume_tac
-      (qx_choose_then `init_ex` (map_every assume_tac o CONJUNCTS)))))
+      (CONJUNCTS_THEN2 (drule_then (assume_tac o CONJUNCT1))
+        (qx_choose_then `init_ex` (map_every assume_tac o CONJUNCTS))))))
   >- suspend "linked_grouped_default_continue" >>
   suspend "linked_grouped_default_exit"
 QED
@@ -12275,6 +12382,11 @@ Resume linked_runtime_dispatched_readings_certificate[linked_grouped_default_exi
         qpat_assum `create_size_exit_ok unit.cu_context init_res init_result`
           (mp_tac o PURE_REWRITE_RULE [eq]) >>
         simp[NoAsms, createSizeExitTheory.create_size_exit_ok_inr])) >>
+  conj_tac
+  >- (qpat_assum `init_res = INR init_ex` (fn eq =>
+        qpat_assum `static_write_result_ok unit.cu_context init_res init_result`
+          (mp_tac o PURE_REWRITE_RULE [eq]) >>
+        simp[NoAsms, static_write_result_ok_inr])) >>
   qpat_assum `Abbrev (start = _)` (fn start =>
     PURE_REWRITE_TAC [GSYM (PURE_REWRITE_RULE [markerTheory.Abbrev_def] start)]) >>
   `!(H:(bool # bytes32 # type_value) list # num list). cx_dead H cx =
@@ -12307,6 +12419,7 @@ Resume linked_runtime_dispatched_readings_certificate[linked_grouped_default_exi
            (mp_tac o PURE_REWRITE_RULE [valid_horizon_def]) >> simp[NoAsms]) >>
      simp[NoAsms, Abbr `cx`, initial_evaluation_context_def]) >>
   conj_tac >- suspend "linked_grouped_default_exit_relation" >>
+  conj_tac >- suspend "linked_grouped_default_exit_requests" >>
   qpat_assum `!H. cx_dead H cx = _` (fn dead => PURE_REWRITE_TAC [GSYM dead]) >>
   `?bb. lookup_block start.vs_current_bb fn.fn_blocks = SOME bb` by
     (qpat_assum `start.vs_current_bb = "__entry"` SUBST1_TAC >>
@@ -12322,6 +12435,25 @@ Resume linked_runtime_dispatched_readings_certificate[linked_grouped_default_exi
   irule entryDispatchPtrTheory.ptr_safe_blocks_from_phi_free_run >>
   rpt (conj_tac >- first_assum ACCEPT_TAC) >>
   qexists_tac `bb` >> conj_tac >> first_assum ACCEPT_TAC
+QED
+
+Resume linked_runtime_dispatched_readings_certificate[linked_grouped_default_exit_requests]:
+  `init_ee.requests = [] /\ cx.txn.target = tx.target` by
+    (qpat_assum `init_ee with gas_obs := [] = seed`
+      (mp_tac o Q.AP_TERM `\s:evaluation_state. s.requests`) >>
+     qpat_assum `seed.requests = []`
+      (fn req => simp[NoAsms,req,Abbr `cx`,initial_evaluation_context_def])) >>
+  qpat_assum `!H. valid_horizon cx (initial_state am []) H init_ee.storage_trace ==> _`
+    (qspec_then `H` (drule_then (mp_tac o CONJUNCT2))) >>
+  disch_then (DISJ_CASES_THEN2
+    (qx_choose_then `st` (CONJUNCTS_THEN2 assume_tac kall_tac))
+    (CONJUNCTS_THEN2 kall_tac (CONJUNCTS_THEN2 kall_tac
+      (CONJUNCTS_THEN2 (drule_then (mp_tac o CONJUNCT2)) kall_tac))))
+  >- (qpat_assum `init_result = OK st` SUBST1_TAC >>
+      simp[NoAsms, static_write_exit_non_exhalt]) >>
+  qpat_assum `init_ee.requests = []` (fn req =>
+    qpat_assum `cx.txn.target = tx.target` (fn target =>
+      simp[NoAsms,req,target]))
 QED
 
 Resume linked_runtime_dispatched_readings_certificate[linked_grouped_default_exit_safe]:
@@ -12348,7 +12480,8 @@ Resume linked_runtime_dispatched_readings_certificate[linked_grouped_default_exi
       disch_then (DISJ_CASES_THEN2
         (qx_choose_then `st` (CONJUNCTS_THEN2 assume_tac kall_tac))
         (CONJUNCTS_THEN2 kall_tac (CONJUNCTS_THEN2 kall_tac
-          (qx_choose_then `ex` (map_every assume_tac o CONJUNCTS)))))
+          (CONJUNCTS_THEN2 kall_tac
+            (qx_choose_then `ex` (map_every assume_tac o CONJUNCTS))))))
       >- (qpat_assum `exit_result init_result` mp_tac >>
           qpat_assum `init_result = OK st` (fn eq => simp[NoAsms,eq,exit_result_def])) >>
       `ex = HaltException` by
@@ -12913,7 +13046,6 @@ Resume linked_runtime_dispatched_readings_certificate[linked_grouped_default_for
 QED
 
 val linked_grouped_lock_abort_finish_tac =
-  linked_terminal_abort_path_tac ``(init_marks:bool list)`` ``Abort abort s_abort`` >>
   qexists_tac `init_marks` >> reverse conj_tac
   >- (disch_tac >> qx_gen_tac `tail` >>
       qpat_assum `!tail. call_external_trace _ (gas_explicit init_marks vs.vs_gas_readings ++ tail) am tx = (INR lock_err,_,_,_)`
@@ -13056,6 +13188,7 @@ Resume linked_runtime_dispatched_readings_certificate[linked_grouped_default_loc
     (qpat_assum `seed.storage_trace = []` (fn empty =>
        simp[NoAsms, Abbr `es0`, empty])) >>
   linked_lock_abort_domain_from_empty_tac >>
+  linked_terminal_abort_path_tac ``(init_marks:bool list)`` ``Abort abort s_abort`` >>
   linked_grouped_lock_abort_finish_tac
 QED
 
@@ -13855,6 +13988,7 @@ Resume linked_runtime_dispatched_readings_certificate[linked_grouped_default_loc
   `es0.storage_trace = []` by
     (qpat_assum `seed.storage_trace = []` (fn trace => simp[NoAsms, Abbr `es0`,trace])) >>
   linked_registered_storage_lock_tac >>
+  linked_registered_placement_tac >>
   linked_registered_run_with_tac `guarded_body_end` `shadow_guarded_body_end` >>
   `cx = initial_evaluation_context am.sources am.layouts tx src` by
     simp[NoAsms, Abbr `cx`] >>
@@ -13888,8 +14022,10 @@ Resume linked_runtime_dispatched_readings_certificate[linked_grouped_default_loc
      trace = `\gs. call_external_trace (SOME vs.vs_outcomes) (init_gas ++ gs) am tx`,
      relation = `\(H:(bool # bytes32 # type_value) list # num list) c r.
        create_size_exit_ok unit.cu_context (FST c) r /\
+       (static_write_result_ok unit.cu_context (FST c) r /\
+        static_write_request_agreement H tx.target unit.cu_context (SND (SND c)) r) /\
        external_call_result_rel_mods H mods exps ret tx c r`,
-     exempt = `source_exempt_mods mods`, prefix = `init_marks:bool list`} >>
+     exempt = `\c. ~tx.is_static /\ source_exempt_mods mods c`, prefix = `init_marks:bool list`} >>
   impl_tac
   >- (conj_tac >- simp[NoAsms, vyperStorageTraceTheory.evaluate_storage_trace_frame] >>
       conj_tac >- first_assum ACCEPT_TAC >>
@@ -13950,12 +14086,14 @@ Resume linked_runtime_dispatched_readings_certificate[linked_grouped_default_loc
 QED
 
 Resume linked_runtime_dispatched_readings_certificate[linked_grouped_default_lock_exempt]:
-  linked_registered_trace_exempt_with_tac linked_default_trace_tac `init_gas ++ gx`
+  linked_registered_trace_exempt_with_tac linked_default_trace_tac `init_gas ++ gx` >>
+  linked_registered_trace_exempt_finish_tac
 QED
 
 Resume linked_runtime_dispatched_readings_certificate[linked_grouped_default_lock_exit]:
-  linked_registered_trace_exit_with_tac linked_default_trace_tac `init_gas ++ gx`
-    linked_registered_abort_or_halt_tac
+  linked_registered_trace_exit_with_tac linked_default_trace_tac `init_gas ++ gx` >>
+  linked_registered_trace_exit_facts_tac >>
+  linked_registered_trace_exit_finish_tac linked_registered_abort_or_halt_tac
 QED
 
 Resume linked_runtime_dispatched_readings_certificate[linked_grouped_default_lock_readings]:

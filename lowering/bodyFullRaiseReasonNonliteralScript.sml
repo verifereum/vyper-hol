@@ -245,7 +245,7 @@ Resume compile_raise_reason_nonliteral_frag_full[encoder]:
      rpt (goal_assum (drule_at Any)) >>
      simp[] >>
      qexists_tac `BaseTV (StringT cap)` >> gvs[evaluate_type_def]) >>
-  irule gasOutcomeFullPostModsTheory.gas_outcome_full_mods_exit >>
+  irule gasOutcomeFullComposeTheory.gas_outcome_full_mods_exit >>
   conj_tac >- (qexistsl_tac [`Gf`,`mid`,`Abort Revert_abort z`,
                            `INR (AssertException str)`,`tnf`] >>
                simp[fragExecTheory.exit_result_def, stmt_exit_ptr_def, expr_exit_def, halt_exit_def,

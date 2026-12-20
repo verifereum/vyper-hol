@@ -5,7 +5,7 @@ Ancestors
   venomExecSemantics venomInst valueEncodingProps
 
 (* Restatement of private exprSimECArith.ec_point_word_transfer_run;
-   reference: alan-ref/base/exprSimECArithScript.sml.txt, lines 578-624. *)
+   reference: the earlier combined exprSimECArithScript, lines 578-624. *)
 Theorem ec_point_word_transfer_run:
   (do src <- emit_op ADD [point_op; Lit poff];
       value <- emit_op MLOAD [src];
@@ -42,7 +42,7 @@ Proof
 QED
 
 (* Strengthened restatement of private exprSimECArith.ec_point_word_transfer_shape;
-   reference: alan-ref/base/exprSimECArithScript.sml.txt, lines 626-640. *)
+   reference: the earlier combined exprSimECArithScript, lines 626-640. *)
 Theorem ec_point_word_transfer_shape:
   (do src <- emit_op ADD [point_op; Lit poff];
       value <- emit_op MLOAD [src];
@@ -146,7 +146,7 @@ Proof
 QED
 
 (* Restatement of private exprSimECArith.ec_point_transfers_run;
-   reference: alan-ref/base/exprSimECArithScript.sml.txt, lines 642-701. *)
+   reference: the earlier combined exprSimECArithScript, lines 642-701. *)
 Theorem ec_point_transfers_run:
   (do src <- emit_op ADD [point_op; Lit 0w];
       value <- emit_op MLOAD [src];
@@ -205,7 +205,7 @@ Proof
 QED
 
 (* Restatement of private exprSimECArith.ec_point_pair_transfer_run;
-   reference: alan-ref/base/exprSimECArithScript.sml.txt, lines 826-872. *)
+   reference: the earlier combined exprSimECArithScript, lines 826-872. *)
 Theorem ec_point_pair_transfer_run:
   (do src <- emit_op ADD [point_op; Lit 0w];
       value <- emit_op MLOAD [src];
@@ -253,7 +253,7 @@ Proof
 QED
 
 (* Restatement of private exprSimECArith.ec_point_prefix_then_run;
-   reference: alan-ref/base/exprSimECArithScript.sml.txt, lines 876-949. *)
+   reference: the earlier combined exprSimECArithScript, lines 876-949. *)
 Theorem ec_point_prefix_then_run:
   (do xp <- emit_op ADD [p; Lit 0w];
       x <- emit_op MLOAD [xp];

@@ -1,6 +1,6 @@
 (* Fixed RawLog suffix: path and frame at one horizon-uniform endpoint. *)
 Theory bodyFullRawLogFixedTail
-Ancestors bodyFullRawLogFixedTailPath bodyFullRawLogFixedTailFrame bodyPtrDefs
+Ancestors bodyFullRawLogFixedTailPath bodyFullRawLogFixedTailFrame bodyPtrDefs ptrDiscipline venomInst venomState ghostSitePlacement
 
 Theorem raw_log_fixed_tail_full:
   !buf data_op sm s1 ops sb alloc_sa data_sa func cenv ctx sa data ann es_call dflt
@@ -11,6 +11,7 @@ Theorem raw_log_fixed_tail_full:
     compile_alloc_buffer 32 alloc_sa = (buf,data_sa) /\ fn_has_code alloc_sa data_sa func /\
     fn_has_code sm sb func /\ fn_inst_ids_distinct func /\
     local_ptrs_reserved cenv sa /\ local_ptrs_reserved cenv sm /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
+    ghost_sites_placed ctx G s /\
     LENGTH ops < dimword (:256) /\ sa.cs_next_id <= alloc_sa.cs_next_id /\
     sa.cs_next_var <= sm.cs_next_var /\
     EVERY (\op. !x. op = Var x ==> not_fresh_at sm x) (buf.buf_operand::data_op::ops) /\
@@ -47,6 +48,7 @@ Theorem raw_log_fixed_tail_full:
       alloca_history func u /\ s0.vs_alloca_next <= u.vs_alloca_next /\
       ghost_inv_at (DF H) lo d cenv cx
         (ee with logs := ee.logs ++ [encode_raw_event_values cx.txn.target vals bs]) G2 tn2 u /\
+      ghost_sites_placed ctx G2 u /\
       ptr_val_ok cx (post_value_type cenv (Call ann RawLog es_call dflt)) NoneV (Lit 0w) G2 tn2 u /\
       (~is_word_type (post_value_type cenv (Call ann RawLog es_call dflt)) ==>
         ptr_buf_ok cenv (Call ann RawLog es_call dflt) (Lit 0w) G2 u) /\
@@ -64,6 +66,15 @@ Proof
     (qspec_then `H` mp_tac) >> (impl_tac >- simp[]) >> strip_tac >>
   qpat_assum `!H. valid_horizon _ _ _ _ ==> _ = _ /\ _`
     (qspec_then `H` mp_tac) >> (impl_tac >- simp[]) >> strip_tac >>
+  `G2 = G` by
+    (qpat_assum `G2 = _` (fn th => REWRITE_TAC [th]) >>
+     simp[step_prov_def, set_prov_def, mk_inst_def, finite_mapTheory.DRESTRICT_UNIV]) >>
+  `ghost_sites_placed ctx G2 u` by
+    (qpat_assum `G2 = G` SUBST1_TAC >>
+     irule ghost_sites_placed_mono >>
+     qexists_tac `s` >>
+     qpat_assum `u = _` (fn th => REWRITE_TAC [th]) >>
+     simp[mstore_def]) >>
   drule_all raw_log_fixed_tail_post_frame >> strip_tac >> simp[] >>
   `ctor_immutable_kept lo (expr_accesses cenv.ce_modules data) cenv cx s0 tn0 s tn` by metis_tac[] >>
   simp[ctor_immutable_kept_def] >> rpt gen_tac >> strip_tac >>

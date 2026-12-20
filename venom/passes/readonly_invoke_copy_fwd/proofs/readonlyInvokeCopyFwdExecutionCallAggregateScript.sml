@@ -1,6 +1,7 @@
 (* Actual selected source calls choose their callee translations and values. *)
 Theory readonlyInvokeCopyFwdExecutionCallAggregate
 Ancestors
+  invokeCopyFwdTransport
   readonlyInvokeCopyFwdZeroSite
   readonlyInvokeCopyFwdExecutionCallArgs readonlyInvokeCopyFwdExecutionCallSites
   readonlyInvokeCopyFwdExecutionCallMap readonlyInvokeCopyFwdExecutionCallValues
@@ -47,11 +48,12 @@ Theorem ricf_call_selected_event_allocas[local]:
   ricf_full_alloca_copies fn /\ ricf_src_alloca fn ==>
   e.rfe_index < LENGTH (EL b fn.fn_blocks).bb_instructions /\
   (ricf_event_copy e (EL b fn.fn_blocks)).inst_opcode = MCOPY /\
-  ?dst sv sz da sa.
+  ?dst sv sz da sa root.
     (ricf_event_copy e (EL b fn.fn_blocks)).inst_operands = [Var dst;Var sv;Lit sz] /\
     ricf_event_source e current = Var sv /\
     MEM da (fn_insts fn) /\ da.inst_opcode = ALLOCA /\
-    da.inst_outputs = [icf_assign_root (dfg_build_function fn) {} dst] /\
+    icf_assign_root {} (dfg_build_function fn) {} dst = SOME root /\
+    da.inst_outputs = [root] /\
     da.inst_operands = [Lit sz] /\
     MEM sa (fn_insts fn) /\ sa.inst_opcode = ALLOCA /\
     sa.inst_outputs = [sv] /\ sa.inst_operands = [Lit sz]
@@ -127,7 +129,8 @@ Proof
      fs[ricf_block_edit_def] >> metis_tac[LIST_REL_LENGTH, EL_MEM]) >>
   `?da sa.
     MEM da (fn_insts fn) /\ da.inst_opcode = ALLOCA /\
-    da.inst_outputs = [icf_assign_root (dfg_build_function fn) {} dst] /\
+    icf_assign_root {} (dfg_build_function fn) {} dst = SOME root /\
+    da.inst_outputs = [root] /\
     da.inst_operands = [Lit sz] /\
     MEM sa (fn_insts fn) /\ sa.inst_opcode = ALLOCA /\
     sa.inst_outputs = [sv] /\ sa.inst_operands = [Lit sz]` by
@@ -137,6 +140,10 @@ Proof
      rule_assum_tac (PURE_REWRITE_RULE [ricf_event_copy_def]) >>
      `witness.rpe_event.rfe_index <
        LENGTH (EL cb witness.rpe_fn.fn_blocks).bb_instructions` by decide_tac >>
+     `IS_SOME (icf_assign_root_op (icf_multi_defined_vars witness.rpe_fn)
+         (dfg_build_function witness.rpe_fn) (Var sv))` by
+       (drule icf_multi_defined_vars_ssa >>
+        simp[icf_assign_root_op_empty_exists]) >>
      drule_all ricf_source_alloca_witnesses >> strip_tac >> gvs[] >> metis_tac[]) >>
   `(ricf_event_copy witness.rpe_event witness.rpe_block).inst_operands =
     [Var dst;Var sv;Lit sz]` by metis_tac[] >>
@@ -267,18 +274,19 @@ Theorem ricf_call_selected_operand_witness[local]:
   MEM (inst.inst_id,j) (MAP (\(ri,p). (ri.inst_id,p)) e.rfe_sites) ==>
   ricf_selected_position e (EL cb fn.fn_blocks) s.vs_inst_idx /\
   e.rfe_index < s.vs_inst_idx /\
-  ?dst sv sz da sa dv ri.
+  ?dst sv sz da sa dv ri root.
     e.rfe_index < LENGTH (EL cb fn.fn_blocks).bb_instructions /\
     (ricf_event_copy e (EL cb fn.fn_blocks)).inst_opcode = MCOPY /\
     (ricf_event_copy e (EL cb fn.fn_blocks)).inst_operands = [Var dst;Var sv;Lit sz] /\
     ricf_event_source e current = Var sv /\
     MEM da (fn_insts fn) /\ da.inst_opcode = ALLOCA /\
-    da.inst_outputs = [icf_assign_root (dfg_build_function fn) {} dst] /\
+    icf_assign_root {} (dfg_build_function fn) {} dst = SOME root /\
+    da.inst_outputs = [root] /\
     da.inst_operands = [Lit sz] /\
     MEM sa (fn_insts fn) /\ sa.inst_opcode = ALLOCA /\
     sa.inst_outputs = [sv] /\ sa.inst_operands = [Lit sz] /\
     EL j inst.inst_operands = Var dv /\
-    ircf_alias fn (icf_assign_root (dfg_build_function fn) {} dst) dv /\
+    ircf_alias fn root dv /\
     MEM (ri,j) e.rfe_sites /\ ri.inst_id = inst.inst_id /\
     MEM (Var dv) inst.inst_operands
 Proof
@@ -286,8 +294,8 @@ Proof
   `MEM ((EL s.vs_inst_idx (EL cb fn.fn_blocks).bb_instructions).inst_id,j)
     (MAP (\(ri,p). (ri.inst_id,p)) e.rfe_sites)` by metis_tac[] >>
   `?dv. EL j inst.inst_operands = Var dv /\
-    ircf_alias fn (icf_assign_root (dfg_build_function fn) {} dst) dv` by
-    (drule_all ricf_call_selected_operand_origin >> metis_tac[]) >>
+    ircf_alias fn root dv` by
+    (drule_all ricf_call_selected_operand_origin >> strip_tac >> gvs[]) >>
   `?ri. MEM (ri,j) e.rfe_sites /\ ri.inst_id = inst.inst_id` by
     (fs[MEM_MAP, pairTheory.EXISTS_PROD] >> metis_tac[]) >>
   `ricf_selected_position e (EL cb fn.fn_blocks) s.vs_inst_idx /\
@@ -298,7 +306,7 @@ Proof
      (impl_tac >- metis_tac[]) >> simp[]) >>
   `MEM (Var dv) inst.inst_operands` by metis_tac[EL_MEM] >>
   rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
-  qexistsl_tac [`dst`, `sv`, `sz`, `da`, `sa`, `dv`, `ri`] >> asm_rewrite_tac[]
+  qexistsl_tac [ `dst`, `sv`, `sz`, `da`, `sa`, `dv`, `ri`, `root`] >> asm_rewrite_tac[]
 QED
 
 Theorem ricf_call_selected_zero_argument[local]:
@@ -324,7 +332,7 @@ Theorem ricf_call_selected_zero_argument[local]:
 Proof
   strip_tac >> drule_all ricf_call_selected_operand_witness >>
   disch_then (CONJUNCTS_THEN2 assume_tac (CONJUNCTS_THEN2 assume_tac
-    (qx_choosel_then [`dst`, `sv`, `sz`, `da`, `sa`, `dv`, `ri`]
+    (qx_choosel_then [`dst`, `sv`, `sz`, `da`, `sa`, `dv`, `ri`, `root`]
       (map_every assume_tac o CONJUNCTS)))) >>
   `e.rfe_index <= s.vs_inst_idx` by decide_tac >>
   drule_all ricf_call_earlier_copy_values >> strip_tac >> gvs[op_prov_def] >>
@@ -373,7 +381,7 @@ Theorem ricf_call_selected_operand_values[local]:
 Proof
   strip_tac >> drule_all ricf_call_selected_operand_witness >>
   disch_then (CONJUNCTS_THEN2 assume_tac (CONJUNCTS_THEN2 assume_tac
-    (qx_choosel_then [`dst`, `sv`, `sz`, `da`, `sa`, `dv`, `ri`]
+    (qx_choosel_then [`dst`, `sv`, `sz`, `da`, `sa`, `dv`, `ri`, `root`]
       (map_every assume_tac o CONJUNCTS)))) >>
   `e.rfe_index <= s.vs_inst_idx` by decide_tac >>
   Cases_on `w2n sz = 0`

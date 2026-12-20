@@ -84,6 +84,8 @@ Proof
     make_array_init_full) >>
   (impl_tac >- simp[]) >>
   disch_then (qx_choosel_then [`q`,`w`,`si`,`Gi`,`tni`] strip_assume_tac) >>
+  `ghost_sites_placed ctx Gi si` by
+    (qpat_assum `ghost_sites_placed ctx G0 s0 ==> _` (drule_then ACCEPT_TAC)) >>
   `u = Var q /\ su = Var q` by metis_tac[compiler_make_array_result] >> gvs[] >>
   suspend "split_header"
 QED
@@ -155,6 +157,8 @@ Resume make_array_vv_sim_full_conditional[header]:
     make_array_header_full) >>
   (impl_tac >- suspend "header_pre") >>
   disch_then (qx_choosel_then [`sj`,`Gj`,`tnj`,`ps`] strip_assume_tac) >>
+  `ghost_sites_placed ctx Gj sj` by
+    (qpat_assum `ghost_sites_placed ctx Gi si ==> _` (drule_then ACCEPT_TAC)) >>
   suspend "elements"
 QED
 

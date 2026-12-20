@@ -8,6 +8,7 @@ Ancestors
   abiEncoder supportedProgram supportedNames supportedStmtTraverse
   supportedExprTraverse supportedTargets unitShapeDefs venomInst vyperAST
   venomExecBlockLookup cfgTransformProps[qualified] exprCallBounds exprLoweringProps
+  intCallPrologueShape[qualified]
 Libs
   monadsyntax dep_rewrite wordsLib entryLabelTacticsLib
 
@@ -1935,7 +1936,8 @@ Theorem compile_getelemptr_abi_labels:
     EVERY P (added_labels s (SND (compile_getelemptr_abi src dyn off opc bop hi s)))
 Proof
   rpt gen_tac >> Cases_on `hi = Lit 0w` >> Cases_on `dyn` >>
-  simp[abiEncoderTheory.compile_getelemptr_abi_def] >> BETA_TAC >>
+  simp[abiEncoderTheory.compile_getelemptr_abi_def,
+       abiEncoderTheory.compile_abi_decode_ptr_bound_def] >> BETA_TAC >>
   rpt IF_CASES_TAC >> gvs[] >>
   rpt (FIRST [irule comp_bind_labels >> conj_tac,
               irule comp_ignore_bind_labels >> conj_tac] >>
@@ -1949,8 +1951,9 @@ Theorem compile_abi_decode_dyn_elem_ptr_labels:
     cs_extends s (SND (compile_abi_decode_dyn_elem_ptr opc bop elem src hi sz s)) /\
     EVERY P (added_labels s (SND (compile_abi_decode_dyn_elem_ptr opc bop elem src hi sz s)))
 Proof
-  rpt gen_tac >> rewrite_tac[abiEncoderTheory.compile_abi_decode_dyn_elem_ptr_def] >>
-  BETA_TAC >> Cases_on `hi = Lit 0w` >> simp[] >>
+  rpt gen_tac >> rewrite_tac[abiEncoderTheory.compile_abi_decode_dyn_elem_ptr_def,
+    abiEncoderTheory.compile_abi_decode_ptr_bound_def] >>
+  BETA_TAC >> Cases_on `hi = Lit 0w` >> Cases_on `opc = MLOAD` >> simp[] >>
   rpt (FIRST [irule comp_bind_labels >> conj_tac,
               irule comp_ignore_bind_labels >> conj_tac] >>
        rpt gen_tac >> BETA_TAC >>
@@ -2232,6 +2235,7 @@ val dec_labels_tac =
               irule comp_ignore_bind_labels >> conj_tac, IF_CASES_TAC] >>
        rpt gen_tac >> BETA_TAC >>
        simp[LET_THM, comp_return_labels, emit_op_labels, emit_void_labels,
+            abiEncoderTheory.compile_abi_decode_end_check_def,
             compile_abi_dec_addr_labels, compile_abi_decode_range_check_labels,
             compile_alloc_buffer_labels]);
 
@@ -2764,7 +2768,7 @@ Proof
               irule comp_ignore_bind_labels >> conj_tac] >>
        rpt gen_tac >> BETA_TAC >> simp[compile_alloc_buffer_labels,
          compile_default_return_path_labels, compile_return_value_decode_labels,
-         compile_abi_decode_labels, comp_return_labels])
+         compile_abi_decode_labels, emit_op_labels, comp_return_labels])
 QED
 
 Theorem compile_msg_data_to_memory_labels:
@@ -3321,13 +3325,24 @@ Proof
        cs_extends_refl, added_labels_def, DROP_LENGTH_TOO_LONG]
 QED
 
+Theorem compile_shift_labels[local]:
+  !v n signed signed_amount s P.
+    cs_extends s (SND (compile_shift v n signed signed_amount s)) /\
+    EVERY P (added_labels s (SND (compile_shift v n signed signed_amount s)))
+Proof
+  rpt gen_tac >> Cases_on `signed_amount` >> Cases_on `signed` >>
+  simp[builtinMathTheory.compile_shift_def, emit_op_labels] >>
+  rpt (irule comp_bind_labels >> simp[emit_op_labels] >> rpt gen_tac) >>
+  simp[compile_select_labels]
+QED
+
 Theorem builtin_scalar_labels:
   (!ce t e s. cs_extends s (SND (f ce t e s)) /\
     EVERY (isPREFIX "@") (added_labels s (SND (f ce t e s)))) ==>
   !bi. (bi = Neg \/ bi = Abs \/ bi = BlockHash \/ bi = BlobHash \/
          bi = Ceil \/ bi = Floor \/ (?n. bi = Uint2Str n) \/
          (?n. bi = CalldataSlice n) \/ bi = AddMod \/ bi = MulMod \/
-         bi = PowMod256) ==>
+         bi = PowMod256 \/ bi = Shift) ==>
   cs_extends st (SND (compile_builtin_dispatch_body f cenv ret_ty ty bi args st)) /\
   EVERY (isPREFIX "@") (added_labels st
     (SND (compile_builtin_dispatch_body f cenv ret_ty ty bi args st)))
@@ -3341,7 +3356,7 @@ Proof
        compile_builtin_abs_labels, compile_blockhash_labels, compile_blobhash_labels,
        compile_ceil_labels, compile_floor_labels, compile_uint2str_labels,
        compile_slice_calldata_labels, compile_addmod_labels, compile_mulmod_labels,
-       compile_pow_mod256_labels, emit_op_labels]
+       compile_pow_mod256_labels, compile_shift_labels, emit_op_labels]
 QED
 
 Theorem builtin_environment_labels:
@@ -3592,23 +3607,25 @@ Theorem builtin_membership_labels:
   cs_extends st (SND
     (case e of
        Builtin ann (MakeArray et bnd) elems =>
-         (let (ops, st') = compile_multi_exprs f cenv elems st in
-          if is_in then as_stack_val ret_ty (compile_list_membership_in needle ops st')
-          else as_stack_val ret_ty (compile_list_membership_notin needle ops st'))
+         ((\(ops, st').
+            if is_in then as_stack_val ret_ty (compile_list_membership_in needle ops st')
+            else as_stack_val ret_ty (compile_list_membership_notin needle ops st'))
+          (compile_multi_exprs f cenv elems st))
      | _ =>
-         (let (vv, st') = f cenv rhs_ty e st in
-          as_stack_val ret_ty
-            (compile_var_array_membership cenv needle vv rhs_ty is_in st')))) /\
+         ((\(vv, st'). as_stack_val ret_ty
+             (compile_var_array_membership cenv needle vv rhs_ty is_in st'))
+          (f cenv rhs_ty e st)))) /\
   EVERY (isPREFIX "@") (added_labels st (SND
     (case e of
        Builtin ann (MakeArray et bnd) elems =>
-         (let (ops, st') = compile_multi_exprs f cenv elems st in
-          if is_in then as_stack_val ret_ty (compile_list_membership_in needle ops st')
-          else as_stack_val ret_ty (compile_list_membership_notin needle ops st'))
+         ((\(ops, st').
+            if is_in then as_stack_val ret_ty (compile_list_membership_in needle ops st')
+            else as_stack_val ret_ty (compile_list_membership_notin needle ops st'))
+          (compile_multi_exprs f cenv elems st))
      | _ =>
-         (let (vv, st') = f cenv rhs_ty e st in
-          as_stack_val ret_ty
-            (compile_var_array_membership cenv needle vv rhs_ty is_in st')))))
+         ((\(vv, st'). as_stack_val ret_ty
+             (compile_var_array_membership cenv needle vv rhs_ty is_in st'))
+          (f cenv rhs_ty e st)))))
 Proof
   disch_tac >> Cases_on `e` >> simp[LET_THM] >>
   TRY (rename1 `Builtin ann tag elems` >> Cases_on `tag` >> simp[LET_THM]) >>
@@ -3647,7 +3664,7 @@ Proof
   IF_CASES_TAC
   >- (ho_match_mp_tac pair_case_labels >> conj_tac
       >- (irule lower_value_labels >> simp[]) >>
-      rpt gen_tac >> irule (SRULE [LET_THM] builtin_membership_labels) >> simp[]) >>
+      rpt gen_tac >> irule builtin_membership_labels >> simp[]) >>
   IF_CASES_TAC >>
   rpt (ho_match_mp_tac pair_case_labels >> conj_tac >>
        TRY (irule bytestring_operand_hash_labels >> simp[] >> NO_TAC) >>
@@ -4866,6 +4883,19 @@ Proof
        DROP_LENGTH_TOO_LONG]
 QED
 
+Triviality compile_internal_prologue_args_labels:
+  !ce params idx s.
+    cs_extends s (SND (compile_internal_prologue_args ce params idx s)) /\
+    EVERY (isPREFIX "@") (added_labels s
+      (SND (compile_internal_prologue_args ce params idx s)))
+Proof
+  rpt gen_tac >>
+  Cases_on `compile_internal_prologue_args ce params idx s` >>
+  drule intCallPrologueShapeTheory.compile_internal_prologue_args_shape >> strip_tac >>
+  conj_tac >- (irule cs_extends_same_block >> simp[]) >>
+  simp[added_labels_def, all_blocks_def, DROP_LENGTH_TOO_LONG]
+QED
+
 Theorem compile_internal_function_labels:
   !cenv params hr nr k t v ctor il body rt s.
     cs_extends s (SND (compile_internal_function cenv params hr nr k t v ctor il body rt s)) /\
@@ -4874,15 +4904,10 @@ Theorem compile_internal_function_labels:
 Proof
   rpt gen_tac >> once_rewrite_tac[compile_internal_function_def] >>
   stmt_labels_chain
-    [compile_internal_param_decls_labels, materialize_internal_params_labels,
-     compile_fixed_region_with_id_labels, compile_alloc_buffer_labels,
-     compile_nonreentrant_lock_labels, stmt_context_helpers_labels,
-     compile_stmt_labels, comp_get_labels, emit_op_labels, emit_inst_labels] >>
-  simp[pairTheory.ELIM_UNCURRY] >>
-  stmt_labels_chain
-    [materialize_internal_params_labels, compile_alloc_buffer_labels,
-     compile_nonreentrant_lock_labels, stmt_context_helpers_labels,
-     compile_stmt_labels, comp_get_labels, emit_op_labels, emit_inst_labels]
+    [compile_internal_prologue_args_labels, compile_fixed_region_with_id_labels,
+     compile_alloc_buffer_labels, compile_nonreentrant_lock_labels,
+     stmt_context_helpers_labels, compile_stmt_labels, comp_get_labels,
+     emit_op_labels, emit_inst_labels]
 QED
 
 Theorem compile_internal_fn_bodies_labels:

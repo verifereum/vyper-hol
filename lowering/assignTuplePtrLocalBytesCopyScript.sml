@@ -9,7 +9,7 @@ Ancestors
 Theorem inst_seq_ptr_append_run:
   !xs s t G tn G1 tn1 ys G2 tn2.
     EVERY (\i. ~is_terminator i.inst_opcode) xs /\
-    inst_seq_ptr F D lo ctx fn PG G tn xs s G1 tn1 /\ 
+    inst_seq_ptr F D lo ctx fn PG G tn xs s G1 tn1 /\
     run_inst_seq xs s = OK t /\
     inst_seq_ptr F D lo ctx fn PG G1 tn1 ys
       (t with vs_inst_idx := s.vs_inst_idx + LENGTH xs) G2 tn2 ==>

@@ -1,5 +1,6 @@
 Theory functionInlinerSiteAccessWindow
 Ancestors
+  ptrForwardRevertTaintProps[qualified,ignore_grammar]
   ptrSafeRun[qualified]
   functionInlinerSiteReachSync contextActiveInstProps
   functionInlinerSiteReach functionInlinerSiteGuard functionInlinerSiteInv
@@ -177,7 +178,7 @@ Proof
   `!op. MEM op a.po_inst.inst_operands ==> op_taint a.po_taint op = {}` by
     metis_tac[ptr_chrono_forward_revert_operands_clean] >>
   `DISJOINT (range_bytes (source_memory_read_ranges a.po_inst a.po_state)) a.po_taint.t_mem` by
-    metis_tac[ptr_chrono_forward_revert_range_clean] >>
+    metis_tac[ptrForwardRevertTaintPropsTheory.ptr_chrono_forward_revert_range_clean] >>
   fs[taint_ok_def, DISJOINT_ALT, range_bytes_def] >> metis_tac[]
 QED
 

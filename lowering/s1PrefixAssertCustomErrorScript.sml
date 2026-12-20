@@ -234,6 +234,8 @@ Resume compile_assert_custom_frag_prefix_from_raise[source]:
 QED
 
 Resume compile_assert_custom_frag_prefix_from_raise[branch_pre]:
+  `ghost_sites_placed ctx G1 (jump_to entry.cs_current_bb t)` by
+    simp[gasOriginGhostSitePlacementTheory.ghost_sites_placed_jump_to] >>
   `ctx_has_dalloca ctx ==> allocas_below_fmp (jump_to entry.cs_current_bb t)` by
     (`allocas_below_fmp (jump_to entry.cs_current_bb t) <=> allocas_below_fmp t` by
        simp[venomStateTheory.jump_to_def, allocas_below_fmp_def] >>

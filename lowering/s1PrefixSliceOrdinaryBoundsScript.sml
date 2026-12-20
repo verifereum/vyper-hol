@@ -67,6 +67,7 @@ Theorem slice_ordinary_bounds_prefix:
     (\H res ee G tn t. ?v. res = INL v /\
       expr_post H ctx func ce cx start mid sc sd u ee v sop t /\
       t.vs_current_bb = sd.cs_current_bb /\ t.vs_inst_idx = LENGTH sd.cs_current_insts /\
+      ghost_sites_placed ctx G t /\
       alloca_history func t /\ (ctx_has_dalloca ctx ==> allocas_below_fmp t) /\
       u.vs_alloca_next <= t.vs_alloca_next /\
       ghost_inv_at (DF H) lo d ce cx ee G tn t /\ ~t.vs_halted /\

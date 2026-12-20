@@ -35,6 +35,7 @@ Theorem bool_word_forced_select_prefix[local]:
      expr_post H ctx func cenv cx c es sa sc s mid (BoolV b) op u /\
      eval_operand op u = SOME (if b then 1w else 0w) /\ op_taint tn1 op = {} /\
      u.vs_current_bb = sc.cs_current_bb /\ u.vs_inst_idx = LENGTH sc.cs_current_insts /\
+     ghost_sites_placed ctx G1 u /\
      ~u.vs_halted /\ alloca_history func u /\ (ctx_has_dalloca ctx ==> allocas_below_fmp u) /\
      s.vs_alloca_next <= u.vs_alloca_next /\ ghost_inv_at (DF H) lo d cenv cx mid G1 tn1 u) /\
   emit_inst JNZ [op; Label lt; Label lf] [] sc = ((),sn) /\ fn_has_code sc sn func /\
@@ -54,6 +55,7 @@ Theorem bool_word_forced_select_prefix[local]:
      return_buf_frame d cenv (entry b) z /\ alloca_history func z /\
      s.vs_alloca_next <= z.vs_alloca_next /\ (ctx_has_dalloca ctx ==> allocas_below_fmp z) /\
      (!fn inst w. frag_reachable ctx func z fn inst w ==> dalloca_fmp_headroom inst w) /\
+     ghost_sites_placed ctx G1 z /\
      ~z.vs_halted /\ z.vs_current_bb = (entry b).cs_current_bb /\
      z.vs_inst_idx = LENGTH (entry b).cs_current_insts /\
      (!H. valid_horizon cx st0 H mid.storage_trace ==>
@@ -115,6 +117,8 @@ Resume bool_word_forced_select_prefix[select]:
        (drule_then strip_assume_tac) >> fs[]) >>
   qpat_assum `!b. (entry b).cs_current_bb = _ /\ _` (qspec_then `b` strip_assume_tac) >>
   drule_all bool_word_selected_entry_full >> strip_tac >>
+  `ghost_sites_placed ctx G1 z` by
+    simp[gasOriginGhostSitePlacementTheory.ghost_sites_placed_jump_to] >>
   `!H. valid_horizon cx st0 H mid.storage_trace ==> P H (INL (BoolV b)) mid G1 tn1 u` by simp[] >>
   `gas_prefix_full (DF,lo,explicit,ctx,func,PG) cx st0
      (bind (eval_expr cx (if b then a else f)) (read_result cx)) (mid,u,G1,tn1)` by
@@ -190,6 +194,7 @@ Theorem bool_chain_ops_prefix_from_observations:
           res = INL (BoolV b) /\ expr_post H ctx func cenv cx e es sa sc s ee (BoolV b) op u /\
           eval_operand op u = SOME (if b then 1w else 0w) /\
           u.vs_current_bb = sc.cs_current_bb /\ u.vs_inst_idx = LENGTH sc.cs_current_insts /\
+          ghost_sites_placed ctx G' u /\
           ~u.vs_halted /\ alloca_history func u /\ (ctx_has_dalloca ctx ==> allocas_below_fmp u) /\
           s.vs_alloca_next <= u.vs_alloca_next /\ ghost_inv_at (DF H) lo d cenv cx ee G' tn' u /\
           ptr_val_ok cx (BaseT BoolT) (BoolV b) op G' tn' u /\
@@ -229,6 +234,7 @@ Theorem bool_chain_ops_prefix_from_observations:
   (!v n. cenv.ce_return_buf = SOME (PtrVar (Var v) n) ==> not_fresh_at sa v) /\
   (!v n. cenv.ce_return_pc = SOME (PtrVar (Var v) n) ==> not_fresh_at sa v) /\
   return_buf_frame d cenv sa s /\ alloca_history func s /\
+  ghost_sites_placed ctx G s /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
   (!fn inst u. frag_reachable ctx func s fn inst u ==> dalloca_fmp_headroom inst u) /\
   (!H. valid_horizon cx st0 H es.storage_trace ==>
@@ -345,6 +351,8 @@ Resume bool_chain_ops_prefix_from_observations[continue]:
   qpat_x_assum `b = p` SUBST_ALL_TAC >>
   RULE_ASSUM_TAC (PURE_REWRITE_RULE [REFL_CLAUSE, COND_CLAUSES]) >>
   `z = jump_to st.cs_current_bb u` by (Cases_on `p` >> simp[Abbr `z`]) >>
+  `ghost_sites_placed ctx G1 z` by
+    simp[gasOriginGhostSitePlacementTheory.ghost_sites_placed_jump_to] >>
   `body_const_cells_agree [(NONE,tops)] cx env mid /\ expr_sim_inv cenv cx env mid` by
     (`expr_body_pre cenv cx env c (es with gas_obs := gas_explicit marks s.vs_gas_readings)` by simp[] >>
      drule_all (CONV_RULE (DEPTH_CONV ETA_CONV) exprSimSourceTheory.expr_body_pre_eval) >>
@@ -467,6 +475,7 @@ Theorem bool_chain_ops_prefix_from_reached:
   (!v n. cenv.ce_return_buf = SOME (PtrVar (Var v) n) ==> not_fresh_at sa v) /\
   (!v n. cenv.ce_return_pc = SOME (PtrVar (Var v) n) ==> not_fresh_at sa v) /\
   return_buf_frame d cenv sa s /\ alloca_history func s /\
+  ghost_sites_placed ctx G s /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
   (!fn inst u. frag_reachable ctx func s fn inst u ==> dalloca_fmp_headroom inst u) /\
   (!H. valid_horizon cx st0 H es.storage_trace ==>

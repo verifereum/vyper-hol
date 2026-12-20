@@ -37,6 +37,7 @@ Theorem extcall_default_alloc_cut:
        vv_post H ctx func cenv cx e es sa sm s0 ee tv vv u /\
        ghost_inv_at (DF H) lo d cenv cx ee Ga ta u) /\
     ghost_kept_at lo cenv es sa Gi ti s0 Ga ta /\
+    (ghost_sites_placed ctx G s ==> ghost_sites_placed ctx Ga u) /\
     ~u.vs_halted /\ u.vs_current_bb = sn.cs_current_bb /\
     u.vs_inst_idx = LENGTH sn.cs_current_insts /\
     u with <| vs_vars := s.vs_vars; vs_allocas := s.vs_allocas;

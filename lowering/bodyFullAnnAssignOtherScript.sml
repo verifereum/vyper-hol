@@ -391,6 +391,21 @@ Resume annassign_other_typed_full_execution[pure]:
      simp[Abbr `out`]) >>
   conj_tac >- first_assum ACCEPT_TAC >>
   conj_tac
+  >- (`alloca_inv t` by
+        (qpat_assum `stmt_state_rel (storage_trace_horizon mid.storage_trace)
+            ctx func cenv' cx mid t`
+           (ACCEPT_TAC o CONJUNCT2 o MATCH_MP stateRelProjTheory.stmt_state_rel_local_ptrs_alloca)) >>
+      qpat_assum `compile_assign_value cenv' _ _ _ _ _ _ _ _ b = ((),sb)`
+        (mp_then Any mp_tac ghost_sites_placed_compile_assign_value) >>
+      disch_then (fn th =>
+        qpat_assum `!D. gas_origin_ptr_path _ (t,G1,tn1) [] (OK u,Gu,tu)`
+          (qspec_then `DF H` (mp_then Any mp_tac th))) >>
+      disch_then (fn th => qpat_assum `contract_inv mods exps ctx cenv cx`
+        (mp_then Any mp_tac th)) >>
+      disch_then (fn th => qpat_assum `stmt_lands lctx sb (INL ()) u`
+        (mp_then Any mp_tac th)) >>
+      asm_rewrite_tac[]) >>
+  conj_tac
   >- (qpat_assum `!aid off len i. FLOOKUP s0.vs_allocas _ = _ /\ _ /\ _ /\ _ /\ _ /\
          i IN tu.t_mem ==> i IN tn0.t_mem` mp_tac >>
       POP_ASSUM_LIST (K all_tac) >> metis_tac[arithmeticTheory.ADD_COMM]) >>

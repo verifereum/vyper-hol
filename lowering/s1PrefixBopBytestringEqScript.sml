@@ -148,6 +148,7 @@ Resume bop_bytestring_eqne_value_prefix[left_outcome]:
        stmt_state_rel H ctx func cenv cx mid t /\
        ghost_inv_at (DF H) lo d cenv cx mid G1 tn1 t /\ ~t.vs_halted /\
        t.vs_current_bb = sh1.cs_current_bb /\ t.vs_inst_idx = LENGTH sh1.cs_current_insts /\
+       ghost_sites_placed ctx G1 t /\
        alloca_history func t /\ s0.vs_alloca_next <= t.vs_alloca_next /\
        wb_frame cenv es mid sa s0 t /\
        (!fn inst u. frag_reachable ctx func t fn inst u ==> dalloca_fmp_headroom inst u))

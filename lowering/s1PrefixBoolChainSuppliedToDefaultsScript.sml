@@ -8,7 +8,7 @@ Ancestors
   exprSimWordArgs contextRawReachable rich_list list compileEnv
   vyperState vyperStorageTrace vyperStorageFootprint vyperInterpreter vyperTypeSystem
   finite_map loweringPosts bodyPtrDefs venomState
-  s1PrefixCompose s1PrefixIntCallStageList s1PrefixIntCallArgsSource bodyFullIntCallArgs s1PrefixSingletonExprPre s1PrefixIntCallDefaultsView
+  s1PrefixCompose s1PrefixIntCallStageList s1PrefixIntCallArgsSource bodyFullIntCallArgs s1PrefixSingletonExprPre s1PrefixIntCallDefaultsView stateRelProj[qualified]
 
 val _ = temp_overload_on ("bind", ``vyperState$bind``)
 val _ = temp_overload_on ("return", ``vyperState$return``)
@@ -37,6 +37,7 @@ Theorem bool_chain_supplied_to_defaults:
   (!x k. cenv.ce_return_buf = SOME (PtrVar (Var x) k) ==> not_fresh_at sa x) /\
   (!x k. cenv.ce_return_pc = SOME (PtrVar (Var x) k) ==> not_fresh_at sa x) /\
   return_buf_frame d cenv sa s0 /\ alloca_history func s0 /\
+  ghost_sites_placed ctx G0 s0 /\
   (!H. valid_horizon cx st0 H es0.storage_trace ==>
     stmt_state_rel H ctx func cenv cx es0 s0 /\
     storage_well_formed_on cx es0 (FST H) /\
@@ -168,6 +169,26 @@ Proof
     `shadow_vv`,`shadow_sm`,`rc'`,`rbs`,`pvs`,`buf_n`,`st2`,`st2a`,`st3`,
     `sh_st2`,`sh_st2a`,`sh_st3`,`sup_ops`,`def_ops`,`sh_def_ops`,`entry`,`Ga`,`tna`,`pin`]
     (map_every assume_tac o CONJUNCTS)) >>
+  `valid_horizon cx st0 (storage_trace_horizon es0.storage_trace) es0.storage_trace` by
+    fs[storage_trace_domain_def] >>
+  `alloca_inv s0` by
+    (qpat_assum `valid_horizon cx st0 (storage_trace_horizon es0.storage_trace) es0.storage_trace`
+       (fn horizon => first_assum
+          (ACCEPT_TAC o CONJUNCT2 o MATCH_MP stateRelProjTheory.stmt_state_rel_local_ptrs_alloca o
+           CONJUNCT1 o C MATCH_MP horizon o SPEC_ALL))) >>
+  `ghost_sites_placed ctx Ga entry` by
+    (irule intcall_args_preallocation_placement >>
+     qpat_assum `!D. gas_origin_ptr_path _ (s0,G0,tn0) [] (OK entry,Ga,tna)`
+       (qspec_then `DF (storage_trace_horizon es0.storage_trace)` (irule_at Any)) >>
+     qpat_assum `contract_inv [(NONE,tops)] [] ctx cenv cx` (irule_at Any) >>
+     qpat_assum `fn_has_code sa st2 func` (irule_at Any) >>
+     asm_rewrite_tac[] >>
+     Cases_on `0 < rc' \/ 0 < rbs`
+     >- (qpat_assum `0 < rc' \/ 0 < rbs ==> ?rb q w. compile_alloc_buffer _ _ = _ /\ _`
+           (drule_then strip_assume_tac) >> metis_tac[]) >>
+     `rc' = 0 /\ rbs = 0` by decide_tac >>
+     qpat_assum `rc' = 0 /\ rbs = 0 ==> ?u. st2 = sa /\ _`
+       (drule_all_then strip_assume_tac) >> simp[]) >>
   irule gas_prefix_full_zero_prefix_guarded >>
   conj_tac >- first_assum ACCEPT_TAC >>
   conj_tac >- first_assum ACCEPT_TAC >>
@@ -219,9 +240,11 @@ Resume bool_chain_supplied_to_defaults[supplied_run]:
        (qspec_then `j` mp_tac) >> simp[]) >>
   `gas_outcome_full F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       tops cx st0 (eval_exprs cx es) (es0,entry,Ga,tna)
-      (intcall_args_stage_post (DF,lo,d,ctx,func,cenv,cx,tenv,[])
-        (es,sa,s0,es0,G0,tn0,st2a)
-        (TAKE (LENGTH es) pvs,TAKE (LENGTH es) (MAP SND args),sup_ops,[],[],[],[],pin,T,T))
+      (\H res ee G1 tn1 t.
+        intcall_args_stage_post (DF,lo,d,ctx,func,cenv,cx,tenv,[])
+          (es,sa,s0,es0,G0,tn0,st2a)
+          (TAKE (LENGTH es) pvs,TAKE (LENGTH es) (MAP SND args),sup_ops,[],[],[],[],pin,T,T)
+        H res ee G1 tn1 t /\ ghost_sites_placed ctx G1 t)
       (\H res ee gt r. (?err. res = INR err) /\ expr_exit res r /\ halt_exit H cx ee res r /\
         (ctx_has_dalloca ctx ==> !s. r = Halt s ==> allocas_below_fmp s)) /\
     gas_prefix_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
@@ -275,9 +298,16 @@ QED
 
 Resume bool_chain_supplied_to_defaults[landing]:
   map_every qx_gen_tac [`marks`,`svs`,`ee`,`G`,`tn`,`t`] >> strip_tac >>
+  RULE_ASSUM_TAC BETA_RULE >>
+  qpat_x_assum `!H. valid_horizon _ _ H _ ==> intcall_args_stage_post _ _ _ H _ _ _ _ _ /\ _`
+    (map_every assume_tac o CONJUNCTS o SIMP_RULE bool_ss [IMP_CONJ_THM,FORALL_AND_THM]) >>
   `valid_horizon cx st0 (storage_trace_horizon ee.storage_trace) ee.storage_trace` by
     (qpat_assum `storage_trace_domain cx st0 ee.storage_trace`
        (ACCEPT_TAC o REWRITE_RULE [storage_trace_domain_def])) >>
+  `ghost_sites_placed ctx G t` by
+    (qpat_assum `valid_horizon cx st0 (storage_trace_horizon ee.storage_trace) ee.storage_trace`
+       (fn horizon => qpat_assum `!H. valid_horizon _ _ H _ ==> ghost_sites_placed ctx G t`
+          (ACCEPT_TAC o C MATCH_MP horizon o SPEC_ALL))) >>
   qpat_assum `!H. valid_horizon _ _ H _ ==> intcall_args_stage_post _ _ _ H _ _ _ _ _`
     (drule_then (strip_assume_tac o SIMP_RULE bool_ss [intcall_args_stage_post_def,APPEND])) >>
   `!H. valid_horizon cx st0 H ee.storage_trace ==>

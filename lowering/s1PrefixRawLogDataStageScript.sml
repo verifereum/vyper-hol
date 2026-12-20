@@ -78,6 +78,7 @@ Theorem raw_log_data_stage_prefix:
   (!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sm x) /\
   (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sm x) /\
   gas_admissible (bind (eval_expr cx data) (read_result cx)) expr_res_ok mid /\
+  ghost_sites_placed ctx G1 t /\
   return_buf_frame d cenv sm t /\ alloca_history func t /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp t /\
     !bb. MEM bb func.fn_blocks ==> phi_prefix_length bb.bb_instructions = 0) /\

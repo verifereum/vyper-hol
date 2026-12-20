@@ -71,6 +71,14 @@ Proof
   decide_tac
 QED
 
+Theorem abi_decode_caller_input_end[local]:
+  alloca_room ctx func s /\ p + 32 + cnt <= s.vs_alloca_next /\ cap < 2 ** 64 ==>
+  p + 32 + cnt + cap < dimword (:256)
+Proof
+  simp[alloca_room_def, wordsTheory.dimword_def, venomLayoutTheory.dimindex_256] >>
+  rpt strip_tac >> decide_tac
+QED
+
 Theorem abi_decode_caller_resources:
   expr_post (H:(bool # bytes32 # type_value) list # num list)
     ctx func ce cx e es st st2 s0 es1 (BytesV bs) data s2 /\
@@ -83,7 +91,7 @@ Theorem abi_decode_caller_resources:
     (type_memory_bytes ce wty) st2 = (out,final) /\
   fn_has_code st2 final func /\ fn_inst_ids_distinct func /\
   local_ptrs_reserved ce st2 /\
-  abi_size_bound ce.ce_struct_fields wty < dimword (:256) /\
+  abi_size_bound ce.ce_struct_fields wty < 2 ** 64 /\
   type_memory_bytes ce wty < dimword (:256) ==>
   ?p d. eval_operand data s2 = SOME (n2w p) /\
     val_in_memory (BaseTV (BytesT (Dynamic n))) (BytesV bs) p s2.vs_memory /\
@@ -101,6 +109,12 @@ Proof
   `alloca_inv s2 /\ local_ptrs_rel func ce es1.scopes s2` by
     fs[stmt_state_rel_def, state_rel_def] >>
   drule_all abi_decode_caller_source >> strip_tac >>
+  `p + 32 + LENGTH bs + abi_size_bound ce.ce_struct_fields wty < dimword (:256)` by
+    (`alloca_room ctx func s2` by fs[decode_site_resources_def] >>
+     drule_all_then ACCEPT_TAC abi_decode_caller_input_end) >>
+  `abi_size_bound ce.ce_struct_fields wty < dimword (:256)` by
+    (qpat_assum `p + 32 + LENGTH bs + abi_size_bound ce.ce_struct_fields wty < _` mp_tac >>
+     decide_tac) >>
   drule abi_decode_lower_output_allocation >> strip_tac >>
   `MEM i (fn_insts func)` by metis_tac[] >>
   `st2.cs_next_id <= i.inst_id /\ i.inst_id < final.cs_next_id` by

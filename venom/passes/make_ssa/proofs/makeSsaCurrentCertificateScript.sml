@@ -1,5 +1,6 @@
 Theory makeSsaCurrentCertificate
 Ancestors
+  makeSsaCurrentPlacementDefs
   makeSsaCurrentRenameTrace makeSsaCurrentPlacementCut makeSsaCurrentTokens
   makeSsaDefs makeSsaCurrentPlacement makeSsaCurrentProps
   venomInst list rich_list combin

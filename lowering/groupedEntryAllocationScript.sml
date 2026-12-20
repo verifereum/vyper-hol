@@ -45,7 +45,7 @@ Theorem grouped_default_registration_resources:
   selected_registration_resources ctx fn site 0 st s /\
   alloca_history fn s /\ abi_alloca_history (fn_insts fn) s /\
   tn.t_mem = {} /\ tn.t_stor = {} /\ tn.t_trans = {} /\ tn.t_imm = {} /\
-  unit_alloca_budget ctx < dimword (:256) /\
+  unit_alloca_budget ctx < 2 ** 254 /\
   s.vs_fmp = s.vs_initial_fmp /\
   (ctx_has_dalloca ctx ==> unit_alloca_budget ctx <= w2n s.vs_initial_fmp /\
     w2n s.vs_initial_fmp < 2 ** 254) ==>
@@ -54,9 +54,11 @@ Proof
   simp_tac bool_ss [default_registration_resources_def, selected_registration_resources_def,
     alloca_frontier_inv_from_shift_def, arithmeticTheory.SUB_0, venom_state_fn_updates] >>
   disch_then (map_every assume_tac o CONJUNCTS) >>
+  `unit_alloca_budget ctx < dimword (:256)` by
+    (qpat_assum `unit_alloca_budget ctx < _` mp_tac >>
+     simp_tac (srw_ss()) [wordsTheory.dimword_def, venomLayoutTheory.dimindex_256] >> decide_tac) >>
   simp[] >> conj_tac
-  >- (irule deploy_ctor_frontier_alloca_room >> qexistsl_tac [`0`,`site`] >>
-      simp[alloca_frontier_inv_from_shift_def, venom_state_fn_updates]) >>
+  >- drule_all_then ACCEPT_TAC registration_frontier_alloca_room >>
   mp_tac (SPEC_ALL entry_frontier_fmp_room) >> asm_rewrite_tac[]
 QED
 

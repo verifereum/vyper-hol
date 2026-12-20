@@ -95,7 +95,8 @@ Theorem unwrap_value_origin_ptr:
          lookup_var x z = lookup_var x s /\ FLOOKUP G' x = FLOOKUP G x /\
          op_taint tn' (Var x) = op_taint tn (Var x)) /\
     wb_frame cenv ee ee sb s z /\
-    ghost_kept_at lo cenv ee sb G tn s G' tn'
+    ghost_kept_at lo cenv ee sb G tn s G' tn' /\
+    (ghost_sites_placed ctx G s ==> ghost_sites_placed ctx G' z)
 Proof
   strip_tac >>
   `(ctx_has_dalloca ctx ==> allocas_below_fmp s)` by
@@ -223,7 +224,8 @@ Theorem unwrap_value_origin_ptr_lo_frame:
          lookup_var x z = lookup_var x s /\ FLOOKUP G' x = FLOOKUP G x /\
          op_taint tn' (Var x) = op_taint tn (Var x)) /\
     wb_frame cenv ee ee sb s z /\
-    ghost_kept_at lo cenv ee sb G tn s G' tn'
+    ghost_kept_at lo cenv ee sb G tn s G' tn' /\
+    (ghost_sites_placed ctx G s ==> ghost_sites_placed ctx G' z)
 Proof
   strip_tac >>
   `(ctx_has_dalloca ctx ==> allocas_below_fmp s)` by

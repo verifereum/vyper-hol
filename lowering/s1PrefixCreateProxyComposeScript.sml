@@ -146,6 +146,13 @@ Resume proxy_expr_prefix_from_dispatch[buffer]:
   drule_all proxy_amount_buffer_cut >>
   disch_then (qspecl_then [`gas_explicit_sites ctx shadow_ctx`,`PG`]
     (qx_choosel_then [`pbuf`,`pw`,`sbuf`,`Gbuf`,`tnb`] strip_assume_tac)) >>
+  `contract_inv [(NONE,tops)] [] ctx cenv cx` by
+    (drule_then ACCEPT_TAC bodySimTheory.body_inv_contract) >>
+  `ghost_sites_placed ctx Gbuf sbuf` by
+    (qpat_assum `!mods exps. _ ==> ghost_sites_placed ctx Gbuf sbuf`
+      (qspecl_then [`[(NONE,tops)]`,`[]`] mp_tac) >>
+     impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+     disch_then ACCEPT_TAC) >>
   irule gas_prefix_full_zero_prefix_guarded >>
   simp[storage_trace_frame_bind_all,evaluate_storage_trace_frame,
        storage_trace_frame_read_result,storage_trace_frame_create_operands] >>

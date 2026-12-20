@@ -13,7 +13,8 @@ Libs
 Theorem unlock_if_nr_total[local]:
   !cx nr view st.
     ?ee. (!gs. unlock_if_nr cx nr view (st with gas_obs := gs) =
-                 (INL (), ee with gas_obs := gs))
+                 (INL (), ee with gas_obs := gs)) /\
+         ee.requests = st.requests
 Proof
   rpt gen_tac >>
   simp[unlock_if_nr_def] >>
@@ -148,6 +149,7 @@ Theorem intcall_return_source_exit:
     ?out.
       (!tail. intcall_rest_at cx src name mut nr ss prev rtv
         (st with gas_obs := gs ++ tail) = (INR ex,out with gas_obs := tail)) /\
+      out.requests = ee.requests /\
       (!st0 H. valid_horizon cx st0 H out.storage_trace ==>
                 valid_horizon cx st0 H ee.storage_trace) /\
       (ex = HaltException ==> out = ee with scopes := prev) /\
@@ -196,6 +198,7 @@ Resume intcall_return_source_exit[locked]:
       gvs[finally_unless_halt_def, finally_def, bind_def,
            pop_function_def, set_scopes_def, return_def, ignore_bind_def,
            raise_def]) >>
+  conj_tac >- fs[] >>
   conj_tac >- (
   rpt strip_tac >>
   qpat_x_assum `!gs. unlock_if_nr _ _ _ _ = _`

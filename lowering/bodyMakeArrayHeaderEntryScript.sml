@@ -24,6 +24,7 @@ Theorem make_array_header_loop_entry:
   (!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
   (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
   return_buf_frame d cenv sa s0 /\ alloca_history func s0 /\
+  ghost_sites_placed ctx G0 s0 /\
   (!H. valid_horizon cx st0 H es.storage_trace ==>
      stmt_state_rel H ctx func cenv cx es s0 /\
      storage_well_formed_on cx es (FST H) /\ ghost_inv_at (DF H) lo d cenv cx es G0 tn0 s0) /\
@@ -58,6 +59,7 @@ Theorem make_array_header_loop_entry:
     base + cap < dimword (:256) /\ base + cap <= sj.vs_alloca_next /\
     (!name b m. local_region cenv es.scopes sj name b m ==>
       loweringStateRelDefs$regions_disjoint base cap b m) /\
+    ghost_sites_placed ctx Gj sj /\
     alloca_history func sj /\ s0.vs_alloca_next <= sj.vs_alloca_next /\
     (!aid b. FLOOKUP s0.vs_allocas aid = SOME b ==> FLOOKUP sj.vs_allocas aid = SOME b) /\
     wb_frame cenv es es sa s0 sj /\ ghost_kept_at lo cenv es sa G0 tn0 s0 Gj tnj /\
@@ -95,6 +97,9 @@ Proof
     make_array_init_full) >>
   (impl_tac >- simp[]) >>
   disch_then (qx_choosel_then [`q`,`w`,`si`,`Gi`,`tni`] strip_assume_tac) >>
+  `ghost_sites_placed ctx Gi si` by
+    (qpat_assum `ghost_sites_placed ctx G0 s0 ==> ghost_sites_placed ctx Gi si`
+       (drule_then ACCEPT_TAC)) >>
   `u = Var q /\ su = Var q` by metis_tac[compiler_make_array_result] >> gvs[] >>
   suspend "split_header"
 QED
@@ -195,6 +200,9 @@ Resume make_array_header_loop_entry[execute_header]:
 QED
 
 Resume make_array_header_loop_entry[entry]:
+  `ghost_sites_placed ctx Gj sj` by
+    (qpat_assum `ghost_sites_placed ctx Gi si ==> ghost_sites_placed ctx Gj sj`
+       (drule_then ACCEPT_TAC)) >>
   `!D. gas_origin_ptr_path F (D,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
     (s0,G0,tn0) [] (OK sj,Gj,tnj)` by
     (gen_tac >> irule gas_origin_ptr_path_trans >> qexistsl_tac [`Gi`,`si`,`tni`] >> simp[]) >>

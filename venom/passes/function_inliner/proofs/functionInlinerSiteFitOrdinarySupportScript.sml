@@ -304,7 +304,7 @@ Theorem inl_fit_ordinary_source_syntax:
   joint_transition C (JointConfig stk PG G tn fn i s oms om hs h)
     (SOME (OriginOrdinary fuel post)) q' ==>
   raw_reachable vs C fn i s /\ MEM i (fn_insts fn) /\ wf_function fn /\ inst_wf i /\
-  inst_shape_ok i /\ opaque_use_ok fn /\ canonical_param_prefix fn /\ retpc_shape_ok fn /\
+  inst_shape_ok i /\ opaque_use_ok fn /\ param_layout_ok fn /\ retpc_shape_ok fn /\
   ~is_terminator i.inst_opcode /\ i.inst_opcode <> INVOKE /\
   pre_fmp_opcode i.inst_opcode /\ i.inst_opcode <> MEMTOP /\ i.inst_opcode <> PHI /\
   i.inst_opcode <> OFFSET /\ step_inst_base i s = OK post

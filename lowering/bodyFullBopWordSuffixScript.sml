@@ -8,7 +8,7 @@ Ancestors
   bodySimFull gasOutcomeFullCompose exprBopSimProps exprSimSource exprSimProps
   wordArgsPtr ptrDiscipline bodyPtrDefs loweringPosts exprSimWordArgs
   exprSimHypsDefs[qualified]
-  gasOutcomeFullMods[qualified]
+  gasOutcomeFullMods[qualified] ghostSitePlacement[qualified]
 
 Theorem bop_word_suffix_inputs[local]:
   expr_body_pre_mods mods cenv cx env (Builtin ann (Bop bop) [e1;e2]) es /\
@@ -93,6 +93,7 @@ Theorem bop_suffix_full_halt:
       expr_store_bound cx (expr_type e2) v2 y u /\
       u.vs_current_bb = s2.cs_current_bb /\
       u.vs_inst_idx = LENGTH s2.cs_current_insts /\
+      ghost_sites_placed ctx G2 u /\
       alloca_history func u /\ t.vs_alloca_next <= u.vs_alloca_next /\
       ghost_inv_at (DF H) lo d cenv cx fin G2 tn2 u /\
       ptr_val_ok cx (post_value_type cenv e2) v2 y G2 tn2 u /\
@@ -118,7 +119,8 @@ Theorem bop_suffix_full_halt:
     expr_post H ctx func cenv cx (Builtin ann (Bop bop) [e1;e2]) es sa sb s0 ee v op t /\
     expr_store_bound cx (expr_type (Builtin ann (Bop bop) [e1;e2])) v op t /\
     t.vs_current_bb = sb.cs_current_bb /\ t.vs_inst_idx = LENGTH sb.cs_current_insts /\
-    alloca_history func t /\ s0.vs_alloca_next <= t.vs_alloca_next /\
+    alloca_history func t /\ ghost_sites_placed ctx G t /\
+    s0.vs_alloca_next <= t.vs_alloca_next /\
     ghost_inv_at (DF H) lo d cenv cx ee G tn t /\
     ptr_val_ok cx (post_value_type cenv (Builtin ann (Bop bop) [e1;e2])) v op G tn t /\
     (~is_word_type (post_value_type cenv (Builtin ann (Bop bop) [e1;e2])) ==>
@@ -199,7 +201,9 @@ Resume bop_suffix_full_halt[full_success]:
      disch_then (mp_tac o Q.AP_TERM `\st. st.vs_memory` o CONJUNCT1) >> simp[]) >>
   mp_tac (Q.INST_TYPE [`:'a` |-> `:256`] bop_suffix_success_post) >>
   (impl_tac >- (rpt conj_tac >> simp[] >> metis_tac[])) >>
-  simp[]
+  simp[] >> strip_tac >>
+  qpat_assum `ghost_sites_placed ctx G2 u ==> ghost_sites_placed ctx G' _`
+    (drule_then (ACCEPT_TAC o REWRITE_RULE [ghostSitePlacementTheory.ghost_sites_placed_inst_idx]))
 QED
 
 Resume bop_suffix_full_halt[full_abort]:
@@ -282,6 +286,7 @@ Theorem bop_word_suffix_full_halt:
       expr_store_bound cx (expr_type e2) v2 y u /\
       u.vs_current_bb = s2.cs_current_bb /\
       u.vs_inst_idx = LENGTH s2.cs_current_insts /\
+      ghost_sites_placed ctx G2 u /\
       alloca_history func u /\ t.vs_alloca_next <= u.vs_alloca_next /\
       ghost_inv_at (DF H) lo d cenv cx fin G2 tn2 u /\
       ptr_val_ok cx (post_value_type cenv e2) v2 y G2 tn2 u /\
@@ -295,7 +300,8 @@ Theorem bop_word_suffix_full_halt:
     expr_post H ctx func cenv cx (Builtin ann (Bop bop) [e1;e2]) es sa sb s0 ee v op t /\
     expr_store_bound cx (expr_type (Builtin ann (Bop bop) [e1;e2])) v op t /\
     t.vs_current_bb = sb.cs_current_bb /\ t.vs_inst_idx = LENGTH sb.cs_current_insts /\
-    alloca_history func t /\ s0.vs_alloca_next <= t.vs_alloca_next /\
+    alloca_history func t /\ ghost_sites_placed ctx G t /\
+    s0.vs_alloca_next <= t.vs_alloca_next /\
     ghost_inv_at (DF H) lo d cenv cx ee G tn t /\
     ptr_val_ok cx (post_value_type cenv (Builtin ann (Bop bop) [e1;e2])) v op G tn t /\
     (~is_word_type (post_value_type cenv (Builtin ann (Bop bop) [e1;e2])) ==>
@@ -306,7 +312,12 @@ Theorem bop_word_suffix_full_halt:
 Proof
   pure_rewrite_tac[LET_THM] >> BETA_TAC >> strip_tac >>
   mp_tac (SRULE [LET_THM] bop_word_suffix_extract) >>
-  (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
+  (impl_tac >-
+    (rpt (conj_tac >- first_assum ACCEPT_TAC) >>
+     gen_tac >> disch_tac >>
+     qpat_assum `!H. valid_horizon _ _ H fin.storage_trace ==> _`
+       (qspec_then `H` (drule_then (map_every assume_tac o CONJUNCTS))) >>
+     rpt conj_tac >> first_assum ACCEPT_TAC)) >>
   disch_then (map_every assume_tac o CONJUNCTS) >>
   `((?v r. bop_result cx ann bop [expr_type e1;expr_type e2] v1 v2 fin = INL v /\
       run_inst_seq (emitted_insts s2 sb) u = OK r /\

@@ -14,7 +14,7 @@ Ancestors
   vyperInterpreter[qualified,ignore_grammar] constSubst[qualified,ignore_grammar] pair
   arithmetic relation vyperAST vyperTypeBuiltins groupedRejectDispatch
   groupedRejectOmittedArguments groupedRejectReplay venomExecSemantics allocaFrontierBound
-  moduleLowering vyperStorageFootprint
+  moduleLowering vyperStorageFootprint gasOriginGhostSitePlacement venomMemProps
 
 val _ = Parse.hide "tops";
 
@@ -371,6 +371,14 @@ Proof
      simp[ALL_DISTINCT_APPEND] >> metis_tac[]) >>
   qabbrev_tac `cx = initial_evaluation_context am.sources am.layouts (tx with function_name := name) NONE` >>
   qabbrev_tac `env = artifact_env art [(NONE,tops)] NONE` >>
+  `ghost_sites_placed unit.cu_context G (u with vs_outcomes := [])` by
+    (simp[NoAsms, ghost_sites_placed_def] >>
+     pure_rewrite_tac [GSYM ghost_sites_placed_def] >>
+     qpat_assum `gas_origin_ptr_path _ (_,FEMPTY,entry_taint) [] (OK u,G,tn)`
+       (mp_then Any irule gas_origin_ptr_path_empty_ghost_sites_placed) >>
+     rpt conj_tac >>
+     FIRST [drule_then ACCEPT_TAC lookup_function_MEM,
+            irule alloca_inv_empty >> fs[initial_venom_state_rel_def]]) >>
   qpat_assum `compile_init_kwargs _ (DROP _ _) _ 0 _ residual = _`
     (mp_then (Pos hd) (drule_at (Pat `check_contract F _ _ _ = SOME _`))
       (BETA_RULE (Q.INST [`DF` |-> `\H. cx_dead H cx`] row22_omitted_seed_path))) >>

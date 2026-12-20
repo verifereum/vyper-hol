@@ -9,7 +9,7 @@ Ancestors
   venomExecSemantics venomState venomInst finite_map list rich_list pred_set words
 
 Theorem ricf_opaque_frame_operand_defined:
-  ricf_opaque_frame_agree fn D X sites PG G tn s t ==>
+  ricf_opaque_frame_agree dyn fn D X sites PG G tn s t ==>
   (IS_SOME (eval_operand op s) <=> IS_SOME (eval_operand op t))
 Proof
   strip_tac >>
@@ -26,7 +26,7 @@ QED
 
 Theorem ricf_opaque_ret_front:
   frame_reachable F vs C stk PG G tn fn inst s /\ ptr_discipline F lo C vs /\
-  ricf_opaque_frame_agree fn D X sites params G tn s t /\
+  ricf_opaque_frame_agree (ctx_has_dalloca C) fn D X sites params G tn s t /\
   opaque_use_ok fn /\ active_inst fn inst s /\ inst.inst_opcode = RET /\
   inst.inst_operands <> [] ==>
   !op. MEM op (FRONT inst.inst_operands) ==>
@@ -67,7 +67,7 @@ QED
 
 Theorem ricf_opaque_ret_step:
   frame_reachable F vs C stk PG G tn fn inst s /\ ptr_discipline F lo C vs /\
-  ricf_opaque_frame_agree fn D X sites params G tn s t /\
+  ricf_opaque_frame_agree (ctx_has_dalloca C) fn D X sites params G tn s t /\
   opaque_use_ok fn /\ active_inst fn inst s /\ inst.inst_opcode = RET /\
   step_inst fuel C inst s = IntRet ret se ==>
   se = s /\ ret.iret_adopt_fmp = NONE /\
@@ -95,8 +95,8 @@ Proof
 QED
 
 Theorem ricf_opaque_frame_update_scalar[local]:
-  ricf_opaque_frame_agree fn D X sites PG G tn s t ==>
-  ricf_opaque_frame_agree fn D X sites PG (set_prov G [out] NONE)
+  ricf_opaque_frame_agree dyn fn D X sites PG G tn s t ==>
+  ricf_opaque_frame_agree dyn fn D X sites PG (set_prov G [out] NONE)
     (tn with t_var := DRESTRICT tn.t_var (COMPL {out}))
     (update_var out w s) (update_var out w t)
 Proof
@@ -107,8 +107,8 @@ QED
 
 Theorem ricf_opaque_frame_fold_outputs[local]:
   !bindings G tn s t.
-  ricf_opaque_frame_agree fn D X sites PG G tn s t ==>
-  ricf_opaque_frame_agree fn D X sites PG
+  ricf_opaque_frame_agree dyn fn D X sites PG G tn s t ==>
+  ricf_opaque_frame_agree dyn fn D X sites PG
     (DRESTRICT G (COMPL (set (MAP FST bindings))))
     (tn with t_var := DRESTRICT tn.t_var (COMPL (set (MAP FST bindings))))
     (FOLDL (\st (out,w). update_var out w st) s bindings)
@@ -125,10 +125,10 @@ Proof
 QED
 
 Theorem ricf_opaque_frame_bind_outputs:
-  ricf_opaque_frame_agree fn D X sites PG G tn s t /\
+  ricf_opaque_frame_agree dyn fn D X sites PG G tn s t /\
   bind_outputs outs vals s = SOME s' ==>
   ?t'. bind_outputs outs vals t = SOME t' /\
-    ricf_opaque_frame_agree fn D X sites PG (DRESTRICT G (COMPL (set outs)))
+    ricf_opaque_frame_agree dyn fn D X sites PG (DRESTRICT G (COMPL (set outs)))
       (tn with t_var := DRESTRICT tn.t_var (COMPL (set outs))) s' t'
 Proof
   simp[bind_outputs_def] >> rpt strip_tac >> gvs[] >>
@@ -137,12 +137,12 @@ Proof
 QED
 
 Theorem ricf_opaque_live_stack_cons:
-  ricf_opaque_live_stack_agree D ids tn (sites::maps) (f::stk) (caller::targets) s t <=>
-  ricf_opaque_frame_agree f.cf_fn D (ircf_dead ids f.cf_state stk) sites
+  ricf_opaque_live_stack_agree dyn D ids tn (sites::maps) (f::stk) (caller::targets) s t <=>
+  ricf_opaque_frame_agree dyn f.cf_fn D (ircf_dead ids f.cf_state stk) sites
     (ricf_complete_params f.cf_params f.cf_state.vs_params)
     f.cf_prov (tn with t_var := f.cf_tvar)
     (merge_callee_state f.cf_state s) (merge_callee_state caller t) /\
-  ricf_opaque_live_stack_agree D ids tn maps stk targets s t
+  ricf_opaque_live_stack_agree dyn D ids tn maps stk targets s t
 Proof
   simp[ricf_opaque_live_stack_agree_def] >> eq_tac
   >- (strip_tac >> conj_tac
@@ -153,8 +153,8 @@ Proof
 QED
 
 Theorem ricf_opaque_frame_adopt_return[local]:
-  ricf_opaque_frame_agree fn D X sites PG G tn s t ==>
-  ricf_opaque_frame_agree fn D X sites PG G tn
+  ricf_opaque_frame_agree dyn fn D X sites PG G tn s t ==>
+  ricf_opaque_frame_agree dyn fn D X sites PG G tn
     (adopt_return_fmp ret s) (adopt_return_fmp ret t)
 Proof
   simp[ricf_opaque_frame_agree_def, ricf_opaque_view_adopt] >>
@@ -162,19 +162,19 @@ Proof
 QED
 
 Theorem ricf_opaque_resume_next:
-  ricf_opaque_live_stack_agree D ids tn (sites::maps) (f::stk)
+  ricf_opaque_live_stack_agree dyn D ids tn (sites::maps) (f::stk)
     (caller::targets) se te /\
   bind_outputs outs ret.iret_values
     (adopt_return_fmp ret (merge_callee_state f.cf_state se)) = SOME s' ==>
   ?t'. bind_outputs outs ret.iret_values
     (adopt_return_fmp ret (merge_callee_state caller te)) = SOME t' /\
-    ricf_opaque_frame_agree f.cf_fn D (ircf_dead ids f.cf_state stk) sites
+    ricf_opaque_frame_agree dyn f.cf_fn D (ircf_dead ids f.cf_state stk) sites
       (ricf_complete_params f.cf_params f.cf_state.vs_params)
       (DRESTRICT f.cf_prov (COMPL (set outs)))
       (tn with t_var := DRESTRICT f.cf_tvar (COMPL (set outs)))
       (s' with vs_inst_idx := SUC f.cf_state.vs_inst_idx)
       (t' with vs_inst_idx := SUC f.cf_state.vs_inst_idx) /\
-    ricf_opaque_live_stack_agree D ids
+    ricf_opaque_live_stack_agree dyn D ids
       (tn with t_var := DRESTRICT f.cf_tvar (COMPL (set outs))) maps stk targets
       (s' with vs_inst_idx := SUC f.cf_state.vs_inst_idx)
       (t' with vs_inst_idx := SUC f.cf_state.vs_inst_idx)

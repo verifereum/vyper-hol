@@ -3,6 +3,11 @@ Ancestors
   bodyFullExtCallRequestPostGasPacking bodyFullExtCallKeywordPackingRows
   bodyFullExtCallPackingReady bodyFullExtCallPacking bodyFullRawCallGas
   bodyFullExtCallKeywordList bodyFullExtCallAddressOwnedPrefix
+  bodyGhostSiteFragment[qualified,ignore_grammar]
+  compilerInstructionSuffix[qualified] loweringShapeDefs
+  ctorCallFreeRules[qualified] loweringExtCallOpcodes[qualified] ptrDiscipline
+  venomInst[qualified,ignore_grammar] context[qualified,ignore_grammar]
+  compileEnv[qualified,ignore_grammar]
   exprSimExtCallCase gasShadowCompile exprLowering
   gasShadowCompileHelpers gasShadowCompileStmtHelpers
   entryReachBodyFirstEmissionExprSupport entryReachBodyFirstEmissionExpr
@@ -126,6 +131,7 @@ Theorem extcall_request_keyword_packed_cut:
     stmt_state_rel H ctx func cenv cx ke z /\ storage_well_formed_on cx ke (FST H) /\
     z.vs_current_bb = s3.cs_current_bb /\ z.vs_inst_idx = LENGTH s3.cs_current_insts /\
     ~z.vs_halted /\ alloca_history func z /\ u.vs_alloca_next <= z.vs_alloca_next /\
+    ghost_sites_placed ctx G3 z /\
     ghost_inv_at (DF H) lo d cenv cx ke G3 tn3 z /\
     ghost_kept_at lo cenv ee s2 G2 tn2 u G3 tn3 /\
     return_buf_frame d cenv s3 z /\ wb_frame cenv ee ke s2 u z /\
@@ -186,12 +192,13 @@ Theorem extcall_request_keyword_packed_cut:
          (abi_static_size cenv.ce_struct_fields
            (if needs_external_call_wrap rt then TupleT [rt] else rt))
          (abi_size_bound cenv.ce_struct_fields
-           (if needs_external_call_wrap rt then TupleT [rt] else rt))) (\hi.
-       comp_ignore_bind
-         (compile_abi_decode_to_buf r.buf_operand (Lit 0w) MLOAD buf hi
-           (type_to_abi_dec_info cenv.ce_struct_fields cenv
-             (if needs_external_call_wrap rt then TupleT [rt] else rt)))
-         (comp_return r.buf_operand)))) sr = (result,sb) /\
+           (if needs_external_call_wrap rt then TupleT [rt] else rt))) (\bound.
+       comp_bind (emit_op ADD [buf;bound]) (\hi.
+         comp_ignore_bind
+           (compile_abi_decode_to_buf r.buf_operand buf MLOAD (Lit 0w) hi
+             (type_to_abi_dec_info cenv.ce_struct_fields cenv
+               (if needs_external_call_wrap rt then TupleT [rt] else rt)))
+           (comp_return r.buf_operand))))) sr = (result,sb) /\
     fn_has_code sp sr func /\ fn_has_code sr sb func /\
     LENGTH vs = LENGTH ats /\ LENGTH kws = LENGTH opts /\
     dest_AddressV v = SOME target /\
@@ -215,6 +222,7 @@ Theorem extcall_request_keyword_packed_cut:
           FLOOKUP t.vs_allocas aid = SOME (w2n w,type_memory_size tv) /\ aid < sp.cs_next_id) /\
       (!D. gas_origin_ptr_path F (D,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
         (zg,Gg,tng) [] (OK t,Gf,tf)) /\
+      ghost_sites_placed ctx Gf t /\
       alloca_history func t /\ allocas_from lo t /\
       lo <= t.vs_alloca_next /\ s0.vs_alloca_next <= t.vs_alloca_next /\
       (!H. valid_horizon cx st0 H ke.storage_trace ==> ghost_inv_at (DF H) lo d cenv cx ke Gf tf t) /\
@@ -494,7 +502,8 @@ Resume extcall_request_keyword_packed_cut[buffer_layout]:
            rpt (FIRST [irule comp_bind_labels, irule comp_ignore_bind_labels] >>
              conj_tac >> rpt gen_tac >> BETA_TAC >>
              simp[compile_alloc_buffer_labels,compile_default_return_path_labels,
-                  compile_return_value_decode_labels,compile_abi_decode_labels,comp_return_labels])) >>
+                  compile_return_value_decode_labels,emit_op_labels,
+                  compile_abi_decode_labels,comp_return_labels])) >>
        first_x_assum (qspec_then `sr` (ACCEPT_TAC o CONJUNCT1)))) >>
   sg `fn_has_code s5 sb1 func /\ fn_has_code sb1 sb2 func /\
       fn_has_code sb2 sb3 func /\ fn_has_code sb3 sp func /\
@@ -579,7 +588,61 @@ Resume extcall_request_keyword_packed_cut[packed]:
   qpat_assum `zg.vs_memory = z.vs_memory` (fn th => PURE_REWRITE_TAC [th]) >>
   qpat_assum `tng.t_mem = tn3.t_mem` (fn th => PURE_REWRITE_TAC [th]) >>
   simp[Abbr `value_op`, Abbr `value_opt`, Abbr `has_def`, Abbr `def_op`,
-       Abbr `def_ty`, Abbr `cap`, Abbr `rty`, Abbr `source_gas`]
+       Abbr `def_ty`, Abbr `cap`, Abbr `rty`, Abbr `source_gas`] >>
+  disch_then (qx_choosel_then [`calldata`,`t_pack`,`Gf`,`tf`]
+    (map_every assume_tac o CONJUNCTS)) >>
+  `z.vs_current_bb = s3.cs_current_bb /\ z.vs_inst_idx = LENGTH s3.cs_current_insts /\
+    alloca_inv z /\ ghost_sites_placed ctx G3 z` by
+    (qpat_assum `!H. valid_horizon _ _ H ke.storage_trace ==> expr_sim_inv_mods _ _ _ _ ke /\ _`
+       (drule_then (map_every assume_tac o CONJUNCTS)) >>
+     rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+     qpat_assum `stmt_state_rel _ ctx func cenv cx ke z`
+       (ACCEPT_TAC o CONJUNCT2 o MATCH_MP stateRelProjTheory.stmt_state_rel_local_ptrs_alloca)) >>
+  `cs_extends s3 s5` by fs[exprLoweringPropsTheory.ci_mono_def] >>
+  `EVERY (\i. i.inst_opcode <> PARAM) (added_insts s3 s5)` by
+    (Cases_on `go`
+     >- (qpat_assum `(case NONE of NONE => _ | SOME _ => _) = (gas,s5)`
+          (strip_assume_tac o MATCH_MP compilerInstructionSuffixTheory.added_insts_emit_op o SIMP_RULE std_ss []) >>
+         simp[venomInstTheory.mk_inst_def]) >>
+     qpat_assum `(case SOME _ of NONE => _ | SOME _ => _) = (gas,s5)` mp_tac >>
+     simp_tac std_ss [] >>
+     disch_then (fn eq => simp[NoAsms, eq, loweringShapeDefsTheory.added_insts_def])) >>
+  `ghost_sites_placed ctx Gg zg` by
+    (qpat_assum `!H. valid_horizon _ _ H ke.storage_trace ==> gas_origin_ptr_path _ (z,G3,tn3) _ _ /\ _`
+       (qspec_then `pack_h` mp_tac) >>
+     impl_tac >- simp[Abbr `pack_h`] >>
+     disch_then (assume_tac o CONJUNCT1) >>
+     drule_all_then ACCEPT_TAC bodyGhostSiteFragmentTheory.ghost_sites_placed_compiled_fragment) >>
+  `cs_extends s5 sp /\ cs_extends sp sb` by metis_tac[compileEnvTheory.cs_extends_trans] >>
+  `fn_has_code s5 sp func` by metis_tac[fragExecTheory.fn_has_code_split] >>
+  `EVERY (\i. i.inst_opcode <> PARAM) (added_insts s5 sb)` by
+    (rewrite_tac[loweringShapeDefsTheory.added_insts_def,
+        GSYM ctorCallFreeRulesTheory.state_inst_suffix_def] >>
+     qpat_assum `compile_external_call_kwargs _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ s5 = _`
+       (fn eq => SUBST1_TAC (SYM (REWRITE_RULE [pairTheory.SND] (Q.AP_TERM `SND` eq)))) >>
+     irule (SIMP_RULE (srw_ss()) [] (Q.INST [`allow_params` |-> `F`,
+       `P` |-> `\opc. opc <> PARAM`] loweringExtCallOpcodesTheory.opcode_every_external_call_kwargs)) >>
+     simp[ctorCallFreeRulesTheory.state_inst_suffix_def]) >>
+  `EVERY (\i. i.inst_opcode <> PARAM) (added_insts s5 sp)` by
+    (mp_tac (Q.INST [`a` |-> `s5`, `b` |-> `sp`, `c` |-> `sb`]
+       compilerInstructionSuffixTheory.added_insts_append) >>
+     impl_tac >- asm_rewrite_tac[] >>
+     disch_then (fn eq =>
+       qpat_assum `EVERY _ (added_insts s5 sb)` mp_tac >>
+       simp[NoAsms, eq])) >>
+  `alloca_inv zg` by
+    (qpat_assum `!H. valid_horizon _ _ H ke.storage_trace ==> gas_origin_ptr_path _ (z,G3,tn3) _ _ /\ _`
+       (qspec_then `pack_h` mp_tac) >>
+     impl_tac >- simp[Abbr `pack_h`] >>
+     strip_tac >>
+     qpat_assum `stmt_state_rel _ ctx func cenv cx ke zg`
+       (ACCEPT_TAC o CONJUNCT2 o MATCH_MP stateRelProjTheory.stmt_state_rel_local_ptrs_alloca)) >>
+  `ghost_sites_placed ctx Gf t_pack` by
+    (first_assum (map_every assume_tac o CONJUNCTS o MATCH_MP (iffLR extcall_request_ready_def)) >>
+     qpat_assum `!D. gas_origin_ptr_path _ (zg,Gg,tng) [] (OK t_pack,Gf,tf)`
+       (qspec_then `DF pack_h` assume_tac) >>
+     drule_all_then ACCEPT_TAC bodyGhostSiteFragmentTheory.ghost_sites_placed_compiled_fragment) >>
+  qexistsl_tac [`calldata`,`t_pack`,`Gf`,`tf`] >> asm_rewrite_tac[]
 QED
 
 Finalise extcall_request_keyword_packed_cut

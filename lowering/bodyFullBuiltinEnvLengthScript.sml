@@ -12,7 +12,7 @@ Ancestors
   loweringStateRelDefs ptrSafeRun ptrDiscipline instMemFrontier
   contextCodegenRel codegenRel unitTransformDefs memSafeRun
   vyperTypeSystem vyperTypeBuiltins list finite_map emitHelper compileEnv
-  fragExec venomInst venomState
+  fragExec venomInst venomState ghostSitePlacement
   bodyFullHashKeccakFixed[qualified,ignore_grammar]
   bodyFullPredsMods[qualified] bodyInvSplit[qualified]
 
@@ -160,6 +160,10 @@ Resume calldatalen_builtin_sim_full[history]:
 QED
 
 Resume calldatalen_builtin_sim_full[ghosts]:
+  conj_tac
+  >- (simp[step_prov_def, out_prov_def, mk_inst_def] >>
+      irule ghost_sites_placed_set_prov >> simp[] >>
+      irule ghost_sites_placed_mono >> qexists_tac `s0` >> simp[]) >>
   reverse conj_tac
   >- (simp[ptr_val_ok_def, is_word_type_def, ghost_kept_at_def,
           ctor_immutable_kept_def,

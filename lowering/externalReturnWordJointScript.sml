@@ -135,7 +135,8 @@ Resume compile_external_return_word_joint[allocation_resources]:
   qpat_x_assum `compile_external_return _ _ _ _ _ _ _ _ _ _ = _` kall_tac >>
   qpat_x_assum `fn_has_code _ _ _` kall_tac >>
   `b < dimword (:256)` by
-    (fs[exprLoweringPropsTheory.alloca_room_def] >> decide_tac) >>
+    (fs[exprLoweringPropsTheory.alloca_room_def,
+         wordsTheory.dimword_def, venomLayoutTheory.dimindex_256] >> decide_tac) >>
   `allocas_from lo u` by
     (irule (cj 1 step_inst_allocas_from) >>
      qexistsl_tac [`ctx`,`0`,`i`,`s`] >>

@@ -199,6 +199,17 @@ Resume range_cons_prefix[scoped_entry]:
 QED
 
 Resume range_cons_prefix[body_contracts]:
+  `ghost_sites_placed ctx Gentry t` by
+    (qpat_assum `ghost_sites_placed ctx G s`
+       (mp_tac o REWRITE_RULE [ptrDisciplineTheory.ghost_sites_placed_def]) >>
+     simp[NoAsms, ptrDisciplineTheory.ghost_sites_placed_def,
+          Abbr `Gentry`, Abbr `t`, Abbr `s_store`, Abbr `s_jnz`, Abbr `s_eq`,
+          ptrDisciplineTheory.step_prov_def, ptrDisciplineTheory.set_prov_def,
+          ptrDisciplineTheory.out_prov_def, venomInstTheory.mk_inst_def,
+          venomStateTheory.jump_to_def, venomStateTheory.update_var_def,
+          venomStateTheory.mstore_def, finite_mapTheory.FLOOKUP_DRESTRICT,
+          AllCaseEqs()] >>
+     metis_tac[]) >>
   `stmt_frag_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
        cx (InLoop exit_lbl incr_lbl) RetQ bc
        (bodyPtrDefs$stmts_accesses [(NONE,tops)] body)

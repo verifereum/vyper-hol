@@ -5,7 +5,7 @@ Ancestors
   fragExecMem fragExec exprLoweringProps emitHelperProps emitHelper compileEnv
   venomState venomInst venomExecSemantics fragGasPathPtr ptrSafeRun
   finite_map list rich_list words arithmetic typedCopyOriginPtrBase typedMemoryCopy
-  ptrDiscipline codegenRel pred_set
+  ptrDiscipline codegenRel pred_set gasOriginGhostSitePlacement
 
 Theorem array_length_static_joint:
   comp_return (Lit (n2w cnt)) sa = (p,sb) /\
@@ -242,6 +242,51 @@ Definition array_length_loader_ok_def:
         G' = step_prov PG G (mk_inst sa.cs_next_id opc [bop] [out]) (update_var out w s) /\
         tn' = step_taint (mk_inst sa.cs_next_id opc [bop] [out]) s (update_var out w s) tn
 End
+
+Theorem array_length_step_ghost_sites_placed[local]:
+  array_length_step_ok lo ctx func opc args w sa out sb s G tn /\
+  MEM opc [ADD; MLOAD; SLOAD; TLOAD; CALLDATALOAD; ILOAD; DLOAD] /\
+  ghost_sites_placed ctx G s ==>
+  ghost_sites_placed ctx
+    (step_prov PG G (mk_inst sa.cs_next_id opc args [out]) (update_var out w s))
+    (update_var out w s)
+Proof
+  simp[array_length_step_ok_def] >> strip_tac >>
+  irule ghost_sites_placed_step_base_no_alloca >>
+  qpat_assum `step_inst_base (mk_inst _ _ _ _) s = OK (update_var _ _ s)`
+    (irule_at Any) >>
+  simp[mk_inst_def] >> gvs[]
+QED
+
+Theorem array_length_loader_ghost_sites_placed:
+  array_length_loader_ok ctor imm loc bop w sa p sb lo ctx func PG s G tn t G' tn' /\
+  ghost_sites_placed ctx G s ==>
+  ghost_sites_placed ctx G' t
+Proof
+  strip_tac >> reverse (Cases_on `loc = LocCode /\ ctor /\ IS_SOME imm`)
+  >- (qpat_x_assum `array_length_loader_ok _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _` mp_tac >>
+      pure_asm_rewrite_tac[array_length_loader_ok_def,COND_CLAUSES] >>
+      strip_tac >> gvs[] >>
+      irule array_length_step_ghost_sites_placed >>
+      qpat_assum `array_length_step_ok _ _ _ _ _ _ _ _ _ _ _ _` (irule_at Any) >>
+      simp[]) >>
+  gvs[array_length_loader_ok_def,LET_THM] >>
+  rename1 `eval_operand rb s = SOME base_word` >>
+  `array_length_step_ok lo ctx func ADD [bop; rb] (off + base_word)
+     sa out1 sm s G tn` by
+    (simp[array_length_step_ok_def] >>
+     asm_simp_tac bool_ss [step_inst_base_opcode_eqs,mk_inst_def,
+       instruction_accessors,instruction_accfupds,combinTheory.K_THM,
+       opcode_case_def] >> simp[exec_pure2_def]) >>
+  `ghost_sites_placed ctx
+    (step_prov PG G (mk_inst sa.cs_next_id ADD [bop; rb] [out1]) (update_var out1 (off + base_word) s))
+    (update_var out1 (off + base_word) s with vs_inst_idx := LENGTH sm.cs_current_insts)` by
+    (simp[ghostSitePlacementTheory.ghost_sites_placed_inst_idx] >>
+     irule array_length_step_ghost_sites_placed >> simp[] >>
+     qpat_assum `array_length_step_ok _ _ _ ADD _ _ _ _ _ _ _ _` (irule_at Any) >> simp[]) >>
+  irule array_length_step_ghost_sites_placed >> simp[] >>
+  qpat_assum `array_length_step_ok _ _ _ ILOAD _ _ _ _ _ _ _ _` (irule_at Any) >> simp[]
+QED
 
 Theorem array_length_loader_joint[local]:
   array_length_loader_ok ctor imm loc bop w sa p sb lo ctx func PG s G tn t G' tn' /\

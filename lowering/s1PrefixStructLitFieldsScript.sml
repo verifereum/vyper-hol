@@ -70,7 +70,7 @@ Theorem structlit_fields_bundled_prefix:
     (!H. dead_lo_ok H (DF H) lo ce cx) /\
     (!x sz. ce.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at si x) /\
     (!x sz. ce.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at si x) /\
-    return_buf_frame d ce fr sf /\
+    return_buf_frame d ce fr sf /\ ghost_sites_placed ctx G0 s0 /\
     (!e st. MEM e (MAP SND fs) /\ expr_sim_inv ce cx env st ==>
       expr_body_pre ce cx env e st) /\
     (pure ==> ~EXISTS expr_has_effect (MAP SND fs)) /\ expr_sim_inv ce cx env es /\
@@ -151,6 +151,7 @@ QED
 Resume structlit_fields_bundled_prefix[head_outcome]:
   qabbrev_tac `Q = (\H (res:value list + exception) mid G tn t. ?v added.
     res = INL [v] /\ expr_sim_inv ce cx env mid /\ value_has_type ftv v /\
+    ghost_sites_placed ctx G t /\
     inv' H mid ss G tn t (cells++added) (off+type_memory_size ftv) /\
     (!m. mem_agree_outside tn.t_mem t.vs_memory m ==>
       fields_in_memory [(fname,v)] [(fname,ftv)] (addr+off) m))` >>

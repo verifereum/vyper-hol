@@ -12,6 +12,7 @@ Theorem bop_bytestring_selected_child_full_halt_kept:
   is_bytestring_type (expr_type e) /\ expr_body_pre_mods mods cenv cx env e es /\
   (contract_inv mods exps ctx cenv cx /\
      module_body_inv mods cenv.ce_module tops cenv cx) /\ fn_has_code sa sz func /\
+  ghost_sites_placed ctx G s /\
   fn_inst_ids_distinct func /\ local_ptrs_reserved cenv sa /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp s /\
     (!fn inst u. frag_reachable ctx func s fn inst u ==> dalloca_fmp_headroom inst u)) /\
@@ -59,6 +60,7 @@ Theorem bop_bytestring_selected_child_full_halt_kept:
       stmt_state_rel H ctx func cenv cx ee t /\
       ghost_inv_at (DF H) lo d cenv cx ee HG un t /\ ~t.vs_halted /\
       t.vs_current_bb = sz.cs_current_bb /\ t.vs_inst_idx = LENGTH sz.cs_current_insts /\
+      ghost_sites_placed ctx HG t /\
       alloca_history func t /\ s.vs_alloca_next <= t.vs_alloca_next /\
       wb_frame cenv es ee sa s t /\ ghost_kept_at lo cenv es sa G tn s HG un /\
       (~expr_has_effect e ==> pure_frame cenv func es sa s t) /\
@@ -95,6 +97,7 @@ Theorem bop_bytestring_selected_child_full_halt:
   is_bytestring_type (expr_type e) /\ expr_body_pre_mods mods cenv cx env e es /\
   (contract_inv mods exps ctx cenv cx /\
      module_body_inv mods cenv.ce_module tops cenv cx) /\ fn_has_code sa sz func /\
+  ghost_sites_placed ctx G s /\
   fn_inst_ids_distinct func /\ local_ptrs_reserved cenv sa /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp s /\
     (!fn inst u. frag_reachable ctx func s fn inst u ==> dalloca_fmp_headroom inst u)) /\
@@ -142,6 +145,7 @@ Theorem bop_bytestring_selected_child_full_halt:
       stmt_state_rel H ctx func cenv cx ee t /\
       ghost_inv_at (DF H) lo d cenv cx ee HG un t /\ ~t.vs_halted /\
       t.vs_current_bb = sz.cs_current_bb /\ t.vs_inst_idx = LENGTH sz.cs_current_insts /\
+      ghost_sites_placed ctx HG t /\
       alloca_history func t /\ s.vs_alloca_next <= t.vs_alloca_next /\
       wb_frame cenv es ee sa s t /\ ghost_kept_at lo cenv es sa G tn s HG un /\
       (~expr_has_effect e ==> pure_frame cenv func es sa s t))

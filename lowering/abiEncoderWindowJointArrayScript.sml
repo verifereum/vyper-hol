@@ -2274,9 +2274,8 @@ Proof
        (qpat_assum `!x. MEM x [a0;a1;a2;a3;a4;a5;a6] ==> op_taint at7 (Var x) = {}`
           (qspec_then `a3` mp_tac) >> simp_tac (srw_ss()) []) >>
      `hu.vs_alloca_next < dimword (:256)` by
-       (qpat_assum `alloca_room ctx func hu` mp_tac >>
-        POP_ASSUM_LIST (K ALL_TAC) >> simp_tac bool_ss [alloca_room_def] >>
-        rpt strip_tac >> decide_tac) >>
+       (qpat_assum `alloca_room ctx func hu`
+          (ACCEPT_TAC o MATCH_MP exprLoweringPropsTheory.alloca_room_next_lt)) >>
      `sb+cap <= hu.vs_alloca_next /\
       d+LENGTH (enc (Array NONE ty) (ListV avs)) <= hu.vs_alloca_next` by
        (qpat_assum `window_array_root ctx func owner _ _ _ _ _ _ _ _ _ _ _ _ hu` mp_tac >>

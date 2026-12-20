@@ -63,8 +63,10 @@ Proof
   strip_tac >>
   qpat_x_assum `enters_block _ _ _` mp_tac >> simp[enters_block_def] >> strip_tac >>
   rename1 `lookup_block before.vs_current_bb fn'.fn_blocks = SOME bb'` >>
-  `?bb. lookup_block before.vs_current_bb fn.fn_blocks = SOME bb /\ dft_block_rel bb bb'` by
-    (`LIST_REL dft_block_rel fn.fn_blocks fn'.fn_blocks` by gvs[dft_fn_rel_def] >>
+  `?bb. lookup_block before.vs_current_bb fn.fn_blocks = SOME bb /\
+    dftScheduleOrder$dft_block_rel bb bb'` by
+    (`LIST_REL dftScheduleOrder$dft_block_rel fn.fn_blocks fn'.fn_blocks` by
+       fs[dft_fn_rel_def] >>
      drule dft_block_rel_lookup_block >>
      disch_then (qspec_then `before.vs_current_bb` mp_tac) >>
      Cases_on `lookup_block before.vs_current_bb fn.fn_blocks` >> gvs[]) >>

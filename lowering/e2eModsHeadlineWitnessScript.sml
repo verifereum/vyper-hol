@@ -1,6 +1,7 @@
 (* Apply the live module-list headlines to the linked fixture's lifecycle. *)
 Theory e2eModsHeadlineWitness
 Ancestors
+  e2eModsSourceBoundary
   e2eModsWitness e2eModsDeployed e2eModsTopsDraft[qualified,ignore_grammar]
   e2eDeployHandoff e2eWitnessTrace e2eModsDefs e2eDeployModsDefs
   e2eDefs e2eDeployed callTrace frameGas immSectionDead vfmConstants

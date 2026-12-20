@@ -76,7 +76,8 @@ Proof
   strip_tac >>
   `stmt_state_rel H ctx func cenv cx es' s` by fs[vv_post_def] >>
   `s.vs_alloca_next < dimword (:256)` by
-    (fs[stmt_state_rel_def, alloca_room_def] >> decide_tac) >>
+    (fs[stmt_state_rel_def, alloca_room_def,
+         wordsTheory.dimword_def, venomLayoutTheory.dimindex_256] >> decide_tac) >>
   `alloca_next_valid s` by fs[stmt_state_rel_def, alloca_inv_def] >>
   `local_ptrs_rel func cenv es'.scopes s` by
     fs[stmt_state_rel_def, state_rel_def] >>

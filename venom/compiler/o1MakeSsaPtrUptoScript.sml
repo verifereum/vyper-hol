@@ -2,6 +2,7 @@
    The frame lockstep identifies the source cut before source safety is used. *)
 Theory o1MakeSsaPtrUpto
 Ancestors
+  makeSsaCurrentPlacementDefs
   o1ContractMakeSsaReplay
   o1ContractMakeSsa o1SafeUpto o1ContractMakeSsaPtrOk
   o1ContractMakeSsaPtrRows o1ContractMakeSsaPtrPos o1FrameLockstep
@@ -11,7 +12,7 @@ Ancestors
 
 Theorem make_ssa_stage_ptr_upto:
   ctx_pass_stage rpolicy (CFP_Simple VP_MakeSSA) view C C' /\
-  o1_ctx_shape C /\ EVERY make_ssa_input_ok C.ctx_functions /\
+  o1_ctx_shape C /\ EVERY make_ssa_precondition C.ctx_functions /\
   vs.vs_vars = FEMPTY /\ ~vs.vs_halted /\
   ptr_discipline_upto F lo n C vs ==>
   ptr_discipline_upto F lo n C' vs

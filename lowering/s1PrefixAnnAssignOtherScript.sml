@@ -67,6 +67,8 @@ Resume annassign_other_typed_prefix_execution[allocation]:
     drule_all annassign_full_alloc_entry >>
     disch_then (qspecl_then [`PG`,`gas_explicit_sites ctx shadow_ctx`]
       (qx_choosel_then [`w`,`entry`,`Ga`,`tna`] strip_assume_tac)) >>
+    qpat_assum `ghost_sites_placed ctx G0 s0 ==> ghost_sites_placed ctx Ga entry`
+      (drule_then assume_tac) >>
     qpat_x_assum `if _ then _ else _` mp_tac >> asm_rewrite_tac[] >>
     disch_then (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC) >>
     qpat_x_assum `!sa ce r ty. declare_local cenv id typ sa = (ce,r) ==> _`

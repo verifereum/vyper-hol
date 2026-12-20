@@ -21,6 +21,14 @@ Proof
   rw[bp_supported_def, bp_get_ptrs_update] >> metis_tac[]
 QED
 
+Theorem bp_supported_join[local]:
+  bp_supported pv r /\ (ps <> [] ==> out IN pv) ==>
+  bp_supported pv (SND (bp_add_possible_ptrs r out ps))
+Proof
+  strip_tac >> simp[bp_add_possible_ptrs_def] >>
+  rpt IF_CASES_TAC >> simp[] >> irule bp_supported_update >> simp[]
+QED
+
 Theorem bp_supported_inst:
   bp_supported pv r /\ MEM inst (fn_insts fn) /\
   (MEM inst.inst_opcode [ALLOCA; DALLOCA; BUMP] ==>
@@ -39,37 +47,16 @@ Proof
   `!u. MEM (Var u) inst.inst_operands /\ bp_get_ptrs r u <> [] /\
        is_pointer_preserving_op inst.inst_opcode ==> out IN pv` by
     metis_tac[bp_supported_def] >>
-  Cases_on `inst.inst_opcode` >>
-  simp[bp_handle_inst_def]
-  >~ [`inst.inst_opcode = ALLOCA`] >- (irule bp_supported_update >> simp[])
-  >~ [`inst.inst_opcode = DALLOCA`] >- (irule bp_supported_update >> simp[])
-  >~ [`inst.inst_opcode = BUMP`] >- (irule bp_supported_update >> simp[])
-  >~ [`is_pointer_preserving_op PHI`] >-
-    (Cases_on `bp_normalize (bp_get_ptrs r out ++
-       FLAT (MAP (bp_get_ptrs r) (MAP SND (phi_pairs inst.inst_operands)))) = []`
-     >- simp[] >>
-     simp[] >> irule bp_supported_update >> simp[] >>
-     Cases_on `bp_get_ptrs r out = []`
-     >- (gvs[bp_normalize_eq_nil, FLAT_EQ_NIL, EVERY_MAP, EVERY_MEM,
-             MEM_MAP, is_pointer_preserving_op_def] >>
-         metis_tac[phi_pairs_mem_var, pairTheory.PAIR]) >>
-     metis_tac[bp_supported_def]) >>
-  all_tac
-  >~ [`is_pointer_preserving_op ASSIGN`] >-
-    (Cases_on `inst.inst_operands` >> gvs[] >>
-     rename1 `inst.inst_operands = h::t` >>
-     Cases_on `t` >> gvs[] >> Cases_on `h` >> gvs[] >>
-     irule bp_supported_update >>
-     gvs[is_pointer_preserving_op_def] >> metis_tac[]) >>
-  Cases_on `inst.inst_operands` >> gvs[] >>
-  rename1 `inst.inst_operands = h::t` >>
-  Cases_on `t` >> gvs[] >>
-  rename1 `inst.inst_operands = h::h2::t2` >>
-  Cases_on `t2` >> gvs[] >>
-  Cases_on `h` >> Cases_on `h2` >> gvs[] >>
-  rpt IF_CASES_TAC >> simp[] >>
-  irule bp_supported_update >>
-  gvs[is_pointer_preserving_op_def] >> metis_tac[]
+  simp[bp_handle_inst_def] >> irule bp_supported_join >> simp[] >>
+  Cases_on `inst.inst_opcode` >> gvs[is_pointer_preserving_op_def]
+  >~ [`phi_pairs _`] >- (
+    simp[FLAT_EQ_NIL, EVERY_MAP, EVERY_MEM] >>
+    rpt strip_tac >> PairCases_on `x` >> gvs[] >>
+    metis_tac[phi_pairs_mem_var]) >>
+  Cases_on `inst.inst_operands` >> simp[] >>
+  rename1 `inst.inst_operands = a::args` >>
+  Cases_on `a` >> Cases_on `args` >> fs[list_case_def] >>
+  BasicProvers.EVERY_CASE_TAC >> gvs[] >> metis_tac[]
 QED
 
 Theorem bp_supported_fn_inst:

@@ -179,6 +179,7 @@ Definition log_full_post_def:
       return_buf_frame d cenv sb t /\
       alloca_history func t /\ s0.vs_alloca_next <= t.vs_alloca_next /\
       ghost_inv_at (DF H) lo d cenv cx ee G tn t /\
+      ghost_sites_placed ctx G t /\
       ghost_kept_at lo cenv es sa G0 tn0 s0 G tn /\
       t.vs_current_bb = sb.cs_current_bb /\
       t.vs_inst_idx = LENGTH sb.cs_current_insts /\
@@ -201,6 +202,7 @@ Theorem log_full_post_nil[local]:
   stmt_state_rel H ctx func cenv cx es s0 /\
   storage_well_formed_on cx es (FST H) /\
   ghost_inv_at (DF H) lo d cenv cx es G0 tn0 s0 /\
+  ghost_sites_placed ctx G0 s0 /\
   return_buf_frame d cenv sa s0 /\ alloca_history func s0 /\
   s0.vs_current_bb = sa.cs_current_bb /\
   s0.vs_inst_idx = LENGTH sa.cs_current_insts ==>
@@ -328,6 +330,7 @@ Theorem compile_log_eval_all_full_store_bound_halt:
       (!fn inst s. frag_reachable ctx func s0 fn inst s ==> dalloca_fmp_headroom inst s) /\
       (ctx_has_dalloca ctx ==> allocas_below_fmp s0 /\
         !bb. MEM bb func.fn_blocks ==> phi_prefix_length bb.bb_instructions = 0) /\
+      ghost_sites_placed ctx G0 s0 /\
       (!H. dead_lo_ok H (DF H) lo cenv cx) /\
       (!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==>
               not_fresh_at sa x) /\
@@ -619,6 +622,7 @@ Theorem compile_log_eval_all_full_halt:
       (!fn inst s. frag_reachable ctx func s0 fn inst s ==> dalloca_fmp_headroom inst s) /\
       (ctx_has_dalloca ctx ==> allocas_below_fmp s0 /\
         !bb. MEM bb func.fn_blocks ==> phi_prefix_length bb.bb_instructions = 0) /\
+      ghost_sites_placed ctx G0 s0 /\
       (!H. dead_lo_ok H (DF H) lo cenv cx) /\
       (!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==>
               not_fresh_at sa x) /\
@@ -646,6 +650,7 @@ Theorem compile_log_eval_all_full_halt:
           return_buf_frame d cenv sb t /\
           alloca_history func t /\ s0.vs_alloca_next <= t.vs_alloca_next /\
           ghost_inv_at (DF H) lo d cenv cx ee G tn t /\
+          ghost_sites_placed ctx G t /\
           ghost_kept_at lo cenv es sa G0 tn0 s0 G tn /\
           t.vs_current_bb = sb.cs_current_bb /\
           t.vs_inst_idx = LENGTH sb.cs_current_insts /\
@@ -711,6 +716,7 @@ Theorem compile_log_eval_all_full_store_bound:
       (!fn inst s. frag_reachable ctx func s0 fn inst s ==> dalloca_fmp_headroom inst s) /\
       (ctx_has_dalloca ctx ==> allocas_below_fmp s0 /\
         !bb. MEM bb func.fn_blocks ==> phi_prefix_length bb.bb_instructions = 0) /\
+      ghost_sites_placed ctx G0 s0 /\
       (!H. dead_lo_ok H (DF H) lo cenv cx) /\
       (!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==>
               not_fresh_at sa x) /\
@@ -770,6 +776,7 @@ Theorem compile_log_eval_all_full:
       (!fn inst s. frag_reachable ctx func s0 fn inst s ==> dalloca_fmp_headroom inst s) /\
       (ctx_has_dalloca ctx ==> allocas_below_fmp s0 /\
         !bb. MEM bb func.fn_blocks ==> phi_prefix_length bb.bb_instructions = 0) /\
+      ghost_sites_placed ctx G0 s0 /\
       (!H. dead_lo_ok H (DF H) lo cenv cx) /\
       (!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==>
               not_fresh_at sa x) /\
@@ -797,6 +804,7 @@ Theorem compile_log_eval_all_full:
           return_buf_frame d cenv sb t /\
           alloca_history func t /\ s0.vs_alloca_next <= t.vs_alloca_next /\
           ghost_inv_at (DF H) lo d cenv cx ee G tn t /\
+          ghost_sites_placed ctx G t /\
           ghost_kept_at lo cenv es sa G0 tn0 s0 G tn /\
           t.vs_current_bb = sb.cs_current_bb /\
           t.vs_inst_idx = LENGTH sb.cs_current_insts /\

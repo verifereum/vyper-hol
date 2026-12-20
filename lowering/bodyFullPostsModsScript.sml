@@ -102,6 +102,7 @@ Definition expr_sim_full_mods_def[nocompute]:
       return_buf_frame d cenv sa s0 /\
       alloca_history func s0 /\
       (ctx_has_dalloca ctx ==> allocas_below_fmp s0) /\
+      ghost_sites_placed ctx G0 s0 /\
       (!fn inst s. frag_reachable ctx func s0 fn inst s ==> dalloca_fmp_headroom inst s) /\
       (!H. valid_horizon cx st0 H es.storage_trace ==>
         stmt_state_rel H ctx func cenv cx es s0 /\
@@ -121,6 +122,7 @@ Definition expr_sim_full_mods_def[nocompute]:
           t.vs_inst_idx = LENGTH sb.cs_current_insts /\
           alloca_history func t /\
           (ctx_has_dalloca ctx ==> allocas_below_fmp t) /\
+          ghost_sites_placed ctx G t /\
           s0.vs_alloca_next <= t.vs_alloca_next /\
           ghost_inv_at_mods (DF H) lo d cenv cx ee G tn t /\
           ptr_val_ok cx (post_value_type cenv e) v op G tn t /\
@@ -157,6 +159,7 @@ Definition expr_vv_sim_full_mods_def[nocompute]:
       return_buf_frame d cenv sa s0 /\
       alloca_history func s0 /\
       (ctx_has_dalloca ctx ==> allocas_below_fmp s0) /\
+      ghost_sites_placed ctx G0 s0 /\
       (!fn inst s. frag_reachable ctx func s0 fn inst s ==> dalloca_fmp_headroom inst s) /\
       (!H. valid_horizon cx st0 H es.storage_trace ==>
         stmt_state_rel H ctx func cenv cx es s0 /\
@@ -176,6 +179,7 @@ Definition expr_vv_sim_full_mods_def[nocompute]:
           t.vs_inst_idx = LENGTH sb.cs_current_insts /\
           alloca_history func t /\
           (ctx_has_dalloca ctx ==> allocas_below_fmp t) /\
+          ghost_sites_placed ctx G t /\
           s0.vs_alloca_next <= t.vs_alloca_next /\
           ghost_inv_at_mods (DF H) lo d cenv cx ee G tn t /\
           ptr_vv_ok cx (post_value_type cenv e) tv vv ee G tn t /\
@@ -247,6 +251,7 @@ Definition expr_map_sim_full_mods_def[nocompute]:
       return_buf_frame d cenv sa s0 /\
       alloca_history func s0 /\
       (ctx_has_dalloca ctx ==> allocas_below_fmp s0) /\
+      ghost_sites_placed ctx G0 s0 /\
       (!fn inst s. frag_reachable ctx func s0 fn inst s ==> dalloca_fmp_headroom inst s) /\
       (!H. valid_horizon cx st0 H es.storage_trace ==>
         stmt_state_rel H ctx func cenv cx es s0 /\
@@ -284,6 +289,7 @@ Definition expr_map_sim_full_mods_def[nocompute]:
           t.vs_inst_idx = LENGTH sb.cs_current_insts /\
           alloca_history func t /\
           (ctx_has_dalloca ctx ==> allocas_below_fmp t) /\
+          ghost_sites_placed ctx G t /\
           s0.vs_alloca_next <= t.vs_alloca_next /\
           ghost_inv_at_mods (DF H) lo d cenv cx ee G tn t /\
           op_taint tn p.ptr_operand = {} /\
@@ -322,6 +328,7 @@ Definition stmt_frag_full_mods_def[nocompute]:
       return_buf_sep d cenv es s0 /\
       alloca_history func s0 /\
       (ctx_has_dalloca ctx ==> allocas_below_fmp s0) /\
+      ghost_sites_placed ctx G0 s0 /\
       (!fn inst s. frag_reachable ctx func s0 fn inst s ==> dalloca_fmp_headroom inst s) /\
       (!H. valid_horizon cx st0 H es.storage_trace ==>
         stmt_state_rel H ctx func cenv cx es s0 /\
@@ -343,6 +350,7 @@ Definition stmt_frag_full_mods_def[nocompute]:
           return_buf_frame d cenv'' sb t /\ alloca_history func t /\
           return_buf_sep d cenv'' ee t /\
           (ctx_has_dalloca ctx ==> allocas_below_fmp t) /\
+          ghost_sites_placed ctx G t /\
           s0.vs_alloca_next <= t.vs_alloca_next /\
           ghost_inv_at_mods (DF H) lo d cenv'' cx ee G tn t /\
           (!x w. not_fresh_at sa x /\ lookup_var x s0 = SOME w ==>

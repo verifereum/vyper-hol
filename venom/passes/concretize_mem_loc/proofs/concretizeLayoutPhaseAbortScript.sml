@@ -31,8 +31,8 @@ Proof
   `?tpost. step_inst_base inst t = Abort a tpost /\
     dead_result_rel D (Abort a post) (Abort a tpost)` by
     (`inst.inst_opcode = INVALID \/ inst.inst_opcode = REVERT \/
-      static_abort_terminal_opcode inst.inst_opcode` by
-       fs[MEM, staticAbortDefsTheory.static_abort_terminal_opcode_def] >>
+      static_only_abort_opcode inst.inst_opcode` by
+       fs[MEM, staticAbortDefsTheory.static_only_abort_opcode_def] >>
      pop_assum strip_assume_tac
      >- metis_tac[concretize_invalid_complete]
      >- metis_tac[concretize_revert_complete] >>

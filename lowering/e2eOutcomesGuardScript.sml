@@ -1,13 +1,14 @@
 (* Closed-world storage invariants for a reentered frame. *)
 Theory e2eOutcomesGuard
 Ancestors
+  createExcuseOutcome requestCutGasCount[qualified,ignore_grammar]
   e2eRequestCutDefs e2eDefs vfmAccountFrame vyperStorageFootprint
   vyperInterpreter vyperState vyperStorageBackend vfmState vfmContext
   callTraceFrameProvenance callTraceFrame callTrace guardReentryCode guardReentryAccounts
   guardPushProjections immutableSectionRel vfmExecution vfmExecutionProp
   e2eCorrectness e2eComposition e2eProducers frameOutcome callGuardGasLinkProof
   e2eOptEntry immutableCodeLayout ownSymSrcUnit o1PipelineCompose
-  asmFrameRel unitTransformDefs
+  asmFrameRel unitTransformDefs guardCompilerReadingsDirect
   guardTerminalBackend guardSourceAlignment asmOptimizer asmOptNonemptyFinalizer
   vfmAccountDeletion e2eEntry
   vyperCallFiniteStorageSupport guardRequestCutAlignment loweringCalldataCorrect
@@ -610,7 +611,15 @@ Proof
         `vs`, `marks`] mp_tac vyper_call_correct_at_marks_own >>
       impl_tac
       >- (asm_simp_tac bool_ss [Abbr `vs0`, Abbr `txp`] >>
-          metis_tac[]) >>
+          qx_gen_tac `H'` >> disch_tac >>
+          qpat_assum `tx with code := _ = tx` (fn tx_eq =>
+            qpat_assum `!H'. _ ==> (_ /\ _) \/ _`
+              (qspec_then `H'` mp_tac o REWRITE_RULE [tx_eq])) >>
+          impl_tac >- first_assum ACCEPT_TAC >>
+          disch_then (DISJ_CASES_THEN (map_every assume_tac o CONJUNCTS))
+          >- (disj1_tac >> asm_rewrite_tac[]) >>
+          disj2_tac >> conj_tac >- first_assum ACCEPT_TAC >>
+          qexistsl_tac [`r`, `es'`] >> asm_rewrite_tac[]) >>
       strip_tac >> gvs[] >> metis_tac[]) >>
   map_every qx_gen_tac [`res`, `am'`, `rqs`, `obs`, `pre`, `rq`,
     `co`, `sfx`] >> strip_tac >>
@@ -629,8 +638,11 @@ Proof
   impl_tac
   >- (asm_simp_tac bool_ss [Abbr `vs0`, Abbr `txp`] >> metis_tac[]) >>
   strip_tac >> Cases_on `computed_precompile rq` >- gvs[] >>
-  qpat_x_assum `~computed_precompile rq ==> _` (strip_assume_tac o
-    REWRITE_RULE [ASSUME ``~computed_precompile rq``]) >>
+  qpat_x_assum `~computed_precompile rq ==> _`
+    (map_every assume_tac o CONJUNCTS o UNDISCH) >>
+  qpat_x_assum `?fn inst s fuel s'. raw_reachable vs _ fn inst s /\ _`
+    (qx_choosel_then [`fn`, `inst`, `s`, `fuel`, `s'`]
+      (map_every assume_tac o CONJUNCTS)) >>
   qabbrev_tac `k = recorded_outcomes_count pre` >>
   qabbrev_tac `D = cx_dead H
     (initial_evaluation_context am.sources am.layouts txp NONE)` >>
@@ -638,18 +650,22 @@ Proof
    request_agree_except D (EL k s'.vs_requests) (EL k (call_requests es)) /\
    s.vs_outcomes <> [] /\
    MEM (EL k (call_requests es), HD s.vs_outcomes) (call_trace es)` by
-    (qspecl_then [`fin`, `tops`, `am`, `tx`, `rpolicy`, `unit`,
-      `out`, `prog`, `cplan`, `prog'`, `es`, `r`, `es'`, `vs0`, `D`,
-      `k`, `vs`, `fn`, `inst`, `s`, `fuel`, `s'`, `fn'`,
-      `inst'`, `t`, `fuel'`, `t'`] mp_tac codegen_request_cut_outcome >>
-     asm_simp_tac bool_ss [Abbr `k`, Abbr `D`, Abbr `vs0`, Abbr `txp`] >>
-     metis_tac[]) >>
-  disj2_tac >> qexists_tac `EL k (call_requests es)` >>
-  conj_tac >- fs[] >>
+    (qpat_x_assum `(?fn' inst' t fuel' t'. raw_reachable _ _ fn' inst' t /\ _) \/ _`
+       (DISJ_CASES_THEN2
+         (qx_choosel_then [`fn'`, `inst'`, `t`, `fuel'`, `t'`] strip_assume_tac)
+         assume_tac)
+     >- (qspecl_then [`fin`, `tops`, `am`, `tx`, `rpolicy`, `unit`,
+           `out`, `prog`, `cplan`, `prog'`, `es`, `r`, `es'`, `vs0`, `D`,
+           `k`, `vs`, `fn`, `inst`, `s`, `fuel`, `s'`, `fn'`,
+           `inst'`, `t`, `fuel'`, `t'`] mp_tac codegen_request_cut_outcome >>
+         asm_simp_tac bool_ss [Abbr `k`, Abbr `D`, Abbr `vs0`, Abbr `txp`] >>
+         metis_tac[])
+     >- fs[Abbr `k`, Abbr `D`]) >>
+  disj2_tac >>
   `D = external_call_dead H tx (res,am',rqs)` by
     simp[Abbr `D`, cx_dead_def, external_call_dead_def, initial_evaluation_context_def] >>
   `request_agree H tx.target rq (EL k s'.vs_requests)` by fs[Abbr `k`] >>
-  metis_tac[request_agree_dead_trans]
+  drule_all_then ACCEPT_TAC guard_compiler_readings_direct_case
 QED
 
 (* Supply the single-frame proof whenever a child dispatches. The trace
@@ -777,27 +793,20 @@ Proof
         CONJUNCT1 o Q.SPEC `[]`) >>
      disch_then (qx_choosel_then [`cf`, `shadow_cf`] strip_assume_tac) >>
      `cf = func` by fs[] >> fs[]) >>
-  `fin = asm_opt_finalizer ==>
-    label_flow_own_ok unit.cu_context /\
-    (!fn inst. MEM fn unit.cu_context.ctx_functions /\ MEM inst (fn_insts fn) ==>
-               ~MEM (Label "code_end") inst.inst_operands) /\
-    EVERY (\ds. EVERY (\di. case di of DataBytes _ => T | DataLabel _ => F)
-                      ds.ds_items) unit.cu_data_segment /\
-    ((?fn inst. MEM fn unit.cu_context.ctx_functions /\
-                MEM inst (fn_insts fn) /\
-                MEM (Label "runtime_begin") inst.inst_operands) ==>
-     EXISTS (\ds. ds.ds_label = "runtime_begin") unit.cu_data_segment) /\
-    LENGTH vs0.vs_data_section < dimword (:256) DIV 2` by
-    (disch_tac >>
-     mp_tac (Q.SPECL [`tops`, `rpolicy`, `unit`] lower_vyper_runtime_unit_sym_src_ok_own) >>
-     impl_tac >- asm_rewrite_tac[] >> strip_tac >>
-     asm_rewrite_tac[] >> metis_tac[data_section_length_bound]) >>
+  mp_tac (Q.SPECL [`tops`, `rpolicy`, `unit`] lower_vyper_runtime_unit_sym_src_ok_own) >>
+  (impl_tac >- asm_rewrite_tac[]) >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  `LENGTH vs0.vs_data_section < dimword (:256) DIV 2` by
+    (irule data_section_length_bound >>
+     conj_tac >- first_assum ACCEPT_TAC >>
+     qexists_tac `assemble prog'` >>
+     asm_rewrite_tac[]) >>
   (* Replay the selected requests with this artifact chain and mark family. *)
   mp_tac (Q.SPECL [`rpolicy`, `unit`, `out`, `"__entry"`]
     (Q.GENL [`rp`, `unit`, `out`, `nm`] focus_packet_pipeline_stages)) >>
   impl_tac >- asm_rewrite_tac[] >>
   disch_then (qx_choosel_then [`pre`, `supply`, `supply'`, `stage`] strip_assume_tac) >>
-  Q.SPECL_THEN
+  Q.ISPECL_THEN
     [`rpolicy`, `unit`, `out`, `vs0`, `cplan`, `prog`, `fin`, `prog'`, `es`,
      `"__entry"`, `func`, `"__entry"`, `fmp`, `markf`, `0`,
      `\key. key IN gas_explicit_sites unit.cu_context shadow_ctx`,
@@ -874,15 +883,50 @@ Proof
           >- (qexists_tac `fr` >> first_assum ACCEPT_TAC) >>
           conj_tac >- first_assum ACCEPT_TAC >>
           conj_tac >- first_assum ACCEPT_TAC >>
-          disch_tac >>
           `vs.vs_code = vs0.vs_code /\ vs.vs_data_section = vs0.vs_data_section` by
             simp[Abbr `vs`] >>
           qpat_assum `vs.vs_code = _` (fn code =>
             qpat_assum `vs.vs_data_section = _` (fn data =>
               qpat_assum `mem_inv (\ctx fn inst s. inst_dload_in_section inst s /\ _) _ vs`
                 (ACCEPT_TAC o REWRITE_RULE [code, data])))) >>
-      disch_then (mp_tac o CONJUNCT2) >> asm_rewrite_tac[]) >>
-  match_mp_tac guard_selected_request_replay >>
+      disch_then (mp_tac o CONJUNCT2) >>
+      impl_tac >- first_assum ACCEPT_TAC >>
+      disch_then (DISJ_CASES_THEN2 ASSUME_TAC
+        (CONJUNCTS_THEN2
+          (qx_choosel_then [`eom`, `q0`, `evs`, `qs`, `qlast`, `j0`, `stk0`,
+            `PG0`, `G0`, `tn0`, `fn0`, `inst0`, `s0`, `oms0`, `om0`, `hs0`, `h0`]
+            (map_every assume_tac o CONJUNCTS)) ASSUME_TAC))
+      >- (disj1_tac >> first_assum ACCEPT_TAC) >>
+      disj2_tac >> conj_tac >- first_assum ACCEPT_TAC >>
+      qpat_x_assum `?pad. create_halt_exempt _ _ _` (qx_choose_then `pad` assume_tac) >>
+      qspecl_then [`rpolicy`, `unit`, `out`, `prog`, `cplan`, `fin`, `prog'`,
+        `vs0`, `es`] mp_tac requestCutGasCountTheory.request_cut_codegen_setup >>
+      impl_tac >- asm_rewrite_tac[] >>
+      disch_then (map_every assume_tac o CONJUNCTS) >>
+      qpat_assum `Abbrev (vs0 = opt_entry_state_own _ _ _ _)` (fn entry =>
+        qspecl_then [`prog`, `prog'`, `cplan`, `es`]
+          (strip_assume_tac o REWRITE_RULE [GSYM (REWRITE_RULE [markerTheory.Abbrev_def] entry)])
+          requestCutGasCountTheory.opt_entry_state_own_count) >>
+      `!i stk PG G tn fn inst s oms om hs h.
+          i < j0 /\ EL i (q0::qs) = JointConfig stk PG G tn fn inst s oms om hs h ==>
+          lowered_mem_fact eom out.po_unit.cu_context fn inst s` by
+        (rpt gen_tac >> strip_tac >>
+         qpat_assum `!i stk PG G tn fn inst s oms om hs h. _ ==>
+             lowered_mem_fact _ _ fn inst s /\ _`
+           (drule_all_then (ACCEPT_TAC o CONJUNCT1))) >>
+      qpat_assum `create_halt_exempt _ fn0 _` (fn th =>
+        let
+          val (args, body) = strip_abs (hd (snd (strip_comb (concl th))))
+          val extra = list_mk_abs (args, snd (dest_conj body))
+        in
+          qspecl_then [`es'`, `r`, `fin`, `es`, `rpolicy`, `pad`, `^extra`,
+            `h0`, `hs0`, `om0`, `oms0`, `inst0`, `fn0`, `tn0`, `G0`, `PG0`,
+            `stk0`, `qlast`, `evs`, `eom`, `s0`, `qs`, `q0`, `j0`, `prog'`,
+            `prog`, `vs0`, `cplan`, `out.po_unit`]
+            (match_mp_tac o BETA_RULE) call_create_excuse_frame_outcome
+        end) >>
+      rpt conj_tac >> asm_rewrite_tac[]) >>
+  match_mp_tac (Q.INST [`es0` |-> `es`] guard_selected_request_replay) >>
   conj_tac >- first_assum ACCEPT_TAC >>
   rpt gen_tac >> strip_tac >>
   qpat_assum `!D k vs fn inst s fuel s'. _` (mp_tac o Q.SPECL

@@ -31,6 +31,7 @@ Theorem expr_sim_full_of_vv_post_buffer_exit_kept:
     (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
     gas_admissible (bind (eval_expr cx e) (read_result cx)) expr_res_ok es /\
     return_buf_frame d cenv sa s0 /\ alloca_history func s0 /\
+    ghost_sites_placed ctx G0 s0 /\
     (!H. valid_horizon cx st0 H es.storage_trace ==>
       stmt_state_rel H ctx func cenv cx es s0 /\ storage_well_formed_on cx es (FST H) /\
       ghost_inv_at (DF H) lo d cenv cx es G0 tn0 s0) /\ ~s0.vs_halted /\
@@ -42,7 +43,8 @@ Theorem expr_sim_full_of_vv_post_buffer_exit_kept:
         expr_post H ctx func cenv cx e es sa sb s0 ee v op t /\
         expr_store_bound cx (post_value_type cenv e) v op t /\
         t.vs_current_bb = sb.cs_current_bb /\ t.vs_inst_idx = LENGTH sb.cs_current_insts /\
-        alloca_history func t /\ s0.vs_alloca_next <= t.vs_alloca_next /\
+        alloca_history func t /\ ghost_sites_placed ctx G t /\
+        s0.vs_alloca_next <= t.vs_alloca_next /\
         ghost_inv_at (DF H) lo d cenv cx ee G tn t /\
         ptr_val_ok cx (post_value_type cenv e) v op G tn t /\
         (~is_word_type (post_value_type cenv e) ==> ptr_buf_ok cenv e op G t) /\
@@ -93,6 +95,7 @@ Theorem expr_sim_full_of_vv_post_buffer_exit:
     (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
     gas_admissible (bind (eval_expr cx e) (read_result cx)) expr_res_ok es /\
     return_buf_frame d cenv sa s0 /\ alloca_history func s0 /\
+    ghost_sites_placed ctx G0 s0 /\
     (!H. valid_horizon cx st0 H es.storage_trace ==>
       stmt_state_rel H ctx func cenv cx es s0 /\ storage_well_formed_on cx es (FST H) /\
       ghost_inv_at (DF H) lo d cenv cx es G0 tn0 s0) /\ ~s0.vs_halted /\
@@ -104,7 +107,8 @@ Theorem expr_sim_full_of_vv_post_buffer_exit:
         expr_post H ctx func cenv cx e es sa sb s0 ee v op t /\
         expr_store_bound cx (post_value_type cenv e) v op t /\
         t.vs_current_bb = sb.cs_current_bb /\ t.vs_inst_idx = LENGTH sb.cs_current_insts /\
-        alloca_history func t /\ s0.vs_alloca_next <= t.vs_alloca_next /\
+        alloca_history func t /\ ghost_sites_placed ctx G t /\
+        s0.vs_alloca_next <= t.vs_alloca_next /\
         ghost_inv_at (DF H) lo d cenv cx ee G tn t /\
         ptr_val_ok cx (post_value_type cenv e) v op G tn t /\
         (~is_word_type (post_value_type cenv e) ==> ptr_buf_ok cenv e op G t) /\

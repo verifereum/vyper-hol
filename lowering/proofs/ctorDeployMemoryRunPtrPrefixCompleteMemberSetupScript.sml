@@ -75,11 +75,8 @@ Proof
   `abi_decode_source_opcode DLOAD` by simp[abi_decode_source_opcode_def] >>
   `abi_decoder_operand_live st.cs_next_var (Lit 0w)` by
     simp[abi_decoder_operand_live_def] >>
-  `dyn ==> eval_operand (Lit 0w) s = SOME (n2w 0) /\
-    abi_decode_load DLOAD (n2w (0 + (sb + ao)) : bytes32) s = n2w payload_off /\
-    sb + payload_off < dimword (:256)` by
-    (asm_rewrite_tac[eval_operand_def, ADD]) >>
-  drule_all prefix_member_setup_zero_base_reentry >> strip_tac >>
+  drule_all (SIMP_RULE bool_ss [] (Q.INST [`hi` |-> `Lit 0w`]
+    prefix_member_setup_zero_base_reentry)) >> strip_tac >>
   drule_all prefix_member_setup_pair_shift >>
   disch_then (qspecl_then [`PG`,`D`] mp_tac) >>
   simp[LET_THM] >> strip_tac >>

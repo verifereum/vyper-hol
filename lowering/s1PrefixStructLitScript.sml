@@ -61,6 +61,8 @@ Proof
      gvs[storage_trace_domain_def]) >>
   drule_all structlit_alloc_init_full >>
   disch_then (qspecl_then [`gas_explicit_sites ctx shadow_ctx`, `PG`] strip_assume_tac) >>
+  `ghost_sites_placed ctx G t` by
+    (qpat_assum `ghost_sites_placed ctx G0 s0 ==> _` (drule_then ACCEPT_TAC)) >>
   suspend "code_cut"
 QED
 

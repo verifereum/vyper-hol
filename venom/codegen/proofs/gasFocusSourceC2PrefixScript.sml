@@ -1,5 +1,7 @@
 Theory gasFocusSourceC2Prefix
 Ancestors
+  makeSsaCurrentPlacementDefs makeSsaCurrentInputOk
+  o1MakeSsaArityBack
   o1ContractMakeSsaReplay
   o1PipelineCorrect o1SimplifyCfgStageUpto o1SimplifyCfgStageEventsUpto
   o1PruneFocusUpto o1PruneFocusMemory gasFocusMakeSsaStageEvents
@@ -23,6 +25,7 @@ Theorem focus_source_pre_walk_prefix[local]:
   n <= LENGTH (gas_events_blocks f unit.cu_context entryfn
     (V with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>)) ==>
   o1_ctx_shape pre.cu_context /\
+  EVERY (\fn. fn.fn_fmp_signature = NONE) pre.cu_context.ctx_functions /\
   reachable_fcg_acyclic pre.cu_context (fcg_analyze pre.cu_context) /\
   o1_safe_upto D lo n pre.cu_context V /\
   ?fp fnp. pre.cu_context.ctx_entry = SOME nm /\
@@ -42,6 +45,9 @@ Proof
   `o1_ctx_shape unit.cu_context` by metis_tac[o1_source_unit_ok_ctx_shape] >>
   `ir_supply_inst_ok (init_ir_supply unit)` by simp[init_ir_supply_inst_ok] >>
   drule_all o1_pre_walk_stage >> strip_tac >>
+  `EVERY (\fn. fn.fn_fmp_signature = NONE) pre.cu_context.ctx_functions` by
+    (irule (Q.INST [`pass` |-> `CFP_Simple VP_SimplifyCFG`] stage_keeps_unsealed_fmp) >>
+     simp[fn_pass_tag_def] >> fs[unit_fmp_unsealed_def] >> metis_tac[]) >>
   `EVERY (\fn. EVERY (\i. i.inst_opcode <> PHI) (fn_insts fn))
       unit.cu_context.ctx_functions` by
     (gvs[o1_source_unit_ok_def, EVERY_MEM] >> rpt strip_tac >>
@@ -82,6 +88,8 @@ Proof
      `fn_ptr_ok P fn` by fs[EVERY_MEM] >>
      irule affine_pointer_ops_empty_roots >>
      qexists_tac `P` >> fs[fn_ptr_ok_def]) >>
+  `EVERY make_ssa_precondition C.ctx_functions` by
+    fs[EVERY_MEM, make_ssa_input_ok_iff_precondition] >>
   drule_all make_ssa_focus_static_rows >> strip_tac >>
   drule make_ssa_stage_functions >> strip_tac >>
   simp[o1_safe_upto_def, o1_ptr_safe_upto_def] >>
@@ -168,6 +176,8 @@ Proof
   `callee_first (fcg_postorder (fcg_analyze pre.cu_context) nm)
      (stage 0).ctx_functions` by
     ((simp[o1_walk_callee_first])) >>
+  `EVERY make_ssa_precondition (stage 0).ctx_functions` by
+    fs[EVERY_MEM, make_ssa_input_ok_iff_precondition] >>
   drule_all focus_make_ssa_safe_upto >> strip_tac >> simp[] >>
   conj_tac
   >- (drule_all make_ssa_stage_wf_ssa >> strip_tac >>
@@ -183,7 +193,21 @@ Proof
      >- (disch_tac >> drule_all prune_focus_entry_events >> fs[]) >> simp[]) >>
   `n <= LENGTH (gas_events_blocks fp (stage 0) fnp
       (V with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>))` by simp[] >>
-  drule_all make_ssa_stage_gas_events_upto >> strip_tac >>
+  `EVERY (\fn. fn.fn_fmp_signature = NONE) (stage 0).ctx_functions` by
+    (asm_rewrite_tac[] >> irule o1_prune_every >> first_assum ACCEPT_TAC) >>
+  `EVERY pre_fmp_syntax_ok (stage 0).ctx_functions` by
+    (qpat_assum `!k. k <= 9 ==> _` (qspec_then `0` mp_tac) >>
+     simp[NoAsms, o1_fn_row_def, EVERY_MEM]) >>
+  `fmp_free_ctx (stage 0)` by
+    fs[fmp_free_ctx_def, EVERY_MEM] >>
+  `ctx_invoke_param_arity_ok (stage 0)` by
+    (match_mp_tac (Q.INST [`rp` |-> `rpolicy`] o1_walk_stage_zero_invoke_param_arity) >>
+     simp[o1_fn_passes_def] >> metis_tac[]) >>
+  mp_tac (Q.INST [`rpolicy` |-> `rpolicy`, `view` |-> `o1_walk_view rpolicy 0`,
+    `C` |-> `stage 0`, `C'` |-> `stage 1`, `vs` |-> `V`, `name` |-> `nm`,
+    `fn` |-> `fnp`, `lbl` |-> `lbl`, `n` |-> `n`, `fuel` |-> `fp`]
+    make_ssa_stage_gas_events_upto) >>
+  simp[] >> strip_tac >>
   drule_all lower_dload_stage_events_upto >> strip_tac >>
   rename1 `TAKE n (gas_events_blocks f2 (stage 2) fn2 _) = _` >>
   qexistsl [`f2`, `fn2`] >> simp[]

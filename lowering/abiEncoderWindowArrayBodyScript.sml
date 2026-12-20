@@ -1353,7 +1353,8 @@ Proof
         simp_tac bool_ss [ADD_ASSOC]) >>
      drule_all window_array_element_run_core >> metis_tac[]) >>
   `d+LENGTH (enc (Array NONE ty) (ListV avs)) < dimword (:256)` by
-    (full_simp_tac bool_ss [window_array_root_def, alloca_room_def] >> decide_tac) >>
+    (full_simp_tac bool_ss [window_array_root_def] >>
+     drule_then assume_tac exprLoweringPropsTheory.alloca_room_next_lt >> decide_tac) >>
   `d+32+j*asz < dimword (:256) /\ slot < dimword (:256) /\
    (d+32+j*asz+32 <= slot \/ slot+32 <= d+32+j*asz) /\
    venomMemDefs$regions_disjoint (d+(32+off),LENGTH (enc ty (EL j avs)))

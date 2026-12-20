@@ -17,8 +17,7 @@ val input_origin = ``\s.
 (* Keep the HeaderExact witnesses; only the input-origin frame is new. *)
 Theorem abi_decode_loop_header_observed:
   emit_op MLOAD [Var counter] sa = (Var idx,sb) /\
-  compile_abi_dec_addr (Var input) src sb = (addr,sc) /\
-  emit_op MLOAD [addr] sc = (count_op,sd) /\
+  emit_op MLOAD [src] sb = (count_op,sd) /\
   emit_op LT [Var idx;count_op] sd = (lt,se) /\
   emit_op ISZERO [lt] se = (done,sf) /\
   emit_inst JNZ [done;Label exit_lbl;Label body_lbl] [] sf = ((),sg) /\
@@ -37,8 +36,10 @@ Theorem abi_decode_loop_header_observed:
   mem_word_at cell s.vs_memory = n2w j /\
   (!i. cell <= i /\ i < cell+32 ==> i NOTIN tn.t_mem) /\
   cell+32 <= s.vs_alloca_next /\ cell < dimword (:256) /\
-  eval_operand src s = SOME (n2w srcoff) /\ op_taint tn src = {} /\
-  eval_operand hi s = SOME (n2w h) /\
+  eval_operand src s = SOME (n2w (w2n input_word+srcoff)) /\ op_taint tn src = {} /\
+  eval_operand hi s = SOME (n2w (w2n input_word+h)) /\
+  (?sp b cap. src = Var sp /\ FLOOKUP G input = SOME (b,cap) /\
+    FLOOKUP G sp = SOME (b,cap)) /\
   srcoff+32+n*asz <= h /\ h <= LENGTH input_bytes /\
   w2n input_word+LENGTH input_bytes < dimword (:256) /\
   mem_word_at (w2n input_word+srcoff) s.vs_memory = n2w n /\
@@ -55,8 +56,8 @@ Theorem abi_decode_loop_header_observed:
     t.vs_memory = s.vs_memory /\ t.vs_allocas = s.vs_allocas /\
     t.vs_alloca_next = s.vs_alloca_next /\ t.vs_labels = s.vs_labels /\
     tnf.t_mem = tn.t_mem /\
-    eval_operand src t = SOME (n2w srcoff) /\
-    eval_operand hi t = SOME (n2w h) /\
+    eval_operand src t = SOME (n2w (w2n input_word+srcoff)) /\
+    eval_operand hi t = SOME (n2w (w2n input_word+h)) /\
     (!p. not_fresh_at sa p ==>
       lookup_var p t = lookup_var p s /\ FLOOKUP Gf p = FLOOKUP G p /\
       op_taint tnf (Var p) = op_taint tn (Var p)) /\
@@ -74,7 +75,7 @@ QED
 
 Theorem abi_decode_loop_setup_observed:
   abi_decode_array_element_setup (Var counter) src (Var dst) MLOAD
-    (Var input) hi ei asz msz sa = ((idx,child_src,child_dst),sb) /\
+    (Lit 0w) hi ei asz msz sa = ((idx,child_src,child_dst),sb) /\
   fn_has_code sa sb fn /\ fn_inst_ids_distinct fn /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\ allocas_from lo s /\
   ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\
@@ -83,8 +84,8 @@ Theorem abi_decode_loop_setup_observed:
   not_fresh_at sa input /\ local_ptrs_reserved ce sa /\
   (!x sz. ce.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
   (!x sz. ce.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
-  eval_operand src s = SOME (n2w srcoff) /\
-  eval_operand hi s = SOME (n2w h) /\
+  eval_operand src s = SOME (n2w (w2n input_word+srcoff)) /\
+  eval_operand hi s = SOME (n2w (w2n input_word+h)) /\
   lookup_var dst s = SOME (n2w d) /\ lookup_var counter s = SOME (n2w cell) /\
   ptr_covers G tn counter s 32 /\ mem_word_at cell s.vs_memory = n2w j /\
   (!i. cell <= i /\ i < cell+32 ==> i NOTIN tn.t_mem) /\
@@ -100,7 +101,14 @@ Theorem abi_decode_loop_setup_observed:
   abi_decoder_operand_live sa.cs_next_var hi /\
   abi_decoder_operand_live sa.cs_next_var (Var dst) /\
   abi_decoder_operand_live sa.cs_next_var (Var counter) /\
-  op_prov G src = NONE /\ op_prov G hi = NONE /\
+  (?sp hp b cap. src = Var sp /\ hi = Var hp /\
+    ~retpc_var fn sp /\ ~retpc_var fn hp /\
+    FLOOKUP G input = SOME (b,cap) /\ FLOOKUP G sp = SOME (b,cap) /\
+    0 < cap /\ b+cap < 2 ** 254 /\
+    b <= w2n input_word+srcoff /\ w2n input_word+srcoff <= b+cap /\
+    b <= w2n input_word+h /\ w2n input_word+h <= b+cap) /\
+  abi_decode_end_operand G tn src hi /\
+  ALL_DISTINCT (fn_labels fn) /\ retpc_shape_ok fn /\
   op_taint tn src = {} /\ op_taint tn hi = {} /\
   op_taint tn (Var dst) = {} /\ op_taint tn (Var counter) = {} /\
   (!name b k. local_region ce es.scopes s name b k ==>
@@ -121,11 +129,12 @@ Theorem abi_decode_loop_setup_observed:
     eval_operand idx u = SOME (n2w j) /\
     op_prov Gu idx = NONE /\ op_taint tnu idx = {} /\
     abi_decoder_operand_live sb.cs_next_var idx /\
-    eval_operand child_src u = SOME (n2w q) /\
-    q < dimword (:256) /\ q+asz <= h /\
-    op_prov Gu child_src = NONE /\ op_taint tnu child_src = {} /\
+    eval_operand child_src u = SOME (n2w (w2n input_word+q)) /\
+    q < dimword (:256) /\ q <= h /\ (~dec_info_needs_offset ei ==> q+asz <= h) /\
+    op_prov Gu child_src = op_prov G src /\ op_taint tnu child_src = {} /\
+    (?p. child_src = Var p /\ ~retpc_var fn p) /\
     abi_decoder_operand_live sb.cs_next_var child_src /\
-    eval_operand hi u = SOME (n2w h) /\
+    eval_operand hi u = SOME (n2w (w2n input_word+h)) /\
     eval_operand child_dst u = SOME (n2w (d+32+j*msz)) /\
     ptr_covers Gu tnu child u msz /\
     FLOOKUP Gu child = SOME (output_base,output_cap) /\

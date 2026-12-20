@@ -76,7 +76,7 @@ QED
 
 Theorem ld_public_add_prefix_state:
   X = [<|inst_id := ai; inst_opcode := ADD;
-         inst_operands := [off;Label "code_end"]; inst_outputs := [z]|>; ci] /\
+         inst_operands := [Label "code_end";off]; inst_outputs := [z]|>; ci] /\
   ld_prefix C fn X p 1 t0 t1 ==>
   ?w. t1 = (update_var z w t0) with vs_inst_idx := p+1
 Proof

@@ -110,11 +110,8 @@ Proof
   rpt conj_tac >> asm "prefix" irule >> simp[] >> metis_tac[MEM]
 QED
 
-Theorem fmp_cover_forward_from_prefix:
-  (!rpolicy D C C' vs vs' fmp eom fn fn' lbl bb bb' p tp inst a b.
-    fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-    MEM fn C.ctx_functions /\
-    lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
+Theorem fmp_cover_forward_from_lowered_prefix:
+  (!lbl bb bb' p tp inst a b.
     lookup_block lbl fn.fn_blocks = SOME bb /\
     lookup_block lbl fn'.fn_blocks = SOME bb' /\
     get_instruction bb p = SOME inst /\ inst.inst_opcode = RETURNDATACOPY /\
@@ -123,9 +120,6 @@ Theorem fmp_cover_forward_from_prefix:
     (!v. b = Var v ==> MEM v (fn_ir_vars fn)) /\
     same_after_assigns (REVERSE (TAKE p bb.bb_instructions)) a b ==>
     same_after_assigns (REVERSE (TAKE tp bb'.bb_instructions)) a b) ==>
-  !rpolicy D C C' vs vs' fmp eom fn fn' infos ctx runner lbl bb p j.
-  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\ MEM fn C.ctx_functions /\
-  lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
   fmp_stage_lowered infos ctx runner fn fn' /\
   lookup_block lbl fn.fn_blocks = SOME bb /\ revert_forward_pair bb p j ==>
   ?bb'. lookup_block lbl fn'.fn_blocks = SOME bb' /\
@@ -135,7 +129,7 @@ Theorem fmp_cover_forward_from_prefix:
       (fmp_stage_tidx (fmp_stage_plan infos ctx fn)
          (fmp_stage_root_at infos ctx fn lbl) lbl bb.bb_instructions j)
 Proof
-  strip_tac >> pop_assum (mk_asm "transport") >> rpt gen_tac >> strip_tac >>
+  strip_tac >> pop_assum (mk_asm "transport") >> strip_tac >>
   `p < j` by metis_tac[revert_forward_pair_def] >>
   qabbrev_tac `pos = \k. fmp_stage_tidx (fmp_stage_plan infos ctx fn)
     (fmp_stage_root_at infos ctx fn lbl) lbl bb.bb_instructions k` >>
@@ -247,13 +241,45 @@ Proof
     conj_tac >- first_assum ACCEPT_TAC >>
     conj_tac >- first_assum ACCEPT_TAC >> rpt strip_tac >>
     asm "transport" irule >>
-    qpat_assum `fmp_stage_ctx rpolicy D C C' vs vs' fmp eom` (irule_at Any) >>
     qpat_assum `lookup_block lbl fn.fn_blocks = SOME bb` (irule_at Any) >>
-    qpat_assum `lookup_function fn.fn_name C'.ctx_functions = SOME fn'` (irule_at Any) >>
     qpat_assum `revert_forward_pair bb p j`
       (strip_assume_tac o REWRITE_RULE [revert_forward_pair_def]) >>
     qexistsl_tac [`p`, `inst1`] >> simp[])) >>
   simp[]
+QED
+
+Theorem fmp_cover_forward_from_prefix:
+  (!rpolicy D C C' vs vs' fmp eom fn fn' lbl bb bb' p tp inst a b.
+    fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
+    MEM fn C.ctx_functions /\
+    lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
+    lookup_block lbl fn.fn_blocks = SOME bb /\
+    lookup_block lbl fn'.fn_blocks = SOME bb' /\
+    get_instruction bb p = SOME inst /\ inst.inst_opcode = RETURNDATACOPY /\
+    get_instruction bb' tp = SOME inst /\
+    (!v. a = Var v ==> MEM v (fn_ir_vars fn)) /\
+    (!v. b = Var v ==> MEM v (fn_ir_vars fn)) /\
+    same_after_assigns (REVERSE (TAKE p bb.bb_instructions)) a b ==>
+    same_after_assigns (REVERSE (TAKE tp bb'.bb_instructions)) a b) ==>
+  !rpolicy D C C' vs vs' fmp eom fn fn' infos ctx runner lbl bb p j.
+  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\ MEM fn C.ctx_functions /\
+  lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
+  fmp_stage_lowered infos ctx runner fn fn' /\
+  lookup_block lbl fn.fn_blocks = SOME bb /\ revert_forward_pair bb p j ==>
+  ?bb'. lookup_block lbl fn'.fn_blocks = SOME bb' /\
+    revert_forward_pair bb'
+      (fmp_stage_tidx (fmp_stage_plan infos ctx fn)
+         (fmp_stage_root_at infos ctx fn lbl) lbl bb.bb_instructions p)
+      (fmp_stage_tidx (fmp_stage_plan infos ctx fn)
+         (fmp_stage_root_at infos ctx fn lbl) lbl bb.bb_instructions j)
+Proof
+  DISCH_THEN (mk_asm "transport") >> rpt gen_tac >> strip_tac >>
+  irule fmp_cover_forward_from_lowered_prefix >> simp[] >> conj_tac
+  >- (rpt strip_tac >>
+      asm "transport" (qspecl_then
+        [`rpolicy`, `D`, `C`, `C'`, `vs`, `vs'`, `fmp`, `eom`, `fn`, `fn'`] mp_tac) >>
+      metis_tac[]) >>
+  qexists_tac `runner` >> simp[]
 QED
 
 (*

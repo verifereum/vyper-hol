@@ -1004,9 +1004,10 @@ Definition compile_default_return_path_def:
        (* Decode block: full ABI decode from buf to result.
           Mirrors Python: abi_decode_to_buf(ctx, result_val.operand, src, hi=hi) *)
        new_block decode_lbl;
-       hi_op <- compile_return_value_decode min_return_size
-                                         max_return_size;
-       compile_abi_decode_to_buf result_op (Lit 0w) MLOAD buf_op
+       payload_bound <- compile_return_value_decode min_return_size
+                                                 max_return_size;
+       hi_op <- emit_op ADD [buf_op; payload_bound];
+       compile_abi_decode_to_buf result_op buf_op MLOAD (Lit 0w)
          hi_op ret_dec_info;
        emit_inst JMP [Label exit_lbl] [];
        (* Exit block *)
@@ -1312,9 +1313,10 @@ Definition compile_external_call_kwargs_def:
             do (* Simple decode path *)
                result_op_alloc <- compile_alloc_buffer ret_mem_bytes;
                let result_op = result_op_alloc.buf_operand in
-               do hi_op <- compile_return_value_decode min_return_size
-                                                    return_abi_size;
-                  compile_abi_decode_to_buf result_op (Lit 0w) MLOAD buf_op
+               do payload_bound <- compile_return_value_decode
+                                     min_return_size return_abi_size;
+                  hi_op <- emit_op ADD [buf_op; payload_bound];
+                  compile_abi_decode_to_buf result_op buf_op MLOAD (Lit 0w)
                     hi_op ret_dec_info;
                   return result_op
                od
@@ -3712,6 +3714,15 @@ Definition compile_builtin_dispatch_body_def:
                            st2 in
           let (_, st4) = new_block exit_lbl st3 in
           (StackValue ret_ty (Var result), st4))
+     | Shift =>
+         (let x = HD args in
+          let bits = EL 1 args in
+          let x_ty = expr_type x in
+          let bits_ty = expr_type bits in
+          let (v, st1) = lower_value compile_expr cenv x_ty x st in
+          let (n, st2) = lower_value compile_expr cenv bits_ty bits st1 in
+          as_stack_val ret_ty
+            (compile_shift v n (is_signed_type x_ty) (is_signed_type bits_ty) st2))
      | ECRecover =>
          (let e_hash = HD args in let e_v = EL 1 args in
           let e_r = EL 2 args in let e_s = EL 3 args in

@@ -2,6 +2,9 @@
 Theory bodyFullExtCallReturnSizeRoute
 Ancestors
   abiReturnSize extcallReturnEntryBridge abiMalformedRecursiveInterface
+  abiDecodePtrMemberFrame loweringShapeRules
+  abiDecodePtrRead compileAllocaProvenance fragGasOriginPtrLoop instSeqPtrLo
+  logInstSeqPtr[qualified,ignore_grammar]
   abiDecodeScalarRunSafety[qualified,ignore_grammar]
   bodyPtrBopScalarCompile bodyPtrBopScalarOutcome bodyPtrBopScalarSeq
   bodyPtrBopScalarDynamic bodyFullGhostFrame bodyFullUnwrapRun exprSimWordArgs
@@ -343,8 +346,9 @@ Theorem extcall_return_size_route:
         (t,G,tn) [] (OK u,Gf,tm)) /\
       (!H. abi_return_decode_ready H ctx func cenv cx ee a sites dstid live
          base_op dst B cap bs dest n entry ==>
-        abi_malformed_entry H ctx func cenv cx ee b sites dstid live
-          base_op hi (Lit 0w) dst B (LENGTH (TAKE cap bs)) (TAKE cap bs) 0 dest n u) /\
+        abi_return_decode_ready H ctx func cenv cx ee b sites dstid live
+          base_op dst B cap bs dest n u) /\
+      eval_operand hi u = SOME (n2w (LENGTH (TAKE cap bs))) /\
       op_prov Gf hi = NONE /\ op_taint tm hi = {} /\
       u.vs_current_bb = b.cs_current_bb /\
       u.vs_inst_idx = LENGTH b.cs_current_insts /\ ~u.vs_halted /\
@@ -394,6 +398,8 @@ Proof
     (qpat_assum `v = entry with vs_vars := _`
        (strip_assume_tac o SRULE [venom_state_component_equality]) >>
      fs[same_blocks_def, allocas_from_def, Abbr `u`] >> metis_tac[]) >>
+  `eval_operand hi u = SOME (n2w (LENGTH (TAKE cap bs)))` by
+    fs[Abbr `u`, instIdxIndepTheory.eval_op_inst_idx, LENGTH_TAKE_EQ, arithmeticTheory.MIN_DEF] >>
   qexistsl_tac [`u`,`Gf`,`tm`] >> simp[] >>
   conj_tac
   >- (irule size_route_path_append >> goal_assum (drule_at Any) >> simp[Abbr `u`]) >>
@@ -426,4 +432,58 @@ Proof
   rpt strip_tac >> irule ghost_kept_at_clean_suffix >>
   goal_assum (drule_at Any) >> simp[] >>
   metis_tac[freshWritesTheory.not_fresh_at_mono]
+QED
+
+Theorem extcall_return_absolute_endpoint:
+  emit_op ADD [Var src;bound] a = (hi,b) /\ fn_has_code a b func /\
+  ALL_DISTINCT (fn_labels func) /\ retpc_shape_ok func /\
+  ~s.vs_halted /\ s.vs_current_bb = a.cs_current_bb /\
+  s.vs_inst_idx = LENGTH a.cs_current_insts /\
+  allocas_from lo s /\ lo <= s.vs_alloca_next /\
+  (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
+  lookup_var src s = SOME ro /\
+  eval_operand bound s = SOME (n2w (LENGTH (TAKE cap bs))) /\
+  op_prov G bound = NONE /\ op_taint tn bound = {} /\
+  op_taint tn (Var src) = {} /\ not_fresh_at a src ==>
+  !PG. ?u Gf tm.
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
+      (s,G,tn) [] (OK u,Gf,tm)) /\
+    abi_decode_end_operand Gf tm (Var src) hi /\
+    u.vs_current_bb = b.cs_current_bb /\ u.vs_inst_idx = LENGTH b.cs_current_insts /\
+    ~u.vs_halted /\ allocas_from lo u /\ u.vs_alloca_next = s.vs_alloca_next /\
+    u.vs_memory = s.vs_memory /\ u.vs_allocas = s.vs_allocas /\
+    u.vs_call_ctx = s.vs_call_ctx /\ u.vs_accounts = s.vs_accounts /\
+    u.vs_transient = s.vs_transient /\ u.vs_immutables = s.vs_immutables /\
+    (!x. not_fresh_at a x ==> lookup_var x u = lookup_var x s /\
+       FLOOKUP Gf x = FLOOKUP G x /\ op_taint tm (Var x) = op_taint tn (Var x)) /\
+    tm.t_mem = tn.t_mem /\ tm.t_stor = tn.t_stor /\
+    tm.t_trans = tn.t_trans /\ tm.t_imm = tn.t_imm /\
+    (!H cenv cx es sites dstid live dst d n.
+       abi_return_decode_ready H ctx func cenv cx es a sites dstid live (Var src) dst
+         (w2n ro) cap bs d n s ==>
+       abi_malformed_entry H ctx func cenv cx es b sites dstid live
+         (Lit 0w) hi (Var src) dst (w2n ro) (LENGTH (TAKE cap bs)) (TAKE cap bs) 0 d n u)
+Proof
+  strip_tac >> gen_tac >>
+  drule_all abi_decode_pointer_add_origin >>
+  disch_then (qspec_then `PG` (qx_choosel_then [`v`,`u`,`Gf`,`tm`] strip_assume_tac)) >>
+  `a.cs_next_var <= b.cs_next_var` by
+    (drule loweringShapeRulesTheory.emit_op_facts >> simp[]) >>
+  `hi <> Lit 0w /\ abi_decoder_operand_live b.cs_next_var hi` by
+    simp[abiDecoderReentryTheory.abi_decoder_operand_live_def,
+      abiDecoderReentryTheory.abi_decoder_older_vars_def, GSYM not_fresh_at_def] >>
+  `u.vs_current_bb = b.cs_current_bb /\ u.vs_inst_idx = LENGTH b.cs_current_insts /\
+   ~u.vs_halted /\ allocas_from lo u /\ u.vs_alloca_next = s.vs_alloca_next /\
+   u.vs_memory = s.vs_memory /\ u.vs_allocas = s.vs_allocas /\
+   u.vs_call_ctx = s.vs_call_ctx /\ u.vs_accounts = s.vs_accounts /\
+   u.vs_transient = s.vs_transient /\ u.vs_immutables = s.vs_immutables` by
+    (qpat_assum `u = _ with vs_inst_idx := _` (fn th => once_rewrite_tac [th]) >>
+     qpat_assum `allocas_from lo s` mp_tac >>
+     simp[NoAsms, allocas_from_def] >> simp[]) >>
+  qexistsl_tac [`u`,`Gf`,`tm`] >>
+  rpt (conj_tac >- first_assum ACCEPT_TAC) >>
+  rpt gen_tac >> strip_tac >>
+  irule abi_return_end_entry >> simp[] >>
+  irule abi_return_prefix_transport >>
+  qexistsl_tac [`a`,`LENGTH b.cs_current_insts`,`s`] >> simp[]
 QED

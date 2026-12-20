@@ -1,7 +1,7 @@
 (* Mapping successful source values leaves the linked execution unchanged. *)
 Theory gasOutcomeFullMapMods
 Ancestors
-  gasOutcomeFullMods gasStorage exprSimStack vyperState createSizeExit
+  gasOutcomeFullMods gasStorage exprSimStack vyperState createSizeExit staticWriteExit
 
 Theorem gas_outcome_full_mods_source_map:
   (!es. source' es = (f (FST (source es)), SND (source es))) /\
@@ -26,7 +26,8 @@ Proof
   >- (disj1_tac >> fs[gas_bad_storage_at_def] >> metis_tac[])
   >- (disj2_tac >> disj1_tac >>
       qexistsl_tac [`f res`, `ee`, `r`, `G'`, `tn'`] >> simp[] >>
-      rpt strip_tac >> res_tac >> simp[] >> metis_tac[create_size_exit_ok_map]) >>
+      rpt strip_tac >> res_tac >> simp[] >>
+      metis_tac[create_size_exit_ok_map, static_write_result_ok_map]) >>
   disj2_tac >> disj2_tac >> metis_tac[]
 QED
 

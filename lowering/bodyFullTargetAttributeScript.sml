@@ -87,7 +87,8 @@ Theorem target_add_suffix_full:
       target_ptr_ok cenv pv' (dst, FST (SND rb), SOME (value_type_place vt'))
         G' tn' u /\
       ghost_kept_at lo cenv es sa G0 tn0 s0 G' tn' /\
-      u.vs_memory = t.vs_memory /\ tn'.t_mem = tn.t_mem
+      u.vs_memory = t.vs_memory /\ tn'.t_mem = tn.t_mem /\
+      (ghost_sites_placed ctx G t ==> ghost_sites_placed ctx G' u)
 Proof
   rpt gen_tac >> strip_tac >>
   drule emitted_insts_emit_op >> strip_tac >>
@@ -199,7 +200,14 @@ Resume target_add_suffix_full[parts]:
     simp[Abbr `u0`, update_var_def] >>
   `LENGTH sb.cs_current_insts = LENGTH sm.cs_current_insts + 1` by simp[] >>
   pop_assum (fn th => RULE_ASSUM_TAC (REWRITE_RULE [th])) >>
-  simp[Abbr `u0`, Abbr `tm`, update_var_def]
+  `ghost_sites_placed ctx G t ==> ghost_sites_placed ctx HG u0` by
+    (strip_tac >>
+     mp_tac (Q.INST [`opc` |-> `ADD`, `s` |-> `t`,
+       `id` |-> `sm.cs_next_id`, `left` |-> `FST (rb : operand # data_location option # place_ty option)`,
+       `right` |-> `Lit (n2w off)`, `w` |-> `w0 + n2w off`]
+       ghost_sites_placed_scalar_binop) >>
+     simp[Abbr `HG`, Abbr `inst`, Abbr `u0`]) >>
+  simp[Abbr `u0`, update_var_def]
 QED
 
 Finalise target_add_suffix_full
@@ -489,7 +497,8 @@ Theorem immutable_target_field_add_frame:
       target_ptr_ok cenv (PlaceR (ImmutablePlace src id path'))
         (dst,SOME LocCode,SOME (ValPT fty)) G' tn' u /\
       op_prov G' dst = NONE /\
-      ghost_kept_at lo cenv es sa G0 tn0 s0 G' tn'
+      ghost_kept_at lo cenv es sa G0 tn0 s0 G' tn' /\
+      (ghost_sites_placed ctx G t ==> ghost_sites_placed ctx G' u)
 Proof
   strip_tac >> drule_then strip_assume_tac emitted_insts_emit_op >>
   qpat_x_assum `dst = Var _` SUBST_ALL_TAC >>
@@ -569,7 +578,8 @@ Theorem immutable_target_field_add[local]:
       target_ptr_ok cenv (PlaceR (ImmutablePlace src id path'))
         (dst,SOME LocCode,SOME (ValPT fty)) G' tn' u /\
       op_prov G' dst = NONE /\
-      ghost_kept_at lo cenv es sa G0 tn0 s0 G' tn'
+      ghost_kept_at lo cenv es sa G0 tn0 s0 G' tn' /\
+      (ghost_sites_placed ctx G t ==> ghost_sites_placed ctx G' u)
 Proof
   strip_tac >> mp_tac immutable_target_field_add_frame >>
   asm_rewrite_tac [] >> strip_tac >>

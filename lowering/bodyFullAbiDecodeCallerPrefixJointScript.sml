@@ -61,6 +61,7 @@ Theorem abi_decode_caller_prefix_joint:
       abi_decode_ptr_window Gp tnp u input (n2w (b+32)) (LENGTH input_bytes)) /\
     eval_operand len u = SOME (n2w (LENGTH input_bytes)) /\
     op_prov Gp len = NONE /\ op_taint tnp len = {} /\ op_taint tnp src = {} /\
+    op_prov Gp src = op_prov G data /\
     abi_decoder_operand_live sb.cs_next_var len /\
     abi_decoder_operand_live sb.cs_next_var src /\
     u.vs_memory = s.vs_memory /\ u.vs_allocas = s.vs_allocas /\
@@ -120,13 +121,12 @@ Proof
      qpat_x_assum `abi_builtin_decode_header _ _ _ _ = _` mp_tac >>
      simp[abi_builtin_decode_header_def, comp_bind_def,
           comp_ignore_bind_def, comp_return_def, LET_THM] >>
-     pairarg_tac >> simp[] >>
-     rename1 `abi_builtin_length_guard (Var lv) min_size max_size sb = _` >>
-     strip_tac >> gvs[] >>
+     pairarg_tac >> simp[] >> pairarg_tac >> simp[] >> strip_tac >> gvs[] >>
+     rename1 `abi_builtin_length_guard _ _ _ end_st = ((),guard_st)` >>
+     `cs_extends sb end_st` by metis_tac[emit_op_extends_next_var] >>
      drule abi_builtin_length_guard_shape >> strip_tac >>
-     irule cs_extends_trans >>
-     first_assum (irule_at Any o MATCH_MP compile_alloc_buffer_extends) >>
-     simp[cs_extends_def] >> qexists_tac `[]` >> simp[]) >>
+     `cs_extends end_st guard_st` by (irule cs_extends_same_block >> simp[]) >>
+     metis_tac[compile_alloc_buffer_extends, cs_extends_trans]) >>
   `fn_has_code st sb fn` by
     metis_tac[fragExecTheory.fn_has_code_split, cs_extends_trans] >>
   `fn_has_code sa sb fn` by metis_tac[fragExecTheory.fn_has_code_split] >>
@@ -192,6 +192,28 @@ Proof
        (fn th => pure_once_rewrite_tac[th]) >>
      qpat_assum `step_inst_base il s = OK raw_load`
        (fn th => simp[NoAsms, inst_seq_ptr_def, th])) >>
+  `not_fresh_at st data_var /\ not_fresh_at sa data_var` by
+    (fs[abi_decoder_operand_live_def, abi_decoder_older_vars_def, not_fresh_at_def] >>
+     decide_tac) >>
+  `op_prov Gl (Var data_var) = op_prov G (Var data_var)` by
+    (qpat_assum `!p. not_fresh_at st p ==> FLOOKUP Gl p = _ /\ _`
+       (qspec_then `data_var` mp_tac) >> simp[op_prov_def]) >>
+  `eval_operand (Var data_var) mid = SOME (n2w b) /\ op_taint tnl (Var data_var) = {}` by
+    (fs[abi_decode_ptr_window_def, ptr_covers_def, eval_operand_def] >> gvs[]) >>
+  `abi_decode_end_operand Gp tnp (Var data_var) src` by
+    (MATCH_MP_TAC (Q.INST [`D` |-> `ARB`, `G` |-> `Gl`, `PG` |-> `PG`,
+       `aw` |-> `n2w b`, `ctx` |-> `ctx`, `func` |-> `fn`, `len` |-> `Lit 32w`,
+       `nw` |-> `32w`, `s` |-> `mid`, `sa` |-> `sa`, `sb` |-> `sb`,
+       `tn` |-> `tnl`] abi_decode_end_operand_add) >>
+     simp[op_prov_def]) >>
+  `op_prov Gp (Var data_var) = op_prov Gl (Var data_var)` by
+    (qpat_assum `!p. not_fresh_at sa p ==> lookup_var p t = _ /\ _`
+       (qspec_then `data_var` mp_tac) >> simp[op_prov_def]) >>
+  `op_prov Gp src = op_prov G (Var data_var)` by
+    (map_every (fn q => qpat_assum q mp_tac)
+       [`abi_decode_end_operand Gp tnp (Var data_var) src`,
+        `op_prov Gl (Var data_var) = _`, `op_prov Gp (Var data_var) = _`] >>
+     POP_ASSUM_LIST (K ALL_TAC) >> simp[abi_decode_end_operand_def]) >>
   qexistsl_tac [`t`, `Gp`, `tnp`] >>
   conj_tac >- suspend "origin" >>
   conj_tac >- suspend "observer" >>

@@ -41,6 +41,7 @@ Theorem if_selected_outcome_mods:
   (!H. valid_horizon cx st0 H mid.storage_trace ==>
     expr_post_mods H ctx func cenv cx e es sa cond s0 mid (BoolV b) op t /\
     t.vs_current_bb = cond.cs_current_bb /\ t.vs_inst_idx = LENGTH cond.cs_current_insts /\
+    ghost_sites_placed ctx G1 t /\
     alloca_history func t /\ (ctx_has_dalloca ctx ==> allocas_below_fmp t) /\
     s0.vs_alloca_next <= t.vs_alloca_next /\
     ghost_inv_at_mods (DF H) lo d cenv cx mid G1 tn1 t /\
@@ -60,6 +61,7 @@ Theorem if_selected_outcome_mods:
        cenv_top_ext cenv cf ee.scopes /\ stmt_state_rel H ctx func cf cx ee v /\
        immutable_frame_mods func cf cx ee v /\ storage_well_formed_on cx ee (FST H) /\
        return_buf_frame d cf sb v /\ alloca_history func v /\ return_buf_sep d cf ee v /\
+       ghost_sites_placed ctx G v /\
        (ctx_has_dalloca ctx ==> allocas_below_fmp v) /\ s0.vs_alloca_next <= v.vs_alloca_next /\
        ghost_inv_at_mods (DF H) lo d cf cx ee G tn v /\
        (!x w. not_fresh_at sa x /\ lookup_var x s0 = SOME w ==> lookup_var x v = SOME w) /\
@@ -88,6 +90,7 @@ Proof
   `!H. valid_horizon cx st0 H mid.storage_trace ==>
     expr_post_mods H ctx func cenv cx e es sa cond s0 mid (BoolV b) op t /\
     t.vs_current_bb = cond.cs_current_bb /\ t.vs_inst_idx = LENGTH cond.cs_current_insts /\
+    ghost_sites_placed ctx G1 t /\
     alloca_history func t /\ (ctx_has_dalloca ctx ==> allocas_below_fmp t) /\
     s0.vs_alloca_next <= t.vs_alloca_next /\
     ghost_inv_at_mods (DF H) lo d cenv cx mid G1 tn1 t /\

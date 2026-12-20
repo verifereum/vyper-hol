@@ -117,10 +117,11 @@ Theorem ricf_history_relevant_call_endpoints:
   ricf_src_alloca fn /\
   (ricf_event_copy p.rpe_event (EL b fn.fn_blocks)).inst_operands =
     [Var dst;Var sv;sz] /\
-  dfg_get_def (dfg_build_function fn)
-    (icf_assign_root (dfg_build_function fn) {} dst) = SOME di /\
+  icf_assign_root (icf_multi_defined_vars fn)
+    (dfg_build_function fn) {} dst = SOME root /\
+  dfg_get_def (dfg_build_function fn) root = SOME di /\
   icf_is_alloca di /\ MEM di (fn_insts fn) /\ di.inst_opcode = ALLOCA /\
-  di.inst_outputs = [icf_assign_root (dfg_build_function fn) {} dst] /\
+  di.inst_outputs = [root] /\
   dfg_get_def (dfg_build_function fn) sv = SOME ai /\
   MEM ai (fn_insts fn) /\ ai.inst_opcode = ALLOCA /\ ai.inst_outputs = [sv] /\
   fn_inst_wf fn /\ fn_inst_ids_distinct fn /\ occurrence_syntax_origin fn a H /\

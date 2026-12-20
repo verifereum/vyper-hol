@@ -7,17 +7,18 @@ Ancestors
   readonlyInvokeCopyFwdHistory o1LowerDloadOccurrence
   readonlyInvokeCopyFwdReadonlyReach occurrenceGeometry occurrenceOrigin
   readonlyInvokeCopyFwdPlan internalReturnCopyFwdPlan invokeCopyFwdCommonDefs
-  ptrDiscipline venomExecSemantics list finite_map
+  ptrDiscipline venomExecSemantics invokeCopyFwdTransport list finite_map
 
 Theorem ricf_history_selected_call_endpoints:
   ricf_located_event ctx0 fn log round b es prefix e current /\
   ssa_form fn /\ ALL_DISTINCT (MAP (\inst. inst.inst_id) (fn_insts fn)) /\
   ricf_src_alloca fn /\
   (ricf_event_copy e (EL b fn.fn_blocks)).inst_operands = [Var dst;Var sv;sz] /\
-  dfg_get_def (dfg_build_function fn)
-    (icf_assign_root (dfg_build_function fn) {} dst) = SOME di /\
+  icf_assign_root (icf_multi_defined_vars fn)
+    (dfg_build_function fn) {} dst = SOME root /\
+  dfg_get_def (dfg_build_function fn) root = SOME di /\
   icf_is_alloca di /\ MEM di (fn_insts fn) /\ di.inst_opcode = ALLOCA /\
-  di.inst_outputs = [icf_assign_root (dfg_build_function fn) {} dst] /\
+  di.inst_outputs = [root] /\
   dfg_get_def (dfg_build_function fn) sv = SOME ai /\
   MEM ai (fn_insts fn) /\ ai.inst_opcode = ALLOCA /\ ai.inst_outputs = [sv] /\
   fn_inst_wf fn /\ fn_inst_ids_distinct fn /\ occurrence_syntax_origin fn a H /\
@@ -37,6 +38,8 @@ Theorem ricf_history_selected_call_endpoints:
      EL k ops = Var sv /\ rma_is_readonly ctx0.icf_rma nm k)
 Proof
   strip_tac >>
+  `icf_assign_root {} (dfg_build_function fn) {} dst = SOME root` by
+    metis_tac[icf_assign_root_some_empty] >>
   `occurrence_allocas_ok B a s /\
    occurrence_env_ok (dimword (:256)) B (a::MAP (\u. u.of_owner) U) H G` by
     gvs[occurrence_annotation_ok_def] >>

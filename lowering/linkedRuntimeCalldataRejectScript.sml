@@ -30,7 +30,7 @@ Ancestors
   entryPtrSeamRegister selectedAcceptedFold allocaFrontierBound allocaFrontierRoom
   venomInstIdsProps venomMemDefs venomMemProps venomWf words
   vyperABIEntries defaultDispatchModsGetter dispatchedClassifierMods vyperReadOnlySyntax constSubstMods
-  gasShadowModuleDefs gasShadowState gasShadow selectorCompilerProps moduleLowering
+  gasOriginGhostSitePlacement gasShadowModuleDefs gasShadowState gasShadow selectorCompilerProps moduleLowering
   requestCutOracleClip[qualified] bodyFullIfExpReach[qualified]
   deployBodyReachability[qualified] extCallOracle[qualified] fragGasPath contextCodegenRel[qualified]
 Libs groupedRejectSlotsLib runtimeDefaultRejectSyntaxLib groupedRejectCutLib
@@ -2072,6 +2072,8 @@ Resume lower_vyper_runtime_unit_reverts_mods[grouped_rejection]:
             (alloca_frontier_inv unit.cu_context fn ARB seed <=> alloca_frontier_inv unit.cu_context fn ARB u)` by
               (irule calldataDynOwnedTheory.calldata_alloca_invariants_fields >> simp[NoAsms, Abbr `seed`]) >>
            conj_tac >> ASM_REWRITE_TAC []) >>
+        `unit_alloca_budget unit.cu_context < 2 ** 254` by
+          (irule lowering_context_ok_alloca_headroom >> first_assum ACCEPT_TAC) >>
         `alloca_room unit.cu_context fn seed` by
           drule_all_then ACCEPT_TAC registration_frontier_alloca_room >>
         `seed.vs_fmp = seed.vs_initial_fmp` by
@@ -2256,6 +2258,12 @@ Resume lower_vyper_runtime_unit_reverts_mods[grouped_rejection]:
               simp[NoAsms] >> first_assum ACCEPT_TAC) >>
            qpat_assum `!label bb. venomInst$lookup_block label fn.fn_blocks = SOME bb ==> _`
              (irule o SPEC_ALL) >> qexists `bb.bb_label` >> first_assum ACCEPT_TAC) >>
+        `ghost_sites_placed unit.cu_context Gu seed` by
+          (simp[NoAsms, Abbr `seed`, ghost_sites_placed_def] >>
+           pure_rewrite_tac [GSYM ghost_sites_placed_def] >>
+           qpat_assum `!D. gas_origin_ptr_path _ (start,FEMPTY,entry_taint) [] (OK u,Gu,tu)`
+             (qspec_then `ARB` (mp_then Any irule gas_origin_ptr_path_empty_ghost_sites_placed)) >>
+           rpt conj_tac >> first_assum ACCEPT_TAC) >>
         (let
            fun use pat k th = qpat_assum pat (mp_then Any k th)
          in

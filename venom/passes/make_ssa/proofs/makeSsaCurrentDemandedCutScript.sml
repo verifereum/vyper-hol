@@ -1,5 +1,6 @@
 Theory makeSsaCurrentDemandedCut
 Ancestors
+  makeSsaCurrentPlacementDefs
   makeSsaCurrentSingletonCut makeSsaCurrentPlacementCut makeSsaCurrentCutTokens
   makeSsaCurrentPlacement
   makeSsaCurrentSelectedLive makeSsaCurrentOccurrence makeSsaCurrentLastSite

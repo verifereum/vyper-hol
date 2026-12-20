@@ -230,6 +230,14 @@ Definition context_source_memory_writes_disjoint_def:
           r.sr_spill_end <= r.sr_spill_base)
       (source_memory_write_ranges inst vs)
 End
+
+Definition visit_memory_guard_def:
+  visit_memory_guard cpl inst s <=>
+    (is_terminator inst.inst_opcode /\ ~MEM inst.inst_opcode [RETURN; REVERT]) \/
+    (source_memory_reads_disjoint cpl inst s /\
+     context_source_memory_writes_disjoint cpl inst s)
+End
+
 (* The entry dispatcher must not return through the internal-call protocol. *)
 Definition entry_fn_no_ret_def:
   entry_fn_no_ret fn <=>

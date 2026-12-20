@@ -1790,6 +1790,7 @@ Theorem calldata_array_loop_entry_ptr:
       FLOOKUP HG x = FLOOKUP G x /\ op_taint u (Var x) = op_taint tn (Var x))
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
+  `CALLDATALOAD <> MLOAD` by simp[] >>
   drule_all (calldata_pos abi_decode_loop_array_trace) >> strip_tac >>
   rename1 `abi_decode_array_loop_init _ _ _ _ _ _ _ sa = (setup,sb)` >>
   `sb.cs_next_id <= sc.cs_next_id` by

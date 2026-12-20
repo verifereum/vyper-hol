@@ -22,7 +22,7 @@ Theorem bool_chain_full_singleton_mods_kept:
   fn_has_code sa sb func /\ fn_has_code shadow_sa shadow_sb shadow_func /\
   fn_inst_ids_distinct func /\ (!H. dead_lo_ok H (DF H) lo cenv cx) /\
   return_buf_frame d cenv sa s /\ alloca_history func s /\
-  (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
+  (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\ ghost_sites_placed ctx G s /\
   (!fn inst u. frag_reachable ctx func s fn inst u ==> dalloca_fmp_headroom inst u) /\
   (!H. valid_horizon cx st0 H es.storage_trace ==>
     stmt_state_rel H ctx func cenv cx es s /\ storage_well_formed_on cx es (FST H) /\
@@ -45,6 +45,7 @@ Theorem bool_chain_full_singleton_mods_kept:
       expr_post H ctx func cenv cx root es0 sa0 exit s0 ee (BoolV b) (Var rv) z /\
       z.vs_current_bb = exit.cs_current_bb /\ z.vs_inst_idx = LENGTH exit.cs_current_insts /\
       alloca_history func z /\ (ctx_has_dalloca ctx ==> allocas_below_fmp z) /\
+      ghost_sites_placed ctx Gz z /\
       s0.vs_alloca_next <= z.vs_alloca_next /\
       ghost_inv_at (DF H) lo d cenv cx ee Gz tf z /\
       ptr_val_ok cx (BaseT BoolT) (BoolV b) (Var rv) Gz tf z /\
@@ -81,6 +82,7 @@ Proof
     eval_operand op u = SOME (if b then 1w else 0w) /\
     u.vs_current_bb = sc.cs_current_bb /\ u.vs_inst_idx = LENGTH sc.cs_current_insts /\
     ~u.vs_halted /\ alloca_history func u /\ (ctx_has_dalloca ctx ==> allocas_below_fmp u) /\
+    ghost_sites_placed ctx G1 u /\
     s0.vs_alloca_next <= u.vs_alloca_next /\ ghost_inv_at (DF H) lo d cenv cx ee G1 tn1 u /\
     ptr_val_ok cx (BaseT BoolT) (BoolV b) op G1 tn1 u /\
     ghost_kept_at lo cenv es0 sa0 G0 tn0 s0 G1 tn1 /\
@@ -147,7 +149,7 @@ Theorem bool_chain_full_singleton_mods:
   fn_has_code sa sb func /\ fn_has_code shadow_sa shadow_sb shadow_func /\
   fn_inst_ids_distinct func /\ (!H. dead_lo_ok H (DF H) lo cenv cx) /\
   return_buf_frame d cenv sa s /\ alloca_history func s /\
-  (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
+  (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\ ghost_sites_placed ctx G s /\
   (!fn inst u. frag_reachable ctx func s fn inst u ==> dalloca_fmp_headroom inst u) /\
   (!H. valid_horizon cx st0 H es.storage_trace ==>
     stmt_state_rel H ctx func cenv cx es s /\ storage_well_formed_on cx es (FST H) /\
@@ -170,6 +172,7 @@ Theorem bool_chain_full_singleton_mods:
       expr_post H ctx func cenv cx root es0 sa0 exit s0 ee (BoolV b) (Var rv) z /\
       z.vs_current_bb = exit.cs_current_bb /\ z.vs_inst_idx = LENGTH exit.cs_current_insts /\
       alloca_history func z /\ (ctx_has_dalloca ctx ==> allocas_below_fmp z) /\
+      ghost_sites_placed ctx Gz z /\
       s0.vs_alloca_next <= z.vs_alloca_next /\
       ghost_inv_at (DF H) lo d cenv cx ee Gz tf z /\
       ptr_val_ok cx (BaseT BoolT) (BoolV b) (Var rv) Gz tf z /\

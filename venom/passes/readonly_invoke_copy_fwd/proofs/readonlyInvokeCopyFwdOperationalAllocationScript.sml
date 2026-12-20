@@ -96,7 +96,7 @@ QED
 (* All allocation guards are produced from history and live occurrences. *)
 Theorem ricf_history_guarded_fresh_alloca:
   vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\
-  ricf_cert_core D ids stk PG G tn fn sites maps targets G0 tn0 cur curs s t /\
+  ricf_cert_core (ctx_has_dalloca C) D ids stk PG G tn fn sites maps targets G0 tn0 cur curs s t /\
   ricf_heterogeneous_source_ledger vs C stk PG G tn fn inst s n a U B HP H ledger /\
   occurrence_natural_geometry lo a U B stk s /\
   ricf_global_support_origins vs C ctx0 a fn U stk B E /\
@@ -114,7 +114,7 @@ Theorem ricf_history_guarded_fresh_alloca:
   (a,inst.inst_id) NOTIN E /\
   step_inst_base inst s = OK (update_var out (n2w s.vs_alloca_next) u) /\
   step_inst_base inst t = OK (update_var out (n2w s.vs_alloca_next) v) /\
-  ricf_cert_core D ids stk PG
+  ricf_cert_core (ctx_has_dalloca C) D ids stk PG
     (ricf_effective_prov fn (update_var out (n2w s.vs_alloca_next) u)
       (set_prov G0 [out] (SOME (s.vs_alloca_next,w2n amount))))
     (ricf_effective_taint fn (update_var out (n2w s.vs_alloca_next) u)
@@ -131,6 +131,8 @@ Proof
   conj_tac >- metis_tac[ricf_alloca_support_fresh] >>
   `(s.vs_alloca_next,w2n amount) NOTIN FDOM sites` by
     metis_tac[ricf_alloca_map_fresh] >>
+  qpat_assum `~ctx_has_dalloca C`
+    (fn th => RULE_ASSUM_TAC (PURE_REWRITE_RULE [EQF_INTRO th]) >> assume_tac th) >>
   irule ricf_cert_alloca_fresh >> reverse conj_tac
   >- (simp[] >> qexistsl_tac [`G`,`tn`,`tn0`] >> simp[] >> metis_tac[]) >>
   match_mp_tac ricf_allocation_certificate_bounds >> metis_tac[]
@@ -206,7 +208,7 @@ Theorem ricf_operational_fresh_alloca:
   vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\ active_inst fn inst s /\
   inst.inst_opcode = ALLOCA /\ inst.inst_operands = [Lit amount] /\
   inst.inst_outputs = [out] /\ FLOOKUP s.vs_allocas inst.inst_id = NONE /\
-  ricf_cert_core D ids stk PG G tn fn sites maps targets G0 tn0 cur curs s t /\
+  ricf_cert_core (ctx_has_dalloca C) D ids stk PG G tn fn sites maps targets G0 tn0 cur curs s t /\
   ricf_heterogeneous_source_ledger vs C stk PG G tn fn inst s n a U B HP H ledger /\
   occurrence_natural_geometry lo a U B stk s /\
   ricf_global_support_origins vs C ctx0 a fn U stk B E /\
@@ -219,7 +221,7 @@ Theorem ricf_operational_fresh_alloca:
     ricf_support_agree (occurrence_sites_step a B inst u) E
       (step_taint inst s u tn) u v /\
     ricf_global_support_origins vs C ctx0 a fn U stk (occurrence_sites_step a B inst u) E /\
-    ricf_cert_core D ids stk PG (step_prov PG G inst u) (step_taint inst s u tn)
+    ricf_cert_core (ctx_has_dalloca C) D ids stk PG (step_prov PG G inst u) (step_taint inst s u tn)
       fn sites maps targets H1 tn1 cur curs u v /\
     (!next. active_inst fn next (u with vs_inst_idx := SUC s.vs_inst_idx) ==>
       ricf_heterogeneous_source_ledger vs C stk PG (step_prov PG G inst u)
@@ -244,10 +246,12 @@ Proof
       vs_alloca_next := t.vs_alloca_next+w2n amount|>` >>
   qabbrev_tac `un = tn0 with t_mem := tn0.t_mem UNION
     {i | s.vs_alloca_next <= i /\ i < s.vs_alloca_next+w2n amount}` >>
+  qpat_assum `~ctx_has_dalloca C`
+    (fn th => RULE_ASSUM_TAC (PURE_REWRITE_RULE [EQF_INTRO th]) >> assume_tac th) >>
   ` (a,inst.inst_id) NOTIN E /\
     step_inst_base inst s = OK (update_var out (n2w s.vs_alloca_next) us) /\
     step_inst_base inst t = OK (update_var out (n2w s.vs_alloca_next) ut) /\
-    ricf_cert_core D ids stk PG
+    ricf_cert_core (ctx_has_dalloca C) D ids stk PG
       (ricf_effective_prov fn (update_var out (n2w s.vs_alloca_next) us)
         (set_prov G0 [out] (SOME (s.vs_alloca_next,w2n amount))))
       (ricf_effective_taint fn (update_var out (n2w s.vs_alloca_next) us)

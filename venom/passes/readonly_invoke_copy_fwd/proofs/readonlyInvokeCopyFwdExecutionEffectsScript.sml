@@ -15,9 +15,9 @@ Ancestors
   finite_map list pred_set words
 
 Theorem ricf_opaque_frame_sstore[local]:
-  ricf_opaque_frame_agree fn D X sites PG G tn s t /\
+  ricf_opaque_frame_agree dyn fn D X sites PG G tn s t /\
   word_agree_except m x y ==>
-  ricf_opaque_frame_agree fn D X sites PG G
+  ricf_opaque_frame_agree dyn fn D X sites PG G
     (tn with t_stor := key_update tn.t_stor key m)
     (sstore key x s) (sstore key y t)
 Proof
@@ -27,9 +27,9 @@ Proof
 QED
 
 Theorem ricf_opaque_frame_tstore[local]:
-  ricf_opaque_frame_agree fn D X sites PG G tn s t /\
+  ricf_opaque_frame_agree dyn fn D X sites PG G tn s t /\
   word_agree_except m x y ==>
-  ricf_opaque_frame_agree fn D X sites PG G
+  ricf_opaque_frame_agree dyn fn D X sites PG G
     (tn with t_trans := key_update tn.t_trans key m)
     (tstore key x s) (tstore key y t)
 Proof
@@ -82,7 +82,7 @@ Proof
      qexists_tac `inst` >> fs[MEM] >>
      metis_tac[active_inst_mem_fn_insts]) >>
   `op_prov G vop = NONE` by metis_tac[MEM] >>
-  `ricf_opaque_frame_agree fn D (ircf_dead (ricf_original_copy_ids C) s stk)
+  `ricf_opaque_frame_agree (ctx_has_dalloca C) fn D (ircf_dead (ricf_original_copy_ids C) s stk)
     sites (ricf_complete_params PG s.vs_params) G tn s t` by
     fs[ricf_execution_invariant_def] >>
   drule_all (Q.INST [`op` |-> `vop`] ricf_opaque_frame_operand) >> strip_tac >>
@@ -155,25 +155,29 @@ Proof
   (simp[is_terminator_def, occurrence_sites_step_def, step_prov_def,
     set_prov_def, DRESTRICT_UNIV] >>
   fs[ricf_execution_invariant_def] >> gvs[] >> rpt conj_tac
-  >- (mp_tac (Q.INST [`X` |-> `ircf_dead (ricf_original_copy_ids C) s stk`,
+  >- (mp_tac (Q.INST [`dyn` |-> `F`,
+       `X` |-> `ircf_dead (ricf_original_copy_ids C) s stk`,
         `PG` |-> `ricf_complete_params PG s.vs_params`, `m` |-> `op_taint tn vop`]
         ricf_opaque_frame_sstore) >>
-      mp_tac (Q.INST [`X` |-> `ircf_dead (ricf_original_copy_ids C) s stk`,
+      mp_tac (Q.INST [`dyn` |-> `F`,
+       `X` |-> `ircf_dead (ricf_original_copy_ids C) s stk`,
         `PG` |-> `ricf_complete_params PG s.vs_params`, `m` |-> `op_taint tn vop`]
         ricf_opaque_frame_tstore) >>
       simp[] >> simp[sstore_def, tstore_def, ircf_dead_def])
   >- (fs[ricf_opaque_live_stack_agree_def] >> rpt strip_tac >>
-      qpat_x_assum `!j. _ ==> ricf_opaque_frame_agree _ _ _ _ _ _ _ _ _`
+      qpat_x_assum `!j. _ ==> ricf_opaque_frame_agree F _ _ _ _ _ _ _ _ _`
         (qspec_then `j` mp_tac) >> simp[] >> strip_tac >>
       first_x_assum (qspec_then `j` mp_tac) >> simp[] >> strip_tac >>
-      mp_tac (Q.INST [`fn` |-> `(EL j stk).cf_fn`,
+      mp_tac (Q.INST [`dyn` |-> `F`,
+       `fn` |-> `(EL j stk).cf_fn`,
         `X` |-> `ircf_dead (ricf_original_copy_ids C) (EL j stk).cf_state (DROP (SUC j) stk)`,
         `sites` |-> `EL j maps`, `PG` |-> `ricf_complete_params (EL j stk).cf_params (EL j stk).cf_state.vs_params`,
         `G` |-> `(EL j stk).cf_prov`, `tn` |-> `tn with t_var := (EL j stk).cf_tvar`,
         `s` |-> `merge_callee_state (EL j stk).cf_state s`,
         `t` |-> `merge_callee_state (EL j targets) t`,
         `m` |-> `op_taint tn vop`] ricf_opaque_frame_sstore) >>
-      mp_tac (Q.INST [`fn` |-> `(EL j stk).cf_fn`,
+      mp_tac (Q.INST [`dyn` |-> `F`,
+       `fn` |-> `(EL j stk).cf_fn`,
         `X` |-> `ircf_dead (ricf_original_copy_ids C) (EL j stk).cf_state (DROP (SUC j) stk)`,
         `sites` |-> `EL j maps`, `PG` |-> `ricf_complete_params (EL j stk).cf_params (EL j stk).cf_state.vs_params`,
         `G` |-> `(EL j stk).cf_prov`, `tn` |-> `tn with t_var := (EL j stk).cf_tvar`,

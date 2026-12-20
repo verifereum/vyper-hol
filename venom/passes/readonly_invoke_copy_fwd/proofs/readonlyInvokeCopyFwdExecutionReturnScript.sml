@@ -68,7 +68,7 @@ Theorem ricf_execution_ret_boundary:
   step_inst fuel C inst s = IntRet ret se ==>
   se = s /\ ret.iret_adopt_fmp = NONE /\
   step_inst fuel Ct inst t = IntRet ret t /\
-  ricf_opaque_live_stack_agree D (ricf_original_copy_ids C) tn maps stk targets s t /\
+  ricf_opaque_live_stack_agree (ctx_has_dalloca C) D (ricf_original_copy_ids C) tn maps stk targets s t /\
   ld_shared_agree D s.vs_call_ctx.cc_address tn s t /\
   s.vs_returndata = t.vs_returndata /\
   ircf_cross tn (ricf_phase_ranges 0 ledger) s t /\
@@ -78,7 +78,7 @@ Proof
   `frame_reachable F vs C stk PG G tn fn inst s` by
     (fs[ricf_execution_invariant_def, ricf_heterogeneous_source_ledger_def] >>
      metis_tac[occ_frame_reachable_projection]) >>
-  `ricf_opaque_frame_agree fn D (ircf_dead (ricf_original_copy_ids C) s stk)
+  `ricf_opaque_frame_agree (ctx_has_dalloca C) fn D (ircf_dead (ricf_original_copy_ids C) s stk)
     sites (ricf_complete_params PG s.vs_params) G tn s t` by
     fs[ricf_execution_invariant_def] >>
   drule_all ricf_opaque_ret_step >>

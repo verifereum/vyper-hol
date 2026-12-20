@@ -206,12 +206,25 @@ End
 
 Definition create_blueprint_dalloca_window_def:
   create_blueprint_dalloca_window fn i s <=>
-    ?bb prefix chunk suffix.
+    ?bb prefix chunk suffix target value salt offset code args_ptr args_len
+       size alloc_ptr args_dest result.
       lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
       bb.bb_instructions = prefix ++ chunk ++ suffix /\
       s.vs_inst_idx = LENGTH prefix + 1 /\
       i = EL 1 chunk /\
-      create_blueprint_dalloca_chunk chunk 1
+      ALL_DISTINCT
+        ([size; alloc_ptr; result] ++ if args_len = Lit 0w then [] else [args_dest]) /\
+      MAP (\j. (j.inst_opcode,j.inst_operands,j.inst_outputs)) chunk =
+        [(ADD,[code;args_len],[size]);
+         (DALLOCA,[Var size],[alloc_ptr]);
+         (EXTCODECOPY,[target;Var alloc_ptr;offset;code],[])] ++
+        (if args_len = Lit 0w then [] else
+           [(ADD,[Var alloc_ptr;code],[args_dest]);
+            (MCOPY,[Var args_dest;args_ptr;args_len],[])]) ++
+        [case salt of
+           NONE => (CREATE,[value;Var alloc_ptr;Var size],[result])
+         | SOME salt_op =>
+             (CREATE2,[value;Var alloc_ptr;Var size;salt_op],[result])]
 End
 
 Theorem create_blueprint_dalloca_chunk_parts:
@@ -239,24 +252,55 @@ QED
 
 Theorem create_blueprint_dalloca_window_parts:
   create_blueprint_dalloca_window fn i s ==>
-  ?bb chunk sum middle effect suffix.
+  ?bb middle effect suffix.
     lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
-    create_blueprint_dalloca_chunk chunk 1 /\
-    chunk = sum :: i :: (middle ++ [effect]) /\
     i.inst_opcode = DALLOCA /\ MEM effect.inst_opcode [CREATE; CREATE2] /\
     DROP s.vs_inst_idx bb.bb_instructions = (i :: middle) ++ effect :: suffix /\
     EVERY (\j. ~is_terminator j.inst_opcode /\ j.inst_opcode <> INVOKE /\
+               j.inst_opcode <> ASSERT /\
                ~MEM j.inst_opcode [DALLOCA; CALL; STATICCALL; DELEGATECALL;
-                                   CREATE; CREATE2]) middle
+                                   CREATE; CREATE2]) middle /\
+    (!ready after.
+      run_inst_seq (i :: middle) s = OK ready /\
+      step_inst_base effect ready = OK after ==>
+      ?op sz ws.
+        i.inst_operands = [op] /\ eval_operand op s = SOME sz /\
+        w2n sz <= 65536 /\ eval_operands effect.inst_operands ready = SOME ws /\
+        ?value salt.
+          (effect.inst_opcode = CREATE /\ ws = [value; s.vs_fmp; sz]) \/
+          (effect.inst_opcode = CREATE2 /\ ws = [value; s.vs_fmp; sz; salt]))
 Proof
-  rewrite_tac[create_blueprint_dalloca_window_def] >> strip_tac >>
-  drule create_blueprint_dalloca_chunk_parts >> strip_tac >>
-  `i = alloc` by gvs[] >>
-  qexistsl_tac [`bb`, `chunk`, `sum`, `middle`, `effect`, `suffix`] >>
-  simp[] >>
-  pure_rewrite_tac[GSYM listTheory.APPEND_ASSOC, APPEND] >>
-  pure_once_rewrite_tac[DROP_APPEND] >>
-  simp[DROP_LENGTH_TOO_LONG]
+  rw[create_blueprint_dalloca_window_def] >>
+  qexistsl_tac [`bb`, `TAKE (LENGTH chunk - 3) (DROP 2 chunk)`, `LAST chunk`, `suffix`] >>
+  Cases_on `salt` >> Cases_on `args_len = Lit 0w` >>
+  fs[MAP_EQ_CONS, MAP_EQ_NIL] >>
+  rpt BasicProvers.VAR_EQ_TAC >>
+  rpt (qpat_x_assum `_ = (j:instruction).inst_operands` (assume_tac o SYM)) >>
+  rpt (qpat_x_assum `_ = (j:instruction).inst_outputs` (assume_tac o SYM)) >>
+  (conj_tac
+   >- (PURE_REWRITE_TAC [GSYM APPEND_ASSOC, APPEND] >>
+       PURE_ONCE_REWRITE_TAC [DROP_APPEND] >> simp[DROP_LENGTH_TOO_LONG])) >>
+  simp[is_terminator_def] >>
+  rpt gen_tac >> strip_tac >>
+  qpat_x_assum `run_inst_seq _ _ = _` mp_tac >>
+  simp[run_inst_seq_def, step_inst_base_opcode_eqs,
+       exec_pure2_def, bind_outputs_def] >>
+  simp (memory_field_rewrites @ [eval_operand_def, lookup_var_update_var]) >>
+  simp[AllCaseEqs()] >> strip_tac >>
+  rpt BasicProvers.VAR_EQ_TAC >>
+  qpat_x_assum `step_inst_base _ _ = OK _` mp_tac >>
+  simp[step_inst_base_opcode_eqs, eval_operands_def, AllCaseEqs()] >> strip_tac >>
+  gvs (memory_field_rewrites @
+        map (SIMP_CONV (srw_ss()) [mcopy_def, write_memory_with_expansion_def])
+          [``(mcopy dst src len st).vs_vars``, ``(mcopy dst src len st).vs_fmp``,
+           ``(mcopy dst src len st).vs_call_ctx``] @
+        [eval_operands_def, eval_operand_def, lookup_var_def,
+         update_var_def, finite_mapTheory.FLOOKUP_UPDATE]) >>
+  drule dalloca_completed_create_size_bound >> strip_tac >>
+  rename1 `w2n allocated <= 65536` >>
+  qpat_assum `venomLayout$ceil32 _ <= 65536` mp_tac >>
+  mp_tac (Q.INST [`n` |-> `w2n (allocated:bytes32)`] venomLayoutTheory.ceil32_ge) >>
+  rpt (pop_assum kall_tac) >> decide_tac
 QED
 
 Theorem compile_create_blueprint_dalloca_chunk:
@@ -282,54 +326,4 @@ Proof
       comp_return_def, fresh_id_def, fresh_var_def, emit_def] >>
   PURE_REWRITE_TAC [emitted_insts_def, GSYM APPEND_ASSOC, DROP_LENGTH_APPEND] >>
   simp[DROP_LENGTH_APPEND]
-QED
-
-Theorem create_blueprint_dalloca_chunk_geometry:
-  create_blueprint_dalloca_chunk chunk 1 /\
-  chunk = sum :: alloc :: (middle ++ [effect]) /\
-  run_inst_seq (alloc :: middle) pre = OK ready /\
-  step_inst_base effect ready = OK after ==>
-  ?op sz ws.
-    alloc.inst_operands = [op] /\ eval_operand op pre = SOME sz /\
-    w2n sz <= 65536 /\
-    eval_operands effect.inst_operands ready = SOME ws /\
-    ?value salt.
-      (effect.inst_opcode = CREATE /\ ws = [value; pre.vs_fmp; sz]) \/
-      (effect.inst_opcode = CREATE2 /\ ws = [value; pre.vs_fmp; sz; salt])
-Proof
-  strip_tac >> drule (iffLR create_blueprint_dalloca_chunk_def) >>
-  strip_tac >>
-  SUBGOAL_THEN ``?body. sc.cs_current_insts = sn.cs_current_insts ++ body``
-    assume_tac
-  >- (drule emit_void_extends >> strip_tac >>
-     Cases_on `args_len = Lit 0w`
-     >- (fs[] >> goal_assum (drule_at Any)) >>
-     qpat_x_assum `if _ then _ else _` mp_tac >>
-     simp[compile_copy_memory_dynamic_def] >> strip_tac >>
-     qpat_assum `emit_op ADD [alloc_ptr;code] se = _`
-       (strip_assume_tac o MATCH_MP emit_op_extends) >>
-     qpat_assum `emit_void MCOPY _ _ = _`
-       (strip_assume_tac o MATCH_MP emit_void_extends) >>
-     qexists_tac `emitted_insts sn se ++ emitted_insts se sx ++
-                  emitted_insts sx sc` >>
-     pure_asm_rewrite_tac[GSYM listTheory.APPEND_ASSOC] >> REFL_TAC) >>
-  `emitted_insts sa sd = sum :: alloc :: (middle ++ [effect])` by
-    metis_tac[] >>
-  drule_all blueprint_dalloca_emission_slices >> strip_tac >>
-  `run_inst_seq (emitted_insts sm sc) pre = OK ready` by metis_tac[] >>
-  drule_all create_blueprint_allocation_geometry >> strip_tac >>
-  `run_inst_seq (emitted_insts sc sd) ready = OK after` by
-    (qpat_assum `[effect] = _` (fn th => REWRITE_TAC [GSYM th]) >>
-     simp[run_inst_seq_def]) >>
-  drule_all create_emit_completed_bound >> strip_tac >>
-  `sz' = sz` by fs[] >>
-  `w2n sz <= 65536` by
-    (irule arithmeticTheory.LESS_EQ_TRANS >>
-     qexists_tac `venomLayout$ceil32 (w2n sz)` >>
-     fs[venomLayoutTheory.ceil32_ge]) >>
-  qexistsl_tac [`size'`, `sz`] >>
-  Cases_on `salt` >> fs[] >>
-  qpat_x_assum `step_inst_base effect ready = OK after` mp_tac >>
-  simp[step_inst_base_opcode_eqs, AllCaseEqs(), eval_operands_def] >>
-  metis_tac[]
 QED

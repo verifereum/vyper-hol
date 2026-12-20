@@ -5,6 +5,7 @@ Ancestors
   groupedDefaultValueRejection groupedDefaultPassingExecution groupedDefaultBoundEntry
   groupedDefaultGuardedStart groupedDefaultCutTransport groupedEntryCut entryRejectCode
   runtimeDefaultRejectExpr fragObserverCodeProps
+  fragGasCallContext[qualified,ignore_grammar]
   fragGasPathPtr fragGasPath fragFuelRuntimeBody fragFuelRuntimePackage fragFuelCtx fragFuel fragFuelUnit
   loweringShapeDefs entryCodeOwnership emitHelperProps exprLoweringProps
   groupedDefaultArguments groupedDefaultSource groupedDefaultState groupedDefaultSyntax
@@ -378,6 +379,9 @@ Resume grouped_default_call_route[alloca]:
      qpat_assum `s.vs_initial_fmp = _` SUBST1_TAC >>
      qpat_assum `ctx_has_dalloca _ ==> unit_alloca_budget _ <= w2n vs.vs_initial_fmp /\ _`
        mp_tac >> simp_tac (srw_ss()) []) >>
+  `unit_alloca_budget ^ctx < 2 ** 254` by
+    metis_tac[registration_runtime_acceptance,
+              allocaFrontierRoomTheory.lowering_context_ok_alloca_headroom] >>
   `default_registration_resources ^ctx fn ARB 0 si v (tnv with t_mem := {})` by
     (irule grouped_default_registration_resources >> asm_simp_tac (srw_ss()) []) >>
   suspend "guarded_state"
@@ -430,6 +434,7 @@ Resume grouped_default_call_route[run_init]:
      pure_rewrite_tac[abi_entries_member] >> asm_rewrite_tac[]) >>
   `!D e. gas_origin_ptr_path F (D,0,e,^ctx,fn,[]) (^start,FEMPTY,entry_taint) [] (OK v,Gv,tnv)` by
     (qpat_assum `s = _` (fn eq => simp_tac bool_ss [GSYM eq]) >> first_assum ACCEPT_TAC) >>
+  `alloca_inv ^start` by (irule venomMemPropsTheory.alloca_inv_empty >> simp[]) >>
   mp_tac (Q.INST [`rp` |-> `rpolicy`, `raw` |-> `dflts`, `ds` |-> `^ds`, `ss` |-> `^ss`,
     `rr` |-> `^rr`, `s` |-> `v`, `es` |-> `ev`, `G` |-> `Gv`, `tn` |-> `tnv`,
     `a` |-> `astart`, `b` |-> `aend`, `sha` |-> `shsi`, `shb` |-> `shsb`, `site` |-> `ARB:instruction`]
@@ -584,7 +589,7 @@ Resume grouped_default_call_route[cut_path]:
      qpat_assum `gas_path_ptr F _ _ _ _ _ _ _ s _ _ _ (OK u)`
        (strip_assume_tac o SIMP_RULE bool_ss [] o MATCH_MP (SPEC_ALL gas_path_ptr_erase)) >>
      qpat_assum `gas_path _ _ s _ (OK u)`
-       (mp_tac o MATCH_MP (SPEC_ALL grouped_cut_call_ctx)) >>
+       (mp_tac o MATCH_MP (SPEC_ALL fragGasCallContextTheory.grouped_cut_call_ctx)) >>
      qpat_assum `s = _` (fn th => simp_tac (srw_ss()) [th])) >>
   suspend "cut_bounds"
 QED
