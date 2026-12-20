@@ -969,6 +969,7 @@ Proof
   drule_all asm_create_inner_terminal >> simp[step_eq_handle_step_inner, handle_def]
 QED
 
+
 Theorem asm_frame_create_failure_starved:
   asm_frame_prog_ok prog /\ asm_frame_rel prog data es0 a s /\
   a.as_pc < LENGTH prog /\

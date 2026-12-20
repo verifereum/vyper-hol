@@ -3,7 +3,7 @@ Ancestors
   asmFinalizerPrefixFrame asmFinalizerPrefixStatic asmFinalizerPrefixOwn
   codegenEntryRel codegenSymRel asmDataEnv asmSymBridge asmSymSem arithmetic
   asmRelocDataEnv asmSymOwnStep asmSymModeOwn asmSymForwardOwn asmSpliceOwn
-  fnPlanPlaceRevertPostamble asmSem
+  fnPlanPlaceRevertPostamble asmSem asmFrameRel
 
 val transport_own = ``asm_prefix_transport_own``;
 

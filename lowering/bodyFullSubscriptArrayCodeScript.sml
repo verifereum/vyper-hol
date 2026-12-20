@@ -412,7 +412,10 @@ Resume subscript_array_framed_code_full[after_base]:
               CONJ path o CONJ no_phi))))
      >> rpt strip_tac >>
      qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> _`
-       (drule_then strip_assume_tac) >> fs[vv_post_def])) >>
+       (drule_then strip_assume_tac) >>
+     qpat_assum `vv_post H ctx func cenv cx e1 _ _ _ _ mid _ _ s`
+       (MAP_EVERY assume_tac o CONJUNCTS o REWRITE_RULE [vv_post_def]) >>
+     rpt conj_tac >> first_assum ACCEPT_TAC)) >>
   strip_tac >>
   qmatch_assum_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ indexQ indexR` >>
   irule gas_outcome_full_mods_bind_all >> simp[] >> rpt conj_tac
@@ -921,9 +924,15 @@ Resume subscript_array_framed_code_full[dynamic_selection]:
     op_taint tnb (Var q) = op_taint tni (Var q)` by metis_tac[] >>
   `eval_operand p.ptr_operand ib = SOME w /\
    op_taint tnb p.ptr_operand = {} /\ op_prov Gb p.ptr_operand = NONE` by
-    (Cases_on `p.ptr_operand` >>
-     gvs[venomStateTheory.eval_operand_def, ptrDisciplineTheory.op_prov_def,
-         ptrDisciplineTheory.op_taint_def] >> metis_tac[]) >>
+    (qpat_assum `eval_operand p.ptr_operand it = SOME w` mp_tac >>
+     qpat_assum `op_taint tni p.ptr_operand = {}` mp_tac >>
+     qpat_assum `op_prov Gi p.ptr_operand = NONE` mp_tac >>
+     qpat_assum `!q. not_fresh_at st2 q ==> lookup_var q ib = lookup_var q it /\ _` mp_tac >>
+     qpat_assum `!q. p.ptr_operand = Var q ==> not_fresh_at st2 q` mp_tac >>
+     qpat_assum `!l. p.ptr_operand <> Label l` mp_tac >>
+     POP_ASSUM_LIST (K ALL_TAC) >> Cases_on `p.ptr_operand` >>
+     simp[venomStateTheory.eval_operand_def, ptrDisciplineTheory.op_prov_def,
+          ptrDisciplineTheory.op_taint_def] >> metis_tac[]) >>
   `eval_operand iop ib = SOME iw /\ op_taint tnb iop = {} /\ op_prov Gb iop = NONE` by
     (Cases_on `iop`
      >- (qpat_assum `eval_operand (Lit _) it = SOME iw`

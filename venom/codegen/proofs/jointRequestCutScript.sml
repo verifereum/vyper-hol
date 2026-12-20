@@ -22,6 +22,7 @@ Ancestors
   fmpStageBlockSimCode ptrSafeRun concretizePtrCoverageStaticMemReachability
   concretizePtrChronologicalHistory concretizeLayoutRequestRelations
   lowerDloadPtrRuntimeSupport[qualified,ignore_grammar]
+  venomRunBounded
 Libs
   stepInstBaseLib
 
@@ -264,7 +265,7 @@ Proof
   drule step_inst_base_no_intret >> simp[]
 QED
 
-Theorem joint_trace_decode_read_suffix[local]:
+Theorem joint_trace_decode_read_suffix:
   !j k. joint_trace vs0 C q0 es qs q /\ k <= j /\ j <= LENGTH es /\
   ALL_DISTINCT (fn_labels fn) /\
   EL k (q0::qs) = JointConfig stk PG G tn fn inst s oms om hs h /\
@@ -407,6 +408,21 @@ Proof
   simp[MEM] >> rpt strip_tac >>
   gvs[step_inst_non_invoke, step_inst_base_opcode_eqs, AllCaseEqs()] >>
   gvs[eval_operands_def]
+QED
+
+Theorem joint_trace_create_size_ok:
+  !vs C q0 evs qs qlast i stk PG G tn fn inst s oms om hs h.
+    joint_trace vs C q0 evs qs qlast /\ i < LENGTH evs /\
+    EL i (q0::qs) = JointConfig stk PG G tn fn inst s oms om hs h ==>
+    inst_create_size_ok inst s
+Proof
+  rpt gen_tac >> strip_tac >>
+  drule_all joint_trace_edge_at >> strip_tac >>
+  qpat_x_assum `joint_transition _ _ _ _` mp_tac >>
+  asm_rewrite_tac[] >>
+  simp[Once joint_transition_cases, inst_create_size_ok_def] >>
+  rpt strip_tac >> gvs[step_inst_non_invoke, step_inst_base_opcode_eqs] >>
+  gvs[exec_create_def, AllCaseEqs()]
 QED
 
 Theorem step_inst_request_outcomes:
@@ -641,6 +657,34 @@ Proof
   drule joint_history_trace >> metis_tac[]
 QED
 
+Theorem joint_trace_least_failing:
+  !vs0 ctx q0 evs qs q (P:joint_config -> bool) i.
+    joint_trace vs0 ctx q0 evs qs q /\ i <= LENGTH evs /\ ~P (EL i (q0::qs)) ==>
+    ?j0. j0 <= i /\ ~P (EL j0 (q0::qs)) /\
+      (!i'. i' < j0 ==> P (EL i' (q0::qs))) /\
+      joint_trace vs0 ctx q0 (TAKE j0 evs) (TAKE j0 qs) (EL j0 (q0::qs))
+Proof
+  rpt gen_tac >> strip_tac >>
+  qabbrev_tac `fails = \n. n <= i /\ ~P (EL n (q0::qs))` >>
+  `?j0. fails j0 /\ !m. m < j0 ==> ~fails m` by
+    (irule WOP >> qexists_tac `i` >> simp[Abbr `fails`]) >>
+  fs[Abbr `fails`] >>
+  qexists_tac `j0` >> simp[] >> conj_tac
+  >- (rpt strip_tac >>
+      `i' <= i` by decide_tac >>
+      first_x_assum (qspec_then `i'` mp_tac) >> simp[]) >>
+  `j0 <= LENGTH evs` by decide_tac >>
+  qpat_assum `joint_trace vs0 ctx q0 evs qs q`
+    (strip_assume_tac o REWRITE_RULE [joint_trace_def]) >>
+  drule_all joint_chain_split >>
+  disch_then (qx_choose_then `u` strip_assume_tac) >>
+  `EL j0 (q0::qs) = u` by
+    (qpat_assum `joint_chain ctx q0 (TAKE j0 evs) _ u`
+       (mp_tac o MATCH_MP joint_chain_endpoint) >>
+     simp[] >> Cases_on `j0` >> gvs[EL_TAKE]) >>
+  simp[joint_trace_def]
+QED
+
 (* The shorter trace fixes the same recorded prefix even when reachability
    was witnessed with different step fuels. *)
 Theorem joint_trace_endpoint_requests_prefix:
@@ -789,7 +833,7 @@ Proof
   >> drule step_inst_intret_requests >> drule bind_outputs_oracle >> simp[]
 QED
 
-Theorem joint_chain_recorded_oracle_drop[local]:
+Theorem joint_chain_recorded_oracle_drop:
   !es qs q r.
     (!rq rqs. record_request rq rqs = rqs ++ [rq]) /\
     joint_chain C q es qs r ==>

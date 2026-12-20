@@ -16,7 +16,7 @@ Proof
   simp[sym_with_pc_def]
 QED
 
-Theorem sym_step_own_move_ok[local]:
+Theorem sym_step_own_move_ok:
   inst <> AsmOp "JUMP" /\ inst <> AsmOp "JUMPI" /\
   sym_step_own p env own inst ss = SymOK a ==>
   sym_step_own p env own inst (sym_with_pc q ss) =

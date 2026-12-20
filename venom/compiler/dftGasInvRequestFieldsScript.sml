@@ -2,14 +2,14 @@
    when DFT completes a scheduled prefix. *)
 Theory dftGasInvRequestFields
 Ancestors
-  dftGasInvObservationOracle
-  dftGasInvExtraction dftGasInvFlexibleTrace dftGasInvCrossingProbe
+  dftGasInvCreateCrossing
+  dftGasInvExtraction dftGasInvTraceOrder dftGasInvFlexibleTrace dftGasInvCrossingProbe
   dftGasOracleDefs dftSsaPreserve
   dftRunRel dftScheduleOrder dftGasSimBoundary venomEffects venomExecSemantics
   venomExecProps venomExecProofs venomInstProofs oracleExecProps opcodeClass venomState venomInst
   pred_set list rich_list venomCallOracleDefs dftGasInvInversion
   dftGasInvResidualTrace dftGasInvPrefixRun dftGasInvReachSlice
-  dftStaticAbortExtension dftStructural dftCorrectness dftDefs passSharedDefs sorting
+  dftStaticAbortExtension dftStaticAbortTrace dftStructural dftCorrectness dftDefs passSharedDefs sorting
   staticAbortDefs
 Libs
   stepInstBaseLib
@@ -27,14 +27,16 @@ Theorem inv_ev_step_request_fields[local]:
   (~dft_must_order inst obs \/ ~dft_must_order obs inst) /\
   ev_step orc p d fuel C inst s = OK t ==>
   t.vs_memory = s.vs_memory /\ t.vs_accounts = s.vs_accounts /\
-  t.vs_transient = s.vs_transient /\ t.vs_call_ctx = s.vs_call_ctx
+  t.vs_transient = s.vs_transient /\ t.vs_call_ctx = s.vs_call_ctx /\
+  t.vs_requests = s.vs_requests /\ t.vs_outcomes = s.vs_outcomes
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   drule ext_call_reads_all >> strip_tac >>
   `Eff_MEMORY NOTIN write_effects inst.inst_opcode /\
     Eff_BALANCE NOTIN write_effects inst.inst_opcode /\
     Eff_STORAGE NOTIN write_effects inst.inst_opcode /\
-    Eff_TRANSIENT NOTIN write_effects inst.inst_opcode` by
+    Eff_TRANSIENT NOTIN write_effects inst.inst_opcode /\
+    Eff_RETURNDATA NOTIN write_effects inst.inst_opcode` by
     (gvs[dftScheduleOrderTheory.dft_must_order_def, all_effects_def, IN_DISJOINT] >>
      metis_tac[]) >>
   Cases_on `inst.inst_opcode = GAS`
@@ -42,11 +44,16 @@ Proof
   `step_inst fuel C inst s = OK t` by gvs[ev_step_def, step_inst_def] >>
   `~is_alloca_op inst.inst_opcode` by
     (Cases_on `inst.inst_opcode` >> gvs[is_alloca_op_def]) >>
+  `inst.inst_opcode <> CALL /\ inst.inst_opcode <> STATICCALL /\
+   inst.inst_opcode <> DELEGATECALL /\ inst.inst_opcode <> CREATE /\
+   inst.inst_opcode <> CREATE2` by
+    (Cases_on `inst.inst_opcode` >> gvs[write_effects_def, all_effects_def]) >>
+  drule_all step_inst_noninvoke_oracle >>
   metis_tac[write_effects_sound_memory, write_effects_sound_accounts,
             write_effects_sound_transient, step_inst_ok_preserves_call_ctx]
 QED
 
-Theorem inv_ev_ftrace_request_fields[local]:
+Theorem inv_ev_ftrace_request_fields:
   !xs s t.
     is_ext_call_op obs.inst_opcode /\
     EVERY (\i. i.inst_opcode <> ALLOCA /\ i.inst_opcode <> INVOKE /\
@@ -54,7 +61,8 @@ Theorem inv_ev_ftrace_request_fields[local]:
       (~dft_must_order i obs \/ ~dft_must_order obs i)) xs /\
     inv_ev_ftrace orc p d C xs s t ==>
     t.vs_memory = s.vs_memory /\ t.vs_accounts = s.vs_accounts /\
-    t.vs_transient = s.vs_transient /\ t.vs_call_ctx = s.vs_call_ctx
+    t.vs_transient = s.vs_transient /\ t.vs_call_ctx = s.vs_call_ctx /\
+    t.vs_requests = s.vs_requests /\ t.vs_outcomes = s.vs_outcomes
 Proof
   Induct >> simp[inv_ev_ftrace_def] >> rpt gen_tac >>
   disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
@@ -206,17 +214,17 @@ Proof
      `~is_terminator i.inst_opcode` by gvs[dftScheduleOrderTheory.dft_must_order_def] >>
      metis_tac[inv_external_call_invokes_ordered]) >>
   `u.vs_memory = sT.vs_memory /\ u.vs_accounts = sT.vs_accounts /\
-    u.vs_transient = sT.vs_transient /\ u.vs_call_ctx = sT.vs_call_ctx` by
+    u.vs_transient = sT.vs_transient /\ u.vs_call_ctx = sT.vs_call_ctx /\
+    u.vs_requests = sT.vs_requests /\ u.vs_outcomes = sT.vs_outcomes` by
     (mp_tac (Q.SPECL [`FILTER (\i. ~MEM i consumed) srcpre`, `sT`, `u`]
        (Q.INST [`C` |-> `ctx`] inv_ev_ftrace_request_fields)) >>
      simp[] >> metis_tac[inv_ev_trace_ftrace]) >>
   `u.vs_memory = sS.vs_memory /\ u.vs_accounts = sS.vs_accounts /\
-    u.vs_transient = sS.vs_transient /\ u.vs_call_ctx = sS.vs_call_ctx` by
+    u.vs_transient = sS.vs_transient /\ u.vs_call_ctx = sS.vs_call_ctx /\
+    u.vs_requests = sS.vs_requests /\ u.vs_outcomes = sS.vs_outcomes` by
     (mp_tac (Q.SPECL [`FILTER (\i. MEM i consumed) srcpost`, `sS`, `u`]
        (Q.INST [`C` |-> `ctx`] inv_ev_ftrace_request_fields)) >> simp[]) >>
-  `inv_memory_observation obs.inst_opcode` by
-    (Cases_on `obs.inst_opcode` >> gvs[inv_memory_observation_def, is_ext_call_op_def]) >>
-  drule_all inv_completed_observation_oracle >> simp[] >> metis_tac[]
+  drule_all inv_lookup_trailing_trace_frame >> strip_tac >> simp[] >> metis_tac[]
 QED
 
 Theorem inv_lookup_normalized_external_request_fields:
@@ -271,8 +279,16 @@ Proof
            (drule_all inv_static_ftrace_no_writes >> simp[EVERY_MEM, MEM_FILTER]) >>
          drule_at (Pat `dft_remaining_inv _ _ _ sT`)
            inv_remaining_trace_extension_no_static_writes >> simp[] >> metis_tac[]) >>
-     drule_at (Pat `dft_remaining_inv _ _ _ sT`) inv_remaining_trace_extension >>
-     simp[] >> metis_tac[]) >>
+     mp_tac (Q.SPECL [`FILTER (\i. ~MEM i consumed) srcpre`, `sT`]
+       (Q.INST [`y` |-> `obs`, `post` |-> `FILTER (\i. ~MEM i consumed) srcpost`,
+                `fuel` |-> `0`, `ctx` |-> `ctx`] inv_remaining_trace_extension)) >>
+     simp[] >> strip_tac >- metis_tac[] >>
+     `MEM x (FILTER (\i. ~MEM i consumed) srcpre)` by simp[] >>
+     `~dft_must_order x obs` by fs[EVERY_MEM] >>
+     mp_tac (Q.INST [`x` |-> `x`, `y` |-> `obs`] inv_create_external_effects) >>
+     simp[] >> strip_tac >>
+     fs[dftScheduleOrderTheory.dft_must_order_def, IN_DISJOINT] >>
+     metis_tac[IN_UNION]) >>
   `inv_ev_ftrace orc p d ctx
     (consumed ++ FILTER (\i. ~MEM i consumed) srcpre) s0 u` by
     metis_tac[inv_ev_trace_ftrace, inv_ev_ftrace_append] >>
