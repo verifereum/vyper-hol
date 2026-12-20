@@ -661,14 +661,15 @@ Proof
   cheat
 QED
 
-(* M across one splice, from a caller allocation: a member at the output
+(* M across one splice, from a caller pointer root (an allocation or a
+   pointer parameter): a member at the output
    is a member at the input, or the image of a callee member reached
    through the parameter bound to an argument that is a member.  No member
    flows back through a return: the callee's tracked values are no return
    operands (the row) and its comparison trees end in ISZERO, OR, ASSERT
    (the fact). *)
 Theorem m2v_addr_member_inline_caller:
-  !P caller callee site_id ist caller' ist' a ao v.
+  !P caller callee site_id ist caller' ist' ao v.
     wf_function caller /\ fn_inst_wf caller /\
     wf_function callee /\ fn_inst_wf callee /\
     o2_ptr_ok P caller /\ o2_ptr_ok P callee /\ param_layout_ok callee /\
@@ -677,7 +678,7 @@ Theorem m2v_addr_member_inline_caller:
            (MEM x j.inst_outputs \/ MEM (Var x) j.inst_operands) ==>
            !s. x <> STRCAT (inline_prefix ist.is_inline_count) s) /\
     inline_one_site caller callee site_id ist = SOME (caller',ist') /\
-    MEM a (fn_insts caller) /\ a.inst_opcode = ALLOCA /\ a.inst_outputs = [ao] /\
+    ao IN ptr_roots P caller /\
     m2v_addr_member 0 caller' ao v ==>
     m2v_addr_member 0 caller ao v \/
     ?call args k u pinst p v0.
