@@ -1108,6 +1108,8 @@ Theorem le_occ_memory_generated_range_kept:
       (!aid m. ml.ml_alloca = SOME (Allocation aid) /\
         allocation_is_dynamic ctx.lctx_dfg (Allocation aid) /\
         LENGTH (le_occ_visits pre) <= m /\ m <= LENGTH (le_occ_visits h) ==>
+        FLOOKUP (roots_at vs m).re_counts aid =
+          FLOOKUP (roots_at vs (LENGTH (le_occ_visits pre))).re_counts aid /\
         le_site_at ctx.lctx_dfg vs m aid =
           le_site_at ctx.lctx_dfg vs (LENGTH (le_occ_visits pre)) aid)
 Proof
@@ -1189,29 +1191,18 @@ Resume le_occ_memory_generated_range_kept[write]:
 QED
 
 Resume le_occ_memory_generated_range_kept[earlier_demand]:
-  qpat_assum `le_key_demanded ctx vs (LENGTH (le_occ_visits h)) key` mp_tac >>
-  `ml = load_key_to_memloc ctx.lctx_dfg ctx.lctx_bp ctx.lctx_addr_space key` by simp[] >>
-  PURE_REWRITE_TAC [le_key_demanded_def, GSYM (ASSUME
-    ``ml = load_key_to_memloc ctx.lctx_dfg ctx.lctx_bp ctx.lctx_addr_space key``)] >>
-  Cases_on `ml.ml_alloca` >> SIMP_TAC (srw_ss()) [] >>
-  rename1 `_ = SOME alloc` >> Cases_on `alloc` >>
-  rename1 `ml.ml_alloca = SOME (Allocation aid)` >>
-  SIMP_TAC (srw_ss()) [] >> strip_tac >> strip_tac >>
-  qpat_x_assum `allocation_is_dynamic _ _ ==> ?n j r. _`
-    (qx_choosel_then [`gen_count`, `use_visit`, `use_range`]
-      (map_every assume_tac o CONJUNCTS) o
-      (fn th => MP th (ASSUME ``allocation_is_dynamic ctx.lctx_dfg (Allocation aid)``))) >>
+  irule le_key_demanded_earlier_dynamic >>
+  qexists_tac `LENGTH (le_occ_visits h)` >>
+  rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+  qx_gen_tac `aid` >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  `ml.ml_alloca = SOME (Allocation aid)` by metis_tac[] >>
   qpat_assum `!aid m. _ ==> FLOOKUP _ _ = _ /\ _` (fn th =>
-    map_every (fn lemma => mp_tac lemma >>
-      impl_tac >- (rpt conj_tac >>
-        FIRST [REFL_TAC, first_assum ACCEPT_TAC, ACCEPT_TAC (Q.SPEC `LENGTH (le_occ_visits h)` LESS_EQ_REFL)]) >>
+    map_every (fn fact => mp_tac fact >>
+      impl_tac >- (rpt conj_tac >> FIRST [first_assum ACCEPT_TAC, simp[]]) >>
       disch_then (assume_tac o CONJUNCT1))
       [Q.SPECL [`aid`, `LENGTH (le_occ_visits earlier)`] th,
        Q.SPECL [`aid`, `LENGTH (le_occ_visits h)`] th]) >>
-  qexistsl_tac [`gen_count`, `use_visit`, `use_range`] >>
-  rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
-  >- metis_tac[] >>
-  metis_tac[LESS_EQ_TRANS]
+  metis_tac[]
 QED
 Finalise le_occ_memory_generated_range_kept
 
@@ -1277,6 +1268,7 @@ Theorem le_memory_join_witness:
   1 < LENGTH ops /\ h = pre ++ PhiOcc join u p :: suffix /\
   join.bb_label = find_join_block (cfg_analyze fn) {} s.vs_current_bb /\
   (!b x y. MEM (PhiOcc b x y) suffix ==> b.bb_label <> join.bb_label) ==>
+  le_key_demanded ctx vs (LENGTH (le_occ_visits pre)) key /\
   ?a. le_key_address_at (le_occ_site ctx.lctx_dfg fn h s) AddrSp_Memory key s = SOME a /\
       le_key_address_at (le_occ_site ctx.lctx_dfg fn pre u) AddrSp_Memory key u = SOME a /\
       a < dimword (:256) /\
@@ -1305,6 +1297,7 @@ Proof
     le_occ_memory_generated_range_kept) >>
   impl_tac >- (rpt conj_tac >> FIRST [first_assum ACCEPT_TAC, simp[Abbr `g`, Abbr `ml`]]) >>
   disch_then (qx_choose_then `w` (map_every assume_tac o CONJUNCTS)) >>
+  conj_tac >- suspend "demand" >>
   `!v. key = LK_Op (Var v) ==>
     EVERY (\q. v NOTIN le_occ_writes q) (mid ++ PhiOcc join u p :: suffix)` by
     metis_tac[le_retained_key_suffix_no_write] >>
@@ -1334,6 +1327,28 @@ Resume le_memory_join_witness[location]:
   impl_tac >- (rpt conj_tac >> FIRST [first_assum ACCEPT_TAC, metis_tac[markerTheory.Abbrev_def]]) >>
   metis_tac[markerTheory.Abbrev_def]
 QED
+Resume le_memory_join_witness[demand]:
+  `LENGTH (le_occ_visits front) <= LENGTH (le_occ_visits pre) /\
+   LENGTH (le_occ_visits pre) <= LENGTH (le_occ_visits h) /\
+   LENGTH (le_occ_visits front) <= LENGTH (le_occ_visits h)` by
+    simp[Abbr `g`, o2HistoryTraceBridgeTheory.le_occ_visits_append, o2HistoryTraceBridgeTheory.le_occ_visits_def] >>
+  mp_tac (Q.INST [`k` |-> `LENGTH (le_occ_visits pre)`,
+    `j` |-> `LENGTH (le_occ_visits h)`] le_key_demanded_earlier_dynamic) >>
+  impl_tac
+  >- (conj_tac >- first_assum ACCEPT_TAC >>
+      conj_tac >- first_assum ACCEPT_TAC >>
+      qx_gen_tac `aid` >> disch_then (map_every assume_tac o CONJUNCTS) >>
+      `ml.ml_alloca = SOME (Allocation aid)` by metis_tac[markerTheory.Abbrev_def] >>
+      qpat_assum `!aid m. _ ==> FLOOKUP _ _ = _ /\ _` (fn th =>
+        map_every (fn fact => mp_tac fact >>
+          impl_tac >- (rpt conj_tac >> FIRST [first_assum ACCEPT_TAC, ACCEPT_TAC (Q.SPEC `LENGTH (le_occ_visits h)` LESS_EQ_REFL)]) >>
+          disch_then (assume_tac o CONJUNCT1))
+          [Q.SPECL [`aid`, `LENGTH (le_occ_visits pre)`] th,
+           Q.SPECL [`aid`, `LENGTH (le_occ_visits h)`] th]) >>
+      metis_tac[]) >>
+  simp[]
+QED
+
 Finalise le_memory_join_witness
 
 Theorem le_memory_predecessor_witness:

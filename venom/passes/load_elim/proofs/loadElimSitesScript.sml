@@ -411,10 +411,10 @@ Definition le_key_demanded_def:
         else T
 End
 
-Theorem le_key_demanded_earlier:
+Theorem le_key_demanded_earlier_dynamic:
   k <= j /\ le_key_demanded ctx vs j key /\
   (!aid. (load_key_to_memloc ctx.lctx_dfg ctx.lctx_bp ctx.lctx_addr_space key).ml_alloca =
-         SOME (Allocation aid) ==>
+         SOME (Allocation aid) /\ allocation_is_dynamic ctx.lctx_dfg (Allocation aid) ==>
     FLOOKUP (roots_at vs k).re_counts aid = FLOOKUP (roots_at vs j).re_counts aid) ==>
   le_key_demanded ctx vs k key
 Proof
@@ -423,6 +423,16 @@ Proof
   rename1 `_ = SOME alloc` >> Cases_on `alloc` >>
   simp[le_key_demanded_def] >>
   metis_tac[LESS_EQ_TRANS]
+QED
+
+Theorem le_key_demanded_earlier:
+  k <= j /\ le_key_demanded ctx vs j key /\
+  (!aid. (load_key_to_memloc ctx.lctx_dfg ctx.lctx_bp ctx.lctx_addr_space key).ml_alloca =
+         SOME (Allocation aid) ==>
+    FLOOKUP (roots_at vs k).re_counts aid = FLOOKUP (roots_at vs j).re_counts aid) ==>
+  le_key_demanded ctx vs k key
+Proof
+  metis_tac[le_key_demanded_earlier_dynamic]
 QED
 
 Theorem le_key_demanded_append:
