@@ -1,7 +1,7 @@
 Theory o2ScfgDjumpLayout
 Ancestors
   o2ScfgDjumpStickyShape o2UnitShapeDefs simplifyCfgWffn
-  o2DataLayout o2DataLayoutProofs o2ScfgDjumpInvariantDefs o2ScfgDjumpWitnessSteps simplifyCfgLabelProps
+  o2DataLabelRefs o2DataLayout o2DataLayoutProofs o2ScfgDjumpInvariantDefs o2ScfgDjumpWitnessSteps simplifyCfgLabelProps
   simplifyCfgStruct simplifyCfgDefs o1PassContract venomPassDispatcher
   venomCompilerWf unitLabelMapIdentity venomInst venomWf list rich_list
 
@@ -36,14 +36,6 @@ Proof
   metis_tac[MEM_FLAT, MEM_MAP]
 QED
 
-Triviality relabel_absent_source:
-  !rels. ~MEM l (MAP FST rels) ==> relabel_label rels l = l
-Proof
-  Induct >- simp[] >>
-  Cases_on `h` >> simp[Once relabel_label_def] >>
-  pure_rewrite_tac[GSYM relabel_label_def] >> simp[]
-QED
-
 Theorem simplify_cfg_resolved_relabel_sources:
   fn_pass_step rp (CFP_Simple VP_SimplifyCFG) observed s fn out /\
   wf_function fn /\ resolve_label_map out.fpo_label_map = SOME resolved ==>
@@ -70,7 +62,7 @@ Theorem simplify_cfg_relabels_fix_foreign_djmp_target:
 Proof
   strip_tac >> drule_all simplify_cfg_resolved_relabel_sources >> strip_tac >>
   drule_all djmp_listed_label_local >> strip_tac >>
-  irule relabel_absent_source >> fs[unit_labels_wf_def, unit_label_namespace_def] >>
+  irule relabel_label_avoids_sources >> fs[unit_labels_wf_def, unit_label_namespace_def] >>
   metis_tac[djmp_label_owner]
 QED
 
@@ -92,7 +84,7 @@ Theorem simplify_cfg_flat_relabels_fix_data_refs:
 Proof
   rpt strip_tac >>
   qpat_x_assum `!l. MEM l _ ==> _` drule >> strip_tac >>
-  irule relabel_absent_source >> CCONTR_TAC >>
+  irule relabel_label_avoids_sources >> CCONTR_TAC >>
   fs[MEM_MAP, MEM_FLAT, pairTheory.EXISTS_PROD, PULL_EXISTS] >> gvs[MEM_APPEND] >>
   qpat_x_assum `LIST_REL _ _ _` (mp_tac o REWRITE_RULE [LIST_REL_EL_EQN]) >>
   strip_tac >>

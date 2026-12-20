@@ -1,5 +1,6 @@
 Theory o2ContractCfgNormCursorProjection
 Ancestors
+  o2DataLabelRefs
   o2CfgNormShape o2DataLayout o2CfgNormCut o2CfgNormOneSplit
   o2CfgNormFrameObservations unitTransformDefs
   o2ContractCfgNormCursors o1ContractCfgNorm cfgNormSupplySim cfgNormDefs

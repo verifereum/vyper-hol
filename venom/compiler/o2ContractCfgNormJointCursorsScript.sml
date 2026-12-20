@@ -1,5 +1,6 @@
 Theory o2ContractCfgNormJointCursors
 Ancestors
+  o2DataLabelRefs
   o2CfgNormShape o2DataLayout
   o2ContractCfgNormCursors
   o1ContractCfgNorm o1PassContract o1PassLift

@@ -210,9 +210,9 @@ Theorem chain_facts_zero:
 Proof
   strip_tac >> irule stage_ctx_zero >> conj_tac
   >- (qx_gen_tac `i` >> disch_tac >> first_x_assum drule >>
-      rewrite_tac[chain_facts_def] >> strip_tac >>
+      rewrite_tac[chain_facts_def, chain_facts_at_def] >> strip_tac >>
       drule fn_chain_length >> Cases_on `FST (EL i chains)` >> simp[]) >>
-  conj_tac >- (rpt strip_tac >> first_x_assum drule >> simp[chain_facts_def]) >>
+  conj_tac >- (rpt strip_tac >> first_x_assum drule >> simp[chain_facts_def, chain_facts_at_def]) >>
   simp[]
 QED
 

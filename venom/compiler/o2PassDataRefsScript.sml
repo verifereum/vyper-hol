@@ -1,6 +1,6 @@
 Theory o2PassDataRefs
 Ancestors
-  o2DataLayout o2PassContract o1PassContract unitShapeDefs unitLabelMap irSupply
+  o2DataLabelRefs o2PassContract o1PassContract unitShapeDefs unitLabelMap irSupply
   venomInst venomPassDispatcher list
 
 Definition pass_data_refs_ok_def:

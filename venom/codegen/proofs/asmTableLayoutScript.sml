@@ -61,7 +61,7 @@ Proof
   first_x_assum (qspec_then `j` mp_tac) >> simp[]
 QED
 
-Triviality table_header_offset:
+Theorem table_header_offset:
   asm_static_wf_tbl p /\ data_headers_distinct p /\
   p = pre ++ AsmDataHeader h :: rest ==>
   FLOOKUP (SND (compute_label_offsets p)) h = SOME (SUM (MAP asm_inst_size pre))
@@ -108,6 +108,40 @@ Proof
      simp[EL_APPEND2, EL_APPEND1, LENGTH_APPEND]) >>
   `FILTER is_data_inst middle = middle` by simp[FILTER_EQ_ID] >>
   qexistsl_tac [`pre`, `middle`, `post`] >> fs[]
+QED
+
+Theorem asm_section_slice:
+  asm_encoding_wf prog /\ prog = pre ++ section ++ post /\
+  isPREFIX (assemble prog) own /\ off = SUM (MAP asm_inst_size pre) /\
+  bytes = FLAT (MAP (encode_inst (SND (compute_label_offsets prog))) section) ==>
+  off + LENGTH bytes <= LENGTH own /\
+  TAKE (LENGTH bytes) (DROP off own) = bytes
+Proof
+  strip_tac >>
+  qabbrev_tac `offsets = SND (compute_label_offsets prog)` >>
+  qabbrev_tac `prefix = FLAT (MAP (encode_inst offsets) pre)` >>
+  `!i. i < LENGTH pre ==>
+       LENGTH (encode_inst offsets (EL i pre)) = asm_inst_size (EL i pre)` by
+    (rpt strip_tac >> irule ewi_length >>
+     `i < LENGTH prog /\ EL i prog = EL i pre` by
+       (qpat_assum `prog = _` (fn th => REWRITE_TAC [th]) >> simp[EL_APPEND1]) >>
+     drule_all asm_encoding_wf_el >> simp[Abbr `offsets`]) >>
+  `LENGTH prefix = off` by
+    (simp[Abbr `prefix`, LENGTH_FLAT, MAP_MAP_o] >>
+     AP_TERM_TAC >> irule MAP_CONG >> simp[MEM_EL, PULL_EXISTS]) >>
+  `assemble prog = FLAT (MAP (encode_inst offsets) prog)` by
+    (Cases_on `compute_label_offsets prog` >> simp[assemble_def, Abbr `offsets`]) >>
+  `assemble prog = prefix ++ bytes ++ FLAT (MAP (encode_inst offsets) post)` by
+    (qpat_x_assum `assemble prog = FLAT _` SUBST1_TAC >>
+     qpat_assum `prog = _` (fn th => ONCE_REWRITE_TAC [th]) >>
+     simp[Abbr `prefix`, MAP_APPEND, FLAT_APPEND]) >>
+  qpat_x_assum `isPREFIX _ _` (mp_tac o REWRITE_RULE [IS_PREFIX_APPEND]) >>
+  disch_then (qx_choose_then `suffix` (fn th => PURE_REWRITE_TAC [th])) >>
+  qpat_x_assum `assemble prog = FLAT _` kall_tac >>
+  qpat_assum `assemble prog = _` (fn th => PURE_REWRITE_TAC [th]) >>
+  qpat_assum `LENGTH prefix = off` (fn th => PURE_REWRITE_TAC [GSYM th]) >>
+  PURE_REWRITE_TAC [GSYM APPEND_ASSOC, DROP_LENGTH_APPEND, TAKE_LENGTH_APPEND] >>
+  simp[]
 QED
 
 Theorem asm_table_slot_bytes:
@@ -164,7 +198,7 @@ Proof
   gvs[DROP_APPEND, TAKE_APPEND1, symbol_size_def]
 QED
 
-Theorem data_headers_distinct_cons[local]:
+Theorem data_headers_distinct_cons:
   data_headers_distinct (i::p) <=>
     data_headers_distinct p /\ (!h. i = AsmDataHeader h ==> ~MEM i p)
 Proof
