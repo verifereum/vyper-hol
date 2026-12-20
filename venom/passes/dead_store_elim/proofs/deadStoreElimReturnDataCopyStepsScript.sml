@@ -77,14 +77,14 @@ Theorem dse_local_agrees_returndatacopy_step:
   inst.inst_opcode = RETURNDATACOPY /\ dse_local_agrees sp P s t /\
   dse_pending_at cfg bp sp fn bb s.vs_inst_idx P s /\
   get_instruction bb s.vs_inst_idx = SOME inst /\
-  alloca_inv s /\ bp_ptr_sound bp s /\
-  bp_accesses_in_own_alloca bp inst s /\ step_inst fuel ctx inst s = OK s1 ==>
+  alloca_inv s /\ ((bp_ptr_sound bp s /\ bp_accesses_in_own_alloca bp inst s) \/
+   sp <> AddrSp_Memory) /\ step_inst fuel ctx inst s = OK s1 ==>
   ?P1 t1. step_inst fuel ctx inst t = OK t1 /\
     dse_local_agrees sp P1 (s1 with vs_inst_idx := SUC s.vs_inst_idx)
       (t1 with vs_inst_idx := SUC t.vs_inst_idx) /\
     dse_pending_at cfg bp sp fn bb (SUC s.vs_inst_idx) P1 s1
 Proof
-  strip_tac >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
   `EL s.vs_inst_idx bb.bb_instructions = inst` by
     fs[get_instruction_def, AllCaseEqs()] >>
   drule_all dse_returndatacopy_ok_shape >> strip_tac >>

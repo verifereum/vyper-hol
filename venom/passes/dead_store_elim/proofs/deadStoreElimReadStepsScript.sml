@@ -56,11 +56,11 @@ Theorem dse_key_load_read_region:
   !dfg.
     ((inst.inst_opcode = SLOAD /\ sp = AddrSp_Storage) \/
      (inst.inst_opcode = TLOAD /\ sp = AddrSp_Transient)) /\
-    inst.inst_operands = [op] /\ bp_ptr_sound bp s /\
-    bp_accesses_in_own_alloca bp inst s /\ eval_operand op s = SOME w ==>
+    inst.inst_operands = [op] /\ ((bp_ptr_sound bp s /\ bp_accesses_in_own_alloca bp inst s) \/
+     (!v. op = Var v ==> bp_get_ptrs bp v = [])) /\ eval_operand op s = SOME w ==>
     dse_region_matches (bp_get_read_location dfg bp inst sp) s (w2n w) 1
 Proof
-  gen_tac >> strip_tac >>
+  gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
   `bp_get_read_location dfg bp inst sp =
     bp_segment_from_ops dfg bp
       <|iao_ofst := op; iao_size := SOME (Lit 1w);
@@ -125,8 +125,8 @@ Theorem dse_local_agrees_key_load:
   idx < LENGTH bb.bb_instructions /\ EL idx bb.bb_instructions = inst /\
   ((inst.inst_opcode = SLOAD /\ readsp = AddrSp_Storage) \/
    (inst.inst_opcode = TLOAD /\ readsp = AddrSp_Transient)) /\
-  inst.inst_operands = [op] /\ alloca_inv s /\ bp_ptr_sound bp s /\
-  bp_accesses_in_own_alloca bp inst s /\ eval_operand op s = SOME w ==>
+  inst.inst_operands = [op] /\ alloca_inv s /\ ((bp_ptr_sound bp s /\ bp_accesses_in_own_alloca bp inst s) \/
+     (!v. op = Var v ==> bp_get_ptrs bp v = [])) /\ eval_operand op s = SOME w ==>
   (if readsp = AddrSp_Storage then sload w s else tload w s) =
   (if readsp = AddrSp_Storage then sload w t else tload w t)
 Proof
@@ -199,15 +199,24 @@ Theorem dse_local_agrees_load_value:
   dse_local_agrees sp P s t /\
   dse_pending_at cfg bp sp fn bb idx P s /\
   idx < LENGTH bb.bb_instructions /\ EL idx bb.bb_instructions = inst /\
-  inst.inst_operands = [op] /\ alloca_inv s /\ bp_ptr_sound bp s /\
-  bp_accesses_in_own_alloca bp inst s /\ eval_operand op s = SOME w ==>
+  inst.inst_operands = [op] /\ alloca_inv s /\ ((bp_ptr_sound bp s /\ bp_accesses_in_own_alloca bp inst s) \/
+   (sp <> AddrSp_Memory /\
+    (!v rest. inst.inst_opcode IN {SLOAD; TLOAD} /\
+       inst.inst_operands = Var v::rest ==> bp_get_ptrs bp v = []))) /\ eval_operand op s = SOME w ==>
   (if inst.inst_opcode = MLOAD then mload (w2n w) s
    else if inst.inst_opcode = SLOAD then sload w s else tload w s) =
   (if inst.inst_opcode = MLOAD then mload (w2n w) t
    else if inst.inst_opcode = SLOAD then sload w t else tload w t)
 Proof
-  strip_tac >> Cases_on `inst.inst_opcode = MLOAD`
-  >- (simp[] >> irule dse_local_agrees_mload >> metis_tac[]) >>
+  disch_then (map_every assume_tac o CONJUNCTS) >> Cases_on `inst.inst_opcode = MLOAD`
+  >- (Cases_on `sp = AddrSp_Memory`
+      >- (simp[] >> irule dse_local_agrees_mload >> metis_tac[]) >>
+      fs[dse_local_agrees_def, dse_pending_space_def, dse_equiv_def, mload_def]) >>
+  `inst.inst_opcode IN {SLOAD; TLOAD}` by fs[] >>
+  Q.SUBGOAL_THEN `(bp_ptr_sound bp s /\ bp_accesses_in_own_alloca bp inst s) \/
+    (!v. op = Var v ==> bp_get_ptrs bp v = [])` assume_tac
+  >- (qpat_x_assum `_ \/ (sp <> AddrSp_Memory /\ _)` mp_tac >>
+      strip_tac >> simp[] >> rpt strip_tac >> metis_tac[]) >>
   Cases_on `inst.inst_opcode = SLOAD` >> simp[]
   >- (drule dse_local_agrees_key_load >>
       disch_then (qspecl_then [`w`, `AddrSp_Storage`] mp_tac) >>
@@ -223,14 +232,16 @@ Theorem dse_local_agrees_load_step:
   dse_local_agrees sp P s t /\
   dse_pending_at cfg bp sp fn bb s.vs_inst_idx P s /\
   get_instruction bb s.vs_inst_idx = SOME inst /\
-  alloca_inv s /\ bp_ptr_sound bp s /\
-  bp_accesses_in_own_alloca bp inst s /\ step_inst fuel ctx inst s = OK s1 ==>
+  alloca_inv s /\ ((bp_ptr_sound bp s /\ bp_accesses_in_own_alloca bp inst s) \/
+   (sp <> AddrSp_Memory /\
+    (!v rest. inst.inst_opcode IN {SLOAD; TLOAD} /\
+       inst.inst_operands = Var v::rest ==> bp_get_ptrs bp v = []))) /\ step_inst fuel ctx inst s = OK s1 ==>
   ?t1. step_inst fuel ctx inst t = OK t1 /\
     dse_local_agrees sp P (s1 with vs_inst_idx := SUC s.vs_inst_idx)
       (t1 with vs_inst_idx := SUC t.vs_inst_idx) /\
     dse_pending_at cfg bp sp fn bb (SUC s.vs_inst_idx) P s1
 Proof
-  strip_tac >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
   `s.vs_inst_idx < LENGTH bb.bb_instructions /\
    EL s.vs_inst_idx bb.bb_instructions = inst` by
     fs[get_instruction_def, AllCaseEqs()] >>
