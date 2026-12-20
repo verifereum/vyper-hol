@@ -60,7 +60,8 @@ Theorem load_elim_function_correct_proof:
        (inst.inst_opcode = ALLOCA \/ inst.inst_opcode = DALLOCA \/
         inst.inst_opcode = BUMP) /\
        inst.inst_outputs = out::rest ==> out IN R) /\
-    (* No tracked memory pointer is the address operand of a non-memory load or store. *)
+    (* no tracked memory pointer is the address operand of a storage, transient,
+       calldata or data-section load or store *)
     non_mem_addr_ok fn R /\
     (* No tracked memory pointer is stored as the value of an MSTORE. *)
     non_ptr_store_ok fn R /\
