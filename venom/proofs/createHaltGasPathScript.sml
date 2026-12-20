@@ -114,10 +114,6 @@ Proof
   simp[gas_count_suffix_def, next_inst_def]
 QED
 
-Overload gas_count_between[local] =
-  ``\bb s j. LENGTH (FILTER (\i. i.inst_opcode = GAS)
-               (TAKE (j - s.vs_inst_idx) (DROP s.vs_inst_idx bb.bb_instructions)))``
-
 
 Overload append_readings[local] =
   ``\pad (s:venom_state). s with vs_gas_readings := s.vs_gas_readings ++ pad``

@@ -9,7 +9,7 @@ Ancestors
   contextCodegenRel jointRequestCut venomEffects venomExecSemantics venomExecProofs venomWf venomInst venomState list sorting pred_set
 
 (* A reached scheduled call uses the same request fields in the original
-   order. The static branch excludes a preceding write in this block. *)
+   order. Static-abort opcodes cannot cross the call. *)
 Theorem request_cut_dft_external_fields:
   LIST_REL (\fn fn'. fn' = dft_fn fn) C.ctx_functions C'.ctx_functions /\
   LIST_REL dft_fn_rel C.ctx_functions C'.ctx_functions /\
@@ -31,12 +31,6 @@ Proof
   drule_all inv_observation_normalized_setup >>
   disch_then (qx_choosel_then [`fn`,`s0`,`start`,`bb`,`bb'`,`pseudos`,
     `srcpre`,`srcpost`,`consumed`,`later`] strip_assume_tac) >>
-  drule_all inv_lookup_call_crossings >> strip_tac >>
-  `FILTER (\i. ~MEM i consumed /\ MEM i.inst_opcode [CREATE; CREATE2]) srcpre = [] /\
-   FILTER (\i. MEM i consumed /\ MEM i.inst_opcode [CREATE; CREATE2]) srcpost = []` by
-    (fs[FILTER_EQ_NIL, EVERY_MEM, MEM_FILTER] >> rpt strip_tac >>
-     imp_res_tac inv_create_external_effects >>
-     fs[dft_gas_swap_pair_def, effects_independent_def, IN_DISJOINT] >> metis_tac[]) >>
   `ALL_DISTINCT (consumed ++ inst::later)` by metis_tac[ALL_DISTINCT_PERM] >>
   `ALL_DISTINCT consumed /\ ~MEM inst consumed` by
     (fs[ALL_DISTINCT_APPEND] >> metis_tac[]) >>
@@ -51,23 +45,15 @@ Proof
     (FILTER (\i. ~MEM i consumed) srcpre ++
       inst::FILTER (\i. ~MEM i consumed) srcpost) t` by
     (drule_all inv_ftrace_remaining >> simp[FILTER_APPEND_DISTRIB]) >>
+  `EVERY (\i. ~static_abort_terminal_opcode i.inst_opcode)
+    (FILTER (\i. ~MEM i consumed) srcpre)` by
+    (fs[EVERY_MEM] >> metis_tac[external_static_write_must_order]) >>
   `?u. inv_ev_trace orc p d 0 C (FILTER (\i. ~MEM i consumed) srcpre) t u` by
-    (Cases_on `t.vs_call_ctx.cc_static`
-     >- (`EVERY (\i. ~static_abort_terminal_opcode i.inst_opcode)
-           (FILTER (\i. ~MEM i consumed) srcpre)` by
-           (fs[EVERY_MEM] >> metis_tac[external_static_write_must_order]) >>
-         mp_tac (Q.SPECL [`FILTER (\i. ~MEM i consumed) srcpre`, `t`]
-           (Q.INST [`y` |-> `inst`, `post` |-> `FILTER (\i. ~MEM i consumed) srcpost`,
-                    `fuel` |-> `0`, `ctx` |-> `C`]
-             inv_remaining_trace_extension_no_static_writes)) >>
-         simp[] >> metis_tac[]) >>
-     mp_tac (Q.SPECL [`FILTER (\i. ~MEM i consumed) srcpre`, `t`]
+    (mp_tac (Q.SPECL [`FILTER (\i. ~MEM i consumed) srcpre`, `t`]
        (Q.INST [`y` |-> `inst`, `post` |-> `FILTER (\i. ~MEM i consumed) srcpost`,
                 `fuel` |-> `0`, `ctx` |-> `C`]
-         inv_remaining_trace_extension)) >>
-     simp[] >> strip_tac >- metis_tac[] >>
-     `MEM x (FILTER (\i. ~MEM i consumed) srcpre)` by simp[] >>
-     fs[FILTER_EQ_NIL, EVERY_MEM, MEM_FILTER] >> metis_tac[]) >>
+         inv_remaining_trace_extension_no_static_writes)) >>
+     simp[] >> metis_tac[]) >>
   `inv_ev_ftrace orc p d C
     (consumed ++ FILTER (\i. ~MEM i consumed) srcpre) s0 u` by
     metis_tac[inv_ev_trace_ftrace, inv_ev_ftrace_append] >>
