@@ -239,14 +239,6 @@ Proof
   rpt strip_tac >> res_tac
 QED
 
-Triviality drop_take_copy_prefix:
-  !b e (ins : instruction list). b < e /\ e < LENGTH ins ==>
-    TAKE e ins = TAKE b ins ++ EL b ins :: TAKE (e - SUC b) (DROP (SUC b) ins)
-Proof
-  Induct >> Cases_on `e` >> Cases_on `ins` >> simp[] >>
-  rpt strip_tac >> first_x_assum irule >> simp[]
-QED
-
 Triviality drop_revert_alias:
   wf_ssa fn /\ wf_function fn /\ fn_inst_wf fn /\ MEM bb fn.fn_blocks /\
   revert_forward_pair bb b e /\ e < LENGTH bb.bb_instructions /\
@@ -269,7 +261,10 @@ Proof
      Cases >> simp[step_back_assign_def]) >>
   `TAKE e bb.bb_instructions = TAKE b bb.bb_instructions ++ EL b bb.bb_instructions ::
        TAKE (e - SUC b) (DROP (SUC b) bb.bb_instructions)` by
-    (irule drop_take_copy_prefix >> simp[]) >>
+    (`b < LENGTH bb.bb_instructions /\ SUC b + (e - SUC b) = e` by decide_tac >>
+     mp_tac (Q.SPECL [`SUC b`,`e - SUC b`,`bb.bb_instructions`] TAKE_SUM) >>
+     mp_tac (Q.SPECL [`b`,`1`,`bb.bb_instructions`] TAKE_SUM) >>
+     simp[GSYM arithmeticTheory.ADD1] >> metis_tac[APPEND_ASSOC,APPEND]) >>
   pop_assum SUBST1_TAC >>
   REWRITE_TAC [REVERSE_APPEND, REVERSE_DEF, SNOC_APPEND, GSYM APPEND_ASSOC, APPEND] >>
   irule same_after_assigns_copy_prefix >>

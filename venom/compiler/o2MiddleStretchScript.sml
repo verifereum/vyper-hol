@@ -97,7 +97,7 @@ Proof
   simp[] >> metis_tac[analysisSimProofsBaseTheory.lift_result_error_left]
 QED
 
-Theorem mid_frame_same_function_control[local]:
+Theorem mid_frame_same_function_control:
   fn_entry_state fn s /\ fn_entry_state fn t /\
   s.vs_params = t.vs_params /\ s.vs_return_pc_token = t.vs_return_pc_token /\
   mid_frame_eq (s with vs_gas_readings := t.vs_gas_readings) t ==>

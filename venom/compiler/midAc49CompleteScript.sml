@@ -17,18 +17,6 @@ Proof
   metis_tac[ir_supply_covers_unit_member,lookup_unique_function_member]
 QED
 
-Theorem mid_ac49_entry_control:
-  fn_entry_state f s /\ fn_entry_state f t /\
-  s.vs_params = t.vs_params /\ s.vs_return_pc_token = t.vs_return_pc_token /\
-  mid_frame_eq (s with vs_gas_readings := t.vs_gas_readings) t ==>
-  le_padded_control {} (s with vs_gas_readings := t.vs_gas_readings) t
-Proof
-  strip_tac >> fs[mid_frame_eq_def,fn_entry_state_def,le_padded_control_def,padded_exec_equiv_def] >>
-  simp[lookup_var_def] >> conj_tac
-  >- (irule read_memory_read_byte_ext >> simp[]) >>
-  gvs[execution_frame_def,fmp_prune_normalize_def,venom_state_component_equality]
-QED
-
 Theorem mid_ac49_event_prefix:
     MEM g (ctx_fn_names C) /\
     lookup_function g (stretch_ctx C form 48 g).ctx_functions = SOME (form 48 g) /\
@@ -56,7 +44,7 @@ Proof
   `h = FST (ac_transform_function sp f)` by metis_tac[] >>
   `fn_entry_state f t` by fs[fn_entry_state_def,ac_transform_entry_label] >>
   `le_padded_control {} (s with vs_gas_readings := t.vs_gas_readings) t` by
-    metis_tac[mid_ac49_entry_control] >>
+    metis_tac[mid_frame_same_function_control] >>
   `EVERY (\i. i.inst_opcode <> MEMTOP) (fn_insts f)` by
     (`MEM f X.ctx_functions` by metis_tac[lookup_function_MEM] >>
      qpat_assum `EVERY _ X.ctx_functions` (mp_tac o REWRITE_RULE[EVERY_MEM]) >>

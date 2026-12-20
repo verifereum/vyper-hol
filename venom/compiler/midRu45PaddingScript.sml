@@ -32,12 +32,6 @@ Proof
   simp[IS_PREFIX_APPEND] >> strip_tac >> gvs[gas_event_pad_append]
 QED
 
-Triviality take_short_equal:
-  !n xs ys. TAKE n xs = TAKE n ys /\ LENGTH xs < n ==> xs = ys
-Proof
-  Induct >> simp[] >> rpt gen_tac >> Cases_on `xs` >> Cases_on `ys` >> simp[] >> metis_tac[]
-QED
-
 Theorem gas_events_blocks_prefix_equal:
   gas_prefix (LENGTH (gas_events_blocks fuel C fn s)) gs =
     gas_prefix (LENGTH (gas_events_blocks fuel C fn s)) s.vs_gas_readings ==>
@@ -45,7 +39,7 @@ Theorem gas_events_blocks_prefix_equal:
 Proof
   strip_tac >> drule (cj 3 gas_events_prefix_causal) >> strip_tac >>
   `LENGTH (gas_events_blocks fuel C fn s) < SUC (LENGTH (gas_events_blocks fuel C fn s))` by simp[] >>
-  metis_tac[take_short_equal]
+  metis_tac[causal_take_short]
 QED
 
 Theorem gas_blocks_prefix_result:
@@ -78,7 +72,7 @@ Theorem gas_events_step_prefix_equal:
 Proof
   strip_tac >> drule (cj 1 gas_events_prefix_causal) >> strip_tac >>
   `LENGTH (gas_events_step fuel C owner i s) < SUC (LENGTH (gas_events_step fuel C owner i s))` by simp[] >>
-  metis_tac[take_short_equal]
+  metis_tac[causal_take_short]
 QED
 
 Theorem gas_step_prefix_result:

@@ -11,19 +11,7 @@ Ancestors
   o1LowerDloadShared contextCodegenRel fmpRestoreCheck passSimulationDefs
   venomExecSemantics venomState venomInst venomWf list
   dftGasToListReachBoundary frameReachableAssignAlias o1LowerDloadRequestForward
-  midRu45Padding gasEvents stateEquiv o2FmpSplice
-
-Theorem fmp_exit_step_readings[local]:
-  i.inst_opcode <> INVOKE /\ i.inst_opcode <> GAS ==>
-  lift_result (\u v. v = u with vs_gas_readings := zs)
-    (\u v. v = u with vs_gas_readings := zs)
-    (\u v. v = u with vs_gas_readings := zs)
-    (step_inst k C i s) (step_inst k C i (s with vs_gas_readings := zs))
-Proof
-  strip_tac >>
-  mp_tac (Q.INST [`fuel` |-> `k`, `gs` |-> `zs`] gas_step_prefix_result) >>
-  simp[gas_events_step_def]
-QED
+  dftRunRel[qualified,ignore_grammar] gasEvents stateEquiv o2FmpSplice
 
 Theorem fmp_exit_focus_readings[local]:
   fmp_focus_rel_at infos ctx runner seed D sm fmp0 raw0 eom eb elo lo restored
@@ -304,8 +292,8 @@ Proof
   qpat_assum `?stk1. stack_gas_variant _ stk1 /\ _`
     (qx_choose_then `stk1` strip_assume_tac) >>
   `step_inst k X inst (s with vs_gas_readings := zs0) = Halt (se with vs_gas_readings := zs0)` by
-    (mp_tac (Q.INST [`i` |-> `inst`,`zs` |-> `zs0`,`C` |-> `X`]
-       fmp_exit_step_readings) >>
+    (mp_tac (Q.INST [`fuel` |-> `k`, `i` |-> `inst`,`gs` |-> `zs0`,`C` |-> `X`]
+        dftRunRelTheory.dft_nonconsuming_oracle_frame) >>
      impl_tac >- fs[MEM] >>
      Cases_on `step_inst k X inst (s with vs_gas_readings := zs0)` >> simp[lift_result_def]) >>
   mp_tac (Q.INST [`C` |-> `X`, `C'` |-> `X'`, `vs` |-> `fmp_src_root vs' fmp gf`,
@@ -315,8 +303,9 @@ Proof
   (impl_tac >- (fs[active_inst_def,ld_shared_agree_def] >> metis_tac[])) >>
   disch_then (qx_choose_then `te0` strip_assume_tac) >>
   `step_inst k X' inst t = Halt (te0 with vs_gas_readings := t.vs_gas_readings)` by
-    (mp_tac (Q.INST [`i` |-> `inst`, `zs` |-> `t.vs_gas_readings`, `C` |-> `X'`,
-        `s` |-> `t with vs_gas_readings := zs0`] fmp_exit_step_readings) >>
+    (mp_tac (Q.INST [`fuel` |-> `k`, `i` |-> `inst`, `gs` |-> `t.vs_gas_readings`, `C` |-> `X'`,
+        `s` |-> `t with vs_gas_readings := zs0`]
+        dftRunRelTheory.dft_nonconsuming_oracle_frame) >>
      impl_tac >- fs[MEM] >>
      simp[venom_state_component_equality] >>
      Cases_on `step_inst k X' inst t` >> simp[lift_result_def,venom_state_component_equality]) >>
@@ -358,7 +347,8 @@ Proof
   `lift_result (\u v. v = u with vs_gas_readings := zs0)
      (\u v. v = u with vs_gas_readings := zs0)
      (\u v. v = u with vs_gas_readings := zs0) r ra` by
-    (mp_tac (Q.INST [`i` |-> `inst`,`zs` |-> `zs0`,`C` |-> `X`] fmp_exit_step_readings) >>
+    (mp_tac (Q.INST [`fuel` |-> `k`, `i` |-> `inst`,`gs` |-> `zs0`,`C` |-> `X`]
+        dftRunRelTheory.dft_nonconsuming_oracle_frame) >>
      simp[Abbr`ra`]) >>
   `terminates ra` by (Cases_on `r` >> Cases_on `ra` >> fs[lift_result_def,terminates_def]) >>
   drule fmp_exit_focus_readings >> disch_then (qspec_then `zs0` assume_tac) >>
@@ -374,8 +364,9 @@ Proof
     (\u v. v = u with vs_gas_readings := t.vs_gas_readings)
     (\u v. v = u with vs_gas_readings := t.vs_gas_readings)
     rta (step_inst k X' inst t)` by
-    (mp_tac (Q.INST [`i` |-> `inst`, `zs` |-> `t.vs_gas_readings`, `C` |-> `X'`,
-        `s` |-> `t with vs_gas_readings := zs0`] fmp_exit_step_readings) >>
+    (mp_tac (Q.INST [`fuel` |-> `k`, `i` |-> `inst`, `gs` |-> `t.vs_gas_readings`, `C` |-> `X'`,
+        `s` |-> `t with vs_gas_readings := zs0`]
+        dftRunRelTheory.dft_nonconsuming_oracle_frame) >>
       simp[venom_state_component_equality]) >>
   qexists_tac `step_inst k X' inst t` >>
   conj_tac >- simp[step_inst_non_invoke] >>
@@ -422,7 +413,8 @@ Proof
   `MEM inst.inst_opcode [RETURN; REVERT]` by simp[] >>
   drule_all fmp_focus_memory_exit_point >> strip_tac >>
   `step_inst k X inst (s with vs_gas_readings := zs0) = Halt (se with vs_gas_readings := zs0)` by
-    (mp_tac (Q.INST [`i` |-> `inst`,`zs` |-> `zs0`,`C` |-> `X`] fmp_exit_step_readings) >>
+    (mp_tac (Q.INST [`fuel` |-> `k`, `i` |-> `inst`,`gs` |-> `zs0`,`C` |-> `X`]
+        dftRunRelTheory.dft_nonconsuming_oracle_frame) >>
      simp[] >> Cases_on `step_inst k X inst (s with vs_gas_readings := zs0)` >> simp[lift_result_def]) >>
   drule fmp_exit_focus_readings >> disch_then (qspec_then `zs0` assume_tac) >>
   mp_tac (Q.INST [`C` |-> `X`, `C'` |-> `X'`, `fuel` |-> `k`,
@@ -436,8 +428,9 @@ Proof
       in_revert_forward_def] >> metis_tac[])) >>
   disch_then (qx_choose_then `te0` strip_assume_tac) >>
   `step_inst k X' inst t = Halt (te0 with vs_gas_readings := t.vs_gas_readings)` by
-    (mp_tac (Q.INST [`i` |-> `inst`, `zs` |-> `t.vs_gas_readings`, `C` |-> `X'`,
-        `s` |-> `t with vs_gas_readings := zs0`] fmp_exit_step_readings) >>
+    (mp_tac (Q.INST [`fuel` |-> `k`, `i` |-> `inst`, `gs` |-> `t.vs_gas_readings`, `C` |-> `X'`,
+        `s` |-> `t with vs_gas_readings := zs0`]
+        dftRunRelTheory.dft_nonconsuming_oracle_frame) >>
      simp[venom_state_component_equality] >>
      Cases_on `step_inst k X' inst t` >> simp[lift_result_def,venom_state_component_equality]) >>
   simp[] >> qexists_tac `te0 with vs_gas_readings := t.vs_gas_readings` >>

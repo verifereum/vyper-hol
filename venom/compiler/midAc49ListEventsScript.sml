@@ -3,13 +3,6 @@ Ancestors
   gasEvents passSharedProps runInstsProps analysisSimDefs instIdxIndep stateEquiv
   venomExecSemantics venomExecProofs venomState venomInst list rich_list arithmetic
 
-Theorem gas_events_step_index_irrelevant:
-  gas_events_step fuel C owner i (s with vs_inst_idx := k) =
-  gas_events_step fuel C owner i s
-Proof
-  simp[gas_events_step_def, setup_callee_def, eval_ops_inst_idx]
-QED
-
 Theorem gas_events_block_drop_cursor:
   !xs bb s j bt.
     DROP s.vs_inst_idx bb.bb_instructions = xs /\
@@ -31,7 +24,7 @@ Proof
     DROP (SUC j) bt.bb_instructions = xs` by
     gvs[DROP_CONS_EL,get_instruction_def] >>
   once_rewrite_tac[gas_events_block_def] >>
-  simp[gas_events_step_index_irrelevant] >>
+  simp[gas_events_step_def,setup_callee_def,eval_ops_inst_idx] >>
   Cases_on `is_terminator h.inst_opcode`
   >- (Cases_on `step_inst fuel C h s` >>
       Cases_on `step_inst fuel C h (s with vs_inst_idx := j)` >> simp[]) >>
@@ -55,7 +48,7 @@ Theorem gas_events_block_cons:
      | _ => [])
 Proof
   CONV_TAC (LHS_CONV (REWR_CONV gas_events_block_def)) >>
-  simp[get_instruction_def,gas_events_step_index_irrelevant] >>
+  simp[get_instruction_def,gas_events_step_def,setup_callee_def,eval_ops_inst_idx] >>
   Cases_on `is_terminator h.inst_opcode`
   >- (Cases_on `step_inst fuel C h s` >>
       Cases_on `step_inst fuel C h (s with vs_inst_idx := 0)` >> simp[]) >>
