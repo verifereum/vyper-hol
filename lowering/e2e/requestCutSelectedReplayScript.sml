@@ -2274,13 +2274,13 @@ Resume focus_finalizer_selected_request_replay_own[endpoint_local_window_agreeme
     qpat_assum `~in_revert_forward fn8 s8` (fn outside =>
       qpat_assum `inv_memory_observation inst8.inst_opcode /\ ~in_revert_forward fn8 s8 ==> _`
         (assume_tac o CONJUNCT1 o CONJUNCT2 o C MATCH_MP (CONJ obs outside)))) >>
-  qspecl_then [`D`, `rpolicy`, `o1_walk_view rpolicy 8`, `stage 7`, `stage 8`, `stage 9`,
+  qspecl_then [`rpolicy`, `o1_walk_view rpolicy 8`, `stage 7`, `stage 8`, `stage 9`,
     `orc`, `vs0`, `p`, `d`, `sel_fn7`, `sel_bb7`, `sel_create`, `sel_src`,
     `sel_post`, `sel_offset`, `k`, `(schedules,(current0,current1),saved)`,
     `stk8`, `PG8`, `G8`, `tn8`, `fn8`, `inst8`, `s8`, `oms8`, `om8`, `hs8`, `hist8`,
     `stk9`, `PG9`, `G9`, `tn9`, `fn9`, `inst9`, `s9`, `oms9`, `om9`, `hs9`, `hist9`,
     `lowered_mem_fact eom (stage 9)`, `bb`, `j'`, `pad8`, `pin_RQ`, `pin_SZ`,
-    `pin_rq`, `pin_RD`] mp_tac window_exit_request_agrees >>
+    `pin_rq`, `pin_RD`] mp_tac window_exit_request_eq >>
   impl_tac >-
     (BETA_TAC >> rpt conj_tac >> TRY (first_assum ACCEPT_TAC >> NO_TAC) >>
      map_every (fn pat => qpat_assum pat (fn eq =>
@@ -2290,14 +2290,12 @@ Resume focus_finalizer_selected_request_replay_own[endpoint_local_window_agreeme
        qpat_assum `EL j' bb.bb_instructions = sel_create` (fn eq =>
          ACCEPT_TAC (BETA_RULE (Q.AP_TERM `\i. i.inst_id` eq))))) >>
   disch_then (map_every assume_tac o CONJUNCTS) >>
-  irule request_agree_except_trans >>
-  conj_tac >- first_assum ACCEPT_TAC >>
-  qexists_tac `EL k sel_post.vs_requests` >>
-  rpt conj_tac >> TRY (first_assum ACCEPT_TAC >> NO_TAC)
-  >~ [`request_agree_except D (EL k post.vs_requests) (EL k sel_post.vs_requests)`]
-  >- (qpat_assum `request_agree_except D (EL k post.vs_requests) _` mp_tac >> simp[NoAsms]) >>
   `pin_rq = EL k (call_requests es0)` suffices_by
-    (disch_then (PURE_REWRITE_TAC o single o SYM) >> first_assum ACCEPT_TAC) >>
+    (disch_then (PURE_REWRITE_TAC o single o SYM) >>
+     qpat_assum `EL k sel_post.vs_requests = pin_rq` (fn eq =>
+       PURE_REWRITE_TAC [GSYM eq]) >>
+     qpat_assum `request_agree_except D (EL k post.vs_requests) _` mp_tac >>
+     simp[NoAsms]) >>
   suspend "endpoint_local_recording_exit"
 QED
 

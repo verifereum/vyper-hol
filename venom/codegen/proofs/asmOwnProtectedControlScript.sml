@@ -2,7 +2,7 @@
 Theory asmOwnProtectedControl
 Ancestors
   asmOwnProtectedWindow asmOptOwnMergeIszero asmOptOwnInefficientJumps
-  asmSymPcOwn
+  asmSymPcOwn asmOwnTerminalCheckpointProps
   asmFinalizerPrefixIszero asmFinalizerPrefixInefficient
   asmSpliceOwn asmSplice asmSymPc asmSymSem asmOptimizer asmWf asmSem
   symbolResolve arithmetic list
@@ -89,15 +89,7 @@ Theorem own_steps_nonterminal_prefix[local]:
       ~sym_terminal (sym_step_own p env own (EL a.sym_base.as_pc p) a)) ==>
     ~sym_terminal (sym_steps_own p env own d u)
 Proof
-  Induct >- simp[sym_steps_own_def, sym_terminal_def] >>
-  gen_tac >> strip_tac >> simp[sym_steps_own_def] >>
-  IF_CASES_TAC >> simp[sym_terminal_def] >>
-  first_assum (qspecl_then [`0`, `u`] mp_tac) >>
-  simp[sym_steps_own_def] >>
-  Cases_on `sym_step_own p env own (EL u.sym_base.as_pc p) u` >>
-  simp[sym_terminal_def] >> first_x_assum irule >>
-  rpt strip_tac >> first_x_assum (qspecl_then [`SUC i`, `a`] mp_tac) >>
-  simp[sym_steps_own_def]
+  metis_tac[own_terminal_checkpoint]
 QED
 
 Theorem inefficient_jump_protected_window[local]:
