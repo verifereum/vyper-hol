@@ -19,7 +19,7 @@ Theorem fmp_dyn_block_map_ind[local]:
   fn_pass_step rpolicy (CFP_Simple VP_FmpLowering) observed sp fr.hfr_fn out /\
   out.fpo_function = fr.hfr_fn' /\
   fmp_lowering_view fr.hfr_target fr.hfr_fn observed /\
-  fmp_stretch_callees fr.hfr_source fr.hfr_target fr.hfr_root fr.hfr_raw_fmp fr.hfr_eom fr.hfr_fn /\
+  fmp_stretch_callees fr.hfr_del fr.hfr_source fr.hfr_target fr.hfr_root fr.hfr_raw_fmp fr.hfr_eom fr.hfr_fn /\
   (fn_is_context_entry fr.hfr_source fr.hfr_fn ==>
     fr.hfr_entry_lo = w2n fr.hfr_root.vs_initial_fmp) /\
   (fn_is_context_entry fr.hfr_source fr.hfr_fn \/
@@ -75,6 +75,8 @@ Proof
      `!w. fmp_dyn_next_block fr bb fuel rest next w ==> fmp_dyn_next_block fr bb fuel rest pt w` by
        (simp[fmp_dyn_next_block_def] >> rpt strip_tac >> metis_tac[exec_result_11]) >>
      metis_tac[]) >>
+  qpat_assum `frame_gas_link _ _ _ _ _ _ _`
+    (assume_tac o CONJUNCT1 o REWRITE_RULE [o2FrameRunnerStatementTheory.frame_gas_link_def]) >>
   Cases_on `decode_stop pt.fdp_prov pt.fdp_taint fr.hfr_fn pt.fdp_source`
   >- (`rest = []` by metis_tac[fmp_dyn_block_decode_stop, exec_result_distinct] >>
       irule (Q.INST [`bt` |-> `bb`, `d` |-> `d`, `fuel` |-> `fuel`] fmp_dyn_mapped_suffix_decode_stop) >>
@@ -117,6 +119,9 @@ QED
 Theorem fmp_handoff_dyn_map:
   !rpolicy observed sp out fr D gs0 G tn p fl ei s t gs fuel vs.
     fmp_dyn_entry rpolicy observed sp out fr D gs0 G tn p fl ei s t /\
+    (!fuel'. gas_event_pad (\e. FST e <> fr.hfr_fn.fn_name /\ fr.hfr_del e)
+               (gas_events_blocks fuel' fr.hfr_source fr.hfr_fn s)
+               s.vs_gas_readings gs) /\
     vs = o2DynRootsDefs$frame_visits [] (trace_function fuel fr.hfr_target
       fr.hfr_fn' (t with vs_gas_readings := gs)) ==>
     ?rmap. !k. k < LENGTH vs ==> ?pt a.
@@ -159,6 +164,33 @@ Proof
     (`fn_entry_state fr.hfr_fn' w` by fs[fmp_stretch_entry_def] >>
      gvs[fn_entry_state_def, trace_function_def] >>
      AP_TERM_TAC >> simp[venom_state_component_equality]) >>
+  `fn_entry_state fr.hfr_fn s` by fs[fmp_stretch_entry_def] >>
+  `eval_phis s b.bb_instructions = OK s /\ phi_prefix_length b.bb_instructions = 0 /\
+    lookup_block s.vs_current_bb fr.hfr_fn.fn_blocks = SOME b` by
+    (qpat_assum `fmp_handoff_point _ _ _ _ _ _ _ _ _ _ _ _ _`
+       (strip_assume_tac o REWRITE_RULE [fmp_handoff_point_def]) >>
+     fs[Abbr `fr0`] >> drule_all fmp_handoff_entry_block >> metis_tac[optionTheory.SOME_11]) >>
+  `!k. gas_events_blocks (SUC k) fr.hfr_source fr.hfr_fn s =
+       frame_events_rest k fr.hfr_source fr.hfr_fn s` by
+    (gen_tac >> `s.vs_inst_idx = 0` by fs[fn_entry_state_def] >>
+     CONV_TAC (LHS_CONV (REWR_CONV gasEventsTheory.gas_events_blocks_def)) >>
+     simp[o2RunStackEventsTheory.frame_events_rest_def]) >>
+  `t0.vs_gas_readings = w.vs_gas_readings` by
+    (Cases_on `t0 = w` >- simp[] >>
+     qpat_x_assum `t0 = w \/ _` strip_assume_tac >>
+     qpat_x_assum `!k. fmp_target_run k _ _ _ _ _`
+       (qspec_then `0` (strip_assume_tac o SRULE [fmp_target_run_def])) >>
+     gvs[] >> fs[get_instruction_def] >> Cases_on `bb.bb_instructions` >>
+     gvs[analysisSimDefsTheory.run_insts_def, AllCaseEqs()] >>
+     mp_tac (Q.INST [`inst` |-> `mk_inst id INITIAL_FMP [Lit bound] [FST (fresh_ir_var sp)]`,
+       `fuel` |-> `0`, `ctx` |-> `fr.hfr_target`, `s` |-> `w`, `s'` |-> `t1`]
+       oracleExecPropsTheory.step_inst_noninvoke_gas_readings) >> simp[mk_inst_def]) >>
+  `frame_gas_link (\e. FST e <> fr.hfr_fn.fn_name /\ fr.hfr_del e)
+      fr.hfr_source fr.hfr_fn gs0 p s t0` by
+    (irule fmp_handoff_entry_gas_link >> simp[Abbr `w`] >>
+     qexistsl_tac [`D`,`G`,`fr.hfr_params`,`ei`,`fr.hfr_eom`,`fl`,`fr.hfr_raw_fmp`,
+       `fr.hfr_fn'`,`fr.hfr_entry_lo`,`fr.hfr_entry_sites`,`fr.hfr_stack`,`t with vs_gas_readings := gs`,`tn`,`fr.hfr_root`] >>
+     fs[]) >>
   qabbrev_tac `pt = <| fdp_prefix := p; fdp_sites := fr.hfr_entry_sites;
     fdp_lo := lo0; fdp_floor := fl0; fdp_prov := G; fdp_taint := tn;
     fdp_inst := ei; fdp_source := s; fdp_target := t0; fdp_restored := F |>` >>
@@ -193,18 +225,19 @@ Proof
 QED
 
 Theorem fmp_handoff_dyn_sep:
-  !rpolicy C form fmp eom. o2FmpLoweringHandoffDefs$fmp_handoff_dyn_sep rpolicy C form fmp eom
+  !rpolicy C form Del fmp eom.
+    o2FmpLoweringHandoffDefs$fmp_handoff_dyn_sep rpolicy C form Del fmp eom
 Proof
   simp[o2FmpLoweringHandoffDefsTheory.fmp_handoff_dyn_sep_def, LET_THM,
        o2FmpLoweringHandoffDefsTheory.dyn_sep_guard_def] >>
   rpt gen_tac >> strip_tac >> rpt gen_tac >>
   DISCH_THEN (map_every assume_tac o CONJUNCTS) >>
   drule_all fmp_dyn_entry_intro >> disch_then (qx_choose_then `fr` strip_assume_tac) >>
-  rpt gen_tac >>
+  gen_tac >>
   qabbrev_tac `vs = o2DynRootsDefs$frame_visits []
-    (trace_function fuel fr.hfr_target fr.hfr_fn' (t with vs_gas_readings := gs))` >>
+    (trace_function fuel fr.hfr_target fr.hfr_fn' (t))` >>
   mp_tac (Q.SPECL [`rpolicy`,`observed`,`sp`,`out`,`fr`,`D`,`gs0`,`G`,`tn`,
-    `p`,`fl`,`ei`,`s`,`t`,`gs`,`fuel`,`vs`] fmp_handoff_dyn_map) >>
+    `p`,`fl`,`ei`,`s`,`t`,`t.vs_gas_readings`,`fuel`,`vs`] fmp_handoff_dyn_map) >>
   impl_tac >- simp[Abbr `vs`] >>
   disch_then (qx_choose_then `rmap` assume_tac) >>
   `o2FmpLoweringHandoffDefs$dyn_sep vs` by

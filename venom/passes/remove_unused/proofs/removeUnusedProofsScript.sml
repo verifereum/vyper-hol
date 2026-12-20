@@ -146,7 +146,7 @@ QED
 
 (* Outside the pass-owned must-preserve boundary, GAS is the sole
    removable opcode that is not effect-free. *)
-Theorem removable_not_preserved_effect_free[local]:
+Theorem removable_not_preserved_effect_free:
   !inst. preserve ALLOCA /\ preserve DALLOCA /\ preserve SETFMP /\
          is_removable inst /\ ~preserve inst.inst_opcode ==>
          is_effect_free_op inst.inst_opcode \/ inst.inst_opcode = GAS

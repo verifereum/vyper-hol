@@ -298,6 +298,15 @@ Proof
   metis_tac[ld_frame_reachable_prefix_distinct, o1_ctx_shape_distinct_block_labels]
 QED
 
+Theorem ld_stack_origin_fn_entry_state:
+  ld_stack_origin vs C stk fn s0 /\ vs.vs_vars = FEMPTY /\ ~vs.vs_halted ==>
+  fn_entry_state fn s0
+Proof
+  simp[Once ld_stack_origin_cases] >> rpt strip_tac
+  >- metis_tac[context_fn_entry_state] >>
+  metis_tac[setup_callee_fn_entry_state]
+QED
+
 Theorem ld_frame_reachable_raw:
   o1_ctx_shape C /\ frame_reachable vs C stk PG G tn fn inst s ==>
   raw_reachable vs C fn inst s
