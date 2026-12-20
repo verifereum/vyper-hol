@@ -9320,6 +9320,24 @@ Proof
   qexistsl [`q`,`wi`,`ops`,`w`] >> simp[]
 QED
 *)
+Theorem m2v_ae_line_write_image[local]:
+  wf_function fn /\ wf_ssa fn /\ MEM a (fn_insts fn) /\
+  a.inst_opcode = ALLOCA /\ a.inst_outputs = [ao] /\
+  m2v_line_write 7 fn ao i ==>
+  ~is_forwardable_assign (phi_used_vars fn) i /\ i.inst_opcode <> PHI /\
+  m2v_line_write 8 (assign_elim_function fn) ao
+    (subst_operands_map (assign_elim_copies fn) i)
+Proof
+  strip_tac >> fs[m2v_line_write_def]
+  >- (drule (Q.INST [`pv` |-> `phi_used_vars fn`, `m` |-> `assign_elim_copies fn`]
+        m2v_ae_writer_image) >> strip_tac >>
+      drule_all m2v_ae_write_forward >> strip_tac >> simp[] >> metis_tac[]) >>
+  `~is_forwardable_assign (phi_used_vars fn) i` by
+    (strip_tac >> drule assign_elim_forwardable_shape >> simp[]) >>
+  drule_all m2v_ae_write_forward >> strip_tac >>
+  simp[subst_operands_map_def, MEM_MAP] >> metis_tac[]
+QED
+
 Theorem m2v_store_line_assign_elim_carry:
   !fn.
     wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn /\
@@ -9327,5 +9345,42 @@ Theorem m2v_store_line_assign_elim_carry:
     m2v_store_line 7 fn ==>
     m2v_store_line 8 (assign_elim_function fn)
 Proof
-  cheat
+  gen_tac >> strip_tac >>
+  match_mp_tac (Q.INST [`f` |-> `fn`, `k` |-> `7`] m2v_store_line_transport) >>
+  conj_tac >- first_assum ACCEPT_TAC >> rpt gen_tac >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  drule_all m2v_ae_guard_back >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  qexistsl [`a`,`ao`] >> conj_tac >- simp[] >>
+  map_every qx_gen_tac [`nb`,`j`,`v`,`rest`,`path`] >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  `is_fn_path fn path` by
+    (`fn_cfg_edge (assign_elim_function fn) = fn_cfg_edge fn` by
+       (irule pin_cfg_edge >> simp[] >>
+        qpat_x_assum `assign_elim_pin_label_safe fn` mp_tac >>
+        simp[assign_elim_pin_label_safe_def]) >>
+     metis_tac[pin_path]) >>
+  drule_all m2v_ae_cut_pair >>
+  disch_then (qx_choose_then `bb` (qx_choose_then `j0` (map_every assume_tac o CONJUNCTS))) >>
+  drule_all (Q.INST [`i` |-> `EL j0 bb.bb_instructions`, `ni` |-> `EL j nb.bb_instructions`]
+    m2v_ae_read_image) >> strip_tac >>
+  qpat_x_assum `EL j nb.bb_instructions = if _ then _ else _` kall_tac >>
+  qexistsl [`bb`,`j0`,`u`,`tail`,`path`] >> conj_tac
+  >- (simp[pin_entry_label] >>
+      `?old. (?p. fn_path_inst_before fn path j0 p old) /\
+        a = (if old.inst_opcode = PHI then old else subst_operands_map (assign_elim_copies fn) old)` by
+        metis_tac[] >>
+      `MEM old (fn_insts fn)` by metis_tac[m2v_path_inst_member] >>
+      drule_all m2v_ae_alloca_image >> strip_tac >> conj_tac
+      >- (qpat_assum `?entry. fn_entry_label (assign_elim_function fn) = SOME entry /\ HD path = entry`
+           (strip_assume_tac o REWRITE_RULE [pin_entry_label]) >> simp[])
+      >> qexists_tac `p` >> simp[]) >>
+  conj_tac
+  >- (rpt gen_tac >> strip_tac >>
+      drule_all m2v_ae_line_write_image >> strip_tac >>
+      `?q. fn_path_inst_before (assign_elim_function fn) path j q
+         (subst_operands_map (assign_elim_copies fn) wi0)` by
+        (simp[] >> qexists_tac `wi0` >> simp[] >> metis_tac[]) >>
+      metis_tac[]) >>
+  strip_tac >> DISJ2_TAC >> irule m2v_add_witness_assign_elim_carry >>
+  simp[] >> metis_tac[]
 QED
