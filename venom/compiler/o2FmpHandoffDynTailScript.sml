@@ -217,7 +217,10 @@ Theorem fmp_dyn_mapped_suffix_decode_stop:
 Proof
   simp[fmp_dyn_block_point_def] >> strip_tac >>
   drule_all fmp_dyn_block_decode_layout >> strip_tac >>
-  fs[fmp_handoff_point_def] >>
+  qpat_assum `fmp_handoff_point _ _ _ _ _ _ _ _ _ _ _ _ _`
+    (map_every assume_tac o CONJUNCTS o REWRITE_RULE [fmp_handoff_point_def]) >>
+  qpat_assum `frame_gas_link _ _ _ _ _ _ _`
+    (assume_tac o CONJUNCT1 o REWRITE_RULE [o2FrameRunnerStatementTheory.frame_gas_link_def]) >>
   drule_all fmp_dyn_decode_tail >> strip_tac >>
   `EVERY (fmp_dyn_visit fr D pt) (DROP k vs)` by
     (qpat_assum `DROP k vs = _` SUBST1_TAC >> irule fmp_dyn_trace_decode_stop >> simp[]) >>
@@ -367,9 +370,12 @@ Theorem fmp_dyn_mapped_suffix_revert:
 Proof
   simp[fmp_dyn_block_point_def] >> strip_tac >>
   rename1 `fmp_handoff_point fr D _ _ _ _ _ _ _ bs bt _ _` >>
+  qpat_assum `frame_gas_link _ _ _ _ _ _ _`
+    (assume_tac o CONJUNCT1 o REWRITE_RULE [o2FrameRunnerStatementTheory.frame_gas_link_def]) >>
   drule_all fmp_dyn_block_revert_layout >>
   disch_then (qx_choose_then `last` strip_assume_tac) >>
-  fs[fmp_handoff_point_def] >>
+  qpat_assum `fmp_handoff_point _ _ _ _ _ _ _ _ _ _ _ _ _`
+    (map_every assume_tac o CONJUNCTS o REWRITE_RULE [fmp_handoff_point_def]) >>
   mp_tac (Q.INST [`pt` |-> `pt`, `fr` |-> `fr`, `D` |-> `D`] fmp_dyn_point_active) >>
   simp[] >> strip_tac >>
   `!m. k <= m /\ m < LENGTH vs ==>
@@ -381,7 +387,8 @@ Proof
       MEM i.inst_opcode [RETURNDATACOPY; ASSIGN; REVERT]` by
     (rpt strip_tac >> irule fmp_dyn_revert_tail_at >> simp[] >>
      conj_tac >- (qexistsl_tac [`fr.hfr_target`, `fuel`] >> simp[]) >>
-     qexists_tac `last - pt.fdp_source.vs_inst_idx` >> simp[ADD_COMM]) >>
+     qexists_tac `last - pt.fdp_source.vs_inst_idx` >> simp[] >>
+     conj_tac >- metis_tac[ADD_COMM] >> metis_tac[ADD_COMM]) >>
   mp_tac (Q.INST [`fr` |-> `fr`, `pt` |-> `pt`, `bs` |-> `bs`,
     `bt` |-> `bt`, `vs` |-> `vs`, `k` |-> `k`, `d` |-> `d`] fmp_dyn_revert_live_back) >>
   impl_tac >- ASM_REWRITE_TAC [] >>

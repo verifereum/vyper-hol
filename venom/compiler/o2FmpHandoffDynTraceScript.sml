@@ -161,13 +161,16 @@ Theorem fmp_dyn_trace_pure_decode:
   fmp_handoff_frame_pre fr pt.fdp_restored D pt.fdp_prefix pt.fdp_sites
     pt.fdp_lo pt.fdp_floor pt.fdp_prov pt.fdp_taint pt.fdp_inst
     (fmp_handoff_align pt.fdp_source pt.fdp_target) pt.fdp_target /\
+  (fr.hfr_filling = pt.fdp_prefix ++ pt.fdp_source.vs_gas_readings \/
+   pt.fdp_source.vs_gas_readings = [] /\ isPREFIX fr.hfr_filling pt.fdp_prefix /\
+   EVERY ($= 0w) (DROP (LENGTH fr.hfr_filling) pt.fdp_prefix)) /\
   lookup_block pt.fdp_target.vs_current_bb fr.hfr_fn'.fn_blocks = SOME bb /\
   t.vs_current_bb = pt.fdp_target.vs_current_bb /\
   pure_decode_run (DROP t.vs_inst_idx bb.bb_instructions) t ==>
   EVERY (fmp_dyn_visit fr D pt)
     (o2DynRootsDefs$frame_visits [] (trace_block [] d fuel fr.hfr_target fr.hfr_fn' bb t))
 Proof
-  strip_tac >> irule fmp_dyn_trace_block_ind >>
+  DISCH_THEN (map_every assume_tac o CONJUNCTS) >> irule fmp_dyn_trace_block_ind >>
   qexists_tac `\s. s.vs_current_bb = pt.fdp_target.vs_current_bb /\
     pure_decode_run (DROP s.vs_inst_idx bb.bb_instructions) s` >> simp[] >>
   conj_tac
@@ -187,6 +190,9 @@ Theorem fmp_dyn_trace_decode_stop:
   fmp_handoff_frame_pre fr pt.fdp_restored D pt.fdp_prefix pt.fdp_sites
     pt.fdp_lo pt.fdp_floor pt.fdp_prov pt.fdp_taint pt.fdp_inst
     (fmp_handoff_align pt.fdp_source pt.fdp_target) pt.fdp_target /\
+  (fr.hfr_filling = pt.fdp_prefix ++ pt.fdp_source.vs_gas_readings \/
+   pt.fdp_source.vs_gas_readings = [] /\ isPREFIX fr.hfr_filling pt.fdp_prefix /\
+   EVERY ($= 0w) (DROP (LENGTH fr.hfr_filling) pt.fdp_prefix)) /\
   lookup_block pt.fdp_target.vs_current_bb fr.hfr_fn'.fn_blocks = SOME bb /\
   get_instruction bb pt.fdp_target.vs_inst_idx = SOME pt.fdp_inst /\
   decode_abort_prefix_at bb pt.fdp_target ==>
@@ -194,7 +200,7 @@ Theorem fmp_dyn_trace_decode_stop:
     (o2DynRootsDefs$frame_visits []
       (trace_block [] d fuel fr.hfr_target fr.hfr_fn' bb pt.fdp_target))
 Proof
-  strip_tac >> drule fmp_dyn_trace_block >>
+  DISCH_THEN (map_every assume_tac o CONJUNCTS) >> drule fmp_dyn_trace_block >>
   disch_then (qspecl_then [`[]`, `fuel`, `fr.hfr_fn'`, `d`, `fr.hfr_target`] SUBST1_TAC) >>
   simp[] >> conj_tac >- simp[fmp_dyn_visit_def] >>
   Cases_on `step_inst fuel fr.hfr_target pt.fdp_inst pt.fdp_target` >> simp[] >>
@@ -209,13 +215,16 @@ Theorem fmp_dyn_trace_revert:
   fmp_handoff_frame_pre fr pt.fdp_restored D pt.fdp_prefix pt.fdp_sites
     pt.fdp_lo pt.fdp_floor pt.fdp_prov pt.fdp_taint pt.fdp_inst
     (fmp_handoff_align pt.fdp_source pt.fdp_target) pt.fdp_target /\
+  (fr.hfr_filling = pt.fdp_prefix ++ pt.fdp_source.vs_gas_readings \/
+   pt.fdp_source.vs_gas_readings = [] /\ isPREFIX fr.hfr_filling pt.fdp_prefix /\
+   EVERY ($= 0w) (DROP (LENGTH fr.hfr_filling) pt.fdp_prefix)) /\
   lookup_block pt.fdp_target.vs_current_bb fr.hfr_fn'.fn_blocks = SOME bb /\
   revert_forward_pair bb pt.fdp_target.vs_inst_idx last ==>
   EVERY (fmp_dyn_visit fr D pt)
     (o2DynRootsDefs$frame_visits []
       (trace_block [] d fuel fr.hfr_target fr.hfr_fn' bb pt.fdp_target))
 Proof
-  strip_tac >> irule fmp_dyn_trace_block_ind >>
+  DISCH_THEN (map_every assume_tac o CONJUNCTS) >> irule fmp_dyn_trace_block_ind >>
   qexists_tac `\s. s.vs_current_bb = pt.fdp_target.vs_current_bb /\
     pt.fdp_target.vs_inst_idx <= s.vs_inst_idx /\ s.vs_inst_idx <= last` >>
   `pt.fdp_target.vs_inst_idx <= last` by fs[revert_forward_pair_def] >> simp[] >>
@@ -234,6 +243,9 @@ Theorem fmp_dyn_trace_expansion_layout:
   fmp_handoff_frame_pre fr pt.fdp_restored D pt.fdp_prefix pt.fdp_sites
     pt.fdp_lo pt.fdp_floor pt.fdp_prov pt.fdp_taint pt.fdp_inst
     (fmp_handoff_align pt.fdp_source pt.fdp_target) pt.fdp_target /\
+  (fr.hfr_filling = pt.fdp_prefix ++ pt.fdp_source.vs_gas_readings \/
+   pt.fdp_source.vs_gas_readings = [] /\ isPREFIX fr.hfr_filling pt.fdp_prefix /\
+   EVERY ($= 0w) (DROP (LENGTH fr.hfr_filling) pt.fdp_prefix)) /\
   fmp_dyn_expansion fr pt xs /\
   TAKE (LENGTH xs) (DROP pt.fdp_target.vs_inst_idx bb.bb_instructions) = xs /\
   fmp_handoff_prefix fr bb pt.fdp_target (LENGTH xs) u c ==>
@@ -247,10 +259,14 @@ Theorem fmp_dyn_trace_expansion_layout:
         s0 with vs_inst_idx := pt.fdp_target.vs_inst_idx + j) /\
       run_insts fuel fr.hfr_target (TAKE j xs) pt.fdp_target = OK s0
 Proof
-  strip_tac >>
+  DISCH_THEN (map_every assume_tac o CONJUNCTS) >>
+  qabbrev_tac `fill = (fr.hfr_filling = pt.fdp_prefix ++ pt.fdp_source.vs_gas_readings \/
+   pt.fdp_source.vs_gas_readings = [] /\ isPREFIX fr.hfr_filling pt.fdp_prefix /\
+   EVERY ($= 0w) (DROP (LENGTH fr.hfr_filling) pt.fdp_prefix))` >>
   qpat_x_assum `fmp_handoff_prefix _ _ _ _ _ _` (strip_assume_tac o REWRITE_RULE [fmp_handoff_prefix_def]) >>
   qpat_x_assum `!k. fmp_target_run _ _ _ _ _ _` (qspec_then `fuel` mp_tac) >>
-  simp[fmp_target_run_def] >> strip_tac >> fs[] >>
+  simp[fmp_target_run_def] >> strip_tac >>
+  fs[] >>
   rename1 `run_insts fuel fr.hfr_target xs pt.fdp_target = OK u0` >>
   mp_tac (Q.INST [`ctx` |-> `fr.hfr_target`, `fn` |-> `fr.hfr_fn'`, `p` |-> `[]`]
     fmp_dyn_trace_prefix) >>
@@ -294,7 +310,7 @@ Proof
      pop_assum mp_tac >> simp[EVERY_MEM, FORALL_AND_THM]) >>
   `s0.vs_current_bb = pt.fdp_target.vs_current_bb` by
     (irule fmp_dyn_run_insts_label >> qexistsl_tac [`fr.hfr_target`, `fuel`, `TAKE j xs`] >> fs[]) >>
-  simp[fmp_dyn_visit_def] >> disj2_tac >> disj1_tac >>
+  unabbrev_all_tac >> simp[fmp_dyn_visit_def] >> disj2_tac >> disj1_tac >>
   qexists_tac `xs` >> simp[fmp_target_run_def] >> gen_tac >>
   qexists_tac `s0` >> simp[] >>
   metis_tac[fmp_dyn_run_insts_fuel]
@@ -306,6 +322,9 @@ Theorem fmp_dyn_trace_expansion:
   fmp_handoff_frame_pre fr pt.fdp_restored D pt.fdp_prefix pt.fdp_sites
     pt.fdp_lo pt.fdp_floor pt.fdp_prov pt.fdp_taint pt.fdp_inst
     (fmp_handoff_align pt.fdp_source pt.fdp_target) pt.fdp_target /\
+  (fr.hfr_filling = pt.fdp_prefix ++ pt.fdp_source.vs_gas_readings \/
+   pt.fdp_source.vs_gas_readings = [] /\ isPREFIX fr.hfr_filling pt.fdp_prefix /\
+   EVERY ($= 0w) (DROP (LENGTH fr.hfr_filling) pt.fdp_prefix)) /\
   fmp_dyn_expansion fr pt xs /\
   TAKE (LENGTH xs) (DROP pt.fdp_target.vs_inst_idx bb.bb_instructions) = xs /\
   fmp_handoff_prefix fr bb pt.fdp_target (LENGTH xs) u c ==>
@@ -315,7 +334,7 @@ Theorem fmp_dyn_trace_expansion:
     pre ++ o2DynRootsDefs$frame_visits []
       (trace_block [] d fuel fr.hfr_target fr.hfr_fn' bb u)
 Proof
-  strip_tac >> drule_all fmp_dyn_trace_expansion_layout >> metis_tac[]
+  DISCH_THEN (map_every assume_tac o CONJUNCTS) >> drule_all fmp_dyn_trace_expansion_layout >> metis_tac[]
 QED
 
 Theorem fmp_dyn_trace_initial_fmp:
@@ -325,7 +344,10 @@ Theorem fmp_dyn_trace_initial_fmp:
   (!k. fmp_target_run k fr.hfr_target fr.hfr_fn'.fn_name t 1 pt.fdp_target) /\
   fmp_handoff_frame_pre fr pt.fdp_restored D pt.fdp_prefix pt.fdp_sites
     pt.fdp_lo pt.fdp_floor pt.fdp_prov pt.fdp_taint pt.fdp_inst
-    (fmp_handoff_align pt.fdp_source pt.fdp_target) pt.fdp_target ==>
+    (fmp_handoff_align pt.fdp_source pt.fdp_target) pt.fdp_target /\
+  (fr.hfr_filling = pt.fdp_prefix ++ pt.fdp_source.vs_gas_readings \/
+   pt.fdp_source.vs_gas_readings = [] /\ isPREFIX fr.hfr_filling pt.fdp_prefix /\
+   EVERY ($= 0w) (DROP (LENGTH fr.hfr_filling) pt.fdp_prefix)) ==>
   ?v. fmp_dyn_visit fr D pt v /\
     o2DynRootsDefs$frame_visits [] (trace_block [] d fuel fr.hfr_target fr.hfr_fn' bb t) =
     v :: o2DynRootsDefs$frame_visits []

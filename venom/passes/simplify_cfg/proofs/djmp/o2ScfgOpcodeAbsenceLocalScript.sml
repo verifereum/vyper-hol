@@ -17,7 +17,7 @@ Proof
 QED
 
 Triviality cse_inst_opcode_absence:
-  (excluded = MEMTOP \/ excluded = DJMP) /\
+  excluded <> ASSIGN /\ excluded <> NOP /\
   i.inst_opcode <> excluded ==> (cse_inst cutoff ids dfg snapshot i).inst_opcode <> excluded
 Proof
   rw[cse_inst_def] >> rpt CASE_TAC >>
@@ -25,7 +25,7 @@ Proof
 QED
 
 Triviality cse_single_pass_opcode_absence:
-  (excluded = MEMTOP \/ excluded = DJMP) /\
+  excluded <> ASSIGN /\ excluded <> NOP /\
   opcode_absent excluded (fn_insts f) ==> opcode_absent excluded (fn_insts (cse_single_pass cutoff f))
 Proof
   Cases_on `avail_analyze f` >> simp[cse_single_pass_def] >>
@@ -34,8 +34,8 @@ Proof
   simp[EVERY_MEM] >> metis_tac[cse_inst_opcode_absence]
 QED
 
-Theorem scfg_opcode_absence_cse:
-  (excluded = MEMTOP \/ excluded = DJMP) /\
+Theorem cse_opcode_absence:
+  excluded <> ASSIGN /\ excluded <> NOP /\
   opcode_absent excluded (fn_insts f) ==> opcode_absent excluded (fn_insts (cse_function cutoff f))
 Proof
   disch_then (CONJUNCTS_THEN assume_tac) >> simp[cse_function_def] >> CASE_TAC >> simp[] >>
@@ -48,7 +48,7 @@ Proof
 QED
 
 Triviality remove_unused_single_pass_opcode_absence:
-  (excluded = MEMTOP \/ excluded = DJMP) /\
+  excluded <> ASSIGN /\ excluded <> NOP /\
   opcode_absent excluded (fn_insts f) ==> opcode_absent excluded (fn_insts (remove_unused_single_pass f))
 Proof
   strip_tac >> simp[remove_unused_single_pass_def] >>
@@ -56,13 +56,12 @@ Proof
   fs[fn_insts_def, fn_insts_EVERY_block, function_map_transform_def,
      remove_unused_block_def, EVERY_MAP, combinTheory.o_DEF] >>
   fs[EVERY_MEM, MEM_MAPi, PULL_EXISTS] >> rpt strip_tac >>
-  gvs[remove_unused_inst_def, AllCaseEqs(), mk_nop_inst_def] >>
-  qpat_x_assum `_.inst_opcode = excluded` mp_tac >> rpt IF_CASES_TAC >> simp[] >>
-  metis_tac[EL_MEM]
+  qpat_x_assum `_.inst_opcode = excluded` (mp_tac o REWRITE_RULE [remove_unused_inst_def]) >>
+  rpt IF_CASES_TAC >> simp[mk_nop_inst_def] >> metis_tac[EL_MEM]
 QED
 
-Theorem scfg_opcode_absence_remove_unused:
-  (excluded = MEMTOP \/ excluded = DJMP) /\
+Theorem remove_unused_opcode_absence:
+  excluded <> ASSIGN /\ excluded <> NOP /\
   opcode_absent excluded (fn_insts f) ==> opcode_absent excluded (fn_insts (remove_unused_function f))
 Proof
   disch_then (CONJUNCTS_THEN assume_tac) >> simp[remove_unused_function_def] >> CASE_TAC >> simp[] >>
@@ -71,6 +70,20 @@ Proof
   qid_spec_tac `x` >>
   ho_match_mp_tac (GEN_ALL OWHILE_INV_IND) >>
   fs[remove_unused_single_pass_opcode_absence]
+QED
+
+Theorem scfg_opcode_absence_cse:
+  (excluded = MEMTOP \/ excluded = DJMP) /\
+  opcode_absent excluded (fn_insts f) ==> opcode_absent excluded (fn_insts (cse_function cutoff f))
+Proof
+  strip_tac >> irule cse_opcode_absence >> fs[]
+QED
+
+Theorem scfg_opcode_absence_remove_unused:
+  (excluded = MEMTOP \/ excluded = DJMP) /\
+  opcode_absent excluded (fn_insts f) ==> opcode_absent excluded (fn_insts (remove_unused_function f))
+Proof
+  strip_tac >> irule remove_unused_opcode_absence >> fs[]
 QED
 
 Triviality rta_inst_opcode_origin:

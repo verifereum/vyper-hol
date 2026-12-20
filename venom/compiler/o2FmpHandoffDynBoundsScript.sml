@@ -53,7 +53,8 @@ Proof
     (qpat_x_assum `o2FmpLoweringHandoffDefs$gen_access _ _ _ _` mp_tac >>
      simp[o2FmpLoweringHandoffDefsTheory.gen_access_def] >> metis_tac[optionTheory.NOT_NONE_SOME]) >>
   qpat_x_assum `fmp_dyn_visit _ _ _ _` mp_tac >> simp[fmp_dyn_visit_def] >>
-  strip_tac
+  DISCH_THEN (map_every assume_tac o CONJUNCTS) >>
+  qpat_x_assum `?bb. lookup_block _ _ = SOME bb /\ _` strip_assume_tac
   >- simp[]
   >- gvs[mem_read_ops_def, mem_write_ops_def]
   >- (`t.vs_inst_idx - pt.fdp_target.vs_inst_idx < LENGTH xs` by decide_tac >>
@@ -81,6 +82,9 @@ Triviality fmp_dyn_point_range_back:
   fmp_handoff_frame_pre fr pt.fdp_restored D pt.fdp_prefix pt.fdp_sites
     pt.fdp_lo pt.fdp_floor pt.fdp_prov pt.fdp_taint pt.fdp_inst
     (fmp_handoff_align pt.fdp_source pt.fdp_target) pt.fdp_target /\
+  (fr.hfr_filling = pt.fdp_prefix ++ pt.fdp_source.vs_gas_readings \/
+   pt.fdp_source.vs_gas_readings = [] /\ isPREFIX fr.hfr_filling pt.fdp_prefix /\
+   EVERY ($= 0w) (DROP (LENGTH fr.hfr_filling) pt.fdp_prefix)) /\
   ~decode_stop pt.fdp_prov pt.fdp_taint fr.hfr_fn pt.fdp_source /\
   (if writing then mem_write_ops else mem_read_ops) pt.fdp_inst = SOME ops /\
   MEM (off,len) ((if writing then source_memory_write_ranges else source_memory_read_ranges)
@@ -90,7 +94,7 @@ Triviality fmp_dyn_point_range_back:
     MEM (w2n x,len) ((if writing then source_memory_write_ranges else source_memory_read_ranges)
       pt.fdp_inst (fmp_handoff_align pt.fdp_source pt.fdp_target))
 Proof
-  strip_tac >>
+  DISCH_THEN (map_every assume_tac o CONJUNCTS) >>
   mp_tac (Q.INST [`inst` |-> `pt.fdp_inst`, `ops` |-> `ops`] fmp_dyn_mem_descriptor_operand) >>
   impl_tac >- (Cases_on `writing` >> fs[]) >>
   DISCH_THEN (map_every assume_tac o CONJUNCTS) >>
@@ -98,19 +102,29 @@ Proof
   qabbrev_tac `s = fmp_handoff_align pt.fdp_source pt.fdp_target` >>
   `~decode_stop pt.fdp_prov pt.fdp_taint fr.hfr_fn s` by
     fs[Abbr `s`, fmp_handoff_align_def, decode_stop_gas_readings] >>
+  `fmp_handoff_reach fr pt.fdp_prefix pt.fdp_inst pt.fdp_prov pt.fdp_taint s` by
+    (qpat_assum `fmp_handoff_frame_pre _ _ _ _ _ _ _ _ _ _ _ _`
+       (mp_tac o REWRITE_RULE [fmp_handoff_frame_pre_def]) >> simp[Abbr `s`]) >>
+  `(s with vs_gas_readings := pt.fdp_source.vs_gas_readings) = pt.fdp_source` by
+    simp[NoAsms,Abbr `s`,fmp_handoff_align_def,venom_state_component_equality] >>
+  `?ss. stack_gas_variant stk ss /\
+    frame_reachable_while (\G tn fn i s. ~decode_stop G tn fn s)
+      (fmp_src_root fr.hfr_root fr.hfr_raw_fmp fr.hfr_filling) fr.hfr_source ss
+      fr.hfr_params pt.fdp_prov pt.fdp_taint fr.hfr_fn pt.fdp_inst pt.fdp_source` by
+    (mp_tac (Q.INST [`fr` |-> `fr`, `p` |-> `pt.fdp_prefix`, `i` |-> `pt.fdp_inst`,
+      `G` |-> `pt.fdp_prov`, `tn` |-> `pt.fdp_taint`, `s` |-> `s`, `stk` |-> `stk`,
+      `zs0` |-> `pt.fdp_source.vs_gas_readings`] fmp_handoff_reach_fixed) >>
+     impl_tac >- simp[] >>
+     PURE_REWRITE_TAC [ASSUME ``(s with vs_gas_readings := pt.fdp_source.vs_gas_readings) = pt.fdp_source``] >> simp[]) >>
+  pop_assum strip_assume_tac >>
   drule_all fmp_stretch_source_sites_static >> strip_tac >>
   qpat_x_assum `fn_static_ptr_ok _ fr.hfr_fn` kall_tac >>
   `o1_fn_shape_at ShapeO2 fr.hfr_source fr.hfr_fn` by
     fs[fmp_stretch_root_def, o1_ctx_shape_at_def, EVERY_MEM] >>
   `opaque_use_ok fr.hfr_fn` by fs[o1_fn_shape_at_def, fn_shape_ok_at_def] >>
   `MEM pt.fdp_inst (fn_insts fr.hfr_fn)` by metis_tac[active_inst_mem_fn_insts] >>
-  qpat_assum `fmp_stretch_root _ _ _ _ _ _`
+  qpat_assum `fmp_stretch_root _ _ _ _ _ _ _`
     (strip_assume_tac o REWRITE_RULE [fmp_stretch_root_def]) >>
-  `o2FmpLoweringHandoffDefs$fmp_stage_input D fr.hfr_source
-    (o2FmpLoweringHandoffDefs$fmp_src_root fr.hfr_root fr.hfr_raw_fmp
-      (pt.fdp_prefix ++ pt.fdp_target.vs_gas_readings))` by
-    (qpat_assum `!gs. o2FmpLoweringHandoffDefs$fmp_stage_input _ _ _`
-       (qspec_then `pt.fdp_prefix ++ pt.fdp_target.vs_gas_readings` ACCEPT_TAC)) >>
   qpat_x_assum `o2FmpLoweringHandoffDefs$fmp_stage_input _ _ _`
     (strip_assume_tac o REWRITE_RULE [fmp_stage_input_def, o1_static_inv_def]) >>
   rename1 `EVERY (fn_static_ptr_ok P) fr.hfr_source.ctx_functions` >>
@@ -118,7 +132,15 @@ Proof
     metis_tac[fmp_stage_prov_support, EVERY_MEM] >>
   `ptr_use_static_ok P (fn_pv P fr.hfr_fn) pt.fdp_inst` by
     (irule fmp_static_use_retained >> fs[] >> metis_tac[]) >>
-  `taint_ok fr.hfr_fn pt.fdp_taint pt.fdp_inst s` by metis_tac[ptr_state_ok_def] >>
+  `taint_ok fr.hfr_fn pt.fdp_taint pt.fdp_inst pt.fdp_source` by
+    metis_tac[ptr_state_ok_def] >>
+  `taint_ok fr.hfr_fn pt.fdp_taint pt.fdp_inst s` by
+    (qpat_assum `taint_ok fr.hfr_fn pt.fdp_taint pt.fdp_inst pt.fdp_source` mp_tac >>
+     simp[NoAsms,Abbr `s`,fmp_handoff_align_def,taint_ok_def,
+       contextCodegenRelTheory.source_memory_read_ranges_def,
+       contextCodegenRelTheory.memory_range_of_operands_def,
+       contextCodegenRelTheory.dret_memory_read_ranges_def] >>
+     strip_tac >> first_assum ACCEPT_TAC) >>
   qpat_x_assum `fmp_focus_rel_at _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
     (strip_assume_tac o REWRITE_RULE [fmp_focus_rel_at_def]) >>
   `s.vs_labels = pt.fdp_target.vs_labels` by fs[fmp_frame_rel_at_def] >>
@@ -268,6 +290,9 @@ Triviality fmp_dyn_source_rooted_range:
   fmp_handoff_frame_pre fr pt.fdp_restored D pt.fdp_prefix pt.fdp_sites
     pt.fdp_lo pt.fdp_floor pt.fdp_prov pt.fdp_taint pt.fdp_inst
     (fmp_handoff_align pt.fdp_source pt.fdp_target) pt.fdp_target /\
+  (fr.hfr_filling = pt.fdp_prefix ++ pt.fdp_source.vs_gas_readings \/
+   pt.fdp_source.vs_gas_readings = [] /\ isPREFIX fr.hfr_filling pt.fdp_prefix /\
+   EVERY ($= 0w) (DROP (LENGTH fr.hfr_filling) pt.fdp_prefix)) /\
   ~decode_stop pt.fdp_prov pt.fdp_taint fr.hfr_fn pt.fdp_source /\
   ~in_revert_forward fr.hfr_fn pt.fdp_source /\
   (if writing then mem_write_ops else mem_read_ops) pt.fdp_inst = SOME ops /\
@@ -276,16 +301,36 @@ Triviality fmp_dyn_source_rooted_range:
     pt.fdp_inst (fmp_handoff_align pt.fdp_source pt.fdp_target)) ==>
   b <= off /\ off + len <= b + z
 Proof
-  strip_tac >> drule fmp_handoff_pre_reachable >> strip_tac >>
+  DISCH_THEN (map_every assume_tac o CONJUNCTS) >> drule fmp_handoff_pre_reachable >> strip_tac >>
   qabbrev_tac `s = fmp_handoff_align pt.fdp_source pt.fdp_target` >>
   `~decode_stop pt.fdp_prov pt.fdp_taint fr.hfr_fn s /\ ~in_revert_forward fr.hfr_fn s` by
     fs[Abbr `s`, fmp_handoff_align_def, decode_stop_gas_readings, in_revert_forward_def] >>
-  qpat_x_assum `fmp_stretch_root _ _ _ _ _ _`
+  mp_tac (Q.INST [`fr` |-> `fr`, `p` |-> `pt.fdp_prefix`, `i` |-> `pt.fdp_inst`,
+    `G` |-> `pt.fdp_prov`, `tn` |-> `pt.fdp_taint`, `s` |-> `s`, `stk` |-> `stk`,
+    `zs0` |-> `pt.fdp_source.vs_gas_readings`] fmp_handoff_reach_fixed) >>
+  impl_tac >- (qpat_assum `fmp_handoff_frame_pre _ _ _ _ _ _ _ _ _ _ _ _`
+      (mp_tac o REWRITE_RULE [fmp_handoff_frame_pre_def]) >> simp[]) >>
+  disch_then (qx_choose_then `ss` strip_assume_tac) >>
+  qpat_x_assum `fmp_stretch_root _ _ _ _ _ _ _`
     (strip_assume_tac o REWRITE_RULE [fmp_stretch_root_def]) >>
-  qpat_x_assum `!gs. o2FmpLoweringHandoffDefs$fmp_stage_input _ _ _`
-    (qspec_then `pt.fdp_prefix ++ pt.fdp_target.vs_gas_readings`
-      (strip_assume_tac o REWRITE_RULE [fmp_stage_input_def, o1_static_inv_def])) >>
-  `?lo. access_ok lo pt.fdp_prov fr.hfr_fn pt.fdp_inst s` by metis_tac[ptr_state_ok_def] >>
+  qpat_x_assum `o2FmpLoweringHandoffDefs$fmp_stage_input _ _ _`
+    (strip_assume_tac o REWRITE_RULE [fmp_stage_input_def, o1_static_inv_def]) >>
+  `?lo. access_ok lo pt.fdp_prov fr.hfr_fn pt.fdp_inst
+     (s with vs_gas_readings := pt.fdp_source.vs_gas_readings)` by
+    (qpat_assum `!stk PG G tn fn inst s. _ ==> ptr_state_ok _ _ _ _ _ _ \/ _`
+       (qspecl_then [`ss`, `fr.hfr_params`, `pt.fdp_prov`, `pt.fdp_taint`, `fr.hfr_fn`,
+         `pt.fdp_inst`, `s with vs_gas_readings := pt.fdp_source.vs_gas_readings`] mp_tac) >>
+     simp[decode_stop_gas_readings,ptr_state_ok_def] >> metis_tac[]) >>
+  rename1 `access_ok bound pt.fdp_prov fr.hfr_fn pt.fdp_inst _` >>
+  `access_ok bound pt.fdp_prov fr.hfr_fn pt.fdp_inst s` by
+    (qpat_x_assum `access_ok _ _ _ _ _` mp_tac >>
+     simp[NoAsms,access_ok_def,contextCodegenRelTheory.in_revert_forward_def,
+          contextCodegenRelTheory.source_memory_read_ranges_def,
+          codegenRelTheory.source_memory_write_ranges_def,
+          contextCodegenRelTheory.memory_range_of_operands_def,
+          contextCodegenRelTheory.dret_memory_read_ranges_def,
+          codegenRelTheory.fixed_source_write_range_def,
+          codegenRelTheory.sized_source_write_range_def]) >>
   qpat_x_assum `access_ok _ _ _ _ _` (strip_assume_tac o REWRITE_RULE [access_ok_def]) >>
   `op_prov pt.fdp_prov ops.iao_ofst <> NONE` by simp[op_prov_def] >>
   qpat_x_assum `~in_revert_forward fr.hfr_fn s ==> _` (fn th =>
@@ -301,6 +346,9 @@ Triviality fmp_dyn_kept_range_bounded:
   fmp_handoff_frame_pre fr pt.fdp_restored D pt.fdp_prefix pt.fdp_sites
     pt.fdp_lo pt.fdp_floor pt.fdp_prov pt.fdp_taint pt.fdp_inst
     (fmp_handoff_align pt.fdp_source pt.fdp_target) pt.fdp_target /\
+  (fr.hfr_filling = pt.fdp_prefix ++ pt.fdp_source.vs_gas_readings \/
+   pt.fdp_source.vs_gas_readings = [] /\ isPREFIX fr.hfr_filling pt.fdp_prefix /\
+   EVERY ($= 0w) (DROP (LENGTH fr.hfr_filling) pt.fdp_prefix)) /\
   lookup_block pt.fdp_target.vs_current_bb fr.hfr_fn'.fn_blocks = SOME bt /\
   ~mem_check_exempt fr.hfr_fn' pt.fdp_inst pt.fdp_target /\
   (if writing then mem_write_ops else mem_read_ops) pt.fdp_inst = SOME ops /\
@@ -311,7 +359,7 @@ Triviality fmp_dyn_kept_range_bounded:
   ?c z. FLOOKUP R.re_sites gen = SOME (c,z) /\
         c <= off /\ off + len <= c + z /\ c + z <= dimword (:256)
 Proof
-  strip_tac >>
+  DISCH_THEN (map_every assume_tac o CONJUNCTS) >>
   `~decode_stop pt.fdp_prov pt.fdp_taint fr.hfr_fn pt.fdp_source /\
    ~in_revert_forward fr.hfr_fn pt.fdp_source` by
     (Cases_on `writing` >> fs[mem_check_exempt_def] >>

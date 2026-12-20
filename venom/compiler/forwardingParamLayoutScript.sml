@@ -40,7 +40,7 @@ Proof
   metis_tac[param_insts_literals]
 QED
 
-Theorem list_rel_carry[local]:
+Theorem list_rel_carry:
   !xs ys. LIST_REL ^inst_carry xs ys ==> ^list_carry xs ys
 Proof
   BETA_TAC >> Induct_on `xs` >> Cases_on `ys` >> simp[] >> rpt gen_tac >>
@@ -158,7 +158,7 @@ Proof
   disch_then (qspecl_then [`ks`, `(F,bb)`] mp_tac) >> fs[]
 QED
 
-Theorem layout_map_blocks[local]:
+Theorem layout_map_blocks:
   (!bb. MEM bb f.fn_blocks /\ ^param_lits bb.bb_instructions ==>
       ^list_carry bb.bb_instructions (edit bb).bb_instructions) /\
   param_layout_ok f ==>

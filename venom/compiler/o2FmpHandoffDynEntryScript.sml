@@ -71,13 +71,14 @@ Theorem fmp_dyn_entry_intro:
   fn_pass_step rpolicy (CFP_Simple VP_FmpLowering) observed sp g out /\
   out.fpo_function = g' /\
   fmp_lowering_view X' g observed /\
-  fmp_stretch_callees X X' vs' fmp eom g /\
-  fmp_stretch_root D X X' vs' fmp eom /\
+  fmp_stretch_callees Del X X' vs' fmp eom g /\
+  fmp_stretch_root D X X' vs' fmp eom gs0 /\
   fmp_stretch_entry D X
     (fmp_src_root vs' fmp gs0) vs' fmp eom
     sm lo stk PG G tn p fl g g' ei s t ==>
   ?fr. fmp_dyn_entry rpolicy observed sp out fr D gs0 G tn p fl ei s t /\
-       fr.hfr_fn' = g' /\ fr.hfr_target = X'
+       fr.hfr_fn' = g' /\ fr.hfr_target = X' /\
+       fr.hfr_source = X /\ fr.hfr_fn = g /\ fr.hfr_del = Del
 Proof
   simp[] >>
   DISCH_THEN (map_every assume_tac o CONJUNCTS) >>
@@ -88,6 +89,6 @@ Proof
     hfr_root := vs'; hfr_raw_fmp := fmp; hfr_eom := eom; hfr_stack := stk;
     hfr_params := PG; hfr_infos := infos; hfr_context := observed.cu_context;
     hfr_runner := FST (fresh_ir_var sp); hfr_entry_lo := lo; hfr_entry_sites := sm;
-    hfr_entry_floor := fl |>` >>
+    hfr_entry_floor := fl; hfr_filling := gs0; hfr_del := Del |>` >>
   gvs[fmp_dyn_entry_def]
 QED
