@@ -8,7 +8,9 @@ Ancestors
   venomWeakSsaDefs assignElimPassProofs venomPipelineRunner venomPassSchedule
   o2PtrRow paramLayout memLocDefs ptrDiscipline readonlyMemoryArgsDefs
   invokeCopyFwdCommonDefs compileUnit vyperCompiler vyperTypeContract
-  functionInlinerDefs
+  functionInlinerDefs functionInlinerContract o2FunctionInlinerContract
+  functionInlinerSiteInv functionInlinerPtrCheck fcgDefs o2PtrRowBase
+  callLayoutDefs venomExecSemantics unitShapeDefs
 
 (* SCCP 5->6 carry, first obligation: a block SCCP marks executable has a
    contributing initialization edge.  Over landed SCCP definitions only
@@ -407,27 +409,28 @@ QED
 (* Inliner input -> row 0 (the inliner's output).                         *)
 (* ===================================================================== *)
 
-(* The comparison fact (new definition): in fn, the output of an LT or GT
-   over two tracked variables reaches, through the followed opcodes, no
-   memory write's address, no INVOKE argument and no RET operand. *)
+(* The comparison fact (new definition): every variable the output of an
+   LT or GT over two tracked variables flows to, through the opcodes
+   m2v_addr_member follows at row 0, is used only by ISZERO, OR or ASSERT.
+   That flow is the ISZERO/OR tree under the output, so it reaches no
+   write address, INVOKE argument or return operand. *)
 Definition m2v_ptr_compare_confined_def:
   m2v_ptr_compare_confined P fn <=>
     !i u w b v j.
       MEM i (fn_insts fn) /\ (i.inst_opcode = LT \/ i.inst_opcode = GT) /\
       i.inst_operands = [Var u; Var w] /\
       u IN fn_pv P fn /\ w IN fn_pv P fn /\ i.inst_outputs = [b] /\
-      m2v_addr_member 0 fn b v /\ MEM j (fn_insts fn) ==>
-      (!ops. mem_write_ops j = SOME ops ==> ops.iao_ofst <> Var v) /\
-      (j.inst_opcode = INVOKE ==> ~MEM (Var v) (TL j.inst_operands)) /\
-      (j.inst_opcode = RET ==> ~MEM (Var v) j.inst_operands)
+      m2v_addr_member 0 fn b v /\ MEM j (fn_insts fn) /\
+      MEM (Var v) j.inst_operands ==>
+      j.inst_opcode = ISZERO \/ j.inst_opcode = OR \/ j.inst_opcode = ASSERT
 End
 
 (* Supplier at the lowering output, at the lowering's pointer list, under
    the checker's typing.  Proof route: the three LT/GT the decode emitters
-   put on two pointers (abiEncoder:430, :440, :441) feed only ISZERO/OR
-   into ASSERT; compile_compare and the Min/Max arms take their operands
-   from lower_value, whose word-typed value operand is not tracked (the
-   word-kind closure; compile_expr_value_type gives the type only). *)
+   put on two pointers (abiEncoder:430, :440, :441) feed ISZERO or OR,
+   which feed only ISZERO, OR or ASSERT (:430-432, :440-444); the other
+   emitted LT/GT (range checks, loop tests, compile_compare, Min/Max) never
+   have two tracked operands (lower_value_word_kind for value operands). *)
 Theorem m2v_ptr_compare_confined_lowering:
   !deploy layouts target mods art exps rp rbc unit.
     check_contract deploy layouts target mods = SOME art /\
@@ -440,10 +443,10 @@ Proof
   cheat
 QED
 
-(* Carries to the inliner's input, in the weakest form.  The antecedent
-   cannot newly arise while the row holds on both sides: the row refuses an
-   LT/GT with exactly one tracked operand.  DiscardAnalyses is the identity
-   on functions and needs no carry. *)
+(* Carries to the inliner's input, by the use map: every use at the output
+   of a variable the comparison output flows to is a use of it at the
+   input, and no rewrite gives such a variable a new followed successor.
+   DiscardAnalyses is the identity on functions and needs no carry. *)
 Theorem m2v_ptr_compare_confined_simplify_cfg:
   !rpolicy unit supply unit' supply' P.
     EVERY wf_function unit.cu_context.ctx_functions /\
@@ -492,7 +495,8 @@ QED
    origin of a cloned allocation is the callee of that splice and its
    prefix is that splice's prefix, as the landed origin lemmas give them
    (inline_one_site_nonphi_origin, inline_call_site_fields_origin,
-   clone_function_inst_origin).  The walk induction composes these steps.
+   clone_function_inst_origin).  Everything lives in the reachable part of
+   each context: row 0 is stated after the unreachable-function prune.
 
    The INVOKE arms (return buffer, mutable argument) at the output of one
    inline_at_site step.  The last two hypotheses are the readonly-invoke
@@ -504,14 +508,14 @@ QED
    - (B) the per-function analysis is monotone in the readonly state
      (owed: pair row, monotonicity of rma_analyze_fn). *)
 Theorem m2v_ctx_guard_back_inline_invoke:
-  !C reachable callee site_id ist fns' ist' P fn' a ao.
-    EVERY wf_function (callee :: C.ctx_functions) /\
-    EVERY fn_inst_wf (callee :: C.ctx_functions) /\
-    EVERY (\fn. o2_ptr_ok P fn /\ param_layout_ok fn /\
-                m2v_ptr_compare_confined P fn)
-      (callee :: C.ctx_functions) /\
-    inline_at_site reachable callee site_id C.ctx_functions ist =
-      (fns',ist') /\
+  !C reach callee site_id ist fns' ist' P fn' a ao.
+    inliner_shape_ok_at ShapeO2 C /\ inliner_site_fresh C ist /\
+    EVERY fn_inst_wf C.ctx_functions /\
+    MEM callee (reachable_ctx C).ctx_functions /\
+    EVERY (\nm. fcg_is_reachable (fcg_analyze C) nm) reach /\
+    EVERY (\fn. o2_ptr_ok P fn /\ m2v_ptr_compare_confined P fn)
+      (reachable_ctx C).ctx_functions /\
+    inline_at_site reach callee site_id C.ctx_functions ist = (fns',ist') /\
     (!C0. ALL_DISTINCT (MAP (\f. f.fn_name) C0.ctx_functions) ==>
      !st. (!nm s k. FLOOKUP st nm = SOME s /\ k < LENGTH s /\ EL k s ==>
              ?f. MEM f C0.ctx_functions /\ f.fn_name = nm /\
@@ -529,50 +533,54 @@ Theorem m2v_ctx_guard_back_inline_invoke:
        EL k (rma_analyze_fn functions st defs info f) ==>
        k < LENGTH (rma_analyze_fn functions st' defs info f) /\
        EL k (rma_analyze_fn functions st' defs info f)) /\
-    MEM fn' fns' /\
+    MEM fn' (reachable_ctx (C with ctx_functions := fns')).ctx_functions /\
     MEM a (fn_insts fn') /\ a.inst_opcode = ALLOCA /\ a.inst_outputs = [ao] /\
     a.inst_operands = [Lit (32w : bytes32)] /\
     ((?i v. MEM i (fn_insts fn') /\ i.inst_opcode = INVOKE /\
             1 < LENGTH i.inst_operands /\ EL 1 i.inst_operands = Var v /\
             m2v_addr_member 0 fn' ao v /\
             icf_invoke_has_ret_buf
-              (icf_fn_meta_of (C with ctx_functions := fns')) fns' i) \/
-     m2v_mutable_arg_guard (C with ctx_functions := fns') 0 fn' ao) ==>
-    ?fn. MEM fn C.ctx_functions /\ fn.fn_name = fn'.fn_name /\
-      ((MEM a (fn_insts fn) /\ m2v_ctx_guard C fn ao) \/
+              (icf_fn_meta_of (reachable_ctx (C with ctx_functions := fns')))
+              (reachable_ctx (C with ctx_functions := fns')).ctx_functions i) \/
+     m2v_mutable_arg_guard (reachable_ctx (C with ctx_functions := fns')) 0
+       fn' ao) ==>
+    ?fn. MEM fn (reachable_ctx C).ctx_functions /\ fn.fn_name = fn'.fn_name /\
+      ((MEM a (fn_insts fn) /\ m2v_ctx_guard (reachable_ctx C) fn ao) \/
        ?a0 ao0.
          inline_one_site fn callee site_id ist = SOME (fn',ist') /\
          MEM a0 (fn_insts callee) /\ a0.inst_opcode = ALLOCA /\
          a0.inst_outputs = [ao0] /\ a0.inst_operands = [Lit (32w : bytes32)] /\
          ao = STRCAT (inline_prefix ist.is_inline_count) ao0 /\
-         m2v_ctx_guard C callee ao0)
+         m2v_ctx_guard (reachable_ctx C) callee ao0)
 Proof
   cheat
 QED
 
-(* The MSTORE arm at the output of one inline_at_site step. *)
+(* The MSTORE arm at the output of one inline_at_site step.  A store the
+   splice brings in through a parameter makes the slot mutable at the
+   input (landed soundness of the readonly analysis), so no (A) or (B). *)
 Theorem m2v_ctx_guard_back_inline_mstore:
-  !C reachable callee site_id ist fns' ist' P fn' a ao.
-    EVERY wf_function (callee :: C.ctx_functions) /\
-    EVERY fn_inst_wf (callee :: C.ctx_functions) /\
-    EVERY (\fn. o2_ptr_ok P fn /\ param_layout_ok fn /\
-                m2v_ptr_compare_confined P fn)
-      (callee :: C.ctx_functions) /\
-    inline_at_site reachable callee site_id C.ctx_functions ist =
-      (fns',ist') /\
-    MEM fn' fns' /\
+  !C reach callee site_id ist fns' ist' P fn' a ao.
+    inliner_shape_ok_at ShapeO2 C /\ inliner_site_fresh C ist /\
+    EVERY fn_inst_wf C.ctx_functions /\
+    MEM callee (reachable_ctx C).ctx_functions /\
+    EVERY (\nm. fcg_is_reachable (fcg_analyze C) nm) reach /\
+    EVERY (\fn. o2_ptr_ok P fn /\ m2v_ptr_compare_confined P fn)
+      (reachable_ctx C).ctx_functions /\
+    inline_at_site reach callee site_id C.ctx_functions ist = (fns',ist') /\
+    MEM fn' (reachable_ctx (C with ctx_functions := fns')).ctx_functions /\
     MEM a (fn_insts fn') /\ a.inst_opcode = ALLOCA /\ a.inst_outputs = [ao] /\
     a.inst_operands = [Lit (32w : bytes32)] /\
     (?st v x. MEM st (fn_insts fn') /\ st.inst_opcode = MSTORE /\
               st.inst_operands = [Var v; x] /\ m2v_addr_member 0 fn' ao v) ==>
-    ?fn. MEM fn C.ctx_functions /\ fn.fn_name = fn'.fn_name /\
-      ((MEM a (fn_insts fn) /\ m2v_ctx_guard C fn ao) \/
+    ?fn. MEM fn (reachable_ctx C).ctx_functions /\ fn.fn_name = fn'.fn_name /\
+      ((MEM a (fn_insts fn) /\ m2v_ctx_guard (reachable_ctx C) fn ao) \/
        ?a0 ao0.
          inline_one_site fn callee site_id ist = SOME (fn',ist') /\
          MEM a0 (fn_insts callee) /\ a0.inst_opcode = ALLOCA /\
          a0.inst_outputs = [ao0] /\ a0.inst_operands = [Lit (32w : bytes32)] /\
          ao = STRCAT (inline_prefix ist.is_inline_count) ao0 /\
-         m2v_ctx_guard C callee ao0)
+         m2v_ctx_guard (reachable_ctx C) callee ao0)
 Proof
   cheat
 QED
@@ -580,14 +588,14 @@ QED
 (* One inline_at_site step, whole: the two arm lemmas, by cases on
    m2v_ctx_guard at the output. *)
 Theorem m2v_ctx_guard_back_inline_site:
-  !C reachable callee site_id ist fns' ist' P fn' a ao.
-    EVERY wf_function (callee :: C.ctx_functions) /\
-    EVERY fn_inst_wf (callee :: C.ctx_functions) /\
-    EVERY (\fn. o2_ptr_ok P fn /\ param_layout_ok fn /\
-                m2v_ptr_compare_confined P fn)
-      (callee :: C.ctx_functions) /\
-    inline_at_site reachable callee site_id C.ctx_functions ist =
-      (fns',ist') /\
+  !C reach callee site_id ist fns' ist' P fn' a ao.
+    inliner_shape_ok_at ShapeO2 C /\ inliner_site_fresh C ist /\
+    EVERY fn_inst_wf C.ctx_functions /\
+    MEM callee (reachable_ctx C).ctx_functions /\
+    EVERY (\nm. fcg_is_reachable (fcg_analyze C) nm) reach /\
+    EVERY (\fn. o2_ptr_ok P fn /\ m2v_ptr_compare_confined P fn)
+      (reachable_ctx C).ctx_functions /\
+    inline_at_site reach callee site_id C.ctx_functions ist = (fns',ist') /\
     (!C0. ALL_DISTINCT (MAP (\f. f.fn_name) C0.ctx_functions) ==>
      !st. (!nm s k. FLOOKUP st nm = SOME s /\ k < LENGTH s /\ EL k s ==>
              ?f. MEM f C0.ctx_functions /\ f.fn_name = nm /\
@@ -605,35 +613,185 @@ Theorem m2v_ctx_guard_back_inline_site:
        EL k (rma_analyze_fn functions st defs info f) ==>
        k < LENGTH (rma_analyze_fn functions st' defs info f) /\
        EL k (rma_analyze_fn functions st' defs info f)) /\
-    MEM fn' fns' /\
+    MEM fn' (reachable_ctx (C with ctx_functions := fns')).ctx_functions /\
     MEM a (fn_insts fn') /\ a.inst_opcode = ALLOCA /\ a.inst_outputs = [ao] /\
     a.inst_operands = [Lit (32w : bytes32)] /\
-    m2v_ctx_guard (C with ctx_functions := fns') fn' ao ==>
-    ?fn. MEM fn C.ctx_functions /\ fn.fn_name = fn'.fn_name /\
-      ((MEM a (fn_insts fn) /\ m2v_ctx_guard C fn ao) \/
+    m2v_ctx_guard (reachable_ctx (C with ctx_functions := fns')) fn' ao ==>
+    ?fn. MEM fn (reachable_ctx C).ctx_functions /\ fn.fn_name = fn'.fn_name /\
+      ((MEM a (fn_insts fn) /\ m2v_ctx_guard (reachable_ctx C) fn ao) \/
        ?a0 ao0.
          inline_one_site fn callee site_id ist = SOME (fn',ist') /\
          MEM a0 (fn_insts callee) /\ a0.inst_opcode = ALLOCA /\
          a0.inst_outputs = [ao0] /\ a0.inst_operands = [Lit (32w : bytes32)] /\
          ao = STRCAT (inline_prefix ist.is_inline_count) ao0 /\
-         m2v_ctx_guard C callee ao0)
+         m2v_ctx_guard (reachable_ctx C) callee ao0)
 Proof
   cheat
 QED
 
-(* The round's removal of the inlined callee, for a function that does not
-   call it: the same function, guard on in the context before removal. *)
-Theorem m2v_ctx_guard_back_inline_remove:
-  !C name fn' a ao.
-    EVERY wf_function C.ctx_functions /\
+(* M across one splice, from a caller allocation: a member at the output
+   is a member at the input, or the image of a callee member reached
+   through the parameter bound to an argument that is a member.  No member
+   flows back through a return: the callee's tracked values are no return
+   operands (the row) and its comparison trees end in ISZERO, OR, ASSERT
+   (the fact). *)
+Theorem m2v_addr_member_inline_caller:
+  !P caller callee site_id ist caller' ist' a ao v.
+    wf_function caller /\ fn_inst_wf caller /\
+    wf_function callee /\ fn_inst_wf callee /\
+    o2_ptr_ok P caller /\ o2_ptr_ok P callee /\ param_layout_ok callee /\
+    m2v_ptr_compare_confined P caller /\ m2v_ptr_compare_confined P callee /\
+    (!j x. MEM j (fn_insts caller) /\
+           (MEM x j.inst_outputs \/ MEM (Var x) j.inst_operands) ==>
+           !s. x <> STRCAT (inline_prefix ist.is_inline_count) s) /\
+    inline_one_site caller callee site_id ist = SOME (caller',ist') /\
+    MEM a (fn_insts caller) /\ a.inst_opcode = ALLOCA /\ a.inst_outputs = [ao] /\
+    m2v_addr_member 0 caller' ao v ==>
+    m2v_addr_member 0 caller ao v \/
+    ?call args k u pinst p v0.
+      MEM call (fn_insts caller) /\ call.inst_id = site_id /\
+      decode_invoke call = SOME (callee.fn_name,args) /\
+      k < LENGTH args /\ EL k args = Var u /\ m2v_addr_member 0 caller ao u /\
+      MEM pinst (fn_insts callee) /\ pinst.inst_opcode = PARAM /\
+      param_inst_at k pinst /\ pinst.inst_outputs = [p] /\
+      m2v_addr_member 0 callee p v0 /\
+      v = STRCAT (inline_prefix ist.is_inline_count) v0
+Proof
+  cheat
+QED
+
+(* M across one splice, from a cloned allocation: the image of the
+   callee's flow from the original allocation. *)
+Theorem m2v_addr_member_inline_clone:
+  !P caller callee site_id ist caller' ist' a0 ao0 v.
+    wf_function caller /\ fn_inst_wf caller /\
+    wf_function callee /\ fn_inst_wf callee /\
+    o2_ptr_ok P caller /\ o2_ptr_ok P callee /\ param_layout_ok callee /\
+    m2v_ptr_compare_confined P caller /\ m2v_ptr_compare_confined P callee /\
+    (!j x. MEM j (fn_insts caller) /\
+           (MEM x j.inst_outputs \/ MEM (Var x) j.inst_operands) ==>
+           !s. x <> STRCAT (inline_prefix ist.is_inline_count) s) /\
+    inline_one_site caller callee site_id ist = SOME (caller',ist') /\
+    MEM a0 (fn_insts callee) /\ a0.inst_opcode = ALLOCA /\
+    a0.inst_outputs = [ao0] /\
+    m2v_addr_member 0 caller'
+      (STRCAT (inline_prefix ist.is_inline_count) ao0) v ==>
+    ?v0. v = STRCAT (inline_prefix ist.is_inline_count) v0 /\
+         m2v_addr_member 0 callee ao0 v0
+Proof
+  cheat
+QED
+
+(* The comparison fact across one inline_at_site step.  Clones keep their
+   opcodes; a PARAM turned ASSIGN reads an INVOKE argument and a RET or
+   RETFMP turned ASSIGN reads a return operand, neither of which a tree
+   member is at the input; a comparison newly over two tracked operands
+   would need a tracked argument at an untracked parameter (the row's
+   INVOKE clause) or a tracked return operand (its operand clause). *)
+Theorem m2v_ptr_compare_confined_inline_site:
+  !C reach callee site_id ist fns' ist' P.
+    inliner_shape_ok_at ShapeO2 C /\ inliner_site_fresh C ist /\
     EVERY fn_inst_wf C.ctx_functions /\
-    MEM fn' (remove_function name C).ctx_functions /\
-    (!i. MEM i (fn_insts fn') /\ i.inst_opcode = INVOKE ==>
-         icf_get_callee_name i <> SOME name) /\
-    MEM a (fn_insts fn') /\ a.inst_opcode = ALLOCA /\ a.inst_outputs = [ao] /\
-    a.inst_operands = [Lit (32w : bytes32)] /\
-    m2v_ctx_guard (remove_function name C) fn' ao ==>
-    MEM fn' C.ctx_functions /\ m2v_ctx_guard C fn' ao
+    MEM callee (reachable_ctx C).ctx_functions /\
+    EVERY (\nm. fcg_is_reachable (fcg_analyze C) nm) reach /\
+    EVERY (\fn. o2_ptr_ok P fn /\ m2v_ptr_compare_confined P fn)
+      (reachable_ctx C).ctx_functions /\
+    inline_at_site reach callee site_id C.ctx_functions ist = (fns',ist') ==>
+    EVERY (m2v_ptr_compare_confined P)
+      (reachable_ctx (C with ctx_functions := fns')).ctx_functions
+Proof
+  cheat
+QED
+
+(* After a round inlines the candidate at every recorded site, no reachable
+   function calls it, so removing it leaves the reachable part unchanged. *)
+Theorem inline_candidate_remove_reachable_ctx:
+  !C callee ist C' ist'.
+    inliner_shape_ok_at ShapeO2 C /\ inliner_site_fresh C ist /\
+    MEM callee (reachable_ctx C).ctx_functions /\
+    0 < LENGTH (fcg_get_call_sites (fcg_analyze C) callee.fn_name) /\
+    inline_candidate C (fcg_analyze C) callee ist = (C',ist') ==>
+    reachable_ctx (remove_function callee.fn_name C') = reachable_ctx C'
+Proof
+  cheat
+QED
+
+(* The pre-walk line across one inline_at_site step, on the reachable
+   part.  It reads the guard back through m2v_ctx_guard_back_inline_site
+   and moves the line from the origin allocation to its copy. *)
+Theorem m2v_store_line_pre_walk_inline_site:
+  !C reach callee site_id ist fns' ist' P.
+    inliner_shape_ok_at ShapeO2 C /\ inliner_site_fresh C ist /\
+    EVERY fn_inst_wf C.ctx_functions /\
+    MEM callee (reachable_ctx C).ctx_functions /\
+    EVERY (\nm. fcg_is_reachable (fcg_analyze C) nm) reach /\
+    EVERY (\fn. o2_ptr_ok P fn /\ m2v_ptr_compare_confined P fn)
+      (reachable_ctx C).ctx_functions /\
+    inline_at_site reach callee site_id C.ctx_functions ist = (fns',ist') /\
+    (!C0. ALL_DISTINCT (MAP (\f. f.fn_name) C0.ctx_functions) ==>
+     !st. (!nm s k. FLOOKUP st nm = SOME s /\ k < LENGTH s /\ EL k s ==>
+             ?f. MEM f C0.ctx_functions /\ f.fn_name = nm /\
+                 k < LENGTH
+                   (rma_analyze_fn C0.ctx_functions st (fn_var_defs f)
+                      (collect_param_info (icf_fn_meta_of C0) f) f) /\
+                 EL k
+                   (rma_analyze_fn C0.ctx_functions st (fn_var_defs f)
+                      (collect_param_info (icf_fn_meta_of C0) f) f)) ==>
+          !nm k. rma_is_readonly st nm k ==>
+                 rma_is_readonly (readonly_mem_analyze C0) nm k) /\
+    (!functions st st' defs info f k.
+       (!nm j. rma_is_readonly st nm j ==> rma_is_readonly st' nm j) /\
+       k < LENGTH (rma_analyze_fn functions st defs info f) /\
+       EL k (rma_analyze_fn functions st defs info f) ==>
+       k < LENGTH (rma_analyze_fn functions st' defs info f) /\
+       EL k (rma_analyze_fn functions st' defs info f)) /\
+    m2v_store_line_pre_walk (reachable_ctx C) ==>
+    m2v_store_line_pre_walk (reachable_ctx (C with ctx_functions := fns'))
+Proof
+  cheat
+QED
+
+(* The inliner stage: the pre-walk line on the reachable part of its input
+   gives it on the reachable part of its output, which is the context the
+   unreachable-function prune keeps.  Proof: induction over the rounds and,
+   inside a round, over its sites, carrying the line, the comparison fact,
+   reachability, and the inliner's shape and pointer facts by their
+   per-splice carries; each removal by inline_candidate_remove_reachable_ctx. *)
+Theorem m2v_store_line_pre_walk_inline:
+  !rpolicy th unit supply unit' supply' P W.
+    inliner_shape_ok_at ShapeO2 unit.cu_context /\
+    inliner_input_guard unit.cu_context /\
+    fmp_free_ctx unit.cu_context /\
+    EVERY fn_inst_wf unit.cu_context.ctx_functions /\
+    (!nm. W nm SUBSET P nm) /\
+    inline_ptr_ok P W (reachable_ctx unit.cu_context) /\
+    EVERY (\fn. fn_defs_reach_uses fn /\
+                o2_ptr_ok P fn /\ o2_ptr_ok P (reachable_fn fn) /\
+                ptr_defs_ok P fn /\ ptr_defs_ok P (reachable_fn fn))
+      unit.cu_context.ctx_functions /\
+    EVERY (m2v_ptr_compare_confined P)
+      (reachable_ctx unit.cu_context).ctx_functions /\
+    run_pipeline_stage rpolicy (PS_InlineFunctions th) unit supply =
+      SOME (unit',supply') /\
+    (!C0. ALL_DISTINCT (MAP (\f. f.fn_name) C0.ctx_functions) ==>
+     !st. (!nm s k. FLOOKUP st nm = SOME s /\ k < LENGTH s /\ EL k s ==>
+             ?f. MEM f C0.ctx_functions /\ f.fn_name = nm /\
+                 k < LENGTH
+                   (rma_analyze_fn C0.ctx_functions st (fn_var_defs f)
+                      (collect_param_info (icf_fn_meta_of C0) f) f) /\
+                 EL k
+                   (rma_analyze_fn C0.ctx_functions st (fn_var_defs f)
+                      (collect_param_info (icf_fn_meta_of C0) f) f)) ==>
+          !nm k. rma_is_readonly st nm k ==>
+                 rma_is_readonly (readonly_mem_analyze C0) nm k) /\
+    (!functions st st' defs info f k.
+       (!nm j. rma_is_readonly st nm j ==> rma_is_readonly st' nm j) /\
+       k < LENGTH (rma_analyze_fn functions st defs info f) /\
+       EL k (rma_analyze_fn functions st defs info f) ==>
+       k < LENGTH (rma_analyze_fn functions st' defs info f) /\
+       EL k (rma_analyze_fn functions st' defs info f)) /\
+    m2v_store_line_pre_walk (reachable_ctx unit.cu_context) ==>
+    m2v_store_line_pre_walk (reachable_ctx unit'.cu_context)
 Proof
   cheat
 QED
