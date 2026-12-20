@@ -748,9 +748,11 @@ End
    members, and a callee member of the parameter bound to an argument in
    the caller's W enters W under the splice's prefix (PARAM becomes a singly
    defined ASSIGN of the argument).  Distinct ids name the inlined call.
-   Suppliers at the splice: invoke_return_tie and invoke_param_arity from
-   the walk-input text's inline_support and inline_entry_param_layout at
-   the inliner's input, then invoke_ties_inline_at_site from site to site.
+   Suppliers at the splice: invoke_return_tie and invoke_param_arity are
+   projections of the reachable INVOKE clause of inliner_shape_ok_at
+   ShapeO2 of the splice's context (5-15 lines each), supplied at the
+   inliner's input by o2_inline_input_shape and carried by
+   inline_at_site_shape_ok at ShapeO2 and function_inliner_loop_shape_o2.
    param_inst_at k fixes a parameter only by Lit (n2w k), while the splice
    binds by position: the entry bound keeps every parameter index and k
    (k < LENGTH args < the entry's parameter count) below the word size.  It is
@@ -800,35 +802,6 @@ Theorem m2v_write_member_inline_clone:
     m2v_write_member 0 caller'
       (STRCAT (inline_prefix ist.is_inline_count) ao0)
       (STRCAT (inline_prefix ist.is_inline_count) w0)
-Proof
-  cheat
-QED
-
-(* The two INVOKE ties across one inline_at_site step, on the reachable
-   part: the one site-to-site carry of each.  A cloned INVOKE keeps its
-   callee label and output count; RET and RETFMP of a clone become ASSIGNs
-   and a JMP, so the caller's returns are its own (a clone's DRET would
-   stay, hence no DRET, which DretDesugar leaves before the inliner); the
-   caller's entry parameters all precede the site under param_layout_ok
-   (the first clause of inline_entry_param_layout, carried by the
-   inliner's shape carry), so its entry block keeps them. *)
-Theorem invoke_ties_inline_at_site:
-  !C reach callee site_id ist fns ist'.
-    inline_at_site reach callee site_id C.ctx_functions ist = (fns,ist') /\
-    MEM callee (reachable_ctx C).ctx_functions /\
-    EVERY (\nm. fcg_is_reachable (fcg_analyze C) nm) reach /\
-    ALL_DISTINCT (MAP (\fn. fn.fn_name) C.ctx_functions) /\
-    EVERY param_layout_ok (reachable_ctx C).ctx_functions /\
-    EVERY (\fn. EVERY (\i. i.inst_opcode <> DRET) (fn_insts fn))
-      (reachable_ctx C).ctx_functions /\
-    (!f g. MEM f (reachable_ctx C).ctx_functions /\
-           MEM g (reachable_ctx C).ctx_functions ==>
-           invoke_return_tie f g /\ invoke_param_arity f g) ==>
-    EVERY (\fn. EVERY (\i. i.inst_opcode <> DRET) (fn_insts fn))
-      (reachable_ctx (C with ctx_functions := fns)).ctx_functions /\
-    (!f g. MEM f (reachable_ctx (C with ctx_functions := fns)).ctx_functions /\
-           MEM g (reachable_ctx (C with ctx_functions := fns)).ctx_functions ==>
-           invoke_return_tie f g /\ invoke_param_arity f g)
 Proof
   cheat
 QED
@@ -1295,7 +1268,9 @@ QED
      j < LENGTH bb.bb_instructions with LAST path = bb.bb_label);
    - PHI keys are caller labels: the caller has no PHI at the splice, as
      for branch_forces_inline_split;
-   - invoke_return_tie: supplied as for m2v_write_member_inline_caller. *)
+   - invoke_return_tie: a projection of the reachable INVOKE clause of
+     inliner_shape_ok_at ShapeO2 of the splice's context (5-15 lines),
+     supplied and carried as for m2v_write_member_inline_caller. *)
 Theorem m2v_add_witness_inline_split:
   !caller callee site ist out ist' b idx a ao path j.
     inline_one_site caller callee site ist = SOME (out,ist') /\
