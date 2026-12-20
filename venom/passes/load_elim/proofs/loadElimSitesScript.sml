@@ -617,10 +617,6 @@ Proof
   simp[ptr_bp_alloc_roots_finite, SUBSET_DEF] >> metis_tac[]
 QED
 
-Definition le_nonmemory_opcodes_def:
-  le_nonmemory_opcodes = [SLOAD; SSTORE; TLOAD; TSTORE; CALLDATALOAD; DLOAD]
-End
-
 Theorem le_nonmemory_address_untracked:
   ssa_form fn /\ FINITE R /\
   (!inst out rest.
