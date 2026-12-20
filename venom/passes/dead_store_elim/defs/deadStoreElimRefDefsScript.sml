@@ -159,8 +159,7 @@ End
 Definition dse_ref_mark_volatile_def:
   dse_ref_mark_volatile (ms, aliases, index) loc =
     let (marked, ms', aliases') = mem_ssa_mark_volatile ms aliases loc in
-    let index' = index |+ (marked, fmap_lookup_list index loc) in
-    (ms', aliases', index')
+    (ms', aliases', index)
 End
 
 Definition dse_ref_consider_def:
