@@ -231,18 +231,22 @@ Proof
   asm_rewrite_tac[]
 QED
 
-Theorem compile_internal_function_return_arity_from_body:
+Theorem compile_internal_function_return_arity_at_body:
   !expected_arity : num.
   compile_internal_function ce params has_buf nr key trans view ctor ilen
     stmts ret input = ((),final) /\
   (ret = NONE ==> expected_arity = 0) /\
-  (!body_env body_input.
+  (!env pc imm entry body_input.
+    compile_internal_function_entry ce params has_buf ctor ilen ret input =
+      ((env,pc,imm),entry) /\
+    body_input = SND ((if nr then compile_nonreentrant_lock key trans view
+                       else return ()) entry) /\
     EVERY (^returns_with_arity expected_arity) (added_insts input body_input) /\
-    body_env.ce_returns_count = ce.ce_returns_count /\
-    body_env.ce_struct_fields = ce.ce_struct_fields /\
-    (?pc. body_env.ce_return_pc = SOME (PtrVar pc 0)) ==>
+    env.ce_returns_count = ce.ce_returns_count /\
+    env.ce_struct_fields = ce.ce_struct_fields /\
+    env.ce_return_pc = SOME (PtrVar pc 0) ==>
     EVERY (^returns_with_arity expected_arity) (added_insts input
-      (SND (compile_stmts body_env NoLoop
+      (SND (compile_stmts (env with <|ce_imm_alloca := imm; ce_alloca_locals := T|>) NoLoop
         (case ret of SOME ty => ty | NONE => BaseT BoolT) stmts body_input)))) ==>
   EVERY (^returns_with_arity expected_arity) (added_insts input final)
 Proof
@@ -275,8 +279,9 @@ Proof
      gvs[added_insts_def, state_inst_suffix_def, DROP_LENGTH_APPEND,
         is_raw_return_opcode_def, DISJ_IMP_THM, FORALL_AND_THM]) >>
   `EVERY (^returns_with_arity expected_arity) (added_insts input body_end)` by
-    (simp[Abbr `body_end`] >> qpat_assum `!body_env body_input. _ ==> _` irule >>
-     simp[Abbr `body_env`] >> fs[EVERY_MEM] >> metis_tac[]) >>
+    (simp[Abbr `body_end`, Abbr `body_env`] >>
+     qpat_assum `EVERY _ (added_insts input locked) /\ _ ==> _` irule >>
+     simp[] >> fs[EVERY_MEM] >> metis_tac[]) >>
   `cs_extends input body_end` by
     (`cs_extends input entry` by metis_tac[intcall_callee_interleaved_entry_shape] >>
      `cs_extends entry locked` by
@@ -308,4 +313,24 @@ Proof
   strip_tac >> gvs[added_insts_def, GSYM state_inst_suffix_def] >>
   irule every_state_insts_emit_inst_suffix >>
   simp[mk_inst_def, raw_return_user_arity_def, is_raw_return_opcode_def]
+QED
+
+Theorem compile_internal_function_return_arity_from_body:
+  !expected_arity : num.
+  compile_internal_function ce params has_buf nr key trans view ctor ilen
+    stmts ret input = ((),final) /\
+  (ret = NONE ==> expected_arity = 0) /\
+  (!body_env body_input.
+    EVERY (^returns_with_arity expected_arity) (added_insts input body_input) /\
+    body_env.ce_returns_count = ce.ce_returns_count /\
+    body_env.ce_struct_fields = ce.ce_struct_fields /\
+    (?pc. body_env.ce_return_pc = SOME (PtrVar pc 0)) ==>
+    EVERY (^returns_with_arity expected_arity) (added_insts input
+      (SND (compile_stmts body_env NoLoop
+        (case ret of SOME ty => ty | NONE => BaseT BoolT) stmts body_input)))) ==>
+  EVERY (^returns_with_arity expected_arity) (added_insts input final)
+Proof
+  BETA_TAC >> qx_gen_tac `expected_arity` >> strip_tac >>
+  mp_tac (BETA_RULE (Q.SPEC `expected_arity` compile_internal_function_return_arity_at_body)) >>
+  simp[]
 QED
