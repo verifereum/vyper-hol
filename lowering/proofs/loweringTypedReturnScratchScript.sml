@@ -159,7 +159,7 @@ fun return_arity_bind_tac post first_step =
   qexists_tac post >> BETA_TAC >> conj_tac >- first_step >>
   gen_tac >> BETA_TAC
 
-Theorem compile_if_return_arity_from_branches:
+Triviality compile_if_return_arity_from_branches:
   ^(inst [alpha |-> ``:unit``] return_arity_step) ty ce (\st. cenv_shape_mode_ok F st ce)
     (compile_stmts ce lc code_ty yes_body) (\u st. cenv_shape_mode_ok F st ce) /\
   ^(inst [alpha |-> ``:unit``] return_arity_step) ty ce (\st. cenv_shape_mode_ok F st ce)
@@ -314,4 +314,151 @@ Proof
   `added_insts input final = added_insts declared mid ++ added_insts mid final` by
     metis_tac[added_insts_append, cs_extends_trans, APPEND, APPEND_ASSOC] >>
   gs[EVERY_APPEND]
+QED
+
+Triviality compile_leaf_return_arity:
+  (!value. stmt <> Return value) /\
+  (!cond yes no. stmt <> If cond yes no) /\
+  (!id fty iter bound body. stmt <> For id fty iter bound body) /\
+  shape_state input /\ cenv_shape_mode_ok F input ce /\ loop_ctx_shape_ok lc ==>
+  EVERY (^return_arity_ok ty ce)
+    (added_insts input (SND (compile_stmt ce lc code_ty stmt input)))
+Proof
+  strip_tac >>
+  `shape_mode_step F F compiler_label
+    (\st. cenv_shape_mode_ok F st ce /\ loop_ctx_shape_ok lc)
+    (compile_stmt ce lc code_ty stmt) (\u st. T)` by
+    (irule compile_leaf_stmt_shape_mode >>
+     simp[expr_shape_root_mode_dynamic, dynamic_raw_stmt_shape]) >>
+  drule regular_step_preserves_return_arity >>
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> strip_tac >>
+  qpat_assum `!ty ce' st result cut. compile_stmt _ _ _ _ st = _ /\ _ ==> _`
+    (qspecl_then [`ty`,`ce`,`input`,`FST (compile_stmt ce lc code_ty stmt input)`,
+      `SND (compile_stmt ce lc code_ty stmt input)`] mp_tac) >>
+  simp[]
+QED
+
+val typed_list_return = ``\env ce lc ty stmts.
+  !next input.
+    type_stmts env ty stmts = SOME next /\
+    shape_state input /\ cenv_shape_mode_ok F input ce /\ loop_ctx_shape_ok lc /\
+    (?pc. ce.ce_return_pc = SOME (PtrVar pc 0)) /\
+    ce.ce_returns_count = returns_stack_count
+      (\s. MAP (FST o SND) (get_struct_fields ce.ce_struct_fields s)) ty ==>
+    EVERY (^return_arity_ok ty ce)
+      (added_insts input (SND (compile_stmts ce lc
+        (if ty = NoneT then BaseT BoolT else ty) stmts input)))``
+
+Triviality typed_return_list_step:
+  ^typed_list_return env ce lc ty stmts /\
+  IS_SOME (type_stmts env ty stmts) /\ loop_ctx_shape_ok lc /\
+  (?pc. ce.ce_return_pc = SOME (PtrVar pc 0)) /\
+  ce.ce_returns_count = returns_stack_count
+     (\s. MAP (FST o SND) (get_struct_fields ce.ce_struct_fields s)) ty ==>
+  ^(inst [alpha |-> ``:unit``] return_arity_step) ty ce
+    (\st. cenv_shape_mode_ok F st ce)
+    (compile_stmts ce lc (if ty = NoneT then BaseT BoolT else ty) stmts)
+    (\u st. cenv_shape_mode_ok F st ce)
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
+  simp[optionTheory.IS_SOME_EXISTS] >> strip_tac >> rpt gen_tac >> strip_tac >>
+  mp_tac (Q.INST [`static` |-> `F`] (cj 2 compile_stmt_shape_mode)) >>
+  simp[expr_shape_root_mode_dynamic, dynamic_raw_stmt_shape, shape_mode_step_def] >>
+  disch_then (qspecl_then [`ce`,`lc`,`if ty = NoneT then BaseT BoolT else ty`,
+     `stmts`,`input`,`cut`] mp_tac) >>
+  simp[] >> strip_tac >>
+  conj_tac >- fs[shape_mode_extends_def] >> conj_tac
+  >- (
+  mp_tac (SIMP_RULE (srw_ss()) [shape_mode_stable_def]
+    (Q.INST [`static` |-> `F`,`cenv` |-> `ce`] cenv_shape_ok_stable_mode)) >>
+  disch_then (qspecl_then [`ce`,`T`,`compiler_label`,`input`,`cut`] mp_tac) >>
+  simp[]) >>
+  qpat_assum `!next input. type_stmts _ _ _ = SOME next /\ _ ==> _`
+    (qspecl_then [`x`,`input`] mp_tac) >>
+  asm_simp_tac bool_ss [SND] >> metis_tac[]
+QED
+
+Triviality typed_if_return_arity:
+  ^typed_returns_ok env next ce lc ty (If cond yes no) input /\
+  ^typed_list_return env ce lc ty yes /\
+  ^typed_list_return env ce lc ty no ==>
+  EVERY (^return_arity_ok ty ce)
+    (added_insts input (SND (compile_stmt ce lc
+      (if ty = NoneT then BaseT BoolT else ty) (If cond yes no) input)))
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
+  simp[Once type_stmt_def, AllCaseEqs()] >> rpt strip_tac >>
+  mp_tac (Q.INST [`code_ty` |-> `if ty = NoneT then BaseT BoolT else ty`,
+    `condition` |-> `cond`,`yes_body` |-> `yes`,`no_body` |-> `no`]
+    compile_if_return_arity_from_branches) >>
+  impl_tac
+  >- (conj_tac >> irule typed_return_list_step >> simp[] >>
+      qexists_tac `env` >> simp[]) >>
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
+  disch_then (qspecl_then [`input`,
+    `FST (compile_stmt ce lc (if ty = NoneT then BaseT BoolT else ty) (If cond yes no) input)`,
+    `SND (compile_stmt ce lc (if ty = NoneT then BaseT BoolT else ty) (If cond yes no) input)`]
+    mp_tac) >> simp[]
+QED
+
+Triviality member_stmt_size:
+  !stmts stmt. MEM stmt stmts ==> stmt_size stmt < list_size stmt_size stmts
+Proof
+  Induct >> simp[list_size_thm] >> rpt strip_tac >> gvs[] >> res_tac >>
+  decide_tac
+QED
+
+val list_return_from_smaller_stmts =
+  irule (arity_beta (SPEC_ALL typed_internal_statement_list_return_arity)) >>
+  simp[] >> rpt strip_tac
+  >~ [`?env next. type_stmts env ty stmts = SOME next`] >-
+    (qpat_assum `type_stmts _ _ _ = SOME _` (fn th => metis_tac[th])) >>
+  qpat_assum `!m. m < v ==> _` (qspec_then `stmt_size stmt` mp_tac) >>
+  impl_tac >-
+    (qpat_assum `MEM _ _` (mp_tac o MATCH_MP (SPEC_ALL member_stmt_size)) >>
+     gvs[fetch "vyperAST" "stmt_size_def"] >> decide_tac) >>
+  disch_then (qspec_then `stmt` mp_tac) >> simp[] >>
+  disch_then irule >> simp[] >>
+  metis_tac[]
+
+Theorem typed_internal_body_return_arity_from_loops:
+  (!env ty next ce lc input id fty iter bound body.
+    (!body_env body_lc. ^typed_list_return
+       (extend_local env id fty F) body_env body_lc ty body) /\
+    ^typed_returns_ok env next ce lc ty (For id fty iter bound body) input ==>
+    EVERY (^return_arity_ok ty ce)
+      (added_insts input (SND (compile_stmt ce lc
+        (if ty = NoneT then BaseT BoolT else ty) (For id fty iter bound body) input)))) ==>
+  !env ce lc ty body. ^typed_list_return env ce lc ty body
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> strip_tac >>
+  `!stmt env ty next ce lc input.
+    ^typed_returns_ok env next ce lc ty stmt input ==>
+    EVERY (^return_arity_ok ty ce)
+      (added_insts input (SND (compile_stmt ce lc
+        (if ty = NoneT then BaseT BoolT else ty) stmt input)))` by
+    (CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
+     completeInduct_on `stmt_size stmt` >> rpt strip_tac >>
+     Cases_on `stmt` >> rpt strip_tac
+     >~ [`compile_stmt _ _ _ (Return value)`] >-
+       (irule (arity_beta typed_internal_return_statement_arity) >> simp[] >>
+        qexistsl_tac [`env`,`next`] >> simp[])
+     >~ [`compile_stmt _ _ _ (If cond yes no)`] >-
+       (irule (arity_beta typed_if_return_arity) >> simp[] >> qexistsl_tac [`env`,`next`] >>
+        simp[] >> conj_tac >> rpt gen_tac >> strip_tac >>
+        list_return_from_smaller_stmts)
+     >> TRY (irule (arity_beta compile_leaf_return_arity) >> simp[] >> NO_TAC) >>
+     rename1 `type_stmt env ty (For local_id fty iterator bound loop_body) = SOME next` >>
+     qpat_assum `!env ty next ce lc input id fty iter bound body. _`
+       (qspecl_then [`env`,`ty`,`next`,`ce`,`lc`,`input`,`local_id`,`fty`,
+         `iterator`,`bound`,`loop_body`] mp_tac) >>
+     simp[] >> impl_tac
+     >- (rpt strip_tac >> list_return_from_smaller_stmts) >> simp[]) >>
+  rpt gen_tac >> strip_tac >>
+  irule (arity_beta (SPEC_ALL typed_internal_statement_list_return_arity)) >>
+  simp[] >> rpt strip_tac
+  >~ [`?env next. type_stmts env ty stmts = SOME next`] >-
+    (qpat_assum `type_stmts _ _ _ = SOME _` (fn th => metis_tac[th])) >>
+  qpat_assum `!stmt env ty next ce lc input. _` (irule o arity_beta) >>
+  simp[] >> metis_tac[]
 QED
