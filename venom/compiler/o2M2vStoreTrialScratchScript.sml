@@ -740,7 +740,8 @@ Definition invoke_param_arity_def:
       MEM inst (fn_insts caller) /\ inst.inst_opcode = INVOKE /\
       inst.inst_operands = Label callee.fn_name :: args ==>
       LENGTH (rotate_invoke_ops inst.inst_operands) =
-        LENGTH (get_params (fn_entry_insts callee))
+        LENGTH (FILTER (\i. is_param_opcode i.inst_opcode)
+                  (fn_entry_insts callee))
 End
 
 (* W across one splice, from a caller allocation: the caller's members stay
@@ -752,7 +753,7 @@ End
    the inliner's input, then invoke_ties_inline_at_site from site to site.
    param_inst_at k fixes a parameter only by Lit (n2w k), while the splice
    binds by position: the entry bound keeps every parameter index and k
-   (k < LENGTH args < LENGTH (get_params ...)) below the word size.  It is
+   (k < LENGTH args < the entry's parameter count) below the word size.  It is
    the 19 Dec O2-entry count check's instruction count, which bounds the
    entry block at the inliner's input; inline_at_site_entry_length carries
    the entry form from site to site (inlining grows the caller's
@@ -808,13 +809,16 @@ QED
    callee label and output count; RET and RETFMP of a clone become ASSIGNs
    and a JMP, so the caller's returns are its own (a clone's DRET would
    stay, hence no DRET, which DretDesugar leaves before the inliner); the
-   caller's entry parameters stay its entry block's prefix. *)
+   caller's entry parameters all precede the site under param_layout_ok
+   (the first clause of inline_entry_param_layout, carried by the
+   inliner's shape carry), so its entry block keeps them. *)
 Theorem invoke_ties_inline_at_site:
   !C reach callee site_id ist fns ist'.
     inline_at_site reach callee site_id C.ctx_functions ist = (fns,ist') /\
     MEM callee (reachable_ctx C).ctx_functions /\
     EVERY (\nm. fcg_is_reachable (fcg_analyze C) nm) reach /\
     ALL_DISTINCT (MAP (\fn. fn.fn_name) C.ctx_functions) /\
+    EVERY param_layout_ok (reachable_ctx C).ctx_functions /\
     EVERY (\fn. EVERY (\i. i.inst_opcode <> DRET) (fn_insts fn))
       (reachable_ctx C).ctx_functions /\
     (!f g. MEM f (reachable_ctx C).ctx_functions /\
