@@ -81,6 +81,18 @@ Definition o2_stale_run_ok_def:
       dse_stale_access_ok (dse_stale_vars fn PG h) inst s
 End
 
+(* Per frame. A callee's SETFMP stays in the callee: merge_callee_state keeps
+   the caller's vs_fmp, and adopt_return_fmp writes it only for RETFMP/DRET,
+   which o2_ptr_ok forbids. *)
+Definition o2_setfmp_run_ok_def:
+  o2_setfmp_run_ok C vs <=>
+    !stk PG G tn fn inst u fuel v.
+      frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+        vs C stk PG G tn fn inst u /\ ~decode_stop G tn fn u /\
+      inst.inst_opcode = SETFMP /\ step_inst fuel C inst u = OK v ==>
+      w2n v.vs_fmp <= w2n u.vs_fmp
+End
+
 fun bool_statement tm =
   if type_of tm = bool then tm else raise Fail "statement is not a bool"
 
