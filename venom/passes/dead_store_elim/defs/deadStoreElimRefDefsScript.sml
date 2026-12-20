@@ -3,6 +3,7 @@ Ancestors
   deadStoreElimDefs memSSADefs memAliasDefs memLocDefs dominatorDefs
   basePtrDefs dfgDefs cfgDefs venomInst passTransform passSharedDefs
   list rich_list finite_map While option
+  mmTransform[qualified,ignore_grammar]
 
 Definition dse_dynamic_root_def:
   dse_dynamic_root fn (store_loc : mem_loc) =
@@ -162,20 +163,14 @@ Definition dse_ref_mark_volatile_def:
     (ms', aliases', index')
 End
 
-Definition dse_ref_remove_uses_def:
-  dse_ref_remove_uses dfg inst =
-    let dfg' = FOLDL (\dfg var. dfg_remove_use dfg var inst.inst_id)
-                 dfg (operand_vars inst.inst_operands) in
-    let dfg' = FOLDL dfg_remove_def dfg' inst.inst_outputs in
-    dfg_set_inst_by_id dfg' (mk_nop_inst inst)
-End
-
 Definition dse_ref_consider_def:
   dse_ref_consider cfg bp space fn ms aliases index (dfg, removed) (bb, idx, loc) =
     let inst = EL idx bb.bb_instructions in
     if dse_ref_candidate dfg space inst loc /\
        ~dse_ref_mem_def_live dfg cfg bp space fn ms aliases index removed bb idx loc
-    then (dse_ref_remove_uses dfg inst, inst.inst_id :: removed)
+    then
+      (mmTransform$mm_replace_dfg_insts dfg [inst] [mk_nop_inst inst],
+       inst.inst_id :: removed)
     else (dfg, removed)
 End
 
