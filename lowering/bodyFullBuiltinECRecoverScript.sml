@@ -1298,7 +1298,7 @@ Proof
             end >>
             simp[ctorCallFreeRulesTheory.state_inst_suffix_def,rich_listTheory.DROP_LENGTH_NIL]) >>
          qpat_assum `!H. valid_horizon cx st0 H mid.storage_trace ==>
-               gas_origin_ptr_path _ (sarg,G1,tn1) [F] (OK sfin,Gfin,tnfin)`
+               gas_origin_ptr_path F _ (sarg,G1,tn1) [F] (OK sfin,Gfin,tnfin)`
            (fn th => qpat_assum `valid_horizon cx st0 H mid.storage_trace` (fn horizon =>
               let
                 val path = MATCH_MP th horizon

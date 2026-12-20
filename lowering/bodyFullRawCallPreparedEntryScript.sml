@@ -703,7 +703,7 @@ Resume raw_call_kwargs_prepared_entry_kept[assemble]:
             simp[state_inst_suffix_def, DROP_LENGTH_NIL]) >>
         simp[NoAsms,added_insts_def, DROP_LENGTH_NIL] >> strip_tac >>
         asm_rewrite_tac[DROP_LENGTH_NIL]) >>
-     qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path _ (tk,GK,tnK) _ _ /\ _`
+     qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path F _ (tk,GK,tnK) _ _ /\ _`
        (drule_then (fn post =>
          let
            val path = CONJUNCT1 post
@@ -727,7 +727,7 @@ Resume raw_call_kwargs_prepared_entry_kept[assemble]:
           `n` |-> `flags.rcf_max_outsize`] opcode_every_raw_call_outbuf) >>
         simp[] >> disch_then (qspec_then `s6` mp_tac) >>
         simp[state_inst_suffix_def, DROP_LENGTH_NIL]) >>
-     qpat_assum `!D explicit. gas_origin_ptr_path _ (t6,G6,tn6) [] _`
+     qpat_assum `!D explicit. gas_origin_ptr_path F _ (t6,G6,tn6) [] _`
        (qspecl_then [`DF H`,`gas_explicit_sites ctx shadow_ctx`] (fn path =>
          let
            val rule = REWRITE_RULE [GSYM AND_IMP_INTRO]

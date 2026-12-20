@@ -284,7 +284,7 @@ Proof
     (strip_tac >>
      irule inst_seq_ptr_ghost_sites_placed >>
      qexistsl_tac [`DF (storage_trace_horizon ee.storage_trace)`, `HG`, `PG`,
-       `emitted_insts cb sz`, `func`, `lo`, `t`, `un`, `unf`] >>
+       `emitted_insts cb sz`, `func`, `lo`, `F`, `t`, `un`, `unf`] >>
      simp[mk_inst_def, is_terminator_def] >>
      RULE_ASSUM_TAC (REWRITE_RULE [mk_inst_def]) >> simp[]) >>
   qexistsl_tac [`hash_end`, `HGf`, `unf`] >>

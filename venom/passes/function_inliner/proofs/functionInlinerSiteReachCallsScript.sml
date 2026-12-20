@@ -783,7 +783,7 @@ Proof
     (simp[inl_reach_call_frame_def] >> drule_all guarded_frame_reachable_call >> simp[]) >>
   conj_tac >-
     (fs[inliner_checked_reachable_def, inl_reach_call_frame_def] >>
-     irule frame_reachable_while_call >> simp[] >> metis_tac[]) >>
+     irule (SRULE [callee_entry_taint_false] (Q.SPEC `F` frame_reachable_while_call)) >> simp[] >> metis_tac[]) >>
   conj_tac >-
     (conj_tac >-
        (simp[inl_reach_call_frame_def, inl_reach_call_occ_def] >>

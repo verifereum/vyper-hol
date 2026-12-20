@@ -600,7 +600,7 @@ Resume convert_bytes_vv_sim_full[cast_success]:
   `ghost_sites_placed ctx H t'` by
     (qpat_assum `compile_type_convert (Var src) (ConvBytestringCast n i) sm = (out,sb)`
        (assume_tac o MATCH_MP type_convert_no_param) >>
-     qpat_assum `!D. gas_origin_ptr_path _ (t,G1,tn1) [] (OK t',H,th)`
+     qpat_assum `!D. gas_origin_ptr_path F _ (t,G1,tn1) [] (OK t',H,th)`
        (qspec_then `DF (storage_trace_horizon mid.storage_trace)` (fn path =>
           let
             val rule = REWRITE_RULE [GSYM AND_IMP_INTRO]
@@ -739,7 +739,7 @@ Resume convert_bytes_vv_sim_full[widen]:
         `cs_extends sm sc /\ cs_extends sc sb` by fs[ci_mono_def] >>
         drule_all compilerInstructionSuffixTheory.added_insts_append >>
         disch_then SUBST1_TAC >> simp[venomInstTheory.mk_inst_def]) >>
-     qpat_assum `!D. gas_origin_ptr_path _ (t,G1,tn1) [] (OK q,Gf,tnf)`
+     qpat_assum `!D. gas_origin_ptr_path F _ (t,G1,tn1) [] (OK q,Gf,tnf)`
        (qspec_then `DF (storage_trace_horizon mid.storage_trace)` (fn path =>
           let
             val rule = REWRITE_RULE [GSYM AND_IMP_INTRO]

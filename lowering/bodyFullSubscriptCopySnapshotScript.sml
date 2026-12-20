@@ -462,7 +462,7 @@ Resume subscript_array_copy_snapshot_caller_frame[ghost]:
           ctorCallFreeValuesTheory.opcode_every_snapshot_vv) >>
         simp[ctorCallFreeRulesTheory.state_inst_suffix_def, rich_listTheory.DROP_LENGTH_NIL]) >>
      irule ghost_sites_placed_compiled_fragment >>
-     qpat_assum `gas_origin_ptr_path _ (s,G1,tn1) [] (OK u,Gu,tu)` (irule_at Any) >>
+     qpat_assum `gas_origin_ptr_path F _ (s,G1,tn1) [] (OK u,Gu,tu)` (irule_at Any) >>
      qpat_assum `contract_inv mods exps ctx ce cx` (irule_at Any) >>
      qpat_assum `fn_has_code sm sc func` (irule_at Any) >>
      fs[ci_mono_def]) >>

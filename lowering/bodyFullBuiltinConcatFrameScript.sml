@@ -81,7 +81,8 @@ Proof
   `ctx_has_dalloca ctx ==> allocas_below_fmp s` by simp[] >>
   drule_all (INST_TYPE [``:'a`` |-> ``:256``, ``:'b`` |-> ``:256``]
     alloc_buffer_origin_ptr_path_exact) >>
-  disch_then (qspecl_then [`tn`, `explicit`, `PG`, `G`] strip_assume_tac) >>
+  disch_then (qspecl_then [`tn`, `F`, `explicit`, `PG`, `G`]
+    (strip_assume_tac o SIMP_RULE bool_ss [])) >>
   suspend "allocated"
 QED
 
@@ -128,7 +129,8 @@ Resume concat_prefix_full[allocated]:
   drule_all (Q.INST [`n` |-> `64`] (INST_TYPE
     [``:'a`` |-> ``:256``, ``:'b`` |-> ``:256``]
     alloc_buffer_origin_ptr_path_exact)) >>
-  disch_then (qspecl_then [`tn2`, `explicit`, `PG`, `G2`] strip_assume_tac) >>
+  disch_then (qspecl_then [`tn2`, `F`, `explicit`, `PG`, `G2`]
+    (strip_assume_tac o SIMP_RULE bool_ss [])) >>
   rename1 `lookup_var oq t3 = SOME ow` >>
   rename1 `ptr_covers G3 tn3 oq t3 64` >>
   `(!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at s2 x) /\

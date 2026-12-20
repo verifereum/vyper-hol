@@ -3517,7 +3517,7 @@ Resume ircf_exec_block_sim_from_terminal[base_packet]:
      rw[] >> gvs[mk_nop_inst_def]) >>
   qexistsl_tac [`k`, `t'`, `step_prov PG G inst s1`, `step_taint inst s s1 tn`] >>
   conj_tac >- simp[Once step_inst_def] >>
-  conj_tac >- (irule frame_reachable_while_next >> goal_assum (drule_at Any) >> simp[] >> metis_tac[]) >>
+  conj_tac >- (irule (SRULE [mode_step_taint_false] (Q.SPEC `F` frame_reachable_while_next)) >> goal_assum (drule_at Any) >> simp[] >> metis_tac[]) >>
   conj_tac >- (
     `ircf_dead (ircf_dst_ids fn_meta rma C)
        (s1 with vs_inst_idx := SUC s.vs_inst_idx) stk =

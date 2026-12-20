@@ -52,7 +52,7 @@ Proof
   drule_all dload_control_emission_next_fields >>
   disch_then (qx_choose_then `i` (qx_choose_then `Y` strip_assume_tac)) >>
   qexistsl [`r1`, `i`, `Y`] >> simp[] >>
-  irule frame_reachable_next >> simp[is_terminator_def] >>
+  irule (SRULE [mode_step_taint_false] (Q.SPEC `F` frame_reachable_next)) >> simp[is_terminator_def] >>
   (conj_tac >- (qexists_tac `0` >> simp[])) >>
   metis_tac[dload_control_match_boundary]
 QED

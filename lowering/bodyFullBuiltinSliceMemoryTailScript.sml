@@ -1124,7 +1124,7 @@ Resume slice_memory_tail_full_mods[normal_post]:
           `len` |-> `cnt`, `out_size` |-> `N`]
           ctorCallFreeMemoryTheory.opcode_every_slice_data) >>
         simp[ctorCallFreeRulesTheory.state_inst_suffix_def, rich_listTheory.DROP_LENGTH_NIL]) >>
-     qpat_assum `!D. gas_origin_ptr_path _ (s,G,tn) [] (OK target,G3,tm)`
+     qpat_assum `!D. gas_origin_ptr_path F _ (s,G,tn) [] (OK target,G3,tm)`
        (qspec_then `DF (storage_trace_horizon es.storage_trace)` (fn path =>
          qpat_assum `contract_inv mods exps ctx cenv cx` (fn inv =>
            mp_tac (MATCH_MP (MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO]

@@ -434,7 +434,7 @@ Resume slice_code_tail_full[post]:
   `EVERY (\i. i.inst_opcode <> PARAM) (added_insts sa sb)` by
     (drule_all slice_code_tail_no_param >> simp[]) >>
   `ghost_sites_placed ctx HG target` by
-    (qpat_assum `!D. gas_origin_ptr_path _ (s,G,tn) [] (OK target,HG,tm)`
+    (qpat_assum `!D. gas_origin_ptr_path F _ (s,G,tn) [] (OK target,HG,tm)`
       (qspec_then `DF (storage_trace_horizon es.storage_trace)` (fn path =>
         qpat_assum `contract_inv mods exps ctx cenv cx` (fn inv =>
           mp_tac (MATCH_MP (MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO]

@@ -131,7 +131,7 @@ Proof
   simp[stack_gas_variant_def, ld_shared_agree_def] >>
   mp_tac (Q.SPECL [`vr`, `X`, `f with cf_state := f.cf_state with vs_gas_readings := gs`,
                    `stk1`, `PG`, `G`, `tn`, `fn`,
-                   `ri`, `se`, `ret`, `se`, `s1`, `next`, `0`] frame_reachable_ret) >>
+                   `ri`, `se`, `ret`, `se`, `s1`, `next`, `0`] (Q.SPEC `F` frame_reachable_ret)) >>
   fs[merge_callee_state_def, venom_state_component_equality, ld_shared_agree_def]
 QED
 

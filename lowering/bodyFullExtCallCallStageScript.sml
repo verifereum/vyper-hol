@@ -691,7 +691,7 @@ Proof
       >- (simp[extcall_call_source_replay] >> simp[Once vyperStateTheory.bind_def]) >>
       simp[exit_result_def,expr_exit_def] >> gen_tac >> strip_tac >>
       conj_tac
-      >- (qpat_assum `!H. _ ==> gas_origin_ptr_path _ (s,G,tn) _ _` (drule_then assume_tac) >>
+      >- (qpat_assum `!H. _ ==> gas_origin_ptr_path F _ (s,G,tn) _ _` (drule_then assume_tac) >>
           irule fragGasOriginPtrLoopTheory.gas_origin_ptr_path_trans >>
           goal_assum (drule_at Any) >> simp[]) >>
       simp[static_write_result_ok_inr]) >>

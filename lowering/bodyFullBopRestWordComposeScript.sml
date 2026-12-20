@@ -320,7 +320,7 @@ Resume compile_rest_word_membership_full[after_array]:
               `t` |-> `ArrayT (expr_type e1) bd`, `isin` |-> `bop = In`]
               ctorCallFreeMembershipTheory.opcode_every_var_array_membership) >>
             simp[ctorCallFreeRulesTheory.state_inst_suffix_def, rich_listTheory.DROP_LENGTH_NIL]) >>
-         qpat_assum `gas_origin_ptr_path _ (t',G1',tn1') [] (OK q,Gt',Tt)` (fn path =>
+         qpat_assum `gas_origin_ptr_path F _ (t',G1',tn1') [] (OK q,Gt',Tt)` (fn path =>
            qpat_assum `contract_inv mods exps ctx cenv cx` (fn inv =>
              mp_tac (MATCH_MP (MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO]
                (Q.INST [`sa` |-> `sm`, `sb` |-> `sb`]

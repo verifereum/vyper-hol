@@ -2279,7 +2279,7 @@ Resume pop_vv_full_of_target[immutable_suffix]:
        (qpat_assum `stmt_state_rel _ ctx func cenv cx mid t`
           (ACCEPT_TAC o cj 2 o MATCH_MP stateRelProjTheory.stmt_state_rel_local_ptrs_alloca)) >>
      `cs_extends sm sb` by fs[ci_mono_def] >>
-     qpat_assum `!D. gas_origin_ptr_path _ (t,G1,tn1) [] (OK out_s,Ge,te)`
+     qpat_assum `!D. gas_origin_ptr_path F _ (t,G1,tn1) [] (OK out_s,Ge,te)`
        (qspec_then `DF H0` (fn path =>
           let
             val rule = REWRITE_RULE [GSYM AND_IMP_INTRO]
@@ -2907,7 +2907,7 @@ Resume pop_vv_full_of_target[memory_suffix]:
       `u.vs_current_bb = sm.cs_current_bb` by
         (qpat_assum `u = t with <|vs_vars := _; vs_memory := _|>`
            (fn th => PURE_ONCE_REWRITE_TAC [th]) >> simp[]) >>
-      qpat_assum `!D. gas_origin_ptr_path _ (t,G1,tn1) [] (OK (u with vs_inst_idx := _),G',tn')`
+      qpat_assum `!D. gas_origin_ptr_path F _ (t,G1,tn1) [] (OK (u with vs_inst_idx := _),G',tn')`
         (qspec_then `DF H` (fn path =>
            let
              val rule = REWRITE_RULE [GSYM AND_IMP_INTRO]

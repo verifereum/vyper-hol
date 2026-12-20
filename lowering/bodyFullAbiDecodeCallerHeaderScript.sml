@@ -91,7 +91,7 @@ Proof
      (u,Gp,tnp) [] (OK t,G',tn')` by
     (gen_tac >> mp_tac (Q.INST [`s` |-> `u`, `t` |-> `t with vs_inst_idx := u.vs_inst_idx`,
        `st` |-> `sa`, `st'` |-> `sb`, `func` |-> `fn`, `D` |-> `D0`,
-       `G` |-> `Gp`, `H` |-> `G'`, `tn` |-> `tnp`, `qt` |-> `tn'`]
+       `G` |-> `Gp`, `H` |-> `G'`, `tn` |-> `tnp`, `qt` |-> `tn'`, `retaint` |-> `F`]
        fragGasOriginPtrLoopTheory.emitted_origin_ptr_path) >>
      (impl_tac >-
         (simp[mk_inst_def, is_terminator_def] >> rpt strip_tac >>

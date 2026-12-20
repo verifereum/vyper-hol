@@ -565,7 +565,7 @@ Proof
   `!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK t,H0,tn0)` by
     (rpt gen_tac >> simp[Abbr `t`, NoAsms] >>
-     qpat_assum `!D lower explicit ctx' func. _ ==> gas_origin_ptr_path _ _ _ _`
+     qpat_assum `!D lower explicit ctx' func. _ ==> gas_origin_ptr_path F _ _ _ _`
        (qspecl_then [`D`, `lo`, `explicit`, `ctx`, `func`] mp_tac) >>
      simp[w2n_n2w, LESS_MOD]) >>
   suspend "after_load"

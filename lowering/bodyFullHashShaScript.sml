@@ -136,7 +136,7 @@ fun sha_abort_size_tac g = (
         qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path F _ _ _ _`
           (qspec_then `storage_trace_horizon mid.storage_trace` (drule_then assume_tac)) >>
         irule sha_abort_path_exit_size >>
-        qpat_assum `gas_origin_ptr_path _ _ _ _` (irule_at Any) >>
+        qpat_assum `gas_origin_ptr_path F _ _ _ _` (irule_at Any) >>
         metis_tac[]) >>
      FIRST [qexists_tac `v` >> disj2_tac >> goal_assum (drule_at Any),
             qexists_tac `Var p` >> disj1_tac >> first_assum ACCEPT_TAC])
@@ -223,7 +223,7 @@ fun sha_memory_abort_post_finish_tac g = (
   `valid_horizon cx st0 H mid.storage_trace` by
     (qpat_assum `!H. valid_horizon cx st0 H ef.storage_trace <=> _`
        (qspec_then `H` (drule_then ACCEPT_TAC o iffLR))) >>
-  qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> gas_origin_ptr_path _ _ _ _`
+  qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> gas_origin_ptr_path F _ _ _ _`
     (qspec_then `H` (drule_then assume_tac)) >>
   qpat_assum `!res : eval_result + exception.
     !(H : (bool # bytes32 # type_value) list # num list) target rqs.

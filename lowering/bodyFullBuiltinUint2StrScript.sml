@@ -232,7 +232,7 @@ Resume uint2str_builtin_sim_full[suffix]:
           opcode_every_uint2str) >>
         gvs[state_inst_suffix_def, rich_listTheory.DROP_LENGTH_NIL]) >>
      qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==>
-       gas_origin_ptr_path _ (t,G1,tn1) [] (OK u,HG,tm) /\ _`
+       gas_origin_ptr_path F _ (t,G1,tn1) [] (OK u,HG,tm) /\ _`
        (drule_then (fn post =>
          let
            val path = CONJUNCT1 post

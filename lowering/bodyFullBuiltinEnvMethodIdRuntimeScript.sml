@@ -241,7 +241,7 @@ Resume method_id_runtime_joint_outcome_from_suffix[successful_suffix]:
     (qspec_then `H` mp_tac) >> simp[] >> strip_tac >>
   `gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
     (t,G1,tn1) [] (OK z,G',tn')` by
-    (qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> gas_origin_ptr_path _ _ _ _ /\ _`
+    (qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> gas_origin_ptr_path F _ _ _ _ /\ _`
        (qspec_then `H` (drule_then (ACCEPT_TAC o CONJUNCT1)))) >>
   `ghost_sites_placed ctx G' z` by
     (`alloca_inv t` by
@@ -255,7 +255,7 @@ Resume method_id_runtime_joint_outcome_from_suffix[successful_suffix]:
           `ty` |-> `expr_type e`, `v` |-> `x`, `bytes4` |-> `fixed`]
           opcode_every_method_id_runtime) >>
         simp[state_inst_suffix_def, DROP_LENGTH_NIL]) >>
-     qpat_assum `gas_origin_ptr_path _ (t,G1,tn1) [] (OK z,G',tn')`
+     qpat_assum `gas_origin_ptr_path F _ (t,G1,tn1) [] (OK z,G',tn')`
        (fn path => qpat_assum `contract_inv mods exps ctx cenv cx` (fn inv =>
           mp_tac (MATCH_MP (MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO]
             (Q.INST [`sa` |-> `sm`,`sb` |-> `sb`] ghost_sites_placed_compiled_fragment))

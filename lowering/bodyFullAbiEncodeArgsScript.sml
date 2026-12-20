@@ -1554,7 +1554,7 @@ Resume abi_encode_vv_full_from_packaging[finish_payload]:
      `alloca_inv t` by
        (qpat_assum `stmt_state_rel H0 ctx func ce cx mid' t`
           (ACCEPT_TAC o cj 2 o MATCH_MP stmt_state_rel_local_ptrs_alloca)) >>
-     qpat_assum `!D. gas_origin_ptr_path _ (t,G1,tn1) [] (OK actual,Gf,tf)`
+     qpat_assum `!D. gas_origin_ptr_path F _ (t,G1,tn1) [] (OK actual,Gf,tf)`
        (qspec_then `DF H0` (fn path =>
          qpat_assum `contract_inv mods exps ctx ce cx` (fn inv =>
            mp_tac (MATCH_MP (MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO]

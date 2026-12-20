@@ -103,7 +103,7 @@ Resume ld_focus_fresh_alloca_body_next[successor]:
     (drule_at (Pat `ld_envelope _ _ _ _ _ _`) ld_envelope_successor_head >>
      disch_then (qspecl_then [`j`,`ss`,`q`,`ld_image f`] mp_tac) >> simp[ADD1, Abbr `sn`]) >>
   `frame_reachable F vs C stk PG (step_prov PG G inst ss) (step_taint inst s ss tn) fn i sn` by
-    (simp[Abbr `sn`] >> irule frame_reachable_next >>
+    (simp[Abbr `sn`] >> irule (SRULE [mode_step_taint_false] (Q.SPEC `F` frame_reachable_next)) >>
      goal_assum (drule_at Any) >> simp[is_terminator_def] >>
      conj_tac >- (qexists_tac `0` >> fs[]) >> gvs[]) >>
   `ld_return_cont C fn cs sn` by

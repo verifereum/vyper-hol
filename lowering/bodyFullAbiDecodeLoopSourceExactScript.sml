@@ -86,7 +86,7 @@ Proof
   `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
      (OK (raw with vs_inst_idx := LENGTH sb.cs_current_insts),HG,u)` by
     (gen_tac >>
-     qpat_assum `!D lower explicit ctx' func. _ ==> gas_origin_ptr_path _ _ _ _`
+     qpat_assum `!D lower explicit ctx' func. _ ==> gas_origin_ptr_path F _ _ _ _`
        (qspecl_then [`D`,`lo`,`explicit`,`ctx`,`fn`] MATCH_MP_TAC) >>
      rpt conj_tac >> first_assum ACCEPT_TAC) >>
   simp[Abbr `raw`, update_var_def, eval_operand_def, lookup_var_def, FLOOKUP_UPDATE,

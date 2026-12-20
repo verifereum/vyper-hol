@@ -1469,9 +1469,9 @@ Resume intcall_return_normal_owned_kept[register_post]:
     (qpat_assum `!tail. unlock_if_nr _ _ _ _ = _` (qspec_then `[]` mp_tac) >> simp[]) >>
   `ghost_sites_placed ctx Gs stored` by
     (qpat_assum `!H'. valid_horizon cx st0 H' ee.storage_trace ==>
-                    gas_origin_ptr_path _ (t,G,tn) _ (OK _,Gs,ts)`
+                    gas_origin_ptr_path F _ (t,G,tn) _ (OK _,Gs,ts)`
        (qspec_then `H'` (drule_then (fn path =>
-         qpat_assum `!D ms u Gu tu. gas_origin_ptr_path _ _ _ _ ==> _`
+         qpat_assum `!D ms u Gu tu. gas_origin_ptr_path F _ _ _ _ ==> _`
            (mp_tac o C MATCH_MP path o SPEC_ALL)))) >>
      simp[ghostSitePlacementTheory.ghost_sites_placed_inst_idx]) >>
   qpat_assum `ghost_sites_placed ctx Gs stored` mp_tac >>
@@ -1554,9 +1554,9 @@ Resume intcall_return_normal_owned_kept[void_post]:
        `INL ()`,`cx`,`H'`] mp_tac) >> simp[]) >>
   `ghost_sites_placed ctx G returned` by
     (qpat_assum `!H'. valid_horizon cx st0 H' ee.storage_trace ==>
-                    gas_origin_ptr_path _ (t,G,tn) _ (OK _,G,_)`
+                    gas_origin_ptr_path F _ (t,G,tn) _ (OK _,G,_)`
        (qspec_then `H'` (drule_then (fn path =>
-         qpat_assum `!D ms u Gu tu. gas_origin_ptr_path _ _ _ _ ==> _`
+         qpat_assum `!D ms u Gu tu. gas_origin_ptr_path F _ _ _ _ ==> _`
            (ACCEPT_TAC o REWRITE_RULE [ghostSitePlacementTheory.ghost_sites_placed_inst_idx] o
              C MATCH_MP path o SPEC_ALL))))) >>
   conj_tac

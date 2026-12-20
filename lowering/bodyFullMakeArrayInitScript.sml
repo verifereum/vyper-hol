@@ -79,7 +79,7 @@ Proof
        (ACCEPT_TAC o MATCH_MP stmt_state_rel_allocas_below_fmp)) >>
   drule_all (INST_TYPE [alpha |-> ``:256``, beta |-> ``:256``]
     alloc_buffer_origin_ptr_path_exact) >>
-  disch_then (qspecl_then [`tn0`, `explicit`, `PG`, `G0`]
+  disch_then (qspecl_then [`tn0`, `F`, `explicit`, `PG`, `G0`]
     (qx_choosel_then [`q`,`w`,`s1`,`G1`,`tn1`] strip_assume_tac)) >>
   `s1.vs_memory = s0.vs_memory /\ ~s1.vs_halted` by
     (qpat_assum `s1 with <|vs_vars := _; vs_allocas := _;

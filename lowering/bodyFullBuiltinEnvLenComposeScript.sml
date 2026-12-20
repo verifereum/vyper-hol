@@ -215,7 +215,7 @@ Resume len_full_compose[continuation]:
           `loc` |-> `case vv_location vv of NONE => LocMemory | SOME l => l`]
           opcode_every_builtin_len) >>
         simp[state_inst_suffix_def, rich_listTheory.DROP_LENGTH_NIL]) >>
-     qpat_assum `gas_origin_ptr_path _ (t,G1,tn1) [] (OK z,G2,tn2)` (fn path =>
+     qpat_assum `gas_origin_ptr_path F _ (t,G1,tn1) [] (OK z,G2,tn2)` (fn path =>
        let
          val rule = REWRITE_RULE [GSYM AND_IMP_INTRO] ghost_sites_placed_compiled_fragment
          val tail = PART_MATCH (fst o dest_imp) rule (concl path)

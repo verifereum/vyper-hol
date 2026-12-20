@@ -507,7 +507,7 @@ Resume m2v_reachable_suffix_sim[continuation]:
      (step_taint inst s1 s1' tn) fn
      (EL (SUC s1.vs_inst_idx) bb.bb_instructions)
      (s1' with vs_inst_idx := SUC s1.vs_inst_idx)` by
-    (irule frame_reachable_while_next >> metis_tac[]) >>
+    (irule (SRULE [mode_step_taint_false] (Q.SPEC `F` frame_reachable_while_next)) >> metis_tac[]) >>
   `m2v_pvars_set fn bb (SUC s1.vs_inst_idx) s2'` by
     (irule m2v_pvars_set_after_dispatch >> simp[] >> metis_tac[]) >>
   qpat_x_assum `!ctx name fn vs G tn inst bb fuel s1 s2. _` irule >>

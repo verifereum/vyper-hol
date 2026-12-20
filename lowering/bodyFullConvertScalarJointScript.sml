@@ -236,7 +236,7 @@ Resume convert_scalar_vv_sim_full[success]:
           `cop` |-> `case ann of FlagT name => ConvToFlag (cenv.ce_flag_n_members (nsid_to_string name))
                               | _ => mk_convert_op (expr_type e) ann`] opcode_every_type_convert) >>
         simp[state_inst_suffix_def, rich_listTheory.DROP_LENGTH_NIL]) >>
-     qpat_assum `!D. gas_origin_ptr_path _ (t,G1,tn1) [] (OK t',Gf,tnf)`
+     qpat_assum `!D. gas_origin_ptr_path F _ (t,G1,tn1) [] (OK t',Gf,tnf)`
        (qspec_then `DF H` (fn path =>
          let
            val rule = REWRITE_RULE [GSYM AND_IMP_INTRO] ghost_sites_placed_compiled_fragment

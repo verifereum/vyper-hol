@@ -359,7 +359,7 @@ Resume convert_dynamic_vv_sim_full[unsigned]:
       `ghost_sites_placed ctx Gf t'` by
         (qpat_assum `compile_type_convert (Var z) (mk_convert_op (expr_type e) (BaseT bt)) sm = (out,sb)`
            (assume_tac o MATCH_MP type_convert_no_param) >>
-         qpat_assum `!D. gas_origin_ptr_path _ (t,G1,tn1) [] (OK t',Gf,tnf)`
+         qpat_assum `!D. gas_origin_ptr_path F _ (t,G1,tn1) [] (OK t',Gf,tnf)`
            (qspec_then `DF (storage_trace_horizon mid.storage_trace)` (fn path =>
               let
                 val rule = REWRITE_RULE [GSYM AND_IMP_INTRO]

@@ -675,7 +675,7 @@ Resume abi_decode_getelemptr_success_origin[origin]:
     (rpt gen_tac >>
      qpat_assum `LENGTH sb.cs_current_insts = _` SUBST1_TAC >>
      qpat_assum `!D. inst_seq_ptr F D 0 _ _ _ _ _ _ _ _ _` (qspec_then `D` assume_tac) >>
-     mp_tac (Q.INST [`code` |-> `emitted_insts sa sb`, `G'` |-> `H`, `tn'` |-> `tm`]
+     mp_tac (Q.INST [`code` |-> `emitted_insts sa sb`, `G'` |-> `H`, `tn'` |-> `tm`, `retaint` |-> `F`]
        run_inst_seq_origin_ptr_lift) >>
      impl_tac
      >- (qpat_assum `s.vs_current_bb = _` SUBST1_TAC >>

@@ -432,7 +432,7 @@ Resume account_full_from_suffix[account_suffix]:
         rpt (irule (BETA_RULE (Q.INST [`P` |-> `\opc. opc <> PARAM`]
           opcode_every_emit_op_suffix)) >> simp[]) >>
         simp[state_inst_suffix_def, DROP_LENGTH_NIL]) >>
-     qpat_assum `gas_origin_ptr_path _ (t,G1,tn1) [] (OK t',G',tn')` (fn path =>
+     qpat_assum `gas_origin_ptr_path F _ (t,G1,tn1) [] (OK t',G',tn')` (fn path =>
        let
          val rule = REWRITE_RULE [GSYM AND_IMP_INTRO] ghost_sites_placed_compiled_fragment
          val tail = PART_MATCH (fst o dest_imp) rule (concl path)

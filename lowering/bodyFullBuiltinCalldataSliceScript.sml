@@ -471,7 +471,7 @@ Resume calldata_slice_vv_sim_full[success]:
           `sz` |-> `type_memory_bytes cenv (BaseT (BytesT (Dynamic m)))`]
           ctorCallFreeMemoryTheory.outcomes_free_compile_slice_calldata) >>
         simp[ctorCallFreeRulesTheory.state_inst_suffix_def,rich_listTheory.DROP_LENGTH_NIL]) >>
-     qpat_assum `!D. gas_origin_ptr_path _ (t,G1,tn1) [] (OK z,HG,tm)`
+     qpat_assum `!D. gas_origin_ptr_path F _ (t,G1,tn1) [] (OK z,HG,tm)`
        (qspec_then `DF H` (fn path =>
           let
             val rule = REWRITE_RULE [GSYM AND_IMP_INTRO]

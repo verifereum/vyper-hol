@@ -635,7 +635,7 @@ Proof
        (Cases_on `mut = View` >> simp[transient_lock_code_def, mk_inst_def]) >>
      fs[EVERY_MEM] >> metis_tac[MEM_APPEND, MEM, dalloca_no_wrap_non_dalloca]) >>
   mp_tac (Q.SPECL [`transient_lock_code nkey (mut = View) sa`, `s_reg`, `a`,
-    `t`, `ctx`, `func`, `bb`] run_inst_seq_abort_origin_ptr_cursor) >>
+    `t`, `ctx`, `func`, `bb`] (Q.INST [`retaint` |-> `F`] run_inst_seq_abort_origin_ptr_cursor)) >>
   (impl_tac >- (qpat_assum `ctx_has_dalloca ctx ==> !pre i post u. _` mp_tac >>
                 simp[])) >>
   disch_then (qx_choose_then `j` strip_assume_tac) >>

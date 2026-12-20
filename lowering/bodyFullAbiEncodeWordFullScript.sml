@@ -259,7 +259,7 @@ Resume abi_encode_word_vv_full_from_packaging[word_pack]:
     (`alloca_inv t` by
        (qpat_assum `stmt_state_rel (storage_trace_horizon _) ctx func ce cx ee t`
           (ACCEPT_TAC o cj 2 o MATCH_MP stateRelProjTheory.stmt_state_rel_local_ptrs_alloca)) >>
-     qpat_assum `!D. gas_origin_ptr_path _ (t,G1,tn1) [] (OK packed,Gp,tnp)`
+     qpat_assum `!D. gas_origin_ptr_path F _ (t,G1,tn1) [] (OK packed,Gp,tnp)`
        (qspec_then `DF (storage_trace_horizon ee.storage_trace)` (fn path =>
          qpat_assum `contract_inv mods exps ctx ce cx` (fn inv =>
            mp_tac (MATCH_MP (MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO]

@@ -577,7 +577,7 @@ Proof
              qpat_assum `expr_post _ ctx func cenv cx e2 es1 s1 s2 t1 es2 v2 y t2`
                (ACCEPT_TAC o CONJUNCT2 o MATCH_MP stateRelProjTheory.stmt_state_rel_local_ptrs_alloca o
                 MATCH_MP exprSimWordArgsTheory.expr_post_state)) >>
-          qpat_assum `gas_origin_ptr_path _ (t2,G2,tn2) _ (OK t,_,_)` (fn path =>
+          qpat_assum `gas_origin_ptr_path F _ (t2,G2,tn2) _ (OK t,_,_)` (fn path =>
             qpat_assum `contract_inv mods exps ctx cenv cx` (fn inv =>
               qpat_assum `cs_extends s2 sb`
                 (mp_then (Pat `cs_extends _ _`) mp_tac

@@ -135,7 +135,7 @@ Resume ld_focus_write_copy_successor_point[ordinary]:
   `frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
     vs C stk PG (step_prov PG G inst ss) (step_taint inst s ss tn)
     fn i (ss with vs_inst_idx := SUC s.vs_inst_idx)` by
-    (irule ptrDisciplineTheory.frame_reachable_while_next >>
+    (irule (SRULE [ptrDisciplineTheory.mode_step_taint_false] (Q.SPEC `F` ptrDisciplineTheory.frame_reachable_while_next)) >>
      metis_tac[ld_sync_source]) >>
   qexistsl_tac [`PG`, `step_prov PG G inst ss`, `step_taint inst s ss tn`, `i`,
                 `ss with vs_inst_idx := SUC s.vs_inst_idx`, `q`, `A`, `g::fs`,
@@ -247,7 +247,7 @@ Resume ld_focus_write_copy_successor_point[bytes]:
   `frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
     vs C stk PG (step_prov PG G inst ss) (step_taint inst s ss tn)
     fn i (ss with vs_inst_idx := SUC s.vs_inst_idx)` by
-    (irule ptrDisciplineTheory.frame_reachable_while_next >>
+    (irule (SRULE [ptrDisciplineTheory.mode_step_taint_false] (Q.SPEC `F` ptrDisciplineTheory.frame_reachable_while_next)) >>
      metis_tac[ld_sync_source]) >>
   `frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
     vs C stk PG (step_prov PG G inst ss) (step_taint inst s ss tn) fn i ss1` by

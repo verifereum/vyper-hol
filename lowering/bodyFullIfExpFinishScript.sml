@@ -185,7 +185,7 @@ Proof
   `ghost_sites_placed ctx G s ==> ghost_sites_placed ctx G' q` by
     (strip_tac >>
      irule inst_seq_ptr_ghost_sites_placed >>
-     qexistsl_tac [`DF H`,`G`,`PG`,`code`,`func`,`lo`,`s`,`tn`,`tn'`] >>
+     qexistsl_tac [`DF H`,`G`,`PG`,`code`,`func`,`lo`,`F`,`s`,`tn`,`tn'`] >>
      simp[] >> fs[EVERY_MEM] >> rpt conj_tac
      >~ [`alloca_inv s \/ _`] >- (disj2_tac >> rpt strip_tac >> res_tac >> gvs[mk_inst_def]) >>
      rpt strip_tac >> res_tac >> gvs[mk_inst_def, is_terminator_def]) >>
@@ -377,7 +377,7 @@ Proof
     (fn th => qpat_assum `ghost_inv_at _ _ _ _ _ _ _ _ (jump_to xl (jump_to tx q))`
       (assume_tac o REWRITE_RULE [th])) >>
   fs[ghost_sites_placed_jump_to] >>
-  qpat_assum `gas_origin_ptr_path _ (p,G,tn) [] _`
+  qpat_assum `gas_origin_ptr_path F _ (p,G,tn) [] _`
     (mp_then Any mp_tac gas_origin_ptr_path_append) >>
   simp[] >> disch_then (drule o SIMP_RULE (srw_ss()) []) >> simp[]
 QED
@@ -577,8 +577,8 @@ Proof
       simp[NoAsms, Abbr `p`, update_var_def, lookup_var_def]) >>
   conj_tac >- first_assum ACCEPT_TAC >>
   gen_tac >> strip_tac >>
-  qpat_assum `!H. ok H ==> gas_origin_ptr_path _ (p,Ga,ta) [] _ /\ _` drule >>
-  qpat_assum `!H. ok H ==> gas_origin_ptr_path _ (u,G,tn) [] _` drule >>
+  qpat_assum `!H. ok H ==> gas_origin_ptr_path F _ (p,Ga,ta) [] _ /\ _` drule >>
+  qpat_assum `!H. ok H ==> gas_origin_ptr_path F _ (u,G,tn) [] _` drule >>
   strip_tac >> strip_tac >>
   `ghost_sites_placed ctx G u ==> ghost_sites_placed ctx Ga p` by
     (strip_tac >> simp[Abbr `p`, Abbr `Ga`] >>
@@ -586,7 +586,7 @@ Proof
      simp[Abbr `i`, mk_inst_def] >> qexists_tac `u` >>
      simp[step_inst_base_opcode_eqs, LET_THM]) >>
   simp[] >>
-  qpat_assum `gas_origin_ptr_path _ (u,G,tn) [] _`
+  qpat_assum `gas_origin_ptr_path F _ (u,G,tn) [] _`
     (mp_then Any mp_tac gas_origin_ptr_path_append) >>
   simp[] >> disch_then (drule o SIMP_RULE (srw_ss()) []) >> simp[]
 QED

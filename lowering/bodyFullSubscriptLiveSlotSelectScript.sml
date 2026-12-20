@@ -418,9 +418,9 @@ Proof
      `!D. gas_origin_ptr_path F (D,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
         (u,Gi,tni) [] (OK q,Gq,tnq)` by
        (qpat_assum `idx_in_range _ iw nw` (fn in_range =>
-          qpat_assum `!D. gas_origin_ptr_path _ (u,Gi,tni) [] (if _ then _ else _,Gq,tnq)`
+          qpat_assum `!D. gas_origin_ptr_path F _ (u,Gi,tni) [] (if _ then _ else _,Gq,tnq)`
             (ACCEPT_TAC o SIMP_RULE bool_ss [in_range]))) >>
-     qpat_assum `!D. gas_origin_ptr_path _ (u,Gi,tni) [] (OK q,Gq,tnq)`
+     qpat_assum `!D. gas_origin_ptr_path F _ (u,Gi,tni) [] (OK q,Gq,tnq)`
        (qspec_then `DF H0` (fn path =>
           let
             val rule = REWRITE_RULE [GSYM AND_IMP_INTRO]

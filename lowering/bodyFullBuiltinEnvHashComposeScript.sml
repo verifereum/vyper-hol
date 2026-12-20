@@ -16,7 +16,7 @@ Ancestors bodyFullPostsMods[qualified,ignore_grammar]
   bodyGhostSiteFragment compilerInstructionSuffix ctorCallFreeOps ctorCallFreeRules
 
 val hash_suffix_placement_tac =
-  qpat_assum `gas_origin_ptr_path _ (t,G1,tn1) [] (OK t',G',tn')`
+  qpat_assum `gas_origin_ptr_path F _ (t,G1,tn1) [] (OK t',G',tn')`
     (fn path =>
        let val rule = REWRITE_RULE [GSYM AND_IMP_INTRO] ghost_sites_placed_compiled_fragment
            val tail = PART_MATCH (fst o dest_imp) rule (concl path)

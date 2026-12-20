@@ -529,7 +529,7 @@ Resume binary_word_builtin_sim_full_from_suffix[parent]:
         FIRST (map (irule o BETA_RULE o Q.INST [`P` |-> `\opcode. opcode <> PARAM`])
           [outcomes_free_compile_shift_suffix, outcomes_free_compile_pow_mod256_suffix]) >>
         simp[state_inst_suffix_def, DROP_LENGTH_NIL]) >>
-     qpat_assum `gas_origin_ptr_path _ (t2,G2,tn2) [] (OK u,G3,tn3)`
+     qpat_assum `gas_origin_ptr_path F _ (t2,G2,tn2) [] (OK u,G3,tn3)`
        (fn path => mp_tac (MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO]
          (Q.INST [`ce` |-> `cenv`, `cx` |-> `cx`, `exps` |-> `exps`, `mods` |-> `mods`,
             `sa` |-> `s2`, `sb` |-> `sb`] ghost_sites_placed_compiled_fragment)) path)) >>

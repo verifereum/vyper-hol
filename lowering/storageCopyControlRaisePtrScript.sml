@@ -106,7 +106,8 @@ Proof
   `gas_path_ptr_edge F D 0 ctx fn PG G tn s 0
     (DRESTRICT G (COMPL {out})) (tn with t_var := tn.t_var |+ (out,{}))
     (OK (u with vs_inst_idx := SUC s.vs_inst_idx))` by
-    (drule_at (Pat `step_inst_base _ _ = _`) straight_line_ptr_edge >>
+    (drule_at (Pat `step_inst_base _ _ = _`)
+       (SRULE [mode_step_taint_false] (Q.INST [`retaint` |-> `F`] straight_line_ptr_edge)) >>
      gvs[mk_inst_def, is_terminator_def] >> metis_tac[]) >>
   drule (cj 2 gas_path_ptr_rules) >>
   simp[] >> disch_then irule >>

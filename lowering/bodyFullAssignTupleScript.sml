@@ -3150,7 +3150,7 @@ Proof
         asm_rewrite_tac[] >> disch_then (fn th =>
           qpat_assum `EVERY _ (added_insts sa sb)` (mp_tac o REWRITE_RULE [th])) >>
         simp[]) >>
-     qpat_assum `!D. gas_origin_ptr_path _ (t,G1,tn1) [] (r,Gf,tf)`
+     qpat_assum `!D. gas_origin_ptr_path F _ (t,G1,tn1) [] (r,Gf,tf)`
        (qspec_then `DF H` (fn path =>
          qpat_assum `r = OK sf` (fn eq =>
            qpat_assum `contract_inv mods exps ctx cenv cx` (fn inv =>
@@ -12155,7 +12155,7 @@ Resume tuple_assign_exact_with_borrowed_frame[exact_stores]:
          `EVERY (\i. i.inst_opcode <> PARAM) (added_insts cur sm)` by
            (irule tuple_code_interval_no_param >> simp[] >> qexistsl [`sa`,`sb`] >> simp[]) >>
          qpat_assum `!H. valid_horizon cx st0 H mid.storage_trace ==>
-                       gas_origin_ptr_path _ (u,Gu,tu) _ (OK m,Gmid,tmid)`
+                       gas_origin_ptr_path F _ (u,Gu,tu) _ (OK m,Gmid,tmid)`
            (qspec_then `storage_trace_horizon mid.storage_trace` (drule_then (fn path =>
               qpat_assum `contract_inv cenv.ce_modules exps ctx cenv cx` (fn inv =>
                 qpat_assum `cs_extends cur sm`
@@ -12220,7 +12220,7 @@ Resume tuple_assign_exact_with_borrowed_frame[exact_stores]:
            MATCH_MP exprSimWordArgsTheory.expr_post_state)) >>
      `EVERY (\i. i.inst_opcode <> PARAM) (added_insts su ss)` by
        (irule tuple_code_interval_no_param >> simp[] >> qexistsl [`sa`,`sb`] >> simp[]) >>
-     qpat_assum `!D. gas_origin_ptr_path _ (v,G',tn') [] (OK t',Gf',tf')`
+     qpat_assum `!D. gas_origin_ptr_path F _ (v,G',tn') [] (OK t',Gf',tf')`
        (qspec_then `DF (storage_trace_horizon ee.storage_trace)` (fn path =>
           qpat_assum `contract_inv cenv.ce_modules exps ctx cenv cx` (fn inv =>
             qpat_assum `cs_extends su ss`
@@ -14589,7 +14589,7 @@ Proof
         conj_tac >- metis_tac[] >>
         conj_tac >- tuple_widened_static_slot `type_slot_size (EL i tvs) <> 0` >>
         qx_gen_tac `H` >> strip_tac >> conj_tac
-        >- (qpat_assum `!D. gas_origin_ptr_path _ (sp,Gp,tp) [] (Abort _ _,Gq,tq)`
+        >- (qpat_assum `!D. gas_origin_ptr_path F _ (sp,Gp,tp) [] (Abort _ _,Gq,tq)`
               (qspec_then `DF H` ACCEPT_TAC)) >>
         tuple_widened_static_requests false) >>
         `EL i tys <> EL i dtys /\
@@ -14755,7 +14755,7 @@ Proof
         conj_tac >- metis_tac[] >>
         conj_tac >- tuple_widened_static_slot `type_slot_size (EL i dtvs) <> 0` >>
         qx_gen_tac `H` >> strip_tac >> conj_tac
-        >- (qpat_assum `!D. gas_origin_ptr_path _ (sp,Gp,tp) [] (Abort _ _,Gq,tq)`
+        >- (qpat_assum `!D. gas_origin_ptr_path F _ (sp,Gp,tp) [] (Abort _ _,Gq,tq)`
               (qspec_then `DF H` ACCEPT_TAC)) >>
         tuple_widened_static_requests true) >>
       (rename1 `write_place cx p (EL i vs) mid = (INL u,ff)` >> Cases_on `u` >>
@@ -17919,7 +17919,7 @@ Resume tuple_assign_widened_with_immutable_paths[rhs]:
            MATCH_MP exprSimWordArgsTheory.expr_post_state)) >>
      `EVERY (\i. i.inst_opcode <> PARAM) (added_insts su ss)` by
        (irule tuple_code_interval_no_param >> simp[] >> qexistsl [`sa`,`sb`] >> simp[]) >>
-     qpat_assum `!D. gas_origin_ptr_path _ (v,G',tn') [] (OK t,Gf,tf)`
+     qpat_assum `!D. gas_origin_ptr_path F _ (v,G',tn') [] (OK t,Gf,tf)`
        (qspec_then `DF (storage_trace_horizon ee.storage_trace)` (fn path =>
          qpat_assum `contract_inv mods exps ctx cenv cx` (fn inv =>
            qpat_assum `cs_extends su ss`
@@ -18242,12 +18242,12 @@ val finish_widened_tuple_write =
      `gas_origin_ptr_path F (DF (storage_trace_horizon mid.storage_trace),lo,
           gas_explicit_sites ctx shadow_ctx,ctx,func,PG) (s,G,tn) headmarks (OK q,Gq,tq)` by
        (qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==>
-                        gas_origin_ptr_path _ (s,G,tn) headmarks (OK sp,Gp,tp)`
+                        gas_origin_ptr_path F _ (s,G,tn) headmarks (OK sp,Gp,tp)`
           (qspec_then `storage_trace_horizon mid.storage_trace` (drule_then (fn first =>
              qspecl_then [`sp`,`Gp`,`tp`,`[]`,`OK q`,`Gq`,`tq`] mp_tac
                (MATCH_MP gas_origin_ptr_path_append first)))) >>
         simp[]) >>
-     qpat_assum `gas_origin_ptr_path _ (s,G,tn) headmarks (OK q,Gq,tq)` (fn path =>
+     qpat_assum `gas_origin_ptr_path F _ (s,G,tn) headmarks (OK q,Gq,tq)` (fn path =>
        qpat_assum `contract_inv mods exps ctx cenv cx` (fn inv =>
          qpat_assum `cs_extends c write_cs`
            (mp_then (Pat `cs_extends _ _`) mp_tac (MATCH_MP (MATCH_MP

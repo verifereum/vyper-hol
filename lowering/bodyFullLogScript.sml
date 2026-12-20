@@ -1542,7 +1542,7 @@ Resume compile_log_frag_full_from_arguments[selected_data]:
           `prefix_len` |-> `LENGTH (state_insts sm)`] outcomes_free_compile_log_saved_topics) >>
         simp[] >> disch_then (qspecl_then [`raw_topics`,`cenv`,`sm`] mp_tac) >>
         simp[state_inst_suffix_def, DROP_LENGTH_NIL]) >>
-     qpat_assum `!D. gas_origin_ptr_path _ (t,G1,tn1) [] (OK tp,Gp,tnp)`
+     qpat_assum `!D. gas_origin_ptr_path F _ (t,G1,tn1) [] (OK tp,Gp,tnp)`
        (qspec_then `DF (storage_trace_horizon mid.storage_trace)` (fn path =>
           qpat_assum `contract_inv mods exps ctx cenv cx` (fn inv =>
             mp_tac (MATCH_MP (MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO]
@@ -1980,9 +1980,9 @@ Resume compile_log_frag_full_from_arguments[direct_rows]:
     (t,G1,tn1) [] (OK z,Gz,tz)` by
     (gen_tac >> irule gas_origin_ptr_path_trans >> qexistsl_tac [`Gp`,`tp`,`tnp`] >>
      conj_tac
-     >- (qpat_assum `!D. gas_origin_ptr_path _ (t,G1,tn1) [] (OK tp,Gp,tnp)`
+     >- (qpat_assum `!D. gas_origin_ptr_path F _ (t,G1,tn1) [] (OK tp,Gp,tnp)`
            (qspec_then `D` ACCEPT_TAC)) >>
-     qpat_assum `!D. gas_origin_ptr_path _ (tp,Gp,tnp) [] (OK z,Gz,tz)`
+     qpat_assum `!D. gas_origin_ptr_path F _ (tp,Gp,tnp) [] (OK z,Gz,tz)`
        (qspec_then `D` ACCEPT_TAC)) >>
   `ghost_sites_placed ctx Gz z` by
     (`alloca_inv tp` by
@@ -2002,7 +2002,7 @@ Resume compile_log_frag_full_from_arguments[direct_rows]:
         irule (SIMP_RULE (srw_ss()) [] (Q.INST [`P` |-> `\opc. opc <> PARAM`]
           outcomes_free_alloc_buffer_suffix)) >>
         simp[state_inst_suffix_def, DROP_LENGTH_NIL]) >>
-     qpat_assum `!D. gas_origin_ptr_path _ (tp,Gp,tnp) [] (OK z,Gz,tz)`
+     qpat_assum `!D. gas_origin_ptr_path F _ (tp,Gp,tnp) [] (OK z,Gz,tz)`
        (qspec_then `DF (storage_trace_horizon mid.storage_trace)` (fn path =>
           qpat_assum `contract_inv mods exps ctx cenv cx` (fn inv =>
             mp_tac (MATCH_MP (MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO]

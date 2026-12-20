@@ -105,7 +105,8 @@ Proof
   qabbrev_tac `snext = post with vs_inst_idx := SUC s0.vs_inst_idx` >>
   `frame_reachable F root3 C3 stk PG (step_prov PG G0 inst0 post)
     (step_taint inst0 s0 post tn0) fn inst2 snext` by
-    metis_tac[Abbr `snext`, frame_reachable_next] >>
+    metis_tac[Abbr `snext`, SRULE [mode_step_taint_false]
+      (Q.SPEC `F` frame_reachable_next)] >>
   `~decode_stop G0 tn0 fn s0` by
     (mp_tac (Q.INST [`G` |-> `G0`, `tn` |-> `tn0`,
       `fn` |-> `fn`, `s` |-> `s0`, `inst` |-> `inst0`] decodeStopReachTheory.decode_frame_window) >>
@@ -114,7 +115,7 @@ Proof
   `frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
       root3 C3 stk PG (step_prov PG G0 inst0 post)
       (step_taint inst0 s0 post tn0) fn inst2 snext` by
-    (simp[Abbr `snext`] >> irule frame_reachable_while_next >> metis_tac[]) >>
+    (simp[Abbr `snext`] >> irule (SRULE [mode_step_taint_false] (Q.SPEC `F` frame_reachable_while_next)) >> metis_tac[]) >>
   `w2n root3.vs_fmp <= fmp_frame_base (w2n root3.vs_fmp) stk /\
     EVERY (\h. !b z. h = SOME (b,z) /\ 0 < z ==>
       b + z <= fmp_frame_base (w2n root3.vs_fmp) stk) PG` by
@@ -1117,7 +1118,7 @@ Proof
   qabbrev_tac `a = post with vs_inst_idx := SUC s.vs_inst_idx` >>
   `frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s) root3 C3 stk PG
      (step_prov PG G inst post) (step_taint inst s post tn) fn next a` by
-    (simp[NoAsms, Abbr `a`] >> irule frame_reachable_while_next >>
+    (simp[NoAsms, Abbr `a`] >> irule (SRULE [mode_step_taint_false] (Q.SPEC `F` frame_reachable_while_next)) >>
      simp[] >> qexists_tac `k` >> simp[]) >>
   qpat_assum `frame_reachable_while F _ _ _ _ _ _ _ _ next a`
     (assume_tac o MATCH_MP decodeStopReachTheory.frame_reachable_while_unrestricted) >>
@@ -1439,7 +1440,7 @@ Proof
   disch_then (qx_choose_then `bb` strip_assume_tac) >>
   `frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s) root3 C3 stk PG
      (step_prov PG G inst post) (step_taint inst s post tn) fn next a` by
-    (simp[NoAsms, Abbr `a`] >> irule frame_reachable_while_next >>
+    (simp[NoAsms, Abbr `a`] >> irule (SRULE [mode_step_taint_false] (Q.SPEC `F` frame_reachable_while_next)) >>
      simp[] >> qexists_tac `fuel` >> simp[]) >>
   qpat_assum `frame_reachable_while F _ _ _ _ _ _ _ _ next a`
     (assume_tac o MATCH_MP decodeStopReachTheory.frame_reachable_while_unrestricted) >>

@@ -93,7 +93,7 @@ Proof
     (qspec_then `storage_trace_horizon em.storage_trace` (drule_then strip_assume_tac)) >>
   qpat_x_assum `res = INL _` SUBST_ALL_TAC >>
   disj1_tac >> qexists_tac `rv` >> simp[] >>
-  qpat_assum `!marks rv em G tn u. _ ==> gas_outcome_full_mods _ _ _ _ _ _ _ _` irule >>
+  qpat_assum `!marks rv em G tn u. _ ==> gas_outcome_full_mods F _ _ _ _ _ _ _ _` irule >>
   conj_tac >-
     (gen_tac >> strip_tac >>
      qpat_assum `!H. valid_horizon _ _ H _ ==> ?rv'. _` mp_tac >>

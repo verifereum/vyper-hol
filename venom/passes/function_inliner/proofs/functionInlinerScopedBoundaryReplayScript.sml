@@ -1087,7 +1087,7 @@ Resume inl_first_cut_cloned_param_effect[parameter]:
   `MEM caller.cf_fn (reachable_ctx C).ctx_functions` by fs[inl_site_layout_def, LET_THM] >>
   `?ta. taint_ok caller.cf_fn ta caller.cf_inst caller.cf_state /\ ta.t_var = caller.cf_tvar` by
     (qpat_assum `stk = caller::stail` (fn stk_eq =>
-       qhdtm_assum `frame_reachable_while F`
+       qhdtm_assum `frame_reachable_while`
          (mp_tac o MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO]
            (SPEC_ALL inl_first_cut_saved_call_taint)) o REWRITE_RULE [stk_eq])) >>
      disch_then (fn th => first_assum (ACCEPT_TAC o MATCH_MP th))) >>
