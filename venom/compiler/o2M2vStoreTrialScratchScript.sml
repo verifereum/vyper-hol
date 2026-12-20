@@ -1,7 +1,8 @@
 (* Scratch: Mem2Var store-line trial statements (repaired form). Statements only. *)
 Theory o2M2vStoreTrialScratch
 Ancestors
-  relation sccpDefs cfgDefs dfAnalyzeDefs venomWf
+  relation sccpDefs cfgDefs dfAnalyzeDefs venomWf o2M2vStoreLineScratch
+  invokeCopyFwdCommonDefs readonlyMemoryArgsDefs
 
 (* SCCP 5->6 carry, first obligation: a block SCCP marks executable has a
    contributing initialization edge.  Over landed SCCP definitions only
@@ -47,3 +48,28 @@ Theorem sccp_executable_has_contributing_edge:
 Proof
   cheat
 QED
+
+(* Pre-walk context form of the Mem2Var store line: the guard's new class.
+   An INVOKE operand in M (allocation output ao, row index k; the pre-walk
+   form uses k = 0) at a position the callee may write that is not the
+   return-buffer position.  C is the unit's context at the position where
+   the form is read; fn is one of C.ctx_functions.
+
+   "Mutable" is the landed readonly-memory-args analysis, exactly as the
+   dispatcher feeds it to both forwarding passes
+   (venomPassDispatcher:413-434): not icf_is_readonly_op
+   (readonly_mem_analyze C) i pos.  "Return-buffer position" is pos = 1 under
+   icf_invoke_has_ret_buf (icf_fn_meta_of C) C.ctx_functions i.  Together
+   this is ircf_invoke_op_may_write (internalReturnCopyFwdDefs:41) with its
+   return-buffer arm removed.  pos counts all operands (0 = callee label),
+   as icf_is_readonly_op does. *)
+Definition m2v_mutable_arg_guard_def:
+  m2v_mutable_arg_guard C k fn ao <=>
+    ?i pos v.
+      MEM i (fn_insts fn) /\ i.inst_opcode = INVOKE /\
+      0 < pos /\ pos < LENGTH i.inst_operands /\
+      EL pos i.inst_operands = Var v /\ m2v_addr_member k fn ao v /\
+      ~icf_is_readonly_op (readonly_mem_analyze C) i pos /\
+      ~(pos = 1 /\
+        icf_invoke_has_ret_buf (icf_fn_meta_of C) C.ctx_functions i)
+End
