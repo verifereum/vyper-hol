@@ -4841,6 +4841,126 @@ QED
 
 (* ===== Walk row 0: coherent cut and ADD-witness transport ===== *)
 
+Theorem m2v_w1_prune_fold[local]:
+  FOLDL (\lat i. sccp_transfer_inst (remove_unreachable_blocks f) i lat) z xs =
+  FOLDL (\lat i. sccp_transfer_inst f i lat) z xs
+Proof
+  irule FOLDL_CONG >> simp[sccp_transfer_inst_def]
+QED
+
+Theorem m2v_w1_prune_branch[local]:
+  wf_function f /\ fn_inst_wf f /\ EVERY (\i. i.inst_opcode <> PHI) (fn_insts f) /\
+  fn_reachable f u /\ fn_reachable f v /\ branch_forces F f u v w ==>
+  fn_reachable f w /\ branch_forces F (remove_unreachable_blocks f) u v w
+Proof
+  strip_tac >> drule_all trial_branch_forces_edges >> strip_tac >>
+  conj_tac >- metis_tac[simplifyCfgRestrictionTheory.scfg_reachable_step] >>
+  `wf_function (remove_unreachable_blocks f) /\
+   EVERY (\i. i.inst_opcode <> PHI) (fn_insts (remove_unreachable_blocks f))` by
+    simp[remove_unreachable_blocks_wf, remove_unreachable_blocks_every] >>
+  `ALL_DISTINCT (fn_labels f)` by fs[wf_function_def] >>
+  `lookup_block u (remove_unreachable_blocks f).fn_blocks = lookup_block u f.fn_blocks /\
+   lookup_block v (remove_unreachable_blocks f).fn_blocks = lookup_block v f.fn_blocks` by
+    simp[simplifyCfgRestrictionTheory.scfg_restriction_lookup_reachable] >>
+  qpat_x_assum `branch_forces F f u v w` mp_tac >>
+  simp[trial_branch_no_phi_run, m2v_w1_prune_fold]
+QED
+
+Theorem m2v_w1_prune_path_member[local]:
+  is_fn_path (remove_unreachable_blocks f) path /\
+  fn_entry_label (remove_unreachable_blocks f) = SOME (HD path) /\
+  MEM l path ==> fn_reachable f l
+Proof
+  simp[remove_unreachable_blocks_entry] >> strip_tac >>
+  irule simplifyCfgDataflowTheory.entry_path_member_reachable >>
+  qexistsl [`HD path`, `path`] >>
+  simp[simplifyCfgDataflowTheory.remove_unreachable_blocks_path_input]
+QED
+
+Theorem m2v_w1_prune_address_use[local]:
+  wf_function f /\ fn_defs_reach_uses f /\
+  MEM a (fn_insts f) /\ a.inst_opcode = ALLOCA /\ a.inst_outputs = [ao] /\
+  MEM wb f.fn_blocks /\ fn_reachable f wb.bb_label /\ MEM use wb.bb_instructions /\
+  use.inst_opcode <> PHI /\ MEM (Var m) use.inst_operands /\
+  m2v_write_member 0 f ao m ==>
+  m2v_write_member 0 (remove_unreachable_blocks f) ao m
+Proof
+  strip_tac >>
+  `?path. is_fn_path f path /\ path <> [] /\
+          fn_entry_label f = SOME (HD path) /\ LAST path = wb.bb_label` by
+    metis_tac[fn_reachable_def, venomExecProofsTheory.rtc_to_fn_path] >>
+  qpat_x_assum `MEM use wb.bb_instructions` (mp_tac o REWRITE_RULE [MEM_EL]) >>
+  disch_then (qx_choose_then `n` strip_assume_tac) >>
+  `fn_path_inst_before f path (LENGTH wb.bb_instructions)
+      (LENGTH path - 1,n) use` by
+    (`0 < LENGTH path` by simp[LENGTH_NON_NIL] >>
+     simp[fn_path_inst_before_def] >> qexists `wb` >>
+     simp[] >> metis_tac[LAST_EL, arithmeticTheory.PRE_SUB1]) >>
+  `!i q. MEM i.inst_opcode [ALLOCA; ASSIGN; ADD; SUB] /\
+         fn_path_inst_before f path (LENGTH wb.bb_instructions) q i ==>
+         MEM i (fn_insts (remove_unreachable_blocks f))` by
+    (rpt gen_tac >> Cases_on `q` >> simp[fn_path_inst_before_def] >> strip_tac >>
+     rename1 `db.bb_label = EL k path` >>
+     `fn_reachable f db.bb_label` by
+       metis_tac[EL_MEM, simplifyCfgDataflowTheory.entry_path_member_reachable] >>
+     `MEM db (remove_unreachable_blocks f).fn_blocks` by
+       simp[remove_unreachable_blocks_member] >>
+     metis_tac[mssa_mem_fn_insts, EL_MEM]) >>
+  `fn_inst_ids_distinct f` by fs[wf_function_def] >>
+  `!v. LENGTH (FILTER (\i. MEM v i.inst_outputs) (fn_insts (remove_unreachable_blocks f))) <=
+       LENGTH (FILTER (\i. MEM v i.inst_outputs) (fn_insts f))` by
+    metis_tac[m2v_scfg_restrict_data] >>
+  drule_all m2v_scfg_write_from_prefix >> simp[]
+QED
+
+Theorem m2v_w1_prune_add_route[local]:
+  wf_function f /\ fn_inst_wf f /\ EVERY (\i. i.inst_opcode <> PHI) (fn_insts f) /\
+  is_fn_path (remove_unreachable_blocks f) path /\
+  fn_entry_label (remove_unreachable_blocks f) = SOME (HD path) /\
+  (MEM w path \/
+   ?n. n < LENGTH path - 1 /\
+       (branch_forces F f (EL n path) (EL n path) w \/
+        0 < n /\ branch_forces F f (EL (n - 1) path) (EL n path) w)) ==>
+  fn_reachable f w /\
+  (MEM w path \/
+   ?n. n < LENGTH path - 1 /\
+       (branch_forces F (remove_unreachable_blocks f) (EL n path) (EL n path) w \/
+        0 < n /\ branch_forces F (remove_unreachable_blocks f)
+          (EL (n - 1) path) (EL n path) w))
+Proof
+  strip_tac >- (simp[] >> metis_tac[m2v_w1_prune_path_member]) >>
+  `fn_reachable f (EL n path)` by
+    (`n < LENGTH path` by decide_tac >> metis_tac[m2v_w1_prune_path_member, EL_MEM])
+  >- (drule_all m2v_w1_prune_branch >> strip_tac >> simp[] >> metis_tac[]) >>
+  `fn_reachable f (EL (n - 1) path)` by
+    (`n - 1 < LENGTH path` by decide_tac >> metis_tac[m2v_w1_prune_path_member, EL_MEM]) >>
+  drule_all m2v_w1_prune_branch >> strip_tac >> simp[] >> metis_tac[]
+QED
+
+Theorem m2v_w1_add_prune:
+  wf_function f /\ fn_inst_wf f /\ fn_defs_reach_uses f /\
+  EVERY (\i. i.inst_opcode <> PHI) (fn_insts f) /\
+  MEM a (fn_insts f) /\ a.inst_opcode = ALLOCA /\ a.inst_outputs = [ao] /\
+  is_fn_path (remove_unreachable_blocks f) path /\
+  fn_entry_label (remove_unreachable_blocks f) = SOME (HD path) /\
+  m2v_add_witness 0 f ao path NONE ==>
+  m2v_add_witness 0 (remove_unreachable_blocks f) ao path NONE
+Proof
+  disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
+  qpat_x_assum `m2v_add_witness 0 f ao path NONE` mp_tac >>
+  simp[m2v_add_witness_def] >>
+  disch_then (qx_choose_then `wb` (qx_choose_then `i`
+    (qx_choose_then `x` (qx_choose_then `y` (qx_choose_then `m`
+      (REPEAT_TCL CONJUNCTS_THEN assume_tac)))))) >>
+  drule_all m2v_w1_prune_add_route >>
+  disch_then (CONJUNCTS_THEN assume_tac) >>
+  `MEM wb (remove_unreachable_blocks f).fn_blocks` by simp[remove_unreachable_blocks_member] >>
+  `i.inst_opcode <> PHI /\ MEM (Var m) i.inst_operands` by (simp[] >> metis_tac[]) >>
+  `m2v_write_member 0 (remove_unreachable_blocks f) ao m` by
+    (drule_all m2v_w1_prune_address_use >> simp[]) >>
+  qexistsl [`wb`,`i`,`x`,`y`,`m`] >> simp[]
+QED
+
 Theorem m2v_w1_counted_write_push:
   fn_inst_ids_distinct f /\ fn_defs_reach_uses f /\ is_fn_path f path0 /\
   fn_entry_label f = SOME (HD path0) /\
