@@ -58,19 +58,6 @@ Proof
   spose_not_then assume_tac >> gvs[]
 QED
 
-Triviality le_mload_disjoint_copy:
-  regions_disjoint (a,32) (dst,LENGTH bytes) ==>
-  mload a (write_memory_with_expansion dst bytes s) = mload a s
-Proof
-  strip_tac >>
-  `venomState$read_memory a 32 (write_memory_with_expansion dst bytes s) =
-    venomState$read_memory a 32 s` by
-    (irule listTheory.LIST_EQ >> simp[read_memory_length] >> rpt strip_tac >>
-     simp[read_memory_read_byte, read_byte_write_memory_with_expansion] >>
-     fs[regions_disjoint_def] >> IF_CASES_TAC >> gvs[] >> decide_tac) >>
-  gvs[mload_def, venomStateTheory.read_memory_def]
-QED
-
 Theorem le_copy_write_range_operands:
   (is_copy_opcode inst.inst_opcode \/ inst.inst_opcode = EXTCODECOPY) /\
   MEM (off,len) (source_memory_write_ranges inst s) ==>
@@ -106,38 +93,4 @@ Proof
   `regions_disjoint (a,n) (off,len)` by
     (irule le_site_nonalias_ranges >> metis_tac[DECIDE ``n <> 0n ==> 0 < n``]) >>
   fs[regions_disjoint_def] >> metis_tac[]
-QED
-
-Triviality le_copy_step_destination:
-  (is_copy_opcode inst.inst_opcode \/ inst.inst_opcode = EXTCODECOPY) /\
-  step_inst fuel C inst s = OK t ==>
-  ?dst size b n bytes.
-    eval_operand dst s = SOME b /\ eval_operand size s = SOME n /\
-    bp_get_write_location dfg bp inst AddrSp_Memory =
-      bp_segment_from_ops dfg bp
-        <|iao_ofst := dst; iao_size := SOME size; iao_max_size := SOME size|> /\
-    LENGTH bytes = w2n n /\ t = write_memory_with_expansion (w2n b) bytes s
-Proof
-  disch_then (map_every assume_tac o CONJUNCTS) >>
-  Cases_on `inst.inst_opcode = EXTCODECOPY`
-  >- (drule_all dse_extcodecopy_ok_shape >> strip_tac >>
-      qexistsl [`op_dst`, `szop`, `a`, `n`, `bytes`] >>
-      simp[] >> irule dse_copy_write_location >> simp[] >> metis_tac[]) >>
-  Cases_on `inst.inst_opcode = MCOPY`
-  >- (drule_all dse_mcopy_ok_shape >> strip_tac >>
-      qexistsl [`op_dst`, `szop`, `a`, `n`,
-                `venomState$read_memory (w2n b) (w2n n) s`] >>
-      simp[read_memory_length] >> irule dse_copy_write_location >> simp[] >>
-      metis_tac[]) >>
-  Cases_on `inst.inst_opcode = RETURNDATACOPY`
-  >- (drule_all dse_returndatacopy_ok_shape >> strip_tac >>
-      qexistsl [`op_dst`, `szop`, `a`, `n`, `bytes`] >>
-      simp[] >> irule dse_copy_write_location >> simp[] >> metis_tac[]) >>
-  `!opc. is_copy_opcode opc <=>
-       opc IN {MCOPY; CALLDATACOPY; CODECOPY; DLOADBYTES; RETURNDATACOPY}` by
-    (Cases >> simp[is_copy_opcode_def]) >>
-  `inst.inst_opcode IN {CALLDATACOPY; CODECOPY; DLOADBYTES}` by fs[] >>
-  drule_all dse_external_copy_ok_shape >> strip_tac >>
-  qexistsl [`op_dst`, `szop`, `a`, `n`, `bytes`] >>
-  simp[] >> irule dse_copy_write_location >> fs[] >> metis_tac[]
 QED

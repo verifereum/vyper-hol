@@ -135,18 +135,6 @@ Proof
     SUBSET_DEF, IN_DISJOINT] >> metis_tac[]
 QED
 
-Triviality le_round_body_lengths:
-  wf_function fn /\ wf_function out /\
-  out = FST (load_elim_one su visit g result original fn) ==>
-  !bb tb. MEM bb fn.fn_blocks /\ MEM tb out.fn_blocks /\ bb.bb_label = tb.bb_label ==>
-    LENGTH bb.bb_instructions <= LENGTH tb.bb_instructions
-Proof
-  rpt strip_tac >>
-  `lookup_block bb.bb_label fn.fn_blocks = SOME bb /\
-   lookup_block bb.bb_label out.fn_blocks = SOME tb` by metis_tac[wf_lookup_block] >>
-  metis_tac[le_round_block_length]
-QED
-
 Triviality le_round_closure_step:
   wf_function original /\ fn_inst_wf original /\ le_reachable_ssa original /\
   le_round_closure original fn su /\
