@@ -191,8 +191,10 @@ Proof
   qpat_assum `abi_decoder_recursive_loop_data _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
     (MAP_EVERY assume_tac o CONJUNCTS o PURE_REWRITE_RULE [abi_decoder_recursive_loop_data_def]) >>
   `eval_operand ip s = SOME (n2w slot) /\ eval_operand src s = SOME (n2w sb)` by
-    (fs[abi_decoder_ranges_def, eval_operand_def, Excl "enc_def"] >>
-     metis_tac[ctorAbiActualArrayInvariantTheory.ctor_actual_array_observation_operand]) >>
+    (qpat_assum `abi_decoder_ranges _ _ _ src _ _ sb _ _ _ _ _ initial`
+       (assume_tac o cj 3 o PURE_REWRITE_RULE [abi_decoder_ranges_def]) >>
+     conj_tac >>
+     drule_all_then ACCEPT_TAC ctorAbiActualArrayInvariantTheory.ctor_actual_array_observation_operand) >>
   `mem_bytes_at sb (LENGTH (enc (Array NONE (vyper_to_abi_type env ty)) (ListV avs)))
     (abi_decode_source DLOAD s) = enc (Array NONE (vyper_to_abi_type env ty)) (ListV avs)` by
     fs[ctorAbiActualArrayInvariantTheory.ctor_actual_array_observation_def,

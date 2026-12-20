@@ -59,7 +59,7 @@ entry world.
 
 ## S4: the O1 Venom pipeline simulates its input
 
-- Contract: `o1PipelineCorrect.run_venom_pipeline_correct`
+- Contract: `o1StaticPipelineCorrect.run_venom_pipeline_correct`
 - Hypotheses crossing the boundary:
 - Producers:
 

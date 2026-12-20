@@ -478,7 +478,7 @@ Proof
      ONCE_REWRITE_TAC [exec_block_def] >>
      simp[step_inst_non_invoke] >> Cases_on `r` >> gvs[]) >>
   gvs[] >>
-  simp[layout_decode_virtual_inst_def, step_inst_non_invoke, step_inst_base_def,
+  simp[layout_decode_virtual_inst_def, step_inst_non_invoke, step_inst_base_opcode_eqs,
     venomStateTheory.eval_operand_def] >>
   rpt conj_tac
   >- (irule frameFiniteExecutionTheory.finite_step_base >>

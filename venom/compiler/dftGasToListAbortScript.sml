@@ -3,7 +3,7 @@ Theory dftGasToListAbort
 Ancestors
   dftGasToListReachWitness dftGasToListFuel dftGasToListTrace
   dftGasOracleDefs venomExecSemantics venomInst venomState venomWf list
-  passSimulationDefs
+  passSimulationDefs venomExecProofs rich_list
 
 Theorem trace_primitive_abort:
   (!orc p d fuel ctx outer s.

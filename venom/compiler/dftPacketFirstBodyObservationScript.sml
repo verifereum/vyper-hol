@@ -1,5 +1,6 @@
 Theory dftPacketFirstBodyObservation
 Ancestors
+  dftGasInvObservationSetup[qualified,ignore_grammar]
   dftPacketFirstBodyFrame dftPacketSuccessorObservation dftPacketPseudoSegment dftPacketLiteralRowExtend
   dftPacketSameLevelCompose dftGasFromListReplayBoundary dftGasInvMemoryObservation
   dftRunRel dftScheduleOrder dftWf dftGasInvForwardActive
@@ -40,7 +41,7 @@ Proof
      `0 < LENGTH ys` by (Cases_on `ys` >> fs[]) >> simp[EL,HD]) >>
   qpat_x_assum `q = EL 0 _` kall_tac >>
   `EL q xs = HD ys` by
-    (drule_all inv_memory_observation_original >> simp[]) >>
+    (drule_all dftGasInvObservationSetupTheory.inv_memory_observation_original >> simp[]) >>
   `wf_function sf` by fs[dft_fn_rel_def] >>
   `MEM bb sf.fn_blocks` by
     metis_tac[FIND_MEM, lookup_block_def] >>

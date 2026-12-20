@@ -3,7 +3,7 @@
 Theory dftStaticReachAvailability
 Ancestors
   staticShadowEventReachable staticShadowO1State staticShadowDefs
-  dftStaticShadowObservation dftGasInvReachAvailability dftGasOracleDefs
+  dftGasInvReachAvailability dftGasOracleDefs
   dftRunRel o1PassContract unitTransformDefs lowerDloadDefs venomWfProps venomState
 
 Theorem inv_ev_reachable_source_available_static:
@@ -50,7 +50,11 @@ Proof
       `dft_remaining_inv fn bb
          (FILTER (\i. ~is_pseudo i.inst_opcode) bb.bb_instructions) th` by
         (irule inv_ev_reachable_source_initialized >> gvs[] >> metis_tac[]) >>
-      metis_tac[static_shadow_remaining_inv]) >>
+      `th.vs_vars = t.vs_vars /\ th.vs_labels = t.vs_labels` by
+        gvs[static_shadow_rel_def, static_shadow_def, venom_state_component_equality] >>
+      qpat_x_assum `dft_remaining_inv fn bb _ th` mp_tac >>
+      simp[dft_remaining_inv_def, strict_dom_vars_defined_def] >> strip_tac >>
+      rpt conj_tac >> first_assum ACCEPT_TAC) >>
   irule inv_ev_reachable_source_initialized >>
   goal_assum (drule_at Any) >> simp[o1_run_state_ok_def] >> metis_tac[]
 QED
