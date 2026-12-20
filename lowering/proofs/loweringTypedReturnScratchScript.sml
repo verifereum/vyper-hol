@@ -1,7 +1,7 @@
 Theory loweringTypedReturnScratch
 Ancestors
   loweringReturnArity loweringShapeProps loweringShapeRules loweringShapeDefs loweringShapeSource
-  compileUnitPackageShape
+  compileUnitPackageShape externalEntryShape intCallCalleeInterleavedStatic
   stmtLowering stmtLoweringMono compileEnv compilerInstructionSuffix exprLoweringProps
   vyperTypeSystem supportedTraverseFalse supportedExprTraverse context emitHelper
   callLayoutDefs vyperAST unitShapeDefs list pair venomInst stackPlanTypes
@@ -461,4 +461,54 @@ Proof
     (qpat_assum `type_stmts _ _ _ = SOME _` (fn th => metis_tac[th])) >>
   qpat_assum `!stmt env ty next ce lc input. _` (irule o arity_beta) >>
   simp[] >> metis_tac[]
+QED
+
+Theorem compile_internal_function_return_arity_from_typed_body:
+  compile_internal_function ce params has_buf nr key trans view ctor ilen
+    stmts (if ty = NoneT then NONE else SOME ty) input = ((),final) /\
+  shape_state input /\ internal_label_ok input.cs_current_bb /\
+  cenv_static_mode_ok F ce /\
+  ce.ce_returns_count = returns_stack_count
+    (\s. MAP (FST o SND) (get_struct_fields ce.ce_struct_fields s)) ty /\
+  (?typed. type_stmts typing ty stmts = SOME typed) /\
+  (!body_env. ^typed_list_return typing body_env NoLoop ty stmts) ==>
+  EVERY (^return_arity_ok ty ce) (added_insts input final)
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> strip_tac >>
+  mp_tac (Q.INST [`ret` |-> `if ty = NoneT then NONE else SOME ty`]
+    (BETA_RULE (Q.SPEC `ce.ce_returns_count` compile_internal_function_return_arity_at_body))) >>
+  simp[returns_stack_count_def] >> impl_tac
+  >- (rpt gen_tac >> strip_tac >>
+      qabbrev_tac `locked = SND ((if nr then compile_nonreentrant_lock key trans view
+                                    else return ()) entry)` >>
+      qabbrev_tac `body_env = env with <|ce_imm_alloca := imm; ce_alloca_locals := T|>` >>
+      `shape_state locked /\ cenv_shape_mode_ok F locked body_env` by
+        (mp_tac (Q.SPECL [`ce`,`params`,`has_buf`,`nr`,`key`,`trans`,
+          `view`,`ctor`,`ilen`,`if ty = NoneT then NONE else SOME ty`]
+          (Q.INST [`static` |-> `F`] compile_internal_body_entry_shape_mode)) >>
+         simp[shape_mode_step_def, comp_bind_def, comp_ignore_bind_def, comp_return_def] >>
+         disch_then (qspecl_then [`input`,`(env,pc,imm)`,`locked`] mp_tac) >>
+         simp[Abbr `locked`, Abbr `body_env`, pairTheory.ELIM_UNCURRY]) >>
+      `cs_extends input locked` by
+        (`cs_extends input entry` by metis_tac[intcall_callee_interleaved_entry_shape] >>
+         `cs_extends entry locked` by
+           (Cases_on `nr` >> simp[Abbr `locked`, comp_return_def, cs_extends_refl,
+            compile_nonreentrant_lock_labels]) >>
+         metis_tac[cs_extends_trans]) >>
+      qabbrev_tac `code_ty = if ty = NoneT then BaseT BoolT else ty` >>
+      `cs_extends locked (SND (compile_stmts body_env NoLoop code_ty stmts locked))` by
+        metis_tac[cj 2 compile_stmt_ci_mono, ci_mono_def] >>
+      `EVERY (^return_arity_ok ty ce)
+        (added_insts locked (SND (compile_stmts body_env NoLoop code_ty stmts locked)))` by
+        (CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
+         qpat_assum `!body_env next input. type_stmts _ _ _ = SOME next /\ _ ==> _`
+           (qspecl_then [`body_env`,`typed`,`locked`] mp_tac) >>
+         impl_tac >-
+           (simp[loop_ctx_shape_ok_def] >>
+            fs[Abbr `body_env`, loop_ctx_shape_ok_def] >> metis_tac[]) >>
+         simp[Abbr `code_ty`, Abbr `body_env`]) >>
+      drule_all added_insts_append >>
+      RULE_ASSUM_TAC arity_beta >>
+      Cases_on `ty = NoneT` >> gvs[Abbr `code_ty`, EVERY_APPEND]) >>
+  simp[]
 QED
