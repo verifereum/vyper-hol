@@ -8,6 +8,8 @@ Ancestors
   o2WalkInputStatements o2WalkInputInvariant o2PassContract o2UnitShapeDefs
   compileUnit vyperTypeContract venomPipelineRunnerProps functionInlinerContract
   unitShapeDefs venomCompilerWf irSupply copyForwardingBlockDefs simplifyCfgLabelProps
+  o2WalkInputRankStatements fcgDefs pred_set
+  readonlyInvokeCopyFwdPlan internalReturnCopyFwdSim simplifyCfgStruct
 
 val opcode_writers_with_distinct_ids = ``\fn.
   fn_inst_ids_distinct fn /\ icf_outputs_single_def ops fn``
@@ -46,6 +48,47 @@ Proof
       EVERY_FLAT, EVERY_MAP, subst_label_map_block_def, subst_label_map_inst_def]
 QED
 
+val scoped_cfg_writers = ``\scope fn.
+  wf_function fn /\ (scope fn.fn_name ==> ^simplify_cfg_opcode_writers fn)``
+
+Triviality simplify_cfg_scoped_writers:
+  JMP NOTIN ops /\ ^scoped_cfg_writers scope f ==>
+  ^scoped_cfg_writers scope (simplify_cfg_fn f)
+Proof
+  `(simplify_cfg_fn f).fn_name = f.fn_name` by
+    metis_tac[simplify_cfg_fn_metadata, fn_identity_metadata_eq_def] >>
+  BETA_TAC >> simp[] >> strip_tac >>
+  drule simplify_cfg_preserves_wf_function >> strip_tac >> simp[] >>
+  strip_tac >>
+  qpat_x_assum `scope f.fn_name ==> _` (strip_assume_tac o UNDISCH) >>
+  drule simplify_cfg_fn_no_phi >>
+  mp_tac (Q.INST [`fn` |-> `f`] simplify_cfg_fn_singleton_writers) >> simp[]
+QED
+
+Triviality simplify_cfg_stage_scoped_writers:
+  JMP NOTIN ops /\ ALL_DISTINCT (unit_label_namespace unit) /\
+  EVERY (^scoped_cfg_writers scope) unit.cu_context.ctx_functions /\
+  run_pipeline_stage rp (PS_MapFunctions [CFP_Simple VP_SimplifyCFG])
+    unit s = SOME (out,s') ==>
+  EVERY (\fn. scope fn.fn_name ==> ^opcode_writers_with_distinct_ids fn)
+    out.cu_context.ctx_functions
+Proof
+  BETA_TAC >> strip_tac >>
+  mp_tac (Q.INST [`P` |-> `^scoped_cfg_writers scope`] run_pre_walk_simplify_cfg_every) >>
+  BETA_TAC >> simp[] >> impl_tac >-
+    (conj_tac >- simp[wf_function_def] >>
+     conj_tac >-
+       (rpt gen_tac >> strip_tac >> metis_tac[BETA_RULE simplify_cfg_scoped_writers]) >>
+     rpt gen_tac >> strip_tac >>
+     `(subst_label_map_fn lm f).fn_name = f.fn_name` by simp[subst_label_map_fn_def] >>
+     `wf_function (subst_label_map_fn lm f)` by
+       metis_tac[subst_label_map_preserves_wf_function] >>
+     simp[] >> strip_tac >>
+     mp_tac (BETA_RULE (Q.INST [`fn` |-> `f`] relabel_simplify_cfg_opcode_writers)) >>
+     simp[]) >>
+  simp[EVERY_MEM, wf_function_def]
+QED
+
 Theorem o2_simplify_cfg_stage_opcode_writers:
   JMP NOTIN ops /\ ALL_DISTINCT (unit_label_namespace unit) /\
   EVERY ^simplify_cfg_opcode_writers unit.cu_context.ctx_functions /\
@@ -53,30 +96,25 @@ Theorem o2_simplify_cfg_stage_opcode_writers:
     unit s = SOME (out,s') ==>
   EVERY ^opcode_writers_with_distinct_ids out.cu_context.ctx_functions
 Proof
-  strip_tac >>
-  mp_tac (Q.INST [`P` |-> `^simplify_cfg_opcode_writers`] run_pre_walk_simplify_cfg_every) >>
-  BETA_TAC >> simp[] >> impl_tac >-
-    (conj_tac >- simp[wf_function_def] >>
-     conj_tac >-
-       (rpt strip_tac >>
-        drule simplify_cfg_preserves_wf_function >>
-        drule simplify_cfg_fn_no_phi >>
-        mp_tac (Q.INST [`fn` |-> `f`] simplify_cfg_fn_singleton_writers) >> simp[]) >>
-     rpt gen_tac >> MATCH_ACCEPT_TAC (BETA_RULE relabel_simplify_cfg_opcode_writers)) >>
-  simp[EVERY_MEM, wf_function_def]
+  mp_tac (BETA_RULE (Q.INST [`scope` |-> `K (T : bool)`] simplify_cfg_stage_scoped_writers)) >>
+  simp[EVERY_MEM] >> metis_tac[]
 QED
 
+val scoped_writers = ``\scope fn.
+  scope fn.fn_name ==> ^opcode_writers_with_distinct_ids fn``
+
 Triviality forwarding_passes_writers:
-  NOP NOTIN ops /\ ^opcode_writers_with_distinct_ids f /\
+  NOP NOTIN ops /\ ^scoped_writers scope f /\
   run_configured_fn_pass_fold execute_configured_fn_pass rp
     [CFP_Simple VP_InternalReturnCopyForwarding; CFP_Simple VP_ReadonlyInvokeArgCopyForwarding]
     unit s f [] [] = SOME (g,labels,relabels,s') ==>
-  ^opcode_writers_with_distinct_ids g
+  ^scoped_writers scope g
 Proof
-  simp[run_configured_fn_pass_fold_def, execute_configured_fn_pass_def,
+  BETA_TAC >> simp[run_configured_fn_pass_fold_def, execute_configured_fn_pass_def,
        fn_pass_output_def, resolve_label_map_def, resolve_label_entries_def,
        AllCaseEqs()] >>
-  disch_then strip_assume_tac >> gvs[] >>
+  disch_then strip_assume_tac >>
+  gvs[ricf_transform_function_fn_name, ircf_transform_function_blocks] >> strip_tac >>
   qmatch_goalsub_abbrev_tac `ricf_transform_function _ _ _ _ mid` >>
   `fn_inst_ids_distinct mid /\ icf_outputs_single_def ops mid` by
     simp[Abbr `mid`, ircf_transform_function_inst_ids_distinct,
@@ -89,16 +127,16 @@ Proof
     ricf_transform_function_single_writers_and_ids) >> simp[]
 QED
 
-Theorem o2_forwarding_stage_opcode_writers:
-  NOP NOTIN ops /\ EVERY ^opcode_writers_with_distinct_ids unit.cu_context.ctx_functions /\
+Triviality forwarding_stage_scoped_writers:
+  NOP NOTIN ops /\ EVERY (^scoped_writers scope) unit.cu_context.ctx_functions /\
   run_pipeline_stage rp
     (PS_MapFunctions
       [CFP_Simple VP_InternalReturnCopyForwarding; CFP_Simple VP_ReadonlyInvokeArgCopyForwarding])
     unit s = SOME (out,s') ==>
-  EVERY ^opcode_writers_with_distinct_ids out.cu_context.ctx_functions
+  EVERY (^scoped_writers scope) out.cu_context.ctx_functions
 Proof
-  strip_tac >>
-  mp_tac (Q.INST [`P` |-> `^opcode_writers_with_distinct_ids`,
+  BETA_TAC >> strip_tac >>
+  mp_tac (Q.INST [`P` |-> `^scoped_writers scope`,
     `passes` |-> `[CFP_Simple VP_InternalReturnCopyForwarding;
                    CFP_Simple VP_ReadonlyInvokeArgCopyForwarding]`]
     run_pipeline_stage_preserves_fn_every) >>
@@ -110,8 +148,22 @@ Proof
          mp_tac (BETA_RULE (Q.INST [`unit` |-> `visit`, `s` |-> `input`, `s'` |-> `output`]
            forwarding_passes_writers)) >>
          asm_rewrite_tac []) >>
-     rpt gen_tac >> MATCH_ACCEPT_TAC (BETA_RULE relabel_opcode_writers_with_distinct_ids)) >>
+     rpt gen_tac >> strip_tac >>
+     `(subst_label_map_fn labels f).fn_name = f.fn_name` by simp[subst_label_map_fn_def] >>
+     metis_tac[BETA_RULE relabel_opcode_writers_with_distinct_ids]) >>
   simp[]
+QED
+
+Theorem o2_forwarding_stage_opcode_writers:
+  NOP NOTIN ops /\ EVERY ^opcode_writers_with_distinct_ids unit.cu_context.ctx_functions /\
+  run_pipeline_stage rp
+    (PS_MapFunctions
+      [CFP_Simple VP_InternalReturnCopyForwarding; CFP_Simple VP_ReadonlyInvokeArgCopyForwarding])
+    unit s = SOME (out,s') ==>
+  EVERY ^opcode_writers_with_distinct_ids out.cu_context.ctx_functions
+Proof
+  mp_tac (BETA_RULE (Q.INST [`scope` |-> `K (T : bool)`] forwarding_stage_scoped_writers)) >>
+  simp[EVERY_MEM] >> metis_tac[]
 QED
 
 val writers_with_distinct_ids = subst [``ops:opcode -> bool`` |-> ``{DALLOCA}``]
@@ -143,6 +195,76 @@ Proof
   simp[]
 QED
 
+Triviality scoped_writers_on_reachable:
+  set (ctx_fn_names (reachable_ctx out.cu_context)) SUBSET names /\
+  EVERY (\fn. fn.fn_name IN names ==> P fn) out.cu_context.ctx_functions ==>
+  EVERY P (reachable_ctx out.cu_context).ctx_functions
+Proof
+  simp[SUBSET_DEF, EVERY_MEM, reachable_ctx_def, ctx_fn_names_def, MEM_MAP, MEM_FILTER] >>
+  metis_tac[]
+QED
+
+Triviality pre_inline_scoped_writers:
+  JMP NOTIN ops /\ NOP NOTIN ops /\
+  walk_input_invariant unit supply /\ o1_ctx_shape_at ShapeO2 unit.cu_context /\
+  o1_source_unit_ok_at ShapeO2 unit /\ unit_defs_reach_uses unit /\
+  unit_fmp_unsealed unit /\
+  EVERY (^scoped_cfg_writers
+    (\name. MEM name (ctx_fn_names (reachable_ctx unit.cu_context))))
+    unit.cu_context.ctx_functions /\
+  run_pipeline_stages rp
+    [PS_MapFunctions [CFP_Simple VP_SimplifyCFG];
+     PS_MapFunctions [CFP_Simple VP_InternalReturnCopyForwarding;
+                      CFP_Simple VP_ReadonlyInvokeArgCopyForwarding];
+     PS_MapFunctions [CFP_Simple VP_DretDesugar]]
+    unit supply = SOME (out,supply') ==>
+  EVERY (icf_outputs_single_def ops) (reachable_ctx out.cu_context).ctx_functions
+Proof
+  BETA_TAC >> strip_tac >>
+  drule run_pipeline_stages_cons_success >>
+  disch_then (qx_choosel_then [`cfg`, `cfg_supply`] strip_assume_tac) >>
+  drule run_pipeline_stages_cons_success >>
+  disch_then (qx_choosel_then [`forwarded`, `forwarded_supply`] strip_assume_tac) >>
+  fs[run_pipeline_stages_def, AllCaseEqs()] >>
+  `ALL_DISTINCT (unit_label_namespace unit)` by
+    fs[walk_input_invariant_def, unit_labels_wf_def] >>
+  mp_tac (BETA_RULE (Q.INST
+    [`scope` |-> `\name. MEM name (ctx_fn_names (reachable_ctx unit.cu_context))`,
+     `s` |-> `supply`, `s'` |-> `cfg_supply`, `out` |-> `cfg`]
+       simplify_cfg_stage_scoped_writers)) >>
+  impl_tac >- (BETA_TAC >> asm_rewrite_tac []) >> strip_tac >>
+  mp_tac (BETA_RULE (Q.INST
+    [`scope` |-> `\name. MEM name (ctx_fn_names (reachable_ctx unit.cu_context))`,
+     `unit` |-> `cfg`, `s` |-> `cfg_supply`, `s'` |-> `forwarded_supply`,
+     `out` |-> `forwarded`]
+       forwarding_stage_scoped_writers)) >>
+  impl_tac >- (BETA_TAC >> asm_rewrite_tac []) >> strip_tac >>
+  drule_all o2_simplify_cfg_walk_input_carry >> strip_tac >>
+  drule_all o2_forwarding_walk_input_carry >> strip_tac >>
+  `EVERY no_dret forwarded.cu_context.ctx_functions` by
+    (fs[o1_ctx_shape_at_def, o1_fn_shape_at_def, EVERY_MEM] >> metis_tac[]) >>
+  drule_all dret_desugar_mapped_identity >> strip_tac >>
+  qpat_x_assum `out = forwarded` SUBST_ALL_TAC >>
+  `set (ctx_fn_names (reachable_ctx cfg.cu_context)) SUBSET
+   set (ctx_fn_names (reachable_ctx unit.cu_context))` by
+    (mp_tac (Q.INST [`out` |-> `cfg`, `supply'` |-> `cfg_supply`,
+       `passes` |-> `[CFP_Simple VP_SimplifyCFG]`]
+       o2_pre_inline_stage_reachable_names) >> simp[]) >>
+  `set (ctx_fn_names (reachable_ctx forwarded.cu_context)) SUBSET
+   set (ctx_fn_names (reachable_ctx cfg.cu_context))` by
+    (mp_tac (Q.INST [`unit` |-> `cfg`, `supply` |-> `cfg_supply`,
+       `out` |-> `forwarded`, `supply'` |-> `forwarded_supply`,
+       `passes` |-> `[CFP_Simple VP_InternalReturnCopyForwarding;
+                      CFP_Simple VP_ReadonlyInvokeArgCopyForwarding]`]
+       o2_pre_inline_stage_reachable_names) >> simp[]) >>
+  irule scoped_writers_on_reachable >>
+  qexists_tac `set (ctx_fn_names (reachable_ctx unit.cu_context))` >>
+  reverse conj_tac
+  >- (irule SUBSET_TRANS >>
+      qexists_tac `set (ctx_fn_names (reachable_ctx cfg.cu_context))` >> simp[]) >>
+  fs[EVERY_MEM] >> metis_tac[]
+QED
+
 Theorem o2_pre_inline_single_writers:
   (if deploy then lower_vyper_deploy_unit_mods mods exps rp runtime_bc
    else lower_vyper_runtime_unit_mods mods exps rp) = SOME unit /\
@@ -158,13 +280,6 @@ Proof
   strip_tac >>
   drule_all o2_lowered_walk_input >> strip_tac >>
   drule_all lowered_unit_dalloca_single_writers >> strip_tac >>
-  drule run_pipeline_stages_cons_success >>
-  disch_then (qx_choosel_then [`cfg`, `cfg_supply`] strip_assume_tac) >>
-  drule run_pipeline_stages_cons_success >>
-  disch_then (qx_choosel_then [`forwarded`, `forwarded_supply`] strip_assume_tac) >>
-  fs[run_pipeline_stages_def, AllCaseEqs()] >>
-  `ALL_DISTINCT (unit_label_namespace unit)` by
-    fs[walk_input_invariant_def, unit_labels_wf_def] >>
   `EVERY ^simplify_cfg_writers unit.cu_context.ctx_functions` by
     (simp[EVERY_MEM] >> qx_gen_tac `fn` >> strip_tac >>
      `wf_function fn /\ fn_inst_wf fn` by
@@ -177,12 +292,72 @@ Proof
      rpt strip_tac >>
      `inst_wf i` by metis_tac[fn_inst_wf_def, fn_insts_def, fn_insts_blocks_mem] >>
      gvs[inst_wf_def, opcode_case_def]) >>
-  drule_all (BETA_RULE o2_simplify_cfg_stage_single_writers) >> strip_tac >>
-  drule_all (BETA_RULE o2_forwarding_stage_single_writers) >> strip_tac >>
-  drule_all o2_simplify_cfg_walk_input_carry >> strip_tac >>
-  drule_all o2_forwarding_walk_input_carry >> strip_tac >>
-  `EVERY no_dret forwarded.cu_context.ctx_functions` by
-    (fs[o1_ctx_shape_at_def, o1_fn_shape_at_def, EVERY_MEM] >> metis_tac[]) >>
-  drule_all dret_desugar_mapped_identity >> strip_tac >> gvs[] >>
-  fs[reachable_ctx_def, EVERY_MEM, MEM_FILTER]
+  mp_tac (BETA_RULE (Q.INST [`ops` |-> `{DALLOCA}`,
+     `supply` |-> `init_ir_supply unit`, `out` |-> `pre`,
+     `supply'` |-> `supply`] pre_inline_scoped_writers)) >>
+  RULE_ASSUM_TAC BETA_RULE >> fs[EVERY_MEM] >> metis_tac[]
+QED
+
+val param_single_writers = ``\fn.
+  EVERY (\x. LENGTH (FILTER (\i. MEM x i.inst_outputs) (fn_insts fn)) = 1)
+    (FLAT (MAP (\i. i.inst_outputs) (FILTER (\i. i.inst_opcode = PARAM) (fn_insts fn))))``
+
+val param_cfg_writers = subst [``ops:opcode -> bool`` |-> ``{PARAM}``] scoped_cfg_writers
+
+Triviality param_writer_shape:
+  fn_inst_wf fn /\ ^param_single_writers fn ==>
+  icf_outputs_single_def {PARAM} fn /\
+  EVERY (\i. i.inst_opcode = PARAM ==> LENGTH i.inst_outputs = 1) (fn_insts fn)
+Proof
+  BETA_TAC >> strip_tac >>
+  `!i. MEM i (fn_insts fn) /\ i.inst_opcode = PARAM ==> LENGTH i.inst_outputs = 1` by
+    (rpt strip_tac >> `inst_wf i` by metis_tac[fn_inst_wf_def, fn_insts_mem_block] >>
+     gvs[inst_wf_def, opcode_case_def]) >>
+  simp[EVERY_MEM] >> irule icf_outputs_single_def_from_singletons >> simp[] >>
+  rpt strip_tac >>
+  `LENGTH (FILTER (\j. MEM v j.inst_outputs) (fn_insts fn)) = 1` by
+    (qpat_x_assum `EVERY _ (FLAT _)` (mp_tac o SIMP_RULE (srw_ss())
+       [EVERY_MEM, MEM_FLAT, MEM_MAP, MEM_FILTER, PULL_EXISTS]) >>
+     disch_then irule >> qexists_tac `inst` >> simp[]) >>
+  `MEM inst (FILTER (\j. MEM v j.inst_outputs) (fn_insts fn))` by simp[MEM_FILTER] >>
+  `LENGTH inst.inst_outputs = 1` by simp[] >>
+  gvs[LENGTH_EQ_NUM_compute] >> res_tac >> gvs[]
+QED
+
+Theorem o2_pre_inline_param_single_writers:
+  walk_input_invariant unit supply /\ o1_ctx_shape_at ShapeO2 unit.cu_context /\
+  o1_source_unit_ok_at ShapeO2 unit /\ unit_defs_reach_uses unit /\
+  unit_fmp_unsealed unit /\
+  EVERY ^param_single_writers (reachable_ctx unit.cu_context).ctx_functions /\
+  run_pipeline_stages rp
+    [PS_MapFunctions [CFP_Simple VP_SimplifyCFG];
+     PS_MapFunctions [CFP_Simple VP_InternalReturnCopyForwarding;
+                      CFP_Simple VP_ReadonlyInvokeArgCopyForwarding];
+     PS_MapFunctions [CFP_Simple VP_DretDesugar]]
+    unit supply = SOME (out,supply') ==>
+  EVERY ^param_single_writers (reachable_ctx out.cu_context).ctx_functions
+Proof
+  BETA_TAC >> strip_tac >>
+  `EVERY (^param_cfg_writers
+      (\name. MEM name (ctx_fn_names (reachable_ctx unit.cu_context))))
+      unit.cu_context.ctx_functions` by
+    (BETA_TAC >> simp[Once EVERY_MEM] >> qx_gen_tac `fn` >> strip_tac >>
+     `wf_function fn /\ fn_inst_wf fn` by
+       fs[o1_ctx_shape_at_def, o1_fn_shape_at_def, EVERY_MEM] >>
+     simp[] >> strip_tac >>
+     `MEM fn (reachable_ctx unit.cu_context).ctx_functions` by
+       (gvs[ctx_fn_names_def, reachable_ctx_def, MEM_MAP, MEM_FILTER] >> metis_tac[]) >>
+     `^param_single_writers fn` by fs[EVERY_MEM] >>
+     RULE_ASSUM_TAC BETA_RULE >>
+     drule_all (BETA_RULE param_writer_shape) >> simp[] >>
+     `!i. MEM i (fn_insts fn) ==> raw_opcode_ok i.inst_opcode \/ i.inst_opcode = SETFMP` by
+       (fs[o1_source_unit_ok_at_def, EVERY_MEM] >> metis_tac[]) >>
+     simp[EVERY_MEM] >> rpt strip_tac >> res_tac >> gvs[raw_opcode_ok_def]) >>
+  mp_tac (BETA_RULE (Q.INST [`ops` |-> `{PARAM}`] pre_inline_scoped_writers)) >>
+  impl_tac >- (BETA_TAC >> fs[EVERY_MEM] >> metis_tac[]) >>
+  simp[EVERY_MEM, MEM_FLAT, MEM_MAP, MEM_FILTER, PULL_EXISTS] >>
+  rpt strip_tac >>
+  `icf_outputs_single_def {PARAM} fn` by simp[] >>
+  drule_all (SIMP_RULE (srw_ss()) [] (Q.INST [`ops` |-> `{PARAM}`]
+    icf_outputs_single_def_writer_filter)) >> simp[]
 QED

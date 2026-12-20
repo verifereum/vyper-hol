@@ -10,19 +10,34 @@ Ancestors
   unitLabelMap o1PassContract o2PassContract o2UnitShapeDefs dretDesugarDefs unitShapeDefs
   simplifyCfgDefs simplifyCfgStruct simplifyCfgInvariant simplifyCfgWffn
   simplifyCfgMergeStatic simplifyCfgLabelProps simplifyCfgParamPrefix
-  venomCompilerWf
+  venomCompilerWf pred_set
+
+val call_subgraph = ``\old new.
+  new.ctx_entry = old.ctx_entry /\ ctx_fn_names new = ctx_fn_names old /\
+  !caller callee. fn_directly_calls new caller callee ==>
+                  fn_directly_calls old caller callee``
+
+Triviality reachable_from_call_subgraph:
+  ctx_wf old /\ ^call_subgraph old new /\
+  MEM name (ctx_fn_names new) /\ fcg_is_reachable (fcg_analyze new) name ==>
+  fcg_is_reachable (fcg_analyze old) name
+Proof
+  BETA_TAC >> strip_tac >>
+  `ctx_wf new` by fs[ctx_wf_def, ctx_distinct_fn_names_def, ctx_has_entry_def] >>
+  drule_all fcg_analyze_reachable_sound_proof >> strip_tac >>
+  `fcg_path old entry_name name` by
+    (fs[fcg_path_def] >> irule RTC_MONOTONE >> metis_tac[]) >>
+  metis_tac[fcg_analyze_reachable_complete_proof]
+QED
 
 Triviality rank_from_context_call_subgraph:
-  ctx_wf old /\ new.ctx_entry = old.ctx_entry /\
-  ctx_fn_names new = ctx_fn_names old /\
-  (!caller callee. fn_directly_calls new caller callee ==>
-                   fn_directly_calls old caller callee) /\
+  ctx_wf old /\ ^call_subgraph old new /\
   (!caller callee. fn_directly_calls (reachable_ctx old) caller callee ==>
                    rank callee < rank caller) ==>
   !caller callee. fn_directly_calls (reachable_ctx new) caller callee ==>
                   rank callee < rank caller
 Proof
-  strip_tac >> rpt gen_tac >>
+  BETA_TAC >> strip_tac >> rpt gen_tac >>
   simp[fn_directly_calls_scan, reachable_ctx_def] >> strip_tac >>
   `ctx_wf new` by fs[ctx_wf_def, ctx_distinct_fn_names_def, ctx_has_entry_def] >>
   `MEM func new.ctx_functions /\ func.fn_name = caller /\
@@ -35,15 +50,10 @@ Proof
      fs[prune_unit_fcg_unreachable_def]) >>
   `fn_directly_calls old caller callee` by
     metis_tac[fn_directly_calls_scan] >>
-  drule_all fcg_analyze_reachable_sound_proof >> strip_tac >>
-  `fcg_path old entry_name caller` by
-    (fs[fcg_path_def] >> irule RTC_MONOTONE >> simp[] >> metis_tac[]) >>
+  `MEM caller (ctx_fn_names new)` by
+    (pure_rewrite_tac[ctx_fn_names_def, MEM_MAP] >> qexists_tac `func` >> simp[]) >>
   `fcg_is_reachable (fcg_analyze old) caller` by
-    (irule fcg_analyze_reachable_complete_proof >>
-     `MEM caller (ctx_fn_names old)` by
-        (fs[fn_directly_calls_scan, ctx_fn_names_def, MEM_MAP] >>
-         metis_tac[lookup_function_MEM, lookup_function_name]) >>
-     metis_tac[]) >>
+    metis_tac[BETA_RULE reachable_from_call_subgraph] >>
   `lookup_function caller (reachable_ctx old).ctx_functions =
    lookup_function caller old.ctx_functions` by
     (mp_tac (Q.INST [`unit` |-> `(<|cu_context := old; cu_data_segment := []|> : compilation_unit)`,
@@ -113,28 +123,23 @@ Proof
   qexists_tac `func` >> simp[ctx_wf_lookup_function_self] >> metis_tac[]
 QED
 
-Triviality empty_map_stage_keeps_rank:
+Triviality empty_map_stage_call_subgraph:
   (!u s f g lm dr s'.
     run_configured_fn_pass_fold execute_configured_fn_pass rp passes u s f [] [] =
       SOME (g,lm,dr,s') ==> lm = []) /\
   ctx_wf unit.cu_context /\
-  (!caller callee. fn_directly_calls (reachable_ctx unit.cu_context) caller callee ==>
-                   rank callee < rank caller) /\
   run_pipeline_stage rp (PS_MapFunctions passes) unit s = SOME (out,s') ==>
-  !caller callee. fn_directly_calls (reachable_ctx out.cu_context) caller callee ==>
-                  rank callee < rank caller
+  ^call_subgraph unit.cu_context out.cu_context
 Proof
-  strip_tac >>
-  mp_tac (Q.INST [`holds` |-> `\u (a : ir_supply). ctx_wf u.cu_context /\
-    !caller callee. fn_directly_calls (reachable_ctx u.cu_context) caller callee ==>
-                     rank callee < rank caller`]
-    run_pipeline_stage_mapped_invariant) >>
+  BETA_TAC >> strip_tac >>
+  mp_tac (BETA_RULE (Q.INST [`holds` |-> `\u (a : ir_supply).
+    ^call_subgraph unit.cu_context u.cu_context`]
+    run_pipeline_stage_mapped_invariant)) >>
   simp[] >> impl_tac >-
     (rpt gen_tac >> strip_tac >>
+     `ctx_wf u.cu_context` by fs[ctx_wf_def, ctx_distinct_fn_names_def, ctx_has_entry_def] >>
      drule_all_then strip_assume_tac configured_visit_empty_map_calls >>
-     conj_tac >- fs[ctx_wf_def, ctx_distinct_fn_names_def, ctx_has_entry_def] >>
-     mp_tac (Q.INST [`old` |-> `u.cu_context`, `new` |-> `v.cu_context`]
-       rank_from_context_call_subgraph) >> simp[]) >>
+     rpt conj_tac >> metis_tac[]) >>
   simp[]
 QED
 
@@ -308,6 +313,51 @@ Proof
   gvs[list_subset_def, EVERY_MEM] >> metis_tac[]
 QED
 
+Triviality o2_pre_inline_stage_call_subgraph:
+  !rp passes unit supply out supply'.
+    MEM passes
+      [[CFP_Simple VP_SimplifyCFG];
+       [CFP_Simple VP_InternalReturnCopyForwarding;
+        CFP_Simple VP_ReadonlyInvokeArgCopyForwarding];
+       [CFP_Simple VP_DretDesugar]] /\
+    walk_input_invariant unit supply /\
+    o1_ctx_shape_at ShapeO2 unit.cu_context /\
+    run_pipeline_stage rp (PS_MapFunctions passes) unit supply =
+      SOME (out,supply') ==>
+    ^call_subgraph unit.cu_context out.cu_context
+Proof
+  BETA_TAC >>
+  simp[walk_input_invariant_def, DISJ_IMP_THM] >> rpt gen_tac >> strip_tac >> gvs[]
+  >- (`EVERY (^call_scope (ctx_fn_names unit.cu_context)) unit.cu_context.ctx_functions` by
+        (BETA_TAC >> fs[o1_ctx_shape_at_def, o1_fn_shape_at_def, fn_shape_ok_at_def, EVERY_MEM] >>
+         rpt strip_tac >> res_tac >> simp[] >>
+         fs[fn_invoke_ok_def, fn_invoke_targets_def, fcg_scan_function_def,
+            list_subset_def, EVERY_MEM, mem_get_invoke_targets] >>
+         rpt strip_tac >> res_tac >> gvs[]) >>
+      RULE_ASSUM_TAC BETA_RULE >>
+      mp_tac (BETA_RULE (Q.INST [`holds` |-> `\u (a : ir_supply).
+        ctx_wf u.cu_context /\ unit_labels_wf u /\
+        EVERY (^call_scope (ctx_fn_names u.cu_context)) u.cu_context.ctx_functions /\
+        ^call_subgraph unit.cu_context u.cu_context`,
+        `s` |-> `supply`, `s'` |-> `supply'`,
+        `out` |-> `out`, `passes` |-> `[CFP_Simple VP_SimplifyCFG]`]
+        run_pipeline_stage_mapped_invariant)) >>
+      simp[] >> impl_tac >-
+        (rpt gen_tac >> rpt (DISCH_THEN strip_assume_tac) >>
+         drule_all_then strip_assume_tac (BETA_RULE simplify_cfg_visit_call_subgraph) >>
+         conj_tac >- fs[ctx_wf_def, ctx_distinct_fn_names_def, ctx_has_entry_def] >>
+         rpt conj_tac >> metis_tac[]) >>
+      simp[])
+  >> qmatch_asmsub_abbrev_tac `run_pipeline_stage rp (PS_MapFunctions configured) unit supply` >>
+  mp_tac (BETA_RULE (Q.INST [`passes` |-> `configured`, `s` |-> `supply`, `s'` |-> `supply'`]
+    empty_map_stage_call_subgraph)) >>
+  (simp[] >> impl_tac >-
+    (simp[Abbr `configured`, run_configured_fn_pass_fold_def,
+          execute_configured_fn_pass_def, fn_pass_output_def, AllCaseEqs()] >>
+     rpt strip_tac >> gvs[]) >>
+   simp[])
+QED
+
 Theorem o2_pre_inline_stage_rank:
   !rp passes unit supply out supply' (rank : string -> num).
     MEM passes
@@ -324,37 +374,36 @@ Theorem o2_pre_inline_stage_rank:
     !caller callee. fn_directly_calls (reachable_ctx out.cu_context) caller callee ==>
                     rank callee < rank caller
 Proof
-  simp[walk_input_invariant_def, DISJ_IMP_THM] >> rpt gen_tac >> strip_tac >> gvs[]
-  >- (`EVERY (^call_scope (ctx_fn_names unit.cu_context)) unit.cu_context.ctx_functions` by
-        (BETA_TAC >> fs[o1_ctx_shape_at_def, o1_fn_shape_at_def, fn_shape_ok_at_def, EVERY_MEM] >>
-         rpt strip_tac >> res_tac >> simp[] >>
-         fs[fn_invoke_ok_def, fn_invoke_targets_def, fcg_scan_function_def,
-            list_subset_def, EVERY_MEM, mem_get_invoke_targets] >>
-         rpt strip_tac >> res_tac >> gvs[]) >>
-      RULE_ASSUM_TAC BETA_RULE >>
-      mp_tac (BETA_RULE (Q.INST [`holds` |-> `\u (a : ir_supply).
-        ctx_wf u.cu_context /\ unit_labels_wf u /\
-        EVERY (^call_scope (ctx_fn_names u.cu_context)) u.cu_context.ctx_functions /\
-        !caller callee. fn_directly_calls (reachable_ctx u.cu_context) caller callee ==>
-                         rank callee < rank caller`,
-        `s` |-> `supply`, `s'` |-> `supply'`,
-        `out` |-> `out`, `passes` |-> `[CFP_Simple VP_SimplifyCFG]`]
-        run_pipeline_stage_mapped_invariant)) >>
-      simp[] >> impl_tac >-
-        (rpt gen_tac >> rpt (DISCH_THEN strip_assume_tac) >>
-         drule_all_then strip_assume_tac (BETA_RULE simplify_cfg_visit_call_subgraph) >>
-         conj_tac >- fs[ctx_wf_def, ctx_distinct_fn_names_def, ctx_has_entry_def] >>
-         mp_tac (Q.INST [`old` |-> `u.cu_context`, `new` |-> `v.cu_context`]
-           rank_from_context_call_subgraph) >> simp[]) >>
-      simp[])
-  >> qmatch_asmsub_abbrev_tac `run_pipeline_stage rp (PS_MapFunctions configured) unit supply` >>
-  mp_tac (Q.INST [`passes` |-> `configured`, `s` |-> `supply`, `s'` |-> `supply'`]
-    empty_map_stage_keeps_rank) >>
-  (simp[] >> impl_tac >-
-    (simp[Abbr `configured`, run_configured_fn_pass_fold_def,
-          execute_configured_fn_pass_def, fn_pass_output_def, AllCaseEqs()] >>
-     rpt strip_tac >> gvs[]) >>
-   simp[])
+  rpt gen_tac >> strip_tac >>
+  drule_all_then strip_assume_tac (BETA_RULE o2_pre_inline_stage_call_subgraph) >>
+  mp_tac (BETA_RULE (Q.INST [`old` |-> `unit.cu_context`, `new` |-> `out.cu_context`]
+    rank_from_context_call_subgraph)) >>
+  fs[walk_input_invariant_def]
+QED
+
+Theorem o2_pre_inline_stage_reachable_names:
+  MEM passes
+    [[CFP_Simple VP_SimplifyCFG];
+     [CFP_Simple VP_InternalReturnCopyForwarding;
+      CFP_Simple VP_ReadonlyInvokeArgCopyForwarding];
+     [CFP_Simple VP_DretDesugar]] /\
+  walk_input_invariant unit supply /\
+  o1_ctx_shape_at ShapeO2 unit.cu_context /\
+  run_pipeline_stage rp (PS_MapFunctions passes) unit supply = SOME (out,supply') ==>
+  set (ctx_fn_names (reachable_ctx out.cu_context)) SUBSET
+    set (ctx_fn_names (reachable_ctx unit.cu_context))
+Proof
+  strip_tac >>
+  drule_all_then strip_assume_tac (BETA_RULE o2_pre_inline_stage_call_subgraph) >>
+  `ctx_wf unit.cu_context` by fs[walk_input_invariant_def] >>
+  simp[SUBSET_DEF, ctx_fn_names_def, reachable_ctx_def, MEM_MAP, PULL_EXISTS, MEM_FILTER] >>
+  rpt strip_tac >>
+  `MEM f.fn_name (ctx_fn_names out.cu_context)` by
+    (pure_rewrite_tac[ctx_fn_names_def, MEM_MAP] >> qexists_tac `f` >> simp[]) >>
+  `fcg_is_reachable (fcg_analyze unit.cu_context) f.fn_name` by
+    metis_tac[BETA_RULE reachable_from_call_subgraph] >>
+  `MEM f.fn_name (ctx_fn_names unit.cu_context)` by metis_tac[] >>
+  fs[ctx_fn_names_def, MEM_MAP] >> metis_tac[]
 QED
 
 Theorem o2_inline_discard_rank:
