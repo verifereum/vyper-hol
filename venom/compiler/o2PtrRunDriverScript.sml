@@ -106,6 +106,16 @@ Proof
   disch_then (qspecl_then [`Q'`, `vs'`, `C'`] mp_tac) >> simp[]
 QED
 
+Theorem frame_pullback_from_cases:
+  pullback_cases retaint Q' vs' C' (pullback_at retaint Q vs C B) ==>
+  !stk' PG' G' tn' target j t.
+    frame_reachable_while retaint Q' vs' C' stk' PG' G' tn' target j t ==>
+    pullback_at retaint Q vs C B stk' PG' G' tn' target j t
+Proof
+  MATCH_ACCEPT_TAC
+    (Q.INST [`R` |-> `pullback_at retaint Q vs C B`] frame_pullback_rel)
+QED
+
 Definition ptr_run_ok_def:
   ptr_run_ok retaint (lo:num) ctx vs <=>
     lo <= vs.vs_alloca_next /\
