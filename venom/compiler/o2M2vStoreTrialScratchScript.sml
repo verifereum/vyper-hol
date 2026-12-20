@@ -2750,7 +2750,7 @@ Proof
   metis_tac[PERM_TRANS,PERM_SYM]
 QED
 
-Theorem trial_nonterm_write_member[local]:
+Theorem trial_nonterm_write_member:
   fn_inst_wf f /\ fn_inst_wf g /\
   PERM (FILTER (\i. ~is_terminator i.inst_opcode) (fn_insts g))
        (FILTER (\i. ~is_terminator i.inst_opcode) (fn_insts f)) ==>
@@ -2828,7 +2828,7 @@ Proof
   simp[FOLDL_APPEND,sccp_bottom_def,const_lookup_def]
 QED
 
-Theorem trial_branch_no_phi_run[local]:
+Theorem trial_branch_no_phi_run:
   wf_function fn /\ EVERY (\i. i.inst_opcode <> PHI) (fn_insts fn) ==>
   (branch_forces tl fn u v w <=>
     ?vb vpre vtl xs.
@@ -2941,7 +2941,7 @@ Proof
   Cases_on `bb.bb_instructions` >> simp[bb_succs_def]
 QED
 
-Theorem trial_branch_forces_edges[local]:
+Theorem trial_branch_forces_edges:
   wf_function fn /\ fn_inst_wf fn /\ EVERY (\i. i.inst_opcode <> PHI) (fn_insts fn) /\
   branch_forces tl fn u v w ==>
   fn_cfg_edge fn v w /\ (u <> v ==> fn_cfg_edge fn u v)
