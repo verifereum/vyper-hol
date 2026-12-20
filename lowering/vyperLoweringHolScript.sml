@@ -73,6 +73,7 @@ Ancestors
   o2LoweringShape[qualified,ignore_grammar]
   loweringShapeProps
   runtimeUnitShapeMods ctorDeployShapeMods
+  firstRepeatLinkedRuntime firstRepeatLinkedDeploy loweringOutputFreshness
   ctorShapeProps ctorUnitShape
   packagedInternalLiveness
   intCallStep extCallOracleStep intCallLookup intCallCallee intCallResult intCallReturnMem intCallFrame intCallReturn valueCopy
