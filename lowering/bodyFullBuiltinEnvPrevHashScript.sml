@@ -7,7 +7,7 @@ Ancestors
   exprSimWordArgs loweringPosts finite_map exprSimMemDefs bodyPtrDefs vyperStorageBackend
   bodyFullExprGeneric bodyFullGhostFrame bodyFullPreds bodySimFull
   gasOutcomeFullCompose gasOutcomeInitialDomainMods
-  fragGasSeqPtr builtinProps exprSimProps exprSimSource
+  fragGasSeqPtr gasOriginGhostSitePlacement builtinProps exprSimProps exprSimSource
   exprSimHypsDefs exprLowering exprLoweringProps emitHelperProps emitHelper
   vyperTypeBuiltins vyperTypeSystem vyperAST vyperInterpreter vyperContext
   venomExecSemantics venomInst venomState compileEnv list rich_list
@@ -86,6 +86,12 @@ Proof
   drule_all compile_prevhash_frame >> strip_tac >>
   `alloca_inv s0` by metis_tac[stmt_state_rel_local_ptrs_alloca] >>
   `EVERY (\i. ~is_terminator i.inst_opcode) (emitted_insts sa sb)` by fs[EVERY_MEM] >>
+  `ghost_sites_placed ctx G' t` by
+    (irule inst_seq_ptr_ghost_sites_placed >>
+     qpat_assum `inst_seq_ptr (DF H) lo ctx func PG G0 tn0 (emitted_insts sa sb) s0 G' tn'`
+       (irule_at Any) >>
+     simp[] >> fs[EVERY_MEM] >>
+     rpt strip_tac >> res_tac >> gvs[]) >>
   drule_all alloca_history_run_inst_seq >> strip_tac >>
   `stmt_state_rel H ctx func cenv cx es t` by
     (qpat_assum `t = s0 with vs_vars := _` (fn th => once_rewrite_tac[th]) >>

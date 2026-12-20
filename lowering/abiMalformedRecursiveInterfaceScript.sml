@@ -4,7 +4,7 @@
 Theory abiMalformedRecursiveInterface
 Ancestors
   abiMalformedSiteFrame abiMalformedPruneState abiMalformedPrefix
-  abiDecoderReentry abiDecoderVarExtend abiDecoderContract fragExec
+  abiDecoderReentry abiDecoderVarExtend abiDecoderContract fragExec unitShapeDefs
   venomExecSemantics exprLoweringProps exprSimAbiGasBridge compileEnv
   venomState venomMemDefs valueEncoding valueEncodingDefs finite_map pred_set words list arithmetic
 
@@ -300,13 +300,28 @@ Definition abi_malformed_entry_def:
     abi_malformed_allocated_window live B L xs s /\
     live NOTIN sites /\ live <> dstid /\ dstid NOTIN sites /\
     abi_malformed_destination func cenv es.scopes dstid d n s /\
-    hi <> Lit 0w /\ p < dimword (:256) /\ d + n < dimword (:256) /\
-    eval_operand base_op s = SOME (n2w B) /\
-    eval_operand hi s = SOME (n2w L) /\
-    eval_operand src s = SOME (n2w p) /\
+    hi <> Lit 0w /\ p <= L /\ d + n < dimword (:256) /\
+    base_op = Lit 0w /\
+    eval_operand hi s = SOME (n2w (B+L)) /\
+    eval_operand src s = SOME (n2w (B+p)) /\
     eval_operand dst s = SOME (n2w d) /\
-    EVERY (abi_decoder_operand_live st.cs_next_var) [base_op;hi;src;dst]
+    EVERY (abi_decoder_operand_live st.cs_next_var) [base_op;hi;src;dst] /\
+    ALL_DISTINCT (fn_labels func) /\ retpc_shape_ok func
 End
+
+Theorem abi_malformed_entry_nowrap:
+  abi_malformed_entry H ctx func cenv cx es st sites dstid live
+    base_op hi src dst B L xs p d n s ==> B+p+n < dimword (:256)
+Proof
+  strip_tac >>
+  fs[abi_malformed_entry_def, abi_malformed_allocated_window_def,
+     abi_malformed_destination_def, stmt_state_rel_def, alloca_inv_def] >>
+  `B+cap <= s.vs_alloca_next /\ b+sz <= s.vs_alloca_next` by
+    (fs[alloca_next_valid_def] >> metis_tac[]) >>
+  `s.vs_alloca_next < 2**254` by fs[alloca_room_def] >>
+  `2*2**254 <= dimword (:256)` by simp[dimword_def] >>
+  decide_tac
+QED
 
 Definition abi_malformed_reflected_post_def:
   abi_malformed_reflected_post env ty bytes ctx func cenv cx es
@@ -316,16 +331,15 @@ Definition abi_malformed_reflected_post_def:
     abi_malformed_resource_post ctx func cenv cx es next sites dstid s t
 End
 
-(* Child navigation supplies the new pointer operands, not a decoded value.
-   A dynamic pointer may be outside L; the child's real guard must reject it. *)
+(* A child enters after navigation has established its source bound. *)
 Theorem abi_malformed_child_entry:
   abi_malformed_entry H ctx func cenv cx es st sites dstid live
     base_op hi src dst B L xs p d n s /\
   abi_malformed_resource_post ctx func cenv cx es st.cs_next_var sites dstid s t /\
   child_sites SUBSET sites /\ local_ptrs_reserved cenv child /\
   d <= cd /\ cd + cn <= d + n /\
-  child_pos < dimword (:256) /\ cd + cn < dimword (:256) /\
-  eval_operand child_src t = SOME (n2w child_pos) /\
+  child_pos <= L /\ cd + cn < dimword (:256) /\
+  eval_operand child_src t = SOME (n2w (B+child_pos)) /\
   eval_operand child_dst t = SOME (n2w cd) /\
   EVERY (abi_decoder_operand_live child.cs_next_var)
     [base_op;hi;child_src;child_dst] ==>

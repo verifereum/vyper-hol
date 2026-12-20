@@ -20,8 +20,9 @@ Theorem request_cut_covered_invariants:
     lowered_mem_fact eom ctx fn inst s) C7 source /\
   (guarded ==> code_end_offset_ok
     (\ctx fn inst s. raw_reachable source ctx fn inst s /\ LENGTH s.vs_requests <= k) C7) ==>
-  mem_inv (\ctx fn inst t. LENGTH t.vs_requests <= k /\ ~in_static_abort_prefix fn t ==>
-    lowered_mem_ok eom (w2n t.vs_initial_fmp) ctx fn inst t) C9 vs0 /\
+  (vs0.vs_call_ctx.cc_static ==>
+   mem_inv (\ctx fn inst t. LENGTH t.vs_requests <= k /\ ~in_static_abort_prefix fn t ==>
+    lowered_mem_ok eom (w2n t.vs_initial_fmp) ctx fn inst t) C9 vs0) /\
   (guarded ==> code_end_offset_ok (\ctx fn inst t. raw_reachable vs0 ctx fn inst t /\
     LENGTH t.vs_requests <= k /\ ~in_static_abort_prefix fn t) C9)
 Proof

@@ -908,7 +908,7 @@ Proof
   `gas_cut k vs s0` by gvs[gas_cut_def] >>
   first_x_assum drule_all >> strip_tac >>
   drule_all active_inst_block_lookup >> strip_tac >> gvs[] >>
-  `pure_decode_opcode inst.inst_opcode \/ inst.inst_opcode = ASSERT` by
+  `pure_decode_opcode inst.inst_opcode \/ inst.inst_opcode = ASSERT \/ inst.inst_opcode = NOP` by
     (Cases_on `n` >> fs[get_instruction_def, rich_listTheory.DROP_CONS_EL,
                         decodeAbortDefsTheory.pure_decode_run_def,
                         decodeAbortDefsTheory.decode_fault_at_def]) >>
@@ -918,7 +918,7 @@ Proof
   `allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s)` by
     (fs[allocas_from_def, allocas_below_fmp_def] >> metis_tac[]) >>
   `inst_mem_ok_in_fn fn inst s /\ inst_dload_in_section inst s /\ dalloca_no_wrap inst s` by
-    (`pure_decode_opcode inst.inst_opcode \/ inst.inst_opcode = ASSERT ==>
+    (`pure_decode_opcode inst.inst_opcode \/ inst.inst_opcode = ASSERT \/ inst.inst_opcode = NOP ==>
       inst_mem_ok_in_fn fn inst s /\ inst_dload_in_section inst s /\ dalloca_no_wrap inst s`
        suffices_by simp[] >>
      POP_ASSUM_LIST (K ALL_TAC) >>

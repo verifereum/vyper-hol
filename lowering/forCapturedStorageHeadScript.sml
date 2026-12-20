@@ -830,9 +830,14 @@ Resume for_captured_storage_head_widened_kept[scalar_post]:
        (qspec_then `idx` (drule_then (pure_rewrite_tac o CONJUNCTS))) >>
      rpt conj_tac >> first_assum ACCEPT_TAC) >>
   `eval_operand lvo z = SOME (n2w len) /\ op_prov Gf lvo = NONE /\ op_taint tnf lvo = {} ` by
-    (Cases_on `lvo` >>
-     (rpt (conj_tac >- first_assum ACCEPT_TAC)) >>
-     fs[eval_operand_def,op_prov_def,op_taint_def]) >>
+    (qpat_assum `eval_operand lvo u = SOME (n2w len)` mp_tac >>
+     qpat_assum `op_prov Gu lvo = NONE` mp_tac >>
+     qpat_assum `op_taint tnu lvo = {}` mp_tac >>
+     qpat_assum `!x. not_fresh_at sa x ==> lookup_var x z = _ /\ _` mp_tac >>
+     qpat_assum `!x. lvo = Var x ==> not_fresh_at sa x` mp_tac >>
+     qpat_assum `!l. lvo <> Label l` mp_tac >>
+     POP_ASSUM_LIST (K ALL_TAC) >> Cases_on `lvo` >>
+     simp[eval_operand_def,op_prov_def,op_taint_def] >> metis_tac[]) >>
   `eval_operand bop z = SOME slot /\ op_taint tnf bop = {}` by
     (`!x. bop = Var x ==> not_fresh_at sa x` by
        (rpt strip_tac >> irule not_fresh_at_mono >> qexists_tac `sbExpr` >> simp[]) >>

@@ -3,16 +3,16 @@ Ancestors
   o1FrameLockstep finite_map pred_set list
 
 Definition current_prefix_pull_def:
-  current_prefix_pull inst R z x <=>
+  current_prefix_pull owner inst R z x <=>
     (?d src. inst.inst_opcode = ASSIGN /\ inst.inst_outputs = [d] /\
-      inst.inst_operands = [Var src] /\ z = src /\ R d x) \/
+      inst.inst_operands = [Var src] /\ z = src /\ owner src x /\ ?v. R d v) \/
     (~MEM z inst.inst_outputs /\ R z x)
 End
 
 Definition current_prefix_back_def:
-  (current_prefix_back [] M z x <=> FLOOKUP M z = SOME x) /\
-  (current_prefix_back (inst::rest) M z x <=>
-    current_prefix_pull inst (current_prefix_back rest M) z x)
+  (current_prefix_back owner [] M z x <=> FLOOKUP M z = SOME x) /\
+  (current_prefix_back owner (inst::rest) M z x <=>
+    current_prefix_pull owner inst (current_prefix_back owner rest M) z x)
 End
 
 Definition current_prefix_functional_def:
@@ -20,13 +20,13 @@ Definition current_prefix_functional_def:
 End
 
 Definition current_prefix_map_def:
-  current_prefix_map xs M =
-    @m. !z x. FLOOKUP m z = SOME x <=> current_prefix_back xs M z x
+  current_prefix_map owner xs M =
+    @m. !z x. FLOOKUP m z = SOME x <=> current_prefix_back owner xs M z x
 End
 
 Theorem current_prefix_pull_finite:
   FINITE {z | ?x. R z x} ==>
-  FINITE {z | ?x. current_prefix_pull inst R z x}
+  FINITE {z | ?x. current_prefix_pull owner inst R z x}
 Proof
   strip_tac >>
   Cases_on `?d src. inst.inst_opcode = ASSIGN /\
@@ -40,7 +40,7 @@ Proof
 QED
 
 Theorem current_prefix_back_finite:
-  !xs M. FINITE {z | ?x. current_prefix_back xs M z x}
+  !xs M. FINITE {z | ?x. current_prefix_back owner xs M z x}
 Proof
   Induct >> simp[current_prefix_back_def]
   >- (gen_tac >>
@@ -62,20 +62,20 @@ Proof
 QED
 
 Theorem current_prefix_map_lookup:
-  current_prefix_functional (current_prefix_back xs M) ==>
-  (FLOOKUP (current_prefix_map xs M) z = SOME x <=>
-   current_prefix_back xs M z x)
+  current_prefix_functional (current_prefix_back owner xs M) ==>
+  (FLOOKUP (current_prefix_map owner xs M) z = SOME x <=>
+   current_prefix_back owner xs M z x)
 Proof
   strip_tac >>
-  `?m. !z x. FLOOKUP m z = SOME x <=> current_prefix_back xs M z x` by
+  `?m. !z x. FLOOKUP m z = SOME x <=> current_prefix_back owner xs M z x` by
     (irule current_prefix_relation_map >> simp[current_prefix_back_finite]) >>
   simp[current_prefix_map_def] >> SELECT_ELIM_TAC >> metis_tac[]
 QED
 
 Theorem current_prefix_map_nil:
-  current_prefix_map [] M = M
+  current_prefix_map owner [] M = M
 Proof
-  `current_prefix_functional (current_prefix_back [] M)` by
+  `current_prefix_functional (current_prefix_back owner [] M)` by
     (simp[current_prefix_functional_def, current_prefix_back_def] >>
      rpt strip_tac >> gvs[]) >>
   simp[fmap_eq_flookup] >> gen_tac >>
@@ -84,24 +84,17 @@ Proof
     optionTheory.option_CASES, optionTheory.NOT_NONE_SOME]
 QED
 
-Theorem current_prefix_copy_collision:
-  inst.inst_opcode = ASSIGN /\ inst.inst_outputs = [dst] /\
-  inst.inst_operands = [Var src] /\ dst <> src /\
-  FLOOKUP M dst = SOME x /\ FLOOKUP M src = SOME y /\ x <> y ==>
-  ~current_prefix_functional (current_prefix_back [inst] M)
-Proof
-  simp[current_prefix_functional_def, current_prefix_back_def,
-    current_prefix_pull_def] >> metis_tac[]
-QED
-
 Theorem current_prefix_map_copy:
-  current_prefix_functional (current_prefix_back (inst::xs) M) /\
-  current_prefix_functional (current_prefix_back xs M) /\
+  current_prefix_functional (current_prefix_back owner (inst::xs) M) /\
+  current_prefix_functional (current_prefix_back owner xs M) /\
   ((?dst src. inst.inst_opcode = ASSIGN /\
       inst.inst_outputs = [dst] /\ inst.inst_operands = [Var src]) \/
-   inst.inst_outputs = []) ==>
-  copy_rename_ok (current_prefix_map (inst::xs) M) inst
-    (current_prefix_map xs M)
+   inst.inst_outputs = []) /\
+  (!dst src x. inst.inst_opcode = ASSIGN /\ inst.inst_outputs = [dst] /\
+    inst.inst_operands = [Var src] /\ current_prefix_back owner xs M dst x ==>
+    ?y. owner src y /\ (y = x \/ phi_alias fn st x y)) ==>
+  copy_rename_ok fn st (current_prefix_map owner (inst::xs) M) inst
+    (current_prefix_map owner xs M)
 Proof
   strip_tac >> simp[copy_rename_ok_def, current_prefix_map_lookup] >>
   rpt strip_tac
@@ -112,10 +105,10 @@ Proof
 QED
 
 Theorem current_prefix_map_phis:
-  current_prefix_functional (current_prefix_back xs M) /\
-  (!z x. current_prefix_back xs M z x ==>
+  current_prefix_functional (current_prefix_back owner xs M) /\
+  (!z x. current_prefix_back owner xs M z x ==>
     OPTREL (op_rename sg) (phi_eff prev x old) (phi_eff prev z new)) ==>
-  phis_rename_ok prev sg old new (current_prefix_map xs M)
+  phis_rename_ok prev sg old new (current_prefix_map owner xs M)
 Proof
   simp[phis_rename_ok_def, current_prefix_map_lookup]
 QED
@@ -134,18 +127,22 @@ Theorem current_prefix_map_chain:
   a <= b /\ b <= LENGTH insts /\
   (!k. a <= k /\ k <= b ==>
     current_prefix_functional
-      (current_prefix_back (TAKE (b-k) (DROP k insts)) M)) /\
+      (current_prefix_back owner (TAKE (b-k) (DROP k insts)) M)) /\
   (!k. a <= k /\ k < b ==>
     ((?dst src. (EL k insts).inst_opcode = ASSIGN /\
       (EL k insts).inst_outputs = [dst] /\
       (EL k insts).inst_operands = [Var src]) \/
-      (EL k insts).inst_outputs = [])) ==>
-  current_prefix_map (TAKE (b-b) (DROP b insts)) M = M /\
+      (EL k insts).inst_outputs = [])) /\
+  (!k dst src x. a <= k /\ k < b /\ (EL k insts).inst_opcode = ASSIGN /\
+    (EL k insts).inst_outputs = [dst] /\ (EL k insts).inst_operands = [Var src] /\
+    current_prefix_back owner (TAKE (b-SUC k) (DROP (SUC k) insts)) M dst x ==>
+    ?y. owner src y /\ (y = x \/ phi_alias fn st x y)) ==>
+  current_prefix_map owner (TAKE (b-b) (DROP b insts)) M = M /\
   (!k. a <= k /\ k < b ==>
-    copy_rename_ok
-      (current_prefix_map (TAKE (b-k) (DROP k insts)) M)
+    copy_rename_ok fn st
+      (current_prefix_map owner (TAKE (b-k) (DROP k insts)) M)
       (EL k insts)
-      (current_prefix_map (TAKE (b-SUC k) (DROP (SUC k) insts)) M))
+      (current_prefix_map owner (TAKE (b-SUC k) (DROP (SUC k) insts)) M))
 Proof
   strip_tac >> conj_tac >- simp[current_prefix_map_nil] >>
   rpt strip_tac >>
@@ -153,6 +150,19 @@ Proof
     EL k insts :: TAKE (b-SUC k) (DROP (SUC k) insts)` by
     (irule current_prefix_suffix_cons >> simp[]) >>
   simp[] >> irule current_prefix_map_copy >>
-  metis_tac[arithmeticTheory.LESS_EQ, arithmeticTheory.LESS_EQ_TRANS,
-    arithmeticTheory.LESS_OR_EQ]
+  `a <= SUC k /\ SUC k <= b` by decide_tac >>
+  rpt conj_tac
+  >~ [`current_prefix_functional (current_prefix_back owner (EL k insts :: _) M)`]
+  >- (qpat_assum `!j. a <= j /\ j <= b ==> current_prefix_functional _`
+        (qspec_then `k` mp_tac) >>
+      (impl_tac >- decide_tac) >>
+      qpat_assum `TAKE (b-k) (DROP k insts) = _`
+        (fn th => simp_tac bool_ss [th]))
+  >~ [`current_prefix_functional (current_prefix_back owner (TAKE (b-SUC k) _) M)`]
+  >- (qpat_assum `!j. a <= j /\ j <= b ==> current_prefix_functional _`
+        (qspec_then `SUC k` mp_tac) >> asm_simp_tac bool_ss []) >>
+  qpat_assum `!j dst src x. a <= j /\ j < b /\ _ ==> _`
+    (qspec_then `k` mp_tac) >>
+  qpat_assum `!j. a <= j /\ j < b ==> _ \/ _`
+    (qspec_then `k` mp_tac) >> asm_simp_tac bool_ss []
 QED

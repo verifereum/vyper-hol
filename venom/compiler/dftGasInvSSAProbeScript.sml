@@ -163,8 +163,11 @@ Theorem inv_entry_residual_extension:
   inst_shape_ok x /\ ~is_terminator x.inst_opcode /\
   x.inst_opcode <> INVOKE /\ x.inst_opcode <> CODECOPY /\
   inv_memory_observation y.inst_opcode /\ ~dft_must_order x y ==>
-  ?w. ev_step orc p d fuel ctx x
-    (v with vs_inst_idx := SUC t.vs_inst_idx) = OK w
+  (?w. ev_step orc p d fuel ctx x
+    (v with vs_inst_idx := SUC t.vs_inst_idx) = OK w) \/
+  (MEM x.inst_opcode [CREATE; CREATE2] /\
+   ev_step orc p d fuel ctx x (v with vs_inst_idx := SUC t.vs_inst_idx) =
+      Abort ExHalt_abort (halt_state (set_returndata [] (v with vs_inst_idx := SUC t.vs_inst_idx))))
 Proof
   strip_tac >>
   `dft_remaining_inv fn bb normal t` by
@@ -189,14 +192,14 @@ Proof
     (drule_all dft_prefix_call_ctx >> simp[] >>
      drule dft_eval_phis_call_ctx >> simp[]) >>
   drule inv_ev_step_call_ctx >> strip_tac >>
-  irule inv_crossed_predecessor_total >> simp[] >>
   `MEM x bb.bb_instructions /\ ~is_pseudo x.inst_opcode` by
     fs[dft_remaining_inv_def] >>
   `inst_wf x` by (gvs[EVERY_MEM] >> metis_tac[]) >> simp[] >>
-  conj_tac
-  >- (rpt strip_tac >>
-      `IS_SOME (eval_operand op (v with vs_inst_idx := SUC t.vs_inst_idx))` by
-        metis_tac[inv_remaining_head_operands] >>
-      fs[IS_SOME_EXISTS]) >>
-  qexists_tac `y` >> simp[]
+  `!op. MEM op x.inst_operands ==>
+    ?w. eval_operand op (v with vs_inst_idx := SUC t.vs_inst_idx) = SOME w` by
+    metis_tac[inv_remaining_head_operands, IS_SOME_EXISTS] >>
+  mp_tac (Q.INST [`s` |-> `v with vs_inst_idx := SUC t.vs_inst_idx`,
+    `x` |-> `x`, `y` |-> `y`, `orc` |-> `orc`, `p` |-> `p`, `d` |-> `d`,
+    `fuel` |-> `fuel`, `ctx` |-> `ctx`] inv_crossed_predecessor_total) >>
+  simp[] >> metis_tac[]
 QED

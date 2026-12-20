@@ -25,7 +25,7 @@ Ancestors dispatchEntryRelationsMods
   exprLoweringProps ptrDiscipline
   vyperCall finite_map venomFnInstsProofs vyperTypeContractGetter
   entryPtrSeamRegister entryPtrSeamRegisterMods decoderOriginAllocationFrame entryReachBodyFmp
-  bodyPtrDefs fragGasOriginPtr bodyLoopCalls linkedBodyLoopCalls
+  bodyPtrDefs fragGasOriginPtr gasOriginGhostSitePlacement bodyLoopCalls linkedBodyLoopCalls
   externalBodySupport externalBodyFrame bodyInvCodeProps vyperTypeInvariants nonreentrantEntryPath
   vyperTypeContractSoundness vyperTypeExternalDefaults vyperTypeCallStackSoundness
   gasShadowRuntimeBodies gasShadowState gasShadowRuntimeOps gasShadowRuntimeRegisterEnv
@@ -4483,6 +4483,19 @@ val linked_registered_storage_prefix_tac =
      simp[NoAsms, initial_state_def]) >>
   linked_registered_storage_lock_tac;
 
+val linked_registered_placement_tac =
+  `ghost_sites_placed unit.cu_context G_b s_b` by
+    (`alloca_inv start` by
+       (irule venomMemPropsTheory.alloca_inv_empty >>
+        qpat_assum `initial_venom_state_rel_mods mods am tx vs` mp_tac >>
+        simp[NoAsms,Abbr `start`,initial_venom_state_rel_mods_def]) >>
+     qpat_assum `!D. gas_origin_ptr_path _ (_,FEMPTY,entry_taint) _ (OK s_b,G_b,tn_b)`
+       (qspec_then `(ARB : dead)`
+         (mp_then (Pat `gas_origin_ptr_path _ _ _ _`) mp_tac
+           gas_origin_ptr_path_empty_ghost_sites_placed)) >>
+     impl_tac >- (conj_tac >> first_assum ACCEPT_TAC) >>
+     disch_then ACCEPT_TAC);
+
 fun linked_registered_run_with_tac stmt_end shadow_stmt_end =
   qpat_assum `stmt_frag_full_mods _ cx NoLoop RetQ registered_env _ _ _ _ es_lock`
     (mp_tac o REWRITE_RULE [stmt_frag_full_mods_def]) >>
@@ -4518,6 +4531,7 @@ val linked_registered_run_tac =
 Resume linked_runtime_dispatched_readings_certificate[linked_linear_declared_body_frame]:
   linked_registered_immutable_frame_tac >>
   linked_registered_storage_prefix_tac >>
+  linked_registered_placement_tac >>
   linked_registered_run_tac >>
   suspend "linked_linear_declared_body_compose"
 QED
@@ -5265,7 +5279,11 @@ val linked_registered_lock_abort_source_tac =
       SOME (mut,T,args,[],ret,fbody)` by
     (`cx = initial_evaluation_context am.sources am.layouts tx src` by
        simp[NoAsms, Abbr `cx`] >>
-     drule_all linkedRuntimeSourceLookupTheory.linked_runtime_source_lookup >>
+     mp_tac (Q.INST [`cx` |-> `cx`, `src` |-> `src`, `am` |-> `am`,
+                     `tx` |-> `tx`, `exps` |-> `exps`, `mods` |-> `mods`,
+                     `tops` |-> `tops`]
+       linkedRuntimeSourceLookupTheory.linked_runtime_source_lookup) >>
+     impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
      qpat_assum `vyperInterpreter$lookup_function src tx.function_name External tops = _`
        (fn lookup => simp[NoAsms, lookup])) >>
   `LENGTH args = LENGTH tx.args` by
@@ -6524,6 +6542,7 @@ Resume linked_runtime_dispatched_readings_certificate[linked_linear_getter_lock_
     drule_then ACCEPT_TAC contract_inv_immutable_section_layout >>
   linked_registered_immutable_frame_tac >>
   linked_registered_storage_prefix_tac >>
+  linked_registered_placement_tac >>
   linked_registered_run_tac >>
   linked_registered_trace_inputs_tac >>
   linked_registered_compose_tac
@@ -7750,6 +7769,7 @@ Resume linked_runtime_dispatched_readings_certificate[linked_linear_fallback_loc
   linked_registered_reachability_tac >>
   linked_registered_immutable_frame_tac >>
   linked_registered_storage_prefix_tac >>
+  linked_registered_placement_tac >>
   linked_registered_run_tac >>
   linked_registered_trace_inputs_tac >>
   linked_registered_compose_tac
@@ -7834,9 +7854,13 @@ Resume linked_runtime_dispatched_readings_certificate[linked_grouped_active_body
       ["__entry"]` by simp[initial_compile_state_def, all_blocks_def] >>
      qpat_assum `cs_extends (initial_compile_state "__entry") se`
        (mp_tac o MATCH_MP block_labels_cs_extends) >>
-     simp[] >> strip_tac >>
+     qpat_assum `MAP (\bb. bb.bb_label) (all_blocks (initial_compile_state "__entry")) = _`
+       (fn labels => simp[NoAsms, labels]) >> strip_tac >>
+     qpat_assum `fn.fn_blocks = order_abi_encode_blocks (all_blocks se ++ rest)`
+       (fn blocks => PURE_REWRITE_TAC [fn_entry_label_def, entry_block_def, blocks]) >>
      Cases_on `all_blocks se` >>
-     gvs[fn_entry_label_def, entry_block_def, NULL_EQ, order_abi_encode_blocks_entry]) >>
+     qpat_assum `MAP (\bb. bb.bb_label) _ = "__entry"::_` mp_tac >>
+     simp[NoAsms, NULL_EQ, order_abi_encode_blocks_entry]) >>
   drule_all grouped_shadow_entry_dispatch >>
   disch_then (qx_choosel_then
     [`shunit`,`shfn`,`sf`,`fall_lbl`,`jobs`,`sd`,`shd`,`sx`,`shx`,`sn`,`shn`,`se`,`she`]
@@ -8599,6 +8623,7 @@ Resume linked_runtime_dispatched_readings_certificate[linked_grouped_fallback_lo
   linked_registered_fragment_tac >> linked_registered_shadow_tac >>
   linked_registered_admissible_tac >> linked_registered_reachability_tac >>
   linked_registered_immutable_frame_tac >> linked_registered_storage_prefix_tac >>
+  linked_registered_placement_tac >>
   linked_registered_run_tac >> linked_registered_trace_inputs_tac >>
   linked_registered_compose_tac
     {horizon_tac = suspend "linked_grouped_fallback_trace_horizon",
@@ -9213,11 +9238,13 @@ Resume linked_runtime_dispatched_readings_certificate[linked_grouped_legacy_valu
      `checks` |-> `opened`, `m` |-> `mc`, `reg` |-> `checked`,
      `ctx` |-> `unit.cu_context`, `site` |-> `ARB`, `s` |-> `start`,
      `Ghit` |-> `Gh`, `tnhit` |-> `tnh`] grouped_legacy_check_seam) >>
-  impl_tac >- (rpt conj_tac >>
-    (first_assum ACCEPT_TAC ORELSE
-     qpat_assum `ctx_has_dalloca unit.cu_context ==>
-       unit_alloca_budget unit.cu_context <= w2n vs.vs_initial_fmp /\ _`
-       (fn bounds => simp[NoAsms, bounds]))) >>
+  impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
+    >~ [`unit_alloca_budget unit.cu_context < 2 ** 254`]
+    >- (drule allocaFrontierRoomTheory.lowering_context_ok_alloca_headroom >> simp[])
+    >~ [`ctx_has_dalloca unit.cu_context ==> unit_alloca_budget _ <= _ /\ _`]
+    >- (qpat_assum `ctx_has_dalloca unit.cu_context ==>
+          unit_alloca_budget unit.cu_context <= w2n vs.vs_initial_fmp /\ _`
+          (fn bounds => simp[NoAsms, bounds]))) >>
   disch_then (CONJUNCTS_THEN2 assume_tac assume_tac) >>
   linked_grouped_value_frame_tac >>
   Cases_on `mut <> Payable /\ tx.value <> 0`
@@ -9850,6 +9877,7 @@ Resume linked_runtime_dispatched_readings_certificate[linked_grouped_legacy_decl
     drule_then ACCEPT_TAC contract_inv_immutable_section_layout >>
   linked_registered_immutable_frame_tac >>
   linked_registered_storage_prefix_tac >>
+  linked_registered_placement_tac >>
   linked_registered_run_tac >>
   linked_registered_trace_inputs_tac >>
   linked_registered_compose_tac
@@ -9878,6 +9906,7 @@ Resume linked_runtime_dispatched_readings_certificate[linked_grouped_legacy_gett
     drule_then ACCEPT_TAC contract_inv_immutable_section_layout >>
   linked_registered_immutable_frame_tac >>
   linked_registered_storage_prefix_tac >>
+  linked_registered_placement_tac >>
   linked_registered_run_tac >>
   linked_registered_trace_inputs_tac >>
   linked_registered_compose_tac
@@ -10752,6 +10781,8 @@ Resume linked_runtime_dispatched_readings_certificate[linked_grouped_default_omi
     (qpat_assum `Abbrev (empty_entry = _)` (fn alias =>
        PURE_ONCE_REWRITE_TAC [GSYM (REWRITE_RULE [markerTheory.Abbrev_def] alias)]) >>
      first_assum ACCEPT_TAC) >>
+  `unit_alloca_budget unit.cu_context < 2 ** 254` by
+    (drule allocaFrontierRoomTheory.lowering_context_ok_alloca_headroom >> simp[]) >>
   `!H:(bool # 256 word # type_value) list # num list.
       stmt_state_rel H unit.cu_context fn default_env cx seed supplied` by
     (qx_gen_tac `horizon` >>
@@ -10769,7 +10800,8 @@ Resume linked_runtime_dispatched_readings_certificate[linked_grouped_default_omi
      impl_tac
      >- (simp[NoAsms, bind_arguments_def, vars_pc_only_def, venom_state_component_equality] >>
          rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
-         first_assum ACCEPT_TAC) >>
+         qpat_assum `unit_alloca_budget unit.cu_context < 2 ** 254`
+           (ACCEPT_TAC o SIMP_RULE (srw_ss()) [])) >>
      disch_then (MATCH_ACCEPT_TAC o CONJUNCT1)) >>
   `immutable_frame_mods fn default_env cx seed supplied` by
     (qpat_assum `~default_env.ce_is_ctor` (fn runtime =>
@@ -11261,6 +11293,11 @@ Resume linked_runtime_dispatched_readings_certificate[linked_grouped_default_omi
         (assume_tac o SIMP_RULE (srw_ss()) [REWRITE_RULE [markerTheory.Abbrev_def] ce]))
         [`~default_env.ce_is_ctor`, `default_env.ce_imm_alloca = NONE`,
          `default_env.ce_return_pc = NONE`, `default_env.ce_return_buf = NONE`]) >>
+     rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  `ghost_sites_placed unit.cu_context Gsupplied supplied` by
+    (qpat_assum `!D explicit. gas_origin_ptr_path _ (start,FEMPTY,entry_taint) []
+          (OK supplied,Gsupplied,tnsupplied)`
+       (qspecl_then [`ARB`,`ARB`] (mp_then Any irule gas_origin_ptr_path_empty_ghost_sites_placed)) >>
      rpt conj_tac >> first_assum ACCEPT_TAC) >>
   `ctx_has_dalloca unit.cu_context ==> allocas_below_fmp supplied` by
     qpat_assum `!H. stmt_state_rel H unit.cu_context fn default_env cx seed supplied`
@@ -13951,6 +13988,7 @@ Resume linked_runtime_dispatched_readings_certificate[linked_grouped_default_loc
   `es0.storage_trace = []` by
     (qpat_assum `seed.storage_trace = []` (fn trace => simp[NoAsms, Abbr `es0`,trace])) >>
   linked_registered_storage_lock_tac >>
+  linked_registered_placement_tac >>
   linked_registered_run_with_tac `guarded_body_end` `shadow_guarded_body_end` >>
   `cx = initial_evaluation_context am.sources am.layouts tx src` by
     simp[NoAsms, Abbr `cx`] >>

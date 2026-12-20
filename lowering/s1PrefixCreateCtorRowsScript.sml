@@ -37,6 +37,7 @@ Theorem create_ctor_rows_operand_prefix:
   (!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
   (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
   return_buf_frame d cenv sa s0 /\ alloca_history func s0 /\
+  ghost_sites_placed ctx G0 s0 /\
   (!H. valid_horizon cx st0 H es.storage_trace ==>
     stmt_state_rel H ctx func cenv cx es s0 /\
     storage_well_formed_on cx es (FST H) /\
@@ -197,6 +198,7 @@ Resume create_ctor_rows_operand_prefix[bind_rows]:
   qabbrev_tac `rowQ = (\H (res:value + exception) ee G tn t.
     stmt_state_rel H ctx func cenv cx ee t /\ storage_well_formed_on cx ee (FST H) /\
     return_buf_frame d cenv ss t /\ ghost_inv_at (DF H) lo d cenv cx ee G tn t /\
+    ghost_sites_placed ctx G t /\
     alloca_history func t /\ ~t.vs_halted /\ t.vs_current_bb = ss.cs_current_bb /\
     t.vs_inst_idx = LENGTH ss.cs_current_insts /\
     (!fn inst z. frag_reachable ctx func t fn inst z ==> dalloca_fmp_headroom inst z))` >>

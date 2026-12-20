@@ -4,6 +4,7 @@ Ancestors
   loadElimDefs loadElimOriginHelpers loadElimActionFreshness passTransform
   venomWf venomInst passSharedDefs irSupply indexedLists list rich_list pred_set
   analysisSimDefs passSimulationDefs passSimulationProps cfgTransform
+  venomFnScheduleRunner
 
 Triviality le_visit_action_ids:
   MAP (\pa. pa.pa_phi_id)
@@ -106,6 +107,15 @@ Theorem le_source_inst_id_bound:
 Proof
   strip_tac >> simp[fn_max_inst_id_def] >>
   irule foldl_max_bound >> simp[MEM_MAP, MEM_FLAT] >> metis_tac[]
+QED
+
+Theorem le_census_supply_covers_fn:
+  ir_supply_covers_fn (load_elim_census_supply fn) fn
+Proof
+  simp[ir_supply_covers_fn_def, venomFnScheduleRunnerTheory.list_subset_def,
+    load_elim_census_supply_def, EVERY_MEM, fn_ir_inst_ids_def,
+    block_ir_inst_ids_def, MEM_MAP, MEM_FLAT, PULL_EXISTS] >>
+  metis_tac[le_source_inst_id_bound, arithmeticTheory.LESS_EQ_IFF_LESS_SUC]
 QED
 
 Theorem le_collected_action_id_bound:

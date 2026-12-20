@@ -35,8 +35,8 @@ Theorem fmp_dyn_block_restore_layout:
       fdp_floor := fl; fdp_prov := G; fdp_taint := tn; fdp_inst := i;
       fdp_source := s; fdp_target := t; fdp_restored := F |>) pre /\
     (pre = [] \/ ?id v. pre = [(([],d,id),fr.hfr_fn',mk_inst id ASSIGN [Var v] [fr.hfr_runner],t)]) /\
-    o2FmpLoweringHandoffDefs$frame_visits [] (trace_block [] d fuel fr.hfr_target fr.hfr_fn' bb t) =
-      pre ++ o2FmpLoweringHandoffDefs$frame_visits [] (trace_block [] d fuel fr.hfr_target fr.hfr_fn' bb t1)
+    o2DynRootsDefs$frame_visits [] (trace_block [] d fuel fr.hfr_target fr.hfr_fn' bb t) =
+      pre ++ o2DynRootsDefs$frame_visits [] (trace_block [] d fuel fr.hfr_target fr.hfr_fn' bb t1)
 Proof
   strip_tac >- (qexists_tac `[]` >> simp[]) >>
   qpat_x_assum `n = 1` SUBST_ALL_TAC >>
@@ -62,8 +62,8 @@ Theorem fmp_dyn_block_restore_visits:
       [mk_inst id ASSIGN [Var v] [fr.hfr_runner]])) ==>
   ?pre. LENGTH pre = n /\ EVERY (\v. ?pt. fmp_dyn_visit fr D pt v) pre /\
     (pre = [] \/ ?id v. pre = [(([],d,id),fr.hfr_fn',mk_inst id ASSIGN [Var v] [fr.hfr_runner],t)]) /\
-    o2FmpLoweringHandoffDefs$frame_visits [] (trace_block [] d fuel fr.hfr_target fr.hfr_fn' bb t) =
-      pre ++ o2FmpLoweringHandoffDefs$frame_visits [] (trace_block [] d fuel fr.hfr_target fr.hfr_fn' bb t1)
+    o2DynRootsDefs$frame_visits [] (trace_block [] d fuel fr.hfr_target fr.hfr_fn' bb t) =
+      pre ++ o2DynRootsDefs$frame_visits [] (trace_block [] d fuel fr.hfr_target fr.hfr_fn' bb t1)
 Proof
   DISCH_THEN (map_every assume_tac o CONJUNCTS) >>
   drule_all fmp_dyn_block_restore_layout >>
@@ -82,8 +82,8 @@ Theorem fmp_dyn_block_restore:
    (n = 1 /\ ?id v. TAKE 1 (DROP t.vs_inst_idx bb.bb_instructions) =
       [mk_inst id ASSIGN [Var v] [fr.hfr_runner]])) ==>
   ?pre. LENGTH pre = n /\ EVERY (\v. ?pt. fmp_dyn_visit fr D pt v) pre /\
-    o2FmpLoweringHandoffDefs$frame_visits [] (trace_block [] d fuel fr.hfr_target fr.hfr_fn' bb t) =
-      pre ++ o2FmpLoweringHandoffDefs$frame_visits [] (trace_block [] d fuel fr.hfr_target fr.hfr_fn' bb t1)
+    o2DynRootsDefs$frame_visits [] (trace_block [] d fuel fr.hfr_target fr.hfr_fn' bb t) =
+      pre ++ o2DynRootsDefs$frame_visits [] (trace_block [] d fuel fr.hfr_target fr.hfr_fn' bb t1)
 Proof
   DISCH_THEN (map_every assume_tac o CONJUNCTS) >>
   drule_all fmp_dyn_block_restore_visits >>
@@ -100,8 +100,8 @@ Theorem fmp_dyn_block_dalloca_visits:
   step_inst 0 fr.hfr_source i (fmp_handoff_align s t) = OK u ==>
   ?pre v sm1 lo1 j n.
     LENGTH pre = n /\ EVERY (\v. ?pt. fmp_dyn_visit fr D pt v) pre /\
-    o2FmpLoweringHandoffDefs$frame_visits [] (trace_block [] d fuel fr.hfr_target fr.hfr_fn' b' t) =
-      pre ++ o2FmpLoweringHandoffDefs$frame_visits [] (trace_block [] d fuel fr.hfr_target fr.hfr_fn' b' v) /\
+    o2DynRootsDefs$frame_visits [] (trace_block [] d fuel fr.hfr_target fr.hfr_fn' b' t) =
+      pre ++ o2DynRootsDefs$frame_visits [] (trace_block [] d fuel fr.hfr_target fr.hfr_fn' b' v) /\
     fmp_handoff_prefix fr b' t n v 0 /\
     fmp_handoff_point fr D p sm1 lo1 fl (step_prov fr.hfr_params G i u)
       (step_taint i (fmp_handoff_align s t) u tn) j b b' (u with vs_inst_idx := SUC s.vs_inst_idx) v /\
@@ -127,7 +127,7 @@ Theorem fmp_dyn_block_dalloca_visits:
          mk_inst bi BUMP [Var fr.hfr_runner; Var aligned] [out; fr.hfr_runner]] /\
       out <> fr.hfr_runner /\
       SND (SND (SND (EL 0 exp))) = pt.fdp_target /\
-      o2FmpLoweringHandoffDefs$dyn_alloc_site (FST (SND (SND (EL 3 exp))))
+      o2DynRootsDefs$dyn_alloc_site (FST (SND (SND (EL 3 exp))))
         (SND (SND (SND (EL 3 exp)))) = SOME (cut,z)
 Proof
   strip_tac >> drule_all fmp_handoff_dalloca_site_transfer >>
@@ -160,8 +160,8 @@ Proof
   ntac 2 (conj_tac >- simp[EVERY_APPEND]) >>
   conj_tac >-
     (`pt.fdp_target = t1` by simp[Abbr `pt`] >>
-     qpat_assum `o2FmpLoweringHandoffDefs$frame_visits [] (trace_block [] d fuel _ _ _ t) = _` SUBST1_TAC >>
-     qpat_assum `o2FmpLoweringHandoffDefs$frame_visits [] (trace_block [] d fuel _ _ _ pt.fdp_target) = _`
+     qpat_assum `o2DynRootsDefs$frame_visits [] (trace_block [] d fuel _ _ _ t) = _` SUBST1_TAC >>
+     qpat_assum `o2DynRootsDefs$frame_visits [] (trace_block [] d fuel _ _ _ pt.fdp_target) = _`
        (fn th => qpat_assum `pt.fdp_target = t1`
          (fn eq => SUBST1_TAC (REWRITE_RULE [eq] th))) >>
      PURE_REWRITE_TAC [APPEND_ASSOC] >> REFL_TAC) >>
@@ -220,8 +220,8 @@ Theorem fmp_dyn_block_dalloca_sites:
   step_inst 0 fr.hfr_source i (fmp_handoff_align s t) = OK u ==>
   ?pre v sm1 lo1 j n.
     LENGTH pre = n /\ EVERY (\v. ?pt. fmp_dyn_visit fr D pt v) pre /\
-    o2FmpLoweringHandoffDefs$frame_visits [] (trace_block [] d fuel fr.hfr_target fr.hfr_fn' b' t) =
-      pre ++ o2FmpLoweringHandoffDefs$frame_visits [] (trace_block [] d fuel fr.hfr_target fr.hfr_fn' b' v) /\
+    o2DynRootsDefs$frame_visits [] (trace_block [] d fuel fr.hfr_target fr.hfr_fn' b' t) =
+      pre ++ o2DynRootsDefs$frame_visits [] (trace_block [] d fuel fr.hfr_target fr.hfr_fn' b' v) /\
     fmp_handoff_prefix fr b' t n v 0 /\
     fmp_handoff_point fr D p sm1 lo1 fl (step_prov fr.hfr_params G i u)
       (step_taint i (fmp_handoff_align s t) u tn) j b b' (u with vs_inst_idx := SUC s.vs_inst_idx) v /\
@@ -240,7 +240,7 @@ Theorem fmp_dyn_block_dalloca_sites:
          mk_inst bi BUMP [Var fr.hfr_runner; Var aligned] [out; fr.hfr_runner]] /\
       out <> fr.hfr_runner /\
       SND (SND (SND (EL 0 exp))) = pt.fdp_target /\
-      o2FmpLoweringHandoffDefs$dyn_alloc_site (FST (SND (SND (EL 3 exp))))
+      o2DynRootsDefs$dyn_alloc_site (FST (SND (SND (EL 3 exp))))
         (SND (SND (SND (EL 3 exp)))) = SOME (cut,z)
 Proof
   strip_tac >> drule_all fmp_dyn_block_dalloca_visits >>
@@ -264,8 +264,8 @@ Theorem fmp_dyn_block_dalloca:
   step_inst 0 fr.hfr_source i (fmp_handoff_align s t) = OK u ==>
   ?pre v sm1 lo1 j n.
     LENGTH pre = n /\ EVERY (\v. ?pt. fmp_dyn_visit fr D pt v) pre /\
-    o2FmpLoweringHandoffDefs$frame_visits [] (trace_block [] d fuel fr.hfr_target fr.hfr_fn' b' t) =
-      pre ++ o2FmpLoweringHandoffDefs$frame_visits [] (trace_block [] d fuel fr.hfr_target fr.hfr_fn' b' v) /\
+    o2DynRootsDefs$frame_visits [] (trace_block [] d fuel fr.hfr_target fr.hfr_fn' b' t) =
+      pre ++ o2DynRootsDefs$frame_visits [] (trace_block [] d fuel fr.hfr_target fr.hfr_fn' b' v) /\
     fmp_handoff_prefix fr b' t n v 0 /\
     fmp_handoff_point fr D p sm1 lo1 fl (step_prov fr.hfr_params G i u)
       (step_taint i (fmp_handoff_align s t) u tn) j b b' (u with vs_inst_idx := SUC s.vs_inst_idx) v
@@ -293,7 +293,7 @@ QED
 Theorem fmp_dyn_block_decode_stop:
   fmp_handoff_point fr D p sm lo fl G tn i b b' s t /\ decode_stop G tn fr.hfr_fn s ==>
   EVERY (\v. ?pt. fmp_dyn_visit fr D pt v)
-    (o2FmpLoweringHandoffDefs$frame_visits [] (trace_block [] d fuel fr.hfr_target fr.hfr_fn' b' t)) /\
+    (o2DynRootsDefs$frame_visits [] (trace_block [] d fuel fr.hfr_target fr.hfr_fn' b' t)) /\
   !k. ?u. exec_block k fr.hfr_target b' t = Abort Revert_abort u
 Proof
   strip_tac >> drule_all fmp_dyn_block_decode_layout >> strip_tac >> simp[] >>
@@ -336,7 +336,7 @@ Theorem fmp_dyn_block_revert:
   fmp_handoff_point fr D p sm lo fl G tn i b b' s t /\
   fr.hfr_context.ctx_entry = fr.hfr_source.ctx_entry /\ in_revert_forward fr.hfr_fn s ==>
   EVERY (\v. ?pt. fmp_dyn_visit fr D pt v)
-    (o2FmpLoweringHandoffDefs$frame_visits [] (trace_block [] d fuel fr.hfr_target fr.hfr_fn' b' t)) /\
+    (o2DynRootsDefs$frame_visits [] (trace_block [] d fuel fr.hfr_target fr.hfr_fn' b' t)) /\
   !k. ?r u. exec_block k fr.hfr_target b' t = Abort r u
 Proof
   strip_tac >> drule_all fmp_dyn_block_revert_layout >> strip_tac >> simp[] >>
@@ -361,8 +361,8 @@ Theorem fmp_dyn_block_initial:
       SOME (mk_inst id INITIAL_FMP [Lit bound] [fr.hfr_runner]) /\
       !k. fmp_target_run k fr.hfr_target fr.hfr_fn'.fn_name t 1 pt.fdp_target) ==>
   ?pre. EVERY (fmp_dyn_visit fr D pt) pre /\
-    o2FmpLoweringHandoffDefs$frame_visits [] (trace_block [] d fuel fr.hfr_target fr.hfr_fn' bb t) =
-      pre ++ o2FmpLoweringHandoffDefs$frame_visits []
+    o2DynRootsDefs$frame_visits [] (trace_block [] d fuel fr.hfr_target fr.hfr_fn' bb t) =
+      pre ++ o2DynRootsDefs$frame_visits []
         (trace_block [] d fuel fr.hfr_target fr.hfr_fn' bb pt.fdp_target)
 Proof
   strip_tac >- (qexists_tac `[]` >> simp[]) >>
@@ -420,8 +420,8 @@ Theorem fmp_dyn_block_kept_prefix:
   get_instruction bb t.vs_inst_idx = SOME i /\
   fmp_handoff_prefix fr bb t 1 v c ==>
   ?visit. (?pt. fmp_dyn_visit fr D pt visit) /\
-    o2FmpLoweringHandoffDefs$frame_visits [] (trace_block [] d fuel fr.hfr_target fr.hfr_fn' bb t) =
-      visit :: o2FmpLoweringHandoffDefs$frame_visits []
+    o2DynRootsDefs$frame_visits [] (trace_block [] d fuel fr.hfr_target fr.hfr_fn' bb t) =
+      visit :: o2DynRootsDefs$frame_visits []
         (trace_block [] d fuel fr.hfr_target fr.hfr_fn' bb v)
 Proof
   strip_tac >> drule_all fmp_handoff_target_run_slice >> strip_tac >>
@@ -452,8 +452,8 @@ Theorem fmp_dyn_block_retpc_layout:
        [Lit (n2w m)] [fr.hfr_runner],t);
        (([],d,i.inst_id),fr.hfr_fn',set_param_index (SUC m) i,s1)] /\
        s1.vs_current_bb = t.vs_current_bb /\ s1.vs_inst_idx = SUC t.vs_inst_idx) /\
-    o2FmpLoweringHandoffDefs$frame_visits [] (trace_block [] d fuel fr.hfr_target fr.hfr_fn' b' t) =
-      pre ++ o2FmpLoweringHandoffDefs$frame_visits [] (trace_block [] d fuel fr.hfr_target fr.hfr_fn' b' v) /\
+    o2DynRootsDefs$frame_visits [] (trace_block [] d fuel fr.hfr_target fr.hfr_fn' b' t) =
+      pre ++ o2DynRootsDefs$frame_visits [] (trace_block [] d fuel fr.hfr_target fr.hfr_fn' b' v) /\
     step_inst 0 fr.hfr_source i (fmp_handoff_align s t) = OK u /\
     fmp_handoff_prefix fr b' t n v 0 /\
     fmp_handoff_point fr D p sm lo fl (step_prov fr.hfr_params G i u)
@@ -527,8 +527,8 @@ Theorem fmp_dyn_block_retpc:
   terminates (step_inst 0 fr.hfr_source i (fmp_handoff_align s t)) ==>
   ?pre v u j n.
     LENGTH pre = n /\ EVERY (\visit. ?pt. fmp_dyn_visit fr D pt visit) pre /\
-    o2FmpLoweringHandoffDefs$frame_visits [] (trace_block [] d fuel fr.hfr_target fr.hfr_fn' b' t) =
-      pre ++ o2FmpLoweringHandoffDefs$frame_visits [] (trace_block [] d fuel fr.hfr_target fr.hfr_fn' b' v) /\
+    o2DynRootsDefs$frame_visits [] (trace_block [] d fuel fr.hfr_target fr.hfr_fn' b' t) =
+      pre ++ o2DynRootsDefs$frame_visits [] (trace_block [] d fuel fr.hfr_target fr.hfr_fn' b' v) /\
     step_inst 0 fr.hfr_source i (fmp_handoff_align s t) = OK u /\
     fmp_handoff_prefix fr b' t n v 0 /\
     fmp_handoff_point fr D p sm lo fl (step_prov fr.hfr_params G i u)
@@ -565,12 +565,12 @@ Theorem fmp_dyn_block_invoke_layout:
     (i'.inst_outputs = i.inst_outputs \/ i'.inst_outputs = i.inst_outputs ++ [fr.hfr_runner]) /\
     get_instruction b' tb.vs_inst_idx = SOME i' /\
     fmp_handoff_frame_pre fr T D p sm0 cut fl G tn i (fmp_handoff_align s tb) tb /\
-    ((o2FmpLoweringHandoffDefs$frame_visits [] (trace_block [] d fuel fr.hfr_target fr.hfr_fn' b' t) =
+    ((o2DynRootsDefs$frame_visits [] (trace_block [] d fuel fr.hfr_target fr.hfr_fn' b' t) =
       restores ++ [(([],d,i'.inst_id),fr.hfr_fn',i',tb)] /\
       (!w. exec_block fuel fr.hfr_target b' t <> OK w)) \/
      ?pr sm1 lo1 j tn1 u v.
-       o2FmpLoweringHandoffDefs$frame_visits [] (trace_block [] d fuel fr.hfr_target fr.hfr_fn' b' t) =
-         restores ++ (([],d,i'.inst_id),fr.hfr_fn',i',tb) :: o2FmpLoweringHandoffDefs$frame_visits [] (trace_block [] d fuel fr.hfr_target fr.hfr_fn' b' v) /\
+       o2DynRootsDefs$frame_visits [] (trace_block [] d fuel fr.hfr_target fr.hfr_fn' b' t) =
+         restores ++ (([],d,i'.inst_id),fr.hfr_fn',i',tb) :: o2DynRootsDefs$frame_visits [] (trace_block [] d fuel fr.hfr_target fr.hfr_fn' b' v) /\
        exec_block fuel fr.hfr_target b' t = exec_block fuel fr.hfr_target b' v /\
        sm1 = sm0 /\ u.vs_current_bb = s.vs_current_bb /\
        v.vs_current_bb = tb.vs_current_bb /\ v.vs_inst_idx = SUC tb.vs_inst_idx /\
@@ -610,7 +610,7 @@ Proof
       qpat_assum `fmp_handoff_prefix _ _ _ 0 _ _`
         (mp_tac o CONJUNCT1 o REWRITE_RULE [fmp_handoff_prefix_def]) >>
       disch_then (qspec_then `0` (mp_tac o MATCH_MP fmp_target_run_zero)) >> simp[]) >>
-  qpat_x_assum `o2FmpLoweringHandoffDefs$frame_visits [] (trace_block [] d fuel _ _ _ t) = _` SUBST1_TAC >>
+  qpat_x_assum `o2DynRootsDefs$frame_visits [] (trace_block [] d fuel _ _ _ t) = _` SUBST1_TAC >>
   qpat_assum `get_instruction b' tb.vs_inst_idx = SOME i'`
     (SUBST1_TAC o Q.INST [`p` |-> `[]`, `fuel` |-> `fuel`, `fn` |-> `fr.hfr_fn'`,
       `d` |-> `d`, `ctx` |-> `fr.hfr_target`] o MATCH_MP fmp_dyn_trace_block) >>
@@ -646,11 +646,11 @@ Theorem fmp_dyn_block_invoke:
   o2FmpLoweringHandoffDefs$fmp_stretch_callees fr.hfr_source fr.hfr_target fr.hfr_root fr.hfr_raw_fmp fr.hfr_eom fr.hfr_fn /\
   fmp_handoff_point fr D p sm lo fl G tn i b b' s t /\ i.inst_opcode = INVOKE ==>
   ?pre. EVERY (\visit. ?pt. fmp_dyn_visit fr D pt visit) pre /\
-    ((o2FmpLoweringHandoffDefs$frame_visits [] (trace_block [] d fuel fr.hfr_target fr.hfr_fn' b' t) = pre /\
+    ((o2DynRootsDefs$frame_visits [] (trace_block [] d fuel fr.hfr_target fr.hfr_fn' b' t) = pre /\
       (!w. exec_block fuel fr.hfr_target b' t <> OK w)) \/
      ?pr sm1 lo1 j tn1 u v.
-       o2FmpLoweringHandoffDefs$frame_visits [] (trace_block [] d fuel fr.hfr_target fr.hfr_fn' b' t) =
-         pre ++ o2FmpLoweringHandoffDefs$frame_visits [] (trace_block [] d fuel fr.hfr_target fr.hfr_fn' b' v) /\
+       o2DynRootsDefs$frame_visits [] (trace_block [] d fuel fr.hfr_target fr.hfr_fn' b' t) =
+         pre ++ o2DynRootsDefs$frame_visits [] (trace_block [] d fuel fr.hfr_target fr.hfr_fn' b' v) /\
        exec_block fuel fr.hfr_target b' t = exec_block fuel fr.hfr_target b' v /\
        fmp_handoff_point fr D pr sm1 lo1 fl (DRESTRICT G (COMPL (set i.inst_outputs))) tn1
          j b b' (u with vs_inst_idx := SUC s.vs_inst_idx) v)
@@ -666,7 +666,7 @@ Proof
      >- (qexists_tac `b'` >> simp[] >> fs[fmp_handoff_point_def]) >>
      qexistsl_tac [`G`, `fl`, `i`, `cut`, `p`, `T`, `s`, `sm0`, `tn`] >> simp[]) >>
   REWRITE_TAC[GSYM APPEND_ASSOC, APPEND] >>
-  qpat_x_assum `(o2FmpLoweringHandoffDefs$frame_visits [] _ = _ /\ _) \/ _`
+  qpat_x_assum `(o2DynRootsDefs$frame_visits [] _ = _ /\ _) \/ _`
     (DISJ_CASES_THEN2 strip_assume_tac
       (qx_choosel_then [`pr`, `sm1`, `lo1`, `j`, `tn1`, `u`, `v`] strip_assume_tac))
   >- simp[] >>
@@ -727,7 +727,7 @@ Theorem fmp_dyn_block_terminator_layout:
     (restores = [] \/ ?id v. restores =
       [(([],d,id),fr.hfr_fn',mk_inst id ASSIGN [Var v] [fr.hfr_runner],t)]) /\
     EVERY (\visit. ?pt. fmp_dyn_visit fr D pt visit) restores /\
-    o2FmpLoweringHandoffDefs$frame_visits [] (trace_block [] d fuel fr.hfr_target fr.hfr_fn' b' t) =
+    o2DynRootsDefs$frame_visits [] (trace_block [] d fuel fr.hfr_target fr.hfr_fn' b' t) =
       restores ++ [(([],d,i.inst_id),fr.hfr_fn',i,jump.fdp_target)] /\
     jump.fdp_sites SUBMAP sm /\ jump.fdp_prov = G /\
     jump.fdp_source = s /\ jump.fdp_inst = i /\ jump.fdp_restored /\
@@ -778,7 +778,7 @@ Proof
      simp[fmp_target_run_def] >> strip_tac >>
      qpat_assum `!k. ?t'. _ /\ _ /\ tb = _` (qspec_then `0` strip_assume_tac) >>
      qpat_assum `tb = _` (mp_tac o Q.AP_TERM `(\u:venom_state. u.vs_inst_idx)`) >> simp[]) >>
-  `o2FmpLoweringHandoffDefs$frame_visits [] (trace_block [] d fuel fr.hfr_target fr.hfr_fn' b' tb) =
+  `o2DynRootsDefs$frame_visits [] (trace_block [] d fuel fr.hfr_target fr.hfr_fn' b' tb) =
     [(([],d,i.inst_id),fr.hfr_fn',i,tb)]` by
     (drule fmp_dyn_trace_block >>
      disch_then (qspecl_then [`[]`, `fuel`, `fr.hfr_fn'`, `d`, `fr.hfr_target`] SUBST1_TAC) >>
@@ -861,7 +861,7 @@ Theorem fmp_dyn_block_terminator:
   ~decode_stop G tn fr.hfr_fn s /\ ~in_revert_forward fr.hfr_fn s /\
   is_terminator i.inst_opcode ==>
   EVERY (\visit. ?pt. fmp_dyn_visit fr D pt visit)
-    (o2FmpLoweringHandoffDefs$frame_visits [] (trace_block [] d fuel fr.hfr_target fr.hfr_fn' b' t)) /\
+    (o2DynRootsDefs$frame_visits [] (trace_block [] d fuel fr.hfr_target fr.hfr_fn' b' t)) /\
   !w. exec_block fuel fr.hfr_target b' t = OK w /\ ~w.vs_halted ==>
     fmp_dyn_block_entry fr D w
 Proof
@@ -991,12 +991,12 @@ Theorem fmp_dyn_block_ordinary_sites:
   ~decode_stop G tn fr.hfr_fn s /\ ~in_revert_forward fr.hfr_fn s /\
   ~MEM i.inst_opcode [SETFMP; DALLOCA; INVOKE; RETPC_PARAM] /\ ~is_terminator i.inst_opcode ==>
   (?pt. fmp_dyn_visit fr D pt (([] : (num # num) list,d,i.inst_id),fr.hfr_fn',i,t)) /\
-    ((o2FmpLoweringHandoffDefs$frame_visits [] (trace_block [] d fuel fr.hfr_target fr.hfr_fn' b' t) =
+    ((o2DynRootsDefs$frame_visits [] (trace_block [] d fuel fr.hfr_target fr.hfr_fn' b' t) =
         [(([],d,i.inst_id),fr.hfr_fn',i,t)] /\
       (!w. exec_block fuel fr.hfr_target b' t <> OK w)) \/
      ?j u v.
-       o2FmpLoweringHandoffDefs$frame_visits [] (trace_block [] d fuel fr.hfr_target fr.hfr_fn' b' t) =
-         (([],d,i.inst_id),fr.hfr_fn',i,t) :: o2FmpLoweringHandoffDefs$frame_visits [] (trace_block [] d fuel fr.hfr_target fr.hfr_fn' b' v) /\
+       o2DynRootsDefs$frame_visits [] (trace_block [] d fuel fr.hfr_target fr.hfr_fn' b' t) =
+         (([],d,i.inst_id),fr.hfr_fn',i,t) :: o2DynRootsDefs$frame_visits [] (trace_block [] d fuel fr.hfr_target fr.hfr_fn' b' v) /\
        exec_block fuel fr.hfr_target b' t = exec_block fuel fr.hfr_target b' v /\
        v.vs_current_bb = t.vs_current_bb /\ v.vs_inst_idx = SUC t.vs_inst_idx /\
        u.vs_current_bb = s.vs_current_bb /\ i.inst_opcode <> PHI /\
@@ -1054,11 +1054,11 @@ Theorem fmp_dyn_block_ordinary[local]:
   ~decode_stop G tn fr.hfr_fn s /\ ~in_revert_forward fr.hfr_fn s /\
   ~MEM i.inst_opcode [SETFMP; DALLOCA; INVOKE; RETPC_PARAM] /\ ~is_terminator i.inst_opcode ==>
   ?pre. EVERY (\visit. ?pt. fmp_dyn_visit fr D pt visit) pre /\
-    ((o2FmpLoweringHandoffDefs$frame_visits [] (trace_block [] d fuel fr.hfr_target fr.hfr_fn' b' t) = pre /\
+    ((o2DynRootsDefs$frame_visits [] (trace_block [] d fuel fr.hfr_target fr.hfr_fn' b' t) = pre /\
       (!w. exec_block fuel fr.hfr_target b' t <> OK w)) \/
      ?pr sm1 lo1 j G1 tn1 u v.
-       o2FmpLoweringHandoffDefs$frame_visits [] (trace_block [] d fuel fr.hfr_target fr.hfr_fn' b' t) =
-         pre ++ o2FmpLoweringHandoffDefs$frame_visits [] (trace_block [] d fuel fr.hfr_target fr.hfr_fn' b' v) /\
+       o2DynRootsDefs$frame_visits [] (trace_block [] d fuel fr.hfr_target fr.hfr_fn' b' t) =
+         pre ++ o2DynRootsDefs$frame_visits [] (trace_block [] d fuel fr.hfr_target fr.hfr_fn' b' v) /\
        exec_block fuel fr.hfr_target b' t = exec_block fuel fr.hfr_target b' v /\
        fmp_handoff_point fr D pr sm1 lo1 fl G1 tn1 j b b' (u with vs_inst_idx := SUC s.vs_inst_idx) v)
 Proof
@@ -1102,15 +1102,15 @@ QED
 Definition fmp_dyn_block_covered_def:
   fmp_dyn_block_covered fr D b' d fuel t <=>
     EVERY (\visit. ?pt. fmp_dyn_visit fr D pt visit)
-      (o2FmpLoweringHandoffDefs$frame_visits [] (trace_block [] d fuel fr.hfr_target fr.hfr_fn' b' t)) /\
+      (o2DynRootsDefs$frame_visits [] (trace_block [] d fuel fr.hfr_target fr.hfr_fn' b' t)) /\
     !w. exec_block fuel fr.hfr_target b' t = OK w /\ ~w.vs_halted ==>
       fmp_dyn_block_entry fr D w
 End
 
 Theorem fmp_dyn_block_covered_prefix[local]:
   EVERY (\visit. ?pt. fmp_dyn_visit fr D pt visit) pre /\
-  o2FmpLoweringHandoffDefs$frame_visits [] (trace_block [] d fuel fr.hfr_target fr.hfr_fn' b' t) =
-    pre ++ o2FmpLoweringHandoffDefs$frame_visits [] (trace_block [] d fuel fr.hfr_target fr.hfr_fn' b' v) /\
+  o2DynRootsDefs$frame_visits [] (trace_block [] d fuel fr.hfr_target fr.hfr_fn' b' t) =
+    pre ++ o2DynRootsDefs$frame_visits [] (trace_block [] d fuel fr.hfr_target fr.hfr_fn' b' v) /\
   exec_block fuel fr.hfr_target b' t = exec_block fuel fr.hfr_target b' v /\
   fmp_dyn_block_covered fr D b' d fuel v ==>
   fmp_dyn_block_covered fr D b' d fuel t

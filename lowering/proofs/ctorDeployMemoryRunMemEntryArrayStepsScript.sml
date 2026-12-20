@@ -191,8 +191,10 @@ Proof
   qpat_assum `abi_decoder_recursive_loop_data _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
     (MAP_EVERY assume_tac o CONJUNCTS o PURE_REWRITE_RULE [abi_decoder_recursive_loop_data_def]) >>
   `eval_operand ip s = SOME (n2w slot) /\ eval_operand src s = SOME (n2w sb)` by
-    (fs[abi_decoder_ranges_def, eval_operand_def, Excl "enc_def"] >>
-     metis_tac[ctorAbiActualArrayInvariantTheory.ctor_actual_array_observation_operand]) >>
+    (qpat_assum `abi_decoder_ranges _ _ _ src _ _ sb _ _ _ _ _ initial`
+       (assume_tac o cj 3 o PURE_REWRITE_RULE [abi_decoder_ranges_def]) >>
+     conj_tac >>
+     drule_all_then ACCEPT_TAC ctorAbiActualArrayInvariantTheory.ctor_actual_array_observation_operand) >>
   `mem_bytes_at sb (LENGTH (enc (Array NONE (vyper_to_abi_type env ty)) (ListV avs)))
     (abi_decode_source DLOAD s) = enc (Array NONE (vyper_to_abi_type env ty)) (ListV avs)` by
     fs[ctorAbiActualArrayInvariantTheory.ctor_actual_array_observation_def,
@@ -1049,7 +1051,7 @@ Theorem ctor_checked_dyn_elem_ptr_mem_ok:
   run_inst_seq_mem_ok (emitted_insts st st') s
 Proof
   Cases_on `hi = Lit 0w` >>
-  simp[compile_abi_decode_dyn_elem_ptr_def, compile_abi_dec_addr_def, compile_abi_decode_range_check_def, comp_bind_def, comp_ignore_bind_def,
+  simp[compile_abi_decode_dyn_elem_ptr_def, compile_abi_dec_addr_def, compile_abi_decode_ptr_bound_def, compile_abi_decode_range_check_def, comp_bind_def, comp_ignore_bind_def,
     comp_return_def, emit_op_def, emit_void_def, fresh_var_def, fresh_id_def,
     emit_def, emitted_insts_def] >> strip_tac >> gvs[] >>
   pure_rewrite_tac[GSYM APPEND_ASSOC, DROP_LENGTH_APPEND, APPEND] >>
@@ -1083,7 +1085,7 @@ Theorem ctor_checked_dyn_elem_ptr_extends:
   inst_extends st st'
 Proof
   Cases_on `hi = Lit 0w` >>
-  simp[compile_abi_decode_dyn_elem_ptr_def, compile_abi_dec_addr_def, compile_abi_decode_range_check_def, comp_bind_def, comp_ignore_bind_def,
+  simp[compile_abi_decode_dyn_elem_ptr_def, compile_abi_dec_addr_def, compile_abi_decode_ptr_bound_def, compile_abi_decode_range_check_def, comp_bind_def, comp_ignore_bind_def,
     comp_return_def, emit_op_def, emit_void_def, fresh_var_def, fresh_id_def,
     emit_def] >> strip_tac >> gvs[] >>
   simp[inst_extends_def, IS_PREFIX_APPEND, emitted_insts_def, DROP_LENGTH_APPEND]
@@ -1280,7 +1282,8 @@ Proof
      Cases_on `dec_info_needs_offset (type_to_abi_dec_info sf ce ty)` >>
      Cases_on `hi = Lit 0w` >>
      simp[abi_decode_array_element_setup_def, abi_decode_indexed_address_def,
-       compile_abi_decode_dyn_elem_ptr_def, compile_abi_dec_addr_def, compile_abi_decode_range_check_def, comp_bind_def, comp_ignore_bind_def,
+       compile_abi_decode_dyn_elem_ptr_def, compile_abi_dec_addr_def, compile_abi_decode_range_check_def,
+       compile_abi_decode_ptr_bound_def, comp_bind_def, comp_ignore_bind_def,
        comp_return_def, emit_op_def, emit_void_def, fresh_var_def, fresh_id_def,
        emit_def, emitted_insts_def] >>
      strip_tac >> gvs[] >> pure_rewrite_tac[GSYM APPEND_ASSOC, APPEND] >>

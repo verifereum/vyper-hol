@@ -7,9 +7,10 @@ Ancestors
   o1MakeSsaCfg o1MakeSsaFormats makeSsaCurrentLockstep
   makeSsaCurrentLockstepShape makeSsaCurrentSourceCuts makeSsaOrder
   analysisSimProofsBase rangeAnalysisProofs venomInstProofs venomInstProofs1
+  makeSsaCurrentPlacementDefs
 
 Theorem make_ssa_presort_phi_context:
-  make_ssa_input_ok fn /\ fn_inst_wf fn /\ wf_function fn /\
+  make_ssa_precondition fn /\ fn_inst_wf fn /\ wf_function fn /\
   entry_block fn = SOME eb /\
   first_block_no_preds fn /\ first_block_no_phi fn /\
   ir_supply_covers_fn s fn /\ ir_supply_inst_ok s /\
@@ -21,7 +22,7 @@ Theorem make_ssa_presort_phi_context:
 Proof
   rewrite_tac[current_wf_precleanup_certificate_stages] >> strip_tac >>
   qexists_tac `renamed` >> simp[] >>
-  irule current_wf_phi_context_intro >> fs[make_ssa_input_ok_def] >>
+  irule current_wf_phi_context_intro >> fs[make_ssa_precondition_def] >>
   metis_tac[]
 QED
 
@@ -125,7 +126,7 @@ QED
 
 Theorem make_ssa_presort_frame_lockstep:
   ctx_bisim C C' /\
-  make_ssa_input_ok fn /\ fn_inst_wf fn /\ wf_function fn /\
+  make_ssa_precondition fn /\ fn_inst_wf fn /\ wf_function fn /\
   first_block_no_preds fn /\ first_block_no_phi fn /\
   ir_supply_covers_fn s fn /\ ir_supply_inst_ok s /\
   current_structural_certificate s fn fn0 s' A H events /\

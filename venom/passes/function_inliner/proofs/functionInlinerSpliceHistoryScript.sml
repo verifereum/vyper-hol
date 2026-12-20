@@ -542,7 +542,7 @@ Triviality inl_splice_clone_same_block:
   inl_site_layout C C' id ist ist' site /\
   EVERY (\bb. bb_well_formed bb /\ extend_window_targets (LAST bb.bb_instructions) =
     get_successors (LAST bb.bb_instructions)) site.site_target.fn_blocks /\
-  canonical_param_prefix site.site_callee /\
+  param_layout_ok site.site_callee /\
   extend_restore_ok site.site_callee.fn_blocks bb a [] bb r ==>
   ?tb. lookup_block (STRCAT site.site_prefix bb.bb_label) site.site_target.fn_blocks = SOME tb /\
     extend_restore_ok site.site_target.fn_blocks tb a [] tb r
@@ -608,7 +608,7 @@ QED
 
 Triviality inl_splice_clone_multiblock:
   inl_site_layout C C' id ist ist' site /\
-  canonical_param_prefix site.site_callee /\
+  param_layout_ok site.site_callee /\
   EVERY (\bb. bb_well_formed bb /\ extend_window_targets (LAST bb.bb_instructions) =
     get_successors (LAST bb.bb_instructions)) site.site_target.fn_blocks /\
   extend_restore_ok site.site_callee.fn_blocks opening a mids closing r /\
@@ -678,7 +678,7 @@ Proof
   strip_tac >>
   qpat_assum `inl_site_layout _ _ _ _ _ _`
     (strip_assume_tac o SIMP_RULE (srw_ss()) [inl_site_layout_def, LET_THM]) >>
-  `canonical_param_prefix site.site_callee` by
+  `param_layout_ok site.site_callee` by
     (qpat_x_assum `inliner_shape_ok C`
        (strip_assume_tac o SIMP_RULE (srw_ss()) [inliner_shape_ok_def, LET_THM, EVERY_MEM]) >>
      res_tac) >>

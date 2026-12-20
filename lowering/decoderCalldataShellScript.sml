@@ -234,6 +234,7 @@ Theorem calldata_nonbulk_parent_intervals:
     (!ins. MEM ins (emitted_insts header_st loop_st) ==> MEM ins (fn_insts fn))
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
+  `CALLDATALOAD <> MLOAD` by simp[] >>
   drule_all abi_decode_loop_array_trace >> strip_tac >>
   qpat_x_assum `compile_abi_decode_to_buf dst src _ _ _ _ st = _` kall_tac >>
   qpat_x_assum `dyn \/ _` kall_tac >>

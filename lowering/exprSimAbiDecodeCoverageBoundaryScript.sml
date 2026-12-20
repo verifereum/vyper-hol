@@ -14,7 +14,7 @@ val WRITES_BIND = WRITES_BIND_WITH [];
 Theorem abi_decode_fresh_writes_lower:
   abi_decode_fresh_writes (lower_abi_decode data info mn mx outsz)
 Proof
-  rewrite_tac[lower_abi_decode_def] >> ntac 2 WRITES_BIND >>
+  rewrite_tac[lower_abi_decode_def] >> ntac 3 WRITES_BIND >>
   ho_match_mp_tac abi_decode_fresh_writes_ignore_bind >> conj_tac
   >- (IF_CASES_TAC
       >- (WRITES_BIND >> simp writes_simps) >>
@@ -60,12 +60,12 @@ Proof
   simp[frag_code_def, emitted_blocks_def, emitted_insts_def] >>
   pure_rewrite_tac [GSYM APPEND_ASSOC] >>
   simp[DROP_LENGTH_APPEND, mk_inst_def]
-  >- (qexists_tac `<|inst_id := a.cs_next_id + 4; inst_opcode := ALLOCA;
+  >- (qexists_tac `<|inst_id := a.cs_next_id + 5; inst_opcode := ALLOCA;
          inst_operands := [Lit (n2w outsz)];
-         inst_outputs := [STRING #"%" (toString (a.cs_next_var + 3))]|>` >> simp[]) >>
-  qexists_tac `<|inst_id := a.cs_next_id + 8; inst_opcode := ALLOCA;
+         inst_outputs := [STRING #"%" (toString (a.cs_next_var + 4))]|>` >> simp[]) >>
+  qexists_tac `<|inst_id := a.cs_next_id + 9; inst_opcode := ALLOCA;
          inst_operands := [Lit (n2w outsz)];
-         inst_outputs := [STRING #"%" (toString (a.cs_next_var + 7))]|>` >> simp[]
+         inst_outputs := [STRING #"%" (toString (a.cs_next_var + 8))]|>` >> simp[]
 QED
 
 Theorem abi_decode_lower_output_allocation:

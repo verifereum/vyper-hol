@@ -3,8 +3,8 @@ Theory abiDecoderBytestringOutcome
 Ancestors
   valueEncodingDefs
   abiDecoderBytes abiDecoderBytesRuntime abiDecoderGuard abiDecoderBytesPhases abiDecoderRange
-  abiDecoderGuards abiDecoderContract
-  abiDecoderSiteEffect abiDecoderWordOutcome
+  abiDecoderGuards abiDecoderContract abiDecoderBytesBound
+  abiDecoderSiteEffect abiDecoderWordOutcome abiDecoderBytesMemoryTailShape
   abiEncoder emitHelperProps exprLoweringProps compileEnv emitHelper
   valueEncoding pred_set venomExecSemantics venomState venomInst words arithmetic list rich_list
 
@@ -130,7 +130,7 @@ QED
 Definition abi_bytes_opcode_def:
   abi_bytes_opcode opc <=>
     abi_word_opcode opc \/ opc = LT \/ opc = GT \/ opc = AND \/
-    opc = NOT \/ opc = MCOPY
+    opc = NOT \/ opc = MCOPY \/ opc = OR
 End
 
 Theorem abi_bytes_step_static:
@@ -160,17 +160,15 @@ Proof
 QED
 
 Theorem abi_decoder_bytes_opcodes:
-  compile_abi_decode_to_buf dst pos MLOAD base_op hi (DecBytestring n) st = ((),st') /\
-  base_op <> Lit 0w ==>
+  compile_abi_decode_to_buf dst pos MLOAD base_op hi (DecBytestring n) st = ((),st') ==>
   EVERY (\i. abi_bytes_opcode i.inst_opcode) (emitted_insts st st')
 Proof
   strip_tac >>
   qpat_x_assum `compile_abi_decode_to_buf _ _ _ _ _ _ _ = _` mp_tac >>
-  simp[abi_decode_bytes_position_phases, abi_decode_source_opcode_def] >>
-  Cases_on `hi = Lit 0w` >>
-  gvs[abiDecoderBytesBoundTheory.abi_decode_bytes_head_def, compile_abi_dec_addr_def,
-      abi_decode_count_guard_def, abiDecoderBytesBoundTheory.abi_decode_bytes_payload_guard_def,
-      abi_decode_bytes_runtime_tail_def, compile_abi_decode_range_check_def,
+  simp[abi_decode_bytes_memory_phases] >>
+  Cases_on `hi = Lit 0w` >> Cases_on `base_op = Lit 0w` >>
+  gvs[compile_abi_dec_addr_def, abi_decode_count_guard_def, abi_decode_bytes_end_guard_def,
+      abi_decode_bytes_end_def, abi_decode_bytes_memory_tail_def, abi_decode_le_guard_def,
       comp_bind_def, comp_ignore_bind_def, comp_return_def,
       emit_op_def, emit_void_def, fresh_var_def, fresh_id_def, emit_def] >>
   strip_tac >> gvs[emitted_insts_def] >>
@@ -196,13 +194,13 @@ QED
 
 Theorem abi_decoder_bytes_success_effect:
   compile_abi_decode_to_buf dst pos MLOAD base_op hi (DecBytestring n) st = ((),st') /\
-  base_op <> Lit 0w /\ hi <> Lit 0w /\
+  hi <> Lit 0w /\
   eval_operand pos s = SOME (n2w p) /\ eval_operand base_op s = SOME (n2w b) /\
   eval_operand dst s = SOME (n2w d) /\ eval_operand hi s = SOME (n2w h) /\
   abi_decode_load MLOAD (n2w (b+p) : bytes32) s = n2w c /\
   p+32 <= h /\ c <= n /\ p+32+c <= h /\ b+h < dimword (:256) /\
   d+abi_decode_bytes_copy_size n < dimword (:256) /\
-  (b+h <= d \/ d+abi_decode_bytes_copy_size n <= b) /\
+  (b+h <= d \/ d+abi_decode_bytes_copy_size n <= b+p) /\
   fresh_vars_wrt st s /\ decode_site_resources ctx fn s /\
   {a | d <= a /\ a < d+abi_decode_bytes_copy_size n} SUBSET writes /\
   d+abi_decode_bytes_copy_size n <= s.vs_alloca_next ==>
@@ -248,101 +246,106 @@ Proof
   qexists `t` >> simp[decode_site_effect_def]
 QED
 
+Theorem abi_decode_bytes_end_guard_revert[local]:
+  abi_decode_bytes_end_guard pos cnt hi st = ((),st') /\ hi <> Lit 0w /\
+  eval_operand pos s = SOME (n2w p) /\ eval_operand cnt s = SOME (n2w c) /\
+  eval_operand hi s = SOME (n2w h) /\
+  w2n (n2w h:bytes32) < w2n (n2w (p+32+c):bytes32) /\ fresh_vars_wrt st s ==>
+  ?t. run_inst_seq (emitted_insts st st') s = Abort Revert_abort t
+Proof
+  strip_tac >> qpat_x_assum `abi_decode_bytes_end_guard _ _ _ _ = _` mp_tac >>
+  asm_simp_tac bool_ss [abi_decode_bytes_end_guard_def, comp_bind_def, LET_THM] >>
+  pairarg_tac >> strip_tac >> gvs[] >>
+  drule_all abi_decode_bytes_end_sequence >> strip_tac >>
+  rename1 `run_inst_seq (emitted_insts st cs') s = OK mid` >>
+  `eval_operand hi mid = SOME (n2w h)` by metis_tac[] >>
+  drule abi_decode_le_guard_revert >>
+  disch_then (qspecl_then [`n2w h`, `n2w (p+32+c)`, `mid`] mp_tac) >>
+  (impl_tac >- asm_simp_tac (srw_ss()) [w2n_n2w, AC ADD_ASSOC ADD_COMM]) >>
+  strip_tac >>
+  drule abi_decode_le_guard_shape >> strip_tac >>
+  drule_all run_inst_seq_emit_extend >> metis_tac[]
+QED
+
+Theorem abi_decode_bytes_end_guard_extends[local]:
+  abi_decode_bytes_end_guard pos cnt hi st = ((),st') ==> inst_extends st st'
+Proof
+  Cases_on `hi = Lit 0w` >>
+  simp[abi_decode_bytes_end_guard_def, abi_decode_bytes_end_def,
+    comp_bind_def, comp_return_def, LET_THM, inst_extends_refl] >>
+  rpt (pairarg_tac >> gvs[]) >> strip_tac >>
+  imp_res_tac inst_extends_emit_op >> imp_res_tac abi_decode_le_guard_shape >>
+  metis_tac[inst_extends_trans]
+QED
+
 Theorem abi_decoder_bytes_revert:
   compile_abi_decode_to_buf dst pos MLOAD base_op hi (DecBytestring n) st = ((),st') /\
-  base_op <> Lit 0w /\ hi <> Lit 0w /\
+  hi <> Lit 0w /\
   eval_operand pos s = SOME (n2w p) /\ eval_operand base_op s = SOME (n2w b) /\
   eval_operand hi s = SOME (n2w h) /\
   abi_decode_load MLOAD (n2w (b+p) : bytes32) s = n2w c /\
   p < dimword (:256) /\ h < dimword (:256) /\ c < dimword (:256) /\
   n < dimword (:256) /\
-  ~(p+32 <= h /\ c <= n /\ p+32+c <= h) /\ fresh_vars_wrt st s ==>
+  (n < c \/ h < w2n (n2w (p+32+c):bytes32)) /\ fresh_vars_wrt st s ==>
   ?t. run_inst_seq (emitted_insts st st') s = Abort Revert_abort t
 Proof
-  disch_then (map_every assume_tac o CONJUNCTS) >>
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   qpat_x_assum `compile_abi_decode_to_buf _ _ _ _ _ _ _ = _` mp_tac >>
-  simp[abi_decode_bytes_position_phases, abi_decode_source_opcode_def,
-       comp_bind_def, comp_ignore_bind_def] >>
-  rpt (pairarg_tac >> gnvs[]) >> strip_tac >> gnvs[] >>
-  rename1 `abiDecoderBytesBound$abi_decode_bytes_head pos hi st = (head,c1)` >>
-  rename1 `compile_abi_dec_addr base_op pos c1 = (addr,c2)` >>
-  rename1 `abi_decode_count_guard MLOAD addr n c2 = (cnt,c3)` >>
-  rename1 `abiDecoderBytesBound$abi_decode_bytes_payload_guard head cnt hi c3 = ((),c4)` >>
-  rename1 `abi_decode_bytes_runtime_tail dst addr cnt c4 = ((),st')` >>
-  imp_res_tac abiDecoderBytesBoundTheory.abi_decode_bytes_head_shape >>
-  `inst_extends c1 c2` by
-    (fs[compile_abi_dec_addr_def] >> metis_tac[inst_extends_emit_op]) >>
-  imp_res_tac abi_decode_count_guard_shape >>
-  imp_res_tac abiDecoderBytesBoundTheory.abi_decode_bytes_payload_guard_shape >>
-  imp_res_tac abi_decode_bytes_runtime_tail_shape >>
-  `inst_extends c3 st' /\ inst_extends c2 st' /\ inst_extends c1 st'` by
-    metis_tac[inst_extends_trans] >>
-  Cases_on `p+32 <= h`
-  >- suspend "accepted_head" >>
-  `h < p+32` by decide_tac >>
-  drule_all abi_decode_bytes_head_revert >> strip_tac >>
-  drule_all run_inst_seq_abort_extends >> metis_tac[]
-QED
-
-Resume abi_decoder_bytes_revert[accepted_head]:
-  qpat_x_assum `EVERY _ _` kall_tac >>
-  drule_all abiDecoderBytesBoundTheory.abi_decode_bytes_head_sequence >> strip_tac >>
-  rename1 `run_inst_seq (emitted_insts st c1) s = OK s1` >>
-  `eval_operand base_op s1 = SOME (n2w b) /\
-   eval_operand pos s1 = SOME (n2w p)` by metis_tac[] >>
+  simp_tac bool_ss [abi_decode_bytes_memory_phases, comp_bind_def,
+    comp_ignore_bind_def, LET_THM] >>
+  ntac 3 (pairarg_tac >> asm_simp_tac bool_ss [pairTheory.UNCURRY_DEF]) >>
+  strip_tac >>
+  rename1 `abi_decode_bytes_end_guard pos cnt hi _ = (unit_result,c3)` >>
+  Cases_on `unit_result` >>
+  rename1 `compile_abi_dec_addr base_op pos st = (addr,c1)` >>
+  rename1 `abi_decode_count_guard MLOAD addr n c1 = (cnt,c2)` >>
+  rename1 `abi_decode_bytes_end_guard pos cnt hi c2 = ((),c3)` >>
+  rename1 `abi_decode_bytes_memory_tail dst addr c3 = ((),st')` >>
+  `inst_extends st c1` by
+    (Cases_on `base_op = Lit 0w` >>
+     fs[compile_abi_dec_addr_def, comp_return_def, inst_extends_refl] >>
+     drule inst_extends_emit_op >> simp[]) >>
+  drule abi_decode_count_guard_shape >> strip_tac >>
+  drule abi_decode_bytes_end_guard_extends >> strip_tac >>
+  drule abi_decode_bytes_memory_tail_inst_extends >> strip_tac >>
+  `inst_extends c2 st' /\ inst_extends c1 st'` by metis_tac[inst_extends_trans] >>
   drule_all compile_abi_dec_addr_sequence >> strip_tac >>
-  rename1 `run_inst_seq (emitted_insts c1 c2) s1 = OK s2` >>
+  rename1 `run_inst_seq (emitted_insts st c1) s = OK s1` >>
   `abi_decode_source_opcode MLOAD` by simp[abi_decode_source_opcode_def] >>
-  `abi_decode_load MLOAD (n2w (b+p):bytes32) s2 = n2w c` by
-    (qpat_x_assum `abi_decode_load _ _ s = _` mp_tac >>
-     simp[abi_decode_load_def, mload_def]) >>
-  Cases_on `c <= n`
-  >- suspend "accepted_count" >>
-  `n < c` by decide_tac >>
-  drule_all abi_decode_count_guard_revert >> strip_tac >>
-  rename1 `run_inst_seq (emitted_insts c2 c3) s2 = Abort Revert_abort t` >>
-  `run_inst_seq (emitted_insts c2 st') s2 = Abort Revert_abort t` by
-    (irule run_inst_seq_abort_extends >> simp[] >> metis_tac[]) >>
-  `run_inst_seq (emitted_insts c1 st') s1 =
-   run_inst_seq (emitted_insts c2 st') s2` by
+  `abi_decode_load MLOAD (n2w (b+p):bytes32) s1 = n2w c` by
+    (qpat_assum `abi_decode_load _ _ s = _` mp_tac >>
+     pure_rewrite_tac [abi_decode_load_def, mload_def] >>
+     qpat_assum `s1.vs_memory = s.vs_memory` (fn th => rewrite_tac [th])) >>
+  `run_inst_seq (emitted_insts st st') s = run_inst_seq (emitted_insts c1 st') s1` by
     (irule run_inst_seq_emit_extend >> simp[]) >>
-  `run_inst_seq (emitted_insts st st') s =
-   run_inst_seq (emitted_insts c1 st') s1` by
-    (irule run_inst_seq_emit_extend >> simp[]) >> metis_tac[]
-QED
-Resume abi_decoder_bytes_revert[accepted_count]:
+  Cases_on `n < c`
+  >- (drule_all abi_decode_count_guard_revert >> strip_tac >>
+      drule_all run_inst_seq_abort_extends >> metis_tac[]) >>
+  `c <= n` by decide_tac >>
   drule_all abi_decode_count_guard_sequence >> strip_tac >>
-  rename1 `run_inst_seq (emitted_insts c2 c3) s2 = OK s3` >>
-  `eval_operand head s3 = SOME (n2w (p+32)) /\
-   eval_operand hi s3 = SOME (n2w h)` by metis_tac[] >>
-  `p+32 < dimword (:256) /\ h < p+32+c` by decide_tac >>
-  drule_all abi_decode_bytes_payload_guard_revert >> strip_tac >>
-  rename1 `run_inst_seq (emitted_insts c3 c4) s3 = Abort Revert_abort t` >>
-  `run_inst_seq (emitted_insts c3 st') s3 = Abort Revert_abort t` by
-    (irule run_inst_seq_abort_extends >> simp[] >> metis_tac[]) >>
-  `run_inst_seq (emitted_insts c2 st') s2 =
-   run_inst_seq (emitted_insts c3 st') s3` by
+  rename1 `run_inst_seq (emitted_insts c1 c2) s1 = OK s2` >>
+  `eval_operand pos s2 = SOME (n2w p) /\ eval_operand hi s2 = SOME (n2w h)` by metis_tac[] >>
+  `w2n (n2w h:bytes32) < w2n (n2w (p+32+c):bytes32)` by
+    (qpat_x_assum `n < c \/ _` mp_tac >> asm_simp_tac bool_ss [w2n_n2w, LESS_MOD]) >>
+  drule_all abi_decode_bytes_end_guard_revert >> strip_tac >>
+  drule_all run_inst_seq_abort_extends >> strip_tac >>
+  `run_inst_seq (emitted_insts c1 st') s1 = run_inst_seq (emitted_insts c2 st') s2` by
     (irule run_inst_seq_emit_extend >> simp[]) >>
-  `run_inst_seq (emitted_insts c1 st') s1 =
-   run_inst_seq (emitted_insts c2 st') s2` by
-    (irule run_inst_seq_emit_extend >> simp[]) >>
-  `run_inst_seq (emitted_insts st st') s =
-   run_inst_seq (emitted_insts c1 st') s1` by
-    (irule run_inst_seq_emit_extend >> simp[]) >> metis_tac[]
+  metis_tac[]
 QED
-Finalise abi_decoder_bytes_revert
 
 (* Guard characterization uses the actual loaded length, not a canonical
    encoding witness. Rejection supplies a finite sequence execution. *)
 Theorem abi_decoder_bytes_outcome:
   compile_abi_decode_to_buf dst pos MLOAD base_op hi (DecBytestring n) st = ((),st') /\
-  base_op <> Lit 0w /\ hi <> Lit 0w /\
+  hi <> Lit 0w /\
   eval_operand pos s = SOME (n2w p) /\ eval_operand base_op s = SOME (n2w b) /\
   eval_operand dst s = SOME (n2w d) /\ eval_operand hi s = SOME (n2w h) /\
   c = w2n (abi_decode_load MLOAD (n2w (b+p):bytes32) s) /\
   p < dimword (:256) /\ b+h < dimword (:256) /\
+  p + 32 + n < dimword (:256) /\
   d+abi_decode_bytes_copy_size n < dimword (:256) /\
-  (b+h <= d \/ d+abi_decode_bytes_copy_size n <= b) /\
+  (b+h <= d \/ d+abi_decode_bytes_copy_size n <= b+p) /\
   fresh_vars_wrt st s /\ decode_site_resources ctx fn s /\
   {a | d <= a /\ a < d+abi_decode_bytes_copy_size n} SUBSET writes /\
   d+abi_decode_bytes_copy_size n <= s.vs_alloca_next ==>
@@ -374,5 +377,7 @@ Proof
       qpat_x_assum `mem_bytes_at d _ _ = _` mp_tac >>
       qpat_x_assum `mem_bytes_at (d+32+c) _ _ = _` mp_tac >>
       simp_tac arith_ss []) >>
+  SUBGOAL_THEN ``n < c \/ h < w2n (n2w (p+32+c):bytes32)`` assume_tac
+  >- (Cases_on `c <= n` >- (simp[w2n_n2w] >> decide_tac) >> decide_tac) >>
   drule_all abi_decoder_bytes_revert >> strip_tac >> simp[]
 QED

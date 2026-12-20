@@ -28,7 +28,7 @@ Proof
   strip_tac >> gvs[abi_decode_source_opcode_def] >>
   Cases_on `base_op = Lit 0w` >> Cases_on `hi = Lit 0w` >>
   gvs[abi_decode_singleton_setup_def, abi_decode_complex_head_guard_def,
-    abi_decode_le_guard_def, compile_abi_decode_range_check_def,
+    abi_decode_le_guard_def, compile_abi_decode_range_check_def, compile_abi_decode_ptr_bound_def,
     compile_getelemptr_abi_def, compile_abi_dec_addr_def, comp_bind_def, comp_ignore_bind_def,
     comp_return_def, emit_op_def, emit_void_def, fresh_var_def, fresh_id_def, emit_def,
     emitted_insts_def] >>
@@ -52,14 +52,16 @@ QED
 Theorem abi_valid_dynamic_singleton_trace:
   compile_abi_decode_to_buf dst src opc base_op hi (DecComplex T [(di,32,mem_sz)]) st = ((),final) /\
   dec_info_needs_offset di ==>
-  ?ops middle. abi_decode_singleton_setup dst src opc base_op hi st = (ops,middle) /\
+  ?ops middle.
+    (if opc = MLOAD then abi_decode_memory_singleton_setup dst src base_op hi st
+     else abi_decode_singleton_setup dst src opc base_op hi st) = (ops,middle) /\
     compile_abi_decode_to_buf (SND ops) (FST ops) opc base_op hi di middle = ((),final)
 Proof
-  strip_tac >> qpat_x_assum `compile_abi_decode_to_buf _ _ _ _ _ _ _ = _` mp_tac >>
-  asm_simp_tac bool_ss [abi_decode_dynamic_singleton_phases, comp_bind_def, LET_THM] >>
-  pairarg_tac >> strip_tac >>
-  rename1 `abi_decode_singleton_setup dst src opc base_op hi st = (ops,middle)` >>
-  qexistsl_tac [`ops`, `middle`] >> gvs[]
+  strip_tac >> Cases_on `opc = MLOAD` >> gvs[] >>
+  qpat_x_assum `compile_abi_decode_to_buf _ _ _ _ _ _ _ = _` mp_tac >>
+  asm_simp_tac bool_ss [abi_decode_dynamic_singleton_phases,
+    abi_decode_memory_singleton_phases, comp_bind_def, LET_THM] >>
+  pairarg_tac >> strip_tac >> gvs[] >> metis_tac[]
 QED
 
 Theorem abi_valid_singleton_setup_shape:

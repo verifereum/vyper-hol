@@ -4,7 +4,7 @@ Ancestors
   venomPipelineData venomPipelineDriver venomPipelineRunner venomFnScheduleRunner
   venomFnScheduleRunnerProps unitLabelMap fcgPruning ctorDeployInitcodeAsm
   codegenEncodingWf
-  asmWf asmIR symbolResolve
+  asmWf asmIR symbolResolve asmTableLayout
   finite_map list rich_list
 
 Theorem deploy_fn_pass_runtime_suffix[local]:
@@ -135,15 +135,18 @@ Theorem deploy_runtime_suffix_slice:
     (assemble (pre ++ [AsmDataHeader "runtime_begin"; AsmDataItem bytes;
                       AsmDataHeader "code_end"])) = bytes
 Proof
-  strip_tac >> drule deploy_encoding_total_length >>
-  Cases_on `compute_label_offsets
-    (pre ++ [AsmDataHeader "runtime_begin"; AsmDataItem bytes;
-             AsmDataHeader "code_end"])` >>
-  simp[assemble_def, MAP_APPEND, FLAT_APPEND, encode_inst_def,
-       symbolResolveTheory.asm_inst_size_def, SUM_APPEND] >>
+  qabbrev_tac `section =
+    [AsmDataHeader "runtime_begin"; AsmDataItem bytes; AsmDataHeader "code_end"]` >>
+  qabbrev_tac `prog = pre ++ section` >>
   strip_tac >>
-  qmatch_goalsub_abbrev_tac `DROP _ (prefix ++ bytes)` >>
-  `LENGTH prefix = SUM (MAP asm_inst_size pre)` by
-    gvs[Abbr `prefix`] >>
-  metis_tac[DROP_LENGTH_APPEND]
+  `LENGTH (DROP (SUM (MAP asm_inst_size pre)) (assemble prog)) = LENGTH bytes` by
+    (drule deploy_encoding_total_length >>
+     simp[LENGTH_DROP, Abbr `prog`, Abbr `section`, MAP_APPEND, SUM_APPEND,
+          symbolResolveTheory.asm_inst_size_def]) >>
+  mp_tac (Q.INST [`post` |-> `[]`, `own` |-> `assemble prog`,
+                  `off` |-> `SUM (MAP asm_inst_size pre)`] asm_section_slice) >>
+  impl_tac >-
+    simp[Abbr `prog`, Abbr `section`, encode_inst_def] >>
+  strip_tac >>
+  metis_tac[TAKE_LENGTH_ID]
 QED

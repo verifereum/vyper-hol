@@ -86,6 +86,7 @@ Theorem intcall_stage_list_normal_cut[local]:
     fn_inst_ids_distinct func /\ local_ptrs_reserved cenv si /\
     ((ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
      (!fn inst u. frag_reachable ctx func s fn inst u ==> dalloca_fmp_headroom inst u)) /\
+    ghost_sites_placed ctx G s /\
     (!H. dead_lo_ok H (DF H) lo cenv cx) /\
     (!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at si x) /\
     (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at si x) /\
@@ -173,6 +174,7 @@ Theorem intcall_stage_list_normal_cut[local]:
     (INL hs,mid with gas_obs := tail)) /\
   storage_trace_domain cx st0 mid.storage_trace /\
   gas_path ctx func s (LENGTH marks) (OK t) /\
+  ghost_sites_placed ctx G1 t /\
   (!H. valid_horizon cx st0 H mid.storage_trace ==>
     intcall_args_stage_post (DF,lo,d,ctx,func,cenv,cx,tenv,accs0) ([e],sa,s0,es0,G0,tn0,sm)
       ([flag],[dty],[h],ops,vals,ptys,pflags,pin,clean_words,keep_sites)
@@ -305,6 +307,7 @@ Theorem intcall_stage_list_prefix:
     fn_inst_ids_distinct func /\ local_ptrs_reserved cenv si /\
     ((ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
      (!fn inst u. frag_reachable ctx func s fn inst u ==> dalloca_fmp_headroom inst u)) /\
+    ghost_sites_placed ctx G s /\
     (!H. dead_lo_ok H (DF H) lo cenv cx) /\
     (!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==>
        not_fresh_at si x) /\
@@ -430,9 +433,11 @@ Resume intcall_stage_list_prefix[outcome_bind]:
   drule_then assume_tac contract_inv_singleton_source_modules >>
   `gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       (cx_tops cx) cx st0 (eval_exprs cx [e]) (esi,s,G,tn)
-      (intcall_args_stage_post (DF,lo,d,ctx,func,cenv,cx,tenv,accs0)
-        ([e],sa,s0,es0,G0,tn0,sm)
-        ([flag],[dty],[h],ops,vals,ptys,pflags,pin,clean_words,keep_sites))
+      (\H res ee G1 tn1 t.
+        intcall_args_stage_post (DF,lo,d,ctx,func,cenv,cx,tenv,accs0)
+          ([e],sa,s0,es0,G0,tn0,sm)
+          ([flag],[dty],[h],ops,vals,ptys,pflags,pin,clean_words,keep_sites)
+          H res ee G1 tn1 t /\ ghost_sites_placed ctx G1 t)
       (\H res ee gt r. (?err. res = INR err) /\
         expr_exit res r /\ halt_exit H cx ee res r /\
         (ctx_has_dalloca ctx ==> !s. r = Halt s ==> allocas_below_fmp s))` by
@@ -474,8 +479,14 @@ QED
 Resume intcall_stage_list_prefix[advance]:
   map_every qx_gen_tac [`marks`,`hs`,`mid`,`G1`,`tn1`,`t`] >>
   BETA_TAC >> strip_tac >>
-  qpat_assum `!H. valid_horizon _ _ H _ ==> intcall_args_stage_post _ _ _ H _ _ _ _ _`
-    (mp_then (Pos last) mp_tac intcall_stage_list_normal_cut) >>
+  `valid_horizon cx st0 (storage_trace_horizon mid.storage_trace) mid.storage_trace` by
+    fs[storage_trace_domain_def] >>
+  `ghost_sites_placed ctx G1 t` by
+    (qpat_assum `!H. valid_horizon _ _ H _ ==> _ /\ ghost_sites_placed ctx G1 t`
+       (qspec_then `storage_trace_horizon mid.storage_trace` (drule_then (ACCEPT_TAC o CONJUNCT2)))) >>
+  qpat_assum `!H. valid_horizon _ _ H _ ==> _ /\ ghost_sites_placed ctx G1 t`
+    (mp_then (Pos last) mp_tac intcall_stage_list_normal_cut o
+     CONJUNCT1 o SIMP_RULE bool_ss [IMP_CONJ_THM, FORALL_AND_THM]) >>
   disch_then irule >>
   qpat_assum `gas_path ctx func s (LENGTH marks) (OK t)` (irule_at Any) >>
   qpat_assum `compile_stage_intcall_args _ _ [e] _ _ si = _` (irule_at Any) >>

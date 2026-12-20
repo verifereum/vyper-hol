@@ -1,5 +1,6 @@
 Theory makeSsaCurrentNonDegPlacement
 Ancestors
+  makeSsaCurrentPlacementDefs
   makeSsaCurrentPlacement makeSsaCurrentPlacementCut makeSsaCurrentDefSupport
   makeSsaCurrentAnalysis makeSsaCurrentFrontier makeSsaDefs alist list sorting
 

@@ -1,10 +1,11 @@
 Theory loadElimTemporalStability
 Ancestors
-  loadElimOccurrence loadElimOccurrenceIntervals loadElimTemporalDominance loadElimLastWriter venomWfProps
+  loadElimOccurrence loadElimLastWriter venomWfProps
   loadElimNormalizeAvailability loadElimReachableNormalize loadElimReachableSSA
   simplifyCfgPhiRepair simplifyCfgStruct
   simplifyCfgWfssa venomExecProofs venomWf venomInst list rich_list
   loadElimOccurrenceCoverage mem2varBlockSimHelpers
+  o2RootOccurrence
 
 Theorem le_occ_available_source_crossing:
   wf_function fn /\ fn_inst_wf fn /\ le_reachable_ssa fn /\

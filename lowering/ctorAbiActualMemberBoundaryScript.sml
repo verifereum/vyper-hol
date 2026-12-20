@@ -16,6 +16,10 @@ Theorem ctor_actual_member_setup_narrow:
     (SUM (MAP abi_member_head_size (MAP (vyper_to_abi_type env) pretys)))
     (SUM (MAP (type_memory_bytes ce) pretys)) st = (ops,middle) /\
   eval_operand src initial = SOME (n2w sb) /\ eval_operand dst initial = SOME (n2w d) /\
+  (hi = Lit 0w \/ ?bound. eval_operand hi initial = SOME (n2w bound) /\
+    sb + LENGTH (enc (Tuple (MAP (vyper_to_abi_type env) (pretys ++ ty::tys)))
+      (ListV (preavs ++ av::avs))) <= bound /\ bound < dimword (:256)) /\
+  abi_decoder_operand_live st.cs_next_var hi /\
   abi_decoder_operand_live st.cs_next_var src /\ abi_decoder_operand_live st.cs_next_var dst /\
   middle.cs_next_var <= limit_st.cs_next_var /\ fresh_vars_wrt limit_st initial ==>
   frag_exec ctx st middle (\s. s = initial)
@@ -30,7 +34,8 @@ Theorem ctor_actual_member_setup_narrow:
       t.vs_memory = initial.vs_memory /\ t.vs_allocas = initial.vs_allocas /\
       t.vs_alloca_next = initial.vs_alloca_next) (K F)
 Proof
-  strip_tac >> drule_all ctor_actual_member_setup >>
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  drule_all ctor_actual_member_setup >>
   disch_then (qspec_then `ctx` assume_tac) >>
   irule frag_exec_conseq >> goal_assum (drule_at Any) >> simp[Excl "enc_def"] >>
   rpt strip_tac >>

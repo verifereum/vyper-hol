@@ -2,7 +2,7 @@
 Theory mem2varWitness
 Ancestors
   mem2varDefs mem2varCorrectness mem2varInvariant
-  venomInst venomState venomExecSemantics finite_map words byte list
+  venomInst venomState venomExecSemantics venomExecProofs finite_map words byte list
   vfmTypes
   ptrDiscipline unitTransformDefs venomWf memSafeRun allocaFrontierBound ptrSafeRun ptrOkCheck
   ctxLookupAgree contextRawReachable stepWriteFootprintBase
@@ -315,8 +315,22 @@ Proof
             m2v_witness_blocks_no_error, init_venom_state_def]
 QED
 
-Theorem m2v_witness_stores_dominate[local]:
-  m2v_stores_dominate_loads m2v_witness_access "p"
+Theorem m2v_witness_dominating_stores[local]:
+    !bb load_inst.
+      MEM bb m2v_witness_access.fn_blocks /\
+      MEM load_inst bb.bb_instructions /\
+      (load_inst.inst_opcode = MLOAD \/ load_inst.inst_opcode = RETURN) /\
+      MEM (Var "p") load_inst.inst_operands ==>
+      ?store_bb store_inst.
+        MEM store_bb m2v_witness_access.fn_blocks /\
+        MEM store_inst store_bb.bb_instructions /\
+        store_inst.inst_opcode = MSTORE /\
+        MEM (Var "p") store_inst.inst_operands /\
+        fn_dominates m2v_witness_access store_bb.bb_label bb.bb_label /\
+        (store_bb = bb ==>
+          ?i j. i < j /\ j < LENGTH bb.bb_instructions /\
+                EL i bb.bb_instructions = store_inst /\
+                EL j bb.bb_instructions = load_inst)
 Proof
   EVAL_TAC >> rw[] >> gvs[] >>
   (qexists_tac `mk_inst 3 MSTORE [Var "p"; Lit 7w] []` >>
@@ -325,6 +339,47 @@ Proof
    qexists_tac `3`)
   >- (qexists_tac `5` >> EVAL_TAC) >>
   qexists_tac `7` >> EVAL_TAC
+QED
+
+Theorem m2v_dominating_store_on_all_paths[local]:
+  !fn bb load_inst ao store_bb store_inst.
+    wf_function fn /\ MEM bb fn.fn_blocks /\
+    MEM store_bb fn.fn_blocks /\ MEM store_inst store_bb.bb_instructions /\
+    store_inst.inst_opcode = MSTORE /\
+    MEM (Var ao) store_inst.inst_operands /\
+    fn_dominates fn store_bb.bb_label bb.bb_label /\
+    (store_bb = bb ==>
+       ?i j. i < j /\ j < LENGTH bb.bb_instructions /\
+             EL i bb.bb_instructions = store_inst /\
+             EL j bb.bb_instructions = load_inst) ==>
+    writes_on_all_paths
+      (\st. st.inst_opcode = MSTORE /\ MEM (Var ao) st.inst_operands)
+      fn bb (SOME load_inst)
+Proof
+  simp[writes_on_all_paths_def] >> rpt strip_tac >>
+  Cases_on `store_bb = bb`
+  >- (gvs[] >> disj2_tac >> qexists_tac `i` >> simp[] >>
+      metis_tac[arithmeticTheory.LESS_TRANS]) >>
+  disj1_tac >>
+  `MEM store_bb.bb_label path` by metis_tac[fn_dominates_def] >>
+  `store_bb.bb_label <> bb.bb_label` by metis_tac[same_label_same_block] >>
+  qpat_x_assum `MEM store_bb.bb_label path` mp_tac >>
+  disch_then (strip_assume_tac o REWRITE_RULE [MEM_EL]) >>
+  rename1 `k < LENGTH path` >>
+  qexistsl_tac [`k`, `store_bb`, `store_inst`] >> simp[] >>
+  `LAST path = EL (LENGTH path - 1) path` by
+    (qspec_then `path` mp_tac LAST_EL >> simp[arithmeticTheory.PRE_SUB1]) >>
+  Cases_on `k = LENGTH path - 1` >> gvs[] >> decide_tac
+QED
+
+Theorem m2v_witness_stores_dominate[local]:
+  m2v_stores_dominate_loads m2v_witness_access "p"
+Proof
+  rw[m2v_stores_dominate_loads_def] >>
+  `wf_function m2v_witness_access` by (EVAL_TAC >> rw[] >> gvs[]) >>
+  mp_tac (Q.SPECL [`bb`, `load_inst`] m2v_witness_dominating_stores) >>
+  simp[] >> strip_tac >>
+  irule m2v_dominating_store_on_all_paths >> metis_tac[]
 QED
 
 (* This successful promotion also meets the full source entry contract;

@@ -17,6 +17,11 @@ Definition abi_decode_ptr_window_def:
     (!i. w2n b <= i /\ i < w2n b+n ==> i NOTIN tn.t_mem)
 End
 
+Definition abi_decode_end_operand_def:
+  abi_decode_end_operand G tn src hi <=>
+    op_prov G hi = op_prov G src /\ op_taint tn hi = {}
+End
+
 (* A window is insensitive to writes outside it, even when taint elsewhere
    changes.  It can be used for the source and for earlier output members. *)
 Theorem abi_decode_ptr_window_frame:

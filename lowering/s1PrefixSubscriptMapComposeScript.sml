@@ -73,6 +73,7 @@ Theorem mapping_subscript_children_prefix:
   (!ex. P (INR ex) ==>
      expr_map_res_ok (INR ex : eval_result + exception) /\
      expr_res_ok (INR ex : value + exception)) /\
+  ghost_sites_placed ctx G0 s0 /\
   return_buf_frame d cenv sa s0 /\ alloca_history func s0 /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp s0) /\
   (!fn inst s. frag_reachable ctx func s0 fn inst s ==> dalloca_fmp_headroom inst s) /\

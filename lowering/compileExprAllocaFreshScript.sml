@@ -1165,8 +1165,9 @@ Theorem alloca_suffix_decode_dyn_elem_ptr[local]:
   alloca_suffix k a
     (SND (compile_abi_decode_dyn_elem_ptr opc bop es sd hi asz a))
 Proof
-  strip_tac >> Cases_on `hi = Lit 0w` >>
-  simp[compile_abi_decode_dyn_elem_ptr_def, comp_ignore_bind_def] >>
+  strip_tac >> Cases_on `hi = Lit 0w` >> Cases_on `opc = MLOAD` >>
+  simp[compile_abi_decode_dyn_elem_ptr_def, compile_abi_decode_ptr_bound_def,
+       comp_ignore_bind_def] >>
   rpt (rpt strip_tac >> simp[] >> irule alloca_suffix_bind_floor >>
        simp[alloca_suffix_dec_addr, alloca_suffix_decode_range,
             alloca_suffix_emit_op, alloca_suffix_emit_void,
@@ -1190,7 +1191,8 @@ Theorem alloca_suffix_getelemptr_abi[local]:
     (SND (compile_getelemptr_abi src dyn off opc bop hi a))
 Proof
   strip_tac >> Cases_on `dyn` >> Cases_on `hi = Lit 0w` >>
-  simp[compile_getelemptr_abi_def, comp_ignore_bind_def] >>
+  simp[compile_getelemptr_abi_def, compile_abi_decode_ptr_bound_def,
+       comp_ignore_bind_def] >>
   rpt (rpt strip_tac >> simp[] >> irule alloca_suffix_bind_floor >>
        simp[alloca_suffix_dec_addr, alloca_suffix_emit_op,
             alloca_suffix_emit_void, alloca_suffix_return])
@@ -1227,8 +1229,9 @@ QED
 
 Resume alloca_suffix_decode_family[bytes]:
   rpt gen_tac >> strip_tac >> Cases_on `hi = Lit 0w` >>
-  Cases_on `bop = Lit 0w` >>
-  simp[Once compile_abi_decode_to_buf_def, comp_ignore_bind_def] >>
+  Cases_on `opc = MLOAD` >>
+  simp[Once compile_abi_decode_to_buf_def, compile_abi_decode_end_check_def,
+       comp_ignore_bind_def] >>
   rpt (rpt strip_tac >> simp[] >> irule alloca_suffix_bind_floor >>
        simp[alloca_suffix_decode_copy, alloca_suffix_dec_addr, alloca_suffix_decode_range,
             alloca_suffix_emit_op, alloca_suffix_emit_void,
@@ -1237,11 +1240,12 @@ QED
 
 Resume alloca_suffix_decode_family[dyn]:
   rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
-  Cases_on `hi = Lit 0w` >>
+  Cases_on `hi = Lit 0w` >> Cases_on `opc = MLOAD` >>
   rename1 `DecDynArray info asz msz dynb maxn` >>
   Cases_on `~dynb /\ ~dec_info_needs_clamp info` >>
   gvs[] >>
-  simp[Once compile_abi_decode_to_buf_def, comp_ignore_bind_def] >>
+  simp[Once compile_abi_decode_to_buf_def, compile_abi_decode_end_check_def,
+       comp_ignore_bind_def] >>
   rpt (rpt strip_tac >> simp[] >> irule alloca_suffix_bind_floor >>
        simp[alloca_suffix_decode_copy, alloca_suffix_dec_addr, alloca_suffix_decode_range,
             alloca_suffix_alloc_buffer, alloca_suffix_emit_op,
@@ -1250,10 +1254,11 @@ QED
 
 Resume alloca_suffix_decode_family[complex]:
   rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
-  Cases_on `hi = Lit 0w` >> gvs[] >>
-  simp[Once compile_abi_decode_to_buf_def, comp_ignore_bind_def] >>
+  Cases_on `hi = Lit 0w` >> Cases_on `opc = MLOAD` >> gvs[] >>
+  simp[Once compile_abi_decode_to_buf_def, compile_abi_decode_end_check_def,
+       comp_ignore_bind_def] >>
   rpt (rpt strip_tac >> simp[] >> irule alloca_suffix_bind_floor >>
-       simp[alloca_suffix_decode_range, alloca_suffix_emit_op])
+       simp[alloca_suffix_decode_range, alloca_suffix_emit_op, alloca_suffix_emit_void])
 QED
 
 Resume alloca_suffix_decode_family[elems]:
@@ -1343,7 +1348,7 @@ Proof
   simp[alloca_suffix_return] >>
   rpt (rpt strip_tac >> simp[] >> irule alloca_suffix_bind_floor >>
        simp[alloca_suffix_alloc_buffer, alloca_suffix_default_return_path,
-            alloca_suffix_return_value_decode,
+            alloca_suffix_return_value_decode, alloca_suffix_emit_op,
             cj 1 alloca_suffix_decode_family, alloca_suffix_return])
 QED
 

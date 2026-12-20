@@ -6,10 +6,11 @@ Ancestors
   makeSsaCurrentSuccessorRelation makeSsaCurrentPrefixTransport
   venomExecSemantics passSimulationDefs simplifyCfgBypassRootedEntry
   makeSsaCurrentCopyPrefixRuntime makeSsaCurrentEntryPrefix list rich_list
+  makeSsaCurrentPlacementDefs
 
 Theorem make_ssa_presort_frame_sim:
   ctx_bisim C C' /\
-  make_ssa_input_ok fn /\ fn_inst_wf fn /\ wf_function fn /\
+  make_ssa_precondition fn /\ fn_inst_wf fn /\ wf_function fn /\
   first_block_no_preds fn /\ first_block_no_phi fn /\
   ir_supply_covers_fn s fn /\ ir_supply_inst_ok s /\
   current_structural_certificate s fn fn' s' A H events /\

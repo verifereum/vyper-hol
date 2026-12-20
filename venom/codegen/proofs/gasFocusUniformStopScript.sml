@@ -1,5 +1,7 @@
 Theory gasFocusUniformStop
 Ancestors gasFocusPlainFrameInitialStatic[qualified] quantHeuristics[qualified,ignore_grammar]
+  dftCreateHaltPrefix[qualified,ignore_grammar]
+  dftGasInvObservationSetup[qualified,ignore_grammar]
   gasFocusJointProgress gasFocusProductionPacketCursorStatic gasFocusPlainEntry
   codegenEntryFacts[qualified] codegenEntrySim fnEntryParams fnFramePrefixStack
   fnPlanPlaceDfsBlock stackPlanGen fnPlanPlaceRevertPostamble
@@ -21,7 +23,7 @@ Ancestors gasFocusPlainFrameInitialStatic[qualified] quantHeuristics[qualified,i
   vfmExecution codegen asmIR
   finite_map list rich_list words arithmetic
   dftGasNativePrefixReplay dftGasInvReachSlice dftRunRel dftPacketCommonOracle
-  dftGasInvExtraction dftGasInvInversion dftGasInvFlexibleTrace dftGasInvFuel
+  dftGasInvExtraction dftGasInvTraceOrder dftGasInvInversion dftGasInvFlexibleTrace dftGasInvFuel
   dftScheduleOrder dftWf sorting
   dftGasInvOracleFrame[qualified] dftGasFromListRestore[qualified]
   venomEffects[qualified] opcodeClass[qualified] oracleExecProps[qualified]
@@ -521,16 +523,6 @@ Proof
   metis_tac[focus_after_params]
 QED
 
-Theorem focus_entry_cursor_phase[local]:
-  entry_frame_plan rp u cpl prog fn entry s ast ra pc_ret rest mem0 /\
-  active_inst fn inst s /\ o1_fn_shape u.cu_context fn ==>
-  (?post. step_inst fuel u.cu_context inst s = OK post) \/
-  (inst.inst_opcode <> PHI /\ ~is_param_opcode inst.inst_opcode)
-Proof
-  rewrite_tac[GSYM entry_frame_plan_reloc_specialize] >>
-  MATCH_ACCEPT_TAC focus_entry_cursor_phase_reloc
-QED
-
 Theorem focus_body_cursor_phase_reloc:
   active_frame_plan_reloc asm_lo rp u cpl prog fn s ast ra rest mem0 /\
   active_inst fn inst s /\ wf_function fn ==>
@@ -545,34 +537,6 @@ Proof
   >- (drule (cj 4 body_plan_inv_static_reloc) >> simp[]) >>
   `bb_well_formed bb` by metis_tac[wf_function_def,lookup_block_MEM] >>
   fs[bb_well_formed_def] >> metis_tac[phi_prefix_not_phi]
-QED
-
-Theorem focus_body_cursor_phase[local]:
-  active_frame_plan rp u cpl prog fn s ast ra rest mem0 /\
-  active_inst fn inst s /\ wf_function fn ==>
-  inst.inst_opcode <> PHI /\ ~is_param_opcode inst.inst_opcode
-Proof
-  rewrite_tac[GSYM active_frame_plan_reloc_specialize] >>
-  MATCH_ACCEPT_TAC focus_body_cursor_phase_reloc
-QED
-
-Theorem focus_frame_cursor_phase[local]:
-  fin IN accepted_finalizers /\
-  (fin = K SOME ==> normal_frame_plan rp u cpl prog entry0 es0
-    (JointConfig stk PG G tn fn inst s oms om hs hist) ast) /\
-  (fin = asm_opt_finalizer ==> normal_frame_symbolic_plan env rp u cpl prog vs0 es0
-    (JointConfig stk PG G tn fn inst s oms om hs hist) ast ss) /\
-  active_inst fn inst s /\ o1_fn_shape u.cu_context fn ==>
-  (?post. step_inst fuel u.cu_context inst s = OK post) \/
-  (inst.inst_opcode <> PHI /\ ~is_param_opcode inst.inst_opcode)
-Proof
-  disch_then (map_every assume_tac o CONJUNCTS) >>
-  `wf_function fn` by fs[o1_fn_shape_def] >>
-  `fin = K SOME \/ fin = asm_opt_finalizer` by fs[accepted_finalizers_def] >>
-  pop_assum strip_assume_tac >>
-  fs[normal_frame_plan_def,normal_frame_symbolic_plan_def,
-     active_frame_symbolic_plan_def,entry_frame_symbolic_plan_def] >>
-  metis_tac[focus_entry_cursor_phase,focus_body_cursor_phase,active_frame_plan_def]
 QED
 
 (* For a branch only the condition is evaluated; its destination labels
@@ -713,8 +677,7 @@ Theorem focus_joint_selectable_stop_or_guards_at[local]:
     (inst9.inst_opcode <> INVOKE /\ ~is_terminator inst9.inst_opcode ==>
       source_memory_reads_disjoint cpl inst9 s9 /\
       context_source_memory_writes_disjoint cpl inst9 s9) /\
-    (fin = asm_opt_finalizer ==>
-      !dst x sz src off.
+    (!dst x sz src off.
         inst9.inst_opcode = CODECOPY /\ inst9.inst_operands = [dst; Var x; sz] /\
         code_end_var fn9 x /\ eval_operand (Var x) s9 = SOME src /\
         FLOOKUP asm_lo "code_end" = SOME off ==>
@@ -732,13 +695,20 @@ Theorem focus_joint_selectable_stop_or_guards_at[local]:
      inst8.inst_opcode = INVOKE \/ is_terminator inst8.inst_opcode) /\
     ((inst9 = inst8 /\ inst8.inst_opcode <> INVOKE /\
        ((?u. step_inst fuel C8 inst8 s8 = Halt u) \/
-        (?ex u. step_inst fuel C8 inst8 s8 = Abort ex u))) \/
+        (?ex u. step_inst fuel C8 inst8 s8 = Abort ex u)) /\
+       ((?u. step_inst 0 C9 inst9 s9 = Halt u) \/
+        (?ex u. step_inst 0 C9 inst9 s9 = Abort ex u)) /\
+       ~in_revert_forward fn9 s9 /\
+       visit_memory_guard cpl inst9 s9 /\
+       (!dst x sz src off.
+           inst9.inst_opcode = CODECOPY /\ inst9.inst_operands = [dst; Var x; sz] /\
+           code_end_var fn9 x /\ eval_operand (Var x) s9 = SOME src /\
+           FLOOKUP asm_lo "code_end" = SOME off ==>
+           w2n (src - n2w off) < dimword (:256) DIV 2) /\
+       active_inst fn9 inst9 s9) \/
      in_revert_forward fn9 s9 \/
-     (inst9.inst_opcode <> INVOKE /\ ~is_terminator inst9.inst_opcode /\
-      (~source_memory_reads_disjoint cpl inst9 s9 \/
-       ~context_source_memory_writes_disjoint cpl inst9 s9)) \/
-     (fin = asm_opt_finalizer /\
-      ?dst x sz src off.
+     (inst9.inst_opcode <> INVOKE /\ ~visit_memory_guard cpl inst9 s9) \/
+     (?dst x sz src off.
         inst9.inst_opcode = CODECOPY /\ inst9.inst_operands = [dst; Var x; sz] /\
         code_end_var fn9 x /\ eval_operand (Var x) s9 = SOME src /\
         FLOOKUP asm_lo "code_end" = SOME off /\
@@ -759,8 +729,11 @@ Proof
   qmatch_goalsub_abbrev_tac `~in_revert_forward fn9 s9 /\ spill /\ opt /\ rest` >>
   qabbrev_tac `gate = (inv_memory_observation inst8.inst_opcode \/ is_fallible inst8 \/
     inst8.inst_opcode = INVOKE \/ is_terminator inst8.inst_opcode)` >>
-  Cases_on `~in_revert_forward fn9 s9 /\ spill /\ opt`
-  >- (qpat_x_assum `~in_revert_forward fn9 s9 /\ spill /\ opt` strip_assume_tac >>
+  qabbrev_tac `mem_ok = (inst9.inst_opcode = INVOKE \/ visit_memory_guard cpl inst9 s9)` >>
+  Cases_on `~in_revert_forward fn9 s9 /\ mem_ok /\ opt`
+  >- (qpat_x_assum `~in_revert_forward fn9 s9 /\ mem_ok /\ opt`
+        (map_every assume_tac o CONJUNCTS) >>
+      `spill` by fs[Abbr `mem_ok`, Abbr `spill`, visit_memory_guard_def] >>
       Cases_on `inst9.inst_opcode = INVOKE`
       >- (`gate` by (qpat_x_assum `inst9 = inst8 \/ _` strip_assume_tac >> gvs[Abbr `gate`]) >>
           simp[Abbr `rest`] >> metis_tac[]) >>
@@ -768,7 +741,15 @@ Proof
       disch_then (qspec_then `fuel`
         (DISJ_CASES_THEN2 assume_tac (DISJ_CASES_THEN2 assume_tac assume_tac)))
       >- simp[Abbr `rest`]
-      >- (simp[Abbr `gate`] >> metis_tac[]) >>
+      >- (qpat_x_assum `inst9 = inst8 /\ _` (map_every assume_tac o CONJUNCTS) >>
+          `visit_memory_guard cpl inst9 s9` by fs[Abbr `mem_ok`] >>
+          `(?u. step_inst 0 C9 inst9 s9 = Halt u) \/
+           (?ex u. step_inst 0 C9 inst9 s9 = Abort ex u)` by
+            (drule_all focus_joint_cursor_native_result >>
+             disch_then (qspec_then `fuel` mp_tac) >>
+             Cases_on `step_inst fuel C8 inst8 s8` >>
+             Cases_on `step_inst 0 C9 inst9 s9` >> fs[stateEquivTheory.lift_result_def]) >>
+          simp[Abbr `gate`, Abbr `opt`] >> metis_tac[]) >>
       `gate` by
         (spose_not_then assume_tac >>
          `ctx_labels_bound C9 s9.vs_labels` by (irule focus_cursor_labels_bound >> metis_tac[]) >>
@@ -783,11 +764,11 @@ Proof
         inst8.inst_opcode = INVOKE \/ is_terminator inst8.inst_opcode)` by
        (qpat_x_assum `~gate` mp_tac >> simp[Abbr `gate`]) >>
      drule_all_then strip_assume_tac focus_ungated_current_guards >>
-     qpat_x_assum `~(~in_revert_forward fn9 s9 /\ spill /\ opt)` mp_tac >>
-     simp[Abbr `spill`,Abbr `opt`]) >>
+     qpat_x_assum `~(~in_revert_forward fn9 s9 /\ mem_ok /\ opt)` mp_tac >>
+     simp[Abbr `mem_ok`, Abbr `opt`, visit_memory_guard_def]) >>
   disj2_tac >> simp[] >>
-  qpat_x_assum `~(~in_revert_forward fn9 s9 /\ spill /\ opt)` mp_tac >>
-  simp[Abbr `spill`,Abbr `opt`,NOT_FORALL_THM] >> metis_tac[]
+  qpat_x_assum `~(~in_revert_forward fn9 s9 /\ mem_ok /\ opt)` mp_tac >>
+  simp[Abbr `mem_ok`, Abbr `opt`, NOT_FORALL_THM] >> metis_tac[]
 QED
 
 Theorem focus_ledger_pairs_snoc[local]:
@@ -980,23 +961,7 @@ Theorem focus_partition_inversion[local]:
   MEM x ys /\ ~MEM y ys
 Proof
   simp[dftSsaPreserveTheory.id_before_append, MEM_FILTER] >>
-  metis_tac[inv_id_before_filter_reflect, id_before_asym]
-QED
-
-Theorem focus_ftrace_unique[local]:
-  !xs s u v. inv_ev_ftrace orc p d ctx xs s u /\
-    inv_ev_ftrace orc p d ctx xs s v ==> u = v
-Proof
-  Induct >> simp[Once inv_ev_ftrace_def] >>
-  simp[Once inv_ev_ftrace_def] >> rpt strip_tac >> gvs[] >>
-  qpat_x_assum `ev_step _ _ _ _ _ _ _ = OK _` mp_tac >>
-  rename1 `ev_step orc p d f ctx inst s = OK a` >> disch_tac >>
-  rename1 `ev_step orc p d g ctx inst s = OK b` >>
-  `ev_step orc p d (f + g) ctx inst s = OK a` by
-    (irule ev_step_fuel_extend >> simp[]) >>
-  `ev_step orc p d (g + f) ctx inst s = OK b` by
-    (irule ev_step_fuel_extend >> simp[]) >>
-  fs[arithmeticTheory.ADD_COMM] >> metis_tac[]
+  metis_tac[dftRunRelTheory.dft_id_before_filter, id_before_asym]
 QED
 
 (* The common list I is the executed intersection in source order.  An
@@ -1047,7 +1012,7 @@ Proof
      rpt gen_tac >> strip_tac >>
      `id_before (pre ++ i::post) x z` by
        (`id_before (pre ++ post) x z` by
-          (irule inv_id_before_filter_reflect >> qexists `\x. MEM x consumed` >>
+          (irule dftRunRelTheory.dft_id_before_filter >> qexists `\x. MEM x consumed` >>
            simp[Abbr `shared`, Abbr `extra`, FILTER_APPEND_DISTRIB]) >>
         fs[dftSsaPreserveTheory.id_before_append, dftScheduleOrderTheory.id_before_cons]) >>
      `id_before (consumed ++ i::later) z x` by simp[dftSsaPreserveTheory.id_before_append] >>
@@ -1062,7 +1027,7 @@ Proof
                dftScheduleOrderTheory.id_before_cons, dft_gas_swap_pair_sym, MEM]) >>
   `is_terminator i.inst_opcode ==> missing = [] /\ extra = []` by
     (strip_tac >> Cases_on `missing` >> Cases_on `extra` >> gvs[dft_gas_swap_pair_def]) >>
-  metis_tac[focus_ftrace_unique]
+  metis_tac[dftCreateHaltPrefixTheory.create_halt_ftrace_unique]
 QED
 
 Theorem focus_terminal_prefix_factor[local]:
@@ -2200,7 +2165,7 @@ Proof
      qpat_assum `body_entry = NONE ==> _` mp_tac >>
      qpat_assum `(IS_SOME body_entry /\ q = _ /\ _) \/ _` mp_tac >>
      POP_ASSUM_LIST (K ALL_TAC) >> Cases_on `body_entry` >> simp[] >>
-     metis_tac[focus_guarded_singleton,dftGasInvMemoryObservationTheory.inv_memory_observation_original,MEM])) >>
+     metis_tac[focus_guarded_singleton,dftGasInvObservationSetupTheory.inv_memory_observation_original,MEM])) >>
   ntac 2 (conj_tac >- first_assum ACCEPT_TAC) >>
   (conj_tac >- (qpat_x_assum `!i ai ds ei qi zi. _` mp_tac >>
     pure_rewrite_tac [pairTheory.pair_CASE_def] >> simp_tac bool_ss [])) >>
@@ -2513,7 +2478,9 @@ Resume focus_same_inventory_terminal_stop[successful_cut]:
     (assume_tac o BETA_RULE o PURE_REWRITE_RULE [pairTheory.pair_CASE_def]) >>
   `rooted_eval fuel C7 levels (root_entry with vs_gas_readings := gcut ++ (gr ++ tail)) =
     (events,OK v)` by
-    (qpat_assum `rooted_eval fuel C7 levels R = (events,OK v)` mp_tac >> simp[Abbr `R`]) >>
+    (qpat_assum `Abbrev (R = _)` (fn ab =>
+       qpat_assum `rooted_eval fuel C7 levels R = (events,OK v)`
+         (ACCEPT_TAC o REWRITE_RULE [REWRITE_RULE [markerTheory.Abbrev_def] ab]))) >>
   drule_all_then strip_assume_tac focus_terminal_native_prefixes >>
   drule_all_then strip_assume_tac focus_terminal_native_row >>
   `dft_fn_rel sf tf` by
@@ -2644,56 +2611,6 @@ Resume focus_same_inventory_terminal_stop[successful_cut]:
 QED
 
 Finalise focus_same_inventory_terminal_stop[local]
-
-(* The completed EVM run bounds the assembly fuel independently of the packet. *)
-Theorem focus_stop_run_budget[local]:
-  o1PipelineCorrect$o1_pipeline rpolicy unit = SOME out /\
-  o1_source_unit_ok unit /\ unit_entry_no_params unit /\
-  unit_defs_reach_uses unit /\ unit_fmp_unsealed unit /\
-  generate_context_plan out.po_unit.cu_context = SOME cpl /\
-  codegen_assembly rpolicy out.po_unit = SOME prog /\ unit_shape_ok out.po_unit /\
-  fin IN accepted_finalizers /\ fin rpolicy prog = SOME prog' /\
-  (fin = asm_opt_finalizer ==>
-     label_flow_ok unit.cu_context /\
-     (!fn inst. MEM fn unit.cu_context.ctx_functions /\ MEM inst (fn_insts fn) ==>
-                ~MEM (Label "code_end") inst.inst_operands) /\
-     EVERY (\ds. EVERY (\di. case di of DataBytes _ => T | DataLabel _ => F)
-                       ds.ds_items) unit.cu_data_segment /\
-     ((?fn inst. MEM fn unit.cu_context.ctx_functions /\
-                 MEM inst (fn_insts fn) /\
-                 MEM (Label "runtime_begin") inst.inst_operands) ==>
-      EXISTS (\ds. ds.ds_label = "runtime_begin") unit.cu_data_segment)) /\
-  vs0.vs_code = assemble prog ++ vs0.vs_data_section /\
-  codegen_asm_entry_rel cpl prog vs0 (entry_asm_state vs0 es0) /\
-  asm_frame_rel_tail [] prog' vs0.vs_data_section es0
-    (entry_asm_state vs0 es0 with as_code := assemble prog' ++ vs0.vs_data_section) es0 /\
-  run_call es0 = SOME (result,final) /\ ~frame_resource_starved es0 result final ==>
-  ?B. !n ast.
-    asm_steps (SND (compute_label_offsets prog)) (build_offset_to_pc prog)
-      prog n (entry_asm_state vs0 es0) = AsmOK ast /\
-    (fin = asm_opt_finalizer ==>
-      ?ss. sym_steps prog (asm_data_env prog vs0.vs_code) n
-        (sym_init (entry_asm_state vs0 es0)) = SymOK ss) ==>
-    n <= B
-Proof
-  strip_tac >>
-  `fin = K SOME \/ fin = asm_opt_finalizer` by fs[accepted_finalizers_def] >>
-  pop_assum strip_assume_tac
-  >- (`prog' = prog` by fs[combinTheory.K_THM] >>
-      `(entry_asm_state vs0 es0 with as_code := assemble prog ++ vs0.vs_data_section) =
-       entry_asm_state vs0 es0` by simp[entry_asm_state_def] >>
-      drule_all_then assume_tac codegen_assembly_frame_prog_ok >>
-      `asm_frame_rel_tail [] prog vs0.vs_data_section es0 (entry_asm_state vs0 es0) es0`
-        by fs[] >>
-      drule_all finalizer_frame_prefix_ready >> metis_tac[]) >>
-  qpat_assum `fin = asm_opt_finalizer ==> _` mp_tac >>
-  (impl_tac >- first_assum ACCEPT_TAC) >> strip_tac >>
-  drule_all_then assume_tac focus_opt_label_flow >>
-  drule_all_then strip_assume_tac focus_opt_static_assembly >>
-  `codegen_ready out.po_unit.cu_context` by
-    (drule_all focus_false_codegen_context >> simp[codegen_context_obligations_def]) >>
-  drule_all focus_finalizer_prefix_bridge >> metis_tac[]
-QED
 
 val progress_callbacks =
   let val fields = strip_conj (lhand (concl focus_joint_progress_for))
@@ -2828,8 +2745,7 @@ Theorem focus_uniform_frontier_for:
   (inst9.inst_opcode <> INVOKE /\ ~is_terminator inst9.inst_opcode ==>
     source_memory_reads_disjoint cpl inst9 s9 /\
     context_source_memory_writes_disjoint cpl inst9 s9) /\
-  (fin = asm_opt_finalizer ==>
-    !dst x sz src off.
+  (!dst x sz src off.
       inst9.inst_opcode = CODECOPY /\ inst9.inst_operands = [dst; Var x; sz] /\
       code_end_var fn9 x /\ eval_operand (Var x) s9 = SOME src /\
       FLOOKUP asm_lo "code_end" = SOME off ==>
@@ -3090,13 +3006,17 @@ Theorem focus_uniform_frontier_for:
       (!F gs tail. N <= F /\ LIST_REL (\slot w. slot = NONE \/ slot = SOME w)
           raw_slots gs ==>
         ?extra. sites = gas_events_blocks F (stage 7) root_sf
-          (root_entry with vs_gas_readings := gs ++ tail) ++ extra)) \/
+          (root_entry with vs_gas_readings := gs ++ tail) ++ extra) /\
+        inst9.inst_opcode <> INVOKE /\
+        ((?u. step_inst 0 (stage 9) inst9 s9 = Halt u) \/ (?ex u. step_inst 0 (stage 9) inst9 s9 = Abort ex u)) /\
+        ~in_revert_forward fn9 s9 /\ visit_memory_guard cpl inst9 s9 /\
+        (!dst x sz src off. inst9.inst_opcode = CODECOPY /\
+            inst9.inst_operands = [dst; Var x; sz] /\ code_end_var fn9 x /\
+            eval_operand (Var x) s9 = SOME src /\ FLOOKUP asm_lo "code_end" = SOME off ==>
+            w2n (src - n2w off) < dimword (:256) DIV 2)) \/
     in_revert_forward fn9 s9 \/
-    (inst9.inst_opcode <> INVOKE /\ ~is_terminator inst9.inst_opcode /\
-     (~source_memory_reads_disjoint cpl inst9 s9 \/
-      ~context_source_memory_writes_disjoint cpl inst9 s9)) \/
-    (fin = asm_opt_finalizer /\
-      ?dst x sz src off. inst9.inst_opcode = CODECOPY /\
+    (inst9.inst_opcode <> INVOKE /\ ~visit_memory_guard cpl inst9 s9) \/
+    (?dst x sz src off. inst9.inst_opcode = CODECOPY /\
         inst9.inst_operands = [dst; Var x; sz] /\ code_end_var fn9 x /\
         eval_operand (Var x) s9 = SOME src /\
         FLOOKUP asm_lo "code_end" = SOME off /\
@@ -3205,17 +3125,24 @@ Resume focus_uniform_frontier_for[search]:
      simp[Abbr `q80`,Abbr `q90`,Abbr `ks0`] >>
      conj_tac >-
        (qpat_assum `?tail. trace_blocks _ _ _ _ _ _ = _::tail`
-          (strip_assume_tac) >> simp[]) >>
+          strip_assume_tac >>
+        qpat_assum `trace_blocks _ _ _ _ _ _ = _::_`
+          (fn trace => simp_tac (srw_ss()) [trace])) >>
      conj_tac >-
-       (simp[Abbr `ms0`,Abbr `es00`] >> IF_CASES_TAC >> simp[] >>
+       (simp_tac (srw_ss()) [Abbr `ms0`,Abbr `es00`] >>
+        POP_ASSUM_LIST (K all_tac) >> IF_CASES_TAC >> simp[] >>
         qid_spec_tac `xs0` >> Induct >> simp[] >>
         gen_tac >> IF_CASES_TAC >> simp[]) >>
      conj_tac >-
        (`FILTER IS_SOME (FLAT ms0) = []` by
-          (simp[Abbr `ms0`] >> IF_CASES_TAC >> simp[] >>
+          (simp_tac (srw_ss()) [Abbr `ms0`] >>
+           POP_ASSUM_LIST (K all_tac) >> IF_CASES_TAC >> simp[] >>
            qid_spec_tac `xs0` >> Induct >> simp[FILTER_APPEND] >>
            gen_tac >> IF_CASES_TAC >> simp[]) >>
-        simp[Abbr `root_entry`]) >>
+        qpat_assum `FILTER IS_SOME (FLAT ms0) = []`
+          (fn empty =>
+            qpat_assum `vs0.vs_gas_readings = gas_readings es0`
+              (fn readings => simp_tac (srw_ss()) [Abbr `root_entry`,empty,readings]))) >>
      qexistsl [`K 0`,`[]`] >> simp[combinTheory.K_THM]) >>
   `!f r. Prefix f r ==> f <= B` by
     (rpt gen_tac >>
@@ -3279,9 +3206,9 @@ Resume focus_uniform_frontier_for[search]:
   disch_then (qspec_then `0` (fn th =>
     qpat_assum `stage 9 = out.po_unit.cu_context`
       (fn eq => assume_tac (ONCE_REWRITE_RULE [GSYM eq] th)))) >>
-  drule_all (Q.INST [`cpl` |-> `cpl`, `fin` |-> `fin`, `asm_lo` |-> `asm_lo`,
+  drule_all (Q.INST [`cpl` |-> `cpl`, `asm_lo` |-> `asm_lo`,
     `fuel` |-> `N-d`] focus_joint_selectable_stop_or_guards_at) >>
-  disch_then (qspecl_then [`fin`,`d`,`cpl`,`asm_lo`,`N`]
+  disch_then (qspecl_then [`d`,`cpl`,`asm_lo`,`N`]
     (DISJ_CASES_THEN2 (map_every assume_tac o CONJUNCTS)
       (CONJUNCTS_THEN2 assume_tac assume_tac)))
   >- suspend "advance" >>
@@ -3353,7 +3280,8 @@ Resume focus_uniform_frontier_for[stop]:
       qpat_assum `dft_focus_packet_rel N _ _ _ _ _ (j,obs)
         acts blocks calls ms_tab es_tab ks_tab rooted_eval p d _ raw_slots sites unused`
         (mp_then Any mp_tac focus_same_inventory_terminal_stop) >>
-      (impl_tac >- (conj_tac >> (simp[]))) >> simp_tac bool_ss []) >>
+      (impl_tac >- (conj_tac >> simp[])) >> simp_tac bool_ss [] >>
+      disch_then (map_every assume_tac o CONJUNCTS) >> asm_rewrite_tac[]) >>
   POP_ASSUM_LIST (K ALL_TAC) >> simp_tac bool_ss [] >> metis_tac[]
 QED
 
@@ -3377,8 +3305,10 @@ Resume focus_uniform_frontier_for[advance]:
         else th
     in mp_tac (specialize th) end) >>
   (impl_tac >- (rpt conj_tac >>
-    (first_assum ACCEPT_TAC ORELSE
-     (qpat_assum `j = LENGTH evs8` (rewrite_tac o single o SYM) >> first_assum ACCEPT_TAC)))) >>
+    FIRST [first_assum ACCEPT_TAC,
+      qpat_assum `j = LENGTH evs8` (rewrite_tac o single o SYM) >> first_assum ACCEPT_TAC,
+      disch_tac >>
+      first_assum ACCEPT_TAC])) >>
   disch_then (qx_choosel_then
     [`ev9`,`q9'`,`n`,`ast'`,`ss'`,`N'`,`raw_slots'`,`sites'`,`unused'`,
      `evs8'`,`qs8'`,`evs9'`,`qs9'`,`current'`,`saved'`,`asm_fuel'`,`j'`,`obs'`,
@@ -3444,8 +3374,7 @@ Resume focus_uniform_frontier_for[ledger]:
             (inst9.inst_opcode <> INVOKE /\ ~is_terminator inst9.inst_opcode ==>
              source_memory_reads_disjoint cpl inst9 s9 /\
              context_source_memory_writes_disjoint cpl inst9 s9) /\
-            (fin = asm_opt_finalizer ==>
-             !dst x sz src off.
+            (!dst x sz src off.
                inst9.inst_opcode = CODECOPY /\ inst9.inst_operands = [dst; Var x; sz] /\
                code_end_var fn9 x /\ eval_operand (Var x) s9 = SOME src /\
                FLOOKUP asm_lo "code_end" = SOME off ==>
@@ -3523,488 +3452,6 @@ Resume focus_uniform_frontier_for[ledger]:
 QED
 
 Finalise focus_uniform_frontier_for
-
-Theorem focus_uniform_frontier:
-  o1PipelineCorrect$o1_pipeline rpolicy unit = SOME out /\
-    o1_source_unit_ok unit /\ unit_entry_no_params unit /\
-    unit_defs_reach_uses unit /\ unit_fmp_unsealed unit /\
-    o1_initial_state_ok vs0 /\ vs0.vs_fmp = vs0.vs_initial_fmp /\
-    code_layout_valid vs0 /\
-    unit_shape_ok out.po_unit /\
-    generate_context_plan out.po_unit.cu_context = SOME cpl /\
-    context_plan_layout_wf cpl /\
-    codegen_assembly rpolicy out.po_unit = SOME prog /\
-    fin IN accepted_finalizers /\ fin rpolicy prog = SOME prog' /\
-    (fin = asm_opt_finalizer ==>
-       label_flow_ok unit.cu_context /\
-       (!fn inst. MEM fn unit.cu_context.ctx_functions /\ MEM inst (fn_insts fn) ==>
-                  ~MEM (Label "code_end") inst.inst_operands) /\
-       EVERY (\ds. EVERY (\di. case di of DataBytes _ => T | DataLabel _ => F)
-                         ds.ds_items) unit.cu_data_segment /\
-       ((?fn inst. MEM fn unit.cu_context.ctx_functions /\
-                   MEM inst (fn_insts fn) /\
-                   MEM (Label "runtime_begin") inst.inst_operands) ==>
-        EXISTS (\ds. ds.ds_label = "runtime_begin") unit.cu_data_segment) /\
-       LENGTH vs0.vs_data_section < dimword (:256) DIV 2) /\
-    (vs0.vs_call_ctx.cc_static ==>
-       !fn inst. MEM fn unit.cu_context.ctx_functions /\ MEM inst (fn_insts fn) ==>
-                 ~MEM (Label "runtime_begin") inst.inst_operands) /\
-    vs0.vs_code = assemble prog ++ vs0.vs_data_section /\
-    codegen_asm_entry_rel cpl prog vs0 (entry_asm_state vs0 es0) /\
-    asm_frame_rel_tail [] prog' vs0.vs_data_section es0
-      (entry_asm_state vs0 es0 with
-        as_code := assemble prog' ++ vs0.vs_data_section) es0 /\
-    unit.cu_context.ctx_entry = SOME nm /\
-    lookup_function nm unit.cu_context.ctx_functions = SOME entryfn /\
-    fn_entry_label entryfn = SOME lbl /\
-    fmp_variant_room (SOME fmp) out.po_unit.cu_context vs0 /\ w2n fmp < 2 ** 254 /\
-    unit_alloca_budget unit.cu_context +
-      32 * ctx_dload_count unit.cu_context <= w2n fmp /\
-    run_call es0 = SOME (result,final) /\
-    ~frame_resource_starved es0 result final /\
-    run_pipeline_stages rpolicy o1_pipeline_spec.ps_pre_walk_stages unit
-      (init_ir_supply unit) = SOME (pre,t) /\
-    pre.cu_context.ctx_entry = SOME nm /\
-    run_callee_first rpolicy o1_fn_passes
-      (fcg_postorder (fcg_analyze pre.cu_context) nm)
-      (prune_unit_fcg_unreachable pre (fcg_analyze pre.cu_context)) t =
-      SOME (out.po_unit,t') /\
-    stage 0 = (prune_unit_fcg_unreachable pre (fcg_analyze pre.cu_context)).cu_context /\
-    stage 9 = out.po_unit.cu_context /\
-    (!k. k < 9 ==> ctx_pass_stage rpolicy (EL k o1_fn_passes) (o1_walk_view rpolicy k)
-      (stage k) (stage (SUC k))) /\
-    (!k. k <= 9 ==> o1_ctx_shape (stage k) /\
-      EVERY (o1_fn_row k) (stage k).ctx_functions) ==>
-    ?raw_slots sites unused N root_sf root_tf root_entry lbl7
-      q80 q90 evs8 qs8 evs9 qs9 schedules current saved asm_fuel ast ss j obs
-      acts blocks calls ms_tab es_tab ks_tab rooted_eval p d
-      stk8 PG8 G8 tn8 fn8 inst8 s8 oms8 om8 hs8 hist8
-      stk9 PG9 G9 tn9 fn9 inst9 s9 oms9 om9 hs9 hist9.
-  0 < N /\
-  root_entry = vs0 with <|vs_prev_bb := NONE; vs_current_bb := lbl7; vs_inst_idx := 0|> /\
-  (stage 7).ctx_entry = SOME nm /\ (stage 8).ctx_entry = SOME nm /\
-  lookup_function nm (stage 7).ctx_functions = SOME root_sf /\
-  lookup_function nm (stage 8).ctx_functions = SOME root_tf /\
-  fn_entry_label root_sf = SOME lbl7 /\ fn_entry_label root_tf = SOME lbl7 /\
-  joint_initial vs0 (stage 8) q80 /\ joint_initial vs0 (stage 9) q90 /\
-  joint_trace vs0 (stage 8) q80 evs8 qs8 (JointConfig stk8 PG8 G8 tn8 fn8 inst8 s8 oms8 om8 hs8 hist8) /\
-  joint_trace vs0 (stage 9) q90 evs9 qs9 (JointConfig stk9 PG9 G9 tn9 fn9 inst9 s9 oms9 om9 hs9 hist9) /\
-  cfg_norm_joint_cursors (stage 8) (stage 9) (schedules,current,saved) (JointConfig stk8 PG8 G8 tn8 fn8
-    inst8 s8 oms8 om8 hs8 hist8) (JointConfig stk9 PG9 G9 tn9 fn9 inst9 s9 oms9 om9 hs9 hist9) /\
-  asm_steps (SND (compute_label_offsets prog)) (build_offset_to_pc prog)
-    prog asm_fuel (entry_asm_state vs0 es0) = AsmOK ast /\
-  (fin = K SOME ==> normal_frame_plan rpolicy out.po_unit cpl prog (vs0 with
-    <|vs_call_entry_fmp := n2w cpl.cp_initial_fmp; vs_return_pc_token := 0w;
-    vs_inst_idx := 0|>) es0 (JointConfig stk9 PG9 G9 tn9 fn9 inst9 s9 oms9 om9 hs9 hist9) ast) /\
-  (fin = asm_opt_finalizer ==>
-    sym_steps prog (asm_data_env prog vs0.vs_code) asm_fuel (sym_init (entry_asm_state vs0 es0)) = SymOK ss /\
-    normal_frame_symbolic_plan (asm_data_env prog vs0.vs_code) rpolicy out.po_unit cpl prog vs0 es0
-      (JointConfig stk9 PG9 G9 tn9 fn9 inst9 s9 oms9 om9 hs9 hist9) ast ss) /\
-  dft_focus_packet_rel N (stage 7) (stage 8) root_sf root_tf root_entry (j,obs)
-    acts blocks calls ms_tab es_tab ks_tab rooted_eval p d (JointConfig stk8 PG8 G8 tn8 fn8 inst8 s8 oms8
-      om8 hs8 hist8) raw_slots sites unused /\
-  j = LENGTH evs8 /\ LENGTH evs8 <= LENGTH evs9 /\ LENGTH (TAKE j (dftGasFromListTraceDefs$trace_blocks []
-    0 N (stage 8) root_tf root_entry)) = j /\
-  j < LENGTH (dftGasFromListTraceDefs$trace_blocks [] 0 N (stage 8) root_tf root_entry) /\ obs =
-    dftGasFromListTraceDefs$trace_gas (TAKE j (dftGasFromListTraceDefs$trace_blocks [] 0 N (stage 8)
-    root_tf root_entry)) /\
-  EL j (dftGasFromListTraceDefs$trace_blocks [] 0 N (stage 8) root_tf root_entry) =
-    ((p,d,inst8.inst_id),fn8,inst8,s8) /\
-  LENGTH raw_slots = LENGTH sites /\
-  PERM (MAP THE (FILTER IS_SOME raw_slots) ++ unused) (gas_readings es0) /\
-  (?align old_cursors old_asm old_sym costs.
-    LENGTH costs = LENGTH evs9 /\ LENGTH old_asm = LENGTH evs9 /\
-    (fin = asm_opt_finalizer ==> LENGTH old_sym = LENGTH evs9) /\
-    align 0 = 0 /\ align (LENGTH evs9) = j /\
-    asm_fuel = SUM costs /\ ast = EL (LENGTH evs9) ((entry_asm_state vs0 es0)::old_asm) /\
-    (fin = asm_opt_finalizer ==> ss = EL (LENGTH evs9) (sym_init (entry_asm_state vs0 es0)::old_sym)) /\
-    LIST_REL (\cost edge. 0 < cost \/
-      (\q. case q of JointConfig stk PG G tn fn inst s oms om hs h =>
-         case lookup_block s.vs_current_bb fn.fn_blocks of
-           NONE => 0
-         | SOME bb => LENGTH bb.bb_instructions - s.vs_inst_idx) (SND edge) <
-      (\q. case q of JointConfig stk PG G tn fn inst s oms om hs h =>
-         case lookup_block s.vs_current_bb fn.fn_blocks of
-           NONE => 0
-         | SOME bb => LENGTH bb.bb_instructions - s.vs_inst_idx) (FST edge))
-      costs (ZIP (TAKE (LENGTH evs9) (q90::qs9),qs9)) /\
-    (!k. k < LENGTH evs9 ==>
-      align k <= j /\
-      (align (SUC k) = align k \/ align (SUC k) = SUC (align k)) /\
-      align (SUC k) <= j /\
-      cfg_norm_joint_cursors (stage 8) (stage 9) (old_cursors k) (EL (align k) (q80::qs8)) (EL k
-        (q90::qs9)) /\
-      asm_steps (SND (compute_label_offsets prog)) (build_offset_to_pc prog)
-        prog (EL k costs) (EL k ((entry_asm_state vs0 es0)::old_asm)) =
-          AsmOK (EL (SUC k) ((entry_asm_state vs0 es0)::old_asm)) /\
-      (fin = asm_opt_finalizer ==>
-        sym_steps prog (asm_data_env prog vs0.vs_code) (EL k costs) (EL k (sym_init (entry_asm_state vs0
-          es0)::old_sym)) =
-          SymOK (EL (SUC k) (sym_init (entry_asm_state vs0 es0)::old_sym))) /\
-      (case ((EL (align k) (q80::qs8)),(EL k (q90::qs9))) of
-        (JointConfig frames8 p8 g8 t8 f8 i8 u8 o8 m8 sh8 oh8,
-         JointConfig stk9 PG9 G9 tn9 fn9 inst9 s9 oms9 om9 hs9 hist9) =>
-          (~in_revert_forward fn9 s9 /\
-  (inst9.inst_opcode <> INVOKE /\ ~is_terminator inst9.inst_opcode ==>
-    source_memory_reads_disjoint cpl inst9 s9 /\
-    context_source_memory_writes_disjoint cpl inst9 s9) /\
-  (fin = asm_opt_finalizer ==>
-    !dst x sz src off.
-      inst9.inst_opcode = CODECOPY /\ inst9.inst_operands = [dst; Var x; sz] /\
-      code_end_var fn9 x /\ eval_operand (Var x) s9 = SOME src /\
-      FLOOKUP (SND (compute_label_offsets prog)) "code_end" = SOME off ==>
-      w2n (src - n2w off) < dimword (:256) DIV 2)) /\ (active_inst fn9 inst9 s9 /\
-  (inst9.inst_opcode = INVOKE ==>
-    ?nm' ops callee args ent.
-      decode_invoke inst9 = SOME (nm',ops) /\
-      lookup_function nm' (stage 9).ctx_functions = SOME callee /\
-      eval_operands ops s9 = SOME args /\ setup_callee callee args s9 = SOME ent) /\
-  (inst9.inst_opcode <> INVOKE ==>
-    (?u. step_inst 0 (stage 9) inst9 s9 = OK u /\ ~u.vs_halted) \/
-    (stk9 <> [] /\ ?ir u. step_inst 0 (stage 9) inst9 s9 = IntRet ir u))) /\
-          (align (SUC k) = SUC (align k) /\ i8.inst_opcode = GAS ==>
-            u8.vs_gas_readings <> [])))) /\
-  (?sf inc entry order res nrest bb bt ps xs ys rho in_state h0
-      body_entry count front closed brest.
-      FLOOKUP acts p = SOME (sf,fn8,inc,entry,order,res,nrest) /\
-      FLOOKUP blocks (p,d) =
-        SOME (bb,bt,ps,xs,ys,rho,in_state,h0,body_entry,count,front,closed,brest) /\
-      get_instruction bt s8.vs_inst_idx = SOME inst8 /\
-      ?q z src_inst cuts levels Mcut Ecut Kcut mr er kr.
-        src_inst = EL (LENGTH z)
-          (DROP (phi_prefix_length bb.bb_instructions) bb.bb_instructions) /\
-        ((IS_SOME body_entry /\ LENGTH ps <= s8.vs_inst_idx /\
-          s8.vs_inst_idx - LENGTH ps < LENGTH rho /\
-          q = EL (s8.vs_inst_idx - LENGTH ps) rho /\ q < LENGTH xs /\
-          (p <> p \/ d <> d \/ s8 <> s8 \/
-            (EVERY (\i. ~is_terminator i.inst_opcode) (TAKE q xs) /\
-             (!r. r < q /\ (EL r xs).inst_opcode = INVOKE ==> MEM r (TAKE count rho)))) /\
-          (inv_memory_observation inst8.inst_opcode \/ is_fallible inst8 \/
-             inst8.inst_opcode = INVOKE ==> EL q xs = inst8) /\
-          z = DROP (phi_prefix_length bb.bb_instructions) ps ++ TAKE q xs) \/
-         (p = p /\ d = d /\ s8 = s8 /\ body_entry = NONE /\
-          s8.vs_inst_idx < LENGTH ps /\ q = 0 /\
-          z = DROP (phi_prefix_length bb.bb_instructions) (TAKE s8.vs_inst_idx ps))) /\
-        MAP (\(ai,ds,ei,qi,zi). ai) cuts =
-          REVERSE (GENLIST (\i. DROP i p) (SUC (LENGTH p))) /\
-        LENGTH cuts = LENGTH levels /\
-        (!i ai ds ei qi zi.
-          i < LENGTH cuts /\ EL i cuts = (ai,ds,ei,qi,zi) ==>
-          ?sfi tfi inci enti orderi resi nresti bbi bti psi xsi ysi rhoi
-            ini hi bei counti fronti closedi resti later.
-            FLOOKUP acts ai = SOME (sfi,tfi,inci,enti,orderi,resi,nresti) /\
-            FLOOKUP blocks (ai,ei) =
-              SOME (bbi,bti,psi,xsi,ysi,rhoi,ini,hi,bei,counti,fronti,closedi,resti) /\
-            orderi = ds ++ ei::later /\
-            (if SUC i = LENGTH cuts then
-              ai = p /\ ei = d /\ qi = q /\ zi = z
-            else
-              ?cid h b0 done_at_call child_entry ret.
-                EL (SUC i) (MAP (\(aj,djs,ej,qj,zj). aj) cuts) = (ei,cid)::ai /\
-                FLOOKUP calls (ai,ei,cid) =
-                  SOME (qi,h,b0,done_at_call,child_entry,ret) /\
-                qi < LENGTH xsi /\ (EL qi xsi).inst_id = cid /\
-                zi = DROP (phi_prefix_length bbi.bb_instructions) psi ++ TAKE qi xsi /\
-                EVERY (\x. ~is_terminator x.inst_opcode) (TAKE qi xsi) /\
-                (!r. r < qi /\ (EL r xsi).inst_opcode = INVOKE ==>
-                  MEM r done_at_call)) /\
-            EL i levels =
-              (sfi,
-               MAP (\f.
-                 (FST (THE (FLOOKUP blocks (ai,f))),f,
-                  DROP (phi_prefix_length
-                    (FST (THE (FLOOKUP blocks (ai,f)))).bb_instructions)
-                    (FST (THE (FLOOKUP blocks (ai,f)))).bb_instructions)) ds ++
-                 [(bbi,ei,zi)],
-               if SUC i = LENGTH cuts then NONE else SOME (EL qi xsi))) /\
-        Mcut = FLAT (MAP (\(ai,ds,ei,qi,zi).
-          FLAT (MAP (\f. FLAT (THE (FLOOKUP ms_tab (ai,f)))) ds) ++
-          FLAT (TAKE qi (THE (FLOOKUP ms_tab (ai,ei))))) cuts) /\
-        Ecut = FLAT (MAP (\(ai,ds,ei,qi,zi).
-          FLAT (MAP (\f. FLAT (THE (FLOOKUP es_tab (ai,f)))) ds) ++
-          FLAT (TAKE qi (THE (FLOOKUP es_tab (ai,ei))))) cuts) /\
-        Kcut = FLAT (MAP (\(ai,ds,ei,qi,zi).
-          FLAT (MAP (\f. FLAT (THE (FLOOKUP ks_tab (ai,f)))) ds) ++
-          FLAT (TAKE qi (THE (FLOOKUP ks_tab (ai,ei))))) cuts) /\
-        raw_slots = Mcut ++ mr /\ sites = Ecut ++ er /\ (FLAT (MAP (\e. FLAT (THE (FLOOKUP ks_tab
-          ([],e)))) (FST (SND (SND (SND (SND (THE (FLOOKUP acts []))))))))) = Kcut ++ kr /\
-        LENGTH Mcut = LENGTH Ecut /\ LENGTH Mcut = LENGTH Kcut /\
-        (!F gs tail.
-          N <= F /\
-          LIST_REL (\slot w. slot = NONE \/ slot = SOME w) Mcut gs ==>
-          (?extra. Ecut = FST (rooted_eval F (stage 7) levels
-            (root_entry with vs_gas_readings := gs ++ tail)) ++ extra) /\
-          (case SND (rooted_eval F (stage 7) levels (root_entry with vs_gas_readings := gs ++ tail)) of
-            OK u =>
-              FST (rooted_eval F (stage 7) levels
-                (root_entry with vs_gas_readings := gs ++ tail)) = Ecut /\
-              u.vs_gas_readings = tail /\
-              (?before after.
-                dftGasFromListTraceDefs$trace_blocks [] 0 F (stage 7) root_sf
-                  (root_entry with vs_gas_readings := gs ++ tail) =
-                  before ++ [((p,d,(EL (LENGTH z)
-                    (DROP (phi_prefix_length bb.bb_instructions)
-                      bb.bb_instructions)).inst_id),sf,
-                    EL (LENGTH z) (DROP (phi_prefix_length bb.bb_instructions)
-                      bb.bb_instructions),u)] ++ after /\
-                dftGasFromListTraceDefs$trace_gas before = ZIP (Kcut,gs)) /\
-              (!tail'. rooted_eval F (stage 7) levels
-                (root_entry with vs_gas_readings := gs ++ tail') =
-                  (Ecut,OK (u with vs_gas_readings := tail'))) /\
-              (body_entry = NONE ==>
-                u with vs_gas_readings := s8.vs_gas_readings = s8) /\
-              (p = p /\ d = d /\ IS_SOME body_entry /\
-               inv_memory_observation inst8.inst_opcode /\ EL q xs = inst8 ==>
-                (!op. MEM op inst8.inst_operands ==>
-                  eval_operand op u = eval_operand op s8) /\
-                u.vs_initial_fmp = s8.vs_initial_fmp)
-          | stopped =>
-              run_blocks F (stage 7) root_sf
-                (root_entry with vs_gas_readings := gs ++ tail) = stopped /\
-              gas_events_blocks F (stage 7) root_sf
-                (root_entry with vs_gas_readings := gs ++ tail) =
-                  FST (rooted_eval F (stage 7) levels
-                    (root_entry with vs_gas_readings := gs ++ tail)))) /\
-        (!F gs tail n u.
-          N <= F /\ LIST_REL (\slot w. slot = NONE \/ slot = SOME w) Mcut gs /\
-          LENGTH Mcut < n /\
-          mem_inv (\ctx src_fn src_inst src_state.
-            gas_cut n (root_entry with vs_gas_readings := gs ++ tail) src_state ==>
-              static_mem_ok cpl.cp_max_static_eom ctx src_fn src_inst src_state)
-            (stage 7) (root_entry with vs_gas_readings := gs ++ tail) /\
-          rooted_eval F (stage 7) levels (root_entry with vs_gas_readings := gs ++ tail) =
-            (Ecut,OK u) ==>
-          static_mem_ok cpl.cp_max_static_eom (stage 7) sf src_inst u /\
-          (~in_revert_forward fn8 s8 ==> ~in_revert_forward sf u) /\
-          (inv_memory_observation src_inst.inst_opcode ==>
-            (!op. MEM op src_inst.inst_operands ==> eval_operand op u = eval_operand op s8) /\
-            u.vs_initial_fmp = s8.vs_initial_fmp))) /\
-  (!h. h < j ==>
-    ?a e tf inst visit_state stk PG G tn oms om hs hist.
-      EL h (TAKE j (dftGasFromListTraceDefs$trace_blocks [] 0 N (stage 8) root_tf root_entry)) =
-        ((a,e,inst.inst_id),tf,inst,visit_state) /\
-      EL h (q80::qs8) = JointConfig stk PG G tn tf inst visit_state oms om hs hist /\
-      ?sf inc entry order res nrest bb bt ps xs ys rho in_state h0
-        body_entry count front closed brest.
-        FLOOKUP acts a = SOME (sf,tf,inc,entry,order,res,nrest) /\
-        FLOOKUP blocks (a,e) =
-          SOME (bb,bt,ps,xs,ys,rho,in_state,h0,body_entry,count,front,closed,brest) /\
-        get_instruction bt visit_state.vs_inst_idx = SOME inst /\
-        ((inv_memory_observation inst.inst_opcode \/ is_fallible inst \/
-          inst.inst_opcode = INVOKE) /\ ~in_revert_forward tf visit_state ==>
-          ?q z src_inst cuts levels Mcut Ecut Kcut mr er kr.
-            src_inst = EL (LENGTH z)
-              (DROP (phi_prefix_length bb.bb_instructions) bb.bb_instructions) /\
-            ((IS_SOME body_entry /\ LENGTH ps <= visit_state.vs_inst_idx /\
-              visit_state.vs_inst_idx - LENGTH ps < LENGTH rho /\
-              q = EL (visit_state.vs_inst_idx - LENGTH ps) rho /\ q < LENGTH xs /\
-              (a <> p \/ e <> d \/ visit_state <> s8 \/
-                (EVERY (\i. ~is_terminator i.inst_opcode) (TAKE q xs) /\
-                 (!r. r < q /\ (EL r xs).inst_opcode = INVOKE ==> MEM r (TAKE count rho)))) /\
-              (inv_memory_observation inst.inst_opcode \/ is_fallible inst \/
-                 inst.inst_opcode = INVOKE ==> EL q xs = inst) /\
-              z = DROP (phi_prefix_length bb.bb_instructions) ps ++ TAKE q xs) \/
-             (a = p /\ e = d /\ visit_state = s8 /\ body_entry = NONE /\
-              visit_state.vs_inst_idx < LENGTH ps /\ q = 0 /\
-              z = DROP (phi_prefix_length bb.bb_instructions) (TAKE visit_state.vs_inst_idx ps))) /\
-            MAP (\(ai,ds,ei,qi,zi). ai) cuts =
-              REVERSE (GENLIST (\i. DROP i a) (SUC (LENGTH a))) /\
-            LENGTH cuts = LENGTH levels /\
-            (!i ai ds ei qi zi.
-              i < LENGTH cuts /\ EL i cuts = (ai,ds,ei,qi,zi) ==>
-              ?sfi tfi inci enti orderi resi nresti bbi bti psi xsi ysi rhoi
-                ini hi bei counti fronti closedi resti later.
-                FLOOKUP acts ai = SOME (sfi,tfi,inci,enti,orderi,resi,nresti) /\
-                FLOOKUP blocks (ai,ei) =
-                  SOME (bbi,bti,psi,xsi,ysi,rhoi,ini,hi,bei,counti,fronti,closedi,resti) /\
-                orderi = ds ++ ei::later /\
-                (if SUC i = LENGTH cuts then
-                  ai = a /\ ei = e /\ qi = q /\ zi = z
-                else
-                  ?cid h b0 done_at_call child_entry ret.
-                    EL (SUC i) (MAP (\(aj,djs,ej,qj,zj). aj) cuts) = (ei,cid)::ai /\
-                    FLOOKUP calls (ai,ei,cid) =
-                      SOME (qi,h,b0,done_at_call,child_entry,ret) /\
-                    qi < LENGTH xsi /\ (EL qi xsi).inst_id = cid /\
-                    zi = DROP (phi_prefix_length bbi.bb_instructions) psi ++ TAKE qi xsi /\
-                    EVERY (\x. ~is_terminator x.inst_opcode) (TAKE qi xsi) /\
-                    (!r. r < qi /\ (EL r xsi).inst_opcode = INVOKE ==>
-                      MEM r done_at_call)) /\
-                EL i levels =
-                  (sfi,
-                   MAP (\f.
-                     (FST (THE (FLOOKUP blocks (ai,f))),f,
-                      DROP (phi_prefix_length
-                        (FST (THE (FLOOKUP blocks (ai,f)))).bb_instructions)
-                        (FST (THE (FLOOKUP blocks (ai,f)))).bb_instructions)) ds ++
-                     [(bbi,ei,zi)],
-                   if SUC i = LENGTH cuts then NONE else SOME (EL qi xsi))) /\
-            Mcut = FLAT (MAP (\(ai,ds,ei,qi,zi).
-              FLAT (MAP (\f. FLAT (THE (FLOOKUP ms_tab (ai,f)))) ds) ++
-              FLAT (TAKE qi (THE (FLOOKUP ms_tab (ai,ei))))) cuts) /\
-            Ecut = FLAT (MAP (\(ai,ds,ei,qi,zi).
-              FLAT (MAP (\f. FLAT (THE (FLOOKUP es_tab (ai,f)))) ds) ++
-              FLAT (TAKE qi (THE (FLOOKUP es_tab (ai,ei))))) cuts) /\
-            Kcut = FLAT (MAP (\(ai,ds,ei,qi,zi).
-              FLAT (MAP (\f. FLAT (THE (FLOOKUP ks_tab (ai,f)))) ds) ++
-              FLAT (TAKE qi (THE (FLOOKUP ks_tab (ai,ei))))) cuts) /\
-            raw_slots = Mcut ++ mr /\ sites = Ecut ++ er /\ (FLAT (MAP (\e. FLAT (THE (FLOOKUP ks_tab
-              ([],e)))) (FST (SND (SND (SND (SND (THE (FLOOKUP acts []))))))))) = Kcut ++ kr /\
-            LENGTH Mcut = LENGTH Ecut /\ LENGTH Mcut = LENGTH Kcut /\
-            (!F gs tail.
-              N <= F /\
-              LIST_REL (\slot w. slot = NONE \/ slot = SOME w) Mcut gs ==>
-              (?extra. Ecut = FST (rooted_eval F (stage 7) levels
-                (root_entry with vs_gas_readings := gs ++ tail)) ++ extra) /\
-              (case SND (rooted_eval F (stage 7) levels (root_entry with vs_gas_readings := gs ++ tail)) of
-                OK u =>
-                  FST (rooted_eval F (stage 7) levels
-                    (root_entry with vs_gas_readings := gs ++ tail)) = Ecut /\
-                  u.vs_gas_readings = tail /\
-                  (?before after.
-                    dftGasFromListTraceDefs$trace_blocks [] 0 F (stage 7) root_sf
-                      (root_entry with vs_gas_readings := gs ++ tail) =
-                      before ++ [((a,e,(EL (LENGTH z)
-                        (DROP (phi_prefix_length bb.bb_instructions)
-                          bb.bb_instructions)).inst_id),sf,
-                        EL (LENGTH z) (DROP (phi_prefix_length bb.bb_instructions)
-                          bb.bb_instructions),u)] ++ after /\
-                    dftGasFromListTraceDefs$trace_gas before = ZIP (Kcut,gs)) /\
-                  (!tail'. rooted_eval F (stage 7) levels
-                    (root_entry with vs_gas_readings := gs ++ tail') =
-                      (Ecut,OK (u with vs_gas_readings := tail'))) /\
-                  (body_entry = NONE ==>
-                    u with vs_gas_readings := visit_state.vs_gas_readings = visit_state) /\
-                  (a = p /\ e = d /\ IS_SOME body_entry /\
-                   inv_memory_observation inst.inst_opcode /\ EL q xs = inst ==>
-                    (!op. MEM op inst.inst_operands ==>
-                      eval_operand op u = eval_operand op visit_state) /\
-                    u.vs_initial_fmp = visit_state.vs_initial_fmp)
-              | stopped =>
-                  run_blocks F (stage 7) root_sf
-                    (root_entry with vs_gas_readings := gs ++ tail) = stopped /\
-                  gas_events_blocks F (stage 7) root_sf
-                    (root_entry with vs_gas_readings := gs ++ tail) =
-                      FST (rooted_eval F (stage 7) levels
-                        (root_entry with vs_gas_readings := gs ++ tail)))) /\
-            (!F gs tail n u.
-              N <= F /\ LIST_REL (\slot w. slot = NONE \/ slot = SOME w) Mcut gs /\
-              LENGTH Mcut < n /\
-              mem_inv (\ctx src_fn src_inst src_state.
-                gas_cut n (root_entry with vs_gas_readings := gs ++ tail) src_state ==>
-                  static_mem_ok cpl.cp_max_static_eom ctx src_fn src_inst src_state)
-                (stage 7) (root_entry with vs_gas_readings := gs ++ tail) /\
-              rooted_eval F (stage 7) levels (root_entry with vs_gas_readings := gs ++ tail) =
-                (Ecut,OK u) ==>
-              static_mem_ok cpl.cp_max_static_eom (stage 7) sf src_inst u /\
-              ~in_revert_forward sf u /\
-              (inv_memory_observation src_inst.inst_opcode ==>
-                (!op. MEM op src_inst.inst_operands ==> eval_operand op u = eval_operand op visit_state) /\
-                u.vs_initial_fmp = visit_state.vs_initial_fmp)))) /\
-  ((?r r8. step_inst (N-d) (stage 8) inst8 s8 = r /\
-      r8 = (case r of OK u => Halt u | other => other) /\
-      ((?u. r = OK u /\ u.vs_halted) \/ (?u. r = Halt u) \/
-       (?ex u. r = Abort ex u)) /\
-      inst8.inst_opcode <> INVOKE /\
-      run_blocks N (stage 8) root_tf root_entry = r8 /\
-      (!F gs tail. N <= F /\ LIST_REL (\slot w. slot = NONE \/ slot = SOME w)
-          raw_slots gs ==>
-        ?extra. sites = gas_events_blocks F (stage 7) root_sf
-          (root_entry with vs_gas_readings := gs ++ tail) ++ extra)) \/
-    in_revert_forward fn9 s9 \/
-    (inst9.inst_opcode <> INVOKE /\ ~is_terminator inst9.inst_opcode /\
-     (~source_memory_reads_disjoint cpl inst9 s9 \/
-      ~context_source_memory_writes_disjoint cpl inst9 s9)) \/
-    (fin = asm_opt_finalizer /\
-      ?dst x sz src off. inst9.inst_opcode = CODECOPY /\
-        inst9.inst_operands = [dst; Var x; sz] /\ code_end_var fn9 x /\
-        eval_operand (Var x) s9 = SOME src /\
-        FLOOKUP (SND (compute_label_offsets prog)) "code_end" = SOME off /\
-        ~(w2n (src - n2w off) < dimword (:256) DIV 2)) \/
-    (inst8.inst_opcode = GAS /\ inst9.inst_opcode = GAS /\ s8.vs_gas_readings = []) \/
-    (inst9.inst_opcode = INVOKE /\
-     ~(?callee_name ops callee args ent.
-        decode_invoke inst9 = SOME (callee_name,ops) /\
-        lookup_function callee_name (stage 9).ctx_functions = SOME callee /\
-        eval_operands ops s9 = SOME args /\ setup_callee callee args s9 = SOME ent)) \/
-    (inst9.inst_opcode <> INVOKE /\ ?err. step_inst 0 (stage 9) inst9 s9 = Error err))
-Proof
-  disch_then (map_every assume_tac o CONJUNCTS) >>
-  drule_all_then (fn th => assume_tac th >>
-    strip_assume_tac (REWRITE_RULE [codegen_context_obligations_def] th))
-    focus_false_codegen_context >>
-  `fin = asm_opt_finalizer ==> focus_s7_symbolic_context out.po_unit prog` by
-    (disch_tac >> qpat_assum `fin = asm_opt_finalizer ==> label_flow_ok _ /\ _`
-      (fn th => drule_then (map_every assume_tac o CONJUNCTS) th) >>
-     drule_all_then assume_tac focus_opt_label_flow >>
-     drule_all_then strip_assume_tac focus_opt_static_assembly >>
-     asm_rewrite_tac[focus_s7_symbolic_context_def]) >>
-  `vs0.vs_gas_readings = gas_readings es0` by
-    (qpat_assum `asm_frame_rel_tail [] prog' _ _ _ _`
-       (mp_tac o CONJUNCT2 o REWRITE_RULE [asm_frame_rel_tail_def]) >>
-     simp[entry_asm_state_def]) >>
-  rename1 `fmp_variant_room (SOME raw_fmp) _ _` >>
-  `w2n vs0.vs_initial_fmp <= w2n raw_fmp` by fs[fmp_variant_room_def] >>
-  mp_tac (BETA_RULE (Q.INST
-    [`fmp:bytes32` |-> `raw_fmp`, `asm_lo` |-> `SND (compute_label_offsets prog)`,
-     `symbolic` |-> `sym_steps prog (asm_data_env prog vs0.vs_code)`,
-     `frame` |-> `normal_frame_symbolic_plan
-       (asm_data_env prog vs0.vs_code) rpolicy out.po_unit cpl prog vs0 es0`]
-    (INST_TYPE [alpha |-> ``:256``] focus_uniform_frontier_for))) >>
-  `fin = asm_opt_finalizer ==> label_flow_ok unit.cu_context /\
-     (!fn inst. MEM fn unit.cu_context.ctx_functions /\ MEM inst (fn_insts fn) ==>
-        ~MEM (Label "code_end") inst.inst_operands) /\
-     EVERY (\ds. EVERY (\di. case di of DataBytes _ => T | DataLabel _ => F)
-                       ds.ds_items) unit.cu_data_segment /\
-     ((?fn inst. MEM fn unit.cu_context.ctx_functions /\ MEM inst (fn_insts fn) /\
-                  MEM (Label "runtime_begin") inst.inst_operands) ==>
-       EXISTS (\ds. ds.ds_label = "runtime_begin") unit.cu_data_segment)` by
-    (disch_tac >> qpat_assum `fin = asm_opt_finalizer ==> label_flow_ok _ /\ _`
-       (fn th => mp_tac th >> asm_rewrite_tac [] >> metis_tac[])) >>
-  (impl_tac >- suspend "premises") >>
-  disch_then (fn th => BETA_TAC >> ACCEPT_TAC th)
-QED
-
-Resume focus_uniform_frontier[premises]:
-  rpt conj_tac >> TRY (first_assum ACCEPT_TAC >> NO_TAC)
-  >- (MATCH_MP_TAC focus_plain_progress_callback >> rpt conj_tac >> first_assum ACCEPT_TAC)
-  >- (MATCH_MP_TAC focus_plain_gas_callback >> rpt conj_tac >> first_assum ACCEPT_TAC)
-  >- (rpt strip_tac >>
-      `prog' = prog` by fs[combinTheory.K_THM] >>
-      `(entry_asm_state vs0 es0 with as_code := assemble prog ++ vs0.vs_data_section) =
-        entry_asm_state vs0 es0` by simp[entry_asm_state_def] >>
-      `asm_frame_rel_tail [] prog vs0.vs_data_section es0 (entry_asm_state vs0 es0) es0` by fs[] >>
-      irule gasFocusPlainFrameInitialStaticTheory.focus_plain_frame_initial_static >> simp[])
-  >- (rpt strip_tac >> irule normal_frame_symbolic_initial >> simp[focus_s7_symbolic_context_def])
-  >- simp[asmSpliceTheory.sym_steps_def]
-  >- (rpt gen_tac >> strip_tac >> drule_all focus_frame_cursor_phase >>
-      disch_then (qspec_then `fuel` ACCEPT_TAC))
-  >- (drule_all_then ACCEPT_TAC focus_stop_run_budget)
-QED
-
-Finalise focus_uniform_frontier
-
-Theorem focus_plain_frame_projection:
-  fin IN accepted_finalizers /\
-  (fin = K SOME ==> normal_frame_plan rpolicy unit cpl prog entry0 es0
-    (JointConfig stk PG G tn fn inst s oms om hs h) ast) /\
-  (fin = asm_opt_finalizer ==>
-    normal_frame_symbolic_plan env rpolicy unit cpl prog vs0 es0
-      (JointConfig stk PG G tn fn inst s oms om hs h) ast ss) ==>
-  ?ra rest mem0.
-    active_frame_plan_reloc (SND (compute_label_offsets prog))
-      rpolicy unit cpl prog fn s ast ra rest mem0 \/
-    ?entry pc_ret. entry_frame_plan_reloc (SND (compute_label_offsets prog))
-      rpolicy unit cpl prog fn entry s ast ra pc_ret rest mem0
-Proof
-  strip_tac >>
-  `fin = K SOME \/ fin = asm_opt_finalizer` by fs[accepted_finalizers_def] >>
-  pop_assum strip_assume_tac >>
-  fs[normal_frame_plan_def, normal_frame_symbolic_plan_def,
-     active_frame_symbolic_plan_def, entry_frame_symbolic_plan_def,
-     active_frame_plan_reloc_specialize, entry_frame_plan_reloc_specialize] >>
-  metis_tac[active_frame_plan_def]
-QED
 
 Theorem focus_own_frame_projection:
   fin IN accepted_finalizers /\ fin rpolicy prog = SOME prog' /\

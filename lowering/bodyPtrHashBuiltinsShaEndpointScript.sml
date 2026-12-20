@@ -7,8 +7,8 @@ Ancestors bodyPtrHashBuiltinsShaPrefix bodyPtrHashBuiltinsGhostFrame
 
 Theorem hash_bytes_prepare_endpoint:
   !D ctx fn PG G tn s bb x sa len_op sl data_op sm b base cap n d cenv cx es.
-  emit_op MLOAD [Var x] sa = (len_op,sl) /\
-  emit_op ADD [Var x;Lit 32w] sl = (data_op,sm) /\ not_fresh_at sa x /\
+  emit_op ADD [Var x;Lit 32w] sa = (data_op,sl) /\
+  emit_op MLOAD [Var x] sl = (len_op,sm) /\ not_fresh_at sa x /\
   eval_operand (Var x) s = SOME (n2w b) /\
   FLOOKUP G x = SOME (base,cap) /\ base <= b /\ b+32+n <= base+cap /\
   b+32 < dimword (:256) /\ n < dimword (:256) /\ op_taint tn (Var x) = {} /\

@@ -1,5 +1,6 @@
 Theory requestCutPacketVisitGeometry
 Ancestors
+  dftGasInvObservationSetup[qualified,ignore_grammar]
   dftFinitePacket dftDefs dftRunRel dftGasInvMemoryObservation
   contextCodegenRel o1PassContract
   venomInst venomState venomWf venomWfProps simplifyCfgDefs
@@ -107,5 +108,5 @@ Proof
     [`inst = EL t.vs_inst_idx ps`, `EVERY (\i. is_pseudo i.inst_opcode) ps`,
      `t.vs_inst_idx < LENGTH ps`, `inv_memory_observation inst.inst_opcode`] >>
   POP_ASSUM_LIST (K all_tac) >> simp[EVERY_EL] >>
-  metis_tac[inv_memory_observation_nonpseudo]
+  metis_tac[dftGasInvObservationSetupTheory.inv_memory_observation_nonpseudo]
 QED

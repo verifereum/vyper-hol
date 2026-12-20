@@ -1,6 +1,7 @@
 (* Joint Neg simulation: its checked arithmetic suffix. *)
 Theory bodyFullBuiltinWordNeg
 Ancestors
+  gasOriginGhostSitePlacement[qualified]
   bodyFullShadowBodyInv bodyFullSimProjection
   bodyFullGhostFrame bodyFullShared bodyFullPreds bodySimFull bodyFullUnwrapRun
   gasOutcomeFullCompose gasOutcomeFullStmts fragGasSeqPtr fragGasEmitCtrl
@@ -488,6 +489,7 @@ Theorem word_neg_success_ghost_origin:
          op_taint tn' (Var z) = op_taint tn (Var z)) /\
     tn'.t_mem = tn.t_mem /\ tn'.t_stor = tn.t_stor /\
     tn'.t_trans = tn.t_trans /\ tn'.t_imm = tn.t_imm /\
+    (ghost_sites_placed ctx G s ==> ghost_sites_placed ctx G' t) /\
     !H. valid_horizon cx st0 H trace ==>
       gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) []
         (OK (t with vs_inst_idx := s.vs_inst_idx + LENGTH (emitted_insts sa sb)),
@@ -506,6 +508,13 @@ Proof
        FLOOKUP G' z = FLOOKUP G z /\
        op_taint tn' (Var z) = op_taint tn (Var z)` by
     metis_tac[word_neg_ghost_register_frame] >>
+  `ghost_sites_placed ctx G s ==> ghost_sites_placed ctx G' t` by
+    (disch_tac >>
+     qpat_assum `inst_seq_ptr (DF (storage_trace_horizon trace)) _ _ _ _ _ _ _ _ _ _`
+       (mp_tac o MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO]
+         gasOriginGhostSitePlacementTheory.inst_seq_ptr_ghost_sites_placed)) >>
+     drule word_neg_emission >> strip_tac >>
+     simp[mk_inst_def, is_terminator_def]) >>
   qexistsl [`t`, `G'`, `tn'`] >> simp[] >> rpt strip_tac >>
   irule word_neg_ghost_frame >> metis_tac[]
 QED
@@ -528,6 +537,7 @@ Theorem word_neg_continuation_kept[local]:
      (es with gas_obs := gas_explicit marks s0.vs_gas_readings ++ tail) =
      (res,mid with gas_obs := tail)) /\
   storage_trace_domain cx st0 mid.storage_trace /\
+  ghost_sites_placed ctx G1 t /\
   (!H. valid_horizon cx st0 H mid.storage_trace ==>
      ?v. res = INL v /\ expr_post H ctx func cenv cx e es sa s1 s0 mid v x t /\
        expr_store_bound cx (expr_type e) v x t /\
@@ -551,6 +561,7 @@ Theorem word_neg_continuation_kept[local]:
           t.vs_current_bb = sb.cs_current_bb /\ t.vs_inst_idx = LENGTH sb.cs_current_insts /\
           alloca_history func t /\
           (ctx_has_dalloca ctx ==> allocas_below_fmp t) /\
+          ghost_sites_placed ctx G t /\
           s0.vs_alloca_next <= t.vs_alloca_next /\
           ghost_inv_at (DF H) lo d cenv cx ee G tn t /\
           ptr_val_ok cx (expr_type (Builtin (expr_type e) Neg [e])) v op G tn t /\
@@ -614,6 +625,9 @@ Proof
       `mid.scopes = mid.scopes` by simp[] >>
       drule_all word_neg_success_ghost_origin >>
       disch_then (qspecl_then [`explicit`, `PG`] strip_assume_tac) >>
+      `ghost_sites_placed ctx G' t'` by
+        (qpat_assum `ghost_sites_placed ctx G1 t ==> ghost_sites_placed ctx G' t'`
+          (drule_then ACCEPT_TAC)) >>
       irule gas_outcome_full_mods_pure >> reverse conj_tac >- simp[] >>
       qexistsl_tac [`G'`, `mid`, `INL v'`,
         `t' with vs_inst_idx := t.vs_inst_idx + LENGTH (emitted_insts s1 sb)`, `tn'`] >>
@@ -727,6 +741,7 @@ Theorem word_neg_continuation_full:
      (es with gas_obs := gas_explicit marks s0.vs_gas_readings ++ tail) =
      (res,mid with gas_obs := tail)) /\
   storage_trace_domain cx st0 mid.storage_trace /\
+  ghost_sites_placed ctx G1 t /\
   (!H. valid_horizon cx st0 H mid.storage_trace ==>
      ?v. res = INL v /\ expr_post H ctx func cenv cx e es sa s1 s0 mid v x t /\
        expr_store_bound cx (expr_type e) v x t /\
@@ -748,6 +763,7 @@ Theorem word_neg_continuation_full:
           t.vs_current_bb = sb.cs_current_bb /\ t.vs_inst_idx = LENGTH sb.cs_current_insts /\
           alloca_history func t /\
           (ctx_has_dalloca ctx ==> allocas_below_fmp t) /\
+          ghost_sites_placed ctx G t /\
           s0.vs_alloca_next <= t.vs_alloca_next /\
           ghost_inv_at (DF H) lo d cenv cx ee G tn t /\
           ptr_val_ok cx (expr_type (Builtin (expr_type e) Neg [e])) v op G tn t /\
