@@ -246,15 +246,20 @@ caller's own code runs in between (below).
 - The nested case needs the caller's saved snapshot (the state the EVM
   restores if the frame fails) to hold the accounts and transient storage
   of the world the call started from, before any value transfer on entry.
-  Every real call satisfies this; at a root frame the condition is vacuous.
-- A nested frame that fails restores that snapshot, so the contract is
-  back in its starting world, still deployed. The frame's result does not
-  say whether a nested frame succeeded, and the definition does not need
-  to know.
+  The EVM's call instructions save exactly that state, taken just before
+  the value transfer; these theorems take the condition as a hypothesis
+  and do not prove it. At a root frame the condition is vacuous.
+- A nested frame that fails restores that snapshot, so the world's
+  accounts and transient storage are those it started from, and the
+  contract is still deployed. The frame's result does not say whether a
+  nested frame succeeded, and the definition does not need to know.
 - Not covered: between two calls in one transaction the caller's own code
-  runs. That code cannot change this contract's code or storage except by
-  calling it (verifereum proves this in rely form), but composing that
-  with this theorem is not stated here.
+  runs. Code that runs as another account cannot change this contract's
+  code or storage except by calling it (verifereum proves this in rely
+  form). A caller that runs as the contract's own account, as a
+  `DELEGATECALL` or `CALLCODE` caller or a delegated account's code does,
+  can write that storage directly. Either way, composing the caller's
+  code with this theorem is not stated here.
 
 <!-- dossier: thm-e2eModsDeployed-vyper_call_correct_deployed_mods -->
 

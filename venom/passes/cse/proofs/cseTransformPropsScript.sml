@@ -1,6 +1,7 @@
 Theory cseTransformProps
 Ancestors cseDefs availExprDefs passSimulationProps venomInst venomExecSemantics
   venomEffects venomWf venomWfProps passTransform passSharedDefs indexedLists list
+  venomExecProofs[qualified]
 
 Theorem cse_lookup_replay_source:
  (cse_lookup key st inst = SOME src ⇒
@@ -168,24 +169,19 @@ Proof
       cse_inst_control_shape, AllCaseEqs()]
 QED
 
-Theorem cse_phi_observations[local]:
- ∀insts transform.
- (∀inst. (inst.inst_opcode = PHI ⇒ transform inst = inst) ∧
-   ((transform inst).inst_opcode = PHI ⇔ inst.inst_opcode = PHI)) ⇒
- phi_prefix_length (MAP transform insts) = phi_prefix_length insts ∧
- ∀s. eval_phis s (MAP transform insts) = eval_phis s insts
-Proof
- Induct >> simp[phi_prefix_length_def, eval_phis_def] >>
- rpt strip_tac >> Cases_on `h.inst_opcode = PHI` >>
- gvs[phi_prefix_length_def, eval_phis_def]
-QED
-
 Theorem cse_block_phi:
  phi_prefix_length (cse_block_transform cutoff dfg result bb).bb_instructions =
    phi_prefix_length bb.bb_instructions ∧
  ∀s. eval_phis s (cse_block_transform cutoff dfg result bb).bb_instructions =
    eval_phis s bb.bb_instructions
 Proof
- simp[cse_block_transform_def] >> irule cse_phi_observations >>
- simp[cse_inst_control_shape]
+ simp[cse_block_transform_def] >> conj_asm1_tac
+ >- (irule venomExecProofsTheory.phi_prefix_length_eq_by_el_phi >>
+     simp[listTheory.EL_MAP, cse_inst_control_shape]) >>
+ gen_tac >> irule venomExecProofsTheory.eval_phis_same_phi_prefix >> simp[] >>
+ rpt strip_tac >>
+ drule venomExecProofsTheory.phi_prefix_length_el_phi >>
+ `i < LENGTH bb.bb_instructions` by
+   metis_tac[venomExecProofsTheory.phi_prefix_length_le, arithmeticTheory.LESS_LESS_EQ_TRANS] >>
+ simp[listTheory.EL_MAP, cse_inst_control_shape]
 QED

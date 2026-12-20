@@ -4,109 +4,6 @@ Ancestors
   passSimulationDefs dfgAnalysisProps dfAnalyzeWidenDefs dfAnalyzeDefs finite_map
   venomFnInstsProofs list
 
-Definition ao_range_edge_probe_def:
-  ao_range_edge_probe = mk_raw_function "edge_probe"
-    [<| bb_label := "entry"; bb_instructions :=
-       [mk_inst 0 GT [Var "input"; Lit 5w] ["cond"];
-        mk_inst 1 JNZ [Var "cond"; Label "dst"; Label "dst"] []] |>;
-     <| bb_label := "dst"; bb_instructions :=
-       [mk_inst 2 GT [Var "input"; Lit 5w] ["result"];
-        mk_inst 3 STOP [] []] |>]
-End
-
-Definition ao_range_probe_initial_def:
-  ao_range_probe_initial =
-    <| dws_inst := FEMPTY;
-       dws_boundary := FEMPTY |+ ("entry",NONE) |+ ("dst",NONE)
-                             |+ ("entry",SOME FEMPTY);
-       dws_entry := FEMPTY; dws_visits := FEMPTY |>
-End
-
-Definition ao_range_probe_first_def:
-  ao_range_probe_first = ao_range_probe_initial with <|
-      dws_boundary := ao_range_probe_initial.dws_boundary |+ ("entry",SOME FEMPTY);
-      dws_entry := FEMPTY |+ ("entry",SOME FEMPTY);
-      dws_visits := FEMPTY |+ ("entry",1) |>
-End
-
-Definition ao_range_probe_boundary_def:
-  ao_range_probe_boundary = <|
-    dws_inst := FEMPTY;
-    dws_boundary := FEMPTY |+ ("entry",NONE) |+ ("dst",NONE)
-      |+ ("entry",SOME FEMPTY)
-      |+ ("dst",SOME (FEMPTY |+ ("result",VR_Range 0 1)));
-    dws_entry := FEMPTY |+ ("entry",SOME FEMPTY) |+ ("dst",SOME FEMPTY);
-    dws_visits := FEMPTY |+ ("entry",1) |+ ("dst",1) |>
-End
-
-Definition ao_range_probe_changed_def:
-  ao_range_probe_changed lbl old new =
-    (df_widen_boundary NONE new lbl <> df_widen_boundary NONE old lbl \/
-     df_widen_entry NONE new lbl <> df_widen_entry NONE old lbl)
-End
-
-Definition ao_range_probe_result_def:
-  ao_range_probe_result = ao_range_probe_boundary with dws_inst :=
-    FUNION
-      (FEMPTY |+ (("dst",0),SOME FEMPTY)
-        |+ (("dst",1),SOME (FEMPTY |+ ("result",VR_Range 0 1)))
-        |+ (("dst",2),SOME (FEMPTY |+ ("result",VR_Range 0 1))))
-      (FUNION
-        (FEMPTY |+ (("entry",0),SOME FEMPTY)
-          |+ (("entry",1),SOME (FEMPTY |+ ("cond",VR_Range 0 1)))
-          |+ (("entry",2),SOME (FEMPTY |+ ("cond",VR_Range 0 1))))
-        ao_range_probe_boundary.dws_inst)
-End
-
-Definition ao_range_backedge_probe_def:
-  ao_range_backedge_probe = mk_raw_function "backedge_probe"
-    [<| bb_label := "entry"; bb_instructions :=
-       [mk_inst 0 ASSIGN [Lit 7w] ["x"];mk_inst 1 JMP [Label "tail"] []] |>;
-     <| bb_label := "tail"; bb_instructions :=
-       [mk_inst 2 JMP [Label "entry"] []] |>]
-End
-
-Definition ao_range_backedge_initial_def:
-  ao_range_backedge_initial =
-    <| dws_inst := FEMPTY;
-       dws_boundary := FEMPTY |+ ("entry",NONE) |+ ("tail",NONE)
-                             |+ ("entry",SOME FEMPTY);
-       dws_entry := FEMPTY; dws_visits := FEMPTY |>
-End
-
-Definition ao_range_backedge_boundary_def:
-  ao_range_backedge_boundary = ao_range_backedge_initial with <|
-    dws_boundary := ao_range_backedge_initial.dws_boundary |+ ("tail",SOME FEMPTY);
-    dws_entry := FEMPTY |+ ("tail",SOME FEMPTY);
-    dws_visits := FEMPTY |+ ("tail",1) |>
-End
-
-Definition ao_range_backedge_final_def:
-  ao_range_backedge_final = <|
-    dws_inst := FEMPTY;
-    dws_boundary := FEMPTY |+ ("entry",NONE) |+ ("tail",NONE)
-      |+ ("entry",SOME FEMPTY) |+ ("tail",SOME FEMPTY);
-    dws_entry := FEMPTY |+ ("tail",SOME FEMPTY) |+ ("entry",SOME FEMPTY);
-    dws_visits := FEMPTY |+ ("tail",1) |+ ("entry",1) |>
-End
-
-Definition ao_range_backedge_result_def:
-  ao_range_backedge_result = ao_range_backedge_final with dws_inst :=
-    FUNION (FEMPTY |+ (("tail",0),SOME FEMPTY) |+ (("tail",1),SOME FEMPTY))
-      (FUNION (FEMPTY |+ (("entry",0),SOME FEMPTY)
-        |+ (("entry",1),SOME (FEMPTY |+ ("x",VR_Range 7 7)))
-        |+ (("entry",2),SOME (FEMPTY |+ ("x",VR_Range 7 7)))) FEMPTY)
-End
-
-Definition ao_range_external_probe_def:
-  ao_range_external_probe = mk_raw_function "external_probe"
-    [<| bb_label := "entry"; bb_instructions :=
-       [mk_inst 0 JMP [Label "tail"] []] |>;
-     <| bb_label := "tail"; bb_instructions :=
-       [mk_inst 1 JNZ [Var "external";Label "done";Label "entry"] []] |>;
-     <| bb_label := "done"; bb_instructions := [mk_inst 2 STOP [] []] |>]
-End
-
 Definition ao_range_outputs_def:
   ao_range_outputs fn = {v | ?inst. MEM inst (fn_insts fn) /\ MEM v inst.inst_outputs}
 End
@@ -516,18 +413,6 @@ Proof
   qexists `s.vs_vars` >> simp[] >>
   Cases_on `op` >> gvs[venomStateTheory.eval_operand_def,venomStateTheory.lookup_var_def]
 QED
-
-(* Freshly defined inputs separate successor refinement from SSA input availability. *)
-Definition ao_range_defined_probe_def:
-  ao_range_defined_probe op = mk_raw_function "defined_probe"
-    [<| bb_label := "entry"; bb_instructions :=
-       [mk_inst 0 CALLDATALOAD [Lit 0w] ["input"];
-        mk_inst 1 op (if op = ISZERO then [Var "input"] else [Var "input"; Lit 0w]) ["cond"];
-        mk_inst 2 JNZ [Var "cond"; Label "dst"; Label "dst"] []] |>;
-     <| bb_label := "dst"; bb_instructions :=
-       [mk_inst 3 EQ [Var "input"; Lit 0w] ["result"];
-        mk_inst 4 STOP [] []] |>]
-End
 
 Theorem ao_range_source_jnz_distinct:
   !fn inst c t f.

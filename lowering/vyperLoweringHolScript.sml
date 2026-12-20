@@ -32,7 +32,7 @@ Ancestors
   totalBalanceOverflow
   dallocaBlueprintArgs
   dallocaCreateCopy dallocaCreateGeometry
-  createCtorStraightBand createMarkedPath createSizeEdgePC
+  createCtorStraightBand createMarkedPath createSizeEdgePC createSourceOrderProps
   rawCallCalldataPeakMemory
   runtimePeakMemoryBound
   loweringRuntimeAllocationHistory loweringRuntimeRawVariantHistory
@@ -73,6 +73,7 @@ Ancestors
   loweringShapeProps
   runtimeUnitShapeMods ctorDeployShapeMods
   ctorShapeProps ctorUnitShape
+  packagedInternalLiveness
   intCallStep extCallOracleStep intCallLookup intCallCallee intCallResult intCallReturnMem intCallFrame intCallReturn valueCopy
   bodyFullShadowBodyInvLowering
   bodyFullPredsMods

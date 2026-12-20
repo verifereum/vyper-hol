@@ -57,10 +57,10 @@ Proof
   qpat_x_assum `_ = collect_phi_actions _ _ _ _ _ _ _`
     (fn th => assume_tac (SYM th) >> assume_tac (MATCH_MP le_round_blocks (SYM th))) >>
   drule_all LIST_REL_MEM_IMP_R >> strip_tac >> gvs[]
-  >- (drule phis_for_block_member >> strip_tac >>
-      `MEM pa (FST (collect_phi_actions su
-        (MAX (fn_max_inst_id fn) (PRE su.irs_next_inst)) ctx g result original fn))
-      ` by simp[] >> metis_tac[le_collected_phi_inst_wf]) >>
+  >- (rename1 `MEM inst (phis_for_block _ lbl)` >>
+      mp_tac (Q.INST [`m` |-> `MAX (fn_max_inst_id fn) (PRE su.irs_next_inst)`,
+                     `r` |-> `result`] le_phis_for_block_inst_wf) >>
+      simp[EVERY_MEM] >> metis_tac[]) >>
   drule_all LIST_REL_MEM_IMP_R >> strip_tac >> gvs[] >>
   metis_tac[le_inst_preserves_inst_wf]
 QED
