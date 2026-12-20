@@ -58,8 +58,11 @@ Proof
   `execute_configured_fn_pass rp pass unit s f = SOME out` by fs[fn_pass_step_def] >>
   qpat_x_assum `fn_pass_step _ _ _ _ _ _` kall_tac >>
   qpat_x_assum `MEM pass o2_fn_passes` mp_tac >>
-  simp[o2_fn_passes_def] >> strip_tac >>
-  gvs[execute_configured_fn_pass_def, fn_pass_output_def, AllCaseEqs()] >>
+  simp[o2_fn_passes_def] >>
+  disch_then (REPEAT_TCL DISJ_CASES_THEN SUBST_ALL_TAC) >>
+  qpat_x_assum `execute_configured_fn_pass _ _ _ _ _ = SOME out` mp_tac >>
+  simp[NoAsms, execute_configured_fn_pass_def, fn_pass_output_def, AllCaseEqs()] >>
+  strip_tac >> gvs[] >>
   rpt (pairarg_tac >> gvs[fn_pass_output_def]) >>
   fs[scfg_opcode_absence_simplify, scfg_opcode_absence_phi_elim,
      scfg_opcode_absence_affine, scfg_opcode_absence_assign_elim,
