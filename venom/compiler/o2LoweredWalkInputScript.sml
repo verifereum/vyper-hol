@@ -1,12 +1,12 @@
 Theory o2LoweredWalkInput
 Ancestors
   o2LoweredWalkShape o2WalkInputStatements o2WalkInputInvariant
-  o2ForwardingWalkInput o2PassContract unitShapeDefs venomCompilerWf
+  o2ForwardingWalkInput o2PassContract o1PassContract unitShapeDefs venomCompilerWf venomWf
   venomFnScheduleRunner venomInst fcgDefs fcgBridge irSupply
   compileUnit vyperCompiler vyperTypeContract loweringInvokeOriginScratch string list
   loweringParamPrefix paramLayout functionInlinerContract functionInlinerSiteShape
   cfgTransformProps cfgTransform venomFnInstsProofs ASCIInumbers
-  loweringOutputFreshnessScratch
+  loweringOutputFreshnessScratch loweringInvokeIndexScratch ctxLookupAgreeHelpers
 
 val invoke_origin = ``\(unit : compilation_unit).
   unit.cu_context.ctx_entry = SOME (if deploy then "__deploy" else "__entry") /\
@@ -162,4 +162,26 @@ Proof
   qpat_x_assum `_ ==> !func inst v. _` (mp_tac o UNDISCH) >>
   disch_then (qspecl_then [`fn`, `i`, `x`] mp_tac) >>
   simp[]
+QED
+
+Triviality lowered_unit_invoke_outputs_distinct:
+  (if deploy then lower_vyper_deploy_unit_mods mods exps rp runtime_bc
+   else lower_vyper_runtime_unit_mods mods exps rp) = SOME unit /\
+  check_contract deploy layouts addr mods = SOME art /\ exports_ok layouts addr mods exps /\
+  unit_wf unit ==>
+  EVERY (\fn. EVERY (\inst. inst.inst_opcode = INVOKE ==>
+      ALL_DISTINCT inst.inst_outputs) (fn_insts fn))
+    (reachable_ctx unit.cu_context).ctx_functions
+Proof
+  strip_tac >> drule_all o2_lowered_walk_input >> strip_tac >>
+  `wf_invoke_targets (reachable_ctx unit.cu_context)` by
+    (fs[walk_input_invariant_def, o1_ctx_shape_at_def, o1_fn_shape_at_def,
+        wf_invoke_targets_def, fn_invoke_ok_def, EVERY_MEM] >> metis_tac[]) >>
+  simp[EVERY_MEM] >> rpt strip_tac >>
+  qpat_x_assum `wf_invoke_targets _` (strip_assume_tac o REWRITE_RULE [wf_invoke_targets_def]) >>
+  first_x_assum drule_all >> strip_tac >>
+  `?callee. lookup_function lbl (reachable_ctx unit.cu_context).ctx_functions =
+            SOME callee` by metis_tac[ctx_fn_names_def, lookup_function_exists_for_name] >>
+  `decode_invoke inst = SOME (lbl,rest)` by simp[venomExecSemanticsTheory.decode_invoke_def] >>
+  drule_all lowering_module_invoke_outputs_distinct >> simp[]
 QED
