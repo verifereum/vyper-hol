@@ -714,6 +714,54 @@ Proof
   cheat
 QED
 
+(* W across one splice, from a caller allocation: the caller's members stay
+   members, and a callee member of the parameter bound to an argument in
+   the caller's W enters W under the splice's prefix (PARAM becomes a singly
+   defined ASSIGN of the argument).  Distinct ids name the inlined call. *)
+Theorem m2v_write_member_inline_caller:
+  !caller callee site_id ist caller' ist' a ao.
+    wf_function caller /\ fn_inst_wf caller /\
+    wf_function callee /\ fn_inst_wf callee /\ param_layout_ok callee /\
+    ALL_DISTINCT (MAP (\i. i.inst_id) (fn_insts caller)) /\
+    (!j x. MEM j (fn_insts caller) /\
+           (MEM x j.inst_outputs \/ MEM (Var x) j.inst_operands) ==>
+           !s. x <> STRCAT (inline_prefix ist.is_inline_count) s) /\
+    inline_one_site caller callee site_id ist = SOME (caller',ist') /\
+    MEM a (fn_insts caller) /\ a.inst_opcode = ALLOCA /\
+    a.inst_outputs = [ao] ==>
+    (!w. m2v_write_member 0 caller ao w ==> m2v_write_member 0 caller' ao w) /\
+    (!call args k u pinst p w0.
+       MEM call (fn_insts caller) /\ call.inst_id = site_id /\
+       decode_invoke call = SOME (callee.fn_name,args) /\
+       k < LENGTH args /\ EL k args = Var u /\ m2v_write_member 0 caller ao u /\
+       MEM pinst (fn_insts callee) /\ pinst.inst_opcode = PARAM /\
+       param_inst_at k pinst /\ pinst.inst_outputs = [p] /\
+       m2v_write_member 0 callee p w0 ==>
+       m2v_write_member 0 caller' ao
+         (STRCAT (inline_prefix ist.is_inline_count) w0))
+Proof
+  cheat
+QED
+
+(* W across one splice, from a cloned allocation: the image of the callee's
+   W under the splice's prefix. *)
+Theorem m2v_write_member_inline_clone:
+  !caller callee site_id ist caller' ist' a0 ao0 w0.
+    wf_function caller /\ fn_inst_wf caller /\
+    wf_function callee /\ fn_inst_wf callee /\
+    (!j x. MEM j (fn_insts caller) /\
+           (MEM x j.inst_outputs \/ MEM (Var x) j.inst_operands) ==>
+           !s. x <> STRCAT (inline_prefix ist.is_inline_count) s) /\
+    inline_one_site caller callee site_id ist = SOME (caller',ist') /\
+    MEM a0 (fn_insts callee) /\ a0.inst_opcode = ALLOCA /\
+    a0.inst_outputs = [ao0] /\ m2v_write_member 0 callee ao0 w0 ==>
+    m2v_write_member 0 caller'
+      (STRCAT (inline_prefix ist.is_inline_count) ao0)
+      (STRCAT (inline_prefix ist.is_inline_count) w0)
+Proof
+  cheat
+QED
+
 (* The comparison fact across one inline_at_site step.  Clones keep their
    opcodes; a PARAM turned ASSIGN reads an INVOKE argument and a RET or
    RETFMP turned ASSIGN reads a return operand, neither of which a tree
