@@ -3,6 +3,7 @@ Ancestors
   list rich_list compileUnit moduleLowering loweringShapeDefs
   venomInst venomExecSemantics callLayoutDefs functionInlinerContract
   functionInlinerDefs vyperTypeContract loweringInvokeIndexScratch loweringRunnerInsts o2WalkInputStatements venomWf
+  compileEnv vyperAST alist
 
 val lowering_succeeds = ``\deploy mods exps rp runtime_bc unit.
   (if deploy then lower_vyper_deploy_unit_mods mods exps rp runtime_bc
@@ -49,10 +50,32 @@ val lower_vyper_unit_invoke_physical_arity = ``
       LENGTH (rotate_invoke_ops inst.inst_operands) =
       LENGTH (FILTER (\i. is_param_opcode i.inst_opcode) (fn_entry_insts callee))``;
 
+val lower_vyper_unit_invoke_return_origin = ``
+  !deploy mods exps rp runtime_bc unit layouts addr art.
+    ^lowering_succeeds deploy mods exps rp runtime_bc unit /\
+    check_contract deploy layouts addr mods = SOME art /\
+    exports_ok layouts addr mods exps ==>
+    !caller inst nm args callee.
+      MEM caller (reachable_ctx unit.cu_context).ctx_functions /\
+      MEM inst (fn_insts caller) /\ inst.inst_opcode = INVOKE /\
+      decode_invoke inst = SOME (nm,args) /\
+      lookup_function nm (reachable_ctx unit.cu_context).ctx_functions = SOME callee ==>
+      ?src tops vis mut nr raw name formals defaults ret body rc.
+        ALOOKUP mods src = SOME tops /\
+        MEM (FunctionDecl vis mut nr raw name formals defaults ret body) tops /\
+        vis <> External /\ check_function_body_in_mode deploy vis /\
+        function_live layouts addr mods (live_functions layouts addr mods) (src,name) /\
+        nm = internal_fn_label (build_func_ids_mods 0 mods (nsid_to_string (src,name)))
+          (nsid_to_string (src,name)) (MAP SND formals) deploy /\
+        rc = returns_stack_count
+          (\s. MAP (FST o SND) (get_struct_fields (make_struct_fields_map_mods mods) s)) ret /\
+        LENGTH inst.inst_outputs = rc /\ IS_SOME (fn_retpc_param callee) /\
+        EVERY (\r. raw_return_user_arity r = SOME rc) (fn_return_insts callee)``;
+
 val _ =
   if List.all (List.null o free_vars)
        [lower_vyper_unit_invoke_targets_internal, lowering_generators_invoke_targets_internal,
-        lower_vyper_unit_invoke_physical_arity]
+        lower_vyper_unit_invoke_physical_arity, lower_vyper_unit_invoke_return_origin]
   then ()
   else raise Fail "Unexpected free variables in module-list INVOKE statements";
 
