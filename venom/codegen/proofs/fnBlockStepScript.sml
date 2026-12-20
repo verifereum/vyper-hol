@@ -15,6 +15,7 @@ Ancestors
   genFrameSim fnPlanPlace fnPlanCover fnPlanLineage frameRel
   venomExecSemantics fnBlockStepHelpers contextCodegenRel venomExecProofs
   stackOpSim fnBlockBodySteps stackPlanGen blockSimHelpers asmRunBounded
+  fnPlanPlaceRevertPostamble fnPlanPlaceDfsBlock o2UnitShapeDefs
 
 (* run_blocks (SUC fuel) runs the current block with run_block fuel and
    continues with run_blocks fuel from its OK result (run_blocks_unfold);
@@ -36,17 +37,18 @@ Ancestors
    lineage_alias_successor), and the successor run's assembly steps are
    added to the block's (asm_steps_add_ok). *)
 Theorem fn_block_frame_step_resource_at_lo:
-  !safe q fuel rpolicy unit cp prog ctx lo o2pc i fn r liveness dfg cfg ch growth
+  !sh safe q fuel rpolicy unit cp prog ctx lo o2pc i fn r liveness dfg cfg ch growth
    spill_base lbl_ctr fn_ops ps_end bb pred ps ps_dfs block_ops ps_dfs_after
    vs as Inv ra pc_ret rest mem0.
-    (gen_fn_sim_at_reloc safe q fuel \/
-     (lo = SND (compute_label_offsets prog) /\ gen_fn_sim_at safe q fuel)) /\
-    (gen_fn_frame_sim_at_reloc safe q fuel \/
-     (lo = SND (compute_label_offsets prog) /\ gen_fn_frame_sim_at safe q fuel)) /\
-    ctx = unit.cu_context /\ code_labels_agree prog lo /\
-    o2pc = build_offset_to_pc prog /\
+    (gen_fn_sim_at_reloc sh safe q fuel \/
+     (sh = ShapeO1 /\ lo = SND (compute_label_offsets prog) /\
+      o2pc = build_offset_to_pc prog /\ gen_fn_sim_at safe q fuel)) /\
+    (gen_fn_frame_sim_at_reloc sh safe q fuel \/
+     (sh = ShapeO1 /\ lo = SND (compute_label_offsets prog) /\
+      o2pc = build_offset_to_pc prog /\ gen_fn_frame_sim_at safe q fuel)) /\
+    ctx = unit.cu_context /\ code_jump_map_ok prog lo o2pc /\
     generate_context_plan ctx = SOME cp /\
-    codegen_assembly rpolicy unit = SOME prog /\ unit_shape_ok unit /\
+    codegen_assembly rpolicy unit = SOME prog /\ unit_shape_ok_at sh unit /\
     i < LENGTH ctx.ctx_functions /\
     EL i ctx.ctx_functions = fn /\ EL i cp.cp_regions = r /\
     MEM fn.fn_name (fcg_analyze ctx).fcg_reachable /\
@@ -126,7 +128,8 @@ Resume fn_block_frame_step_resource_at_lo[ok]:
      bb.bb_label ps_dfs` by
     (qpat_x_assum `bb.bb_label = _` (fn th => REWRITE_TAC [th]) >>
      first_assum ACCEPT_TAC) >>
-  drule_all block_step_prefix_reloc >> strip_tac >> suspend "body"
+  drule_all block_step_prefix_reloc >>
+  disch_then (qspec_then `o2pc` strip_assume_tac) >> suspend "body"
 QED
 
 Resume fn_block_frame_step_resource_at_lo[body]:
@@ -151,7 +154,7 @@ Resume fn_block_frame_step_resource_at_lo[body]:
      conj_tac
      >- (drule livenessTransferProofsTheory.lookup_block_mem >> simp[]) >>
      metis_tac[listTheory.EL_MEM]) >>
-  mp_tac (Q.SPECL [`safe`, `q`, `fuel`, `rpolicy`, `unit`, `cpl`, `prog`, `ctx`, `lo`,
+  mp_tac (Q.SPECL [`sh`, `safe`, `q`, `fuel`, `rpolicy`, `unit`, `cpl`, `prog`, `ctx`, `lo`,
     `o2pc`, `i`, `fn`, `r`, `liveness`, `dfg`, `cfg`, `ch`, `growth`,
     `spill_base`, `lbl_ctr`, `fn_ops`, `ps_end`, `bb`, `ps`, `h`, `promised`,
     `ps_dfs`, `block_ops`, `ps_dfs_after`, `ps_after`, `prefix_ops`,
@@ -169,7 +172,7 @@ Resume fn_block_frame_step_resource_at_lo[outcomes]:
     cost_le (OPTION_MAP (\F.
       fn_sim_coefficient unit.cu_context prog * (F unit cpl prog + 1)) q) (n + m)` by
     (Cases_on `q` >> simp[cost_le_def] >> rpt strip_tac >>
-     rename1 `gen_fn_sim_at_reloc safe (SOME budget) fuel \/ _` >>
+     rename1 `gen_fn_sim_at_reloc sh safe (SOME budget) fuel \/ _` >>
      qspecl_then [`LENGTH bb.bb_instructions - phi_prefix_length bb.bb_instructions`,
        `context_inst_count ctx`, `LENGTH prog`, `budget unit cpl prog`, `7`]
        mp_tac fn_sim_budget_absorb >>
@@ -205,20 +208,21 @@ QED
 Finalise fn_block_frame_step_resource_at_lo
 
 Theorem fn_block_frame_step_resource_reloc:
-  !safe q fuel. gen_fn_sim_at_reloc safe q fuel /\
-    gen_fn_frame_sim_at_reloc safe q fuel ==>
-    gen_fn_frame_sim_at_reloc safe (OPTION_MAP (\F unit cp prog.
+  !sh safe q fuel. gen_fn_sim_at_reloc sh safe q fuel /\
+    gen_fn_frame_sim_at_reloc sh safe q fuel ==>
+    gen_fn_frame_sim_at_reloc sh safe (OPTION_MAP (\F unit cp prog.
       fn_sim_coefficient unit.cu_context prog * (F unit cp prog + 1)) q) (SUC fuel)
 Proof
   rpt gen_tac >> strip_tac >> rewrite_tac[gen_fn_frame_sim_at_reloc_def] >>
   rpt gen_tac >> strip_tac >>
-  Q.SUBGOAL_THEN `gen_fn_sim_at_reloc safe q fuel \/
-   (lo = SND (compute_label_offsets prog) /\ gen_fn_sim_at safe q fuel)` ASSUME_TAC
+  Q.SUBGOAL_THEN `gen_fn_sim_at_reloc sh safe q fuel \/
+   (sh = ShapeO1 /\ lo = SND (compute_label_offsets prog) /\
+      o2pc = build_offset_to_pc prog /\ gen_fn_sim_at safe q fuel)` ASSUME_TAC
   >- simp[] >>
-  Q.SUBGOAL_THEN `gen_fn_frame_sim_at_reloc safe q fuel \/
-   (lo = SND (compute_label_offsets prog) /\ gen_fn_frame_sim_at safe q fuel)` ASSUME_TAC
+  Q.SUBGOAL_THEN `gen_fn_frame_sim_at_reloc sh safe q fuel \/
+   (sh = ShapeO1 /\ lo = SND (compute_label_offsets prog) /\
+      o2pc = build_offset_to_pc prog /\ gen_fn_frame_sim_at safe q fuel)` ASSUME_TAC
   >- simp[] >>
-  `code_labels_agree prog lo` by simp[] >>
   drule_all fn_block_frame_step_resource_at_lo >>
   simp[body_result_def, optionTheory.OPTION_MAP_COMPOSE, combinTheory.o_DEF]
 QED
@@ -230,22 +234,27 @@ Theorem fn_block_frame_step_resource:
 Proof
   rpt gen_tac >> strip_tac >> rewrite_tac[gen_fn_frame_sim_at_def] >>
   rpt gen_tac >> strip_tac >>
-  Q.SUBGOAL_THEN `gen_fn_sim_at_reloc safe q fuel \/
-   (lo = SND (compute_label_offsets prog) /\ gen_fn_sim_at safe q fuel)` ASSUME_TAC
+  Q.SUBGOAL_THEN `gen_fn_sim_at_reloc ShapeO1 safe q fuel \/
+   (lo = SND (compute_label_offsets prog) /\
+      o2pc = build_offset_to_pc prog /\ gen_fn_sim_at safe q fuel)` ASSUME_TAC
   >- simp[] >>
-  Q.SUBGOAL_THEN `gen_fn_frame_sim_at_reloc safe q fuel \/
-   (lo = SND (compute_label_offsets prog) /\ gen_fn_frame_sim_at safe q fuel)` ASSUME_TAC
+  Q.SUBGOAL_THEN `gen_fn_frame_sim_at_reloc ShapeO1 safe q fuel \/
+   (lo = SND (compute_label_offsets prog) /\
+      o2pc = build_offset_to_pc prog /\ gen_fn_frame_sim_at safe q fuel)` ASSUME_TAC
   >- simp[] >>
-  `code_labels_agree prog lo` by simp[] >>
-  drule_all fn_block_frame_step_resource_at_lo >>
+  `code_jump_map_ok prog lo o2pc` by
+    metis_tac[codegen_assembly_symbols_ok, code_labels_agree_jump_map_ok,
+              code_labels_agree_refl] >>
+  drule_all (REWRITE_RULE [unit_shape_ok_at_o1, IMP_CLAUSES, AND_CLAUSES]
+    (Q.SPEC `ShapeO1` fn_block_frame_step_resource_at_lo)) >>
   simp[body_result_def, optionTheory.OPTION_MAP_COMPOSE, combinTheory.o_DEF]
 QED
 
 Theorem fn_block_frame_step_reloc:
-  !fuel. gen_fn_sim_at_simple_reloc fuel /\ gen_fn_frame_sim_at_simple_reloc fuel ==>
-         gen_fn_frame_sim_at_simple_reloc (SUC fuel)
+  !sh fuel. gen_fn_sim_at_simple_reloc sh fuel /\ gen_fn_frame_sim_at_simple_reloc sh fuel ==>
+         gen_fn_frame_sim_at_simple_reloc sh (SUC fuel)
 Proof
-  mp_tac (Q.SPECL [`F`, `NONE`] fn_block_frame_step_resource_reloc) >>
+  gen_tac >> mp_tac (Q.SPECL [`sh`, `F`, `NONE`] fn_block_frame_step_resource_reloc) >>
   simp[GSYM gen_fn_sim_at_simple_reloc_def, GSYM gen_fn_frame_sim_at_simple_reloc_def]
 QED
 

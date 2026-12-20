@@ -7,6 +7,7 @@ Ancestors
   asmSymSem frameRel contextCodegenRel unitShapeDefs dfgDefs asmSplice
   spillPlanSim reorderStages inputMaterialised reduceDepthSim mixedPrefixSim
   fnFrameStepsRevertForward reorderPreparationProps
+  o2UnitShapeDefs codegenSymO2Mode asmSymTable[qualified,ignore_grammar]
 
 val control_bridge_core_tm = let
   val (params, body) = strip_forall (concl asmSymBridgeTheory.asm_sym_rel_core_pc)
@@ -282,9 +283,9 @@ Proof
   first_x_assum irule >> simp[] >> metis_tac[emit_one_input_spill_free_stack_replay]
 QED
 
-Theorem do_restore_read_only_kind_replay:
+Theorem do_restore_read_only_kind_replay_at:
   do_restore op ps = (ops, ps') /\
-  LIST_REL (\x y. !sv. op_kind_ok fn ret x sv <=> op_kind_ok fn ret y sv)
+  LIST_REL (\x y. !sv. op_kind_ok_at sh fn ret x sv <=> op_kind_ok_at sh fn ret y sv)
     qs.ps_stack ps.ps_stack /\ qs.ps_spilled = ps.ps_spilled /\
   (!op1 off1 op2 off2.
     FLOOKUP ps.ps_spilled op1 = SOME off1 /\
@@ -292,7 +293,7 @@ Theorem do_restore_read_only_kind_replay:
     off1 + 32 <= off2 \/ off2 + 32 <= off1) /\
   (!off. MEM (SORestore off) ops ==> off < dimword(:256)) ==>
   prefix_spill_wf fmp lo ops qs /\
-  LIST_REL (\x y. !sv. op_kind_ok fn ret x sv <=> op_kind_ok fn ret y sv)
+  LIST_REL (\x y. !sv. op_kind_ok_at sh fn ret x sv <=> op_kind_ok_at sh fn ret y sv)
     (apply_prefix_ops fmp lo ops qs).ps_stack ps'.ps_stack /\
   (apply_prefix_ops fmp lo ops qs).ps_spilled = ps'.ps_spilled
 Proof
@@ -345,12 +346,12 @@ Proof
   rpt IF_CASES_TAC >> simp[] >> first_x_assum irule >> decide_tac
 QED
 
-Theorem do_swap_spill_free_kind_replay:
+Theorem do_swap_spill_free_kind_replay_at:
   do_swap d ps = (ops, ps') /\
-  LIST_REL (\x y. !sv. op_kind_ok fn ret x sv <=> op_kind_ok fn ret y sv)
+  LIST_REL (\x y. !sv. op_kind_ok_at sh fn ret x sv <=> op_kind_ok_at sh fn ret y sv)
     qs.ps_stack ps.ps_stack /\
   (!off. ~MEM (SORestore off) ops) ==>
-  LIST_REL (\x y. !sv. op_kind_ok fn ret x sv <=> op_kind_ok fn ret y sv)
+  LIST_REL (\x y. !sv. op_kind_ok_at sh fn ret x sv <=> op_kind_ok_at sh fn ret y sv)
     (apply_prefix_ops fmp lo ops qs).ps_stack ps'.ps_stack
 Proof
   strip_tac >> drule do_swap_no_restore_shallow >> simp[] >> strip_tac >>
@@ -361,13 +362,13 @@ Proof
   irule list_rel_stack_swap >> simp[]
 QED
 
-Theorem do_swap_read_only_kind_replay:
+Theorem do_swap_read_only_kind_replay_at:
   do_swap d ps = (ops, ps') /\ ps.ps_stack <> [] /\
-  LIST_REL (\x y. !sv. op_kind_ok fn ret x sv <=> op_kind_ok fn ret y sv)
+  LIST_REL (\x y. !sv. op_kind_ok_at sh fn ret x sv <=> op_kind_ok_at sh fn ret y sv)
     qs.ps_stack ps.ps_stack /\ qs.ps_spilled = ps.ps_spilled /\
   (!off. ~MEM (SOSpill off) ops) ==>
   prefix_spill_wf fmp lo ops qs /\
-  LIST_REL (\x y. !sv. op_kind_ok fn ret x sv <=> op_kind_ok fn ret y sv)
+  LIST_REL (\x y. !sv. op_kind_ok_at sh fn ret x sv <=> op_kind_ok_at sh fn ret y sv)
     (apply_prefix_ops fmp lo ops qs).ps_stack ps'.ps_stack /\
   (apply_prefix_ops fmp lo ops qs).ps_spilled = ps'.ps_spilled /\
   ps'.ps_stack <> []
@@ -383,29 +384,29 @@ Proof
   simp[stackModelTheory.stack_swap_def, listTheory.LUPDATE_NIL]
 QED
 
-Theorem do_swap_pair_read_only_kind_replay:
+Theorem do_swap_pair_read_only_kind_replay_at:
   do_swap d ps = (ops1,ps1) /\ do_swap f ps1 = (ops2,ps2) /\
   ps.ps_stack <> [] /\
-  LIST_REL (\x y. !sv. op_kind_ok fn ret x sv <=> op_kind_ok fn ret y sv)
+  LIST_REL (\x y. !sv. op_kind_ok_at sh fn ret x sv <=> op_kind_ok_at sh fn ret y sv)
     qs.ps_stack ps.ps_stack /\ qs.ps_spilled = ps.ps_spilled /\
   (!off. ~MEM (SOSpill off) (ops1 ++ ops2)) ==>
   prefix_spill_wf fmp lo (ops1 ++ ops2) qs /\
-  LIST_REL (\x y. !sv. op_kind_ok fn ret x sv <=> op_kind_ok fn ret y sv)
+  LIST_REL (\x y. !sv. op_kind_ok_at sh fn ret x sv <=> op_kind_ok_at sh fn ret y sv)
     (apply_prefix_ops fmp lo (ops1 ++ ops2) qs).ps_stack ps2.ps_stack /\
   (apply_prefix_ops fmp lo (ops1 ++ ops2) qs).ps_spilled = ps2.ps_spilled
 Proof
   simp[listTheory.MEM_APPEND, FORALL_AND_THM] >> strip_tac >>
-  drule_all do_swap_read_only_kind_replay >>
+  drule_all do_swap_read_only_kind_replay_at >>
   disch_then (qspecl_then [`lo`, `fmp`] strip_assume_tac) >>
   simp[doSwapSimTheory.prefix_spill_wf_append, planAlignTheory.apply_prefix_ops_append] >>
-  drule_all do_swap_read_only_kind_replay >>
+  drule_all do_swap_read_only_kind_replay_at >>
   disch_then (qspecl_then [`lo`, `fmp`] strip_assume_tac) >> simp[]
 QED
 
-Theorem list_rel_op_kind_equiv_trans:
-  LIST_REL (\x y. !sv. op_kind_ok fn ret x sv <=> op_kind_ok fn ret y sv) xs ys /\
-  LIST_REL (\x y. !sv. op_kind_ok fn ret x sv <=> op_kind_ok fn ret y sv) ys zs ==>
-  LIST_REL (\x y. !sv. op_kind_ok fn ret x sv <=> op_kind_ok fn ret y sv) xs zs
+Theorem list_rel_op_kind_equiv_trans_at:
+  LIST_REL (\x y. !sv. op_kind_ok_at sh fn ret x sv <=> op_kind_ok_at sh fn ret y sv) xs ys /\
+  LIST_REL (\x y. !sv. op_kind_ok_at sh fn ret x sv <=> op_kind_ok_at sh fn ret y sv) ys zs ==>
+  LIST_REL (\x y. !sv. op_kind_ok_at sh fn ret x sv <=> op_kind_ok_at sh fn ret y sv) xs zs
 Proof
   rw[listTheory.LIST_REL_EL_EQN] >> metis_tac[]
 QED
@@ -422,64 +423,64 @@ Proof
   simp[stackPlanOpsTheory.do_restore_def] >> metis_tac[listTheory.MEM]
 QED
 
-Theorem do_swap_pair_spill_free_kind_replay:
+Theorem do_swap_pair_spill_free_kind_replay_at:
   do_swap d ps = (ops1,ps1) /\ do_swap f ps1 = (ops2,ps2) /\
-  LIST_REL (\x y. !sv. op_kind_ok fn ret x sv <=> op_kind_ok fn ret y sv)
+  LIST_REL (\x y. !sv. op_kind_ok_at sh fn ret x sv <=> op_kind_ok_at sh fn ret y sv)
     qs.ps_stack ps.ps_stack /\
   (!off. ~MEM (SORestore off) (ops1 ++ ops2)) ==>
-  LIST_REL (\x y. !sv. op_kind_ok fn ret x sv <=> op_kind_ok fn ret y sv)
+  LIST_REL (\x y. !sv. op_kind_ok_at sh fn ret x sv <=> op_kind_ok_at sh fn ret y sv)
     (apply_prefix_ops fmp lo (ops1 ++ ops2) qs).ps_stack ps2.ps_stack
 Proof
   simp[listTheory.MEM_APPEND, planAlignTheory.apply_prefix_ops_append] >>
-  metis_tac[do_swap_spill_free_kind_replay]
+  metis_tac[do_swap_spill_free_kind_replay_at]
 QED
 
-Theorem stack_exchange_kind_replay:
+Theorem stack_exchange_kind_replay_at:
   stack_get_unfixed_depth op f n ps.ps_stack = SOME d /\
   f < LENGTH ps.ps_stack /\ dfg = dfg_build_function fn /\
-  ssa_form fn /\ fn_shape_ok fn /\
+  ssa_form fn /\ fn_shape_ok_at sh fn /\
   operand_equiv dfg op (stack_peek f ps.ps_stack) /\
-  LIST_REL (\x y. !sv. op_kind_ok fn ret x sv <=> op_kind_ok fn ret y sv)
+  LIST_REL (\x y. !sv. op_kind_ok_at sh fn ret x sv <=> op_kind_ok_at sh fn ret y sv)
     qs.ps_stack ps.ps_stack ==>
-  LIST_REL (\x y. !sv. op_kind_ok fn ret x sv <=> op_kind_ok fn ret y sv)
+  LIST_REL (\x y. !sv. op_kind_ok_at sh fn ret x sv <=> op_kind_ok_at sh fn ret y sv)
     qs.ps_stack (stack_poke f op (stack_poke d (stack_peek f ps.ps_stack) ps.ps_stack))
 Proof
   strip_tac >> drule stackModelTheory.stack_get_unfixed_depth_props >> strip_tac >>
-  metis_tac[stack_exchange_op_kind_equiv, list_rel_op_kind_equiv_trans]
+  metis_tac[stack_exchange_op_kind_equiv_at, list_rel_op_kind_equiv_trans_at]
 QED
 
-Theorem reorder_swap_pair_case_kind_replay:
+Theorem reorder_swap_pair_case_kind_replay_at:
   (case do_swap d ps of (ops1,ps1) =>
      case do_swap f ps1 of (ops2,ps2) => (ops1 ++ ops2,ps2)) = (ops,ps') /\
-  LIST_REL (\x y. !sv. op_kind_ok fn ret x sv <=> op_kind_ok fn ret y sv)
+  LIST_REL (\x y. !sv. op_kind_ok_at sh fn ret x sv <=> op_kind_ok_at sh fn ret y sv)
     qs.ps_stack ps.ps_stack /\
   (!off. ~MEM (SORestore off) ops) ==>
-  LIST_REL (\x y. !sv. op_kind_ok fn ret x sv <=> op_kind_ok fn ret y sv)
+  LIST_REL (\x y. !sv. op_kind_ok_at sh fn ret x sv <=> op_kind_ok_at sh fn ret y sv)
     (apply_prefix_ops fmp lo ops qs).ps_stack ps'.ps_stack
 Proof
   strip_tac >> gvs[AllCaseEqs()] >>
-  irule do_swap_pair_spill_free_kind_replay >>
+  irule do_swap_pair_spill_free_kind_replay_at >>
   simp[listTheory.MEM_APPEND] >> metis_tac[]
 QED
 
-Theorem reorder_swap_pair_case_read_only_kind_replay:
+Theorem reorder_swap_pair_case_read_only_kind_replay_at:
   (case do_swap d ps of (ops1,ps1) =>
      case do_swap f ps1 of (ops2,ps2) => (ops1 ++ ops2,ps2)) = (ops,ps') /\
   ps.ps_stack <> [] /\
-  LIST_REL (\x y. !sv. op_kind_ok fn ret x sv <=> op_kind_ok fn ret y sv)
+  LIST_REL (\x y. !sv. op_kind_ok_at sh fn ret x sv <=> op_kind_ok_at sh fn ret y sv)
     qs.ps_stack ps.ps_stack /\ qs.ps_spilled = ps.ps_spilled /\
   (!off. ~MEM (SOSpill off) ops) ==>
   prefix_spill_wf fmp lo ops qs /\
-  LIST_REL (\x y. !sv. op_kind_ok fn ret x sv <=> op_kind_ok fn ret y sv)
+  LIST_REL (\x y. !sv. op_kind_ok_at sh fn ret x sv <=> op_kind_ok_at sh fn ret y sv)
     (apply_prefix_ops fmp lo ops qs).ps_stack ps'.ps_stack /\
   (apply_prefix_ops fmp lo ops qs).ps_spilled = ps'.ps_spilled
 Proof
   strip_tac >> gvs[AllCaseEqs()] >>
-  irule do_swap_pair_read_only_kind_replay >>
+  irule do_swap_pair_read_only_kind_replay_at >>
   simp[listTheory.MEM_APPEND] >> metis_tac[]
 QED
 
-Theorem control_reorder_place_read_only_kind_replay_expr:
+Theorem control_reorder_place_read_only_kind_replay_expr_at:
   (case stack_get_unfixed_depth op f (LENGTH pending) ps.ps_stack of
      NONE => ([],ps)
    | SOME d => if d = f then ([],ps)
@@ -488,12 +489,12 @@ Theorem control_reorder_place_read_only_kind_replay_expr:
        (stack_poke d (stack_peek f ps.ps_stack) ps.ps_stack))
      else (case do_swap d ps of (ops1,ps1) =>
        case do_swap f ps1 of (ops2,ps2) => (ops1 ++ ops2,ps2))) = (ops,ps') /\
-  dfg = dfg_build_function fn /\ ssa_form fn /\ fn_shape_ok fn /\
-  LIST_REL (\x y. !sv. op_kind_ok fn ret x sv <=> op_kind_ok fn ret y sv)
+  dfg = dfg_build_function fn /\ ssa_form fn /\ fn_shape_ok_at sh fn /\
+  LIST_REL (\x y. !sv. op_kind_ok_at sh fn ret x sv <=> op_kind_ok_at sh fn ret y sv)
     qs.ps_stack ps.ps_stack /\ qs.ps_spilled = ps.ps_spilled /\
   (!off. ~MEM (SOSpill off) ops) ==>
   prefix_spill_wf fmp lo ops qs /\
-  LIST_REL (\x y. !sv. op_kind_ok fn ret x sv <=> op_kind_ok fn ret y sv)
+  LIST_REL (\x y. !sv. op_kind_ok_at sh fn ret x sv <=> op_kind_ok_at sh fn ret y sv)
     (apply_prefix_ops fmp lo ops qs).ps_stack ps'.ps_stack /\
   (apply_prefix_ops fmp lo ops qs).ps_spilled = ps'.ps_spilled
 Proof
@@ -506,14 +507,14 @@ Proof
   Cases_on `f < LENGTH ps.ps_stack /\ operand_equiv dfg op (stack_peek f ps.ps_stack)` >> simp[]
   >- (strip_tac >> gvs[mixedPrefixSimTheory.apply_prefix_ops_def,
                        mixedPrefixSimTheory.prefix_spill_wf_def] >>
-      metis_tac[stack_exchange_kind_replay]) >>
-  strip_tac >> irule reorder_swap_pair_case_read_only_kind_replay >> simp[] >>
+      metis_tac[stack_exchange_kind_replay_at]) >>
+  strip_tac >> irule reorder_swap_pair_case_read_only_kind_replay_at >> simp[] >>
   qexistsl [`d`, `f`, `ps`] >> simp[] >>
   drule stackModelTheory.stack_get_unfixed_depth_props >> strip_tac >>
   Cases_on `ps.ps_stack` >> gvs[]
 QED
 
-Theorem control_reorder_place_spill_free_kind_replay_expr:
+Theorem control_reorder_place_spill_free_kind_replay_expr_at:
   (case stack_get_unfixed_depth op f (LENGTH pending) ps.ps_stack of
      NONE => ([],ps)
    | SOME d => if d = f then ([],ps)
@@ -522,11 +523,11 @@ Theorem control_reorder_place_spill_free_kind_replay_expr:
        (stack_poke d (stack_peek f ps.ps_stack) ps.ps_stack))
      else (case do_swap d ps of (ops1,ps1) =>
        case do_swap f ps1 of (ops2,ps2) => (ops1 ++ ops2,ps2))) = (ops,ps') /\
-  dfg = dfg_build_function fn /\ ssa_form fn /\ fn_shape_ok fn /\
-  LIST_REL (\x y. !sv. op_kind_ok fn ret x sv <=> op_kind_ok fn ret y sv)
+  dfg = dfg_build_function fn /\ ssa_form fn /\ fn_shape_ok_at sh fn /\
+  LIST_REL (\x y. !sv. op_kind_ok_at sh fn ret x sv <=> op_kind_ok_at sh fn ret y sv)
     qs.ps_stack ps.ps_stack /\
   (!off. ~MEM (SORestore off) ops) ==>
-  LIST_REL (\x y. !sv. op_kind_ok fn ret x sv <=> op_kind_ok fn ret y sv)
+  LIST_REL (\x y. !sv. op_kind_ok_at sh fn ret x sv <=> op_kind_ok_at sh fn ret y sv)
     (apply_prefix_ops fmp lo ops qs).ps_stack ps'.ps_stack
 Proof
   Cases_on `stack_get_unfixed_depth op f (LENGTH pending) ps.ps_stack` >> simp[]
@@ -535,8 +536,8 @@ Proof
   >- (rpt strip_tac >> gvs[mixedPrefixSimTheory.apply_prefix_ops_def]) >>
   Cases_on `f < LENGTH ps.ps_stack /\ operand_equiv dfg op (stack_peek f ps.ps_stack)` >> simp[]
   >- (strip_tac >> gvs[mixedPrefixSimTheory.apply_prefix_ops_def] >>
-      metis_tac[stack_exchange_kind_replay]) >>
-  metis_tac[reorder_swap_pair_case_kind_replay]
+      metis_tac[stack_exchange_kind_replay_at]) >>
+  metis_tac[reorder_swap_pair_case_kind_replay_at]
 QED
 
 Theorem reorder_reduce_no_spill_identity:
@@ -548,12 +549,12 @@ Proof
   metis_tac[reorderPreparationPropsTheory.reduce_depth_plan_spill_free]
 QED
 
-Theorem reorder_restore_read_only_kind_replay:
+Theorem reorder_restore_read_only_kind_replay_at:
   (case stack_get_unfixed_depth op f n ps.ps_stack of
      NONE => (case FLOOKUP ps.ps_spilled op of NONE => ([],ps)
                 | SOME off => do_restore op ps)
    | SOME d => ([],ps)) = (ops,ps') /\
-  LIST_REL (\x y. !sv. op_kind_ok fn ret x sv <=> op_kind_ok fn ret y sv)
+  LIST_REL (\x y. !sv. op_kind_ok_at sh fn ret x sv <=> op_kind_ok_at sh fn ret y sv)
     qs.ps_stack ps.ps_stack /\ qs.ps_spilled = ps.ps_spilled /\
   (!op1 off1 op2 off2.
     FLOOKUP ps.ps_spilled op1 = SOME off1 /\
@@ -561,7 +562,7 @@ Theorem reorder_restore_read_only_kind_replay:
     off1 + 32 <= off2 \/ off2 + 32 <= off1) /\
   (!off. MEM (SORestore off) ops ==> off < dimword(:256)) ==>
   prefix_spill_wf fmp lo ops qs /\
-  LIST_REL (\x y. !sv. op_kind_ok fn ret x sv <=> op_kind_ok fn ret y sv)
+  LIST_REL (\x y. !sv. op_kind_ok_at sh fn ret x sv <=> op_kind_ok_at sh fn ret y sv)
     (apply_prefix_ops fmp lo ops qs).ps_stack ps'.ps_stack /\
   (apply_prefix_ops fmp lo ops qs).ps_spilled = ps'.ps_spilled
 Proof
@@ -569,7 +570,7 @@ Proof
   >- (Cases_on `FLOOKUP ps.ps_spilled op` >> simp[]
       >- (rpt strip_tac >> gvs[mixedPrefixSimTheory.apply_prefix_ops_def,
                               mixedPrefixSimTheory.prefix_spill_wf_def]) >>
-      metis_tac[do_restore_read_only_kind_replay]) >>
+      metis_tac[do_restore_read_only_kind_replay_at]) >>
   rpt strip_tac >> gvs[mixedPrefixSimTheory.apply_prefix_ops_def,
                        mixedPrefixSimTheory.prefix_spill_wf_def]
 QED
@@ -612,10 +613,10 @@ Proof
   gvs[] >> metis_tac[listTheory.APPEND_ASSOC]
 QED
 
-Theorem reorder_one_read_only_kind_replay:
+Theorem reorder_one_read_only_kind_replay_at:
   reorder_one dfg pending idx op ps = (ops,ps') /\
-  dfg = dfg_build_function fn /\ ssa_form fn /\ fn_shape_ok fn /\
-  LIST_REL (\x y. !sv. op_kind_ok fn ret x sv <=> op_kind_ok fn ret y sv)
+  dfg = dfg_build_function fn /\ ssa_form fn /\ fn_shape_ok_at sh fn /\
+  LIST_REL (\x y. !sv. op_kind_ok_at sh fn ret x sv <=> op_kind_ok_at sh fn ret y sv)
     qs.ps_stack ps.ps_stack /\ qs.ps_spilled = ps.ps_spilled /\
   (!op1 off1 op2 off2.
     FLOOKUP ps.ps_spilled op1 = SOME off1 /\
@@ -624,28 +625,28 @@ Theorem reorder_one_read_only_kind_replay:
   (!off. ~MEM (SOSpill off) ops) /\
   (!off. MEM (SORestore off) ops ==> off < dimword(:256)) ==>
   prefix_spill_wf fmp lo ops qs /\
-  LIST_REL (\x y. !sv. op_kind_ok fn ret x sv <=> op_kind_ok fn ret y sv)
+  LIST_REL (\x y. !sv. op_kind_ok_at sh fn ret x sv <=> op_kind_ok_at sh fn ret y sv)
     (apply_prefix_ops fmp lo ops qs).ps_stack ps'.ps_stack /\
   (apply_prefix_ops fmp lo ops qs).ps_spilled = ps'.ps_spilled
 Proof
   strip_tac >> drule_all reorder_one_read_only_decompose_expr >> strip_tac >>
   gvs[listTheory.MEM_APPEND, DISJ_IMP_THM, FORALL_AND_THM] >>
-  drule_all reorder_restore_read_only_kind_replay >>
+  drule_all reorder_restore_read_only_kind_replay_at >>
   disch_then (qspecl_then [`lo`, `fmp`] strip_assume_tac) >>
   simp[doSwapSimTheory.prefix_spill_wf_append, planAlignTheory.apply_prefix_ops_append] >>
   irule (SRULE [] (Q.INST
     [`f` |-> `LENGTH pending - (idx + 1)`, `dfg` |-> `dfg_build_function fn`]
     (SPEC_ALL (INST_TYPE [alpha |-> ``:operand``]
-      control_reorder_place_read_only_kind_replay_expr)))) >>
+      control_reorder_place_read_only_kind_replay_expr_at)))) >>
   simp[] >> qexistsl [`idx`, `op`, `pending`, `ps1`] >>
   simp[arithmeticTheory.ADD_ASSOC, arithmeticTheory.ADD_COMM]
 QED
 
-Theorem reorder_steps_read_only_kind_replay:
+Theorem reorder_steps_read_only_kind_replay_at:
   !items ps qs ops ps' dfg pending fn ret fmp lo.
   plan_steps (\(idx,op) ps. reorder_one dfg pending idx op ps) items ps = (ops,ps') /\
-  dfg = dfg_build_function fn /\ ssa_form fn /\ fn_shape_ok fn /\
-  LIST_REL (\x y. !sv. op_kind_ok fn ret x sv <=> op_kind_ok fn ret y sv)
+  dfg = dfg_build_function fn /\ ssa_form fn /\ fn_shape_ok_at sh fn /\
+  LIST_REL (\x y. !sv. op_kind_ok_at sh fn ret x sv <=> op_kind_ok_at sh fn ret y sv)
     qs.ps_stack ps.ps_stack /\ qs.ps_spilled = ps.ps_spilled /\
   (!op1 off1 op2 off2.
     FLOOKUP ps.ps_spilled op1 = SOME off1 /\
@@ -654,7 +655,7 @@ Theorem reorder_steps_read_only_kind_replay:
   (!off. ~MEM (SOSpill off) ops) /\
   (!off. MEM (SORestore off) ops ==> off < dimword(:256)) ==>
   prefix_spill_wf fmp lo ops qs /\
-  LIST_REL (\x y. !sv. op_kind_ok fn ret x sv <=> op_kind_ok fn ret y sv)
+  LIST_REL (\x y. !sv. op_kind_ok_at sh fn ret x sv <=> op_kind_ok_at sh fn ret y sv)
     (apply_prefix_ops fmp lo ops qs).ps_stack ps'.ps_stack /\
   (apply_prefix_ops fmp lo ops qs).ps_spilled = ps'.ps_spilled
 Proof
@@ -668,7 +669,7 @@ Proof
   simp[] >> strip_tac >>
   gvs[listTheory.MEM_APPEND, DISJ_IMP_THM, FORALL_AND_THM] >>
   drule_all (SRULE [] (Q.INST [`dfg` |-> `dfg_build_function fn`]
-    reorder_one_read_only_kind_replay)) >>
+    reorder_one_read_only_kind_replay_at)) >>
   disch_then (qspecl_then [`lo`, `fmp`] strip_assume_tac) >>
   `!op1 off1 op2 off2.
     FLOOKUP mid.ps_spilled op1 = SOME off1 /\
@@ -681,10 +682,10 @@ Proof
   first_x_assum drule >> disch_then irule >> simp[] >> first_assum ACCEPT_TAC
 QED
 
-Theorem reorder_plan_read_only_kind_replay:
+Theorem reorder_plan_read_only_kind_replay_at:
   reorder_plan dfg pending ps = (ops,ps') /\
-  dfg = dfg_build_function fn /\ ssa_form fn /\ fn_shape_ok fn /\
-  LIST_REL (\x y. !sv. op_kind_ok fn ret x sv <=> op_kind_ok fn ret y sv)
+  dfg = dfg_build_function fn /\ ssa_form fn /\ fn_shape_ok_at sh fn /\
+  LIST_REL (\x y. !sv. op_kind_ok_at sh fn ret x sv <=> op_kind_ok_at sh fn ret y sv)
     qs.ps_stack ps.ps_stack /\ qs.ps_spilled = ps.ps_spilled /\
   (!op1 off1 op2 off2.
     FLOOKUP ps.ps_spilled op1 = SOME off1 /\
@@ -693,14 +694,14 @@ Theorem reorder_plan_read_only_kind_replay:
   (!off. ~MEM (SOSpill off) ops) /\
   (!off. MEM (SORestore off) ops ==> off < dimword(:256)) ==>
   prefix_spill_wf fmp lo ops qs /\
-  LIST_REL (\x y. !sv. op_kind_ok fn ret x sv <=> op_kind_ok fn ret y sv)
+  LIST_REL (\x y. !sv. op_kind_ok_at sh fn ret x sv <=> op_kind_ok_at sh fn ret y sv)
     (apply_prefix_ops fmp lo ops qs).ps_stack ps'.ps_stack /\
   (apply_prefix_ops fmp lo ops qs).ps_spilled = ps'.ps_spilled
 Proof
   strip_tac >>
   qspecl_then [`dfg`, `pending`, `ps`, `ops`, `ps'`,
     `\st trace out. !q.
-      LIST_REL (\x y. !sv. op_kind_ok fn ret x sv <=> op_kind_ok fn ret y sv)
+      LIST_REL (\x y. !sv. op_kind_ok_at sh fn ret x sv <=> op_kind_ok_at sh fn ret y sv)
         q.ps_stack st.ps_stack /\ q.ps_spilled = st.ps_spilled /\
       (!x a y b.
         FLOOKUP st.ps_spilled x = SOME a /\
@@ -709,7 +710,7 @@ Proof
       (!off. ~MEM (SOSpill off) trace) /\
       (!off. MEM (SORestore off) trace ==> off < dimword(:256)) ==>
       prefix_spill_wf fmp lo trace q /\
-      LIST_REL (\x y. !sv. op_kind_ok fn ret x sv <=> op_kind_ok fn ret y sv)
+      LIST_REL (\x y. !sv. op_kind_ok_at sh fn ret x sv <=> op_kind_ok_at sh fn ret y sv)
         (apply_prefix_ops fmp lo trace q).ps_stack out.ps_stack /\
       (apply_prefix_ops fmp lo trace q).ps_spilled = out.ps_spilled`]
     (mp_tac o BETA_RULE) reorder_plan_trace_relation >>
@@ -741,14 +742,14 @@ Proof
                   (ACCEPT_TAC o REWRITE_RULE [eq]))) >>
           simp[doSwapSimTheory.prefix_spill_wf_append,
                planAlignTheory.apply_prefix_ops_append, Abbr `qm`])
-      >- metis_tac[do_restore_read_only_kind_replay]
+      >- metis_tac[do_restore_read_only_kind_replay_at]
       >- (rpt gen_tac >> strip_tac >> gen_tac >> strip_tac >>
           drule_all reduce_depth_plan_spill_free >>
           simp[mixedPrefixSimTheory.apply_prefix_ops_def,
                mixedPrefixSimTheory.prefix_spill_wf_def])
       >- (rpt gen_tac >> strip_tac >> gen_tac >> strip_tac >> gvs[] >>
           drule_all (SRULE [] (Q.INST [`dfg` |-> `dfg_build_function fn`]
-            reorder_one_read_only_kind_replay)) >>
+            reorder_one_read_only_kind_replay_at)) >>
           disch_then (qspecl_then [`lo`, `fmp`] ACCEPT_TAC))
       >- first_assum ACCEPT_TAC) >>
   disch_then (qspec_then `qs` mp_tac) >>
@@ -756,34 +757,23 @@ Proof
   simp[]
 QED
 
-Theorem sym_kinds_ok_kind_transport:
+Theorem sym_kinds_ok_kind_transport_at[local]:
   !cp fn ret srest ps ss qs.
-  sym_kinds_ok cp fn ret srest ps ss /\
-  LIST_REL (\x y. !sv. op_kind_ok fn ret x sv <=> op_kind_ok fn ret y sv)
+  sym_kinds_ok_at sh cp fn ret srest ps ss /\
+  LIST_REL (\x y. !sv. op_kind_ok_at sh fn ret x sv <=> op_kind_ok_at sh fn ret y sv)
     ps.ps_stack qs.ps_stack /\ ps.ps_spilled = qs.ps_spilled ==>
-  sym_kinds_ok cp fn ret srest qs ss
+  sym_kinds_ok_at sh cp fn ret srest qs ss
 Proof
-  rpt gen_tac >> simp[sym_kinds_ok_def] >> strip_tac >>
-  qexists `top` >> simp[] >> irule list_rel_op_kind_transport >>
+  rpt gen_tac >> simp[sym_kinds_ok_at_def] >> strip_tac >>
+  qexists `top` >> simp[] >> irule list_rel_op_kind_transport_at >>
   goal_assum (drule_at Any) >> simp[]
 QED
 
-Theorem sym_frame_inv_kind_transport:
-  !p env ctx cp fn ret srest labs0 ps cs ss qs.
-  sym_frame_inv p env ctx cp fn ret srest labs0 ps cs ss /\
-  LIST_REL (\x y. !sv. op_kind_ok fn ret x sv <=> op_kind_ok fn ret y sv)
-    ps.ps_stack qs.ps_stack /\ ps.ps_spilled = qs.ps_spilled ==>
-  sym_frame_inv p env ctx cp fn ret srest labs0 qs cs ss
-Proof
-  rpt gen_tac >> simp[sym_frame_inv_def] >> strip_tac >>
-  irule sym_kinds_ok_kind_transport >> goal_assum (drule_at Any) >> simp[]
-QED
-
-Theorem selected_prefix_read_only_kind_replay:
+Theorem selected_prefix_read_only_kind_replay_at:
   !opc inputs nl ps iops ps1 dfg rops ps2 fn ret fmp lo.
   emit_input_plan opc inputs nl ps = (iops,ps1) /\
   reorder_plan dfg inputs ps1 = (rops,ps2) /\ opc <> INVOKE /\
-  dfg = dfg_build_function fn /\ ssa_form fn /\ fn_shape_ok fn /\
+  dfg = dfg_build_function fn /\ ssa_form fn /\ fn_shape_ok_at sh fn /\
   (!op1 off1 op2 off2.
     FLOOKUP ps.ps_spilled op1 = SOME off1 /\
     FLOOKUP ps.ps_spilled op2 = SOME off2 /\ op1 <> op2 ==>
@@ -791,7 +781,7 @@ Theorem selected_prefix_read_only_kind_replay:
   (!off. ~MEM (SOSpill off) (iops ++ rops)) /\
   (!off. MEM (SORestore off) (iops ++ rops) ==> off < dimword(:256)) ==>
   prefix_spill_wf fmp lo (iops ++ rops) ps /\
-  LIST_REL (\x y. !sv. op_kind_ok fn ret x sv <=> op_kind_ok fn ret y sv)
+  LIST_REL (\x y. !sv. op_kind_ok_at sh fn ret x sv <=> op_kind_ok_at sh fn ret y sv)
     (apply_prefix_ops fmp lo (iops ++ rops) ps).ps_stack ps2.ps_stack /\
   (apply_prefix_ops fmp lo (iops ++ rops) ps).ps_spilled = ps2.ps_spilled
 Proof
@@ -809,19 +799,19 @@ Proof
      simp[] >> disch_then assume_tac >> rpt strip_tac >>
      first_x_assum irule >> simp[] >> metis_tac[]) >>
   simp[doSwapSimTheory.prefix_spill_wf_append, planAlignTheory.apply_prefix_ops_append] >>
-  irule reorder_plan_read_only_kind_replay >> simp[] >>
+  irule reorder_plan_read_only_kind_replay_at >> simp[] >>
   qexistsl [`inputs`, `ps1`] >> simp[listTheory.LIST_REL_EL_EQN] >> metis_tac[]
 QED
 
-Theorem sym_read_only_selected_prefix_frame_sim_mode_conditional:
+Theorem sym_read_only_selected_prefix_frame_sim_mode_conditional_at:
   !allow_own lo code_ok own opc inputs nl ps iops ps1 dfg rops ps2 fn ret fmp p env ctx cp srest labs0 cs ss.
   (!n cs ss ss'. bridge_core lo code_ok cs ss /\
-    sym_steps_mode allow_own p env own n ss = SymOK ss' ==>
-    ?cs'. asm_steps lo (build_offset_to_pc p) p n cs = AsmOK cs' /\
+    sym_steps_mode_at sh allow_own p env own n ss = SymOK ss' ==>
+    ?cs'. asm_steps lo o2pc p n cs = AsmOK cs' /\
       bridge_core lo code_ok cs' ss') /\
   emit_input_plan opc inputs nl ps = (iops,ps1) /\
   reorder_plan dfg inputs ps1 = (rops,ps2) /\ opc <> INVOKE /\
-  dfg = dfg_build_function fn /\ ssa_form fn /\ fn_shape_ok fn /\
+  dfg = dfg_build_function fn /\ ssa_form fn /\ fn_shape_ok_at sh fn /\
   (!op1 off1 op2 off2.
     FLOOKUP ps.ps_spilled op1 = SOME off1 /\
     FLOOKUP ps.ps_spilled op2 = SOME off2 /\ op1 <> op2 ==>
@@ -831,17 +821,17 @@ Theorem sym_read_only_selected_prefix_frame_sim_mode_conditional:
   prefix_wf lo (LENGTH ps.ps_stack) (iops ++ rops) /\
   EVERY is_prefix_op (iops ++ rops) /\
   EVERY (\op. !l d. op <> SOPushOfst l d) (iops ++ rops) /\
-  bridge_core lo code_ok cs ss /\ sym_kinds_ok cp fn ret srest ps ss /\
+  bridge_core lo code_ok cs ss /\ sym_kinds_ok_at sh cp fn ret srest ps ss /\
   (!b. context_spill_byte cp b /\ ~closure_spill_byte ctx cp fn.fn_name b ==>
     FLOOKUP ss.sym_mem_labels b = FLOOKUP labs0 b) /\
   (fn_has_retpc fn ==> MEM (AsmLabel ret) p) /\
-  asm_static_wf p /\ asm_block_at p cs.as_pc (execute_plan fmp (iops ++ rops)) ==>
+  asmSymTable$asm_static_wf_tbl p /\ asm_block_at p cs.as_pc (execute_plan fmp (iops ++ rops)) ==>
   ?cs' ss'.
-    asm_steps lo (build_offset_to_pc p) p
+    asm_steps lo o2pc p
       (LENGTH (execute_plan fmp (iops ++ rops))) cs = AsmOK cs' /\
-    sym_steps_mode allow_own p env own
+    sym_steps_mode_at sh allow_own p env own
       (LENGTH (execute_plan fmp (iops ++ rops))) ss = SymOK ss' /\
-    bridge_core lo code_ok cs' ss' /\ sym_kinds_ok cp fn ret srest ps2 ss' /\
+    bridge_core lo code_ok cs' ss' /\ sym_kinds_ok_at sh cp fn ret srest ps2 ss' /\
     (!b. context_spill_byte cp b /\ ~closure_spill_byte ctx cp fn.fn_name b ==>
       FLOOKUP ss'.sym_mem_labels b = FLOOKUP labs0 b) /\
     (fn_has_retpc fn ==> MEM (AsmLabel ret) p) /\
@@ -850,11 +840,13 @@ Theorem sym_read_only_selected_prefix_frame_sim_mode_conditional:
 Proof
   rpt gen_tac >> disch_then assume_tac >>
   rpt (qpat_x_assum `_ /\ _` (CONJUNCTS_THEN assume_tac)) >>
-  drule_all selected_prefix_read_only_kind_replay >>
+  drule_all selected_prefix_read_only_kind_replay_at >>
   disch_then (qspecl_then [`ret`, `fmp`, `lo`] strip_assume_tac) >>
-  drule_all sym_spill_free_prefix_frame_sim_mode_conditional >> strip_tac >>
+  drule_all sym_spill_free_prefix_frame_sim_mode_conditional_at >> strip_tac >>
   qexistsl [`cs'`, `ss'`] >> simp[] >>
   conj_tac
   >- (conj_tac >- (qexists `m` >> simp[]) >> metis_tac[]) >>
-  irule sym_kinds_ok_kind_transport >> goal_assum (drule_at Any) >> simp[]
+  irule sym_kinds_ok_kind_transport_at >> goal_assum (drule_at Any) >> simp[]
 QED
+
+(* O1 requires the original static well-formedness condition. *)

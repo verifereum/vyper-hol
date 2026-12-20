@@ -16,7 +16,7 @@ Ancestors
   asmSymSemWithin
   asmSymBridge asmDataEnv asmRunBounded asmSymSem asmSem list
   asmSymModeOwn asmSymOwnCode asmSymOwnStep asmSpliceOwn codegenSymRel
-  asmRefinesWithin fnPlanPlaceRevertPostamble
+  asmRefinesWithin fnPlanPlaceRevertPostamble asmSymTable codeJumpMap codegenSymStaticAt
 
 (* A symbolic value as the word asm_inst_gas_ok reads; label values are
    never a memory operand of a step that doesn't go wrong, so their word
@@ -225,19 +225,26 @@ Proof
   qspec_then `stk2` strip_assume_tac list_cases3 >> gvs[]
 QED
 
-Theorem sym_gas_ok_conc[local]:
-  asm_sym_rel p env cs ss ∧
-  (∀e. sym_step p env inst ss ≠ SymError e) ∧
-  (∀m. sym_step p env inst ss ≠ SymBad m) ⇒
-  (sym_gas_ok H inst ss.sym_stack ⇔ asm_inst_gas_ok H inst cs.as_stack)
+(* The step abbreviation agrees with asm_sym_inst_step_mode_at. *)
+val _ = Parse.temp_overload_on ("within_step_at", ``\sh allow_own p env own inst ss.
+  if sh = ShapeO2 /\ allow_own then sym_step_own_tbl p env own inst ss
+  else if allow_own then sym_step_own p env own inst ss
+  else sym_step p env inst ss``);
+
+Theorem sym_gas_ok_conc_mode_at:
+  asm_sym_rel_own_at sh lo p env own cs ss /\
+  (!e. within_step_at sh allow_own p env own inst ss <> SymError e) /\
+  (!m. within_step_at sh allow_own p env own inst ss <> SymBad m) ==>
+  (sym_gas_ok H inst ss.sym_stack <=> asm_inst_gas_ok H inst cs.as_stack)
 Proof
   strip_tac >>
-  `asm_mem_ranges inst (MAP sval_word ss.sym_stack) =
-   asm_mem_ranges inst cs.as_stack`
-    by (irule sym_step_mem_ranges >> fs[asm_sym_rel_def] >> metis_tac[]) >>
-  `LENGTH ss.sym_stack = LENGTH cs.as_stack`
-    by (fs[asm_sym_rel_def] >> metis_tac[LIST_REL_LENGTH]) >>
-  simp[sym_gas_ok_def] >> irule gas_ok_ranges >> simp[]
+  `LIST_REL (\sv w. sval_conc lo sv = SOME w) ss.sym_stack cs.as_stack` by
+    (Cases_on `sh` >> fs[asm_sym_rel_own_at_def, asm_sym_rel_own_def]) >>
+  `LENGTH ss.sym_stack = LENGTH cs.as_stack` by metis_tac[LIST_REL_LENGTH] >>
+  simp[sym_gas_ok_def] >> irule gas_ok_ranges >> simp[] >>
+  Cases_on `inst = AsmOp "JUMP"` >- simp[asm_mem_ranges_def] >>
+  Cases_on `sh` >> Cases_on `allow_own` >> gvs[sym_step_own_tbl_def] >>
+  metis_tac[sym_step_mem_ranges, sym_step_mem_ranges_own]
 QED
 
 Theorem sym_gas_ok_conc_mode:
@@ -250,15 +257,8 @@ Theorem sym_gas_ok_conc_mode:
   (sym_gas_ok H inst ss.sym_stack ⇔ asm_inst_gas_ok H inst cs.as_stack)
 Proof
   strip_tac >>
-  Cases_on `allow_own` >> gvs[] >>
-  TRY (irule sym_gas_ok_conc >>
-       metis_tac[asm_sym_rel_own_canonical]) >>
-  `asm_mem_ranges inst (MAP sval_word ss.sym_stack) =
-   asm_mem_ranges inst cs.as_stack` by
-    (fs[asm_sym_rel_own_def] >> metis_tac[sym_step_mem_ranges_own]) >>
-  `LENGTH ss.sym_stack = LENGTH cs.as_stack` by
-    (fs[asm_sym_rel_own_def] >> metis_tac[LIST_REL_LENGTH]) >>
-  simp[sym_gas_ok_def] >> irule gas_ok_ranges >> simp[]
+  mp_tac (Q.INST [`sh` |-> `ShapeO1`] sym_gas_ok_conc_mode_at) >>
+  simp[]
 QED
 
 Theorem sym_gas_prefix:
@@ -311,25 +311,93 @@ val _ = Parse.temp_overload_on ("within_step", ``\allow_own p env own inst ss.
 val _ = Parse.temp_overload_on ("within_run", ``\allow_own p env own k ss.
   if allow_own then sym_run_own p env own k ss else sym_run p env k ss``);
 
+val _ = Parse.temp_overload_on ("within_run_at", ``\sh allow_own p env own k ss.
+  if sh = ShapeO2 /\ allow_own then sym_run_own_tbl p env own k ss
+  else if allow_own then sym_run_own p env own k ss
+  else sym_run p env k ss``);
+
 Theorem within_run_nonbad_at_step[local]:
   ss.sym_base.as_pc < LENGTH p ∧
-  (∀fuel msg. within_run allow_own p env own fuel ss ≠ SymBad msg) ⇒
-  ∀msg. within_step allow_own p env own (EL ss.sym_base.as_pc p) ss ≠ SymBad msg
+  (∀fuel msg. within_run_at sh allow_own p env own fuel ss ≠ SymBad msg) ⇒
+  ∀msg. within_step_at sh allow_own p env own (EL ss.sym_base.as_pc p) ss ≠ SymBad msg
 Proof
-  Cases_on `allow_own` >> simp[] >> rpt strip_tac >>
+  Cases_on `sh` >> Cases_on `allow_own` >> simp[] >> rpt strip_tac >>
   qpat_x_assum `∀fuel msg. _` (qspecl_then [`SUC 0`, `msg`] mp_tac) >>
-  simp[Once sym_run_own_def, Once sym_run_def]
+  simp[Once sym_run_own_tbl_def, Once sym_run_own_def, Once sym_run_def]
 QED
 
 Theorem within_run_nonbad_after_step[local]:
   ss.sym_base.as_pc < LENGTH p ∧
-  (∀fuel msg. within_run allow_own p env own fuel ss ≠ SymBad msg) ∧
-  within_step allow_own p env own (EL ss.sym_base.as_pc p) ss = SymOK ss' ⇒
-  ∀fuel msg. within_run allow_own p env own fuel ss' ≠ SymBad msg
+  (∀fuel msg. within_run_at sh allow_own p env own fuel ss ≠ SymBad msg) ∧
+  within_step_at sh allow_own p env own (EL ss.sym_base.as_pc p) ss = SymOK ss' ⇒
+  ∀fuel msg. within_run_at sh allow_own p env own fuel ss' ≠ SymBad msg
 Proof
-  Cases_on `allow_own` >> simp[] >> rpt strip_tac >>
+  Cases_on `sh` >> Cases_on `allow_own` >> simp[] >> rpt strip_tac >>
   qpat_x_assum `∀fuel msg. _` (qspecl_then [`SUC fuel`, `msg`] mp_tac) >>
-  simp[Once sym_run_own_def, Once sym_run_def]
+  simp[Once sym_run_own_tbl_def, Once sym_run_own_def, Once sym_run_def]
+QED
+
+Theorem asm_run_bounded_sym_within_mode_at:
+  ∀k cs ss.
+    asm_static_wf_tbl p ∧ code_jump_map_ok p lo o2pc ∧
+    asm_sym_rel_own_at sh lo p env own cs ss ∧
+    (∀fuel msg. within_run_at sh allow_own p env own fuel ss ≠ SymBad msg) ∧
+    asm_run_bounded lo o2pc p H k cs ⇒
+    sym_run_within_for (within_step_at sh allow_own p env own)
+      (sym_gas_ok H) (λi. F) p k ss
+Proof
+  Induct >- simp[asm_run_bounded_def] >>
+  rpt gen_tac >> strip_tac >>
+  `ss.sym_base.as_pc = cs.as_pc` by
+    (Cases_on `sh` >> fs[asm_sym_rel_own_at_def, asm_sym_rel_own_def]) >>
+  qpat_x_assum `asm_run_bounded _ _ _ _ _ _` mp_tac >>
+  simp[asm_run_bounded_def, sym_run_within_for_def] >>
+  strip_tac >>
+  `MEM (EL cs.as_pc p) p` by simp[EL_MEM] >>
+  `∀msg. within_step_at sh allow_own p env own (EL cs.as_pc p) ss ≠ SymBad msg` by
+    (mp_tac within_run_nonbad_at_step >> simp[]) >>
+  mp_tac (Q.INST [`ai` |-> `EL cs.as_pc p`] asm_sym_inst_step_mode_at) >>
+  (impl_tac >- simp[]) >> disch_then assume_tac >>
+  `∀e. within_step_at sh allow_own p env own (EL cs.as_pc p) ss ≠ SymError e` by
+    (rpt strip_tac >> gvs[]) >>
+  `sym_gas_ok H (EL cs.as_pc p) ss.sym_stack` by
+    (mp_tac (Q.INST [`inst` |-> `EL cs.as_pc p`] sym_gas_ok_conc_mode_at) >> simp[]) >>
+  simp[] >>
+  Cases_on `within_step_at sh allow_own p env own (EL cs.as_pc p) ss` >>
+  gvs[] >>
+  rename1 `asm_sym_rel_own_at sh lo p env own cs1 ss1` >>
+  first_x_assum (qspecl_then [`cs1`, `ss1`] mp_tac) >> simp[] >>
+  disch_then irule >>
+  mp_tac (Q.INST [`ss'` |-> `ss1`] within_run_nonbad_after_step) >> simp[]
+QED
+
+Theorem sym_within_asm_run_bounded_mode_at:
+  ∀k cs ss.
+    asm_static_wf_tbl p ∧ code_jump_map_ok p lo o2pc ∧
+    asm_sym_rel_own_at sh lo p env own cs ss ∧
+    sym_run_within_for (within_step_at sh allow_own p env own)
+      (sym_gas_ok H) (λi. F) p k ss ⇒
+    asm_run_bounded lo o2pc p H k cs
+Proof
+  Induct >- simp[sym_run_within_for_def] >>
+  rpt gen_tac >> strip_tac >>
+  `ss.sym_base.as_pc = cs.as_pc` by
+    (Cases_on `sh` >> fs[asm_sym_rel_own_at_def, asm_sym_rel_own_def]) >>
+  qpat_x_assum `sym_run_within_for _ _ _ _ _ _` mp_tac >>
+  simp[asm_run_bounded_def, sym_run_within_for_def] >>
+  strip_tac >>
+  `MEM (EL cs.as_pc p) p` by simp[EL_MEM] >>
+  `(∀e. within_step_at sh allow_own p env own (EL cs.as_pc p) ss ≠ SymError e) ∧
+   (∀m. within_step_at sh allow_own p env own (EL cs.as_pc p) ss ≠ SymBad m)` by
+    (rpt strip_tac >> gvs[]) >>
+  mp_tac (Q.INST [`ai` |-> `EL cs.as_pc p`] asm_sym_inst_step_mode_at) >>
+  (impl_tac >- simp[]) >> disch_then assume_tac >>
+  `asm_inst_gas_ok H (EL cs.as_pc p) cs.as_stack` by
+    (mp_tac (Q.INST [`inst` |-> `EL cs.as_pc p`] sym_gas_ok_conc_mode_at) >> simp[]) >>
+  simp[] >>
+  Cases_on `within_step_at sh allow_own p env own (EL cs.as_pc p) ss` >>
+  gvs[] >>
+  first_x_assum irule >> metis_tac[]
 QED
 
 Theorem asm_run_bounded_sym_within_mode:
@@ -342,26 +410,13 @@ Theorem asm_run_bounded_sym_within_mode:
     sym_run_within_for (within_step allow_own p env own)
       (sym_gas_ok H) (λi. F) p k ss
 Proof
-  Induct >- simp[asm_run_bounded_def] >>
   rpt gen_tac >> strip_tac >>
-  `ss.sym_base.as_pc = cs.as_pc` by fs[asm_sym_rel_own_def] >>
-  qpat_x_assum `asm_run_bounded _ _ _ _ _ _` mp_tac >>
-  simp[asm_run_bounded_def, sym_run_within_for_def] >>
-  strip_tac >>
-  `MEM (EL cs.as_pc p) p` by simp[EL_MEM] >>
-  `∀msg. within_step allow_own p env own (EL cs.as_pc p) ss ≠ SymBad msg` by
-    (mp_tac within_run_nonbad_at_step >> simp[]) >>
-  mp_tac (Q.INST [`ai` |-> `EL cs.as_pc p`] asm_sym_inst_step_mode) >>
-  (impl_tac >- simp[]) >> disch_then assume_tac >>
-  `∀e. within_step allow_own p env own (EL cs.as_pc p) ss ≠ SymError e` by
-    (rpt strip_tac >> gvs[]) >>
-  `sym_gas_ok H (EL cs.as_pc p) ss.sym_stack` by metis_tac[sym_gas_ok_conc_mode] >>
-  simp[] >>
-  Cases_on `within_step allow_own p env own (EL cs.as_pc p) ss` >>
-  gvs[] >>
-  rename1 `asm_sym_rel_own lo p env own cs1 ss1` >>
-  first_x_assum (qspecl_then [`cs1`, `ss1`] mp_tac) >> simp[] >>
-  disch_then irule >> metis_tac[within_run_nonbad_after_step]
+  `code_jump_map_ok p lo (build_offset_to_pc p)` by
+    (irule code_jump_map_ok_at_static_wf >> fs[code_labels_agree_def]) >>
+  mp_tac (Q.INST [`sh` |-> `ShapeO1`, `o2pc` |-> `build_offset_to_pc p`]
+    asm_run_bounded_sym_within_mode_at) >>
+  disch_then (qspecl_then [`k`, `cs`, `ss`] mp_tac) >>
+  fs[asm_static_wf_iff_tbl]
 QED
 
 Theorem sym_within_asm_run_bounded_mode:
@@ -373,26 +428,14 @@ Theorem sym_within_asm_run_bounded_mode:
       (sym_gas_ok H) (λi. F) p k ss ⇒
     asm_run_bounded lo (build_offset_to_pc p) p H k cs
 Proof
-  Induct >- simp[sym_run_within_for_def] >>
   rpt gen_tac >> strip_tac >>
-  `ss.sym_base.as_pc = cs.as_pc` by fs[asm_sym_rel_own_def] >>
-  qpat_x_assum `sym_run_within_for _ _ _ _ _ _` mp_tac >>
-  simp[asm_run_bounded_def, sym_run_within_for_def] >>
-  strip_tac >>
-  `MEM (EL cs.as_pc p) p` by simp[EL_MEM] >>
-  `(∀e. within_step allow_own p env own (EL cs.as_pc p) ss ≠ SymError e) ∧
-   (∀m. within_step allow_own p env own (EL cs.as_pc p) ss ≠ SymBad m)` by
-    (rpt strip_tac >> gvs[]) >>
-  mp_tac (Q.INST [`ai` |-> `EL cs.as_pc p`] asm_sym_inst_step_mode) >>
-  (impl_tac >- simp[]) >> disch_then assume_tac >>
-  `asm_inst_gas_ok H (EL cs.as_pc p) cs.as_stack` by metis_tac[sym_gas_ok_conc_mode] >>
-  simp[] >>
-  Cases_on `within_step allow_own p env own (EL cs.as_pc p) ss` >>
-  gvs[] >>
-  first_x_assum irule >> metis_tac[]
+  `code_jump_map_ok p lo (build_offset_to_pc p)` by
+    (irule code_jump_map_ok_at_static_wf >> fs[code_labels_agree_def]) >>
+  mp_tac (Q.INST [`sh` |-> `ShapeO1`, `o2pc` |-> `build_offset_to_pc p`]
+    sym_within_asm_run_bounded_mode_at) >>
+  disch_then (qspecl_then [`k`, `cs`, `ss`] mp_tac) >>
+  fs[asm_static_wf_iff_tbl]
 QED
-
-
 
 Theorem asm_run_bounded_sym_within_rel[local]:
   ∀k cs ss.

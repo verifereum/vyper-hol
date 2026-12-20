@@ -645,7 +645,13 @@ Proof
        abi_malformed_destination func cenv es.scopes dstid (d+vo) (type_memory_bytes ce ty) r` by
        (qhdtm_assum `abi_valid_allocated_entry`
           (strip_assume_tac o PURE_REWRITE_RULE [abi_valid_allocated_entry_def]) >>
-        fs[abi_malformed_entry_def] >> metis_tac[stmt_state_rel_local_ptrs_alloca]) >>
+        qpat_assum `abi_malformed_entry _ _ _ _ _ _ middle
+          (abi_malformed_scratch_sites middle end_st func) dstid live
+          _ _ _ _ B L xs _ (d+vo) (type_memory_bytes ce ty) r`
+          (strip_assume_tac o PURE_REWRITE_RULE [abi_malformed_entry_def]) >>
+        qpat_assum `stmt_state_rel _ ctx func cenv cx es r`
+          (assume_tac o CONJUNCT2 o MATCH_MP stmt_state_rel_local_ptrs_alloca) >>
+        rpt conj_tac >> first_assum ACCEPT_TAC) >>
      fs[abi_malformed_allocated_window_def] >>
      `w2n (n2w (B+p):bytes32) = B+p` by
        (simp[w2n_n2w, LESS_MOD] >>

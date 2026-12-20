@@ -5,7 +5,8 @@ Ancestors
   symControlWordStackOwn symFrameControlFacts asmSymOwnCode asmSplice frameRel contextCodegenRel
   unitShapeDefs stackPlanGen stackPlanTypes planExec asmSem asmSymSem
   venomExecSemantics venomInst venomState frameViewFacts genFrameSim emitSim fnFrameBoundaryInvoke
-  symEmitSim
+  symEmitSim symInstKinds codegenSymO2Rel codegenSymO2Mode codegenSymStaticAt
+  asmSymTable[qualified,ignore_grammar] asmSymTableProps
 
 (* Parser abbreviations for the existing structural bridge interfaces. *)
 val terminal_bridge_core_tm = let
@@ -82,13 +83,25 @@ Proof
   metis_tac[]
 QED
 
-Theorem sym_steps_terminal_extend_mode:
+Theorem sym_terminal_mode_at_from_mode:
   sym_terminal (sym_steps_mode allow_own p env own n ss) ==>
-  sym_steps_mode allow_own p env own (n + k) ss =
-    sym_steps_mode allow_own p env own n ss
+  sym_terminal (sym_steps_mode_at sh allow_own p env own n ss)
 Proof
-  simp[sym_steps_mode_add] >>
-  Cases_on `sym_steps_mode allow_own p env own n ss` >> simp[sym_terminal_def]
+  Cases_on `sh` >> Cases_on `allow_own` >>
+  simp[sym_steps_mode_at_def, sym_steps_mode_def] >>
+  strip_tac >>
+  `!e. sym_steps_own p env own n ss <> SymBad e` by
+    (Cases_on `sym_steps_own p env own n ss` >> gvs[sym_terminal_def]) >>
+  drule asmSymTablePropsTheory.sym_steps_own_tbl_lift >> simp[]
+QED
+
+Theorem sym_steps_terminal_extend_mode_at:
+  sym_terminal (sym_steps_mode_at sh allow_own p env own n ss) ==>
+  sym_steps_mode_at sh allow_own p env own (n + k) ss =
+    sym_steps_mode_at sh allow_own p env own n ss
+Proof
+  simp[sym_steps_mode_at_add] >>
+  Cases_on `sym_steps_mode_at sh allow_own p env own n ss` >> simp[sym_terminal_def]
 QED
 
 Theorem sym_step_concrete_word_prefix:
@@ -157,111 +170,144 @@ Proof
   metis_tac[sym_terminal_opcode_mode, sym_step_concrete_word_prefix_not_bad]
 QED
 
-Theorem sym_terminal_step_transfer_mode_conditional:
+Theorem sym_terminal_step_transfer_mode_conditional_at:
   (!cs ss ai cr.
     bridge_core lo code_ok cs ss /\ asm_block_at p cs.as_pc [ai] /\
-    asm_step lo (build_offset_to_pc p) ai cs = cr /\
-    (!e. (if allow_own then sym_step_own p env own ai ss
-          else sym_step p env ai ss) <> SymBad e) /\
+    asm_step lo o2pc ai cs = cr /\
+    (!e. (if sh = ShapeO2 /\ allow_own then asmSymTable$sym_step_own_tbl p env own ai ss
+         else if allow_own then sym_step_own p env own ai ss
+         else sym_step p env ai ss) <> SymBad e) /\
     ((?s. cr = AsmHalt s) \/ (?s. cr = AsmRevert s) \/ (?s. cr = AsmFault s)) ==>
     bridge_result (bridge_core lo code_ok)
-      (if allow_own then sym_step_own p env own ai ss else sym_step p env ai ss) cr) /\
-  asm_static_wf p /\ bridge_core lo code_ok cs ss /\
+      (if sh = ShapeO2 /\ allow_own then asmSymTable$sym_step_own_tbl p env own ai ss
+         else if allow_own then sym_step_own p env own ai ss
+         else sym_step p env ai ss) cr) /\
+  bridge_core lo code_ok cs ss /\
   asm_block_at p cs.as_pc [inst] /\
-  asm_step lo (build_offset_to_pc p) inst cs = cr /\
-  (!e. (if allow_own then sym_step_own p env own inst ss
-        else sym_step p env inst ss) <> SymBad e) /\
+  asm_step lo o2pc inst cs = cr /\
+  (!e. (if sh = ShapeO2 /\ allow_own then asmSymTable$sym_step_own_tbl p env own inst ss
+         else if allow_own then sym_step_own p env own inst ss
+         else sym_step p env inst ss) <> SymBad e) /\
   ((?s. cr = AsmHalt s) \/ (?s. cr = AsmRevert s) \/ (?s. cr = AsmFault s)) ==>
-  sym_terminal (sym_steps_mode allow_own p env own 1 ss)
+  sym_terminal (sym_steps_mode_at sh allow_own p env own 1 ss)
 Proof
   disch_then assume_tac >>
   rpt (qpat_x_assum `_ /\ _` (CONJUNCTS_THEN assume_tac)) >>
   `ss.sym_base.as_pc = cs.as_pc` by
     gvs[asmSymBridgeTheory.asm_sym_rel_core_pc] >>
   `asm_block_at p ss.sym_base.as_pc [inst]` by simp[] >>
-  `sym_steps_mode allow_own p env own 1 ss =
-    (if allow_own then sym_step_own p env own inst ss
-     else sym_step p env inst ss)` by
-    (irule codegenSymRelTheory.sym_steps_mode_single >> asm_rewrite_tac[]) >>
+  `sym_steps_mode_at sh allow_own p env own 1 ss =
+    (if sh = ShapeO2 /\ allow_own then asmSymTable$sym_step_own_tbl p env own inst ss
+         else if allow_own then sym_step_own p env own inst ss
+         else sym_step p env inst ss)` by
+    (irule sym_steps_mode_at_single >> asm_rewrite_tac[]) >>
   pop_assum SUBST1_TAC >>
   qpat_x_assum `!cs ss ai cr. _` (drule_all_then assume_tac) >>
   drule_all bridge_result_terminal >> simp[]
 QED
 
-Theorem sym_terminal_opcode_transfer_mode_conditional:
+Theorem sym_terminal_opcode_transfer_mode_conditional_at:
   (!cs ss ai cr.
     bridge_core lo code_ok cs ss /\ asm_block_at p cs.as_pc [ai] /\
-    asm_step lo (build_offset_to_pc p) ai cs = cr /\
-    (!e. (if allow_own then sym_step_own p env own ai ss
-          else sym_step p env ai ss) <> SymBad e) /\
+    asm_step lo o2pc ai cs = cr /\
+    (!e. (if sh = ShapeO2 /\ allow_own then asmSymTable$sym_step_own_tbl p env own ai ss
+         else if allow_own then sym_step_own p env own ai ss
+         else sym_step p env ai ss) <> SymBad e) /\
     ((?s. cr = AsmHalt s) \/ (?s. cr = AsmRevert s) \/ (?s. cr = AsmFault s)) ==>
     bridge_result (bridge_core lo code_ok)
-      (if allow_own then sym_step_own p env own ai ss else sym_step p env ai ss) cr) /\
-  asm_static_wf p /\ bridge_core lo code_ok cs ss /\
+      (if sh = ShapeO2 /\ allow_own then asmSymTable$sym_step_own_tbl p env own ai ss
+         else if allow_own then sym_step_own p env own ai ss
+         else sym_step p env ai ss) cr) /\
+  bridge_core lo code_ok cs ss /\
   asm_block_at p cs.as_pc [AsmOp name] /\
   MEM name ["STOP"; "RETURN"; "REVERT"; "INVALID"; "SELFDESTRUCT";
             "CREATE"; "CREATE2"; "RETURNDATACOPY"; "CALL"; "STATICCALL"; "DELEGATECALL"] /\
   ss.sym_stack = MAP Val args ++ tail /\ LENGTH args = asm_op_arity name /\
   ~mem_labels_hit ss.sym_mem_labels (asm_op_mem_reads name args) /\
-  asm_step lo (build_offset_to_pc p) (AsmOp name) cs = cr /\
+  asm_step lo o2pc (AsmOp name) cs = cr /\
   ((?s. cr = AsmHalt s) \/ (?s. cr = AsmRevert s) \/ (?s. cr = AsmFault s)) ==>
-  sym_terminal (sym_steps_mode allow_own p env own 1 ss)
+  sym_terminal (sym_steps_mode_at sh allow_own p env own 1 ss)
 Proof
-  disch_then assume_tac >>
-  rpt (qpat_x_assum `_ /\ _` (CONJUNCTS_THEN assume_tac)) >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  `name <> "JUMP"` by fs[listTheory.MEM] >>
   drule_all sym_terminal_opcode_safe_mode >>
   disch_then (qspecl_then [`p`, `own`, `env`, `allow_own`] assume_tac) >>
-  irule sym_terminal_step_transfer_mode_conditional >>
-  conj_tac >- asm_rewrite_tac[] >>
-  qexistsl [`code_ok`, `cr`, `cs`, `AsmOp name`, `lo`] >>
-  asm_rewrite_tac[]
+  `!e. (if sh = ShapeO2 /\ allow_own then asmSymTable$sym_step_own_tbl p env own (AsmOp name) ss
+         else if allow_own then sym_step_own p env own (AsmOp name) ss
+         else sym_step p env (AsmOp name) ss) <> SymBad e` by
+    (qpat_x_assum `!e. (if allow_own then _ else _) <> SymBad e` mp_tac >>
+     qpat_assum `name <> "JUMP"` (fn th =>
+       Cases_on `allow_own` >> simp_tac (srw_ss()) [th, asmSymTableTheory.sym_step_own_tbl_def])) >>
+  mp_tac (Q.INST [`o2pc` |-> `o2pc`, `inst` |-> `AsmOp name`]
+    sym_terminal_step_transfer_mode_conditional_at) >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  disch_then ACCEPT_TAC
 QED
 
-Theorem label_flow_noncopy_operand_not_code_end_mode:
+Theorem label_flow_noncopy_operand_not_code_end_mode_at:
   MEM fn ctx.ctx_functions /\ MEM inst (fn_insts fn) /\
-  (if allow_own then label_flow_own_ok ctx else label_flow_ok ctx) /\
+  (if allow_own then label_flow_own_ok_at sh ctx
+   else sh = ShapeO1 /\ label_flow_ok ctx) /\
   inst.inst_opcode <> ASSIGN /\ inst.inst_opcode <> CODECOPY /\
-  MEM (Var x) inst.inst_operands ==> ~code_end_var fn x
+  MEM (Var x) inst.inst_operands ==>
+  ~data_ptr_at sh fn x \/
+  (sh = ShapeO2 /\ inst.inst_opcode = ADD /\ ?l. data_ptr_var fn l T x)
 Proof
-  Cases_on `allow_own` >> simp[] >> strip_tac >>
-  fs[label_flow_ok_def, label_flow_own_ok_def] >>
-  first_x_assum (qspecl_then [`fn`, `inst`] mp_tac) >> simp[] >> metis_tac[]
+  Cases_on `allow_own` >> simp[]
+  >- (strip_tac >> drule_all ordinary_input_not_code_end_own >> simp[]) >>
+  strip_tac >> gvs[] >> metis_tac[ordinary_input_not_code_end]
 QED
 
-Theorem ordinary_noncopy_operand_word_kind_mode:
+Theorem ordinary_noncopy_operand_word_kind_mode_at:
   MEM fn ctx.ctx_functions /\ MEM inst (fn_insts fn) /\ opaque_use_ok fn /\
-  (if allow_own then label_flow_own_ok ctx else label_flow_ok ctx) /\
+  (if allow_own then label_flow_own_ok_at sh ctx
+   else sh = ShapeO1 /\ label_flow_ok ctx) /\
   inst.inst_opcode <> ASSIGN /\ inst.inst_opcode <> PHI /\
   inst.inst_opcode <> RET /\ inst.inst_opcode <> RETFMP /\
   inst.inst_opcode <> DRET /\ inst.inst_opcode <> CODECOPY /\
   MEM op inst.inst_operands /\ ~is_label_operand op /\
-  op <> dead_stack_marker /\ op_kind_ok fn ret op sv ==> ?w. sv = Val w
+  op <> dead_stack_marker /\ op_kind_ok_at sh fn ret op sv ==>
+  (?w. sv = Val w) \/ (sh = ShapeO2 /\ inst.inst_opcode = ADD /\ ?l. sv = Lab l 0)
 Proof
-  strip_tac >> Cases_on `op` >>
-  gvs[op_kind_ok_def, is_label_operand_def] >>
-  drule_all frameViewFactsTheory.ordinary_operand_not_retpc >>
-  drule_all label_flow_noncopy_operand_not_code_end_mode >> metis_tac[]
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  Cases_on `op`
+  >- (Cases_on `sh` >> gvs[op_kind_ok_at_def, op_kind_ok_def, dead_stack_marker_def])
+  >- (rename1 `MEM (Var x) inst.inst_operands` >>
+      drule_all frameViewFactsTheory.ordinary_operand_not_retpc >> strip_tac >>
+      drule_all label_flow_noncopy_operand_not_code_end_mode_at >> strip_tac
+      >- (disj1_tac >> Cases_on `sh` >> gvs[op_kind_ok_at_def, op_kind_ok_def]) >>
+      gvs[] >>
+      `data_ptr_at ShapeO2 fn x` by (simp[data_ptr_at_def] >> metis_tac[]) >>
+      drule_all data_ptr_add_input_kind >> metis_tac[]) >>
+  gvs[is_label_operand_def]
 QED
 
-Theorem terminal_operand_word_kind_mode:
+Theorem terminal_operand_word_kind_mode_at:
   MEM fn ctx.ctx_functions /\ MEM inst (fn_insts fn) /\ opaque_use_ok fn /\
-  (if allow_own then label_flow_own_ok ctx else label_flow_ok ctx) /\
+  (if allow_own then label_flow_own_ok_at sh ctx
+   else sh = ShapeO1 /\ label_flow_ok ctx) /\
   label_positions_ok inst /\
   MEM inst.inst_opcode
     [STOP; RETURN; SELFDESTRUCT; REVERT; ASSERT; ASSERT_UNREACHABLE;
      INVALID; CREATE; CREATE2; RETURNDATACOPY; CALL; STATICCALL; DELEGATECALL] /\
   MEM op (compute_operands inst) /\ op <> dead_stack_marker /\
-  op_kind_ok fn ret op sv ==> ?w. sv = Val w
+  op_kind_ok_at sh fn ret op sv ==> ?w. sv = Val w
 Proof
   strip_tac >>
   `MEM op inst.inst_operands /\ ~is_label_operand op /\
    inst.inst_opcode <> ASSIGN /\ inst.inst_opcode <> PHI /\
    inst.inst_opcode <> RET /\ inst.inst_opcode <> RETFMP /\
-   inst.inst_opcode <> DRET /\ inst.inst_opcode <> CODECOPY` by
+   inst.inst_opcode <> DRET /\ inst.inst_opcode <> CODECOPY /\
+   inst.inst_opcode <> ADD` by
     (gvs[listTheory.MEM, compute_operands_def] >>
      gvs[label_positions_ok_def, listTheory.EVERY_MEM]) >>
-  drule_all ordinary_noncopy_operand_word_kind_mode >> simp[]
+  drule_all ordinary_noncopy_operand_word_kind_mode_at >> simp[]
 QED
+
+Theorem arranged_word_prepared_symbolic_stack_core_split_maps[local] =
+  PURE_REWRITE_RULE [codegenSymRelTheory.op_kind_ok_at_o1, codegenSymRelTheory.sym_kinds_ok_at_o1]
+    (Q.INST [`sh` |-> `ShapeO1`]
+      symControlWordStackOwnTheory.arranged_word_prepared_symbolic_stack_core_split_maps_at)
 
 Theorem arranged_word_prepared_symbolic_stack_core:
   venom_asm_rel lo ps vs mid /\ ps.ps_stack = tail ++ operands /\
@@ -274,6 +320,6 @@ Theorem arranged_word_prepared_symbolic_stack_core:
   mid.as_stack = values ++ DROP (LENGTH operands) mid.as_stack /\
   ?suffix. ss.sym_stack = MAP Val values ++ suffix
 Proof
-  ACCEPT_TAC (symControlWordStackOwnTheory.arranged_word_prepared_symbolic_stack_core_split_maps
+  ACCEPT_TAC (arranged_word_prepared_symbolic_stack_core_split_maps
     |> Q.INST [`bridge_lo` |-> `lo`])
 QED

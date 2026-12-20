@@ -2,7 +2,7 @@
    The clients supply the step equation and endpoint correspondence. *)
 Theory symEmitDataReplay
 Ancestors codegenSymRel asmSymOwnCode[qualified,ignore_grammar]
-  asmSymSem asmSem list
+  asmSymSem asmSem list codegenSymO2Mode
 
 Theorem sym_codecopy_data_replay_selected:
   !allow_own own.
@@ -14,10 +14,10 @@ Theorem sym_codecopy_data_replay_selected:
                   sym_stack := MAP Val t.as_stack ++ tail |>)) /\
   ss.sym_base.as_pc = cs.as_pc /\
   asm_block_at p cs.as_pc [AsmOp "CODECOPY"] /\
-  asm_step lo (build_offset_to_pc p) (AsmOp "CODECOPY") cs = AsmOK cs' /\
-  (!out. sym_steps_mode allow_own p env own 1 ss = SymOK out /\
-    asm_steps lo (build_offset_to_pc p) p 1 cs = AsmOK cs' ==> R cs' out) ==>
-  ?ss'. sym_steps_mode allow_own p env own 1 ss = SymOK ss' /\
+  asm_step lo o2pc (AsmOp "CODECOPY") cs = AsmOK cs' /\
+  (!out. sym_steps_mode_at sh allow_own p env own 1 ss = SymOK out /\
+    asm_steps lo o2pc p 1 cs = AsmOK cs' ==> R cs' out) ==>
+  ?ss'. sym_steps_mode_at sh allow_own p env own 1 ss = SymOK ss' /\
     R cs' ss' /\ ss'.sym_mem_labels = ss.sym_mem_labels /\ ss'.sym_stack = tail
 Proof
   rpt gen_tac >> strip_tac >>
@@ -28,11 +28,11 @@ Proof
   qabbrev_tac `out = ss with <| sym_base := t with as_stack := [];
                                sym_stack := tail |>` >>
   `asm_block_at p ss.sym_base.as_pc [AsmOp "CODECOPY"]` by simp[] >>
-  `sym_steps_mode allow_own p env own 1 ss = SymOK out` by
+  `sym_steps_mode_at sh allow_own p env own 1 ss = SymOK out` by
     (qpat_assum `asm_block_at p ss.sym_base.as_pc _`
-       (mp_tac o MATCH_MP sym_steps_mode_single) >>
+       (mp_tac o MATCH_MP sym_steps_mode_at_single) >>
      disch_then SUBST1_TAC >>
-     first_assum ACCEPT_TAC) >>
+     Cases_on `allow_own` >> gvs[asmSymTableTheory.sym_step_own_tbl_def]) >>
   qexists `out` >> simp[] >>
   `R cs' out` suffices_by simp[Abbr `out`] >>
   qpat_x_assum `!out. _` (qspec_then `out` irule) >> simp[] >>

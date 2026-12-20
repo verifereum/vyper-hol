@@ -13,14 +13,14 @@ Proof
   IF_CASES_TAC >> metis_tac[]
 QED
 
-Theorem sym_kinds_ok_poke:
-  sym_kinds_ok cplan fn ret srest ps ss /\
-  (!sv. op_kind_ok fn ret (stack_peek d ps.ps_stack) sv ==>
-        op_kind_ok fn ret op sv) ==>
-  sym_kinds_ok cplan fn ret srest
+Theorem sym_kinds_ok_poke_at:
+  sym_kinds_ok_at sh cplan fn ret srest ps ss /\
+  (!sv. op_kind_ok_at sh fn ret (stack_peek d ps.ps_stack) sv ==>
+        op_kind_ok_at sh fn ret op sv) ==>
+  sym_kinds_ok_at sh cplan fn ret srest
     (ps with ps_stack := stack_poke d op ps.ps_stack) ss
 Proof
-  simp[sym_kinds_ok_def] >> rpt strip_tac >>
+  simp[sym_kinds_ok_at_def] >> rpt strip_tac >>
   qexists `top` >> simp[] >>
   once_rewrite_tac[GSYM rich_listTheory.LIST_REL_REVERSE_EQ] >>
   pure_rewrite_tac[REVERSE_REVERSE, stack_poke_def] >>
@@ -43,16 +43,16 @@ Proof
   gvs[MEM_FILTER, stackPlanTypesTheory.is_var_operand_def]
 QED
 
-Theorem sym_phi_rename_own:
-  ssa_form fn /\ retpc_shape_ok fn /\ label_flow_own_ok ctx /\
+Theorem sym_phi_rename_own_at:
+  ssa_form fn /\ retpc_shape_ok fn /\ label_flow_own_ok_at sh ctx /\
   MEM fn ctx.ctx_functions /\ MEM inst (fn_insts fn) /\
   MEM x inst.inst_outputs /\ inst.inst_opcode = PHI /\
   stack_get_phi_depth (FILTER is_var_operand inst.inst_operands)
     ps.ps_stack = SOME d /\
-  sym_kinds_ok cplan fn ret srest ps ss ==>
-  sym_kinds_ok cplan fn ret srest
+  sym_kinds_ok_at sh cplan fn ret srest ps ss ==>
+  sym_kinds_ok_at sh cplan fn ret srest
     (ps with ps_stack := stack_poke d (Var x) ps.ps_stack) ss
 Proof
   strip_tac >> drule phi_depth_operand >> strip_tac >>
-  irule sym_kinds_ok_poke >> simp[] >> metis_tac[phi_var_output_kind_own]
+  irule sym_kinds_ok_poke_at >> simp[] >> metis_tac[phi_var_output_kind_own_at]
 QED

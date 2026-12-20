@@ -7,6 +7,7 @@ Ancestors
   asmSymSem frameRel contextCodegenRel codegenRel unitShapeDefs stackPlanGen
   stackPlanTypes planExec asmSem venomExecSemantics venomState venomInst
   dfgDefs symPlannerSim symShuffleSim asmSymPc codegenEncodingWf symEmitSim
+  codegenSymO2Rel codegenSymO2Mode o2UnitShapeDefs asmSymTableProps asmSymTable[qualified,ignore_grammar]
 
 (* Transparent syntax for the producer's precise theorem-only interfaces. *)
 val control_bridge_core_tm = let
@@ -16,12 +17,12 @@ val control_bridge_core_tm = let
       [v] => v | _ => raise Fail ("missing bridge parameter " ^ n)
 in list_mk_abs (params @ [named "cs", named "ss"], core) end;
 val _ = Parse.temp_overload_on ("bridge_core", control_bridge_core_tm);
-val _ = Parse.temp_overload_on ("rf_B",
-  fst (dest_imp (concl sym_rf_assign_plan_execution_mode_conditional)));
-val _ = Parse.temp_overload_on ("rf_L", ``\allow_own prog env own lo code_ok.
+val _ = Parse.temp_overload_on ("rf_B_at",
+  mk_abs (``sh:shape_level``, fst (dest_imp (concl sym_rf_assign_plan_execution_mode_conditional_at))));
+val _ = Parse.temp_overload_on ("rf_L_at", ``\sh allow_own prog env own lo o2pc code_ok.
   !n cs ss ss'. bridge_core lo code_ok cs ss /\
-    sym_steps_mode allow_own prog env own n ss = SymOK ss' ==>
-    ?cs'. asm_steps lo (build_offset_to_pc prog) prog n cs = AsmOK cs' /\
+    sym_steps_mode_at sh allow_own prog env own n ss = SymOK ss' ==>
+    ?cs'. asm_steps lo o2pc prog n cs = AsmOK cs' /\
       bridge_core lo code_ok cs' ss'``);
 val control_bridge_result_tm = let
   val body = lhs (concl asmSymBridgeTheory.asm_sym_step_rel_core_canonical)
@@ -41,20 +42,69 @@ val _ = Parse.temp_overload_on ("rf_T", ``\allow_own prog env own lo code_ok.
     ((?s. cr = AsmHalt s) \/ (?s. cr = AsmRevert s) \/ (?s. cr = AsmFault s)) ==>
     bridge_result (bridge_core lo code_ok)
       (if allow_own then sym_step_own prog env own ai ss else sym_step prog env ai ss) cr``);
+val _ = Parse.temp_overload_on ("rf_T_at", ``\sh allow_own prog env own lo o2pc code_ok.
+  !cs ss ai cr.
+    bridge_core lo code_ok cs ss /\ asm_block_at prog cs.as_pc [ai] /\
+    asm_step lo o2pc ai cs = cr /\
+    (!e. (if sh = ShapeO2 /\ allow_own then asmSymTable$sym_step_own_tbl prog env own ai ss
+          else if allow_own then sym_step_own prog env own ai ss
+          else sym_step prog env ai ss) <> SymBad e) /\
+    ((?s. cr = AsmHalt s) \/ (?s. cr = AsmRevert s) \/ (?s. cr = AsmFault s)) ==>
+    bridge_result (bridge_core lo code_ok)
+      (if sh = ShapeO2 /\ allow_own then asmSymTable$sym_step_own_tbl prog env own ai ss
+          else if allow_own then sym_step_own prog env own ai ss
+          else sym_step prog env ai ss) cr``);
 
-Theorem sym_revert_prepared_stack_core:
+Theorem sym_revert_prepared_stack_core_at:
   MEM fn ctx.ctx_functions /\ MEM inst (fn_insts fn) /\
-  opaque_use_ok fn /\ (if allow_own then label_flow_own_ok ctx else label_flow_ok ctx) /\
+  opaque_use_ok fn /\ (if allow_own then label_flow_own_ok_at sh ctx else sh = ShapeO1 /\ label_flow_ok ctx) /\
   inst.inst_opcode = REVERT /\ inst.inst_operands = [dop;zop] /\
   EVERY (\op. ~is_label_operand op) inst.inst_operands /\
   bridge_core lo code_ok cs ss /\ cs.as_stack = dst :: sz :: rest /\
   ss.sym_stack = top ++ srest /\
-  LIST_REL (op_kind_ok fn ret) (REVERSE (tail ++ [zop;dop])) top ==>
+  LIST_REL (op_kind_ok_at sh fn ret) (REVERSE (tail ++ [zop;dop])) top ==>
   ?suffix. ss.sym_stack = MAP Val [dst;sz] ++ suffix
 Proof
   strip_tac >>
-  drule_all sym_revert_source_stack_words_mode >> strip_tac >>
+  drule_all sym_revert_source_stack_words_mode_at >> strip_tac >>
   gvs[asmSymBridgeTheory.sval_conc_def]
+QED
+
+Theorem sym_revert_prepared_terminal_mode_conditional_at:
+  rf_T_at sh allow_own prog env own lo o2pc code_ok /\
+  MEM fn ctx.ctx_functions /\ MEM inst (fn_insts fn) /\
+  opaque_use_ok fn /\ (if allow_own then label_flow_own_ok_at sh ctx else sh = ShapeO1 /\ label_flow_ok ctx) /\
+  inst.inst_opcode = REVERT /\ inst.inst_operands = [dop;zop] /\
+  EVERY (\op. ~is_label_operand op) inst.inst_operands /\
+  plan_stack_rel lo current (tail ++ [zop;dop]) stk /\
+  operand_val current lo dop = SOME dst /\ operand_val current lo zop = SOME sz /\
+  cs.as_stack = stk ++ rest /\ bridge_core lo code_ok cs ss /\
+  ss.sym_stack = top ++ srest /\
+  LIST_REL (op_kind_ok_at sh fn ret) (REVERSE (tail ++ [zop;dop])) top /\
+  ~mem_labels_hit ss.sym_mem_labels (in_mem_range (w2n dst) (w2n sz)) /\
+  asm_block_at prog cs.as_pc [AsmOp "REVERT"] /\
+  asm_step lo o2pc (AsmOp "REVERT") cs = AsmRevert out ==>
+  sym_terminal (sym_steps_mode_at sh allow_own prog env own 1 ss)
+Proof
+  disch_then assume_tac >>
+  rpt (qpat_x_assum `_ /\ _` (CONJUNCTS_THEN assume_tac)) >>
+  `dop <> dead_stack_marker /\ zop <> dead_stack_marker` by
+    (rpt strip_tac >> gvs[dead_stack_marker_def, is_label_operand_def]) >>
+  `?remaining. cs.as_stack = dst :: sz :: remaining` by
+    (`?d z residual. stk = d :: z :: residual /\
+      operand_val current lo dop = SOME d /\ operand_val current lo zop = SOME z` by
+       (irule emitSimTheory.asm_stack_top2_from_plan >> simp[] >>
+        qexists `tail` >> simp[]) >> gvs[]) >>
+  `?suffix. ss.sym_stack = MAP Val [dst;sz] ++ suffix` by
+    (drule_all sym_revert_source_stack_words_mode_at >> strip_tac >>
+     gvs[asmSymBridgeTheory.sval_conc_def]) >>
+  mp_tac (Q.INST [`p` |-> `prog`, `o2pc` |-> `o2pc`, `name` |-> `"REVERT"`,
+    `args` |-> `[dst:bytes32;sz]`, `tail` |-> `suffix`, `cr` |-> `AsmRevert out`]
+    sym_terminal_opcode_transfer_mode_conditional_at) >>
+  impl_tac >-
+    (rpt conj_tac >> FIRST [first_assum ACCEPT_TAC,
+       simp[asm_op_arity_def, asm_op_arity_table_def, asm_op_mem_reads_def, asmSemTheory.log_table_def]]) >>
+  disch_then ACCEPT_TAC
 QED
 
 Theorem sym_revert_prepared_terminal_mode_conditional:
@@ -73,26 +123,14 @@ Theorem sym_revert_prepared_terminal_mode_conditional:
   asm_step lo (build_offset_to_pc prog) (AsmOp "REVERT") cs = AsmRevert out ==>
   sym_terminal (sym_steps_mode allow_own prog env own 1 ss)
 Proof
-  disch_then assume_tac >>
-  rpt (qpat_x_assum `_ /\ _` (CONJUNCTS_THEN assume_tac)) >>
-  `dop <> dead_stack_marker /\ zop <> dead_stack_marker` by
-    (rpt strip_tac >> gvs[dead_stack_marker_def, is_label_operand_def]) >>
-  `?remaining. cs.as_stack = dst :: sz :: remaining` by
-    (`?d z residual. stk = d :: z :: residual /\
-      operand_val current lo dop = SOME d /\ operand_val current lo zop = SOME z` by
-       (irule emitSimTheory.asm_stack_top2_from_plan >> simp[] >>
-        qexists `tail` >> simp[]) >> gvs[]) >>
-  `?suffix. ss.sym_stack = MAP Val [dst;sz] ++ suffix` by
-    (drule_all sym_revert_source_stack_words_mode >> strip_tac >>
-     gvs[asmSymBridgeTheory.sval_conc_def]) >>
-  irule sym_terminal_opcode_transfer_mode_conditional >>
-  conj_tac >- first_assum ACCEPT_TAC >>
-  qexistsl [`[dst;sz]`, `code_ok`, `AsmRevert out`, `cs`, `lo`, `"REVERT"`, `suffix`] >>
-  simp[asm_op_arity_def, asm_op_arity_table_def, asm_op_mem_reads_def,
-       asmSemTheory.log_table_def] >>
-  conj_tac
-  >- (qpat_x_assum `rf_T _ _ _ _ _ _` mp_tac >> simp[]) >>
-  metis_tac[]
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  mp_tac (PURE_REWRITE_RULE [sym_steps_mode_at_o1, label_flow_own_ok_at_o1,
+    op_kind_ok_at_o1, REFL_CLAUSE, AND_CLAUSES, COND_CLAUSES,
+    TypeBase.distinct_of ``:shape_level``]
+    (Q.INST [`sh` |-> `ShapeO1`, `o2pc` |-> `build_offset_to_pc prog`]
+      sym_revert_prepared_terminal_mode_conditional_at)) >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  disch_then ACCEPT_TAC
 QED
 
 Theorem sym_plan_stack_rel_inst_idx:
@@ -155,10 +193,10 @@ Proof
   Cases_on `r = i` >> fs[] >> Cases_on `r = j` >> fs[]
 QED
 
-Theorem sym_rf_assign_continuation_execution_mode_conditional:
-  rf_B ==>
-  !cp. rf_L allow_own prog env own lo code_ok /\
-  codegen_ready_fn fn /\ fn_shape_ok fn /\ MEM inst (fn_insts fn) /\
+Theorem sym_rf_assign_continuation_execution_mode_conditional_at:
+  rf_B_at sh ==>
+  !cp. rf_L_at sh allow_own prog env own lo o2pc code_ok /\
+  codegen_ready_fn fn /\ fn_shape_ok_at sh fn /\ MEM inst (fn_insts fn) /\
   rf_spills_separated ps /\
   inst.inst_opcode = ASSIGN /\ inst.inst_operands = [rhs] /\
   inst.inst_outputs = [out] /\ ~is_label_operand rhs /\
@@ -173,31 +211,31 @@ Theorem sym_rf_assign_continuation_execution_mode_conditional:
   plan_stack_rel lo (frame_view fn ra s) ps.ps_stack stk /\
   st.as_stack = stk ++ rest /\ venom_asm_terminal_rel s st /\
   asm_block_at prog st.as_pc (execute_plan fmp ops) /\
-  asm_static_wf prog /\ bridge_core lo code_ok st ss /\
+  asmSymTable$asm_static_wf_tbl prog /\ bridge_core lo code_ok st ss /\
   ss.sym_stack = top ++ srest /\
-  LIST_REL (op_kind_ok fn ret) (REVERSE ps.ps_stack) top /\
+  LIST_REL (op_kind_ok_at sh fn ret) (REVERSE ps.ps_stack) top /\
   (!b. b IN FDOM ss.sym_mem_labels ==> context_spill_byte cp b) ==>
   ?st' ss' stk' top'.
-    asm_steps lo (build_offset_to_pc prog) prog
+    asm_steps lo (o2pc) prog
       (LENGTH (execute_plan fmp ops)) st = AsmOK st' /\
     st'.as_pc = st.as_pc + LENGTH (execute_plan fmp ops) /\
     st'.as_stack = stk' ++ rest /\
     plan_stack_rel lo (frame_view fn ra (s' with vs_inst_idx := k)) ps'.ps_stack stk' /\
     st'.as_memory = st.as_memory /\ s'.vs_memory = s.vs_memory /\
     venom_asm_terminal_rel (s' with vs_inst_idx := k) st' /\
-    sym_steps_mode allow_own prog env own (LENGTH (execute_plan fmp ops)) ss = SymOK ss' /\
+    sym_steps_mode_at sh allow_own prog env own (LENGTH (execute_plan fmp ops)) ss = SymOK ss' /\
     bridge_core lo code_ok st' ss' /\ ss'.sym_stack = top' ++ srest /\
-    LIST_REL (op_kind_ok fn ret) (REVERSE ps'.ps_stack) top' /\
+    LIST_REL (op_kind_ok_at sh fn ret) (REVERSE ps'.ps_stack) top' /\
     (!b. FLOOKUP ss'.sym_mem_labels b = FLOOKUP ss.sym_mem_labels b) /\
     (!b. b IN FDOM ss'.sym_mem_labels ==> context_spill_byte cp b)
 Proof
   disch_then (fn bundle => mk_asm "assign"
-    (MP (SPEC_ALL sym_rf_assign_plan_execution_mode_conditional) bundle)) >>
+    (MP (SPEC_ALL sym_rf_assign_plan_execution_mode_conditional_at) bundle)) >>
   gen_tac >> disch_then assume_tac >>
   rpt (qpat_x_assum `_ /\ _` (CONJUNCTS_THEN assume_tac)) >>
   asm_x "assign" drule_all >> strip_tac >>
   drule_all fnFrameStepsRevertForwardTheory.rf_assign_plan_execution >>
-  disch_then (qspec_then `build_offset_to_pc prog` strip_assume_tac) >>
+  disch_then (qspec_then `o2pc` strip_assume_tac) >>
   `st'.as_memory = st.as_memory /\ venom_asm_terminal_rel s st'` by
     gvs[venom_asm_terminal_rel_def] >>
   drule_all sym_assign_success_state >> strip_tac >>

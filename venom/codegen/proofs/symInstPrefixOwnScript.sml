@@ -4,7 +4,8 @@ Theory symInstPrefixOwn
 Ancestors symInstKinds[qualified,ignore_grammar] asmSymBridge[qualified,ignore_grammar]
   symPlannerSim stackPlanGen stackPlanOps stackModel asmSplice
   planExec codegenSymRel asmSymSem doSwapSim genBlockSim symEmitSim fnFrameDeepInst
-  symInstLocalizeCore
+  symInstLocalizeCore codegenSymO2Mode codegenSymStaticAt
+  symShuffleSim
 
 (* Parser abbreviation for the existing closed structural bridge relation. *)
 val prefix_bridge_core_tm = let
@@ -15,15 +16,25 @@ val prefix_bridge_core_tm = let
 in list_mk_abs (params @ [named "cs", named "ss"], core) end;
 val _ = Parse.temp_overload_on ("bridge_core", prefix_bridge_core_tm);
 
-Theorem sym_prepared_prefix_endpoint_mode_conditional:
+Theorem asm_sym_rel_core_own_at:
+  bridge_core lo
+    (\code. asm_data_env_lo_ok lo prog env own /\ code = own /\
+       (sh = ShapeO2 ==> sym_table_lo_ok lo prog env)) cs ss <=>
+  asm_sym_rel_own_at sh lo prog env own cs ss
+Proof
+  Cases_on `sh` >> simp[asm_sym_rel_own_at_def, asmSymBridgeTheory.asm_sym_rel_own_def] >>
+  metis_tac[]
+QED
+
+Theorem sym_prepared_prefix_endpoint_mode_conditional_at:
   (!n cs ss ss'. bridge_core lo code_ok cs ss /\
-    sym_steps_mode allow_own p env own n ss = SymOK ss' ==>
-    ?cs'. asm_steps lo (build_offset_to_pc p) p n cs = AsmOK cs' /\
+    sym_steps_mode_at sh allow_own p env own n ss = SymOK ss' ==>
+    ?cs'. asm_steps lo o2pc p n cs = AsmOK cs' /\
       bridge_core lo code_ok cs' ss') /\
   bridge_core lo code_ok cs ss /\ cs.as_stack = top ++ rest /\
-  asm_steps lo (build_offset_to_pc p) p n
+  asm_steps lo o2pc p n
     (cs with as_stack := top) = AsmOK mid /\
-  sym_steps_mode allow_own p env own n ss = SymOK prepared ==>
+  sym_steps_mode_at sh allow_own p env own n ss = SymOK prepared ==>
   bridge_core lo code_ok (mid with as_stack := mid.as_stack ++ rest) prepared
 Proof
   disch_then assume_tac >>
@@ -36,24 +47,24 @@ Proof
   >> (metis_tac[])
 QED
 
-Theorem sym_prepared_emit_localize_core:
+Theorem sym_prepared_emit_localize_core_at:
   bridge_core lo code_ok (cs with as_stack := cs.as_stack ++ rest) ss /\
-  venom_asm_rel lo ps vs cs /\ sym_kinds_ok cplan fn ret srest ps ss ==>
+  venom_asm_rel lo ps vs cs /\ sym_kinds_ok_at sh cplan fn ret srest ps ss ==>
   ?top. ss.sym_stack = top ++ srest /\
     bridge_core lo code_ok cs (ss with sym_stack := top) /\
-    sym_kinds_ok cplan fn ret [] ps (ss with sym_stack := top) /\
+    sym_kinds_ok_at sh cplan fn ret [] ps (ss with sym_stack := top) /\
     LIST_REL (\sv w. sval_conc lo sv = SOME w) srest rest /\
     LENGTH top = LENGTH cs.as_stack
 Proof
   disch_then assume_tac >>
   rpt (qpat_x_assum `_ /\ _` (CONJUNCTS_THEN assume_tac)) >>
-  drule_all sym_prepared_emit_localize_maps_core >> simp[]
+  drule_all sym_prepared_emit_localize_maps_core_at >> simp[]
 QED
 
-Theorem sym_selected_prefix_paired_mode_conditional:
+Theorem sym_selected_prefix_paired_mode_conditional_at:
   (!n cs ss ss'. bridge_core lo code_ok cs ss /\
-    sym_steps_mode allow_own p env own n ss = SymOK ss' ==>
-    ?cs'. asm_steps lo (build_offset_to_pc p) p n cs = AsmOK cs' /\
+    sym_steps_mode_at sh allow_own p env own n ss = SymOK ss' ==>
+    ?cs'. asm_steps lo o2pc p n cs = AsmOK cs' /\
       bridge_core lo code_ok cs' ss') /\
   opc <> INVOKE /\
   (!l. MEM (Label l) operands ==> IS_SOME (FLOOKUP lo l)) /\
@@ -72,32 +83,32 @@ Theorem sym_selected_prefix_paired_mode_conditional:
     operand_equiv dfg op at ==> operand_val vs lo op = operand_val vs lo at) /\
   EVERY (\s. case s of SOSpill off => off < dimword(:256)
     | SORestore off => off < dimword(:256) | _ => T) (iops ++ rops) /\
-  dfg = dfg_build_function fn /\ ssa_form fn /\ fn_shape_ok fn /\
+  dfg = dfg_build_function fn /\ ssa_form fn /\ fn_shape_ok_at sh fn /\
   MEM r cplan.cp_regions /\ r.sr_fn_name = fn.fn_name /\
   r.sr_spill_base <= ps.ps_alloc.sa_spill_base /\
   arranged.ps_alloc.sa_next_offset <= r.sr_spill_end /\
-  asm_static_wf p /\ bridge_core lo code_ok cs ss /\
+  asm_static_wf_tbl p /\ bridge_core lo code_ok cs ss /\
   cs.as_stack = top ++ rest /\
   venom_asm_rel lo ps vs (cs with as_stack := top) /\
-  sym_kinds_ok cplan fn ret srest ps ss /\
+  sym_kinds_ok_at sh cplan fn ret srest ps ss /\
   asm_block_at p cs.as_pc (execute_plan initial_fmp (iops ++ rops)) ==>
   ?mid ready localtop.
     plan_state_residual_wf_marked sb selected (LENGTH selected) arranged /\
     arranged.ps_stack = stack_pop (LENGTH selected) arranged.ps_stack ++ selected /\
-    asm_steps lo (build_offset_to_pc p) p
+    asm_steps lo o2pc p
       (LENGTH (execute_plan initial_fmp (iops ++ rops)))
       (cs with as_stack := top) = AsmOK mid /\
     venom_asm_rel lo arranged vs mid /\
     mid.as_pc = cs.as_pc + LENGTH (execute_plan initial_fmp (iops ++ rops)) /\
-    sym_steps_mode allow_own p env own
+    sym_steps_mode_at sh allow_own p env own
       (LENGTH (execute_plan initial_fmp (iops ++ rops))) ss = SymOK ready /\
-    sym_kinds_ok cplan fn ret srest arranged ready /\
+    sym_kinds_ok_at sh cplan fn ret srest arranged ready /\
     ready.sym_base.as_pc = cs.as_pc + LENGTH (execute_plan initial_fmp (iops ++ rops)) /\
     (!b. ~closure_spill_byte ctx cplan fn.fn_name b ==>
       FLOOKUP ready.sym_mem_labels b = FLOOKUP ss.sym_mem_labels b) /\
     ready.sym_stack = localtop ++ srest /\
     bridge_core lo code_ok mid (ready with sym_stack := localtop) /\
-    sym_kinds_ok cplan fn ret [] arranged (ready with sym_stack := localtop) /\
+    sym_kinds_ok_at sh cplan fn ret [] arranged (ready with sym_stack := localtop) /\
     LIST_REL (\sv w. sval_conc lo sv = SOME w) srest rest /\
     LENGTH localtop = LENGTH mid.as_stack
 Proof
@@ -106,19 +117,19 @@ Proof
   `asm_block_at p (cs with as_stack := top).as_pc
     (execute_plan initial_fmp (iops ++ rops))` by simp[] >>
   drule_all deepResidualSimTheory.selected_prefix_prepared_sim_marked >>
-  disch_then (qspec_then `build_offset_to_pc p` mp_tac) >>
+  disch_then (qspec_then `o2pc` mp_tac) >>
   simp[] >> strip_tac >>
   `ss.sym_base.as_pc = cs.as_pc` by
     (gvs[asmSymBridgeTheory.asm_sym_rel_core_pc]) >>
   `asm_block_at p ss.sym_base.as_pc (execute_plan initial_fmp (iops ++ rops))` by
     metis_tac[] >>
-  drule_all sym_selected_prefix_sim_marked >>
+  drule_all sym_selected_prefix_sim_marked_at >>
   disch_then (qspec_then `env` strip_assume_tac) >>
-  drule sym_steps_mode_ok >>
-  disch_then (qspecl_then [`own`, `allow_own`] assume_tac) >>
-  drule_all sym_prepared_prefix_endpoint_mode_conditional >> disch_then assume_tac >>
-  drule_at (Pat `venom_asm_rel _ _ _ _`) sym_prepared_emit_localize_core >>
-  disch_then (drule_at (Pat `sym_kinds_ok _ _ _ _ _ _`)) >>
+  drule_then (qspecl_then [`sh`, `own`, `allow_own`] assume_tac)
+    sym_steps_at_from_canonical >>
+  drule_all sym_prepared_prefix_endpoint_mode_conditional_at >> disch_then assume_tac >>
+  drule_at (Pat `venom_asm_rel _ _ _ _`) sym_prepared_emit_localize_core_at >>
+  disch_then (drule_at (Pat `sym_kinds_ok_at sh _ _ _ _ _ _`)) >>
   disch_then (qspecl_then [`rest`, `code_ok`] mp_tac) >>
   (impl_tac >- (first_assum MATCH_ACCEPT_TAC)) >> strip_tac >>
   rename1 `sym_steps p env _ ss = SymOK ready` >>
@@ -131,14 +142,14 @@ Proof
 QED
 
 (* Frame specialization retains the saved memory labels and return-label clause. *)
-Theorem sym_frame_selected_prefix_paired_mode_conditional:
+Theorem sym_frame_selected_prefix_paired_mode_conditional_at:
   (!n cs ss ss'. bridge_core lo code_ok cs ss /\
-    sym_steps_mode allow_own p env own n ss = SymOK ss' ==>
-    ?cs'. asm_steps lo (build_offset_to_pc p) p n cs = AsmOK cs' /\
+    sym_steps_mode_at sh allow_own p env own n ss = SymOK ss' ==>
+    ?cs'. asm_steps lo o2pc p n cs = AsmOK cs' /\
       bridge_core lo code_ok cs' ss') /\
   fn_frame_inv ctx cplan lo fn ra rest mem0 ps vs cs /\
   bridge_core lo code_ok cs ss /\
-  sym_kinds_ok cplan fn ret srest ps ss /\
+  sym_kinds_ok_at sh cplan fn ret srest ps ss /\
   (!b. context_spill_byte cplan b /\ ~closure_spill_byte ctx cplan fn.fn_name b ==>
     FLOOKUP ss.sym_mem_labels b = FLOOKUP labs0 b) /\
   (fn_has_retpc fn ==> MEM (AsmLabel ret) p) /\
@@ -152,7 +163,7 @@ Theorem sym_frame_selected_prefix_paired_mode_conditional:
   MEM inst (fn_insts fn) /\ source_memory_reads_disjoint cplan inst vs /\
   context_source_memory_writes_disjoint cplan inst vs /\
   step_inst fuel ctx inst vs = OK vsout /\
-  generated_plan_state_wf_marked sb ps /\ fn_shape_ok fn /\
+  generated_plan_state_wf_marked sb ps /\ fn_shape_ok_at sh fn /\
   dfg = dfg_build_function fn /\
   emit_input_plan inst.inst_opcode operands nl ps = (iops,prepared) /\
   reorder_plan dfg selected prepared = (rops,arranged) /\
@@ -169,22 +180,22 @@ Theorem sym_frame_selected_prefix_paired_mode_conditional:
     operand_val (frame_view fn ra vs) lo op = operand_val (frame_view fn ra vs) lo at) /\
   EVERY (\s. case s of SOSpill off => off < dimword(:256)
     | SORestore off => off < dimword(:256) | _ => T) (iops ++ rops) /\
-  asm_static_wf p /\
+  asm_static_wf_tbl p /\
   asm_block_at p cs.as_pc (execute_plan initial_fmp (iops ++ rops)) ==>
   ?mid ready localtop m'.
     plan_state_residual_wf_marked sb selected (LENGTH selected) arranged /\
     arranged.ps_stack = stack_pop (LENGTH selected) arranged.ps_stack ++ selected /\
     venom_asm_rel lo arranged (frame_view fn ra vs with vs_memory := cs.as_memory) mid /\
     mid.as_pc = cs.as_pc + LENGTH (execute_plan initial_fmp (iops ++ rops)) /\
-    sym_steps_mode allow_own p env own
+    sym_steps_mode_at sh allow_own p env own
       (LENGTH (execute_plan initial_fmp (iops ++ rops))) ss = SymOK ready /\
-    sym_kinds_ok cplan fn ret srest arranged ready /\
+    sym_kinds_ok_at sh cplan fn ret srest arranged ready /\
     ready.sym_base.as_pc = cs.as_pc + LENGTH (execute_plan initial_fmp (iops ++ rops)) /\
     (!b. ~closure_spill_byte ctx cplan fn.fn_name b ==>
       FLOOKUP ready.sym_mem_labels b = FLOOKUP ss.sym_mem_labels b) /\
     ready.sym_stack = localtop ++ srest /\
     bridge_core lo code_ok mid (ready with sym_stack := localtop) /\
-    sym_kinds_ok cplan fn ret [] arranged (ready with sym_stack := localtop) /\
+    sym_kinds_ok_at sh cplan fn ret [] arranged (ready with sym_stack := localtop) /\
     LIST_REL (\sv w. sval_conc lo sv = SOME w) srest rest /\
     LENGTH localtop = LENGTH mid.as_stack /\
     step_inst fuel ctx inst (frame_view fn ra vs with vs_memory := cs.as_memory) =
@@ -203,10 +214,10 @@ Proof
       deepResidualSimTheory.generated_plan_state_wf_marked_residual_nil] >>
   `ssa_form fn` by metis_tac[stackPlanGenTheory.codegen_ready_fn_def] >>
   drule (CONV_RULE (REWR_CONV (GSYM AND_IMP_INTRO))
-    (SPEC_ALL sym_selected_prefix_paired_mode_conditional)) >>
+    (SPEC_ALL sym_selected_prefix_paired_mode_conditional_at)) >>
   disch_then (drule_at (Pat `emit_input_plan _ _ _ _ = _`)) >>
   disch_then (drule_at (Pat `reorder_plan _ _ _ = _`)) >>
-  disch_then (drule_at (Pat `sym_kinds_ok _ _ _ _ _ _`)) >>
+  disch_then (drule_at (Pat `sym_kinds_ok_at sh _ _ _ _ _ _`)) >>
   disch_then (drule_at (Pat `venom_asm_rel _ _ _ _`)) >>
   disch_then (drule_at (Pat `asm_block_at _ _ _`)) >>
   simp[] >> disch_then (qspecl_then [`sb`, `r`, `ctx`] mp_tac) >>

@@ -31,6 +31,7 @@ Theory codegenSymRel
 Ancestors
   asmSpliceOwn asmSymOwnCode
   asmDataEnv asmSymBridge asmSplice asmSymSem asmSem frameRel contextCodegenRel codegenRel
+  asmSymTable symbolResolve codegenO2Vars o2UnitShapeDefs o2UnitShapeProps djmpStepFacts
   unitShapeDefs stackPlanTypes venomWf venomExecSemantics venomState
   venomInst allocaRemapSSA dfgAnalysisProps dfgDefs list finite_map arithmetic
 
@@ -139,6 +140,82 @@ Proof
   retpc_def_tac >> gvs[]
 QED
 
+Theorem data_ptr_var_def_inst:
+  ssa_form fn /\ data_ptr_var fn l z x /\
+  MEM inst (fn_insts fn) /\ MEM x inst.inst_outputs ==>
+  (inst.inst_opcode = OFFSET /\ ?d. inst.inst_operands = [Lit d; Label l] /\ z = (d = 0w)) \/
+  (inst.inst_opcode = ADD /\ ~z /\
+   ((?op. (inst.inst_operands = [Label l; op] \/ inst.inst_operands = [op; Label l]) /\
+          ~is_label_operand op) \/
+    (?y op. (inst.inst_operands = [Var y; op] \/ inst.inst_operands = [op; Var y]) /\
+            data_ptr_var fn l T y))) \/
+  (inst.inst_opcode = ASSIGN /\ ?y. inst.inst_operands = [Var y] /\ data_ptr_var fn l z y)
+Proof
+  rpt strip_tac >>
+  qpat_x_assum `data_ptr_var _ _ _ _`
+    (strip_assume_tac o ONCE_REWRITE_RULE [data_ptr_var_cases]) >>
+  rename1 `MEM def (fn_insts fn)` >>
+  `def = inst` by metis_tac[allocaRemapSSATheory.ssa_unique_output] >>
+  gvs[] >> metis_tac[]
+QED
+
+Theorem data_ptr_var_not_retpc_var:
+  !fn l z x. data_ptr_var fn l z x ==> retpc_shape_ok fn ==> ~retpc_var fn x
+Proof
+  Induct_on `data_ptr_var` >> rpt strip_tac >>
+  qpat_assum `retpc_shape_ok _`
+    (strip_assume_tac o REWRITE_RULE [retpc_shape_ok_def]) >>
+  retpc_def_tac >> gvs[]
+QED
+
+Definition data_ptr_at_def:
+  data_ptr_at ShapeO1 fn x = code_end_var fn x /\
+  data_ptr_at ShapeO2 fn x = (?l z. data_ptr_var fn l z x)
+End
+
+Theorem data_ptr_at_o1[simp]:
+  data_ptr_at ShapeO1 = code_end_var
+Proof
+  simp[FUN_EQ_THM, data_ptr_at_def]
+QED
+
+Definition ptr_output_inst_at_def:
+  ptr_output_inst_at ShapeO1 fn inst =
+    (?op. inst.inst_opcode = ADD /\ inst.inst_operands = [Label "code_end"; op]) /\
+  ptr_output_inst_at ShapeO2 fn inst =
+    ((inst.inst_opcode = OFFSET /\ ?d l. inst.inst_operands = [Lit d; Label l]) \/
+     (inst.inst_opcode = ADD /\
+      ((?l op. (inst.inst_operands = [Label l; op] \/ inst.inst_operands = [op; Label l]) /\
+               ~is_label_operand op) \/
+       (?l y op. (inst.inst_operands = [Var y; op] \/ inst.inst_operands = [op; Var y]) /\
+                 data_ptr_var fn l T y))))
+End
+
+Theorem ptr_output_inst_at_o1[simp]:
+  ptr_output_inst_at ShapeO1 fn inst <=>
+    ?op. inst.inst_opcode = ADD /\ inst.inst_operands = [Label "code_end"; op]
+Proof
+  simp[ptr_output_inst_at_def]
+QED
+
+Theorem not_ptr_output_inst_at_opcode:
+  inst.inst_opcode <> ADD /\ inst.inst_opcode <> OFFSET ==>
+  ~ptr_output_inst_at sh fn inst
+Proof
+  Cases_on `sh` >> simp[ptr_output_inst_at_def]
+QED
+
+Theorem ptr_output_inst_at_add_base:
+  inst.inst_opcode = ADD /\ LENGTH inst.inst_operands = 2 /\
+  MEM (Var y) inst.inst_operands /\ data_ptr_var fn l T y ==>
+  ptr_output_inst_at ShapeO2 fn inst
+Proof
+  Cases_on `inst.inst_operands` >> simp[ptr_output_inst_at_def] >>
+  rename1 `inst.inst_operands = h :: ops` >>
+  Cases_on `ops` >> gvs[] >> strip_tac >>
+  gvs[LENGTH_NIL] >> metis_tac[]
+QED
+
 (* ===== Symbolic kinds of operands ===== *)
 
 (* The symbolic value sv may sit in the slot of operand op in fn's frame,
@@ -160,12 +237,33 @@ Definition op_kind_ok_def:
         else (?w. sv = Val w)
 End
 
+Definition op_kind_ok_at_def:
+  op_kind_ok_at ShapeO1 fn ret op sv = op_kind_ok fn ret op sv /\
+  op_kind_ok_at ShapeO2 fn ret op sv =
+    (op = dead_stack_marker \/
+     case op of
+       Lit _ => (?w. sv = Val w)
+     | Label l => sv = Lab l 0
+     | Var x =>
+         if retpc_var fn x then sv = Lab ret 0
+         else if data_ptr_at ShapeO2 fn x then
+           (?l z d. data_ptr_var fn l z x /\ d < dimword (:256) /\
+                    (z ==> d = 0) /\ sv = Lab l d)
+         else (?w. sv = Val w))
+End
+
+Theorem op_kind_ok_at_o1[simp]:
+  op_kind_ok_at ShapeO1 = op_kind_ok
+Proof
+  simp[FUN_EQ_THM, op_kind_ok_at_def]
+QED
+
 (* The ASSIGN-chain root of an operand has the operand's kind. *)
-Theorem op_kind_ok_normalize_operand:
+Theorem op_kind_ok_at_normalize_operand:
   !dfg visited op.
-    dfg = dfg_build_function fn /\ ssa_form fn /\ fn_shape_ok fn ==>
-    (op_kind_ok fn ret (normalize_operand dfg visited op) sv <=>
-     op_kind_ok fn ret op sv)
+    dfg = dfg_build_function fn /\ ssa_form fn /\ fn_shape_ok_at sh fn ==>
+    (op_kind_ok_at sh fn ret (normalize_operand dfg visited op) sv <=>
+     op_kind_ok_at sh fn ret op sv)
 Proof
   recInduct normalize_operand_ind >> rpt strip_tac >>
   simp[Once normalize_operand_def] >>
@@ -180,10 +278,10 @@ Proof
     (irule dfg_build_function_correct >> simp[dfg_get_def_def]) >>
   first_x_assum (qspecl_then [`inst`, `op1`] mp_tac) >> simp[] >>
   disch_then kall_tac >>
-  `retpc_shape_ok fn /\ label_positions_ok inst` by
-    gvs[fn_shape_ok_def, EVERY_MEM, inst_shape_ok_def] >>
-  `~(code_end_var fn v /\ retpc_var fn v)` by
-    metis_tac[code_end_var_not_retpc_var] >>
+  `retpc_shape_ok fn` by fs[o2UnitShapePropsTheory.fn_shape_ok_at_components] >>
+  `~MEM inst.inst_opcode [DJMP; OFFSET; CODECOPY; ADD]` by simp[] >>
+  `label_positions_ok inst` by
+    metis_tac[djmpStepFactsTheory.fn_shape_ok_at_label_positions] >>
   qpat_x_assum `retpc_shape_ok _`
     (strip_assume_tac o REWRITE_RULE [retpc_shape_ok_def]) >>
   Cases_on `op1`
@@ -193,7 +291,11 @@ Proof
   >- (`~retpc_var fn v` by (strip_tac >> retpc_def_tac >> simp[]) >>
       `~code_end_var fn v` by
         (strip_tac >> drule_all code_end_var_def_inst >> simp[]) >>
-      simp[op_kind_ok_def, stackPlanGenTheory.dead_stack_marker_def])
+      `!l z. ~data_ptr_var fn l z v` by
+        (rpt strip_tac >> drule_all data_ptr_var_def_inst >> simp[]) >>
+      Cases_on `sh` >>
+      simp[op_kind_ok_at_def, op_kind_ok_def, data_ptr_at_def,
+           stackPlanGenTheory.dead_stack_marker_def])
   >~ [`Var y`]
   >- (`retpc_var fn v <=> retpc_var fn y` by
         (eq_tac >> strip_tac
@@ -205,7 +307,13 @@ Proof
         (eq_tac >> strip_tac
          >- (drule_all code_end_var_def_inst >> simp[])
          >> irule (cj 2 code_end_var_rules) >> metis_tac[]) >>
-      simp[op_kind_ok_def, stackPlanGenTheory.dead_stack_marker_def])
+      `!l z. data_ptr_var fn l z v <=> data_ptr_var fn l z y` by
+        (rpt gen_tac >> eq_tac >> strip_tac
+         >- (drule_all data_ptr_var_def_inst >> simp[]) >>
+         irule (List.nth (CONJUNCTS data_ptr_var_rules, 3)) >> metis_tac[]) >>
+      Cases_on `sh` >>
+      simp[op_kind_ok_at_def, op_kind_ok_def, data_ptr_at_def,
+           stackPlanGenTheory.dead_stack_marker_def])
 QED
 
 (* The 32 memory bytes from off hold the symbolic value sv: a label's
@@ -233,6 +341,21 @@ Definition sym_kinds_ok_def:
     (!b. b IN FDOM ss.sym_mem_labels ==> context_spill_byte cp b)
 End
 
+Definition sym_kinds_ok_at_def:
+  sym_kinds_ok_at sh cp fn ret srest ps ss <=>
+    (?top. ss.sym_stack = top ++ srest /\
+           LIST_REL (op_kind_ok_at sh fn ret) (REVERSE ps.ps_stack) top) /\
+    (!op off. FLOOKUP ps.ps_spilled op = SOME off ==>
+       ?sv. op_kind_ok_at sh fn ret op sv /\ mem_sval_at ss.sym_mem_labels off sv) /\
+    (!b. b IN FDOM ss.sym_mem_labels ==> context_spill_byte cp b)
+End
+
+Theorem sym_kinds_ok_at_o1[simp]:
+  sym_kinds_ok_at ShapeO1 = sym_kinds_ok
+Proof
+  simp[FUN_EQ_THM, sym_kinds_ok_at_def, sym_kinds_ok_def]
+QED
+
 Theorem sym_kinds_relevant_fields:
   !ps' ps cp fn ret srest ss.
   ps'.ps_stack = ps.ps_stack /\ ps'.ps_spilled = ps.ps_spilled /\
@@ -255,15 +378,62 @@ Definition sym_frame_inv_def:
     (fn_has_retpc fn ==> MEM (AsmLabel ret) p)
 End
 
+Definition sym_table_lo_ok_def:
+  sym_table_lo_ok lo p (env : string |-> byte list) <=>
+    !h k l. MEM (h,k,l) (data_label_slots "" 0 (FILTER is_data_inst p)) /\
+            h IN FDOM env ==>
+      ?off. FLOOKUP lo l = SOME off /\ off < 2 ** (8 * symbol_size) /\
+            TAKE symbol_size (DROP k (env ' h)) =
+              pad_bytes symbol_size (encode_num_bytes off)
+End
+
+Definition asm_sym_rel_own_at_def:
+  asm_sym_rel_own_at ShapeO1 lo p env own cs ss =
+    asm_sym_rel_own lo p env own cs ss /\
+  asm_sym_rel_own_at ShapeO2 lo p env own cs ss =
+    (asm_sym_rel_own lo p env own cs ss /\ sym_table_lo_ok lo p env)
+End
+
+Theorem asm_sym_rel_own_at_o1[simp]:
+  asm_sym_rel_own_at ShapeO1 = asm_sym_rel_own
+Proof
+  simp[FUN_EQ_THM, asm_sym_rel_own_at_def]
+QED
+
+Theorem asm_sym_rel_own_at_preserved:
+  asm_sym_rel_own_at sh lo p env own cs ss /\
+  asm_sym_rel_own lo p env own cs' ss' ==>
+  asm_sym_rel_own_at sh lo p env own cs' ss'
+Proof
+  Cases_on `sh` >> simp[asm_sym_rel_own_at_def]
+QED
+
 (* Symbolic execution at supplied label offsets and own-code bytes. *)
-Definition sym_frame_inv_own_def:
+Definition sym_frame_inv_own_at_def:
+  sym_frame_inv_own_at sh lo p env own ctx cp fn ret srest labs0 ps cs ss <=>
+    asm_sym_rel_own_at sh lo p env own cs ss /\
+    sym_kinds_ok_at sh cp fn ret srest ps ss /\
+    (!b. context_spill_byte cp b /\ ~closure_spill_byte ctx cp fn.fn_name b ==>
+         FLOOKUP ss.sym_mem_labels b = FLOOKUP labs0 b) /\
+    (fn_has_retpc fn ==> MEM (AsmLabel ret) p)
+End
+
+Definition sym_frame_inv_own_o1_def:
   sym_frame_inv_own lo p env own ctx cp fn ret srest labs0 ps cs ss <=>
+    sym_frame_inv_own_at ShapeO1 lo p env own ctx cp fn ret srest labs0 ps cs ss
+End
+
+Theorem sym_frame_inv_own_def:
+  !lo p env own ctx cp fn ret srest labs0 ps cs ss.
+    sym_frame_inv_own lo p env own ctx cp fn ret srest labs0 ps cs ss <=>
     asm_sym_rel_own lo p env own cs ss /\
     sym_kinds_ok cp fn ret srest ps ss /\
     (!b. context_spill_byte cp b /\ ~closure_spill_byte ctx cp fn.fn_name b ==>
          FLOOKUP ss.sym_mem_labels b = FLOOKUP labs0 b) /\
     (fn_has_retpc fn ==> MEM (AsmLabel ret) p)
-End
+Proof
+  simp[sym_frame_inv_own_o1_def, sym_frame_inv_own_at_def]
+QED
 
 (* ===== Runs ===== *)
 
@@ -524,6 +694,34 @@ Proof
 QED
 
 (* The execution induction is independent of the state relation. *)
+Theorem asm_sym_steps_lockstep_from_run:
+  (!ss. srun 0 ss = SymOK ss) /\
+  (!n ss. srun (SUC n) ss =
+    if ss.sym_base.as_pc >= LENGTH p then SymError "pc out of bounds"
+    else case sstep (EL ss.sym_base.as_pc p) ss of
+      SymOK out => srun n out
+    | r => r) /\
+  (!cs ss. R cs ss ==> ss.sym_base.as_pc = cs.as_pc) /\
+  (!cs ss out.
+     R cs ss /\ cs.as_pc < LENGTH p /\
+     sstep (EL cs.as_pc p) ss = SymOK out ==>
+     ?cs'. asm_step lo o2pc (EL cs.as_pc p) cs = AsmOK cs' /\ R cs' out) ==>
+  !n cs ss ss'.
+    R cs ss /\ srun n ss = SymOK ss' ==>
+    ?cs'. asm_steps lo o2pc p n cs = AsmOK cs' /\ R cs' ss'
+Proof
+  strip_tac >> Induct >- simp[asm_steps_def] >>
+  rpt gen_tac >> strip_tac >>
+  `ss.sym_base.as_pc = cs.as_pc` by metis_tac[] >>
+  Cases_on `cs.as_pc >= LENGTH p` >> gvs[] >>
+  `cs.as_pc < LENGTH p` by simp[] >>
+  Cases_on `sstep (EL cs.as_pc p) ss` >> gvs[] >>
+  qpat_assum `!c s out. R c s /\ c.as_pc < LENGTH p /\ _ ==> _` drule_all >>
+  strip_tac >>
+  qpat_assum `!c s out. R c s /\ srun n s = SymOK out ==> _` drule_all >>
+  simp[asm_steps_def]
+QED
+
 Theorem asm_sym_steps_mode_lockstep:
   (!cs ss. R cs ss ==> ss.sym_base.as_pc = cs.as_pc) /\
   (!cs ss out.
@@ -536,16 +734,16 @@ Theorem asm_sym_steps_mode_lockstep:
     R cs ss /\ sym_steps_mode allow_own p env own n ss = SymOK ss' ==>
     ?cs'. asm_steps lo (build_offset_to_pc p) p n cs = AsmOK cs' /\ R cs' ss'
 Proof
-  strip_tac >> Induct >> Cases_on `allow_own` >>
-  fs[sym_steps_mode_def, sym_steps_def, sym_steps_own_def, asm_steps_def] >>
-  rpt gen_tac >> strip_tac >>
-  `ss.sym_base.as_pc = cs.as_pc` by metis_tac[] >>
-  qpat_x_assum `!cs ss. R cs ss ==> _` kall_tac >>
-  Cases_on `ss.sym_base.as_pc >= LENGTH p` >> gvs[] >>
-  `cs.as_pc < LENGTH p` by simp[] >>
-  gvs[AllCaseEqs()] >>
-  qpat_assum `!cs ss out. _` drule_all >> strip_tac >> gvs[] >>
-  first_x_assum drule_all >> simp[]
+  strip_tac >>
+  mp_tac (Q.INST [`o2pc` |-> `build_offset_to_pc p`,
+    `srun` |-> `sym_steps_mode allow_own p env own`,
+    `sstep` |-> `\inst ss. if allow_own then sym_step_own p env own inst ss
+                          else sym_step p env inst ss`]
+    asm_sym_steps_lockstep_from_run) >>
+  impl_tac
+  >- (Cases_on `allow_own` >> fs[sym_steps_mode_def, sym_steps_def, sym_steps_own_def] >>
+      first_assum ACCEPT_TAC) >>
+  simp[]
 QED
 
 (* A symbolic run that stays OK is shadowed by the concrete run, step for
