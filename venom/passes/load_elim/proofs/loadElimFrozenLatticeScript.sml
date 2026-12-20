@@ -2678,6 +2678,16 @@ Proof
   pop_assum (ACCEPT_TAC o REWRITE_RULE [le_key_read_at_allocas])
 QED
 
+Triviality le_occ_prefix_suffix_operand:
+  le_occ_prefix C fn s0 (pre ++ e::suffix) i s /\
+  (!v. op = Var v ==> EVERY (\q. v NOTIN le_occ_writes q) suffix) ==>
+  eval_operand op s = eval_operand op (le_occ_post e)
+Proof
+  Cases_on `op` >> simp[eval_operand_def] >> strip_tac
+  >- (match_mp_tac le_occ_prefix_suffix_lookup >> metis_tac[]) >>
+  metis_tac[le_occ_prefix_suffix_label, eval_operand_def]
+QED
+
 Theorem le_frozen_aligned_homogeneous_generator:
   wf_function original /\ fn_inst_wf original /\ le_reachable_ssa original /\
   wf_function fn /\ fn_inst_wf fn /\ le_reachable_ssa fn /\
@@ -2756,11 +2766,9 @@ Resume le_frozen_aligned_homogeneous_generator[copy]:
 QED
 
 Resume le_frozen_aligned_homogeneous_generator[suffix]:
-  irule le_key_address_operand_injective >> qexists `ctx.lctx_addr_space` >>
-  `!v. LK_Op r = LK_Op (Var v) ==> EVERY (\e. v NOTIN le_occ_writes e) live_suffix` by
+  `!v. r = Var v ==> EVERY (\e. v NOTIN le_occ_writes e) live_suffix` by
     suspend "suffix_writes" >>
-  `le_absolute_key ctx.lctx_addr_space (LK_Op r)` by simp[le_absolute_key_def] >>
-  drule_all le_prefix_suffix_key_address >> simp[le_occ_post_def]
+  drule_all le_occ_prefix_suffix_operand >> simp[le_occ_post_def]
 QED
 
 Resume le_frozen_aligned_homogeneous_generator[suffix_writes]:
@@ -3193,11 +3201,9 @@ Resume le_frozen_aligned_homogeneous_value[copy]:
 QED
 
 Resume le_frozen_aligned_homogeneous_value[suffix]:
-  irule le_key_address_operand_injective >> qexists `ctx.lctx_addr_space` >>
-  `!v. LK_Op r = LK_Op (Var v) ==> EVERY (\e. v NOTIN le_occ_writes e) live_suffix` by
+  `!v. r = Var v ==> EVERY (\e. v NOTIN le_occ_writes e) live_suffix` by
     suspend "suffix_writes" >>
-  `le_absolute_key ctx.lctx_addr_space (LK_Op r)` by simp[le_absolute_key_def] >>
-  drule_all le_prefix_suffix_key_address >> simp[le_occ_post_def]
+  drule_all le_occ_prefix_suffix_operand >> simp[le_occ_post_def]
 QED
 
 Resume le_frozen_aligned_homogeneous_value[suffix_writes]:
