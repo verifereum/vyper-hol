@@ -792,7 +792,8 @@ fun finish_kept_step th =
     `fn'` |-> `fr.hfr_fn'`, `inst` |-> `i`, `s` |-> `a`,
     `gs` |-> `p ++ t.vs_gas_readings`, `gf` |-> `fr.hfr_filling`,
     `zs0` |-> `s.vs_gas_readings`, `r` |-> `OK u`, `k` |-> `0`] th) >>
-  (impl_tac >- (simp[Excl "MEM"] >> metis_tac[])) >>
+  (impl_tac >-
+    (simp[Excl "MEM"] >> rpt conj_tac >> FIRST [first_assum ACCEPT_TAC, metis_tac[]])) >>
   simp_tac (srw_ss()) [] >> strip_tac >>
   drule fmp_stack_gas_variant_base >> strip_tac >>
   qpat_assum `step_inst 0 fr.hfr_target i t = OK _`
