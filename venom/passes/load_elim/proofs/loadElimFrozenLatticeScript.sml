@@ -903,6 +903,52 @@ Proof
   gvs[step_inst_base_opcode_eqs, exec_read1_def]
 QED
 
+Theorem le_frozen_lattice_sound_from_witness:
+  le_configured_context ctx /\
+  (!h i s key op.
+     le_occ_prefix C original s0 h i s /\
+     FLOOKUP (unwrap_load_lattice
+       (df_at NONE (load_analyze ctx original) s.vs_current_bb s.vs_inst_idx)) key =
+       SOME [op] /\
+     demanded h s key ==>
+     ?a g mid. le_lattice_witness ctx sites dfg_empty key op op a h s g mid) /\
+  (!h i s key vs pre join u p suffix.
+     le_occ_prefix C original s0 h i s /\
+     FLOOKUP (unwrap_load_lattice
+       (df_at NONE (load_analyze ctx original) s.vs_current_bb s.vs_inst_idx)) key =
+       SOME vs /\ 1 < LENGTH vs /\
+     h = pre ++ PhiOcc join u p :: suffix /\
+     join.bb_label = find_join_block (cfg_analyze original) {} s.vs_current_bb /\
+     (!b x y. MEM (PhiOcc b x y) suffix ==> b.bb_label <> join.bb_label) /\
+     demanded h s key ==>
+     ?a. le_key_address_at (sites h s) ctx.lctx_addr_space key s = SOME a /\
+         le_key_address_at (sites pre u) ctx.lctx_addr_space key u = SOME a /\
+         a < dimword (:256) /\
+         EVERY (le_occ_keeps ctx.lctx_addr_space a) (PhiOcc join u p :: suffix)) /\
+  (!h i s pre bb u p suffix pred key op.
+     le_occ_prefix C original s0 h i s /\
+     h = pre ++ PhiOcc bb u p :: suffix /\ pre <> [] /\
+     u.vs_prev_bb = SOME pred /\
+     FLOOKUP (unwrap_load_lattice
+       (df_boundary NONE (load_analyze ctx original) pred)) key = SOME [op] /\
+     demanded pre u key ==>
+     ?a g mid. le_lattice_witness ctx sites dfg_empty key op op a pre u g mid) ==>
+  le_frozen_lattice_sound C original original sites demanded
+    ctx.lctx_addr_space (load_analyze ctx original) s0
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  simp[le_frozen_lattice_sound_def, SF ETA_ss] >>
+  rpt conj_tac >> rpt gen_tac >> strip_tac >> gvs[]
+  >- metis_tac[le_lattice_witness_value]
+  >- (qpat_x_assum `!i s key vs pre join u p suffix. _ ==> ?a. _`
+        (qspecl_then [`i`, `s`, `key`, `vs`, `pre`, `join`, `u`, `p`, `suffix`] mp_tac) >>
+      impl_tac >- (simp[] >> first_assum ACCEPT_TAC) >> strip_tac >>
+      match_mp_tac (Q.INST [`C` |-> `C`, `fn` |-> `original`, `i` |-> `i`,
+        `s0` |-> `s0`, `a` |-> `a`]
+        le_lattice_join_witness_value) >> simp[]) >>
+  metis_tac[le_lattice_predecessor_witness_value]
+QED
+
 Theorem le_nonmemory_lattice_sound_initial:
   wf_function fn /\ fn_inst_wf fn /\ le_reachable_ssa fn /\ FINITE R /\
   (!inst out rest.
@@ -924,22 +970,21 @@ Proof
     load_edge_transfer ctx (OPTION_MAP (\l. (l,SOME FEMPTY)) (fn_entry_label fn))
     (cfg_analyze fn) fn.fn_blocks) (cfg_analyze fn).cfg_dfs_pre
     (load_analyze ctx fn)` by metis_tac[le_analyze_accumulating_fixpoint] >>
-  simp[le_frozen_lattice_sound_def, SF ETA_ss] >>
+  match_mp_tac le_frozen_lattice_sound_from_witness >>
+  conj_tac >- first_assum ACCEPT_TAC >>
   rpt conj_tac >> rpt gen_tac >> strip_tac >> gvs[]
   >- (drule_all le_nonmemory_singleton_witness >>
-      disch_then (qspec_then `le_occ_site dfg fn` strip_assume_tac) >>
-      metis_tac[le_lattice_witness_value])
+      disch_then (qspec_then `le_occ_site dfg fn` ACCEPT_TAC))
   >- (mp_tac (Q.INST [`C` |-> `C`, `R` |-> `R`, `ctx` |-> `ctx`, `fn` |-> `fn`,
         `h` |-> `pre ++ PhiOcc join u p :: suffix`, `i` |-> `i`, `s0` |-> `s0`,
         `ops` |-> `vs`, `sites` |-> `le_occ_site dfg fn`] le_nonmemory_join_witness) >>
-      simp[] >> impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >> strip_tac >>
-      match_mp_tac (Q.INST [`C` |-> `C`, `a` |-> `a`, `fn` |-> `fn`, `i` |-> `i`,
-        `s0` |-> `s0`, `ctx` |-> `ctx`] le_lattice_join_witness_value) >> simp[]) >>
+      simp[] >> impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+      PURE_REWRITE_TAC [GSYM APPEND_ASSOC, APPEND] >> simp[]) >>
   mp_tac (Q.INST [`C` |-> `C`, `ctx` |-> `ctx`, `fn` |-> `fn`, `i` |-> `i`,
     `s0` |-> `s0`, `dfg` |-> `dfg`] le_occ_predecessor_singleton_witness) >>
   impl_tac
   >- (simp[] >> rpt strip_tac >> drule_all le_nonmemory_singleton_witness >> metis_tac[]) >>
-  strip_tac >> metis_tac[le_lattice_predecessor_witness_value]
+  metis_tac[]
 QED
 
 Theorem le_frozen_lattice_sound_initial:
