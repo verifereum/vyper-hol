@@ -674,7 +674,10 @@ Proof
   `terminates (IntRet ir out)` by simp[terminates_def] >>
   `!v. (IntRet ir out = OK v \/ ?ret. IntRet ir out = IntRet ret v) ==>
     EVERY IS_SOME (FLAT cms) /\ out.vs_gas_readings = v.vs_gas_readings` by simp[] >>
-  drule_all_then (map_every assume_tac o CONJUNCTS) dft_packet_return_child_closure >>
+  mp_tac (Q.INST [`sf` |-> `csf`, `tf` |-> `ctf`, `inc` |-> `e`,
+    `entry` |-> `ent`, `order` |-> `cord`] dft_packet_return_child_closure) >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
   qpat_assum `!F. N <= F ==> run_blocks _ _ _ _ = _ /\ _`
     (assume_tac o cj 1) >>
   qpat_x_assum `b = (e,cid)::a` SUBST_ALL_TAC >>

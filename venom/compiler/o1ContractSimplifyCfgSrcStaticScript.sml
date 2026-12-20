@@ -695,7 +695,7 @@ Proof
   Cases_on `i.inst_opcode` >> simp[is_terminator_def, mem_write_ops_def]
 QED
 
-Theorem pre_fmp_syntax_ok_data_transfer[local]:
+Theorem pre_fmp_syntax_ok_data_transfer:
   pre_fmp_syntax_ok f /\ fn_inst_ids_distinct g /\
   set (FILTER (\i. ~is_terminator i.inst_opcode) (fn_insts f)) =
   set (FILTER (\i. ~is_terminator i.inst_opcode) (fn_insts g)) /\
@@ -1095,7 +1095,7 @@ Proof
   metis_tac[]
 QED
 
-Theorem remove_unreachable_pre_fmp_syntax_ok[local]:
+Theorem remove_unreachable_pre_fmp_syntax_ok:
   wf_function f /\ fn_defs_reach_uses f /\ pre_fmp_syntax_ok f ==>
   pre_fmp_syntax_ok (remove_unreachable_blocks f)
 Proof

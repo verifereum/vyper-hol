@@ -194,7 +194,7 @@ Proof
       irule frame_reachable_after_nonwindow_while_not_decode_stop >>
       conj_tac
       >- (qexists_tac `b` >> fs[get_instruction_def, AllCaseEqs()] >>
-          metis_tac[decode_window_opcode_facts]) >>
+          metis_tac[read_window_opcode_facts]) >>
       gvs[APPEND_ASSOC]) >>
   `u.vs_gas_readings = s.vs_gas_readings` by
     (mp_tac (Q.SPECL [`0`, `fr.hfr_source`, `i`, `s`] (CONJUNCT1 gas_count_suffix)) >>

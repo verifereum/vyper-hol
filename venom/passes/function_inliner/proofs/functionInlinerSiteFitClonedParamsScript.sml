@@ -158,7 +158,10 @@ Proof
   `ordinal < dimword (:256)` by decide_tac >>
   qpat_x_assum `Abbrev (ordinal = _)` (K ALL_TAC) >>
   qpat_x_assum `ordinal = LENGTH _` (K ALL_TAC) >>
-  `xs = ops` by fs[decode_invoke_def, AllCaseEqs()] >>
+  `xs = ops` by
+    (qpat_assum `decode_invoke cf.cf_inst = SOME (_,ops)` mp_tac >>
+     qpat_assum `cf.cf_inst.inst_operands = Label _::xs` (fn operands =>
+       simp[NoAsms,decode_invoke_def,operands])) >>
   `a.ia_inst.inst_outputs = MAP f.if_var i.inst_outputs` by simp[] >>
   `vs.vs_vars = FEMPTY` by fs[o1_run_state_ok_def, o1_initial_state_ok_def] >>
   `!g j t. raw_reachable vs C g j t ==> inst_wf j` by metis_tac[inliner_raw_prefix_shape] >>
