@@ -4,6 +4,12 @@ Ancestors
   simplifyCfgSimTools o1PassLift contextCodegenRel venomExecProps venomInstProps venomExecProofs
   venomExecSemantics venomInst venomWf list
 
+Definition le_occ_nonexempt_def:
+  (le_occ_nonexempt fn (StepOcc bb n k s t) <=>
+    ~mem_check_exempt fn (EL n bb.bb_instructions) s) /\
+  (le_occ_nonexempt fn (PhiOcc bb s t) <=> T)
+End
+
 Definition le_occ_route_def:
   le_occ_route [] = [] /\
   le_occ_route (StepOcc bb n k s t :: es) = le_occ_route es /\
@@ -237,13 +243,4 @@ Theorem le_occ_prefix_route_blocks:
   EVERY (\l. ?bb. MEM bb fn.fn_blocks /\ bb.bb_label = l) (le_occ_route es)
 Proof
   metis_tac[le_occ_prefix_valid, le_valid_route_blocks]
-QED
-
-Theorem le_route_phi_split:
-  !es. MEM lbl (le_occ_route es) ==>
-  ?before after bb u v.
-    es = before ++ [PhiOcc bb u v] ++ after /\ bb.bb_label = lbl
-Proof
-  Induct >- simp[le_occ_route_def] >> Cases_on `h` >>
-  simp[le_occ_route_def] >> metis_tac[APPEND, APPEND_ASSOC]
 QED

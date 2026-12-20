@@ -2191,15 +2191,9 @@ Proof
   qpat_x_assum `!D. dead_wf D ==> _` (qspec_then `D` mp_tac) >>
   impl_tac >- first_assum ACCEPT_TAC >>
   impl_tac >- asm_rewrite_tac[] >>
-  disch_then (DISJ_CASES_THEN (map_every assume_tac o CONJUNCTS))
-  >- (qpat_x_assum `!raw_fuel raw_post. _ ==> ?tpost. _`
-        (qspecl_then [`raw_fuel`, `raw_post`] mp_tac) >>
-      asm_rewrite_tac[] >> strip_tac >>
-      metis_tac[o1PassLiftTheory.run_context_revert_unique]) >>
-  qpat_x_assum `!n. terminates (run_context n unit.cu_context vi) ==>
-      ?u. run_context n unit.cu_context vi = Abort ExHalt_abort u`
-    (qspec_then `raw_fuel` mp_tac) >>
-  asm_simp_tac (srw_ss()) [terminates_def]
+  disch_then (qspecl_then [`raw_fuel`, `raw_post`] mp_tac o CONJUNCT1 o CONJUNCT2) >>
+  asm_rewrite_tac[] >> strip_tac >>
+  metis_tac[o1PassLiftTheory.run_context_revert_unique]
 QED
 
 (* Keep the source unit's empty revert through the pipeline, with enough
@@ -2467,15 +2461,12 @@ Proof
     simp[Abbr `D0`, taint_within_def] >>
   qpat_x_assum `raw_unit_memory_ok _ vs_in /\ _ ==> _` mp_tac >>
   impl_tac >- metis_tac[] >>
-  reverse (disch_then (DISJ_CASES_THEN (CONJUNCTS_THEN2 assume_tac assume_tac)))
-  >- (qpat_x_assum `!n. terminates (run_context n unit.cu_context vs_in) ==>
-        ?u. run_context n unit.cu_context vs_in = Abort ExHalt_abort u`
-        (qspec_then `fuel` mp_tac) >>
-      asm_simp_tac (srw_ss()) [terminates_def]) >>
+  disch_then (CONJUNCTS_THEN2 assume_tac assume_tac) >>
   `terminates (run_context fuel unit.cu_context vs_in)` by
     simp[terminates_def] >>
   `o1_lowered_inv out.po_unit.cu_context vs` by
-    (qpat_x_assum `o1_lowered_inv _ _ \/ _` strip_assume_tac >> simp[] >>
+    (qpat_x_assum `o1_lowered_inv _ _ \/ _`
+       (DISJ_CASES_THEN2 ACCEPT_TAC (DISJ_CASES_THEN (assume_tac o CONJUNCT2))) >>
      first_x_assum (qspec_then `fuel` mp_tac) >> simp[]) >>
   qpat_x_assum `ctx_sim _ _ _ _ _` mp_tac >>
   simp[ctx_sim_def] >> disch_then drule >> strip_tac >>

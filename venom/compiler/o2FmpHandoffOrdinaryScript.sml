@@ -67,17 +67,7 @@ Proof
     metis_tac[fmp_stack_gas_variant_base] >>
   `EVERY (\f. w2n f.cf_state.vs_fmp <= w2n s.vs_fmp) stk =
    EVERY (\f. w2n f.cf_state.vs_fmp <= w2n s.vs_fmp) stk'` by
-    (`MAP (\f. f.cf_state.vs_fmp) stk = MAP (\f. f.cf_state.vs_fmp) stk'` by
-       (simp[MAP_EQ_LIST_REL] >>
-        qpat_x_assum `stack_gas_variant _ _` mp_tac >>
-        simp[stack_gas_variant_def] >> strip_tac >>
-        conj_tac >- metis_tac[LIST_REL_LENGTH] >>
-        irule LIST_REL_mono >> goal_assum (drule_at Any) >> rpt strip_tac >>
-        BETA_TAC >> RULE_ASSUM_TAC BETA_RULE >>
-        qpat_assum `_ = _ with cf_state := _`
-          (fn th => CONV_TAC (RAND_CONV (ONCE_REWRITE_CONV [th]))) >> simp[]) >>
-     pop_assum (mp_tac o Q.AP_TERM `EVERY (\w. w2n w <= w2n s.vs_fmp)`) >>
-     simp[EVERY_MAP]) >>
+    (irule fmp_stack_gas_variant_saved_bound >> first_assum ACCEPT_TAC) >>
   simp[source_frame_sites_def]
 QED
 
@@ -349,75 +339,6 @@ Proof
   mp_tac (Q.INST [`sm1` |-> `sm`, `lo1` |-> `lo`, `n` |-> `1`,
     `v` |-> `v with vs_inst_idx := SUC t.vs_inst_idx`] fmp_handoff_ordinary_post) >>
   fs[]
-QED
-
-Theorem fmp_handoff_kept_post_layout:
-  wf_function fr.hfr_fn' /\ MEM fr.hfr_fn fr.hfr_source.ctx_functions /\
-  lookup_function fr.hfr_fn'.fn_name fr.hfr_target.ctx_functions = SOME fr.hfr_fn' /\
-  fmp_handoff_point fr D p sm lo fl G tn i b b' s t /\
-  ~decode_stop G tn fr.hfr_fn s /\ ~in_revert_forward fr.hfr_fn s /\
-  ~is_terminator i.inst_opcode /\ ~MEM i.inst_opcode [INVOKE; DALLOCA; SETFMP] /\
-  step_inst 0 fr.hfr_source i (fmp_handoff_align s t) = OK u /\
-  active_inst fr.hfr_fn' i t /\ step_inst 0 fr.hfr_target i t = OK v /\
-  (?(seed:num).
-    (fn_is_context_entry fr.hfr_source fr.hfr_fn ==> fl = NONE \/ fl = SOME seed) /\
-    fmp_stretch_frame_inv fr.hfr_infos fr.hfr_context fr.hfr_runner seed
-      fr.hfr_source fr.hfr_fn fr.hfr_fn' (w2n fr.hfr_root.vs_initial_fmp)
-      (w2n fr.hfr_raw_fmp) fr.hfr_eom sm fr.hfr_stack fl fr.hfr_entry_lo lo
-      (fmp_handoff_align s t) /\
-    fmp_focus_rel_at fr.hfr_infos fr.hfr_context fr.hfr_runner seed D sm
-      (w2n fr.hfr_root.vs_initial_fmp) (w2n fr.hfr_raw_fmp) fr.hfr_eom
-      (fmp_frame_base (w2n fr.hfr_raw_fmp) fr.hfr_stack)
-      fr.hfr_entry_lo lo F fr.hfr_fn fr.hfr_fn' fr.hfr_params
-      (step_prov fr.hfr_params G i u) (step_taint i (fmp_handoff_align s t) u tn)
-      (u with vs_inst_idx := SUC s.vs_inst_idx) (v with vs_inst_idx := SUC t.vs_inst_idx) fl) /\
-  source_frame_sites (w2n fr.hfr_raw_fmp) fr.hfr_stack fr.hfr_params
-    (step_prov fr.hfr_params G i u) fr.hfr_fn (u with vs_inst_idx := SUC s.vs_inst_idx)
-  ==>
-  get_instruction b' t.vs_inst_idx = SOME i /\
-  ?v1 sm1 lo1 j.
-    fmp_handoff_prefix fr b' t 1 v1 (if i.inst_opcode = GAS then 1 else 0) /\
-    fmp_handoff_point fr D (p ++ gas_prefix (if i.inst_opcode = GAS then 1 else 0)
-                       t.vs_gas_readings)
-      sm1 lo1 fl (step_prov fr.hfr_params G i u) (step_taint i (fmp_handoff_align s t) u tn)
-      j b b' (u with vs_inst_idx := SUC s.vs_inst_idx) v1
-Proof
-  strip_tac >> mp_tac fmp_handoff_kept_post_sites >> simp[] >>
-  (impl_tac >- (qexists_tac `seed` >> simp[])) >> metis_tac[]
-QED
-
-Theorem fmp_handoff_kept_post:
-  wf_function fr.hfr_fn' /\ MEM fr.hfr_fn fr.hfr_source.ctx_functions /\
-  lookup_function fr.hfr_fn'.fn_name fr.hfr_target.ctx_functions = SOME fr.hfr_fn' /\
-  fmp_handoff_point fr D p sm lo fl G tn i b b' s t /\
-  ~decode_stop G tn fr.hfr_fn s /\ ~in_revert_forward fr.hfr_fn s /\
-  ~is_terminator i.inst_opcode /\ ~MEM i.inst_opcode [INVOKE; DALLOCA; SETFMP] /\
-  step_inst 0 fr.hfr_source i (fmp_handoff_align s t) = OK u /\
-  active_inst fr.hfr_fn' i t /\ step_inst 0 fr.hfr_target i t = OK v /\
-  (?(seed:num).
-    (fn_is_context_entry fr.hfr_source fr.hfr_fn ==> fl = NONE \/ fl = SOME seed) /\
-    fmp_stretch_frame_inv fr.hfr_infos fr.hfr_context fr.hfr_runner seed
-      fr.hfr_source fr.hfr_fn fr.hfr_fn' (w2n fr.hfr_root.vs_initial_fmp)
-      (w2n fr.hfr_raw_fmp) fr.hfr_eom sm fr.hfr_stack fl fr.hfr_entry_lo lo
-      (fmp_handoff_align s t) /\
-    fmp_focus_rel_at fr.hfr_infos fr.hfr_context fr.hfr_runner seed D sm
-      (w2n fr.hfr_root.vs_initial_fmp) (w2n fr.hfr_raw_fmp) fr.hfr_eom
-      (fmp_frame_base (w2n fr.hfr_raw_fmp) fr.hfr_stack)
-      fr.hfr_entry_lo lo F fr.hfr_fn fr.hfr_fn' fr.hfr_params
-      (step_prov fr.hfr_params G i u) (step_taint i (fmp_handoff_align s t) u tn)
-      (u with vs_inst_idx := SUC s.vs_inst_idx) (v with vs_inst_idx := SUC t.vs_inst_idx) fl) /\
-  source_frame_sites (w2n fr.hfr_raw_fmp) fr.hfr_stack fr.hfr_params
-    (step_prov fr.hfr_params G i u) fr.hfr_fn (u with vs_inst_idx := SUC s.vs_inst_idx)
-  ==>
-  ?n v1 sm1 lo1 j.
-    fmp_handoff_prefix fr b' t n v1 (if i.inst_opcode = GAS then 1 else 0) /\
-    fmp_handoff_point fr D (p ++ gas_prefix (if i.inst_opcode = GAS then 1 else 0)
-                       t.vs_gas_readings)
-      sm1 lo1 fl (step_prov fr.hfr_params G i u) (step_taint i (fmp_handoff_align s t) u tn)
-      j b b' (u with vs_inst_idx := SUC s.vs_inst_idx) v1
-Proof
-  strip_tac >> mp_tac fmp_handoff_kept_post_layout >> simp[] >>
-  impl_tac >- (qexists_tac `seed` >> simp[]) >> metis_tac[]
 QED
 
 Theorem fmp_handoff_reach_stack:
@@ -717,53 +638,6 @@ Proof
   fs[DROP_LENGTH_APPEND, EL_APPEND_EQN, is_terminator_def, set_param_index_def,
      mk_inst_def] >>
   qexists_tac `LENGTH (fn_user_param_insts fr.hfr_fn)` >> simp[]
-QED
-
-Theorem fmp_handoff_retpc_prefix_layout:
-  fr.hfr_fn.fn_fmp_signature = NONE /\
-  ~fn_is_context_entry fr.hfr_context fr.hfr_fn /\
-  lookup_function fr.hfr_fn'.fn_name fr.hfr_target.ctx_functions = SOME fr.hfr_fn' /\
-  lookup_block t.vs_current_bb fr.hfr_fn'.fn_blocks = SOME b' /\
-  active_inst fr.hfr_fn i s /\ i.inst_opcode = RETPC_PARAM /\
-  fmp_focus_rel_at fr.hfr_infos fr.hfr_context fr.hfr_runner seed D sm
-    (w2n fr.hfr_root.vs_initial_fmp) (w2n fr.hfr_raw_fmp) fr.hfr_eom
-    (fmp_frame_base (w2n fr.hfr_raw_fmp) fr.hfr_stack)
-    fr.hfr_entry_lo lo F fr.hfr_fn fr.hfr_fn' fr.hfr_params G tn s t fl /\
-  fmp_focus_rel_at fr.hfr_infos fr.hfr_context fr.hfr_runner seed D sm
-    (w2n fr.hfr_root.vs_initial_fmp) (w2n fr.hfr_raw_fmp) fr.hfr_eom
-    (fmp_frame_base (w2n fr.hfr_raw_fmp) fr.hfr_stack)
-    fr.hfr_entry_lo lo F fr.hfr_fn fr.hfr_fn' fr.hfr_params G1 tn1
-    (u with vs_inst_idx := SUC s.vs_inst_idx) v fl /\
-  u.vs_current_bb = s.vs_current_bb /\
-  (!k. fmp_target_run k fr.hfr_target fr.hfr_fn'.fn_name t n v) ==>
-  fmp_handoff_prefix fr b' t n v 0 /\
-  (MAP (\i. i.inst_opcode) (TAKE n (DROP t.vs_inst_idx b'.bb_instructions)) = [RETPC_PARAM] \/
-   MAP (\i. i.inst_opcode) (TAKE n (DROP t.vs_inst_idx b'.bb_instructions)) = [FMP_PARAM; RETPC_PARAM])
-Proof
-  strip_tac >> drule_all fmp_handoff_retpc_prefix_code >>
-  strip_tac >> simp[mk_inst_def, set_param_index_def]
-QED
-
-Theorem fmp_handoff_retpc_prefix:
-  fr.hfr_fn.fn_fmp_signature = NONE /\
-  ~fn_is_context_entry fr.hfr_context fr.hfr_fn /\
-  lookup_function fr.hfr_fn'.fn_name fr.hfr_target.ctx_functions = SOME fr.hfr_fn' /\
-  lookup_block t.vs_current_bb fr.hfr_fn'.fn_blocks = SOME b' /\
-  active_inst fr.hfr_fn i s /\ i.inst_opcode = RETPC_PARAM /\
-  fmp_focus_rel_at fr.hfr_infos fr.hfr_context fr.hfr_runner seed D sm
-    (w2n fr.hfr_root.vs_initial_fmp) (w2n fr.hfr_raw_fmp) fr.hfr_eom
-    (fmp_frame_base (w2n fr.hfr_raw_fmp) fr.hfr_stack)
-    fr.hfr_entry_lo lo F fr.hfr_fn fr.hfr_fn' fr.hfr_params G tn s t fl /\
-  fmp_focus_rel_at fr.hfr_infos fr.hfr_context fr.hfr_runner seed D sm
-    (w2n fr.hfr_root.vs_initial_fmp) (w2n fr.hfr_raw_fmp) fr.hfr_eom
-    (fmp_frame_base (w2n fr.hfr_raw_fmp) fr.hfr_stack)
-    fr.hfr_entry_lo lo F fr.hfr_fn fr.hfr_fn' fr.hfr_params G1 tn1
-    (u with vs_inst_idx := SUC s.vs_inst_idx) v fl /\
-  u.vs_current_bb = s.vs_current_bb /\
-  (!k. fmp_target_run k fr.hfr_target fr.hfr_fn'.fn_name t n v) ==>
-  fmp_handoff_prefix fr b' t n v 0
-Proof
-  strip_tac >> drule_all fmp_handoff_retpc_prefix_layout >> simp[]
 QED
 
 Theorem fmp_handoff_retpc_step_code:

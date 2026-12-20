@@ -13814,7 +13814,7 @@ Resume body_append_nested_frag_full[linked_endpoint_memory_stage_cont]:
   qpat_assum `evaluate_subscripts entry.type entry.value path = INL (ArrayV (DynArrayV vs))` (irule_at Any) >>
   qpat_assum `lookup_var x staged = SOME addr` (irule_at Any) >>
   qpat_assum `expr_sim_inv_mods cenv.ce_modules cenv cx env rhs_state` (irule_at Any) >>
-  simp[] >>
+  asm_rewrite_tac [] >> simp[NoAsms] >>
   qexistsl_tac [`tops`,`lctx`,`exps`,`d`,`RetQ`] >>
   qpat_assum `mid.storage_trace = _` (fn eq => pure_once_rewrite_tac [GSYM eq]) >>
   qpat_assum `rhs_state.storage_trace = _` (fn eq => pure_once_rewrite_tac [GSYM eq]) >>

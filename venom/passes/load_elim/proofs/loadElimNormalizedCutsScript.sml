@@ -6,19 +6,7 @@ Ancestors
   simplifyCfgLabelProps simplifyCfgPhiRepair simplifyCfgWfssa simplifyCfgStruct simplifyCfgPhiSemantics
   finite_map list rich_list dfAnalyzeDefs cfgDefs simplifyCfgDataflow
   loadElimReachableSSA loadElimReachableNormalize loadElimCopyGraph
-
-Theorem le_ssa_output_def:
-  ssa_form fn /\ MEM gi (fn_insts fn) /\ MEM out gi.inst_outputs ==>
-  dfg_get_def (dfg_build_function fn) out = SOME gi
-Proof
-  strip_tac >>
-  drule_all dfg_build_function_defs_complete >> strip_tac >>
-  drule dfg_build_function_correct >> strip_tac >>
-  `inst' = gi` by
-    (gvs[fn_insts_def, fn_insts_blocks_mem] >>
-     metis_tac[ssa_form_output_unique]) >>
-  gvs[]
-QED
+  o2RootOccurrence
 
 Theorem le_nonassign_output_normalize:
   ssa_form fn /\ MEM gi (fn_insts fn) /\ MEM out gi.inst_outputs /\
