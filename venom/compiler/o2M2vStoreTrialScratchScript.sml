@@ -15,6 +15,7 @@ Ancestors
   simplifyCfgMergeStatic simplifyCfgStruct simplifyCfgPhiProps
   simplifyCfgChainDataflow cfgTransform cfgTransformProps venomExecProps
   venomExecProofs venomFnInstsProofs sorting simplifyCfgDataflow venomWfProps
+  functionInlinerWf functionInlinerSiteLayout functionInlinerPhiTransport
 
 (* SCCP 5->6 carry, first obligation: a block SCCP marks executable has a
    contributing initialization edge.  Over landed SCCP definitions only
@@ -2149,6 +2150,261 @@ QED
    labels free of the prefix, no key is ret_lbl before the rename.
    Supplier at P6: the caller has no PHI at all (no PHI at the lowering's
    output, kept through P1 to P5, and inlining adds none: owed). *)
+Theorem trial_sccp_phi_find_repair[local]:
+  !ops. ~MEM (Label fresh) ops /\ src <> fresh ==>
+    FIND (\(l,op). l = (if src = old then fresh else src))
+      (sccp_phi_pairs (MAP (subst_label_op old fresh) ops)) =
+    OPTION_MAP (\(l,op). (if l = old then fresh else l,
+                          subst_label_op old fresh op))
+      (FIND (\(l,op). l = src) (sccp_phi_pairs ops))
+Proof
+  ho_match_mp_tac sccp_phi_pairs_ind >>
+  simp[sccp_phi_pairs_def,subst_label_op_def,FIND_thm] >>
+  rw[] >> gvs[sccp_phi_pairs_def,FIND_thm] >> metis_tac[]
+QED
+
+Theorem trial_sccp_phi_numeric_repair[local]:
+  !xs a b.
+    EVERY (\i. i.inst_opcode = PHI ==>
+        ~MEM (Label fresh) i.inst_operands) xs /\
+    src <> fresh /\
+    a.sl_executable = b.sl_executable /\
+    a.sl_targets = b.sl_targets /\
+    (!x c. const_lookup vs x = CL_Const c ==> const_lookup vs' x = CL_Const c) /\
+    (!x c. const_lookup a.sl_vals x = CL_Const c ==> const_lookup b.sl_vals x = CL_Const c) ==>
+    (sccp_eval_phis_for_edge src vs xs a).sl_executable =
+      (sccp_eval_phis_for_edge (if src = old then fresh else src) vs'
+        (MAP (\i. if i.inst_opcode = PHI then subst_label_inst old fresh i else i) xs) b).sl_executable /\
+    (sccp_eval_phis_for_edge src vs xs a).sl_targets =
+      (sccp_eval_phis_for_edge (if src = old then fresh else src) vs'
+        (MAP (\i. if i.inst_opcode = PHI then subst_label_inst old fresh i else i) xs) b).sl_targets /\
+    !x c. const_lookup (sccp_eval_phis_for_edge src vs xs a).sl_vals x = CL_Const c ==>
+      const_lookup (sccp_eval_phis_for_edge (if src = old then fresh else src) vs'
+        (MAP (\i. if i.inst_opcode = PHI then subst_label_inst old fresh i else i) xs) b).sl_vals x = CL_Const c
+Proof
+  Induct >> simp[sccp_eval_phis_for_edge_def] >> rpt gen_tac >> strip_tac >>
+  PURE_REWRITE_TAC[GSYM sccp_eval_phis_for_edge_def] >>
+  first_x_assum irule >> simp[] >>
+  Cases_on `h.inst_opcode = PHI` >> simp[subst_label_inst_def,sccp_eval_phi_for_edge_def] >>
+  mp_tac (Q.SPEC `h.inst_operands` trial_sccp_phi_find_repair) >>
+  simp[] >> strip_tac >> simp[] >>
+  Cases_on `h.inst_outputs` >> simp[] >> Cases_on `t` >> simp[] >>
+  Cases_on `FIND (\(l,op). l = src) (sccp_phi_pairs h.inst_operands)` >> gvs[] >>
+  PairCases_on `x` >> gvs[] >>
+  match_mp_tac trial_const_update_refine >> simp[] >>
+  Cases_on `x1` >> gvs[const_eval_operand_def,subst_label_op_def]
+QED
+
+Theorem trial_sccp_run_phi_repair[local]:
+  !xs a.
+    FOLDL (\lat i. sccp_transfer_inst fn i lat) a
+      (MAP (\i. if i.inst_opcode = PHI then subst_label_inst old fresh i else i) xs) =
+    FOLDL (\lat i. sccp_transfer_inst fn i lat) a xs
+Proof
+  Induct >> simp[] >> gen_tac >> Cases_on `h.inst_opcode = PHI` >>
+  simp[sccp_transfer_inst_def,subst_label_inst_def]
+QED
+
+Theorem trial_inline_split_lookup[local]:
+  inline_one_site caller callee site ist = SOME (out,ist') /\
+  find_invoke_site callee.fn_name site caller.fn_blocks 0 = SOME (b,idx) /\
+  wf_function caller /\
+  cb = EL b caller.fn_blocks /\
+  r = return_block_label (inline_prefix ist.is_inline_count) ist.is_label_counter /\
+  ~MEM r (fn_labels caller) ==>
+  ?rb. lookup_block r out.fn_blocks = SOME rb /\
+    rb.bb_instructions = DROP (SUC idx) cb.bb_instructions /\
+    bb_succs rb = bb_succs cb /\
+    idx < LENGTH cb.bb_instructions /\
+    (EL idx cb.bb_instructions).inst_opcode = INVOKE /\
+    (!l bb. l <> cb.bb_label /\ lookup_block l caller.fn_blocks = SOME bb ==>
+      ?ob. lookup_block l out.fn_blocks = SOME ob /\
+        ob.bb_instructions =
+          if MEM l (bb_succs rb) then
+            MAP (\i. if i.inst_opcode = PHI then subst_label_inst cb.bb_label r i else i)
+               bb.bb_instructions
+          else bb.bb_instructions)
+Proof
+  strip_tac >>
+  drule functionInlinerWfTheory.find_invoke_site_indices >> simp[] >> strip_tac >>
+  `MEM cb caller.fn_blocks` by metis_tac[EL_MEM] >>
+  `bb_well_formed cb` by metis_tac[wf_function_def] >>
+  `idx + 1 < LENGTH cb.bb_instructions` by
+    metis_tac[functionInlinerWfTheory.invoke_before_terminator] >>
+  `oEL b caller.fn_blocks = SOME cb` by simp[oEL_THM] >>
+  qabbrev_tac `raw = SND (inline_call_site (inline_prefix ist.is_inline_count) r
+      ist.is_next_inst_id caller callee b idx)` >>
+  qabbrev_tac `rb = <|bb_label := r; bb_instructions := DROP (SUC idx) cb.bb_instructions|>` >>
+  `lookup_block r raw.fn_blocks = SOME rb` by
+    (simp[Abbr `raw`,Abbr `rb`] >> irule functionInlinerSiteLayoutTheory.inline_call_site_lookup_return >>
+     fs[] >> metis_tac[]) >>
+  `out = fix_inline_phis cb.bb_label r rb raw` by
+    (qpat_x_assum `inline_one_site _ _ _ _ = _` mp_tac >>
+     simp[inline_one_site_def,pairTheory.UNCURRY] >>
+     qpat_x_assum `r = _` (fn th => PURE_REWRITE_TAC[GSYM th]) >>
+     qpat_x_assum `cb = _` (fn th => PURE_REWRITE_TAC[GSYM th]) >>
+     qpat_x_assum `Abbrev (raw = _)`
+        (fn th => PURE_REWRITE_TAC[GSYM (REWRITE_RULE[markerTheory.Abbrev_def] th)]) >>
+     simp[] >> metis_tac[]) >>
+  `rb.bb_instructions <> [] /\ rb.bb_label = r` by (simp[Abbr `rb`,DROP_EQ_NIL] >>
+      qpat_x_assum `cb = _` (fn th => PURE_REWRITE_TAC[GSYM th]) >> decide_tac) >>
+  `cb.bb_instructions = TAKE (SUC idx) cb.bb_instructions ++ rb.bb_instructions` by
+    simp[Abbr `rb`] >>
+  `LAST cb.bb_instructions = LAST rb.bb_instructions` by
+    (pop_assum (fn th => CONV_TAC (LAND_CONV (ONCE_REWRITE_CONV [th]))) >>
+     simp[LAST_APPEND_NOT_NIL]) >>
+  `bb_succs rb = bb_succs cb` by
+    (Cases_on `rb.bb_instructions` >> Cases_on `cb.bb_instructions` >>
+     gvs[bb_succs_def,bb_well_formed_def]) >>
+  `~MEM rb.bb_label (bb_succs rb)` by
+    (fs[fn_succs_closed_def,wf_function_def] >> metis_tac[]) >>
+  qexists_tac `rb` >> rpt conj_tac
+  >- (gvs[functionInlinerPhiTransportTheory.inline_fix_phis_lookup])
+  >- simp[Abbr `rb`]
+  >- metis_tac[] >>
+  rpt gen_tac >> strip_tac >>
+  `lookup_block l raw.fn_blocks = SOME bb` by
+    (simp[Abbr `raw`] >> irule functionInlinerSiteLayoutTheory.inline_call_site_lookup_other >>
+     metis_tac[]) >>
+  `bb.bb_label = l` by metis_tac[lookup_block_member_label] >>
+  gvs[functionInlinerPhiTransportTheory.inline_fix_phis_lookup] >>
+  IF_CASES_TAC >> simp[] >> irule MAP_CONG >> rw[] >> gvs[]
+QED
+
+Theorem trial_invokefree_suffix_drop[local]:
+  xs = pre ++ tl /\ idx < LENGTH xs /\
+  (EL idx xs).inst_opcode = INVOKE /\
+  EVERY (\i. i.inst_opcode <> INVOKE) tl ==>
+  ?pre'. DROP (SUC idx) xs = pre' ++ tl
+Proof
+  strip_tac >>
+  `idx < LENGTH pre` by
+    (CCONTR_TAC >> gvs[arithmeticTheory.NOT_LESS,EL_APPEND2,EVERY_MEM] >>
+     `idx - LENGTH pre < LENGTH tl` by decide_tac >>
+     metis_tac[EL_MEM]) >>
+  qexists_tac `DROP (SUC idx) pre` >> simp[DROP_APPEND1]
+QED
+
+Theorem trial_repaired_tail[local]:
+  tl <> [] /\ (LAST tl).inst_opcode <> PHI /\
+  EVERY (\i. i.inst_opcode <> INVOKE) tl ==>
+  ?xt.
+    xt = MAP (\i. if i.inst_opcode = PHI then subst_label_inst old fresh i else i) tl /\
+    xt <> [] /\ LAST xt = LAST tl /\
+    EVERY (\i. i.inst_opcode <> INVOKE) xt /\
+    !a. FOLDL (\lat i. sccp_transfer_inst fn i lat) a xt =
+        FOLDL (\lat i. sccp_transfer_inst fn i lat) a tl
+Proof
+  strip_tac >> simp[LAST_MAP,EVERY_MAP,subst_label_inst_def,trial_sccp_run_phi_repair] >>
+  fs[EVERY_MEM] >> rw[] >> simp[subst_label_inst_def]
+QED
+
+Theorem trial_inline_tail_lookup[local]:
+  lookup_block u caller.fn_blocks = SOME ub /\ ub.bb_instructions = pre ++ tl /\
+  tl <> [] /\ (LAST tl).inst_opcode <> PHI /\
+  EVERY (\i. i.inst_opcode <> INVOKE) tl /\
+  cb = EL b caller.fn_blocks /\
+  inline_one_site caller callee site ist = SOME (out,ist') /\
+  find_invoke_site callee.fn_name site caller.fn_blocks 0 = SOME (b,idx) /\
+  wf_function caller /\
+  r = return_block_label (inline_prefix ist.is_inline_count) ist.is_label_counter /\
+  ~MEM r (fn_labels caller) ==>
+  ?ob pre' tl'.
+    lookup_block (if u = cb.bb_label then r else u) out.fn_blocks = SOME ob /\
+    ob.bb_instructions = pre' ++ tl' /\
+    tl' <> [] /\ LAST tl' = LAST tl /\
+    EVERY (\i. i.inst_opcode <> INVOKE) tl' /\
+    (!a. FOLDL (\lat i. sccp_transfer_inst out i lat) a tl' =
+         FOLDL (\lat i. sccp_transfer_inst caller i lat) a tl)
+Proof
+  strip_tac >>
+  drule_all trial_inline_split_lookup >> strip_tac >>
+  `!a xs. FOLDL (\lat i. sccp_transfer_inst out i lat) a xs =
+            FOLDL (\lat i. sccp_transfer_inst caller i lat) a xs` by
+     (ONCE_REWRITE_TAC[Q.INST [`f` |-> `out`,`g` |-> `caller`] trial_transfer_fn_independent] >> simp[]) >>
+  Cases_on `u = cb.bb_label`
+  >- (`ub = cb` by
+        (`MEM cb caller.fn_blocks` by
+           (drule functionInlinerWfTheory.find_invoke_site_indices >> simp[] >> metis_tac[EL_MEM]) >>
+         `lookup_block cb.bb_label caller.fn_blocks = SOME cb` by
+           (irule venomExecProofsTheory.wf_lookup_block >> simp[]) >>
+         qpat_x_assum `lookup_block u _ = _` mp_tac >> simp[] >>
+         qpat_x_assum `cb = _` (fn th => PURE_REWRITE_TAC[GSYM th]) >> simp[]) >>
+      mp_tac (Q.INST [`xs` |-> `cb.bb_instructions`,`pre` |-> `pre`,
+           `tl` |-> `tl`,`idx` |-> `idx`] trial_invokefree_suffix_drop) >>
+      impl_tac >- metis_tac[] >> strip_tac >>
+      qexistsl [`rb`,`pre'`,`tl`] >> gvs[])
+  >>
+  first_x_assum (qspecl_then [`u`,`ub`] mp_tac) >> simp[] >> strip_tac >>
+  Cases_on `MEM u (bb_succs rb)`
+  >- (qexistsl [`ob`,
+       `MAP (\i. if i.inst_opcode = PHI then subst_label_inst cb.bb_label r i else i) pre`,
+       `MAP (\i. if i.inst_opcode = PHI then subst_label_inst cb.bb_label r i else i) tl`] >>
+      simp[MAP_APPEND, LAST_MAP, EVERY_MAP, subst_label_inst_def,trial_sccp_run_phi_repair] >>
+      gvs[EVERY_MEM] >> rw[] >> simp[subst_label_inst_def])
+  >> qexistsl [`ob`,`pre`,`tl`] >> gvs[]
+QED
+
+Theorem trial_sccp_jmp_suffix[local]:
+  wf_function fn /\ lookup_block u fn.fn_blocks = SOME ub /\
+  ub.bb_instructions = pre ++ tl /\ tl <> [] /\
+  (LAST tl).inst_opcode = JMP /\ (LAST tl).inst_operands = [Label v] ==>
+  (FOLDL (\lat i. sccp_transfer_inst fn i lat)
+    (sccp_bottom with sl_executable := T) tl).sl_executable /\
+  FLOOKUP (FOLDL (\lat i. sccp_transfer_inst fn i lat)
+    (sccp_bottom with sl_executable := T) tl).sl_targets v <> NONE /\
+  MEM v (bb_succs ub)
+Proof
+  strip_tac >>
+  `EVERY (\i. ~is_terminator i.inst_opcode) (FRONT tl)` by
+    metis_tac[trial_suffix_front_nonterm] >>
+  `tl = FRONT tl ++ [LAST tl]` by simp[APPEND_FRONT_LAST] >>
+  conj_tac >- simp[trial_sccp_fold_exec,sccp_bottom_def] >>
+  conj_tac
+  >- (pop_assum (fn th => ONCE_REWRITE_TAC [th]) >>
+      simp[FOLDL_APPEND,sccp_transfer_inst_def,is_terminator_def,
+        trial_sccp_fold_exec,trial_sccp_nonterm_targets,FUPDATE_LIST_THM,
+        FLOOKUP_UPDATE,sccp_bottom_def]) >>
+  `LAST ub.bb_instructions = LAST tl /\ ub.bb_instructions <> []` by
+     simp[LAST_APPEND_NOT_NIL] >>
+  simp[trial_bb_succs_mem,get_successors_def,get_label_def,is_terminator_def]
+QED
+
+Theorem trial_sccp_phi_fields[local]:
+  !xs lat.
+    (sccp_eval_phis_for_edge src vs xs lat).sl_executable = lat.sl_executable /\
+    (sccp_eval_phis_for_edge src vs xs lat).sl_targets = lat.sl_targets
+Proof
+  Induct >- simp[sccp_eval_phis_for_edge_def] >>
+  simp[sccp_eval_phis_cons] >> rpt gen_tac >> BasicProvers.EVERY_CASE_TAC >> simp[]
+QED
+
+Theorem trial_sccp_edge_phi_repair[local]:
+  lookup_block v caller.fn_blocks = SOME vb /\
+  lookup_block v out.fn_blocks = SOME ob /\
+  ob.bb_instructions =
+    MAP (\i. if i.inst_opcode = PHI then subst_label_inst old fresh i else i)
+      vb.bb_instructions /\
+  EVERY (\i. i.inst_opcode = PHI ==> ~MEM (Label fresh) i.inst_operands)
+    vb.bb_instructions /\
+  u <> fresh /\ FLOOKUP a.sl_targets v <> NONE /\ a.sl_executable ==>
+  (sccp_edge_transfer caller u v a).sl_executable /\
+  (sccp_edge_transfer out (if u = old then fresh else u) v a).sl_executable /\
+  (sccp_edge_transfer caller u v a).sl_targets = FEMPTY /\
+  (sccp_edge_transfer out (if u = old then fresh else u) v a).sl_targets = FEMPTY /\
+  !x c. const_lookup (sccp_edge_transfer caller u v a).sl_vals x = CL_Const c ==>
+    const_lookup (sccp_edge_transfer out (if u = old then fresh else u) v a).sl_vals x = CL_Const c
+Proof
+  strip_tac >>
+  simp[sccp_edge_transfer_def] >>
+  mp_tac (Q.INST [`src` |-> `u`,`vs` |-> `a.sl_vals`,
+     `vs'` |-> `a.sl_vals`,`old` |-> `old`,`fresh` |-> `fresh`]
+     trial_sccp_phi_numeric_repair) >>
+  disch_then (qspecl_then [`vb.bb_instructions`,`a with sl_targets := FEMPTY`,
+      `a with sl_targets := FEMPTY`] mp_tac) >>
+  simp[trial_sccp_phi_fields]
+QED
+
 Theorem branch_forces_inline_split:
   !caller callee site ist out ist' b idx u v w.
     inline_one_site caller callee site ist = SOME (out,ist') /\
@@ -2172,7 +2428,104 @@ Theorem branch_forces_inline_split:
        else v)
       w
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >>
+  qabbrev_tac `cb = EL b caller.fn_blocks` >>
+  qabbrev_tac `r = return_block_label (inline_prefix ist.is_inline_count) ist.is_label_counter` >>
+  `~MEM r (fn_labels caller)` by
+    (CCONTR_TAC >> fs[EVERY_MEM] >>
+     qpat_x_assum `!l. MEM l (fn_labels caller) ==> _` (qspec_then `r` mp_tac) >> simp[] >>
+     qexists_tac `STRCAT "inline_return" (num_to_dec_string ist.is_label_counter)` >>
+     simp[Abbr `r`,return_block_label_def]) >>
+  `?rb. lookup_block r out.fn_blocks = SOME rb /\
+    rb.bb_instructions = DROP (SUC idx) cb.bb_instructions /\
+    bb_succs rb = bb_succs cb /\
+    idx < LENGTH cb.bb_instructions /\
+    (EL idx cb.bb_instructions).inst_opcode = INVOKE /\
+    (!l bb. l <> cb.bb_label /\ lookup_block l caller.fn_blocks = SOME bb ==>
+      ?ob. lookup_block l out.fn_blocks = SOME ob /\
+        ob.bb_instructions =
+          if MEM l (bb_succs rb) then
+            MAP (\i. if i.inst_opcode = PHI then subst_label_inst cb.bb_label r i else i)
+               bb.bb_instructions else bb.bb_instructions)` by
+    (irule trial_inline_split_lookup >> simp[] >> qexistsl [`b`,`callee`,`ist`,`ist'`,`site`] >>
+     simp[Abbr `cb`,Abbr `r`]) >>
+  `!l bb. lookup_block l caller.fn_blocks = SOME bb ==> MEM l (fn_labels caller)` by
+    (rpt strip_tac >> fs[fn_labels_def,MEM_MAP] >> metis_tac[lookup_block_member_label]) >>
+  `!l bb pre tl. lookup_block l caller.fn_blocks = SOME bb /\ bb.bb_instructions = pre ++ tl /\
+     tl <> [] /\ (LAST tl).inst_opcode <> PHI /\ EVERY (\i. i.inst_opcode <> INVOKE) tl ==>
+     ?ob pre' tl'. lookup_block (if l = cb.bb_label then r else l) out.fn_blocks = SOME ob /\
+       ob.bb_instructions = pre' ++ tl' /\ tl' <> [] /\ LAST tl' = LAST tl /\
+       EVERY (\i. i.inst_opcode <> INVOKE) tl' /\
+       !a. FOLDL (\lat i. sccp_transfer_inst out i lat) a tl' =
+           FOLDL (\lat i. sccp_transfer_inst caller i lat) a tl` by
+    (rpt strip_tac >> irule trial_inline_tail_lookup >> simp[] >>
+     qexistsl [`b`,`callee`,`idx`,`ist`,`ist'`,`site`] >>
+     simp[Abbr `cb`,Abbr `r`]) >>
+  qpat_x_assum `branch_forces T caller _ _ _` mp_tac >>
+  simp[branch_forces_def] >>
+  Cases_on `u = v`
+  >- (simp[] >> strip_tac >>
+      first_x_assum (qspecl_then [`v`,`vb`,`vpre`,`vtl`] mp_tac) >>
+      simp[] >> strip_tac >>
+      qexistsl [`ob`,`pre'`,`tl'`] >> simp[])
+  >> simp[] >> strip_tac >>
+  `MEM cb caller.fn_blocks` by
+    (drule functionInlinerWfTheory.find_invoke_site_indices >> simp[Abbr `cb`] >>
+     metis_tac[EL_MEM]) >>
+  `lookup_block cb.bb_label caller.fn_blocks = SOME cb` by
+    (irule venomExecProofsTheory.wf_lookup_block >> simp[]) >>
+  `v <> cb.bb_label` by
+    (strip_tac >> `vb = cb` by (qpat_x_assum `lookup_block v _ = _` mp_tac >> simp[]) >>
+     `MEM (EL idx cb.bb_instructions) vb.bb_instructions` by simp[EL_MEM] >>
+     fs[EVERY_MEM] >> qpat_x_assum `!i. MEM i cb.bb_instructions ==> _`
+       (qspec_then `EL idx cb.bb_instructions` mp_tac) >> simp[EL_MEM]) >>
+  `u <> r /\ v <> r` by (conj_tac >> strip_tac >> fs[] >> qpat_x_assum `!l bb. lookup_block l _ = _ ==> _`
+       (qspec_then `r` (mp_tac)) >> simp[] >> metis_tac[]) >>
+  qpat_x_assum `!l bb pre tl. _` (qspecl_then [`u`,`ub`,`upre`,`utl`] mp_tac) >>
+  simp[] >> strip_tac >>
+  rename1 `lookup_block (if u = cb.bb_label then r else u) out.fn_blocks = SOME ou` >>
+  rename1 `ou.bb_instructions = oupre ++ outl` >>
+  qpat_x_assum `!l bb. l <> cb.bb_label /\ _ ==> _` (qspecl_then [`v`,`vb`] mp_tac) >>
+  simp[] >> strip_tac >>
+  rename1 `lookup_block v out.fn_blocks = SOME ov` >>
+  qabbrev_tac `a = FOLDL (\lat i. sccp_transfer_inst caller i lat)
+              (sccp_bottom with sl_executable := T) utl` >>
+  `a.sl_executable /\ FLOOKUP a.sl_targets v <> NONE /\ MEM v (bb_succs ub)` by
+    (simp[Abbr `a`] >> irule trial_sccp_jmp_suffix >> simp[] >> qexists_tac `u` >> simp[]) >>
+  `u = cb.bb_label ==> MEM v (bb_succs rb)` by
+    (strip_tac >> `ub = cb` by (qpat_x_assum `lookup_block u _ = _` mp_tac >> simp[]) >> fs[]) >>
+  qabbrev_tac `a0 = sccp_edge_transfer caller u v a` >>
+  qabbrev_tac `a1 = sccp_edge_transfer out (if u = cb.bb_label then r else u) v a` >>
+  `a0.sl_executable /\ a1.sl_executable /\ a0.sl_targets = FEMPTY /\ a1.sl_targets = FEMPTY /\
+    (!x c. const_lookup a0.sl_vals x = CL_Const c ==> const_lookup a1.sl_vals x = CL_Const c)` by
+    (Cases_on `MEM v (bb_succs cb)`
+     >- (simp[Abbr `a0`,Abbr `a1`] >> irule trial_sccp_edge_phi_repair >> simp[] >>
+         fs[EVERY_MEM] >> rpt strip_tac >>
+         `MEM i (fn_insts caller)` by metis_tac[lookup_block_member_label,MEM_fn_insts] >>
+         metis_tac[])
+     >> `u <> cb.bb_label` by (strip_tac >> gvs[]) >>
+     simp[Abbr `a0`,Abbr `a1`,sccp_edge_transfer_def,trial_sccp_phi_fields] >> fs[]) >>
+  `EVERY (\i. ~is_terminator i.inst_opcode) (FRONT vb.bb_instructions)` by
+    (irule trial_suffix_front_nonterm >> simp[] >> qexistsl [`vb`,`caller`,`v`,`[]`] >> simp[]) >>
+  `FDOM (FOLDL (\lat i. sccp_transfer_inst caller i lat) a1 vb.bb_instructions).sl_targets = {w}` by
+    (mp_tac (Q.INST [`xs` |-> `FRONT vb.bb_instructions`,`i` |-> `LAST vb.bb_instructions`,
+                  `a` |-> `a0`,`b` |-> `a1`,`fn` |-> `caller`,`w` |-> `w`]
+              trial_sccp_jnz_run_singleton_refine) >>
+     simp[APPEND_FRONT_LAST] >> metis_tac[]) >>
+  `FDOM (FOLDL (\lat i. sccp_transfer_inst out i lat) a1 ov.bb_instructions).sl_targets = {w}` by
+    (ONCE_REWRITE_TAC[Q.INST [`f` |-> `out`,`g` |-> `caller`] trial_transfer_fn_independent] >>
+     Cases_on `MEM v (bb_succs cb)` >> fs[trial_sccp_run_phi_repair]) >>
+  `ov.bb_instructions <> [] /\ (LAST ov.bb_instructions).inst_opcode = JNZ /\
+    EVERY (\i. i.inst_opcode <> INVOKE) ov.bb_instructions` by
+     (Cases_on `MEM v (bb_succs cb)` >> fs[] >>
+      mp_tac (Q.INST [`tl` |-> `vb.bb_instructions`,`old` |-> `cb.bb_label`,
+                    `fresh` |-> `r`,`fn` |-> `caller`] trial_repaired_tail) >>
+      simp[] >> strip_tac >> fs[]) >>
+  qexistsl [`ov`,`[]`,`ov.bb_instructions`] >> simp[] >>
+  `(if u = cb.bb_label then r else u) <> v` by (rw[] >> fs[]) >>
+  simp[] >> qexistsl [`oupre`,`outl`] >>
+  qpat_x_assum `FDOM (FOLDL _ a1 ov.bb_instructions).sl_targets = {w}` mp_tac >>
+  simp[Abbr `a`,Abbr `a1`]
 QED
 
 (* The witness across one splice, for an output entry path through the
