@@ -57,6 +57,7 @@ Ancestors
   o2EntrySections[qualified,ignore_grammar]
   o2LinearDataRefs[qualified,ignore_grammar]
   o2RevertPayloadInstances
+  decodeWindowRun[qualified,ignore_grammar] decodeWindowStutter[qualified,ignore_grammar]
   o2ScheduleDecomp[qualified,ignore_grammar]
   (* O2 per-function passes between FmpLowering and FmpPrune *)
   o2MiddleStretch

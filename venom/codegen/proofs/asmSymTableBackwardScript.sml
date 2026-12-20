@@ -1,6 +1,6 @@
 Theory asmSymTableBackward
 Ancestors
-  asmTableDest asmSymTable asmTableOffsets asmTableLayout asmTableJump asmSymBridge
+  asmTableDest asmSymTable asmTableOffsets asmTableLayout asmTableJump asmTableBytes asmSymBridge
   asmOwnSpliceStepO2
   asmSymSem asmSymOwnCode asmSymOwnStep asmSymForwardOwn asmSymExceptionalOwn asmOwnCodeInvariant
   asmRelocDataEnv asmOptimizer asmIR asmSem asmWf symbolResolve stackOpAsmSim
