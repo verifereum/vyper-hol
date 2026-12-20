@@ -39,7 +39,6 @@ done
 
 script_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 repo_dir=$(CDPATH= cd -- "$script_dir/.." && pwd)
-pin=$(tr -d '[:space:]' < "$repo_dir/VYPER_PIN")
 sources=$script_dir/python-o1-no-asm-opt-sources
 oracle=$script_dir/python-o1-no-asm-opt
 asm_opt_oracle=$script_dir/python-o1-asm-opt
@@ -48,8 +47,8 @@ asm_opt_oracle=$script_dir/python-o1-asm-opt
   echo "set VYPER_REPO or pass --vyper-repo PATH" >&2
   exit 2
 }
-vyper_repo=$(CDPATH= cd -- "$vyper_repo" && pwd)
 command -v git >/dev/null 2>&1 || { echo "git not found" >&2; exit 2; }
+vyper_repo=$(git -C "$vyper_repo" rev-parse --show-toplevel)
 if [ "$mode" != stage ]; then
   command -v uv >/dev/null 2>&1 || { echo "uv not found" >&2; exit 2; }
   [ "$(uv --version)" = "uv 0.10.11" ] || {
@@ -59,21 +58,37 @@ if [ "$mode" != stage ]; then
 fi
 
 actual=$(git -C "$vyper_repo" rev-parse HEAD)
-[ "$actual" = "$pin" ] || {
-  echo "Vyper checkout is $actual; VYPER_PIN requires $pin" >&2
-  exit 1
-}
 if [ -n "$(git -C "$vyper_repo" status --porcelain --untracked-files=all)" ]; then
   echo "Vyper checkout is not clean; refusing non-reproducible generation" >&2
   exit 1
 fi
 
+temp_root=$(CDPATH= cd -- "${TMPDIR:-/tmp}" && pwd -P)
+case "$temp_root/" in
+  "${vyper_repo%/}/"*) temp_root=$(CDPATH= cd -- /tmp && pwd -P) ;;
+esac
+case "$temp_root/" in
+  "${vyper_repo%/}/"*) echo "Set TMPDIR to a directory outside the Vyper checkout" >&2; exit 2 ;;
+esac
+scratch=$(mktemp -d "$temp_root/vyper-o1-oracle.XXXXXX")
+trap 'rm -rf "$scratch"' EXIT
+trap 'exit 1' HUP INT TERM
+export TMPDIR="$scratch"
+patch_snapshot=$scratch/bytecode/patches
+mkdir -p "$patch_snapshot"
+cp "$repo_dir/VYPER_PIN" "$scratch/VYPER_PIN"
+pin=$(tr -d '[:space:]' < "$scratch/VYPER_PIN")
+[ "$actual" = "$pin" ] || {
+  echo "Vyper checkout is $actual; VYPER_PIN requires $pin" >&2
+  exit 1
+}
+
 if [ "$mode" = install ] || [ "$mode" = stage ]; then
   mkdir "$install_dir"
   stage=$(CDPATH= cd -- "$install_dir" && pwd)
 else
-  stage=$(mktemp -d "${TMPDIR:-/tmp}/vyper-o1-oracle.XXXXXX")
-  trap 'rm -rf "$stage"' EXIT HUP INT TERM
+  stage=$scratch/build
+  mkdir "$stage"
 fi
 staged_vyper=$stage/vyper-src
 venv=$stage/venv
@@ -90,13 +105,15 @@ git -c advice.detachedHead=false -C "$staged_vyper" checkout --quiet --detach "$
 # the oracle and witness checks expect eight characters, whatever the user's
 # Git would abbreviate to.
 git -C "$staged_vyper" config core.abbrev 8
-# Backport upstream fixes in filename order (see README).
+# Apply the same patch bytes that the install stamp will hash.
 [ -n "$stock" ] || (
   LC_ALL=C
   export LC_ALL
   for patch in "$script_dir"/patches/*.patch; do
     [ -e "$patch" ] || continue
-    git -C "$staged_vyper" apply "$patch"
+    copied_patch=$patch_snapshot/${patch##*/}
+    cp "$patch" "$copied_patch"
+    git -C "$staged_vyper" apply "$copied_patch"
   done
 )
 if [ "$mode" = stage ]; then
@@ -111,10 +128,10 @@ UV_PYTHON_INSTALL_DIR="$stage/python" \
   UV_CONSTRAINT="$constraints" UV_BUILD_CONSTRAINT="$constraints" \
   SETUPTOOLS_SCM_PRETEND_VERSION_FOR_VYPER=0.5.0b3 \
   uv pip install --quiet --python "$venv/bin/python" "$staged_vyper"
+if [ -z "$stock" ]; then
+  "$venv/bin/python" -I "$repo_dir/tools/vyper_oracle_installation.py" "$scratch"
+fi
 if [ "$mode" = install ]; then
-  if [ -z "$stock" ]; then
-    "$venv/bin/python" -I "$repo_dir/tools/vyper_oracle_installation.py"
-  fi
   echo "installed the ${stock:+un}patched pinned Vyper in $venv"
   exit 0
 fi
