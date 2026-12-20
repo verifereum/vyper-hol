@@ -384,8 +384,8 @@ Definition le_static_access_ok_def:
       (mem_write_ops inst = SOME ops /\ MEM (off,len) (source_memory_write_ranges inst t) \/
        mem_read_ops inst = SOME ops /\ MEM (off,len) (source_memory_read_ranges inst t)) /\
       len <> 0 /\ ops.iao_ofst = Var v /\
-      EXISTS (\p. ?delta. p = Ptr (Allocation aid) delta)
-        (bp_get_ptrs (bp_analyze (cfg_analyze fn) fn) v) /\
+      (?delta. bp_get_ptrs (bp_analyze (cfg_analyze fn) fn) v =
+               [Ptr (Allocation aid) delta]) /\
       ~allocation_is_dynamic (dfg_build_function fn) (Allocation aid) ==>
       ?b z. FLOOKUP t.vs_allocas aid = SOME (b,z) /\ b <= off /\ off + len <= b + z
 End
