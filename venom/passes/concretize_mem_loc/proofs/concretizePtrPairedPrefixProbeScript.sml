@@ -68,209 +68,18 @@ QED
 
 (* Administrative gaps leave runtime parameters unchanged, for either branch
    of the repaired parameter relation. *)
-Theorem ptr_paired_gap_scan_params:
-  ptr_paired_params positions a at
-    (tokens,registry,births,PT,TG,saved,entries) ==>
-  ptr_paired_params positions (ptr_gap_scan bb n a) at
-    (tokens',registry',births,PT,TG',saved',entries')
-Proof
-  simp[concretizePtrPairedFieldsTheory.ptr_paired_params_def,
-    ptr_gap_scan_fields]
-QED
-
-Theorem ptr_paired_cursor_normalize:
-  ptr_paired_cursor local_positions a at /\
-  lookup_block a.po_state.vs_current_bb a.po_fn.fn_blocks = SOME bb ==>
-  ?n. ptr_paired_cursor local_positions (ptr_gap_scan bb n a) at /\
-    (ptr_gap_scan bb n a).po_state.vs_inst_idx =
-      a.po_state.vs_inst_idx + n /\
-    !k. a.po_state.vs_inst_idx <= k /\
-      k < a.po_state.vs_inst_idx + n ==>
-      (EL k bb.bb_instructions).inst_opcode = NOP
-Proof
-  simp[concretizePtrPairedFieldsTheory.ptr_paired_cursor_def] >>
-  rpt strip_tac >>
-  gvs[] >>
-  qexists_tac `EL at.po_state.vs_inst_idx indices - a.po_state.vs_inst_idx` >>
-  `a.po_state.vs_inst_idx +
-    (EL at.po_state.vs_inst_idx indices - a.po_state.vs_inst_idx) =
-    EL at.po_state.vs_inst_idx indices` by decide_tac >>
-  simp[ptr_gap_scan_fields] >>
-  qexists_tac `indices` >> simp[] >>
-  Cases_on `a.po_state.vs_inst_idx = EL at.po_state.vs_inst_idx indices`
-  >- simp[ptr_gap_scan_def] >>
-  `0 < EL at.po_state.vs_inst_idx indices - a.po_state.vs_inst_idx` by decide_tac >>
-  simp[ptr_gap_scan_fields]
-QED
-
-Theorem ptr_paired_cursor_owned_scan:
-  ptr_paired_cursor local_positions a at /\
-  lookup_block a.po_state.vs_current_bb a.po_fn.fn_blocks = SOME bb /\
-  ptr_source_ownership vs0 C h a tokens registry births PT TG saved ==>
-  ?n delta. LENGTH delta = n /\
-    ptr_source_ownership vs0 C (h ++ delta) (ptr_gap_scan bb n a)
-      tokens registry births PT (ptr_gap_tag_scan bb n a PT TG) saved /\
-    ptr_paired_cursor local_positions (ptr_gap_scan bb n a) at
-Proof
-  simp[concretizePtrPairedFieldsTheory.ptr_paired_cursor_def] >>
-  rpt strip_tac >> gvs[] >>
-  `EL at.po_state.vs_inst_idx indices < LENGTH bb.bb_instructions` by
-    (drule concretizePtrLedgerAlignmentTheory.ptr_ledger_alignment_cursor >>
-     strip_tac >> gvs[]) >>
-  `?delta. LENGTH delta = EL at.po_state.vs_inst_idx indices - a.po_state.vs_inst_idx /\
-    ptr_source_ownership vs0 C (h ++ delta)
-      (ptr_gap_scan bb (EL at.po_state.vs_inst_idx indices - a.po_state.vs_inst_idx) a)
-      tokens registry births PT
-      (ptr_gap_tag_scan bb (EL at.po_state.vs_inst_idx indices - a.po_state.vs_inst_idx) a PT TG) saved` by
-    (irule ptr_gap_ownership_scan >> simp[] >>
-     `bb.bb_label = a.po_state.vs_current_bb` by
-       metis_tac[lookup_block_label] >> simp[]) >>
-  qexists_tac `delta` >>
-  `a.po_state.vs_inst_idx + LENGTH delta = EL at.po_state.vs_inst_idx indices` by decide_tac >>
-  simp[ptr_gap_scan_fields] >>
-  qexists_tac `indices` >> simp[] >>
-  Cases_on `a.po_state.vs_inst_idx = EL at.po_state.vs_inst_idx indices`
-  >- simp[ptr_gap_scan_def] >>
-  `0 < EL at.po_state.vs_inst_idx indices - a.po_state.vs_inst_idx` by decide_tac >>
-  simp[ptr_gap_scan_fields]
-QED
-
-Theorem ptr_paired_gap_scan_sample:
-  fn_inst_wf a.po_fn /\ MEM bb a.po_fn.fn_blocks /\
-  a.po_inst = EL a.po_state.vs_inst_idx bb.bb_instructions /\
-  a.po_state.vs_inst_idx + n < LENGTH bb.bb_instructions /\
-  (!q. a.po_state.vs_inst_idx <= q /\ q < a.po_state.vs_inst_idx + n ==>
-    (EL q bb.bb_instructions).inst_opcode = NOP) /\
-  ptr_paired_sample positions a at
-    (tokens,registry,births,PT,TG,saved,entries) ==>
-  ptr_paired_sample positions (ptr_gap_scan bb n a) at
-    (tokens,registry,births,PT,ptr_gap_tag_scan bb n a PT TG,saved,entries)
-Proof
-  simp[ptr_paired_sample_def] >> strip_tac >>
-  `ptr_gap_tag_scan bb n a PT TG = TG /\
-   (ptr_gap_scan bb n a).po_prov = a.po_prov /\
-   (ptr_gap_scan bb n a).po_taint = a.po_taint` by
-    (irule ptr_assign_prefix_gap_ghosts >> simp[]) >>
-  conj_tac
-  >- (simp[ptr_gap_scan_fields] >> irule ptr_mixed_vars_fields >>
-      goal_assum (drule_at Any) >> simp[ptr_gap_scan_fields]) >>
-  gvs[ptr_gap_scan_fields, ptr_history_content_def, ptr_taint_content_def,
-      ptr_taint_control_def, ptr_core_shared_def, ptr_shared_fields_def,
-      contract_storage_def, contract_transient_def]
-QED
-
-Theorem ptr_paired_cursor_nop_next:
-  ptr_paired_cursor lp a at /\ a.po_inst.inst_opcode = NOP /\
-  lookup_block a.po_state.vs_current_bb a.po_fn.fn_blocks = SOME bb ==>
-  ptr_paired_cursor lp (ptr_gap_next bb a) at /\
-  SUC a.po_state.vs_inst_idx < LENGTH bb.bb_instructions
-Proof
-  simp[ptr_paired_cursor_def] >> rpt gen_tac >> strip_tac >> gvs[] >>
-  drule ptr_ledger_alignment_cursor >> strip_tac >>
-  `at.po_state.vs_inst_idx < LENGTH bbt.bb_instructions` by gvs[] >>
-  first_x_assum drule >> strip_tac >>
-  `a.po_state.vs_inst_idx < EL at.po_state.vs_inst_idx indices` by
-    (Cases_on `a.po_state.vs_inst_idx = EL at.po_state.vs_inst_idx indices`
-     >- (gvs[] >> metis_tac[concretize_positions_nop]) >> decide_tac) >>
-  reverse conj_tac >- decide_tac >>
-  simp[ptr_gap_next_fields] >> qexists_tac `indices` >> simp[] >>
-  rpt strip_tac >> first_x_assum irule >> decide_tac
-QED
-
-Theorem ptr_paired_prefix_gap_next:
-  !W. ptr_paired_prefix R lp positions lo vs0 C Ct
-    h a ht at done tokens registry births PT TG saved entries H calls W /\
-  fn_inst_wf a.po_fn /\
-  lookup_block a.po_state.vs_current_bb a.po_fn.fn_blocks = SOME bb /\
-  a.po_inst.inst_opcode = NOP ==>
-  ptr_paired_prefix R lp positions lo vs0 C Ct
-    (h ++ [ptr_gap_next bb a]) (ptr_gap_next bb a) ht at done
-    tokens registry births PT (step_prov PT TG a.po_inst a.po_state) saved entries
-    (H ++ [(tokens,registry,births,PT,step_prov PT TG a.po_inst a.po_state,saved,entries)]) calls W
-Proof
-  gen_tac >> strip_tac >>
-  drule ptr_paired_prefix_endpoint >> strip_tac >>
-  drule_all ptr_paired_cursor_nop_next >> strip_tac >>
-  `MEM bb a.po_fn.fn_blocks /\ bb.bb_label = a.po_state.vs_current_bb /\
-    a.po_inst = EL a.po_state.vs_inst_idx bb.bb_instructions` by
-    (qpat_x_assum `ptr_paired_cursor lp a at` mp_tac >>
-     simp[ptr_paired_cursor_def] >> rpt strip_tac >> gvs[] >>
-     metis_tac[lookup_block_label]) >>
-  drule ptr_paired_prefix_transcript >> strip_tac >>
-  drule ptr_structural_transcript_erasure >> strip_tac >>
-  drule ptr_structural_trace_ownership >> strip_tac >>
-  drule ptr_ownership_overlay_fixed >> strip_tac >>
-  `ptr_tagged_chrono_step C (HD tokens) a (ptr_gap_next bb a)
-    PT TG saved PT (step_prov PT TG a.po_inst a.po_state) saved` by
-    (irule ptr_gap_tagged_next >> simp[]) >>
-  `ptr_activation_tokens h a (ptr_gap_next bb a) tokens = tokens /\
-   ptr_activation_registry h a (ptr_gap_next bb a) registry = registry /\
-   ptr_birth_overlay (HD tokens) (ptr_gap_next bb a).po_state.vs_allocas births = births` by
-    simp[ptr_activation_tokens_def, ptr_activation_registry_def, ptr_gap_next_fields] >>
-  drule ptr_paired_prefix_gap >>
-  disch_then (qspecl_then [`saved`,`ptr_gap_next bb a`,
-    `step_prov PT TG a.po_inst a.po_state`,`PT`] mp_tac) >>
-  simp[ptr_gap_next_fields] >> disch_then irule >> conj_tac
-  >- gvs[ptr_paired_params_def, ptr_gap_next_fields] >>
-  qpat_assum `a.po_inst = _` (fn th => once_rewrite_tac[GSYM th]) >>
-  irule (PURE_REWRITE_RULE [ptr_gap_scan_def, ptr_gap_tag_scan_def]
-    (Q.INST [`n` |-> `SUC 0`] (SPEC_ALL ptr_paired_gap_scan_sample))) >>
-  simp[] >> rpt strip_tac >>
-  `q = a.po_state.vs_inst_idx` by decide_tac >> metis_tac[]
-QED
-
-
-Theorem ptr_paired_prefix_gap_scan:
-  !n a h TG H.
-  ptr_paired_prefix R lp positions lo vs0 C Ct
-    h a ht at done tokens registry births PT TG saved entries H calls ws /\
-  fn_inst_wf a.po_fn /\
-  lookup_block a.po_state.vs_current_bb a.po_fn.fn_blocks = SOME bb /\
-  a.po_state.vs_inst_idx + n < LENGTH bb.bb_instructions /\
-  (!q. a.po_state.vs_inst_idx <= q /\ q < a.po_state.vs_inst_idx + n ==>
-    (EL q bb.bb_instructions).inst_opcode = NOP) ==>
-  ?delta snapshots. LENGTH delta = n /\ LENGTH snapshots = n /\
-    ptr_paired_prefix R lp positions lo vs0 C Ct
-      (h ++ delta) (ptr_gap_scan bb n a) ht at done tokens registry births PT
-      (ptr_gap_tag_scan bb n a PT TG) saved entries (H ++ snapshots) calls ws
-Proof
-  Induct
-  >- (rpt strip_tac >> qexistsl_tac [`[]`,`[]`] >>
-      simp[ptr_gap_scan_def, ptr_gap_tag_scan_def]) >>
-  rpt gen_tac >> strip_tac >>
-  drule ptr_paired_prefix_endpoint >> strip_tac >>
-  `a.po_inst = EL a.po_state.vs_inst_idx bb.bb_instructions` by
-    (gvs[ptr_paired_cursor_def]) >>
-  `a.po_inst.inst_opcode = NOP` by
-    (first_x_assum (qspec_then `a.po_state.vs_inst_idx` mp_tac) >> simp[]) >>
-  drule_all ptr_paired_prefix_gap_next >> strip_tac >>
-  first_x_assum (qspecl_then [`ptr_gap_next bb a`,`h ++ [ptr_gap_next bb a]`,
-    `step_prov PT TG a.po_inst a.po_state`,
-    `H ++ [(tokens,registry,births,PT,step_prov PT TG a.po_inst a.po_state,saved,entries)]`] mp_tac) >>
-  simp[ptr_gap_next_fields, arithmeticTheory.ADD_CLAUSES] >>
-  strip_tac >>
-  qexistsl_tac [`ptr_gap_next bb a :: delta`,
-    `(tokens,registry,births,PT,step_prov PT TG a.po_inst a.po_state,saved,entries) :: snapshots`] >>
-  simp[ptr_gap_scan_def, ptr_gap_tag_scan_def] >>
-  pop_assum mp_tac >> pure_rewrite_tac[GSYM APPEND_ASSOC, APPEND] >> simp[]
-QED
 
 (* A missing layout entry can delete an ALLOCA, not only a source NOP.
    This tests the proposed initial cursor interface, not the task theorem. *)
-Theorem ptr_paired_root_deleted_alloca_obstruction:
+Theorem ptr_paired_root_missing_alloca:
   i.inst_opcode = ALLOCA /\ i.inst_outputs = [out] /\
   t.inst_opcode = STOP ==>
-  EVERY (\inst. inst.inst_opcode <> PHI) [i;t] /\
-  ptr_ledger_block_alignment FEMPTY [i;t] [t] [1] /\
-  (!indices. ptr_ledger_block_alignment FEMPTY [i;t] [t] indices ==>
-    ~(!k. k < EL 0 indices ==>
-      (EL k [i;t]).inst_opcode = NOP))
+  ptr_ledger_block_alignment FEMPTY [i;t] [mk_nop_inst i;t] [0;1]
 Proof
   strip_tac >>
   `COUNT_LIST 2 = [0;1]` by EVAL_TAC >>
   simp[concretizePtrPrefixLedgerTheory.ptr_ledger_block_alignment_def,
-    concretize_positions_missing, concretize_positions_unchanged,
-    mk_nop_inst_def]
+    concretize_positions_missing, concretize_positions_unchanged]
 QED
 
 (* Production completion fills even dead source ALLOCAs. The layout witness,
@@ -354,35 +163,17 @@ Theorem ptr_paired_prefix_normalize:
     ptr_paired_prefix R lp positions lo vs0 C Ct
       (h ++ delta) (ptr_gap_scan bb n a) ht at done tokens registry births PT
       TG saved entries (H ++ snapshots) calls ws /\
-    (ptr_gap_scan bb n a).po_inst.inst_opcode <> NOP /\
+    (ptr_gap_scan bb n a).po_state.vs_inst_idx = at.po_state.vs_inst_idx /\
     at.po_inst = concretize_inst_with_positions (lp a.po_fn)
       (ptr_gap_scan bb n a).po_inst /\
     (ptr_gap_scan bb n a).po_prov = a.po_prov /\
     (ptr_gap_scan bb n a).po_taint = a.po_taint
 Proof
   strip_tac >> drule ptr_paired_prefix_endpoint >> strip_tac >>
-  qpat_x_assum `ptr_paired_cursor lp a at` mp_tac >>
-  simp[ptr_paired_cursor_def] >> strip_tac >>
-  drule ptr_ledger_alignment_cursor >> strip_tac >>
-  `at.po_state.vs_inst_idx < LENGTH bbt.bb_instructions` by gvs[] >>
-  first_x_assum drule >> strip_tac >>
-  qmatch_asmsub_abbrev_tac `EL j indices < LENGTH bb.bb_instructions` >>
-  qabbrev_tac `n = EL j indices - a.po_state.vs_inst_idx` >>
-  `a.po_state.vs_inst_idx + n = EL j indices` by
-    (simp[Abbr `n`] >> decide_tac) >>
-  `?delta snapshots. LENGTH delta = n /\ LENGTH snapshots = n /\
-    ptr_paired_prefix R lp positions lo vs0 C Ct
-      (h ++ delta) (ptr_gap_scan bb n a) ht at done tokens registry births PT
-      (ptr_gap_tag_scan bb n a PT TG) saved entries (H ++ snapshots) calls ws` by
-    (irule ptr_paired_prefix_gap_scan >> simp[] >> metis_tac[]) >>
-  `ptr_gap_tag_scan bb n a PT TG = TG /\
-   (ptr_gap_scan bb n a).po_prov = a.po_prov /\
-   (ptr_gap_scan bb n a).po_taint = a.po_taint` by
-    (irule ptr_assign_prefix_gap_ghosts >> simp[] >> metis_tac[]) >>
-  qexistsl_tac [`bb`,`delta`,`snapshots`] >> simp[] >>
-  Cases_on `n = 0`
-  >- (gvs[ptr_gap_scan_def] >> metis_tac[concretize_positions_nop]) >>
-  `0 < n` by decide_tac >>
-  simp[ptr_gap_scan_fields] >> metis_tac[concretize_positions_nop]
+  drule ptr_paired_cursor_image >> strip_tac >>
+  `?bb. lookup_block a.po_state.vs_current_bb a.po_fn.fn_blocks = SOME bb` by
+    fs[ptr_paired_cursor_def] >>
+  qexistsl_tac [`bb`, `0`, `[]`, `[]`] >>
+  simp[ptr_gap_scan_def, ptr_gap_tag_scan_def]
 QED
 
