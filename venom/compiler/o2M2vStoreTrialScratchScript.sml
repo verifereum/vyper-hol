@@ -11,10 +11,10 @@ Ancestors
   functionInlinerDefs functionInlinerContract o2FunctionInlinerContract
   functionInlinerSiteInv functionInlinerPtrCheck fcgDefs o2PtrRowBase
   callLayoutDefs venomExecSemantics unitShapeDefs
-  finite_map rich_list list sccpProofsBase venomInst
+  finite_map rich_list list sccpProofsBase venomInst venomState
   simplifyCfgMergeStatic simplifyCfgStruct simplifyCfgPhiProps
   simplifyCfgChainDataflow cfgTransform cfgTransformProps venomExecProps
-  venomExecProofs venomFnInstsProofs sorting
+  venomExecProofs venomFnInstsProofs sorting simplifyCfgDataflow venomWfProps
 
 (* SCCP 5->6 carry, first obligation: a block SCCP marks executable has a
    contributing initialization edge.  Over landed SCCP definitions only
@@ -1322,6 +1322,679 @@ QED
      excludes PHI, as o1_source_unit_label_refs_no_phi unpacks it); from
      step to step inside SimplifyCFG, scfg_merge_pair_no_phi and
      try_bypass_no_phi. *)
+Theorem trial_replace_lookup_self[local]:
+  !bbs bb l. ALL_DISTINCT (MAP (\b. b.bb_label) bbs) /\
+    lookup_block l bbs = SOME bb ==> replace_block l bb bbs = bbs
+Proof
+  rpt strip_tac >> drule lookup_block_member_label >> strip_tac >>
+  simp[replace_block_def] >>
+  GEN_REWRITE_TAC RAND_CONV empty_rewrites [GSYM MAP_ID] >>
+  irule MAP_CONG >> simp[] >> rpt strip_tac >>
+  IF_CASES_TAC >> simp[] >>
+  `lookup_block l bbs = SOME x` by simp[venomExecPropsTheory.MEM_lookup_block] >> gvs[]
+QED
+
+Theorem trial_no_phi_relabel_identity[local]:
+  !succs bbs. ALL_DISTINCT (MAP (\b. b.bb_label) bbs) /\
+    EVERY no_phis bbs ==>
+    update_succ_phi_labels old new bbs succs = bbs
+Proof
+  Induct >> simp[update_succ_phi_labels_def] >> rpt strip_tac >>
+  qpat_x_assum `!bbs. _` (assume_tac o SIMP_RULE std_ss [update_succ_phi_labels_def,LET_THM]) >>
+  Cases_on `lookup_block h bbs` >> simp[] >>
+  rename1 `lookup_block h bbs = SOME bb` >>
+  `no_phis bb` by metis_tac[lookup_block_member_label,EVERY_MEM] >>
+  `MAP (\i. if i.inst_opcode <> PHI then i else subst_label_inst old new i)
+     bb.bb_instructions = bb.bb_instructions` by
+    (GEN_REWRITE_TAC RAND_CONV empty_rewrites [GSYM MAP_ID] >>
+     irule MAP_CONG >> fs[no_phis_def,EVERY_MEM]) >>
+  simp[] >> drule_all trial_replace_lookup_self >> simp[]
+QED
+
+Theorem trial_merge_no_phi_blocks[local]:
+  wf_function f /\ can_merge_blocks f a b /\
+  lookup_block a.bb_label f.fn_blocks = SOME a /\
+  lookup_block b.bb_label f.fn_blocks = SOME b /\
+  EVERY (\i. i.inst_opcode <> PHI) (fn_insts f) /\
+  g = f with fn_blocks := update_succ_phi_labels b.bb_label a.bb_label
+    (replace_block a.bb_label (merge_blocks a b) (remove_block b.bb_label f.fn_blocks))
+    (bb_succs (merge_blocks a b)) ==>
+  g.fn_blocks = replace_block a.bb_label (merge_blocks a b) (remove_block b.bb_label f.fn_blocks)
+Proof
+  strip_tac >> simp[] >> irule trial_no_phi_relabel_identity >>
+  `MEM a f.fn_blocks /\ MEM b f.fn_blocks` by metis_tac[lookup_block_member_label] >>
+  `ALL_DISTINCT (MAP (\bb. bb.bb_label) f.fn_blocks)` by fs[wf_function_def,fn_labels_def] >>
+  conj_tac
+  >- (simp[replace_block_def,remove_block_def,MAP_MAP_o,combinTheory.o_DEF,merge_blocks_def] >>
+      `MAP (\bb. if bb.bb_label = a.bb_label then a.bb_label else bb.bb_label)
+         (FILTER (\bb. bb.bb_label <> b.bb_label) f.fn_blocks) =
+       MAP (\bb. bb.bb_label) (FILTER (\bb. bb.bb_label <> b.bb_label) f.fn_blocks)` by
+        (irule MAP_CONG >> simp[] >> rpt strip_tac >> IF_CASES_TAC >> simp[]) >>
+      simp[] >> metis_tac[ALL_DISTINCT_remove_block,remove_block_def]) >>
+  `EVERY (\bb. EVERY (\i. i.inst_opcode <> PHI) bb.bb_instructions) f.fn_blocks` by
+    (fs[EVERY_MEM] >> metis_tac[MEM_fn_insts]) >>
+  `EVERY (\bb. EVERY (\i. i.inst_opcode <> PHI) bb.bb_instructions)
+     (replace_block a.bb_label (merge_blocks a b) (remove_block b.bb_label f.fn_blocks))` by
+    (irule chain_merge_base_every_inst >> simp[]) >>
+  fs[EVERY_MEM,no_phis_def] >> metis_tac[]
+QED
+
+Theorem trial_merge_nonterminators[local]:
+  wf_function f /\ can_merge_blocks f a b /\
+  lookup_block a.bb_label f.fn_blocks = SOME a /\
+  lookup_block b.bb_label f.fn_blocks = SOME b /\
+  g.fn_blocks = replace_block a.bb_label (merge_blocks a b) (remove_block b.bb_label f.fn_blocks) ==>
+  PERM (FILTER (\i. ~is_terminator i.inst_opcode) (fn_insts g))
+       (FILTER (\i. ~is_terminator i.inst_opcode) (fn_insts f))
+Proof
+  strip_tac >>
+  `MEM a f.fn_blocks /\ MEM b f.fn_blocks` by metis_tac[lookup_block_member_label] >>
+  `ALL_DISTINCT (MAP (\bb. bb.bb_label) f.fn_blocks) /\ a.bb_label <> b.bb_label /\ bb_well_formed a` by
+    (fs[wf_function_def,fn_labels_def,can_merge_blocks_def] >> metis_tac[]) >>
+  drule_all chain_merge_base_perm >> strip_tac >>
+  drule_all blocks_extract_pair_perm >> strip_tac >>
+  qabbrev_tac `rs = remove_block b.bb_label (remove_block a.bb_label f.fn_blocks)` >>
+  `PERM (fn_insts g) (fn_insts_blocks (merge_blocks a b :: rs)) /\
+   PERM (fn_insts f) (fn_insts_blocks (a :: b :: rs))` by
+    (ASM_REWRITE_TAC[fn_insts_def,venomFnInstsProofsTheory.fn_insts_blocks_flat] >>
+     conj_tac >> irule PERM_FLAT >> irule PERM_MAP >> metis_tac[PERM_SYM]) >>
+  imp_res_tac PERM_FILTER >>
+  `FILTER (\i. ~is_terminator i.inst_opcode) (FRONT a.bb_instructions) =
+   FILTER (\i. ~is_terminator i.inst_opcode) a.bb_instructions` by
+    (`a.bb_instructions <> [] /\ is_terminator (LAST a.bb_instructions).inst_opcode` by fs[bb_well_formed_def] >>
+     `a.bb_instructions = FRONT a.bb_instructions ++ [LAST a.bb_instructions]` by simp[APPEND_FRONT_LAST] >>
+     qpat_x_assum `a.bb_instructions = FRONT _ ++ _` (fn th => CONV_TAC (RAND_CONV (ONCE_REWRITE_CONV [th]))) >> simp[FILTER_APPEND]) >>
+  `FILTER (\i. ~is_terminator i.inst_opcode) (fn_insts_blocks (merge_blocks a b :: rs)) =
+   FILTER (\i. ~is_terminator i.inst_opcode) (fn_insts_blocks (a :: b :: rs))` by
+    simp[fn_insts_blocks_def,merge_blocks_def,FILTER_APPEND] >>
+  metis_tac[PERM_TRANS,PERM_SYM]
+QED
+
+Theorem trial_nonterm_write_member[local]:
+  fn_inst_wf f /\ fn_inst_wf g /\
+  PERM (FILTER (\i. ~is_terminator i.inst_opcode) (fn_insts g))
+       (FILTER (\i. ~is_terminator i.inst_opcode) (fn_insts f)) ==>
+  !k a v. m2v_write_member k f a v ==> m2v_write_member k g a v
+Proof
+  strip_tac >>
+  `!i. MEM i (fn_insts f) /\ ~is_terminator i.inst_opcode ==> MEM i (fn_insts g)` by
+    (drule PERM_MEM_EQ >> simp[MEM_FILTER] >> metis_tac[]) >>
+  `!v. LENGTH (FILTER (\i. MEM v i.inst_outputs) (fn_insts f)) =
+       LENGTH (FILTER (\i. MEM v i.inst_outputs) (fn_insts g))` by
+    (gen_tac >>
+     `!fn. fn_inst_wf fn ==> FILTER (\i. MEM v i.inst_outputs) (fn_insts fn) =
+       FILTER (\i. MEM v i.inst_outputs) (FILTER (\i. ~is_terminator i.inst_opcode) (fn_insts fn))` by
+       (rpt strip_tac >> simp[FILTER_FILTER,FILTER_EQ] >>
+        rpt strip_tac >> rename1 `MEM x (fn_insts fn)` >> Cases_on `is_terminator x.inst_opcode` >> simp[] >>
+        `inst_wf x` by metis_tac[fn_inst_wf_def,fn_insts_mem_block] >>
+        fs[terminator_no_outputs]) >>
+     metis_tac[PERM_FILTER,PERM_LENGTH]) >>
+  ntac 2 gen_tac >> ho_match_mp_tac m2v_write_member_ind >> rpt conj_tac >> rpt strip_tac
+  >- (irule (cj 1 m2v_write_member_rules) >> metis_tac[])
+  >- (irule (cj 2 m2v_write_member_rules) >> simp[] >> metis_tac[is_terminator_def]) >>
+  irule (cj 3 m2v_write_member_rules) >> simp[] >> metis_tac[is_terminator_def]
+QED
+
+Theorem trial_transfer_fn_independent[local]:
+  sccp_transfer_inst f = sccp_transfer_inst g
+Proof
+  simp[FUN_EQ_THM,sccp_transfer_inst_def]
+QED
+
+Theorem trial_sccp_edge_no_phi[local]:
+  !xs. EVERY (\i. i.inst_opcode <> PHI) xs ==>
+       !src vals lat. sccp_eval_phis_for_edge src vals xs lat = lat
+Proof
+  Induct >> simp[sccp_eval_phis_for_edge_def] >>
+  fs[sccp_eval_phis_for_edge_def]
+QED
+
+Theorem trial_sccp_concat_jmp[local]:
+  EVERY (\i. ~is_terminator i.inst_opcode) xs /\
+  j.inst_opcode = JMP /\ j.inst_operands = [Label v] /\
+  lookup_block v fn.fn_blocks = SOME vb /\
+  EVERY (\i. i.inst_opcode <> PHI) vb.bb_instructions ==>
+  FOLDL (\lat i. sccp_transfer_inst fn i lat)
+    (sccp_edge_transfer fn u v
+      (FOLDL (\lat i. sccp_transfer_inst fn i lat)
+         (sccp_bottom with sl_executable := T) (xs ++ [j]))) vb.bb_instructions =
+  FOLDL (\lat i. sccp_transfer_inst fn i lat)
+         (sccp_bottom with sl_executable := T) (xs ++ vb.bb_instructions)
+Proof
+  strip_tac >> simp[FOLDL_APPEND] >>
+  qabbrev_tac `a = FOLDL (\lat i. sccp_transfer_inst fn i lat)
+                       (sccp_bottom with sl_executable := T) xs` >>
+  `a.sl_executable /\ a.sl_targets = FEMPTY` by
+    simp[Abbr `a`,trial_sccp_fold_exec,trial_sccp_nonterm_targets,sccp_bottom_def] >>
+  `sccp_edge_transfer fn u v (sccp_transfer_inst fn j a) = a` by
+    (simp[sccp_transfer_inst_def,sccp_edge_transfer_def,is_terminator_def,
+          FUPDATE_LIST_THM,FLOOKUP_UPDATE,trial_sccp_edge_no_phi] >> simp[sccp_lattice_component_equality]) >> simp[]
+QED
+
+Theorem trial_sccp_prepend_nonterms[local]:
+  EVERY (\i. ~is_terminator i.inst_opcode) pre /\
+  EVERY (\i. ~is_terminator i.inst_opcode) xs /\ j.inst_opcode = JNZ /\
+  FDOM (FOLDL (\lat i. sccp_transfer_inst fn i lat)
+    (sccp_bottom with sl_executable := T) (xs ++ [j])).sl_targets = {w} ==>
+  FDOM (FOLDL (\lat i. sccp_transfer_inst fn i lat)
+    (sccp_bottom with sl_executable := T) (pre ++ xs ++ [j])).sl_targets = {w}
+Proof
+  strip_tac >> simp[GSYM APPEND_ASSOC,FOLDL_APPEND] >>
+  qmatch_goalsub_abbrev_tac `FOLDL _ a xs` >>
+  `a.sl_executable /\ a.sl_targets = FEMPTY` by
+    simp[Abbr `a`,trial_sccp_fold_exec,trial_sccp_nonterm_targets,sccp_bottom_def] >>
+  mp_tac (Q.SPECL [`xs`,`j`,`sccp_bottom with sl_executable := T`,`a`,`fn`,`w`]
+    (Q.GENL [`xs`,`i`,`a`,`b`,`fn`,`w`] (SPEC_ALL trial_sccp_jnz_run_singleton_refine))) >>
+  simp[FOLDL_APPEND,sccp_bottom_def,const_lookup_def]
+QED
+
+Theorem trial_branch_no_phi_run[local]:
+  wf_function fn /\ EVERY (\i. i.inst_opcode <> PHI) (fn_insts fn) ==>
+  (branch_forces tl fn u v w <=>
+    ?vb vpre vtl xs.
+      lookup_block v fn.fn_blocks = SOME vb /\
+      vb.bb_instructions = vpre ++ vtl /\ vtl <> [] /\
+      (LAST vtl).inst_opcode = JNZ /\
+      (if tl then EVERY (\i. i.inst_opcode <> INVOKE) vtl else vpre = []) /\
+      (if u = v then xs = vtl else
+        vpre = [] /\
+        ?ub upre utl. lookup_block u fn.fn_blocks = SOME ub /\
+          ub.bb_instructions = upre ++ utl /\ utl <> [] /\
+          (LAST utl).inst_opcode = JMP /\ (LAST utl).inst_operands = [Label v] /\
+          (if tl then EVERY (\i. i.inst_opcode <> INVOKE) utl else upre = []) /\
+          xs = FRONT utl ++ vtl) /\
+      FDOM (FOLDL (\lat i. sccp_transfer_inst fn i lat)
+        (sccp_bottom with sl_executable := T) xs).sl_targets = {w})
+Proof
+  strip_tac >> simp[branch_forces_def] >> Cases_on `u = v` >> simp[] >>
+  `!ub upre utl vb. lookup_block u fn.fn_blocks = SOME ub /\
+     ub.bb_instructions = upre ++ utl /\ utl <> [] /\
+     (LAST utl).inst_opcode = JMP /\ (LAST utl).inst_operands = [Label v] /\
+     lookup_block v fn.fn_blocks = SOME vb ==>
+     FOLDL (\lat i. sccp_transfer_inst fn i lat)
+       (sccp_edge_transfer fn u v
+        (FOLDL (\lat i. sccp_transfer_inst fn i lat)
+           (sccp_bottom with sl_executable := T) utl)) vb.bb_instructions =
+     FOLDL (\lat i. sccp_transfer_inst fn i lat)
+       (sccp_bottom with sl_executable := T) (FRONT utl ++ vb.bb_instructions)` by
+    (rpt strip_tac >>
+     `EVERY (\i. ~is_terminator i.inst_opcode) (FRONT utl)` by
+       (`bb_well_formed ub` by metis_tac[lookup_block_member_label,wf_function_def] >>
+        drule bb_well_formed_front_nonterminators >> simp[FRONT_APPEND_NOT_NIL]) >>
+     `EVERY (\i. i.inst_opcode <> PHI) vb.bb_instructions` by
+       (fs[EVERY_MEM] >> metis_tac[lookup_block_member_label,MEM_fn_insts]) >>
+     mp_tac (Q.SPECL [`FRONT utl`,`LAST utl`,`v`,`fn`,`vb`,`u`]
+       (Q.GENL [`xs`,`j`,`v`,`fn`,`vb`,`u`] (SPEC_ALL trial_sccp_concat_jmp))) >>
+     simp[APPEND_FRONT_LAST]) >>
+  eq_tac >> rpt strip_tac >>
+  metis_tac[]
+QED
+
+Theorem trial_merge_block_lookup[local]:
+  a.bb_label <> b.bb_label /\ lookup_block a.bb_label f.fn_blocks = SOME a /\
+  g.fn_blocks = replace_block a.bb_label (merge_blocks a b) (remove_block b.bb_label f.fn_blocks) ==>
+  !l. lookup_block l g.fn_blocks =
+    if l = b.bb_label then NONE else if l = a.bb_label then SOME (merge_blocks a b)
+    else lookup_block l f.fn_blocks
+Proof
+  strip_tac >> simp[scfg_chain_body_lookup]
+QED
+
+Theorem trial_merge_nophi_wf[local]:
+  wf_function f /\ fn_inst_wf f /\ can_merge_blocks f a b /\
+  lookup_block a.bb_label f.fn_blocks = SOME a /\
+  lookup_block b.bb_label f.fn_blocks = SOME b /\
+  EVERY (\i. i.inst_opcode <> PHI) (fn_insts f) /\
+  g = f with fn_blocks := update_succ_phi_labels b.bb_label a.bb_label
+    (replace_block a.bb_label (merge_blocks a b) (remove_block b.bb_label f.fn_blocks))
+    (bb_succs (merge_blocks a b)) ==>
+  wf_function g /\ fn_inst_wf g /\ EVERY (\i. i.inst_opcode <> PHI) (fn_insts g)
+Proof
+  strip_tac >>
+  `MEM a f.fn_blocks /\ MEM b f.fn_blocks` by metis_tac[lookup_block_member_label] >>
+  rpt conj_tac
+  >- (simp[] >> irule chain_merge_wf >> simp[])
+  >- (simp[] >> irule chain_merge_fn_inst_wf >> simp[]) >>
+  `EVERY no_phis f.fn_blocks` by
+    (fs[EVERY_MEM,no_phis_def] >> metis_tac[MEM_fn_insts]) >>
+  `EVERY no_phis g.fn_blocks` by (simp[] >> irule chain_merge_no_phi >> metis_tac[]) >>
+  fs[EVERY_MEM,no_phis_def] >> metis_tac[fn_insts_mem_block]
+QED
+
+Theorem trial_suffix_front_nonterm[local]:
+  wf_function fn /\ lookup_block l fn.fn_blocks = SOME bb /\
+  bb.bb_instructions = pre ++ tl /\ tl <> [] ==>
+  EVERY (\i. ~is_terminator i.inst_opcode) (FRONT tl)
+Proof
+  strip_tac >> `bb_well_formed bb` by metis_tac[lookup_block_member_label,wf_function_def] >>
+  drule bb_well_formed_front_nonterminators >> simp[FRONT_APPEND_NOT_NIL]
+QED
+
+Theorem trial_jnz_run_targets[local]:
+  xs <> [] /\ (LAST xs).inst_opcode = JNZ /\ inst_wf (LAST xs) /\
+  EVERY (\i. ~is_terminator i.inst_opcode) (FRONT xs) /\
+  FDOM (FOLDL (\lat i. sccp_transfer_inst fn i lat)
+    (sccp_bottom with sl_executable := T) xs).sl_targets = {w} ==>
+  MEM w (get_successors (LAST xs))
+Proof
+  strip_tac >> qabbrev_tac `i = LAST xs` >>
+  `xs = FRONT xs ++ [i]` by simp[Abbr `i`,APPEND_FRONT_LAST] >>
+  qpat_x_assum `FDOM _ = {w}` mp_tac >>
+  qpat_x_assum `xs = FRONT xs ++ [i]` (fn th => CONV_TAC (LAND_CONV (ONCE_REWRITE_CONV [th]))) >>
+  simp[FOLDL_APPEND] >>
+  qabbrev_tac `a = FOLDL (\lat j. sccp_transfer_inst fn j lat)
+                  (sccp_bottom with sl_executable := T) (FRONT xs)` >>
+  `a.sl_executable /\ a.sl_targets = FEMPTY` by
+    simp[Abbr `a`,trial_sccp_fold_exec,trial_sccp_nonterm_targets,sccp_bottom_def] >>
+  `?cond t f. i.inst_operands = [cond; Label t; Label f]` by
+    (qpat_x_assum `inst_wf i` mp_tac >> simp[inst_wf_def] >> metis_tac[]) >>
+  simp[sccp_transfer_inst_def,is_terminator_def,get_successors_def,FDOM_FUPDATE_LIST,
+       get_label_def] >>
+  Cases_on `const_eval_operand a.sl_vals cond` >> simp[] >> rpt strip_tac >>
+  Cases_on `cond` >> gvs[get_label_def,pred_setTheory.EXTENSION] >> metis_tac[]
+QED
+
+Theorem trial_bb_succs_mem[local]:
+  bb.bb_instructions <> [] ==>
+  (MEM w (bb_succs bb) <=> MEM w (get_successors (LAST bb.bb_instructions)))
+Proof
+  Cases_on `bb.bb_instructions` >> simp[bb_succs_def]
+QED
+
+Theorem trial_branch_forces_edges[local]:
+  wf_function fn /\ fn_inst_wf fn /\ EVERY (\i. i.inst_opcode <> PHI) (fn_insts fn) /\
+  branch_forces tl fn u v w ==>
+  fn_cfg_edge fn v w /\ (u <> v ==> fn_cfg_edge fn u v)
+Proof
+  strip_tac >>
+  drule_all (iffLR trial_branch_no_phi_run) >> strip_tac >>
+  `vb.bb_label = v /\ MEM vb fn.fn_blocks` by metis_tac[lookup_block_member_label] >>
+  `LAST vb.bb_instructions = LAST vtl` by simp[LAST_APPEND_NOT_NIL] >>
+  `inst_wf (LAST vtl)` by
+    (fs[fn_inst_wf_def] >> metis_tac[LAST_MEM,MEM_APPEND]) >>
+  `EVERY (\i. ~is_terminator i.inst_opcode) (FRONT vtl)` by metis_tac[trial_suffix_front_nonterm] >>
+  Cases_on `u = v` >> gvs[]
+  >- (`MEM w (get_successors (LAST vtl))` by metis_tac[trial_jnz_run_targets] >>
+      simp[fn_cfg_edge_def] >> qexists `vb` >> simp[trial_bb_succs_mem,LAST_APPEND_NOT_NIL]) >>
+  `EVERY (\i. ~is_terminator i.inst_opcode) (FRONT utl)` by metis_tac[trial_suffix_front_nonterm] >>
+  `MEM w (get_successors (LAST vb.bb_instructions))` by
+    (mp_tac (Q.INST [`xs` |-> `FRONT utl ++ vb.bb_instructions`,`fn` |-> `fn`,`w` |-> `w`] trial_jnz_run_targets) >>
+     simp[FRONT_APPEND_NOT_NIL,LAST_APPEND_NOT_NIL]) >>
+  `MEM ub fn.fn_blocks /\ ub.bb_label = u` by metis_tac[lookup_block_member_label] >>
+  simp[fn_cfg_edge_def] >> conj_tac
+  >- (qexists `vb` >> simp[trial_bb_succs_mem,LAST_APPEND_NOT_NIL]) >>
+  qexists `ub` >> simp[trial_bb_succs_mem,LAST_APPEND_NOT_NIL,get_successors_def,is_terminator_def,get_label_def]
+QED
+
+Theorem trial_prepend_forces[local]:
+  EVERY (\i. ~is_terminator i.inst_opcode) pre /\
+  xs <> [] /\ EVERY (\i. ~is_terminator i.inst_opcode) (FRONT xs) /\ (LAST xs).inst_opcode = JNZ /\
+  FDOM (FOLDL (\lat i. sccp_transfer_inst fn i lat)
+    (sccp_bottom with sl_executable := T) xs).sl_targets = {w} ==>
+  FDOM (FOLDL (\lat i. sccp_transfer_inst fn i lat)
+    (sccp_bottom with sl_executable := T) (pre ++ xs)).sl_targets = {w}
+Proof
+  strip_tac >>
+  mp_tac (Q.INST [`xs` |-> `FRONT xs`,`j` |-> `LAST xs`] trial_sccp_prepend_nonterms) >>
+  `pre ++ FRONT xs ++ [LAST xs] = pre ++ xs` by
+    (PURE_REWRITE_TAC [GSYM APPEND_ASSOC] >> AP_TERM_TAC >> simp[APPEND_FRONT_LAST]) >>
+  simp[APPEND_FRONT_LAST]
+QED
+
+Theorem trial_merge_edge_constraints[local]:
+  ALL_DISTINCT (fn_labels f) /\ can_merge_blocks f a b /\
+  lookup_block a.bb_label f.fn_blocks = SOME a ==>
+  (!l. fn_cfg_edge f a.bb_label l ==> l = b.bb_label) /\
+  (!l. fn_cfg_edge f l b.bb_label ==> l = a.bb_label)
+Proof
+  strip_tac >> simp[fn_cfg_edge_def] >> rpt strip_tac
+  >- (`lookup_block a.bb_label f.fn_blocks = SOME bb` by
+        metis_tac[fn_labels_def,venomExecPropsTheory.MEM_lookup_block] >>
+      gvs[can_merge_blocks_def]) >>
+  metis_tac[scfg_merge_incoming]
+QED
+
+Theorem trial_merge_branch_transport[local]:
+  wf_function f /\ fn_inst_wf f /\ EVERY (\i. i.inst_opcode <> PHI) (fn_insts f) /\
+  wf_function g /\ EVERY (\i. i.inst_opcode <> PHI) (fn_insts g) /\
+  can_merge_blocks f a b /\
+  lookup_block a.bb_label f.fn_blocks = SOME a /\
+  lookup_block b.bb_label f.fn_blocks = SOME b /\
+  g.fn_blocks = replace_block a.bb_label (merge_blocks a b) (remove_block b.bb_label f.fn_blocks) /\
+  branch_forces tl f u v w /\ v <> a.bb_label ==>
+  branch_forces tl g (if u = b.bb_label then a.bb_label else u)
+    (if v = b.bb_label then a.bb_label else v) w
+Proof
+  strip_tac >>
+  `a.bb_label <> b.bb_label` by metis_tac[can_merge_blocks_distinct] >>
+  `EVERY (\i. ~is_terminator i.inst_opcode) (FRONT a.bb_instructions)` by
+    metis_tac[wf_function_def,lookup_block_member_label,bb_well_formed_front_nonterminators] >>
+  drule_all trial_merge_block_lookup >> strip_tac >>
+  `u <> v ==> fn_cfg_edge f u v` by metis_tac[trial_branch_forces_edges] >>
+  `ALL_DISTINCT (fn_labels f)` by fs[wf_function_def] >>
+  drule_all trial_merge_edge_constraints >> strip_tac >>
+  drule_all (iffLR trial_branch_no_phi_run) >> strip_tac >>
+  `EVERY (\i. ~is_terminator i.inst_opcode) (FRONT vtl)` by metis_tac[trial_suffix_front_nonterm] >>
+  `!xs lat. FOLDL (\lat i. sccp_transfer_inst g i lat) lat xs =
+             FOLDL (\lat i. sccp_transfer_inst f i lat) lat xs` by
+    (mp_tac (Q.INST [`f` |-> `g`,`g` |-> `f`] trial_transfer_fn_independent) >> simp[FUN_EQ_THM]) >>
+  simp[trial_branch_no_phi_run] >>
+  Cases_on `u = v` >> gvs[]
+  >- (Cases_on `u = b.bb_label` >> gvs[]
+      >- (Cases_on `tl` >> gvs[]
+          >- (qexistsl [`FRONT a.bb_instructions ++ vpre`,`vtl`] >>
+              simp[merge_blocks_def,APPEND_ASSOC]) >>
+          simp[merge_blocks_def,LAST_APPEND_NOT_NIL] >>
+          irule trial_prepend_forces >> simp[]) >>
+      metis_tac[]) >>
+  Cases_on `v = b.bb_label` >> gvs[]
+  >- (`u = a.bb_label` by metis_tac[] >> gvs[] >>
+      qexistsl [`upre`,`FRONT utl ++ b.bb_instructions`] >>
+      simp[merge_blocks_def,LAST_APPEND_NOT_NIL,EVERY_APPEND] >>
+      `FRONT a.bb_instructions = upre ++ FRONT utl` by simp[FRONT_APPEND_NOT_NIL] >>
+      simp[APPEND_ASSOC] >> Cases_on `tl` >> gvs[] >>
+      fs[EVERY_MEM] >> metis_tac[MEM_FRONT_NOT_NIL]) >>
+  `u <> a.bb_label` by metis_tac[] >>
+  Cases_on `u = b.bb_label` >> gvs[]
+  >- (Cases_on `tl` >> gvs[]
+      >- (qexists `FRONT utl ++ vb.bb_instructions` >> simp[] >>
+          qexistsl [`FRONT a.bb_instructions ++ upre`,`utl`] >> simp[merge_blocks_def,APPEND_ASSOC]) >>
+      simp[merge_blocks_def,LAST_APPEND_NOT_NIL,FRONT_APPEND_NOT_NIL] >>
+      `EVERY (\i. ~is_terminator i.inst_opcode) (FRONT b.bb_instructions)` by
+        metis_tac[wf_function_def,lookup_block_member_label,bb_well_formed_front_nonterminators] >>
+      `EVERY (\i. ~is_terminator i.inst_opcode) (FRONT (FRONT b.bb_instructions ++ vb.bb_instructions))` by
+        simp[FRONT_APPEND_NOT_NIL] >>
+      PURE_REWRITE_TAC[GSYM APPEND_ASSOC] >> irule trial_prepend_forces >> simp[LAST_APPEND_NOT_NIL]) >>
+  metis_tac[]
+QED
+
+Theorem trial_branch_occurrence_cons[local]:
+  (?n. n < LENGTH (h::t) - 1 /\
+       (R (EL n (h::t)) (EL n (h::t)) \/
+        0 < n /\ R (EL (n-1) (h::t)) (EL n (h::t)))) <=>
+  (t <> [] /\ R h h) \/ (1 < LENGTH t /\ R h (HD t)) \/
+  (?n. n < LENGTH t - 1 /\
+       (R (EL n t) (EL n t) \/ 0 < n /\ R (EL (n-1) t) (EL n t)))
+Proof
+  eq_tac
+  >- (disch_then (qx_choose_then `n` strip_assume_tac) >> Cases_on `n` >> gvs[]
+      >- (Cases_on `t` >> gvs[])
+      >- (disj2_tac >> disj2_tac >> qexists `n'` >> simp[] >> decide_tac) >>
+      Cases_on `n'` >> gvs[] >> disj2_tac >> disj2_tac >> qexists `SUC n` >> simp[] >> decide_tac) >>
+  strip_tac
+  >- (qexists `0` >> Cases_on `t` >> gvs[])
+  >- (qexists `1` >> Cases_on `t` >> gvs[]) >>
+  qexists `SUC n` >> simp[] >> Cases_on `n` >> gvs[] >> decide_tac
+QED
+
+Theorem trial_expanded_path_head[local]:
+  !p l. (FLAT (MAP (\x. if x = al then [al;bl] else [x]) p) ++
+     (if split then [l;bl] else [l])) <> [] /\
+  HD (FLAT (MAP (\x. if x = al then [al;bl] else [x]) p) ++
+     (if split then [l;bl] else [l])) = HD (p ++ [l])
+Proof
+  Induct >- (simp[] >> Cases_on `split` >> simp[]) >>
+  rpt gen_tac >> Cases_on `h = al` >> gvs[]
+QED
+
+Theorem trial_expanded_branch_occurrence[local]:
+  al <> bl /\ (!u v. R u v ==> v <> al /\
+    (u = al /\ u <> v ==> v = bl) /\
+    (v = bl /\ u <> v ==> u = al) /\
+    Rout (if u = bl then al else u) (if v = bl then al else v)) ==>
+  !p l split xp yp.
+    xp = FLAT (MAP (\x. if x = al then [al;bl] else [x]) p) ++
+         (if split then [l;bl] else [l]) /\ yp = p ++ [l] /\
+    ~MEM bl yp /\ (split ==> l = al) /\
+    (?n. n < LENGTH xp - 1 /\
+       (R (EL n xp) (EL n xp) \/ 0 < n /\ R (EL (n-1) xp) (EL n xp))) ==>
+    ?n. n < LENGTH yp - 1 /\
+        (Rout (EL n yp) (EL n yp) \/ 0 < n /\ Rout (EL (n-1) yp) (EL n yp))
+Proof
+  strip_tac >> Induct
+  >- (rpt gen_tac >> Cases_on `split` >> simp[trial_branch_occurrence_cons] >> metis_tac[]) >>
+  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  qabbrev_tac `xt = FLAT (MAP (\x. if x = al then [al;bl] else [x]) p) ++
+     (if split then [l;bl] else [l])` >>
+  qabbrev_tac `yt = p ++ [l]` >>
+  `xp = if h = al then al::bl::xt else h::xt` by (simp[Abbr `xt`] >> IF_CASES_TAC >> simp[]) >>
+  `yp = h::yt` by simp[Abbr `yt`] >>
+  `xt <> [] /\ HD xt = HD yt` by simp[Abbr `xt`,Abbr `yt`,trial_expanded_path_head] >>
+  `yt <> []` by simp[Abbr `yt`] >>
+  `~MEM bl yt /\ h <> bl` by fs[] >>
+  `HD yt <> bl` by metis_tac[HEAD_MEM] >>
+  `1 < LENGTH xt /\ ~(1 < LENGTH yt) ==> HD yt = al` by
+    (simp[Abbr `xt`,Abbr `yt`] >> Cases_on `p` >> simp[] >> Cases_on `split` >> simp[] >> metis_tac[]) >>
+  `(?n. n < LENGTH xt - 1 /\
+     (R (EL n xt) (EL n xt) \/ 0 < n /\ R (EL (n-1) xt) (EL n xt))) ==>
+   ?n. n < LENGTH yt - 1 /\
+     (Rout (EL n yt) (EL n yt) \/ 0 < n /\ Rout (EL (n-1) yt) (EL n yt))` by
+    (first_x_assum (qspecl_then [`l`,`split`,`xt`,`yt`] mp_tac) >> simp[]) >>
+  qpat_x_assum `!l split xp yp. _` kall_tac >>
+  qpat_x_assum `xp = FLAT _ ++ _` kall_tac >>
+  qpat_x_assum `yp = h::p ++ [l]` kall_tac >>
+  qpat_x_assum `xp = _` SUBST_ALL_TAC >> qpat_x_assum `yp = _` SUBST_ALL_TAC >>
+  qpat_x_assum `?n. _` mp_tac >>
+  Cases_on `h = al` >> ASM_REWRITE_TAC[COND_CLAUSES] >>
+  PURE_REWRITE_TAC[trial_branch_occurrence_cons] >> simp[]
+  >- (qpat_assum `!u v. R u v ==> _` (qspecl_then [`al`,`al`] mp_tac) >>
+      qpat_assum `!u v. R u v ==> _` (qspecl_then [`al`,`bl`] mp_tac) >>
+      qpat_assum `!u v. R u v ==> _` (qspecl_then [`bl`,`bl`] mp_tac) >>
+      qpat_x_assum `!u v. R u v ==> _` (qspecl_then [`bl`,`HD yt`] mp_tac) >>
+      simp[] >> metis_tac[]) >>
+  qpat_assum `!u v. R u v ==> _` (qspecl_then [`h`,`h`] mp_tac) >>
+  qpat_x_assum `!u v. R u v ==> _` (qspecl_then [`h`,`HD yt`] mp_tac) >>
+  simp[] >> metis_tac[]
+QED
+
+Theorem trial_expanded_mem[local]:
+  !p. MEM w (FLAT (MAP (\x. if x = al then [al;bl] else [x]) p)) <=>
+    MEM w p \/ (w = bl /\ MEM al p)
+Proof
+  Induct >> simp[] >> gen_tac >> IF_CASES_TAC >> gvs[] >> metis_tac[]
+QED
+
+Theorem trial_expanded_path_mem[local]:
+  al <> bl /\ xp = FLAT (MAP (\x. if x = al then [al;bl] else [x]) p) ++
+        (if split then [l;bl] else [l]) /\ yp = p ++ [l] /\
+  ~MEM bl yp /\ (split ==> l = al) ==>
+  (!v. MEM v xp ==> MEM (if v = bl then al else v) yp) /\
+  (!v. ~MEM (if v = bl then al else v) p ==>
+       (MEM v (FRONT xp) <=> split /\ v = al))
+Proof
+  strip_tac >> Cases_on `split` >>
+  gvs[FRONT_APPEND_NOT_NIL,trial_expanded_mem] >> metis_tac[]
+QED
+
+Theorem trial_take_window_append[local]:
+  j < n /\ n <= LENGTH xs ==>
+  TAKE (n-j) (DROP j (xs ++ ys)) = TAKE (n-j) (DROP j xs)
+Proof
+  strip_tac >> simp[DROP_APPEND1,TAKE_APPEND1] >> irule TAKE_APPEND1 >>
+  simp[LENGTH_DROP]
+QED
+
+Theorem trial_window_from_head[local]:
+  ALL_DISTINCT xs /\ xs = pre ++ [i] ++ post /\ EVERY P pre /\
+  n < LENGTH xs /\ EL n xs = i /\ j < n ==>
+  EVERY P (TAKE (n-j) (DROP j xs))
+Proof
+  strip_tac >>
+  `LENGTH pre < LENGTH xs /\ EL (LENGTH pre) xs = i` by simp[EL_APPEND_EQN] >>
+  `n = LENGTH pre` by metis_tac[EL_ALL_DISTINCT_EL_EQ] >>
+  gvs[] >> simp[DROP_APPEND1,TAKE_APPEND1,LENGTH_DROP,EVERY_DROP,EVERY_TAKE]
+QED
+
+Theorem trial_block_distinct[local]:
+  wf_function f /\ MEM bb f.fn_blocks ==> ALL_DISTINCT bb.bb_instructions
+Proof
+  strip_tac >>
+  `ALL_DISTINCT (MAP (\i. i.inst_id) bb.bb_instructions)` by
+    metis_tac[wf_function_def,fn_inst_ids_block_distinct] >>
+  metis_tac[ALL_DISTINCT_MAP]
+QED
+
+Theorem trial_merge_window_left[local]:
+  ALL_DISTINCT (xs ++ ys) /\ MEM i xs /\
+  (j < LENGTH xs ==>
+     !idx. idx < LENGTH xs /\ EL idx xs = i /\ j < idx ==>
+           EVERY P (TAKE (idx-j) (DROP j xs))) /\
+  idx < LENGTH (xs ++ ys) /\ EL idx (xs ++ ys) = i /\ j < idx ==>
+  EVERY P (TAKE (idx-j) (DROP j (xs ++ ys)))
+Proof
+  strip_tac >> Cases_on `idx < LENGTH xs`
+  >- (`TAKE (idx-j) (DROP j (xs ++ ys)) = TAKE (idx-j) (DROP j xs)` by
+        (irule trial_take_window_append >> simp[]) >>
+      `EL idx xs = i /\ j < LENGTH xs` by fs[EL_APPEND_EQN] >>
+      metis_tac[]) >>
+  `MEM (EL (idx-LENGTH xs) ys) ys` by (irule EL_MEM >> fs[]) >>
+  fs[ALL_DISTINCT_APPEND,EL_APPEND_EQN] >> metis_tac[]
+QED
+
+Theorem trial_merge_window_right[local]:
+  ALL_DISTINCT (xs ++ ys) /\ MEM i ys /\ LENGTH xs <= j /\
+  (!idx. idx < LENGTH ys /\ EL idx ys = i /\ j - LENGTH xs < idx ==>
+           EVERY P (TAKE (idx-(j-LENGTH xs)) (DROP (j-LENGTH xs) ys))) /\
+  idx < LENGTH (xs ++ ys) /\ EL idx (xs ++ ys) = i /\ j < idx ==>
+  EVERY P (TAKE (idx-j) (DROP j (xs ++ ys)))
+Proof
+  strip_tac >>
+  `~(idx < LENGTH xs) /\ idx-LENGTH xs < LENGTH ys /\ j-LENGTH xs < idx-LENGTH xs` by fs[] >>
+  `EL (idx-LENGTH xs) ys = i` by fs[EL_APPEND_EQN] >>
+  simp[DROP_APPEND2] >>
+  `idx-j = (idx-LENGTH xs)-(j-LENGTH xs)` by decide_tac >>
+  metis_tac[]
+QED
+
+Theorem trial_add_front[local]:
+  wf_function f /\ MEM bb f.fn_blocks /\ MEM i bb.bb_instructions /\
+  i.inst_opcode = ADD ==> MEM i (FRONT bb.bb_instructions)
+Proof
+  strip_tac >> `bb_well_formed bb` by metis_tac[wf_function_def] >>
+  `bb.bb_instructions <> [] /\ is_terminator (LAST bb.bb_instructions).inst_opcode` by fs[bb_well_formed_def] >>
+  `i <> LAST bb.bb_instructions` by (strip_tac >> gvs[is_terminator_def]) >>
+  metis_tac[APPEND_FRONT_LAST,MEM_APPEND,MEM]
+QED
+
+Theorem trial_add_front_window[local]:
+  wf_function f /\ MEM bb f.fn_blocks /\
+  (!idx. idx < LENGTH bb.bb_instructions /\ EL idx bb.bb_instructions = i /\ j < idx ==>
+     EVERY P (TAKE (idx-j) (DROP j bb.bb_instructions))) /\
+  idx < LENGTH (FRONT bb.bb_instructions) /\ EL idx (FRONT bb.bb_instructions) = i /\ j < idx ==>
+  EVERY P (TAKE (idx-j) (DROP j (FRONT bb.bb_instructions)))
+Proof
+  strip_tac >> `bb.bb_instructions <> []` by metis_tac[wf_function_def,bb_well_formed_def] >>
+  `bb.bb_instructions = FRONT bb.bb_instructions ++ [LAST bb.bb_instructions]` by simp[APPEND_FRONT_LAST] >>
+  `idx < LENGTH bb.bb_instructions /\ EL idx bb.bb_instructions = i` by
+    (qpat_x_assum `bb.bb_instructions = _ ++ _` (fn th => ONCE_REWRITE_TAC[th]) >> simp[EL_APPEND_EQN]) >>
+  `TAKE (idx-j) (DROP j bb.bb_instructions) =
+     TAKE (idx-j) (DROP j (FRONT bb.bb_instructions))` by
+    (qpat_x_assum `bb.bb_instructions = _ ++ _` (fn th => CONV_TAC (LAND_CONV (ONCE_REWRITE_CONV[th]))) >>
+     irule trial_take_window_append >> simp[]) >>
+  metis_tac[]
+QED
+
+(* WIP hand proof; original author placeholder retained. Common setup and left-window case checked.
+   Remaining: right-window glue, unchanged-block case, and forced-branch arm.
+Proof
+  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  `a.bb_label <> b.bb_label` by metis_tac[can_merge_blocks_distinct] >>
+  `g.fn_blocks = replace_block a.bb_label (merge_blocks a b) (remove_block b.bb_label f.fn_blocks)` by
+    metis_tac[trial_merge_no_phi_blocks] >>
+  `wf_function g /\ fn_inst_wf g /\ EVERY (\i. i.inst_opcode <> PHI) (fn_insts g)` by
+    metis_tac[trial_merge_nophi_wf] >>
+  `!l. lookup_block l g.fn_blocks =
+      if l = b.bb_label then NONE else if l = a.bb_label then SOME (merge_blocks a b)
+      else lookup_block l f.fn_blocks` by metis_tac[trial_merge_block_lookup] >>
+  `~MEM b.bb_label path` by
+    (strip_tac >> `fn_reachable g b.bb_label` by metis_tac[entry_path_member_reachable] >>
+     drule_all fn_reachable_has_block >> simp[]) >>
+  `PERM (FILTER (\i. ~is_terminator i.inst_opcode) (fn_insts g))
+       (FILTER (\i. ~is_terminator i.inst_opcode) (fn_insts f))` by metis_tac[trial_merge_nonterminators] >>
+  `!k ao m. m2v_write_member k f ao m ==> m2v_write_member k g ao m` by metis_tac[trial_nonterm_write_member] >>
+  `MEM a f.fn_blocks /\ MEM b f.fn_blocks` by metis_tac[lookup_block_member_label] >>
+  qabbrev_tac `p = FRONT path` >> qabbrev_tac `l = LAST path` >>
+  `path = p ++ [l]` by simp[Abbr `p`,Abbr `l`,APPEND_FRONT_LAST] >>
+  qabbrev_tac `split = (l = a.bb_label /\ LENGTH (FRONT a.bb_instructions) <= j)` >>
+  qabbrev_tac `xp = FLAT (MAP (\v. if v = a.bb_label then [a.bb_label;b.bb_label] else [v]) p) ++
+                           (if split then [l;b.bb_label] else [l])` >>
+  qabbrev_tac `jo' = if jo = NONE then NONE else if split
+       then SOME (j - LENGTH (FRONT a.bb_instructions)) else SOME j` >>
+  `(split ==> l = a.bb_label) /\ (IS_SOME jo' <=> IS_SOME jo)` by
+    (simp[Abbr `split`,Abbr `jo'`] >> Cases_on `jo` >> simp[] >> IF_CASES_TAC >> simp[]) >>
+  `(!v. MEM v xp ==> MEM (if v = b.bb_label then a.bb_label else v) path) /\
+    (!v. ~MEM (if v = b.bb_label then a.bb_label else v) p ==>
+      (MEM v (FRONT xp) <=> split /\ v = a.bb_label))` by
+    (irule trial_expanded_path_mem >> simp[] >> qexists `l` >> simp[Abbr `xp`]) >>
+  `m2v_add_witness k f ao xp jo'` by
+    (simp[Abbr `xp`,Abbr `jo'`,Abbr `split`,Abbr `p`,Abbr `l`]) >>
+  `k <= (5:rat)` by (irule ratTheory.RAT_LEQ_TRANS >> qexists `4:rat` >> simp[]) >>
+  qpat_x_assum `m2v_add_witness k f ao xp jo'` mp_tac >>
+  PURE_REWRITE_TAC[m2v_add_witness_def] >> ASM_REWRITE_TAC[] >>
+  disch_then (qx_choosel_then [`wb`,`i`,`x`,`y`,`m`] (map_every assume_tac o CONJUNCTS)) >>
+  qabbrev_tac `out = if wb.bb_label = a.bb_label \/ wb.bb_label = b.bb_label then merge_blocks a b else wb` >>
+  `lookup_block wb.bb_label f.fn_blocks = SOME wb` by
+    (irule MEM_lookup_block >> fs[wf_function_def,fn_labels_def]) >>
+  `(wb.bb_label = a.bb_label ==> wb = a) /\ (wb.bb_label = b.bb_label ==> wb = b)` by metis_tac[optionTheory.SOME_11] >>
+  `out.bb_label = if wb.bb_label = b.bb_label then a.bb_label else wb.bb_label` by
+    (simp[Abbr `out`,merge_blocks_def] >> IF_CASES_TAC >> gvs[] >> metis_tac[]) >>
+  `lookup_block out.bb_label g.fn_blocks = SOME out` by
+    (Cases_on `wb.bb_label = a.bb_label` >> Cases_on `wb.bb_label = b.bb_label` >> gvs[Abbr `out`,merge_blocks_def]) >>
+  `MEM out g.fn_blocks` by metis_tac[lookup_block_member_label] >>
+  `out.bb_instructions = if wb.bb_label = a.bb_label \/ wb.bb_label = b.bb_label then FRONT a.bb_instructions ++ b.bb_instructions else wb.bb_instructions` by
+    (simp[Abbr `out`,merge_blocks_def] >> IF_CASES_TAC >> simp[]) >>
+  `MEM i out.bb_instructions` by
+    (ASM_REWRITE_TAC[] >> IF_CASES_TAC >> simp[] >> metis_tac[trial_add_front]) >>
+  PURE_REWRITE_TAC[m2v_add_witness_def] >>
+  qexistsl [`out`,`i`,`x`,`y`,`m`] >>
+  qpat_x_assum `k <= (5:rat)` (fn th => REWRITE_TAC[th]) >>
+  rpt conj_tac
+  >- (qpat_x_assum `MEM out g.fn_blocks` mp_tac >> simp[])
+  >- first_assum ACCEPT_TAC
+  >- first_assum ACCEPT_TAC
+  >- first_assum ACCEPT_TAC
+  >- first_assum ACCEPT_TAC
+  >- (first_x_assum (qspecl_then [`k`,`ao`,`m`] mp_tac) >> simp[])
+  >- first_assum ACCEPT_TAC >>
+  qpat_x_assum `MEM wb.bb_label xp /\ _ \/ _` strip_assume_tac
+  >- (disj1_tac >> conj_tac
+      >- (qpat_x_assum `path = p ++ [l]` (fn th => PURE_REWRITE_TAC[GSYM th]) >>
+          metis_tac[]) >>
+      simp[FRONT_APPEND_NOT_NIL] >> rpt gen_tac >> strip_tac >>
+      `jo = SOME j` by metis_tac[optionTheory.NOT_NONE_SOME] >>
+      `j' = j` by metis_tac[optionTheory.SOME_11] >>
+      `ALL_DISTINCT out.bb_instructions` by metis_tac[trial_block_distinct] >>
+      `out.bb_label = l` by
+        (`MEM out.bb_label (p ++ [l])` by metis_tac[] >> fs[MEM_APPEND] >> metis_tac[]) >>
+      Cases_on `wb.bb_label = a.bb_label`
+      >- (`wb = a` by metis_tac[] >>
+          `out.bb_instructions = FRONT a.bb_instructions ++ b.bb_instructions` by simp[] >>
+          `MEM i (FRONT a.bb_instructions)` by metis_tac[trial_add_front] >>
+          simp[] >> rpt strip_tac >> irule trial_merge_window_left >>
+          `ALL_DISTINCT (FRONT a.bb_instructions ++ b.bb_instructions)` by metis_tac[] >>
+          simp[] >>
+          rpt strip_tac >>
+          `~split` by (simp[Abbr `split`] >> decide_tac) >>
+          `jo' = SOME j` by simp[Abbr `jo'`] >>
+          `~MEM wb.bb_label (FRONT xp)` by metis_tac[] >>
+          irule trial_add_front_window >> simp[] >> metis_tac[]) >>
+      Cases_on `wb.bb_label = b.bb_label`
+      >- (`wb = b /\ l = a.bb_label` by metis_tac[] >>
+          `split` by (qpat_x_assum `MEM wb.bb_label xp` mp_tac >>
+             simp[Abbr `xp`,trial_expanded_mem] >> Cases_on `split` >> simp[] >> metis_tac[MEM_APPEND]) >>
+          `LENGTH (FRONT a.bb_instructions) <= j` by (qpat_x_assum `split` mp_tac >> simp[Abbr `split`]) >>
+          `jo' = SOME (j - LENGTH (FRONT a.bb_instructions))` by simp[Abbr `jo'`] >>
+          `~MEM wb.bb_label (FRONT xp)` by metis_tac[] >>
+          `out.bb_instructions = FRONT a.bb_instructions ++ b.bb_instructions` by simp[] >>
+          `ALL_DISTINCT (FRONT a.bb_instructions ++ b.bb_instructions)` by metis_tac[] >>
+          simp[] >> rpt strip_tac >> irule trial_merge_window_right >> simp[] >> qexists `i` >> simp[] >> metis_tac[]) >>
+      `~split` by metis_tac[] >>
+      `jo' = SOME j` by simp[Abbr `jo'`] >>
+      `~MEM wb.bb_label (FRONT xp)` by metis_tac[] >>
+      fs[] >> metis_tac[]) >>
+  metis_tac[]
+QED
+*)
 Theorem m2v_add_witness_scfg_merge:
   !f g a b k ao path j jo.
     wf_function f /\ fn_inst_wf f /\ first_block_no_preds f /\
