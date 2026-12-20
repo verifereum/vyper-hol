@@ -140,6 +140,112 @@ Proof
   simp[normalize_operand_def]
 QED
 
+Triviality le_copy_graph_allocation_stop:
+  normalize_operand graph visited (Var u) = Var v /\
+  MEM (Ptr (Allocation aid) off) (bp_get_ptrs bp v) /\
+  (!x. bp_get_ptrs bp x <> [] ==>
+    dfg_get_def graph x = dfg_get_def (dfg_build_function fn) x) /\
+  (case dfg_get_def graph u of NONE => T
+   | SOME di => di.inst_opcode <> ASSIGN \/ LENGTH di.inst_operands <> 1) ==>
+  normalize_operand (dfg_build_function fn) visited (Var u) = Var v /\
+  ?x. Var u = Var x /\ bp_get_ptrs bp x = bp_get_ptrs bp v
+Proof
+  Cases_on `dfg_get_def graph u` >> strip_tac
+  >- (`v = u` by
+        (qpat_x_assum `normalize_operand graph _ _ = _` mp_tac >>
+         simp[Once normalize_operand_def, GSYM dfg_get_def_def]) >>
+      `bp_get_ptrs bp u <> []` by metis_tac[MEM] >>
+      `dfg_get_def (dfg_build_function fn) u = NONE` by metis_tac[] >>
+      simp[Once normalize_operand_def, GSYM dfg_get_def_def]) >>
+  rename1 `dfg_get_def graph u = SOME di` >>
+  `di.inst_opcode <> ASSIGN \/ LENGTH di.inst_operands <> 1` by fs[] >>
+  `v = u` by
+    (qpat_x_assum `normalize_operand graph _ _ = _` mp_tac >>
+     simp[Once normalize_operand_def, GSYM dfg_get_def_def] >>
+     Cases_on `di.inst_operands` >> fs[] >> Cases_on `t` >> fs[]) >>
+  `bp_get_ptrs bp u <> []` by metis_tac[MEM] >>
+  `dfg_get_def (dfg_build_function fn) u = SOME di` by metis_tac[] >>
+  simp[Once normalize_operand_def, GSYM dfg_get_def_def] >>
+  Cases_on `di.inst_operands` >> fs[] >> Cases_on `t` >> fs[]
+QED
+
+Theorem le_copy_graph_normalize_allocation:
+  !graph visited op v.
+    wf_function fn /\ fn_inst_wf fn /\ le_reachable_ssa fn /\
+    MEM bb fn.fn_blocks /\ MEM i bb.bb_instructions /\ fn_reachable fn bb.bb_label /\
+    bp = bp_analyze (cfg_analyze fn) fn /\ le_load_copy_graph ctx fn graph /\
+    (!u. bp_get_ptrs bp u <> [] ==>
+      dfg_get_def graph u = dfg_get_def (dfg_build_function fn) u) /\
+    (!u. op = Var u ==> def_available_at fn bb (SOME i) u) /\
+    (!u src di.
+      def_available_at fn bb (SOME i) u /\
+      FLOOKUP graph.dfg_defs u = SOME di /\ di.inst_opcode = ASSIGN /\
+      di.inst_operands = [Var src] /\
+      dfg_get_def (dfg_build_function fn) u <> SOME di ==>
+      !off. ~MEM (Ptr (Allocation aid) off) (bp_get_ptrs bp src)) /\
+    normalize_operand graph visited op = Var v /\
+    MEM (Ptr (Allocation aid) off) (bp_get_ptrs bp v) ==>
+    normalize_operand (dfg_build_function fn) visited op = Var v /\
+    ?u. op = Var u /\ bp_get_ptrs bp u = bp_get_ptrs bp v
+Proof
+  recInduct normalize_operand_ind >> rpt conj_tac
+  >- (rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
+      Cases_on `MEM v visited`
+      >- (gvs[Once normalize_operand_def] >> simp[Once normalize_operand_def]) >>
+      Cases_on `FLOOKUP dfg.dfg_defs v`
+      >- (match_mp_tac (Q.INST [`graph` |-> `dfg`, `bp` |-> `bp`,
+          `aid` |-> `aid`, `off` |-> `off`] le_copy_graph_allocation_stop) >>
+          simp[dfg_get_def_def]) >>
+      rename1 `FLOOKUP dfg.dfg_defs v = SOME di` >>
+      reverse (Cases_on `di.inst_opcode = ASSIGN`)
+      >- (match_mp_tac (Q.INST [`graph` |-> `dfg`, `bp` |-> `bp`,
+          `aid` |-> `aid`, `off` |-> `off`] le_copy_graph_allocation_stop) >>
+          simp[dfg_get_def_def]) >>
+      Cases_on `di.inst_operands`
+      >- (match_mp_tac (Q.INST [`graph` |-> `dfg`, `bp` |-> `bp`,
+          `aid` |-> `aid`, `off` |-> `off`] le_copy_graph_allocation_stop) >>
+          simp[dfg_get_def_def]) >>
+      reverse (Cases_on `t`)
+      >- (match_mp_tac (Q.INST [`graph` |-> `dfg`, `bp` |-> `bp`,
+          `aid` |-> `aid`, `off` |-> `off`] le_copy_graph_allocation_stop) >>
+          simp[dfg_get_def_def]) >>
+      `normalize_operand dfg visited (Var v) = normalize_operand dfg (v::visited) h` by
+        (SIMP_TAC (srw_ss()) [Once normalize_operand_def] >> simp[]) >>
+      qpat_assum `normalize_operand dfg visited (Var v) = normalize_operand dfg (v::visited) h`
+        (fn eq => qpat_x_assum `normalize_operand dfg visited (Var v) = Var _`
+           (assume_tac o REWRITE_RULE [eq])) >>
+      Cases_on `h`
+      >- (qpat_x_assum `normalize_operand dfg (v::visited) (Lit _) = Var _` mp_tac >>
+          simp[Once normalize_operand_def])
+      >- suspend "assign" >>
+      qpat_x_assum `normalize_operand dfg (v::visited) (Label _) = Var _` mp_tac >>
+      simp[Once normalize_operand_def]) >>
+  simp[normalize_operand_def]
+QED
+
+Resume le_copy_graph_normalize_allocation[assign]:
+  rename1 `di.inst_operands = [Var src]` >>
+  rename1 `normalize_operand dfg (v::visited) (Var src) = Var dst` >>
+  `def_available_at fn bb (SOME i) v` by metis_tac[] >>
+  `def_available_at fn bb (SOME i) src` by
+    (irule le_copy_graph_source_available >> metis_tac[]) >>
+  `normalize_operand (dfg_build_function fn) (v::visited) (Var src) = Var dst /\
+   ?u. Var src = Var u /\ bp_get_ptrs bp u = bp_get_ptrs bp dst` by
+    (first_x_assum (qspecl_then [`di`, `Var src`, `[]`] mp_tac) >>
+     impl_tac >- simp[] >> disch_then (qspec_then `dst` mp_tac) >> gvs[] >> metis_tac[]) >>
+  `dfg_get_def (dfg_build_function fn) v = SOME di` by metis_tac[] >>
+  `di.inst_outputs = [v]` by
+    (drule dfg_build_function_correct >> strip_tac >>
+     `inst_wf di` by (qpat_x_assum `fn_inst_wf fn` mp_tac >> simp[fn_inst_wf_def] >> metis_tac[fn_insts_mem_block]) >>
+     fs[inst_wf_def] >> Cases_on `di.inst_outputs` >> gvs[] >>
+     Cases_on `t` >> gvs[]) >>
+  conj_tac
+  >- (fs[dfg_get_def_def] >> simp[Once normalize_operand_def]) >>
+  `ssa_form fn` by metis_tac[le_reachable_ssa_unique] >>
+  metis_tac[le_bp_available_assign_ptrs]
+QED
+Finalise le_copy_graph_normalize_allocation
+
 Theorem le_copy_graph_output_source_available:
   wf_function fn /\ fn_inst_wf fn /\ le_reachable_ssa fn /\
   le_load_copy_graph ctx fn graph /\
@@ -269,7 +375,7 @@ Resume le_copy_graph_normalize_phi_sinks[sink]:
   `~MEM v visited /\ ~MEM (rename v) (v::visited)` by
     (fs[EVERY_MEM] >> metis_tac[]) >>
   `normalize_operand dfg visited (Var v) = Var v` by
-    (Cases_on `FLOOKUP dfg.dfg_defs v` >> simp[Once normalize_operand_def]) >>
+    (Cases_on `FLOOKUP dfg.dfg_defs v` >> fs[Once normalize_operand_def]) >>
   simp[Once normalize_operand_def] >>
   Cases_on `FLOOKUP live.dfg_defs (rename v)` >> simp[Once normalize_operand_def]
 QED

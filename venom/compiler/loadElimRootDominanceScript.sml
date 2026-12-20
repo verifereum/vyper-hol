@@ -482,7 +482,7 @@ Proof
   gvs[] >> irule le_bp_scan_index_lt >> simp[] >> metis_tac[]
 QED
 
-Triviality le_bp_available_assign_ptrs:
+Theorem le_bp_available_assign_ptrs:
   wf_function fn /\ ssa_form fn /\ MEM bb fn.fn_blocks /\
   MEM inst bb.bb_instructions /\ fn_reachable fn bb.bb_label /\
   def_available_at fn bb (SOME inst) v /\
