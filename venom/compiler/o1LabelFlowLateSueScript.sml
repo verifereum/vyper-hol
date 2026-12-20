@@ -45,8 +45,8 @@ Proof
   simp[sue_expand_inst_supply_def, sue_should_skip_def]
 QED
 
-(* The seed's first operand may itself be wrapped (including a literal),
-   but its output and label position are never changed. *)
+(* SingleUseExpansion may wrap the first operand and keeps the trailing
+   label and the output list. *)
 Theorem sue_label_tail_preserved:
   sue_expand_inst_supply dfg s inst = (out,s') /\
   inst.inst_operands = [op; Label lbl] ==>

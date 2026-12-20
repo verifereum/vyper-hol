@@ -116,7 +116,7 @@ Proof
   impl_tac >- simp[] >> strip_tac >>
   drule_all run_context_uniform_fuel >>
   disch_then (qx_choose_then `fuel` assume_tac) >>
-  qspecl_then [`imm_len tops`, `rpolicy`, `dunit`, `dout`, `cplan`, `fuel`]
+  qspecl_then [`imm_len tops`, `rpolicy`, `dunit`, `dout`, `fuel`]
     mp_tac run_venom_pipeline_run_bounded >>
   impl_tac >- simp[] >> disch_then (qx_choosel_then [`fuel'`, `M`] assume_tac) >>
   qspecl_then [`rpolicy`, `dout.po_unit`, `cplan`, `prog`, `prog'`, `fuel'`, `M`,
@@ -240,7 +240,7 @@ Proof
      qpat_assum `!vi. raw_variant _ vi vs ==> _` (drule_then strip_assume_tac) >>
      qpat_x_assum `!s f. terminates _ ==> _` irule >>
      metis_tac[deploy_venom_result_rel_terminates]) >>
-  qpat_x_assum `!D vs fmp. _ ==> venom_run_bounded _ _ _ _ \/ _`
+  qpat_x_assum `!D vs fmp. _ ==> venom_run_bounded _ _ _ _`
     (qspecl_then [`Du`, `vs`, `fmp`] mp_tac) >>
   impl_tac >-
     (fs[o1_run_state_ok_def] >> gen_tac >> strip_tac >>
@@ -248,26 +248,25 @@ Proof
        (qspec_then `vs_in` mp_tac) >>
      impl_tac >- fs[] >> strip_tac >>
      simp[Abbr `Du`, taint_within_def]) >>
-  disch_then (DISJ_CASES_THEN2 assume_tac
-    (qx_choose_then `vexc` (map_every assume_tac o CONJUNCTS))) >|
-  [qspecl_then [`txp`, `am`, `runtime_bc`, `fmp`, `tops`, `vs`, `dout`, `dunit`, `rpolicy`]
-     mp_tac deploy_gas_optimized_result >>
-   impl_tac >-
-     (rpt (conj_tac >- FIRST_ASSUM ACCEPT_TAC) >>
-      conj_tac >-
-        (gen_tac >> strip_tac >>
-         qpat_assum `!vi. raw_variant _ vi vs ==> ?H obs efuel. _`
-           (drule_then (qx_choosel_then [`H`, `obs`, `efuel`]
-             (map_every assume_tac o CONJUNCTS))) >>
-         qexistsl_tac [`H`, `obs`, `efuel`] >>
-         rpt conj_tac >> FIRST_ASSUM ACCEPT_TAC) >>
-      rpt conj_tac >> FIRST_ASSUM ACCEPT_TAC) >>
-   disch_then (qx_choose_then `vexc`
-     (CONJUNCTS_THEN2 assume_tac (DISJ_CASES_THEN2
-       (qx_choosel_then [`H`, `obs`, `vfuel`]
-         (map_every assume_tac o CONJUNCTS))
-       (map_every assume_tac o CONJUNCTS)))) >|
-   [
+  disch_then assume_tac >>
+  qspecl_then [`txp`, `am`, `runtime_bc`, `fmp`, `tops`, `vs`, `dout`, `dunit`, `rpolicy`]
+    mp_tac deploy_gas_optimized_result >>
+  impl_tac >-
+    (rpt (conj_tac >- FIRST_ASSUM ACCEPT_TAC) >>
+     conj_tac >-
+       (gen_tac >> strip_tac >>
+        qpat_assum `!vi. raw_variant _ vi vs ==> ?H obs efuel. _`
+          (drule_then (qx_choosel_then [`H`, `obs`, `efuel`]
+            (map_every assume_tac o CONJUNCTS))) >>
+        qexistsl_tac [`H`, `obs`, `efuel`] >>
+        rpt conj_tac >> FIRST_ASSUM ACCEPT_TAC) >>
+     rpt conj_tac >> FIRST_ASSUM ACCEPT_TAC) >>
+  disch_then (qx_choose_then `vexc`
+    (CONJUNCTS_THEN2 assume_tac (DISJ_CASES_THEN2
+      (qx_choosel_then [`H`, `obs`, `vfuel`]
+        (map_every assume_tac o CONJUNCTS))
+      (map_every assume_tac o CONJUNCTS))))
+  >- (
       drule_all o1_pipeline_memory_obligations_raw >> strip_tac >>
       drule_all o1_pipeline_codegen_obligations >> strip_tac >>
       qabbrev_tac `sh = shadow_head eg` >>
@@ -295,8 +294,7 @@ Proof
       >- (qpat_assum `Abbrev (sh = shadow_head eg)`
             (fn th => PURE_REWRITE_TAC [GSYM (REWRITE_RULE [markerTheory.Abbrev_def] th)]) >>
           simp[] >> gvs[]) >>
-      simp[]
-   , ALL_TAC], ALL_TAC] >>
+      simp[]) >>
   (`terminates (run_context fuel dunit.cu_context vexc)` by
      (qpat_assum `!vi. raw_variant _ vi vs ==> terminates _` (drule_then ACCEPT_TAC)) >>
    qpat_x_assum `?eom q0 evs qs qlast j0 stk0 PG0 G0 tn0 fn0 inst0 s0 oms0 om0 hs0 h0.

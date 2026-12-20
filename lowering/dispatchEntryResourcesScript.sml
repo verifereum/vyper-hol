@@ -100,11 +100,7 @@ Proof
   drule_all registration_source_parameter_inputs_nr >> strip_tac >>
   drule_all registration_initial_ptr_resources_at >>
   disch_then (qspec_then `site` strip_assume_tac) >>
-  `LENGTH vs.vs_call_ctx.cc_calldata < dimword (:256)` by
-    (fs[initial_venom_state_rel_def, venom_env_rel_def, call_ctx_rel_def,
-        e2eDefsTheory.source_typing_ok_def,
-        vyperTypeContractSoundnessTheory.call_tx_well_typed_def] >>
-     gvs[wordsTheory.dimword_def]) >>
+  drule_all_then assume_tac initial_venom_state_calldata_length >>
   fs[constSubstTheory.subst_consts_fn_def] >>
   mp_tac (Q.INST [`rr` |-> `rr':bool`, `fname` |-> `tx.function_name`,
     `dflts` |-> `subst_consts_exprs (module_consts_env tops []) []`,

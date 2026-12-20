@@ -42,13 +42,6 @@ Proof
   drule le_fresh_phi_var_used_vars >> simp[]
 QED
 
-Triviality le_fold_preserves:
-  !P advance. (!a x. P a ==> P (advance a x)) ==>
-  !xs a. P a ==> P (FOLDL advance a xs)
-Proof
-  rpt gen_tac >> strip_tac >> Induct >> simp[]
-QED
-
 Triviality le_visit_freshness:
   !actions s dfg insts item.
     ALL_DISTINCT (MAP (\pa. pa.pa_phi_out) actions) /\
@@ -94,21 +87,15 @@ Proof
         strip_tac >>
         irule le_visit_freshness >> simp[]) >>
      `fresh (FST (FOLDL visit initial items),FST (SND (FOLDL visit initial items)))` by
-       (mp_tac (Q.ISPECL [`\a:phi_action list # ir_supply # dfg_analysis # instruction list.
-                 (fresh:(phi_action list # ir_supply) -> bool) (FST a,FST (SND a))`, `visit:(phi_action list # ir_supply # dfg_analysis # instruction list) ->
-                   num # instruction -> (phi_action list # ir_supply # dfg_analysis # instruction list)`]
-                 le_fold_preserves) >>
-        simp[] >> disch_then (qspecl_then [`items`, `initial`] mp_tac) >>
+       (qspecl_then [`\a. fresh (FST a,FST (SND a))`, `visit`, `visit`,
+                    `items`, `initial`] mp_tac FOLDL_CONG_invariant >>
         fs[Abbr `initial`, Abbr `fresh`, pairTheory.UNCURRY]) >>
      PairCases_on `FOLDL visit initial items` >>
      fs[Abbr `fresh`, pairTheory.UNCURRY]) >>
   `fresh (FST (FOLDL advance ([],su,ctx.lctx_dfg,[]) fn.fn_blocks),
           FST (SND (FOLDL advance ([],su,ctx.lctx_dfg,[]) fn.fn_blocks)))` by
-    (mp_tac (Q.ISPECL [`\a:phi_action list # ir_supply # dfg_analysis # basic_block list.
-              (fresh:(phi_action list # ir_supply) -> bool) (FST a,FST (SND a))`, `advance:(phi_action list # ir_supply # dfg_analysis # basic_block list) ->
-                  basic_block -> (phi_action list # ir_supply # dfg_analysis # basic_block list)`]
-               le_fold_preserves) >>
-     simp[] >> disch_then (qspecl_then [`fn.fn_blocks`, `([],su,ctx.lctx_dfg,[])`] mp_tac) >>
+    (qspecl_then [`\a. fresh (FST a,FST (SND a))`, `advance`, `advance`,
+                 `fn.fn_blocks`, `([],su,ctx.lctx_dfg,[])`] mp_tac FOLDL_CONG_invariant >>
      simp[Abbr `fresh`, pairTheory.UNCURRY]) >>
   qabbrev_tac `final = FOLDL advance ([],su,ctx.lctx_dfg,[]) fn.fn_blocks` >>
   PairCases_on `final` >>

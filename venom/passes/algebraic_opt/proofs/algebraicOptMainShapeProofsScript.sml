@@ -859,7 +859,8 @@ Proof
   Cases_on `h` >> simp[] >> Cases_on `t` >> simp[] >>
   Cases_on `h` >> simp[] >> Cases_on `t'` >> simp[] >>
   strip_tac >>
-  `s = "code_end"` by
+  rename1 `inst.inst_operands = [Label label; Lit delta]` >>
+  `label = "code_end"` by
     (qpat_x_assum `o2_label_positions_ok inst` mp_tac >>
      simp[Once o2_label_positions_ok_def] >>
      simp[Once label_positions_ok_def, is_label_operand_def]) >>

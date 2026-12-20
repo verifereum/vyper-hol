@@ -1,7 +1,9 @@
 Theory gasFocusOptLabelFlow
-Ancestors o1LabelFlowCompose[qualified]
+Ancestors
+  fmpCodeEndOriginProps[qualified,ignore_grammar]
+  o1LabelFlowCompose[qualified]
   o1LabelFlowMiddle o1LabelFlowLateContracts
-  o1CodeEndFmpTransport[qualified,ignore_grammar]
+  o2UnitShapeProps[qualified,ignore_grammar]
   fmpLowerDefs fmpStepBridge fmpStepLayout fmpStepOpaque fmpStepRewriteOrigin
   fmpStepRewriteSupply fmpLowerIndexedProps fmpStepRetpcShape
   o1ContractMakeSsaReplay o1LabelFlowMiddleSsaAssembly
@@ -27,18 +29,6 @@ Theorem fmp_label_flow_inst_keep[local]:
   ys = [i]
 Proof
   rpt strip_tac >> gvs[fmp_lower_inst_def, is_raw_fmp_opcode_def, AllCaseEqs()]
-QED
-
-Theorem fmp_label_flow_inst_origin[local]:
-  fmp_lower_inst infos ctx runner s i = SOME (ys,t) /\ MEM j ys /\
-  (!l. i.inst_opcode = DALLOCA ==> ~MEM (Label l) i.inst_operands) /\
-  (MEM j.inst_opcode [CODECOPY; CODESIZE] \/
-   (j.inst_opcode = ADD /\ ?op. j.inst_operands = [Label "code_end"; op])) ==>
-  j = i
-Proof
-  Cases_on `i.inst_opcode = DALLOCA` >>
-  simp[fmp_lower_inst_def, AllCaseEqs(), mk_inst_def] >>
-  rpt strip_tac >> gvs[] >> metis_tac[MEM]
 QED
 
 Theorem fmp_label_flow_inst_writer[local]:
@@ -272,7 +262,7 @@ Theorem fmp_label_flow_indexed_opcode_origin[local]:
 Proof
   strip_tac >>
   (drule_all fmp_label_flow_indexed_origin >> strip_tac
-   >- (drule fmp_label_flow_inst_origin >> fs[] >> metis_tac[]) >>
+   >- (drule (CONJUNCT1 fmpCodeEndOriginPropsTheory.fmp_code_end_origin) >> fs[] >> metis_tac[]) >>
    fs[mk_inst_def])
 QED
 
@@ -843,7 +833,7 @@ Proof
   drule fmpRestoreEraseShapeTheory.fmp_strip_o1_fn_shape >> strip_tac >>
   `wf_function (strip_dalloca_restores f) /\
    fn_shape_ok_at ShapeO1 (strip_dalloca_restores f)` by fs[o1_fn_shape_def] >>
-  drule o1CodeEndFmpTransportTheory.fn_shape_ok_at_dalloca_label_free >> strip_tac >>
+  drule o2UnitShapePropsTheory.fn_shape_ok_at_dalloca_label_free >> strip_tac >>
   drule fmpRestoreEraseShapeTheory.fmp_strip_supply_covers >> strip_tac >>
   drule fmp_label_flow_strip_lifetime >> strip_tac >>
   `label_flow_ok (C with ctx_functions := [strip_dalloca_restores f])` by
@@ -999,7 +989,7 @@ Proof
   drule fmpRestoreEraseShapeTheory.fmp_strip_o1_fn_shape >> strip_tac >>
   `wf_function (strip_dalloca_restores f) /\
    fn_shape_ok_at ShapeO1 (strip_dalloca_restores f)` by fs[o1_fn_shape_def] >>
-  drule o1CodeEndFmpTransportTheory.fn_shape_ok_at_dalloca_label_free >> strip_tac >>
+  drule o2UnitShapePropsTheory.fn_shape_ok_at_dalloca_label_free >> strip_tac >>
   drule fmpRestoreEraseShapeTheory.fmp_strip_supply_covers >> strip_tac >>
   drule fmp_label_flow_strip_lifetime >> strip_tac >>
   drule_all (SIMP_RULE bool_ss []

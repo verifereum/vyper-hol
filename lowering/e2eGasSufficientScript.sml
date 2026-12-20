@@ -1366,8 +1366,10 @@ Proof
   qpat_x_assum `!D. dead_wf D ==> _` (qspec_then `D` mp_tac) >>
   impl_tac >- first_assum ACCEPT_TAC >>
   impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
-  disch_then (DISJ_CASES_THEN2 (map_every assume_tac o CONJUNCTS)
-    (map_every assume_tac o CONJUNCTS)) >-
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  qpat_x_assum `o1_lowered_inv _ _ \/ _`
+    (DISJ_CASES_THEN2 assume_tac (map_every assume_tac o CONJUNCTS) o
+     ONCE_REWRITE_RULE [DISJ_ASSOC]) >-
     (`o1_lowered_inv out.po_unit.cu_context vs` by
        (qpat_x_assum `o1_lowered_inv _ _ \/ _` strip_assume_tac >>
         Cases_on `tx.is_static` >- metis_tac[] >>
@@ -1416,9 +1418,10 @@ Proof
            simp_tac bool_ss [Abbr`vs`, Abbr`eg`]]) >>
      simp_tac bool_ss [Abbr`eg`]) >>
   `terminates (run_context vfuel out.po_unit.cu_context vs)` by
-    (simp_tac bool_ss [Abbr`vfuel`] >>
-     qpat_assum `!n. terminates (run_context n _ vi) ==> terminates _`
-       (qspec_then `fuel` (drule_then ACCEPT_TAC))) >>
+    (qpat_assum `ctx_sim_fuel _ D unit.cu_context _ vi vs`
+       (mp_tac o Q.SPEC `fuel` o REWRITE_RULE [ctx_sim_fuel_def]) >>
+     simp_tac bool_ss [Abbr`vfuel`] >>
+     disch_then (drule_then (ACCEPT_TAC o CONJUNCT2 o MATCH_MP dead_result_rel_terminates))) >>
   qpat_x_assum `?eom q0 evs qs qlast j0 _ _ _ _ _ _ _ _ _ _ _. _`
     (qx_choosel_then [`eom`, `q0`, `evs`, `qs`, `qlast`, `j0`, `stk0`, `PG0`,
                       `G0`, `tn0`, `fn0`, `inst0`, `s0`, `oms0`, `om0`, `hs0`, `h0`]
@@ -1712,10 +1715,11 @@ Proof
     (qspec_then `deploy_dead H tops runtime_bc am tx` mp_tac) >>
   impl_tac >- simp[deploy_dead_wf] >>
   (impl_tac >- (rpt conj_tac >> FIRST_ASSUM ACCEPT_TAC)) >>
-  disch_then assume_tac >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
   qexists_tac `vs_in` >> conj_tac >- FIRST_ASSUM ACCEPT_TAC >>
-  qpat_x_assum `(ctx_sim_fuel _ _ _ _ _ _ /\ _) \/ _`
-    (DISJ_CASES_THEN (map_every assume_tac o CONJUNCTS))
+  qpat_x_assum `o1_lowered_inv _ _ \/ _`
+    (DISJ_CASES_THEN2 assume_tac (map_every assume_tac o CONJUNCTS) o
+     ONCE_REWRITE_RULE [DISJ_ASSOC])
   >- (
     `o1_lowered_inv dout.po_unit.cu_context vs` by
       (qpat_x_assum `o1_lowered_inv _ _ \/ _`
@@ -1747,7 +1751,11 @@ Proof
          (qspec_then `efuel` (drule_then ACCEPT_TAC) o
           REWRITE_RULE [ctx_sim_fuel_def])) >>
     metis_tac[]) >>
-  disj2_tac >> rpt conj_tac >> FIRST_ASSUM ACCEPT_TAC
+  disj2_tac >> rpt (conj_tac >- FIRST_ASSUM ACCEPT_TAC) >>
+  rpt strip_tac >>
+  qpat_assum `ctx_sim_fuel _ _ _ _ vs_in vs`
+    (qspec_then `fuel` (drule_then (ACCEPT_TAC o CONJUNCT2 o MATCH_MP dead_result_rel_terminates)) o
+     REWRITE_RULE [ctx_sim_fuel_def])
 QED
 
 (* Use the selected raw execution to rule out the oversized CREATE exit,
@@ -2310,7 +2318,7 @@ Proof
   impl_tac >- simp[] >> strip_tac >>
   drule_all run_context_uniform_fuel >>
   disch_then (qx_choose_then `fuel` assume_tac) >>
-  qspecl_then [`imm_len tops`, `rpolicy`, `dunit`, `dout`, `cplan`, `fuel`]
+  qspecl_then [`imm_len tops`, `rpolicy`, `dunit`, `dout`, `fuel`]
     mp_tac run_venom_pipeline_run_bounded >>
   impl_tac >- simp[] >>
   disch_then (qx_choosel_then [`fuel'`, `M`] assume_tac) >>
@@ -2414,7 +2422,7 @@ Proof
      qpat_assum `!vi. raw_variant _ vi vs ==> _` (drule_then strip_assume_tac) >>
      qpat_x_assum `!s f. terminates _ ==> _` irule >>
      metis_tac[deploy_venom_result_rel_terminates]) >>
-  qpat_x_assum `!D vs fmp. _ ==> venom_run_bounded _ _ _ _ \/ _`
+  qpat_x_assum `!D vs fmp. _ ==> venom_run_bounded _ _ _ _`
     (qspecl_then [`Du`, `vs`, `fmp`] mp_tac) >>
   impl_tac >-
     (fs[o1_run_state_ok_def] >> gen_tac >> strip_tac >>
@@ -2422,26 +2430,25 @@ Proof
        (qspec_then `vs_in` mp_tac) >>
      impl_tac >- fs[] >> strip_tac >>
      simp[Abbr `Du`, taint_within_def]) >>
-  disch_then (DISJ_CASES_THEN2 assume_tac
-    (qx_choose_then `vexc` (map_every assume_tac o CONJUNCTS))) >|
-  [qspecl_then [`tx`, `am`, `runtime_bc`, `fmp`, `tops`, `vs`, `dout`, `dunit`, `rpolicy`]
-     mp_tac deploy_gas_optimized_result >>
-   impl_tac >-
-     (rpt (conj_tac >- FIRST_ASSUM ACCEPT_TAC) >>
-      conj_tac >-
-        (gen_tac >> strip_tac >>
-         qpat_assum `!vi. raw_variant _ vi vs ==> ?H obs efuel. _`
-           (drule_then (qx_choosel_then [`H`, `obs`, `efuel`]
-             (map_every assume_tac o CONJUNCTS))) >>
-         qexistsl_tac [`H`, `obs`, `efuel`] >>
-         rpt conj_tac >> FIRST_ASSUM ACCEPT_TAC) >>
-      rpt conj_tac >> FIRST_ASSUM ACCEPT_TAC) >>
-   disch_then (qx_choose_then `vexc`
-     (CONJUNCTS_THEN2 assume_tac (DISJ_CASES_THEN2
-       (qx_choosel_then [`H`, `gobs`, `vfuel`]
-         (map_every assume_tac o CONJUNCTS))
-       (map_every assume_tac o CONJUNCTS)))) >|
-   [
+  disch_then assume_tac >>
+  qspecl_then [`tx`, `am`, `runtime_bc`, `fmp`, `tops`, `vs`, `dout`, `dunit`, `rpolicy`]
+    mp_tac deploy_gas_optimized_result >>
+  impl_tac >-
+    (rpt (conj_tac >- FIRST_ASSUM ACCEPT_TAC) >>
+     conj_tac >-
+       (gen_tac >> strip_tac >>
+        qpat_assum `!vi. raw_variant _ vi vs ==> ?H obs efuel. _`
+          (drule_then (qx_choosel_then [`H`, `obs`, `efuel`]
+            (map_every assume_tac o CONJUNCTS))) >>
+        qexistsl_tac [`H`, `obs`, `efuel`] >>
+        rpt conj_tac >> FIRST_ASSUM ACCEPT_TAC) >>
+     rpt conj_tac >> FIRST_ASSUM ACCEPT_TAC) >>
+  disch_then (qx_choose_then `vexc`
+    (CONJUNCTS_THEN2 assume_tac (DISJ_CASES_THEN2
+      (qx_choosel_then [`H`, `gobs`, `vfuel`]
+        (map_every assume_tac o CONJUNCTS))
+      (map_every assume_tac o CONJUNCTS))))
+  >- (
       drule_all o1_pipeline_memory_obligations_raw >> strip_tac >>
       drule_all o1_pipeline_codegen_obligations >> strip_tac >>
       qpat_x_assum `!g' am tx es Inv. _`
@@ -2452,8 +2459,7 @@ Proof
             `load_contract (SOME (deploy_entry_state prog cplan tops (add_frame_gas g' es)).vs_outcomes)
                gobs am tx [(NONE, tops)] []`, `vfuel`] >>
           metis_tac[]) >>
-      simp[]
-   , ALL_TAC], ALL_TAC] >>
+      simp[]) >>
   (`terminates (run_context fuel dunit.cu_context vexc)` by
      (qpat_assum `!vi. raw_variant _ vi vs ==> terminates _` (drule_then ACCEPT_TAC)) >>
    qpat_x_assum `?eom q0 evs qs qlast j0 stk0 PG0 G0 tn0 fn0 inst0 s0 oms0 om0 hs0 h0.
