@@ -875,3 +875,14 @@ Theorem m2v_store_line_pre_walk_inline:
 Proof
   cheat
 QED
+
+(* CANDIDATE, NOT ADOPTED: the return-buffer clause in the form the plan
+   session ruled, as one more conjunct of m2v_store_line_pre_walk for every
+   function whose return buffer is its first user parameter p.  No
+   instruction reads through p's address class; m2v_ctx_read already counts
+   p's class at a return-buffer INVOKE position as a write and at any other
+   INVOKE position as a read.  Not used by any statement here. *)
+Definition m2v_callee_ret_unread_def:
+  m2v_callee_ret_unread C g p <=>
+    !i. MEM i (fn_insts g) ==> ~m2v_ctx_read C g p i
+End
