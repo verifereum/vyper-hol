@@ -877,70 +877,27 @@ Proof
   cheat
 QED
 
-(* CANDIDATE, NOT ADOPTED: m2v_addr_member's operation list as its own
-   definition, so the return-buffer clause below reuses it.  The three
-   non-root rules of m2v_addr_member, verbatim; on adoption m2v_addr_member
-   is restated as a root rule plus one rule over this step. *)
-Definition m2v_addr_step_def:
-  m2v_addr_step k i u v <=>
-    MEM (Var u) i.inst_operands /\ i.inst_outputs = [v] /\
-    (i.inst_opcode = ASSIGN /\ i.inst_operands = [Var u] \/
-     i.inst_opcode = PHI \/
-     k <= 4 /\ is_sccp_foldable i.inst_opcode /\
-     (i.inst_opcode = ADD \/ i.inst_opcode = SUB ==>
-      ?w. MEM (Lit w) i.inst_operands))
-End
-
-(* CANDIDATE B, NOT ADOPTED: the return-buffer clause, allowed-uses form, by
-   the letter, for a function g whose return buffer is its first user
-   parameter p.  Every occurrence of a member of p's address class is one
-   of: the address of a memory write the line counts (m2v_ctx_write's first
-   arm), with no other operand of that write in the class; the
-   return-buffer position of an INVOKE whose callee has one; an operand of a
-   class-forming operation.  Not used by any statement here. *)
-Definition m2v_ret_buf_uses_b_def:
-  m2v_ret_buf_uses_b C g p <=>
+(* CANDIDATE, NOT ADOPTED: the return-buffer clause, for a function g whose
+   return buffer is its first user parameter p.  The class is the pointer
+   closure the pointer-parameter classification computes with
+   (fn_ptr_params, pv_closure fn [out]); pointer_derived_vars g {p} is that
+   set whenever pv_closure g [p] closes (pv_closure_set).  Every occurrence
+   of a member is the address of a memory write, with no other operand of
+   that write in the class; the return-buffer position of an INVOKE whose
+   callee has one; or an operand of a pointer-preserving instruction.  Not
+   used by any statement here. *)
+Definition m2v_ret_buf_uses_def:
+  m2v_ret_buf_uses C g p <=>
     !i u.
       MEM i (fn_insts g) /\ MEM (Var u) i.inst_operands /\
-      m2v_addr_member 0 g p u ==>
+      u IN pointer_derived_vars g {p} ==>
       (?ops w.
          mem_write_ops i = SOME ops /\ ops.iao_ofst = Var w /\
-         m2v_write_member 0 g p w /\
-         FILTER (\op. ?x. op = Var x /\ m2v_addr_member 0 g p x)
+         FILTER (\op. ?x. op = Var x /\ x IN pointer_derived_vars g {p})
            i.inst_operands = [Var w]) \/
       (i.inst_opcode = INVOKE /\
        icf_invoke_has_ret_buf (icf_fn_meta_of C) C.ctx_functions i /\
-       EVERY (\op. !x. op = Var x ==> ~m2v_addr_member 0 g p x)
+       EVERY (\op. !x. op = Var x ==> x NOTIN pointer_derived_vars g {p})
          (DROP 2 i.inst_operands)) \/
-      (?v. m2v_addr_step 0 i u v)
-End
-
-(* CANDIDATE A, NOT ADOPTED: the return-buffer parameter's class for the
-   clause below only: the line's class steps plus ADD and SUB with any
-   operands.  The line's class m2v_addr_member is untouched. *)
-Inductive m2v_ret_buf_member:
-[~root:]
-  m2v_ret_buf_member g p p
-[~step:]
-  MEM i (fn_insts g) /\ MEM (Var u) i.inst_operands /\ i.inst_outputs = [v] /\
-  (m2v_addr_step 0 i u v \/ i.inst_opcode = ADD \/ i.inst_opcode = SUB) /\
-  m2v_ret_buf_member g p u ==>
-  m2v_ret_buf_member g p v
-End
-
-(* CANDIDATE A, NOT ADOPTED: every operand position holding a member of the
-   wider class is operand 0 of a memory write addressed by it, the
-   return-buffer position of an INVOKE whose callee has one, or an operand
-   of a step of the wider class.  Not used by any statement here. *)
-Definition m2v_ret_buf_uses_a_def:
-  m2v_ret_buf_uses_a C g p <=>
-    !i pos u.
-      MEM i (fn_insts g) /\ pos < LENGTH i.inst_operands /\
-      EL pos i.inst_operands = Var u /\ m2v_ret_buf_member g p u ==>
-      (pos = 0 /\ ?ops. mem_write_ops i = SOME ops /\ ops.iao_ofst = Var u) \/
-      (pos = 1 /\ i.inst_opcode = INVOKE /\
-       icf_invoke_has_ret_buf (icf_fn_meta_of C) C.ctx_functions i) \/
-      (?v. i.inst_outputs = [v] /\
-           (m2v_addr_step 0 i u v \/ i.inst_opcode = ADD \/
-            i.inst_opcode = SUB))
+      is_pointer_preserving_op i.inst_opcode
 End
