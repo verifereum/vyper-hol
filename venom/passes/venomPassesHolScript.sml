@@ -62,6 +62,9 @@ Ancestors
   (* O2 per-function passes between FmpLowering and FmpPrune *)
   o2MiddleStretch
   o2FrameRunner
+  o2LateFmp[qualified,ignore_grammar] o2LateMakeSsa[qualified,ignore_grammar]
+  o2LatePhiElim[qualified,ignore_grammar] o2LateSccp[qualified,ignore_grammar]
+  o2LateSimplifyCfg[qualified,ignore_grammar] o2LateMemMerge[qualified,ignore_grammar]
   (* memory passes *)
   loadElim o2DynRootsDefs loadElimRootDominance loadElimFrameVisits loadElimTableRootFresh
   loadElimDynArith loadElimTraceOccurrences loadElimDynRooted
