@@ -14,7 +14,7 @@ QED
 
 Triviality ce_trap_decode_opcode:
   (pure_decode_opcode (ce_trap_inst i).inst_opcode \/
-   MEM (ce_trap_inst i).inst_opcode [MLOAD; ILOAD; SHA3; ASSERT]) ==>
+   MEM (ce_trap_inst i).inst_opcode [MLOAD; ILOAD; SHA3; ASSERT; NOP]) ==>
   ce_trap_inst i = i
 Proof
   Cases_on `i.inst_opcode = GAS \/ i.inst_opcode = INVOKE` >>
@@ -42,7 +42,7 @@ Proof
     `ys` |-> `xs`, `xs` |-> `MAP ce_trap_inst xs`,
     `ready` |-> `\i. i < LENGTH xs /\
       (pure_decode_opcode (ce_trap_inst (EL i xs)).inst_opcode \/
-       MEM (ce_trap_inst (EL i xs)).inst_opcode [MLOAD; ILOAD; SHA3; ASSERT])`,
+       MEM (ce_trap_inst (EL i xs)).inst_opcode [MLOAD; ILOAD; SHA3; ASSERT; NOP])`,
     `protected` |-> `FLAT (MAP inst_uses xs)`]
     readWindowTransportTheory.read_window_kept_positions) >>
   CONV_TAC (DEPTH_CONV BETA_CONV) >>
