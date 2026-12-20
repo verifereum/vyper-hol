@@ -466,6 +466,59 @@ Proof
   simp[def_available_at_def] >> metis_tac[inst_output_in_fn_all_vars]
 QED
 
+Theorem le_frozen_generated_operand_root:
+  wf_function fn /\ fn_inst_wf fn /\ le_reachable_ssa fn /\ fn_entry_state fn s0 /\
+  le_configured_context ctx /\ ctx.lctx_dfg = dfg_build_function fn /\
+  ctx.lctx_bp = bp_analyze (cfg_analyze fn) fn /\
+  h = pre ++ StepOcc bb n k u t :: mid /\ le_occ_prefix C fn s0 h i s /\
+  vs = frame_visits [] (trace_function fuel C fn s0) /\ vs = visits ++ trace_rest /\
+  LIST_REL (\(j,x) (e,f,l,y). f = fn /\ j = l /\ x = y)
+    (le_occ_visits h ++ [(i,s)]) visits /\ le_dyn_rooted fn vs /\
+  le_transfer_generates ctx (EL n bb.bb_instructions) (LK_Op (Var v)) gen /\
+  bp_ptr_from_op ctx.lctx_bp (Var v) = SOME (Ptr (Allocation aid) delta) /\
+  ~bp_may_include_untracked_root ctx.lctx_dfg ctx.lctx_bp [] v /\
+  allocation_is_dynamic ctx.lctx_dfg (Allocation aid) ==>
+  ?generation. FLOOKUP (FOLDL (le_occ_root_step fn) empty_roots pre).re_vars v =
+    SOME (aid,generation)
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  `fn_entry_label fn = SOME s0.vs_current_bb` by fs[fn_entry_state_def] >>
+  `MEM (StepOcc bb n k u t) h` by simp[] >>
+  `le_occ_valid C fn (StepOcc bb n k u t)` by metis_tac[le_occ_prefix_member] >>
+  `lookup_block u.vs_current_bb fn.fn_blocks = SOME bb /\
+    step_inst k C (EL n bb.bb_instructions) u = OK t` by fs[le_occ_valid_def] >>
+  drule_all le_occ_step_static >> strip_tac >>
+  `def_available_at fn bb (SOME (EL n bb.bb_instructions)) v` by
+    (irule le_generator_key_variable_available >> simp[EL_MEM] >> metis_tac[]) >>
+  mp_tac (Q.INST [`front` |-> `pre`, `prefix` |-> `visits`, `suffix` |-> `trace_rest`,
+    `h` |-> `h`, `tail` |-> `mid`, `s` |-> `u`, `t` |-> `t`, `u` |-> `s`,
+    `fuel` |-> `fuel`, `k` |-> `k`, `n` |-> `n`, `bb` |-> `bb`]
+    le_occ_step_site_at_visit) >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >> strip_tac >>
+  drule_all le_configured_generation_evaluates_address >> strip_tac >>
+  drule le_configured_generation_operand_key >> strip_tac >>
+  `MEM (HD (EL n bb.bb_instructions).inst_operands) (EL n bb.bb_instructions).inst_operands` by
+    fs[le_transfer_generates_def] >>
+  `(EL n bb.bb_instructions).inst_opcode <> PHI` by metis_tac[step_inst_ok_imp_not_phi] >>
+  `!x. HD (EL n bb.bb_instructions).inst_operands = Var x ==>
+    def_available_at fn bb (SOME (EL n bb.bb_instructions)) x` by
+    (rpt strip_tac >> irule le_reachable_ssa_ordinary_available >>
+     simp[EL_MEM] >> metis_tac[]) >>
+  `eval_operand (Var v) u = SOME w` by
+    (mp_tac (Q.INST [`C` |-> `C`, `s0` |-> `s0`, `es` |-> `pre`,
+      `s` |-> `u`, `i` |-> `EL n bb.bb_instructions`, `bb` |-> `bb`,
+      `op` |-> `HD (EL n bb.bb_instructions).inst_operands`, `visited` |-> `[]`]
+      le_occ_available_normalize_eval) >>
+     metis_tac[]) >>
+  `lookup_var v u = SOME w` by fs[eval_operand_def] >>
+  mp_tac (Q.INST [`fn` |-> `fn`, `vs` |-> `vs`, `k` |-> `LENGTH (le_occ_visits pre)`,
+    `s` |-> `u`, `inst` |-> `EL n bb.bb_instructions`, `bb` |-> `bb`,
+    `bp` |-> `ctx.lctx_bp`, `dfg` |-> `ctx.lctx_dfg`, `v` |-> `v`, `off` |-> `delta`,
+    `aid` |-> `aid`, `w` |-> `w`] le_dynamic_site_value_at) >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >> strip_tac >>
+  metis_tac[]
+QED
+
 Theorem le_frozen_operand_root_sites_stable:
   wf_function fn /\ fn_inst_wf fn /\ le_reachable_ssa fn /\ fn_entry_state fn s0 /\
   le_configured_context ctx /\ ctx.lctx_dfg = dfg_build_function fn /\
