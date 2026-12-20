@@ -3,7 +3,8 @@
    Statements only. *)
 Theory o2M2vStoreLineScratch
 Ancestors
-  pair mem2varDefs sccpDefs memLocDefs venomWf
+  pair mem2varDefs sccpDefs memLocDefs venomWf callLayoutDefs
+  invokeCopyFwdCommonDefs readonlyMemoryArgsDefs
 
 (* ===== The reader's premise in the every-path form ===== *)
 
@@ -116,10 +117,70 @@ Inductive m2v_write_member:
   m2v_write_member k fn ao v
 End
 
+(* branch_forces fn u v w: the landed SCCP evaluation, started from an
+   executable empty lattice (every variable CL_Top), run through the
+   instructions of u, then across the edge u -> v (sccp_edge_transfer: v's
+   PHIs from u's values, targets reset), then through v, leaves exactly the
+   target w; v ends in a JNZ.  With u = v the run starts at v and its PHIs
+   stay CL_Top.  u <> v needs u to end in JMP [Label v].  Every step is
+   sccp_transfer_inst / sccp_edge_transfer (sccpDefs:178, :261): no second
+   evaluator. *)
+Definition branch_forces_def:
+  branch_forces fn u v w <=>
+    let run = FOLDL (\lat i. sccp_transfer_inst fn i lat) in
+    let start = sccp_bottom with sl_executable := T in
+    ?vb. lookup_block v fn.fn_blocks = SOME vb /\
+         vb.bb_instructions <> [] /\
+         (LAST vb.bb_instructions).inst_opcode = JNZ /\
+         if u = v then FDOM (run start vb.bb_instructions).sl_targets = {w}
+         else
+           ?ub. lookup_block u fn.fn_blocks = SOME ub /\
+                ub.bb_instructions <> [] /\
+                (LAST ub.bb_instructions).inst_opcode = JMP /\
+                (LAST ub.bb_instructions).inst_operands = [Label v] /\
+                FDOM (run (sccp_edge_transfer fn u v
+                             (run start ub.bb_instructions))
+                          vb.bb_instructions).sl_targets = {w}
+End
+
+(* The repair's disjunct, stated once for the caller line and the callee
+   fact.  For allocation output ao at row k and an entry path: some block
+   w_bb holds an ADD with an operand in W.  Rows 0 to 5: both operands are
+   variables, and w_bb lies on the path or is forced from a block v before
+   the path's last one, with u = v or u the block before v on the path.
+   Rows 6 to 8: w_bb is reachable, and the other operand is unconstrained
+   (SCCP at 5 -> 6 may turn it into a literal). *)
+Definition m2v_add_witness_def:
+  m2v_add_witness k fn ao path <=>
+    ?w_bb i x y m.
+      MEM w_bb fn.fn_blocks /\ MEM i w_bb.bb_instructions /\
+      i.inst_opcode = ADD /\ i.inst_operands = [x; y] /\
+      (x = Var m \/ y = Var m) /\ m2v_write_member k fn ao m /\
+      if k <= 5 then
+        (?a b. x = Var a /\ y = Var b) /\
+        (MEM w_bb.bb_label path \/
+         ?n. n < LENGTH path - 1 /\
+             (branch_forces fn (EL n path) (EL n path) w_bb.bb_label \/
+              0 < n /\
+              branch_forces fn (EL (n - 1) path) (EL n path) w_bb.bb_label))
+      else fn_reachable fn w_bb.bb_label
+End
+
+(* A write the line counts for allocation output ao at row k: a memory write
+   whose destination is in W, or an INVOKE with an operand in W. *)
+Definition m2v_line_write_def:
+  m2v_line_write k fn ao i <=>
+    (?ops w. mem_write_ops i = SOME ops /\ ops.iao_ofst = Var w /\
+             m2v_write_member k fn ao w) \/
+    (i.inst_opcode = INVOKE /\
+     ?w. MEM (Var w) i.inst_operands /\ m2v_write_member k fn ao w)
+End
+
 (* The line at row k: for each literal-32 ALLOCA a with output ao, if some
    MSTORE has its address in M, then every MLOAD or RETURN addressed
    through M has, on every entry path whose part before the read holds a,
-   a memory write with destination in W before the read. *)
+   a counted write (m2v_line_write) before the read, or the path has the
+   ADD witness (m2v_add_witness). *)
 Definition m2v_store_line_def:
   m2v_store_line k fn <=>
     !a ao.
@@ -137,10 +198,123 @@ Definition m2v_store_line_def:
         (?entry. fn_entry_label fn = SOME entry /\ HD path = entry) /\
         LAST path = bb.bb_label /\
         (?p. fn_path_inst_before fn path j p a) ==>
-        ?q w_inst ops w.
-          fn_path_inst_before fn path j q w_inst /\
-          mem_write_ops w_inst = SOME ops /\ ops.iao_ofst = Var w /\
-          m2v_write_member k fn ao w
+        (?q w_inst.
+           fn_path_inst_before fn path j q w_inst /\
+           m2v_line_write k fn ao w_inst) \/
+        m2v_add_witness k fn ao path
+End
+
+(* ===== Before the walk: context form ===== *)
+
+(* Pre-walk context form of the Mem2Var store line: the guard's new class.
+   An INVOKE operand in M (allocation output ao, row index k; the pre-walk
+   form uses k = 0) at a position the callee may write that is not the
+   return-buffer position.  C is the unit's context at the position where
+   the form is read; fn is one of C.ctx_functions.
+
+   "Mutable" is the landed readonly-memory-args analysis, exactly as the
+   dispatcher feeds it to both forwarding passes
+   (venomPassDispatcher:413-434): not icf_is_readonly_op
+   (readonly_mem_analyze C) i pos.  "Return-buffer position" is pos = 1 under
+   icf_invoke_has_ret_buf (icf_fn_meta_of C) C.ctx_functions i.  Together
+   this is ircf_invoke_op_may_write (internalReturnCopyFwdDefs:41) with its
+   return-buffer arm removed.  pos counts all operands (0 = callee label),
+   as icf_is_readonly_op does. *)
+Definition m2v_mutable_arg_guard_def:
+  m2v_mutable_arg_guard C k fn ao <=>
+    ?i pos v.
+      MEM i (fn_insts fn) /\ i.inst_opcode = INVOKE /\
+      0 < pos /\ pos < LENGTH i.inst_operands /\
+      EL pos i.inst_operands = Var v /\ m2v_addr_member k fn ao v /\
+      ~icf_is_readonly_op (readonly_mem_analyze C) i pos /\
+      ~(pos = 1 /\
+        icf_invoke_has_ret_buf (icf_fn_meta_of C) C.ctx_functions i)
+End
+
+(* Pre-walk reads through M, in context C: MLOAD and RETURN by address; an
+   INVOKE operand at any position but the return-buffer one; an MCOPY's
+   source; any DRET operand. *)
+Definition m2v_ctx_read_def:
+  m2v_ctx_read C fn ao i <=>
+    ((i.inst_opcode = MLOAD \/ i.inst_opcode = RETURN) /\
+     ?v rest. i.inst_operands = Var v :: rest /\ m2v_addr_member 0 fn ao v) \/
+    (i.inst_opcode = INVOKE /\
+     ?pos v. 0 < pos /\ pos < LENGTH i.inst_operands /\
+             EL pos i.inst_operands = Var v /\ m2v_addr_member 0 fn ao v /\
+             ~(pos = 1 /\
+               icf_invoke_has_ret_buf (icf_fn_meta_of C) C.ctx_functions i)) \/
+    (i.inst_opcode = MCOPY /\
+     ?d v sz. i.inst_operands = [d; Var v; sz] /\ m2v_addr_member 0 fn ao v) \/
+    (i.inst_opcode = DRET /\
+     ?v. MEM (Var v) i.inst_operands /\ m2v_addr_member 0 fn ao v)
+End
+
+(* Pre-walk counted writes: a memory write into W, or W at the
+   return-buffer position of an INVOKE whose callee has one. *)
+Definition m2v_ctx_write_def:
+  m2v_ctx_write C fn ao i <=>
+    (?ops w. mem_write_ops i = SOME ops /\ ops.iao_ofst = Var w /\
+             m2v_write_member 0 fn ao w) \/
+    (i.inst_opcode = INVOKE /\ 1 < LENGTH i.inst_operands /\
+     icf_invoke_has_ret_buf (icf_fn_meta_of C) C.ctx_functions i /\
+     ?w. EL 1 i.inst_operands = Var w /\ m2v_write_member 0 fn ao w)
+End
+
+(* The line before the walk, function fn of context C.  Guard: an MSTORE
+   through M, M at a return-buffer position, or the mutable-argument class.
+   Conclusion as at rows 0 to 5, with the pre-walk reads and writes. *)
+Definition m2v_store_line_ctx_def:
+  m2v_store_line_ctx C fn <=>
+    !a ao.
+      MEM a (fn_insts fn) /\ a.inst_opcode = ALLOCA /\
+      a.inst_outputs = [ao] /\ a.inst_operands = [Lit (32w : bytes32)] /\
+      ((?st v x. MEM st (fn_insts fn) /\ st.inst_opcode = MSTORE /\
+                 st.inst_operands = [Var v; x] /\ m2v_addr_member 0 fn ao v) \/
+       (?i v. MEM i (fn_insts fn) /\ i.inst_opcode = INVOKE /\
+              1 < LENGTH i.inst_operands /\ EL 1 i.inst_operands = Var v /\
+              m2v_addr_member 0 fn ao v /\
+              icf_invoke_has_ret_buf (icf_fn_meta_of C) C.ctx_functions i) \/
+       m2v_mutable_arg_guard C 0 fn ao) ==>
+      !bb j path.
+        MEM bb fn.fn_blocks /\ j < LENGTH bb.bb_instructions /\
+        m2v_ctx_read C fn ao (EL j bb.bb_instructions) /\
+        is_fn_path fn path /\ path <> [] /\
+        (?entry. fn_entry_label fn = SOME entry /\ HD path = entry) /\
+        LAST path = bb.bb_label /\
+        (?p. fn_path_inst_before fn path j p a) ==>
+        (?q w_inst.
+           fn_path_inst_before fn path j q w_inst /\
+           m2v_ctx_write C fn ao w_inst) \/
+        m2v_add_witness 0 fn ao path
+End
+
+(* Callee fact: in a function with a memory return buffer p (its first user
+   parameter), every RET and RETFMP has a counted write into p's W before it
+   on every entry path, or the path has the ADD witness. *)
+Definition m2v_callee_ret_line_def:
+  m2v_callee_ret_line C g p <=>
+    !bb j path.
+      MEM bb g.fn_blocks /\ j < LENGTH bb.bb_instructions /\
+      ((EL j bb.bb_instructions).inst_opcode = RET \/
+       (EL j bb.bb_instructions).inst_opcode = RETFMP) /\
+      is_fn_path g path /\ path <> [] /\
+      (?e. fn_entry_label g = SOME e /\ HD path = e) /\
+      LAST path = bb.bb_label ==>
+      (?q w. fn_path_inst_before g path j q w /\ m2v_ctx_write C g p w) \/
+      m2v_add_witness 0 g p path
+End
+
+(* The pre-walk form on a context: every function satisfies the line, and
+   every function with a memory return buffer satisfies the callee fact. *)
+Definition m2v_store_line_pre_walk_def:
+  m2v_store_line_pre_walk C <=>
+    EVERY (\fn.
+      m2v_store_line_ctx C fn /\
+      (fn.fn_call_abi.ica_has_memory_return_buffer = SOME T ==>
+       ?p. fn_user_param_insts fn <> [] /\
+                (HD (fn_user_param_insts fn)).inst_outputs = [p] /\
+                m2v_callee_ret_line C fn p))
+      C.ctx_functions
 End
 
 (* ===== Statements ===== *)
