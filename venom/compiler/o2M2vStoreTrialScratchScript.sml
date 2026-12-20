@@ -192,6 +192,7 @@ QED
 Theorem m2v_store_line_sccp_carry:
   !fn fn'.
     wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn /\
+    fn_shape_ok_at ShapeO2 fn /\
     sccp_function fn = SOME fn' /\
     m2v_store_line 5 fn ==>
     m2v_store_line 6 fn'
