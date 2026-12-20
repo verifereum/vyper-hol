@@ -6,6 +6,14 @@ Ancestors
   symEmitStoreOwn symInstPiecesFacts symInstNamedOwn symInstAssertOwn
   symInstEmissionOwn symInstLocalizeCore
   symInstAssertPrepareOwn symInstAssertSuffixOwn
+  codegenSymO2Rel codegenSymO2Mode o2UnitShapeDefs
+
+fun o1_plain_steps th =
+  REWRITE_RULE [sym_steps_mode_def]
+    (PURE_REWRITE_RULE
+      [sym_kinds_ok_at_o1, label_flow_own_ok_at_o1,
+       sym_steps_mode_at_o1, fn_shape_ok_at_o1]
+      (Q.INST [`sh` |-> `ShapeO1`, `allow_own` |-> `F`] th))
 
 Theorem sym_phi_dup_rename:
   ssa_form fn /\ retpc_shape_ok fn /\ label_flow_ok ctx /\
@@ -17,7 +25,8 @@ Theorem sym_phi_dup_rename:
   sym_kinds_ok cplan fn ret srest
     (qs with ps_stack := stack_poke 0 (Var x) qs.ps_stack) ss
 Proof
-  metis_tac[symInstPhiOwnTheory.sym_phi_dup_rename_own,
+  metis_tac[PURE_REWRITE_RULE [sym_kinds_ok_at_o1, label_flow_own_ok_at_o1]
+    (Q.INST [`sh` |-> `ShapeO1`] symInstPhiOwnTheory.sym_phi_dup_rename_own_at),
     codegenSymOwnRelTheory.label_flow_ok_imp_label_flow_own_ok]
 QED
 
@@ -44,8 +53,7 @@ Theorem sym_phi_live_prefix_sim:
 Proof
   strip_tac >>
   drule codegenSymOwnRelTheory.label_flow_ok_imp_label_flow_own_ok >> strip_tac >>
-  drule_all (REWRITE_RULE [sym_steps_mode_def] (Q.INST
-    [`allow_own` |-> `F`] symInstPhiOwnTheory.sym_phi_live_prefix_sim_mode)) >> simp[]
+  drule_all (o1_plain_steps symInstPhiOwnTheory.sym_phi_live_prefix_sim_mode_at) >> simp[]
 QED
 
 Theorem sym_phi_dead_prefix_sim:
@@ -60,8 +68,7 @@ Theorem sym_phi_dead_prefix_sim:
 Proof
   strip_tac >>
   drule codegenSymOwnRelTheory.label_flow_ok_imp_label_flow_own_ok >> strip_tac >>
-  drule_all (REWRITE_RULE [sym_steps_mode_def] (Q.INST
-    [`allow_own` |-> `F`] symInstPhiOwnTheory.sym_phi_dead_prefix_sim_mode)) >> simp[]
+  drule_all (o1_plain_steps symInstPhiOwnTheory.sym_phi_dead_prefix_sim_mode_at) >> simp[]
 QED
 
 Theorem sym_singleton_cleanup_sim:
@@ -77,8 +84,7 @@ Theorem sym_singleton_cleanup_sim:
     ss'.sym_base.as_pc = ss.sym_base.as_pc + LENGTH (execute_plan initial_fmp ops) /\
     (!b. ~R b ==> FLOOKUP ss'.sym_mem_labels b = FLOOKUP ss.sym_mem_labels b)
 Proof
-  MATCH_ACCEPT_TAC (REWRITE_RULE [sym_steps_mode_def] (Q.INST
-    [`allow_own` |-> `F`] symInstPhiOwnTheory.sym_singleton_cleanup_sim_mode))
+  MATCH_ACCEPT_TAC (o1_plain_steps symInstPhiOwnTheory.sym_singleton_cleanup_sim_mode_at)
 QED
 
 Theorem sym_phi_dead_cleanup_sim:
@@ -100,8 +106,7 @@ Theorem sym_phi_dead_cleanup_sim:
 Proof
   strip_tac >>
   drule codegenSymOwnRelTheory.label_flow_ok_imp_label_flow_own_ok >> strip_tac >>
-  drule_all (REWRITE_RULE [sym_steps_mode_def] (Q.INST
-    [`allow_own` |-> `F`] symInstPhiOwnTheory.sym_phi_dead_cleanup_sim_mode)) >> simp[]
+  drule_all (o1_plain_steps symInstPhiOwnTheory.sym_phi_dead_cleanup_sim_mode_at) >> simp[]
 QED
 
 Theorem sym_phi_live_cleanup_sim:
@@ -128,8 +133,7 @@ Theorem sym_phi_live_cleanup_sim:
 Proof
   strip_tac >>
   drule codegenSymOwnRelTheory.label_flow_ok_imp_label_flow_own_ok >> strip_tac >>
-  drule_all (REWRITE_RULE [sym_steps_mode_def] (Q.INST
-    [`allow_own` |-> `F`] symInstPhiOwnTheory.sym_phi_live_cleanup_sim_mode)) >> simp[]
+  drule_all (o1_plain_steps symInstPhiOwnTheory.sym_phi_live_cleanup_sim_mode_at) >> simp[]
 QED
 
 Theorem sym_phi_plan_sim:
@@ -150,8 +154,7 @@ Theorem sym_phi_plan_sim:
 Proof
   strip_tac >>
   drule codegenSymOwnRelTheory.label_flow_ok_imp_label_flow_own_ok >> strip_tac >>
-  drule_all (REWRITE_RULE [sym_steps_mode_def] (Q.INST
-    [`allow_own` |-> `F`] symInstPhiOwnTheory.sym_phi_plan_sim_mode)) >> simp[]
+  drule_all (o1_plain_steps symInstPhiOwnTheory.sym_phi_plan_sim_mode_at) >> simp[]
 QED
 
 Theorem sym_assign_postfix_sim:
@@ -176,8 +179,7 @@ Theorem sym_assign_postfix_sim:
     ss'.sym_base.as_pc = ss.sym_base.as_pc + LENGTH (execute_plan initial_fmp (pops ++ opts)) /\
     (!b. ~R b ==> FLOOKUP ss'.sym_mem_labels b = FLOOKUP ss.sym_mem_labels b)
 Proof
-  MATCH_ACCEPT_TAC (REWRITE_RULE [sym_steps_mode_def] (Q.INST
-    [`allow_own` |-> `F`] symInstAssignOwnTheory.sym_assign_postfix_sim_mode))
+  MATCH_ACCEPT_TAC (o1_plain_steps symInstAssignOwnTheory.sym_assign_postfix_sim_mode_at)
 QED
 
 Theorem sym_assign_plan_sim:
@@ -219,8 +221,7 @@ Theorem sym_assign_plan_sim:
     (!b. ~(r.sr_spill_base <= b /\ b < r.sr_spill_end) ==>
       FLOOKUP ss'.sym_mem_labels b = FLOOKUP ss.sym_mem_labels b)
 Proof
-  MATCH_ACCEPT_TAC (REWRITE_RULE [sym_steps_mode_def] (Q.INST
-    [`allow_own` |-> `F`] symInstAssignOwnTheory.sym_assign_plan_sim_mode))
+  MATCH_ACCEPT_TAC (o1_plain_steps symInstAssignOwnTheory.sym_assign_plan_sim_mode_at)
 QED
 
 (* Caller boundary for the singleton ASSIGN preparation. *)
@@ -451,6 +452,11 @@ Proof
   drule_all generate_phi_plan_ops_region_confined >> simp[]
 QED
 
+Theorem sym_prepared_prefix_endpoint_mode_conditional[local] =
+  PURE_REWRITE_RULE [codegenSymO2ModeTheory.sym_steps_mode_at_o1]
+    (Q.INST [`sh` |-> `ShapeO1`, `o2pc` |-> `build_offset_to_pc p`]
+      symInstPrefixOwnTheory.sym_prepared_prefix_endpoint_mode_conditional_at)
+
 Theorem sym_prepared_prefix_endpoint:
   asm_static_wf p /\ asm_sym_rel p env cs ss /\
   cs.as_stack = top ++ rest /\
@@ -464,9 +470,14 @@ Proof
     (Q.INST [`allow_own` |-> `F`,
       `lo` |-> `SND (compute_label_offsets p)`,
       `code_ok` |-> `asm_data_env_ok p env`]
-      symInstPrefixOwnTheory.sym_prepared_prefix_endpoint_mode_conditional)) >>
+      sym_prepared_prefix_endpoint_mode_conditional)) >>
   simp[] >> metis_tac[asm_sym_steps_lockstep]
 QED
+
+Theorem sym_prepared_emit_localize_maps_core[local] =
+  PURE_REWRITE_RULE [codegenSymRelTheory.sym_kinds_ok_at_o1]
+    (Q.INST [`sh` |-> `ShapeO1`]
+      symInstLocalizeCoreTheory.sym_prepared_emit_localize_maps_core_at)
 
 Theorem sym_prepared_emit_localize:
   asm_sym_rel p env (cs with as_stack := cs.as_stack ++ rest) ss /\
@@ -480,8 +491,15 @@ Proof
   MATCH_ACCEPT_TAC (REWRITE_RULE [asmSymBridgeTheory.asm_sym_rel_core_canonical] (Q.INST
     [`lo` |-> `SND (compute_label_offsets p)`,
      `operand_lo` |-> `lo`, `code_ok` |-> `asm_data_env_ok p env`]
-    symInstLocalizeCoreTheory.sym_prepared_emit_localize_maps_core))
+    sym_prepared_emit_localize_maps_core))
 QED
+
+Theorem sym_named_inst_symbolic_run_mode_core[local] =
+  PURE_REWRITE_RULE [codegenSymO2ModeTheory.sym_steps_mode_at_o1,
+    codegenSymRelTheory.sym_kinds_ok_at_o1,
+    o2UnitShapeDefsTheory.fn_shape_ok_at_o1]
+    (Q.INST [`sh` |-> `ShapeO1`]
+      symInstNamedOwnTheory.sym_named_inst_symbolic_run_mode_core_at)
 
 Theorem sym_named_inst_symbolic_run:
   !fuel ctx cp lo o2pc prog liveness dfg cfg fn inst next_liveness
@@ -567,7 +585,7 @@ Proof
   simp[NoAsms, sym_frame_inv_def] >> strip_tac >>
   gen_tac >> strip_tac >>
   drule_at (Pat `fn_frame_inv _ _ _ _ _ _ _ _ _ _`)
-    symInstNamedOwnTheory.sym_named_inst_symbolic_run_mode_core >>
+    sym_named_inst_symbolic_run_mode_core >>
   disch_then (drule_at (Pat `generate_inst_plan _ _ _ _ _ _ _ _ _ _ = _`)) >>
   disch_then (drule_at (Pat `sym_kinds_ok _ _ _ _ _ _`)) >>
   disch_then (qspecl_then [`F`, `ARB`, `asm_data_env_ok prog env`] mp_tac) >>
@@ -597,6 +615,14 @@ Proof
           simp[]) >>
       gvs[] >> metis_tac[label_flow_ok_def]) >> simp[]
 QED
+
+Theorem sym_selected_prefix_paired_mode_conditional[local] =
+  PURE_REWRITE_RULE [codegenSymO2ModeTheory.sym_steps_mode_at_o1,
+    codegenSymRelTheory.sym_kinds_ok_at_o1,
+    o2UnitShapeDefsTheory.fn_shape_ok_at_o1, GSYM
+    codegenSymStaticAtTheory.asm_static_wf_iff_tbl]
+    (Q.INST [`sh` |-> `ShapeO1`, `o2pc` |-> `build_offset_to_pc p`]
+      symInstPrefixOwnTheory.sym_selected_prefix_paired_mode_conditional_at)
 
 (* Paired preparation keeps the exact-height concrete stack local. *)
 Theorem sym_selected_prefix_paired:
@@ -646,17 +672,26 @@ Theorem sym_selected_prefix_paired:
     LIST_REL (\sv w. sval_conc lo sv = SOME w) srest rest /\
     LENGTH localtop = LENGTH mid.as_stack
 Proof
-  strip_tac >> qpat_x_assum `lo = _` SUBST_ALL_TAC >>
+  strip_tac >>
+  `asm_static_wf_tbl p` by fs[codegenSymStaticAtTheory.asm_static_wf_iff_tbl] >> qpat_x_assum `lo = _` SUBST_ALL_TAC >>
   irule (REWRITE_RULE [sym_steps_mode_def, asmSymBridgeTheory.asm_sym_rel_core_canonical]
     (Q.INST [`allow_own` |-> `F`,
       `lo` |-> `SND (compute_label_offsets p)`,
       `code_ok` |-> `asm_data_env_ok p env`]
-      symInstPrefixOwnTheory.sym_selected_prefix_paired_mode_conditional)) >>
+      sym_selected_prefix_paired_mode_conditional)) >>
   simp[] >> conj_tac
   >- (rpt strip_tac >> drule_all asm_sym_steps_lockstep >> simp[]) >>
   qexistsl [`nl`, `opc`, `operands`, `prepared`, `ps`, `r`] >>
   gvs[listTheory.EVERY_MEM] >> metis_tac[]
 QED
+
+Theorem sym_frame_suffix_compose_mode_core[local] =
+  PURE_REWRITE_RULE [codegenSymRelTheory.asm_sym_rel_own_at_o1,
+    codegenSymO2ModeTheory.sym_steps_mode_at_o1,
+    codegenSymRelTheory.sym_kinds_ok_at_o1, GSYM
+    codegenSymRelTheory.sym_frame_inv_own_o1_def]
+    (Q.INST [`sh` |-> `ShapeO1`]
+      symInstPrefixPairOwnTheory.sym_frame_suffix_compose_mode_core_at)
 
 Theorem sym_frame_suffix_compose:
   sym_frame_inv p env ctx cplan fn ret srest labs0 ps cs ss /\
@@ -671,9 +706,19 @@ Theorem sym_frame_suffix_compose:
 Proof
   simp[sym_frame_inv_def] >> strip_tac >>
   drule_all (REWRITE_RULE [sym_steps_mode_def] (Q.INST
-    [`allow_own` |-> `F`] symInstPrefixPairOwnTheory.sym_frame_suffix_compose_mode_core)) >>
+    [`allow_own` |-> `F`] sym_frame_suffix_compose_mode_core)) >>
   simp[]
 QED
+
+Theorem sym_log_prepared_suffix_mode_core[local] =
+  PURE_REWRITE_RULE [codegenSymO2ModeTheory.sym_steps_mode_at_o1,
+    codegenSymRelTheory.sym_kinds_ok_at_o1,
+    o2UnitShapeDefsTheory.fn_shape_ok_at_o1,
+    codegenSymO2RelTheory.label_flow_own_ok_at_o1, GSYM
+    codegenSymStaticAtTheory.asm_static_wf_iff_tbl, TypeBase.distinct_of
+    ``:shape_level``, COND_CLAUSES, AND_CLAUSES, REFL_CLAUSE]
+    (Q.INST [`sh` |-> `ShapeO1`, `o2pc` |-> `build_offset_to_pc p`]
+      symInstLogOwnTheory.sym_log_prepared_suffix_mode_core_at)
 
 Theorem sym_log_prepared_suffix:
   inst.inst_opcode = LOG /\ inst.inst_operands = Lit tc :: selected /\
@@ -705,13 +750,24 @@ Theorem sym_log_prepared_suffix:
     sym_kinds_ok cplan fn ret stail (release_dead_spills nl qs) full
 Proof
   strip_tac >>
+  `asm_static_wf_tbl p` by fs[codegenSymStaticAtTheory.asm_static_wf_iff_tbl] >>
   irule (REWRITE_RULE [sym_steps_mode_def, asmSymBridgeTheory.asm_sym_rel_core_canonical]
     (Q.INST [`allow_own` |-> `F`, `slo` |-> `SND (compute_label_offsets p)`,
       `code_ok` |-> `asm_data_env_ok p env`]
-      symInstLogOwnTheory.sym_log_prepared_suffix_mode_core)) >>
+      sym_log_prepared_suffix_mode_core)) >>
   conj_tac >- (rpt strip_tac >> drule_all sym_single_step_replay_safe >> simp[]) >>
   metis_tac[]
 QED
+
+Theorem sym_log_prepared_run_mode_core[local] =
+  PURE_REWRITE_RULE [codegenSymO2ModeTheory.sym_steps_mode_at_o1,
+    codegenSymRelTheory.sym_kinds_ok_at_o1,
+    o2UnitShapeDefsTheory.fn_shape_ok_at_o1,
+    codegenSymO2RelTheory.label_flow_own_ok_at_o1, GSYM
+    codegenSymStaticAtTheory.asm_static_wf_iff_tbl, TypeBase.distinct_of
+    ``:shape_level``, COND_CLAUSES, AND_CLAUSES, REFL_CLAUSE]
+    (Q.INST [`sh` |-> `ShapeO1`, `o2pc` |-> `build_offset_to_pc p`]
+      symInstLogOwnTheory.sym_log_prepared_run_mode_core_at)
 
 (* Successful source execution supplies the raw, pre-release LOG endpoint. *)
 Theorem sym_log_prepared_run:
@@ -746,13 +802,24 @@ Theorem sym_log_prepared_run:
     sym_kinds_ok cplan fn ret stail qs full
 Proof
   strip_tac >>
+  `asm_static_wf_tbl p` by fs[codegenSymStaticAtTheory.asm_static_wf_iff_tbl] >>
   irule (REWRITE_RULE [sym_steps_mode_def, asmSymBridgeTheory.asm_sym_rel_core_canonical]
     (Q.INST [`allow_own` |-> `F`, `slo` |-> `SND (compute_label_offsets p)`,
       `code_ok` |-> `asm_data_env_ok p env`]
-      symInstLogOwnTheory.sym_log_prepared_run_mode_core)) >>
+      sym_log_prepared_run_mode_core)) >>
   conj_tac >- (rpt strip_tac >> drule_all sym_single_step_replay_safe >> simp[]) >>
   metis_tac[]
 QED
+
+Theorem sym_log_inst_symbolic_run_mode_core[local] =
+  PURE_REWRITE_RULE [codegenSymO2ModeTheory.sym_steps_mode_at_o1,
+    codegenSymRelTheory.sym_kinds_ok_at_o1,
+    o2UnitShapeDefsTheory.fn_shape_ok_at_o1,
+    codegenSymO2RelTheory.label_flow_own_ok_at_o1, GSYM
+    codegenSymStaticAtTheory.asm_static_wf_iff_tbl, TypeBase.distinct_of
+    ``:shape_level``, COND_CLAUSES, AND_CLAUSES, REFL_CLAUSE]
+    (Q.INST [`sh` |-> `ShapeO1`, `o2pc` |-> `build_offset_to_pc prog`]
+      symInstLogOwnTheory.sym_log_inst_symbolic_run_mode_core_at)
 
 Theorem sym_log_inst_symbolic_run:
   lo = SND (compute_label_offsets prog) /\
@@ -795,13 +862,14 @@ Theorem sym_log_inst_symbolic_run:
       FLOOKUP final.sym_mem_labels b = FLOOKUP labs0 b)
 Proof
   strip_tac >>
+  `asm_static_wf_tbl prog` by fs[codegenSymStaticAtTheory.asm_static_wf_iff_tbl] >>
   qpat_x_assum `lo = _` SUBST_ALL_TAC >>
   qpat_x_assum `sym_frame_inv _ _ _ _ _ _ _ _ _ _ _` mp_tac >>
   simp[NoAsms, sym_frame_inv_def] >> strip_tac >>
   irule (REWRITE_RULE [sym_steps_mode_def, asmSymBridgeTheory.asm_sym_rel_core_canonical]
     (Q.INST [`allow_own` |-> `F`, `lo` |-> `SND (compute_label_offsets prog)`,
       `code_ok` |-> `asm_data_env_ok prog env`]
-      symInstLogOwnTheory.sym_log_inst_symbolic_run_mode_core)) >>
+      sym_log_inst_symbolic_run_mode_core)) >>
   conj_tac >- (rpt strip_tac >> drule_all sym_single_step_replay_safe >> simp[]) >>
   conj_tac >- (rpt strip_tac >> drule_all asm_sym_steps_lockstep >> simp[]) >>
   simp[] >> conj_tac >- (qexists `r` >> simp[]) >>
@@ -809,6 +877,14 @@ Proof
     `nl`, `ps`, `ra`, `rest`, `sb`, `selected`, `tc`, `term`, `vs`, `vsout`] >>
   gvs[listTheory.EVERY_MEM] >> metis_tac[]
 QED
+
+Theorem sym_assertion_prepared_run_mode_core[local] =
+  PURE_REWRITE_RULE [codegenSymO2ModeTheory.sym_steps_mode_at_o1,
+    codegenSymRelTheory.sym_kinds_ok_at_o1,
+    o2UnitShapeDefsTheory.fn_shape_ok_at_o1,
+    codegenSymO2RelTheory.label_flow_own_ok_at_o1, REFL_CLAUSE, AND_CLAUSES]
+    (Q.INST [`sh` |-> `ShapeO1`]
+      symInstAssertSuffixOwnTheory.sym_assertion_prepared_run_mode_core_at)
 
 (* Assertion success consumes one value; the caller suffix is untouched. *)
 Theorem sym_assert_prepared_run:
@@ -837,13 +913,21 @@ Proof
     localtop cs.as_stack` by gvs[asmSymBridgeTheory.asm_sym_rel_def] >>
   drule_at (Pat `step_inst _ _ _ _ = _`)
     (REWRITE_RULE [sym_steps_mode_def] (Q.INST [`allow_own` |-> `F`]
-      symInstAssertSuffixOwnTheory.sym_assertion_prepared_run_mode_core)) >>
+      sym_assertion_prepared_run_mode_core)) >>
   disch_then (drule_at (Pat `venom_asm_rel _ _ _ _`)) >>
   disch_then (drule_at (Pat `LIST_REL _ _ _`)) >>
   disch_then (drule_at (Pat `sym_kinds_ok _ _ _ [] _ _`)) >>
   disch_then (drule_at (Pat `sym_kinds_ok _ _ _ srest _ _`)) >>
   disch_then irule >> simp[]
 QED
+
+Theorem sym_assert_inst_symbolic_run_mode_core[local] =
+  PURE_REWRITE_RULE [codegenSymO2ModeTheory.sym_steps_mode_at_o1,
+    codegenSymRelTheory.sym_kinds_ok_at_o1,
+    o2UnitShapeDefsTheory.fn_shape_ok_at_o1,
+    codegenSymO2RelTheory.label_flow_own_ok_at_o1, REFL_CLAUSE, AND_CLAUSES]
+    (Q.INST [`sh` |-> `ShapeO1`, `o2pc` |-> `build_offset_to_pc prog`]
+      symInstAssertOwnTheory.sym_assert_inst_symbolic_run_mode_core_at)
 
 Theorem sym_assert_inst_symbolic_run:
   lo = SND (compute_label_offsets prog) /\
@@ -883,7 +967,8 @@ Theorem sym_assert_inst_symbolic_run:
     (!b. context_spill_byte cplan b /\ ~closure_spill_byte ctx cplan fn.fn_name b ==>
       FLOOKUP final.sym_mem_labels b = FLOOKUP labs0 b)
 Proof
-  strip_tac >> qpat_x_assum `lo = _` SUBST_ALL_TAC >>
+  strip_tac >>
+  `asm_static_wf_tbl prog` by fs[codegenSymStaticAtTheory.asm_static_wf_iff_tbl] >> qpat_x_assum `lo = _` SUBST_ALL_TAC >>
   qpat_x_assum `sym_frame_inv _ _ _ _ _ _ _ _ _ _ _` mp_tac >>
   simp[NoAsms, sym_frame_inv_def] >> strip_tac >>
   `!n cs ss ss'. asm_sym_rel prog env cs ss /\ sym_steps prog env n ss = SymOK ss' ==>
@@ -892,8 +977,16 @@ Proof
   drule_all (REWRITE_RULE [sym_steps_mode_def, asmSymBridgeTheory.asm_sym_rel_core_canonical]
     (Q.INST [`allow_own` |-> `F`, `lo` |-> `SND (compute_label_offsets prog)`,
       `code_ok` |-> `asm_data_env_ok prog env`]
-      symInstAssertOwnTheory.sym_assert_inst_symbolic_run_mode_core)) >> simp[]
+      sym_assert_inst_symbolic_run_mode_core)) >> simp[]
 QED
+
+Theorem sym_frame_selected_prefix_paired_mode_conditional[local] =
+  PURE_REWRITE_RULE [codegenSymO2ModeTheory.sym_steps_mode_at_o1,
+    codegenSymRelTheory.sym_kinds_ok_at_o1,
+    o2UnitShapeDefsTheory.fn_shape_ok_at_o1, GSYM
+    codegenSymStaticAtTheory.asm_static_wf_iff_tbl]
+    (Q.INST [`sh` |-> `ShapeO1`, `o2pc` |-> `build_offset_to_pc p`]
+      symInstPrefixOwnTheory.sym_frame_selected_prefix_paired_mode_conditional_at)
 
 (* Frame specialization of paired preparation; branch allocation facts remain explicit. *)
 Theorem sym_frame_selected_prefix_paired:
@@ -950,7 +1043,8 @@ Theorem sym_frame_selected_prefix_paired:
       final.ps_alloc.sa_next_offset <= final.ps_alloc.sa_spill_base)
       (source_memory_read_ranges inst (frame_view fn ra vs with vs_memory := cs.as_memory))
 Proof
-  strip_tac >> qpat_x_assum `lo = _` SUBST_ALL_TAC >>
+  strip_tac >>
+  `asm_static_wf_tbl p` by fs[codegenSymStaticAtTheory.asm_static_wf_iff_tbl] >> qpat_x_assum `lo = _` SUBST_ALL_TAC >>
   qpat_x_assum `sym_frame_inv _ _ _ _ _ _ _ _ _ _ _` mp_tac >>
   simp[NoAsms, sym_frame_inv_def] >> strip_tac >>
   `!n cs ss ss'. asm_sym_rel p env cs ss /\ sym_steps p env n ss = SymOK ss' ==>
@@ -959,7 +1053,7 @@ Proof
   drule_all (REWRITE_RULE [sym_steps_mode_def, asmSymBridgeTheory.asm_sym_rel_core_canonical]
     (Q.INST [`allow_own` |-> `F`, `lo` |-> `SND (compute_label_offsets p)`,
       `code_ok` |-> `asm_data_env_ok p env`]
-      symInstPrefixOwnTheory.sym_frame_selected_prefix_paired_mode_conditional)) >> simp[]
+      sym_frame_selected_prefix_paired_mode_conditional)) >> simp[]
 QED
 
 (* Both assertion templates execute three steps on their successful path. *)
@@ -995,8 +1089,16 @@ Proof
     localtop cs.as_stack` by gvs[asmSymBridgeTheory.asm_sym_rel_def] >>
   drule_all (REWRITE_RULE [sym_steps_mode_def] (Q.INST
     [`allow_own` |-> `F`]
-    symInstAssertSuffixOwnTheory.sym_assertion_prepared_run_mode_core)) >> simp[]
+    sym_assertion_prepared_run_mode_core)) >> simp[]
 QED
+
+Theorem sym_assert_unreachable_inst_symbolic_run_mode_core[local] =
+  PURE_REWRITE_RULE [codegenSymO2ModeTheory.sym_steps_mode_at_o1,
+    codegenSymRelTheory.sym_kinds_ok_at_o1,
+    o2UnitShapeDefsTheory.fn_shape_ok_at_o1,
+    codegenSymO2RelTheory.label_flow_own_ok_at_o1, REFL_CLAUSE, AND_CLAUSES]
+    (Q.INST [`sh` |-> `ShapeO1`, `o2pc` |-> `build_offset_to_pc prog`]
+      symInstAssertOwnTheory.sym_assert_unreachable_inst_symbolic_run_mode_core_at)
 
 Theorem sym_assert_unreachable_inst_symbolic_run:
   lo = SND (compute_label_offsets prog) /\
@@ -1036,7 +1138,8 @@ Theorem sym_assert_unreachable_inst_symbolic_run:
     (!b. context_spill_byte cplan b /\ ~closure_spill_byte ctx cplan fn.fn_name b ==>
       FLOOKUP final.sym_mem_labels b = FLOOKUP labs0 b)
 Proof
-  strip_tac >> qpat_x_assum `lo = _` SUBST_ALL_TAC >>
+  strip_tac >>
+  `asm_static_wf_tbl prog` by fs[codegenSymStaticAtTheory.asm_static_wf_iff_tbl] >> qpat_x_assum `lo = _` SUBST_ALL_TAC >>
   qpat_x_assum `sym_frame_inv _ _ _ _ _ _ _ _ _ _ _` mp_tac >>
   simp[NoAsms, sym_frame_inv_def] >> strip_tac >>
   `!n cs ss ss'. asm_sym_rel prog env cs ss /\ sym_steps prog env n ss = SymOK ss' ==>
@@ -1045,8 +1148,17 @@ Proof
   drule_all (REWRITE_RULE [sym_steps_mode_def, asmSymBridgeTheory.asm_sym_rel_core_canonical]
     (Q.INST [`allow_own` |-> `F`, `lo` |-> `SND (compute_label_offsets prog)`,
       `code_ok` |-> `asm_data_env_ok prog env`]
-      symInstAssertOwnTheory.sym_assert_unreachable_inst_symbolic_run_mode_core)) >> simp[]
+      sym_assert_unreachable_inst_symbolic_run_mode_core)) >> simp[]
 QED
+
+Theorem sym_istore_prepared_run_mode_core[local] =
+  PURE_REWRITE_RULE [codegenSymO2ModeTheory.sym_steps_mode_at_o1,
+    codegenSymRelTheory.sym_kinds_ok_at_o1,
+    codegenSymRelTheory.asm_sym_rel_own_at_o1,
+    o2UnitShapeDefsTheory.fn_shape_ok_at_o1,
+    codegenSymO2RelTheory.label_flow_own_ok_at_o1, REFL_CLAUSE, AND_CLAUSES]
+    (Q.INST [`sh` |-> `ShapeO1`]
+      symInstStoreInitOwnTheory.sym_istore_prepared_run_mode_core_at)
 
 Theorem sym_istore_prepared_run:
   inst.inst_opcode = ISTORE /\ inst.inst_operands = [dst; value] /\
@@ -1072,8 +1184,17 @@ Proof
   `LIST_REL (\sv w. sval_conc (SND (compute_label_offsets p)) sv = SOME w)
     localtop cs.as_stack` by gvs[asmSymBridgeTheory.asm_sym_rel_def] >>
   drule_all (REWRITE_RULE [sym_steps_mode_def] (Q.INST [`allow_own` |-> `F`]
-    symInstStoreInitOwnTheory.sym_istore_prepared_run_mode_core)) >> simp[]
+    sym_istore_prepared_run_mode_core)) >> simp[]
 QED
+
+Theorem sym_istore_inst_symbolic_run_mode_core[local] =
+  PURE_REWRITE_RULE [codegenSymO2ModeTheory.sym_steps_mode_at_o1,
+    codegenSymRelTheory.sym_kinds_ok_at_o1,
+    codegenSymRelTheory.asm_sym_rel_own_at_o1,
+    o2UnitShapeDefsTheory.fn_shape_ok_at_o1,
+    codegenSymO2RelTheory.label_flow_own_ok_at_o1, REFL_CLAUSE, AND_CLAUSES]
+    (Q.INST [`sh` |-> `ShapeO1`, `o2pc` |-> `build_offset_to_pc prog`]
+      symInstStoreInitOwnTheory.sym_istore_inst_symbolic_run_mode_core_at)
 
 Theorem sym_istore_inst_symbolic_run:
   lo = SND (compute_label_offsets prog) /\
@@ -1113,7 +1234,8 @@ Theorem sym_istore_inst_symbolic_run:
     (!b. context_spill_byte cplan b /\ ~closure_spill_byte ctx cplan fn.fn_name b ==>
       FLOOKUP final.sym_mem_labels b = FLOOKUP labs0 b)
 Proof
-  strip_tac >> qpat_x_assum `lo = _` SUBST_ALL_TAC >>
+  strip_tac >>
+  `asm_static_wf_tbl prog` by fs[codegenSymStaticAtTheory.asm_static_wf_iff_tbl] >> qpat_x_assum `lo = _` SUBST_ALL_TAC >>
   qpat_x_assum `sym_frame_inv _ _ _ _ _ _ _ _ _ _ _` mp_tac >>
   simp[NoAsms, sym_frame_inv_def] >> strip_tac >>
   `!n cs ss ss'. asm_sym_rel prog env cs ss /\ sym_steps prog env n ss = SymOK ss' ==>
@@ -1122,7 +1244,7 @@ Proof
   drule_all (REWRITE_RULE [sym_steps_mode_def, asmSymBridgeTheory.asm_sym_rel_core_canonical]
     (Q.INST [`allow_own` |-> `F`, `lo` |-> `SND (compute_label_offsets prog)`,
       `code_ok` |-> `asm_data_env_ok prog env`]
-      symInstStoreInitOwnTheory.sym_istore_inst_symbolic_run_mode_core)) >> simp[]
+      sym_istore_inst_symbolic_run_mode_core)) >> simp[]
 QED
 
 Theorem sym_initial_fmp_generated_cleanup:
@@ -1190,6 +1312,15 @@ Proof
   simp[]
 QED
 
+Theorem sym_initial_fmp_inst_symbolic_run_mode_core[local] =
+  PURE_REWRITE_RULE [codegenSymO2ModeTheory.sym_steps_mode_at_o1,
+    codegenSymRelTheory.sym_kinds_ok_at_o1,
+    codegenSymRelTheory.asm_sym_rel_own_at_o1,
+    o2UnitShapeDefsTheory.fn_shape_ok_at_o1,
+    codegenSymO2RelTheory.label_flow_own_ok_at_o1, REFL_CLAUSE, AND_CLAUSES]
+    (Q.INST [`sh` |-> `ShapeO1`, `o2pc` |-> `build_offset_to_pc prog`]
+      symInstStoreInitOwnTheory.sym_initial_fmp_inst_symbolic_run_mode_core_at)
+
 Theorem sym_initial_fmp_inst_symbolic_run:
   inst.inst_opcode = INITIAL_FMP /\ inst.inst_operands = [] /\ inst.inst_outputs = [x] /\
   generated_plan_state_wf_marked sb ps /\ codegen_ready_fn fn /\ MEM inst (fn_insts fn) /\
@@ -1221,8 +1352,17 @@ Proof
   drule_all (REWRITE_RULE [sym_steps_mode_def] (Q.INST
     [`allow_own` |-> `F`, `B` |-> `asm_sym_rel prog env`,
      `lo` |-> `SND (compute_label_offsets prog)`]
-      symInstStoreInitOwnTheory.sym_initial_fmp_inst_symbolic_run_mode_core)) >> simp[]
+      sym_initial_fmp_inst_symbolic_run_mode_core)) >> simp[]
 QED
+
+Theorem sym_bump_prepared_local_emit_mode_core[local] =
+  PURE_REWRITE_RULE [codegenSymO2ModeTheory.sym_steps_mode_at_o1,
+    codegenSymRelTheory.sym_kinds_ok_at_o1,
+    codegenSymRelTheory.asm_sym_rel_own_at_o1,
+    o2UnitShapeDefsTheory.fn_shape_ok_at_o1,
+    codegenSymO2RelTheory.label_flow_own_ok_at_o1, REFL_CLAUSE, AND_CLAUSES]
+    (Q.INST [`sh` |-> `ShapeO1`, `o2pc` |-> `build_offset_to_pc p`]
+      symInstStoreInitOwnTheory.sym_bump_prepared_local_emit_mode_core_at)
 
 (* Prepared BUMP is a local two-step emission; caller framing is separate. *)
 Theorem sym_bump_prepared_local_emit:
@@ -1262,5 +1402,5 @@ Proof
   drule_all (REWRITE_RULE [sym_steps_mode_def] (Q.INST
     [`allow_own` |-> `F`, `R` |-> `asm_sym_rel p env`,
      `lo` |-> `SND (compute_label_offsets p)`]
-      symInstStoreInitOwnTheory.sym_bump_prepared_local_emit_mode_core)) >> simp[]
+      sym_bump_prepared_local_emit_mode_core)) >> simp[]
 QED

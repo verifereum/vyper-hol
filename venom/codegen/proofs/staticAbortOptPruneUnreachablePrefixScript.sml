@@ -113,7 +113,7 @@ Proof
     a.sym_base.as_pc <> LENGTH pre + 1`
     by (rpt strip_tac >>
         qspecl_then [`m`, `s`, `a`] mp_tac
-          (Q.INST [`dead` |-> `[x]`, `term` |-> `t`]
+          (Q.INST [`dead_ops` |-> `[x]`, `term` |-> `t`]
             protected_prefix_excludes_dead_run_mode) >> asm "source_code" (fn th => fs[th])) >>
   conj_tac >- metis_tac[] >>
   qabbrev_tac `r = (\i:num. if i < LENGTH pre + 1 then i else i-1)` >>

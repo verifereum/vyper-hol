@@ -16,17 +16,17 @@ Proof
 QED
 
 Theorem sym_kinds_ok_poke_exchange:
-  sym_kinds_ok cplan fn ret srest ps ss /\
+  sym_kinds_ok_at sh cplan fn ret srest ps ss /\
   a < LENGTH ps.ps_stack /\ b < LENGTH ps.ps_stack /\
   stack_peek a ps.ps_stack = op /\
   operand_equiv dfg op (stack_peek b ps.ps_stack) /\
-  dfg = dfg_build_function fn /\ ssa_form fn /\ fn_shape_ok fn ==>
-  sym_kinds_ok cplan fn ret srest
+  dfg = dfg_build_function fn /\ ssa_form fn /\ fn_shape_ok_at sh fn ==>
+  sym_kinds_ok_at sh cplan fn ret srest
     (ps with ps_stack := stack_poke b op
       (stack_poke a (stack_peek b ps.ps_stack) ps.ps_stack)) ss
 Proof
-  rw[codegenSymRelTheory.sym_kinds_ok_def] >> qexists `top` >>
-  simp[LIST_REL_stack_poke_exchange, op_kind_ok_operand_equiv]
+  rw[codegenSymRelTheory.sym_kinds_ok_at_def] >> qexists `top` >>
+  simp[LIST_REL_stack_poke_exchange, op_kind_ok_operand_equiv_at]
 QED
 
 Theorem reorder_restore_alternatives[local]:
@@ -55,10 +55,10 @@ Theorem sym_reorder_restore_run[local]:
        SOME off => do_restore op ps | NONE => ([],ps))) = (ops,out) /\
   EVERY (\s. case s of SOSpill off => off < dimword(:256)
     | SORestore off => off < dimword(:256) | _ => T) ops /\
-  sym_kinds_ok cplan fn ret srest ps ss /\
+  sym_kinds_ok_at sh cplan fn ret srest ps ss /\
   asm_block_at p ss.sym_base.as_pc (execute_plan initial_fmp ops) ==>
   ?last. sym_steps p env (LENGTH (execute_plan initial_fmp ops)) ss = SymOK last /\
-    sym_kinds_ok cplan fn ret srest out last /\
+    sym_kinds_ok_at sh cplan fn ret srest out last /\
     last.sym_base.as_pc = ss.sym_base.as_pc + LENGTH (execute_plan initial_fmp ops) /\
     (!b. ~(r.sr_spill_base <= b /\ b < r.sr_spill_end) ==>
       FLOOKUP last.sym_mem_labels b = FLOOKUP ss.sym_mem_labels b)
@@ -94,12 +94,12 @@ Theorem sym_reorder_restore:
     | SORestore off => off < dimword(:256) | _ => T) ops /\
   MEM r cplan.cp_regions /\ r.sr_spill_base <= ps.ps_alloc.sa_spill_base /\
   out.ps_alloc.sa_next_offset <= r.sr_spill_end /\
-  sym_kinds_ok cplan fn ret srest ps ss /\
+  sym_kinds_ok_at sh cplan fn ret srest ps ss /\
   asm_block_at p ss.sym_base.as_pc (execute_plan initial_fmp ops) ==>
   residual_budget_wf_marked spillbase pending out /\
   LENGTH pending <= LENGTH out.ps_stack /\
   ?last. sym_steps p env (LENGTH (execute_plan initial_fmp ops)) ss = SymOK last /\
-    sym_kinds_ok cplan fn ret srest out last /\
+    sym_kinds_ok_at sh cplan fn ret srest out last /\
     last.sym_base.as_pc = ss.sym_base.as_pc + LENGTH (execute_plan initial_fmp ops) /\
     (!b. ~(r.sr_spill_base <= b /\ b < r.sr_spill_end) ==>
       FLOOKUP last.sym_mem_labels b = FLOOKUP ss.sym_mem_labels b)
@@ -130,10 +130,10 @@ Theorem sym_reorder_reduce_run[local]:
     | SORestore off => off < dimword(:256) | _ => T) ops /\
   MEM r cplan.cp_regions /\ r.sr_spill_base <= ps.ps_alloc.sa_spill_base /\
   out.ps_alloc.sa_next_offset <= r.sr_spill_end /\
-  sym_kinds_ok cplan fn ret srest ps ss /\
+  sym_kinds_ok_at sh cplan fn ret srest ps ss /\
   asm_block_at p ss.sym_base.as_pc (execute_plan initial_fmp ops) ==>
   ?last. sym_steps p env (LENGTH (execute_plan initial_fmp ops)) ss = SymOK last /\
-    sym_kinds_ok cplan fn ret srest out last /\
+    sym_kinds_ok_at sh cplan fn ret srest out last /\
     last.sym_base.as_pc = ss.sym_base.as_pc + LENGTH (execute_plan initial_fmp ops) /\
     (!b. ~(r.sr_spill_base <= b /\ b < r.sr_spill_end) ==>
       FLOOKUP last.sym_mem_labels b = FLOOKUP ss.sym_mem_labels b)
@@ -175,13 +175,13 @@ QED
 Theorem sym_plan_frame_compose[local]:
   sym_steps p env (LENGTH (execute_plan initial_fmp xs)) ss = SymOK mid /\
   sym_steps p env (LENGTH (execute_plan initial_fmp ys)) mid = SymOK last /\
-  sym_kinds_ok cplan fn ret srest out last /\
+  sym_kinds_ok_at sh cplan fn ret srest out last /\
   mid.sym_base.as_pc = ss.sym_base.as_pc + LENGTH (execute_plan initial_fmp xs) /\
   last.sym_base.as_pc = mid.sym_base.as_pc + LENGTH (execute_plan initial_fmp ys) /\
   (!b. ~P b ==> FLOOKUP mid.sym_mem_labels b = FLOOKUP ss.sym_mem_labels b) /\
   (!b. ~P b ==> FLOOKUP last.sym_mem_labels b = FLOOKUP mid.sym_mem_labels b) ==>
   sym_steps p env (LENGTH (execute_plan initial_fmp (xs ++ ys))) ss = SymOK last /\
-  sym_kinds_ok cplan fn ret srest out last /\
+  sym_kinds_ok_at sh cplan fn ret srest out last /\
   last.sym_base.as_pc = ss.sym_base.as_pc + LENGTH (execute_plan initial_fmp (xs ++ ys)) /\
   (!b. ~P b ==> FLOOKUP last.sym_mem_labels b = FLOOKUP ss.sym_mem_labels b)
 Proof
@@ -196,7 +196,7 @@ val compose_plan_frame_tac =
 
 Theorem sym_reorder_prepare_finish[local]:
   sym_steps p env (LENGTH (execute_plan initial_fmp rops)) ss = SymOK mid /\
-  sym_kinds_ok cplan fn ret srest ps1 mid /\
+  sym_kinds_ok_at sh cplan fn ret srest ps1 mid /\
   mid.sym_base.as_pc = ss.sym_base.as_pc + LENGTH (execute_plan initial_fmp rops) /\
   (!b. ~(r.sr_spill_base <= b /\ b < r.sr_spill_end) ==>
     FLOOKUP mid.sym_mem_labels b = FLOOKUP ss.sym_mem_labels b) /\
@@ -210,7 +210,7 @@ Theorem sym_reorder_prepare_finish[local]:
   ps2.ps_alloc.sa_next_offset <= r.sr_spill_end /\
   asm_block_at p mid.sym_base.as_pc (execute_plan initial_fmp dops) ==>
   ?last. sym_steps p env (LENGTH (execute_plan initial_fmp (rops ++ dops))) ss = SymOK last /\
-    sym_kinds_ok cplan fn ret srest ps2 last /\
+    sym_kinds_ok_at sh cplan fn ret srest ps2 last /\
     last.sym_base.as_pc = ss.sym_base.as_pc + LENGTH (execute_plan initial_fmp (rops ++ dops)) /\
     (!b. ~(r.sr_spill_base <= b /\ b < r.sr_spill_end) ==>
       FLOOKUP last.sym_mem_labels b = FLOOKUP ss.sym_mem_labels b)
@@ -239,12 +239,12 @@ Theorem sym_reorder_prepare_run[local]:
     | SORestore off => off < dimword(:256) | _ => T) dops /\
   MEM r cplan.cp_regions /\ r.sr_spill_base <= ps1.ps_alloc.sa_spill_base /\
   ps2.ps_alloc.sa_next_offset <= r.sr_spill_end /\
-  sym_kinds_ok cplan fn ret srest ps ss /\
+  sym_kinds_ok_at sh cplan fn ret srest ps ss /\
   asm_block_at p ss.sym_base.as_pc (execute_plan initial_fmp rops) /\
   asm_block_at p (ss.sym_base.as_pc + LENGTH (execute_plan initial_fmp rops))
     (execute_plan initial_fmp dops) ==>
   ?last. sym_steps p env (LENGTH (execute_plan initial_fmp (rops ++ dops))) ss = SymOK last /\
-    sym_kinds_ok cplan fn ret srest ps2 last /\
+    sym_kinds_ok_at sh cplan fn ret srest ps2 last /\
     last.sym_base.as_pc = ss.sym_base.as_pc + LENGTH (execute_plan initial_fmp (rops ++ dops)) /\
     (!b. ~(r.sr_spill_base <= b /\ b < r.sr_spill_end) ==>
       FLOOKUP last.sym_mem_labels b = FLOOKUP ss.sym_mem_labels b)
@@ -275,10 +275,10 @@ Theorem sym_reorder_prepare:
     | SORestore off => off < dimword(:256) | _ => T) (rops ++ dops) /\
   MEM r cplan.cp_regions /\ r.sr_spill_base <= ps.ps_alloc.sa_spill_base /\
   ps2.ps_alloc.sa_next_offset <= r.sr_spill_end /\
-  sym_kinds_ok cplan fn ret srest ps ss /\
+  sym_kinds_ok_at sh cplan fn ret srest ps ss /\
   asm_block_at p ss.sym_base.as_pc (execute_plan initial_fmp (rops ++ dops)) ==>
   ?last. sym_steps p env (LENGTH (execute_plan initial_fmp (rops ++ dops))) ss = SymOK last /\
-    sym_kinds_ok cplan fn ret srest ps2 last /\
+    sym_kinds_ok_at sh cplan fn ret srest ps2 last /\
     last.sym_base.as_pc = ss.sym_base.as_pc + LENGTH (execute_plan initial_fmp (rops ++ dops)) /\
     (!b. ~(r.sr_spill_base <= b /\ b < r.sr_spill_end) ==>
       FLOOKUP last.sym_mem_labels b = FLOOKUP ss.sym_mem_labels b)
@@ -329,22 +329,22 @@ Theorem sym_two_swaps:
   out.ps_alloc.sa_next_offset <= r.sr_spill_end /\
   EVERY (\s. case s of SOSpill off => off < dimword(:256)
     | SORestore off => off < dimword(:256) | _ => T) (ops1 ++ ops2) /\
-  sym_kinds_ok cplan fn ret srest ps ss /\
+  sym_kinds_ok_at sh cplan fn ret srest ps ss /\
   asm_block_at p ss.sym_base.as_pc (execute_plan initial_fmp (ops1 ++ ops2)) ==>
   ?last. sym_steps p env (LENGTH (execute_plan initial_fmp (ops1 ++ ops2))) ss = SymOK last /\
-    sym_kinds_ok cplan fn ret srest out last /\
+    sym_kinds_ok_at sh cplan fn ret srest out last /\
     last.sym_base.as_pc = ss.sym_base.as_pc + LENGTH (execute_plan initial_fmp (ops1 ++ ops2)) /\
     (!b. ~(r.sr_spill_base <= b /\ b < r.sr_spill_end) ==>
       FLOOKUP last.sym_mem_labels b = FLOOKUP ss.sym_mem_labels b)
 Proof
   strip_tac >> drule_all_then strip_assume_tac reorder_two_swaps_structure >>
   pure_rewrite_tac[stackOpSimTheory.execute_plan_append, LENGTH_APPEND] >>
-  ho_match_mp_tac (Q.INST [`Q` |-> `sym_kinds_ok cplan fn ret srest ps1`]
+  ho_match_mp_tac (Q.INST [`Q` |-> `sym_kinds_ok_at sh cplan fn ret srest ps1`]
     sym_steps_frame_bind) >> conj_tac
   >- (gvs[stackOpSimTheory.execute_plan_append,
         stackOpSimTheory.asm_block_at_append, EVERY_APPEND] >>
-      drule_all_then mp_tac sym_do_swap >> simp[]) >>
-  rpt strip_tac >> irule sym_do_swap >>
+      drule_all_then mp_tac sym_do_swap_at >> simp[]) >>
+  rpt strip_tac >> irule sym_do_swap_at >>
   gvs[SF SFY_ss, stackOpSimTheory.execute_plan_append,
     stackOpSimTheory.asm_block_at_append, EVERY_APPEND]
 QED
@@ -387,9 +387,9 @@ QED
 Theorem sym_reorder_place:
   f < LENGTH ps.ps_stack /\
   spill_alloc_layout_wf ps.ps_alloc ps.ps_spilled /\
-  dfg = dfg_build_function fn /\ ssa_form fn /\ fn_shape_ok fn /\
+  dfg = dfg_build_function fn /\ ssa_form fn /\ fn_shape_ok_at sh fn /\
   MEM r cplan.cp_regions /\ r.sr_spill_base <= ps.ps_alloc.sa_spill_base /\
-  sym_kinds_ok cplan fn ret srest ps ss /\
+  sym_kinds_ok_at sh cplan fn ret srest ps ss /\
   (case stack_get_unfixed_depth op f n ps.ps_stack of
      NONE => ([],ps)
    | SOME d =>
@@ -409,7 +409,7 @@ Theorem sym_reorder_place:
     | SORestore off => off < dimword(:256) | _ => T) ops /\
   asm_block_at p ss.sym_base.as_pc (execute_plan initial_fmp ops) ==>
   ?last. sym_steps p env (LENGTH (execute_plan initial_fmp ops)) ss = SymOK last /\
-    sym_kinds_ok cplan fn ret srest out last /\
+    sym_kinds_ok_at sh cplan fn ret srest out last /\
     last.sym_base.as_pc = ss.sym_base.as_pc + LENGTH (execute_plan initial_fmp ops) /\
     (!b. ~(r.sr_spill_base <= b /\ b < r.sr_spill_end) ==>
       FLOOKUP last.sym_mem_labels b = FLOOKUP ss.sym_mem_labels b)
@@ -611,9 +611,9 @@ Theorem sym_reorder_prepare_place[local]:
   spill_alloc_layout_wf ps2.ps_alloc ps2.ps_spilled /\
   r.sr_spill_base <= ps2.ps_alloc.sa_spill_base /\
   ps2.ps_alloc.sa_next_offset <= r.sr_spill_end /\
-  dfg = dfg_build_function fn /\ ssa_form fn /\ fn_shape_ok fn /\
+  dfg = dfg_build_function fn /\ ssa_form fn /\ fn_shape_ok_at sh fn /\
   MEM r cplan.cp_regions /\ r.sr_spill_base <= ps.ps_alloc.sa_spill_base /\
-  sym_kinds_ok cplan fn ret srest ps ss /\
+  sym_kinds_ok_at sh cplan fn ret srest ps ss /\
   (case stack_get_unfixed_depth op f (LENGTH pending) ps2.ps_stack of
      NONE => ([],ps2)
    | SOME d =>
@@ -631,7 +631,7 @@ Theorem sym_reorder_prepare_place[local]:
     | SORestore off => off < dimword(:256) | _ => T) ((rops ++ dops) ++ suffix) /\
   asm_block_at p ss.sym_base.as_pc (execute_plan initial_fmp ((rops ++ dops) ++ suffix)) ==>
   ?last. sym_steps p env (LENGTH (execute_plan initial_fmp ((rops ++ dops) ++ suffix))) ss = SymOK last /\
-    sym_kinds_ok cplan fn ret srest out last /\
+    sym_kinds_ok_at sh cplan fn ret srest out last /\
     last.sym_base.as_pc = ss.sym_base.as_pc + LENGTH (execute_plan initial_fmp ((rops ++ dops) ++ suffix)) /\
     (!b. ~(r.sr_spill_base <= b /\ b < r.sr_spill_end) ==>
       FLOOKUP last.sym_mem_labels b = FLOOKUP ss.sym_mem_labels b)
@@ -642,7 +642,7 @@ Proof
     [stackOpSimTheory.execute_plan_append, APPEND_ASSOC]) >>
   pure_rewrite_tac[stackOpSimTheory.execute_plan_append, LENGTH_APPEND, arithmeticTheory.ADD_ASSOC] >>
   ho_match_mp_tac (PURE_REWRITE_RULE [stackOpSimTheory.execute_plan_append, LENGTH_APPEND, arithmeticTheory.ADD_ASSOC]
-    (Q.INST [`Q` |-> `sym_kinds_ok cplan fn ret srest ps2`,
+    (Q.INST [`Q` |-> `sym_kinds_ok_at sh cplan fn ret srest ps2`,
       `m` |-> `LENGTH (execute_plan initial_fmp (rops ++ dops))`,
       `n` |-> `LENGTH (execute_plan initial_fmp suffix)`] sym_steps_frame_bind)) >> conj_tac
   >- (irule (PURE_REWRITE_RULE [ratTheory.rat_gre_def, ratTheory.RAT_OF_NUM_LES,
@@ -700,16 +700,16 @@ QED
 Theorem sym_reorder_one:
   residual_budget_wf_marked spillbase pending ps /\
   idx < LENGTH pending /\ LENGTH pending <= LENGTH ps.ps_stack /\
-  dfg = dfg_build_function fn /\ ssa_form fn /\ fn_shape_ok fn /\
+  dfg = dfg_build_function fn /\ ssa_form fn /\ fn_shape_ok_at sh fn /\
   MEM r cplan.cp_regions /\ r.sr_spill_base <= ps.ps_alloc.sa_spill_base /\
-  sym_kinds_ok cplan fn ret srest ps ss /\
+  sym_kinds_ok_at sh cplan fn ret srest ps ss /\
   reorder_one dfg pending idx op ps = (ops,out) ==>
   out.ps_alloc.sa_next_offset <= r.sr_spill_end /\
   EVERY (\s. case s of SOSpill off => off < dimword(:256)
     | SORestore off => off < dimword(:256) | _ => T) ops /\
   asm_block_at p ss.sym_base.as_pc (execute_plan initial_fmp ops) ==>
   ?last. sym_steps p env (LENGTH (execute_plan initial_fmp ops)) ss = SymOK last /\
-    sym_kinds_ok cplan fn ret srest out last /\
+    sym_kinds_ok_at sh cplan fn ret srest out last /\
     last.sym_base.as_pc = ss.sym_base.as_pc + LENGTH (execute_plan initial_fmp ops) /\
     (!b. ~(r.sr_spill_base <= b /\ b < r.sr_spill_end) ==>
       FLOOKUP last.sym_mem_labels b = FLOOKUP ss.sym_mem_labels b)
@@ -779,12 +779,12 @@ QED
 Theorem sym_plan_head_suffix[local]:
   asm_block_at p ss.sym_base.as_pc (execute_plan initial_fmp (xs ++ ys)) /\
   (?mid. sym_steps p env (LENGTH (execute_plan initial_fmp xs)) ss = SymOK mid /\
-    sym_kinds_ok cplan fn ret srest midps mid /\
+    sym_kinds_ok_at sh cplan fn ret srest midps mid /\
     mid.sym_base.as_pc = ss.sym_base.as_pc + LENGTH (execute_plan initial_fmp xs) /\
     (!b. ~(r.sr_spill_base <= b /\ b < r.sr_spill_end) ==>
       FLOOKUP mid.sym_mem_labels b = FLOOKUP ss.sym_mem_labels b)) ==>
   ?mid. sym_steps p env (LENGTH (execute_plan initial_fmp xs)) ss = SymOK mid /\
-    sym_kinds_ok cplan fn ret srest midps mid /\
+    sym_kinds_ok_at sh cplan fn ret srest midps mid /\
     mid.sym_base.as_pc = ss.sym_base.as_pc + LENGTH (execute_plan initial_fmp xs) /\
     (!b. ~(r.sr_spill_base <= b /\ b < r.sr_spill_end) ==>
       FLOOKUP mid.sym_mem_labels b = FLOOKUP ss.sym_mem_labels b) /\
@@ -797,16 +797,16 @@ QED
 Theorem sym_reorder_fold_head_run[local]:
   residual_budget_wf_marked spillbase pending ps /\
   idx < LENGTH pending /\ LENGTH pending <= LENGTH ps.ps_stack /\
-  dfg = dfg_build_function fn /\ ssa_form fn /\ fn_shape_ok fn /\
+  dfg = dfg_build_function fn /\ ssa_form fn /\ fn_shape_ok_at sh fn /\
   MEM r cplan.cp_regions /\ r.sr_spill_base <= ps.ps_alloc.sa_spill_base /\
-  sym_kinds_ok cplan fn ret srest ps ss /\
+  sym_kinds_ok_at sh cplan fn ret srest ps ss /\
   reorder_one dfg pending idx op ps = (xs,midps) /\
   midps.ps_alloc.sa_next_offset <= r.sr_spill_end /\
   EVERY (\s. case s of SOSpill off => off < dimword(:256)
     | SORestore off => off < dimword(:256) | _ => T) (xs ++ ys) /\
   asm_block_at p ss.sym_base.as_pc (execute_plan initial_fmp (xs ++ ys)) ==>
   ?mid. sym_steps p env (LENGTH (execute_plan initial_fmp xs)) ss = SymOK mid /\
-    sym_kinds_ok cplan fn ret srest midps mid /\
+    sym_kinds_ok_at sh cplan fn ret srest midps mid /\
     mid.sym_base.as_pc = ss.sym_base.as_pc + LENGTH (execute_plan initial_fmp xs) /\
     (!b. ~(r.sr_spill_base <= b /\ b < r.sr_spill_end) ==>
       FLOOKUP mid.sym_mem_labels b = FLOOKUP ss.sym_mem_labels b) /\
@@ -820,21 +820,21 @@ Proof
 QED
 
 Theorem sym_reorder_fold_continue[local]:
-  (sym_kinds_ok cplan fn ret srest midps mid /\
+  (sym_kinds_ok_at sh cplan fn ret srest midps mid /\
    asm_block_at p mid.sym_base.as_pc (execute_plan initial_fmp ys) ==>
    ?last. sym_steps p env (LENGTH (execute_plan initial_fmp ys)) mid = SymOK last /\
-     sym_kinds_ok cplan fn ret srest out last /\
+     sym_kinds_ok_at sh cplan fn ret srest out last /\
      last.sym_base.as_pc = mid.sym_base.as_pc + LENGTH (execute_plan initial_fmp ys) /\
      (!b. ~(r.sr_spill_base <= b /\ b < r.sr_spill_end) ==>
        FLOOKUP last.sym_mem_labels b = FLOOKUP mid.sym_mem_labels b)) /\
   sym_steps p env (LENGTH (execute_plan initial_fmp xs)) ss = SymOK mid /\
-  sym_kinds_ok cplan fn ret srest midps mid /\
+  sym_kinds_ok_at sh cplan fn ret srest midps mid /\
   mid.sym_base.as_pc = ss.sym_base.as_pc + LENGTH (execute_plan initial_fmp xs) /\
   (!b. ~(r.sr_spill_base <= b /\ b < r.sr_spill_end) ==>
     FLOOKUP mid.sym_mem_labels b = FLOOKUP ss.sym_mem_labels b) /\
   asm_block_at p mid.sym_base.as_pc (execute_plan initial_fmp ys) ==>
   ?last. sym_steps p env (LENGTH (execute_plan initial_fmp (xs ++ ys))) ss = SymOK last /\
-    sym_kinds_ok cplan fn ret srest out last /\
+    sym_kinds_ok_at sh cplan fn ret srest out last /\
     last.sym_base.as_pc = ss.sym_base.as_pc + LENGTH (execute_plan initial_fmp (xs ++ ys)) /\
     (!b. ~(r.sr_spill_base <= b /\ b < r.sr_spill_end) ==>
       FLOOKUP last.sym_mem_labels b = FLOOKUP ss.sym_mem_labels b)
@@ -851,15 +851,15 @@ Theorem sym_reorder_fold_cons[local]:
     residual_budget_wf_marked spillbase pending ps /\
     pending_inventory_wf pending ps /\ LENGTH pending <= LENGTH ps.ps_stack /\
     plan_steps (\(idx,op) ps. reorder_one dfg pending idx op ps) items ps = (ops,out) /\
-    dfg = dfg_build_function fn /\ ssa_form fn /\ fn_shape_ok fn /\
+    dfg = dfg_build_function fn /\ ssa_form fn /\ fn_shape_ok_at sh fn /\
     MEM r cplan.cp_regions /\ r.sr_spill_base <= ps.ps_alloc.sa_spill_base /\
     out.ps_alloc.sa_next_offset <= r.sr_spill_end /\
     EVERY (\s. case s of SOSpill off => off < dimword(:256)
       | SORestore off => off < dimword(:256) | _ => T) ops /\
-    sym_kinds_ok cplan fn ret srest ps ss /\
+    sym_kinds_ok_at sh cplan fn ret srest ps ss /\
     asm_block_at p ss.sym_base.as_pc (execute_plan initial_fmp ops) ==>
     ?last. sym_steps p env (LENGTH (execute_plan initial_fmp ops)) ss = SymOK last /\
-      sym_kinds_ok cplan fn ret srest out last /\
+      sym_kinds_ok_at sh cplan fn ret srest out last /\
       last.sym_base.as_pc = ss.sym_base.as_pc + LENGTH (execute_plan initial_fmp ops) /\
       (!b. ~(r.sr_spill_base <= b /\ b < r.sr_spill_end) ==>
         FLOOKUP last.sym_mem_labels b = FLOOKUP ss.sym_mem_labels b)) ==>
@@ -868,15 +868,15 @@ Theorem sym_reorder_fold_cons[local]:
   residual_budget_wf_marked spillbase pending ps /\
   pending_inventory_wf pending ps /\ LENGTH pending <= LENGTH ps.ps_stack /\
   plan_steps (\(idx,op) ps. reorder_one dfg pending idx op ps) ((idx,op)::items) ps = (ops,out) /\
-  dfg = dfg_build_function fn /\ ssa_form fn /\ fn_shape_ok fn /\
+  dfg = dfg_build_function fn /\ ssa_form fn /\ fn_shape_ok_at sh fn /\
   MEM r cplan.cp_regions /\ r.sr_spill_base <= ps.ps_alloc.sa_spill_base /\
   out.ps_alloc.sa_next_offset <= r.sr_spill_end /\
   EVERY (\s. case s of SOSpill off => off < dimword(:256)
     | SORestore off => off < dimword(:256) | _ => T) ops /\
-  sym_kinds_ok cplan fn ret srest ps ss /\
+  sym_kinds_ok_at sh cplan fn ret srest ps ss /\
   asm_block_at p ss.sym_base.as_pc (execute_plan initial_fmp ops) ==>
   ?last. sym_steps p env (LENGTH (execute_plan initial_fmp ops)) ss = SymOK last /\
-    sym_kinds_ok cplan fn ret srest out last /\
+    sym_kinds_ok_at sh cplan fn ret srest out last /\
     last.sym_base.as_pc = ss.sym_base.as_pc + LENGTH (execute_plan initial_fmp ops) /\
     (!b. ~(r.sr_spill_base <= b /\ b < r.sr_spill_end) ==>
       FLOOKUP last.sym_mem_labels b = FLOOKUP ss.sym_mem_labels b)
@@ -894,7 +894,7 @@ Proof
   qpat_x_assum `ops = _` SUBST_ALL_TAC >>
   drule_all sym_reorder_fold_head_run >>
   disch_then (qspec_then `env` strip_assume_tac) >>
-  rename1 `sym_kinds_ok cplan fn ret srest midps mid` >>
+  rename1 `sym_kinds_ok_at sh cplan fn ret srest midps mid` >>
   qpat_x_assum `!ps ops out ss. _`
     (qspecl_then [`midps`, `tail_ops`, `out`, `mid`] assume_tac) >>
   irule sym_reorder_fold_continue >> metis_tac[EVERY_APPEND]
@@ -906,15 +906,15 @@ Theorem sym_plan_steps_reorder[local]:
   residual_budget_wf_marked spillbase pending ps /\
   pending_inventory_wf pending ps /\ LENGTH pending <= LENGTH ps.ps_stack /\
   plan_steps (\(idx,op) ps. reorder_one dfg pending idx op ps) items ps = (ops,out) /\
-  dfg = dfg_build_function fn /\ ssa_form fn /\ fn_shape_ok fn /\
+  dfg = dfg_build_function fn /\ ssa_form fn /\ fn_shape_ok_at sh fn /\
   MEM r cplan.cp_regions /\ r.sr_spill_base <= ps.ps_alloc.sa_spill_base /\
   out.ps_alloc.sa_next_offset <= r.sr_spill_end /\
   EVERY (\s. case s of SOSpill off => off < dimword(:256)
     | SORestore off => off < dimword(:256) | _ => T) ops /\
-  sym_kinds_ok cplan fn ret srest ps ss /\
+  sym_kinds_ok_at sh cplan fn ret srest ps ss /\
   asm_block_at p ss.sym_base.as_pc (execute_plan initial_fmp ops) ==>
   ?last. sym_steps p env (LENGTH (execute_plan initial_fmp ops)) ss = SymOK last /\
-    sym_kinds_ok cplan fn ret srest out last /\
+    sym_kinds_ok_at sh cplan fn ret srest out last /\
     last.sym_base.as_pc = ss.sym_base.as_pc + LENGTH (execute_plan initial_fmp ops) /\
     (!b. ~(r.sr_spill_base <= b /\ b < r.sr_spill_end) ==>
       FLOOKUP last.sym_mem_labels b = FLOOKUP ss.sym_mem_labels b)
@@ -939,11 +939,11 @@ Theorem sym_reorder_prepare_plan[local]:
   out.ps_alloc.sa_next_offset <= r.sr_spill_end /\
   EVERY (\s. case s of SOSpill off => off < dimword(:256)
     | SORestore off => off < dimword(:256) | _ => T) ops /\
-  sym_kinds_ok cplan fn ret srest ps ss /\
+  sym_kinds_ok_at sh cplan fn ret srest ps ss /\
   asm_block_at p ss.sym_base.as_pc (execute_plan initial_fmp ops) ==>
   out.ps_alloc.sa_spill_base = ps.ps_alloc.sa_spill_base /\
   ?last. sym_steps p env (LENGTH (execute_plan initial_fmp ops)) ss = SymOK last /\
-    sym_kinds_ok cplan fn ret srest out last /\
+    sym_kinds_ok_at sh cplan fn ret srest out last /\
     last.sym_base.as_pc = ss.sym_base.as_pc + LENGTH (execute_plan initial_fmp ops) /\
     (!b. ~(r.sr_spill_base <= b /\ b < r.sr_spill_end) ==>
       FLOOKUP last.sym_mem_labels b = FLOOKUP ss.sym_mem_labels b)
@@ -961,10 +961,10 @@ Proof
          post.ps_alloc.sa_next_offset <= r.sr_spill_end /\
          EVERY (\s. case s of SOSpill off => off < dimword(:256)
            | SORestore off => off < dimword(:256) | _ => T) trace /\
-         sym_kinds_ok cplan fn ret srest st start /\
+         sym_kinds_ok_at sh cplan fn ret srest st start /\
          asm_block_at p start.sym_base.as_pc (execute_plan initial_fmp trace) ==>
          ?last. sym_steps p env (LENGTH (execute_plan initial_fmp trace)) start = SymOK last /\
-           sym_kinds_ok cplan fn ret srest post last /\
+           sym_kinds_ok_at sh cplan fn ret srest post last /\
            last.sym_base.as_pc = start.sym_base.as_pc + LENGTH (execute_plan initial_fmp trace) /\
            (!b. ~(r.sr_spill_base <= b /\ b < r.sr_spill_end) ==>
              FLOOKUP last.sym_mem_labels b = FLOOKUP start.sym_mem_labels b))`]
@@ -982,15 +982,15 @@ Proof
               EVERY_APPEND] >>
           `mid.ps_alloc.sa_next_offset <= r.sr_spill_end` by decide_tac >>
           qpat_x_assum `!start. _ ==> ?last. sym_steps _ _ _ _ = _ /\
-             sym_kinds_ok _ _ _ _ mid _ /\ _`
+             sym_kinds_ok_at sh _ _ _ _ mid _ /\ _`
             (qspec_then `start` mp_tac) >>
           simp[] >> strip_tac >>
-          rename1 `sym_kinds_ok cplan fn ret srest mid ss1` >>
+          rename1 `sym_kinds_ok_at sh cplan fn ret srest mid ss1` >>
           qpat_x_assum `!start. _ ==> ?last. sym_steps _ _ _ _ = _ /\
-             sym_kinds_ok _ _ _ _ finish' _ /\ _`
+             sym_kinds_ok_at sh _ _ _ _ finish' _ /\ _`
             (qspec_then `ss1` mp_tac) >>
           simp[] >> strip_tac >>
-          rename1 `sym_kinds_ok cplan fn ret srest finish' last` >>
+          rename1 `sym_kinds_ok_at sh cplan fn ret srest finish' last` >>
           qexists_tac `last` >>
           simp[asmSpliceTheory.sym_steps_add] >>
           metis_tac[])
@@ -1026,15 +1026,15 @@ Theorem sym_reorder_plan:
   residual_budget_wf_marked spillbase pending ps /\
   pending_inventory_wf pending ps /\ LENGTH pending <= LENGTH ps.ps_stack /\
   reorder_plan dfg pending ps = (ops,out) /\
-  dfg = dfg_build_function fn /\ ssa_form fn /\ fn_shape_ok fn /\
+  dfg = dfg_build_function fn /\ ssa_form fn /\ fn_shape_ok_at sh fn /\
   MEM r cplan.cp_regions /\ r.sr_spill_base <= ps.ps_alloc.sa_spill_base /\
   out.ps_alloc.sa_next_offset <= r.sr_spill_end /\
   EVERY (\s. case s of SOSpill off => off < dimword(:256)
     | SORestore off => off < dimword(:256) | _ => T) ops /\
-  sym_kinds_ok cplan fn ret srest ps ss /\
+  sym_kinds_ok_at sh cplan fn ret srest ps ss /\
   asm_block_at p ss.sym_base.as_pc (execute_plan initial_fmp ops) ==>
   ?last. sym_steps p env (LENGTH (execute_plan initial_fmp ops)) ss = SymOK last /\
-    sym_kinds_ok cplan fn ret srest out last /\
+    sym_kinds_ok_at sh cplan fn ret srest out last /\
     last.sym_base.as_pc = ss.sym_base.as_pc + LENGTH (execute_plan initial_fmp ops) /\
     (!b. ~(r.sr_spill_base <= b /\ b < r.sr_spill_end) ==>
       FLOOKUP last.sym_mem_labels b = FLOOKUP ss.sym_mem_labels b)
@@ -1051,12 +1051,12 @@ Proof
       EVERY_APPEND] >>
   drule_all sym_reorder_prepare_plan >>
   disch_then (qspec_then `env` strip_assume_tac) >>
-  rename1 `sym_kinds_ok cplan fn ret srest mid ss1` >>
+  rename1 `sym_kinds_ok_at sh cplan fn ret srest mid ss1` >>
   `asm_block_at p ss1.sym_base.as_pc (execute_plan initial_fmp rest)` by simp[] >>
   qspecl_then [`MAPi (\i op. (i,op)) pending`, `mid`, `rest`, `out`, `ss1`] mp_tac
     (Q.INST [`dfg` |-> `dfg_build_function fn`] sym_plan_steps_reorder) >>
   simp[reorder_indexed_items_valid] >> strip_tac >>
-  rename1 `sym_kinds_ok cplan fn ret srest out last` >>
+  rename1 `sym_kinds_ok_at sh cplan fn ret srest out last` >>
   qexists_tac `last` >>
   simp[LENGTH_APPEND, asmSpliceTheory.sym_steps_add] >>
   metis_tac[]

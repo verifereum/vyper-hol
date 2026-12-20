@@ -6,39 +6,39 @@ Ancestors
   generatedReorderSim allocMono
 
 Theorem sym_kinds_ok_base_change:
-  sym_kinds_ok cplan fn ret srest ps ss ==>
-  sym_kinds_ok cplan fn ret srest ps (ss with sym_base := newbase)
+  sym_kinds_ok_at sh cplan fn ret srest ps ss ==>
+  sym_kinds_ok_at sh cplan fn ret srest ps (ss with sym_base := newbase)
 Proof
-  simp[codegenSymRelTheory.sym_kinds_ok_def]
+  simp[codegenSymRelTheory.sym_kinds_ok_at_def]
 QED
 
 Theorem sym_kinds_ok_frame_length:
-  sym_kinds_ok cplan fn ret srest ps ss ==>
+  sym_kinds_ok_at sh cplan fn ret srest ps ss ==>
   LENGTH ps.ps_stack <= LENGTH ss.sym_stack
 Proof
-  rw[codegenSymRelTheory.sym_kinds_ok_def] >>
+  rw[codegenSymRelTheory.sym_kinds_ok_at_def] >>
   imp_res_tac LIST_REL_LENGTH >> gvs[]
 QED
 
 Theorem sym_swap_kind_step:
-  sym_kinds_ok cplan fn ret srest ps ss /\
+  sym_kinds_ok_at sh cplan fn ret srest ps ss /\
   0 < d /\ d < LENGTH ps.ps_stack ==>
   ?last. sym_swap d ss = SymOK last /\
-    sym_kinds_ok cplan fn ret srest
+    sym_kinds_ok_at sh cplan fn ret srest
       (ps with ps_stack := stack_swap d ps.ps_stack) last /\
     last.sym_base.as_pc = ss.sym_base.as_pc + 1 /\
     last.sym_mem_labels = ss.sym_mem_labels
 Proof
   strip_tac >> imp_res_tac sym_kinds_ok_frame_length >>
   simp[sym_swap_def, sym_set_stack_def, asm_next_def,
-       sym_kinds_ok_base_change, sym_kinds_ok_swap]
+       sym_kinds_ok_base_change, sym_kinds_ok_swap_at]
 QED
 
 Theorem sym_dup_kind_step:
-  sym_kinds_ok cplan fn ret srest ps ss /\
+  sym_kinds_ok_at sh cplan fn ret srest ps ss /\
   d < LENGTH ps.ps_stack ==>
   ?last. sym_dup d ss = SymOK last /\
-    sym_kinds_ok cplan fn ret srest
+    sym_kinds_ok_at sh cplan fn ret srest
       (ps with ps_stack := stack_dup d ps.ps_stack) last /\
     last.sym_base.as_pc = ss.sym_base.as_pc + 1 /\
     last.sym_mem_labels = ss.sym_mem_labels
@@ -49,11 +49,11 @@ Proof
 QED
 
 Theorem sym_exec_swap:
-  sym_kinds_ok cplan fn ret srest ps ss /\
+  sym_kinds_ok_at sh cplan fn ret srest ps ss /\
   0 < d /\ d <= 16 /\ d < LENGTH ps.ps_stack /\
   asm_block_at p ss.sym_base.as_pc (execute_plan initial_fmp [SOSwap d]) ==>
   ?last. sym_steps p env (LENGTH (execute_plan initial_fmp [SOSwap d])) ss = SymOK last /\
-    sym_kinds_ok cplan fn ret srest
+    sym_kinds_ok_at sh cplan fn ret srest
       (ps with ps_stack := stack_swap d ps.ps_stack) last /\
     last.sym_base.as_pc = ss.sym_base.as_pc +
       LENGTH (execute_plan initial_fmp [SOSwap d]) /\
@@ -64,11 +64,11 @@ Proof
 QED
 
 Theorem sym_exec_dup:
-  sym_kinds_ok cplan fn ret srest ps ss /\
+  sym_kinds_ok_at sh cplan fn ret srest ps ss /\
   d <= 15 /\ d < LENGTH ps.ps_stack /\
   asm_block_at p ss.sym_base.as_pc (execute_plan initial_fmp [SODup (d+1)]) ==>
   ?last. sym_steps p env (LENGTH (execute_plan initial_fmp [SODup (d+1)])) ss = SymOK last /\
-    sym_kinds_ok cplan fn ret srest
+    sym_kinds_ok_at sh cplan fn ret srest
       (ps with ps_stack := stack_dup d ps.ps_stack) last /\
     last.sym_base.as_pc = ss.sym_base.as_pc +
       LENGTH (execute_plan initial_fmp [SODup (d+1)]) /\
@@ -80,12 +80,12 @@ Proof
   metis_tac[sym_steps_single, sym_dup_kind_step]
 QED
 
-Theorem sym_do_swap_small:
+Theorem sym_do_swap_small_at:
   do_swap d ps = (ops,out) /\ d <= 16 /\ d < LENGTH ps.ps_stack /\
-  sym_kinds_ok cplan fn ret srest ps ss /\
+  sym_kinds_ok_at sh cplan fn ret srest ps ss /\
   asm_block_at p ss.sym_base.as_pc (execute_plan initial_fmp ops) ==>
   ?last. sym_steps p env (LENGTH (execute_plan initial_fmp ops)) ss = SymOK last /\
-    sym_kinds_ok cplan fn ret srest out last /\
+    sym_kinds_ok_at sh cplan fn ret srest out last /\
     last.sym_base.as_pc = ss.sym_base.as_pc + LENGTH (execute_plan initial_fmp ops) /\
     (!b. ~(r.sr_spill_base <= b /\ b < r.sr_spill_end) ==>
       FLOOKUP last.sym_mem_labels b = FLOOKUP ss.sym_mem_labels b)
@@ -98,10 +98,10 @@ QED
 
 Theorem sym_do_dup_small:
   do_dup d ps = (ops,out) /\ d <= 15 /\ d < LENGTH ps.ps_stack /\
-  sym_kinds_ok cplan fn ret srest ps ss /\
+  sym_kinds_ok_at sh cplan fn ret srest ps ss /\
   asm_block_at p ss.sym_base.as_pc (execute_plan initial_fmp ops) ==>
   ?last. sym_steps p env (LENGTH (execute_plan initial_fmp ops)) ss = SymOK last /\
-    sym_kinds_ok cplan fn ret srest out last /\
+    sym_kinds_ok_at sh cplan fn ret srest out last /\
     last.sym_base.as_pc = ss.sym_base.as_pc + LENGTH (execute_plan initial_fmp ops) /\
     (!b. ~(r.sr_spill_base <= b /\ b < r.sr_spill_end) ==>
       FLOOKUP last.sym_mem_labels b = FLOOKUP ss.sym_mem_labels b)
@@ -112,28 +112,28 @@ QED
 Theorem scratch_frame_durable_kinds:
   scratch_frame offsets labs labs' /\
   (!op at. FLOOKUP spilled op = SOME at ==>
-    ?v. op_kind_ok fn ret op v /\ mem_sval_at labs at v) /\
+    ?v. op_kind_ok_at sh fn ret op v /\ mem_sval_at labs at v) /\
   (!op at. FLOOKUP spilled op = SOME at ==>
     EVERY (\off. off+32 <= at \/ at+32 <= off) offsets) ==>
   !op at. FLOOKUP spilled op = SOME at ==>
-    ?v. op_kind_ok fn ret op v /\ mem_sval_at labs' at v
+    ?v. op_kind_ok_at sh fn ret op v /\ mem_sval_at labs' at v
 Proof
   metis_tac[scratch_frame_cell]
 QED
 
 Theorem sym_kinds_ok_scratch_change:
-  sym_kinds_ok cplan fn ret srest ps ss /\
+  sym_kinds_ok_at sh cplan fn ret srest ps ss /\
   scratch_frame offsets ss.sym_mem_labels last.sym_mem_labels /\
   (!op at. FLOOKUP ps.ps_spilled op = SOME at ==>
     EVERY (\off. off+32 <= at \/ at+32 <= off) offsets) /\
   MEM r cplan.cp_regions /\
   EVERY (\off. r.sr_spill_base <= off /\ off+32 <= r.sr_spill_end) offsets /\
   out.ps_spilled = ps.ps_spilled /\
-  LIST_REL (op_kind_ok fn ret) (REVERSE out.ps_stack) top /\
+  LIST_REL (op_kind_ok_at sh fn ret) (REVERSE out.ps_stack) top /\
   last.sym_stack = top ++ srest ==>
-  sym_kinds_ok cplan fn ret srest out last
+  sym_kinds_ok_at sh cplan fn ret srest out last
 Proof
-  rw[codegenSymRelTheory.sym_kinds_ok_def]
+  rw[codegenSymRelTheory.sym_kinds_ok_at_def]
   >- metis_tac[scratch_frame_durable_kinds] >>
   metis_tac[scratch_frame_region, scratch_region_context_transport]
 QED
@@ -149,23 +149,23 @@ QED
 
 
 Theorem sym_kinds_ok_restore_change:
-  sym_kinds_ok cplan fn ret srest ps ss /\ op_kind_ok fn ret op v /\
+  sym_kinds_ok_at sh cplan fn ret srest ps ss /\ op_kind_ok_at sh fn ret op v /\
   last.sym_stack = v :: ss.sym_stack /\
   last.sym_mem_labels = ss.sym_mem_labels ==>
-  sym_kinds_ok cplan fn ret srest
+  sym_kinds_ok_at sh cplan fn ret srest
     (ps with <| ps_stack := stack_push op ps.ps_stack;
       ps_spilled := ps.ps_spilled \\ op; ps_alloc := al |>) last
 Proof
-  rw[codegenSymRelTheory.sym_kinds_ok_def, stackModelTheory.stack_push_def,
+  rw[codegenSymRelTheory.sym_kinds_ok_at_def, stackModelTheory.stack_push_def,
      finite_mapTheory.DOMSUB_FLOOKUP_THM]
   >- (qexists `v :: top` >> simp[]) >> metis_tac[]
 QED
 
 Theorem sym_mload_scratch_push_kind:
-  mem_sval_at ss.sym_mem_labels off sv /\ op_kind_ok fn ret op sv /\
+  mem_sval_at ss.sym_mem_labels off sv /\ op_kind_ok_at sh fn ret op sv /\
   off < dimword(:256) ==>
   ?last v. sym_mload (scratch_push_state off ss) = SymOK last /\
-    last.sym_stack = v :: ss.sym_stack /\ op_kind_ok fn ret op v /\
+    last.sym_stack = v :: ss.sym_stack /\ op_kind_ok_at sh fn ret op v /\
     last.sym_mem_labels = ss.sym_mem_labels /\
     last.sym_base.as_pc = ss.sym_base.as_pc + 2
 Proof
@@ -175,11 +175,11 @@ Proof
 QED
 
 Theorem sym_exec_restore_kind:
-  mem_sval_at ss.sym_mem_labels off sv /\ op_kind_ok fn ret op sv /\
+  mem_sval_at ss.sym_mem_labels off sv /\ op_kind_ok_at sh fn ret op sv /\
   off < dimword(:256) /\
   asm_block_at p ss.sym_base.as_pc (execute_plan initial_fmp [SORestore off]) ==>
   ?last v. sym_steps p env 2 ss = SymOK last /\
-    last.sym_stack = v :: ss.sym_stack /\ op_kind_ok fn ret op v /\
+    last.sym_stack = v :: ss.sym_stack /\ op_kind_ok_at sh fn ret op v /\
     last.sym_mem_labels = ss.sym_mem_labels /\
     last.sym_base.as_pc = ss.sym_base.as_pc + 2
 Proof
@@ -188,19 +188,19 @@ Proof
 QED
 
 Theorem sym_kinds_ok_spilled:
-  sym_kinds_ok cplan fn ret srest ps ss /\
+  sym_kinds_ok_at sh cplan fn ret srest ps ss /\
   FLOOKUP ps.ps_spilled op = SOME off ==>
-  ?sv. op_kind_ok fn ret op sv /\ mem_sval_at ss.sym_mem_labels off sv
+  ?sv. op_kind_ok_at sh fn ret op sv /\ mem_sval_at ss.sym_mem_labels off sv
 Proof
-  simp[codegenSymRelTheory.sym_kinds_ok_def] >> metis_tac[]
+  simp[codegenSymRelTheory.sym_kinds_ok_at_def] >> metis_tac[]
 QED
 
 Theorem sym_do_restore_present:
   FLOOKUP ps.ps_spilled op = SOME off /\ off < dimword(:256) /\
-  sym_kinds_ok cplan fn ret srest ps ss /\
+  sym_kinds_ok_at sh cplan fn ret srest ps ss /\
   asm_block_at p ss.sym_base.as_pc (execute_plan initial_fmp [SORestore off]) ==>
   ?last. sym_steps p env 2 ss = SymOK last /\
-    sym_kinds_ok cplan fn ret srest
+    sym_kinds_ok_at sh cplan fn ret srest
       (ps with <| ps_stack := stack_push op ps.ps_stack;
         ps_spilled := ps.ps_spilled \\ op;
         ps_alloc := free_spill_slot off ps.ps_alloc |>) last /\
@@ -214,10 +214,10 @@ QED
 Theorem sym_do_restore:
   do_restore op ps = (ops,out) /\
   EVERY (\s. case s of SORestore off => off < dimword(:256) | _ => T) ops /\
-  sym_kinds_ok cplan fn ret srest ps ss /\
+  sym_kinds_ok_at sh cplan fn ret srest ps ss /\
   asm_block_at p ss.sym_base.as_pc (execute_plan initial_fmp ops) ==>
   ?last. sym_steps p env (LENGTH (execute_plan initial_fmp ops)) ss = SymOK last /\
-    sym_kinds_ok cplan fn ret srest out last /\
+    sym_kinds_ok_at sh cplan fn ret srest out last /\
     last.sym_base.as_pc = ss.sym_base.as_pc + LENGTH (execute_plan initial_fmp ops) /\
     (!b. ~(r.sr_spill_base <= b /\ b < r.sr_spill_end) ==>
       FLOOKUP last.sym_mem_labels b = FLOOKUP ss.sym_mem_labels b)
@@ -229,12 +229,12 @@ Proof
 QED
 
 Theorem sym_kinds_ok_head:
-  sym_kinds_ok cplan fn ret srest ps ss /\ ps.ps_stack <> [] ==>
+  sym_kinds_ok_at sh cplan fn ret srest ps ss /\ ps.ps_stack <> [] ==>
   ?v top. ss.sym_stack = v :: (top ++ srest) /\
-    op_kind_ok fn ret (stack_peek 0 ps.ps_stack) v /\
-    LIST_REL (op_kind_ok fn ret) (REVERSE (stack_pop 1 ps.ps_stack)) top
+    op_kind_ok_at sh fn ret (stack_peek 0 ps.ps_stack) v /\
+    LIST_REL (op_kind_ok_at sh fn ret) (REVERSE (stack_pop 1 ps.ps_stack)) top
 Proof
-  rw[codegenSymRelTheory.sym_kinds_ok_def] >>
+  rw[codegenSymRelTheory.sym_kinds_ok_at_def] >>
   Cases_on `ps.ps_stack` using SNOC_CASES >>
   gvs[stackModelTheory.stack_peek_def, stackModelTheory.stack_pop_def,
       rich_listTheory.SNOC_APPEND, EL_LENGTH_APPEND, TAKE_LENGTH_APPEND,
@@ -242,19 +242,19 @@ Proof
 QED
 
 Theorem sym_kinds_ok_spill_change:
-  sym_kinds_ok cplan fn ret srest ps ss /\
+  sym_kinds_ok_at sh cplan fn ret srest ps ss /\
   scratch_frame [off] ss.sym_mem_labels last.sym_mem_labels /\
   (!op at. FLOOKUP ps.ps_spilled op = SOME at ==> off+32 <= at \/ at+32 <= off) /\
   MEM r cplan.cp_regions /\ r.sr_spill_base <= off /\ off+32 <= r.sr_spill_end /\
-  scratch_kinds_ok fn ret [stack_peek 0 ps.ps_stack] [off] last.sym_mem_labels /\
-  LIST_REL (op_kind_ok fn ret) (REVERSE (stack_pop 1 ps.ps_stack)) top /\
+  scratch_kinds_ok sh fn ret [stack_peek 0 ps.ps_stack] [off] last.sym_mem_labels /\
+  LIST_REL (op_kind_ok_at sh fn ret) (REVERSE (stack_pop 1 ps.ps_stack)) top /\
   last.sym_stack = top ++ srest ==>
-  sym_kinds_ok cplan fn ret srest
+  sym_kinds_ok_at sh cplan fn ret srest
     (ps with <| ps_stack := stack_pop 1 ps.ps_stack;
       ps_spilled := ps.ps_spilled |+ (stack_peek 0 ps.ps_stack, off);
       ps_alloc := al |>) last
 Proof
-  rw[codegenSymRelTheory.sym_kinds_ok_def, finite_mapTheory.FLOOKUP_UPDATE]
+  rw[codegenSymRelTheory.sym_kinds_ok_at_def, finite_mapTheory.FLOOKUP_UPDATE]
   >- (Cases_on `stack_peek 0 ps.ps_stack = op` >>
       gvs[scratch_kinds_ok_def, scratch_frame_def] >> metis_tac[]) >>
   drule scratch_frame_region >> simp[] >>
@@ -271,17 +271,17 @@ Proof
 QED
 
 Theorem sym_spill_kind_complete:
-  sym_kinds_ok cplan fn ret srest ps ss /\
+  sym_kinds_ok_at sh cplan fn ret srest ps ss /\
   scratch_frame [off] ss.sym_mem_labels last.sym_mem_labels /\
   (!op at. FLOOKUP ps.ps_spilled op = SOME at ==> off+32 <= at \/ at+32 <= off) /\
   MEM r cplan.cp_regions /\ r.sr_spill_base <= off /\ off+32 <= r.sr_spill_end /\
-  scratch_kinds_ok fn ret [stack_peek 0 ps.ps_stack] [off] last.sym_mem_labels /\
-  LIST_REL (op_kind_ok fn ret) (REVERSE (stack_pop 1 ps.ps_stack)) top /\
+  scratch_kinds_ok sh fn ret [stack_peek 0 ps.ps_stack] [off] last.sym_mem_labels /\
+  LIST_REL (op_kind_ok_at sh fn ret) (REVERSE (stack_pop 1 ps.ps_stack)) top /\
   last.sym_stack = top ++ srest /\
   sym_steps p env n ss = SymOK last /\
   last.sym_base.as_pc = ss.sym_base.as_pc+n ==>
   ?last. sym_steps p env n ss = SymOK last /\
-    sym_kinds_ok cplan fn ret srest
+    sym_kinds_ok_at sh cplan fn ret srest
       (ps with <| ps_stack := stack_pop 1 ps.ps_stack;
         ps_spilled := ps.ps_spilled |+ (stack_peek 0 ps.ps_stack, off);
         ps_alloc := al |>) last /\
@@ -294,16 +294,16 @@ Proof
 QED
 
 Theorem sym_exec_spill_known_head:
-  sym_kinds_ok cplan fn ret srest ps ss /\
+  sym_kinds_ok_at sh cplan fn ret srest ps ss /\
   ss.sym_stack = v :: (top ++ srest) /\
-  op_kind_ok fn ret (stack_peek 0 ps.ps_stack) v /\
-  LIST_REL (op_kind_ok fn ret) (REVERSE (stack_pop 1 ps.ps_stack)) top /\
+  op_kind_ok_at sh fn ret (stack_peek 0 ps.ps_stack) v /\
+  LIST_REL (op_kind_ok_at sh fn ret) (REVERSE (stack_pop 1 ps.ps_stack)) top /\
   (!op at. FLOOKUP ps.ps_spilled op = SOME at ==> off+32 <= at \/ at+32 <= off) /\
   MEM r cplan.cp_regions /\ r.sr_spill_base <= off /\ off+32 <= r.sr_spill_end /\
   off < dimword(:256) /\
   asm_block_at p ss.sym_base.as_pc (execute_plan initial_fmp [SOSpill off]) ==>
   ?last. sym_steps p env 2 ss = SymOK last /\
-    sym_kinds_ok cplan fn ret srest
+    sym_kinds_ok_at sh cplan fn ret srest
       (ps with <| ps_stack := stack_pop 1 ps.ps_stack;
         ps_spilled := ps.ps_spilled |+ (stack_peek 0 ps.ps_stack, off);
         ps_alloc := al |>) last /\
@@ -316,13 +316,13 @@ Proof
 QED
 
 Theorem sym_exec_spill_kind:
-  sym_kinds_ok cplan fn ret srest ps ss /\ ps.ps_stack <> [] /\
+  sym_kinds_ok_at sh cplan fn ret srest ps ss /\ ps.ps_stack <> [] /\
   (!op at. FLOOKUP ps.ps_spilled op = SOME at ==> off+32 <= at \/ at+32 <= off) /\
   MEM r cplan.cp_regions /\ r.sr_spill_base <= off /\ off+32 <= r.sr_spill_end /\
   off < dimword(:256) /\
   asm_block_at p ss.sym_base.as_pc (execute_plan initial_fmp [SOSpill off]) ==>
   ?last. sym_steps p env 2 ss = SymOK last /\
-    sym_kinds_ok cplan fn ret srest
+    sym_kinds_ok_at sh cplan fn ret srest
       (ps with <| ps_stack := stack_pop 1 ps.ps_stack;
         ps_spilled := ps.ps_spilled |+ (stack_peek 0 ps.ps_stack, off);
         ps_alloc := al |>) last /\
@@ -360,14 +360,14 @@ Proof
 QED
 
 Theorem sym_exec_spill_allocated:
-  sym_kinds_ok cplan fn ret srest ps ss /\ ps.ps_stack <> [] /\
+  sym_kinds_ok_at sh cplan fn ret srest ps ss /\ ps.ps_stack <> [] /\
   spill_alloc_layout_wf ps.ps_alloc ps.ps_spilled /\
   alloc_spill_slot ps.ps_alloc = (off,al) /\
   MEM r cplan.cp_regions /\ r.sr_spill_base <= ps.ps_alloc.sa_spill_base /\
   al.sa_next_offset <= r.sr_spill_end /\ off < dimword(:256) /\
   asm_block_at p ss.sym_base.as_pc (execute_plan initial_fmp [SOSpill off]) ==>
   ?last. sym_steps p env 2 ss = SymOK last /\
-    sym_kinds_ok cplan fn ret srest
+    sym_kinds_ok_at sh cplan fn ret srest
       (ps with <| ps_stack := stack_pop 1 ps.ps_stack;
         ps_spilled := ps.ps_spilled |+ (stack_peek 0 ps.ps_stack, off);
         ps_alloc := al |>) last /\
@@ -386,10 +386,10 @@ Theorem sym_do_spill_tos_allocated[local]:
   EVERY (\s. case s of SOSpill off => off < dimword(:256) | _ => T) ops /\
   MEM r cplan.cp_regions /\ r.sr_spill_base <= ps.ps_alloc.sa_spill_base /\
   out.ps_alloc.sa_next_offset <= r.sr_spill_end /\
-  sym_kinds_ok cplan fn ret srest ps ss /\
+  sym_kinds_ok_at sh cplan fn ret srest ps ss /\
   asm_block_at p ss.sym_base.as_pc (execute_plan initial_fmp ops) ==>
   ?last. sym_steps p env (LENGTH (execute_plan initial_fmp ops)) ss = SymOK last /\
-    sym_kinds_ok cplan fn ret srest out last /\
+    sym_kinds_ok_at sh cplan fn ret srest out last /\
     last.sym_base.as_pc = ss.sym_base.as_pc + LENGTH (execute_plan initial_fmp ops) /\
     (!b. ~(r.sr_spill_base <= b /\ b < r.sr_spill_end) ==>
       FLOOKUP last.sym_mem_labels b = FLOOKUP ss.sym_mem_labels b)
@@ -404,10 +404,10 @@ Theorem sym_do_spill_tos:
   EVERY (\s. case s of SOSpill off => off < dimword(:256) | _ => T) ops /\
   MEM r cplan.cp_regions /\ r.sr_spill_base <= ps.ps_alloc.sa_spill_base /\
   out.ps_alloc.sa_next_offset <= r.sr_spill_end /\
-  sym_kinds_ok cplan fn ret srest ps ss /\
+  sym_kinds_ok_at sh cplan fn ret srest ps ss /\
   asm_block_at p ss.sym_base.as_pc (execute_plan initial_fmp ops) ==>
   ?last. sym_steps p env (LENGTH (execute_plan initial_fmp ops)) ss = SymOK last /\
-    sym_kinds_ok cplan fn ret srest out last /\
+    sym_kinds_ok_at sh cplan fn ret srest out last /\
     last.sym_base.as_pc = ss.sym_base.as_pc + LENGTH (execute_plan initial_fmp ops) /\
     (!b. ~(r.sr_spill_base <= b /\ b < r.sr_spill_end) ==>
       FLOOKUP last.sym_mem_labels b = FLOOKUP ss.sym_mem_labels b)
@@ -438,7 +438,7 @@ Proof
 QED
 
 Theorem sym_restore_scratch_swap_bounded:
-  scratch_kinds_ok fn ret (REVERSE items) offsets ss.sym_mem_labels /\
+  scratch_kinds_ok sh fn ret (REVERSE items) offsets ss.sym_mem_labels /\
   LENGTH items = dist+1 /\ 0 < dist /\
   EVERY (\k. k < LENGTH (REVERSE items) /\ EL k offsets < dimword(:256))
     (REVERSE ([dist] ++ GENLIST (\i. i+1) (dist-1) ++ [0])) /\
@@ -450,7 +450,7 @@ Theorem sym_restore_scratch_swap_bounded:
     (LENGTH (execute_plan initial_fmp (MAP (\k. SORestore (EL k offsets))
       (REVERSE ([dist] ++ GENLIST (\i. i+1) (dist-1) ++ [0]))))) ss = SymOK last /\
     last.sym_stack = top ++ stk /\
-    LIST_REL (op_kind_ok fn ret)
+    LIST_REL (op_kind_ok_at sh fn ret)
       (REVERSE (MAP (\k. EL k items) ([dist] ++ GENLIST (\i. i+1) (dist-1) ++ [0]))) top /\
     last.sym_mem_labels = ss.sym_mem_labels /\
     last.sym_base.as_pc = ss.sym_base.as_pc +
@@ -464,7 +464,7 @@ Proof
 QED
 
 Theorem sym_restore_scratch_swap:
-  scratch_kinds_ok fn ret (REVERSE items) offsets ss.sym_mem_labels /\
+  scratch_kinds_ok sh fn ret (REVERSE items) offsets ss.sym_mem_labels /\
   LENGTH items = dist+1 /\ 0 < dist /\ LENGTH offsets = LENGTH items /\
   EVERY (\off. off < dimword(:256)) offsets /\
   ss.sym_stack = stk /\
@@ -475,7 +475,7 @@ Theorem sym_restore_scratch_swap:
     (LENGTH (execute_plan initial_fmp (MAP (\k. SORestore (EL k offsets))
       (REVERSE ([dist] ++ GENLIST (\i. i+1) (dist-1) ++ [0]))))) ss = SymOK last /\
     last.sym_stack = top ++ stk /\
-    LIST_REL (op_kind_ok fn ret)
+    LIST_REL (op_kind_ok_at sh fn ret)
       (REVERSE (MAP (\k. EL k items) ([dist] ++ GENLIST (\i. i+1) (dist-1) ++ [0]))) top /\
     last.sym_mem_labels = ss.sym_mem_labels /\
     last.sym_base.as_pc = ss.sym_base.as_pc +
@@ -487,7 +487,7 @@ Proof
 QED
 
 Theorem sym_spill_scratch_prefix:
-  LIST_REL (op_kind_ok fn ret) items vals /\
+  LIST_REL (op_kind_ok_at sh fn ret) items vals /\
   LENGTH offsets = LENGTH items /\
   (!i j. i < LENGTH offsets /\ j < LENGTH offsets /\ i <> j ==>
     EL i offsets + 32 <= EL j offsets \/ EL j offsets + 32 <= EL i offsets) /\
@@ -495,7 +495,7 @@ Theorem sym_spill_scratch_prefix:
   asm_block_at p ss.sym_base.as_pc
     (execute_plan initial_fmp (MAP SOSpill offsets ++ loads)) ==>
   ?mid. sym_steps p env (LENGTH (execute_plan initial_fmp (MAP SOSpill offsets))) ss = SymOK mid /\
-    mid.sym_stack = stk /\ scratch_kinds_ok fn ret items offsets mid.sym_mem_labels /\
+    mid.sym_stack = stk /\ scratch_kinds_ok sh fn ret items offsets mid.sym_mem_labels /\
     scratch_frame offsets ss.sym_mem_labels mid.sym_mem_labels /\
     mid.sym_base.as_pc = ss.sym_base.as_pc + LENGTH (execute_plan initial_fmp (MAP SOSpill offsets)) /\
     asm_block_at p mid.sym_base.as_pc (execute_plan initial_fmp loads)
@@ -508,7 +508,7 @@ QED
 Theorem sym_scratch_swap_continue[local]:
   sym_steps p env (LENGTH (execute_plan initial_fmp (MAP SOSpill offsets))) ss = SymOK mid /\
   mid.sym_stack = stk /\
-  scratch_kinds_ok fn ret (REVERSE items) offsets mid.sym_mem_labels /\
+  scratch_kinds_ok sh fn ret (REVERSE items) offsets mid.sym_mem_labels /\
   scratch_frame offsets ss.sym_mem_labels mid.sym_mem_labels /\
   mid.sym_base.as_pc = ss.sym_base.as_pc + LENGTH (execute_plan initial_fmp (MAP SOSpill offsets)) /\
   LENGTH items = dist+1 /\ 0 < dist /\ LENGTH offsets = LENGTH items /\
@@ -519,9 +519,9 @@ Theorem sym_scratch_swap_continue[local]:
     (MAP SOSpill offsets ++ MAP (\k. SORestore (EL k offsets))
       (REVERSE ([dist] ++ GENLIST (\i. i+1) (dist-1) ++ [0]))))) ss = SymOK last /\
     last.sym_stack = top ++ stk /\
-    LIST_REL (op_kind_ok fn ret)
+    LIST_REL (op_kind_ok_at sh fn ret)
       (REVERSE (MAP (\k. EL k items) ([dist] ++ GENLIST (\i. i+1) (dist-1) ++ [0]))) top /\
-    scratch_kinds_ok fn ret (REVERSE items) offsets last.sym_mem_labels /\
+    scratch_kinds_ok sh fn ret (REVERSE items) offsets last.sym_mem_labels /\
     scratch_frame offsets ss.sym_mem_labels last.sym_mem_labels /\
     last.sym_base.as_pc = ss.sym_base.as_pc + LENGTH (execute_plan initial_fmp
       (MAP SOSpill offsets ++ MAP (\k. SORestore (EL k offsets))
@@ -532,7 +532,7 @@ Proof
 QED
 
 Theorem sym_scratch_swap_roundtrip:
-  LIST_REL (op_kind_ok fn ret) (REVERSE items) vals /\
+  LIST_REL (op_kind_ok_at sh fn ret) (REVERSE items) vals /\
   LENGTH items = dist+1 /\ 0 < dist /\ LENGTH offsets = LENGTH items /\
   (!i j. i < LENGTH offsets /\ j < LENGTH offsets /\ i <> j ==>
     EL i offsets + 32 <= EL j offsets \/ EL j offsets + 32 <= EL i offsets) /\
@@ -544,9 +544,9 @@ Theorem sym_scratch_swap_roundtrip:
     (MAP SOSpill offsets ++ MAP (\k. SORestore (EL k offsets))
       (REVERSE ([dist] ++ GENLIST (\i. i+1) (dist-1) ++ [0]))))) ss = SymOK last /\
     last.sym_stack = top ++ stk /\
-    LIST_REL (op_kind_ok fn ret)
+    LIST_REL (op_kind_ok_at sh fn ret)
       (REVERSE (MAP (\k. EL k items) ([dist] ++ GENLIST (\i. i+1) (dist-1) ++ [0]))) top /\
-    scratch_kinds_ok fn ret (REVERSE items) offsets last.sym_mem_labels /\
+    scratch_kinds_ok sh fn ret (REVERSE items) offsets last.sym_mem_labels /\
     scratch_frame offsets ss.sym_mem_labels last.sym_mem_labels /\
     last.sym_base.as_pc = ss.sym_base.as_pc + LENGTH (execute_plan initial_fmp
       (MAP SOSpill offsets ++ MAP (\k. SORestore (EL k offsets))
@@ -567,12 +567,12 @@ Proof
 QED
 
 Theorem sym_kinds_ok_scratch_split:
-  sym_kinds_ok cplan fn ret srest ps ss /\ n <= LENGTH ps.ps_stack ==>
+  sym_kinds_ok_at sh cplan fn ret srest ps ss /\ n <= LENGTH ps.ps_stack ==>
   ?vals rest. ss.sym_stack = vals ++ (rest ++ srest) /\
-    LIST_REL (op_kind_ok fn ret) (REVERSE (top_n n ps.ps_stack)) vals /\
-    LIST_REL (op_kind_ok fn ret) (REVERSE (TAKE (LENGTH ps.ps_stack - n) ps.ps_stack)) rest
+    LIST_REL (op_kind_ok_at sh fn ret) (REVERSE (top_n n ps.ps_stack)) vals /\
+    LIST_REL (op_kind_ok_at sh fn ret) (REVERSE (TAKE (LENGTH ps.ps_stack - n) ps.ps_stack)) rest
 Proof
-  rw[codegenSymRelTheory.sym_kinds_ok_def] >>
+  rw[codegenSymRelTheory.sym_kinds_ok_at_def] >>
   drule top_n_suffix >> disch_then (fn th =>
     qpat_x_assum `LIST_REL _ _ _`
       (mp_tac o PURE_REWRITE_RULE [REVERSE_APPEND] o ONCE_REWRITE_RULE [GSYM th])) >>
@@ -617,17 +617,17 @@ Proof
 QED
 
 Theorem sym_scratch_swap_finish[local]:
-  sym_kinds_ok cplan fn ret srest ps ss /\
+  sym_kinds_ok_at sh cplan fn ret srest ps ss /\
   scratch_frame offsets ss.sym_mem_labels last.sym_mem_labels /\
   (!op at. FLOOKUP ps.ps_spilled op = SOME at ==>
     EVERY (\off. off+32 <= at \/ at+32 <= off) offsets) /\
   MEM r cplan.cp_regions /\
   EVERY (\off. r.sr_spill_base <= off /\ off+32 <= r.sr_spill_end) offsets /\
   out.ps_spilled = ps.ps_spilled /\ out.ps_stack = bottom ++ restored /\
-  LIST_REL (op_kind_ok fn ret) (REVERSE bottom) rest /\
-  LIST_REL (op_kind_ok fn ret) (REVERSE restored) top /\
+  LIST_REL (op_kind_ok_at sh fn ret) (REVERSE bottom) rest /\
+  LIST_REL (op_kind_ok_at sh fn ret) (REVERSE restored) top /\
   last.sym_stack = top ++ (rest ++ srest) ==>
-  sym_kinds_ok cplan fn ret srest out last /\
+  sym_kinds_ok_at sh cplan fn ret srest out last /\
   (!b. ~(r.sr_spill_base <= b /\ b < r.sr_spill_end) ==>
     FLOOKUP last.sym_mem_labels b = FLOOKUP ss.sym_mem_labels b)
 Proof
@@ -640,19 +640,19 @@ QED
 
 
 Theorem sym_scratch_swap_complete[local]:
-  sym_kinds_ok cplan fn ret srest ps ss /\
+  sym_kinds_ok_at sh cplan fn ret srest ps ss /\
   scratch_frame offsets ss.sym_mem_labels last.sym_mem_labels /\
   (!op at. FLOOKUP ps.ps_spilled op = SOME at ==>
     EVERY (\off. off+32 <= at \/ at+32 <= off) offsets) /\
   MEM r cplan.cp_regions /\
   EVERY (\off. r.sr_spill_base <= off /\ off+32 <= r.sr_spill_end) offsets /\
   out.ps_spilled = ps.ps_spilled /\ out.ps_stack = bottom ++ restored /\
-  LIST_REL (op_kind_ok fn ret) (REVERSE bottom) rest /\
-  LIST_REL (op_kind_ok fn ret) (REVERSE restored) top /\
+  LIST_REL (op_kind_ok_at sh fn ret) (REVERSE bottom) rest /\
+  LIST_REL (op_kind_ok_at sh fn ret) (REVERSE restored) top /\
   last.sym_stack = top ++ (rest ++ srest) /\
   sym_steps p env n ss = SymOK last /\ last.sym_base.as_pc = ss.sym_base.as_pc + n ==>
   ?last. sym_steps p env n ss = SymOK last /\
-    sym_kinds_ok cplan fn ret srest out last /\
+    sym_kinds_ok_at sh cplan fn ret srest out last /\
     last.sym_base.as_pc = ss.sym_base.as_pc + n /\
     (!b. ~(r.sr_spill_base <= b /\ b < r.sr_spill_end) ==>
       FLOOKUP last.sym_mem_labels b = FLOOKUP ss.sym_mem_labels b)
@@ -662,9 +662,9 @@ Proof
 QED
 
 Theorem sym_scratch_swap_sim:
-  sym_kinds_ok cplan fn ret srest ps ss /\
-  LIST_REL (op_kind_ok fn ret) (REVERSE items) vals /\
-  LIST_REL (op_kind_ok fn ret) (REVERSE bottom) rest /\
+  sym_kinds_ok_at sh cplan fn ret srest ps ss /\
+  LIST_REL (op_kind_ok_at sh fn ret) (REVERSE items) vals /\
+  LIST_REL (op_kind_ok_at sh fn ret) (REVERSE bottom) rest /\
   ss.sym_stack = vals ++ (rest ++ srest) /\
   LENGTH items = dist+1 /\ 0 < dist /\ LENGTH offsets = LENGTH items /\
   (!i j. i < LENGTH offsets /\ j < LENGTH offsets /\ i <> j ==>
@@ -680,7 +680,7 @@ Theorem sym_scratch_swap_sim:
     (REVERSE ([dist] ++ GENLIST (\i. i+1) (dist-1) ++ [0])) /\
   asm_block_at p ss.sym_base.as_pc (execute_plan initial_fmp ops) ==>
   ?last. sym_steps p env (LENGTH (execute_plan initial_fmp ops)) ss = SymOK last /\
-    sym_kinds_ok cplan fn ret srest out last /\
+    sym_kinds_ok_at sh cplan fn ret srest out last /\
     last.sym_base.as_pc = ss.sym_base.as_pc + LENGTH (execute_plan initial_fmp ops) /\
     (!b. ~(r.sr_spill_base <= b /\ b < r.sr_spill_end) ==>
       FLOOKUP last.sym_mem_labels b = FLOOKUP ss.sym_mem_labels b)
@@ -727,11 +727,11 @@ Proof
 QED
 
 Theorem sym_swap_frame_ready[local]:
-  sym_kinds_ok cplan fn ret srest ps ss /\
+  sym_kinds_ok_at sh cplan fn ret srest ps ss /\
   dist < LENGTH ps.ps_stack /\ items = top_n (dist+1) ps.ps_stack ==>
   ?vals rest. ss.sym_stack = vals ++ (rest ++ srest) /\
-    LIST_REL (op_kind_ok fn ret) (REVERSE items) vals /\
-    LIST_REL (op_kind_ok fn ret)
+    LIST_REL (op_kind_ok_at sh fn ret) (REVERSE items) vals /\
+    LIST_REL (op_kind_ok_at sh fn ret)
       (REVERSE (TAKE (LENGTH ps.ps_stack - (dist+1)) ps.ps_stack)) rest
 Proof
   rw_tac bool_ss [] >>
@@ -781,10 +781,10 @@ Theorem sym_swap_shaped_ready[local]:
   ops = MAP SOSpill offsets ++ tail /\
   EVERY (\s. case s of SOSpill off => off < dimword(:256)
     | SORestore off => off < dimword(:256) | _ => T) ops /\
-  sym_kinds_ok cplan fn ret srest ps ss ==>
+  sym_kinds_ok_at sh cplan fn ret srest ps ss ==>
   ?vals rest. ss.sym_stack = vals ++ (rest ++ srest) /\
-    LIST_REL (op_kind_ok fn ret) (REVERSE items) vals /\
-    LIST_REL (op_kind_ok fn ret)
+    LIST_REL (op_kind_ok_at sh fn ret) (REVERSE items) vals /\
+    LIST_REL (op_kind_ok_at sh fn ret)
       (REVERSE (TAKE (LENGTH ps.ps_stack - (dist+1)) ps.ps_stack)) rest /\
     LENGTH offsets = LENGTH items /\
     EVERY (\off. r.sr_spill_base <= off /\ off+32 <= r.sr_spill_end) offsets /\
@@ -815,10 +815,10 @@ Theorem sym_swap_shaped_sim[local]:
   out.ps_alloc.sa_next_offset <= r.sr_spill_end /\
   EVERY (\s. case s of SOSpill off => off < dimword(:256)
     | SORestore off => off < dimword(:256) | _ => T) ops /\
-  sym_kinds_ok cplan fn ret srest ps ss /\
+  sym_kinds_ok_at sh cplan fn ret srest ps ss /\
   asm_block_at p ss.sym_base.as_pc (execute_plan initial_fmp ops) ==>
   ?last. sym_steps p env (LENGTH (execute_plan initial_fmp ops)) ss = SymOK last /\
-    sym_kinds_ok cplan fn ret srest out last /\
+    sym_kinds_ok_at sh cplan fn ret srest out last /\
     last.sym_base.as_pc = ss.sym_base.as_pc + LENGTH (execute_plan initial_fmp ops) /\
     (!b. ~(r.sr_spill_base <= b /\ b < r.sr_spill_end) ==>
       FLOOKUP last.sym_mem_labels b = FLOOKUP ss.sym_mem_labels b)
@@ -834,10 +834,10 @@ Theorem sym_do_swap_big:
   out.ps_alloc.sa_next_offset <= r.sr_spill_end /\
   EVERY (\s. case s of SOSpill off => off < dimword(:256)
     | SORestore off => off < dimword(:256) | _ => T) ops /\
-  sym_kinds_ok cplan fn ret srest ps ss /\
+  sym_kinds_ok_at sh cplan fn ret srest ps ss /\
   asm_block_at p ss.sym_base.as_pc (execute_plan initial_fmp ops) ==>
   ?last. sym_steps p env (LENGTH (execute_plan initial_fmp ops)) ss = SymOK last /\
-    sym_kinds_ok cplan fn ret srest out last /\
+    sym_kinds_ok_at sh cplan fn ret srest out last /\
     last.sym_base.as_pc = ss.sym_base.as_pc + LENGTH (execute_plan initial_fmp ops) /\
     (!b. ~(r.sr_spill_base <= b /\ b < r.sr_spill_end) ==>
       FLOOKUP last.sym_mem_labels b = FLOOKUP ss.sym_mem_labels b)
@@ -846,23 +846,23 @@ Proof
   drule_all_then MATCH_ACCEPT_TAC sym_swap_shaped_sim
 QED
 
-Theorem sym_do_swap:
+Theorem sym_do_swap_at:
   do_swap dist ps = (ops,out) /\ dist < LENGTH ps.ps_stack /\
   spill_alloc_layout_wf ps.ps_alloc ps.ps_spilled /\
   MEM r cplan.cp_regions /\ r.sr_spill_base <= ps.ps_alloc.sa_spill_base /\
   out.ps_alloc.sa_next_offset <= r.sr_spill_end /\
   EVERY (\s. case s of SOSpill off => off < dimword(:256)
     | SORestore off => off < dimword(:256) | _ => T) ops /\
-  sym_kinds_ok cplan fn ret srest ps ss /\
+  sym_kinds_ok_at sh cplan fn ret srest ps ss /\
   asm_block_at p ss.sym_base.as_pc (execute_plan initial_fmp ops) ==>
   ?last. sym_steps p env (LENGTH (execute_plan initial_fmp ops)) ss = SymOK last /\
-    sym_kinds_ok cplan fn ret srest out last /\
+    sym_kinds_ok_at sh cplan fn ret srest out last /\
     last.sym_base.as_pc = ss.sym_base.as_pc + LENGTH (execute_plan initial_fmp ops) /\
     (!b. ~(r.sr_spill_base <= b /\ b < r.sr_spill_end) ==>
       FLOOKUP last.sym_mem_labels b = FLOOKUP ss.sym_mem_labels b)
 Proof
   strip_tac >> Cases_on `dist <= 16`
-  >- (drule_all_then MATCH_ACCEPT_TAC sym_do_swap_small) >>
+  >- (drule_all_then MATCH_ACCEPT_TAC sym_do_swap_small_at) >>
   `16 < dist` by decide_tac >> drule_all_then MATCH_ACCEPT_TAC sym_do_swap_big
 QED
 
@@ -917,13 +917,13 @@ QED
 Theorem sym_restore_swap_pair_post[local]:
   sym_steps p env 2 ss = SymOK mid /\
   sym_steps p env 1 mid = SymOK last /\
-  last.sym_stack = v::w::stk /\ op_kind_ok fn ret op w /\
+  last.sym_stack = v::w::stk /\ op_kind_ok_at sh fn ret op w /\
   mid.sym_mem_labels = ss.sym_mem_labels /\
   last.sym_mem_labels = mid.sym_mem_labels /\
   mid.sym_base.as_pc = ss.sym_base.as_pc + 2 /\
   last.sym_base.as_pc = mid.sym_base.as_pc + 1 ==>
   ?last w. sym_steps p env 3 ss = SymOK last /\
-    last.sym_stack = v::w::stk /\ op_kind_ok fn ret op w /\
+    last.sym_stack = v::w::stk /\ op_kind_ok_at sh fn ret op w /\
     last.sym_mem_labels = ss.sym_mem_labels /\
     last.sym_base.as_pc = ss.sym_base.as_pc + 3
 Proof
@@ -933,13 +933,13 @@ QED
 
 Theorem sym_restore_swap_one_finish[local]:
   sym_steps p env 2 ss = SymOK mid /\
-  mid.sym_stack = w::v::stk /\ op_kind_ok fn ret op w /\
+  mid.sym_stack = w::v::stk /\ op_kind_ok_at sh fn ret op w /\
   mid.sym_mem_labels = ss.sym_mem_labels /\
   mid.sym_base.as_pc = ss.sym_base.as_pc + 2 /\
   asm_block_at p (ss.sym_base.as_pc + 2)
     (execute_plan initial_fmp [SOSwap 1]) ==>
   ?last w. sym_steps p env 3 ss = SymOK last /\
-    last.sym_stack = v::w::stk /\ op_kind_ok fn ret op w /\
+    last.sym_stack = v::w::stk /\ op_kind_ok_at sh fn ret op w /\
     last.sym_mem_labels = ss.sym_mem_labels /\
     last.sym_base.as_pc = ss.sym_base.as_pc + 3
 Proof
@@ -958,13 +958,13 @@ Proof
 QED
 
 Theorem sym_restore_swap_one:
-  scratch_kinds_ok fn ret items offsets ss.sym_mem_labels /\
+  scratch_kinds_ok sh fn ret items offsets ss.sym_mem_labels /\
   j < LENGTH items /\ EL j offsets < dimword(:256) /\
   ss.sym_stack = v::stk /\
   asm_block_at p ss.sym_base.as_pc
     (execute_plan initial_fmp [SORestore (EL j offsets); SOSwap 1]) ==>
   ?last w. sym_steps p env 3 ss = SymOK last /\
-    last.sym_stack = v::w::stk /\ op_kind_ok fn ret (EL j items) w /\
+    last.sym_stack = v::w::stk /\ op_kind_ok_at sh fn ret (EL j items) w /\
     last.sym_mem_labels = ss.sym_mem_labels /\
     last.sym_base.as_pc = ss.sym_base.as_pc + 3
 Proof
@@ -1040,18 +1040,18 @@ Theorem sym_restore_swap_fold_post[local]:
   sym_steps p env 3 ss = SymOK mid /\
   mid.sym_mem_labels = ss.sym_mem_labels /\
   mid.sym_base.as_pc = ss.sym_base.as_pc + 3 /\
-  op_kind_ok fn ret (EL j items) w /\
+  op_kind_ok_at sh fn ret (EL j items) w /\
   sym_steps p env (LENGTH (execute_plan f
     (FLAT (MAP (\j. [SORestore (EL j offsets); SOSwap 1]) js)))) mid = SymOK last /\
   last.sym_stack = v::(top ++ w::stk) /\
-  LIST_REL (op_kind_ok fn ret) (REVERSE (MAP (\j. EL j items) js)) top /\
+  LIST_REL (op_kind_ok_at sh fn ret) (REVERSE (MAP (\j. EL j items) js)) top /\
   last.sym_mem_labels = mid.sym_mem_labels /\
   last.sym_base.as_pc = mid.sym_base.as_pc + LENGTH (execute_plan f
     (FLAT (MAP (\j. [SORestore (EL j offsets); SOSwap 1]) js))) ==>
   ?top'. sym_steps p env (LENGTH (execute_plan f
     (FLAT (MAP (\j. [SORestore (EL j offsets); SOSwap 1]) (j::js))))) ss = SymOK last /\
     last.sym_stack = v::(top' ++ stk) /\
-    LIST_REL (op_kind_ok fn ret) (REVERSE (MAP (\j. EL j items) (j::js))) top' /\
+    LIST_REL (op_kind_ok_at sh fn ret) (REVERSE (MAP (\j. EL j items) (j::js))) top' /\
     last.sym_mem_labels = ss.sym_mem_labels /\
     last.sym_base.as_pc = ss.sym_base.as_pc + LENGTH (execute_plan f
       (FLAT (MAP (\j. [SORestore (EL j offsets); SOSwap 1]) (j::js))))
@@ -1064,18 +1064,18 @@ Theorem sym_restore_carried_finish[local]:
   sym_steps p env 3 ss = SymOK mid /\
   mid.sym_mem_labels = ss.sym_mem_labels /\
   mid.sym_base.as_pc = ss.sym_base.as_pc + 3 /\
-  op_kind_ok fn ret (EL j items) w /\
+  op_kind_ok_at sh fn ret (EL j items) w /\
   (?last top. sym_steps p env (LENGTH (execute_plan f
     (FLAT (MAP (\j. [SORestore (EL j offsets); SOSwap 1]) js)))) mid = SymOK last /\
   last.sym_stack = v::(top ++ w::stk) /\
-  LIST_REL (op_kind_ok fn ret) (REVERSE (MAP (\j. EL j items) js)) top /\
+  LIST_REL (op_kind_ok_at sh fn ret) (REVERSE (MAP (\j. EL j items) js)) top /\
   last.sym_mem_labels = mid.sym_mem_labels /\
   last.sym_base.as_pc = mid.sym_base.as_pc + LENGTH (execute_plan f
     (FLAT (MAP (\j. [SORestore (EL j offsets); SOSwap 1]) js)))) ==>
   ?last top. sym_steps p env (LENGTH (execute_plan f
     (FLAT (MAP (\j. [SORestore (EL j offsets); SOSwap 1]) (j::js))))) ss = SymOK last /\
     last.sym_stack = v::(top ++ stk) /\
-    LIST_REL (op_kind_ok fn ret) (REVERSE (MAP (\j. EL j items) (j::js))) top /\
+    LIST_REL (op_kind_ok_at sh fn ret) (REVERSE (MAP (\j. EL j items) (j::js))) top /\
     last.sym_mem_labels = ss.sym_mem_labels /\
     last.sym_base.as_pc = ss.sym_base.as_pc + LENGTH (execute_plan f
       (FLAT (MAP (\j. [SORestore (EL j offsets); SOSwap 1]) (j::js))))
@@ -1085,7 +1085,7 @@ QED
 
 Theorem sym_restore_carried_continue[local]:
   (!ss stk.
-    scratch_kinds_ok fn ret items offsets ss.sym_mem_labels /\
+    scratch_kinds_ok sh fn ret items offsets ss.sym_mem_labels /\
     EVERY (\j. j < LENGTH items /\ EL j offsets < dimword(:256)) js /\
     ss.sym_stack = v::stk /\
     asm_block_at p ss.sym_base.as_pc (execute_plan initial_fmp
@@ -1093,14 +1093,14 @@ Theorem sym_restore_carried_continue[local]:
     ?last top. sym_steps p env (LENGTH (execute_plan initial_fmp
         (FLAT (MAP (\j. [SORestore (EL j offsets); SOSwap 1]) js)))) ss = SymOK last /\
       last.sym_stack = v::(top ++ stk) /\
-      LIST_REL (op_kind_ok fn ret) (REVERSE (MAP (\j. EL j items) js)) top /\
+      LIST_REL (op_kind_ok_at sh fn ret) (REVERSE (MAP (\j. EL j items) js)) top /\
       last.sym_mem_labels = ss.sym_mem_labels /\
       last.sym_base.as_pc = ss.sym_base.as_pc + LENGTH (execute_plan initial_fmp
         (FLAT (MAP (\j. [SORestore (EL j offsets); SOSwap 1]) js)))) /\
-  scratch_kinds_ok fn ret items offsets ss.sym_mem_labels /\
+  scratch_kinds_ok sh fn ret items offsets ss.sym_mem_labels /\
   EVERY (\j. j < LENGTH items /\ EL j offsets < dimword(:256)) js /\
   sym_steps p env 3 ss = SymOK mid /\ mid.sym_stack = v::w::stk /\
-  op_kind_ok fn ret (EL j items) w /\
+  op_kind_ok_at sh fn ret (EL j items) w /\
   mid.sym_mem_labels = ss.sym_mem_labels /\
   mid.sym_base.as_pc = ss.sym_base.as_pc + 3 /\
   asm_block_at p (ss.sym_base.as_pc + 3) (execute_plan initial_fmp
@@ -1108,7 +1108,7 @@ Theorem sym_restore_carried_continue[local]:
   ?last top. sym_steps p env (LENGTH (execute_plan initial_fmp
       (FLAT (MAP (\j. [SORestore (EL j offsets); SOSwap 1]) (j::js))))) ss = SymOK last /\
     last.sym_stack = v::(top ++ stk) /\
-    LIST_REL (op_kind_ok fn ret) (REVERSE (MAP (\j. EL j items) (j::js))) top /\
+    LIST_REL (op_kind_ok_at sh fn ret) (REVERSE (MAP (\j. EL j items) (j::js))) top /\
     last.sym_mem_labels = ss.sym_mem_labels /\
     last.sym_base.as_pc = ss.sym_base.as_pc + LENGTH (execute_plan initial_fmp
       (FLAT (MAP (\j. [SORestore (EL j offsets); SOSwap 1]) (j::js))))
@@ -1129,7 +1129,7 @@ QED
 
 Theorem sym_restore_scratch_carried:
   !indices ss stk.
-  scratch_kinds_ok fn ret items offsets ss.sym_mem_labels /\
+  scratch_kinds_ok sh fn ret items offsets ss.sym_mem_labels /\
   EVERY (\j. j < LENGTH items /\ EL j offsets < dimword(:256)) indices /\
   ss.sym_stack = v::stk /\
   asm_block_at p ss.sym_base.as_pc (execute_plan initial_fmp
@@ -1137,7 +1137,7 @@ Theorem sym_restore_scratch_carried:
   ?last top. sym_steps p env (LENGTH (execute_plan initial_fmp
       (FLAT (MAP (\j. [SORestore (EL j offsets); SOSwap 1]) indices)))) ss = SymOK last /\
     last.sym_stack = v::(top ++ stk) /\
-    LIST_REL (op_kind_ok fn ret) (REVERSE (MAP (\j. EL j items) indices)) top /\
+    LIST_REL (op_kind_ok_at sh fn ret) (REVERSE (MAP (\j. EL j items) indices)) top /\
     last.sym_mem_labels = ss.sym_mem_labels /\
     last.sym_base.as_pc = ss.sym_base.as_pc + LENGTH (execute_plan initial_fmp
       (FLAT (MAP (\j. [SORestore (EL j offsets); SOSwap 1]) indices)))
@@ -1213,7 +1213,7 @@ Proof
 QED
 
 Theorem sym_dup_sixteen_residual_finish[local]:
-  LIST_REL (op_kind_ok fn ret) b rest /\ 15 < LENGTH b /\
+  LIST_REL (op_kind_ok_at sh fn ret) b rest /\ 15 < LENGTH b /\
   sym_steps p env 1 ss = SymOK mid /\
   mid.sym_stack = EL 15 rest :: (rest ++ srest) /\
   mid.sym_mem_labels = ss.sym_mem_labels /\
@@ -1221,7 +1221,7 @@ Theorem sym_dup_sixteen_residual_finish[local]:
   asm_block_at p (ss.sym_base.as_pc+1) (execute_plan f tail) ==>
   ?mid. sym_steps p env 1 ss = SymOK mid /\
     mid.sym_stack = EL 15 rest :: (rest ++ srest) /\
-    op_kind_ok fn ret (EL 15 b) (EL 15 rest) /\
+    op_kind_ok_at sh fn ret (EL 15 b) (EL 15 rest) /\
     mid.sym_mem_labels = ss.sym_mem_labels /\
     mid.sym_base.as_pc = ss.sym_base.as_pc + 1 /\
     asm_block_at p mid.sym_base.as_pc (execute_plan f tail)
@@ -1230,12 +1230,12 @@ Proof
 QED
 
 Theorem sym_dup_sixteen_residual:
-  LIST_REL (op_kind_ok fn ret) b rest /\ 15 < LENGTH b /\
+  LIST_REL (op_kind_ok_at sh fn ret) b rest /\ 15 < LENGTH b /\
   ss.sym_stack = rest ++ srest /\
   asm_block_at p ss.sym_base.as_pc (execute_plan f ([SODup 16] ++ tail)) ==>
   ?mid. sym_steps p env 1 ss = SymOK mid /\
     mid.sym_stack = EL 15 rest :: (rest ++ srest) /\
-    op_kind_ok fn ret (EL 15 b) (EL 15 rest) /\
+    op_kind_ok_at sh fn ret (EL 15 b) (EL 15 rest) /\
     mid.sym_mem_labels = ss.sym_mem_labels /\
     mid.sym_base.as_pc = ss.sym_base.as_pc + 1 /\
     asm_block_at p mid.sym_base.as_pc (execute_plan f tail)
@@ -1300,7 +1300,7 @@ Proof
 QED
 
 Theorem sym_dup_restore_long_bounded[local]:
-  scratch_kinds_ok fn ret a offsets ss.sym_mem_labels /\
+  scratch_kinds_ok sh fn ret a offsets ss.sym_mem_labels /\
   LENGTH a = k /\ 16 < k /\
   EVERY (\j. j < LENGTH a /\ EL j offsets < dimword(:256))
     (GENLIST (\i. k-1-i) k) /\ ss.sym_stack = v::stk /\
@@ -1310,7 +1310,7 @@ Theorem sym_dup_restore_long_bounded[local]:
   ?last top. sym_steps p env (LENGTH (execute_plan initial_fmp
       (FLAT (MAP (\j. [SORestore (EL j offsets); SOSwap 1])
         (GENLIST (\i. k-1-i) k))))) ss = SymOK last /\
-    last.sym_stack = v::(top ++ stk) /\ LIST_REL (op_kind_ok fn ret) a top /\
+    last.sym_stack = v::(top ++ stk) /\ LIST_REL (op_kind_ok_at sh fn ret) a top /\
     last.sym_mem_labels = ss.sym_mem_labels /\
     last.sym_base.as_pc = ss.sym_base.as_pc + LENGTH (execute_plan initial_fmp
       (FLAT (MAP (\j. [SORestore (EL j offsets); SOSwap 1])
@@ -1321,7 +1321,7 @@ Proof
 QED
 
 Theorem sym_dup_restore_long:
-  scratch_kinds_ok fn ret a offsets ss.sym_mem_labels /\
+  scratch_kinds_ok sh fn ret a offsets ss.sym_mem_labels /\
   LENGTH a = k /\ LENGTH offsets = k /\ 16 < k /\
   EVERY (\off. off < dimword(:256)) offsets /\ ss.sym_stack = v::stk /\
   asm_block_at p ss.sym_base.as_pc (execute_plan initial_fmp
@@ -1330,7 +1330,7 @@ Theorem sym_dup_restore_long:
   ?last top. sym_steps p env (LENGTH (execute_plan initial_fmp
       (FLAT (MAP (\j. [SORestore (EL j offsets); SOSwap 1])
         (GENLIST (\i. k-1-i) k))))) ss = SymOK last /\
-    last.sym_stack = v::(top ++ stk) /\ LIST_REL (op_kind_ok fn ret) a top /\
+    last.sym_stack = v::(top ++ stk) /\ LIST_REL (op_kind_ok_at sh fn ret) a top /\
     last.sym_mem_labels = ss.sym_mem_labels /\
     last.sym_base.as_pc = ss.sym_base.as_pc + LENGTH (execute_plan initial_fmp
       (FLAT (MAP (\j. [SORestore (EL j offsets); SOSwap 1])
@@ -1449,13 +1449,13 @@ Theorem sym_restore_short_swap_post[local]:
   sym_steps p env n ss = SymOK mid /\
   sym_steps p env 1 mid = SymOK last /\
   last.sym_stack = v::(front ++ w::stk) /\
-  LIST_REL (op_kind_ok fn ret) a (front ++ [w]) /\
+  LIST_REL (op_kind_ok_at sh fn ret) a (front ++ [w]) /\
   mid.sym_mem_labels = ss.sym_mem_labels /\
   last.sym_mem_labels = mid.sym_mem_labels /\
   mid.sym_base.as_pc = ss.sym_base.as_pc+n /\
   last.sym_base.as_pc = mid.sym_base.as_pc+1 ==>
   ?last top. sym_steps p env (n+1) ss = SymOK last /\
-    last.sym_stack = v::(top ++ stk) /\ LIST_REL (op_kind_ok fn ret) a top /\
+    last.sym_stack = v::(top ++ stk) /\ LIST_REL (op_kind_ok_at sh fn ret) a top /\
     last.sym_mem_labels = ss.sym_mem_labels /\
     last.sym_base.as_pc = ss.sym_base.as_pc+(n+1)
 Proof
@@ -1466,12 +1466,12 @@ QED
 Theorem sym_restore_short_swap_rotated[local]:
   sym_steps p env n ss = SymOK mid /\
   mid.sym_stack = w::(front ++ v::stk) /\ k = LENGTH front+1 /\ k <= 16 /\
-  LIST_REL (op_kind_ok fn ret) a (front ++ [w]) /\
+  LIST_REL (op_kind_ok_at sh fn ret) a (front ++ [w]) /\
   mid.sym_mem_labels = ss.sym_mem_labels /\
   mid.sym_base.as_pc = ss.sym_base.as_pc+n /\
   asm_block_at p (ss.sym_base.as_pc+n) (execute_plan initial_fmp [SOSwap k]) ==>
   ?last top. sym_steps p env (n+1) ss = SymOK last /\
-    last.sym_stack = v::(top ++ stk) /\ LIST_REL (op_kind_ok fn ret) a top /\
+    last.sym_stack = v::(top ++ stk) /\ LIST_REL (op_kind_ok_at sh fn ret) a top /\
     last.sym_mem_labels = ss.sym_mem_labels /\
     last.sym_base.as_pc = ss.sym_base.as_pc+(n+1)
 Proof
@@ -1483,12 +1483,12 @@ QED
 Theorem sym_restore_short_swap_finish[local]:
   sym_steps p env n ss = SymOK mid /\
   mid.sym_stack = top ++ v::stk /\ LENGTH a = k /\ 0 < k /\ k <= 16 /\
-  LIST_REL (op_kind_ok fn ret) ([EL (k-1) a] ++ TAKE (k-1) a) top /\
+  LIST_REL (op_kind_ok_at sh fn ret) ([EL (k-1) a] ++ TAKE (k-1) a) top /\
   mid.sym_mem_labels = ss.sym_mem_labels /\
   mid.sym_base.as_pc = ss.sym_base.as_pc+n /\
   asm_block_at p (ss.sym_base.as_pc+n) (execute_plan initial_fmp [SOSwap k]) ==>
   ?last top. sym_steps p env (n+1) ss = SymOK last /\
-    last.sym_stack = v::(top ++ stk) /\ LIST_REL (op_kind_ok fn ret) a top /\
+    last.sym_stack = v::(top ++ stk) /\ LIST_REL (op_kind_ok_at sh fn ret) a top /\
     last.sym_mem_labels = ss.sym_mem_labels /\
     last.sym_base.as_pc = ss.sym_base.as_pc+(n+1)
 Proof
@@ -1505,7 +1505,7 @@ Proof
 QED
 
 Theorem sym_dup_restore_short_prefix[local]:
-  scratch_kinds_ok fn ret a offsets ss.sym_mem_labels /\
+  scratch_kinds_ok sh fn ret a offsets ss.sym_mem_labels /\
   LENGTH a = k /\ 0 < k /\
   EVERY (\j. j < LENGTH a /\ EL j offsets < dimword(:256))
     (GENLIST (\i. k-2-i) (k-1) ++ [k-1]) /\ ss.sym_stack = v::stk /\
@@ -1514,7 +1514,7 @@ Theorem sym_dup_restore_short_prefix[local]:
   ?mid top. sym_steps p env (LENGTH (execute_plan initial_fmp
     (MAP (\j. SORestore (EL j offsets)) (GENLIST (\i. k-2-i) (k-1) ++ [k-1])))) ss = SymOK mid /\
     mid.sym_stack = top ++ v::stk /\
-    LIST_REL (op_kind_ok fn ret) ([EL (k-1) a] ++ TAKE (k-1) a) top /\
+    LIST_REL (op_kind_ok_at sh fn ret) ([EL (k-1) a] ++ TAKE (k-1) a) top /\
     mid.sym_mem_labels = ss.sym_mem_labels /\
     mid.sym_base.as_pc = ss.sym_base.as_pc + LENGTH (execute_plan initial_fmp
     (MAP (\j. SORestore (EL j offsets)) (GENLIST (\i. k-2-i) (k-1) ++ [k-1])))
@@ -1526,13 +1526,13 @@ QED
 Theorem sym_restore_short_swap_finish_plan[local]:
   sym_steps p env (LENGTH (execute_plan initial_fmp ops)) ss = SymOK mid /\
   mid.sym_stack = top ++ v::stk /\ LENGTH a = k /\ 0 < k /\ k <= 16 /\
-  LIST_REL (op_kind_ok fn ret) ([EL (k-1) a] ++ TAKE (k-1) a) top /\
+  LIST_REL (op_kind_ok_at sh fn ret) ([EL (k-1) a] ++ TAKE (k-1) a) top /\
   mid.sym_mem_labels = ss.sym_mem_labels /\
   mid.sym_base.as_pc = ss.sym_base.as_pc + LENGTH (execute_plan initial_fmp ops) /\
   asm_block_at p (ss.sym_base.as_pc + LENGTH (execute_plan initial_fmp ops))
     (execute_plan initial_fmp [SOSwap k]) ==>
   ?last top. sym_steps p env (LENGTH (execute_plan initial_fmp (ops ++ [SOSwap k]))) ss = SymOK last /\
-    last.sym_stack = v::(top ++ stk) /\ LIST_REL (op_kind_ok fn ret) a top /\
+    last.sym_stack = v::(top ++ stk) /\ LIST_REL (op_kind_ok_at sh fn ret) a top /\
     last.sym_mem_labels = ss.sym_mem_labels /\
     last.sym_base.as_pc = ss.sym_base.as_pc + LENGTH (execute_plan initial_fmp (ops ++ [SOSwap k]))
 Proof
@@ -1541,7 +1541,7 @@ Proof
 QED
 
 Theorem sym_dup_restore_short_bounded[local]:
-  scratch_kinds_ok fn ret a offsets ss.sym_mem_labels /\
+  scratch_kinds_ok sh fn ret a offsets ss.sym_mem_labels /\
   LENGTH a = k /\ 0 < k /\ k <= 16 /\
   EVERY (\j. j < LENGTH a /\ EL j offsets < dimword(:256))
     (GENLIST (\i. k-2-i) (k-1) ++ [k-1]) /\ ss.sym_stack = v::stk /\
@@ -1551,7 +1551,7 @@ Theorem sym_dup_restore_short_bounded[local]:
   ?last top. sym_steps p env (LENGTH (execute_plan initial_fmp
     (MAP (\j. SORestore (EL j offsets))
       (GENLIST (\i. k-2-i) (k-1) ++ [k-1]) ++ [SOSwap k]))) ss = SymOK last /\
-    last.sym_stack = v::(top ++ stk) /\ LIST_REL (op_kind_ok fn ret) a top /\
+    last.sym_stack = v::(top ++ stk) /\ LIST_REL (op_kind_ok_at sh fn ret) a top /\
     last.sym_mem_labels = ss.sym_mem_labels /\
     last.sym_base.as_pc = ss.sym_base.as_pc + LENGTH (execute_plan initial_fmp
     (MAP (\j. SORestore (EL j offsets))
@@ -1566,7 +1566,7 @@ Proof
 QED
 
 Theorem sym_dup_restore_short:
-  scratch_kinds_ok fn ret a offsets ss.sym_mem_labels /\
+  scratch_kinds_ok sh fn ret a offsets ss.sym_mem_labels /\
   LENGTH a = k /\ LENGTH offsets = k /\ 0 < k /\ k <= 16 /\
   EVERY (\off. off < dimword(:256)) offsets /\ ss.sym_stack = v::stk /\
   asm_block_at p ss.sym_base.as_pc (execute_plan initial_fmp
@@ -1575,7 +1575,7 @@ Theorem sym_dup_restore_short:
   ?last top. sym_steps p env (LENGTH (execute_plan initial_fmp
     (MAP (\j. SORestore (EL j offsets))
       (GENLIST (\i. k-2-i) (k-1) ++ [k-1]) ++ [SOSwap k]))) ss = SymOK last /\
-    last.sym_stack = v::(top ++ stk) /\ LIST_REL (op_kind_ok fn ret) a top /\
+    last.sym_stack = v::(top ++ stk) /\ LIST_REL (op_kind_ok_at sh fn ret) a top /\
     last.sym_mem_labels = ss.sym_mem_labels /\
     last.sym_base.as_pc = ss.sym_base.as_pc + LENGTH (execute_plan initial_fmp
     (MAP (\j. SORestore (EL j offsets))
@@ -1610,7 +1610,7 @@ Proof
 QED
 
 Theorem sym_dup_restore_tail[local]:
-  scratch_kinds_ok fn ret a offsets ss.sym_mem_labels /\
+  scratch_kinds_ok sh fn ret a offsets ss.sym_mem_labels /\
   LENGTH a = k /\ LENGTH offsets = k /\ 0 < k /\
   EVERY (\off. off < dimword(:256)) offsets /\ ss.sym_stack = v::stk /\
   tail = (if k <= 16 then MAP (\j. SORestore (EL j offsets))
@@ -1619,7 +1619,7 @@ Theorem sym_dup_restore_tail[local]:
       (GENLIST (\i. k-1-i) k))) /\
   asm_block_at p ss.sym_base.as_pc (execute_plan initial_fmp tail) ==>
   ?last top. sym_steps p env (LENGTH (execute_plan initial_fmp tail)) ss = SymOK last /\
-    last.sym_stack = v::(top ++ stk) /\ LIST_REL (op_kind_ok fn ret) a top /\
+    last.sym_stack = v::(top ++ stk) /\ LIST_REL (op_kind_ok_at sh fn ret) a top /\
     last.sym_mem_labels = ss.sym_mem_labels /\
     last.sym_base.as_pc = ss.sym_base.as_pc + LENGTH (execute_plan initial_fmp tail)
 Proof
@@ -1631,14 +1631,14 @@ QED
 Theorem sym_dup_residual_restore_finish[local]:
   sym_steps p env 1 ss = SymOK mid /\
   sym_steps p env (LENGTH (execute_plan initial_fmp tail)) mid = SymOK last /\
-  last.sym_stack = v::(top ++ stk) /\ LIST_REL (op_kind_ok fn ret) a top /\
-  op_kind_ok fn ret op v /\ mid.sym_mem_labels = ss.sym_mem_labels /\
+  last.sym_stack = v::(top ++ stk) /\ LIST_REL (op_kind_ok_at sh fn ret) a top /\
+  op_kind_ok_at sh fn ret op v /\ mid.sym_mem_labels = ss.sym_mem_labels /\
   last.sym_mem_labels = mid.sym_mem_labels /\
   mid.sym_base.as_pc = ss.sym_base.as_pc+1 /\
   last.sym_base.as_pc = mid.sym_base.as_pc + LENGTH (execute_plan initial_fmp tail) ==>
   ?last top. sym_steps p env (LENGTH (execute_plan initial_fmp ([SODup 16] ++ tail))) ss = SymOK last /\
-    last.sym_stack = v::(top ++ stk) /\ LIST_REL (op_kind_ok fn ret) a top /\
-    op_kind_ok fn ret op v /\ last.sym_mem_labels = ss.sym_mem_labels /\
+    last.sym_stack = v::(top ++ stk) /\ LIST_REL (op_kind_ok_at sh fn ret) a top /\
+    op_kind_ok_at sh fn ret op v /\ last.sym_mem_labels = ss.sym_mem_labels /\
     last.sym_base.as_pc = ss.sym_base.as_pc + LENGTH (execute_plan initial_fmp ([SODup 16] ++ tail))
 Proof
   strip_tac >> drule_all_then strip_assume_tac sym_steps_unchanged_mem_compose >>
@@ -1647,10 +1647,10 @@ Proof
 QED
 
 Theorem sym_dup_residual_restore[local]:
-  scratch_kinds_ok fn ret a offsets ss.sym_mem_labels /\
+  scratch_kinds_ok sh fn ret a offsets ss.sym_mem_labels /\
   LENGTH a = k /\ LENGTH offsets = k /\ 0 < k /\
   EVERY (\off. off < dimword(:256)) offsets /\
-  LIST_REL (op_kind_ok fn ret) b rest /\ 15 < LENGTH b /\
+  LIST_REL (op_kind_ok_at sh fn ret) b rest /\ 15 < LENGTH b /\
   ss.sym_stack = rest ++ srest /\
   tail = (if k <= 16 then MAP (\j. SORestore (EL j offsets))
     (GENLIST (\i. k-2-i) (k-1) ++ [k-1]) ++ [SOSwap k]
@@ -1659,8 +1659,8 @@ Theorem sym_dup_residual_restore[local]:
   asm_block_at p ss.sym_base.as_pc (execute_plan initial_fmp ([SODup 16] ++ tail)) ==>
   ?last top. sym_steps p env (LENGTH (execute_plan initial_fmp ([SODup 16] ++ tail))) ss = SymOK last /\
     last.sym_stack = EL 15 rest::(top ++ (rest ++ srest)) /\
-    LIST_REL (op_kind_ok fn ret) a top /\
-    op_kind_ok fn ret (EL 15 b) (EL 15 rest) /\
+    LIST_REL (op_kind_ok_at sh fn ret) a top /\
+    op_kind_ok_at sh fn ret (EL 15 b) (EL 15 rest) /\
     last.sym_mem_labels = ss.sym_mem_labels /\
     last.sym_base.as_pc = ss.sym_base.as_pc + LENGTH (execute_plan initial_fmp ([SODup 16] ++ tail))
 Proof
@@ -1676,13 +1676,13 @@ QED
 Theorem sym_dup_save_finish[local]:
   sym_steps p env (LENGTH (execute_plan initial_fmp saves)) ss = SymOK mid /\
   sym_steps p env (LENGTH (execute_plan initial_fmp loads)) mid = SymOK last /\
-  last.sym_stack = v::(top ++ stk) /\ LIST_REL (op_kind_ok fn ret) a top /\
-  op_kind_ok fn ret op v /\ scratch_frame offsets ss.sym_mem_labels mid.sym_mem_labels /\
+  last.sym_stack = v::(top ++ stk) /\ LIST_REL (op_kind_ok_at sh fn ret) a top /\
+  op_kind_ok_at sh fn ret op v /\ scratch_frame offsets ss.sym_mem_labels mid.sym_mem_labels /\
   last.sym_mem_labels = mid.sym_mem_labels /\
   mid.sym_base.as_pc = ss.sym_base.as_pc + LENGTH (execute_plan initial_fmp saves) /\
   last.sym_base.as_pc = mid.sym_base.as_pc + LENGTH (execute_plan initial_fmp loads) ==>
   ?last top. sym_steps p env (LENGTH (execute_plan initial_fmp (saves ++ loads))) ss = SymOK last /\
-    last.sym_stack = top ++ stk /\ LIST_REL (op_kind_ok fn ret) (op::a) top /\
+    last.sym_stack = top ++ stk /\ LIST_REL (op_kind_ok_at sh fn ret) (op::a) top /\
     scratch_frame offsets ss.sym_mem_labels last.sym_mem_labels /\
     last.sym_base.as_pc = ss.sym_base.as_pc + LENGTH (execute_plan initial_fmp (saves ++ loads))
 Proof
@@ -1694,12 +1694,12 @@ QED
 Theorem sym_dup_save_continue[local]:
   sym_steps p env (LENGTH (execute_plan initial_fmp (MAP SOSpill offsets))) ss = SymOK mid /\
   mid.sym_stack = rest ++ srest /\
-  scratch_kinds_ok fn ret a offsets mid.sym_mem_labels /\
+  scratch_kinds_ok sh fn ret a offsets mid.sym_mem_labels /\
   scratch_frame offsets ss.sym_mem_labels mid.sym_mem_labels /\
   mid.sym_base.as_pc = ss.sym_base.as_pc + LENGTH (execute_plan initial_fmp (MAP SOSpill offsets)) /\
   LENGTH a = k /\ LENGTH offsets = k /\ 0 < k /\
   EVERY (\off. off < dimword(:256)) offsets /\
-  LIST_REL (op_kind_ok fn ret) b rest /\ 15 < LENGTH b /\
+  LIST_REL (op_kind_ok_at sh fn ret) b rest /\ 15 < LENGTH b /\
   tail = (if k <= 16 then MAP (\j. SORestore (EL j offsets))
     (GENLIST (\i. k-2-i) (k-1) ++ [k-1]) ++ [SOSwap k]
     else FLAT (MAP (\j. [SORestore (EL j offsets); SOSwap 1])
@@ -1708,7 +1708,7 @@ Theorem sym_dup_save_continue[local]:
   ?last top. sym_steps p env (LENGTH (execute_plan initial_fmp
       (MAP SOSpill offsets ++ [SODup 16] ++ tail))) ss = SymOK last /\
     last.sym_stack = top ++ (rest ++ srest) /\
-    LIST_REL (op_kind_ok fn ret) (EL 15 b::a) top /\
+    LIST_REL (op_kind_ok_at sh fn ret) (EL 15 b::a) top /\
     scratch_frame offsets ss.sym_mem_labels last.sym_mem_labels /\
     last.sym_base.as_pc = ss.sym_base.as_pc + LENGTH (execute_plan initial_fmp
       (MAP SOSpill offsets ++ [SODup 16] ++ tail))
@@ -1726,12 +1726,12 @@ Proof
 QED
 
 Theorem sym_dup_scratch_roundtrip[local]:
-  LIST_REL (op_kind_ok fn ret) a vals /\
+  LIST_REL (op_kind_ok_at sh fn ret) a vals /\
   LENGTH a = k /\ LENGTH offsets = k /\ 0 < k /\
   (!i j. i < LENGTH offsets /\ j < LENGTH offsets /\ i <> j ==>
     EL i offsets+32 <= EL j offsets \/ EL j offsets+32 <= EL i offsets) /\
   EVERY (\off. off < dimword(:256)) offsets /\
-  LIST_REL (op_kind_ok fn ret) b rest /\ 15 < LENGTH b /\
+  LIST_REL (op_kind_ok_at sh fn ret) b rest /\ 15 < LENGTH b /\
   ss.sym_stack = vals ++ (rest ++ srest) /\
   tail = (if k <= 16 then MAP (\j. SORestore (EL j offsets))
     (GENLIST (\i. k-2-i) (k-1) ++ [k-1]) ++ [SOSwap k]
@@ -1742,7 +1742,7 @@ Theorem sym_dup_scratch_roundtrip[local]:
   ?last top. sym_steps p env (LENGTH (execute_plan initial_fmp
       (MAP SOSpill offsets ++ [SODup 16] ++ tail))) ss = SymOK last /\
     last.sym_stack = top ++ (rest ++ srest) /\
-    LIST_REL (op_kind_ok fn ret) (EL 15 b::a) top /\
+    LIST_REL (op_kind_ok_at sh fn ret) (EL 15 b::a) top /\
     scratch_frame offsets ss.sym_mem_labels last.sym_mem_labels /\
     last.sym_base.as_pc = ss.sym_base.as_pc + LENGTH (execute_plan initial_fmp
       (MAP SOSpill offsets ++ [SODup 16] ++ tail))
@@ -1767,7 +1767,7 @@ Proof
 QED
 
 Theorem sym_dup_scratch_kinds[local]:
-  sym_kinds_ok cplan fn ret srest ps ss /\
+  sym_kinds_ok_at sh cplan fn ret srest ps ss /\
   scratch_frame offsets ss.sym_mem_labels last.sym_mem_labels /\
   (!op at. FLOOKUP ps.ps_spilled op = SOME at ==>
     EVERY (\off. off+32 <= at \/ at+32 <= off) offsets) /\
@@ -1776,16 +1776,16 @@ Theorem sym_dup_scratch_kinds[local]:
   out.ps_spilled = ps.ps_spilled /\ out.ps_stack = stack_dup dist ps.ps_stack /\
   dist < LENGTH ps.ps_stack /\ REVERSE ps.ps_stack = a ++ b /\
   EL 15 b = EL dist (REVERSE ps.ps_stack) /\
-  LIST_REL (op_kind_ok fn ret) (EL 15 b::a) top /\
-  LIST_REL (op_kind_ok fn ret) b rest /\ last.sym_stack = top ++ (rest ++ srest) ==>
-  sym_kinds_ok cplan fn ret srest out last
+  LIST_REL (op_kind_ok_at sh fn ret) (EL 15 b::a) top /\
+  LIST_REL (op_kind_ok_at sh fn ret) b rest /\ last.sym_stack = top ++ (rest ++ srest) ==>
+  sym_kinds_ok_at sh cplan fn ret srest out last
 Proof
   strip_tac >> drule_all_then assume_tac LIST_REL_deep_dup_join >>
   metis_tac[sym_kinds_ok_scratch_change, APPEND_ASSOC]
 QED
 
 Theorem sym_dup_scratch_complete[local]:
-  sym_kinds_ok cplan fn ret srest ps ss /\
+  sym_kinds_ok_at sh cplan fn ret srest ps ss /\
   scratch_frame offsets ss.sym_mem_labels last.sym_mem_labels /\
   (!op at. FLOOKUP ps.ps_spilled op = SOME at ==>
     EVERY (\off. off+32 <= at \/ at+32 <= off) offsets) /\
@@ -1794,11 +1794,11 @@ Theorem sym_dup_scratch_complete[local]:
   out.ps_spilled = ps.ps_spilled /\ out.ps_stack = stack_dup dist ps.ps_stack /\
   dist < LENGTH ps.ps_stack /\ REVERSE ps.ps_stack = a ++ b /\
   EL 15 b = EL dist (REVERSE ps.ps_stack) /\
-  LIST_REL (op_kind_ok fn ret) (EL 15 b::a) top /\
-  LIST_REL (op_kind_ok fn ret) b rest /\ last.sym_stack = top ++ (rest ++ srest) /\
+  LIST_REL (op_kind_ok_at sh fn ret) (EL 15 b::a) top /\
+  LIST_REL (op_kind_ok_at sh fn ret) b rest /\ last.sym_stack = top ++ (rest ++ srest) /\
   sym_steps p env n ss = SymOK last /\ last.sym_base.as_pc = ss.sym_base.as_pc+n ==>
   ?last. sym_steps p env n ss = SymOK last /\
-    sym_kinds_ok cplan fn ret srest out last /\
+    sym_kinds_ok_at sh cplan fn ret srest out last /\
     last.sym_base.as_pc = ss.sym_base.as_pc+n /\
     (!b. ~(r.sr_spill_base <= b /\ b < r.sr_spill_end) ==>
       FLOOKUP last.sym_mem_labels b = FLOOKUP ss.sym_mem_labels b)
@@ -1808,12 +1808,12 @@ Proof
 QED
 
 Theorem sym_dup_frame_ready[local]:
-  sym_kinds_ok cplan fn ret srest ps ss /\
+  sym_kinds_ok_at sh cplan fn ret srest ps ss /\
   15 < dist /\ dist < LENGTH ps.ps_stack /\ k = dist-15 /\
   a = REVERSE (top_n k ps.ps_stack) /\
   b = REVERSE (TAKE (LENGTH ps.ps_stack-k) ps.ps_stack) ==>
   ?vals rest. ss.sym_stack = vals ++ (rest ++ srest) /\
-    LIST_REL (op_kind_ok fn ret) a vals /\ LIST_REL (op_kind_ok fn ret) b rest /\
+    LIST_REL (op_kind_ok_at sh fn ret) a vals /\ LIST_REL (op_kind_ok_at sh fn ret) b rest /\
     REVERSE ps.ps_stack = a ++ b /\ 15 < LENGTH b /\
     EL 15 b = EL dist (REVERSE ps.ps_stack)
 Proof
@@ -1856,9 +1856,9 @@ Theorem sym_dup_shaped_ready[local]:
   ops = MAP SOSpill offsets ++ [SODup 16] ++ tail /\
   EVERY (\s. case s of SOSpill off => off < dimword(:256)
     | SORestore off => off < dimword(:256) | _ => T) ops /\
-  sym_kinds_ok cplan fn ret srest ps ss ==>
+  sym_kinds_ok_at sh cplan fn ret srest ps ss ==>
   ?vals rest. ss.sym_stack = vals ++ (rest ++ srest) /\
-    LIST_REL (op_kind_ok fn ret) a vals /\ LIST_REL (op_kind_ok fn ret) b rest /\
+    LIST_REL (op_kind_ok_at sh fn ret) a vals /\ LIST_REL (op_kind_ok_at sh fn ret) b rest /\
     REVERSE ps.ps_stack = a ++ b /\ 15 < LENGTH b /\
     EL 15 b = EL dist (REVERSE ps.ps_stack) /\
     LENGTH offsets = LENGTH a /\
@@ -1875,12 +1875,12 @@ Proof
 QED
 
 Theorem sym_dup_shaped_run[local]:
-  LIST_REL (op_kind_ok fn ret) a vals /\
+  LIST_REL (op_kind_ok_at sh fn ret) a vals /\
   LENGTH a = k /\ LENGTH offsets = LENGTH a /\ 0 < k /\
   (!i j. i < LENGTH offsets /\ j < LENGTH offsets /\ i <> j ==>
     EL i offsets+32 <= EL j offsets \/ EL j offsets+32 <= EL i offsets) /\
   EVERY (\off. off < dimword(:256)) offsets /\
-  LIST_REL (op_kind_ok fn ret) b rest /\ 15 < LENGTH b /\
+  LIST_REL (op_kind_ok_at sh fn ret) b rest /\ 15 < LENGTH b /\
   ss.sym_stack = vals ++ (rest ++ srest) /\
   tail = (if k <= 16 then MAP (\j. SORestore (EL j offsets))
     (GENLIST (\i. k-2-i) (k-1) ++ [k-1]) ++ [SOSwap k]
@@ -1890,7 +1890,7 @@ Theorem sym_dup_shaped_run[local]:
   asm_block_at p ss.sym_base.as_pc (execute_plan initial_fmp ops) ==>
   ?last top. sym_steps p env (LENGTH (execute_plan initial_fmp ops)) ss = SymOK last /\
     last.sym_stack = top ++ (rest ++ srest) /\
-    LIST_REL (op_kind_ok fn ret) (EL 15 b::a) top /\
+    LIST_REL (op_kind_ok_at sh fn ret) (EL 15 b::a) top /\
     scratch_frame offsets ss.sym_mem_labels last.sym_mem_labels /\
     last.sym_base.as_pc = ss.sym_base.as_pc + LENGTH (execute_plan initial_fmp ops)
 Proof
@@ -1916,10 +1916,10 @@ Theorem sym_dup_shaped_sim[local]:
   out.ps_alloc.sa_next_offset <= r.sr_spill_end /\
   EVERY (\s. case s of SOSpill off => off < dimword(:256)
     | SORestore off => off < dimword(:256) | _ => T) ops /\
-  sym_kinds_ok cplan fn ret srest ps ss /\
+  sym_kinds_ok_at sh cplan fn ret srest ps ss /\
   asm_block_at p ss.sym_base.as_pc (execute_plan initial_fmp ops) ==>
   ?last. sym_steps p env (LENGTH (execute_plan initial_fmp ops)) ss = SymOK last /\
-    sym_kinds_ok cplan fn ret srest out last /\
+    sym_kinds_ok_at sh cplan fn ret srest out last /\
     last.sym_base.as_pc = ss.sym_base.as_pc + LENGTH (execute_plan initial_fmp ops) /\
     (!b. ~(r.sr_spill_base <= b /\ b < r.sr_spill_end) ==>
       FLOOKUP last.sym_mem_labels b = FLOOKUP ss.sym_mem_labels b)
@@ -1938,10 +1938,10 @@ Theorem sym_do_dup_big:
   out.ps_alloc.sa_next_offset <= r.sr_spill_end /\
   EVERY (\s. case s of SOSpill off => off < dimword(:256)
     | SORestore off => off < dimword(:256) | _ => T) ops /\
-  sym_kinds_ok cplan fn ret srest ps ss /\
+  sym_kinds_ok_at sh cplan fn ret srest ps ss /\
   asm_block_at p ss.sym_base.as_pc (execute_plan initial_fmp ops) ==>
   ?last. sym_steps p env (LENGTH (execute_plan initial_fmp ops)) ss = SymOK last /\
-    sym_kinds_ok cplan fn ret srest out last /\
+    sym_kinds_ok_at sh cplan fn ret srest out last /\
     last.sym_base.as_pc = ss.sym_base.as_pc + LENGTH (execute_plan initial_fmp ops) /\
     (!b. ~(r.sr_spill_base <= b /\ b < r.sr_spill_end) ==>
       FLOOKUP last.sym_mem_labels b = FLOOKUP ss.sym_mem_labels b)
@@ -1957,10 +1957,10 @@ Theorem sym_do_dup:
   out.ps_alloc.sa_next_offset <= r.sr_spill_end /\
   EVERY (\s. case s of SOSpill off => off < dimword(:256)
     | SORestore off => off < dimword(:256) | _ => T) ops /\
-  sym_kinds_ok cplan fn ret srest ps ss /\
+  sym_kinds_ok_at sh cplan fn ret srest ps ss /\
   asm_block_at p ss.sym_base.as_pc (execute_plan initial_fmp ops) ==>
   ?last. sym_steps p env (LENGTH (execute_plan initial_fmp ops)) ss = SymOK last /\
-    sym_kinds_ok cplan fn ret srest out last /\
+    sym_kinds_ok_at sh cplan fn ret srest out last /\
     last.sym_base.as_pc = ss.sym_base.as_pc + LENGTH (execute_plan initial_fmp ops) /\
     (!b. ~(r.sr_spill_base <= b /\ b < r.sr_spill_end) ==>
       FLOOKUP last.sym_mem_labels b = FLOOKUP ss.sym_mem_labels b)
@@ -1973,13 +1973,13 @@ QED
 Theorem sym_steps_same_mem_frame_compose:
   sym_steps p env m ss = SymOK mid /\
   sym_steps p env n mid = SymOK last /\
-  sym_kinds_ok cplan fn ret srest out last /\
+  sym_kinds_ok_at sh cplan fn ret srest out last /\
   mid.sym_base.as_pc = ss.sym_base.as_pc + m /\
   last.sym_base.as_pc = mid.sym_base.as_pc + n /\
   mid.sym_mem_labels = ss.sym_mem_labels /\
   (!b. ~P b ==> FLOOKUP last.sym_mem_labels b = FLOOKUP mid.sym_mem_labels b) ==>
   ?last. sym_steps p env (m+n) ss = SymOK last /\
-    sym_kinds_ok cplan fn ret srest out last /\
+    sym_kinds_ok_at sh cplan fn ret srest out last /\
     last.sym_base.as_pc = ss.sym_base.as_pc + (m+n) /\
     (!b. ~P b ==> FLOOKUP last.sym_mem_labels b = FLOOKUP ss.sym_mem_labels b)
 Proof
@@ -1996,10 +1996,10 @@ Theorem sym_spill_tos_continue:
   EVERY (\s. case s of SOSpill off => off < dimword(:256) | _ => T) ops /\
   MEM r cplan.cp_regions /\ r.sr_spill_base <= qs.ps_alloc.sa_spill_base /\
   out.ps_alloc.sa_next_offset <= r.sr_spill_end /\
-  sym_kinds_ok cplan fn ret srest qs mid /\
+  sym_kinds_ok_at sh cplan fn ret srest qs mid /\
   asm_block_at p mid.sym_base.as_pc (execute_plan initial_fmp ops) ==>
   ?last. sym_steps p env (m + LENGTH (execute_plan initial_fmp ops)) ss = SymOK last /\
-    sym_kinds_ok cplan fn ret srest out last /\
+    sym_kinds_ok_at sh cplan fn ret srest out last /\
     last.sym_base.as_pc = ss.sym_base.as_pc + (m + LENGTH (execute_plan initial_fmp ops)) /\
     (!b. ~(r.sr_spill_base <= b /\ b < r.sr_spill_end) ==>
       FLOOKUP last.sym_mem_labels b = FLOOKUP ss.sym_mem_labels b)
@@ -2040,10 +2040,10 @@ Theorem sym_swapped_spill_continue[local]:
   EVERY (\s. case s of SOSpill off => off < dimword(:256) | _ => T) ops /\
   MEM r cplan.cp_regions /\ r.sr_spill_base <= ps.ps_alloc.sa_spill_base /\
   out.ps_alloc.sa_next_offset <= r.sr_spill_end /\
-  sym_kinds_ok cplan fn ret srest qs mid /\
+  sym_kinds_ok_at sh cplan fn ret srest qs mid /\
   asm_block_at p mid.sym_base.as_pc (execute_plan initial_fmp ops) ==>
   ?last. sym_steps p env (m + LENGTH (execute_plan initial_fmp ops)) ss = SymOK last /\
-    sym_kinds_ok cplan fn ret srest out last /\
+    sym_kinds_ok_at sh cplan fn ret srest out last /\
     last.sym_base.as_pc = ss.sym_base.as_pc + (m + LENGTH (execute_plan initial_fmp ops)) /\
     (!b. ~(r.sr_spill_base <= b /\ b < r.sr_spill_end) ==>
       FLOOKUP last.sym_mem_labels b = FLOOKUP ss.sym_mem_labels b)
@@ -2056,12 +2056,12 @@ QED
 Theorem sym_swap_prefix_ready[local]:
   qs = ps with ps_stack := stack_swap d ps.ps_stack /\
   0 < d /\ d <= 16 /\ d < LENGTH ps.ps_stack /\
-  sym_kinds_ok cplan fn ret srest ps ss /\
+  sym_kinds_ok_at sh cplan fn ret srest ps ss /\
   asm_block_at p ss.sym_base.as_pc (execute_plan initial_fmp [SOSwap d]) /\
   asm_block_at p (LENGTH (execute_plan initial_fmp [SOSwap d]) + ss.sym_base.as_pc)
     code ==>
   ?mid. sym_steps p env (LENGTH (execute_plan initial_fmp [SOSwap d])) ss = SymOK mid /\
-    sym_kinds_ok cplan fn ret srest qs mid /\
+    sym_kinds_ok_at sh cplan fn ret srest qs mid /\
     mid.sym_base.as_pc = ss.sym_base.as_pc + LENGTH (execute_plan initial_fmp [SOSwap d]) /\
     mid.sym_mem_labels = ss.sym_mem_labels /\ asm_block_at p mid.sym_base.as_pc code
 Proof
@@ -2077,13 +2077,13 @@ Theorem sym_swap_spill_split_sim[local]:
   EVERY (\s. case s of SOSpill off => off < dimword(:256) | _ => T) sops /\
   MEM r cplan.cp_regions /\ r.sr_spill_base <= ps.ps_alloc.sa_spill_base /\
   out.ps_alloc.sa_next_offset <= r.sr_spill_end /\
-  sym_kinds_ok cplan fn ret srest ps ss /\
+  sym_kinds_ok_at sh cplan fn ret srest ps ss /\
   asm_block_at p ss.sym_base.as_pc (execute_plan initial_fmp [SOSwap d]) /\
   asm_block_at p (LENGTH (execute_plan initial_fmp [SOSwap d]) + ss.sym_base.as_pc)
     (execute_plan initial_fmp sops) ==>
   ?last. sym_steps p env
       (LENGTH (execute_plan initial_fmp [SOSwap d]) + LENGTH (execute_plan initial_fmp sops)) ss = SymOK last /\
-    sym_kinds_ok cplan fn ret srest out last /\
+    sym_kinds_ok_at sh cplan fn ret srest out last /\
     last.sym_base.as_pc = ss.sym_base.as_pc +
       (LENGTH (execute_plan initial_fmp [SOSwap d]) + LENGTH (execute_plan initial_fmp sops)) /\
     (!b. ~(r.sr_spill_base <= b /\ b < r.sr_spill_end) ==>
@@ -2101,12 +2101,12 @@ Theorem sym_swap_spill_sim[local]:
   EVERY (\s. case s of SOSpill off => off < dimword(:256) | _ => T) sops /\
   MEM r cplan.cp_regions /\ r.sr_spill_base <= ps.ps_alloc.sa_spill_base /\
   out.ps_alloc.sa_next_offset <= r.sr_spill_end /\
-  sym_kinds_ok cplan fn ret srest ps ss /\
+  sym_kinds_ok_at sh cplan fn ret srest ps ss /\
   asm_block_at p ss.sym_base.as_pc
     (execute_plan initial_fmp ([SOSwap d] ++ sops)) ==>
   ?last. sym_steps p env
       (LENGTH (execute_plan initial_fmp ([SOSwap d] ++ sops))) ss = SymOK last /\
-    sym_kinds_ok cplan fn ret srest out last /\
+    sym_kinds_ok_at sh cplan fn ret srest out last /\
     last.sym_base.as_pc = ss.sym_base.as_pc +
       LENGTH (execute_plan initial_fmp ([SOSwap d] ++ sops)) /\
     (!b. ~(r.sr_spill_base <= b /\ b < r.sr_spill_end) ==>
@@ -2125,12 +2125,12 @@ Theorem sym_swap_spill_record_sim[local]:
   EVERY (\s. case s of SOSpill off => off < dimword(:256) | _ => T) sops /\
   MEM r cplan.cp_regions /\ r.sr_spill_base <= ps.ps_alloc.sa_spill_base /\
   out.ps_alloc.sa_next_offset <= r.sr_spill_end /\
-  sym_kinds_ok cplan fn ret srest ps ss /\
+  sym_kinds_ok_at sh cplan fn ret srest ps ss /\
   asm_block_at p ss.sym_base.as_pc
     (execute_plan initial_fmp ([SOSwap d] ++ sops)) ==>
   ?last. sym_steps p env
       (LENGTH (execute_plan initial_fmp ([SOSwap d] ++ sops))) ss = SymOK last /\
-    sym_kinds_ok cplan fn ret srest out last /\
+    sym_kinds_ok_at sh cplan fn ret srest out last /\
     last.sym_base.as_pc = ss.sym_base.as_pc +
       LENGTH (execute_plan initial_fmp ([SOSwap d] ++ sops)) /\
     (!b. ~(r.sr_spill_base <= b /\ b < r.sr_spill_end) ==>
@@ -2146,10 +2146,10 @@ Theorem sym_swap_spill_cons_sim[local]:
   EVERY (\s. case s of SOSpill off => off < dimword(:256) | _ => T) (SOSwap d::sops) /\
   MEM r cplan.cp_regions /\ r.sr_spill_base <= ps.ps_alloc.sa_spill_base /\
   out.ps_alloc.sa_next_offset <= r.sr_spill_end /\
-  sym_kinds_ok cplan fn ret srest ps ss /\
+  sym_kinds_ok_at sh cplan fn ret srest ps ss /\
   asm_block_at p ss.sym_base.as_pc (execute_plan initial_fmp (SOSwap d::sops)) ==>
   ?last. sym_steps p env (LENGTH (execute_plan initial_fmp (SOSwap d::sops))) ss = SymOK last /\
-    sym_kinds_ok cplan fn ret srest out last /\
+    sym_kinds_ok_at sh cplan fn ret srest out last /\
     last.sym_base.as_pc = LENGTH (execute_plan initial_fmp (SOSwap d::sops)) + ss.sym_base.as_pc /\
     (!b. ~(r.sr_spill_base <= b) \/ ~(b < r.sr_spill_end) ==>
       FLOOKUP last.sym_mem_labels b = FLOOKUP ss.sym_mem_labels b)
@@ -2166,10 +2166,10 @@ Theorem sym_do_spill_at_nonzero[local]:
   EVERY (\s. case s of SOSpill off => off < dimword(:256) | _ => T) ops /\
   MEM r cplan.cp_regions /\ r.sr_spill_base <= ps.ps_alloc.sa_spill_base /\
   out.ps_alloc.sa_next_offset <= r.sr_spill_end /\
-  sym_kinds_ok cplan fn ret srest ps ss /\
+  sym_kinds_ok_at sh cplan fn ret srest ps ss /\
   asm_block_at p ss.sym_base.as_pc (execute_plan initial_fmp ops) ==>
   ?last. sym_steps p env (LENGTH (execute_plan initial_fmp ops)) ss = SymOK last /\
-    sym_kinds_ok cplan fn ret srest out last /\
+    sym_kinds_ok_at sh cplan fn ret srest out last /\
     last.sym_base.as_pc = ss.sym_base.as_pc + LENGTH (execute_plan initial_fmp ops) /\
     (!b. ~(r.sr_spill_base <= b /\ b < r.sr_spill_end) ==>
       FLOOKUP last.sym_mem_labels b = FLOOKUP ss.sym_mem_labels b)
@@ -2185,10 +2185,10 @@ Theorem sym_do_spill_at_zero[local]:
   EVERY (\s. case s of SOSpill off => off < dimword(:256) | _ => T) ops /\
   MEM r cplan.cp_regions /\ r.sr_spill_base <= ps.ps_alloc.sa_spill_base /\
   out.ps_alloc.sa_next_offset <= r.sr_spill_end /\
-  sym_kinds_ok cplan fn ret srest ps ss /\
+  sym_kinds_ok_at sh cplan fn ret srest ps ss /\
   asm_block_at p ss.sym_base.as_pc (execute_plan initial_fmp ops) ==>
   ?last. sym_steps p env (LENGTH (execute_plan initial_fmp ops)) ss = SymOK last /\
-    sym_kinds_ok cplan fn ret srest out last /\
+    sym_kinds_ok_at sh cplan fn ret srest out last /\
     last.sym_base.as_pc = ss.sym_base.as_pc + LENGTH (execute_plan initial_fmp ops) /\
     (!b. ~(r.sr_spill_base <= b /\ b < r.sr_spill_end) ==>
       FLOOKUP last.sym_mem_labels b = FLOOKUP ss.sym_mem_labels b)
@@ -2203,10 +2203,10 @@ Theorem sym_do_spill_at:
   EVERY (\s. case s of SOSpill off => off < dimword(:256) | _ => T) ops /\
   MEM r cplan.cp_regions /\ r.sr_spill_base <= ps.ps_alloc.sa_spill_base /\
   out.ps_alloc.sa_next_offset <= r.sr_spill_end /\
-  sym_kinds_ok cplan fn ret srest ps ss /\
+  sym_kinds_ok_at sh cplan fn ret srest ps ss /\
   asm_block_at p ss.sym_base.as_pc (execute_plan initial_fmp ops) ==>
   ?last. sym_steps p env (LENGTH (execute_plan initial_fmp ops)) ss = SymOK last /\
-    sym_kinds_ok cplan fn ret srest out last /\
+    sym_kinds_ok_at sh cplan fn ret srest out last /\
     last.sym_base.as_pc = ss.sym_base.as_pc + LENGTH (execute_plan initial_fmp ops) /\
     (!b. ~(r.sr_spill_base <= b /\ b < r.sr_spill_end) ==>
       FLOOKUP last.sym_mem_labels b = FLOOKUP ss.sym_mem_labels b)
@@ -2254,7 +2254,7 @@ QED
 Theorem sym_plan_append_runs[local]:
   sym_steps p env (LENGTH (execute_plan initial_fmp pre)) ss = SymOK mid /\
   sym_steps p env (LENGTH (execute_plan initial_fmp post)) mid = SymOK last /\
-  sym_kinds_ok cplan fn ret srest out last /\
+  sym_kinds_ok_at sh cplan fn ret srest out last /\
   mid.sym_base.as_pc = ss.sym_base.as_pc + LENGTH (execute_plan initial_fmp pre) /\
   last.sym_base.as_pc = mid.sym_base.as_pc + LENGTH (execute_plan initial_fmp post) /\
   (!b. ~(r.sr_spill_base <= b /\ b < r.sr_spill_end) ==>
@@ -2262,7 +2262,7 @@ Theorem sym_plan_append_runs[local]:
   (!b. ~(r.sr_spill_base <= b /\ b < r.sr_spill_end) ==>
     FLOOKUP last.sym_mem_labels b = FLOOKUP mid.sym_mem_labels b) ==>
   ?last. sym_steps p env (LENGTH (execute_plan initial_fmp (pre ++ post))) ss = SymOK last /\
-    sym_kinds_ok cplan fn ret srest out last /\
+    sym_kinds_ok_at sh cplan fn ret srest out last /\
     last.sym_base.as_pc = ss.sym_base.as_pc + LENGTH (execute_plan initial_fmp (pre ++ post)) /\
     (!b. ~(r.sr_spill_base <= b /\ b < r.sr_spill_end) ==>
       FLOOKUP last.sym_mem_labels b = FLOOKUP ss.sym_mem_labels b)
@@ -2297,10 +2297,10 @@ Theorem sym_spill_at_prefix_ready[local]:
   EVERY (\s. case s of SOSpill off => off < dimword(:256) | _ => T) spill_ops /\
   MEM r cplan.cp_regions /\ r.sr_spill_base <= ps.ps_alloc.sa_spill_base /\
   qs.ps_alloc.sa_next_offset <= r.sr_spill_end /\
-  sym_kinds_ok cplan fn ret srest ps ss /\
+  sym_kinds_ok_at sh cplan fn ret srest ps ss /\
   asm_block_at p ss.sym_base.as_pc (execute_plan initial_fmp (spill_ops ++ rest_ops)) ==>
   ?mid. sym_steps p env (LENGTH (execute_plan initial_fmp spill_ops)) ss = SymOK mid /\
-    sym_kinds_ok cplan fn ret srest qs mid /\
+    sym_kinds_ok_at sh cplan fn ret srest qs mid /\
     mid.sym_base.as_pc = ss.sym_base.as_pc + LENGTH (execute_plan initial_fmp spill_ops) /\
     (!b. ~(r.sr_spill_base <= b /\ b < r.sr_spill_end) ==>
       FLOOKUP mid.sym_mem_labels b = FLOOKUP ss.sym_mem_labels b) /\
@@ -2321,12 +2321,12 @@ Theorem sym_reduce_depth_prefix_ready[local]:
     | SORestore off => off < dimword(:256) | _ => T) spill_ops /\
   MEM r cplan.cp_regions /\ r.sr_spill_base <= ps.ps_alloc.sa_spill_base /\
   out.ps_alloc.sa_next_offset <= r.sr_spill_end /\
-  sym_kinds_ok cplan fn ret srest ps ss /\
+  sym_kinds_ok_at sh cplan fn ret srest ps ss /\
   asm_block_at p ss.sym_base.as_pc (execute_plan initial_fmp (spill_ops ++ rest_ops)) ==>
   ?mid. spill_alloc_layout_wf qs.ps_alloc qs.ps_spilled /\
     r.sr_spill_base <= qs.ps_alloc.sa_spill_base /\
     sym_steps p env (LENGTH (execute_plan initial_fmp spill_ops)) ss = SymOK mid /\
-    sym_kinds_ok cplan fn ret srest qs mid /\
+    sym_kinds_ok_at sh cplan fn ret srest qs mid /\
     mid.sym_base.as_pc = ss.sym_base.as_pc + LENGTH (execute_plan initial_fmp spill_ops) /\
     (!b. ~(r.sr_spill_base <= b /\ b < r.sr_spill_end) ==>
       FLOOKUP mid.sym_mem_labels b = FLOOKUP ss.sym_mem_labels b) /\
@@ -2344,10 +2344,10 @@ Theorem sym_reduce_depth_tail_continue[local]:
       | SORestore off => off < dimword(:256) | _ => T) rs /\
     MEM r cplan.cp_regions /\ r.sr_spill_base <= qs.ps_alloc.sa_spill_base /\
     final.ps_alloc.sa_next_offset <= r.sr_spill_end /\
-    sym_kinds_ok cplan fn ret srest qs st /\
+    sym_kinds_ok_at sh cplan fn ret srest qs st /\
     asm_block_at p st.sym_base.as_pc (execute_plan initial_fmp rs) ==>
     ?last. sym_steps p env (LENGTH (execute_plan initial_fmp rs)) st = SymOK last /\
-      sym_kinds_ok cplan fn ret srest final last /\
+      sym_kinds_ok_at sh cplan fn ret srest final last /\
       last.sym_base.as_pc = st.sym_base.as_pc + LENGTH (execute_plan initial_fmp rs) /\
       (!b. ~(r.sr_spill_base <= b /\ b < r.sr_spill_end) ==>
         FLOOKUP last.sym_mem_labels b = FLOOKUP st.sym_mem_labels b)) /\
@@ -2358,13 +2358,13 @@ Theorem sym_reduce_depth_tail_continue[local]:
   MEM r cplan.cp_regions /\ r.sr_spill_base <= qs.ps_alloc.sa_spill_base /\
   out.ps_alloc.sa_next_offset <= r.sr_spill_end /\
   sym_steps p env (LENGTH (execute_plan initial_fmp spill_ops)) ss = SymOK mid /\
-  sym_kinds_ok cplan fn ret srest qs mid /\
+  sym_kinds_ok_at sh cplan fn ret srest qs mid /\
   mid.sym_base.as_pc = ss.sym_base.as_pc + LENGTH (execute_plan initial_fmp spill_ops) /\
   (!b. ~(r.sr_spill_base <= b /\ b < r.sr_spill_end) ==>
     FLOOKUP mid.sym_mem_labels b = FLOOKUP ss.sym_mem_labels b) /\
   asm_block_at p mid.sym_base.as_pc (execute_plan initial_fmp rest_ops) ==>
   ?last. sym_steps p env (LENGTH (execute_plan initial_fmp (spill_ops ++ rest_ops))) ss = SymOK last /\
-    sym_kinds_ok cplan fn ret srest out last /\
+    sym_kinds_ok_at sh cplan fn ret srest out last /\
     last.sym_base.as_pc = ss.sym_base.as_pc + LENGTH (execute_plan initial_fmp (spill_ops ++ rest_ops)) /\
     (!b. ~(r.sr_spill_base <= b /\ b < r.sr_spill_end) ==>
       FLOOKUP last.sym_mem_labels b = FLOOKUP ss.sym_mem_labels b)
@@ -2381,10 +2381,10 @@ Theorem sym_reduce_depth_spill_tail[local]:
       | SORestore off => off < dimword(:256) | _ => T) rs /\
     MEM r cplan.cp_regions /\ r.sr_spill_base <= qs.ps_alloc.sa_spill_base /\
     final.ps_alloc.sa_next_offset <= r.sr_spill_end /\
-    sym_kinds_ok cplan fn ret srest qs st /\
+    sym_kinds_ok_at sh cplan fn ret srest qs st /\
     asm_block_at p st.sym_base.as_pc (execute_plan initial_fmp rs) ==>
     ?last. sym_steps p env (LENGTH (execute_plan initial_fmp rs)) st = SymOK last /\
-      sym_kinds_ok cplan fn ret srest final last /\
+      sym_kinds_ok_at sh cplan fn ret srest final last /\
       last.sym_base.as_pc = st.sym_base.as_pc + LENGTH (execute_plan initial_fmp rs) /\
       (!b. ~(r.sr_spill_base <= b /\ b < r.sr_spill_end) ==>
         FLOOKUP last.sym_mem_labels b = FLOOKUP st.sym_mem_labels b)) /\
@@ -2397,10 +2397,10 @@ Theorem sym_reduce_depth_spill_tail[local]:
     | SORestore off => off < dimword(:256) | _ => T) (spill_ops ++ rest_ops) /\
   MEM r cplan.cp_regions /\ r.sr_spill_base <= ps.ps_alloc.sa_spill_base /\
   out.ps_alloc.sa_next_offset <= r.sr_spill_end /\
-  sym_kinds_ok cplan fn ret srest ps ss /\
+  sym_kinds_ok_at sh cplan fn ret srest ps ss /\
   asm_block_at p ss.sym_base.as_pc (execute_plan initial_fmp (spill_ops ++ rest_ops)) ==>
   ?last. sym_steps p env (LENGTH (execute_plan initial_fmp (spill_ops ++ rest_ops))) ss = SymOK last /\
-    sym_kinds_ok cplan fn ret srest out last /\
+    sym_kinds_ok_at sh cplan fn ret srest out last /\
     last.sym_base.as_pc = ss.sym_base.as_pc + LENGTH (execute_plan initial_fmp (spill_ops ++ rest_ops)) /\
     (!b. ~(r.sr_spill_base <= b /\ b < r.sr_spill_end) ==>
       FLOOKUP last.sym_mem_labels b = FLOOKUP ss.sym_mem_labels b)
@@ -2432,10 +2432,10 @@ Theorem sym_reduce_depth_plan:
     | SORestore off => off < dimword(:256) | _ => T) ops /\
   MEM r cplan.cp_regions /\ r.sr_spill_base <= ps.ps_alloc.sa_spill_base /\
   out.ps_alloc.sa_next_offset <= r.sr_spill_end /\
-  sym_kinds_ok cplan fn ret srest ps ss /\
+  sym_kinds_ok_at sh cplan fn ret srest ps ss /\
   asm_block_at p ss.sym_base.as_pc (execute_plan initial_fmp ops) ==>
   ?last. sym_steps p env (LENGTH (execute_plan initial_fmp ops)) ss = SymOK last /\
-    sym_kinds_ok cplan fn ret srest out last /\
+    sym_kinds_ok_at sh cplan fn ret srest out last /\
     last.sym_base.as_pc = ss.sym_base.as_pc + LENGTH (execute_plan initial_fmp ops) /\
     (!b. ~(r.sr_spill_base <= b /\ b < r.sr_spill_end) ==>
       FLOOKUP last.sym_mem_labels b = FLOOKUP ss.sym_mem_labels b)

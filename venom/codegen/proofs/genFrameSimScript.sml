@@ -619,7 +619,6 @@ Theorem gen_jnz_frame_sim:
    is_halting next_is_term bb_label base ps vs as ops ps' r ra rest mem0
    cond_op if_nz if_z off_nz off_z pc_nz pc_z.
     lo = SND (compute_label_offsets prog) /\
-    o2pc = build_offset_to_pc prog /\
     inst.inst_opcode = JNZ /\
     inst.inst_operands = [cond_op; Label if_nz; Label if_z] /\
     (* The planner drops label operands of jumps, so a label condition would
@@ -926,7 +925,6 @@ Theorem gen_inst_frame_sim:
   !fuel ctx cp lo o2pc prog liveness dfg cfg fn inst next_liveness
    is_halting next_is_term bb_label base ps vs as ops ps' r ra rest mem0.
     lo = SND (compute_label_offsets prog) /\
-    o2pc = build_offset_to_pc prog /\
     inst.inst_opcode <> INVOKE /\
     (* GAS is excluded: context_venom_asm_rel leaves GAS readings unrelated
        to Venom's GAS value.  The function-level proof handles GAS, as it
@@ -1119,7 +1117,6 @@ Proof
            `initial_fmp` |-> `cplan.cp_initial_fmp`] (SPEC_ALL regular_inst_ok_sim))) >>
      simp[]) >>
   qpat_x_assum `lo = _` SUBST_ALL_TAC >>
-  qpat_x_assum `o2pc = _` SUBST_ALL_TAC >>
   `~vs'.vs_halted` by
     (`step_inst_base inst vs = OK vs'` by
        (qpat_x_assum `step_inst fuel ctx inst vs = OK vs'` mp_tac >>
