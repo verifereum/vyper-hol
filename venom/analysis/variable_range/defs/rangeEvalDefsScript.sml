@@ -11,13 +11,12 @@
  * TOP-LEVEL:
  *   eval_range              — dispatch by opcode
  *   operand_range           — get range for an operand (Lit/Var)
- *   operand_lit             — get literal int value from operand (for precision)
+ *   range_inst_range        — evaluate an instruction from its operands
  *
  * Helper:
  *   eval_range_add/sub/mul/div/mod/and/or/xor/not/shr/shl/sar/sdiv/smod
- *   eval_range_lt/gt/slt/sgt/eq/iszero/byte/signextend/assign
- *   vr_check_width          — widen to TOP if range too wide
- *   wrap256_signed           — wrap integer to signed 256-bit range
+ *   eval_range_compare/eq/iszero/byte/signextend
+ *   wrap256, wrap256_signed — wrap integers to unsigned and signed word values
  *)
 
 Theory rangeEvalDefs
@@ -55,13 +54,8 @@ End
 
 (* ===== Helpers ===== *)
 
-(* Width check: ranges wider than RANGE_WIDTH_LIMIT are imprecise.
-   Matches Python's implicit checks in each evaluator. *)
-Definition vr_check_width_def:
-  vr_check_width (VR_Range lo hi) =
-    (if hi - lo > RANGE_WIDTH_LIMIT then VR_Top
-     else VR_Range lo hi) ∧
-  vr_check_width x = x
+Definition wrap256_def:
+  wrap256 (v : int) : int = v % &(2 ** 256)
 End
 
 (* Wrap to signed 256-bit range: (v + 2^255) mod 2^256 - 2^255.
@@ -84,435 +78,322 @@ Definition operand_range_def:
   operand_range rs (Label l) = VR_Top
 End
 
-(* Extract literal value from operand for evaluator precision.
-   Lit → SOME (signed interpretation); Var/Label → NONE. *)
-Definition operand_lit_def:
-  operand_lit (Lit v) = SOME (w2i v) ∧
-  operand_lit _ = NONE
-End
+(* ===== Opcode Evaluators ===== *)
 
-(* ===== Arithmetic Evaluators ===== *)
-
-(* ADD: matches Python _eval_add *)
 Definition eval_range_add_def:
-  eval_range_add r1 r2 =
-    case (r1, r2) of
-      (VR_Bottom, _) => VR_Bottom
-    | (_, VR_Bottom) => VR_Bottom
-    | (VR_Top, _) => VR_Top
-    | (_, VR_Top) => VR_Top
-    | (VR_Range lo1 hi1, VR_Range lo2 hi2) =>
-        if lo1 = hi1 ∧ lo2 = hi2 then
-          vr_constant (wrap256_signed (lo1 + lo2))
-        else if lo1 < 0 ∨ lo2 < 0 then VR_Top
-        else if hi1 - lo1 > RANGE_WIDTH_LIMIT ∨
-                hi2 - lo2 > RANGE_WIDTH_LIMIT then VR_Top
-        else
-          let lo = lo1 + lo2 in
-          let hi = hi1 + hi2 in
-          if hi > INT256_MAX then VR_Top
-          else VR_Range lo hi
+  eval_range_add lhs rhs =
+    if vr_is_bottom lhs ∨ vr_is_bottom rhs then VR_Bottom
+    else if vr_is_constant lhs ∧ vr_is_constant rhs then
+      vr_constant (wrap256_signed (vr_lo lhs + vr_lo rhs))
+    else if vr_lo lhs < 0 ∨ vr_lo rhs < 0 then VR_Top
+    else if vr_hi lhs - vr_lo lhs > RANGE_WIDTH_LIMIT ∨
+            vr_hi rhs - vr_lo rhs > RANGE_WIDTH_LIMIT then VR_Top
+    else
+      let lo = vr_lo lhs + vr_lo rhs in
+      let hi = vr_hi lhs + vr_hi rhs in
+      if hi > UINT256_MAX_int then VR_Top else vr_iv lo hi
 End
 
-(* SUB: matches Python _eval_sub *)
 Definition eval_range_sub_def:
-  eval_range_sub r1 r2 =
-    case (r1, r2) of
-      (VR_Bottom, _) => VR_Bottom
-    | (_, VR_Bottom) => VR_Bottom
-    | (VR_Top, _) => VR_Top
-    | (_, VR_Top) => VR_Top
-    | (VR_Range lo1 hi1, VR_Range lo2 hi2) =>
-        if lo1 = hi1 ∧ lo2 = hi2 then
-          vr_constant (wrap256_signed (lo1 - lo2))
-        else if hi1 - lo1 > RANGE_WIDTH_LIMIT ∨
-                hi2 - lo2 > RANGE_WIDTH_LIMIT then VR_Top
-        else
-          let lo = lo1 - hi2 in
-          let hi = hi1 - lo2 in
-          if lo < INT256_MIN ∨ hi > INT256_MAX ∨ lo > hi then VR_Top
-          else VR_Range lo hi
+  eval_range_sub lhs rhs =
+    if vr_is_bottom lhs ∨ vr_is_bottom rhs then VR_Bottom
+    else if vr_is_constant lhs ∧ vr_is_constant rhs then
+      vr_constant (wrap256_signed (vr_lo lhs - vr_lo rhs))
+    else if vr_hi lhs - vr_lo lhs > RANGE_WIDTH_LIMIT ∨
+            vr_hi rhs - vr_lo rhs > RANGE_WIDTH_LIMIT then VR_Top
+    else
+      let lo = vr_lo lhs - vr_hi rhs in
+      let hi = vr_hi lhs - vr_lo rhs in
+      if lo < INT256_MIN ∨ hi > UINT256_MAX_int ∨ lo > hi then VR_Top else vr_iv lo hi
 End
 
-(* MUL: matches Python _eval_mul *)
 Definition eval_range_mul_def:
-  eval_range_mul r1 r2 =
-    case (r1, r2) of
-      (VR_Bottom, _) => VR_Bottom
-    | (_, VR_Bottom) => VR_Bottom
-    | (VR_Top, _) => VR_Top
-    | (_, VR_Top) => VR_Top
-    | (VR_Range lo1 hi1, VR_Range lo2 hi2) =>
-        if lo1 = hi1 ∧ lo1 = 0 then vr_constant 0
-        else if lo2 = hi2 ∧ lo2 = 0 then vr_constant 0
-        else if lo1 = hi1 ∧ lo2 = hi2 then
-          vr_constant (wrap256_signed (lo1 * lo2))
-        else if lo1 < 0 ∨ lo2 < 0 then VR_Top
-        else if hi1 - lo1 > RANGE_WIDTH_LIMIT ∨
-                hi2 - lo2 > RANGE_WIDTH_LIMIT then VR_Top
-        else if hi1 > 0 ∧ hi2 > INT256_MAX / hi1 then VR_Top
-        else
-          let hi = hi1 * hi2 in
-          if hi > INT256_MAX then VR_Top
-          else VR_Range (lo1 * lo2) hi
+  eval_range_mul lhs rhs =
+    if vr_is_bottom lhs ∨ vr_is_bottom rhs then VR_Bottom
+    else if vr_is_constant lhs ∧ vr_lo lhs = 0 then vr_constant 0
+    else if vr_is_constant rhs ∧ vr_lo rhs = 0 then vr_constant 0
+    else if vr_is_constant lhs ∧ vr_is_constant rhs then
+      vr_constant (wrap256_signed (vr_lo lhs * vr_lo rhs))
+    else if vr_lo lhs < 0 ∨ vr_lo rhs < 0 then VR_Top
+    else if vr_hi lhs - vr_lo lhs > RANGE_WIDTH_LIMIT ∨
+            vr_hi rhs - vr_lo rhs > RANGE_WIDTH_LIMIT then VR_Top
+    else if vr_hi lhs > 0 ∧ vr_hi rhs > UINT256_MAX_int / vr_hi lhs then VR_Top
+    else
+      let lo = vr_lo lhs * vr_lo rhs in
+      let hi = vr_hi lhs * vr_hi rhs in
+      if hi > UINT256_MAX_int then VR_Top else vr_iv lo hi
 End
 
-(* DIV (unsigned): matches Python _eval_div.
-   Divisor literal is w2i; negative w2i means unsigned divisor ≥ 2^255.
-   For non-negative dividend (< 2^255), dividing by ≥ 2^255 gives 0. *)
-Definition eval_range_div_def:
-  eval_range_div r1 r2 =
-    case (r1, r2) of
-      (VR_Bottom, _) => VR_Bottom
-    | (_, VR_Bottom) => VR_Bottom
-    | (_, VR_Top) => VR_Top
-    | (VR_Top, _) => VR_Top
-    | (VR_Range lo1 hi1, VR_Range lo2 hi2) =>
-        if lo2 = hi2 then
-          if lo2 = 0 then vr_constant 0
-          else if lo1 < 0 then VR_Top
-          else if lo2 < 0 then vr_constant 0  (* large unsigned divisor *)
-          else VR_Range (lo1 / lo2) (hi1 / lo2)
-        else VR_Top
-End
-
-(* MOD (unsigned): matches Python _eval_mod.
-   Divisor literal is w2i; negative w2i means unsigned divisor ≥ 2^255.
-   For non-negative dividend, mod by large divisor = dividend itself. *)
-Definition eval_range_mod_def:
-  eval_range_mod r1 r2 =
-    case (r1, r2) of
-      (VR_Bottom, _) => VR_Bottom
-    | (_, VR_Bottom) => VR_Bottom
-    | (_, VR_Top) => VR_Top
-    | (VR_Top, _) => VR_Top
-    | (VR_Range lo1 hi1, VR_Range lo2 hi2) =>
-        if lo2 = hi2 then
-          if lo2 = 0 then vr_constant 0
-          else if lo2 < 0 then VR_Top  (* large unsigned divisor *)
-          else VR_Range 0 (lo2 - 1)
-        else VR_Top
-End
-
-(* SDIV (signed): matches Python _eval_sdiv *)
-Definition eval_range_sdiv_def:
-  eval_range_sdiv r1 r2 =
-    case (r1, r2) of
-      (VR_Bottom, _) => VR_Bottom
-    | (_, VR_Bottom) => VR_Bottom
-    | (_, VR_Top) => VR_Top
-    | (VR_Top, _) => VR_Top
-    | (VR_Range lo1 hi1, VR_Range lo2 hi2) =>
-        if lo2 = hi2 then
-          if lo2 = 0 then vr_constant 0
-          else if lo1 = hi1 then
-            if lo1 = INT256_MIN ∧ lo2 = -1 then vr_constant INT256_MIN
-            else
-              let sign = if (lo1 < 0) ≠ (lo2 < 0) then -1 else (1:int) in
-              vr_constant (sign * (ABS lo1 / ABS lo2))
-          else if lo2 < 0 then VR_Top
-          else if lo1 ≥ 0 then
-            VR_Range (lo1 / lo2) (hi1 / lo2)
-          else if hi1 < 0 then
-            VR_Range (-(ABS lo1 / lo2)) (-(ABS hi1 / lo2))
-          else
-            VR_Range (-(ABS lo1 / lo2)) (hi1 / lo2)
-        else VR_Top
-End
-
-(* SMOD (signed): matches Python _eval_smod *)
-Definition eval_range_smod_def:
-  eval_range_smod r1 r2 =
-    case (r1, r2) of
-      (VR_Bottom, _) => VR_Bottom
-    | (_, VR_Bottom) => VR_Bottom
-    | (_, VR_Top) => VR_Top
-    | (VR_Top, _) => VR_Top
-    | (VR_Range lo1 hi1, VR_Range lo2 hi2) =>
-        if lo2 = hi2 then
-          if lo2 = 0 then vr_constant 0
-          else
-            let limit = ABS lo2 - 1 in
-            if lo1 ≥ 0 then
-              VR_Range 0 (int_min limit hi1)
-            else if hi1 ≤ 0 then
-              VR_Range (int_max (-limit) lo1) 0
-            else
-              VR_Range (-limit) limit
-        else VR_Top
-End
-
-(* ===== Bitwise Evaluators ===== *)
-
-(* AND: matches Python _eval_and.
-   lit1/lit2 are w2i of the literal operand.
-   w2i(-1w) = -1, which is all-bits-set (identity for AND).
-   Negative mask (w2i < 0) means high bit set → large unsigned mask → imprecise. *)
 Definition eval_range_and_def:
-  eval_range_and r1 r2 lit1 lit2 =
-    case (r1, r2) of
-      (VR_Bottom, _) => VR_Bottom
-    | (_, VR_Bottom) => VR_Bottom
-    | _ =>
-        case (lit1, lit2) of
-          (SOME mask, _) =>
-            if mask = -1 then r2               (* AND with all-ones is identity *)
-            else if mask < 0 then VR_Top       (* negative w2i = large unsigned mask *)
-            else if vr_lo r2 < 0 then VR_Range 0 mask
-            else VR_Range 0 (int_min (vr_hi r2) mask)
-        | (_, SOME mask) =>
-            if mask = -1 then r1
-            else if mask < 0 then VR_Top
-            else if vr_lo r1 < 0 then VR_Range 0 mask
-            else VR_Range 0 (int_min (vr_hi r1) mask)
-        | _ => VR_Top
+  eval_range_and lhs rhs =
+    if vr_is_bottom lhs ∨ vr_is_bottom rhs then VR_Bottom
+    else
+      case (if vr_is_constant lhs then SOME (vr_lo lhs, rhs)
+            else if vr_is_constant rhs then SOME (vr_lo rhs, lhs)
+            else NONE) of
+        NONE => VR_Top
+      | SOME (c, other) =>
+          let mask = wrap256 c in
+          if mask = UINT256_MAX_int then other
+          else if vr_lo other < 0 then vr_iv 0 mask
+          else vr_iv 0 (int_min (vr_hi other) mask)
 End
 
-(* OR: matches Python _eval_or *)
-Definition eval_range_or_def:
-  eval_range_or r1 r2 =
-    case (r1, r2) of
-      (VR_Bottom, _) => VR_Bottom
-    | (_, VR_Bottom) => VR_Bottom
-    | _ =>
-        if vr_is_constant r1 ∧ vr_is_constant r2 then
-          let a = vr_lo r1 in let b = vr_lo r2 in
-          (* can't compute exact OR in int domain without word ops *)
-          VR_Top
-        else if vr_is_constant r1 ∧ vr_lo r1 = 0 then r2
-        else if vr_is_constant r2 ∧ vr_lo r2 = 0 then r1
-        else VR_Top
-End
-
-(* XOR: matches Python _eval_xor *)
-Definition eval_range_xor_def:
-  eval_range_xor r1 r2 same_var =
-    case (r1, r2) of
-      (VR_Bottom, _) => VR_Bottom
-    | (_, VR_Bottom) => VR_Bottom
-    | _ =>
-        if same_var then vr_constant 0
-        else VR_Top
-End
-
-(* NOT: matches Python _eval_not — only precise for constants *)
-Definition eval_range_not_def:
-  eval_range_not r1 =
-    case r1 of
-      VR_Bottom => VR_Bottom
-    | _ => VR_Top
-End
-
-(* ===== Shift Evaluators ===== *)
-
-(* SHR: matches Python _eval_shr.
-   Shift literal is w2i; negative w2i means unsigned shift ≥ 2^255 ≥ 256 → result 0. *)
-Definition eval_range_shr_def:
-  eval_range_shr r_shift r_val (shift_lit : int option) =
-    case (r_shift, r_val) of
-      (VR_Bottom, _) => VR_Bottom
-    | (_, VR_Bottom) => VR_Bottom
-    | _ =>
-        case shift_lit of
-          NONE => VR_Top
-        | SOME sh =>
-            if sh < 0 then vr_constant 0    (* unsigned shift ≥ 2^255 *)
-            else if sh ≥ 256 then vr_constant 0
-            else if vr_lo r_val < 0 then VR_Top
-            else
-              let amount = 2 ** Num sh in
-              VR_Range (vr_lo r_val / &amount) (vr_hi r_val / &amount)
-End
-
-(* SHL: matches Python _eval_shl.
-   Shift literal is w2i; negative w2i means unsigned shift ≥ 2^255 ≥ 256 → result 0. *)
-Definition eval_range_shl_def:
-  eval_range_shl r_shift r_val (shift_lit : int option) =
-    case (r_shift, r_val) of
-      (VR_Bottom, _) => VR_Bottom
-    | (_, VR_Bottom) => VR_Bottom
-    | _ =>
-        case shift_lit of
-          NONE => VR_Top
-        | SOME sh =>
-            if sh < 0 then vr_constant 0    (* unsigned shift ≥ 2^255 *)
-            else if sh ≥ 256 then vr_constant 0
-            else if vr_lo r_val < 0 then VR_Top
-            else
-              let max_input = UINT256_MAX_int / &(2 ** Num sh) in
-              if vr_hi r_val > max_input then VR_Top
-              else
-                let lo = vr_lo r_val * &(2 ** Num sh) in
-                let hi = vr_hi r_val * &(2 ** Num sh) in
-                let lo' = wrap256_signed lo in
-                let hi' = wrap256_signed hi in
-                if lo' > hi' then VR_Top
-                else VR_Range lo' hi'
-End
-
-(* SAR (arithmetic shift right): matches Python _eval_sar.
-   Shift literal is w2i; negative w2i means unsigned shift ≥ 2^255.
-   For SAR with huge shift: result is 0 (non-negative) or -1 (negative). *)
-Definition eval_range_sar_def:
-  eval_range_sar r_shift r_val (shift_lit : int option) =
-    case (r_shift, r_val) of
-      (VR_Bottom, _) => VR_Bottom
-    | (_, VR_Bottom) => VR_Bottom
-    | _ =>
-        case shift_lit of
-          NONE => VR_Top
-        | SOME sh =>
-            if vr_hi r_val > INT256_MAX then VR_Top
-            else if sh < 0 ∨ sh ≥ 256 then  (* huge shift *)
-              if vr_lo r_val ≥ 0 then vr_constant 0
-              else if vr_hi r_val < 0 then vr_constant (-1)
-              else VR_Range (-1) 0
-            else
-              (* Arithmetic right shift preserves sign and order *)
-              VR_Range (vr_lo r_val / &(2 ** Num sh))
-                       (vr_hi r_val / &(2 ** Num sh))
-End
-
-(* ===== Comparison Evaluators ===== *)
-
-(* LT/GT/SLT/SGT: matches Python _eval_compare.
-   For unsigned ops (LT/GT), ranges on opposite sides of the sign boundary
-   have reversed ordering: negative signed values are large unsigned values.
-   After sign-boundary-span check, ranges are entirely one side or the other. *)
-Definition eval_range_compare_def:
-  eval_range_compare op r1 r2 =
-    case (r1, r2) of
-      (VR_Bottom, _) => VR_Bottom
-    | (_, VR_Bottom) => VR_Bottom
-    | _ =>
-        let signed = (op = SLT ∨ op = SGT) in
-        (* For unsigned, if either spans sign boundary → bool_range *)
-        if ¬signed ∧ (vr_spans_sign_boundary r1 ∨
-                       vr_spans_sign_boundary r2) then vr_bool_range
-        (* For unsigned, ranges on opposite sides of sign boundary *)
-        else if ¬signed ∧ vr_hi r1 < 0 ∧ vr_lo r2 ≥ 0 then
-          (* r1 all-negative (large unsigned), r2 all-non-negative (small unsigned) *)
-          if op = LT then vr_constant 0 else vr_constant 1
-        else if ¬signed ∧ vr_lo r1 ≥ 0 ∧ vr_hi r2 < 0 then
-          (* r1 all-non-negative (small unsigned), r2 all-negative (large unsigned) *)
-          if op = LT then vr_constant 1 else vr_constant 0
-        else
-          (* Same sign or signed comparison: signed ordering is correct *)
-          let is_lt = (op = LT ∨ op = SLT) in
-          if is_lt then
-            if vr_hi r1 < vr_lo r2 then vr_constant 1
-            else if vr_lo r1 ≥ vr_hi r2 then vr_constant 0
-            else vr_bool_range
-          else (* GT or SGT *)
-            if vr_lo r1 > vr_hi r2 then vr_constant 1
-            else if vr_hi r1 ≤ vr_lo r2 then vr_constant 0
-            else vr_bool_range
-End
-
-(* EQ: matches Python _eval_eq *)
-Definition eval_range_eq_def:
-  eval_range_eq r1 r2 =
-    case (r1, r2) of
-      (VR_Bottom, _) => VR_Bottom
-    | (_, VR_Bottom) => VR_Bottom
-    | _ =>
-        if vr_spans_sign_boundary r1 ∨ vr_spans_sign_boundary r2 then
-          vr_bool_range
-        else if vr_hi r1 < vr_lo r2 ∨ vr_hi r2 < vr_lo r1 then
-          vr_constant 0
-        else vr_bool_range
-End
-
-(* ISZERO: matches Python _eval_iszero *)
-Definition eval_range_iszero_def:
-  eval_range_iszero r1 =
-    case r1 of
-      VR_Bottom => VR_Bottom
-    | VR_Top => vr_bool_range
-    | VR_Range lo hi =>
-        if lo = 0 ∧ hi = 0 then vr_constant 1
-        else if lo > 0 ∨ hi < 0 then vr_constant 0
-        else vr_bool_range
-End
-
-(* ===== Byte / Signextend ===== *)
-
-(* BYTE: matches Python _eval_byte.
-   Index literal is w2i; negative w2i means unsigned index ≥ 2^255 ≥ 32 → result 0. *)
 Definition eval_range_byte_def:
-  eval_range_byte r_idx r_val (idx_lit : int option) =
-    case (r_idx, r_val) of
-      (VR_Bottom, _) => VR_Bottom
-    | (_, VR_Bottom) => VR_Bottom
-    | _ =>
-        case idx_lit of
-          NONE => vr_bytes_range 1
-        | SOME idx =>
-            if idx < 0 ∨ idx ≥ 32 then vr_constant 0
+  eval_range_byte index value =
+    if vr_is_bottom index ∨ vr_is_bottom value then VR_Bottom
+    else
+      case OPTION_MAP wrap256 (vr_as_constant index) of
+        SOME idx =>
+          if idx ≥ 32 then vr_constant 0
+          else if ¬vr_is_top value ∧ vr_lo value ≥ 0 then
+            let p = &(2 ** (8 * (31 - Num idx))) in
+            if vr_hi value < p then vr_constant 0
+            else if vr_lo value / (p * 256) = vr_hi value / (p * 256) then
+              vr_iv ((vr_lo value / p) % 256) ((vr_hi value / p) % 256)
             else vr_bytes_range 1
+          else vr_bytes_range 1
+      | NONE => vr_bytes_range 1
 End
 
-(* SIGNEXTEND: always returns Top — proving soundness of the precise version
-   requires sign_extend semantics from venomExecSemantics which is not an
-   ancestor of rangeEvalProofs. Conservative but sound. *)
 Definition eval_range_signextend_def:
-  eval_range_signextend r_idx r_val (idx_lit : int option) = VR_Top
+  eval_range_signextend index value =
+    if vr_is_bottom index ∨ vr_is_bottom value then VR_Bottom
+    else
+      case OPTION_MAP wrap256 (vr_as_constant index) of
+        NONE => VR_Top
+      | SOME idx =>
+          if idx ≥ 32 then value
+          else
+            let bits = 8 * (Num idx + 1) in
+            let lo = -&(2 ** (bits - 1)) in
+            let hi = &(2 ** (bits - 1)) - 1 in
+            case vr_as_constant value of
+              SOME v =>
+                let low = v % &(2 ** bits) in
+                vr_constant (if low ≥ &(2 ** (bits - 1)) then low - &(2 ** bits) else low)
+            | NONE =>
+                if vr_lo value ≥ lo ∧ vr_hi value ≤ hi then value else vr_iv lo hi
 End
 
-(* ===== ASSIGN ===== *)
-
-Definition eval_range_assign_def:
-  eval_range_assign r1 = r1
+Definition eval_range_mod_def:
+  eval_range_mod dividend divisor =
+    if vr_is_bottom dividend ∨ vr_is_bottom divisor then VR_Bottom
+    else
+      case OPTION_MAP wrap256 (vr_as_constant divisor) of
+        NONE => VR_Top
+      | SOME d => if d = 0 then vr_constant 0 else vr_iv 0 (d - 1)
 End
 
-(* ===== Top-Level Dispatch ===== *)
+Definition eval_range_div_def:
+  eval_range_div dividend divisor =
+    if vr_is_bottom dividend ∨ vr_is_bottom divisor then VR_Bottom
+    else
+      case OPTION_MAP wrap256 (vr_as_constant divisor) of
+        NONE => VR_Top
+      | SOME d =>
+          if d = 0 then vr_constant 0
+          else if vr_lo dividend < 0 then VR_Top
+          else vr_iv (vr_lo dividend / d) (vr_hi dividend / d)
+End
 
-(* Dispatch evaluator by opcode.
-   Takes opcode + list of operand ranges + optional literal info.
-   For bitwise ops, literal values needed for precision (AND mask etc).
-   Returns output range.
+Definition eval_range_shr_def:
+  eval_range_shr shift value =
+    if vr_is_bottom shift ∨ vr_is_bottom value then VR_Bottom
+    else
+      case OPTION_MAP wrap256 (vr_as_constant shift) of
+        NONE => VR_Top
+      | SOME s =>
+          if s ≥ 256 then vr_constant 0
+          else if vr_lo value < 0 then VR_Top
+          else vr_iv (vr_lo value / &(2 ** Num s)) (vr_hi value / &(2 ** Num s))
+End
 
-   Note: ops that need literal values (AND, BYTE, SHR, SHL, SAR,
-   SIGNEXTEND) get NONE if the operand is not a known literal.
-   The analysis layer extracts literals before calling this. *)
+Definition eval_range_shl_def:
+  eval_range_shl shift value =
+    if vr_is_bottom shift ∨ vr_is_bottom value then VR_Bottom
+    else
+      case OPTION_MAP wrap256 (vr_as_constant shift) of
+        NONE => VR_Top
+      | SOME s =>
+          if s ≥ 256 then vr_constant 0
+          else if vr_lo value < 0 then VR_Top
+          else if vr_hi value > UINT256_MAX_int / &(2 ** Num s) then VR_Top
+          else
+            let rlo = wrap256_signed (vr_lo value * &(2 ** Num s)) in
+            let rhi = wrap256_signed (vr_hi value * &(2 ** Num s)) in
+            if rlo > rhi then VR_Top else vr_iv rlo rhi
+End
+
+Definition eval_range_sar_def:
+  eval_range_sar shift value =
+    if vr_is_bottom shift ∨ vr_is_bottom value then VR_Bottom
+    else
+      case OPTION_MAP wrap256 (vr_as_constant shift) of
+        NONE => VR_Top
+      | SOME s =>
+          if vr_hi value > INT256_MAX then VR_Top
+          else if s ≥ 256 then
+            (if vr_lo value ≥ 0 then vr_constant 0
+             else if vr_hi value < 0 then vr_constant (-1)
+             else vr_iv (-1) 0)
+          else vr_iv (vr_lo value / &(2 ** Num s)) (vr_hi value / &(2 ** Num s))
+End
+
+Definition eval_range_sdiv_def:
+  eval_range_sdiv dividend divisor =
+    if vr_is_bottom dividend ∨ vr_is_bottom divisor then VR_Bottom
+    else
+      case OPTION_MAP wrap256_signed (vr_as_constant divisor) of
+        NONE => VR_Top
+      | SOME d =>
+          if d = 0 then vr_constant 0
+          else if vr_is_constant dividend then
+            let dv = wrap256_signed (vr_lo dividend) in
+            if dv = INT256_MIN ∧ d = -1 then vr_constant INT256_MIN
+            else vr_constant ((if (dv < 0) ≠ (d < 0) then -1 else 1) * (ABS dv / ABS d))
+          else if vr_hi dividend > INT256_MAX then VR_Top
+          else if d > 0 then
+            (if vr_lo dividend ≥ 0 then
+               vr_iv (vr_lo dividend / d) (vr_hi dividend / d)
+             else if vr_hi dividend < 0 then
+               vr_iv (-(ABS (vr_lo dividend) / d)) (-(ABS (vr_hi dividend) / d))
+             else vr_iv (-(ABS (vr_lo dividend) / d)) (vr_hi dividend / d))
+          else VR_Top
+End
+
+Definition eval_range_smod_def:
+  eval_range_smod dividend divisor =
+    if vr_is_bottom dividend ∨ vr_is_bottom divisor then VR_Bottom
+    else
+      case OPTION_MAP wrap256_signed (vr_as_constant divisor) of
+        NONE => VR_Top
+      | SOME d =>
+          if d = 0 then vr_constant 0
+          else
+            let limit = ABS d - 1 in
+            if vr_hi dividend > INT256_MAX then vr_iv (-limit) limit
+            else if vr_lo dividend ≥ 0 then vr_iv 0 (int_min limit (vr_hi dividend))
+            else if vr_hi dividend ≤ 0 then vr_iv (int_max (-limit) (vr_lo dividend)) 0
+            else vr_iv (-limit) limit
+End
+
+Definition eval_range_compare_def:
+  eval_range_compare op lhs rhs =
+    if vr_is_bottom lhs ∨ vr_is_bottom rhs then VR_Bottom
+    else
+      let is_signed = (op = SLT ∨ op = SGT) in
+      if ¬is_signed ∧ (vr_spans_sign_boundary lhs ∨ vr_spans_sign_boundary rhs) then
+        vr_bool_range
+      else if ¬is_signed ∧ vr_hi lhs < 0 ∧ vr_lo rhs ≥ 0 then
+        (if vr_hi rhs ≤ INT256_MAX then
+           (if op = LT then vr_constant 0 else vr_constant 1)
+         else vr_bool_range)
+      else if ¬is_signed ∧ vr_lo lhs ≥ 0 ∧ vr_hi rhs < 0 then
+        (if vr_hi lhs ≤ INT256_MAX then
+           (if op = LT then vr_constant 1 else vr_constant 0)
+         else vr_bool_range)
+      else if is_signed ∧ (vr_hi lhs > INT256_MAX ∨ vr_hi rhs > INT256_MAX) then
+        vr_bool_range
+      else if op = LT ∨ op = SLT then
+        (if vr_hi lhs < vr_lo rhs then vr_constant 1
+         else if vr_lo lhs ≥ vr_hi rhs then vr_constant 0
+         else vr_bool_range)
+      else
+        (if vr_lo lhs > vr_hi rhs then vr_constant 1
+         else if vr_hi lhs ≤ vr_lo rhs then vr_constant 0
+         else vr_bool_range)
+End
+
+Definition eval_range_eq_def:
+  eval_range_eq lhs rhs =
+    if vr_is_bottom lhs ∨ vr_is_bottom rhs then VR_Bottom
+    else if vr_is_constant lhs ∧ vr_is_constant rhs then
+      vr_constant (if wrap256 (vr_lo lhs) = wrap256 (vr_lo rhs) then 1 else 0)
+    else if vr_spans_sign_boundary lhs ∨ vr_spans_sign_boundary rhs then vr_bool_range
+    else if vr_hi lhs < 0 ∧ vr_lo rhs ≥ 0 ∧ vr_hi rhs > INT256_MAX then vr_bool_range
+    else if vr_hi rhs < 0 ∧ vr_lo lhs ≥ 0 ∧ vr_hi lhs > INT256_MAX then vr_bool_range
+    else if vr_hi lhs < vr_lo rhs ∨ vr_hi rhs < vr_lo lhs then vr_constant 0
+    else vr_bool_range
+End
+
+Definition eval_range_iszero_def:
+  eval_range_iszero r =
+    if vr_is_bottom r then VR_Bottom
+    else if vr_is_constant r then vr_constant (if vr_lo r = 0 then 1 else 0)
+    else if vr_lo r > 0 ∨ vr_hi r < 0 then vr_constant 0
+    else vr_bool_range
+End
+
+Definition eval_range_or_def:
+  eval_range_or lhs rhs =
+    if vr_is_bottom lhs ∨ vr_is_bottom rhs then VR_Bottom
+    else if vr_is_constant lhs ∧ vr_is_constant rhs then
+      vr_constant (w2i (word_or (i2w (vr_lo lhs)) (i2w (vr_lo rhs)) : 256 word))
+    else if vr_is_constant lhs ∧ vr_lo lhs = 0 then rhs
+    else if vr_is_constant rhs ∧ vr_lo rhs = 0 then lhs
+    else if vr_is_constant lhs ∧ wrap256 (vr_lo lhs) = UINT256_MAX_int then vr_constant (-1)
+    else if vr_is_constant rhs ∧ wrap256 (vr_lo rhs) = UINT256_MAX_int then vr_constant (-1)
+    else VR_Top
+End
+
+Definition eval_range_xor_def:
+  eval_range_xor lhs rhs =
+    if vr_is_bottom lhs ∨ vr_is_bottom rhs then VR_Bottom
+    else if vr_is_constant lhs ∧ vr_is_constant rhs then
+      vr_constant (w2i (word_xor (i2w (vr_lo lhs)) (i2w (vr_lo rhs)) : 256 word))
+    else VR_Top
+End
+
+Definition eval_range_not_def:
+  eval_range_not r =
+    if vr_is_bottom r then VR_Bottom
+    else if vr_is_constant r then vr_constant (w2i (word_1comp (i2w (vr_lo r)) : 256 word))
+    else VR_Top
+End
+
 Definition eval_range_def:
-  eval_range op (ranges : value_range list) (lits : (int option) list) =
-    case (op, ranges) of
-      (ASSIGN, [r]) => eval_range_assign r
-    | (ADD, [r1; r2]) => eval_range_add r1 r2
-    | (SUB, [r1; r2]) => eval_range_sub r1 r2
-    | (MUL, [r1; r2]) => eval_range_mul r1 r2
-    | (Div, [r1; r2]) => eval_range_div r1 r2
-    | (Mod, [r1; r2]) => eval_range_mod r1 r2
-    | (SDIV, [r1; r2]) => eval_range_sdiv r1 r2
-    | (SMOD, [r1; r2]) => eval_range_smod r1 r2
-    | (AND, [r1; r2]) =>
-        eval_range_and r1 r2
-          (case lits of [l1; _] => l1 | _ => NONE)
-          (case lits of [_; l2] => l2 | _ => NONE)
-    | (OR, [r1; r2]) => eval_range_or r1 r2
-    | (XOR, [r1; r2]) => eval_range_xor r1 r2 F
-    | (NOT, [r1]) => eval_range_not r1
-    | (SHR, [r1; r2]) =>
-        eval_range_shr r1 r2
-          (case lits of [l1; _] => l1 | _ => NONE)
-    | (SHL, [r1; r2]) =>
-        eval_range_shl r1 r2
-          (case lits of [l1; _] => l1 | _ => NONE)
-    | (SAR, [r1; r2]) =>
-        eval_range_sar r1 r2
-          (case lits of [l1; _] => l1 | _ => NONE)
-    | (SIGNEXTEND, [r1; r2]) =>
-        eval_range_signextend r1 r2
-          (case lits of [l1; _] => l1 | _ => NONE)
-    | (LT, [r1; r2]) => eval_range_compare LT r1 r2
-    | (GT, [r1; r2]) => eval_range_compare GT r1 r2
-    | (SLT, [r1; r2]) => eval_range_compare SLT r1 r2
-    | (SGT, [r1; r2]) => eval_range_compare SGT r1 r2
-    | (EQ, [r1; r2]) => eval_range_eq r1 r2
-    | (ISZERO, [r1]) => eval_range_iszero r1
-    | (BYTE, [r1; r2]) =>
-        eval_range_byte r1 r2
-          (case lits of [l1; _] => l1 | _ => NONE)
+  eval_range op lhs rhs =
+    case op of
+      ADD => eval_range_add lhs rhs
+    | SUB => eval_range_sub lhs rhs
+    | MUL => eval_range_mul lhs rhs
+    | AND => eval_range_and lhs rhs
+    | OR => eval_range_or lhs rhs
+    | XOR => eval_range_xor lhs rhs
+    | BYTE => eval_range_byte lhs rhs
+    | SIGNEXTEND => eval_range_signextend lhs rhs
+    | Mod => eval_range_mod lhs rhs
+    | Div => eval_range_div lhs rhs
+    | SDIV => eval_range_sdiv lhs rhs
+    | SMOD => eval_range_smod lhs rhs
+    | SHR => eval_range_shr lhs rhs
+    | SHL => eval_range_shl lhs rhs
+    | SAR => eval_range_sar lhs rhs
+    | EQ => eval_range_eq lhs rhs
+    | LT => eval_range_compare LT lhs rhs
+    | GT => eval_range_compare GT lhs rhs
+    | SLT => eval_range_compare SLT lhs rhs
+    | SGT => eval_range_compare SGT lhs rhs
+    | ISZERO => eval_range_iszero lhs
+    | NOT => eval_range_not lhs
     | _ => VR_Top
+End
+
+Definition range_inst_range_def:
+  range_inst_range rs inst =
+    if inst.inst_opcode = ASSIGN then
+      (case inst.inst_operands of
+         [] => VR_Top
+       | op :: _ => operand_range rs op)
+    else
+      case inst.inst_operands of
+        [] => VR_Top
+      | [op] => eval_range inst.inst_opcode (operand_range rs op) VR_Top
+      | op1 :: op2 :: _ =>
+          let lhs = operand_range rs op1 in
+          let rhs = operand_range rs op2 in
+          if inst.inst_opcode = XOR ∧ (case op1 of Var _ => op1 = op2 | _ => F) then
+            (if vr_is_bottom lhs then VR_Bottom else vr_constant 0)
+          else eval_range inst.inst_opcode lhs rhs
 End
