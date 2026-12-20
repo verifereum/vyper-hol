@@ -18,47 +18,12 @@ Ancestors
   frameOriginHistoryCompletedWrites o1FrameLockstep tailMergeStep
   makeSsaCurrentAvailability mmDfgProofs[qualified]
 
-(* The event and provenance witnesses belong to one pointer. *)
-val bp_dynamic_root_provenance_at_frame_history = ``
-  frame_history vs C stk PG G tn fn inst s hs h /\
-  mem_inv raw_mem_ok C vs /\ EVERY (o2_ptr_ok P) C.ctx_functions /\
-  wf_ssa fn /\ bp = bp_analyze (cfg_analyze fn) fn ==>
-  !v a. lookup_var v s = SOME a /\
-        (?root off. MEM root (fn_insts fn) /\ root.inst_opcode = DALLOCA /\
-          MEM (Ptr (Allocation root.inst_id) off) (bp_get_ptrs bp v)) ==>
-        ?i root pre b size_op size_word off.
-          MEM (Ptr (Allocation root.inst_id) off) (bp_get_ptrs bp v) /\
-          SUC i < LENGTH h /\ EL i h = (root,pre) /\
-          bp_dynamic_root_event h i root.inst_id b /\ b < dimword (:256) /\
-          root.inst_opcode = DALLOCA /\ root.inst_operands = [size_op] /\
-          eval_operand size_op pre = SOME size_word /\
-          (!k. off = SOME k ==> a = n2w (b + k)) /\
-          FLOOKUP G v = SOME (b,ceil32 (w2n size_word))``;
-
 (* The last history element is the unexecuted instruction at the cut. *)
 Definition bp_latest_dynamic_root_event_def:
   bp_latest_dynamic_root_event h aid =
     let events = {i | SUC i < LENGTH h /\ ?b. bp_dynamic_root_event h i aid b} in
       if events = {} then NONE else SOME (MAX_SET events)
 End
-
-val bp_latest_dalloca_provenance_at_use = ``
-  frame_history vs C stk PG G tn fn inst s hs h /\
-  mem_inv raw_mem_ok C vs /\ EVERY (o2_ptr_ok P) C.ctx_functions /\
-  wf_function fn /\ wf_ssa fn /\ bp = bp_analyze (cfg_analyze fn) fn /\
-  inst.inst_opcode <> PHI /\ MEM (Var v) inst.inst_operands /\
-  lookup_var v s = SOME a /\
-  MEM (Ptr (Allocation aid) (SOME k)) (bp_get_ptrs bp v) /\
-  MEM root (fn_insts fn) /\ root.inst_opcode = DALLOCA /\
-  root.inst_id = aid /\ bp_inst_output root = SOME out /\
-  RTC (\u w. ?step. MEM step (fn_insts fn) /\
-    is_pointer_preserving_op step.inst_opcode /\ step.inst_opcode <> PHI /\
-    MEM (Var u) step.inst_operands /\ bp_inst_output step = SOME w) out v ==>
-  ?i pre b size_op size_word.
-    bp_latest_dynamic_root_event h aid = SOME i /\ EL i h = (root,pre) /\
-    bp_dynamic_root_event h i aid b /\ b < dimword (:256) /\
-    root.inst_operands = [size_op] /\ eval_operand size_op pre = SOME size_word /\
-    a = n2w (b + k) /\ FLOOKUP G v = SOME (b,ceil32 (w2n size_word))``;
 
 (* Include the allocation's own output and PHIs executed at block entry. *)
 Definition bp_definition_since_event_def:
