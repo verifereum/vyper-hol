@@ -6,6 +6,7 @@ Ancestors
   compileUnit vyperCompiler vyperTypeContract loweringInvokeOriginScratch string list
   loweringParamPrefix paramLayout functionInlinerContract functionInlinerSiteShape
   cfgTransformProps cfgTransform venomFnInstsProofs ASCIInumbers
+  loweringOutputFreshnessScratch
 
 val invoke_origin = ``\(unit : compilation_unit).
   unit.cu_context.ctx_entry = SOME (if deploy then "__deploy" else "__entry") /\
@@ -137,4 +138,28 @@ Proof
   >- (fs[MEM_unit_ir_vars, fn_insts_def, fn_insts_blocks_flat, MEM_FLAT,
          MEM_MAP, PULL_EXISTS, inst_ir_vars_def] >> metis_tac[]) >>
   strip_tac >> gvs[isPREFIX_THM]
+QED
+
+Triviality lowered_unit_param_single_writers:
+  (if deploy then lower_vyper_deploy_unit_mods mods exps rp runtime_bc
+   else lower_vyper_runtime_unit_mods mods exps rp) = SOME unit ==>
+  EVERY (\fn.
+    EVERY (\x. LENGTH (FILTER (\i. MEM x i.inst_outputs) (fn_insts fn)) = 1)
+      (FLAT (MAP (\i. i.inst_outputs) (FILTER (\i. i.inst_opcode = PARAM) (fn_insts fn)))))
+    (reachable_ctx unit.cu_context).ctx_functions
+Proof
+  `(if deploy then lower_vyper_deploy_unit_mods mods exps rp runtime_bc
+     else lower_vyper_runtime_unit_mods mods exps rp) = SOME unit ==>
+    !func inst v.
+      MEM func unit.cu_context.ctx_functions /\ MEM inst (fn_insts func) /\
+      inst.inst_opcode <> ASSIGN /\ MEM v inst.inst_outputs ==>
+      FILTER (\i. MEM v i.inst_outputs) (fn_insts func) = [inst]` by
+    (Cases_on `deploy` >> simp[] >> strip_tac
+     >- (drule (BETA_RULE lowering_deploy_unique_nonassign_outputs) >> simp[]) >>
+     drule (BETA_RULE lowering_runtime_unique_nonassign_outputs) >> simp[]) >>
+  simp[EVERY_MEM, MEM_FLAT, MEM_MAP, PULL_EXISTS, MEM_FILTER, reachable_ctx_def] >>
+  rpt strip_tac >>
+  qpat_x_assum `_ ==> !func inst v. _` (mp_tac o UNDISCH) >>
+  disch_then (qspecl_then [`fn`, `i`, `x`] mp_tac) >>
+  simp[]
 QED
