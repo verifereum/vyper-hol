@@ -78,58 +78,17 @@ Triviality excuse_window_padded_walk_guards:
          ~in_revert_forward fn s /\
          focus_s7_symbolic_guard_own (lo_reloc prog prog') cpl fn inst s)
 Proof
-  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
-  qabbrev_tac `C = unit.cu_context` >>
-  fs[create_halt_exempt_def] >>
-  `EVERY wf_function C.ctx_functions` by
-    fs[codegen_context_obligations_def, codegen_ready_def, codegen_ready_fn_def, EVERY_MEM] >>
-  `raw_reachable vs0 C fn0 inst0 s0` by
-    (drule_all joint_trace_reachable_at >> simp[] >>
-     metis_tac[joint_config_raw]) >>
-  `s0.vs_initial_fmp = n2w cpl.cp_initial_fmp` by
-    metis_tac[raw_reachable_initial_fmp] >>
-  `EVERY inst_wf bb.bb_instructions` by
-    (`MEM fn0 C.ctx_functions /\ MEM bb fn0.fn_blocks` by
-       metis_tac[raw_reachable_members, lookup_block_MEM] >>
-     fs[codegen_context_obligations_def, codegen_ready_def, EVERY_MEM] >>
-     qpat_assum `!fn. MEM fn C.ctx_functions ==> codegen_ready_fn fn`
-       (qspec_then `fn0` (mp_tac o REWRITE_RULE [codegen_ready_fn_def, fn_inst_wf_def])) >>
-     simp[] >> metis_tac[]) >>
-  `create_halt_run (\fn i u. window_memory cpl fn i u /\ Q fn i u)
-      fn0 bb j {} (append_gas pad s0)` by
-    (BETA_TAC >>
-     qspecl_then [`j`, `Q`, `bb`, `fn0`, `append_gas pad s0`,
-       `eom`, `cpl`, `C`] mp_tac request_cut_window_codegen_walk >>
-     simp[]) >>
-  `create_halt_run (window_memory cpl) fn0 bb j {} (append_gas pad s0)` by
+  rpt gen_tac >> strip_tac >>
+  qspecl_then [`Q`, `h0`, `hs0`, `om0`, `oms0`, `inst0`, `fn0`, `tn0`, `G0`, `PG0`,
+    `stk0`, `qlast`, `evs`, `eom`, `s0`, `qs`, `q0`, `j0`, `prog'`, `prog`,
+    `vs0`, `cpl`, `unit`, `pad`] mp_tac
+    excuse_window_walk_guards_padded >>
+  impl_tac >- asm_rewrite_tac[] >> strip_tac >>
+  qexistsl [`j`, `bb`] >> simp[] >>
+  conj_tac >-
     (BETA_TAC >> irule create_halt_run_mono >> simp[] >>
      first_assum (irule_at Any) >> simp[]) >>
-  `~lowered_mem_ok eom (w2n s0.vs_initial_fmp) C fn0 inst0 s0` by
-    fs[lowered_mem_fact_def] >>
-  drule_all request_cut_window_entry >> strip_tac >>
-  `~MEM inst0.inst_opcode [RETURNDATACOPY; ASSIGN; REVERT]` by
-    (mp_tac (BETA_RULE (Q.INST [`s` |-> `s0`, `inst` |-> `inst0`, `fn` |-> `fn0`,
-       `M` |-> `window_memory cpl`, `ctx` |-> `C`,
-       `gs` |-> `s0.vs_gas_readings ++ pad`, `outs` |-> `s0.vs_outcomes`]
-       request_cut_window_start_opcode)) >>
-     `s0 with <|vs_gas_readings := s0.vs_gas_readings ++ pad;
-                vs_outcomes := s0.vs_outcomes|> = append_gas pad s0` by
-       simp[venom_state_component_equality] >>
-     asm_rewrite_tac[]) >>
-  qexists_tac `j` >> conj_tac >- first_assum ACCEPT_TAC >>
-  conj_tac >- (BETA_TAC >> first_assum ACCEPT_TAC) >>
-  map_every qx_gen_tac [`i`, `stk1`, `PG1`, `G1`, `tn1`, `fn1`,
-    `inst1`, `s1`, `oms1`, `om1`, `hs1`, `h1`] >> strip_tac >>
-  qspecl_then [`C`, `cpl`, `vs0`, `lo_reloc prog prog'`, `eom`, `LENGTH s0.vs_requests`,
-    `q0`, `evs`, `qs`, `qlast`, `j0`, `stk0`, `PG0`, `G0`, `tn0`, `fn0`, `inst0`,
-    `s0`, `oms0`, `om0`, `hs0`, `h0`, `i`, `stk1`, `PG1`, `G1`, `tn1`, `fn1`, `inst1`,
-    `s1`, `oms1`, `om1`, `hs1`, `h1`] mp_tac request_cut_guard_before_j0 >>
-  simp[GSYM lowered_mem_fact_def] >>
-  impl_tac >-
-    (conj_tac >-
-       (rpt strip_tac >> first_x_assum (drule_all_then ACCEPT_TAC)) >>
-     first_assum ACCEPT_TAC) >>
-  simp[]
+  first_assum ACCEPT_TAC
 QED
 
 (* The exit trace names the real readings left at CREATE. Its padded

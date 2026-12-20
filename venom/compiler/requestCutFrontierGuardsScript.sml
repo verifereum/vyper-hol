@@ -73,8 +73,10 @@ Proof
   metis_tac[event_visit_after_abort_impossible]
 QED
 
-(* At or before the request cut, a stopped check either leads into the
-   certified static suffix or leaves an executable primitive terminal. *)
+(* At or before the request cut, a stopped check gives a certified static
+   suffix, a decoder read with a disjoint write footprint, a disjoint
+   executable primitive terminal, or a halting-CREATE window with padded
+   GAS readings and outcomes clipped to the cut. *)
 Theorem request_cut_frontier_guards_reloc:
   (cfg_norm_joint_cursors C8 C9 (schedules,current,saved)
     (JointConfig stk8 PG8 G8 tn8 fn8 inst8 s8 oms8 om8 hs8 h8)

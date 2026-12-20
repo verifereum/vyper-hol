@@ -1758,33 +1758,13 @@ Proof
             (CONJUNCTS_THEN2 (K ALL_TAC) (CONJUNCTS_THEN2 assume_tac assume_tac)))) >>
       rpt conj_tac >> first_assum ACCEPT_TAC) >>
   disj2_tac >> conj_tac >- first_assum ACCEPT_TAC >>
-  qpat_x_assum `?pad. create_halt_exempt _ _ _` (qx_choose_then `pad` assume_tac) >>
-  qspecl_then [`rpolicy`, `unit`, `out`, `prog`, `cplan`, `fin`, `prog'`,
-    `vs0`, `es`] mp_tac requestCutGasCountTheory.request_cut_codegen_setup >>
-  impl_tac >- asm_rewrite_tac[] >>
-  disch_then (map_every assume_tac o CONJUNCTS) >>
-  qpat_assum `vs0 = opt_entry_state_own _ _ _ _` (fn entry =>
-    qspecl_then [`prog`, `prog'`, `cplan`, `es`]
-      (strip_assume_tac o REWRITE_RULE [GSYM entry])
-      requestCutGasCountTheory.opt_entry_state_own_count) >>
-  `!i stk PG G tn fn inst s oms om hs h.
-      i < j0 /\ EL i (q0::qs) = JointConfig stk PG G tn fn inst s oms om hs h ==>
-      lowered_mem_fact eom out.po_unit.cu_context fn inst s` by
-    (rpt gen_tac >> strip_tac >>
-     qpat_assum `!i stk PG G tn fn inst s oms om hs h. _ ==>
-         lowered_mem_fact _ _ fn inst s /\ _`
-       (drule_all_then (ACCEPT_TAC o CONJUNCT1))) >>
-  qpat_assum `create_halt_exempt _ fn0 _` (fn th =>
-    let
-      val (args, body) = strip_abs (hd (snd (strip_comb (concl th))))
-      val extra = list_mk_abs (args, snd (dest_conj body))
-    in
-      qspecl_then [`es'`, `r`, `fin`, `es`, `rpolicy`, `pad`, `^extra`,
-        `h0`, `hs0`, `om0`, `oms0`, `inst0`, `fn0`, `tn0`, `G0`, `PG0`,
-        `stk0`, `qlast`, `evs`, `eom`, `s0`, `qs`, `q0`, `j0`, `prog'`,
-        `prog`, `vs0`, `cplan`, `out.po_unit`]
-        (match_mp_tac o BETA_RULE) call_create_excuse_frame_outcome
-    end) >>
+  qpat_assum `?pad. create_halt_exempt _ _ _` (fn window =>
+    qspecl_then [`es'`, `r`, `fin`, `es`, `rpolicy`,
+      `h0`, `hs0`, `om0`, `oms0`, `inst0`, `fn0`, `tn0`, `G0`, `PG0`, `stk0`,
+      `qlast`, `evs`, `eom`, `s0`, `qs`, `q0`, `j0`, `prog'`, `prog`, `vs0`,
+      `cplan`, `unit`, `out`]
+      (match_mp_tac o BETA_RULE o C HO_MATCH_MP window)
+      call_create_window_frame_outcome) >>
   rpt conj_tac >> asm_rewrite_tac[]
 QED
 

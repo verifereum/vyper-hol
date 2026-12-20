@@ -268,7 +268,6 @@ Theorem dft_ev_lowered_mem_violation_source_effect:
   ev_reachable orc s C' p d fn' inst (t with vs_gas_readings := s.vs_gas_readings) /\
   ~lowered_mem_fact eom C' fn' inst t /\
   (~s.vs_call_ctx.cc_static ==>
-   ~lowered_mem_fact eom C' fn' inst t ==>
    !bb' m.
      lookup_block t.vs_current_bb fn'.fn_blocks = SOME bb' /\
      t.vs_inst_idx <= m /\ m < LENGTH bb'.bb_instructions /\
