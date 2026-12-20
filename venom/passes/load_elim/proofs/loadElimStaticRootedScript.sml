@@ -274,10 +274,6 @@ Proof
   drule_all le_static_rooted_trace >> strip_tac >> simp[] >>
   `bp_get_ptrs bp src = [Ptr (Allocation aid) delta]` by
     fs[bp_ptr_from_op_def, AllCaseEqs()] >>
-  `EXISTS (\p. ?d. p = Ptr (Allocation aid) d)
-      (bp_get_ptrs (bp_analyze (cfg_analyze fn) fn) src)` by
-    (sg `bp_get_ptrs (bp_analyze (cfg_analyze fn) fn) src = [Ptr (Allocation aid) delta]`
-     >- metis_tac[] >> asm_rewrite_tac[] >> simp[]) >>
   `?b' z'. FLOOKUP t.vs_allocas aid = SOME (b',z') /\ b' <= w2n w /\ w2n w + len <= b' + z'` by
     (qpat_x_assum `le_static_access_ok fn inst t` mp_tac >>
      PURE_REWRITE_TAC[le_static_access_ok_def] >>
