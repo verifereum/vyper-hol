@@ -3,7 +3,8 @@ Ancestors
   o2SimplifyCfgPreWalkFields o2WalkInputInvariant o2UnitShapeDefs o2PassContract
   unitShapeDefs o1PassContract fmpRestoreCheck venomPipelineRunnerProps
   o2SimplifyCfgPreWalkFn o2SimplifyCfgPreWalkVisit o2ForwardingWalkInput o2DataLayout
-  o2ForwardingStageMap o2ForwardingFnShape o2RowCopyForwarding o2WalkInputStatements
+  o2ForwardingStageMap o2ForwardingStageFields o2ForwardingFnShape
+  o2RowCopyForwarding o2WalkInputStatements
   simplifyCfgDjumpDataOrigin simplifyCfgDefs simplifyCfgInvariant simplifyCfgPhiProps
   simplifyCfgPhiRepair o2ScfgDjumpLayout o2UnitShapeDefs o1ComposeSupport
   o1FnScheduleDecompHelpers venomFnScheduleRunnerProps venomCompilerWf
@@ -133,6 +134,7 @@ Triviality o2_simplify_cfg_walk_visit:
     name unit supply = SOME (out,supply') ==>
   walk_input_invariant out supply' /\ o1_ctx_shape_at ShapeO2 out.cu_context /\
   EVERY (^outputs_every P) out.cu_context.ctx_functions /\
+  set (unit_label_namespace out) SUBSET set (unit_label_namespace unit) /\
   EVERY (\f. fn_defs_reach_uses f /\ pre_fmp_syntax_ok f /\
     EVERY (\i. i.inst_opcode <> PHI) (fn_insts f)) out.cu_context.ctx_functions /\
   !h. MEM h out.cu_context.ctx_functions ==>
@@ -212,9 +214,10 @@ Proof
   Cases_on `h.fn_name = name` >> simp[]
 QED
 
-val scfg_walk_pending = ``\pending unit supply.
+val scfg_walk_pending = ``\labels pending unit supply.
   walk_input_invariant unit supply /\ o1_ctx_shape_at ShapeO2 unit.cu_context /\
   EVERY (^outputs_every P) unit.cu_context.ctx_functions /\
+  set (unit_label_namespace unit) SUBSET labels /\
   EVERY (\f. fn_defs_reach_uses f /\ pre_fmp_syntax_ok f /\
     EVERY (\i. i.inst_opcode <> PHI) (fn_insts f)) unit.cu_context.ctx_functions /\
   EVERY (\f. ~MEM f.fn_name pending ==> o1_fn_row 0 f) unit.cu_context.ctx_functions``
@@ -230,17 +233,18 @@ Triviality o2_simplify_cfg_walk_input_outputs:
     walk_input_invariant unit' supply' /\
     o1_ctx_shape_at ShapeO2 unit'.cu_context /\
     EVERY (o1_fn_row 0) unit'.cu_context.ctx_functions /\
-    EVERY (^outputs_every P) unit'.cu_context.ctx_functions
+    EVERY (^outputs_every P) unit'.cu_context.ctx_functions /\
+    set (unit_label_namespace unit') SUBSET set (unit_label_namespace unit)
 Proof
   BETA_TAC >> rpt gen_tac >> strip_tac >>
   drule_all shape_o2_source_scfg_inputs >> strip_tac >>
-  mp_tac (BETA_RULE (Q.INST [`holds` |-> `^scfg_walk_pending`,
+  mp_tac (BETA_RULE (Q.INST [`holds` |-> `^scfg_walk_pending (set (unit_label_namespace unit))`,
     `rp` |-> `rp`, `passes` |-> `[CFP_Simple VP_SimplifyCFG]`]
     run_named_fn_schedules_suffix_invariant)) >>
   impl_tac
   >- (rpt gen_tac >> strip_tac >> drule_all (BETA_RULE o2_simplify_cfg_walk_visit) >>
       strip_tac >> simp[EVERY_MEM] >> rpt strip_tac >>
-      fs[EVERY_MEM] >> metis_tac[]) >>
+      fs[EVERY_MEM] >> metis_tac[SUBSET_TRANS]) >>
   disch_then (mp_tac o Q.SPECL [`ctx_fn_names unit.cu_context`, `unit`, `supply`,
      `unit'`, `supply'`]) >>
   fs[run_pipeline_stage_def, run_mapped_functions_def, ctx_fn_names_def,
@@ -325,4 +329,39 @@ Theorem o2_simplify_cfg_walk_input_carry:
 Proof
   mp_tac (Q.SPEC `K (T : bool)` o2_simplify_cfg_walk_input_outputs) >>
   simp[EVERY_MEM] >> metis_tac[]
+QED
+
+Theorem o2_pre_inline_label_namespace:
+  walk_input_invariant unit supply /\
+  o1_ctx_shape_at ShapeO2 unit.cu_context /\
+  o1_source_unit_ok_at ShapeO2 unit /\ unit_defs_reach_uses unit /\
+  run_pipeline_stages rp
+    [PS_MapFunctions [CFP_Simple VP_SimplifyCFG];
+     PS_MapFunctions [CFP_Simple VP_InternalReturnCopyForwarding;
+                      CFP_Simple VP_ReadonlyInvokeArgCopyForwarding];
+     PS_MapFunctions [CFP_Simple VP_DretDesugar]]
+    unit supply = SOME (out,supply') ==>
+  set (unit_label_namespace out) SUBSET set (unit_label_namespace unit)
+Proof
+  strip_tac >>
+  drule run_pipeline_stages_cons_success >>
+  disch_then (qx_choosel_then [`cfg`, `cfg_supply`] strip_assume_tac) >>
+  drule run_pipeline_stages_cons_success >>
+  disch_then (qx_choosel_then [`forwarded`, `forwarded_supply`] strip_assume_tac) >>
+  fs[run_pipeline_stages_def, AllCaseEqs()] >>
+  drule_all_then strip_assume_tac
+    (SIMP_RULE (srw_ss()) [EVERY_MEM]
+      (Q.SPEC `K (T : bool)` o2_simplify_cfg_walk_input_outputs)) >>
+  `EVERY wf_function cfg.cu_context.ctx_functions` by
+    fs[o1_ctx_shape_at_def, o1_fn_shape_at_def, EVERY_MEM] >>
+  `EVERY (o1_fn_row 0) cfg.cu_context.ctx_functions` by simp[EVERY_MEM] >>
+  drule_all o2_forwarding_stage_fields >> strip_tac >>
+  drule_all o2_forwarding_walk_input_carry >> strip_tac >>
+  `EVERY no_dret forwarded.cu_context.ctx_functions` by
+    fs[o1_ctx_shape_at_def, o1_fn_shape_at_def, EVERY_MEM] >>
+  drule_all (SPEC_ALL dret_desugar_mapped_identity) >> strip_tac >>
+  qpat_x_assum `MAP (\fn. (fn.fn_name,fn_labels fn)) _ = _`
+    (mp_tac o AP_TERM ``\xs : (string # string list) list. FLAT (MAP SND xs)``) >>
+  simp[MAP_MAP_o, combinTheory.o_DEF, GSYM unit_label_namespace_def, ETA_AX] >>
+  metis_tac[]
 QED
