@@ -33,7 +33,7 @@ Ancestors
   publicGetterProps exprLoweringEquations whitelistS2RawBaseShape builtinCreate builtinSystem
   exprLoweringProps internalBlockPackagingProps loweringPackageInsts
   list rich_list loweringShapeDefs loweringShapeRules compileEnv loweringStateRelDefs context
-  emitHelper exprLowering stmtLowering moduleLowering vyperCompiler
+  emitHelper exprLowering stmtLowering moduleLowering intCallCallee vyperCompiler
   compileVyper constSubst vyperGetter abiEncoder supportedProgram supportedNames
   supportedStmtTraverse supportedExprTraverse supportedTraverseFalse supportedTargets unitShapeDefs venomInst vyperAST
   ptrOkCheck ptrDiscipline pointerConfinedProps pred_set
@@ -15669,53 +15669,17 @@ Proof
   irule shape_step_return_mode >> simp[]
 QED
 
-(* The immutable base is established before materialization; only the temporary
-   return buffer and lock remain in the prefix of the body. *)
-Theorem internal_installed_body_suffix_shape_mode[local]:
-  !cenv cenv2 pc ret_type is_nr nkey use_trans is_view ss.
-    IS_SOME cenv2.ce_return_pc /\
-    ~supported_stmts_expr_exists (expr_shape_root_mode static) ss /\
-    (static ==> ~EXISTS stmt_has_extend ss) ==>
-    shape_mode_step static T compiler_label
-      (\st. retpc_operand st pc /\ cenv_shape_mode_ok static st cenv2)
-      (do (case ret_type of
-             SOME ret_ty =>
-               if cenv.ce_returns_count > 0 then
-                 do compile_alloc_buffer (type_memory_bytes cenv ret_ty);
-                    return () od
-               else return ()
-           | NONE => return ());
-          (if is_nr then compile_nonreentrant_lock nkey use_trans is_view
-           else return ());
-          (do compile_stmts cenv2 NoLoop
-                (case ret_type of SOME t => t | NONE => BaseT BoolT) ss;
-              cs <- comp_get;
-              if block_is_terminated cs then return ()
-              else do (if is_nr then
-                         compile_nonreentrant_unlock nkey use_trans is_view
-                       else return ());
-                      (case ret_type of NONE => emit_inst RET [pc] []
-                       | SOME _ => emit_inst INVALID [] []) od od);
-          return () od) (\x st. T)
+Triviality internal_temporary_return_buffer_shape_mode:
+  shape_mode_stable static P ==>
+  shape_mode_step static T compiler_label P
+    (case ret_type of
+       SOME ret_ty =>
+         if cenv.ce_returns_count > 0 then
+           do compile_alloc_buffer (type_memory_bytes cenv ret_ty); return () od
+         else return ()
+     | NONE => return ()) (\u st. P st)
 Proof
-  rpt gen_tac >> strip_tac >>
-  qabbrev_tac `P = \st. retpc_operand st pc /\ cenv_shape_mode_ok static st cenv2` >>
-  `shape_mode_stable static P` by
-    (simp[Abbr `P`] >> ho_match_mp_tac shape_stable_conj_mode >>
-     simp[cenv_shape_ok_stable_mode, shape_mode_stable_def] >> metis_tac[retpc_operand_mono_mode]) >>
-  stmt_sequence `\u st. P st` (suspend "return_buffer") >>
-  stmt_sequence `\u st. P st`
-    (Cases_on `is_nr` >> simp[]
-     >- (irule shape_step_frame_from_mode >> irule_at Any compile_nonreentrant_lock_shape_mode >>
-         qexists_tac `P` >> simp[]) >>
-     irule shape_step_return_mode >> simp[]) >>
-  irule shape_step_ignore_bind_mode >> qexists_tac `\u st. T` >> conj_tac
-  >- (gen_tac >> BETA_TAC >> irule shape_step_return_mode >> simp[]) >>
-  irule shape_step_conseq_mode >> irule_at Any internal_body_finish_shape_mode >>
-  asm_rewrite_tac[] >> simp[Abbr `P`]
-QED
-Resume internal_installed_body_suffix_shape_mode[return_buffer]:
-  Cases_on `ret_type` >> simp[]
+  strip_tac >> Cases_on `ret_type` >> simp[]
   >- (irule shape_step_return_mode >> simp[]) >>
   Cases_on `cenv.ce_returns_count > 0` >> simp[]
   >- (irule shape_step_ignore_bind_mode >> qexists_tac `\u st. P st` >> conj_tac
@@ -15724,7 +15688,6 @@ Resume internal_installed_body_suffix_shape_mode[return_buffer]:
       qexists_tac `P` >> simp[]) >>
   irule shape_step_return_mode >> simp[]
 QED
-Finalise internal_installed_body_suffix_shape_mode[local]
 
 Theorem shape_step_keep_bb_mode[local]:
   !internal LP P m Q R.
@@ -15822,21 +15785,21 @@ Proof
   drule materialize_prologue_arg_frame >> simp[]
 QED
 
-(* The PARAM/RETPC_PARAM prologue, then the body via compile_stmt_shape with
-   ce_return_pc = SOME (PtrVar return_pc 0), so internal = T. *)
-Theorem compile_internal_function_shape_mode:
-  !cenv params has_ret_buf is_nr nkey use_trans is_view is_ctor imm_len body
-   ret_type.
-    (cenv_static_mode_ok static) cenv /\
-    ~supported_stmts_expr_exists (expr_shape_root_mode static) body /\
-    (static ==> ~EXISTS stmt_has_extend body) ==>
+Theorem compile_internal_body_entry_shape_mode:
+  !cenv params has_ret_buf is_nr nkey use_trans is_view is_ctor imm_len ret_type.
+    cenv_static_mode_ok static cenv ==>
     shape_mode_step static T compiler_label (\st. internal_label_ok st.cs_current_bb)
-      (compile_internal_function cenv params has_ret_buf is_nr nkey
-         use_trans is_view is_ctor imm_len body ret_type) (\x st. T)
+      (do entry <- compile_internal_function_entry cenv params has_ret_buf is_ctor imm_len ret_type;
+          (if is_nr then compile_nonreentrant_lock nkey use_trans is_view else return ());
+          return entry od)
+      (\entry st. (FST entry).ce_return_pc = SOME (PtrVar (FST (SND entry)) 0) /\
+         retpc_operand st (FST (SND entry)) /\
+         cenv_shape_mode_ok static st
+           ((FST entry) with <|ce_imm_alloca := SND (SND entry); ce_alloca_locals := T|>))
 Proof
   rpt gen_tac >> strip_tac >>
-  rename1 `~supported_stmts_expr_exists (expr_shape_root_mode static) ss` >>
-  simp[Once compile_internal_function_def, internal_comp_bind_return] >>
+  simp[compile_internal_function_entry_def, compile_internal_prologue_def,
+       comp_ignore_bind_def, comp_bind_assoc, internal_comp_bind_return] >>
   irule shape_step_bind_mode >> qexists_tac
     `\imm st. (!b. imm = SOME b ==> plain_operand st b) /\
       internal_label_ok st.cs_current_bb` >> reverse conj_tac
@@ -15877,7 +15840,7 @@ Proof
   qx_gen_tac `pc` >> BETA_TAC >> suspend "suffix"
 QED
 
-Resume compile_internal_function_shape_mode[return_param]:
+Resume compile_internal_body_entry_shape_mode[return_param]:
   reverse (Cases_on `has_ret_buf`) >> simp[]
   >- (irule shape_step_return_mode >> simp[]) >>
   irule shape_step_bind_mode >>
@@ -15890,7 +15853,7 @@ Resume compile_internal_function_shape_mode[return_param]:
   impl_tac >- MATCH_ACCEPT_TAC emit_op_keep_bb >> simp[]
 QED
 
-Resume compile_internal_function_shape_mode[args]:
+Resume compile_internal_body_entry_shape_mode[args]:
   qspecl_then [`params`, `cenv`, `if has_ret_buf then 1 else 0`] assume_tac
     compile_internal_prologue_args_shape_mode >>
   drule shape_step_frame_mode >> disch_then (qspec_then `P` mp_tac) >>
@@ -15902,18 +15865,86 @@ Resume compile_internal_function_shape_mode[args]:
   fs[cenv_static_mode_ok_def] >> conj_tac >> first_assum ACCEPT_TAC
 QED
 
-Resume compile_internal_function_shape_mode[suffix]:
-  qmatch_goalsub_abbrev_tac `compile_stmts body_env NoLoop` >>
-  `body_env.ce_return_pc = SOME (PtrVar pc 0)` by simp[Abbr `body_env`] >>
-  simp[comp_ignore_bind_def] >> irule shape_step_conseq_mode >>
-  irule_at Any (SRULE [comp_ignore_bind_def, comp_bind_assoc, internal_comp_bind_return]
-    (Q.SPECL [`cenv`, `body_env`] internal_installed_body_suffix_shape_mode)) >>
-  simp[] >> rpt strip_tac >> simp[Abbr `body_env`] >>
-  fs[Abbr `P`, Abbr `imm_ok`, cenv_shape_mode_ok_def, cenv_static_mode_ok_def] >>
-  Cases_on `rb` >> Cases_on `cenv.ce_return_buf` >>
-  gvs[loc_shape_ok_def] >> metis_tac[]
+Resume compile_internal_body_entry_shape_mode[suffix]:
+  qmatch_goalsub_abbrev_tac `comp_return (env,pc,imm)` >>
+  qabbrev_tac `installed = env with <|ce_imm_alloca := imm; ce_alloca_locals := T|>` >>
+  `env.ce_return_pc = SOME (PtrVar pc 0)` by simp[Abbr `env`] >>
+  qabbrev_tac `Q = \st. retpc_operand st pc /\ cenv_shape_mode_ok static st installed` >>
+  `shape_mode_stable static Q` by
+    (simp[Abbr `Q`] >> ho_match_mp_tac shape_stable_conj_mode >>
+     simp[cenv_shape_ok_stable_mode, shape_mode_stable_def] >> metis_tac[retpc_operand_mono_mode]) >>
+  irule shape_step_conseq_mode >>
+  qexistsl_tac [`compiler_label`, `Q`,
+    `\entry st. entry = (env,pc,imm) /\ Q st`] >>
+  simp[] >> conj_tac
+  >- (simp[Abbr `Q`, Abbr `installed`, Abbr `env`] >> rpt strip_tac >>
+      fs[Abbr `P`, Abbr `imm_ok`, cenv_shape_mode_ok_def, cenv_static_mode_ok_def] >>
+      Cases_on `rb` >> Cases_on `cenv.ce_return_buf` >>
+      gvs[loc_shape_ok_def] >> metis_tac[]) >>
+  REWRITE_TAC [GSYM comp_ignore_bind_def] >>
+  stmt_sequence `\u st. Q st` (irule internal_temporary_return_buffer_shape_mode >> simp[]) >>
+  stmt_sequence `\u st. Q st`
+    (Cases_on `is_nr` >> simp[]
+     >- (irule shape_step_frame_from_mode >> irule_at Any compile_nonreentrant_lock_shape_mode >>
+         qexists_tac `Q` >> simp[]) >>
+     irule shape_step_return_mode >> simp[]) >>
+  irule shape_step_return_mode >> simp[]
 QED
-Finalise compile_internal_function_shape_mode
+Finalise compile_internal_body_entry_shape_mode
+
+(* The PARAM/RETPC_PARAM prologue, then the body via compile_stmt_shape with
+   ce_return_pc = SOME (PtrVar return_pc 0), so internal = T. *)
+Theorem compile_internal_function_shape_mode:
+  !cenv params has_ret_buf is_nr nkey use_trans is_view is_ctor imm_len body
+   ret_type.
+    (cenv_static_mode_ok static) cenv /\
+    ~supported_stmts_expr_exists (expr_shape_root_mode static) body /\
+    (static ==> ~EXISTS stmt_has_extend body) ==>
+    shape_mode_step static T compiler_label (\st. internal_label_ok st.cs_current_bb)
+      (compile_internal_function cenv params has_ret_buf is_nr nkey
+         use_trans is_view is_ctor imm_len body ret_type) (\x st. T)
+Proof
+  rpt gen_tac >> strip_tac >>
+  rename1 `~supported_stmts_expr_exists (expr_shape_root_mode static) ss` >>
+  ONCE_REWRITE_TAC [compile_internal_function_entry_factorization] >>
+  mp_tac (Q.ISPECL [
+    `T`, `compiler_label`, `\st. internal_label_ok st.cs_current_bb`,
+    `do entry <- compile_internal_function_entry cenv params has_ret_buf is_ctor imm_len ret_type;
+         (if is_nr then compile_nonreentrant_lock nkey use_trans is_view else comp_return ());
+         comp_return entry od`,
+    `\entry : compile_env # operand # operand option. do compile_stmts
+       ((FST entry) with <|ce_imm_alloca := SND (SND entry); ce_alloca_locals := T|>) NoLoop
+       (case ret_type of SOME t => t | NONE => BaseT BoolT) ss;
+       cs <- comp_get;
+       (if block_is_terminated cs then comp_return ()
+        else do (if is_nr then compile_nonreentrant_unlock nkey use_trans is_view else comp_return ());
+                (case ret_type of NONE => emit_inst RET [FST (SND entry)] []
+                 | SOME _ => emit_inst INVALID [] []) od);
+       comp_return () od`,
+    `\(entry : compile_env # operand # operand option) st.
+       (FST entry).ce_return_pc = SOME (PtrVar (FST (SND entry)) 0) /\
+       retpc_operand st (FST (SND entry)) /\
+       cenv_shape_mode_ok static st
+         ((FST entry) with <|ce_imm_alloca := SND (SND entry); ce_alloca_locals := T|>)`,
+    `\(u:unit) (st:compile_state). T`] shape_step_bind_mode) >>
+  impl_tac
+  >- (conj_tac >- (irule compile_internal_body_entry_shape_mode >> simp[]) >>
+      gen_tac >> BETA_TAC >>
+      `!m : unit compiler. comp_ignore_bind m (comp_return ()) = m` by
+        (simp[FUN_EQ_THM, comp_ignore_bind_def, comp_bind_def, comp_return_def,
+              pairTheory.ELIM_UNCURRY] >> rpt gen_tac >> Cases_on `m x` >> simp[]) >>
+      REWRITE_TAC [GSYM comp_ignore_bind_def] >> asm_rewrite_tac [] >>
+      mp_tac (Q.SPECL [
+        `(FST (x : compile_env # operand # operand option)) with
+          <|ce_imm_alloca := SND (SND x); ce_alloca_locals := T|>`,
+        `FST (SND (x : compile_env # operand # operand option))`,
+        `ss`, `ret_type`, `is_nr`, `nkey`, `use_trans`, `is_view`]
+        internal_body_finish_shape_mode) >>
+      fs[shape_mode_step_def, NOT_EXISTS] >> rpt strip_tac >>
+      qpat_x_assum `IS_SOME _ ==> _` mp_tac >> simp[] >>
+      disch_then (qspecl_then [`st`,`st'`] mp_tac) >> asm_rewrite_tac [] >> strip_tac >> simp[]) >>
+  simp[comp_ignore_bind_def, comp_bind_assoc, internal_comp_bind_return]
+QED
 
 Theorem shape_state_new_block:
   !name st old s.
