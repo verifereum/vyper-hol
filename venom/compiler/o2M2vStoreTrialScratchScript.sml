@@ -11,6 +11,10 @@ Ancestors
   functionInlinerDefs functionInlinerContract o2FunctionInlinerContract
   functionInlinerSiteInv functionInlinerPtrCheck fcgDefs o2PtrRowBase
   callLayoutDefs venomExecSemantics unitShapeDefs
+  finite_map rich_list list sccpProofsBase venomInst
+  simplifyCfgMergeStatic simplifyCfgStruct simplifyCfgPhiProps
+  simplifyCfgChainDataflow cfgTransform cfgTransformProps venomExecProps
+  venomExecProofs venomFnInstsProofs sorting
 
 (* SCCP 5->6 carry, first obligation: a block SCCP marks executable has a
    contributing initialization edge.  Over landed SCCP definitions only
@@ -960,6 +964,104 @@ End
    picks the same target, otherwise a takes both.  The bridge starts a at
    start and b at start run through a terminator-free prefix, whose
    targets stay empty (targets only accumulate, with |++). *)
+Theorem trial_sccp_fold_exec[local]:
+  !is a. (FOLDL (\lat i. sccp_transfer_inst fn i lat) a is).sl_executable =
+         a.sl_executable
+Proof
+  Induct >> simp[sccp_transfer_executable]
+QED
+
+Theorem trial_const_try_fold_outputs[local]:
+  const_try_fold opc sl ops = CL_Const w /\
+  (!v c. const_lookup sl v = CL_Const c ==> const_lookup sl' v = CL_Const c) ==>
+  const_try_fold opc sl' ops = CL_Const w
+Proof
+  qsuff_tac `!ops ws. const_eval_ops sl ops = EvalConsts ws /\
+    (!v c. const_lookup sl v = CL_Const c ==> const_lookup sl' v = CL_Const c) ==>
+    const_eval_ops sl' ops = EvalConsts ws`
+  >- (strip_tac >> simp[const_try_fold_def,AllCaseEqs()] >> metis_tac[]) >>
+  Induct >> simp[const_eval_ops_def] >> rpt strip_tac >>
+  Cases_on `const_eval_operand sl h` >> gvs[] >>
+  Cases_on `const_eval_ops sl ops` >> gvs[] >>
+  `const_eval_operand sl' h = CL_Const c` by
+    (Cases_on `h` >> gvs[const_eval_operand_def]) >>
+  simp[] >> metis_tac[]
+QED
+
+Theorem trial_bottom_lookup[local]:
+  FLOOKUP (FOLDL (\m v. m |+ (v,CL_Bottom)) l outs) x =
+    if MEM x outs then SOME CL_Bottom else FLOOKUP l x
+Proof
+  Cases_on `MEM x outs` >> simp[foldl_fupdate_bottom]
+QED
+
+Theorem trial_const_operand_refine[local]:
+  (!x c. const_lookup a x = CL_Const c ==> const_lookup b x = CL_Const c) /\
+  const_eval_operand a op = CL_Const c ==>
+  const_eval_operand b op = CL_Const c
+Proof
+  Cases_on `op` >> simp[const_eval_operand_def]
+QED
+
+Theorem trial_const_update_refine[local]:
+  (!x c. const_lookup a x = CL_Const c ==> const_lookup b x = CL_Const c) /\
+  (!c. av = CL_Const c ==> bv = CL_Const c) ==>
+  !x c. const_lookup (a |+ (out,av)) x = CL_Const c ==>
+    const_lookup (b |+ (out,bv)) x = CL_Const c
+Proof
+  strip_tac >> rpt gen_tac >> Cases_on `x = out` >> gvs[const_lookup_def,FLOOKUP_UPDATE]
+QED
+
+Theorem trial_const_forget_refine[local]:
+  (!x c. const_lookup a x = CL_Const c ==> const_lookup b x = CL_Const c) ==>
+  !x c. const_lookup (FOLDL (\l v. l |+ (v,CL_Bottom)) a outs) x = CL_Const c ==>
+    const_lookup (FOLDL (\l v. l |+ (v,CL_Bottom)) b outs) x = CL_Const c
+Proof
+  strip_tac >> rpt gen_tac >> Cases_on `MEM x outs` >> gvs[const_lookup_def,trial_bottom_lookup]
+QED
+
+Theorem trial_sccp_inst_const_refine[local]:
+  a.sl_executable = b.sl_executable /\
+  (!x c. const_lookup a.sl_vals x = CL_Const c ==> const_lookup b.sl_vals x = CL_Const c) ==>
+  !x c. const_lookup (sccp_transfer_inst fn i a).sl_vals x = CL_Const c ==>
+    const_lookup (sccp_transfer_inst fn i b).sl_vals x = CL_Const c
+Proof
+  strip_tac >> Cases_on `a.sl_executable` >> Cases_on `i.inst_opcode = PHI` >>
+  gvs[sccp_transfer_inst_def] >> IF_CASES_TAC >> simp[] >>
+  Cases_on `i.inst_outputs` >> simp[] >> Cases_on `i.inst_opcode = ASSIGN` >> simp[] >>
+  BasicProvers.EVERY_CASE_TAC >> simp[] >>
+  rpt (match_mp_tac trial_const_update_refine >> simp[]) >>
+  rpt (match_mp_tac trial_const_forget_refine >> simp[]) >>
+  rpt strip_tac >>
+  FIRST [irule trial_const_operand_refine >> qexists_tac `a.sl_vals` >> simp[],
+         irule trial_const_try_fold_outputs >> qexists_tac `a.sl_vals` >> simp[],
+         gvs[const_lookup_def,FLOOKUP_UPDATE,AllCaseEqs()]]
+QED
+
+Theorem trial_sccp_inst_targets_refine[local]:
+  i.inst_opcode <> DJMP /\ a.sl_executable = b.sl_executable /\
+  FDOM b.sl_targets SUBSET FDOM a.sl_targets /\
+  (!x c. const_lookup a.sl_vals x = CL_Const c ==> const_lookup b.sl_vals x = CL_Const c) ==>
+  FDOM (sccp_transfer_inst fn i b).sl_targets SUBSET FDOM (sccp_transfer_inst fn i a).sl_targets
+Proof
+  strip_tac >> Cases_on `a.sl_executable` >> Cases_on `i.inst_opcode = PHI` >> gvs[sccp_transfer_inst_def] >>
+  Cases_on `is_terminator i.inst_opcode` >> gvs[]
+  >- (Cases_on `i.inst_opcode = JNZ`
+      >- (gvs[] >> Cases_on `i.inst_operands` >> gvs[FDOM_FUPDATE_LIST] >>
+          rename1 `i.inst_operands = cond::rest` >> Cases_on `rest` >> gvs[FDOM_FUPDATE_LIST] >>
+          rename1 `i.inst_operands = cond::op2::rest` >> Cases_on `rest` >> gvs[FDOM_FUPDATE_LIST] >>
+          rename1 `i.inst_operands = cond::op2::op3::rest` >> Cases_on `rest` >> gvs[FDOM_FUPDATE_LIST,MAP_MAP_o,combinTheory.o_DEF,pred_setTheory.SUBSET_DEF] >>
+          Cases_on `op2` >> Cases_on `op3` >>
+          gvs[MAP_MAP_o,combinTheory.o_DEF,FDOM_FUPDATE_LIST,pred_setTheory.SUBSET_DEF] >>
+          `!c. const_eval_operand a.sl_vals cond = CL_Const c ==> const_eval_operand b.sl_vals cond = CL_Const c` by
+             (rpt strip_tac >> irule trial_const_operand_refine >> qexists_tac `a.sl_vals` >> simp[]) >>
+          Cases_on `const_eval_operand a.sl_vals cond` >> Cases_on `const_eval_operand b.sl_vals cond` >>
+          gvs[] >> metis_tac[]) >>
+      Cases_on `i.inst_opcode` >> gvs[is_terminator_def,FDOM_FUPDATE_LIST,pred_setTheory.SUBSET_DEF] >>
+      metis_tac[]) >>
+  BasicProvers.EVERY_CASE_TAC >> simp[]
+QED
+
 Theorem sccp_run_const_refine:
   !fn insts a b.
     EVERY (\i. i.inst_opcode <> DJMP) insts /\
@@ -980,12 +1082,37 @@ Theorem sccp_run_const_refine:
         (FOLDL (\lat i. sccp_transfer_inst fn i lat) b insts).sl_vals x =
         CL_Const c
 Proof
-  cheat
+  gen_tac >> Induct >> simp[] >> rpt gen_tac >> strip_tac >>
+  first_x_assum irule >> simp[sccp_transfer_executable] >>
+  conj_tac >- (match_mp_tac trial_sccp_inst_const_refine >> simp[]) >>
+  match_mp_tac trial_sccp_inst_targets_refine >> simp[]
 QED
 
 (* At the edge both runs have v among their targets (the closing JMP v),
    so neither is sccp_bottom; targets reset to empty in both, and v's PHIs
    are evaluated from the source values, which the relation covers. *)
+Theorem trial_sccp_phi_const_refine[local]:
+  !instrs src va vb a b.
+    a.sl_executable = b.sl_executable /\ a.sl_targets = b.sl_targets /\
+    (!x c. const_lookup va x = CL_Const c ==> const_lookup vb x = CL_Const c) /\
+    (!x c. const_lookup a.sl_vals x = CL_Const c ==> const_lookup b.sl_vals x = CL_Const c) ==>
+    (sccp_eval_phis_for_edge src va instrs a).sl_executable =
+      (sccp_eval_phis_for_edge src vb instrs b).sl_executable /\
+    (sccp_eval_phis_for_edge src va instrs a).sl_targets =
+      (sccp_eval_phis_for_edge src vb instrs b).sl_targets /\
+    !x c. const_lookup (sccp_eval_phis_for_edge src va instrs a).sl_vals x = CL_Const c ==>
+      const_lookup (sccp_eval_phis_for_edge src vb instrs b).sl_vals x = CL_Const c
+Proof
+  Induct >> simp[sccp_eval_phis_for_edge_def] >> rpt gen_tac >> strip_tac >>
+  PURE_REWRITE_TAC[GSYM sccp_eval_phis_for_edge_def] >>
+  first_x_assum irule >> simp[] >>
+  rename1 `inst.inst_opcode = PHI` >>
+  Cases_on `inst.inst_opcode = PHI` >> simp[sccp_eval_phi_for_edge_def] >>
+  BasicProvers.EVERY_CASE_TAC >> gvs[] >>
+  match_mp_tac trial_const_update_refine >> simp[] >>
+  rpt strip_tac >> irule trial_const_operand_refine >> qexists_tac `va` >> simp[]
+QED
+
 Theorem sccp_edge_transfer_const_refine:
   !fn u v a b.
     a.sl_executable = b.sl_executable /\
@@ -999,13 +1126,64 @@ Theorem sccp_edge_transfer_const_refine:
     !x c. const_lookup (sccp_edge_transfer fn u v a).sl_vals x = CL_Const c ==>
           const_lookup (sccp_edge_transfer fn u v b).sl_vals x = CL_Const c
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >> simp[sccp_edge_transfer_def] >>
+  irule trial_sccp_phi_const_refine >> simp[]
 QED
 
 (* The bridge for branch_forces: a tail forcing gives the whole-block
    forcing.  bb_well_formed (from wf_function) puts each block's only
    terminator last, so the prefixes are terminator-free and DJMP-free.
    The whole run's targets are among {w} and its JNZ adds one. *)
+Theorem trial_sccp_nonterm_targets:
+  !xs a. EVERY (\i. ~is_terminator i.inst_opcode) xs ==>
+    (FOLDL (\lat i. sccp_transfer_inst fn i lat) a xs).sl_targets = a.sl_targets
+Proof
+  Induct >> simp[] >> rpt strip_tac >>
+  ` (sccp_transfer_inst fn h a).sl_targets = a.sl_targets` by
+    (simp[sccp_transfer_inst_def] >> BasicProvers.EVERY_CASE_TAC >> simp[]) >>
+  simp[]
+QED
+
+Theorem trial_sccp_jnz_target_nonempty[local]:
+  i.inst_opcode = JNZ /\ a.sl_executable /\ b.sl_executable /\
+  a.sl_targets = FEMPTY /\ FDOM (sccp_transfer_inst fn i a).sl_targets <> {} ==>
+  FDOM (sccp_transfer_inst fn i b).sl_targets <> {}
+Proof
+  strip_tac >>
+  `?cond t f. i.inst_operands = [cond;Label t;Label f]` by
+    (qpat_x_assum `FDOM _ <> {}` mp_tac >>
+     simp[sccp_transfer_inst_def,is_terminator_def,FDOM_FUPDATE_LIST,AllCaseEqs()] >>
+     Cases_on `i.inst_operands` >> simp[] >>
+     rename1 `i.inst_operands = cond::rest` >> Cases_on `rest` >> simp[] >>
+     rename1 `i.inst_operands = cond::op2::rest` >> Cases_on `rest` >> simp[] >>
+     rename1 `i.inst_operands = cond::op2::op3::rest` >> Cases_on `rest` >> simp[] >>
+     Cases_on `op2` >> Cases_on `op3` >> simp[]) >>
+  simp[sccp_transfer_inst_def,is_terminator_def,FDOM_FUPDATE_LIST] >>
+  Cases_on `const_eval_operand b.sl_vals cond` >> simp[] >> IF_CASES_TAC >> simp[]
+QED
+
+Theorem trial_sccp_jnz_run_singleton_refine:
+  EVERY (\i. ~is_terminator i.inst_opcode) xs /\ i.inst_opcode = JNZ /\
+  a.sl_executable /\ b.sl_executable /\ a.sl_targets = FEMPTY /\ b.sl_targets = FEMPTY /\
+  (!x c. const_lookup a.sl_vals x = CL_Const c ==> const_lookup b.sl_vals x = CL_Const c) /\
+  FDOM (FOLDL (\lat j. sccp_transfer_inst fn j lat) a (xs ++ [i])).sl_targets = {w} ==>
+  FDOM (FOLDL (\lat j. sccp_transfer_inst fn j lat) b (xs ++ [i])).sl_targets = {w}
+Proof
+  strip_tac >>
+  `EVERY (\j. j.inst_opcode <> DJMP) (xs ++ [i])` by
+    (gvs[EVERY_MEM] >> rpt strip_tac >> first_x_assum drule >> simp[is_terminator_def]) >>
+  `FDOM (FOLDL (\lat j. sccp_transfer_inst fn j lat) b (xs ++ [i])).sl_targets SUBSET {w}` by
+    (mp_tac (Q.SPECL [`fn`,`xs ++ [i]`,`a`,`b`] sccp_run_const_refine) >> simp[]) >>
+  qabbrev_tac `a1 = FOLDL (\lat j. sccp_transfer_inst fn j lat) a xs` >>
+  qabbrev_tac `b1 = FOLDL (\lat j. sccp_transfer_inst fn j lat) b xs` >>
+  `a1.sl_executable /\ b1.sl_executable /\ a1.sl_targets = FEMPTY` by
+    simp[Abbr `a1`,Abbr `b1`,trial_sccp_fold_exec,trial_sccp_nonterm_targets] >>
+  gvs[rich_listTheory.FOLDL_APPEND] >>
+  `FDOM (sccp_transfer_inst fn i b1).sl_targets <> {}` by
+    (irule trial_sccp_jnz_target_nonempty >> simp[] >> qexists_tac `a1` >> simp[]) >>
+  fs[pred_setTheory.SUBSET_DEF,pred_setTheory.EXTENSION] >> metis_tac[]
+QED
+
 Theorem branch_forces_drop_tail:
   !fn u v w.
     wf_function fn /\ branch_forces T fn u v w ==> branch_forces F fn u v w
