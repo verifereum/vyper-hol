@@ -433,7 +433,7 @@ Proof
   gvs[le_location_range_def, regions_disjoint_def] >> res_tac >> gvs[] >> decide_tac
 QED
 
-Triviality le_fixed_range_key_address:
+Theorem le_fixed_range_key_address:
   le_location_range sites ml (w2n (w:256 word)) (addr_space_word_scale space) /\
   ml_is_fixed ml ==>
   le_key_address_at sites space (LK_Loc ml) s = SOME (w2n w)

@@ -548,6 +548,45 @@ Proof
   qexists_tac `v` >> simp[le_key_read_def]
 QED
 
+Theorem le_frozen_visit_load_value_at:
+  wf_function fn /\ fn_inst_wf fn /\ le_reachable_ssa fn /\
+  fn_entry_label fn = SOME s0.vs_current_bb /\ le_occ_prefix C fn s0 es i s /\
+  le_configured_context ctx /\ le_load_copy_graph ctx fn graph /\
+  le_copy_graph_sound graph es /\ le_phi_sink_graph graph live names rename /\
+  (!v. addr = Var v ==> v IN names) /\
+  (!v. key = LK_Op (Var v) ==> v IN names) /\
+  i.inst_opcode = ctx.lctx_config.lc_load /\ i.inst_operands = [addr] /\
+  i.inst_outputs = [out] /\
+  key = load_get_read_key live ctx.lctx_bp ctx.lctx_addr_space (normalize_operand live []) i /\
+  (!ml w. key = LK_Loc ml /\ eval_operand addr s = SOME w ==>
+    le_location_range site ml (w2n w) (addr_space_word_scale ctx.lctx_addr_space)) /\
+  step_inst fuel C i s = OK t ==>
+  ?w. le_key_read_at site ctx.lctx_addr_space key s = SOME w /\ t = update_var out w s
+Proof
+  strip_tac >> drule_all le_configured_load_opcode >> strip_tac >>
+  drule_all le_generating_load_address_exists >> strip_tac >>
+  `le_key_address_at site ctx.lctx_addr_space key s = SOME (w2n w)` by suspend "address" >>
+  drule_all le_generating_load_state >> strip_tac >>
+  qexists `v` >> simp[le_key_read_at_def]
+QED
+
+Resume le_frozen_visit_load_value_at[address]:
+  Cases_on `key`
+  >- (rename1 `LK_Op operand = load_get_read_key _ _ _ _ _` >>
+      `operand = normalize_operand live [] addr` by
+        gvs[load_get_read_key_def, AllCaseEqs()] >>
+      `normalize_operand live [] addr = normalize_operand graph [] addr` by
+        (irule le_phi_sink_normalize_present >> metis_tac[]) >>
+      `i.inst_opcode <> PHI /\ MEM addr i.inst_operands` by gvs[] >>
+      `eval_operand (normalize_operand graph [] addr) s = eval_operand addr s` by
+        metis_tac[le_occ_operand_copy_normalize] >>
+      simp[le_key_address_at_def]) >>
+  rename1 `LK_Loc ml = load_get_read_key _ _ _ _ _` >>
+  `ml_is_fixed ml` by gvs[load_get_read_key_def, AllCaseEqs()] >>
+  irule le_fixed_range_key_address >> metis_tac[]
+QED
+Finalise le_frozen_visit_load_value_at
+
 Theorem le_frozen_visit_source_load:
   wf_function fn /\ fn_inst_wf fn /\ le_reachable_ssa fn /\
   fn_entry_label fn = SOME s0.vs_current_bb /\

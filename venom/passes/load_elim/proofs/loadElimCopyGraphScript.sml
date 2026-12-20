@@ -585,7 +585,7 @@ Proof
   simp[bp_segment_from_ops_def]
 QED
 
-Triviality le_phi_sink_normalize_present:
+Theorem le_phi_sink_normalize_present:
   le_phi_sink_graph graph live names rename /\
   (!v. addr = Var v ==> v IN names) /\
   (!v. normalize_operand live [] addr = Var v ==> v IN names) ==>
