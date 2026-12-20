@@ -4,6 +4,7 @@ Ancestors
   loadElimOriginHelpers loadElimPhiCapture loadElimPaddedCalls
   loadElimPaddedNoncall loadElimMemoryRel loadElimRoundNames loadElimStaticPointClosure
   loadElimLastWriter loadElimOccurrence loadElimKeyRead loadElimKeyShapeInvariant loadElimDefs
+  loadElimStructuralAvailability loadElimBoundaryProvenance
   passSharedProps venomExecSemantics venomExecProps venomState venomWf venomWfProps stateFrame
   stateEquiv decodeAbortDefs decodeAbortBlock contextCodegenRel
   loadElimResultComposition o1LowerDloadForwardInversion passSimulationDefs
@@ -557,6 +558,35 @@ Proof
     `before`, `join`, `u`, `p`, `after`] mp_tac) >>
   impl_tac >- (rpt conj_tac >> FIRST [first_assum ACCEPT_TAC, metis_tac[]]) >>
   simp[SF ETA_ss] >> metis_tac[]
+QED
+
+Theorem le_frozen_singleton_operand_available:
+  wf_function original /\ fn_inst_wf original /\ le_reachable_ssa original /\
+  le_configured_context ctx /\ ctx.lctx_dfg = dfg_build_function original /\
+  fn_entry_label original = SOME s0.vs_current_bb /\
+  le_occ_prefix C original s0 h i s /\
+  FLOOKUP (unwrap_load_lattice
+    (df_at NONE (load_analyze ctx original) s.vs_current_bb s.vs_inst_idx)) key = SOME [op] /\
+  padded_exec_equiv G s t /\ DISJOINT G (set (fn_all_vars original)) ==>
+  ?w. eval_operand op t = SOME w
+Proof
+  strip_tac >>
+  `?w. eval_operand op s = SOME w` by
+    (irule le_occ_prefix_singleton_available_structural >>
+     qexistsl [`C`, `ctx`, `h`, `original`, `i`, `key`, `s0`] >>
+     simp[le_analyze_accumulating_fixpoint]) >>
+  `?bb. lookup_block s.vs_current_bb original.fn_blocks = SOME bb /\
+    s.vs_inst_idx < LENGTH bb.bb_instructions` by
+    metis_tac[le_occ_prefix_active, le_active_inst_lookup] >>
+  `eval_operand op s = eval_operand op t` by
+    (irule le_padded_operand_agreement >> reverse conj_tac
+     >- (qexists `G` >> first_assum ACCEPT_TAC) >>
+     rpt strip_tac >>
+     `MEM v (fn_all_vars original)` by
+       (irule le_analyze_point_var_source >> simp[] >>
+        qexistsl [`bb`, `ctx`, `key`, `s.vs_current_bb`, `s.vs_inst_idx`, `[op]`] >> simp[]) >>
+     fs[IN_DISJOINT, padded_exec_equiv_def] >> metis_tac[]) >>
+  metis_tac[]
 QED
 
 Theorem le_frozen_singleton_load_read:
