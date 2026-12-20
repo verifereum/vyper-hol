@@ -93,13 +93,8 @@ Definition ptr_ledger_owned_byte_def:
       k < size /\ source = base + k /\ target = pos + k
 End
 
-(* Cursor indices are obtained by retaining the actual transformed source
-   instructions; a deleted NOP contributes no target cursor. PHI entry is
-   deliberately not modelled as an ordinary event here. *)
 Definition ptr_ledger_block_alignment_def:
   ptr_ledger_block_alignment positions src tgt indices <=>
-    indices = FILTER
-      (\j. (concretize_inst_with_positions positions (EL j src)).inst_opcode <> NOP)
-      (COUNT_LIST (LENGTH src)) /\
-    tgt = MAP (\j. concretize_inst_with_positions positions (EL j src)) indices
+    indices = COUNT_LIST (LENGTH src) /\
+    tgt = MAP (concretize_inst_with_positions positions) src
 End

@@ -45,7 +45,7 @@ Proof
   simp[lo_reloc_o2_def, FLOOKUP_FUNION, FLOOKUP_o_f, FLOOKUP_DRESTRICT]
 QED
 
-Triviality relocated_code_label_cases:
+Theorem relocated_code_label_cases:
   asm_static_wf_tbl prog /\ asm_static_wf_tbl prog' /\
   FILTER is_data_inst prog' = FILTER is_data_inst prog /\ MEM (AsmLabel l) prog ==>
   ?off pc. off < 65536 /\

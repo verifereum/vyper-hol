@@ -60,9 +60,11 @@ Triviality taint_agree_nonwindow_ptr_state_ok:
   access_ok lo G fn inst s /\ taint_ok fn tn inst s
 Proof
   strip_tac >>
+  Cases_on `inst.inst_opcode = NOP /\ inst.inst_operands = [] /\ inst.inst_outputs = []`
+  >- metis_tac[empty_nop_ptr_state_ok] >>
   `~MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
    ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT` by fs[] >>
-  drule_all_then strip_assume_tac frame_reachable_while_not_decode_stop >>
+  drule_all_then strip_assume_tac frame_reachable_outside_decode_window >>
   fs[ptr_discipline_of_def, ptr_state_ok_def] >> metis_tac[]
 QED
 

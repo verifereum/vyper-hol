@@ -863,8 +863,14 @@ Proof
                  qexists_tac `0w` >> simp[wordsTheory.WORD_ADD_0] >> conj_tac
                  >- (Cases_on `cenv.ce_imm_alloca` >>
                      fs[loweringStateRelDefsTheory.immutable_base_zero_def]) >>
-                 qpat_assum `cenv.ce_is_ctor ==> !rt w. _ ==> _` mp_tac >>
-                 simp[arithmeticTheory.ADD_COMM] >> metis_tac[mem_agree_outside_def]) >>
+                 qpat_assum `cenv.ce_is_ctor ==> !rt w. _ ==> _` (fn kept =>
+                   qpat_assum `cenv.ce_is_ctor` (fn ctor =>
+                     qpat_assum `evaluate_type _ _ = SOME rt` (fn typed =>
+                       qpat_assum `eval_operand p.ptr_operand t = SOME w0` (fn operand =>
+                         mp_tac (cj 2 (MP (Q.SPECL [`rt`,`w0`] (MP kept ctor))
+                           (CONJ typed operand))))))) >>
+                 disch_then (qspec_then `u.vs_memory` mp_tac) >>
+                 simp[NoAsms, mem_agree_outside_def, arithmeticTheory.ADD_COMM]) >>
              qexists_tac `raw0` >> simp[]) >>
          disch_tac >> rpt gen_tac >> strip_tac >>
          `eval_operand p.ptr_operand t = SOME w` by fs[] >>
