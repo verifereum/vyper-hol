@@ -210,8 +210,10 @@ QED
 (* The loop branch at count 1 (contextScript:771-797).  u is the block
    current on entry (ASSIGN [Lit 0w] [counter]; JMP [Label cond]), v the
    cond block, w the body.  In any function holding the three blocks,
-   branch_forces holds and w has the ADD of dst.  Getting from the lowering
-   output to row 0 is the pre-walk carry of branch_forces: owed. *)
+   branch_forces holds in the pre-walk form (u's tail is the ASSIGN and the
+   JMP, v is LT, ISZERO, JNZ), and w has the ADD of dst after MUL, MUL,
+   ADD, so no INVOKE before it: the forced arm of the pre-walk witness.
+   Row-0 lowering obligation 1, read at the lowering output (before P1). *)
 Theorem compile_copy_sarray_typed_forces_body:
   !cenv dst dst_elem src src_elem cs cs'.
     ~(type_memory_bytes cenv dst_elem = type_memory_bytes cenv src_elem /\
@@ -219,12 +221,14 @@ Theorem compile_copy_sarray_typed_forces_body:
     compile_copy_sarray_typed cenv dst dst_elem src src_elem 1 cs = ((), cs') ==>
     ?ub vb wb y.
       MEM ub cs'.cs_blocks /\ MEM vb cs'.cs_blocks /\ MEM wb cs'.cs_blocks /\
-      (?i. MEM i wb.bb_instructions /\ i.inst_opcode = ADD /\
-           i.inst_operands = [dst; Var y]) /\
+      (?pre i post.
+         wb.bb_instructions = pre ++ [i] ++ post /\
+         EVERY (\l. l.inst_opcode <> INVOKE) pre /\
+         i.inst_opcode = ADD /\ i.inst_operands = [dst; Var y]) /\
       !fn. lookup_block ub.bb_label fn.fn_blocks = SOME ub /\
            lookup_block vb.bb_label fn.fn_blocks = SOME vb /\
            lookup_block wb.bb_label fn.fn_blocks = SOME wb ==>
-           branch_forces fn ub.bb_label vb.bb_label wb.bb_label
+           branch_forces T fn ub.bb_label vb.bb_label wb.bb_label
 Proof
   cheat
 QED
@@ -299,8 +303,8 @@ Theorem m2v_add_witness_simplify_cfg_phi_carry:
     wf_function fn /\ fn_inst_wf fn /\ first_block_no_preds fn /\
     first_block_no_phi fn /\ scfg_jnz_condition_ok fn /\ ssa_weak fn /\
     MEM a (fn_insts fn) /\ a.inst_opcode = ALLOCA /\ a.inst_outputs = [ao] /\
-    m2v_add_witness 6 fn ao path ==>
-    m2v_add_witness 7 (simplify_cfg_fn fn) ao path'
+    m2v_add_witness 6 fn ao path NONE ==>
+    m2v_add_witness 7 (simplify_cfg_fn fn) ao path' NONE
 Proof
   cheat
 QED
@@ -319,8 +323,8 @@ Theorem m2v_add_witness_assign_elim_carry:
     wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn /\
     assign_elim_pin_label_safe fn /\
     MEM a (fn_insts fn) /\ a.inst_opcode = ALLOCA /\ a.inst_outputs = [ao] /\
-    m2v_add_witness 7 fn ao path ==>
-    m2v_add_witness 8 (assign_elim_function fn) ao path'
+    m2v_add_witness 7 fn ao path NONE ==>
+    m2v_add_witness 8 (assign_elim_function fn) ao path' NONE
 Proof
   cheat
 QED
@@ -901,3 +905,256 @@ Definition m2v_ret_buf_uses_def:
          (DROP 2 i.inst_operands)) \/
       is_pointer_preserving_op i.inst_opcode
 End
+
+(* ===================================================================== *)
+(* The split at row 0: the pre-walk witness (jo = SOME j) before the     *)
+(* walk, the walk witness (jo = NONE) in it, and the bridge between.     *)
+(* Statements only.                                                       *)
+(* ===================================================================== *)
+
+(* ----- Bridge: the SCCP relation from the start --------------------- *)
+
+(* The relation, coarse run a and fine run b: executability equal, b's
+   targets among a's, and every constant of a the same constant in b.  It
+   is kept by every instruction but DJMP: ASSIGN copies, a fold is a
+   constant only from constants (const_eval_ops), a JNZ on a constant
+   picks the same target, otherwise a takes both.  The bridge starts a at
+   start and b at start run through a terminator-free prefix, whose
+   targets stay empty (targets only accumulate, with |++). *)
+Theorem sccp_run_const_refine:
+  !fn insts a b.
+    EVERY (\i. i.inst_opcode <> DJMP) insts /\
+    a.sl_executable = b.sl_executable /\
+    FDOM b.sl_targets SUBSET FDOM a.sl_targets /\
+    (!x c. const_lookup a.sl_vals x = CL_Const c ==>
+           const_lookup b.sl_vals x = CL_Const c) ==>
+    (FOLDL (\lat i. sccp_transfer_inst fn i lat) a insts).sl_executable =
+    (FOLDL (\lat i. sccp_transfer_inst fn i lat) b insts).sl_executable /\
+    FDOM (FOLDL (\lat i. sccp_transfer_inst fn i lat) b insts).sl_targets
+      SUBSET
+    FDOM (FOLDL (\lat i. sccp_transfer_inst fn i lat) a insts).sl_targets /\
+    !x c.
+      const_lookup
+        (FOLDL (\lat i. sccp_transfer_inst fn i lat) a insts).sl_vals x =
+        CL_Const c ==>
+      const_lookup
+        (FOLDL (\lat i. sccp_transfer_inst fn i lat) b insts).sl_vals x =
+        CL_Const c
+Proof
+  cheat
+QED
+
+(* At the edge both runs have v among their targets (the closing JMP v),
+   so neither is sccp_bottom; targets reset to empty in both, and v's PHIs
+   are evaluated from the source values, which the relation covers. *)
+Theorem sccp_edge_transfer_const_refine:
+  !fn u v a b.
+    a.sl_executable = b.sl_executable /\
+    FLOOKUP a.sl_targets v <> NONE /\ FLOOKUP b.sl_targets v <> NONE /\
+    (!x c. const_lookup a.sl_vals x = CL_Const c ==>
+           const_lookup b.sl_vals x = CL_Const c) ==>
+    (sccp_edge_transfer fn u v a).sl_executable =
+    (sccp_edge_transfer fn u v b).sl_executable /\
+    (sccp_edge_transfer fn u v a).sl_targets =
+    (sccp_edge_transfer fn u v b).sl_targets /\
+    !x c. const_lookup (sccp_edge_transfer fn u v a).sl_vals x = CL_Const c ==>
+          const_lookup (sccp_edge_transfer fn u v b).sl_vals x = CL_Const c
+Proof
+  cheat
+QED
+
+(* The bridge for branch_forces: a tail forcing gives the whole-block
+   forcing.  bb_well_formed (from wf_function) puts each block's only
+   terminator last, so the prefixes are terminator-free and DJMP-free.
+   The whole run's targets are among {w} and its JNZ adds one. *)
+Theorem branch_forces_drop_tail:
+  !fn u v w.
+    wf_function fn /\ branch_forces T fn u v w ==> branch_forces F fn u v w
+Proof
+  cheat
+QED
+
+(* The bridge for the witness: drop the index conjuncts, then
+   branch_forces_drop_tail. *)
+Theorem m2v_add_witness_drop_index:
+  !k fn ao path j.
+    wf_function fn /\ m2v_add_witness k fn ao path (SOME j) ==>
+    m2v_add_witness k fn ao path NONE
+Proof
+  cheat
+QED
+
+(* Row 0: the pre-walk line gives the walk line.  The guard's MSTORE arm,
+   the MLOAD and RETURN reads and both write classes are sub-cases of the
+   pre-walk ones; the witness by m2v_add_witness_drop_index. *)
+Theorem m2v_store_line_pre_walk_row_zero:
+  !C.
+    EVERY wf_function C.ctx_functions /\ m2v_store_line_pre_walk C ==>
+    EVERY (m2v_store_line 0) C.ctx_functions
+Proof
+  cheat
+QED
+
+(* ----- Row-0 lowering obligation 2 ------------------------------------ *)
+
+(* The lowering output satisfies the pre-walk line.  Obligation 1 is
+   compile_copy_sarray_typed_forces_body above: the count-1 loop's exit
+   path, which has no write, takes the forced arm. *)
+Theorem m2v_store_line_pre_walk_lowering:
+  !deploy layouts target mods art exps rp rbc unit.
+    check_contract deploy layouts target mods = SOME art /\
+    (if deploy then lower_vyper_deploy_unit_mods mods exps rp rbc
+     else lower_vyper_runtime_unit_mods mods exps rp) = SOME unit ==>
+    m2v_store_line_pre_walk unit.cu_context
+Proof
+  cheat
+QED
+
+(* ----- P1 (and W1): SimplifyCFG steps, witness carry ------------------ *)
+
+(* Merge of b into a.  The input path puts b after every a the output path
+   passes, and after a last one too when the read is in b's part; the read
+   index shifts back by |FRONT a| then.  Cases: v merged into u (u <> v
+   becomes u = v on the merged block, the runs equal because b has no PHI
+   and targets reset at the edge); a block merged in front of u, behind w_bb
+   or behind the on-path w_bb (the window keeps its instructions); an
+   equal-target JNZ [c; b; b] in a (bb_succs dedups, so a merges with b):
+   a forced w_bb = b lands in the merged block, which the output path
+   passes, and the head conjunct gives the window.  jo = NONE is W1's
+   case. *)
+Theorem m2v_add_witness_scfg_merge:
+  !f g a b k ao path j jo.
+    wf_function f /\ fn_inst_wf f /\ first_block_no_preds f /\
+    can_merge_blocks f a b /\
+    lookup_block a.bb_label f.fn_blocks = SOME a /\
+    lookup_block b.bb_label f.fn_blocks = SOME b /\
+    g = f with fn_blocks :=
+      update_succ_phi_labels b.bb_label a.bb_label
+        (replace_block a.bb_label (merge_blocks a b)
+           (remove_block b.bb_label f.fn_blocks))
+        (bb_succs (merge_blocks a b)) /\
+    k <= 4 /\ (jo = NONE \/ jo = SOME j) /\
+    is_fn_path g path /\ path <> [] /\
+    m2v_add_witness k f ao
+      (FLAT (MAP (\l. if l = a.bb_label then [a.bb_label; b.bb_label]
+                      else [l]) (FRONT path)) ++
+       (if LAST path = a.bb_label /\
+           LENGTH (FRONT a.bb_instructions) <= j
+        then [a.bb_label; b.bb_label] else [LAST path]))
+      (if jo = NONE then NONE
+       else if LAST path = a.bb_label /\
+               LENGTH (FRONT a.bb_instructions) <= j
+       then SOME (j - LENGTH (FRONT a.bb_instructions))
+       else SOME j) ==>
+    m2v_add_witness k g ao path jo
+Proof
+  cheat
+QED
+
+(* Bypass of b = [JMP t] behind a's JNZ (do_merge_jump), with the
+   canonicalised JNZ: when a's other target is t, a's JNZ becomes
+   [c; t; t] and canon_jnz_inst turns it into JMP t.  The input path puts b
+   between every a and t the output path passes consecutively; the read
+   index is unchanged (b holds no read).  Cases: u = b, v = t at u <> v
+   becomes u = v at t (the run over [JMP t] defines nothing, and under
+   fn_inst_wf every PHI operand is a variable, so v's PHIs are CL_Top on
+   both sides); v = a forced to t is lost with the JNZ when canonicalised,
+   and then t follows a on the output path, so the on-path arm holds and
+   the forced arm's head conjunct gives its window; a JNZ retargeted
+   without canonicalisation keeps its forced slot. *)
+Theorem m2v_add_witness_scfg_bypass:
+  !f g a b lm lm' k ao path jo.
+    wf_function f /\ fn_inst_wf f /\ first_block_no_preds f /\
+    can_bypass_jump f a b /\
+    lookup_block a.bb_label f.fn_blocks = SOME a /\
+    lookup_block b.bb_label f.fn_blocks = SOME b /\
+    do_merge_jump f a b lm = SOME (g,lm') /\
+    k <= 4 /\ is_fn_path g path /\ path <> [] /\
+    m2v_add_witness k f ao
+      (FLAT (MAPi (\n l. if l = a.bb_label /\ SUC n < LENGTH path /\
+                            EL (SUC n) path = HD (bb_succs b)
+                         then [a.bb_label; b.bb_label] else [l]) path))
+      jo ==>
+    m2v_add_witness k g ao path jo
+Proof
+  cheat
+QED
+
+(* ----- P6: the inliner's split, per splice ---------------------------- *)
+
+(* The call block B (label L) becomes B' = before ++ [JMP clone entry],
+   label L, and R = after, label ret_lbl.  A forcing at u, v moves to R
+   where u or v is L:
+   - u = v = L: the INVOKE lies in vpre, so the INVOKE-free tail lies in
+     after, and R re-witnesses with u = v (the same run);
+   - u = L <> v: the INVOKE lies in upre, utl lies in after and R ends in
+     JMP [Label v]; v's PHI key L becomes ret_lbl (fix_inline_phis);
+   - v = L <> u cannot arise: vpre = [] and the whole of B would have to
+     be INVOKE-free.
+   sccp_transfer_inst does not read fn. *)
+Theorem branch_forces_inline_split:
+  !caller callee site ist out ist' b idx u v w.
+    inline_one_site caller callee site ist = SOME (out,ist') /\
+    find_invoke_site callee.fn_name site caller.fn_blocks 0 = SOME (b,idx) /\
+    wf_function caller /\ wf_function callee /\
+    EVERY (\l. !s. l <> STRCAT (inline_prefix ist.is_inline_count) s)
+      (fn_labels caller) /\
+    branch_forces T caller u v w ==>
+    branch_forces T out
+      (if u = (EL b caller.fn_blocks).bb_label then
+         return_block_label (inline_prefix ist.is_inline_count)
+           ist.is_label_counter
+       else u)
+      (if v = (EL b caller.fn_blocks).bb_label then
+         return_block_label (inline_prefix ist.is_inline_count)
+           ist.is_label_counter
+       else v)
+      w
+Proof
+  cheat
+QED
+
+(* The witness across one splice, for an output entry path through the
+   caller.  Its input path keeps the caller's labels (the clone's and
+   ret_lbl drop out); the read index is the same in B', moves by idx + 1
+   in R, and is the INVOKE's own index for a read in the clone.  Cases:
+   - forced at L with u = v: re-witnessed at R, which the output path
+     passes before the next caller label (the clone leaves only by
+     JMP ret_lbl);
+   - forced from L to v: (ret_lbl, v) are consecutive on the output path;
+   - forced w_bb = B: the head conjunct keeps the ADD in B', label L;
+   - on-path w_bb = B, read and ADD both in before, both in after, or the
+     ADD before the read: B' or R holds both, on the output path; read in
+     before (or the INVOKE itself) and ADD in after: the split INVOKE lies
+     in the window, excluded.
+   W at the output: m2v_write_member_inline_caller, whose premises are
+   repeated here for that citation (the distinct ids are its premise, not
+   the index's). *)
+Theorem m2v_add_witness_inline_split:
+  !caller callee site ist out ist' b idx a ao path j.
+    inline_one_site caller callee site ist = SOME (out,ist') /\
+    find_invoke_site callee.fn_name site caller.fn_blocks 0 = SOME (b,idx) /\
+    wf_function caller /\ fn_inst_wf caller /\
+    wf_function callee /\ fn_inst_wf callee /\ param_layout_ok callee /\
+    ALL_DISTINCT (MAP (\i. i.inst_id) (fn_insts caller)) /\
+    (!i x. MEM i (fn_insts caller) /\
+           (MEM x i.inst_outputs \/ MEM (Var x) i.inst_operands) ==>
+           !s. x <> STRCAT (inline_prefix ist.is_inline_count) s) /\
+    EVERY (\l. !s. l <> STRCAT (inline_prefix ist.is_inline_count) s)
+      (fn_labels caller) /\
+    MEM a (fn_insts caller) /\ a.inst_opcode = ALLOCA /\
+    a.inst_outputs = [ao] /\
+    is_fn_path out path /\ path <> [] /\
+    (?e. fn_entry_label out = SOME e /\ HD path = e) /\
+    m2v_add_witness 0 caller ao
+      (FILTER (\l. MEM l (fn_labels caller)) path)
+      (SOME (if MEM (LAST path) (fn_labels caller) then j
+             else if LAST path =
+                     return_block_label (inline_prefix ist.is_inline_count)
+                       ist.is_label_counter
+             then idx + 1 + j
+             else idx)) ==>
+    m2v_add_witness 0 out ao path (SOME j)
+Proof
+  cheat
+QED
