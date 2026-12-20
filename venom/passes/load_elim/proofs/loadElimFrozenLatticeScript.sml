@@ -1345,7 +1345,7 @@ Theorem le_memory_predecessor_witness:
   vs = frame_visits [] (trace_function fuel C fn s0) /\ vs = visits ++ trace_rest /\
   LIST_REL (\(j,x) (e,f,l,y). f = fn /\ j = l /\ x = y)
     (le_occ_visits h ++ [(i,s)]) visits /\
-  le_occ_prefix C fn s0 h i s /\ EVERY (le_occ_nonexempt fn) h /\
+  le_occ_prefix C fn s0 h i s /\ EVERY (le_occ_nonexempt fn) pre /\
   h = pre ++ PhiOcc bb u p :: suffix /\ pre <> [] /\ u.vs_prev_bb = SOME pred /\
   le_key_demanded ctx vs (LENGTH (le_occ_visits pre)) key /\
   FLOOKUP (unwrap_load_lattice (df_boundary NONE (load_analyze ctx fn) pred)) key = SOME [op] ==>

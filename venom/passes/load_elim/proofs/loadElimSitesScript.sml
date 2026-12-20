@@ -425,6 +425,67 @@ Proof
   metis_tac[LESS_EQ_TRANS]
 QED
 
+Theorem le_key_demanded_append:
+  k < LENGTH vs /\ le_key_demanded ctx vs k key ==>
+  le_key_demanded ctx (vs ++ rest) k key
+Proof
+  Cases_on `(load_key_to_memloc ctx.lctx_dfg ctx.lctx_bp ctx.lctx_addr_space key).ml_alloca`
+  >- simp[le_key_demanded_def] >>
+  rename1 `_ = SOME alloc` >> Cases_on `alloc` >>
+  simp[le_key_demanded_def] >> rw[] >>
+  first_x_assum drule >> strip_tac >>
+  rename1 `gen_access (roots_at vs j) (EL j vs) (aid,count_j) r` >>
+  qexistsl_tac [`count_j`, `j`, `r`] >>
+  drule le_roots_at_append >> disch_then (qspec_then `rest` strip_assume_tac) >>
+  `j < LENGTH rest + LENGTH vs` by simp[] >>
+  metis_tac[le_roots_at_append]
+QED
+
+Theorem le_occ_prefix_demand_trace:
+  wf_function fn /\ fn_entry_state fn s0 /\ le_occ_prefix C fn s0 h i s /\
+  vs = frame_visits [] (trace_function fuel C fn s0) /\ k < LENGTH vs /\
+  le_key_demanded ctx vs k key /\ (!j. j < k ==> ~visit_exempt (EL j vs)) ==>
+  ?m ws pre rest.
+    ws = frame_visits [] (trace_function m C fn s0) /\ ws = pre ++ rest /\
+    LIST_REL (\(j,x) (e,f,l,y). f = fn /\ j = l /\ x = y)
+      (le_occ_visits h ++ [(i,s)]) pre /\
+    le_key_demanded ctx ws k key /\
+    (!j. j < k ==> ~visit_exempt (EL j ws))
+Proof
+  strip_tac >>
+  drule_all le_occ_prefix_trace_visits >>
+  disch_then (qx_choosel_then [`other`, `pre`, `rest`] strip_assume_tac) >>
+  qabbrev_tac `m = MAX fuel other` >>
+  `fuel <= m /\ other <= m` by simp[Abbr `m`] >>
+  qabbrev_tac `ws = frame_visits [] (trace_function m C fn s0)` >>
+  `?more. ws = vs ++ more` by metis_tac[le_frame_visits_fuel_prefix, markerTheory.Abbrev_def] >>
+  `?tail. ws = pre ++ (rest ++ tail)` by
+    metis_tac[le_frame_visits_fuel_prefix, APPEND_ASSOC, markerTheory.Abbrev_def] >>
+  qexistsl_tac [`m`, `ws`, `pre`, `rest ++ tail`] >>
+  rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
+  >- simp[Abbr `ws`]
+  >- metis_tac[le_key_demanded_append] >>
+  rpt strip_tac >> `j < LENGTH vs` by decide_tac >>
+  metis_tac[le_roots_at_append]
+QED
+
+Theorem le_occ_nonexempt_from_trace:
+  vs = pre ++ rest /\ LENGTH (le_occ_visits es) <= k /\
+  LIST_REL (\(j,x) (e,f,l,y). f = fn /\ j = l /\ x = y)
+    (le_occ_visits es ++ later) pre /\
+  (!j. j < k ==> ~visit_exempt (EL j vs)) ==>
+  EVERY (le_occ_nonexempt fn) es
+Proof
+  strip_tac >> simp[le_occ_nonexempt_visits, EVERY_EL] >> rpt strip_tac >>
+  `n < k /\ n < LENGTH (le_occ_visits es ++ later)` by simp[] >>
+  drule_all frame_history_trace_prefix_index >>
+  disch_then (qspec_then `rest` strip_assume_tac) >>
+  `EL n (le_occ_visits es ++ later) = EL n (le_occ_visits es)` by simp[EL_APPEND1] >>
+  qpat_x_assum `!j. _ ==> ~visit_exempt _` (qspec_then `n` mp_tac) >>
+  asm_rewrite_tac[visit_exempt_def] >>
+  Cases_on `EL n (le_occ_visits es)` >> simp[visit_exempt_def]
+QED
+
 Theorem le_dynamic_sites_disjoint:
   dyn_sep vs /\ k < LENGTH vs /\
   allocation_is_dynamic dfg (Allocation aid) /\
