@@ -13,8 +13,10 @@ Proof
       metis_tac[log_ok_not_static]) >>
   strip_tac >>
   gvs[Once ev_step_def, Once step_inst_def] >>
-  gvs[Once step_inst_base_def, AllCaseEqs(), exec_write2_def,
-      eval_operands_def]
+  gvs[step_inst_base_opcode_eqs] >>
+  Cases_on `eval_operands inst.inst_operands s` >>
+  gvs[exec_write2_def, AllCaseEqs()] >>
+  gvs[eval_operands_def]
 QED
 
 Theorem inv_static_ftrace_no_writes:
