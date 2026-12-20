@@ -250,8 +250,6 @@ QED
    swaps targets and keeps the forced one), keeps JMP terminators, and must
    not rewrite a two-Var ADD with a W operand (owed: read of ao_opt_addsub,
    algebraicOptDefs:330-334). *)
-(* Temporarily suspend the identical trial declaration during the scratch
-   carry proof. Restore this declaration when harvesting the result.
 Theorem m2v_store_line_algebraic_opt_carry:
   !s fn fn' s'.
     wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn /\
@@ -263,7 +261,6 @@ Theorem m2v_store_line_algebraic_opt_carry:
 Proof
   cheat
 QED
-*)
 
 (* ----- 5. AffineFolding 3 -> 4 keeps the R1 offsets -------------------- *)
 

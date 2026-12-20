@@ -8544,7 +8544,7 @@ Theorem m2v_ao_walk_main_inst_wf[local]:
   fn_inst_wf g
 Proof
   strip_tac >> simp[fn_inst_wf_def] >> rpt strip_tac >>
-  `MEM inst (fn_insts_blocks bbs)` by metis_tac[mssa_mem_fn_insts,fn_insts_def,ir_function_accfupds,combinTheory.K_THM] >>
+  `MEM inst (fn_insts_blocks bbs)` by metis_tac[mem_fn_insts_blocks] >>
   drule_all (Q.INST [`V` |-> `{}:string set`] m2v_ao_main_blocks_origin
                |> SIMP_RULE (srw_ss()) []) >> strip_tac >>
   `inst_wf inst'` by metis_tac[fn_inst_wf_def,fn_insts_def,fn_insts_mem_block] >>
