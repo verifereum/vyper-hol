@@ -4,7 +4,7 @@ Ancestors
   compileUnitPackageShape
   stmtLowering stmtLoweringMono compileEnv compilerInstructionSuffix exprLoweringProps
   vyperTypeSystem supportedTraverseFalse supportedExprTraverse context emitHelper
-  callLayoutDefs vyperAST unitShapeDefs list pair
+  callLayoutDefs vyperAST unitShapeDefs list pair venomInst stackPlanTypes
 
 val return_arity_ok = ``\ty ce i.
   is_raw_return_opcode i.inst_opcode ==>
@@ -32,6 +32,192 @@ Proof
       simp[type_stmt_def]) >>
   imp_res_tac (BETA_RULE compile_value_internal_return_arity) >>
   first_x_assum (qspecl_then [`lc`,`x`] mp_tac) >> simp[]
+QED
+
+val return_arity_step = ``\ty ce P (action : 'a compiler) Q.
+  !input result cut.
+    action input = (result,cut) /\ shape_state input /\ P input ==>
+    shape_state cut /\ cs_extends input cut /\ Q result cut /\
+    EVERY (^return_arity_ok ty ce) (added_insts input cut)``
+
+Triviality regular_step_preserves_return_arity:
+  shape_mode_step F F compiler_label P (action : 'a compiler) Q ==>
+  ^return_arity_step ty ce P action Q
+Proof
+  BETA_TAC >> simp[shape_mode_step_def] >> strip_tac >>
+  rpt gen_tac >> strip_tac >> first_x_assum drule_all >>
+  simp[shape_mode_extends_def, EVERY_MEM] >> strip_tac >>
+  simp[] >> rpt strip_tac >> res_tac >>
+  fs[lowered_inst_mode_ok_def, lowered_restore_ok_def, raw_opcode_ok_def,
+     is_raw_return_opcode_def]
+QED
+
+Triviality return_arity_step_bind:
+  ^return_arity_step ty ce P action Q /\
+  (!x. ^(inst [alpha |-> beta] return_arity_step) ty ce (Q x) (next x) R) ==>
+  ^(inst [alpha |-> beta] return_arity_step) ty ce P (comp_bind action next) R
+Proof
+  BETA_TAC >> strip_tac >> rpt gen_tac >> strip_tac >>
+  qpat_x_assum `comp_bind _ _ _ = _` mp_tac >>
+  simp[comp_bind_def] >>
+  Cases_on `action input` >> simp[] >> strip_tac >>
+  rename1 `action input = (value,mid)` >>
+  qpat_assum `!i x st. action i = _ /\ _ ==> _`
+    (qspecl_then [`input`,`value`,`mid`] mp_tac) >> asm_simp_tac bool_ss [] >>
+  strip_tac >>
+  qpat_assum `!x i y st. next x i = _ /\ _ ==> _`
+    (qspecl_then [`value`,`mid`,`result`,`cut`] mp_tac) >> asm_simp_tac bool_ss [] >>
+  strip_tac >>
+  conj_tac >- (irule cs_extends_trans >> qexists_tac `mid` >> simp[]) >>
+  `added_insts input cut = added_insts input mid ++ added_insts mid cut` by
+    (irule added_insts_append >> simp[]) >>
+  simp[EVERY_APPEND]
+QED
+
+Triviality return_arity_lower_condition:
+  ^(inst [alpha |-> ``:operand``] return_arity_step) ty ce (\st. cenv_shape_mode_ok F st ce)
+    (lower_value compile_expr ce (BaseT BoolT) condition)
+    (\op st. cenv_shape_mode_ok F st ce /\ plain_operand st op)
+Proof
+  irule regular_step_preserves_return_arity >>
+  `expr_shape_root_mode F = (\e. F)` by simp[FUN_EQ_THM, expr_shape_root_mode_def] >>
+  mp_tac (Q.INST [`static` |-> `F`,`internal` |-> `F`,
+      `R` |-> `\st. cenv_shape_mode_ok F st ce`,`cfn` |-> `compile_expr`,
+      `cenv` |-> `ce`,`e` |-> `condition`,`ty` |-> `BaseT BoolT`]
+    (INST_TYPE [alpha |-> ``:type``] lower_value_callback_shape_mode)) >>
+  simp[cenv_shape_ok_stable_mode, supported_exists_false,
+       Q.INST [`static` |-> `F`] (cj 1 compile_expr_shape_mode)]
+QED
+
+Triviality return_arity_jump:
+  compiler_label lbl ==>
+  ^(inst [alpha |-> ``:unit``] return_arity_step) ty ce (\st. cenv_shape_mode_ok F st ce)
+    (emit_jmp_if_not_terminated lbl) (\u st. cenv_shape_mode_ok F st ce)
+Proof
+  BETA_TAC >> strip_tac >>
+  `shape_mode_step F F compiler_label (\st. cenv_shape_mode_ok F st ce)
+    (emit_inst JMP [Label lbl] []) (\u st. cenv_shape_mode_ok F st ce)` by
+    (mp_tac (Q.SPECL [`F`,`compiler_label`,`\st. cenv_shape_mode_ok F st ce`,
+        `JMP`,`[Label lbl]`,`[]`]
+        (Q.INST [`static` |-> `F`] shape_step_emit_inst_mode)) >>
+     simp[cenv_shape_ok_stable_mode, label_or_plain_def, is_label_operand_def,
+          lowered_inst_mode_ok_def, mk_inst_def, raw_opcode_ok_def, inst_shape_ok_def,
+          inst_jump_labels_ok_def, is_terminator_def, is_read0_opcode_def,
+          label_positions_ok_def, jump_label_ok_def, is_param_opcode_def]) >>
+  drule (BETA_RULE regular_step_preserves_return_arity) >>
+  simp[emit_jmp_if_not_terminated_def, comp_bind_def, comp_get_def] >>
+  strip_tac >> rpt gen_tac >> IF_CASES_TAC
+  >- (simp[comp_return_def, cs_extends_refl, added_insts_def] >> strip_tac >> gvs[]) >>
+  qpat_assum `!ty ce' input cut. _`
+    (qspecl_then [`ty`,`ce`,`input`,`cut`] ACCEPT_TAC)
+QED
+
+Triviality return_arity_cond_jump:
+  compiler_label yes /\ compiler_label no /\ yes <> no ==>
+  ^(inst [alpha |-> ``:unit``] return_arity_step) ty ce
+    (\st. cenv_shape_mode_ok F st ce /\ plain_operand st test)
+    (emit_inst JNZ [test; Label yes; Label no] []) (\u st. cenv_shape_mode_ok F st ce)
+Proof
+  strip_tac >> match_mp_tac regular_step_preserves_return_arity >>
+  mp_tac (Q.SPECL [`F`,`compiler_label`,`\st. cenv_shape_mode_ok F st ce`,
+      `JNZ`,`[test; Label yes; Label no]`,`[]`]
+    (Q.INST [`static` |-> `F`] shape_step_emit_inst_mode)) >>
+  reverse (Cases_on `test`)
+  >- simp[shape_mode_step_def, plain_operand_def, is_label_operand_def] >>
+  simp[cenv_shape_ok_stable_mode, label_or_plain_def, is_label_operand_def,
+       lowered_inst_mode_ok_def, mk_inst_def, raw_opcode_ok_def, inst_shape_ok_def,
+       inst_jump_labels_ok_def, is_terminator_def, is_read0_opcode_def,
+       label_positions_ok_def, jump_label_ok_def, is_param_opcode_def] >>
+  simp_tac bool_ss [DISJ_IMP_THM, FORALL_AND_THM] >> simp[]
+QED
+
+Triviality return_arity_new_block:
+  compiler_label lbl ==>
+  ^(inst [alpha |-> ``:string``] return_arity_step) ty ce (\st. cenv_shape_mode_ok F st ce)
+    (new_block lbl) (\x st. cenv_shape_mode_ok F st ce)
+Proof
+  strip_tac >> match_mp_tac regular_step_preserves_return_arity >>
+  ho_match_mp_tac shape_step_new_block_mode >> simp[cenv_shape_ok_stable_mode]
+QED
+
+Triviality return_arity_condition_label:
+  ^(inst [alpha |-> ``:string``] return_arity_step) ty ce
+    (\st. cenv_shape_mode_ok F st ce /\ plain_operand st test) (fresh_label sfx)
+    (\l st. (cenv_shape_mode_ok F st ce /\ plain_operand st test) /\
+      compiler_label l /\ label_sfx sfx l)
+Proof
+  match_mp_tac regular_step_preserves_return_arity >>
+  ho_match_mp_tac shape_step_fresh_label_sfx_mode >>
+  ho_match_mp_tac shape_stable_conj_mode >> simp[cenv_shape_ok_stable_mode] >>
+  mp_tac (Q.SPEC `[test]` (Q.INST [`static` |-> `F`] shape_stable_plain_operands_mode)) >>
+  simp[]
+QED
+
+val arity_beta = CONV_RULE (TOP_DEPTH_CONV BETA_CONV)
+fun return_arity_bind_tac post first_step =
+  ho_match_mp_tac (GEN_ALL (arity_beta return_arity_step_bind)) >>
+  qexists_tac post >> BETA_TAC >> conj_tac >- first_step >>
+  gen_tac >> BETA_TAC
+
+Theorem compile_if_return_arity_from_branches:
+  ^(inst [alpha |-> ``:unit``] return_arity_step) ty ce (\st. cenv_shape_mode_ok F st ce)
+    (compile_stmts ce lc code_ty yes_body) (\u st. cenv_shape_mode_ok F st ce) /\
+  ^(inst [alpha |-> ``:unit``] return_arity_step) ty ce (\st. cenv_shape_mode_ok F st ce)
+    (compile_stmts ce lc code_ty no_body) (\u st. cenv_shape_mode_ok F st ce) ==>
+  ^(inst [alpha |-> ``:unit``] return_arity_step) ty ce (\st. cenv_shape_mode_ok F st ce)
+    (compile_stmt ce lc code_ty (If condition yes_body no_body))
+    (\u st. cenv_shape_mode_ok F st ce)
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> strip_tac >>
+  PURE_ONCE_REWRITE_TAC [compile_stmt_def] >>
+  REWRITE_TAC [comp_ignore_bind_def, stmt_return_bind] >> BETA_TAC >>
+  return_arity_bind_tac `\op st. cenv_shape_mode_ok F st ce /\ plain_operand st op`
+    (MATCH_ACCEPT_TAC (GEN_ALL (arity_beta return_arity_lower_condition))) >>
+  rename1 `plain_operand _ test` >>
+  return_arity_bind_tac `\l st. (cenv_shape_mode_ok F st ce /\ plain_operand st test) /\
+      compiler_label l /\ label_sfx "then" l`
+    (MATCH_ACCEPT_TAC (GEN_ALL (arity_beta return_arity_condition_label))) >>
+  rename1 `compiler_label yes` >>
+  reverse (Cases_on `compiler_label yes /\ label_sfx "then" yes`)
+  >- asm_simp_tac bool_ss [] >>
+  asm_simp_tac bool_ss [] >>
+  return_arity_bind_tac `\l st. (cenv_shape_mode_ok F st ce /\ plain_operand st test) /\
+      compiler_label l /\ label_sfx "else" l`
+    (MATCH_ACCEPT_TAC (GEN_ALL (arity_beta return_arity_condition_label))) >>
+  rename1 `compiler_label no` >>
+  reverse (Cases_on `compiler_label no /\ label_sfx "else" no`)
+  >- asm_simp_tac bool_ss [] >>
+  asm_simp_tac bool_ss [] >>
+  `yes <> no` by
+    (irule label_sfx_distinct >> qexistsl_tac [`"then"`,`"else"`] >> fs[]) >>
+  return_arity_bind_tac `\l st. (cenv_shape_mode_ok F st ce /\ plain_operand st test) /\
+      compiler_label l /\ label_sfx "if_exit" l`
+    (MATCH_ACCEPT_TAC (GEN_ALL (arity_beta return_arity_condition_label))) >>
+  rename1 `compiler_label exit` >>
+  reverse (Cases_on `compiler_label exit /\ label_sfx "if_exit" exit`)
+  >- asm_simp_tac bool_ss [] >>
+  asm_simp_tac bool_ss [] >>
+  return_arity_bind_tac `\u st. cenv_shape_mode_ok F st ce`
+    (match_mp_tac (GEN_ALL (arity_beta return_arity_cond_jump)) >> fs[]) >>
+  return_arity_bind_tac `\l st. cenv_shape_mode_ok F st ce`
+    (match_mp_tac (GEN_ALL (arity_beta return_arity_new_block)) >> fs[]) >>
+  return_arity_bind_tac `\u st. cenv_shape_mode_ok F st ce` (first_assum ACCEPT_TAC) >>
+  return_arity_bind_tac `\s st. cenv_shape_mode_ok F st ce`
+    (simp[comp_get_def, cs_extends_refl, added_insts_def]) >>
+  return_arity_bind_tac `\u st. cenv_shape_mode_ok F st ce`
+    (match_mp_tac (GEN_ALL (arity_beta return_arity_jump)) >> fs[]) >>
+  return_arity_bind_tac `\l st. cenv_shape_mode_ok F st ce`
+    (match_mp_tac (GEN_ALL (arity_beta return_arity_new_block)) >> fs[]) >>
+  return_arity_bind_tac `\u st. cenv_shape_mode_ok F st ce` (first_assum ACCEPT_TAC) >>
+  return_arity_bind_tac `\s st. cenv_shape_mode_ok F st ce`
+    (simp[comp_get_def, cs_extends_refl, added_insts_def]) >>
+  return_arity_bind_tac `\u st. cenv_shape_mode_ok F st ce`
+    (match_mp_tac (GEN_ALL (arity_beta return_arity_jump)) >> fs[]) >>
+  IF_CASES_TAC
+  >- (return_arity_bind_tac `\l st. cenv_shape_mode_ok F st ce`
+      (match_mp_tac (GEN_ALL (arity_beta return_arity_new_block)) >> fs[]) >>
+      simp[comp_return_def, cs_extends_refl, added_insts_def]) >>
+  simp[comp_return_def, cs_extends_refl, added_insts_def]
 QED
 
 Triviality statement_declaration_return_frame:
