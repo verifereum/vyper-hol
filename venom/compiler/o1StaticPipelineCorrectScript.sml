@@ -99,7 +99,7 @@ Theorem o1_walk_sim_static_abort:
                    unit'.cu_context vs_out = Abort Revert_abort tpost /\
                  tpost.vs_returndata = post.vs_returndata) /\
             (o1_lowered_inv unit'.cu_context vs_out \/
-             (?eom.
+             ((?eom.
                 max_live_eom unit'.cu_context = SOME eom /\
                 mem_inv
                   (\ctx fn inst s.
@@ -150,14 +150,7 @@ Theorem o1_walk_sim_static_abort:
                       (prune_unit_fcg_unreachable unit fcg).cu_context vs_in) ==>
                  ?u. run_context n
                        (prune_unit_fcg_unreachable unit fcg).cu_context vs_in =
-                     Abort ExHalt_abort u) /\
-            !fuel.
-              terminates
-                (run_context fuel
-                   (prune_unit_fcg_unreachable unit fcg).cu_context vs_in) ==>
-              terminates
-                (run_context (cfg_norm_fuel unit'.cu_context fuel)
-                   unit'.cu_context vs_out)
+                     Abort ExHalt_abort u))
 Proof
   rpt gen_tac >> strip_tac >> drule_all o1_ctx_shape_prune >> strip_tac >>
   drule_all o1_walk_callee_first >> strip_tac >>
@@ -217,9 +210,15 @@ Proof
   impl_tac >- first_assum ACCEPT_TAC >>
   impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
   qpat_assum `fcg = fcg_analyze _` (fn th => PURE_REWRITE_TAC [th]) >>
-  disch_then (DISJ_CASES_THEN2 assume_tac strip_assume_tac)
-  >- (DISJ1_TAC >> first_assum ACCEPT_TAC) >>
-  DISJ2_TAC >> rpt conj_tac
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  qpat_x_assum `o1_lowered_inv _ _ \/ _` strip_assume_tac
+  >- (DISJ1_TAC >> first_assum ACCEPT_TAC)
+  >- (DISJ2_TAC >> DISJ1_TAC >> conj_tac
+      >- (qexists_tac `eom` >> simp[]) >>
+      first_assum ACCEPT_TAC) >>
+  DISJ2_TAC >> DISJ2_TAC >> conj_tac
   >- suspend "create" >>
   first_assum ACCEPT_TAC
 QED
@@ -464,7 +463,7 @@ Theorem o1_pipeline_stage_facts_static_abort:
                    out.po_unit.cu_context vs_out = Abort Revert_abort tpost /\
                  tpost.vs_returndata = post.vs_returndata) /\
             (o1_lowered_inv out.po_unit.cu_context vs_out \/
-             (?eom.
+             ((?eom.
                 max_live_eom out.po_unit.cu_context = SOME eom /\
                 mem_inv
                   (\ctx fn inst s.
@@ -513,12 +512,7 @@ Theorem o1_pipeline_stage_facts_static_abort:
                         ~inst_create_size_ok j u) \/ inst_create_size_ok i u))
                  fn0 s0) /\
             (!n. terminates (run_context n unit.cu_context vs_in) ==>
-                 ?u. run_context n unit.cu_context vs_in = Abort ExHalt_abort u) /\
-            !fuel.
-              terminates (run_context fuel unit.cu_context vs_in) ==>
-              terminates
-                (run_context (cfg_norm_fuel out.po_unit.cu_context fuel)
-                   out.po_unit.cu_context vs_out)
+                 ?u. run_context n unit.cu_context vs_in = Abort ExHalt_abort u))
 Proof
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
   drule o1_driver_runs >> strip_tac >>
@@ -583,15 +577,12 @@ Proof
   qpat_x_assum `!D. dead_wf D ==> _` (qspec_then `D` mp_tac) >>
   impl_tac >- first_assum ACCEPT_TAC >>
   impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
-  disch_then (DISJ_CASES_THEN2 assume_tac strip_assume_tac)
-  >- suspend "simulation" >>
-  suspend "create"
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  suspend "simulation"
 QED
 
 Resume o1_pipeline_stage_facts_static_abort[simulation]:
-  qpat_x_assum `ctx_sim_fuel (cfg_norm_fuel out.po_unit.cu_context) D C0 _ _ _ /\ _`
-    (fn th => map_every assume_tac (CONJUNCTS th)) >>
-  DISJ1_TAC >> rpt conj_tac
+  rpt conj_tac
   >- (`ctx_sim_fuel (cfg_norm_fuel out.po_unit.cu_context o I) D
          unit.cu_context out.po_unit.cu_context vs vs_out`
         suffices_by simp[combinTheory.I_o_ID] >>
@@ -608,23 +599,17 @@ Resume o1_pipeline_stage_facts_static_abort[simulation]:
         (drule_then (qx_choose_then `endpost` strip_assume_tac)) >>
       qexists_tac `endpost` >> simp[]) >>
   qpat_x_assum `o1_lowered_inv _ _ \/ _` strip_assume_tac
-  >- (DISJ1_TAC >> first_assum ACCEPT_TAC) >>
-  DISJ2_TAC >> conj_tac
-  >- (qexists_tac `eom` >> simp[]) >>
-  mp_tac (Q.INST [`fuel_map` |-> `I`, `D` |-> `D`, `C` |-> `unit.cu_context`,
-                  `C'` |-> `C0`, `vs` |-> `vs`, `vs'` |-> `vs`]
-    ctx_sim_fuel_exhalt_back) >> impl_tac >- simp[] >> disch_then ACCEPT_TAC
+  >- (DISJ1_TAC >> first_assum ACCEPT_TAC)
+  >- (DISJ2_TAC >> DISJ1_TAC >> conj_tac
+      >- (qexists_tac `eom` >> simp[]) >>
+      mp_tac (Q.INST [`fuel_map` |-> `I`, `D` |-> `D`, `C` |-> `unit.cu_context`,
+                      `C'` |-> `C0`, `vs` |-> `vs`, `vs'` |-> `vs`]
+        ctx_sim_fuel_exhalt_back) >> impl_tac >- simp[] >> disch_then ACCEPT_TAC) >>
+  suspend "create"
 QED
 
 Resume o1_pipeline_stage_facts_static_abort[create]:
-  DISJ2_TAC >>
-  `!fuel. terminates (run_context fuel unit.cu_context vs) ==>
-     terminates (run_context fuel C0 vs)` by
-    (rpt strip_tac >>
-     qpat_assum `ctx_sim_fuel I D unit.cu_context C0 vs vs`
-       (mp_tac o Q.SPEC `fuel` o REWRITE_RULE [ctx_sim_fuel_def]) >>
-     metis_tac[dead_result_rel_terminates, combinTheory.I_THM]) >>
-  rpt conj_tac
+  DISJ2_TAC >> DISJ2_TAC >> conj_tac
   >- (qexistsl [`eom`, `q0`, `evs`, `qs`, `qlast`, `j0`, `stk0`, `PG0`, `G0`,
                 `tn0`, `fn0`, `inst0`, `s0`, `oms0`, `om0`, `hs0`, `h0`] >>
       asm_rewrite_tac [] >>
@@ -640,12 +625,11 @@ Resume o1_pipeline_stage_facts_static_abort[create]:
       DISJ1_TAC >>
       rename1 `raw_reachable (vs_out with vs_gas_readings := gs) (stage 7) reached_fn j reached` >>
       qexistsl [`entry`, `stage`, `gs`, `reached_fn`, `j`, `reached`] >>
-      simp[Abbr `C0`] >> metis_tac[])
-  >- (mp_tac (Q.INST [`fuel_map` |-> `I`, `D` |-> `D`,
-                      `C` |-> `unit.cu_context`, `C'` |-> `C0`, `vs` |-> `vs`,
-                      `vs'` |-> `vs`]
-        ctx_sim_fuel_exhalt_back) >> impl_tac >- simp[] >> disch_then ACCEPT_TAC) >>
-  rpt strip_tac >> metis_tac[]
+      simp[Abbr `C0`] >> metis_tac[]) >>
+  mp_tac (Q.INST [`fuel_map` |-> `I`, `D` |-> `D`,
+                  `C` |-> `unit.cu_context`, `C'` |-> `C0`, `vs` |-> `vs`,
+                  `vs'` |-> `vs`]
+    ctx_sim_fuel_exhalt_back) >> impl_tac >- simp[] >> disch_then ACCEPT_TAC
 QED
 
 Finalise o1_pipeline_stage_facts_static_abort
@@ -681,7 +665,7 @@ Theorem run_venom_pipeline_fuel:
                  out.po_unit.cu_context vs_out = Abort Revert_abort tpost /\
                tpost.vs_returndata = post.vs_returndata) /\
           (o1_lowered_inv out.po_unit.cu_context vs_out \/
-           (?eom.
+           ((?eom.
               max_live_eom out.po_unit.cu_context = SOME eom /\
               mem_inv
                 (\ctx fn inst s.
@@ -727,12 +711,7 @@ Theorem run_venom_pipeline_fuel:
                       ~inst_create_size_ok j u) \/ inst_create_size_ok i u)) fn0
                s0) /\
           (!n. terminates (run_context n unit.cu_context vs_in) ==>
-               ?u. run_context n unit.cu_context vs_in = Abort ExHalt_abort u) /\
-          !fuel.
-            terminates (run_context fuel unit.cu_context vs_in) ==>
-            terminates
-              (run_context (cfg_norm_fuel out.po_unit.cu_context fuel)
-                 out.po_unit.cu_context vs_out)
+               ?u. run_context n unit.cu_context vs_in = Abort ExHalt_abort u))
 Proof
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
   `fmp_free_ctx unit.cu_context` by (irule source_fmp_free >> fs[]) >>
@@ -781,7 +760,7 @@ Theorem run_venom_pipeline_correct:
        mem_inv dload_headroom_ok unit.cu_context vs_in ==>
        ctx_sim D unit.cu_context out.po_unit.cu_context vs_in vs_out /\
        (o1_lowered_inv out.po_unit.cu_context vs_out \/
-        (?eom.
+        ((?eom.
            max_live_eom out.po_unit.cu_context = SOME eom /\
            mem_inv
              (\ctx fn inst s.
@@ -825,7 +804,7 @@ Theorem run_venom_pipeline_correct:
                      f j u /\ MEM j.inst_opcode [CREATE; CREATE2] /\
                    ~inst_create_size_ok j u) \/ inst_create_size_ok i u)) fn0 s0) /\
        !n. terminates (run_context n unit.cu_context vs_in) ==>
-           ?u. run_context n unit.cu_context vs_in = Abort ExHalt_abort u)
+           ?u. run_context n unit.cu_context vs_in = Abort ExHalt_abort u))
 Proof
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
   drule_all run_venom_pipeline_fuel >>
@@ -835,16 +814,14 @@ Proof
   qpat_x_assum `!D. dead_wf D ==> _` (qspec_then `D` mp_tac) >>
   impl_tac >- first_assum ACCEPT_TAC >>
   impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
-  disch_then (DISJ_CASES_THEN (map_every assume_tac o CONJUNCTS))
-  >- (DISJ1_TAC >> conj_tac
-      >- metis_tac[ctx_sim_fuel_imp_ctx_sim] >> first_assum ACCEPT_TAC) >>
-  DISJ2_TAC >> rpt conj_tac >> first_assum ACCEPT_TAC
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  conj_tac >- metis_tac[ctx_sim_fuel_imp_ctx_sim] >>
+  first_assum ACCEPT_TAC
 QED
 
 Theorem run_venom_pipeline_run_bounded:
-  !lo rpolicy unit out cp fuel.
-    o1_pipeline rpolicy unit = SOME out /\
-    generate_context_plan out.po_unit.cu_context = SOME cp ==>
+  !lo rpolicy unit out fuel.
+    o1_pipeline rpolicy unit = SOME out ==>
     ?fuel' M. !D vs_out fmp.
       (o1_source_unit_ok unit /\ unit_entry_no_params unit /\
        unit_defs_reach_uses unit /\ unit_fmp_unsealed unit /\
@@ -858,7 +835,6 @@ Theorem run_venom_pipeline_run_bounded:
        EVERY (\fn. fn.fn_eom = NONE) unit.cu_context.ctx_functions /\
        fixed_region_reserved lo unit.cu_context /\ dead_wf D /\
        fmp_variant_room (SOME fmp) out.po_unit.cu_context vs_out) /\
-      vs_out.vs_initial_fmp = n2w cp.cp_initial_fmp /\
       (!vs_in.
          raw_variant fmp vs_in vs_out ==>
          (raw_unit_memory_ok unit.cu_context vs_in /\
@@ -867,50 +843,7 @@ Theorem run_venom_pipeline_run_bounded:
           mem_inv dload_offset_ok unit.cu_context vs_in /\
           mem_inv dload_headroom_ok unit.cu_context vs_in) /\
          terminates (run_context fuel unit.cu_context vs_in)) ==>
-      venom_run_bounded fuel' M out.po_unit.cu_context vs_out \/
-      ?vs_in.
-        raw_variant fmp vs_in vs_out /\
-        (?eom q0 evs qs qlast j0 stk0 PG0 G0 tn0 fn0 inst0 s0 oms0 om0 hs0 h0.
-           max_live_eom out.po_unit.cu_context = SOME eom /\
-           joint_trace vs_out out.po_unit.cu_context q0 evs qs qlast /\
-           j0 <= LENGTH evs /\
-           EL j0 (q0::qs) =
-           JointConfig stk0 PG0 G0 tn0 fn0 inst0 s0 oms0 om0 hs0 h0 /\
-           (!i stk PG G tn fn inst s oms om hs h.
-              i < j0 /\
-              EL i (q0::qs) = JointConfig stk PG G tn fn inst s oms om hs h ==>
-              lowered_mem_fact eom out.po_unit.cu_context fn inst s /\
-              inst_create_size_ok inst s) /\
-           ~lowered_mem_fact eom out.po_unit.cu_context fn0 inst0 s0 /\
-           create_halt_exempt
-             (\fn' i u.
-                lowered_mem_fact eom out.po_unit.cu_context fn' i u /\
-                ((?pre supply entry stage gs f j u.
-                    run_pipeline_stages rpolicy
-                      o1_pipeline_spec.ps_pre_walk_stages unit
-                      (init_ir_supply unit) = SOME (pre,supply) /\
-                    pre.cu_context.ctx_entry = SOME entry /\
-                    stage 0 =
-                    (prune_unit_fcg_unreachable pre
-                       (fcg_analyze pre.cu_context)).cu_context /\
-                    (!k. k < LENGTH o1_fn_passes ==>
-                         ctx_pass_stage rpolicy (EL k o1_fn_passes)
-                           (o1_walk_view rpolicy k) (stage k) (stage (SUC k))) /\
-                    (!k. k <= LENGTH o1_fn_passes ==> o1_ctx_shape (stage k)) /\
-                    (!k. k <= LENGTH o1_fn_passes ==>
-                         EVERY (o1_fn_row k) (stage k).ctx_functions) /\
-                    stage (LENGTH o1_fn_passes) = out.po_unit.cu_context /\
-                    raw_reachable (vs_out with vs_gas_readings := gs) (stage 7)
-                      f j u /\ MEM j.inst_opcode [CREATE; CREATE2] /\
-                    ~inst_create_size_ok j u) \/ inst_create_size_ok i u)) fn0
-             s0) /\
-        (!n. terminates (run_context n unit.cu_context vs_in) ==>
-             ?u. run_context n unit.cu_context vs_in = Abort ExHalt_abort u) /\
-        !fuel.
-          terminates (run_context fuel unit.cu_context vs_in) ==>
-          terminates
-            (run_context (cfg_norm_fuel out.po_unit.cu_context fuel)
-               out.po_unit.cu_context vs_out)
+      venom_run_bounded fuel' M out.po_unit.cu_context vs_out
 Proof
   rpt gen_tac >> strip_tac >>
   qexistsl [`cfg_norm_fuel out.po_unit.cu_context fuel`, `2 * dimword (:256)`] >>
@@ -924,26 +857,24 @@ Proof
   qpat_x_assum `!D. dead_wf D ==> _` (qspec_then `D` mp_tac) >>
   impl_tac >- first_assum ACCEPT_TAC >>
   impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
-  disch_then (DISJ_CASES_THEN2 (map_every assume_tac o CONJUNCTS) assume_tac)
-  >- suspend "bounded" >>
-  DISJ2_TAC >> qexists_tac `vi` >> asm_rewrite_tac []
+  disch_then (assume_tac o CONJUNCT1) >>
+  irule venom_run_bounded_word_ceiling >> conj_tac
+  >- (qpat_assum `ctx_sim_fuel _ D unit.cu_context _ vi vs_out`
+        (mp_tac o Q.SPEC `fuel` o REWRITE_RULE [ctx_sim_fuel_def]) >>
+      metis_tac[dead_result_rel_terminates]) >>
+  qexists_tac `raw_reachable vs_out` >>
+  qpat_assum `o1_pipeline rpolicy unit = SOME out`
+    (assume_tac o REWRITE_RULE [o1PipelineCorrectTheory.o1_pipeline_def]) >>
+  drule_all o1_pipeline_stage_facts_static_abort >>
+  disch_then (fn th => assume_tac (CONJUNCT1 th) >>
+                      mp_tac (CONJUNCT1 (CONJUNCT2 th))) >>
+  REWRITE_TAC [entry_fn_first_def] >>
+  disch_then (qx_choosel_then [`entry`, `efn`, `rest`] strip_assume_tac) >>
+  `wf_function efn` by (drule o1_ctx_shape_wf_functions >> simp[]) >>
+  fs[raw_reachable_package_iff, venomInstTheory.lookup_function_def,
+     venomInstTheory.fn_entry_label_def, venomInstTheory.entry_block_def,
+     wf_function_def, fn_has_entry_def, FIND_thm, NULL_EQ]
 QED
-
-Resume run_venom_pipeline_run_bounded[bounded]:
-  DISJ1_TAC >>
-  `terminates (run_context (cfg_norm_fuel out.po_unit.cu_context fuel)
-                 out.po_unit.cu_context vs_out)` by
-    (qpat_assum `ctx_sim_fuel _ D unit.cu_context _ vi vs_out`
-       (mp_tac o Q.SPEC `fuel` o REWRITE_RULE [ctx_sim_fuel_def]) >>
-     metis_tac[dead_result_rel_terminates]) >>
-  `?Inv. codegen_reachability_package Inv out.po_unit.cu_context vs_out` by
-    (qpat_x_assum `o1_lowered_inv _ _ \/ _` strip_assume_tac >>
-     fs[o1_lowered_inv_def, mem_inv_def] >>
-     metis_tac[]) >>
-  metis_tac[venom_run_bounded_word_ceiling]
-QED
-
-Finalise run_venom_pipeline_run_bounded
 
 Theorem o1_pipeline_pre_dft_raw_code_end_offset_fixed:
   o1PipelineCorrect$o1_pipeline rpolicy unit = SOME out /\ o1_source_unit_ok unit /\

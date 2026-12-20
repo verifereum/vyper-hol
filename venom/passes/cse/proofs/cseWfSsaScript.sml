@@ -1,6 +1,7 @@
 Theory cseWfSsa
 Ancestors
-  cseDefs cseReachability cseExecutionProps cseSsaProps cseTransformProps cfgDefs cfgWf
+  cseDefs cseExecutionProps cseSsaProps cseTransformProps cfgDefs cfgWf
+  passSharedCleanupCfg
   venomInst venomWf venomWfProps venomExecProofs passSharedDefs passSharedProps
   list rich_list While
 

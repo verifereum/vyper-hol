@@ -1,6 +1,7 @@
 Theory o2FmpProtectedLifetime
 Ancestors
   o2FmpLoweringContext o2FmpLoweringHandoffDefs o2PassContract
+  o2UnitShapeProps[qualified,ignore_grammar]
   o1CodeEndFmpTransport o1PassContract fmpWfDefs fmpStageRel fmpStageFmpStepsCallAbi
   contextCodegenRel ptrDiscipline venomInst venomInstProps venomWf list
 
@@ -39,7 +40,7 @@ Proof
   `fn_inst_ids_distinct out.fpo_function` by (
     drule_all fmp_stage_lowered_wf >> simp[wf_function_def]) >>
   `fn_shape_ok_at ShapeO2 f` by fs[o1_fn_shape_at_def] >>
-  drule fn_shape_ok_at_dalloca_label_free >> strip_tac >>
+  drule o2UnitShapePropsTheory.fn_shape_ok_at_dalloca_label_free >> strip_tac >>
   mp_tac (Q.INST [`g` |-> `out.fpo_function`, `ctx` |-> `observed.cu_context`,
     `runner` |-> `FST (fresh_ir_var sp)`] fmp_lowered_protected_lifetime) >>
   simp[]

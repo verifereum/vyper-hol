@@ -1,7 +1,7 @@
 Theory algebraicOptRangeLocalProofs
 Ancestors
   algebraicOptDefs venomExecSemantics intBits vyperValueOperation
-  passSimulationDefs dfgAnalysisProps rangeEvalProofs rangeSignExtendProofs
+  passSimulationDefs dfgAnalysisProps rangeEvalProofs rangeSignExtendProofs intSignExtend
 
 Theorem ao_range_comparison_bounds:
   !r w signed. ao_range_valid_for_cmp r signed /\ in_range r w ==>

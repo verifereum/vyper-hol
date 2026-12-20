@@ -3,7 +3,7 @@ Ancestors
   loadElimDefs irSupply loadElimOriginHelpers loadElimPhiCapture
   loadElimAllBlockPopulation loadElimConvergence loadElimSolverHelpers
   loadElimSupportHelpers loadElimGeneratedSupport loadElimActionFreshness
-  localPtrsProps
+  localPtrsProps venomFnScheduleRunner
   dfgAnalysisProps cfgTransform removeUnusedSsaProofs venomWfProps livenessTransferProofs
   venomInst venomWf venomExecProps cfgDefs cfgAnalysisProps list rich_list finite_map pred_set indexedLists
 
@@ -186,6 +186,13 @@ Theorem le_round_name_bound_initial:
   le_round_name_bound fn fn (load_elim_census_supply fn)
 Proof
   simp[le_round_name_bound_def, load_elim_census_supply_def, le_fn_ir_vars_eq]
+QED
+
+Theorem le_round_name_bound_covers_fn:
+  ir_supply_covers_fn su fn ==> le_round_name_bound fn fn su
+Proof
+  simp[ir_supply_covers_fn_def, venomFnScheduleRunnerTheory.list_subset_def,
+       le_round_name_bound_def, GSYM le_fn_ir_vars_eq, EVERY_MEM, SUBSET_DEF]
 QED
 
 Theorem le_round_name_bound_step:
