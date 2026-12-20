@@ -28,7 +28,7 @@ Definition le_lattice_witness_def:
       EVERY (le_occ_keeps ctx.lctx_addr_space a) mid
 End
 
-Triviality le_generator_value_at_address:
+Theorem le_generator_value_at_address:
   le_configured_context ctx /\ le_transfer_generates ctx inst key gen /\
   eval_operand (HD inst.inst_operands) u = SOME (n2w a) /\
   a < dimword (:256) /\ step_inst k C inst u = OK v ==>
@@ -646,6 +646,26 @@ Proof
 QED
 
 
+Theorem le_homogeneous_occ_key_no_write:
+  wf_function fn /\ fn_inst_wf fn /\ le_reachable_ssa fn /\
+  le_configured_context ctx /\ ctx.lctx_dfg = dfg_build_function fn /\
+  fn_entry_label fn = SOME s0.vs_current_bb /\
+  is_fixpoint (df_process_block Forward NONE load_join load_transfer
+    load_edge_transfer ctx (OPTION_MAP (\l. (l,SOME FEMPTY)) (fn_entry_label fn))
+    (cfg_analyze fn) fn.fn_blocks) (cfg_analyze fn).cfg_dfs_pre
+    (load_analyze ctx fn) /\
+  le_occ_prefix C fn s0 h i s /\ MEM q h /\
+  le_homogeneous_retained_occ ctx fn graph (LK_Op (Var x)) r q ==>
+  x NOTIN le_occ_writes q
+Proof
+  strip_tac >>
+  irule le_present_occ_key_no_write >>
+  qexistsl [`C`, `ctx`, `h`, `fn`, `i`, `s`, `s0`] >>
+  simp[] >> conj_tac
+  >- (rpt strip_tac >> gvs[] >> metis_tac[le_homogeneous_step_presence]) >>
+  rpt strip_tac >> gvs[] >> metis_tac[le_homogeneous_phi_presence]
+QED
+
 Theorem le_occ_prefix_homogeneous_generator_value:
   le_occ_prefix C fn s0 es i s /\
   wf_function fn /\ fn_inst_wf fn /\ le_reachable_ssa fn /\
@@ -701,11 +721,12 @@ QED
 
 Resume le_occ_prefix_homogeneous_generator_value[key]:
   rpt gen_tac >> disch_tac >> simp[EVERY_MEM] >> gen_tac >> disch_tac >>
-  irule le_present_occ_key_no_write >>
-  qexistsl [`C`, `ctx`, `pre ++ StepOcc bb n fuel u t::suffix`, `fn`, `i`, `s`, `s0`] >>
-  simp[] >> conj_tac
-  >- (rpt strip_tac >> gvs[] >> metis_tac[EVERY_MEM, le_homogeneous_step_presence]) >>
-  rpt strip_tac >> gvs[] >> metis_tac[EVERY_MEM, le_homogeneous_phi_presence]
+  `le_homogeneous_retained_occ ctx fn graph (LK_Op (Var v)) r q` by
+    fs[EVERY_MEM] >>
+  match_mp_tac (Q.INST [`C` |-> `C`, `ctx` |-> `ctx`, `fn` |-> `fn`,
+    `graph` |-> `graph`, `h` |-> `pre ++ StepOcc bb n fuel u t :: suffix`,
+    `i` |-> `i`, `r` |-> `r`, `s` |-> `s`, `s0` |-> `s0`]
+    le_homogeneous_occ_key_no_write) >> simp[]
 QED
 
 Resume le_occ_prefix_homogeneous_generator_value[read]:
