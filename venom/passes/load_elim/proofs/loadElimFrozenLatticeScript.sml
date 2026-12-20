@@ -983,6 +983,10 @@ QED
 
 Resume le_occ_memory_key_access[geometry]:
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  `inst.inst_opcode <> ILOAD` by
+    (fs[le_transfer_generates_def] >>
+     imp_res_tac le_configured_load_opcode >>
+     imp_res_tac le_configured_store_opcode >> gvs[]) >>
   mp_tac (Q.INST [`dfg` |-> `ctx.lctx_dfg`, `bp` |-> `ctx.lctx_bp`, `len` |-> `32`]
     le_original_memory_access_geometry) >>
   impl_tac >- (rpt conj_tac >> FIRST [first_assum ACCEPT_TAC, metis_tac[], decide_tac]) >>
@@ -1123,6 +1127,10 @@ QED
 Resume le_occ_memory_generated_geometry[access]:
   qx_genl_tac [`w`, `v`, `aid`, `delta`] >>
   disch_then (map_every assume_tac o CONJUNCTS) >>
+  `inst.inst_opcode <> ILOAD` by
+    (fs[le_transfer_generates_def] >>
+     imp_res_tac le_configured_load_opcode >>
+     imp_res_tac le_configured_store_opcode >> gvs[]) >>
   drule_all le_configured_memory_generation_range >>
   disch_then (DISJ_CASES_THEN (map_every assume_tac o CONJUNCTS)) >>
   qpat_x_assum `?ops. _` (qx_choose_then `ops` strip_assume_tac) >>

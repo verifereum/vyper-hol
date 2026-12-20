@@ -252,6 +252,82 @@ Proof
   gvs[le_site_at_def, bp_ptr_from_op_def, AllCaseEqs()] >> metis_tac[]
 QED
 
+(* An ASSIGN targeting an already visited variable cannot have a
+   successful guard. Marking it visited adds no new failure. *)
+Triviality le_static_guard_avoid_assign[local]:
+  dfg_get_def dfg v = SOME i /\ i.inst_opcode = ASSIGN /\
+  i.inst_operands = [Var w] ==>
+  !xs x. (x = w \/ MEM w xs) /\ ~bp_may_include_untracked_root dfg bp xs x ==>
+    ~bp_may_include_untracked_root dfg bp (v::xs) x
+Proof
+  strip_tac >>
+  qsuff_tac `!m xs x.
+    m = CARD (FDOM dfg.dfg_defs DIFF set xs) /\
+    (x = w \/ MEM w xs) /\ ~bp_may_include_untracked_root dfg bp xs x ==>
+    ~bp_may_include_untracked_root dfg bp (v::xs) x`
+  >- metis_tac[] >>
+  completeInduct_on `m` >> rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  `~MEM x xs /\ bp_get_ptrs bp x <> [] /\ ?j. dfg_get_def dfg x = SOME j` by
+    (qpat_x_assum `~bp_may_include_untracked_root _ _ _ _` mp_tac >>
+     Cases_on `dfg_get_def dfg x` >> simp[Once bp_may_include_untracked_root_def]) >>
+  pop_assum strip_assume_tac >>
+  `x <> v` by
+    (strip_tac >>
+     `dfg_get_def dfg x = SOME i` by metis_tac[] >>
+     `MEM w (x::xs)` by metis_tac[MEM] >>
+     `bp_may_include_untracked_root dfg bp (x::xs) w` by
+       (ONCE_REWRITE_TAC [bp_may_include_untracked_root_def] >> ASM_REWRITE_TAC []) >>
+     qpat_x_assum `~bp_may_include_untracked_root _ _ xs x` mp_tac >>
+     simp[Once bp_may_include_untracked_root_def] >> metis_tac[]) >>
+  `CARD (FDOM dfg.dfg_defs DIFF set (x::xs)) < m` by
+    (qpat_assum `m = _` (fn eq => PURE_REWRITE_TAC [eq]) >>
+     irule CARD_PSUBSET >> simp[FINITE_DIFF] >>
+     simp[PSUBSET_DEF, SUBSET_DEF, EXTENSION] >>
+     qexists_tac `x` >> fs[dfg_get_def_def, FLOOKUP_DEF]) >>
+  `!y. ~bp_may_include_untracked_root dfg bp (x::xs) y ==>
+       ~bp_may_include_untracked_root dfg bp (x::v::xs) y` by
+    (gen_tac >> strip_tac >> `MEM w (x::xs)` by metis_tac[MEM] >>
+     `~bp_may_include_untracked_root dfg bp (v::x::xs) y` by
+       (qpat_x_assum `!m'. m' < _ ==> _` drule >>
+        disch_then (qspecl_then [`x::xs`, `y`] mp_tac) >> simp[Excl "CARD_DIFF"]) >>
+     `set (x::v::xs) SUBSET set (v::x::xs)` by
+       (simp[SUBSET_DEF] >> metis_tac[]) >>
+     metis_tac[le_untracked_root_visited]) >>
+  qpat_x_assum `!m'. m' < _ ==> _` kall_tac >>
+  qpat_x_assum `x = w \/ MEM w xs` kall_tac >>
+  qpat_x_assum `~bp_may_include_untracked_root _ _ xs x` mp_tac >>
+  ONCE_REWRITE_TAC [bp_may_include_untracked_root_def] >>
+  ASM_REWRITE_TAC [optionTheory.option_case_def, LET_THM] >>
+  CONV_TAC (DEPTH_CONV BETA_CONV) >>
+  Cases_on `j.inst_opcode = ASSIGN`
+  >- (Cases_on `j.inst_operands` >> simp[] >> Cases_on `h` >> simp[] >>
+      Cases_on `t` >> simp[]) >>
+  Cases_on `j.inst_opcode` >> asm_rewrite_tac[opcode_case_def] >>
+  gvs[EXISTS_MEM, EVERY_MEM] >> metis_tac[]
+QED
+
+Triviality le_static_guard_assign[local]:
+  dfg_get_def dfg v = SOME i /\ i.inst_opcode = ASSIGN /\
+  i.inst_operands = [Var w] /\ bp_get_ptrs bp v = bp_get_ptrs bp w ==>
+  bp_may_include_untracked_root dfg bp [] v =
+  bp_may_include_untracked_root dfg bp [] w
+Proof
+  strip_tac >> EQ_TAC
+  >- (spose_not_then strip_assume_tac >>
+      `bp_get_ptrs bp w <> []` by
+        (qpat_x_assum `~bp_may_include_untracked_root _ _ _ _` mp_tac >>
+         simp[Once bp_may_include_untracked_root_def]) >>
+      `~bp_may_include_untracked_root dfg bp [v] w` by
+        metis_tac[le_static_guard_avoid_assign] >>
+      qpat_x_assum `bp_may_include_untracked_root _ _ [] v` mp_tac >>
+      simp[Once bp_may_include_untracked_root_def] >> metis_tac[]) >>
+  spose_not_then strip_assume_tac >>
+  `~bp_may_include_untracked_root dfg bp [v] w` by
+    (qpat_x_assum `~bp_may_include_untracked_root _ _ _ _` mp_tac >>
+     simp[Once bp_may_include_untracked_root_def]) >>
+  metis_tac[le_untracked_root_visited, LIST_TO_SET, EMPTY_SUBSET]
+QED
+
 Theorem le_static_address_access_geometry:
   wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn /\ first_block_no_phi fn /\
   fn_entry_state fn s /\ vs = frame_visits [] (trace_function fuel C fn s) /\
@@ -260,11 +336,13 @@ Theorem le_static_address_access_geometry:
   le_static_sites_ok fn vs k /\ le_static_access_ok fn inst t /\
   ~mem_check_exempt fn inst t /\
   (mem_write_ops inst = SOME ops /\ MEM (w2n w,len) (source_memory_write_ranges inst t) \/
+   inst.inst_opcode <> ILOAD /\
    mem_read_ops inst = SOME ops /\ MEM (w2n w,len) (source_memory_read_ranges inst t)) /\
   0 < len /\ ops.iao_ofst = Var src /\ bp_get_ptrs bp src = bp_get_ptrs bp v /\
   lookup_var v t = SOME w /\
   bp_ptr_from_op bp (Var v) = SOME (Ptr (Allocation aid) delta) /\
   ~bp_may_include_untracked_root dfg bp [] v /\
+  ~bp_may_include_untracked_root dfg bp [] src /\
   ~allocation_is_dynamic dfg (Allocation aid) ==>
   aid IN le_static_ids fn /\
   ?b z. le_site_at dfg vs k aid = SOME (b,z) /\ b <= w2n w /\ w2n w + len <= b + z /\
@@ -300,6 +378,7 @@ Theorem le_static_access_geometry:
   le_static_sites_ok fn vs k /\ le_static_access_ok fn inst t /\
   ~mem_check_exempt fn inst t /\
   (mem_write_ops inst = SOME ops /\ MEM (w2n w,len) (source_memory_write_ranges inst t) \/
+   inst.inst_opcode <> ILOAD /\
    mem_read_ops inst = SOME ops /\ MEM (w2n w,len) (source_memory_read_ranges inst t)) /\
   0 < len /\ ops.iao_ofst = Var v /\ lookup_var v t = SOME w /\
   bp_ptr_from_op bp (Var v) = SOME (Ptr (Allocation aid) delta) /\
@@ -309,6 +388,7 @@ Theorem le_static_access_geometry:
   ?b z. le_site_at dfg vs k aid = SOME (b,z) /\ b <= w2n w /\ w2n w + len <= b + z /\
         (!d. delta = SOME d ==> w2n w = b + d)
 Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
   mp_tac (Q.INST [`src` |-> `v`] le_static_address_access_geometry) >> simp[]
 QED
 
@@ -323,6 +403,7 @@ Theorem le_static_original_address_access_geometry:
   le_static_sites_ok fn vs k /\ le_static_access_ok fn inst s /\
   ~mem_check_exempt fn inst s /\
   (mem_write_ops inst = SOME ops /\ MEM (w2n w,len) (source_memory_write_ranges inst s) \/
+   inst.inst_opcode <> ILOAD /\
    mem_read_ops inst = SOME ops /\ MEM (w2n w,len) (source_memory_read_ranges inst s)) /\
   0 < len /\ ops.iao_ofst = addr /\ eval_operand addr s = SOME w /\
   (addr = Var v \/ normalize_operand dfg [] addr = Var v) /\
@@ -335,14 +416,28 @@ Theorem le_static_original_address_access_geometry:
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   `?src. addr = Var src /\ bp_get_ptrs bp src = bp_get_ptrs bp v /\
-     lookup_var v s = SOME w` by
+     lookup_var v s = SOME w /\ ~bp_may_include_untracked_root dfg bp [] src` by
     (qpat_x_assum `addr = Var v \/ _` strip_assume_tac
      >- (qexists_tac `v` >> fs[eval_operand_def]) >>
      mp_tac (Q.INST [`R` |-> `FOLDL (le_occ_root_step fn) empty_roots es`]
        le_occ_normalize_address_root) >>
      impl_tac >- (rpt conj_tac >> FIRST [REFL_TAC, first_assum ACCEPT_TAC]) >>
      strip_tac >>
-     qexists_tac `src` >> fs[eval_operand_def]) >>
+     qexists_tac `src` >> fs[eval_operand_def] >>
+     `MEM bb fn.fn_blocks /\ fn_reachable fn bb.bb_label` by
+       metis_tac[lookup_block_MEM, loadElimLastWriterTheory.le_occ_prefix_reachable] >>
+     `MEM inst bb.bb_instructions` by metis_tac[le_occ_prefix_active, le_active_inst_lookup,
+       optionTheory.SOME_11, EL_MEM] >>
+     `def_available_at fn bb (SOME inst) src` by
+       metis_tac[le_reachable_ssa_ordinary_available] >>
+     `?u. Var src = Var u /\
+       bp_may_include_untracked_root dfg bp [] u =
+       bp_may_include_untracked_root dfg bp [] v` by
+       (irule loadElimReachableNormalizeTheory.le_reachable_normalize_var_relation >>
+        qexistsl [`bb`, `dfg`, `fn`, `inst`, `[]`] >> simp[] >>
+        rpt strip_tac >> irule le_static_guard_assign >>
+        simp[] >> metis_tac[le_bp_available_assign_ptrs, le_reachable_ssa_unique]) >>
+     fs[] >> metis_tac[]) >>
   pop_assum strip_assume_tac >>
   `ops.iao_ofst = Var src` by metis_tac[] >>
   mp_tac (Q.INST [`s` |-> `s0`, `t` |-> `s`, `dfg` |-> `dfg`, `bp` |-> `bp`,
@@ -362,6 +457,7 @@ Theorem le_original_memory_access_geometry:
   le_dyn_rooted fn vs /\ ~mem_check_exempt fn inst s /\
   dfg = dfg_build_function fn /\ bp = bp_analyze (cfg_analyze fn) fn /\
   (mem_write_ops inst = SOME ops /\ MEM (w2n w,len) (source_memory_write_ranges inst s) \/
+   inst.inst_opcode <> ILOAD /\
    mem_read_ops inst = SOME ops /\ MEM (w2n w,len) (source_memory_read_ranges inst s)) /\
   0 < len /\ eval_operand ops.iao_ofst s = SOME w /\
   (ops.iao_ofst = Var v \/ normalize_operand dfg [] ops.iao_ofst = Var v) /\
@@ -406,7 +502,7 @@ Resume le_original_memory_access_geometry[dynamic]:
   `~visit_exempt (EL k vs)` by fs[visit_exempt_def] >>
   `len <> 0` by decide_tac >>
   mp_tac (Q.INST [`off` |-> `w2n (w : 256 word)`] le_dynamic_access_contained) >>
-  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  impl_tac >- (rpt conj_tac >> FIRST [first_assum ACCEPT_TAC, metis_tac[]]) >>
   disch_then (CONJUNCTS_THEN2 assume_tac (qx_choosel_then [`b'`, `z'`] strip_assume_tac)) >>
   `b' = b /\ z' = z` by metis_tac[optionTheory.SOME_11, pairTheory.PAIR_EQ] >>
   qpat_x_assum `b' = b` SUBST_ALL_TAC >> qpat_x_assum `z' = z` SUBST_ALL_TAC >>
