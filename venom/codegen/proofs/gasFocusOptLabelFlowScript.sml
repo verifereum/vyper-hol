@@ -3,7 +3,7 @@ Ancestors
   fmpCodeEndOriginProps[qualified,ignore_grammar]
   o1LabelFlowCompose[qualified]
   o1LabelFlowMiddle o1LabelFlowLateContracts
-  o1CodeEndFmpTransport[qualified,ignore_grammar]
+  o2UnitShapeProps[qualified,ignore_grammar]
   fmpLowerDefs fmpStepBridge fmpStepLayout fmpStepOpaque fmpStepRewriteOrigin
   fmpStepRewriteSupply fmpLowerIndexedProps fmpStepRetpcShape
   o1ContractMakeSsaReplay o1LabelFlowMiddleSsaAssembly
@@ -833,7 +833,7 @@ Proof
   drule fmpRestoreEraseShapeTheory.fmp_strip_o1_fn_shape >> strip_tac >>
   `wf_function (strip_dalloca_restores f) /\
    fn_shape_ok_at ShapeO1 (strip_dalloca_restores f)` by fs[o1_fn_shape_def] >>
-  drule o1CodeEndFmpTransportTheory.fn_shape_ok_at_dalloca_label_free >> strip_tac >>
+  drule o2UnitShapePropsTheory.fn_shape_ok_at_dalloca_label_free >> strip_tac >>
   drule fmpRestoreEraseShapeTheory.fmp_strip_supply_covers >> strip_tac >>
   drule fmp_label_flow_strip_lifetime >> strip_tac >>
   `label_flow_ok (C with ctx_functions := [strip_dalloca_restores f])` by
@@ -989,7 +989,7 @@ Proof
   drule fmpRestoreEraseShapeTheory.fmp_strip_o1_fn_shape >> strip_tac >>
   `wf_function (strip_dalloca_restores f) /\
    fn_shape_ok_at ShapeO1 (strip_dalloca_restores f)` by fs[o1_fn_shape_def] >>
-  drule o1CodeEndFmpTransportTheory.fn_shape_ok_at_dalloca_label_free >> strip_tac >>
+  drule o2UnitShapePropsTheory.fn_shape_ok_at_dalloca_label_free >> strip_tac >>
   drule fmpRestoreEraseShapeTheory.fmp_strip_supply_covers >> strip_tac >>
   drule fmp_label_flow_strip_lifetime >> strip_tac >>
   drule_all (SIMP_RULE bool_ss []
