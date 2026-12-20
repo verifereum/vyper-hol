@@ -26,6 +26,7 @@
 Theory exprSimHash
 Ancestors
   exprSimHashBoundary
+  bytestringHashProps
   exprBopSimProps
   exprSimVVFrame
   exprSimSource
@@ -169,37 +170,9 @@ Theorem compile_keccak256_bytes_run:
     (t with vs_vars := s.vs_vars) = s /\
     (!x. not_fresh_at sa x ==> lookup_var x t = lookup_var x s)
 Proof
-  simp[compile_keccak256_bytes_def, emit_op_def, comp_bind_def,
-       comp_ignore_bind_def, comp_return_def, fresh_id_def, fresh_var_def, emit_def] >>
-  strip_tac >> gvs[] >>
-  simp[emitted_insts_def] >>
-  CONV_TAC (DEPTH_CONV (REWR_CONV (GSYM APPEND_ASSOC))) >>
-  simp[rich_listTheory.DROP_LENGTH_APPEND] >>
-  simp[Once run_inst_seq_def] >>
-  simp[Once step_inst_base_def, mk_inst_def, exec_read1_def] >>
-  `eval_operand ptr_op
-     (update_var (STRING #"%" (toString sa.cs_next_var)) (mload b s) s) =
-     SOME (n2w b)` by
-    (Cases_on `ptr_op` >> gvs[eval_operand_def, lookup_var_update_var] >>
-     gvs[not_fresh_at_def]) >>
-  simp[Once run_inst_seq_def] >>
-  simp[Once step_inst_base_def, exec_pure2_def, eval_operand_def,
-       bind_outputs_def] >>
-  simp[Once run_inst_seq_def] >>
-  simp[Once step_inst_base_def, eval_operand_def, lookup_var_update_var,
-       toString_inj] >>
-  `b < dimword (:256)` by
-    gvs[dimword_def, fcpTheory.index_bit0, fcpTheory.finite_bit0,
-        fcpTheory.index_one, fcpTheory.finite_one] >>
-  `mload b s = n2w (LENGTH bs)` by
-    gvs[mload_def, mem_word_at_def] >>
-  simp[update_var_def, lookup_var_def, finite_mapTheory.FLOOKUP_UPDATE,
-       toString_inj, word_add_n2w,
-       GSYM mem_bytes_at_def, run_inst_seq_def] >>
-  rpt strip_tac >> gvs[not_fresh_at_def] >>
-  first_assum (qspec_then `sa.cs_next_var + 2` assume_tac) >>
-  first_assum (qspec_then `sa.cs_next_var + 1` assume_tac) >>
-  first_assum (qspec_then `sa.cs_next_var` assume_tac) >> gvs[]
+  pure_rewrite_tac[compile_keccak256_bytes_def, GSYM compile_bytestring_hash_def,
+    GSYM word_of_bytes_be_def] >>
+  MATCH_ACCEPT_TAC compile_bytestring_hash_run_nofresh
 QED
 
 
@@ -1271,8 +1244,13 @@ Finalise hash_alloc_sha256_tail_frame
 
 (* Length-header/data-pointer prefix shared by memory-backed hashes. *)
 Theorem hash_data_prefix_run:
-  emit_op MLOAD [ptr_op] sa = (len_op, sl) /\
-  emit_op ADD [ptr_op; Lit 32w] sl = (data_op, sm) /\
+  !address_first.
+  (if address_first then
+     emit_op ADD [ptr_op; Lit 32w] sa = (data_op, sl) /\
+     emit_op MLOAD [ptr_op] sl = (len_op, sm)
+   else
+     emit_op MLOAD [ptr_op] sa = (len_op, sl) /\
+     emit_op ADD [ptr_op; Lit 32w] sl = (data_op, sm)) /\
   (!x. ptr_op = Var x ==> not_fresh_at sa x) /\
   eval_operand ptr_op s = SOME (n2w b) /\
   mem_word_at b s.vs_memory = n2w len /\ b < dimword (:256) ==>
@@ -1285,6 +1263,38 @@ Theorem hash_data_prefix_run:
     sm.cs_current_insts = sa.cs_current_insts ++ emitted_insts sa sm /\
     sm.cs_next_var = sa.cs_next_var + 2 /\ sm.cs_next_id = sa.cs_next_id + 2
 Proof
+  gen_tac >> Cases_on `address_first` >> simp[]
+  >- (simp[emit_op_def, comp_bind_def, comp_ignore_bind_def, comp_return_def, fresh_id_def,
+           fresh_var_def, emit_def] >> strip_tac >> gvs[] >>
+      qabbrev_tac `p = STRING #"%"
+        (toString sa.cs_next_var)` >>
+      qabbrev_tac `l = STRING #"%"
+        (toString (sa.cs_next_var + 1))` >>
+      qabbrev_tac `u = update_var p (n2w b + 32w) s` >>
+      `eval_operand ptr_op u = SOME (n2w b)` by
+        (Cases_on `ptr_op` >> gvs[Abbr `p`, Abbr `u`, eval_operand_def,
+                                lookup_var_update_var, not_fresh_at_def]) >>
+      `step_inst_base (mk_inst sa.cs_next_id ADD [ptr_op; Lit 32w] [p]) s =
+       OK u` by
+        (simp[Abbr `u`] >> irule emitHelperPropsTheory.step_ADD >> simp[eval_operand_def]) >>
+      `mload b u = n2w len` by
+        gvs[Abbr `u`, mload_def, update_var_def, mem_word_at_def] >>
+      `step_inst_base (mk_inst (sa.cs_next_id + 1) MLOAD [ptr_op] [l]) u =
+       OK (update_var l (n2w len) u)` by
+        (qpat_assum `eval_operand ptr_op u = _`
+           (mp_then Any mp_tac emitHelperPropsTheory.step_MLOAD) >>
+         disch_then (qspecl_then [`sa.cs_next_id + 1`, `l`] mp_tac) >>
+         simp[w2n_n2w, arithmeticTheory.MOD_LESS]) >>
+      simp[emitted_insts_def] >>
+      CONV_TAC (DEPTH_CONV (REWR_CONV (GSYM APPEND_ASSOC))) >>
+      simp[rich_listTheory.DROP_LENGTH_APPEND, run_inst_seq_def] >>
+      unabbrev_all_tac >>
+      simp[run_inst_seq_def, eval_operand_def, lookup_var_update_var,
+           word_add_n2w, toString_inj, update_var_def,
+           lookup_var_def, finite_mapTheory.FLOOKUP_UPDATE, not_fresh_at_def] >>
+      rpt strip_tac >> gvs[toString_inj] >>
+      first_assum (qspec_then `sa.cs_next_var` assume_tac) >>
+      first_assum (qspec_then `sa.cs_next_var + 1` assume_tac) >> gvs[]) >>
   simp[emit_op_def, comp_bind_def, comp_ignore_bind_def, comp_return_def, fresh_id_def,
        fresh_var_def, emit_def] >> strip_tac >> gvs[] >>
   `eval_operand ptr_op
@@ -1328,13 +1338,13 @@ Proof
      comp_return_def] >>
   ntac 6 (pairarg_tac >> asm_simp_tac (bool_ss ++ pairSimps.PAIR_ss) []) >>
   strip_tac >> gvs[] >>
-  rename1 `emit_op MLOAD [ptr_op] sa = (length_op, sl)` >>
-  rename1 `emit_op ADD [ptr_op; Lit 32w] sl = (data_op, sm)` >>
+  rename1 `emit_op ADD [ptr_op; Lit 32w] sa = (data_op, sl)` >>
+  rename1 `emit_op MLOAD [ptr_op] sl = (length_op, sm)` >>
   rename1 `compile_alloc_buffer 32 sm = (buf, sn)` >>
   rename1 `emit_op GAS [] sn = (gas_op, sg)` >>
   rename1 `emit_op STATICCALL _ sg = (success_op, sc)` >>
   rename1 `emit_void ASSERT [success_op] sc = (u, sh)` >> Cases_on `u` >>
-  drule_all hash_data_prefix_run >> strip_tac >>
+  drule_all (SIMP_RULE bool_ss [] (Q.SPEC `T` hash_data_prefix_run)) >> strip_tac >>
   rename1 `run_inst_seq (emitted_insts sa sm) s = OK prefix` >>
   `prefix.vs_outcomes = s.vs_outcomes` by
     (qpat_x_assum `prefix with vs_vars := _ = _`
@@ -1399,8 +1409,8 @@ Proof
      comp_return_def] >>
   ntac 6 (pairarg_tac >> asm_simp_tac (bool_ss ++ pairSimps.PAIR_ss) []) >>
   strip_tac >> gvs[] >>
-  rename1 `emit_op MLOAD [ptr_op] sa = (length_op, sl)` >>
-  rename1 `emit_op ADD [ptr_op; Lit 32w] sl = (data_op, sm)` >>
+  rename1 `emit_op ADD [ptr_op; Lit 32w] sa = (data_op, sl)` >>
+  rename1 `emit_op MLOAD [ptr_op] sl = (length_op, sm)` >>
   rename1 `compile_alloc_buffer 32 sm = (buf, sn)` >>
   rename1 `emit_op GAS [] sn = (gas_op, sg)` >>
   rename1 `emit_op STATICCALL _ sg = (success_op, sc)` >>
@@ -1408,7 +1418,7 @@ Proof
   `b < dimword (:256)` by
     gvs[dimword_def, fcpTheory.index_bit0, fcpTheory.finite_bit0,
         fcpTheory.index_one, fcpTheory.finite_one] >>
-  drule_all hash_data_prefix_run >> strip_tac >>
+  drule_all (SIMP_RULE bool_ss [] (Q.SPEC `T` hash_data_prefix_run)) >> strip_tac >>
   rename1 `run_inst_seq (emitted_insts sa sm) s = OK prefix` >>
   `stmt_state_rel H ctx func cenv cx es prefix` by
     (irule hash_readonly_state_rel >> goal_assum drule >> simp[]) >>

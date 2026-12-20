@@ -61,8 +61,8 @@ inventory](compiler-proof-dependencies.md#s1s7-stage-producers).
 | S1 | `loweringRuntimeCorrect.lower_vyper_runtime_unit_correct` ([source](../lowering/loweringRuntimeCorrectScript.sml)) | Raw lowering + `supported_program` + `source_typing_ok` + `source_deployment_rel` + `valid_vyper_call` + `initial_venom_state_rel` + `outcomes_accounts_typed` + `DALLOCA` budget and free-memory-pointer headroom (`dalloca_fmp_headroom`) guards -> `source_unit_execution_correct`: for some gas marks, a raw exit related to the source result at every valid storage horizon, or a focus witness when storage is invalid for every gas tail appended to the readings the marks select or the source run is the same for every tail and exempt | 6 |
 | S2 | `vyperLoweringCorrect.lower_vyper_runtime_unit_source_unit_ok` ([source](../lowering/vyperLoweringCorrectScript.sml)) | Lowering + `check_contract F` + `raw_shape_free_program` -> `o1_source_unit_ok` | 5 |
 | S3 | `loweringMemCorrect.lower_vyper_runtime_unit_memory_ok` ([source](../lowering/loweringMemCorrectScript.sml)) | Lowering + initial state + no `DALLOCA` + entry FMP floor + `__entry` lookup and entry label + memory-safe and pointer-safe entry runs at every fuel -> `raw_unit_memory_ok`, no function `fn_eom`, `fixed_region_reserved 0`, pointer discipline and taint bounds | 5 |
-| S4 | `o1PipelineCorrect.run_venom_pipeline_correct` ([source](../venom/compiler/o1PipelineCorrectScript.sml)) | Actual O1 success + raw shape (`o1_source_unit_ok`, `unit_entry_no_params`, `unit_defs_reach_uses`, `unit_fmp_unsealed`) + `o1_run_state_ok` + reserved-region/EOM/FMP facts + `dead_wf D` -> an input state at which raw memory, pointer, taint and DLOAD bounds give forward simulation `ctx_sim D` and the output's `o1_lowered_inv` | 3 |
-| S5 | `o1PipelineCorrect.o1_pipeline_memory_obligations` (same owner) | Generated plan for the O1 output + `o1_lowered_inv` of the output + matching initial FMP -> **one existential `Inv`** with output memory obligations/reachability | 5 |
+| S4 | `o1StaticPipelineCorrect.run_venom_pipeline_correct` ([source](../venom/compiler/o1StaticPipelineCorrectScript.sml)) | Actual O1 success + raw shape (`o1_source_unit_ok`, `unit_entry_no_params`, `unit_defs_reach_uses`, `unit_fmp_unsealed`) + `o1_initial_state_ok` + initial FMP equality + `code_layout_valid` + the static-only label guard + reserved-region/EOM/FMP facts + `dead_wf D` -> an input state at which raw memory, pointer, taint and DLOAD bounds give one of three cases: (1) `ctx_sim D` with the output's `o1_lowered_inv`, (2) `ctx_sim D` with memory facts outside a static-abort prefix and source exceptional halt on termination, or (3) a joint trace to a halting-create exemption and source exceptional halt on termination | 3 |
+| S5 | `o1PipelineCorrect.o1_pipeline_memory_obligations` | Generated plan for the O1 output + `o1_lowered_inv` of the output + matching initial FMP -> **one existential `Inv`** with output memory obligations/reachability | 5 |
 | S6 | `o1PipelineCorrect.run_venom_pipeline_output_shape` (same owner) | Actual O1 success + `o1_source_unit_ok` + `unit_entry_no_params` + `unit_defs_reach_uses` + `unit_fmp_unsealed` -> `unit_shape_ok` | 3 |
 | S7 | `codegenCorrectness.codegen_correct` ([source](../venom/codegen/codegenCorrectnessScript.sml)) | Generated plan/assembly + shape + context/reachability + initial frame relation -> actual `run_call`, resource alternatives or `venom_frame_rel` | 2.1 / 4 |
 
@@ -253,10 +253,10 @@ guarantee requires `call_within H` on the raised-gas run, a trace length below
 raise `OutOfGas`. The same guarantee applies to unmatched calldata.
 The identity case composes the stage bounds S1b
 (`lower_vyper_runtime_unit_run_bounded`), S6b
-(`run_venom_pipeline_run_bounded`) and S7g (`codegen_gas_sufficient`). The deploy twin
+(`o1StaticPipelineCorrect.run_venom_pipeline_run_bounded`) and S7g (`codegen_gas_sufficient`). The deploy twin
 `e2e_deploy_gas_sufficient` uses the deploy unit's fuel bound
 (`deploy_unit_fns_fuel_stable` with `run_context_uniform_fuel`),
-`run_venom_pipeline_run_bounded_raw` and the proved S7g-d
+`o1StaticPipelineCorrect.run_venom_pipeline_run_bounded` and the proved S7g-d
 `deploy_frame_gas_sufficient`. Its proof uses `compile_vyper_runtime_not_ef`
 to derive that the runtime bytecode does not start with `0xEF` from successful
 compilation with an accepted finalizer. The theorem takes `deploy_entry_rel`
@@ -482,14 +482,17 @@ stages. It exercises:
 
 ## Milestone 3: Pipeline leg (O1)
 
-**Owner: Milestone 3 / o1PipelineCorrect, S4 and S6.** Inputs are
-`o1PassContract.dead_result_rel`, `ctx_sim`, `dead_wf`,
-`raw_unit_memory_ok`, and `unitShapeDefs.o1_source_unit_ok` / `unit_shape_ok`.
-S4 is forward simulation from **one initial state**: each terminating raw run
-has a terminating output at possibly different fuel; success preserves
-`observable_equiv` (including requests), abort preserves REVERT only; the
+**Owner: Milestone 3 / o1StaticPipelineCorrect (S4) and o1PipelineCorrect (S6).**
+S4 uses `dead_wf`, `raw_unit_memory_ok` and `unitShapeDefs.o1_source_unit_ok`.
+S6 produces `unit_shape_ok`.
+The ordinary and static-prefix S4 cases give forward simulation from
+**one initial state** using `ctx_sim` and `o1PassContract.dead_result_rel`.
+Each terminating raw run has a terminating output at
+possibly different fuel; success preserves `observable_equiv` (including
+requests), abort preserves REVERT only. The halting-create case gives a joint
+trace to a halting-create exemption and source exceptional halt on termination. The
 revert bytes come from the companion
-`run_venom_pipeline_correct_all_dead_revert_payload` (when both runs revert,
+`o1StaticPipelineCorrect.run_venom_pipeline_fuel` (when both runs revert,
 the output's `vs_returndata` equals the source's). S6 must produce output shape without
 changing compiler hooks.
 
@@ -525,7 +528,7 @@ comparison is proof input, **not executed-driver correctness evidence**.
 The Milestone 3 plan was, roughly in dependency order (S4–S6 are proved now,
 and no cheat this list names remains):
 
-1. **Composition layer.** Prove `run_venom_pipeline_correct` from per-stage
+1. **Composition layer.** Prove `o1StaticPipelineCorrect.run_venom_pipeline_correct` from per-stage
    theorems. This requires:
    - per-function replacement preserving `run_context`, with an
      interprocedural induction hypothesis over INVOKE for callee-first mixed
@@ -838,7 +841,7 @@ After Milestone 1, the work splits cleanly:
 | Track | Scope | Shared interface |
 |---|---|---|
 | A: Lowering | Milestone 6 | `state_rel`, `lower_vyper_runtime_unit_correct` statement |
-| B: Pipeline | Milestone 3 | per-pass relation vs `observable_equiv`; `run_venom_pipeline_correct` statement |
+| B: Pipeline | Milestone 3 | per-pass relation vs `observable_equiv`; `o1StaticPipelineCorrect.run_venom_pipeline_correct` statement |
 | C: Block codegen | Milestone 4.1 | actual `gen_inst_*_sim` interfaces; frame-aware integration still owed |
 | D: Function codegen and asm→EVM | Milestone 4.2–4.4 | actual S7/frame contract, outcome trace, GAS readings, frame-aware function invariant |
 | E: Invariants | Milestone 5 | memory and reachability invariant definitions |

@@ -2884,7 +2884,17 @@ Proof
                (qspecl_then [`j`,`rt`] mp_tac) >>
              fs[EL_APPEND_EQN, arithmeticTheory.ADD_SYM]) >>
          `j = LENGTH ops` by gvs[] >>
-         gvs[EL_APPEND_EQN]) >>
+         `evaluate_type (get_tenv cx) dty = SOME rt` by
+           (qpat_assum `evaluate_type (get_tenv cx) (EL j (ptys ++ [dty])) = SOME rt` mp_tac >>
+            qpat_assum `LENGTH ptys = LENGTH ops` (fn len =>
+              qpat_assum `j = LENGTH ops` (fn idx =>
+                simp[NoAsms, TRANS idx (SYM len), EL_APPEND_EQN]))) >>
+         asm_simp_tac (srw_ss()) [EL_APPEND_EQN] >>
+         qpat_assum `!rt. evaluate_type (get_tenv cx) dty = SOME rt ==> w = _`
+           (drule_then assume_tac) >>
+         qpat_assum `!rt. evaluate_type (get_tenv cx) dty = SOME rt ==> _ /\ _ /\ _`
+           (drule_then (map_every assume_tac o CONJUNCTS)) >>
+         rpt conj_tac >> first_assum ACCEPT_TAC) >>
       conj_tac >-
         (rpt strip_tac >>
          qpat_x_assum `!j. j < LENGTH (e::es) /\ _ ==> _`
