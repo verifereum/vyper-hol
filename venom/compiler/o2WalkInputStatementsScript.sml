@@ -194,7 +194,8 @@ val inline_support = ``\(unit : compilation_unit).
 val o2_lowered_inline_support = ``
   !deploy mods exps rp runtime_bc unit layouts addr art.
     ^lowering_succeeds deploy mods exps rp runtime_bc unit /\
-    check_contract deploy layouts addr mods = SOME art /\ unit_wf unit ==>
+    check_contract deploy layouts addr mods = SOME art /\
+    exports_ok layouts addr mods exps /\ unit_wf unit ==>
     ^inline_support unit /\
     EVERY (\inst. inst.inst_opcode <> PHI)
       (FLAT (MAP fn_insts unit.cu_context.ctx_functions))``
