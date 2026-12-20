@@ -612,6 +612,66 @@ Proof
   simp[]
 QED
 
+Theorem le_occ_memory_generated_word:
+  wf_function fn /\ fn_inst_wf fn /\ le_reachable_ssa fn /\
+  fn_entry_label fn = SOME s0.vs_current_bb /\
+  le_occ_prefix C fn s0 h i s /\ g = StepOcc bb n fuel u t /\ h = pre ++ g :: mid /\
+  le_configured_context ctx /\ ctx.lctx_dfg = dfg_build_function fn /\
+  ctx.lctx_addr_space = AddrSp_Memory /\
+  le_transfer_generates ctx (EL n bb.bb_instructions) key gen /\
+  ml = load_key_to_memloc ctx.lctx_dfg ctx.lctx_bp AddrSp_Memory key /\
+  (!w v aid delta.
+    eval_operand (HD (EL n bb.bb_instructions).inst_operands) u = SOME w /\
+    (HD (EL n bb.bb_instructions).inst_operands = Var v \/
+     normalize_operand ctx.lctx_dfg [] (HD (EL n bb.bb_instructions).inst_operands) = Var v) /\
+    ml = operand_to_memloc ctx.lctx_dfg ctx.lctx_bp AddrSp_Memory (Var v) /\
+    bp_ptr_from_op ctx.lctx_bp (Var v) = SOME (Ptr (Allocation aid) delta) /\
+    ~bp_may_include_untracked_root ctx.lctx_dfg ctx.lctx_bp [] v ==>
+    ?b z. le_occ_site ctx.lctx_dfg fn pre u aid = SOME (b,z) /\
+          b <= w2n w /\ w2n w + 32 <= b + z /\
+          (!d. delta = SOME d ==> w2n w = b + d)) ==>
+  ?w. eval_operand (HD (EL n bb.bb_instructions).inst_operands) u = SOME w /\
+      le_location_range (le_occ_site ctx.lctx_dfg fn (pre ++ [g]) (le_occ_after g)) ml (w2n w) 32 /\
+      le_key_address_at (le_occ_site ctx.lctx_dfg fn (pre ++ [g]) (le_occ_after g))
+        AddrSp_Memory key (le_occ_after g) = SOME (w2n w)
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  `MEM (StepOcc bb n fuel u t) h` by (PURE_ASM_REWRITE_TAC [] >> simp[]) >>
+  `le_occ_valid C fn (StepOcc bb n fuel u t)` by metis_tac[le_occ_prefix_member] >>
+  `step_inst fuel C (EL n bb.bb_instructions) u = OK t` by fs[le_occ_valid_def] >>
+  drule_all le_configured_generation_evaluates_address >> strip_tac >>
+  `le_inst_operands_valid ctx.lctx_dfg (EL n bb.bb_instructions) u` by
+    metis_tac[le_occ_step_operands_valid] >>
+  `le_location_range (le_occ_site ctx.lctx_dfg fn pre u) ml (w2n w) 32` by
+    (mp_tac (Q.INST [`ctx` |-> `ctx`, `inst` |-> `EL n bb.bb_instructions`, `op` |-> `gen`,
+       `key` |-> `key`, `w` |-> `w`, `s` |-> `u`, `sites` |-> `le_occ_site ctx.lctx_dfg fn pre u`]
+       le_configured_generation_location_range) >>
+     PURE_REWRITE_TAC [ASSUME ``ctx.lctx_addr_space = AddrSp_Memory``,
+       venomEffectsTheory.addr_space_word_scale_def, GSYM (ASSUME
+         ``ml = load_key_to_memloc ctx.lctx_dfg ctx.lctx_bp AddrSp_Memory key``)] >>
+     impl_tac >- (rpt conj_tac >> FIRST [first_assum ACCEPT_TAC, metis_tac[]]) >>
+     simp[]) >>
+  `le_occ_site ctx.lctx_dfg fn (pre ++ [g]) (le_occ_after g) =
+    le_occ_site ctx.lctx_dfg fn (pre ++ [g]) t` by
+    rw[FUN_EQ_THM, le_occ_after_def, le_occ_site_def] >>
+  `le_occ_site ctx.lctx_dfg fn (pre ++ [g]) t =
+    le_occ_site ctx.lctx_dfg fn pre u` by metis_tac[le_occ_site_generator] >>
+  `!x. key = LK_Op (Var x) ==> ~MEM x (EL n bb.bb_instructions).inst_outputs` by
+    (drule_all le_occ_step_static >> strip_tac >> metis_tac[le_generator_key_output_separate]) >>
+  qexists_tac `w` >> asm_rewrite_tac [] >>
+  `le_key_address_at (le_occ_site ctx.lctx_dfg fn pre u) AddrSp_Memory key t =
+      SOME (w2n w)` by
+    (mp_tac (Q.INST [`ctx` |-> `ctx`, `inst` |-> `EL n bb.bb_instructions`, `op` |-> `gen`,
+       `key` |-> `key`, `s` |-> `u`, `sites` |-> `le_occ_site ctx.lctx_dfg fn pre u`]
+       le_configured_generation_address_at) >>
+     PURE_REWRITE_TAC [ASSUME ``ctx.lctx_addr_space = AddrSp_Memory``,
+       venomEffectsTheory.addr_space_word_scale_def] >>
+     impl_tac >- (simp[] >> metis_tac[load_key_to_memloc_def]) >>
+     strip_tac >> gvs[wordsTheory.w2n_n2w, LESS_MOD]) >>
+  `le_occ_post g = t` by simp[le_occ_post_def] >>
+  metis_tac[le_key_address_at_occ_after]
+QED
+
 Theorem le_memory_singleton_operand_no_allocation:
   wf_function fn /\ fn_inst_wf fn /\ ssa_form fn /\
   le_configured_context ctx /\ ctx.lctx_config = memory_config /\
