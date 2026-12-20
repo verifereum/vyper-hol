@@ -12,7 +12,7 @@ Theorem ae_frame_reach_value:
   ?s0. fn_entry_state fn s0 /\ frame_reach C fn s0 inst s
 Proof
   strip_tac >> irule o1ContractSimplifyCfgSrcFrameTheory.scfg_frame_reachable_entry_root >>
-  conj_tac
+  simp[EVERY_MEM] >> conj_tac
   >- metis_tac[EVERY_MEM,venomInstTheory.lookup_function_MEM] >>
   qexistsl_tac [`G`,`PG`,`stk`,`tn`,`vs`] >> simp[]
 QED
