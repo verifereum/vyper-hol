@@ -4,6 +4,7 @@ Ancestors
   asmSymOwnCode asmWf finalizerContract staticAbortOptMergeJumpdestsLayout
   asmDataEnv codegenSymRel asmSymSem asmSymBridge list asmSem
   asmSymForwardOwn asmRelocDataEnv asmSymModeOwn fnPlanPlaceRevertPostamble asmSpliceOwn
+  codegenSymStaticAt
 
 Theorem stopped_symbolic_prefix_actual_code:
   s.as_pc = 0 /\ asm_static_wf p /\ asm_static_wf q /\
@@ -68,6 +69,29 @@ Proof
 QED
 
 (* Terminal symbolic prefixes admit concrete observation at the same fuel. *)
+Theorem installed_symbolic_terminal_reloc:
+  asm_static_wf_tbl p /\ code_jump_map_ok p lo o2pc ==>
+  !n cs ss.
+    asm_sym_rel_own lo p env own cs ss /\
+    sym_terminal (sym_steps_own p env own n ss) ==>
+    sym_result_rel (sym_steps_own p env own n ss)
+      (asm_result_sym (asm_steps lo o2pc p n cs))
+Proof
+  strip_tac >>
+  Induct >- simp[sym_steps_own_def, sym_terminal_def] >>
+  rpt gen_tac >> strip_tac >>
+  drule asm_sym_rel_own_pc >> strip_tac >>
+  Cases_on `cs.as_pc < LENGTH p` >> fs[sym_steps_own_def, sym_terminal_def] >>
+  `MEM (EL cs.as_pc p) p` by simp[EL_MEM] >>
+  drule_all (SIMP_RULE (srw_ss()) []
+    (Q.INST [`sh` |-> `ShapeO1`, `allow_own` |-> `T`, `ai` |-> `EL cs.as_pc p`] asm_sym_inst_step_mode_at)) >>
+  Cases_on `sym_step_own p env own (EL cs.as_pc p) ss` >>
+  simp[asm_steps_def, sym_steps_own_def] >> fs[sym_terminal_def] >>
+  FIRST [disch_then (qx_choose_then `cs1` strip_assume_tac) >>
+         simp[] >> first_x_assum irule >> simp[],
+         strip_tac >> simp[asm_result_sym_def, sym_result_rel_def]]
+QED
+
 Theorem installed_symbolic_terminal:
   asm_static_wf p /\ code_labels_agree p lo ==>
   !n cs ss.
@@ -76,18 +100,11 @@ Theorem installed_symbolic_terminal:
     sym_result_rel (sym_steps_own p env own n ss)
       (asm_result_sym (asm_steps lo (build_offset_to_pc p) p n cs))
 Proof
-  strip_tac >> Induct >- simp[sym_steps_own_def, sym_terminal_def] >>
-  rpt gen_tac >> strip_tac >>
-  drule asm_sym_rel_own_pc >> strip_tac >>
-  Cases_on `cs.as_pc < LENGTH p` >> fs[sym_steps_own_def, sym_terminal_def] >>
-  `MEM (EL cs.as_pc p) p` by simp[EL_MEM] >>
-  drule_all (Q.INST [`allow_own` |-> `T`] asm_sym_inst_step_mode
-             |> PURE_REWRITE_RULE [COND_CLAUSES]) >>
-  Cases_on `sym_step_own p env own (EL cs.as_pc p) ss` >>
-  simp[asm_steps_def, sym_steps_own_def] >> fs[sym_terminal_def] >>
-  FIRST [disch_then (qx_choose_then `cs1` strip_assume_tac) >>
-         simp[] >> first_x_assum irule >> simp[],
-         strip_tac >> simp[asm_result_sym_def, sym_result_rel_def]]
+  strip_tac >>
+  `code_jump_map_ok p lo (build_offset_to_pc p)` by
+    (irule code_jump_map_ok_at_static_wf >> fs[code_labels_agree_def]) >>
+  mp_tac (Q.INST [`o2pc` |-> `build_offset_to_pc p`] installed_symbolic_terminal_reloc) >>
+  fs[asm_static_wf_iff_tbl]
 QED
 
 Theorem own_terminal_run_steps[local]:
