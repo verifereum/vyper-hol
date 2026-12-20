@@ -15,6 +15,7 @@ Ancestors
   linkedRuntimeLabelReadiness linkedDeployLabelReadiness runtimeLabelInvariant vyperCompiler
   icfOutputsSingle paramLayout
   o2ForwardingWalkInput o2ForwardingStageFields
+  functionInlinerWalkInput functionInlinerStageOpcodes functionInlinerSnapshotFoldShape
 
 val lowering_succeeds = ``\deploy mods exps rp runtime_bc unit.
   (if deploy then lower_vyper_deploy_unit_mods mods exps rp runtime_bc
@@ -883,4 +884,65 @@ Proof
       simp[] >> metis_tac[]) >>
   fs[reachable_ctx_def, MEM_FILTER, o1_fn_row_def, EVERY_MEM] >>
   metis_tac[]
+QED
+
+Theorem o2_pin_walk_inline_suffix:
+  !rp threshold unit supply pre pre_supply entry.
+    walk_input_invariant unit supply /\ ^o2_pin_walk_rows 3 unit /\
+    EVERY (icf_outputs_single_def {DALLOCA})
+      (reachable_ctx unit.cu_context).ctx_functions /\
+    EVERY (\fn. EVERY (\inst. inst.inst_opcode <> PHI) (fn_insts fn) /\
+                ^o2_walk_add_label_first fn) unit.cu_context.ctx_functions /\
+    run_pipeline_stages rp [PS_InlineFunctions threshold; PS_DiscardAnalyses]
+      unit supply = SOME (pre,pre_supply) /\
+    pre.cu_context.ctx_entry = SOME entry /\
+    reachable_fcg_acyclic pre.cu_context (fcg_analyze pre.cu_context) ==>
+    ?walk names.
+      walk = prune_unit_fcg_unreachable pre (fcg_analyze pre.cu_context) /\
+      names = fcg_postorder (fcg_analyze pre.cu_context) entry /\
+      o1_ctx_shape_at ShapeO2 walk.cu_context /\
+      unit_labels_wf walk /\ unit_data_refs_ok walk /\ ir_supply_inst_ok pre_supply /\
+      EVERY ^o2_walk_row_zero_draft walk.cu_context.ctx_functions /\
+      ALL_DISTINCT names /\ (!n. MEM n names <=> MEM n (ctx_fn_names walk.cu_context)) /\
+      callee_first names walk.cu_context.ctx_functions
+Proof
+  BETA_TAC >> simp[run_pipeline_stages_def, AllCaseEqs(),
+    Excl "isPREFIX", Excl "isPREFIX_def", Excl "isPREFIX_THM"] >>
+  rpt gen_tac >> disch_then strip_assume_tac >>
+  drule_all o2_inline_walk_input_carry >> strip_tac >>
+  `EVERY (\fn. EVERY (\l. ~isPREFIX "inl" l) (fn_labels fn ++ fn_all_vars fn))
+     (reachable_ctx unit.cu_context).ctx_functions` by
+    (simp_tac bool_ss [EVERY_MEM, EVERY_APPEND] >>
+     fs[reachable_ctx_def, MEM_FILTER, EVERY_MEM] >>
+     metis_tac[MEM_unit_label_namespace]) >>
+  `pre.cu_context = function_inliner_ctx threshold unit.cu_context` by
+    gvs[run_pipeline_stage_def] >>
+  `inliner_shape_ok_at ShapeO2 pre.cu_context` by
+    metis_tac[function_inliner_ctx_shape_o2] >>
+  `EVERY (\fn. EVERY (\inst. inst.inst_opcode <> PHI) (fn_insts fn))
+     pre.cu_context.ctx_functions` by
+    (drule_at (Pat `run_pipeline_stage _ _ _ _ = _`) run_inline_stage_selected_opcodes >>
+     disch_then (qspec_then `\op. op <> PHI` mp_tac) >>
+     fs[EVERY_MEM] >> metis_tac[]) >>
+  `EVERY ^o2_walk_add_label_first pre.cu_context.ctx_functions` by
+    (drule_at (Pat `run_pipeline_stage _ _ _ _ = _`) run_inline_stage_add_label_first >>
+     fs[EVERY_MEM] >> metis_tac[]) >>
+  `EVERY param_layout_ok (reachable_ctx pre.cu_context).ctx_functions` by
+    (qpat_assum `inliner_shape_ok_at ShapeO2 pre.cu_context`
+       (mp_tac o SIMP_RULE bool_ss [inliner_shape_ok_at_def, LET_THM, EVERY_MEM]) >>
+     simp_tac bool_ss [EVERY_MEM] >> metis_tac[]) >>
+  `EVERY ^o2_walk_row_zero_draft (reachable_ctx pre.cu_context).ctx_functions` by
+    (simp_tac bool_ss [EVERY_MEM] >> BETA_TAC >> gen_tac >> strip_tac >>
+     `MEM fn pre.cu_context.ctx_functions` by fs[reachable_ctx_def, MEM_FILTER] >>
+     `param_layout_ok fn` by fs[EVERY_MEM] >>
+     `EVERY (\bb. no_param_insts bb.bb_instructions) (TL fn.fn_blocks)` by
+       (qpat_x_assum `param_layout_ok fn` mp_tac >>
+        Cases_on `fn.fn_blocks` >> simp[param_layout_ok_def]) >>
+     fs[EVERY_MEM] >> metis_tac[]) >>
+  mp_tac (BETA_RULE (SIMP_RULE bool_ss [] (Q.SPECL
+    [`pre`, `pre_supply`, `entry`, `fcg_analyze pre.cu_context`,
+     `prune_unit_fcg_unreachable pre (fcg_analyze pre.cu_context)`,
+     `fcg_postorder (fcg_analyze pre.cu_context) entry`] o2_pruned_walk_input))) >>
+  impl_tac >- asm_simp_tac bool_ss [] >>
+  strip_tac >> gvs[prune_unit_fcg_unreachable_def, reachable_ctx_def]
 QED
