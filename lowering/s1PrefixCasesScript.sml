@@ -141,8 +141,9 @@ Proof
   qexistsl [`vv`,`ty`,`tops`,`shadow_sb`,`shadow_sa`,`shadow_func`,`sb`,`sa`,
             `env`,`d`,`cenv`] >>
   simp[NoAsms, arithmeticTheory.ADD_COMM] >>
-  rpt (goal_assum (drule_at Any)) >>
-  qexists `\H res ee G tn t. T` >> conj_tac
+  qexists `\H res ee G tn t. T` >>
+  rpt (conj_tac >- first_assum ACCEPT_TAC) >>
+  conj_tac
   >- (rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
       mp_tac (Q.INST [`mods` |-> `[(NONE,tops)]`] extcall_return_full_lo_frame) >>
       (impl_tac >- (rpt gen_tac >> MATCH_ACCEPT_TAC abi_valid_allocated_joint)) >>

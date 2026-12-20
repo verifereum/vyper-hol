@@ -1868,14 +1868,11 @@ Resume compile_log_frag_full_from_arguments[direct_rows]:
              abi_encode_values_index_bounds)) >>
          impl_tac >-
            (rpt conj_tac
-            >~ [`_ = head_lengths _ _ (* g *)`] >- simp_tac bool_ss [Abbr `hl`]
-            >~ [`_ = _ + LENGTH (FLAT (abi_tuple_tails _ _)) (* g *)`]
-            >- simp_tac bool_ss [Abbr `off`]
-            >>~- ([`_ = EL _ _ (* g *)`], simp_tac bool_ss [Abbr `at`,Abbr `av`])
-            >~ [`LENGTH bytes = LENGTH (enc _ _) (* g *)`]
-            >- qpat_assum `bytes = enc _ _` (fn eq => simp_tac bool_ss [eq])
-            >~ [`_ = SUM _ (* g *)`] >- simp_tac bool_ss [Abbr `head`] >>
-            first_assum ACCEPT_TAC) >>
+            >> FIRST [first_assum ACCEPT_TAC,
+                      (simp_tac bool_ss [Abbr `hl`, Abbr `off`, Abbr `at`,
+                                          Abbr `av`, Abbr `head`] >> NO_TAC),
+                      qpat_assum `bytes = enc _ _`
+                        (fn eq => simp_tac bool_ss [eq])]) >>
          disch_then ACCEPT_TAC) >>
       `off <= capacity /\ (is_dynamic at ==> off + LENGTH (enc at av) <= capacity)` by
         (conj_tac >- decide_tac >> disch_tac >>

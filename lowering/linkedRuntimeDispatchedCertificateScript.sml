@@ -5279,7 +5279,11 @@ val linked_registered_lock_abort_source_tac =
       SOME (mut,T,args,[],ret,fbody)` by
     (`cx = initial_evaluation_context am.sources am.layouts tx src` by
        simp[NoAsms, Abbr `cx`] >>
-     drule_all linkedRuntimeSourceLookupTheory.linked_runtime_source_lookup >>
+     mp_tac (Q.INST [`cx` |-> `cx`, `src` |-> `src`, `am` |-> `am`,
+                     `tx` |-> `tx`, `exps` |-> `exps`, `mods` |-> `mods`,
+                     `tops` |-> `tops`]
+       linkedRuntimeSourceLookupTheory.linked_runtime_source_lookup) >>
+     impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
      qpat_assum `vyperInterpreter$lookup_function src tx.function_name External tops = _`
        (fn lookup => simp[NoAsms, lookup])) >>
   `LENGTH args = LENGTH tx.args` by
@@ -7850,9 +7854,13 @@ Resume linked_runtime_dispatched_readings_certificate[linked_grouped_active_body
       ["__entry"]` by simp[initial_compile_state_def, all_blocks_def] >>
      qpat_assum `cs_extends (initial_compile_state "__entry") se`
        (mp_tac o MATCH_MP block_labels_cs_extends) >>
-     simp[] >> strip_tac >>
+     qpat_assum `MAP (\bb. bb.bb_label) (all_blocks (initial_compile_state "__entry")) = _`
+       (fn labels => simp[NoAsms, labels]) >> strip_tac >>
+     qpat_assum `fn.fn_blocks = order_abi_encode_blocks (all_blocks se ++ rest)`
+       (fn blocks => PURE_REWRITE_TAC [fn_entry_label_def, entry_block_def, blocks]) >>
      Cases_on `all_blocks se` >>
-     gvs[fn_entry_label_def, entry_block_def, NULL_EQ, order_abi_encode_blocks_entry]) >>
+     qpat_assum `MAP (\bb. bb.bb_label) _ = "__entry"::_` mp_tac >>
+     simp[NoAsms, NULL_EQ, order_abi_encode_blocks_entry]) >>
   drule_all grouped_shadow_entry_dispatch >>
   disch_then (qx_choosel_then
     [`shunit`,`shfn`,`sf`,`fall_lbl`,`jobs`,`sd`,`shd`,`sx`,`shx`,`sn`,`shn`,`se`,`she`]

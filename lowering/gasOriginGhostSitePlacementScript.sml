@@ -149,7 +149,13 @@ Proof
         (qspecl_then [`left ++ pre`, `q`, `Gq`, `tq`, `edge_marks`, `q'`,
                       `Gq'`, `tq'`, `post`, `bb`, `inst`] mp_tac) >>
       simp[APPEND_ASSOC] >>
-      metis_tac[cj 2 gas_origin_ptr_path_rules, LESS_EQ_TRANS]) >>
+      impl_tac
+      >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
+          >- (irule (cj 2 gas_origin_ptr_path_rules) >>
+              qexistsl_tac [`G1`, `mid`, `tn1`] >> asm_rewrite_tac[]) >>
+          asm_rewrite_tac[]) >>
+      disch_then (qspecl_then [`b`, `sz`] (drule_then strip_assume_tac)) >>
+      metis_tac[LESS_EQ_TRANS]) >>
   strip_tac >> simp[] >> decide_tac
 QED
 
