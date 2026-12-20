@@ -35,6 +35,23 @@ Proof
   strip_tac >> simp[roots_at_def, EL_APPEND1, TAKE_APPEND1]
 QED
 
+Theorem le_frame_visits_index_agree:
+  vs = frame_visits [] (trace_function fuel C fn s0) /\
+  ws = frame_visits [] (trace_function other C fn s0) /\
+  k < LENGTH vs /\ k < LENGTH ws ==>
+  EL k vs = EL k ws /\ roots_at vs k = roots_at ws k
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  Cases_on `fuel <= other`
+  >- (drule (Q.INST [`n` |-> `fuel`, `m` |-> `other`, `C` |-> `C`,
+        `fn` |-> `fn`, `s0` |-> `s0`] le_frame_visits_fuel_prefix) >>
+      strip_tac >> metis_tac[le_roots_at_append]) >>
+  `other <= fuel` by decide_tac >>
+  drule (Q.INST [`n` |-> `other`, `m` |-> `fuel`, `C` |-> `C`,
+    `fn` |-> `fn`, `s0` |-> `s0`] le_frame_visits_fuel_prefix) >>
+  strip_tac >> metis_tac[le_roots_at_append]
+QED
+
 Theorem le_occ_prefix_trace_roots_at:
   le_occ_prefix C fn s0 es i s /\ wf_function fn /\ fn_entry_state fn s0 /\
   vs = frame_visits [] (trace_function fuel C fn s0) /\
@@ -59,18 +76,9 @@ Proof
   pop_assum strip_assume_tac >>
   `k < LENGTH vs` by fs[Abbr `k`] >>
   `EL k vs = EL k witness /\ roots_at vs k = roots_at witness k` by
-    (Cases_on `n <= fuel`
-     >- (mp_tac (Q.INST [`C` |-> `C`, `fn` |-> `fn`, `s0` |-> `s0`,
-           `n` |-> `n`, `m` |-> `fuel`] le_frame_visits_fuel_prefix) >>
-         impl_tac >- first_assum ACCEPT_TAC >> strip_tac >>
-         `?more. vs = witness ++ more` by (fs[Abbr `witness`] >> metis_tac[]) >>
-         metis_tac[le_roots_at_append]) >>
-     `fuel <= n` by decide_tac >>
-     mp_tac (Q.INST [`C` |-> `C`, `fn` |-> `fn`, `s0` |-> `s0`,
-       `n` |-> `fuel`, `m` |-> `n`] le_frame_visits_fuel_prefix) >>
-     impl_tac >- first_assum ACCEPT_TAC >> strip_tac >>
-     `?more. witness = vs ++ more` by (fs[Abbr `witness`] >> metis_tac[]) >>
-     metis_tac[le_roots_at_append]) >>
+    (mp_tac (Q.INST [`ws` |-> `witness`, `other` |-> `n`, `vs` |-> `vs`,
+       `fuel` |-> `fuel`, `C` |-> `C`, `fn` |-> `fn`, `s0` |-> `s0`]
+       le_frame_visits_index_agree) >> simp[Abbr `witness`]) >>
   asm_rewrite_tac[] >> qexists_tac `e` >> REFL_TAC
 QED
 

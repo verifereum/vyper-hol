@@ -1358,6 +1358,20 @@ Proof
   simp[rich_listTheory.EL_LENGTH_APPEND_0]
 QED
 
+Theorem le_original_visits_nonexempt_at:
+  le_original_visits_nonexempt C original s0 n /\
+  vs = frame_visits [] (trace_function fuel C original s0) /\
+  k < n /\ k < LENGTH vs /\ EL k vs = (e,original,i,u) ==>
+  ~mem_check_exempt original i u
+Proof
+  disch_then (CONJUNCTS_THEN2
+    (qx_choosel_then [`other`, `vs'`] (map_every assume_tac o CONJUNCTS))
+    (map_every assume_tac o CONJUNCTS)) >>
+  `k < LENGTH vs'` by decide_tac >>
+  `EL k vs = EL k vs'` by metis_tac[le_frame_visits_index_agree] >>
+  metis_tac[]
+QED
+
 Theorem le_round_alignment_at_count:
   wf_function original /\ fn_entry_state original s0 /\
   le_round_alignment C original fn s0 G /\ le_occ_prefix C fn s0 es i s /\
