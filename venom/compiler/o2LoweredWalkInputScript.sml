@@ -7,6 +7,7 @@ Ancestors
   loweringParamPrefix paramLayout functionInlinerContract functionInlinerSiteShape
   cfgTransformProps cfgTransform venomFnInstsProofs ASCIInumbers
   loweringOutputFreshnessScratch loweringInvokeIndexScratch ctxLookupAgreeHelpers
+  deployUnitProducers fcgPostorder cfgHelpers fmpAnalysisProps
 
 val invoke_origin = ``\(unit : compilation_unit).
   unit.cu_context.ctx_entry = SOME (if deploy then "__deploy" else "__entry") /\
@@ -122,6 +123,51 @@ Proof
   `decode_invoke inst = SOME (callee.fn_name,args)`
     by simp[venomExecSemanticsTheory.decode_invoke_def] >>
   drule_all (BETA_RULE lower_vyper_unit_invoke_physical_arity) >> simp[]
+QED
+
+Triviality lowered_unit_context_ok:
+  (if deploy then lower_vyper_deploy_unit_mods mods exps rp runtime_bc
+   else lower_vyper_runtime_unit_mods mods exps rp) = SOME unit ==>
+  lowering_context_ok unit.cu_context
+Proof
+  Cases_on `deploy` >> simp[]
+  >- (simp[lower_vyper_deploy_unit_mods_def] >>
+      pairarg_tac >> simp[] >> pairarg_tac >> simp[bool_case_eq] >>
+      metis_tac[run_deploy_lowering_context_ok]) >>
+  simp[lower_vyper_runtime_unit_mods_def] >> pairarg_tac >>
+  simp[bool_case_eq] >>
+  metis_tac[run_lowering_context_ok, run_grouped_lowering_context]
+QED
+
+Triviality lowered_inline_rank:
+  (if deploy then lower_vyper_deploy_unit_mods mods exps rp runtime_bc
+   else lower_vyper_runtime_unit_mods mods exps rp) = SOME unit /\
+  check_contract deploy layouts addr mods = SOME art /\ unit_wf unit ==>
+  ?rank : string -> num.
+    !caller callee. fn_directly_calls (reachable_ctx unit.cu_context) caller callee ==>
+                    rank callee < rank caller
+Proof
+  strip_tac >>
+  drule_all o2_lowered_walk_input >> strip_tac >>
+  drule (BETA_RULE lowered_unit_entry_and_call_targets) >> strip_tac >>
+  drule lowered_unit_context_ok >> strip_tac >>
+  `ctx_wf unit.cu_context` by fs[walk_input_invariant_def] >>
+  `reachable_fcg_acyclic unit.cu_context (fcg_analyze unit.cu_context)` by
+    fs[lowering_context_ok_def] >>
+  qabbrev_tac `entry = if deploy then "__deploy" else "__entry"` >>
+  qexists_tac `\name. THE (list_index name (fcg_postorder (fcg_analyze unit.cu_context) entry))` >>
+  simp[fn_directly_calls_scan, reachable_ctx_def] >>
+  rpt strip_tac >>
+  `MEM func unit.cu_context.ctx_functions /\ func.fn_name = caller /\
+   fcg_is_reachable (fcg_analyze unit.cu_context) caller` by
+    (drule_then assume_tac lookup_function_MEM >>
+     drule_then assume_tac lookup_function_name >> gvs[MEM_FILTER]) >>
+  `fn_directly_calls unit.cu_context caller callee` by
+    (simp[fn_directly_calls_scan] >>
+     metis_tac[ctx_wf_lookup_function_self]) >>
+  mp_tac (Q.INST [`ctx` |-> `unit.cu_context`, `fcg` |-> `fcg_analyze unit.cu_context`]
+    reachable_fcg_acyclic_direct_edge_rank) >> simp[] >>
+  strip_tac >> simp[]
 QED
 
 (* The lowered_unit_var_names conclusion covers all operands of the
