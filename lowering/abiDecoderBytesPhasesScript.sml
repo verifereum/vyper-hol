@@ -109,13 +109,43 @@ Theorem abi_decode_bytes_position_shape:
   EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode /\
     ~is_alloca_op i.inst_opcode) (emitted_insts st st')
 Proof
-  strip_tac >> gvs[abi_decode_source_opcode_def] >>
-  qpat_x_assum `compile_abi_decode_to_buf _ _ _ _ _ _ _ = _` mp_tac >>
-  Cases_on `hi = Lit 0w` >> Cases_on `base_op = Lit 0w` >>
-  gvs[compile_abi_decode_to_buf_def, compile_abi_dec_addr_def,
-      compile_abi_decode_range_check_def, compile_abi_decode_end_check_def,
-      comp_bind_def, comp_ignore_bind_def, comp_return_def,
-      emit_op_def, emit_void_def, fresh_var_def, fresh_id_def, emit_def] >>
+  strip_tac >>
+  `!opc ops st. emit_op opc ops st =
+      (Var ("%" ++ toString st.cs_next_var),
+       st with <|cs_next_id := st.cs_next_id + 1;
+                 cs_next_var := st.cs_next_var + 1;
+                 cs_current_insts := st.cs_current_insts ++
+                   [mk_inst st.cs_next_id opc ops ["%" ++ toString st.cs_next_var]]|>)` by
+    simp[emit_op_def, comp_bind_def, comp_ignore_bind_def, comp_return_def,
+         fresh_id_def, fresh_var_def, emit_def] >>
+  `!opc ops st. emit_void opc ops st =
+      ((), st with <|cs_next_id := st.cs_next_id + 1;
+                     cs_current_insts := st.cs_current_insts ++
+                       [mk_inst st.cs_next_id opc ops []]|>)` by
+    simp[emit_void_def, comp_bind_def, fresh_id_def, emit_def] >>
+  Cases_on `opc = MLOAD`
+  >| [qpat_x_assum `compile_abi_decode_to_buf _ _ _ _ _ _ _ = _` mp_tac >>
+      simp[abi_decode_bytes_memory_phases] >>
+      Cases_on `hi = Lit 0w` >> Cases_on `base_op = Lit 0w` >>
+      simp[abi_decode_count_guard_def, compile_abi_dec_addr_def,
+           abi_decode_bytes_end_guard_def, abi_decode_bytes_end_def,
+           abi_decode_le_guard_def, abi_decode_bytes_memory_tail_def] >>
+      simp[comp_bind_def, comp_ignore_bind_def, comp_return_def],
+      `opc <> INVOKE /\ ~is_terminator opc /\ ~is_alloca_op opc /\
+       abi_decode_copy_opcode opc <> INVOKE /\
+       ~is_terminator (abi_decode_copy_opcode opc) /\
+       ~is_alloca_op (abi_decode_copy_opcode opc)` by
+        (qpat_assum `abi_decode_source_opcode opc` mp_tac >>
+         simp[NoAsms, abi_decode_source_opcode_def, abi_decode_copy_opcode_def,
+              is_terminator_def, is_alloca_op_def, DISJ_IMP_THM]) >>
+      qpat_x_assum `compile_abi_decode_to_buf _ _ _ _ _ _ _ = _` mp_tac >>
+      simp[abi_decode_bytes_position_phases] >>
+      Cases_on `hi = Lit 0w` >> Cases_on `base_op = Lit 0w` >>
+      simp[abi_decode_bytes_head_def, compile_abi_dec_addr_def, abi_decode_count_guard_def,
+           abi_decode_bytes_payload_guard_def, compile_abi_decode_range_check_def] >>
+      simp[comp_bind_def, comp_ignore_bind_def, comp_return_def]] >>
+  qpat_x_assum `!opc ops st. emit_op opc ops st = _` kall_tac >>
+  qpat_x_assum `!opc ops st. emit_void opc ops st = _` kall_tac >>
   strip_tac >> gvs[inst_extends_def, emitted_insts_def, IS_PREFIX_APPEND] >>
   pure_rewrite_tac [GSYM APPEND_ASSOC, APPEND] >>
   gvs[DROP_LENGTH_APPEND, is_terminator_def, is_alloca_op_def, mk_inst_def]
