@@ -161,7 +161,6 @@ Theorem single_pred_prefix_frame_sim_reloc:
   !ctx cp lo o2pc prog liveness dfg cfg ch growth spill_base lbl_ctr fn bb
    pred ps_l h promised ps base vs as s_phi clean_ops ps2 phis body ops ps3
    r ra rest mem0.
-    o2pc = build_offset_to_pc prog /\
     liveness = liveness_analyze fn /\ dfg = dfg_build_function fn /\
     cfg = cfg_analyze fn /\
     codegen_ready_fn fn /\ retpc_shape_ok fn /\ opaque_use_ok fn /\
@@ -237,7 +236,8 @@ Proof
          off < dimword (:256)` by
     (rpt strip_tac >> qpat_x_assum `!off. MEM _ (_ ++ _) \/ _ ==> _` irule >>
      simp[]) >>
-  drule_all clean_stack_plan_frame_sim_reloc >> strip_tac >>
+  drule_all clean_stack_plan_frame_sim_reloc >>
+  disch_then (qspec_then `o2pc` strip_assume_tac) >>
   `EVERY plan_admin_op clean_ops` by metis_tac[clean_stack_plan_admin] >>
   `create_safe_prefix lo o2pc prog n as` by
     (irule plan_admin_create_safe_prefix >>
@@ -265,7 +265,8 @@ Resume single_pred_prefix_frame_sim_reloc[phis]:
   qpat_x_assum `asm_block_at _ (_ + _) _` mp_tac >>
   qpat_x_assum `as2.as_pc = _` (fn th => SUBST1_TAC (SYM th) >> assume_tac th) >>
   strip_tac >>
-  drule_all phi_prefix_hits_frame_sim_reloc >> strip_tac >>
+  drule_all phi_prefix_hits_frame_sim_reloc >>
+  disch_then (qspec_then `o2pc` strip_assume_tac) >>
   `create_safe_prefix lo o2pc prog (n + n') as` by
     (MATCH_MP_TAC (Q.SPECL [`n`, `n'`, `as`, `as2`]
        create_safe_prefix_compose) >>

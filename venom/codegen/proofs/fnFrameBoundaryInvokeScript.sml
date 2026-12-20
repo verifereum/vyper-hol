@@ -232,6 +232,18 @@ Proof
   simp[invoke_label_free_one_input] >> pairarg_tac >> simp[]
 QED
 
+Theorem invoke_compute_operands_from_args:
+  inst.inst_opcode = INVOKE /\ inst.inst_operands = Label nm :: arg_ops /\
+  EVERY (\op. ~is_label_operand op) arg_ops ==>
+  compute_operands inst = arg_ops
+Proof
+  strip_tac >>
+  simp[compute_operands_def, get_non_label_operands_def, is_label_operand_def] >>
+  gvs[listTheory.FILTER_EQ_ID, EVERY_MEM, is_label_operand_def] >>
+  rpt strip_tac >> Cases_on `op` >> simp[] >>
+  metis_tac[stackPlanTypesTheory.is_label_operand_def]
+QED
+
 Theorem invoke_compute_operands:
   unit_shape_ok unit /\ MEM fn unit.cu_context.ctx_functions /\
   MEM inst (fn_insts fn) /\ inst.inst_opcode = INVOKE /\
@@ -242,11 +254,8 @@ Proof
   `label_positions_ok inst` by
     (gvs[unit_shape_ok_def, fn_shape_ok_def, inst_shape_ok_def, EVERY_MEM] >>
      metis_tac[]) >>
-  gvs[label_positions_ok_def] >>
-  simp[compute_operands_def, get_non_label_operands_def, is_label_operand_def] >>
-  gvs[listTheory.FILTER_EQ_ID, EVERY_MEM, is_label_operand_def] >>
-  rpt strip_tac >> Cases_on `op` >> simp[] >>
-  metis_tac[stackPlanTypesTheory.is_label_operand_def]
+  `EVERY (\op. ~is_label_operand op) arg_ops` by gvs[label_positions_ok_def] >>
+  simp[] >> metis_tac[invoke_compute_operands_from_args]
 QED
 
 Theorem invoke_arguments_not_retpc:

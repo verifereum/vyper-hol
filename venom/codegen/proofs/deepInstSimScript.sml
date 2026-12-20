@@ -854,7 +854,6 @@ QED
 Theorem assign_inst_ok_sim_marked_count_reloc:
   !fuel ctx lo o2pc prog liveness dfg cfg fn inst next_liveness is_halting
    next_is_term bb_label base ps vs as ops ps' initial_fmp.
-    o2pc = build_offset_to_pc prog /\
     inst.inst_opcode = ASSIGN /\ inst.inst_opcode <> INVOKE /\ inst.inst_opcode <> GAS /\
     (ef_read0 inst.inst_opcode ==> inst.inst_operands = []) /\
     EVERY (\(off,len). len = 0 \/ off + len <= ps'.ps_alloc.sa_spill_base \/
@@ -907,7 +906,6 @@ Theorem assign_inst_ok_sim_marked_count_reloc:
         (inst_create_size_ok inst vs ==> create_safe_prefix lo o2pc prog n as)
 Proof
   rpt gen_tac >> strip_tac >> qx_gen_tac `vs'` >> strip_tac >>
-  qpat_x_assum `o2pc = _` kall_tac >>
   drule_all step_inst_assign_ok >> strip_tac >>
   Cases_on `emit_input_plan ASSIGN [op] next_liveness ps` >>
   rename1 `emit_input_plan ASSIGN [op] next_liveness ps = (iops, ps1)` >>
@@ -1248,7 +1246,6 @@ QED
 Theorem log_inst_ok_sim_marked_count_reloc:
   !fuel ctx lo o2pc prog liveness dfg cfg fn inst next_liveness is_halting
    next_is_term bb_label base ps vs as ops ps' initial_fmp.
-    o2pc = build_offset_to_pc prog /\
     inst.inst_opcode = LOG /\ inst.inst_opcode <> INVOKE /\ inst.inst_opcode <> GAS /\
     (ef_read0 inst.inst_opcode ==> inst.inst_operands = []) /\
     EVERY (\(off,len). len = 0 \/ off + len <= ps'.ps_alloc.sa_spill_base \/
@@ -1301,7 +1298,6 @@ Theorem log_inst_ok_sim_marked_count_reloc:
         (inst_create_size_ok inst vs ==> create_safe_prefix lo o2pc prog n as)
 Proof
   rpt gen_tac >> strip_tac >> gen_tac >> strip_tac >>
-  qpat_x_assum `o2pc = _` kall_tac >>
   drule_all step_inst_log_ok >> strip_tac >>
   drule_all log_inst_plan_decompose >> strip_tac >>
   `EVERY plan_admin_op (input_ops ++ reorder_ops)` by
@@ -1593,7 +1589,6 @@ QED
 Theorem assert_inst_ok_sim_marked_count_reloc:
   !fuel ctx lo o2pc prog liveness dfg cfg fn inst next_liveness is_halting
    next_is_term bb_label base ps vs as ops ps' initial_fmp.
-    o2pc = build_offset_to_pc prog /\
     inst.inst_opcode = ASSERT /\ inst.inst_opcode <> INVOKE /\ inst.inst_opcode <> GAS /\
     (ef_read0 inst.inst_opcode ==> inst.inst_operands = []) /\
     EVERY (\(off,len). len = 0 \/ off + len <= ps'.ps_alloc.sa_spill_base \/
@@ -1646,7 +1641,6 @@ Theorem assert_inst_ok_sim_marked_count_reloc:
         (inst_create_size_ok inst vs ==> create_safe_prefix lo o2pc prog n as)
 Proof
   rpt gen_tac >> strip_tac >> gen_tac >> strip_tac >>
-  qpat_x_assum `o2pc = _` kall_tac >>
   drule_at (Pat `step_inst _ _ _ _ = OK _`) step_inst_assert_ok >>
   simp[] >> strip_tac >>
   drule_all assert_plan_decompose >> strip_tac >> gvs[] >>
@@ -1703,7 +1697,6 @@ Finalise assert_inst_ok_sim_marked_count
 Theorem assert_inst_ok_sim_marked_reloc:
   !fuel ctx lo o2pc prog liveness dfg cfg fn inst next_liveness is_halting
    next_is_term bb_label base ps vs as ops ps' initial_fmp.
-    o2pc = build_offset_to_pc prog /\
     inst.inst_opcode = ASSERT /\ inst.inst_opcode <> INVOKE /\ inst.inst_opcode <> GAS /\
     (ef_read0 inst.inst_opcode ==> inst.inst_operands = []) /\
     EVERY (\(off,len). len = 0 \/ off + len <= ps'.ps_alloc.sa_spill_base \/
@@ -1931,7 +1924,6 @@ QED
 Theorem assert_unreachable_inst_ok_sim_marked_count_reloc:
   !fuel ctx lo o2pc prog liveness dfg cfg fn inst next_liveness is_halting
    next_is_term bb_label base ps vs as ops ps' initial_fmp.
-    o2pc = build_offset_to_pc prog /\
     inst.inst_opcode = ASSERT_UNREACHABLE /\ inst.inst_opcode <> INVOKE /\ inst.inst_opcode <> GAS /\
     (ef_read0 inst.inst_opcode ==> inst.inst_operands = []) /\
     EVERY (\(off,len). len = 0 \/ off + len <= ps'.ps_alloc.sa_spill_base \/
@@ -1984,7 +1976,6 @@ Theorem assert_unreachable_inst_ok_sim_marked_count_reloc:
         (inst_create_size_ok inst vs ==> create_safe_prefix lo o2pc prog n as)
 Proof
   rpt gen_tac >> strip_tac >> gen_tac >> strip_tac >>
-  qpat_x_assum `o2pc = _` kall_tac >>
   drule_at (Pat `step_inst _ _ _ _ = OK _`) step_inst_assert_ok >>
   simp[] >> strip_tac >>
   drule_all assert_unreachable_plan_decompose >> strip_tac >> gvs[] >>
@@ -2325,7 +2316,6 @@ QED
 Theorem phi_inst_ok_sim_marked_count_reloc:
   !fuel ctx lo o2pc prog liveness dfg cfg fn inst next_liveness is_halting
    next_is_term bb_label base ps vs as ops ps' initial_fmp.
-    o2pc = build_offset_to_pc prog /\
     inst.inst_opcode = PHI /\ inst.inst_opcode <> INVOKE /\ inst.inst_opcode <> GAS /\
     (ef_read0 inst.inst_opcode ==> inst.inst_operands = []) /\
     EVERY (\(off,len). len = 0 \/ off + len <= ps'.ps_alloc.sa_spill_base \/
@@ -2378,7 +2368,6 @@ Theorem phi_inst_ok_sim_marked_count_reloc:
         (inst_create_size_ok inst vs ==> create_safe_prefix lo o2pc prog n as)
 Proof
   rpt gen_tac >> strip_tac >> gen_tac >> strip_tac >>
-  qpat_x_assum `o2pc = _` kall_tac >>
   `spill_alloc_layout_wf ps.ps_alloc ps.ps_spilled` by
     fs[generated_plan_state_wf_marked_def] >>
   qpat_x_assum `generate_inst_plan _ _ _ _ _ _ _ _ _ _ = _` mp_tac >>
@@ -2850,7 +2839,6 @@ QED
 Theorem initial_fmp_inst_ok_sim_marked_count_reloc:
   !fuel ctx lo o2pc prog liveness dfg cfg fn inst next_liveness is_halting
    next_is_term bb_label base ps vs as ops ps' initial_fmp.
-    o2pc = build_offset_to_pc prog /\
     inst.inst_opcode = INITIAL_FMP /\ inst.inst_opcode <> INVOKE /\ inst.inst_opcode <> GAS /\
     (ef_read0 inst.inst_opcode ==> inst.inst_operands = []) /\
     EVERY (\(off,len). len = 0 \/ off + len <= ps'.ps_alloc.sa_spill_base \/
@@ -2905,7 +2893,6 @@ Theorem initial_fmp_inst_ok_sim_marked_count_reloc:
         (inst_create_size_ok inst vs ==> create_safe_prefix lo o2pc prog n as)
 Proof
   rpt strip_tac >>
-  qpat_x_assum `o2pc = build_offset_to_pc _` kall_tac >>
   qpat_x_assum `generate_inst_plan _ _ _ _ _ _ _ _ _ _ = _` mp_tac >>
   simp[Once generate_inst_plan_def, is_param_opcode_def] >> strip_tac >>
   `!n. n <= LENGTH (execute_plan initial_fmp ops) ==>
@@ -3345,7 +3332,6 @@ QED
 Theorem bump_inst_ok_sim_marked_count_reloc:
   !fuel ctx lo o2pc prog liveness dfg cfg fn inst next_liveness is_halting
    next_is_term bb_label base ps vs as ops ps' initial_fmp.
-    o2pc = build_offset_to_pc prog /\
     inst.inst_opcode = BUMP /\ inst.inst_opcode <> INVOKE /\ inst.inst_opcode <> GAS /\
     (ef_read0 inst.inst_opcode ==> inst.inst_operands = []) /\
     EVERY (\(off,len). len = 0 \/ off + len <= ps'.ps_alloc.sa_spill_base \/
@@ -3399,7 +3385,6 @@ Theorem bump_inst_ok_sim_marked_count_reloc:
         (inst_create_size_ok inst vs ==> create_safe_prefix lo o2pc prog n as)
 Proof
   rpt gen_tac >> strip_tac >> gen_tac >> strip_tac >>
-  qpat_x_assum `o2pc = _` kall_tac >>
   qpat_x_assum `generate_inst_plan _ _ _ _ _ _ _ _ _ _ = _` mp_tac >>
   simp[Once generate_inst_plan_def, is_param_opcode_def] >> strip_tac >>
   gvs[is_param_opcode_def] >>
@@ -3847,7 +3832,6 @@ QED
 Theorem istore_inst_ok_sim_marked_count_reloc:
   !fuel ctx lo o2pc prog liveness dfg cfg fn inst next_liveness is_halting
    next_is_term bb_label base ps vs as ops ps' initial_fmp.
-    o2pc = build_offset_to_pc prog /\
     inst.inst_opcode = ISTORE /\ inst.inst_opcode <> INVOKE /\ inst.inst_opcode <> GAS /\
     (ef_read0 inst.inst_opcode ==> inst.inst_operands = []) /\
     EVERY (\(off,len). len = 0 \/ off + len <= ps'.ps_alloc.sa_spill_base \/
@@ -3901,7 +3885,6 @@ Theorem istore_inst_ok_sim_marked_count_reloc:
         (inst_create_size_ok inst vs ==> create_safe_prefix lo o2pc prog n as)
 Proof
   rpt gen_tac >> strip_tac >> gen_tac >> strip_tac >>
-  qpat_x_assum `o2pc = _` kall_tac >>
   qpat_x_assum `generate_inst_plan _ _ _ _ _ _ _ _ _ _ = _` mp_tac >>
   simp[Once generate_inst_plan_def, is_param_opcode_def] >> strip_tac >>
   gvs[venom_to_evm_name_def, is_pre_codegen_opcode_def,
@@ -4223,11 +4206,73 @@ fun ok_case_lemma_tac th =
   impl_tac >- ASM_REWRITE_TAC[] >>
   disch_then (qspec_then `vs'` mp_tac) >> ASM_REWRITE_TAC[];
 
+Theorem offset_inst_ok_count[local]:
+  inst.inst_opcode = OFFSET /\ inst_wf inst /\
+  (!l. MEM (Label l) (compute_operands inst) ==> IS_SOME (FLOOKUP lo l)) /\
+  (!op. MEM op (compute_operands inst) ==> eval_operand op vs = operand_val vs lo op) /\
+  EVERY (\op. EVERY (\out. case op of Var x => x <> out | _ => T)
+    inst.inst_outputs) ps.ps_stack /\
+  (!op. op IN FDOM ps.ps_spilled ==> EVERY
+    (\out. case op of Var x => x <> out | _ => T) inst.inst_outputs) /\
+  venom_asm_rel lo ps vs as /\
+  generate_offset_plan inst ps = (ops,ps') /\
+  asm_block_at prog as.as_pc (execute_plan initial_fmp ops) /\
+  step_inst fuel ctx inst vs = OK vs' ==>
+  ?n as'. asm_steps lo o2pc prog n as = AsmOK as' /\
+    venom_asm_rel lo ps' vs' as' /\
+    as'.as_pc = as.as_pc + LENGTH (execute_plan initial_fmp ops) /\
+    n = LENGTH (execute_plan initial_fmp ops) /\
+    create_safe_prefix lo o2pc prog n as
+Proof
+  strip_tac >> drule_all inst_wf_offset_shape >> strip_tac >> gvs[] >>
+  qpat_x_assum `generate_offset_plan _ _ = _` mp_tac >>
+  simp[generate_offset_plan_def] >> strip_tac >> gvs[] >>
+  qpat_x_assum `step_inst _ _ _ _ = _` mp_tac >>
+  simp[step_inst_non_invoke, step_inst_base_def, exec_pure2_def,
+       eval_operand_def] >>
+  strip_tac >> gvs[] >>
+  `?off. FLOOKUP lo lbl = SOME off` by
+    (Cases_on `FLOOKUP lo lbl` >> gvs[compute_operands_def]) >>
+  `FLOOKUP vs.vs_labels lbl = SOME (n2w off)` by
+    (qpat_x_assum `!op. MEM op (compute_operands inst) ==> _`
+       (qspec_then `Label lbl` mp_tac) >>
+     simp[compute_operands_def, eval_operand_def, operand_val_def]) >>
+  gvs[] >>
+  `v + n2w off = n2w (off + w2n v)` by
+    simp[wordsTheory.word_add_def, arithmeticTheory.ADD_COMM] >>
+  `~MEM (Var out) ps.ps_stack` by
+    (strip_tac >>
+     qpat_x_assum `EVERY _ ps.ps_stack`
+       (fn th => mp_tac (REWRITE_RULE [EVERY_MEM] th)) >>
+     disch_then (qspec_then `Var out` mp_tac) >> gvs[]) >>
+  `Var out NOTIN FDOM ps.ps_spilled` by
+    (strip_tac >>
+     qpat_x_assum `!op. op IN FDOM _ ==> _`
+       (qspec_then `Var out` mp_tac) >> simp[]) >>
+  qspecl_then [`lo`, `o2pc`, `prog`, `ps`, `vs`, `as`, `lbl`,
+               `w2n v`, `off`] mp_tac simple_op_push_ofst >>
+  (impl_tac >-
+    (ASM_REWRITE_TAC[] >>
+     qpat_x_assum `asm_block_at _ _ (execute_plan _ _)` mp_tac >>
+     simp[execute_plan_def, exec_stack_op_def])) >>
+  strip_tac >>
+  `venom_asm_rel lo
+      (ps with ps_stack := stack_push (Var out) ps.ps_stack)
+      (update_var out (v + n2w off) vs) st'` by
+    (simp[stack_push_def] >>
+     irule venom_asm_rel_push_lit_as_fresh_var >>
+     ASM_REWRITE_TAC[]) >>
+  qexists_tac `st'` >> ASM_REWRITE_TAC[] >>
+  simp[execute_plan_def, exec_stack_op_def] >>
+  irule asm_block_create_safe_prefix >>
+  qexists_tac `[AsmPushOfst lbl (w2n v)]` >>
+  gvs[execute_plan_def, exec_stack_op_def, create_safe_def]
+QED
+
 Theorem gen_inst_ok_sim_marked_reloc:
   !fuel ctx lo o2pc prog
    liveness dfg cfg fn inst next_liveness is_halting
    next_is_term bb_label base ps vs as ops ps' initial_fmp.
-    o2pc = build_offset_to_pc prog /\
     inst.inst_opcode <> INVOKE /\
     (* GAS readings are opaque at this level: venom_asm_rel deliberately does
        not relate them to Venom's GAS value.  The frame-aware invariant owns
@@ -4358,8 +4403,6 @@ Proof
   >- (ok_case_lemma_tac bump_inst_ok_sim_marked_count_reloc >> metis_tac[LESS_EQ_REFL]) >>
   Cases_on `inst.inst_opcode = ISTORE`
   >- (ok_case_lemma_tac istore_inst_ok_sim_marked_count_reloc >> metis_tac[LESS_EQ_REFL]) >>
-  (* Do not substitute concrete maps into the preserved map-parametric proofs. *)
-  qpat_x_assum `o2pc = build_offset_to_pc prog` kall_tac >>
   (* Dispatch on generate_inst_plan cases *)
   qpat_x_assum `generate_inst_plan _ _ _ _ _ _ _ _ _ _ = _` mp_tac >>
   simp[Once generate_inst_plan_def, is_param_opcode_def] >>
@@ -4395,49 +4438,9 @@ Proof
 QED
 
 Resume gen_inst_ok_sim_marked_reloc[offset]:
-  drule_all inst_wf_offset_shape >> strip_tac >> gvs[] >>
-  qpat_x_assum `generate_offset_plan _ _ = _` mp_tac >>
-  simp[generate_offset_plan_def] >> strip_tac >> gvs[] >>
-  qpat_x_assum `step_inst _ _ _ _ = _` mp_tac >>
-  simp[step_inst_non_invoke, step_inst_base_def, exec_pure2_def,
-       eval_operand_def] >>
-  strip_tac >> gvs[] >>
-  `?off. FLOOKUP lo lbl = SOME off` by
-    (Cases_on `FLOOKUP lo lbl` >> gvs[compute_operands_def]) >>
-  `FLOOKUP vs.vs_labels lbl = SOME (n2w off)` by
-    (qpat_x_assum `!op. MEM op (compute_operands inst) ==> _`
-       (qspec_then `Label lbl` mp_tac) >>
-     simp[compute_operands_def, eval_operand_def, operand_val_def]) >>
-  gvs[] >>
-  `v + n2w off = n2w (off + w2n v)` by
-    simp[wordsTheory.word_add_def, arithmeticTheory.ADD_COMM] >>
-  `~MEM (Var out) ps.ps_stack` by
-    (strip_tac >>
-     qpat_x_assum `EVERY _ ps.ps_stack`
-       (fn th => mp_tac (REWRITE_RULE [EVERY_MEM] th)) >>
-     disch_then (qspec_then `Var out` mp_tac) >> gvs[]) >>
-  `Var out NOTIN FDOM ps.ps_spilled` by
-    (strip_tac >>
-     qpat_x_assum `!op. op IN FDOM _ ==> _`
-       (qspec_then `Var out` mp_tac) >> simp[]) >>
-  qspecl_then [`lo`, `o2pc`, `prog`, `ps`, `vs`, `as`, `lbl`,
-               `w2n v`, `off`] mp_tac simple_op_push_ofst >>
-  (impl_tac >-
-    (ASM_REWRITE_TAC[] >>
-     qpat_x_assum `asm_block_at _ _ (execute_plan _ _)` mp_tac >>
-     simp[execute_plan_def, exec_stack_op_def])) >>
-  strip_tac >>
-  `venom_asm_rel lo
-      (ps with ps_stack := stack_push (Var out) ps.ps_stack)
-      (update_var out (v + n2w off) vs) st'` by
-    (simp[stack_push_def] >>
-     irule venom_asm_rel_push_lit_as_fresh_var >>
-     ASM_REWRITE_TAC[]) >>
-  qexistsl [`1`, `st'`] >> ASM_REWRITE_TAC[] >>
-  simp[execute_plan_def, exec_stack_op_def] >> strip_tac >>
-  irule asm_block_create_safe_prefix >>
-  qexists_tac `[AsmPushOfst lbl (w2n v)]` >>
-  gvs[execute_plan_def, exec_stack_op_def, create_safe_def]
+  drule_all offset_inst_ok_count >>
+  disch_then (qspec_then `o2pc` strip_assume_tac) >>
+  qexistsl_tac [`n`, `as'`] >> simp[]
 QED
 
 Resume gen_inst_ok_sim_marked_reloc[param]:
@@ -4594,10 +4597,8 @@ QED
 Theorem gen_inst_ok_sim_marked_count_reloc:
   !fuel ctx lo o2pc prog liveness dfg cfg fn inst next_liveness is_halting
    next_is_term bb_label base ps vs as ops ps' initial_fmp.
-    o2pc = build_offset_to_pc prog /\
     inst.inst_opcode <> INVOKE /\ inst.inst_opcode <> GAS /\
     ~is_terminator inst.inst_opcode /\ ~is_param_opcode inst.inst_opcode /\
-    fn_shape_ok fn /\
     (ef_read0 inst.inst_opcode ==> inst.inst_operands = []) /\
     EVERY (\(off,len). len = 0 \/ off + len <= ps'.ps_alloc.sa_spill_base \/
       ps'.ps_alloc.sa_next_offset <= off \/
@@ -4674,9 +4675,12 @@ Proof
   >- (ok_case_lemma_tac bump_inst_ok_sim_marked_count_reloc >> simp[] >> metis_tac[]) >>
   Cases_on `inst.inst_opcode = ISTORE`
   >- (ok_case_lemma_tac istore_inst_ok_sim_marked_count_reloc >> simp[] >> metis_tac[]) >>
-  `inst.inst_opcode <> OFFSET` by
-    (gvs[fn_shape_ok_def, EVERY_MEM] >>
-     first_x_assum drule >> simp[inst_shape_ok_def]) >>
+  Cases_on `inst.inst_opcode = OFFSET`
+  >- (qpat_x_assum `generate_inst_plan _ _ _ _ _ _ _ _ _ _ = _` mp_tac >>
+      simp[Once generate_inst_plan_def] >> strip_tac >>
+      drule_all offset_inst_ok_count >>
+      disch_then (qspec_then `o2pc` strip_assume_tac) >>
+      qexists_tac `as'` >> gvs[]) >>
   Cases_on `venom_to_evm_name inst.inst_opcode`
   >- suspend "none" >>
   drule_all regular_dispatch_ok_count >> simp[] >> metis_tac[]

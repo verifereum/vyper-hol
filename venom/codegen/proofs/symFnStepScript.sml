@@ -459,14 +459,14 @@ Proof
 QED
 
 (* General symbolic simulation over agreeing code labels and fixed code bytes. *)
-Theorem sym_fn_sims_all_own:
-  !allow_own fuel.
-    gen_fn_sim_at_reloc F NONE fuel /\
-    gen_fn_frame_sim_at_reloc F NONE fuel /\
-    sym_fn_sim_at_own allow_own fuel /\
-    sym_fn_frame_sim_at_own allow_own fuel
+Theorem sym_fn_sims_all_own_at:
+  !sh allow_own fuel.
+    gen_fn_sim_at_reloc sh F NONE fuel /\
+    gen_fn_frame_sim_at_reloc sh F NONE fuel /\
+    sym_fn_sim_at_own sh allow_own fuel /\
+    sym_fn_frame_sim_at_own sh allow_own fuel
 Proof
-  gen_tac >> rewrite_tac[GSYM gen_fn_sim_at_simple_reloc_def,
+  ntac 2 gen_tac >> rewrite_tac[GSYM gen_fn_sim_at_simple_reloc_def,
                         GSYM gen_fn_frame_sim_at_simple_reloc_def] >>
   Induct
   >- (simp[gen_fn_sim_at_simple_reloc_def, gen_fn_frame_sim_at_simple_reloc_def,
@@ -474,7 +474,17 @@ Proof
            sym_fn_sim_at_own_def, sym_fn_frame_sim_at_own_def] >>
       rpt strip_tac >> gvs[Once run_blocks_def]) >>
   metis_tac[fn_entry_block_step_reloc, fn_block_frame_step_reloc,
-            sym_fn_entry_block_step_own, sym_fn_block_frame_step_own]
+            sym_fn_entry_block_step_own_at, sym_fn_block_frame_step_own_at]
+QED
+
+Theorem sym_fn_sims_all_own:
+  !allow_own fuel.
+    gen_fn_sim_at_reloc ShapeO1 F NONE fuel /\
+    gen_fn_frame_sim_at_reloc ShapeO1 F NONE fuel /\
+    sym_fn_sim_at_own ShapeO1 allow_own fuel /\
+    sym_fn_frame_sim_at_own ShapeO1 allow_own fuel
+Proof
+  metis_tac[sym_fn_sims_all_own_at]
 QED
 
 Theorem sym_fn_sims_all:

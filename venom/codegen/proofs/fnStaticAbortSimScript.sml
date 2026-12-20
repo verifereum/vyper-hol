@@ -3,20 +3,20 @@ Ancestors
   staticAbortDefs fnBlockPlanStatic fnPlanPrefix contextCodegenRel
   codegen unitShapeDefs stackPlanGen stackPlanTypes planExec asmSem asmIR
   symbolResolve list staticAbortPrefix fnBlockBodyHelpers fnPlanLineage
-  staticAbortTrace venomInst
+  staticAbortTrace venomInst o2UnitShapeDefs o2UnitShapeProps codeJumpMap
 
 (* Only planner provenance and concrete stack shape survive memory overlap.
    Operand labels must resolve: an unknown label is an assembly error,
    rather than an EVM exception. ASSERT may revert before the static write,
    so this companion does not assert a matching source abort constructor. *)
 Theorem generated_lineage_static_abort_prefix_reloc:
-  !rpolicy unit cp prog lo fn r lv dfg cfg ch growth base ctr fn_ops ps_end
+  !sh rpolicy unit cp prog lo o2pc fn r lv dfg cfg ch growth base ctr fn_ops ps_end
     lbl bb ps_l ps_dfs ps_dfs_after h promised block_ops ps_after
     i j ps ops ps' ast top rest.
     generate_context_plan unit.cu_context = SOME cp /\
     codegen_assembly rpolicy unit = SOME prog /\
-    code_labels_agree prog lo /\
-    unit_shape_ok unit /\ context_plan_layout_wf cp /\
+    code_jump_map_ok prog lo o2pc /\
+    unit_shape_ok_at sh unit /\ context_plan_layout_wf cp /\
     codegen_ready unit.cu_context /\ ctx_wf unit.cu_context /\
     fmp_lowered_context_wf unit.cu_context /\
     reachable_call_graph_acyclic unit.cu_context /\
@@ -56,14 +56,14 @@ Theorem generated_lineage_static_abort_prefix_reloc:
     ==>
     ?n out.
       n <= LENGTH (execute_plan cp.cp_initial_fmp ops) + 4 /\
-      (asm_steps lo (build_offset_to_pc prog)
+      (asm_steps lo o2pc
          prog n ast = AsmFault out \/
-       asm_steps lo (build_offset_to_pc prog)
+       asm_steps lo o2pc
          prog n ast = AsmRevert out) /\
       out.as_requests = ast.as_requests /\ out.as_returndata = [] /\
       !k mid.
         k < n /\
-        asm_steps lo (build_offset_to_pc prog)
+        asm_steps lo o2pc
           prog k ast = AsmOK mid ==>
         mid.as_requests = ast.as_requests /\ static_abort_safe_at prog mid
 Proof
@@ -74,8 +74,11 @@ Proof
     (fs[lookup_block_def] >> drule stackPlanGenTheory.FIND_SOME_MEM >> simp[]) >>
   `EVERY codegen_ready_inst bb.bb_instructions` by
     (fs[codegen_ready_fn_def, EVERY_MEM] >> metis_tac[]) >>
-  `EVERY inst_shape_ok bb.bb_instructions` by
-    (fs[unit_shape_ok_def, EVERY_MEM, fn_shape_ok_def] >>
+  `fn_shape_ok_at sh fn` by
+    (Cases_on `sh` >> fs[unit_shape_ok_at_def, unit_shape_ok_def, EVERY_MEM] >>
+     metis_tac[]) >>
+  `EVERY (inst_shape_ok_at sh) bb.bb_instructions` by
+    (fs[fn_shape_ok_at_components, EVERY_MEM] >>
      metis_tac[MEM_fn_insts_blocks, fn_insts_def]) >>
   `non_param_insts bb =
      DROP (LENGTH (get_params bb.bb_instructions)) bb.bb_instructions` by
@@ -85,7 +88,7 @@ Proof
   rename1 `generate_context_plan _ = SOME cplan` >>
   `?n out. n <= LENGTH (execute_plan cplan.cp_initial_fmp ops) + 4 /\
     static_abort_exception lo
-      (build_offset_to_pc prog) prog n ast out` suffices_by
+      o2pc prog n ast out` suffices_by
     simp[static_abort_exception_def, static_abort_trace_def] >>
   gvs[] >> irule static_abort_block_prefix_reloc >>
   simp[] >> conj_tac >- metis_tac[] >>
