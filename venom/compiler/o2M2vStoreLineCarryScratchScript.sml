@@ -866,6 +866,235 @@ Proof
   qexistsl_tac [`(wk,i')`,`inst'`,`ops'`,`n`] >> simp[]
 QED
 *)
+Theorem m2v_mssa_noncopy_origin[local]:
+  mssa_inst_origin orig fn dst /\
+  dst.inst_opcode <> NOP /\ dst.inst_opcode <> PHI /\ dst.inst_opcode <> ASSIGN ==>
+  ?src. MEM src (fn_insts fn) /\ src.inst_id = dst.inst_id /\
+    src.inst_opcode = dst.inst_opcode /\
+    src.inst_outputs = MAP orig dst.inst_outputs /\
+    src.inst_operands = MAP (\op. case op of Var u => Var (orig u) | _ => op)
+                          dst.inst_operands
+Proof
+  rw[mssa_inst_origin_def] >> metis_tac[]
+QED
+
+Theorem m2v_mssa_addr_back_row[local]:
+  (!i. MEM i (fn_insts fn') ==> mssa_inst_origin orig fn i) /\
+  EVERY (\i. i.inst_opcode <> PHI) (fn_insts fn) /\
+  m2v_addr_member 2 fn' ao v ==>
+  m2v_addr_member 1 fn (orig ao) (orig v)
+Proof
+  metis_tac[m2v_mssa_addr_back, m2v_addr_member_row_down]
+QED
+
+Theorem m2v_mssa_guard_back[local]:
+  current_wf_phi_context s fn renamed s' A H events /\
+  entry_block fn = SOME eb /\ fn'.fn_blocks = MAP make_ssa_order_block renamed /\
+  (!i. MEM i (fn_insts fn') ==> mssa_inst_origin orig fn i) /\
+  EVERY (\i. i.inst_opcode <> PHI) (fn_insts fn) /\
+  MEM a' (fn_insts fn') /\ a'.inst_opcode = ALLOCA /\
+  a'.inst_outputs = [ao'] /\ a'.inst_operands = [Lit (32w : bytes32)] /\
+  (?st' v x. MEM st' (fn_insts fn') /\ st'.inst_opcode = MSTORE /\
+     st'.inst_operands = [Var v; x] /\ m2v_addr_member 2 fn' ao' v) ==>
+  ?a ta. MEM a (fn_insts fn) /\ a.inst_opcode = ALLOCA /\
+    a.inst_id = a'.inst_id /\ a.inst_outputs = [orig ao'] /\
+    a.inst_operands = [Lit (32w : bytes32)] /\ MEM (ta,orig ao',ao') H /\
+    (?st v x. MEM st (fn_insts fn) /\ st.inst_opcode = MSTORE /\
+       st.inst_operands = [Var v; x] /\ m2v_addr_member 1 fn (orig ao') v)
+Proof
+  strip_tac >>
+  `?a. MEM a (fn_insts fn) /\ a.inst_id = a'.inst_id /\
+     a.inst_opcode = ALLOCA /\ a.inst_outputs = [orig ao'] /\
+     a.inst_operands = [Lit 32w]` by
+    (`mssa_inst_origin orig fn a'` by metis_tac[] >>
+     drule m2v_mssa_noncopy_origin >> simp[]) >>
+  `?ta. MEM (ta,orig ao',ao') H` by
+    (`a'.inst_opcode <> PHI /\ a'.inst_id = a.inst_id` by simp[] >>
+     drule_all m2v_mssa_history_site >> strip_tac >>
+     qpat_x_assum `!v. a.inst_outputs = [v] ==> _` (qspec_then `orig ao'` mp_tac) >>
+     simp[]) >>
+  qexistsl_tac [`a`, `ta`] >> simp[] >>
+  rename1 `st'.inst_operands = [Var v; x]` >>
+  `m2v_addr_member 1 fn (orig ao') (orig v)` by
+    metis_tac[m2v_mssa_addr_back_row] >>
+  `mssa_inst_origin orig fn st'` by metis_tac[] >>
+  drule m2v_mssa_noncopy_origin >> simp[] >> strip_tac >> metis_tac[]
+QED
+
+Theorem m2v_mssa_read_site_back[local]:
+  fn_inst_ids_distinct fn /\
+  (!i. MEM i (fn_insts fn') ==> mssa_inst_origin orig fn i) /\
+  MEM bb fn.fn_blocks /\ MEM bb' fn'.fn_blocks /\
+  MAP instruction_inst_id (FILTER (\i. ~is_pseudo i.inst_opcode) bb'.bb_instructions) =
+  MAP instruction_inst_id (FILTER (\i. ~is_pseudo i.inst_opcode) bb.bb_instructions) /\
+  j' < LENGTH bb'.bb_instructions /\
+  ((EL j' bb'.bb_instructions).inst_opcode = MLOAD \/
+   (EL j' bb'.bb_instructions).inst_opcode = RETURN) ==>
+  ?j. j < LENGTH bb.bb_instructions /\
+    (EL j bb.bb_instructions).inst_id = (EL j' bb'.bb_instructions).inst_id /\
+    (EL j bb.bb_instructions).inst_opcode = (EL j' bb'.bb_instructions).inst_opcode /\
+    (EL j bb.bb_instructions).inst_operands =
+      MAP (\op. case op of Var u => Var (orig u) | _ => op)
+          (EL j' bb'.bb_instructions).inst_operands
+Proof
+  strip_tac >> qabbrev_tac `rd' = EL j' bb'.bb_instructions` >>
+  `MEM rd' bb'.bb_instructions` by metis_tac[EL_MEM] >>
+  `mssa_inst_origin orig fn rd'` by metis_tac[mssa_mem_fn_insts] >>
+  `rd'.inst_opcode <> NOP /\ rd'.inst_opcode <> PHI /\ rd'.inst_opcode <> ASSIGN` by
+    fs[] >>
+  drule_all m2v_mssa_noncopy_origin >> strip_tac >>
+  `~is_pseudo rd'.inst_opcode` by fs[is_pseudo_def] >>
+  drule_all m2v_same_ids_member >> strip_tac >>
+  `inst' = src` by metis_tac[mssa_mem_fn_insts, fn_insts_id_unique] >>
+  metis_tac[MEM_EL]
+QED
+
+Theorem m2v_mssa_read_prefix_back[local]:
+  fn_inst_ids_distinct fn /\ fn_inst_ids_distinct fn' /\
+  ALL_DISTINCT (fn_labels fn) /\ ALL_DISTINCT (fn_labels fn') /\
+  (!bb'. MEM bb' fn'.fn_blocks ==> ?bb.
+    MEM bb fn.fn_blocks /\ bb.bb_label = bb'.bb_label /\
+    MAP instruction_inst_id (FILTER (\i. ~is_pseudo i.inst_opcode) bb'.bb_instructions) =
+    MAP instruction_inst_id (FILTER (\i. ~is_pseudo i.inst_opcode) bb.bb_instructions)) /\
+  (!i. MEM i (fn_insts fn') ==> mssa_inst_origin orig fn i) /\
+  EVERY (\i. i.inst_opcode <> PHI) (fn_insts fn) /\
+  fn_cfg_edge fn' = fn_cfg_edge fn /\ fn_entry_label fn' = fn_entry_label fn /\
+  MEM a (fn_insts fn) /\ a.inst_id = a'.inst_id /\ a'.inst_opcode = ALLOCA /\
+  MEM bb' fn'.fn_blocks /\ j' < LENGTH bb'.bb_instructions /\
+  ((EL j' bb'.bb_instructions).inst_opcode = MLOAD \/
+   (EL j' bb'.bb_instructions).inst_opcode = RETURN) /\
+  (EL j' bb'.bb_instructions).inst_operands = Var v :: rest /\
+  m2v_addr_member 2 fn' ao' v /\ is_fn_path fn' path /\ path <> [] /\
+  (?e. fn_entry_label fn' = SOME e /\ HD path = e) /\ LAST path = bb'.bb_label /\
+  (?p. fn_path_inst_before fn' path j' p a') ==>
+  ?bb j. MEM bb fn.fn_blocks /\ bb.bb_label = bb'.bb_label /\
+    j < LENGTH bb.bb_instructions /\
+    (EL j bb.bb_instructions).inst_id = (EL j' bb'.bb_instructions).inst_id /\
+    (EL j bb.bb_instructions).inst_opcode = (EL j' bb'.bb_instructions).inst_opcode /\
+    (EL j bb.bb_instructions).inst_operands = Var (orig v) ::
+      MAP (\op. case op of Var u => Var (orig u) | _ => op) rest /\
+    m2v_addr_member 1 fn (orig ao') (orig v) /\ is_fn_path fn path /\
+    (?e. fn_entry_label fn = SOME e /\ HD path = e) /\
+    (?p. fn_path_inst_before fn path j p a)
+Proof
+  disch_then (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC) >>
+  qpat_x_assum `?p. fn_path_inst_before fn' path j' p a'` strip_assume_tac >>
+  qpat_assum `!bb'. MEM bb' fn'.fn_blocks ==> _` drule >> strip_tac >>
+  `?j. j < LENGTH bb.bb_instructions /\
+     (EL j bb.bb_instructions).inst_id = (EL j' bb'.bb_instructions).inst_id /\
+     (EL j bb.bb_instructions).inst_opcode = (EL j' bb'.bb_instructions).inst_opcode /\
+     (EL j bb.bb_instructions).inst_operands = Var (orig v) ::
+       MAP (\op. case op of Var u => Var (orig u) | _ => op) rest` by
+    (drule_all m2v_mssa_read_site_back >> simp[]) >>
+  `m2v_addr_member 1 fn (orig ao') (orig v)` by metis_tac[m2v_mssa_addr_back_row] >>
+  `is_fn_path fn path` by metis_tac[simplifyCfgDataflowTheory.is_fn_path_edge_mono] >>
+  qexistsl_tac [`bb`, `j`] >> simp[] >>
+  Cases_on `p` >>
+  `~is_pseudo a'.inst_opcode /\
+   ~is_pseudo (EL j bb.bb_instructions).inst_opcode /\
+   ~is_pseudo (EL j' bb'.bb_instructions).inst_opcode` by fs[is_pseudo_def] >>
+  `bb'.bb_label = bb.bb_label /\ LAST path = bb'.bb_label /\
+   (EL j' bb'.bb_instructions).inst_id = (EL j bb.bb_instructions).inst_id` by simp[] >>
+  `!b. MEM b fn'.fn_blocks ==> ?b0. MEM b0 fn.fn_blocks /\ b0.bb_label = b.bb_label /\
+     MAP instruction_inst_id (FILTER (\i. ~is_pseudo i.inst_opcode) b0.bb_instructions) =
+     MAP instruction_inst_id (FILTER (\i. ~is_pseudo i.inst_opcode) b.bb_instructions)` by
+    metis_tac[] >>
+  dxrule_all m2v_mssa_path_before >> strip_tac >>
+  `inst' = a` by metis_tac[m2v_path_inst_member, fn_insts_id_unique] >>
+  metis_tac[]
+QED
+
+Theorem m2v_line_write_not_pseudo[local]:
+  m2v_line_write k fn ao i ==> ~is_pseudo i.inst_opcode
+Proof
+  rw[m2v_line_write_def] >> simp[is_pseudo_def] >>
+  metis_tac[m2v_mem_write_not_pseudo]
+QED
+
+Theorem m2v_mssa_renamed_var_mem[local]:
+  MEM (Var v) ops ==>
+  MEM (Var (latest_current_name rs v)) (rename_current_operands rs ops)
+Proof
+  simp[m2v_rename_operands_map, MEM_MAP] >> strip_tac >>
+  qexists_tac `Var v` >> simp[]
+QED
+
+Theorem m2v_mssa_line_write_forward[local]:
+  current_wf_phi_context s fn renamed s' A H events /\
+  entry_block fn = SOME eb /\ current_history_valid V H /\
+  fn'.fn_blocks = MAP make_ssa_order_block renamed /\ wf_ssa fn' /\
+  (!d. MEM d (fn_insts fn) /\ ~is_pseudo d.inst_opcode ==>
+       ?d'. MEM d' (fn_insts fn') /\ ~is_pseudo d'.inst_opcode /\ d'.inst_id = d.inst_id) /\
+  MEM a (fn_insts fn) /\ a.inst_outputs = [ao] /\ a.inst_opcode = ALLOCA /\
+  MEM a' (fn_insts fn') /\ a'.inst_outputs = [ao'] /\ MEM (ta,ao,ao') H /\
+  MEM wi (fn_insts fn) /\ MEM wi' (fn_insts fn') /\
+  ~is_pseudo wi'.inst_opcode /\ wi'.inst_id = wi.inst_id /\
+  m2v_line_write 1 fn ao wi ==>
+  m2v_line_write 2 fn' ao' wi'
+Proof
+  strip_tac >>
+  `!v. m2v_write_member 1 fn ao v ==> !t n. MEM (t,v,n) H ==>
+        m2v_write_member 2 fn' ao' n` by
+    (match_mp_tac (GEN_ALL m2v_mssa_write_forward) >> simp[] >> metis_tac[]) >>
+  pop_assum (mk_asm "write") >>
+  qpat_x_assum `m2v_line_write 1 fn ao wi`
+    (strip_assume_tac o REWRITE_RULE[m2v_line_write_def])
+  >- (drule_all m2v_mssa_history_write >> strip_tac >>
+      simp[m2v_line_write_def] >> asm "write" (fn th => metis_tac[th])) >>
+  `wi'.inst_opcode <> PHI` by metis_tac[is_pseudo_def] >>
+  drule_all m2v_mssa_history_site >> strip_tac >>
+  `MEM (Var (latest_current_name rs w)) wi'.inst_operands` by
+    metis_tac[m2v_mssa_renamed_var_mem] >>
+  simp[m2v_line_write_def] >> asm "write" (fn th => metis_tac[th])
+QED
+
+Theorem m2v_mssa_add_forward[local]:
+  current_wf_phi_context s fn renamed s' A H events /\
+  entry_block fn = SOME eb /\ current_history_valid V H /\
+  fn'.fn_blocks = MAP make_ssa_order_block renamed /\ wf_ssa fn' /\
+  (!bb. MEM bb fn.fn_blocks ==> ?bb'.
+    MEM bb' fn'.fn_blocks /\ bb'.bb_label = bb.bb_label /\
+    MAP instruction_inst_id (FILTER (\i. ~is_pseudo i.inst_opcode) bb'.bb_instructions) =
+    MAP instruction_inst_id (FILTER (\i. ~is_pseudo i.inst_opcode) bb.bb_instructions)) /\
+  MEM a (fn_insts fn) /\ a.inst_outputs = [ao] /\ a.inst_opcode = ALLOCA /\
+  MEM a' (fn_insts fn') /\ a'.inst_outputs = [ao'] /\ MEM (ta,ao,ao') H /\
+  (!u v w. branch_forces F fn u v w ==> branch_forces F fn' u v w) /\
+  m2v_add_witness 1 fn ao path NONE ==>
+  m2v_add_witness 2 fn' ao' path NONE
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  `!d. MEM d (fn_insts fn) /\ ~is_pseudo d.inst_opcode ==>
+       ?d'. MEM d' (fn_insts fn') /\ ~is_pseudo d'.inst_opcode /\ d'.inst_id = d.inst_id` by
+    (rpt strip_tac >> irule m2v_mssa_matching_inst >> metis_tac[]) >>
+  `!v. m2v_write_member 1 fn ao v ==> !t n. MEM (t,v,n) H ==>
+        m2v_write_member 2 fn' ao' n` by
+    (match_mp_tac (GEN_ALL m2v_mssa_write_forward) >> simp[] >> metis_tac[]) >>
+  pop_assum (mk_asm "write") >>
+  qpat_x_assum `m2v_add_witness 1 fn ao path NONE`
+    (qx_choosel_then [`wb`,`i`,`x`,`y`,`m`] (map_every assume_tac o CONJUNCTS) o
+     SIMP_RULE (srw_ss()) [m2v_add_witness_def]) >>
+  qpat_x_assum `?a b. x = Var a /\ y = Var b`
+    (qx_choosel_then [`vx`,`vy`] strip_assume_tac) >>
+  `i.inst_operands = [Var vx; Var vy] /\ MEM (Var m) i.inst_operands` by fs[] >>
+  qpat_x_assum `!bb. MEM bb fn.fn_blocks ==> _` drule >> strip_tac >>
+  `~is_pseudo i.inst_opcode` by simp[is_pseudo_def] >>
+  `?img. MEM img bb'.bb_instructions /\ ~is_pseudo img.inst_opcode /\ img.inst_id = i.inst_id` by
+    metis_tac[m2v_same_ids_member] >>
+  `MEM i (fn_insts fn) /\ MEM img (fn_insts fn')` by metis_tac[mssa_mem_fn_insts] >>
+  `img.inst_opcode <> PHI` by metis_tac[is_pseudo_def] >>
+  drule_all m2v_mssa_history_site >> strip_tac >>
+  `m2v_write_member 2 fn' ao' (latest_current_name rs m)` by
+    asm "write" (fn th => metis_tac[th]) >>
+  qpat_x_assum `fn'.fn_blocks = MAP make_ssa_order_block renamed` kall_tac >>
+  simp[m2v_add_witness_def] >>
+  qexistsl_tac [`bb'`, `img`, `Var (latest_current_name rs vx)`,
+                `Var (latest_current_name rs vy)`, `latest_current_name rs m`] >>
+  simp[rename_current_operands_def] >> conj_tac
+  >- (Cases_on `vx = m` >> simp[] >> `vy = m` by fs[] >> simp[]) >>
+  qpat_x_assum `MEM wb.bb_label path \/ _` strip_assume_tac >- simp[] >>
+  disj2_tac >> qexists_tac `n` >> simp[] >> metis_tac[]
+QED
+
 Theorem m2v_store_line_make_ssa_carry:
   !s fn fn' s'.
     wf_function fn /\ fn_inst_wf fn /\ first_block_no_preds fn /\
