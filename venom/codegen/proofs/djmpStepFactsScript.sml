@@ -2,6 +2,7 @@ Theory djmpStepFacts
 Ancestors
   venomExecSemantics venomExecProofs venomLabelOperands venomWf venomState
   venomInst o2UnitShapeDefs o2UnitShapeProps unitShapeDefs stackPlanTypes finite_map list
+  o2CfgNormPrimitive
 Libs
   stepInstBaseLib
 
@@ -28,14 +29,6 @@ Proof
   Cases_on `FLOOKUP lo l` >> fs[]
 QED
 
-Theorem djmp_label_operands[local]:
-  !ops. EVERY (\op. IS_SOME (get_label op)) ops ==>
-    ?ls. ops = MAP Label ls
-Proof
-  Induct >> simp[] >> Cases_on `h` >> simp[get_label_def] >>
-  strip_tac >> gvs[] >> qexists_tac `s :: ls` >> simp[]
-QED
-
 Theorem djmp_successors[local]:
   !ls. MAP THE (FILTER IS_SOME (MAP get_label (MAP Label ls))) = ls
 Proof
@@ -53,7 +46,7 @@ Proof
   strip_tac >>
   qpat_x_assum `inst_wf _` mp_tac >>
   simp[Once inst_wf_def] >> strip_tac >>
-  drule djmp_label_operands >> strip_tac >> gvs[] >>
+  drule o2_labels_operand_list >> strip_tac >> gvs[] >>
   fs[Once o2_label_positions_ok_def] >>
   Cases_on `sel` >> gvs[is_label_operand_def, get_successors_def,
     is_terminator_def, get_label_def, djmp_successors]
