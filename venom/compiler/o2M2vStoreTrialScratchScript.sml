@@ -2,6 +2,10 @@
 Theory o2M2vStoreTrialScratch
 Ancestors
   relation sccpDefs cfgDefs dfAnalyzeDefs venomWf o2M2vStoreLineScratch
+  context algebraicOptDefs affineFoldingDefs o2UnitShapeDefs
+  venomFnScheduleRunner irSupply simplifyCfgDefs assignElimDefs mem2varDefs
+  dfgDefs unitShapeDefs o1PassContract simplifyCfgReachuses
+  venomWeakSsaDefs assignElimPassProofs
 
 (* SCCP 5->6 carry, first obligation: a block SCCP marks executable has a
    contributing initialization edge.  Over landed SCCP definitions only
@@ -95,6 +99,222 @@ QED
 
 Theorem sccp_bottom_vals_top:
   !x. const_lookup sccp_bottom.sl_vals x = CL_Top
+Proof
+  cheat
+QED
+
+(* ===================================================================== *)
+(* Deliverable 5: the trial statements, in the road session's order.     *)
+(* Every theorem text is suspended (cheat): nothing here is proved.       *)
+(* ===================================================================== *)
+
+(* ----- 1. Monotonicity, the exact form the 5->6 sketch uses ----------- *)
+
+(* a below b (const_meet order) on values; executability equal.  Targets
+   are not compared: the sketch reads targets only at v's JNZ, through
+   const_below_const and sccp_inst's JNZ case. *)
+Theorem sccp_transfer_inst_vals_mono:
+  !fn inst a b.
+    a.sl_executable = b.sl_executable /\
+    (!x. const_meet (const_lookup a.sl_vals x) (const_lookup b.sl_vals x) =
+         const_lookup a.sl_vals x) ==>
+    (sccp_transfer_inst fn inst a).sl_executable =
+    (sccp_transfer_inst fn inst b).sl_executable /\
+    !x. const_meet (const_lookup (sccp_transfer_inst fn inst a).sl_vals x)
+                   (const_lookup (sccp_transfer_inst fn inst b).sl_vals x) =
+        const_lookup (sccp_transfer_inst fn inst a).sl_vals x
+Proof
+  cheat
+QED
+
+(* Both sides have the edge's target among their targets (u ends in
+   JMP [Label v] on both). *)
+Theorem sccp_edge_transfer_vals_mono:
+  !fn u v a b.
+    a.sl_executable = b.sl_executable /\
+    FLOOKUP a.sl_targets v <> NONE /\ FLOOKUP b.sl_targets v <> NONE /\
+    (!x. const_meet (const_lookup a.sl_vals x) (const_lookup b.sl_vals x) =
+         const_lookup a.sl_vals x) ==>
+    (sccp_edge_transfer fn u v a).sl_executable =
+    (sccp_edge_transfer fn u v b).sl_executable /\
+    !x. const_meet (const_lookup (sccp_edge_transfer fn u v a).sl_vals x)
+                   (const_lookup (sccp_edge_transfer fn u v b).sl_vals x) =
+        const_lookup (sccp_edge_transfer fn u v a).sl_vals x
+Proof
+  cheat
+QED
+
+(* ----- 2. SCCP 5 -> 6 carry ------------------------------------------- *)
+
+(* Same text as the frozen carry (carries :5700), over the amended line.
+
+   Disjunct case, lemma by lemma (L = landed, O = owed):
+    1. O  sccp_transfer_inst_vals_mono, sccp_edge_transfer_vals_mono (above),
+          and their FOLDL lift (local, by induction on the list).
+    2. L  m2v_sccp_site_transport (carries :2460): output blocks are
+          sccp_transform_block images, entry kept, an output path is an
+          input path.  So the row-5 line applies to the row-6 path.
+    3. O  output entry paths stay executable: for every entry path of the
+          output, each block's df_at ... 0 is executable and each
+          consecutive pair p -> l has l in p's df_boundary targets.  By
+          induction along the path from the entry, using
+          L sccp_transfer_term_succ_in_targets (sccpProofsBase:771),
+          L sccp_inter_fwd / sccp_intra_fwd (sccpProofsBase:169-200),
+          L sccp_boundary_fixpoint (sccpProofsBase:201) with
+          L const_lookup_sccp_join (sccpConvergence:652): the boundary is
+          below the exit value, and the output terminator is sccp_inst's
+          image of the input one (sccpDefs:321-343).
+    4. O  sccp_executable_has_contributing_edge, half (b) only
+          (deliverable 1).  Half (a) is NOT used: the obligated row-6 path
+          starts at the entry, so 3 walks it and every block on it comes with
+          its predecessor on the path as an executable contributing edge.
+          The chain from the entry is the path itself.  (a) would only be
+          needed for an executable block given without a path.
+    5. O  analysis below run at every index of u and v: start at the top
+          (sccp_bottom_vals_top), 1 through u (df_at u 0 executable by 3),
+          4 at the edge u -> v, 1 through v up to the JNZ.  For u = v, start
+          at v from the top, without 4.
+    6. O  const_below_const (q1_order): at the JNZ the analysis holds
+          CL_Const c or CL_Bottom.
+    7. L  sccp_inst on the JNZ (sccpDefs:327-336): CL_Const c gives
+          JMP [Label w]; otherwise the JNZ stays.  Either way w is in v's
+          successors in the output, so fn_cfg_edge g v w.
+    8. L  fn_reachable (venomWf:581): the path's prefix to v plus the edge
+          v -> w.  If w was on the path, the prefix alone.
+    9. L  m2v_sccp_write_vars_not_const (carries :2433): the W operand
+          stays a Var, so the output block holds an ADD with an operand in W.
+          The other operand may become a literal (the rows 6-8 form allows
+          it).
+   10. L  W at row 6 from W at row 5: m2v_sccp_write_forward (carries :2611).
+   The write case and the guard stay as in the frozen carry
+   (m2v_sccp_guard_back :2656, m2v_sccp_writer_site :2630, plus the INVOKE
+   sibling of the 19 Dec table). *)
+Theorem m2v_store_line_sccp_carry:
+  !fn fn'.
+    wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn /\
+    sccp_function fn = SOME fn' /\
+    m2v_store_line 5 fn ==>
+    m2v_store_line 6 fn'
+Proof
+  cheat
+QED
+
+(* ----- 3. Row 0: compile_copy_sarray_typed's loop forces its body ------ *)
+
+(* The loop branch at count 1 (contextScript:771-797).  u is the block
+   current on entry (ASSIGN [Lit 0w] [counter]; JMP [Label cond]), v the
+   cond block, w the body.  In any function holding the three blocks,
+   branch_forces holds and w has the ADD of dst.  Getting from the lowering
+   output to row 0 is the pre-walk carry of branch_forces: owed. *)
+Theorem compile_copy_sarray_typed_forces_body:
+  !cenv dst dst_elem src src_elem cs cs'.
+    ~(type_memory_bytes cenv dst_elem = type_memory_bytes cenv src_elem /\
+      ~is_abi_dynamic cenv.ce_struct_fields dst_elem) /\
+    compile_copy_sarray_typed cenv dst dst_elem src src_elem 1 cs = ((), cs') ==>
+    ?ub vb wb y.
+      MEM ub cs'.cs_blocks /\ MEM vb cs'.cs_blocks /\ MEM wb cs'.cs_blocks /\
+      (?i. MEM i wb.bb_instructions /\ i.inst_opcode = ADD /\
+           i.inst_operands = [dst; Var y]) /\
+      !fn. lookup_block ub.bb_label fn.fn_blocks = SOME ub /\
+           lookup_block vb.bb_label fn.fn_blocks = SOME vb /\
+           lookup_block wb.bb_label fn.fn_blocks = SOME wb ==>
+           branch_forces fn ub.bb_label vb.bb_label wb.bb_label
+Proof
+  cheat
+QED
+
+(* ----- 4. AlgebraicOptimization 4 -> 5 carry --------------------------- *)
+
+(* Same text as the frozen carry (carries :5587), over the amended line.
+   Disjunct case: AO keeps constant evaluation (a CL_Const input stays
+   CL_Const under each peephole; LT [c; Lit 1w] to ISZERO, the JNZ flip
+   swaps targets and keeps the forced one), keeps JMP terminators, and must
+   not rewrite a two-Var ADD with a W operand (owed: read of ao_opt_addsub,
+   algebraicOptDefs:330-334). *)
+Theorem m2v_store_line_algebraic_opt_carry:
+  !s fn fn' s'.
+    wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn /\
+    EVERY o2_label_positions_ok (fn_insts fn) /\
+    ir_supply_covers_fn s fn /\ ir_supply_inst_ok s /\
+    ao_transform_function_supply s fn = (fn',s') /\
+    m2v_store_line 4 fn ==>
+    m2v_store_line 5 fn'
+Proof
+  cheat
+QED
+
+(* ----- 5. AffineFolding 3 -> 4 keeps the R1 offsets -------------------- *)
+
+(* A variable at net offset off from ao in the output was at the same
+   offset in the input: AF refolds literal chains in place and keeps output
+   names. *)
+Theorem m2v_addr_at_affine_folding_back:
+  !fn ao v off.
+    wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn /\
+    m2v_addr_at 4 (af_transform_function fn) ao v off ==>
+    m2v_addr_at 3 fn ao v off
+Proof
+  cheat
+QED
+
+Theorem m2v_return_size_line_affine_folding_carry:
+  !fn.
+    wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn /\
+    m2v_return_size_line 3 fn ==>
+    m2v_return_size_line 4 (af_transform_function fn)
+Proof
+  cheat
+QED
+
+(* ----- 6. Bridge, ADD case --------------------------------------------- *)
+
+(* At row 8 a literal-32 allocation that Mem2Var promotes has no ADD with
+   an operand in W, whatever the other operand.  This is the case the
+   bridge m2v_store_line_promotable_wf_paths gains. *)
+Theorem m2v_promotable_no_add_witness:
+  !fn a ao i m x.
+    wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn /\
+    MEM a (fn_insts fn) /\ a.inst_opcode = ALLOCA /\
+    a.inst_outputs = [ao] /\ a.inst_operands = [Lit (32w : bytes32)] /\
+    m2v_can_promote_alloca ao (dfg_get_uses (dfg_build_function fn) ao) /\
+    m2v_write_member 8 fn ao m /\
+    MEM i (fn_insts fn) /\ i.inst_opcode = ADD /\
+    (i.inst_operands = [Var m; x] \/ i.inst_operands = [x; Var m]) ==>
+    F
+Proof
+  cheat
+QED
+
+(* ----- 7. The weakened witness across 6 -> 7 and 7 -> 8 ---------------- *)
+
+(* From row 6 on the witness does not read the path. *)
+Theorem m2v_add_witness_simplify_cfg_phi_carry:
+  !fn a ao path path'.
+    wf_function fn /\ fn_inst_wf fn /\ first_block_no_preds fn /\
+    first_block_no_phi fn /\ scfg_jnz_condition_ok fn /\ ssa_weak fn /\
+    MEM a (fn_insts fn) /\ a.inst_opcode = ALLOCA /\ a.inst_outputs = [ao] /\
+    m2v_add_witness 6 fn ao path ==>
+    m2v_add_witness 7 (simplify_cfg_fn fn) ao path'
+Proof
+  cheat
+QED
+
+(* AssignElimination may replace the W operand m by the end of its copy
+   chain; W at row 8 is closed under that by the frozen carries' lemma
+   m2v_ae_write_forward (carries, local):
+     wf_function fn /\ wf_ssa fn /\ MEM a (fn_insts fn) /\
+     a.inst_opcode = ALLOCA /\ a.inst_outputs = [ao] ==>
+     !v. m2v_write_member 7 fn ao v ==>
+         ?w. subst_op_map (assign_elim_copies fn) (Var v) = Var w /\
+             m2v_write_member 8 (assign_elim_function fn) ao w
+   It must be exported (it is [local]) for this carry to cite it. *)
+Theorem m2v_add_witness_assign_elim_carry:
+  !fn a ao path path'.
+    wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn /\
+    assign_elim_pin_label_safe fn /\
+    MEM a (fn_insts fn) /\ a.inst_opcode = ALLOCA /\ a.inst_outputs = [ao] /\
+    m2v_add_witness 7 fn ao path ==>
+    m2v_add_witness 8 (assign_elim_function fn) ao path'
 Proof
   cheat
 QED

@@ -262,6 +262,10 @@ End
 
 (* The line before the walk, function fn of context C.  Guard: an MSTORE
    through M, M at a return-buffer position, or the mutable-argument class.
+   PENDING THE COUNT: the m2v_mutable_arg_guard conjunct is recount text
+   only; it is relied on by no statement until the count is in.  It reaches
+   m2v_store_line_ctx and, through it, m2v_store_line_pre_walk; no rows 0-8
+   statement uses it.
    Conclusion as at rows 0 to 5, with the pre-walk reads and writes. *)
 Definition m2v_store_line_ctx_def:
   m2v_store_line_ctx C fn <=>
