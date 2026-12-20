@@ -3,7 +3,7 @@
    then transports the input writer witness forward to the output. *)
 Theory o2M2vStoreLineCarryScratch
 Ancestors unitLabelMapIdentity[qualified,ignore_grammar]
-  o2M2vStoreLineScratch simplifyCfgDefs simplifyCfgReachuses makeSsaDefs
+  o2M2vStoreLineScratch o2M2vAfSccpScratch simplifyCfgDefs simplifyCfgReachuses makeSsaDefs
   o1PassContract unitShapeDefs cfgWf irSupply venomFnScheduleRunner
   algebraicOptDefs phiTransform affineFoldingDefs assignElimDefs
   venomWeakSsaDefs o1ContractMakeSsaPtrOk makeSsaCurrentLockstepShape
@@ -9514,45 +9514,14 @@ Proof
 QED
 
 (* AffineFolding, row 3 to 4. *)
-(* TEMPORARILY CHEATED - the line now counts every m2v_line_write clause and the
-   ADD-witness disjunct; the transport callback is widened to match.  Old proof
-   kept for the carries prover:
-Proof
-  gen_tac >> strip_tac >>
-  match_mp_tac (Q.INST [`f` |-> `fn`, `k` |-> `3`] m2v_store_line_transport) >>
-  conj_tac >- first_assum ACCEPT_TAC >> rpt gen_tac >>
-  disch_then (map_every assume_tac o CONJUNCTS) >>
-  `!v. m2v_addr_member 4 (af_transform_function fn) ao v ==>
-       m2v_addr_member 3 fn ao v` by
-    (match_mp_tac m2v_af_addr_back >> simp[]) >>
-  `MEM a (fn_insts fn)` by
-    (mp_tac (Q.INST [`i` |-> `a`, `fn` |-> `fn`] m2v_af_mem_fixed) >> simp[]) >>
-  conj_tac
-  >- (simp[] >> qpat_x_assum `?st v x. _` strip_assume_tac >>
-      `MEM st (fn_insts fn)` by
-        (mp_tac (Q.INST [`i` |-> `st`, `fn` |-> `fn`] m2v_af_mem_fixed) >> simp[]) >>
-      qexistsl [`st`,`v`,`x`] >> simp[]) >>
-  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
-  drule_all (Q.INST [`out` |-> `af_transform_function fn`] m2v_af_site_transport
-    |> SIMP_RULE (srw_ss()) []) >>
-  disch_then (CONJUNCTS_THEN2 assume_tac (CONJUNCTS_THEN2 assume_tac
-    (qx_choose_then `bb0` (map_every assume_tac o CONJUNCTS)))) >>
-  qexistsl [`bb0`,`j`,`v`,`rest`,`path`] >> conj_tac
-  >- (simp[] >> metis_tac[]) >>
-  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
-  qexistsl [`q0`,`wi0`,`ops0`,`w0`] >> simp[] >> conj_tac
-  >- metis_tac[] >>
-  irule (Q.INST [`fn` |-> `fn`] m2v_af_write_forward) >> qexists `a` >> simp[]
-  >> (metisTools.METIS_TAC [])
-QED
-*)
 Theorem m2v_store_line_affine_folding_carry:
   !fn.
     wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn /\
     m2v_store_line 3 fn ==>
     m2v_store_line 4 (af_transform_function fn)
 Proof
-  cheat
+  gen_tac >> strip_tac >> irule m2v_af_carry_given_forces >>
+  simp[] >> metis_tac[m2v_af_branch_forces]
 QED
 
 (* SimplifyCFG, row 6 to 7: the input is in weak SSA with PHIs. *)
