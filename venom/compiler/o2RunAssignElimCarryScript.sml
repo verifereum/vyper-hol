@@ -1167,9 +1167,9 @@ Proof
      first_x_assum (qspec_then `n` mp_tac) >> simp[] >> metis_tac[]) >>
   `EVERY (\i. i.inst_opcode <> DALLOCA) (fn_insts f)` by (fs[EVERY_MEM] >> metis_tac[]) >>
   fs[fn_pass_step_def] >>
-  gvs[execute_configured_fn_pass_def,fn_pass_output_def] >>
+  gvs[execute_configured_fn_pass_def,fn_pass_output_def]
   >- (fs[EVERY_MEM,removeUnusedProofsTheory.remove_unused_function_instance] >>
-      metis_tac[o2RemoveUnusedKeepShapeTheory.ru_function_inst_members]) >>
+      metis_tac[o2RemoveUnusedKeepShapeTheory.ru_function_inst_members])
   >- (imp_res_tac scfg_opcode_absence_assign_elim >> fs[EVERY_MEM] >> metis_tac[]) >>
   `!g. EVERY (\i. i.inst_opcode <> DALLOCA) (fn_insts g) ==>
        EVERY (\i. i.inst_opcode <> DALLOCA) (fn_insts (cse_single_pass 6 g))` by
