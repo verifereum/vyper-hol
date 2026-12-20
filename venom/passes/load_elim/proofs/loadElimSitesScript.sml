@@ -382,10 +382,13 @@ Definition le_static_access_ok_def:
     ~mem_check_exempt fn inst t ==>
     !ops v aid off len.
       (mem_write_ops inst = SOME ops /\ MEM (off,len) (source_memory_write_ranges inst t) \/
+       inst.inst_opcode <> ILOAD /\
        mem_read_ops inst = SOME ops /\ MEM (off,len) (source_memory_read_ranges inst t)) /\
       len <> 0 /\ ops.iao_ofst = Var v /\
       (?delta. bp_get_ptrs (bp_analyze (cfg_analyze fn) fn) v =
                [Ptr (Allocation aid) delta]) /\
+      ~bp_may_include_untracked_root (dfg_build_function fn)
+        (bp_analyze (cfg_analyze fn) fn) [] v /\
       ~allocation_is_dynamic (dfg_build_function fn) (Allocation aid) ==>
       ?b z. FLOOKUP t.vs_allocas aid = SOME (b,z) /\ b <= off /\ off + len <= b + z
 End
