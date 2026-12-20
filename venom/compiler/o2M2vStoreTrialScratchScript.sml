@@ -722,7 +722,11 @@ QED
 (* W across one splice, from a caller allocation: the caller's members stay
    members, and a callee member of the parameter bound to an argument in
    the caller's W enters W under the splice's prefix (PARAM becomes a singly
-   defined ASSIGN of the argument).  Distinct ids name the inlined call. *)
+   defined ASSIGN of the argument).  Distinct ids name the inlined call.
+   Every return of the callee has the INVOKE's output count (added after
+   the provability read), so each RET's ASSIGNs stay inside the outputs:
+   a conjunct of inliner_shape_ok_at ShapeO2 of the splice's context, the
+   per-splice premise of m2v_store_line_pre_walk_inline_site. *)
 Theorem m2v_write_member_inline_caller:
   !caller callee site_id ist caller' ist' a ao.
     wf_function caller /\ fn_inst_wf caller /\
@@ -731,6 +735,11 @@ Theorem m2v_write_member_inline_caller:
     (!j x. MEM j (fn_insts caller) /\
            (MEM x j.inst_outputs \/ MEM (Var x) j.inst_operands) ==>
            !s. x <> STRCAT (inline_prefix ist.is_inline_count) s) /\
+    (!inst args.
+       MEM inst (fn_insts caller) /\ inst.inst_opcode = INVOKE /\
+       inst.inst_operands = Label callee.fn_name :: args ==>
+       EVERY (\r. raw_return_user_arity r = SOME (LENGTH inst.inst_outputs))
+         (fn_return_insts callee)) /\
     inline_one_site caller callee site_id ist = SOME (caller',ist') /\
     MEM a (fn_insts caller) /\ a.inst_opcode = ALLOCA /\
     a.inst_outputs = [ao] ==>
@@ -1021,10 +1030,21 @@ QED
    equal-target JNZ [c; b; b] in a (bb_succs dedups, so a merges with b):
    a forced w_bb = b lands in the merged block, which the output path
    passes, and the head conjunct gives the window.  jo = NONE is W1's
-   case. *)
+   case.
+   Hypotheses added after the provability read, with their suppliers:
+   - HD path is g's entry: the obligated path of the line read at the
+     output (m2v_store_line, m2v_store_line_ctx, m2v_callee_ret_line all
+     ask it), at P1 and W1.
+   - f has no PHI: at W1 the no-PHI leaf of row zero, the premise
+     m2v_store_line_simplify_cfg_carry already takes; at P1,
+     o1_source_unit_ok_at ShapeO2 of the lowered unit (raw_opcode_ok
+     excludes PHI, as o1_source_unit_label_refs_no_phi unpacks it); from
+     step to step inside SimplifyCFG, scfg_merge_pair_no_phi and
+     try_bypass_no_phi. *)
 Theorem m2v_add_witness_scfg_merge:
   !f g a b k ao path j jo.
     wf_function f /\ fn_inst_wf f /\ first_block_no_preds f /\
+    EVERY (\i. i.inst_opcode <> PHI) (fn_insts f) /\
     can_merge_blocks f a b /\
     lookup_block a.bb_label f.fn_blocks = SOME a /\
     lookup_block b.bb_label f.fn_blocks = SOME b /\
@@ -1035,6 +1055,7 @@ Theorem m2v_add_witness_scfg_merge:
         (bb_succs (merge_blocks a b)) /\
     k <= 4 /\ (jo = NONE \/ jo = SOME j) /\
     is_fn_path g path /\ path <> [] /\
+    (?e. fn_entry_label g = SOME e /\ HD path = e) /\
     m2v_add_witness k f ao
       (FLAT (MAP (\l. if l = a.bb_label then [a.bb_label; b.bb_label]
                       else [l]) (FRONT path)) ++
@@ -1091,7 +1112,15 @@ QED
      JMP [Label v]; v's PHI key L becomes ret_lbl (fix_inline_phis);
    - v = L <> u cannot arise: vpre = [] and the whole of B would have to
      be INVOKE-free.
-   sccp_transfer_inst does not read fn. *)
+   sccp_transfer_inst does not read fn.
+   PHI keys are caller labels (added after the provability read): with the
+   labels free of the prefix, no key is ret_lbl before the rename.
+   Supplier at P6: inliner_shape_ok_at ShapeO2 of the splice's context
+   (its PHI-label conjunct, for a reachable caller), the per-splice premise
+   m2v_store_line_pre_walk_inline_site already takes; site to site it is
+   carried by the ShapeO2 counterpart of inline_at_site_shape_ok
+   (functionInlinerSiteShape:5405, landed for ShapeO1), owed with the O2
+   inliner contract. *)
 Theorem branch_forces_inline_split:
   !caller callee site ist out ist' b idx u v w.
     inline_one_site caller callee site ist = SOME (out,ist') /\
@@ -1099,6 +1128,10 @@ Theorem branch_forces_inline_split:
     wf_function caller /\ wf_function callee /\
     EVERY (\l. !s. l <> STRCAT (inline_prefix ist.is_inline_count) s)
       (fn_labels caller) /\
+    EVERY (\i. i.inst_opcode = PHI ==>
+               EVERY (\op. !l. op = Label l ==> MEM l (fn_labels caller))
+                 i.inst_operands)
+      (fn_insts caller) /\
     branch_forces T caller u v w ==>
     branch_forces T out
       (if u = (EL b caller.fn_blocks).bb_label then
@@ -1129,7 +1162,14 @@ QED
      in the window, excluded.
    W at the output: m2v_write_member_inline_caller, whose premises are
    repeated here for that citation (the distinct ids are its premise, not
-   the index's). *)
+   the index's).
+   Hypotheses added after the provability read, with their suppliers at P6:
+   - j lies inside the path's last block in out: the read premise of the
+     line read at the output (m2v_store_line_ctx and m2v_callee_ret_line ask
+     j < LENGTH bb.bb_instructions with LAST path = bb.bb_label);
+   - PHI keys are caller labels, and every return of the callee has the
+     INVOKE's output count: two conjuncts of inliner_shape_ok_at ShapeO2
+     of the splice's context, supplied as for branch_forces_inline_split. *)
 Theorem m2v_add_witness_inline_split:
   !caller callee site ist out ist' b idx a ao path j.
     inline_one_site caller callee site ist = SOME (out,ist') /\
@@ -1142,10 +1182,21 @@ Theorem m2v_add_witness_inline_split:
            !s. x <> STRCAT (inline_prefix ist.is_inline_count) s) /\
     EVERY (\l. !s. l <> STRCAT (inline_prefix ist.is_inline_count) s)
       (fn_labels caller) /\
+    EVERY (\i. i.inst_opcode = PHI ==>
+               EVERY (\op. !l. op = Label l ==> MEM l (fn_labels caller))
+                 i.inst_operands)
+      (fn_insts caller) /\
+    (!inst args.
+       MEM inst (fn_insts caller) /\ inst.inst_opcode = INVOKE /\
+       inst.inst_operands = Label callee.fn_name :: args ==>
+       EVERY (\r. raw_return_user_arity r = SOME (LENGTH inst.inst_outputs))
+         (fn_return_insts callee)) /\
     MEM a (fn_insts caller) /\ a.inst_opcode = ALLOCA /\
     a.inst_outputs = [ao] /\
     is_fn_path out path /\ path <> [] /\
     (?e. fn_entry_label out = SOME e /\ HD path = e) /\
+    (?bb. MEM bb out.fn_blocks /\ bb.bb_label = LAST path /\
+          j < LENGTH bb.bb_instructions) /\
     m2v_add_witness 0 caller ao
       (FILTER (\l. MEM l (fn_labels caller)) path)
       (SOME (if MEM (LAST path) (fn_labels caller) then j
