@@ -4,7 +4,9 @@
 Theory o2LoweredNamesScratch
 Ancestors
   compileUnit irSupply cfgTransform venomPassSchedule venomPipelineRunner
-  fcgPruning fcgDefs callLayoutDefs functionInlinerContract string list
+  fcgPruning fcgDefs functionInlinerContract o2FunctionInlinerContract
+  functionInlinerSiteInv icfOutputsSingle vyperTypeContract venomCompilerWf
+  string list
 
 val lowering_succeeds = ``\deploy mods exps rp runtime_bc unit.
   (if deploy then lower_vyper_deploy_unit_mods mods exps rp runtime_bc
@@ -81,32 +83,36 @@ QED
 
 (* 3a. Each pre-walk stage keeps conjunct 14. At the inline stage the
    splice writes the callee's i-th return value to EL i of the INVOKE's
-   outputs, so it takes inline_support's return-arity conjunct
-   (o2WalkInputStatements, unfolded) of the stage's input. *)
+   outputs, so the stage's input carries the inliner shape (its return-arity
+   clause) and the loop invariant's two side premises, the site premise at
+   the start state function_inliner_ctx builds. *)
 Theorem o2_pre_walk_stage_no_alloca_names:
   !rp threshold stage unit supply unit' supply'.
     MEM stage (^o2_pre_walk_stages threshold) /\
     run_pipeline_stage rp stage unit supply = SOME (unit',supply') /\
     EVERY ^no_alloca_names unit.cu_context.ctx_functions /\
     (stage = PS_InlineFunctions threshold ==>
-     !caller inst callee args.
-       MEM caller (reachable_ctx unit.cu_context).ctx_functions /\
-       MEM inst (fn_insts caller) /\
-       MEM callee (reachable_ctx unit.cu_context).ctx_functions /\
-       inst.inst_opcode = INVOKE /\ inst.inst_operands = Label callee.fn_name :: args ==>
-       IS_SOME (fn_retpc_param callee) /\
-       EVERY (\r. raw_return_user_arity r = SOME (LENGTH inst.inst_outputs))
-         (fn_return_insts callee)) ==>
+     inliner_shape_ok_at ShapeO2 unit.cu_context /\
+     inliner_site_fresh unit.cu_context
+       <| is_inline_count := 0; is_label_counter := 0;
+          is_next_inst_id := FOLDL (\n id. MAX n (SUC id)) 0
+            (FLAT (MAP fn_ir_inst_ids unit.cu_context.ctx_functions)) |> /\
+     EVERY (icf_outputs_single_def {DALLOCA})
+       (reachable_ctx unit.cu_context).ctx_functions) ==>
     EVERY ^no_alloca_names unit'.cu_context.ctx_functions
 Proof
   cheat
 QED
 
 (* 3b. Row zero's conjunct 14 on the pruned walk input: 2a, 3a at each
-   stage, MEM_prune_unit_fcg_unreachable_functions (fcgPruning:41). *)
+   stage, MEM_prune_unit_fcg_unreachable_functions (fcgPruning:41).
+   o2_inline_input_shape (o2WalkInputStatements) supplies the inliner shape
+   at the inline stage's input. *)
 Theorem o2_walk_input_no_alloca_names:
-  !deploy mods exps rp runtime_bc unit threshold pre supply.
+  !deploy mods exps rp runtime_bc unit layouts addr art threshold pre supply.
     ^lowering_succeeds deploy mods exps rp runtime_bc unit /\
+    check_contract deploy layouts addr mods = SOME art /\
+    unit_wf unit /\
     run_pipeline_stages rp (^o2_pre_walk_stages threshold) unit
       (init_ir_supply unit) = SOME (pre,supply) ==>
     EVERY ^no_alloca_names
