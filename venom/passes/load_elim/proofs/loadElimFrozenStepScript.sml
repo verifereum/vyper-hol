@@ -526,40 +526,6 @@ Proof
   simp[eval_operand_def] >> metis_tac[]
 QED
 
-Theorem le_frozen_phi_load_read:
-  wf_function original /\ wf_function fn /\ fn_inst_wf fn /\
-  fn_labels fn = fn_labels original /\ cfg_analyze fn = cfg_analyze original /\
-  fn_entry_label fn = fn_entry_label original /\
-  fn_entry_label fn = SOME s0.vs_current_bb /\
-  le_occ_prefix C fn s0 es i s /\
-  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
-  lookup_block s.vs_current_bb original.fn_blocks = SOME orig /\
-  s.vs_inst_idx = LENGTH bb.bb_instructions - LENGTH orig.bb_instructions + n /\
-  result = load_analyze ctx original /\
-  actions = FST (collect_phi_actions su m visit (cfg_analyze original) result original fn) /\
-  le_frozen_lattice_sound C original fn (\h s aid. FLOOKUP s.vs_allocas aid) (\_ _ _. T)
-    ctx.lctx_addr_space result s0 /\
-  le_latest_captures m ctx (cfg_analyze original) result actions
-    (\_ s aid. FLOOKUP s.vs_allocas aid) (\_ _ _. T) es t /\
-  FLOOKUP (unwrap_load_lattice (df_at NONE result s.vs_current_bb n)) key = SOME vs /\
-  1 < LENGTH vs /\ phi_action_lookup selected i.inst_id = SOME out /\
-  set selected SUBSET set actions /\
-  (!pa. MEM pa selected ==>
-    ?recv recv'. compute_phi_action recv m (cfg_analyze original) result key
-      s.vs_current_bb i = SOME (pa,recv')) ==>
-  ?w. le_key_read ctx.lctx_addr_space key s = SOME w /\
-      eval_operand (Var out) t = SOME w
-Proof
-  strip_tac >> drule_all le_frozen_selected_capture >> simp[SF ETA_ss] >> strip_tac >>
-  qpat_assum `es = _` (assume_tac o PURE_REWRITE_RULE [GSYM APPEND_ASSOC, APPEND]) >>
-  qpat_x_assum `le_frozen_lattice_sound _ _ _ _ _ _ _ _`
-    (mp_tac o CONJUNCT1 o CONJUNCT2 o PURE_REWRITE_RULE [le_frozen_lattice_sound_def]) >>
-  disch_then (qspecl_then [`es`, `i`, `s`, `bb`, `orig`, `n`, `key`, `vs`,
-    `before`, `join`, `u`, `p`, `after`] mp_tac) >>
-  impl_tac >- (rpt conj_tac >> FIRST [first_assum ACCEPT_TAC, metis_tac[]]) >>
-  simp[SF ETA_ss] >> metis_tac[]
-QED
-
 Theorem le_frozen_singleton_operand_available:
   wf_function original /\ fn_inst_wf original /\ le_reachable_ssa original /\
   le_configured_context ctx /\ ctx.lctx_dfg = dfg_build_function original /\
@@ -587,34 +553,6 @@ Proof
         qexistsl [`bb`, `ctx`, `key`, `s.vs_current_bb`, `s.vs_inst_idx`, `[op]`] >> simp[]) >>
      fs[IN_DISJOINT, padded_exec_equiv_def] >> metis_tac[]) >>
   metis_tac[]
-QED
-
-Theorem le_frozen_singleton_load_read:
-  wf_function original /\ n <= LENGTH orig.bb_instructions /\
-  le_occ_prefix C fn s0 es i s /\
-  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
-  lookup_block s.vs_current_bb original.fn_blocks = SOME orig /\
-  s.vs_inst_idx = LENGTH bb.bb_instructions - LENGTH orig.bb_instructions + n /\
-  le_frozen_lattice_sound C original fn (\h s aid. FLOOKUP s.vs_allocas aid) (\_ _ _. T)
-    ctx.lctx_addr_space (load_analyze ctx original) s0 /\
-  FLOOKUP (unwrap_load_lattice
-    (df_at NONE (load_analyze ctx original) s.vs_current_bb n)) key = SOME [op] /\
-  padded_exec_equiv G s t /\ DISJOINT G (set (fn_all_vars original)) ==>
-  ?w. le_key_read ctx.lctx_addr_space key s = SOME w /\ eval_operand op t = SOME w
-Proof
-  strip_tac >>
-  `eval_operand op s = eval_operand op t` by
-    (irule le_padded_operand_agreement >> reverse conj_tac
-     >- (qexists `G` >> first_assum ACCEPT_TAC) >> rpt strip_tac >>
-     `MEM v (fn_all_vars original)` by
-       (irule le_analyze_point_var_source >> conj_tac >- first_assum ACCEPT_TAC >>
-        qexistsl [`orig`, `ctx`, `key`, `s.vs_current_bb`, `n`, `[op]`] >>
-        fs[]) >>
-     fs[DISJOINT_DEF, EXTENSION, padded_exec_equiv_def] >> metis_tac[]) >>
-  qpat_x_assum `le_frozen_lattice_sound _ _ _ _ _ _ _ _`
-    (mp_tac o CONJUNCT1 o PURE_REWRITE_RULE [le_frozen_lattice_sound_def]) >>
-  disch_then (qspecl_then [`es`, `i`, `s`, `bb`, `orig`, `n`, `key`, `op`] mp_tac) >>
-  simp[SF ETA_ss] >> metis_tac[]
 QED
 
 Theorem le_frozen_phi_load_read_at:
