@@ -668,14 +668,6 @@ Proof
   cheat
 QED
 
-Theorem inl_reach_plain_operands:
-  EVERY (\op. ~is_label_operand op) ops /\
-  (!v. MEM (Var v) ops ==> IS_SOME (lookup_var v s)) ==>
-  EVERY (\op. IS_SOME (eval_operand op s)) ops
-Proof
-  cheat
-QED
-
 Theorem inl_reach_projected_live_decode_cut_annotated_at:
   inl_site_layout C C' id ist ist' site /\ inliner_shape_ok_at shape C /\
   inliner_site_fresh C ist /\

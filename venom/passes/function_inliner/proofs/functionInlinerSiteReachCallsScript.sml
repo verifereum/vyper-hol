@@ -1109,3 +1109,13 @@ Proof
   irule inl_reach_return_select_pack >> simp[inl_reach_return_cursor_def, LET_THM] >>
   reverse conj_tac >- fs[] >> qexists_tac `fuel` >> fs[]
 QED
+
+Theorem inl_reach_plain_operands:
+  EVERY (\op. ~is_label_operand op) ops /\
+  (!v. MEM (Var v) ops ==> IS_SOME (lookup_var v s)) ==>
+  EVERY (\op. IS_SOME (eval_operand op s)) ops
+Proof
+  simp[EVERY_MEM] >> strip_tac >> Cases >> simp[eval_operand_def] >>
+  strip_tac >> qpat_assum `!op. MEM op ops ==> ~is_label_operand op` drule >>
+  simp[stackPlanTypesTheory.is_label_operand_def]
+QED
