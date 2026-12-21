@@ -63,11 +63,12 @@ Proof
   `run_inst_seq_mem_ok (emitted_insts st en) s` by
     metis_tac[window_emit_no_ranges_mem] >>
   `mem_cont_sim ctx func s (t with vs_inst_idx := LENGTH en.cs_current_insts)` by
-    (irule window_seq_mem_cont >> simp[] >> qexists_tac `st` >> simp[] >>
-     rpt strip_tac >>
+    (mp_tac (Q.INST [`st` |-> `st`, `st'` |-> `en`, `s` |-> `s`,
+       `t` |-> `t`, `ctx` |-> `ctx`, `func` |-> `func`] window_seq_mem_cont) >>
+     asm_simp_tac bool_ss [] >> disch_then irule >> rpt strip_tac >>
      `MEM i (emitted_insts st en)` by simp[] >>
      drule_then (SUBST_ALL_TAC o CONJUNCT1) emitted_insts_emit_op >>
-     gvs[mk_inst_def]) >>
+     pop_assum (SUBST1_TAC o SRULE [MEM]) >> simp[mk_inst_def]) >>
   qexistsl_tac [`t with vs_inst_idx := LENGTH en.cs_current_insts`, `b`] >>
   (conj_tac >- metis_tac[window_seq_phase]) >>
   simp_tac (srw_ss()) [eval_operand_def, lookup_var_def] >>

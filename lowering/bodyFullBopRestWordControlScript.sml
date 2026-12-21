@@ -73,7 +73,8 @@ Resume rest_word_membership_segment_compare_joint[compare]:
        opcode_case_def] >> simp[exec_pure2_def]) >>
   `~is_terminator ins.inst_opcode /\ ins.inst_opcode <> INVOKE /\
    inst_mem_below_frontier ins s /\ inst_dload_in_section ins s /\
-   (ctx_has_dalloca ctx ==> dalloca_no_wrap ins s)` by
+   (ctx_has_dalloca ctx ==> dalloca_no_wrap ins s /\
+     (LENGTH s.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound ins s))` by
     simp[mk_inst_def, is_terminator_def, inst_mem_below_frontier_def,
          inst_dload_in_section_def, source_memory_read_ranges_def,
          source_memory_write_ranges_def, dalloca_no_wrap_def] >>
@@ -282,7 +283,8 @@ Proof
   `step_inst_base ins s = OK t /\
    ~is_terminator ins.inst_opcode /\ ins.inst_opcode <> INVOKE /\
    inst_mem_below_frontier ins s /\ inst_dload_in_section ins s /\
-   (ctx_has_dalloca ctx ==> dalloca_no_wrap ins s)` by
+   (ctx_has_dalloca ctx ==> dalloca_no_wrap ins s /\
+     (LENGTH s.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound ins s))` by
     simp[step_inst_base_opcode_eqs, mk_inst_def, eval_operand_def,
          is_terminator_def, inst_mem_below_frontier_def,
          inst_dload_in_section_def, source_memory_read_ranges_def,
@@ -432,7 +434,8 @@ Proof
      gvs[eval_operand_def, membership_loop_registers_def]) >>
   `~is_terminator ins.inst_opcode /\ ins.inst_opcode <> INVOKE /\
    inst_mem_below_frontier ins s /\ inst_dload_in_section ins s /\
-   (ctx_has_dalloca ctx ==> dalloca_no_wrap ins s)` by
+   (ctx_has_dalloca ctx ==> dalloca_no_wrap ins s /\
+     (LENGTH s.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound ins s))` by
     simp[mk_inst_def, is_terminator_def, inst_mem_below_frontier_def,
          inst_dload_in_section_def, source_memory_read_ranges_def,
          source_memory_write_ranges_def, dalloca_no_wrap_def] >>
@@ -621,7 +624,8 @@ Resume rest_word_membership_segment_increment_joint[add_edge]:
      gvs[op_taint_def] >> metis_tac[]) >>
   `~is_terminator a.inst_opcode /\ a.inst_opcode <> INVOKE /\
    inst_mem_below_frontier a s /\ inst_dload_in_section a s /\
-   (ctx_has_dalloca ctx ==> dalloca_no_wrap a s)` by
+   (ctx_has_dalloca ctx ==> dalloca_no_wrap a s /\
+     (LENGTH s.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound a s))` by
     simp[mk_inst_def, is_terminator_def, inst_mem_below_frontier_def,
          inst_dload_in_section_def, source_memory_read_ranges_def,
          source_memory_write_ranges_def, dalloca_no_wrap_def] >>
@@ -661,7 +665,8 @@ Resume rest_word_membership_segment_increment_joint[assign_edge]:
    ~is_terminator b.inst_opcode /\ b.inst_opcode <> INVOKE /\
    inst_mem_below_frontier b (t with vs_inst_idx := 1) /\
    inst_dload_in_section b (t with vs_inst_idx := 1) /\
-   (ctx_has_dalloca ctx ==> dalloca_no_wrap b (t with vs_inst_idx := 1))` by
+   (ctx_has_dalloca ctx ==> dalloca_no_wrap b (t with vs_inst_idx := 1) /\
+     (LENGTH (t with vs_inst_idx := 1).vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound b (t with vs_inst_idx := 1)))` by
     fs[update_var_def, mk_inst_def, is_terminator_def, inst_mem_below_frontier_def,
          inst_dload_in_section_def, source_memory_read_ranges_def,
          source_memory_write_ranges_def, dalloca_no_wrap_def] >>
@@ -827,7 +832,8 @@ Resume rest_word_membership_segment_init_prefix_joint[assigns]:
      simp[Abbr `code`, mk_inst_def, is_terminator_def]) >>
   `(ctx_has_dalloca ctx ==>
     !pre i post u. code = pre ++ i::post /\ run_inst_seq pre e = OK u ==>
-      dalloca_no_wrap i u)` by
+      dalloca_no_wrap i u /\
+      (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i u))` by
     (rpt strip_tac >>
      `MEM i code` by simp[MEM_APPEND] >>
      qpat_x_assum `MEM i code` mp_tac >> simp[Abbr `code`] >>
