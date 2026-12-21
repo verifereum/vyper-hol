@@ -27,14 +27,14 @@ Proof
 QED
 
 Triviality phi_inst_opcode_absence:
-  (op = MEMTOP \/ op = DJMP) /\ i.inst_opcode <> op ==>
+  (op = MEMTOP \/ op = DJMP \/ op = ALLOCA) /\ i.inst_opcode <> op ==>
   (phiTransform$transform_inst dfg i).inst_opcode <> op
 Proof
   Cases_on `phi_single_origin dfg i` >> rw[phiTransformTheory.transform_inst_def]
 QED
 
 Theorem scfg_opcode_absence_phi_elim:
-  (op = MEMTOP \/ op = DJMP) /\ opcode_absent op (fn_insts fn) ==>
+  MEM op [MEMTOP; DJMP; ALLOCA] /\ opcode_absent op (fn_insts fn) ==>
   opcode_absent op (fn_insts (phiTransform$transform_function fn))
 Proof
   simp[fn_insts_def, fn_insts_EVERY_block, phiTransformTheory.transform_function_def,
@@ -43,7 +43,7 @@ Proof
   Cases_on `cfg_reachable_of (cfg_analyze fn) bb.bb_label` >>
   gvs[phiTransformTheory.transform_block_def, phiTransformTheory.transform_insts_def,
       phi_partition_insts_def, MEM_FILTER, MEM_MAP] >>
-  metis_tac[phi_inst_opcode_absence]
+  fs[] >> metis_tac[phi_inst_opcode_absence]
 QED
 
 Theorem scfg_opcode_absence_assign_elim:
@@ -54,7 +54,7 @@ Proof
 QED
 
 Triviality af_inst_opcode_absence:
-  (op = MEMTOP \/ op = DJMP) /\ i.inst_opcode <> op ==>
+  (op = MEMTOP \/ op = DJMP \/ op = ALLOCA) /\ i.inst_opcode <> op ==>
   (af_transform_inst dfg vi i).inst_opcode <> op
 Proof
   rw[MEM] >> simp[af_transform_inst_def] >>
@@ -64,17 +64,17 @@ Proof
 QED
 
 Theorem scfg_opcode_absence_affine:
-  (op = MEMTOP \/ op = DJMP) /\ opcode_absent op (fn_insts fn) ==>
+  MEM op [MEMTOP; DJMP; ALLOCA] /\ opcode_absent op (fn_insts fn) ==>
   opcode_absent op (fn_insts (af_transform_function fn))
 Proof
   simp[fn_insts_def, fn_insts_EVERY_block, af_transform_function_def,
        af_transform_block_def, EVERY_MAP, combinTheory.o_DEF] >> simp[EVERY_MEM] >>
   fs[fn_insts_def, fn_insts_EVERY_block, EVERY_MEM] >>
-  metis_tac[af_inst_opcode_absence]
+  fs[] >> metis_tac[af_inst_opcode_absence]
 QED
 
 Triviality sccp_inst_opcode_absence:
-  (op = MEMTOP \/ op = DJMP) /\ i.inst_opcode <> op ==>
+  (op = MEMTOP \/ op = DJMP \/ op = ALLOCA) /\ i.inst_opcode <> op ==>
   (sccp_inst vals i).inst_opcode <> op
 Proof
   rw[MEM] >> simp[sccp_inst_def] >>
@@ -83,7 +83,7 @@ Proof
 QED
 
 Theorem scfg_opcode_absence_sccp:
-  (op = MEMTOP \/ op = DJMP) /\ opcode_absent op (fn_insts f) /\
+  MEM op [MEMTOP; DJMP; ALLOCA] /\ opcode_absent op (fn_insts f) /\
   sccp_function f = SOME g ==> opcode_absent op (fn_insts g)
 Proof
   strip_tac >> drule scfg_sccp_blocks >> strip_tac >>

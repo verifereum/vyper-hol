@@ -7,21 +7,21 @@ Overload opcode_absent[local] = ``\excluded is. EVERY (\i. i.inst_opcode <> excl
 Overload blocks_opcode_absent[local] = ``\excluded bbs. EVERY (\bb. opcode_absent excluded bb.bb_instructions) bbs``
 
 Triviality comparator_flip_opcode_absence:
-  (excluded = MEMTOP \/ excluded = DJMP) /\
+  (excluded = MEMTOP \/ excluded = DJMP \/ excluded = ALLOCA) /\
   is_comparator op ==> flip_comparison_opcode op <> excluded
 Proof
   Cases_on `op` >> rw[is_comparator_def, flip_comparison_opcode_def]
 QED
 
 Triviality offset_inst_opcode_absence:
-  (excluded = MEMTOP \/ excluded = DJMP) /\
+  (excluded = MEMTOP \/ excluded = DJMP \/ excluded = ALLOCA) /\
   i.inst_opcode <> excluded ==> (ao_handle_offset_inst i).inst_opcode <> excluded
 Proof
   rw[ao_handle_offset_inst_def] >> rpt CASE_TAC >> gvs[]
 QED
 
 Triviality pre_flip_opcode_absence:
-  (excluded = MEMTOP \/ excluded = DJMP) /\
+  (excluded = MEMTOP \/ excluded = DJMP \/ excluded = ALLOCA) /\
   i.inst_opcode <> excluded ==> (ao_pre_flip_inst i).inst_opcode <> excluded
 Proof
   rw[ao_pre_flip_inst_def] >> rpt CASE_TAC >>
@@ -29,14 +29,14 @@ Proof
 QED
 
 Triviality post_flip_opcode_absence:
-  (excluded = MEMTOP \/ excluded = DJMP) /\
+  (excluded = MEMTOP \/ excluded = DJMP \/ excluded = ALLOCA) /\
   i.inst_opcode <> excluded ==> (ao_post_flip_inst i).inst_opcode <> excluded
 Proof
   rw[ao_post_flip_inst_def] >> rpt CASE_TAC >> gvs[]
 QED
 
 Triviality post_flip_cmp_opcode_absence:
-  (excluded = MEMTOP \/ excluded = DJMP) /\
+  (excluded = MEMTOP \/ excluded = DJMP \/ excluded = ALLOCA) /\
   i.inst_opcode <> excluded ==> (ao_post_flip_cmp_inst i).inst_opcode <> excluded
 Proof
   rw[ao_post_flip_cmp_inst_def] >> rpt CASE_TAC >>
@@ -44,21 +44,21 @@ Proof
 QED
 
 Triviality post_flip_result_opcode_absence:
-  !is. (excluded = MEMTOP \/ excluded = DJMP) /\ opcode_absent excluded is ==> opcode_absent excluded (ao_post_flip_result is)
+  !is. (excluded = MEMTOP \/ excluded = DJMP \/ excluded = ALLOCA) /\ opcode_absent excluded is ==> opcode_absent excluded (ao_post_flip_result is)
 Proof
   recInduct ao_post_flip_result_ind >> simp[ao_post_flip_result_def, SF CONJ_ss] >>
   rw[] >> fs[post_flip_opcode_absence] >> metis_tac[post_flip_opcode_absence]
 QED
 
 Triviality opt_producer_opcode_absence:
-  (excluded = MEMTOP \/ excluded = DJMP) /\
+  (excluded = MEMTOP \/ excluded = DJMP \/ excluded = ALLOCA) /\
   i.inst_opcode <> excluded /\ ao_opt_producer dfg i = SOME is ==> opcode_absent excluded is
 Proof
   simp[ao_opt_producer_def] >> rpt CASE_TAC >> rw[] >> simp[]
 QED
 
 Triviality opt_scalar_opcode_absence:
-  (excluded = MEMTOP \/ excluded = DJMP) /\
+  (excluded = MEMTOP \/ excluded = DJMP \/ excluded = ALLOCA) /\
   i.inst_opcode <> excluded ==>
   opcode_absent excluded (ao_opt_shift i) /\ opcode_absent excluded (ao_opt_signextend ra lbl idx i) /\
   opcode_absent excluded (ao_opt_exp i) /\ opcode_absent excluded (ao_opt_addsub i) /\ opcode_absent excluded (ao_opt_and i) /\
@@ -70,7 +70,7 @@ Proof
 QED
 
 Triviality opt_cmp_opcode_absence:
-  (excluded = MEMTOP \/ excluded = DJMP) /\
+  (excluded = MEMTOP \/ excluded = DJMP \/ excluded = ALLOCA) /\
   i.inst_opcode <> excluded ==> opcode_absent excluded (ao_opt_comparator dfg ra lbl idx fr i)
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >> simp[ao_opt_comparator_def] >>
@@ -86,7 +86,7 @@ Proof
 QED
 
 Triviality peephole_opcode_absence:
-  (excluded = MEMTOP \/ excluded = DJMP) /\
+  (excluded = MEMTOP \/ excluded = DJMP \/ excluded = ALLOCA) /\
   i.inst_opcode <> excluded ==> opcode_absent excluded (ao_peephole_inst dfg ra lbl idx fr i)
 Proof
   strip_tac >> simp[ao_peephole_inst_def] >>
@@ -94,7 +94,7 @@ Proof
 QED
 
 Triviality transform_inst_opcode_absence:
-  (excluded = MEMTOP \/ excluded = DJMP) /\
+  (excluded = MEMTOP \/ excluded = DJMP \/ excluded = ALLOCA) /\
   i.inst_opcode <> excluded ==> opcode_absent excluded (ao_transform_inst dfg ra lbl idx targets fr i)
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >> simp[ao_transform_inst_def] >>
@@ -106,7 +106,7 @@ Proof
 QED
 
 Triviality sequence_opcode_absence:
-  !is s idx. (excluded = MEMTOP \/ excluded = DJMP) /\ opcode_absent excluded is ==> opcode_absent excluded (FST (ao_transform_insts_supply dfg ra lbl targets s idx is))
+  !is s idx. (excluded = MEMTOP \/ excluded = DJMP \/ excluded = ALLOCA) /\ opcode_absent excluded is ==> opcode_absent excluded (FST (ao_transform_insts_supply dfg ra lbl targets s idx is))
 Proof
   Induct >> simp[ao_transform_insts_supply_def] >> rpt strip_tac >>
   Cases_on `ao_alloc_fresh s` >>
@@ -116,7 +116,7 @@ Proof
 QED
 
 Triviality block_opcode_absence:
-  (excluded = MEMTOP \/ excluded = DJMP) /\
+  (excluded = MEMTOP \/ excluded = DJMP \/ excluded = ALLOCA) /\
   opcode_absent excluded bb.bb_instructions ==>
   opcode_absent excluded (FST (ao_transform_block_supply dfg ra targets s bb)).bb_instructions
 Proof
@@ -125,7 +125,7 @@ Proof
 QED
 
 Triviality blocks_opcode_absence_supply:
-  !bbs s. (excluded = MEMTOP \/ excluded = DJMP) /\ blocks_opcode_absent excluded bbs ==>
+  !bbs s. (excluded = MEMTOP \/ excluded = DJMP \/ excluded = ALLOCA) /\ blocks_opcode_absent excluded bbs ==>
     blocks_opcode_absent excluded (FST (ao_transform_blocks_supply dfg ra targets s bbs))
 Proof
   Induct >> simp[ao_transform_blocks_supply_def] >> rpt strip_tac >>
@@ -136,7 +136,7 @@ Proof
 QED
 
 Triviality apply_flip_opcode_absence:
-  (excluded = MEMTOP \/ excluded = DJMP) /\
+  (excluded = MEMTOP \/ excluded = DJMP \/ excluded = ALLOCA) /\
   (!id op w orig. MEM (id,op,w,orig) flips ==> op <> excluded) /\ i.inst_opcode <> excluded ==>
   opcode_absent excluded (ao_cmp_flip_apply_inst flips removes inserts i)
 Proof
@@ -145,7 +145,7 @@ Proof
 QED
 
 Triviality cmp_flip_supply_opcode_absence:
-  (excluded = MEMTOP \/ excluded = DJMP) /\
+  (excluded = MEMTOP \/ excluded = DJMP \/ excluded = ALLOCA) /\
   blocks_opcode_absent excluded f.fn_blocks /\ ao_cmp_flip_function_supply dfg s f = (g,s') ==>
   blocks_opcode_absent excluded g.fn_blocks
 Proof
@@ -153,7 +153,7 @@ Proof
   IF_CASES_TAC >> simp[SF CONJ_ss] >>
   Cases_on `ao_name_inserts_supply s inserts` >> simp[] >>
   disch_then (map_every assume_tac o CONJUNCTS) >> gvs[ao_cmp_flip_apply_fn_def] >>
-  `!id op w orig. MEM (id,op,w,orig) flips ==> op <> MEMTOP /\ op <> DJMP` by
+  `!id op w orig. MEM (id,op,w,orig) flips ==> op <> MEMTOP /\ op <> DJMP /\ op <> ALLOCA` by
     (rpt strip_tac >> drule_all ao_cmp_flip_scan_flip_origin >>
      strip_tac >> metis_tac[comparator_flip_opcode_absence]) >>
   gvs[EVERY_FLAT, EVERY_MAP, combinTheory.o_DEF] >>
@@ -162,7 +162,7 @@ Proof
 QED
 
 Theorem scfg_opcode_absence_algebraic:
-  (excluded = MEMTOP \/ excluded = DJMP) /\
+  MEM excluded [MEMTOP; DJMP; ALLOCA] /\
   opcode_absent excluded (fn_insts f) /\ ao_transform_function_supply s f = (g,s') ==>
   opcode_absent excluded (fn_insts g)
 Proof

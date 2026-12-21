@@ -6,7 +6,7 @@ Ancestors
   o1PassContract contextCodegenRel venomState venomInst finite_map words
   cfgDefs venomExecSemantics venomWf unitMemInv list
   bpJoinSSAOrbit basePtrConvergence basePtrConvergenceTransfer concretizeAnalysisScan arithmetic
-  deadStoreElimDefs memLocDefs dfgDefs relation venomEffects
+  deadStoreElimDefs deadStoreElimRefDefs memLocDefs dfgDefs relation venomEffects
   concretizeMemLocDefs concretizePtrKillProbe concretizePtrProtectedPrefix
   lowerDloadDescriptorObservation
   o1LowerDloadJointInternalEffects
@@ -78,14 +78,6 @@ Proof
        (bp_get_ptrs (bp_analyze (cfg_analyze fn) fn) v)` by gvs[Abbr `bp`] >>
   drule_all loadElimBPWriteHistoryTheory.le_bp_fixed_offset_in_word >> simp[]
 QED
-
-Definition dse_dynamic_root_def:
-  dse_dynamic_root fn (store_loc : mem_loc) =
-    case store_loc.ml_alloca of
-      SOME a => if allocation_is_dynamic (dfg_build_function fn) a
-                then (case a of Allocation aid => SOME aid) else NONE
-    | NONE => NONE
-End
 
 Definition dse_reaches_clobber_free_def:
   dse_reaches_clobber_free (cfg : cfg_analysis) (bp : bp_result) store_loc
