@@ -110,8 +110,9 @@ Proof
       `inst_seq_ptr F D lo ctx func PG G tn (emitted_insts sa sb) s Gu tv` by simp[] >>
       `(ctx_has_dalloca ctx ==>
         !pre i post u. emitted_insts sa sb = pre ++ i::post /\
-          run_inst_seq pre s = OK u ==> unitTransformDefs$dalloca_no_wrap i u)` by
-        (rpt strip_tac >> irule memSafeRunTheory.dalloca_no_wrap_non_dalloca >>
+          run_inst_seq pre s = OK u ==> unitTransformDefs$dalloca_no_wrap i u /\
+            (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i u))` by
+        (rpt disch_tac >> rpt gen_tac >> strip_tac >>
          `MEM i (emitted_insts sa sb)` by
            (qpat_assum `emitted_insts sa sb = pre ++ i::post`
               (fn th => pure_once_rewrite_tac[th]) >> simp[listTheory.MEM_APPEND]) >>
@@ -240,8 +241,9 @@ Proof
        isPREFIX (emitted_insts sa sm) (DROP s.vs_inst_idx bb.bb_instructions)` by simp[] >>
       `(ctx_has_dalloca ctx ==>
         !pre i post u. emitted_insts sa sm = pre ++ i::post /\
-          run_inst_seq pre s = OK u ==> unitTransformDefs$dalloca_no_wrap i u)` by
-        (rpt strip_tac >> irule memSafeRunTheory.dalloca_no_wrap_non_dalloca >>
+          run_inst_seq pre s = OK u ==> unitTransformDefs$dalloca_no_wrap i u /\
+            (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i u))` by
+        (rpt disch_tac >> rpt gen_tac >> strip_tac >>
          `MEM i (emitted_insts sa sm)` by
            (qpat_assum `emitted_insts sa sm = pre ++ i::post`
               (fn th => pure_once_rewrite_tac[th]) >> simp[listTheory.MEM_APPEND]) >>

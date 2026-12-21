@@ -6157,6 +6157,12 @@ Resume create_copy_prepared_path_no_phi[allocate]:
   drule_all (Q.INST [`s` |-> `pre`, `inst` |-> `alloc_inst`,
     `n` |-> `w2n (n2w (LENGTH code + 32):bytes32)`] createDallocaReachBoundTheory.create_dalloca_cut_bound_no_phi) >>
   strip_tac >>
+  `w2n (n2w (LENGTH code + 32):bytes32) <= 2 ** 255 + 2 ** 64` by
+    (irule arithmeticTheory.LESS_EQ_TRANS >>
+     qexists_tac `venomLayout$ceil32 (w2n (n2w (LENGTH code + 32):bytes32))` >>
+     simp[venomLayoutTheory.ceil32_ge]) >>
+  `LENGTH pre.vs_call_ctx.cc_calldata < 2 ** 64 ==> dalloca_size_bound alloc_inst pre` by
+    simp[memSafeRunTheory.dalloca_size_bound_def] >>
   drule_all (Q.INST [`s` |-> `pre`, `tn` |-> `ta`]
     bodyFullDynamicBufferTheory.dalloca_origin_region_exact) >>
   disch_then (qspecl_then [`PG`,`Ga`]
@@ -6616,6 +6622,12 @@ Resume create_copy_prepared_path[allocate]:
   drule_all (Q.INST [`s` |-> `pre`, `inst` |-> `alloc_inst`,
     `n` |-> `w2n (n2w (LENGTH code + 32):bytes32)`] create_dalloca_cut_bound) >>
   strip_tac >>
+  `w2n (n2w (LENGTH code + 32):bytes32) <= 2 ** 255 + 2 ** 64` by
+    (irule arithmeticTheory.LESS_EQ_TRANS >>
+     qexists_tac `venomLayout$ceil32 (w2n (n2w (LENGTH code + 32):bytes32))` >>
+     simp[venomLayoutTheory.ceil32_ge]) >>
+  `LENGTH pre.vs_call_ctx.cc_calldata < 2 ** 64 ==> dalloca_size_bound alloc_inst pre` by
+    simp[memSafeRunTheory.dalloca_size_bound_def] >>
   drule_all (Q.INST [`s` |-> `pre`, `tn` |-> `ta`]
     bodyFullDynamicBufferTheory.dalloca_origin_region_exact) >>
   disch_then (qspecl_then [`PG`,`Ga`]
@@ -7534,6 +7546,18 @@ Resume create_blueprint_materialize_no_phi[total]:
   drule_all (Q.INST [`s` |-> `u`, `inst` |-> `i`,
     `n` |-> `w2n (n2w N:bytes32)`] bodyCreateDallocaCutModsTheory.create_dalloca_cut_bound_no_phi) >>
   strip_tac >>
+  `w2n (n2w N:bytes32) <= 2 ** 255 + 2 ** 64` by
+    (irule arithmeticTheory.LESS_EQ_TRANS >>
+     qexists_tac `venomLayout$ceil32 (w2n (n2w N:bytes32))` >>
+     simp[venomLayoutTheory.ceil32_ge]) >>
+  `LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> dalloca_size_bound i u` by
+    (qpat_assum `w2n (n2w N:bytes32) <= _` mp_tac >>
+     qpat_assum `eval_operand tot_op u = SOME (n2w N)` mp_tac >>
+     qpat_assum `i.inst_operands = [tot_op]` mp_tac >>
+     POP_ASSUM_LIST (K ALL_TAC) >>
+     simp_tac bool_ss [memSafeRunTheory.dalloca_size_bound_def, listTheory.CONS_11,
+                       optionTheory.SOME_11] >>
+     metis_tac[]) >>
   drule_all (Q.INST [`s` |-> `u`, `tn` |-> `tu`]
     bodyFullDynamicBufferTheory.dalloca_origin_region_exact) >>
   disch_then (qspecl_then [`PG`,`Gu`]

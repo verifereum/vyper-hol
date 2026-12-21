@@ -76,7 +76,8 @@ Theorem body_decl_frag_at_cursor:
        (ptrDiscipline$ctx_has_dalloca ctx ==>
          !pre i post u. (emitted_insts st st') = pre ++ i::post /\
            run_inst_seq pre s = OK u ==>
-           unitTransformDefs$dalloca_no_wrap i u) /\
+           unitTransformDefs$dalloca_no_wrap i u /\
+           (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i u)) /\
        ?t. run_inst_seq (emitted_insts st st') s = OK t /\
            Q (t with vs_inst_idx := LENGTH st'.cs_current_insts)) ==>
     frag_exec_mem ctx st st' P Q R
@@ -88,17 +89,17 @@ Proof
   `frag_exec_mem ctx st st' P' Q R` by
     (irule frag_exec_mem_run_inst_seq >> simp[Abbr `P'`] >>
      pure_once_rewrite_tac[GSYM listTheory.APPEND_ASSOC] >>
-     pure_rewrite_tac[APPEND] >> metis_tac[]) >>
+     pure_rewrite_tac[APPEND] >> fs[] >> metis_tac[]) >>
   fs[frag_exec_mem_def, Abbr `P'`] >>
   rpt gen_tac >> strip_tac >> first_x_assum drule >> simp[]
 QED
 
 Theorem copy_code_no_wrap[local]:
   EVERY (\i. i.inst_opcode <> DALLOCA) code /\
-  code = pre ++ [i] ++ post ==> unitTransformDefs$dalloca_no_wrap i u
+  code = pre ++ [i] ++ post ==>
+  unitTransformDefs$dalloca_no_wrap i u /\ memSafeRun$dalloca_size_bound i u
 Proof
-  rpt strip_tac >> irule memSafeRunTheory.dalloca_no_wrap_non_dalloca >>
-  gvs[EVERY_APPEND]
+  strip_tac >> gvs[EVERY_APPEND, memSafeRunTheory.dalloca_no_wrap_non_dalloca]
 QED
 
 Theorem copy_memory_body_non_dalloca[local]:
@@ -145,6 +146,8 @@ Proof
   rpt strip_tac >> gvs[]
   >- (irule compile_copy_memory_body_mem_ok >>
       metis_tac[ADD_COMM])
+  >- (drule copy_memory_body_non_dalloca >> strip_tac >>
+      drule_all copy_code_no_wrap >> simp[])
   >- (drule copy_memory_body_non_dalloca >> strip_tac >>
       drule_all copy_code_no_wrap >> simp[]) >>
   drule_all copy_memory_body_run >> strip_tac >>
@@ -214,6 +217,8 @@ Proof
   >- (fs[same_blocks_def] >> metis_tac[store_bytestring_body_code]) >>
   rpt strip_tac >> gvs[]
   >- (irule compile_store_bytestring_body_mem_ok >> metis_tac[ADD_COMM])
+  >- (drule store_bytestring_body_code >> strip_tac >>
+      drule_all copy_code_no_wrap >> simp[])
   >- (drule store_bytestring_body_code >> strip_tac >>
       drule_all copy_code_no_wrap >> simp[]) >>
   drule buffer_store_bytestring_run >>
@@ -690,7 +695,7 @@ Proof
   fs[same_blocks_def] >>
   irule body_decl_frag_at_cursor >>
   asm_simp_tac (srw_ss()) [same_blocks_def, IS_PREFIX_APPEND] >>
-  rpt strip_tac >> gvs[] >>
+  rpt strip_tac >> gvs[EVERY_APPEND, memSafeRunTheory.dalloca_no_wrap_non_dalloca] >>
   `!x. Var p = Var x \/ dst = Var x ==> not_fresh_at sa x` by (simp[] >> metis_tac[])
   >- (`w2n d + type_memory_size entry.type <= s0.vs_alloca_next` by decide_tac >>
       drule_all compile_assign_value_name_staged_mem_ok >> simp[]) >>

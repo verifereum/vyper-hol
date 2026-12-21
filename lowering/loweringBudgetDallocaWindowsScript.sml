@@ -566,9 +566,11 @@ Proof
   impl_tac >- (conj_tac >> first_assum ACCEPT_TAC) >>
   strip_tac >>
   qexists_tac `pair` >>
-  simp[lower_history_current_def, lower_history_current_size_ok_def] >>
+  simp[lower_history_current_def, lower_history_current_size_ok_def,
+       memSafeRunTheory.dalloca_size_bound_def] >>
   conj_tac >- first_assum ACCEPT_TAC >>
-  qpat_x_assum `!i op sz. _ ==> w2n sz <= _` mp_tac >> simp[]
+  qpat_x_assum `!i op sz. _ ==> w2n sz <= _`
+    (fn th => rpt strip_tac >> irule th >> asm_rewrite_tac[])
 QED
 
 (* The endpoints in the recorded certificate have a common clean interior,

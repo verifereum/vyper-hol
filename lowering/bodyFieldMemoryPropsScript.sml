@@ -668,7 +668,9 @@ Proof
   `run_inst_seq_mem_ok (emitted_insts sm sn) s` by simp[] >>
   `(ptrDiscipline$ctx_has_dalloca ctx ==>
     !pre i post u. emitted_insts sm sn = pre ++ i::post /\
-      run_inst_seq pre s = OK u ==> unitTransformDefs$dalloca_no_wrap i u)` by
+      run_inst_seq pre s = OK u ==>
+      unitTransformDefs$dalloca_no_wrap i u /\
+      (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i u))` by
     (rpt strip_tac >> Cases_on `pre` >>
      gvs[mk_inst_def, memSafeRunTheory.dalloca_no_wrap_non_dalloca]) >>
   drule_all run_inst_seq_gas_path_mem >> simp[mk_inst_def]
@@ -732,7 +734,9 @@ Proof
   `run_inst_seq_mem_ok (emitted_insts sm sn) s` by simp[] >>
   `(ptrDiscipline$ctx_has_dalloca ctx ==>
     !pre i post u. emitted_insts sm sn = pre ++ i::post /\
-      run_inst_seq pre s = OK u ==> unitTransformDefs$dalloca_no_wrap i u)` by
+      run_inst_seq pre s = OK u ==>
+      unitTransformDefs$dalloca_no_wrap i u /\
+      (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i u))` by
     (rpt strip_tac >> Cases_on `pre` >>
      gvs[mk_inst_def, memSafeRunTheory.dalloca_no_wrap_non_dalloca]) >>
   drule_all run_inst_seq_gas_path_mem >> simp[mk_inst_def]

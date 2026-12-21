@@ -286,10 +286,10 @@ Theorem frag_exec_mem_step:
   !ctx st st' inst P Q R.
     st'.cs_blocks = st.cs_blocks /\ st'.cs_current_bb = st.cs_current_bb /\
     st'.cs_current_insts = st.cs_current_insts ++ [inst] /\
-    inst.inst_opcode <> INVOKE /\ ~is_terminator inst.inst_opcode /\
+    inst.inst_opcode <> INVOKE /\ inst.inst_opcode <> DALLOCA /\
+    ~is_terminator inst.inst_opcode /\
     (!s. P s ==>
        inst_mem_below_frontier inst s /\ inst_dload_in_section inst s /\
-       (ctx_has_dalloca ctx ==> dalloca_no_wrap inst s) /\
        ((?s1. step_inst_base inst s = OK s1 /\
               Q (s1 with vs_inst_idx := LENGTH st'.cs_current_insts)) \/
         (?a s1. step_inst_base inst s = Abort a s1 /\ R (Abort a s1)))) ==>
@@ -619,7 +619,7 @@ Proof
   first_x_assum drule >> simp[]
 QED
 
-(* A straight-line prefix with safe memory accesses and non-wrapping
+(* A straight-line prefix with safe memory accesses and checked
    allocations extends a memory-safe continuation. A run that aborts in
    the prefix is memory-safe too. *)
 Theorem mem_safe_run_inst_seq:
@@ -630,15 +630,18 @@ Theorem mem_safe_run_inst_seq:
     run_inst_seq_mem_ok is s /\
     (ctx_has_dalloca ctx ==>
       !pre i post u. is = pre ++ i::post /\ run_inst_seq pre s = OK u ==>
-        dalloca_no_wrap i u) ==>
+        dalloca_no_wrap i u /\
+        (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> dalloca_size_bound i u)) ==>
     (!s'. run_inst_seq is s = OK s' /\
           mem_safe_run fuel ctx fn
             (s' with vs_inst_idx := s.vs_inst_idx + LENGTH is) ==>
           mem_safe_run fuel ctx fn s) /\
     (!a s'. run_inst_seq is s = Abort a s' ==> mem_safe_run fuel ctx fn s)
 Proof
-  Induct >> simp[run_inst_seq_def, run_inst_seq_mem_ok_def] >>
-  rpt gen_tac >> strip_tac >>
+  Induct >- (rpt gen_tac >> strip_tac >> simp[run_inst_seq_def]) >>
+  rpt gen_tac >>
+  PURE_REWRITE_TAC[run_inst_seq_def, run_inst_seq_mem_ok_def, EVERY_DEF, LENGTH] >>
+  BETA_TAC >> strip_tac >>
   `?rest. DROP s.vs_inst_idx bb.bb_instructions = h :: rest /\
           isPREFIX is rest` by
     (Cases_on `DROP s.vs_inst_idx bb.bb_instructions` >> gvs[]) >>
@@ -659,7 +662,8 @@ Proof
       `(ctx_has_dalloca ctx ==>
         !pre i post u. is = pre ++ i::post /\
           run_inst_seq pre (s1 with vs_inst_idx := SUC s.vs_inst_idx) = OK u ==>
-          dalloca_no_wrap i u)` by
+          dalloca_no_wrap i u /\
+          (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> dalloca_size_bound i u))` by
         (disch_tac >> rpt gen_tac >> strip_tac >>
          `EVERY (\i. ~is_terminator i.inst_opcode) pre` by fs[EVERY_APPEND] >>
          qpat_x_assum `run_inst_seq pre _ = OK u` mp_tac >>
@@ -669,7 +673,8 @@ Proof
          rename1 `run_inst_seq pre s1 = OK v` >>
          qpat_assum `ctx_has_dalloca ctx ==> _` (mp_tac o UNDISCH) >>
          disch_then (qspecl_then [`h::pre`, `i`, `post`, `v`] mp_tac) >>
-         simp[run_inst_seq_def, dalloca_no_wrap_def, eval_operand_inst_idx]) >>
+         simp[run_inst_seq_def, dalloca_no_wrap_def, dalloca_size_bound_def,
+              eval_operand_inst_idx]) >>
       `mem_safe_run fuel ctx fn s <=>
        mem_safe_run fuel ctx fn (s1 with vs_inst_idx := SUC s.vs_inst_idx)` by
         (qspecl_then [`fuel`, `ctx`, `fn`, `s`, `bb`, `h`, `s1`] mp_tac
@@ -702,7 +707,7 @@ Proof
 QED
 
 (* A straight-line fragment is memory-safe when its instructions are
-   within the frontier and its allocations do not wrap where they run. *)
+   within the frontier and satisfy the allocation checks where they run. *)
 Theorem frag_exec_mem_run_inst_seq:
   !ctx st st' P Q R.
     st'.cs_blocks = st.cs_blocks /\ st'.cs_current_bb = st.cs_current_bb /\
@@ -714,7 +719,8 @@ Theorem frag_exec_mem_run_inst_seq:
        (ctx_has_dalloca ctx ==>
          !pre i post u.
            emitted_insts st st' = pre ++ i::post /\ run_inst_seq pre s = OK u ==>
-           dalloca_no_wrap i u) /\
+           dalloca_no_wrap i u /\
+           (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> dalloca_size_bound i u)) /\
        ((?s'. run_inst_seq (emitted_insts st st') s = OK s' /\
               Q (s' with vs_inst_idx := LENGTH st'.cs_current_insts)) \/
         (?a s'. run_inst_seq (emitted_insts st st') s = Abort a s' /\

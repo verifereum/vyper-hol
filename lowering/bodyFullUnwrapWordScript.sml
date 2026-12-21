@@ -757,7 +757,8 @@ Proof
                `Gf`, `tnf`] mp_tac
     (Q.INST [`D` |-> D0_Q, `retaint` |-> `F`] emitted_origin_ptr_path) >>
   impl_tac
-  >- (fs[] >> rpt strip_tac >> irule dalloca_no_wrap_non_dalloca >>
+  >- (fs[] >> strip_tac >> rpt gen_tac >> strip_tac >>
+      `i.inst_opcode <> DALLOCA` suffices_by simp[] >>
       qpat_x_assum `EVERY (\i. i.inst_opcode <> DALLOCA) _` mp_tac >>
       simp[EVERY_APPEND]) >>
   strip_tac >>

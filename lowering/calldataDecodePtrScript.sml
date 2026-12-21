@@ -148,7 +148,10 @@ Theorem decoder_indexed_origin_step:
   ~is_terminator i.inst_opcode /\
   inst_mem_below_frontier i (s with vs_inst_idx := n) /\
   inst_dload_in_section i (s with vs_inst_idx := n) /\
-  (ctx_has_dalloca ctx ==> dalloca_no_wrap i (s with vs_inst_idx := n)) /\
+  (ctx_has_dalloca ctx ==>
+    dalloca_no_wrap i (s with vs_inst_idx := n) /\
+    (LENGTH s.vs_call_ctx.cc_calldata < 2 ** 64 ==>
+     dalloca_size_bound i (s with vs_inst_idx := n))) /\
   ptr_inst_ok D lo 0 ctx fn G tn i (s with vs_inst_idx := n) /\
   step_inst_base i s = OK t ==>
   gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
@@ -582,10 +585,9 @@ Resume calldata_bytestring_overwrite_endpoint_core_uniform_origin_sequence[bytes
     >- (qpat_x_assum `isPREFIX _ _` mp_tac >> simp[mk_inst_def]) >>
     qpat_x_assum `run_inst_seq (emitted_insts sa sb) s = OK copied` mp_tac >>
     simp[emitted_insts_def, DROP_PREFIX, mk_inst_def] >> rpt strip_tac >>
-    irule dalloca_no_wrap_non_dalloca >>
     `MEM i (pre ++ [i] ++ post)` by simp[] >> pop_assum mp_tac >>
     qpat_x_assum `_ = pre ++ [i] ++ post` (fn th => pure_rewrite_tac[GSYM th]) >>
-    strip_tac >> gvs[]) >> simp[]
+    strip_tac >> gvs[dalloca_no_wrap_non_dalloca]) >> simp[]
 QED
 
 Resume calldata_bytestring_overwrite_endpoint_core_uniform_origin_sequence[bytes_mem]:

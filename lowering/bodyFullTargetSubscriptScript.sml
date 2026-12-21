@@ -1029,8 +1029,9 @@ Resume target_subscript_prehash_lit_tail[pack]:
 QED
 
 Resume target_subscript_prehash_lit_tail[path]:
-  `!pre i post u. code = pre ++ i::post ==> unitTransformDefs$dalloca_no_wrap i u` by
-    (rpt strip_tac >> irule memSafeRunTheory.dalloca_no_wrap_non_dalloca >>
+  `!pre i post u. code = pre ++ i::post ==> unitTransformDefs$dalloca_no_wrap i u /\
+     (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i u)` by
+    (rpt gen_tac >> strip_tac >>
      `MEM i code` by simp[listTheory.MEM_APPEND] >> gvs[venomInstTheory.mk_inst_def]) >>
   `run_inst_seq_mem_ok code s` by suspend "memchecks" >>
   `inst_seq_ptr F (DF H) lo ctx func PG G tn code s HG tm` by suspend "pointer" >>
@@ -1038,7 +1039,9 @@ Resume target_subscript_prehash_lit_tail[path]:
   conj_tac >- first_assum ACCEPT_TAC >>
   qexistsl_tac [`code`,`sa`] >> rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
   >~ [`ctx_has_dalloca ctx ==> _`] >-
-    (rpt strip_tac >> first_x_assum irule >> metis_tac[]) >>
+    (strip_tac >> rpt gen_tac >> strip_tac >>
+     qpat_assum `!pre i post u. code = pre ++ i::post ==> _`
+       (qspecl_then [`pre`,`i`,`post`,`u`] mp_tac) >> simp[]) >>
   simp[venomInstTheory.mk_inst_def, venomInstTheory.is_terminator_def]
 QED
 

@@ -701,7 +701,8 @@ Proof
       (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts),Gf,tnf)` by
     (irule emitted_origin_ptr_path >> simp[] >>
      qexistsl [`emitted_insts sa sb`,`sa`] >> simp[] >>
-     rpt strip_tac >> irule memSafeRunTheory.dalloca_no_wrap_non_dalloca >>
+     strip_tac >> rpt gen_tac >> strip_tac >>
+      `i.inst_opcode <> DALLOCA` suffices_by simp[] >>
      drule copy_ctor_load_shape >> simp[listTheory.EVERY_APPEND] >>
      strip_tac >> gvs[]) >>
   `ghost_sites_placed ctx G s ==> ghost_sites_placed ctx Gf t` by

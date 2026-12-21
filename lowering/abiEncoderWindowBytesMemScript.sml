@@ -203,8 +203,7 @@ Proof
      simp[abiBytestringCodeTheory.bytestring_encoder_insts_def, mk_inst_def]) >>
   qexists_tac `t` >> simp[] >> irule window_seq_mem_cont >>
   (conj_tac >- first_assum ACCEPT_TAC) >> qexists_tac `st` >> simp[] >>
-  rpt strip_tac >> irule memSafeRunTheory.dalloca_no_wrap_non_dalloca >>
-  qpat_x_assum `EVERY _ _` mp_tac >> simp[EVERY_MEM, MEM_APPEND]
+  rpt strip_tac >> fs[EVERY_APPEND]
 QED
 
 (* Zero payload still copies its header and writes a complete zero word. *)

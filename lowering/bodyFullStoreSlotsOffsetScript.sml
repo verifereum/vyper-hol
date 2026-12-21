@@ -32,8 +32,9 @@ Proof
      metis_tac[ptrDisciplineTheory.allocas_from_def]) >>
   `(ctx_has_dalloca ctx ==> !pre i post u.
        [mk_inst id ADD [op;Lit off] [out]] = pre ++ i::post /\
-       run_inst_seq pre s = OK u ==> dalloca_no_wrap i u)` by
-    (rpt strip_tac >>
+       run_inst_seq pre s = OK u ==> dalloca_no_wrap i u /\
+        (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i u))` by
+    (strip_tac >> rpt gen_tac >> strip_tac >>
      qpat_x_assum `[_] = _ ++ _` (mp_tac o SYM) >>
      simp[listTheory.APPEND_EQ_SING] >> strip_tac >>
      simp[dalloca_no_wrap_non_dalloca, mk_inst_def]) >>

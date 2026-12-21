@@ -1036,8 +1036,7 @@ Proof
     (gen_tac >> irule bodyFullUnwrapRunTheory.emitted_origin_ptr_path >>
      simp[Abbr `sg`] >>
      qexistsl [`emitted_insts sc sb`, `sc`] >>
-     gvs[same_blocks_def] >> rpt strip_tac >>
-     irule memSafeRunTheory.dalloca_no_wrap_non_dalloca >>
+     gvs[same_blocks_def] >> strip_tac >> rpt gen_tac >> strip_tac >>
      gvs[EVERY_APPEND]) >>
   qexistsl [`t' with vs_inst_idx := LENGTH sb.cs_current_insts`, `H'`, `tm'`] >>
   simp[instIdxIndepTheory.eval_op_inst_idx] >>
