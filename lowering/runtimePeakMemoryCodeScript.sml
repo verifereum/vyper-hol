@@ -2534,6 +2534,73 @@ Proof
   simp[mk_inst_def, Abbr `v`]
 QED
 
+Theorem peak_single_append_added_insts[local]:
+  peak_single_append a b i ==> added_insts a b = [i]
+Proof
+  rw[peak_single_append_def, added_insts_def, state_insts_def, all_blocks_def] >>
+  ONCE_REWRITE_TAC[APPEND_ASSOC] >>
+  simp_tac bool_ss [GSYM LENGTH_APPEND, DROP_LENGTH_APPEND]
+QED
+
+Theorem peak_extend_run_boundaries:
+  compile_state_ok st /\
+  compile_extend_array ce dst loc elem cap sty vv st = ((),st') ==>
+  ?src raised len read_len bytes scaled total before_alloc after_alloc before_restore.
+    unwrap_value ce vv st = (src,raised) /\
+    emit_op MLOAD [src] raised = (len,read_len) /\
+    emit_op MUL [len; Lit (n2w (type_memory_bytes ce elem))] read_len =
+      (bytes,scaled) /\
+    emit_op ADD [Lit 32w; bytes] scaled = (total,before_alloc) /\
+    peak_copy_step st before_alloc /\
+    peak_copy_step after_alloc before_restore /\
+    added_insts st st' = added_insts st before_alloc ++
+      [mk_inst before_alloc.cs_next_id DALLOCA [total]
+        [STRING #"%" (toString before_alloc.cs_next_var)]] ++
+      added_insts after_alloc before_restore ++
+      [mk_inst before_restore.cs_next_id SETFMP
+        [Var (STRING #"%" (toString before_alloc.cs_next_var))] []]
+Proof
+  strip_tac >>
+  qabbrev_tac `prologue = do src <- unwrap_value ce vv;
+                            size <- peak_extend_size ce elem src;
+                            return (size,src) od` >>
+  Cases_on `prologue st` >> rename1 `prologue st = (ts,before_alloc)` >>
+  PairCases_on `ts` >>
+  `peak_copy_action prologue` by simp[Abbr `prologue`] >>
+  drule_all_then strip_assume_tac peak_copy_action_result >>
+  Cases_on `compile_alloc_dynamic ts0 before_alloc` >>
+  rename1 `compile_alloc_dynamic ts0 before_alloc = (scratch,after_alloc)` >>
+  drule_all_then strip_assume_tac peak_alloc_append >>
+  `compile_state_ok after_alloc` by fs[peak_emit_step_def] >>
+  qabbrev_tac `copy = do peak_extend_stage_copy ce ts1 sty elem ts0 scratch;
+                        peak_extend_finish_copy ce dst loc elem cap scratch od` >>
+  `peak_copy_action copy` by simp[Abbr `copy`, peak_copy_action_ignore_bind] >>
+  Cases_on `copy after_alloc` >> rename1 `copy after_alloc = (_,before_restore)` >>
+  drule_all_then strip_assume_tac peak_copy_action_result >>
+  `emit_void SETFMP [scratch] before_restore = ((),st')` by
+    gvs[Abbr `prologue`, Abbr `copy`, peak_extend_array_split,
+        comp_bind_def, comp_ignore_bind_def] >>
+  drule_all_then strip_assume_tac peak_restore_append >>
+  `added_insts st st' = added_insts st before_alloc ++
+    added_insts before_alloc after_alloc ++ added_insts after_alloc before_restore ++
+    added_insts before_restore st'` by
+    (fs[peak_copy_step_def, peak_emit_step_def] >>
+     `cs_extends st after_alloc` by metis_tac[cs_extends_trans] >>
+     `cs_extends st before_restore` by metis_tac[cs_extends_trans] >>
+     map_every (fn states =>
+       mp_tac (Q.SPECL states (Q.GENL [`a`, `b`, `c`]
+         compilerInstructionSuffixTheory.added_insts_append)))
+       [[`st`, `before_restore`, `st'`], [`st`, `after_alloc`, `before_restore`],
+        [`st`, `before_alloc`, `after_alloc`]] >>
+     asm_rewrite_tac[] >> rpt strip_tac >>
+     asm_rewrite_tac[GSYM APPEND_ASSOC]) >>
+  qpat_x_assum `prologue st = _` mp_tac >>
+  simp[Abbr `prologue`, peak_extend_size_def, comp_bind_def, comp_return_def] >>
+  rpt (pairarg_tac >> fs[]) >> strip_tac >> gvs[] >>
+  qexistsl_tac [`after_alloc`, `before_restore`] >>
+  imp_res_tac peak_single_append_added_insts >> fs[]
+QED
+
 Theorem peak_extend_after_prefix[local]:
   compile_state_ok a ==>
   peak_region_step window {} a
