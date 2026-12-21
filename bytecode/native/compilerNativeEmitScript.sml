@@ -429,6 +429,7 @@ val suite_fixtures = [
     "c10_assign_empty_struct", "c11_annassign_empty_fixed_array",
     "c12_annassign_empty_bytes_ret", "c13_in_const_array_empty_elem",
     "c14_assign_const_alias_empty", "c15_assign_const_subscript_empty",
+    "c16_assign_folded_empty_arrays",
     "dec_from_memory2", "e70_noData_live_mem2",
     "dflt_narrower_dynarray",
     "empty_dynarr_local", "empty_string_ret", "enc_in_assign",
