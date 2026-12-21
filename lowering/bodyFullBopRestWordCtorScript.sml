@@ -709,8 +709,9 @@ Proof
          simp[Abbr `code`, mk_inst_def, is_terminator_def]) >>
       `(ctx_has_dalloca ctx ==>
         !pre ins post v. code = pre ++ ins::post /\
-          run_inst_seq pre s = OK v ==> dalloca_no_wrap ins v)` by
-        (rpt strip_tac >> irule dalloca_no_wrap_non_dalloca >>
+          run_inst_seq pre s = OK v ==> dalloca_no_wrap ins v /\
+          (LENGTH v.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound ins v))` by
+        (rpt strip_tac >> qsuff_tac `ins.inst_opcode <> DALLOCA` >- simp[] >>
          qpat_x_assum `EVERY (\ins. ins.inst_opcode <> DALLOCA) code` mp_tac >>
          simp[EVERY_APPEND]) >>
       `lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
@@ -826,8 +827,9 @@ Proof
          simp[Abbr `code`, mk_inst_def, is_terminator_def]) >>
       `(ctx_has_dalloca ctx ==>
         !pre ins post v. code = pre ++ ins::post /\
-          run_inst_seq pre s = OK v ==> dalloca_no_wrap ins v)` by
-        (rpt strip_tac >> irule dalloca_no_wrap_non_dalloca >>
+          run_inst_seq pre s = OK v ==> dalloca_no_wrap ins v /\
+          (LENGTH v.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound ins v))` by
+        (rpt strip_tac >> qsuff_tac `ins.inst_opcode <> DALLOCA` >- simp[] >>
          qpat_x_assum `EVERY (\ins. ins.inst_opcode <> DALLOCA) code` mp_tac >>
          simp[EVERY_APPEND]) >>
       `lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\

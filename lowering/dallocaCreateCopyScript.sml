@@ -3,7 +3,7 @@
 Theory dallocaCreateCopy
 Ancestors
   builtinCreate context exprLoweringProps emitHelper emitHelperProps compileEnv
-  dallocaCreateGeometry loweringStateRelDefs
+  dallocaCreateGeometry dallocaBounds loweringStateRelDefs
   venomExecSemantics venomInst venomState list rich_list words finite_map
 
 Theorem create_copy_alloc_prefix:
@@ -26,6 +26,20 @@ Proof
      `created`,`sd`] strip_assume_tac) >>
   qexistsl_tac [`code`,`a1`,`a2`,`shifted`,`a3`,`preamble`,`a4`,
     `total_size`,`a5`,`alloc_ptr`,`a6`] >> simp[]
+QED
+
+Theorem create_copy_prefix_size_bound:
+  code_len <= 24576 ==>
+  w2n (n2w (code_len + 32) : bytes32) <= 24608 /\
+  venomLayout$ceil32 (w2n (n2w (code_len + 32) : bytes32)) <= 24608
+Proof
+  strip_tac >>
+  `w2n (n2w (code_len + 32) : bytes32) <= 24608` by
+    (simp[w2n_n2w, dimword_def, fcpLib.INDEX_CONV ``dimindex(:256)``] >>
+     decide_tac) >>
+  qspecl_then [`w2n (n2w (code_len + 32) : bytes32)`, `769`] mp_tac
+    (GEN_ALL dallocaBoundsTheory.ceil32_le_multiple) >>
+  fs[]
 QED
 
 Theorem create_copy_prefix:
@@ -62,5 +76,6 @@ Proof
       finite_mapTheory.FLOOKUP_UPDATE, fresh_var_distinct, AllCaseEqs()] >>
   `LENGTH (lookup_account (w2w addr) s.vs_accounts).code + 32 < dimword (:256)` by
     (fs[dimword_def, fcpLib.INDEX_CONV ``dimindex(:256)``] >> decide_tac) >>
-  simp[word_add_n2w, w2n_n2w] >> decide_tac
+  drule create_copy_prefix_size_bound >>
+  simp[word_add_n2w] >> decide_tac
 QED

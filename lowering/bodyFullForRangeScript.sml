@@ -514,8 +514,9 @@ Proof
     simp[Abbr `a`, Abbr `b`, mk_inst_def, is_terminator_def] >>
   `(ctx_has_dalloca ctx ==> !pre i post u'.
       [a;b] = pre ++ i::post /\ run_inst_seq pre s = OK u' ==>
-      dalloca_no_wrap i u')` by
-    (rpt strip_tac >>
+      dalloca_no_wrap i u' /\
+        (LENGTH u'.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i u'))` by
+    (strip_tac >> rpt gen_tac >> strip_tac >>
      `MEM i [a;b]` by metis_tac[MEM_APPEND, MEM] >>
      fs[Abbr `a`, Abbr `b`, mk_inst_def]) >>
   drule_all run_inst_seq_origin_ptr_lift >>
@@ -2052,8 +2053,10 @@ Proof
     fs[EVERY_MEM] >>
   `(ctx_has_dalloca ctx ==> !pre i post u'.
       code = pre ++ i::post /\ run_inst_seq pre s = OK u' ==>
-      dalloca_no_wrap i u')` by
-    (rpt strip_tac >> `MEM i code` by metis_tac[MEM_APPEND, MEM] >>
+      dalloca_no_wrap i u' /\
+        (LENGTH u'.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i u'))` by
+    (strip_tac >> rpt gen_tac >> strip_tac >>
+     `MEM i code` by metis_tac[MEM_APPEND, MEM] >>
      fs[EVERY_MEM]) >>
   `!D. inst_seq_ptr retaint D 0 ctx func PG G tn code s G' tn'` by
     (`EVERY (\i. i.inst_opcode <> ALLOCA) code` by fs[EVERY_MEM] >>

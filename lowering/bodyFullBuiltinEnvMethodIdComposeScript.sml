@@ -135,7 +135,8 @@ Proof
      drule_then ACCEPT_TAC literalBufferOpcodeShapeTheory.literal_bytelike_emitted_non_dalloca) >>
   `(ctx_has_dalloca ctx ==>
     !pre i post u. emitted_insts sa cs' = pre ++ i::post /\
-      run_inst_seq pre s0 = OK u ==> unitTransformDefs$dalloca_no_wrap i u)` by
+      run_inst_seq pre s0 = OK u ==> unitTransformDefs$dalloca_no_wrap i u /\
+      (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i u))` by
     (rpt strip_tac >> gvs[EVERY_APPEND, memSafeRunTheory.dalloca_no_wrap_non_dalloca]) >>
   drule_all literal_bytelike_counted_shape >> strip_tac >>
   drule_all bytelike_literal_shape >> strip_tac >>

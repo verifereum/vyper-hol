@@ -61,8 +61,9 @@ Proof
        (qspec_then `s.vs_inst_idx` mp_tac) >> simp[]) >>
   `ctx_has_dalloca ctx ==>
    !pre i post u. emitted_insts sa sb = pre ++ i::post /\
-     run_inst_seq pre s = OK u ==> dalloca_no_wrap i u` by
-    (rpt strip_tac >> irule dalloca_no_wrap_non_dalloca >>
+     run_inst_seq pre s = OK u ==> dalloca_no_wrap i u /\
+        (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i u)` by
+    (strip_tac >> rpt gen_tac >> strip_tac >> `i.inst_opcode <> DALLOCA` suffices_by simp[] >>
      `EVERY (\i. i.inst_opcode <> DALLOCA) (emitted_insts sa sb)` by
        (fs[emitted_insts_def, DROP_APPEND, EVERY_MEM] >> rpt strip_tac >>
         qpat_x_assum `!i. MEM i _ ==> _` drule >> simp[]) >>
@@ -72,7 +73,9 @@ Proof
      (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts),Gf,tnf)` by
     (irule emitted_origin_ptr_path >> conj_tac >- simp[] >>
      qexistsl [`emitted_insts sa sb`, `sa`] >> simp[] >>
-     pure_rewrite_tac[GSYM APPEND_ASSOC, APPEND] >> asm_rewrite_tac[]) >>
+     pure_rewrite_tac[GSYM APPEND_ASSOC, APPEND] >>
+     qpat_assum `ctx_has_dalloca ctx ==> !pre i post u. _`
+       (ACCEPT_TAC o REWRITE_RULE [EVAL ``2 ** 64:num``])) >>
   `EVERY (\i. ~is_terminator i.inst_opcode /\ i.inst_opcode <> INVOKE /\
      i.inst_opcode <> PARAM /\ (i.inst_opcode = DALLOCA ==> ctx_has_dalloca ctx))
        (emitted_insts sa sb) /\
@@ -115,8 +118,8 @@ Proof
   simp[run_inst_seq_def, inst_seq_ptr_def, mk_inst_def, is_terminator_def,
     run_inst_seq_mem_ok_def, inst_mem_below_frontier_def, inst_dload_in_section_def,
     source_memory_read_ranges_def, source_memory_write_ranges_def] >>
-  rpt strip_tac >> irule dalloca_no_wrap_non_dalloca >>
-  Cases_on `pre` >> gvs[]
+  strip_tac >> rpt gen_tac >> strip_tac >>
+  Cases_on `pre` >> gvs[mk_inst_def]
 QED
 
 Theorem runtime_code_copy_origin_execution:

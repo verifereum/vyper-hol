@@ -78,7 +78,8 @@ Proof
   conj_tac
   >- (gen_tac >> irule emitted_origin_ptr_path >> simp[] >>
       qexistsl_tac [`[i]`,`sa`] >> simp[] >>
-      rpt strip_tac >> irule dalloca_no_wrap_non_dalloca >>
+      rpt strip_tac >> rename1 `[_] = _ ++ [selected] ++ _` >>
+        `selected.inst_opcode <> DALLOCA` suffices_by simp[] >>
       qpat_x_assum `[_] = _ ++ _` (mp_tac o SYM) >>
       simp[APPEND_EQ_SING, Abbr `i`, mk_inst_def]) >>
   `ghost_sites_placed ctx G s ==>

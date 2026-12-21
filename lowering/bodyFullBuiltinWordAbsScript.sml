@@ -187,8 +187,9 @@ Proof
          fs[EVERY_MAP, EVERY_MEM, FILTER_EQ_NIL] >> metis_tac[]) >>
       `(ctx_has_dalloca ctx ==>
         !pre i post u. emitted_insts sa sb = pre ++ i::post /\
-          run_inst_seq pre s = OK u ==> unitTransformDefs$dalloca_no_wrap i u)` by
-        (rpt strip_tac >> irule dalloca_no_wrap_non_dalloca >>
+          run_inst_seq pre s = OK u ==> unitTransformDefs$dalloca_no_wrap i u /\
+          (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i u))` by
+        (rpt strip_tac >> qsuff_tac `i.inst_opcode <> DALLOCA` >- simp[] >>
          fs[EVERY_MEM] >> metis_tac[MEM_APPEND, MEM]) >>
       `run_inst_seq_mem_ok (emitted_insts sa sb) s` by
         metis_tac[abs_suffix_mem_ok] >>
@@ -733,7 +734,7 @@ Proof
      drule_at (Pat `run_inst_seq _ _ = _`) run_inst_seq_gas_origin_ptr_path >>
      simp[is_terminator_def] >>
      disch_then irule >> simp[] >>
-     rpt strip_tac >> irule dalloca_no_wrap_non_dalloca >>
+     rpt strip_tac >> `i.inst_opcode <> DALLOCA` suffices_by simp[] >>
      `MEM i [i0;i1;i2;i3;i4]` by metis_tac[MEM_APPEND, MEM] >>
      fs[]) >>
   `get_instruction bb (s.vs_inst_idx + 5) = SOME i5` by
