@@ -26,6 +26,7 @@ Ancestors
   internalReturnCopyFwdProofs internalReturnCopyFwdSim passSharedDefs o1FnScheduleDecompHelpers
   readonlyInvokeCopyFwdPlan readonlyInvokeCopyFwdDefs dfgCorrectnessProof
   pointerClosure pointerConfinedDefs basePtrDefs mmDfgProofs venomInstIdsProps
+  readonlyInvokeCopyFwdReadonlyPositions
 
 val lowering_succeeds = ``
   (if deploy then lower_vyper_deploy_unit_mods mods exps rp runtime_bc
@@ -2547,6 +2548,316 @@ Proof
   rw[] >> gvs[AllCaseEqs()]
 QED
 
+Triviality ricf_raw_transform_trace:
+  ?mid. ricf_function_trace (icf_build_ctx meta fns rma fn) fn mid /\
+        ricf_transform_function meta fns rma fn =
+          if mid.fn_blocks <> fn.fn_blocks then clear_nops_function mid else mid
+Proof
+  simp[ricf_transform_function_def] >>
+  qmatch_goalsub_abbrev_tac `OWHILE G step_fn (T,ctx0,fn)` >>
+  Cases_on `OWHILE G step_fn (T,ctx0,fn)`
+  >- (qexists_tac `fn` >> simp[ricf_function_trace_nil]) >>
+  PairCases_on `x` >> simp[] >>
+  qexists_tac `x2` >> simp[] >>
+  mp_tac (OWHILE_INV_IND
+    |> INST_TYPE [alpha |-> ``:bool # icf_ctx # ir_function``]
+    |> Q.INST [`P` |-> `\(ch,ctx,cur).
+        ctx = (ctx0 with icf_dfg := dfg_build_function cur) /\
+        ricf_function_trace ctx0 fn cur`]
+    |> Q.SPECL [`G`, `step_fn`, `(T,ctx0,fn)`]) >>
+  impl_tac
+  >- (conj_tac
+      >- simp[ricf_function_trace_nil, Abbr `ctx0`, icf_build_ctx_def] >>
+      PairCases >> simp[Abbr `G`, Abbr `step_fn`] >> strip_tac >> gvs[] >>
+      rename1 `ricf_function_trace ctx0 fn cur` >>
+      Cases_on `ricf_function_step (ctx0 with icf_dfg := dfg_build_function cur) cur` >>
+      rename1 `ricf_function_step _ _ = (ch,new_fn)` >>
+      Cases_on `ch` >> gvs[] >>
+      irule ricf_function_trace_trans >> goal_assum drule >>
+      irule ricf_function_trace_cons >>
+      qexists_tac `new_fn` >> simp[ricf_function_trace_nil] >>
+      qspecl_then [`ctx0 with icf_dfg := dfg_build_function cur`, `cur`]
+        mp_tac ricf_function_step_certificate >> simp[]) >>
+  disch_then (qspec_then `(x0,x1,x2)` mp_tac) >> simp[]
+QED
+
+Triviality ricf_output_counts:
+  LIST_REL ricf_outputs_edit xs ys ==>
+  LENGTH (FLAT (MAP (\i. MAP (K i) (FILTER ($= v) i.inst_outputs)) ys)) <=
+  LENGTH (FLAT (MAP (\i. MAP (K i) (FILTER ($= v) i.inst_outputs)) xs))
+Proof
+  map_every qid_spec_tac [`ys`,`xs`] >>
+  Induct >> Cases_on `ys` >> simp[] >>
+  rpt strip_tac >> fs[ricf_outputs_edit_def] >> gvs[] >> res_tac >> decide_tac
+QED
+
+Triviality ricf_multi_defined_mono:
+  ricf_function_trace ctx0 fn cur ==>
+  icf_multi_defined_vars cur SUBSET icf_multi_defined_vars fn
+Proof
+  strip_tac >> drule ricf_function_trace_outputs >> strip_tac >>
+  simp[icf_multi_defined_vars_def, SUBSET_DEF] >>
+  qx_gen_tac `v` >> qspecl_then [`fn_insts fn`, `fn_insts cur`] mp_tac
+    (GENL [``xs:instruction list``, ``ys:instruction list``] ricf_output_counts) >>
+  simp[GSYM fn_var_defs_producers] >>
+  Cases_on `FLOOKUP (fn_var_defs fn) v` >> simp[] >>
+  Cases_on `FLOOKUP (fn_var_defs cur) v` >> simp[] >> decide_tac
+QED
+
+Triviality icf_assign_root_narrow_md:
+  !md dfg visited v. !sm r.
+    sm SUBSET md /\ icf_assign_root md dfg visited v = SOME r ==>
+    icf_assign_root sm dfg visited v = SOME r
+Proof
+  recInduct icf_assign_root_ind >> rpt gen_tac >> strip_tac >>
+  rpt gen_tac >> strip_tac >>
+  `v NOTIN md /\ v NOTIN sm` by
+    (qpat_x_assum `icf_assign_root md _ _ _ = SOME _` mp_tac >>
+     ONCE_REWRITE_TAC[icf_assign_root_observation] >>
+     Cases_on `v IN md` >> gvs[SUBSET_DEF] >> metis_tac[]) >>
+  qpat_x_assum `icf_assign_root md _ _ _ = SOME _` mp_tac >>
+  ONCE_REWRITE_TAC[icf_assign_root_observation] >>
+  Cases_on `v IN visited` >> simp[] >>
+  Cases_on `icf_assign_predecessor dfg v` >> simp[] >>
+  gvs[icf_assign_predecessor_def, AllCaseEqs()] >> metis_tac[]
+QED
+
+Triviality ricf_event_copy_contrib:
+  ricf_event_ok e bb /\ e.rfe_ctx.icf_dfg = dfg_build_function fn /\
+  icf_multi_defined_vars fn SUBSET e.rfe_ctx.icf_multi_defined ==>
+  ^(contrib_at ``fns:ir_function list`` ``fn_var_defs fn`` ``ricf_event_copy e bb``) = {}
+Proof
+  strip_tac >> drule ricf_event_copy_shape >> strip_tac >>
+  drule_all ricf_event_root_checks >> strip_tac >>
+  drule_all icf_assign_root_narrow_md >> strip_tac >>
+  simp[mem_write_ops_def, root_param_indices_op_def] >>
+  irule icf_assign_alloca_param_empty >> simp[] >> metis_tac[]
+QED
+
+fun ricf_rma_block defs fns = ``\bb.
+  (FILTER ^origin_inst bb.bb_instructions,
+   BIGUNION (set (MAP ^(rma_contrib fns defs) bb.bb_instructions)))``
+
+Triviality ricf_block_rma:
+  !bb es dst. ricf_block_trace bb es dst ==>
+  !fn old ctx.
+    EVERY (\e. e.rfe_ctx = ctx) es /\
+    ctx.icf_dfg = dfg_build_function fn /\
+    icf_multi_defined_vars fn SUBSET ctx.icf_multi_defined /\
+    ricf_readonly_block_edit ctx.icf_rma old bb /\ MEM old fn.fn_blocks /\
+    fn_inst_ids_distinct fn /\
+    (!i j. ricf_readonly_inst_edit ctx.icf_rma i j /\ i.inst_opcode = INVOKE ==>
+       ^(contrib_at ``fns:ir_function list`` ``fn_var_defs fn`` ``i:instruction``) =
+       ^(contrib_at ``fns:ir_function list`` ``fn_var_defs fn`` ``j:instruction``)) ==>
+    ^(ricf_rma_block ``fn_var_defs fn`` ``fns:ir_function list``) dst =
+    ^(ricf_rma_block ``fn_var_defs fn`` ``fns:ir_function list``) bb
+Proof
+  ho_match_mp_tac ricf_block_trace_ind >> simp[] >>
+  rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >> gvs[] >>
+  drule fn_inst_ids_distinct_all_distinct >> strip_tac >>
+  drule_all ricf_event_readonly_block_edit >> strip_tac >>
+  drule_all ricf_event_copy_contrib >>
+  disch_then (qspecl_then [`st`, `info`, `fns`] assume_tac) >>
+  qabbrev_tac `obs = \i j. ((^origin_inst i <=> ^origin_inst j) /\
+         (^origin_inst i ==> i = j)) /\
+       ^(contrib_at ``fns:ir_function list`` ``fn_var_defs fn`` ``i:instruction``) =
+       ^(contrib_at ``fns:ir_function list`` ``fn_var_defs fn`` ``j:instruction``)` >>
+  `LIST_REL obs bb.bb_instructions (ricf_event_apply e bb).bb_instructions`
+    by (qpat_x_assum `!fn old ctx. _` kall_tac >>
+        qpat_x_assum `ricf_readonly_block_edit _ bb (ricf_event_apply e bb)` mp_tac >>
+        simp[ricf_readonly_block_edit_def, LIST_REL_EL_EQN, Abbr `obs`] >>
+        strip_tac >> rpt gen_tac >> strip_tac >>
+        rename1 `n < LENGTH bb.bb_instructions` >>
+        Cases_on `n = e.rfe_index`
+        >- (drule ricf_event_copy_shape >> strip_tac >>
+            `EL n (ricf_event_apply e bb).bb_instructions =
+             mk_nop_inst (EL n bb.bb_instructions)`
+              by fs[ricf_event_apply_def, ricf_apply_forward_def, EL_MAPi] >>
+            fs[ricf_event_copy_def] >> simp[mk_nop_inst_def, root_from_inst_ops_def, mem_write_ops_def]) >>
+        first_x_assum (qspec_then `n` mp_tac) >> simp[] >> strip_tac >>
+        `(EL n (ricf_event_apply e bb).bb_instructions).inst_opcode =
+          (EL n bb.bb_instructions).inst_opcode`
+          by (mp_tac (Q.INST [`i` |-> `n`] ricf_event_opcode) >> simp[]) >>
+        Cases_on `(EL n bb.bb_instructions).inst_opcode = INVOKE`
+        >- (qpat_x_assum `!i j. _` drule_all >> fs[] >> simp[root_from_inst_ops_def]) >>
+        fs[ricf_readonly_inst_edit_def, ricf_inst_edit_def] >>
+        Cases_on `(EL n bb.bb_instructions).inst_opcode = MCOPY` >> gvs[]) >>
+  pop_assum mp_tac >>
+  `!xs ys. LIST_REL obs xs ys ==> FILTER ^origin_inst xs = FILTER ^origin_inst ys /\
+          MAP ^(rma_contrib ``fns:ir_function list`` ``fn_var_defs fn``) xs =
+          MAP ^(rma_contrib ``fns:ir_function list`` ``fn_var_defs fn``) ys`
+    by (Induct >> Cases_on `ys` >> simp[Abbr `obs`] >> rpt strip_tac >> rw[] >> gvs[]) >>
+  strip_tac >> res_tac >> simp[] >>
+  first_x_assum irule >> simp[] >> metis_tac[ricf_readonly_block_edit_trans]
+QED
+
+Triviality ricf_view_origins:
+  MAP (\bb. FILTER ^origin_inst bb.bb_instructions) cur.fn_blocks =
+    MAP (\bb. FILTER ^origin_inst bb.bb_instructions) fn.fn_blocks ==>
+  root_param_indices_op (fn_var_defs cur) idx n seen =
+    root_param_indices_op (fn_var_defs fn) idx n seen
+Proof
+  strip_tac >> CONV_TAC FUN_EQ_CONV >> Cases >> simp[root_param_indices_op_def] >>
+  irule (CONJUNCT1 rma_root_defs_cong) >> simp[fn_var_defs_producers] >>
+  irule rma_origins_of_edit >>
+  simp[fn_insts_def, fn_insts_blocks_flat, FILTER_FLAT, MAP_MAP_o, combinTheory.o_DEF]
+QED
+
+fun ricf_view f = ricf_rma_block ``fn_var_defs ^f`` ``fns:ir_function list``
+
+val ricf_same_calls = ``\rma. !root i j.
+  ricf_readonly_inst_edit rma i j /\ i.inst_opcode = INVOKE ==>
+  rma_handle_invoke fns st root j = rma_handle_invoke fns st root i``
+
+Triviality ricf_trace_rma:
+  !ctx0 cur dst. ricf_function_trace ctx0 cur dst ==>
+  !fn. ricf_function_trace ctx0 fn cur /\
+    fn_inst_ids_distinct fn /\ ctx0.icf_multi_defined = icf_multi_defined_vars fn /\
+    ^ricf_same_calls ctx0.icf_rma /\
+    MAP ^(ricf_view ``fn:ir_function``) cur.fn_blocks =
+      MAP ^(ricf_view ``fn:ir_function``) fn.fn_blocks ==>
+    MAP ^(ricf_view ``fn:ir_function``) dst.fn_blocks =
+      MAP ^(ricf_view ``fn:ir_function``) fn.fn_blocks
+Proof
+  ho_match_mp_tac ricf_function_trace_ind >> simp[] >>
+  rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
+  rename1 `ricf_function_trace ctx0 fn cur` >>
+  `ricf_function_trace ctx0 fn cur'` by
+    (irule ricf_function_trace_trans >> goal_assum drule >>
+     irule ricf_function_trace_cons >> qexists_tac `cur'` >>
+     simp[ricf_function_trace_nil]) >>
+  first_x_assum irule >> simp[] >>
+  `fn_inst_ids_distinct cur` by
+    (drule fn_inst_ids_distinct_all_distinct >> strip_tac >>
+     qpat_assum `ricf_function_trace ctx0 fn cur`
+       (mp_tac o MATCH_MP ricf_function_trace_edit) >> simp[] >> strip_tac >> drule ricf_function_edit_ids >>
+     fs[fn_inst_ids_distinct_def, fn_insts_def, fn_insts_blocks_map_id]) >>
+  `icf_multi_defined_vars cur SUBSET icf_multi_defined_vars fn`
+    by metis_tac[ricf_multi_defined_mono] >>
+  `root_param_indices_op (fn_var_defs cur) info.fpi_invoke_param_index
+       (LENGTH info.fpi_invoke_params) {} =
+    root_param_indices_op (fn_var_defs fn) info.fpi_invoke_param_index
+       (LENGTH info.fpi_invoke_params) {}`
+    by (irule ricf_view_origins >>
+        qpat_x_assum `MAP _ cur.fn_blocks = _` (mp_tac o AP_TERM
+          ``MAP (FST : instruction list # num set -> instruction list)``) >>
+        simp[MAP_MAP_o, combinTheory.o_DEF]) >>
+  qpat_x_assum `ricf_round_certificate _ _ _` mp_tac >>
+  simp[ricf_round_certificate_def, LIST_REL_EL_EQN] >> strip_tac >> gvs[] >>
+  qpat_x_assum `MAP _ cur.fn_blocks = _` (SUBST1_TAC o SYM) >>
+  ONCE_REWRITE_TAC[LIST_EQ_REWRITE] >> simp[EL_MAP] >>
+  rpt strip_tac >> first_x_assum drule >> strip_tac >>
+  rename1 `ricf_block_trace (EL k cur.fn_blocks) es (EL k bbs)` >>
+  qpat_x_assum `ricf_block_trace _ _ _` (mp_tac o
+    (fn th => Q.SPECL [`cur`, `EL k cur.fn_blocks`,
+      `ctx0 with icf_dfg := dfg_build_function cur`] (MATCH_MP ricf_block_rma th))) >>
+  simp[EL_MEM] >>
+  (impl_tac >- (rpt strip_tac >>
+    `j.inst_opcode = INVOKE` by fs[ricf_readonly_inst_edit_def, ricf_inst_edit_def] >>
+    simp[] >> metis_tac[])) >> simp[] >>
+  rpt strip_tac >> fs[ricf_readonly_inst_edit_def, ricf_inst_edit_def] >> res_tac
+QED
+
+Triviality rma_readonly_callee_exists:
+  ALL_DISTINCT (MAP (\fn. fn.fn_name) C.ctx_functions) /\
+  rma_is_readonly (readonly_mem_analyze C) nm k ==>
+  EXISTS (\fn. fn.fn_name = nm) C.ctx_functions
+Proof
+  simp[readonly_mem_analyze_def] >> strip_tac >>
+  qabbrev_tac `fns = C.ctx_functions` >> qabbrev_tac `meta = icf_fn_meta_of C` >>
+  qpat_x_assum `rma_is_readonly _ _ _` mp_tac >>
+  simp[rma_analyze_def, rma_init_resolve] >>
+  qmatch_goalsub_abbrev_tac `OWHILE G step_fn (T,top)` >>
+  Cases_on `OWHILE G step_fn (T,top)` >- simp[rma_is_readonly_iff] >>
+  PairCases_on `x` >> simp[] >> strip_tac >>
+  `G = FST` by simp[Abbr `G`, FUN_EQ_THM, pairTheory.FORALL_PROD] >>
+  `rma_is_readonly top nm k` by
+    (mp_tac (Q.INST [`advance` |-> `step_fn`, `lim` |-> `x1`, `ch` |-> `x0`]
+       rma_bound_at_exit) >> gvs[Abbr `top`, Abbr `step_fn`, FUN_EQ_THM, pairTheory.FORALL_PROD]) >>
+  fs[Abbr `top`, rma_is_readonly_iff, FLOOKUP_DEF, FOLDL_FUPDATE_LIST, FDOM_FUPDATE_LIST,
+     MAP_MAP_o, combinTheory.o_DEF, EXISTS_MEM, MEM_MAP] >> metis_tac[]
+QED
+
+Triviality ricf_invoke_rma:
+  (!nm k. rma_is_readonly rma nm k ==>
+          rma_is_readonly st nm k /\ EXISTS (\fn. fn.fn_name = nm) fns) ==>
+  ^ricf_same_calls rma
+Proof
+  simp[ricf_readonly_inst_edit_def] >> rpt strip_tac >>
+  Cases_on `i.inst_operands` >> Cases_on `j.inst_operands` >> gvs[] >- simp[rma_handle_invoke_def] >>
+  first_assum (qspec_then `0` (assume_tac o SIMP_RULE (srw_ss()) [icf_is_readonly_op_def])) >>
+  gvs[] >>
+  simp[rma_handle_invoke_def] >> AP_TERM_TAC >> AP_TERM_TAC >>
+  ONCE_REWRITE_TAC[LIST_EQ_REWRITE] >> simp[EL_MAPi] >>
+  rpt strip_tac >> rename1 `k < LENGTH t` >>
+  first_x_assum (qspec_then `SUC k` mp_tac) >>
+  Cases_on `h` >> simp[icf_is_readonly_op_def, icf_get_callee_name_def] >>
+  simp[GSYM rma_is_readonly_callee_arg, EVERY_MEM, combinTheory.o_DEF] >>
+  strip_tac >> gvs[] >> res_tac >> fs[EXISTS_MEM] >> metis_tac[]
+QED
+
+Triviality ricf_transform_rma_view:
+  fn_inst_ids_distinct fn /\ ^ricf_same_calls rma ==>
+  MAP ^(ricf_view ``fn:ir_function``) (ricf_transform_function meta fns rma fn).fn_blocks =
+    MAP ^(ricf_view ``fn:ir_function``) fn.fn_blocks
+Proof
+  simp[] >> strip_tac >> mp_tac ricf_raw_transform_trace >> strip_tac >>
+  `MAP ^(ricf_view ``fn:ir_function``) mid.fn_blocks =
+     MAP ^(ricf_view ``fn:ir_function``) fn.fn_blocks` by
+    (irule ricf_trace_rma >> simp[] >> qexistsl_tac [`icf_build_ctx meta fns rma fn`, `fn`] >>
+     simp[icf_build_ctx_def, ricf_function_trace_nil]) >>
+  qpat_x_assum `MAP _ mid.fn_blocks = _` (SUBST1_TAC o SYM) >>
+  rw[clear_nops_function_def, MAP_MAP_o, combinTheory.o_DEF, MAP_EQ_f,
+     clear_nops_block_def, SIMP_RULE (srw_ss()) [] ircf_list_filter_nops] >>
+  simp[FILTER_FILTER, FILTER_EQ] >> rpt strip_tac >>
+  Cases_on `i.inst_opcode = NOP` >> simp[root_from_inst_ops_def]
+QED
+
+Triviality ricf_transform_rma_call_abi:
+  fn_inst_ids_distinct fn ==>
+  (ricf_transform_function meta fns rma fn).fn_call_abi = fn.fn_call_abi
+Proof
+  strip_tac >> drule fn_inst_ids_distinct_all_distinct >> strip_tac >>
+  mp_tac ricf_raw_transform_trace >> strip_tac >>
+  drule ricf_function_trace_edit >> simp[] >>
+  strip_tac >> fs[ricf_function_edit_def, clear_nops_function_def] >>
+  rw[] >> qpat_x_assum `mid = _` (fn th => once_rewrite_tac[th]) >> simp[]
+QED
+
+Triviality ricf_view_same_params:
+  MAP ^(ricf_view ``fn:ir_function``) out.fn_blocks =
+    MAP ^(ricf_view ``fn:ir_function``) fn.fn_blocks ==>
+  fn_user_param_insts out = fn_user_param_insts fn
+Proof
+  disch_then (mp_tac o AP_TERM ``MAP (\(xs:instruction list, ys:num set).
+    FILTER (\i. i.inst_opcode = PARAM) xs)``) >>
+  simp[MAP_MAP_o, combinTheory.o_DEF, FILTER_FILTER] >>
+  `(\i. i.inst_opcode = PARAM /\ ^origin_inst i) = (\i. i.inst_opcode = PARAM)`
+    by (simp[FUN_EQ_THM] >> metis_tac[]) >>
+  pop_assum (fn th => simp[SIMP_RULE (srw_ss()) [] th]) >>
+  simp[fn_user_param_insts_def, fn_entry_insts_def, entry_block_def] >>
+  Cases_on `fn.fn_blocks` >> Cases_on `out.fn_blocks` >> simp[]
+QED
+
+Triviality ricf_view_same_analysis:
+  MAP ^(ricf_view ``fn:ir_function``) out.fn_blocks =
+    MAP ^(ricf_view ``fn:ir_function``) fn.fn_blocks ==>
+  rma_analyze_fn fns st (fn_var_defs out) info out =
+    rma_analyze_fn fns st (fn_var_defs fn) info fn
+Proof
+  strip_tac >>
+  `root_param_indices_op (fn_var_defs out) info.fpi_invoke_param_index
+       (LENGTH info.fpi_invoke_params) {} =
+    root_param_indices_op (fn_var_defs fn) info.fpi_invoke_param_index
+       (LENGTH info.fpi_invoke_params) {}`
+    by (irule ricf_view_origins >> pop_assum (mp_tac o AP_TERM
+        ``MAP (FST : instruction list # num set -> instruction list)``) >>
+        simp[MAP_MAP_o, combinTheory.o_DEF]) >>
+  qpat_x_assum `MAP _ out.fn_blocks = _` (mp_tac o AP_TERM
+    ``MAP (SND : instruction list # num set -> num set)``) >>
+  simp[MAP_MAP_o, combinTheory.o_DEF, rma_analyze_fn_def]
+QED
+
 (* Matching, RIACF: a rewritten argument sits at a position readonly in the
    input's result, so at every state at or above it both sides contribute
    nothing there; the removed copy writes an ALLOCA. *)
@@ -2560,7 +2871,27 @@ Theorem ricf_marks_equal_step:
          (readonly_mem_analyze C) fn) C.ctx_functions = SOME fns' ==>
     readonly_mem_analyze (C with ctx_functions := fns') = readonly_mem_analyze C
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >>
+  qabbrev_tac `out = ricf_transform_function (icf_fn_meta_of C) C.ctx_functions
+    (readonly_mem_analyze C) fn` >>
+  `fn_inst_ids_distinct fn` by fs[wf_function_def] >>
+  `!st info. (!nm k. rma_is_readonly (readonly_mem_analyze C) nm k ==>
+                    rma_is_readonly st nm k) ==>
+      MAP ^(ricf_rma_block ``fn_var_defs fn`` ``C.ctx_functions``) out.fn_blocks =
+      MAP ^(ricf_rma_block ``fn_var_defs fn`` ``C.ctx_functions``) fn.fn_blocks`
+    by (rpt strip_tac >> qunabbrev_tac `out` >>
+        irule ricf_transform_rma_view >> simp[] >>
+        mp_tac (Q.INST [`rma` |-> `readonly_mem_analyze C`,
+          `fns` |-> `C.ctx_functions`, `st` |-> `st`] ricf_invoke_rma) >>
+        simp[] >> metis_tac[rma_readonly_callee_exists]) >>
+  `fn_user_param_insts out = fn_user_param_insts fn` by
+    (irule ricf_view_same_params >> qexistsl_tac
+       [`C.ctx_functions`, `collect_param_info (icf_fn_meta_of C) fn`,
+        `readonly_mem_analyze C`] >> simp[]) >>
+  irule rma_replace_analyze >> simp[] >> qexistsl_tac [`fn`, `out`] >>
+  simp[icf_fn_meta_of_fn_def] >> conj_tac
+  >- (rpt strip_tac >> irule ricf_view_same_analysis >> simp[]) >>
+  simp[Abbr `out`, ricf_transform_rma_call_abi]
 QED
 
 (* The internal-return half of the pair's pointer-judgment row, per function.
@@ -2644,6 +2975,46 @@ Theorem o2_dret_identity:
       SOME (u',sp') /\
     EVERY (fn_ptr_ok P) u.cu_context.ctx_functions ==>
     u'.cu_context = u.cu_context
+Proof
+  cheat
+QED
+
+(* The entry function has no PARAM: its carries across the pair, DRET and the
+   inliner, beside the landed SimplifyCFG, LowerDload, MakeSSA and FMP ones.
+   The pair keeps opcodes or writes NOPs (ircf_opcode_origin,
+   ricf_opcode_origin). *)
+Theorem o2_pair_entry_no_params:
+  !meta fns rma meta' fns' rma' fn.
+    entry_fn_no_params fn ==>
+    entry_fn_no_params
+      (ricf_transform_function meta' fns' rma'
+         (ircf_transform_function meta fns rma fn))
+Proof
+  cheat
+QED
+
+(* DRET emits only MCOPY, ADD, AND, SETFMP, RETFMP and GETFMP; the landed
+   dret_desugar_function_opcode_absence names four other opcodes. *)
+Theorem dret_desugar_function_entry_no_params:
+  !target s f g t.
+    dret_desugar_function target s f = SOME (g,t) /\ entry_fn_no_params f ==>
+    entry_fn_no_params g
+Proof
+  cheat
+QED
+
+(* Per site by inline_one_site_param_layout: param_layout_ok puts every PARAM
+   in the entry block, whose PARAM list the caller keeps; folded over the
+   inliner's sites and rounds.  The shape gives param_layout_ok of every
+   reachable function and the arity guard. *)
+Theorem o2_inline_entry_no_params:
+  !threshold C fn fn'.
+    inliner_shape_ok_at ShapeO2 C /\
+    MEM fn C.ctx_functions /\ C.ctx_entry = SOME fn.fn_name /\
+    entry_fn_no_params fn /\
+    MEM fn' (function_inliner_ctx threshold C).ctx_functions /\
+    fn'.fn_name = fn.fn_name ==>
+    entry_fn_no_params fn'
 Proof
   cheat
 QED
@@ -2924,34 +3295,6 @@ Proof
   Cases_on `deploy` >> rw[] >>
   metis_tac[checked_lower_vyper_deploy_unit_source_shape_mods,
             lower_vyper_runtime_unit_source_unit_ok_mods]
-QED
-
-(* The entry function has no pointer parameter at the lowered unit, both
-   lowering arms: unit_entry_no_params (lowered_source_unit_ok) says the entry
-   has no PARAM, fn_ptr_params lists indices only at PARAMs, and
-   ctx_ptr_param_list looks the entry up (lookup_function_MEM). *)
-Theorem o2_lowered_entry_no_ptr_params:
-  !deploy mods exps rp runtime_bc unit layouts addr art nm.
-    ^lowering_premises /\ unit.cu_context.ctx_entry = SOME nm ==>
-    ctx_ptr_param_list unit.cu_context nm = []
-Proof
-  rpt gen_tac >> strip_tac >>
-  drule_all lowered_source_unit_ok >> strip_tac >>
-  Cases_on `lookup_function nm unit.cu_context.ctx_functions` >>
-  simp[ctx_ptr_param_list_def] >>
-  rename1 `lookup_function _ _ = SOME f` >>
-  drule_then assume_tac venomInstTheory.lookup_function_MEM >>
-  drule_then assume_tac vyperCompilerTheory.lookup_function_result_name >>
-  `entry_fn_no_params f` by
-    (qpat_x_assum `unit_entry_no_params _`
-       (qspec_then `f` mp_tac o REWRITE_RULE[unit_entry_no_params_def]) >>
-     simp[]) >>
-  simp[fn_ptr_params_def, FLAT_EQ_NIL, EVERY_MAP, EVERY_MEM] >>
-  rpt strip_tac >>
-  `inst.inst_opcode <> PARAM` suffices_by simp[] >>
-  qpat_x_assum `entry_fn_no_params _`
-    (qspec_then `inst` mp_tac o REWRITE_RULE[entry_fn_no_params_def, EVERY_MEM]) >>
-  metis_tac[is_param_opcode_def]
 QED
 
 (* The pointer row at a fixed map across SimplifyCFG at the O1 shape, from the
