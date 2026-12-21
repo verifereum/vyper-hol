@@ -145,7 +145,13 @@ Theorem dyn_set_prov_corr:
   (!v u. V v u ==> (MEM v outs' <=> MEM u outs)) /\ r = OPTION_MAP G r' ==>
   env_corr V G (set_prov E' outs' r') (set_prov E outs r)
 Proof
-  cheat
+  simp[env_corr_def, FLOOKUP_set_prov] >>
+  rpt strip_tac >>
+  `MEM v outs' <=> MEM u outs` by metis_tac[] >>
+  Cases_on `MEM u outs` >> gvs[] >>
+  Cases_on `outs` >> Cases_on `outs'` >> gvs[] >>
+  Cases_on `t` >> Cases_on `t'` >> gvs[] >>
+  rpt (IF_CASES_TAC >> fs[]) >> metis_tac[]
 QED
 
 (* A source-only visit whose outputs have no partner keeps the relation. *)
