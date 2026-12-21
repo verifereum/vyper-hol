@@ -221,6 +221,14 @@ Proof
   simp[dalloca_no_wrap_def]
 QED
 
+Theorem non_dalloca_list_alloc_checks:
+  !code i u.
+    EVERY (\j. j.inst_opcode <> DALLOCA) code /\ MEM i code ==>
+    dalloca_no_wrap i u /\ dalloca_size_bound i u
+Proof
+  simp[EVERY_MEM] >> rpt strip_tac >> res_tac >> simp[]
+QED
+
 Theorem mem_safe_step_non_invoke:
   !fuel ctx inst s.
     inst.inst_opcode <> INVOKE ==>

@@ -10,10 +10,7 @@ Theorem sequence_all_fuel_pullback[local]:
   EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode)
     (emitted_insts st ready) /\
   run_inst_seq_mem_ok (emitted_insts st ready) s /\
-  (ptrDiscipline$ctx_has_dalloca ctx ==>
-    !pre i post u. emitted_insts st ready = pre ++ i::post /\
-      run_inst_seq pre s = OK u ==>
-      unitTransformDefs$dalloca_no_wrap i u) /\
+  EVERY (\i. i.inst_opcode <> DALLOCA) (emitted_insts st ready) /\
   run_inst_seq (emitted_insts st ready) s = OK t /\
   s.vs_current_bb = st.cs_current_bb /\ s.vs_inst_idx = LENGTH st.cs_current_insts ==>
   ((!fuel. mem_safe_run fuel ctx fn
@@ -21,6 +18,14 @@ Theorem sequence_all_fuel_pullback[local]:
    !fuel. mem_safe_run fuel ctx fn s)
 Proof
   strip_tac >>
+  `ptrDiscipline$ctx_has_dalloca ctx ==>
+    !pre i post u. emitted_insts st ready = pre ++ i::post /\
+      run_inst_seq pre s = OK u ==>
+      unitTransformDefs$dalloca_no_wrap i u /\
+      (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i u)` by
+    (rpt strip_tac >>
+     `MEM i (emitted_insts st ready)` by simp[MEM_APPEND] >>
+     drule_all memSafeRunTheory.non_dalloca_list_alloc_checks >> simp[]) >>
   `?bb. lookup_block st.cs_current_bb fn.fn_blocks = SOME bb /\
     isPREFIX ready.cs_current_insts bb.bb_instructions` by
     (fs[fn_has_code_def] >> metis_tac[]) >>
@@ -45,10 +50,7 @@ Theorem successful_sequence_endpoint:
   EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode)
     (emitted_insts st ready) /\
   run_inst_seq_mem_ok (emitted_insts st ready) s /\
-  (ptrDiscipline$ctx_has_dalloca ctx ==>
-    !pre i post u. emitted_insts st ready = pre ++ i::post /\
-      run_inst_seq pre s = OK u ==>
-      unitTransformDefs$dalloca_no_wrap i u) /\
+  EVERY (\i. i.inst_opcode <> DALLOCA) (emitted_insts st ready) /\
   run_inst_seq (emitted_insts st ready) s = OK t /\
   ~s.vs_halted /\ s.vs_current_bb = st.cs_current_bb /\
   s.vs_inst_idx = LENGTH st.cs_current_insts /\
@@ -67,6 +69,14 @@ Proof
       (t with vs_inst_idx := LENGTH ready.cs_current_insts)) ==>
     !fuel. mem_safe_run fuel ctx fn s)` by
     (mp_tac (SPEC_ALL sequence_all_fuel_pullback) >> asm_rewrite_tac[]) >>
+  `ptrDiscipline$ctx_has_dalloca ctx ==>
+    !pre i post u. emitted_insts st ready = pre ++ i::post /\
+      run_inst_seq pre s = OK u ==>
+      unitTransformDefs$dalloca_no_wrap i u /\
+      (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i u)` by
+    (rpt strip_tac >>
+     `MEM i (emitted_insts st ready)` by simp[MEM_APPEND] >>
+     drule_all memSafeRunTheory.non_dalloca_list_alloc_checks >> simp[]) >>
   `?bb. lookup_block st.cs_current_bb fn.fn_blocks = SOME bb /\
     isPREFIX ready.cs_current_insts bb.bb_instructions` by
     (fs[fn_has_code_def] >> metis_tac[]) >>

@@ -77,17 +77,12 @@ Proof
      gvs[emitted_insts_def, venomInstTheory.mk_inst_def] >>
      pure_rewrite_tac [GSYM APPEND_ASSOC] >>
      simp_tac bool_ss [rich_listTheory.DROP_LENGTH_APPEND, APPEND] >> simp[]) >>
-  `(ptrDiscipline$ctx_has_dalloca ctx ==> !pre i post u.
-      emitted_insts st ready = pre ++ [i] ++ post /\ run_inst_seq pre initial = OK u ==>
-      unitTransformDefs$dalloca_no_wrap i u)` by
-    (rpt strip_tac >> irule memSafeRunTheory.dalloca_no_wrap_non_dalloca >>
-     fs[EVERY_APPEND]) >>
   mp_tac (Q.INST [`s` |-> `initial`, `t` |-> `prepared`, `P` |-> `\child.
     abi_decoder_valid_array_entry ce env sf ty tv bs vs j ready ops CALLDATALOAD
       (Lit 0w) (Lit 0w) 0 sb d b cap st.cs_next_var limit_st initial child /\
     (!op. abi_decoder_operand_live st.cs_next_var op ==>
       eval_operand op child = eval_operand op initial)`] (SPEC_ALL successful_sequence_endpoint)) >>
-  simp[eval_op_inst_idx] >> (impl_tac >- first_assum ACCEPT_TAC) >> strip_tac >>
+  simp[eval_op_inst_idx] >> strip_tac >>
   qexists_tac `prepared with vs_inst_idx := LENGTH ready.cs_current_insts` >>
   simp[eval_op_inst_idx]
 QED
