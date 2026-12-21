@@ -2,7 +2,7 @@ Theory o2DseFreeSet
 Ancestors
   o2DseKeptStepTaint o2DseAccessSupplier o2DseOneStore
   o2PtrRow loadElimDynArith o2DynRootsDefs frameExecutionHistory
-  ptrDiscipline deadStoreElimDefs o2PassContract o1PassContract
+  ptrDiscipline deadStoreElimDefs deadStoreElimRefDefs o2PassContract o1PassContract
   dftGasFromListTraceDefs unitMemInv venomState pred_set finite_map list
   basePtrProofs arithmetic rich_list o2DseStale decodeStopReach venomWf
 

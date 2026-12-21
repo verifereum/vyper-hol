@@ -175,14 +175,6 @@ Proof
   Cases_on `target_flag` >> Cases_on `out_flag` >> gvs[]
 QED
 
-Triviality dse_dynamic_root_agrees:
-  o2DseAccessSupplier$dse_dynamic_root fn loc =
-  deadStoreElimRefDefs$dse_dynamic_root fn loc
-Proof
-  simp[o2DseAccessSupplierTheory.dse_dynamic_root_def,
-       deadStoreElimRefDefsTheory.dse_dynamic_root_def]
-QED
-
 Triviality member_read_legs:
   !fn bp space loc cfg bb idx.
     MEM bb fn.fn_blocks /\
@@ -198,7 +190,7 @@ Triviality member_read_legs:
          ^path_leg cfg bp space loc fn rbb k T target j)
 Proof
   rpt gen_tac >>
-  simp[dse_mem_def_live_with_rerun_def, dse_dynamic_root_agrees,
+  simp[dse_mem_def_live_with_rerun_def,
        dse_block_has_unclobbered_read_except_def,
        dse_reaches_clobber_free_def, dse_read_reachable_def,
        GSYM arithmeticTheory.LESS_EQ, arithmeticTheory.GREATER_DEF] >>

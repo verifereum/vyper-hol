@@ -13,7 +13,7 @@ Ancestors
   o2StaleRunCarry
   o1LowerDloadShared dftGasRequestObservation venomExecSemantics
   deadStoreElimProofs deadStoreElimStoreSteps deadStoreElimCopySteps
-  deadStoreElimDefs deadStoreElimStructure passTransform
+  deadStoreElimDefs deadStoreElimRefDefs deadStoreElimStructure passTransform
   o1ContractCfgNorm frameRelocationCleanOperands
   o2DseSyntax o2PassContract o2UnitShapeDefs unitShapeDefs o1PassContract dretDesugarDefs
   simplifyCfgStruct[qualified]

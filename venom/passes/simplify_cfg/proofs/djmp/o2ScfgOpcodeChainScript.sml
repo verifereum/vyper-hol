@@ -6,7 +6,8 @@ Ancestors
 Theorem o2_fn_chain_opcode_absence:
   !k j rp supply forms observations op.
     fn_chain rp o2_fn_passes supply forms observations /\
-    j <= k /\ k <= LENGTH o2_fn_passes /\ MEM op [MEMTOP; DJMP] /\
+    j <= k /\ k <= LENGTH o2_fn_passes /\
+    (op = ALLOCA ==> 37 <= j /\ k <= 55) /\ MEM op [MEMTOP; DJMP; ALLOCA] /\
     EVERY (\i. i.inst_opcode <> op) (fn_insts (EL j forms)) ==>
     EVERY (\i. i.inst_opcode <> op) (fn_insts (EL k forms))
 Proof
@@ -16,8 +17,12 @@ Proof
   `j <= k /\ k < LENGTH o2_fn_passes` by decide_tac >>
   `EVERY (\i. i.inst_opcode <> op) (fn_insts (EL k forms))` by
     (first_x_assum (qspecl_then [`j`, `rp`, `supply`, `forms`, `observations`, `op`] mp_tac) >>
-     simp[] >> decide_tac) >>
+     simp[] >> Cases_on `op = ALLOCA` >> fs[] >> decide_tac) >>
   `MEM (EL k o2_fn_passes) o2_fn_passes` by simp[EL_MEM] >>
+  `op = ALLOCA ==> MEM (EL k o2_fn_passes) (TAKE 18 (DROP 37 o2_fn_passes))` by
+    (strip_tac >> fs[] >> simp[MEM_EL] >> qexists_tac `k - 37` >>
+     simp[LENGTH_TAKE_EQ,LENGTH_DROP,EL_TAKE,EL_DROP] >>
+     `k - 37 + 37 = k` by decide_tac >> simp[] >> decide_tac) >>
   drule fn_chain_step >> disch_then (qspec_then `k` mp_tac) >> simp[] >>
   strip_tac >> drule_all o2_fn_pass_preserves_opcode_absence >> simp[]
 QED
