@@ -660,7 +660,9 @@ QED
 Resume sha_vv_sim_full[fixed]:
   rename1 `expr_type e = BaseT (BytesT (Fixed m))` >>
   `m <= 32` by gvs[vyperValueTheory.evaluate_type_def] >>
-  Cases_on `v'` >> fs[vyperTypingTheory.value_has_type_def] >>
+  qpat_x_assum `value_has_type (BaseTV (BytesT (Fixed m))) v'` mp_tac >>
+  Cases_on `v'` >> simp[NoAsms, vyperTypingTheory.value_has_type_def] >>
+  strip_tac >>
   rename1 `expr_store_bound _ _ (BytesV bs) _ _` >>
   `value_has_type (BaseTV (BytesT (Fixed m))) (BytesV bs)` by
     simp[vyperTypingTheory.value_has_type_def] >>
