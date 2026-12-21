@@ -465,7 +465,7 @@ Proof
   rename1 `j.inst_operands = [op]` >> Cases_on `op` >> gvs[]
 QED
 
-Theorem mssa_restore_source_window_no_phi:
+Triviality mssa_restore_source_window_owner:
   make_ssa_precondition fn /\ wf_function fn /\ fn_inst_wf fn /\
   first_block_no_preds fn /\ first_block_no_phi fn /\
   ir_supply_covers_fn s fn /\ ir_supply_inst_ok s /\
@@ -481,7 +481,13 @@ Theorem mssa_restore_source_window_no_phi:
     inl_restore_confined fn b0 a mids bk r /\
     inl_restore_redefined_before_use fn bk r (pointer_derived_vars fn {v}) /\
     (!j' u. MEM j' (fn_insts g) /\ j'.inst_opcode = PHI /\
-            u IN pointer_derived_vars g {n} ==> ~MEM (Var u) j'.inst_operands)
+            u IN pointer_derived_vars g {n} ==> ~MEM (Var u) j'.inst_operands) /\
+    (EL r bk.bb_instructions).inst_id = j.inst_id /\
+    ?eb renamed A H events tok.
+      entry_block fn = SOME eb /\ current_wf_phi_context s fn renamed s' A H events /\
+      g.fn_blocks = MAP make_ssa_order_block
+        (simplify_current_phis_if (blocks_have_leading_phi fn.fn_blocks) renamed) /\
+      MEM (tok,v,n) H
 Proof
   strip_tac >>
   drule_all mssa_origin >> strip_tac >>
@@ -518,13 +524,39 @@ Proof
        LENGTH (FILTER (\i. MEM w i.inst_outputs) (fn_insts fn)) <= 1` by
     (qpat_x_assum `!b0 a mids bk r v w. _`
        (qspecl_then [`opening`,`a`,`mids`,`bk`,`r`,`v`] mp_tac) >> ASM_REWRITE_TAC[]) >>
-  rpt strip_tac >>
   mp_tac (Q.INST [`fn` |-> `fn`, `root` |-> `v`, `root'` |-> `n`, `tok` |-> `tok`,
     `enabled` |-> `blocks_have_leading_phi fn.fn_blocks`,
     `g` |-> `fn with fn_blocks := MAP make_ssa_order_block
       (simplify_current_phis_if (blocks_have_leading_phi fn.fn_blocks) renamed)`]
     mssa_ordered_derived_no_phi) >>
-  impl_tac >- (simp[] >> metis_tac[]) >> metis_tac[]
+  impl_tac >- (simp[] >> metis_tac[]) >>
+  strip_tac >> simp[] >>
+  qexistsl_tac [`renamed`,`A`,`H`,`events`,`tok`] >> simp[] >> metis_tac[]
+QED
+
+Theorem mssa_restore_source_window_no_phi:
+  make_ssa_precondition fn /\ wf_function fn /\ fn_inst_wf fn /\
+  first_block_no_preds fn /\ first_block_no_phi fn /\
+  ir_supply_covers_fn s fn /\ ir_supply_inst_ok s /\
+  make_ssa_current_fn s fn = (g,s') /\
+  ^(nb ``^o2_restore_discipline fn``) /\
+  (!b0 a mids bk r v w. ^(nb ``^phi_window fn b0 a mids bk r v``) /\
+       w IN pointer_derived_vars fn {v} ==>
+       (?di. MEM di (fn_insts fn) /\ di.inst_opcode <> PHI /\ MEM w di.inst_outputs) /\
+       LENGTH (FILTER (\i. MEM w i.inst_outputs) (fn_insts fn)) <= 1) /\
+  MEM j (fn_insts g) /\ j.inst_opcode = SETFMP ==>
+  ?b0 a mids bk r v n.
+    j.inst_operands = [Var n] /\ ^(nb ``^phi_window fn b0 a mids bk r v``) /\
+    inl_restore_confined fn b0 a mids bk r /\
+    inl_restore_redefined_before_use fn bk r (pointer_derived_vars fn {v}) /\
+    (!j' u. MEM j' (fn_insts g) /\ j'.inst_opcode = PHI /\
+            u IN pointer_derived_vars g {n} ==> ~MEM (Var u) j'.inst_operands)
+Proof
+  strip_tac >> drule_all mssa_restore_source_window_owner >>
+  disch_then (Q.X_CHOOSE_THEN `b0` (Q.X_CHOOSE_THEN `a` (Q.X_CHOOSE_THEN `mids`
+    (Q.X_CHOOSE_THEN `bk` (Q.X_CHOOSE_THEN `r` (Q.X_CHOOSE_THEN `v`
+      (Q.X_CHOOSE_THEN `n` (MAP_EVERY assume_tac o CONJUNCTS)))))))) >>
+  qexistsl_tac [`b0`,`a`,`mids`,`bk`,`r`,`v`,`n`] >> ASM_REWRITE_TAC[]
 QED
 
 Triviality mssa_cleanup_window_parts:
@@ -1370,4 +1402,274 @@ Proof
       metis_tac[LAST_EL]) >>
   mp_tac (Q.ISPECL [`close.bb_instructions`,`^mssa_ordinary`,`r:num`] filter_take_keep) >>
   simp[is_pseudo_def]) >> simp[]
+QED
+
+Theorem restore_window_region_at_rank:
+  (oa = oc <=> ta = tc) /\ (ob = oa <=> tb = ta) /\
+  (ob = oc <=> tb = tc) /\ (MEM ob om <=> MEM tb tm) /\
+  (ob = oa ==> (a < i <=> a' < j)) /\
+  (ob = oc ==> (i <= r <=> j <= r')) ==>
+  (^(nb ``^phi_region oa a om oc r ob i``) <=>
+   ^(nb ``^phi_region ta a' tm tc r' tb j``))
+Proof
+  rw[] >> metis_tac[]
+QED
+
+Triviality restore_window_prefix_safe:
+  !op. is_pseudo op \/ MEM op [ASSIGN; NOP] ==>
+    ~MEM op [DALLOCA; CALL; STATICCALL; DELEGATECALL; CREATE; CREATE2;
+             INVOKE; RET; DRET; RETFMP; SETFMP; GETFMP; MEMTOP] /\
+    ~MEM op [JMP; JNZ; DJMP]
+Proof
+  Cases >> simp[is_pseudo_def]
+QED
+
+Theorem restore_window_geometry:
+  ^(nb ``^phi_window fn oa a om oc r v``) /\
+  MEM ta g.fn_blocks /\ MEM tc g.fn_blocks /\ EVERY (\b. MEM b g.fn_blocks) tm /\
+  a' < LENGTH ta.bb_instructions /\ r' < LENGTH tc.bb_instructions /\
+  (EL a' ta.bb_instructions).inst_opcode = DALLOCA /\
+  (EL a' ta.bb_instructions).inst_outputs = [n] /\
+  (EL r' tc.bb_instructions).inst_opcode = SETFMP /\
+  (EL r' tc.bb_instructions).inst_operands = [Var n] /\
+  ~MEM tc tm /\ ~MEM ta tm /\ (ta = tc ==> a' < r') /\
+  (ta = tc <=> oa = oc) /\
+  (ta <> tc ==> ~MEM (HD g.fn_blocks) (tc::tm)) /\
+  tc.bb_label = oc.bb_label /\ MAP (\b. b.bb_label) tm = MAP (\b. b.bb_label) om /\
+  (!b j. MEM b g.fn_blocks /\ j < LENGTH b.bb_instructions /\
+       (b <> ta \/ j <> a') ==> ~MEM n (EL j b.bb_instructions).inst_outputs) /\
+  (!b j w. MEM b g.fn_blocks /\ j < LENGTH b.bb_instructions /\
+      (EL j b.bb_instructions).inst_opcode = PHI /\ w IN pointer_derived_vars g {n} ==>
+      ~MEM (Var w) (EL j b.bb_instructions).inst_operands) /\
+  (!b j. MEM b g.fn_blocks /\ j < LENGTH b.bb_instructions ==>
+    (is_pseudo (EL j b.bb_instructions).inst_opcode \/
+     MEM (EL j b.bb_instructions).inst_opcode [ASSIGN; NOP]) \/
+    ?d i. MEM d fn.fn_blocks /\ i < LENGTH d.bb_instructions /\
+      (EL i d.bb_instructions).inst_opcode = (EL j b.bb_instructions).inst_opcode /\
+      (d = oc <=> b = tc) /\ (d = oc /\ i = r <=> b = tc /\ j = r') /\
+      (^(nb ``^phi_region oa a om oc r d i``) <=> ^(nb ``^phi_region ta a' tm tc r' b j``)) /\
+      (MEM (EL j b.bb_instructions).inst_opcode [JMP; JNZ; DJMP] ==>
+       extend_window_targets (EL i d.bb_instructions) = extend_window_targets (EL j b.bb_instructions))) ==>
+  ^(nb ``^phi_window g ta a' tm tc r' n``)
+Proof
+  strip_tac >>
+  `!b j. ^(nb ``^phi_region ta a' tm tc r' b j``) ==>
+    MEM b g.fn_blocks /\ (b <> ta \/ j <> a')` by
+    (rpt gen_tac >> IF_CASES_TAC >> strip_tac >>
+     fs[EVERY_MEM] >> metis_tac[numLib.DECIDE ``!i:num k. i < k ==> i <> k``]) >>
+  asm_rewrite_tac[] >>
+  conj_tac >- (
+    rpt gen_tac >> strip_tac >>
+    `MEM b g.fn_blocks` by metis_tac[] >>
+    conj_tac >- metis_tac[] >>
+    conj_tac >- (
+      qpat_assum `!b j. MEM b g.fn_blocks /\ j < LENGTH b.bb_instructions ==> _`
+        (qspecl_then [`b`,`j`] mp_tac) >>
+      impl_tac >- simp[] >> disch_then (DISJ_CASES_THEN2 ASSUME_TAC strip_assume_tac)
+      >- (metis_tac[restore_window_prefix_safe]) >>
+      qpat_x_assum `!b j. _ ==> ~MEM v _ /\ _`
+        (qspecl_then [`d`,`i`] mp_tac) >>
+      impl_tac >- metis_tac[] >> metis_tac[]) >>
+    metis_tac[]) >>
+  conj_tac >- (
+    rpt gen_tac >> disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+    `MEM b g.fn_blocks` by metis_tac[] >>
+    qpat_assum `!b j. MEM b g.fn_blocks /\ j < LENGTH b.bb_instructions ==> _`
+      (qspecl_then [`b`,`j`] mp_tac) >>
+    impl_tac >- simp[] >> disch_then (DISJ_CASES_THEN2 ASSUME_TAC strip_assume_tac)
+    >- (metis_tac[restore_window_prefix_safe]) >>
+    qpat_x_assum `!b j. _ ==> ~MEM _ [JMP; JNZ; DJMP]`
+      (qspecl_then [`d`,`i`] mp_tac) >>
+    impl_tac >- metis_tac[] >> metis_tac[]) >>
+  strip_tac >> simp[] >> rpt gen_tac >> disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  `MEM (EL j b.bb_instructions).inst_opcode [JMP; JNZ; DJMP]` by simp[] >>
+  qpat_assum `!b j. MEM b g.fn_blocks /\ j < LENGTH b.bb_instructions ==> _`
+    (qspecl_then [`b`,`j`] mp_tac) >>
+  impl_tac >- simp[] >> disch_then (DISJ_CASES_THEN2 ASSUME_TAC strip_assume_tac)
+  >- (drule restore_window_prefix_safe >> simp[]) >>
+  qpat_x_assum `oa <> oc ==> _` mp_tac >>
+  impl_tac >- metis_tac[] >> strip_tac >>
+  first_x_assum (qspecl_then [`d`,`i`,`lbl`] mp_tac) >>
+  impl_tac >- metis_tac[] >> gvs[]
+QED
+
+
+Theorem restore_filtered_rank_order:
+  !xs (P:'a -> bool) i k. i < LENGTH xs /\ k < LENGTH xs /\ P (EL i xs) /\ P (EL k xs) ==>
+  (LENGTH (FILTER P (TAKE i xs)) < LENGTH (FILTER P (TAKE k xs)) <=> i < k)
+Proof
+  rpt strip_tac >> eq_tac >- (
+    CCONTR_TAC >> `k <= i` by decide_tac >>
+    `LENGTH (FILTER P (TAKE k xs)) <= LENGTH (FILTER P (TAKE i xs))`
+      by metis_tac[make_ssa_filter_count_mono] >> decide_tac) >>
+  strip_tac >> irule mssa_filter_cut_order >> simp[]
+QED
+
+Triviality restore_aligned_blocks:
+  wf_function fn /\ wf_function g /\ fn_labels g = fn_labels fn ==>
+  g.fn_blocks = MAP (\b. THE (lookup_block b.bb_label g.fn_blocks)) fn.fn_blocks
+Proof
+  strip_tac >> simp[LIST_EQ_REWRITE, EL_MAP] >>
+  `LENGTH g.fn_blocks = LENGTH fn.fn_blocks` by
+    metis_tac[fn_labels_def,LENGTH_MAP] >>
+  simp[] >> rpt strip_tac >>
+  `(EL x g.fn_blocks).bb_label = (EL x fn.fn_blocks).bb_label` by
+    (qpat_x_assum `fn_labels g = fn_labels fn` (mp_tac o Q.AP_TERM `EL x`) >>
+     simp[fn_labels_def,EL_MAP]) >>
+  simp[EL_MAP] >> metis_tac[wf_lookup_block,EL_MEM,optionTheory.THE_DEF]
+QED
+
+Triviality restore_slot_at:
+  wf_function g /\ ^mssa_code_slots fn g prefixes /\
+  lookup_block h g.fn_blocks = SOME b /\ j < LENGTH b.bb_instructions ==>
+  (is_pseudo (EL j b.bb_instructions).inst_opcode \/
+    MEM (EL j b.bb_instructions).inst_opcode [ASSIGN; NOP]) \/
+  ?d i. lookup_block h fn.fn_blocks = SOME d /\ i < LENGTH d.bb_instructions /\
+        ^mssa_ordinary (EL i d.bb_instructions) /\
+        j = ^mssa_code_cursor fn prefixes h i /\
+        ^mssa_same_slot (EL i d.bb_instructions) (EL j b.bb_instructions)
+Proof
+  strip_tac >> RULE_ASSUM_TAC BETA_RULE >> BETA_TAC >>
+  qpat_x_assum `!h out. _` (qspecl_then [`h`,`b`] mp_tac) >>
+  simp[] >> strip_tac >> Cases_on `j < LENGTH (prefixes h : instruction list)`
+  >- (fs[EVERY_EL,EL_APPEND_EQN] >> metis_tac[]) >>
+  drule_all (BETA_RULE mssa_sorted_block_slot_indices) >> strip_tac >>
+  qpat_x_assum `!j. _ ==> ?i. _` (qspec_then `j` mp_tac) >>
+  simp[]
+QED
+
+Triviality restore_slot_forward:
+  ^mssa_code_slots fn g prefixes /\
+  lookup_block h g.fn_blocks = SOME b /\ lookup_block h fn.fn_blocks = SOME d /\
+  i < LENGTH d.bb_instructions /\ ^mssa_ordinary (EL i d.bb_instructions) ==>
+  ^mssa_code_cursor fn prefixes h i < LENGTH b.bb_instructions /\
+  ^mssa_same_slot (EL i d.bb_instructions)
+    (EL (^mssa_code_cursor fn prefixes h i) b.bb_instructions)
+Proof
+  strip_tac >> RULE_ASSUM_TAC BETA_RULE >> BETA_TAC >>
+  qpat_x_assum `!h out. _` (qspecl_then [`h`,`b`] mp_tac) >>
+  simp[] >> strip_tac >>
+  drule_all (BETA_RULE mssa_sorted_block_slot_indices) >>
+  metis_tac[]
+QED
+
+
+Triviality restore_aligned_block_map:
+  wf_function fn /\ wf_function g /\ fn_labels g = fn_labels fn /\
+  B = (\b. THE (lookup_block b.bb_label g.fn_blocks)) ==>
+  g.fn_blocks = MAP B fn.fn_blocks /\
+  (!b. MEM b fn.fn_blocks ==> lookup_block b.bb_label g.fn_blocks = SOME (B b) /\
+      (B b).bb_label = b.bb_label /\ MEM (B b) g.fn_blocks) /\
+  (!b d. MEM b fn.fn_blocks /\ MEM d fn.fn_blocks ==> (B b = B d <=> b = d)) /\
+  HD g.fn_blocks = B (HD fn.fn_blocks)
+Proof
+  strip_tac >> gvs[] >> drule_all restore_aligned_blocks >> strip_tac >>
+  `!b. MEM b fn.fn_blocks ==> IS_SOME (lookup_block b.bb_label g.fn_blocks)` by
+    (fs[fn_labels_def] >> drule lookup_block_labels_agree >> metis_tac[wf_lookup_block,optionTheory.IS_SOME_DEF]) >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  conj_tac >- (rpt strip_tac >> res_tac >>
+    Cases_on `lookup_block b.bb_label g.fn_blocks` >>
+    fs[] >> metis_tac[lookup_block_label,lookup_block_MEM]) >>
+  conj_tac >- (rpt strip_tac >> eq_tac >> simp[] >> strip_tac >>
+    `b.bb_label = d.bb_label` by metis_tac[optionTheory.IS_SOME_EXISTS,optionTheory.THE_DEF,lookup_block_label] >>
+    metis_tac[wf_lookup_block,optionTheory.SOME_11]) >>
+  `fn.fn_blocks <> []` by fs[wf_function_def,fn_has_entry_def] >>
+  qpat_x_assum `g.fn_blocks = MAP _ _` (mp_tac o Q.AP_TERM `HD`) >>
+  Cases_on `fn.fn_blocks` >> fs[]
+QED
+
+Theorem mssa_aligned_restore_window:
+  wf_function fn /\ wf_function g /\ ssa_form g /\ fn_labels g = fn_labels fn /\
+  (!i. MEM i (fn_insts g) ==> mssa_inst_origin orig fn i) /\
+  ^mssa_code_slots fn g prefixes /\ ^(nb ``^phi_window fn oa a om oc r v``) /\
+  B = (\b. THE (lookup_block b.bb_label g.fn_blocks)) /\
+  a' = (^mssa_code_cursor fn prefixes) (basic_block_bb_label oa) a /\
+  r' = (^mssa_code_cursor fn prefixes) (basic_block_bb_label oc) r /\
+  (EL a' (B oa).bb_instructions).inst_outputs = [n] /\
+  (EL r' (B oc).bb_instructions).inst_operands = [Var n] /\
+  (!i u. MEM i (fn_insts g) /\ i.inst_opcode = PHI /\
+         u IN pointer_derived_vars g {n} ==> ~MEM (Var u) i.inst_operands) ==>
+  ^(nb ``^phi_window g ((B:basic_block->basic_block) oa) a' (MAP B om) (B oc) r' n``)
+Proof
+  disch_then (fn th => assume_tac (CONJUNCT1 (funpow 6 CONJUNCT2 th)) >> strip_assume_tac th) >>
+  RULE_ASSUM_TAC BETA_RULE >> drule_all restore_aligned_block_map >>
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  qpat_x_assum `B = _` (K ALL_TAC) >> qpat_x_assum `g.fn_blocks = MAP B _` (K ALL_TAC) >>
+  `lookup_block oa.bb_label fn.fn_blocks = SOME oa /\
+   lookup_block oc.bb_label fn.fn_blocks = SOME oc` by metis_tac[wf_lookup_block] >>
+  `^mssa_ordinary (EL a oa.bb_instructions) /\ ^mssa_ordinary (EL r oc.bb_instructions)`
+    by simp[is_pseudo_def] >>
+  `lookup_block oa.bb_label g.fn_blocks = SOME (B oa) /\
+   lookup_block oc.bb_label g.fn_blocks = SOME (B oc)` by metis_tac[] >>
+  mp_tac (Q.INST [`h` |-> `oa.bb_label`,`i` |-> `a`,`b` |-> `(B:basic_block->basic_block) oa`,`d` |-> `oa`]
+    (BETA_RULE restore_slot_forward)) >> impl_tac >- simp[is_pseudo_def] >>
+  disch_then (strip_assume_tac o SIMP_RULE (srw_ss()) [ASSUME ``lookup_block oa.bb_label fn.fn_blocks = SOME oa``]) >>
+  mp_tac (Q.INST [`h` |-> `oc.bb_label`,`i` |-> `r`,`b` |-> `(B:basic_block->basic_block) oc`,`d` |-> `oc`]
+    (BETA_RULE restore_slot_forward)) >> impl_tac >- simp[is_pseudo_def] >>
+  disch_then (strip_assume_tac o SIMP_RULE (srw_ss()) [ASSUME ``lookup_block oc.bb_label fn.fn_blocks = SOME oc``]) >>
+  mp_tac (Q.INST [`ta` |-> `(B:basic_block->basic_block) oa`,`tc` |-> `(B:basic_block->basic_block) oc`,`tm` |-> `MAP (B:basic_block->basic_block) om`]
+    restore_window_geometry) >>
+  impl_tac >- (
+    conj_tac >- first_assum ACCEPT_TAC >>
+    `MAP (\b. b.bb_label) (MAP B om) = MAP (\b. b.bb_label) om` by
+      (simp[Once LIST_EQ_REWRITE,EL_MAP] >> fs[EVERY_EL] >> metis_tac[]) >>
+    `~MEM (B oc) (MAP B om) /\ ~MEM (B oa) (MAP B om) /\
+     EVERY (\b. MEM b g.fn_blocks) (MAP B om)` by
+      (fs[MEM_MAP,EVERY_MEM,EVERY_MAP] >> metis_tac[]) >>
+    `B oa = B oc <=> oa = oc` by metis_tac[] >>
+    `oa <> oc ==> ~MEM (HD g.fn_blocks) (B oc::MAP B om)` by
+      (`MEM (HD fn.fn_blocks) fn.fn_blocks` by (Cases_on `fn.fn_blocks` >> fs[wf_function_def,fn_has_entry_def]) >>
+       fs[MEM_MAP,EVERY_MEM] >> metis_tac[]) >>
+    fs[] >> rpt conj_tac
+    >- (strip_tac >> gvs[] >>
+        mp_tac (Q.ISPECL [`oa.bb_instructions`,`^mssa_ordinary`,`a:num`,`r:num`] restore_filtered_rank_order) >>
+        simp[] >> metis_tac[])
+    >- (rpt strip_tac >>
+        `EL j b.bb_instructions = EL a' (B oa).bb_instructions` by
+          (match_mp_tac (Q.SPECL [`g`,`EL j b.bb_instructions`,
+             `EL a' (B oa).bb_instructions`,`n`] ssa_unique_output) >>
+           simp[] >> metis_tac[EL_MEM,mem_fn_insts_intro]) >>
+        fs[] >> metis_tac[fn_inst_ids_distinct_position_unique,wf_function_def])
+    >- metis_tac[EL_MEM,mem_fn_insts_intro] >>
+    rpt gen_tac >> strip_tac >>
+    `lookup_block b.bb_label g.fn_blocks = SOME b` by metis_tac[wf_lookup_block] >>
+    mp_tac (Q.INST [`h` |-> `b.bb_label`] (BETA_RULE restore_slot_at)) >>
+    impl_tac >- simp[] >> disch_then (DISJ_CASES_THEN2 ASSUME_TAC strip_assume_tac)
+    >- fs[] >>
+    `MEM d fn.fn_blocks /\ B d = b` by metis_tac[lookup_block_MEM,lookup_block_label,optionTheory.SOME_11] >>
+    DISJ2_TAC >> qexistsl_tac [`d`,`i`] >> simp[] >>
+    `(d = oa <=> b = B oa) /\ (d = oc <=> b = B oc) /\ (MEM d om <=> MEM b (MAP B om))`
+      by (fs[MEM_MAP,EVERY_MEM] >> metis_tac[]) >>
+    `d = oa ==> (a < i <=> a' < j)` by
+      (mp_tac (Q.ISPECL [`d.bb_instructions`,`^mssa_ordinary`,`a:num`,`i:num`]
+         restore_filtered_rank_order) >> strip_tac >> strip_tac >> gvs[] >> metis_tac[]) >>
+    `d = oc ==> (r < i <=> r' < j) /\ (i < r <=> j < r')` by
+      (mp_tac (Q.ISPECL [`d.bb_instructions`,`^mssa_ordinary`,`r:num`,`i:num`]
+         restore_filtered_rank_order) >>
+       mp_tac (Q.ISPECL [`d.bb_instructions`,`^mssa_ordinary`,`i:num`,`r:num`]
+         restore_filtered_rank_order) >> rpt strip_tac >> gvs[] >> metis_tac[]) >>
+    rpt conj_tac
+    >- (Cases_on `d = oc` >> fs[] >> decide_tac)
+    >- (qpat_x_assum `d = oc ==> _` mp_tac >>
+        Cases_on `d = oc` >> fs[] >> decide_tac)
+    >- (mp_tac (Q.INST [`ob` |-> `d`,`tb` |-> `b`,
+           `ta` |-> `(B:basic_block->basic_block) oa`,`tc` |-> `(B:basic_block->basic_block) oc`,
+           `tm` |-> `MAP (B:basic_block->basic_block) om`] restore_window_region_at_rank) >>
+        impl_tac >- (simp[] >> strip_tac >> `d = oc` by metis_tac[] >>
+          qpat_x_assum `d = oc ==> _` (mp_tac o C MP (ASSUME ``(d:basic_block) = oc``)) >>
+          simp[] >> decide_tac) >> Cases_on `oa = oc` >> fs[]) >>
+    disch_tac >>
+    `bb_well_formed d /\ bb_well_formed b` by metis_tac[wf_function_def] >>
+    `is_terminator (EL i d.bb_instructions).inst_opcode /\
+     is_terminator (EL j b.bb_instructions).inst_opcode` by (fs[is_terminator_def] >> metis_tac[]) >>
+    `EL i d.bb_instructions = LAST d.bb_instructions /\
+     EL j b.bb_instructions = LAST b.bb_instructions` by metis_tac[bb_well_formed_terminator_last, EL_MEM] >>
+    `mssa_inst_origin orig fn (LAST b.bb_instructions)` by
+      metis_tac[mem_fn_insts_intro,EL_MEM] >>
+    mp_tac (Q.INST [`old` |-> `d`,`out` |-> `b`] (BETA_RULE mssa_paired_terminal_targets)) >>
+    impl_tac >- metis_tac[] >>
+    qpat_assum `lookup_block b.bb_label fn.fn_blocks = SOME d` (fn th =>
+      qpat_x_assum `j = _` (SUBST_ALL_TAC o REWRITE_RULE [th,optionTheory.THE_DEF])) >>
+    metis_tac[]) >>
+  simp[]
 QED
