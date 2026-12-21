@@ -281,31 +281,42 @@ Proof
   irule scfg_phi_roots_env_corr >> simp[]
 QED
 
+Triviality visit_pair_roots_of:
+  visit_pair_ok V w' w ==> visit_pair_roots_ok V R' R w' w
+Proof
+  PairCases_on `w'` >> PairCases_on `w` >>
+  simp[visit_pair_ok_def,visit_pair_roots_ok_def] >> strip_tac >>
+  rpt gen_tac >> strip_tac >>
+  qpat_x_assum `!ops' v' r. _ ==> _`
+    (qspecl_then [`ops'`,`v'`,`r`] mp_tac) >>
+  simp[] >> strip_tac >> metis_tac[]
+QED
+
 Triviality dyn_sim_matched_alloc:
-  dyn_visit_sim V St m vs ws /\ j < LENGTH ws /\ EL j ws = (e',f',i',s') /\
+  dyn_visit_sim_roots V empty_roots empty_roots St m vs ws /\ j < LENGTH ws /\ EL j ws = (e',f',i',s') /\
   dyn_alloc_site i' s' = SOME site ==>
   ~St j /\ m j < LENGTH vs /\
   ?e f i s. EL (m j) vs = (e,f,i,s) /\
     dyn_alloc_site i s = SOME site /\ i.inst_id = i'.inst_id
 Proof
-  strip_tac >> fs[dyn_visit_sim_def] >>
+  strip_tac >> fs[dyn_visit_sim_roots_def,GSYM roots_at_def] >>
   `~St j` by
     (strip_tac >> `visit_stutter_ok (EL j ws)` by metis_tac[] >>
      qpat_x_assum `visit_stutter_ok _` mp_tac >>
      qpat_assum `EL j ws = _` (fn th => PURE_ONCE_REWRITE_TAC [th]) >>
      simp[visit_stutter_ok_def]) >>
-  `visit_pair_ok V (EL j ws) (EL (m j) vs)` by metis_tac[] >>
+  `visit_pair_roots_ok V (roots_at ws j) (roots_at vs (m j)) (EL j ws) (EL (m j) vs)` by metis_tac[] >>
   qabbrev_tac `v = EL (m j) vs` >> PairCases_on `v` >>
   fs[markerTheory.Abbrev_def] >>
-  qpat_x_assum `visit_pair_ok _ _ _` mp_tac >>
+  qpat_x_assum `visit_pair_roots_ok _ _ _ _ _` mp_tac >>
   qpat_assum `EL j ws = _` (fn th => PURE_ONCE_REWRITE_TAC [th]) >>
   qpat_assum `_ = EL (m j) vs` (fn th => PURE_ONCE_REWRITE_TAC [GSYM th]) >>
-  simp[visit_pair_ok_def] >> strip_tac >>
+  simp[visit_pair_roots_ok_def] >> strip_tac >>
   qpat_assum `SOME site = dyn_alloc_site _ _` (assume_tac o SYM) >> fs[]
 QED
 
 Triviality dyn_sim_generation_map:
-  dyn_visit_sim V St m vs ws ==>
+  dyn_visit_sim_roots V empty_roots empty_roots St m vs ws ==>
   ?G. !j e f i s e' f' i' s' site.
     j < LENGTH ws /\ EL j ws = (e',f',i',s') /\ EL (m j) vs = (e,f,i,s) /\
     dyn_alloc_site i' s' = SOME site ==>
@@ -371,20 +382,20 @@ Proof
 QED
 
 Triviality dyn_pair_step_corr:
-  visit_pair_ok V (e',f',i',s') (e,f,i,s) /\ env_corr V G R'.re_vars R.re_vars /\
+  visit_pair_roots_ok V R' R (e',f',i',s') (e,f,i,s) /\ env_corr V G R'.re_vars R.re_vars /\
   (IS_SOME (dyn_alloc_site i' s') ==>
    G (i'.inst_id,SUC (option_CASE (FLOOKUP R'.re_counts i'.inst_id) 0 I)) =
    (i.inst_id,SUC (option_CASE (FLOOKUP R.re_counts i.inst_id) 0 I))) ==>
   env_corr V G (gen_step i' s' R').re_vars (gen_step i s R).re_vars
 Proof
-  strip_tac >> fs[visit_pair_ok_def] >>
+  strip_tac >> fs[visit_pair_roots_ok_def] >>
   Cases_on `dyn_alloc_site i s` >> fs[]
   >- simp[gen_step_def] >>
   metis_tac[]
 QED
 
 Triviality dyn_sim_roots_corr:
-  dyn_visit_sim V St m vs ws /\
+  dyn_visit_sim_roots V empty_roots empty_roots St m vs ws /\
   (!j e f i s e' f' i' s' site.
     j < LENGTH ws /\ EL j ws = (e',f',i',s') /\ EL (m j) vs = (e,f,i,s) /\
     dyn_alloc_site i' s' = SOME site ==>
@@ -394,7 +405,7 @@ Triviality dyn_sim_roots_corr:
     env_corr V G (roots_at ws j).re_vars (roots_at vs (m j)).re_vars
 Proof
   strip_tac >> Induct_on `j` using COMPLETE_INDUCTION >> rpt strip_tac >>
-  fs[dyn_visit_sim_def] >>
+  fs[dyn_visit_sim_roots_def,GSYM roots_at_def] >>
   Cases_on `!k. k < j ==> St k`
   >- (`visit_gap_ok V (TAKE j ws) (EL j ws) (TAKE (m j) vs) (EL (m j) vs)` by metis_tac[] >>
       `env_corr V G empty_roots.re_vars empty_roots.re_vars` by simp[env_corr_def,empty_roots_def] >>
@@ -404,7 +415,7 @@ Proof
   `m i < m j /\ m j < LENGTH vs /\ i < LENGTH ws` by
     (`i < LENGTH ws` by decide_tac >> metis_tac[]) >>
   `env_corr V G (roots_at ws i).re_vars (roots_at vs (m i)).re_vars` by metis_tac[] >>
-  `visit_pair_ok V (EL i ws) (EL (m i) vs)` by metis_tac[] >>
+  `visit_pair_roots_ok V (roots_at ws i) (roots_at vs (m i)) (EL i ws) (EL (m i) vs)` by metis_tac[] >>
   `visit_gap_ok V (TAKE (j - SUC i) (DROP (SUC i) ws)) (EL j ws)
        (TAKE (m j - SUC (m i)) (DROP (SUC (m i)) vs)) (EL (m j) vs)` by metis_tac[] >>
   qabbrev_tac `w = EL i ws` >> PairCases_on `w` >>
@@ -426,7 +437,7 @@ Proof
 QED
 
 Triviality dyn_pair_access:
-  visit_pair_ok V (e',f',i',s') (e,f,i,s) /\
+  visit_pair_roots_ok V R' R (e',f',i',s') (e,f,i,s) /\
   env_corr V G R'.re_vars R.re_vars /\ gen_access R' (e',f',i',s') g r /\
   ~decode_read_at f' i' s' ==>
   gen_access R (e,f,i,s) (G g) r /\ ~decode_read_at f i s /\
@@ -435,18 +446,18 @@ Proof
   Cases_on `r` >> rename1 `gen_access _ _ _ (off,len)` >> strip_tac >>
   qpat_x_assum `gen_access _ _ _ _` mp_tac >> simp[gen_access_def] >>
   strip_tac >>
-  qpat_x_assum `visit_pair_ok _ _ _` mp_tac >> simp[visit_pair_ok_def] >>
+  qpat_x_assum `visit_pair_roots_ok _ _ _ _ _` mp_tac >> simp[visit_pair_roots_ok_def] >>
   strip_tac >>
   qpat_x_assum `!ops' v' r. _ ==> _`
     (qspecl_then [`ops`,`v`,`(off,len)`] mp_tac) >>
-  simp[] >> strip_tac >> rename1 `V v u` >>
-  qpat_x_assum `env_corr _ _ _ _` mp_tac >> simp[env_corr_def] >>
-  disch_then (qspecl_then [`v`,`u`] mp_tac) >>
-  simp[] >> strip_tac >> metis_tac[]
+  simp[] >> strip_tac >>
+  qpat_x_assum `env_corr _ _ _ _` (strip_assume_tac o REWRITE_RULE [env_corr_def]) >>
+  qpat_x_assum `!v u. V v u ==> _` (drule_then assume_tac) >>
+  fs[] >> metis_tac[]
 QED
 
 Triviality dyn_sim_access:
-  dyn_visit_sim V St m vs ws /\ j < LENGTH ws /\
+  dyn_visit_sim_roots V empty_roots empty_roots St m vs ws /\ j < LENGTH ws /\
   ( ~St j ==> env_corr V G (roots_at ws j).re_vars (roots_at vs (m j)).re_vars) /\
   gen_access (roots_at ws j) (EL j ws) g r /\ EL j ws = (e',f',i',s') /\
   ~decode_read_at f' i' s' ==>
@@ -455,22 +466,22 @@ Triviality dyn_sim_access:
     gen_access (roots_at vs (m j)) (EL (m j) vs) (G g) r /\
     ~decode_read_at f i s /\ (in_revert_forward f s ==> in_revert_forward f' s')
 Proof
-  strip_tac >> fs[dyn_visit_sim_def] >>
+  strip_tac >> fs[dyn_visit_sim_roots_def,GSYM roots_at_def] >>
   `~St j` by
     (strip_tac >> `visit_stutter_ok (e',f',i',s')` by metis_tac[] >>
      fs[visit_stutter_ok_def] >> metis_tac[fmp_dyn_no_gen_access]) >>
-  `visit_pair_ok V (EL j ws) (EL (m j) vs)` by metis_tac[] >>
+  `visit_pair_roots_ok V (roots_at ws j) (roots_at vs (m j)) (EL j ws) (EL (m j) vs)` by metis_tac[] >>
   qabbrev_tac `v = EL (m j) vs` >> PairCases_on `v` >>
   fs[markerTheory.Abbrev_def] >>
   `EL (m j) vs = ((v0,v1,v2),v3,v4,v5)` by metis_tac[] >>
   qpat_x_assum `_ = EL (m j) vs` kall_tac >>
-  `visit_pair_ok V (e',f',i',s') ((v0,v1,v2),v3,v4,v5) /\
+  `visit_pair_roots_ok V (roots_at ws j) (roots_at vs (m j)) (e',f',i',s') ((v0,v1,v2),v3,v4,v5) /\
    gen_access (roots_at ws j) (e',f',i',s') g r` by metis_tac[] >>
   drule_all dyn_pair_access >> simp[] >> metis_tac[]
 QED
 
 Triviality dyn_sim_site_origins:
-  dyn_visit_sim V St m vs ws /\
+  dyn_visit_sim_roots V empty_roots empty_roots St m vs ws /\
   (!j e f i s e' f' i' s' site.
     j < LENGTH ws /\ EL j ws = (e',f',i',s') /\ EL (m j) vs = (e,f,i,s) /\
     dyn_alloc_site i' s' = SOME site ==>
@@ -491,7 +502,7 @@ Proof
 QED
 
 Triviality dyn_sim_site_image:
-  dyn_visit_sim V St m vs ws /\
+  dyn_visit_sim_roots V empty_roots empty_roots St m vs ws /\
   (!j e f i s e' f' i' s' site.
     j < LENGTH ws /\ EL j ws = (e',f',i',s') /\ EL (m j) vs = (e,f,i,s) /\
     dyn_alloc_site i' s' = SOME site ==>
@@ -503,12 +514,12 @@ Proof
   strip_tac >> `k < LENGTH ws` by decide_tac >>
   drule_all dyn_sim_site_origins >> strip_tac >>
   `j' < j` by decide_tac >>
-  `m j' < m j /\ m j < LENGTH vs` by fs[dyn_visit_sim_def] >>
+  `m j' < m j /\ m j < LENGTH vs` by fs[dyn_visit_sim_roots_def,GSYM roots_at_def] >>
   metis_tac[fmp_dyn_site_created]
 QED
 
 Triviality dyn_sim_site_injective:
-  dyn_visit_sim V St m vs ws /\
+  dyn_visit_sim_roots V empty_roots empty_roots St m vs ws /\
   (!j e f i s e' f' i' s' site.
     j < LENGTH ws /\ EL j ws = (e',f',i',s') /\ EL (m j) vs = (e,f,i,s) /\
     dyn_alloc_site i' s' = SOME site ==>
@@ -531,13 +542,13 @@ Proof
   `j1 < j2 \/ j2 < j1` by decide_tac >>
   pop_assum strip_assume_tac
   >- (`m j1 < m j2` by
-        (fs[dyn_visit_sim_def] >>
+        (fs[dyn_visit_sim_roots_def,GSYM roots_at_def] >>
          qpat_assum `!i j. _ ==> m i < m j` (qspecl_then [`j1`,`j2`] mp_tac) >> simp[]) >>
       mp_tac (Q.INST [`j` |-> `m (j1:num)`,`k` |-> `m (j2:num)`,`i` |-> `i`,
         `i'` |-> `i''`,`e'` |-> `e''`,`f'` |-> `f''`,`s'` |-> `s''`,
         `site` |-> `site1`] fmp_dyn_fresh_distinct) >> simp[]) >>
   `m j2 < m j1` by
-    (fs[dyn_visit_sim_def] >>
+    (fs[dyn_visit_sim_roots_def,GSYM roots_at_def] >>
      qpat_assum `!i j. _ ==> m i < m j` (qspecl_then [`j2`,`j1`] mp_tac) >> simp[]) >>
   mp_tac (Q.INST [`j` |-> `m (j2:num)`,`k` |-> `m (j1:num)`,`i` |-> `i''`,
     `e` |-> `e''`,`f` |-> `f''`,`s` |-> `s''`,
@@ -554,7 +565,7 @@ Proof
 QED
 
 Triviality dyn_sim_demanded:
-  dyn_visit_sim V St m vs ws /\
+  dyn_visit_sim_roots V empty_roots empty_roots St m vs ws /\
   (!j. j < LENGTH ws /\ ~St j ==>
        env_corr V G (roots_at ws j).re_vars (roots_at vs (m j)).re_vars) /\
   gen_demanded ws k g ==>
@@ -575,7 +586,7 @@ Proof
 QED
 
 Triviality dyn_sim_bounds:
-  dyn_visit_sim V St m vs ws /\ dyn_sep vs /\
+  dyn_visit_sim_roots V empty_roots empty_roots St m vs ws /\ dyn_sep vs /\
   (!j. j < LENGTH ws /\ ~St j ==>
        env_corr V G (roots_at ws j).re_vars (roots_at vs (m j)).re_vars) /\
   (!k j g site. k <= j /\ j < LENGTH ws /\ ~St j /\
@@ -608,7 +619,7 @@ Proof
 QED
 
 Triviality dyn_sim_separation:
-  dyn_visit_sim V St m vs ws /\ dyn_sep vs /\
+  dyn_visit_sim_roots V empty_roots empty_roots St m vs ws /\ dyn_sep vs /\
   (!j. j < LENGTH ws /\ ~St j ==>
        env_corr V G (roots_at ws j).re_vars (roots_at vs (m j)).re_vars) /\
   (!k j g site. k <= j /\ j < LENGTH ws /\ ~St j /\
@@ -631,7 +642,7 @@ Proof
   qabbrev_tac `j = MIN j1 j2` >>
   `k <= j /\ j < LENGTH ws /\ ~St j` by (simp[Abbr `j`,MIN_DEF] >> metis_tac[]) >>
   `m j < LENGTH vs /\ m j <= m j1 /\ m j <= m j2` by
-    (`j <= j1 /\ j <= j2` by simp[Abbr `j`] >> fs[dyn_visit_sim_def] >> metis_tac[]) >>
+    (`j <= j1 /\ j <= j2` by simp[Abbr `j`] >> fs[dyn_visit_sim_roots_def,GSYM roots_at_def] >> metis_tac[]) >>
   `gen_demanded vs (m j) (G g1) /\ gen_demanded vs (m j) (G g2)` by
     (fs[gen_demanded_def] >> metis_tac[arithmeticTheory.LESS_EQ_TRANS]) >>
   `FLOOKUP (roots_at vs (m j)).re_sites (G g1) = SOME (b1,z1) /\
@@ -645,11 +656,12 @@ QED
 Theorem dyn_visit_sim_roots_of:
   dyn_visit_sim V St m vs ws ==> dyn_visit_sim_roots V R0' R0 St m vs ws
 Proof
-  cheat
+  rw[dyn_visit_sim_def,dyn_visit_sim_roots_def] >> metis_tac[visit_pair_roots_of]
 QED
 
-(* TEMPORARILY CHEATED - restated over the weak simulation (row 51); the
-   proof of the dyn_visit_sim form, kept for the re-proof:
+Theorem dyn_sep_visit_transport:
+  dyn_visit_sim_roots V empty_roots empty_roots St m vs ws /\ dyn_sep vs ==>
+  dyn_sep ws
 Proof
   strip_tac >> drule dyn_sim_generation_map >> strip_tac >>
   `!j. j < LENGTH ws /\ ~St j ==>
@@ -666,13 +678,6 @@ Proof
   simp[dyn_sep_def] >> rpt strip_tac
   >- (mp_tac dyn_sim_bounds >> impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >> simp[]) >>
   mp_tac dyn_sim_separation >> impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >> simp[]
-QED
-*)
-Theorem dyn_sep_visit_transport:
-  dyn_visit_sim_roots V empty_roots empty_roots St m vs ws /\ dyn_sep vs ==>
-  dyn_sep ws
-Proof
-  cheat
 QED
 
 Theorem dyn_sep_guard_transport:
@@ -1278,7 +1283,7 @@ Proof
   `env_corr V G
       (gen_step i' s' (visit_roots (FOLDL visit_step R' ws) (e',f',i',s'))).re_vars
       (gen_step i s (visit_roots (FOLDL visit_step R vs) (e,f,i,s))).re_vars` by
-    (irule dyn_pair_step_corr >> simp[] >> metis_tac[]) >>
+    (irule dyn_pair_step_corr >> simp[] >> metis_tac[visit_pair_roots_of]) >>
   metis_tac[visit_gap_ok_def]
 QED
 
