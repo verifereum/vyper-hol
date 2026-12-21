@@ -82,7 +82,7 @@ Overload dyn_rewrite_visit_ok = ``\((e',f',i',t):list_visit) ((e,f,i,s):list_vis
      i'.inst_id = i.inst_id /\ i'.inst_outputs = i.inst_outputs) /\
   (dyn_alloc_site i s = NONE ==>
      i'.inst_outputs = i.inst_outputs /\
-     !E. gen_derived_root E i' = gen_derived_root E i) /\
+     !E : string |-> num # num. gen_derived_root E i' = gen_derived_root E i) /\
   mem_write_ops i' = mem_write_ops i /\ mem_read_ops i' = mem_read_ops i /\
   source_memory_write_ranges i' t = source_memory_write_ranges i s /\
   source_memory_read_ranges i' t = source_memory_read_ranges i s /\
