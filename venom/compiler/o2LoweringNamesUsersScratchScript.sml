@@ -650,13 +650,50 @@ Proof
         fs[wf_function_def, fn_labels_def, venomExecProofsTheory.MEM_lookup_block] >>
       `get_instruction closing r = SOME (EL r closing.bb_instructions)` by simp[get_instruction_def] >>
       metis_tac[]) >>
-  drule_then strip_assume_tac restore_run_blocks_layout >> conj_tac
-  >- (rpt gen_tac >> PairCases_on `p` >> PairCases_on `q` >> rw[inl_restore_unwritten_edge_def] >>
+  drule_then strip_assume_tac restore_run_blocks_layout >>
+  `!lbl. (lbl,0) IN live ==> MEM lbl (added_labels st st')` by
+    (rpt strip_tac >>
+     `run_position st st' lbl 0` by
+       (qpat_assum `!lbl k. (lbl,k) IN live ==> run_position _ _ lbl k`
+          (qspecl_then [`lbl`, `0`] irule) >> simp[]) >>
+     pop_assum (strip_assume_tac o REWRITE_RULE [run_position_def]) >>
+     `lbl <> st.cs_current_bb` by
+       (strip_tac >> `LENGTH st.cs_current_insts = 0` by fs[] >> fs[]) >>
+     qpat_assum `lookup_block lbl (run_blocks st st') = SOME bb`
+       (fn th => assume_tac (MATCH_MP venomExecProofsTheory.lookup_block_MEM th) >>
+                 assume_tac (MATCH_MP venomExecProofsTheory.lookup_block_label th)) >>
+     simp[MEM_MAP] >> qexists_tac `bb` >> simp[] >>
+     qpat_assum `run_blocks st st' = first::tail` (fn layout =>
+       qpat_assum `MEM bb (run_blocks st st')`
+         (mp_tac o REWRITE_RULE [layout, MEM])) >> metis_tac[]) >>
+  conj_tac
+  >- (rpt gen_tac >> PairCases_on `p` >> PairCases_on `q` >>
+      rw[inl_restore_unwritten_edge_def] >>
       Cases_on `is_terminator inst.inst_opcode` >> gvs[] >>
-      imp_res_tac venomExecProofsTheory.lookup_block_MEM >>
-      fs[run_position_def, MEM_MAP] >>
-      metis_tac[inl_restore_unwritten_edge_def, venomExecProofsTheory.lookup_block_label]) >>
-  metis_tac[]
+      qpat_assum `!lbl k bb i. lookup_block lbl fn.fn_blocks = SOME bb /\
+        get_instruction bb k = SOME i ==> _`
+        (qspecl_then [`p0`, `p1`, `bb`, `inst`] mp_tac) >>
+      impl_tac >- simp[] >> strip_tac >>
+      `run_position st st' p0 p1` by metis_tac[] >>
+      `?b. lookup_block p0 (run_blocks st st') = SOME b /\
+        get_instruction b p1 = SOME inst` by metis_tac[] >>
+      `lookup_block p0 (first::tail) = SOME b` by metis_tac[] >>
+      qpat_assum `!p q. inl_restore_unwritten_edge (fn with fn_blocks := first::tail) v p q /\
+        q IN live ==> p IN live` (qspec_then `(p0,p1)` mp_tac) >>
+      simp[inl_restore_unwritten_edge_def] >> metis_tac[]) >>
+  rpt strip_tac >>
+  qpat_assum `!lbl k bb i. lookup_block lbl fn.fn_blocks = SOME bb /\
+    get_instruction bb k = SOME i ==> _`
+    (qspecl_then [`lbl`, `k`, `bb`, `i`] mp_tac) >>
+  impl_tac >- simp[] >> strip_tac >>
+  `MEM i (added_insts st st')` by
+    (qpat_assum `!i. MEM i (fn_insts fn) /\ _ ==> _` (qspec_then `i` irule) >>
+     simp[]) >>
+  `run_position st st' lbl k` by fs[] >>
+  `?b. lookup_block lbl (run_blocks st st') = SOME b /\
+    get_instruction b k = SOME i` by fs[] >>
+  qpat_assum `!lbl k bb i. lookup_block lbl (run_blocks st st') = SOME bb /\ _ ==> _`
+    (qspecl_then [`lbl`, `k`, `b`, `i`] mp_tac) >> simp[]
 QED
 
 (* Instance (1), temporary text for assembly. *)
