@@ -25,7 +25,8 @@ Proof
     (simp[EVERY_MEM] >> qpat_assum `groups = _` SUBST1_TAC >>
      simp[MEM_MAP] >> metis_tac[package_external_group_shape_ok_mode]) >>
   mp_tac (Q.SPECL [`groups`, `fallback`]
-    (Q.INST [`static` |-> `F`] compile_group_dispatch_linear_shape_mode)) >>
-  asm_rewrite_tac [shape_mode_step_def] >>
+    (Q.INST [`static` |-> `F`, `VP` |-> `combin$K T`]
+      compile_group_dispatch_linear_shape_mode)) >>
+  asm_simp_tac bool_ss [shape_mode_step_def, shape_fresh_names_unrestricted] >>
   disch_then (qspecl_then [`sa`, `jobs`, `sb`] mp_tac) >> gvs[]
 QED

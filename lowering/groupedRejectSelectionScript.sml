@@ -165,7 +165,8 @@ Proof
   `state_insts sf = []` by
     gvs[fresh_label_def, initial_compile_state_def, state_insts_def, all_blocks_def] >>
   `shape_state sd` by
-    (mp_tac (Q.SPECL [`F`,`jump_label_ok`,`\st. T`,`"fallback"`] shape_step_fresh_label_sfx) >>
+    (mp_tac (Q.SPECL [`F`, `jump_label_ok`, `\st. T`, `"fallback"`]
+       (Q.INST [`VP` |-> `combin$K T`] shape_step_fresh_label_sfx)) >>
      simp[shape_stable_def, shape_step_def] >>
      disch_then (qspecl_then [`initial_compile_state "__entry"`,`fallback`,`sf`] mp_tac) >>
      simp[shape_state_initial_compile_state] >> strip_tac >>
