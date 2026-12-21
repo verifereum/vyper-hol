@@ -3711,14 +3711,49 @@ Proof
   metis_tac[]
 QED
 
+Theorem inliner_reachable_fn_shape_at:
+  inliner_shape_ok_at shape C /\ MEM fn (reachable_ctx C).ctx_functions ==>
+  o1_fn_shape_at shape (reachable_ctx C) fn /\ fn_phis_cover_preds fn /\
+  fn_defs_reach_uses fn /\ inliner_phi_labels_closed fn
+Proof
+  Cases_on `shape` >>
+  simp[inliner_shape_ok_at_def, inliner_shape_ok_def, o1_ctx_shape_at_def,
+       o1_ctx_shape_def, inliner_phi_labels_closed_def, EVERY_MEM] >>
+  metis_tac[]
+QED
+
+Theorem inliner_reachable_invoke_not_entry_at:
+  inliner_shape_ok_at shape C /\
+  MEM fn (reachable_ctx C).ctx_functions /\
+  MEM inst (fn_insts fn) /\ inst.inst_opcode = INVOKE /\
+  inst.inst_operands = Label k :: args ==>
+  C.ctx_entry <> SOME k
+Proof
+  strip_tac >>
+  `(reachable_ctx C).ctx_entry = C.ctx_entry` by simp[reachable_ctx_def] >>
+  Cases_on `shape` >> fs[inliner_shape_ok_def, inliner_shape_ok_at_def] >>
+  metis_tac[]
+QED
+
+Theorem inliner_reachable_djmp_entry_at:
+  inliner_shape_ok_at shape C /\ MEM fn (reachable_ctx C).ctx_functions /\
+  MEM inst (fn_insts fn) /\ inst.inst_opcode = DJMP ==>
+  C.ctx_entry = SOME fn.fn_name
+Proof
+  strip_tac >> Cases_on `shape`
+  >- (drule_all inliner_reachable_fn_shape_at >> strip_tac >>
+      fs[o1_fn_shape_def, fn_shape_ok_def, EVERY_MEM, inst_shape_ok_def] >> metis_tac[]) >>
+  `(reachable_ctx C).ctx_entry = C.ctx_entry` by simp[reachable_ctx_def] >>
+  fs[inliner_shape_ok_at_def] >> metis_tac[]
+QED
+
 Theorem inline_source_data_labels[local]:
   inliner_shape_ok_at ShapeO2 C /\ MEM fn (reachable_ctx C).ctx_functions /\
   MEM j (fn_insts fn) /\ MEM j.inst_opcode [OFFSET; CODECOPY] /\
   MEM (Label l) j.inst_operands ==> ~MEM l (fn_labels fn)
 Proof
   strip_tac >>
-  `o1_fn_shape_at ShapeO2 (reachable_ctx C) fn` by
-    (fs[inliner_shape_ok_at_def, o1_ctx_shape_at_def, EVERY_MEM] >> metis_tac[]) >>
+  drule_all_then (assume_tac o CONJUNCT1) inliner_reachable_fn_shape_at >>
   Cases_on `reserved_label l`
   >- (fs[o1_fn_shape_at_def, fn_shape_ok_at_components, fn_labels_def, EVERY_MEM, MEM_MAP] >>
       metis_tac[]) >>
@@ -3743,10 +3778,7 @@ Theorem inline_source_value_label_at:
   MEM (Label l) inst.inst_operands ==> ~MEM l (fn_labels fn)
 Proof
   strip_tac >>
-  `o1_fn_shape_at shape (reachable_ctx C) fn` by
-    (Cases_on `shape` >>
-     fs[inliner_shape_ok_at_def, inliner_shape_ok_def, o1_ctx_shape_at_def,
-        o1_ctx_shape_def, o1_fn_shape_at_def, EVERY_MEM] >> metis_tac[]) >>
+  drule_all_then (assume_tac o CONJUNCT1) inliner_reachable_fn_shape_at >>
   `fn_inst_wf fn /\ fn_shape_ok_at shape fn` by
     (Cases_on `shape` >> fs[o1_fn_shape_at_def, o1_fn_shape_def]) >>
   `inst_wf inst /\ inst_shape_ok_at shape inst` by

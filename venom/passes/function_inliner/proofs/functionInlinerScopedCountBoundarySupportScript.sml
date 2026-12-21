@@ -882,16 +882,6 @@ Proof
   cheat
 QED
 
-Theorem inl_site_djmp_retained:
-  inliner_shape_ok_at shape C /\
-  MEM f.if_fn (reachable_ctx C).ctx_functions /\ MEM i (fn_insts f.if_fn) /\
-  inl_site_layout C C' id ist ist' site /\ inl_site_frame_position site f fs a /\
-  i.inst_opcode = DJMP ==>
-  fs = []
-Proof
-  cheat
-QED
-
 Theorem inl_site_replay_projected_exit_pair_at_shape_row:
   inl_site_layout C C' id ist ist' site /\ inliner_shape_ok_at shape C /\
   o1_run_state_ok vs /\ (?P. EVERY (inliner_code_pred row_shape P) C.ctx_functions) /\
@@ -996,14 +986,6 @@ Theorem inliner_reachable_call_target_external_at:
   MEM inst (fn_insts fn) /\ inst.inst_opcode = INVOKE /\
   inst.inst_operands = Label target::args ==>
   ~MEM target (fn_labels fn)
-Proof
-  cheat
-QED
-
-Theorem inliner_reachable_fn_shape_at:
-  inliner_shape_ok_at shape C /\ MEM fn (reachable_ctx C).ctx_functions ==>
-  o1_fn_shape_at shape (reachable_ctx C) fn /\ fn_phis_cover_preds fn /\
-  fn_defs_reach_uses fn /\ inliner_phi_labels_closed fn
 Proof
   cheat
 QED

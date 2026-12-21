@@ -468,21 +468,6 @@ Proof
 QED
 
 (* Owed support. Diagnostic only. *)
-Theorem inl_site_layout_value_inst_at:
-  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok_at shape C /\
-  inl_site_frame_position site f fs a /\
-  wf_function f.if_fn /\ active_inst f.if_fn inst f.if_state /\
-  ~MEM inst.inst_opcode [JMP; JNZ; PHI; INVOKE; RET; RETFMP] /\
-  ~is_param_opcode inst.inst_opcode ==>
-  ?j. active_inst a.ia_fn j a.ia_state /\ j.inst_opcode = inst.inst_opcode /\
-      inl_operands_mapped f.if_var inst j /\
-      j.inst_outputs = MAP f.if_var inst.inst_outputs /\
-      (inst.inst_opcode = ALLOCA ==> j.inst_id = f.if_alloca_id inst.inst_id)
-Proof
-  cheat
-QED
-
-(* Owed support. Diagnostic only. *)
 Theorem inline_one_site_syntax_from_context_at:
   inline_one_site caller callee site ist = SOME (out,ist') /\
   inliner_shape_ok_at shape C /\ inliner_site_fresh C ist /\
