@@ -2,7 +2,7 @@ Theory o2DynSepSharedScratch
 Ancestors
   o2DynSepTransport o2DynRootsDefs o2LateRow o2PtrRow decodeAbortDefs
   loadElimDefs pointerConfinedDefs codegenRel contextCodegenRel venomExecSemantics
-  venomInst venomState finite_map list
+  venomInst venomState finite_map list o1FrameLockstep memLocDefs
 
 (* Scratch, statements only: the shared pieces S1-S4 of rows 39-52 and the
    supplier of row 43. *)
@@ -119,6 +119,16 @@ QED
 Overload dyn_op_rel = ``\V op' op.
   (op' = op /\ !x. op <> Var x) \/ ?v u. op' = Var v /\ op = Var u /\ V v u``
 
+Triviality dyn_root_operands_corr:
+  i'.inst_opcode = i.inst_opcode /\
+  LIST_REL (\op' op. op_root E op = OPTION_MAP G (op_root E' op'))
+    i'.inst_operands i.inst_operands ==>
+  gen_derived_root E i = OPTION_MAP G (gen_derived_root E' i')
+Proof
+  strip_tac >> Cases_on `i.inst_opcode` >> gvs[gen_derived_root_def] >>
+  rpt (CASE_TAC >> fs[]) >> gvs[]
+QED
+
 Theorem dyn_derived_root_corr:
   env_corr V G E' E /\ i'.inst_opcode = i.inst_opcode /\
   LIST_REL (dyn_op_rel V) i'.inst_operands i.inst_operands ==>
@@ -146,6 +156,15 @@ QED
 (* The kept-variable relation (RemoveUnused): removed outputs are free. *)
 Overload dyn_kept = ``\kept v u. v = u /\ u IN kept``
 
+Triviality dyn_mem_offset_operand:
+  mem_read_ops i = SOME ops \/ mem_write_ops i = SOME ops ==>
+  MEM ops.iao_ofst i.inst_operands
+Proof
+  Cases_on `i.inst_opcode` >> simp[mem_read_ops_def, mem_write_ops_def] >>
+  rpt (CASE_TAC >> fs[MEM_REVERSE]) >> strip_tac >> gvs[MEM_REVERSE] >>
+  metis_tac[MEM, MEM_REVERSE]
+QED
+
 Theorem dyn_kept_visit_pair:
   dyn_alloc_site i t = dyn_alloc_site i s /\
   set i.inst_outputs SUBSET kept /\
@@ -156,7 +175,20 @@ Theorem dyn_kept_visit_pair:
   (in_revert_forward f s ==> in_revert_forward f' t) ==>
   visit_pair_ok (dyn_kept kept) (e',f',i,t) (e,f,i,s)
 Proof
-  cheat
+  simp[visit_pair_ok_def] >> strip_tac >> rpt conj_tac
+  >- (rpt strip_tac >> Cases_on `dyn_alloc_site i s` >>
+      fs[gen_step_def, env_corr_def] >> rpt strip_tac >> gvs[] >>
+      Cases_on `i.inst_outputs` >> gvs[FLOOKUP_DRESTRICT, FLOOKUP_UPDATE] >>
+      rw[FLOOKUP_DRESTRICT, FLOOKUP_UPDATE] >> gvs[] >> rpt (IF_CASES_TAC >> simp[]))
+  >- (rpt strip_tac >>
+      `gen_derived_root E i = OPTION_MAP G (gen_derived_root E' i)` by
+        (irule dyn_root_operands_corr >> simp[] >> irule LIST_REL_refl >>
+         Cases >> fs[op_root_def, env_corr_def]) >>
+      fs[env_corr_def, FLOOKUP_set_prov] >> rpt strip_tac >>
+      gvs[] >> rw[] >> fs[]) >>
+  rpt strip_tac >> rename1 `ops.iao_ofst = Var v` >>
+  `MEM (Var v) i.inst_operands` by metis_tac[dyn_mem_offset_operand] >>
+  qexists_tac `ops` >> metis_tac[]
 QED
 
 (* Copy elimination (AssignElim) under dyn_kept: a fixed substitution
