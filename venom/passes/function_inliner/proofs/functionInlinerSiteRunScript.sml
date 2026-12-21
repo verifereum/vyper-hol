@@ -3,7 +3,7 @@ Ancestors
   venomInstructionLookup contextActiveInstProps
   pointerConfinedDefs[qualified,ignore_grammar] memLocDefs[qualified,ignore_grammar]
   functionInlinerSiteRel functionInlinerSiteStep functionInlinerSiteCall
-  functionInlinerSiteShape venomRetProps
+  functionInlinerSiteShape o2FunctionInlinerContract o2PassContract venomRetProps
   o1LowerDloadRangeTransport frameRelocationCleanOperands
   o1LowerDloadJointRelation o1LowerDloadRelocationKernel o1LowerDloadShared o1PassContract functionInlinerSiteInv
   o1ContractSimplifyCfgSrcFrame lowerDloadConfiguredOrigins contextCodegenRel
@@ -1129,8 +1129,26 @@ Proof
   simp[]
 QED
 
-Theorem inl_finite_context_start:
-  run_context fuel C vs = r /\ terminates r /\ inliner_shape_ok C ==>
+Theorem inliner_shape_context_functions_at:
+  inliner_shape_ok_at shape C ==>
+  EVERY wf_function C.ctx_functions /\ ALL_DISTINCT (MAP (\fn. fn.fn_name) C.ctx_functions)
+Proof
+  Cases_on `shape` >> simp[inliner_shape_context_functions, inliner_shape_ok_at_def]
+QED
+
+Theorem inliner_shape_ctx_wf_at:
+  inliner_shape_ok_at shape C ==> ctx_wf C
+Proof
+  Cases_on `shape`
+  >- simp[inliner_shape_ctx_wf] >>
+  simp[inliner_shape_ok_at_def, o1_ctx_shape_at_def, ctx_wf_def,
+       ctx_distinct_fn_names_def, ctx_has_entry_def, ctx_fn_names_def,
+       reachable_ctx_def, MEM_MAP, MEM_FILTER, PULL_EXISTS] >>
+  metis_tac[]
+QED
+
+Theorem inl_finite_context_start_at:
+  run_context fuel C vs = r /\ terminates r /\ inliner_shape_ok_at shape C ==>
   ?fn entry q w qe d.
     joint_initial vs C q /\ decorated_run C fn entry r q 0 w qe d
 Proof
@@ -1146,7 +1164,7 @@ Proof
   `joint_initial vs C q` by
     (simp[Abbr`q`] >> metis_tac[joint_initial_entry]) >>
   `ALL_DISTINCT (fn_labels fn) /\ EVERY (\f. ALL_DISTINCT (fn_labels f)) C.ctx_functions`
-    by (drule_then strip_assume_tac inliner_shape_context_functions >>
+    by (drule_then strip_assume_tac inliner_shape_context_functions_at >>
         fs[EVERY_MEM, wf_function_def] >> metis_tac[lookup_function_MEM]) >>
   qpat_assum `finite_run C fn s0 r`
     (mp_tac o MATCH_MP (cj 3 finite_decoration_complete)) >>
@@ -1155,13 +1173,31 @@ Proof
   metis_tac[]
 QED
 
+Theorem inl_finite_context_start:
+  run_context fuel C vs = r /\ terminates r /\ inliner_shape_ok C ==>
+  ?fn entry q w qe d.
+    joint_initial vs C q /\ decorated_run C fn entry r q 0 w qe d
+Proof
+  ACCEPT_TAC (REWRITE_RULE [inliner_shape_ok_at_o1]
+    (Q.INST [`shape` |-> `ShapeO1`] inl_finite_context_start_at))
+QED
+
+Theorem inl_terminating_context_path_at:
+  run_context fuel C vs = r /\ terminates r /\ inliner_shape_ok_at shape C ==>
+  ?q w qe.
+    joint_initial vs C q /\ joint_segment C q w qe /\ decoration_finish C r qe
+Proof
+  strip_tac >> drule_all inl_finite_context_start_at >> strip_tac >>
+  metis_tac[cj 3 decorated_execution_segment, cj 3 decorated_execution_finish]
+QED
+
 Theorem inl_terminating_context_path:
   run_context fuel C vs = r /\ terminates r /\ inliner_shape_ok C ==>
   ?q w qe.
     joint_initial vs C q /\ joint_segment C q w qe /\ decoration_finish C r qe
 Proof
-  strip_tac >> drule_all inl_finite_context_start >> strip_tac >>
-  metis_tac[cj 3 decorated_execution_segment, cj 3 decorated_execution_finish]
+  ACCEPT_TAC (REWRITE_RULE [inliner_shape_ok_at_o1]
+    (Q.INST [`shape` |-> `ShapeO1`] inl_terminating_context_path_at))
 QED
 
 Theorem inl_scalar_operand_provenance:
@@ -1281,21 +1317,33 @@ Proof
   fs[fn_labels_def, fn_shape_ok_def, MEM_MAP, EVERY_MEM] >> metis_tac[]
 QED
 
-Theorem inl_context_result_cases:
-  run_context fuel C vs = r /\ terminates r /\ inliner_shape_ok C ==>
+Theorem inl_context_result_cases_at:
+  run_context fuel C vs = r /\ terminates r /\ inliner_shape_ok_at shape C ==>
   (?post. r = Halt post) \/ (?tag post. r = Abort tag post)
 Proof
   strip_tac >>
   `!vals t. run_context fuel C vs <> IntRet vals t` by
     (rpt gen_tac >> irule run_context_not_int_ret >> rpt strip_tac >>
      `fn.fn_name = name` by metis_tac[lookup_function_selected_name] >>
-     `ctx_wf C` by metis_tac[inliner_shape_ctx_wf] >>
+     `ctx_wf C` by metis_tac[inliner_shape_ctx_wf_at] >>
      `MEM fn (reachable_ctx C).ctx_functions` by
        (simp[reachable_ctx_def, MEM_FILTER] >>
         metis_tac[fcg_analyze_entry_reachable, lookup_function_MEM]) >>
-     `o1_fn_shape (reachable_ctx C) fn` by metis_tac[inliner_reachable_fn_shape] >>
-     gvs[o1_fn_shape_def, entry_fn_no_return_def, reachable_ctx_def]) >>
+     `o1_fn_shape_at shape (reachable_ctx C) fn` by
+       (Cases_on `shape` >>
+        fs[inliner_shape_ok_at_def, inliner_shape_ok_def, o1_ctx_shape_at_def,
+           o1_ctx_shape_def, o1_fn_shape_at_def, EVERY_MEM] >> metis_tac[]) >>
+     Cases_on `shape` >>
+     gvs[o1_fn_shape_at_def, o1_fn_shape_def, entry_fn_no_return_def, reachable_ctx_def]) >>
   Cases_on `r` >> gvs[terminates_def] >> metis_tac[run_context_not_ok]
+QED
+
+Theorem inl_context_result_cases:
+  run_context fuel C vs = r /\ terminates r /\ inliner_shape_ok C ==>
+  (?post. r = Halt post) \/ (?tag post. r = Abort tag post)
+Proof
+  ACCEPT_TAC (REWRITE_RULE [inliner_shape_ok_at_o1]
+    (Q.INST [`shape` |-> `ShapeO1`] inl_context_result_cases_at))
 QED
 
 Theorem inl_execution_prefix_after_block:

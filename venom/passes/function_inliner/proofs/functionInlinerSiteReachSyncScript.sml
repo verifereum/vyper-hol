@@ -37,24 +37,6 @@ Proof
   metis_tac[o1_fn_shape_def, inst_shape_ok_def]
 QED
 
-Theorem inliner_shape_context_functions_at:
-  inliner_shape_ok_at shape C ==>
-  EVERY wf_function C.ctx_functions /\ ALL_DISTINCT (MAP (\fn. fn.fn_name) C.ctx_functions)
-Proof
-  Cases_on `shape` >> simp[inliner_shape_context_functions, inliner_shape_ok_at_def]
-QED
-
-Theorem inliner_shape_ctx_wf_at:
-  inliner_shape_ok_at shape C ==> ctx_wf C
-Proof
-  Cases_on `shape`
-  >- simp[inliner_shape_ctx_wf] >>
-  simp[inliner_shape_ok_at_def, o1_ctx_shape_at_def, ctx_wf_def,
-       ctx_distinct_fn_names_def, ctx_has_entry_def, ctx_fn_names_def,
-       reachable_ctx_def, MEM_MAP, MEM_FILTER, PULL_EXISTS] >>
-  metis_tac[]
-QED
-
 Theorem inl_reach_source_shape_at:
   inliner_shape_ok_at shape C /\ frame_reachable F vs C stk PG G tn fn i s ==>
   MEM fn (reachable_ctx C).ctx_functions /\ MEM i (fn_insts fn) /\
