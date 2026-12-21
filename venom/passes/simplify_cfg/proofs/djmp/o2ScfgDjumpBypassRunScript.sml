@@ -27,7 +27,7 @@ Overload bypass_step_input[local] = ``\f a b g.
           phi_values_agree a.bb_label b.bb_label dest.bb_instructions) /\
   (?lm lm'. do_merge_jump f a b lm = SOME (g,lm'))``
 
-Triviality bypass_block_match:
+Theorem bypass_block_match:
   bypass_step_input f a b g /\ fn_entry_state f s0 /\ scfg_bprefix C f s0 s /\
   lookup_block s.vs_current_bb f.fn_blocks = SOME bb /\
   scfg_bypass_aligned a b s t /\ s.vs_inst_idx = 0 /\ ~s.vs_halted /\
@@ -88,7 +88,7 @@ Resume bypass_block_match[phis]:
   qexists_tac `q` >> simp[]
 QED
 
-Finalise bypass_block_match[local]
+Finalise bypass_block_match
 
 Triviality bypass_block_forward:
   bypass_step_input f a b g /\ fn_entry_state f s0 /\ scfg_bprefix C f s0 s /\
