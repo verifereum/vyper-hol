@@ -1,6 +1,6 @@
 Theory o2RunRemoveUnusedKeepGas
 Ancestors
-  lowerDloadSafetyAmbient dftGasToListReachBoundary o2RunStackEvents o2FmpHandoffProof gasEventsFuel venomInstProofs ptrSafeRun opcodeClass
+  decodeAbortDefs decodeAbortProps decodeStopReach lowerDloadSafetyAmbient dftGasToListReachBoundary o2RunStackEvents o2FmpHandoffProof gasEventsFuel venomInstProofs ptrSafeRun opcodeClass
   midRu45Steps midRu45Padding o2GasEventsCausal gasEventPadding gasEvents gasCount gasOracleReplay
   o2RunRemoveUnusedKeep o2RunKeepBoundary o2RunAssignElim o2RunAssignElimCarry
   o2Keep2Step o2RemoveUnusedKeepShape o2RemoveUnusedKeepOrder o2PassContract o1PassContract
@@ -1821,4 +1821,672 @@ Proof
     `G'` |-> `entry_prov fn' t0 G'`, `tn'` |-> `entry_taint_vars fn' t0 tn'`] ru_pullback_suffix)) >>
   impl_tac >- (RULE_ASSUM_TAC BETA_RULE >> rpt conj_tac >> fs[] >> metis_tac[]) >>
   simp[]
+QED
+
+Theorem ru_pullback_call[local]:
+  Ck = remove_unused_context_with remove_unused_keep_alloca_op C /\
+  o1_ctx_shape_at ShapeO2 C /\ EVERY (\fn. wf_ssa fn) C.ctx_functions /\
+  ctx_labels_bound C vs.vs_labels /\
+  pullback_or_stopped (\G tn fn i s. ~decode_stop G tn fn s) vs C
+    (ru_keep_pair (^removed_event) vs vs' C Ck) stk' PG' G' tn' fn' j t /\
+  active_inst fn' j t /\ ~decode_stop G' tn' fn' t /\ j.inst_opcode = INVOKE /\
+  decode_invoke j = SOME (nm,ops) /\ lookup_function nm Ck.ctx_functions = SOME child' /\
+  eval_operands ops t = SOME args /\ setup_callee child' args t = SOME cs /\
+  enters_block child' cs t1 /\ active_inst child' j2 t1 ==>
+  pullback_or_stopped (\G tn fn i s. ~decode_stop G tn fn s) vs C
+    (ru_keep_pair (^removed_event) vs vs' C Ck)
+    (<| cf_fn := fn'; cf_inst := j; cf_state := t; cf_params := PG'; cf_prov := G'; cf_tvar := tn'.t_var |> :: stk')
+    (MAP (op_prov G') ops) FEMPTY (tn' with t_var := FEMPTY) child' j2 t1
+Proof
+  strip_tac >>
+  `?child. lookup_function nm C.ctx_functions = SOME child /\
+    child' = remove_unused_function_with remove_unused_keep_alloca_op child` by metis_tac[ru_lookup_back] >>
+  qpat_x_assum `pullback_or_stopped _ _ _ _ _ _ _ _ _ _ _`
+    (strip_assume_tac o REWRITE_RULE [pullback_or_stopped_def,pullback_at_def]) >> fs[] >>
+  `frame_reachable vs C stk PG G tn func i s` by metis_tac[decodeStopReachTheory.frame_reachable_while_unrestricted] >>
+  drule frame_reachable_functions_member >> strip_tac >>
+  `MEM child C.ctx_functions` by metis_tac[lookup_function_MEM] >>
+  `wf_function func /\ fn_inst_wf func /\ wf_ssa func /\
+    wf_function child /\ fn_inst_wf child /\ wf_ssa child /\ first_block_no_phi child` by
+    fs[o1_ctx_shape_at_def,o1_fn_shape_at_def,EVERY_MEM] >>
+  `active_inst func i s` by metis_tac[scfg_frame_reachable_active] >>
+  `keep2_pair Ck keep_paired stk PG G tn func i s stk' PG' G' tn' fn' j t /\
+    (?m. keep_replay vs vs' m s t) /\ (^stack_pad) (^removed_event) C stk func s t` by (fs[ru_keep_pair_def] >> metis_tac[]) >>
+  `lookup_function func.fn_name Ck.ctx_functions = SOME fn' /\
+    keep2_frames_agree Ck keep_paired stk PG G tn func i s stk' PG' G' tn' fn' j t /\
+    keep2_state_agrees func fn' s t /\ keep2_ghosts func fn' G tn G' tn' /\ keep_paired i j` by
+    fs[keep2_pair_def,keep2_frames_agree_def] >>
+  `fn' = remove_unused_function_with remove_unused_keep_alloca_op func /\ s.vs_current_bb = t.vs_current_bb` by
+    (conj_tac >- metis_tac[ru_matched_fn,o1_ctx_shape_at_def] >> fs[keep2_state_agrees_def]) >>
+  drule_all ru_active_positions >> strip_tac >>
+  `i.inst_opcode = INVOKE /\ i.inst_opcode <> GAS` by (`i.inst_opcode = INVOKE` by metis_tac[] >> simp[]) >>
+  `i.inst_opcode = GAS ==> (case s.vs_gas_readings of [] => 0w | r::_ => r) =
+   (case t.vs_gas_readings of [] => 0w | r::_ => r)` by simp[] >>
+  drule_all ru_step_state >> strip_tac >>
+  `decode_invoke i = SOME (nm,ops) /\ eval_operands ops s = SOME args /\
+    MAP (op_prov G') ops = MAP (op_prov G) ops` by metis_tac[] >>
+  `?z. setup_callee child args s = SOME z /\ keep2_state_agrees child child' z cs /\
+    z.vs_gas_readings = s.vs_gas_readings /\ cs.vs_gas_readings = t.vs_gas_readings` by
+    (`keep2_state_agrees fn' func t s` by (fs[keep2_state_agrees_def,INTER_COMM] >> metis_tac[]) >>
+     mp_tac (Q.INST [`fn` |-> `fn'`,`fn'` |-> `func`,`s` |-> `t`,`t` |-> `s`,
+       `g` |-> `child'`,`g'` |-> `child`,`args` |-> `args`,`u` |-> `cs`] ru_kept_setup) >>
+     impl_tac >- metis_tac[ru_function_entry_label] >> strip_tac >>
+     qexists_tac `v` >> fs[keep2_state_agrees_def,INTER_COMM] >> metis_tac[]) >>
+  `?lbl. fn_entry_label child = SOME lbl /\ z.vs_current_bb = lbl /\ cs.vs_current_bb = lbl` by
+    metis_tac[setup_callee_fn_entry_state,fn_entry_state_def,keep2_state_agrees_def] >>
+  `tn' with t_var := FEMPTY = tn with t_var := FEMPTY` by fs[keep2_ghosts_def] >>
+  `keep2_ghosts child child' (FEMPTY:string |-> num # num) (tn with t_var := FEMPTY)
+    FEMPTY (tn' with t_var := FEMPTY)` by simp[keep2_ghosts_def,op_taint_def] >>
+  mp_tac (Q.INST [`fn` |-> `child`,`fn'` |-> `child'`,`s` |-> `z`,`t` |-> `cs`,
+    `t1` |-> `t1`,`j` |-> `j2`,`G` |-> `FEMPTY`,`G'` |-> `FEMPTY`,
+    `tn` |-> `tn with t_var := FEMPTY`,`tn'` |-> `tn' with t_var := FEMPTY`,`lbl` |-> `lbl`] ru_entry_pair) >>
+  impl_tac >- (rpt conj_tac >> metis_tac[]) >> strip_tac >>
+  qabbrev_tac `frame = <| cf_fn := func; cf_inst := i; cf_state := s; cf_params := PG; cf_prov := G; cf_tvar := tn.t_var |>` >>
+  qabbrev_tac `frame' = <| cf_fn := fn'; cf_inst := j; cf_state := t; cf_params := PG'; cf_prov := G'; cf_tvar := tn'.t_var |>` >>
+  `frame_reachable_while (\G tn fn i s. ~decode_stop G tn fn s) vs C
+     (frame::stk) (MAP (op_prov G) ops) FEMPTY (tn with t_var := FEMPTY) child i' s1` by
+    (simp_tac bool_ss [Abbr`frame`] >> irule frame_reachable_while_call >> metis_tac[]) >>
+  `child.fn_name = nm` by metis_tac[lookup_function_selected_name] >>
+  `child' = child with fn_blocks := child'.fn_blocks` by metis_tac[ru_function_blocks] >>
+  `keep2_frames_agree Ck keep_paired (frame::stk) (MAP (op_prov G) ops) (FEMPTY:string |-> num # num) (tn with t_var := FEMPTY)
+    child i' s1 (frame'::stk') (MAP (op_prov G') ops) FEMPTY (tn' with t_var := FEMPTY) child' j2 t1` by
+    (fs[keep2_frames_agree_def,Abbr`frame`,Abbr`frame'`,keep2_ghosts_def,op_taint_def,entry_taint_def] >> metis_tac[]) >>
+  `s1.vs_gas_readings = s.vs_gas_readings /\ t1.vs_gas_readings = t.vs_gas_readings` by metis_tac[] >>
+  `?m. keep_replay vs vs' m s1 t1` by (fs[keep_replay_def] >> metis_tac[]) >>
+  `(^stack_pad) (^removed_event) C (frame::stk) child s1 t1` by
+    (simp_tac std_ss [BETA_THM] >> gen_tac >>
+     `ALL_DISTINCT (fn_labels func)` by fs[wf_function_def] >>
+     `isPREFIX (stack_events_rest fuel C (frame::stk) child s1) (stack_events_rest (SUC fuel) C stk func s)` by
+       (simp_tac bool_ss [Abbr`frame`] >> metis_tac[cj 4 stack_events_rest_unfold]) >>
+     irule gas_event_pad_prefix >> qexists_tac `stack_events_rest (SUC fuel) C stk func s` >>
+     RULE_ASSUM_TAC BETA_RULE >>
+     qpat_assum `!k. gas_event_pad _ (stack_events_rest k C stk func s) _ _` (qspec_then `SUC fuel` mp_tac) >>
+     metis_tac[]) >>
+  qpat_assum `Abbrev (frame' = _)` (fn th => PURE_REWRITE_TAC [GSYM (REWRITE_RULE [markerTheory.Abbrev_def] th)]) >>
+  irule ru_pullback_suffix >>
+  rpt conj_tac >- REFL_TAC >- first_assum MATCH_ACCEPT_TAC
+  >- first_assum MATCH_ACCEPT_TAC >- first_assum MATCH_ACCEPT_TAC >>
+  qexistsl_tac [`FEMPTY`,`MAP (op_prov G) ops`,`bb''`,`child`,`i'`,`s1`,`frame::stk`,`tn with t_var := FEMPTY`] >>
+  rpt conj_tac
+  >~ [`?m. keep_replay _ _ m _ _`] >- (qexists_tac `m'` >> first_assum MATCH_ACCEPT_TAC)
+  >~ [`?r. FILTER _ _ = _::r`] >- (qexists_tac `rest` >> metis_tac[])
+  >> qpat_assum `Ck = _` (fn th => PURE_REWRITE_TAC [GSYM th]) >>
+  qpat_assum `child' = remove_unused_function_with _ _` (fn th => PURE_REWRITE_TAC [GSYM th]) >>
+  qpat_assum `MAP (op_prov G') ops = MAP (op_prov G) ops` (fn th => RULE_ASSUM_TAC (PURE_REWRITE_RULE [th]) >> PURE_REWRITE_TAC [th]) >>
+  first_assum MATCH_ACCEPT_TAC
+QED
+
+Theorem ru_pullback_return[local]:
+  Ck = remove_unused_context_with remove_unused_keep_alloca_op C /\
+  o1_ctx_shape_at ShapeO2 C /\ EVERY (\fn. wf_ssa fn) C.ctx_functions /\
+  ctx_labels_bound C vs.vs_labels /\
+  pullback_or_stopped (\G tn fn i s. ~decode_stop G tn fn s) vs C
+    (ru_keep_pair (^removed_event) vs vs' C Ck) (f'::stk') PG' G' tn' fn' j t /\
+  active_inst fn' j t /\ ~decode_stop G' tn' fn' t /\
+  step_inst fuel Ck j t = IntRet ret e' /\
+  bind_outputs f'.cf_inst.inst_outputs ret.iret_values
+    (adopt_return_fmp ret (merge_callee_state f'.cf_state e')) = SOME t1 /\
+  active_inst f'.cf_fn j2 (t1 with vs_inst_idx := SUC f'.cf_state.vs_inst_idx) ==>
+  pullback_or_stopped (\G tn fn i s. ~decode_stop G tn fn s) vs C
+    (ru_keep_pair (^removed_event) vs vs' C Ck) stk' f'.cf_params (DRESTRICT f'.cf_prov (COMPL (set f'.cf_inst.inst_outputs)))
+    (tn' with t_var := DRESTRICT f'.cf_tvar (COMPL (set f'.cf_inst.inst_outputs)))
+    f'.cf_fn j2 (t1 with vs_inst_idx := SUC f'.cf_state.vs_inst_idx)
+Proof
+  strip_tac >>
+  qpat_x_assum `pullback_or_stopped _ _ _ _ _ _ _ _ _ _ _`
+    (strip_assume_tac o REWRITE_RULE [pullback_or_stopped_def,pullback_at_def]) >> fs[] >>
+  `frame_reachable vs C stk PG G tn func i s` by metis_tac[decodeStopReachTheory.frame_reachable_while_unrestricted] >>
+  drule frame_reachable_functions_member >> strip_tac >>
+  `ctx_wf C /\ wf_function func /\ fn_inst_wf func /\ wf_ssa func /\ EVERY wf_function C.ctx_functions` by
+    fs[o1_ctx_shape_at_def,o1_fn_shape_at_def,EVERY_MEM] >>
+  `EVERY (\f. ALL_DISTINCT (MAP (\bb. bb.bb_label) f.fn_blocks)) C.ctx_functions` by
+    fs[EVERY_MEM,wf_function_def,fn_labels_def] >>
+  drule_all lowerDloadReachabilityTheory.ld_frame_reachable_prefix_distinct >> strip_tac >>
+  `active_inst func i s` by metis_tac[o1PassLiftTheory.frame_reach_active] >>
+  `keep2_pair Ck keep_paired stk PG G tn func i s (f'::stk') PG' G' tn' fn' j t /\
+    (?m. keep_replay vs vs' m s t) /\ (^stack_pad) (^removed_event) C stk func s t` by (fs[ru_keep_pair_def] >> metis_tac[]) >>
+  `lookup_function func.fn_name Ck.ctx_functions = SOME fn' /\
+    keep2_frames_agree Ck keep_paired stk PG G tn func i s (f'::stk') PG' G' tn' fn' j t /\
+    keep2_state_agrees func fn' s t /\ keep2_ghosts func fn' G tn G' tn' /\ keep_paired i j` by
+    (qpat_assum `keep2_pair _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _` (strip_assume_tac o REWRITE_RULE [keep2_pair_def]) >>
+     qpat_assum `keep2_frames_agree _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _` (strip_assume_tac o REWRITE_RULE [keep2_frames_agree_def]) >> metis_tac[]) >>
+  `fn' = remove_unused_function_with remove_unused_keep_alloca_op func /\ s.vs_current_bb = t.vs_current_bb` by
+    (conj_tac >- metis_tac[ru_matched_fn] >> fs[keep2_state_agrees_def]) >>
+  drule_all ru_active_positions >> strip_tac >>
+  `j.inst_opcode <> INVOKE` by metis_tac[step_inst_intret_not_invoke] >>
+  `MEM j.inst_opcode [RET; RETFMP; DRET]` by metis_tac[step_inst_intret_opcodes] >>
+  `j.inst_opcode <> GAS` by
+    (strip_tac >> qpat_x_assum `MEM j.inst_opcode _` mp_tac >>
+     qpat_assum `j.inst_opcode = GAS` (fn th => PURE_REWRITE_TAC [th]) >> EVAL_TAC) >>
+  qpat_x_assum `MEM j.inst_opcode _` kall_tac >>
+  `i.inst_opcode <> GAS /\ i.inst_opcode <> INVOKE` by metis_tac[] >>
+  `i.inst_opcode = GAS ==> (case s.vs_gas_readings of [] => 0w | r::_ => r) =
+    (case t.vs_gas_readings of [] => 0w | r::_ => r)` by simp[] >>
+  drule_all ru_step_state >> strip_tac >>
+  qpat_x_assum `j.inst_opcode <> INVOKE ==> !fuel. _` mp_tac >>
+  impl_tac >- first_assum ACCEPT_TAC >> disch_then (qspec_then `fuel` strip_assume_tac) >>
+  `?e. step_inst fuel C i s = IntRet ret e /\
+       execution_frame (e with vs_gas_readings := []) = execution_frame (e' with vs_gas_readings := [])` by
+    (qpat_x_assum `keep2_result_rel func fn' _ _` mp_tac >>
+     qpat_assum `step_inst fuel Ck j t = IntRet ret e'` (fn th => PURE_REWRITE_TAC [th]) >>
+     Cases_on `step_inst fuel C i s` >> simp[keep2_result_rel_def] >> metis_tac[]) >>
+  `e.vs_gas_readings = s.vs_gas_readings /\ e'.vs_gas_readings = t.vs_gas_readings` by
+    (`gas_count_suffix 0 s (step_inst fuel C i s) /\ gas_count_suffix 0 t (step_inst fuel Ck j t)` by
+       (rpt conj_tac >> metis_tac[kept_gas_replay,gas_replay_at_suffix] ) >>
+     qpat_x_assum `gas_count_suffix 0 s _` mp_tac >>
+     qpat_x_assum `gas_count_suffix 0 t _` mp_tac >>
+     qpat_assum `step_inst fuel C i s = IntRet ret e` (fn th => PURE_REWRITE_TAC [th]) >>
+     qpat_assum `step_inst fuel Ck j t = IntRet ret e'` (fn th => PURE_REWRITE_TAC [th]) >>
+     simp_tac (srw_ss()) [gas_count_suffix_def]) >>
+  `tn' with t_var := FEMPTY = tn with t_var := FEMPTY` by fs[keep2_ghosts_def] >>
+  namedCases_on `stk` ["","f ds"] >> fs[keep2_frames_agree_def] >>
+  `active_inst f.cf_fn f.cf_inst f.cf_state` by
+    (fs[lowerDloadReachabilityTheory.ld_stack_origin_cons] >> metis_tac[o1PassLiftTheory.frame_reach_active]) >>
+  `wf_function f.cf_fn /\ fn_inst_wf f.cf_fn /\ wf_ssa f.cf_fn /\ MEM f.cf_fn C.ctx_functions` by
+    fs[o1_ctx_shape_at_def,o1_fn_shape_at_def,EVERY_MEM] >>
+  `f'.cf_fn = remove_unused_function_with remove_unused_keep_alloca_op f.cf_fn` by metis_tac[ru_matched_fn] >>
+  `f.cf_state.vs_current_bb = f'.cf_state.vs_current_bb` by fs[keep2_state_agrees_def] >>
+  mp_tac (Q.INST [`fn` |-> `f.cf_fn`,`fn'` |-> `f'.cf_fn`,`i` |-> `f.cf_inst`,`j` |-> `f'.cf_inst`,
+    `s` |-> `f.cf_state`,`t` |-> `f'.cf_state`] ru_active_positions) >>
+  impl_tac >- metis_tac[] >> strip_tac >>
+  `f.cf_inst.inst_outputs = f'.cf_inst.inst_outputs` by metis_tac[] >>
+  qabbrev_tac `b = adopt_return_fmp ret (merge_callee_state f.cf_state e)` >>
+  qabbrev_tac `b' = adopt_return_fmp ret (merge_callee_state f'.cf_state e')` >>
+  `keep2_state_agrees f.cf_fn f'.cf_fn b b'` by
+    (simp_tac bool_ss [Abbr`b`,Abbr`b'`] >> irule ru_keep2_merge >> fs[execution_frame_def] >> metis_tac[]) >>
+  `?r. bind_outputs f.cf_inst.inst_outputs ret.iret_values b = SOME r /\
+    keep2_state_agrees f.cf_fn f'.cf_fn r t1 /\
+    r.vs_gas_readings = b.vs_gas_readings /\ t1.vs_gas_readings = b'.vs_gas_readings` by
+    (`keep2_state_agrees f'.cf_fn f.cf_fn b' b` by (fs[keep2_state_agrees_def,INTER_COMM] >> metis_tac[]) >>
+     mp_tac (Q.INST [`fn` |-> `f'.cf_fn`,`fn'` |-> `f.cf_fn`,`s` |-> `b'`,`t` |-> `b`,
+       `outs` |-> `f'.cf_inst.inst_outputs`,`vals` |-> `ret.iret_values`,`u` |-> `t1`] ru_keep2_bind) >>
+     impl_tac >- metis_tac[Abbr`b'`] >> strip_tac >> qexists_tac `v` >>
+     fs[keep2_state_agrees_def,INTER_COMM] >> metis_tac[]) >>
+  `bind_outputs f.cf_inst.inst_outputs ret.iret_values
+    (adopt_return_fmp ret (merge_callee_state f.cf_state e)) = SOME r` by metis_tac[Abbr`b`] >>
+  `r.vs_current_bb = f.cf_state.vs_current_bb /\ t1.vs_current_bb = f'.cf_state.vs_current_bb` by
+    metis_tac[frameHistoryCfgTheory.return_binding_current_bb] >>
+  mp_tac (Q.INST [`fn` |-> `f.cf_fn`,`fn'` |-> `f'.cf_fn`,`i` |-> `f.cf_inst`,`j` |-> `f'.cf_inst`,
+    `s` |-> `f.cf_state`,`t` |-> `f'.cf_state`,`s1` |-> `r`,`t1` |-> `t1`,`j2` |-> `j2`] ru_after_kept) >>
+  impl_tac >- metis_tac[] >> strip_tac >>
+  rename1 `lookup_block r.vs_current_bb f.cf_fn.fn_blocks = SOME rb` >>
+  qabbrev_tac `rs = r with vs_inst_idx := SUC f.cf_state.vs_inst_idx` >>
+  qabbrev_tac `rt = t1 with vs_inst_idx := SUC f'.cf_state.vs_inst_idx` >>
+  qabbrev_tac `H = DRESTRICT f.cf_prov (COMPL (set f.cf_inst.inst_outputs))` >>
+  qabbrev_tac `H' = DRESTRICT f'.cf_prov (COMPL (set f'.cf_inst.inst_outputs))` >>
+  qabbrev_tac `un = tn with t_var := DRESTRICT f.cf_tvar (COMPL (set f.cf_inst.inst_outputs))` >>
+  qabbrev_tac `un' = tn' with t_var := DRESTRICT f'.cf_tvar (COMPL (set f'.cf_inst.inst_outputs))` >>
+  `frame_reachable_while (\G tn fn i s. ~decode_stop G tn fn s) vs C ds f.cf_params H un f.cf_fn i2 rs` by
+    (qpat_assum `Abbrev (H = _)` (fn th => PURE_REWRITE_TAC [REWRITE_RULE [markerTheory.Abbrev_def] th]) >>
+     qpat_assum `Abbrev (un = _)` (fn th => PURE_REWRITE_TAC [REWRITE_RULE [markerTheory.Abbrev_def] th]) >>
+     qpat_assum `Abbrev (rs = _)` (fn th => PURE_REWRITE_TAC [REWRITE_RULE [markerTheory.Abbrev_def] th]) >>
+     irule frame_reachable_while_ret >> metis_tac[]) >>
+  `keep2_ghosts f.cf_fn f'.cf_fn H un H' un'` by
+    (qpat_assum `Abbrev (H = _)` (fn th => PURE_REWRITE_TAC [REWRITE_RULE [markerTheory.Abbrev_def] th]) >>
+     qpat_assum `Abbrev (H' = _)` (fn th => PURE_REWRITE_TAC [REWRITE_RULE [markerTheory.Abbrev_def] th]) >>
+     qpat_assum `Abbrev (un = _)` (fn th => PURE_REWRITE_TAC [REWRITE_RULE [markerTheory.Abbrev_def] th]) >>
+     qpat_assum `Abbrev (un' = _)` (fn th => PURE_REWRITE_TAC [REWRITE_RULE [markerTheory.Abbrev_def] th]) >>
+     qpat_assum `f.cf_inst.inst_outputs = f'.cf_inst.inst_outputs` (fn th => PURE_REWRITE_TAC [th]) >>
+     irule keep2_return_ghosts >> simp[fn_ir_vars_member] >> metis_tac[ru_function_inst_members,MEM_fn_insts,fn_insts_mem_block]) >>
+  `keep2_state_agrees f.cf_fn f'.cf_fn rs rt` by
+    fs[keep2_state_lookup,execution_frame_def,lookup_var_def,Abbr`rs`,Abbr`rt`] >>
+  `keep2_frames_agree Ck keep_paired ds f.cf_params H un f.cf_fn i2 rs
+    stk' f'.cf_params H' un' f'.cf_fn j2 rt` by fs[keep2_frames_agree_def] >>
+  `rs.vs_gas_readings = s.vs_gas_readings /\ rt.vs_gas_readings = t.vs_gas_readings` by
+    (simp_tac (srw_ss()) [Abbr`rs`,Abbr`rt`] >>
+     fs[Abbr`b`,Abbr`b'`,gas_merge_callee_readings,gas_adopt_return_readings]) >>
+  `?m. keep_replay vs vs' m rs rt` by (fs[keep_replay_def] >> metis_tac[]) >>
+  `(^stack_pad) (^removed_event) C ds f.cf_fn rs rt` by
+    (simp_tac std_ss [BETA_THM] >> gen_tac >>
+     `ALL_DISTINCT (fn_labels func)` by fs[wf_function_def] >>
+     `stack_events_rest fuel' C ds f.cf_fn rs = stack_events_rest fuel' C (f::ds) func s` by
+       (simp_tac bool_ss [Abbr`rs`] >> metis_tac[cj 5 stack_events_rest_unfold]) >>
+     RULE_ASSUM_TAC BETA_RULE >>
+     qpat_assum `!k. gas_event_pad _ (stack_events_rest k C (f::ds) func s) _ _` (qspec_then `fuel'` mp_tac) >>
+     metis_tac[]) >>
+  mp_tac (Q.INST [`fn` |-> `f.cf_fn`,`fn'` |-> `f'.cf_fn`,`i` |-> `i2`,`j` |-> `j2`,
+    `s` |-> `rs`,`t` |-> `rt`,`stk` |-> `ds`,`stk'` |-> `stk'`,
+    `PG` |-> `f.cf_params`,`PG'` |-> `f'.cf_params`,`G` |-> `H`,`G'` |-> `H'`,
+    `tn` |-> `un`,`tn'` |-> `un'`,`bb` |-> `rb`,`C` |-> `C`,`Ck` |-> `Ck`,`vs` |-> `vs`,`vs'` |-> `vs'`] ru_pullback_suffix) >>
+  impl_tac >- (fs[Abbr`rs`,Abbr`rt`] >> metis_tac[]) >>
+  simp[Abbr`H'`,Abbr`un'`,Abbr`rt`]
+QED
+
+Theorem ru_keep_pullback_cases:
+  ctx_pass_stage rpolicy (CFP_Simple VP_RemoveUnusedVariables) view C C' /\
+  Ck = remove_unused_context_with remove_unused_keep_alloca_op C /\
+  EVERY (\fn. wf_ssa fn) C.ctx_functions /\ o1_ctx_shape_at ShapeO2 C /\
+  (^entry_pad) (^removed_event) C vs vs' /\ ctx_labels_bound C vs.vs_labels ==>
+  pullback_cases (\G tn fn i s. ~decode_stop G tn fn s) vs' Ck
+    (pullback_or_stopped (\G tn fn i s. ~decode_stop G tn fn s) vs C
+       (ru_keep_pair (^removed_event) vs vs' C Ck))
+Proof
+  simp_tac std_ss [BETA_THM] >>
+  strip_tac >> simp[pullback_cases_def,pullback_return_case_def] >>
+  rpt conj_tac >> rpt gen_tac >> strip_tac
+  >- metis_tac[ru_pullback_entry]
+  >- metis_tac[ru_pullback_next]
+  >- metis_tac[ru_pullback_block]
+  >- metis_tac[ru_pullback_call]
+  >> metis_tac[ru_pullback_return]
+QED
+
+val held_operand = ``\op. !v. op = Var v ==> MEM v (fn_ir_vars fn')``;
+
+Theorem ru_revert_operand[local]:
+  MEM i (fn_insts fn') /\ MEM op i.inst_operands ==> (^held_operand) op
+Proof
+  simp[fn_ir_vars_member] >>
+  metis_tac[fn_insts_mem_block,operand_var_in_inst_uses]
+QED
+
+Theorem ru_revert_step[local]:
+  MEM i (fn_insts fn') /\ (^held_operand) op /\ step_back_assign i op = SOME a ==>
+  (^held_operand) a
+Proof
+  Cases_on `op` >> simp[step_back_assign_def,AllCaseEqs()] >> rpt strip_tac >> gvs[] >>
+  Cases_on `i.inst_operands` >> fs[] >> metis_tac[ru_revert_operand,MEM]
+QED
+
+Theorem ru_revert_filter_same[local]:
+  !xs a b.
+    fn' = remove_unused_function_with remove_unused_keep_alloca_op fn /\
+    wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn /\
+    EVERY (\i. MEM i (fn_insts fn)) xs /\ (^held_operand) a /\ (^held_operand) b /\
+    same_after_assigns xs a b ==> same_after_assigns (FILTER ^kept xs) a b
+Proof
+  Induct >- simp[same_after_assigns_def] >>
+  rpt gen_tac >> disch_then (map_every ASSUME_TAC o CONJUNCTS) >>
+  Cases_on `a = b` >- metis_tac[contextCodegenRelPropsTheory.same_after_assigns_refl] >>
+  qpat_x_assum `same_after_assigns (_::_) a b` mp_tac >>
+  simp_tac (srw_ss()) [same_after_assigns_def] >>
+  qpat_assum `a <> b` (fn th => PURE_REWRITE_TAC [th]) >> simp_tac (srw_ss()) [] >>
+  Cases_on `MEM h (fn_insts fn')`
+  >- (qpat_assum `MEM h (fn_insts fn')` (fn th => PURE_REWRITE_TAC [th]) >>
+      simp_tac (srw_ss()) [same_after_assigns_def] >>
+      qpat_assum `a <> b` (fn th => PURE_REWRITE_TAC [th]) >> simp_tac (srw_ss()) [] >>
+      Cases_on `step_back_assign h a` >> Cases_on `step_back_assign h b` >>
+      simp_tac (srw_ss()) [] >> strip_tac >>
+      first_x_assum irule >> fs[] >> metis_tac[ru_revert_step]) >>
+  `MEM h (fn_insts fn) /\ EVERY (\i. MEM i (fn_insts fn)) xs` by fs[] >>
+  `step_back_assign h a = SOME a /\ step_back_assign h b = SOME b` by
+    (Cases_on `a` >> Cases_on `b` >> fs[step_back_assign_def] >> metis_tac[ru_deleted_outputs]) >>
+  qpat_assum `~MEM h (fn_insts fn')` (fn th => PURE_REWRITE_TAC [th]) >>
+  qpat_assum `step_back_assign h a = _` (fn th => PURE_REWRITE_TAC [th]) >>
+  qpat_assum `step_back_assign h b = _` (fn th => PURE_REWRITE_TAC [th]) >>
+  simp_tac (srw_ss()) [] >> metis_tac[]
+QED
+
+Theorem ru_revert_filter_resolve[local]:
+  !xs op.
+    fn' = remove_unused_function_with remove_unused_keep_alloca_op fn /\
+    wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn /\
+    EVERY (\i. MEM i (fn_insts fn)) xs /\ (^held_operand) op ==>
+    resolve_block_assigns (FILTER ^kept xs) op = resolve_block_assigns xs op /\
+    (^held_operand) (resolve_block_assigns xs op)
+Proof
+  Induct >- simp[resolve_block_assigns_def] >>
+  rpt gen_tac >> disch_then (map_every ASSUME_TAC o CONJUNCTS) >>
+  `MEM h (fn_insts fn) /\ EVERY (\i. MEM i (fn_insts fn)) xs` by fs[] >>
+  `!op. (^held_operand) op ==>
+    resolve_block_assigns (FILTER ^kept xs) op = resolve_block_assigns xs op /\
+    (^held_operand) (resolve_block_assigns xs op)` by metis_tac[] >>
+  `!v. ~MEM h (fn_insts fn') /\ MEM v (fn_ir_vars fn') ==> ~MEM v h.inst_outputs` by
+    metis_tac[ru_deleted_outputs] >>
+  `LENGTH h.inst_operands = 1 ==> MEM (HD h.inst_operands) h.inst_operands` by
+    (Cases_on `h.inst_operands` >> simp[]) >>
+  qpat_x_assum `fn' = _` kall_tac >>
+  Cases_on `op` >> simp[resolve_block_assigns_def] >>
+  rename1 `Var v` >>
+  `MEM v (fn_ir_vars fn')` by fs[] >>
+  Cases_on `MEM h (fn_insts fn')` >> simp[resolve_block_assigns_def] >>
+  Cases_on `MEM v h.inst_outputs` >> simp[] >>
+  Cases_on `h.inst_opcode = ASSIGN /\ h.inst_outputs = [v] /\ LENGTH h.inst_operands = 1` >> simp[] >>
+  fs[]
+  >~ [`resolve_block_assigns (FILTER _ _) (HD h.inst_operands) = _ /\ _`] >-
+    (qpat_assum `!op. (!v. op = Var v ==> _) ==> _` (qspec_then `HD h.inst_operands` mp_tac) >>
+     impl_tac >- (mp_tac (Q.INST [`i` |-> `h`,`op` |-> `HD h.inst_operands`] ru_revert_operand) >> simp[]) >>
+     DISCH_THEN ACCEPT_TAC)
+  >> qpat_assum `!op. (!v. op = Var v ==> _) ==> _` (qspec_then `Var v` mp_tac) >> simp[]
+QED
+
+Theorem ru_revert_pair_filter[local]:
+  wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn /\
+  fn' = remove_unused_function_with remove_unused_keep_alloca_op fn /\
+  MEM bb fn.fn_blocks /\ bb'.bb_instructions = FILTER ^kept bb.bb_instructions /\
+  revert_forward_pair bb i j ==>
+  revert_forward_pair bb' (LENGTH (FILTER ^kept (TAKE i bb.bb_instructions)))
+    (LENGTH (FILTER ^kept (TAKE j bb.bb_instructions)))
+Proof
+  strip_tac >> drule revert_forward_pair_split >> strip_tac >>
+  `MEM a (fn_insts fn) /\ MEM b (fn_insts fn) /\
+    EVERY (\i. MEM i (fn_insts fn)) (REVERSE pre) /\
+    EVERY (\i. MEM i (fn_insts fn)) (REVERSE mid)` by
+    (simp[EVERY_MEM,MEM_REVERSE] >> metis_tac[MEM_fn_insts,MEM_APPEND,MEM]) >>
+  `MEM a (fn_insts fn') /\ MEM b (fn_insts fn')` by
+    (rpt conj_tac >> mp_tac (Q.INST [`preserve` |-> `remove_unused_keep_alloca_op`] ru_function_inst_members) >>
+     simp[remove_unused_keep_alloca_op_def,removeUnusedDefsTheory.remove_unused_must_preserve_op_def,is_removable_def,is_volatile_def,is_terminator_def] >> metis_tac[]) >>
+  `(^held_operand) p /\ (^held_operand) src /\ (^held_operand) rds /\
+    (^held_operand) p' /\ (^held_operand) rds'` by
+    (rpt conj_tac >> irule ru_revert_operand >> metis_tac[MEM]) >>
+  `resolve_block_assigns (REVERSE (FILTER ^kept mid)) p' = resolve_block_assigns (REVERSE mid) p' /\
+    resolve_block_assigns (REVERSE (FILTER ^kept mid)) rds' = resolve_block_assigns (REVERSE mid) rds' /\
+    (^held_operand) (resolve_block_assigns (REVERSE mid) p') /\
+    (^held_operand) (resolve_block_assigns (REVERSE mid) rds')` by
+    (simp_tac (srw_ss()) [GSYM FILTER_REVERSE] >> metis_tac[ru_revert_filter_resolve]) >>
+  `same_after_assigns (REVERSE (FILTER ^kept pre)) src (Lit 0w) /\
+    same_after_assigns (REVERSE (FILTER ^kept pre)) p (resolve_block_assigns (REVERSE (FILTER ^kept mid)) p') /\
+    same_after_assigns (REVERSE (FILTER ^kept pre)) rds (resolve_block_assigns (REVERSE (FILTER ^kept mid)) rds')` by
+    (simp_tac (srw_ss()) [GSYM FILTER_REVERSE] >>
+     `(^held_operand) (Lit 0w)` by simp[] >> metis_tac[ru_revert_filter_same,FILTER_REVERSE]) >>
+  qpat_x_assum `fn' = _` kall_tac >>
+  `TAKE i bb.bb_instructions = pre /\ TAKE j bb.bb_instructions = pre ++ a::mid` by
+    (simp[TAKE_APPEND,TAKE_LENGTH_TOO_LONG] >> decide_tac) >>
+  `bb'.bb_instructions = FILTER ^kept pre ++ a::FILTER ^kept mid ++ b::FILTER ^kept post` by
+    simp[FILTER_APPEND] >>
+  simp[FILTER_APPEND] >>
+  irule revert_forward_pair_segment >>
+  conj_tac >- fs[EVERY_MEM,MEM_FILTER] >>
+  qexistsl_tac [`a`,`b`,`p`,`p'`,`FILTER ^kept post`,`rds`,`rds'`,`src`] >>
+  simp[EVERY_FILTER] >> metis_tac[]
+QED
+
+Theorem ru_kept_revert[local]:
+  Ck = remove_unused_context_with remove_unused_keep_alloca_op C /\
+  o1_ctx_shape_at ShapeO2 C /\ EVERY (\fn. wf_ssa fn) C.ctx_functions /\
+  frame_reachable vs C stk PG G tn fn i s /\
+  keep2_pair Ck keep_paired stk PG G tn fn i s stk' PG' G' tn' fn' j t ==>
+  in_revert_forward fn s ==> in_revert_forward fn' t
+Proof
+  strip_tac >>
+  drule frame_reachable_functions_member >> strip_tac >>
+  `wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn` by
+    fs[o1_ctx_shape_at_def,o1_fn_shape_at_def,EVERY_MEM] >>
+  `active_inst fn i s` by metis_tac[scfg_frame_reachable_active] >>
+  drule_all ru_kept_inputs >> strip_tac >>
+  `lookup_function fn.fn_name Ck.ctx_functions = SOME fn' /\ active_inst fn' j t /\
+    keep_paired i j /\ s.vs_current_bb = t.vs_current_bb` by
+    fs[keep2_pair_def,keep2_frames_agree_def,keep2_state_agrees_def] >>
+  `fn' = remove_unused_function_with remove_unused_keep_alloca_op fn` by metis_tac[ru_matched_fn,o1_ctx_shape_at_def] >>
+  drule_all ru_active_positions >> strip_tac >>
+  `bb'.bb_instructions = FILTER ^kept bb.bb_instructions /\
+    t.vs_inst_idx = LENGTH (FILTER ^kept (TAKE s.vs_inst_idx bb.bb_instructions))` by
+    (mp_tac (Q.INST [`j` |-> `t.vs_inst_idx`,`k` |-> `s.vs_inst_idx`,`l` |-> `s.vs_current_bb`] ru_kept_position) >>
+     impl_tac >- metis_tac[] >> strip_tac >> conj_tac >> first_assum MATCH_ACCEPT_TAC) >>
+  `MEM bb fn.fn_blocks` by metis_tac[lookup_block_MEM] >>
+  PURE_REWRITE_TAC [in_revert_forward_def,revert_forward_at_def] >>
+  strip_tac >>
+  (qexists_tac `bb'` >> conj_tac >- first_assum ACCEPT_TAC >>
+   `bb'' = bb` by metis_tac[optionTheory.SOME_11] >>
+   qexists_tac `LENGTH (FILTER ^kept (TAKE j' bb.bb_instructions))` >>
+   metis_tac[ru_revert_pair_filter])
+QED
+
+Theorem ru_keep_boundary_run_ok:
+  ctx_pass_stage rpolicy (CFP_Simple VP_RemoveUnusedVariables) view C C' /\
+  Ck = remove_unused_context_with remove_unused_keep_alloca_op C /\
+  o2_src_pre D lo C vs /\ EVERY (\fn. wf_ssa fn) C.ctx_functions ==>
+  boundary_run_ok lo vs C (ru_keep_pair del vs vs' C Ck)
+Proof
+  strip_tac >> simp[boundary_run_ok_def] >> rpt gen_tac >>
+  disch_then (map_every ASSUME_TAC o CONJUNCTS) >>
+  `frame_reachable vs C stk PG G tn fn i s` by metis_tac[decodeStopReachTheory.frame_reachable_while_unrestricted] >>
+  `keep2_pair Ck keep_paired stk PG G tn fn i s stk' PG' G' tn' fn' j t` by fs[ru_keep_pair_def] >>
+  `o1_ctx_shape_at ShapeO2 C` by fs[o2_src_pre_def] >>
+  drule_all ru_kept_inputs >> strip_tac >>
+  drule frame_reachable_functions_member >> strip_tac >>
+  `fn_inst_wf fn` by fs[o1_ctx_shape_at_def,o1_fn_shape_at_def,EVERY_MEM] >>
+  `inst_wf i` by
+    (`active_inst fn i s` by metis_tac[scfg_frame_reachable_active] >>
+     fs[fn_inst_wf_def,active_inst_def] >> metis_tac[EL_MEM]) >>
+  conj_tac >- (disj1_tac >> simp_tac bool_ss [ptr_state_ok_def] >>
+    `source_memory_read_ranges j t = source_memory_read_ranges i s /\
+     source_memory_write_ranges j t = source_memory_write_ranges i s` by
+      (mp_tac (BETA_RULE (Q.INST [`f` |-> `\op:operand. op`] keep2_ranges_map)) >>
+       simp[MAP_ID]) >>
+    `in_revert_forward fn s ==> in_revert_forward fn' t` by metis_tac[ru_kept_revert] >>
+    `access_ok lo G fn i s /\ taint_ok fn tn i s` by fs[ptr_state_ok_def] >>
+    conj_tac
+    >- (mp_tac (BETA_RULE (Q.INST [`f` |-> `\op:operand. op`] keep2_access_map)) >>
+        simp[MAP_ID] >> metis_tac[]) >>
+    `tn'.t_mem = tn.t_mem` by
+      (qpat_assum `keep2_ghosts _ _ _ _ _ _` (strip_assume_tac o REWRITE_RULE [keep2_ghosts_def]) >>
+       qpat_assum `tn' with t_var := FEMPTY = tn with t_var := FEMPTY`
+         (ACCEPT_TAC o SIMP_RULE (srw_ss()) [] o Q.AP_TERM `\tn. tn.t_mem`)) >>
+    mp_tac (BETA_RULE (Q.INST [`f` |-> `\op:operand. op`] keep2_taint_map)) >>
+    simp[MAP_ID] >> metis_tac[]) >>
+  metis_tac[keep2_pair_def,keep2_alloc_bound_ok]
+QED
+
+Theorem ru_keep_mem_carry:
+  ctx_pass_stage rpolicy (CFP_Simple VP_RemoveUnusedVariables) view C C' /\
+  Ck = remove_unused_context_with remove_unused_keep_alloca_op C /\
+  o2_src_pre D lo C vs /\ EVERY (\fn. wf_ssa fn) C.ctx_functions /\
+  frame_reachable vs C stk PG G tn fn i s /\
+  keep2_pair Ck keep_paired stk PG G tn fn i s stk' PG' G' tn' fn' j t ==>
+  ctx_dload_count Ck <= ctx_dload_count C /\
+  (ctx_has_dalloca Ck ==> ctx_has_dalloca C) /\
+  (raw_mem_ok C fn i s ==> raw_mem_ok Ck fn' j t) /\
+  (dload_offset_ok C fn i s ==> dload_offset_ok Ck fn' j t) /\
+  (dload_headroom_ok C fn i s ==> dload_headroom_ok Ck fn' j t)
+Proof
+  strip_tac >>
+  `o1_ctx_shape_at ShapeO2 C` by fs[o2_src_pre_def] >>
+  drule_all ru_kept_inputs >> strip_tac >>
+  drule frame_reachable_functions_member >> strip_tac >>
+  `wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn` by
+    fs[o1_ctx_shape_at_def,o1_fn_shape_at_def,EVERY_MEM] >>
+  `active_inst fn i s` by metis_tac[scfg_frame_reachable_active] >>
+  `inst_wf i` by (fs[fn_inst_wf_def,active_inst_def] >> metis_tac[EL_MEM]) >>
+  `active_inst fn' j t /\ keep_paired i j /\ s.vs_current_bb = t.vs_current_bb` by
+    fs[keep2_pair_def,keep2_frames_agree_def,keep2_state_agrees_def] >>
+  `fn' = remove_unused_function_with remove_unused_keep_alloca_op fn` by
+    metis_tac[ru_matched_fn,o1_ctx_shape_at_def,keep2_pair_def,keep2_frames_agree_def] >>
+  `in_revert_forward fn s ==> in_revert_forward fn' t` by metis_tac[ru_kept_revert] >>
+  `decode_read_at fn i s ==> decode_read_at fn' j t` by
+    (drule_all ru_active_positions >> strip_tac >> metis_tac[ru_kept_decode_read]) >>
+  `execution_frame (s with vs_gas_readings := []) = execution_frame (t with vs_gas_readings := [])` by
+    fs[keep2_state_agrees_def] >>
+  `ctx_dload_count Ck <= ctx_dload_count C /\ (ctx_has_dalloca Ck ==> ctx_has_dalloca C)` by
+    metis_tac[ru_dload_count,ru_no_new_dalloca] >>
+  `(raw_mem_ok C fn i s ==> raw_mem_ok Ck fn' j t) /\
+    (dload_offset_ok C fn i s ==> dload_offset_ok Ck fn' j t)` by
+    (mp_tac (BETA_RULE (Q.INST [`C'` |-> `Ck`,`f` |-> `\op:operand. op`] keep2_mem_map)) >>
+     simp_tac bool_ss [MAP_ID] >> simp_tac (srw_ss()) [MAP_ID] >> fs[execution_frame_def,venom_state_component_equality]) >>
+  asm_rewrite_tac[] >> strip_tac >> irule dload_headroom_transport >>
+  qexistsl_tac [`C`,`fn`,`i`,`s`] >>
+  fs[execution_frame_def,venom_state_component_equality,ru_dload_count,ru_no_new_dalloca]
+QED
+
+Theorem ru_pair_step[local]:
+  Ck = remove_unused_context_with remove_unused_keep_alloca_op C /\
+  o1_ctx_shape_at ShapeO2 C /\
+  frame_reachable vs C stk PG G tn fn i s /\
+  ru_keep_pair (^removed_event) vs vs' C Ck stk PG G tn fn i s stk' PG' G' tn' fn' j t /\
+  j.inst_opcode <> INVOKE ==>
+  keep2_result_rel fn fn' (step_inst fuel C i s) (step_inst fuel Ck j t) /\
+  (!h h'. step_inst fuel C i s = Halt h /\ step_inst fuel Ck j t = Halt h' ==>
+     step_taint j t h' tn' with t_var := FEMPTY = step_taint i s h tn with t_var := FEMPTY /\
+     ret_taint tn' j t = ret_taint tn i s)
+Proof
+  strip_tac >>
+  `keep2_pair Ck keep_paired stk PG G tn fn i s stk' PG' G' tn' fn' j t` by fs[ru_keep_pair_def] >>
+  drule_all ru_kept_inputs >> strip_tac >>
+  drule frame_reachable_functions_member >> strip_tac >>
+  `lookup_function fn.fn_name C.ctx_functions = SOME fn` by
+    (irule lookup_function_self >> fs[o1_ctx_shape_at_def,ctx_wf_def,ctx_distinct_fn_names_def,ctx_fn_names_def]) >>
+  `active_inst fn i s` by metis_tac[scfg_frame_reachable_active] >>
+  `~keep_deleted Ck fn i` by
+    (fs[keep2_pair_def,keep2_frames_agree_def,keep_deleted_def,active_inst_def] >>
+     metis_tac[MEM_fn_insts,EL_MEM]) >>
+  `i.inst_opcode = GAS ==>
+   (case s.vs_gas_readings of [] => 0w | r::_ => r) =
+   (case t.vs_gas_readings of [] => 0w | r::_ => r)` by metis_tac[keep_rest_gas_head,ru_keep_pair_def] >>
+  drule_all ru_step_state >> strip_tac >>
+  metis_tac[]
+QED
+
+Theorem ru_unstopped_partner[local]:
+  ctx_pass_stage rpolicy (CFP_Simple VP_RemoveUnusedVariables) view C C' /\
+  Ck = remove_unused_context_with remove_unused_keep_alloca_op C /\
+  o2_src_pre D lo C vs /\ EVERY (\fn. wf_ssa fn) C.ctx_functions /\
+  (^entry_pad) (^removed_event) C vs vs' /\ ctx_labels_bound C vs.vs_labels /\ frame_reachable vs' Ck stk' PG' G' tn' fn' j t /\
+  ~MEM j.inst_opcode [MLOAD; ILOAD; SHA3] /\ ~pure_decode_opcode j.inst_opcode /\
+  j.inst_opcode <> ASSERT /\ j.inst_opcode <> NOP ==>
+  ?stk PG G tn fn i s. frame_reachable vs C stk PG G tn fn i s /\
+    ru_keep_pair (^removed_event) vs vs' C Ck stk PG G tn fn i s stk' PG' G' tn' fn' j t
+Proof
+  simp_tac std_ss [BETA_THM] >>
+  strip_tac >> drule_all decodeStopReachTheory.frame_reachable_while_not_decode_stop >> strip_tac >>
+  `o1_ctx_shape_at ShapeO2 C` by fs[o2_src_pre_def] >>
+  `pulls_back vs vs' C Ck (ru_keep_pair (^removed_event) vs vs' C Ck)` by
+    metis_tac[pulls_back_from_cases,ru_keep_pullback_cases] >>
+  qpat_x_assum `pulls_back _ _ _ _ _` (mp_tac o REWRITE_RULE [pulls_back_def]) >>
+  disch_then (qspecl_then [`stk'`,`PG'`,`G'`,`tn'`,`fn'`,`j`,`t`] mp_tac) >>
+  simp[pullback_or_stopped_def,pullback_at_def] >>
+  metis_tac[decodeStopReachTheory.frame_reachable_while_unrestricted]
+QED
+
+Theorem ru_keep_taint_within[local]:
+  ctx_pass_stage rpolicy (CFP_Simple VP_RemoveUnusedVariables) view C C' /\
+  Ck = remove_unused_context_with remove_unused_keep_alloca_op C /\
+  o2_src_pre D lo C vs /\ EVERY (\fn. wf_ssa fn) C.ctx_functions /\
+  (^entry_pad) (^removed_event) C vs vs' /\ ctx_labels_bound C vs.vs_labels ==> taint_within D Ck vs'
+Proof
+  simp_tac std_ss [BETA_THM] >>
+  strip_tac >>
+  `o1_ctx_shape_at ShapeO2 C` by fs[o2_src_pre_def] >>
+  `dead_wf D /\ taint_within D C vs` by fs[o2_src_pre_def,src_inv_of_def] >>
+  rewrite_tac[taint_within_def] >> conj_tac
+  >- (map_every qx_gen_tac [`stk`,`PG`,`G`,`tt`,`fn`,`j`,`t`,`fuel`,`t'`] >>
+      disch_then (map_every ASSUME_TAC o CONJUNCTS) >>
+      `~MEM j.inst_opcode [MLOAD; ILOAD; SHA3] /\ ~pure_decode_opcode j.inst_opcode /\
+       j.inst_opcode <> ASSERT /\ j.inst_opcode <> NOP` by
+        (spose_not_then assume_tac >>
+         mp_tac (Q.INST [`inst` |-> `j`,`ctx` |-> `Ck`,`s` |-> `t`] decodeStopReachTheory.decode_window_no_taint_observations) >>
+         impl_tac >- metis_tac[] >> metis_tac[prim_recTheory.LESS_REFL]) >>
+      mp_tac (BETA_RULE (Q.INST [`stk'` |-> `stk`, `PG'` |-> `PG`, `G'` |-> `G`,
+        `tn'` |-> `tt`, `fn'` |-> `fn`, `j` |-> `j`, `t` |-> `t`] ru_unstopped_partner)) >>
+      impl_tac >- fs[] >>
+      disch_then (qx_choose_then `stk0` (qx_choose_then `PG0` (qx_choose_then `G0`
+        (qx_choose_then `tn` (qx_choose_then `fn0` (qx_choose_then `i` (qx_choose_then `s` strip_assume_tac))))))) >>
+      `keep2_pair Ck keep_paired stk0 PG0 G0 tn fn0 i s stk PG G tt fn j t` by fs[ru_keep_pair_def] >>
+      drule_all ru_kept_inputs >> strip_tac >>
+      `j.inst_opcode = i.inst_opcode` by metis_tac[] >>
+      `keep2_result_rel fn0 fn (step_inst fuel C i s) (step_inst fuel Ck j t)` by metis_tac[ru_pair_step] >>
+      `?s'. step_inst fuel C i s = OK s' /\ keep2_state_agrees fn0 fn s' t'` by
+        (Cases_on `step_inst fuel C i s` >> gvs[keep2_result_rel_def]) >>
+      `s.vs_requests = t.vs_requests /\ s'.vs_requests = t'.vs_requests /\
+       s.vs_accounts = t.vs_accounts /\ s.vs_transient = t.vs_transient /\ s.vs_call_ctx = t.vs_call_ctx` by
+        fs[keep2_state_agrees_def,execution_frame_def,venom_state_component_equality] >>
+      `tt.t_stor = tn.t_stor /\ tt.t_trans = tn.t_trans` by
+        (qpat_assum `keep2_ghosts _ _ _ _ _ _` (strip_assume_tac o REWRITE_RULE [keep2_ghosts_def]) >>
+         qpat_assum `tt with t_var := FEMPTY = tn with t_var := FEMPTY`
+           (ACCEPT_TAC o SIMP_RULE (srw_ss()) [] o Q.AP_TERM `\tn. (tn.t_stor,tn.t_trans)`)) >>
+      mp_tac (Q.INST [`stk` |-> `stk0`, `PG` |-> `PG0`, `G` |-> `G0`, `fn` |-> `fn0`,
+        `inst` |-> `i`] o1ContractLowerDloadTaintTheory.request_taint_transport) >>
+      impl_tac >- (simp[storage_agree_except_def,word_agree_except_def] >>
+        metis_tac[scfg_frame_reachable_active]) >>
+      simp[]) >>
+  map_every qx_gen_tac [`h'`,`tt`,`Rt`] >> strip_tac >>
+  qpat_x_assum `final_taint _ _ _ _ _` (strip_assume_tac o REWRITE_RULE [final_taint_def]) >>
+  `~MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\ ~pure_decode_opcode inst.inst_opcode /\
+   inst.inst_opcode <> ASSERT /\ inst.inst_opcode <> NOP` by
+    (spose_not_then assume_tac >>
+     mp_tac (Q.INST [`inst` |-> `inst`,`ctx` |-> `Ck`,`s` |-> `s`] decodeStopReachTheory.decode_window_no_taint_observations) >>
+     impl_tac >- metis_tac[] >> metis_tac[]) >>
+  mp_tac (BETA_RULE (Q.INST [`stk'` |-> `stk`, `PG'` |-> `PG`, `G'` |-> `G`,
+    `tn'` |-> `T0`, `fn'` |-> `fn`, `j` |-> `inst`, `t` |-> `s`] ru_unstopped_partner)) >>
+  impl_tac >- fs[] >>
+  disch_then (qx_choose_then `stk0` (qx_choose_then `PG0` (qx_choose_then `G0`
+    (qx_choose_then `tn` (qx_choose_then `fn0` (qx_choose_then `i` (qx_choose_then `s_src` strip_assume_tac))))))) >>
+  `keep2_pair Ck keep_paired stk0 PG0 G0 tn fn0 i s_src stk PG G T0 fn inst s` by fs[ru_keep_pair_def] >>
+  drule_all ru_kept_inputs >> strip_tac >>
+  `inst.inst_opcode = i.inst_opcode` by metis_tac[] >>
+  `keep2_result_rel fn0 fn (step_inst fuel C i s_src) (step_inst fuel Ck inst s)` by metis_tac[ru_pair_step] >>
+  `?h. step_inst fuel C i s_src = Halt h /\
+     execution_frame (h with vs_gas_readings := []) = execution_frame (h' with vs_gas_readings := [])` by
+    (Cases_on `step_inst fuel C i s_src` >> gvs[keep2_result_rel_def]) >>
+  `step_taint inst s h' T0 with t_var := FEMPTY = step_taint i s_src h tn with t_var := FEMPTY /\
+   ret_taint T0 inst s = ret_taint tn i s_src` by metis_tac[ru_pair_step] >>
+  `tt.t_stor = (step_taint i s_src h tn).t_stor /\
+   tt.t_trans = (step_taint i s_src h tn).t_trans /\
+   tt.t_imm = (step_taint i s_src h tn).t_imm` by
+    (qpat_assum `step_taint _ _ _ _ with t_var := FEMPTY = _`
+      (mp_tac o Q.AP_TERM `\tn. (tn.t_stor,tn.t_trans,tn.t_imm)`) >> simp[]) >>
+  `h.vs_accounts = h'.vs_accounts /\ h.vs_transient = h'.vs_transient /\
+   h.vs_call_ctx = h'.vs_call_ctx /\ h.vs_immutables = h'.vs_immutables /\ h.vs_returndata = h'.vs_returndata` by
+    (qpat_assum `execution_frame (h with vs_gas_readings := []) = _`
+      (ACCEPT_TAC o SIMP_RULE (srw_ss()) [execution_frame_def] o Q.AP_TERM
+       `\s. (s.vs_accounts,s.vs_transient,s.vs_call_ctx,s.vs_immutables,s.vs_returndata)`)) >>
+  `final_taint vs C h (step_taint i s_src h tn) (ret_taint tn i s_src)` by
+    (simp[final_taint_def] >> qexistsl_tac [`stk0`,`PG0`,`G0`,`tn`,`fn0`,`i`,`s_src`,`fuel`] >>
+     simp[] >> metis_tac[scfg_frame_reachable_active]) >>
+  mp_tac (Q.INST [`s` |-> `h`, `t` |-> `h'`, `tn` |-> `step_taint i s_src h tn`,
+    `R` |-> `ret_taint tn i s_src`] o1ContractLowerDloadTaintTheory.final_taint_transport) >>
+  simp[storage_agree_except_def,word_agree_except_def,imms_agree_except_def]
+QED
+
+Theorem ru_keep_mem_inv[local]:
+  ctx_pass_stage rpolicy (CFP_Simple VP_RemoveUnusedVariables) view C C' /\
+  Ck = remove_unused_context_with remove_unused_keep_alloca_op C /\
+  o2_src_pre D lo C vs /\ EVERY (\fn. wf_ssa fn) C.ctx_functions /\
+  (^entry_pad) (^removed_event) C vs vs' /\ ctx_labels_bound C vs.vs_labels ==>
+  mem_inv raw_mem_ok Ck vs' /\ mem_inv dload_offset_ok Ck vs' /\
+  mem_inv dload_headroom_ok Ck vs'
+Proof
+  simp_tac std_ss [BETA_THM] >>
+  strip_tac >>
+  `o1_ctx_shape_at ShapeO2 C` by fs[o2_src_pre_def] >>
+  `mem_inv raw_mem_ok C vs /\ mem_inv dload_offset_ok C vs /\ mem_inv dload_headroom_ok C vs /\
+   EVERY wf_function C.ctx_functions` by
+    fs[o2_src_pre_def,src_inv_of_def,o1_ctx_shape_at_def,o1_fn_shape_at_def,EVERY_MEM] >>
+  `?name fn lbl. Ck.ctx_entry = SOME name /\
+    lookup_function name Ck.ctx_functions = SOME fn /\ fn_entry_label fn = SOME lbl` by
+    (qpat_assum `mem_inv raw_mem_ok C vs` (strip_assume_tac o REWRITE_RULE [mem_inv_raw_reachable]) >>
+     qexistsl_tac [`name`,`remove_unused_function_with remove_unused_keep_alloca_op fn`,`lbl`] >>
+     conj_tac >- fs[remove_unused_context_with_def] >>
+     simp[lookup_function_ru_context,ru_function_entry_label]) >>
+  `pulls_back vs vs' C Ck (ru_keep_pair (^removed_event) vs vs' C Ck)` by metis_tac[pulls_back_from_cases,ru_keep_pullback_cases] >>
+  `!fn' j t. raw_reachable vs' Ck fn' j t ==>
+     ?fn i s. raw_reachable vs C fn i s /\ pullback_mem_pair vs C (ru_keep_pair (^removed_event) vs vs' C Ck) fn i s fn' j t` by
+    (rpt gen_tac >> strip_tac >>
+     mp_tac (Q.INST [`C'` |-> `Ck`,`B` |-> `ru_keep_pair (^removed_event) vs vs' C Ck`] pullback_mem_coverage) >>
+     impl_tac >- (asm_rewrite_tac[] >> rpt strip_tac >> fs[ru_keep_pair_def,keep2_pair_def,keep2_frames_agree_def] >>
+       metis_tac[keep2_alloc_bound_ok]) >> disch_then ACCEPT_TAC) >>
+  `ctx_dload_count Ck <= ctx_dload_count C /\ (ctx_has_dalloca Ck ==> ctx_has_dalloca C)` by
+    metis_tac[ru_dload_count,ru_no_new_dalloca] >>
+  `!fn i s fn' j t. pullback_mem_pair vs C (ru_keep_pair (^removed_event) vs vs' C Ck) fn i s fn' j t ==>
+    (raw_mem_ok C fn i s ==> raw_mem_ok Ck fn' j t) /\
+    (dload_offset_ok C fn i s ==> dload_offset_ok Ck fn' j t) /\
+    (dload_headroom_ok C fn i s ==> dload_headroom_ok Ck fn' j t)` by
+    (rpt gen_tac >> simp[pullback_mem_pair_def] >> strip_tac
+     >- metis_tac[ru_keep_mem_carry,ru_keep_pair_def] >>
+     metis_tac[decode_prefix_mem_carry]) >>
+  fs[mem_inv_raw_reachable] >> metis_tac[]
+QED
+
+Theorem ru_keep_run_rows:
+  ctx_pass_stage rpolicy (CFP_Simple VP_RemoveUnusedVariables) view C C' /\
+  Ck = remove_unused_context_with remove_unused_keep_alloca_op C /\
+  o2_src_pre D lo C vs /\ EVERY (\fn. wf_ssa fn) C.ctx_functions /\
+  (^entry_pad) (^removed_event) C vs vs' /\ ctx_labels_bound C vs.vs_labels ==>
+  ptr_run_ok lo Ck vs' /\ taint_within D Ck vs' /\
+  mem_inv raw_mem_ok Ck vs' /\ mem_inv dload_offset_ok Ck vs' /\
+  mem_inv dload_headroom_ok Ck vs'
+Proof
+  simp_tac std_ss [BETA_THM] >>
+  strip_tac >>
+  `o1_ctx_shape_at ShapeO2 C /\ ptr_discipline_of o2_ptr_ok lo C vs` by fs[o2_src_pre_def] >>
+  `ptr_run_ok lo C vs` by metis_tac[ptr_discipline_of_run_ok] >>
+  `lo <= vs'.vs_alloca_next` by
+    (fs[ptr_run_ok_def,gas_variant_def] >>
+     qpat_assum `vs' = _` (mp_tac o Q.AP_TERM `\s. s.vs_alloca_next`) >> simp[]) >>
+  `ctx_has_dalloca Ck ==> ctx_has_dalloca C` by metis_tac[ru_no_new_dalloca] >>
+  `pulls_back vs vs' C Ck (ru_keep_pair (^removed_event) vs vs' C Ck)` by
+    metis_tac[pulls_back_from_cases,ru_keep_pullback_cases] >>
+  `boundary_run_ok lo vs C (ru_keep_pair (^removed_event) vs vs' C Ck)` by metis_tac[ru_keep_boundary_run_ok] >>
+  conj_tac >- metis_tac[driver_ptr_run_carry] >>
+  conj_tac >- metis_tac[ru_keep_taint_within] >>
+  metis_tac[ru_keep_mem_inv]
 QED
