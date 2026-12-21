@@ -954,7 +954,8 @@ val WORD_PIECE_TAC = fn th =>
   mp_tac th >>
   impl_tac
   >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> simp[] >> NO_TAC) >>
-  simp[];
+  disch_then (qx_choosel_then [`v`, `z`, `G'`, `tn'`] strip_assume_tac) >>
+  qexistsl [`v`, `z`, `G'`, `tn'`] >> simp[];
 
 Theorem unwrap_word_value_origin_ptr_lo_frame:
   is_word_type (post_value_type cenv e) /\

@@ -20,7 +20,7 @@ Ancestors
   bodyFullTargetImmutableWrite bodyFullSubscriptLiveImmSelect gasExemptCertMods
   targetSubscriptSplit bodySimStmtFacts exprSimWordArgs wordArgsPtr vyperSubscriptOverlap
 
-Triviality immutable_reference_compile_project:
+Theorem immutable_reference_compile_project:
   compile_target_reference compile_expr cenv bt sa = ((r,ir),sb) ==>
   compile_get_target_ptr compile_expr cenv bt sa = (r,sb)
 Proof
