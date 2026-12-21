@@ -2317,6 +2317,62 @@ Proof
   simp[] >> metis_tac[]
 QED
 
+Theorem runtime_finish_region_package_with_extend_runs:
+  peak_region_with_extend_runs w a p (initial_compile_state "__entry") mid /\
+  (!k. k IN a ==> isPREFIX "fn_" k) /\
+  (!k. k IN p ==> isPREFIX "fn_" k) /\
+  compile_internal_fn_bodies ints mid = (r,fin) /\
+  EVERY (\d. isPREFIX "internal " (FST d)) (internal_fn_descriptors ints) /\
+  EVERY (\(lbl,ce,ps,buf,nr,key,tr,vw,ctor,im,fbody,rt).
+    !s. compile_state_ok s ==>
+        peak_region_with_extend_runs w {} {} s
+          (SND (compile_internal_function ce ps buf nr key tr vw ctor im fbody rt s))) ints /\
+  extract_context_with_internals "__entry" ints fin = SOME (ctx,data) /\
+  lowering_context_ok ctx ==>
+  !fn. MEM fn ctx.ctx_functions ==> function_dalloca_windows w fn /\
+    !bk r. MEM bk fn.fn_blocks /\ r < LENGTH bk.bb_instructions /\
+      (EL r bk.bb_instructions).inst_opcode = SETFMP ==>
+      ?b0 i mids ce dst loc elem cap sty vv st st'.
+        extend_restore_ok fn.fn_blocks b0 i mids bk r /\
+        compile_state_ok st /\
+        compile_extend_array ce dst loc elem cap sty vv st = ((),st') /\
+        fn_has_code st st' fn /\
+        MEM (EL i b0.bb_instructions) (added_insts st st') /\
+        MEM (EL r bk.bb_instructions) (added_insts st st')
+Proof
+  simp_tac bool_ss [] >> strip_tac >>
+  mp_tac (Q.INST [`slice_witness` |-> `\s t ai ri.
+    ?ce dst loc elem cap sty vv st st'.
+      cs_extends s st /\ cs_extends st st' /\ cs_extends st' t /\ compile_state_ok st /\
+      compile_extend_array ce dst loc elem cap sty vv st = ((),st') /\
+      MEM ai (added_insts st st') /\ MEM ri (added_insts st st')`]
+    runtime_finish_region_package_with_code) >>
+  simp_tac bool_ss [] >> simp[] >>
+  impl_tac
+  >- (conj_tac
+      >- (`!lbl. lbl IN a ==> lbl NOTIN compiler_labels_future 0` by
+            (rpt strip_tac >> drule runtime_future_label_prefix >>
+             qpat_assum `!k. k IN a ==> _` drule >> simp[runtime_entry_label_namespaces]) >>
+          qpat_x_assum `EVERY _ (state_insts _) /\ _ ==> _` mp_tac >>
+          simp[initial_compile_state_def, state_insts_def, all_blocks_def]) >>
+      qpat_x_assum `EVERY _ ints` mp_tac >>
+      simp[EVERY_MEM, pairTheory.FORALL_PROD] >> rpt strip_tac >>
+      first_x_assum drule >> strip_tac >> simp[] >> rpt strip_tac >>
+      first_x_assum drule >> fs[] >> strip_tac >>
+      qpat_x_assum `_ ==> !bk r. peak_new_position s t _ _ /\ _ ==> _` mp_tac >>
+      (impl_tac >- first_assum ACCEPT_TAC) >>
+      disch_then drule_all >> simp[]) >>
+  disch_then (fn th => gen_tac >> disch_then (fn hm =>
+    assume_tac hm >> strip_assume_tac (MATCH_MP th hm))) >>
+  simp[] >> rpt strip_tac >> first_x_assum drule_all >> strip_tac >>
+  drule lowering_context_ok_bridge >>
+  simp[EVERY_MEM] >> strip_tac >>
+  qexistsl_tac [`b0`, `i`, `mids`, `ce`, `dst`, `loc`, `elem`, `cap`,
+    `sty`, `vv`, `st`, `st'`] >>
+  simp[] >> irule fn_has_code_mid >> simp[] >>
+  qexistsl_tac [`finish'`, `start`] >> simp[]
+QED
+
 Theorem runtime_finish_region_package_with_restore:
   peak_target_region_step w a p (initial_compile_state "__entry") mid /\
   (!bk r. peak_new_position (initial_compile_state "__entry") mid bk r /\
