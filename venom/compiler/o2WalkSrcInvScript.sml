@@ -627,22 +627,20 @@ Proof
   cheat
 QED
 
-(* The getter disjunct of o2_lowered_bodies_live: a synthesized getter body
-   types as check_function_body types a declared one, in an environment with
-   the artifact's signatures and well-formed local types.  Landed only for
-   one supported module (external_lookup_body_typing, via
-   external_getter_tuple). *)
+(* The getter disjunct of o2_lowered_bodies_live supplies the owner and
+   source declaration of the synthesized getter. *)
 Theorem public_getters_typed:
-  !layouts addr mods art mut nr rr name args dflts ret body.
+  !layouts addr mods art src tops decl mut nr rr name args dflts ret body.
     check_contract F layouts addr mods = SOME art /\
-    MEM (mut,nr,rr,name,args,dflts,ret,body)
-      (MAP (subst_consts_fn_mods (consts_env_mods mods))
-         (public_getters (main_module mods))) ==>
+    ALOOKUP mods src = SOME tops /\ module_allocated layouts addr src tops /\
+    MEM decl tops /\
+    public_getter_src src decl = SOME (mut,nr,rr,name,args,dflts,ret,body) ==>
     ?env env'.
       env.fn_sigs = art.cta_fn_sigs /\
       (!id t. FLOOKUP env.var_types id = SOME t ==>
          well_formed_type env.type_defs t) /\
-      type_stmts env ret body = SOME env'
+      type_stmts env ret (subst_consts_stmts_mods (consts_env_mods mods) body) =
+        SOME env'
 Proof
   cheat
 QED
