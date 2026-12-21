@@ -97,7 +97,7 @@ Proof
 QED
 
 (* Even the computed-precompile branch appends a request. *)
-Theorem inl_reach_effect_record[local]:
+Theorem inl_reach_effect_record:
   MEM i.inst_opcode [CALL;STATICCALL;DELEGATECALL;CREATE;CREATE2] /\
   step_inst_base i s = OK sp ==>
   ?rq. sp.vs_requests = s.vs_requests ++ [rq]
