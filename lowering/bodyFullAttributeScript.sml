@@ -298,8 +298,10 @@ Resume attribute_vv_sim_full[owned_value]:
   (impl_tac >- simp[compileEnvTheory.is_word_type_def, compileEnvTheory.is_bytestring_type_def]) >>
   disch_then (CONJUNCTS_THEN assume_tac) >>
   `vv_loc bvv <> LocMemory ==> cenv.ce_is_ctor /\ vv_loc bvv = LocCode` by
-    (Cases_on `bvv` >>
-     gvs[exprSimAttributePropsTheory.vv_loc_def, contextTheory.vv_location_def]) >>
+    (qpat_assum `!ty ptr. bvv = LocatedValue ty ptr ==> _` mp_tac >>
+     Cases_on `bvv` >>
+     simp[NoAsms, exprSimAttributePropsTheory.vv_loc_def, contextTheory.vv_location_def] >>
+     rpt strip_tac >> asm_rewrite_tac []) >>
   reverse (Cases_on `vv_loc bvv = LocMemory`)
   >- (qpat_assum `vv_loc bvv <> LocMemory ==> _` (drule_then strip_assume_tac) >>
       simp[vv_own_def, contextTheory.mk_ptr_def]) >>

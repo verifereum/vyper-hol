@@ -17713,15 +17713,15 @@ Resume tuple_widened_nested_write_kept[normalized]:
       rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
       qpat_assum `ci_mono place_cs norm_cs`
         (mp_tac o REWRITE_RULE [ci_mono_def]) >> simp[NoAsms])) >>
-   rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
-   >~ [`sp.vs_alloca_next <= q.vs_alloca_next (* g *)`] >- decide_tac
-   >~ [`!aid entry. FLOOKUP sp.vs_allocas aid = SOME entry ==>
-                 FLOOKUP q.vs_allocas aid = SOME entry (* g *)`] >-
+   `!aid entry. FLOOKUP sp.vs_allocas aid = SOME entry ==>
+                FLOOKUP q.vs_allocas aid = SOME entry` by
      (qx_genl_tac [`aid`,`entry`] >> disch_tac >>
       qpat_assum `!aid entry. FLOOKUP sp.vs_allocas aid = SOME entry ==> _`
         (drule_then assume_tac) >>
       qpat_assum `!aid entry. FLOOKUP norm_state.vs_allocas aid = SOME entry ==> _`
-        (drule_then ACCEPT_TAC))
+        (drule_then ACCEPT_TAC)) >>
+   rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
+   >~ [`sp.vs_alloca_next <= q.vs_alloca_next (* g *)`] >- decide_tac
    >~ [`!x. not_fresh_at place_cs x ==> lookup_var x q = lookup_var x sp /\
                  FLOOKUP Gq x = FLOOKUP Gp x /\ op_taint tq (Var x) = op_taint tp (Var x) (* g *)`] >-
      (qx_gen_tac `old_var` >> disch_tac >>
@@ -17755,7 +17755,8 @@ Resume tuple_widened_nested_write_kept[normalized]:
      (qx_genl_tac [`aid`,`a`,`cap`,`byte`] >> disch_then (map_every assume_tac o CONJUNCTS) >>
    `aid < norm_cs.cs_next_id` by
      (qpat_assum `ci_mono place_cs norm_cs` (mp_tac o REWRITE_RULE [ci_mono_def]) >> decide_tac) >>
-   qpat_assum `!aid entry. FLOOKUP sp.vs_allocas aid = SOME entry ==> _`
+   qpat_assum `!aid entry. FLOOKUP sp.vs_allocas aid = SOME entry ==>
+                           FLOOKUP norm_state.vs_allocas aid = SOME entry`
      (drule_then assume_tac) >>
    qpat_assum `!aid a cap i. aid < norm_cs.cs_next_id /\ _ ==> i IN tt.t_mem`
      (qspecl_then [`aid`,`a`,`cap`,`byte`] (drule_all_then assume_tac)) >>

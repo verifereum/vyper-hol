@@ -6868,7 +6868,14 @@ Resume compile_for_range_frag_full[range_rounds]:
   range_join_rounds_invariants_tac >>
   range_join_rounds_post_tac >> BETA_TAC >>
   conj_tac >- range_join_rounds_done_tac >>
-  range_join_rounds_exit_tac >>
+  conj_tac >-
+    (simp_tac bool_ss [Abbr `R`] >>
+     rpt gen_tac >>
+     disch_then (qx_choose_then `ex` (CONJUNCTS_THEN2 SUBST1_TAC strip_assume_tac)) >>
+     rpt conj_tac >>
+     FIRST [first_assum ACCEPT_TAC,
+            qpat_assum `halt_exit H cx ee (INR ex) r`
+              (MATCH_ACCEPT_TAC o MATCH_MP (iffLR haltExitProjTheory.halt_exit_INR_type))]) >>
   range_join_rounds_apply_tac >>
   conj_tac >-
     (range_join_rounds_cons_inputs_tac >>
