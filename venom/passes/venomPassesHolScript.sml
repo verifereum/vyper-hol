@@ -74,6 +74,7 @@ Ancestors
   o2TransportDrop[qualified,ignore_grammar]
   (* O2 AssignElimination and RemoveUnused keep-run proofs *)
   o2RunRemoveUnusedKeep[qualified,ignore_grammar]
+  o2RunRemoveUnusedKeepGas[qualified,ignore_grammar]
   o2DseKeyRound[qualified,ignore_grammar]
   (* memory passes *)
   loadElim o2DynRootsDefs loadElimRootDominance loadElimFrameVisits loadElimTableRootFresh
