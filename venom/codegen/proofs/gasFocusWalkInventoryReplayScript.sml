@@ -2755,7 +2755,8 @@ Resume focus_native_open_child_step[call_eval]:
      `lookup_function nm C7.ctx_functions = SOME csf`,
      `eval_operands ops caller = SOME args`, `setup_callee csf args caller = SOME cv`] >>
   POP_ASSUM_LIST (K all_tac) >> rpt disch_tac >>
-  gvs[Abbr `trunc`, Abbr `start`, Abbr `phi`]
+  map_every qunabbrev_tac [`trunc`, `start`, `phi`] >>
+  asm_simp_tac (srw_ss()) []
 QED
 Resume focus_native_open_child_step[trace]:
   `LENGTH z = LENGTH ps - phi + q` by simp[Abbr `z`,LENGTH_TAKE,MIN_DEF] >>
