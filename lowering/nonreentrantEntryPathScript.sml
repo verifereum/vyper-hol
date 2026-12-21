@@ -178,10 +178,12 @@ Proof
           source_memory_read_ranges_def, source_memory_write_ranges_def]) >>
   `(ctx_has_dalloca ctx ==> !pre i post u.
       transient_lock_code nkey iv sa = (pre ++ [i]) ++ post /\
-      run_inst_seq pre s = OK u ==> dalloca_no_wrap i u)` by
+      run_inst_seq pre s = OK u ==> dalloca_no_wrap i u /\
+      (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i u))` by
     (`EVERY (\i. i.inst_opcode <> DALLOCA) (transient_lock_code nkey iv sa)` by
        (Cases_on `iv` >> simp[transient_lock_code_def, mk_inst_def]) >>
-     fs[EVERY_MEM] >> metis_tac[MEM_APPEND, MEM, dalloca_no_wrap_non_dalloca]) >>
+     fs[EVERY_MEM] >> metis_tac[MEM_APPEND, MEM, dalloca_no_wrap_non_dalloca,
+       memSafeRunTheory.dalloca_size_bound_non_dalloca]) >>
   qexistsl_tac [`G'`, `tn'`] >> simp[] >> conj_tac
   >- (rpt gen_tac >>
       mp_tac (Q.INST [`lo` |-> `0`, `PG` |-> `[]`]
@@ -629,11 +631,13 @@ Proof
        source_memory_read_ranges_def, source_memory_write_ranges_def]) >>
   `(ctx_has_dalloca ctx ==> !pre i post u.
       transient_lock_code nkey (mut = View) sa = (pre ++ [i]) ++ post /\
-      run_inst_seq pre s_reg = OK u ==> dalloca_no_wrap i u)` by
+      run_inst_seq pre s_reg = OK u ==> dalloca_no_wrap i u /\
+      (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i u))` by
     (`EVERY (\i. i.inst_opcode <> DALLOCA)
         (transient_lock_code nkey (mut = View) sa)` by
        (Cases_on `mut = View` >> simp[transient_lock_code_def, mk_inst_def]) >>
-     fs[EVERY_MEM] >> metis_tac[MEM_APPEND, MEM, dalloca_no_wrap_non_dalloca]) >>
+     fs[EVERY_MEM] >> metis_tac[MEM_APPEND, MEM, dalloca_no_wrap_non_dalloca,
+       memSafeRunTheory.dalloca_size_bound_non_dalloca]) >>
   mp_tac (Q.SPECL [`transient_lock_code nkey (mut = View) sa`, `s_reg`, `a`,
     `t`, `ctx`, `func`, `bb`] (Q.INST [`retaint` |-> `F`] run_inst_seq_abort_origin_ptr_cursor)) >>
   (impl_tac >- (qpat_assum `ctx_has_dalloca ctx ==> !pre i post u. _` mp_tac >>

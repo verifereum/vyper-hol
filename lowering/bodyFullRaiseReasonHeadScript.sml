@@ -81,8 +81,9 @@ Proof
        simp[revert_reason_prefix_def, mk_inst_def] >>
      `(ctx_has_dalloca ctx ==>
        !pre i post u. revert_reason_prefix id v M = pre ++ i::post /\
-         run_inst_seq pre s = OK u ==> dalloca_no_wrap i u)` by
-       (rpt strip_tac >> irule memSafeRunTheory.dalloca_no_wrap_non_dalloca >>
+         run_inst_seq pre s = OK u ==> dalloca_no_wrap i u /\
+         (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i u))` by
+       (rpt strip_tac >> qsuff_tac `i.inst_opcode <> DALLOCA` >- simp[] >>
         fs[EVERY_APPEND]) >>
      first_assum (qspec_then `D` assume_tac) >>
      drule_all run_inst_seq_gas_origin_ptr_path >>

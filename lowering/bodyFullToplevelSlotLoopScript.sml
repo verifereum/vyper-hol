@@ -198,10 +198,11 @@ Theorem toplevel_slot_copy_backedge_joint[local]:
 Proof
   strip_tac >>
   `!pre i post u. TAKE 7 bb.bb_instructions = pre ++ i::post /\
-     run_inst_seq pre s = OK u ==> dalloca_no_wrap i u` by
+     run_inst_seq pre s = OK u ==> dalloca_no_wrap i u /\
+      (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i u)` by
     (`EVERY (\i. i.inst_opcode <> DALLOCA) (TAKE 7 bb.bb_instructions)` by
        fs[slot_copy_body_insts_def, TAKE_def, mk_inst_def] >>
-     rpt strip_tac >> irule dalloca_no_wrap_non_dalloca >>
+     rpt strip_tac >> qsuff_tac `i.inst_opcode <> DALLOCA` >- simp[] >>
      qpat_x_assum `EVERY _ _` mp_tac >> simp[]) >>
   `gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
     (OK (t with vs_inst_idx := 7),Gf,tnf)` by
@@ -209,7 +210,7 @@ Proof
        (Q.INST [`retaint` |-> `F`] run_inst_seq_gas_origin_ptr_path) >>
      disch_then (qspecl_then [`explicit`, `t`, `bb`] mp_tac) >>
      (impl_tac >-
-        (qpat_x_assum `!pre i post u. _ ==> dalloca_no_wrap i u` mp_tac >>
+        (qpat_x_assum `!pre i post u. _ ==> dalloca_no_wrap i u /\ _` mp_tac >>
          simp[slot_copy_body_insts_def, TAKE_def, mk_inst_def, is_terminator_def] >>
          rpt disch_tac >> first_assum ACCEPT_TAC)) >>
      simp[slot_copy_body_insts_def, TAKE_def, mk_inst_def]) >>

@@ -96,8 +96,9 @@ Proof
     (simp[FILTER_EQ_NIL] >> gvs[EVERY_MEM]) >>
   `ctx_has_dalloca ctx ==> !pre j post u.
     emitted_insts sm s2 ++ [i] = pre ++ j::post /\
-    run_inst_seq pre s = OK u ==> dalloca_no_wrap j u` by
-    (rpt strip_tac >> irule memSafeRunTheory.dalloca_no_wrap_non_dalloca >>
+    run_inst_seq pre s = OK u ==> dalloca_no_wrap j u /\
+      (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound j u)` by
+    (rpt strip_tac >> qsuff_tac `j.inst_opcode <> DALLOCA` >- simp[] >>
      qpat_assum `EVERY (\k. _ /\ _ /\ _ /\ k.inst_opcode <> DALLOCA) _`
        mp_tac >>
      qpat_assum `emitted_insts sm s2 ++ [i] = pre ++ j::post`
