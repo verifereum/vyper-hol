@@ -11,7 +11,7 @@ Ancestors
   symbolicSourceCompilerBuiltinFrame symbolicSourceCompilerCallFrame
   symbolicSourceCompilerCreateFrame symbolicSourceBoolChainFrame
   loweringShapeDefs loweringStateRelDefs rich_list arithmetic abiEncoder
-  ctorCallFreeStmtReturns
+  ctorCallFreeStmtReturns moduleLowering
 
 (* Relate the clean run (left) to one with a prefix. The head of the
    clean stream is the only replay block modified by the old prefix. *)
@@ -895,24 +895,25 @@ Proof
 QED
 
 Theorem peak_stage_abi_decode_helpers[local]:
+  (opc = MLOAD \/ opc = CALLDATALOAD) ==>
   peak_expr_stage t p (compile_abi_clamp_basetype v clamp) /\
   peak_expr_stage t p (compile_abi_dec_addr base_ptr' pos) /\
   peak_expr_stage t p (compile_abi_decode_range_check lo hi lim) /\
-  peak_expr_stage t p (compile_getelemptr_abi src dyn off MLOAD base_ptr' hi) /\
-  peak_expr_stage t p (compile_abi_decode_dyn_elem_ptr MLOAD base_ptr' src srcptr hi sz)
+  peak_expr_stage t p (compile_getelemptr_abi src dyn off opc base_ptr' hi) /\
+  peak_expr_stage t p (compile_abi_decode_dyn_elem_ptr opc base_ptr' src srcptr hi sz)
 Proof
-  Cases_on `clamp` >> simp[compile_abi_clamp_basetype_def] >>
+  strip_tac >> gvs[] >> Cases_on `clamp` >> simp[compile_abi_clamp_basetype_def] >>
   peak_stage_through [compile_abi_int_clamp_def, compile_abi_bytes_clamp_def,
     compile_abi_dec_addr_def, compile_abi_decode_range_check_def,
     compile_getelemptr_abi_def, compile_abi_decode_dyn_elem_ptr_def, compile_abi_decode_ptr_bound_def] []
 QED
 
 Theorem peak_stage_abi_decode[local]:
-  (!dst src opc bop hi info t p. opc = MLOAD ==>
+  (!dst src opc bop hi info t p. (opc = MLOAD \/ opc = CALLDATALOAD) ==>
     peak_expr_stage t p (compile_abi_decode_to_buf dst src opc bop hi info)) /\
-  (!dst src opc bop hi elems ao vo t p. opc = MLOAD ==>
+  (!dst src opc bop hi elems ao vo t p. (opc = MLOAD \/ opc = CALLDATALOAD) ==>
     peak_expr_stage t p (compile_abi_decode_complex_elems dst src opc bop hi elems ao vo)) /\
-  (!dst src opc bop hi ei asz msz ip cnt t p. opc = MLOAD ==>
+  (!dst src opc bop hi ei asz msz ip cnt t p. (opc = MLOAD \/ opc = CALLDATALOAD) ==>
     peak_expr_stage t p (compile_abi_decode_dyn_loop dst src opc bop hi ei asz msz ip cnt))
 Proof
   ho_match_mp_tac compile_abi_decode_to_buf_ind >>
@@ -1416,6 +1417,52 @@ Proof
   irule peak_stage_expr_induction >>
   simp[peak_stage_builtin_body, peak_stage_type_body] >>
   metis_tac[peak_stage_expr_body, peak_stage_call]
+QED
+
+Triviality peak_stage_init_kwargs:
+  !vars off n hi. peak_expr_stage t {} (compile_init_kwargs ce vars off n hi)
+Proof
+  Induct >> simp[compile_init_kwargs_def, peak_expr_stage_refl] >>
+  gen_tac >> PairCases_on `h` >> rpt gen_tac >>
+  simp[compile_init_kwargs_def] >>
+  peak_stage_through [compile_abi_arg_ptr_guard_def]
+    [peak_stage_compile_expr, peak_stage_lower_value, peak_stage_context_base,
+     peak_stage_copies, peak_stage_abi_decode]
+QED
+
+Triviality peak_stage_create_kwargs:
+  !specs. peak_expr_stage t {} (compile_create_kwarg_allocas ce specs)
+Proof
+  Induct >> simp[compile_create_kwarg_allocas_def, peak_expr_stage_refl] >>
+  gen_tac >> PairCases_on `h` >> simp[compile_create_kwarg_allocas_def] >> peak_stage_tac []
+QED
+
+Theorem peak_runtime_entry_scaffold_no_setfmp:
+  (compile_state_ok st ==>
+   EVERY (\i. i.inst_opcode <> SETFMP)
+     (added_insts st (SND (compile_entry_point_kwargs ce vars off n k st)))) /\
+  (compile_state_ok st ==>
+   EVERY (\i. i.inst_opcode <> SETFMP)
+     (added_insts st (SND (compile_create_kwarg_allocas ce specs st)))) /\
+  (compile_state_ok st ==>
+   EVERY (\i. i.inst_opcode <> SETFMP)
+     (added_insts st (SND (compile_entry_checks cds pay st)))) /\
+  (compile_state_ok st ==>
+   EVERY (\i. i.inst_opcode <> SETFMP)
+     (added_insts st (SND (compile_empty_revert st)))) /\
+  (compile_state_ok st ==>
+   EVERY (\i. i.inst_opcode <> SETFMP)
+     (added_insts st (SND (compile_linear_dispatch_prefix k st))))
+Proof
+  `peak_expr_stage {k} {} (compile_entry_point_kwargs ce vars off n k) /\
+   peak_expr_stage {} {} (compile_entry_checks cds pay) /\
+   peak_expr_stage {} {} compile_empty_revert /\
+   peak_expr_stage {} {} (compile_create_kwarg_allocas ce specs) /\
+   peak_expr_stage {k} {} (compile_linear_dispatch_prefix k)` by
+    (simp[compile_entry_point_kwargs_def, compile_entry_checks_def,
+          compile_empty_revert_def, compile_linear_dispatch_prefix_def] >>
+     peak_stage_tac [peak_stage_init_kwargs, peak_stage_create_kwargs, pred_setTheory.DELETE_NON_ELEMENT_RWT]) >>
+  fs[peak_expr_stage_def, peak_expr_step_def]
 QED
 
 Theorem peak_compile_expr_from_windows_no_restore:
