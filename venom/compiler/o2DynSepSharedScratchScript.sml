@@ -165,13 +165,12 @@ QED
    source run supplies that it carries the root of what it copied.  The
    frame's run starts at the function's entry (fn_entry_state, as
    trace_function and setup_callee start it), where ssa_weak's paths start.
-   Distinct labels make the run's block the one whose definitions ssa_weak
-   counts, and well-formed blocks make the run's exit the last
-   instruction's successors that ssa_weak's paths follow (wf_function's
-   first and third conjuncts). *)
+   wf_function makes the run's block the one whose definitions ssa_weak
+   counts (distinct labels), its exit the last instruction's successors
+   that ssa_weak's paths follow (well-formed blocks), and each use a
+   single position in its block (distinct instruction ids). *)
 Theorem dyn_copy_root_agree:
-  ssa_weak f /\ fn_entry_state f s0 /\
-  ALL_DISTINCT (fn_labels f) /\ (!bb. MEM bb f.fn_blocks ==> bb_well_formed bb) /\
+  wf_function f /\ ssa_weak f /\ fn_entry_state f s0 /\
   MEM c (fn_insts f) /\ c.inst_opcode = ASSIGN /\
   c.inst_operands = [Var y] /\ c.inst_outputs = [x] /\
   k < LENGTH vs /\ EL k vs = (e,f,i,s) /\ MEM (Var x) i.inst_operands /\
