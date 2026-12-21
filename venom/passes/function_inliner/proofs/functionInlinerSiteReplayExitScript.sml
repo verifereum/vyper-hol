@@ -1238,7 +1238,7 @@ Proof
   simp[dead_result_rel_def] >> metis_tac[]
 QED
 
-Triviality inl_replay_base_finish:
+Theorem inl_replay_base_finish:
   inl_at_activation vs C a /\ ALL_DISTINCT (fn_labels a.ia_fn) /\
   active_inst a.ia_fn j a.ia_state /\ j.inst_opcode <> INVOKE /\
   step_inst_base j a.ia_state = r' /\
@@ -1262,7 +1262,7 @@ Proof
   simp[inl_target_result_def] >> qexists_tac `fuel` >> simp[]
 QED
 
-Triviality inl_replay_forward_source:
+Theorem inl_replay_forward_source:
   joint_segment C (JointConfig stk PG G tn fn inst s oms om hs h) w qe /\
   decoration_finish C r qe /\
   active_inst fn inst s /\ ALL_DISTINCT (fn_labels fn) /\
