@@ -8,7 +8,16 @@ Ancestors
   vyperState vyperValue valueEncodingProofs words list finite_map pred_set
   vyperEvalPreservesScopes vyperEvalScopesProgress vyperSubscriptOverlap allocLimits
 
-
+(* The semantic witness and horizon-dependent facts can come from
+   different instances of the same value post. *)
+Theorem vv_post_change_horizon:
+  vv_post H0 ctx func cenv cx e es sa sv s0 ee tv vv s /\
+  vv_post H ctx func cenv cx e es sa sv s0 ee tv' vv s ==>
+  vv_post H ctx func cenv cx e es sa sv s0 ee tv vv s
+Proof
+  rewrite_tac[vv_post_def] >> strip_tac >>
+  rpt conj_tac >> first_assum ACCEPT_TAC
+QED
 
 Theorem vv_detached_local_inst_idx[simp]:
   vv_detached_local cenv cx ty es v vv (s with vs_inst_idx := n) <=>
@@ -193,6 +202,37 @@ Proof
   Cases_on `cenv.ce_is_ctor` >> Cases_on `cenv.ce_imm_alloca` >>
   fs[immutable_holds_def] >>
   qexistsl_tac [`src`, `name`, `off`, `itv`, `iv`, `k`] >> gvs[WORD_ADD_0]
+QED
+
+Theorem vv_holds_read_frame:
+  vv_holds cenv cx ty tv vv es s /\
+  contract_storage u = contract_storage s /\
+  contract_transient u = contract_transient s /\
+  eval_operand (vv_operand vv) u = eval_operand (vv_operand vv) s /\
+  (vv_location vv = NONE \/ vv_location vv = SOME LocMemory ==>
+   u.vs_memory = s.vs_memory) /\
+  (cenv.ce_is_ctor /\ vv_location vv = SOME LocCode ==>
+   (!op. cenv.ce_imm_alloca = SOME op ==>
+      eval_operand op u = eval_operand op s) /\
+   (!base w tvt v.
+     (case cenv.ce_imm_alloca of NONE => SOME 0w | SOME op => eval_operand op s) = SOME base /\
+     eval_operand (vv_operand vv) s = SOME w /\
+     evaluate_type (get_tenv cx) ty = SOME tvt /\
+     read_result cx tv es = (INL v,es) /\
+     val_in_memory tvt v (w2n (base + w)) s.vs_memory ==>
+     val_in_memory tvt v (w2n (base + w)) u.vs_memory)) ==>
+  vv_holds cenv cx ty tv vv es u
+Proof
+  Cases_on `vv` >>
+  simp[vv_holds_def, vv_operand_def, vv_location_def, expr_val_rel_def] >>
+  rpt strip_tac >> gvs[storage_holds_def] >>
+  rename1 `p.ptr_location` >>
+  Cases_on `p.ptr_location` >> gvs[storage_holds_def] >>
+  qpat_x_assum `immutable_holds _ _ _ _ _ _ _` mp_tac >>
+  simp[immutable_holds_def] >>
+  rpt strip_tac >> qexistsl_tac [`src`,`name`,`off`,`itv`,`iv`,`k`] >>
+  simp[] >>
+  Cases_on `cenv.ce_imm_alloca` >> gvs[] >> metis_tac[]
 QED
 
 Theorem vv_at_alloc_mono_frame:
@@ -407,6 +447,35 @@ Proof
         disj1_tac >> qexistsl [`aid`, `b`, `sz`] >> simp[] >>
         metis_tac[]) >>
   metis_tac[]
+QED
+
+Theorem vv_post_after_read:
+  vv_post H ctx func cenv cx e es sa sm s0 ee tv vv s /\
+  expr_post H ctx func cenv cx e es sa sc s0 ee v op u /\
+  vv_holds cenv cx (post_value_type cenv e) tv vv ee u /\
+  eval_operand (vv_operand vv) u = eval_operand (vv_operand vv) s /\
+  EVERY (\op. eval_operand op u = eval_operand op s) (vv_refs vv) /\
+  (!aid entry. FLOOKUP s.vs_allocas aid = SOME entry ==>
+    FLOOKUP u.vs_allocas aid = SOME entry) /\
+  (!n b sz. local_region cenv ee.scopes u n b sz <=>
+            local_region cenv ee.scopes s n b sz) /\
+  (!id q sz w. FLOOKUP cenv.ce_vars id = SOME (PtrVar (Var q) sz) /\
+    lookup_var q s = SOME w ==> lookup_var q u = SOME w) ==>
+  vv_post H ctx func cenv cx e es sa sm s0 ee tv vv u
+Proof
+  strip_tac >>
+  qpat_x_assum `vv_post H _ _ _ _ _ _ _ _ _ _ _ _ _`
+    (strip_assume_tac o REWRITE_RULE [vv_post_def]) >>
+  qpat_x_assum `expr_post H _ _ _ _ _ _ _ _ _ _ _ _ _`
+    (strip_assume_tac o REWRITE_RULE [expr_post_def]) >>
+  simp[vv_post_def] >> rpt conj_tac
+  >- (irule vv_at_alloc_mono_frame >> qexistsl_tac [`s`,`sm`] >> simp[])
+  >- (irule vv_place_ptr_vars_frame >> qexists_tac `s` >> simp[] >>
+      first_assum ACCEPT_TAC)
+  >- (strip_tac >> irule vv_own_alloc_mono_frame >>
+      qexistsl_tac [`s`,`sm`] >> simp[])
+  >- (strip_tac >> Cases_on `vv` >> gvs[vv_operand_def]) >>
+  rpt strip_tac >> res_tac
 QED
 
 Theorem vv_post_alloc_mono_frame:

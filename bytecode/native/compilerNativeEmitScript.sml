@@ -418,7 +418,11 @@ val suite_fixtures = [
   ("memory-stores", [
     "a01_str_local_reassign", "a02_bytes_local_from_arg",
     "a09_local_array_from_storage", "a11_local_string_from_intcall",
-    "a12_local_dynarray_from_arg", "arr_dyn_lit_word", "arr_local_elem_assign",
+    "a12_local_dynarray_from_arg",
+    "append_immutable_to_memory", "append_immutable_to_storage",
+    "append_storage_to_memory", "append_storage_to_storage",
+    "append_transient_to_memory", "append_transient_to_storage",
+    "arr_dyn_lit_word", "arr_local_elem_assign",
     "b20_dynarr_lit", "c01_ctrl_str_local_decl", "c03_annassign_empty_dynarray",
     "c04_annassign_empty_bytes", "c05_assign_empty_builtin_string",
     "c06_assign_empty_storage_dynarray", "c07_annassign_str_same_len",

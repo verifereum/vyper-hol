@@ -12926,17 +12926,28 @@ Proof
   `shape_mode_stable static P` by
     simp[Abbr `P`, shape_stable_conj_mode, cenv_shape_ok_stable_mode,
          shape_stable_plain_operands_mode, stmt_shape_stable_plain_mode] >>
-  stmt_bind `\raw st. P st /\ plain_operand st raw` `raw`
+  stmt_bind `\vv st. P st /\ value_shape_ok st vv` `arg_vv`
     (irule shape_step_conseq_mode >> irule_at Any shape_step_frame_mode >>
-     irule_at Any lower_value_shape_mode >> qexists_tac `P` >> simp[Abbr `P`]) >>
-  stmt_sequence `\u st. plain_operand st raw /\
-     (cenv_shape_mode_ok static st cenv /\ plain_operand st r0)`
+     irule_at Any (cj 1 compile_expr_shape_mode) >> qexists_tac `P` >> simp[Abbr `P`]) >>
+  stmt_bind `\raw st. (P st /\ value_shape_ok st arg_vv) /\ plain_operand st raw` `raw`
+    (irule shape_step_frame_from_mode >> irule_at Any unwrap_value_shape_mode >>
+     qexists_tac `\st. P st /\ value_shape_ok st arg_vv` >>
+     simp[Abbr `P`, shape_stable_conj_mode, cenv_shape_ok_stable_mode,
+          shape_stable_plain_operands_mode, stmt_shape_stable_plain_mode,
+          value_shape_ok_stable_mode]) >>
+  qabbrev_tac `R = \st. cenv_shape_mode_ok static st cenv /\ plain_operand st r0 /\
+    value_shape_ok st arg_vv` >>
+  `shape_mode_stable static R` by
+    simp[Abbr `R`, cenv_shape_ok_stable_mode, stmt_shape_stable_plain_mode,
+         value_shape_ok_stable_mode, shape_stable_conj_mode] >>
+  stmt_sequence `\u st. plain_operand st raw /\ R st`
     (IF_CASES_TAC
      >- (shape_under_tac compile_recheck_target_shape_mode
-            `\st. plain_operand st raw /\ (cenv_shape_mode_ok static st cenv /\ plain_operand st r0)` >>
-         simp[Abbr `P`, shape_stable_conj_mode, stmt_shape_stable_plain_mode,
-              cenv_shape_ok_stable_mode]) >>
-     irule shape_step_return_mode >> simp[Abbr `P`]) >>
+            `\st. plain_operand st raw /\ R st` >>
+         simp[Abbr `P`, Abbr `R`, shape_stable_conj_mode,
+              stmt_shape_stable_plain_mode, cenv_shape_ok_stable_mode,
+              value_shape_ok_stable_mode]) >>
+     irule shape_step_return_mode >> simp[Abbr `P`, Abbr `R`]) >>
   stmt_bind `\staged st. plain_operand st staged /\ plain_operand st r0 /\
     cenv_shape_mode_ok static st cenv` `staged`
     (suspend "stage") >>
@@ -12951,15 +12962,18 @@ QED
 
 Resume compile_append_shape_mode[stage]:
   IF_CASES_TAC
-  >- (irule shape_step_return_mode >> simp[]) >>
-  stmt_bind `\buf st. plain_operand st buf.buf_operand /\
-       (plain_operand st raw /\ cenv_shape_mode_ok static st cenv /\ plain_operand st r0)` `buf`
-       (ho_match_mp_tac stmt_shape_frame_mode >> qexists_tac `\st. T` >>
-        simp[cenv_shape_ok_stable_mode, stmt_shape_stable_plain_mode, shape_stable_conj_mode,
-             compile_alloc_buffer_shape_mode]) >>
-     stmt_sequence `\u st. plain_operand st buf.buf_operand /\
-         plain_operand st r0 /\ cenv_shape_mode_ok static st cenv`
-       (suspend "store") >>
+  >- (irule shape_step_return_mode >> simp[Abbr `R`]) >>
+  stmt_bind `\buf st. plain_operand st buf.buf_operand /\ R st` `buf`
+    (ho_match_mp_tac stmt_shape_frame_mode >> qexists_tac `\st. T` >>
+     simp[compile_alloc_buffer_shape_mode]) >>
+  stmt_bind `\op st. plain_operand st op /\ (plain_operand st buf.buf_operand /\ R st)` `arg_op`
+    (irule shape_step_frame_from_mode >> irule_at Any unwrap_value_shape_mode >>
+     qexists_tac `\st. plain_operand st buf.buf_operand /\ R st` >>
+     simp[Abbr `R`, stmt_shape_stable_plain_mode, shape_stable_conj_mode,
+          cenv_shape_ok_stable_mode, value_shape_ok_stable_mode]) >>
+  stmt_sequence `\u st. plain_operand st buf.buf_operand /\
+      plain_operand st r0 /\ cenv_shape_mode_ok static st cenv`
+    (suspend "store") >>
   irule shape_step_return_mode >> simp[]
 QED
 Resume compile_append_shape_mode[store]:
@@ -12967,10 +12981,10 @@ Resume compile_append_shape_mode[store]:
   qexistsl_tac [`compiler_label`,
     `\st. (plain_operand st buf.buf_operand /\ plain_operand st r0 /\
             cenv_shape_mode_ok static st cenv) /\
-           (plain_operand st buf.buf_operand /\ plain_operand st raw)`,
+           (plain_operand st buf.buf_operand /\ plain_operand st arg_op)`,
     `\u st. (plain_operand st buf.buf_operand /\ plain_operand st r0 /\
              cenv_shape_mode_ok static st cenv) /\ T`] >>
-  rpt conj_tac >> TRY (simp[] >> NO_TAC) >>
+  rpt conj_tac >> TRY (simp[Abbr `R`] >> NO_TAC) >>
   ho_match_mp_tac shape_step_frame_mode >>
   simp[cenv_shape_ok_stable_mode, stmt_shape_stable_plain_mode, shape_stable_conj_mode,
        compile_store_memory_shape_mode]

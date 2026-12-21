@@ -113,7 +113,9 @@ Proof
   qpat_assum `run_blocks (SUC fuel) D fn' t = _` (fn th => PURE_REWRITE_TAC [th]) >>
   qpat_assum `gas_events_blocks (SUC fuel) C fn s = _` (fn th => PURE_REWRITE_TAC [th]) >>
   qpat_assum `gas_events_blocks (SUC fuel) D fn' t = _` (fn th => PURE_REWRITE_TAC [th]) >>
+  qpat_x_assum `keep2_result_rel fn fn' (exec_block fuel C bb u) (exec_block fuel D bb' v)` mp_tac >>
   Cases_on `exec_block fuel C bb u` >> Cases_on `exec_block fuel D bb' v` >>
+  simp_tac std_ss [keep2_result_rel_def] >> rpt disch_tac >>
   fs[keep2_result_rel_def,lift_result_def,Abbr `rest`,FILTER_APPEND] >>
   fs[] >>
   rename1 `exec_block fuel C bb u = OK us` >> rename1 `exec_block fuel D bb' v = OK vt` >>
