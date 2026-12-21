@@ -182,8 +182,20 @@ Proof
   drule ctorDeployMemoryRunPtrPrefixLoopSetupTheory.prefix_loop_guard_outputs >> simp[mk_inst_def] >> disch_tac >>
   `EVERY (\i. i.inst_opcode <> DALLOCA) (emitted_insts st st')` by
     simp[mk_inst_def] >>
-     drule_all (Q.INST [`ctx` |-> `ctx`, `t` |-> `raw`] ctor_checked_emitted_endpoint) >>
-     strip_tac >> simp[]) >>
+  `checked ==> gas_path_mem ctx func s 0
+     (OK (raw with vs_inst_idx := LENGTH st'.cs_current_insts)) /\
+     alloca_history func (raw with vs_inst_idx := LENGTH st'.cs_current_insts)` by
+    (strip_tac >>
+     qpat_assum `checked ==> _` (drule_then strip_assume_tac) >>
+     `run_inst_seq_mem_ok (emitted_insts st st') s` by
+       (irule ctor_checked_array_prefix_mem_ok >> metis_tac[]) >>
+     `EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode /\
+        i.inst_opcode <> ALLOCA /\ i.inst_opcode <> GAS) (emitted_insts st st')` by
+       simp[mk_inst_def, is_terminator_def] >>
+     `raw.vs_allocas = s.vs_allocas /\ raw.vs_current_bb = s.vs_current_bb` by
+       simp[Abbr `raw`, update_var_def] >>
+     drule_all (Q.INST [`t` |-> `raw`] ctor_checked_emitted_endpoint) >>
+     disch_then (qspec_then `ctx` strip_assume_tac) >> simp[]) >>
   qmatch_asmsub_abbrev_tac `ptr_safe_run F Ddead lo _ ctx func PG H qt _` >>
   `checked ==> !D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
      (OK (raw with vs_inst_idx := LENGTH st'.cs_current_insts),H,qt)` by
@@ -200,7 +212,14 @@ Proof
         simp[LET_THM, fragGasSeqPtrTheory.inst_seq_ptr_def, Abbr `H`, Abbr `qt`]) >>
      irule fragGasOriginPtrLoopTheory.emitted_origin_ptr_path >>
      (conj_tac >- first_assum ACCEPT_TAC) >>
-     qexists_tac `st` >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
+     qexists_tac `st` >> asm_simp_tac bool_ss [] >> rpt strip_tac >>
+     `MEM i (emitted_insts st st')` by
+       (qpat_assum `emitted_insts st st' = _` SUBST1_TAC >>
+        qpat_assum `(_:instruction list) = _ ++ _`
+          (mp_tac o Q.AP_TERM `MEM (i:instruction)`) >> simp[MEM_APPEND]) >>
+     qpat_assum `EVERY (\j. j.inst_opcode <> DALLOCA) (emitted_insts st st')`
+       (qspec_then `i` mp_tac o REWRITE_RULE[EVERY_MEM]) >>
+     simp[unitTransformDefsTheory.dalloca_no_wrap_def, memSafeRunTheory.dalloca_size_bound_def]) >>
   `raw.vs_fmp = s.vs_fmp /\ raw.vs_initial_fmp = s.vs_initial_fmp` by
     simp[Abbr `raw`,update_var_def] >>
   qexistsl [`raw with vs_inst_idx := LENGTH st'.cs_current_insts`,`H`,`qt`] >>
@@ -329,8 +348,8 @@ Proof
      `t.vs_current_bb = s.vs_current_bb` by metis_tac[] >>
      `EVERY (\i. i.inst_opcode <> DALLOCA) (emitted_insts st st')` by
          simp[mk_inst_def] >>
-     drule_all (Q.INST [`ctx` |-> `ctx`, `t` |-> `t`] ctor_checked_emitted_endpoint) >>
-     strip_tac >>
+     drule_all (Q.INST [`t` |-> `t`] ctor_checked_emitted_endpoint) >>
+     disch_then (qspec_then `ctx` strip_assume_tac) >>
      rpt conj_tac >- first_assum ACCEPT_TAC >- first_assum ACCEPT_TAC >>
      `EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode /\
        i.inst_opcode <> GAS) (emitted_insts st st')` by
@@ -340,7 +359,14 @@ Proof
        (qspec_then `Dchecked` assume_tac) >>
      irule fragGasOriginPtrLoopTheory.emitted_origin_ptr_path >>
      (conj_tac >- first_assum ACCEPT_TAC) >>
-     qexists_tac `st` >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
+     qexists_tac `st` >> asm_simp_tac bool_ss [] >> rpt strip_tac >>
+     `MEM i (emitted_insts st st')` by
+       (qpat_assum `emitted_insts st st' = _` SUBST1_TAC >>
+        qpat_assum `(_:instruction list) = _ ++ _`
+          (mp_tac o Q.AP_TERM `MEM (i:instruction)`) >> simp[MEM_APPEND]) >>
+     qpat_assum `EVERY (\j. j.inst_opcode <> DALLOCA) (emitted_insts st st')`
+       (qspec_then `i` mp_tac o REWRITE_RULE[EVERY_MEM]) >>
+     simp[unitTransformDefsTheory.dalloca_no_wrap_def, memSafeRunTheory.dalloca_size_bound_def]) >>
   qexistsl [`t with vs_inst_idx := LENGTH st'.cs_current_insts`,`H`,`qt`] >>
   asm_simp_tac bool_ss [] >>
   conj_tac >-
@@ -447,10 +473,12 @@ Proof
        simp[mk_inst_def,is_terminator_def] >>
      `ctx_has_dalloca ctx ==> !pre i post u.
         emitted_insts st st' = pre ++ i::post /\ run_inst_seq pre s = OK u ==>
-        unitTransformDefs$dalloca_no_wrap i u` by
+        unitTransformDefs$dalloca_no_wrap i u /\
+        (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i u)` by
        (`EVERY (\i. i.inst_opcode <> DALLOCA) (emitted_insts st st')` by
           simp[mk_inst_def] >>
-        rpt strip_tac >> fs[EVERY_APPEND, memSafeRunTheory.dalloca_no_wrap_non_dalloca]) >>
+        rpt strip_tac >> fs[EVERY_APPEND, unitTransformDefsTheory.dalloca_no_wrap_def,
+                            memSafeRunTheory.dalloca_size_bound_def]) >>
      qx_gen_tac `Dchecked` >> gen_tac >>
      qpat_assum `!K. inst_seq_ptr F K lo ctx func PG G tn _ s H qt`
        (qspec_then `Dchecked` assume_tac) >>
