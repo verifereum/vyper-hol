@@ -13,7 +13,10 @@ Ancestors
   venomWf venomInst venomExecProps unitShapeDefs irSupply
   passSharedDefs livenessTransferProofs makeSsaCurrentCleanupShape
   makeSsaOriginCleanup o1MakeSsaFormats simplifyCfgStruct cfgTransformProps
-  list pred_set rich_list
+  makeSsaPresortBlockShape makeSsaPresortShape makeSsaOrderDecodeWindow
+  makeSsaCurrentLockstepShape venomExecProofs venomInstructionPositionProps
+  list pred_set rich_list passSharedProps venomInstIdsProps o1MakeSsaStructuralShape
+  allocaRemapSSA makeSsaCurrentRestore fmpRestoreEraseProps
 
 Definition o2_fn_row_def:
   o2_fn_row (k : num) fn <=>
@@ -800,4 +803,211 @@ Proof
   irule (Q.INST [`out` |-> `out`] mssa_ordered_window_slices) >>
   qexistsl_tac [`A`,`H`,`bb`,`eb`,`enabled`,`events`,`fn`,`h`,`renamed`,`s`,`s'`] >>
   simp[Abbr `out`]
+QED
+
+Theorem position_filter_relation:
+  !R (P:'a -> bool) (Q:'b -> bool) xs ys.
+    LIST_REL R xs ys /\ (!x y. R x y ==> (P x <=> Q y)) ==>
+    LIST_REL R (FILTER P xs) (FILTER Q ys)
+Proof
+  rpt gen_tac >> strip_tac >>
+  qpat_x_assum `LIST_REL _ _ _` mp_tac >> map_every qid_spec_tac [`ys`, `xs`] >>
+  Induct >> Cases_on `ys` >> simp[] >>
+  rpt strip_tac >> rename1 `R x y` >>
+  `P x <=> Q y` by metis_tac[] >> Cases_on `Q y` >> fs[]
+QED
+
+val mssa_ordinary = ``\i:instruction. ~is_pseudo i.inst_opcode``;
+val mssa_same_slot = ``\x y:instruction. x.inst_opcode = y.inst_opcode /\ x.inst_id = y.inst_id``;
+
+Theorem mssa_sorted_block_slots:
+  current_structural_certificate s fn fn0 s' A H events /\ wf_function fn /\
+  lookup_block h fn.fn_blocks = SOME old ==>
+  ?pre tail out.
+    lookup_block h (MAP make_ssa_order_block fn0.fn_blocks) = SOME out /\
+    out.bb_instructions = pre ++ tail /\
+    EVERY (\i. is_pseudo i.inst_opcode \/ MEM i.inst_opcode [ASSIGN; NOP]) pre /\
+    LIST_REL ^mssa_same_slot (FILTER ^mssa_ordinary old.bb_instructions) tail
+Proof
+  strip_tac >>
+  drule_all make_ssa_presort_block_shape >> strip_tac >>
+  rename1 `lookup_block h fn0.fn_blocks = SOME mid` >>
+  `bb_well_formed mid` by
+    (drule current_structural_certificate_blocks_well_formed >>
+     fs[wf_function_def,EVERY_MEM] >> metis_tac[lookup_block_MEM]) >>
+  qabbrev_tac `xs = old.bb_instructions` >>
+  qabbrev_tac `ys = mid.bb_instructions` >>
+  qabbrev_tac `p = phi_prefix_length xs` >>
+  qabbrev_tac `q = p + (LENGTH ys - LENGTH xs)` >>
+  `p <= LENGTH xs` by simp[Abbr `p`,phi_prefix_length_le] >>
+  `q <= LENGTH ys` by (simp[Abbr `q`] >> decide_tac) >>
+  `LIST_REL ^mssa_same_slot (DROP p xs) (DROP q ys)` by
+    (simp[LIST_REL_EL_EQN,LENGTH_DROP] >> conj_tac
+     >- (fs[Abbr `q`] >> decide_tac) >>
+     rpt strip_tac >>
+     `n + p < LENGTH xs /\ n + q < LENGTH ys` by
+       (fs[Abbr `q`] >> decide_tac) >>
+     qpat_x_assum `!k. _ ==> _ /\ _ /\ _` (qspec_then `n+p` mp_tac) >>
+     simp[EL_DROP] >> strip_tac >>
+     `n + q = n + p + (LENGTH ys - LENGTH xs)` by (fs[Abbr `q`] >> decide_tac) >>
+     fs[]) >>
+  `FILTER ^mssa_ordinary (TAKE p xs) = []` by
+    (simp[FILTER_EQ_NIL,EVERY_EL,EL_TAKE,LENGTH_TAKE_EQ,Abbr `p`] >>
+     metis_tac[phi_prefix_length_el_phi,EVAL ``is_pseudo PHI``]) >>
+  `EVERY (\i. is_pseudo i.inst_opcode \/ MEM i.inst_opcode [ASSIGN; NOP]) (TAKE q ys)` by
+    (simp[EVERY_EL,EL_TAKE,LENGTH_TAKE_EQ] >> rpt strip_tac >>
+     Cases_on `n < phi_prefix_length ys`
+     >- (disj1_tac >> metis_tac[phi_prefix_length_el_phi,EVAL ``is_pseudo PHI``]) >>
+     fs[Abbr `q`]) >>
+  qexistsl_tac [`FILTER (\i. is_pseudo i.inst_opcode) ys ++ FILTER ^mssa_ordinary (TAKE q ys)`,
+                `FILTER ^mssa_ordinary (DROP q ys)`, `make_ssa_order_block mid`] >>
+  `lookup_block h (MAP make_ssa_order_block fn0.fn_blocks) = SOME (make_ssa_order_block mid)` by
+    metis_tac[lookup_block_map_relation,make_ssa_order_block_label] >>
+  drule make_ssa_order_two_filters >> fs[] >> strip_tac >>
+  conj_tac
+  >- (once_rewrite_tac[GSYM APPEND_ASSOC] >> simp[GSYM FILTER_APPEND_DISTRIB,TAKE_DROP]) >>
+  conj_tac >- fs[EVERY_MEM,MEM_FILTER] >>
+  `FILTER ^mssa_ordinary xs = FILTER ^mssa_ordinary (DROP p xs)` by
+    (`TAKE p xs ++ DROP p xs = xs` by simp[] >>
+     pop_assum (mp_tac o AP_TERM ``FILTER ^mssa_ordinary``) >>
+     simp[FILTER_APPEND_DISTRIB]) >>
+  ASM_REWRITE_TAC[] >> irule position_filter_relation >> simp[]
+QED
+
+
+val mssa_slot = ``\pre xs i. LENGTH (pre:instruction list) +
+    LENGTH (FILTER ^mssa_ordinary (TAKE i xs))``;
+
+Theorem mssa_sorted_block_slot_indices:
+  out.bb_instructions = pre ++ tail /\
+  LIST_REL ^mssa_same_slot (FILTER ^mssa_ordinary old.bb_instructions) tail ==>
+  (!i. i < LENGTH old.bb_instructions /\ ^mssa_ordinary (EL i old.bb_instructions) ==>
+       ^mssa_slot pre old.bb_instructions i < LENGTH out.bb_instructions /\
+       ^mssa_same_slot (EL i old.bb_instructions)
+         (EL (^mssa_slot pre old.bb_instructions i) out.bb_instructions)) /\
+  (!j. LENGTH pre <= j /\ j < LENGTH out.bb_instructions ==>
+       ?i. i < LENGTH old.bb_instructions /\ ^mssa_ordinary (EL i old.bb_instructions) /\
+           j = ^mssa_slot pre old.bb_instructions i /\
+           ^mssa_same_slot (EL i old.bb_instructions) (EL j out.bb_instructions))
+Proof
+  simp[LIST_REL_EL_EQN,EL_APPEND_EQN] >> strip_tac >> conj_tac
+  >- (gen_tac >> strip_tac >>
+      mp_tac (Q.ISPECL [`old.bb_instructions`,`^mssa_ordinary`,`i:num`] filter_take_lt) >>
+      mp_tac (Q.ISPECL [`old.bb_instructions`,`^mssa_ordinary`,`i:num`] filter_take_el) >>
+      simp[] >> metis_tac[]) >>
+  rpt strip_tac >>
+  `j - LENGTH (pre:instruction list) < LENGTH (FILTER ^mssa_ordinary old.bb_instructions)` by decide_tac >>
+  mp_tac (Q.ISPECL [`^mssa_ordinary`,`old.bb_instructions`,`j - LENGTH (pre:instruction list)`]
+            mssa_filter_cut_back) >> simp[] >> strip_tac >>
+  qexists_tac `i` >> simp[] >>
+  `j = LENGTH (pre:instruction list) + (j - LENGTH pre)` by decide_tac >>
+  metis_tac[]
+QED
+
+Theorem mssa_run_block_slots:
+  wf_function fn /\ all_reachable fn /\ entry_block fn = SOME eb /\
+  ir_supply_covers_fn s fn /\ ir_supply_inst_ok s /\
+  make_ssa_current_fn s fn = (g,s') /\ lookup_block h fn.fn_blocks = SOME old ==>
+  ?pre tail out. lookup_block h g.fn_blocks = SOME out /\
+    out.bb_instructions = pre ++ tail /\
+    EVERY (\i. is_pseudo i.inst_opcode \/ MEM i.inst_opcode [ASSIGN; NOP]) pre /\
+    LIST_REL ^mssa_same_slot (FILTER ^mssa_ordinary old.bb_instructions) tail
+Proof
+  strip_tac >> drule_all make_ssa_presort_named_certificate >> strip_tac >>
+  drule_all mssa_sorted_block_slots >> strip_tac >>
+  qexistsl_tac [`pre`,`tail`,`out`] >> simp[]
+QED
+
+
+Triviality mssa_ordinary_operand_map:
+  wf_function fn /\ MEM src (fn_insts fn) /\ ^mssa_same_slot src dst /\
+  ~MEM dst.inst_opcode [PHI; ASSIGN; NOP] /\ mssa_inst_origin orig fn dst ==>
+  MAP orig dst.inst_outputs = src.inst_outputs /\
+  MAP (\op. case op of Var u => Var (orig u) | _ => op) dst.inst_operands =
+    src.inst_operands
+Proof
+  simp[mssa_inst_origin_def] >> strip_tac >>
+  `src = inst` by metis_tac[wf_function_def,fn_inst_ids_distinct_inj] >> simp[]
+QED
+
+Theorem mssa_restore_slot_endpoints:
+  make_ssa_precondition fn /\ wf_function fn /\ fn_inst_wf fn /\
+  first_block_no_preds fn /\ first_block_no_phi fn /\
+  ir_supply_covers_fn s fn /\ ir_supply_inst_ok s /\
+  make_ssa_current_fn s fn = (g,s') /\ pre_fmp_syntax_ok fn /\
+  MEM b0 fn.fn_blocks /\ MEM bk fn.fn_blocks /\ MEM b0' g.fn_blocks /\ MEM bk' g.fn_blocks /\
+  a < LENGTH b0.bb_instructions /\ r < LENGTH bk.bb_instructions /\
+  a' < LENGTH b0'.bb_instructions /\ r' < LENGTH bk'.bb_instructions /\
+  ^mssa_same_slot (EL a b0.bb_instructions) (EL a' b0'.bb_instructions) /\
+  ^mssa_same_slot (EL r bk.bb_instructions) (EL r' bk'.bb_instructions) /\
+  (EL a b0.bb_instructions).inst_opcode = DALLOCA /\
+  (EL a b0.bb_instructions).inst_outputs = [v] /\
+  (EL r bk.bb_instructions).inst_opcode = SETFMP /\
+  (EL r bk.bb_instructions).inst_operands = [Var v] ==>
+  ?n. (EL r' bk'.bb_instructions).inst_operands = [Var n] /\
+      (EL a' b0'.bb_instructions).inst_outputs = [n]
+Proof
+  strip_tac >>
+  qabbrev_tac `a0 = EL a b0.bb_instructions` >>
+  qabbrev_tac `r0 = EL r bk.bb_instructions` >>
+  qabbrev_tac `a1 = EL a' b0'.bb_instructions` >>
+  qabbrev_tac `r1 = EL r' bk'.bb_instructions` >>
+  `MEM a0 (fn_insts fn) /\ MEM r0 (fn_insts fn) /\
+   MEM a1 (fn_insts g) /\ MEM r1 (fn_insts g)` by
+    (unabbrev_all_tac >> metis_tac[EL_MEM,mem_fn_insts_intro]) >>
+  drule_all mssa_origin >> strip_tac >>
+  `mssa_inst_origin orig fn a1 /\ mssa_inst_origin orig fn r1` by simp[] >>
+  mp_tac (Q.INST [`src` |-> `r0`, `dst` |-> `r1`, `orig` |-> `orig`]
+    mssa_ordinary_operand_map) >> RULE_ASSUM_TAC BETA_RULE >>
+  `r1.inst_opcode = SETFMP /\ a1.inst_opcode = DALLOCA /\ a0.inst_id = a1.inst_id` by metis_tac[] >>
+  simp[] >> strip_tac >>
+  `?n. r1.inst_operands = [Var n] /\ orig n = v` by
+    (Cases_on `r1.inst_operands` >> gvs[] >> rename1 `r1.inst_operands = [op]` >>
+     Cases_on `op` >> fs[]) >>
+  `MEM (Var n) r1.inst_operands` by simp[] >>
+  drule_all make_ssa_current_fn_restore_alloc >> strip_tac >>
+  `mssa_inst_origin orig fn d` by simp[] >>
+  `?src. MEM src (fn_insts fn) /\ d.inst_id = src.inst_id /\
+         MAP orig d.inst_outputs = src.inst_outputs` by
+    (qpat_x_assum `mssa_inst_origin orig fn d` (mp_tac o REWRITE_RULE [mssa_inst_origin_def]) >> simp[] >>
+     metis_tac[]) >>
+  `MEM v src.inst_outputs` by (qpat_assum `MAP orig d.inst_outputs = src.inst_outputs` (SUBST1_TAC o SYM) >>
+     simp[MEM_MAP] >> qexists_tac `n` >> simp[]) >>
+  mp_tac (Q.INST [`i` |-> `r0`] pre_fmp_syntax_ok_restore) >> simp[] >> strip_tac >>
+  `src = a0` by
+    (Cases_on `op` >> gvs[] >>
+     qpat_assum `FILTER _ (fn_insts fn) = [_]` (mp_tac o AP_TERM ``MEM (src:instruction)``) >>
+     qpat_assum `FILTER _ (fn_insts fn) = [_]` (mp_tac o AP_TERM ``MEM (a0:instruction)``) >>
+     simp[MEM_FILTER] >> metis_tac[]) >>
+  `fn_inst_ids_distinct g` by metis_tac[make_ssa_current_fn_wf_function,wf_function_def] >>
+  `d = a1` by metis_tac[fn_inst_ids_distinct_inj] >>
+  mp_tac (Q.INST [`src` |-> `a0`, `dst` |-> `a1`, `orig` |-> `orig`]
+    mssa_ordinary_operand_map) >> simp[] >> strip_tac >>
+  fs[]
+QED
+
+
+Theorem mssa_restore_source_cursor:
+  wf_function fn /\ all_reachable fn /\ entry_block fn = SOME eb /\
+  ir_supply_covers_fn s fn /\ ir_supply_inst_ok s /\
+  make_ssa_current_fn s fn = (g,s') /\
+  lookup_block h g.fn_blocks = SOME out /\ j < LENGTH out.bb_instructions /\
+  (EL j out.bb_instructions).inst_opcode = SETFMP ==>
+  ?old i pre tail.
+    lookup_block h fn.fn_blocks = SOME old /\
+    out.bb_instructions = pre ++ tail /\
+    LIST_REL ^mssa_same_slot (FILTER ^mssa_ordinary old.bb_instructions) tail /\
+    i < LENGTH old.bb_instructions /\ j = ^mssa_slot pre old.bb_instructions i /\
+    (EL i old.bb_instructions).inst_opcode = SETFMP /\
+    (EL i old.bb_instructions).inst_id = (EL j out.bb_instructions).inst_id
+Proof
+  strip_tac >> drule_all make_ssa_current_fn_lookup_block_rev >> strip_tac >>
+  drule_all mssa_run_block_slots >> strip_tac >> gvs[] >>
+  `LENGTH (pre:instruction list) <= j` by
+    (CCONTR_TAC >> `j < LENGTH (pre:instruction list)` by decide_tac >>
+     fs[EL_APPEND_EQN,EVERY_EL] >>
+     qpat_x_assum `!n. n < LENGTH pre ==> _` (qspec_then `j` mp_tac) >> simp[is_pseudo_def]) >>
+  drule_all mssa_sorted_block_slot_indices >> strip_tac >>
+  qpat_x_assum `!j. _ ==> _` (qspec_then `j` mp_tac) >> simp[] >>
+  rpt strip_tac >> qexistsl_tac [`i`,`pre`,`tail`] >> simp[]
 QED
