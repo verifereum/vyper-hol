@@ -19,6 +19,11 @@ Ancestors
   functionInlinerSiteRun
   functionInlinerSiteShape
   functionInlinerSiteStep
+  o2FunctionInlinerContract o2UnitShapeProps o2PassContract o1PassContract
+  unitShapeDefs venomWf venomInst venomExecSemantics venomState codegenRel
+  functionInlinerSiteRel o1LowerDloadOccurrence ptrDiscipline list
+  functionInlinerSiteReplayAdvanceCode functionInlinerSiteLayout
+  functionInlinerDefs frameExecutionPrefix lowerDloadPtrRawReachable contextActiveInstProps
 
 (* Owed support. Diagnostic only. *)
 Theorem inl_call_operand_clean_at:
@@ -225,7 +230,77 @@ Proof
   cheat
 QED
 
-(* Owed support. Diagnostic only. *)
+Theorem inl_offset_source_label:
+  inliner_shape_ok_at shape C /\ MEM fn (reachable_ctx C).ctx_functions /\
+  MEM i (fn_insts fn) /\ i.inst_opcode = OFFSET /\ inst_wf i /\
+  MEM (Label lbl) i.inst_operands ==> ~MEM lbl (fn_labels fn)
+Proof
+  strip_tac >> Cases_on `shape`
+  >- (fs[inliner_shape_ok_at_def] >>
+      drule_all_then strip_assume_tac inliner_reachable_fn_shape >>
+      fs[o1_fn_shape_def, fn_shape_ok_def, EVERY_MEM] >>
+      `inst_shape_ok i` by metis_tac[] >> fs[inst_shape_ok_def]) >>
+  qpat_assum `inliner_shape_ok_at ShapeO2 C` (assume_tac o REWRITE_RULE
+    [inliner_shape_ok_at_def, LET_THM, o1_ctx_shape_at_def]) >>
+  `fn_shape_ok_at ShapeO2 fn` by
+    (fs[o1_fn_shape_at_def, EVERY_MEM] >> metis_tac[]) >>
+  Cases_on `reserved_label lbl`
+  >- (fs[fn_shape_ok_at_components, fn_labels_def, EVERY_MEM, MEM_MAP] >>
+      metis_tac[]) >>
+  drule_all inst_wf_offset_shape >> strip_tac >>
+  `fn_data_label_operand i lbl` by fs[fn_data_label_operand_def] >>
+  fs[inliner_shape_ok_at_def, LET_THM] >> metis_tac[]
+QED
+
+Theorem inl_offset_operands:
+  i.inst_opcode = OFFSET /\ inst_wf i /\
+  (!l. MEM (Label l) i.inst_operands ==> ~MEM l (fn_labels f.if_fn)) /\
+  (j.inst_operands = i.inst_operands \/
+   j.inst_operands = MAP (clone_operand prefix (fn_labels f.if_fn)) i.inst_operands) ==>
+  j.inst_operands = i.inst_operands
+Proof
+  strip_tac >> simp[] >>
+  drule inl_clone_unrenamed_label_operands >>
+  disch_then (qspec_then `prefix` assume_tac) >>
+  drule_all inst_wf_offset_shape >> strip_tac >> fs[inl_map_operand_def]
+QED
+
+Theorem inl_offset_site_operands:
+  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok_at shape C /\
+  inl_site_frame_position site f fs a /\ inl_at_activation vs C' a /\
+  wf_function f.if_fn /\ active_inst f.if_fn i f.if_state /\
+  i.inst_opcode = OFFSET /\ inst_wf i ==>
+  a.ia_inst.inst_operands = i.inst_operands
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  `i.inst_opcode <> PHI /\ i.inst_opcode <> INVOKE /\
+    ~is_param_opcode i.inst_opcode /\ i.inst_opcode <> RET /\ i.inst_opcode <> RETFMP` by
+    simp[is_param_opcode_def] >>
+  Cases_on `fs`
+  >- (drule_all_then SUBST1_TAC inl_site_replay_retained_code >> simp[]) >>
+  `wf_function a.ia_fn` by metis_tac[inl_site_position_wf] >>
+  `active_inst a.ia_fn a.ia_inst a.ia_state` by
+    metis_tac[inl_at_activation_def, execution_prefix_active] >>
+  `!l. MEM (Label l) i.inst_operands ==> ~MEM l (fn_labels f.if_fn)` by
+    (gen_tac >> disch_tac >> mp_tac (Q.INST [`fn` |-> `f.if_fn`, `lbl` |-> `l`]
+       (SPEC_ALL inl_offset_source_label)) >>
+     fs[inl_site_frame_position_def, inl_site_layout_def, LET_THM] >>
+     metis_tac[active_inst_mem_fn_insts]) >>
+  qpat_assum `active_inst f.if_fn i f.if_state`
+    (mp_then Any mp_tac active_inst_block_lookup) >> fs[wf_function_def] >> strip_tac >>
+  fs[inl_site_frame_position_def, inl_clone_pc_def] >>
+  qpat_assum `f.if_fn = site.site_callee` (fn eq =>
+    qpat_assum `lookup_block _ f.if_fn.fn_blocks = SOME _`
+      (assume_tac o ONCE_REWRITE_RULE [eq])) >>
+  qpat_assum `a.ia_fn = site.site_target` (RULE_ASSUM_TAC o ONCE_REWRITE_RULE o single) >>
+  drule_all_then strip_assume_tac inl_site_layout_clone_inst >>
+  qpat_assum `active_inst site.site_target a.ia_inst a.ia_state`
+    (mp_then Any mp_tac active_inst_block_lookup) >> simp[] >> strip_tac >>
+  mp_tac (Q.INST [`prefix` |-> `site.site_prefix`, `j` |-> `a.ia_inst`]
+    (SPEC_ALL inl_offset_operands)) >>
+  fs[inline_inst_fields_def, clone_instruction_def]
+QED
+
 Theorem inl_offset_step:
   inl_R lo D tn sites dyn ids (f::rest) t /\ f.if_tvar = tn.t_var /\
   i.inst_opcode = OFFSET /\ j.inst_opcode = OFFSET /\ inst_wf i /\
@@ -236,7 +311,20 @@ Theorem inl_offset_step:
     step_inst_base j t = OK tp /\
     inl_effect_result lo D tn sites dyn ids f rest HP PG i (OK sp) (OK tp)
 Proof
-  cheat
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  drule_all inst_wf_offset_shape >> strip_tac >>
+  drule_then (assume_tac o CONJUNCT2) inl_R_vars_labels >>
+  fs[inl_effect_outputs_def] >>
+  Cases_on `FLOOKUP t.vs_labels lbl`
+  >- gvs[step_inst_base_opcode_eqs, exec_pure2_def, eval_operand_def] >>
+  simp[step_inst_base_opcode_eqs, exec_pure2_def, eval_operand_def, AllCaseEqs()] >>
+  gvs[step_inst_base_opcode_eqs, exec_pure2_def, eval_operand_def] >>
+  simp[inl_effect_result_def, LET_THM] >>
+  irule inl_R_write_result >>
+  simp[source_memory_write_ranges_def, occurrence_out_def, out_prov_def,
+       out_taint_def, inl_value_agree_bounded_def, inl_value_agree_def,
+       word_agree_except_def] >>
+  metis_tac[]
 QED
 
 (* Owed support. Diagnostic only. *)

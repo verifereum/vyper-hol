@@ -1380,9 +1380,18 @@ Proof
            >- (qexists_tac `P` >> first_assum ACCEPT_TAC) >> simp[]) >>
          disch_then ACCEPT_TAC) >>
      conj_tac >| [ALL_TAC, fs[MEM]] >>
+     Cases_on `i.inst_opcode = OFFSET`
+     >- (qpat_assum `inl_site_boundary_projected _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
+           (strip_assume_tac o PURE_REWRITE_RULE [inl_site_boundary_projected_def]) >>
+         `f.if_state = s /\ wf_function f.if_fn /\ active_inst f.if_fn i f.if_state` by
+           fs[inl_frame_projection_def] >>
+         `a.ia_inst.inst_operands = i.inst_operands` by
+           (drule_all inl_offset_site_operands >> simp[]) >>
+         mp_tac (Q.INST [`ids` |-> `inl_site_clone_ids site`, `tn` |-> `tn with t_var := f.if_tvar`,
+           `t` |-> `a.ia_state`, `j` |-> `a.ia_inst`, `rest` |-> `fs`] (SPEC_ALL inl_offset_step)) >>
+         simp[inl_R_var_taint] >> strip_tac >> gvs[]) >>
      mp_tac (SPEC_ALL inl_first_cut_scalar_effect_at) >>
      impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
-       Cases_on `i.inst_opcode = OFFSET` >- simp[] >>
        mp_tac (Q.SPEC `i.inst_opcode` (GEN_ALL inl_fit_ordinary_opcode_cases)) >>
        impl_tac >- fs[MEM] >> fs[MEM] >> metis_tac[]) >>
      disch_then ACCEPT_TAC) >>
@@ -9014,6 +9023,26 @@ Proof
        (ACCEPT_TAC o SIMP_RULE bool_ss [joint_config_case_def] o BETA_RULE)) >>
      simp_tac bool_ss []) >>
   drule_all_then strip_assume_tac inl_boundary_source_shape_at >>
+  Cases_on `i.inst_opcode = OFFSET`
+  >- (`vs.vs_vars = FEMPTY /\ ~is_param_opcode i.inst_opcode /\
+        ~MEM i.inst_opcode [JMP;JNZ;PHI;INVOKE;RET;RETFMP]` by
+        fs[o1_run_state_ok_def, o1_initial_state_ok_def, is_param_opcode_def] >>
+      drule_all_then strip_assume_tac inl_first_cut_mapped_value_inst_at >>
+      qpat_assum `inl_site_boundary_projected _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
+        (strip_assume_tac o PURE_REWRITE_RULE [inl_site_boundary_projected_def]) >>
+      `f.if_state = s /\ wf_function f.if_fn /\ active_inst f.if_fn i f.if_state` by
+        fs[inl_frame_projection_def] >>
+      drule_all_then assume_tac inl_offset_site_operands >>
+      drule_then strip_assume_tac raw_reachable_members >> drule_then assume_tac raw_reachable_active >>
+      mp_tac (Q.INST [`C` |-> `C'`, `p` |-> `cq`, `root` |-> `troot`, `root'` |-> `actual_root`,
+        `hist` |-> `target`, `marks` |-> `tmarks`, `marks'` |-> `marks`, `q` |-> `next`, `i` |-> `a.ia_inst`]
+        (SPEC_ALL inl_boundary_recorded_value_step)) >>
+      impl_tac >- fs[] >> strip_tac >>
+      mp_tac (Q.INST [`ids` |-> `inl_site_clone_ids site`, `tn` |-> `tn with t_var := f.if_tvar`,
+        `t` |-> `a.ia_state`, `j` |-> `a.ia_inst`, `rest` |-> `fs`] (SPEC_ALL inl_offset_step)) >>
+      simp[inl_R_var_taint] >> impl_tac >- (disj2_tac >> qexists_tac `post` >> gvs[]) >> strip_tac >>
+      irule inl_boundary_ordinary_progress >> simp[is_terminator_def, step_inst_non_invoke] >>
+      goal_assum (drule_at Any)) >>
   drule_then (qx_choosel_then [`pol`,`foot`] (MAP_EVERY assume_tac o CONJUNCTS))
     inliner_ptr_row_at_code_pred >>
   `EVERY (inliner_code_pred row_shape pol) C.ctx_functions` by fs[EVERY_MEM] >>
