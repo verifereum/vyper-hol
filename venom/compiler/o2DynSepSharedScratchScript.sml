@@ -2,7 +2,9 @@ Theory o2DynSepSharedScratch
 Ancestors
   o2DynSepTransport o2DynRootsDefs o2LateRow o2PtrRow decodeAbortDefs
   loadElimDefs pointerConfinedDefs codegenRel contextCodegenRel venomExecSemantics
-  venomInst venomState finite_map list o1FrameLockstep memLocDefs
+  loadElimFrameVisits o2RootOccurrence assignElimMap venomWfProps
+  venomWf venomExecProofs venomInstructionPositionProps
+  venomInst venomState finite_map list rich_list arithmetic o1FrameLockstep memLocDefs
 
 (* Scratch, statements only: the shared pieces S1-S4 of rows 39-52 and the
    supplier of row 43. *)
@@ -200,12 +202,125 @@ Proof
   qexists_tac `ops` >> metis_tac[]
 QED
 
+Theorem dyn_path_use_available[local]:
+  wf_function f /\ ssa_form f /\ fn_defs_reach_uses f /\
+  MEM b f.fn_blocks /\ fn_reachable f b.bb_label /\
+  MEM i b.bb_instructions /\ i.inst_opcode <> PHI /\ MEM (Var x) i.inst_operands ==>
+  def_available_at f b (SOME i) x
+Proof
+  strip_tac >> irule def_on_all_paths_available >> simp[] >>
+  qpat_x_assum `fn_defs_reach_uses f` (mp_tac o REWRITE_RULE [fn_defs_reach_uses_def]) >>
+  disch_then (qspecl_then [`b`,`i`] mp_tac) >> simp[]
+QED
+
+Theorem dyn_path_known_writer[local]:
+  wf_function f /\ ssa_form f /\ MEM b f.fn_blocks /\ MEM u f.fn_blocks /\
+  j < LENGTH b.bb_instructions /\ k < LENGTH u.bb_instructions /\
+  MEM x (EL j b.bb_instructions).inst_outputs /\
+  def_available_at f u (SOME (EL k u.bb_instructions)) x ==>
+  fn_dominates f b.bb_label u.bb_label /\ (b = u ==> j < k)
+Proof
+  strip_tac >>
+  mp_tac (Q.INST [`fn` |-> `f`, `db` |-> `b`, `di` |-> `EL j b.bb_instructions`,
+    `bb` |-> `u`, `v` |-> `x`, `point` |-> `SOME (EL k u.bb_instructions)`]
+    assign_elim_available_writer) >> simp[EL_MEM] >> strip_tac >>
+  simp[] >> strip_tac >> gvs[] >>
+  rename1 `EL ix u.bb_instructions = EL j u.bb_instructions` >>
+  rename1 `EL ux u.bb_instructions = EL k u.bb_instructions` >>
+  `fn_inst_ids_distinct f /\ ix < LENGTH u.bb_instructions` by
+    (fs[wf_function_def] >> decide_tac) >>
+  `ix = j /\ ux = k` by metis_tac[fn_inst_ids_distinct_position_unique] >>
+  decide_tac
+QED
+
+Theorem dyn_path_dominating_interval[local]:
+  is_fn_path f labels /\ r <= q /\ q < LENGTH labels /\
+  fn_dominates f (EL r labels) c /\ fn_dominates f c (EL q labels) ==>
+  ?h. r <= h /\ h <= q /\ EL h labels = c
+Proof
+  strip_tac >>
+  Cases_on `EL r labels = c` >- (qexists_tac `r` >> simp[]) >>
+  `SUC q <= LENGTH labels` by decide_tac >>
+  `r < LENGTH (TAKE (SUC q) labels)` by simp[LENGTH_TAKE] >>
+  qabbrev_tac `tail = DROP r (TAKE (SUC q) labels)` >>
+  `tail = EL r labels :: DROP (SUC r) (TAKE (SUC q) labels)` by
+    (simp[Abbr`tail`] >> drule DROP_EL_CONS >> simp[EL_TAKE, ADD1]) >>
+  `is_fn_path f tail /\ LAST tail = EL q labels` by
+    (qpat_x_assum `tail = _::_` kall_tac >>
+     simp[Abbr`tail`, le_path_drop, is_fn_path_take] >>
+     `LENGTH (DROP r (TAKE (SUC q) labels)) = SUC (q - r)` by
+       (simp[LENGTH_TAKE] >> decide_tac) >>
+     `DROP r (TAKE (SUC q) labels) <> []` by
+       (strip_tac >> gvs[]) >>
+     `q - r + r = q` by decide_tac >>
+     simp[LAST_EL, EL_DROP, EL_TAKE]) >>
+  `MEM c tail` by
+    (qpat_x_assum `tail = _::_` SUBST_ALL_TAC >>
+     irule le_dominating_separator >> metis_tac[]) >>
+  qpat_x_assum `tail = _::_` kall_tac >>
+  `LENGTH (TAKE (SUC q) labels) = SUC q` by simp[LENGTH_TAKE] >>
+  fs[Abbr`tail`, MEM_EL] >>
+  `n + r <= q /\ n + r < SUC q /\ n + r < LENGTH labels` by decide_tac >>
+  qexists_tac `n + r` >> fs[EL_DROP, EL_TAKE]
+QED
+
+Theorem dyn_copy_between_writes[local]:
+  wf_function f /\ ssa_form f /\ fn_defs_reach_uses f /\
+  EVERY (\b. MEM b f.fn_blocks) bs /\
+  labels = MAP (\b. b.bb_label) bs /\ is_fn_path f labels /\
+  fn_entry_label f = SOME (HD labels) /\
+  r <= q /\ q < LENGTH bs /\ yb = EL r bs /\ ub = EL q bs /\
+  a < LENGTH yb.bb_instructions /\ k < LENGTH ub.bb_instructions /\
+  MEM y (EL a yb.bb_instructions).inst_outputs /\
+  MEM cb f.fn_blocks /\ j < LENGTH cb.bb_instructions /\
+  c = EL j cb.bb_instructions /\ c.inst_opcode = ASSIGN /\
+  c.inst_operands = [Var y] /\ c.inst_outputs = [x] /\
+  (EL k ub.bb_instructions).inst_opcode <> PHI /\
+  MEM (Var x) (EL k ub.bb_instructions).inst_operands ==>
+  ?h. r <= h /\ h <= q /\ EL h bs = cb /\
+      (h = r ==> a < j) /\ (h = q ==> j < k)
+Proof
+  strip_tac >>
+  `r < LENGTH bs /\ q < LENGTH labels` by (simp[] >> decide_tac) >>
+  `MEM yb f.fn_blocks /\ MEM ub f.fn_blocks` by fs[EVERY_EL] >>
+  `fn_reachable f ub.bb_label` by
+    (drule_all is_fn_path_prefix_at >> strip_tac >>
+     mp_tac (Q.SPECL [`f`,`TAKE (SUC q) labels`] is_fn_path_rtc) >>
+     fs[fn_reachable_def, EL_MAP]) >>
+  `def_available_at f ub (SOME (EL k ub.bb_instructions)) x` by
+    (irule dyn_path_use_available >> simp[EL_MEM]) >>
+  `fn_dominates f cb.bb_label ub.bb_label /\ (cb = ub ==> j < k)` by
+    (irule dyn_path_known_writer >> simp[] >> qexists_tac `x` >>
+     metis_tac[MEM]) >>
+  `def_available_at f cb (SOME c) y` by
+    (irule dyn_path_use_available >> simp[EL_MEM] >>
+     metis_tac[fn_dominates_dom_reachable]) >>
+  `fn_dominates f yb.bb_label cb.bb_label /\ (yb = cb ==> a < j)` by
+    (irule dyn_path_known_writer >> simp[] >> qexists_tac `y` >> metis_tac[]) >>
+  `EL r labels = yb.bb_label /\ EL q labels = ub.bb_label` by fs[EL_MAP] >>
+  `?h. r <= h /\ h <= q /\ EL h labels = cb.bb_label` by
+    (irule dyn_path_dominating_interval >> metis_tac[]) >>
+  pop_assum strip_assume_tac >>
+  `h < LENGTH bs` by decide_tac >>
+  `EL h bs = cb` by
+    (irule same_label_same_block >> conj_tac
+     >- (qpat_x_assum `EL h labels = _` mp_tac >> simp[EL_MAP]) >>
+     qexists_tac `f` >> fs[EVERY_EL]) >>
+  qexists_tac `h` >> simp[] >> metis_tac[]
+QED
+
 (* Copy elimination (AssignElim) under dyn_kept: a fixed substitution
    relation fails env_corr where the target variable is defined before the
    eliminated source copy, so the eliminated variable is free and the
-   source run supplies that it carries the root of what it copied. *)
+   source run supplies that it carries the root of what it copied.  The
+   frame's run starts at the function's entry (fn_entry_state, as
+   trace_function and setup_callee start it), where ssa_weak's paths start.
+   wf_function makes the run's block the one whose definitions ssa_weak
+   counts (distinct labels), its exit the last instruction's successors
+   that ssa_weak's paths follow (well-formed blocks), and each use a
+   single position in its block (distinct instruction ids). *)
 Theorem dyn_copy_root_agree:
-  ssa_weak f /\
+  wf_function f /\ ssa_weak f /\ fn_entry_state f s0 /\
   MEM c (fn_insts f) /\ c.inst_opcode = ASSIGN /\
   c.inst_operands = [Var y] /\ c.inst_outputs = [x] /\
   k < LENGTH vs /\ EL k vs = (e,f,i,s) /\ MEM (Var x) i.inst_operands /\
