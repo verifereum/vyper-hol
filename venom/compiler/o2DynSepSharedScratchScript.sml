@@ -7,7 +7,7 @@ Ancestors
   venomWf venomExecProofs venomInstructionPositionProps
   venomInst venomState finite_map list rich_list arithmetic o1FrameLockstep memLocDefs
   o1PassLift assignElimExec assignElimReach assignElimStep assignElimStructure
-  o2AssignElimAnchor o2AssignElimWindow o2AssignElimCopyRun o2AssignElimStop
+  o2AssignElimAnchor o2AssignElimWindow o2AssignElimCopyRun o2AssignElimStop o2AssignElimRevert
   venomInstructionLookup venomFnInstsProofs irSupply passSharedDefs stateEquiv
 
 (* Scratch, statements only: the shared pieces S1-S4 of rows 39-52 and the
@@ -939,7 +939,7 @@ QED
 
 (* Statement only: nothing reads toward a run at a revert-forward visit. *)
 Theorem ae_revert_forward_shift:
-  wf_function f /\ wf_ssa f /\ fn_inst_wf f /\
+  wf_function f /\ wf_ssa f /\ fn_inst_wf f /\ fn_entry_state f s0 /\
   f' = assign_elim_function f /\
   lookup_block s.vs_current_bb f.fn_blocks = SOME bb /\
   lookup_block s.vs_current_bb f'.fn_blocks = SOME tb /\
@@ -947,12 +947,45 @@ Theorem ae_revert_forward_shift:
   DROP t.vs_inst_idx tb.bb_instructions =
     FLAT (MAP (assign_elim_inst (phi_used_vars f) (assign_elim_copies f))
       (DROP s.vs_inst_idx bb.bb_instructions)) /\
-  get_instruction bb s.vs_inst_idx = SOME i /\
+  get_instruction bb s.vs_inst_idx = SOME i /\ frame_reach C f s0 i s /\
   ~is_forwardable_assign (phi_used_vars f) i /\
   in_revert_forward f s ==>
   in_revert_forward f' t
 Proof
-  cheat
+  strip_tac >> qpat_x_assum `f' = _` SUBST_ALL_TAC >>
+  `ssa_form f /\ fn_defs_reach_uses f` by metis_tac[wf_ssa_def,wf_ssa_defs_reach_uses] >>
+  `MEM bb f.fn_blocks /\ bb.bb_label = s.vs_current_bb` by
+    metis_tac[lookup_block_MEM,lookup_block_label] >>
+  `fn_reachable f bb.bb_label` by metis_tac[assign_elim_frame_direct_copy] >>
+  `tb.bb_instructions = MAP (subst_operands_map (assign_elim_copies f))
+      (FILTER (\i. ~ae_deleted f i) bb.bb_instructions)` by
+    (`MEM tb (assign_elim_function f).fn_blocks /\ tb.bb_label = s.vs_current_bb` by
+       metis_tac[lookup_block_MEM,lookup_block_label] >>
+     qpat_x_assum `MEM tb _` (strip_assume_tac o REWRITE_RULE [pin_block_mem]) >>
+     `bb' = bb` by (gvs[] >> metis_tac[same_label_same_block]) >>
+     gvs[] >> metis_tac[ae_block_filter]) >>
+  `s.vs_inst_idx < LENGTH bb.bb_instructions /\ EL s.vs_inst_idx bb.bb_instructions = i` by
+    fs[get_instruction_def] >>
+  `DROP s.vs_inst_idx bb.bb_instructions = i :: DROP (SUC s.vs_inst_idx) bb.bb_instructions` by
+    metis_tac[DROP_CONS_EL] >>
+  `?j. get_instruction tb t.vs_inst_idx = SOME j /\ j.inst_id = i.inst_id` by
+    (`DROP t.vs_inst_idx tb.bb_instructions =
+        (if i.inst_opcode = PHI then i else subst_operands_map (assign_elim_copies f) i) ::
+        FLAT (MAP (assign_elim_inst (phi_used_vars f) (assign_elim_copies f))
+          (DROP (SUC s.vs_inst_idx) bb.bb_instructions))` by
+       (qpat_x_assum `DROP t.vs_inst_idx tb.bb_instructions = _` mp_tac >>
+        Cases_on `i.inst_opcode = PHI` >> simp[assign_elim_inst_def]) >>
+     drule get_instruction_drop >> metis_tac[pin_kept_fields]) >>
+  `t.vs_inst_idx < LENGTH tb.bb_instructions /\ EL t.vs_inst_idx tb.bb_instructions = j` by
+    fs[get_instruction_def] >>
+  mp_tac (Q.INST [`fn` |-> `f`, `bb` |-> `bb`, `bb'` |-> `tb`,
+    `k` |-> `s.vs_inst_idx`, `n` |-> `t.vs_inst_idx`] ae_stop_position) >>
+  impl_tac >- metis_tac[] >> strip_tac >>
+  `revert_forward_at bb s.vs_inst_idx` by
+    (qpat_x_assum `in_revert_forward f s` mp_tac >> simp[in_revert_forward_def]) >>
+  simp[in_revert_forward_def] >>
+  mp_tac (Q.INST [`fn` |-> `f`, `bb` |-> `bb`, `bb'` |-> `tb`, `k` |-> `s.vs_inst_idx`]
+    ae_revert_forward_at) >> simp[]
 QED
 
 (* The pair at shifted positions, S2's analogue, at V = dyn_kept of the
