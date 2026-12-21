@@ -10,6 +10,7 @@ Ancestors
   o2AssignElimAnchor o2AssignElimWindow o2AssignElimCopyRun o2AssignElimStop o2AssignElimRevert
   venomInstructionLookup venomFnInstsProofs irSupply passSharedDefs stateEquiv stateEquivProps
   o2Keep2Access o2PtrRowBase o2UnitShapeDefs o1ContractSue execEquivParamProps blockPrefixEquiv
+  branchOptCorrectness
 
 (* Scratch, statements only: the shared pieces S1-S4 of rows 39-52 and the
    supplier of row 43. *)
@@ -2428,12 +2429,102 @@ Proof
   fs[] >> metis_tac[execEquivProofsTheory.state_equiv_inst_idx,state_equiv_def]
 QED
 
+val bo_tail_visit_map_term = ``
+  !mask f g b c s t i j kept Rt Rs p d e fuel C.
+    bo_block_states mask f g b c s t /\
+    (!i v. MEM i b.bb_instructions /\ MEM (Var v) i.inst_operands ==> v IN kept) /\
+    phi_prefix_length b.bb_instructions = phi_prefix_length c.bb_instructions /\
+    TAKE (phi_prefix_length b.bb_instructions) b.bb_instructions =
+      TAKE (phi_prefix_length c.bb_instructions) c.bb_instructions /\
+    i.inst_opcode = JNZ /\ j.inst_opcode = JNZ /\
+    i.inst_outputs = [] /\ j.inst_outputs = [] /\
+    DROP s.vs_inst_idx b.bb_instructions = [i] /\
+    (DROP t.vs_inst_idx c.bb_instructions = [j] \/
+     ?iz tmp. DROP t.vs_inst_idx c.bb_instructions = [iz;j] /\
+       iz.inst_opcode = ISZERO /\ iz.inst_outputs = [tmp] /\ tmp NOTIN kept) ==>
+    bo_end_map (dyn_kept kept) Rt Rs (frame_visits p (trace_block p d fuel C f b s))
+      (frame_visits p (trace_block p e fuel C g c t))
+``
+
+Triviality bo_jnz_visit:
+  i.inst_opcode = JNZ /\ get_instruction b s.vs_inst_idx = SOME i ==>
+  frame_visits p (trace_block p d fuel C f b s) = [((p,d,i.inst_id),f,i,s)]
+Proof
+  strip_tac >>
+  drule_then (qspecl_then [`p`,`fuel`,`f`,`d`,`C`] SUBST1_TAC)
+    o2FmpHandoffDynTraceTheory.fmp_dyn_trace_block >>
+  Cases_on `step_inst fuel C i s` >> simp[is_terminator_def]
+QED
+
+Triviality bo_iszero_jnz_pair:
+  i.inst_opcode = JNZ /\ i.inst_outputs = [] /\
+  iz.inst_opcode = ISZERO /\ iz.inst_outputs = [tmp] /\ tmp NOTIN kept ==>
+  visit_pair_roots_ok (dyn_kept kept) Rt Rs (e,g,iz,t) (d,f,i,s)
+Proof
+  strip_tac >>
+  simp[visit_pair_roots_ok_def,dyn_alloc_site_def,mem_read_ops_def,mem_write_ops_def,
+    gen_derived_root_def,env_corr_def,FLOOKUP_set_prov] >>
+  metis_tac[]
+QED
+
+Theorem bo_tail_visit_map:
+  ^bo_tail_visit_map_term
+Proof
+  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS o BETA_RULE) >>
+  `s.vs_inst_idx = t.vs_inst_idx /\ s.vs_prev_bb = t.vs_prev_bb` by fs[state_equiv_def] >>
+  `!a. visit_gap_ok (dyn_kept kept) [] ((p,e,a.inst_id),g,a,t) [] ((p,d,i.inst_id),f,i,s)` by
+    (rpt gen_tac >> irule (BETA_RULE bo_empty_gap) >> simp[] >> first_assum ACCEPT_TAC) >>
+  imp_res_tac get_instruction_drop >>
+  qpat_x_assum `DROP t.vs_inst_idx _ = _ \/ _` strip_assume_tac
+  >- (imp_res_tac get_instruction_drop >>
+      mp_tac bo_jnz_visit >>
+      mp_tac (Q.INST [`b` |-> `c`,`s` |-> `t`,`i` |-> `j`,
+        `d` |-> `e`,`f` |-> `g`] bo_jnz_visit) >> asm_simp_tac bool_ss [] >>
+      disch_then SUBST1_TAC >> disch_then SUBST1_TAC >>
+      irule (BETA_RULE bo_end_map_single) >>
+      simp[bo_jnz_pair,visit_stutter_ok_def,dyn_alloc_site_def,mem_read_ops_def,mem_write_ops_def]) >>
+  imp_res_tac get_instruction_drop >>
+  `get_instruction c (SUC t.vs_inst_idx) = SOME j` by metis_tac[get_instruction_drop] >>
+  mp_tac (Q.INST [`bb` |-> `b`,`tb` |-> `c`] bo_inserted_jnz_visits) >> asm_simp_tac bool_ss [] >>
+  disch_then (map_every SUBST1_TAC o CONJUNCTS) >>
+  Cases_on `step_inst fuel C iz t` >> simp_tac bool_ss [exec_result_case_def]
+  >- (rename1 `step_inst fuel C iz t = OK u` >>
+      `phi_prefix_length c.bb_instructions <= t.vs_inst_idx` by
+        (irule blockPrefixEquivTheory.phi_prefix_length_non_phi >> fs[get_instruction_def,AllCaseEqs()]) >>
+      `u.vs_current_bb = t.vs_current_bb` by
+        (drule venomInstPropsTheory.step_preserves_control_flow >> simp[is_terminator_def]) >>
+      `~block_entry_visit g (u with vs_inst_idx := SUC t.vs_inst_idx)` by
+        (simp[block_entry_visit_def] >> decide_tac) >>
+      `dyn_visit_map_V (dyn_kept kept) Rt Rs [((p,d,i.inst_id),f,i,s)]
+        [((p,e,iz.inst_id),g,iz,t); ((p,e,j.inst_id),g,j,u with vs_inst_idx := SUC t.vs_inst_idx)]
+        ($= 0) (K 0)` by
+        (irule (BETA_RULE bo_inserted_jnz_visit_map) >> asm_simp_tac bool_ss [] >> simp[]) >>
+      qexistsl_tac [`($= 0)`,`K 0`] >>
+      simp[]) >>
+  irule (BETA_RULE bo_end_map_single) >>
+  simp[bo_iszero_jnz_pair,visit_stutter_ok_def,dyn_alloc_site_def,mem_read_ops_def,mem_write_ops_def]
+QED
+
+val bo_function_visit_map_term = ``
+  !fuel C f g s t mask Rt Rs p d e.
+    wf_ssa f /\ wf_function f /\ fn_inst_wf f /\
+    EVERY (\i. i.inst_opcode <> DRET) (fn_insts f) /\
+    DISJOINT mask (set (fn_ir_vars f)) /\
+    LIST_REL (bo_block_rewrite f mask) f.fn_blocks g.fn_blocks /\
+    boundary_state f (bo_iszero_fact f) s /\ state_equiv mask s t ==>
+    bo_end_map (dyn_kept (set (fn_ir_vars f))) Rt Rs
+      (frame_visits p (trace_blocks p d fuel C f s))
+      (frame_visits p (trace_blocks p e fuel C g t))
+``
+
 val _ = List.app
   (fn (name, tm) =>
      if null (free_vars tm) andalso type_of tm = Type.bool then
        print (name ^ ": typechecked, 0 free variables\n")
      else raise Fail (name ^ ": expected a closed Boolean statement"))
   [
+    ("bo_tail_visit_map", bo_tail_visit_map_term),
+    ("bo_function_visit_map", bo_function_visit_map_term),
     ("ae_frame_trace_align", ae_frame_trace_align_term),
     ("ae_fold_root_sim", ae_fold_root_sim_term),
     ("ae_dyn_sep_guard", ``
