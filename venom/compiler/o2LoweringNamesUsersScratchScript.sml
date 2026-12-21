@@ -1,9 +1,10 @@
 Theory o2LoweringNamesUsersScratch
 Ancestors
   loweringShapeProps loweringShapeDefs loweringStateRelDefs compileUnit
-  functionInlinerRestoreContract pointerClosure
+  functionInlinerRestoreContract pointerClosure extendRestoreGeometry
+  loweringCallBudgetHistory venomExecProofs venomWf
   compileEnv context emitHelper emitHelperProps venomInst
-  list rich_list pred_set relation
+  list rich_list pred_set relation arithmetic
 
 Theorem restore_loop_counter_excluded:
   root NOTIN counters /\
@@ -95,6 +96,190 @@ Proof
   `!p q. p NOTIN live /\ RTC (inl_restore_unwritten_edge fn v) p q ==> q NOTIN live` by
     (ho_match_mp_tac RTC_lifts_invariants >> metis_tac[]) >>
   res_tac >> metis_tac[]
+QED
+
+Theorem restore_redefined_in_single_entry_regions:
+  (!v. v IN roots ==> ?region entry write_idx entry_bb writer.
+    lookup_block entry fn.fn_blocks = SOME entry_bb /\
+    get_instruction entry_bb write_idx = SOME writer /\
+    MEM v writer.inst_outputs /\
+    (!lbl k bb i. lookup_block lbl fn.fn_blocks = SOME bb /\
+      get_instruction bb k = SOME i /\ MEM (Var v) i.inst_operands ==>
+      lbl IN region /\ (lbl = entry ==> write_idx < k) /\
+      (lbl = closing.bb_label ==> k <= r)) /\
+    (!lbl k bb i dst. lookup_block lbl fn.fn_blocks = SOME bb /\
+      get_instruction bb k = SOME i /\ is_terminator i.inst_opcode /\
+      MEM dst (extend_window_targets i) /\ dst IN region /\ dst <> entry ==>
+      lbl IN region /\ (lbl = entry ==> write_idx < k) /\
+      (lbl = closing.bb_label ==> k <= r))) ==>
+  inl_restore_redefined_before_use fn closing r roots
+Proof
+  strip_tac >> irule restore_redefined_from_live_positions >>
+  rpt strip_tac >> first_x_assum drule >> strip_tac >>
+  qexists_tac `\(lbl,k). lbl IN region /\ (lbl = entry ==> write_idx < k) /\
+                        (lbl = closing.bb_label ==> k <= r)` >>
+  simp[IN_DEF, pairTheory.FORALL_PROD] >> reverse conj_tac
+  >- metis_tac[IN_DEF] >>
+  simp[inl_restore_unwritten_edge_def, PULL_EXISTS] >>
+  rpt gen_tac >> strip_tac >> rename1 `get_instruction bb k = SOME inst` >>
+  Cases_on `is_terminator inst.inst_opcode` >> gvs[]
+  >- metis_tac[IN_DEF] >>
+  rename1 `lookup_block lbl fn.fn_blocks = SOME bb` >>
+  Cases_on `lbl = entry` >> gvs[]
+  >- (Cases_on `entry = closing.bb_label` >> gvs[] >>
+      `write_idx <> k` by metis_tac[optionTheory.SOME_11] >> decide_tac) >>
+  Cases_on `lbl = closing.bb_label` >> gvs[] >> decide_tac
+QED
+
+Theorem word_copy_loop_body_defines_local_operands:
+  compile_word_copy_loop_base src dst count_op LocMemory LocCode ctor imm st = (out,st') ==>
+  ?loop_bb head entry. st'.cs_blocks = loop_bb::head::entry::st.cs_blocks /\
+    !j v i. get_instruction loop_bb j = SOME i /\ MEM (Var v) i.inst_operands /\
+      Var v <> src /\ Var v <> dst /\ imm <> SOME (Var v) /\
+      v <> STRING #"%" (toString st.cs_next_var) ==>
+      ?k writer. k < j /\ get_instruction loop_bb k = SOME writer /\
+        MEM v writer.inst_outputs
+Proof
+  Cases_on `ctor` >> Cases_on `imm` >>
+  simp[compile_word_copy_loop_base_def, word_scale_def, compile_ptr_load_def,
+       compile_ptr_store_def, compile_imm_store_word_def, emit_op_def,
+       emit_inst_def, emit_void_def, fresh_label_def, fresh_var_def, fresh_id_def,
+       comp_bind_def, comp_ignore_bind_def, comp_return_def, emit_def, new_block_def] >>
+  strip_tac >> gvs[get_instruction_def, mk_inst_def] >>
+  rpt strip_tac >> rename1 `j < _` >>
+  `j = 0 \/ j = 1 \/ j = 2 \/ j = 3 \/ j = 4 \/ j = 5 \/
+   j = 6 \/ j = 7 \/ j = 8 \/ j = 9` by decide_tac >>
+  gvs[] >> CONV_TAC (REDEPTH_CONV (numLib.BOUNDED_EXISTS_CONV ALL_CONV)) >> simp[]
+QED
+
+Theorem restore_redefined_for_block_local_operands:
+  (!v. v IN roots ==> ?loop_bb.
+    lookup_block loop_bb.bb_label fn.fn_blocks = SOME loop_bb /\
+    loop_bb.bb_label <> closing.bb_label /\
+    (!lbl k bb i. lookup_block lbl fn.fn_blocks = SOME bb /\
+      get_instruction bb k = SOME i /\ MEM (Var v) i.inst_operands ==>
+      lbl = loop_bb.bb_label /\ ?j writer. j < k /\
+        get_instruction loop_bb j = SOME writer /\ MEM v writer.inst_outputs)) ==>
+  inl_restore_redefined_before_use fn closing r roots
+Proof
+  strip_tac >> irule restore_redefined_from_live_positions >>
+  rpt strip_tac >> first_x_assum drule >> strip_tac >>
+  qexists_tac `\(lbl,k). lbl = loop_bb.bb_label /\
+    ?j writer. j < k /\ get_instruction loop_bb j = SOME writer /\
+      MEM v writer.inst_outputs` >>
+  gvs[IN_DEF, pairTheory.FORALL_PROD] >> reverse conj_tac
+  >- metis_tac[] >>
+  simp[inl_restore_unwritten_edge_def, PULL_EXISTS] >>
+  rpt strip_tac >> rename1 `get_instruction bb k = SOME i` >>
+  Cases_on `is_terminator i.inst_opcode` >> gvs[IN_DEF] >>
+  `j <> k` by metis_tac[optionTheory.SOME_11] >>
+  goal_assum (drule_at Any) >> goal_assum (drule_at Any) >> decide_tac
+QED
+
+Theorem restore_redefined_for_word_copy_body:
+  compile_word_copy_loop_base src dst count_op LocMemory LocCode ctor imm st = (out,st') /\
+  st'.cs_blocks = loop_bb::blocks /\
+  lookup_block loop_bb.bb_label fn.fn_blocks = SOME loop_bb /\
+  loop_bb.bb_label <> closing.bb_label /\
+  (!v. v IN roots ==> Var v <> src /\ Var v <> dst /\ imm <> SOME (Var v) /\
+      v <> STRING #"%" (toString st.cs_next_var)) /\
+  (!lbl k bb i v. lookup_block lbl fn.fn_blocks = SOME bb /\
+    get_instruction bb k = SOME i /\ v IN roots /\ MEM (Var v) i.inst_operands ==>
+    lbl = loop_bb.bb_label) ==>
+  inl_restore_redefined_before_use fn closing r roots
+Proof
+  strip_tac >> drule word_copy_loop_body_defines_local_operands >> strip_tac >> gvs[] >>
+  irule restore_redefined_for_block_local_operands >> rpt strip_tac >>
+  qexists_tac `loop_bb` >> simp[] >> rpt strip_tac >>
+  `lbl = loop_bb.bb_label` by metis_tac[] >> gvs[] >>
+  metis_tac[]
+QED
+
+Triviality restore_window_prefix_targets:
+  EVERY (\i. EVERY (\l. l NOTIN targets) (extend_window_targets i)) (TAKE a code) /\
+  k < a /\ k < LENGTH code ==>
+  !dst. MEM dst (extend_window_targets (EL k code)) ==> dst NOTIN targets
+Proof
+  simp[EVERY_EL, LENGTH_TAKE_EQ, EL_TAKE] >> rpt strip_tac >>
+  first_x_assum (qspec_then `k` mp_tac) >>
+  impl_tac >- (IF_CASES_TAC >> decide_tac) >>
+  metis_tac[MEM_EL]
+QED
+
+Triviality restore_window_incoming:
+  extend_restore_ok bbs opening a mids closing r /\ opening <> closing /\
+ MEM bb bbs /\ k < LENGTH bb.bb_instructions /\
+ MEM dst (extend_window_targets (EL k bb.bb_instructions)) /\
+ dst IN closing.bb_label INSERT set (MAP (\b. b.bb_label) mids) ==>
+  (bb = opening /\ a < k) \/ (MEM bb mids /\ bb <> closing /\ bb <> opening)
+Proof
+  strip_tac >>
+  qpat_x_assum `extend_restore_ok _ _ _ _ _ _` mp_tac >>
+  simp[extend_restore_ok_def, LET_THM] >> strip_tac >>
+  Cases_on `bb = opening`
+  >- (`a < k` suffices_by simp[] >> spose_not_then assume_tac >>
+      `extend_window_targets (EL a bb.bb_instructions) = []` by
+        (qpat_x_assum `bb = opening` SUBST1_TAC >> simp[extend_window_targets_def]) >>
+      `k <> a` by metis_tac[MEM] >>
+      `k < a` by decide_tac >>
+      qpat_x_assum `bb = opening` SUBST_ALL_TAC >>
+      mp_tac (Q.INST [`targets` |-> `closing.bb_label INSERT
+        set (MAP (\bb. bb.bb_label) mids)`, `code` |-> `opening.bb_instructions`,
+        `a` |-> `a`, `k` |-> `k`] restore_window_prefix_targets) >>
+      gvs[] >> metis_tac[]) >>
+  `~MEM closing mids` by
+    (fs[EVERY_MEM, MEM_FLAT, MEM_MAP] >> metis_tac[EL_MEM]) >>
+  `MEM bb mids` suffices_by metis_tac[] >>
+  spose_not_then assume_tac >>
+  qpat_x_assum `!blk. _ ==> EVERY _ blk.bb_instructions`
+    (qspec_then `bb` mp_tac) >>
+  qpat_x_assum `dst IN _` mp_tac >>
+  simp[EVERY_MEM, EXISTS_MEM] >> metis_tac[EL_MEM]
+QED
+
+Theorem restore_window_root_redefined:
+  wf_function fn /\ extend_restore_ok fn.fn_blocks opening a mids closing r /\
+ (EL a opening.bb_instructions).inst_outputs = [root] /\
+ (!lbl k bb i. lookup_block lbl fn.fn_blocks = SOME bb /\
+   get_instruction bb k = SOME i /\ MEM (Var root) i.inst_operands ==>
+    (bb = closing /\ k = r) \/ inl_restore_inside opening a mids closing r bb k) ==>
+  inl_restore_redefined_before_use fn closing r {root}
+Proof
+  strip_tac >>
+  `MEM opening fn.fn_blocks /\ MEM closing fn.fn_blocks /\
+  EVERY (\bb. MEM bb fn.fn_blocks) mids /\ a < LENGTH opening.bb_instructions /\
+  (opening = closing ==> mids = [] /\ a < r) /\
+  (opening <> closing ==> opening.bb_label <> closing.bb_label /\ ~MEM opening mids)` by
+    (fs[extend_restore_ok_def, LET_THM, MEM_MAP] >> metis_tac[]) >>
+  irule restore_redefined_in_single_entry_regions >> simp[] >>
+  qexistsl_tac [`opening.bb_label INSERT closing.bb_label INSERT
+                  set (MAP (\b. b.bb_label) mids)`,
+                `opening.bb_label`, `a`, `opening`, `EL a opening.bb_instructions`] >>
+  simp[venomExecProofsTheory.wf_lookup_block, get_instruction_def] >>
+  `!lbl bb. lookup_block lbl fn.fn_blocks = SOME bb ==>
+     MEM bb fn.fn_blocks /\ bb.bb_label = lbl` by
+    metis_tac[venomExecProofsTheory.lookup_block_MEM, venomExecProofsTheory.lookup_block_label] >>
+  `!bb. MEM bb fn.fn_blocks ==>
+      (bb.bb_label = opening.bb_label <=> bb = opening) /\
+     (bb.bb_label = closing.bb_label <=> bb = closing)` by
+    metis_tac[venomExecProofsTheory.same_label_same_block] >>
+  `opening <> closing ==> ~MEM closing mids` by
+    (strip_tac >> fs[extend_restore_ok_def, LET_THM, EVERY_MEM, MEM_FLAT, MEM_MAP] >>
+     metis_tac[EL_MEM]) >>
+  conj_tac
+  >- (rpt strip_tac >>
+      `MEM bb fn.fn_blocks /\ bb.bb_label = lbl` by metis_tac[] >>
+      `bb = closing /\ k = r \/ inl_restore_inside opening a mids closing r bb k` by
+        (first_x_assum irule >>
+         simp[get_instruction_def] >> metis_tac[]) >>
+      Cases_on `opening = closing` >> gvs[inl_restore_inside_def, MEM_MAP]
+      >- (disj2_tac >> disj2_tac >> qexists_tac `bb` >> metis_tac[]) >>
+      metis_tac[LESS_IMP_LESS_OR_EQ]) >>
+  Cases_on `opening = closing` >> gvs[] >>
+  rpt gen_tac >> strip_tac >>
+  `MEM bb fn.fn_blocks /\ bb.bb_label = lbl` by metis_tac[] >>
+  `dst IN closing.bb_label INSERT set (MAP (\b. b.bb_label) mids)` by simp[] >>
+  drule_all restore_window_incoming >> strip_tac >> gvs[MEM_MAP] >> metis_tac[]
 QED
 
 (* Unit statements to discharge after the loop case.
