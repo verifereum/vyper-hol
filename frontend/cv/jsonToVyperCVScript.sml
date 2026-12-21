@@ -11,8 +11,8 @@ val () = cv_auto_trans fold_constant_initializer_def;
 val () = cv_auto_trans translate_getter_base_def;
 val () = cv_auto_trans translate_var_mutability_def;
 
-val translate_toplevel_compute = save_thm ("translate_toplevel_compute",
-  PURE_REWRITE_RULE [GSYM translate_expr_list_map] translate_toplevel_def);
+val translate_toplevel_compute =
+  PURE_REWRITE_RULE [GSYM translate_expr_list_map] translate_toplevel_def;
 val () = cv_auto_trans translate_toplevel_compute;
 
 (* The module traversals' MAP over toplevels, as first-order recursion. *)
@@ -56,11 +56,11 @@ Proof
   ONCE_REWRITE_TAC [json_expr_names_pre_def] >> rw[] >> gvs[]
 QED
 
-val translate_module_compute = save_thm ("translate_module_compute",
-  PURE_REWRITE_RULE [GSYM translate_toplevels_implementation] translate_module_def);
+val translate_module_compute =
+  PURE_REWRITE_RULE [GSYM translate_toplevels_implementation] translate_module_def;
 val () = cv_auto_trans translate_module_compute;
-val translate_imported_module_compute = save_thm ("translate_imported_module_compute",
-  PURE_REWRITE_RULE [GSYM translate_toplevels_map] translate_imported_module_def);
+val translate_imported_module_compute =
+  PURE_REWRITE_RULE [GSYM translate_toplevels_map] translate_imported_module_def;
 val () = cv_auto_trans translate_imported_module_compute;
 val () = cv_auto_trans translate_imported_modules_def;
 
