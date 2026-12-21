@@ -870,6 +870,106 @@ Overload dyn_visit_map_V = ``\V R0' R0 us ws St m.
     ~(case EL k us of (e,f,i,s) => dyn_alloc_site i s = NONE) ==>
     ?h. h < LENGTH ws /\ ~St h /\ m h = k)``
 
+Triviality dyn_visit_sim_roots_append:
+  dyn_visit_sim_roots V R0' R0 St1 m us xs /\ dyn_visit_sim_roots V (FOLDL visit_step R0' xs) (FOLDL visit_step R0 us) St2 n vs ys /\
+  (!j. j < LENGTH ys /\ ~St2 j /\ (!h. h < j ==> St2 h) /\
+    (!h. h < LENGTH xs ==> St1 h) ==>
+    visit_gap_ok V (xs ++ TAKE j ys) (EL j ys)
+      (us ++ TAKE (n j) vs) (EL (n j) vs)) /\
+  (!i j. i < LENGTH xs /\ j < LENGTH ys /\ ~St1 i /\ ~St2 j /\
+    (!h. i < h /\ h < LENGTH xs ==> St1 h) /\ (!h. h < j ==> St2 h) ==>
+    visit_gap_ok V (DROP (SUC i) xs ++ TAKE j ys) (EL j ys)
+      (DROP (SUC (m i)) us ++ TAKE (n j) vs) (EL (n j) vs)) ==>
+  dyn_visit_sim_roots V R0' R0
+    (\j. if j < LENGTH xs then St1 j else St2 (j - LENGTH xs))
+    (\j. if j < LENGTH xs then m j else LENGTH us + n (j - LENGTH xs))
+    (us ++ vs) (xs ++ ys)
+Proof
+  strip_tac >>
+  qpat_x_assum `dyn_visit_sim_roots V R0' R0 St1 m us xs`
+    (strip_assume_tac o REWRITE_RULE [dyn_visit_sim_roots_def]) >>
+  qpat_x_assum `dyn_visit_sim_roots V (FOLDL visit_step R0' xs) (FOLDL visit_step R0 us) St2 n vs ys`
+    (strip_assume_tac o REWRITE_RULE [dyn_visit_sim_roots_def]) >>
+  simp[dyn_visit_sim_roots_def,LENGTH_APPEND] >> rpt conj_tac
+  >- (rpt strip_tac >> IF_CASES_TAC >> simp[]
+      >- (`m j < LENGTH us` by metis_tac[] >> decide_tac) >>
+      `j - LENGTH xs < LENGTH ys` by decide_tac >> metis_tac[])
+  >- (qx_genl_tac [`i`,`j`] >> strip_tac >>
+      Cases_on `j < LENGTH xs`
+      >- (`i < LENGTH xs` by decide_tac >> simp[] >> metis_tac[]) >>
+      Cases_on `i < LENGTH xs` >> simp[]
+      >- (`m i < LENGTH us` by metis_tac[] >> decide_tac) >>
+      `i - LENGTH xs <= j - LENGTH xs /\ j - LENGTH xs < LENGTH ys` by decide_tac >>
+      metis_tac[])
+  >- (qx_genl_tac [`i`,`j`] >> strip_tac >>
+      Cases_on `j < LENGTH xs`
+      >- (`i < LENGTH xs` by decide_tac >> fs[] >> metis_tac[]) >>
+      Cases_on `i < LENGTH xs` >> fs[]
+      >- (`m i < LENGTH us` by metis_tac[] >> decide_tac) >>
+      `i - LENGTH xs < j - LENGTH xs /\ j - LENGTH xs < LENGTH ys` by decide_tac >>
+      metis_tac[])
+  >- (qx_gen_tac `j` >> strip_tac >> Cases_on `j < LENGTH xs` >> fs[]
+      >- (`m j < LENGTH us` by metis_tac[] >>
+          simp[TAKE_APPEND1,EL_APPEND_EQN] >> metis_tac[]) >>
+      qabbrev_tac `k = j - LENGTH xs` >>
+      `j = LENGTH xs + k /\ k < LENGTH ys` by (simp[Abbr `k`] >> decide_tac) >>
+      `n k < LENGTH vs` by metis_tac[] >>
+      qpat_x_assum `j = _` SUBST1_TAC >>
+      simp[TAKE_APPEND2,EL_APPEND_EQN,FOLDL_APPEND] >> metis_tac[])
+  >- (rpt strip_tac >> Cases_on `j < LENGTH xs` >> fs[EL_APPEND_EQN] >> metis_tac[])
+  >- (rpt strip_tac >> Cases_on `j < LENGTH xs` >> fs[]
+      >- (`m j < LENGTH us` by metis_tac[] >>
+          `!k. k < j ==> St1 k` by
+            (rpt strip_tac >> first_x_assum (qspec_then `k` mp_tac) >> simp[]) >>
+          simp[TAKE_APPEND1,EL_APPEND_EQN] >> metis_tac[]) >>
+      qabbrev_tac `k = j - LENGTH xs` >>
+      `j = LENGTH xs + k /\ k < LENGTH ys` by (simp[Abbr `k`] >> decide_tac) >>
+      `!h. h < LENGTH xs ==> St1 h` by
+        (rpt strip_tac >> first_x_assum (qspec_then `h` mp_tac) >> simp[]) >>
+      `!h. h < k ==> St2 h` by
+        (rpt strip_tac >> qpat_x_assum `!l. l < j ==> if _ then _ else _`
+           (qspec_then `LENGTH xs + h` mp_tac) >> simp[]) >>
+      `n k < LENGTH vs` by metis_tac[] >>
+      simp[TAKE_APPEND2,EL_APPEND_EQN] >> metis_tac[]) >>
+  qx_genl_tac [`i`,`j`] >> strip_tac >> Cases_on `j < LENGTH xs` >> fs[]
+  >- (`i < LENGTH xs` by decide_tac >> fs[] >>
+      `m j < LENGTH us /\ m i < m j` by metis_tac[] >>
+      `!h. i < h /\ h < j ==> St1 h` by
+        (rpt strip_tac >> first_x_assum (qspec_then `h` mp_tac) >> simp[]) >>
+      simp[EL_APPEND_EQN,DROP_APPEND,TAKE_APPEND1] >>
+      metis_tac[]) >>
+  qabbrev_tac `k = j - LENGTH xs` >>
+  `j = LENGTH xs + k /\ k < LENGTH ys` by (simp[Abbr `k`] >> decide_tac) >>
+  `n k < LENGTH vs` by metis_tac[] >>
+  Cases_on `i < LENGTH xs` >> fs[]
+  >- (`m i < LENGTH us` by metis_tac[] >>
+      `!h. i < h /\ h < LENGTH xs ==> St1 h` by
+        (rpt strip_tac >> first_x_assum (qspec_then `h` mp_tac) >> simp[]) >>
+      `!h. h < k ==> St2 h` by
+        (rpt strip_tac >> qpat_x_assum `!l. i < l /\ l < _ ==> if _ then _ else _`
+           (qspec_then `LENGTH xs + h` mp_tac) >> simp[]) >>
+      `SUC i <= LENGTH xs /\ SUC (m i) <= LENGTH us` by decide_tac >>
+      `LENGTH (DROP (SUC i) xs) <= j - SUC i /\
+        LENGTH (DROP (SUC (m i)) us) <= n k + LENGTH us - SUC (m i)` by
+        (simp[] >> decide_tac) >>
+      `j - SUC i - LENGTH (DROP (SUC i) xs) = k /\
+        n k + LENGTH us - SUC (m i) - LENGTH (DROP (SUC (m i)) us) = n k` by
+        (simp[] >> decide_tac) >>
+      simp[EL_APPEND_EQN,DROP_APPEND1,TAKE_APPEND2] >> metis_tac[]) >>
+  qabbrev_tac `h = i - LENGTH xs` >>
+  `i = LENGTH xs + h /\ h < k` by (simp[Abbr `h`] >> decide_tac) >>
+  `~St2 h` by fs[Abbr `h`] >>
+  `n h < n k` by metis_tac[] >>
+  `!l. h < l /\ l < k ==> St2 l` by
+    (rpt strip_tac >> qpat_x_assum `!l. i < l /\ l < _ ==> St2 _`
+       (qspec_then `LENGTH xs + l` mp_tac) >> simp[]) >>
+  `k + LENGTH xs - SUC (h + LENGTH xs) = k - SUC h /\
+    SUC (h + LENGTH xs) - LENGTH xs = SUC h /\
+    n k + LENGTH us - SUC (n h + LENGTH us) = n k - SUC (n h) /\
+    SUC (n h + LENGTH us) - LENGTH us = SUC (n h)` by decide_tac >>
+  simp[EL_APPEND_EQN,DROP_APPEND2] >> metis_tac[]
+QED
+
 Theorem dyn_visit_map_V_append:
   dyn_visit_map_V V R0' R0 us xs St1 m /\
   dyn_visit_map_V V (FOLDL visit_step R0' xs) (FOLDL visit_step R0 us) vs ys St2 n /\
@@ -881,7 +981,57 @@ Theorem dyn_visit_map_V_append:
     (\j. if j < LENGTH xs then St1 j else St2 (j - LENGTH xs))
     (\j. if j < LENGTH xs then m j else LENGTH us + n (j - LENGTH xs))
 Proof
-  cheat
+  BETA_TAC >> strip_tac >>
+  `LENGTH xs - 1 < LENGTH xs` by (Cases_on `xs` >> fs[]) >>
+  `!ws. EVERY (\w. !R. (visit_step R w).re_vars = R.re_vars) ws ==>
+    !R. (FOLDL visit_step R ws).re_vars = R.re_vars` by
+    (Induct >> simp[] >> metis_tac[]) >>
+  `!R. (FOLDL visit_step R (DROP (SUC (m (LENGTH xs - 1))) us)).re_vars = R.re_vars` by
+    (first_x_assum irule >> fs[EVERY_MEM] >> metis_tac[]) >>
+  conj_tac
+  >- (match_mp_tac dyn_visit_sim_roots_append >>
+      conj_tac >- first_assum ACCEPT_TAC >>
+      conj_tac >- first_assum ACCEPT_TAC >>
+      conj_tac >- metis_tac[] >>
+      rpt strip_tac >>
+      `i = LENGTH xs - 1` by
+        (Cases_on `i = LENGTH xs - 1` >> simp[] >>
+         qpat_x_assum `!h. i < h /\ h < LENGTH xs ==> St1 h`
+           (qspec_then `LENGTH xs - 1` mp_tac) >> simp[] >> decide_tac) >>
+      qpat_x_assum `i = _` SUBST_ALL_TAC >>
+      fs[dyn_visit_sim_roots_def] >>
+      qpat_x_assum `!j. j < LENGTH ys /\ ~St2 j /\ _ ==> visit_gap_ok _ _ _ _ _`
+        (qspec_then `j` mp_tac) >> simp[] >>
+      simp[visit_gap_ok_def,FOLDL_APPEND] >> strip_tac >> rpt strip_tac >>
+      qpat_x_assum `!G R' R. _ ==> env_corr _ _ (visit_roots _ _).re_vars _`
+        (qspecl_then [`G`,`FOLDL visit_step R' (DROP (SUC (LENGTH xs - 1)) xs)`,
+          `FOLDL visit_step R (DROP (SUC (m (LENGTH xs - 1))) us)`] mp_tac) >>
+      impl_tac >-
+        (`SUC (LENGTH xs - 1) = LENGTH xs` by decide_tac >> simp[]) >> simp[]) >>
+  fs[dyn_visit_sim_roots_def] >> simp[EL_APPEND_EQN] >> rpt conj_tac
+  >- (rpt strip_tac >> IF_CASES_TAC >> fs[] >> metis_tac[]) >>
+  rpt strip_tac >> Cases_on `j < LENGTH xs` >> fs[]
+  >- (`m j < LENGTH us` by metis_tac[] >> fs[] >>
+      `k < LENGTH us` by decide_tac >>
+      `?h. h < LENGTH xs /\ ~St1 h /\ m h = k` by metis_tac[] >>
+      qexists_tac `h` >> simp[]) >>
+  Cases_on `k < LENGTH us` >> fs[]
+  >- (Cases_on `k = m (LENGTH xs - 1)`
+      >- (qexists_tac `LENGTH xs - 1` >> simp[]) >>
+      Cases_on `k < m (LENGTH xs - 1)`
+      >- (qpat_assum `!k j. j < LENGTH xs /\ _ ==> ?h. _`
+             (qspecl_then [`k`,`LENGTH xs - 1`] mp_tac) >> simp[] >>
+          strip_tac >> qexists_tac `h` >> simp[]) >>
+      `SUC (m (LENGTH xs - 1)) <= k` by decide_tac >>
+      `k - SUC (m (LENGTH xs - 1)) < LENGTH (DROP (SUC (m (LENGTH xs - 1))) us)` by
+        (simp[LENGTH_DROP] >> decide_tac) >>
+      qpat_assum `EVERY _ (DROP _ us)` (mp_tac o REWRITE_RULE [EVERY_EL]) >>
+      disch_then (qspec_then `k - SUC (m (LENGTH xs - 1))` mp_tac) >>
+      simp[EL_DROP]) >>
+  `k - LENGTH us < n (j - LENGTH xs) /\ k - LENGTH us < LENGTH vs /\
+    j - LENGTH xs < LENGTH ys` by decide_tac >>
+  `?h. h < LENGTH ys /\ ~St2 h /\ n h = k - LENGTH us` by metis_tac[] >>
+  qexists_tac `LENGTH xs + h` >> simp[]
 QED
 
 Theorem dyn_visit_map_V_source_append:
