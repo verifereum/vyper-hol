@@ -940,13 +940,131 @@ QED
 val runtime_run_bind = SIMP_RULE bool_ss [] runtime_step_extend_bind;
 val runtime_run_ignore = SIMP_RULE bool_ss [] runtime_step_extend_ignore;
 
-fun runtime_region_runs_tac facts =
-  rpt (FIRST [
-    (simp ([LET_THM, runtime_region_primitive_runs,
-      runtime_region_emit_runs, peak_extend_window_targets_mk_inst] @ facts) >> NO_TAC),
-    ho_match_mp_tac runtime_run_bind, ho_match_mp_tac runtime_run_ignore,
-    gen_tac, DISCH_THEN strip_assume_tac, conj_tac,
-    COND_CASES_TAC, BasicProvers.TOP_CASE_TAC]);
+Triviality runtime_region_guarded_body_with_runs:
+  (!ty s. compile_state_ok s ==>
+     peak_region_with_extend_runs window {} {} s (SND (compile_stmts ce NoLoop ty fbody s))) ==>
+  !st. compile_state_ok st ==>
+    peak_region_with_extend_runs window {} {} st
+      (SND (compile_guarded_body ce nr key tr view fbody ret st))
+Proof
+  strip_tac >> gen_tac >> disch_tac >> simp_tac bool_ss [compile_guarded_body_def] >>
+  ho_match_mp_tac runtime_run_ignore >> conj_tac
+  >- (Cases_on `nr` >> simp[comp_return_def, runtime_step_refl, peak_new_position_def] >>
+      mp_tac (Q.INST [`w` |-> `window`, `s` |-> `st`, `a` |-> `{}`]
+        (cj 4 runtime_region_primitive_runs)) >> simp[peak_new_position_def] >> metis_tac[]) >>
+  disch_tac >> ho_match_mp_tac runtime_run_ignore >> conj_tac
+  >- (qmatch_goalsub_abbrev_tac `compile_stmts ce NoLoop ty fbody body_state` >>
+      qpat_x_assum `!ty s. _ ==> _` (qspecl_then [`ty`, `body_state`] mp_tac) >> simp[]) >>
+  disch_tac >> ho_match_mp_tac runtime_run_bind >>
+  qmatch_asmsub_abbrev_tac `compile_state_ok tail_state` >> conj_tac
+  >- (mp_tac (Q.INST [`w` |-> `window`, `s` |-> `tail_state`, `a` |-> `{}`]
+        (cj 2 runtime_region_primitive_runs)) >> simp[]) >>
+  simp_tac bool_ss [comp_get_def, pairTheory.FST, pairTheory.SND] >> disch_tac >>
+  Cases_on `block_is_terminated tail_state`
+  >- (simp[comp_return_def, runtime_step_refl, peak_new_position_def] >> metis_tac[]) >>
+  asm_rewrite_tac[] >> ho_match_mp_tac runtime_run_ignore >> conj_tac
+  >- (Cases_on `nr` >> simp[comp_return_def, runtime_step_refl, peak_new_position_def] >>
+      mp_tac (Q.INST [`w` |-> `window`, `s` |-> `tail_state`, `a` |-> `{}`]
+        (cj 5 runtime_region_primitive_runs)) >> simp[peak_new_position_def] >> metis_tac[]) >>
+  disch_tac >> qmatch_asmsub_abbrev_tac `compile_state_ok exit_state` >>
+  Cases_on `ret` >> simp_tac bool_ss [optionTheory.option_case_def] >>
+  qmatch_goalsub_abbrev_tac `emit_inst opc [] [] exit_state` >>
+  mp_tac (Q.INST [`w` |-> `window`, `s` |-> `exit_state`, `a` |-> `{}`,
+      `opc` |-> `opc`, `ops` |-> `[]`, `outs` |-> `[]`]
+    (DISCH_ALL (CONJUNCT2 (CONJUNCT2 (UNDISCH runtime_region_emit_runs))))) >>
+  simp[Abbr `opc`, peak_extend_window_targets_mk_inst]
+QED
+
+Triviality runtime_positional_args_no_setfmp:
+  !args ce off s.
+    EVERY (\i. i.inst_opcode <> SETFMP) (ctorCallFreeRules$state_inst_suffix prefix_len s) ==>
+    EVERY (\i. i.inst_opcode <> SETFMP)
+      (ctorCallFreeRules$state_inst_suffix prefix_len (SND (compile_register_positional_args ce args off s)))
+Proof
+  Induct >> simp[compile_register_positional_args_def, ctorCallFreeRulesTheory.every_state_insts_return_suffix] >>
+  qx_gen_tac `arg` >> PairCases_on `arg` >> rpt gen_tac >>
+  Cases_on `FLOOKUP ce.ce_vars arg0` >> simp[compile_register_positional_args_def] >>
+  Cases_on `var_location_memory_size x` >> simp[] >>
+  qid_spec_tac `s` >> ho_match_mp_tac ctorCallFreeRulesTheory.every_state_insts_bind_suffix >> simp[] >>
+  rpt strip_tac >> irule (SIMP_RULE bool_ss []
+    (Q.INST [`P` |-> `\opc. opc <> SETFMP`]
+      loweringFunctionOpcodesTheory.outcomes_free_register_abi_arg_suffix)) >> simp[]
+QED
+
+Theorem runtime_region_external_body_with_runs:
+  ce.ce_ctor_exit_label = NONE /\
+  (!env ty st. env.ce_func_defaults = ce.ce_func_defaults /\
+    env.ce_ctor_exit_label = NONE /\ compile_state_ok st ==>
+    peak_region_with_extend_runs window {} {} st (SND (compile_stmts env NoLoop ty fbody st))) ==>
+  !st. compile_state_ok st ==>
+    peak_region_with_extend_runs window {} {} st
+      (SND (compile_external_function_body ce args nr key tr view fbody ret st))
+Proof
+  strip_tac >> gen_tac >> disch_tac >> simp_tac bool_ss [compile_external_function_body_def] >>
+  ho_match_mp_tac runtime_run_bind >>
+  conj_tac
+  >- (qabbrev_tac `args_end = SND (compile_register_positional_args ce args 4 st)` >>
+      `peak_target_region_step window {} {} st args_end` by
+        simp[Abbr `args_end`, runtime_region_positional_args] >>
+      `EVERY (\i. i.inst_opcode <> SETFMP)
+        (ctorCallFreeRules$state_inst_suffix (LENGTH (state_insts st)) args_end)` by
+        (simp_tac bool_ss [Abbr `args_end`] >> irule runtime_positional_args_no_setfmp >>
+         simp[ctorCallFreeRulesTheory.state_inst_suffix_def, rich_listTheory.DROP_LENGTH_NIL]) >>
+      mp_tac (Q.INST [`w` |-> `window`, `a` |-> `{}`, `p` |-> `{}`,
+        `s` |-> `st`, `t` |-> `args_end`] runtime_step_extend_no_restore) >> simp[Abbr `args_end`]) >>
+  disch_tac >> Cases_on `compile_register_positional_args ce args 4 st` >>
+  rule_assum_tac (SIMP_RULE bool_ss [pairTheory.SND]) >>
+  asm_simp_tac bool_ss [pairTheory.FST, pairTheory.SND] >>
+  drule (cj 1 entryStateRelTheory.compile_register_positional_args_cenv) >>
+  disch_then (fn th =>
+    assume_tac (SIMP_RULE (srw_ss()) [] (AP_TERM ``\env:compile_env. env.ce_func_defaults`` th)) >>
+    assume_tac (SIMP_RULE (srw_ss()) [] (AP_TERM ``\env:compile_env. env.ce_ctor_exit_label`` th))) >>
+  mp_tac (Q.INST [`ce` |-> `q`, `window` |-> `window`, `fbody` |-> `fbody`,
+      `nr` |-> `nr`, `key` |-> `key`, `tr` |-> `tr`, `view` |-> `view`, `ret` |-> `ret`]
+    runtime_region_guarded_body_with_runs) >>
+  (impl_tac >-
+    (gen_tac >> gen_tac >> disch_tac >>
+     qpat_x_assum `!env ty st. _ ==> _`
+       (qspecl_then [`q`, `ty`, `s`] mp_tac) >> simp[])) >>
+  disch_then (qspec_then `r` mp_tac) >> simp[]
+QED
+
+
+Theorem runtime_region_fallback_body_with_runs:
+  (!ty s. compile_state_ok s ==>
+    peak_region_with_extend_runs window {} {} s (SND (compile_stmts ce NoLoop ty fbody s))) ==>
+  !st. compile_state_ok st ==>
+    peak_region_with_extend_runs window {} {} st
+      (SND (compile_fallback_body ce pay nr key tr view fbody ret st))
+Proof
+  strip_tac >> gen_tac >> disch_tac >> simp_tac bool_ss [compile_fallback_body_def] >>
+  ho_match_mp_tac runtime_run_ignore >> conj_tac
+  >- (Cases_on `pay`
+      >- (simp[comp_return_def, runtime_step_refl, peak_new_position_def] >> metis_tac[]) >>
+      simp_tac bool_ss [] >> ho_match_mp_tac runtime_run_bind >> conj_tac
+      >- (mp_tac (Q.INST [`w` |-> `window`, `s` |-> `st`, `a` |-> `{}`,
+           `opc` |-> `CALLVALUE`, `ops` |-> `[]`]
+           (DISCH_ALL (CONJUNCT1 (UNDISCH runtime_region_emit_runs)))) >>
+          simp[peak_extend_window_targets_mk_inst]) >>
+      disch_tac >> ho_match_mp_tac runtime_run_bind >> conj_tac
+      >- (qmatch_goalsub_abbrev_tac `emit_op ISZERO operands after_callvalue` >>
+          mp_tac (Q.INST [`w` |-> `window`, `s` |-> `after_callvalue`, `a` |-> `{}`,
+              `opc` |-> `ISZERO`, `ops` |-> `operands`]
+            (DISCH_ALL (CONJUNCT1 (UNDISCH runtime_region_emit_runs)))) >>
+          simp[peak_extend_window_targets_mk_inst]) >>
+      disch_tac >>
+      qmatch_goalsub_abbrev_tac `emit_void ASSERT operands after_iszero` >>
+      mp_tac (Q.INST [`w` |-> `window`, `s` |-> `after_iszero`, `a` |-> `{}`,
+          `opc` |-> `ASSERT`, `ops` |-> `operands`]
+        (DISCH_ALL (CONJUNCT1 (CONJUNCT2 (UNDISCH runtime_region_emit_runs))))) >>
+      simp[peak_extend_window_targets_mk_inst]) >>
+  disch_tac >> rename1 `compile_state_ok guarded_start` >>
+  mp_tac (Q.INST [`ce` |-> `ce`, `window` |-> `window`, `fbody` |-> `fbody`,
+      `nr` |-> `nr`, `key` |-> `key`, `tr` |-> `tr`, `view` |-> `view`, `ret` |-> `ret`]
+    runtime_region_guarded_body_with_runs) >>
+  impl_tac >- first_assum ACCEPT_TAC >>
+  disch_then (qspec_then `guarded_start` mp_tac) >> simp[]
+QED
 
 Theorem packaged_region_internal_body_with_runs:
   ce.ce_ctor_exit_label = NONE /\
