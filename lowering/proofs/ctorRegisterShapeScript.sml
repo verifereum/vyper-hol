@@ -5,9 +5,10 @@ Ancestors
 
 Theorem compile_register_constructor_args_shape_mode:
   !args cenv offset data_size.
-    shape_mode_step static F compiler_label (\st. cenv_shape_mode_ok static st cenv)
+    loweringShapeDefs$shape_mode_step (VP : string -> bool) static F compiler_label
+      (\st. cenv_shape_mode_ok VP static st cenv)
       (compile_register_constructor_args cenv args offset data_size)
-      (\cenv' st. cenv_shape_mode_ok static st cenv' /\
+      (\cenv' st. cenv_shape_mode_ok VP static st cenv' /\
                   cenv'.ce_return_pc = cenv.ce_return_pc)
 Proof
   Induct >> rpt gen_tac
@@ -19,7 +20,8 @@ Proof
   Cases_on `var_location_memory_size loc` >> asm_simp_tac bool_ss [optionTheory.option_case_def] >>
   rename1 `var_location_memory_size loc = SOME sz` >>
   irule shape_step_bind_mode >>
-  qexists_tac `\ce st. cenv_shape_mode_ok static st ce /\ ce.ce_return_pc = cenv.ce_return_pc` >>
+  qexists_tac `\ce st. cenv_shape_mode_ok VP static st ce /\
+                       ce.ce_return_pc = cenv.ce_return_pc` >>
   conj_tac >- suspend "registered" >>
   irule compile_register_abi_arg_shape_mode >> simp[]
 QED
@@ -35,9 +37,10 @@ Finalise compile_register_constructor_args_shape_mode
 
 Theorem compile_register_constructor_args_shape:
   !args cenv offset data_size.
-    shape_step F compiler_label (\st. cenv_shape_ok st cenv)
+    loweringShapeDefs$shape_step (VP : string -> bool) F compiler_label
+      (\st. cenv_shape_ok VP st cenv)
       (compile_register_constructor_args cenv args offset data_size)
-      (\cenv' st. cenv_shape_ok st cenv' /\
+      (\cenv' st. cenv_shape_ok VP st cenv' /\
                   cenv'.ce_return_pc = cenv.ce_return_pc)
 Proof
   ACCEPT_TAC (PURE_REWRITE_RULE

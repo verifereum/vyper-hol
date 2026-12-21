@@ -106,7 +106,7 @@ Proof
   metis_tac[stackPlanTypesTheory.is_label_operand_def]
 QED
 
-Triviality scfg_bypass_avoids_djmp:
+Theorem scfg_bypass_avoids_djmp:
   lookup_block a.bb_label f.fn_blocks = SOME a /\
   lookup_block b.bb_label f.fn_blocks = SOME b /\
   can_bypass_jump f a b /\ EVERY o2_label_positions_ok (fn_insts f) /\
@@ -477,7 +477,7 @@ Proof
   irule djmp_sticky_protected_label >> qexists `local` >> simp[]
 QED
 
-Triviality merge_table_protection:
+Theorem merge_table_protection:
   wf_function f /\ first_block_no_preds f /\
   lookup_block a.bb_label f.fn_blocks = SOME a /\
   lookup_block b.bb_label f.fn_blocks = SOME b /\ can_merge_blocks f a b /\
@@ -514,7 +514,7 @@ Proof
   rpt strip_tac >> drule_all merge_djmp_forward >> metis_tac[]
 QED
 
-Triviality bypass_table_protection:
+Theorem bypass_table_protection:
   wf_function f /\ first_block_no_preds f /\ EVERY o2_label_positions_ok (fn_insts f) /\
   lookup_block a.bb_label f.fn_blocks = SOME a /\
   lookup_block b.bb_label f.fn_blocks = SOME b /\ can_bypass_jump f a b /\
@@ -742,7 +742,7 @@ Proof
   disj2_tac >> disj2_tac >> disj2_tac >> metis_tac[]
 QED
 
-Triviality scfg_fixup_table_protection:
+Theorem scfg_fixup_table_protection:
   wf_function f /\ scfg_table_protection f ==>
   scfg_table_protection (scfg_fixup f)
 Proof
@@ -938,7 +938,7 @@ Proof
   fs[scfg_collapse_inv_def] >> first_assum ACCEPT_TAC
 QED
 
-Triviality try_bypass_phi_choice:
+Theorem try_bypass_phi_choice:
   !succs f lm a g lm'.
     try_bypass f lm a succs = (g,lm',T) ==>
     ?b dest. lookup_block b.bb_label f.fn_blocks = SOME b /\

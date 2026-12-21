@@ -3,6 +3,7 @@ Ancestors
   o2FmpLoweringHandoffDefs[qualified] dftGasFromListTraceDefs ptrDiscipline o1FrameLockstep
   fmpLowerExec runInstsProps venomExecProofs venomExecSemantics
   venomLayout venomInst venomState words finite_map arithmetic rich_list list
+  loadElimDynRooted[qualified]
 
 Theorem fmp_dyn_gen_derived_operand:
   o2DynRootsDefs$gen_derived_root vars inst = SOME gen ==>
@@ -301,4 +302,88 @@ Proof
   CASE_TAC >> simp[] >>
   qpat_assum `!xs prev. o2DynRootsDefs$phis_roots prev (FEMPTY : (string,num # num) fmap) xs = FEMPTY`
     (fn th => REWRITE_TAC [th]) >> simp[]
+QED
+
+Triviality fmp_dyn_phis_root_origin:
+  !is v g. FLOOKUP (o2DynRootsDefs$phis_roots prev (E:string |-> num # num) is) v = SOME g ==>
+  ?u. FLOOKUP E u = SOME g
+Proof
+  simp[fmp_dyn_phi_roots_as_prov,FLOOKUP_phis_prov] >> rpt gen_tac >>
+  Cases_on `phi_eff prev v is` >> simp[] >>
+  Cases_on `x` >> simp[op_prov_def] >> metis_tac[]
+QED
+
+Triviality fmp_dyn_visit_root_origin:
+  FLOOKUP (o2DynRootsDefs$visit_roots R v).re_vars u = SOME g ==>
+  ?w. FLOOKUP R.re_vars w = SOME g
+Proof
+  PairCases_on `v` >> Cases_on `o2DynRootsDefs$block_entry_visit v3 v5` >>
+  Cases_on `lookup_block v5.vs_current_bb v3.fn_blocks` >>
+  simp[o2DynRootsDefsTheory.visit_roots_def,o2DynRootsDefsTheory.entry_roots_def] >>
+  metis_tac[fmp_dyn_phis_root_origin]
+QED
+
+Theorem fmp_dyn_root_has_site:
+  !k v g. k < LENGTH vs /\ FLOOKUP (o2DynRootsDefs$roots_at vs k).re_vars v = SOME g ==>
+  ?site. FLOOKUP (o2DynRootsDefs$roots_at vs k).re_sites g = SOME site
+Proof
+  Induct >> simp[o2DynRootsDefsTheory.empty_roots_def] >> rpt strip_tac >>
+  qabbrev_tac `R = o2DynRootsDefs$roots_at vs k` >>
+  qabbrev_tac `w = EL k vs` >> PairCases_on `w` >>
+  `o2DynRootsDefs$roots_at vs (SUC k) =
+    o2DynRootsDefs$visit_roots (o2DynRootsDefs$gen_step w4 w5 R) (EL (SUC k) vs)` by
+    (fs[markerTheory.Abbrev_def] >> simp[fmp_dyn_roots_at_suc] >>
+     qpat_assum `_ = EL k vs` (SUBST1_TAC o SYM) >> simp[]) >>
+  `?u. FLOOKUP (o2DynRootsDefs$gen_step w4 w5 R).re_vars u = SOME g` by
+    metis_tac[fmp_dyn_visit_root_origin] >>
+  Cases_on `?site. o2DynRootsDefs$dyn_alloc_site w4 w5 = SOME site /\
+    g = (w4.inst_id,SUC (option_CASE (FLOOKUP R.re_counts w4.inst_id) 0 I))`
+  >- (gvs[] >> simp[o2DynRootsDefsTheory.gen_step_def, FLOOKUP_UPDATE]) >>
+  `?u'. FLOOKUP R.re_vars u' = SOME g` by metis_tac[fmp_dyn_gen_step_old_origin] >>
+  `k < LENGTH vs` by decide_tac >>
+  `?site. FLOOKUP R.re_sites g = SOME site` by metis_tac[] >>
+  `!aid n site. FLOOKUP R.re_sites (aid,n) = SOME site ==>
+     n <= option_CASE (FLOOKUP R.re_counts aid) 0 I` by
+    simp[Abbr `R`, fmp_dyn_roots_at_site_count] >>
+  metis_tac[fmp_dyn_gen_step_preserves_site, fmp_dyn_visit_roots_site_fields]
+QED
+
+Theorem fmp_dyn_site_created:
+  j < k /\ k < LENGTH vs /\ EL j vs = (e,f,i,s) /\
+  o2DynRootsDefs$dyn_alloc_site i s = SOME site ==>
+  FLOOKUP (o2DynRootsDefs$roots_at vs k).re_sites
+    (i.inst_id,SUC (option_CASE (FLOOKUP (o2DynRootsDefs$roots_at vs j).re_counts i.inst_id) 0 I)) =
+    SOME site
+Proof
+  strip_tac >> `SUC j < LENGTH vs /\ SUC j <= k` by decide_tac >>
+  `(o2DynRootsDefs$roots_at vs (SUC j)).re_sites SUBMAP
+    (o2DynRootsDefs$roots_at vs k).re_sites` by metis_tac[fmp_dyn_roots_at_site_mono] >>
+  fs[SUBMAP_FLOOKUP_EQN] >> first_x_assum irule >>
+  simp[fmp_dyn_roots_at_suc,o2DynRootsDefsTheory.gen_step_def,FLOOKUP_UPDATE]
+QED
+
+Theorem fmp_dyn_site_origin:
+  k < LENGTH vs /\ FLOOKUP (o2DynRootsDefs$roots_at vs k).re_sites (aid,n) = SOME (b,z) ==>
+  ?j e f i s. j < k /\ EL j vs = (e,f,i,s) /\ i.inst_id = aid /\
+    o2DynRootsDefs$dyn_alloc_site i s = SOME (b,z) /\
+    n = SUC (option_CASE (FLOOKUP (o2DynRootsDefs$roots_at vs j).re_counts aid) 0 I)
+Proof
+  simp[o2DynRootsDefsTheory.roots_at_def] >> strip_tac >>
+  drule loadElimDynRootedTheory.dyn_root_fold_site >> strip_tac >>
+  `i < k` by (fs[LENGTH_TAKE_EQ, MIN_DEF] >> decide_tac) >>
+  `EL i vs = (ea,fa,ia,sa)` by fs[EL_TAKE] >>
+  `SUC i <= k /\ i < LENGTH vs` by decide_tac >>
+  qexistsl_tac [`i`,`ea`,`fa`,`ia`,`sa`] >>
+  fs[loadElimDynRootedTheory.dyn_root_fold_count,TAKE_TAKE_T,
+    TAKE_SUC_BY_TAKE, SNOC_APPEND, FILTER_APPEND_DISTRIB] >> gvs[] >> decide_tac
+QED
+
+Theorem fmp_dyn_fresh_distinct:
+  j < k /\ k < LENGTH vs /\ EL j vs = (e,f,i,s) /\ EL k vs = (e',f',i',s') /\
+  o2DynRootsDefs$dyn_alloc_site i s = SOME site ==>
+  (i.inst_id,SUC (option_CASE (FLOOKUP (o2DynRootsDefs$roots_at vs j).re_counts i.inst_id) 0 I)) <>
+  (i'.inst_id,SUC (option_CASE (FLOOKUP (o2DynRootsDefs$roots_at vs k).re_counts i'.inst_id) 0 I))
+Proof
+  strip_tac >> drule_all fmp_dyn_site_created >> strip_tac >>
+  drule fmp_dyn_roots_at_site_count >> simp[] >> strip_tac >> strip_tac >> gvs[] >> decide_tac
 QED

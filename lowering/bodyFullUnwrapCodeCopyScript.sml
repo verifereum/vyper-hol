@@ -505,13 +505,20 @@ Proof
   `type_slot_size rty <> 0 ==> !region. cenv.ce_imm_alloca = SOME region ==>
     eval_operand region s = SOME 0w /\ copy_old_operand sb region /\
     op_taint tn region = {} /\ op_prov G region = NONE` by
-    (rpt strip_tac >>
+    (strip_tac >> gen_tac >> strip_tac >>
      `lo <> 0` by decide_tac >>
+     conj_tac >-
+       (qpat_assum `stmt_state_rel H0 ctx func cenv cx ee s`
+          (mp_tac o cj 6 o REWRITE_RULE [stmt_state_rel_def]) >>
+        simp[immutable_base_zero_def]) >>
      Cases_on `region` >>
-     fs[copy_old_operand_def, op_taint_def, op_prov_def,
-        ghost_inv_at_def, local_ptrs_reserved_imm_base,
-        stmt_state_rel_def, state_rel_def, immutables_rel_def, immutable_base_zero_def] >>
-     metis_tac[local_ptrs_reserved_imm_base]) >>
+     simp[copy_old_operand_def, op_taint_def, op_prov_def] >>
+     rename1 `cenv.ce_imm_alloca = SOME (Var z)` >>
+     `not_fresh_at sb z` by
+       (qspecl_then [`cenv`, `sb`, `z`] mp_tac local_ptrs_reserved_imm_base >> simp[]) >>
+     qpat_assum `ghost_inv_at (DF H0) lo d cenv cx ee G tn s`
+       (mp_tac o cj 6 o REWRITE_RULE [ghost_inv_at_def]) >>
+     disch_then (qspec_then `z` mp_tac) >> simp[op_taint_def]) >>
   `compile_imm_copy_to_memory T cenv.ce_imm_alloca p.ptr_operand buf.buf_operand
       (type_slot_size rty) 0 mid = ((),cs'')` by metis_tac[] >>
   `w2n a + 32 * type_slot_size rty <= lo` by decide_tac >>
