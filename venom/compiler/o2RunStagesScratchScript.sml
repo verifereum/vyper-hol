@@ -1947,3 +1947,45 @@ Proof
   `b.bb_label = d.bb_label` by metis_tac[lookup_block_label] >>
   metis_tac[optionTheory.SOME_11]
 QED
+
+Theorem mssa_restore_confined:
+  ^mssa_restore_confined_statement
+Proof
+  rpt gen_tac >> disch_then (fn th => assume_tac (CONJUNCT1 th) >>
+    assume_tac (CONJUNCT1 (CONJUNCT2 th)) >> strip_assume_tac th) >>
+  PURE_REWRITE_TAC[inl_restore_confined_def] >> qexists_tac `n` >>
+  conj_tac >- first_assum ACCEPT_TAC >> rpt strip_tac >> rename1 `MEM (Var w) i.inst_operands` >>
+  qpat_x_assum `MEM i (fn_insts g)` (strip_assume_tac o REWRITE_RULE [fn_insts_def,MEM_fn_insts_blocks_iff]) >>
+  rename1 `MEM i bb.bb_instructions` >>
+  qpat_x_assum `MEM i bb.bb_instructions` (strip_assume_tac o REWRITE_RULE [MEM_EL]) >>
+  rename1 `i = EL k bb.bb_instructions` >> qpat_x_assum `i = EL k bb.bb_instructions` SUBST_ALL_TAC >>
+  mp_tac (Q.INST [`w` |-> `w`] (BETA_RULE mssa_restore_read_position)) >>
+  impl_tac >- rpt (FIRST [first_assum ACCEPT_TAC, conj_tac]) >> strip_tac >>
+  rename1 `MEM (Var u) (EL j ob.bb_instructions).inst_operands` >>
+  mp_tac (Q.INST [`opening` |-> `oa`, `closing` |-> `oc`, `mids` |-> `om`, `bb` |-> `ob`,
+    `k` |-> `j`, `x` |-> `u`] restore_confined_reader_position) >>
+  impl_tac >- rpt (FIRST [first_assum ACCEPT_TAC, conj_tac]) >>
+  disch_then (DISJ_CASES_THEN2 strip_assume_tac assume_tac) >- ASM_REWRITE_TAC[] >>
+  `!b. MEM b fn.fn_blocks ==> lookup_block b.bb_label fn.fn_blocks = SOME b` by simp[wf_lookup_block] >>
+  `!b p q. MEM b fn.fn_blocks /\ p < LENGTH b.bb_instructions /\ q < LENGTH b.bb_instructions /\
+       ~is_pseudo (EL p b.bb_instructions).inst_opcode /\ ~is_pseudo (EL q b.bb_instructions).inst_opcode ==>
+       (^(nb ``^mssa_code_cursor fn prefixes (basic_block_bb_label b) p <
+               ^mssa_code_cursor fn prefixes (basic_block_bb_label b) q``) <=> p < q)` by
+    (rpt strip_tac >> simp[] >> irule restore_filtered_rank_order >> simp[]) >>
+  `inl_restore_inside ta a' tm tc r' bb k` by
+    (mp_tac (Q.INST [`i` |-> `j`, `j` |-> `k`, `tb` |-> `bb`]
+       (INST_TYPE [alpha |-> ``:basic_block``, beta |-> ``:basic_block``] restore_inside_at_rank)) >>
+     impl_tac >- (
+       `!b d. MEM b fn.fn_blocks /\ MEM d fn.fn_blocks ==> (B b = B d <=> b = d)`
+         by (rpt strip_tac >> irule restore_lookup_map_inj >> qexistsl_tac [`fn`,`g`] >> simp[]) >>
+       ASM_SIMP_TAC (srw_ss()) [] >> rpt conj_tac
+       >- (qpat_assum `EVERY _ om` (strip_assume_tac o REWRITE_RULE [EVERY_MEM]) >>
+           simp[MEM_MAP] >> metis_tac[]) >>
+       disch_then SUBST_ALL_TAC
+       >- (qpat_x_assum `!b p q. _ ==> (_ < _ <=> p < q)` (qspecl_then [`oa`,`a`,`j`] mp_tac) >> simp[is_pseudo_def,EQ_SYM_EQ]) >>
+       qpat_x_assum `!b p q. _ ==> (_ < _ <=> p < q)` (qspecl_then [`oc`,`j`,`r`] mp_tac) >> simp[is_pseudo_def,EQ_SYM_EQ]) >>
+     ASM_REWRITE_TAC[]) >>
+  DISJ2_TAC >> mp_tac (Q.INST [`fn` |-> `g`, `opening` |-> `ta`, `a` |-> `a'`, `mids` |-> `tm`,
+    `closing` |-> `tc`, `r` |-> `r'`] restore_interior_position) >>
+  impl_tac >- rpt (FIRST [first_assum ACCEPT_TAC, conj_tac]) >> ASM_REWRITE_TAC[]
+QED
