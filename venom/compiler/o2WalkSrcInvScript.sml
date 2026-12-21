@@ -874,7 +874,8 @@ QED
    its PARAM's literal; the order fact makes them one.  Includes the new
    lemma that the forward closure always computes under fn_inst_wf. *)
 Theorem o2_readonly_not_write_reaching:
-  !C. EVERY (\fn. fn_inst_wf fn /\ ricf_param_order_ok fn) C.ctx_functions ==>
+  !C. ctx_distinct_fn_names C /\
+      EVERY (\fn. fn_inst_wf fn /\ ricf_param_order_ok fn) C.ctx_functions ==>
       !nm k. rma_is_readonly (readonly_mem_analyze C) nm k ==>
              k NOTIN ctx_write_param_set C nm
 Proof
@@ -890,7 +891,25 @@ Theorem pv_closure_param_root_index:
     k < all_count /\ pv_closure fn [out] = SOME c /\ MEM v c ==>
     k IN root_param_indices (fn_var_defs fn) param_idx all_count {} v
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >>
+  drule_then assume_tac ptrOkCheckTheory.pv_closure_set >>
+  `MEM out p.inst_outputs` by fs[inst_output_def, AllCaseEqs()] >>
+  `rma_origin (fn_var_defs fn) param_idx out k` by
+    (drule_all fn_var_defs_mem >> strip_tac >>
+     irule (CONJUNCT1 rma_origin_rules) >> simp[] >>
+     simp[EXISTS_MEM] >> qexists_tac `p` >> simp[]) >>
+  `!w. w IN pointer_derived_vars fn {out} ==>
+       rma_origin (fn_var_defs fn) param_idx w k` by
+    (ho_match_mp_tac lowerDloadPtrClosureTheory.pointer_derived_vars_induction >>
+     simp[] >> rpt strip_tac >>
+     rename1 `MEM (Var u) i.inst_operands` >>
+     `inst_wf i` by
+       (fs[fn_inst_wf_def, fn_insts_def, fn_insts_blocks_MEM] >> metis_tac[]) >>
+     drule_all fn_var_defs_mem >> strip_tac >>
+     irule (CONJUNCT2 rma_origin_rules) >>
+     qexistsl_tac [`i`, `insts`, `u`] >>
+     simp[root_from_inst_ops_pointer_preserving]) >>
+  irule rma_origin_root_param_indices >> fs[]
 QED
 
 (* The order fact at the SimplifyCFG output: the parameter layout gives it
@@ -1111,7 +1130,12 @@ Proof
   `?pv'. pv_closure (simplify_cfg_fn f) [root] = SOME pv'` by
     simp[o2_pv_closure_total] >>
   `set pv' = set pv` by
-    metis_tac[ptrOkCheckTheory.pv_closure_set, pointer_derived_vars_data_eq] >>
+    (qpat_assum `pv_closure (reachable_fn f) [root] = SOME pv`
+       (assume_tac o SRULE [] o MATCH_MP ptrOkCheckTheory.pv_closure_set) >>
+     qpat_assum `pv_closure (simplify_cfg_fn f) [root] = SOME pv'`
+       (assume_tac o SRULE [] o MATCH_MP ptrOkCheckTheory.pv_closure_set) >>
+     drule pointer_derived_vars_data_eq >>
+     disch_then (qspec_then `{root}` mp_tac) >> simp[]) >>
   simp[] >>
   `!j. j.inst_opcode <> INVOKE ==>
        (ptr_use_ok_check (K []) pv' j <=> ptr_use_ok_check (K []) pv j)` by
@@ -1159,7 +1183,12 @@ Proof
   `?vs. pv_closure f [root] = SOME vs` by simp[o2_pv_closure_total] >>
   `?ws. pv_closure g [root] = SOME ws` by simp[o2_pv_closure_total] >>
   `set vs = set ws` by
-    metis_tac[ptrOkCheckTheory.pv_closure_set, pointer_derived_vars_data_eq] >>
+    (qpat_assum `pv_closure f [root] = SOME vs`
+       (assume_tac o SRULE [] o MATCH_MP ptrOkCheckTheory.pv_closure_set) >>
+     qpat_assum `pv_closure g [root] = SOME ws`
+       (assume_tac o SRULE [] o MATCH_MP ptrOkCheckTheory.pv_closure_set) >>
+     drule pointer_derived_vars_data_eq >>
+     disch_then (qspec_then `{root}` mp_tac) >> simp[]) >>
   fs[EXISTS_MEM, indexedListsTheory.MEM_MAPi, AllCaseEqs()] >>
   rename1 `MEM i (fn_insts f)` >>
   `~is_terminator i.inst_opcode` by
@@ -1327,7 +1356,21 @@ Proof
   qspecl_then [`deploy`,`mods`,`exps`,`rp`,`runtime_bc`,`unit`,`layouts`,
                `addr`,`art`,`u1`,`s1`] mp_tac o2_scfg_write_set_grows >>
   impl_tac >- asm_rewrite_tac[] >> disch_then (qspec_then `nm` assume_tac) >>
-  drule o2_readonly_not_write_reaching >> disch_then drule >> strip_tac >>
+  `ctx_distinct_fn_names u1.cu_context` by
+    (`o1_ctx_shape unit.cu_context` by
+       (irule o1_source_unit_ok_ctx_shape >> Cases_on `deploy` >> gvs[] >>
+        metis_tac[checked_lower_vyper_deploy_unit_source_shape_mods,
+                  lower_vyper_runtime_unit_source_unit_ok_mods]) >>
+     `ALL_DISTINCT (unit_label_namespace unit)` by
+       fs[unit_wf_def, unit_labels_wf_namespace] >>
+     `run_mapped_functions rp [CFP_Simple VP_SimplifyCFG] unit (init_ir_supply unit) =
+        SOME (u1,s1)` by fs[run_pipeline_stage_def] >>
+     `o1_step_contract rp (CFP_Simple VP_SimplifyCFG)` by
+       simp[o1ContractSimplifyCfgStepTheory.simplify_cfg_step_contract] >>
+     `ir_supply_inst_ok (init_ir_supply unit)` by simp[init_ir_supply_inst_ok] >>
+     drule_all mapped_pass_stage >> strip_tac >>
+     drule unit_wf_distinct_fn_names >> simp[ctx_distinct_fn_names_def]) >>
+  drule_all o2_readonly_not_write_reaching >> strip_tac >>
   fs[pred_setTheory.SUBSET_DEF] >> metis_tac[]
 QED
 
