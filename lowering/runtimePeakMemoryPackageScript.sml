@@ -803,22 +803,6 @@ Proof
   disch_then (fn th => once_rewrite_tac[th]) >> simp[]
 QED
 
-Theorem runtime_region_common_body[local]:
-  ce.ce_ctor_exit_label = NONE /\
-  (!env ty st. env.ce_func_defaults = ce.ce_func_defaults /\
-    env.ce_ctor_exit_label = NONE /\ compile_state_ok st ==>
-    peak_target_region_step window {} {} st (SND (compile_stmts env NoLoop ty fbody st))) ==>
-  !st. compile_state_ok st ==>
-    peak_target_region_step window {} {} st
-      (SND (compile_common_function_body ce args kwvars nr key tr view fbody ret st))
-Proof
-  rpt strip_tac >>
-  simp[compile_common_function_body_def, GSYM compile_external_function_body_def] >>
-  irule runtime_region_external_body >>
-  simp[loweringRuntimeOpcodesTheory.register_kwarg_vars_defaults,
-       cj 1 fragFuelRuntimeBodyTheory.compile_register_kwarg_vars_ptrs]
-QED
-
 Theorem runtime_region_fallback_body:
   ce.ce_ctor_exit_label = NONE /\
   (!env ty st. env.ce_func_defaults = ce.ce_func_defaults /\
@@ -1088,6 +1072,22 @@ Proof
   disch_then (qspec_then `r` mp_tac) >> simp[]
 QED
 
+
+Theorem runtime_region_common_body[local]:
+  ce.ce_ctor_exit_label = NONE /\
+  (!env ty st. env.ce_func_defaults = ce.ce_func_defaults /\
+    env.ce_ctor_exit_label = NONE /\ compile_state_ok st ==>
+    ^runtime_entry_region track window {} {} st (SND (compile_stmts env NoLoop ty fbody st))) ==>
+  !st. compile_state_ok st ==>
+    ^runtime_entry_region track window {} {} st
+      (SND (compile_common_function_body ce args kwvars nr key tr view fbody ret st))
+Proof
+  Cases_on `track` >> simp_tac bool_ss [] >> strip_tac >> gen_tac >> disch_tac >>
+  simp_tac bool_ss [compile_common_function_body_def, GSYM compile_external_function_body_def, LET_THM] >>
+  FIRST [irule (SIMP_RULE bool_ss [] runtime_region_external_body_with_runs), irule runtime_region_external_body] >>
+  simp[loweringRuntimeOpcodesTheory.register_kwarg_vars_defaults,
+       cj 1 fragFuelRuntimeBodyTheory.compile_register_kwarg_vars_ptrs]
+QED
 
 Theorem runtime_region_fallback_body_with_runs:
   (!ty s. compile_state_ok s ==>
@@ -1693,21 +1693,33 @@ Theorem runtime_region_group_dispatch[local]:
   compile_state_ok s /\ fb IN a /\ (!k. k IN p ==> label_external s k) /\
   (!a' method t. a SUBSET a' /\ compile_state_ok t /\
     (!k. k IN p ==> label_external t k) ==>
-    peak_target_region_step w a' p t (SND (compile_external_groups method groups t))) ==>
-  peak_target_region_step w a p s (SND (compile_group_dispatch_linear groups fb s))
+    ^runtime_entry_region track w a' p t (SND (compile_external_groups method groups t))) ==>
+  ^runtime_entry_region track w a p s (SND (compile_group_dispatch_linear groups fb s))
 Proof
-  strip_tac >>
-  `!a' method t. a SUBSET a' /\ compile_state_ok t /\
-      (!k. k IN p ==> label_external t k) ==>
-      peak_target_region_step w a' p t
-        (SND (comp_bind (compile_external_groups method groups) (\jobs.
-          comp_ignore_bind (emit_inst JMP [Label fb] []) (comp_return jobs)) t))` by
-    (rpt strip_tac >> `fb IN a'` by fs[SUBSET_DEF] >>
-     irule (cj 2 peak_target_region_step_rules) >> simp[] >>
-     rpt strip_tac >> irule (cj 3 peak_target_region_step_rules) >>
-     simp[runtime_step_emit, runtime_step_return, peak_extend_window_targets_mk_inst]) >>
-  simp[compile_group_dispatch_linear_def, compile_linear_dispatch_prefix_def] >>
-  runtime_region_tac [DELETE_NON_ELEMENT_RWT, SUBSET_DEF] >> metis_tac[]
+  simp_tac bool_ss [] >> strip_tac >> simp_tac bool_ss [compile_group_dispatch_linear_def] >>
+  irule (SIMP_RULE (srw_ss()) []
+    (Q.INST [`p` |-> `{}:string set`] runtime_region_partition_bind)) >>
+  asm_simp_tac bool_ss [] >>
+  reverse conj_tac
+  >- (`peak_target_region_step w a {} s (SND (compile_linear_dispatch_prefix fb s))` by
+        (simp[compile_linear_dispatch_prefix_def] >>
+         runtime_region_tac [DELETE_NON_ELEMENT_RWT, SUBSET_DEF] >> metis_tac[]) >>
+      mp_tac (Q.INST [`p` |-> `{}:string set`,
+        `t` |-> `SND (compile_linear_dispatch_prefix fb s)`] runtime_entry_plain) >>
+      simp[peak_runtime_entry_scaffold_no_setfmp]) >>
+  rpt strip_tac >>
+  irule (SIMP_RULE (srw_ss()) []
+    (Q.INST [`q` |-> `{}:string set`] runtime_region_partition_bind)) >>
+  simp[runtime_snd_bind_return, comp_ignore_bind_def] >>
+  rpt strip_tac >> Cases_on `track` >> simp[runtime_step_emit, peak_extend_window_targets_mk_inst] >>
+  let
+    val emit = DISCH_ALL (CONJUNCT2 (CONJUNCT2 (UNDISCH runtime_region_emit_runs)))
+  in
+    qmatch_goalsub_abbrev_tac `emit_inst JMP [Label fb] [] dispatch_end` >>
+    mp_tac (Q.INST [`s` |-> `dispatch_end`, `opc` |-> `JMP`,
+      `ops` |-> `[Label fb]`, `outs` |-> `[]`] emit) >>
+    fs[Abbr `dispatch_end`, peak_extend_window_targets_mk_inst]
+  end
 QED
 
 Theorem runtime_region_compile_jobs[local]:
@@ -1850,8 +1862,8 @@ Proof
       disch_then drule >> disch_then drule >> disch_then irule >>
       qx_gen_tac `g` >> namedCases_on `g` ["sel pkg", "common entries specs off"] >> simp[]
       >- (PairCases_on `sel` >> simp[]) >>
-      metis_tac[runtime_region_common_body]) >>
-  rpt strip_tac >> irule runtime_region_group_dispatch >> simp[] >>
+      metis_tac[runtime_geometry runtime_region_common_body]) >>
+  rpt strip_tac >> irule (runtime_geometry runtime_region_group_dispatch) >> simp[] >>
   rpt strip_tac >> irule runtime_region_external_groups >> simp[] >>
   conj_tac >- metis_tac[SUBSET_TRANS] >>
   drule (REWRITE_RULE [GSYM AND_IMP_INTRO] runtime_list_rel_every) >>
