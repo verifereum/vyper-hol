@@ -897,6 +897,145 @@ Proof
     (drule_all_then strip_assume_tac) >> simp[] >> metis_tac[]
 QED
 
+Triviality restore_ptr_store_skips_allocated_name:
+  compile_ptr_store ctor imm loc dst value st = ((),st') /\ not_fresh_at st v /\
+  Var v <> dst /\ Var v <> value /\ imm <> SOME (Var v) ==>
+  !i. MEM i (added_insts st st') ==> ~MEM (Var v) i.inst_operands
+Proof
+  Cases_on `loc` >> Cases_on `ctor` >> Cases_on `imm` >>
+  simp[compile_ptr_store_def, compile_imm_store_word_def,
+       comp_bind_def, comp_ignore_bind_def, comp_return_def,
+       emit_op_def, emit_void_def, emit_def, fresh_var_def, fresh_id_def] >>
+  strip_tac >> qpat_x_assum `_ = st'` (SUBST_ALL_TAC o SYM) >>
+  simp_tac bool_ss [added_insts_def, state_insts_def, all_blocks_def,
+    compile_state_accessors, compile_state_accfupds, basic_block_accessors,
+    basic_block_accfupds, combinTheory.K_THM, MAP_APPEND, FLAT_APPEND, MAP, FLAT,
+    APPEND, APPEND_NIL, GSYM APPEND_ASSOC, DROP_LENGTH_APPEND,
+    LENGTH_APPEND, DROP_APPEND2, DECIDE ``m <= m + n /\ m + n - m = n``] >>
+  fs[not_fresh_at_def, restore_counter_name_inj, mk_inst_def] >> rpt strip_tac >>
+  gvs[restore_counter_name_inj]
+QED
+
+Theorem restore_window_fresh_suffix_uses:
+  cs_extends st mid /\ cs_extends mid st' /\ shape_base_state mid /\
+  st.cs_next_var <= mid.cs_next_var /\
+  ~not_fresh_at mid v /\ not_fresh_at st' v /\
+  (!i. MEM i (fn_insts fn) /\ ~MEM i (added_insts st st') ==>
+    shape_inst_names (\w. not_fresh_at st w \/ ~not_fresh_at st' w) i) ==>
+  !i. MEM i (fn_insts fn) /\ MEM (Var v) i.inst_operands ==>
+    MEM i (added_insts mid st')
+Proof
+  strip_tac >> rpt gen_tac >> strip_tac >>
+  `MEM i (added_insts st st')` by
+    (spose_not_then assume_tac >>
+     `~not_fresh_at st v` by metis_tac[loweringShapeDefsTheory.not_fresh_at_mono] >>
+     qpat_x_assum `!i. MEM i (fn_insts fn) /\ ~MEM i _ ==> _`
+       (drule_all_then mp_tac) >> simp[shape_inst_names_def] >> metis_tac[]) >>
+  `~MEM i (state_insts mid)` by
+    (strip_tac >> fs[shape_base_state_def] >> metis_tac[]) >>
+  drule_all_then assume_tac compilerInstructionSuffixTheory.added_insts_append >>
+  fs[MEM_APPEND, added_insts_def] >> metis_tac[MEM_DROP, MEM_EL]
+QED
+
+Theorem restore_word_copy_body_live_through_close:
+  compile_word_copy_loop_base src dst cnt LocMemory LocCode ctor imm st = (out,st') /\
+  compile_ptr_store ctor imm LocCode len_dst len_value st' = ((),stored) /\
+  emit_void SETFMP [root] stored = ((),finished) /\
+  compile_state_ok st /\ wf_function fn /\ fn_has_code st st' fn /\
+  closing.bb_label = st'.cs_current_bb /\
+  MEM writer (added_insts st st') /\ is_pointer_preserving_op writer.inst_opcode /\
+  MEM v writer.inst_outputs /\ v <> STRING #"%" (toString st.cs_next_var) /\
+  EVERY (plain_operand (not_fresh_at st) st) [src;dst;cnt;len_dst;len_value;root] /\
+  (!b. imm = SOME b ==> plain_operand (not_fresh_at st) st b) /\
+  cs_extends start st /\ start.cs_next_var <= st.cs_next_var /\ shape_base_state st /\
+  (!i. MEM i (fn_insts fn) /\ ~MEM i (added_insts start finished) ==>
+    shape_inst_names (\w. not_fresh_at start w \/ ~not_fresh_at finished w) i) ==>
+  ^restore_live_positions fn closing r v
+Proof
+  strip_tac >>
+  `peak_copy_step st st'` by metis_tac[peak_extend_word_copy_step] >>
+  `~not_fresh_at st v /\ not_fresh_at st' v` by metis_tac[peak_copy_output_interval] >>
+  `Var v <> src /\ Var v <> dst /\ Var v <> cnt /\ imm <> SOME (Var v) /\
+    Var v <> len_dst /\ Var v <> len_value /\ Var v <> root` by
+      (fs[plain_operand_def] >> metis_tac[]) >>
+  `ci_mono st' stored /\ ci_mono stored finished` by
+    metis_tac[ci_mono_compile_ptr_store, ci_mono_emit_void, pairTheory.SND] >>
+  `cs_extends st st' /\ cs_extends st' stored /\ cs_extends stored finished` by
+    fs[peak_copy_step_def, peak_emit_step_def, ci_mono_def] >>
+  `cs_extends st finished /\ not_fresh_at finished v` by
+    (fs[ci_mono_def] >>
+     metis_tac[cs_extends_trans, LESS_EQ_TRANS, loweringShapeDefsTheory.not_fresh_at_mono]) >>
+  `!i. MEM i (fn_insts fn) /\ MEM (Var v) i.inst_operands ==>
+    MEM i (added_insts st finished)` by metis_tac[restore_window_fresh_suffix_uses] >>
+  irule restore_word_copy_body_live >> conj_tac >- first_assum ACCEPT_TAC >>
+  qexistsl_tac [`cnt`,`ctor`,`dst`,`imm`,`out`,`src`,`st`,`st'`,`writer`] >> simp[] >>
+  `!i. MEM i (added_insts st' stored) ==> ~MEM (Var v) i.inst_operands` by
+    metis_tac[restore_ptr_store_skips_allocated_name] >>
+  qpat_assum `emit_void SETFMP [_] stored = _`
+    (strip_assume_tac o MATCH_MP compilerInstructionSuffixTheory.added_insts_emit_void) >>
+  `added_insts st finished = added_insts st st' ++ added_insts st' stored ++
+      added_insts stored finished` by
+    metis_tac[compilerInstructionSuffixTheory.added_insts_append, cs_extends_trans] >>
+  rpt strip_tac >> spose_not_then assume_tac >>
+  `~MEM i (added_insts st' stored)` by metis_tac[] >>
+  `MEM i (added_insts st finished)` by metis_tac[] >>
+  fs[MEM_APPEND] >> gvs[mk_inst_def]
+QED
+
+Theorem restore_widened_latch_excludes_child_input:
+  emit_op ADD [dst_data;dst_off] before_copy = (Var v,st) /\
+  not_fresh_at before_copy counter /\ st.cs_next_var <= latch.cs_next_var /\
+  end_slot_loop (counter,header,exit) latch = ((),st') ==>
+  !i. MEM i (added_insts latch st') ==> ~MEM (Var v) i.inst_operands
+Proof
+  strip_tac >>
+  `v = STRING #"%" (toString before_copy.cs_next_var) /\
+    st.cs_next_var = SUC before_copy.cs_next_var` by
+    (qpat_x_assum `emit_op ADD _ _ = _` mp_tac >>
+     simp[emit_op_def, comp_bind_def, comp_ignore_bind_def, comp_return_def,
+       fresh_var_def, fresh_id_def, emit_def] >> strip_tac >> gvs[]) >>
+  `v <> counter` by
+    (strip_tac >> gvs[not_fresh_at_def, restore_counter_name_inj]) >>
+  `v <> STRING #"%" (toString latch.cs_next_var)` by
+    (strip_tac >> gvs[restore_counter_name_inj] >> decide_tac) >>
+  qpat_x_assum `end_slot_loop _ _ = _` mp_tac >>
+  simp[end_slot_loop_def, emit_op_def, emit_inst_def, fresh_var_def, fresh_id_def,
+       comp_bind_def, comp_ignore_bind_def, comp_return_def,
+       emit_def, new_block_def, added_insts_def, state_insts_def,
+       all_blocks_def, mk_inst_def, DROP_LENGTH_APPEND] >>
+  strip_tac >> gvs[DROP_APPEND, DROP_LENGTH_TOO_LONG] >>
+  `!m n k:num. m + n - (m + (n + k)) = 0` by decide_tac >>
+  pop_assum (fn th => simp[th]) >> rpt strip_tac >> gvs[]
+QED
+
+Theorem restore_slot_latch_avoids_child_labels:
+  begin_slot_loop prefix count_op before_loop = ((counter,header,exit),body_st) /\
+  body_st.cs_next_label <= st.cs_next_label /\ peak_copy_step st latch /\
+  end_slot_loop (counter,header,exit) latch = ((),st') ==>
+  !i. MEM i (added_insts latch st') ==>
+    !lbl. MEM lbl (extend_window_targets i) ==> ~MEM lbl (added_labels st latch)
+Proof
+  strip_tac >>
+  `header NOTIN compiler_labels_future st.cs_next_label` by
+    (qpat_x_assum `begin_slot_loop _ _ _ = _` mp_tac >>
+     simp[begin_slot_loop_def, emit_op_def, emit_inst_def, fresh_label_def,
+       fresh_var_def, fresh_id_def, comp_bind_def, comp_ignore_bind_def,
+       comp_return_def, emit_def, new_block_def] >>
+     strip_tac >> gvs[fresh_label_output_in_future] >> decide_tac) >>
+  `~MEM header (added_labels st latch)` by
+    (fs[peak_copy_step_def, peak_emit_step_def, EVERY_MEM] >> metis_tac[]) >>
+  qpat_x_assum `end_slot_loop _ _ = _` mp_tac >>
+  simp[end_slot_loop_def, emit_op_def, emit_inst_def, fresh_var_def, fresh_id_def,
+       comp_bind_def, comp_ignore_bind_def, comp_return_def,
+       emit_def, new_block_def, added_insts_def, state_insts_def,
+       all_blocks_def, mk_inst_def, DROP_LENGTH_APPEND] >>
+  strip_tac >> gvs[DROP_APPEND, DROP_LENGTH_TOO_LONG] >>
+  `!m n k:num. m + n - (m + (n + k)) = 0` by decide_tac >>
+  pop_assum (fn th => simp[th]) >>
+  rpt strip_tac >> gvs[extend_window_targets_def, get_successors_def,
+    is_terminator_def, venomStateTheory.get_label_def]
+QED
+
 Triviality restore_derived_writer_in_window:
   extend_restore_ok fn.fn_blocks opening a mids closing r /\
   (EL a opening.bb_instructions).inst_outputs = [root] /\

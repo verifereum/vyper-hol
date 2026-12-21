@@ -565,6 +565,25 @@ Proof
   simp[EVERY_MEM] >> metis_tac[peak_window_target_successor]
 QED
 
+Theorem peak_copy_steps_separate_jump_targets:
+  peak_copy_step a b /\ peak_copy_step b c ==>
+  (!i lbl. MEM i (added_insts a b) /\ MEM lbl (added_labels b c) ==>
+    ~MEM lbl (extend_window_targets i)) /\
+  (!i lbl. MEM i (added_insts b c) /\ MEM lbl (added_labels a b) ==>
+    ~MEM lbl (extend_window_targets i))
+Proof
+  strip_tac >>
+  `cs_extends a b /\ cs_extends b c /\ compile_state_ok c` by
+    fs[peak_copy_step_def, peak_emit_step_def] >>
+  `MAP (\bb. bb.bb_label) (all_blocks c) =
+    (MAP (\bb. bb.bb_label) (all_blocks a) ++ added_labels a b) ++ added_labels b c`
+    by metis_tac[block_labels_cs_extends] >>
+  `!lbl. MEM lbl (added_labels a b) ==> ~MEM lbl (added_labels b c)` by
+    (drule externalEntryShapeTheory.compile_state_ok_all_blocks_distinct >>
+     simp[ALL_DISTINCT_APPEND] >> metis_tac[MEM_APPEND]) >>
+  fs[peak_copy_step_def, EVERY_MEM] >> metis_tac[peak_window_target_successor]
+QED
+
 Theorem peak_window_target_guard[local]:
   peak_emit_step allowed a b /\
   EVERY (\i. EVERY (\lbl. lbl NOTIN compiler_labels_future a.cs_next_label)
@@ -2060,14 +2079,44 @@ Definition peak_extend_stage_copy_def[local]:
       od
 End
 
+Triviality peak_extend_widened_loop_action[simp]:
+  peak_copy_action (do loop <- begin_slot_loop "typed_elem_copy" len;
+    peak_extend_stage_body ce sty elem src_data dst_data (FST loop);
+    end_slot_loop loop od)
+Proof
+  irule peak_slot_loop_copy_action >> gen_tac >>
+  simp[peak_extend_stage_body_def, peak_copy_action_bind, peak_typed_copy_family]
+QED
+
+Theorem peak_extend_widened_loop_step:
+  compile_state_ok st /\
+  begin_slot_loop "typed_elem_copy" len st = (slot_loop,body_st) /\
+  emit_op MUL [Var (FST slot_loop);Lit (n2w (type_memory_bytes ce sty))]
+    body_st = (src_off,after_src_off) /\
+  emit_op MUL [Var (FST slot_loop);Lit (n2w (type_memory_bytes ce elem))]
+    after_src_off = (dst_off,after_dst_off) /\
+  emit_op ADD [src_data;src_off] after_dst_off = (src_elem,after_src_elem) /\
+  emit_op ADD [dst_data;dst_off] after_src_elem = (dst_elem,before_copy) /\
+  compile_store_memory_typed ce dst_elem elem src_elem sty before_copy = ((),after_copy) /\
+  end_slot_loop slot_loop after_copy = ((),st') ==>
+  peak_copy_step st st'
+Proof
+  strip_tac >>
+  `peak_copy_action (do l <- begin_slot_loop "typed_elem_copy" len;
+     peak_extend_stage_body ce sty elem src_data dst_data (FST l);
+     end_slot_loop l od)` by simp[] >>
+  qpat_x_assum `peak_copy_action _` mp_tac >>
+  simp_tac bool_ss [peak_copy_action_def] >> disch_then (qspec_then `st` mp_tac) >>
+  asm_simp_tac (srw_ss()) [peak_extend_stage_body_def, comp_bind_def,
+                           comp_ignore_bind_def, LET_THM, pairTheory.pair_case_thm]
+QED
+
 Theorem peak_extend_stage_copy_action[local,simp]:
   peak_copy_action (peak_extend_stage_copy ce src sty elem total_op scratch)
 Proof
   simp[peak_extend_stage_copy_def] >> IF_CASES_TAC >> simp[] >>
   ntac 4 (FIRST [irule peak_copy_action_bind, irule peak_copy_action_ignore_bind] >>
-          simp[] >> rpt gen_tac) >>
-  irule peak_slot_loop_copy_action >> gen_tac >>
-  simp[peak_extend_stage_body_def, peak_copy_action_bind, peak_typed_copy_family]
+          simp[] >> rpt gen_tac) >> simp[]
 QED
 
 Definition peak_extend_finish_copy_def[local]:
