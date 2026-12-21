@@ -4,7 +4,9 @@ Ancestors
   lowerDloadPtrRawReachable contextCodegenRel venomExecProofs fnBlockBodySteps
   contextRawReachable ctxLookupAgree ctxLookupAgreeHelpers allocaFrontierBound
   functionInlinerSiteInv functionInlinerSiteLayout functionInlinerOrigin
-  functionInlinerContract fcgDefs fcgAnalysisProps fmpLowerProps fmpAnalysisProps
+  functionInlinerContract o2FunctionInlinerContract o2PassContract
+  o2UnitShapeDefs o2UnitShapeProps
+  fcgDefs fcgAnalysisProps fmpLowerProps fmpAnalysisProps
   relation
   functionInlinerWf functionInlinerDefs ptrDiscipline unitShapeDefs venomInst
   callLayoutDefs paramLayout pointerConfinedDefs pointerConfinedProps
@@ -3707,6 +3709,66 @@ Proof
     (fs[inliner_phi_labels_closed_def, inliner_shape_ok_def, EVERY_MEM] >> metis_tac[]) >>
   `reserved_label "code_end" /\ reserved_label "runtime_begin"` by simp[reserved_label_def] >>
   metis_tac[]
+QED
+
+Theorem inline_source_data_labels[local]:
+  inliner_shape_ok_at ShapeO2 C /\ MEM fn (reachable_ctx C).ctx_functions /\
+  MEM j (fn_insts fn) /\ MEM j.inst_opcode [OFFSET; CODECOPY] /\
+  MEM (Label l) j.inst_operands ==> ~MEM l (fn_labels fn)
+Proof
+  strip_tac >>
+  `o1_fn_shape_at ShapeO2 (reachable_ctx C) fn` by
+    (fs[inliner_shape_ok_at_def, o1_ctx_shape_at_def, EVERY_MEM] >> metis_tac[]) >>
+  Cases_on `reserved_label l`
+  >- (fs[o1_fn_shape_at_def, fn_shape_ok_at_components, fn_labels_def, EVERY_MEM, MEM_MAP] >>
+      metis_tac[]) >>
+  `inst_wf j /\ inst_shape_ok_at ShapeO2 j` by
+    fs[o1_fn_shape_at_def, fn_shape_ok_at_components,
+       fmpStepStructuralTheory.fn_inst_wf_fn_insts, EVERY_MEM] >>
+  `fn_data_label_operand j l` by
+    (fs[MEM] >>
+     fs[inst_wf_def, LENGTH_EQ_NUM_compute, inst_shape_ok_at_def] >>
+     qpat_x_assum `o2_label_positions_ok j` mp_tac >>
+     simp[Once o2_label_positions_ok_def, fn_data_label_operand_def] >>
+     rpt (CASE_TAC >> gvs[MEM, stackPlanTypesTheory.is_label_operand_def]) >>
+     simp[Once label_positions_ok_def, stackPlanTypesTheory.is_label_operand_def] >>
+     rpt (CASE_TAC >> gvs[MEM, stackPlanTypesTheory.is_label_operand_def])) >>
+  qpat_x_assum `inliner_shape_ok_at ShapeO2 C` mp_tac >>
+  simp[inliner_shape_ok_at_def] >> metis_tac[]
+QED
+
+Theorem inline_source_value_label_at:
+  inliner_shape_ok_at shape C /\ MEM fn (reachable_ctx C).ctx_functions /\
+  MEM inst (fn_insts fn) /\ ~MEM inst.inst_opcode [DJMP;JMP;JNZ;PHI;INVOKE] /\
+  MEM (Label l) inst.inst_operands ==> ~MEM l (fn_labels fn)
+Proof
+  strip_tac >>
+  `o1_fn_shape_at shape (reachable_ctx C) fn` by
+    (Cases_on `shape` >>
+     fs[inliner_shape_ok_at_def, inliner_shape_ok_def, o1_ctx_shape_at_def,
+        o1_ctx_shape_def, o1_fn_shape_at_def, EVERY_MEM] >> metis_tac[]) >>
+  `fn_inst_wf fn /\ fn_shape_ok_at shape fn` by
+    (Cases_on `shape` >> fs[o1_fn_shape_at_def, o1_fn_shape_def]) >>
+  `inst_wf inst /\ inst_shape_ok_at shape inst` by
+    fs[fmpStepStructuralTheory.fn_inst_wf_fn_insts, fn_shape_ok_at_components, EVERY_MEM] >>
+  `reserved_label l ==> ~MEM l (fn_labels fn)` by
+    (fs[fn_shape_ok_at_components, fn_labels_def, EVERY_MEM, MEM_MAP] >> metis_tac[]) >>
+  Cases_on `shape`
+  >- (fs[] >> drule_all inline_label_positions_partition >> fs[MEM]) >>
+  Cases_on `MEM inst.inst_opcode [OFFSET;CODECOPY]`
+  >- (drule_all_then ACCEPT_TAC inline_source_data_labels) >>
+  Cases_on `inst.inst_opcode = ADD`
+  >- (fs[inst_shape_ok_at_def, inst_wf_def, LENGTH_EQ_NUM_compute] >>
+      qpat_x_assum `o2_label_positions_ok inst` mp_tac >>
+      simp[Once o2_label_positions_ok_def] >>
+      simp[Once label_positions_ok_def] >>
+      rpt (CASE_TAC >> gvs[MEM, stackPlanTypesTheory.is_label_operand_def]) >>
+      simp[Once label_positions_ok_def, stackPlanTypesTheory.is_label_operand_def] >>
+      strip_tac >> gvs[reserved_label_def]) >>
+  `inst_shape_ok inst` by
+    (mp_tac (Q.INST [`shape` |-> `ShapeO2`] inst_shape_ok_at_regular_opcode) >>
+     fs[MEM]) >>
+  drule_all inline_label_positions_partition >> fs[MEM]
 QED
 
 Theorem inline_one_site_syntax_from_context:
