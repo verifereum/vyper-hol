@@ -557,6 +557,35 @@ Proof
   qpat_x_assum `EL a _ = c` SUBST_ALL_TAC >> fs[]
 QED
 
+Triviality dyn_copy_nonvar_none:
+  k < LENGTH vs /\ c.inst_opcode = ASSIGN /\ c.inst_operands = [src] /\
+  (!y. src <> Var y) /\ c.inst_outputs = [x] /\
+  (!i. MEM i (fn_insts f) /\ MEM x i.inst_outputs ==> i = c) /\
+  (!j. j <= k ==> ?e i t. EL j vs = (e,f,i,t) /\ MEM i (fn_insts f)) ==>
+  FLOOKUP (roots_at vs k).re_vars x = NONE
+Proof
+  strip_tac >>
+  `!j. j <= k ==> FLOOKUP (roots_at vs j).re_vars x = NONE` suffices_by simp[] >>
+  Induct
+  >- (strip_tac >> qpat_assum `!j. j <= k ==> _` drule >> strip_tac >>
+      simp[roots_at_def, empty_roots_def] >>
+      metis_tac[dyn_copy_phi_keeps_x, empty_roots_def, FLOOKUP_EMPTY]) >>
+  strip_tac >> `j <= k /\ j < LENGTH vs` by decide_tac >>
+  qpat_assum `!j. j <= k ==> ?e i t. _` (fn th =>
+    qpat_assum `j <= k` (strip_assume_tac o MATCH_MP th)) >>
+  qpat_assum `!j. j <= k ==> ?e i t. _` (fn th =>
+    qpat_assum `SUC j <= k` (strip_assume_tac o MATCH_MP th)) >>
+  rename1 `EL (SUC j) vs = (en,f,next,u)` >>
+  simp[Once roots_at_def, TAKE_SUC, FOLDL_APPEND, visit_step_def] >>
+  `!R. FLOOKUP (visit_roots R (en,f,next,u)).re_vars x = FLOOKUP R.re_vars x` by
+    metis_tac[dyn_copy_phi_keeps_x] >>
+  simp[] >> Cases_on `i = c`
+  >- (Cases_on `src` >> gvs[Once roots_at_def, gen_step_def, dyn_alloc_site_def,
+                            gen_derived_root_def, FLOOKUP_set_prov, op_root_def]) >>
+  `~MEM x i.inst_outputs` by metis_tac[] >>
+  simp[le_dyn_step_vars_unchanged] >> fs[roots_at_def]
+QED
+
 Triviality dyn_copy_eval_agree:
   k < LENGTH vs /\ x <> y /\
   c.inst_opcode = ASSIGN /\ c.inst_operands = [Var y] /\ c.inst_outputs = [x] /\
