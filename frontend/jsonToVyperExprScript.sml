@@ -692,7 +692,11 @@ Definition expr_all_import_maps_def:
 End
 
 Definition expr_origins_def:
-  expr_origins ctx = SND (SND (SND (SND (SND (SND (SND (SND (SND ctx))))))))
+  expr_origins ctx = FST (SND (SND (SND (SND (SND (SND (SND (SND (SND ctx)))))))))
+End
+
+Definition expr_tenv_def:
+  expr_tenv ctx = SND (SND (SND (SND (SND (SND (SND (SND (SND (SND ctx)))))))))
 End
 
 Definition expr_with_local_types_def:
@@ -706,7 +710,8 @@ Definition expr_with_local_types_def:
      expr_override_map ctx,
      expr_constants ctx,
      expr_all_import_maps ctx,
-     expr_origins ctx)
+     expr_origins ctx,
+     expr_tenv ctx)
 End
 
 Definition expr_with_constants_def:
@@ -720,7 +725,8 @@ Definition expr_with_constants_def:
      expr_override_map ctx,
      constants,
      expr_all_import_maps ctx,
-     expr_origins ctx)
+     expr_origins ctx,
+     expr_tenv ctx)
 End
 
 Definition expr_with_origins_def:
@@ -734,7 +740,8 @@ Definition expr_with_origins_def:
      expr_override_map ctx,
      expr_constants ctx,
      expr_all_import_maps ctx,
-     origins)
+     origins,
+     expr_tenv ctx)
 End
 
 Definition lookup_local_type_def:
@@ -1421,7 +1428,7 @@ End
 Definition lookup_origin_pair_def:
   lookup_origin_pair ctx source =
     case lookup_origin_entry ctx source of
-    | SOME (v, origin) => if pin_literal_tree v then SOME (v, origin) else NONE
+    | SOME (v, origin) => if pin_literal_tree (expr_tenv ctx) F v then SOME (v, origin) else NONE
     | NONE => NONE
 End
 
@@ -1435,7 +1442,7 @@ Definition fold_origin_at_use_def:
         let folded = origin_retype ty value in
         if resolve \/
            (arg_type_fits (expr_type value) ty /\
-            pin_literal_tree folded /\ expr_type folded = ty)
+            pin_literal_tree (expr_tenv ctx) F folded /\ expr_type folded = ty)
         then folded else original
     | NONE => original
 End
@@ -1540,16 +1547,16 @@ Definition translate_expr_with_policy_def:
     let index_value = origin_fold_value
       (translate_expr_with_policy T ctx idx) in
     let arr_checked = origin_retype (expr_type arr_value) arr_value in
-    if pin_literal_tree arr_checked /\ IS_SOME (origin_select
+    if pin_literal_tree (expr_tenv ctx) F arr_checked /\ IS_SOME (origin_select
         (resolved_origin_expr T ctx arr arr_value) index_value) then
       let elem_ty = case expr_type arr_checked of ArrayT elem _ => elem | _ => ty in
-      case pin_fold_subscript elem_ty arr_checked index_value of
+      case pin_fold_subscript (expr_tenv ctx) elem_ty arr_checked index_value of
       | Subscript _ _ _ => original
       | selected =>
           (* A folded element is a literal: it takes the type Vyper reads
              it at, as the compiler does. *)
           let retyped = origin_retype ann_ty selected in
-          if pin_literal_tree retyped /\ expr_type retyped = ann_ty
+          if pin_literal_tree (expr_tenv ctx) F retyped /\ expr_type retyped = ann_ty
           then retyped else original
     else original) /\
 
@@ -1628,7 +1635,7 @@ Definition translate_expr_with_policy_def:
           (origin_fold_value (translate_expr_with_policy T ctx body)) in
         let y = origin_retype ty
           (origin_fold_value (translate_expr_with_policy T ctx orelse)) in
-        (case pin_fold_conditional ty (Literal (BaseT BoolT) (BoolL b)) x y of
+        (case pin_fold_conditional (expr_tenv ctx) ty (Literal (BaseT BoolT) (BoolL b)) x y of
          | IfExp _ _ _ _ => original
          | folded => folded)
     | _ => original) /\
@@ -1675,7 +1682,7 @@ Definition translate_expr_with_policy_def:
             let topics_ty = expr_type topics_value in
             let candidate = origin_retype topics_ty (origin_fold_value topics_value) in
             [(if IS_SOME (resolved_origin_expr T ctx topics candidate) /\
-                  pin_literal_tree candidate /\ expr_type candidate = topics_ty
+                  pin_literal_tree (expr_tenv ctx) F candidate /\ expr_type candidate = topics_ty
               then candidate
               else translate_expr_with_policy resolve ctx topics);
              translate_expr_with_policy resolve ctx data]
@@ -1764,14 +1771,14 @@ Definition translate_expr_with_policy_def:
                (resolved_origin_list resolve ctx es values)
          | _ => NONE)
     | JE_IfExp test body orelse jt =>
-        if ~pin_literal_tree value then NONE else
+        if ~pin_literal_tree (expr_tenv ctx) F value then NONE else
         (case origin_fold_value (translate_expr_with_policy T ctx test) of
          | Literal (BaseT BoolT) (BoolL b) =>
              if b then resolved_origin_expr resolve ctx body value
              else resolved_origin_expr resolve ctx orelse value
          | _ => NONE)
     | JE_Subscript arr idx jt =>
-        if ~pin_literal_tree value then NONE else
+        if ~pin_literal_tree (expr_tenv ctx) F value then NONE else
         let arr' = origin_fold_value
           (translate_expr_with_policy resolve ctx arr) in
         let idx' = origin_fold_value

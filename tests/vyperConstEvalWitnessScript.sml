@@ -32,6 +32,7 @@ val () = holbuild_extra_deps [
   "../tests/fixtures/check_contract/constant_undecodable_bound.json",
   "../tests/fixtures/check_contract/constant_nested/main.json",
   "../tests/fixtures/check_contract/constant_widened.json",
+  "../tests/fixtures/check_contract/constant_empty_nominal_arrays.json",
   "../tests/fixtures/check_contract/constant_widened_subscript.json",
   "../tests/fixtures/check_contract/constant_undecodable_import/main.json",
   "../tests/fixtures/check_contract/constant_minmax_bound.json",
@@ -128,7 +129,7 @@ val residual_json = ``JE_Call
      (JE_Int 2 (JT_Integer 256 F)) (JT_Integer 256 F);
    JE_Name "x" NONE JMissingSource (JT_Integer 256 F)]
   [] (JT_Integer 256 F) JMissingSource``;
-val residual_ctx_raw = ``module_expr_ctx [] (0:int) NONE [] [] [] []``;
+val residual_ctx_raw = ``module_expr_ctx FEMPTY [] (0:int) NONE [] [] [] []``;
 val residual_ctx = Term.inst
   (match_type (type_of residual_ctx_raw) (fst (dom_rng (type_of ``translate_expr``))))
   residual_ctx_raw;
@@ -391,6 +392,24 @@ val () = if can (find_term (fn t =>
 Theorem constant_widened_translation = widened;
 Theorem constant_widened_contract_checked = checked "constant_widened.json";
 
+(* Empty arrays in a constant tuple fold at the wider return type. *)
+val empty_nominal_arrays = translate "constant_empty_nominal_arrays.json";
+val s_ty = ``StructT (NONE, "S")``;
+val f_ty = ``FlagT (NONE, "F")``;
+val s_arr = ``ArrayT ^s_ty (Dynamic 4)``;
+val f_arr = ``ArrayT ^f_ty (Dynamic 4)``;
+val nested_f_arr = ``ArrayT ^f_arr (Dynamic 3)``;
+val () = contains "empty nominal arrays at return type"
+  ``Return (SOME (Builtin (TupleT [^s_arr; ^nested_f_arr])
+    (MakeArray NONE (Fixed 2))
+    [Builtin ^s_arr (MakeArray (SOME ^s_ty) (Dynamic 4)) [];
+     Builtin ^nested_f_arr (MakeArray (SOME ^f_arr) (Dynamic 3))
+       [Builtin ^f_arr (MakeArray (SOME ^f_ty) (Dynamic 4)) []]]))``
+  empty_nominal_arrays;
+Theorem constant_empty_nominal_arrays_translation = empty_nominal_arrays;
+Theorem constant_empty_nominal_arrays_contract_checked =
+  checked "constant_empty_nominal_arrays.json";
+
 (* Literal-result initializers supply constants without trusting folded_value.
    BoolOp syntax folds before translation to runtime IfExp. *)
 val unevaluated_range = translate "constant_unevaluated_range.json";
@@ -510,7 +529,7 @@ fun check_raw_log_topics expected th = let
       case ^topics of
       | Builtin _ (MakeArray (SOME elem) bd) es =>
           elem = BaseT (BytesT (Fixed 32)) /\ bd = Dynamic 4 /\
-          pin_literal_trees es
+          pin_literal_trees FEMPTY F es
       | _ => F``
   in EQT_ELIM result end
 in LIST_CONJ (map check calls) end;
