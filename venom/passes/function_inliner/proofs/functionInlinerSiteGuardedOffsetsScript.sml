@@ -52,7 +52,7 @@ Proof
   metis_tac[dload_offset_clean, dloadbytes_scalar_clean]
 QED
 
-Theorem mapped_dload_offset[local]:
+Theorem mapped_dload_offset:
   i.inst_opcode = j.inst_opcode /\ MAP f i.inst_operands = j.inst_operands /\
   ((j.inst_opcode = DLOAD /\ j.inst_operands = [top]) \/
    (j.inst_opcode = DLOADBYTES /\ ?dst sz. j.inst_operands = [dst;top;sz])) ==>
