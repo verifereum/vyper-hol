@@ -207,6 +207,15 @@ QED
 
 (* ===== Row 43's supplier: LoadElim forwards no pointer-derived value ===== *)
 
+(* The late row's entry at 37: the pointer row's tracked set is the late
+   row's derived set.  o2_ptr_ok admits no BUMP, so bump_roots is empty
+   and o2_roots is ptr_roots. *)
+Theorem o2_ptr_ok_tracked_eq_late:
+  o2_ptr_ok P fn ==> pointer_derived_vars fn (o2_roots P fn) = fn_pv P fn
+Proof
+  cheat
+QED
+
 (* Memory round: the stored value of an MSTORE (non_ptr_store_ok) or an
    earlier load's output.  Storage and transient rounds: an SSTORE or
    TSTORE value, which o2_ptr_ok keeps off pointer-derived variables. *)
