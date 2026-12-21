@@ -3,6 +3,7 @@ Theory runtimePeakMemoryCode
 Ancestors
   loweringShapeDefs loweringStateRelDefs stmtLowering
   runtimePeakMemorySourceGate compileEnv context venomInst exprLoweringProps
+  compilerInstructionSuffix exprSafeOperand loweringShapeProps
   builtinSystem builtinCreate builtinSimple dallocaCalldata dallocaCreateCopy
   dallocaCreateGeometry loweringBudgetAccountCodes
   emitHelper emitHelperProps exprSimRawCallCalldata loweringBudgetDallocaWindows
@@ -2599,6 +2600,381 @@ Proof
   rpt (pairarg_tac >> fs[]) >> strip_tac >> gvs[] >>
   qexistsl_tac [`after_alloc`, `before_restore`] >>
   imp_res_tac peak_single_append_added_insts >> fs[]
+QED
+
+Overload allocated_operand[local] =
+  ``\st op. !v. op = Var v ==> not_fresh_at st v``
+
+Overload allocated_names_action[local] =
+  ``\P m Q. !a x b. P a /\ m a = (x,b) ==>
+    ci_mono a b /\ EVERY (shape_inst_names (not_fresh_at b)) (added_insts a b) /\ Q x b``
+
+Theorem allocated_operand_mono[local]:
+  ci_mono a b /\ allocated_operand a op ==> allocated_operand b op
+Proof
+  rw[ci_mono_def] >> metis_tac[loweringShapeDefsTheory.not_fresh_at_mono]
+QED
+
+Theorem allocated_names_append[local]:
+  ci_mono a b /\ ci_mono b c /\
+  EVERY (shape_inst_names (not_fresh_at b)) (added_insts a b) /\
+  EVERY (shape_inst_names (not_fresh_at c)) (added_insts b c) ==>
+  ci_mono a c /\ EVERY (shape_inst_names (not_fresh_at c)) (added_insts a c)
+Proof
+  strip_tac >> conj_tac
+  >- (fs[ci_mono_def] >> metis_tac[cs_extends_trans, LESS_EQ_TRANS]) >>
+  `cs_extends a b /\ cs_extends b c` by fs[ci_mono_def] >>
+  drule_all_then SUBST1_TAC compilerInstructionSuffixTheory.added_insts_append >>
+  fs[EVERY_MEM, shape_inst_names_def, ci_mono_def] >>
+  metis_tac[loweringShapeDefsTheory.not_fresh_at_mono]
+QED
+
+Theorem allocated_names_bind[local]:
+  (?Q. allocated_names_action P m Q /\ (!x. allocated_names_action (Q x) (f x) R)) ==>
+  allocated_names_action P (comp_bind m f) R
+Proof
+  rpt gen_tac >> strip_tac >> rpt gen_tac >>
+  Cases_on `m a` >> fs[comp_bind_def] >> rename1 `m a = (v,c)` >> strip_tac >>
+  `ci_mono a c /\ EVERY (shape_inst_names (not_fresh_at c)) (added_insts a c) /\ Q v c`
+    by metis_tac[] >>
+  `ci_mono c b /\ EVERY (shape_inst_names (not_fresh_at b)) (added_insts c b) /\ R x b`
+    by metis_tac[] >>
+  simp[] >> conj_tac
+  >- (fs[ci_mono_def] >> metis_tac[cs_extends_trans, LESS_EQ_TRANS]) >>
+  metis_tac[allocated_names_append]
+QED
+
+Theorem allocated_names_emit_op[local]:
+  allocated_names_action (\a. EVERY (allocated_operand a) ops) (emit_op opc ops)
+    (\op a. allocated_operand a op)
+Proof
+  rpt strip_tac >>
+  drule_then strip_assume_tac compilerInstructionSuffixTheory.added_insts_emit_op >>
+  drule_then assume_tac emit_op_safe_operand >>
+  fs[safe_operand_def, shape_inst_names_def, mk_inst_def, EVERY_MEM] >>
+  metis_tac[allocated_operand_mono]
+QED
+
+Theorem allocated_names_emit_inst[local]:
+  allocated_names_action
+    (\a. EVERY (allocated_operand a) ops /\ EVERY (not_fresh_at a) outs)
+    (emit_inst opc ops outs) (\_ _. T)
+Proof
+  rpt strip_tac >>
+  drule_then strip_assume_tac compilerInstructionSuffixTheory.added_insts_emit_inst >>
+  fs[shape_inst_names_def, mk_inst_def, EVERY_MEM, ci_mono_def] >>
+  metis_tac[loweringShapeDefsTheory.not_fresh_at_mono]
+QED
+
+Theorem allocated_names_emit_void[local]:
+  allocated_names_action (\a. EVERY (allocated_operand a) ops) (emit_void opc ops)
+    (\_ _. T)
+Proof
+  rewrite_tac[peak_copy_emit_void_alt] >>
+  mp_tac (Q.INST [`outs` |-> `[]`] allocated_names_emit_inst) >> simp[]
+QED
+
+Theorem allocated_names_emit_op_from[local]:
+  (!a. P a ==> EVERY (allocated_operand a) ops) ==>
+  allocated_names_action P (emit_op opc ops) (\op a. allocated_operand a op)
+Proof
+  rpt strip_tac >> metis_tac[allocated_names_emit_op]
+QED
+
+Theorem allocated_names_imm_load_word[local]:
+  allocated_names_action
+    (\a. allocated_operand a off /\ (!p. imm = SOME p ==> allocated_operand a p))
+    (compile_imm_load_word ctor imm off) (\op a. allocated_operand a op)
+Proof
+  Cases_on `ctor` >> Cases_on `imm` >>
+  simp[compile_imm_load_word_def] >>
+  rpt (ho_match_mp_tac allocated_names_bind >>
+       qexists_tac `\op a. allocated_operand a op` >> rpt conj_tac >> rpt gen_tac) >>
+  rpt gen_tac >> disch_then strip_assume_tac >>
+  drule_at (Pat `emit_op _ _ _ = _`) allocated_names_emit_op >> gvs[]
+QED
+
+Theorem allocated_names_bind_frame[local]:
+  (?Q. allocated_names_action P m Q /\
+    (!a b. P a /\ ci_mono a b ==> P b) /\
+    (!x. allocated_names_action (\a. P a /\ Q x a) (f x) R)) ==>
+  allocated_names_action P (comp_bind m f) R
+Proof
+  strip_tac >> ho_match_mp_tac allocated_names_bind >>
+  qexists_tac `\x a. P a /\ Q x a` >> simp[] >> metis_tac[]
+QED
+
+Theorem allocated_names_buffer[local]:
+  allocated_names_action (K T) (compile_alloc_buffer n)
+    (\buf a. allocated_operand a buf.buf_operand)
+Proof
+  rpt strip_tac >>
+  drule_then strip_assume_tac compilerInstructionSuffixTheory.added_insts_allocate >>
+  drule_then assume_tac alloc_buffer_safe_operand >>
+  fs[safe_operand_def, shape_inst_names_def, mk_inst_def]
+QED
+
+Theorem allocated_names_ptr_load[local]:
+  allocated_names_action
+    (\a. allocated_operand a ptr_op /\ (!p. imm = SOME p ==> allocated_operand a p))
+    (compile_ptr_load ctor imm loc ptr_op) (\op a. allocated_operand a op)
+Proof
+  Cases_on `loc` >> rewrite_tac[compile_ptr_load_def] >>
+  FIRST [MATCH_ACCEPT_TAC allocated_names_imm_load_word,
+         rpt gen_tac >> disch_then strip_assume_tac >>
+         drule_at (Pat `emit_op _ _ _ = _`) allocated_names_emit_op >> gvs[]]
+QED
+
+Theorem allocated_names_offset[local]:
+  allocated_names_action (\a. allocated_operand a op) (compile_lit_byte_offset op off)
+    (\p a. allocated_operand a p)
+Proof
+  Cases_on `off = 0` >> Cases_on `op` >>
+  simp[compile_lit_byte_offset_def, comp_return_def, ci_mono_refl, added_insts_def] >>
+  rpt gen_tac >> disch_then strip_assume_tac >>
+  drule_at (Pat `emit_op _ _ _ = _`) allocated_names_emit_op >> gvs[added_insts_def]
+QED
+
+Theorem allocated_names_imm_copy[local]:
+  !n off. allocated_names_action
+    (\a. allocated_operand a src /\ allocated_operand a dst /\
+         (!p. imm = SOME p ==> allocated_operand a p))
+    (compile_imm_copy_to_memory ctor imm src dst n off)
+    (\_ _. T)
+Proof
+  Induct
+  >- simp[compile_imm_copy_to_memory_def, comp_return_def, ci_mono_refl, added_insts_def] >>
+  rpt gen_tac >> strip_tac >>
+  qpat_x_assum `compile_imm_copy_to_memory _ _ _ _ (SUC _) _ _ = _` mp_tac >>
+  simp[compile_imm_copy_to_memory_def, comp_bind_def, comp_ignore_bind_def] >>
+  Cases_on `compile_lit_byte_offset src off a` >>
+  rename1 `compile_lit_byte_offset src off a = (src_off,b1)` >>
+  Cases_on `compile_lit_byte_offset dst off b1` >>
+  rename1 `compile_lit_byte_offset dst off b1 = (dst_off,b2)` >>
+  Cases_on `compile_imm_load_word ctor imm src_off b2` >>
+  rename1 `compile_imm_load_word ctor imm src_off b2 = (data,b3)` >>
+  Cases_on `emit_void MSTORE [dst_off; data] b3` >>
+  rename1 `emit_void MSTORE [dst_off; data] b3 = (ignored,b4)` >>
+  fs[] >> strip_tac >>
+  drule_all (SIMP_RULE bool_ss [] (Q.INST [`op` |-> `src`] allocated_names_offset)) >>
+  strip_tac >>
+  `allocated_operand b1 dst` by metis_tac[allocated_operand_mono] >>
+  drule_all (SIMP_RULE bool_ss [] (Q.INST [`op` |-> `dst`] allocated_names_offset)) >>
+  strip_tac >>
+  `allocated_operand b2 src_off /\
+    (!p. imm = SOME p ==> allocated_operand b2 p)`
+    by metis_tac[allocated_operand_mono] >>
+  drule_at (Pat `compile_imm_load_word _ _ _ _ = _`) allocated_names_imm_load_word >>
+  asm_simp_tac bool_ss [] >> strip_tac >>
+  `allocated_operand b3 dst_off` by metis_tac[allocated_operand_mono] >>
+  drule_at (Pat `emit_void _ _ _ = _`) allocated_names_emit_void >>
+  asm_simp_tac bool_ss [EVERY_DEF] >> strip_tac >>
+  `allocated_operand b4 src /\ allocated_operand b4 dst /\
+    (!p. imm = SOME p ==> allocated_operand b4 p)`
+    by metis_tac[allocated_operand_mono] >>
+  qpat_x_assum `!off a b. _` (qspecl_then [`off + 32`, `b4`, `b`] mp_tac) >>
+  asm_simp_tac bool_ss [] >> strip_tac >>
+  `ci_mono b3 b /\ EVERY (shape_inst_names (not_fresh_at b)) (added_insts b3 b)`
+    by (irule allocated_names_append >> qexists_tac `b4` >> asm_rewrite_tac[]) >>
+  `ci_mono b2 b /\ EVERY (shape_inst_names (not_fresh_at b)) (added_insts b2 b)`
+    by (irule allocated_names_append >> qexists_tac `b3` >> asm_rewrite_tac[]) >>
+  `ci_mono b1 b /\ EVERY (shape_inst_names (not_fresh_at b)) (added_insts b1 b)`
+    by (irule allocated_names_append >> qexists_tac `b2` >> asm_rewrite_tac[]) >>
+  irule allocated_names_append >> qexists_tac `b1` >> asm_rewrite_tac[]
+QED
+
+Theorem allocated_names_fresh_label[local]:
+  allocated_names_action (K T) (fresh_label tag) (\_ _. T)
+Proof
+  rpt strip_tac >> drule compilerInstructionSuffixTheory.added_insts_fresh_label >> simp[]
+QED
+
+Theorem allocated_names_new_block[local]:
+  allocated_names_action (K T) (new_block lbl) (\_ _. T)
+Proof
+  rpt strip_tac >> drule compilerInstructionSuffixTheory.added_insts_new_block >> simp[]
+QED
+
+Theorem allocated_names_fresh_var[local]:
+  allocated_names_action (K T) fresh_var (\v a. allocated_operand a (Var v))
+Proof
+  rpt strip_tac >>
+  drule_then assume_tac fresh_var_safe_operand >>
+  `ci_mono a b` by (mp_tac (Q.SPEC `a` ci_mono_fresh_var) >> simp[]) >>
+  simp[]
+  >- (gvs[fresh_var_def, added_insts_def, state_insts_def, all_blocks_def] >>
+      rewrite_tac[GSYM LENGTH_APPEND, DROP_LENGTH_NIL, EVERY_DEF]) >>
+  fs[safe_operand_def]
+QED
+
+Theorem allocated_names_scaled_offset[local]:
+  allocated_names_action
+    (\a. allocated_operand a src /\ allocated_operand a ix)
+    (if scale = 1 then emit_op ADD [src; ix]
+     else do scaled <- emit_op MUL [ix; Lit (n2w scale)]; emit_op ADD [src; scaled] od)
+    (\op a. allocated_operand a op)
+Proof
+  rpt gen_tac >> strip_tac >>
+  Cases_on `scale = 1`
+  >- (fs[] >> drule_at (Pat `emit_op _ _ _ = _`) allocated_names_emit_op >> simp[]) >>
+  fs[comp_bind_def] >>
+  Cases_on `emit_op MUL [ix; Lit (n2w scale)] a` >>
+  rename1 `emit_op MUL [ix; Lit (n2w scale)] a = (scaled,mid)` >>
+  fs[] >>
+  `ci_mono a mid /\ EVERY (shape_inst_names (not_fresh_at mid)) (added_insts a mid) /\
+    allocated_operand mid scaled` by
+     (mp_tac (Q.INST [`opc` |-> `MUL`, `ops` |-> `[ix; Lit (n2w scale)]`]
+                       allocated_names_emit_op) >>
+      disch_then (qspecl_then [`a`,`scaled`,`mid`] mp_tac) >> simp[]) >>
+  `allocated_operand mid src` by metis_tac[allocated_operand_mono] >>
+  `ci_mono mid b /\ EVERY (shape_inst_names (not_fresh_at b)) (added_insts mid b) /\
+    allocated_operand b x` by
+     (mp_tac (Q.INST [`opc` |-> `ADD`, `ops` |-> `[src; scaled]`]
+                       allocated_names_emit_op) >>
+      disch_then (qspecl_then [`mid`,`x`,`b`] mp_tac) >> simp[]) >>
+  asm_simp_tac bool_ss [] >> irule allocated_names_append >>
+  qexists_tac `mid` >> asm_rewrite_tac[]
+QED
+
+val allocated_names_bind_no_result = SIMP_RULE bool_ss []
+  (Q.INST [`R` |-> `\_ _. T`] allocated_names_bind_frame);
+
+val allocated_names_bind_operand = SIMP_RULE bool_ss []
+  (Q.INST [`R` |-> `\op a. allocated_operand a op`]
+    (INST_TYPE [beta |-> ``:operand``] allocated_names_bind_frame));
+
+fun allocated_names_chain_tac bind_rule extra =
+  ho_match_mp_tac bind_rule >>
+       FIRST [qexists_tac `\z a. allocated_operand a (Var z)` >>
+              conj_tac >- (rpt gen_tac >> disch_then (strip_assume_tac o SIMP_RULE bool_ss []) >>
+                            drule_at (Pat `fresh_var _ = _`) allocated_names_fresh_var >> simp[]),
+              qexists_tac `\p a. allocated_operand a p` >>
+              conj_tac >- (FIRST [ho_match_mp_tac allocated_names_emit_op_from,
+                                   rpt gen_tac >> disch_then (strip_assume_tac o SIMP_RULE bool_ss []) >>
+                                   drule_at (Pat `(if _ then _ else _) _ = _`)
+                                     allocated_names_scaled_offset] >>
+                            asm_simp_tac bool_ss [EVERY_DEF, operand_distinct, operand_11, combinTheory.K_THM]),
+              extra,
+              qexists_tac `\_ _. T` >>
+              conj_tac >- (rpt gen_tac >> disch_then (strip_assume_tac o SIMP_RULE bool_ss []) >>
+                            FIRST [drule_at (Pat `emit_inst _ _ _ _ = _`) allocated_names_emit_inst,
+                                   drule_at (Pat `emit_void _ _ _ = _`) allocated_names_emit_void,
+                                   drule_at (Pat `fresh_label _ _ = _`) allocated_names_fresh_label,
+                                   drule_at (Pat `new_block _ _ = _`) allocated_names_new_block] >>
+                            asm_simp_tac bool_ss [EVERY_DEF, operand_distinct, operand_11, combinTheory.K_THM])] >>
+       conj_tac >- (simp_tac bool_ss [] >> metis_tac[allocated_operand_mono]) >>
+       gen_tac;
+
+Theorem allocated_names_loop[local]:
+  loc IN {LocStorage; LocTransient} ==>
+  allocated_names_action
+    (\a. allocated_operand a src /\ allocated_operand a dst)
+    (compile_word_copy_loop src dst words loc LocMemory F) (\_ _. T)
+Proof
+  strip_tac >>
+  `loc = LocStorage \/ loc = LocTransient` by fs[] >>
+  pop_assum strip_assume_tac >>
+  rewrite_tac[compile_word_copy_loop_def, compile_word_copy_loop_op_def,
+              compile_word_copy_loop_base_def, LET_THM, comp_ignore_bind_def,
+              compile_ptr_store_def] >> BETA_TAC >>
+  asm_rewrite_tac[compile_ptr_load_def] >>
+  ntac 3 (allocated_names_chain_tac allocated_names_bind_no_result NO_TAC) >>
+  ntac 3 (allocated_names_chain_tac allocated_names_bind_no_result NO_TAC) >>
+  ntac 3 (allocated_names_chain_tac allocated_names_bind_no_result NO_TAC) >>
+  ntac 3 (allocated_names_chain_tac allocated_names_bind_no_result NO_TAC) >>
+  ntac 3 (allocated_names_chain_tac allocated_names_bind_no_result NO_TAC) >>
+  ntac 2 (allocated_names_chain_tac allocated_names_bind_no_result NO_TAC) >>
+  rpt gen_tac >> disch_then (strip_assume_tac o SIMP_RULE bool_ss []) >> drule_at (Pat `new_block _ _ = _`) allocated_names_new_block >> simp[]
+QED
+
+fun allocated_names_word_loop_tac goal =
+  (qexists_tac `\_ _. T` >> conj_tac
+   >- (rpt gen_tac >> disch_then (strip_assume_tac o SIMP_RULE bool_ss []) >>
+       drule_at (Pat `compile_word_copy_loop _ _ _ _ _ _ _ = _`) allocated_names_loop >>
+       asm_simp_tac bool_ss [IN_INSERT, NOT_IN_EMPTY])) goal;
+
+fun allocated_names_copy_leaf_tac goal =
+  (FIRST [
+    qexists_tac `\buf a. allocated_operand a buf.buf_operand` >> conj_tac
+    >- (rpt gen_tac >> disch_then (strip_assume_tac o SIMP_RULE bool_ss []) >>
+        drule_at (Pat `compile_alloc_buffer _ _ = _`) allocated_names_buffer >> simp[]),
+    qexists_tac `\_ _. T` >> conj_tac
+    >- (rpt gen_tac >> disch_then (strip_assume_tac o SIMP_RULE bool_ss []) >>
+        drule_at (Pat `compile_imm_copy_to_memory _ _ _ _ _ _ _ = _`) allocated_names_imm_copy >>
+        asm_simp_tac bool_ss []),
+    qexists_tac `\_ _. T` >> conj_tac
+    >- (simp_tac bool_ss [] >>
+        allocated_names_chain_tac allocated_names_bind_no_result allocated_names_word_loop_tac >>
+        FIRST [rpt gen_tac >> disch_then (strip_assume_tac o SIMP_RULE bool_ss []) >>
+               drule_at (Pat `emit_void _ _ _ = _`) allocated_names_emit_void >>
+               asm_simp_tac bool_ss [EVERY_DEF],
+               simp[comp_return_def, ci_mono_refl, added_insts_def]])]) goal;
+
+Theorem allocated_names_ensure_memory[local]:
+  allocated_names_action
+    (\a. allocated_operand a src /\ (!p. imm = SOME p ==> allocated_operand a p))
+    (compile_ensure_in_memory src loc bytes words ctor imm)
+    (\op a. allocated_operand a op)
+Proof
+  Cases_on `loc` >>
+  asm_simp_tac (srw_ss()) [compile_ensure_in_memory_def, LET_THM, comp_ignore_bind_def,
+    compile_storage_to_memory_def, compile_transient_to_memory_def]
+  >- simp[comp_return_def, ci_mono_refl, added_insts_def] >>
+  Cases_on `words = 1` >> asm_rewrite_tac[] >>
+  allocated_names_chain_tac allocated_names_bind_operand allocated_names_copy_leaf_tac >>
+  allocated_names_chain_tac allocated_names_bind_operand allocated_names_copy_leaf_tac >>
+  rpt (allocated_names_chain_tac allocated_names_bind_operand NO_TAC) >>
+  simp[comp_return_def, ci_mono_refl, added_insts_def]
+QED
+
+Theorem allocated_names_unwrap[local]:
+  allocated_names_action
+    (\a. value_shape_ok (not_fresh_at a) a vv /\
+         (!p. ce.ce_imm_alloca = SOME p ==> allocated_operand a p))
+    (unwrap_value ce vv) (\op a. allocated_operand a op)
+Proof
+  Cases_on `vv` >> rewrite_tac[exprLoweringTheory.unwrap_value_def] >>
+  simp_tac bool_ss [LET_THM, loweringShapePropsTheory.value_shape_ok_def] >>
+  rpt gen_tac >> strip_tac >>
+  gvs[plain_operand_def, comp_return_def, ci_mono_refl, added_insts_def] >>
+  Cases_on `p.ptr_location` >> Cases_on `is_word_type t` >>
+  gvs[plain_operand_def, comp_return_def, ci_mono_refl, added_insts_def] >>
+  FIRST [drule_at (Pat `compile_ptr_load _ _ _ _ _ = _`) allocated_names_ptr_load,
+         drule_at (Pat `compile_ensure_in_memory _ _ _ _ _ _ _ = _`)
+           allocated_names_ensure_memory] >>
+  simp[added_insts_def]
+QED
+
+Theorem peak_extend_prologue_names:
+  value_shape_ok (not_fresh_at st) st vv /\
+  (!b. ce.ce_imm_alloca = SOME b ==> plain_operand (not_fresh_at st) st b) /\
+  unwrap_value ce vv st = (src,raised) /\
+  emit_op MLOAD [src] raised = (len,read_len) /\
+  emit_op MUL [len; Lit (n2w (type_memory_bytes ce elem))] read_len = (bytes,scaled) /\
+  emit_op ADD [Lit 32w; bytes] scaled = (total_op,before_alloc) ==>
+  EVERY (shape_inst_names (not_fresh_at before_alloc)) (added_insts st before_alloc) /\
+  (!v. total_op = Var v ==> not_fresh_at before_alloc v)
+Proof
+  strip_tac >>
+  `!b. ce.ce_imm_alloca = SOME b ==> allocated_operand st b` by fs[plain_operand_def] >>
+  drule_at (Pat `unwrap_value _ _ _ = _`) allocated_names_unwrap >>
+  asm_simp_tac bool_ss [] >> strip_tac >>
+  drule_at (Pat `emit_op _ _ _ = _`)
+    (Q.INST [`opc` |-> `MLOAD`] allocated_names_emit_op) >>
+  asm_simp_tac bool_ss [EVERY_DEF, operand_distinct] >> strip_tac >>
+  drule_at (Pat `emit_op _ _ _ = _`)
+    (Q.INST [`opc` |-> `MUL`] allocated_names_emit_op) >>
+  asm_simp_tac bool_ss [EVERY_DEF, operand_distinct] >> strip_tac >>
+  drule_at (Pat `emit_op _ _ _ = _`)
+    (Q.INST [`opc` |-> `ADD`] allocated_names_emit_op) >>
+  asm_simp_tac bool_ss [EVERY_DEF, operand_distinct] >> strip_tac >>
+  `ci_mono read_len before_alloc /\
+    EVERY (shape_inst_names (not_fresh_at before_alloc)) (added_insts read_len before_alloc)`
+    by (irule allocated_names_append >> qexists_tac `scaled` >> asm_rewrite_tac[]) >>
+  `ci_mono raised before_alloc /\
+    EVERY (shape_inst_names (not_fresh_at before_alloc)) (added_insts raised before_alloc)`
+    by (irule allocated_names_append >> qexists_tac `read_len` >> asm_rewrite_tac[]) >>
+  metis_tac[allocated_names_append]
 QED
 
 Theorem peak_extend_after_prefix[local]:
