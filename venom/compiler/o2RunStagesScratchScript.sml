@@ -17,6 +17,7 @@ Ancestors
   makeSsaCurrentLockstepShape venomExecProofs venomInstructionPositionProps
   list pred_set rich_list passSharedProps venomInstIdsProps o1MakeSsaStructuralShape
   allocaRemapSSA makeSsaCurrentRestore fmpRestoreEraseProps
+  functionInlinerRestoreDiscipline relation makeSsaCurrentTreeTrace makeSsaCurrentProps
 
 Definition o2_fn_row_def:
   o2_fn_row (k : num) fn <=>
@@ -268,11 +269,41 @@ Proof
   metis_tac[mssa_source_derived_writer,MEM]
 QED
 
+Triviality mssa_precleanup_slot_id:
+  current_wf_precleanup_certificate s fn renamed s' A H events /\ wf_function fn /\
+  lookup_block h fn.fn_blocks = SOME old /\ lookup_block h renamed = SOME bb /\
+  A h = current_block_annotations old pre /\ i < LENGTH old.bb_instructions ==>
+  (EL (LENGTH pre + i) bb.bb_instructions).inst_id = (EL i old.bb_instructions).inst_id
+Proof
+  strip_tac >> drule_all current_wf_precleanup_insertion_lookup >> strip_tac >>
+  qpat_x_assum `current_wf_precleanup_certificate _ _ _ _ _ _ _`
+    (strip_assume_tac o REWRITE_RULE [current_wf_precleanup_certificate_def]) >>
+  `ins' = ins` by metis_tac[pairTheory.PAIR_EQ] >> gvs[] >>
+  `ALL_DISTINCT (MAP basic_block_bb_label ins)` by
+    (drule add_phi_nodes_supply_labels >>
+     disch_then (SUBST1_TAC o PURE_REWRITE_RULE [ETA_THM]) >>
+     qpat_assum `wf_function fn` (mp_tac o REWRITE_RULE [wf_function_def,fn_labels_def,ETA_THM]) >>
+     simp[]) >>
+  drule (cj 1 current_tree_trace_projection) >> strip_tac >>
+  drule_all rename_current_blocks_lookup_signatures >> strip_tac >> gvs[] >>
+  rename1 `lookup_block h renamed = SOME bb` >>
+  `LENGTH (current_block_annotations old pre) =
+   LENGTH (current_block_annotations old pre')` by metis_tac[] >>
+  `LENGTH pre = LENGTH pre'` by fs[current_block_annotations_def,current_inserted_annotations_def] >>
+  `LENGTH pre + i < LENGTH bb.bb_instructions` by
+    (qpat_assum `MAP _ bb.bb_instructions = _` (mp_tac o Q.AP_TERM `LENGTH`) >>
+     simp[] >> decide_tac) >>
+  qpat_x_assum `MAP _ bb.bb_instructions = _`
+    (mp_tac o Q.AP_TERM `EL (LENGTH (pre:instruction list) + i)`) >>
+  simp[EL_MAP,EL_APPEND_EQN]
+QED
+
 Triviality mssa_precleanup_ordinary_names:
   current_wf_phi_context s fn renamed s' A H events /\ entry_block fn = SOME eb /\
   MEM bb renamed /\ MEM inst bb.bb_instructions /\ inst.inst_opcode <> PHI /\
   MEM (Var n) inst.inst_operands ==>
   ?src u tok. MEM src (fn_insts fn) /\ src.inst_opcode = inst.inst_opcode /\
+    src.inst_id = inst.inst_id /\
     MEM (Var u) src.inst_operands /\ MEM (tok,u,n) H /\
     LIST_REL (\v w. ?t. MEM (t,v,w) H) src.inst_outputs inst.inst_outputs
 Proof
@@ -297,6 +328,8 @@ Proof
   `LENGTH pre = LENGTH pre'` by fs[current_block_annotations_def,current_inserted_annotations_def] >>
   `MEM (EL i old.bb_instructions) (fn_insts fn)` by
     (simp[fn_insts_def,MEM_fn_insts_blocks_iff] >> metis_tac[lookup_block_MEM,EL_MEM]) >>
+  `(EL (LENGTH pre + i) bb.bb_instructions).inst_id = (EL i old.bb_instructions).inst_id` by
+    (irule mssa_precleanup_slot_id >> metis_tac[]) >>
   qexistsl_tac [`EL i old.bb_instructions`,`u`,`E u`] >> gvs[] >>
   qpat_x_assum `MAP instruction_inst_opcode _ = _`
     (mp_tac o Q.AP_TERM `EL (i + LENGTH (pre':instruction list))`) >>
@@ -323,7 +356,7 @@ Triviality mssa_cleanup_operand_source:
   MEM (Var n) j.inst_operands ==>
   ?i. MEM i bb.bb_instructions /\ MEM (Var n) i.inst_operands /\
       (i.inst_opcode = PHI /\ MEM j.inst_opcode [PHI; ASSIGN] \/
-       i.inst_opcode = j.inst_opcode /\ i.inst_outputs = j.inst_outputs)
+       i = j)
 Proof
   strip_tac >> drule_all current_wf_phi_context_cleanup_split >> strip_tac >>
   fs[MEM_APPEND]
@@ -336,10 +369,17 @@ Proof
       `MEM (Var n) (simplify_current_phi i).inst_operands` by fs[] >>
       drule_all mssa_simplified_phi_operand >> strip_tac >>
       qexists_tac `i` >> simp[]) >>
-  drule_all LIST_REL_MEM_IMP_R >> simp[] >> strip_tac >>
-  qexists_tac `x` >> simp[] >>
-  qpat_x_assum `current_inst_no_id _ = current_inst_no_id j` mp_tac >>
-  simp[current_inst_no_id_def,instruction_component_equality] >> strip_tac >> fs[]
+  qpat_x_assum `MEM j tail'` (strip_assume_tac o REWRITE_RULE [MEM_EL]) >>
+  rename1 `j = EL k tail'` >>
+  `k < LENGTH tail` by metis_tac[LIST_REL_LENGTH] >>
+  `(EL k tail).inst_id = j.inst_id` by
+    (mp_tac (Q.INST [`bb` |-> `bb`] simplify_current_phi_block_ids) >>
+     disch_then (mp_tac o Q.AP_TERM `EL (LENGTH (pre:instruction list) + k)` o REWRITE_RULE [block_ir_inst_ids_def]) >>
+     simp[EL_MAP,EL_APPEND_EQN]) >>
+  qexists_tac `EL k tail` >> simp[EL_MEM] >>
+  `current_inst_no_id (EL k tail) = current_inst_no_id j` by
+    (fs[LIST_REL_EL_EQN] >> metis_tac[]) >>
+  fs[current_inst_no_id_def,instruction_component_equality]
 QED
 
 Triviality mssa_ordered_operand_source:
@@ -348,7 +388,7 @@ Triviality mssa_ordered_operand_source:
   MEM j (fn_insts g) /\ MEM (Var n) j.inst_operands ==>
   ?bb i. MEM bb renamed /\ MEM i bb.bb_instructions /\ MEM (Var n) i.inst_operands /\
       (i.inst_opcode = PHI /\ MEM j.inst_opcode [PHI; ASSIGN] \/
-       i.inst_opcode = j.inst_opcode /\ i.inst_outputs = j.inst_outputs)
+       i = j)
 Proof
   strip_tac >>
   qpat_x_assum `MEM j (fn_insts g)` mp_tac >> rewrite_tac[fn_insts_def] >>
@@ -457,7 +497,8 @@ Proof
   `g.fn_blocks = MAP make_ssa_order_block
      (simplify_current_phis_if (blocks_have_leading_phi fn.fn_blocks) renamed)` by gvs[] >>
   drule_all mssa_ordered_operand_source >> strip_tac >> gvs[] >>
-  `i.inst_opcode <> PHI` by simp[] >>
+  rename1 `restore.inst_opcode = SETFMP` >>
+  `restore.inst_opcode <> PHI /\ MEM (Var n) restore.inst_operands` by simp[] >>
   drule_all mssa_precleanup_ordinary_names >> strip_tac >>
   `?bk r. MEM bk fn.fn_blocks /\ r < LENGTH bk.bb_instructions /\
     EL r bk.bb_instructions = src` by
@@ -1010,4 +1051,323 @@ Proof
   drule_all mssa_sorted_block_slot_indices >> strip_tac >>
   qpat_x_assum `!j. _ ==> _` (qspec_then `j` mp_tac) >> simp[] >>
   rpt strip_tac >> qexistsl_tac [`i`,`pre`,`tail`] >> simp[]
+QED
+
+Theorem restore_unwritten_interval_pullback:
+  inl_restore_unwritten_interval tgt v' lo' hi' /\
+  lo <= hi /\ hi <= LENGTH src.bb_instructions /\
+  lo' <= cursor lo /\ cursor hi <= hi' /\
+  (!i j. i <= j /\ j <= LENGTH src.bb_instructions ==> cursor i <= cursor j) /\
+  (!i. i < LENGTH src.bb_instructions /\ MEM v (EL i src.bb_instructions).inst_outputs ==>
+       cursor i < cursor (SUC i) /\ MEM v' (EL (cursor i) tgt.bb_instructions).inst_outputs) ==>
+  inl_restore_unwritten_interval src v lo hi
+Proof
+  simp[inl_restore_unwritten_interval_def] >> strip_tac >> rpt strip_tac >>
+  rename1 `lo <= k` >>
+  `SUC k <= hi /\ k < LENGTH src.bb_instructions /\ k <= LENGTH src.bb_instructions` by decide_tac >>
+  `cursor lo <= cursor k /\ cursor (SUC k) <= cursor hi` by
+    metis_tac[] >>
+  `cursor k < cursor (SUC k) /\ MEM v' (EL (cursor k) tgt.bb_instructions).inst_outputs` by metis_tac[] >>
+  `lo' <= cursor k /\ cursor k < hi'` by decide_tac >>
+  metis_tac[]
+QED
+
+Theorem restore_unwritten_jumps_pullback:
+  RTC (inl_restore_unwritten_jump g n) start last /\
+  (!src dst k. (src,k) = start \/ k = 0 ==>
+    inl_restore_unwritten_jump g n (src,k) (dst,0) ==>
+    inl_restore_unwritten_jump fn v
+      (if (src,k) = start then start' else (src,0)) (dst,0)) /\
+  SND start <> 0 ==>
+  RTC (inl_restore_unwritten_jump fn v) start'
+    (if last = start then start' else last)
+Proof
+  strip_tac >>
+  `!x y. inl_restore_unwritten_jump g n x y ==> SND y = 0` by
+    (PairCases >> simp[inl_restore_unwritten_jump_def] >> rpt strip_tac >> gvs[]) >>
+  mp_tac (Q.ISPECL [`inl_restore_unwritten_jump g n`,
+    `\p. (p = start \/ SND p = 0) /\
+         RTC (inl_restore_unwritten_jump fn v) start' (if p = start then start' else p)`,
+    `start:string # num`] RTC_ALT_RIGHT_INDUCT) >>
+  simp[RTC_REFL] >> impl_tac >- (
+    rpt gen_tac >> PairCases_on `y` >> PairCases_on `z` >> simp[] >> strip_tac >>
+    `z1 = 0` by metis_tac[pairTheory.SND] >>
+    `(z0,0) <> start` by metis_tac[pairTheory.SND] >>
+    Cases_on `(y0,y1) = start` >> gvs[] >> metis_tac[RTC_RULES_RIGHT1]) >>
+  metis_tac[]
+QED
+
+Theorem restore_unwritten_path_pullback:
+  wf_function fn /\ wf_function g /\
+  lookup_block h g.fn_blocks = SOME target /\ lookup_block h fn.fn_blocks = SOME source /\
+  j' < LENGTH target.bb_instructions /\ j < LENGTH source.bb_instructions /\
+  j' = cursor h j /\
+  (!l out. lookup_block l g.fn_blocks = SOME out ==>
+    ?old. lookup_block l fn.fn_blocks = SOME old /\
+      cursor l (LENGTH old.bb_instructions) = LENGTH out.bb_instructions /\
+      extend_window_targets (LAST old.bb_instructions) =
+        extend_window_targets (LAST out.bb_instructions) /\
+      (!i k. i <= k /\ k <= LENGTH old.bb_instructions ==> cursor l i <= cursor l k) /\
+      (!i. i < LENGTH old.bb_instructions /\ MEM v (EL i old.bb_instructions).inst_outputs ==>
+           cursor l i < cursor l (SUC i) /\ MEM n (EL (cursor l i) out.bb_instructions).inst_outputs)) /\
+  (!old. lookup_block c fn.fn_blocks = SOME old ==>
+    SUC r < LENGTH old.bb_instructions /\ cursor c r = r' /\
+    SUC r' <= cursor c (SUC r)) /\
+  RTC (inl_restore_unwritten_edge g n) (c,SUC r') (h,j') ==>
+  RTC (inl_restore_unwritten_edge fn v) (c,SUC r) (h,j)
+Proof
+  strip_tac >>
+  `EVERY bb_well_formed g.fn_blocks /\ EVERY bb_well_formed fn.fn_blocks` by fs[wf_function_def,EVERY_MEM] >>
+  drule_all inl_restore_unwritten_path_to_jumps >> simp[] >>
+  disch_then (Q.X_CHOOSE_THEN `lo` (CONJUNCTS_THEN2 assume_tac assume_tac)) >>
+  `RTC (inl_restore_unwritten_jump fn v) (c,SUC r)
+     (if (h,lo) = (c,SUC r') then (c,SUC r) else (h,lo))` by
+    (mp_tac (Q.INST [`start` |-> `(c,SUC r')`, `last` |-> `(h,lo)`,
+       `start'` |-> `(c,SUC r)`, `g` |-> `g`, `n` |-> `n`, `fn` |-> `fn`, `v` |-> `v`]
+       restore_unwritten_jumps_pullback) >>
+     impl_tac >- (
+     conj_tac >- first_assum ACCEPT_TAC >>
+     conj_tac >- (
+     rpt gen_tac >> disch_tac >>
+     disch_then (strip_assume_tac o REWRITE_RULE [inl_restore_unwritten_jump_def]) >>
+     qpat_x_assum `!l out. _` (qspecl_then [`src`,`bb`] mp_tac) >> simp[] >> strip_tac >>
+     qabbrev_tac `i = if (src,k:num) = (c,SUC r') then SUC r else 0` >>
+     `i < LENGTH old.bb_instructions /\ k <= cursor src i` by
+       (Cases_on `(src,k:num) = (c,SUC r')`
+        >- (fs[Abbr `i`] >>
+            qpat_x_assum `!old. lookup_block c fn.fn_blocks = SOME old ==> _`
+              (qspec_then `old` mp_tac) >> simp[])
+        >- (`k = 0` by metis_tac[] >> simp[Abbr `i`] >>
+            `bb_well_formed old` by metis_tac[lookup_block_MEM,EVERY_MEM] >>
+            Cases_on `old.bb_instructions` >> fs[bb_well_formed_def])) >>
+     `inl_restore_unwritten_interval old v i (LENGTH old.bb_instructions)` by
+       (irule restore_unwritten_interval_pullback >> simp[arithmeticTheory.LESS_IMP_LESS_OR_EQ] >>
+        qexistsl_tac [`cursor src`,`LENGTH bb.bb_instructions`,`k`,`bb`,`n`] >> simp[]) >>
+     Cases_on `(src,k:num) = (c,SUC r')` >> gvs[Abbr `i`,inl_restore_unwritten_jump_def]) >>
+     simp[]) >> simp[]) >>
+  `lo <> 0 ==> lo = SUC r' /\ h = c` by
+    (qpat_assum `RTC (inl_restore_unwritten_jump g n) _ _`
+       (mp_tac o ONCE_REWRITE_RULE [RTC_CASES2]) >>
+     simp[NoAsms,pairTheory.EXISTS_PROD,inl_restore_unwritten_jump_def] >>
+     strip_tac >> gvs[]) >>
+  qabbrev_tac `k = if lo = 0 then 0 else SUC r` >>
+  `RTC (inl_restore_unwritten_jump fn v) (c,SUC r) (h,k)` by
+    (Cases_on `lo = 0` >> fs[Abbr `k`] >> res_tac >> fs[]) >>
+  `inl_restore_unwritten_interval target n lo j'` by
+    fs[inl_restore_unwritten_interval_def,arithmeticTheory.LESS_IMP_LESS_OR_EQ] >>
+  `lo <= cursor h k /\ k <= j` by
+    (Cases_on `lo = 0` >- simp[Abbr `k`] >>
+     `lo = SUC r' /\ h = c` by metis_tac[] >>
+     `lookup_block c fn.fn_blocks = SOME source /\ lookup_block c g.fn_blocks = SOME target` by metis_tac[] >>
+     qpat_x_assum `!old. lookup_block c fn.fn_blocks = SOME old ==> _`
+       (qspec_then `source` mp_tac) >> simp[] >> strip_tac >>
+     simp[Abbr `k`] >>
+     CCONTR_TAC >> `j <= r` by decide_tac >>
+     `r <= LENGTH source.bb_instructions` by decide_tac >>
+     `cursor c j <= cursor c r` by
+       (qpat_x_assum `!l out. _` (qspecl_then [`c`,`target`] mp_tac) >>
+        simp[AND_IMP_INTRO] >> rpt strip_tac >> metis_tac[]) >>
+     fs[inl_restore_unwritten_interval_def] >> decide_tac) >>
+  `inl_restore_unwritten_interval source v k j` by
+    (qpat_x_assum `!l out. _` (qspecl_then [`h`,`target`] mp_tac) >> simp[] >> strip_tac >>
+     irule restore_unwritten_interval_pullback >> simp[arithmeticTheory.LESS_IMP_LESS_OR_EQ] >>
+     qexistsl_tac [`cursor h`,`j'`,`lo`,`target`,`n`] >> fs[arithmeticTheory.LESS_IMP_LESS_OR_EQ]) >>
+  `bb_well_formed source` by metis_tac[lookup_block_MEM,EVERY_MEM] >>
+  metis_tac[inl_restore_unwritten_interval_path,inl_restore_unwritten_jumps_path,RTC_TRANSITIVE,transitive_def]
+QED
+
+Triviality mssa_derived_read_slot:
+  current_wf_phi_context s fn renamed s' A H events /\ entry_block fn = SOME eb /\
+  g.fn_blocks = MAP make_ssa_order_block (simplify_current_phis_if enabled renamed) /\
+  (!w. w IN pointer_derived_vars fn {root} ==>
+       (?di. MEM di (fn_insts fn) /\ di.inst_opcode <> PHI /\ MEM w di.inst_outputs) /\
+       LENGTH (FILTER (\i. MEM w i.inst_outputs) (fn_insts fn)) <= 1) /\
+  MEM (t,v,n) H /\ v IN pointer_derived_vars fn {root} /\
+  MEM j (fn_insts g) /\ MEM (Var n) j.inst_operands ==>
+  ?src. MEM src (fn_insts fn) /\ ^mssa_same_slot src j /\
+        MEM (Var v) src.inst_operands /\
+        LIST_REL (\u m. ?tok. MEM (tok,u,m) H) src.inst_outputs j.inst_outputs
+Proof
+  strip_tac >>
+  `current_wf_precleanup_certificate s fn renamed s' A H events /\
+   wf_function fn /\ all_reachable fn /\ ir_supply_covers_fn s fn /\ ir_supply_inst_ok s`
+    by fs[current_wf_phi_context_def] >>
+  drule_all current_wf_precleanup_names >> strip_tac >>
+  drule_all mssa_ordered_operand_source >> strip_tac
+  >- metis_tac[mssa_precleanup_phi_no_derived_owner] >>
+  `j.inst_opcode <> PHI` by metis_tac[mssa_precleanup_phi_no_derived_owner] >>
+  gvs[] >> drule_all mssa_precleanup_ordinary_names >> strip_tac >>
+  qexists_tac `src` >> simp[] >> metis_tac[current_history_name_unique]
+QED
+
+Triviality nonphi_pointer_op_ordinary:
+  !op. op <> PHI /\ is_pointer_preserving_op op ==> ~is_pseudo op
+Proof
+  Cases >> simp[is_pointer_preserving_op_def,is_pseudo_def]
+QED
+
+Theorem mssa_derived_writer_slot:
+  current_wf_phi_context s fn renamed s' A H events /\ entry_block fn = SOME eb /\
+  g.fn_blocks = MAP make_ssa_order_block (simplify_current_phis_if enabled renamed) /\
+  (!w. w IN pointer_derived_vars fn {root} ==>
+       (?di. MEM di (fn_insts fn) /\ di.inst_opcode <> PHI /\ MEM w di.inst_outputs) /\
+       LENGTH (FILTER (\i. MEM w i.inst_outputs) (fn_insts fn)) <= 1) /\
+  MEM (tok,root,root') H /\ MEM (t,v,n) H /\ n IN pointer_derived_vars g {root'} /\
+  MEM alloc (fn_insts fn) /\ MEM alloc' (fn_insts g) /\ ^mssa_same_slot alloc alloc' /\
+  alloc.inst_opcode = DALLOCA /\ alloc.inst_outputs = [root] /\ alloc'.inst_outputs = [root'] ==>
+  ?dst. MEM dst (fn_insts g) /\ MEM n dst.inst_outputs /\ ^mssa_ordinary dst /\
+        !src. MEM src (fn_insts fn) /\ MEM v src.inst_outputs ==> ^mssa_same_slot src dst
+Proof
+  strip_tac >>
+  `current_wf_precleanup_certificate s fn renamed s' A H events /\
+   wf_function fn /\ all_reachable fn /\ ir_supply_covers_fn s fn /\ ir_supply_inst_ok s`
+    by fs[current_wf_phi_context_def] >>
+  drule_all current_wf_precleanup_names >> strip_tac >>
+  drule_all mssa_ordered_derived_no_phi >> strip_tac >>
+  `v IN pointer_derived_vars fn {root}` by metis_tac[current_history_name_unique] >>
+  `?src dst. MEM src (fn_insts fn) /\ MEM v src.inst_outputs /\
+             MEM dst (fn_insts g) /\ MEM n dst.inst_outputs /\ ^mssa_same_slot src dst /\
+             ^mssa_ordinary dst` by
+    (mp_tac (Q.INST [`roots` |-> `{root'}`, `fn` |-> `g`, `v` |-> `n`] mssa_derived_producer) >>
+     simp[] >> strip_tac
+     >- (`v = root` by metis_tac[current_history_name_unique] >>
+         qexistsl_tac [`alloc`,`alloc'`] >> fs[is_pseudo_def]) >>
+     rename1 `MEM (Var u) inst.inst_operands` >>
+     `?t w. MEM (t,w,u) H /\ w IN pointer_derived_vars fn {root}` by metis_tac[] >>
+     drule_all mssa_derived_read_slot >> strip_tac >>
+     drule_all LIST_REL_MEM_IMP_R >> simp[] >> strip_tac >>
+     qexistsl_tac [`src`,`inst`] >> simp[] >>
+     conj_tac >- metis_tac[current_history_name_unique] >>
+     `inst.inst_opcode <> PHI` by metis_tac[] >>
+     metis_tac[nonphi_pointer_op_ordinary]) >>
+  qexists_tac `dst` >> fs[] >> rpt strip_tac >>
+  `LENGTH (FILTER (\i. MEM v i.inst_outputs) (fn_insts fn)) <= 1` by metis_tac[] >>
+  `MEM src (FILTER (\i. MEM v i.inst_outputs) (fn_insts fn)) /\
+   MEM src' (FILTER (\i. MEM v i.inst_outputs) (fn_insts fn))` by simp[MEM_FILTER] >>
+  Cases_on `FILTER (\i. MEM v i.inst_outputs) (fn_insts fn)` >> gvs[] >>
+  Cases_on `t'` >> gvs[]
+QED
+
+val mssa_code_slots = nb ``\fn g prefixes.
+  !h out. lookup_block h g.fn_blocks = SOME out ==>
+   ?old tail. lookup_block h fn.fn_blocks = SOME old /\
+     out.bb_instructions = prefixes h ++ tail /\
+     EVERY (\i. is_pseudo i.inst_opcode \/ MEM i.inst_opcode [ASSIGN; NOP]) (prefixes h) /\
+     LIST_REL ^mssa_same_slot (FILTER ^mssa_ordinary old.bb_instructions) tail``;
+
+val mssa_code_cursor = nb ``\fn prefixes h.
+  ^mssa_slot (prefixes h) (THE (lookup_block h fn.fn_blocks)).bb_instructions``;
+
+Theorem mssa_code_slots_exists:
+  wf_function fn /\ all_reachable fn /\ entry_block fn = SOME eb /\
+  ir_supply_covers_fn s fn /\ ir_supply_inst_ok s /\
+  make_ssa_current_fn s fn = (g,s') ==>
+  ?prefixes. ^mssa_code_slots fn g prefixes
+Proof
+  strip_tac >> BETA_TAC >> simp[GSYM SKOLEM_THM] >> rpt strip_tac >>
+  Cases_on `lookup_block h g.fn_blocks` >> simp[] >>
+  rename1 `lookup_block h g.fn_blocks = SOME out` >>
+  drule_all make_ssa_current_fn_lookup_block_rev >> strip_tac >>
+  drule_all mssa_run_block_slots >> strip_tac >>
+  qexists_tac `pre` >> gvs[] >> metis_tac[]
+QED
+
+Triviality terminal_is_ordinary:
+  !op. is_terminator op ==> ~is_pseudo op /\ ~MEM op [PHI; ASSIGN; NOP]
+Proof
+  Cases >> simp[is_terminator_def,is_pseudo_def]
+QED
+
+Triviality restore_rename_labels:
+  !xs. MAP get_label (MAP (\op. case op of Var u => Var (orig u) | _ => op) xs) =
+       MAP get_label xs
+Proof
+  Induct >> simp[] >> Cases_on `h` >> simp[get_label_def]
+QED
+
+Theorem mssa_paired_terminal_targets:
+  wf_function fn /\ bb_well_formed old /\ bb_well_formed out /\
+  MEM old fn.fn_blocks /\ mssa_inst_origin orig fn (LAST out.bb_instructions) /\
+  ^mssa_same_slot (LAST old.bb_instructions) (LAST out.bb_instructions) ==>
+  extend_window_targets (LAST old.bb_instructions) =
+  extend_window_targets (LAST out.bb_instructions)
+Proof
+  strip_tac >>
+  `MEM (LAST old.bb_instructions) (fn_insts fn) /\
+   ~MEM (LAST out.bb_instructions).inst_opcode [PHI; ASSIGN; NOP]` by
+    (fs[bb_well_formed_def] >> metis_tac[LAST_MEM,mem_fn_insts_intro,SIMP_RULE (srw_ss()) [] terminal_is_ordinary]) >>
+  drule_all mssa_ordinary_operand_map >> strip_tac >>
+  qabbrev_tac `i = LAST old.bb_instructions` >>
+  qabbrev_tac `j = LAST out.bb_instructions` >>
+  `i.inst_opcode = j.inst_opcode` by fs[] >>
+  `MAP get_label i.inst_operands = MAP get_label j.inst_operands /\
+   MAP get_label (DROP 1 i.inst_operands) = MAP get_label (DROP 1 j.inst_operands)` by
+    (qpat_x_assum `MAP _ j.inst_operands = i.inst_operands` (SUBST1_TAC o SYM) >>
+     simp[NoAsms,restore_rename_labels,GSYM MAP_DROP]) >>
+  Cases_on `j.inst_opcode` >>
+  simp[extend_window_targets_def,get_successors_def,is_terminator_def]
+QED
+
+Theorem mssa_restore_unwritten_path:
+  wf_function fn /\ wf_function g /\ ^mssa_code_slots fn g prefixes /\
+  (!i. MEM i (fn_insts g) ==> mssa_inst_origin orig fn i) /\
+  lookup_block c fn.fn_blocks = SOME close /\ r < LENGTH close.bb_instructions /\
+  (EL r close.bb_instructions).inst_opcode = SETFMP /\
+  r' = ^mssa_code_cursor fn prefixes c r /\
+  lookup_block h fn.fn_blocks = SOME source /\ lookup_block h g.fn_blocks = SOME target /\
+  j < LENGTH source.bb_instructions /\ j' < LENGTH target.bb_instructions /\
+  j' = ^mssa_code_cursor fn prefixes h j /\
+  MEM dst (fn_insts g) /\ MEM n dst.inst_outputs /\ ^mssa_ordinary dst /\
+  (!i. MEM i (fn_insts fn) /\ MEM v i.inst_outputs ==> ^mssa_same_slot i dst) /\
+  RTC (inl_restore_unwritten_edge g n) (c,SUC r') (h,j') ==>
+  RTC (inl_restore_unwritten_edge fn v) (c,SUC r) (h,j)
+Proof
+  strip_tac >>
+  mp_tac (Q.INST [`cursor` |-> `^mssa_code_cursor fn prefixes`]
+    restore_unwritten_path_pullback) >> RULE_ASSUM_TAC BETA_RULE >>
+  impl_tac >- (simp[] >> conj_tac
+  >- (rpt strip_tac >> qpat_x_assum `!h out. _` (qspecl_then [`l`,`out`] mp_tac) >>
+      simp[] >> strip_tac >> qexists_tac `old` >> simp[] >>
+      `MEM old fn.fn_blocks /\ MEM out g.fn_blocks` by metis_tac[lookup_block_MEM] >>
+      `bb_well_formed old /\ bb_well_formed out` by metis_tac[wf_function_def] >>
+      drule_all (BETA_RULE mssa_sorted_block_slot_indices) >> strip_tac >>
+      imp_res_tac LIST_REL_LENGTH >>
+      simp[TAKE_LENGTH_ID,make_ssa_filter_count_mono] >>
+      conj_tac
+      >- (`?k. k < LENGTH old.bb_instructions /\ EL k old.bb_instructions = LAST old.bb_instructions`
+            by metis_tac[bb_well_formed_def,LAST_MEM,MEM_EL] >>
+          `is_terminator (EL k old.bb_instructions).inst_opcode` by
+            metis_tac[REWRITE_RULE [bb_well_formed_def] (ASSUME ``bb_well_formed old``)] >>
+          `~is_pseudo (EL k old.bb_instructions).inst_opcode` by metis_tac[terminal_is_ordinary] >>
+          qpat_x_assum `!i. i < LENGTH old.bb_instructions /\ _ ==> _ < LENGTH out.bb_instructions /\ _`
+            (qspec_then `k` mp_tac) >> simp[] >> strip_tac >>
+          `EL (^mssa_slot (prefixes l) old.bb_instructions k) out.bb_instructions = LAST out.bb_instructions` by
+            (irule bb_well_formed_terminator_last >> simp[EL_MEM] >> metis_tac[]) >>
+          mp_tac (Q.INST [`old` |-> `old`,`out` |-> `out`] mssa_paired_terminal_targets) >>
+          simp[] >> metis_tac[mem_fn_insts_intro,LAST_MEM,bb_well_formed_def]) >>
+      rpt strip_tac >>
+      `MEM (EL i old.bb_instructions) (fn_insts fn)` by metis_tac[mem_fn_insts_intro,EL_MEM] >>
+      `^mssa_same_slot (EL i old.bb_instructions) dst` by metis_tac[] >>
+      `^mssa_ordinary (EL i old.bb_instructions)` by fs[] >>
+      qpat_x_assum `!i. i < LENGTH old.bb_instructions /\ _ ==> _ < LENGTH out.bb_instructions /\ _`
+        (qspec_then `i` mp_tac) >> simp[] >> strip_tac >>
+      `MEM (EL (^mssa_slot (prefixes l) old.bb_instructions i) out.bb_instructions) (fn_insts g)` by
+        (irule mem_fn_insts_intro >> qexists_tac `out` >> simp[EL_MEM]) >>
+      `EL (^mssa_slot (prefixes l) old.bb_instructions i) out.bb_instructions = dst` by
+        (RULE_ASSUM_TAC BETA_RULE >> BETA_TAC >>
+         match_mp_tac (Q.SPEC `g` fn_inst_ids_distinct_inj) >>
+         metis_tac[REWRITE_RULE [wf_function_def] (ASSUME ``wf_function g``)]) >>
+      RULE_ASSUM_TAC BETA_RULE >>
+      simp[] >> mp_tac (Q.ISPECL [`old.bb_instructions`,`^mssa_ordinary`,`i:num`] filter_take_keep) >>
+      simp[] >> metis_tac[]) >>
+  conj_tac
+  >- (`bb_well_formed close` by metis_tac[wf_function_def,lookup_block_MEM] >>
+      `EL r close.bb_instructions <> LAST close.bb_instructions` by
+        (strip_tac >> `is_terminator (LAST close.bb_instructions).inst_opcode` by fs[bb_well_formed_def] >>
+         metis_tac[SIMP_CONV (srw_ss()) [is_terminator_def] ``is_terminator SETFMP``]) >>
+      CCONTR_TAC >> `r = PRE (LENGTH close.bb_instructions)` by decide_tac >>
+      `close.bb_instructions <> []` by fs[bb_well_formed_def] >>
+      metis_tac[LAST_EL]) >>
+  mp_tac (Q.ISPECL [`close.bb_instructions`,`^mssa_ordinary`,`r:num`] filter_take_keep) >>
+  simp[is_pseudo_def]) >> simp[]
 QED
