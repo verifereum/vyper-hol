@@ -28,6 +28,8 @@ Ancestors
   readonlyInvokeCopyFwdPlan readonlyInvokeCopyFwdDefs dfgCorrectnessProof
   pointerClosure pointerConfinedDefs basePtrDefs mmDfgProofs venomInstIdsProps
   readonlyInvokeCopyFwdReadonlyPositions
+  bodyIntCallOmittedDefaultsMods vyperTypeContractStaticMaps vyperTypeContractContext
+  vyperTypeExternalDefaults constSubstCorrect
 
 val lowering_succeeds = ``
   (if deploy then lower_vyper_deploy_unit_mods mods exps rp runtime_bc
@@ -624,7 +626,24 @@ Theorem live_callee_defaults_typed:
          well_formed_type denv.type_defs t) /\
       well_typed_expr denv d
 Proof
-  cheat
+  rpt gen_tac >> PairCases_on `fid` >> strip_tac >>
+  drule check_contract_artifact_fields >> strip_tac >>
+  `?sig. FLOOKUP art.cta_fn_sigs (fid0,fid1) = SOME sig` by
+    fs[FLOOKUP_DEF] >>
+  qpat_x_assum `FLOOKUP art.cta_fn_sigs _ = SOME sig` mp_tac >>
+  simp[FLOOKUP_DRESTRICT_SOME] >> strip_tac >>
+  drule_all build_contract_type_artifact_fn_sigs_declared_sound >> strip_tac >>
+  drule_then assume_tac check_contract_runtime_namespaces >>
+  drule_all default_selected_table >>
+  Cases_on `vis = Internal` >> gvs[] >> strip_tac >> gvs[] >>
+  `check_function_body_in_mode mode Internal` by simp[check_function_body_in_mode_def] >>
+  drule_all check_contract_function_body_MEM >>
+  simp[check_function_body_def, LET_THM, defaults_env_function_entry_env] >>
+  strip_tac >> qexists_tac `artifact_env art mods fid0` >>
+  `well_typed_expr (artifact_env art mods fid0) d` by
+    (irule frame_well_typed_exprs_member >>
+     qexists_tac `subst_consts_exprs_mods (consts_env_mods mods) dflts` >> simp[]) >>
+  asm_simp_tac (srw_ss()) [artifact_env_def]
 QED
 
 (* The getter disjunct of o2_lowered_bodies_live supplies the owner and
