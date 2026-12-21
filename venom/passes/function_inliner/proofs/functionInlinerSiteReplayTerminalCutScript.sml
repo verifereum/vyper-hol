@@ -419,6 +419,74 @@ Proof
   gvs[revert_forward_pair_def]
 QED
 
+Triviality inl_cut_prefix_safe:
+  joint_initial vs C start /\ joint_segment C start pre qc /\
+  EVERY wf_function C.ctx_functions /\
+  (!k. k < LENGTH pre ==> ~terminal_cut_head (EL k (start::MAP SND pre))) ==>
+  !k. k < LENGTH pre ==> case EL k (start::MAP SND pre) of
+    JointConfig stk PG G tn fn i s oms om hs h =>
+      ~cut_safe_decode_stop G tn fn s /\
+      ~(i.inst_opcode = RETURNDATACOPY /\ in_revert_forward fn s /\ rfp_cut_safe_at fn s)
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  `joint_trace vs C start (MAP FST pre) (MAP SND pre) qc` by
+    (simp[joint_trace_def] >> metis_tac[concretizeLayoutStageSimulationTheory.layout_segment_chain]) >>
+  gen_tac >> disch_tac >>
+  `k <= LENGTH (MAP FST pre)` by simp[] >>
+  drule_all joint_trace_reachable_at >> strip_tac >>
+  qpat_x_assum `!k. k < LENGTH pre ==> _` (qspec_then `k` mp_tac) >>
+  namedCases_on `EL k (start::MAP SND pre)` ["stk PG G tn fn i s oms om hs h"] >>
+  fs[joint_config_reachable_def] >>
+  strip_tac >> drule inl_cut_history_control >> strip_tac >> simp[] >>
+  spose_not_then strip_assume_tac >>
+  `ALL_DISTINCT (fn_labels fn)` by fs[EVERY_MEM, wf_function_def] >>
+  drule_all inl_fit_cut_head >> metis_tac[ADD_COMM]
+QED
+
+Theorem inl_first_terminal_path:
+  joint_initial vs C start /\ joint_segment C start path qe /\
+  EVERY wf_function C.ctx_functions ==>
+  ?pre suffix qc. joint_segment C start pre qc /\ joint_segment C qc suffix qe /\
+    (!k. k < LENGTH pre ==> case EL k (start::MAP SND pre) of
+      JointConfig stk PG G tn fn i s oms om hs h =>
+        ~cut_safe_decode_stop G tn fn s /\
+        ~(i.inst_opcode = RETURNDATACOPY /\ in_revert_forward fn s /\ rfp_cut_safe_at fn s)) /\
+    (case qc of JointConfig stk PG G tn fn i s oms om hs h =>
+      cut_safe_decode_stop G tn fn s \/ cut_head qc \/
+      (suffix = [] /\ qc = qe /\ cut_ordinary qc /\
+       frame_reachable_while F (\G tn fn inst s. ~cut_safe_decode_stop G tn fn s)
+         vs C stk PG G tn fn i s /\ ~cut_safe_decode_stop G tn fn s))
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  Cases_on `?k. k <= LENGTH path /\ terminal_cut_head (EL k (start::MAP SND path))`
+  >- (drule_all inl_cut_split_first >> strip_tac >>
+      `!k. k < LENGTH pre ==> ~terminal_cut_head (EL k (start::MAP SND pre))` by
+        (rpt strip_tac >>
+         qpat_x_assum `!k. k < LENGTH pre ==> _` (qspec_then `k` mp_tac) >>
+         simp[MAP_APPEND] >> Cases_on `k` >> fs[EL_APPEND_EQN] >> decide_tac) >>
+      qexistsl_tac [`pre`, `suffix`, `qc`] >> asm_rewrite_tac[] >>
+      conj_tac >- metis_tac[inl_cut_prefix_safe] >>
+      Cases_on `qc` >> gvs[] >> metis_tac[]) >>
+  `!k. k <= LENGTH path ==> ~terminal_cut_head (EL k (start::MAP SND path))` by
+    metis_tac[] >>
+  `!k. k <= LENGTH path ==> ~cut_head (EL k (start::MAP SND path))` by
+    (`!q. cut_head q ==> terminal_cut_head q` suffices_by metis_tac[] >>
+     Cases >> simp[joint_config_case_def] >> metis_tac[]) >>
+  `case start of JointConfig stk PG G tn fn i s oms om hs h =>
+      frame_reachable_while F (\G tn fn inst s. ~cut_safe_decode_stop G tn fn s)
+        vs C stk PG G tn fn i s` by
+    (qpat_assum `joint_initial _ _ _` mp_tac >>
+     PURE_ONCE_REWRITE_TAC[joint_initial_cases] >> strip_tac >> gvs[] >>
+     irule frame_reachable_while_entry >> metis_tac[]) >>
+  drule_all_then assume_tac inl_cut_replay_reachable >>
+  `cut_ordinary qe` by (irule inl_cut_no_head_ordinary >> metis_tac[]) >>
+  qexistsl_tac [`path`, `[]`, `qe`] >> simp[joint_segment_def] >>
+  conj_tac
+  >- (mp_tac (Q.INST [`pre` |-> `path`, `qc` |-> `qe`] (SPEC_ALL inl_cut_prefix_safe)) >>
+      simp[] >> metis_tac[LESS_IMP_LESS_OR_EQ]) >>
+  Cases_on `qe` >> gvs[]
+QED
+
 Triviality inl_fit_cut_prefix:
   inl_site_layout C C' id ist ist' site /\ inliner_guarded_site_inv D C vs ist /\
   inliner_shape_ok C /\ inliner_guarded_access lo C vs /\ o1_run_state_ok vs /\
