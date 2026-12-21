@@ -14,10 +14,10 @@ Theorem ricf_execution_arithmetic_operands[local]:
   ricf_execution_invariant vs C D stk PG G tn fn inst s t
     n a U B HP H ledger E sites maps targets tn /\
   ssa_form fn /\ opaque_use_ok fn /\
-  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
     vs C stk PG G tn fn inst s /\
   ~decode_stop G tn fn s /\
-  ptr_discipline lo C vs /\ active_inst fn inst s /\
+  ptr_discipline F lo C vs /\ active_inst fn inst s /\
   MEM inst.inst_opcode [ADD;SUB] /\ inst.inst_operands = [op1;op2] ==>
   (op_prov G op1 = NONE \/ op_prov G op2 = NONE) /\
   (inst.inst_opcode = SUB ==> op_prov G op2 = NONE) /\
@@ -26,7 +26,7 @@ Theorem ricf_execution_arithmetic_operands[local]:
       ricf_opaque_value_agree sites (op_prov G op) {} x y)
 Proof
   strip_tac >>
-  `frame_reachable vs C stk PG G tn fn inst s` by
+  `frame_reachable F vs C stk PG G tn fn inst s` by
     (fs[ricf_execution_invariant_def, ricf_heterogeneous_source_ledger_def] >>
      metis_tac[occ_frame_reachable_projection]) >>
   `?P. EVERY (fn_ptr_ok P) C.ctx_functions` by
@@ -103,10 +103,10 @@ Theorem ricf_execution_arithmetic_next:
     n a U B HP H ledger E sites maps targets tn /\
   ssa_form fn /\ opaque_use_ok fn /\
   vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\
-  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
     vs C stk PG G tn fn inst s /\
   ~decode_stop G tn fn s /\
-  ptr_discipline lo C vs /\ active_inst fn inst s /\
+  ptr_discipline F lo C vs /\ active_inst fn inst s /\
   MEM inst.inst_opcode [ADD;SUB] /\
   step_inst fuel C inst s = OK u /\
   active_inst fn next (u with vs_inst_idx := SUC s.vs_inst_idx) ==>

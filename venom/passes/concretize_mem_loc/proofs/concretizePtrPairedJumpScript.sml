@@ -288,7 +288,7 @@ QED
 Theorem ptr_paired_djmp_prefix_normalize:
   ptr_paired_prefix R lp positions lo vs0 C Ct
     h a ht at done tokens registry births PT TG saved entries H calls ws /\
-  ptr_discipline lo C vs0 /\ EVERY (fn_ptr_ok P) C.ctx_functions /\
+  ptr_discipline F lo C vs0 /\ EVERY (fn_ptr_ok P) C.ctx_functions /\
   EVERY (\fn. EVERY inst_wf (fn_insts fn)) C.ctx_functions /\
   opaque_use_ok a.po_fn /\ a.po_inst.inst_opcode = DJMP /\
   at.po_inst = concretize_inst_with_positions (lp a.po_fn) a.po_inst /\

@@ -107,7 +107,7 @@ Theorem ld_invoke_correlated_setup_static:
 Proof
   qabbrev_tac `Ambient = ^ld_covered_ambient_static` >>
   strip_tac >>
-  `o1_ctx_shape C /\ ptr_discipline lo C vs0` by
+  `o1_ctx_shape C /\ ptr_discipline F lo C vs0` by
     fs[Abbr `Ambient`] >>
   drule ld_sync_active >> simp[] >> strip_tac >>
   `MEM fn C.ctx_functions /\ ld_vars P A f` by
@@ -186,7 +186,7 @@ Theorem ld_sync_call_push:
   MEM g.lf_fn C.ctx_functions /\
   g.lf_src.vs_alloca_next = f.lf_src.vs_alloca_next /\
   g.lf_tgt.vs_alloca_next = f.lf_tgt.vs_alloca_next /\
-  frame_reachable vs0 C (saved::stk) PG' (ld_erase A o_f g.lf_H)
+  frame_reachable F vs0 C (saved::stk) PG' (ld_erase A o_f g.lf_H)
     tn1 g.lf_fn i g.lf_src /\
   ld_params_ok (dyn_floor C vs0) A g.lf_Q PG' /\
   active_inst g.lf_fn i g.lf_src /\
@@ -389,16 +389,17 @@ Proof
     metis_tac[ld_setup_empty_shape] >>
   qabbrev_tac `saved = <|cf_fn := fn; cf_inst := inst; cf_state := s;
     cf_params := PG; cf_prov := G; cf_tvar := tn.t_var|>` >>
-  `frame_reachable vs0 C (saved::stk)
+  `frame_reachable F vs0 C (saved::stk)
     (MAP (op_prov G) ops) FEMPTY
     (tn with t_var := FEMPTY) callee i cs` by
     suspend "reach" >>
-  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  `frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
     vs0 C (saved::stk) (MAP (op_prov G) ops) FEMPTY
     (tn with t_var := FEMPTY) callee i cs` by
-    (simp[Abbr `saved`] >> irule frame_reachable_while_call >>
+    (simp[Abbr `saved`] >>
+     irule (SIMP_RULE (srw_ss()) [] (Q.SPEC `F` frame_reachable_while_call)) >>
      goal_assum (drule_at Any) >> simp[] >>
-     `frame_reachable vs0 C stk PG G tn fn inst s /\ active_inst fn inst s`
+     `frame_reachable F vs0 C stk PG G tn fn inst s /\ active_inst fn inst s`
        by metis_tac[ld_sync_source] >>
      drule decodeStopReachTheory.frame_reachable_while_not_decode_stop >>
      impl_tac >-
@@ -423,7 +424,7 @@ QED
 
 Resume ld_invoke_active_push_static[reach]:
   simp[Abbr `saved`] >>
-  irule frame_reachable_call >>
+  irule (SIMP_RULE (srw_ss()) [] (Q.SPEC `F` frame_reachable_call)) >>
   goal_assum (drule_at Any) >> simp[] >>
   metis_tac[ld_sync_source, ld_sync_ghosts]
 QED

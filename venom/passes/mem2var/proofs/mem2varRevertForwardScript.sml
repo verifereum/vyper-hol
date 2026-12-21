@@ -85,7 +85,7 @@ QED
 
 Theorem m2v_reachable_call_free[local]:
   !vs ctx stk PG G tn f inst s.
-    frame_reachable vs ctx stk PG G tn f inst s ==>
+    frame_reachable F vs ctx stk PG G tn f inst s ==>
     !name root.
       ctx.ctx_entry = SOME name /\
       lookup_function name ctx.ctx_functions = SOME root /\
@@ -100,7 +100,7 @@ QED
 
 Theorem m2v_reachable_prefix:
   !vs ctx stk PG G tn f inst s.
-    frame_reachable vs ctx stk PG G tn f inst s ==>
+    frame_reachable F vs ctx stk PG G tn f inst s ==>
     !name root.
       ctx.ctx_entry = SOME name /\
       lookup_function name ctx.ctx_functions = SOME root /\
@@ -126,7 +126,7 @@ Theorem m2v_reachable_same_after_assigns:
   lookup_function name ctx.ctx_functions = SOME fn /\
   wf_function fn /\
   EVERY (\ins. ins.inst_opcode <> INVOKE) (fn_insts fn) /\
-  frame_reachable vs ctx [] [] G tn fn inst s /\
+  frame_reachable F vs ctx [] [] G tn fn inst s /\
   MEM bb fn.fn_blocks /\ bb.bb_label = s.vs_current_bb /\
   same_after_assigns (REVERSE (TAKE s.vs_inst_idx bb.bb_instructions)) p q ==>
   eval_operand p s = eval_operand q s
@@ -163,7 +163,7 @@ Theorem m2v_forward_src_zero:
   ctx.ctx_entry = SOME name /\
   lookup_function name ctx.ctx_functions = SOME fn /\ wf_function fn /\
   EVERY (\ins. ins.inst_opcode <> INVOKE) (fn_insts fn) /\
-  frame_reachable vs ctx [] [] G tn fn copy s /\
+  frame_reachable F vs ctx [] [] G tn fn copy s /\
   MEM bb fn.fn_blocks /\ bb.bb_label = s.vs_current_bb /\
   s.vs_inst_idx = i /\ revert_forward_pair bb i j /\
   get_instruction bb i = SOME copy /\ copy.inst_operands = [p; src; rds] ==>
@@ -270,7 +270,7 @@ Theorem m2v_revert_forward_sim:
     wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn /\
     o1_initial_state_ok vs /\ m2v_fresh_names_disjoint fn /\
     EVERY (\inst. inst.inst_opcode <> INVOKE) (fn_insts fn) /\
-    frame_reachable vs ctx [] [] G tn fn copy s1 /\
+    frame_reachable F vs ctx [] [] G tn fn copy s1 /\
     MEM bb fn.fn_blocks /\ bb.bb_label = s1.vs_current_bb /\
     revert_forward_pair bb i j /\ get_instruction bb i = SOME copy /\
     s1.vs_inst_idx = i /\ s2.vs_inst_idx = i /\

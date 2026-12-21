@@ -117,7 +117,7 @@ Theorem raw_call_actual_call_mem_safe_full:
       u.vs_allocas = s.vs_allocas /\ u.vs_alloca_next = s.vs_alloca_next /\
       u.vs_fmp = s.vs_fmp /\
       (!p. safe_operand sa p ==> eval_operand p u = eval_operand p s) /\
-      gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+      gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
            (OK (u with vs_inst_idx := LENGTH sb.cs_current_insts),(step_prov PG G inst u),(step_taint inst s
              u tn)) /\
          ghost_inv_at D lo d cenv cx (SND (adopt_call_outcome rq outcome es1)) (step_prov PG G inst u)
@@ -368,7 +368,7 @@ Theorem raw_call_actual_call_full:
       u.vs_allocas = s.vs_allocas /\ u.vs_alloca_next = s.vs_alloca_next /\
       u.vs_fmp = s.vs_fmp /\
       (!p. safe_operand sa p ==> eval_operand p u = eval_operand p s) /\
-      gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+      gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
            (OK (u with vs_inst_idx := LENGTH sb.cs_current_insts),(step_prov PG G inst u),(step_taint inst s
              u tn)) /\
          ghost_inv_at D lo d cenv cx (SND (adopt_call_outcome rq outcome es1)) (step_prov PG G inst u)

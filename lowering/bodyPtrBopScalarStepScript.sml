@@ -136,7 +136,7 @@ Theorem bop_scalar_ptr_edge:
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
   get_instruction bb s.vs_inst_idx = SOME (mk_inst id opc ops [tmp]) /\
   step_inst_base (mk_inst id opc ops [tmp]) s = OK u ==>
-  gas_path_ptr_edge D 0 ctx fn PG G tn s 0
+  gas_path_ptr_edge F D 0 ctx fn PG G tn s 0
     (step_prov PG G (mk_inst id opc ops [tmp]) u)
     (step_taint (mk_inst id opc ops [tmp]) s u tn)
     (OK (u with vs_inst_idx := SUC s.vs_inst_idx))
@@ -147,5 +147,6 @@ Proof
   `(mk_inst id opc ops [tmp]).inst_opcode <> INVOKE /\
    ~is_terminator (mk_inst id opc ops [tmp]).inst_opcode` by
     (gvs[MEM, mk_inst_def, is_terminator_def]) >>
-  drule_all straight_line_ptr_edge >> gvs[MEM, mk_inst_def]
+  drule_all (Q.INST [`retaint` |-> `F`] straight_line_ptr_edge) >>
+  gvs[MEM, mk_inst_def]
 QED

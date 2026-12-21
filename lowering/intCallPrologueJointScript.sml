@@ -213,10 +213,10 @@ Definition joint_ghost_frame_def[local]:
 End
 
 Definition joint_ghost_result_def[local]:
-  joint_ghost_result ctx func PG lo d cx es Ds f0 st ce' st'
+  joint_ghost_result retaint ctx func PG lo d cx es Ds f0 st ce' st'
       s G tn t J qt <=>
     run_inst_seq_mem_ok (emitted_insts st st') s /\
-    (!D k. inst_seq_ptr D lo ctx func PG G tn (emitted_insts st st')
+    (!D k. inst_seq_ptr retaint D lo ctx func PG G tn (emitted_insts st st')
        (s with vs_inst_idx := k) J qt) /\
     joint_room ctx func t /\ joint_reserved ce' st' /\
     (!D. D IN Ds ==> ghost_inv_at D lo d ce' cx es J qt t) /\
@@ -264,7 +264,7 @@ QED
 Theorem joint_param_seq_ptr[local]:
   step_inst_base (mk_inst id PARAM [Lit (n2w idx)] [x]) s = OK t /\
   allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
-  !D k. inst_seq_ptr D lo ctx func PG G tn
+  !D k. inst_seq_ptr retaint D lo ctx func PG G tn
     [mk_inst id PARAM [Lit (n2w idx)] [x]] (s with vs_inst_idx := k)
     (step_prov PG G (mk_inst id PARAM [Lit (n2w idx)] [x]) t)
     (step_taint (mk_inst id PARAM [Lit (n2w idx)] [x]) s t tn)
@@ -275,7 +275,8 @@ Proof
     (mp_tac (Q.SPECL [`mk_inst id PARAM [Lit (n2w idx)] [x]`, `s`, `k`]
        step_inst_inst_idx_indep) >>
      simp[mk_inst_def, is_terminator_def, exec_result_map_def]) >>
-  simp[inst_seq_ptr_def, step_prov_inst_idx, step_taint_inst_idx] >>
+  simp[inst_seq_ptr_def, step_prov_inst_idx, step_taint_inst_idx,
+       mode_step_taint_non_alloca, mk_inst_def] >>
   irule internal_capture_inst_ptr >>
   simp[mk_inst_def, allocas_from_def, allocas_below_fmp_def] >>
   fs[allocas_from_def, allocas_below_fmp_def] >> metis_tac[]
@@ -302,7 +303,7 @@ Theorem joint_param_capture[local]:
     not_fresh_at mid x /\ lookup_var x t = SOME (EL idx s.vs_params) /\
     qt.t_mem = tn.t_mem /\ op_taint qt (Var x) = {} /\
     FLOOKUP J x = (if idx < LENGTH PG then EL idx PG else NONE) /\
-    joint_ghost_result ctx func PG lo d cx es Ds f0 st ce mid s G tn t J qt
+    joint_ghost_result retaint ctx func PG lo d cx es Ds f0 st ce mid s G tn t J qt
 Proof
   strip_tac >> drule_all joint_param_raw >> strip_tac >>
   drule joint_param_emit >> simp[] >> strip_tac >>
@@ -333,7 +334,7 @@ Proof
      simp[inst_mem_below_frontier_def, inst_dload_in_section_def,
           Abbr `inst`, mk_inst_def, source_memory_read_ranges_def,
           source_memory_write_ranges_def, fixed_source_write_range_def]) >>
-  `!D k. inst_seq_ptr D lo ctx func PG G tn (emitted_insts st mid)
+  `!D k. inst_seq_ptr retaint D lo ctx func PG G tn (emitted_insts st mid)
        (s with vs_inst_idx := k) J qt` by
     (qpat_assum `emitted_insts st mid = [inst]` (once_rewrite_tac o single) >>
      unabbrev_all_tac >> irule joint_param_seq_ptr >> fs[joint_room_def]) >>
@@ -433,7 +434,7 @@ Theorem joint_stack_ghost_result[local]:
   FLOOKUP env nm = SOME entry /\ es.scopes = [env] /\ lo <= f0 /\
   joint_room ctx func s /\ joint_reserved ce st /\
   (!D. D IN Ds ==> ghost_inv_at D lo d ce cx es G tn s) ==>
-  ?J qt. joint_ghost_result ctx func PG lo d cx es Ds f0 st
+  ?J qt. joint_ghost_result retaint ctx func PG lo d cx es Ds f0 st
             (joint_bind ce nm dst sz) mid s G tn t J qt
 Proof
   strip_tac >>
@@ -486,7 +487,7 @@ Theorem joint_borrow_ghost_result[local]:
   (!w mem. lookup_var p s = SOME w /\ mem_agree_outside tn.t_mem s.vs_memory mem ==>
      val_in_memory entry.type entry.value (w2n w) mem) /\
   (!D. D IN Ds ==> ghost_inv_at D lo d ce cx es G tn s) ==>
-  joint_ghost_result ctx func PG lo d cx es Ds f0 st (joint_bind ce nm p sz)
+  joint_ghost_result retaint ctx func PG lo d cx es Ds f0 st (joint_bind ce nm p sz)
     st s G tn s G tn
 Proof
   strip_tac >>
@@ -522,14 +523,14 @@ Theorem joint_materialize_one[local]:
     run_inst_seq (emitted_insts st mid) s = OK t /\
     mat_inv func ce' env mid t f0 mr /\ mat_frame st s t /\
     t.vs_alloca_next = s.vs_alloca_next + internal_stack_size ce [(nm,stack)] /\
-    joint_ghost_result ctx func PG lo d cx es Ds f0 st ce' mid s G tn t J qt
+    joint_ghost_result retaint ctx func PG lo d cx es Ds f0 st ce' mid s G tn t J qt
 Proof
   strip_tac >> drule joint_materialize_shape >> strip_tac >>
   `!i. MEM i (emitted_insts st mid) ==> MEM i (fn_insts func)` by
     metis_tac[joint_append_members] >>
   qabbrev_tac `P = \c cs todo u. if todo = [] then
     cs = mid /\ c = ce' ==>
-      ?J qt. joint_ghost_result ctx func PG lo d cx es Ds f0 st c cs s G tn u J qt
+      ?J qt. joint_ghost_result retaint ctx func PG lo d cx es Ds f0 st c cs s G tn u J qt
     else c = ce /\ cs = st /\ todo = [(nm,stack,Var p)] /\ u = s` >>
   qspecl_then [`[(nm,stack,Var p)]`,`ce`,`st`,`ce'`,`mid`,`func`,`env`,`s`,`f0`,`mr`,`P`]
     mp_tac (REWRITE_RULE [GSYM emitted_insts_def] materialize_run_invariant) >>
@@ -567,7 +568,7 @@ Finalise joint_materialize_one[local]
 Theorem joint_ghost_result_refl[local]:
   joint_room ctx func s /\ joint_reserved ce st /\
   (!D. D IN Ds ==> ghost_inv_at D lo d ce cx es G tn s) ==>
-  joint_ghost_result ctx func PG lo d cx es Ds f0 st ce st s G tn s G tn
+  joint_ghost_result retaint ctx func PG lo d cx es Ds f0 st ce st s G tn s G tn
 Proof
   simp[joint_ghost_result_def, joint_ghost_frame_def, emitted_insts_refl,
        run_inst_seq_mem_ok_def, inst_seq_ptr_def]
@@ -576,9 +577,9 @@ QED
 Theorem joint_ghost_result_append[local]:
   joint_append a b /\ joint_append b c /\
   run_inst_seq (emitted_insts a b) s = OK t /\
-  joint_ghost_result ctx func PG lo d cx es Ds f0 a ce1 b s G tn t J qt /\
-  joint_ghost_result ctx func PG lo d cx es Ds f0 b ce2 c t J qt u G2 rt ==>
-  joint_ghost_result ctx func PG lo d cx es Ds f0 a ce2 c s G tn u G2 rt
+  joint_ghost_result retaint ctx func PG lo d cx es Ds f0 a ce1 b s G tn t J qt /\
+  joint_ghost_result retaint ctx func PG lo d cx es Ds f0 b ce2 c t J qt u G2 rt ==>
+  joint_ghost_result retaint ctx func PG lo d cx es Ds f0 a ce2 c s G tn u G2 rt
 Proof
   strip_tac >>
   `emitted_insts a c = emitted_insts a b ++ emitted_insts b c` by
@@ -661,10 +662,10 @@ Theorem joint_head_run[local]:
     run_inst_seq (emitted_insts st mid) s = OK t /\
     mat_inv func ce' env mid t f0 mr /\ mat_frame st s t /\
     t.vs_alloca_next = s.vs_alloca_next + internal_stack_size ce [(nm,stack)] /\
-    joint_ghost_result ctx func PG lo d cx es Ds f0 st ce' mid s G tn t J qt
+    joint_ghost_result retaint ctx func PG lo d cx es Ds f0 st ce' mid s G tn t J qt
 Proof
   strip_tac >> drule_all joint_param_capture >>
-  disch_then (qspec_then `PG` (qx_choose_then `u` strip_assume_tac)) >>
+  disch_then (qspecl_then [`retaint`, `PG`] (qx_choose_then `u` strip_assume_tac)) >>
   drule joint_param_emit >> strip_tac >> drule joint_materialize_shape >> strip_tac >>
   rename1 `mat_inv func ce env cap u f0 mr` >>
   `u.vs_memory = s.vs_memory /\ u.vs_alloca_next = s.vs_alloca_next` by
@@ -685,7 +686,7 @@ Proof
   `?t G2 rt. run_inst_seq (emitted_insts cap mid) u = OK t /\
      mat_inv func ce' env mid t f0 mr /\ mat_frame cap u t /\
      t.vs_alloca_next = s.vs_alloca_next + internal_stack_size ce [(nm,stack)] /\
-     joint_ghost_result ctx func PG lo d cx es Ds f0 cap ce' mid u J qt t G2 rt` by
+     joint_ghost_result retaint ctx func PG lo d cx es Ds f0 cap ce' mid u J qt t G2 rt` by
     (qpat_assum `u.vs_alloca_next = _` (once_rewrite_tac o single o SYM) >>
      irule joint_materialize_one >> fs[joint_ghost_result_def] >>
      conj_tac >- metis_tac[] >> qexists_tac `p` >> gvs[]) >>
@@ -776,7 +777,7 @@ Theorem joint_args_cert[local]:
       run_inst_seq (emitted_insts st st') s = OK t /\
       mat_inv func (FST pr) env st' t f0 mr /\ mat_frame st s t /\
       t.vs_alloca_next = s.vs_alloca_next + internal_stack_size ce params /\
-      joint_ghost_result ctx func PG lo d cx es Ds f0 st (FST pr) st' s G tn t J qt
+      joint_ghost_result retaint ctx func PG lo d cx es Ds f0 st (FST pr) st' s G tn t J qt
 Proof
   Induct
   >- (simp[compile_internal_prologue_args_def, comp_return_def] >> rpt strip_tac >> gvs[] >>
@@ -803,7 +804,7 @@ Proof
   `?u J qt. run_inst_seq (emitted_insts st mid) s = OK u /\
      mat_inv func ce' env mid u f0 mr /\ mat_frame st s u /\
      u.vs_alloca_next = s.vs_alloca_next + internal_stack_size ce [(nm,stack)] /\
-     joint_ghost_result ctx func PG lo d cx es Ds f0 st ce' mid s G tn u J qt` by
+     joint_ghost_result retaint ctx func PG lo d cx es Ds f0 st ce' mid s G tn u J qt` by
     (irule joint_head_run >> simp[] >> suspend "head") >>
   `joint_append st mid` by metis_tac[joint_append_compose] >>
   `internal_stack_size ce' params = internal_stack_size ce params` by
@@ -818,7 +819,7 @@ Proof
   `?t G2 rt. run_inst_seq (emitted_insts mid st') u = OK t /\
      mat_inv func (FST pr) env st' t f0 mr /\ mat_frame mid u t /\
      t.vs_alloca_next = u.vs_alloca_next + internal_stack_size ce' params /\
-     joint_ghost_result ctx func PG lo d cx es Ds f0 mid (FST pr) st' u J qt t G2 rt` by
+     joint_ghost_result retaint ctx func PG lo d cx es Ds f0 mid (FST pr) st' u J qt t G2 rt` by
     suspend "tail" >>
   qexistsl_tac [`t`, `G2`, `rt`] >>
   suspend "compose"
@@ -865,15 +866,15 @@ Theorem joint_origin_from_result[local]:
   ~s.vs_halted /\ s.vs_current_bb = st.cs_current_bb /\
   s.vs_inst_idx = LENGTH st.cs_current_insts /\
   run_inst_seq (emitted_insts st st') s = OK t /\
-  joint_ghost_result ctx func PG lo d cx es Ds f0 st ce' st' s G tn t J qt ==>
-  !D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+  joint_ghost_result retaint ctx func PG lo d cx es Ds f0 st ce' st' s G tn t J qt ==>
+  !D. gas_origin_ptr_path retaint (D,lo,explicit,ctx,func,PG) (s,G,tn) []
         (OK (t with vs_inst_idx := LENGTH st'.cs_current_insts),J,qt)
 Proof
   strip_tac >> gen_tac >>
   drule joint_append_allowed >> strip_tac >>
   fs[joint_ghost_result_def] >>
-  `inst_seq_ptr D lo ctx func PG G tn (emitted_insts st st') s J qt` by
-    (qpat_x_assum `!D k. inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _`
+  `inst_seq_ptr retaint D lo ctx func PG G tn (emitted_insts st st') s J qt` by
+    (qpat_x_assum `!D k. inst_seq_ptr retaint _ _ _ _ _ _ _ _ _ _ _`
        (qspecl_then [`D`, `s.vs_inst_idx`] mp_tac) >>
      simp[IgnAsm `s.vs_inst_idx = _`]) >>
   qspecl_then [`emitted_insts st st'`, `st`, `st'`, `s`, `t`, `G`, `tn`, `J`, `qt`]
@@ -935,7 +936,7 @@ Theorem internal_prologue_args_joint:
            FLOOKUP G' p = FLOOKUP G p /\ op_taint tn' (Var p) = op_taint tn (Var p)) /\
       (!i. i < f0 ==> (i IN tn'.t_mem <=> i IN tn.t_mem)) /\
       (!D. D IN Ds ==> ghost_inv_at D lo d (FST pr) cx es G' tn' t) /\
-      (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+      (!D. gas_origin_ptr_path retaint (D,lo,explicit,ctx,func,PG) (s,G,tn) []
              (OK (t with vs_inst_idx := LENGTH st'.cs_current_insts),G',tn'))
 Proof
   rpt gen_tac >> strip_tac >>
@@ -945,8 +946,8 @@ Proof
   `!i. i < LENGTH params ==>
     joint_slot ce env f0 mr PG s tn (idx+i) (FST (EL i params)) (SND (EL i params))` by
     (pure_rewrite_tac[joint_slot_def] >> first_assum ACCEPT_TAC) >>
-  drule_all joint_args_cert >> strip_tac >>
-  `!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+  drule_all joint_args_cert >> disch_then (qspec_then `retaint` strip_assume_tac) >>
+  `!D. gas_origin_ptr_path retaint (D,lo,explicit,ctx,func,PG) (s,G,tn) []
           (OK (t with vs_inst_idx := LENGTH st'.cs_current_insts),J,qt)` by
     (gen_tac >> irule joint_origin_from_result >> metis_tac[]) >>
   qexistsl_tac [`t`, `J`, `qt`] >>

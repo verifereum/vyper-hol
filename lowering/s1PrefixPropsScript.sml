@@ -13,16 +13,16 @@ Ancestors
 Libs monadsyntax s1PrefixRequestFrameLib
 
 Theorem gas_origin_ptr_focus_marks_comparable:
-  gas_origin_ptr_focus (D1, lo1, explicit, ctx, func, PG1)
+  gas_origin_ptr_focus F (D1, lo1, explicit, ctx, func, PG1)
     (s, G1, tn1) marks1 (leaf1, leaf_pg1, leaf_g1, leaf_tn1, finish1) /\
-  gas_origin_ptr_focus (D2, lo2, explicit, ctx, func, PG2)
+  gas_origin_ptr_focus F (D2, lo2, explicit, ctx, func, PG2)
     (s, G2, tn2) marks2 (leaf2, leaf_pg2, leaf_g2, leaf_tn2, finish2) ==>
   isPREFIX marks1 marks2 \/ isPREFIX marks2 marks1
 Proof
   strip_tac >>
-  qpat_assum `gas_origin_ptr_focus _ _ marks1 _`
+  qpat_assum `gas_origin_ptr_focus F _ _ marks1 _`
     (assume_tac o MATCH_MP gas_origin_ptr_focus_origin) >>
-  qpat_assum `gas_origin_ptr_focus _ _ marks2 _`
+  qpat_assum `gas_origin_ptr_focus F _ _ marks2 _`
     (assume_tac o MATCH_MP gas_origin_ptr_focus_origin) >>
   qpat_x_assum `gas_origin_focus _ _ _ _ marks1 _`
     (qx_choose_then `fuel1` strip_assume_tac o MATCH_MP gas_origin_focus_events_prefix) >>
@@ -97,13 +97,13 @@ Proof
 QED
 
 Triviality path_at_checked_edge:
-  gas_origin_ptr_edge (D,lo,explicit,ctx,func,PG) (s,G,tn)
+  gas_origin_ptr_edge F (D,lo,explicit,ctx,func,PG) (s,G,tn)
     marks (OK t,G',tn') /\ ~t.vs_halted ==>
-  gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn)
+  gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn)
     marks (OK t,G',tn')
 Proof
   strip_tac >>
-  `gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (t,G',tn') []
+  `gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (t,G',tn') []
     (OK t,G',tn')` by simp[gas_origin_ptr_path_rules] >>
   drule_all (cj 2 gas_origin_ptr_path_rules) >> simp[]
 QED
@@ -123,23 +123,23 @@ QED
 
 Theorem checked_run_focus:
   (!D lo fuel ctx func PG G tn inst s.
-     ~s.vs_halted /\ ptr_safe_step D lo fuel ctx func PG G tn inst s /\
+     ~s.vs_halted /\ ptr_safe_step F D lo fuel ctx func PG G tn inst s /\
      (?bb. lookup_block s.vs_current_bb func.fn_blocks = SOME bb /\
            get_instruction bb s.vs_inst_idx = SOME inst) /\
      (inst.inst_opcode = INVOKE ==> mem_safe_step fuel ctx inst s) /\
      exit_result (step_inst fuel ctx inst s) ==>
-     ?focus. gas_origin_ptr_focus (D, lo, explicit, ctx, func, PG) (s,G,tn)
+     ?focus. gas_origin_ptr_focus F (D, lo, explicit, ctx, func, PG) (s,G,tn)
        (MAP (\key. key IN explicit) (gas_events_step fuel ctx func.fn_name inst s))
        focus) /\
   (!D lo fuel ctx func PG G tn bb s.
      ~s.vs_halted /\ lookup_block s.vs_current_bb func.fn_blocks = SOME bb /\
-     ptr_safe_block D lo fuel ctx func PG G tn bb s /\
+     ptr_safe_block F D lo fuel ctx func PG G tn bb s /\
      mem_safe_block fuel ctx bb s /\
      (case exec_block fuel ctx bb s of
         OK t => t.vs_halted \/
                 (mem_safe_blocks fuel ctx func t /\ exit_result (run_blocks fuel ctx func t))
       | r => exit_result r) ==>
-     ?focus. gas_origin_ptr_focus (D, lo, explicit, ctx, func, PG) (s,G,tn)
+     ?focus. gas_origin_ptr_focus F (D, lo, explicit, ctx, func, PG) (s,G,tn)
        (MAP (\key. key IN explicit)
          (gas_events_block fuel ctx func.fn_name bb s ++
           case exec_block fuel ctx bb s of
@@ -147,20 +147,25 @@ Theorem checked_run_focus:
           | _ => []))
        focus) /\
   (!D lo fuel ctx func PG G tn s.
-     ~s.vs_halted /\ ptr_safe_blocks D lo fuel ctx func PG G tn s /\
+     ~s.vs_halted /\ ptr_safe_blocks F D lo fuel ctx func PG G tn s /\
      mem_safe_blocks fuel ctx func s /\ exit_result (run_blocks fuel ctx func s) ==>
      ?bb phi focus. lookup_block s.vs_current_bb func.fn_blocks = SOME bb /\
        eval_phis s bb.bb_instructions = OK phi /\ ~phi.vs_halted /\
-       gas_origin_ptr_focus (D, lo, explicit, ctx, func, PG)
+       gas_origin_ptr_focus F (D, lo, explicit, ctx, func, PG)
          (phi with vs_inst_idx := phi_prefix_length bb.bb_instructions,G,tn)
          (MAP (\key. key IN explicit) (gas_events_blocks fuel ctx func s)) focus)
 Proof
+  qabbrev_tac `retaint = F` >>
+  qpat_x_assum `Abbrev (retaint = F)` mp_tac >>
+  qid_spec_tac `retaint` >>
+  Ho_Rewrite.PURE_REWRITE_TAC
+    [markerTheory.Abbrev_def, IMP_CONJ_THM, GSYM RIGHT_FORALL_IMP_THM, FORALL_AND_THM] >>
   ho_match_mp_tac ptr_safe_defs_ind >> conj_tac >- suspend "step" >>
   conj_tac >- suspend "block" >> suspend "blocks"
 QED
 
 Resume checked_run_focus[step]:
-  rpt gen_tac >> strip_tac >> strip_tac >>
+  rpt strip_tac >> qpat_x_assum `retaint = F` SUBST_ALL_TAC >>
   Cases_on `inst.inst_opcode = INVOKE`
   >- (Cases_on `decode_invoke inst` >> fs[Once step_inst_def, exit_result_def] >>
       rename1 `decode_invoke inst = SOME call` >> PairCases_on `call` >> gvs[] >>
@@ -178,7 +183,7 @@ Resume checked_run_focus[step]:
          Cases_on `NULL callee.fn_blocks` >> simp[] >>
          disch_then (SUBST1_TAC o SYM) >> simp[]) >>
       `ptr_inst_ok D lo fuel ctx func G tn inst s /\
-       ptr_safe_blocks D lo fuel ctx callee (MAP (op_prov G) call1) FEMPTY
+       ptr_safe_blocks F D lo fuel ctx callee (MAP (op_prov G) call1) FEMPTY
          (tn with t_var := FEMPTY) setup` by fs[Once ptr_safe_step_def] >>
       `mem_safe_blocks fuel ctx callee setup` by fs[Once mem_safe_step_def] >>
       qpat_x_assum `_ ==> ?bb phi focus. _` mp_tac >>
@@ -187,7 +192,7 @@ Resume checked_run_focus[step]:
       simp[gas_events_step_def] >> qexists_tac `focus` >>
       PairCases_on `focus` >>
       irule (cj 3 gas_origin_ptr_focus_rules) >>
-      simp[] >>
+      simp[ptrDisciplineTheory.callee_entry_taint_false] >>
       qexistsl_tac [`callee`,
         `phi with vs_inst_idx := phi_prefix_length entry_bb.bb_instructions`] >>
       simp[] >> conj_tac
@@ -205,7 +210,7 @@ Resume checked_run_focus[step]:
 QED
 
 Resume checked_run_focus[block]:
-  rpt gen_tac >> strip_tac >> strip_tac >>
+  rpt strip_tac >> qpat_x_assum `retaint = F` SUBST_ALL_TAC >>
   Cases_on `decode_stop G tn func s`
   >- (`?post. exec_block fuel ctx bb s = Abort Revert_abort post /\
                gas_events_block fuel ctx func.fn_name bb s = []` by
@@ -216,7 +221,7 @@ Resume checked_run_focus[block]:
   Cases_on `get_instruction bb s.vs_inst_idx`
   >- gvs[Once exec_block_def, exit_result_def] >>
   rename1 `get_instruction bb s.vs_inst_idx = SOME inst` >>
-  qpat_x_assum `ptr_safe_block _ _ _ _ _ _ _ _ _ _` mp_tac >>
+  qpat_x_assum `ptr_safe_block F _ _ _ _ _ _ _ _ _ _` mp_tac >>
   qpat_x_assum `mem_safe_block _ _ _ _` mp_tac >>
   qpat_x_assum `exec_result_CASE (exec_block _ _ _ _) _ _ _ _ _` mp_tac >>
   simp[Once exec_block_def, Once gas_events_block_def] >>
@@ -234,7 +239,7 @@ Resume checked_run_focus[block]:
 QED
 
 Resume checked_run_focus[blocks]:
-  rpt gen_tac >> strip_tac >> strip_tac >>
+  rpt strip_tac >> qpat_x_assum `retaint = F` SUBST_ALL_TAC >>
   namedCases_on `fuel` ["", "inner"] >- gvs[Once run_blocks_def, exit_result_def] >>
   Cases_on `lookup_block s.vs_current_bb func.fn_blocks`
   >- gvs[Once run_blocks_def, exit_result_def] >>
@@ -246,7 +251,7 @@ Resume checked_run_focus[blocks]:
       simp[Once gas_events_blocks_def] >>
       qpat_x_assum `exit_result (run_blocks _ _ _ _)` mp_tac >>
       simp[Once run_blocks_def] >>
-      qpat_x_assum `ptr_safe_blocks _ _ _ _ _ _ _ _ _` mp_tac >>
+      qpat_x_assum `ptr_safe_blocks F _ _ _ _ _ _ _ _ _` mp_tac >>
       simp[Once ptr_safe_blocks_def] >>
       qpat_x_assum `mem_safe_blocks _ _ _ _` mp_tac >>
       simp[Once mem_safe_blocks_def] >>
@@ -279,9 +284,9 @@ Resume checked_run_focus[continue]:
   drule_all step_preserves_control_flow >> strip_tac >>
   `~next.vs_halted` by (drule_all step_preserves_halted >> simp[]) >>
   qabbrev_tac `next_at = next with vs_inst_idx := SUC s.vs_inst_idx` >>
-  qabbrev_tac `next_g = FST (ghost_step fuel ctx PG G tn inst s)` >>
-  qabbrev_tac `next_tn = SND (ghost_step fuel ctx PG G tn inst s)` >>
-  `?focus. gas_origin_ptr_focus (D, lo, explicit, ctx, func, PG)
+  qabbrev_tac `next_g = FST (ghost_step F fuel ctx PG G tn inst s)` >>
+  qabbrev_tac `next_tn = SND (ghost_step F fuel ctx PG G tn inst s)` >>
+  `?focus. gas_origin_ptr_focus F (D, lo, explicit, ctx, func, PG)
      (next_at,next_g,next_tn)
      (MAP (\key. key IN explicit)
        (gas_events_block fuel ctx func.fn_name bb next_at ++
@@ -291,7 +296,7 @@ Resume checked_run_focus[continue]:
     (qpat_x_assum `!i t. _ /\ _ /\ _ /\ ~is_terminator _ ==> _`
        (qspecl_then [`inst`, `next`] mp_tac) >>
      simp[Abbr `next_g`, Abbr `next_tn`]) >>
-  `gas_origin_ptr_path (D, lo, explicit, ctx, func, PG) (s,G,tn)
+  `gas_origin_ptr_path F (D, lo, explicit, ctx, func, PG) (s,G,tn)
      (MAP (\key. key IN explicit) (gas_events_step fuel ctx func.fn_name inst s))
      (OK next_at,next_g,next_tn)` by
     (irule path_at_checked_edge >>
@@ -314,9 +319,9 @@ Resume checked_run_focus[jump]:
       simp[gas_origin_ptr_focus_nil]) >>
   `exec_block fuel ctx bb s = OK next` by simp[Once exec_block_def] >>
   fs[] >>
-  qmatch_asmsub_abbrev_tac `ptr_safe_blocks D lo fuel ctx func PG next_g next_tn next` >>
+  qmatch_asmsub_abbrev_tac `ptr_safe_blocks F D lo fuel ctx func PG next_g next_tn next` >>
   qabbrev_tac `next_at = phi with vs_inst_idx := phi_prefix_length bb'.bb_instructions` >>
-  `gas_origin_ptr_path (D, lo, explicit, ctx, func, PG) (s,G,tn)
+  `gas_origin_ptr_path F (D, lo, explicit, ctx, func, PG) (s,G,tn)
      (MAP (\key. key IN explicit) (gas_events_step fuel ctx func.fn_name inst s))
      (OK next_at,next_g,next_tn)` by
     (irule path_at_checked_edge >>
@@ -333,20 +338,20 @@ QED
 Finalise checked_run_focus[local]
 
 Theorem gas_origin_ptr_path_focus:
-  gas_origin_ptr_path (D, lo, explicit, ctx, func, PG) (s,G,tn) marks (r,G',tn') ==>
+  gas_origin_ptr_path F (D, lo, explicit, ctx, func, PG) (s,G,tn) marks (r,G',tn') ==>
   ?leaf leaf_pg leaf_g leaf_tn finish.
-    gas_origin_ptr_focus (D, lo, explicit, ctx, func, PG)
+    gas_origin_ptr_focus F (D, lo, explicit, ctx, func, PG)
       (s,G,tn) marks (leaf,leaf_pg,leaf_g,leaf_tn,finish)
 Proof
-  qsuff_tac `!P st marks out. gas_origin_ptr_path P st marks out ==>
-      ?focus. gas_origin_ptr_focus P st marks focus`
+  qsuff_tac `!P st marks out. gas_origin_ptr_path F P st marks out ==>
+      ?focus. gas_origin_ptr_focus F P st marks focus`
   >- (strip_tac >> strip_tac >> first_x_assum drule >> strip_tac >>
       PairCases_on `focus` >> metis_tac[]) >>
   ho_match_mp_tac gas_origin_ptr_path_ind >> rpt conj_tac
   >- (rpt strip_tac >> metis_tac[gas_origin_ptr_focus_nil])
   >- (rpt strip_tac >> PairCases_on `focus` >>
       `~mid.vs_halted` by
-        (qpat_assum `gas_origin_ptr_edge _ _ _ _`
+        (qpat_assum `gas_origin_ptr_edge F _ _ _ _`
            (mp_tac o CONJUNCT1 o REWRITE_RULE[gas_origin_ptr_edge_def]) >>
          disch_then (mp_tac o CONJUNCT1 o MATCH_MP gas_origin_edge_erase) >>
          MATCH_ACCEPT_TAC (SPEC_ALL gas_path_edge_normal)) >>
@@ -413,7 +418,7 @@ Proof
 QED
 
 Theorem call_step_checks:
-  gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+  gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
     (OK (u with vs_inst_idx := SUC s.vs_inst_idx),G',tn') /\
   lookup_block s.vs_current_bb func.fn_blocks = SOME bb /\
   get_instruction bb s.vs_inst_idx = SOME inst /\
@@ -421,7 +426,7 @@ Theorem call_step_checks:
   ptr_inst_ok D lo 0 ctx func G tn inst s /\ mem_safe_step 0 ctx inst s
 Proof
   strip_tac >>
-  qpat_x_assum `gas_origin_ptr_path _ _ _ _` mp_tac >>
+  qpat_x_assum `gas_origin_ptr_path F _ _ _ _` mp_tac >>
   simp[Once gas_origin_ptr_path_cases, exit_result_def] >> strip_tac
   >- (qpat_x_assum `_ = s`
         (mp_tac o Q.AP_TERM `\t. t.vs_inst_idx`) >> simp[]) >>

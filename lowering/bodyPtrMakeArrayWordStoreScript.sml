@@ -88,7 +88,7 @@ Theorem make_array_word_store_endpoint:
   lookup_var dst s = SOME a /\ eval_operand value s = SOME w /\
   op_taint tn value = {} ==>
   ?Gf tnf sf.
-    gas_path_ptr D 0 ctx fn PG G tn s 0 Gf tnf (OK sf) /\
+    gas_path_ptr F D 0 ctx fn PG G tn s 0 Gf tnf (OK sf) /\
     Gf = G /\ sf = ((mstore (w2n a) w s) with
       vs_inst_idx := SUC s.vs_inst_idx) /\
     tnf.t_mem = tn.t_mem DIFF {i | w2n a <= i /\ i < w2n a + 32} /\

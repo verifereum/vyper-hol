@@ -14,7 +14,7 @@ Theorem copy_offset_segment:
   allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
   ?Gf tnf t.
     run_inst_seq [mk_inst id ADD [Var root;offset] [out]] s = OK t /\
-    inst_seq_ptr D lo ctx fn PG G tn
+    inst_seq_ptr F D lo ctx fn PG G tn
       [mk_inst id ADD [Var root;offset] [out]] s Gf tnf /\
     t = update_var out (a + n2w off) s /\ ptr_covers Gf tnf out t n /\
     tnf.t_mem = tn.t_mem /\ tnf.t_stor = tn.t_stor /\

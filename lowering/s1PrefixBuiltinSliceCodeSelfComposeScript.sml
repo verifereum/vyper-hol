@@ -16,8 +16,8 @@ Theorem slice_builtin_self_vv_prefix_from_tail:
     expr_sim_inv cenv cx env ee /\ (e = start \/ e = len \/ e = addr) /\
     body_expr_full_ok cx e /\ body_inv tops ctx cenv cx /\
     shadow_body_inv tops ctx shadow_ctx  ==>
-    expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx ty e ee /\
-    expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx ty e ee) /\
+    expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx ty e ee /\
+    expr_vv_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx ty e ee) /\
   (!cenv cx env a n ct addr start len es ee e tops ctx DF lo d shadow_ctx PG func shadow_func ty.
     expr_body_pre cenv cx env
       (Builtin a (Slice n) [Builtin ct (Acc Code) [addr];start;len]) es /\

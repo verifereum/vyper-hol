@@ -24,7 +24,7 @@ Theorem raw_revert_tail_joint_steps:
   ptr_inst_ok D lo 0 ctx func G tn i1 t /\
   ptr_inst_ok D lo 0 ctx func G1 tn1 i2 t1 /\
   ptr_inst_ok D lo 0 ctx func G2 tn2 i3 t2 ==>
-  gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+  gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
     (t,G,tn) [] (Abort Revert_abort w,G2,tn2)
 Proof
   strip_tac >>
@@ -43,18 +43,18 @@ Proof
      qpat_assum `step_inst 0 ctx i2 t1 = OK v`
        (mp_then Any mp_tac step_preserves_control_flow) >>
      simp[is_terminator_def]) >>
-  `gas_origin_ptr_edge (D,lo,explicit,ctx,func,PG)
+  `gas_origin_ptr_edge F (D,lo,explicit,ctx,func,PG)
     (t,G,tn) [] (OK t1,G1,tn1)` by
     (qpat_assum `step_inst_base i1 t = OK u`
        (mp_then Any mp_tac straight_line_origin_ptr_edge) >>
      simp[is_terminator_def]) >>
-  `gas_origin_ptr_edge (D,lo,explicit,ctx,func,PG)
+  `gas_origin_ptr_edge F (D,lo,explicit,ctx,func,PG)
     (t1,G1,tn1) [] (OK t2,G2,tn2)` by
     (qpat_assum `step_inst_base i2 t1 = OK v`
        (mp_then Any mp_tac straight_line_origin_ptr_edge) >>
      simp[is_terminator_def] >> disch_then irule >>
      simp[] >> metis_tac[]) >>
-  `gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+  `gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
     (t2,G2,tn2) [] (Abort Revert_abort w,G2,tn2)` by
     (irule exit_inst_origin_ptr >> simp[exit_result_def] >>
      gvs[step_inst_non_invoke, gas_events_step_def, gas_count_step_def]) >>
@@ -213,7 +213,7 @@ Theorem raw_revert_tail_joint:
   i3 = mk_inst (id+2) REVERT [Var start; Var len] [] ==>
   ?w G' tn'.
     w.vs_returndata = TAKE n (DROP (w2n p + 32) t.vs_memory ++ REPLICATE n 0w) /\
-    !D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    !D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
           (t,G,tn) [] (Abort Revert_abort w,G',tn')
 Proof
   strip_tac >>

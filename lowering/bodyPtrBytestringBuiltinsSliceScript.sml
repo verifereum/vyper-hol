@@ -67,7 +67,7 @@ Theorem compile_slice_data_bounds_abort:
   run_inst_seq (emitted_insts sa sc) s = Abort ab u ==>
   ab = Revert_abort /\
   ?G' tn' j.
-    gas_path_ptr D 0 ctx fn PG G tn s 0 G' tn'
+    gas_path_ptr F D 0 ctx fn PG G tn s 0 G' tn'
       (Abort Revert_abort (u with vs_inst_idx := j)) /\
     (!x. not_fresh_at sa x ==>
       FLOOKUP G' x = FLOOKUP G x /\ op_taint tn' (Var x) = op_taint tn (Var x)) /\
@@ -96,7 +96,7 @@ Theorem emit_slice_copy_counted:
   s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
   !D PG. ?tn' t.
     t = (mcopy (w2n b) (w2n a) (w2n n) s) with vs_inst_idx := SUC s.vs_inst_idx /\
-    gas_path_ptr D 0 ctx fn PG G tn s 0 G tn' (OK t) /\
+    gas_path_ptr F D 0 ctx fn PG G tn s 0 G tn' (OK t) /\
     tn'.t_var = tn.t_var /\ tn'.t_stor = tn.t_stor /\
     tn'.t_trans = tn.t_trans /\ tn'.t_imm = tn.t_imm /\
     tn'.t_mem = (tn.t_mem DIFF {i | w2n b <= i /\ i < w2n b + w2n n}) UNION
@@ -135,7 +135,7 @@ Resume emit_slice_copy_counted[copy_path]:
   qabbrev_tac `tn' = step_taint (mk_inst sa.cs_next_id MCOPY [Var dst; Var src; cnt_op] [])
     s (mcopy (w2n b) (w2n a) (w2n n) s) tn` >>
   qabbrev_tac `t = (mcopy (w2n b) (w2n a) (w2n n) s) with vs_inst_idx := SUC s.vs_inst_idx` >>
-  `gas_path_ptr D 0 ctx fn PG G tn s 0 G tn' (OK t)` by
+  `gas_path_ptr F D 0 ctx fn PG G tn s 0 G tn' (OK t)` by
     (simp_tac pure_ss [Abbr `t`, Abbr `tn'`] >>
      `~(mcopy (w2n b) (w2n a) (w2n n) s).vs_halted` by
        simp[mcopy_def, write_memory_with_expansion_def] >>
@@ -216,7 +216,7 @@ Theorem compile_slice_data_counted_normal:
   w2n a + w2n wa < dimword(:256) ==>
   ?r b t G' tn'.
     out = Var r /\ lookup_var r t = SOME b /\
-    gas_path_ptr D 0 ctx fn PG G tn s 0 G' tn' (OK t) /\
+    gas_path_ptr F D 0 ctx fn PG G tn s 0 G' tn' (OK t) /\
     ptr_covers G' tn' r t N /\
     t.vs_current_bb = sb.cs_current_bb /\ t.vs_inst_idx = LENGTH sb.cs_current_insts /\
     ~t.vs_halted /\ mem_word_at (w2n b) t.vs_memory = wn /\
@@ -235,7 +235,7 @@ Proof
   drule_all compile_assert_slice_bounds_counted_ok >>
   disch_then (qspecl_then [`PG`,`D`] strip_assume_tac) >>
   drule_all slice_bounds_allocation_frame >> strip_tac >>
-  qmatch_asmsub_abbrev_tac `gas_path_ptr _ _ _ _ _ G tn s _ Gb tnb (OK ub)` >>
+  qmatch_asmsub_abbrev_tac `gas_path_ptr F _ _ _ _ _ G tn s _ Gb tnb (OK ub)` >>
   `fn_has_code sc s2 fn /\ fn_has_code s2 sb fn` by
     (`cs_extends s2 sb` by metis_tac[cs_extends_trans] >> metis_tac[fn_has_code_split]) >>
   `u.vs_halted = s.vs_halted` by
@@ -290,7 +290,7 @@ Resume compile_slice_data_counted_normal[source_offset]:
 QED
 
 Resume compile_slice_data_counted_normal[copy_store]:
-  qmatch_asmsub_abbrev_tac `gas_path_ptr_edge _ _ _ _ _ _ _ _ _ G3 tn3 (OK v)` >>
+  qmatch_asmsub_abbrev_tac `gas_path_ptr_edge F _ _ _ _ _ _ _ _ _ G3 tn3 (OK v)` >>
   `q = STRCAT "%" (toString s2.cs_next_var) /\
    s3.cs_next_var = s2.cs_next_var + 1 /\
    s3.cs_current_bb = s2.cs_current_bb /\
@@ -379,21 +379,21 @@ Resume compile_slice_data_counted_normal[store_apply]:
 QED
 
 Resume compile_slice_data_counted_normal[compose_final]:
-  qmatch_asmsub_abbrev_tac `gas_path_ptr _ _ _ _ _ G3 tn'' t' _ G3 tnf (OK t'')` >>
-  `gas_path_ptr D 0 ctx fn PG G3 tn3 v 0 G3 tnf (OK t'')` by
+  qmatch_asmsub_abbrev_tac `gas_path_ptr F _ _ _ _ _ G3 tn'' t' _ G3 tnf (OK t'')` >>
+  `gas_path_ptr F D 0 ctx fn PG G3 tn3 v 0 G3 tnf (OK t'')` by
     (irule (REWRITE_RULE [arithmeticTheory.ADD_CLAUSES]
        (Q.INST [`n` |-> `0`, `m` |-> `0`] gas_path_ptr_then)) >>
      qexistsl_tac [`G3`,`t'`,`tn''`] >> simp[]) >>
-  `gas_path_ptr D 0 ctx fn PG G2 tn2 t 0 G3 tnf (OK t'')` by
-    (qpat_assum `gas_path_ptr_edge _ _ _ _ _ _ _ _ _ _ _ _` mp_tac >>
-     qpat_assum `gas_path_ptr _ _ _ _ _ G3 tn3 v _ _ _ _` mp_tac >>
+  `gas_path_ptr F D 0 ctx fn PG G2 tn2 t 0 G3 tnf (OK t'')` by
+    (qpat_assum `gas_path_ptr_edge F _ _ _ _ _ _ _ _ _ _ _ _` mp_tac >>
+     qpat_assum `gas_path_ptr F _ _ _ _ _ G3 tn3 v _ _ _ _` mp_tac >>
      POP_ASSUM_LIST (K ALL_TAC) >>
      metis_tac[gas_path_ptr_rules, arithmeticTheory.ADD_CLAUSES]) >>
-  `gas_path_ptr D 0 ctx fn PG Gb tnb ub 0 G3 tnf (OK t'')` by
+  `gas_path_ptr F D 0 ctx fn PG Gb tnb ub 0 G3 tnf (OK t'')` by
     (irule (REWRITE_RULE [arithmeticTheory.ADD_CLAUSES]
        (Q.INST [`n` |-> `0`, `m` |-> `0`] gas_path_ptr_then)) >>
      qexistsl_tac [`G2`,`t`,`tn2`] >> simp[]) >>
-  `gas_path_ptr D 0 ctx fn PG G tn s 0 G3 tnf (OK t'')` by
+  `gas_path_ptr F D 0 ctx fn PG G tn s 0 G3 tnf (OK t'')` by
     (irule (REWRITE_RULE [arithmeticTheory.ADD_CLAUSES]
        (Q.INST [`n` |-> `0`, `m` |-> `0`] gas_path_ptr_then)) >>
      qexistsl_tac [`Gb`,`ub`,`tnb`] >> simp[]) >>

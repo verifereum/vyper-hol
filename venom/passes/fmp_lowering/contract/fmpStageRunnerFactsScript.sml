@@ -28,7 +28,7 @@ Ancestors
    (callee_first) puts every active function at or before it. *)
 Theorem fmp_frame_reachable_entry_last:
   !vs C stk PG G tn fn inst s.
-    frame_reachable vs C stk PG G tn fn inst s ==>
+    frame_reachable F vs C stk PG G tn fn inst s ==>
     !name. C.ctx_entry = SOME name ==>
       (LAST (fn :: MAP (\f. f.cf_fn) stk)).fn_name = name
 Proof
@@ -42,7 +42,7 @@ QED
    which is the context entry or precedes it, and list_precedes is
    irreflexive. *)
 Theorem fmp_invoke_not_entry:
-  frame_reachable vs C stk PG G tn fn ivk s /\ active_inst fn ivk s /\
+  frame_reachable F vs C stk PG G tn fn ivk s /\ active_inst fn ivk s /\
   ivk.inst_opcode = INVOKE /\ decode_invoke ivk = SOME (nm,ops) /\
   lookup_function nm C.ctx_functions = SOME callee /\
   callee_first names C.ctx_functions ==>

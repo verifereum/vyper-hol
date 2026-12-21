@@ -121,7 +121,7 @@ Theorem reason_normalized_tail_origin_ptr:
   lookup_block s.vs_current_bb func.fn_blocks = SOME bb /\
   (!i. MEM i (reason_tail j u v op) ==> MEM i (fn_insts func)) /\
   allocas_from lo s /\ lo <= s.vs_alloca_next ==>
-  ?z Gf tnf. !D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+  ?z Gf tnf. !D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
     (s,G,tn) [] (Abort Revert_abort z,Gf,tnf)
 Proof
   rpt strip_tac >>
@@ -325,7 +325,7 @@ Theorem reason_nonliteral_encoder_origin_ptr:
   (!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
   (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) ==>
   ?z Gf tnf. !H. valid_horizon cx st0 H ee.storage_trace ==>
-    gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG)
+    gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (Abort Revert_abort z,Gf,tnf)
 Proof
   strip_tac >>
@@ -408,7 +408,7 @@ Resume reason_nonliteral_encoder_origin_ptr[unwrap]:
   qpat_x_assum `val = StringV str` SUBST_ALL_TAC >>
   `val_wf (BaseTV (StringT cap)) (StringV str)` by
     metis_tac[valueEncodingTypingTheory.value_has_type_val_wf] >>
-  qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path _ _ _ _ /\ _`
+  qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path F _ _ _ _ /\ _`
     (qspec_then `storage_trace_horizon ee.storage_trace` mp_tac) >>
   impl_tac >- fs[storage_trace_domain_def] >> strip_tac >>
   `stmt_state_rel (storage_trace_horizon ee.storage_trace) ctx func cenv cx ee su /\
@@ -424,7 +424,7 @@ Resume reason_nonliteral_encoder_origin_ptr[unwrap]:
      qpat_assum `!x. vv_operand _ = Var x ==> _` mp_tac >>
      simp[contextTheory.vv_operand_def]) >>
   `~su.vs_halted` by
-    (qpat_assum `gas_origin_ptr_path _ _ [] (OK su,Gu,tu)` mp_tac >>
+    (qpat_assum `gas_origin_ptr_path F _ _ [] (OK su,Gu,tu)` mp_tac >>
      disch_then (mp_tac o MATCH_MP fragGasOriginPtrExecTheory.gas_origin_ptr_path_exec) >>
      simp[fragExecTheory.exit_result_def]) >>
   `allocas_from lo su /\ lo <= su.vs_alloca_next` by

@@ -22,7 +22,7 @@ Theorem internal_prologue_capture_full:
     run_inst_seq (emitted_insts st st') s = OK t /\
     mat_inv func cenv env st' t floor mr /\ mat_frame st s t /\
     t = s with vs_vars := t.vs_vars /\
-    !D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+    !D explicit. gas_origin_ptr_path retaint (D,lo,explicit,ctx,func,PG) (s,G,tn) []
       (OK (t with vs_inst_idx := LENGTH st'.cs_current_insts),
        set_prov G [x] (if ~is_retpc /\ idx < LENGTH PG then EL idx PG else NONE),
        tn with t_var := tn.t_var |+ (x,{}))
@@ -122,9 +122,11 @@ Proof
     (drule_all internal_capture_step_ghost >>
      Cases_on `is_retpc` >>
      simp[Abbr `inst`, mk_inst_def, wordsTheory.w2n_n2w, arithmeticTheory.LESS_MOD]) >>
-  `!D. inst_seq_ptr D lo ctx func PG G tn [inst] s
+  `!D. inst_seq_ptr retaint D lo ctx func PG G tn [inst] s
         (step_prov PG G inst t) (step_taint inst s t tn)` by
-    (gen_tac >> simp[inst_seq_ptr_def] >>
+    (gen_tac >>
+     `inst.inst_opcode <> ALLOCA` by (fs[MEM] >> metis_tac[]) >>
+     simp[inst_seq_ptr_def, mode_step_taint_non_alloca] >>
      irule internal_capture_inst_ptr >> simp[] >> metis_tac[]) >>
   mp_tac (Q.INST [`code` |-> `[inst]`, `G'` |-> `step_prov PG G inst t`,
     `tn'` |-> `step_taint inst s t tn`] internal_capture_seq_origin_ptr_path) >>
@@ -153,7 +155,7 @@ Theorem internal_prologue_retbuf_capture_full:
      else rb = NONE) /\
     tn'.t_mem = tn.t_mem /\ tn'.t_stor = tn.t_stor /\
     tn'.t_trans = tn.t_trans /\ tn'.t_imm = tn.t_imm /\
-    !D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+    !D explicit. gas_origin_ptr_path retaint (D,lo,explicit,ctx,func,PG) (s,G,tn) []
       (OK (t with vs_inst_idx := LENGTH st'.cs_current_insts),G',tn')
 Proof
   reverse (Cases_on `has_rb`) >>
@@ -169,7 +171,7 @@ Proof
     lookup_var x t = SOME (EL 0 s.vs_params) /\
     mat_inv func cenv env mid t floor mr /\ mat_frame st s t /\
     t = s with vs_vars := t.vs_vars /\
-    !D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+    !D explicit. gas_origin_ptr_path retaint (D,lo,explicit,ctx,func,PG) (s,G,tn) []
       (OK (t with vs_inst_idx := LENGTH mid.cs_current_insts),
        set_prov G [x] (if 0 < LENGTH PG then EL 0 PG else NONE),
        tn with t_var := tn.t_var |+ (x,{}))` by
@@ -214,7 +216,7 @@ Proof
   qpat_assum `x = STRING _ _` (fn x_eq =>
     qpat_assum `not_fresh_at mid x` (assume_tac o REWRITE_RULE [x_eq]) >>
     qpat_assum `lookup_var x t = _` (assume_tac o REWRITE_RULE [x_eq]) >>
-    qpat_assum `!D explicit. gas_origin_ptr_path _ _ _ _`
+    qpat_assum `!D explicit. gas_origin_ptr_path retaint _ _ _ _`
       (assume_tac o REWRITE_RULE [x_eq])) >>
   Cases_on `if 0 < LENGTH PG then HD PG else NONE` >>
   simp[set_prov_def, op_taint_def, FLOOKUP_UPDATE, FLOOKUP_DRESTRICT]
@@ -241,7 +243,7 @@ Theorem internal_prologue_reserve_path:
      else imm = NONE) /\
     tn'.t_mem = tn.t_mem /\ tn'.t_stor = tn.t_stor /\
     tn'.t_trans = tn.t_trans /\ tn'.t_imm = tn.t_imm /\
-    !D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+    !D explicit. gas_origin_ptr_path retaint (D,lo,explicit,ctx,func,PG) (s,G,tn) []
                    (OK u,G',tn')
 Proof
   reverse (Cases_on `reserve`)
@@ -291,7 +293,7 @@ Proof
      `emitted_insts sa sb = [mk_inst sa.cs_next_id ASSIGN [Lit 0w]
          [STRING #"%" (toString sa.cs_next_var)]]` by
        simp[emitted_insts_def, rich_listTheory.DROP_LENGTH_APPEND] >>
-     qpat_assum `!D. inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _ /\ _`
+     qpat_assum `!D. inst_seq_ptr F _ _ _ _ _ _ _ _ _ _ _ /\ _`
        (qspec_then `D` strip_assume_tac) >>
      `EVERY (\i. MEM i.inst_opcode [PARAM; RETPC_PARAM; ASSIGN] /\
        ?idx out. i.inst_operands = [Lit idx] /\ i.inst_outputs = [out])

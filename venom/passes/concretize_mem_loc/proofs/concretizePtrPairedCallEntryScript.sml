@@ -15,7 +15,7 @@ Ancestors passTransform concretizePtrPairedCallRestricted
 
 Theorem ptr_owned_invoke_restrictions:
   ptr_source_ownership vs0 C h a tokens registry births PT TG saved /\
-  ptr_discipline lo C vs0 /\ opaque_use_ok a.po_fn /\
+  ptr_discipline F lo C vs0 /\ opaque_use_ok a.po_fn /\
   a.po_inst.inst_opcode = INVOKE /\
   decode_invoke a.po_inst = SOME (nm,ops) ==>
   EVERY (ptr_nonopaque_operand a.po_fn) ops /\
@@ -26,7 +26,7 @@ Proof
   drule ptr_chrono_history_reachable >> strip_tac >>
   gvs[ptr_observation_reachable_def] >>
   `active_inst a.po_fn a.po_inst a.po_state` by
-    (qpat_x_assum `frame_reachable _ _ _ _ _ _ _ _ _` mp_tac >>
+    (qpat_x_assum `frame_reachable F _ _ _ _ _ _ _ _ _` mp_tac >>
      simp[Once frame_reachable_cases] >> rpt strip_tac >> gvs[]) >>
   `MEM a.po_inst (fn_insts a.po_fn)` by
     (fs[active_inst_def, fn_insts_MEM] >>
@@ -53,7 +53,7 @@ QED
 Theorem ptr_paired_invoke_args:
   ptr_paired_prefix R lp positions lo vs0 C Ct
     h a ht at done tokens registry births PT TG saved entries H calls ws /\
-  ptr_discipline lo C vs0 /\ opaque_use_ok a.po_fn /\
+  ptr_discipline F lo C vs0 /\ opaque_use_ok a.po_fn /\
   a.po_inst.inst_opcode = INVOKE /\
   at.po_inst = concretize_inst_with_positions (lp a.po_fn) a.po_inst /\
   decode_invoke at.po_inst = SOME (nm,ops) /\
@@ -78,7 +78,7 @@ QED
 Theorem ptr_paired_invoke_entry:
   ptr_paired_prefix R lp positions lo vs0 C Ct
     h a ht at done tokens registry births PT TG saved entries H calls ws /\
-  ptr_discipline lo C vs0 /\ opaque_use_ok a.po_fn /\
+  ptr_discipline F lo C vs0 /\ opaque_use_ok a.po_fn /\
   a.po_inst.inst_opcode = INVOKE /\
   at.po_inst = concretize_inst_with_positions (lp a.po_fn) a.po_inst /\
   decode_invoke at.po_inst = SOME (nm,ops) /\

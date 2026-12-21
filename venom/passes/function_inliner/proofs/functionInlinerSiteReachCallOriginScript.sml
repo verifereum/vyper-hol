@@ -56,9 +56,9 @@ QED
 
 Theorem inl_checked_saved_calls:
   !Q vs C stk PG G tn fn i s.
-    frame_reachable_while Q vs C stk PG G tn fn i s ==>
+    frame_reachable_while F Q vs C stk PG G tn fn i s ==>
     !before cf after. stk = before ++ cf::after ==>
-      ?ta. frame_reachable_while Q vs C after cf.cf_params cf.cf_prov ta
+      ?ta. frame_reachable_while F Q vs C after cf.cf_params cf.cf_prov ta
              cf.cf_fn cf.cf_inst cf.cf_state /\
            Q cf.cf_prov ta cf.cf_fn cf.cf_inst cf.cf_state /\ ta.t_var = cf.cf_tvar
 Proof

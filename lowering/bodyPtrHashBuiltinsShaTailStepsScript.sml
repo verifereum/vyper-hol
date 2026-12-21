@@ -86,7 +86,7 @@ Theorem hash_sha256_load_pair:
     eval_operand (Var q) s = SOME r /\ ptr_covers G tn q s 32 /\
     (!i. w2n r <= i /\ i < w2n r+32 ==> i NOTIN tn.t_mem) /\
     (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
-    inst_seq_ptr D 0 ctx fn PG G tn
+    inst_seq_ptr F D 0 ctx fn PG G tn
       [mk_inst ia ASSERT [Var success] []; mk_inst im MLOAD [Var q] [out]] s
       (DRESTRICT G (COMPL {out}))
       (tn with t_var := tn.t_var |+ (out,{}))
@@ -117,7 +117,7 @@ Theorem hash_sha256_assert_abort_check:
   !D ctx fn PG G tn s ia im success q out.
     lookup_var success s = SOME 0w /\
     op_taint tn (Var success) = {} /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
-    inst_seq_ptr D 0 ctx fn PG G tn
+    inst_seq_ptr F D 0 ctx fn PG G tn
       [mk_inst ia ASSERT [Var success] []; mk_inst im MLOAD [Var q] [out]] s G tn
 Proof
   rpt gen_tac >> strip_tac >>
@@ -139,12 +139,12 @@ Theorem hash_sha256_load_path:
     isPREFIX [mk_inst ia ASSERT [Var success] []; mk_inst im MLOAD [Var q] [out]]
       (DROP s.vs_inst_idx bb.bb_instructions) /\
     run_inst_seq [mk_inst ia ASSERT [Var success] []; mk_inst im MLOAD [Var q] [out]] s = OK t ==>
-    gas_path_ptr D 0 ctx fn PG G tn s 0 (DRESTRICT G (COMPL {out}))
+    gas_path_ptr F D 0 ctx fn PG G tn s 0 (DRESTRICT G (COMPL {out}))
       (tn with t_var := tn.t_var |+ (out,{}))
       (OK (t with vs_inst_idx := s.vs_inst_idx+2))
 Proof
   rpt gen_tac >> strip_tac >>
-  `inst_seq_ptr D 0 ctx fn PG G tn
+  `inst_seq_ptr F D 0 ctx fn PG G tn
      [mk_inst ia ASSERT [Var success] []; mk_inst im MLOAD [Var q] [out]] s
      (DRESTRICT G (COMPL {out})) (tn with t_var := tn.t_var |+ (out,{}))` by
     (irule hash_sha256_load_pair >> simp[] >> metis_tac[]) >>
@@ -161,7 +161,7 @@ Theorem hash_sha256_assert_abort_path:
     ~s.vs_halted /\
     lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
     get_instruction bb s.vs_inst_idx = SOME (mk_inst ia ASSERT [Var success] []) ==>
-    gas_path_ptr D 0 ctx fn PG G tn s 0 G tn
+    gas_path_ptr F D 0 ctx fn PG G tn s 0 G tn
       (Abort Revert_abort (revert_state (set_returndata [] s)))
 Proof
   rpt gen_tac >> strip_tac >>
@@ -179,12 +179,12 @@ QED
 Theorem hash_gas_prefix_check:
   !D ctx fn PG G tn id gas code s G' tn'.
     (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
-    inst_seq_ptr D 0 ctx fn PG (DRESTRICT G (COMPL {gas}))
+    inst_seq_ptr F D 0 ctx fn PG (DRESTRICT G (COMPL {gas}))
       (tn with t_var := tn.t_var |+ (gas,{})) code
       (update_var gas (HD (s.vs_gas_readings ++ [0w]))
         (s with vs_gas_readings := DROP 1 s.vs_gas_readings)
         with vs_inst_idx := SUC s.vs_inst_idx) G' tn' ==>
-    inst_seq_ptr D 0 ctx fn PG G tn (mk_inst id GAS [] [gas]::code) s G' tn'
+    inst_seq_ptr F D 0 ctx fn PG G tn (mk_inst id GAS [] [gas]::code) s G' tn'
 Proof
   rpt gen_tac >> strip_tac >>
   simp[Once inst_seq_ptr_def, hash_gas_step] >>

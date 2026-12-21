@@ -52,14 +52,14 @@ Theorem lower_vyper_runtime_unit_memory_ok_from_no_wrap:
     (!fuel. mem_safe_blocks fuel unit.cu_context fn
        (vs with <| vs_prev_bb := NONE; vs_current_bb := lbl;
                    vs_inst_idx := 0 |>)) /\
-    (!fuel. ptr_safe_blocks D 0 fuel unit.cu_context fn [] FEMPTY entry_taint
+    (!fuel. ptr_safe_blocks F D 0 fuel unit.cu_context fn [] FEMPTY entry_taint
        (vs with <| vs_prev_bb := NONE; vs_current_bb := lbl;
                    vs_inst_idx := 0 |>))
     ==> raw_unit_memory_ok unit.cu_context vs /\
         EVERY (\fn. fn.fn_eom = NONE) unit.cu_context.ctx_functions /\
         fixed_region_reserved 0 unit.cu_context /\
-        ptr_discipline 0 unit.cu_context vs /\
-        taint_within D unit.cu_context vs
+        ptr_discipline F 0 unit.cu_context vs /\
+        taint_within F D unit.cu_context vs
 Proof
   rpt strip_tac >>
   drule lower_vyper_runtime_unit_context_entry >> strip_tac >>
@@ -102,14 +102,14 @@ Theorem lower_vyper_runtime_unit_memory_ok:
     (!fuel. mem_safe_blocks fuel unit.cu_context fn
        (vs with <| vs_prev_bb := NONE; vs_current_bb := lbl;
                    vs_inst_idx := 0 |>)) /\
-    (!fuel. ptr_safe_blocks D 0 fuel unit.cu_context fn [] FEMPTY entry_taint
+    (!fuel. ptr_safe_blocks F D 0 fuel unit.cu_context fn [] FEMPTY entry_taint
        (vs with <| vs_prev_bb := NONE; vs_current_bb := lbl;
                    vs_inst_idx := 0 |>))
     ==> raw_unit_memory_ok unit.cu_context vs /\
         EVERY (\fn. fn.fn_eom = NONE) unit.cu_context.ctx_functions /\
         fixed_region_reserved 0 unit.cu_context /\
-        ptr_discipline 0 unit.cu_context vs /\
-        taint_within D unit.cu_context vs
+        ptr_discipline F 0 unit.cu_context vs /\
+        taint_within F D unit.cu_context vs
 Proof
   rpt strip_tac >>
   drule_all loweringPtrCorrectTheory.lower_vyper_runtime_unit_ptr_taint >>

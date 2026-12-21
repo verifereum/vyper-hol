@@ -119,7 +119,7 @@ Theorem abi_decode_loop_backedge_joint:
   allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
   ?t Gf tnf.
     t = jump_to hdr (mstore cell (n2w (SUC j)) (update_var nv (n2w (SUC j)) s)) /\
-    (!H. V H ==> gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG)
+    (!H. V H ==> gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG)
       (s,G,tn) [] (OK t,Gf,tnf)) /\
     mem_word_at cell t.vs_memory = n2w (SUC j) /\
     EVERY (\(a,bytes). mem_bytes_at a (LENGTH bytes) t.vs_memory = bytes) snapshots /\
@@ -252,7 +252,7 @@ Proof
          Cases_on `op = Lit 1w` >> gvs[]) >>
      simp[step_inst_non_invoke, step_inst_base_opcode_eqs, exec_pure2_def,
        eval_operand_def, update_var_def] >> rpt strip_tac >> gvs[]) >>
-  `!D. gas_origin_ptr_edge (D,lo,explicit,ctx,fn,PG)
+  `!D. gas_origin_ptr_edge F (D,lo,explicit,ctx,fn,PG)
       (s,G,tn) [] (OK aa,A,v)` by
     (gen_tac >>
      simp_tac bool_ss [Abbr `aa`, Abbr `A`, Abbr `v`] >>
@@ -278,12 +278,12 @@ Proof
        allocas_below_fmp_def, update_var_def, ptr_covers_def,
        lookup_var_def] >>
      metis_tac[allocas_from_def, allocas_below_fmp_def, ptr_covers_def]) >>
-  `!D. gas_origin_ptr_edge (D,lo,explicit,ctx,fn,PG) (aa,A,v) [] (OK tt,B,u)` by
+  `!D. gas_origin_ptr_edge F (D,lo,explicit,ctx,fn,PG) (aa,A,v) [] (OK tt,B,u)` by
     (gen_tac >>
      `step_inst_base store aa = OK (t with vs_inst_idx := SUC (LENGTH prefix))` by
        simp[Abbr `aa`, step_inst_inst_idx_indep, exec_result_map_def,
          Abbr `store`, mk_inst_def, is_terminator_def] >>
-     qsuff_tac `gas_origin_ptr_edge (D,lo,explicit,ctx,fn,PG) (aa,A,v) []
+     qsuff_tac `gas_origin_ptr_edge F (D,lo,explicit,ctx,fn,PG) (aa,A,v) []
        (OK ((t with vs_inst_idx := SUC (LENGTH prefix)) with vs_inst_idx := SUC aa.vs_inst_idx),
         step_prov PG A store (t with vs_inst_idx := SUC (LENGTH prefix)),
         step_taint store aa (t with vs_inst_idx := SUC (LENGTH prefix)) v)`
@@ -313,7 +313,7 @@ Proof
      conj_tac
      >- (disj2_tac >> disj1_tac >> irule below_frontier_no_ranges >> simp[mk_inst_def]) >>
      disj2_tac >> disj1_tac >> qexists_tac `hdr` >> simp[]) >>
-  `!D. gas_path_ptr_edge D lo ctx fn PG B u tt 0 B u (OK z)` by
+  `!D. gas_path_ptr_edge F D lo ctx fn PG B u tt 0 B u (OK z)` by
     (gen_tac >> simp[gas_path_ptr_edge_def] >> qexists_tac `0` >>
      qexists_tac `mk_inst (id+2) JMP [Label hdr] []` >>
      simp[get_instruction_def, EL_APPEND_EQN, abi_decode_backedge_insts_def,
@@ -327,10 +327,10 @@ Proof
            allocas_from_def, allocas_below_fmp_def] >>
          metis_tac[allocas_from_def, allocas_below_fmp_def]) >>
      disj2_tac >> disj1_tac >> qexists_tac `hdr` >> simp[]) >>
-  `!D. gas_origin_ptr_edge (D,lo,explicit,ctx,fn,PG) (tt,B,u) [] (OK z,B,u)` by
+  `!D. gas_origin_ptr_edge F (D,lo,explicit,ctx,fn,PG) (tt,B,u) [] (OK z,B,u)` by
     (gen_tac >> simp[gas_origin_ptr_edge_def] >>
      metis_tac[gas_path_mem_edge_zero_origin]) >>
-  `!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK z,B,u)` by
+  `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK z,B,u)` by
     (gen_tac >>
      `~z.vs_halted` by simp[Abbr `z`, Abbr `a`, jump_to_def, mstore_def, update_var_def] >>
      `~aa.vs_halted` by simp[Abbr `aa`, Abbr `a`, update_var_def] >>

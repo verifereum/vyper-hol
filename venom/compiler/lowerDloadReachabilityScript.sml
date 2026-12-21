@@ -260,7 +260,7 @@ QED
 
 Theorem ld_frame_reachable_prefix_distinct:
   !vs C stk PG G tn fn inst s.
-  frame_reachable vs C stk PG G tn fn inst s ==>
+  frame_reachable F vs C stk PG G tn fn inst s ==>
   EVERY (\fn. ALL_DISTINCT (MAP (\bb. bb.bb_label) fn.fn_blocks)) C.ctx_functions ==>
   ?s0. ld_stack_origin vs C stk fn s0 /\ frame_reach C fn s0 inst s
 Proof
@@ -291,7 +291,7 @@ QED
 
 Theorem ld_frame_reachable_prefix:
   !vs C stk PG G tn fn inst s.
-  frame_reachable vs C stk PG G tn fn inst s ==>
+  frame_reachable F vs C stk PG G tn fn inst s ==>
   o1_ctx_shape C ==>
   ?s0. ld_stack_origin vs C stk fn s0 /\ frame_reach C fn s0 inst s
 Proof
@@ -299,7 +299,7 @@ Proof
 QED
 
 Theorem ld_frame_reachable_raw:
-  o1_ctx_shape C /\ frame_reachable vs C stk PG G tn fn inst s ==>
+  o1_ctx_shape C /\ frame_reachable F vs C stk PG G tn fn inst s ==>
   raw_reachable vs C fn inst s
 Proof
   strip_tac >> drule_all ld_frame_reachable_prefix >> strip_tac >>

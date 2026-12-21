@@ -29,18 +29,18 @@ Triviality cut_normalize_point:
   o1_ctx_shape C3 /\ EVERY (o1_fn_row 3) C3.ctx_functions /\
   EVERY ssa_form C3.ctx_functions /\ fmp_free_ctx C3 /\
   root3.vs_vars = FEMPTY /\ ~root3.vs_halted /\
-  (!stk PG G tn fn inst s. frame_reachable root3 C3 stk PG G tn fn inst s /\
+  (!stk PG G tn fn inst s. frame_reachable F root3 C3 stk PG G tn fn inst s /\
     gas_cut n root3 s ==> ?P. fn_static_ptr_ok P fn) /\
   (!g i v. raw_reachable root3 C3 g i v /\ gas_cut n root3 v ==> dalloca_no_wrap i v) /\
-  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s) root3 C3 stk PG G tn fn inst s /\
-  frame_reachable root3 C3 stk PG G tn fn inst s /\
+  frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s) root3 C3 stk PG G tn fn inst s /\
+  frame_reachable F root3 C3 stk PG G tn fn inst s /\
   active_inst fn inst s /\ ~s.vs_halted /\ gas_cut n root3 s /\
   (restored ==> MEM inst.inst_opcode [DALLOCA; INVOKE] \/ is_terminator inst.inst_opcode) /\
   fmp_stage_rel D C4 sm fmp0 (w2n root3.vs_fmp) eom restored
     stk PG G tn fn s lo u ts ==>
   ?G1 tn1 inst1 s1 sm1 restored1.
-    frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s) root3 C3 stk PG G1 tn1 fn inst1 s1 /\
-    frame_reachable root3 C3 stk PG G1 tn1 fn inst1 s1 /\
+    frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s) root3 C3 stk PG G1 tn1 fn inst1 s1 /\
+    frame_reachable F root3 C3 stk PG G1 tn1 fn inst1 s1 /\
     active_inst fn inst1 s1 /\ ~s1.vs_halted /\ gas_cut n root3 s1 /\
     inst1.inst_opcode <> SETFMP /\ s1.vs_gas_readings = s.vs_gas_readings /\
     (restored1 ==> MEM inst1.inst_opcode [DALLOCA; INVOKE] \/ is_terminator inst1.inst_opcode) /\
@@ -50,15 +50,15 @@ Proof
   strip_tac >>
   `!j G0 tn0 inst0 s0 sm0 restored0.
     j = LENGTH (fn_insts fn) - s0.vs_inst_idx /\
-    frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s) root3 C3 stk PG G0 tn0 fn inst0 s0 /\
-    frame_reachable root3 C3 stk PG G0 tn0 fn inst0 s0 /\
+    frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s) root3 C3 stk PG G0 tn0 fn inst0 s0 /\
+    frame_reachable F root3 C3 stk PG G0 tn0 fn inst0 s0 /\
     active_inst fn inst0 s0 /\ ~s0.vs_halted /\ gas_cut n root3 s0 /\
     (restored0 ==> MEM inst0.inst_opcode [DALLOCA; INVOKE] \/ is_terminator inst0.inst_opcode) /\
     fmp_stage_rel D C4 sm0 fmp0 (w2n root3.vs_fmp) eom restored0
       stk PG G0 tn0 fn s0 lo u ts ==>
     ?G1 tn1 inst1 s1 sm1 restored1.
-      frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s) root3 C3 stk PG G1 tn1 fn inst1 s1 /\
-      frame_reachable root3 C3 stk PG G1 tn1 fn inst1 s1 /\
+      frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s) root3 C3 stk PG G1 tn1 fn inst1 s1 /\
+      frame_reachable F root3 C3 stk PG G1 tn1 fn inst1 s1 /\
       active_inst fn inst1 s1 /\ ~s1.vs_halted /\ gas_cut n root3 s1 /\
       inst1.inst_opcode <> SETFMP /\ s1.vs_gas_readings = s0.vs_gas_readings /\
       (restored1 ==> MEM inst1.inst_opcode [DALLOCA; INVOKE] \/ is_terminator inst1.inst_opcode) /\
@@ -103,18 +103,19 @@ Proof
   `post.vs_current_bb = s0.vs_current_bb` by simp[Abbr `post`] >>
   drule_all ld_nonterminator_successor >> strip_tac >>
   qabbrev_tac `snext = post with vs_inst_idx := SUC s0.vs_inst_idx` >>
-  `frame_reachable root3 C3 stk PG (step_prov PG G0 inst0 post)
+  `frame_reachable F root3 C3 stk PG (step_prov PG G0 inst0 post)
     (step_taint inst0 s0 post tn0) fn inst2 snext` by
-    metis_tac[Abbr `snext`, frame_reachable_next] >>
+    metis_tac[Abbr `snext`, SRULE [mode_step_taint_false]
+      (Q.SPEC `F` frame_reachable_next)] >>
   `~decode_stop G0 tn0 fn s0` by
     (mp_tac (Q.INST [`G` |-> `G0`, `tn` |-> `tn0`,
       `fn` |-> `fn`, `s` |-> `s0`, `inst` |-> `inst0`] decodeStopReachTheory.decode_frame_window) >>
      simp[decodeAbortDefsTheory.pure_decode_opcode_def,
           decodeAbortDefsTheory.operand_only_opcode_def]) >>
-  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  `frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
       root3 C3 stk PG (step_prov PG G0 inst0 post)
       (step_taint inst0 s0 post tn0) fn inst2 snext` by
-    (simp[Abbr `snext`] >> irule frame_reachable_while_next >> metis_tac[]) >>
+    (simp[Abbr `snext`] >> irule (SRULE [mode_step_taint_false] (Q.SPEC `F` frame_reachable_while_next)) >> metis_tac[]) >>
   `w2n root3.vs_fmp <= fmp_frame_base (w2n root3.vs_fmp) stk /\
     EVERY (\h. !b z. h = SOME (b,z) /\ 0 < z ==>
       b + z <= fmp_frame_base (w2n root3.vs_fmp) stk) PG` by
@@ -201,7 +202,7 @@ Triviality cut_target_entry:
     ?s. s = (v with <|vs_fmp := fmp; vs_initial_fmp := fmp;
                        vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>) /\
     ?t. t = (v with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>) /\
-      frame_reachable (v with <|vs_fmp := fmp; vs_initial_fmp := fmp|>)
+      frame_reachable F (v with <|vs_fmp := fmp; vs_initial_fmp := fmp|>)
         C3 [] [] FEMPTY entry_taint fn inst s /\ active_inst fn inst s /\ ~s.vs_halted /\
       fmp_stage_rel D C4 FEMPTY (w2n v.vs_initial_fmp) (w2n fmp) eom F
         [] [] FEMPTY entry_taint fn s seed u [] /\
@@ -218,7 +219,7 @@ Proof
     (simp[Abbr `s`] >> metis_tac[dload_no_phi_entry]) >>
   `?inst. active_inst fn inst s` by
     (simp[Abbr `s`] >> metis_tac[cut_source_entry]) >>
-  `frame_reachable root C3 [] [] FEMPTY entry_taint fn inst s` by
+  `frame_reachable F root C3 [] [] FEMPTY entry_taint fn inst s` by
     (irule frame_reachable_entry >> metis_tac[Abbr `s`]) >>
   mp_tac (Q.INST [`u` |-> `root`, `s` |-> `s`, `rpolicy` |-> `rp`]
                  focus_fmp_cut_entry_static) >>
@@ -232,8 +233,8 @@ QED
 
 val cut_matched = ``
   ?stk PG G tn fn inst s sm lo u ts restored bb.
-    frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s) root3 C3 stk PG G tn fn inst s /\
-    frame_reachable root3 C3 stk PG G tn fn inst s /\
+    frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s) root3 C3 stk PG G tn fn inst s /\
+    frame_reachable F root3 C3 stk PG G tn fn inst s /\
     active_inst fn inst s /\ ~s.vs_halted /\ gas_cut n root3 s /\
     inst.inst_opcode <> SETFMP /\
     (restored ==> MEM inst.inst_opcode [DALLOCA; INVOKE] \/
@@ -291,7 +292,7 @@ Triviality cut_matched_entry:
   ctx_pass_stage rp (CFP_Simple VP_FmpLowering) (o1_walk_view rp 3) C3 C4 /\
   EVERY (o1_fn_row 3) C3.ctx_functions /\
   EVERY ssa_form C3.ctx_functions /\
-  (!stk PG G tn fn inst s. frame_reachable root3 C3 stk PG G tn fn inst s /\
+  (!stk PG G tn fn inst s. frame_reachable F root3 C3 stk PG G tn fn inst s /\
     gas_cut n root3 s ==> ?P. fn_static_ptr_ok P fn) /\
   (!g i v. raw_reachable root3 C3 g i v /\ gas_cut n root3 v ==> dalloca_no_wrap i v) /\
   C3.ctx_entry = SOME name /\ lookup_function name C3.ctx_functions = SOME src /\
@@ -324,11 +325,11 @@ Proof
        (root4 with <|vs_fmp := fmp; vs_initial_fmp := fmp|>) a` by fs[Abbr `a`, gas_cut_def] >>
   `(root4 with <|vs_fmp := fmp; vs_initial_fmp := fmp|>).vs_vars = FEMPTY /\
    ~(root4 with <|vs_fmp := fmp; vs_initial_fmp := fmp|>).vs_halted` by fs[o1_initial_state_ok_def] >>
-  `frame_reachable (root4 with <|vs_fmp := fmp; vs_initial_fmp := fmp|>)
+  `frame_reachable F (root4 with <|vs_fmp := fmp; vs_initial_fmp := fmp|>)
        C3 [] [] FEMPTY entry_taint src inst a /\
    fmp_stage_rel D C4 FEMPTY (w2n root4.vs_initial_fmp) (w2n fmp) eom F
      [] [] FEMPTY entry_taint src a seed u []` by fs[Abbr `a`] >>
-  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  `frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
       (root4 with <|vs_fmp := fmp; vs_initial_fmp := fmp|>)
       C3 [] [] FEMPTY entry_taint src inst a` by
     (irule frame_reachable_while_entry >> fs[Abbr `a`] >> simp[dload_no_phi_entry]) >>
@@ -404,8 +405,8 @@ QED
 
 val cut_fields = ``
   !stk PG G tn fn inst s.
-    frame_reachable root3 C3 stk PG G tn fn inst s /\ gas_cut n root3 s ==>
-    (frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s) root3 C3 stk PG G tn fn inst s /\
+    frame_reachable F root3 C3 stk PG G tn fn inst s /\ gas_cut n root3 s ==>
+    (frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s) root3 C3 stk PG G tn fn inst s /\
      ~decode_stop G tn fn s ==> access_ok eom G fn inst s /\ taint_ok fn tn inst s) /\
     allocas_from eom s /\ (ctx_has_dalloca C3 ==> allocas_below_fmp s) /\
     (?P. fn_static_ptr_ok P fn /\ (inst.inst_opcode <> SETFMP ==> ptr_use_static_ok P (fn_pv P fn) inst) /\
@@ -414,7 +415,7 @@ val cut_fields = ``
 Triviality cut_fields_static:
   ^cut_fields ==>
   !stk PG G tn fn inst s.
-    frame_reachable root3 C3 stk PG G tn fn inst s /\ gas_cut n root3 s ==>
+    frame_reachable F root3 C3 stk PG G tn fn inst s /\ gas_cut n root3 s ==>
     ?P. fn_static_ptr_ok P fn
 Proof
   strip_tac >> rpt gen_tac >> strip_tac >> first_x_assum drule_all >>
@@ -423,26 +424,26 @@ QED
 
 val cut_block_fields = ``
   !stk PG G tn fn inst s.
-    frame_reachable root3 C3 stk PG G tn fn inst s /\ gas_cut n root3 s ==>
+    frame_reachable F root3 C3 stk PG G tn fn inst s /\ gas_cut n root3 s ==>
     !entry output bound.
       C3.ctx_entry = SOME entry /\ lookup_function entry C3.ctx_functions = SOME output /\
       FLOOKUP output.fn_bb_eom
         (if stk = [] then s.vs_current_bb else (LAST stk).cf_state.vs_current_bb) = SOME bound ==>
       bound <= eom /\
-      (frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s) root3 C3 stk PG G tn fn inst s /\
+      (frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s) root3 C3 stk PG G tn fn inst s /\
        ~decode_stop G tn fn s ==> access_ok bound G fn inst s)``;
 
 Theorem cut_source_points:
   o1_ctx_shape C3 /\ EVERY (o1_fn_row 3) C3.ctx_functions /\
   fmp_free_ctx C3 /\ root3.vs_vars = FEMPTY /\ ~root3.vs_halted /\
-  frame_reachable root3 C3 stk PG G tn fn inst s /\ active_inst fn inst s /\
+  frame_reachable F root3 C3 stk PG G tn fn inst s /\ active_inst fn inst s /\
   ^cut_fields /\ gas_cut n root3 s ==>
   lookup_function fn.fn_name C3.ctx_functions = SOME fn /\
   o1_fn_shape C3 fn /\ o1_fn_row 3 fn /\ fn_inst_wf fn /\ wf_function fn /\
   make_ssa_input_ok fn /\ pre_fmp_syntax_ok fn /\ fn.fn_fmp_signature = NONE /\
   (!v. inst.inst_opcode <> PHI /\ MEM (Var v) inst.inst_operands ==>
        IS_SOME (lookup_var v s)) /\
-  (frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s) root3 C3 stk PG G tn fn inst s /\
+  (frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s) root3 C3 stk PG G tn fn inst s /\
    ~decode_stop G tn fn s ==> access_ok eom G fn inst s /\ taint_ok fn tn inst s) /\
   allocas_from eom s /\ (ctx_has_dalloca C3 ==> allocas_below_fmp s) /\
   (?P. fn_static_ptr_ok P fn /\ (inst.inst_opcode <> SETFMP ==> ptr_use_static_ok P (fn_pv P fn) inst) /\
@@ -465,7 +466,7 @@ Proof
   `!v. inst.inst_opcode <> PHI /\ MEM (Var v) inst.inst_operands ==>
        IS_SOME (lookup_var v s)` by
     (fs[make_ssa_input_ok_def] >> metis_tac[scfg_frame_operand_defined]) >>
-  qpat_assum `!stk PG G tn fn inst s. frame_reachable _ _ _ _ _ _ _ _ _ /\ _ ==> _`
+  qpat_assum `!stk PG G tn fn inst s. frame_reachable F _ _ _ _ _ _ _ _ _ /\ _ ==> _`
     drule_all >> simp[]
 QED
 
@@ -473,7 +474,7 @@ Theorem cut_source_call_arity:
   ctx_pass_stage rp (CFP_Simple VP_FmpLowering) (o1_walk_view rp 3) C3 C4 /\
   o1_ctx_shape C3 /\ fmp_free_ctx C3 ==>
   !stk PG G tn caller ivk st nm args callee.
-    frame_reachable vs C3 stk PG G tn caller ivk st /\
+    frame_reachable F vs C3 stk PG G tn caller ivk st /\
     active_inst caller ivk st /\ ivk.inst_opcode = INVOKE /\
     ivk.inst_operands = Label nm::args /\
     lookup_function nm C3.ctx_functions = SOME callee ==>
@@ -654,13 +655,13 @@ Proof
   `lookup_block t'.vs_current_bb fn'.fn_blocks = SOME bt` by simp[] >>
   `fmp_target_run fuel C4 fn.fn_name t' d u` by simp[] >>
   drule_all cut_jump_root_suffix >> strip_tac >>
-  `frame_reachable root3 C3 stk PG (entry_prov fn (jump_to dst s) G)
+  `frame_reachable F root3 C3 stk PG (entry_prov fn (jump_to dst s) G)
       (entry_taint_vars fn (jump_to dst s) tn) fn si1 s1` by
     (irule (cj 3 frame_reachable_rules) >>
      goal_assum (drule_at Any) >>
      `~(jump_to dst s).vs_halted` by simp[jump_to_def] >>
      simp[] >> qexistsl [`fuel`, `ti`, `s`] >> gvs[]) >>
-  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s) root3 C3 stk PG
+  `frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s) root3 C3 stk PG
       (entry_prov fn (jump_to dst s) G) (entry_taint_vars fn (jump_to dst s) tn) fn si1 s1` by
     (qpat_x_assum `root3 = _` SUBST_ALL_TAC >>
      irule frame_reachable_while_block >>
@@ -800,15 +801,18 @@ Proof
      simp[]) >>
   qabbrev_tac `f = <|cf_fn := fn; cf_inst := inst; cf_state := s;
                      cf_params := PG; cf_prov := G; cf_tvar := tn.t_var|>` >>
-  `frame_reachable root3 C3 (f::stk) (MAP (op_prov G) sops) FEMPTY
+  `frame_reachable F root3 C3 (f::stk) (MAP (op_prov G) sops) FEMPTY
         (tn with t_var := FEMPTY) callee si1 scs` by
-    (simp[Abbr `f`] >> irule frame_reachable_call >> metis_tac[]) >>
-  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s) root3 C3 (f::stk) (MAP (op_prov G) sops) FEMPTY
+    (simp[Abbr `f`] >>
+     irule (SRULE [callee_entry_taint_false] (Q.SPEC `F` frame_reachable_call)) >>
+     metis_tac[]) >>
+  `frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s) root3 C3 (f::stk) (MAP (op_prov G) sops) FEMPTY
         (tn with t_var := FEMPTY) callee si1 scs` by
     (qpat_x_assum `root3 = _` SUBST_ALL_TAC >>
      simp[Abbr `f`] >>
-     irule (Q.INST [`nm` |-> `snm`, `args` |-> `sargs`, `cs` |-> `scs`]
-       (SPEC_ALL frame_reachable_while_call)) >> gvs[]) >>
+     irule (SRULE [callee_entry_taint_false]
+       (Q.INST [`retaint` |-> `F`, `nm` |-> `snm`, `args` |-> `sargs`,
+         `cs` |-> `scs`] (SPEC_ALL frame_reachable_while_call))) >> gvs[]) >>
   `~scs.vs_halted /\ scs.vs_gas_readings = s.vs_gas_readings /\
    t'.vs_gas_readings = t.vs_gas_readings` by
     metis_tac[ld_setup_callee_not_halted, o1LowerDloadSharedTheory.ld_setup_callee_gas_readings,
@@ -948,7 +952,7 @@ Proof
      (f'::xs) PG G tn fn s l t ((p0,p1)::ps)` by simp[] >>
   drule_at (Pat `step_inst _ _ _ _ = IntRet _ _`) focus_fmp_cut_invoke_pop >>
   disch_then (drule_at (Pat `fmp_stage_rel _ _ _ _ _ _ T _ _ _ _ _ _ _ _ _`)) >>
-  disch_then (drule_at (Pat `frame_reachable _ _ _ _ _ _ _ _ _`)) >>
+  disch_then (drule_at (Pat `frame_reachable F _ _ _ _ _ _ _ _ _`)) >>
   disch_then (drule_at (Pat `taint_ok _ _ _ _`)) >>
   disch_then (drule_at (Pat `ptr_use_static_ok _ _ _`)) >>
   disch_then (drule_at (Pat `bind_outputs _ _ _ = SOME _`)) >>
@@ -969,7 +973,7 @@ Proof
   gvs[] >>
   qabbrev_tac `b3 = sb with vs_inst_idx := SUC f'.cf_state.vs_inst_idx` >>
   qabbrev_tac `b4 = s' with vs_inst_idx := SUC f.cf_state.vs_inst_idx` >>
-  `frame_reachable root3 C3 xs f'.cf_params
+  `frame_reachable F root3 C3 xs f'.cf_params
        (DRESTRICT f'.cf_prov (COMPL (set f'.cf_inst.inst_outputs)))
        (tn with t_var := DRESTRICT f'.cf_tvar (COMPL (set f'.cf_inst.inst_outputs)))
        f'.cf_fn si b3` by
@@ -977,14 +981,14 @@ Proof
   `!nm g. lookup_function nm C3.ctx_functions = SOME g ==> wf_function g` by
     (fs[o1_ctx_shape_def, EVERY_MEM, o1_fn_shape_def] >>
      metis_tac[lookup_function_MEM]) >>
-  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s) root3 C3 xs f'.cf_params
+  `frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s) root3 C3 xs f'.cf_params
        (DRESTRICT f'.cf_prov (COMPL (set f'.cf_inst.inst_outputs)))
        (tn with t_var := DRESTRICT f'.cf_tvar (COMPL (set f'.cf_inst.inst_outputs)))
        f'.cf_fn si b3` by
     (simp[Abbr `b3`] >> irule frame_reachable_while_ret >>
      metis_tac[]) >>
   `~b3.vs_halted` by
-    (qpat_assum `frame_reachable root3 C3 xs _ _ _ _ _ b3`
+    (qpat_assum `frame_reachable F root3 C3 xs _ _ _ _ _ b3`
         (mp_then Any drule_all scfg_frame_reachable_entry_root) >> strip_tac >>
      drule o1PassLiftTheory.supply_frame_reach_not_halted >> fs[o1PassLiftTheory.fn_entry_state_def]) >>
   `b3.vs_gas_readings = b4.vs_gas_readings` by
@@ -1005,8 +1009,8 @@ QED
 Triviality cut_matched_inserted_next:
   ALL_DISTINCT (fn_labels fn') /\
   active_inst fn' ti t /\ step_inst fuel C4 ti t = OK s' /\
-  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s) root3 C3 stk PG G tn fn inst s /\
-  frame_reachable root3 C3 stk PG G tn fn inst s /\
+  frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s) root3 C3 stk PG G tn fn inst s /\
+  frame_reachable F root3 C3 stk PG G tn fn inst s /\
   active_inst fn inst s /\ ~s.vs_halted /\ gas_cut n root3 s /\
   (restored ==> MEM inst.inst_opcode [DALLOCA; INVOKE] \/ is_terminator inst.inst_opcode) /\
   inst.inst_opcode <> SETFMP /\
@@ -1053,7 +1057,7 @@ Triviality cut_matched_segment_next:
   EVERY ssa_form C3.ctx_functions /\ fmp_free_ctx C3 /\
   root3.vs_vars = FEMPTY /\ ~root3.vs_halted /\
   w2n root3.vs_fmp = w2n fmp /\
-  (!stk PG G tn fn inst s. frame_reachable root3 C3 stk PG G tn fn inst s /\
+  (!stk PG G tn fn inst s. frame_reachable F root3 C3 stk PG G tn fn inst s /\
     gas_cut n root3 s ==> ?P. fn_static_ptr_ok P fn) /\
   (!g i v. raw_reachable root3 C3 g i v /\ gas_cut n root3 v ==> dalloca_no_wrap i v) /\
   ALL_DISTINCT (fn_labels fn') /\
@@ -1062,8 +1066,8 @@ Triviality cut_matched_segment_next:
   active_inst fn' ti t /\ step_inst fuel C4 ti t = OK s' /\
   wf_function fn /\ active_inst fn inst s /\ ~s.vs_halted /\
   ~is_terminator inst.inst_opcode /\ inst.inst_opcode <> INVOKE /\ inst.inst_opcode <> GAS /\
-  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s) root3 C3 stk PG G tn fn inst s /\
-  frame_reachable root3 C3 stk PG G tn fn inst s /\ gas_cut n root3 s /\
+  frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s) root3 C3 stk PG G tn fn inst s /\
+  frame_reachable F root3 C3 stk PG G tn fn inst s /\ gas_cut n root3 s /\
   ~decode_stop G tn fn s /\
   step_inst k C3 inst s = OK post /\ s.vs_gas_readings = t.vs_gas_readings /\
   fmp_stage_rel D C4 sm (w2n root4.vs_initial_fmp) (w2n fmp) eom F
@@ -1112,11 +1116,11 @@ Proof
   drule_all o1LowerDloadReadinessTheory.ld_nonterminator_successor >>
   disch_then (qx_choose_then `next` assume_tac) >>
   qabbrev_tac `a = post with vs_inst_idx := SUC s.vs_inst_idx` >>
-  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s) root3 C3 stk PG
+  `frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s) root3 C3 stk PG
      (step_prov PG G inst post) (step_taint inst s post tn) fn next a` by
-    (simp[NoAsms, Abbr `a`] >> irule frame_reachable_while_next >>
+    (simp[NoAsms, Abbr `a`] >> irule (SRULE [mode_step_taint_false] (Q.SPEC `F` frame_reachable_while_next)) >>
      simp[] >> qexists_tac `k` >> simp[]) >>
-  qpat_assum `frame_reachable_while _ _ _ _ _ _ _ _ next a`
+  qpat_assum `frame_reachable_while F _ _ _ _ _ _ _ _ next a`
     (assume_tac o MATCH_MP decodeStopReachTheory.frame_reachable_while_unrestricted) >>
   `active_inst fn next a /\ ~a.vs_halted /\ gas_cut n root3 a /\
    a.vs_gas_readings = u.vs_gas_readings` by fs[Abbr `a`, gas_cut_def] >>
@@ -1141,12 +1145,12 @@ Triviality cut_matched_restore_next:
   lookup_function fn.fn_name C3.ctx_functions = SOME fn /\
   ssa_form fn /\ fn.fn_fmp_signature = NONE /\ wf_function fn /\
   EVERY ssa_form C3.ctx_functions /\ fmp_free_ctx C3 /\
-  (!stk PG G tn fn inst s. frame_reachable root3 C3 stk PG G tn fn inst s /\
+  (!stk PG G tn fn inst s. frame_reachable F root3 C3 stk PG G tn fn inst s /\
     gas_cut n root3 s ==> ?P. fn_static_ptr_ok P fn) /\
   w2n root3.vs_fmp = w2n fmp /\
   (!g i v. raw_reachable root3 C3 g i v /\ gas_cut n root3 v ==> dalloca_no_wrap i v) /\
-  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s) root3 C3 stk PG G tn fn inst s /\
-  frame_reachable root3 C3 stk PG G tn fn inst s /\ gas_cut n root3 s /\
+  frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s) root3 C3 stk PG G tn fn inst s /\
+  frame_reachable F root3 C3 stk PG G tn fn inst s /\ gas_cut n root3 s /\
   active_inst fn inst s /\ ~s.vs_halted /\
   inst.inst_opcode <> SETFMP /\
   fmp_stage_rel D C4 sm (w2n root4.vs_initial_fmp) (w2n fmp) eom F
@@ -1232,12 +1236,12 @@ Triviality cut_matched_dalloca_next:
   o1_ctx_shape C3 /\ o1_pre 3 C3 C4 /\ fmp_free_ctx C3 /\
   callee_first names C3.ctx_functions /\
   EVERY ssa_form C3.ctx_functions /\
-  (!stk PG G tn fn inst s. frame_reachable root3 C3 stk PG G tn fn inst s /\
+  (!stk PG G tn fn inst s. frame_reachable F root3 C3 stk PG G tn fn inst s /\
     gas_cut n root3 s ==> ?P. fn_static_ptr_ok P fn) /\
   w2n root3.vs_fmp = w2n fmp /\
   (!g i v. raw_reachable root3 C3 g i v /\ gas_cut n root3 v ==> dalloca_no_wrap i v) /\
-  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s) root3 C3 stk PG G tn fn inst s /\
-  frame_reachable root3 C3 stk PG G tn fn inst s /\ gas_cut n root3 s /\
+  frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s) root3 C3 stk PG G tn fn inst s /\
+  frame_reachable F root3 C3 stk PG G tn fn inst s /\ gas_cut n root3 s /\
   wf_function fn /\ ssa_form fn /\ make_ssa_input_ok fn /\
   fn.fn_fmp_signature = NONE /\ opaque_use_ok fn /\
   active_inst fn inst s /\ ~s.vs_halted /\ inst.inst_opcode = DALLOCA /\
@@ -1286,14 +1290,14 @@ Triviality cut_matched_retpc_next:
   EVERY ssa_form C3.ctx_functions /\ fmp_free_ctx C3 /\
   root3.vs_vars = FEMPTY /\ ~root3.vs_halted /\
   w2n root3.vs_fmp = w2n fmp /\
-  (!stk PG G tn fn inst s. frame_reachable root3 C3 stk PG G tn fn inst s /\
+  (!stk PG G tn fn inst s. frame_reachable F root3 C3 stk PG G tn fn inst s /\
     gas_cut n root3 s ==> ?P. fn_static_ptr_ok P fn) /\
   (!g i v. raw_reachable root3 C3 g i v /\ gas_cut n root3 v ==> dalloca_no_wrap i v) /\
   lookup_function fn.fn_name C3.ctx_functions = SOME fn /\
   o1_fn_shape C3 fn /\ fn.fn_fmp_signature = NONE /\ pre_fmp_syntax_ok fn /\ all_reachable fn /\
   wf_function fn /\ active_inst fn inst s /\ inst.inst_opcode = RETPC_PARAM /\ ~s.vs_halted /\
-  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s) root3 C3 stk PG G tn fn inst s /\
-  frame_reachable root3 C3 stk PG G tn fn inst s /\ gas_cut n root3 s /\
+  frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s) root3 C3 stk PG G tn fn inst s /\
+  frame_reachable F root3 C3 stk PG G tn fn inst s /\ gas_cut n root3 s /\
   fmp_stage_rel D C4 sm (w2n root4.vs_initial_fmp) (w2n fmp) eom F
     stk PG G tn fn s lo t ts /\
   ALL_DISTINCT (fn_labels fn') /\
@@ -1333,7 +1337,7 @@ Triviality cut_matched_kept_next:
   o1_ctx_shape C3 /\ o1_ctx_shape C4 /\
   EVERY (o1_fn_row 3) C3.ctx_functions /\ EVERY ssa_form C3.ctx_functions /\
   fmp_free_ctx C3 /\ o1_initial_state_ok root4 /\ o1_pre 3 C3 C4 /\
-  callee_first names C3.ctx_functions /\ taint_within_upto D n C3 root3 /\
+  callee_first names C3.ctx_functions /\ taint_within_upto F D n C3 root3 /\
   root3 = root4 with <|vs_fmp := fmp; vs_initial_fmp := fmp|> /\
   (!g i v. raw_reachable root3 C3 g i v /\ gas_cut n root3 v ==> dalloca_no_wrap i v) /\
   ^cut_fields /\ ^cut_block_fields /\
@@ -1342,8 +1346,8 @@ Triviality cut_matched_kept_next:
   active_inst fn' inst t /\ step_inst fuel C4 inst t = OK s' /\
   active_inst fn' ti' (s' with vs_inst_idx := SUC t.vs_inst_idx) /\
   gas_cut n root4 (s' with vs_inst_idx := SUC t.vs_inst_idx) /\
-  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s) root3 C3 stk PG G tn fn inst s /\
-  frame_reachable root3 C3 stk PG G tn fn inst s /\ active_inst fn inst s /\
+  frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s) root3 C3 stk PG G tn fn inst s /\
+  frame_reachable F root3 C3 stk PG G tn fn inst s /\ active_inst fn inst s /\
   ~s.vs_halted /\ gas_cut n root3 s /\
   ~decode_stop G tn fn s /\ ~in_revert_forward fn s /\
   ~is_terminator inst.inst_opcode /\ ~MEM inst.inst_opcode [INVOKE; DALLOCA; RETPC_PARAM; PHI] /\
@@ -1434,11 +1438,11 @@ Proof
   `gas_cut n root3 a` by fs[gas_cut_def] >>
   qpat_assum `active_inst fn' ti' b` (mp_then Any drule_all active_inst_block_lookup) >>
   disch_then (qx_choose_then `bb` strip_assume_tac) >>
-  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s) root3 C3 stk PG
+  `frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s) root3 C3 stk PG
      (step_prov PG G inst post) (step_taint inst s post tn) fn next a` by
-    (simp[NoAsms, Abbr `a`] >> irule frame_reachable_while_next >>
+    (simp[NoAsms, Abbr `a`] >> irule (SRULE [mode_step_taint_false] (Q.SPEC `F` frame_reachable_while_next)) >>
      simp[] >> qexists_tac `fuel` >> simp[]) >>
-  qpat_assum `frame_reachable_while _ _ _ _ _ _ _ _ next a`
+  qpat_assum `frame_reachable_while F _ _ _ _ _ _ _ _ next a`
     (assume_tac o MATCH_MP decodeStopReachTheory.frame_reachable_while_unrestricted) >>
   `active_inst fn next a /\ ~a.vs_halted` by simp[Abbr `a`] >>
   qpat_assum `w2n root3.vs_fmp = w2n fmp` (fn seed =>
@@ -1498,7 +1502,7 @@ Triviality cut_matched_next:
   o1_ctx_shape C3 /\ o1_ctx_shape C4 /\
   EVERY (o1_fn_row 3) C3.ctx_functions /\ EVERY ssa_form C3.ctx_functions /\
   fmp_free_ctx C3 /\ o1_initial_state_ok root4 /\ o1_pre 3 C3 C4 /\
-  callee_first names C3.ctx_functions /\ taint_within_upto D n C3 root3 /\
+  callee_first names C3.ctx_functions /\ taint_within_upto F D n C3 root3 /\
   root3 = root4 with <|vs_fmp := fmp; vs_initial_fmp := fmp|> /\
   (!g i v. raw_reachable root3 C3 g i v /\ gas_cut n root3 v ==> dalloca_no_wrap i v) /\
   ^cut_fields /\ ^cut_block_fields /\
@@ -1629,7 +1633,7 @@ Theorem cut_frame_coverage:
   o1_initial_state_ok root4 /\ root4.vs_fmp = root4.vs_initial_fmp /\
   code_layout_valid root4 /\ w2n root4.vs_initial_fmp <= w2n fmp /\
   root3 = root4 with <|vs_fmp := fmp; vs_initial_fmp := fmp|> /\
-  dead_wf D /\ fmp_free_ctx C3 /\ taint_within_upto D n C3 root3 /\
+  dead_wf D /\ fmp_free_ctx C3 /\ taint_within_upto F D n C3 root3 /\
   (!g i v. raw_reachable root3 C3 g i v /\ gas_cut n root3 v ==> dalloca_no_wrap i v) /\
   ^cut_fields /\
   ^cut_block_fields /\
@@ -1637,16 +1641,17 @@ Theorem cut_frame_coverage:
   (!l end_bound. FLOOKUP src.fn_bb_eom l = SOME end_bound ==> end_bound <= eom) /\
   callee_first names C3.ctx_functions ==>
   !stk' PG' G' tn' fn' ti t.
-    frame_reachable root4 C4 stk' PG' G' tn' fn' ti t /\ gas_cut n root4 t ==>
+    frame_reachable F root4 C4 stk' PG' G' tn' fn' ti t /\ gas_cut n root4 t ==>
     ^cut_matched \/ ^cut_tail \/ ^cut_decode_tail
 Proof
   strip_tac >> drule cut_fields_static >> strip_tac >>
   `!g. MEM g C4.ctx_functions ==> lookup_function g.fn_name C4.ctx_functions = SOME g` by
     (fs[o1_ctx_shape_def, ctx_wf_def, ctx_distinct_fn_names_def, ctx_fn_names_def] >>
      metis_tac[venomInstPropsTheory.lookup_function_self]) >>
-  mp_tac (Q.SPEC `\v C stk' PG G tn fn' ti t.
-    v = root4 /\ C = C4 /\ gas_cut n root4 t ==> ^cut_matched \/ ^cut_tail \/ ^cut_decode_tail`
-    frame_reachable_strongind) >>
+  mp_tac (PURE_REWRITE_RULE [callee_entry_taint_false]
+    (Q.SPECL [`F`, `\v C stk' PG G tn fn' ti t.
+      v = root4 /\ C = C4 /\ gas_cut n root4 t ==>
+        ^cut_matched \/ ^cut_tail \/ ^cut_decode_tail`] frame_reachable_strongind)) >>
   BETA_TAC >>
   impl_tac
   >- (rpt conj_tac >> rpt gen_tac >> strip_tac >> strip_tac >>
@@ -1681,7 +1686,7 @@ Theorem focus_fmp_cut_target_memory_fields:
   o1_initial_state_ok root4 /\ root4.vs_fmp = root4.vs_initial_fmp /\
   code_layout_valid root4 /\ w2n root4.vs_initial_fmp <= w2n fmp /\
   root3 = root4 with <|vs_fmp := fmp; vs_initial_fmp := fmp|> /\
-  dead_wf D /\ fmp_free_ctx C3 /\ taint_within_upto D n C3 root3 /\
+  dead_wf D /\ fmp_free_ctx C3 /\ taint_within_upto F D n C3 root3 /\
   (!g i v. raw_reachable root3 C3 g i v /\ gas_cut n root3 v ==> dalloca_no_wrap i v) /\
   ^cut_fields /\
   ^cut_block_fields /\
@@ -1717,7 +1722,7 @@ Proof
       qpat_x_assum `t = u` SUBST_ALL_TAC >>
       `root3.vs_vars = FEMPTY /\ ~root3.vs_halted` by fs[o1_initial_state_ok_def] >>
       drule_all cut_source_points >> strip_tac >>
-      rename1 `frame_reachable root3 C3 src_stk src_pg src_prov src_taint fn inst s` >>
+      rename1 `frame_reachable F root3 C3 src_stk src_pg src_prov src_taint fn inst s` >>
       Cases_on `decode_stop src_prov src_taint fn s`
       >- (drule_all fmp_stage_decode_prefix_structural >> strip_tac >>
           `ti = inst` by metis_tac[active_inst_block_lookup, optionTheory.SOME_11] >>

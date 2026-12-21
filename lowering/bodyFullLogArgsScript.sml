@@ -301,7 +301,7 @@ QED
 Theorem compile_log_eval_all_full_store_bound_halt:
   !DF lo d PG ctx shadow_ctx func shadow_func cenv cx st0 R env.
     (!e tail es. R (e::tail) es ==>
-       expr_sim_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+       expr_sim_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
          cenv cx (expr_type e) e es /\
        !v es1. bind (eval_expr cx e) (read_result cx) es = (INL v, es1) ==>
          R tail es1 /\
@@ -347,7 +347,7 @@ Theorem compile_log_eval_all_full_store_bound_halt:
         ghost_inv_at (DF H) lo d cenv cx es G0 tn0 s0) /\ ~s0.vs_halted /\
       s0.vs_current_bb = sa.cs_current_bb /\
       s0.vs_inst_idx = LENGTH sa.cs_current_insts ==>
-      gas_outcome_full_mods
+      gas_outcome_full_mods F
         (DF, lo, gas_explicit_sites ctx shadow_ctx, ctx, func, PG)
         cenv.ce_modules cx st0 (eval_exprs cx args) (es, s0, G0, tn0)
         (log_full_post DF lo d ctx func cenv cx es sa sb s0 G0 tn0 args ops)
@@ -403,13 +403,13 @@ Resume compile_log_eval_all_full_store_bound_halt[cons]:
     (conj_tac >- metis_tac[compile_lower_value_var] >>
      drule_all lower_compile_expr_not_label >> simp[]) >>
   `local_ptrs_reserved cenv sm` by metis_tac[local_ptrs_reserved_next_var] >>
-  `expr_sim_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+  `expr_sim_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
      cenv cx (expr_type e) e es` by metis_tac[] >>
   `gas_admissible (bind (eval_expr cx e) (read_result cx)) expr_res_ok es` by
     (irule log_head_admissible >> fs[GSYM log_args_res_ok_def, SF ETA_ss] >>
      goal_assum (drule_at Any)) >>
   `ctx_has_dalloca ctx ==> allocas_below_fmp s0` by metis_tac[] >>
-  qpat_x_assum `expr_sim_full _ _ _ _ _ _`
+  qpat_x_assum `expr_sim_full F _ _ _ _ _ _`
     (mp_tac o REWRITE_RULE [expr_sim_full_def]) >>
   disch_then (qspecl_then [`st0`, `sa`, `sm`, `shadow_sa`, `ssm`, `x`,
                            `s0`, `G0`, `tn0`] mp_tac) >>
@@ -418,7 +418,7 @@ Resume compile_log_eval_all_full_store_bound_halt[cons]:
 QED
 
 Resume compile_log_eval_all_full_store_bound_halt[bind]:
-  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ headQ headR` >>
+  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods F _ _ _ _ _ _ headQ headR` >>
   rewrite_tac[eval_exprs_cons_bind] >>
   irule gas_outcome_full_mods_bind_all_path >>
   rpt conj_tac
@@ -437,7 +437,7 @@ Resume compile_log_eval_all_full_store_bound_halt[bind]:
                              ee.gas_obs = []` >>
   reverse conj_tac
   >- (irule gas_outcome_full_mods_post_source >>
-      qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ headQ headR` (irule_at Any) >>
+      qpat_assum `gas_outcome_full_mods F _ _ _ _ _ _ headQ headR` (irule_at Any) >>
       simp[] >> rpt gen_tac >> Cases_on `res` >> simp[Abbr `headR`, expr_exit_INL] >>
       strip_tac >> (reverse conj_tac >- fs[halt_exit_def]) >>
       qpat_x_assum `expr_exit _ _` mp_tac >>
@@ -460,10 +460,10 @@ Resume compile_log_eval_all_full_store_bound_halt[tail]:
   `!fn inst s. frag_reachable ctx func t fn inst s ==> dalloca_fmp_headroom inst s` by
     (Cases_on `ctx_has_dalloca ctx`
      >- (`!bb. MEM bb func.fn_blocks ==> phi_prefix_length bb.bb_instructions = 0` by fs[] >>
-         qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path _ _ _ _`
+         qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path F _ _ _ _`
            (drule_then assume_tac) >>
          rpt strip_tac >> irule gas_origin_ptr_path_dalloca_fmp_headroom >>
-         qpat_assum `gas_origin_ptr_path _ (s0,G0,tn0) marks (OK t,G1,tn1)`
+         qpat_assum `gas_origin_ptr_path F _ (s0,G0,tn0) marks (OK t,G1,tn1)`
            (irule_at Any) >>
          qpat_assum `frag_reachable ctx func t _ _ _` (irule_at Any) >>
          conj_tac >> first_assum ACCEPT_TAC) >>
@@ -545,19 +545,19 @@ Resume compile_log_eval_all_full_store_bound_halt[ih]:
 QED
 
 Resume compile_log_eval_all_full_store_bound_halt[map]:
-  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods _ _ _ _ (eval_exprs cx args) _ tailQ tailR` >>
-  `gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods F _ _ _ _ (eval_exprs cx args) _ tailQ tailR` >>
+  `gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
      cenv.ce_modules cx st0 (eval_exprs cx args) (mid,t,G1,tn1)
      (\H rr ee G tn u. tailQ H rr ee G tn u /\ valid_horizon cx st0 H mid.storage_trace)
      tailR` by
     (irule gas_outcome_full_mods_post_source >>
-     qpat_assum `gas_outcome_full_mods _ _ _ _ (eval_exprs cx args) _ tailQ tailR` (irule_at Any) >>
+     qpat_assum `gas_outcome_full_mods F _ _ _ _ (eval_exprs cx args) _ tailQ tailR` (irule_at Any) >>
      simp[] >> rpt strip_tac >>
      qpat_x_assum `!tail. eval_exprs cx args _ = _`
        (qspec_then `[]` (assume_tac o SIMP_RULE (srw_ss()) [])) >>
      drule_at (Pos (el 2)) valid_horizon_frame >> simp[evaluate_storage_trace_frame]) >>
-  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods _ _ _ _ (eval_exprs cx args) _ hTailQ tailR` >>
-  `gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods F _ _ _ _ (eval_exprs cx args) _ hTailQ tailR` >>
+  `gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
      cenv.ce_modules cx st0 (bind (eval_exprs cx args) (\vs. return (v::vs))) (mid,t,G1,tn1)
      (\H raw ee G tn u. ?rr. raw = sum_CASE rr (\vs. INL (v::vs)) INR /\ hTailQ H rr ee G tn u)
      (\H raw ee gt r. ?rr. raw = sum_CASE rr (\vs. INL (v::vs)) INR /\ tailR H rr ee gt r)` by
@@ -593,7 +593,7 @@ Finalise compile_log_eval_all_full_store_bound_halt
 Theorem compile_log_eval_all_full_halt:
   !DF lo d PG ctx shadow_ctx func shadow_func cenv cx st0 R env.
     (!e tail es. R (e::tail) es ==>
-       expr_sim_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+       expr_sim_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
          cenv cx (expr_type e) e es /\
        !v es1. bind (eval_expr cx e) (read_result cx) es = (INL v, es1) ==>
          R tail es1 /\
@@ -639,7 +639,7 @@ Theorem compile_log_eval_all_full_halt:
         ghost_inv_at (DF H) lo d cenv cx es G0 tn0 s0) /\ ~s0.vs_halted /\
       s0.vs_current_bb = sa.cs_current_bb /\
       s0.vs_inst_idx = LENGTH sa.cs_current_insts ==>
-      gas_outcome_full_mods
+      gas_outcome_full_mods F
         (DF, lo, gas_explicit_sites ctx shadow_ctx, ctx, func, PG)
         cenv.ce_modules cx st0 (eval_exprs cx args) (es, s0, G0, tn0)
         (\H res ee G tn t. ?vs. res = INL vs /\
@@ -687,7 +687,7 @@ QED
 Theorem compile_log_eval_all_full_store_bound:
   !DF lo d PG ctx shadow_ctx func shadow_func cenv cx st0 R env.
     (!e tail es. R (e::tail) es ==>
-       expr_sim_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+       expr_sim_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
          cenv cx (expr_type e) e es /\
        !v es1. bind (eval_expr cx e) (read_result cx) es = (INL v, es1) ==>
          R tail es1 /\
@@ -733,7 +733,7 @@ Theorem compile_log_eval_all_full_store_bound:
         ghost_inv_at (DF H) lo d cenv cx es G0 tn0 s0) /\ ~s0.vs_halted /\
       s0.vs_current_bb = sa.cs_current_bb /\
       s0.vs_inst_idx = LENGTH sa.cs_current_insts ==>
-      gas_outcome_full_mods
+      gas_outcome_full_mods F
         (DF, lo, gas_explicit_sites ctx shadow_ctx, ctx, func, PG)
         cenv.ce_modules cx st0 (eval_exprs cx args) (es, s0, G0, tn0)
         (log_full_post DF lo d ctx func cenv cx es sa sb s0 G0 tn0 args ops)
@@ -747,7 +747,7 @@ QED
 Theorem compile_log_eval_all_full:
   !DF lo d PG ctx shadow_ctx func shadow_func cenv cx st0 R env.
     (!e tail es. R (e::tail) es ==>
-       expr_sim_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+       expr_sim_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
          cenv cx (expr_type e) e es /\
        !v es1. bind (eval_expr cx e) (read_result cx) es = (INL v, es1) ==>
          R tail es1 /\
@@ -793,7 +793,7 @@ Theorem compile_log_eval_all_full:
         ghost_inv_at (DF H) lo d cenv cx es G0 tn0 s0) /\ ~s0.vs_halted /\
       s0.vs_current_bb = sa.cs_current_bb /\
       s0.vs_inst_idx = LENGTH sa.cs_current_insts ==>
-      gas_outcome_full_mods
+      gas_outcome_full_mods F
         (DF, lo, gas_explicit_sites ctx shadow_ctx, ctx, func, PG)
         cenv.ce_modules cx st0 (eval_exprs cx args) (es, s0, G0, tn0)
         (\H res ee G tn t. ?vs. res = INL vs /\

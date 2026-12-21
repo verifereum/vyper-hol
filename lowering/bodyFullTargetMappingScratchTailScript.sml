@@ -50,7 +50,7 @@ Theorem mapping_scratch_tail_full_run:
        mem_bytes_at a n t.vs_memory = mem_bytes_at a n s.vs_memory) /\
     t.vs_allocas = s.vs_allocas /\ t.vs_alloca_next = s.vs_alloca_next /\
     (!H. P H ==>
-       gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) []
+       gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (s,G,tn) []
           (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts),HG,tm) /\
        stmt_state_rel H ctx func cenv cx es
           (t with vs_inst_idx := LENGTH sb.cs_current_insts) /\

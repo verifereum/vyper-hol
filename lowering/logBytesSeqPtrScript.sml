@@ -12,7 +12,7 @@ Theorem compile_bytestring_copy_len_seq_ptr:
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
   ?Gf tnf sf.
     run_inst_seq (emitted_insts sa sb) s = OK sf /\
-    inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb) s Gf tnf /\
+    inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb) s Gf tnf /\
     eval_operand count_op sf =
       SOME ((mload (w2n a) s + 31w && i2w (-32)) + 32w) /\
     op_taint tnf count_op = {} /\
@@ -31,7 +31,7 @@ Proof
     `sf.vs_memory = s.vs_memory` by (SUBST1_TAC (SYM th) >> simp[])) >>
   `tnf.t_imm = tn.t_imm` by
     (irule inst_seq_ptr_immutable_taint_frame >>
-     qpat_assum `inst_seq_ptr _ _ _ _ _ _ _ (emitted_insts sa sb) _ _ _`
+     qpat_assum `inst_seq_ptr F _ _ _ _ _ _ _ (emitted_insts sa sb) _ _ _`
        (irule_at Any) >>
      drule bodyPtrIfExpBytesCountedTheory.compile_bytestring_copy_len_stages >>
      strip_tac >> gvs[] >>
@@ -53,7 +53,7 @@ Theorem compile_store_bytestring_seq_ptr:
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
   ?Gf tnf sf.
     run_inst_seq (emitted_insts sa sb) s = OK sf /\
-    inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb) s Gf tnf /\
+    inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb) s Gf tnf /\
     sf.vs_memory = (mcopy (w2n b) (w2n a) n s).vs_memory /\
     (!i. ~(w2n b <= i /\ i < w2n b+n) ==>
       mem_bytes_at i 1 sf.vs_memory = mem_bytes_at i 1 s.vs_memory) /\
@@ -122,9 +122,9 @@ Resume compile_store_bytestring_seq_ptr[compose_store]:
      res_tac >> gvs[is_terminator_def]) >>
   `tf.t_imm = tn1.t_imm` by
     (irule inst_seq_ptr_immutable_taint_frame >>
-     qpat_assum `inst_seq_ptr _ _ _ _ _ _ _ (emitted_insts sc sb) _ _ _` (irule_at Any) >> simp[]) >>
+     qpat_assum `inst_seq_ptr F _ _ _ _ _ _ _ (emitted_insts sc sb) _ _ _` (irule_at Any) >> simp[]) >>
   `run_inst_seq (emitted_insts sa sb) s = OK (t with vs_inst_idx := s1.vs_inst_idx) /\
-   inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb) s G1 tf` by
+   inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb) s G1 tf` by
     (qunabbrev_tac `u` >>
      drule_all successful_seq_ptr_append >> strip_tac >> gvs[]) >>
   qexistsl_tac [`G1`,`tf`,`t with vs_inst_idx := s1.vs_inst_idx`] >>

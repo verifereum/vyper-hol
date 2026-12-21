@@ -18,7 +18,7 @@ Theorem raw_create_prefix_bind_stop:
   (!x. storage_trace_frame (next x)) /\
   gas_prefix_full (DF,lo,explicit,ctx,func,PG) cx st0 src (es,s,G,tn) /\
   (!H res ee gt r. R H res ee gt r ==> ISR res) /\
-  gas_outcome_full (DF,lo,explicit,ctx,func,PG) tops cx st0
+  gas_outcome_full F (DF,lo,explicit,ctx,func,PG) tops cx st0
     (bind src (\x. return (tag x))) (es,s,G,tn)
     (\H res ee J tj z. !w. res = INL w ==>
       gas_prefix_full (DF,lo,explicit,ctx,func,PG) cx st0
@@ -53,7 +53,7 @@ Theorem raw_create_prefix_return_stop:
   ~t.vs_halted /\ storage_trace_domain cx st0 mid.storage_trace /\
   gas_prefix_full (DF,lo,explicit,ctx,func,PG) cx st0
     (next (untag w)) (mid,t,J,tj) ==>
-  gas_outcome_full (DF,lo,explicit,ctx,func,PG) tops cx st0
+  gas_outcome_full F (DF,lo,explicit,ctx,func,PG) tops cx st0
     (return w) (mid,t,J,tj)
     (\H res ee J tj z. !v. res = INL v ==>
       gas_prefix_full (DF,lo,explicit,ctx,func,PG) cx st0

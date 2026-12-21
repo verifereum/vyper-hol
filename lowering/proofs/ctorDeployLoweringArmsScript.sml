@@ -400,7 +400,7 @@ Theorem deploy_ctor_bad_storage_arm:
     (!H. valid_horizon (deploy_evaluation_context tops am tx)
            (initial_state am [])
            H (es0 with outcomes := SOME vs.vs_outcomes).storage_trace ==>
-         gas_origin_ptr_path
+         gas_origin_ptr_path F
            (deploy_dead H tops runtime_bc am tx, imm_len tops, explicit,
             dunit.cu_context, func, [])
            (vs with <| vs_prev_bb := NONE; vs_current_bb := "__deploy";
@@ -416,13 +416,13 @@ Theorem deploy_ctor_bad_storage_arm:
      valid_horizon (deploy_evaluation_context tops am tx)
        (initial_state am [])
        H (es0 with outcomes := SOME vs.vs_outcomes).storage_trace) /\
-    gas_origin_ptr_focus
+    gas_origin_ptr_focus F
       (deploy_dead H tops runtime_bc am tx, imm_len tops, explicit,
        dunit.cu_context, func, [])
       (s0, G0, tn0) marks (leaf, leaf_pg, leaf_g, leaf_tn, finish) ==>
     (!tail. ~deploy_storage_ok tops am tx vs.vs_outcomes
                (gas_explicit marks vs.vs_gas_readings ++ tail)) /\
-      gas_origin_ptr_focus
+      gas_origin_ptr_focus F
         (deploy_dead H tops runtime_bc am tx, imm_len tops, explicit,
          dunit.cu_context, func, [])
         (vs with <| vs_prev_bb := NONE; vs_current_bb := "__deploy";
@@ -433,7 +433,7 @@ Proof
   drule_all deploy_ctor_arm_selection >> strip_tac >> gvs[] >>
   `tx.function_name = "__init__"` by fs[deploy_state_rel_def] >>
   `es0.storage_trace = []` by metis_tac[deploy_ctor_start_storage_trace] >>
-  `gas_origin_ptr_focus
+  `gas_origin_ptr_focus F
      (deploy_dead H tops runtime_bc am tx, imm_len tops, explicit,
       dunit.cu_context, func, [])
      (vs with <| vs_prev_bb := NONE; vs_current_bb := "__deploy";
@@ -478,7 +478,7 @@ Theorem deploy_ctor_exempt_arm:
     (!H. valid_horizon (deploy_evaluation_context tops am tx)
            (initial_state am [])
            H (es0 with outcomes := SOME vs.vs_outcomes).storage_trace ==>
-         gas_origin_ptr_path
+         gas_origin_ptr_path F
            (deploy_dead H tops runtime_bc am tx, imm_len tops, explicit,
             dunit.cu_context, func, [])
            (vs with <| vs_prev_bb := NONE; vs_current_bb := "__deploy";
@@ -495,7 +495,7 @@ Theorem deploy_ctor_exempt_arm:
      valid_horizon (deploy_evaluation_context tops am tx)
        (initial_state am [])
        H (es0 with outcomes := SOME vs.vs_outcomes).storage_trace) /\
-    gas_origin_ptr_focus
+    gas_origin_ptr_focus F
       (deploy_dead H tops runtime_bc am tx, imm_len tops, explicit,
        dunit.cu_context, func, [])
       (s0, G0, tn0) marks (leaf, leaf_pg, leaf_g, leaf_tn, finish) ==>
@@ -504,7 +504,7 @@ Theorem deploy_ctor_exempt_arm:
          (gas_explicit marks vs.vs_gas_readings ++ tail) am tx
          [(NONE, tops)] [] = (src, obs)) /\
       deploy_source_exempt tops src /\
-      gas_origin_ptr_focus
+      gas_origin_ptr_focus F
         (deploy_dead H tops runtime_bc am tx, imm_len tops, explicit,
          dunit.cu_context, func, [])
         (vs with <| vs_prev_bb := NONE; vs_current_bb := "__deploy";
@@ -515,7 +515,7 @@ Proof
   drule_all deploy_ctor_arm_selection >> strip_tac >> gvs[] >>
   `tx.function_name = "__init__"` by fs[deploy_state_rel_def] >>
   `es0.storage_trace = []` by metis_tac[deploy_ctor_start_storage_trace] >>
-  `gas_origin_ptr_focus
+  `gas_origin_ptr_focus F
      (deploy_dead H tops runtime_bc am tx, imm_len tops, explicit,
       dunit.cu_context, func, [])
      (vs with <| vs_prev_bb := NONE; vs_current_bb := "__deploy";

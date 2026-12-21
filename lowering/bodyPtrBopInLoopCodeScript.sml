@@ -24,7 +24,7 @@ Theorem membership_compiled_loop_init:
   idx = "%" ++ toString (sa.cs_next_var+1) /\
   result = "%" ++ toString sa.cs_next_var ==>
   ?G' tn' t.
-    gas_path_ptr D 0 ctx fn PG G tn s 0 G' tn' (OK t) /\
+    gas_path_ptr F D 0 ctx fn PG G tn s 0 G' tn' (OK t) /\
     ~t.vs_halted /\
     t.vs_current_bb = fresh_label_output "in_cond" (sa.cs_next_label+1) /\
     t.vs_inst_idx = 0 /\

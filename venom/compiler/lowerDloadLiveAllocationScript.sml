@@ -20,7 +20,7 @@ QED
 
 Theorem frame_reachable_live_order:
   !vs0 C stk PG G tn fn inst s.
-  frame_reachable vs0 C stk PG G tn fn inst s ==>
+  frame_reachable F vs0 C stk PG G tn fn inst s ==>
   !names. callee_first names C.ctx_functions ==>
   MEM fn C.ctx_functions /\
   EVERY (\f. MEM f.cf_fn C.ctx_functions) stk /\
@@ -42,7 +42,7 @@ Proof
 QED
 
 Theorem frame_reachable_live_precedes:
-  frame_reachable vs0 C stk PG G tn fn inst s /\
+  frame_reachable F vs0 C stk PG G tn fn inst s /\
   callee_first names C.ctx_functions ==>
   !j k. j < k /\ k < LENGTH (fn :: MAP (\f. f.cf_fn) stk) ==>
     list_precedes (EL j (fn :: MAP (\f. f.cf_fn) stk)).fn_name
@@ -56,7 +56,7 @@ Proof
 QED
 
 Theorem frame_reachable_live_names_distinct:
-  frame_reachable vs0 C stk PG G tn fn inst s /\
+  frame_reachable F vs0 C stk PG G tn fn inst s /\
   callee_first names C.ctx_functions ==>
   ALL_DISTINCT (MAP (\f. f.fn_name) (fn :: MAP (\f. f.cf_fn) stk))
 Proof
@@ -144,7 +144,7 @@ Proof
 QED
 
 Theorem frame_reachable_live_functions:
-  frame_reachable vs0 C stk PG G tn fn inst s /\
+  frame_reachable F vs0 C stk PG G tn fn inst s /\
   callee_first names C.ctx_functions ==>
   ALL_DISTINCT (fn :: MAP (\f. f.cf_fn) stk) /\
   set (fn :: MAP (\f. f.cf_fn) stk) SUBSET set C.ctx_functions

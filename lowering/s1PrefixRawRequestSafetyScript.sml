@@ -11,7 +11,7 @@ Theorem raw_safe_rq_upto_intro:
   fmp_free_ctx ctx /\ mem_inv dload_headroom_ok ctx vs /\
   w2n vs.vs_initial_fmp <= w2n vs.vs_fmp /\ code_layout_valid vs /\
   (!stk PG G tn fn inst s.
-    frame_reachable vs ctx stk PG G tn fn inst s /\ request_cut k s ==>
+    frame_reachable F vs ctx stk PG G tn fn inst s /\ request_cut k s ==>
     (!fuel. ptr_inst_ok D 0 fuel ctx fn G tn inst s) /\
     inst_mem_ok_in_fn fn inst s /\ inst_dload_in_section inst s /\
     dalloca_no_wrap inst s) ==>

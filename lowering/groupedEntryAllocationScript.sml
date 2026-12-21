@@ -8,7 +8,7 @@ Ancestors
   venomExecSemantics venomState loweringStateRelDefs context allocaRemapSSA
 
 Theorem grouped_entry_edge_abi_history[local]:
-  gas_origin_ptr_edge (D,lo,explicit,ctx,fn,PG)
+  gas_origin_ptr_edge F (D,lo,explicit,ctx,fn,PG)
     (s,G,tn) marks (OK t,J,tz) /\ abi_alloca_history (fn_insts fn) s ==>
   abi_alloca_history (fn_insts fn) t
 Proof
@@ -25,11 +25,11 @@ Proof
 QED
 
 Theorem grouped_entry_path_abi_history:
-  gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) marks (OK t,J,tz) /\
+  gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) marks (OK t,J,tz) /\
   abi_alloca_history (fn_insts fn) s ==> abi_alloca_history (fn_insts fn) t
 Proof
   qsuff_tac
-    `!cx st marks out. gas_origin_ptr_path cx st marks out ==>
+    `!cx st marks out. gas_origin_ptr_path F cx st marks out ==>
       case (cx,st,out) of
         ((D,lo,explicit,ctx,fn,PG),(s,G,tn),(r,J,tz)) =>
           !t. r = OK t /\ abi_alloca_history (fn_insts fn) s ==>

@@ -21,7 +21,7 @@ Theorem toplevel_slot_copy_joint_finish_framed:
   allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
   slot_copy_runtime_frame cs d i r s ==>
   ?t Gf tnf.
-    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
       (OK t,Gf,tnf)) /\
     t.vs_current_bb = slot_copy_exit cs /\ t.vs_inst_idx = 0 /\
     slot_copy_inv cs load original p d n regions n t /\
@@ -62,7 +62,7 @@ Proof
   (impl_tac >- (simp[] >> decide_tac)) >> strip_tac >>
   qexistsl [`t`, `Gf'`, `tnf'`] >> simp[] >>
   rpt gen_tac >>
-  qpat_x_assum `!D explicit. gas_origin_ptr_path _ (s,G,tn) _ _`
+  qpat_x_assum `!D explicit. gas_origin_ptr_path F _ (s,G,tn) _ _`
     (qspecl_then [`D`, `explicit`] mp_tac) >> disch_tac >>
   drule gas_origin_ptr_path_append >>
   disch_then (qspecl_then [`mid`, `Gf`, `tnf`, `[]`] mp_tac) >>

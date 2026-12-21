@@ -50,7 +50,7 @@ QED
 
 Theorem fmp_dalloca_size_agree:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  frame_reachable F vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
   fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
   inst.inst_opcode = DALLOCA /\ MEM op inst.inst_operands /\
   eval_operand op s = SOME sz ==> eval_operand op t = SOME sz
@@ -60,7 +60,7 @@ Proof
   `wf_function fn /\ all_reachable fn /\ opaque_use_ok fn` by
     fs[o1PassContractTheory.o1_fn_shape_def,
        o1PassContractTheory.make_ssa_input_ok_def, unitShapeDefsTheory.fn_shape_ok_def] >>
-  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  `frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
     vs C stk PG G tn fn inst s /\ ~decode_stop G tn fn s` by
     (irule decodeStopReachTheory.frame_reachable_while_not_decode_stop >>
      gvs[MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
@@ -220,7 +220,7 @@ QED
 
 Theorem fmp_dalloca_frame_witness:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  frame_reachable F vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
   inst.inst_opcode = DALLOCA /\
   fmp_stage_rel D C' sm fmp0 raw0 eom T stk PG G tn fn s lo t ts ==>
   ?fn' infos ctx runner bb info rl rp env states st regions.
@@ -633,7 +633,7 @@ QED
 Theorem fmp_dalloca_execution:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
   fmp0 = w2n vs'.vs_initial_fmp /\ raw0 = w2n fmp /\
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  frame_reachable F vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
   ~s.vs_halted /\ inst.inst_opcode = DALLOCA /\
   fmp_stage_rel D C' sm fmp0 raw0 eom T stk PG G tn fn s lo t ts /\
   step_inst k C inst s = r /\ terminates r ==>

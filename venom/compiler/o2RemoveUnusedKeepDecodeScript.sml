@@ -508,7 +508,7 @@ Theorem ru_stop_transfer_shape:
 Proof
   strip_tac >> PURE_REWRITE_TAC [stop_transfer_prefix_def] >>
   rpt gen_tac >> disch_then (map_every ASSUME_TAC o CONJUNCTS) >>
-  `frame_reachable vs C stk PG G tn fn i s` by
+  `frame_reachable F vs C stk PG G tn fn i s` by
     metis_tac[frame_reachable_while_unrestricted] >>
   drule frame_reachable_functions_member >> strip_tac >>
   `wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn /\ ctx_wf C` by

@@ -3,13 +3,13 @@ Ancestors frameRelocationCopyTaint frameRelocationLoadSteps frameRelocationMemor
   frameRelocationTaintBounds ptrDiscipline
   codegenRel venomState venomExecSemantics finite_map pred_set words list
 
-Definition relocation_taint_le_def:
+Definition relocation_taint_order_def:
   relocation_taint_le R tn un <=>
-    demand_taint R tn.t_mem un.t_mem /\
-    (!v. op_taint un (Var v) SUBSET op_taint tn (Var v)) /\
-    un.t_stor SUBSET tn.t_stor /\ un.t_trans SUBSET tn.t_trans /\
-    un.t_imm SUBSET tn.t_imm
+    taint_le (\N M. demand_taint R M N) un tn
 End
+
+Theorem relocation_taint_le_def =
+  BETA_RULE (REWRITE_RULE [taint_le_def] relocation_taint_order_def)
 
 Theorem set_var_taint_subset:
   (!v. (case FLOOKUP uv v of NONE => {} | SOME m => m) SUBSET
@@ -57,8 +57,8 @@ Proof
   `demand_taint next (step_taint inst s s' tn).t_mem
      (step_taint inst t t' un).t_mem` by
     (irule demand_taint_mcopy >>
-     gvs[relocation_taint_le_def] >> metis_tac[]) >>
-  gvs[relocation_taint_le_def] >>
+     gvs[relocation_taint_le_def, taint_le_def] >> metis_tac[]) >>
+  gvs[relocation_taint_le_def, taint_le_def] >>
   simp[step_taint_def, store_taint_def, adopt_reset_def, imm_taint_def,
        op_taint_def, out_taint_def] >>
   irule set_var_taint_subset >> simp[] >>
@@ -81,13 +81,13 @@ Proof
   `mem_word_taint un.t_mem (w2n dst) SUBSET
    mem_word_taint tn.t_mem (w2n src)` by
     (irule mem_word_taint_subset >>
-     gvs[relocation_taint_le_def] >> metis_tac[]) >>
+     gvs[relocation_taint_le_def, taint_le_def] >> metis_tac[]) >>
   `new_site_bytes s s' = {}` by
     (irule new_site_bytes_unchanged >> simp[update_var_def]) >>
   `new_site_bytes t t' = {}` by
     (irule new_site_bytes_unchanged >> simp[update_var_def]) >>
-  gvs[relocation_taint_le_def] >>
-  simp[relocation_taint_le_def, step_taint_def, store_taint_def,
+  gvs[relocation_taint_le_def, taint_le_def] >>
+  simp[relocation_taint_le_def, taint_le_def, step_taint_def, store_taint_def,
        adopt_reset_def, imm_taint_def, mem_taint_def, step_writes_def,
        source_memory_write_ranges_def, written_taint_def, range_bytes_def,
        out_taint_def, op_taint_def] >>
@@ -97,7 +97,7 @@ Proof
 QED
 
 Theorem relocation_reachable_operand_taint_bounded:
-  frame_reachable vs0 ctx stk PG G tn fn inst s /\
+  frame_reachable F vs0 ctx stk PG G tn fn inst s /\
   relocation_taint_le R tn un ==>
   op_taint un op SUBSET {k:num | k < 32}
 Proof
@@ -105,6 +105,6 @@ Proof
   `op_taint tn op SUBSET {k:num | k < 32}` by
     (irule frame_reachable_operand_taint_bounded >> metis_tac[]) >>
   `op_taint un op SUBSET op_taint tn op` by
-    (Cases_on `op` >> gvs[relocation_taint_le_def, op_taint_def]) >>
+    (Cases_on `op` >> gvs[relocation_taint_le_def, taint_le_def, op_taint_def]) >>
   metis_tac[SUBSET_TRANS]
 QED

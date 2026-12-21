@@ -12,16 +12,16 @@ Ancestors
 
 Theorem fmp_o1_external_static[local]:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  frame_reachable F vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
   MEM inst.inst_opcode [CALL;STATICCALL;DELEGATECALL;CREATE;CREATE2] ==>
-  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
     vs C stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
   wf_function fn /\ all_reachable fn /\ opaque_use_ok fn /\ taint_ok fn tn inst s /\
   ?P. FDOM G SUBSET fn_pv P fn /\ ptr_use_static_ok P (fn_pv P fn) inst
 Proof
   strip_tac >>
   `inst.inst_opcode <> SETFMP` by fs[MEM] >>
-  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  `frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
     vs C stk PG G tn fn inst s /\ ~decode_stop G tn fn s` by
     (irule decodeStopReachTheory.frame_reachable_while_not_decode_stop >>
      gvs[MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
@@ -58,7 +58,7 @@ QED
 
 Theorem fmp_mem_external_scalar_clean:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  frame_reachable F vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
   MEM inst.inst_opcode [CALL;STATICCALL;DELEGATECALL;CREATE;CREATE2] /\
   MEM op inst.inst_operands /\
   (FILTER ($= op) inst.inst_operands = [op] ==>
@@ -96,7 +96,7 @@ QED
 
 Theorem fmp_mem_external_scalar:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  frame_reachable F vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
   fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
   MEM inst.inst_opcode [CALL;STATICCALL;DELEGATECALL;CREATE;CREATE2] /\
   MEM op inst.inst_operands /\ eval_operand op s = SOME x /\
@@ -147,7 +147,7 @@ QED
 
 Theorem fmp_mem_external_input:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  frame_reachable F vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
   fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
   ~in_revert_forward fn s /\
   MEM inst.inst_opcode [CALL;STATICCALL;DELEGATECALL;CREATE;CREATE2] /\
@@ -182,7 +182,7 @@ QED
 
 Theorem fmp_mem_external_world:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  frame_reachable F vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
   fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
   inst.inst_opcode <> INVOKE /\ step_inst k C inst s = OK s1 /\
   LENGTH s.vs_requests < LENGTH s1.vs_requests ==>
@@ -596,7 +596,7 @@ QED
 
 Theorem fmp_o1_external_focus_facts:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  frame_reachable F vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
   fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
   MEM inst.inst_opcode [CALL;STATICCALL;DELEGATECALL;CREATE;CREATE2] ==>
   wf_function fn /\ all_reachable fn /\ opaque_use_ok fn /\ taint_ok fn tn inst s /\
@@ -628,7 +628,7 @@ QED
 Theorem fmp_mem_calls_ok[local]:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
   fmp0 = w2n vs'.vs_initial_fmp /\ raw0 = w2n fmp /\
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  frame_reachable F vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
   ~s.vs_halted /\ ~in_revert_forward fn s /\
   MEM inst.inst_opcode [CALL;STATICCALL;DELEGATECALL] /\
   fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
@@ -748,7 +748,7 @@ QED
 
 Theorem fmp_mem_calls_dead[local]:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  frame_reachable F vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
   fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
   ~in_revert_forward fn s /\ MEM inst.inst_opcode [CALL;STATICCALL;DELEGATECALL] /\
   step_inst k C inst s = r /\ terminates r /\ ~(?s1. r = OK s1) ==>
@@ -765,7 +765,7 @@ QED
 Theorem fmp_mem_calls_sim:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
   fmp0 = w2n vs'.vs_initial_fmp /\ raw0 = w2n fmp /\
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  frame_reachable F vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
   ~s.vs_halted /\ ~in_revert_forward fn s /\
   MEM inst.inst_opcode [CALL; STATICCALL; DELEGATECALL] /\
   fmp_stage_rel D C' sm fmp0 raw0 eom F stk PG G tn fn s lo t ts /\

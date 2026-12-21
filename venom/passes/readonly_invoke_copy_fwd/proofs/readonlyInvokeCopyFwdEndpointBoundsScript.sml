@@ -16,11 +16,11 @@ Theorem ricf_history_origin_endpoints_at_frontier[local]:
 Proof
   simp[ricf_history_origin_def, ricf_source_copy_payload_def] >>
   rpt strip_tac >>
-  `frame_reachable vs C stk PG G tn p.rpe_fn
+  `frame_reachable F vs C stk PG G tn p.rpe_fn
     (ricf_event_copy p.rpe_event p.rpe_block) p.rpe_before` by
     metis_tac[occ_frame_reachable_projection] >>
   `active_inst p.rpe_fn (ricf_event_copy p.rpe_event p.rpe_block) p.rpe_before` by
-    (qpat_assum `frame_reachable _ _ _ _ _ _ _ _ _` mp_tac >>
+    (qpat_assum `frame_reachable F _ _ _ _ _ _ _ _ _` mp_tac >>
      gvs[Once frame_reachable_cases] >> metis_tac[]) >>
   `!name f. lookup_function name C.ctx_functions = SOME f ==> wf_function f` by
     (rpt strip_tac >> fs[EVERY_MEM] >> metis_tac[lookup_function_MEM]) >>

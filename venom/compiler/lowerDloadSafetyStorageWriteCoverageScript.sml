@@ -125,7 +125,7 @@ QED
 
 Theorem ld_sync_storage_write_effect:
   ld_sync lo P C vs0 stk PG G tn fn inst s t A (f::fs) N /\
-  ld_global lo A (f::fs) /\ o1_ctx_shape C /\ ptr_discipline lo C vs0 /\
+  ld_global lo A (f::fs) /\ o1_ctx_shape C /\ ptr_discipline F lo C vs0 /\
   MEM inst.inst_opcode [SSTORE;TSTORE] /\
   step_inst fuel C' inst t = OK ts ==>
   ?ss H'. step_inst fuel C inst s = OK ss /\
@@ -152,7 +152,7 @@ QED
 
 Theorem ld_sync_storage_write_coverage:
   ld_sync lo P C vs0 stk PG G tn fn inst s t A (f::fs) N /\
-  ld_global lo A (f::fs) /\ o1_ctx_shape C /\ ptr_discipline lo C vs0 /\
+  ld_global lo A (f::fs) /\ o1_ctx_shape C /\ ptr_discipline F lo C vs0 /\
   MEM inst.inst_opcode [SSTORE;TSTORE] /\
   inst.inst_opcode <> DLOAD /\ inst.inst_opcode <> DLOADBYTES /\
   ~is_terminator inst.inst_opcode /\ inst.inst_opcode <> INVOKE /\

@@ -155,7 +155,7 @@ Theorem frame_callee_fmp_floor:
   o1_ctx_shape_at ShapeO2 C /\
   mem_inv raw_mem_ok C vs0 /\
   EVERY (o2_ptr_ok P) C.ctx_functions /\
-  frame_reachable vs0 C (f::stk) PG G tn fn inst s ==>
+  frame_reachable F vs0 C (f::stk) PG G tn fn inst s ==>
   s.vs_call_entry_fmp = f.cf_state.vs_fmp /\
   w2n s.vs_call_entry_fmp <= w2n s.vs_fmp /\
   (!v d w. FILTER (\a. MEM v a.inst_outputs) (fn_insts fn) = [d] /\

@@ -78,7 +78,7 @@ Proof
 QED
 
 Theorem grouped_entry_resources_path:
-  gas_origin_ptr_path (D,0,explicit,ctx,fn,PG) (s,G,tn) marks (OK t,H,u) /\
+  gas_origin_ptr_path F (D,0,explicit,ctx,fn,PG) (s,G,tn) marks (OK t,H,u) /\
   selected_registration_resources ctx fn site 0 sa s /\
   stmt_state_rel horizon ctx fn ce cx ee t /\
   fn_inst_ids_distinct fn /\
@@ -103,7 +103,7 @@ Proof
 QED
 
 Theorem grouped_entry_origin_continuation:
-  gas_origin_ptr_path (D,0,explicit,ctx,fn,[]) (s,FEMPTY,entry_taint)
+  gas_origin_ptr_path F (D,0,explicit,ctx,fn,[]) (s,FEMPTY,entry_taint)
     marks (OK t,G,tn) /\
   fn_inst_ids_distinct fn /\ s.vs_allocas = FEMPTY /\
   ctx.ctx_entry = SOME "__entry" /\
@@ -116,8 +116,8 @@ Theorem grouped_entry_origin_continuation:
   alloca_history fn t /\ ~t.vs_halted /\
   t.vs_gas_readings = DROP (LENGTH marks) vs.vs_gas_readings /\
   t.vs_code = vs.vs_code /\ t.vs_labels = vs.vs_labels /\
-  ((!fuel. ptr_safe_run D 0 fuel ctx fn [] G tn t) ==>
-   !fuel. ptr_safe_blocks D 0 fuel ctx fn [] FEMPTY entry_taint s) /\
+  ((!fuel. ptr_safe_run F D 0 fuel ctx fn [] G tn t) ==>
+   !fuel. ptr_safe_blocks F D 0 fuel ctx fn [] FEMPTY entry_taint s) /\
   !fuel r. run_from fuel ctx fn t = r /\ (!e. r <> Error e) ==>
     ?fuel'. run_context fuel' ctx vs = r
 Proof
@@ -133,7 +133,7 @@ Proof
   drule gas_path_mem_exec >> simp[exit_result_def] >> strip_tac >>
   `runs_through ctx fn s t` by (simp[runs_through_def] >> metis_tac[]) >>
   `alloca_history fn t` by
-    (mp_tac (Q.INST [`G` |-> `FEMPTY`, `G'` |-> `G`, `PG` |-> `[]`,
+    (mp_tac (Q.INST [`retaint` |-> `F`, `G` |-> `FEMPTY`, `G'` |-> `G`, `PG` |-> `[]`,
        `lo` |-> `0`, `tn` |-> `entry_taint`, `tn'` |-> `tn`, `func` |-> `fn`,
        `u` |-> `t`] body_full_path_alloca_history) >>
      asm_rewrite_tac[]) >>
@@ -141,9 +141,10 @@ Proof
   drule gas_path_suffix >> simp[gas_count_suffix_def] >> disch_tac >>
   asm_rewrite_tac[] >> rpt conj_tac
   >- (strip_tac >>
-      `!fuel. ptr_safe_run D 0 fuel ctx fn [] FEMPTY entry_taint s` by
+      `!fuel. ptr_safe_run F D 0 fuel ctx fn [] FEMPTY entry_taint s` by
         (mp_tac (Q.SPECL [`D`,`0`,`ctx`,`fn`,`[]`,`FEMPTY`,`entry_taint`,
-           `s`,`LENGTH (marks:bool list)`,`G`,`tn`,`t`] gas_path_ptr_safe_run) >>
+           `s`,`LENGTH (marks:bool list)`,`G`,`tn`,`t`]
+           (Q.INST [`retaint` |-> `F`] gas_path_ptr_safe_run)) >>
          asm_rewrite_tac[] >> metis_tac[]) >>
       irule ptr_safe_blocks_from_phi_free_run >> asm_rewrite_tac[] >>
       qexists_tac `bb` >> metis_tac[]) >>

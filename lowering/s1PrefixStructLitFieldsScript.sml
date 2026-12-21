@@ -160,7 +160,7 @@ Resume structlit_fields_bundled_prefix[head_outcome]:
     ?exc. res = INR exc /\ expr_exit (INR exc : eval_result + exception) r /\
     halt_exit H cx mid (INR exc : eval_result + exception) r /\
     (ctx_has_dalloca ctx ==> !u. r = Halt u ==> allocas_below_fmp u))` >>
-  `gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  `gas_outcome_full F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
      (cx_tops cx) cx st0 (eval_exprs cx [e]) (es,s0,G0,tn0) Q R` by
     (simp[Abbr `Q`, Abbr `R`] >> irule structlit_single_field_store_outcome >>
      `off + type_memory_size ftv <= capacity` by
@@ -184,7 +184,7 @@ QED
 Resume structlit_fields_bundled_prefix[cons]:
   qabbrev_tac `Qpath = (\H res mid G tn t. Q H res mid G tn t /\
     (!fn inst z. frag_reachable ctx func t fn inst z ==> dalloca_fmp_headroom inst z))` >>
-  `gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  `gas_outcome_full F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
      (cx_tops cx) cx st0 (eval_exprs cx [e]) (es,s0,G0,tn0) Qpath R` by
     (irule gas_outcome_full_post_path >> first_assum (irule_at Any) >>
      simp[Abbr `Qpath`] >> rpt gen_tac >> strip_tac >>
@@ -194,15 +194,15 @@ Resume structlit_fields_bundled_prefix[cons]:
        (qpat_assum `body_inv _ ctx ce cx` mp_tac >>
         qpat_assum `MEM func ctx.ctx_functions` mp_tac >>
         POP_ASSUM_LIST (K all_tac) >> metis_tac[body_inv_no_phi]) >>
-     qpat_assum `gas_origin_ptr_path _ _ _ (OK t,_,_)`
-       (mp_then (Pat `gas_origin_ptr_path _ _ _ _`) mp_tac gas_origin_ptr_path_dalloca_fmp_headroom) >>
+     qpat_assum `gas_origin_ptr_path F _ _ _ (OK t,_,_)`
+       (mp_then (Pat `gas_origin_ptr_path _ _ _ _ _`) mp_tac gas_origin_ptr_path_dalloca_fmp_headroom) >>
      disch_then (fn th => rpt strip_tac >> irule th) >>
      qpat_assum `frag_reachable _ _ t _ _ _` (irule_at Any) >>
      rpt conj_tac >> (first_assum ACCEPT_TAC ORELSE
        (rpt strip_tac >> qpat_assum `!f i u. frag_reachable _ _ s0 f i u ==> _`
           (drule_then ACCEPT_TAC)))) >>
   irule structlit_fields_cons_prefix_from_singleton >>
-  qpat_assum `gas_outcome_full _ _ _ _ _ _ Qpath R` (irule_at Any) >>
+  qpat_assum `gas_outcome_full F _ _ _ _ _ _ Qpath R` (irule_at Any) >>
   simp[Abbr `R`] >> reverse conj_tac
   >- (rpt gen_tac >> strip_tac >> gvs[sumTheory.ISR]) >>
   map_every qx_gen_tac [`marks`,`v`,`mid`,`G1`,`tn1`,`t`] >> strip_tac >>

@@ -72,7 +72,7 @@ Theorem immutable_target_array_tail:
     stmt_state_rel H ctx func cenv cx ee s /\ storage_well_formed_on cx ee (FST H) /\
     wb_frame cenv es ee sa s0 s /\ ghost_inv_at (DF H) lo d cenv cx ee G tn s /\
     ghost_kept_at lo cenv es sa G0 tn0 s0 G tn) ==>
-  gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) cenv.ce_modules cx st0
+  gas_outcome_full_mods F (DF,lo,explicit,ctx,func,PG) cenv.ce_modules cx st0
     (bind (extend_place cx (PlaceR (ImmutablePlace src id path))
              (ValueSubscript (IntV i))) get_place) (ee,s,G,tn)
     (\H res fin G' tn' q.
@@ -233,9 +233,9 @@ Resume immutable_target_array_tail[in_range]:
     `q`,`tnf`] >> simp[] >>
   gen_tac >> strip_tac >>
   qpat_assum `!H. valid_horizon _ _ H _ ==> _` (drule_then strip_assume_tac) >>
-  `gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK q,Gf,tnf)` by
+  `gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK q,Gf,tnf)` by
     (qpat_assum `idx_in_range sgn iw (n2w cnt)` (fn in_range =>
-     qpat_assum `!D. gas_origin_ptr_path _ _ [] _`
+     qpat_assum `!D. gas_origin_ptr_path F _ _ [] _`
        (qspec_then `DF H` (ACCEPT_TAC o REWRITE_RULE [in_range])))) >>
   `alloca_inv s` by
     (drule stateRelProjTheory.stmt_state_rel_local_ptrs_alloca >> simp[]) >>
@@ -285,7 +285,7 @@ Resume immutable_target_array_tail[out_of_range]:
             `INR (Error (RuntimeError "evaluate_subscripts array_index"))`,`tnf`] >>
   simp[gas_explicit_def,exit_result_def,expr_exit_def,halt_exit_def] >>
   rpt strip_tac >>
-  qpat_assum `!D. gas_origin_ptr_path _ _ _ _` (assume_tac o Q.SPEC `DF H`) >> gvs[]
+  qpat_assum `!D. gas_origin_ptr_path F _ _ _ _` (assume_tac o Q.SPEC `DF H`) >> gvs[]
 QED
 
 Finalise immutable_target_array_tail

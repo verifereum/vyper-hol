@@ -52,7 +52,7 @@ Theorem source_owned_coherent_decoder_ptr:
     ?t H u fp.
       abi_decode_sim ctx fn r t /\
       gas_path_mem ctx fn r 0 (OK t) /\
-      (!D explicit. gas_origin_ptr_path (D, lower, explicit, ctx, fn, PG) (r, G, tn) [] (OK t, H, u)) /\
+      (!D explicit. gas_origin_ptr_path F (D, lower, explicit, ctx, fn, PG) (r, G, tn) [] (OK t, H, u)) /\
       ~t.vs_halted /\ t.vs_current_bb = end_st.cs_current_bb /\
       t.vs_inst_idx = LENGTH end_st.cs_current_insts /\ fresh_vars_wrt limit t /\
       val_in_memory tv v e t.vs_memory /\
@@ -81,8 +81,8 @@ Theorem source_owned_coherent_decoder_ptr:
         op_taint u (Var x) = op_taint tn (Var x)) /\
       u.t_mem SUBSET tn.t_mem /\ u.t_stor = tn.t_stor /\
       u.t_trans = tn.t_trans /\ u.t_imm = tn.t_imm /\
-      (!D. (!fuel. ptr_safe_run D lower fuel ctx fn PG H u t) ==>
-        !fuel. ptr_safe_run D lower fuel ctx fn PG G tn r) /\
+      (!D. (!fuel. ptr_safe_run F D lower fuel ctx fn PG H u t) ==>
+        !fuel. ptr_safe_run F D lower fuel ctx fn PG G tn r) /\
       t.vs_accounts = r.vs_accounts /\ t.vs_transient = r.vs_transient /\
       t.vs_logs = r.vs_logs /\ t.vs_outcomes = r.vs_outcomes /\
       t.vs_requests = r.vs_requests /\

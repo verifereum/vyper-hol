@@ -83,7 +83,7 @@ Theorem for_nonslot_array_copy_outer_frames_from_old_rows:
   sa.cs_next_var <= sbCopy.cs_next_var /\ return_buf_frame d c sa s /\
   fn_inst_ids_distinct func /\ alloca_history func s /\ allocas_from lo s /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
-  (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,Gf,tnf)) /\
+  (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,Gf,tnf)) /\
   typed_copy_state_frame sa frame_base span s t /\
   (!x. not_fresh_at sa x ==>
     FLOOKUP Gf x = FLOOKUP G x /\ op_taint tnf (Var x) = op_taint tn (Var x)) /\
@@ -129,10 +129,10 @@ Proof
   drule_all bodyFullForArrayItemReservedTheory.array_item_reserved_at_entry >> strip_tac >>
   drule_then strip_assume_tac stmt_state_rel_local_ptrs_alloca >>
   `allocas_non_overlapping s` by fs[alloca_inv_def] >>
-  qpat_assum `!D. gas_origin_ptr_path _ _ _ _` (qspec_then `ARB:dead` assume_tac) >>
+  qpat_assum `!D. gas_origin_ptr_path F _ _ _ _` (qspec_then `ARB:dead` assume_tac) >>
   `alloca_history func t` by
     (irule body_full_path_alloca_history >>
-     qpat_assum `gas_origin_ptr_path _ (s,G,tn) [] (OK t,Gf,tnf)` (irule_at Any) >> simp[]) >>
+     qpat_assum `gas_origin_ptr_path F _ (s,G,tn) [] (OK t,Gf,tnf)` (irule_at Any) >> simp[]) >>
   drule_then assume_tac typed_copy_state_frame_allocas_below_fmp >>
   qpat_x_assum `typed_copy_state_frame _ _ _ _ _`
     (strip_assume_tac o REWRITE_RULE [typed_copy_state_frame_def]) >>
@@ -179,7 +179,7 @@ Theorem for_nonslot_array_copy_outer_frames:
   sa.cs_next_var <= sbCopy.cs_next_var /\ return_buf_frame d c sa s /\
   fn_inst_ids_distinct func /\ alloca_history func s /\ allocas_from lo s /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
-  (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,Gf,tnf)) /\
+  (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,Gf,tnf)) /\
   typed_copy_state_frame sa (w2n dw) capacity s t /\
   (!x. not_fresh_at sa x ==>
     FLOOKUP Gf x = FLOOKUP G x /\ op_taint tnf (Var x) = op_taint tn (Var x)) /\

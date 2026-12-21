@@ -89,11 +89,11 @@ Proof
 QED
 
 Theorem ptr_reachable_base_write_identity_static:
-  frame_reachable vs ctx stk PG G tn fn inst s /\ (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs) /\
+  frame_reachable F vs ctx stk PG G tn fn inst s /\ (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs) /\
   EVERY (fn_ptr_ok P) ctx.ctx_functions /\ EVERY ssa_form ctx.ctx_functions /\
   EVERY fn_inst_wf ctx.ctx_functions /\
   EVERY (\f. EVERY inst_wf (fn_insts f)) ctx.ctx_functions /\
-  ptr_discipline lo ctx vs /\
+  ptr_discipline F lo ctx vs /\
   wf_function fn /\ all_reachable fn /\ pre_fmp_syntax_ok fn /\
   ptr_bp_origins fn (bp_analyze_fuel (concretize_memloc_fuel fn) (cfg_analyze fn) fn) /\
   MEM inst (fn_insts fn) /\ mem_write_ops inst = SOME ops /\ ops.iao_ofst = Var v /\
@@ -147,11 +147,11 @@ Proof
 QED
 
 Theorem ptr_reachable_successful_kill_identity_static:
-  frame_reachable vs ctx stk PG G tn fn inst s /\ (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs) /\
+  frame_reachable F vs ctx stk PG G tn fn inst s /\ (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs) /\
   EVERY (fn_ptr_ok P) ctx.ctx_functions /\ EVERY ssa_form ctx.ctx_functions /\
   EVERY fn_inst_wf ctx.ctx_functions /\
   EVERY (\f. EVERY inst_wf (fn_insts f)) ctx.ctx_functions /\
-  ptr_discipline lo ctx vs /\
+  ptr_discipline F lo ctx vs /\
   wf_function fn /\ all_reachable fn /\ pre_fmp_syntax_ok fn /\
   ptr_bp_origins fn (bp_analyze_fuel (concretize_memloc_fuel fn) (cfg_analyze fn) fn) /\
   MEM inst (fn_insts fn) /\

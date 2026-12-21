@@ -89,9 +89,9 @@ Theorem subscript_tuple_vv_sim_full_mods:
     expr_body_pre_mods mods cenv cx env (Subscript ann obj idx) es /\
     expr_type obj = TupleT tys /\ place_type cenv obj = ValPT (TupleT tys) /\
     post_value_type cenv obj = expr_type obj /\
-    expr_vv_sim_full_mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+    expr_vv_sim_full_mods F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
       cenv cx ty obj es ==>
-    expr_vv_sim_full_mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+    expr_vv_sim_full_mods F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
       cenv cx ty (Subscript ann obj idx) es
 Proof
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
@@ -122,7 +122,7 @@ Proof
 QED
 
 Resume subscript_tuple_vv_sim_full_mods[bind]:
-  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods _ _ _ _ (eval_expr cx obj) _ baseQ baseR` >>
+  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods F _ _ _ _ (eval_expr cx obj) _ baseQ baseR` >>
   simp[tuple_source] >> irule gas_outcome_full_mods_bind_all >> BETA_TAC >>
   rpt conj_tac
   >~ [`gas_marked_exec _ _ _ _ _ _ _ _`]
@@ -137,7 +137,7 @@ Resume subscript_tuple_vv_sim_full_mods[bind]:
   qexists_tac `\H res ee G tn t. baseQ H res ee G tn t /\ ~t.vs_halted /\ ee.gas_obs = []` >>
   reverse conj_tac
   >- (irule gas_outcome_full_mods_post_source >>
-      qpat_assum `gas_outcome_full_mods _ _ _ _ (eval_expr _ _) _ baseQ baseR` (irule_at Any) >>
+      qpat_assum `gas_outcome_full_mods F _ _ _ _ (eval_expr _ _) _ baseQ baseR` (irule_at Any) >>
       conj_tac >- simp[] >> simp[Abbr `baseR`] >> gen_tac >> Cases >> simp[expr_exit_def]) >>
   suspend "selected"
 QED
@@ -206,7 +206,7 @@ Resume subscript_tuple_vv_sim_full_mods[endpoint]:
     (fn th => rewrite_tac[GSYM (REWRITE_RULE [markerTheory.Abbrev_def] th)]) >>
   disch_tac >>
   qpat_assum `Abbrev (off = _)` (assume_tac o REWRITE_RULE [markerTheory.Abbrev_def]) >>
-  qpat_x_assum `gas_outcome_full_mods _ _ _ _ (eval_expr cx obj) _ _ _` kall_tac >>
+  qpat_x_assum `gas_outcome_full_mods F _ _ _ _ (eval_expr cx obj) _ _ _` kall_tac >>
   qpat_x_assum `!H. valid_horizon _ _ H mid.storage_trace ==> (?tv. _) /\ _`
     (assume_tac o SIMP_RULE (srw_ss()) []) >>
   `!H. valid_horizon cx st0 H mid.storage_trace ==>

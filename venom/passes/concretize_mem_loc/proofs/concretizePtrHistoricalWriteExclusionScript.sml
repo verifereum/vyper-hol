@@ -66,7 +66,7 @@ Theorem ptr_paired_historical_event_memory_static:
   o1_ctx_shape C /\ (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs) /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   mem_inv raw_mem_ok C vs /\
-  fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
+  fixed_region_reserved lo C /\ ptr_discipline F lo C vs /\
   EVERY ssa_form C.ctx_functions /\
   ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
   EVERY all_reachable C.ctx_functions /\
@@ -89,7 +89,7 @@ Theorem ptr_paired_historical_event_memory_static:
     ptr_history_content (EL (EL q done) h).po_taint
       (EL (EL q done) h).po_state (EL q ht).po_state /\
     ptr_observation_reachable vs C (EL (EL q done) h) /\
-    ((frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    ((frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
         vs C (EL (EL q done) h).po_stack (EL (EL q done) h).po_params
         (EL (EL q done) h).po_prov (EL (EL q done) h).po_taint (EL (EL q done) h).po_fn
         (EL (EL q done) h).po_inst (EL (EL q done) h).po_state /\
@@ -137,16 +137,16 @@ Proof
      simp[EVERY_MEM] >> strip_tac >>
      first_x_assum irule >> simp[Abbr `aa`, MEM_EL] >>
      qexists_tac `EL q done` >> simp[]) >>
-  `(frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  `(frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
       vs C aa.po_stack aa.po_params aa.po_prov aa.po_taint
       aa.po_fn aa.po_inst aa.po_state /\
     ~decode_stop aa.po_prov aa.po_taint aa.po_fn aa.po_state) ==>
    access_ok lo aa.po_prov aa.po_fn aa.po_inst aa.po_state /\
    taint_ok aa.po_fn aa.po_taint aa.po_inst aa.po_state` by
     (strip_tac >>
-     qpat_assum `ptr_discipline _ _ _`
+     qpat_assum `ptr_discipline F _ _ _`
        (strip_assume_tac o REWRITE_RULE [ptr_discipline_def]) >>
-     qpat_assum `!stk PG G tn fn inst s. frame_reachable_while _ _ _ _ _ _ _ _ _ _ ==> _`
+     qpat_assum `!stk PG G tn fn inst s. frame_reachable_while F _ _ _ _ _ _ _ _ _ _ ==> _`
        drule >> simp[ptr_state_ok_def]) >>
 
   `aa.po_inst.inst_id = (EL q ht).po_inst.inst_id` by
@@ -171,7 +171,7 @@ Theorem ptr_paired_historical_event_static:
   o1_ctx_shape C /\ (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs) /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   mem_inv raw_mem_ok C vs /\
-  fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
+  fixed_region_reserved lo C /\ ptr_discipline F lo C vs /\
   EVERY ssa_form C.ctx_functions /\
   ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
   EVERY all_reachable C.ctx_functions /\
@@ -194,7 +194,7 @@ Theorem ptr_paired_historical_event_static:
     ptr_history_content (EL (EL q done) h).po_taint
       (EL (EL q done) h).po_state (EL q ht).po_state /\
     ptr_observation_reachable vs C (EL (EL q done) h) /\
-    ((frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    ((frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
         vs C (EL (EL q done) h).po_stack (EL (EL q done) h).po_params
         (EL (EL q done) h).po_prov (EL (EL q done) h).po_taint (EL (EL q done) h).po_fn
         (EL (EL q done) h).po_inst (EL (EL q done) h).po_state /\
@@ -220,7 +220,7 @@ Theorem ptr_paired_historical_event:
   o1_ctx_shape C /\ o1_run_state_ok vs /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   mem_inv raw_mem_ok C vs /\
-  fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
+  fixed_region_reserved lo C /\ ptr_discipline F lo C vs /\
   EVERY ssa_form C.ctx_functions /\
   ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
   EVERY all_reachable C.ctx_functions /\
@@ -243,7 +243,7 @@ Theorem ptr_paired_historical_event:
     ptr_history_content (EL (EL q done) h).po_taint
       (EL (EL q done) h).po_state (EL q ht).po_state /\
     ptr_observation_reachable vs C (EL (EL q done) h) /\
-    ((frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    ((frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
         vs C (EL (EL q done) h).po_stack (EL (EL q done) h).po_params
         (EL (EL q done) h).po_prov (EL (EL q done) h).po_taint (EL (EL q done) h).po_fn
         (EL (EL q done) h).po_inst (EL (EL q done) h).po_state /\
@@ -381,7 +381,7 @@ Proof
      births PT TG saved entries H /\
    EVERY (fn_ptr_ok P) C.ctx_functions /\
    EVERY (\f. EVERY inst_wf (fn_insts f)) C.ctx_functions /\
-   ptr_discipline lo C vs`
+   ptr_discipline F lo C vs`
     by fs[ptr_demand_interval_static_def] >>
   `!u. u IN FDOM TGj ==> u IN fn_pv P (EL j h).po_fn` by
     (rpt strip_tac >> irule ptr_transcript_tagged_domain_support >> simp[] >>
@@ -394,7 +394,7 @@ Proof
       (o1_walk_view rpolicy 2) C C' /\
    EVERY (\f. f.fn_eom = NONE) C.ctx_functions /\ o1_ctx_shape C /\
    ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
-   (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs) /\ ptr_discipline lo C vs /\
+   (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs) /\ ptr_discipline F lo C vs /\
    access_ok lo (EL j h).po_prov (EL j h).po_fn
       (EL j h).po_inst (EL j h).po_state /\
    ~in_revert_forward (EL j h).po_fn (EL j h).po_state /\
@@ -420,7 +420,7 @@ Theorem ptr_paired_historical_owned_write_exclusion_memory_static:
   o1_ctx_shape C /\ (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs) /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   mem_inv raw_mem_ok C vs /\
-  fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
+  fixed_region_reserved lo C /\ ptr_discipline F lo C vs /\
   EVERY ssa_form C.ctx_functions /\
   ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
   EVERY all_reachable C.ctx_functions /\
@@ -526,7 +526,7 @@ Theorem ptr_paired_historical_owned_write_exclusion_memory:
   o1_ctx_shape C /\ o1_run_state_ok vs /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   mem_inv raw_mem_ok C vs /\
-  fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
+  fixed_region_reserved lo C /\ ptr_discipline F lo C vs /\
   EVERY ssa_form C.ctx_functions /\
   ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
   EVERY all_reachable C.ctx_functions /\
@@ -555,7 +555,7 @@ Theorem ptr_paired_historical_owned_write_exclusion_static:
   o1_ctx_shape C /\ (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs) /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   mem_inv raw_mem_ok C vs /\
-  fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
+  fixed_region_reserved lo C /\ ptr_discipline F lo C vs /\
   EVERY ssa_form C.ctx_functions /\
   ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
   EVERY all_reachable C.ctx_functions /\
@@ -582,7 +582,7 @@ Theorem ptr_paired_historical_owned_write_exclusion:
   o1_ctx_shape C /\ o1_run_state_ok vs /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   mem_inv raw_mem_ok C vs /\
-  fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
+  fixed_region_reserved lo C /\ ptr_discipline F lo C vs /\
   EVERY ssa_form C.ctx_functions /\
   ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
   EVERY all_reachable C.ctx_functions /\

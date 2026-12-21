@@ -10,8 +10,8 @@ Ancestors
 
 Theorem fmp_cov_point_ordinary:
   (!restored stk PG G tn fn inst s sm lo u ts fn' stk' ti'.
-    frame_reachable vs C stk PG G tn fn inst s /\
-    frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s) vs C stk PG G tn fn inst s /\
+    frame_reachable F vs C stk PG G tn fn inst s /\
+    frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s) vs C stk PG G tn fn inst s /\
     active_inst fn inst s /\ ~s.vs_halted /\
     (restored ==> MEM inst.inst_opcode [DALLOCA; INVOKE] \/ is_terminator inst.inst_opcode) /\
     fmp_stage_rel D C' sm (w2n vs'.vs_initial_fmp) (w2n fmp) eom restored
@@ -21,10 +21,10 @@ Theorem fmp_cov_point_ordinary:
     fmp_cov D C C' vs vs' fmp eom stk' fn' u) /\
   (!fuel s1. ~decode_stop G tn fn s /\ step_inst fuel C inst s = OK s1 ==>
     ?inst2.
-      frame_reachable vs C stk PG (step_prov PG G inst s1)
+      frame_reachable F vs C stk PG (step_prov PG G inst s1)
         (step_taint inst s s1 tn) fn inst2
         (s1 with vs_inst_idx := SUC s.vs_inst_idx) /\
-      frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+      frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
         vs C stk PG (step_prov PG G inst s1) (step_taint inst s s1 tn) fn inst2
         (s1 with vs_inst_idx := SUC s.vs_inst_idx) /\
       active_inst fn inst2 (s1 with vs_inst_idx := SUC s.vs_inst_idx) /\
@@ -33,8 +33,8 @@ Theorem fmp_cov_point_ordinary:
   active_inst fn' ti t /\ ~is_terminator ti.inst_opcode /\ ti.inst_opcode <> INVOKE /\
   step_inst fuel C' ti t = OK t2 /\
   active_inst fn' ti' (t2 with vs_inst_idx := SUC t.vs_inst_idx) /\
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
-  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s) vs C stk PG G tn fn inst s /\
+  frame_reachable F vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s) vs C stk PG G tn fn inst s /\
   ~s.vs_halted /\ inst.inst_opcode <> SETFMP /\ inst.inst_opcode <> DALLOCA /\ inst.inst_opcode <> RETPC_PARAM /\
   fmp_stage_rel D C' sm (w2n vs'.vs_initial_fmp) (w2n fmp) eom F
     stk PG G tn fn s lo t ts /\

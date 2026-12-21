@@ -16,7 +16,7 @@ Theorem bytes_word_continuation_uniform:
   (run_inst_seq (emitted_insts sm sb) u = OK t \/
    run_inst_seq (emitted_insts sm sb) u = Abort err t) ==>
   ?H th.
-    (!D q. inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sm sb)
+    (!D q. inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sm sb)
       (u with vs_inst_idx := q) H th) /\
     (!p. not_fresh_at sm p ==> FLOOKUP H p = FLOOKUP G p /\
       op_taint th (Var p) = op_taint tn (Var p)) /\

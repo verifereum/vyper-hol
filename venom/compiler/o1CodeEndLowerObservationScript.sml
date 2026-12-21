@@ -95,7 +95,7 @@ QED
 
 Theorem lower_dload_sync_codecopy_bound:
   ld_sync lo P C vs stk PG G tn fn inst s t0 A (f::fs) N /\
-  o1_ctx_shape C /\ ptr_discipline lo C vs /\
+  o1_ctx_shape C /\ ptr_discipline F lo C vs /\
   ir_supply_covers_fn f.lf_supply fn /\
   mem_inv (\ctx fn inst s. inst_dload_in_section inst s /\
     s.vs_code = v.vs_code /\ s.vs_data_section = v.vs_data_section) C vs /\

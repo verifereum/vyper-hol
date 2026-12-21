@@ -88,7 +88,7 @@ Proof
      simp[ld_image_def] >> metis_tac[pairTheory.PAIR]) >>
   `~(jump_to lbl s).vs_halted` by
     fs[lowerDloadSafetyKernelTheory.ld_nonghost_def] >>
-  `frame_reachable vs0 C stk PG (entry_prov fn (jump_to lbl s) G)
+  `frame_reachable F vs0 C stk PG (entry_prov fn (jump_to lbl s) G)
     (entry_taint_vars fn (jump_to lbl s) tn) fn ni s1` by
     (irule frame_reachable_block >>
      metis_tac[MEM, is_terminator_def]) >>

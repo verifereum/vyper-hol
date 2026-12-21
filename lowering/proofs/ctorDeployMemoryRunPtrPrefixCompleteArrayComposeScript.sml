@@ -68,8 +68,8 @@ val Frame = ``\(s,G,tn,B) (t,H,qt,A).
   t.vs_code = s.vs_code /\ t.vs_gas_readings = s.vs_gas_readings /\
   t.vs_outcomes = s.vs_outcomes /\ t.vs_tx_ctx = s.vs_tx_ctx /\
   t.vs_block_ctx = s.vs_block_ctx /\
-  ((!fuel. ptr_safe_run Ddead lo fuel ctx func PG H qt t) ==>
-    !fuel. ptr_safe_run Ddead lo fuel ctx func PG G tn s)``;
+  ((!fuel. ptr_safe_run F Ddead lo fuel ctx func PG H qt t) ==>
+    !fuel. ptr_safe_run F Ddead lo fuel ctx func PG G tn s)``;
 
 val SetupResult = ``
     (^Ok) k ctx func site ids D N d (type_memory_bytes ce (ArrayT ty (Dynamic maxn)))
@@ -95,8 +95,8 @@ val SetupResult = ``
       mem_bytes_at a n prepared.vs_memory = mem_bytes_at a n initial.vs_memory) /\
     (!x. abi_decoder_older_vars st.cs_next_var x ==>
       FLOOKUP H x = FLOOKUP G x /\ op_taint qt (Var x) = op_taint tn (Var x)) /\
-    ((!fuel. ptr_safe_run Ddead lo fuel ctx func PG H qt prepared) ==>
-     !fuel. ptr_safe_run Ddead lo fuel ctx func PG G tn initial) /\
+    ((!fuel. ptr_safe_run F Ddead lo fuel ctx func PG H qt prepared) ==>
+     !fuel. ptr_safe_run F Ddead lo fuel ctx func PG G tn initial) /\
     (^PreparedPk) /\
     (^LoopAt) prepared.vs_current_bb (LENGTH loop_st.cs_current_insts) 0
       (prepared,H,qt,range_bytes [(d,32)]) /\
@@ -163,7 +163,7 @@ val SetupPremMode = ``(^SetupPrem) /\ (checked ==>
 Theorem prefix_complete_array_setup_exit_pair_mode_exact_fmp:
   (^CshiftModeWithFmp) checked ty tv ==> (^SetupPremMode) ==>
   ?prepared slot H qt actual Hout qout A.
-    (checked ==> !D explicit. gas_origin_ptr_path (D, lo, explicit, ctx, func, PG) (initial, G, tn) [] (OK actual, Hout, qout)) /\
+    (checked ==> !D explicit. gas_origin_ptr_path F (D, lo, explicit, ctx, func, PG) (initial, G, tn) [] (OK actual, Hout, qout)) /\
     (checked ==> gas_path_mem ctx func initial 0 (OK actual) /\ alloca_history func actual) /\
     (!x. abi_decoder_older_vars st.cs_next_var x ==>
       lookup_var x prepared = lookup_var x initial) /\
@@ -179,8 +179,8 @@ Theorem prefix_complete_array_setup_exit_pair_mode_exact_fmp:
     (!mem. (!a. a IN A ==> mem_bytes_at a 1 mem = mem_bytes_at a 1 actual.vs_memory) ==>
       val_in_memory (ArrayTV tv (Dynamic maxn)) (ArrayV (DynArrayV vs)) d mem) /\
     abi_decode_sim ctx func initial actual /\
-    ((!fuel. ptr_safe_run Ddead lo fuel ctx func PG Hout qout actual) ==>
-      !fuel. ptr_safe_run Ddead lo fuel ctx func PG G tn initial)
+    ((!fuel. ptr_safe_run F Ddead lo fuel ctx func PG Hout qout actual) ==>
+      !fuel. ptr_safe_run F Ddead lo fuel ctx func PG G tn initial)
 Proof
   disch_then (mk_asm "child") >>
   strip_tac >>
@@ -194,7 +194,7 @@ Proof
     (^FrameModeWithFmp) (prepared,H,qt,range_bytes [(d,32)]) (actual,Hout,qout,A) /\
     (ctx_has_dalloca ctx ==> allocas_below_fmp actual /\
       actual.vs_alloca_next + pending_alloca_size func actual <= w2n actual.vs_initial_fmp) /\
-    (checked ==> !D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (checked ==> !D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (prepared,H,qt) [] (OK actual,Hout,qout)) /\
     val_in_memory (ArrayTV tv (Dynamic maxn)) (ArrayV (DynArrayV vs)) d actual.vs_memory /\
     (!mem. (!a. a IN A ==> mem_bytes_at a 1 mem = mem_bytes_at a 1 actual.vs_memory) ==>

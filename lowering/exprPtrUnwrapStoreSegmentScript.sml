@@ -11,7 +11,7 @@ Theorem copy_store_segment:
   allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
   ?Gf tnf t.
     run_inst_seq [mk_inst id MSTORE [Var root;v] []] s = OK t /\
-    inst_seq_ptr D lo ctx fn PG G tn [mk_inst id MSTORE [Var root;v] []]
+    inst_seq_ptr F D lo ctx fn PG G tn [mk_inst id MSTORE [Var root;v] []]
       s Gf tnf /\
     t = mstore (w2n addr) value s /\
     tnf.t_mem =

@@ -72,7 +72,7 @@ Theorem dload_tracked_backward_next_fresh:
   MEM i (fn_insts f) /\ fn_ptr_ok P f /\ FDOM G SUBSET fn_pv P f /\
   taint_ok f tn i s /\ (!v. off = Var v ==> v IN V) /\
   dload_prefix_match fuel Ct PH xs 4 t H un t4 H4 un4 /\
-  frame_reachable vs C cs PG G tn f i s /\
+  frame_reachable F vs C cs PG G tn f i s /\
   dload_control_match q f g s t i xs 0 /\
   ALL_DISTINCT (MAP (\bb. bb.bb_label) g.fn_blocks) /\
   (!v. v IN U ==> (lookup_var v s = NONE <=> lookup_var v t = NONE)) /\
@@ -84,7 +84,7 @@ Theorem dload_tracked_backward_next_fresh:
     dload_boundary_core fl lo (r1::rs) V Ws PG PH
       (step_prov PG G i s1) H4 (step_taint i s s1 tn) un4
       (s1 with vs_inst_idx := SUC s.vs_inst_idx) t4 cs ds /\
-    frame_reachable vs C cs PG (step_prov PG G i s1) (step_taint i s s1 tn)
+    frame_reachable F vs C cs PG (step_prov PG G i s1) (step_taint i s s1 tn)
       f i' (s1 with vs_inst_idx := SUC s.vs_inst_idx) /\
     dload_control_match q f g (s1 with vs_inst_idx := SUC s.vs_inst_idx)
       t4 i' emitted' 0 /\ j = HD emitted' /\
@@ -96,7 +96,7 @@ Proof
   drule_all dload_supply_definedness_control >> strip_tac >>
   drule_all dload_control_emission_next_fields >> strip_tac >>
   qexistsl [`s1`,`r1`,`i'`,`emitted'`] >> simp[] >>
-  irule frame_reachable_next >> simp[is_terminator_def] >>
+  irule (SIMP_RULE (srw_ss()) [] (Q.SPEC `F` frame_reachable_next)) >> simp[is_terminator_def] >>
   `active_inst f i' (s1 with vs_inst_idx := SUC s.vs_inst_idx)` by
     (qpat_x_assum `dload_control_match _ _ _ _ _ i' _ _` mp_tac >>
      simp[dload_control_match_def] >> metis_tac[]) >>
@@ -118,7 +118,7 @@ Theorem dload_tracked_backward_next:
   MEM i (fn_insts f) /\ fn_ptr_ok P f /\ FDOM G SUBSET fn_pv P f /\
   taint_ok f tn i s /\ (!v. off = Var v ==> v IN V) /\
   dload_prefix_match fuel Ct PH xs 4 t H un t4 H4 un4 /\
-  frame_reachable vs C cs PG G tn f i s /\
+  frame_reachable F vs C cs PG G tn f i s /\
   dload_control_match q f g s t i xs 0 /\
   ALL_DISTINCT (MAP (\bb. bb.bb_label) g.fn_blocks) /\
   (!v. v IN U ==> (lookup_var v s = NONE <=> lookup_var v t = NONE)) /\
@@ -130,7 +130,7 @@ Theorem dload_tracked_backward_next:
     dload_boundary_core fl lo (r1::rs) V Ws PG PH
       (step_prov PG G i s1) H4 (step_taint i s s1 tn) un4
       (s1 with vs_inst_idx := SUC s.vs_inst_idx) t4 cs ds /\
-    frame_reachable vs C cs PG (step_prov PG G i s1) (step_taint i s s1 tn)
+    frame_reachable F vs C cs PG (step_prov PG G i s1) (step_taint i s s1 tn)
       f i' (s1 with vs_inst_idx := SUC s.vs_inst_idx) /\
     dload_control_match q f g (s1 with vs_inst_idx := SUC s.vs_inst_idx)
       t4 i' emitted' 0 /\ j = HD emitted' /\
@@ -152,14 +152,14 @@ Theorem dloadbytes_tracked_next:
   taint_ok f tn i s /\ access_ok lo G f i s /\ ~in_revert_forward f s /\
   code_layout_valid s /\ dload_offset_ok C f i s /\
   dload_prefix_match fuel Ct PH xs 2 t H un t2 H2 un2 /\
-  frame_reachable vs C cs PG G tn f i s /\
+  frame_reachable F vs C cs PG G tn f i s /\
   dload_control_match q f g s t i xs 0 /\
   ALL_DISTINCT (MAP (\bb. bb.bb_label) g.fn_blocks) /\
   (!v. v IN U ==> (lookup_var v s = NONE <=> lookup_var v t = NONE)) /\
   cv NOTIN U /\ active_inst g j t2 ==>
   ?s1 i' emitted'.
     step_inst fuel C i s = OK s1 /\
-    frame_reachable vs C cs PG (step_prov PG G i s1) (step_taint i s s1 tn)
+    frame_reachable F vs C cs PG (step_prov PG G i s1) (step_taint i s s1 tn)
       f i' (s1 with vs_inst_idx := SUC s.vs_inst_idx) /\
     dload_control_match q f g (s1 with vs_inst_idx := SUC s.vs_inst_idx)
       t2 i' emitted' 0 /\ j = HD emitted' /\
@@ -176,7 +176,7 @@ Proof
   drule_all dloadbytes_supply_definedness_control >> strip_tac >>
   drule_all dload_control_emission_next_fields >> strip_tac >>
   qexistsl [`s1`,`i'`,`emitted'`] >> simp[] >>
-  irule frame_reachable_next >> simp[is_terminator_def] >>
+  irule (SIMP_RULE (srw_ss()) [] (Q.SPEC `F` frame_reachable_next)) >> simp[is_terminator_def] >>
   `active_inst f i' (s1 with vs_inst_idx := SUC s.vs_inst_idx)` by
     (qpat_x_assum `dload_control_match _ _ _ _ _ i' _ _` mp_tac >>
      simp[dload_control_match_def] >> metis_tac[]) >>
@@ -198,7 +198,7 @@ Theorem dload_actual_backward_dload_next:
   MEM i (fn_insts f) /\ fn_ptr_ok P f /\ FDOM G SUBSET fn_pv P f /\
   taint_ok f tn i s /\ (!v. off = Var v ==> v IN {v | ~retpc_var f v}) /\
   dload_prefix_match fuel Ct PH xs 4 t H un t4 H4 un4 /\
-  frame_reachable vs C cs PG G tn f i s /\
+  frame_reachable F vs C cs PG G tn f i s /\
   dload_control_match q f g s t i xs 0 /\
   ALL_DISTINCT (MAP (\bb. bb.bb_label) g.fn_blocks) /\
   (!v. v IN set (fn_ir_vars f) ==>
@@ -212,7 +212,7 @@ Theorem dload_actual_backward_dload_next:
     dload_boundary_core fl lo (r1::rs) {v | ~retpc_var f v} Ws PG PH
       (step_prov PG G i s1) H4 (step_taint i s s1 tn) un4
       (s1 with vs_inst_idx := SUC s.vs_inst_idx) t4 cs ds /\
-    frame_reachable vs C cs PG (step_prov PG G i s1) (step_taint i s s1 tn)
+    frame_reachable F vs C cs PG (step_prov PG G i s1) (step_taint i s s1 tn)
       f i' (s1 with vs_inst_idx := SUC s.vs_inst_idx) /\
     dload_control_match q f g (s1 with vs_inst_idx := SUC s.vs_inst_idx)
       t4 i' emitted' 0 /\ j = HD emitted' /\
@@ -234,7 +234,7 @@ Theorem dload_actual_dloadbytes_next:
   taint_ok f tn i s /\ access_ok lo G f i s /\ ~in_revert_forward f s /\
   code_layout_valid s /\ dload_offset_ok C f i s /\
   dload_prefix_match fuel Ct PH xs 2 t H un t2 H2 un2 /\
-  frame_reachable vs C cs PG G tn f i s /\
+  frame_reachable F vs C cs PG G tn f i s /\
   dload_control_match q f g s t i xs 0 /\
   ALL_DISTINCT (MAP (\bb. bb.bb_label) g.fn_blocks) /\
   (!v. v IN set (fn_ir_vars f) ==>
@@ -242,7 +242,7 @@ Theorem dload_actual_dloadbytes_next:
   cv NOTIN set (fn_ir_vars f) /\ active_inst g j t2 ==>
   ?s1 i' emitted'.
     step_inst fuel C i s = OK s1 /\
-    frame_reachable vs C cs PG (step_prov PG G i s1) (step_taint i s s1 tn)
+    frame_reachable F vs C cs PG (step_prov PG G i s1) (step_taint i s s1 tn)
       f i' (s1 with vs_inst_idx := SUC s.vs_inst_idx) /\
     dload_control_match q f g (s1 with vs_inst_idx := SUC s.vs_inst_idx)
       t2 i' emitted' 0 /\ j = HD emitted' /\

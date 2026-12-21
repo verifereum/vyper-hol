@@ -78,7 +78,7 @@ Proof
      conj_tac >- (qexists_tac `gs` >> first_assum ACCEPT_TAC) >>
      qexistsl_tac [`ctx`,`tops`] >> simp[]) >>
   drule_then assume_tac expr_body_pre_gas_admissible >>
-  `expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  `expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
      cenv cx (TupleT tys) e es` by metis_tac[body_expr_full_ok_simulations] >>
   `expr_sim_prefix (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
      cenv cx (TupleT tys) e es` by metis_tac[cj 1 body_expr_prefix_ok_def] >>
@@ -89,7 +89,7 @@ Proof
   disch_then (qx_choosel_then [`op`,`su`,`shadow_su`] strip_assume_tac) >>
   `!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x`
     by fs[ret_pc_ok_def] >>
-  qpat_x_assum `expr_sim_full _ _ _ _ _ _`
+  qpat_x_assum `expr_sim_full F _ _ _ _ _ _`
     (mp_tac o REWRITE_RULE[expr_sim_full_def]) >>
   disch_then (qspecl_then [`st0`,`sa`,`su`,`shadow_sa`,`shadow_su`,`op`,`s0`,`G0`,`tn0`] mp_tac) >>
   (impl_tac >- (simp[] >> rpt conj_tac >> first_assum ACCEPT_TAC)) >>
@@ -98,10 +98,10 @@ Proof
     (mp_tac o REWRITE_RULE[expr_sim_prefix_def, expr_sim_full_pre_def]) >>
   disch_then (qspecl_then [`st0`,`sa`,`su`,`shadow_sa`,`shadow_su`,`op`,`s0`,`G0`,`tn0`] mp_tac) >>
   (impl_tac >- (simp[] >> rpt conj_tac >> first_assum ACCEPT_TAC)) >> strip_tac >>
-  `gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  `gas_outcome_full F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
      tops cx st0 (bind (eval_expr cx e) (read_result cx)) (es,s0,G0,tn0)
      (\H res ee G tn t. ~t.vs_halted) (\H res ee gt r. ISR res)` by
-    (qpat_assum `gas_outcome_full _ _ _ _ _ _ _ _`
+    (qpat_assum `gas_outcome_full F _ _ _ _ _ _ _ _`
        (mp_then Any irule gas_outcome_full_post_source) >>
      simp[] >> rpt strip_tac >> Cases_on `res` >> fs[expr_exit_def]) >>
   rewrite_tac[eval_assign_tuple_action] >>

@@ -13,7 +13,7 @@ Theorem emit_mcopy_zero_path_ptr:
   lookup_var src s = SOME a /\ lookup_var dst s = SOME b /\
   eval_operand count_op s = SOME n /\ op_taint tn count_op = {} /\
   ptr_covers G tn dst s (w2n n) /\ ptr_covers G tn src s (w2n n) ==>
-  gas_path_ptr D 0 ctx func PG G tn s 0
+  gas_path_ptr F D 0 ctx func PG G tn s 0
     (step_prov PG G (mk_inst sa.cs_next_id MCOPY [Var dst;Var src;count_op] [])
       (mcopy (w2n b) (w2n a) (w2n n) s))
     (step_taint (mk_inst sa.cs_next_id MCOPY [Var dst;Var src;count_op] []) s

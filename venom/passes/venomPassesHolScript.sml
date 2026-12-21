@@ -84,6 +84,7 @@ Ancestors
   o2DsePair[qualified,ignore_grammar] o2DseCandidates[qualified,ignore_grammar]
   o2DseLivenessWalk[qualified,ignore_grammar]
   o2DseStaleSupplier[qualified,ignore_grammar]
+  lowerDloadReachableEndpoints
   memoryCopyElision
   mmSsaCarries
   (* dataflow-driven passes *)

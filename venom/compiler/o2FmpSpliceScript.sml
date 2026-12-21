@@ -97,7 +97,7 @@ Theorem fmp_splice_raw_return:
     stack_gas_variant stk stk1 /\
     active_inst f.cf_fn next (s1 with vs_inst_idx := SUC f.cf_state.vs_inst_idx) /\
     tn1.t_var = DRESTRICT f.cf_tvar (COMPL (set f.cf_inst.inst_outputs)) /\
-    frame_reachable vr X stk1 f.cf_params
+    frame_reachable F vr X stk1 f.cf_params
       (DRESTRICT f.cf_prov (COMPL (set f.cf_inst.inst_outputs))) tn1
       f.cf_fn next (s1 with vs_inst_idx := SUC f.cf_state.vs_inst_idx) /\
     ld_memory_agree (fmp_ld_sites sm) (fmp_memory_ceiling eom fl)
@@ -114,9 +114,9 @@ Proof
       metis_tac[wf_lookup_block, optionTheory.SOME_11]) >>
   `step_inst 0 X ri se = IntRet ret se` by metis_tac[] >>
   qpat_x_assum `stack_gas_variant (f::stk) _` mp_tac >>
-  rename1 `frame_reachable vr X stk' PG G tn fn ri se` >>
+  rename1 `frame_reachable F vr X stk' PG G tn fn ri se` >>
   Cases_on `stk'` >> simp[stack_gas_variant_def] >> strip_tac >>
-  rename1 `frame_reachable vr X (saved::stk1) PG G tn fn ri se` >>
+  rename1 `frame_reachable F vr X (saved::stk1) PG G tn fn ri se` >>
   `se.vs_call_ctx = f.cf_state.vs_call_ctx` by
     (drule ptr_reachable_stack_call_ctx >>
      disch_then (qspec_then `saved` mp_tac) >>
@@ -131,7 +131,7 @@ Proof
   simp[stack_gas_variant_def, ld_shared_agree_def] >>
   mp_tac (Q.SPECL [`vr`, `X`, `f with cf_state := f.cf_state with vs_gas_readings := gs`,
                    `stk1`, `PG`, `G`, `tn`, `fn`,
-                   `ri`, `se`, `ret`, `se`, `s1`, `next`, `0`] frame_reachable_ret) >>
+                   `ri`, `se`, `ret`, `se`, `s1`, `next`, `0`] (Q.SPEC `F` frame_reachable_ret)) >>
   fs[merge_callee_state_def, venom_state_component_equality, ld_shared_agree_def]
 QED
 
@@ -215,7 +215,7 @@ Theorem fmp_splice_return_focus:
   f.cf_params = PG /\ f.cf_prov = G /\ f.cf_tvar = tn.t_var /\
   fmp_stretch_floor sm raw0 lo eom (f::stk) s.vs_fmp fl /\
   wf_function fn /\ ssa_form fn /\ pre_fmp_syntax_ok fn /\
-  frame_reachable vr X stk PG G tn fn callinst s /\
+  frame_reachable F vr X stk PG G tn fn callinst s /\
   active_inst fn callinst s /\ callinst.inst_opcode = INVOKE /\
   active_inst fn' callinst' t /\ callinst'.inst_outputs = callinst.inst_outputs /\
   fmp_focus_rel_at infos ctx runner seed D sm fmp0 raw0 eom eb elo lo T fn fn' PG G tn
@@ -227,7 +227,7 @@ Theorem fmp_splice_return_focus:
       (adopt_return_fmp ret' (merge_callee_state t te)) = SOME t1 /\
     stack_gas_variant stk stk1 /\
     active_inst fn next (s1 with vs_inst_idx := SUC s.vs_inst_idx) /\
-    frame_reachable vr X stk1 PG (DRESTRICT G (COMPL (set callinst.inst_outputs)))
+    frame_reachable F vr X stk1 PG (DRESTRICT G (COMPL (set callinst.inst_outputs)))
       tn1 fn next (s1 with vs_inst_idx := SUC s.vs_inst_idx) /\
     fmp_focus_rel_at infos ctx runner seed D sm fmp0 raw0 eom eb elo lo F fn fn' PG
       (DRESTRICT G (COMPL (set callinst.inst_outputs))) tn1

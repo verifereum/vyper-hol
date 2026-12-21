@@ -104,7 +104,7 @@ QED
 
 Theorem ru_kept_inputs:
   Ck = remove_unused_context_with remove_unused_keep_alloca_op C /\
-  o1_ctx_shape_at ShapeO2 C /\ frame_reachable vs C stk PG G tn fn i s /\
+  o1_ctx_shape_at ShapeO2 C /\ frame_reachable F vs C stk PG G tn fn i s /\
   keep2_pair Ck keep_paired stk PG G tn fn i s stk' PG' G' tn' fn' j t ==>
   j = i /\ i.inst_opcode <> DRET /\
   PG = PG' /\ keep2_state_agrees fn fn' s t /\ keep2_ghosts fn fn' G tn G' tn' /\
@@ -146,7 +146,7 @@ QED
 Theorem ru_step_state:
   Ck = remove_unused_context_with remove_unused_keep_alloca_op C /\
   o1_ctx_shape_at ShapeO2 C /\
-  frame_reachable vs C stk PG G tn fn i s /\
+  frame_reachable F vs C stk PG G tn fn i s /\
   keep2_pair Ck keep_paired stk PG G tn fn i s stk' PG' G' tn' fn' j t /\
   (i.inst_opcode = GAS ==>
    (case s.vs_gas_readings of [] => 0w | r::_ => r) =
@@ -211,7 +211,7 @@ Theorem ru_keep_step:
   ctx_pass_stage rpolicy (CFP_Simple VP_RemoveUnusedVariables) view C C' /\
   Ck = remove_unused_context_with remove_unused_keep_alloca_op C /\
   o2_src_pre D lo C vs /\ EVERY (\fn. wf_ssa fn) C.ctx_functions /\
-  frame_reachable vs C stk PG G tn fn i s /\
+  frame_reachable F vs C stk PG G tn fn i s /\
   keep2_pair Ck keep_paired stk PG G tn fn i s stk' PG' G' tn' fn' j t /\
   (i.inst_opcode = GAS ==>
    (case s.vs_gas_readings of [] => 0w | r::_ => r) =
@@ -251,7 +251,7 @@ QED
 
 Theorem ru_frame_defined:
   o1_ctx_shape_at ShapeO2 C /\ EVERY (\f. wf_ssa f) C.ctx_functions /\
-  frame_reachable vs C stk PG G tn fn i s ==>
+  frame_reachable F vs C stk PG G tn fn i s ==>
   sue_frame_defined fn s
 Proof
   strip_tac >>
@@ -271,7 +271,7 @@ QED
 
 Theorem ru_frame_var_defined:
   o1_ctx_shape_at ShapeO2 C /\ EVERY (\f. wf_ssa f) C.ctx_functions /\
-  frame_reachable vs C stk PG G tn fn i s /\ MEM (Var v) i.inst_operands ==>
+  frame_reachable F vs C stk PG G tn fn i s /\ MEM (Var v) i.inst_operands ==>
   v IN FDOM s.vs_vars
 Proof
   strip_tac >>
@@ -288,7 +288,7 @@ QED
 Theorem ru_deleted_total:
   o1_ctx_shape_at ShapeO2 C /\ EVERY (\f. wf_ssa f) C.ctx_functions /\
   ctx_labels_bound C s.vs_labels /\
-  frame_reachable vs C stk PG G tn fn i s /\
+  frame_reachable F vs C stk PG G tn fn i s /\
   Ck = remove_unused_context_with remove_unused_keep_alloca_op C /\
   keep_deleted Ck fn i ==>
   ?u. !fuel. step_inst fuel C i s = OK u
@@ -366,7 +366,7 @@ Theorem ru_stutter_state:
   Ck = remove_unused_context_with remove_unused_keep_alloca_op C /\
   o1_ctx_shape_at ShapeO2 C /\ EVERY (\fn. wf_ssa fn) C.ctx_functions /\
   ctx_labels_bound C s.vs_labels /\
-  frame_reachable vs C stk PG G tn fn i s /\ active_inst fn i s /\
+  frame_reachable F vs C stk PG G tn fn i s /\ active_inst fn i s /\
   keep_deleted Ck fn i /\
   keep2_frames_agree Ck keep_paired stk PG G tn fn i s stk' PG' G' tn' fn' j t ==>
   ?s1. (!fuel. step_inst fuel C i s = OK s1) /\
@@ -413,7 +413,7 @@ Theorem ru_keep_stutter:
   Ck = remove_unused_context_with remove_unused_keep_alloca_op C /\
   o2_src_pre D lo C vs /\ EVERY (\fn. wf_ssa fn) C.ctx_functions /\
   ctx_labels_bound C s.vs_labels /\
-  frame_reachable vs C stk PG G tn fn i s /\ active_inst fn i s /\
+  frame_reachable F vs C stk PG G tn fn i s /\ active_inst fn i s /\
   keep_deleted Ck fn i /\
   keep2_frames_agree Ck keep_paired stk PG G tn fn i s stk' PG' G' tn' fn' j t ==>
   ?s1. (!fuel. step_inst fuel C i s = OK s1) /\

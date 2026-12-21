@@ -30,7 +30,7 @@ Theorem augassign_mload_joint_step:
     (!j. w2n a <= j /\ j < w2n a + 32 ==> j NOTIN tn.t_mem) /\
     (!H. K H ==> ptr_inst_ok (DF H) lo 0 ctx func G tn i s)
     ==>
-    (!H. K H ==> gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG)
+    (!H. K H ==> gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG)
         (s,G,tn) [] (OK u,G1,tn1)) /\
     eval_operand old u = SOME (mload (w2n a) s) /\
     eval_operand arg u = SOME a /\

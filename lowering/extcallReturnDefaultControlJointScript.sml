@@ -15,7 +15,7 @@ Theorem return_default_select_joint[local]:
   s.vs_inst_idx = LENGTH a.cs_current_insts /\
   eval_operand test s = SOME (if empty then 1w else 0w) /\
   op_taint tn test = {} ==>
-  !D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+  !D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
     (OK (jump_to (if empty then yes else no) s),G,tn)
 Proof
   strip_tac >> gen_tac >>
@@ -45,7 +45,7 @@ Theorem return_default_test_joint[local]:
   s.vs_inst_idx = LENGTH a.cs_current_insts /\
   LENGTH s.vs_returndata < dimword (:256) ==>
   ?u H tm.
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK u,H,tm)) /\
     eval_operand test u = SOME (if s.vs_returndata = [] then 1w else 0w) /\
     op_taint tm test = {} /\
@@ -137,7 +137,7 @@ Theorem return_default_shell_joint:
   s.vs_inst_idx = LENGTH a.cs_current_insts /\
   LENGTH s.vs_returndata < dimword (:256) ==>
   ?u H tm.
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK u,H,tm)) /\
     H = DRESTRICT (DRESTRICT G
       (COMPL {STRING #"%" (toString a.cs_next_var)}))
@@ -171,7 +171,7 @@ Proof
    u.vs_inst_idx = LENGTH a5.cs_current_insts` by metis_tac[] >>
   drule_all return_default_select_joint >> strip_tac >>
   simp[] >> gen_tac >>
-  qpat_x_assum `!D. gas_origin_ptr_path _ _ _ _`
+  qpat_x_assum `!D. gas_origin_ptr_path F _ _ _ _`
     (qspec_then `D` assume_tac) >>
   drule gas_origin_ptr_path_append >> simp[] >>
   disch_then irule >> gvs[]
@@ -280,7 +280,7 @@ Theorem return_default_shell_entry:
   s.vs_inst_idx = LENGTH a.cs_current_insts /\
   LENGTH s.vs_returndata < dimword (:256) ==>
   ?u J tm.
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK u,J,tm)) /\
     (!x. not_fresh_at a x ==>
       lookup_var x u = lookup_var x s /\ FLOOKUP J x = FLOOKUP G x /\

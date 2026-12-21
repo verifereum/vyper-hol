@@ -84,7 +84,7 @@ QED
 
 Theorem ld_reachable_mstore_state_backward:
   ld_annotated_reachable vs0 CS astk k L AP AG tn fn i s /\
-  ptr_discipline lo CS vs0 /\
+  ptr_discipline F lo CS vs0 /\
   (!f. MEM f CS.ctx_functions ==> fn_ptr_ok P f) /\
   i.inst_opcode = MSTORE /\ i.inst_operands = [dst;value] /\
   i.inst_outputs = [] /\ ~in_revert_forward fn s /\

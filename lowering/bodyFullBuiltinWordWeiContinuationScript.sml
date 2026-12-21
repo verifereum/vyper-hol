@@ -37,7 +37,7 @@ Theorem as_wei_value_continuation_full_kept:
     ptr_val_ok cx (expr_type e) v x G1 tn1 t /\
     ghost_kept_at lo cenv es sa G0 tn0 s0 G1 tn1 /\
     ~t.vs_halted /\ mid.gas_obs = []) ==>
-  gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) cenv.ce_modules cx st0
+  gas_outcome_full_mods F (DF,lo,explicit,ctx,func,PG) cenv.ce_modules cx st0
     ((\v ee. (builtin_result cx ee.accounts (BaseT (UintT 256))
       (AsWeiValue dn) [expr_type e] [v],ee)) v) (mid,t,G1,tn1)
     (\H res ee G tn u. (?w. res = INL w /\
@@ -107,7 +107,7 @@ Proof
         (qpat_assum `mid.gas_obs = []` (fn th => rewrite_tac[GSYM th]) >> simp[]) >>
       simp[] >> gen_tac >> disch_tac >>
       qpat_x_assum `!H. valid_horizon _ _ H _ ==> _` drule >> strip_tac >>
-      qpat_x_assum `!D. gas_origin_ptr_path _ _ _ _ /\ _`
+      qpat_x_assum `!D. gas_origin_ptr_path F _ _ _ _ /\ _`
         (qspec_then `DF H` strip_assume_tac) >>
       drule (cj 1 bodyPtrWordBuiltinsScalingTheory.word_scale_current_block) >> strip_tac >>
       `ss'.vs_current_bb = t.vs_current_bb /\ ss'.vs_allocas = t.vs_allocas /\
@@ -203,7 +203,7 @@ Theorem as_wei_value_continuation_full:
     ptr_val_ok cx (expr_type e) v x G1 tn1 t /\
     ghost_kept_at lo cenv es sa G0 tn0 s0 G1 tn1 /\
     ~t.vs_halted /\ mid.gas_obs = []) ==>
-  gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) cenv.ce_modules cx st0
+  gas_outcome_full_mods F (DF,lo,explicit,ctx,func,PG) cenv.ce_modules cx st0
     ((\v ee. (builtin_result cx ee.accounts (BaseT (UintT 256))
       (AsWeiValue dn) [expr_type e] [v],ee)) v) (mid,t,G1,tn1)
     (\H res ee G tn u. (?w. res = INL w /\

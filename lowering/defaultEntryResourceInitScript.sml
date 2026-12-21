@@ -116,15 +116,15 @@ Theorem default_entry_prefix_resources:
     gas_path_mem unit.cu_context fn
       (vs with <|vs_prev_bb := NONE; vs_current_bb := elbl; vs_inst_idx := 0|>)
       0 (OK s) /\
-    (!D explicit. gas_origin_ptr_path (D,0,explicit,unit.cu_context,fn,[])
+    (!D explicit. gas_origin_ptr_path F (D,0,explicit,unit.cu_context,fn,[])
       (vs with <|vs_prev_bb := NONE; vs_current_bb := elbl; vs_inst_idx := 0|>,
        FEMPTY,entry_taint) [] (OK s,G,tn)) /\
     vars_pc_only
       (vs with <|vs_prev_bb := NONE; vs_current_bb := elbl; vs_inst_idx := 0|>) s /\
     default_registration_resources unit.cu_context fn site 0 st s tn /\
     default_registration_entry_frame vs s /\
-    (!D. (!fuel. ptr_safe_run D 0 fuel unit.cu_context fn [] G tn s) ==>
-      !fuel. ptr_safe_blocks D 0 fuel unit.cu_context fn [] FEMPTY entry_taint
+    (!D. (!fuel. ptr_safe_run F D 0 fuel unit.cu_context fn [] G tn s) ==>
+      !fuel. ptr_safe_blocks F D 0 fuel unit.cu_context fn [] FEMPTY entry_taint
         (vs with <|vs_prev_bb := NONE; vs_current_bb := elbl; vs_inst_idx := 0|>))
 Proof
   strip_tac >>
@@ -205,15 +205,15 @@ Theorem default_runtime_entry_prefix_resources:
     gas_path_mem unit.cu_context fn
       (vs with <|vs_prev_bb := NONE; vs_current_bb := elbl; vs_inst_idx := 0|>)
       0 (OK s) /\
-    (!D explicit. gas_origin_ptr_path (D,0,explicit,unit.cu_context,fn,[])
+    (!D explicit. gas_origin_ptr_path F (D,0,explicit,unit.cu_context,fn,[])
       (vs with <|vs_prev_bb := NONE; vs_current_bb := elbl; vs_inst_idx := 0|>,
        FEMPTY,entry_taint) [] (OK s,G,tn)) /\
     vars_pc_only
       (vs with <|vs_prev_bb := NONE; vs_current_bb := elbl; vs_inst_idx := 0|>) s /\
     default_registration_resources unit.cu_context fn site 0 st s tn /\
     default_registration_entry_frame vs s /\
-    (!D. (!fuel. ptr_safe_run D 0 fuel unit.cu_context fn [] G tn s) ==>
-      !fuel. ptr_safe_blocks D 0 fuel unit.cu_context fn [] FEMPTY entry_taint
+    (!D. (!fuel. ptr_safe_run F D 0 fuel unit.cu_context fn [] G tn s) ==>
+      !fuel. ptr_safe_blocks F D 0 fuel unit.cu_context fn [] FEMPTY entry_taint
         (vs with <|vs_prev_bb := NONE; vs_current_bb := elbl; vs_inst_idx := 0|>))
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
@@ -234,15 +234,15 @@ Proof
     (rpt strip_tac >> drule_all lower_vyper_runtime_unit_block_phi >> simp[]) >>
   `?t G1 tn1.
       gas_path_mem unit.cu_context fn ss 0 (OK t) /\
-      (!D explicit. gas_origin_ptr_path (D,0,explicit,unit.cu_context,fn,[])
+      (!D explicit. gas_origin_ptr_path F (D,0,explicit,unit.cu_context,fn,[])
         (ss,FEMPTY,entry_taint) [] (OK t,G1,tn1)) /\
       vars_pc_only ss t /\ fresh_vars_wrt opened t /\ ~t.vs_halted /\
       t.vs_current_bb = opened.cs_current_bb /\ t.vs_inst_idx = 0 /\
       opened.cs_current_insts = [] /\
       tn1.t_mem = entry_taint.t_mem /\ tn1.t_stor = entry_taint.t_stor /\
       tn1.t_trans = entry_taint.t_trans /\ tn1.t_imm = entry_taint.t_imm /\
-      !D. (!fuel. ptr_safe_blocks D 0 fuel unit.cu_context fn [] G1 tn1 t) ==>
-        !fuel. ptr_safe_run D 0 fuel unit.cu_context fn [] FEMPTY entry_taint ss` by
+      !D. (!fuel. ptr_safe_blocks F D 0 fuel unit.cu_context fn [] G1 tn1 t) ==>
+        !fuel. ptr_safe_run F D 0 fuel unit.cu_context fn [] FEMPTY entry_taint ss` by
     (qpat_x_assum `(linear_runtime_selected_open _ _ _ _ _ _ /\ _) \/ _`
        (DISJ_CASES_THEN (map_every assume_tac o CONJUNCTS))
      >- (`opened.cs_current_bb = FST pkg /\ opened.cs_current_insts = []` by
@@ -317,8 +317,8 @@ Resume default_runtime_entry_prefix_resources[checks]:
   >- metis_tac[gas_path_mem_then, ADD_0]
   >- metis_tac[gas_origin_ptr_path_trans] >>
   rpt strip_tac >>
-  `!fuel. ptr_safe_run D 0 fuel unit.cu_context fn [] G1 tn1 t` by metis_tac[] >>
-  `!fuel. ptr_safe_blocks D 0 fuel unit.cu_context fn [] G1 tn1 t` by
+  `!fuel. ptr_safe_run F D 0 fuel unit.cu_context fn [] G1 tn1 t` by metis_tac[] >>
+  `!fuel. ptr_safe_blocks F D 0 fuel unit.cu_context fn [] G1 tn1 t` by
     (irule ptr_safe_blocks_from_phi_free_run >> simp[] >>
      `cs_extends opened st` by metis_tac[compile_entry_checks_ci_mono,ci_mono_def,pairTheory.SND] >>
      drule_all fn_has_code_start >> disch_then (qx_choose_then `bb` strip_assume_tac) >>

@@ -12,7 +12,7 @@ Theorem emitted_direct_word_store_checked:
   eval_operand v s = SOME w /\ op_taint tn v = {} /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
   ?t tn'. run_inst_seq (emitted_insts sa sb) s = OK t /\
-    (!k. inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb)
+    (!k. inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb)
       (s with vs_inst_idx := k) G tn') /\
     t = mstore (w2n a) w s /\ tn'.t_var = tn.t_var /\
     tn'.t_stor = tn.t_stor /\ tn'.t_trans = tn.t_trans /\
@@ -59,7 +59,7 @@ Theorem clean_input_prefix_extend:
   sa.cs_next_var <= sb.cs_next_var /\
   EVERY (\i. ~is_terminator i.inst_opcode) code /\
   run_inst_seq code s = OK u /\
-  (!k. inst_seq_ptr D 0 ctx fn PG G tn code
+  (!k. inst_seq_ptr F D 0 ctx fn PG G tn code
     (s with vs_inst_idx := k) Gu tnu) /\
   ptr_covers Gu tnu bufroot u capacity /\ lookup_var bufroot u = SOME b /\
   off + 32 <= capacity /\ w2n b + capacity < dimword(:256) /\
@@ -75,7 +75,7 @@ Theorem clean_input_prefix_extend:
     op_taint tnu (Var p) = op_taint tn (Var p)) ==>
   ?t Gt tnt.
     run_inst_seq (code ++ emitted_insts sb sc) s = OK t /\
-    (!k. inst_seq_ptr D 0 ctx fn PG G tn (code ++ emitted_insts sb sc)
+    (!k. inst_seq_ptr F D 0 ctx fn PG G tn (code ++ emitted_insts sb sc)
       (s with vs_inst_idx := k) Gt tnt) /\
     ptr_covers Gt tnt bufroot t capacity /\ lookup_var bufroot t = SOME b /\
     (!i. ~(w2n b <= i /\ i < w2n b + (off+32)) ==>
@@ -176,7 +176,7 @@ Theorem recovery_input_staging_checked:
   ?t G' tn'.
     run_inst_seq (emitted_insts sa sb ++ emitted_insts sb sc ++
       emitted_insts sc sd ++ emitted_insts sd se) s = OK t /\
-    (!k. inst_seq_ptr D 0 ctx fn PG G tn
+    (!k. inst_seq_ptr F D 0 ctx fn PG G tn
       (emitted_insts sa sb ++ emitted_insts sb sc ++
        emitted_insts sc sd ++ emitted_insts sd se)
       (s with vs_inst_idx := k) G' tn') /\

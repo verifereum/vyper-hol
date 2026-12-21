@@ -90,7 +90,7 @@ Resume grouped_selected_default_value_rejection[reject]:
      qpat_assum `MEM (prefix,k) _` mp_tac >>
      POP_ASSUM_LIST (K ALL_TAC) >>
      simp[abi_entries_member, LENGTH_TAKE_EQ] >> decide_tac) >>
-  `!D explicit. gas_origin_ptr_path (D,0,explicit,unit.cu_context,fn,[])
+  `!D explicit. gas_origin_ptr_path F (D,0,explicit,unit.cu_context,fn,[])
     (vs with <|vs_prev_bb := NONE; vs_current_bb := "__entry"; vs_inst_idx := 0|>,
      FEMPTY,entry_taint) [] (OK hit,Gh,tnh)` by
     (rpt gen_tac >>

@@ -325,7 +325,7 @@ QED
 
 Theorem make_ssa_order_frame_reachable_while:
   !Q vs C' stk' PG G' tn' fn' i' t.
-    frame_reachable_while Q vs C' stk' PG G' tn' fn' i' t ==>
+    frame_reachable_while F Q vs C' stk' PG G' tn' fn' i' t ==>
     !C. C' = ordered_ctx C /\ EVERY (\f. wf_function f /\ fn_inst_wf f /\ wf_ssa f) C.ctx_functions /\
     (!G tn f i s. active_inst f i s /\ is_param_opcode i.inst_opcode ==> Q G tn f i s) /\
     (!PG G tn f i s t ps.
@@ -335,7 +335,7 @@ Theorem make_ssa_order_frame_reachable_while:
       Q (make_ssa_param_provenance ps PG G) (make_ssa_param_taint ps tn) (ordered_fn f) i t ==>
       Q G tn f i s) ==>
     ?stk G tn fn i s ps.
-      frame_reachable_while Q vs C stk PG G tn fn i s /\ MEM fn C.ctx_functions /\
+      frame_reachable_while F Q vs C stk PG G tn fn i s /\ MEM fn C.ctx_functions /\
       fn' = ordered_fn fn /\ make_ssa_order_cut fn s t ps /\
       G' = make_ssa_param_provenance ps PG G /\ tn' = make_ssa_param_taint ps tn /\
       LIST_REL (make_ssa_order_suspended C) stk stk'
@@ -380,7 +380,8 @@ Resume make_ssa_order_frame_reachable_while[next]:
     (qx_choosel_then [`v`, `k`] strip_assume_tac)) >>
   qexistsl [`stkS`, `step_prov PG G0 inst v`, `step_taint inst u v tn0`,
             `fnS`, `k`, `v with vs_inst_idx := SUC u.vs_inst_idx`, `rest`] >>
-  simp[] >> irule frame_reachable_while_next >> simp[] >> metis_tac[]
+  simp[] >> irule (SIMP_RULE (srw_ss()) [] (Q.SPEC `F` frame_reachable_while_next)) >>
+  simp[] >> metis_tac[]
 QED
 
 Resume make_ssa_order_frame_reachable_while[block]:
@@ -432,7 +433,7 @@ Resume make_ssa_order_frame_reachable_while[call]:
             `calleeS`, `k`, `s1`, `[]`] >>
   simp[make_ssa_order_suspended_def, Abbr `frm`] >>
   conj_tac
-  >- (irule frame_reachable_while_call >> simp[] >> metis_tac[]) >>
+  >- (irule (SRULE [callee_entry_taint_false] (Q.SPEC `F` frame_reachable_while_call)) >> simp[] >> metis_tac[]) >>
   fs[taint_component_equality] >> qexists_tac `rest` >> simp[] >> metis_tac[]
 QED
 
@@ -460,7 +461,7 @@ Resume make_ssa_order_frame_reachable_while[ret]:
   rename1 `LIST_REL (make_ssa_order_suspended C) stk0 _` >>
   rename1 `make_ssa_order_cut fS.cf_fn _ _ pending` >>
   rename1 `step_inst fuel C rinst u = IntRet ret eS` >>
-  `frame_reachable_while Q vs C stk0 fS.cf_params
+  `frame_reachable_while F Q vs C stk0 fS.cf_params
      (DRESTRICT fS.cf_prov (COMPL (set fS.cf_inst.inst_outputs)))
      (tn0 with t_var := DRESTRICT fS.cf_tvar (COMPL (set fS.cf_inst.inst_outputs)))
      fS.cf_fn k (v with vs_inst_idx := SUC fS.cf_state.vs_inst_idx)` by
@@ -478,10 +479,10 @@ Finalise make_ssa_order_frame_reachable_while
 
 Theorem make_ssa_order_frame_reachable:
   !vs C' stk' PG G' tn' fn' i' t.
-    frame_reachable vs C' stk' PG G' tn' fn' i' t ==>
+    frame_reachable F vs C' stk' PG G' tn' fn' i' t ==>
     !C. C' = ordered_ctx C /\ EVERY (\f. wf_function f /\ fn_inst_wf f /\ wf_ssa f) C.ctx_functions ==>
     ?stk G tn fn i s ps.
-      frame_reachable vs C stk PG G tn fn i s /\ MEM fn C.ctx_functions /\
+      frame_reachable F vs C stk PG G tn fn i s /\ MEM fn C.ctx_functions /\
       fn' = ordered_fn fn /\ make_ssa_order_cut fn s t ps /\
       G' = make_ssa_param_provenance ps PG G /\ tn' = make_ssa_param_taint ps tn /\
       LIST_REL (make_ssa_order_suspended C) stk stk'
@@ -549,11 +550,11 @@ Proof
 QED
 
 Theorem make_ssa_order_frame_observe:
-  frame_reachable vs (ordered_ctx C) stk' PG G' tn' fn' i t /\
+  frame_reachable F vs (ordered_ctx C) stk' PG G' tn' fn' i t /\
   EVERY (\f. wf_function f /\ fn_inst_wf f /\ wf_ssa f) C.ctx_functions /\
   ~is_param_opcode i.inst_opcode ==>
   ?stk G tn fn s pending.
-    frame_reachable vs C stk PG G tn fn i s /\ MEM fn C.ctx_functions /\
+    frame_reachable F vs C stk PG G tn fn i s /\ MEM fn C.ctx_functions /\
     fn' = ordered_fn fn /\ make_ssa_order_cut fn s t pending /\
     G' = make_ssa_param_provenance pending PG G /\ tn' = make_ssa_param_taint pending tn /\
     (!p x. MEM p pending /\ MEM x p.inst_outputs ==>

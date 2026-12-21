@@ -27,7 +27,7 @@ Theorem ptr_dalloca_paired_frame_block_static:
   o1_ctx_shape C /\ (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs) /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   EVERY pre_fmp_syntax_ok C.ctx_functions /\
-  mem_inv raw_mem_ok C vs /\ fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
+  mem_inv raw_mem_ok C vs /\ fixed_region_reserved lo C /\ ptr_discipline F lo C vs /\
   EVERY ssa_form C.ctx_functions /\ ctx_inst_ids_distinct C /\
   callee_first names C.ctx_functions /\ EVERY all_reachable C.ctx_functions /\
   EVERY fn_defs_reach_uses C.ctx_functions /\
@@ -36,7 +36,7 @@ Theorem ptr_dalloca_paired_frame_block_static:
   EVERY (\n. ~in_revert_forward (EL n h).po_fn (EL n h).po_state) done /\
   EVERY (\n. ~decode_stop (EL n h).po_prov (EL n h).po_taint
                          (EL n h).po_fn (EL n h).po_state) done /\
-  frame_reachable_while (\G tn f inst s. ~decode_stop G tn f s)
+  frame_reachable_while F (\G tn f inst s. ~decode_stop G tn f s)
     vs C a.po_stack a.po_params a.po_prov a.po_taint a.po_fn a.po_inst a.po_state /\
   ~decode_stop a.po_prov a.po_taint a.po_fn a.po_state /\
   at.po_inst = concretize_inst_with_positions (lp a.po_fn) a.po_inst ==>
@@ -65,7 +65,7 @@ Proof
   `ptr_observation_reachable vs C a` by
     (qpat_assum `ptr_chrono_history vs C h a`
        (mp_tac o MATCH_MP ptr_chrono_history_reachable) >> simp[]) >>
-  `frame_reachable vs C a.po_stack a.po_params a.po_prov a.po_taint
+  `frame_reachable F vs C a.po_stack a.po_params a.po_prov a.po_taint
     a.po_fn a.po_inst a.po_state` by fs[ptr_observation_reachable_def] >>
   `MEM a.po_fn C.ctx_functions` by
     (drule ptrSafeRunTheory.frame_reachable_functions_member >> simp[]) >>
@@ -95,13 +95,13 @@ Proof
          op_taint_def]) >>
   `at.po_inst = a.po_inst` by
     simp[concretize_positions_unchanged] >>
-  qpat_assum `ptr_discipline lo C vs` mp_tac >>
+  qpat_assum `ptr_discipline F lo C vs` mp_tac >>
   pure_rewrite_tac[ptr_discipline_def] >> strip_tac >>
   `EVERY (fn_ptr_ok P) C.ctx_functions` by fs[EVERY_MEM] >>
   `fn_ptr_ok P a.po_fn` by fs[EVERY_MEM] >>
   `access_ok lo a.po_prov a.po_fn a.po_inst a.po_state /\
    taint_ok a.po_fn a.po_taint a.po_inst a.po_state` by
-    (qpat_assum `!stk PG G tn fn inst s. frame_reachable_while _ _ _ _ _ _ _ _ _ _ ==> _`
+    (qpat_assum `!stk PG G tn fn inst s. frame_reachable_while F _ _ _ _ _ _ _ _ _ _ ==> _`
        (drule_then strip_assume_tac) >> fs[ptr_state_ok_def]) >>
   drule_all ptr_frame_current_static >> strip_tac >>
   `FDOM a.po_prov SUBSET fn_pv P a.po_fn` by
@@ -380,10 +380,10 @@ Resume ptr_dalloca_paired_frame_block_static[window_history]:
        (drule_all ptr_chrono_step_reachable >> simp[]) >>
      fs[ptr_observation_reachable_def] >>
      `MEM next_obs.po_fn ctx.ctx_functions` by
-       (qpat_assum `frame_reachable vs0 ctx next_obs.po_stack _ _ _ _ _ _`
+       (qpat_assum `frame_reachable F vs0 ctx next_obs.po_stack _ _ _ _ _ _`
           (assume_tac o MATCH_MP ptrSafeRunTheory.frame_reachable_functions_member) >> simp[]) >>
      `ALL_DISTINCT (fn_labels next_obs.po_fn)` by fs[EVERY_MEM,wf_function_def] >>
-     qpat_assum `frame_reachable vs0 ctx prev_obs.po_stack _ _ _ _ _ _`
+     qpat_assum `frame_reachable F vs0 ctx prev_obs.po_stack _ _ _ _ _ _`
        (strip_assume_tac o MATCH_MP ptr_owner_frame_active) >>
      drule_all ptr_chrono_forward_window_predecessor >> strip_tac >>
      Cases_on `prev_obs.po_state.vs_inst_idx = i`
@@ -420,7 +420,7 @@ Theorem ptr_dalloca_paired_frame_ptr_static:
   o1_ctx_shape C /\ (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs) /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   EVERY pre_fmp_syntax_ok C.ctx_functions /\
-  mem_inv raw_mem_ok C vs /\ fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
+  mem_inv raw_mem_ok C vs /\ fixed_region_reserved lo C /\ ptr_discipline F lo C vs /\
   EVERY ssa_form C.ctx_functions /\ ctx_inst_ids_distinct C /\
   callee_first names C.ctx_functions /\ EVERY all_reachable C.ctx_functions /\
   EVERY fn_defs_reach_uses C.ctx_functions /\
@@ -429,7 +429,7 @@ Theorem ptr_dalloca_paired_frame_ptr_static:
   EVERY (\n. ~in_revert_forward (EL n h).po_fn (EL n h).po_state) done /\
   EVERY (\n. ~decode_stop (EL n h).po_prov (EL n h).po_taint
                          (EL n h).po_fn (EL n h).po_state) done /\
-  frame_reachable_while (\G tn f inst s. ~decode_stop G tn f s)
+  frame_reachable_while F (\G tn f inst s. ~decode_stop G tn f s)
     vs C a.po_stack a.po_params a.po_prov a.po_taint a.po_fn a.po_inst a.po_state /\
   ~decode_stop a.po_prov a.po_taint a.po_fn a.po_state /\
   at.po_inst = concretize_inst_with_positions (lp a.po_fn) a.po_inst ==>

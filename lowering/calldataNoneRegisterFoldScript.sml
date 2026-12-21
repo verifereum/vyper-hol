@@ -56,11 +56,11 @@ Theorem none_registration_suffix_reject:
     4+ofs+tv_abi_size tv <= LENGTH cd /\ 4+ofs+tv_abi_size tv < dimword (:256) /\
     s.vs_call_ctx.cc_calldata = cd /\ R st s G tn ==>
       (?z H u. z.vs_returndata = [] /\
-        !D explicit. gas_origin_ptr_path (D,0,explicit,ctx,fn,[])
+        !D explicit. gas_origin_ptr_path F (D,0,explicit,ctx,fn,[])
           (s,G,tn) [] (Abort Revert_abort z,H,u)) \/
       (?v H u. IS_SOME (calldata_decode_args cd [tv] ofs) /\
         v.vs_call_ctx.cc_calldata = cd /\ R st1 v H u /\
-        !D explicit. gas_origin_ptr_path (D,0,explicit,ctx,fn,[])
+        !D explicit. gas_origin_ptr_path F (D,0,explicit,ctx,fn,[])
           (s,G,tn) [] (OK v,H,u))) ==>
   !args tvs ce st cef last ofs s G tn.
     ALL_DISTINCT (MAP FST args) /\
@@ -76,7 +76,7 @@ Theorem none_registration_suffix_reject:
     calldata_decode_args cd tvs ofs = NONE /\
     s.vs_call_ctx.cc_calldata = cd /\ R st s G tn ==>
   ?z H u. z.vs_returndata = [] /\
-    !D explicit. gas_origin_ptr_path (D,0,explicit,ctx,fn,[])
+    !D explicit. gas_origin_ptr_path F (D,0,explicit,ctx,fn,[])
       (s,G,tn) [] (Abort Revert_abort z,H,u)
 Proof
   disch_then (mk_asm "step") >> Induct

@@ -37,8 +37,8 @@ Proof
 QED
 
 Theorem ld_runner_enters_before_decode:
-  enters_block fn s s1 /\ frame_reachable vs C stk PG G tn fn i s1 ==>
-  frame_reachable_while (\G tn fn i s. ~decode_stop G tn fn s)
+  enters_block fn s s1 /\ frame_reachable F vs C stk PG G tn fn i s1 ==>
+  frame_reachable_while F (\G tn fn i s. ~decode_stop G tn fn s)
     vs C stk PG G tn fn i s1
 Proof
   simp[enters_block_def] >> strip_tac >>
@@ -56,8 +56,8 @@ Theorem ld_runner_invoke_before_decode:
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
   get_instruction bb s.vs_inst_idx = SOME i /\ i.inst_opcode = INVOKE /\
   step_inst fuel C i s = OK v /\
-  frame_reachable vs C stk PG G tn fn next (v with vs_inst_idx := SUC s.vs_inst_idx) ==>
-  frame_reachable_while (\G tn fn i s. ~decode_stop G tn fn s)
+  frame_reachable F vs C stk PG G tn fn next (v with vs_inst_idx := SUC s.vs_inst_idx) ==>
+  frame_reachable_while F (\G tn fn i s. ~decode_stop G tn fn s)
     vs C stk PG G tn fn next (v with vs_inst_idx := SUC s.vs_inst_idx)
 Proof
   strip_tac >>

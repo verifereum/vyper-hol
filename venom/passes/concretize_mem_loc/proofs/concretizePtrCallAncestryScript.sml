@@ -24,7 +24,7 @@ QED
 
 Theorem ptr_frame_call_ancestry:
   !vs0 ctx stk PG G tn fn inst s.
-    frame_reachable vs0 ctx stk PG G tn fn inst s ==>
+    frame_reachable F vs0 ctx stk PG G tn fn inst s ==>
     ptr_call_ancestry PG stk
 Proof
   ho_match_mp_tac frame_reachable_ind >>
@@ -60,7 +60,7 @@ Proof
 QED
 
 Theorem ptr_frame_no_entry_import:
-  frame_reachable vs0 ctx [] PG G tn fn inst s ==> ~MEM (SOME site) PG
+  frame_reachable F vs0 ctx [] PG G tn fn inst s ==> ~MEM (SOME site) PG
 Proof
   metis_tac[ptr_frame_call_ancestry, ptr_call_ancestry_empty]
 QED

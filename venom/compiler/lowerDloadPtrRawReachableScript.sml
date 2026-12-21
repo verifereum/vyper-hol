@@ -316,7 +316,7 @@ QED
 
 Theorem frame_reachable_raw_certificate_labels:
   !vs ctx stk PG G tn fn inst s.
-  frame_reachable vs ctx stk PG G tn fn inst s ==>
+  frame_reachable F vs ctx stk PG G tn fn inst s ==>
   EVERY (\g. ALL_DISTINCT (fn_labels g)) ctx.ctx_functions ==>
   MEM fn ctx.ctx_functions /\ raw_reachable vs ctx fn inst s /\
   frame_stack_prefix vs ctx stk fn s
@@ -344,7 +344,7 @@ QED
 
 Theorem frame_reachable_raw_certificate:
   !vs ctx stk PG G tn fn inst s.
-  frame_reachable vs ctx stk PG G tn fn inst s ==>
+  frame_reachable F vs ctx stk PG G tn fn inst s ==>
   o1_ctx_shape ctx ==>
   MEM fn ctx.ctx_functions /\ raw_reachable vs ctx fn inst s /\
   frame_stack_prefix vs ctx stk fn s
@@ -355,7 +355,7 @@ Proof
 QED
 
 Theorem frame_reachable_raw:
-  o1_ctx_shape ctx /\ frame_reachable vs ctx stk PG G tn fn inst s ==>
+  o1_ctx_shape ctx /\ frame_reachable F vs ctx stk PG G tn fn inst s ==>
   raw_reachable vs ctx fn inst s
 Proof
   metis_tac[frame_reachable_raw_certificate]

@@ -50,7 +50,7 @@ val frame = ``\anchor s (G:string |-> num # num) tn t Gf tnf.
 
 val owned_decoder_post = ``\live protected start finish s G tn.
   ?r G' tn'.
-    (!H. V H ==> gas_origin_ptr_path
+    (!H. V H ==> gas_origin_ptr_path F
       (DF H,lo,explicit,ctx,fn,PG) (s,G,tn) [] (r,G',tn')) /\
     ((?t. r = OK t /\ ~t.vs_halted /\
        t.vs_current_bb = finish.cs_current_bb /\
@@ -286,10 +286,10 @@ val body_statement = snd (dest_abs ``\(s:venom_state).
   s.vs_current_bb = loop_body.cs_current_bb /\
   s.vs_inst_idx = LENGTH loop_body.cs_current_insts ==>
   (?t Gf tnf. !H. V H ==>
-     gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG)
+     gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG)
        (s,G,tn) [] (Abort Revert_abort t,Gf,tnf)) \/
   (?t Gf tnf.
-    (!H. V H ==> gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG)
+    (!H. V H ==> gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG)
       (s,G,tn) [] (OK t,Gf,tnf)) /\
     ~t.vs_halted /\ t.vs_current_bb = hdr /\ t.vs_inst_idx = 0 /\
     (^loop_resource) anchor (SUC j) t Gf tnf /\

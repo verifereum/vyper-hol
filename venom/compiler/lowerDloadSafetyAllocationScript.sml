@@ -176,10 +176,10 @@ Proof
      irule ld_dyn_agree_unwritten >> simp[PULL_EXISTS] >>
      qexists_tac `f.lf_tgt` >>
      gvs[update_var_def, source_memory_write_ranges_def]) >>
-  `frame_reachable vs0 C stk PG (step_prov PG G inst ss)
+  `frame_reachable F vs0 C stk PG (step_prov PG G inst ss)
      (step_taint inst f.lf_src ss tn) f.lf_fn next
      (ss with vs_inst_idx := SUC f.lf_src.vs_inst_idx)` by
-    (irule frame_reachable_next >> drule ld_sync_source >>
+    (irule (SIMP_RULE (srw_ss()) [] (Q.SPEC `F` frame_reachable_next)) >> drule ld_sync_source >>
      simp[is_terminator_def] >> metis_tac[]) >>
   qpat_assum `ld_vars P A (f with <|lf_src := ss; lf_tgt := ts; lf_H := _; lf_tv := _|>)`
     (assume_tac o MATCH_MP
@@ -624,7 +624,7 @@ Theorem ld_sync_fresh_alloca_update:
   sn = ss with vs_inst_idx := SUC s.vs_inst_idx /\
   tt = ts with vs_inst_idx := SUC p /\
   g = f with <|lf_src := sn; lf_tgt := tt; lf_H := H'; lf_tv := tn'.t_var|> /\
-  frame_reachable vs0 C stk PG G' tn' fn next sn /\ active_inst fn next sn /\
+  frame_reachable F vs0 C stk PG G' tn' fn next sn /\ active_inst fn next sn /\
   ld_ghost_ok (dyn_floor C vs0) A' H' G' /\ ld_vars P A' g /\
   ld_memory lo A' tn' sn tt /\ ld_nonghost tn' sn tt /\
   ld_dyn_agree (dyn_floor C vs0) tn'.t_mem sn.vs_memory tt.vs_memory /\
@@ -663,7 +663,7 @@ Proof
 QED
 
 Theorem ld_fresh_alloca_advance:
-  o1_ctx_shape C /\ ptr_discipline lo C vs0 /\
+  o1_ctx_shape C /\ ptr_discipline F lo C vs0 /\
   ld_sync lo P C vs0 stk PG G tn fn inst s t A (f::fs) N /\
   ld_global lo A (f::fs) /\ ir_supply_covers_fn f.lf_supply fn /\
   inst.inst_opcode = ALLOCA /\ inst.inst_outputs = [out] /\
@@ -712,10 +712,10 @@ Proof
   qpat_x_assum `f.lf_fn = fn` (SUBST_ALL_TAC o SYM) >>
   drule_all ld_fresh_alloca_effect >>
   disch_then (qspecl_then [`fuel`,`PG`,`C'`,`C`] strip_assume_tac) >>
-  `frame_reachable vs0 C stk PG (step_prov PG G inst ss)
+  `frame_reachable F vs0 C stk PG (step_prov PG G inst ss)
      (step_taint inst f.lf_src ss tn) f.lf_fn next sn` by
     (qpat_assum `sn = _` SUBST1_TAC >>
-     irule frame_reachable_next >> drule ld_sync_source >> strip_tac >>
+     irule (SIMP_RULE (srw_ss()) [] (Q.SPEC `F` frame_reachable_next)) >> drule ld_sync_source >> strip_tac >>
      gvs[is_terminator_def] >> qexists_tac `fuel` >> simp[]) >>
   `ld_vars P A' g` by
     (gvs[ld_vars_def] >> first_x_assum ACCEPT_TAC) >>
@@ -824,7 +824,7 @@ Proof
 QED
 
 Theorem ld_fresh_alloca_endpoint:
-  o1_ctx_shape C /\ ptr_discipline lo C vs0 /\
+  o1_ctx_shape C /\ ptr_discipline F lo C vs0 /\
   ld_sync lo P C vs0 stk PG G tn fn inst s t A (f::fs) N /\
   ld_global lo A (f::fs) /\ ir_supply_covers_fn f.lf_supply fn /\
   inst.inst_opcode = ALLOCA /\ inst.inst_outputs = [out] /\

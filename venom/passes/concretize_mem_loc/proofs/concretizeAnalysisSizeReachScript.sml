@@ -6,7 +6,7 @@ Ancestors venomWfProps
 
 Theorem frame_source_sizes_invariant:
   !vs0 ctx stk PG G tn fn inst s.
-  frame_reachable vs0 ctx stk PG G tn fn inst s ==>
+  frame_reachable F vs0 ctx stk PG G tn fn inst s ==>
   EVERY (\f. fn_inst_wf f /\ fn_inst_ids_distinct f) ctx.ctx_functions /\
   (!name entry. ctx.ctx_entry = SOME name /\
     lookup_function name ctx.ctx_functions = SOME entry ==>
@@ -78,7 +78,7 @@ Theorem frame_source_sizes_current:
   (!name entry. ctx.ctx_entry = SOME name /\
     lookup_function name ctx.ctx_functions = SOME entry ==>
     cache_sizes_ok (source_alloca_sizes entry) vs0) /\
-  frame_reachable vs0 ctx stk PG G tn fn inst s ==>
+  frame_reachable F vs0 ctx stk PG G tn fn inst s ==>
   cache_sizes_ok (source_alloca_sizes fn) s
 Proof
   metis_tac[frame_source_sizes_invariant]
@@ -89,7 +89,7 @@ Theorem frame_source_sizes_saved:
   (!name entry. ctx.ctx_entry = SOME name /\
     lookup_function name ctx.ctx_functions = SOME entry ==>
     cache_sizes_ok (source_alloca_sizes entry) vs0) /\
-  frame_reachable vs0 ctx stk PG G tn fn inst s /\ MEM f stk ==>
+  frame_reachable F vs0 ctx stk PG G tn fn inst s /\ MEM f stk ==>
   cache_sizes_ok (source_alloca_sizes f.cf_fn) f.cf_state
 Proof
   strip_tac >> drule frame_source_sizes_invariant >>
@@ -101,7 +101,7 @@ Theorem frame_source_sizes_lookup:
   (!name entry. ctx.ctx_entry = SOME name /\
     lookup_function name ctx.ctx_functions = SOME entry ==>
     cache_sizes_ok (source_alloca_sizes entry) vs0) /\
-  frame_reachable vs0 ctx stk PG G tn fn inst s /\
+  frame_reachable F vs0 ctx stk PG G tn fn inst s /\
   FLOOKUP s.vs_allocas aid = SOME (b,sz) ==>
   FLOOKUP (source_alloca_sizes fn) aid = SOME sz
 Proof
@@ -111,7 +111,7 @@ QED
 Theorem frame_source_sizes_empty_initial:
   EVERY (\f. fn_inst_wf f /\ fn_inst_ids_distinct f) ctx.ctx_functions /\
   vs0.vs_allocas = FEMPTY /\
-  frame_reachable vs0 ctx stk PG G tn fn inst s ==>
+  frame_reachable F vs0 ctx stk PG G tn fn inst s ==>
   cache_sizes_ok (source_alloca_sizes fn) s /\
   EVERY (\f. cache_sizes_ok (source_alloca_sizes f.cf_fn) f.cf_state) stk
 Proof

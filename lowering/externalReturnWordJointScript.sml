@@ -31,7 +31,7 @@ Theorem compile_external_return_word_joint:
     ss.vs_pending_deletions = s.vs_pending_deletions /\
     (ctx_has_dalloca ctx ==> allocas_below_fmp ss) /\
     !D. stor_taint_ok_at D tn s ==>
-      gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+      gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
         (s,G,tn) [] (Halt ss,G',tn')
 Proof
   strip_tac >>
@@ -108,14 +108,14 @@ Proof
      asm_rewrite_tac[]) >>
   qexistsl_tac [`ss`, `G2`, `tn2`] >>
   `(!D. stor_taint_ok_at D tn s ==>
-      gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+      gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
         (s,G,tn) [] (Halt ss,G2,tn2))` suffices_by suspend "world" >>
   gen_tac >> strip_tac >>
-  `gas_origin_ptr_edge (D,lo,explicit,ctx,func,PG)
+  `gas_origin_ptr_edge F (D,lo,explicit,ctx,func,PG)
      (s,G,tn) [] (OK s1,G1,tn1)` by suspend "allocation_edge" >>
-  `gas_origin_ptr_edge (D,lo,explicit,ctx,func,PG)
+  `gas_origin_ptr_edge F (D,lo,explicit,ctx,func,PG)
      (s1,G1,tn1) [] (OK s2,G2,tn2)` by suspend "store_edge" >>
-  `gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+  `gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
      (s2,G2,tn2) [] (Halt ss,G2,tn2)` by suspend "return_path" >>
   metis_tac[gas_origin_ptr_path_rules, listTheory.APPEND,
             fragExecTheory.exit_result_def]
@@ -317,7 +317,7 @@ Theorem compile_external_return_word_unlock_joint:
     (ctx_has_dalloca ctx ==> allocas_below_fmp ss) /\
     !H.
       dead_lo_ok H (DF H) lo cenv cx /\ stor_taint_ok_at (DF H) tn s ==>
-      gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG)
+      gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG)
         (s,G,tn) [] (Halt ss,G',tn')
 Proof
   strip_tac >>
@@ -389,7 +389,7 @@ Proof
   gen_tac >> strip_tac >>
   `stor_taint_ok_at (DF H) tn' u` by
     (irule optional_transient_unlock_stor_taint >> metis_tac[]) >>
-  qpat_assum `!D explicit. gas_origin_ptr_path _ (s,G,tn) _ _`
+  qpat_assum `!D explicit. gas_origin_ptr_path F _ (s,G,tn) _ _`
     (qspecl_then [`DF H`,`explicit`]
       (mp_tac o MATCH_MP gas_origin_ptr_path_append)) >>
   disch_then (qspecl_then [`u`,`G`,`tn'`,`[]`,`Halt ss`,`G1`,`tn1`]

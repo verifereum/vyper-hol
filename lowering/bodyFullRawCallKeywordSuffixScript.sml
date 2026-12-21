@@ -92,9 +92,9 @@ Theorem raw_call_forced_data_kwargs_full_from_action_kept:
     EVERY (\x. op_taint tnK x = {}) xs /\
     t4.vs_memory = tD.vs_memory /\ tn4.t_mem = tnD.t_mem /\
     ctor_immutable_kept lo (FLAT (MAP (expr_accesses cenv.ce_modules) kws)) cenv cx t4 tn4 tk tnK ==>
-    gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+    gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       cenv.ce_modules cx st0 (next kvs) (esK,tk,GK,tnK) Q R) ==>
-  gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
     cenv.ce_modules cx st0 (bind (eval_exprs cx kws) next) (esD,tD,GD,tnD) Q R
 Proof
   strip_tac >>
@@ -225,7 +225,7 @@ Resume raw_call_forced_data_kwargs_full_from_action_kept[keywords]:
      `esD`,`st0`,`s4`,`s5`,`h4`,`h5`,`xs`,`t4`,`G4`,`tn4`] mp_tac
     lower_word_args_by_type_sim_full_kept >>
   (impl_tac >- (rpt conj_tac >> asm_rewrite_tac[] >> simp[])) >> strip_tac >>
-  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ kwQ kwR` >>
+  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods F _ _ _ _ _ _ kwQ kwR` >>
   irule gas_outcome_full_mods_bind_all >> rpt conj_tac
   >~ [`gas_marked_exec _ _ _ _ _ _ _ _`]
   >- (POP_ASSUM_LIST (K all_tac) >> rpt strip_tac >>
@@ -240,7 +240,7 @@ Resume raw_call_forced_data_kwargs_full_from_action_kept[keywords]:
   qexists_tac `\H rr ee G tn t. kwQ H rr ee G tn t /\ ~t.vs_halted /\ ee.gas_obs = []` >>
   reverse conj_tac
   >- (irule gas_outcome_full_mods_post_source >>
-      qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ kwQ kwR` (irule_at Any) >>
+      qpat_assum `gas_outcome_full_mods F _ _ _ _ _ _ kwQ kwR` (irule_at Any) >>
       simp[Abbr `kwR`,NoAsms] >>
       qpat_assum `!H exc ee gt r. _ ==> R H _ _ _ _` mp_tac >>
       POP_ASSUM_LIST (K all_tac) >> rpt strip_tac >>
@@ -266,7 +266,7 @@ Resume raw_call_forced_data_kwargs_full_from_action_kept[keywords]:
      simp[exprSimPrecompilesTheory.typed_args_post_def,NoAsms]) >>
   disj1_tac >> qexists_tac `kvs` >> simp[] >>
   qpat_assum `!b x l p base extent t4 G4 tn4 marks kvs esK tk GK tnK.
-    _ ==> gas_outcome_full_mods _ _ _ _ _ _ _ _` irule >>
+    _ ==> gas_outcome_full_mods F _ _ _ _ _ _ _ _` irule >>
   rename1 `FLOOKUP G4 px = SOME (header_base,header_extent)` >>
   reverse (rpt conj_tac)
   >- (qexistsl_tac [`G4`,`b`,`header_base`,`header_extent`,`marks`,`px`,`t4`,`tn4`] >>
@@ -356,9 +356,9 @@ Theorem raw_call_forced_data_kwargs_full_from_action:
     ghost_sites_placed ctx GK tk /\
     t4.vs_alloca_next <= tk.vs_alloca_next /\ ghost_kept_at lo cenv esD s4 G4 tn4 t4 GK tnK /\
     EVERY (\x. op_taint tnK x = {}) xs ==>
-    gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+    gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       cenv.ce_modules cx st0 (next kvs) (esK,tk,GK,tnK) Q R) ==>
-  gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
     cenv.ce_modules cx st0 (bind (eval_exprs cx kws) next) (esD,tD,GD,tnD) Q R
 Proof
   strip_tac >>
@@ -368,7 +368,7 @@ Proof
                   `marks`, `kvs`, `esK`, `tk`, `GK`, `tnK`] >>
       disch_then (map_every assume_tac o CONJUNCTS) >>
       qpat_assum `!b x l p base extent t4 G4 tn4 marks kvs esK tk GK tnK.
-          _ ==> gas_outcome_full_mods _ _ _ _ (next kvs) (esK,tk,GK,tnK) Q R`
+          _ ==> gas_outcome_full_mods F _ _ _ _ (next kvs) (esK,tk,GK,tnK) Q R`
         (qspecl_then [`b`, `x`, `l`, `p`, `pb`, `extent`, `t4`, `G4`, `tn4`,
                       `marks`, `kvs`, `esK`, `tk`, `GK`, `tnK`] match_mp_tac) >>
       rpt conj_tac >> first_assum ACCEPT_TAC) >>

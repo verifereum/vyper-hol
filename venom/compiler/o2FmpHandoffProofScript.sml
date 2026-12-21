@@ -24,7 +24,7 @@ Theorem fmp_handoff_run_observation[local]:
        (?ri ss G1 tn1.
           ri.inst_opcode = RET /\ stack_gas_variant fr.hfr_stack ss /\
           active_inst fr.hfr_fn ri u /\
-          frame_reachable vr fr.hfr_source ss fr.hfr_params G1 tn1 fr.hfr_fn ri u /\
+          frame_reachable F vr fr.hfr_source ss fr.hfr_params G1 tn1 fr.hfr_fn ri u /\
           ld_memory_agree (fmp_ld_sites fr.hfr_entry_sites)
             (fmp_memory_ceiling fr.hfr_eom fr.hfr_entry_floor) tn1.t_mem u.vs_memory v.vs_memory /\
           ld_shared_agree D u.vs_call_ctx.cc_address tn1
@@ -159,7 +159,7 @@ Theorem fmp_handoff_entry_reach[local]:
   fmp_stretch_entry D X (fmp_src_root vs' fmp gs) vs' fmp eom
     sm lo stk PG G tn p fl g g' ei s t ==>
   !zs. ?ss. stack_gas_variant stk ss /\
-    frame_reachable (fmp_src_root vs' fmp (p ++ zs)) X ss PG G tn g ei
+    frame_reachable F (fmp_src_root vs' fmp (p ++ zs)) X ss PG G tn g ei
       (s with vs_gas_readings := zs)
 Proof
   simp[fmp_stretch_entry_def, fmp_handoff_root_readings]

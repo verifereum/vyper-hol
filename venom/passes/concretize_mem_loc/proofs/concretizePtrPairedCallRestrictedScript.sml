@@ -256,7 +256,7 @@ Resume ptr_paired_invoke_prefix_normalize_restricted[tagged]:
   drule ptr_chrono_history_reachable >> strip_tac >>
   `active_inst a.po_fn a.po_inst a.po_state` by
     (fs[ptr_observation_reachable_def] >>
-     qpat_x_assum `frame_reachable _ _ _ _ _ _ _ _ _` mp_tac >>
+     qpat_x_assum `frame_reachable F _ _ _ _ _ _ _ _ _` mp_tac >>
      simp[Once frame_reachable_cases] >> rpt strip_tac >> gvs[]) >>
   `decode_invoke a.po_inst = SOME (nm,ops)` by
     (gvs[concretize_positions_unchanged]) >>

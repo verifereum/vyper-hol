@@ -58,7 +58,7 @@ Theorem ifexp_arm_conditional_from_step_refs:
     ?v z' Gz tf.
       read_result cx tv ee = (INL v,ee) /\
       (!H. valid_horizon cx st0 H ee.storage_trace ==>
-        gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+        gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
           (z,G,tn) [] (OK z',Gz,tf) /\
         expr_post H ctx func cenv cx (IfExp t c a b) es1 sa sb u ee v op z' /\
         ghost_inv_at (DF H) lo d cenv cx ee Gz tf z') /\
@@ -89,7 +89,7 @@ Theorem ifexp_arm_conditional_from_step_refs:
           type_memory_size rt = 0 \/ w2n w + type_memory_size rt <= z'.vs_alloca_next) /\
       ghost_kept_at lo cenv es1 sa G1 tn1 u Gz tf /\
       ctor_immutable_kept lo [] cenv cx z tn z' tf) /\
-  expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx ty e es1 /\
+  expr_vv_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx ty e es1 /\
   compile_expr cenv ty e sa = (vv,sm) /\
   compile_expr (gas_shadow_env T cenv) ty (gas_shadow_expr e) shadow_sa = (vv,shadow_sm) /\
   gas_shadow_state sa shadow_sa /\ gas_shadow_state sm shadow_sm /\
@@ -123,7 +123,7 @@ Theorem ifexp_arm_conditional_from_step_refs:
     value_has_type rty v /\
     !ptv. evaluate_type (get_tenv cx) (post_value_type cenv e) = SOME ptv ==>
       value_has_type ptv v) ==>
-  gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
     cenv.ce_modules cx st0 (bind (eval_expr cx e) (if expr_type e = t then conditional_result cx
                   else \r. bind (read_result cx r) (\v. return (Value v))))
     (es1,u,G1,tn1)
@@ -167,11 +167,11 @@ Proof
   `gas_admissible (eval_expr cx e) expr_vv_res_ok es1` by
     (Cases_on `expr_type e = t` >> fs[] >>
      metis_tac[ifexp_arm_raw_admissible, ifexp_read_arm_raw_admissible]) >>
-  qpat_x_assum `expr_vv_sim_full _ _ _ _ _ _`
+  qpat_x_assum `expr_vv_sim_full F _ _ _ _ _ _`
     (mp_tac o REWRITE_RULE [expr_vv_sim_full_def]) >>
   disch_then (qspecl_then [`st0`,`sa`,`sm`,`shadow_sa`,`shadow_sm`,`vv`,`u`,`G1`,`tn1`] mp_tac) >>
   (impl_tac >- (rpt conj_tac >> FIRST [first_assum ACCEPT_TAC, simp[]])) >> strip_tac >>
-  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ armQ armR` >>
+  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods F _ _ _ _ _ _ armQ armR` >>
   irule gas_outcome_full_mods_bind_all >> rpt conj_tac
   >~ [`gas_marked_exec _ _ _ _ _ _ _ _`]
   >- (rpt strip_tac >> irule gas_exempt_cert_mods_bind_result >>
@@ -184,7 +184,7 @@ Proof
   qexists `\H res ee G tn z. armQ H res ee G tn z /\ ~z.vs_halted /\ ee.gas_obs = []` >>
   reverse conj_tac
   >- (irule gas_outcome_full_mods_post_source >>
-      qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ armQ armR` (irule_at Any) >>
+      qpat_assum `gas_outcome_full_mods F _ _ _ _ _ _ armQ armR` (irule_at Any) >>
       conj_tac >- simp[] >>
       simp[Abbr `armR`] >> rpt strip_tac >> Cases_on `res` >> fs[expr_exit_def]) >>
   suspend "selected"
@@ -280,7 +280,7 @@ QED
 
 Resume ifexp_arm_conditional_from_step_refs[post]:
   qx_gen_tac `H` >> strip_tac >>
-  qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path _ _ _ _ /\ _`
+  qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path F _ _ _ _ /\ _`
     (qspec_then `H` mp_tac) >> (impl_tac >- first_assum ACCEPT_TAC) >> strip_tac >>
   `ctx_has_dalloca ctx ==> allocas_below_fmp zf` by
     (qpat_assum `expr_post H _ _ _ _ _ _ _ _ _ _ _ _ zf` mp_tac >>

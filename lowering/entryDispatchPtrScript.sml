@@ -8,8 +8,8 @@ Theorem ptr_safe_jump_continuation:
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
   get_instruction bb s.vs_inst_idx = SOME (mk_inst id JMP [Label lbl] []) /\
   allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
-  (!G' tn'. ptr_safe_blocks D lo fuel ctx fn PG G' tn' (jump_to lbl s)) ==>
-  ptr_safe_run D lo fuel ctx fn PG G tn s
+  (!G' tn'. ptr_safe_blocks F D lo fuel ctx fn PG G' tn' (jump_to lbl s)) ==>
+  ptr_safe_run F D lo fuel ctx fn PG G tn s
 Proof
   strip_tac >>
   simp[ptr_safe_run_def, Once ptr_safe_block_def] >>
@@ -30,11 +30,11 @@ Theorem ptr_safe_cond_jump_continuation:
     SOME (mk_inst id JNZ [op; Label yes; Label no] []) /\
   eval_operand op s = SOME v /\ op_taint tn op = {} /\
   allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
-  ptr_safe_blocks D lo fuel ctx fn PG
+  ptr_safe_blocks F D lo fuel ctx fn PG
     (entry_prov fn (jump_to (if v <> 0w then yes else no) s) G)
     (entry_taint_vars fn (jump_to (if v <> 0w then yes else no) s) tn)
     (jump_to (if v <> 0w then yes else no) s) ==>
-  ptr_safe_run D lo fuel ctx fn PG G tn s
+  ptr_safe_run F D lo fuel ctx fn PG G tn s
 Proof
   strip_tac >>
   simp[ptr_safe_run_def, Once ptr_safe_block_def] >>
@@ -59,7 +59,7 @@ Theorem ptr_safe_dispatch_scalar_step:
   step_inst fuel ctx (mk_inst id opc ops outs) s = OK t /\
   t.vs_requests = s.vs_requests /\
   allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
-  ptr_safe_step D lo fuel ctx fn PG G tn (mk_inst id opc ops outs) s
+  ptr_safe_step F D lo fuel ctx fn PG G tn (mk_inst id opc ops outs) s
 Proof
   strip_tac >>
   fs[MEM] >>
@@ -110,10 +110,10 @@ Theorem ptr_safe_run_scalar_continuation:
   step_inst fuel ctx inst s = OK t /\
   ~is_terminator inst.inst_opcode /\ inst.inst_opcode <> INVOKE /\
   t.vs_current_bb = s.vs_current_bb /\
-  ptr_safe_step D lo fuel ctx fn PG G tn inst s /\
-  ptr_safe_run D lo fuel ctx fn PG (step_prov PG G inst t)
+  ptr_safe_step F D lo fuel ctx fn PG G tn inst s /\
+  ptr_safe_run F D lo fuel ctx fn PG (step_prov PG G inst t)
     (step_taint inst s t tn) (t with vs_inst_idx := SUC s.vs_inst_idx) ==>
-  ptr_safe_run D lo fuel ctx fn PG G tn s
+  ptr_safe_run F D lo fuel ctx fn PG G tn s
 Proof
   strip_tac >>
   fs[ptr_safe_run_def] >>
@@ -230,8 +230,8 @@ QED
 Theorem ptr_safe_blocks_from_phi_free_run:
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
   phi_prefix_length bb.bb_instructions = 0 /\ s.vs_inst_idx = 0 /\
-  (!fuel. ptr_safe_run D lo fuel ctx fn PG G tn s) ==>
-  !fuel. ptr_safe_blocks D lo fuel ctx fn PG G tn s
+  (!fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s) ==>
+  !fuel. ptr_safe_blocks F D lo fuel ctx fn PG G tn s
 Proof
   strip_tac >> Cases >> simp[Once ptr_safe_blocks_def] >>
   `eval_phis s bb.bb_instructions = OK s` by
@@ -280,12 +280,12 @@ Theorem compile_selector_checks_ptr_continuation:
       (!tt G' tn' fuel. vars_pc_only ss tt ==>
         case selector_hit m sels of
           SOME lbl => tt.vs_current_bb = lbl /\ tt.vs_inst_idx = 0 ==>
-            ptr_safe_blocks D lo fuel ctx fn PG G' tn' tt
+            ptr_safe_blocks F D lo fuel ctx fn PG G' tn' tt
         | NONE => tt.vs_current_bb = st'.cs_current_bb /\
                   tt.vs_inst_idx = LENGTH st'.cs_current_insts ==>
-            ptr_safe_run D lo fuel ctx fn PG G' tn' tt) ==>
+            ptr_safe_run F D lo fuel ctx fn PG G' tn' tt) ==>
       !G tn fuel. op_taint tn mid = {} ==>
-        ptr_safe_run D lo fuel ctx fn PG G tn ss
+        ptr_safe_run F D lo fuel ctx fn PG G tn ss
 Proof
   Induct
   >- (simp[compile_selector_checks_def, comp_return_def, selector_hit_def] >>
@@ -337,7 +337,7 @@ Resume compile_selector_checks_ptr_continuation[selector_branch]:
   qpat_x_assum `eval_operand mid ss = _` kall_tac >>
   qpat_x_assum `fresh_vars_wrt st ss` kall_tac >>
   qpat_x_assum `tail.cs_next_var = _` kall_tac >>
-  qmatch_goalsub_abbrev_tac `ptr_safe_run D lo fuel ctx fn PG G1 tn1 u` >>
+  qmatch_goalsub_abbrev_tac `ptr_safe_run F D lo fuel ctx fn PG G1 tn1 u` >>
   `op_taint tn1 (Var out) = {}` by
     (simp[Abbr `tn1`] >>
      irule (REWRITE_RULE [mk_inst_def] dispatch_scalar_output_clean) >>
@@ -557,8 +557,8 @@ Theorem compile_selector_dispatch_linear_ptr_continuation:
     vars_pc_only ss tt /\
     tt.vs_current_bb = linear_dispatch_target ss.vs_call_ctx.cc_calldata selectors fallback /\
     tt.vs_inst_idx = 0 ==>
-    ptr_safe_blocks D lo fuel ctx fn PG G' tn' tt) ==>
-  !G tn fuel. ptr_safe_run D lo fuel ctx fn PG G tn ss
+    ptr_safe_blocks F D lo fuel ctx fn PG G' tn' tt) ==>
+  !G tn fuel. ptr_safe_run F D lo fuel ctx fn PG G tn ss
 Proof
   strip_tac >> drule_all compile_selector_dispatch_linear_layout >> strip_tac >>
   qpat_x_assum `compile_selector_dispatch_linear _ _ _ = _` kall_tac >>
@@ -585,7 +585,7 @@ QED
 Resume compile_selector_dispatch_linear_ptr_continuation[dispatch_lt]:
   qpat_x_assum `get_instruction b0 (LENGTH _) = _` kall_tac >>
   qpat_x_assum `step_inst _ _ _ ss = _` kall_tac >>
-  qmatch_goalsub_abbrev_tac `ptr_safe_run D lo fuel ctx fn PG G1 tn1 u1` >>
+  qmatch_goalsub_abbrev_tac `ptr_safe_run F D lo fuel ctx fn PG G1 tn1 u1` >>
   `op_taint tn1 (Var o0) = {}` by
     (simp[Abbr `tn1`] >>
      irule (REWRITE_RULE [mk_inst_def] dispatch_scalar_output_clean) >> simp[]) >>
@@ -621,7 +621,7 @@ QED
 Resume compile_selector_dispatch_linear_ptr_continuation[dispatch_iszero]:
   qpat_x_assum `get_instruction b0 (SUC (LENGTH _)) = _` kall_tac >>
   qpat_x_assum `step_inst _ _ _ u1 = _` kall_tac >>
-  qmatch_goalsub_abbrev_tac `ptr_safe_run D lo fuel ctx fn PG G2 tn2 u2` >>
+  qmatch_goalsub_abbrev_tac `ptr_safe_run F D lo fuel ctx fn PG G2 tn2 u2` >>
   `op_taint tn2 (Var o1) = {}` by
     (simp[Abbr `tn2`] >>
      irule (REWRITE_RULE [mk_inst_def] dispatch_scalar_output_clean) >>
@@ -666,7 +666,7 @@ QED
 Resume compile_selector_dispatch_linear_ptr_continuation[dispatch_branch]:
   qpat_x_assum `get_instruction b0 (SUC (SUC (LENGTH _))) = _` kall_tac >>
   qpat_x_assum `step_inst _ _ _ u2 = _` kall_tac >>
-  qmatch_goalsub_abbrev_tac `ptr_safe_run D lo fuel ctx fn PG G3 tn3 u3` >>
+  qmatch_goalsub_abbrev_tac `ptr_safe_run F D lo fuel ctx fn PG G3 tn3 u3` >>
   `op_taint tn3 (Var o2) = {}` by
     (simp[Abbr `tn3`] >>
      irule (REWRITE_RULE [mk_inst_def] dispatch_scalar_output_clean) >> simp[]) >>
@@ -739,7 +739,7 @@ Resume compile_selector_dispatch_linear_ptr_continuation[dispatch_shift]:
     simp[Abbr `u5`, update_var_def] >> simp[] >>
   qpat_x_assum `get_instruction bd 0 = _` kall_tac >>
   qpat_x_assum `step_inst _ _ _ s4 = _` kall_tac >>
-  qmatch_goalsub_abbrev_tac `ptr_safe_run D lo k ctx fn PG G5 tn5 u5` >>
+  qmatch_goalsub_abbrev_tac `ptr_safe_run F D lo k ctx fn PG G5 tn5 u5` >>
   `op_taint tn5 (Var o3) = {}` by
     (simp[Abbr `tn5`] >>
      irule (REWRITE_RULE [mk_inst_def] dispatch_scalar_output_clean) >>
@@ -784,7 +784,7 @@ Resume compile_selector_dispatch_linear_ptr_continuation[dispatch_checks]:
     simp[Abbr `u6`, update_var_def] >> simp[] >>
   qpat_x_assum `get_instruction bd 1 = _` kall_tac >>
   qpat_x_assum `step_inst _ _ _ u5 = _` kall_tac >>
-  qmatch_goalsub_abbrev_tac `ptr_safe_run D lo k ctx fn PG G6 tn6 u6` >>
+  qmatch_goalsub_abbrev_tac `ptr_safe_run F D lo k ctx fn PG G6 tn6 u6` >>
   `op_taint tn6 (Var o4) = {}` by
     (simp[Abbr `tn6`] >>
      irule (REWRITE_RULE [mk_inst_def] dispatch_scalar_output_clean) >>

@@ -47,7 +47,7 @@ Theorem pop_scalar_binary_transfer:
   op_prov G a = NONE /\ op_prov G b = NONE /\
   op_taint tn a = {} /\ op_taint tn b = {} /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
   ?G' tn'.
-    inst_seq_ptr D 0 ctx fn PG G tn [mk_inst id opc [a;b] [out]] s G' tn' /\
+    inst_seq_ptr F D 0 ctx fn PG G tn [mk_inst id opc [a;b] [out]] s G' tn' /\
     op_prov G' (Var out) = NONE /\ op_taint tn' (Var out) = {} /\
     tn'.t_mem = tn.t_mem /\ tn'.t_stor = tn.t_stor /\
     tn'.t_trans = tn.t_trans /\ tn'.t_imm = tn.t_imm /\

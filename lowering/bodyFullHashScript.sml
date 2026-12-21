@@ -22,9 +22,9 @@ Theorem hash_vv_sim_full:
   !DF lo d ctx shadow_ctx PG func shadow_func cenv cx env ty ann bt e es.
     (bt = Keccak256 \/ bt = Sha256) /\
     expr_body_pre_mods mods cenv cx env (Builtin ann bt [e]) es /\
-    expr_sim_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+    expr_sim_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cenv cx (expr_type e) e es ==>
-    expr_vv_sim_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+    expr_vv_sim_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cenv cx ty (Builtin ann bt [e]) es
 Proof
   metis_tac[keccak_vv_sim_full, sha_vv_sim_full]
@@ -66,10 +66,10 @@ Proof
      irule bodyFullWordNotSourceTheory.expr_body_pre_mods_builtin_arg >>
      qpat_assum `expr_body_pre_mods _ _ _ _ (Builtin _ bt _) _` (irule_at Any) >>
      qpat_assum `bt = Keccak256 \/ bt = Sha256` strip_assume_tac >> gvs[]) >>
-  `expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  `expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
      cenv cx (expr_type e) e st` by
     (irule bodyFullBopOperandEntryTheory.bop_operand_sim_full_mods >> metis_tac[]) >>
-  `expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  `expr_vv_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
      cenv cx result_ty (Builtin (BaseT (BytesT (Fixed 32))) bt [e]) st` by
     (irule hash_vv_sim_full >> metis_tac[]) >>
   reverse conj_tac

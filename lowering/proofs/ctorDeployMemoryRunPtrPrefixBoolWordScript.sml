@@ -21,7 +21,7 @@ QED
 Theorem prefix_shr_ptr_step:
   op_taint tn a = {} /\ allocas_from lo s /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
-  ptr_safe_step D lo fuel ctx fn PG G tn (mk_inst iid SHR [Lit 1w; a] [x]) s
+  ptr_safe_step F D lo fuel ctx fn PG G tn (mk_inst iid SHR [Lit 1w; a] [x]) s
 Proof
   rpt strip_tac >>
   simp[ptr_safe_step_def, ptr_inst_ok_def, access_ok_def,
@@ -36,7 +36,7 @@ Theorem prefix_shr_ghost_step:
   eval_operand a s = SOME w ==>
   let inst = mk_inst iid SHR [Lit 1w; a] [x];
       t = update_var x (word_lsr w 1) s
-  in ghost_step fuel ctx PG G tn inst s =
+  in ghost_step F fuel ctx PG G tn inst s =
     (DRESTRICT G (COMPL {x}), step_taint inst s t tn)
 Proof
   rpt strip_tac >> simp[] >>
@@ -124,12 +124,12 @@ Theorem prefix_boolword_clamp_steps:
     step_inst_base k s2 =
       (if w2n w < 2 then OK s2
        else Abort Revert_abort (revert_state (set_returndata [] s2))) /\
-    ghost_step fuel ctx PG G tn i s = (G1,tn1) /\
-    ghost_step fuel ctx PG G1 tn1 j s1 = (G2,tn2) /\
-    ghost_step fuel ctx PG G2 tn2 k s2 = (G2,tn2) /\
-    ptr_safe_step D lo fuel ctx fn PG G tn i s /\
-    ptr_safe_step D lo fuel ctx fn PG G1 tn1 j s1 /\
-    ptr_safe_step D lo fuel ctx fn PG G2 tn2 k s2 /\
+    ghost_step F fuel ctx PG G tn i s = (G1,tn1) /\
+    ghost_step F fuel ctx PG G1 tn1 j s1 = (G2,tn2) /\
+    ghost_step F fuel ctx PG G2 tn2 k s2 = (G2,tn2) /\
+    ptr_safe_step F D lo fuel ctx fn PG G tn i s /\
+    ptr_safe_step F D lo fuel ctx fn PG G1 tn1 j s1 /\
+    ptr_safe_step F D lo fuel ctx fn PG G2 tn2 k s2 /\
     op_taint tn2 (Var z) = {} /\ allocas_from lo s2
 Proof
   rpt strip_tac >> simp[] >>
@@ -184,9 +184,9 @@ Theorem prefix_boolword_clamp_continuation:
       tn2 = step_taint j t1 s2 tn1
   in
     ((w2n w < 2 ==>
-       ptr_safe_block D lo fuel ctx fn PG G2 tn2 bb
+       ptr_safe_block F D lo fuel ctx fn PG G2 tn2 bb
          (t2 with vs_inst_idx := SUC (SUC (SUC s.vs_inst_idx)))) ==>
-     ptr_safe_block D lo fuel ctx fn PG G tn bb s)
+     ptr_safe_block F D lo fuel ctx fn PG G tn bb s)
 Proof
   rpt strip_tac >> simp[] >>
   qmatch_goalsub_abbrev_tac `step_taint i s s1 tn` >>
@@ -213,18 +213,18 @@ Proof
   `step_inst fuel ctx j t1 = OK s2` by
     (simp[step_inst_non_invoke] >>
      simp[Abbr `j`, Abbr `s2`, emitHelperPropsTheory.step_ISZERO]) >>
-  `ghost_step fuel ctx PG G tn i s = (DRESTRICT G (COMPL {y}),tn1)` by
+  `ghost_step F fuel ctx PG G tn i s = (DRESTRICT G (COMPL {y}),tn1)` by
     (qpat_assum `eval_operand (Var v) s = SOME w`
        (mp_then Any mp_tac prefix_shr_ghost_step) >>
      simp[Abbr `i`, Abbr `s1`, Abbr `tn1`]) >>
-  `ghost_step fuel ctx PG (DRESTRICT G (COMPL {y})) tn1 j t1 =
+  `ghost_step F fuel ctx PG (DRESTRICT G (COMPL {y})) tn1 j t1 =
      (DRESTRICT G (COMPL {y} INTER COMPL {z}),step_taint j t1 s2 tn1)` by
     (simp[Abbr `j`] >> once_rewrite_tac[GSYM DRESTRICT_DRESTRICT] >>
      irule prefix_iszero_ghost_step >>
      simp[Abbr `s2`, emitHelperPropsTheory.step_ISZERO]) >>
-  `ptr_safe_step D lo fuel ctx fn PG G tn i s /\
-   ptr_safe_step D lo fuel ctx fn PG (DRESTRICT G (COMPL {y})) tn1 j t1 /\
-   ptr_safe_step D lo fuel ctx fn PG (DRESTRICT G (COMPL {y} INTER COMPL {z}))
+  `ptr_safe_step F D lo fuel ctx fn PG G tn i s /\
+   ptr_safe_step F D lo fuel ctx fn PG (DRESTRICT G (COMPL {y})) tn1 j t1 /\
+   ptr_safe_step F D lo fuel ctx fn PG (DRESTRICT G (COMPL {y} INTER COMPL {z}))
      (step_taint j t1 s2 tn1) (mk_inst (iid+2) ASSERT [Var z] []) t2` by
     simp[Abbr `i`, Abbr `j`, prefix_shr_ptr_step, prefix_iszero_ptr_step,
          prefix_assert_ptr_step] >>
@@ -313,19 +313,19 @@ Theorem prefix_boolword_dload_continuation:
       l = update_var x w s;
       tn1 = step_taint i s l tn
   in
-    (ptr_safe_block D lo fuel ctx fn PG (DRESTRICT G (COMPL {x})) tn1 bb
+    (ptr_safe_block F D lo fuel ctx fn PG (DRESTRICT G (COMPL {x})) tn1 bb
        (l with vs_inst_idx := SUC s.vs_inst_idx) ==>
-     ptr_safe_block D lo fuel ctx fn PG G tn bb s)
+     ptr_safe_block F D lo fuel ctx fn PG G tn bb s)
 Proof
   rpt strip_tac >> simp[] >>
   qmatch_goalsub_abbrev_tac `step_taint i s l tn` >>
   `i.inst_opcode = DLOAD` by simp[Abbr `i`, mk_inst_def] >>
   `step_inst_base i s = OK l` by simp[Abbr `i`, Abbr `l`, exprSimUnwrapTheory.step_DLOAD] >>
   `step_inst fuel ctx i s = OK l` by simp[step_inst_non_invoke] >>
-  `ghost_step fuel ctx PG G tn i s =
+  `ghost_step F fuel ctx PG G tn i s =
      (DRESTRICT G (COMPL {x}), step_taint i s l tn)` by
     (drule prefix_dload_ghost_step >> simp[Abbr `i`, Abbr `l`]) >>
-  `ptr_safe_step D lo fuel ctx fn PG G tn i s` by
+  `ptr_safe_step F D lo fuel ctx fn PG G tn i s` by
     simp[Abbr `i`, prefix_dload_ptr_step] >>
   strip_tac >> once_rewrite_tac[ptr_safe_block_def] >> simp[is_terminator_def]
 QED
@@ -339,9 +339,9 @@ Theorem prefix_boolword_mstore_continuation:
   let i = mk_inst iid MSTORE [Var dst;value] [];
       t = mstore (w2n a) w s
   in
-    (ptr_safe_block D lo fuel ctx fn PG G (step_taint i s t tn) bb
+    (ptr_safe_block F D lo fuel ctx fn PG G (step_taint i s t tn) bb
        (t with vs_inst_idx := SUC s.vs_inst_idx) ==>
-     ptr_safe_block D lo fuel ctx fn PG G tn bb s)
+     ptr_safe_block F D lo fuel ctx fn PG G tn bb s)
 Proof
   rpt strip_tac >> simp[] >>
   qmatch_goalsub_abbrev_tac `step_taint i s t tn` >>
@@ -349,10 +349,10 @@ Proof
   `step_inst_base i s = OK t` by
     (simp[Abbr `i`, Abbr `t`] >> irule slotCopyExecutionTheory.slot_copy_step_store >> simp[]) >>
   `step_inst fuel ctx i s = OK t` by simp[step_inst_non_invoke] >>
-  `ghost_step fuel ctx PG G tn i s = (G,step_taint i s t tn)` by
+  `ghost_step F fuel ctx PG G tn i s = (G,step_taint i s t tn)` by
     (simp[Abbr `i`] >> irule prefix_mstore_ghost_step >>
      simp[Abbr `t`, prefix_mstore_endpoint]) >>
-  `ptr_safe_step D lo fuel ctx fn PG G tn i s` by
+  `ptr_safe_step F D lo fuel ctx fn PG G tn i s` by
     (simp[Abbr `i`] >> irule prefix_mstore_ptr_step >> metis_tac[]) >>
   strip_tac >> once_rewrite_tac[ptr_safe_block_def] >> simp[is_terminator_def]
 QED
@@ -539,9 +539,9 @@ Theorem prefix_boolword_ptr:
     (run_inst_seq [i;j;h;c;m] s =
       (if w2n w < 2 then OK u
        else Abort Revert_abort (revert_state (set_returndata [] t)))) /\
-    ((w2n w < 2 ==> ptr_safe_block D lo fuel ctx fn PG H q3 bb
+    ((w2n w < 2 ==> ptr_safe_block F D lo fuel ctx fn PG H q3 bb
        (u with vs_inst_idx := k+5)) ==>
-     ptr_safe_block D lo fuel ctx fn PG G tn bb s)
+     ptr_safe_block F D lo fuel ctx fn PG G tn bb s)
 Proof
   rpt strip_tac >> simp[] >> strip_tac >>
   conj_tac
@@ -667,9 +667,9 @@ Theorem prefix_decoder_boolword_ptr:
        op_taint q2 (Var v) = op_taint tn (Var v) /\
        op_taint q3 (Var v) = op_taint tn (Var v) /\
        FLOOKUP H v = FLOOKUP G v)) /\
-    ((w2n w < 2 ==> !fuel. ptr_safe_run D lo fuel ctx fn PG H q3
+    ((w2n w < 2 ==> !fuel. ptr_safe_run F D lo fuel ctx fn PG H q3
         (u with vs_inst_idx := k+5)) ==>
-     !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s)
+     !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s)
 Proof
   rpt gen_tac >> strip_tac >>
   `emitted_insts st st' =

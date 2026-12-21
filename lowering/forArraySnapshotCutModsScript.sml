@@ -75,7 +75,7 @@ Theorem for_array_snapshot_length_setup_mods_kept:
     body_const_cells_agree mods cx env em /\
     (!x sz. c.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
     ~u.vs_halted /\ em with gas_obs := [] = em /\
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (u,Gu,tu) [] (OK tL,GL,tnL)) /\
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (u,Gu,tu) [] (OK tL,GL,tnL)) /\
     (ghost_sites_placed ctx Gu u ==> ghost_sites_placed ctx GL tL) /\
     vs = MAP Value xs /\
     (!tail. array_iterator_results cx (expr_type e) rv (em with gas_obs := tail) =
@@ -200,7 +200,7 @@ Resume for_array_snapshot_length_setup_mods_kept[round_frame]:
   `!fn inst t. frag_reachable ctx func tL fn inst t ==> dalloca_fmp_headroom inst t` by
     (`!bb. MEM bb func.fn_blocks ==> phi_prefix_length bb.bb_instructions = 0` by
        (mp_tac (Q.INST [`fn` |-> `func`, `cenv` |-> `c`] body_inv_no_phi_mods) >> simp[]) >>
-     qpat_assum `!D. gas_origin_ptr_path _ (u,Gu,tu) [] (OK tL,GL,tnL)`
+     qpat_assum `!D. gas_origin_ptr_path F _ (u,Gu,tu) [] (OK tL,GL,tnL)`
        (qspec_then `DF H0` assume_tac) >>
      rpt strip_tac >> drule_all_then ACCEPT_TAC gas_origin_ptr_path_dalloca_fmp_headroom) >>
   `for_nonslot_code_frame mods c cx env ctx func id e loop_body loc rv vv av em tL` by
@@ -276,7 +276,7 @@ Theorem for_array_snapshot_length_setup_mods:
     body_const_cells_agree mods cx env em /\
     (!x sz. c.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
     ~u.vs_halted /\ em with gas_obs := [] = em /\
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (u,Gu,tu) [] (OK tL,GL,tnL)) /\
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (u,Gu,tu) [] (OK tL,GL,tnL)) /\
     (ghost_sites_placed ctx Gu u ==> ghost_sites_placed ctx GL tL) /\
     vs = MAP Value xs /\
     (!tail. array_iterator_results cx (expr_type e) rv (em with gas_obs := tail) =

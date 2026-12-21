@@ -79,7 +79,7 @@ Theorem none_array_element_setup[local]:
       op_taint u (Var x) = op_taint tn (Var x)) /\
     (!D lower explicit ctx.
       allocas_from lower s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
-      gas_origin_ptr_path (D,lower,explicit,ctx,fn,PG) (s,G,tn) [] (OK t,HG,u))
+      gas_origin_ptr_path F (D,lower,explicit,ctx,fn,PG) (s,G,tn) [] (OK t,HG,u))
 Proof
   strip_tac >>
   `eval_operand (Var q) s = SOME (n2w slot) /\
@@ -146,7 +146,7 @@ Theorem none_array_true_header[local]:
     (!x. ~MEM x [iv;cv;cmp;done] ==>
        lookup_var x t = lookup_var x s /\
        FLOOKUP H x = FLOOKUP G x /\ op_taint u (Var x) = op_taint tn (Var x)) /\
-    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK t,H,u))
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK t,H,u))
 Proof
   strip_tac >>
   `j <= cnt` by decide_tac >>
@@ -188,7 +188,7 @@ Theorem none_array_backedge[local]:
     (!x. x <> nv ==>
        lookup_var x t = lookup_var x s /\ FLOOKUP H x = FLOOKUP G x /\
        op_taint u (Var x) = op_taint tn (Var x)) /\
-    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK t,H,u))
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK t,H,u))
 Proof
   strip_tac >>
   `DISJOINT {} tn.t_mem` by simp[] >>
@@ -215,7 +215,7 @@ Proof
 QED
 
 Theorem none_array_path_allocas_below_fmp[local]:
-  gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK t,H,u) /\
+  gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK t,H,u) /\
   fn_inst_ids_distinct fn /\ entry_decoder_obs s t /\
   t.vs_allocas = s.vs_allocas /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
@@ -298,7 +298,7 @@ Theorem none_array_iteration_paths:
     ~a.vs_halted /\ a.vs_current_bb = ready.cs_current_bb /\
     a.vs_inst_idx = LENGTH ready.cs_current_insts ==>
     (?z Z tz. z.vs_returndata = [] /\
-       !D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+       !D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
           (a,A,ta) [] (Abort Revert_abort z,Z,tz)) \/
     ?r R tr scratch.
       IS_SOME (cd_decode F a.vs_call_ctx.cc_calldata tv
@@ -326,10 +326,10 @@ Theorem none_array_iteration_paths:
       (!x. not_fresh_at ready x ==> FLOOKUP R x = FLOOKUP A x /\
         op_taint tr (Var x) = op_taint ta (Var x)) /\
       tr.t_mem SUBSET ta.t_mem /\ tr.t_stor = ta.t_stor /\ tr.t_trans = ta.t_trans /\ tr.t_imm = ta.t_imm /\
-      (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (a,A,ta) [] (OK r,R,tr)))
+      (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (a,A,ta) [] (OK r,R,tr)))
   ==>
   (?z Z tz. z.vs_returndata = [] /\
-     !D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+     !D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
        (s,G,tn) [] (Abort Revert_abort z,Z,tz)) \/
   ?t H u scratch.
     IS_SOME (cd_decode F s.vs_call_ctx.cc_calldata tv (cd_member_ptr F s.vs_call_ctx.cc_calldata tv
@@ -356,7 +356,7 @@ Theorem none_array_iteration_paths:
     (!x. x IN protect ==> lookup_var x t = lookup_var x s /\
        FLOOKUP H x = FLOOKUP G x /\ op_taint u (Var x) = op_taint tn (Var x)) /\
     u.t_mem SUBSET tn.t_mem /\ u.t_stor = tn.t_stor /\ u.t_trans = tn.t_trans /\ u.t_imm = tn.t_imm /\
-    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK t,H,u))
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK t,H,u))
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   `lookup_block s.vs_current_bb fn.fn_blocks = SOME hdr_bb` by simp[] >>
@@ -432,11 +432,11 @@ Proof
        `t` |-> `t`, `H` |-> `H`, `u` |-> `u`, `D` |-> `ARB`,
        `explicit` |-> `ARB`] none_array_path_allocas_below_fmp) >>
      (impl_tac >- asm_rewrite_tac[]) >> disch_then ACCEPT_TAC) >>
-  `!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK a,A,ta)` by
+  `!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK a,A,ta)` by
     (rpt gen_tac >> irule gas_origin_ptr_path_trans >>
      qexistsl_tac [`H`,`t`,`u`] >> metis_tac[]) >>
   `a.vs_initial_fmp = s.vs_initial_fmp` by
-    (qpat_assum `!D explicit. gas_origin_ptr_path _ (s,G,tn) [] (OK a,A,ta)`
+    (qpat_assum `!D explicit. gas_origin_ptr_path F _ (s,G,tn) [] (OK a,A,ta)`
        (qspecl_then [`ARB`,`ARB`] (fn path =>
          qpat_assum `fn_inst_ids_distinct fn` (fn distinct =>
            ACCEPT_TAC (CONJUNCT1 (MATCH_MP
@@ -457,7 +457,7 @@ Proof
   disj2_tac >>
   rename1 `r.vs_call_ctx = a.vs_call_ctx` >>
   rename1 `tr.t_mem SUBSET ta.t_mem` >>
-  rename1 `gas_origin_ptr_path _ (a,A,ta) [] (OK r,R,tr)` >>
+  rename1 `gas_origin_ptr_path F _ (a,A,ta) [] (OK r,R,tr)` >>
   (Q.SUBGOAL_THEN `slot+32 <= d+32+j*type_memory_size tv \/
                     d+32+j*type_memory_size tv+type_memory_size tv <= slot` assume_tac
    >- (`oid <> counter_id` by metis_tac[] >>
@@ -523,7 +523,7 @@ Proof
                  `iv` |-> `ix`, `k` |-> `last.cs_next_var`] none_array_backedge) >>
   (impl_tac >- asm_rewrite_tac[]) >> strip_tac >>
   rename1 `entry_decoder_obs r b` >>
-  rename1 `gas_origin_ptr_path _ (r,R,tr) [] (OK b,B,tb)` >>
+  rename1 `gas_origin_ptr_path F _ (r,R,tr) [] (OK b,B,tb)` >>
   `a.vs_call_ctx = s.vs_call_ctx /\ a.vs_data_section = s.vs_data_section` by
     (qpat_assum `entry_decoder_obs s a` mp_tac >> simp[NoAsms, entry_decoder_obs_def]) >>
   `IS_SOME (cd_decode F s.vs_call_ctx.cc_calldata tv

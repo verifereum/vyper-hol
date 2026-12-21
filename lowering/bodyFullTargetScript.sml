@@ -159,7 +159,7 @@ Resume target_tuple_tail_full[outcome]:
   conj_tac >- simp[target_subscript_extend_gas_obs] >>
   rpt strip_tac >>
   `mid with gas_obs := [] = mid` by simp[evaluation_state_component_equality] >>
-  qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> gas_origin_ptr_path _ _ _ _ /\ _`
+  qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> gas_origin_ptr_path F _ _ _ _ /\ _`
     (drule_then strip_assume_tac) >> fs[value_type_place_def] >>
   qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==>
       target_post _ _ _ _ _ _ _ _ _ _ _ _ _ t1 /\ _`
@@ -297,7 +297,7 @@ Proof
                            `shadow_sb`, `r`, `s0`, `G0`, `tn0`] mp_tac) >>
   (impl_tac >- (simp[] >> first_assum ACCEPT_TAC)) >> strip_tac >>
   qmatch_asmsub_abbrev_tac
-    `gas_outcome_full_mods _ _ _ _ (eval_base_place cx bt) _ childQ childR` >>
+    `gas_outcome_full_mods F _ _ _ _ (eval_base_place cx bt) _ childQ childR` >>
   irule gas_outcome_full_mods_bind_all >>
   rpt conj_tac
   >~ [`gas_marked_exec _ _ _ _ _ _ _ _`]
@@ -317,7 +317,7 @@ Proof
   >~ [`storage_trace_domain _ _ _`]
   >- suspend "place" >>
   irule gas_outcome_full_mods_post_source >>
-  qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _` (irule_at Any) >>
+  qpat_assum `gas_outcome_full_mods F _ _ _ _ _ _ _ _` (irule_at Any) >>
   conj_tac >- simp[] >>
   simp[Abbr `childR`] >> rpt strip_tac >>
   Cases_on `res` >> fs[exprSimDefsTheory.expr_exit_def] >>

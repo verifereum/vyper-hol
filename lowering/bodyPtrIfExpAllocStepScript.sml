@@ -10,7 +10,7 @@ Theorem alloca_counted_step:
     get_instruction bb s.vs_inst_idx =
       SOME (mk_inst id ALLOCA [Lit (n2w n)] [out]) /\
     step_inst_base (mk_inst id ALLOCA [Lit (n2w n)] [out]) s = OK u ==>
-    gas_path_ptr D 0 ctx fn PG G tn s 0
+    gas_path_ptr F D 0 ctx fn PG G tn s 0
       (step_prov PG G (mk_inst id ALLOCA [Lit (n2w n)] [out]) u)
       (step_taint (mk_inst id ALLOCA [Lit (n2w n)] [out]) s u tn)
       (OK (u with vs_inst_idx := SUC s.vs_inst_idx))
@@ -26,7 +26,7 @@ Proof
   `(mk_inst id ALLOCA [Lit (n2w n)] [out]).inst_opcode <> INVOKE /\
    ~is_terminator (mk_inst id ALLOCA [Lit (n2w n)] [out]).inst_opcode` by
     simp[mk_inst_def, is_terminator_def] >>
-  drule_all straight_line_ptr_edge >>
+  drule_all (Q.INST [`retaint` |-> `F`] straight_line_ptr_edge) >>
   simp[mk_inst_def, is_terminator_def] >> strip_tac >>
   first_x_assum (qspec_then `PG` assume_tac) >>
   drule (cj 2 gas_path_ptr_rules) >>
@@ -44,7 +44,7 @@ Theorem alloca_counted_step_covers:
     MEM (mk_inst id ALLOCA [Lit (n2w n)] [out]) (fn_insts fn) /\
     n < dimword (:256) ==>
     ?G1 tn1 t.
-      gas_path_ptr D 0 ctx fn PG G tn s 0 G1 tn1 (OK t) /\
+      gas_path_ptr F D 0 ctx fn PG G tn s 0 G1 tn1 (OK t) /\
       t = (u with vs_inst_idx := SUC s.vs_inst_idx) /\
       G1 = step_prov PG G (mk_inst id ALLOCA [Lit (n2w n)] [out]) u /\
       tn1 = step_taint (mk_inst id ALLOCA [Lit (n2w n)] [out]) s u tn /\

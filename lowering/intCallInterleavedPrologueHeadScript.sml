@@ -105,14 +105,14 @@ Theorem interleaved_prologue_head:
            lookup_var x u = SOME (EL 0 s.vs_params) /\
            FLOOKUP Gh x = EL 0 PG /\ op_taint th (Var x) = {}
      else rb = NONE) /\
-    !D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK u,Gh,th)
+    !D. gas_origin_ptr_path retaint (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK u,Gh,th)
 Proof
   strip_tac >>
   `allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s)` by
     fs[allocas_from_def, allocas_below_fmp_def, fmp_room_def] >>
   `fresh_vars_wrt entry s` by fs[mat_inv_def] >>
   drule_all internal_prologue_reserve_path >>
-  disch_then (qspecl_then [`tn`,`PG`,`G`]
+  disch_then (qspecl_then [`tn`,`retaint`,`PG`,`G`]
     (qx_choose_then `v` (qx_choose_then `Gv` (qx_choose_then `tv` strip_assume_tac)))) >>
   `mat_inv func ce env reserved v s.vs_alloca_next mr` by
     (qpat_assum `v = _` (once_rewrite_tac o single) >>
@@ -125,7 +125,7 @@ Proof
     (qpat_assum `v = _` (once_rewrite_tac o single) >> simp[internal_prologue_room_vars_idx]) >>
   `(has_rb ==> 0 < LENGTH v.vs_params)` by simp[] >>
   drule_all internal_prologue_retbuf_capture_full >>
-  disch_then (qspecl_then [`tv`,`PG`,`Gv`]
+  disch_then (qspecl_then [`tv`,`retaint`,`PG`,`Gv`]
     (qx_choose_then `raw` (qx_choose_then `Gh` (qx_choose_then `th` strip_assume_tac)))) >>
   qabbrev_tac `u = raw with vs_inst_idx := LENGTH rb_end.cs_current_insts` >>
   `u = s with <|vs_vars := u.vs_vars; vs_inst_idx := LENGTH rb_end.cs_current_insts|>` by

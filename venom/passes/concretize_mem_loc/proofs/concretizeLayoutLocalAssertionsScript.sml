@@ -10,11 +10,11 @@ Ancestors concretizeLayoutCutSafe o1SafeUpto concretizeLayoutLocalOffset
   ptrDiscipline venomExecSemantics venomState venomWf codegenRel finite_map pred_set list
 
 Theorem assertion_operands[local]:
-  ptr_discipline_upto lo ncut C vs0 /\ gas_cut ncut vs0 s /\
+  ptr_discipline_upto F lo ncut C vs0 /\ gas_cut ncut vs0 s /\
   EVERY (fn_ptr_ok P) C.ctx_functions /\
   EVERY (\f. EVERY inst_wf (fn_insts f)) C.ctx_functions /\
-  frame_reachable vs0 C stk PG G tn fn inst s /\
-  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  frame_reachable F vs0 C stk PG G tn fn inst s /\
+  frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
     vs0 C stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
   resolved_config_ok (JointConfig stk PG G tn fn inst s oms om hs h)
     (birth::ids) ((rp,rv)::anns) /\
@@ -95,11 +95,11 @@ Proof
 QED
 
 Theorem concretize_assert_abort_complete:
-  ptr_discipline_upto lo ncut C vs0 /\ gas_cut ncut vs0 s /\
+  ptr_discipline_upto F lo ncut C vs0 /\ gas_cut ncut vs0 s /\
   EVERY (fn_ptr_ok P) C.ctx_functions /\
   EVERY (\f. EVERY inst_wf (fn_insts f)) C.ctx_functions /\
-  frame_reachable vs0 C stk PG G tn fn inst s /\
-  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  frame_reachable F vs0 C stk PG G tn fn inst s /\
+  frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
     vs0 C stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
   resolved_config_ok (JointConfig stk PG G tn fn inst s oms om hs h)
     (birth::ids) ((rp,rv)::anns) /\
@@ -128,7 +128,7 @@ Theorem concretize_assert_local_complete:
   joint_trace vs0 C q0 es qs q /\ c < LENGTH es /\
   EL c (q0::qs) = JointConfig stk PG G tn fn inst s oms om hs h /\
   EL c es = SOME (OriginOrdinary fuel post) /\
-  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
     vs0 C stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
   resolved_config_ok (JointConfig stk PG G tn fn inst s oms om hs h)
     (birth::ids) ((rp,rv)::anns) /\
@@ -161,9 +161,9 @@ Theorem concretize_assert_local_complete:
     step_taint inst s post tn = tn /\ step_taint inst t t un = un
 Proof
   strip_tac >>
-  `frame_reachable vs0 C stk PG G tn fn inst s /\ gas_cut ncut vs0 s` by
+  `frame_reachable F vs0 C stk PG G tn fn inst s /\ gas_cut ncut vs0 s` by
     (drule_all layout_cut_safe_edge_frame >> simp[]) >>
-  `ptr_discipline_upto lo ncut C vs0` by fs[layout_cut_safe_def] >>
+  `ptr_discipline_upto F lo ncut C vs0` by fs[layout_cut_safe_def] >>
   `!op. MEM op inst.inst_operands ==> eval_operand op s = eval_operand op t` by
     (rpt strip_tac >> drule_all assertion_operands >> simp[]) >>
   drule_all assertion_ok_execution >> strip_tac >> gvs[] >>

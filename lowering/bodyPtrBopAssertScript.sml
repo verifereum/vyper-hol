@@ -50,7 +50,7 @@ Theorem bop_assert_counted_edge:
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
   get_instruction bb s.vs_inst_idx = SOME (mk_inst id opc [op] []) /\
   step_inst_base (mk_inst id opc [op] []) s = OK u ==>
-  gas_path_ptr_edge D 0 ctx fn PG G tn s 0 G tn
+  gas_path_ptr_edge F D 0 ctx fn PG G tn s 0 G tn
     (OK (u with vs_inst_idx := SUC s.vs_inst_idx))
 Proof
   strip_tac >>
@@ -61,7 +61,7 @@ Proof
   `(mk_inst id opc [op] []).inst_opcode <> INVOKE /\
    ~is_terminator (mk_inst id opc [op] []).inst_opcode` by
     gvs[mk_inst_def, is_terminator_def] >>
-  drule_all straight_line_ptr_edge >>
+  drule_all (SIMP_RULE (srw_ss()) [] (Q.INST [`retaint` |-> `F`] straight_line_ptr_edge)) >>
   simp[mk_inst_def, bop_assert_ghost]
 QED
 
@@ -71,7 +71,7 @@ Theorem bop_assert_abort_path:
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
   get_instruction bb s.vs_inst_idx = SOME (mk_inst id opc [op] []) /\
   step_inst_base (mk_inst id opc [op] []) s = Abort a t ==>
-  gas_path_ptr D 0 ctx fn PG G tn s 0 G tn (Abort a t)
+  gas_path_ptr F D 0 ctx fn PG G tn s 0 G tn (Abort a t)
 Proof
   strip_tac >>
   `ptr_inst_ok D 0 0 ctx fn G tn (mk_inst id opc [op] []) s` by
@@ -88,15 +88,15 @@ Theorem bop_assert_success_path:
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
   get_instruction bb s.vs_inst_idx = SOME (mk_inst id opc [op] []) /\
   step_inst_base (mk_inst id opc [op] []) s = OK u ==>
-  gas_path_ptr D 0 ctx fn PG G tn s 0 G tn
+  gas_path_ptr F D 0 ctx fn PG G tn s 0 G tn
     (OK (u with vs_inst_idx := SUC s.vs_inst_idx))
 Proof
   strip_tac >>
   `u = s` by (irule bop_assert_success_state >> metis_tac[]) >>
-  `gas_path_ptr_edge D 0 ctx fn PG G tn s 0 G tn
+  `gas_path_ptr_edge F D 0 ctx fn PG G tn s 0 G tn
      (OK (u with vs_inst_idx := SUC s.vs_inst_idx))` by
     (irule bop_assert_counted_edge >> metis_tac[]) >>
-  `gas_path_ptr D 0 ctx fn PG G tn
+  `gas_path_ptr F D 0 ctx fn PG G tn
      (u with vs_inst_idx := SUC s.vs_inst_idx) 0 G tn
      (OK (u with vs_inst_idx := SUC s.vs_inst_idx))` by
     (irule (cj 1 gas_path_ptr_rules) >> simp[]) >>

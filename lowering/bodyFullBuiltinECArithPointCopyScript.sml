@@ -25,7 +25,7 @@ Theorem ec_point_copy_origin_ptr_path:
   ~s.vs_halted /\ lookup_block s.vs_current_bb func.fn_blocks = SOME bb /\
   isPREFIX (emitted_insts sa sb) (DROP s.vs_inst_idx bb.bb_instructions) ==>
   ?t G' tn'.
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK t,G',tn')) /\
     t.vs_memory = (mstore (w2n bw+pd+32)
       (mem_word_at (w2n pw+32) s.vs_memory)
@@ -67,7 +67,7 @@ Proof
   drule_all (SRULE [] (Q.INST [`ps` |-> `0`, `ns` |-> `64`]
     (SPEC_ALL ec_point_word_transfer_origin_ptr_path))) >>
   disch_then (qspecl_then [`explicit`,`PG`] strip_assume_tac) >>
-  rename1 `gas_origin_ptr_path _ (s,G,tn) [] (OK u,Gu,tu)` >>
+  rename1 `gas_origin_ptr_path F _ (s,G,tn) [] (OK u,Gu,tu)` >>
   `u.vs_alloca_next = s.vs_alloca_next /\ u.vs_allocas = s.vs_allocas /\
    u.vs_halted = s.vs_halted /\ u.vs_current_bb = s.vs_current_bb` by
     (qpat_assum `u with <|vs_memory := _; vs_vars := _; vs_inst_idx := _|> = s` mp_tac >>
@@ -110,7 +110,7 @@ Proof
   (qexistsl_tac [`t`,`G'`,`tn'`] >>
   conj_tac >-
     (gen_tac >>
-     qpat_assum `!D. gas_origin_ptr_path _ (s,G,tn) _ _` (qspec_then `D` mp_tac) >>
+     qpat_assum `!D. gas_origin_ptr_path F _ (s,G,tn) _ _` (qspec_then `D` mp_tac) >>
      disch_then (mp_tac o MATCH_MP gas_origin_ptr_path_append) >>
      simp[] >> disch_then irule >> simp[]) >>
   conj_tac >-

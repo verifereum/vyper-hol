@@ -39,7 +39,7 @@ Theorem concretize_stage_frame_ptr_ok_static:
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   EVERY pre_fmp_syntax_ok C.ctx_functions /\
   mem_inv raw_mem_ok C vs /\
-  fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
+  fixed_region_reserved lo C /\ ptr_discipline F lo C vs /\
   EVERY ssa_form C.ctx_functions /\
   ctx_inst_ids_distinct C /\ (?names. callee_first names C.ctx_functions) /\
   EVERY all_reachable C.ctx_functions /\
@@ -47,7 +47,7 @@ Theorem concretize_stage_frame_ptr_ok_static:
   (ctx_has_dalloca C ==> !eom. max_live_eom C' = SOME eom ==> eom <= w2n vs.vs_initial_fmp) /\
   max_live_eom C' = SOME eom /\ eom < 2 ** 254 ==>
   !stk PG G tn fn inst s.
-    frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
       vs C' stk PG G tn fn inst s ==>
     ptr_state_ok eom G tn fn inst s \/ decode_stop G tn fn s
 Proof
@@ -86,17 +86,17 @@ Proof
   qpat_assum `?names. callee_first names C.ctx_functions` strip_assume_tac >>
   `!n. max_live_eom C' = SOME n ==> n < 2 ** 254` by fs[] >>
   `!stk PG G tn fn inst s.
-    frame_reachable vs C' stk PG G tn fn inst s /\
+    frame_reachable F vs C' stk PG G tn fn inst s /\
     inst.inst_opcode = RETURNDATACOPY ==>
     !op. MEM op inst.inst_operands ==> op_taint tn op = {}` by
     (rpt gen_tac >> strip_tac >>
-     `frame_reachable_while (\G tn f inst s. ~decode_stop G tn f s)
+     `frame_reachable_while F (\G tn f inst s. ~decode_stop G tn f s)
         vs C' stk PG G tn fn inst s /\ ~decode_stop G tn fn s` by
        (drule (REWRITE_RULE [GSYM AND_IMP_INTRO]
           decodeStopReachTheory.frame_reachable_while_not_decode_stop) >>
         simp[decodeAbortDefsTheory.pure_decode_opcode_def,
              decodeAbortDefsTheory.operand_only_opcode_def]) >>
-     qpat_assum `!stk PG G tn fn inst s. frame_reachable_while _ _ _ _ _ _ _ _ _ _ ==> _`
+     qpat_assum `!stk PG G tn fn inst s. frame_reachable_while F _ _ _ _ _ _ _ _ _ _ ==> _`
        (qspecl_then [`stk`,`PG`,`G`,`tn`,`fn`,`inst`,`s`] mp_tac) >>
      (impl_tac >- first_assum ACCEPT_TAC) >> strip_tac
      >- (`~decode_stop a.po_prov a.po_taint a.po_fn a.po_state` by
@@ -133,7 +133,7 @@ Proof
   Cases_on `decode_stop G tn fn s` >- simp[] >>
   simp[ptr_state_ok_def] >>
   drule decodeStopReachTheory.frame_reachable_while_unrestricted >> strip_tac >>
-  qpat_assum `!stk PG G tn fn inst s. frame_reachable_while _ _ _ _ _ _ _ _ _ _ ==> _`
+  qpat_assum `!stk PG G tn fn inst s. frame_reachable_while F _ _ _ _ _ _ _ _ _ _ ==> _`
     (qspecl_then [`stk`,`PG`,`G`,`tn`,`fn`,`inst`,`s`] mp_tac) >>
   (impl_tac >- first_assum ACCEPT_TAC) >> strip_tac
   >- (`~decode_stop a.po_prov a.po_taint a.po_fn a.po_state` by
@@ -172,12 +172,12 @@ Resume concretize_stage_frame_ptr_ok_static[closing_revert]:
   `!b op. MEM b h /\ b.po_inst.inst_opcode = RETURNDATACOPY /\
     MEM op b.po_inst.inst_operands ==> op_taint b.po_taint op = {}` by
     (rpt gen_tac >> strip_tac >>
-     `frame_reachable vs C' b.po_stack b.po_params b.po_prov b.po_taint
+     `frame_reachable F vs C' b.po_stack b.po_params b.po_prov b.po_taint
        b.po_fn b.po_inst b.po_state` by
        (drule ptr_chrono_history_reachable >>
         fs[EVERY_MEM, ptr_observation_reachable_def]) >>
      qpat_assum `!stk PG G tn fn inst s.
-       frame_reachable vs C' stk PG G tn fn inst s /\
+       frame_reachable F vs C' stk PG G tn fn inst s /\
        inst.inst_opcode = RETURNDATACOPY ==> _`
        (qspecl_then [`b.po_stack`,`b.po_params`,`b.po_prov`,`b.po_taint`,
          `b.po_fn`,`b.po_inst`,`b.po_state`] mp_tac) >>
@@ -214,14 +214,14 @@ Theorem concretize_stage_frame_block_access:
                      code_layout_valid vs) /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   EVERY pre_fmp_syntax_ok C.ctx_functions /\
-  mem_inv raw_mem_ok C vs /\ fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
+  mem_inv raw_mem_ok C vs /\ fixed_region_reserved lo C /\ ptr_discipline F lo C vs /\
   EVERY ssa_form C.ctx_functions /\ ctx_inst_ids_distinct C /\
   (?names. callee_first names C.ctx_functions) /\ EVERY all_reachable C.ctx_functions /\
   EVERY fn_defs_reach_uses C.ctx_functions /\
   (ctx_has_dalloca C ==> !eom. max_live_eom C' = SOME eom ==> eom <= w2n vs.vs_initial_fmp) /\
   max_live_eom C' = SOME eom /\ eom < 2 ** 254 /\
   C'.ctx_entry = SOME entry /\ lookup_function entry C'.ctx_functions = SOME output /\
-  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
     vs C' stk PG G tn fn inst s /\
   FLOOKUP output.fn_bb_eom
     (if stk = [] then s.vs_current_bb else (LAST stk).cf_state.vs_current_bb) = SOME bound ==>
@@ -236,7 +236,7 @@ Proof
   Cases_on `decode_stop G tn fn s` >- simp[] >>
   simp[] >>
   drule decodeStopReachTheory.frame_reachable_while_unrestricted >> strip_tac >>
-  qpat_assum `!stk PG G tn fn inst s. frame_reachable_while _ _ _ _ _ _ _ _ _ _ ==> _`
+  qpat_assum `!stk PG G tn fn inst s. frame_reachable_while F _ _ _ _ _ _ _ _ _ _ ==> _`
     (drule_then strip_assume_tac)
   >- (`~decode_stop a.po_prov a.po_taint a.po_fn a.po_state` by
            (strip_tac >>

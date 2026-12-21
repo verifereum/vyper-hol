@@ -76,7 +76,7 @@ Theorem selected_registration_head[local]:
     selected_registration_resources ctx fn site lo st1 t /\
     fresh_vars_wrt limit t /\ selected_registration_frame s tn t u /\
     calldata_decode_args cd more (ofs + tv_abi_size (EL i tvs)) = SOME xs /\
-    !D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+    !D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
       (s,G,tn) [] (OK t,H,u)
 Proof
   strip_tac >>
@@ -219,7 +219,7 @@ Theorem selected_registration_suffix:
       selected_registration_owners fn (MAP FST args) tvs vals (LENGTH args) cf last t H u /\
       selected_registration_resources ctx fn site lo last t /\
       fresh_vars_wrt limit t /\ selected_registration_frame s tn t u /\
-      !D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK t,H,u)
+      !D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK t,H,u)
 Proof
   strip_tac >> gen_tac >> measureInduct_on `LENGTH args - i` >>
   rpt gen_tac >> strip_tac >> Cases_on `i = LENGTH args`
@@ -312,7 +312,7 @@ Proof
      first_assum ACCEPT_TAC) >>
   `(ctx_has_dalloca ctx ==> allocas_below_fmp t /\
     t.vs_alloca_next + pending_alloca_size fn t <= w2n t.vs_initial_fmp)` by
-    (qpat_assum `!D explicit. gas_origin_ptr_path _ (s,G,tn) [] (OK t,H,u)`
+    (qpat_assum `!D explicit. gas_origin_ptr_path F _ (s,G,tn) [] (OK t,H,u)`
        (qspecl_then [`ARB`,`{}`] mp_tac) >>
      map_every (fn pat => qpat_assum pat mp_tac)
        [`fn_inst_ids_distinct fn`,`t.vs_fmp = s.vs_fmp`,`alloca_inv t`,
@@ -328,8 +328,8 @@ Proof
   qexistsl [`out`,`J`,`v`] >>
   ntac 3 (conj_tac >- first_assum ACCEPT_TAC) >>
   conj_tac >- metis_tac[selected_registration_frame_trans] >>
-  qpat_assum `!D explicit. gas_origin_ptr_path _ (s,G,tn) _ _` mp_tac >>
-  qpat_assum `!D explicit. gas_origin_ptr_path _ (t,H,u) _ _` mp_tac >>
+  qpat_assum `!D explicit. gas_origin_ptr_path F _ (s,G,tn) _ _` mp_tac >>
+  qpat_assum `!D explicit. gas_origin_ptr_path F _ (t,H,u) _ _` mp_tac >>
   POP_ASSUM_LIST (K all_tac) >>
   metis_tac[gas_origin_ptr_path_trans]
 QED
@@ -410,9 +410,9 @@ Theorem selected_registration_fold:
     selected_registration_resources ctx fn site lo last t /\
     fresh_vars_wrt limit t /\ selected_registration_frame s tn t u /\
     alloca_history fn t /\ gas_path_mem ctx fn s 0 (OK t) /\
-    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK t,H,u)) /\
-    (!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG H u t) ==>
-      !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s)
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK t,H,u)) /\
+    (!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG H u t) ==>
+      !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s)
 Proof
   strip_tac >>
   drule_at (Pat `compile_register_positional_args _ _ _ _ = _`)
