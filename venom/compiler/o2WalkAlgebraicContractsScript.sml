@@ -27,6 +27,15 @@ Proof
   `?t. ao_transform_function_supply s fn = (out.fpo_function,t)` by
     (Cases_on `ao_transform_function_supply s fn` >>
      gvs[fn_pass_step_def, execute_configured_fn_pass_def, fn_pass_output_def]) >>
+  `EVERY (\i. inst_wf i /\ inst_shape_ok_at ShapeO2 i /\
+      (i.inst_opcode = ADD ==> ~?a l. i.inst_operands = [a; Label l]))
+    (fn_insts fn)` by
+    (`EVERY (\i. i.inst_opcode = ADD ==> ~?a l. i.inst_operands = [a; Label l])
+        (fn_insts fn)` by
+       (qpat_assum `o2_fn_row k fn` mp_tac >>
+        fs[o2_fn_row_def] >> rpt strip_tac >> gvs[]) >>
+     fs[o1_fn_shape_at_def, fn_shape_ok_at_def, fn_inst_wf_def, EVERY_MEM] >>
+     metis_tac[fn_insts_mem_block]) >>
   asm_rewrite_tac[] >>
   qpat_x_assum `MEM k [4;15;47]`
     (REPEAT_TCL DISJ_CASES_THEN SUBST_ALL_TAC o SIMP_RULE (srw_ss()) []) >>
@@ -34,11 +43,6 @@ Proof
     (strip_assume_tac o SIMP_RULE (srw_ss()) [o2_fn_row_def, Excl "isPREFIX"]) >>
   simp[o2_fn_row_def, Excl "isPREFIX"] >>
   `ssa_form fn` by fs[wf_ssa_def] >>
-  TRY (`EVERY (\i. inst_wf i /\ inst_shape_ok_at ShapeO2 i /\
-      (i.inst_opcode = ADD ==> ~?a l. i.inst_operands = [a; Label l]))
-      (fn_insts fn)` by
-       (fs[o1_fn_shape_at_def, fn_shape_ok_at_def, fn_inst_wf_def, EVERY_MEM] >>
-        metis_tac[fn_insts_mem_block])) >>
   rpt conj_tac >>
   FIRST [
     drule_all_then ACCEPT_TAC (SPEC_ALL o2_algebraic_opt_no_late_params),
