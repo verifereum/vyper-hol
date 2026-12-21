@@ -65,6 +65,7 @@ Ancestors
   o2LateFmp[qualified,ignore_grammar] o2LateMakeSsa[qualified,ignore_grammar]
   o2LatePhiElim[qualified,ignore_grammar] o2LateSccp[qualified,ignore_grammar]
   o2LateSimplifyCfg[qualified,ignore_grammar] o2LateMemMerge[qualified,ignore_grammar]
+  o2RunRemoveUnusedKeepGas[qualified,ignore_grammar]
   (* O2 frame gas replay and middle-stretch pass proofs *)
   fmpStretchEntryGasReplay[qualified,ignore_grammar]
   gasPadFrameReplay[qualified,ignore_grammar]
