@@ -140,7 +140,7 @@ QED
 
 Theorem ricf_actual_fresh_alloca_annotations:
   (!f. MEM f C.ctx_functions ==> wf_function f /\ fn_inst_wf f /\ wf_ssa f) /\
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  frame_reachable F vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
   inst.inst_opcode = ALLOCA /\ inst.inst_operands = [Lit amount] /\
   inst.inst_outputs = [out] /\ FLOOKUP s.vs_allocas inst.inst_id = NONE /\
   G = ricf_effective_prov fn s G0 /\ tn = ricf_effective_taint fn s tn0 /\
@@ -231,7 +231,7 @@ Proof
   strip_tac >>
   `occ_frame_reachable vs C stk PG G tn fn inst s n a U B HP H` by
     fs[ricf_heterogeneous_source_ledger_def] >>
-  `frame_reachable vs C stk PG G tn fn inst s` by
+  `frame_reachable F vs C stk PG G tn fn inst s` by
     metis_tac[occ_frame_reachable_projection] >>
   `G = ricf_effective_prov fn s G0 /\ tn = ricf_effective_taint fn s tn0 /\
    s.vs_allocas = t.vs_allocas /\ s.vs_alloca_next = t.vs_alloca_next` by

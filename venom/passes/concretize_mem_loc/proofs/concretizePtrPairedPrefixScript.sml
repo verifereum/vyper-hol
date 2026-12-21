@@ -284,7 +284,7 @@ Theorem ptr_paired_memory_source_while:
   ptr_paired_memory_prefix R lp positions lo vs C Ct
     h a ht at done tokens registry births PT TG saved entries H ws /\
   EVERY (\x. ~decode_stop x.po_prov x.po_taint x.po_fn x.po_state) (FRONT h) ==>
-  frame_reachable_while (\G tn f inst s. ~decode_stop G tn f s)
+  frame_reachable_while F (\G tn f inst s. ~decode_stop G tn f s)
     vs C a.po_stack a.po_params a.po_prov a.po_taint a.po_fn a.po_inst a.po_state
 Proof
   strip_tac >>

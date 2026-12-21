@@ -8,7 +8,7 @@ val _ = Parse.hide "body";
 Theorem for_body_cleanup_prefix:
   !DF lo d ctx func PG tops cx st0 body es s G tn Q R.
   es.scopes <> [] /\
-  gas_outcome_full (DF,lo,d,ctx,func,PG) tops cx st0
+  gas_outcome_full F (DF,lo,d,ctx,func,PG) tops cx st0
     (eval_stmts cx body) (es,s,G,tn) Q R /\
   gas_prefix_full (DF,lo,d,ctx,func,PG)
       cx st0 (eval_stmts cx body)

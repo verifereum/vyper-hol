@@ -39,7 +39,7 @@ Theorem ptr_output_suspended_descendant_separation_static:
     reserved_intervals_disjoint (pa,sa) (pb,sb)
 Proof
   strip_tac >>
-  `frame_reachable vs C (EL t h).po_stack (EL t h).po_params
+  `frame_reachable F vs C (EL t h).po_stack (EL t h).po_params
     (EL t h).po_prov (EL t h).po_taint (EL t h).po_fn
     (EL t h).po_inst (EL t h).po_state` by
     (drule ptr_chrono_history_reachable >>

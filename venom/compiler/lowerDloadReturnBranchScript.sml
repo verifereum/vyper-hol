@@ -57,7 +57,7 @@ Proof
         strip_tac >> gvs[]) >>
      simp[]) >>
   `taint_ok fn tn inst s` by
-    (`ptr_discipline lo C vs0` by fs[] >>
+    (`ptr_discipline F lo C vs0` by fs[] >>
      drule_all lowerDloadSafetyAssemblyPremisesTheory.ld_sync_taint_ok >> simp[]) >>
   qabbrev_tac `Point = ^ld_stopped_probe_point lo P C C' vs0 stk fn fn' cs fs f0 A0 Sigma names` >>
   qabbrev_tac `Guard = ^ld_probe_guard` >>
@@ -106,7 +106,7 @@ Proof
      simp[lowerDloadSafetyKernelTheory.ld_nonghost_def, jump_to_def]) >>
   `ld_return_cont C fn cs s1` by (drule_all ld_return_cont_block >> simp[]) >>
   `active_inst fn ni s1` by metis_tac[ld_sync_source] >>
-  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  `frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
     vs0 C stk PG (entry_prov fn (jump_to lbl s) G)
     (entry_taint_vars fn (jump_to lbl s) tn) fn ni s1` by
     (irule frame_reachable_while_block >> simp[] >>
@@ -121,7 +121,7 @@ Proof
     `ni`,`s1`,`tentry`,`A`,`g::fs`,`N`,`X'`,`tentry.vs_inst_idx`,`0`] >>
   qpat_x_assum `^ld_probe_stable _ _ _ _ _ _ _ _ (g::fs)` mp_tac >>
   qpat_x_assum `ld_sync _ _ _ _ _ _ _ _ _ _ s1 tentry _ _ _` mp_tac >>
-  qpat_x_assum `frame_reachable_while _ _ _ _ _ _ _ _ _ s1` mp_tac >>
+  qpat_x_assum `frame_reachable_while F _ _ _ _ _ _ _ _ _ s1` mp_tac >>
   qpat_x_assum `ld_envelope g.lf_supply _ _ _ _ _` mp_tac >>
   qpat_x_assum `ld_prefix _ _ X' _ _ _ _` mp_tac >>
   qpat_x_assum `fn' = ld_image f` mp_tac >>

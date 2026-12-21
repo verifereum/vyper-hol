@@ -40,7 +40,7 @@ Theorem abi_encode_word_pack_origin:
   ghost_kept_at lo ce es origin G0 tn0 s0 G tn ==>
   ?p q t Gt tnt.
     out = Var q /\
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,Gt,tnt)) /\
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,Gt,tnt)) /\
     ~t.vs_halted /\ t.vs_current_bb = final.cs_current_bb /\
     t.vs_inst_idx = LENGTH final.cs_current_insts /\
     eval_operand out t = SOME (n2w p) /\
@@ -270,14 +270,14 @@ Resume abi_encode_word_pack_origin[finish]:
   qmatch_asmsub_rename_tac `typed_copy_state_frame body_end p 32 copied t` >>
   qmatch_asmsub_rename_tac `tnt.t_mem = tc.t_mem DIFF _` >>
   qmatch_asmsub_rename_tac `ptr_covers Gfinal tnt q t 32` >>
-  `!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK ready_s,Gready,tready)` by
+  `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK ready_s,Gready,tready)` by
     (gen_tac >> irule gas_origin_ptr_path_trans >>
      qexistsl_tac [`Ga`,`allocated_s`,`ta`] >> asm_rewrite_tac[]) >>
-  `!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK copied,Gready,tc)` by
+  `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK copied,Gready,tc)` by
     (gen_tac >> irule gas_origin_ptr_path_trans >>
      qexistsl_tac [`Gready`,`ready_s`,`tready`] >>
      asm_simp_tac bool_ss [Abbr `copied`, Abbr `tc`]) >>
-  `!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,Gfinal,tnt)` by
+  `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,Gfinal,tnt)` by
     (gen_tac >> irule gas_origin_ptr_path_trans >>
      qexistsl_tac [`Gready`,`copied`,`tc`] >> asm_rewrite_tac[]) >>
   `ptr_covers Gfinal tnt q t N` by

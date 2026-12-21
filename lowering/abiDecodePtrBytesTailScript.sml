@@ -99,7 +99,7 @@ Theorem abi_decode_bytes_round_ptr:
     run_inst_seq (emitted_insts sa sb) s =
       OK (t with vs_inst_idx := s.vs_inst_idx) /\
     t.vs_inst_idx = LENGTH sb.cs_current_insts /\
-    inst_seq_ptr D 0 ctx func PG G tn (emitted_insts sa sb) s G' tn' /\
+    inst_seq_ptr F D 0 ctx func PG G tn (emitted_insts sa sb) s G' tn' /\
     eval_operand rounded t = SOME (n2w (32*((c+31) DIV 32))) /\
     op_prov G' rounded = NONE /\ op_taint tn' rounded = {} /\
     fresh_vars_wrt sb t /\
@@ -175,7 +175,7 @@ Theorem abi_decode_ptr_output_address:
   s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
   run_inst_seq (emitted_insts sa sb) s = OK (((update_var out (b+n2w q) s) with vs_inst_idx := LENGTH
     sb.cs_current_insts) with vs_inst_idx := s.vs_inst_idx) /\
-  inst_seq_ptr D 0 ctx func PG G tn (emitted_insts sa sb) s (step_prov PG G (mk_inst sa.cs_next_id ADD
+  inst_seq_ptr F D 0 ctx func PG G tn (emitted_insts sa sb) s (step_prov PG G (mk_inst sa.cs_next_id ADD
     [Var dst;pos] [out]) (update_var out (b+n2w q) s)) (step_taint (mk_inst sa.cs_next_id ADD [Var
     dst;pos] [out]) s (update_var out (b+n2w q) s) tn) /\
   ptr_covers (step_prov PG G (mk_inst sa.cs_next_id ADD [Var dst;pos] [out]) (update_var out (b+n2w q)
@@ -261,7 +261,7 @@ Theorem abi_decode_bytes_store_copy_ptr:
   ?Gf tnf t.
     run_inst_seq (emitted_insts sa sd) s = OK (t with vs_inst_idx := s.vs_inst_idx) /\
     t.vs_inst_idx = LENGTH sd.cs_current_insts /\
-    inst_seq_ptr D 0 ctx func PG G tn (emitted_insts sa sd) s Gf tnf /\
+    inst_seq_ptr F D 0 ctx func PG G tn (emitted_insts sa sd) s Gf tnf /\
     (!i. d <= i /\ i < d+32+q ==> i NOTIN tnf.t_mem) /\
     abi_decode_ptr_window Gf tnf t src (n2w a) (32+c) /\
     (!p. not_fresh_at sa p ==>
@@ -285,7 +285,7 @@ Proof
   simp[] >>
   disch_then (qspecl_then [`func`, `ctx`, `PG`, `D`] mp_tac) >>
   simp[] >> strip_tac >>
-  rename1 `inst_seq_ptr D 0 ctx func PG G tn _ s G tn1` >>
+  rename1 `inst_seq_ptr F D 0 ctx func PG G tn _ s G tn1` >>
   rename1 `t1.vs_inst_idx = LENGTH sb.cs_current_insts` >>
   suspend "prepare_copy"
 QED
@@ -309,7 +309,7 @@ Resume abi_decode_bytes_store_copy_ptr[prepare_copy]:
   drule_all (emit_copy_len_binop_normalized_ptr
     |> Q.INST [`opc` |-> `ADD`, `f` |-> `word_add`] |> SRULE []) >>
   disch_then (qspecl_then [`func`, `PG`, `G`, `D`] strip_assume_tac) >>
-  rename1 `inst_seq_ptr D 0 ctx func PG G tn1 _ t1 G2 tn2` >>
+  rename1 `inst_seq_ptr F D 0 ctx func PG G tn1 _ t1 G2 tn2` >>
   rename1 `t2.vs_inst_idx = LENGTH sc.cs_current_insts` >>
   suspend "copy"
 QED
@@ -341,7 +341,7 @@ Resume abi_decode_bytes_store_copy_ptr[mcopy]:
   disch_then (drule_at (Pat `lookup_var _ _ = _`)) >>
   disch_then (qspecl_then [`32+c`, `func`, `ctx`, `PG`, `D`] mp_tac) >>
   (impl_tac >- (simp[] >> decide_tac)) >> strip_tac >>
-  rename1 `inst_seq_ptr D 0 ctx func PG G2 tn2 _ t2 G2 tn3` >>
+  rename1 `inst_seq_ptr F D 0 ctx func PG G2 tn2 _ t2 G2 tn3` >>
   rename1 `t3.vs_inst_idx = LENGTH sd.cs_current_insts` >>
   suspend "compose"
 QED
@@ -425,7 +425,7 @@ Theorem abi_decode_bytes_runtime_tail_ptr:
   ?t Gf tnf.
     run_inst_seq (emitted_insts sa sb) s = OK (t with vs_inst_idx := s.vs_inst_idx) /\
     t.vs_inst_idx = LENGTH sb.cs_current_insts /\
-    inst_seq_ptr D 0 ctx func PG G tn (emitted_insts sa sb) s Gf tnf /\
+    inst_seq_ptr F D 0 ctx func PG G tn (emitted_insts sa sb) s Gf tnf /\
     t.vs_memory = (mcopy d a (32+c)
       (mstore (d+32*((c+31) DIV 32)) 0w s)).vs_memory /\
     (!i. d <= i /\ i < d+32+32*((c+31) DIV 32) ==> i NOTIN tnf.t_mem) /\
@@ -452,7 +452,7 @@ Resume abi_decode_bytes_runtime_tail_ptr[round]:
   drule_all (abi_decode_bytes_round_ptr
     |> Q.INST [`R` |-> `{x | not_fresh_at sa x}`] |> SRULE []) >>
   disch_then (qspecl_then [`func`, `PG`, `D`] strip_assume_tac) >>
-  rename1 `inst_seq_ptr D 0 ctx func PG G tn _ s Gr tr` >>
+  rename1 `inst_seq_ptr F D 0 ctx func PG G tn _ s Gr tr` >>
   rename1 `sr.vs_inst_idx = LENGTH cr.cs_current_insts` >>
   suspend "address"
 QED
@@ -479,7 +479,7 @@ QED
 Resume abi_decode_bytes_runtime_tail_ptr[suffix]:
   markerLib.RESUME_TAC >>
   rename1 `emit_void MSTORE [Var last; Lit 0w] ca = ((),cb)` >>
-  qmatch_asmsub_abbrev_tac `inst_seq_ptr D 0 ctx func PG Gr tr
+  qmatch_asmsub_abbrev_tac `inst_seq_ptr F D 0 ctx func PG Gr tr
     (emitted_insts cr ca) sr Ga ta` >>
   qmatch_asmsub_abbrev_tac `lookup_var last st = SOME _` >>
   `!x. not_fresh_at sa x ==> not_fresh_at cr x` by

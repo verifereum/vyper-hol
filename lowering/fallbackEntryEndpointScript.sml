@@ -348,8 +348,8 @@ Theorem fallback_entry_registration_joint:
     s0.vs_inst_idx = LENGTH sa.cs_current_insts /\
     s0.vs_gas_readings = vs.vs_gas_readings /\
     s0.vs_code = vs.vs_code /\ s0.vs_labels = vs.vs_labels /\
-    (!D. (!fuel. ptr_safe_run D 0 fuel unit.cu_context func [] G0 tn0 s0) ==>
-      !fuel. ptr_safe_blocks D 0 fuel unit.cu_context func [] FEMPTY entry_taint
+    (!D. (!fuel. ptr_safe_run F D 0 fuel unit.cu_context func [] G0 tn0 s0) ==>
+      !fuel. ptr_safe_blocks F D 0 fuel unit.cu_context func [] FEMPTY entry_taint
         (vs with <|vs_prev_bb := NONE; vs_current_bb := "__entry"; vs_inst_idx := 0|>)) /\
     (!H : (bool # bytes32 # type_value) list # num list.
       stmt_state_rel H unit.cu_context func cenv
@@ -357,7 +357,7 @@ Theorem fallback_entry_registration_joint:
       ghost_inv H NONE cenv
         (initial_evaluation_context am.sources am.layouts tx NONE) es0 G0 tn0 s0) /\
     !D explicit.
-      gas_origin_ptr_path (D,0,explicit,unit.cu_context,func,[])
+      gas_origin_ptr_path F (D,0,explicit,unit.cu_context,func,[])
         (vs with <|vs_prev_bb := NONE; vs_current_bb := "__entry"; vs_inst_idx := 0|>,
          FEMPTY,entry_taint) [] (OK s0,G0,tn0)
 Proof

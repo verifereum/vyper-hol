@@ -56,7 +56,7 @@ Theorem abi_decode_tail_ptr_add_joint:
   alloc_base+alloc_cap < dimword (:256) ==>
   ?r t Gf tnf.
     res = Var r /\ not_fresh_at sb r /\ ~not_fresh_at sa r /\
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
       (s,G,tn) [] (OK t,Gf,tnf)) /\
     ~t.vs_halted /\ t.vs_current_bb = sb.cs_current_bb /\
     t.vs_inst_idx = LENGTH sb.cs_current_insts /\

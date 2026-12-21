@@ -279,7 +279,7 @@ QED
 Theorem ricf_heterogeneous_map_origins_selected_call:
   ricf_heterogeneous_map_origins vs C stk PG G tn caller callinst s U B sites /\
   ricf_history_cursor vs C ctx0 log p [] PG G tn caller s /\
-  frame_reachable vs C stk PG G tn caller callinst s /\
+  frame_reachable F vs C stk PG G tn caller callinst s /\
   active_inst caller callinst s /\ callinst.inst_opcode = INVOKE /\
   decode_invoke callinst = SOME (nm,ops) /\
   lookup_function nm C.ctx_functions = SOME callee /\

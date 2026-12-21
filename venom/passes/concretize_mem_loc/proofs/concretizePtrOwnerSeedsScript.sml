@@ -74,7 +74,7 @@ QED
 
 Theorem ptr_owner_selected_read_seed:
   ptr_observation_reachable vs C obs /\ vs.vs_allocas = FEMPTY /\
-  ptr_discipline lo C vs /\
+  ptr_discipline F lo C vs /\
   EVERY pre_fmp_syntax_ok C.ctx_functions /\ EVERY wf_function C.ctx_functions /\ EVERY all_reachable C.ctx_functions /\
   EVERY ssa_form C.ctx_functions /\ EVERY (fn_ptr_ok P) C.ctx_functions /\
   EVERY (\f. EVERY inst_wf (fn_insts f)) C.ctx_functions /\
@@ -105,7 +105,7 @@ QED
 
 Theorem ptr_owner_write_byte_seed:
   ptr_observation_reachable vs C obs /\ vs.vs_allocas = FEMPTY /\
-  ptr_discipline lo C vs /\
+  ptr_discipline F lo C vs /\
   EVERY pre_fmp_syntax_ok C.ctx_functions /\ EVERY wf_function C.ctx_functions /\ EVERY all_reachable C.ctx_functions /\
   EVERY ssa_form C.ctx_functions /\ EVERY (fn_ptr_ok P) C.ctx_functions /\
   EVERY (\f. EVERY inst_wf (fn_insts f)) C.ctx_functions /\

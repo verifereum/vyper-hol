@@ -45,10 +45,10 @@ Theorem grouped_default_group_missed_origin:
     op_taint tn' (Var mid) = {} /\
     (ctx_has_dalloca ctx ==> allocas_below_fmp t /\
       t.vs_alloca_next + pending_alloca_size fn t <= w2n t.vs_initial_fmp) /\
-    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
       (s,G,tn) [] (OK t,G',tn')) /\
-    (!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG G' tn' t) ==>
-      !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s)
+    (!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG G' tn' t) ==>
+      !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s)
 Proof
   strip_tac >>
   drule_all grouped_dispatch_allocas >>
@@ -68,7 +68,7 @@ Proof
   impl_tac >- (asm_rewrite_tac[] >> strip_tac >> res_tac) >>
   disch_then strip_assume_tac >>
   rename1 `vars_pc_only u miss` >>
-  rename1 `!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+  rename1 `!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
     (u,Gu,tnu) [] (OK miss,Gmiss,tnmiss)` >>
   `selected_registration_resources ctx fn site lo sd miss` by
     (irule grouped_entry_resources_vars_pc >> asm_rewrite_tac[] >>
@@ -103,10 +103,10 @@ Theorem grouped_single_group_missed_origin[local]:
     op_taint tn' (Var method_var) = {} /\
     (ctx_has_dalloca ctx ==> allocas_below_fmp t /\
       t.vs_alloca_next + pending_alloca_size fn t <= w2n t.vs_initial_fmp) /\
-    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
       (s,G,tn) [] (OK t,G',tn')) /\
-    (!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG G' tn' t) ==>
-      !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s)
+    (!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG G' tn' t) ==>
+      !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s)
 Proof
   strip_tac >>
   `ci_mono sa sb` by
@@ -137,7 +137,7 @@ Proof
   conj_tac >- metis_tac[ci_mono_def, not_fresh_at_mono] >>
   conj_tac >- metis_tac[grouped_registration_vars_pc] >>
   rpt strip_tac >>
-  qpat_assum `!D. _ ==> !fuel. ptr_safe_run _ _ _ _ _ _ G tn s` (qspec_then `D` irule) >>
+  qpat_assum `!D. _ ==> !fuel. ptr_safe_run F _ _ _ _ _ _ G tn s` (qspec_then `D` irule) >>
   `?bb. lookup_block sb.cs_current_bb fn.fn_blocks = SOME bb /\
     phi_prefix_length bb.bb_instructions = 0` by
     (fs[fn_has_code_def] >> metis_tac[]) >>
@@ -170,10 +170,10 @@ Theorem compile_external_groups_missed_origin:
       op_taint tn' (Var mid) = {} /\
       (ctx_has_dalloca ctx ==> allocas_below_fmp t /\
         t.vs_alloca_next + pending_alloca_size fn t <= w2n t.vs_initial_fmp) /\
-      (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+      (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
         (s,G,tn) [] (OK t,G',tn')) /\
-      (!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG G' tn' t) ==>
-        !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s)
+      (!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG G' tn' t) ==>
+        !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s)
 Proof
   Induct
   >- (simp[compile_external_groups_def, comp_return_def] >>
@@ -199,14 +199,14 @@ Proof
   (rename1 `compile_external_groups (Var mid) groups ss = (rest,sb)` >>
   rename1 `selected_registration_resources ctx fn site lo ss u` >>
   rename1 `selected_registration_frame s tn u tnu` >>
-  rename1 `!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+  rename1 `!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
     (s,G,tn) [] (OK u,Gu,tnu)` >>
   qpat_assum `!m mid sa sb jobs s G tn. _`
     (qspecl_then [`m`,`mid`,`ss`,`sb`,`rest`,`u`,`Gu`,`tnu`] mp_tac) >>
   impl_tac >- asm_rewrite_tac[] >>
   disch_then strip_assume_tac >>
   rename1 `selected_registration_frame u tnu v tnv` >>
-  rename1 `!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+  rename1 `!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
     (u,Gu,tnu) [] (OK v,Gv,tnv)` >>
   qexistsl_tac [`v`,`Gv`,`tnv`] >> asm_rewrite_tac[] >>
   conj_tac >- fs[selected_registration_frame_def] >>
@@ -261,10 +261,10 @@ Theorem grouped_default_group_selected_origin_with_frame:
         ptr_covers G' tn' q t (type_memory_bytes common.ec_env ty)) /\
     (ctx_has_dalloca ctx ==> allocas_below_fmp t /\
       t.vs_alloca_next + pending_alloca_size fn t <= w2n t.vs_initial_fmp) /\
-    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
       (s,G,tn) [] (OK t,G',tn')) /\
-    (!D. (!fuel. ptr_safe_blocks D lo fuel ctx fn PG G' tn' t) ==>
-      !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s)
+    (!D. (!fuel. ptr_safe_blocks F D lo fuel ctx fn PG G' tn' t) ==>
+      !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s)
 Proof
   strip_tac >>
   drule_all grouped_dispatch_allocas >>
@@ -284,7 +284,7 @@ Proof
   rename1 `compile_entry_checks mincd common.ec_payable checks = ((),init)` >>
   rename1 `compile_entry_point_kwargs _ _ _ _ _ init = ((),done)` >>
   rename1 `vars_pc_only u hit` >>
-  rename1 `!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+  rename1 `!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
     (u,Gu,tnu) [] (OK hit,Ghit,tnhit)` >>
   `selected_registration_resources ctx fn site lo checks hit` by
     (irule grouped_entry_resources_vars_pc >> asm_simp_tac (srw_ss()) [] >>
@@ -382,10 +382,10 @@ Theorem compile_external_groups_selected_default_origin_with_frame:
         ptr_covers G' tn' q t (type_memory_bytes common.ec_env ty)) /\
     (ctx_has_dalloca ctx ==> allocas_below_fmp t /\
       t.vs_alloca_next + pending_alloca_size fn t <= w2n t.vs_initial_fmp) /\
-    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
       (s,G,tn) [] (OK t,G',tn')) /\
-    (!D. (!fuel. ptr_safe_blocks D lo fuel ctx fn PG G' tn' t) ==>
-      !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s)
+    (!D. (!fuel. ptr_safe_blocks F D lo fuel ctx fn PG G' tn' t) ==>
+      !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s)
 Proof
   strip_tac >> drule_all compile_external_groups_append_layout >> strip_tac >>
   fs[EVERY_APPEND] >>
@@ -494,10 +494,10 @@ Theorem compile_external_groups_selected_default_origin:
         ptr_covers G' tn' q t (type_memory_bytes common.ec_env ty)) /\
     (ctx_has_dalloca ctx ==> allocas_below_fmp t /\
       t.vs_alloca_next + pending_alloca_size fn t <= w2n t.vs_initial_fmp) /\
-    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
       (s,G,tn) [] (OK t,G',tn')) /\
-    (!D. (!fuel. ptr_safe_blocks D lo fuel ctx fn PG G' tn' t) ==>
-      !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s)
+    (!D. (!fuel. ptr_safe_blocks F D lo fuel ctx fn PG G' tn' t) ==>
+      !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s)
 Proof
   strip_tac >> drule_all compile_external_groups_selected_default_origin_with_frame >>
   disch_then (qspecl_then [`PG`,`G`]
@@ -532,10 +532,10 @@ Theorem grouped_dispatch_long_prelude_with_frame:
     op_taint tn' (Var mid) = {} /\
     (ctx_has_dalloca ctx ==> allocas_below_fmp t /\
       t.vs_alloca_next + pending_alloca_size fn t <= w2n t.vs_initial_fmp) /\
-    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
       (s,G,tn) [] (OK t,G',tn')) /\
-    (!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG G' tn' t) ==>
-      !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s)
+    (!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG G' tn' t) ==>
+      !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s)
 Proof
   strip_tac >> drule_all compile_group_dispatch_linear_layout_with_frame >> strip_tac >>
   `fresh_vars_wrt st s /\ ~s.vs_halted /\ s.vs_current_bb = st.cs_current_bb /\
@@ -580,10 +580,10 @@ Theorem grouped_dispatch_long_prelude:
     op_taint tn' (Var mid) = {} /\
     (ctx_has_dalloca ctx ==> allocas_below_fmp t /\
       t.vs_alloca_next + pending_alloca_size fn t <= w2n t.vs_initial_fmp) /\
-    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
       (s,G,tn) [] (OK t,G',tn')) /\
-    (!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG G' tn' t) ==>
-      !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s)
+    (!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG G' tn' t) ==>
+      !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s)
 Proof
   strip_tac >> drule_all grouped_dispatch_long_prelude_with_frame >>
   disch_then (qspecl_then [`tn`,`PG`,`G`]
@@ -607,10 +607,10 @@ Theorem grouped_dispatch_short_prelude:
     vars_pc_only s t /\ fresh_vars_wrt q t /\ ~t.vs_halted /\
     t.vs_current_bb = fallback /\ t.vs_inst_idx = 0 /\
     selected_registration_frame s tn t tn' /\ t.vs_memory = s.vs_memory /\
-    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
       (s,G,tn) [] (OK t,G',tn')) /\
-    (!D. (!fuel. ptr_safe_blocks D lo fuel ctx fn PG G' tn' t) ==>
-      !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s)
+    (!D. (!fuel. ptr_safe_blocks F D lo fuel ctx fn PG G' tn' t) ==>
+      !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s)
 Proof
   strip_tac >> drule_all compile_group_dispatch_linear_layout_with_frame >> strip_tac >>
   `~(4 <= LENGTH s.vs_call_ctx.cc_calldata)` by
@@ -646,10 +646,10 @@ Theorem grouped_default_checks_pass_origin:
       op_taint tn' (Var p) = op_taint tn (Var p)) /\
     (ctx_has_dalloca ctx ==> allocas_below_fmp t /\
       t.vs_alloca_next + pending_alloca_size fn t <= w2n t.vs_initial_fmp) /\
-    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
       (s,G,tn) [] (OK t,G',tn')) /\
-    (!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG G' tn' t) ==>
-      !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s)
+    (!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG G' tn' t) ==>
+      !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s)
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   `ci_mono sa sb` by metis_tac[compile_entry_checks_ci_mono, pairTheory.SND] >>
@@ -704,10 +704,10 @@ Theorem grouped_dispatch_missed_fallback_origin:
       FLOOKUP t.vs_allocas inst.inst_id = SOME (b,n) ==> n = w2n w) /\
     (ctx_has_dalloca ctx ==> allocas_below_fmp t /\
       t.vs_alloca_next + pending_alloca_size fn t <= w2n t.vs_initial_fmp) /\
-    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
       (s,G,tn) [] (OK t,G',tn')) /\
-    (!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG G' tn' t) ==>
-      !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s)
+    (!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG G' tn' t) ==>
+      !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s)
 Proof
   strip_tac >> drule_all grouped_dispatch_long_prelude_with_frame >>
   disch_then (qspecl_then [`tn`,`PG`,`G`]
@@ -723,7 +723,7 @@ Proof
   `lookup_block v.vs_current_bb fn.fn_blocks = SOME br /\
    get_instruction br v.vs_inst_idx = SOME (mk_inst r.cs_next_id JMP [Label fallback] []) /\
    ~v.vs_halted /\ allocas_from lo v` by fs[selected_registration_resources_def] >>
-  `(!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+  `(!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
      (v,Gv,tnv) [] (OK (jump_to fallback v),Gv,tnv))` by
     (rpt gen_tac >> irule jmp_origin_ptr_path >>
      asm_rewrite_tac[] >> metis_tac[]) >>
@@ -732,10 +732,10 @@ Proof
     (Cases_on `target.bb_instructions` >>
      gvs[entry_prov_def, entry_taint_vars_def, jump_to_def, phis_prov_def,
          phis_taint_def, phi_prefix_length_def, AllCaseEqs()]) >>
-  `!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG Gv tnv (jump_to fallback v)) ==>
-       !fuel. ptr_safe_run D lo fuel ctx fn PG Gv tnv v` by
+  `!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG Gv tnv (jump_to fallback v)) ==>
+       !fuel. ptr_safe_run F D lo fuel ctx fn PG Gv tnv v` by
     (rpt strip_tac >>
-     `!fuel. ptr_safe_blocks D lo fuel ctx fn PG Gv tnv (jump_to fallback v)` by
+     `!fuel. ptr_safe_blocks F D lo fuel ctx fn PG Gv tnv (jump_to fallback v)` by
        (irule ptr_safe_blocks_from_phi_free_run >>
         simp[jump_to_def] >> qexists_tac `target` >> simp[]) >>
      irule ptr_safe_jump_exact_continuation >>
@@ -751,7 +751,7 @@ Proof
   `ctx_has_dalloca ctx ==> allocas_below_fmp (jump_to fallback v) /\
     (jump_to fallback v).vs_alloca_next + pending_alloca_size fn (jump_to fallback v) <=
       w2n (jump_to fallback v).vs_initial_fmp` by metis_tac[grouped_registration_vars_pc] >>
-  `!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+  `!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
      (s,G,tn) [] (OK (jump_to fallback v),Gv,tnv)` by
     metis_tac[gas_origin_ptr_path_append, listTheory.APPEND_NIL] >>
   qexistsl_tac [`mid`,`q`,`r`,`jump_to fallback v`,`Gv`,`tnv`] >>
@@ -795,10 +795,10 @@ Theorem compile_external_groups_selected_single_origin:
     selected_registration_frame s tn t tn' /\ t.vs_memory = s.vs_memory /\
     (ctx_has_dalloca ctx ==> allocas_below_fmp t /\
       t.vs_alloca_next + pending_alloca_size fn t <= w2n t.vs_initial_fmp) /\
-    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
       (s,G,tn) [] (OK t,G',tn')) /\
-    (!D. (!fuel. ptr_safe_blocks D lo fuel ctx fn PG G' tn' t) ==>
-      !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s)
+    (!D. (!fuel. ptr_safe_blocks F D lo fuel ctx fn PG G' tn' t) ==>
+      !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s)
 Proof
   strip_tac >> drule_all compile_external_groups_append_layout >> strip_tac >>
   full_simp_tac bool_ss [EVERY_APPEND, EVERY_DEF] >>
@@ -834,11 +834,11 @@ Proof
   `ctx_has_dalloca ctx ==> allocas_below_fmp t /\
       t.vs_alloca_next + pending_alloca_size fn t <= w2n t.vs_initial_fmp` by
     metis_tac[grouped_registration_vars_pc] >>
-  `!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+  `!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
       (s,G,tn) [] (OK t,G',tn')` by
     metis_tac[gas_origin_ptr_path_append, listTheory.APPEND_NIL] >>
-  `!D. (!fuel. ptr_safe_blocks D lo fuel ctx fn PG G' tn' t) ==>
-      !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s` by metis_tac[] >>
+  `!D. (!fuel. ptr_safe_blocks F D lo fuel ctx fn PG G' tn' t) ==>
+      !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s` by metis_tac[] >>
   qexistsl_tac [`t`,`G'`,`tn'`] >>
   asm_rewrite_tac[] >>
   `t.vs_allocas = u.vs_allocas /\ t.vs_alloca_next = u.vs_alloca_next` by
@@ -881,7 +881,7 @@ Theorem grouped_fallback_checks_pass:
     selected_registration_frame s tn u tnu /\ u.vs_memory = s.vs_memory /\
     (ctx_has_dalloca ctx ==> allocas_below_fmp u /\
       u.vs_alloca_next + pending_alloca_size fn u <= w2n u.vs_initial_fmp) /\
-    !D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+    !D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
       (s,G,tn) [] (OK u,Gu,tnu)
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
@@ -890,7 +890,7 @@ Proof
     selected_registration_frame s tn t tnt /\ t.vs_memory = s.vs_memory /\
     (ctx_has_dalloca ctx ==> allocas_below_fmp t /\
       t.vs_alloca_next + pending_alloca_size fn t <= w2n t.vs_initial_fmp) /\
-    !D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+    !D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
       (s,G,tn) [] (OK t,Gt,tnt)` by
     (Cases_on `4 <= LENGTH s.vs_call_ctx.cc_calldata`
      >- (`EVERY (\group. case group of
@@ -938,7 +938,7 @@ Proof
      >- (irule grouped_entry_resources_vars_pc >>
          asm_rewrite_tac[LENGTH] >> qexistsl_tac [`s`,`start`] >> simp[]) >>
      metis_tac[grouped_registration_vars_pc]) >>
-  rename1 `!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+  rename1 `!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
       (s,G,tn) [] (OK t,Gt0,tnt)` >>
   `t.vs_call_ctx = s.vs_call_ctx` by fs[selected_registration_frame_def] >>
   `(pay \/ t.vs_call_ctx.cc_callvalue = 0w) /\
@@ -956,11 +956,11 @@ Proof
      asm_rewrite_tac[]) >>
   qexistsl_tac [`v`,`G'`,`tnv`] >> asm_rewrite_tac[] >>
   rpt gen_tac >>
-  qpat_assum `!D explicit. gas_origin_ptr_path _ (s,G,tn) _ _`
+  qpat_assum `!D explicit. gas_origin_ptr_path F _ (s,G,tn) _ _`
     (qspecl_then [`D`,`explicit`] assume_tac) >>
-  qpat_assum `!D explicit. gas_origin_ptr_path _ (t,Gt0,tnt) _ _`
+  qpat_assum `!D explicit. gas_origin_ptr_path F _ (t,Gt0,tnt) _ _`
     (qspecl_then [`D`,`explicit`] assume_tac) >>
-  qpat_assum `gas_origin_ptr_path _ (s,G,tn) _ _`
+  qpat_assum `gas_origin_ptr_path F _ (s,G,tn) _ _`
     (mp_tac o MATCH_MP gas_origin_ptr_path_append) >>
   disch_then (qspecl_then [`t`,`Gt0`,`tnt`,`[]`,`OK v`,`G'`,`tnv`] mp_tac) >>
   simp[]

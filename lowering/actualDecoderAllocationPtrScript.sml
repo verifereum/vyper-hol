@@ -48,9 +48,9 @@ Theorem actual_alloca_endpoint_exact_ptr_core:
     (!D lower ctx' func.
       fn_has_code sa sb func /\ allocas_from lower s /\ ~ctx_has_dalloca ctx' /\
       s.vs_current_bb = sa.cs_current_bb /\ s.vs_inst_idx = LENGTH sa.cs_current_insts /\
-      (!fuel. ptr_safe_run D lower fuel ctx' func PG HG u
+      (!fuel. ptr_safe_run F D lower fuel ctx' func PG HG u
         (t with vs_inst_idx := LENGTH sb.cs_current_insts)) ==>
-      !fuel. ptr_safe_run D lower fuel ctx' func PG G tn s)
+      !fuel. ptr_safe_run F D lower fuel ctx' func PG G tn s)
 Proof
   rpt gen_tac >>
   disch_then (CONJUNCTS_THEN2 assume_tac

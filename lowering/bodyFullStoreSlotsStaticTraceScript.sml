@@ -8,13 +8,13 @@ Ancestors
 
 Theorem store_slots_path_finite:
   !cx st marks out.
-    gas_origin_ptr_path cx st marks out ==>
+    gas_origin_ptr_path F cx st marks out ==>
     !t Gf tnf. marks = [] /\ out = (OK t,Gf,tnf) ==>
     ?L. L <> [] /\ HD L = st /\ LAST L = (t,Gf,tnf) /\
       (!n a Ga tna b Gb tnb.
         SUC n < LENGTH L /\ EL n L = (a,Ga,tna) /\
         EL (SUC n) L = (b,Gb,tnb) ==>
-        gas_origin_ptr_edge cx (a,Ga,tna) [] (OK b,Gb,tnb))
+        gas_origin_ptr_edge F cx (a,Ga,tna) [] (OK b,Gb,tnb))
 Proof
   ho_match_mp_tac gas_origin_ptr_path_ind >> rpt conj_tac
   >- (rpt strip_tac >> gvs[] >> qexists_tac `[(s,G,tn)]` >> simp[])
@@ -38,7 +38,7 @@ Theorem store_slots_observer_edge_step:
     ?bb. lookup_block lbl (frag_observer sa sb func id).fn_blocks = SOME bb) /\
   (a.vs_current_bb,a.vs_inst_idx) IN frag_observer_region sa sb /\
   (a.vs_current_bb,a.vs_inst_idx) <> frag_observer_cut sb /\
-  gas_origin_ptr_edge (D,lo,explicit,ctx,frag_observer sa sb func id,PG)
+  gas_origin_ptr_edge F (D,lo,explicit,ctx,frag_observer sa sb func id,PG)
     (a,Ga,tna) [] (OK b,Gb,tnb) ==>
   abi_observer_step ctx (frag_observer sa sb func id) (frag_observer_cut sb) a b
 Proof
@@ -96,7 +96,7 @@ Theorem store_slots_observer_first_cut:
     i.inst_opcode = (if tr then TSTORE else SSTORE)) /\
   s.vs_current_bb = sa.cs_current_bb /\
   s.vs_inst_idx = LENGTH sa.cs_current_insts /\
-  gas_origin_ptr_path (D,lo,explicit,ctx,frag_observer sa sb func id,PG)
+  gas_origin_ptr_path F (D,lo,explicit,ctx,frag_observer sa sb func id,PG)
     (s,G,tn) [] (OK t,Gf,tnf) /\
   (t.vs_current_bb,t.vs_inst_idx) = frag_observer_cut sb ==>
   ?L k. L <> [] /\ HD L = (s,G,tn) /\ LAST L = (t,Gf,tnf) /\
@@ -104,7 +104,7 @@ Theorem store_slots_observer_first_cut:
     (!n a Ga tna b Gb tnb.
       SUC n < LENGTH L /\ EL n L = (a,Ga,tna) /\
       EL (SUC n) L = (b,Gb,tnb) ==>
-      gas_origin_ptr_edge (D,lo,explicit,ctx,frag_observer sa sb func id,PG)
+      gas_origin_ptr_edge F (D,lo,explicit,ctx,frag_observer sa sb func id,PG)
         (a,Ga,tna) [] (OK b,Gb,tnb)) /\
     (!n a Ga tna. n <= k /\ EL n L = (a,Ga,tna) ==>
       (a.vs_current_bb,a.vs_inst_idx) IN frag_observer_region sa sb) /\
@@ -163,7 +163,7 @@ Resume store_slots_observer_first_cut[region]:
   `(a0.vs_current_bb,a0.vs_inst_idx) <> frag_observer_cut sb` by
     (qpat_x_assum `!m. m < k ==> ~P m` (qspec_then `n` mp_tac) >>
      simp[Abbr `P`] >> decide_tac) >>
-  `gas_origin_ptr_edge (D,lo,explicit,ctx,frag_observer sa sb func id,PG)
+  `gas_origin_ptr_edge F (D,lo,explicit,ctx,frag_observer sa sb func id,PG)
     (a0,Ga0,tna0) [] (OK a,Ga,tna)` by
     (first_x_assum irule >> qexists_tac `n` >> simp[] >> decide_tac) >>
   `abi_observer_step ctx (frag_observer sa sb func id) (frag_observer_cut sb) a0 a`
@@ -181,7 +181,7 @@ Resume store_slots_observer_first_cut[readonly]:
     (first_x_assum irule >> qexistsl_tac [`Ga`,`n`,`tna`] >> simp[]) >>
   Cases_on `EL (SUC n) L` >> rename1 `EL (SUC n) L = (b,rest)` >>
   Cases_on `rest` >> rename1 `EL (SUC n) L = (b,Gb,tnb)` >>
-  `gas_origin_ptr_edge (D,lo,explicit,ctx,frag_observer sa sb func id,PG)
+  `gas_origin_ptr_edge F (D,lo,explicit,ctx,frag_observer sa sb func id,PG)
     (a,Ga,tna) [] (OK b,Gb,tnb)` by metis_tac[] >>
   `abi_observer_step ctx (frag_observer sa sb func id) (frag_observer_cut sb) a b`
     by (irule store_slots_observer_edge_step >> metis_tac[]) >>

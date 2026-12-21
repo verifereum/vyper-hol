@@ -45,7 +45,7 @@ Theorem len_full_suffix:
     ?n z G2 tn2.
       result_array_length cx tv ee = (INL n,ee) /\
       !H. valid_horizon cx st0 H ee.storage_trace ==>
-        gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (t,G,tn) [] (OK z,G2,tn2) /\
+        gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (t,G,tn) [] (OK z,G2,tn2) /\
         expr_post H ctx func cenv cx (Builtin (BaseT (UintT 256)) Len [e])
           es sa sb s0 ee (IntV (&n)) op z /\
         expr_store_bound cx (BaseT (UintT 256)) (IntV (&n)) op z /\

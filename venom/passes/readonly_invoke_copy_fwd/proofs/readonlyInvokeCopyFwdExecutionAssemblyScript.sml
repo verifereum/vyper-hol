@@ -218,7 +218,7 @@ QED
 
 Theorem ricf_execution_run_block_actual:
   o1_ctx_shape C /\ EVERY wf_ssa C.ctx_functions /\
-  ptr_discipline lo C vs /\ opaque_use_ok fn /\ vs.vs_allocas = FEMPTY /\
+  ptr_discipline F lo C vs /\ opaque_use_ok fn /\ vs.vs_allocas = FEMPTY /\
   ((!bb tb G tn inst s t.
       ricf_block_edit bb tb /\
       ricf_execution_point vs C log_of D a U B0 E0 outer_history outer_certificates sites maps targets
@@ -227,7 +227,7 @@ Theorem ricf_execution_run_block_actual:
       lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
       lookup_block t.vs_current_bb (mid_of fn).fn_blocks = SOME tb /\
       get_instruction bb s.vs_inst_idx = SOME inst /\
-      frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+      frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
         vs C stk PG G tn fn inst s /\
       decode_stop G tn fn s ==>
       ?se te. exec_block k C bb s = Abort Revert_abort se /\
@@ -241,7 +241,7 @@ Theorem ricf_execution_run_block_actual:
       lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
       lookup_block t.vs_current_bb (mid_of fn).fn_blocks = SOME tb /\
       get_instruction bb s.vs_inst_idx = SOME inst /\
-      frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+      frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
         vs C stk PG G tn fn inst s /\
       ~decode_stop G tn fn s /\
       get_instruction tb t.vs_inst_idx = SOME ti /\
@@ -262,7 +262,7 @@ Theorem ricf_execution_run_block_actual:
       lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
       lookup_block t.vs_current_bb (mid_of fn).fn_blocks = SOME tb /\
       get_instruction bb s.vs_inst_idx = SOME inst /\
-      frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+      frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
         vs C stk PG G tn fn inst s /\
       ~decode_stop G tn fn s /\
       get_instruction tb t.vs_inst_idx = SOME ti /\
@@ -278,7 +278,7 @@ Theorem ricf_execution_run_block_actual:
         ricf_zero_site_frame_ok PG G1
           (u with vs_inst_idx := SUC s.vs_inst_idx)
           (v with vs_inst_idx := SUC s.vs_inst_idx) /\
-        frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+        frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
           vs C stk PG G1 tn1 fn next (u with vs_inst_idx := SUC s.vs_inst_idx))) ==>
   !G tn s t bb.
     ricf_execution_boundary vs C mid_of log_of D a U B0 E0 outer_history outer_certificates sites maps targets
@@ -310,14 +310,14 @@ Proof
      fs[get_instruction_def] >> metis_tac[lookup_block_MEM, lookup_block_label]) >>
   `ricf_zero_site_frame_ok PG G s1 t1` by
     metis_tac[ricf_zero_site_boundary_ok_def] >>
-  `frame_reachable vs C stk PG G tn fn inst s1` by
+  `frame_reachable F vs C stk PG G tn fn inst s1` by
     (fs[ricf_execution_point_def, ricf_execution_invariant_def,
        ricf_heterogeneous_source_ledger_def] >>
      metis_tac[occ_frame_reachable_projection]) >>
   `s1.vs_inst_idx = phi_prefix_length bb.bb_instructions` by
     (qpat_x_assum `enters_block fn s s1` mp_tac >>
      simp[enters_block_def] >> strip_tac >> gvs[]) >>
-  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  `frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
     vs C stk PG G tn fn inst s1` by
     (irule (Q.INST [`bb` |-> `bb`] frame_reachable_after_nonwindow_while_not_decode_stop) >>
      simp[] >> gen_tac >> disch_tac >>

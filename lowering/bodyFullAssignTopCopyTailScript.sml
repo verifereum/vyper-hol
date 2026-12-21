@@ -47,7 +47,7 @@ Theorem body_assign_slots_full_static_exit:
     sa.cs_next_var <= sb.cs_next_var /\ return_buf_frame d cenv sa s /\
     alloca_history func s /\ alloca_inv s) ==>
   ?t Gf tnf.
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
         ((if type_slot_size tv = 0 then OK t
           else Abort ExHalt_abort (halt_state (set_returndata [] t))),Gf,tnf)) /\
     (!x. not_fresh_at sa x ==>
@@ -100,7 +100,7 @@ Proof
   >- (qpat_x_assum `type_slot_size tv = 0 ==> local_ptrs_reserved _ _ /\ _`
         mp_tac >> simp[] >> strip_tac >>
       conj_tac >- (irule return_buf_frame_frame >> qexistsl_tac [`cenv`,`s`,`sa`] >> simp[]) >>
-      conj_tac >- (`gas_origin_ptr_path (ARB,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,Gf,tnf)`
+      conj_tac >- (`gas_origin_ptr_path F (ARB,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,Gf,tnf)`
                    by gvs[] >>
                    drule_all body_full_path_alloca_history >> simp[]) >>
       conj_tac >- metis_tac[store_slots_normalize_allocas_below_fmp] >>
@@ -417,7 +417,7 @@ Theorem body_assign_slots_full_layout_frame_path:
   sa.cs_next_var <= sb.cs_next_var /\ return_buf_frame d cenv sa s /\
   alloca_history func s /\ alloca_inv s ==>
   ?t ks Gf tnf.
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,Gf,tnf)) /\
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,Gf,tnf)) /\
     (!i. MEM i ks <=> MEM i (MAP FST writes)) /\
     (!x. not_fresh_at sa x ==>
       lookup_var x t = lookup_var x s /\ FLOOKUP Gf x = FLOOKUP G x /\
@@ -446,7 +446,7 @@ Proof
     (qx_choose_then `tnf` (REPEAT_TCL CONJUNCTS_THEN assume_tac))))) >>
   qexistsl_tac [`t`,`ks`,`Gf`,`tnf`] >> asm_rewrite_tac[] >>
   conj_tac >- (irule return_buf_frame_frame >> qexistsl_tac [`cenv`,`s`,`sa`] >> simp[]) >>
-  conj_tac >- (`gas_origin_ptr_path (ARB,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,Gf,tnf)` by simp[] >>
+  conj_tac >- (`gas_origin_ptr_path F (ARB,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,Gf,tnf)` by simp[] >>
                drule_all body_full_path_alloca_history >> simp[]) >>
   conj_tac >- (drule store_slots_normalize_allocas_below_fmp >>
                simp[store_slots_fold_allocas_below_fmp]) >>
@@ -567,7 +567,7 @@ Theorem body_assign_slots_full_frame_path:
   sa.cs_next_var <= sb.cs_next_var /\ return_buf_frame d cenv sa s /\
   alloca_history func s /\ alloca_inv s ==>
   ?t ks Gf tnf.
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,Gf,tnf)) /\
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,Gf,tnf)) /\
     (!i. MEM i ks <=> MEM i (MAP FST writes)) /\
     (!x. not_fresh_at sa x ==>
       lookup_var x t = lookup_var x s /\ FLOOKUP Gf x = FLOOKUP G x /\

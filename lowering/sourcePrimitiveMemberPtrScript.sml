@@ -89,8 +89,8 @@ Theorem source_primitive_decoder_ptr:
       op_taint u (Var x) = op_taint tn (Var x)) /\
     u.t_mem SUBSET tn.t_mem /\ u.t_stor = tn.t_stor /\
     u.t_trans = tn.t_trans /\ u.t_imm = tn.t_imm /\
-    (!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG H u t) ==>
-      !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s)
+    (!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG H u t) ==>
+      !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s)
 Proof
   strip_tac
   >- suspend "word"
@@ -175,8 +175,8 @@ Theorem source_primitive_member_ptr:
       op_taint u (Var x) = op_taint tn (Var x)) /\
     u.t_mem SUBSET tn.t_mem /\ u.t_stor = tn.t_stor /\
     u.t_trans = tn.t_trans /\ u.t_imm = tn.t_imm /\
-    (!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG H u t) ==>
-      !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s)
+    (!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG H u t) ==>
+      !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s)
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   drule_all calldata_member_setup_endpoint_ptr_uniform >>
@@ -250,8 +250,8 @@ Theorem canonical_source_tuple_primitive_member_ptr:
     (!mem. mem_agree_outside u.t_mem t.vs_memory mem ==>
       val_in_memory (EL i tvs) (EL i vs) (w2n a + vo) mem) /\
     abi_decode_frame (w2n a + vo) C s t /\
-    (!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG H u t) ==>
-      !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s)
+    (!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG H u t) ==>
+      !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s)
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   drule_all coherent_source_list_head_lengths >> strip_tac >>

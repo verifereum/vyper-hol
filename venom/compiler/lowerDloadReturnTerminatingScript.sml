@@ -47,7 +47,7 @@ Proof
     (drule_all pre_fmp_syntax_ok_opcode >>
      drule step_inst_base_intret_opcodes >> strip_tac >>
      simp[fmpRestoreCheckTheory.pre_fmp_opcode_def]) >>
-  `ptr_discipline lo C vs0` by fs[] >>
+  `ptr_discipline F lo C vs0` by fs[] >>
   drule_all ld_sync_ret_effect >> strip_tac >>
   irule ld_return_terminal_package >> goal_assum (drule_at Any) >>
   asm_rewrite_tac[] >> metis_tac[]

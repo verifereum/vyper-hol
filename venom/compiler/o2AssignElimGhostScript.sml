@@ -183,7 +183,7 @@ QED
 
 Theorem ae_copy_ghost_reachable:
   !vs C stk PG G tn fn inst s.
-  frame_reachable vs C stk PG G tn fn inst s ==>
+  frame_reachable F vs C stk PG G tn fn inst s ==>
   EVERY (\fn. wf_function fn /\ ssa_form fn /\ fn_defs_reach_uses fn) C.ctx_functions ==>
   MEM fn C.ctx_functions /\ ae_copy_ghost_at fn inst s G tn.t_var /\
   EVERY (\f. MEM f.cf_fn C.ctx_functions /\ active_inst f.cf_fn f.cf_inst f.cf_state /\

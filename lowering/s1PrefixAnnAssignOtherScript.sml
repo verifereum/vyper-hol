@@ -25,8 +25,8 @@ Theorem annassign_other_typed_prefix_execution:
   ~(has_length_word typ /\ is_empty_value_expr e) /\
   (!sa ce r ty. declare_local cenv id typ sa = (ce,r) ==>
     body_inv tops ctx ce cx /\ expr_body_pre ce cx env e es /\
-    expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) ce cx ty e es /\
-    expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) ce cx ty e es) /\
+    expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) ce cx ty e es /\
+    expr_vv_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) ce cx ty e es) /\
   (!sa ce r ty. declare_local cenv id typ sa = (ce,r) ==>
     body_inv tops ctx ce cx /\ expr_body_pre ce cx env e es /\
     expr_sim_prefix (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) ce cx ty e es /\
@@ -77,7 +77,7 @@ Resume annassign_other_typed_prefix_execution[allocation]:
       (drule_at (Pat `body_inv tops ctx cenv cx`) body_inv_no_phi >>
        disch_then (qspec_then `func` mp_tac) >> simp[]) >>
     `!fn inst z. frag_reachable ctx func entry fn inst z ==> dalloca_fmp_headroom inst z` by
-      (qpat_assum `!D. gas_origin_ptr_path _ _ [] (OK entry,Ga,tna)`
+      (qpat_assum `!D. gas_origin_ptr_path F _ _ [] (OK entry,Ga,tna)`
          (qspec_then `ARB` (mp_tac o MATCH_MP
            (REWRITE_RULE [GSYM AND_IMP_INTRO] gas_origin_ptr_path_dalloca_fmp_headroom))) >>
        asm_rewrite_tac[]) >>

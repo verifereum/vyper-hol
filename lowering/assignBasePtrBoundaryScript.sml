@@ -26,7 +26,7 @@ Theorem assign_word_store_edge_ptr:
       SOME (mk_inst id MSTORE [Var p; v] []) /\
     ptr_covers G tn p s 32 /\ op_taint tn v = {} /\
     step_inst_base (mk_inst id MSTORE [Var p; v] []) s = OK u ==>
-    gas_path_ptr_edge D 0 ctx fn PG G tn s 0
+    gas_path_ptr_edge F D 0 ctx fn PG G tn s 0
       (step_prov PG G (mk_inst id MSTORE [Var p; v] []) u)
       (step_taint (mk_inst id MSTORE [Var p; v] []) s u tn)
       (OK (u with vs_inst_idx := SUC s.vs_inst_idx))
@@ -35,6 +35,6 @@ Proof
   `ctx_has_dalloca ctx ==> allocas_below_fmp s` by simp[] >>
   drule_all ptr_inst_ok_mstore >>
   disch_then (qspecl_then [`D`, `fn`, `id`, `0`] assume_tac) >>
-  drule_at (Pat `ptr_inst_ok _ _ _ _ _ _ _ _ _`) straight_line_ptr_edge >>
+  drule_at (Pat `ptr_inst_ok _ _ _ _ _ _ _ _ _`) (SIMP_RULE (srw_ss()) [] (Q.INST [`retaint` |-> `F`] straight_line_ptr_edge)) >>
   simp[mk_inst_def, is_terminator_def]
 QED

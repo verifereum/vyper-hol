@@ -47,7 +47,7 @@ Proof
   strip_tac >>
   `s = vs0 with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>` by
     (irule ld_enters_entry >> simp[] >> metis_tac[]) >>
-  `frame_reachable vs0 C [] [] FEMPTY entry_taint fn inst s` by
+  `frame_reachable F vs0 C [] [] FEMPTY entry_taint fn inst s` by
     (irule frame_reachable_entry >> metis_tac[]) >>
   `MEM fn C.ctx_functions` by metis_tac[venomInstTheory.lookup_function_MEM] >>
   drule_all lower_dload_initial_allocations_static >> strip_tac >>
@@ -88,13 +88,13 @@ Theorem ld_sync_source_entry:
     (vs0 with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>) s /\
   active_inst fn inst s ==>
   ?lo P f. fixed_region_reserved lo C /\
-    ptr_discipline lo C vs0 /\ EVERY (fn_ptr_ok P) C.ctx_functions /\
+    ptr_discipline F lo C vs0 /\ EVERY (fn_ptr_ok P) C.ctx_functions /\
     f.lf_fn = fn /\ f.lf_supply = u /\ f.lf_Q = [] /\
     ld_sync lo P C vs0 [] [] FEMPTY entry_taint fn inst s s FEMPTY [f] 1 /\
     ld_global lo FEMPTY [f]
 Proof
   strip_tac >>
-  `?lo. fixed_region_reserved lo C /\ ptr_discipline lo C vs0` by
+  `?lo. fixed_region_reserved lo C /\ ptr_discipline F lo C vs0` by
     (fs[o1_src_inv_def] >> metis_tac[]) >>
   pop_assum strip_assume_tac >>
   `?P. EVERY (fn_ptr_ok P) C.ctx_functions` by

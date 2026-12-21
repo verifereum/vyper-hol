@@ -37,13 +37,13 @@ Proof
     (strip_assume_tac o REWRITE_RULE [source_unit_execution_correct_with_def]) >>
   gvs[]
   >>~ [`exit_result r`]
-  >- (qpat_assum `gas_origin_ptr_focus _ _ pre_marks _`
+  >- (qpat_assum `gas_origin_ptr_focus F _ _ pre_marks _`
         (assume_tac o MATCH_MP gas_origin_ptr_focus_origin) >>
       drule_all gas_origin_path_exit_bounds_focus >> simp[]) >>
   `?ext. pre_marks = full_marks ++ ext` by
     (qsuff_tac `isPREFIX full_marks pre_marks` >- simp[IS_PREFIX_APPEND] >>
-     qpat_x_assum `gas_origin_ptr_focus _ _ pre_marks _`
-       (fn th => qpat_x_assum `gas_origin_ptr_focus _ _ full_marks _`
+     qpat_x_assum `gas_origin_ptr_focus F _ _ pre_marks _`
+       (fn th => qpat_x_assum `gas_origin_ptr_focus F _ _ full_marks _`
          (mp_tac o MATCH_MP gas_origin_ptr_focus_marks_comparable o C CONJ th)) >>
      simp[]) >>
   (qexists_tac `pre_marks` >> (reverse conj_tac >- first_assum ACCEPT_TAC) >>

@@ -18,7 +18,7 @@ Theorem word_stack_builtin_body_full_intro:
       is_word_type (post_value_type cenv (Builtin ann bi args)) /\
       (!sa. ?tp op sb.
         compile_expr cenv ty (Builtin ann bi args) sa = (StackValue tp op,sb)) /\
-      expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+      expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
         cenv cx ty (Builtin ann bi args) es) ==>
     body_expr_full_ok_mods mods exps cx (Builtin ann bi args)
 Proof

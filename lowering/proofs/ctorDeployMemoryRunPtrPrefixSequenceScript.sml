@@ -11,14 +11,14 @@ Theorem prefix_trace_indexed[local]:
       step_inst_base (EL j xs) (u j) = OK (u (SUC j)) /\
       step_inst fuel ctx (EL j xs) ((u j) with vs_inst_idx := k+j) =
         OK ((u (SUC j)) with vs_inst_idx := k+j) /\
-      ptr_safe_step D lo fuel ctx fn PG (g j) (q j) (EL j xs)
+      ptr_safe_step F D lo fuel ctx fn PG (g j) (q j) (EL j xs)
         ((u j) with vs_inst_idx := k+j) /\
-      ghost_step fuel ctx PG (g j) (q j) (EL j xs)
+      ghost_step F fuel ctx PG (g j) (q j) (EL j xs)
         ((u j) with vs_inst_idx := k+j) = (g (SUC j),q (SUC j))) ==>
     run_inst_seq xs (u 0) = OK (u (LENGTH xs)) /\
-    (ptr_safe_block D lo fuel ctx fn PG (g (LENGTH xs)) (q (LENGTH xs)) bb
+    (ptr_safe_block F D lo fuel ctx fn PG (g (LENGTH xs)) (q (LENGTH xs)) bb
        ((u (LENGTH xs)) with vs_inst_idx := k + LENGTH xs) ==>
-     ptr_safe_block D lo fuel ctx fn PG (g 0) (q 0) bb
+     ptr_safe_block F D lo fuel ctx fn PG (g 0) (q 0) bb
        ((u 0) with vs_inst_idx := k))
 Proof
   Induct >> simp[run_inst_seq_def] >> rpt gen_tac >> strip_tac >>
@@ -58,14 +58,14 @@ Theorem prefix_trace_ptr_safe_block:
       step_inst_base (EL j xs) (u j) = OK (u (SUC j)) /\
       step_inst fuel ctx (EL j xs) ((u j) with vs_inst_idx := s.vs_inst_idx+j) =
         OK ((u (SUC j)) with vs_inst_idx := s.vs_inst_idx+j) /\
-      ptr_safe_step D lo fuel ctx fn PG (g j) (q j) (EL j xs)
+      ptr_safe_step F D lo fuel ctx fn PG (g j) (q j) (EL j xs)
         ((u j) with vs_inst_idx := s.vs_inst_idx+j) /\
-      ghost_step fuel ctx PG (g j) (q j) (EL j xs)
+      ghost_step F fuel ctx PG (g j) (q j) (EL j xs)
         ((u j) with vs_inst_idx := s.vs_inst_idx+j) = (g (SUC j),q (SUC j))) ==>
     run_inst_seq xs s = OK (u (LENGTH xs)) /\
-    (ptr_safe_block D lo fuel ctx fn PG (g (LENGTH xs)) (q (LENGTH xs)) bb
+    (ptr_safe_block F D lo fuel ctx fn PG (g (LENGTH xs)) (q (LENGTH xs)) bb
        ((u (LENGTH xs)) with vs_inst_idx := s.vs_inst_idx + LENGTH xs) ==>
-     ptr_safe_block D lo fuel ctx fn PG G tn bb s)
+     ptr_safe_block F D lo fuel ctx fn PG G tn bb s)
 Proof
   rpt strip_tac >>
   drule_all prefix_trace_indexed >> gvs[]

@@ -20,7 +20,7 @@ Theorem installed_dispatch_value_reject_ptr:
   opened.cs_current_insts = [] /\
   opened.cs_current_bb =
     linear_dispatch_target ss.vs_call_ctx.cc_calldata selectors fallback ==>
-  !D PG G tn fuel. ptr_safe_blocks D lo fuel ctx fn PG G tn ss
+  !D PG G tn fuel. ptr_safe_blocks F D lo fuel ctx fn PG G tn ss
 Proof
   strip_tac >> rpt gen_tac >>
   irule ptr_safe_blocks_nonphi_run >>
@@ -206,7 +206,7 @@ Theorem installed_linear_value_reject:
   (?preabort. vars_pc_only ss preabort /\
     !explicit. gas_origin_path T explicit ctx fn ss []
       (Abort Revert_abort (revert_state (set_returndata [] preabort)))) /\
-  !D PG G tn fuel. ptr_safe_blocks D lo fuel ctx fn PG G tn ss
+  !D PG G tn fuel. ptr_safe_blocks F D lo fuel ctx fn PG G tn ss
 Proof
   strip_tac >>
   `ss.vs_inst_idx = LENGTH st.cs_current_insts` by simp[] >>
@@ -214,8 +214,8 @@ Proof
      gas_path_mem ctx fn ss 0 (OK tt) /\ vars_pc_only ss tt /\
      tt.vs_current_bb = opened.cs_current_bb /\ tt.vs_inst_idx = 0 /\
      ~tt.vs_halted /\
-     (!D. (!fuel. ptr_safe_blocks D lo fuel ctx fn PG G' tn' tt) ==>
-       !fuel. ptr_safe_run D lo fuel ctx fn PG G tn ss)` by
+     (!D. (!fuel. ptr_safe_blocks F D lo fuel ctx fn PG G' tn' tt) ==>
+       !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn ss)` by
     (rpt gen_tac >>
      drule_all linear_runtime_dispatch_ptr_endpoint >>
      disch_then (qspecl_then [`tn`, `PG`, `G`] mp_tac) >>
@@ -246,7 +246,7 @@ Proof
      PURE_ASM_REWRITE_TAC[] >> simp[]) >>
   `allocas_from lo tt /\ (ctx_has_dalloca ctx ==> allocas_below_fmp tt)` by
     asm_rewrite_tac[] >>
-  qpat_assum `!D. _ ==> !fuel. ptr_safe_run D _ fuel _ _ _ _ _ _`
+  qpat_assum `!D. _ ==> !fuel. ptr_safe_run F D _ fuel _ _ _ _ _ _`
     (qspec_then `D` irule) >>
   irule ptr_safe_blocks_nonphi_run >>
   reverse conj_tac

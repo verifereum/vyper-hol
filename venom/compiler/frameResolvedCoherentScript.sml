@@ -283,7 +283,7 @@ Proof
 QED
 
 Theorem resolved_annotation_reachable_transition_upto:
-  joint_config_reachable vs0 C q /\ (ctx_has_dalloca C ==> ptr_discipline_upto lo ncut C vs0 /\ gas_cut ncut vs0 (joint_state q)) /\
+  joint_config_reachable vs0 C q /\ (ctx_has_dalloca C ==> ptr_discipline_upto F lo ncut C vs0 /\ gas_cut ncut vs0 (joint_state q)) /\
   joint_transition C q ev q' /\ resolved_config_ok q ids anns ==>
   ?anns'. resolved_config_ok q' (lifetime_step n ev ids) anns' /\
     resolved_annotation_edge C n q ev q' ids anns
@@ -291,12 +291,12 @@ Theorem resolved_annotation_reachable_transition_upto:
 Proof
   Cases_on `q` >> rpt strip_tac >>
   rename1 `joint_config_reachable vs0 C (JointConfig stk PG G tn fn inst s oms om hs h)` >>
-  `frame_reachable vs0 C stk PG G tn fn inst s` by
+  `frame_reachable F vs0 C stk PG G tn fn inst s` by
     (fs[joint_config_reachable_def] >>
      metis_tac[joint_origin_history_erasure, origin_frame_erasure]) >>
   `inst.inst_opcode = DALLOCA ==> w2n s.vs_initial_fmp <= w2n s.vs_fmp` by
     (strip_tac >> drule_all joint_reachable_dalloca >> strip_tac >>
-     `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+     `frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
            vs0 C stk PG G tn fn inst s` by
        (drule decodeStopReachTheory.frame_reachable_while_not_decode_stop >>
      simp[decodeAbortDefsTheory.pure_decode_opcode_def,
@@ -308,7 +308,7 @@ Proof
 QED
 
 Theorem resolved_annotation_reachable_transition:
-  joint_config_reachable vs0 C q /\ ptr_discipline lo C vs0 /\
+  joint_config_reachable vs0 C q /\ ptr_discipline F lo C vs0 /\
   joint_transition C q ev q' /\ resolved_config_ok q ids anns ==>
   ?anns'. resolved_config_ok q' (lifetime_step n ev ids) anns' /\
     resolved_annotation_edge C n q ev q' ids anns
@@ -320,7 +320,7 @@ QED
 Theorem resolved_chain_coherent_annotations_upto:
   !es n ids anns q qs r.
   joint_chain C q es qs r /\ joint_config_reachable vs0 C q /\
-  (ctx_has_dalloca C ==> ptr_discipline_upto lo ncut C vs0 /\ gas_cut ncut vs0 (joint_state r)) /\ resolved_config_ok q ids anns /\
+  (ctx_has_dalloca C ==> ptr_discipline_upto F lo ncut C vs0 /\ gas_cut ncut vs0 (joint_state r)) /\ resolved_config_ok q ids anns /\
   (~ctx_has_dalloca C ==> resolved_complete q anns) ==>
   ?ass. HD ass = anns /\ LENGTH ass = SUC (LENGTH es) /\
     (!k. k <= LENGTH es ==>
@@ -370,7 +370,7 @@ QED
 Theorem resolved_chain_coherent_annotations:
   !es n ids anns q qs r.
   joint_chain C q es qs r /\ joint_config_reachable vs0 C q /\
-  ptr_discipline lo C vs0 /\ resolved_config_ok q ids anns /\
+  ptr_discipline F lo C vs0 /\ resolved_config_ok q ids anns /\
   (~ctx_has_dalloca C ==> resolved_complete q anns) ==>
   ?ass. HD ass = anns /\ LENGTH ass = SUC (LENGTH es) /\
     (!k. k <= LENGTH es ==>
@@ -388,7 +388,7 @@ Proof
 QED
 
 Theorem joint_trace_coherent_annotations_upto:
-  joint_trace vs0 C q0 es qs q /\ (ctx_has_dalloca C ==> ptr_discipline_upto lo ncut C vs0 /\ gas_cut ncut vs0 (joint_state q)) ==>
+  joint_trace vs0 C q0 es qs q /\ (ctx_has_dalloca C ==> ptr_discipline_upto F lo ncut C vs0 /\ gas_cut ncut vs0 (joint_state q)) ==>
   ?ass. HD ass = [([],FEMPTY)] /\ LENGTH ass = SUC (LENGTH es) /\
     (!k. k <= LENGTH es ==>
       resolved_config_ok (EL k (q0::qs))
@@ -411,7 +411,7 @@ Proof
 QED
 
 Theorem joint_trace_coherent_annotations:
-  joint_trace vs0 C q0 es qs q /\ ptr_discipline lo C vs0 ==>
+  joint_trace vs0 C q0 es qs q /\ ptr_discipline F lo C vs0 ==>
   ?ass. HD ass = [([],FEMPTY)] /\ LENGTH ass = SUC (LENGTH es) /\
     (!k. k <= LENGTH es ==>
       resolved_config_ok (EL k (q0::qs))

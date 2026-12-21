@@ -30,20 +30,23 @@ QED
 
 Theorem ptr_safe_halt_fmp[local]:
   (!D lo fuel ctx fn PG G tn inst s h.
-    ptr_safe_step D lo fuel ctx fn PG G tn inst s /\
+    ptr_safe_step F D lo fuel ctx fn PG G tn inst s /\
     ctx_has_dalloca ctx /\ step_inst fuel ctx inst s = Halt h ==>
     allocas_below_fmp h) /\
   (!D lo fuel ctx fn PG G tn bb s h.
-    ptr_safe_block D lo fuel ctx fn PG G tn bb s /\
+    ptr_safe_block F D lo fuel ctx fn PG G tn bb s /\
     ctx_has_dalloca ctx /\ ~s.vs_halted /\
     (exec_block fuel ctx bb s = Halt h \/
      ?u. exec_block fuel ctx bb s = OK u /\ run_blocks fuel ctx fn u = Halt h) ==>
     allocas_below_fmp h) /\
   (!D lo fuel ctx fn PG G tn s h.
-    ptr_safe_blocks D lo fuel ctx fn PG G tn s /\
+    ptr_safe_blocks F D lo fuel ctx fn PG G tn s /\
     ctx_has_dalloca ctx /\ ~s.vs_halted /\ run_blocks fuel ctx fn s = Halt h ==>
     allocas_below_fmp h)
 Proof
+  qabbrev_tac `retaint = F` >>
+  qpat_x_assum `Abbrev (retaint = F)` kall_tac >>
+  qspec_tac (`retaint`, `retaint`) >> CONV_TAC (TOP_DEPTH_CONV FORALL_AND_CONV) >>
   ho_match_mp_tac ptr_safe_defs_ind >> rpt conj_tac
   >- (rpt gen_tac >> strip_tac >> gen_tac >>
       Cases_on `inst.inst_opcode = INVOKE`
@@ -55,7 +58,7 @@ Proof
           `inst.inst_operands = Label x0 :: x1` by
             fs[decode_invoke_def, AllCaseEqs()] >>
           drule_all invoke_source_halt >> strip_tac >>
-          qpat_x_assum `ptr_safe_step _ _ _ _ _ _ _ _ _ _` mp_tac >>
+          qpat_x_assum `ptr_safe_step retaint _ _ _ _ _ _ _ _ _ _` mp_tac >>
           simp[Once ptr_safe_step_def] >> strip_tac >>
           rename1 `setup_callee callee args s = SOME setup` >>
           `~setup.vs_halted` by
@@ -105,7 +108,7 @@ Proof
 QED
 
 Theorem gas_origin_ptr_edge_halt_fmp:
-  gas_origin_ptr_edge (D,lo,explicit,ctx,func,PG) (s,G,tn)
+  gas_origin_ptr_edge F (D,lo,explicit,ctx,func,PG) (s,G,tn)
     marks (Halt h,G',tn') /\ ctx_has_dalloca ctx ==>
   allocas_below_fmp h
 Proof
@@ -122,12 +125,12 @@ Proof
 QED
 
 Theorem gas_origin_ptr_path_halt_fmp:
-  gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+  gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
     (s,G,tn) marks (Halt h,G',tn') ==>
   (ctx_has_dalloca ctx ==> allocas_below_fmp h)
 Proof
   qsuff_tac
-    `!cx st marks out. gas_origin_ptr_path cx st marks out ==>
+    `!cx st marks out. gas_origin_ptr_path F cx st marks out ==>
       case (cx, out) of
         ((D,lo,explicit,ctx,func,PG), (r,G',tn')) =>
           !h. r = Halt h /\ ctx_has_dalloca ctx ==> allocas_below_fmp h`
@@ -139,9 +142,9 @@ Proof
 QED
 
 Theorem gas_outcome_full_halt_room:
-  gas_outcome_full (DF,lo,explicit,ctx,func,PG) tops cx st0 source
+  gas_outcome_full F (DF,lo,explicit,ctx,func,PG) tops cx st0 source
     (es,s,G,tn) Q R ==>
-  gas_outcome_full (DF,lo,explicit,ctx,func,PG) tops cx st0 source
+  gas_outcome_full F (DF,lo,explicit,ctx,func,PG) tops cx st0 source
     (es,s,G,tn) Q
     (\H res ee gt r. R H res ee gt r /\
       (ctx_has_dalloca ctx ==> !h. r = Halt h ==> allocas_below_fmp h))

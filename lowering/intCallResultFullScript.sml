@@ -21,7 +21,7 @@ Theorem store_result_head_checked[local]:
   ?u H qt.
     run_inst_seq (emitted_insts sa sb) s = OK u /\
     run_inst_seq_mem_ok (emitted_insts sa sb) s /\
-    (!D k. inst_seq_ptr D lo ctx func PG G tn (emitted_insts sa sb)
+    (!D k. inst_seq_ptr F D lo ctx func PG G tn (emitted_insts sa sb)
             (s with vs_inst_idx := k) H qt) /\
     u.vs_memory = (mstore (w2n b + off) w s).vs_memory /\
     (u with <|vs_vars := s.vs_vars; vs_memory := s.vs_memory|>) = s /\
@@ -144,7 +144,7 @@ Theorem store_multi_results_checked[local]:
     ?u H qt.
       run_inst_seq (emitted_insts sa sb) s = OK u /\
       run_inst_seq_mem_ok (emitted_insts sa sb) s /\
-      (!D k. inst_seq_ptr D lo ctx func PG G tn (emitted_insts sa sb)
+      (!D k. inst_seq_ptr F D lo ctx func PG G tn (emitted_insts sa sb)
              (s with vs_inst_idx := k) H qt) /\
       (u with <|vs_vars := s.vs_vars; vs_memory := s.vs_memory|>) = s /\
       (!x. not_fresh_at sa x ==>
@@ -244,7 +244,7 @@ Theorem store_multi_results_origin_ptr:
   s.vs_current_bb = sa.cs_current_bb /\
   s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
   ?u H qt.
-    (!D. gas_origin_ptr_path (D, lo, explicit, ctx, func, PG) (s,G,tn) []
+    (!D. gas_origin_ptr_path F (D, lo, explicit, ctx, func, PG) (s,G,tn) []
       (OK (u with vs_inst_idx := LENGTH sb.cs_current_insts),H,qt)) /\
     run_inst_seq (emitted_insts sa sb) s = OK u /\
     (u with <|vs_vars := s.vs_vars; vs_memory := s.vs_memory|>) = s /\
@@ -283,8 +283,8 @@ Proof
   >- (gen_tac >> irule fragGasOriginPtrLoopTheory.emitted_origin_ptr_path >>
       conj_tac >- simp[] >> qexists `sa` >>
       drule store_multi_results_shape >> strip_tac >>
-      `inst_seq_ptr D lo ctx func PG G tn (emitted_insts sa sb) s H qt` by
-        (qpat_x_assum `!D k. inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _`
+      `inst_seq_ptr F D lo ctx func PG G tn (emitted_insts sa sb) s H qt` by
+        (qpat_x_assum `!D k. inst_seq_ptr F _ _ _ _ _ _ _ _ _ _ _`
            (qspecl_then [`D`,`s.vs_inst_idx`] mp_tac) >> simp[]) >>
       `(ctx_has_dalloca ctx ==>
         !pre i post v. emitted_insts sa sb = pre ++ i::post /\

@@ -35,7 +35,7 @@ Theorem joint_incoming_production_argument:
   gas_cut ncut vs0 s /\ vs0.vs_allocas = FEMPTY /\
   EVERY pre_fmp_syntax_ok ctx.ctx_functions /\
   joint_origin_history vs0 ctx stk PG G tn fn inst s oms om hs h /\
-  o1_ctx_shape ctx /\ ptr_discipline_upto lo ncut ctx vs0 /\
+  o1_ctx_shape ctx /\ ptr_discipline_upto F lo ncut ctx vs0 /\
   EVERY ssa_form ctx.ctx_functions /\ EVERY all_reachable ctx.ctx_functions /\
   (ctx_has_dalloca ctx ==> FST site < w2n vs0.vs_initial_fmp) /\
   FLOOKUP om v = SOME (OriginParameter p,site) ==>
@@ -65,7 +65,7 @@ Theorem joint_incoming_production_argument:
 Proof
   strip_tac >>
   `ctx_has_dalloca ctx ==>
-     ptr_discipline_upto lo ncut ctx vs0 /\ gas_cut ncut vs0 s` by simp[] >>
+     ptr_discipline_upto F lo ncut ctx vs0 /\ gas_cut ncut vs0 s` by simp[] >>
   drule_all joint_incoming_argument_upto >> strip_tac >>
   drule joint_origin_history_erasure >> strip_tac >>
   `MEM (EL k stk).cf_fn ctx.ctx_functions` by
@@ -137,7 +137,7 @@ Proof
     metis_tac[frameJointTraceTheory.joint_trace_reachable_at] >>
   `joint_origin_history vs0 C stk PG G tn current inst s oms om hs h` by
     gvs[joint_config_reachable_def] >>
-  `ptr_discipline_upto lo ncut C vs0` by fs[layout_cut_safe_def] >>
+  `ptr_discipline_upto F lo ncut C vs0` by fs[layout_cut_safe_def] >>
   `gas_cut ncut vs0 s` by metis_tac[layout_cut_safe_frame] >>
   `ctx_has_dalloca C ==> FST (b,sz) < w2n vs0.vs_initial_fmp` by
     (strip_tac >> `byte < w2n vs0.vs_initial_fmp` by metis_tac[] >>
@@ -211,7 +211,7 @@ Theorem joint_incoming_used_generator:
   gas_cut ncut vs0 s /\ vs0.vs_allocas = FEMPTY /\
   EVERY pre_fmp_syntax_ok ctx.ctx_functions /\
   joint_origin_history vs0 ctx stk PG G tn fn inst s oms om hs h /\
-  o1_ctx_shape ctx /\ ptr_discipline_upto lo ncut ctx vs0 /\
+  o1_ctx_shape ctx /\ ptr_discipline_upto F lo ncut ctx vs0 /\
   EVERY ssa_form ctx.ctx_functions /\ EVERY all_reachable ctx.ctx_functions /\
   (ctx_has_dalloca ctx ==> FST site < w2n vs0.vs_initial_fmp) /\
   FLOOKUP om v = SOME (OriginParameter p,site) ==>

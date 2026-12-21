@@ -200,7 +200,7 @@ Theorem o2_frame_run:
        (f.cf_state with vs_gas_readings := g.cf_state.vs_gas_readings)) a b) /\
   (!p i G tn s. Reach p i G tn s <=>
      !zs. ?ss. Stack stk ss /\
-       frame_reachable_while (\G tn fn i s. ~decode_stop G tn fn s)
+       frame_reachable_while F (\G tn fn i s. ~decode_stop G tn fn s)
          (root with vs_gas_readings := p ++ zs) X ss PG G tn
          fn i (s with vs_gas_readings := zs)) /\
   (!s t. Align s t = (s with vs_gas_readings := t.vs_gas_readings)) /\
@@ -355,7 +355,7 @@ Theorem o2_frame_run:
             (IntRet ir u, IntRet jr v) =>
               (?ri ss G1 tn1.
                  ri.inst_opcode = RET /\ Stack stk ss /\ active_inst fn ri u /\
-                 frame_reachable (root with vs_gas_readings := p ++ s.vs_gas_readings)
+                 frame_reachable F (root with vs_gas_readings := p ++ s.vs_gas_readings)
                    X ss PG G1 tn1 fn ri u /\
                  ld_memory_agree (fmp_ld_sites sm0)
                    (fmp_memory_ceiling eom fl0) tn1.t_mem u.vs_memory v.vs_memory /\
@@ -375,7 +375,7 @@ Proof
   qabbrev_tac `Obs = (\D orig r r'. case (r,r') of
     (IntRet ir u,IntRet jr v) =>
       (?ri ss G1 tn1. ri.inst_opcode = RET /\ Stack stk ss /\ active_inst fn ri u /\
-        frame_reachable (root with vs_gas_readings := orig) X ss PG G1 tn1 fn ri u /\
+        frame_reachable F (root with vs_gas_readings := orig) X ss PG G1 tn1 fn ri u /\
         ld_memory_agree (fmp_ld_sites sm0) (fmp_memory_ceiling eom fl0)
           tn1.t_mem u.vs_memory v.vs_memory /\
         ld_shared_agree D u.vs_call_ctx.cc_address tn1 (u with vs_gas_readings := v.vs_gas_readings) v) /\
@@ -393,14 +393,14 @@ Proof
   `!p i G tn s orig. Reach p i G tn s /\
       (orig = p ++ s.vs_gas_readings \/ s.vs_gas_readings = [] /\
        isPREFIX orig p /\ EVERY ($=0w) (DROP (LENGTH orig) p)) ==>
-      ?ss. Stack stk ss /\ frame_reachable (root with vs_gas_readings := orig) X ss PG G tn fn i s` by
+      ?ss. Stack stk ss /\ frame_reachable F (root with vs_gas_readings := orig) X ss PG G tn fn i s` by
     (rpt gen_tac >> strip_tac >>
-     `!zs. ?ss. Stack stk ss /\ frame_reachable (root with vs_gas_readings := p ++ zs)
+     `!zs. ?ss. Stack stk ss /\ frame_reachable F (root with vs_gas_readings := p ++ zs)
         X ss PG G tn fn i (s with vs_gas_readings := zs)` by
        metis_tac[frame_reachable_while_unrestricted] >>
      mp_tac (Q.INST [`C` |-> `X`,`gf` |-> `orig`,`zs0` |-> `s.vs_gas_readings`] frame_reachable_at_filling) >>
      qpat_assum `!a b. Stack a b <=> _` (fn th =>
-       qpat_x_assum `!zs. ?ss. Stack stk ss /\ frame_reachable _ _ _ _ _ _ _ _ _`
+       qpat_x_assum `!zs. ?ss. Stack stk ss /\ frame_reachable F _ _ _ _ _ _ _ _ _`
          (assume_tac o REWRITE_RULE [th])) >>
      simp[]) >>
   `!j C g b s. terminates (block_run j C g b s) ==> terminates (exec_block j C b s)` by
@@ -652,7 +652,7 @@ Proof
          qpat_assum `!D p sm lo fl G tn i b b' s t ir u. _ ==> ?jr v. _`
            (qspecl_then [`D`,`p`,`sm`,`lo`,`fl`,`G`,`tn`,`i`,`b`,`b'`,`s`,`t`,`ir`,`u`] mp_tac) >>
          impl_tac >- simp[Abbr `sa`] >> strip_tac >>
-         `?ss. Stack stk ss /\ frame_reachable (root with vs_gas_readings := orig) X ss PG G tn fn i s` by
+         `?ss. Stack stk ss /\ frame_reachable F (root with vs_gas_readings := orig) X ss PG G tn fn i s` by
            (qpat_assum `frame_gas_link del X fn orig p s t` (strip_assume_tac o REWRITE_RULE [frame_gas_link_def]) >> metis_tac[]) >>
          `u = s with vs_gas_readings := t.vs_gas_readings` by
            (qpat_assum `!s t. Align s t = _` (fn th => qpat_assum `u = Align s t` (ACCEPT_TAC o REWRITE_RULE [th]))) >>

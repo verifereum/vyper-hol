@@ -140,7 +140,7 @@ QED
 
 Theorem frame_reachable_prov_supported:
   !vs0 C stk PG G tn fn inst s.
-    frame_reachable vs0 C stk PG G tn fn inst s ==>
+    frame_reachable F vs0 C stk PG G tn fn inst s ==>
     !P. (!f. MEM f C.ctx_functions ==> fn_ptr_ok P f) ==>
       MEM fn C.ctx_functions /\
       FDOM G SUBSET fn_pv P fn /\

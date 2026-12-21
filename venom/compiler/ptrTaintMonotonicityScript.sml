@@ -1,7 +1,7 @@
-Theory o2DseStepTaintMono
+(* Monotonicity of the pointer discipline's taint transitions. *)
+Theory ptrTaintMonotonicity
 Ancestors
-  ptrDiscipline ptrDisciplineTaintProps concretizeLayoutLocalShifts
-  lowerDloadMaskedStorage pred_set finite_map
+  ptrDiscipline ptrDisciplineTaintProps pred_set finite_map
 
 Overload taint_below =
   ``\tn' tn.
@@ -67,14 +67,14 @@ Theorem store_taint_mono[local]:
   taint_below tn' tn /\ X' SUBSET X ==>
   store_taint opc tn' inst s X' SUBSET store_taint opc tn inst s X
 Proof
-  rw[store_taint_def] >> rpt CASE_TAC >> gvs[] >> irule ld_key_update_mono >>
+  rw[store_taint_def] >> rpt CASE_TAC >> gvs[] >> irule key_update_mono >>
   gvs[op_taint_mono]
 QED
 
 Theorem imm_taint_mono[local]:
   taint_below tn' tn ==> imm_taint tn' inst s SUBSET imm_taint tn inst s
 Proof
-  rw[imm_taint_def] >> rpt CASE_TAC >> gvs[] >> irule ld_key_update_mono >>
+  rw[imm_taint_def] >> rpt CASE_TAC >> gvs[] >> irule key_update_mono >>
   gvs[op_taint_mono]
 QED
 

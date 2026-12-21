@@ -61,7 +61,7 @@ Theorem raw_call_optional_gas_joint:
       lookup_var x t = lookup_var x s /\ FLOOKUP G6 x = FLOOKUP G x /\
       op_taint tn6 (Var x) = op_taint tn (Var x)) /\
     (!H. valid_horizon cx st0 H es.storage_trace ==>
-      gas_origin_ptr_path
+      gas_origin_ptr_path F
         (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
         (s,G,tn) (case go of SOME _ => [] | NONE => [F]) (OK t,G6,tn6) /\
       ghost_inv_at (DF H) lo d cenv cx es G6 tn6 t /\
@@ -133,7 +133,7 @@ Resume raw_call_optional_gas_joint[gas_path]:
   `ptr_inst_ok (DF H) lo 0 ctx func G tn inst s` by
     (simp[Abbr `inst`] >> irule ptr_inst_ok_scalar_builtin_at >>
      gvs[ghost_inv_at_def]) >>
-  `gas_origin_ptr_edge
+  `gas_origin_ptr_edge F
      (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
      (s,G,tn)
      (if inst.inst_opcode = GAS then
@@ -146,7 +146,7 @@ Resume raw_call_optional_gas_joint[gas_path]:
        inst_mem_below_frontier_def, source_memory_read_ranges_def,
        source_memory_write_ranges_def, inst_dload_in_section_def]) >>
   `~t.vs_halted` by simp[Abbr `t`] >>
-  qpat_x_assum `gas_origin_ptr_edge _ _ _ _` mp_tac >>
+  qpat_x_assum `gas_origin_ptr_edge F _ _ _ _` mp_tac >>
   simp[Abbr `inst`, mk_inst_def] >> strip_tac >>
   irule (SIMP_RULE std_ss [APPEND_NIL]
     (Q.INST [`right` |-> `[]`] (SPEC_ALL (cj 2 gas_origin_ptr_path_rules)))) >>

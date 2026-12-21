@@ -14,9 +14,9 @@ Theorem gas_outcome_full_mods_read_success:
   (!tail. read_result cx tv (es with gas_obs := tail) =
           (INL v,es with gas_obs := tail)) /\
   (!x. storage_trace_frame (next x)) /\
-  gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) mods cx st0
+  gas_outcome_full_mods F (DF,lo,explicit,ctx,func,PG) mods cx st0
     (next v) (es,s,G,tn) Q R ==>
-  gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) mods cx st0
+  gas_outcome_full_mods F (DF,lo,explicit,ctx,func,PG) mods cx st0
     (bind (read_result cx tv) next) (es,s,G,tn) Q R
 Proof
   strip_tac >>
@@ -46,7 +46,7 @@ Proof
 QED
 
 Theorem gas_outcome_full_mods_vv_read_bind:
-  gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) mods cx st0
+  gas_outcome_full_mods F (DF,lo,explicit,ctx,func,PG) mods cx st0
     (eval_expr cx e) (es,s0,G0,tn0) A B /\
   (!H res ee G tn s. A H res ee G tn s ==>
     ?tv. res = INL tv /\ vv_post H ctx func cenv cx e es sa sr s0 ee tv vv0 s) /\
@@ -63,11 +63,11 @@ Theorem gas_outcome_full_mods_vv_read_bind:
      mid.gas_obs = [] /\ ~s.vs_halted /\
      (!H. valid_horizon cx st0 H mid.storage_trace ==>
           A H (INL tv) mid G tn s /\
-          gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG)
+          gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG)
             (s0,G0,tn0) marks (OK s,G,tn)) ==>
-     gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) mods cx st0
+     gas_outcome_full_mods F (DF,lo,explicit,ctx,func,PG) mods cx st0
        (next v) (mid,s,G,tn) Q R) ==>
-  gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) mods cx st0
+  gas_outcome_full_mods F (DF,lo,explicit,ctx,func,PG) mods cx st0
     (bind (eval_expr cx e) (\tv. bind (read_result cx tv) next))
     (es,s0,G0,tn0) Q R
 Proof
@@ -97,13 +97,13 @@ Proof
   drule_then assume_tac read_result_gas_obs >>
   irule gas_outcome_full_mods_read_success >>
   simp[] >>
-  qpat_assum `!marks tv v mid G tn s. _ ==> gas_outcome_full_mods _ _ _ _ _ _ _ _`
+  qpat_assum `!marks tv v mid G tn s. _ ==> gas_outcome_full_mods F _ _ _ _ _ _ _ _`
     (qspecl_then [`marks`,`tv`] irule) >> simp[] >>
   qexistsl_tac [`marks`,`tv`] >> simp[]
 QED
 
 Theorem body_assign_raw_read_bind_mods:
-  gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) mods cx st0
+  gas_outcome_full_mods F (DF,lo,explicit,ctx,func,PG) mods cx st0
     (eval_expr cx e) (es,s0,G0,tn0) A B /\
   (!H res ee G tn s. A H res ee G tn s ==>
     ?tv. res = INL tv /\ vv_post H ctx func cenv cx e es sa sr s0 ee tv vv0 s) /\
@@ -119,11 +119,11 @@ Theorem body_assign_raw_read_bind_mods:
      mid.gas_obs = [] /\ ~s.vs_halted /\
      (!H. valid_horizon cx st0 H mid.storage_trace ==>
           A H (INL tv) mid G tn s /\
-          gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG)
+          gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG)
             (s0,G0,tn0) marks (OK s,G,tn)) ==>
-     gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) mods cx st0
+     gas_outcome_full_mods F (DF,lo,explicit,ctx,func,PG) mods cx st0
        (bind (eval_target_place cx t) (\p. write_place cx p v)) (mid,s,G,tn) Q R) ==>
-  gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) mods cx st0
+  gas_outcome_full_mods F (DF,lo,explicit,ctx,func,PG) mods cx st0
     (bind (eval_expr cx e) (\tv. bind (read_result cx tv)
       (\v. bind (eval_target_place cx t) (\p. write_place cx p v))))
     (es,s0,G0,tn0) Q R
@@ -137,7 +137,7 @@ QED
 
 Theorem gas_outcome_full_mods_use_return_buf_floor:
   return_buf_frame d cenv sa s /\ return_buf_sep d cenv es s /\
-  gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) mods cx st0 source
+  gas_outcome_full_mods F (DF,lo,explicit,ctx,func,PG) mods cx st0 source
     (es,s,G,tn) Q R /\
   (!H res ee G' tn' t.
     (?xs. !tail. source (es with gas_obs := xs ++ tail) =
@@ -146,12 +146,12 @@ Theorem gas_outcome_full_mods_use_return_buf_floor:
     Q H res ee G' tn' t /\
     (!bw cap. d = SOME (bw,cap) ==> allocas_from (w2n bw + cap) t) ==>
     Q' H res ee G' tn' t) ==>
-  gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) mods cx st0 source
+  gas_outcome_full_mods F (DF,lo,explicit,ctx,func,PG) mods cx st0 source
     (es,s,G,tn) Q' R
 Proof
   strip_tac >> drule_all gas_outcome_full_mods_return_buf_allocas >> strip_tac >>
   irule gas_outcome_full_mods_post_source >>
-  qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ (\H res ee G' tn' t. _ /\ _) _`
+  qpat_assum `gas_outcome_full_mods F _ _ _ _ _ _ (\H res ee G' tn' t. _ /\ _) _`
     (irule_at Any) >>
   simp[] >> rpt gen_tac >> strip_tac >>
   first_assum irule >> simp[]

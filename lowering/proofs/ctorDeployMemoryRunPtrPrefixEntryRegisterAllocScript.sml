@@ -41,8 +41,8 @@ Theorem prefix_entry_register_alloc_actual:
  a.vs_tx_ctx = initial.vs_tx_ctx /\ a.vs_block_ctx = initial.vs_block_ctx /\
  a.vs_gas_readings = initial.vs_gas_readings /\
  (!j. j < lo ==> read_byte j a.vs_memory = read_byte j initial.vs_memory) /\
- ((!fuel. ptr_safe_run D lo fuel ctx func PG H q a) ==>
-   !fuel. ptr_safe_run D lo fuel ctx func PG G tn initial)
+ ((!fuel. ptr_safe_run F D lo fuel ctx func PG H q a) ==>
+   !fuel. ptr_safe_run F D lo fuel ctx func PG G tn initial)
 Proof
  strip_tac >> drule_all ctorDeployLoweringEntryRegisterRunTheory.deploy_ctor_register_alloc_run >> strip_tac >>
  qexists `a` >> simp[] >>
@@ -86,9 +86,9 @@ Theorem prefix_entry_register_alloc_actual_mode:
  a.vs_tx_ctx = initial.vs_tx_ctx /\ a.vs_block_ctx = initial.vs_block_ctx /\
  a.vs_gas_readings = initial.vs_gas_readings /\
  (!j. j < lo ==> read_byte j a.vs_memory = read_byte j initial.vs_memory) /\
- ((!fuel. ptr_safe_run D lo fuel ctx func PG H q a) ==>
-   !fuel. ptr_safe_run D lo fuel ctx func PG G tn initial) /\
- (checked ==> !D explicit. gas_origin_ptr_path (D, lo, explicit, ctx, func, PG) (initial, G, tn) [] (OK a, H, q)) /\
+ ((!fuel. ptr_safe_run F D lo fuel ctx func PG H q a) ==>
+   !fuel. ptr_safe_run F D lo fuel ctx func PG G tn initial) /\
+ (checked ==> !D explicit. gas_origin_ptr_path F (D, lo, explicit, ctx, func, PG) (initial, G, tn) [] (OK a, H, q)) /\
  (checked ==> gas_path_mem ctx func initial 0 (OK a) /\ alloca_history func a)
 Proof
  strip_tac >> drule_all prefix_entry_register_alloc_actual >>

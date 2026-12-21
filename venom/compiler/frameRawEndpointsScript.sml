@@ -4,14 +4,14 @@ Ancestors frameRawProjection frameActivationSeparation frameActivationCache
 
 Theorem frame_reachable_mem_inv:
   EVERY wf_function ctx.ctx_functions /\ mem_inv M ctx vs0 /\
-  frame_reachable vs0 ctx stk PG G tn fn inst s ==> M ctx fn inst s
+  frame_reachable F vs0 ctx stk PG G tn fn inst s ==> M ctx fn inst s
 Proof
   simp[mem_inv_raw_reachable] >> metis_tac[frame_reachable_raw]
 QED
 
 Theorem frame_reachable_saved_mem_inv:
   EVERY wf_function ctx.ctx_functions /\ mem_inv M ctx vs0 /\
-  frame_reachable vs0 ctx stk PG G tn fn inst s ==>
+  frame_reachable F vs0 ctx stk PG G tn fn inst s ==>
   EVERY (\f. M ctx f.cf_fn f.cf_inst f.cf_state) stk
 Proof
   strip_tac >> drule_all frame_reachable_saved_raw >>

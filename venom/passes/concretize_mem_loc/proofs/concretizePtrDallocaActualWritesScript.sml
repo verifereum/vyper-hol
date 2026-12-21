@@ -18,7 +18,7 @@ Theorem ptr_dalloca_live_owner_bands:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
     (o1_walk_view rpolicy 2) C C' /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\ o1_ctx_shape C /\
-  callee_first names C.ctx_functions /\ ptr_discipline lo C vs /\
+  callee_first names C.ctx_functions /\ ptr_discipline F lo C vs /\
   mem_inv raw_mem_ok C vs /\ fixed_region_reserved lo C /\ vs.vs_allocas = FEMPTY /\
   ptr_stage_placements C' positions /\ max_live_eom C' = SOME eom /\
   (ctx_has_dalloca C ==> eom <= w2n vs.vs_initial_fmp) /\
@@ -78,7 +78,7 @@ Theorem ptr_dalloca_actual_event_context_static:
     (o1_walk_view rpolicy 2) C C' /\
   o1_ctx_shape C /\ (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs) /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
-  mem_inv raw_mem_ok C vs /\ fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
+  mem_inv raw_mem_ok C vs /\ fixed_region_reserved lo C /\ ptr_discipline F lo C vs /\
   EVERY ssa_form C.ctx_functions /\ ctx_inst_ids_distinct C /\
   callee_first names C.ctx_functions /\ EVERY all_reachable C.ctx_functions /\
   EVERY fn_defs_reach_uses C.ctx_functions /\ max_live_eom C' = SOME eom /\
@@ -91,7 +91,7 @@ Theorem ptr_dalloca_actual_event_context_static:
     ptr_mixed_vars bj positions TGj a.po_taint a.po_fn t.po_fn a.po_state t.po_state /\
     a.po_state.vs_labels = t.po_state.vs_labels /\
     fn_ptr_ok P a.po_fn /\ opaque_use_ok a.po_fn /\ MEM a.po_inst (fn_insts a.po_fn) /\
-    ((frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    ((frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
         vs C a.po_stack a.po_params a.po_prov a.po_taint
         a.po_fn a.po_inst a.po_state /\
       ~decode_stop a.po_prov a.po_taint a.po_fn a.po_state) ==>
@@ -176,7 +176,7 @@ Theorem ptr_dalloca_owned_destination_band:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
     (o1_walk_view rpolicy 2) C C' /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\ o1_ctx_shape C /\
-  callee_first names C.ctx_functions /\ ptr_discipline lo C vs /\
+  callee_first names C.ctx_functions /\ ptr_discipline F lo C vs /\
   mem_inv raw_mem_ok C vs /\ fixed_region_reserved lo C /\ vs.vs_allocas = FEMPTY /\
   ptr_stage_placements C' positions /\ max_live_eom C' = SOME eom /\
   (ctx_has_dalloca C ==> eom <= w2n vs.vs_initial_fmp) /\
@@ -216,7 +216,7 @@ Theorem ptr_dalloca_actual_write_descriptor_static:
     (o1_walk_view rpolicy 2) C C' /\
   o1_ctx_shape C /\ (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs) /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
-  mem_inv raw_mem_ok C vs /\ fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
+  mem_inv raw_mem_ok C vs /\ fixed_region_reserved lo C /\ ptr_discipline F lo C vs /\
   EVERY ssa_form C.ctx_functions /\ ctx_inst_ids_distinct C /\
   callee_first names C.ctx_functions /\ EVERY all_reachable C.ctx_functions /\
   EVERY fn_defs_reach_uses C.ctx_functions /\ max_live_eom C' = SOME eom /\
@@ -295,7 +295,7 @@ Theorem ptr_dalloca_actual_write_descriptor:
     (o1_walk_view rpolicy 2) C C' /\
   o1_ctx_shape C /\ o1_run_state_ok vs /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
-  mem_inv raw_mem_ok C vs /\ fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
+  mem_inv raw_mem_ok C vs /\ fixed_region_reserved lo C /\ ptr_discipline F lo C vs /\
   EVERY ssa_form C.ctx_functions /\ ctx_inst_ids_distinct C /\
   callee_first names C.ctx_functions /\ EVERY all_reachable C.ctx_functions /\
   EVERY fn_defs_reach_uses C.ctx_functions /\ max_live_eom C' = SOME eom /\
@@ -330,7 +330,7 @@ Theorem ptr_dalloca_actual_write_coverage_static:
     (o1_walk_view rpolicy 2) C C' /\
   o1_ctx_shape C /\ (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs) /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
-  mem_inv raw_mem_ok C vs /\ fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
+  mem_inv raw_mem_ok C vs /\ fixed_region_reserved lo C /\ ptr_discipline F lo C vs /\
   EVERY ssa_form C.ctx_functions /\ ctx_inst_ids_distinct C /\
   callee_first names C.ctx_functions /\ EVERY all_reachable C.ctx_functions /\
   EVERY fn_defs_reach_uses C.ctx_functions /\ max_live_eom C' = SOME eom /\
@@ -358,7 +358,7 @@ Theorem ptr_dalloca_actual_write_coverage:
     (o1_walk_view rpolicy 2) C C' /\
   o1_ctx_shape C /\ o1_run_state_ok vs /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
-  mem_inv raw_mem_ok C vs /\ fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
+  mem_inv raw_mem_ok C vs /\ fixed_region_reserved lo C /\ ptr_discipline F lo C vs /\
   EVERY ssa_form C.ctx_functions /\ ctx_inst_ids_distinct C /\
   callee_first names C.ctx_functions /\ EVERY all_reachable C.ctx_functions /\
   EVERY fn_defs_reach_uses C.ctx_functions /\ max_live_eom C' = SOME eom /\
@@ -385,7 +385,7 @@ Theorem ptr_dalloca_actual_write_offsets:
     (o1_walk_view rpolicy 2) C C' /\
   o1_ctx_shape C /\ o1_run_state_ok vs /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
-  mem_inv raw_mem_ok C vs /\ fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
+  mem_inv raw_mem_ok C vs /\ fixed_region_reserved lo C /\ ptr_discipline F lo C vs /\
   EVERY ssa_form C.ctx_functions /\ ctx_inst_ids_distinct C /\
   callee_first names C.ctx_functions /\ EVERY all_reachable C.ctx_functions /\
   EVERY fn_defs_reach_uses C.ctx_functions /\ max_live_eom C' = SOME eom /\

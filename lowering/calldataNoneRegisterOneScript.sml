@@ -20,7 +20,7 @@ Theorem registration_wrapped_prefix_origin[local]:
   ~s.vs_halted /\ s.vs_current_bb = st.cs_current_bb /\
   s.vs_inst_idx = LENGTH st.cs_current_insts ==>
   ?z H u. z.vs_returndata = [] /\
-    !D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+    !D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
       (s,G,tn) [] (Abort Revert_abort z,H,u)
 Proof
   disch_then (MAP_EVERY ASSUME_TAC o CONJUNCTS) >>
@@ -49,8 +49,8 @@ Proof
   disch_then (qspec_then `PG`
     (qx_choosel_then [`z`,`H1`,`u1`] strip_assume_tac)) >>
   qexistsl_tac [`z`,`H1`,`u1`] >> conj_tac >- first_assum ACCEPT_TAC >>
-  qpat_assum `!D explicit. gas_origin_ptr_path _ (s,G,tn) _ (OK t,H,u)` mp_tac >>
-  qpat_assum `!D explicit. gas_origin_ptr_path _ (t,H,u) _ (Abort _ z,H1,u1)` mp_tac >>
+  qpat_assum `!D explicit. gas_origin_ptr_path F _ (s,G,tn) _ (OK t,H,u)` mp_tac >>
+  qpat_assum `!D explicit. gas_origin_ptr_path F _ (t,H,u) _ (Abort _ z,H1,u1)` mp_tac >>
   POP_ASSUM_LIST (K ALL_TAC) >> rpt strip_tac >>
   metis_tac[gas_origin_ptr_path_append, APPEND_NIL]
 QED
@@ -68,7 +68,7 @@ Theorem none_registration_singleton_wrap[local]:
   ~s.vs_halted /\ s.vs_current_bb = st.cs_current_bb /\
   s.vs_inst_idx = LENGTH st.cs_current_insts ==>
   ?z H u. z.vs_returndata = [] /\
-    !D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+    !D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
       (s,G,tn) [] (Abort Revert_abort z,H,u)
 Proof
   strip_tac >> drule_all registration_aggregate_prepare_phases >> simp[] >>
@@ -129,7 +129,7 @@ Theorem none_registration_singleton_paths:
      t.vs_current_bb = first.cs_current_bb /\
      t.vs_inst_idx = LENGTH first.cs_current_insts ==>
        (?z K w. z.vs_returndata = [] /\
-         !D explicit. gas_origin_ptr_path (D,0,explicit,ctx,fn,[])
+         !D explicit. gas_origin_ptr_path F (D,0,explicit,ctx,fn,[])
            (t,H,u) [] (Abort Revert_abort z,K,w)) \/
        (?v K w. IS_SOME (cd_decode F t.vs_call_ctx.cc_calldata tv (w2n p)) /\
          v.vs_call_ctx = t.vs_call_ctx /\ alloca_inv v /\
@@ -141,10 +141,10 @@ Theorem none_registration_singleton_paths:
          fresh_vars_wrt last v /\ ~v.vs_halted /\
          v.vs_current_bb = last.cs_current_bb /\
          v.vs_inst_idx = LENGTH last.cs_current_insts /\
-         !D explicit. gas_origin_ptr_path (D,0,explicit,ctx,fn,[])
+         !D explicit. gas_origin_ptr_path F (D,0,explicit,ctx,fn,[])
            (t,H,u) [] (OK v,K,w))) ==>
   (?z H u. z.vs_returndata = [] /\
-    !D explicit. gas_origin_ptr_path (D,0,explicit,ctx,fn,[])
+    !D explicit. gas_origin_ptr_path F (D,0,explicit,ctx,fn,[])
       (s,G,tn) [] (Abort Revert_abort z,H,u)) \/
   (?v H u. IS_SOME (calldata_decode_args cd [tv] ofs) /\
     v.vs_call_ctx.cc_calldata = cd /\ alloca_inv v /\
@@ -154,7 +154,7 @@ Theorem none_registration_singleton_paths:
     (!id entry. FLOOKUP v.vs_allocas id = SOME entry ==> id < last.cs_next_id) /\
     fresh_vars_wrt last v /\ ~v.vs_halted /\ v.vs_current_bb = last.cs_current_bb /\
     v.vs_inst_idx = LENGTH last.cs_current_insts /\
-    !D explicit. gas_origin_ptr_path (D,0,explicit,ctx,fn,[])
+    !D explicit. gas_origin_ptr_path F (D,0,explicit,ctx,fn,[])
       (s,G,tn) [] (OK v,H,u))
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
@@ -256,7 +256,7 @@ Resume none_registration_singleton_paths[pass]:
 QED
 
 Resume none_registration_singleton_paths[child_abort]:
-  rename1 `!D explicit. gas_origin_ptr_path (D,0,explicit,ctx,fn,[]) (t,H,u) [] (Abort Revert_abort z,Hout,w)` >>
+  rename1 `!D explicit. gas_origin_ptr_path F (D,0,explicit,ctx,fn,[]) (t,H,u) [] (Abort Revert_abort z,Hout,w)` >>
   disj1_tac >> qexistsl [`z`,`Hout`,`w`] >>
   conj_tac >- first_assum ACCEPT_TAC >>
   rpt gen_tac >> irule gas_origin_ptr_path_trans >>
@@ -265,7 +265,7 @@ Resume none_registration_singleton_paths[child_abort]:
 QED
 
 Resume none_registration_singleton_paths[child_ok]:
-  rename1 `!D explicit. gas_origin_ptr_path (D,0,explicit,ctx,fn,[]) (t,H,u) [] (OK v,Hout,w)` >>
+  rename1 `!D explicit. gas_origin_ptr_path F (D,0,explicit,ctx,fn,[]) (t,H,u) [] (OK v,Hout,w)` >>
   `IS_SOME (cd_decode F cd tv p)` by
     (`w2n (n2w p : bytes32) = p` by
        (rewrite_tac[w2n_n2w] >> irule arithmeticTheory.LESS_MOD >> first_assum ACCEPT_TAC) >>

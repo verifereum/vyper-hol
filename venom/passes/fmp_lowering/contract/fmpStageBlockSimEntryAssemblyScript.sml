@@ -1737,7 +1737,7 @@ QED
 Theorem fmp_entry_stage_from_geometry:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
   fmp0 = w2n vs'.vs_initial_fmp /\ raw0 = w2n fmp /\
-  frame_reachable vs C stk PG G tn fn bi sb /\ active_inst fn bi sb /\
+  frame_reachable F vs C stk PG G tn fn bi sb /\ active_inst fn bi sb /\
   MEM bi.inst_opcode [JMP; JNZ; DJMP] /\
   fmp_stage_rel D C' sm fmp0 raw0 eom T stk PG G tn fn sb lo tb ts /\
   step_inst k C bi sb = OK (jump_to lbl sb) /\
@@ -1941,7 +1941,7 @@ Proof
 QED
 
 Theorem fmp_entry_jump_stack:
-  frame_reachable vs C stk PG G tn fn bi sb /\
+  frame_reachable F vs C stk PG G tn fn bi sb /\
   callee_first names C.ctx_functions /\
   C.ctx_entry = SOME fn.fn_name ==>
   stk = []
@@ -2143,7 +2143,7 @@ Theorem fmp_stage_block_entry_layout:
     fmp_stage_lowered infos ctx runner fn fn' /\
     fmp_stage_root infos ctx fn = SOME (rl,rp) ==>
     (fn_is_context_entry ctx fn <=> C.ctx_entry = SOME fn.fn_name)) /\
-  frame_reachable vs C stk PG G tn fn bi sb /\ active_inst fn bi sb /\
+  frame_reachable F vs C stk PG G tn fn bi sb /\ active_inst fn bi sb /\
   MEM bi.inst_opcode [JMP; JNZ; DJMP] /\
   fmp_stage_rel D C' sm fmp0 raw0 eom T stk PG G tn fn sb lo tb ts /\
   step_inst k C bi sb = OK (jump_to lbl sb) /\
@@ -2412,7 +2412,7 @@ QED
 Theorem fmp_stage_block_entry_prefix:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
   fmp0 = w2n vs'.vs_initial_fmp /\ raw0 = w2n fmp /\
-  frame_reachable vs C stk PG G tn fn bi sb /\ active_inst fn bi sb /\
+  frame_reachable F vs C stk PG G tn fn bi sb /\ active_inst fn bi sb /\
   MEM bi.inst_opcode [JMP; JNZ; DJMP] /\
   fmp_stage_rel D C' sm fmp0 raw0 eom T stk PG G tn fn sb lo tb ts /\
   step_inst k C bi sb = OK (jump_to lbl sb) /\
@@ -2470,7 +2470,7 @@ QED
 Theorem fmp_stage_block_entry:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
   fmp0 = w2n vs'.vs_initial_fmp /\ raw0 = w2n fmp /\
-  frame_reachable vs C stk PG G tn fn bi sb /\ active_inst fn bi sb /\
+  frame_reachable F vs C stk PG G tn fn bi sb /\ active_inst fn bi sb /\
   MEM bi.inst_opcode [JMP; JNZ; DJMP] /\
   fmp_stage_rel D C' sm fmp0 raw0 eom T stk PG G tn fn sb lo tb ts /\
   step_inst k C bi sb = OK (jump_to lbl sb) /\

@@ -49,7 +49,7 @@ Theorem nonslot_length_frame_kept:
                         (vv_operand vv)) se = (len_op,saL) /\
   fn_has_code se saL func ==>
   ?tL GL tnL.
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
         (u,G,tn) [] (OK tL,GL,tnL)) /\
     (ghost_sites_placed ctx G u ==> ghost_sites_placed ctx GL tL) /\
     eval_operand len_op tL = SOME (n2w (LENGTH vs)) /\
@@ -97,7 +97,7 @@ Proof
     (qspec_then `H0` (drule_then (assume_tac o cj 2 o REWRITE_RULE [for_array_expr_endpoint_def]))) >>
   drule_all_then assume_tac (cj 1 for_array_replay_empty) >>
   `?tL GL tnL.
-     (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+     (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
          (u,G,tn) [] (OK tL,GL,tnL)) /\
      (ghost_sites_placed ctx G u ==> ghost_sites_placed ctx GL tL) /\
      eval_operand len_op tL = SOME (n2w (LENGTH vs)) /\
@@ -248,7 +248,7 @@ Theorem nonslot_length_frame:
                         (vv_operand vv)) se = (len_op,saL) /\
   fn_has_code se saL func ==>
   ?tL GL tnL.
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
         (u,G,tn) [] (OK tL,GL,tnL)) /\
     (ghost_sites_placed ctx G u ==> ghost_sites_placed ctx GL tL) /\
     eval_operand len_op tL = SOME (n2w (LENGTH vs)) /\

@@ -33,8 +33,8 @@ Theorem entry_nonconsuming_ptr_step_any_dead[local]:
   ~MEM inst.inst_opcode [INVOKE; CALL; STATICCALL; DELEGATECALL;
     CREATE; CREATE2] /\
   (!t. step_inst fuel ctx inst s <> Halt t) /\
-  ptr_safe_step D lo fuel ctx func PG G tn inst s ==>
-  ptr_safe_step D' lo fuel ctx func PG G tn inst s
+  ptr_safe_step F D lo fuel ctx func PG G tn inst s ==>
+  ptr_safe_step F D' lo fuel ctx func PG G tn inst s
 Proof
   strip_tac >> fs[] >>
   `!t. step_inst fuel ctx inst s = OK t ==> t.vs_requests = s.vs_requests` by
@@ -48,8 +48,8 @@ Theorem entry_nonconsuming_origin_edge[local]:
   ~MEM inst.inst_opcode [INVOKE; CALL; STATICCALL; DELEGATECALL;
     CREATE; CREATE2] /\
   (!t. r <> Halt t) /\
-  gas_origin_ptr_edge (D,lo,explicit,ctx,func,PG) (s,G,tn) marks (r,G',tn') ==>
-  gas_origin_ptr_edge (D',lo,EMPTY,ctx,func,PG) (s,G,tn) (MAP (K F) marks) (r,G',tn')
+  gas_origin_ptr_edge F (D,lo,explicit,ctx,func,PG) (s,G,tn) marks (r,G',tn') ==>
+  gas_origin_ptr_edge F (D',lo,EMPTY,ctx,func,PG) (s,G,tn) (MAP (K F) marks) (r,G',tn')
 Proof
   disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
   drule gas_origin_ptr_edge_common_fuel >>
@@ -62,7 +62,7 @@ Proof
   pop_assum SUBST_ALL_TAC >>
   `!t. step_inst fuel ctx inst s <> Halt t` by
     (rpt strip_tac >> gvs[exit_result_def]) >>
-  `ptr_safe_step D' lo fuel ctx func PG G tn inst s` by
+  `ptr_safe_step F D' lo fuel ctx func PG G tn inst s` by
     (irule entry_nonconsuming_ptr_step_any_dead >> simp[] >> qexists_tac `D` >> simp[]) >>
   rewrite_tac[gas_origin_ptr_edge_def] >> conj_tac
   >- (simp[gas_origin_edge_def] >> qexists_tac `fuel` >>
@@ -72,7 +72,7 @@ Proof
 QED
 
 Theorem entry_origin_edge_erase:
-  gas_origin_ptr_edge (D,lo,explicit,ctx,func,PG) (s,G,tn) marks (r,G',tn') ==>
+  gas_origin_ptr_edge F (D,lo,explicit,ctx,func,PG) (s,G,tn) marks (r,G',tn') ==>
   gas_path_edge ctx func s (LENGTH marks) r
 Proof
   rewrite_tac[gas_origin_ptr_edge_def] >>
@@ -106,7 +106,7 @@ Proof
 QED
 
 Theorem entry_replay_default_through_cut:
-  gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) marks (r,H,tz) /\
+  gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) marks (r,H,tz) /\
   (!t. r = OK t ==> at_cut t) /\
   P s /\
   (!u v n. P u /\ ~at_cut u /\ gas_path_edge ctx fn u n (OK v) ==> P v) /\
@@ -115,13 +115,13 @@ Theorem entry_replay_default_through_cut:
     get_instruction bb u.vs_inst_idx = SOME i ==> safe i) /\
   (!i. safe i ==> ^default_opcode i.inst_opcode) ==>
   (?z J tj tags. z.vs_returndata = [] /\
-    !D'. gas_origin_ptr_path (D',lo,EMPTY,ctx,fn,PG)
+    !D'. gas_origin_ptr_path F (D',lo,EMPTY,ctx,fn,PG)
       (s,G,tn) tags (Abort Revert_abort z,J,tj)) \/
   (?t J tj tags. P t /\ at_cut t /\
-    !D'. gas_origin_ptr_path (D',lo,EMPTY,ctx,fn,PG)
+    !D'. gas_origin_ptr_path F (D',lo,EMPTY,ctx,fn,PG)
       (s,G,tn) tags (OK t,J,tj))
 Proof
-  qsuff_tac `!cx st marks out. gas_origin_ptr_path cx st marks out ==>
+  qsuff_tac `!cx st marks out. gas_origin_ptr_path F cx st marks out ==>
     !s G tn.
       cx = (D,lo,explicit,ctx,fn,PG) /\ st = (s,G,tn) /\
       (!t. FST out = OK t ==> at_cut t) /\
@@ -132,10 +132,10 @@ Proof
         get_instruction bb u.vs_inst_idx = SOME i ==> safe i) /\
       (!i. safe i ==> ^default_opcode i.inst_opcode) ==>
       (?z J tj tags. z.vs_returndata = [] /\
-        !D'. gas_origin_ptr_path (D',lo,EMPTY,ctx,fn,PG)
+        !D'. gas_origin_ptr_path F (D',lo,EMPTY,ctx,fn,PG)
           (s,G,tn) tags (Abort Revert_abort z,J,tj)) \/
       (?t J tj tags. P t /\ at_cut t /\
-        !D'. gas_origin_ptr_path (D',lo,EMPTY,ctx,fn,PG)
+        !D'. gas_origin_ptr_path F (D',lo,EMPTY,ctx,fn,PG)
           (s,G,tn) tags (OK t,J,tj))`
   >- (strip_tac >> disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
       qpat_x_assum `!cx st marks out. _`
@@ -160,9 +160,9 @@ Resume entry_replay_default_through_cut[continue]:
   Cases_on `at_cut s`
   >- (disj2_tac >> qexistsl_tac [`s`,`G`,`tn`,`[]`] >> simp[gas_origin_ptr_path_rules]) >>
   `P mid` by metis_tac[] >>
-  `!D'. gas_origin_ptr_edge (D',lo,EMPTY,ctx,fn,PG) (s,G,tn)
+  `!D'. gas_origin_ptr_edge F (D',lo,EMPTY,ctx,fn,PG) (s,G,tn)
       (MAP (K F) left) (OK mid,G1,tn1)` by
-    (gen_tac >> qpat_assum `gas_origin_ptr_edge _ _ _ _`
+    (gen_tac >> qpat_assum `gas_origin_ptr_edge F _ _ _ _`
        (strip_assume_tac o MATCH_MP gas_origin_ptr_edge_common_fuel) >>
      `safe inst` by metis_tac[] >>
      `^default_opcode inst.inst_opcode` by
@@ -177,10 +177,10 @@ Resume entry_replay_default_through_cut[continue]:
   impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
   disch_then (DISJ_CASES_THEN (REPEAT_TCL CHOOSE_THEN strip_assume_tac))
   >- (qmatch_asmsub_rename_tac
-        `gas_origin_ptr_path _ (mid,G1,tn1) tail (Abort Revert_abort z,J,tj)` >>
+        `gas_origin_ptr_path F _ (mid,G1,tn1) tail (Abort Revert_abort z,J,tj)` >>
       disj1_tac >> qexistsl_tac [`z`,`J`,`tj`,`MAP (K F) left ++ tail`] >>
       simp[] >> metis_tac[cj 2 gas_origin_ptr_path_rules]) >>
-  qmatch_asmsub_rename_tac `gas_origin_ptr_path _ (mid,G1,tn1) tail (OK t,J,tj)` >>
+  qmatch_asmsub_rename_tac `gas_origin_ptr_path F _ (mid,G1,tn1) tail (OK t,J,tj)` >>
   disj2_tac >> qexistsl_tac [`t`,`J`,`tj`,`MAP (K F) left ++ tail`] >>
   simp[] >> metis_tac[cj 2 gas_origin_ptr_path_rules]
 QED
@@ -193,7 +193,7 @@ Resume entry_replay_default_through_cut[abort]:
       (ACCEPT_TAC o cj 1 o REWRITE_RULE [gas_path_edge_def])) >>
   Cases_on `at_cut s`
   >- (disj2_tac >> qexistsl_tac [`s`,`G`,`tn`,`[]`] >> simp[gas_origin_ptr_path_rules]) >>
-  qpat_assum `gas_origin_ptr_edge _ _ _ _`
+  qpat_assum `gas_origin_ptr_edge F _ _ _ _`
     (qx_choosel_then [`fuel`,`bb`,`inst`,`middle`]
       (fn th => map_every assume_tac (List.take (CONJUNCTS th, 2))) o
       cj 2 o MATCH_MP gas_origin_ptr_edge_common_fuel) >>
@@ -206,7 +206,7 @@ Resume entry_replay_default_through_cut[abort]:
        entry_exit_edge_empty_revert) >>
      impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC >> NO_TAC) >> fs[]) >>
      simp[]) >>
-  `!D'. gas_origin_ptr_edge (D',lo,EMPTY,ctx,fn,PG) (s,G,tn)
+  `!D'. gas_origin_ptr_edge F (D',lo,EMPTY,ctx,fn,PG) (s,G,tn)
     (MAP (K F) marks) (r,G',tn')` by
     (gen_tac >> mp_tac (Q.INST [`func` |-> `fn`] entry_nonconsuming_origin_edge) >>
      impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC >> NO_TAC) >> fs[exit_result_def]) >>

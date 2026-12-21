@@ -17,7 +17,7 @@ Theorem unwrap_single_slot_execution:
   ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\
   s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
   ?Gf tnf t.
-    gas_path_ptr D lo ctx fn PG G tn s 0 Gf tnf (OK t) /\
+    gas_path_ptr F D lo ctx fn PG G tn s 0 Gf tnf (OK t) /\
     t.vs_current_bb = sb.cs_current_bb /\ t.vs_inst_idx = LENGTH sb.cs_current_insts /\
     t = (mstore (w2n addr) (slot_copy_word load s key)
       (update_var out (slot_copy_word load s key) s)

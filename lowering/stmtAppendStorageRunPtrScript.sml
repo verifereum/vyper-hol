@@ -126,7 +126,7 @@ Theorem emit_storage_load_ptr:
   t.vs_allocas = s.vs_allocas /\ t.vs_fmp = s.vs_fmp /\
   t.vs_requests = s.vs_requests /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
   ?G' tn'.
-    inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts st st') s G' tn' /\
+    inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts st st') s G' tn' /\
     op_taint tn' lop = {} /\ tn'.t_mem = tn.t_mem /\
     tn'.t_stor = tn.t_stor /\ tn'.t_trans = tn.t_trans /\
     tn'.t_imm = tn.t_imm /\
@@ -164,7 +164,7 @@ Theorem emit_append_arith_ptr:
   t.vs_allocas = s.vs_allocas /\ t.vs_fmp = s.vs_fmp /\
   t.vs_requests = s.vs_requests /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
   ?G' tn'.
-    inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts st st') s G' tn' /\
+    inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts st st') s G' tn' /\
     op_taint tn' rop = {} /\ tn'.t_mem = tn.t_mem /\
     tn'.t_stor = tn.t_stor /\ tn'.t_trans = tn.t_trans /\
     tn'.t_imm = tn.t_imm /\
@@ -204,7 +204,7 @@ Theorem emit_storage_store_ptr:
   t.vs_allocas = s.vs_allocas /\ t.vs_fmp = s.vs_fmp /\
   t.vs_requests = s.vs_requests /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
-  inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts st st') s G
+  inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts st st') s G
     (if tr then tn with t_trans := key_update tn.t_trans slot {}
      else tn with t_stor := key_update tn.t_stor slot {})
 Proof
@@ -229,7 +229,7 @@ Theorem emit_append_assert_ptr:
   op_taint tn a = {} /\
   t.vs_allocas = s.vs_allocas /\ t.vs_fmp = s.vs_fmp /\
   t.vs_requests = s.vs_requests /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
-  inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts st st') s G tn
+  inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts st st') s G tn
 Proof
   strip_tac >> drule emitted_insts_emit_void >> strip_tac >> gvs[] >>
   qmatch_asmsub_abbrev_tac `run_inst_seq [i] s` >>
@@ -246,7 +246,7 @@ Theorem emit_append_assert_abort_ptr:
   emit_void ASSERT [a] st = ((),st') /\
   run_inst_seq (emitted_insts st st') s = Abort ex t /\
   op_taint tn a = {} /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
-  inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts st st') s G tn
+  inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts st st') s G tn
 Proof
   strip_tac >> drule emitted_insts_emit_void >> strip_tac >> gvs[] >>
   qmatch_asmsub_abbrev_tac `run_inst_seq [i] s` >>
@@ -262,7 +262,7 @@ Theorem emit_append_assert_uniform_ptr:
   op_taint tn a = {} /\
   t.vs_allocas = s.vs_allocas /\ t.vs_fmp = s.vs_fmp /\
   t.vs_requests = s.vs_requests /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
-  !k. inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts st st')
+  !k. inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts st st')
         (s with vs_inst_idx := k) G tn
 Proof
   rpt strip_tac >> irule emit_append_assert_ptr >>
@@ -277,7 +277,7 @@ Theorem emit_append_assert_abort_uniform_ptr:
   emit_void ASSERT [a] st = ((),st') /\
   run_inst_seq (emitted_insts st st') s = Abort ex t /\
   op_taint tn a = {} /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
-  !k. inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts st st')
+  !k. inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts st st')
         (s with vs_inst_idx := k) G tn
 Proof
   rpt strip_tac >> irule emit_append_assert_abort_ptr >>
@@ -293,10 +293,10 @@ QED
 Theorem scalar_uniform_endpoints:
   ~is_terminator i.inst_opcode /\ step_inst_base i s = OK t /\
   (!k. ?G' tn'.
-     inst_seq_ptr D lo ctx fn PG G tn [i]
+     inst_seq_ptr F D lo ctx fn PG G tn [i]
        (s with vs_inst_idx := k) G' tn' /\ P G' tn') ==>
   ?G' tn'.
-    (!k. inst_seq_ptr D lo ctx fn PG G tn [i]
+    (!k. inst_seq_ptr F D lo ctx fn PG G tn [i]
        (s with vs_inst_idx := k) G' tn') /\ P G' tn'
 Proof
   rpt strip_tac >>
@@ -313,7 +313,7 @@ Theorem emit_append_arith_uniform_ptr:
   t.vs_allocas = s.vs_allocas /\ t.vs_fmp = s.vs_fmp /\
   t.vs_requests = s.vs_requests /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
   ?G' tn'.
-    (!k. inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts st st')
+    (!k. inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts st st')
             (s with vs_inst_idx := k) G' tn') /\
     op_taint tn' rop = {} /\ tn'.t_mem = tn.t_mem /\
     tn'.t_stor = tn.t_stor /\ tn'.t_trans = tn.t_trans /\
@@ -346,7 +346,7 @@ Theorem emit_storage_load_uniform_ptr:
   t.vs_allocas = s.vs_allocas /\ t.vs_fmp = s.vs_fmp /\
   t.vs_requests = s.vs_requests /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
   ?G' tn'.
-    (!k. inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts st st')
+    (!k. inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts st st')
             (s with vs_inst_idx := k) G' tn') /\
     op_taint tn' lop = {} /\ tn'.t_mem = tn.t_mem /\
     tn'.t_stor = tn.t_stor /\ tn'.t_trans = tn.t_trans /\
@@ -377,7 +377,7 @@ Theorem emit_storage_store_uniform_ptr:
   eval_operand a s = SOME slot /\
   t.vs_allocas = s.vs_allocas /\ t.vs_fmp = s.vs_fmp /\
   t.vs_requests = s.vs_requests /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
-  !k. inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts st st')
+  !k. inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts st st')
     (s with vs_inst_idx := k) G
     (if tr then tn with t_trans := key_update tn.t_trans slot {}
      else tn with t_stor := key_update tn.t_stor slot {})

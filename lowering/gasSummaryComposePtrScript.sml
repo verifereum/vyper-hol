@@ -33,7 +33,7 @@ Definition gas_marked_exec_ptr_def:
        source (es with gas_obs :=
                  gas_explicit marks s0.vs_gas_readings ++ tail) =
          (res, es_end with gas_obs := tail)) /\
-    gas_path_ptr D 0 ctx func PG G0 tn0 s0 (LENGTH marks) G tn r
+    gas_path_ptr F D 0 ctx func PG G0 tn0 s0 (LENGTH marks) G tn r
 End
 
 Theorem gas_summary_ptr_at_marked:
@@ -68,7 +68,7 @@ QED
 Theorem gas_marked_exec_ptr_no_source_read:
   (!tail. source (es with gas_obs := tail) =
             (res, es_end with gas_obs := tail)) /\
-  gas_path_ptr D 0 ctx func PG G0 tn0 s0 n G tn r ==>
+  gas_path_ptr F D 0 ctx func PG G0 tn0 s0 n G tn r ==>
   gas_marked_exec_ptr D (ctx, func) PG source (es, s0, G0, tn0)
     (REPLICATE n F) res es_end G tn r
 Proof
@@ -214,7 +214,7 @@ Theorem gas_outcome_ptr_lo_intro:
           (res,es_end with gas_obs := tail)) /\
      !H2. valid_horizon cx st0 H2 es_end.storage_trace ==>
        ?G tn r. !H. valid_horizon cx st0 H es_end.storage_trace ==>
-         gas_path_ptr (D H) lo ctx func PG G0 tn0 s0 (LENGTH marks) G tn r /\
+         gas_path_ptr F (D H) lo ctx func PG G0 tn0 s0 (LENGTH marks) G tn r /\
          ((?t. r = OK t /\ Q H res (es_end with gas_obs := []) G tn t) \/
           (exit_result r /\ R H res (es_end with gas_obs := []) (G,tn) r))) ==>
   gas_outcome_ptr_lo D lo tops (ctx,func) PG cx st0 source (es,s0,G0,tn0) Q R
@@ -232,7 +232,7 @@ QED
 Theorem gas_summary_ptr_at_bind_normal:
   gas_marked_exec F (ctx, func) source (es, s0) left (INL v) mid (OK t) /\
   (!H. valid_horizon cx st0 H mid.storage_trace ==>
-       gas_path_ptr (D H) 0 ctx func PG G0 tn0 s0 (LENGTH left) G1 tn1
+       gas_path_ptr F (D H) 0 ctx func PG G0 tn0 s0 (LENGTH left) G1 tn1
          (OK t)) /\
   storage_trace_frame (next v) /\
   gas_summary_ptr_at D (ctx, func) PG cx st0 right (next v)
@@ -263,7 +263,7 @@ Theorem gas_summary_ptr_at_bind_exception:
                gas_explicit marks s0.vs_gas_readings ++ tail) =
        (INR exc, fin with gas_obs := tail)) /\
   (!H. valid_horizon cx st0 H fin.storage_trace ==>
-       gas_path_ptr (D H) 0 ctx func PG G0 tn0 s0 (LENGTH marks) G tn r /\
+       gas_path_ptr F (D H) 0 ctx func PG G0 tn0 s0 (LENGTH marks) G tn r /\
        exit_result r /\ R H (INR exc) (fin with gas_obs := []) (G, tn) r) ==>
   gas_summary_ptr_at D (ctx, func) PG cx st0 marks (bind source next)
     (es, s0, G0, tn0) Q R
@@ -309,7 +309,7 @@ QED
 (* Generated reads in front (an allocation, say) keep an outcome: the
    prefix path is checked under every horizon. *)
 Theorem gas_summary_ptr_at_prefix:
-  (!H. gas_path_ptr (D H) 0 ctx func PG G0 tn0 s0 n G1 tn1 (OK s1)) /\
+  (!H. gas_path_ptr F (D H) 0 ctx func PG G0 tn0 s0 n G1 tn1 (OK s1)) /\
   gas_summary_ptr_at D (ctx, func) PG cx st0 marks source (es, s1, G1, tn1)
     Q R ==>
   gas_summary_ptr_at D (ctx, func) PG cx st0 (REPLICATE n F ++ marks) source
@@ -328,7 +328,7 @@ Proof
 QED
 
 Theorem gas_outcome_ptr_prefix:
-  (!H. gas_path_ptr (D H) 0 ctx func PG G0 tn0 s0 n G1 tn1 (OK s1)) /\
+  (!H. gas_path_ptr F (D H) 0 ctx func PG G0 tn0 s0 n G1 tn1 (OK s1)) /\
   gas_outcome_ptr D tops (ctx, func) PG cx st0 source (es, s1, G1, tn1) Q R ==>
   gas_outcome_ptr D tops (ctx, func) PG cx st0 source (es, s0, G0, tn0) Q R
 Proof
@@ -348,7 +348,7 @@ QED
 Theorem gas_outcome_ptr_bind_normal:
   gas_marked_exec F (ctx, func) source (es, s0) left (INL v) mid (OK t) /\
   (!H. valid_horizon cx st0 H mid.storage_trace ==>
-       gas_path_ptr (D H) 0 ctx func PG G0 tn0 s0 (LENGTH left) G1 tn1
+       gas_path_ptr F (D H) 0 ctx func PG G0 tn0 s0 (LENGTH left) G1 tn1
          (OK t)) /\
   storage_trace_frame (next v) /\
   gas_outcome_ptr D tops (ctx, func) PG cx st0 (next v)

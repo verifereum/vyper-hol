@@ -80,7 +80,7 @@ Theorem src_inv_o2_entry:
   EVERY (\fn. fn_ptr_ok P fn /\ fn_ptr_ok P (reachable_fn fn) /\
               no_ptr_eq P fn /\ no_ptr_eq P (reachable_fn fn) /\
               pre_fmp_syntax_ok (reachable_fn fn)) C.ctx_functions ==>
-  src_inv_of o2_ptr_ok D C vs /\
+  src_inv_of F o2_ptr_ok D C vs /\
   EVERY (\fn. o2_ptr_ok P fn /\ o2_ptr_ok P (reachable_fn fn) /\
               ptr_defs_ok P fn /\ ptr_defs_ok P (reachable_fn fn))
     C.ctx_functions
@@ -96,12 +96,12 @@ Proof
 QED
 
 Theorem src_inv_of_o2_defs:
-  src_inv_of o2_ptr_ok D C vs /\
+  src_inv_of retaint o2_ptr_ok D C vs /\
   (!P. EVERY (\fn. o2_ptr_ok P fn /\ o2_ptr_ok P (reachable_fn fn))
          C.ctx_functions ==>
        EVERY (\fn. ptr_defs_ok P fn /\ ptr_defs_ok P (reachable_fn fn))
          C.ctx_functions) ==>
-  src_inv_of (\P fn. o2_ptr_ok P fn /\ ptr_defs_ok P fn) D C vs
+  src_inv_of retaint (\P fn. o2_ptr_ok P fn /\ ptr_defs_ok P fn) D C vs
 Proof
   rw[src_inv_of_def, ptr_discipline_of_run_ok] >>
   first_x_assum drule >> gvs[EVERY_MEM] >> metis_tac[]

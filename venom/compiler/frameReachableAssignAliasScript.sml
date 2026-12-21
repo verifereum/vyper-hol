@@ -147,7 +147,7 @@ QED
 
 Theorem frame_alias_reachable_invariant:
   !vs C stk PG G tn fn inst s.
-  frame_reachable vs C stk PG G tn fn inst s ==>
+  frame_reachable F vs C stk PG G tn fn inst s ==>
   MEM fn C.ctx_functions /\
   (!bb p q. ALL_DISTINCT (fn_labels fn) /\
     lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
@@ -183,7 +183,7 @@ Proof
 QED
 
 Theorem frame_reachable_same_after_assigns_eval:
-  frame_reachable vs C stk PG G tn fn inst s /\
+  frame_reachable F vs C stk PG G tn fn inst s /\
   EVERY (\f. ALL_DISTINCT (fn_labels f)) C.ctx_functions /\
   MEM bb fn.fn_blocks /\ bb.bb_label = s.vs_current_bb /\
   same_after_assigns (REVERSE (TAKE s.vs_inst_idx bb.bb_instructions)) p q ==>

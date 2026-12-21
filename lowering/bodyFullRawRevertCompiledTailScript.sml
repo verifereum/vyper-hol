@@ -26,7 +26,7 @@ Theorem raw_revert_compiled_tail_joint:
   ptr_val_ok cx (post_value_type cenv e) (BytesV bs) op G tn t /\
   ghost_inv_at D lo d cenv cx ee G tn t ==>
   ?w G' tn'. w.vs_returndata = bs /\
-    !D'. gas_origin_ptr_path (D',lo,explicit,ctx,func,PG)
+    !D'. gas_origin_ptr_path F (D',lo,explicit,ctx,func,PG)
            (t,G,tn) [] (Abort Revert_abort w,G',tn')
 Proof
   rpt gen_tac >> strip_tac >>
@@ -78,7 +78,7 @@ Proof
        TAKE (LENGTH bs)
          (DROP (w2n (n2w b : bytes32) + 32) t.vs_memory ++
           REPLICATE (LENGTH bs) 0w) /\
-     !D'. gas_origin_ptr_path (D',lo,explicit,ctx,func,PG)
+     !D'. gas_origin_ptr_path F (D',lo,explicit,ctx,func,PG)
             (t,G,tn) [] (Abort Revert_abort w,G',tn')` by
     (irule raw_revert_tail_joint >>
      simp[] >> conj_tac

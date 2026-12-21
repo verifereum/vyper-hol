@@ -85,7 +85,7 @@ Theorem selected_void_return_frag_mods:
     stor_taint_ok_at (DF H) tf (return_unlock_state site s) /\
     !i. i < lo /\ i IN tf.t_mem ==>
       imm_section_dead_mods site (mem_bytes_at 0 lo (return_unlock_state site s).vs_memory) i) ==>
-  stmt_frag_full_mods (DF,lo,NONE,ctx,shadow_ctx,PG,func,shadow_func) cx lctx
+  stmt_frag_full_mods retaint (DF,lo,NONE,ctx,shadow_ctx,PG,func,shadow_func) cx lctx
     (\H v ee gt r. intret_q H func ce cx ret_tv v ee r /\
       !ir u. r = IntRet ir u ==> immutable_frame_mods func ce cx (ee with scopes := []) u /\
         stor_taint_ok_at (DF H) (SND gt) u /\
@@ -107,7 +107,7 @@ Proof
                           (return_unlock_state site s0)` >>
   `?G' tn'.
     (!D. (?H. valid_horizon cx st0 H es.storage_trace) ==>
-       gas_origin_ptr_path (D,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+       gas_origin_ptr_path retaint (D,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
          (s0,G0,tn0) [] (r,G',tn')) /\
     ((?H. valid_horizon cx st0 H es.storage_trace) ==>
        tn'.t_stor = tn0.t_stor /\ tn'.t_trans SUBSET tn0.t_trans /\
@@ -128,7 +128,7 @@ Proof
            compile_return_none_int_origin_ptr_taint >>
          qexistsl_tac [`G'`, `tn'`] >> fs[Abbr `r`]) >>
      simp[]) >>
-  irule gas_outcome_full_mods_exit >>
+  irule gasOutcomeFullComposeTheory.gas_outcome_full_mods_exit >>
   reverse conj_tac >- first_assum ACCEPT_TAC >>
   qexistsl_tac [`G'`, `es`, `r`, `INR (ReturnException NoneV)`, `tn'`] >>
   simp[Once evaluate_def, raise_def, Abbr `r`, exit_result_def, halt_exit_def] >>

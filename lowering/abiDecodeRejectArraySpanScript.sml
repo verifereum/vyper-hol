@@ -18,7 +18,7 @@ val guard_abort = ``
     ?u G' tn'.
       u.vs_accounts = s.vs_accounts /\ u.vs_transient = s.vs_transient /\
       u.vs_call_ctx = s.vs_call_ctx /\ u.vs_immutables = s.vs_immutables /\
-      (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+      (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
         (s,G,tn) [] (Abort Revert_abort u,G',tn'))``;
 
 val count_compare = ``
@@ -37,13 +37,13 @@ val count_compare = ``
         (!x. not_fresh_at sa x ==> lookup_var x u = lookup_var x s /\
           FLOOKUP G' x = FLOOKUP G x /\ op_taint tn' (Var x) = op_taint tn (Var x)) /\
         tn'.t_mem = tn.t_mem /\
-        (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+        (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
           (s,G,tn) [] (OK u,G',tn'))
     else
       ?u G' tn'.
         u.vs_accounts = s.vs_accounts /\ u.vs_transient = s.vs_transient /\
         u.vs_call_ctx = s.vs_call_ctx /\ u.vs_immutables = s.vs_immutables /\
-        (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+        (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
           (s,G,tn) [] (Abort Revert_abort u,G',tn'))``;
 
 Theorem malformed_dynarray_span_abort[local]:
@@ -63,7 +63,7 @@ Theorem malformed_dynarray_span_abort[local]:
   ?u G' tn'.
     u.vs_accounts = s.vs_accounts /\ u.vs_transient = s.vs_transient /\
     u.vs_call_ctx = s.vs_call_ctx /\ u.vs_immutables = s.vs_immutables /\
-    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (Abort Revert_abort u,G',tn'))
 Proof
   disch_then (mk_asm "guard_abort") >> strip_tac >> fs[EVERY_DEF] >>
@@ -108,7 +108,7 @@ Theorem malformed_dynarray_compare_span_abort:
   ?u G' tn'.
     u.vs_accounts = s.vs_accounts /\ u.vs_transient = s.vs_transient /\
     u.vs_call_ctx = s.vs_call_ctx /\ u.vs_immutables = s.vs_immutables /\
-    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (Abort Revert_abort u,G',tn'))
 Proof
   disch_then (mk_asm "count_compare") >> disch_then (mk_asm "guard_abort") >>

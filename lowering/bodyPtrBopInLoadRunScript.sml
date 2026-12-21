@@ -12,7 +12,7 @@ Theorem emitted_load_output_prov:
   (opc = MLOAD \/ opc = ILOAD \/ opc = SLOAD \/ opc = TLOAD \/
    opc = CALLDATALOAD \/ opc = DLOAD) /\
   run_inst_seq (emitted_insts st st') s = OK t /\
-  inst_seq_ptr D lo ctx fn PG G tn (emitted_insts st st') s G' tn' ==>
+  inst_seq_ptr F D lo ctx fn PG G tn (emitted_insts st st') s G' tn' ==>
   op_prov G' out = NONE
 Proof
   strip_tac >> drule emitted_insts_emit_op >> strip_tac >> gvs[] >>
@@ -28,7 +28,7 @@ Theorem storage_load_uniform_clean:
   t.vs_allocas = s.vs_allocas /\ t.vs_fmp = s.vs_fmp /\
   t.vs_requests = s.vs_requests /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
   ?G' tn'.
-    (!k. inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts st st')
+    (!k. inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts st st')
             (s with vs_inst_idx := k) G' tn') /\
     op_prov G' out = NONE /\ op_taint tn' out = {} /\
     tn'.t_mem = tn.t_mem /\ tn'.t_stor = tn.t_stor /\
@@ -44,10 +44,10 @@ Proof
   strip_tac >> qexistsl_tac [`G'`, `tn'`] >> simp[] >>
   drule emitted_load_output_prov >>
   disch_then irule >> simp[] >>
-  qpat_x_assum `!k. inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _`
+  qpat_x_assum `!k. inst_seq_ptr F _ _ _ _ _ _ _ _ _ _ _`
     (qspec_then `s.vs_inst_idx` assume_tac) >>
   gvs[] >> conj_tac >- (Cases_on `tr` >> simp[]) >>
-  qpat_assum `inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _` (irule_at Any) >>
+  qpat_assum `inst_seq_ptr F _ _ _ _ _ _ _ _ _ _ _` (irule_at Any) >>
   simp[]
 QED
 
@@ -57,10 +57,10 @@ Theorem emitted_load_counted_path:
   (opc = MLOAD \/ opc = ILOAD \/ opc = SLOAD \/ opc = TLOAD \/
    opc = CALLDATALOAD \/ opc = DLOAD) /\
   run_inst_seq (emitted_insts st st') s = OK t /\
-  inst_seq_ptr D lo ctx fn PG G tn (emitted_insts st st') s G' tn' /\
+  inst_seq_ptr F D lo ctx fn PG G tn (emitted_insts st st') s G' tn' /\
   ~s.vs_halted /\ lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
   isPREFIX (emitted_insts st st') (DROP s.vs_inst_idx bb.bb_instructions) ==>
-  gas_path_ptr D lo ctx fn PG G tn s 0 G' tn'
+  gas_path_ptr F D lo ctx fn PG G tn s 0 G' tn'
     (OK (t with vs_inst_idx := LENGTH (emitted_insts st st') + s.vs_inst_idx))
 Proof
   strip_tac >> drule emitted_insts_emit_op >> strip_tac >>
@@ -81,7 +81,7 @@ Theorem storage_load_path_clean:
   ~s.vs_halted /\ lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
   isPREFIX (emitted_insts st st') (DROP s.vs_inst_idx bb.bb_instructions) ==>
   ?G' tn'.
-    gas_path_ptr D 0 ctx fn PG G tn s 0 G' tn'
+    gas_path_ptr F D 0 ctx fn PG G tn s 0 G' tn'
       (OK (t with vs_inst_idx := s.vs_inst_idx + LENGTH (emitted_insts st st'))) /\
     op_prov G' out = NONE /\ op_taint tn' out = {} /\
     tn'.t_mem = tn.t_mem /\ tn'.t_stor = tn.t_stor /\
@@ -93,7 +93,7 @@ Proof
   strip_tac >> drule_all storage_load_uniform_clean >>
   disch_then (qspecl_then [`fn`, `PG`, `G`, `D`] mp_tac) >>
   strip_tac >> qexistsl_tac [`G'`, `tn'`] >> simp[] >>
-  qpat_x_assum `!k. inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _`
+  qpat_x_assum `!k. inst_seq_ptr F _ _ _ _ _ _ _ _ _ _ _`
     (qspec_then `s.vs_inst_idx` assume_tac) >>
   gvs[] >>
   drule emitted_load_counted_path >> disch_then irule >>
@@ -125,7 +125,7 @@ Theorem mload_uniform_clean:
   t.vs_allocas = s.vs_allocas /\ t.vs_fmp = s.vs_fmp /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
   ?G' tn'.
-    (!k. inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts st st')
+    (!k. inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts st st')
             (s with vs_inst_idx := k) G' tn') /\
     op_prov G' out = NONE /\ op_taint tn' out = {} /\
     (tn' with t_var := tn.t_var) = tn /\
@@ -167,7 +167,7 @@ Theorem mload_path_clean:
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
   isPREFIX (emitted_insts st st') (DROP s.vs_inst_idx bb.bb_instructions) ==>
   ?G' tn'.
-    gas_path_ptr D 0 ctx fn PG G tn s 0 G' tn'
+    gas_path_ptr F D 0 ctx fn PG G tn s 0 G' tn'
       (OK (t with vs_inst_idx := s.vs_inst_idx + LENGTH (emitted_insts st st'))) /\
     op_prov G' out = NONE /\ op_taint tn' out = {} /\
     (tn' with t_var := tn.t_var) = tn /\
@@ -178,7 +178,7 @@ Proof
   strip_tac >> drule_all mload_uniform_clean >>
   disch_then (qspecl_then [`fn`, `PG`, `D`] mp_tac) >>
   strip_tac >> qexistsl_tac [`G'`, `tn'`] >> simp[] >>
-  qpat_x_assum `!k. inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _`
+  qpat_x_assum `!k. inst_seq_ptr F _ _ _ _ _ _ _ _ _ _ _`
     (qspec_then `s.vs_inst_idx` assume_tac) >> gvs[] >>
   drule emitted_load_counted_path >> disch_then irule >> simp[]
 QED
@@ -204,7 +204,7 @@ Theorem external_load_uniform_clean:
   t.vs_allocas = s.vs_allocas /\ t.vs_fmp = s.vs_fmp /\
   t.vs_requests = s.vs_requests /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
   ?G' tn'.
-    (!k. inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts st st')
+    (!k. inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts st st')
             (s with vs_inst_idx := k) G' tn') /\
     op_prov G' out = NONE /\ op_taint tn' out = {} /\
     (tn' with t_var := tn.t_var) = tn /\

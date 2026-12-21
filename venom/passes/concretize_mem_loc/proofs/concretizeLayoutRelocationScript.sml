@@ -24,12 +24,12 @@ Proof
      EL n (q0::qs) = JointConfig stk PG G tn fn inst s oms om hs h` by
     (Cases_on `EL n (q0::qs)` >> simp[]) >>
   gvs[joint_read_exempt_def] >>
-  `frame_reachable vs0 C stk PG G tn fn inst s` by
+  `frame_reachable F vs0 C stk PG G tn fn inst s` by
     (gvs[joint_config_reachable_def] >>
      metis_tac[joint_origin_history_erasure, origin_frame_erasure]) >>
   `n <= LENGTH es` by decide_tac >>
   `gas_cut ncut vs0 s` by metis_tac[layout_cut_safe_frame] >>
-  `ptr_discipline_upto lo ncut C vs0` by fs[layout_cut_safe_def] >>
+  `ptr_discipline_upto F lo ncut C vs0` by fs[layout_cut_safe_def] >>
   `byte IN range_bytes (source_memory_write_ranges inst s)` by
     (drule joint_writes_source_subset >> metis_tac[SUBSET_DEF]) >>
   `source_memory_write_ranges inst s <> []` by
@@ -39,7 +39,7 @@ Proof
     (drule_all ptr_discipline_upto_at >> simp[]) >>
   drule_all access_ok_write_site >> strip_tac >>
   `ctx_has_dalloca C ==>
-     ptr_discipline_upto lo ncut C vs0 /\ gas_cut ncut vs0 s` by simp[] >>
+     ptr_discipline_upto F lo ncut C vs0 /\ gas_cut ncut vs0 s` by simp[] >>
   `ctx_has_dalloca C ==> FST (b,sz) < w2n vs0.vs_initial_fmp` by simp[] >>
   drule_all joint_provenance_activation_owner_upto >> strip_tac >>
   metis_tac[]

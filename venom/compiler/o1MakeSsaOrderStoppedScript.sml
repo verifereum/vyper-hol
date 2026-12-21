@@ -7,10 +7,10 @@ Ancestors
 
 Theorem make_ssa_order_stopped_frame:
   EVERY (\f. wf_function f /\ fn_inst_wf f /\ wf_ssa f) C.ctx_functions /\
-  frame_reachable_while (\G tn fn i s. ~decode_stop G tn fn s)
+  frame_reachable_while F (\G tn fn i s. ~decode_stop G tn fn s)
     vs (ordered_ctx C) stk' PG G' tn' fn' i' t ==>
   ?stk G tn fn i s.
-    frame_reachable_while (\G tn fn i s. ~decode_stop G tn fn s)
+    frame_reachable_while F (\G tn fn i s. ~decode_stop G tn fn s)
       vs C stk PG G tn fn i s /\
     execution_frame t = execution_frame s /\
     (((ptr_state_ok lo G tn fn i s \/ decode_stop G tn fn s) /\
@@ -29,7 +29,7 @@ Proof
       Q (make_ssa_param_provenance ps PG G) (make_ssa_param_taint ps tn) (ordered_fn f) i t ==>
       Q G tn f i s` by
     (simp[Abbr `Q`] >> metis_tac[make_ssa_order_decode_stop]) >>
-  `frame_reachable_while Q vs (ordered_ctx C) stk' PG G' tn' fn' i' t` by
+  `frame_reachable_while F Q vs (ordered_ctx C) stk' PG G' tn' fn' i' t` by
     simp[Abbr `Q`] >>
   mp_tac (Q.SPECL [`Q`,`vs`,`ordered_ctx C`,`stk'`,`PG`,`G'`,`tn'`,`fn'`,`i'`,`t`]
     make_ssa_order_frame_reachable_while) >>

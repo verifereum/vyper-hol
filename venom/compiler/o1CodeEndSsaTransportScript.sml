@@ -188,7 +188,7 @@ Proof
   qpat_x_assum `C' = ordered_ctx C0` SUBST_ALL_TAC >>
   drule_all make_ssa_order_frame_observe >> strip_tac >>
   rename1 `g = ordered_fn g0` >>
-  rename1 `frame_reachable vs C0 stk0 PG G0 tn0 g0 j t0` >>
+  rename1 `frame_reachable F vs C0 stk0 PG G0 tn0 g0 j t0` >>
   `code_end_var g0 x` by
     (irule code_end_var_instruction_subset >>
      qexists_tac `g` >> simp[fn_insts_def]) >>

@@ -61,7 +61,7 @@ QED
 Theorem ld_joint_mload_read:
   ~decode_stop G tn fn s /\
   ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t
-    n a U B HP H sites X ts /\ ptr_discipline_upto lo ncut C vs /\ gas_cut ncut vs s /\
+    n a U B HP H sites X ts /\ ptr_discipline_upto F lo ncut C vs /\ gas_cut ncut vs s /\
   opaque_use_ok fn /\ active_inst fn inst s /\ ~in_revert_forward fn s /\
   inst.inst_opcode = MLOAD /\ inst.inst_operands = [p] /\
   eval_operand p s = SOME x ==>
@@ -70,9 +70,9 @@ Theorem ld_joint_mload_read:
       (mload (w2n x) s) (mload (w2n y) t)
 Proof
   strip_tac >>
-  `frame_reachable vs C stk PG G tn fn inst s` by
+  `frame_reachable F vs C stk PG G tn fn inst s` by
     metis_tac[ld_joint_source, occ_frame_reachable_projection] >>
-  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  `frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
       vs C stk PG G tn fn inst s` by
     (irule o1LowerDloadPtrDisciplineTheory.ld_frame_reachable_before_read >>
      simp[mem_read_ops_def] >> metis_tac[]) >>
@@ -136,7 +136,7 @@ QED
 Theorem ld_joint_mload_step:
   ~decode_stop G tn fn s /\
   ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t
-    n a U B HP H sites X ts /\ ptr_discipline_upto lo ncut C vs /\ gas_cut ncut vs s /\
+    n a U B HP H sites X ts /\ ptr_discipline_upto F lo ncut C vs /\ gas_cut ncut vs s /\
   opaque_use_ok fn /\ active_inst fn inst s /\ ~in_revert_forward fn s /\
   inst.inst_opcode = MLOAD /\ step_inst fuel C inst s = OK s1 ==>
   ?out x y. s1 = update_var out x s /\
@@ -166,7 +166,7 @@ Theorem ld_joint_mload_next:
   ~decode_stop G tn fn s /\
   ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t
     n a U B HP H sites X ts /\ o1_ctx_shape C /\
-  ptr_discipline_upto lo ncut C vs /\ gas_cut ncut vs s /\ opaque_use_ok fn /\
+  ptr_discipline_upto F lo ncut C vs /\ gas_cut ncut vs s /\ opaque_use_ok fn /\
   active_inst fn inst s /\ inst.inst_opcode = MLOAD /\ ~in_revert_forward fn s /\
   step_inst fuel C inst s = OK s1 /\
   active_inst fn inst2 (s1 with vs_inst_idx := SUC s.vs_inst_idx) ==>

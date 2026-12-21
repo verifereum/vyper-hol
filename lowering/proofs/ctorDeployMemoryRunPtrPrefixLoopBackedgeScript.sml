@@ -28,10 +28,10 @@ Theorem prefix_loop_increment_steps:
       q = step_taint a s u tn;
       qt = step_taint k u t q
   in step_inst_base a s = OK u /\ step_inst_base k u = OK t /\
-    (!fuel. ptr_safe_step D lo fuel ctx fn PG G tn a s /\
-      ghost_step fuel ctx PG G tn a s = (H,q) /\
-      ptr_safe_step D lo fuel ctx fn PG H q k u /\
-      ghost_step fuel ctx PG H q k u = (H,qt)) /\
+    (!fuel. ptr_safe_step F D lo fuel ctx fn PG G tn a s /\
+      ghost_step F fuel ctx PG G tn a s = (H,q) /\
+      ptr_safe_step F D lo fuel ctx fn PG H q k u /\
+      ghost_step F fuel ctx PG H q k u = (H,qt)) /\
     qt.t_mem = tn.t_mem DIFF {p | slot <= p /\ p < slot+32} /\
     qt.t_stor = tn.t_stor /\ qt.t_trans = tn.t_trans /\ qt.t_imm = tn.t_imm /\
     (!x. x <> fresh ==> FLOOKUP H x = FLOOKUP G x /\
@@ -126,8 +126,8 @@ Theorem prefix_loop_increment_run:
       H = set_prov G [fresh] (first_prov G [Var iv;Lit 1w]);
       q = step_taint a s u tn;
       qt = step_taint k u t q
-  in ((!fuel. ptr_safe_run D lo fuel ctx fn PG H qt (jump_to hdr t)) ==>
-      !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s)
+  in ((!fuel. ptr_safe_run F D lo fuel ctx fn PG H qt (jump_to hdr t)) ==>
+      !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s)
 Proof
   strip_tac >> pure_rewrite_tac[LET_THM] >> BETA_TAC >>
   drule_all (Q.INST [`iv` |-> `iv`, `j` |-> `j`] prefix_loop_increment_steps) >>
@@ -173,7 +173,7 @@ Proof
        out_taint_def,op_taint_def,FLOOKUP_UPDATE,Abbr `H`,set_prov_def] >>
      Cases_on `first_prov G [Var iv;Lit 1w]` >> simp[FLOOKUP_DRESTRICT,FLOOKUP_UPDATE]) >>
   strip_tac >>
-  `!fuel. ptr_safe_run D lo fuel ctx fn PG H qt t2` by
+  `!fuel. ptr_safe_run F D lo fuel ctx fn PG H qt t2` by
     (irule prefix_loop_entry_jump_run >>
      simp[Abbr `t2`] >> conj_tac
      >- (qexistsl [`hdr`,`hdr_bb`,`iid+2`] >> gs[jump_to_def] >> metis_tac[]) >>
@@ -188,19 +188,19 @@ Proof
        (mp_then Any mp_tac prefix_mstore_endpoint) >> disch_then drule >>
      disch_then (qspecl_then [`iid+1`,`fuel`,`ctx`] mp_tac) >>
      simp[Abbr `k`,Abbr `t`,Abbr `u1`,w2n_n2w,mstore_def,write_memory_with_expansion_def]) >>
-  `ptr_safe_step D lo fuel ctx fn PG H q k u1` by
+  `ptr_safe_step F D lo fuel ctx fn PG H q k u1` by
     (simp[Abbr `k`] >> irule prefix_mstore_ptr_step >> simp[] >>
      qexistsl [`n2w slot:bytes32`,`slot`,`32`] >> simp[w2n_n2w]) >>
-  `ghost_step fuel ctx PG H q k u1 = (H,qt)` by
+  `ghost_step F fuel ctx PG H q k u1 = (H,qt)` by
     (simp[Abbr `k`] >>
      drule_then mp_tac prefix_mstore_ghost_step >>
      simp[Abbr `qt`,Abbr `u1`,ghostPcTransportPtrTheory.step_taint_inst_idx,mk_inst_def]) >>
-  qpat_x_assum `!fuel. ptr_safe_run _ _ _ _ _ _ _ _ t2`
+  qpat_x_assum `!fuel. ptr_safe_run F _ _ _ _ _ _ _ _ t2`
     (qspec_then `fuel` mp_tac) >>
   simp[ptr_safe_run_def,Abbr `t2`] >> strip_tac >>
   `~is_terminator k.inst_opcode /\ ~is_terminator a.inst_opcode` by
     simp[Abbr `k`,Abbr `a`,mk_inst_def,is_terminator_def] >>
-  `ptr_safe_block D lo fuel ctx fn PG H q bb u1` by
+  `ptr_safe_block F D lo fuel ctx fn PG H q bb u1` by
     (drule_all ptr_safe_block_step >>
      gs[Abbr `u1`,ADD1] >> metis_tac[]) >>
   simp[ptr_safe_run_def,Once ptr_safe_block_def] >>
@@ -219,7 +219,7 @@ Theorem prefix_loop_increment_path:
   bb.bb_instructions = prefix ++ abi_decode_backedge_insts iid iv fresh (Var ip) hdr /\
   s.vs_inst_idx = LENGTH prefix /\
   run_inst_seq_mem_ok (TAKE 2 (abi_decode_backedge_insts iid iv fresh (Var ip) hdr)) s ==>
-  gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+  gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
     (OK (jump_to hdr (mstore slot (n2w (SUC j)) (update_var fresh (n2w (SUC j)) s))),
      set_prov G [fresh] (first_prov G [Var iv;Lit 1w]),
      step_taint (mk_inst (iid+1) MSTORE [Var ip;Var fresh] [])
@@ -278,17 +278,17 @@ Proof
        `u with vs_inst_idx := s.vs_inst_idx + 1`,`n2w slot`,`n2w (SUC j)`,`0`,`ctx`]
        mp_tac prefix_mstore_endpoint >>
      simp[Abbr `k`,Abbr `t`,w2n_n2w,mstore_idx]) >>
-  `ptr_safe_step D lo 0 ctx func PG H q k (u with vs_inst_idx := s.vs_inst_idx + 1)` by
+  `ptr_safe_step F D lo 0 ctx func PG H q k (u with vs_inst_idx := s.vs_inst_idx + 1)` by
     (simp[Abbr `k`] >>
      irule (Q.SPECL [`iid+1`,`ip`,`Var fresh`,
        `u with vs_inst_idx := LENGTH prefix+1`,`n2w slot:bytes32`,
        `n2w (SUC j):bytes32`,`slot`,`32`] prefix_mstore_ptr_step) >>
      fs[w2n_n2w,eval_op_inst_idx] >> metis_tac[]) >>
-  `ghost_step 0 ctx PG H q k (u with vs_inst_idx := s.vs_inst_idx + 1) = (H,qt)` by
+  `ghost_step F 0 ctx PG H q k (u with vs_inst_idx := s.vs_inst_idx + 1) = (H,qt)` by
     (qpat_x_assum `step_inst 0 ctx k _ = _` mp_tac >>
      simp[Abbr `k`,Abbr `qt`] >> strip_tac >>
      drule prefix_mstore_ghost_step >> simp[]) >>
-  `gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+  `gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
      (OK (t with vs_inst_idx := s.vs_inst_idx + 2), H, qt)` by
     (qspecl_then [`[a;k]`,`bb`,`s`,`G`,`tn`,
         `\n. if n = 0 then s else if n = 1 then u else t`,
@@ -296,11 +296,12 @@ Proof
         `\n. if n = 0 then tn else if n = 1 then q else qt`]
        mp_tac prefix_trace_origin_ptr_path >>
      impl_tac >- suspend "trace" >> simp[]) >>
-  `gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+  `gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
      (t with vs_inst_idx := s.vs_inst_idx + 2, H, qt) []
      (OK (jump_to hdr (t with vs_inst_idx := s.vs_inst_idx + 2)), H, qt)` by
     (mp_tac (Q.INST [`s` |-> `t with vs_inst_idx := s.vs_inst_idx + 2`,
-       `iid` |-> `iid+2`, `lbl` |-> `hdr`, `G` |-> `H`, `tn` |-> `qt`]
+       `iid` |-> `iid+2`, `lbl` |-> `hdr`, `G` |-> `H`, `tn` |-> `qt`,
+       `retaint` |-> `F`]
        jmp_origin_ptr_path) >>
      simp[get_instruction_def,abi_decode_backedge_insts_def,EL_APPEND_EQN]) >>
   `jump_to hdr (t with vs_inst_idx := s.vs_inst_idx + 2) = jump_to hdr t` by
@@ -367,8 +368,8 @@ Theorem prefix_loop_backedge_pair:
     allocas_from lo t /\ lo <= t.vs_alloca_next /\
     (!x. abi_decoder_older_vars next x ==>
       FLOOKUP H x = FLOOKUP G x /\ op_taint qt (Var x) = op_taint tn (Var x)) /\
-    ((!fuel. ptr_safe_run Ddead lo fuel ctx func PG H qt t) ==>
-     !fuel. ptr_safe_run Ddead lo fuel ctx func PG G tn s)
+    ((!fuel. ptr_safe_run F Ddead lo fuel ctx func PG H qt t) ==>
+     !fuel. ptr_safe_run F Ddead lo fuel ctx func PG G tn s)
 Proof
   strip_tac >>
   qabbrev_tac `fresh = STRING #"%" (toString nv)` >>

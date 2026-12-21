@@ -100,7 +100,7 @@ Theorem rest_word_membership_ctor_prefix_checked:
        ["%" ++ toString (sa.cs_next_var+4+q+delta)] ++
        (if IS_SOME imm then ["%" ++ toString (sa.cs_next_var+5+q+delta)] else []) ++
        [dst]) /\
-    inst_seq_ptr D lo ctx fn PG Gs Ts code s g tn /\
+    inst_seq_ptr F D lo ctx fn PG Gs Ts code s g tn /\
     membership_loop_frame sa G0 T0 s0 g tn (u with vs_inst_idx := 2+delta+width) /\
     membership_loop_registers sa i 0w g tn (u with vs_inst_idx := 2+delta+width) /\
     ~u.vs_halted /\ allocas_from lo u /\
@@ -543,7 +543,7 @@ Resume rest_word_membership_ctor_prefix_checked[spine]:
      simp[Abbr `mulins`, Abbr `p`, Abbr `skipins`, Abbr `addins`, Abbr `immins`,
        Abbr `loadins`, Abbr `ib`, Abbr `lname`, Abbr `aname`,
        Abbr `iname`, Abbr `oname`, Abbr `offname`]) >>
-  `inst_seq_ptr D lo ctx fn PG Gs Ts code s gv tv` by
+  `inst_seq_ptr F D lo ctx fn PG Gs Ts code s gv tv` by
     (qpat_x_assum `code = _` (fn th => rewrite_tac[th]) >>
      Cases_on `0 < skip` >> Cases_on `IS_SOME imm` >>
      fs[Abbr `so`, Abbr `go`, Abbr `to`, Abbr `sl`, Abbr `gl`, Abbr `tl`,
@@ -647,7 +647,7 @@ Theorem rest_word_membership_ctor_load_joint_indexed:
       s.vs_current_bb = fresh_label_output "in_body" (sa.cs_next_label+2) /\
       s.vs_inst_idx = 0) ==>
     ?t Gt Tt. !H:'h. guard H ==>
-      gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG)
+      gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG)
         (s,Gs H,Ts H) [] (OK t,Gt H,Tt H) /\
       membership_loop_frame sa (G0 H) (T0 H) s0 (Gt H) (Tt H) t /\
       membership_loop_registers sa i 0w (Gt H) (Tt H) t /\
@@ -753,7 +753,7 @@ Theorem rest_word_membership_ctor_load_joint_const:
       s.vs_current_bb = fresh_label_output "in_body" (sa.cs_next_label+2) /\
       s.vs_inst_idx = 0) ==>
     ?t Gt Tt. !H:'h. guard H ==>
-      gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG)
+      gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG)
         (s,Gs,Ts) [] (OK t,Gt,Tt) /\
       membership_loop_frame sa G0 T0 s0 Gt Tt t /\
       membership_loop_registers sa i 0w Gt Tt t /\

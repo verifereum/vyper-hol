@@ -47,7 +47,7 @@ Theorem method_id_runtime_full_suffix:
       s.vs_alloca_next <= z.vs_alloca_next /\ local_ptrs_reserved cenv sb /\
       return_buf_frame d cenv sb z /\
       (!H. valid_horizon cx st0 H mid.storage_trace ==>
-        gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK z,G',tn') /\
+        gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK z,G',tn') /\
         expr_post H ctx func cenv cx (Builtin ann MethodId [e]) es sa sb s0 mid r op z /\
         expr_store_bound cx (expr_type (Builtin ann MethodId [e])) r op z /\
         vv_post H ctx func cenv cx (Builtin ann MethodId [e]) es sa sb s0 mid (Value r) (if fixed then StackValue ann op else LocatedValue ann (mk_ptr op LocMemory)) z /\
@@ -155,7 +155,7 @@ Resume method_id_runtime_full_suffix[cut]:
     locals_kept cenv mid mid s hashed /\ pure_frame cenv func mid sm s hashed /\
     ctor_immutable_kept lo [] cenv cx s tn hashed tnh /\
     (!H. valid_horizon cx st0 H mid.storage_trace ==>
-      gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK hashed,Gh,tnh) /\
+      gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK hashed,Gh,tnh) /\
       stmt_state_rel H ctx func cenv cx mid hashed /\
       storage_well_formed_on cx mid (FST H) /\
       ghost_inv_at (DF H) lo d cenv cx mid Gh tnh hashed /\
@@ -176,7 +176,7 @@ QED
 
 Resume method_id_runtime_full_suffix[frames]:
   `ghost_kept_at lo cenv mid sm G tn s Gh tnh` by
-    (qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path _ _ _ _ /\ _`
+    (qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path F _ _ _ _ /\ _`
        (qspec_then `storage_trace_horizon mid.storage_trace` mp_tac) >> simp[]) >>
   `stmt_state_rel (storage_trace_horizon mid.storage_trace)
      ctx func cenv cx mid s` by fs[expr_post_def] >>
@@ -190,7 +190,7 @@ Resume method_id_runtime_full_suffix[frames]:
   `ghost_kept_at lo cenv es sa G0 tn0 s0 Gh tnh` by suspend "hash_ghost" >>
   `stmt_state_rel (storage_trace_horizon mid.storage_trace)
      ctx func cenv cx mid hashed` by
-    (qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path _ _ _ _ /\ _`
+    (qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path F _ _ _ _ /\ _`
       (qspec_then `storage_trace_horizon mid.storage_trace` mp_tac) >> simp[]) >>
   `allocas_non_overlapping hashed` by
     metis_tac[stateRelProjTheory.stmt_state_rel_local_ptrs_alloca,
@@ -303,7 +303,7 @@ Resume method_id_runtime_full_suffix[selector]:
      storage_well_formed_on cx mid (FST H) /\
      ghost_inv_at (DF H) lo d cenv cx mid Gh tnh hashed` by
     (gen_tac >> disch_tac >>
-     qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path _ _ _ _ /\ _`
+     qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path F _ _ _ _ /\ _`
        (qspec_then `H` mp_tac) >> simp[]) >>
   `builtin_result cx mid.accounts ann MethodId [expr_type e] [v] =
     INL (BytesV (TAKE 4 bs))` by simp[] >>
@@ -341,12 +341,12 @@ Resume method_id_runtime_full_suffix[selected_frames]:
     (fs[ctor_immutable_kept_def] >> first_assum ACCEPT_TAC) >>
   `LENGTH (TAKE 4 bs) = 4` by simp[LENGTH_TAKE] >>
   `!H. valid_horizon cx st0 H mid.storage_trace ==>
-    gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG)
+    gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK selected,Gs,tns)` by
     (gen_tac >> disch_tac >>
-     qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path _ (s,G,tn) _ _ /\ _`
+     qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path F _ (s,G,tn) _ _ /\ _`
        (qspec_then `H` strip_assume_tac) >>
-     qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path _ (hashed,Gh,tnh) _ _ /\ _`
+     qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path F _ (hashed,Gh,tnh) _ _ /\ _`
        (qspec_then `H` strip_assume_tac) >>
      metis_tac[fragGasOriginPtrLoopTheory.gas_origin_ptr_path_trans]) >>
   Cases_on `fixed`
@@ -361,7 +361,7 @@ Resume method_id_runtime_full_suffix[fixed_output]:
    storage_well_formed_on cx mid (FST H) /\
    ghost_inv_at (DF H) lo d cenv cx mid Gs tns selected` by
     (qpat_x_assum `!H. valid_horizon _ _ H _ ==>
-       gas_origin_ptr_path _ (hashed,Gh,tnh) _ _ /\ _`
+       gas_origin_ptr_path F _ (hashed,Gh,tnh) _ _ /\ _`
        (qspec_then `H` mp_tac) >> simp[]) >>
   `vv_post H ctx func cenv cx (Builtin (BaseT (BytesT (Fixed 4))) MethodId [e])
     es sa sb s0 mid (Value (BytesV (TAKE 4 bs)))
@@ -479,11 +479,11 @@ Resume method_id_runtime_full_suffix[dynamic_finish]:
   `expr_post H ctx func cenv cx (Builtin (BaseT (BytesT (Dynamic 4))) MethodId [e])
     es sa sb s0 mid (BytesV (TAKE 4 bs)) op z` by
     (drule expr_post_of_vv_post_memory >> simp[mk_ptr_def,is_word_type_def]) >>
-  `gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK z,G',tn')` by
+  `gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK z,G',tn')` by
     (qpat_assum `!H. valid_horizon _ _ H _ ==> stmt_state_rel _ _ _ _ _ _ z /\ _`
        (qspec_then `H` mp_tac) >>
      (impl_tac >- simp[]) >> strip_tac >>
-     qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path _ (s,G,tn) _ _`
+     qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path F _ (s,G,tn) _ _`
        (qspec_then `H` mp_tac) >> (impl_tac >- simp[]) >> strip_tac >>
      metis_tac[fragGasOriginPtrLoopTheory.gas_origin_ptr_path_trans]) >>
   `s0.vs_alloca_next <= z.vs_alloca_next` by (gvs[] >> decide_tac) >>

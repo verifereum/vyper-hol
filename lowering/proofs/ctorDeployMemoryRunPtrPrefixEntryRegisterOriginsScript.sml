@@ -95,8 +95,8 @@ val RegisterSuffixOriginsMode = ``\checked.
       qt.t_stor = tn.t_stor /\ qt.t_trans = tn.t_trans /\ qt.t_imm = tn.t_imm /\
       (!x. not_fresh_at st x ==> FLOOKUP H x = FLOOKUP G x /\
         op_taint qt (Var x) = op_taint tn (Var x)) /\
-      ((!fuel. ptr_safe_run D lo fuel ctx func PG H qt actual) ==>
-        !fuel. ptr_safe_run D lo fuel ctx func PG G tn initial) /\
+      ((!fuel. ptr_safe_run F D lo fuel ctx func PG H qt actual) ==>
+        !fuel. ptr_safe_run F D lo fuel ctx func PG G tn initial) /\
       (!j. i <= j /\ j < LENGTH fargs ==>
         ?entry d B.
           lo <= d /\
@@ -115,7 +115,7 @@ val RegisterSuffixOriginsMode = ``\checked.
           not_fresh_at st p /\ ptr_covers G tn p initial sz) ==>
        !name p sz. FLOOKUP ce.ce_vars name = SOME (PtrVar (Var p) sz) ==>
           not_fresh_at st' p /\ ptr_covers H qt p actual sz) /\
-      (checked ==> !D explicit. gas_origin_ptr_path (D, lo, explicit, ctx, func, PG) (initial, G, tn) [] (OK actual, H, qt)) /\
+      (checked ==> !D explicit. gas_origin_ptr_path F (D, lo, explicit, ctx, func, PG) (initial, G, tn) [] (OK actual, H, qt)) /\
       (checked ==> gas_path_mem ctx func initial 0 (OK actual) /\ alloca_history func actual)``;
 
 Theorem prefix_entry_register_suffix_origins_coverage_mode:
@@ -272,9 +272,9 @@ Resume prefix_entry_register_suffix_origins_coverage_mode[address]:
     prepared.vs_code = initial.vs_code /\ prepared.vs_outcomes = initial.vs_outcomes /\
     prepared.vs_tx_ctx = initial.vs_tx_ctx /\ prepared.vs_block_ctx = initial.vs_block_ctx /\
     prepared.vs_gas_readings = initial.vs_gas_readings /\
-    ((!fuel. ptr_safe_run D lo fuel ctx func PG PG' pt prepared) ==>
-      !fuel. ptr_safe_run D lo fuel ctx func PG G tn initial) /\
-    (checked ==> !D explicit. gas_origin_ptr_path (D, lo, explicit, ctx, func, PG)
+    ((!fuel. ptr_safe_run F D lo fuel ctx func PG PG' pt prepared) ==>
+      !fuel. ptr_safe_run F D lo fuel ctx func PG G tn initial) /\
+    (checked ==> !D explicit. gas_origin_ptr_path F (D, lo, explicit, ctx, func, PG)
       (initial,G,tn) [] (OK prepared,PG',pt)) /\
     (checked ==> gas_path_mem ctx func initial 0 (OK prepared) /\ alloca_history func prepared)` by
     (Cases_on `dynamic`
@@ -587,24 +587,24 @@ Resume prefix_entry_register_suffix_origins_coverage_mode[head_frame]:
       DISJOINT C mt.t_mem)` by
     (irule prefix_register_taint_compose >>
      qexistsl [`a.vs_alloca_next`,`atn`] >> asm_rewrite_tac[] >> simp[]) >>
-  `(!fuel. ptr_safe_run D lo fuel ctx func PG MG mt middle) ==>
-     !fuel. ptr_safe_run D lo fuel ctx func PG G tn initial` by
+  `(!fuel. ptr_safe_run F D lo fuel ctx func PG MG mt middle) ==>
+     !fuel. ptr_safe_run F D lo fuel ctx func PG G tn initial` by
     (strip_tac >>
-     qpat_assum `(!fuel. ptr_safe_run _ _ _ _ _ _ MG mt middle) ==> _` drule >>
-     qpat_assum `(!fuel. ptr_safe_run _ _ _ _ _ _ AG atn a) ==> _`
+     qpat_assum `(!fuel. ptr_safe_run F _ _ _ _ _ _ MG mt middle) ==> _` drule >>
+     qpat_assum `(!fuel. ptr_safe_run F _ _ _ _ _ _ AG atn a) ==> _`
        (fn th => disch_then (mp_tac o MATCH_MP th)) >>
-     qpat_assum `(!fuel. ptr_safe_run _ _ _ _ _ _ PG' pt prepared) ==> _`
+     qpat_assum `(!fuel. ptr_safe_run F _ _ _ _ _ _ PG' pt prepared) ==> _`
        (fn th => disch_then (ACCEPT_TAC o MATCH_MP th))) >>
   `abi_decode_sim ctx func initial middle` by
     (qpat_x_assum `abi_decode_sim ctx func initial prepared` mp_tac >>
      qpat_x_assum `abi_decode_sim ctx func prepared a` mp_tac >>
      qpat_x_assum `abi_decode_sim ctx func a middle` mp_tac >>
      rpt (pop_assum kall_tac) >> metis_tac[abi_decode_sim_trans]) >>
-  `checked ==> !D explicit. gas_origin_ptr_path (D, lo, explicit, ctx, func, PG)
+  `checked ==> !D explicit. gas_origin_ptr_path F (D, lo, explicit, ctx, func, PG)
     (initial,G,tn) [] (OK middle,MG,mt)` by
-    (qpat_assum `checked ==> !D explicit. gas_origin_ptr_path _ (initial,_,_) _ _` mp_tac >>
-     qpat_assum `checked ==> !D explicit. gas_origin_ptr_path _ (prepared,_,_) _ _` mp_tac >>
-     qpat_assum `checked ==> !D explicit. gas_origin_ptr_path _ (a,_,_) _ _` mp_tac >>
+    (qpat_assum `checked ==> !D explicit. gas_origin_ptr_path F _ (initial,_,_) _ _` mp_tac >>
+     qpat_assum `checked ==> !D explicit. gas_origin_ptr_path F _ (prepared,_,_) _ _` mp_tac >>
+     qpat_assum `checked ==> !D explicit. gas_origin_ptr_path F _ (a,_,_) _ _` mp_tac >>
      rpt (pop_assum kall_tac) >> metis_tac[gas_origin_ptr_path_trans]) >>
   `checked ==> gas_path_mem ctx func initial 0 (OK middle) /\ alloca_history func middle` by
     (disch_tac >>
@@ -707,10 +707,10 @@ Resume prefix_entry_register_suffix_origins_coverage_mode[finish]:
      >- (irule (SRULE [ADD] (Q.INST [`n` |-> `0`, `m` |-> `0`] gas_path_mem_then)) >>
          qexists_tac `middle` >> simp[]) >>
      first_assum ACCEPT_TAC) >>
-  `checked ==> !D explicit. gas_origin_ptr_path (D, lo, explicit, ctx, func, PG)
+  `checked ==> !D explicit. gas_origin_ptr_path F (D, lo, explicit, ctx, func, PG)
      (initial, G, tn) [] (OK actual, H, qt)` by
-    (qpat_x_assum `checked ==> !D explicit. gas_origin_ptr_path _ (initial,_,_) _ _` mp_tac >>
-     qpat_x_assum `checked ==> !D explicit. gas_origin_ptr_path _ (middle,_,_) _ _` mp_tac >>
+    (qpat_x_assum `checked ==> !D explicit. gas_origin_ptr_path F _ (initial,_,_) _ _` mp_tac >>
+     qpat_x_assum `checked ==> !D explicit. gas_origin_ptr_path F _ (middle,_,_) _ _` mp_tac >>
      rpt (pop_assum kall_tac) >> metis_tac[gas_origin_ptr_path_trans]) >>
   `actual.vs_fmp = initial.vs_fmp` by asm_rewrite_tac[] >>
   qexistsl [`actual`,`H`,`qt`] >> asm_rewrite_tac[] >>
@@ -738,8 +738,8 @@ Resume prefix_entry_register_suffix_origins_coverage_mode[finish]:
      qpat_x_assum `!x. not_fresh_at sd x ==> FLOOKUP H x = _ /\ _` mp_tac >>
      qpat_x_assum `!x. not_fresh_at st x ==> not_fresh_at sd x` mp_tac >>
      rpt (pop_assum kall_tac) >> metis_tac[]),
-    (qpat_x_assum `(!fuel. ptr_safe_run _ _ _ _ _ _ H qt actual) ==> _` mp_tac >>
-     qpat_x_assum `(!fuel. ptr_safe_run _ _ _ _ _ _ MG mt middle) ==> _` mp_tac >>
+    (qpat_x_assum `(!fuel. ptr_safe_run F _ _ _ _ _ _ H qt actual) ==> _` mp_tac >>
+     qpat_x_assum `(!fuel. ptr_safe_run F _ _ _ _ _ _ MG mt middle) ==> _` mp_tac >>
      rpt (pop_assum kall_tac) >> metis_tac[]),
     suspend "supports",
     suspend "coverage"])

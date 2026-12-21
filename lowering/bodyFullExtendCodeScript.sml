@@ -63,7 +63,7 @@ Triviality extend_code_clean_binop:
   s.vs_current_bb = a.cs_current_bb /\ s.vs_inst_idx = LENGTH a.cs_current_insts ==>
   ?t Gf tf.
     copy_old_operand b op /\
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK t,Gf,tf)) /\
     eval_operand op t = SOME w /\ op_taint tf op = {} /\ op_prov Gf op = NONE /\
     store_copy_normalize s t = s /\ allocas_below_fmp t /\ allocas_from lo t /\
@@ -158,7 +158,7 @@ Theorem extend_execute_code_tail:
     val_in_memory (ArrayTV tv (Dynamic source_cap)) (ArrayV (DynArrayV ys)) (w2n old) m)
   ==>
   ?t Gf tf.
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,Gf,tf)) /\
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,Gf,tf)) /\
     ~t.vs_halted /\ t.vs_current_bb = sb.cs_current_bb /\ t.vs_inst_idx = LENGTH sb.cs_current_insts /\
     t.vs_fmp = old /\ allocas_below_fmp t /\
     store_copy_normalize s (t with vs_fmp := s.vs_fmp) =
@@ -224,7 +224,7 @@ Resume extend_execute_code_tail[source]:
     (Q.INST [`opc` |-> `ADD`, `w` |-> `x+y`] store_address_binop_uniform)) >>
   disch_then (qspecl_then [`explicit`,`PG`,`G`]
     (qx_choose_then `src_ptr` (map_every assume_tac o CONJUNCTS))) >>
-  qmatch_asmsub_abbrev_tac `gas_origin_ptr_path _ _ [] (OK p1,G1,t1)` >>
+  qmatch_asmsub_abbrev_tac `gas_origin_ptr_path F _ _ [] (OK p1,G1,t1)` >>
   `store_copy_normalize s p1 = s /\ allocas_below_fmp p1 /\
    p1.vs_labels = s.vs_labels` by
     (qunabbrev_tac `p1` >>
@@ -353,7 +353,7 @@ Resume extend_execute_code_tail[count]:
 QED
 
 Resume extend_execute_code_tail[copy]:
-  `!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK p,Gp,tp)` by
+  `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK p,Gp,tp)` by
     (gen_tac >> irule fragGasOriginPtrLoopTheory.gas_origin_ptr_path_trans >> qexistsl_tac [`G4`,`p4`,`t4`] >> simp[] >>
      irule fragGasOriginPtrLoopTheory.gas_origin_ptr_path_trans >> qexistsl_tac [`G3`,`p3`,`t3`] >> simp[] >>
      irule fragGasOriginPtrLoopTheory.gas_origin_ptr_path_trans >> qexistsl_tac [`G2`,`p2`,`t2`] >> simp[] >>
@@ -390,7 +390,7 @@ Resume extend_execute_code_tail[copy]:
     [`<|d_stor := K (K {}); d_trans := K (K {}); d_imm := K {}; d_ret := K {}|>`,
      `explicit`,`PG`]
     (qx_choosel_then [`q`,`Gq`,`tq`] (map_every assume_tac o CONJUNCTS))) >>
-  `!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (p,Gp,tp) [] (OK q,Gq,tq)` by
+  `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (p,Gp,tp) [] (OK q,Gq,tq)` by
     (gen_tac >> irule gas_origin_ptr_path_from_no_dead >> first_assum ACCEPT_TAC) >>
   suspend "header"
 QED
@@ -452,7 +452,7 @@ Resume extend_execute_code_tail[restore]:
     (simp[] >> qunabbrev_tac `aa` >> decide_tac) >>
   qabbrev_tac `t = r with <|vs_fmp := old; vs_inst_idx := LENGTH sb.cs_current_insts|>` >>
   `!D. allocas_below_fmp t /\ sb.cs_current_bb = sx.cs_current_bb /\
-     gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (r,Gr,tr) [] (OK t,Gr,tr)` by
+     gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (r,Gr,tr) [] (OK t,Gr,tr)` by
     (gen_tac >> drule_all extend_restore_staged_fmp >>
      disch_then (qspecl_then [`explicit`,`ctx`,`PG`,`Gr`,`D`] mp_tac) >>
      simp[Abbr `t`, allocas_below_fmp_def] >> strip_tac >> first_assum ACCEPT_TAC) >>

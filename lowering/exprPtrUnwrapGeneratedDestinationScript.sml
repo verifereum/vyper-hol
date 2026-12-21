@@ -59,7 +59,7 @@ Theorem copy_generated_destination_checks:
   tnf = step_taint (mk_inst (cs.cs_next_id+7) ADD
     [Var root;Var (slot_copy_var cs 4)] [slot_copy_var cs 5]) w
     (update_var (slot_copy_var cs 5) (a+n2w off) w) tm ==>
-  inst_seq_ptr D lo ctx fn PG G tn
+  inst_seq_ptr F D lo ctx fn PG G tn
     [mk_inst (cs.cs_next_id+6) MUL [Var (slot_copy_var cs 0);Lit 32w] [slot_copy_var cs 4];
      mk_inst (cs.cs_next_id+7) ADD [Var root;Var (slot_copy_var cs 4)] [slot_copy_var cs 5]] s Gf tnf
 Proof
@@ -145,7 +145,7 @@ Theorem copy_generated_destination_segment:
     run_inst_seq
       [mk_inst (cs.cs_next_id+6) MUL [Var (slot_copy_var cs 0);Lit 32w] [slot_copy_var cs 4];
        mk_inst (cs.cs_next_id+7) ADD [Var root;Var (slot_copy_var cs 4)] [slot_copy_var cs 5]] s = OK t /\
-    (!ix. inst_seq_ptr D lo ctx fn PG G tn
+    (!ix. inst_seq_ptr F D lo ctx fn PG G tn
       [mk_inst (cs.cs_next_id+6) MUL [Var (slot_copy_var cs 0);Lit 32w] [slot_copy_var cs 4];
        mk_inst (cs.cs_next_id+7) ADD [Var root;Var (slot_copy_var cs 4)] [slot_copy_var cs 5]]
       (s with vs_inst_idx := ix) Gf tnf) /\

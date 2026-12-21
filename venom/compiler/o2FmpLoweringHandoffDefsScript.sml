@@ -75,7 +75,7 @@ Definition fmp_stretch_entry_def:
        s.vs_gas_readings = [] /\ isPREFIX vs.vs_gas_readings p /\
        EVERY ($= 0w) (DROP (LENGTH vs.vs_gas_readings) p)) /\
       (!gs. ?stk_gs. stack_gas_variant stk stk_gs /\
-             frame_reachable (vs with vs_gas_readings := p ++ gs) X stk_gs
+             frame_reachable F (vs with vs_gas_readings := p ++ gs) X stk_gs
                PG G tn g ei (s with vs_gas_readings := gs)) /\
       active_inst g ei s /\
       fn_entry_state g s /\ fn_entry_state g' t /\
@@ -113,7 +113,7 @@ Definition fmp_stretch_res_def:
         ?ri stk1 PG1 G1 tn1.
           ri.inst_opcode = RET /\ active_inst g ri se /\
           stack_gas_variant stk stk1 /\
-          frame_reachable vr X stk1 PG1 G1 tn1 g ri se /\
+          frame_reachable F vr X stk1 PG1 G1 tn1 g ri se /\
           jr.iret_values = ir.iret_values /\
           ir.iret_adopt_fmp = NONE /\ jr.iret_adopt_fmp = NONE /\
           ld_memory_agree (fmp_ld_sites sm) (fmp_memory_ceiling eom fl)

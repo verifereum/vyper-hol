@@ -16,7 +16,7 @@ Theorem ld_joint_singleton_continue_static[local]:
     n a U B HP H sites X ts /\
   o1_ctx_shape C /\ (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs) /\ o1_safe_upto D lo ncut C vs /\
   callee_first names C.ctx_functions /\ gas_cut ncut vs s /\
-  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
     vs C stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
   opaque_use_ok fn /\ active_inst fn inst s /\
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
@@ -38,7 +38,7 @@ Theorem ld_joint_singleton_continue_static[local]:
          gas_events_block m C' fn'.fn_name bb' tnext)
 Proof
   rpt gen_tac >> strip_tac >>
-  `o1_ptr_safe_upto D lo ncut C vs /\ ptr_discipline_upto lo ncut C vs /\
+  `o1_ptr_safe_upto D lo ncut C vs /\ ptr_discipline_upto F lo ncut C vs /\
    mem_inv dload_headroom_ok C vs` by
     fs[o1_safe_upto_def, o1_ptr_safe_upto_def] >>
   `dload_offset_ok C fn inst s` by
@@ -110,7 +110,7 @@ Theorem ld_joint_noncall_continue_static:
     n a U B HP H sites X ts /\
   o1_ctx_shape C /\ (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs) /\ o1_safe_upto D lo ncut C vs /\
   callee_first names C.ctx_functions /\ gas_cut ncut vs s /\
-  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
     vs C stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
   opaque_use_ok fn /\ active_inst fn inst s /\
   (?bb. lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
@@ -131,7 +131,7 @@ Theorem ld_joint_noncall_continue_static:
          gas_events_block m C' fn'.fn_name bb' tnext)
 Proof
   rpt gen_tac >> strip_tac >>
-  `o1_ptr_safe_upto D lo ncut C vs /\ ptr_discipline_upto lo ncut C vs /\
+  `o1_ptr_safe_upto D lo ncut C vs /\ ptr_discipline_upto F lo ncut C vs /\
    mem_inv dload_headroom_ok C vs` by
     fs[o1_safe_upto_def, o1_ptr_safe_upto_def] >>
   `dload_offset_ok C fn inst s` by

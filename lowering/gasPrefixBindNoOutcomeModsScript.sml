@@ -5,7 +5,7 @@ Ancestors
 (* Prefix composition depends on the outcome path and its source trace,
    not on the module table of the exemption certificate. *)
 Theorem gas_prefix_full_mods_bind_no_outcome:
-  gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) mods cx st0 source
+  gas_outcome_full_mods F (DF,lo,explicit,ctx,func,PG) mods cx st0 source
     (es,s,G,tn) Q1 R1 /\
   (!H res ee gt r. R1 H res ee gt r ==> ISR res) /\
   gas_prefix_full (DF,lo,explicit,ctx,func,PG) cx st0 source (es,s,G,tn) /\

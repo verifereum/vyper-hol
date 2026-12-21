@@ -92,7 +92,7 @@ Theorem ptr_dalloca_persistent_nonwindow[local]:
   ptr_paired_prefix R lp positions lo vs C C'
     h a ht at done tokens registry births PT TG saved entries H calls ws /\
   MEM a.po_inst.inst_opcode [SSTORE;TSTORE;ISTORE;CALL;DELEGATECALL;CREATE;CREATE2] ==>
-  frame_reachable_while (\G tn f inst s. ~decode_stop G tn f s)
+  frame_reachable_while F (\G tn f inst s. ~decode_stop G tn f s)
     vs C a.po_stack a.po_params a.po_prov a.po_taint a.po_fn a.po_inst a.po_state /\
   ~decode_stop a.po_prov a.po_taint a.po_fn a.po_state
 Proof
@@ -111,8 +111,8 @@ QED
 Theorem ptr_dalloca_persistent_context[local]:
   ptr_paired_prefix R lp positions lo vs C C'
     h a ht at done tokens registry births PT TG saved entries H calls ws /\
-  o1_ctx_shape C /\ ptr_discipline lo C vs /\
-  frame_reachable_while (\G tn f inst s. ~decode_stop G tn f s)
+  o1_ctx_shape C /\ ptr_discipline F lo C vs /\
+  frame_reachable_while F (\G tn f inst s. ~decode_stop G tn f s)
     vs C a.po_stack a.po_params a.po_prov a.po_taint a.po_fn a.po_inst a.po_state /\
   ~decode_stop a.po_prov a.po_taint a.po_fn a.po_state ==>
   ?P. fn_ptr_ok P a.po_fn /\ opaque_use_ok a.po_fn /\
@@ -128,14 +128,14 @@ Proof
   drule ptr_paired_prefix_transcript >> strip_tac >>
   drule ptr_structural_transcript_erasure >> strip_tac >>
   drule ptr_structural_trace_ownership >> strip_tac >>
-  `frame_reachable vs C a.po_stack a.po_params a.po_prov a.po_taint
+  `frame_reachable F vs C a.po_stack a.po_params a.po_prov a.po_taint
     a.po_fn a.po_inst a.po_state` by
     (drule ptr_gap_ownership_history >> strip_tac >>
      drule ptr_chrono_history_reachable >> simp[ptr_observation_reachable_def]) >>
   `MEM a.po_fn C.ctx_functions` by
     (drule concretizePtrOperationalOpcodesTheory.ptr_frame_context_membership >> simp[]) >>
   `active_inst a.po_fn a.po_inst a.po_state` by
-    (qpat_x_assum `frame_reachable _ _ _ _ _ _ _ _ _` mp_tac >>
+    (qpat_x_assum `frame_reachable F _ _ _ _ _ _ _ _ _` mp_tac >>
      simp[Once frame_reachable_cases] >> metis_tac[]) >>
   `MEM a.po_inst (fn_insts a.po_fn)` by
     (fs[active_inst_def, fn_insts_MEM] >> metis_tac[MEM_EL]) >>
@@ -159,7 +159,7 @@ QED
 Theorem ptr_dalloca_paired_persistent_selectors:
   ptr_paired_prefix R lp positions lo vs C C'
     h a ht at done tokens registry births PT TG saved entries H calls ws /\
-  o1_ctx_shape C /\ ptr_discipline lo C vs ==>
+  o1_ctx_shape C /\ ptr_discipline F lo C vs ==>
   !key data. MEM a.po_inst.inst_opcode [SSTORE;TSTORE;ISTORE] /\
     a.po_inst.inst_operands = [key;data] ==>
     eval_operand key at.po_state = eval_operand key a.po_state
@@ -254,7 +254,7 @@ QED
 Theorem ptr_dalloca_actual_persistent_next:
   ptr_paired_prefix R lp positions lo vs C C'
     h a ht at done tokens registry births PT TG saved entries H calls ws /\
-  o1_ctx_shape C /\ ptr_discipline lo C vs /\
+  o1_ctx_shape C /\ ptr_discipline F lo C vs /\
   at.po_inst = concretize_inst_with_positions (lp a.po_fn) a.po_inst /\
   step_inst fuel C a.po_inst a.po_state = OK post /\
   step_inst fuelT C' at.po_inst at.po_state = OK postT /\

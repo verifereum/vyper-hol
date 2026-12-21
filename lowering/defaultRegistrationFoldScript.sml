@@ -46,10 +46,10 @@ Theorem default_registration_joint_fold:
       value_of owner = x /\ ~t.vs_halted /\
       R ce1 st1 (off+sz) rest tvs t H1 u1 (owners++[owner]) /\
       gas_path_mem ctx fn s 0 (OK t) /\
-      (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+      (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
         (s,G,tn) [] (OK t,H1,u1)) /\
-      (!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG H1 u1 t) ==>
-        !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s)) ==>
+      (!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG H1 u1 t) ==>
+        !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s)) ==>
   !specs tvs off ce st cef sa vals s G tn owners.
     4 <= off /\ ~s.vs_halted /\ LENGTH specs = LENGTH tvs /\
     compile_register_positional_args ce specs off st = (cef,sa) /\
@@ -61,10 +61,10 @@ Theorem default_registration_joint_fold:
         out H u (owners++newowners) /\
       MAP value_of newowners = vals /\
       gas_path_mem ctx fn s 0 (OK out) /\
-      (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+      (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
         (s,G,tn) [] (OK out,H,u)) /\
-      (!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG H u out) ==>
-        !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s)
+      (!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG H u out) ==>
+        !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s)
 Proof
   disch_tac >> Induct_on `specs`
   >- (rpt gen_tac >> Cases_on `tvs` >>

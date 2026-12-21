@@ -59,7 +59,7 @@ Proof
 QED
 
 Theorem singleton_ghost_result[local]:
-  inst_seq_ptr D 0 ctx fn PG G tn [i] s Gf tnf /\
+  inst_seq_ptr F D 0 ctx fn PG G tn [i] s Gf tnf /\
   step_inst_base i s = OK t ==>
   Gf = step_prov PG G i t /\ tnf = step_taint i s t tn
 Proof
@@ -74,7 +74,7 @@ Theorem emitted_allocation_frames:
   n < dimword (:256) /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
   run_inst_seq (emitted_insts sa sb) s = OK t ==>
   ?out G' tn'. buf.buf_operand = Var out /\ not_fresh_at sb out /\
-    (!k. inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb)
+    (!k. inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb)
       (s with vs_inst_idx := k) G' tn') /\
     ptr_covers G' tn' out t n /\
     (!p. not_fresh_at sa p ==>
@@ -99,7 +99,7 @@ Proof
       [STRING #"%" (toString sa.cs_next_var)]) s` >>
      gvs[run_inst_seq_def]) >>
   drule alloca_runtime_frames >> strip_tac >>
-  qpat_assum `!k. inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _`
+  qpat_assum `!k. inst_seq_ptr F _ _ _ _ _ _ _ _ _ _ _`
     (qspec_then `s.vs_inst_idx` assume_tac) >>
   gvs[] >> drule_all singleton_ghost_result >> strip_tac >> gvs[] >>
   qexistsl [`step_prov PG G (mk_inst sa.cs_next_id ALLOCA [Lit (n2w buf.buf_size)]

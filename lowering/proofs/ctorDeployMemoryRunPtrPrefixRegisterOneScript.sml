@@ -59,8 +59,8 @@ Theorem prefix_register_decode_old_paired:
     qt.t_stor = tn.t_stor /\ qt.t_trans = tn.t_trans /\ qt.t_imm = tn.t_imm /\
     (!x. not_fresh_at st x ==> FLOOKUP H x = FLOOKUP G x /\
       op_taint qt (Var x) = op_taint tn (Var x)) /\
-    ((!fuel. ptr_safe_run D lo fuel ctx func PG H qt actual) ==>
-      !fuel. ptr_safe_run D lo fuel ctx func PG G tn initial)
+    ((!fuel. ptr_safe_run F D lo fuel ctx func PG H qt actual) ==>
+      !fuel. ptr_safe_run F D lo fuel ctx func PG G tn initial)
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   `st.cs_next_var <= last.cs_next_var` by
@@ -157,8 +157,8 @@ Theorem prefix_register_address_decode_paired:
     qt.t_stor = tn.t_stor /\ qt.t_trans = tn.t_trans /\ qt.t_imm = tn.t_imm /\
     (!x. not_fresh_at st x ==> FLOOKUP H x = FLOOKUP G x /\
       op_taint qt (Var x) = op_taint tn (Var x)) /\
-    ((!fuel. ptr_safe_run D lo fuel ctx func PG H qt actual) ==>
-      !fuel. ptr_safe_run D lo fuel ctx func PG G tn initial)
+    ((!fuel. ptr_safe_run F D lo fuel ctx func PG H qt actual) ==>
+      !fuel. ptr_safe_run F D lo fuel ctx func PG G tn initial)
 Proof
   gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
   drule_all prefix_register_canonical_address_paired >>
@@ -278,8 +278,8 @@ Theorem prefix_register_one_slot_paired:
     qt.t_stor = tn.t_stor /\ qt.t_trans = tn.t_trans /\ qt.t_imm = tn.t_imm /\
     (!x. not_fresh_at st x ==> FLOOKUP H x = FLOOKUP G x /\
       op_taint qt (Var x) = op_taint tn (Var x)) /\
-    ((!fuel. ptr_safe_run D lo fuel ctx func PG H qt actual) ==>
-      !fuel. ptr_safe_run D lo fuel ctx func PG G tn initial)
+    ((!fuel. ptr_safe_run F D lo fuel ctx func PG H qt actual) ==>
+      !fuel. ptr_safe_run F D lo fuel ctx func PG G tn initial)
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   `FLOOKUP initial.vs_allocas st.cs_next_id = NONE` by simp[] >>

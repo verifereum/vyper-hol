@@ -134,7 +134,7 @@ Theorem ptr_paired_prefix_source_while:
     h a ht at done tokens registry births PT TG saved entries H calls ws /\
   EVERY (\n. ~decode_stop (EL n h).po_prov (EL n h).po_taint
                          (EL n h).po_fn (EL n h).po_state) done ==>
-  frame_reachable_while (\G tn f inst s. ~decode_stop G tn f s)
+  frame_reachable_while F (\G tn f inst s. ~decode_stop G tn f s)
     vs C a.po_stack a.po_params a.po_prov a.po_taint a.po_fn a.po_inst a.po_state
 Proof
   strip_tac >>
@@ -170,7 +170,7 @@ Theorem ptr_paired_history_coverage_safe:
     a.po_state.vs_inst_idx = at.po_state.vs_inst_idx /\
     at.po_inst = concretize_inst_with_positions (lp a.po_fn) a.po_inst /\
     ~in_revert_forward a.po_fn a.po_state /\
-    frame_reachable_while (\G tn f inst s. ~decode_stop G tn f s)
+    frame_reachable_while F (\G tn f inst s. ~decode_stop G tn f s)
       vs C a.po_stack a.po_params a.po_prov a.po_taint a.po_fn a.po_inst a.po_state /\
     ~decode_stop a.po_prov a.po_taint a.po_fn a.po_state /\
     ptr_chrono_step Ct at zt ==>
@@ -189,7 +189,7 @@ Theorem ptr_paired_history_coverage_safe:
       EVERY (\n. ~in_revert_forward (EL n h).po_fn (EL n h).po_state) done /\
       EVERY (\n. ~decode_stop (EL n h).po_prov (EL n h).po_taint
                              (EL n h).po_fn (EL n h).po_state) done /\
-      frame_reachable_while (\G tn f inst s. ~decode_stop G tn f s)
+      frame_reachable_while F (\G tn f inst s. ~decode_stop G tn f s)
         vs C a.po_stack a.po_params a.po_prov a.po_taint a.po_fn a.po_inst a.po_state /\
       a.po_state.vs_inst_idx = at.po_state.vs_inst_idx /\
       at.po_inst = concretize_inst_with_positions (lp a.po_fn) a.po_inst) \/
@@ -315,7 +315,7 @@ Theorem ptr_paired_history_coverage:
     a.po_state.vs_inst_idx = at.po_state.vs_inst_idx /\
     at.po_inst = concretize_inst_with_positions (lp a.po_fn) a.po_inst /\
     ~in_revert_forward a.po_fn a.po_state /\
-    frame_reachable_while (\G tn f inst s. ~decode_stop G tn f s)
+    frame_reachable_while F (\G tn f inst s. ~decode_stop G tn f s)
       vs C a.po_stack a.po_params a.po_prov a.po_taint a.po_fn a.po_inst a.po_state /\
     ~decode_stop a.po_prov a.po_taint a.po_fn a.po_state /\
     ptr_chrono_step Ct at zt ==>
@@ -333,7 +333,7 @@ Theorem ptr_paired_history_coverage:
         h a ht at done tokens registry births PT TG saved entries H calls ws /\
       EVERY (\n. ~decode_stop (EL n h).po_prov (EL n h).po_taint
                              (EL n h).po_fn (EL n h).po_state) done /\
-      frame_reachable_while (\G tn f inst s. ~decode_stop G tn f s)
+      frame_reachable_while F (\G tn f inst s. ~decode_stop G tn f s)
         vs C a.po_stack a.po_params a.po_prov a.po_taint a.po_fn a.po_inst a.po_state /\
       a.po_state.vs_inst_idx = at.po_state.vs_inst_idx /\
       at.po_inst = concretize_inst_with_positions (lp a.po_fn) a.po_inst) \/

@@ -10,7 +10,7 @@ End
 
 Theorem frame_reachable_initial_fmp:
   !vs0 ctx stk PG G tn fn inst s.
-    frame_reachable vs0 ctx stk PG G tn fn inst s ==>
+    frame_reachable F vs0 ctx stk PG G tn fn inst s ==>
     s.vs_initial_fmp = vs0.vs_initial_fmp /\
     EVERY (\f. f.cf_state.vs_initial_fmp = vs0.vs_initial_fmp) stk
 Proof
@@ -306,7 +306,7 @@ End
 
 Theorem allocation_free_frame_reachable:
   !vs ctx stk PG G tn fn inst s.
-  frame_reachable vs ctx stk PG G tn fn inst s ==>
+  frame_reachable F vs ctx stk PG G tn fn inst s ==>
   EVERY (\fn. EVERY (\inst. allocation_free_opcode inst.inst_opcode)
                     (fn_insts fn)) ctx.ctx_functions /\
   vs.vs_allocas = FEMPTY ==>
@@ -395,7 +395,7 @@ Finalise allocation_free_frame_reachable
 
 Theorem allocation_free_frame_fmp:
   !vs ctx stk PG G tn fn inst s.
-  frame_reachable vs ctx stk PG G tn fn inst s ==>
+  frame_reachable F vs ctx stk PG G tn fn inst s ==>
   EVERY (\f. EVERY (\i. allocation_free_opcode i.inst_opcode) (fn_insts f))
     ctx.ctx_functions ==>
   MEM fn ctx.ctx_functions /\ s.vs_fmp = vs.vs_fmp /\
@@ -476,7 +476,7 @@ Theorem allocation_free_reachable_taint:
   EVERY (\fn. EVERY (\inst. allocation_free_opcode inst.inst_opcode)
                     (fn_insts fn)) ctx.ctx_functions /\
   vs.vs_allocas = FEMPTY /\
-  frame_reachable vs ctx stk PG G tn fn inst s ==> taint_empty tn
+  frame_reachable F vs ctx stk PG G tn fn inst s ==> taint_empty tn
 Proof
   strip_tac >> drule allocation_free_frame_reachable >> simp[]
 QED
@@ -484,7 +484,7 @@ QED
 Theorem allocation_free_final_taint:
   EVERY (\fn. EVERY (\inst. allocation_free_opcode inst.inst_opcode)
                     (fn_insts fn)) ctx.ctx_functions /\
-  vs.vs_allocas = FEMPTY /\ final_taint vs ctx s_h tn R ==>
+  vs.vs_allocas = FEMPTY /\ final_taint F vs ctx s_h tn R ==>
   taint_empty tn /\ R = {}
 Proof
   simp[final_taint_def] >> rpt strip_tac >> gvs[] >>
@@ -504,7 +504,7 @@ QED
 Theorem allocation_free_taint_within:
   EVERY (\fn. EVERY (\inst. allocation_free_opcode inst.inst_opcode)
                     (fn_insts fn)) ctx.ctx_functions /\
-  vs.vs_allocas = FEMPTY ==> taint_within D ctx vs
+  vs.vs_allocas = FEMPTY ==> taint_within F D ctx vs
 Proof
   strip_tac >> simp[taint_within_def] >> conj_tac
   >- (rpt strip_tac >> drule_all allocation_free_reachable_taint >>

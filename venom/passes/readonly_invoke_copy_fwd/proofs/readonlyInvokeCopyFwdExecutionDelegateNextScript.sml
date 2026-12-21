@@ -51,7 +51,7 @@ Theorem ricf_execution_delegate_next:
   EVERY wf_function C.ctx_functions /\ EVERY fn_inst_wf C.ctx_functions /\
   vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\ mem_inv raw_mem_ok C vs /\
   ricf_full_alloca_copies fn /\ ricf_src_alloca fn /\
-  ptr_discipline lo C vs /\ taint_within D C vs /\ opaque_use_ok fn /\
+  ptr_discipline F lo C vs /\ taint_within F D C vs /\ opaque_use_ok fn /\
   active_inst fn inst s /\ ~in_revert_forward fn s /\
   inst.inst_opcode = DELEGATECALL /\ step_inst fuel C inst s = OK u /\
   active_inst fn next (u with vs_inst_idx := SUC s.vs_inst_idx) ==>
@@ -74,7 +74,7 @@ Proof
     (qpat_x_assum `step_inst fuel C inst s = OK u` mp_tac >>
      simp[step_inst_non_invoke, step_inst_base_opcode_eqs, AllCaseEqs()] >>
      metis_tac[]) >>
-  `frame_reachable vs C stk PG G tn fn inst s` by
+  `frame_reachable F vs C stk PG G tn fn inst s` by
     (fs[ricf_execution_invariant_def, ricf_heterogeneous_source_ledger_def] >>
      metis_tac[occ_frame_reachable_projection]) >>
   `ricf_analyzed_map_origins vs C stk PG G tn fn inst s U B sites` by
@@ -121,7 +121,7 @@ Proof
       (s.vs_accounts s.vs_call_ctx.cc_address).storage /\
    tn.t_trans SUBSET D.d_trans s.vs_call_ctx.cc_address
       (s.vs_transient s.vs_call_ctx.cc_address)` by
-    (qpat_assum `taint_within D C vs`
+    (qpat_assum `taint_within F D C vs`
        (qspecl_then [`stk`, `PG`, `G`, `tn`, `fn`, `inst`, `s`, `fuel`, `u`]
          match_mp_tac o CONJUNCT1 o PURE_REWRITE_RULE [taint_within_def]) >>
      asm_rewrite_tac []) >>

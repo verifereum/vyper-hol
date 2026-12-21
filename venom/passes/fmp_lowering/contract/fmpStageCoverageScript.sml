@@ -34,12 +34,12 @@ Ancestors
 Theorem fmp_stage_coverage:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom ==>
   !stk' PG' G' tn' fn' ti t.
-    frame_reachable vs' C' stk' PG' G' tn' fn' ti t ==>
+    frame_reachable F vs' C' stk' PG' G' tn' fn' ti t ==>
     fmp_cov D C C' vs vs' fmp eom stk' fn' t
 Proof
   strip_tac >>
   `!vs0 ctx stk' PG' G' tn' fn' ti t.
-     frame_reachable vs0 ctx stk' PG' G' tn' fn' ti t ==>
+     frame_reachable F vs0 ctx stk' PG' G' tn' fn' ti t ==>
      vs0 = vs' /\ ctx = C' ==> fmp_cov D C C' vs vs' fmp eom stk' fn' t`
     suffices_by metis_tac[] >>
   ho_match_mp_tac frame_reachable_strongind >> rpt conj_tac >>

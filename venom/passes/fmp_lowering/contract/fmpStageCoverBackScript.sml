@@ -26,7 +26,7 @@ Ancestors
 
 Theorem fmp_frame_src_entry:
   o1_ctx_shape_at shape C /\ vs.vs_vars = FEMPTY /\ ~vs.vs_halted /\
-  frame_reachable vs C stk PG G tn fn inst s ==>
+  frame_reachable F vs C stk PG G tn fn inst s ==>
   wf_function fn /\ fn_inst_wf fn /\
   ?r. fn_entry_state fn r /\ frame_reach C fn r inst s
 Proof
@@ -43,7 +43,7 @@ QED
 
 Theorem fmp_stage_src_live:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  frame_reachable vs C stk PG G tn fn inst s ==>
+  frame_reachable F vs C stk PG G tn fn inst s ==>
   ~s.vs_halted
 Proof
   strip_tac >>
@@ -55,7 +55,7 @@ QED
 
 Theorem fmp_frame_src_defined:
   o1_ctx_shape_at shape C /\ vs.vs_vars = FEMPTY /\ ~vs.vs_halted /\
-  fn_defs_reach_uses fn /\ frame_reachable vs C stk PG G tn fn inst s /\
+  fn_defs_reach_uses fn /\ frame_reachable F vs C stk PG G tn fn inst s /\
   inst.inst_opcode <> PHI /\ MEM (Var v) inst.inst_operands ==>
   IS_SOME (lookup_var v s)
 Proof
@@ -66,7 +66,7 @@ QED
 
 Theorem fmp_stage_src_defined:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  frame_reachable F vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
   inst.inst_opcode <> PHI /\ MEM (Var v) inst.inst_operands ==>
   IS_SOME (lookup_var v s)
 Proof
@@ -90,7 +90,7 @@ QED
 Theorem fmp_stage_back_kept:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
   fmp0 = w2n vs'.vs_initial_fmp /\ raw0 = w2n fmp /\
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  frame_reachable F vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
   ~s.vs_halted /\ ~MEM inst.inst_opcode [INVOKE; DALLOCA; RETPC_PARAM; PHI] /\
   fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
   terminates (step_inst k' C' inst t) ==>
@@ -99,7 +99,7 @@ Proof
   strip_tac >>
   Cases_on `inst.inst_opcode = PARAM`
   >- (`!stk0 PG0 G0 tn0 caller inv st name args callee.
-         frame_reachable vs C stk0 PG0 G0 tn0 caller inv st /\
+         frame_reachable F vs C stk0 PG0 G0 tn0 caller inv st /\
          active_inst caller inv st /\ inv.inst_opcode = INVOKE /\
          inv.inst_operands = Label name::args /\
          lookup_function name C.ctx_functions = SOME callee ==>
@@ -143,7 +143,7 @@ QED
 
 Theorem fmp_stage_back_fmp_ops:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  frame_reachable F vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
   MEM inst.inst_opcode [DALLOCA; RETPC_PARAM] ==>
   terminates (step_inst k C inst s)
 Proof
@@ -230,7 +230,7 @@ QED
 
 Theorem fmp_stage_back_block_entry:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  frame_reachable vs C stk PG G tn fn bi sb /\ active_inst fn bi sb /\
+  frame_reachable F vs C stk PG G tn fn bi sb /\ active_inst fn bi sb /\
   MEM bi.inst_opcode [JMP; JNZ; DJMP] /\
   step_inst k C bi sb = OK (jump_to lbl sb) /\
   MEM lbl (MAP (\bb. bb.bb_label) fn.fn_blocks) ==>
@@ -320,7 +320,7 @@ QED
 
 Theorem fmp_frame_forward_abort:
   o1_ctx_shape_at shape C /\ vs.vs_vars = FEMPTY /\ ~vs.vs_halted /\
-  fn_defs_reach_uses fn /\ frame_reachable vs C stk PG G tn fn inst s /\
+  fn_defs_reach_uses fn /\ frame_reachable F vs C stk PG G tn fn inst s /\
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
   revert_forward_pair bb s.vs_inst_idx j ==>
   ?reason u. exec_block k C bb s = Abort reason u

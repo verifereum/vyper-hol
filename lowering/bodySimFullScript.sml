@@ -43,7 +43,7 @@ Definition expr_map_sim_full_def:
         ghost_inv_at (DF H) lo d cenv cx es G0 tn0 s0) /\ ~s0.vs_halted /\
       s0.vs_current_bb = sa.cs_current_bb /\
       s0.vs_inst_idx = LENGTH sa.cs_current_insts ==>
-      gas_outcome_full_mods
+      gas_outcome_full_mods F
         (DF, lo, gas_explicit_sites ctx shadow_ctx, ctx, func, PG)
         cenv.ce_modules cx st0 (eval_expr cx e) (es, s0, G0, tn0)
         (\H res ee G tn t. ?tr slot kt vt tp p.
@@ -85,7 +85,7 @@ Definition expr_map_sim_full_def:
 End
 
 Definition expr_sim_full_def:
-  expr_sim_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+  expr_sim_full retaint (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
     cenv cx ty e es <=>
     !st0 sa sb shadow_sa shadow_sb op s0 G0 tn0.
       lower_value compile_expr cenv ty e sa = (op, sb) /\
@@ -117,7 +117,7 @@ Definition expr_sim_full_def:
         ghost_inv_at (DF H) lo d cenv cx es G0 tn0 s0) /\ ~s0.vs_halted /\
       s0.vs_current_bb = sa.cs_current_bb /\
       s0.vs_inst_idx = LENGTH sa.cs_current_insts ==>
-      gas_outcome_full_mods
+      gas_outcome_full_mods retaint
         (DF, lo, gas_explicit_sites ctx shadow_ctx, ctx, func, PG)
         cenv.ce_modules cx st0 (bind (eval_expr cx e) (read_result cx))
         (es, s0, G0, tn0)
@@ -143,7 +143,7 @@ Definition expr_sim_full_def:
 End
 
 Definition expr_vv_sim_full_def:
-  expr_vv_sim_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+  expr_vv_sim_full retaint (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
     cenv cx ty e es <=>
     !st0 sa sb shadow_sa shadow_sb vv s0 G0 tn0.
       compile_expr cenv ty e sa = (vv, sb) /\
@@ -174,7 +174,7 @@ Definition expr_vv_sim_full_def:
         ghost_inv_at (DF H) lo d cenv cx es G0 tn0 s0) /\ ~s0.vs_halted /\
       s0.vs_current_bb = sa.cs_current_bb /\
       s0.vs_inst_idx = LENGTH sa.cs_current_insts ==>
-      gas_outcome_full_mods
+      gas_outcome_full_mods retaint
         (DF, lo, gas_explicit_sites ctx shadow_ctx, ctx, func, PG)
         cenv.ce_modules cx st0 (eval_expr cx e) (es, s0, G0, tn0)
         (\H res ee G tn t. ?tv. res = INL tv /\
@@ -275,7 +275,7 @@ End
    cenv', as stmt_env and stmts_env do, and the shadow returns
    gas_shadow_env T cenv'. *)
 Definition stmt_frag_full_def:
-  stmt_frag_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+  stmt_frag_full retaint (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
     cx lctx RetQ cenv (accs : var_access list)
     (m : compile_env compiler) (shadow_m : compile_env compiler)
     source es <=>
@@ -309,7 +309,7 @@ Definition stmt_frag_full_def:
         ghost_inv_at (DF H) lo d cenv cx es G0 tn0 s0) /\ ~s0.vs_halted /\
       s0.vs_current_bb = sa.cs_current_bb /\
       s0.vs_inst_idx = LENGTH sa.cs_current_insts ==>
-      gas_outcome_full_mods
+      gas_outcome_full_mods retaint
         (DF, lo, gas_explicit_sites ctx shadow_ctx, ctx, func, PG)
         cenv.ce_modules cx st0 source (es, s0, G0, tn0)
         (\H res ee G tn t. ?cenv''.
@@ -349,10 +349,10 @@ Definition stmt_frag_full_def:
 End
 
 Theorem stmt_frag_full_source_cong:
-  stmt_frag_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+  stmt_frag_full retaint (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
     cx lctx RetQ cenv accs m shadow_m source es /\
   (!gs. source' (es with gas_obs := gs) = source (es with gas_obs := gs)) ==>
-  stmt_frag_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+  stmt_frag_full retaint (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
     cx lctx RetQ cenv accs m shadow_m source' es
 Proof
   rewrite_tac[stmt_frag_full_def] >>
@@ -417,11 +417,11 @@ Definition frame_ret_ok_full_def:
       IS_SOME (type_stmt env ret_ty (Return eo)) /\
       call_evaluation_safe cx (int_calls_stmt (Return eo)) /\
       (!e ty. eo = SOME e ==>
-              expr_sim_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+              expr_sim_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
                 cenv' cx ty e es /\
-              expr_vv_sim_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+              expr_vv_sim_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
                 cenv' cx ty e es) ==>
-      stmt_frag_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+      stmt_frag_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
         cx lctx RetQ cenv' (stmts_accesses cenv'.ce_modules [Return eo])
         (stmt_env cenv' lctx ret_ty (Return eo))
         (stmt_env (gas_shadow_env T cenv') lctx ret_ty

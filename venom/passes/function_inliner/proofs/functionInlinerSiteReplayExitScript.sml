@@ -1030,7 +1030,7 @@ Theorem inl_site_forward_projected_decode_prefix:
     n owner U B HP H f fs a suspended sites dyn /\
   inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\
   wf_function fn /\ fn_inst_wf fn /\ cut_safe_decode_stop G tn fn s /\
-  vs.vs_allocas = FEMPTY /\ ptr_discipline lo C vs /\
+  vs.vs_allocas = FEMPTY /\ ptr_discipline F lo C vs /\
   inl_decode_forward_room sites dyn f a.ia_state /\
   (!v. v IN discarded owner ==> ~retpc_var fn v) /\
   (!bb. lookup_block s.vs_current_bb fn.fn_blocks = SOME bb ==>
@@ -1067,7 +1067,7 @@ Theorem inl_site_forward_decode_prefix:
     n owner U B HP H f fs a suspended sites dyn /\
   inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\
   wf_function fn /\ cut_safe_decode_stop G tn fn s /\
-  vs.vs_allocas = FEMPTY /\ ptr_discipline lo C vs /\
+  vs.vs_allocas = FEMPTY /\ ptr_discipline F lo C vs /\
   inliner_headroom_ok vs C' /\ (ctx_has_dalloca C ==> ctx_has_dalloca C') ==>
   in_decode_abort_prefix a.ia_fn a.ia_state
 Proof
@@ -1195,8 +1195,8 @@ QED
 Triviality inl_replay_source_facts:
   occ_frame_reachable vs C stk PG G tn fn inst s n owner U B HP H /\
   o1_run_state_ok vs /\ inliner_shape_ok C /\ mem_inv raw_mem_ok C vs /\
-  ptr_discipline lo C vs ==>
-  frame_reachable vs C stk PG G tn fn inst s /\
+  ptr_discipline F lo C vs ==>
+  frame_reachable F vs C stk PG G tn fn inst s /\
   active_inst fn inst s /\ ~s.vs_halted /\ ~s.vs_call_ctx.cc_static /\
   wf_function fn /\ opaque_use_ok fn /\
   (?P. EVERY (fn_ptr_ok P) C.ctx_functions) /\
@@ -1225,7 +1225,7 @@ QED
 
 Theorem inl_site_replay_forward_exit:
   inl_site_layout C C' id ist ist' site /\ inliner_site_inv D C vs ist /\
-  o1_run_state_ok vs /\ ptr_discipline lo C vs /\
+  o1_run_state_ok vs /\ ptr_discipline F lo C vs /\
   inl_site_boundary vs C C' lo D site (JointConfig stk PG G tn fn inst s oms om hs h)
     n owner U B HP H f fs a suspended sites dyn /\
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
@@ -1678,7 +1678,7 @@ Proof
 QED
 
 Triviality inl_replay_access_exit:
-  frame_reachable vs C stk PG G tn fn i s /\
+  frame_reachable F vs C stk PG G tn fn i s /\
   MEM i.inst_opcode [RETURN; REVERT] /\
   inliner_uncut_rfp_checked lo C vs /\ access_ok lo G fn i s /\
   (~in_revert_forward fn s \/ ~rfp_cut_safe_at fn s) ==>
@@ -1709,11 +1709,11 @@ QED
 
 Theorem inl_site_replay_exit:
   inl_site_layout C C' id ist ist' site /\ inliner_site_inv D C vs ist /\
-  o1_run_state_ok vs /\ ptr_discipline lo C vs /\ inliner_uncut_rfp_checked lo C vs /\
+  o1_run_state_ok vs /\ ptr_discipline F lo C vs /\ inliner_uncut_rfp_checked lo C vs /\
   inl_site_boundary vs C C' lo D site (JointConfig stk PG G tn fn i s oms om hs h)
     n owner U B HP H f fs a suspended sites dyn /\
   decoration_finish C r (JointConfig stk PG G tn fn i s oms om hs h) /\
-  frame_reachable_while (\G tn fn inst s. ~cut_safe_decode_stop G tn fn s)
+  frame_reachable_while F (\G tn fn inst s. ~cut_safe_decode_stop G tn fn s)
     vs C stk PG G tn fn i s /\
   ~cut_safe_decode_stop G tn fn s /\
   ((?post. r = Halt post) \/ (?tag post. r = Abort tag post)) /\
@@ -1721,7 +1721,7 @@ Theorem inl_site_replay_exit:
   inl_target_result D C' vs r
 Proof
   disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
-  `inliner_shape_ok C /\ mem_inv raw_mem_ok C vs /\ taint_within D C vs` by
+  `inliner_shape_ok C /\ mem_inv raw_mem_ok C vs /\ taint_within F D C vs` by
     fs[inliner_site_inv_def] >>
   `occ_frame_reachable vs C stk PG G tn fn i s n owner U B HP H` by
     fs[inl_site_boundary_def] >>

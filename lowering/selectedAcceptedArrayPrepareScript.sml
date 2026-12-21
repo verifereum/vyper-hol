@@ -226,7 +226,7 @@ Theorem selected_nonbulk_parent_to_header:
     (!fuel r. run_from fuel ctx fn h = r /\ (!err. r <> Error err) ==>
       ?fuel'. run_from fuel' ctx fn s = r /\
         (mem_safe_run fuel ctx fn h ==> mem_safe_run fuel' ctx fn s)) /\
-    (!D explicit. gas_origin_ptr_path (D,lower,explicit,ctx,fn,PG) (s,G,tn) [] (OK h,H,u))
+    (!D explicit. gas_origin_ptr_path F (D,lower,explicit,ctx,fn,PG) (s,G,tn) [] (OK h,H,u))
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   qabbrev_tac `span = type_memory_size (ArrayTV tv (Dynamic maxn))` >>

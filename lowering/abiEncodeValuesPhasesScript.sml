@@ -29,7 +29,7 @@ Theorem abi_encode_values_head_address:
       FLOOKUP G' x = FLOOKUP G x /\ op_taint tn' (Var x) = op_taint tn (Var x)) /\
     tn'.t_mem = tn.t_mem /\ tn'.t_stor = tn.t_stor /\ tn'.t_trans = tn.t_trans /\
     tn'.t_imm = tn.t_imm /\ t.vs_memory = s.vs_memory /\
-    !D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,G',tn')
+    !D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,G',tn')
 Proof
   strip_tac >>
   `b + off < dimword (:256)` by (drule alloca_room_next_lt >> decide_tac) >>
@@ -114,7 +114,7 @@ Theorem abi_encode_values_cursor_load:
       FLOOKUP G' x = FLOOKUP G x /\ op_taint tn' (Var x) = op_taint tn (Var x)) /\
     tn'.t_mem = tn.t_mem /\ tn'.t_stor = tn.t_stor /\ tn'.t_trans = tn.t_trans /\
     tn'.t_imm = tn.t_imm /\ t.vs_memory = s.vs_memory /\
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,G',tn'))
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,G',tn'))
 Proof
   strip_tac >>
   `b < dimword (:256)` by
@@ -138,7 +138,7 @@ Proof
   `window_phase ctx func st en {} [] s
     (raw with vs_inst_idx := LENGTH en.cs_current_insts)` by
     (irule window_pure_seq_phase >> simp[]) >>
-  `!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+  `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
     (s,G,tn) [] (OK (raw with vs_inst_idx := LENGTH en.cs_current_insts),GF,tf)` by
     (rpt strip_tac >> first_x_assum irule >> simp[w2n_n2w]) >>
   Cases_on `out` >>
@@ -160,7 +160,7 @@ Theorem abi_encode_values_head_store:
     tn'.t_var = tn.t_var /\ tn'.t_stor = tn.t_stor /\
     tn'.t_trans = tn.t_trans /\ tn'.t_imm = tn.t_imm /\
     tn'.t_mem = tn.t_mem DIFF {i | d <= i /\ i < d + 32} /\
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,G,tn'))
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,G,tn'))
 Proof
   strip_tac >>
   `d < dimword (:256)` by (drule alloca_room_next_lt >> decide_tac) >>
@@ -173,7 +173,7 @@ Proof
     (mk_inst st.cs_next_id MSTORE [Var head;src] []) s (mstore d w s) tn` >>
   qabbrev_tac `t = (mstore d w s) with vs_inst_idx := LENGTH en.cs_current_insts` >>
   `LENGTH en.cs_current_insts = SUC s.vs_inst_idx` by simp[] >>
-  `!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,G,tn')` by
+  `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,G,tn')` by
     (gen_tac >>
      mp_tac (Q.SPECL [`s`,`ctx`,`func`,`bb`,`st.cs_next_id`,
        `head`,`src`,`n2w d`,`w`,`D`,`lo`,`explicit`,`PG`,`G`,`tn`]
@@ -205,7 +205,7 @@ Theorem abi_encode_values_word_head:
     tn'.t_var = tn.t_var /\ tn'.t_stor = tn.t_stor /\
     tn'.t_trans = tn.t_trans /\ tn'.t_imm = tn.t_imm /\
     tn'.t_mem = tn.t_mem DIFF {i | d <= i /\ i < d + 32} /\
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,G,tn'))
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,G,tn'))
 Proof
   strip_tac >>
   `emit_void MSTORE [Var head;src] st = ((),en)` by

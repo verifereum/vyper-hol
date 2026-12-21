@@ -13,7 +13,7 @@ Theorem literal_chunk_pair_ptr:
   op_taint tn (Var src) = {} /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
   base_addr <= b /\ b + off + 32 <= base_addr + n /\
   b + off + 32 < dimword (:256) ==>
-  inst_seq_ptr D 0 ctx fn PG G tn
+  inst_seq_ptr F D 0 ctx fn PG G tn
     [mk_inst id ADD [Var src; Lit (n2w off)] [dst];
      mk_inst (id+1) MSTORE [Var dst; Lit w] []] s
     (G |+ (dst,(base_addr,n)))
@@ -27,7 +27,7 @@ Proof
     (simp[mk_inst_def, step_inst_base_opcode_eqs, exec_pure2_def, eval_operand_def, word_add_n2w]) >>
   drule literal_add_ghost >> disch_then assume_tac >>
   simp[Once inst_seq_ptr_def, literal_add_ptr_inst_ok] >>
-  qmatch_goalsub_abbrev_tac `inst_seq_ptr _ _ _ _ _ _ _ _ u` >>
+  qmatch_goalsub_abbrev_tac `inst_seq_ptr F _ _ _ _ _ _ _ _ u` >>
   `ctx_has_dalloca ctx ==> allocas_below_fmp u` by
     simp[Abbr `u`, exprPtrUnwrapFramesTheory.copy_allocas_inst_idx,
          exprPtrUnwrapFramesTheory.copy_allocas_update] >>
@@ -49,10 +49,10 @@ Theorem literal_inst_seq_ptr_append:
   !xs s u G tn G1 tn1 G2 tn2 ys.
   EVERY (\i. ~is_terminator i.inst_opcode) xs /\
   run_inst_seq xs s = OK u /\
-  inst_seq_ptr D 0 ctx fn PG G tn xs s G1 tn1 /\
-  inst_seq_ptr D 0 ctx fn PG G1 tn1 ys
+  inst_seq_ptr F D 0 ctx fn PG G tn xs s G1 tn1 /\
+  inst_seq_ptr F D 0 ctx fn PG G1 tn1 ys
     (u with vs_inst_idx := s.vs_inst_idx + LENGTH xs) G2 tn2 ==>
-  inst_seq_ptr D 0 ctx fn PG G tn (xs ++ ys) s G2 tn2
+  inst_seq_ptr F D 0 ctx fn PG G tn (xs ++ ys) s G2 tn2
 Proof
   Induct >> simp[run_inst_seq_def, inst_seq_ptr_def] >>
   rpt gen_tac >> strip_tac >>
@@ -132,7 +132,7 @@ Theorem literal_chunks_ptr:
   sa.cs_next_id <= sb.cs_next_id /\
   EVERY (\i. ~is_terminator i.inst_opcode) (emitted_insts sa sb) /\
   ?t G' tn'. run_inst_seq (emitted_insts sa sb) s = OK t /\
-    inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb) s G' tn' /\
+    inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb) s G' tn' /\
     tn'.t_mem = tn.t_mem DIFF
       {i | b+off <= i /\ i < b+off+32*word_size (LENGTH bs)} /\
     tn'.t_stor = tn.t_stor /\ tn'.t_trans = tn.t_trans /\
@@ -181,7 +181,7 @@ Resume literal_chunks_ptr[head]:
   qabbrev_tac `G1 = G |+ (x,(base_addr,n))` >>
   qabbrev_tac `tn1 = tn with <|t_var := tn.t_var |+ (x,{});
     t_mem := tn.t_mem DIFF {i | b+offset <= i /\ i < b+offset+32}|>` >>
-  `inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa post) s G1 tn1` by
+  `inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa post) s G1 tn1` by
     (simp_tac (srw_ss()) [Abbr `head_code`, Abbr `G1`, Abbr `tn1`] >>
      qpat_x_assum `emitted_insts sa post = _` (fn th => pure_rewrite_tac[th]) >>
      pure_rewrite_tac[arithmeticTheory.ADD_ASSOC] >>

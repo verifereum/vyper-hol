@@ -25,11 +25,11 @@ Theorem expr_vv_sim_stack_full:
      !tvt. evaluate_type (get_tenv cx) (lowered_value_type cenv e) =
              SOME tvt ==>
            type_memory_size tvt = 0) /\
-    expr_sim_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+    expr_sim_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cenv cx ty e es /\
     (!sa. ?t op sb. compile_expr cenv ty e sa = (StackValue t op,sb)) /\
     (!s tv s'. eval_expr cx e s = (INL tv,s') ==> ?v. tv = Value v) ==>
-    expr_vv_sim_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+    expr_vv_sim_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cenv cx ty e es
 Proof
   rw[expr_vv_sim_full_def] >>
@@ -41,14 +41,14 @@ Proof
     simp[lower_value_def, comp_bind_def, unwrap_value_def, comp_return_def] >>
   `gas_admissible (bind (eval_expr cx e) (read_result cx)) expr_res_ok es` by
     (drule_all eval_expr_force_admissible >> simp[]) >>
-  qpat_x_assum `expr_sim_full _ _ _ _ _ _` mp_tac >>
+  qpat_x_assum `expr_sim_full F _ _ _ _ _ _` mp_tac >>
   simp[expr_sim_full_def] >> disch_then drule_all >> disch_tac >>
   drule_all gas_outcome_full_mods_force_value >> strip_tac >>
   irule gas_outcome_full_mods_post_mono >> goal_assum (drule_at Any) >>
   simp[] >> conj_tac
   >- (rpt gen_tac >> strip_tac >> gvs[] >>
-      qpat_x_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _` kall_tac >>
-      qpat_x_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _` kall_tac >>
+      qpat_x_assum `gas_outcome_full_mods F _ _ _ _ _ _ _ _` kall_tac >>
+      qpat_x_assum `gas_outcome_full_mods F _ _ _ _ _ _ _ _` kall_tac >>
       simp[ptr_vv_ok_def, vv_location_def, read_result_def, return_def] >>
       conj_tac
       >- (gvs[expr_post_def, vv_post_def, vv_holds_def, vv_at_def, vv_own_def,

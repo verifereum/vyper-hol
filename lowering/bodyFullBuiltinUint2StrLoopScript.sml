@@ -16,7 +16,7 @@ Theorem u2s_loop_joint_given_cond:
     ~s.vs_halted /\ s.vs_current_bb = u2s_label a 1 /\ s.vs_inst_idx = 0 ==>
     ?t G' tn'.
       (!H. valid_horizon cx st0 H es.storage_trace ==>
-        gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK t,G',tn')) /\
+        gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK t,G',tn')) /\
       u2s_digits a b n X x str t /\
       (!H. valid_horizon cx st0 H es.storage_trace ==>
         u2s_safe H ctx fn cenv cx es a (Var p) b sz inst sr t /\
@@ -54,7 +54,7 @@ Theorem u2s_loop_joint_given_cond:
     s.vs_current_bb = u2s_label a 1 /\ s.vs_inst_idx = 0 ==>
     ?t G' tn'.
       (!H. valid_horizon cx st0 H es.storage_trace ==>
-        gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK t,G',tn')) /\
+        gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK t,G',tn')) /\
       (!H. valid_horizon cx st0 H es.storage_trace ==>
         u2s_safe H ctx fn cenv cx es a (Var p) b sz inst sr t /\
         ghost_inv_at (DF H) lo d cenv cx es G' tn' t) /\

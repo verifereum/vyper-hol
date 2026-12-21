@@ -51,7 +51,7 @@ Theorem mapping_suffix_full_run_kept:
     ctor_immutable_kept lo [] cenv cx s tn t tm /\
     (ghost_sites_placed ctx G s ==> ghost_sites_placed ctx HG t) /\
     (!H. P H ==>
-      gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,HG,tm) /\
+      gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,HG,tm) /\
       stmt_state_rel H ctx func cenv cx es t /\
       ghost_inv_at (DF H) lo d cenv cx es HG tm t)
 Proof
@@ -173,10 +173,10 @@ Resume mapping_suffix_full_run_kept[frames]:
      qpat_assum `u.vs_memory = _` (fn th => PURE_REWRITE_TAC [th]) >>
      qpat_assum `tm.t_mem = _` (fn th => PURE_REWRITE_TAC [th]) >> REWRITE_TAC []) >>
   rpt strip_tac >>
-  qpat_x_assum `!H. P H ==> gas_origin_ptr_path _ (s,G,tn) _ _ /\ _` drule >>
-  qpat_x_assum `!H. P H ==> gas_origin_ptr_path _ (a,HG,tm) _ _ /\ _` drule >>
+  qpat_x_assum `!H. P H ==> gas_origin_ptr_path F _ (s,G,tn) _ _ /\ _` drule >>
+  qpat_x_assum `!H. P H ==> gas_origin_ptr_path F _ (a,HG,tm) _ _ /\ _` drule >>
   rpt strip_tac >>
-  qpat_x_assum `gas_origin_ptr_path _ (s,G,tn) [] _`
+  qpat_x_assum `gas_origin_ptr_path F _ (s,G,tn) [] _`
     (mp_then Any mp_tac gas_origin_ptr_path_append) >>
   disch_then (qspecl_then [`a`, `HG`, `tm`, `[]`, `OK t`, `HG'`, `tm'`] mp_tac) >>
   simp[]
@@ -225,7 +225,7 @@ Theorem mapping_suffix_full_run:
     alloca_history func t /\ allocas_from lo t /\
     s.vs_alloca_next <= t.vs_alloca_next /\
     (!H. P H ==>
-      gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,HG,tm) /\
+      gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,HG,tm) /\
       stmt_state_rel H ctx func cenv cx es t /\
       ghost_inv_at (DF H) lo d cenv cx es HG tm t)
 Proof

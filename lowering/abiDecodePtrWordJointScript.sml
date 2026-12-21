@@ -68,7 +68,7 @@ Theorem allocated_word_load[local]:
   ?r G2 tn2.
     run_inst_seq (emitted_insts sa c2) s = OK r /\
     run_inst_seq_mem_ok (emitted_insts sa c2) s /\
-    (!D. inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa c2) s G2 tn2) /\
+    (!D. inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa c2) s G2 tn2) /\
     r.vs_inst_idx = s.vs_inst_idx /\ r.vs_halted = s.vs_halted /\
     r.vs_current_bb = s.vs_current_bb /\ c2.cs_current_bb = sa.cs_current_bb /\
     LENGTH c2.cs_current_insts = s.vs_inst_idx + LENGTH (emitted_insts sa c2) /\
@@ -104,7 +104,7 @@ Proof
          qpat_assum `run_inst_seq (emitted_insts sa c2) s = OK r`
            (mp_tac o REWRITE_RULE [code, run_inst_seq_def, step]))) >>
      simp[]) >>
-  `!D. inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa c2) s G2 tn2` by
+  `!D. inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa c2) s G2 tn2` by
     (gen_tac >> irule instSeqPtrLoTheory.inst_seq_ptr_zero_to_lo >>
      simp[allocas_from_def, IgnAsm `emitted_insts sa c2 = _`] >>
      qexists_tac `<|d_stor := K (K {}); d_trans := K (K {}); d_imm := K {}; d_ret := K {}|>` >>
@@ -112,7 +112,7 @@ Proof
   `tn2.t_imm = tn.t_imm` by
     (qpat_assum `step_inst_base i s = _` (fn step =>
        qpat_assum `emitted_insts sa c2 = [i]` (fn code =>
-         qpat_assum `inst_seq_ptr _ 0 _ _ _ _ _ _ _ _ _`
+         qpat_assum `inst_seq_ptr F _ 0 _ _ _ _ _ _ _ _ _`
            (mp_tac o REWRITE_RULE [code, inst_seq_ptr_def, step]))) >>
      simp[Abbr `i`, mk_inst_def, step_taint_def, imm_taint_def,
           adopt_reset_def, update_var_def]) >>
@@ -139,7 +139,7 @@ Theorem allocated_word_clamp_cut[local]:
   fn_has_code c2 c3 fn /\ fn_inst_ids_distinct fn /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp r) /\ ~r.vs_halted /\ r.vs_current_bb = c2.cs_current_bb ==>
   ?G3 tn3.
-    (!D. inst_seq_ptr D 0 ctx fn PG G2 tn2 (emitted_insts c2 c3)
+    (!D. inst_seq_ptr F D 0 ctx fn PG G2 tn2 (emitted_insts c2 c3)
       (r with vs_inst_idx := LENGTH c2.cs_current_insts) G3 tn3) /\
     run_inst_seq_mem_ok (emitted_insts c2 c3) r /\
     EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode /\
@@ -203,7 +203,7 @@ Theorem allocated_word_store_cut[local]:
   run_inst_seq_mem_ok (emitted_insts c3 sb) u /\
   EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode /\
               i.inst_opcode <> ALLOCA /\ i.inst_opcode <> GAS) (emitted_insts c3 sb) /\
-  !D. inst_seq_ptr D 0 ctx fn PG G3 tn3 (emitted_insts c3 sb)
+  !D. inst_seq_ptr F D 0 ctx fn PG G3 tn3 (emitted_insts c3 sb)
     (u with vs_inst_idx := LENGTH c3.cs_current_insts) G3
     (tn3 with t_mem := tn3.t_mem DIFF {i | w2n dw <= i /\ i < w2n dw + 32})
 Proof
@@ -249,7 +249,7 @@ Theorem abi_decode_allocated_word_success_joint:
   fn_inst_ids_distinct fn /\ ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\
   s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
   ?H tf.
-    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
        (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts),H,tf)) /\
     tf.t_mem = tn.t_mem DIFF {i | w2n dw <= i /\ i < w2n dw + 32} /\
     tf.t_stor = tn.t_stor /\ tf.t_trans = tn.t_trans /\ tf.t_imm = tn.t_imm /\
@@ -301,14 +301,14 @@ Proof
   `run_inst_seq_mem_ok (pre ++ (cl ++ post)) s` by
     (irule bodyLiteralBufferMemoryTheory.run_inst_seq_mem_ok_append_run >>
      conj_tac >- first_assum ACCEPT_TAC >> qexists `r` >> simp[]) >>
-  `!D. inst_seq_ptr D 0 ctx fn PG G2 tn2 (cl ++ post)
+  `!D. inst_seq_ptr F D 0 ctx fn PG G2 tn2 (cl ++ post)
          (r with vs_inst_idx := LENGTH c2.cs_current_insts) G3 tf` by
     ((`EVERY (\i. ~is_terminator i.inst_opcode) cl` by fs[EVERY_MEM] >>
      gen_tac >> irule inst_seq_ptr_append_run >>
      conj_tac >- first_assum ACCEPT_TAC >>
      qexistsl [`G3`,`u with vs_inst_idx := LENGTH c2.cs_current_insts`,`tn3`] >>
      simp[run_inst_seq_inst_idx, exec_result_map_def] >> (gvs[EVERY_MEM, run_inst_seq_inst_idx, exec_result_map_def, inst_seq_ptr_append_run]))) >>
-  `!D. inst_seq_ptr D 0 ctx fn PG G tn (pre ++ (cl ++ post)) s G3 tf` by
+  `!D. inst_seq_ptr F D 0 ctx fn PG G tn (pre ++ (cl ++ post)) s G3 tf` by
     ((`EVERY (\i. ~is_terminator i.inst_opcode) pre` by fs[EVERY_MEM] >>
      gen_tac >> irule inst_seq_ptr_append_run >>
      conj_tac >- first_assum ACCEPT_TAC >>

@@ -12,7 +12,7 @@ Theorem code_load_step_ptr:
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
   get_instruction bb s.vs_inst_idx = SOME (mk_inst id DLOAD [arg] [out]) ==>
   ?G' tn'.
-    gas_path_ptr D 0 ctx fn PG G tn s 0 G' tn'
+    gas_path_ptr F D 0 ctx fn PG G tn s 0 G' tn'
       (OK (update_var out (word_of_bytes T (0w:bytes32)
         (TAKE 32 (DROP (w2n a) s.vs_data_section ++ REPLICATE 32 0w))) s
         with vs_inst_idx := SUC s.vs_inst_idx)) /\
@@ -74,7 +74,7 @@ Theorem emit_code_load_ptr_path:
     u = (update_var out (word_of_bytes T (0w:bytes32)
         (TAKE 32 (DROP (w2n a) s.vs_data_section ++ REPLICATE 32 0w))) s
         with vs_inst_idx := SUC s.vs_inst_idx) /\
-    gas_path_ptr D 0 ctx fn PG G tn s 0 G' tn' (OK u) /\
+    gas_path_ptr F D 0 ctx fn PG G tn s 0 G' tn' (OK u) /\
     u.vs_current_bb = sb.cs_current_bb /\
     u.vs_inst_idx = LENGTH sb.cs_current_insts /\
     op_taint tn' (Var out) = {} /\ op_prov G' (Var out) = NONE /\

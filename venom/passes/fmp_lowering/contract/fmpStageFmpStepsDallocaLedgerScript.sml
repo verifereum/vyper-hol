@@ -154,7 +154,7 @@ QED
 
 Theorem dalloca_erased_dfs[local]:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  frame_reachable vs C stk PG G tn fn inst s /\ wf_function fn ==>
+  frame_reachable F vs C stk PG G tn fn inst s /\ wf_function fn ==>
   MEM s.vs_current_bb (cfg_analyze (strip_dalloca_restores fn)).cfg_dfs_pre
 Proof
   strip_tac >>
@@ -278,7 +278,7 @@ QED
 
 Theorem fmp_dalloca_ledger_step:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  frame_reachable F vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
   wf_function fn /\ ssa_form fn /\
   ALL_DISTINCT (MAP (\b. b.bb_label) fn.fn_blocks) /\
   MEM bb fn.fn_blocks /\ bb.bb_label = s.vs_current_bb /\

@@ -36,12 +36,12 @@ QED
 Theorem make_ssa_stage_recording_pair:
   ctx_pass_stage rp (CFP_Simple VP_MakeSSA) view C C' /\
   o1_ctx_shape C /\ EVERY make_ssa_precondition C.ctx_functions /\
-  frame_reachable vs C' stk' PG G' tn' fn' i' t /\
+  frame_reachable F vs C' stk' PG G' tn' fn' i' t /\
   i'.inst_opcode <> INVOKE /\ step_inst fuel C' i' t = OK t' /\
   LENGTH t.vs_requests < LENGTH t'.vs_requests /\
   vs.vs_vars = FEMPTY /\ ~vs.vs_halted ==>
   ?stk G tn fn i s s'.
-    frame_reachable vs C stk PG G tn fn i s /\ active_inst fn i s /\
+    frame_reachable F vs C stk PG G tn fn i s /\ active_inst fn i s /\
     i.inst_opcode = i'.inst_opcode /\ step_inst fuel C i s = OK s' /\
     s.vs_requests = t.vs_requests /\ s.vs_outcomes = t.vs_outcomes /\
     s'.vs_requests = t'.vs_requests /\ tn'.t_stor = tn.t_stor /\ tn'.t_trans = tn.t_trans

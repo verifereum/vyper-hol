@@ -24,7 +24,7 @@ Theorem focus_fmp_dalloca_saved_upto:
   raw0 = w2n vs.vs_fmp /\
   (!fn inst s. raw_reachable vs C fn inst s /\ gas_cut n vs s ==>
                dalloca_no_wrap inst s) /\
-  frame_reachable vs C stk PG G tn fn inst s /\ gas_cut n vs s /\
+  frame_reachable F vs C stk PG G tn fn inst s /\ gas_cut n vs s /\
   inst.inst_opcode = DALLOCA /\
   fmp_stage_rel D C' sm fmp0 raw0 eom T stk PG G tn fn s lo t ts ==>
   fmp_saved_rel C'

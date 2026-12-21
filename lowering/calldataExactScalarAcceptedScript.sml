@@ -102,7 +102,7 @@ Theorem calldata_word_accepted_resource_joint:
     v.vs_pending_deletions = initial.vs_pending_deletions /\
     v.vs_tx_ctx = initial.vs_tx_ctx /\ v.vs_block_ctx = initial.vs_block_ctx /\
     v.vs_fmp = initial.vs_fmp /\ v.vs_gas_readings = initial.vs_gas_readings /\
-    (!D explicit. gas_origin_ptr_path (D,lower,explicit,ctx,fn,PG)
+    (!D explicit. gas_origin_ptr_path F (D,lower,explicit,ctx,fn,PG)
       (initial,G,tn) [] (OK v,H,u))
 Proof
   rpt gen_tac >> strip_tac >>
@@ -129,7 +129,7 @@ Proof
        [`R` |-> `\H u. FLOOKUP u.t_var name = FLOOKUP tn.t_var name`]
        |> BETA_RULE) >>
      conj_tac >- simp[] >>
-     qpat_assum `!D. inst_seq_ptr D lower ctx fn PG G tn _ initial G' tn'`
+     qpat_assum `!D. inst_seq_ptr F D lower ctx fn PG G tn _ initial G' tn'`
        (qspec_then `ARB` assume_tac) >>
      goal_assum (drule_at Any) >> rpt strip_tac >>
      qpat_x_assum `FLOOKUP q.t_var name = _` (fn th => rewrite_tac [GSYM th]) >>
@@ -207,7 +207,7 @@ Proof
      qpat_assum `abi_decode_frame _ _ _ _` mp_tac >>
      simp_tac (srw_ss()) [abiDecoderContractTheory.abi_decode_frame_def] >>
      strip_tac >> first_assum ACCEPT_TAC),
-    (qpat_assum `_ ==> !D explicit. gas_origin_ptr_path _ _ _ _` mp_tac >>
+    (qpat_assum `_ ==> !D explicit. gas_origin_ptr_path F _ _ _ _` mp_tac >>
      impl_tac >- (conj_tac >> first_assum ACCEPT_TAC) >>
      disch_then MATCH_ACCEPT_TAC)]
 QED

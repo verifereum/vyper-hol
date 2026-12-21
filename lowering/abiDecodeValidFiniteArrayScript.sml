@@ -28,7 +28,7 @@ val C = ``\ce env sf ty tv.
    d (type_memory_bytes ce ty) s u /\
  u.vs_accounts = s.vs_accounts /\ u.vs_transient = s.vs_transient /\
  u.vs_call_ctx = s.vs_call_ctx /\ u.vs_immutables = s.vs_immutables /\
- (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+ (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
    (s,G,tn) [] (OK u,G',tn')) /\
  ptr_covers G' tn' output u (type_memory_bytes ce ty) /\
  abi_decode_ptr_window G' tn' u source (n2w (B+p)) (L-p) /\
@@ -175,9 +175,9 @@ Proof
           then SUBST1_TAC th else NO_TAC) >> first_assum ACCEPT_TAC)
     else NO_TAC))
   >- (rpt gen_tac >> irule gas_origin_ptr_path_trans >>
-      qpat_assum `!D explicit. gas_origin_ptr_path _ (s,G,tn) _ _`
+      qpat_assum `!D explicit. gas_origin_ptr_path F _ (s,G,tn) _ _`
         (qspecl_then [`D`,`explicit`] (irule_at Any)) >>
-      qpat_assum `!D explicit. gas_origin_ptr_path _ (head,Gh,th) _ _`
+      qpat_assum `!D explicit. gas_origin_ptr_path F _ (head,Gh,th) _ _`
         (qspecl_then [`D`,`explicit`] ACCEPT_TAC))
   >- (gen_tac >> disch_tac >>
       qpat_assum `!x. abi_decoder_operand_live _ _ ==> FLOOKUP Gh _ = _ /\ _`
@@ -199,7 +199,7 @@ Proof
        (qx_choose_then `Hhead`
          (ACCEPT_TAC o CONJUNCT2 o MATCH_MP stmt_state_rel_local_ptrs_alloca))) >>
   `head.vs_alloca_next <= u.vs_alloca_next` by
-    (qpat_assum `!D explicit. gas_origin_ptr_path _ (head,Gh,th) _ _`
+    (qpat_assum `!D explicit. gas_origin_ptr_path F _ (head,Gh,th) _ _`
        (mp_tac o SPEC_ALL) >>
      disch_then (mp_tac o CONJUNCT2 o MATCH_MP fragGasOriginPtrTheory.gas_origin_ptr_path_projections) >>
      disch_then (mp_tac o MATCH_MP fragGasPathPtrTheory.gas_path_ptr_erase) >>

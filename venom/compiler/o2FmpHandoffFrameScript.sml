@@ -47,7 +47,7 @@ End
 Definition fmp_handoff_reach_def:
   fmp_handoff_reach fr p i G tn s <=>
     !zs. ?ss. stack_gas_variant fr.hfr_stack ss /\
-      frame_reachable_while (\G tn fn i s. ~decode_stop G tn fn s)
+      frame_reachable_while F (\G tn fn i s. ~decode_stop G tn fn s)
         (fmp_src_root fr.hfr_root fr.hfr_raw_fmp (p ++ zs))
         fr.hfr_source ss fr.hfr_params G tn fr.hfr_fn i
         (s with vs_gas_readings := zs)

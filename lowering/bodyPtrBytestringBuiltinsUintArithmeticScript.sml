@@ -14,7 +14,7 @@ Theorem pointer_sub_counted_edge:
       SOME (mk_inst id SUB [Var root; delta] [out]) /\
     lookup_var root s = SOME a /\ op_taint tn (Var root) = {} /\
     eval_operand delta s = SOME (n2w i) /\ op_taint tn delta = {} ==>
-    gas_path_ptr_edge D 0 ctx func PG G tn s 0
+    gas_path_ptr_edge F D 0 ctx func PG G tn s 0
       (step_prov PG G (mk_inst id SUB [Var root; delta] [out])
         (update_var out (a - n2w i) s))
       (step_taint (mk_inst id SUB [Var root; delta] [out]) s
@@ -29,7 +29,7 @@ Proof
      pure_rewrite_tac[mk_inst_def, instruction_accessors,
        instruction_accfupds, combinTheory.K_THM, opcode_case_def] >>
      simp[exec_pure2_def, eval_operand_def]) >>
-  drule_at (Pat `step_inst_base _ _ = _`) straight_line_ptr_edge >>
+  drule_at (Pat `step_inst_base _ _ = _`) (SIMP_RULE (srw_ss()) [] (Q.INST [`retaint` |-> `F`] straight_line_ptr_edge)) >>
   simp[mk_inst_def, is_terminator_def] >> disch_then irule >>
   simp[GSYM mk_inst_def] >>
   simp[ptr_inst_ok_def, access_ok_def, taint_ok_def, allocas_from_def,

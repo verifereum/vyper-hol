@@ -115,7 +115,7 @@ Theorem row22_nonpayable_origin[local]:
   (ctx_has_dalloca ctx ==> allocas_below_fmp s /\
     s.vs_alloca_next + pending_alloca_size fn s <= w2n s.vs_initial_fmp) ==>
   ?z Hz tz. z.vs_returndata = [] /\
-    !D. gas_origin_ptr_path (D,0,EMPTY,ctx,fn,[])
+    !D. gas_origin_ptr_path F (D,0,EMPTY,ctx,fn,[])
       (s,FEMPTY,entry_taint) [] (Abort Revert_abort z,Hz,tz)
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
@@ -197,7 +197,7 @@ Theorem row22_selected_start_with_cut:
   start = vs with <|vs_prev_bb := NONE; vs_current_bb := "__entry"; vs_inst_idx := 0|> ==>
   (?fn z H tn. lookup_function "__entry" u.cu_context.ctx_functions = SOME fn /\
     z.vs_returndata = [] /\
-    !D. gas_origin_ptr_path (D,0,EMPTY,u.cu_context,fn,[])
+    !D. gas_origin_ptr_path F (D,0,EMPTY,u.cu_context,fn,[])
       (start,FEMPTY,entry_taint) [] (Abort Revert_abort z,H,tn)) \/
   (?fn shadow_unit shadow_fn common entries specs off all_tvs
     vars alloc_start alloc_end checks si cut last dispatch_end shadow_si shadow_cut
@@ -237,9 +237,9 @@ Theorem row22_selected_start_with_cut:
       off k (Lit 0w) shadow_si = ((),shadow_cut) /\
     fn_has_code shadow_si shadow_cut shadow_fn /\ gas_shadow_state si shadow_si /\
     selected_registration_resources u.cu_context fn ARB 0 checks v /\
-    (!D explicit. gas_origin_ptr_path (D,0,explicit,u.cu_context,fn,[])
+    (!D explicit. gas_origin_ptr_path F (D,0,explicit,u.cu_context,fn,[])
       (v,Gv,tnv) [] (OK t,J,tz)) /\
-    (!D explicit. gas_origin_ptr_path (D,0,explicit,u.cu_context,fn,[])
+    (!D explicit. gas_origin_ptr_path F (D,0,explicit,u.cu_context,fn,[])
       (start,FEMPTY,entry_taint) [] (OK v,Gv,tnv)) /\
     selected_registration_resources u.cu_context fn ARB 0 si t /\
     selected_registration_frame start entry_taint t tz /\ t.vs_memory = start.vs_memory /\
@@ -251,7 +251,7 @@ Theorem row22_selected_start_with_cut:
         ptr_covers J tz q t (type_memory_bytes common.ec_env ty)) /\
     (ctx_has_dalloca u.cu_context ==> allocas_below_fmp t /\
       t.vs_alloca_next + pending_alloca_size fn t <= w2n t.vs_initial_fmp) /\
-    (!D explicit. gas_origin_ptr_path (D,0,explicit,u.cu_context,fn,[])
+    (!D explicit. gas_origin_ptr_path F (D,0,explicit,u.cu_context,fn,[])
       (start,FEMPTY,entry_taint) [] (OK t,J,tz)) /\
     fn_inst_ids_distinct fn /\ unit_alloca_budget u.cu_context < dimword (:256) /\
     (!lbl bb. lookup_block lbl fn.fn_blocks = SOME bb ==> phi_prefix_length bb.bb_instructions = 0) /\

@@ -88,7 +88,7 @@ QED
 
 Theorem ptr_frame_static_invariant:
   !vs0 ctx stk PG G tn fn inst s.
-    frame_reachable vs0 ctx stk PG G tn fn inst s ==>
+    frame_reachable F vs0 ctx stk PG G tn fn inst s ==>
     !P. EVERY (fn_ptr_ok P) ctx.ctx_functions /\
       EVERY (\f. EVERY inst_wf (fn_insts f)) ctx.ctx_functions ==>
     MEM fn ctx.ctx_functions /\ ptr_params_ok P fn PG /\
@@ -123,7 +123,7 @@ Proof
 QED
 
 Theorem ptr_frame_current_static:
-  frame_reachable vs0 ctx stk PG G tn fn inst s /\
+  frame_reachable F vs0 ctx stk PG G tn fn inst s /\
   EVERY (fn_ptr_ok P) ctx.ctx_functions /\
   EVERY (\f. EVERY inst_wf (fn_insts f)) ctx.ctx_functions ==>
   MEM fn ctx.ctx_functions /\ ptr_params_ok P fn PG /\
@@ -132,7 +132,7 @@ Proof metis_tac[ptr_frame_static_invariant]
 QED
 
 Theorem ptr_frame_saved_static:
-  frame_reachable vs0 ctx stk PG G tn fn inst s /\
+  frame_reachable F vs0 ctx stk PG G tn fn inst s /\
   EVERY (fn_ptr_ok P) ctx.ctx_functions /\
   EVERY (\f. EVERY inst_wf (fn_insts f)) ctx.ctx_functions /\
   n < LENGTH stk ==>

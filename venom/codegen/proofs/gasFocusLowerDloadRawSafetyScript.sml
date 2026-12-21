@@ -29,7 +29,7 @@ Libs lowerDloadReturnPackageLib lowerDloadForwardingPackageLib
 val raw_point = ``\gn ti t.
   ?stk PG G tn fn inst s t0 A f fs N X p h.
     ld_sync lo P C vs stk PG G tn fn inst s t0 A (f::fs) N /\
-    frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
       vs C stk PG G tn fn inst s /\
     ^ld_probe_stable lo P Sigma names fs f A A (f::fs) /\
     gn = ld_image f /\ ld_envelope f.lf_supply fn s s.vs_inst_idx X p /\
@@ -58,7 +58,7 @@ Theorem ld_focus_raw_successor[local]:
   EVERY (\k. k.lf_src.vs_gas_readings = k.lf_tgt.vs_gas_readings /\
     LENGTH s.vs_gas_readings <= LENGTH k.lf_src.vs_gas_readings) fs /\
   (!ni. active_inst fn ni g.lf_src ==>
-    frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
       vs C stk PG G tn fn ni g.lf_src) /\
   (!ni. active_inst fn ni g.lf_src ==>
     ld_sync lo P C vs stk PG G tn fn ni g.lf_src g.lf_tgt Ar (g::fs) N) ==>
@@ -85,7 +85,7 @@ QED
 
 Theorem ld_focus_raw_ordinary_effect[local]:
   ld_sync lo P C vs stk PG G tn fn inst s t A (f::fs) N /\
-  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
     vs C stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
   ^ld_probe_stable lo P Sigma names fs f A A (f::fs) /\
   o1_ctx_shape C /\ ~is_terminator inst.inst_opcode /\ inst.inst_opcode <> INVOKE /\
@@ -145,11 +145,12 @@ Proof
      `ni = i` by metis_tac[REWRITE_RULE[venomInstTheory.fn_labels_def] active_inst_unique] >>
      simp[]) >>
   `!ni. active_inst fn ni g.lf_src ==>
-     frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+     frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
        vs C stk PG (step_prov PG G inst ss) (step_taint inst s ss tn)
        fn ni g.lf_src` by
     (simp[Abbr `g`, Abbr `s1`] >> rpt strip_tac >>
-     irule ptrDisciplineTheory.frame_reachable_while_next >> simp[] >>
+     irule (SRULE [ptrDisciplineTheory.mode_step_taint_false]
+        (Q.SPEC `F` ptrDisciplineTheory.frame_reachable_while_next)) >> simp[] >>
      metis_tac[ld_sync_source]) >>
   qpat_assum `^ld_probe_stable lo P Sigma names fs f A A (f::fs)`
     (strip_assume_tac o SIMP_RULE (srw_ss()) []) >>
@@ -214,7 +215,7 @@ Resume ld_focus_raw_cut_coverage[entry]:
     (SRULE [] (Q.INST [`fn'` |-> `FST (lower_dload_function_supply u fn)`]
       ld_focus_root_correlated)) >>
   drule ld_sync_active >> simp[HD] >> strip_tac >>
-  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  `frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
      vs C [] [] FEMPTY entry_taint fn inst t` by
     (irule o1LowerDloadRunnerBoundaryTheory.ld_runner_enters_before_decode >>
      conj_tac
@@ -328,7 +329,7 @@ Resume ld_focus_raw_cut_coverage[block_point]:
   (impl_tac >- (simp[NoAsms] >> rpt conj_tac >>
     FIRST [first_assum ACCEPT_TAC, fs[MEM], metis_tac[]])) >>
   strip_tac >>
-  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  `frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
      vs C stk PG (entry_prov source (jump_to lbl' s) G)
        (entry_taint_vars source (jump_to lbl' s) tn) source ni s1` by
     (irule o1LowerDloadRunnerBoundaryTheory.ld_runner_enters_before_decode >>
@@ -398,7 +399,7 @@ Resume ld_focus_raw_cut_coverage[callee_point]:
         (callee, SND (lower_dload_function_supply (Sigma nm) calleeS))` by
        metis_tac[pairTheory.PAIR] >>
      drule_all lowerDloadReturnInvokePushTheory.ld_setup_active_entry >> simp[]) >>
-  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  `frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
      vs C (saved::stk) PG1 FEMPTY tn1 calleeS ic csS` by
     (irule o1LowerDloadRunnerBoundaryTheory.ld_runner_enters_before_decode >>
      conj_tac >- (qexists_tac `csS` >> first_assum ACCEPT_TAC) >>
@@ -534,11 +535,12 @@ Resume ld_focus_raw_cut_coverage[dload]:
       lf_E := inst.inst_id INSERT f.lf_E;
       lf_tv := (step_taint inst s ss tn).t_var|>` >>
   `!ni. active_inst source ni g.lf_src ==>
-    frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
       vs C stk PG (step_prov PG G inst ss) (step_taint inst s ss tn)
       source ni g.lf_src` by
     (simp[Abbr `g`] >> rpt strip_tac >>
-     irule ptrDisciplineTheory.frame_reachable_while_next >> simp[] >> metis_tac[]) >>
+     irule (SRULE [ptrDisciplineTheory.mode_step_taint_false]
+        (Q.SPEC `F` ptrDisciplineTheory.frame_reachable_while_next)) >> simp[] >> metis_tac[]) >>
   `^raw_point gn j (u with vs_inst_idx := SUC t.vs_inst_idx)` by
     (BETA_TAC >> irule (BETA_RULE ld_focus_raw_successor) >>
      conj_tac >- first_assum ACCEPT_TAC >>
@@ -576,11 +578,12 @@ Resume ld_focus_raw_cut_coverage[bytes]:
     <|lf_src := ss with vs_inst_idx := SUC s.vs_inst_idx;
       lf_tgt := u with vs_inst_idx := SUC t.vs_inst_idx|>` >>
   `!ni. active_inst source ni g.lf_src ==>
-    frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
       vs C stk PG (step_prov PG G inst ss) (step_taint inst s ss tn)
       source ni g.lf_src` by
     (simp[Abbr `g`] >> rpt strip_tac >>
-     irule ptrDisciplineTheory.frame_reachable_while_next >> simp[] >> metis_tac[]) >>
+     irule (SRULE [ptrDisciplineTheory.mode_step_taint_false]
+        (Q.SPEC `F` ptrDisciplineTheory.frame_reachable_while_next)) >> simp[] >> metis_tac[]) >>
   `^raw_point gn j (u with vs_inst_idx := SUC t.vs_inst_idx)` by
     (BETA_TAC >> irule (BETA_RULE ld_focus_raw_successor) >>
      conj_tac >- first_assum ACCEPT_TAC >>
@@ -632,10 +635,11 @@ fun pack_singleton th =
     [`EVERY (\a. a.lf_src.vs_gas_readings = _ /\ _) (g::fs)`,
      `EVERY (\a. a.lf_supply = _) (g::fs)`,
      `EVERY (\a. !j b. _) (g::fs)`] >>
-  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  `frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
      vs C stk PG (step_prov PG G inst ss) (step_taint inst s ss tn)
        source i (ss with vs_inst_idx := SUC s.vs_inst_idx)` by
-    (irule ptrDisciplineTheory.frame_reachable_while_next >> simp[] >>
+    (irule (SRULE [ptrDisciplineTheory.mode_step_taint_false]
+        (Q.SPEC `F` ptrDisciplineTheory.frame_reachable_while_next)) >> simp[] >>
      metis_tac[ld_sync_source]) >>
   qexistsl [`stk`,`PG`,`step_prov PG G inst ss`,`step_taint inst s ss tn`,
     `source`,`i`,`ss with vs_inst_idx := SUC s.vs_inst_idx`,
@@ -765,7 +769,7 @@ Resume ld_focus_raw_cut_coverage[singleton_dalloca]:
   `ctx_has_dalloca C` by
     (simp[NoAsms, ctx_has_dalloca_def, EXISTS_MEM] >> metis_tac[]) >>
   `w2n vs.vs_initial_fmp <= w2n s.vs_fmp` by
-    (qpat_assum `frame_reachable vs C _ _ _ _ source inst s`
+    (qpat_assum `frame_reachable F vs C _ _ _ _ source inst s`
        (mp_tac o MATCH_MP ptrDisciplineEmptyTaintTheory.frame_reachable_initial_fmp) >>
      strip_tac >>
      qpat_assum `ctx_has_dalloca C ==> allocas_below_fmp s` mp_tac >>
@@ -829,14 +833,15 @@ Resume ld_focus_raw_cut_coverage[singleton_cached]:
   `ld_image f = FST (lower_dload_function_supply f.lf_supply source)` by
     (qpat_assum `f.lf_fn = source` mp_tac >> simp[NoAsms, ld_image_def]) >>
   `!ni. active_inst source ni g.lf_src ==>
-    frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
       vs C stk PG (step_prov PG G inst ss) (step_taint inst s ss tn)
       source ni g.lf_src` by
     (rpt strip_tac >>
      `g.lf_src = (ss with vs_inst_idx := SUC s.vs_inst_idx)` by metis_tac[] >>
      qpat_assum `g.lf_src = (ss with vs_inst_idx := SUC s.vs_inst_idx)`
        (fn th => RULE_ASSUM_TAC (ONCE_REWRITE_RULE [th]) >> once_rewrite_tac[th]) >>
-     irule ptrDisciplineTheory.frame_reachable_while_next >> BETA_TAC >>
+     irule (SRULE [ptrDisciplineTheory.mode_step_taint_false]
+        (Q.SPEC `F` ptrDisciplineTheory.frame_reachable_while_next)) >> BETA_TAC >>
      rpt (conj_tac >- first_assum ACCEPT_TAC) >>
      conj_tac >- (qexists_tac `0` >> first_assum ACCEPT_TAC) >>
      rpt conj_tac >> first_assum ACCEPT_TAC) >>
@@ -888,9 +893,10 @@ Resume ld_focus_raw_cut_coverage[singleton_fresh]:
      conj_tac >- first_assum ACCEPT_TAC >>
      qpat_assum `ld_envelope _ _ (ss with vs_inst_idx := _) _ Y _` mp_tac >>
      simp[NoAsms]) >>
-  `frame_reachable vs C stk PG (step_prov PG G inst ss) (step_taint inst s ss tn)
+  `frame_reachable F vs C stk PG (step_prov PG G inst ss) (step_taint inst s ss tn)
       source i sn` by
-    (simp[NoAsms, Abbr `sn`] >> irule frame_reachable_next >>
+    (simp[NoAsms, Abbr `sn`] >> irule (SRULE [ptrDisciplineTheory.mode_step_taint_false]
+        (Q.SPEC `F` frame_reachable_next)) >>
      metis_tac[]) >>
   suspend "singleton_fresh_update"
 QED
@@ -974,7 +980,7 @@ Resume ld_focus_raw_cut_coverage[singleton_fresh_pack]:
      `ni = i` by metis_tac[REWRITE_RULE[venomInstTheory.fn_labels_def] active_inst_unique] >>
      qpat_assum `ni = i` SUBST1_TAC >> first_assum ACCEPT_TAC) >>
   `!ni. active_inst source ni g.lf_src ==>
-    frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
       vs C stk PG (step_prov PG G inst ss) tn'
       source ni g.lf_src` by
     (rpt strip_tac >>
@@ -983,7 +989,8 @@ Resume ld_focus_raw_cut_coverage[singleton_fresh_pack]:
        (fn th => RULE_ASSUM_TAC (ONCE_REWRITE_RULE [th]) >> once_rewrite_tac[th]) >>
      `tn' = step_taint inst s ss tn` by metis_tac[] >>
      qpat_assum `tn' = step_taint inst s ss tn` SUBST1_TAC >>
-     irule ptrDisciplineTheory.frame_reachable_while_next >> BETA_TAC >>
+     irule (SRULE [ptrDisciplineTheory.mode_step_taint_false]
+        (Q.SPEC `F` ptrDisciplineTheory.frame_reachable_while_next)) >> BETA_TAC >>
      rpt (conj_tac >- first_assum ACCEPT_TAC) >>
      conj_tac >- (qexists_tac `0` >> first_assum ACCEPT_TAC) >>
      rpt conj_tac >> first_assum ACCEPT_TAC) >>

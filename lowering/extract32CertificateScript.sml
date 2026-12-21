@@ -18,8 +18,8 @@ Theorem scalar_code_certificate_cursor:
   !code A G tn s H tm.
   scalar_code A code /\
   (!v. v IN A ==> op_prov G (Var v) = NONE /\ op_taint tn (Var v) = {}) /\
-  (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\ inst_seq_ptr D 0 ctx fn PG G tn code s H tm ==>
-  !k. inst_seq_ptr D 0 ctx fn PG G tn code (s with vs_inst_idx := k) H tm
+  (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\ inst_seq_ptr F D 0 ctx fn PG G tn code s H tm ==>
+  !k. inst_seq_ptr F D 0 ctx fn PG G tn code (s with vs_inst_idx := k) H tm
 Proof
   Induct >- simp[inst_seq_ptr_def] >>
   rpt gen_tac >> simp[scalar_code_def] >> strip_tac >>
@@ -54,7 +54,7 @@ Theorem slice_bounds_fixed_certificate:
   scalar_available A a /\ scalar_available A n /\ scalar_available A limit /\
   (!v. v IN A ==> op_prov G (Var v) = NONE /\ op_taint tn (Var v) = {}) /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
-  ?H th. (!k. inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb)
+  ?H th. (!k. inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb)
       (s with vs_inst_idx := k) H th) /\
     (!z. not_fresh_at sa z ==> FLOOKUP H z = FLOOKUP G z /\
       op_taint th (Var z) = op_taint tn (Var z)) /\
@@ -81,7 +81,7 @@ Theorem clamp_basetype_fixed_certificate:
   not_fresh_at sa x /\ op_prov G (Var x) = NONE /\ op_taint tn (Var x) = {} /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
   ?H th.
-    (!k. inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb)
+    (!k. inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb)
       (s with vs_inst_idx := k) H th) /\
     result = Var x /\ op_prov H result = NONE /\ op_taint th result = {} /\
     (!p. not_fresh_at sa p ==> FLOOKUP H p = FLOOKUP G p /\
@@ -115,7 +115,7 @@ Theorem extract32_payload_read_certificate:
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
   (!i. w2n a + w2n b <= i /\ i < w2n a + w2n b + 32 ==> i NOTIN tn.t_mem) ==>
   ?H th t.
-    (!k. inst_seq_ptr D 0 ctx fn PG G tn
+    (!k. inst_seq_ptr F D 0 ctx fn PG G tn
       [mk_inst id ADD [Var data;offset] [addr];
        mk_inst (id+1) MLOAD [Var addr] [out]] (s with vs_inst_idx := k) H th) /\
     run_inst_seq [mk_inst id ADD [Var data;offset] [addr];
@@ -133,7 +133,7 @@ Proof
   qabbrev_tac `s1 = update_var addr (a+b) s` >>
   qabbrev_tac `G1 = step_prov PG G (mk_inst id ADD [Var data;offset] [addr]) s1` >>
   qabbrev_tac `tn1 = tn with t_var := tn.t_var |+ (addr,{})` >>
-  `!k. inst_seq_ptr D 0 ctx fn PG G tn
+  `!k. inst_seq_ptr F D 0 ctx fn PG G tn
     [mk_inst id ADD [Var data;offset] [addr]] (s with vs_inst_idx := k) G1 tn1` by
     (simp[Abbr `G1`, Abbr `tn1`, Abbr `s1`] >>
      irule clean_add_checked_uniform >> simp[]) >>
@@ -227,7 +227,7 @@ Theorem extract32_load_normal_certificate:
   w2n a + w2n b < dimword(:256) /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
   (!i. w2n a + w2n b <= i /\ i < w2n a + w2n b + 32 ==> i NOTIN tn.t_mem) ==>
   ?H th t.
-    (!k. inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb)
+    (!k. inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb)
       (s with vs_inst_idx := k) H th) /\
     run_inst_seq (emitted_insts sa sb) s = OK t /\
     op_prov H raw = NONE /\ op_taint th raw = {} /\
@@ -242,7 +242,7 @@ Proof
     (!p. not_fresh_at sa p ==> lookup_var p u = lookup_var p s)` by
     (irule (Q.INST [`a` |-> `offset`, `n` |-> `Lit 32w`, `limit` |-> `len`]
       slice_bounds_run_normal) >> simp[eval_operand_def, dimword_def] >> metis_tac[]) >>
-  `?J un. (!k. inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sm)
+  `?J un. (!k. inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sm)
       (s with vs_inst_idx := k) J un) /\
     (!p. not_fresh_at sa p ==> FLOOKUP J p = FLOOKUP G p /\
       op_taint un (Var p) = op_taint tn (Var p)) /\
@@ -265,7 +265,7 @@ Proof
      simp[NoAsms, allocas_below_fmp_def] >> metis_tac[]) >>
   `!i. w2n a + w2n b <= i /\ i < w2n a + w2n b + 32 ==> i NOTIN un.t_mem` by simp[] >>
   `?H th t.
-    (!k. inst_seq_ptr D 0 ctx fn PG J un
+    (!k. inst_seq_ptr F D 0 ctx fn PG J un
       [mk_inst sm.cs_next_id ADD [Var data;offset] [addr];
        mk_inst (sm.cs_next_id+1) MLOAD [Var addr] [out]] (u with vs_inst_idx := k) H th) /\
     run_inst_seq [mk_inst sm.cs_next_id ADD [Var data;offset] [addr];
@@ -293,7 +293,7 @@ Theorem extract32_load_abort_certificate:
   eval_operand offset s = SOME b /\ eval_operand len s = SOME l /\
   ~(w2n b + 32 <= w2n l) /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
   ?H th t.
-    (!k. inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb)
+    (!k. inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb)
       (s with vs_inst_idx := k) H th) /\
     run_inst_seq (emitted_insts sa sb) s = Abort Revert_abort t /\
     th.t_mem = tn.t_mem /\ th.t_stor = tn.t_stor /\
@@ -308,7 +308,7 @@ Proof
     (!p. not_fresh_at sa p ==> lookup_var p u = lookup_var p s)` by
     (irule (Q.INST [`a` |-> `offset`, `n` |-> `Lit 32w`, `limit` |-> `len`]
       slice_bounds_run_abort) >> simp[eval_operand_def, dimword_def] >> metis_tac[]) >>
-  `?J un. (!k. inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sm)
+  `?J un. (!k. inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sm)
       (s with vs_inst_idx := k) J un) /\
     (!p. not_fresh_at sa p ==> FLOOKUP J p = FLOOKUP G p /\
       op_taint un (Var p) = op_taint tn (Var p)) /\
@@ -366,7 +366,7 @@ Theorem extract32_tail_bounds_normal_certificate:
   w2n a + w2n b < dimword(:256) /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
   (!i. w2n a + w2n b <= i /\ i < w2n a + w2n b + 32 ==> i NOTIN tn.t_mem) ==>
   ?H th.
-    (!k. inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb)
+    (!k. inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb)
       (s with vs_inst_idx := k) H th) /\
     op_prov H result = NONE /\ op_taint th result = {} /\
     th.t_mem = tn.t_mem /\ th.t_stor = tn.t_stor /\
@@ -386,7 +386,7 @@ Proof
      drule bodyPtrBytestringBuiltinsBoundsTheory.compile_assert_slice_bounds_layout >>
      simp[mk_inst_def,is_terminator_def,is_alloca_op_def]) >>
   `?J un.
-    (!k. inst_seq_ptr D 0 ctx fn PG H th (emitted_insts sm sb)
+    (!k. inst_seq_ptr F D 0 ctx fn PG H th (emitted_insts sm sb)
       (t with vs_inst_idx := k) J un) /\
     result = Var out /\ op_prov J result = NONE /\ op_taint un result = {} /\
     (!p. not_fresh_at sm p ==> FLOOKUP J p = FLOOKUP H p /\
@@ -410,7 +410,7 @@ Theorem extract32_tail_bounds_abort_certificate:
   eval_operand offset s = SOME b /\ eval_operand len s = SOME l /\
   ~(w2n b + 32 <= w2n l) /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
   ?H th t.
-    (!k. inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb)
+    (!k. inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb)
       (s with vs_inst_idx := k) H th) /\
     run_inst_seq (emitted_insts sa sb) s = Abort Revert_abort t /\
     th.t_mem = tn.t_mem /\ th.t_stor = tn.t_stor /\
@@ -442,7 +442,7 @@ Theorem extract32_tail_ready_certificate:
   (!span. 0 < LENGTH bs /\ span <= LENGTH bs ==> ptr_covers G tn data s span) /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
   ?HG th.
-    (!k. inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb)
+    (!k. inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb)
       (s with vs_inst_idx := k) HG th) /\
     (!t. run_inst_seq (emitted_insts sa sb) s = OK t ==>
       op_prov HG result = NONE /\ op_taint th result = {}) /\

@@ -78,7 +78,7 @@ Ancestors
 
 Theorem ld_source_frame_raw_bound:
   o1_src_inv D C vs /\ o1_ctx_shape C /\
-  frame_reachable vs C stk PG G tn fn inst s ==>
+  frame_reachable F vs C stk PG G tn fn inst s ==>
   s.vs_alloca_next < dimword (:256)
 Proof
   strip_tac >> drule_all ld_frame_reachable_raw >>
@@ -90,7 +90,7 @@ QED
 
 Theorem ld_source_frame_no_dalloca:
   o1_src_inv D C vs /\ o1_ctx_shape C /\ ~ctx_has_dalloca C /\
-  frame_reachable vs C stk PG G tn fn inst s ==>
+  frame_reachable F vs C stk PG G tn fn inst s ==>
   inst.inst_opcode <> DALLOCA
 Proof
   strip_tac >>
@@ -485,7 +485,7 @@ End
 Theorem ld_annotated_erasure:
   !vs0 ctx astk k L AP AG tn fn inst s.
   ld_annotated_reachable vs0 ctx astk k L AP AG tn fn inst s ==>
-  ?stk PG G. frame_reachable vs0 ctx stk PG G tn fn inst s /\
+  ?stk PG G. frame_reachable F vs0 ctx stk PG G tn fn inst s /\
     LIST_REL (\af f. f.cf_fn = af.lf_fn /\ f.cf_inst = af.lf_inst /\
                      f.cf_state = af.lf_state /\ f.cf_tvar = af.lf_tvar)
       astk stk
@@ -494,13 +494,15 @@ Proof
   >- (qexistsl_tac [`[]`, `[]`, `FEMPTY`] >> simp[] >>
       irule frame_reachable_entry >> metis_tac[])
   >- (qexistsl_tac [`stk`, `PG`, `step_prov PG G inst s'`] >> simp[] >>
-      irule frame_reachable_next >> metis_tac[])
+      irule (SRULE [] (Q.SPEC `F` frame_reachable_next)) >> metis_tac[])
   >- (qexistsl_tac [`stk`, `PG`, `entry_prov fn s' G`] >> simp[] >>
       irule frame_reachable_block >> metis_tac[])
   >- (qexistsl_tac [`<| cf_fn := fn; cf_inst := inst; cf_state := s;
                        cf_params := PG; cf_prov := G; cf_tvar := tn.t_var |>
                      :: stk`, `MAP (op_prov G) ops`, `FEMPTY`] >>
-      simp[] >> irule frame_reachable_call >> metis_tac[]) >>
+      simp[] >> irule
+        (SIMP_RULE (srw_ss()) [] (Q.SPEC `F` frame_reachable_call)) >>
+      metis_tac[]) >>
   rename1 `LIST_REL _ (f::astk) stk0` >>
   Cases_on `stk0` >> fs[] >> rename1 `LIST_REL _ astk stk` >>
   qexistsl_tac [`stk`, `h.cf_params`,
@@ -609,7 +611,7 @@ QED
 
 Theorem ld_source_annotation:
   !vs0 ctx stk PG G tn fn inst s.
-  frame_reachable vs0 ctx stk PG G tn fn inst s ==>
+  frame_reachable F vs0 ctx stk PG G tn fn inst s ==>
   !D. o1_src_inv D ctx vs0 /\ o1_ctx_shape ctx /\ o1_run_state_ok vs0 /\
     ~ctx_has_dalloca ctx ==>
   ?astk k L AP AG.
@@ -617,7 +619,9 @@ Theorem ld_source_annotation:
     MAP ld_erase_frame astk = stk /\ MAP (OPTION_MAP SND) AP = PG /\
     ld_erase AG = G
 Proof
-  ho_match_mp_tac frame_reachable_ind >> rpt conj_tac
+  ho_match_mp_tac
+    (SIMP_RULE (srw_ss()) [] (Q.SPEC `F` frame_reachable_ind)) >>
+  rpt conj_tac
   >- suspend "entry"
   >- suspend "next"
   >- suspend "block"
@@ -1174,7 +1178,7 @@ Proof
 QED
 
 Theorem ld_source_ownership:
-  frame_reachable vs0 ctx stk PG G tn fn inst s /\
+  frame_reachable F vs0 ctx stk PG G tn fn inst s /\
   o1_src_inv D ctx vs0 /\ o1_ctx_shape ctx /\ o1_run_state_ok vs0 /\
   ~ctx_has_dalloca ctx ==>
   ?astk k L AP AG.

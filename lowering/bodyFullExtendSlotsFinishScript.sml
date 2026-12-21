@@ -17,7 +17,7 @@ Theorem extend_slots_header_restore_path:
   allocas_from lo u /\ allocas_below_fmp u /\
   w2n u.vs_initial_fmp <= w2n old /\ w2n old <= w2n u.vs_fmp ==>
   ?t tf.
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (u,G,tn) [] (OK t,G,tf)) /\
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (u,G,tn) [] (OK t,G,tf)) /\
     t = ((if tr then tstore else sstore) dw lenw u) with
       <|vs_fmp := old; vs_inst_idx := LENGTH sb.cs_current_insts|> /\
     tf = (if tr then tn with t_trans := key_update tn.t_trans dw {}
@@ -37,8 +37,8 @@ Proof
     vs_inst_idx := LENGTH sx.cs_current_insts` >>
   qabbrev_tac `tf = if tr then tn with t_trans := key_update tn.t_trans dw {}
     else tn with t_stor := key_update tn.t_stor dw {}` >>
-  `!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (u,G,tn) [] (OK v,G,tf)` by
-    (qpat_x_assum `!D. gas_origin_ptr_path _ (u,G,tn) [] _` mp_tac >>
+  `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (u,G,tn) [] (OK v,G,tf)` by
+    (qpat_x_assum `!D. gas_origin_ptr_path F _ (u,G,tn) [] _` mp_tac >>
      Cases_on `tr` >> simp[Abbr `v`,Abbr `tf`]) >>
   `sx.cs_current_bb = after_copy.cs_current_bb` by
     (qpat_assum `emit_void _ _ after_copy = _`
@@ -54,7 +54,7 @@ Proof
   qabbrev_tac `t = v with <|vs_fmp := old; vs_inst_idx := LENGTH sb.cs_current_insts|>` >>
   `!D. allocas_below_fmp (v with vs_fmp := old) /\
        sb.cs_current_bb = sx.cs_current_bb /\
-       gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (v,G,tf) [] (OK t,G,tf)` by
+       gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (v,G,tf) [] (OK t,G,tf)` by
     (gen_tac >>
      qpat_x_assum `Abbrev (t = _)` (SUBST1_TAC o REWRITE_RULE[markerTheory.Abbrev_def]) >>
      irule extend_restore_staged_fmp >> asm_rewrite_tac[] >>

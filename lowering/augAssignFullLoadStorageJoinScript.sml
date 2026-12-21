@@ -37,7 +37,7 @@ Theorem augassign_storage_load_joint:
         evaluate_type (get_tenv cx) ty = SOME tv /\ value_has_type tv cur /\
         w = typed_val_to_w256 tv cur /\
         eval_operand old u = SOME (typed_val_to_w256 tv cur)) /\
-      gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG)
+      gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG)
         (s,G,tn) [] (OK u,G1,tn1) /\
       eval_operand (FST r) u = SOME slot /\
       op_taint tn1 old = {} /\ op_prov G1 old = NONE /\

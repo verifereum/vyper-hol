@@ -41,14 +41,14 @@ QED
 
 Theorem fmp_stage_ret_facts:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  frame_reachable F vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
   inst.inst_opcode = RET ==>
   wf_function fn /\ all_reachable fn /\ opaque_use_ok fn /\
   taint_ok fn tn inst s /\
   ?P. ptr_use_static_ok P (fn_pv P fn) inst /\ FDOM G SUBSET fn_pv P fn
 Proof
   strip_tac >>
-  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  `frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
       vs C stk PG G tn fn inst s /\
     ~decode_stop G tn fn s` by
     (irule decodeStopReachTheory.frame_reachable_while_not_decode_stop >>
@@ -133,7 +133,7 @@ QED
 
 Theorem fmp_stage_ret_step:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  frame_reachable F vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
   inst.inst_opcode = RET /\
   fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
   step_inst k C inst s = IntRet ir s1 ==>

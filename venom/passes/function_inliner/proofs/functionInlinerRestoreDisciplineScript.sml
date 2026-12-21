@@ -4573,7 +4573,7 @@ Theorem inl_site_forward_extend_decode_prefix:
     n owner U B HP H f fs a suspended sites dyn /\
   inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\
   wf_function fn /\ fn_inst_wf fn /\ cut_safe_decode_stop G tn fn s /\
-  vs.vs_allocas = FEMPTY /\ ptr_discipline lo C vs /\
+  vs.vs_allocas = FEMPTY /\ ptr_discipline F lo C vs /\
   inl_decode_forward_room sites dyn f a.ia_state /\
   (!v. v IN discarded owner ==> ~retpc_var fn v) /\
   extend_restore_ok fn.fn_blocks opening alloc mids closing restore /\
@@ -4605,7 +4605,7 @@ Theorem inl_reach_extend_decode_cut:
   inl_reach_frame_ghost sites dyn f t.rc_prov t.rc_taint.t_var /\
   inl_reach_zero_offsets f t.rc_prov t.rc_state /\
   inl_decode_paired_room f t.rc_prov /\
-  vs.vs_allocas = FEMPTY /\ ptr_discipline lo C vs /\
+  vs.vs_allocas = FEMPTY /\ ptr_discipline F lo C vs /\
   wf_function fn /\ fn_inst_wf fn /\ cut_safe_decode_stop G tn fn s /\
   (!v. v IN discarded owner ==> ~retpc_var fn v) /\
   extend_restore_ok fn.fn_blocks opening alloc mids closing restore /\

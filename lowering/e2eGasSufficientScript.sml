@@ -411,7 +411,7 @@ Theorem call_gas_raw_variant_facts:
           (call_external (SOME vs.vs_outcomes) obs am
              (tx with <| function_name := f; args := vals |>)))) ==>
     raw_unit_memory_ok unit.cu_context vi /\
-    ptr_discipline 0 unit.cu_context vi /\
+    ptr_discipline F 0 unit.cu_context vi /\
     mem_inv dload_offset_ok unit.cu_context vi /\
     mem_inv dload_headroom_ok unit.cu_context vi /\
     mem_inv (\ctx fn inst s. inst_dload_in_section inst s /\
@@ -511,7 +511,7 @@ Proof
      qpat_assum `ctx_has_dalloca unit.cu_context ==> _ <= w2n fmp /\ w2n fmp < 2 ** 254`
        (ACCEPT_TAC o ONCE_REWRITE_RULE [arithmeticTheory.ADD_COMM] o
         CONJUNCT1 o UNDISCH)) >>
-  `raw_unit_memory_ok unit.cu_context vi /\ ptr_discipline 0 unit.cu_context vi` by
+  `raw_unit_memory_ok unit.cu_context vi /\ ptr_discipline F 0 unit.cu_context vi` by
     (mp_tac (Q.INST [`rp` |-> `rpolicy`, `vs` |-> `vi`, `tx` |-> `td`,
           `fn` |-> `func`,
           `D` |-> `cx_dead (H : (bool # bytes32 # type_value) list # num list)
@@ -1328,8 +1328,8 @@ Proof
   `w2n vs.vs_initial_fmp <= w2n fmp` by fs[fmp_variant_room_def] >>
   `!vi. raw_variant fmp vi vs ==>
       raw_unit_memory_ok unit.cu_context vi /\
-      ptr_discipline 0 unit.cu_context vi /\
-      taint_within D unit.cu_context vi /\
+      ptr_discipline F 0 unit.cu_context vi /\
+      taint_within F D unit.cu_context vi /\
       mem_inv dload_offset_ok unit.cu_context vi /\
       mem_inv dload_headroom_ok unit.cu_context vi /\
       mem_inv (\ctx fn inst s. inst_dload_in_section inst s /\
@@ -1543,8 +1543,8 @@ Theorem deploy_gas_raw_variant_facts:
     ==>
       ?(H : (bool # bytes32 # type_value) list # num list) obs efuel.
         raw_unit_memory_ok dunit.cu_context vi /\
-        ptr_discipline (imm_len tops) dunit.cu_context vi /\
-        taint_within (deploy_dead H tops runtime_bc am tx) dunit.cu_context vi /\
+        ptr_discipline F (imm_len tops) dunit.cu_context vi /\
+        taint_within F (deploy_dead H tops runtime_bc am tx) dunit.cu_context vi /\
         mem_inv dload_offset_ok dunit.cu_context vi /\
         mem_inv dload_headroom_ok dunit.cu_context vi /\
         mem_inv (\c f inst s. inst_dload_in_section inst s /\
@@ -1590,7 +1590,7 @@ Proof
   strip_tac >>
   rename1 `deploy_venom_result_rel _ _ _ _ _ (run_context vf _ vi)` >>
   `?(H : (bool # bytes32 # type_value) list # num list).
-      (!fuel. ptr_safe_blocks (deploy_dead H tops runtime_bc am tx)
+      (!fuel. ptr_safe_blocks F (deploy_dead H tops runtime_bc am tx)
          (imm_len tops) fuel dunit.cu_context func [] FEMPTY entry_taint
          (vi with <|vs_prev_bb := NONE; vs_current_bb := "__deploy"; vs_inst_idx := 0|>)) /\
       deploy_venom_result_rel H tops runtime_bc tx
@@ -1601,8 +1601,8 @@ Proof
      conj_tac >> first_assum ACCEPT_TAC) >>
   `w2n vi.vs_initial_fmp <= w2n vi.vs_fmp` by simp[] >>
   `raw_unit_memory_ok dunit.cu_context vi /\
-   ptr_discipline (imm_len tops) dunit.cu_context vi /\
-   taint_within (deploy_dead
+   ptr_discipline F (imm_len tops) dunit.cu_context vi /\
+   taint_within F (deploy_dead
      (H : (bool # bytes32 # type_value) list # num list) tops runtime_bc am tx)
      dunit.cu_context vi /\
    mem_inv dload_offset_ok dunit.cu_context vi /\
@@ -1647,8 +1647,8 @@ Theorem deploy_gas_optimized_result:
     (!vi. raw_variant fmp vi vs ==>
       ?(H : (bool # bytes32 # type_value) list # num list) obs efuel.
         raw_unit_memory_ok dunit.cu_context vi /\
-        ptr_discipline (imm_len tops) dunit.cu_context vi /\
-        taint_within (deploy_dead H tops runtime_bc am tx) dunit.cu_context vi /\
+        ptr_discipline F (imm_len tops) dunit.cu_context vi /\
+        taint_within F (deploy_dead H tops runtime_bc am tx) dunit.cu_context vi /\
         mem_inv dload_offset_ok dunit.cu_context vi /\
         mem_inv dload_headroom_ok dunit.cu_context vi /\
         deploy_venom_result_rel H tops runtime_bc tx
@@ -2162,8 +2162,8 @@ Theorem deploy_excuse_gas_bounded_output:
       fmp_variant_room (SOME fmp) dout.po_unit.cu_context vs /\
       (!vi. raw_variant fmp vi vs ==>
         raw_unit_memory_ok dunit.cu_context vi /\
-        ptr_discipline lo dunit.cu_context vi /\
-        taint_within D dunit.cu_context vi /\
+        ptr_discipline F lo dunit.cu_context vi /\
+        taint_within F D dunit.cu_context vi /\
         mem_inv dload_offset_ok dunit.cu_context vi /\
         mem_inv dload_headroom_ok dunit.cu_context vi /\
         mem_inv (\ctx fn inst s. inst_dload_in_section inst s /\
@@ -2396,8 +2396,8 @@ Proof
   `!vi. raw_variant fmp vi vs ==>
       ?(H : (bool # bytes32 # type_value) list # num list) obs efuel.
         raw_unit_memory_ok dunit.cu_context vi /\
-        ptr_discipline (imm_len tops) dunit.cu_context vi /\
-        taint_within (deploy_dead H tops runtime_bc am tx) dunit.cu_context vi /\
+        ptr_discipline F (imm_len tops) dunit.cu_context vi /\
+        taint_within F (deploy_dead H tops runtime_bc am tx) dunit.cu_context vi /\
         mem_inv dload_offset_ok dunit.cu_context vi /\
         mem_inv dload_headroom_ok dunit.cu_context vi /\
         mem_inv (\c f inst s. inst_dload_in_section inst s /\

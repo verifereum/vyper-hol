@@ -112,7 +112,7 @@ Proof
 QED
 
 Theorem fmp_source_erased_reachable:
-  EVERY wf_function C.ctx_functions /\ frame_reachable vs C stk PG G tn fn i s ==>
+  EVERY wf_function C.ctx_functions /\ frame_reachable F vs C stk PG G tn fn i s ==>
   MEM s.vs_current_bb (cfg_analyze (strip_dalloca_restores fn)).cfg_dfs_pre
 Proof
   strip_tac >> drule_all frame_reachable_cfg_histories >> strip_tac >>

@@ -51,7 +51,7 @@ local
       val (sync, remaining) = dest_conj checks
       val (_, [_, _, C, vs0, stk, PG, G, tn, fn0, inst, s, _, _, _, _]) =
         strip_comb sync
-      val stopped = ``frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+      val stopped = ``frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
         ^vs0 ^C ^stk ^PG ^G ^tn ^fn0 ^inst ^s``
     in
       list_mk_abs (args, list_mk_exists (witnesses,
@@ -87,7 +87,7 @@ val ld_probe_terminal = ``\lo P C C' vs0 stk fn cs fs f0 A0 Sigma names rt u.
 val ld_probe_ambient = ``\lo C C' vs0 Sigma names fn fn'.
   o1_ctx_shape C /\ o1_run_state_ok vs0 /\
   reserved_intervals_wf C.ctx_global_reserved /\ fixed_region_reserved lo C /\
-  ptr_discipline lo C vs0 /\ fmp_free_ctx C /\
+  ptr_discipline F lo C vs0 /\ fmp_free_ctx C /\
   mem_inv raw_mem_ok C vs0 /\ mem_inv dload_offset_ok C vs0 /\
   mem_inv dload_headroom_ok C vs0 /\ callee_first names C.ctx_functions /\
   (!f. MEM f C.ctx_functions ==>
@@ -104,7 +104,7 @@ val ld_probe_ambient_static = ``\lo C C' vs0 Sigma names fn fn'.
   (o1_initial_state_ok vs0 /\ vs0.vs_fmp = vs0.vs_initial_fmp /\
    code_layout_valid vs0) /\
   reserved_intervals_wf C.ctx_global_reserved /\ fixed_region_reserved lo C /\
-  ptr_discipline lo C vs0 /\ fmp_free_ctx C /\
+  ptr_discipline F lo C vs0 /\ fmp_free_ctx C /\
   mem_inv raw_mem_ok C vs0 /\ mem_inv dload_offset_ok C vs0 /\
   mem_inv dload_headroom_ok C vs0 /\ callee_first names C.ctx_functions /\
   (!f. MEM f C.ctx_functions ==>

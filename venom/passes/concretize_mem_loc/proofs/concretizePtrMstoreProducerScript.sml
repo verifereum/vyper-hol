@@ -26,7 +26,7 @@ Theorem ptr_mstore_transcript_successor_static:
   o1_ctx_shape C /\ (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs) /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   mem_inv raw_mem_ok C vs /\
-  fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
+  fixed_region_reserved lo C /\ ptr_discipline F lo C vs /\
   EVERY ssa_form C.ctx_functions /\
   ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
   EVERY all_reachable C.ctx_functions /\
@@ -43,7 +43,7 @@ Proof
   drule ptr_paired_prefix_transcript >> strip_tac >>
   drule ptr_structural_transcript_erasure >> strip_tac >>
   drule ptr_structural_trace_ownership >> strip_tac >>
-  `frame_reachable vs C a.po_stack a.po_params a.po_prov a.po_taint
+  `frame_reachable F vs C a.po_stack a.po_params a.po_prov a.po_taint
     a.po_fn a.po_inst a.po_state` by
     (drule ptr_gap_ownership_history >> strip_tac >>
      drule ptr_chrono_history_reachable >> simp[ptr_observation_reachable_def]) >>
@@ -52,7 +52,7 @@ Proof
   `inst_wf a.po_inst` by
     (gvs[o1_ctx_shape_def, o1_fn_shape_def, EVERY_MEM, wf_function_def] >>
      `MEM a.po_inst (fn_insts a.po_fn)` by
-       (qpat_x_assum `frame_reachable _ _ _ _ _ _ _ _ _` mp_tac >>
+       (qpat_x_assum `frame_reachable F _ _ _ _ _ _ _ _ _` mp_tac >>
         simp[Once frame_reachable_cases] >> rpt strip_tac >>
         gvs[active_inst_def, fn_insts_MEM] >> metis_tac[lookup_block_MEM, MEM_EL]) >>
      fs[fn_inst_wf_def, EVERY_MEM, fn_insts_MEM] >> metis_tac[]) >>
@@ -106,7 +106,7 @@ QED
 
 Resume ptr_mstore_transcript_successor_static[source_cursor]:
   `active_inst a.po_fn a.po_inst a.po_state` by
-    (qpat_x_assum `frame_reachable _ _ _ _ _ _ _ _ _` mp_tac >>
+    (qpat_x_assum `frame_reachable F _ _ _ _ _ _ _ _ _` mp_tac >>
      simp[Once frame_reachable_cases] >> metis_tac[]) >>
   qpat_x_assum `active_inst a.po_fn a.po_inst a.po_state` mp_tac >>
   simp[active_inst_def] >> strip_tac >>
@@ -125,7 +125,7 @@ Resume ptr_mstore_transcript_successor_static[tagged_step]:
   `ptr_tagged_step (HD tokens) PT TG a.po_inst post = TG` by
     simp[ptr_tagged_step_def, step_prov_def, set_prov_def, DRESTRICT_UNIV] >>
   `active_inst a.po_fn a.po_inst a.po_state` by
-    (qpat_x_assum `frame_reachable _ _ _ _ _ _ _ _ _` mp_tac >>
+    (qpat_x_assum `frame_reachable F _ _ _ _ _ _ _ _ _` mp_tac >>
      simp[Once frame_reachable_cases] >> metis_tac[]) >>
   `~is_terminator a.po_inst.inst_opcode /\ a.po_inst.inst_opcode <> INVOKE` by
     simp[is_terminator_def] >>
@@ -146,7 +146,7 @@ Theorem ptr_mstore_transcript_successor:
   o1_ctx_shape C /\ o1_run_state_ok vs /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   mem_inv raw_mem_ok C vs /\
-  fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
+  fixed_region_reserved lo C /\ ptr_discipline F lo C vs /\
   EVERY ssa_form C.ctx_functions /\
   ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
   EVERY all_reachable C.ctx_functions /\
@@ -171,7 +171,7 @@ Theorem ptr_mstore_write_producer_static:
   o1_ctx_shape C /\ (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs) /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   mem_inv raw_mem_ok C vs /\
-  fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
+  fixed_region_reserved lo C /\ ptr_discipline F lo C vs /\
   EVERY ssa_form C.ctx_functions /\
   ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
   EVERY all_reachable C.ctx_functions /\
@@ -192,7 +192,7 @@ Proof
   drule ptr_paired_prefix_transcript >> strip_tac >>
   drule ptr_structural_transcript_erasure >> strip_tac >>
   drule ptr_structural_trace_ownership >> strip_tac >>
-  `frame_reachable vs C a.po_stack a.po_params a.po_prov a.po_taint
+  `frame_reachable F vs C a.po_stack a.po_params a.po_prov a.po_taint
     a.po_fn a.po_inst a.po_state` by
     (drule ptr_gap_ownership_history >> strip_tac >>
      drule ptr_chrono_history_reachable >> simp[ptr_observation_reachable_def]) >>
@@ -205,7 +205,7 @@ QED
 
 Resume ptr_mstore_write_producer_static[nonrevert]:
   `active_inst a.po_fn a.po_inst a.po_state` by
-    (qpat_x_assum `frame_reachable _ _ _ _ _ _ _ _ _` mp_tac >>
+    (qpat_x_assum `frame_reachable F _ _ _ _ _ _ _ _ _` mp_tac >>
      simp[Once frame_reachable_cases] >> metis_tac[]) >>
   `ALL_DISTINCT (fn_labels a.po_fn)` by
     (fs[o1_ctx_shape_def, o1_fn_shape_def, wf_function_def, EVERY_MEM] >>
@@ -226,7 +226,7 @@ Resume ptr_mstore_write_producer_static[certificate]:
     (irule decodeStopReachTheory.frame_reachable_nonwindow_ptr_state_ok >>
      simp[decodeAbortDefsTheory.pure_decode_opcode_def,
           decodeAbortDefsTheory.operand_only_opcode_def] >>
-     qpat_assum `frame_reachable _ _ _ _ _ _ _ _ _`
+     qpat_assum `frame_reachable F _ _ _ _ _ _ _ _ _`
        (mp_tac o ONCE_REWRITE_RULE [frame_reachable_cases]) >>
      metis_tac[]) >>
   `opaque_use_ok a.po_fn /\ MEM a.po_inst (fn_insts a.po_fn)` by
@@ -265,7 +265,7 @@ Resume ptr_mstore_write_producer_static[shape]:
   conj_tac
   >- (fs[o1_ctx_shape_def, o1_fn_shape_def, fn_shape_ok_def, EVERY_MEM] >>
       metis_tac[]) >>
-  qpat_x_assum `frame_reachable _ _ _ _ _ _ _ _ _` mp_tac >>
+  qpat_x_assum `frame_reachable F _ _ _ _ _ _ _ _ _` mp_tac >>
   simp[Once frame_reachable_cases] >> rpt strip_tac >>
   gvs[active_inst_def, fn_insts_MEM] >> metis_tac[lookup_block_MEM, MEM_EL]
 QED
@@ -464,7 +464,7 @@ Theorem ptr_mstore_write_producer:
   o1_ctx_shape C /\ o1_run_state_ok vs /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   mem_inv raw_mem_ok C vs /\
-  fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
+  fixed_region_reserved lo C /\ ptr_discipline F lo C vs /\
   EVERY ssa_form C.ctx_functions /\
   ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
   EVERY all_reachable C.ctx_functions /\
@@ -492,7 +492,7 @@ Theorem ptr_paired_prefix_mstore_static:
   o1_ctx_shape C /\ (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs) /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   mem_inv raw_mem_ok C vs /\
-  fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
+  fixed_region_reserved lo C /\ ptr_discipline F lo C vs /\
   EVERY ssa_form C.ctx_functions /\
   ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
   EVERY all_reachable C.ctx_functions /\
@@ -535,14 +535,14 @@ Proof
      first_x_assum (qspec_then `at.po_state.vs_inst_idx` mp_tac) >> simp[] >>
      strip_tac >> gvs[concretize_inst_with_positions_def]) >>
   `a.po_inst.inst_outputs = [] /\ ALL_DISTINCT (fn_labels a.po_fn)` by
-    (`frame_reachable vs C a.po_stack a.po_params a.po_prov a.po_taint
+    (`frame_reachable F vs C a.po_stack a.po_params a.po_prov a.po_taint
         a.po_fn a.po_inst a.po_state` by
        (qpat_x_assum `ptr_chrono_history vs C' ht at` kall_tac >>
         drule ptr_chrono_history_reachable >>
         simp[ptr_observation_reachable_def]) >>
      `MEM a.po_fn C.ctx_functions` by (drule_all ptr_frame_sizes_static >> simp[]) >>
      `MEM a.po_inst (fn_insts a.po_fn)` by
-       (qpat_x_assum `frame_reachable _ _ _ _ _ _ _ _ _` mp_tac >>
+       (qpat_x_assum `frame_reachable F _ _ _ _ _ _ _ _ _` mp_tac >>
         simp[Once frame_reachable_cases] >> rpt strip_tac >>
         gvs[active_inst_def, fn_insts_MEM] >> metis_tac[lookup_block_MEM, MEM_EL]) >>
      `inst_wf a.po_inst` by
@@ -556,7 +556,7 @@ Proof
   `!i. MEM i (fn_insts a.po_fn) /\ i.inst_opcode = ALLOCA ==>
        ?p. FLOOKUP (lp a.po_fn) (Allocation i.inst_id) = SOME p` by
     (rpt strip_tac >>
-     `frame_reachable vs C a.po_stack a.po_params a.po_prov a.po_taint
+     `frame_reachable F vs C a.po_stack a.po_params a.po_prov a.po_taint
         a.po_fn a.po_inst a.po_state` by
        (qpat_x_assum `ptr_chrono_history vs C' ht at` kall_tac >>
         drule ptr_chrono_history_reachable >> simp[ptr_observation_reachable_def]) >>
@@ -706,7 +706,7 @@ Theorem ptr_paired_prefix_mstore:
   o1_ctx_shape C /\ o1_run_state_ok vs /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   mem_inv raw_mem_ok C vs /\
-  fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
+  fixed_region_reserved lo C /\ ptr_discipline F lo C vs /\
   EVERY ssa_form C.ctx_functions /\
   ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
   EVERY all_reachable C.ctx_functions /\

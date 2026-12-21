@@ -43,7 +43,7 @@ Theorem emit_scalar_builtin_run:
     [STRING #"%" (toString sa.cs_next_var)]) s =
       OK (update_var (STRING #"%" (toString sa.cs_next_var)) w s) ==>
   ?G' tn' t.
-    gas_path_ptr D 0 ctx fn PG G tn s (if opc = GAS then 1 else 0) G' tn' (OK t) /\
+    gas_path_ptr F D 0 ctx fn PG G tn s (if opc = GAS then 1 else 0) G' tn' (OK t) /\
     ghost_inv H d cenv cx es G' tn' t /\
     ghost_kept cenv es0 sa G0 tn0 s0 G' tn' /\
     op_taint tn' op = {} /\
@@ -76,7 +76,7 @@ Proof
   `sb.cs_current_bb = sa.cs_current_bb` by
     gvs[emit_op_def, comp_bind_def, fresh_var_def, fresh_id_def,
         comp_ignore_bind_def, comp_return_def, emit_def] >>
-  qpat_assum `gas_path_ptr _ _ _ _ _ _ _ _ _ _ _ _` (irule_at Any) >>
+  qpat_assum `gas_path_ptr F _ _ _ _ _ _ _ _ _ _ _ _` (irule_at Any) >>
   simp[stmt_state_rel_inst_idx, update_var_def, eval_operand_def,
        lookup_var_def, FLOOKUP_UPDATE] >>
   conj_tac
@@ -108,7 +108,7 @@ Theorem emit_scalar_builtin_run_horizons:
     [STRING #"%" (toString sa.cs_next_var)]) s =
       OK (update_var (STRING #"%" (toString sa.cs_next_var)) w s) ==>
   ?G' tn' t. !H. valid_horizon cx st0 H es.storage_trace ==>
-    gas_path_ptr (D H) 0 ctx fn PG G tn s (if opc = GAS then 1 else 0) G' tn' (OK t) /\
+    gas_path_ptr F (D H) 0 ctx fn PG G tn s (if opc = GAS then 1 else 0) G' tn' (OK t) /\
     ghost_inv H d cenv cx es G' tn' t /\
     ghost_kept cenv es0 sa G0 tn0 s0 G' tn' /\
     op_taint tn' op = {} /\
@@ -153,7 +153,7 @@ Proof
   `sb.cs_current_bb = sa.cs_current_bb` by
     gvs[emit_op_def, comp_bind_def, fresh_var_def, fresh_id_def,
         comp_ignore_bind_def, comp_return_def, emit_def] >>
-  qpat_assum `gas_path_ptr _ _ _ _ _ _ _ _ _ _ _ _` (irule_at Any) >>
+  qpat_assum `gas_path_ptr F _ _ _ _ _ _ _ _ _ _ _ _` (irule_at Any) >>
   simp[stmt_state_rel_inst_idx, update_var_def, eval_operand_def,
        lookup_var_def, FLOOKUP_UPDATE] >>
   conj_tac
@@ -180,7 +180,7 @@ Theorem env_builtin_counted_run:
   ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\
   s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
   ?G' tn' t. !H. valid_horizon cx st0 H es.storage_trace ==>
-    gas_path_ptr (D H) 0 ctx fn PG G tn s 0 G' tn' (OK t) /\
+    gas_path_ptr F (D H) 0 ctx fn PG G tn s 0 G' tn' (OK t) /\
     ghost_inv H d cenv cx es G' tn' t /\
     ghost_kept cenv es0 sa G0 tn0 s0 G' tn' /\
     op_taint tn' op = {} /\ op_prov G' op = NONE /\
@@ -235,7 +235,7 @@ Theorem env_builtin_counted_post:
   ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\
   s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
   ?G' tn' t. !H. valid_horizon cx st0 H es.storage_trace ==>
-    gas_path_ptr (D H) 0 ctx fn PG G tn s 0 G' tn' (OK t) /\
+    gas_path_ptr F (D H) 0 ctx fn PG G tn s 0 G' tn' (OK t) /\
     expr_post H ctx fn cenv cx (Builtin (env_item_type item) (Env item) [])
       es sa sb s (es with gas_obs := []) v op t /\
     t.vs_current_bb = sb.cs_current_bb /\
@@ -251,7 +251,7 @@ Proof
     (SPEC_ALL env_builtin_counted_run)) >>
   (impl_tac >- (simp[] >> metis_tac[])) >> strip_tac >>
   qexistsl_tac [`G'`,`tn'`,`t`] >> qx_gen_tac `Hpost` >> strip_tac >>
-  qpat_x_assum `!Hpost. valid_horizon cx st0 Hpost es.storage_trace ==> gas_path_ptr _ _ _ _ _ _ _ _ _ _ _ _ /\ _`
+  qpat_x_assum `!Hpost. valid_horizon cx st0 Hpost es.storage_trace ==> gas_path_ptr F _ _ _ _ _ _ _ _ _ _ _ _ /\ _`
     (qspec_then `Hpost` mp_tac) >> simp[] >> strip_tac >>
   `storage_well_formed_on cx es (FST Hpost)` by metis_tac[] >>
   `!b. get_storage cx (es with gas_obs := []) b = get_storage cx es b` by
@@ -330,7 +330,7 @@ Theorem calldata_counted_post:
   ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\
   s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
   ?G' tn' t. !H. valid_horizon cx st0 H es.storage_trace ==>
-    gas_path_ptr (D H) 0 ctx fn PG G tn s 0 G' tn' (OK t) /\
+    gas_path_ptr F (D H) 0 ctx fn PG G tn s 0 G' tn' (OK t) /\
     expr_post H ctx fn cenv cx (Builtin (BaseT (UintT 256)) CalldataLen [])
       es sa sb s (es with gas_obs := []) (IntV &LENGTH cx.txn.calldata) op t /\
     t.vs_current_bb = sb.cs_current_bb /\
@@ -359,7 +359,7 @@ Proof
       (qx_choose_then `outState` assume_tac)))) >>
   qexistsl_tac [`outG`,`outTn`,`outState`] >>
   qx_gen_tac `Hpost` >> strip_tac >>
-  qpat_x_assum `!Hpost. valid_horizon cx st0 Hpost es.storage_trace ==> gas_path_ptr _ _ _ _ _ _ _ _ _ _ _ _ /\ _`
+  qpat_x_assum `!Hpost. valid_horizon cx st0 Hpost es.storage_trace ==> gas_path_ptr F _ _ _ _ _ _ _ _ _ _ _ _ /\ _`
     (qspec_then `Hpost` mp_tac) >> simp[] >> strip_tac >>
   `storage_well_formed_on cx es (FST Hpost)` by metis_tac[] >>
   `!b. get_storage cx (es with gas_obs := []) b = get_storage cx es b` by

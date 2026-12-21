@@ -12,7 +12,7 @@ Ancestors
    allocation expansion or rewritten call protocol instruction. *)
 Theorem fmp_external_point_origin[local]:
   fmp_stage_ctx rp D C CT vs vt fmp eom /\
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  frame_reachable F vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
   fmp_stage_rel D CT sm (w2n vt.vs_initial_fmp) (w2n fmp) eom restored
     stk PG G tn fn s lo t ts /\
   inst.inst_opcode <> SETFMP /\
@@ -37,7 +37,7 @@ Theorem request_cut_fmp_cursor:
   MEM i.inst_opcode [CALL;STATICCALL;DELEGATECALL;CREATE;CREATE2] /\
   fmp_cov D C CT vs vt fmp eom stk' fn' t ==>
   ?stk PG G tn fn s sm lo ts restored.
-    frame_reachable vs C stk PG G tn fn i s /\ active_inst fn i s /\
+    frame_reachable F vs C stk PG G tn fn i s /\ active_inst fn i s /\
     ~in_revert_forward fn s /\
     fmp_stage_rel D CT sm (w2n vt.vs_initial_fmp) (w2n fmp) eom restored
       stk PG G tn fn s lo t ts /\

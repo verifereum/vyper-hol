@@ -44,7 +44,7 @@ fun use_ifexp_child child =
   qpat_assum child (strip_assume_tac o ONCE_REWRITE_RULE
     [bodyFullPredsModsTheory.body_expr_full_ok_mods_def]) >>
   qpat_x_assum `!DF lo d PG src tops ctx shadow_ctx func shadow_func cenv env ty es.
-      _ ==> expr_sim_full_mods _ _ _ _ _ _ /\ expr_vv_sim_full_mods _ _ _ _ _ _`
+      _ ==> expr_sim_full_mods F _ _ _ _ _ _ /\ expr_vv_sim_full_mods F _ _ _ _ _ _`
     (mp_tac o SIMP_RULE bool_ss [IMP_CONJ_THM, FORALL_AND_THM]) >>
   strip_tac >> first_x_assum irule >> metis_tac[];
 
@@ -183,11 +183,11 @@ Theorem ifexp_expr_full_ok_from_root[local]:
     (!tvt. evaluate_type (get_tenv cx) t = SOME tvt /\ ~is_word_type t ==>
       type_memory_size tvt < 2 ** 64) /\
     evaluate_type (get_tenv cx) t = SOME rty /\
-    expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx (BaseT BoolT) c es /\
+    expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx (BaseT BoolT) c es /\
     (!gs v es1.
       bind (eval_expr cx c) (read_result cx) (es with gas_obs := gs) = (INL v,es1) ==>
-      expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx ty a es1 /\
-      expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx ty b es1 /\
+      expr_vv_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx ty a es1 /\
+      expr_vv_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx ty b es1 /\
       (!e gs' raw ee. (e = a \/ e = b) /\
         eval_expr cx e (es1 with gas_obs := gs') = (INL raw,ee) ==>
         eval_result_typed (env,cx,ee) raw (Type (expr_type e)) /\
@@ -200,7 +200,7 @@ Theorem ifexp_expr_full_ok_from_root[local]:
         value_has_type rty v' /\
         !ptv. evaluate_type (get_tenv cx) (post_value_type cenv e) = SOME ptv ==>
           value_has_type ptv v') ==>
-    expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx ty (IfExp t c a b) es) ==>
+    expr_vv_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx ty (IfExp t c a b) es) ==>
   !cx v5 e1 e2 e3.
     (!s'' tv t. eval_expr cx e1 s'' = (INL tv,t) ==> body_expr_full_ok_mods mods exps cx e2) /\
     (!s'' tv t. eval_expr cx e1 s'' = (INL tv,t) ==> body_expr_full_ok_mods mods exps cx e3) /\
@@ -334,7 +334,7 @@ Proof
        `vv` |-> `av`] opcode_every_ifexp_arm) >>
      simp[loweringShapeDefsTheory.added_insts_def,state_inst_suffix_def,listTheory.DROP_LENGTH_NIL]) >>
   `ghost_sites_placed ctx Gz z'` by
-    (qpat_assum `!H. valid_horizon _ _ H ee.storage_trace ==> gas_origin_ptr_path _ _ _ _ /\ _`
+    (qpat_assum `!H. valid_horizon _ _ H ee.storage_trace ==> gas_origin_ptr_path F _ _ _ _ /\ _`
        (drule_then (fn facts =>
           qpat_assum `contract_inv mods exps ctx cenv cx` (fn inv =>
             qpat_assum `cs_extends sm sb`

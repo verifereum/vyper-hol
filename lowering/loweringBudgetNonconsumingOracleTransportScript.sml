@@ -187,8 +187,8 @@ QED
 
 Theorem ghost_step_outcomes_update:
   ~MEM inst.inst_opcode [CALL; STATICCALL; DELEGATECALL; CREATE; CREATE2; INVOKE] ==>
-  ghost_step fuel ctx PG G tn inst (s with vs_outcomes := os) =
-    ghost_step fuel ctx PG G tn inst s
+  ghost_step F fuel ctx PG G tn inst (s with vs_outcomes := os) =
+    ghost_step F fuel ctx PG G tn inst s
 Proof
   strip_tac >> simp[ghost_step_def, step_inst_outcomes_update] >>
   Cases_on `step_inst fuel ctx inst s` >>
@@ -249,21 +249,24 @@ QED
 Theorem ptr_safe_outcomes_update:
   (!D lo fuel ctx fn PG G tn inst s os.
     ~MEM inst.inst_opcode [CALL; STATICCALL; DELEGATECALL; CREATE; CREATE2; INVOKE] ==>
-    ptr_safe_step D lo fuel ctx fn PG G tn inst (s with vs_outcomes := os) =
-      ptr_safe_step D lo fuel ctx fn PG G tn inst s) /\
+    ptr_safe_step F D lo fuel ctx fn PG G tn inst (s with vs_outcomes := os) =
+      ptr_safe_step F D lo fuel ctx fn PG G tn inst s) /\
   (!D lo fuel ctx fn PG G tn bb s.
     EVERY (\inst. ~MEM inst.inst_opcode
       [CALL; STATICCALL; DELEGATECALL; CREATE; CREATE2; INVOKE]) (fn_insts fn) /\
     EVERY (\inst. ~MEM inst.inst_opcode
       [CALL; STATICCALL; DELEGATECALL; CREATE; CREATE2; INVOKE]) bb.bb_instructions ==>
-    !os. ptr_safe_block D lo fuel ctx fn PG G tn bb (s with vs_outcomes := os) =
-      ptr_safe_block D lo fuel ctx fn PG G tn bb s) /\
+    !os. ptr_safe_block F D lo fuel ctx fn PG G tn bb (s with vs_outcomes := os) =
+      ptr_safe_block F D lo fuel ctx fn PG G tn bb s) /\
   (!D lo fuel ctx fn PG G tn s.
     EVERY (\inst. ~MEM inst.inst_opcode
       [CALL; STATICCALL; DELEGATECALL; CREATE; CREATE2; INVOKE]) (fn_insts fn) ==>
-    !os. ptr_safe_blocks D lo fuel ctx fn PG G tn (s with vs_outcomes := os) =
-      ptr_safe_blocks D lo fuel ctx fn PG G tn s)
+    !os. ptr_safe_blocks F D lo fuel ctx fn PG G tn (s with vs_outcomes := os) =
+      ptr_safe_blocks F D lo fuel ctx fn PG G tn s)
 Proof
+  qabbrev_tac `retaint = F` >>
+  qpat_x_assum `Abbrev (retaint = F)` kall_tac >>
+  qspec_tac (`retaint`, `retaint`) >> CONV_TAC (TOP_DEPTH_CONV FORALL_AND_CONV) >>
   ho_match_mp_tac ptr_safe_defs_ind >> rpt conj_tac
   >- (rpt gen_tac >> strip_tac >>
       simp[ptr_safe_step_def, ptr_inst_ok_outcomes_update])
@@ -274,9 +277,13 @@ Proof
       `~MEM inst.inst_opcode
         [CALL; STATICCALL; DELEGATECALL; CREATE; CREATE2; INVOKE]` by
         (drule_all EVERY_get_instruction >> simp[]) >>
-      simp[ptr_inst_ok_outcomes_update, step_inst_outcomes_update, ghost_step_outcomes_update] >>
+      Cases_on `lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+                decode_stop G tn fn s` >>
+      gvs[ptr_inst_ok_outcomes_update, step_inst_outcomes_update] >>
       Cases_on `step_inst fuel ctx inst s` >>
-      simp[dftCommutationTheory.map_result_state_def] >>
+      gvs[ghost_step_def, step_inst_outcomes_update,
+          dftCommutationTheory.map_result_state_def,
+          step_prov_outcomes_update, mode_step_taint_noncall_outcomes_update] >>
       Cases_on `is_terminator inst.inst_opcode` >> simp[]
       >>~- ([`OK s1`], Cases_on `s1.vs_halted` >>
         gvs[venom_state_fupdcanon, entry_prov_outcomes_update,
@@ -377,8 +384,8 @@ Theorem gas_path_ptr_edge_outcomes_update_at[local]:
   (!bb i. lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
     get_instruction bb s.vs_inst_idx = SOME i ==> ~MEM i.inst_opcode
       [CALL; STATICCALL; DELEGATECALL; CREATE; CREATE2; INVOKE]) /\
-  gas_path_ptr_edge D lo ctx fn PG G tn s n G' tn' r ==>
-  gas_path_ptr_edge D lo ctx fn PG G tn (s with vs_outcomes := os) n G' tn'
+  gas_path_ptr_edge F D lo ctx fn PG G tn s n G' tn' r ==>
+  gas_path_ptr_edge F D lo ctx fn PG G tn (s with vs_outcomes := os) n G' tn'
     (map_result_state (\t. t with vs_outcomes := os) r)
 Proof
   rewrite_tac[gas_path_ptr_edge_def] >> strip_tac >>
@@ -391,7 +398,7 @@ Proof
     map_result_state (\t. t with vs_outcomes := os) mid` by
     simp[step_inst_outcomes_update] >>
   `ins.inst_opcode <> INVOKE` by fs[MEM] >>
-  `ptr_safe_step D lo fl ctx fn PG G tn ins (s with vs_outcomes := os)` by
+  `ptr_safe_step F D lo fl ctx fn PG G tn ins (s with vs_outcomes := os)` by
     simp[cj 1 ptr_safe_outcomes_update] >>
   `gas_count_step fl ctx ins (s with vs_outcomes := os) =
     gas_count_step fl ctx ins s` by
@@ -409,8 +416,8 @@ QED
 Theorem gas_path_ptr_edge_outcomes_update:
   EVERY (\i. ~MEM i.inst_opcode
     [CALL; STATICCALL; DELEGATECALL; CREATE; CREATE2; INVOKE]) (fn_insts fn) /\
-  gas_path_ptr_edge D lo ctx fn PG G tn s n G' tn' r ==>
-  gas_path_ptr_edge D lo ctx fn PG G tn (s with vs_outcomes := os) n G' tn'
+  gas_path_ptr_edge F D lo ctx fn PG G tn s n G' tn' r ==>
+  gas_path_ptr_edge F D lo ctx fn PG G tn (s with vs_outcomes := os) n G' tn'
     (map_result_state (\t. t with vs_outcomes := os) r)
 Proof
   strip_tac >> irule gas_path_ptr_edge_outcomes_update_at >> asm_rewrite_tac[] >> rpt strip_tac >>
@@ -421,8 +428,8 @@ Theorem gas_origin_ptr_edge_outcomes_update_at:
   (!bb i. lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
     get_instruction bb s.vs_inst_idx = SOME i ==> ~MEM i.inst_opcode
       [CALL; STATICCALL; DELEGATECALL; CREATE; CREATE2; INVOKE]) /\
-  gas_origin_ptr_edge (D,lo,explicit,ctx,fn,PG) (s,G,tn) marks (r,G',tn') ==>
-  gas_origin_ptr_edge (D,lo,explicit,ctx,fn,PG)
+  gas_origin_ptr_edge F (D,lo,explicit,ctx,fn,PG) (s,G,tn) marks (r,G',tn') ==>
+  gas_origin_ptr_edge F (D,lo,explicit,ctx,fn,PG)
     (s with vs_outcomes := os,G,tn) marks
     (map_result_state (\t. t with vs_outcomes := os) r,G',tn')
 Proof
@@ -434,8 +441,8 @@ QED
 Theorem gas_origin_ptr_edge_outcomes_update:
   EVERY (\i. ~MEM i.inst_opcode
     [CALL; STATICCALL; DELEGATECALL; CREATE; CREATE2; INVOKE]) (fn_insts fn) /\
-  gas_origin_ptr_edge (D,lo,explicit,ctx,fn,PG) (s,G,tn) marks (r,G',tn') ==>
-  gas_origin_ptr_edge (D,lo,explicit,ctx,fn,PG)
+  gas_origin_ptr_edge F (D,lo,explicit,ctx,fn,PG) (s,G,tn) marks (r,G',tn') ==>
+  gas_origin_ptr_edge F (D,lo,explicit,ctx,fn,PG)
     (s with vs_outcomes := os,G,tn) marks
     (map_result_state (\t. t with vs_outcomes := os) r,G',tn')
 Proof
@@ -451,8 +458,8 @@ Theorem decode_abort_block_outcomes_update[local]:
       [CALL; STATICCALL; DELEGATECALL; CREATE; CREATE2; INVOKE]) bb.bb_instructions ==>
     exec_block fuel ctx bb (s with vs_outcomes := os) =
       map_result_state (\t. t with vs_outcomes := os) (exec_block fuel ctx bb s) /\
-    ghost_block fuel ctx fn PG G tn bb (s with vs_outcomes := os) =
-      ghost_block fuel ctx fn PG G tn bb s
+    ghost_block F fuel ctx fn PG G tn bb (s with vs_outcomes := os) =
+      ghost_block F fuel ctx fn PG G tn bb s
 Proof
   completeInduct_on `remaining` >> rpt gen_tac >> strip_tac >>
   Cases_on `get_instruction bb s.vs_inst_idx` >>
@@ -472,7 +479,7 @@ Proof
   qpat_x_assum `!m. m < remaining ==> _`
     (qspec_then `LENGTH bb.bb_instructions - SUC s.vs_inst_idx` mp_tac) >>
   simp[] >> disch_then (qspecl_then [`bb`, `mid with vs_inst_idx := SUC s.vs_inst_idx`,
-    `FST (ghost_step fuel ctx PG G tn inst s)`, `SND (ghost_step fuel ctx PG G tn inst s)`]
+    `FST (ghost_step F fuel ctx PG G tn inst s)`, `SND (ghost_step F fuel ctx PG G tn inst s)`]
     mp_tac) >> fs[venom_state_fupdcanon]
 QED
 
@@ -484,8 +491,8 @@ Theorem gas_origin_ptr_stop_outcomes_update[local]:
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
   gas_path ctx fn s 0 (Abort Revert_abort post) /\
   run_from fuel ctx fn s = Abort Revert_abort post /\
-  ghost_run fuel ctx fn PG G tn s = (G',tn') ==>
-  gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+  ghost_run F fuel ctx fn PG G tn s = (G',tn') ==>
+  gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
     (s with vs_outcomes := os,G,tn) [] (Abort Revert_abort (post with vs_outcomes := os),G',tn')
 Proof
   strip_tac >> drule_all decode_stop_at_block >> strip_tac >>
@@ -513,23 +520,23 @@ Proof
   simp[decode_stop_outcomes_update, allocas_from_def, allocas_below_fmp_def] >>
   qexists_tac `fuel` >>
   simp[run_from_def, ghost_run_def, map_result_state_def] >>
-  qpat_x_assum `ghost_run fuel ctx fn PG G tn s = _` mp_tac >> simp[ghost_run_def]
+  qpat_x_assum `ghost_run F fuel ctx fn PG G tn s = _` mp_tac >> simp[ghost_run_def]
 QED
 
 Theorem gas_origin_ptr_path_outcomes_update:
   EVERY (\i. ~MEM i.inst_opcode
     [CALL; STATICCALL; DELEGATECALL; CREATE; CREATE2; INVOKE]) (fn_insts fn) ==>
   !s G tn marks r G' tn'.
-    gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) marks (r,G',tn') ==>
-    gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+    gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) marks (r,G',tn') ==>
+    gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
       (s with vs_outcomes := os,G,tn) marks
       (map_result_state (\t. t with vs_outcomes := os) r,G',tn')
 Proof
   strip_tac >>
-  qsuff_tac `!cx st marks out. gas_origin_ptr_path cx st marks out ==>
+  qsuff_tac `!cx st marks out. gas_origin_ptr_path F cx st marks out ==>
     !s G tn r G' tn'.
       cx = (D,lo,explicit,ctx,fn,PG) /\ st = (s,G,tn) /\ out = (r,G',tn') ==>
-      gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+      gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
         (s with vs_outcomes := os,G,tn) marks
         (map_result_state (\t. t with vs_outcomes := os) r,G',tn')`
   >- metis_tac[] >>
@@ -549,18 +556,18 @@ Theorem gas_origin_ptr_focus_outcomes_update:
   EVERY (\i. ~MEM i.inst_opcode
     [CALL; STATICCALL; DELEGATECALL; CREATE; CREATE2; INVOKE]) (fn_insts fn) ==>
   !s G tn marks leaf leaf_pg leaf_g leaf_tn finish.
-    gas_origin_ptr_focus (D,lo,explicit,ctx,fn,PG)
+    gas_origin_ptr_focus F (D,lo,explicit,ctx,fn,PG)
       (s,G,tn) marks (leaf,leaf_pg,leaf_g,leaf_tn,finish) ==>
-    gas_origin_ptr_focus (D,lo,explicit,ctx,fn,PG)
+    gas_origin_ptr_focus F (D,lo,explicit,ctx,fn,PG)
       (s with vs_outcomes := os,G,tn) marks
       (leaf,leaf_pg,leaf_g,leaf_tn,finish with vs_outcomes := os)
 Proof
   strip_tac >>
-  qsuff_tac `!cx st marks out. gas_origin_ptr_focus cx st marks out ==>
+  qsuff_tac `!cx st marks out. gas_origin_ptr_focus F cx st marks out ==>
     !s G tn leaf leaf_pg leaf_g leaf_tn finish.
       cx = (D,lo,explicit,ctx,fn,PG) /\ st = (s,G,tn) /\
       out = (leaf,leaf_pg,leaf_g,leaf_tn,finish) ==>
-      gas_origin_ptr_focus (D,lo,explicit,ctx,fn,PG)
+      gas_origin_ptr_focus F (D,lo,explicit,ctx,fn,PG)
         (s with vs_outcomes := os,G,tn) marks
         (leaf,leaf_pg,leaf_g,leaf_tn,finish with vs_outcomes := os)`
   >- metis_tac[] >>

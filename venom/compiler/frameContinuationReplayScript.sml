@@ -433,11 +433,11 @@ Theorem frame_reachable_strip_reading_zeros:
   s.vs_gas_readings = [] /\
   LIST_REL (\f g. g = f with cf_state :=
     (f.cf_state with vs_gas_readings := g.cf_state.vs_gas_readings)) stk stk' /\
-  frame_reachable (root with vs_gas_readings := p ++ REPLICATE m 0w)
+  frame_reachable F (root with vs_gas_readings := p ++ REPLICATE m 0w)
     C stk' PG G tn fn i s ==>
   ?stk''. LIST_REL (\f g. g = f with cf_state :=
     (f.cf_state with vs_gas_readings := g.cf_state.vs_gas_readings)) stk stk'' /\
-    frame_reachable (root with vs_gas_readings := p) C stk'' PG G tn fn i s
+    frame_reachable F (root with vs_gas_readings := p) C stk'' PG G tn fn i s
 Proof
   strip_tac >> drule frame_reachable_gas_replay >> simp[] >> strip_tac >>
   rename1 `m + LENGTH p <= n` >>
@@ -452,12 +452,12 @@ QED
 
 Theorem frame_reachable_while_replace_reading_tail:
   s.vs_gas_readings <> [] /\
-  frame_reachable_while Q (root with vs_gas_readings := p ++ s.vs_gas_readings)
+  frame_reachable_while F Q (root with vs_gas_readings := p ++ s.vs_gas_readings)
     C stk PG G tn fn i s /\
   (!G tn fn i s zs. Q G tn fn i (s with vs_gas_readings := zs) <=> Q G tn fn i s) ==>
   ?stk'. LIST_REL (\f g. g = f with cf_state :=
     (f.cf_state with vs_gas_readings := g.cf_state.vs_gas_readings)) stk stk' /\
-    frame_reachable_while Q (root with vs_gas_readings := p ++ tail)
+    frame_reachable_while F Q (root with vs_gas_readings := p ++ tail)
       C stk' PG G tn fn i (s with vs_gas_readings := tail)
 Proof
   strip_tac >> drule_all frame_reachable_while_gas_replay >> simp[] >>
@@ -476,14 +476,14 @@ QED
 Theorem frame_reachable_while_at_filling:
   (!zs. ?ss. LIST_REL (\f g. g = f with cf_state :=
            (f.cf_state with vs_gas_readings := g.cf_state.vs_gas_readings)) stk ss /\
-     frame_reachable_while Q (root with vs_gas_readings := p ++ zs)
+     frame_reachable_while F Q (root with vs_gas_readings := p ++ zs)
        C ss PG G tn fn i (s with vs_gas_readings := zs)) /\
   (gf = p ++ zs0 \/
    zs0 = [] /\ isPREFIX gf p /\ EVERY ($= 0w) (DROP (LENGTH gf) p)) /\
   (!G tn fn i s zs. Q G tn fn i (s with vs_gas_readings := zs) <=> Q G tn fn i s) ==>
   ?ss. LIST_REL (\f g. g = f with cf_state :=
          (f.cf_state with vs_gas_readings := g.cf_state.vs_gas_readings)) stk ss /\
-    frame_reachable_while Q (root with vs_gas_readings := gf)
+    frame_reachable_while F Q (root with vs_gas_readings := gf)
       C ss PG G tn fn i (s with vs_gas_readings := zs0)
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
@@ -495,7 +495,7 @@ Proof
      fs[IS_PREFIX_APPEND] >> simp[LIST_EQ_REWRITE, EL_REPLICATE] >>
      qpat_x_assum `p = _` SUBST_ALL_TAC >> fs[EVERY_EL,DROP_LENGTH_APPEND]) >>
 
-  qpat_x_assum `frame_reachable_while Q _ C ss PG G tn fn i _` mp_tac >>
+  qpat_x_assum `frame_reachable_while F Q _ C ss PG G tn fn i _` mp_tac >>
   simp[] >> strip_tac >>
   drule_all frame_reachable_while_gas_replay >> simp[] >> strip_tac >>
   `DROP n gf = []` by (fs[DROP_EQ_NIL] >> decide_tac) >>
@@ -511,13 +511,13 @@ QED
 Theorem frame_reachable_at_filling:
   (!zs. ?ss. LIST_REL (\f g. g = f with cf_state :=
            (f.cf_state with vs_gas_readings := g.cf_state.vs_gas_readings)) stk ss /\
-     frame_reachable (root with vs_gas_readings := p ++ zs)
+     frame_reachable F (root with vs_gas_readings := p ++ zs)
        C ss PG G tn fn i (s with vs_gas_readings := zs)) /\
   (gf = p ++ zs0 \/
    zs0 = [] /\ isPREFIX gf p /\ EVERY ($= 0w) (DROP (LENGTH gf) p)) ==>
   ?ss. LIST_REL (\f g. g = f with cf_state :=
          (f.cf_state with vs_gas_readings := g.cf_state.vs_gas_readings)) stk ss /\
-    frame_reachable (root with vs_gas_readings := gf)
+    frame_reachable F (root with vs_gas_readings := gf)
       C ss PG G tn fn i (s with vs_gas_readings := zs0)
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>

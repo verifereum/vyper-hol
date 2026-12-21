@@ -42,7 +42,7 @@ Theorem deploy_unit_exit_arm_runs:
     (!H. valid_horizon (deploy_evaluation_context tops am tx)
            (initial_state am []) H obs ==>
       deploy_venom_result_rel H tops runtime_bc tx src r /\
-      (!fuel. ptr_safe_blocks (deploy_dead H tops runtime_bc am tx)
+      (!fuel. ptr_safe_blocks F (deploy_dead H tops runtime_bc am tx)
         (imm_len tops) fuel unit.cu_context func [] FEMPTY entry_taint
         (vs with <| vs_prev_bb := NONE; vs_current_bb := "__deploy";
                     vs_inst_idx := 0 |>))) ==>
@@ -50,7 +50,7 @@ Theorem deploy_unit_exit_arm_runs:
       (!fuel. mem_safe_blocks fuel unit.cu_context func
         (vs with <| vs_prev_bb := NONE; vs_current_bb := "__deploy";
                     vs_inst_idx := 0 |>)) /\
-      (!fuel. ptr_safe_blocks
+      (!fuel. ptr_safe_blocks F
         (deploy_dead (storage_trace_horizon obs) tops runtime_bc am tx)
         (imm_len tops) fuel unit.cu_context func [] FEMPTY entry_taint
         (vs with <| vs_prev_bb := NONE; vs_current_bb := "__deploy";
@@ -63,7 +63,7 @@ Proof
   qabbrev_tac `s0 = vs with <| vs_prev_bb := NONE; vs_current_bb := "__deploy";
                                vs_inst_idx := 0 |>` >>
   `deploy_venom_result_rel (storage_trace_horizon obs) tops runtime_bc tx src r /\
-   !fuel. ptr_safe_blocks
+   !fuel. ptr_safe_blocks F
      (deploy_dead (storage_trace_horizon obs) tops runtime_bc am tx)
      (imm_len tops) fuel unit.cu_context func [] FEMPTY entry_taint s0` by
     (first_x_assum (qspec_then `storage_trace_horizon obs` mp_tac) >>
@@ -114,7 +114,7 @@ Theorem deploy_unit_exit_safe_runs:
       (!fuel. mem_safe_blocks fuel unit.cu_context func
          (vs with <| vs_prev_bb := NONE; vs_current_bb := "__deploy";
                      vs_inst_idx := 0 |>)) /\
-      (!fuel. ptr_safe_blocks
+      (!fuel. ptr_safe_blocks F
          (deploy_dead
             (storage_trace_horizon
                (SND (load_contract_trace (SOME vs.vs_outcomes)

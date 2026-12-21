@@ -19,7 +19,7 @@ Ancestors bodyPtrDefs[qualified,ignore_grammar]
 
 Theorem ghost_sites_placed_compile_assign_value:
   compile_assign_value ce dst loc value prim src_loc dty sty sz sa = ((),sb) /\
-  gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) marks (OK t,G',tn') /\
+  gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) marks (OK t,G',tn') /\
   contract_inv mods exps ctx old cx /\ MEM func ctx.ctx_functions /\
   alloca_inv s /\ ghost_sites_placed ctx G s /\ fn_has_code sa sb func /\
   s.vs_current_bb = sa.cs_current_bb /\ s.vs_inst_idx = LENGTH sa.cs_current_insts /\
@@ -38,7 +38,7 @@ Proof
        `value` |-> `value`, `src_loc` |-> `src_loc`]
        (SPEC_ALL opcode_every_assign_value)) >>
      simp[state_inst_suffix_def, DROP_LENGTH_NIL]) >>
-  qpat_assum `gas_origin_ptr_path _ _ _ _` (fn path =>
+  qpat_assum `gas_origin_ptr_path F _ _ _ _` (fn path =>
     qpat_assum `contract_inv mods exps ctx old cx` (fn inv =>
       mp_tac (MATCH_MP (MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO]
         (Q.INST [`sa` |-> `sa`,`sb` |-> `sb`] ghost_sites_placed_compiled_fragment))
@@ -339,7 +339,7 @@ Theorem annassign_memory_full_assign_path:
     ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\
     s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
     ?u sm Gu tnu t Gf tf.
-      (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+      (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
         (s,G,tn) [] (OK t,Gf,tf)) /\
       ctor_immutable_kept lo [] ce cx s tn t tf /\
       (!H. stmt_state_rel H ctx func ce cx mid s ==>
@@ -382,7 +382,7 @@ Proof
   `compile_store_memory ce (Var xs) (Var p) dty sty sa = ((),sf)` by
     gvs[compile_assign_value_def] >>
   qpat_x_assum `type_memory_size stv = n` (SUBST_ALL_TAC o SYM) >>
-  drule body_full_memory_store_path >>
+  drule (Q.INST [`retaint` |-> `F`] body_full_memory_store_path) >>
   disch_then (drule_at (Pat `evaluate_type _ sty = _`)) >>
   disch_then (drule_at (Pat `evaluate_type _ dty = _`)) >>
   disch_then (drule_at (Pat `ptr_covers _ _ xs _ _`)) >>
@@ -430,7 +430,7 @@ Resume annassign_memory_full_assign_path[staged]:
   disch_then (qspecl_then [`explicit`,`PG`] mp_tac) >>
   (impl_tac >- (simp[] >> metis_tac[])) >>
   disch_then (qx_choosel_then [`u`,`root`,`b`,`Gu`,`tnu`] strip_assume_tac) >>
-  qpat_assum `!D. gas_origin_ptr_path _ (s,G,tn) _ _`
+  qpat_assum `!D. gas_origin_ptr_path F _ (s,G,tn) _ _`
     (qspec_then `cx_dead H0 cx` mp_tac) >>
   disch_then (strip_assume_tac o MATCH_MP gas_origin_ptr_path_projections) >>
   drule gas_origin_path_erase >> strip_tac >>
@@ -463,7 +463,7 @@ Resume annassign_memory_full_assign_path[staged]:
     w2n dw + type_memory_size dtv <= w2n ((n2w b):bytes32))` assume_tac
   >- (simp[] >> decide_tac)) >>
   drule_at (Pat `compile_store_memory ce (Var root) _ _ _ _ = _`)
-    body_full_memory_store_path >>
+    (Q.INST [`retaint` |-> `F`] body_full_memory_store_path) >>
   disch_then (fn th => qpat_assum `evaluate_type _ sty = SOME stv`
     (mp_then (Pat `evaluate_type _ sty = _`) mp_tac th)) >>
   disch_then (fn th => qpat_assum `evaluate_type _ dty = SOME dtv`
@@ -477,10 +477,10 @@ Resume annassign_memory_full_assign_path[staged]:
   disch_then (qspecl_then [`explicit`,`ctx`,`PG`] mp_tac) >>
   (impl_tac >- (simp[] >> metis_tac[])) >>
   disch_then (qx_choosel_then [`t`,`Gf`,`tf`] strip_assume_tac) >>
-  `!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+  `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK t,Gf,tf)` by
     (gen_tac >>
-     qpat_assum `!D. gas_origin_ptr_path _ (s,G,tn) _ _`
+     qpat_assum `!D. gas_origin_ptr_path F _ (s,G,tn) _ _`
        (qspec_then `D` mp_tac) >>
      disch_then (mp_tac o MATCH_MP gas_origin_ptr_path_append) >>
      disch_then (qspecl_then [`u`,`Gu`,`tnu`,`[]`,`OK t`,`Gf`,`tf`] mp_tac) >>
@@ -782,7 +782,7 @@ Theorem annassign_full_rhs_from_entry_kept:
     (!fn inst z. frag_reachable ctx func entry fn inst z ==> dalloca_fmp_headroom inst z) /\
     storage_trace_domain cx st0 es.storage_trace /\
     gas_admissible (eval_stmt cx (AnnAssign id typ e)) (stmt_res_ok lctx) es /\
-    expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+    expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
       ce cx (expr_type e) e es /\
     FLOOKUP ce.ce_vars id = SOME (PtrVar (Var p) sz) /\
     (!name. name <> id ==> FLOOKUP ce.ce_vars name = FLOOKUP old.ce_vars name) /\
@@ -815,7 +815,7 @@ Theorem annassign_full_rhs_from_entry_kept:
     (!x. not_fresh_at sa x ==> not_fresh_at a x /\ not_fresh_at b x) /\
     (!x cap. ce.ce_return_buf = SOME (PtrVar (Var x) cap) ==> not_fresh_at b x) /\
     (!x cap. ce.ce_return_pc = SOME (PtrVar (Var x) cap) ==> not_fresh_at b x) /\
-    gas_outcome_full_mods
+    gas_outcome_full_mods F
       (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       ce.ce_modules cx st0 (bind (eval_expr cx e) (read_result cx))
       (es,entry,Ga,tna)
@@ -891,7 +891,7 @@ Proof
        (qspec_then `H` assume_tac) >> fs[bodyPtrDefsTheory.dead_lo_ok_def]) >>
   `gas_admissible (bind (eval_expr cx e) (read_result cx)) expr_res_ok es` by
     (irule annassign_admissible_rhs >> goal_assum (drule_at Any)) >>
-  qpat_x_assum `expr_sim_full _ _ _ _ _ _` mp_tac >>
+  qpat_x_assum `expr_sim_full F _ _ _ _ _ _` mp_tac >>
   rewrite_tac[expr_sim_full_def] >>
   disch_then (qspecl_then [`st0`,`a`,`b`,`shadow_a`,`shadow_b`,
     `op`,`entry`,`Ga`,`tna`] mp_tac) >>
@@ -899,13 +899,13 @@ Proof
   qpat_assum `ce.ce_modules = old.ce_modules`
     (disch_then o (fn th => assume_tac o REWRITE_RULE [th])) >>
   irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_post_source >>
-  qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _` (irule_at Any) >>
+  qpat_assum `gas_outcome_full_mods F _ _ _ _ _ _ _ _` (irule_at Any) >>
   simp[] >> rpt gen_tac >> strip_tac >> gvs[] >>
   suspend "success"
 QED
 
 Resume annassign_full_rhs_from_entry_kept[success]:
-  qpat_x_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _` kall_tac >>
+  qpat_x_assum `gas_outcome_full_mods F _ _ _ _ _ _ _ _` kall_tac >>
   `MAP FDOM ee.scopes = MAP FDOM es.scopes` by
     (qpat_assum `!tail. bind _ _ _ = _` (qspec_then `[]` mp_tac) >>
      disch_then (mp_tac o MATCH_MP eval_read_preserves_scopes_dom) >> simp[]) >>
@@ -990,7 +990,7 @@ Theorem annassign_full_rhs_from_entry:
     (!fn inst z. frag_reachable ctx func entry fn inst z ==> dalloca_fmp_headroom inst z) /\
     storage_trace_domain cx st0 es.storage_trace /\
     gas_admissible (eval_stmt cx (AnnAssign id typ e)) (stmt_res_ok lctx) es /\
-    expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+    expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
       ce cx (expr_type e) e es /\
     FLOOKUP ce.ce_vars id = SOME (PtrVar (Var p) sz) /\
     (!name. name <> id ==> FLOOKUP ce.ce_vars name = FLOOKUP old.ce_vars name) /\
@@ -1023,7 +1023,7 @@ Theorem annassign_full_rhs_from_entry:
     (!x. not_fresh_at sa x ==> not_fresh_at a x /\ not_fresh_at b x) /\
     (!x cap. ce.ce_return_buf = SOME (PtrVar (Var x) cap) ==> not_fresh_at b x) /\
     (!x cap. ce.ce_return_pc = SOME (PtrVar (Var x) cap) ==> not_fresh_at b x) /\
-    gas_outcome_full_mods
+    gas_outcome_full_mods F
       (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       ce.ce_modules cx st0 (bind (eval_expr cx e) (read_result cx))
       (es,entry,Ga,tna)
@@ -1067,7 +1067,7 @@ Proof
   rpt gen_tac >> strip_tac >>
   drule_all annassign_full_rhs_from_entry_kept >> strip_tac >> simp[] >>
   irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_post_mono >>
-  qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _` (irule_at Any) >>
+  qpat_assum `gas_outcome_full_mods F _ _ _ _ _ _ _ _` (irule_at Any) >>
   simp[] >> rpt strip_tac >> first_assum (irule_at Any) >> simp[] >>
   first_assum MATCH_ACCEPT_TAC
 QED
@@ -1107,7 +1107,7 @@ Theorem annassign_full_alloc_entry:
       (!x cap. ce.ce_return_buf = SOME (PtrVar (Var x) cap) ==> not_fresh_at a x) /\
       (!x cap. ce.ce_return_pc = SOME (PtrVar (Var x) cap) ==> not_fresh_at a x) /\
       ret_pc_ok ce a entry /\ return_buf_frame d ce a entry /\
-      (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+      (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
         (s0,G0,tn0) [] (OK entry,Ga,tna)) /\
       ~entry.vs_halted /\ entry.vs_current_bb = a.cs_current_bb /\
       entry.vs_inst_idx = LENGTH a.cs_current_insts /\
@@ -1141,7 +1141,8 @@ Proof
     fs[bodyPtrDefsTheory.ghost_inv_at_def] >>
   `ctx_has_dalloca ctx ==> allocas_below_fmp s0` by metis_tac[] >>
   drule_all (INST_TYPE [alpha |-> ``:256``, beta |-> ``:256``]
-    alloc_buffer_origin_ptr_path_exact) >>
+    (REWRITE_RULE []
+      (Q.INST [`retaint` |-> `F`] alloc_buffer_origin_ptr_path_exact))) >>
   disch_then (qspecl_then [`tn0`,`explicit`,`PG`,`G0`] strip_assume_tac) >> gvs[] >>
   `!H. valid_horizon cx st0 H es.storage_trace ==>
     ghost_inv_at (DF H) lo d old cx es G' tn' t` by
@@ -1274,7 +1275,7 @@ Theorem annassign_full_alloc_rhs_prefix_kept:
     (!fn inst z. frag_reachable ctx func s0 fn inst z ==> dalloca_fmp_headroom inst z) /\
     storage_trace_domain cx st0 es.storage_trace /\
     gas_admissible (eval_stmt cx (AnnAssign id typ e)) (stmt_res_ok lctx) es /\
-    expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+    expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
       ce cx (expr_type e) e es /\
     (!H. valid_horizon cx st0 H es.storage_trace ==>
       stmt_state_rel H ctx func old cx es s0 /\
@@ -1293,7 +1294,7 @@ Theorem annassign_full_alloc_rhs_prefix_kept:
       (!x. not_fresh_at sa x ==> not_fresh_at a x /\ not_fresh_at b x) /\
       (!x cap. ce.ce_return_buf = SOME (PtrVar (Var x) cap) ==> not_fresh_at b x) /\
       (!x cap. ce.ce_return_pc = SOME (PtrVar (Var x) cap) ==> not_fresh_at b x) /\
-      (!H. gas_origin_ptr_path
+      (!H. gas_origin_ptr_path F
         (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
         (s0,G0,tn0) [] (OK entry,Ga,tna)) /\
       ~entry.vs_halted /\ entry.vs_current_bb = a.cs_current_bb /\
@@ -1318,7 +1319,7 @@ Theorem annassign_full_alloc_rhs_prefix_kept:
         stmt_state_rel H ctx func ce cx es entry /\
         storage_well_formed_on cx es (FST H) /\
         ghost_inv_at (DF H) lo d ce cx es Ga tna entry) /\
-      gas_outcome_full_mods
+      gas_outcome_full_mods F
         (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
         ce.ce_modules cx st0 (bind (eval_expr cx e) (read_result cx))
         (es,entry,Ga,tna)
@@ -1373,7 +1374,7 @@ Proof
   disch_then (qspecl_then [`PG`,`gas_explicit_sites ctx shadow_ctx`]
     (qx_choosel_then [`w`,`entry`,`Ga`,`tna`] strip_assume_tac)) >>
   `!fn inst z. frag_reachable ctx func entry fn inst z ==> dalloca_fmp_headroom inst z` by
-    (qpat_assum `!D. gas_origin_ptr_path _ (s0,G0,tn0) [] (OK entry,Ga,tna)`
+    (qpat_assum `!D. gas_origin_ptr_path F _ (s0,G0,tn0) [] (OK entry,Ga,tna)`
        (qspec_then `ARB` (fn path =>
        qpat_assum `!bb. MEM bb func.fn_blocks ==> _` (fn phi =>
        qpat_assum `!fn inst z. frag_reachable ctx func s0 fn inst z ==> _` (fn safe =>
@@ -1421,7 +1422,7 @@ Theorem annassign_full_alloc_rhs_prefix:
     (!fn inst z. frag_reachable ctx func s0 fn inst z ==> dalloca_fmp_headroom inst z) /\
     storage_trace_domain cx st0 es.storage_trace /\
     gas_admissible (eval_stmt cx (AnnAssign id typ e)) (stmt_res_ok lctx) es /\
-    expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+    expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
       ce cx (expr_type e) e es /\
     (!H. valid_horizon cx st0 H es.storage_trace ==>
       stmt_state_rel H ctx func old cx es s0 /\
@@ -1440,7 +1441,7 @@ Theorem annassign_full_alloc_rhs_prefix:
       (!x. not_fresh_at sa x ==> not_fresh_at a x /\ not_fresh_at b x) /\
       (!x cap. ce.ce_return_buf = SOME (PtrVar (Var x) cap) ==> not_fresh_at b x) /\
       (!x cap. ce.ce_return_pc = SOME (PtrVar (Var x) cap) ==> not_fresh_at b x) /\
-      (!H. gas_origin_ptr_path
+      (!H. gas_origin_ptr_path F
         (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
         (s0,G0,tn0) [] (OK entry,Ga,tna)) /\
       ~entry.vs_halted /\ entry.vs_current_bb = a.cs_current_bb /\
@@ -1464,7 +1465,7 @@ Theorem annassign_full_alloc_rhs_prefix:
         stmt_state_rel H ctx func ce cx es entry /\
         storage_well_formed_on cx es (FST H) /\
         ghost_inv_at (DF H) lo d ce cx es Ga tna entry) /\
-      gas_outcome_full_mods
+      gas_outcome_full_mods F
         (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
         ce.ce_modules cx st0 (bind (eval_expr cx e) (read_result cx))
         (es,entry,Ga,tna)
@@ -1510,7 +1511,7 @@ Proof
     annassign_full_alloc_rhs_prefix_kept >>
   qexistsl_tac [`w`,`entry`,`Ga`,`tna`] >> simp[] >>
   irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_post_mono >>
-  qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _` (irule_at Any) >>
+  qpat_assum `gas_outcome_full_mods F _ _ _ _ _ _ _ _` (irule_at Any) >>
   simp[] >> rpt strip_tac >> first_assum (irule_at Any) >> simp[] >>
   first_assum MATCH_ACCEPT_TAC
 QED
@@ -1619,7 +1620,7 @@ Theorem annassign_memory_full_suffix_post:
   ?t Gf tf.
     lookup_var p t = SOME dw /\
     FLOOKUP t.vs_allocas inst.inst_id = SOME (w2n dw,sz) /\
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK t,Gf,tf)) /\
     !H. valid_horizon cx st0 H out.storage_trace ==>
       stmt_lands lctx sf (INL ()) t /\ ~t.vs_halted /\ ~block_is_terminated sf /\
@@ -1754,7 +1755,7 @@ Theorem annassign_memory_full_bytes_store_path:
   ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\
   s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
   ?t Gf tf.
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK t,Gf,tf)) /\
     val_in_memory dtv v (w2n dw) t.vs_memory /\
     (!mem. mem_agree_outside tf.t_mem t.vs_memory mem ==>
@@ -1887,7 +1888,7 @@ Theorem annassign_memory_full_bytes_suffix_post_kept:
   ?t Gf tf.
     lookup_var p t = SOME dw /\
     FLOOKUP t.vs_allocas inst.inst_id = SOME (w2n dw,sz) /\
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK t,Gf,tf)) /\
     !H. valid_horizon cx st0 H out.storage_trace ==>
       stmt_lands lctx sf (INL ()) t /\ ~t.vs_halted /\ ~block_is_terminated sf /\
@@ -2054,7 +2055,7 @@ Theorem annassign_memory_full_bytes_suffix_post:
   ?t Gf tf.
     lookup_var p t = SOME dw /\
     FLOOKUP t.vs_allocas inst.inst_id = SOME (w2n dw,sz) /\
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK t,Gf,tf)) /\
     !H. valid_horizon cx st0 H out.storage_trace ==>
       stmt_lands lctx sf (INL ()) t /\ ~t.vs_halted /\ ~block_is_terminated sf /\

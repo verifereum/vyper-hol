@@ -245,6 +245,50 @@ Proof
   qpat_x_assum `label = internal_fn_label _ _ _ _` (pure_rewrite_tac o single o SYM) >>
   rpt conj_tac >> first_assum ACCEPT_TAC
 QED
+Theorem linked_selected_internal_return_buffer_flag:
+  contract_inv mods exps ctx cenv cx /\
+  ALOOKUP mods src = SOME tops /\ vis <> External /\
+  MEM (FunctionDecl vis mut nr rr name args dflts ret ss) tops /\
+  label = internal_fn_label (build_func_ids_mods 0 mods (nsid_to_string (src,name)))
+    (nsid_to_string (src,name)) (MAP SND args) cx.in_deploy /\
+  lookup_function label ctx.ctx_functions = SOME callee /\
+  set_internal_package_target cenv.ce_target
+    (package_internal_fn_unit mods use_trans keys cenv.ce_is_ctor pad_len
+       (src,(mut,nr,rr,name,args,(dflts' : expr list),ret,ss))) =
+    (lbl',ce,params,has_rb,is_nr,key,trans,view,ctor,ilen,ss',rt) ==>
+  callee.fn_call_abi.ica_has_memory_return_buffer = SOME has_rb
+Proof
+  strip_tac >> drule_all linked_selected_internal_package >> strip_tac >>
+  qpat_assum `MEM _ ips` (fn th => qabbrev_tac `pkg = ^(rand (rator (concl th)))`) >>
+  PairCases_on `pkg` >>
+  qpat_assum `Abbrev (_ = _)` (assume_tac o REWRITE_RULE [markerTheory.Abbrev_def]) >>
+  `pkg0 = label /\ pkg3 = has_rb` by
+    (qpat_assum `(_,_,_,_,_,_,_,_,_,_,_,_) = set_internal_package_target _ _` mp_tac >>
+     qpat_assum `set_internal_package_target _ (package_internal_fn_unit _ use_trans _ _ _ _) = _` mp_tac >>
+     qpat_assum `label = internal_fn_label _ _ _ _` mp_tac >>
+     drule bodyInvMetadataPropsTheory.contract_inv_constructor >>
+     POP_ASSUM_LIST (K ALL_TAC) >>
+     simp[set_internal_package_target_def, package_internal_fn_unit_def,
+          subst_consts_fn_mods_def, update_cenv_nonreentrant_def,
+          entryDispatchPropsTheory.build_compile_env_unit_subst_consts_stmts,
+          build_compile_env_unit_def] >> rpt strip_tac >> gvs[] >>
+     rpt (pairarg_tac >> simp[])) >>
+  `MEM (label,has_rb,pkg1.ce_returns_count) (internal_fn_descriptors ips)` by
+    (simp[internal_fn_descriptors_map, MEM_MAP] >>
+     goal_assum (drule_at Any) >> simp[]) >>
+  `ALL_DISTINCT (ctx_fn_names raw)` by
+    fs[lowering_context_ok_def, ctx_fn_names_def] >>
+  `lookup_function label raw.ctx_functions = SOME callee` by
+    (qpat_assum `raw.ctx_functions = _` (pure_rewrite_tac o single) >>
+     first_assum ACCEPT_TAC) >>
+  drule_all packaged_ordered_internal_lookup >> strip_tac >>
+  qpat_x_assum `lookup_function _ _ = SOME (mk_internal_function _ _ _ _)` mp_tac >>
+  qpat_assum `lookup_function label raw.ctx_functions = SOME callee`
+    (pure_rewrite_tac o single) >>
+  disch_then (SUBST1_TAC o SIMP_RULE (srw_ss()) []) >>
+  simp[mk_internal_function_metadata]
+QED
+
 Theorem linked_selected_internal_code:
   contract_inv mods exps ctx cenv cx /\
   ALOOKUP mods src = SOME tops /\ vis <> External /\

@@ -207,7 +207,7 @@ QED
 Theorem ptr_paired_target_static_fields[local]:
   ptr_paired_prefix R lp positions lo vs C C'
     h a ht at done tokens registry births PT TG saved entries H calls ws /\
-  o1_ctx_shape C /\ mem_inv raw_mem_ok C vs /\ ptr_discipline lo C vs /\
+  o1_ctx_shape C /\ mem_inv raw_mem_ok C vs /\ ptr_discipline F lo C vs /\
   at.po_inst = concretize_inst_with_positions (lp a.po_fn) a.po_inst ==>
   w2n at.po_state.vs_initial_fmp <= w2n at.po_state.vs_fmp /\
   dalloca_no_wrap at.po_inst at.po_state
@@ -217,7 +217,7 @@ Proof
   drule ptr_paired_prefix_transcript >> strip_tac >>
   drule ptr_structural_transcript_erasure >> strip_tac >>
   drule ptr_structural_trace_source >> strip_tac >>
-  `frame_reachable vs C a.po_stack a.po_params a.po_prov a.po_taint
+  `frame_reachable F vs C a.po_stack a.po_params a.po_prov a.po_taint
      a.po_fn a.po_inst a.po_state` by
     (drule ptr_chrono_history_reachable >> simp[ptr_observation_reachable_def]) >>
   `EVERY wf_function C.ctx_functions` by
@@ -244,7 +244,7 @@ QED
 
 Resume ptr_paired_target_static_fields[dalloca]:
   `active_inst a.po_fn a.po_inst a.po_state` by
-    (qpat_x_assum `frame_reachable _ _ _ _ _ _ _ _ _` mp_tac >>
+    (qpat_x_assum `frame_reachable F _ _ _ _ _ _ _ _ _` mp_tac >>
      simp[Once frame_reachable_cases] >> metis_tac[]) >>
   `MEM a.po_inst (fn_insts a.po_fn)` by
     (fs[active_inst_def, fn_insts_MEM] >> metis_tac[lookup_block_MEM, MEM_EL]) >>
@@ -258,7 +258,7 @@ Resume ptr_paired_target_static_fields[dalloca]:
        simp[listTheory.MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
             decodeAbortDefsTheory.operand_only_opcode_def] >>
      drule_all decodeStopReachTheory.frame_reachable_nonwindow_ptr_state_ok >> simp[]) >>
-  qpat_assum `ptr_discipline _ _ _` mp_tac >>
+  qpat_assum `ptr_discipline F _ _ _` mp_tac >>
   pure_rewrite_tac[ptr_discipline_def] >> strip_tac >>
   `EVERY (fn_ptr_ok P) C.ctx_functions` by fs[EVERY_MEM] >>
   `ptr_use_ok P (fn_pv P a.po_fn) a.po_inst` by
@@ -302,7 +302,7 @@ Theorem ptr_paired_coverage_static_mem_static:
   o1_ctx_shape C /\ (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs) /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   mem_inv raw_mem_ok C vs /\
-  fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
+  fixed_region_reserved lo C /\ ptr_discipline F lo C vs /\
   EVERY ssa_form C.ctx_functions /\
   (ctx_has_dalloca C ==> mem_inv dload_headroom_ok C vs) /\
   ctx_inst_ids_distinct C /\ (?names. callee_first names C.ctx_functions) /\
@@ -325,7 +325,7 @@ Theorem ptr_paired_coverage_static_mem_static:
           h a ht at done tokens registry births PT TG saved entries H calls ws /\
         EVERY (\n. ~decode_stop (EL n h).po_prov (EL n h).po_taint
                                (EL n h).po_fn (EL n h).po_state) done /\
-        frame_reachable_while (\G tn f inst s. ~decode_stop G tn f s)
+        frame_reachable_while F (\G tn f inst s. ~decode_stop G tn f s)
           vs C a.po_stack a.po_params a.po_prov a.po_taint a.po_fn a.po_inst a.po_state /\
         a.po_state.vs_inst_idx = at.po_state.vs_inst_idx /\
         at.po_inst = concretize_inst_with_positions (lp a.po_fn) a.po_inst) \/

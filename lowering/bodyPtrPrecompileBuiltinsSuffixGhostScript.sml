@@ -11,7 +11,7 @@ Theorem suffix_final_ghost:
     [Var gv; Lit addr; Var src; Lit an; Var dst; Lit rn] [cv] /\
   ai = mk_inst (id+2) ASSERT [Var cv] [] /\
   step_inst_base gi s = OK u /\ step_inst_base ci u = OK v /\
-  inst_seq_ptr D lo ctx fn PG G tn [gi;ci;ai] s G' tn' ==>
+  inst_seq_ptr F D lo ctx fn PG G tn [gi;ci;ai] s G' tn' ==>
   G' = step_prov PG (step_prov PG G gi u) ci v /\
   tn' = step_taint ci u v (step_taint gi s u tn)
 Proof
@@ -20,7 +20,7 @@ Proof
    ~is_terminator ai.inst_opcode` by simp[mk_inst_def, is_terminator_def] >>
   qpat_x_assum `gi = _` kall_tac >>
   qpat_x_assum `ci = _` kall_tac >>
-  qpat_x_assum `inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _` mp_tac >>
+  qpat_x_assum `inst_seq_ptr F _ _ _ _ _ _ _ _ _ _ _` mp_tac >>
   simp[inst_seq_ptr_def, step_inst_inst_idx_indep, exec_result_map_def] >>
   qpat_x_assum `ai = _` SUBST_ALL_TAC >>
   Cases_on `eval_operand (Var cv) v`
@@ -197,8 +197,8 @@ Theorem suffix_checked_ghost:
     [Var gv; Lit addr; Var src; Lit an; Var dst; Lit rn] [cv] /\
   ai = mk_inst (id+2) ASSERT [Var cv] [] /\
   step_inst_base gi s = OK u /\ step_inst_base ci u = OK v /\
-  (?G' tn'. inst_seq_ptr D lo ctx fn PG G tn [gi;ci;ai] s G' tn') ==>
-  inst_seq_ptr D lo ctx fn PG G tn [gi;ci;ai] s
+  (?G' tn'. inst_seq_ptr F D lo ctx fn PG G tn [gi;ci;ai] s G' tn') ==>
+  inst_seq_ptr F D lo ctx fn PG G tn [gi;ci;ai] s
     (step_prov PG (step_prov PG G gi u) ci v)
     (step_taint ci u v (step_taint gi s u tn))
 Proof

@@ -54,7 +54,7 @@ Theorem code_load_counted_edge:
   allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
   ~s.vs_halted /\ lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
   get_instruction bb s.vs_inst_idx = SOME (mk_inst id DLOAD [a] [out]) ==>
-  gas_path_ptr_edge D lo ctx fn PG G tn s 0
+  gas_path_ptr_edge F D lo ctx fn PG G tn s 0
     (step_prov PG G (mk_inst id DLOAD [a] [out])
       (update_var out (word_of_bytes T (0w:bytes32)
         (TAKE 32 (DROP (w2n off) s.vs_data_section ++ REPLICATE 32 0w))) s))
@@ -68,7 +68,8 @@ Proof
   strip_tac >>
   `ptr_inst_ok D lo 0 ctx fn G tn (mk_inst id DLOAD [a] [out]) s` by
     (irule ptr_inst_ok_code_load >> simp[]) >>
-  drule_at (Pat `ptr_inst_ok _ _ _ _ _ _ _ _ _`) straight_line_ptr_edge >>
+  drule_at (Pat `ptr_inst_ok _ _ _ _ _ _ _ _ _`)
+    (Q.INST [`retaint` |-> `F`] straight_line_ptr_edge) >>
   gvs[mk_inst_def, is_terminator_def, step_inst_base_opcode_eqs, exec_read1_def]
 QED
 

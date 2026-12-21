@@ -258,7 +258,7 @@ Theorem inl_reach_checked_next:
     (step_taint i s sp tn) fn j (sp with vs_inst_idx := SUC s.vs_inst_idx)
 Proof
   simp[inliner_checked_reachable_def] >> strip_tac >>
-  irule frame_reachable_while_next >> simp[] >> metis_tac[]
+  irule (SRULE [mode_step_taint_false] (Q.SPEC `F` frame_reachable_while_next)) >> simp[] >> metis_tac[]
 QED
 
 Theorem inl_reach_ordinary_post_step:
