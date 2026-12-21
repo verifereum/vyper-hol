@@ -129,3 +129,22 @@ Proof
     metis_tac[fn_inst_ids_block_distinct,ALL_DISTINCT_MAP,wf_function_def] >>
   metis_tac[ru_filter_position]
 QED
+
+Theorem ru_dload_count:
+  ctx_dload_count (remove_unused_context_with preserve C) <= ctx_dload_count C
+Proof
+  simp[ctx_dload_count_def,remove_unused_context_with_def,MAP_MAP_o,combinTheory.o_DEF] >>
+  qspec_tac (`C.ctx_functions`,`fs`) >> Induct >> simp[] >> gen_tac >>
+  `LENGTH (FILTER (\i. i.inst_opcode = DLOAD)
+       (fn_insts (remove_unused_function_with preserve h))) <=
+     LENGTH (FILTER (\i. i.inst_opcode = DLOAD) (fn_insts h))` by
+    (irule ru_filter_count >> simp[ru_function_insts_sublist]) >>
+  decide_tac
+QED
+
+Theorem ru_no_new_dalloca:
+  ctx_has_dalloca (remove_unused_context_with preserve C) ==> ctx_has_dalloca C
+Proof
+  simp[ctx_has_dalloca_def,remove_unused_context_with_def,EXISTS_MEM,MEM_MAP,PULL_EXISTS] >>
+  metis_tac[ru_function_inst_members]
+QED
