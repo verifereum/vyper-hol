@@ -14,6 +14,7 @@ Ancestors
   fragExec exprLoweringProps loweringPackageInsts sorting alist
   bodyFullShadowInternalCode[qualified]
   intCallPrologueShape[qualified] compilerInstructionSuffix[qualified]
+  ctorCallFreeRules[qualified] ctorCallFreeValues[qualified] loweringFunctionOpcodes[qualified]
 
 Theorem runtime_packaged_stmt_target_step:
   (!chunk. raw_call_dalloca_chunk chunk 1 ==> window chunk 1) /\
@@ -821,6 +822,235 @@ Theorem runtime_region_internal_body[local]:
       (SND (compile_internal_function ce params buf nr key tr view F 0 fbody ret st))
 Proof
   ACCEPT_TAC (Q.INST [`ctor_mode` |-> `F`, `ilen` |-> `0`] packaged_region_internal_body)
+QED
+
+Triviality runtime_step_extend_bind:
+  peak_region_with_extend_runs w a {} s (SND (m s)) /\
+  (compile_state_ok (SND (m s)) ==>
+    peak_region_with_extend_runs w a {} (SND (m s))
+      (SND (f (FST (m s)) (SND (m s))))) ==>
+  peak_region_with_extend_runs w a {} s (SND (comp_bind m f s))
+Proof
+  simp_tac bool_ss [] >> strip_tac >>
+  `compile_state_ok (SND (m s))` by
+    fs[peak_target_region_step_def, peak_target_emit_step_def] >>
+  simp[comp_bind_def, pairTheory.UNCURRY] >>
+  irule (SIMP_RULE bool_ss [] peak_target_region_step_compose_extend_runs) >>
+  qexists_tac `SND (m s)` >> fs[]
+QED
+
+
+val runtime_step_extend_ignore =
+  REWRITE_RULE [GSYM comp_ignore_bind_def]
+    (Q.INST [`f` |-> `\x. k`] runtime_step_extend_bind);
+
+Triviality runtime_step_extend_no_restore:
+  peak_target_region_step w a p s t /\
+  EVERY (\i. i.inst_opcode <> SETFMP)
+    (state_inst_suffix (LENGTH (state_insts s)) t) ==>
+  peak_region_with_extend_runs w a p s t
+Proof
+  simp_tac bool_ss [] >> strip_tac >> simp[] >>
+  mp_tac (Q.INST [`window` |-> `w`, `allowed` |-> `a`, `binds` |-> `p`,
+    `st` |-> `s`, `st'` |-> `t`] peak_target_region_step_no_restore_runs) >>
+  simp_tac bool_ss [] >>
+  fs[ctorCallFreeRulesTheory.state_inst_suffix_def, GSYM added_insts_def]
+QED
+
+Triviality runtime_region_internal_prologue_runs:
+  compile_state_ok st ==>
+    peak_region_with_extend_runs w {} {} st
+      (SND (compile_internal_prologue_args ce params idx st))
+Proof
+  strip_tac >> irule runtime_step_extend_no_restore >>
+  reverse conj_tac >- simp[runtime_region_internal_prologue_args] >>
+  Cases_on `compile_internal_prologue_args ce params idx st` >>
+  drule intCallPrologueShapeTheory.compile_internal_prologue_args_shape >>
+  strip_tac >>
+  `state_insts r = state_insts st ++ new` by
+    simp[state_insts_def, all_blocks_def, APPEND_ASSOC] >>
+  simp[ctorCallFreeRulesTheory.state_inst_suffix_def, DROP_APPEND, EVERY_MEM] >>
+  rpt strip_tac >> qpat_x_assum `EVERY _ new` (drule o REWRITE_RULE [EVERY_MEM]) >> simp[]
+QED
+
+Triviality runtime_region_internal_immutable_runs:
+  compile_state_ok s ==>
+    peak_region_with_extend_runs w {} {} s
+    (SND ((if ctor_mode /\ ilen > 0 then
+             do alloc_result <- compile_fixed_region_with_id ilen;
+                return (SOME (SND alloc_result).buf_operand)
+             od
+           else return NONE) s))
+Proof
+  strip_tac >> irule runtime_step_extend_no_restore >>
+  reverse conj_tac >- simp[runtime_region_internal_immutable_base] >>
+  IF_CASES_TAC
+  >- (simp[comp_bind_def, comp_return_def, pairTheory.UNCURRY] >>
+      irule (SIMP_RULE (srw_ss()) [] (Q.INST [`P` |-> `\opc. opc <> SETFMP`]
+        loweringFunctionOpcodesTheory.outcomes_free_fixed_region)) >>
+      simp[ctorCallFreeRulesTheory.state_inst_suffix_def, rich_listTheory.DROP_LENGTH_NIL]) >>
+  simp[comp_return_def, ctorCallFreeRulesTheory.state_inst_suffix_def,
+       rich_listTheory.DROP_LENGTH_NIL]
+QED
+
+fun runtime_no_setfmp_rule th =
+  SIMP_RULE (srw_ss()) [ctorCallFreeRulesTheory.state_inst_suffix_def,
+    DISJ_IMP_THM, FORALL_AND_THM] (Q.INST [`P` |-> `\opc. opc <> SETFMP`] th);
+
+Triviality runtime_region_primitive_runs:
+  (compile_state_ok s ==> peak_region_with_extend_runs w a {} s (SND (comp_return x s))) /\
+  (compile_state_ok s ==> peak_region_with_extend_runs w a {} s (SND (comp_get s))) /\
+  (compile_state_ok s ==> peak_region_with_extend_runs w a {} s
+    (SND (compile_alloc_buffer n s))) /\
+  (compile_state_ok s ==> peak_region_with_extend_runs w a {} s
+    (SND (compile_nonreentrant_lock key tr view s))) /\
+  (compile_state_ok s ==> peak_region_with_extend_runs w a {} s
+    (SND (compile_nonreentrant_unlock key tr view s)))
+Proof
+  rpt conj_tac >> strip_tac >> irule runtime_step_extend_no_restore >>
+  (reverse conj_tac >- simp[runtime_step_return, runtime_step_get, runtime_region_alloc_buffer,
+    runtime_region_locking]) >>
+  simp ([comp_return_def, comp_get_def, ctorCallFreeRulesTheory.state_inst_suffix_def,
+    rich_listTheory.DROP_LENGTH_NIL] @ map runtime_no_setfmp_rule
+    [cj 1 loweringFunctionOpcodesTheory.outcomes_free_nonreentrant,
+     cj 2 loweringFunctionOpcodesTheory.outcomes_free_nonreentrant,
+     ctorCallFreeValuesTheory.outcomes_free_alloc_buffer_suffix])
+QED
+
+Triviality runtime_region_emit_runs:
+  compile_state_ok s /\ opc <> DALLOCA /\ opc <> SETFMP /\
+  EVERY (\l. l IN a) (extend_window_targets (mk_inst 0 opc ops [])) ==>
+  peak_region_with_extend_runs w a {} s (SND (emit_op opc ops s)) /\
+  peak_region_with_extend_runs w a {} s (SND (emit_void opc ops s)) /\
+  peak_region_with_extend_runs w a {} s (SND (emit_inst opc ops outs s))
+Proof
+  let
+    val lift = irule runtime_step_extend_no_restore >>
+      (reverse conj_tac >- simp[runtime_step_emit]) >>
+      simp ([ctorCallFreeRulesTheory.state_inst_suffix_def, rich_listTheory.DROP_LENGTH_NIL] @
+        map runtime_no_setfmp_rule
+          [ctorCallFreeRulesTheory.opcode_every_emit_op_suffix,
+           ctorCallFreeRulesTheory.opcode_every_emit_void_suffix,
+           ctorCallFreeRulesTheory.opcode_every_emit_inst_suffix])
+  in
+    strip_tac >> conj_tac >- lift >> conj_tac >> lift
+  end
+QED
+
+val runtime_run_bind = SIMP_RULE bool_ss [] runtime_step_extend_bind;
+val runtime_run_ignore = SIMP_RULE bool_ss [] runtime_step_extend_ignore;
+
+fun runtime_region_runs_tac facts =
+  rpt (FIRST [
+    (simp ([LET_THM, runtime_region_primitive_runs,
+      runtime_region_emit_runs, peak_extend_window_targets_mk_inst] @ facts) >> NO_TAC),
+    ho_match_mp_tac runtime_run_bind, ho_match_mp_tac runtime_run_ignore,
+    gen_tac, DISCH_THEN strip_assume_tac, conj_tac,
+    COND_CASES_TAC, BasicProvers.TOP_CASE_TAC]);
+
+Theorem packaged_region_internal_body_with_runs:
+  ce.ce_ctor_exit_label = NONE /\
+  (!env ty st. env.ce_func_defaults = ce.ce_func_defaults /\
+    env.ce_ctor_exit_label = NONE /\ compile_state_ok st ==>
+    peak_region_with_extend_runs window {} {} st (SND (compile_stmts env NoLoop ty fbody st))) ==>
+  !st. compile_state_ok st ==>
+    peak_region_with_extend_runs window {} {} st
+      (SND (compile_internal_function ce params buf nr key tr view ctor_mode ilen fbody ret st))
+Proof
+  strip_tac >> gen_tac >> disch_tac >>
+  simp_tac bool_ss [compile_internal_function_def, fragFuelTheory.comp_bind_return] >>
+  ho_match_mp_tac runtime_run_bind >>
+  (conj_tac >-
+   (mp_tac (Q.INST [`w` |-> `window`, `s` |-> `st`]
+      runtime_region_internal_immutable_runs) >> simp[])) >>
+  disch_tac >> ho_match_mp_tac runtime_run_bind >>
+  (conj_tac >-
+    (qmatch_asmsub_abbrev_tac `compile_state_ok start` >>
+     Cases_on `buf` >>
+     simp_tac (srw_ss()) [comp_bind_def, comp_return_def, pairTheory.UNCURRY]
+     >- (mp_tac (Q.INST [`s` |-> `start`, `w` |-> `window`, `opc` |-> `PARAM`,
+           `a` |-> `{}`, `ops` |-> `[Lit 0w]`] (DISCH_ALL (CONJUNCT1 (UNDISCH runtime_region_emit_runs)))) >>
+         Cases_on `emit_op PARAM [Lit 0w] start` >> simp[peak_extend_window_targets_mk_inst]) >>
+     simp[runtime_step_refl, peak_new_position_def] >> metis_tac[])) >>
+  disch_tac >> ho_match_mp_tac runtime_run_bind >>
+  (conj_tac >-
+    (qmatch_goalsub_abbrev_tac `compile_internal_prologue_args ce params idx start` >>
+     mp_tac (Q.INST [`w` |-> `window`, `st` |-> `start`]
+       runtime_region_internal_prologue_runs) >> simp[])) >> disch_tac >>
+  qmatch_goalsub_abbrev_tac `compile_internal_prologue_args ce params idx start` >>
+  Cases_on `compile_internal_prologue_args ce params idx start` >>
+  asm_simp_tac bool_ss [pairTheory.FST, pairTheory.SND] >>
+  drule intCallPrologueShapeTheory.compile_internal_prologue_args_shape >> strip_tac >>
+  qpat_x_assum `FST q = _` (fn th => rewrite_tac[th]) >>
+  rule_assum_tac (SIMP_RULE bool_ss [pairTheory.SND]) >>
+  ho_match_mp_tac runtime_run_bind >>
+  (conj_tac >-
+    (mp_tac (Q.INST [`w` |-> `window`, `s` |-> `r`, `opc` |-> `RETPC_PARAM`,
+        `a` |-> `{}`, `ops` |-> `[Lit (n2w (idx + LENGTH (params:(string # bool) list)))]`]
+      (DISCH_ALL (CONJUNCT1 (UNDISCH runtime_region_emit_runs)))) >>
+     fs[peak_extend_window_targets_mk_inst])) >>
+  disch_tac >> ho_match_mp_tac runtime_run_ignore >>
+  (conj_tac >-
+    (qmatch_goalsub_abbrev_tac `SND (emit_op RETPC_PARAM [Lit _] r)` >>
+     rename1 `compile_state_ok entry` >>
+     Cases_on `ret` >>
+     simp[comp_return_def, runtime_step_refl, peak_new_position_def]
+     >- metis_tac[] >>
+     IF_CASES_TAC >>
+     simp[comp_ignore_bind_def, comp_bind_def, comp_return_def, pairTheory.ELIM_UNCURRY,
+       runtime_step_refl]
+     >- (mp_tac (Q.INST [`w` |-> `window`, `s` |-> `entry`,
+          `n` |-> `type_memory_bytes ce (x:type)`, `a` |-> `{}`]
+         (cj 3 runtime_region_primitive_runs)) >> simp[peak_new_position_def]) >>
+     simp[peak_new_position_def] >> rpt strip_tac >> fs[])) >>
+  disch_tac >> ho_match_mp_tac runtime_run_ignore >>
+  (conj_tac >-
+    (qmatch_goalsub_abbrev_tac `peak_target_region_step window {} {} lock_state _` >>
+     Cases_on `nr` >>
+     simp[comp_return_def, runtime_step_refl, peak_new_position_def]
+     >- (mp_tac (Q.INST [`w` |-> `window`, `s` |-> `lock_state`, `a` |-> `{}`]
+          (cj 4 runtime_region_primitive_runs)) >> simp[peak_new_position_def]) >>
+     rpt strip_tac >> fs[])) >>
+  disch_tac >> ho_match_mp_tac runtime_run_ignore >>
+  (conj_tac >-
+    (qmatch_goalsub_abbrev_tac `compile_stmts env NoLoop ty fbody body_start` >>
+     qpat_x_assum `!env ty st. _ ==> _`
+       (qspecl_then [`env`, `ty`, `body_start`] mp_tac) >>
+     simp[Abbr `env`])) >>
+  disch_tac >> ho_match_mp_tac runtime_run_bind >>
+  (conj_tac >-
+    (qmatch_goalsub_abbrev_tac `comp_get tail_state` >>
+     mp_tac (Q.INST [`w` |-> `window`, `s` |-> `tail_state`, `a` |-> `{}`]
+       (cj 2 runtime_region_primitive_runs)) >>
+     simp[])) >>
+  simp_tac bool_ss [comp_get_def, pairTheory.FST, pairTheory.SND] >>
+  disch_tac >>
+  qmatch_goalsub_abbrev_tac `block_is_terminated tail_state` >>
+  simp_tac bool_ss [loweringFunctionOpcodesTheory.comp_ignore_bind_return_unit] >>
+  IF_CASES_TAC
+  >- (simp[comp_return_def, runtime_step_refl, peak_new_position_def] >>
+      rpt strip_tac >> fs[]) >>
+  ho_match_mp_tac runtime_run_ignore >>
+  (conj_tac >-
+    (Cases_on `nr` >>
+     simp[comp_return_def, runtime_step_refl, peak_new_position_def]
+     >- (mp_tac (Q.INST [`w` |-> `window`, `s` |-> `tail_state`, `a` |-> `{}`]
+          (cj 5 runtime_region_primitive_runs)) >> simp[peak_new_position_def]) >>
+     rpt strip_tac >> fs[])) >>
+  disch_tac >>
+  qmatch_goalsub_abbrev_tac `peak_target_region_step window {} {} epilogue _` >>
+  let
+    val rule = DISCH_ALL (CONJUNCT2 (CONJUNCT2 (UNDISCH runtime_region_emit_runs)))
+  in
+    Cases_on `ret` >> simp_tac (srw_ss()) []
+    >- (qmatch_goalsub_abbrev_tac `emit_inst RET ops [] epilogue` >>
+        mp_tac (Q.INST [`w` |-> `window`, `s` |-> `epilogue`, `a` |-> `{}`,
+          `opc` |-> `RET`, `ops` |-> `ops`, `outs` |-> `[]`] rule) >>
+        simp[peak_extend_window_targets_mk_inst]) >>
+    mp_tac (Q.INST [`w` |-> `window`, `s` |-> `epilogue`, `a` |-> `{}`,
+      `opc` |-> `INVALID`, `ops` |-> `[]`, `outs` |-> `[]`] rule) >>
+    simp[peak_extend_window_targets_mk_inst]
+  end
 QED
 
 Theorem runtime_region_no_reserved[local]:
