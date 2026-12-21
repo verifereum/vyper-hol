@@ -1668,6 +1668,197 @@ Proof
   cheat
 QED
 
+Triviality ae_deleted_gen_corr:
+  wf_function f /\ wf_ssa f /\ fn_inst_wf f /\ MEM i (fn_insts f) /\ ae_deleted f i /\
+  env_corr (dyn_kept (set (fn_ir_vars (assign_elim_function f)))) G E R.re_vars ==>
+  env_corr (dyn_kept (set (fn_ir_vars (assign_elim_function f)))) G E (gen_step i s R).re_vars
+Proof
+  simp[ae_deleted_def] >> strip_tac >> drule assign_elim_forwardable_shape >> strip_tac >>
+  simp[gen_step_def,dyn_alloc_site_def] >> irule dyn_source_only_corr >> simp[] >>
+  rpt strip_tac >> drule_all ae_target_vars_outside_copy >> simp[assign_elim_copy_domain] >>
+  qexists_tac `i` >> simp[]
+QED
+
+Triviality ae_phi_root_corr:
+  !xs.
+    EVERY (\i. i.inst_opcode = PHI ==> !v. MEM (Var v) i.inst_operands ==> v IN kept) xs /\
+    EVERY (\i. i.inst_opcode <> PHI) (DROP (phi_prefix_length xs) xs) /\
+    env_corr (dyn_kept kept) G E' E ==>
+    env_corr (dyn_kept kept) G (phis_roots prev E' (FLAT (MAP (assign_elim_inst pv m) xs)))
+      (phis_roots prev E xs)
+Proof
+  Induct >- simp[phis_roots_def] >> qx_gen_tac `h` >> Cases_on `h.inst_opcode = PHI`
+  >- (fs[phi_prefix_length_def,assign_elim_inst_def,is_forwardable_assign_def,phis_roots_def] >>
+      strip_tac >> irule dyn_set_prov_corr >> simp[] >> Cases_on `prev` >> simp[phi_root_def] >>
+      Cases_on `resolve_phi x h.inst_operands` >> simp[] >>
+      rename1 `resolve_phi _ _ = SOME op` >> Cases_on `op` >> fs[op_root_def,env_corr_def] >>
+      metis_tac[resolve_phi_MEM_el]) >>
+  simp[phi_prefix_length_def,phis_roots_def] >> strip_tac >>
+  `EVERY (\i. i.inst_opcode <> PHI) (FLAT (MAP (assign_elim_inst pv m) (h::xs)))` by
+    (fs[EVERY_MEM,pin_list_mem] >> metis_tac[pin_kept_fields]) >>
+  pop_assum mp_tac >> Cases_on `FLAT (MAP (assign_elim_inst pv m) (h::xs))` >>
+  qpat_assum `FLAT _ = _` (fn th => simp[phis_roots_def,SIMP_RULE (srw_ss()) [] th])
+QED
+
+Triviality ae_entry_root_corr:
+  wf_function f /\ s.vs_current_bb = t.vs_current_bb /\ s.vs_prev_bb = t.vs_prev_bb /\
+  env_corr (dyn_kept (set (fn_ir_vars (assign_elim_function f)))) G R'.re_vars R.re_vars ==>
+  env_corr (dyn_kept (set (fn_ir_vars (assign_elim_function f)))) G
+    (entry_roots (assign_elim_function f) t R').re_vars (entry_roots f s R).re_vars
+Proof
+  strip_tac >> simp[entry_roots_def,assignElimFunctionTheory.assign_elim_pin_lookup] >>
+  Cases_on `lookup_block t.vs_current_bb f.fn_blocks` >> simp[] >>
+  rename1 `lookup_block _ _ = SOME bb` >>
+  `MEM bb f.fn_blocks /\ bb_well_formed bb` by metis_tac[lookup_block_MEM,wf_function_bb_well_formed] >>
+  irule ae_phi_root_corr >> simp[algebraicOptMainBlockProofsTheory.ao_main_block_nonphi_suffix] >>
+  simp[EVERY_MEM,fn_ir_vars_member] >> rpt strip_tac >>
+  qexistsl_tac [`bb with bb_instructions := FLAT (MAP
+    (assign_elim_inst (phi_used_vars f) (assign_elim_copies f)) bb.bb_instructions)`,`i`] >>
+  simp[pin_block_mem,pin_list_mem,inst_uses_def,MEM_operand_vars_eq_Var] >>
+  conj_tac >- metis_tac[] >>
+  qexists_tac `i` >> simp[is_forwardable_assign_def]
+QED
+
+Triviality ae_gap_next:
+  wf_function f /\ fn_entry_state f s0 /\
+  vs = frame_visits [] (trace_function fuel X f s0) /\ SUC k < LENGTH vs /\
+  EL k vs = (e,f,i,s) /\ EL (SUC k) vs = (e',f,j,t) ==>
+  (block_entry_visit f t <=> is_terminator i.inst_opcode) /\
+  (~is_terminator i.inst_opcode ==> s.vs_current_bb = t.vs_current_bb /\ s.vs_prev_bb = t.vs_prev_bb)
+Proof
+  strip_tac >> drule_all le_frame_visits_execution >> strip_tac >>
+  qpat_x_assum `!j. j < LENGTH vs ==> _` (qspec_then `k` mp_tac) >>
+  `k < LENGTH vs` by decide_tac >> simp[] >> strip_tac >> gvs[] >>
+  metis_tac[venomInstPropsTheory.step_preserves_control_flow]
+QED
+
+Triviality ae_gap_fold:
+  !n e i s.
+    wf_function f /\ wf_ssa f /\ fn_inst_wf f /\ fn_entry_state f s0 /\
+    vs = frame_visits [] (trace_function fuel X f s0) /\
+    EL a vs = (ea,f,ia,sa) /\ a + n < LENGTH vs /\ EL (a + n) vs = (e,f,i,s) /\
+    (!k. a <= k /\ k < a + n ==> case EL k vs of (ev,g,j,t) => ae_deleted f j) ==>
+    s.vs_current_bb = sa.vs_current_bb /\ s.vs_prev_bb = sa.vs_prev_bb /\
+    !G E R. env_corr (dyn_kept (set (fn_ir_vars (assign_elim_function f)))) G E
+               (visit_roots R (EL a vs)).re_vars ==>
+      env_corr (dyn_kept (set (fn_ir_vars (assign_elim_function f)))) G E
+        (visit_roots (FOLDL visit_step R (TAKE n (DROP a vs))) (EL (a + n) vs)).re_vars
+Proof
+  Induct >- (simp[] >> rpt strip_tac >> gvs[]) >> rpt gen_tac >> strip_tac >>
+  `a + n < LENGTH vs /\ SUC (a + n) = a + SUC n` by decide_tac >>
+  `?ek ik sk. EL (a + n) vs = (ek,f,ik,sk) /\ MEM ik (fn_insts f)` by
+    (qabbrev_tac `w = EL (a+n) vs` >> PairCases_on `w` >>
+     fs[markerTheory.Abbrev_def] >> metis_tac[le_frame_visits_insts,EL_MEM]) >>
+  qpat_x_assum `!e i s. _ ==> _` (qspecl_then [`ek`,`ik`,`sk`] mp_tac) >>
+  impl_tac >- (simp[] >> rpt strip_tac >> first_x_assum irule >> decide_tac) >> strip_tac >>
+  `ae_deleted f ik` by (qpat_x_assum `!k. _ ==> (case EL k vs of (ev,g,j,t) => ae_deleted f j)`
+     (qspec_then `a + n` mp_tac) >> simp[]) >>
+  `~is_terminator ik.inst_opcode` by
+    (fs[ae_deleted_def] >> drule assign_elim_forwardable_shape >> simp[is_terminator_def]) >>
+  mp_tac (Q.INST [`k` |-> `a+n`,`s` |-> `sk`,`t` |-> `s`,`i` |-> `ik`,`j` |-> `i`,
+    `e` |-> `ek`,`e'` |-> `e`] ae_gap_next) >> impl_tac >- fs[ADD_CLAUSES] >> strip_tac >>
+  `n < LENGTH (DROP a vs)` by (pure_rewrite_tac[LENGTH_DROP] >> decide_tac) >>
+  `TAKE (SUC n) (DROP a vs) = TAKE n (DROP a vs) ++ [EL (a+n) vs]` by
+    (qpat_assum `n < LENGTH (DROP a vs)` (mp_tac o MATCH_MP (SPEC_ALL TAKE_SUC_BY_TAKE)) >>
+     `n+a < LENGTH vs` by decide_tac >>
+     qpat_assum `n+a < LENGTH vs` (fn th => PURE_REWRITE_TAC [MATCH_MP (SPEC_ALL EL_DROP) th]) >>
+     `n + a = a + n` by decide_tac >>
+     qpat_assum `n + a = a + n` (fn th => PURE_REWRITE_TAC [SNOC_APPEND,th]) >> simp_tac bool_ss []) >>
+  `~block_entry_visit f s /\ s.vs_current_bb = sa.vs_current_bb /\ s.vs_prev_bb = sa.vs_prev_bb` by metis_tac[] >>
+  rpt conj_tac >> simp[] >> rpt strip_tac >>
+  qpat_assum `TAKE (SUC n) (DROP a vs) = _` (fn th => PURE_REWRITE_TAC [th,FOLDL_APPEND,FOLDL]) >>
+  simp[visit_roots_def,visit_step_def] >> irule ae_deleted_gen_corr >> simp[] >>
+  qpat_x_assum `!G E R. _ ==> _` (qspecl_then [`G`,`E`,`R`] mp_tac) >> fs[visit_roots_def]
+QED
+
+Triviality ae_gap_roots:
+  wf_function f /\ wf_ssa f /\ fn_inst_wf f /\ fn_entry_state f s0 /\
+  vs = frame_visits [] (trace_function fuel X f s0) /\
+  EL a vs = (ea,f,ia,sa) /\ a <= b /\ b < LENGTH vs /\ EL b vs = (e,f,i,s) /\
+  (!k. a <= k /\ k < b ==> case EL k vs of (ev,g,j,u) => ae_deleted f j) /\
+  t.vs_current_bb = s.vs_current_bb /\ t.vs_prev_bb = s.vs_prev_bb /\
+  (block_entry_visit (assign_elim_function f) t <=> block_entry_visit f sa) ==>
+  visit_gap_ok (dyn_kept (set (fn_ir_vars (assign_elim_function f)))) [] (et,assign_elim_function f,j,t)
+    (TAKE (b-a) (DROP a vs)) (e,f,i,s)
+Proof
+  strip_tac >> mp_tac (Q.SPECL [`b-a`,`e`,`i`,`s`] ae_gap_fold) >>
+  `a + (b-a) = b` by decide_tac >>
+  impl_tac >- (PURE_REWRITE_TAC [ASSUME ``a + (b-a) = b``] >> rpt conj_tac >> first_assum ACCEPT_TAC) >> strip_tac >>
+  simp[visit_gap_ok_def] >> rpt strip_tac >>
+  qpat_x_assum `!G E R. _ ==> _` (qspecl_then [`G`,`(visit_roots R' (et,assign_elim_function f,j,t)).re_vars`,`R`] mp_tac) >>
+  impl_tac >- (simp[visit_roots_def] >> Cases_on `block_entry_visit f sa` >> simp[] >>
+    irule ae_entry_root_corr >> simp[]) >> gvs[]
+QED
+
+
+Triviality ae_fold_target_wf:
+  wf_function f /\ EVERY o2_label_positions_ok (fn_insts f) ==>
+  wf_function (assign_elim_function f)
+Proof
+  strip_tac >> irule assignElimPreserveTheory.pin_wf_function >> simp[] >>
+  `!v l. FLOOKUP (assign_elim_copy f) v <> SOME (Label l)` by
+    (rpt strip_tac >> drule assign_elim_copy_lookup >> strip_tac >>
+     `MEM i (fn_insts f) /\ i.inst_opcode = ASSIGN` by
+       metis_tac[MEM_fn_insts,assign_elim_forwardable_shape] >>
+     `o2_label_positions_ok i` by fs[EVERY_MEM] >>
+     pop_assum mp_tac >> PURE_ONCE_REWRITE_TAC [o2_label_positions_ok_def] >> simp[] >>
+     PURE_ONCE_REWRITE_TAC [unitShapeDefsTheory.label_positions_ok_def] >>
+     simp[stackPlanTypesTheory.is_label_operand_def]) >>
+  simp[assign_elim_copies_def,FLOOKUP_o_f] >> rpt strip_tac >>
+  Cases_on `FLOOKUP (assign_elim_copy f) v` >> gvs[] >>
+  metis_tac[assignElimResolvePropsTheory.assign_elim_resolve_label_origin]
+QED
+
+Triviality ae_fold_filter:
+  !vs (P:'a -> bool). ?m. (!j. j < LENGTH (FILTER P vs) ==> m j < LENGTH vs /\
+           EL j (FILTER P vs) = EL (m j) vs /\ P (EL (m j) vs)) /\
+      (!i j. i < j /\ j < LENGTH (FILTER P vs) ==> m i < m j) /\
+      !j k. j < LENGTH (FILTER P vs) /\ (if j = 0 then 0 else SUC (m (j-1))) <= k /\
+            k < m j ==> ~P (EL k vs)
+Proof
+  rpt gen_tac >> `!j. ?k. j < LENGTH (FILTER P vs) ==> k < LENGTH vs /\ P (EL k vs) /\
+             LENGTH (FILTER P (TAKE k vs)) = j` by metis_tac[makeSsaOrderDecodeWindowTheory.make_ssa_filter_index_back] >>
+  fs[SKOLEM_THM] >> qexists_tac `f` >>
+  rpt conj_tac
+  >- metis_tac[passSharedPropsTheory.filter_take_el]
+  >- (rpt strip_tac >> SPOSE_NOT_THEN ASSUME_TAC >> `j <> i /\ i < LENGTH (FILTER P vs) /\ f j <= f i` by decide_tac >>
+      metis_tac[makeSsaOrderDecodeWindowTheory.make_ssa_filter_count_mono,LESS_EQ_ANTISYM,LESS_IMP_LESS_OR_EQ]) >>
+  rpt strip_tac >>
+  `f j < LENGTH vs /\ LENGTH (FILTER P (TAKE (f j) vs)) = j` by metis_tac[] >>
+  `LENGTH (FILTER P (TAKE k vs)) < j` by
+    metis_tac[makeSsaOrderDecodeWindowTheory.make_ssa_filter_count_strict,LESS_TRANS] >>
+  `j-1 < LENGTH (FILTER P vs) /\ f (j-1) < k` by (Cases_on `j` >> fs[] >> decide_tac) >>
+  `j-1 < LENGTH (FILTER P (TAKE k vs))` by
+    metis_tac[makeSsaOrderDecodeWindowTheory.make_ssa_filter_count_strict] >> decide_tac
+QED
+
+Triviality ae_visit_opcode:
+  get_instruction bb s.vs_inst_idx = SOME i /\
+  get_instruction tb t.vs_inst_idx = SOME j /\ ~ae_deleted f i /\
+  DROP t.vs_inst_idx tb.bb_instructions =
+    FLAT (MAP (assign_elim_inst (phi_used_vars f) (assign_elim_copies f))
+      (DROP s.vs_inst_idx bb.bb_instructions)) ==>
+  j.inst_opcode = i.inst_opcode
+Proof
+  simp[ae_deleted_def] >> strip_tac >>
+  `?xs. DROP s.vs_inst_idx bb.bb_instructions = i::xs` by
+    (qexists_tac `DROP (SUC s.vs_inst_idx) bb.bb_instructions` >> fs[get_instruction_def] >> metis_tac[DROP_CONS_EL]) >>
+  `?ys. DROP t.vs_inst_idx tb.bb_instructions = j::ys` by
+    (qexists_tac `DROP (SUC t.vs_inst_idx) tb.bb_instructions` >> fs[get_instruction_def] >> metis_tac[DROP_CONS_EL]) >>
+  Cases_on `i.inst_opcode = PHI` >> gvs[assign_elim_inst_def,subst_operands_map_def]
+QED
+
+Triviality ae_visit_first:
+  wf_function f /\ fn_entry_state f s /\
+  vs = frame_visits [] (trace_function fuel X f s) /\ 0 < LENGTH vs /\
+  EL 0 vs = (e,f,i,u) ==> block_entry_visit f u
+Proof
+  strip_tac >> drule_all le_frame_visits_execution >> disch_then (mp_tac o CONJUNCT1) >>
+  `vs <> []` by (strip_tac >> fs[]) >> simp_tac bool_ss [] >>
+  simp[enters_block_def,block_entry_visit_def] >> rpt strip_tac >> gvs[] >>
+  drule eval_phis_preserves_current_bb >> simp[]
+QED
+
 (* Row 51 remainder. Closed Boolean statements only.
 
    Item                         Proof lines   Depends on
@@ -1706,13 +1897,7 @@ QED
    that domain. Then dyn_source_only_corr gives arbitrary-map agreement
    under set_prov at each deleted ASSIGN, after accounting for any PHIs.
 *)
-val _ = List.app
-  (fn (name, tm) =>
-     if null (free_vars tm) andalso type_of tm = Type.bool then
-       print (name ^ ": typechecked, 0 free variables\n")
-     else raise Fail (name ^ ": expected a closed Boolean statement"))
-  [
-    ("ae_frame_trace_align", ``
+val ae_frame_trace_align_term = ``
   !fuel p d C f s0 s t.
     wf_function f /\ wf_ssa f /\ fn_inst_wf f /\ fn_entry_state f s0 /\
     EVERY o2_label_positions_ok (fn_insts f) /\
@@ -1732,15 +1917,131 @@ val _ = List.app
             (DROP sv.vs_inst_idx bb.bb_instructions)))
       (frame_visits p (trace_blocks p d fuel C (assign_elim_function f) t))
       (FILTER (\(e,h,i,sv). ~ae_deleted f i) (frame_visits p (trace_blocks p d fuel C f s)))
-``),
-    ("ae_fold_root_sim", ``
+``
+
+val ae_fold_root_sim_term = ``
   !fuel X f s f'.
     wf_function f /\ wf_ssa f /\ fn_inst_wf f /\ fn_entry_state f s /\
     EVERY o2_label_positions_ok (fn_insts f) /\ f' = assign_elim_function f ==>
     ?m. dyn_visit_sim_roots (dyn_kept (set (fn_ir_vars f'))) empty_roots empty_roots (K F) m
       (frame_visits [] (trace_function fuel X f s))
       (frame_visits [] (trace_function fuel X f' s))
-``),
+``
+
+Theorem ae_fold_root_sim_from_alignment:
+  ^ae_frame_trace_align_term ==> ^ae_fold_root_sim_term
+Proof
+  strip_tac >> rpt gen_tac >> strip_tac >> gvs[] >>
+  `fn_entry_state (assign_elim_function f) s` by fs[fn_entry_state_def,pin_entry_label] >>
+  `wf_function (assign_elim_function f)` by metis_tac[ae_fold_target_wf] >>
+  `s with <|vs_current_bb := s.vs_current_bb; vs_inst_idx := 0|> = s` by
+    fs[fn_entry_state_def,venom_state_component_equality] >>
+  qabbrev_tac `vs = frame_visits [] (trace_function fuel X f s)` >>
+  qabbrev_tac `ws = frame_visits [] (trace_function fuel X (assign_elim_function f) s)` >>
+  `vs = frame_visits [] (trace_blocks [] 0 fuel X f s) /\
+   ws = frame_visits [] (trace_blocks [] 0 fuel X (assign_elim_function f) s)` by
+    fs[Abbr `vs`,Abbr `ws`,dftGasFromListTraceDefsTheory.trace_function_def,fn_entry_state_def,pin_entry_label] >>
+  first_x_assum (qspecl_then [`fuel`,`[]`,`0`,`X`,`f`,`s`,`s`,`s`] mp_tac) >>
+  impl_tac >- simp[frame_reach_rules,state_equiv_refl] >>
+  qabbrev_tac `P = \(e,h,i,u):list_visit. ~ae_deleted f i` >>
+  `(\(e,h,i,u):list_visit. ~ae_deleted f i) = P` by simp[Abbr `P`] >>
+  qpat_assum `ws = frame_visits [] (trace_blocks _ _ _ _ _ _)`
+    (fn w => qpat_assum `vs = frame_visits [] (trace_blocks _ _ _ _ _ _)`
+      (fn v => pop_assum (fn th => PURE_REWRITE_TAC [GSYM w,GSYM v,th,LIST_REL_EL_EQN]))) >> strip_tac >>
+  mp_tac (Q.ISPECL [`vs:list_visit list`,`P:list_visit -> bool`] ae_fold_filter) >> strip_tac >>
+  qexists_tac `m` >>
+  `!j. j < LENGTH ws ==>
+   ?et e i tj u t bb tb.
+     EL j ws = (et,assign_elim_function f,tj,t) /\ EL (m j) vs = (e,f,i,u) /\
+     ~ae_deleted f i /\ t.vs_current_bb = u.vs_current_bb /\ t.vs_prev_bb = u.vs_prev_bb /\
+     tj.inst_opcode = i.inst_opcode /\ frame_reach X f s i u /\
+     state_equiv (FDOM (assign_elim_copy f)) u (t with vs_inst_idx := u.vs_inst_idx) /\
+     lookup_block u.vs_current_bb f.fn_blocks = SOME bb /\
+     lookup_block u.vs_current_bb (assign_elim_function f).fn_blocks = SOME tb /\
+     get_instruction bb u.vs_inst_idx = SOME i /\ get_instruction tb t.vs_inst_idx = SOME tj /\
+     DROP t.vs_inst_idx tb.bb_instructions =
+       FLAT (MAP (assign_elim_inst (phi_used_vars f) (assign_elim_copies f)) (DROP u.vs_inst_idx bb.bb_instructions))` by
+    (rpt strip_tac >> qpat_x_assum `!n. n < LENGTH ws ==> _` (qspec_then `j` mp_tac) >>
+     qpat_x_assum `!j. _ ==> m j < _ /\ _` (qspec_then `j` mp_tac) >>
+     `j < LENGTH (FILTER P vs)` by decide_tac >>
+     qabbrev_tac `v = EL (m j) vs` >> qabbrev_tac `w = EL j ws` >>
+     PairCases_on `v` >> PairCases_on `w` >>
+     simp_tac (srw_ss()) [Abbr `P`,state_equiv_def] >> rpt strip_tac >>
+     gvs[] >> metis_tac[ae_visit_opcode]) >>
+  simp_tac (srw_ss()) [dyn_visit_sim_roots_def] >> rpt conj_tac
+  >- metis_tac[]
+  >- metis_tac[LESS_OR_EQ]
+  >- metis_tac[]
+  >- (rpt strip_tac >>
+      qpat_x_assum `!j. _ ==> ?et e i tj u t bb tb. _` (qspec_then `j` mp_tac) >> impl_tac >- first_assum ACCEPT_TAC >> strip_tac >>
+      `ssa_weak f /\ m j < LENGTH vs` by metis_tac[venomWeakSsaDefsTheory.wf_ssa_ssa_weak] >>
+      qpat_assum `EL j ws = _` (fn w => qpat_assum `EL (m j) vs = _` (fn v => PURE_REWRITE_TAC [w,v])) >>
+      `~is_forwardable_assign (phi_used_vars f) i` by fs[ae_deleted_def] >>
+      irule ae_visit_pair_shift >> asm_simp_tac bool_ss [optionTheory.SOME_11] >> rpt conj_tac
+      >| [ALL_TAC, ALL_TAC, qexistsl_tac [`X`,`s`] >> simp[]] >>
+      rpt strip_tac >>
+      qspecl_then [`f`,`s`,`x`,`m j`,`vs`,`e`,`i`,`u`,`[]`,`0`,`fuel`,`X`] mp_tac dyn_copy_chain_root_agree >>
+      simp_tac bool_ss [] >> gvs[GSYM o2AssignElimPtrTheory.pin_subst_resolve,subst_op_map_def,op_root_def,roots_at_def] >>
+      (ALL_TAC >- (Cases_on `c` >> gvs[]))) >>
+  `!j. j < LENGTH ws ==> visit_gap_ok (dyn_kept (set (fn_ir_vars (assign_elim_function f))))
+      [] (EL j ws) (TAKE (m j - (if j=0 then 0 else SUC (m (j-1))))
+        (DROP (if j=0 then 0 else SUC (m (j-1))) vs)) (EL (m j) vs)` by
+    (rpt strip_tac >> qabbrev_tac `a = if j=0 then 0 else SUC (m (j-1))` >>
+     `j < LENGTH (FILTER P vs)` by decide_tac >>
+     `m j < LENGTH vs` by
+       (qpat_assum `!j. _ ==> m j < _ /\ _` (qspec_then `j` mp_tac) >> impl_tac >- first_assum ACCEPT_TAC >> strip_tac >> first_assum ACCEPT_TAC) >>
+     `a <= m j` by
+       (Cases_on `j = 0` >- simp[Abbr `a`] >>
+        `j-1 < j` by decide_tac >>
+        qpat_assum `!i j. i < j /\ _ ==> m i < m j` (qspecl_then [`j-1`,`j`] mp_tac) >>
+        impl_tac >- (conj_tac >> first_assum ACCEPT_TAC) >> disch_tac >> fs[Abbr `a`] >> decide_tac) >>
+     `?ea ia sa. EL a vs = (ea,f,ia,sa)` by metis_tac[le_frame_visits_insts,EL_MEM,LESS_EQ_LESS_TRANS,pairTheory.PAIR] >>
+     `vs = frame_visits [] (trace_function fuel X f s) /\
+      ws = frame_visits [] (trace_function fuel X (assign_elim_function f) s)` by
+       simp[Abbr `vs`,Abbr `ws`] >>
+     qpat_assum `!j. _ ==> ?et e i tj u t bb tb. _` (qspec_then `j` mp_tac) >>
+     impl_tac >- first_assum ACCEPT_TAC >> strip_tac >>
+     `block_entry_visit (assign_elim_function f) t <=> block_entry_visit f sa` by
+       (Cases_on `j = 0`
+        >- (`a = 0` by simp[Abbr `a`] >> `0 < LENGTH vs /\ 0 < LENGTH ws` by decide_tac >>
+            metis_tac[ae_visit_first]) >>
+        `j-1 < LENGTH ws /\ SUC (j-1) = j` by decide_tac >>
+        `a = SUC (m (j-1)) /\ a < LENGTH vs` by (conj_tac >- simp[Abbr `a`] >> decide_tac) >>
+        qpat_assum `!j. _ ==> ?et e i tj u t bb tb. _` (qspec_then `j-1` mp_tac) >>
+        impl_tac >- first_assum ACCEPT_TAC >>
+        disch_then (qx_choosel_then [`ep`,`es`,`ip`,`jp`,`up`,`tp`,`bp`,`bt`] strip_assume_tac) >>
+        `SUC (m (j-1)) < LENGTH vs /\ EL (SUC (m (j-1))) vs = (ea,f,ia,sa)` by
+          metis_tac[] >>
+        `SUC (j-1) < LENGTH ws /\ EL (SUC (j-1)) ws = (et,assign_elim_function f,tj,t)` by
+          metis_tac[] >>
+        metis_tac[ae_gap_next]) >>
+     qpat_assum `EL j ws = _` (fn w => qpat_assum `EL (m j) vs = _` (fn v => PURE_REWRITE_TAC [w,v])) >>
+     irule ae_gap_roots >> rpt (FIRST [CONJ_TAC, first_assum ACCEPT_TAC])
+     >- (rpt strip_tac >> qpat_assum `!j k. _ ==> ~P (EL k vs)`
+           (qspecl_then [`j`,`k`] mp_tac) >>
+         impl_tac >- (qpat_assum `Abbrev (a = _)` (fn th => PURE_REWRITE_TAC
+           [GSYM (REWRITE_RULE [markerTheory.Abbrev_def] th)]) >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
+         qabbrev_tac `w = EL k vs` >> PairCases_on `w` >>
+         simp_tac (srw_ss()) [Abbr `P`]) >>
+     metis_tac[])
+  >- (rpt strip_tac >> `j = 0` by
+        (qpat_assum `!k. ~(k < j)` (qspec_then `0` mp_tac) >> decide_tac) >>
+      qpat_assum `!j. _ ==> visit_gap_ok _ _ _ _ _` (qspec_then `j` mp_tac) >>
+      impl_tac >- first_assum ACCEPT_TAC >> fs[]) >>
+  rpt strip_tac >> `j = SUC i` by
+    (qpat_assum `!k. ~(i < k) \/ ~(k < j)` (qspec_then `SUC i` mp_tac) >> decide_tac) >>
+  qpat_assum `!j. _ ==> visit_gap_ok _ _ _ _ _` (qspec_then `j` mp_tac) >>
+  impl_tac >- first_assum ACCEPT_TAC >> fs[]
+QED
+
+val _ = List.app
+  (fn (name, tm) =>
+     if null (free_vars tm) andalso type_of tm = Type.bool then
+       print (name ^ ": typechecked, 0 free variables\n")
+     else raise Fail (name ^ ": expected a closed Boolean statement"))
+  [
+    ("ae_frame_trace_align", ae_frame_trace_align_term),
+    ("ae_fold_root_sim", ae_fold_root_sim_term),
     ("ae_dyn_sep_guard", ``
 !rpolicy observed sp f out f' X X' s R.
   fn_pass_step rpolicy (CFP_Simple VP_AssignElimination) observed sp f out /\
