@@ -931,7 +931,9 @@ Resume augassign_nested_immutable_pre_full[nested_store_frame]:
    (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at cd x)` by
     metis_tac[exprLoweringPropsTheory.local_ptrs_reserved_next_var,freshWritesTheory.not_fresh_at_mono] >>
   `sa.cs_next_var <= cd.cs_next_var /\ sa.cs_next_id <= cd.cs_next_id` by
-    (fs[exprLoweringPropsTheory.ci_mono_def] >> decide_tac) >>
+    (qpat_assum `ci_mono cb cc` (mp_tac o REWRITE_RULE [exprLoweringPropsTheory.ci_mono_def]) >>
+     qpat_assum `ci_mono cc cd` (mp_tac o REWRITE_RULE [exprLoweringPropsTheory.ci_mono_def]) >>
+     decide_tac) >>
   `!H. valid_horizon cx st0 H ee.storage_trace ==>
      stmt_state_rel H ctx func cenv cx ee w /\ storage_well_formed_on cx ee (FST H) /\
      ghost_inv_at (DF H) lo d cenv cx ee Gw tnw w /\ dead_lo_ok H (DF H) lo cenv cx /\
@@ -1663,7 +1665,9 @@ QED
 
 Resume augassign_ordinary_full[ordinary_memory_write]:
   rename1 `write_place cx (MemoryPlace id path) value ee = (wr,ff)` >>
-  `~aug_assign_overlap cenv t e` by fs[stmt_exprs_ok_def, alloc_limits_stmt_def] >>
+  `~aug_assign_overlap cenv t e` by
+    (qpat_assum `stmt_exprs_ok cenv (AugAssign aty t bop e)` mp_tac >>
+     simp[NoAsms,stmt_exprs_ok_def,alloc_limits_stmt_def]) >>
   `target_root t = NameTarget id` by
     (qpat_assum `eval_target_place cx t (es with gas_obs := reads) = _`
        (mp_tac o MATCH_MP stmtSimForArrayFrameTheory.eval_target_place_memory_root) >>
@@ -1682,7 +1686,10 @@ Resume augassign_ordinary_full[ordinary_memory_write]:
      simp[] >> qexistsl_tac [`aty`,`get_tenv cx`] >> simp[]) >>
   qpat_assum `target_post _ _ _ _ _ _ _ _ _ _ (PlaceR (MemoryPlace id path)) _ _ _`
     (qx_choose_then `a` STRIP_ASSUME_TAC o cj 3 o REWRITE_RULE [target_post_def]) >>
-  `a = addr` by fs[] >>
+  `a = addr` by
+    (qpat_assum `eval_operand (FST r) v = SOME a` (fn address =>
+       qpat_assum `eval_operand (FST r) v = SOME addr` (mp_tac o PURE_REWRITE_RULE [address])) >>
+     simp[NoAsms]) >>
   qpat_x_assum `a = addr` SUBST_ALL_TAC >>
   `loc = LocMemory` by
     (qpat_assum `FST (SND r) = SOME loc` (fn eq =>

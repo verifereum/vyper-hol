@@ -1593,102 +1593,102 @@ Proof
   `inst.inst_opcode <> INVOKE` by fs[] >>
   simp_tac (srw_ss()) [step_inst_non_invoke, ASSUME ``inst.inst_opcode <> INVOKE``] >>
   (* Keep the evaluator cases separate for the kernel's tactic budget. *)
-  Cases_on `inst.inst_opcode` >>
-  qpat_assum `inst.inst_opcode = _` cover_expand_opcode
-  >- cover_noerror_finish
-  >- cover_noerror_finish
-  >- cover_noerror_finish
-  >- cover_noerror_finish
-  >- cover_noerror_finish
-  >- cover_noerror_finish
-  >- cover_noerror_finish
-  >- cover_noerror_finish
-  >- cover_noerror_finish
-  >- cover_noerror_finish
-  >- cover_noerror_finish
-  >- cover_noerror_finish
-  >- cover_noerror_finish
-  >- cover_noerror_finish
-  >- cover_noerror_finish
-  >- cover_noerror_finish
-  >- cover_noerror_finish
-  >- cover_noerror_finish
-  >- cover_noerror_finish
-  >- cover_noerror_finish
-  >- cover_noerror_finish
-  >- cover_noerror_finish
-  >- cover_noerror_finish
-  >- cover_noerror_finish
-  >- cover_noerror_finish
-  >- cover_noerror_finish
-  >- cover_noerror_finish
-  >- cover_noerror_finish
-  >- cover_noerror_finish
-  >- cover_noerror_finish
-  >- cover_noerror_finish
-  >- cover_noerror_finish
-  >- cover_noerror_finish
-  >- cover_noerror_finish
-  >- cover_noerror_finish
-  >- cover_noerror_finish
-  >- cover_noerror_finish
-  >- cover_noerror_finish
-  >- cover_noerror_finish
-  >- cover_noerror_finish
-  >- cover_noerror_finish
-  >- cover_noerror_finish
-  >- cover_noerror_finish
-  >- cover_noerror_finish
-  >- cover_noerror_finish
-  >- cover_noerror_finish
-  >- cover_noerror_finish
-  >- cover_noerror_finish
-  >- cover_noerror_finish
-  >- cover_noerror_finish
-  >- cover_noerror_finish
-  >- cover_noerror_finish
-  >- cover_noerror_finish
-  >- cover_noerror_finish
-  >- cover_noerror_finish
-  >- cover_noerror_finish
-  >- cover_noerror_finish
-  >- cover_noerror_finish
-  >- cover_noerror_finish
-  >- cover_noerror_finish
-  >- cover_noerror_finish
-  >- cover_noerror_finish
-  >- cover_noerror_finish
-  >- cover_noerror_finish
-  >- cover_noerror_finish
-  >- cover_noerror_finish
-  >- cover_noerror_finish
-  >- cover_noerror_finish
-  >- cover_noerror_finish
-  >- cover_noerror_finish
-  >- cover_noerror_finish
-  >- cover_noerror_finish
-  >- cover_noerror_finish
-  >- cover_noerror_finish
-  >- cover_noerror_finish
-  >- cover_noerror_finish
-  >- cover_noerror_finish
-  >- cover_noerror_finish
-  >- cover_noerror_finish
-  >- cover_noerror_finish
-  >- cover_noerror_finish
-  >- cover_noerror_finish
-  >- cover_noerror_finish
-  >- cover_noerror_finish
-  >- cover_noerror_finish
-  >- cover_noerror_finish
-  >- cover_noerror_finish
-  >- cover_noerror_finish
-  >- cover_noerror_finish
-  >- cover_noerror_finish
-  >- cover_noerror_finish
-  >- cover_noerror_finish
-  >- cover_noerror_finish
-  >- (`!op. MEM op rest ==> IS_SOME (eval_operand op s)` by simp[] >>
+  Cases_on `inst.inst_opcode`
+  >- (qpat_assum `inst.inst_opcode = _` cover_expand_opcode >> cover_noerror_finish)
+  >- (qpat_assum `inst.inst_opcode = _` cover_expand_opcode >> cover_noerror_finish)
+  >- (qpat_assum `inst.inst_opcode = _` cover_expand_opcode >> cover_noerror_finish)
+  >- (qpat_assum `inst.inst_opcode = _` cover_expand_opcode >> cover_noerror_finish)
+  >- (qpat_assum `inst.inst_opcode = _` cover_expand_opcode >> cover_noerror_finish)
+  >- (qpat_assum `inst.inst_opcode = _` cover_expand_opcode >> cover_noerror_finish)
+  >- (qpat_assum `inst.inst_opcode = _` cover_expand_opcode >> cover_noerror_finish)
+  >- (qpat_assum `inst.inst_opcode = _` cover_expand_opcode >> cover_noerror_finish)
+  >- (qpat_assum `inst.inst_opcode = _` cover_expand_opcode >> cover_noerror_finish)
+  >- (qpat_assum `inst.inst_opcode = _` cover_expand_opcode >> cover_noerror_finish)
+  >- (qpat_assum `inst.inst_opcode = _` cover_expand_opcode >> cover_noerror_finish)
+  >- (qpat_assum `inst.inst_opcode = _` cover_expand_opcode >> cover_noerror_finish)
+  >- (qpat_assum `inst.inst_opcode = _` cover_expand_opcode >> cover_noerror_finish)
+  >- (qpat_assum `inst.inst_opcode = _` cover_expand_opcode >> cover_noerror_finish)
+  >- (qpat_assum `inst.inst_opcode = _` cover_expand_opcode >> cover_noerror_finish)
+  >- (qpat_assum `inst.inst_opcode = _` cover_expand_opcode >> cover_noerror_finish)
+  >- (qpat_assum `inst.inst_opcode = _` cover_expand_opcode >> cover_noerror_finish)
+  >- (qpat_assum `inst.inst_opcode = _` cover_expand_opcode >> cover_noerror_finish)
+  >- (qpat_assum `inst.inst_opcode = _` cover_expand_opcode >> cover_noerror_finish)
+  >- (qpat_assum `inst.inst_opcode = _` cover_expand_opcode >> cover_noerror_finish)
+  >- (qpat_assum `inst.inst_opcode = _` cover_expand_opcode >> cover_noerror_finish)
+  >- (qpat_assum `inst.inst_opcode = _` cover_expand_opcode >> cover_noerror_finish)
+  >- (qpat_assum `inst.inst_opcode = _` cover_expand_opcode >> cover_noerror_finish)
+  >- (qpat_assum `inst.inst_opcode = _` cover_expand_opcode >> cover_noerror_finish)
+  >- (qpat_assum `inst.inst_opcode = _` cover_expand_opcode >> cover_noerror_finish)
+  >- (qpat_assum `inst.inst_opcode = _` cover_expand_opcode >> cover_noerror_finish)
+  >- (qpat_assum `inst.inst_opcode = _` cover_expand_opcode >> cover_noerror_finish)
+  >- (qpat_assum `inst.inst_opcode = _` cover_expand_opcode >> cover_noerror_finish)
+  >- (qpat_assum `inst.inst_opcode = _` cover_expand_opcode >> cover_noerror_finish)
+  >- (qpat_assum `inst.inst_opcode = _` cover_expand_opcode >> cover_noerror_finish)
+  >- (qpat_assum `inst.inst_opcode = _` cover_expand_opcode >> cover_noerror_finish)
+  >- (qpat_assum `inst.inst_opcode = _` cover_expand_opcode >> cover_noerror_finish)
+  >- (qpat_assum `inst.inst_opcode = _` cover_expand_opcode >> cover_noerror_finish)
+  >- (qpat_assum `inst.inst_opcode = _` cover_expand_opcode >> cover_noerror_finish)
+  >- (qpat_assum `inst.inst_opcode = _` cover_expand_opcode >> cover_noerror_finish)
+  >- (qpat_assum `inst.inst_opcode = _` cover_expand_opcode >> cover_noerror_finish)
+  >- (qpat_assum `inst.inst_opcode = _` cover_expand_opcode >> cover_noerror_finish)
+  >- (qpat_assum `inst.inst_opcode = _` cover_expand_opcode >> cover_noerror_finish)
+  >- (qpat_assum `inst.inst_opcode = _` cover_expand_opcode >> cover_noerror_finish)
+  >- (qpat_assum `inst.inst_opcode = _` cover_expand_opcode >> cover_noerror_finish)
+  >- (qpat_assum `inst.inst_opcode = _` cover_expand_opcode >> cover_noerror_finish)
+  >- (qpat_assum `inst.inst_opcode = _` cover_expand_opcode >> cover_noerror_finish)
+  >- (qpat_assum `inst.inst_opcode = _` cover_expand_opcode >> cover_noerror_finish)
+  >- (qpat_assum `inst.inst_opcode = _` cover_expand_opcode >> cover_noerror_finish)
+  >- (qpat_assum `inst.inst_opcode = _` cover_expand_opcode >> cover_noerror_finish)
+  >- (qpat_assum `inst.inst_opcode = _` cover_expand_opcode >> cover_noerror_finish)
+  >- (qpat_assum `inst.inst_opcode = _` cover_expand_opcode >> cover_noerror_finish)
+  >- (qpat_assum `inst.inst_opcode = _` cover_expand_opcode >> cover_noerror_finish)
+  >- (qpat_assum `inst.inst_opcode = _` cover_expand_opcode >> cover_noerror_finish)
+  >- (qpat_assum `inst.inst_opcode = _` cover_expand_opcode >> cover_noerror_finish)
+  >- (qpat_assum `inst.inst_opcode = _` cover_expand_opcode >> cover_noerror_finish)
+  >- (qpat_assum `inst.inst_opcode = _` cover_expand_opcode >> cover_noerror_finish)
+  >- (qpat_assum `inst.inst_opcode = _` cover_expand_opcode >> cover_noerror_finish)
+  >- (qpat_assum `inst.inst_opcode = _` cover_expand_opcode >> cover_noerror_finish)
+  >- (qpat_assum `inst.inst_opcode = _` cover_expand_opcode >> cover_noerror_finish)
+  >- (qpat_assum `inst.inst_opcode = _` cover_expand_opcode >> cover_noerror_finish)
+  >- (qpat_assum `inst.inst_opcode = _` cover_expand_opcode >> cover_noerror_finish)
+  >- (qpat_assum `inst.inst_opcode = _` cover_expand_opcode >> cover_noerror_finish)
+  >- (qpat_assum `inst.inst_opcode = _` cover_expand_opcode >> cover_noerror_finish)
+  >- (qpat_assum `inst.inst_opcode = _` cover_expand_opcode >> cover_noerror_finish)
+  >- (qpat_assum `inst.inst_opcode = _` cover_expand_opcode >> cover_noerror_finish)
+  >- (qpat_assum `inst.inst_opcode = _` cover_expand_opcode >> cover_noerror_finish)
+  >- (qpat_assum `inst.inst_opcode = _` cover_expand_opcode >> cover_noerror_finish)
+  >- (qpat_assum `inst.inst_opcode = _` cover_expand_opcode >> cover_noerror_finish)
+  >- (qpat_assum `inst.inst_opcode = _` cover_expand_opcode >> cover_noerror_finish)
+  >- (qpat_assum `inst.inst_opcode = _` cover_expand_opcode >> cover_noerror_finish)
+  >- (qpat_assum `inst.inst_opcode = _` cover_expand_opcode >> cover_noerror_finish)
+  >- (qpat_assum `inst.inst_opcode = _` cover_expand_opcode >> cover_noerror_finish)
+  >- (qpat_assum `inst.inst_opcode = _` cover_expand_opcode >> cover_noerror_finish)
+  >- (qpat_assum `inst.inst_opcode = _` cover_expand_opcode >> cover_noerror_finish)
+  >- (qpat_assum `inst.inst_opcode = _` cover_expand_opcode >> cover_noerror_finish)
+  >- (qpat_assum `inst.inst_opcode = _` cover_expand_opcode >> cover_noerror_finish)
+  >- (qpat_assum `inst.inst_opcode = _` cover_expand_opcode >> cover_noerror_finish)
+  >- (qpat_assum `inst.inst_opcode = _` cover_expand_opcode >> cover_noerror_finish)
+  >- (qpat_assum `inst.inst_opcode = _` cover_expand_opcode >> cover_noerror_finish)
+  >- (qpat_assum `inst.inst_opcode = _` cover_expand_opcode >> cover_noerror_finish)
+  >- (qpat_assum `inst.inst_opcode = _` cover_expand_opcode >> cover_noerror_finish)
+  >- (qpat_assum `inst.inst_opcode = _` cover_expand_opcode >> cover_noerror_finish)
+  >- (qpat_assum `inst.inst_opcode = _` cover_expand_opcode >> cover_noerror_finish)
+  >- (qpat_assum `inst.inst_opcode = _` cover_expand_opcode >> cover_noerror_finish)
+  >- (qpat_assum `inst.inst_opcode = _` cover_expand_opcode >> cover_noerror_finish)
+  >- (qpat_assum `inst.inst_opcode = _` cover_expand_opcode >> cover_noerror_finish)
+  >- (qpat_assum `inst.inst_opcode = _` cover_expand_opcode >> cover_noerror_finish)
+  >- (qpat_assum `inst.inst_opcode = _` cover_expand_opcode >> cover_noerror_finish)
+  >- (qpat_assum `inst.inst_opcode = _` cover_expand_opcode >> cover_noerror_finish)
+  >- (qpat_assum `inst.inst_opcode = _` cover_expand_opcode >> cover_noerror_finish)
+  >- (qpat_assum `inst.inst_opcode = _` cover_expand_opcode >> cover_noerror_finish)
+  >- (qpat_assum `inst.inst_opcode = _` cover_expand_opcode >> cover_noerror_finish)
+  >- (qpat_assum `inst.inst_opcode = _` cover_expand_opcode >> cover_noerror_finish)
+  >- (qpat_assum `inst.inst_opcode = _` cover_expand_opcode >> cover_noerror_finish)
+  >- (qpat_assum `inst.inst_opcode = _` cover_expand_opcode >> cover_noerror_finish)
+  >- (qpat_assum `inst.inst_opcode = _` cover_expand_opcode >> cover_noerror_finish)
+  >- (qpat_assum `inst.inst_opcode = _` cover_expand_opcode >> cover_noerror_finish)
+  >- (qpat_assum `inst.inst_opcode = _` cover_expand_opcode >>
+      `!op. MEM op rest ==> IS_SOME (eval_operand op s)` by simp[] >>
       `0 < LENGTH (REVERSE (rest:operand list)) /\ 1 < LENGTH (REVERSE rest)` by
         (qpat_assum `LENGTH rest = w2n tc + 2` mp_tac >>
          simp_tac (srw_ss()) [] >> decide_tac) >>
@@ -1710,13 +1710,13 @@ Proof
          fs[]) >>
       gvs[LET_THM] >>
       rpt (CASE_TAC >> gvs[]))
-  >- cover_noerror_finish
-  >- cover_noerror_finish
-  >- cover_noerror_finish
-  >- cover_noerror_finish
-  >- cover_noerror_finish
-  >- cover_noerror_finish
-  >- cover_noerror_finish
+  >- (qpat_assum `inst.inst_opcode = _` cover_expand_opcode >> cover_noerror_finish)
+  >- (qpat_assum `inst.inst_opcode = _` cover_expand_opcode >> cover_noerror_finish)
+  >- (qpat_assum `inst.inst_opcode = _` cover_expand_opcode >> cover_noerror_finish)
+  >- (qpat_assum `inst.inst_opcode = _` cover_expand_opcode >> cover_noerror_finish)
+  >- (qpat_assum `inst.inst_opcode = _` cover_expand_opcode >> cover_noerror_finish)
+  >- (qpat_assum `inst.inst_opcode = _` cover_expand_opcode >> cover_noerror_finish)
+  >- (qpat_assum `inst.inst_opcode = _` cover_expand_opcode >> cover_noerror_finish)
 QED
 
 
