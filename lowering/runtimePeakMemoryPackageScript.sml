@@ -1704,6 +1704,72 @@ Proof
     runtime_region_step_slice_windows_with_restore) >> simp[] >> metis_tac[]
 QED
 
+Theorem runtime_internal_region_segments_with_code:
+  !ints mid r fin.
+    compile_internal_fn_bodies ints mid = (r,fin) /\
+    compile_state_ok mid /\
+    EVERY (\i. EVERY (\lbl. lbl NOTIN compiler_labels_future mid.cs_next_label)
+            (extend_window_targets i)) (state_insts mid) /\
+    ALL_DISTINCT (MAP FST (internal_fn_descriptors ints)) /\
+    EVERY (\d. label_external mid (FST d)) (internal_fn_descriptors ints) /\
+    EVERY (\(lbl,ce,ps,buf,nr,key,tr,vw,ctor,im,fbody,rt).
+      (!s. compile_state_ok s ==>
+          peak_target_region_step window {} {} s
+            (SND (compile_internal_function ce ps buf nr key tr vw ctor im fbody rt s))) /\
+      !s t r bk j. compile_state_ok s /\
+        EVERY (\i. EVERY (\lbl. lbl NOTIN compiler_labels_future s.cs_next_label)
+          (extend_window_targets i)) (state_insts s) /\
+        compile_internal_function ce ps buf nr key tr vw ctor im fbody rt s = (r,t) /\
+        peak_new_position s t bk j /\ (EL j bk.bb_instructions).inst_opcode = SETFMP ==>
+        ?b0 i mids. peak_restore_region s t b0 i mids bk j /\
+          peak_new_position s t b0 i /\
+          slice_witness s t (EL i b0.bb_instructions) (EL j bk.bb_instructions)) ints ==>
+    ?segs. all_blocks fin = all_blocks mid ++ FLAT segs /\
+           LIST_REL (\d seg. seg <> [] /\ (HD seg).bb_label = FST d /\
+                         EVERY (\bb. isPREFIX "@" bb.bb_label) (TL seg))
+             (internal_fn_descriptors ints) segs /\
+           EVERY (\seg. !fn. fn.fn_blocks = seg ==> function_dalloca_windows window fn /\
+          !bk r. MEM bk fn.fn_blocks /\ r < LENGTH bk.bb_instructions /\
+            (EL r bk.bb_instructions).inst_opcode = SETFMP ==>
+            ?b0 i mids start finish.
+              extend_restore_ok fn.fn_blocks b0 i mids bk r /\
+              slice_witness start finish (EL i b0.bb_instructions) (EL r bk.bb_instructions) /\
+              (ALL_DISTINCT (fn_labels fn) ==> fn_has_code start finish fn)) segs
+Proof
+  Induct
+  >- (simp[compile_internal_fn_bodies_def, comp_return_def, internal_fn_descriptors_def] >>
+      rpt strip_tac >> qexists_tac `[]` >> simp[]) >>
+  qx_gen_tac `pkg` >> PairCases_on `pkg` >>
+  simp[Once compile_internal_fn_bodies_def, internal_fn_descriptors_def] >>
+  rpt gen_tac >> strip_tac >>
+  Cases_on `new_block pkg0 mid` >>
+  rename1 `new_block pkg0 mid = (old,start)` >>
+  fs[comp_ignore_bind_def, comp_bind_def] >>
+  pairarg_tac >> fs[] >>
+  rename1 `compile_internal_fn_bodies ints cut = ((),fin)` >>
+  drule_all emitHelperPropsTheory.compile_state_ok_new_block >> strip_tac >>
+  `state_insts start = state_insts mid` by
+    gvs[new_block_def, state_insts_def, all_blocks_def, MAP_APPEND] >>
+  mp_tac (Q.INST [`m` |->
+    `compile_internal_function pkg1 pkg2 pkg3 pkg4 pkg5 pkg6 pkg7 pkg8 pkg9 pkg10 pkg11`,
+    `mid` |-> `mid`, `lbl` |-> `pkg0`, `old` |-> `old`,
+    `start` |-> `start`, `fin` |-> `cut`, `r` |-> `()`,
+    `witness` |-> `slice_witness (start:compile_state) (cut:compile_state)`]
+    (INST_TYPE [alpha |-> oneSyntax.one_ty] runtime_internal_region_segment_with_restore)) >>
+  simp[] >> strip_tac >>
+  qpat_x_assum `!s t. compile_internal_fn_bodies ints s = ((),t) /\ _ ==> _`
+    (qspecl_then [`cut`, `fin`] mp_tac) >>
+  simp[] >>
+  (impl_tac >- (fs[EVERY_MEM, MEM_MAP] >> metis_tac[])) >> strip_tac >>
+  `peak_target_region_step window {} {} start cut` by metis_tac[pairTheory.SND] >>
+  `cs_extends start cut` by fs[peak_target_region_step_def, peak_target_emit_step_def] >>
+  `REVERSE start.cs_blocks = all_blocks mid` by gvs[new_block_def, all_blocks_def] >>
+  `!func. func.fn_blocks = seg /\ ALL_DISTINCT (fn_labels func) ==>
+    fn_has_code start cut func` by metis_tac[runtime_region_slice_has_code] >>
+  qexists_tac `seg::segs` >> fs[APPEND_ASSOC] >>
+  rpt strip_tac >> first_x_assum drule >> metis_tac[]
+QED
+
 Theorem runtime_internal_region_segments_with_restore:
   !ints mid r fin.
     compile_internal_fn_bodies ints mid = (r,fin) /\
@@ -1734,29 +1800,10 @@ Theorem runtime_internal_region_segments_with_restore:
             ?b0 i mids. extend_restore_ok fn.fn_blocks b0 i mids bk r /\
               witness (EL i b0.bb_instructions) (EL r bk.bb_instructions)) segs
 Proof
-  Induct
-  >- (simp[compile_internal_fn_bodies_def, comp_return_def, internal_fn_descriptors_def] >>
-      rpt strip_tac >> qexists_tac `[]` >> simp[]) >>
-  qx_gen_tac `pkg` >> PairCases_on `pkg` >>
-  simp[Once compile_internal_fn_bodies_def, internal_fn_descriptors_def] >>
-  rpt gen_tac >> strip_tac >>
-  Cases_on `new_block pkg0 mid` >>
-  rename1 `new_block pkg0 mid = (old,start)` >>
-  fs[comp_ignore_bind_def, comp_bind_def] >>
-  pairarg_tac >> fs[] >>
-  rename1 `compile_internal_fn_bodies ints cut = ((),fin)` >>
-  drule_all emitHelperPropsTheory.compile_state_ok_new_block >> strip_tac >>
-  mp_tac (Q.INST [`m` |->
-    `compile_internal_function pkg1 pkg2 pkg3 pkg4 pkg5 pkg6 pkg7 pkg8 pkg9 pkg10 pkg11`,
-    `mid` |-> `mid`, `lbl` |-> `pkg0`, `old` |-> `old`,
-    `start` |-> `start`, `fin` |-> `cut`, `r` |-> `()`]
-    (INST_TYPE [alpha |-> oneSyntax.one_ty] runtime_internal_region_segment_with_restore)) >>
-  simp[] >> strip_tac >>
-  qpat_x_assum `!s t. compile_internal_fn_bodies ints s = _ /\ _ ==> _`
-    (qspecl_then [`cut`, `fin`] mp_tac) >>
-  simp[] >>
-  (impl_tac >- (fs[EVERY_MEM, MEM_MAP] >> metis_tac[])) >> strip_tac >>
-  qexists_tac `seg::segs` >> fs[APPEND_ASSOC] >> metis_tac[]
+  mp_tac (Q.INST [`slice_witness` |-> `\_ _. witness`] runtime_internal_region_segments_with_code) >>
+  simp[] >> strip_tac >> rpt gen_tac >> strip_tac >>
+  first_x_assum drule_all >> strip_tac >>
+  qexists_tac `segs` >> fs[EVERY_MEM] >> metis_tac[]
 QED
 
 Theorem runtime_internal_region_segments:
