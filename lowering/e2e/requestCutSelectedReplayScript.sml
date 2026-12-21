@@ -2170,6 +2170,10 @@ Resume focus_finalizer_selected_request_replay_own[endpoint_local_request_agreem
   `o1_initial_state_ok v7 /\ v7.vs_fmp = v7.vs_initial_fmp /\
    code_layout_valid v7 /\ fmp_variant_room (SOME fmp) (stage (LENGTH o1_fn_passes)) v7`
     by replay_v7_entry_facts >>
+  `LENGTH (sel_src with vs_gas_readings := sel_tape).vs_requests = k` by
+    (qpat_assum `LENGTH sel_src.vs_requests = k` mp_tac >> simp[NoAsms]) >>
+  `k < LENGTH (sel_post with vs_gas_readings := sel_tape).vs_requests` by
+    (qpat_assum `k < LENGTH sel_post.vs_requests` mp_tac >> simp[NoAsms]) >>
   mp_tac (INST [mk_var ("supply", ``:ir_supply``) |-> mk_var ("t", ``:ir_supply``)]
     (Q.INST [`rp` |-> `rpolicy`, `entry` |-> `nm`, `vi` |-> `vs`, `i` |-> `inst`, `u` |-> `post`,
     `gn` |-> `sel_fn7`, `j` |-> `sel_create`, `fuel'` |-> `0`,
@@ -2180,12 +2184,8 @@ Resume focus_finalizer_selected_request_replay_own[endpoint_local_request_agreem
       (map_every (fn pat => qpat_assum pat mp_tac)
         [`clip = _`, `short = _`, `vs = (vs0 with <|vs_gas_readings := _; vs_fmp := _; vs_initial_fmp := _|>)`] >>
        simp[NoAsms])
-    >~ [`clip7 = _`] >-
-      (map_every (fn pat => qpat_assum pat mp_tac) [`clip7 = _`, `short = _`, `v7 = _`] >>
-       simp[NoAsms])
-    >~ [`LENGTH (sel_src with vs_gas_readings := sel_tape).vs_requests = k`] >-
-      (qpat_assum `LENGTH sel_src.vs_requests = k` mp_tac >> simp[NoAsms])
-    >> qpat_assum `k < LENGTH sel_post.vs_requests` mp_tac >> simp[NoAsms]) >>
+    >> map_every (fn pat => qpat_assum pat mp_tac) [`clip7 = _`, `short = _`, `v7 = _`] >>
+       simp[NoAsms]) >>
   disch_then (assume_tac o cj 2) >>
   suspend "endpoint_local_window_agreement"
 QED

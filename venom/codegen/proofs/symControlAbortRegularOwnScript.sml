@@ -110,8 +110,8 @@ Proof
     MEM inst.inst_opcode [CALL; STATICCALL; DELEGATECALL; CREATE; CREATE2]`
   >- (strip_tac >>
       qpat_x_assum `vs.vs_outcomes = [] /\ _` strip_assume_tac >>
-      gvs[listTheory.MEM, venomWfTheory.inst_wf_def,
-          listTheory.LENGTH_EQ_NUM_compute, eval_operands_def, AllCaseEqs(),
+      gvs[listTheory.MEM, venomWfTheory.inst_wf_def, listTheory.LENGTH_EQ_NUM_compute] >>
+      gvs[eval_operands_def, AllCaseEqs(),
           asmIRTheory.venom_to_evm_name_def, asm_op_arity_def, asm_op_arity_table_def] >>
       simp[asm_step_def, asm_step_op_def, asm_step_arith_def,
            asm_step_compare_def, asm_step_bitwise_def, asm_step_memory_def,

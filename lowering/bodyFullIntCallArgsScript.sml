@@ -2536,7 +2536,6 @@ Proof
       `expr_sim_full_mods F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
          cenv cx (expr_type e) e esi` by
         (`body_expr_full_ok_mods mods exps cx e` by fs[Once bodyFullPredsModsTheory.body_exprs_full_ok_mods_def] >>
-         `expr_body_pre_mods mods cenv cx tenv e esi` by fs[] >>
          qpat_x_assum `body_expr_full_ok_mods mods exps cx e`
            (mp_tac o CONJUNCT1 o
              ONCE_REWRITE_RULE [bodyFullPredsModsTheory.body_expr_full_ok_mods_def]) >>
