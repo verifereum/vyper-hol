@@ -1,12 +1,12 @@
 Theory slotLoopFirstRepeat
 Ancestors
-  context compileEnv emitHelper emitHelperProps fragExec
+  context compileEnv emitHelper emitHelperProps fragExec stmtLoweringMono exprLoweringProps
   firstRepeatCfg firstRepeatCfgWalk loweringFirstRepeatCompose cfgTransform venomWf venomInst venomState
   loweringStateRelDefs slotBodyFirstRepeat bodyFullStoreSlotsStaticLayout
   loweringFirstRepeatFragments runtimePeakMemoryCode
   loweringCopyLoopRegions wordCopyFirstRepeat
   loweringReservedLoopScope
-  aggregateTypedCopyRawShape list rich_list pred_set arithmetic
+  aggregateTypedCopyRawShape list rich_list pred_set arithmetic relation
 
 Triviality begin_slot_loop_edges:
   begin_slot_loop prefix count_op sa = ((counter,header,exit_lbl),sb) ==>
@@ -49,6 +49,26 @@ Proof
   Cases_on `sa.cs_current_insts` >>
   simp[bb_succs_def, get_successors_def, mk_inst_def, is_terminator_def,
        get_label_def, nub_def, LAST_APPEND, LAST_CONS_cond]
+QED
+
+Theorem slot_loop_exit_path:
+  begin_slot_loop prefix count_op st = ((counter,header,exit_lbl),body_st) /\
+  end_slot_loop (counter,header,exit_lbl) latch_st = ((),exit_st) /\
+  cs_extends st body_st /\ cs_extends body_st exit_st /\
+  fn_has_code st exit_st fn ==>
+  RTC (fn_succ fn) st.cs_current_bb exit_st.cs_current_bb
+Proof
+  strip_tac >> drule_then strip_assume_tac begin_slot_loop_edges >>
+  drule_then strip_assume_tac end_slot_loop_edges >>
+  `fn_has_code st body_st fn` by metis_tac[fn_has_code_split] >>
+  `emitted_blocks st body_st = [header_bb;preheader_bb]` by
+    (irule emitted_blocks_append >> simp[]) >>
+  `lookup_block header fn.fn_blocks = SOME header_bb /\
+   lookup_block st.cs_current_bb fn.fn_blocks = SOME preheader_bb` by
+    (fs[fn_has_code_def] >> metis_tac[]) >>
+  irule (cj 2 RTC_RULES_RIGHT1) >> qexists_tac `header` >> reverse conj_tac
+  >- (irule RTC_SINGLE >> simp[fn_succ_def] >> qexists_tac `preheader_bb` >> simp[]) >>
+  simp[fn_succ_def] >> qexists_tac `header_bb` >> simp[]
 QED
 
 Theorem compile_copy_elements_to_slots_loop:
@@ -95,6 +115,20 @@ Proof
   drule begin_slot_loop_edges >> strip_tac >>
   gvs[emit_op_def, comp_bind_def, comp_ignore_bind_def, comp_return_def,
       fresh_id_def, fresh_var_def, emit_def, mk_inst_def, is_terminator_def]
+QED
+
+Theorem copy_elements_to_slots_exit_path:
+  compile_copy_elements_to_slots cenv src slot elem count_op transient st = ((),st') /\
+  fn_has_code st st' fn ==>
+  RTC (fn_succ fn) st.cs_current_bb st'.cs_current_bb
+Proof
+  strip_tac >> drule_then strip_assume_tac compile_copy_elements_to_slots_loop >>
+  `cs_extends sb copy_start` by
+    (drule_then strip_assume_tac begin_slot_loop_edges >> irule cs_extends_same_block >> simp[]) >>
+  `cs_extends st sb /\ cs_extends copy_start sc /\ cs_extends sc st'` by
+    metis_tac[ci_mono_slot_loops, cj 1 ci_mono_compile_store_slots, ci_mono_def, pairTheory.SND] >>
+  `cs_extends sb st'` by metis_tac[cs_extends_trans] >>
+  drule_all slot_loop_exit_path >> simp[]
 QED
 
 Theorem slot_loop_header_region:

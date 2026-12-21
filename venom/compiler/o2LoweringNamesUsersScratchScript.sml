@@ -4,7 +4,8 @@ Ancestors
   functionInlinerRestoreContract pointerClosure pointerConfinedDefs extendRestoreGeometry
   lowerDloadPtrClosure
   loweringCallBudgetHistory venomExecProofs venomWf bodyFullExtendCodeCuts
-  runtimePeakMemoryCode
+  runtimePeakMemoryCode cfgTransform slotLoopFirstRepeat wordCopyFirstRepeat
+  exprLoweringProps stmtLoweringMono
   venomInstructionPositionProps stmtLowering fragExec
   compileEnv context emitHelper emitHelperProps venomInst
   list rich_list pred_set relation arithmetic
@@ -828,25 +829,28 @@ val restore_extend_cut = ``
         (pre ++ post))
 ``;
 
-Triviality restore_extend_run_dalloca_unique:
+Triviality restore_extend_run_critical_unique:
   compile_state_ok st /\
   compile_extend_array cenv dst loc elem cap src_ty src_vv st = ((),st') /\
-  MEM i (added_insts st st') /\ i.inst_opcode = DALLOCA /\
-  MEM j (added_insts st st') /\ j.inst_opcode = DALLOCA ==>
+  (opc = DALLOCA \/ opc = SETFMP) /\
+  MEM i (added_insts st st') /\ i.inst_opcode = opc /\
+  MEM j (added_insts st st') /\ j.inst_opcode = opc ==>
   i = j
 Proof
   strip_tac >> drule_all_then strip_assume_tac peak_extend_run_boundaries >>
   rename1 `emit_op ADD [Lit 32w; _] _ = (total_op,before_alloc)` >>
   `!u. MEM u (added_insts st before_alloc ++ added_insts after_alloc before_restore) ==>
-       u.inst_opcode <> DALLOCA` by
+       u.inst_opcode <> DALLOCA /\ u.inst_opcode <> SETFMP` by
     (fs[peak_copy_step_def, EVERY_MEM, MEM_APPEND] >> metis_tac[]) >>
-  `!u. MEM u (added_insts st st') /\ u.inst_opcode = DALLOCA ==>
-       u = mk_inst before_alloc.cs_next_id DALLOCA [total_op]
-             [STRING #"%" (toString before_alloc.cs_next_var)]` by
-    (qpat_assum `added_insts st st' = _` (fn eq => rewrite_tac[eq, MEM_APPEND, MEM]) >>
-     rpt gen_tac >> strip_tac >> gvs[mk_inst_def] >>
-     qpat_x_assum `!u. MEM u _ ==> _` (qspec_then `u` mp_tac) >>
-     simp[MEM_APPEND]) >>
+  `!u. MEM u (added_insts st st') /\ u.inst_opcode = opc ==>
+       u = if opc = DALLOCA then
+         mk_inst before_alloc.cs_next_id DALLOCA [total_op]
+           [STRING #"%" (toString before_alloc.cs_next_var)]
+       else mk_inst before_restore.cs_next_id SETFMP
+              [Var (STRING #"%" (toString before_alloc.cs_next_var))] []` by
+    (gen_tac >> qpat_x_assum `!u. MEM u _ ==> _` (qspec_then `u` mp_tac) >>
+     qpat_assum `added_insts st st' = _` (fn eq => simp[eq, MEM_APPEND, MEM]) >>
+     strip_tac >> strip_tac >> gvs[mk_inst_def] >> metis_tac[]) >>
   metis_tac[]
 QED
 
@@ -882,13 +886,174 @@ Proof
        (drule_then mp_tac o REWRITE_RULE [EVERY_MEM]) >>
      simp[shape_inst_names_def]) >>
   `EL b other.bb_instructions = EL a opening.bb_instructions` by
-    (irule restore_extend_run_dalloca_unique >>
+    (irule (Q.INST [`opc` |-> `DALLOCA`] restore_extend_run_critical_unique) >>
      asm_rewrite_tac[] >>
      qexistsl_tac [`cap`,`cenv`,`dst`,`elem`,`loc`,`src_ty`,`src_vv`,`st`,`st'`] >>
      asm_rewrite_tac[]) >>
   irule fn_inst_ids_distinct_position_unique >> asm_rewrite_tac[] >>
   qexists_tac `fn` >>
   fs[wf_function_def]
+QED
+
+Triviality restore_word_copy_path:
+  compile_word_copy_loop_base src dst cnt ld sd ctor imm st = (out,st') /\
+  fn_has_code st st' fn ==>
+  RTC (fn_succ fn) st.cs_current_bb st'.cs_current_bb
+Proof
+  strip_tac >> drule_then strip_assume_tac word_copy_emitted_edges >>
+  `!entry next succs.
+    MEM (entry,succs) (MAP (\bb. (bb.bb_label,bb_succs bb)) (REVERSE (emitted_blocks st st'))) /\
+    MEM next succs ==> fn_succ fn entry next` by
+    (simp[MEM_MAP, fn_succ_def, PULL_EXISTS] >> fs[fn_has_code_def] >> metis_tac[]) >>
+  qabbrev_tac `header = fresh_label_output "wcopy_cond" st.cs_next_label` >>
+  `fn_succ fn st.cs_current_bb header /\ fn_succ fn header st'.cs_current_bb` by
+    (conj_tac >> first_x_assum irule >| [qexists_tac `[header]`,
+       qexists_tac `[fresh_label_output "wcopy_body" (st.cs_next_label + 1);st'.cs_current_bb]`] >>
+     simp[Abbr `header`]) >>
+  metis_tac[RTC_SINGLE, RTC_TRANS]
+QED
+
+Triviality restore_extend_stage_path:
+  stage_extend_source cenv src src_ty elem st = (scratch,st') /\ fn_has_code st st' fn ==>
+  RTC (fn_succ fn) st.cs_current_bb st'.cs_current_bb
+Proof
+  Cases_on `src_ty = elem`
+  >- (simp[stage_extend_source_def, LET_THM, compile_alloc_dynamic_def,
+           compile_copy_memory_dynamic_def, emit_op_def, emit_void_def, emit_def,
+           comp_bind_def, comp_ignore_bind_def, comp_return_def, fresh_id_def, fresh_var_def] >>
+      strip_tac >> gvs[]) >>
+  strip_tac >> drule_all_then strip_assume_tac extend_stage_widened_cuts >>
+  rename1 `begin_slot_loop _ _ before_loop = (slot_loop,body_st)` >>
+  PairCases_on `slot_loop` >> gvs[] >>
+  `st.cs_current_bb = before_loop.cs_current_bb` by
+    (qpat_assum `emit_op MLOAD [src] st = _` (assume_tac o MATCH_MP emit_op_same_blocks) >>
+     imp_res_tac emit_op_same_blocks >> imp_res_tac emit_void_same_blocks >>
+     qpat_assum `compile_alloc_dynamic _ _ = _`
+       (assume_tac o MATCH_MP emit_op_same_blocks o REWRITE_RULE [compile_alloc_dynamic_def]) >>
+     fs[same_blocks_def] >> metis_tac[]) >>
+  `cs_extends before_loop body_st /\ cs_extends after_copy st'` by
+    metis_tac[ci_mono_slot_loops, ci_mono_def, pairTheory.SND] >>
+  `cs_extends body_st after_src_off /\ cs_extends after_src_off after_dst_off /\
+   cs_extends after_dst_off after_src_elem /\ cs_extends after_src_elem before_copy` by
+    metis_tac[ci_mono_emit_op, ci_mono_def, pairTheory.SND] >>
+  `cs_extends before_copy after_copy` by
+    metis_tac[cj 1 ci_mono_typed_memory_family, ci_mono_def, pairTheory.SND] >>
+  `cs_extends body_st st'` by metis_tac[cs_extends_trans] >>
+  drule_all slot_loop_exit_path >> simp[]
+QED
+
+Triviality restore_extend_emits_hold_block:
+  (emit_op opc ops st = (val_op,st') ==> st'.cs_current_bb = st.cs_current_bb) /\
+  (emit_void opc ops st = ((),st') ==> st'.cs_current_bb = st.cs_current_bb) /\
+  (compile_ptr_load ctor imm loc addr st = (val_op,st') ==> st'.cs_current_bb = st.cs_current_bb) /\
+  (compile_ptr_store ctor imm loc addr val_op st = ((),st') ==> st'.cs_current_bb = st.cs_current_bb)
+Proof
+  rpt conj_tac
+  >- metis_tac[emit_op_same_blocks, same_blocks_def]
+  >- metis_tac[emit_void_same_blocks, same_blocks_def]
+  >- metis_tac[compile_ptr_load_same_blocks, same_blocks_def] >>
+  Cases_on `loc` >> Cases_on `ctor` >> Cases_on `imm` >>
+  simp[compile_ptr_store_def, compile_imm_store_word_def, comp_bind_def, comp_ignore_bind_def,
+       comp_return_def, emit_op_def, emit_void_def, emit_def, fresh_id_def, fresh_var_def] >>
+  strip_tac >> gvs[]
+QED
+
+Triviality restore_extend_run_exit_path:
+  compile_extend_array cenv dst loc elem cap src_ty src_vv st = ((),st') /\
+  fn_has_code st st' fn /\ unwrap_value cenv src_vv st = (src,raised) ==>
+  RTC (fn_succ fn) raised.cs_current_bb st'.cs_current_bb
+Proof
+  strip_tac >> drule_all_then strip_assume_tac extend_array_code_cuts >>
+  rename1 `stage_extend_source _ _ _ _ after_unwrap = _` >>
+  `after_unwrap = raised` by metis_tac[pairTheory.PAIR_EQ] >>
+  qpat_x_assum `after_unwrap = raised` SUBST_ALL_TAC >>
+  `RTC (fn_succ fn) raised.cs_current_bb after_stage.cs_current_bb` by
+    (drule_all restore_extend_stage_path >> simp[]) >>
+  `RTC (fn_succ fn) after_dst_start.cs_current_bb after_copy.cs_current_bb` by
+    (Cases_on `loc` >> gvs[] >-
+       (drule_all_then strip_assume_tac extend_memory_copy_code_cuts >>
+        imp_res_tac (cj 1 restore_extend_emits_hold_block) >>
+        fs[compile_copy_memory_dynamic_def] >>
+        imp_res_tac (cj 2 restore_extend_emits_hold_block) >> gvs[]) >>
+     FIRST [drule_all copy_elements_to_slots_exit_path >> simp[],
+       qpat_x_assum `emit_void INVALID _ _ = _`
+         (fn th => simp[MATCH_MP (cj 2 restore_extend_emits_hold_block) th]),
+       qpat_x_assum `comp_bind _ _ _ = _` mp_tac >>
+       simp[comp_bind_def, comp_ignore_bind_def, comp_return_def] >>
+       rpt (pairarg_tac >> fs[]) >> strip_tac >> gvs[] >>
+       rename1 `compile_word_copy_loop_base _ _ _ _ _ _ _ loop_st = (_,after_copy)` >>
+       `fn_has_code loop_st after_copy fn` by
+         metis_tac[fn_has_code_split, ci_mono_emit_op, ci_mono_word_copy, ci_mono_def, pairTheory.SND] >>
+       drule_all restore_word_copy_path >>
+       imp_res_tac (cj 1 restore_extend_emits_hold_block) >> simp[]]) >>
+  imp_res_tac (cj 1 restore_extend_emits_hold_block) >>
+  imp_res_tac (cj 2 restore_extend_emits_hold_block) >>
+  imp_res_tac (cj 3 restore_extend_emits_hold_block) >>
+  imp_res_tac (cj 4 restore_extend_emits_hold_block) >>
+  gvs[] >> metis_tac[RTC_TRANS]
+QED
+
+Triviality restore_extend_run_label_path:
+  compile_extend_array cenv dst loc elem cap src_ty src_vv st = ((),st') /\
+  ^restore_extend_cut fn opening a closing r st st' /\ wf_function fn /\
+  extend_restore_ok fn.fn_blocks opening a mids closing r ==>
+  RTC (fn_succ fn) opening.bb_label closing.bb_label
+Proof
+  BETA_TAC >> strip_tac >>
+  drule_all_then strip_assume_tac peak_extend_run_code_endpoints >>
+  rename1 `lookup_block raised.cs_current_bb fn.fn_blocks = SOME open_bb` >>
+  rename1 `lookup_block st'.cs_current_bb fn.fn_blocks = SOME close_bb` >>
+  rename1 `x < LENGTH open_bb.bb_instructions` >>
+  rename1 `y < LENGTH close_bb.bb_instructions` >>
+  `MEM opening fn.fn_blocks /\ MEM closing fn.fn_blocks /\
+   a < LENGTH opening.bb_instructions /\ r < LENGTH closing.bb_instructions /\
+   (EL a opening.bb_instructions).inst_opcode = DALLOCA /\
+   (EL r closing.bb_instructions).inst_opcode = SETFMP` by
+    fs[extend_restore_ok_def, LET_THM] >>
+  `EL x open_bb.bb_instructions = EL a opening.bb_instructions /\
+   EL y close_bb.bb_instructions = EL r closing.bb_instructions` by
+    (conj_tac
+     >| [irule (Q.INST [`opc` |-> `DALLOCA`] restore_extend_run_critical_unique),
+         irule (Q.INST [`opc` |-> `SETFMP`] restore_extend_run_critical_unique)] >> simp[] >>
+     qexistsl_tac [`cap`,`cenv`,`dst`,`elem`,`loc`,`src_ty`,`src_vv`,`st`,`st'`] >>
+     simp[]) >>
+  `open_bb = opening /\ close_bb = closing` by
+    (imp_res_tac lookup_block_MEM >> fs[wf_function_def] >>
+     metis_tac[fn_inst_ids_distinct_position_unique]) >>
+  imp_res_tac lookup_block_label >> gvs[] >>
+  drule_all restore_extend_run_exit_path >> simp[]
+QED
+
+Theorem lowered_unit_restore_extend_opening_path:
+  (if deploy then lower_vyper_deploy_unit_mods mods exps rpolicy runtime_bytecode
+   else lower_vyper_runtime_unit_mods mods exps rpolicy) = SOME unit /\
+  (!fn. MEM fn unit.cu_context.ctx_functions ==> wf_function fn) /\
+  (!fn. MEM fn unit.cu_context.ctx_functions ==>
+    !closing r. MEM closing fn.fn_blocks /\ r < LENGTH closing.bb_instructions /\
+      (EL r closing.bb_instructions).inst_opcode = SETFMP ==>
+      ?opening a mids cenv dst loc elem cap src_ty src_vv st st'.
+        extend_restore_ok fn.fn_blocks opening a mids closing r /\
+        compile_extend_array cenv dst loc elem cap src_ty src_vv st = ((),st') /\
+        ^restore_extend_cut fn opening a closing r st st') ==>
+  !fn. MEM fn unit.cu_context.ctx_functions ==>
+    !opening a mids closing r. extend_restore_ok fn.fn_blocks opening a mids closing r ==>
+      RTC (fn_succ fn) opening.bb_label closing.bb_label
+Proof
+  rpt strip_tac >>
+  `wf_function fn` by (first_x_assum drule >> simp[]) >>
+  `MEM closing fn.fn_blocks /\ r < LENGTH closing.bb_instructions /\
+   (EL r closing.bb_instructions).inst_opcode = SETFMP` by
+    fs[extend_restore_ok_def, LET_THM] >>
+  qpat_x_assum `!fn. _ ==> !closing r. _`
+    (drule_then (qspecl_then [`closing`,`r`] mp_tac)) >>
+  asm_rewrite_tac[] >> strip_tac >>
+  rename1 `extend_restore_ok fn.fn_blocks run_open run_a run_mids closing r` >>
+  `opening = run_open` by
+    (mp_tac (Q.INST [`opening` |-> `run_open`, `a` |-> `run_a`,
+                        `other` |-> `opening`, `b` |-> `a`,
+                        `mids` |-> `run_mids`, `extra` |-> `mids`]
+      restore_extend_opening_unique) >> asm_rewrite_tac[] >> strip_tac >> first_assum ACCEPT_TAC) >>
+  asm_rewrite_tac[] >> drule_all restore_extend_run_label_path >> simp[]
 QED
 
 Triviality restore_extend_derived_after_alloc_with_use_order:

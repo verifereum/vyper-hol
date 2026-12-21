@@ -3,7 +3,7 @@ Theory runtimePeakMemoryCode
 Ancestors
   loweringShapeDefs loweringStateRelDefs stmtLowering
   runtimePeakMemorySourceGate compileEnv context venomInst exprLoweringProps
-  compilerInstructionSuffix exprSafeOperand loweringShapeProps
+  compilerInstructionSuffix exprSafeOperand loweringShapeProps fragExec
   builtinSystem builtinCreate builtinSimple dallocaCalldata dallocaCreateCopy
   dallocaCreateGeometry loweringBudgetAccountCodes
   emitHelper emitHelperProps exprSimRawCallCalldata loweringBudgetDallocaWindows
@@ -2560,6 +2560,7 @@ Theorem peak_extend_run_boundaries_with_var_bounds[local]:
     (do peak_extend_stage_copy ce src sty elem total scratch;
         peak_extend_finish_copy ce dst loc elem cap scratch od) after_alloc =
       ((),before_restore) /\
+    emit_void SETFMP [scratch] before_restore = ((),st') /\
     added_insts st st' = added_insts st before_alloc ++
       [mk_inst before_alloc.cs_next_id DALLOCA [total]
         [STRING #"%" (toString before_alloc.cs_next_var)]] ++
@@ -2630,6 +2631,51 @@ Theorem peak_extend_run_boundaries:
         [Var (STRING #"%" (toString before_alloc.cs_next_var))] []]
 Proof
   metis_tac[peak_extend_run_boundaries_with_var_bounds]
+QED
+
+Triviality peak_single_append_has_code:
+  peak_single_append a b i /\ fn_has_code a b fn ==>
+  ?bb. lookup_block a.cs_current_bb fn.fn_blocks = SOME bb /\
+       get_instruction bb (LENGTH a.cs_current_insts) = SOME i
+Proof
+  strip_tac >> fs[peak_single_append_def, fn_has_code_def, IS_PREFIX_APPEND] >>
+  qexists_tac `bb` >> gvs[get_instruction_def, EL_APPEND_EQN]
+QED
+
+Theorem peak_extend_run_code_endpoints:
+  compile_state_ok st /\ compile_extend_array ce dst loc elem cap sty vv st = ((),st') /\
+  fn_has_code st st' fn ==>
+  ?src raised open_bb a close_bb r.
+    unwrap_value ce vv st = (src,raised) /\
+    lookup_block raised.cs_current_bb fn.fn_blocks = SOME open_bb /\
+    lookup_block st'.cs_current_bb fn.fn_blocks = SOME close_bb /\
+    a < LENGTH open_bb.bb_instructions /\ r < LENGTH close_bb.bb_instructions /\
+    (EL a open_bb.bb_instructions).inst_opcode = DALLOCA /\
+    (EL r close_bb.bb_instructions).inst_opcode = SETFMP /\
+    MEM (EL a open_bb.bb_instructions) (added_insts st st') /\
+    MEM (EL r close_bb.bb_instructions) (added_insts st st')
+Proof
+  strip_tac >> drule_all_then strip_assume_tac peak_extend_run_boundaries_with_var_bounds >>
+  `compile_state_ok before_alloc /\ compile_state_ok before_restore` by
+    fs[peak_copy_step_def, peak_emit_step_def] >>
+  drule_all_then strip_assume_tac peak_alloc_append >>
+  drule_all_then strip_assume_tac peak_restore_append >>
+  `cs_extends st before_alloc /\ cs_extends before_alloc after_alloc /\
+   cs_extends after_alloc before_restore /\ cs_extends before_restore st'` by
+    fs[peak_copy_step_def, peak_emit_step_def] >>
+  `fn_has_code before_alloc after_alloc fn /\ fn_has_code before_restore st' fn` by
+    metis_tac[fn_has_code_split, fn_has_code_mid, cs_extends_trans] >>
+  qpat_assum `peak_single_append before_alloc after_alloc _` (fn append =>
+    qpat_assum `fn_has_code before_alloc after_alloc fn`
+      (strip_assume_tac o MATCH_MP peak_single_append_has_code o CONJ append)) >>
+  qpat_assum `peak_single_append before_restore st' _` (fn append =>
+    qpat_assum `fn_has_code before_restore st' fn`
+      (strip_assume_tac o MATCH_MP peak_single_append_has_code o CONJ append)) >>
+  rename1 `lookup_block before_alloc.cs_current_bb fn.fn_blocks = SOME open_bb` >>
+  rename1 `lookup_block before_restore.cs_current_bb fn.fn_blocks = SOME close_bb` >>
+  imp_res_tac emit_op_same_blocks >> fs[same_blocks_def, peak_single_append_def] >>
+  qexistsl_tac [`LENGTH before_alloc.cs_current_insts`, `LENGTH before_restore.cs_current_insts`] >>
+  gvs[get_instruction_def, mk_inst_def, MEM_APPEND]
 QED
 
 Overload allocated_operand[local] =
