@@ -730,7 +730,7 @@ Proof
   fs[ptr_state_ok_def, inliner_uncut_rfp_checked_def] >> metis_tac[]
 QED
 
-Triviality inl_boundary_projected_access:
+Theorem inl_boundary_projected_access:
   inl_frame_projection discarded f s G H tn.t_var /\
   (!v. v IN discarded ==> ~MEM (Var v) i.inst_operands) /\
   access_ok lo G fn i s /\ taint_ok (source_fn:ir_function) tn i s ==>
