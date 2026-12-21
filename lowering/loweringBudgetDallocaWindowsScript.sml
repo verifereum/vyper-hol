@@ -569,8 +569,9 @@ Proof
   simp[lower_history_current_def, lower_history_current_size_ok_def,
        memSafeRunTheory.dalloca_size_bound_def] >>
   conj_tac >- first_assum ACCEPT_TAC >>
+  rpt strip_tac >>
   qpat_x_assum `!i op sz. _ ==> w2n sz <= _`
-    (fn th => rpt strip_tac >> irule th >> asm_rewrite_tac[])
+    (qspecl_then [`i`, `op`, `sz`] mp_tac) >> simp[]
 QED
 
 (* The endpoints in the recorded certificate have a common clean interior,
