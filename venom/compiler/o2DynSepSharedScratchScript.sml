@@ -2843,3 +2843,40 @@ Proof
   qpat_x_assum `vs = frame_visits _ _` kall_tac >> qpat_x_assum `ws = frame_visits _ _` kall_tac >>
   simp[roots_at_def,af_visit_roots]
 QED
+
+
+Triviality af_step_back:
+  step_back_assign i a = SOME b ==> step_back_assign (af_inst f i) a = SOME b
+Proof
+  Cases_on `af_inst f i = i` >> simp[] >>
+  `i.inst_opcode <> ASSIGN` by (CCONTR_TAC >> gvs[af_transform_inst_def]) >>
+  Cases_on `a` >> simp[step_back_assign_def,af_transform_inst_outputs] >> rw[]
+QED
+
+Triviality af_same_after_assigns:
+  !xs a b. same_after_assigns xs a b ==> same_after_assigns (MAP (af_inst f) xs) a b
+Proof
+  Induct >> simp[same_after_assigns_def] >> rpt gen_tac >> Cases_on `a = b` >>
+  Cases_on `step_back_assign h a` >> Cases_on `step_back_assign h b` >>
+  simp[] >> strip_tac >> imp_res_tac af_step_back >> simp[]
+QED
+
+Triviality af_revert_forward_pair:
+  revert_forward_pair bb i j ==> revert_forward_pair (af_block f bb) i j
+Proof
+  strip_tac >> drule lowerDloadConfiguredOriginsTheory.revert_forward_pair_split >> strip_tac >>
+  `MAP (af_inst f) mid = mid` by
+    (simp[LIST_EQ_REWRITE,EL_MAP] >> fs[EVERY_EL] >> rpt strip_tac >> simp[af_transform_inst_def]) >>
+  `af_inst f a = a /\ af_inst f b = b` by simp[af_decode_inst_shape] >>
+  asm_rewrite_tac[] >>
+  mp_tac (Q.INST [`pre` |-> `MAP (af_inst f) pre`,`post` |-> `MAP (af_inst f) post`,
+     `bb` |-> `af_block f bb`] lowerDloadConfiguredOriginsTheory.revert_forward_pair_segment) >>
+  simp[af_transform_block_def,GSYM MAP_REVERSE,af_same_after_assigns] >> metis_tac[af_same_after_assigns]
+QED
+
+Theorem af_revert_forward:
+  in_revert_forward f s ==> in_revert_forward (af_transform_function f) s
+Proof
+  simp[in_revert_forward_def,revert_forward_at_def,af_lookup_block] >>
+  metis_tac[af_revert_forward_pair]
+QED
