@@ -182,22 +182,6 @@ Proof
   drule ctorDeployMemoryRunPtrPrefixLoopSetupTheory.prefix_loop_guard_outputs >> simp[mk_inst_def] >> disch_tac >>
   `EVERY (\i. i.inst_opcode <> DALLOCA) (emitted_insts st st')` by
     simp[mk_inst_def] >>
-  `ctx_has_dalloca ctx ==> !pre i post u.
-     emitted_insts st st' = pre ++ i::post /\ run_inst_seq pre s = OK u ==>
-     unitTransformDefs$dalloca_no_wrap i u` by
-    (rpt strip_tac >> fs[EVERY_APPEND, memSafeRunTheory.dalloca_no_wrap_non_dalloca]) >>
-  `checked ==> gas_path_mem ctx func s 0
-     (OK (raw with vs_inst_idx := LENGTH st'.cs_current_insts)) /\
-     alloca_history func (raw with vs_inst_idx := LENGTH st'.cs_current_insts)` by
-    (strip_tac >>
-     qpat_assum `checked ==> _` (drule_then strip_assume_tac) >>
-     `run_inst_seq_mem_ok (emitted_insts st st') s` by
-       (irule ctor_checked_array_prefix_mem_ok >> metis_tac[]) >>
-     `EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode /\
-        i.inst_opcode <> ALLOCA /\ i.inst_opcode <> GAS) (emitted_insts st st')` by
-       simp[mk_inst_def, is_terminator_def] >>
-     `raw.vs_allocas = s.vs_allocas /\ raw.vs_current_bb = s.vs_current_bb` by
-       simp[Abbr `raw`, update_var_def] >>
      drule_all (Q.INST [`ctx` |-> `ctx`, `t` |-> `raw`] ctor_checked_emitted_endpoint) >>
      strip_tac >> simp[]) >>
   qmatch_asmsub_abbrev_tac `ptr_safe_run F Ddead lo _ ctx func PG H qt _` >>
@@ -343,12 +327,8 @@ Proof
        simp[mk_inst_def,is_terminator_def] >>
      `alloca_history func s` by metis_tac[] >>
      `t.vs_current_bb = s.vs_current_bb` by metis_tac[] >>
-     `ctx_has_dalloca ctx ==> !pre i post u.
-        emitted_insts st st' = pre ++ i::post /\ run_inst_seq pre s = OK u ==>
-        unitTransformDefs$dalloca_no_wrap i u` by
-       (`EVERY (\i. i.inst_opcode <> DALLOCA) (emitted_insts st st')` by
-          simp[mk_inst_def] >>
-        rpt strip_tac >> fs[EVERY_APPEND, memSafeRunTheory.dalloca_no_wrap_non_dalloca]) >>
+     `EVERY (\i. i.inst_opcode <> DALLOCA) (emitted_insts st st')` by
+         simp[mk_inst_def] >>
      drule_all (Q.INST [`ctx` |-> `ctx`, `t` |-> `t`] ctor_checked_emitted_endpoint) >>
      strip_tac >>
      rpt conj_tac >- first_assum ACCEPT_TAC >- first_assum ACCEPT_TAC >>

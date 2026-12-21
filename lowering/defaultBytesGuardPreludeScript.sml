@@ -203,15 +203,8 @@ Proof
     (irule ctor_arithmetic_tail_mem_ok >> simp[mk_inst_def]) >>
   `raw.vs_allocas = s.vs_allocas /\ raw.vs_current_bb = s.vs_current_bb` by
     simp[Abbr `raw`, update_var_def] >>
-  `(ctx_has_dalloca ctx ==>
-    !pre i post z. emitted_insts sa sb = pre ++ i::post /\
-      run_inst_seq pre s = OK z ==> unitTransformDefs$dalloca_no_wrap i z)` by
-    (`EVERY (\i. i.inst_opcode <> DALLOCA) (emitted_insts sa sb)` by
-       simp[mk_inst_def] >>
-     rpt strip_tac >>
-     `MEM i (emitted_insts sa sb)` by metis_tac[MEM_SPLIT] >>
-     irule memSafeRunTheory.dalloca_no_wrap_non_dalloca >>
-     fs[EVERY_MEM]) >>
+  `EVERY (\i. i.inst_opcode <> DALLOCA) (emitted_insts sa sb)` by
+      simp[mk_inst_def] >>
   drule_all (Q.INST [`ctx` |-> `ctx`] ctor_checked_arg_sequence_reach) >>
   strip_tac >>
   qexistsl [`raw with vs_inst_idx := LENGTH sb.cs_current_insts`,`H`,`u`] >>
