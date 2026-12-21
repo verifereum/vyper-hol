@@ -95,8 +95,8 @@ Proof
 QED
 
 Overload mm_walk_fresh[local] =
-  ``\(_:instruction) st. (let (id,u) = fresh_inst_id st in
-    let (v,t) = fresh_ir_var u in (id,v,t))``
+  ``\_:instruction st.
+    (\(id,u). (\(v,t). (id,v,t)) (fresh_ir_var u)) (fresh_inst_id st)``
 
 Theorem mm_dload_supply_closed[local]:
   mm_mint_closed P /\ P (SND a) ==> P (SND (mm_merge_dload mm_walk_fresh n a id))
