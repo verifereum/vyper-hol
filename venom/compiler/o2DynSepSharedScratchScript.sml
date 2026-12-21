@@ -2114,6 +2114,42 @@ Proof
   impl_tac >- simp[] >> strip_tac >> qexistsl_tac [`fuel'`,`K F`,`m`] >> simp[]
 QED
 
+Theorem bo_inserted_jnz_visits:
+  i.inst_opcode = JNZ /\ j.inst_opcode = JNZ /\ iz.inst_opcode = ISZERO /\
+  get_instruction bb s.vs_inst_idx = SOME i /\
+  get_instruction tb t.vs_inst_idx = SOME iz /\
+  get_instruction tb (SUC t.vs_inst_idx) = SOME j ==>
+  frame_visits p (trace_block p d fuel C f bb s) =
+    [((p,d,i.inst_id),f,i,s)] /\
+  frame_visits p (trace_block p e fuel C g tb t) =
+    ((p,e,iz.inst_id),g,iz,t) ::
+    (case step_inst fuel C iz t of
+       OK u => [((p,e,j.inst_id),g,j,u with vs_inst_idx := SUC t.vs_inst_idx)]
+     | _ => [])
+Proof
+  strip_tac >> conj_tac
+  >- (qpat_assum `get_instruction bb s.vs_inst_idx = SOME i`
+        (fn th => PURE_ONCE_REWRITE_TAC [MATCH_MP o2FmpHandoffDynTraceTheory.fmp_dyn_trace_block th]) >>
+      Cases_on `step_inst fuel C i s` >> simp[is_terminator_def]) >>
+  qpat_assum `get_instruction tb t.vs_inst_idx = SOME iz`
+    (fn th => PURE_ONCE_REWRITE_TAC [MATCH_MP o2FmpHandoffDynTraceTheory.fmp_dyn_trace_block th]) >>
+  Cases_on `step_inst fuel C iz t` >> simp[is_terminator_def] >>
+  rename1 `step_inst fuel C iz t = OK u` >>
+  `get_instruction tb ((u with vs_inst_idx := SUC t.vs_inst_idx):venom_state).vs_inst_idx = SOME j` by simp[] >>
+  pop_assum (fn th => PURE_ONCE_REWRITE_TAC [MATCH_MP o2FmpHandoffDynTraceTheory.fmp_dyn_trace_block th]) >>
+  Cases_on `step_inst fuel C j (u with vs_inst_idx := SUC t.vs_inst_idx)` >>
+  simp[is_terminator_def]
+QED
+
+val bo_dyn_sep_guard_term = ``
+  fn_pass_step rpolicy (CFP_Simple VP_BranchOptimization) observed sp f out /\
+  out.fpo_function = f' /\
+  o1_fn_shape_at ShapeO2 X f /\ wf_ssa f /\ fn_entry_state f s /\
+  ctx_agree R X X' /\ fn_calls_within R f /\ fn_calls_within R f' /\
+  dyn_sep_guard X f s ==>
+  dyn_sep_guard X' f' s
+``
+
 val _ = List.app
   (fn (name, tm) =>
      if null (free_vars tm) andalso type_of tm = Type.bool then
