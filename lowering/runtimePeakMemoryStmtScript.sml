@@ -2490,13 +2490,30 @@ Theorem peak_stmt_stage_range_store_with_runs[local]:
   peak_stmt_stage_with_runs w t p
     (case FLOOKUP ce.ce_vars id of
        SOME (MemLoc off _) => emit_void MSTORE [Lit (n2w off); Var reg]
-     | SOME (PtrVar ptr _) => emit_void MSTORE [ptr; Var reg]
+     | SOME (PtrVar ptr_op _) => emit_void MSTORE [ptr_op; Var reg]
      | _ => emit_void INVALID [])
 Proof
   rpt (BasicProvers.TOP_CASE_TAC >> asm_simp_tac bool_ss []) >>
   peak_stmt_run_rule (cj 2 peak_stmt_stage_emit_with_runs) >>
   simp[peak_extend_window_targets_mk_inst]
 QED
+fun peak_stmt_run_prefix th =
+  FIRST [MATCH_ACCEPT_TAC (SIMP_RULE bool_ss [] th),
+         peak_stmt_run_rule th >> simp[peak_extend_window_targets_mk_inst]];
+
+fun peak_stmt_run_ignore th =
+  peak_stmt_run_rule peak_stmt_stage_ignore_with_runs >>
+  (conj_tac >- peak_stmt_run_prefix th);
+
+fun peak_stmt_run_bind th =
+  peak_stmt_run_rule peak_stmt_stage_bind_with_runs >>
+  (conj_tac >- peak_stmt_run_prefix th) >> gen_tac >> BETA_TAC;
+
+val peak_stmt_run_open =
+  peak_stmt_run_rule peak_stmt_stage_block_ignore_with_runs >>
+  (conj_tac >- simp[]) >> (conj_tac >- simp[]) >>
+  asm_simp_tac bool_ss [pred_setTheory.DELETE_INSERT];
+
 Theorem peak_stmt_range_with_runs[local]:
   peak_stmt_stage w {} {} (lower_value compile_expr ce fty lo) /\
   peak_stmt_stage w {} {} (lower_value compile_expr ce fty hi) /\
@@ -2526,16 +2543,31 @@ Proof
   NTAC 5
     (peak_stmt_run_rule peak_stmt_stage_fresh_with_runs >>
      gen_tac >> disch_then (strip_assume_tac o SIMP_RULE (srw_ss()) []) >> BETA_TAC) >>
-  rpt (FIRST [
-    FIRST (map (fn th => MATCH_ACCEPT_TAC (SIMP_RULE bool_ss [] th))
-      (CONJUNCTS peak_stmt_stage_range_primitives @
-       CONJUNCTS peak_stmt_stage_range_checks_with_runs @
-       [peak_stmt_stage_range_store_with_runs])),
-    qpat_assum `!ce' brk cont allowed pending. _ ==> _`
-      (fn th => peak_stmt_run_rule th >> simp[peak_stmt_targets_def] >> NO_TAC),
-    peak_stmt_run_step,
-    BasicProvers.TOP_CASE_TAC >> asm_simp_tac bool_ss []]) >>
-  fs[]
+  peak_stmt_run_ignore (cj 3 peak_stmt_stage_emit_with_runs) >>
+  peak_stmt_run_open >>
+  peak_stmt_run_bind (cj 3 peak_stmt_stage_range_primitives) >>
+  peak_stmt_run_ignore (cj 3 peak_stmt_stage_emit_with_runs) >>
+  peak_stmt_run_ignore (cj 2 peak_stmt_stage_range_checks_with_runs) >>
+  peak_stmt_run_bind (cj 1 peak_stmt_stage_emit_with_runs) >>
+  peak_stmt_run_ignore (cj 3 peak_stmt_stage_emit_with_runs) >>
+  peak_stmt_run_open >>
+  peak_stmt_run_bind (cj 1 peak_stmt_stage_emit_with_runs) >>
+  peak_stmt_run_ignore (cj 3 peak_stmt_stage_emit_with_runs) >>
+  peak_stmt_run_open >>
+  peak_stmt_run_ignore peak_stmt_stage_range_store_with_runs >>
+  peak_stmt_run_rule peak_stmt_stage_ignore_with_runs >> conj_tac
+  >- (gen_tac >> strip_tac >>
+      qpat_assum `!env brk cont allowed pending st. _ ==>
+        peak_region_with_extend_runs w allowed pending st
+          (SND (compile_stmts env (InLoop brk cont) ty stmts st))`
+        (match_mp_tac o SIMP_RULE bool_ss []) >>
+      simp[peak_stmt_targets_def]) >>
+  peak_stmt_run_ignore peak_stmt_stage_jmp_with_runs >>
+  peak_stmt_run_open >>
+  peak_stmt_run_bind (cj 1 peak_stmt_stage_emit_with_runs) >>
+  NTAC 2 (peak_stmt_run_ignore (cj 3 peak_stmt_stage_emit_with_runs)) >>
+  peak_stmt_run_open >>
+  MATCH_ACCEPT_TAC (SIMP_RULE bool_ss [] (cj 2 peak_stmt_stage_pure_with_runs))
 QED
 
 Theorem peak_stmt_stage_invalid_with_runs[local]:
