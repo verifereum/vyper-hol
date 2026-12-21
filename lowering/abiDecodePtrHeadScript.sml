@@ -643,10 +643,11 @@ Proof
      irule run_inst_seq_mem_ok_append >> simp[]) >>
   `ctx_has_dalloca ctx ==> !pre i post u.
      emitted_insts sa sb = pre ++ i::post /\ run_inst_seq pre s = OK u ==>
-     unitTransformDefs$dalloca_no_wrap i u` by
+     unitTransformDefs$dalloca_no_wrap i u /\
+     (LENGTH u.vs_call_ctx.cc_calldata < 2 ** 64 ==> memSafeRun$dalloca_size_bound i u)` by
     (fs[EVERY_MEM] >> rpt strip_tac >>
      `MEM i (emitted_insts sa sb)` by fs[MEM_APPEND] >>
-     simp[dalloca_no_wrap_non_dalloca]) >>
+     simp[dalloca_no_wrap_non_dalloca, memSafeRunTheory.dalloca_size_bound_non_dalloca]) >>
   suspend "origin"
 QED
 

@@ -6151,9 +6151,9 @@ Resume create_copy_prepared_path_no_phi[allocate]:
   `get_instruction bb5 pre.vs_inst_idx = SOME alloc_inst` by simp[Abbr `alloc_inst`] >>
   `venomLayout$ceil32 (w2n (n2w (LENGTH code + 32):bytes32)) <=
    2 ** 255 + 2 ** 64` by
-    (mp_tac (Q.SPEC `LENGTH code`
-       dallocaCreateCopyTheory.create_copy_prefix_size_bound) >>
-     impl_tac >- first_assum ACCEPT_TAC >> strip_tac >> decide_tac) >>
+    (qpat_assum `LENGTH code <= 24576`
+       (mp_then Any strip_assume_tac dallocaCreateCopyTheory.create_copy_prefix_size_bound) >>
+     irule arithmeticTheory.LESS_EQ_TRANS >> qexists_tac `24608` >> simp[]) >>
   drule_all (Q.INST [`s` |-> `pre`, `inst` |-> `alloc_inst`,
     `n` |-> `w2n (n2w (LENGTH code + 32):bytes32)`] createDallocaReachBoundTheory.create_dalloca_cut_bound_no_phi) >>
   strip_tac >>
@@ -6616,9 +6616,9 @@ Resume create_copy_prepared_path[allocate]:
   `get_instruction bb5 pre.vs_inst_idx = SOME alloc_inst` by simp[Abbr `alloc_inst`] >>
   `venomLayout$ceil32 (w2n (n2w (LENGTH code + 32):bytes32)) <=
    2 ** 255 + 2 ** 64` by
-    (mp_tac (Q.SPEC `LENGTH code`
-       dallocaCreateCopyTheory.create_copy_prefix_size_bound) >>
-     impl_tac >- first_assum ACCEPT_TAC >> strip_tac >> decide_tac) >>
+    (qpat_assum `LENGTH code <= 24576`
+       (mp_then Any strip_assume_tac dallocaCreateCopyTheory.create_copy_prefix_size_bound) >>
+     irule arithmeticTheory.LESS_EQ_TRANS >> qexists_tac `24608` >> simp[]) >>
   drule_all (Q.INST [`s` |-> `pre`, `inst` |-> `alloc_inst`,
     `n` |-> `w2n (n2w (LENGTH code + 32):bytes32)`] create_dalloca_cut_bound) >>
   strip_tac >>

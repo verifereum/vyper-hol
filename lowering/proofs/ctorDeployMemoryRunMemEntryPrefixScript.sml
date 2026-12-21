@@ -47,7 +47,8 @@ Proof
     simp[update_var_def] >>
   `EVERY (\i. i.inst_opcode <> DALLOCA) (emitted_insts st st')` by
     (drule emitted_insts_emit_op >> simp[mk_inst_def]) >>
-  drule_all (Q.INST [`ctx` |-> `ctx`] ctor_checked_emitted_endpoint) >> strip_tac >>
+  drule_all ctor_checked_emitted_endpoint >>
+  disch_then (qspec_then `ctx` strip_assume_tac) >>
   goal_assum (drule_at Any) >>
   gvs[eval_op_inst_idx, fresh_vars_wrt_def, update_var_def]
 QED
@@ -116,7 +117,8 @@ Proof
       i.inst_opcode <> ALLOCA /\ i.inst_opcode <> GAS) (emitted_insts st0 st3)` by
     fs[EVERY_CONJ] >>
   `run_inst_seq_mem_ok (emitted_insts st0 st3) initial` by simp[] >>
-  drule_all (Q.INST [`ctx` |-> `ctx`] ctor_checked_emitted_endpoint) >> strip_tac >>
+  drule_all ctor_checked_emitted_endpoint >>
+  disch_then (qspec_then `ctx` strip_assume_tac) >>
   qexists `ss'` >>
   gvs[fresh_vars_wrt_def]
 QED
@@ -186,7 +188,8 @@ Proof
       i.inst_opcode <> ALLOCA /\ i.inst_opcode <> GAS) (emitted_insts st st')` by
     fs[EVERY_CONJ] >>
   `run_inst_seq_mem_ok (emitted_insts st st') initial` by simp[] >>
-  drule_all (Q.INST [`ctx` |-> `ctx`] ctor_checked_emitted_endpoint) >> strip_tac >>
+  drule_all ctor_checked_emitted_endpoint >>
+  disch_then (qspec_then `ctx` strip_assume_tac) >>
   qexistsl [`ss' with vs_inst_idx := LENGTH st'.cs_current_insts`, `ss'`] >>
   gvs[sload_def, contract_storage_def]
 QED

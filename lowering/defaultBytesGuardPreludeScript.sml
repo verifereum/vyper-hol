@@ -232,7 +232,16 @@ Resume default_bytes_guard_prelude[origin]:
   rpt gen_tac >> irule emitted_origin_ptr_path >>
   simp[] >> qexists `sa` >> simp[EVERY_CONJ, is_terminator_def] >>
   conj_tac
-  >- (qpat_assum `ctx_has_dalloca ctx ==> !pre i post z. _` mp_tac >> simp[]) >>
+  >- (rpt strip_tac >>
+      `MEM i (emitted_insts sa sb)` by
+        (qpat_assum `emitted_insts sa sb = _` SUBST1_TAC >>
+         qpat_assum `(_:instruction list) = _ ++ _`
+           (mp_tac o Q.AP_TERM `MEM (i:instruction)`) >> simp[MEM_APPEND]) >>
+      `i.inst_opcode <> DALLOCA` by
+        (qpat_assum `EVERY (\j. j.inst_opcode <> DALLOCA) (emitted_insts sa sb)`
+           (qspec_then `i` mp_tac o REWRITE_RULE[EVERY_MEM]) >> simp[]) >>
+      simp[memSafeRunTheory.dalloca_no_wrap_non_dalloca,
+           memSafeRunTheory.dalloca_size_bound_non_dalloca]) >>
   irule inst_seq_ptr_lower_bound_transport >>
   simp[mk_inst_def] >> qexists `0` >>
   qpat_x_assum `!D. inst_seq_ptr F _ _ _ _ _ _ _ _ _ _ _` (qspec_then `D` mp_tac) >>

@@ -571,8 +571,11 @@ Proof
      drule_all abi_decode_array_element_setup_shape >> strip_tac >>
      `X0.vs_inst_idx = LENGTH st.cs_current_insts` by simp[] >>
      `EVERY (\i. i.inst_opcode <> DALLOCA) (emitted_insts st middle)` by
-         (drule prefix_loop_element_setup_code >> simp[LET_THM] >>
-     drule_all (Q.INST [`ctx` |-> `ctx`] ctor_checked_emitted_endpoint) >>
+       (drule prefix_loop_element_setup_code >> simp[LET_THM] >>
+        Cases_on `dec_info_needs_offset (type_to_abi_dec_info sf ce ty)` >>
+        simp[mk_inst_def]) >>
+     drule_all ctor_checked_emitted_endpoint >>
+     disch_then (qspec_then `ctx` mp_tac) >>
      simp[Abbr `prepared`]) >>
   drule_all prefix_complete_array_setup_ambient >> strip_tac >>
   `(^Ok) k ctx func site ids D N d
@@ -1141,8 +1144,11 @@ Proof
      drule_all abi_decode_array_element_setup_shape >> strip_tac >>
      `X0.vs_inst_idx = LENGTH st.cs_current_insts` by simp[] >>
      `EVERY (\i. i.inst_opcode <> DALLOCA) (emitted_insts st middle)` by
-         (drule prefix_loop_element_setup_code >> simp[LET_THM] >>
-     drule_all (Q.INST [`ctx` |-> `ctx`] ctor_checked_emitted_endpoint) >>
+       (drule prefix_loop_element_setup_code >> simp[LET_THM] >>
+        Cases_on `dec_info_needs_offset (type_to_abi_dec_info sf ce ty)` >>
+        simp[mk_inst_def]) >>
+     drule_all ctor_checked_emitted_endpoint >>
+     disch_then (qspec_then `ctx` mp_tac) >>
      strip_tac >>
      `X0 with vs_inst_idx := LENGTH st.cs_current_insts = X0` by
        simp[venom_state_component_equality] >>
@@ -1152,7 +1158,10 @@ Proof
           (qspecl_then [`D'`,`LENGTH st.cs_current_insts`] mp_tac) >>
         pop_assum (fn th => rewrite_tac[th])) >>
      simp[Abbr `prepared`] >> rpt strip_tac >>
-     irule emitted_origin_ptr_path >> metis_tac[]) >>
+     irule emitted_origin_ptr_path >> simp[] >>
+     qexists_tac `st` >> simp[] >> rpt strip_tac >>
+     fs[EVERY_APPEND, unitTransformDefsTheory.dalloca_no_wrap_def,
+        memSafeRunTheory.dalloca_size_bound_def]) >>
   drule_all prefix_complete_array_setup_ambient >> strip_tac >>
   `(^Ok) k ctx func site ids D N d
      (type_memory_bytes ce (ArrayT ty (Dynamic maxn))) next limit_st
