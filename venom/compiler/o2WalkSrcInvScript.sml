@@ -475,11 +475,8 @@ val checked_exports =
 
 (* ===== The equality line ===== *)
 
-(* Coverage: every body the lowering packages is a public getter of the main
-   module or a live, mode-checked declaration, so check_toplevel_body types
-   it.  Internals: packaged_runtime_internal_live, packaged_deploy_internal_live
-   and linked_live_functions_function_live.  Externals and the fallback: the
-   main module's allocation (check_contract) or the export's (exports_ok). *)
+(* Checked source coverage and callee lookup within the unit that packages
+   the body. A getter may come from the main module or an allocated export. *)
 Theorem o2_lowered_bodies_live:
   !deploy mods exps rp runtime_bc unit layouts addr art exts ints fb cf ctors
    src f.
@@ -496,17 +493,29 @@ Theorem o2_lowered_bodies_live:
            (runtime_internal_order_unit (exported_runtime_fns mods exps)
               (main_module mods) ints) ints ++
          (case fb of NONE => [] | SOME p => [p])) ==>
-    (src = NONE /\
-     MEM f (MAP (subst_consts_fn_mods (consts_env_mods mods))
-              (public_getters (main_module mods)))) \/
-    ?tops vis mut nr rr name args dflts ret body.
-      ALOOKUP mods src = SOME tops /\
-      MEM (FunctionDecl vis mut nr rr name args dflts ret body) tops /\
-      f = subst_consts_fn_mods (consts_env_mods mods)
-            (mut,nr,rr,name,args,dflts,ret,body) /\
-      function_live layouts addr mods (live_functions layouts addr mods)
-        (src,name) /\
-      check_function_body_in_mode deploy vis
+    ((?tops decl getter.
+        ALOOKUP mods src = SOME tops /\
+        module_allocated layouts addr src tops /\
+        MEM decl tops /\ public_getter_src src decl = SOME getter /\
+        f = subst_consts_fn_mods (consts_env_mods mods) getter) \/
+     (?tops vis mut nr rr name args dflts ret body.
+        ALOOKUP mods src = SOME tops /\
+        MEM (FunctionDecl vis mut nr rr name args dflts ret body) tops /\
+        f = subst_consts_fn_mods (consts_env_mods mods)
+              (mut,nr,rr,name,args,dflts,ret,body) /\
+        function_live layouts addr mods (live_functions layouts addr mods)
+          (src,name) /\
+        check_function_body_in_mode deploy vis)) /\
+    (!mut nr rr name args dflts ret body callee_src callee_name.
+       f = (mut,nr,rr,name,args,dflts,ret,body) /\
+       MEM (callee_src,callee_name) (function_int_calls dflts body) ==>
+       ?sig callee.
+         FLOOKUP art.cta_fn_sigs (callee_src,callee_name) = SOME sig /\
+         venomInst$lookup_function
+           (internal_fn_label
+             (build_func_ids_mods 0 mods (nsid_to_string (callee_src,callee_name)))
+             (nsid_to_string (callee_src,callee_name)) sig.param_types deploy)
+           unit.cu_context.ctx_functions = SOME callee)
 Proof
   cheat
 QED
