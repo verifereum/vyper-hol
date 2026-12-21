@@ -1,6 +1,7 @@
 Theory bodyFullExtend
 Ancestors
-  bodyFullExtendSource bodyFullExtendCodeCuts bodyFullAppend bodyFullPredsMods bodyFullPreds
+  bodyFullExtendSource bodyFullExtendCodeCuts bodyFullPredsMods bodyFullPreds
+  bodyAppendNestedReceiver[qualified] bodyAppendSlotTail[qualified]
   bodyFullPostsMods bodySimFull bodyInvSplit bodyInvCodeProps targetPlaceSim
   vyperSubscriptOverlap vyperStorageTrace gasOutcomeInitialDomainMods
   gasOutcomeFullReferenceMods gasOutcomeFullBindMods gasOutcomeFullCompose gasOutcomeFullZeroPrefixMods exprSimDefs bodyPtrDefs fragExec loweringPosts
@@ -439,7 +440,7 @@ Proof
     simp[target_pre_mods_def] >>
   qspecl_then [`cenv`,`cx`] (qx_choose_then `C`
     (CONJUNCTS_THEN2 (assume_tac o GSYM) (map_every assume_tac o CONJUNCTS)))
-    append_nested_target_reference_declared_full_kept >>
+    bodyAppendNestedReceiverTheory.append_nested_target_reference_declared_full_kept >>
   qpat_x_assum `!bt DF lo d PG tops ctx shadow_ctx func shadow_func env es st0 vt
       sa sb shadow_sa shadow_sb r ir s0 G0 tn0. _` mp_tac >>
   disch_then (qspecl_then [`t`,`DF`,`lo`,`d`,`PG`,`tops`,`ctx`,`shadow_ctx`,
@@ -684,12 +685,12 @@ Resume body_extend_case_full[target_success]:
        (qspec_then `[]` mp_tac) >> REWRITE_TAC[APPEND_NIL] >>
      qpat_assum `mid with gas_obs := [] = mid` (fn th => REWRITE_TAC[th]) >>
      simp[Abbr `gas_target`]) >>
-  drule_all_then strip_assume_tac append_nested_reference_place_project >>
+  drule_all_then strip_assume_tac bodyAppendNestedReceiverTheory.append_nested_reference_place_project >>
   qpat_x_assum `pv = PlaceR p` SUBST_ALL_TAC >>
   simp[get_place_def,bind_return] >>
   qpat_assum `target_post (storage_trace_horizon mid.storage_trace) ctx func cenv cx
       es sa sp s0 mid (PlaceR p) (Type (ArrayT elem (Dynamic cap))) r target_state`
-    (qx_choose_then `loc` assume_tac o MATCH_MP append_reference_array_descriptor) >>
+    (qx_choose_then `loc` assume_tac o MATCH_MP bodyAppendNestedReceiverTheory.append_reference_array_descriptor) >>
   `sa.cs_next_var <= sp.cs_next_var` by
     (qpat_assum `ci_mono sa sp` (ACCEPT_TAC o cj 2 o REWRITE_RULE [ci_mono_def])) >>
   `!x w. not_fresh_at sa x /\ lookup_var x s0 = SOME w ==> lookup_var x target_state = SOME w` by
@@ -892,7 +893,7 @@ Resume body_extend_case_full[immutable_recheck]:
     `src` |-> `sites`,`tags` |-> `guard_tags`,`C` |-> `guard_rel`,`P` |-> `guard_frame`,
     `ancestors` |-> `MAP THE (FILTER IS_SOME guard_tags)`,`sd` |-> `T`,
     `explicit` |-> `gas_explicit_sites ctx shadow_ctx`]
-    (INST_TYPE [alpha |-> ``:256``,beta |-> ``:256``] target_recheck_run)) >>
+    (INST_TYPE [alpha |-> ``:256``,beta |-> ``:256``] bodyAppendNestedReceiverTheory.target_recheck_run)) >>
   impl_tac
   >- (simp[Abbr `guard_frame`] >> suspend "immutable_guard_callbacks") >>
   strip_tac >> suspend "immutable_recheck_source"
@@ -931,7 +932,7 @@ Resume body_extend_case_full[recheck]:
         `sm` |-> `sm`,`ee` |-> `rhs_state`,`u` |-> `u`,`J` |-> `Gr`,`tf` |-> `trhs`]
        (INST_TYPE [alpha |-> ``:num # num``, beta |-> ``:eval_result # subscript``,
          gamma |-> ``:(operand # operand # data_location) option``]
-         append_recheck_sites_transport))) >>
+         bodyAppendNestedReceiverTheory.append_recheck_sites_transport))) >>
      impl_tac
      >- (qpat_assum `ghost_kept_at lo cenv mid sp Gm tm target_state Gr trhs`
            (assume_tac o cj 1 o REWRITE_RULE [ghost_kept_at_def]) >>
@@ -947,13 +948,13 @@ Resume body_extend_case_full[recheck]:
      `src` |-> `sites`,`tags` |-> `guard_tags`, `C` |-> `guard_rel`,
      `ancestors` |-> `MAP THE (FILTER IS_SOME guard_tags)`, `sd` |-> `T`,
      `explicit` |-> `gas_explicit_sites ctx shadow_ctx`]
-     (INST_TYPE [alpha |-> ``:256``, beta |-> ``:256``] append_nested_recheck_run)) >>
+     (INST_TYPE [alpha |-> ``:256``, beta |-> ``:256``] bodyAppendNestedReceiverTheory.append_nested_recheck_run)) >>
   (impl_tac >- (simp[] >> suspend "recheck_head")) >>
   strip_tac >> suspend "recheck_source"
 QED
 
 Resume body_extend_case_full[recheck_head]:
-  bodyArrayRecheckLib.prepare_head append_reference_recheck_head >>
+  bodyArrayRecheckLib.prepare_head bodyAppendNestedReceiverTheory.append_reference_recheck_head >>
   impl_tac
   >- (rpt conj_tac >>
       TRY (first_assum ACCEPT_TAC) >> simp[NoAsms,Abbr `site_decl`]) >>
@@ -961,7 +962,7 @@ Resume body_extend_case_full[recheck_head]:
 QED
 
 Resume body_extend_case_full[recheck_source]:
-  bodyArrayRecheckLib.recheck_source append_recheck_list_gas append_recheck_index_gas >>
+  bodyArrayRecheckLib.recheck_source bodyAppendNestedReceiverTheory.append_recheck_list_gas bodyAppendNestedReceiverTheory.append_recheck_index_gas >>
   suspend "recheck_result"
 QED
 
@@ -1010,13 +1011,13 @@ QED
 Resume body_extend_case_full[immutable_recheck_source]:
   `!tail. recheck_target_indices cx sites (rhs_state with gas_obs := tail) =
     (FST (recheck_target_indices cx sites rhs_state),rhs_state with gas_obs := tail)` by
-    (irule append_recheck_list_gas >> qx_genl_tac [`pv`,`sel`] >> strip_tac >>
+    (irule bodyAppendNestedReceiverTheory.append_recheck_list_gas >> qx_genl_tac [`pv`,`sel`] >> strip_tac >>
      drule_all_then (qx_choose_then `tag` (mp_tac o cj 2)) listTheory.LIST_REL_MEM_IMP >>
      simp[NoAsms,Abbr `guard_rel`] >>
      qpat_assum `(\sb G tn t site tag. _) = C`
        (fn th => PURE_REWRITE_TAC[GSYM th]) >> BETA_TAC >>
      POP_ASSUM_LIST kall_tac >>
-     strip_tac >> gvs[bodyFullAppendTheory.immutable_recheck_index_gas]) >>
+     strip_tac >> gvs[bodyAppendNestedReceiverTheory.immutable_recheck_index_gas]) >>
   extend_recheck_result_tac (suspend "immutable_recheck_pass")
 QED
 
@@ -1212,7 +1213,7 @@ Resume body_extend_case_full[rhs_layout]:
      POP_ASSUM_LIST kall_tac >> Cases_on `p` >> simp[place_ptr_rel_def] >>
      metis_tac[vyperTypeValuesTheory.evaluate_type_ArrayT_cases]) >>
   `target_place_type cenv t = SOME (ValPT (ArrayT elem (Dynamic cap)))` by
-    (drule_all append_typed_target_place >> simp[value_type_place_def]) >>
+    (drule_all bodyAppendNestedReceiverTheory.append_typed_target_place >> simp[value_type_place_def]) >>
   extend_rhs_layout_tac >> suspend "stage_rhs"
 QED
 
@@ -1364,7 +1365,7 @@ Resume body_extend_case_full[immutable_staged_destination]:
      simp[NoAsms,Abbr `p`]) >>
   qpat_assum `eval_target_reference cx t gas_target =
       (INL (PlaceR (ImmutablePlace place_src place_id path),src),mid)`
-    (assume_tac o cj 1 o MATCH_MP extend_immutable_reference_order) >>
+    (assume_tac o cj 1 o MATCH_MP bodyAppendNestedReceiverTheory.extend_immutable_reference_order) >>
   suspend "immutable_destination_live"
 QED
 
@@ -1390,7 +1391,7 @@ Resume body_extend_case_full[immutable_destination_live]:
          qexistsl_tac [`imms`,`iv`] >> asm_rewrite_tac[] >>
          match_mp_tac (Q.INST [`cx` |-> `cx`, `ee` |-> `rhs_state`,
            `owner` |-> `place_src`, `id` |-> `place_id`, `imms` |-> `imms`, `pre` |-> `src`]
-           (Q.SPECL [`path`,`ArrayTV dtv (Dynamic cap)`] extend_immutable_recheck_path)) >>
+           (Q.SPECL [`path`,`ArrayTV dtv (Dynamic cap)`] bodyAppendNestedReceiverTheory.extend_immutable_recheck_path)) >>
          drule_then (assume_tac o cj 1) mem_path_offset_sound >>
          rpt conj_tac >> first_assum ACCEPT_TAC) >>
      `~target_subscript_overlap cenv t e` by
@@ -1424,7 +1425,7 @@ Resume body_extend_case_full[immutable_destination_view]:
   drule_all_then (qx_choose_then `xs` (map_every assume_tac o CONJUNCTS))
     (Q.INST [`s` |-> `unwrapped`, `G` |-> `Gu`, `tn` |-> `tu`, `ee` |-> `rhs_state`,
        `path` |-> `path`, `id` |-> `place_id`, `v` |-> `live`, `off` |-> `root_off`,
-       `lo` |-> `lo`] extend_immutable_array_view) >>
+       `lo` |-> `lo`] bodyAppendNestedReceiverTheory.extend_immutable_array_view) >>
   qpat_x_assum `live = ArrayV (DynArrayV xs)` SUBST_ALL_TAC >>
   `val_wf (ArrayTV dtv (Dynamic cap)) (ArrayV (DynArrayV xs))` by
     drule_then ACCEPT_TAC value_has_type_val_wf >>
@@ -1559,7 +1560,7 @@ Resume body_extend_case_full[storage_destination]:
          (fn action => ACCEPT_TAC (MATCH_MP action horizon)))) >>
   qpat_assum `storage_place_observed H (StoragePlace tr slot (ArrayTV dtv (Dynamic cap)))`
     (fn observed => qpat_assum `regions_consistent (FST H)`
-      (strip_assume_tac o MATCH_MP append_observed_array_bounds o CONJ observed)) >>
+      (strip_assume_tac o MATCH_MP bodyAppendSlotTailTheory.append_observed_array_bounds o CONJ observed)) >>
   rename1 `MEM (tr,root_slot,root_type) (FST H)` >>
   rename1 `storage_subregion root_type root_path root_offset (ArrayTV dtv (Dynamic cap))` >>
   suspend "storage_snapshot"
@@ -1604,7 +1605,7 @@ Resume body_extend_case_full[storage_snapshot]:
     (drule_then (SUBST1_TAC o SYM) (SPEC_ALL decode_value_storage_range_agree) >>
      first_assum ACCEPT_TAC) >>
   `key_taint (if tr then tu.t_trans else tu.t_stor) slot = {}` by
-    (irule append_recheck_live_storage_key_clean >>
+    (irule bodyAppendNestedReceiverTheory.append_recheck_live_storage_key_clean >>
      qpat_assum `stmt_state_rel H ctx func cenv cx rhs_state unwrapped` (irule_at Any) >>
      qpat_assum `ghost_inv_at (DF H) lo d cenv cx rhs_state Gu tu unwrapped` (irule_at Any) >>
      qexists_tac `ArrayTV dtv (Dynamic cap)` >> simp[Abbr `bank`,type_slot_size_def]) >>
@@ -2670,7 +2671,7 @@ Resume body_extend_case_full[storage_post_horizon]:
   qpat_assum `storage_place_observed hh (StoragePlace tr slot _)` (fn obs =>
     qpat_assum `regions_consistent (FST hh)`
       (qx_choosel_then [`hh_slot`,`hh_type`,`hh_path`,`hh_offset`]
-        (map_every assume_tac o CONJUNCTS) o MATCH_MP append_observed_array_bounds o CONJ obs)) >>
+        (map_every assume_tac o CONJUNCTS) o MATCH_MP bodyAppendSlotTailTheory.append_observed_array_bounds o CONJ obs)) >>
   `w2n slot + type_slot_size (ArrayTV dtv (Dynamic cap)) <= dimword (:256)` by
     (PURE_REWRITE_TAC[type_slot_size_def] >> first_assum ACCEPT_TAC) >>
   `stmt_state_rel hh ctx func cenv cx rhs_state unwrapped` by
@@ -3140,7 +3141,7 @@ Resume body_extend_case_full[memory_source_view]:
       lo <= w2n addr /\ w2n addr + 32 + cap * type_memory_size dtv <= unwrapped.vs_alloca_next /\
       (!mem. mem_agree_outside tu.t_mem unwrapped.vs_memory mem ==>
         val_in_memory (ArrayTV dtv (Dynamic cap)) (ArrayV (DynArrayV xs)) (w2n addr) mem)` by
-    (irule (INST_TYPE [alpha |-> ``:256``] append_nested_memory_rhs_view_mods) >>
+    (irule (INST_TYPE [alpha |-> ``:256``] bodyAppendNestedReceiverTheory.append_nested_memory_rhs_view_mods) >>
      qpat_assum `expr_post H ctx func cenv cx e mid sp after_unwrap target_state rhs_state
        (ArrayV (DynArrayV ys)) read_op unwrapped` (irule_at Any) >>
      qpat_assum `ghost_inv_at (DF H) lo d cenv cx rhs_state Gu tu unwrapped` (irule_at Any) >>
@@ -3190,7 +3191,7 @@ Resume body_extend_case_full[memory_pointer]:
     (qpat_assum `r = (dst,_,_)` (fn eq =>
        qpat_assum `target_ptr_ok cenv (PlaceR (MemoryPlace id path)) r Gg tg gu`
          (assume_tac o PURE_REWRITE_RULE[eq])) >>
-     drule_all_then mp_tac (INST_TYPE [alpha |-> ``:256``] append_recheck_memory_span) >> simp[]) >>
+     drule_all_then mp_tac (INST_TYPE [alpha |-> ``:256``] bodyAppendNestedReceiverTheory.append_recheck_memory_span) >> simp[]) >>
   `lookup_var target gu = SOME addr` by
     (qpat_assum `dst = Var target` (fn eq =>
        qpat_assum `eval_operand dst gu = SOME addr`
@@ -3624,7 +3625,7 @@ val extend_immutable_site_read_tac =
     (`?v. evaluate_subscripts itv iv prefix = INL v` by
        (match_mp_tac (Q.INST [`cx` |-> `cx`, `ee` |-> `rhs_state`, `owner` |-> `place_src`,
           `id` |-> `place_id`, `imms` |-> `imms`, `pre` |-> `pre`]
-          (Q.SPECL [`prefix`, `ArrayTV etv bd`] extend_immutable_recheck_path)) >>
+          (Q.SPECL [`prefix`, `ArrayTV etv bd`] bodyAppendNestedReceiverTheory.extend_immutable_recheck_path)) >>
         rpt conj_tac >> first_assum ACCEPT_TAC) >>
      `value_has_type (ArrayTV etv bd) v` by
        (match_mp_tac (Q.SPECL [`prefix`,`itv`,`iv`,`ArrayTV etv bd`,`v`]
@@ -3655,7 +3656,7 @@ Resume body_extend_case_full[immutable_guard_callbacks]:
         Cases_on `overlap` >> simp[NoAsms,APPEND_eq_NIL]) >>
      qpat_assum `Abbrev (p = ImmutablePlace place_src place_id path)` (fn p_eq =>
        qpat_assum `eval_target_reference cx t gas_target = (INL (PlaceR p,src),mid)`
-         (mp_tac o cj 2 o MATCH_MP (SPEC_ALL extend_immutable_reference_order) o
+         (mp_tac o cj 2 o MATCH_MP (SPEC_ALL bodyAppendNestedReceiverTheory.extend_immutable_reference_order) o
           PURE_REWRITE_RULE [PURE_REWRITE_RULE [markerTheory.Abbrev_def] p_eq])) >>
      disch_then (qspecl_then [`pre`,`pv`,`sel`,`suffix`] MATCH_MP_TAC) >>
      qpat_assum `sites = src` (SUBST1_TAC o SYM) >>
@@ -3688,7 +3689,7 @@ Resume body_extend_case_full[immutable_fixed_array_guard]:
   qpat_x_assum `case _ of Fixed _ => _ | Dynamic _ => _` (mp_tac) >>
   simp[NoAsms]
   >> disch_then (map_every assume_tac o CONJUNCTS) >>
-  drule_all_then (qx_choose_then `msg` mp_tac) extend_immutable_recheck_index >>
+  drule_all_then (qx_choose_then `msg` mp_tac) bodyAppendNestedReceiverTheory.extend_immutable_recheck_index >>
   rename1 `value_has_type (ArrayTV etv (Fixed bound)) (ArrayV av)` >>
   qpat_assum `value_has_type (ArrayTV etv (Fixed bound)) (ArrayV av)` mp_tac >>
   qpat_assum `Num i < bound` (fn bound_ok =>
@@ -3709,7 +3710,7 @@ Resume body_extend_case_full[immutable_tuple_guard]:
   `?v. evaluate_subscripts itv iv prefix = INL v` by
     (match_mp_tac (Q.INST [`cx` |-> `cx`, `ee` |-> `rhs_state`, `owner` |-> `place_src`,
        `id` |-> `place_id`, `imms` |-> `imms`, `pre` |-> `pre`]
-       (Q.SPECL [`prefix`, `TupleTV tvs`] extend_immutable_recheck_path)) >>
+       (Q.SPECL [`prefix`, `TupleTV tvs`] bodyAppendNestedReceiverTheory.extend_immutable_recheck_path)) >>
      rpt conj_tac >> first_assum ACCEPT_TAC) >>
   `value_has_type (TupleTV tvs) v` by
     (irule vyperPlaceStatePreservationTheory.evaluate_subscripts_type >>
@@ -3794,7 +3795,7 @@ Resume body_extend_case_full[immutable_dynamic_view]:
     `G` |-> `Gr`, `Gf` |-> `J`, `tn` |-> `trhs`, `tf` |-> `tf`,
     `es` |-> `rhs_state`, `cenv` |-> `cenv`, `cx` |-> `cx`,
     `ctx` |-> `ctx`, `func` |-> `func`, `lo` |-> `lo`, `d` |-> `d`]
-    (INST_TYPE [alpha |-> ``:256``,beta |-> ``:num # num``] append_recheck_rebase)) >>
+    (INST_TYPE [alpha |-> ``:256``,beta |-> ``:num # num``] bodyAppendNestedReceiverTheory.append_recheck_rebase)) >>
   (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
   disch_then (map_every assume_tac o CONJUNCTS) >>
   qpat_assum `!h. _ ==> stmt_state_rel h ctx func cenv cx rhs_state current`
@@ -3804,7 +3805,7 @@ Resume body_extend_case_full[immutable_dynamic_view]:
     (fn step => qpat_assum `ghost_inv_at (DF H) lo d cenv cx rhs_state Gr trhs u`
       (assume_tac o MATCH_MP step)) >>
   qpat_assum `typed_copy_state_frame sm 0 0 u current`
-    (map_every assume_tac o CONJUNCTS o MATCH_MP append_recheck_allocas_frame) >>
+    (map_every assume_tac o CONJUNCTS o MATCH_MP bodyAppendNestedReceiverTheory.append_recheck_allocas_frame) >>
   `lo <= current.vs_alloca_next /\ allocas_from lo current` by
     (qpat_assum `ghost_inv_at (DF H) lo d cenv cx rhs_state J tf current`
        (fn th => let val parts = REWRITE_RULE [ghost_inv_at_def] th
@@ -3813,7 +3814,7 @@ Resume body_extend_case_full[immutable_dynamic_view]:
   drule_all_then (qx_choose_then `xs` (map_every assume_tac o CONJUNCTS))
     (Q.INST [`s` |-> `current`, `G` |-> `J`, `tn` |-> `tf`,
       `path` |-> `prefix`, `v` |-> `ArrayV av`, `lo` |-> `lo`]
-      extend_immutable_array_view) >>
+      bodyAppendNestedReceiverTheory.extend_immutable_array_view) >>
   suspend "immutable_dynamic_test"
 QED
 
@@ -3869,7 +3870,7 @@ Resume body_extend_case_full[immutable_dynamic_cut]:
   drule_all_then (qx_choose_then `msg` mp_tac)
     (Q.INST [`ee` |-> `rhs_state`, `owner` |-> `place_src`, `id` |-> `place_id`,
       `path` |-> `prefix`, `av` |-> `av`, `i` |-> `i`]
-      extend_immutable_recheck_index) >>
+      bodyAppendNestedReceiverTheory.extend_immutable_recheck_index) >>
   `av = DynArrayV xs` by
     (qpat_assum `ArrayV av = ArrayV (DynArrayV xs)` mp_tac >> simp[NoAsms]) >>
   qpat_assum `av = DynArrayV xs` (fn av_eq =>
@@ -3882,7 +3883,7 @@ Resume body_extend_case_full[immutable_dynamic_cut]:
     `explicit` |-> `gas_explicit_sites ctx shadow_ctx`, `cx` |-> `cx`, `es` |-> `rhs_state`,
     `bop` |-> `bop`, `iop` |-> `iop`, `w` |-> `n2w (off+k):bytes32`,
     `iw` |-> `n2w (Num i):bytes32`, `n` |-> `LENGTH (xs:value list)`]
-    (INST_TYPE [alpha |-> ``:256``,beta |-> ``:num # num``] extend_recheck_code_head)) >>
+    (INST_TYPE [alpha |-> ``:256``,beta |-> ``:num # num``] bodyAppendNestedReceiverTheory.extend_recheck_code_head)) >>
   (impl_tac >-
     (asm_rewrite_tac[] >> conj_tac >- simp[arithmeticTheory.ADD_COMM] >>
      qpat_assum `tf.t_mem = trhs.t_mem` (fn same =>
@@ -3911,7 +3912,7 @@ Resume body_extend_case_full[immutable_dynamic_pass]:
   mp_tac (Q.INST [`a` |-> `sm`, `b` |-> `a`, `c` |-> `q`, `s` |-> `u`,
     `t` |-> `current`, `u` |-> `checked`, `G0` |-> `Gr`, `G1` |-> `J`, `G2` |-> `Gn`,
     `tn0` |-> `trhs`, `tn1` |-> `tf`, `tn2` |-> `tk`]
-    (INST_TYPE [alpha |-> ``:num # num``] append_recheck_frame_trans)) >>
+    (INST_TYPE [alpha |-> ``:num # num``] bodyAppendNestedReceiverTheory.append_recheck_frame_trans)) >>
   (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
   disch_then (map_every assume_tac o CONJUNCTS) >>
   rpt conj_tac >>

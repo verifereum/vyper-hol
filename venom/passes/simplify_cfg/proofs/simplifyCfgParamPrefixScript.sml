@@ -23,7 +23,7 @@ val function_prefix = ``\entry params f.
   (HD f.fn_blocks).bb_label = entry /\
   EVERY (^block_prefix entry params) f.fn_blocks``;
 
-Theorem terminator_no_param[local]:
+Theorem terminator_no_param:
   is_terminator op ==> ~is_param_opcode op
 Proof
   Cases_on `op` >> simp[is_terminator_def, is_param_opcode_def]

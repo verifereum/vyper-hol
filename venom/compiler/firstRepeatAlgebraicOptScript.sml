@@ -1,0 +1,240 @@
+Theory firstRepeatAlgebraicOpt
+Ancestors
+  firstRepeatCarry firstRepeatCfg firstRepeatPhi o1MakeSsaCfg cfgTransform
+  algebraicOptDefs algebraicOptMainShapeProofs algebraicOptSupplyProofs
+  algebraicOptChainProofs algebraicOptCmpLayoutProofs algebraicOptShapeProofs
+  algebraicOptCmpCoherenceProofs algebraicOptWfProofs
+  o2UnitShapeDefs unitShapeDefs venomInst venomWf stackPlanTypes irSupply
+  passSharedDefs list rich_list arithmetic
+
+Triviality equal_graph_loops:
+  MAP (\bb. (bb.bb_label,bb_succs bb)) fn'.fn_blocks =
+    MAP (\bb. (bb.bb_label,bb_succs bb)) fn.fn_blocks ==>
+  fn_labels fn' = fn_labels fn /\
+  fn_cfg_edge fn' = fn_cfg_edge fn /\
+  (!lbl. fn_first_repeat_label fn' lbl ==> fn_first_repeat_label fn lbl)
+Proof
+  strip_tac >>
+  `fn_cfg_edge fn' = fn_cfg_edge fn` by metis_tac[cfg_blocks_edges] >>
+  `fn_labels fn' = fn_labels fn` by
+    (qpat_x_assum `MAP _ fn'.fn_blocks = _` (mp_tac o AP_TERM ``MAP FST : (string # string list) list -> string list``) >>
+     simp[fn_labels_def, MAP_MAP_o, combinTheory.o_DEF]) >>
+  `fn_entry_label fn' = fn_entry_label fn` by
+    (qpat_x_assum `fn_labels fn' = fn_labels fn` mp_tac >>
+     simp[fn_entry_label_def, entry_block_def, fn_labels_def] >>
+     Cases_on `fn'.fn_blocks` >> Cases_on `fn.fn_blocks` >> simp[]) >>
+  simp[] >> metis_tac[fn_first_repeat_label_edge_mono]
+QED
+
+Triviality o2_iszero_targets_no_labels:
+  fn_shape_ok_at ShapeO2 fn /\
+  ALOOKUP (ao_compute_fn_iszero_targets fn) v = SOME chn /\
+  MEM op chn ==>
+  ~is_label_operand op
+Proof
+  strip_tac >>
+  `EVERY (\i. i.inst_opcode = ISZERO ==>
+      EVERY (\op. ~is_label_operand op) i.inst_operands /\
+      EVERY ((\op. ~is_label_operand op) o Var) i.inst_outputs)
+    (fn_insts fn)` by
+    (simp[EVERY_MEM, combinTheory.o_DEF, is_label_operand_def] >>
+     rpt strip_tac >>
+     `inst_shape_ok_at ShapeO2 i` by fs[fn_shape_ok_at_def, EVERY_MEM] >>
+     `o2_label_positions_ok i` by fs[inst_shape_ok_at_def] >>
+     `label_positions_ok i` by
+       (Cases_on `i.inst_operands` >> fs[o2_label_positions_ok_def] >>
+        Cases_on `t` >> gvs[o2_label_positions_ok_def]) >>
+     gvs[label_positions_ok_def, EVERY_MEM] >> metis_tac[]) >>
+  drule ao_compute_iszero_targets_chain_property >>
+  gvs[ao_compute_fn_iszero_targets_def, EVERY_MEM] >> metis_tac[]
+QED
+
+Triviality main_phi_source:
+  !bbs s bbs' s' bb' j.
+    ao_transform_blocks_supply dfg ra targets s bbs = (bbs',s') /\
+    MEM bb' bbs' /\ MEM j bb'.bb_instructions /\ j.inst_opcode = PHI ==>
+    ?bb i. MEM bb bbs /\ bb.bb_label = bb'.bb_label /\
+      MEM i bb.bb_instructions /\ i.inst_opcode = PHI /\
+      j = ao_resolve_iszero_inst targets i
+Proof
+  Induct >> simp[ao_transform_blocks_supply_def] >> rpt gen_tac >>
+  Cases_on `ao_transform_block_supply dfg ra targets s h` >>
+  rename1 `ao_transform_block_supply dfg ra targets s h = (hh,s1)` >>
+  Cases_on `ao_transform_blocks_supply dfg ra targets s1 bbs` >>
+  simp[] >> strip_tac >> gvs[]
+  >- (qpat_x_assum `ao_transform_block_supply _ _ _ _ _ = _` mp_tac >>
+      simp[ao_transform_block_supply_def, pairTheory.pair_case_eq] >>
+      strip_tac >> gvs[] >>
+      drule ao_transform_insts_supply_phis >>
+      disch_then (mp_tac o AP_TERM ``MEM (j:instruction)``) >>
+      simp[MEM_FILTER, MEM_MAP] >> metis_tac[]) >>
+  metis_tac[]
+QED
+
+Triviality main_phase_carry:
+  wf_function fn /\ fn_shape_ok_at ShapeO2 fn /\
+  ir_supply_covers_fn s fn /\ ir_supply_inst_ok s /\
+  fn_first_repeat_preds_bounded fn /\ fn_first_repeat_phis_non_degenerate fn /\
+  (!bb i. MEM bb fn.fn_blocks /\ fn_first_repeat_label fn bb.bb_label /\
+    MEM i bb.bb_instructions /\ i.inst_opcode = PHI ==>
+    ao_resolve_iszero_inst (ao_compute_fn_iszero_targets fn) i = i) /\
+  fn0 = fn with fn_blocks :=
+    MAP (\bb. bb with bb_instructions :=
+      MAP ao_handle_offset_inst bb.bb_instructions) fn.fn_blocks /\
+  ao_transform_blocks_supply (dfg_build_function fn0) (range_analyze fn0)
+    (ao_compute_fn_iszero_targets fn0) s fn0.fn_blocks = (bbs,s1) /\
+  mid = fn0 with fn_blocks := bbs ==>
+  ALL_DISTINCT (fn_labels mid) /\ fn_inst_ids_distinct mid /\
+  EVERY bb_well_formed mid.fn_blocks /\ ir_supply_inst_ok s1 /\
+  fn_first_repeat_preds_bounded mid /\ fn_first_repeat_phis_non_degenerate mid
+Proof
+  strip_tac >>
+  `ao_compute_fn_iszero_targets fn0 = ao_compute_fn_iszero_targets fn` by
+    (drule ao_offset_function_insts >>
+     simp[ao_compute_fn_iszero_targets_def, ao_compute_iszero_targets_offset]) >>
+  `!v chn op. ALOOKUP (ao_compute_fn_iszero_targets fn0) v = SOME chn /\
+      MEM op chn ==> ~is_label_operand op` by
+    metis_tac[o2_iszero_targets_no_labels] >>
+  drule_all ao_transform_blocks_supply_successors >> strip_tac >>
+  `MAP (\bb. (bb.bb_label,bb_succs bb)) mid.fn_blocks =
+      MAP (\bb. (bb.bb_label,bb_succs bb)) fn.fn_blocks` by
+    gvs[MAP_MAP_o, combinTheory.o_DEF, ao_offset_block_successors] >>
+  drule equal_graph_loops >> strip_tac >>
+  `ALL_DISTINCT (fn_labels fn)` by fs[wf_function_def] >>
+  `EVERY bb_well_formed fn0.fn_blocks` by
+    (gvs[EVERY_MEM, MEM_MAP] >> rpt strip_tac >> gvs[] >>
+     irule ao_offset_block_well_formed >> fs[wf_function_def, EVERY_MEM]) >>
+  drule_all ao_transform_blocks_supply_well_formed >> strip_tac >>
+  drule_all ao_transform_blocks_supply_mono >> strip_tac >>
+  `ALL_DISTINCT (MAP (\i. i.inst_id) (fn_insts fn0)) /\
+   EVERY (\i. i.inst_id < s.irs_next_inst) (fn_insts fn0)` by
+    (drule ao_offset_function_ids_outputs >> strip_tac >>
+     conj_tac >- metis_tac[ao_initial_inst_ids_distinct] >>
+     drule ao_initial_inst_id_bound >>
+     drule ao_offset_function_insts >>
+     simp[EVERY_MAP, combinTheory.o_DEF, ao_handle_offset_inst_shape]) >>
+  `fn_inst_ids_distinct mid` by
+    (gvs[ao_fn_inst_ids_distinct_alt, fn_insts_def] >>
+     metis_tac[ao_transform_blocks_supply_distinct_ids]) >>
+  `mid.fn_blocks = bbs` by simp[] >>
+  qpat_x_assum `mid = _` kall_tac >>
+  simp[] >> conj_tac
+  >- (rw[fn_first_repeat_preds_bounded_def] >>
+      `num_preds mid lbl <= num_preds fn lbl` by
+        (irule num_preds_same_labels_mono >> simp[]) >>
+      `fn_first_repeat_label fn lbl` by metis_tac[] >>
+      fs[fn_first_repeat_preds_bounded_def] >> metis_tac[LESS_EQ_TRANS]) >>
+  simp[fn_first_repeat_phis_non_degenerate_def] >> rpt strip_tac >>
+  rename1 `MEM bb' bbs` >>
+  drule_all main_phi_source >> strip_tac >>
+  gvs[MEM_MAP] >>
+  rename1 `MEM old fn.fn_blocks` >>
+  rename1 `MEM i old.bb_instructions` >>
+  `i.inst_opcode = PHI` by
+    metis_tac[ao_handle_offset_inst_shape] >>
+  gvs[ao_handle_offset_inst_def, fn_first_repeat_phis_non_degenerate_def] >>
+  metis_tac[]
+QED
+
+Triviality cmp_phase_carry:
+  ALL_DISTINCT (fn_labels fn) /\ fn_inst_ids_distinct fn /\
+  EVERY bb_well_formed fn.fn_blocks /\ ir_supply_inst_ok s /\
+  fn_first_repeat_preds_bounded fn /\ fn_first_repeat_phis_non_degenerate fn /\
+  ao_cmp_flip_function_supply (dfg_build_function fn) s fn = (fn',s') ==>
+  ALL_DISTINCT (fn_labels fn') /\
+  fn_first_repeat_preds_bounded fn' /\ fn_first_repeat_phis_non_degenerate fn'
+Proof
+  strip_tac >>
+  Cases_on `ao_cmp_flip_scan (dfg_build_function fn) (fn_insts fn)` >>
+  PairCases_on `r` >>
+  gvs[ao_cmp_flip_function_supply_def] >>
+  Cases_on `NULL q` >> gvs[] >>
+  Cases_on `ao_name_inserts_supply s r1` >> gvs[] >>
+  rename1 `ao_cmp_flip_scan _ _ = (flips,removes,inserts)` >>
+  rename1 `ao_name_inserts_supply s inserts = (named,s')` >>
+  conj_tac
+  >- fs[ao_cmp_flip_apply_fn_def, fn_labels_def, MAP_MAP_o, combinTheory.o_DEF] >>
+  `!bb i. MEM bb fn.fn_blocks /\ MEM i bb.bb_instructions ==>
+    MEM i (fn_insts fn)` by
+    (simp[fn_insts_def, MEM_fn_insts_blocks_iff] >> metis_tac[]) >>
+  drule_all ao_cmp_flip_scan_lookup_safety >> strip_tac >>
+  `ALL_DISTINCT (MAP (\i. i.inst_id) (fn_insts fn))` by
+    fs[ao_fn_inst_ids_distinct_alt] >>
+  `!i. MEM i (fn_insts fn) ==>
+     (!out id v. ALOOKUP named i.inst_id = SOME (out,id,v) ==>
+       i.inst_opcode = ASSERT)` by
+    metis_tac[ao_cmp_named_lookup, ao_cmp_insert_lookup_cert] >>
+  `fn_cfg_edge (ao_cmp_flip_apply_fn flips removes named fn) = fn_cfg_edge fn` by
+    (irule cfg_blocks_edges >>
+     simp[ao_cmp_flip_apply_fn_def, MAP_MAP_o, combinTheory.o_DEF, MAP_EQ_f] >>
+     fs[EVERY_MEM] >> metis_tac[ao_cmp_flip_apply_block_structure]) >>
+  irule fn_first_repeat_carry >> qexists_tac `fn` >>
+  simp[ao_cmp_flip_apply_fn_def, fn_labels_def, MAP_MAP_o, combinTheory.o_DEF,
+       MEM_MAP, MEM_FLAT, PULL_EXISTS] >>
+  rpt strip_tac >> gvs[] >>
+  rename1 `MEM i bb.bb_instructions` >>
+  rename1 `MEM j (ao_cmp_flip_apply_inst flips removes named i)` >>
+  `MEM i (fn_insts fn)` by metis_tac[] >>
+  Cases_on `i.inst_opcode = PHI`
+  >- (drule_all ao_cmp_phi_chunk >> strip_tac >> gvs[] >> metis_tac[]) >>
+  drule_all ao_cmp_nonphi_chunk >> gvs[EVERY_MEM] >> metis_tac[]
+QED
+
+Triviality post_cmp_phase_carry:
+  ALL_DISTINCT (fn_labels fn) /\
+  fn_first_repeat_preds_bounded fn /\ fn_first_repeat_phis_non_degenerate fn ==>
+  fn_first_repeat_preds_bounded (ao_post_flip_cmp_function fn) /\
+  fn_first_repeat_phis_non_degenerate (ao_post_flip_cmp_function fn)
+Proof
+  strip_tac >>
+  `fn_cfg_edge (ao_post_flip_cmp_function fn) = fn_cfg_edge fn` by
+    (irule cfg_blocks_edges >>
+     simp[ao_post_flip_cmp_function_def, MAP_MAP_o, combinTheory.o_DEF, MAP_EQ_f] >>
+     rpt strip_tac >> rename1 `MEM bb fn.fn_blocks` >>
+     Cases_on `bb.bb_instructions` >> simp[bb_succs_def] >>
+     Cases_on `t = []` >> simp[LAST_DEF, LAST_MAP, ao_post_flip_cmp_inst_shape]) >>
+  irule fn_first_repeat_carry >> qexists_tac `fn` >>
+  simp[ao_post_flip_cmp_function_def, fn_labels_def, MAP_MAP_o, combinTheory.o_DEF,
+       MEM_MAP, PULL_EXISTS, ao_post_flip_cmp_inst_shape] >>
+  rpt strip_tac >> gvs[] >>
+  rename1 `MEM i bb.bb_instructions` >>
+  `ao_post_flip_cmp_inst i = i` by
+    (Cases_on `i.inst_operands` >> simp[ao_post_flip_cmp_inst_def] >>
+     Cases_on `t` >> simp[ao_post_flip_cmp_inst_def] >>
+     Cases_on `t'` >> simp[ao_post_flip_cmp_inst_def, is_comparator_def]) >>
+  metis_tac[]
+QED
+
+Theorem algebraic_opt_first_repeat_carry:
+  (wf_function func /\ fn_inst_wf func /\ fn_shape_ok_at ShapeO2 func /\
+   ir_supply_covers_fn supply func /\ ir_supply_inst_ok supply /\
+   fn_first_repeat_preds_bounded func /\
+   fn_first_repeat_phis_non_degenerate func /\
+   (!bb inst.
+      MEM bb func.fn_blocks /\ fn_first_repeat_label func bb.bb_label /\
+      MEM inst bb.bb_instructions /\ inst.inst_opcode = PHI ==>
+      ao_resolve_iszero_inst (ao_compute_fn_iszero_targets func) inst = inst) /\
+   ao_transform_function_supply supply func = (func',supply') ==>
+   fn_first_repeat_preds_bounded func' /\
+   fn_first_repeat_phis_non_degenerate func') : bool
+Proof
+  strip_tac >>
+  qpat_x_assum `ao_transform_function_supply _ _ = _` mp_tac >>
+  simp[ao_transform_function_supply_def] >>
+  qabbrev_tac `fn0 = func with fn_blocks :=
+    MAP (\bb. bb with bb_instructions :=
+      MAP ao_handle_offset_inst bb.bb_instructions) func.fn_blocks` >>
+  Cases_on `ao_transform_blocks_supply (dfg_build_function fn0) (range_analyze fn0)
+    (ao_compute_fn_iszero_targets fn0) supply fn0.fn_blocks` >>
+  rename1 `ao_transform_blocks_supply _ _ _ _ _ = (bbs,s1)` >>
+  simp[] >> qabbrev_tac `mid = fn0 with fn_blocks := bbs` >>
+  Cases_on `ao_cmp_flip_function_supply (dfg_build_function mid) s1 mid` >>
+  simp[] >> strip_tac >> gvs[] >>
+  `fn0 = func with fn_blocks :=
+    MAP (\bb. bb with bb_instructions :=
+      MAP ao_handle_offset_inst bb.bb_instructions) func.fn_blocks` by simp[Abbr `fn0`] >>
+  `mid = fn0 with fn_blocks := bbs` by simp[Abbr `mid`] >>
+  `func' = ao_post_flip_cmp_function q` by gvs[markerTheory.Abbrev_def] >>
+  drule_all main_phase_carry >> strip_tac >>
+  drule_all cmp_phase_carry >> metis_tac[post_cmp_phase_carry]
+QED

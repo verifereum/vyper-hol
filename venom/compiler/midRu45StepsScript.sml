@@ -57,7 +57,8 @@ Proof
       Cases_on `s.vs_gas_readings` >> Cases_on `i.inst_outputs` >> fs[LENGTH_EQ_NUM]) >>
   `is_effect_free_op i.inst_opcode` by metis_tac[] >>
   `~is_pseudo i.inst_opcode /\ i.inst_opcode <> CODECOPY` by
-    (Cases_on `i.inst_opcode` >> fs[is_pseudo_def,is_effect_free_op_def] >>
+    (qpat_assum `is_effect_free_op i.inst_opcode` mp_tac >>
+     Cases_on `i.inst_opcode` >> simp[NoAsms,is_pseudo_def,is_effect_free_op_def] >>
      metis_tac[ru_function_inst_members,is_removable_def,is_volatile_def]) >>
   `!op. MEM op i.inst_operands ==> eval_operand op s <> NONE` by
     (rpt strip_tac >> Cases_on `op` >> fs[eval_operand_def,lookup_var_def,FLOOKUP_DEF] >>
