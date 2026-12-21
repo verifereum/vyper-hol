@@ -2558,3 +2558,93 @@ val _ = List.app
   dyn_sep_guard X' f' s
 ``)
   ]
+
+
+Overload af_block = ``\f. af_transform_block (dfg_build_function f) (af_compute_fn_var_info f)``
+
+Overload af_aligned_visit = ``\f (e,g,i,u) (e',g',j,v).
+  e = e' /\ g = f /\ g' = af_transform_function f /\
+  j = af_inst f i /\ u = v /\ af_boundary f u /\
+  ?bb. lookup_block u.vs_current_bb f.fn_blocks = SOME bb /\
+       get_instruction bb u.vs_inst_idx = SOME i``
+
+Triviality af_lookup_block:
+  lookup_block l (af_transform_function f).fn_blocks =
+  OPTION_MAP (af_block f) (lookup_block l f.fn_blocks)
+Proof
+  simp[af_transform_function_def,passSimulationPropsTheory.lookup_block_map,af_transform_block_label]
+QED
+
+Triviality af_trace_block_align:
+  !n s. n = LENGTH b.bb_instructions - s.vs_inst_idx /\
+    wf_function f /\ wf_ssa f /\ fn_inst_wf f /\
+    lookup_block s.vs_current_bb f.fn_blocks = SOME b /\ af_boundary f s ==>
+    LIST_REL (af_aligned_visit f)
+      (frame_visits p (trace_block p d fuel C f b s))
+      (frame_visits p (trace_block p d fuel C (af_transform_function f) (af_block f b) s))
+Proof
+  completeInduct_on `n` >> rpt strip_tac >>
+  `!q. frame_visits q [] = []` by simp[frame_visits_def] >>
+  `get_instruction (af_block f b) s.vs_inst_idx =
+     OPTION_MAP (af_inst f) (get_instruction b s.vs_inst_idx)` by
+    simp[af_transform_block_def,affineFoldingProofsTheory.get_instruction_map] >>
+  Cases_on `get_instruction b s.vs_inst_idx`
+  >- (PURE_ONCE_REWRITE_TAC [cj 2 dftGasFromListTraceDefsTheory.trace_defs] >> simp[]) >>
+  rename1 `get_instruction b s.vs_inst_idx = SOME i` >>
+  `get_instruction (af_block f b) s.vs_inst_idx = SOME (af_inst f i)` by simp[] >>
+  `step_inst fuel C (af_inst f i) s = step_inst fuel C i s` by
+    (simp[af_transform_inst_def] >> rpt (IF_CASES_TAC >> simp[]) >>
+     Cases_on `af_rewrite_inst (dfg_build_function f) (af_compute_fn_var_info f) i` >>
+     simp[] >> metis_tac[af_rewrite_step_at_boundary]) >>
+  qpat_assum `get_instruction b _ = SOME i` (fn src =>
+    qpat_assum `get_instruction (af_block f b) _ = SOME _` (fn dst =>
+      PURE_ONCE_REWRITE_TAC
+        (map (MATCH_MP o2FmpHandoffDynTraceTheory.fmp_dyn_trace_block) [src,dst]))) >>
+  simp[af_transform_inst_id,affineFoldingProofsTheory.af_transform_inst_terminator] >>
+  Cases_on `step_inst fuel C i s` >> simp[] >>
+  rename1 `step_inst fuel C i s = OK u` >>
+  Cases_on `is_terminator i.inst_opcode` >> simp[] >>
+  `u.vs_current_bb = s.vs_current_bb` by metis_tac[venomInstPropsTheory.step_preserves_control_flow] >>
+  `i.inst_opcode <> PHI` by metis_tac[step_inst_ok_imp_not_phi] >>
+  `s.vs_inst_idx < LENGTH b.bb_instructions /\ EL s.vs_inst_idx b.bb_instructions = i` by
+    fs[get_instruction_def,AllCaseEqs()] >>
+  qpat_x_assum `!m. m < n ==> _` (qspec_then `LENGTH b.bb_instructions - SUC s.vs_inst_idx` mp_tac) >>
+  impl_tac >- decide_tac >>
+  disch_then (qspec_then `u with vs_inst_idx := SUC s.vs_inst_idx` irule) >>
+  simp[] >> metis_tac[boundary_state_step,af_local_fact]
+QED
+
+Theorem af_frame_trace_align:
+  !fuel p d C f s.
+    wf_function f /\ wf_ssa f /\ fn_inst_wf f /\ af_boundary f s ==>
+    LIST_REL (af_aligned_visit f)
+      (frame_visits p (trace_blocks p d fuel C f s))
+      (frame_visits p (trace_blocks p d fuel C (af_transform_function f) s))
+Proof
+  Induct >- simp[dftGasFromListTraceDefsTheory.trace_blocks_zero,frame_visits_def] >>
+  rpt gen_tac >> strip_tac >>
+  `!q. frame_visits q [] = []` by simp[frame_visits_def] >>
+  PURE_ONCE_REWRITE_TAC [cj 3 dftGasFromListTraceDefsTheory.trace_defs] >>
+  simp[af_lookup_block] >>
+  Cases_on `lookup_block s.vs_current_bb f.fn_blocks` >> simp[] >>
+  rename1 `lookup_block s.vs_current_bb f.fn_blocks = SOME b` >>
+  `eval_phis s (af_block f b).bb_instructions = eval_phis s b.bb_instructions /\
+   phi_prefix_length (af_block f b).bb_instructions = phi_prefix_length b.bb_instructions` by
+    simp[af_transform_block_def,eval_phis_af_transform_inst,phi_prefix_length_af_transform_inst] >>
+  simp[] >> Cases_on `eval_phis s b.bb_instructions` >> simp[] >>
+  rename1 `eval_phis s b.bb_instructions = OK u` >>
+  qabbrev_tac `v = u with vs_inst_idx := phi_prefix_length b.bb_instructions` >>
+  `af_boundary f v /\ lookup_block v.vs_current_bb f.fn_blocks = SOME b` by
+    (simp[Abbr`v`] >> metis_tac[boundary_state_phis,eval_phis_preserves_current_bb,af_local_fact]) >>
+  `run_block fuel C b s = run_block_non_phis fuel C b v /\
+   run_block fuel C (af_block f b) s = run_block_non_phis fuel C (af_block f b) v` by
+    simp[run_block_def,Abbr`v`] >>
+  `run_block_non_phis fuel C (af_block f b) v = run_block_non_phis fuel C b v` by
+    metis_tac[af_block_eq_from_boundary] >>
+  simp[] >> irule LIST_REL_APPEND_suff >> conj_tac
+  >- (irule af_trace_block_align >> simp[] >> metis_tac[]) >>
+  Cases_on `run_block_non_phis fuel C b v` >> simp[] >>
+  rename1 `run_block_non_phis fuel C b v = OK w` >>
+  Cases_on `w.vs_halted` >> simp[] >>
+  first_x_assum irule >> simp[] >> metis_tac[boundary_state_block,af_local_fact]
+QED
