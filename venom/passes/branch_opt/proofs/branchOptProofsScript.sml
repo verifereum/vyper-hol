@@ -509,7 +509,7 @@ Proof
   rw[bo_block_rewrite_def] >> gvs[SUBSET_DEF] >> metis_tac[]
 QED
 
-Theorem bo_block_rewrite_label[local]:
+Theorem bo_block_rewrite_label:
   bo_block_rewrite fn vars bb bb' ==> bb'.bb_label = bb.bb_label
 Proof
   rw[bo_block_rewrite_def] >> gvs[]
@@ -640,7 +640,7 @@ Proof
   metis_tac[]
 QED
 
-Theorem bo_run_block_cross_sim[local]:
+Theorem bo_run_block_cross_sim:
   wf_ssa fn /\ wf_function fn /\ fn_inst_wf fn /\
   lookup_block s1.vs_current_bb fn.fn_blocks = SOME bb /\
   state_equiv vars s1 s2 /\ boundary_state fn (bo_iszero_fact fn) s1 /\

@@ -10,7 +10,7 @@ Ancestors
   o2AssignElimAnchor o2AssignElimWindow o2AssignElimCopyRun o2AssignElimStop o2AssignElimRevert
   venomInstructionLookup venomFnInstsProofs irSupply passSharedDefs stateEquiv stateEquivProps
   o2Keep2Access o2PtrRowBase o2UnitShapeDefs o1ContractSue execEquivParamProps blockPrefixEquiv
-  branchOptCorrectness branchOptProofs
+  branchOptCorrectness branchOptProofs branchOptBoundary ssaBoundaryState
 
 (* Scratch, statements only: the shared pieces S1-S4 of rows 39-52 and the
    supplier of row 43. *)
@@ -2577,6 +2577,92 @@ val bo_function_visit_map_term = ``
       (frame_visits p (trace_blocks p e fuel C g t))
 ``
 
+Triviality bo_source_vars:
+  DISJOINT mask (set (fn_ir_vars f)) /\
+  MEM b f.fn_blocks /\ MEM i b.bb_instructions ==>
+  set i.inst_outputs SUBSET set (fn_ir_vars f) /\
+  !v. MEM (Var v) i.inst_operands ==> MEM v (fn_ir_vars f) /\ v NOTIN mask
+Proof
+  simp[pred_setTheory.SUBSET_DEF,pred_setTheory.IN_DISJOINT] >>
+  metis_tac[fn_ir_vars_member,operand_var_in_inst_uses]
+QED
+
+Theorem bo_function_visit_map:
+  ^bo_function_visit_map_term
+Proof
+  Induct >- simp[frame_visits_def,dyn_visit_sim_roots_def] >>
+  rpt gen_tac >> strip_tac >>
+  `t.vs_current_bb = s.vs_current_bb` by fs[state_equiv_def] >>
+  qspecl_then [`f.fn_blocks`,`g.fn_blocks`,`bo_block_rewrite f mask`,`s.vs_current_bb`] mp_tac
+    branchOptCheckProofsTheory.lookup_block_LIST_REL >>
+  impl_tac >- (simp[] >> metis_tac[bo_block_rewrite_label]) >> strip_tac >>
+  Cases_on `lookup_block s.vs_current_bb f.fn_blocks`
+  >- (PURE_ONCE_REWRITE_TAC [cj 3 dftGasFromListTraceDefsTheory.trace_defs] >>
+      fs[frame_visits_def,dyn_visit_sim_roots_def]) >>
+  rename1 `lookup_block s.vs_current_bb f.fn_blocks = SOME b` >>
+  qpat_x_assum `!b. SOME _ = SOME b ==> _` (qspec_then `b` mp_tac) >> simp[] >> strip_tac >>
+  rename1 `bo_block_rewrite f mask b c` >>
+  `!bb i v. MEM bb f.fn_blocks /\ MEM i bb.bb_instructions /\ MEM (Var v) i.inst_operands ==>
+      v NOTIN mask` by metis_tac[bo_source_vars] >>
+  `EVERY (\i. i.inst_opcode = PHI ==> !x. MEM (Var x) i.inst_operands ==> x NOTIN mask)
+    b.bb_instructions` by (simp[EVERY_MEM] >> metis_tac[]) >>
+  drule bo_rewrite_phi_prefix >> strip_tac >>
+  `eval_phis t c.bb_instructions = eval_phis t b.bb_instructions` by
+    (irule eval_phis_same_phi_prefix >> simp[]) >>
+  qspecl_then [`s`,`b.bb_instructions`] strip_assume_tac eval_phis_ok_or_error_defs
+  >| [ALL_TAC,
+      qspecl_then [`t`,`b.bb_instructions`] strip_assume_tac eval_phis_ok_or_error_defs
+      >- metis_tac[eval_phis_state_equiv,state_equiv_sym,exec_result_distinct] >>
+      PURE_ONCE_REWRITE_TAC [cj 3 dftGasFromListTraceDefsTheory.trace_defs] >>
+      simp[frame_visits_def,dyn_visit_sim_roots_def]] >>
+  rename1 `eval_phis s b.bb_instructions = OK u` >>
+  drule_all eval_phis_state_equiv >> strip_tac >>
+  rename1 `eval_phis t b.bb_instructions = OK v` >>
+  qabbrev_tac `u' = u with vs_inst_idx := phi_prefix_length b.bb_instructions` >>
+  qabbrev_tac `v' = v with vs_inst_idx := phi_prefix_length c.bb_instructions` >>
+  mp_tac (BETA_RULE (Q.INST [`kept` |-> `set (fn_ir_vars f)`,`s` |-> `u'`,
+    `t` |-> `v'`,`d` |-> `SUC d`,`e` |-> `SUC e`] bo_rewrite_block_visit_map)) >>
+  impl_tac >-
+    (fs[Abbr `u'`,Abbr `v'`,execEquivProofsTheory.state_equiv_inst_idx] >> rpt conj_tac
+     >- metis_tac[eval_phis_preserves_current_bb]
+     >- metis_tac[eval_phis_preserves_current_bb]
+     >~ [`bb_well_formed b`] >- metis_tac[wf_function_bb_well_formed] >>
+     gen_tac >> disch_tac >> rpt conj_tac
+     >- (qpat_x_assum `fn_inst_wf f` mp_tac >> simp[fn_inst_wf_def] >> metis_tac[])
+     >- (`MEM i (fn_insts f)` by
+           (simp[unitLabelMapIdentityTheory.fn_insts_MEM] >> qexists_tac `b` >> simp[]) >>
+         fs[EVERY_MEM]) >>
+     drule_all bo_source_vars >> simp[]) >>
+  disch_then ASSUME_TAC >>
+  `lift_result (state_equiv mask) (execution_equiv mask) (execution_equiv mask)
+    (run_block fuel C b s) (run_block fuel C c t)` by
+    (irule bo_run_block_cross_sim >> simp[] >> qexists_tac `f` >> simp[] >> first_assum ACCEPT_TAC) >>
+  `run_block fuel C b s = exec_block fuel C b u' /\
+    run_block fuel C c t = exec_block fuel C c v'` by
+    (conj_tac >> simp[Once run_block_def,Abbr `u'`,Abbr `v'`]) >>
+  mp_tac (Q.INST [`fn` |-> `f`,`bb` |-> `b`,`n` |-> `fuel`,`ctx` |-> `C`,
+    `t` |-> `u'`] o2FmpHandoffDynTraceTheory.fmp_dyn_trace_blocks_entered) >>
+  impl_tac >- simp[Abbr `u'`] >> disch_then SUBST1_TAC >>
+  mp_tac (Q.INST [`fn` |-> `g`,`bb` |-> `c`,`n` |-> `fuel`,`ctx` |-> `C`,
+    `s` |-> `t`,`d` |-> `e`,`u` |-> `v`,`t` |-> `v'`]
+    o2FmpHandoffDynTraceTheory.fmp_dyn_trace_blocks_entered) >>
+  impl_tac >- simp[Abbr `v'`] >> disch_then SUBST1_TAC >>
+  qpat_x_assum `run_block fuel C b s = _` (PURE_REWRITE_TAC o single o GSYM) >>
+  qpat_x_assum `run_block fuel C c t = _` (PURE_REWRITE_TAC o single o GSYM) >>
+  Cases_on `run_block fuel C b s` >> Cases_on `run_block fuel C c t` >>
+  qpat_x_assum `lift_result _ _ _ _ _` (mp_tac o REWRITE_RULE [lift_result_def]) >>
+  simp_tac bool_ss [exec_result_case_def,APPEND_NIL] >> REPEAT DISCH_TAC
+  >- (rename1 `run_block fuel C b s = OK w` >>
+    rename1 `run_block fuel C c t = OK z` >>
+    `~w.vs_halted /\ ~z.vs_halted` by metis_tac[run_block_OK_not_halted] >>
+    `fn_local_fact f (bo_iszero_fact f)` by simp[bo_iszero_local_fact] >>
+    `boundary_state f (bo_iszero_fact f) w` by (drule_all boundary_state_block >> simp[]) >>
+    asm_simp_tac bool_ss [] >> irule (BETA_RULE bo_end_map_append) >>
+    conj_tac >- first_assum ACCEPT_TAC >>
+    first_x_assum irule >> simp[] >> qexists_tac `mask` >> simp[]) >>
+  first_assum ACCEPT_TAC
+QED
+
 val _ = List.app
   (fn (name, tm) =>
      if null (free_vars tm) andalso type_of tm = Type.bool then
@@ -2584,7 +2670,6 @@ val _ = List.app
      else raise Fail (name ^ ": expected a closed Boolean statement"))
   [
     ("bo_tail_visit_map", bo_tail_visit_map_term),
-    ("bo_function_visit_map", bo_function_visit_map_term),
     ("ae_frame_trace_align", ae_frame_trace_align_term),
     ("ae_fold_root_sim", ae_fold_root_sim_term),
     ("ae_dyn_sep_guard", ``
