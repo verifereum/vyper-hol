@@ -89,7 +89,7 @@ Proof
 QED
 
 Triviality fmp_inst_opcode_absence:
-  (excluded = MEMTOP \/ excluded = DJMP) /\
+  (excluded = MEMTOP \/ excluded = DJMP \/ excluded = ALLOCA) /\
   i.inst_opcode <> excluded /\ fmp_lower_inst infos ctx runner s i = SOME (out,s') ==>
   opcode_absent excluded out
 Proof
@@ -97,7 +97,7 @@ Proof
 QED
 
 Triviality fmp_root_layout_opcode_absence:
-  (excluded = MEMTOP \/ excluded = DJMP) /\
+  (excluded = MEMTOP \/ excluded = DJMP \/ excluded = ALLOCA) /\
   fmp_make_root_layout ctx f info runner s = SOME (FmpRootLayout n root newpc s') ==>
   opcode_absent excluded (OPTION_TO_LIST root) /\ opcode_absent excluded (OPTION_TO_LIST newpc)
 Proof
@@ -109,7 +109,7 @@ Proof
 QED
 
 Triviality fmp_lower_function_opcode_absence:
-  (excluded = MEMTOP \/ excluded = DJMP) /\
+  (excluded = MEMTOP \/ excluded = DJMP \/ excluded = ALLOCA) /\
   opcode_absent excluded (fn_insts f) /\ fmp_lower_function ctx s f = SOME (g,s') ==>
   opcode_absent excluded (fn_insts g)
 Proof
@@ -130,7 +130,7 @@ Proof
 QED
 
 Theorem scfg_opcode_absence_fmp_lower:
-  (excluded = MEMTOP \/ excluded = DJMP) /\
+  MEM excluded [MEMTOP; DJMP; ALLOCA] /\
   opcode_absent excluded (fn_insts f) /\ fmp_lower_function_with_restores ctx s f = SOME (g,s') ==>
   opcode_absent excluded (fn_insts g)
 Proof
@@ -139,5 +139,5 @@ Proof
     (fs[strip_dalloca_restores_def, fn_insts_def, fn_insts_EVERY_block,
         combinTheory.o_DEF, EVERY_MEM, MEM_fn_insts_blocks_iff, MEM_MAP, MEM_FILTER] >>
      rpt strip_tac >> gvs[MEM_FILTER] >> metis_tac[]) >>
-  metis_tac[fmp_lower_function_opcode_absence]
+  irule fmp_lower_function_opcode_absence >> fs[] >> metis_tac[]
 QED
