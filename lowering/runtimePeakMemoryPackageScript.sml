@@ -1273,15 +1273,73 @@ QED
 val runtime_region_partition_bind_geometry =
   runtime_geometry runtime_region_partition_bind;
 
+val runtime_entry_bind = SIMP_RULE (srw_ss()) []
+  (Q.INST [`p` |-> `{}:string set`] runtime_region_partition_bind);
+val runtime_entry_ignore = REWRITE_RULE [GSYM comp_ignore_bind_def]
+  (Q.INST [`f` |-> `\x. k`] runtime_entry_bind);
+
+Triviality runtime_entry_scaffold:
+  (compile_state_ok s ==> ^runtime_entry_region track w a {} s (SND (comp_return x s))) /\
+  (compile_state_ok s ==> ^runtime_entry_region track w a {} s (SND (compile_entry_checks cds pay s)))
+Proof
+  conj_tac >> disch_tac
+  >- (mp_tac (Q.INST [`p` |-> `{}:string set`, `t` |-> `s`] runtime_entry_plain) >>
+      simp[comp_return_def, runtime_step_refl, added_insts_def, rich_listTheory.DROP_LENGTH_NIL]) >>
+  `peak_target_region_step w a {} s (SND (compile_entry_checks cds pay s))` by
+    (simp[compile_entry_checks_def] >> runtime_region_tac []) >>
+  mp_tac (Q.INST [`p` |-> `{}:string set`,
+    `t` |-> `SND (compile_entry_checks cds pay s)`] runtime_entry_plain) >>
+  simp[peak_runtime_entry_scaffold_no_setfmp]
+QED
+
+val runtime_entry_scaffold_rules = SIMP_RULE (srw_ss()) [] runtime_entry_scaffold;
+
+fun runtime_entry_unreserve g =
+  (qmatch_goalsub_abbrev_tac `peak_target_region_step w a {} entry_start entry_end` >>
+   mp_tac (Q.INST [`a` |-> `{}`, `p` |-> `{}`, `a'` |-> `a`, `p'` |-> `{}`,
+     `s` |-> `entry_start`, `t` |-> `entry_end`] runtime_entry_region_mono) >>
+   fs[Abbr `entry_start`, Abbr `entry_end`]) g;
+
+Triviality runtime_entry_emit:
+  compile_state_ok s /\ opc <> DALLOCA /\ opc <> SETFMP /\
+  EVERY (\l. l IN a) (extend_window_targets (mk_inst 0 opc ops [])) ==>
+  ^runtime_entry_region track w a {} s (SND (emit_op opc ops s)) /\
+  ^runtime_entry_region track w a {} s (SND (emit_inst opc ops outs s))
+Proof
+  Cases_on `track` >> simp[runtime_step_emit] >> strip_tac >>
+  drule_all runtime_region_emit_runs >> simp[]
+QED
+
+fun runtime_selector_rule th =
+  SIMP_RULE (srw_ss()) [DISJ_IMP_THM, FORALL_AND_THM]
+    (Q.INST [`a` |-> `(next_lbl:string) INSERT a`] th);
+
 Theorem runtime_region_selector_case[local]:
   compile_state_ok s /\ k IN a /\ label_external s k /\
-  (!t. compile_state_ok t ==> peak_target_region_step w a {} t (SND (body_code t))) ==>
-  peak_target_region_step w a {k} s
+  (!t. compile_state_ok t ==> ^runtime_entry_region track w a {} t (SND (body_code t))) ==>
+  ^runtime_entry_region track w a {k} s
     (SND (compile_selector_case method sel k body_code s))
 Proof
   simp[compile_selector_case_def] >> strip_tac >>
-  runtime_region_tac [DELETE_NON_ELEMENT_RWT] >>
-  irule runtime_step_mono >> qexistsl_tac [`a`, `{}`] >> simp[SUBSET_DEF]
+  irule runtime_entry_bind >> simp[DISJ_IMP_THM, SIMP_RULE (srw_ss()) [] runtime_entry_emit, peak_extend_window_targets_mk_inst] >>
+  rpt strip_tac >> ho_match_mp_tac (SIMP_RULE (srw_ss()) [] runtime_entry_fresh_bind) >> simp[] >>
+  rpt strip_tac >> simp[DISJ_IMP_THM, FORALL_AND_THM] >> irule (runtime_selector_rule runtime_entry_ignore) >>
+  fs[DISJ_IMP_THM, FORALL_AND_THM] >> reverse conj_tac
+  >- (mp_tac (Q.INST [`opc` |-> `JNZ`, `a` |-> `(next_lbl:string) INSERT a`,
+        `ops` |-> `[FST (emit_op EQ [method; Lit (n2w sel)] s); Label k; Label next_lbl]`,
+        `outs` |-> `[]`, `s` |-> `t`] (cj 2 (UNDISCH runtime_entry_emit) |> DISCH_ALL)) >>
+      simp[DISJ_IMP_THM, FORALL_AND_THM, peak_extend_window_targets_mk_inst]) >>
+  rpt strip_tac >> simp[DISJ_IMP_THM, FORALL_AND_THM] >> irule (runtime_selector_rule runtime_entry_open_block) >>
+  fs[DELETE_INSERT, DELETE_NON_ELEMENT_RWT, DISJ_IMP_THM, FORALL_AND_THM] >>
+  rpt strip_tac >> simp[DISJ_IMP_THM, FORALL_AND_THM] >> irule (runtime_selector_rule runtime_entry_ignore) >> simp[] >>
+  conj_tac
+  >- (rpt strip_tac >> simp[DISJ_IMP_THM, FORALL_AND_THM] >> irule (runtime_selector_rule runtime_entry_open_block) >>
+      simp[runtime_selector_rule runtime_entry_scaffold, DELETE_INSERT]) >>
+  mp_tac (Q.INST [`p` |-> `{}:string set`, `p'` |-> `{}:string set`,
+    `a'` |-> `(next_lbl:string) INSERT a`, `s` |-> `t'`,
+    `t` |-> `SND (body_code (t':compile_state))`] runtime_entry_region_mono) >>
+  qpat_x_assum `!t. compile_state_ok t ==> _` (qspec_then `t'` mp_tac) >>
+  simp[SUBSET_DEF, DISJ_IMP_THM, FORALL_AND_THM]
 QED
 
 Theorem runtime_region_entry_checks[local]:
@@ -1309,7 +1367,7 @@ Proof
   once_rewrite_tac[INSERT_SING_UNION] >>
   irule runtime_region_partition_bind_geometry >> simp[DISJOINT_ALT] >>
   Cases_on `ALOOKUP exts h1` >> simp[runtime_step_return] >>
-  irule runtime_region_selector_case >> simp[] >>
+  irule (runtime_geometry runtime_region_selector_case) >> simp[] >>
   drule alistTheory.ALOOKUP_MEM >> strip_tac >>
   qpat_x_assum `EVERY _ exts` (mp_tac o REWRITE_RULE [EVERY_MEM]) >>
   disch_then drule >> rename1 `ALOOKUP exts h1 = SOME pkg` >> PairCases_on `pkg` >>
@@ -1323,22 +1381,22 @@ Theorem runtime_region_external_entries[local]:
     ALL_DISTINCT (MAP FST exts) /\ set (MAP FST exts) SUBSET a /\
     (!k. k IN set (MAP FST exts) ==> label_external s k) /\
     EVERY (\(k,ce,args,cds,pay,nr,key,tr,vw,body,rt).
-      !t. compile_state_ok t ==> peak_target_region_step w {} {} t
+      !t. compile_state_ok t ==> ^runtime_entry_region track w {} {} t
         (SND (compile_external_function_body ce args nr key tr vw body rt t))) exts ==>
-    peak_target_region_step w a (set (MAP FST exts)) s
+    ^runtime_entry_region track w a (set (MAP FST exts)) s
       (SND (compile_external_fn_bodies exts s))
 Proof
-  Induct >- simp[compile_external_fn_bodies_def, runtime_step_return] >>
+  simp_tac bool_ss [] >> Induct >- simp[compile_external_fn_bodies_def, runtime_entry_scaffold_rules] >>
   gen_tac >> PairCases_on `h` >>
-  simp[Once compile_external_fn_bodies_def, compile_external_fn_body_def,
+  simp[compile_external_fn_bodies_def, compile_external_fn_body_def,
        INSERT_SUBSET, FORALL_AND_THM,
        DISJ_IMP_THM] >> rpt gen_tac >> strip_tac >>
-  irule runtime_step_open_block >> simp[INSERT_SUBSET, DISJ_IMP_THM, FORALL_AND_THM] >>
+  irule (SIMP_RULE bool_ss [] runtime_entry_open_block) >> simp[INSERT_SUBSET, DISJ_IMP_THM, FORALL_AND_THM] >>
   simp[DELETE_INSERT, DELETE_NON_ELEMENT_RWT] >> rpt strip_tac >>
-  irule runtime_ignore >> simp[] >>
+  irule runtime_entry_ignore >> simp[] >>
   conj_tac >- metis_tac[] >>
-  irule runtime_ignore >> simp[runtime_region_entry_checks] >>
-  rpt strip_tac >> irule runtime_region_no_reserved >> simp[]
+  irule runtime_entry_ignore >> simp[runtime_entry_scaffold_rules] >>
+  rpt strip_tac >> runtime_entry_unreserve
 QED
 
 Theorem runtime_region_fallback_case[local]:
@@ -1597,17 +1655,22 @@ Theorem runtime_region_group_entries[local]:
     (!k. MEM k (MAP (\(_,l,_,_). l) entries) ==> label_external s k) /\
     (!e ct t. MEM e (MAP (\(_,_,_,d). d) vars) /\ compile_state_ok t ==>
       peak_target_region_step w {} {} t (SND (compile_expr common.ec_env ct e t))) ==>
-    peak_target_region_step w a (set (MAP (\(_,k,_,_). k) entries)) s
+    ^runtime_entry_region track w a (set (MAP (\(_,k,_,_). k) entries)) s
       (SND (compile_group_entries method entries common vars off s))
 Proof
-  Induct >- simp[compile_group_entries_def, runtime_step_return] >>
+  simp_tac bool_ss [] >> Induct >- simp[compile_group_entries_def, runtime_entry_scaffold_rules] >>
   gen_tac >> PairCases_on `h` >>
-  simp[Once compile_group_entries_def, INSERT_SUBSET, DISJ_IMP_THM, FORALL_AND_THM] >>
-  rpt strip_tac >> once_rewrite_tac[comp_ignore_bind_def] >>
+  simp[compile_group_entries_def, INSERT_SUBSET, DISJ_IMP_THM, FORALL_AND_THM] >>
+  rpt strip_tac >> rewrite_tac[comp_ignore_bind_def] >>
   once_rewrite_tac[INSERT_SING_UNION] >>
-  irule runtime_region_partition_bind_geometry >> simp[DISJOINT_ALT] >>
-  irule runtime_region_selector_case >> simp[] >> rpt strip_tac >>
-  irule runtime_ignore >> simp[runtime_region_entry_checks, runtime_region_entry_kwargs]
+  irule (SIMP_RULE bool_ss [] runtime_region_partition_bind) >> simp[DISJOINT_ALT] >>
+  irule (SIMP_RULE bool_ss [] runtime_region_selector_case) >> simp[] >> rpt strip_tac >>
+  irule runtime_entry_bind >> simp[runtime_entry_scaffold_rules] >> rpt strip_tac >>
+  qmatch_goalsub_abbrev_tac `peak_target_region_step w a {} kwargs_start kwargs_end` >>
+  mp_tac (Q.INST [`p` |-> `{}:string set`, `s` |-> `kwargs_start`,
+    `t` |-> `kwargs_end`] runtime_entry_plain) >>
+  simp[Abbr `kwargs_start`, Abbr `kwargs_end`, peak_runtime_entry_scaffold_no_setfmp,
+       runtime_region_entry_kwargs]
 QED
 
 Theorem runtime_snd_bind_return[local]:
@@ -1624,7 +1687,7 @@ Theorem runtime_region_external_groups[local]:
     LIST_REL (\g row. case g of
       ExternalSingle (sel,k,z) (lbl,ce,args,cds,pay,nr,key,tr,vw,fss,rt) =>
         FST row = [k] /\
-        (!t. compile_state_ok t ==> peak_target_region_step w {} {} t
+        (!t. compile_state_ok t ==> ^runtime_entry_region track w {} {} t
           (SND (compile_external_function_body ce args nr key tr vw fss rt t)))
     | ExternalDefaults common entries specs off =>
         FST row = MAP (\(_,k,_,_). k) entries /\ common.ec_common_label IN a /\
@@ -1632,28 +1695,30 @@ Theorem runtime_region_external_groups[local]:
           peak_target_region_step w {} {} t (SND (compile_expr common.ec_env ct e t)))) groups rows /\
     ALL_DISTINCT (FLAT (MAP FST rows)) /\ set (FLAT (MAP FST rows)) SUBSET a /\
     (!k. MEM k (FLAT (MAP FST rows)) ==> label_external s k) ==>
-    peak_target_region_step w a (set (FLAT (MAP FST rows))) s
+    ^runtime_entry_region track w a (set (FLAT (MAP FST rows))) s
       (SND (compile_external_groups method groups s))
 Proof
-  Induct >- (Cases >> simp[compile_external_groups_def, runtime_step_return]) >>
+  simp_tac bool_ss [] >> Induct >- (Cases >> simp[compile_external_groups_def, runtime_entry_scaffold_rules]) >>
   gen_tac >> Cases >> simp[] >>
   Cases_on `h` >> rename1 `LIST_REL _ groups rows` >>
   simp[LIST_TO_SET_APPEND, ALL_DISTINCT_APPEND, UNION_SUBSET] >>
   rpt gen_tac >> strip_tac
   >- (rename1 `ExternalSingle sel pkg` >> PairCases_on `sel` >> PairCases_on `pkg` >>
       gvs[compile_external_groups_def, INSERT_SUBSET, DISJ_IMP_THM, FORALL_AND_THM] >>
-      once_rewrite_tac[comp_ignore_bind_def, INSERT_SING_UNION] >>
-      irule runtime_region_partition_bind_geometry >> simp[DISJOINT_ALT] >>
-      irule runtime_region_selector_case >> simp[compile_external_fn_body_def] >>
-      rpt strip_tac >> irule runtime_ignore >> simp[runtime_region_entry_checks] >>
-      rpt strip_tac >> irule runtime_region_no_reserved >> simp[]) >>
+      rewrite_tac[comp_ignore_bind_def] >> once_rewrite_tac[INSERT_SING_UNION] >>
+      irule (SIMP_RULE bool_ss [] runtime_region_partition_bind) >> simp[DISJOINT_ALT] >>
+      irule (SIMP_RULE bool_ss [] runtime_region_selector_case) >> simp[compile_external_fn_body_def] >>
+      rpt strip_tac >> irule runtime_entry_ignore >> simp[runtime_entry_scaffold_rules] >>
+      rpt strip_tac >> runtime_entry_unreserve) >>
   simp[compile_external_groups_def] >>
-  irule runtime_step_bind_result >> simp[runtime_region_create_kwargs, MEM_APPEND] >>
-  conj_tac >- metis_tac[] >>
-  strip_tac >> once_rewrite_tac[comp_ignore_bind_def] >>
-  irule runtime_region_partition_bind_geometry >>
+  irule runtime_entry_bind >> fs[MEM_APPEND] >>
+  conj_tac >- (rpt strip_tac >> first_x_assum irule >> fs[]) >> reverse conj_tac >- (mp_tac (Q.INST [`p` |-> `{}:string set`,
+     `t` |-> `SND (compile_create_kwarg_allocas e.ec_env (l0:(string # type # expr) list) s)`] runtime_entry_plain) >>
+     simp[runtime_region_create_kwargs, peak_runtime_entry_scaffold_no_setfmp]) >>
+  strip_tac >> rewrite_tac[comp_ignore_bind_def] >>
+  irule (SIMP_RULE bool_ss [] runtime_region_partition_bind) >>
   simp[MEM_APPEND, DISJOINT_ALT, runtime_snd_bind_return] >>
-  irule runtime_region_group_entries >>
+  irule (SIMP_RULE bool_ss [] runtime_region_group_entries) >>
   simp[runtimePeakMemoryModuleTheory.dalloca_windows_kwarg_alloca_defaults] >>
   metis_tac[]
 QED
@@ -1728,30 +1793,30 @@ Theorem runtime_region_compile_jobs[local]:
     (!k. MEM k ls ==> label_external s k) /\
     LIST_REL (\job l. case job of
       ExternalLegacyJob (k,ce,args,cds,pay,nr,key,trans,view,fbody,rt) =>
-        k = l /\ (!t. compile_state_ok t ==> peak_target_region_step w {} {} t
+        k = l /\ (!t. compile_state_ok t ==> ^runtime_entry_region track w {} {} t
           (SND (compile_external_function_body ce args nr key trans view fbody rt t)))
     | ExternalCommonJob c vars =>
         c.ec_common_label = l /\ (!t. compile_state_ok t ==>
-          peak_target_region_step w {} {} t (SND (compile_common_function_body
+          ^runtime_entry_region track w {} {} t (SND (compile_common_function_body
             c.ec_env c.ec_pos_args vars c.ec_nonreentrant c.ec_nkey
             c.ec_transient c.ec_view c.ec_body c.ec_return t)))) jobs ls ==>
-    peak_target_region_step w a (set ls) s (SND (compile_external_jobs jobs s))
+    ^runtime_entry_region track w a (set ls) s (SND (compile_external_jobs jobs s))
 Proof
-  Induct >- (Cases >> simp[compile_external_jobs_def, runtime_step_return]) >>
+  simp_tac bool_ss [] >> Induct >- (Cases >> simp[compile_external_jobs_def, runtime_entry_scaffold_rules]) >>
   gen_tac >> Cases >> simp[] >> Cases_on `h`
   >- (rename1 `ExternalLegacyJob pkg` >> PairCases_on `pkg` >>
-      simp[Once compile_external_jobs_def, INSERT_SUBSET, DISJ_IMP_THM, FORALL_AND_THM] >>
+      simp[compile_external_jobs_def, INSERT_SUBSET, DISJ_IMP_THM, FORALL_AND_THM] >>
       rpt strip_tac >> once_rewrite_tac[comp_ignore_bind_def] >>
       once_rewrite_tac[INSERT_SING_UNION] >>
-      irule runtime_region_partition_bind_geometry >> simp[DISJOINT_ALT] >>
+      irule (SIMP_RULE bool_ss [] runtime_region_partition_bind) >> simp[DISJOINT_ALT] >>
       match_mp_tac (SIMP_RULE (srw_ss()) []
         (Q.SPEC `[(k,ce,args,cds,pay,nr,key,trans,view,fbody,rt)]`
           runtime_region_external_entries)) >> simp[]) >>
-  simp[Once compile_external_jobs_def, INSERT_SUBSET, DISJ_IMP_THM, FORALL_AND_THM] >>
-  rpt strip_tac >> irule runtime_step_open_block >>
+  simp[compile_external_jobs_def, INSERT_SUBSET, DISJ_IMP_THM, FORALL_AND_THM] >>
+  rpt strip_tac >> irule (SIMP_RULE bool_ss [] runtime_entry_open_block) >>
   simp[INSERT_SUBSET, DISJ_IMP_THM, FORALL_AND_THM, DELETE_INSERT, DELETE_NON_ELEMENT_RWT] >>
-  rpt strip_tac >> irule runtime_ignore >> simp[runtime_region_no_reserved] >>
-  fs[] >> metis_tac[]
+  rpt strip_tac >> irule runtime_entry_ignore >> simp[] >>
+  conj_tac >- (rpt strip_tac >> first_x_assum irule >> simp[] >> CCONTR_TAC >> gvs[]) >> runtime_entry_unreserve
 QED
 
 Theorem runtime_region_grouped_prefix[local]:
@@ -1823,18 +1888,18 @@ Theorem runtime_grouped_entry_region_cut[local]:
       ce.ce_ctor_exit_label = NONE /\
       (!env ty st. env.ce_func_defaults = ce.ce_func_defaults /\
         env.ce_ctor_exit_label = NONE /\ compile_state_ok st ==>
-        peak_target_region_step w {} {} st (SND (compile_stmts env NoLoop ty fbody st)))
+        ^runtime_entry_region track w {} {} st (SND (compile_stmts env NoLoop ty fbody st)))
   | ExternalDefaults common entries specs offset =>
       common.ec_env.ce_ctor_exit_label = NONE /\
       (!env ty st. env.ce_func_defaults = common.ec_env.ce_func_defaults /\
         env.ce_ctor_exit_label = NONE /\ compile_state_ok st ==>
-        peak_target_region_step w {} {} st (SND (compile_stmts env NoLoop ty common.ec_body st))) /\
+        ^runtime_entry_region track w {} {} st (SND (compile_stmts env NoLoop ty common.ec_body st))) /\
       (!e ct st. MEM e (MAP (\(_,_,d). d) specs) /\ compile_state_ok st ==>
         peak_target_region_step w {} {} st (SND (compile_expr common.ec_env ct e st)))) groups /\
   (case fb of NONE => T | SOME (ce,pay,nr,key,trans,view,fbody,rt) =>
-    !t. compile_state_ok t ==> peak_target_region_step w {} {} t
+    !t. compile_state_ok t ==> ^runtime_entry_region track w {} {} t
       (SND (compile_fallback_body ce pay nr key trans view fbody rt t))) ==>
-  ?mid r. peak_target_region_step w a (set (FLAT (MAP FST rows) ++ FLAT (MAP SND rows)))
+  ?mid r. ^runtime_entry_region track w a (set (FLAT (MAP FST rows) ++ FLAT (MAP SND rows)))
             (initial_compile_state lbl) mid /\
           compile_internal_fn_bodies ints mid = (r,fin)
 Proof
@@ -1849,28 +1914,31 @@ Proof
       Cases_on `compile_internal_fn_bodies ints mid` >> simp[]) >>
   `compile_state_ok (initial_compile_state lbl)` by
     simp[compile_state_ok_def, initial_compile_state_def, bound_labels_def, DISJOINT_ALT] >>
-  simp[Abbr `mid`, LIST_TO_SET_APPEND] >> irule (runtime_geometry runtime_region_grouped_prefix) >>
+  simp[Abbr `mid`, LIST_TO_SET_APPEND] >> irule (SIMP_RULE bool_ss [] runtime_region_grouped_prefix) >>
   fs[ALL_DISTINCT_APPEND, UNION_SUBSET, DISJOINT_ALT, DISJ_IMP_THM, FORALL_AND_THM] >>
   `EVERY (\row. set (SND row) SUBSET a) rows` by
     (qpat_x_assum `set (FLAT (MAP SND rows)) SUBSET a` mp_tac >>
      simp[SUBSET_DEF, EVERY_MEM, MEM_MAP, MEM_FLAT] >> metis_tac[]) >>
   conj_tac
-  >- (rpt strip_tac >> irule runtime_region_compile_jobs >> simp[] >>
+  >- (rpt strip_tac >> irule (SIMP_RULE bool_ss [] runtime_region_compile_jobs) >> simp[] >>
       conj_tac >- metis_tac[SUBSET_TRANS] >>
       irule runtime_region_dispatch_jobs_result >>
       drule (REWRITE_RULE [GSYM AND_IMP_INTRO] runtime_list_rel_every) >>
       disch_then drule >> disch_then drule >> disch_then irule >>
       qx_gen_tac `g` >> namedCases_on `g` ["sel pkg", "common entries specs off"] >> simp[]
       >- (PairCases_on `sel` >> simp[]) >>
-      metis_tac[runtime_geometry runtime_region_common_body]) >>
-  rpt strip_tac >> irule (runtime_geometry runtime_region_group_dispatch) >> simp[] >>
-  rpt strip_tac >> irule runtime_region_external_groups >> simp[] >>
+      strip_tac >> disch_tac >> gen_tac >>
+      match_mp_tac (SIMP_RULE (srw_ss()) [] runtime_region_common_body) >> simp[]) >>
+  rpt strip_tac >> irule (SIMP_RULE bool_ss [] runtime_region_group_dispatch) >> simp[] >>
+  rpt strip_tac >> irule (SIMP_RULE bool_ss [] runtime_region_external_groups) >> simp[] >>
   conj_tac >- metis_tac[SUBSET_TRANS] >>
   drule (REWRITE_RULE [GSYM AND_IMP_INTRO] runtime_list_rel_every) >>
   disch_then drule >> disch_then drule >> disch_then irule >>
   qx_gen_tac `g` >> namedCases_on `g` ["sel pkg", "common entries specs off"] >> simp[]
   >- (PairCases_on `sel` >> PairCases_on `pkg` >> simp[] >>
-      metis_tac[runtime_region_external_body]) >>
+      strip_tac >> Cases_on `track` >> fs[] >>
+      FIRST [match_mp_tac (SIMP_RULE (srw_ss()) [] runtime_region_external_body_with_runs),
+             match_mp_tac runtime_region_external_body] >> simp[]) >>
   rpt strip_tac >> fs[SUBSET_DEF] >> metis_tac[]
 QED
 
@@ -3089,7 +3157,7 @@ Proof
   `?mid r. peak_target_region_step window (set (FLAT (MAP FST phases) ++ FLAT (MAP SND phases)))
              (set (FLAT (MAP FST phases) ++ FLAT (MAP SND phases))) (initial_compile_state "__entry") mid /\
            compile_internal_fn_bodies ints mid = (r,fin)` by
-    (drule runtime_grouped_entry_region_cut >>
+    (drule (runtime_geometry runtime_grouped_entry_region_cut) >>
      disch_then (qspecl_then [`window`,`phases`,`set (FLAT (MAP FST phases) ++ FLAT (MAP SND phases))`] mp_tac) >>
      simp_tac bool_ss [runtime_initial_entry_fresh, SUBSET_REFL] >>
      impl_tac
@@ -3148,7 +3216,7 @@ Proof
      simp[Abbr `labels`]) >>
   `?mid r. peak_target_region_step window labels labels (initial_compile_state "__entry") mid /\
             compile_internal_fn_bodies ints mid = (r,fin)` by
-    (drule runtime_grouped_entry_region_cut >>
+    (drule (runtime_geometry runtime_grouped_entry_region_cut) >>
      disch_then (qspecl_then [`window`,`phases`,`labels`] mp_tac) >>
      `set (FLAT (MAP FST phases) ++ FLAT (MAP SND phases)) = labels` by simp[Abbr `labels`] >>
      simp[runtime_initial_entry_fresh, SUBSET_REFL] >>
