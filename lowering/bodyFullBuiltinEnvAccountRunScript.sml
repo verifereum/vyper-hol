@@ -44,7 +44,7 @@ Theorem account_suffix_full_run:
  eval_operand op t = SOME (typed_val_to_w256 tv v)) /\
  op_taint tn' op = {} /\ op_prov G' op = NONE /\
  (!H. valid_horizon cx st0 H ee.storage_trace ==>
- gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,G',tn') /\
+ gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,G',tn') /\
  stmt_state_rel H ctx func cenv cx ee t /\ storage_well_formed_on cx ee (FST H) /\
  ghost_inv_at (DF H) lo d cenv cx ee G' tn' t)
 Proof
@@ -166,7 +166,7 @@ Resume account_suffix_full_run[iscontract]:
      venomExecSemanticsTheory.bool_to_word_def] >>
    Cases_on `(lookup_account (word_of_bytes_be bs) ee.accounts).code` >> simp[]) >>
  rpt strip_tac >>
- qpat_x_assum `!H. _ ==> gas_origin_ptr_path _ (s,G,tn) _ _ /\ _` drule >>
+ qpat_x_assum `!H. _ ==> gas_origin_ptr_path F _ (s,G,tn) _ _ /\ _` drule >>
  strip_tac >> drule gas_origin_ptr_path_append >>
  simp[] >> disch_then irule >> metis_tac[]
 QED

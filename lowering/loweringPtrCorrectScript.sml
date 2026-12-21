@@ -26,11 +26,11 @@ Theorem lower_vyper_runtime_unit_ptr_taint:
     lower_vyper_runtime_unit tops rpolicy = SOME unit /\
     lookup_function "__entry" unit.cu_context.ctx_functions = SOME fn /\
     fn_entry_label fn = SOME lbl /\
-    (!fuel. ptr_safe_blocks D 0 fuel unit.cu_context fn [] FEMPTY entry_taint
+    (!fuel. ptr_safe_blocks F D 0 fuel unit.cu_context fn [] FEMPTY entry_taint
        (vs with <| vs_prev_bb := NONE; vs_current_bb := lbl;
                    vs_inst_idx := 0 |>))
-    ==> ptr_discipline 0 unit.cu_context vs /\
-        taint_within D unit.cu_context vs
+    ==> ptr_discipline F 0 unit.cu_context vs /\
+        taint_within F D unit.cu_context vs
 Proof
   rpt strip_tac >>
   drule lower_vyper_runtime_unit_context_entry >> strip_tac >>

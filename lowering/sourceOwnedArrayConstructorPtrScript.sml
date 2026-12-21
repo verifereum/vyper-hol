@@ -451,7 +451,7 @@ Theorem source_owned_nonbulk_array_ptr:
     ?t H u fp.
       abi_decode_sim ctx fn r t /\
       gas_path_mem ctx fn r 0 (OK t) /\
-      (!D explicit. gas_origin_ptr_path (D, lower, explicit, ctx, fn, PG) (r, G, tn) [] (OK t, H, u)) /\
+      (!D explicit. gas_origin_ptr_path F (D, lower, explicit, ctx, fn, PG) (r, G, tn) [] (OK t, H, u)) /\
       ~t.vs_halted /\ t.vs_current_bb = end_st.cs_current_bb /\
       t.vs_inst_idx = LENGTH end_st.cs_current_insts /\ fresh_vars_wrt limit t /\
       val_in_memory tv (EL i xs) e t.vs_memory /\
@@ -480,8 +480,8 @@ Theorem source_owned_nonbulk_array_ptr:
         op_taint u (Var x) = op_taint tn (Var x)) /\
       u.t_mem SUBSET tn.t_mem /\ u.t_stor = tn.t_stor /\
       u.t_trans = tn.t_trans /\ u.t_imm = tn.t_imm /\
-      (!D. (!fuel. ptr_safe_run D lower fuel ctx fn PG H u t) ==>
-        !fuel. ptr_safe_run D lower fuel ctx fn PG G tn r) /\
+      (!D. (!fuel. ptr_safe_run F D lower fuel ctx fn PG H u t) ==>
+        !fuel. ptr_safe_run F D lower fuel ctx fn PG G tn r) /\
       t.vs_accounts = r.vs_accounts /\ t.vs_transient = r.vs_transient /\
       t.vs_logs = r.vs_logs /\ t.vs_outcomes = r.vs_outcomes /\
       t.vs_requests = r.vs_requests /\
@@ -536,7 +536,7 @@ Theorem source_owned_nonbulk_array_ptr:
     ?t H u fp.
       abi_decode_sim ctx fn s t /\
       gas_path_mem ctx fn s 0 (OK t) /\
-      (!D explicit. gas_origin_ptr_path (D, lower, explicit, ctx, fn, PG) (s, G, tn) [] (OK t, H, u)) /\
+      (!D explicit. gas_origin_ptr_path F (D, lower, explicit, ctx, fn, PG) (s, G, tn) [] (OK t, H, u)) /\
       ~t.vs_halted /\ t.vs_current_bb = last.cs_current_bb /\
       t.vs_inst_idx = LENGTH last.cs_current_insts /\
       val_in_memory (ArrayTV tv (Dynamic maxn)) (ArrayV (DynArrayV xs)) d t.vs_memory /\
@@ -562,8 +562,8 @@ Theorem source_owned_nonbulk_array_ptr:
       (!x. not_fresh_at st x ==> FLOOKUP H x = FLOOKUP G x /\
         op_taint u (Var x) = op_taint tn (Var x)) /\
       u.t_mem SUBSET tn.t_mem /\ u.t_stor = tn.t_stor /\ u.t_trans = tn.t_trans /\ u.t_imm = tn.t_imm /\
-      (!D. (!fuel. ptr_safe_run D lower fuel ctx fn PG H u t) ==>
-        !fuel. ptr_safe_run D lower fuel ctx fn PG G tn s) /\
+      (!D. (!fuel. ptr_safe_run F D lower fuel ctx fn PG H u t) ==>
+        !fuel. ptr_safe_run F D lower fuel ctx fn PG G tn s) /\
       t.vs_accounts = s.vs_accounts /\ t.vs_transient = s.vs_transient /\
       t.vs_logs = s.vs_logs /\ t.vs_outcomes = s.vs_outcomes /\
       t.vs_requests = s.vs_requests /\
@@ -692,14 +692,14 @@ Resume source_owned_nonbulk_array_ptr[initialize]:
   (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
   disch_then (qx_choose_then `H` (qx_choose_then `u`
     (qx_choose_then `q` (qx_choose_then `p'` strip_assume_tac)))) >>
-  `!D explicit. gas_origin_ptr_path (D,lower,explicit,ctx,fn,PG)
+  `!D explicit. gas_origin_ptr_path F (D,lower,explicit,ctx,fn,PG)
     (s,G,tn) []
     (OK (t with vs_inst_idx := LENGTH loop_st.cs_current_insts),H,u)` by
     (rpt gen_tac >> first_assum irule >>
      rpt conj_tac >> first_assum ACCEPT_TAC) >>
-  `!D. (!fuel. ptr_safe_run D lower fuel ctx fn PG H u
+  `!D. (!fuel. ptr_safe_run F D lower fuel ctx fn PG H u
       (t with vs_inst_idx := LENGTH loop_st.cs_current_insts)) ==>
-    !fuel. ptr_safe_run D lower fuel ctx fn PG G tn s` by
+    !fuel. ptr_safe_run F D lower fuel ctx fn PG G tn s` by
     (rpt gen_tac >> strip_tac >> first_assum irule >>
      rpt conj_tac >> first_assum ACCEPT_TAC) >>
   (* Identify the ghost index slot with the physical initializer slot. *)
@@ -737,7 +737,7 @@ Resume source_owned_nonbulk_array_ptr[initialize]:
   `ptr_covers H u root init outsz /\ ptr_covers H u q init 32` by
     simp[Abbr `init`] >>
   `gas_path_mem ctx fn s 0 (OK init)` by
-    (qpat_assum `!D explicit. gas_origin_ptr_path _ (s,G,tn) _ _`
+    (qpat_assum `!D explicit. gas_origin_ptr_path F _ (s,G,tn) _ _`
        (qspecl_then [`ARB`,`ARB`] mp_tac) >>
      qpat_assum `init = t with vs_inst_idx := LENGTH loop_st.cs_current_insts` mp_tac >>
      POP_ASSUM_LIST (K ALL_TAC) >> rpt strip_tac >>
@@ -1055,10 +1055,10 @@ Resume source_owned_nonbulk_array_ptr[invoke_loop]:
        jump_to_def]) >>
   `ctx_has_dalloca ctx ==> allocas_below_fmp init /\
       init.vs_alloca_next + pending_alloca_size fn init <= w2n init.vs_initial_fmp` by
-    (qpat_assum `!D explicit. gas_origin_ptr_path (D,_,explicit,_,_,_) (s,G,tn) [] _`
+    (qpat_assum `!D explicit. gas_origin_ptr_path F (D,_,explicit,_,_,_) (s,G,tn) [] _`
        (qspecl_then [`ARB`,`{}`] assume_tac) >>
      map_every (fn pat => qpat_assum pat mp_tac)
-       [`gas_origin_ptr_path (ARB,_,{},ctx,fn,PG) (s,G,tn) [] (OK init,H,u)`,
+       [`gas_origin_ptr_path F (ARB,_,{},ctx,fn,PG) (s,G,tn) [] (OK init,H,u)`,
         `fn_inst_ids_distinct fn`, `init.vs_fmp = s.vs_fmp`, `alloca_inv init`,
         `ctx_has_dalloca ctx ==> allocas_below_fmp s /\ _`] >>
      POP_ASSUM_LIST (K ALL_TAC) >> metis_tac[decoder_origin_path_room]) >>
@@ -1430,8 +1430,8 @@ QED
 
 Resume source_owned_nonbulk_array_ptr[constructor_safety]:
   markerLib.RESUME_TAC >>
-  `!D. (!fuel. ptr_safe_run D lower fuel ctx fn PG H u h) ==>
-       !fuel. ptr_safe_run D lower fuel ctx fn PG H u init` by
+  `!D. (!fuel. ptr_safe_run F D lower fuel ctx fn PG H u h) ==>
+       !fuel. ptr_safe_run F D lower fuel ctx fn PG H u init` by
     (qpat_assum `Abbrev (h = _)` mp_tac >>
      qpat_assum `lookup_block loop_st.cs_current_bb fn.fn_blocks = SOME bb` mp_tac >>
      qpat_assum `bb.bb_instructions = loop_st.cs_current_insts ++ _` mp_tac >>
@@ -1452,7 +1452,7 @@ Resume source_owned_nonbulk_array_ptr[constructor_safety]:
      `get_instruction bb init.vs_inst_idx = SOME
         (mk_inst loop_st.cs_next_id JMP [Label (FST labels)] [])` by
        simp[get_instruction_def, EL_APPEND_EQN] >>
-     `!fuel. ptr_safe_step D lower fuel ctx fn PG H u
+     `!fuel. ptr_safe_step F D lower fuel ctx fn PG H u
         (mk_inst loop_st.cs_next_id JMP [Label (FST labels)] []) init` by
        (simp[mk_inst_def, ptr_safe_step_def, ptr_inst_ok_def, access_ok_def, taint_ok_def] >>
        simp[step_inst_non_invoke, step_inst_base_opcode_eqs, jump_to_def,
@@ -1471,7 +1471,7 @@ Resume source_owned_nonbulk_array_ptr[constructor_safety]:
        simp[mk_inst_def, is_terminator_def, step_inst_base_def] >>
      drule_all typedCopyArrayPtrTheory.ptr_safe_run_jump_no_phi >>
      disch_then (qspecl_then [`n`,`D`,`lower`,`ctx`,`PG`,`H`,`u`] mp_tac) >> simp[]) >>
-  `!D explicit. gas_origin_ptr_path (D,lower,explicit,ctx,fn,PG)
+  `!D explicit. gas_origin_ptr_path F (D,lower,explicit,ctx,fn,PG)
      (init,H,u) [] (OK h,H,u)` by
     (rpt gen_tac >>
      qpat_assum `Abbrev (h = _)` mp_tac >>
@@ -1494,11 +1494,11 @@ QED
 
 Resume source_owned_nonbulk_array_ptr[constructor_final_safety]:
   markerLib.RESUME_TAC >>
-  `!D. (!fuel. ptr_safe_run D lower fuel ctx fn PG H' u' t') ==>
-       !fuel. ptr_safe_run D lower fuel ctx fn PG G tn s` by
-    (qpat_assum `!D. _ ==> !fuel. ptr_safe_run D lower fuel ctx fn PG H u h` mp_tac >>
-     qpat_assum `!D. _ ==> !fuel. ptr_safe_run D lower fuel ctx fn PG H u init` mp_tac >>
-     qpat_assum `!D. _ ==> !fuel. ptr_safe_run D lower fuel ctx fn PG G tn s` mp_tac >>
+  `!D. (!fuel. ptr_safe_run F D lower fuel ctx fn PG H' u' t') ==>
+       !fuel. ptr_safe_run F D lower fuel ctx fn PG G tn s` by
+    (qpat_assum `!D. _ ==> !fuel. ptr_safe_run F D lower fuel ctx fn PG H u h` mp_tac >>
+     qpat_assum `!D. _ ==> !fuel. ptr_safe_run F D lower fuel ctx fn PG H u init` mp_tac >>
+     qpat_assum `!D. _ ==> !fuel. ptr_safe_run F D lower fuel ctx fn PG G tn s` mp_tac >>
      qpat_assum `fn_has_code st loop_st fn` mp_tac >>
      qpat_assum `allocas_from lower s` mp_tac >>
      qpat_assum `lower <= s.vs_alloca_next` mp_tac >>
@@ -1583,20 +1583,20 @@ Resume source_owned_nonbulk_array_ptr[constructor_packaging]:
         `gas_path_mem ctx fn h 0 (OK t')`] >>
      POP_ASSUM_LIST (K ALL_TAC) >> simp_tac bool_ss [markerTheory.Abbrev_def] >>
      metis_tac[fragGasPathMemTheory.gas_path_mem_then, ADD_CLAUSES]) >>
-  `!D explicit. gas_origin_ptr_path (D,lower,explicit,ctx,fn,PG)
+  `!D explicit. gas_origin_ptr_path F (D,lower,explicit,ctx,fn,PG)
     (s,G,tn) [] (OK t',H',u')` by
     (rpt gen_tac >>
      map_every (fn pat => qpat_assum pat mp_tac)
-       [`!D explicit. gas_origin_ptr_path _ (s,G,tn) _ _`,
-        `!D explicit. gas_origin_ptr_path _ (init,H,u) _ _`,
-        `!D explicit. gas_origin_ptr_path _ (h,H,u) _ _`,
+       [`!D explicit. gas_origin_ptr_path F _ (s,G,tn) _ _`,
+        `!D explicit. gas_origin_ptr_path F _ (init,H,u) _ _`,
+        `!D explicit. gas_origin_ptr_path F _ (h,H,u) _ _`,
         `init = t with vs_inst_idx := LENGTH loop_st.cs_current_insts`] >>
      POP_ASSUM_LIST (K ALL_TAC) >> rpt strip_tac >>
      metis_tac[gas_origin_ptr_path_append, APPEND]) >>
   `t'.vs_initial_fmp = s.vs_initial_fmp /\
       t'.vs_alloca_next + pending_alloca_size fn t' <=
         s.vs_alloca_next + pending_alloca_size fn s` by
-    (qpat_assum `!D explicit. gas_origin_ptr_path (D,_,explicit,_,_,_) (s,G,tn) [] (OK t',H',u')`
+    (qpat_assum `!D explicit. gas_origin_ptr_path F (D,_,explicit,_,_,_) (s,G,tn) [] (OK t',H',u')`
        (qspecl_then [`ARB`,`{}`] assume_tac) >>
      drule_all decoder_origin_path_allocation_frame >>
      simp_tac (srw_ss()) []) >>

@@ -23,7 +23,7 @@ QED
 
 Theorem frame_reachable_oracle_length:
   !vs C stk PG G tn fn inst s.
-    frame_reachable vs C stk PG G tn fn inst s ==>
+    frame_reachable F vs C stk PG G tn fn inst s ==>
     (!rq rqs. record_request rq rqs = rqs ++ [rq]) ==>
     LENGTH s.vs_requests + LENGTH s.vs_outcomes =
     LENGTH vs.vs_requests + LENGTH vs.vs_outcomes
@@ -61,12 +61,12 @@ QED
 
 Theorem guarded_frame_reachable_outcome_suffix:
   !Q vs C stk PG G tn fn inst s.
-  frame_reachable_while Q
+  frame_reachable_while F Q
     vs C stk PG G tn fn inst s ==>
   (!rq rqs. record_request rq rqs = rqs ++ [rq]) /\
   (!G tn fn i s. Q G tn fn i (s with vs_outcomes := s.vs_outcomes ++ tail) <=>
                  Q G tn fn i s) ==>
-  frame_reachable_while Q
+  frame_reachable_while F Q
     (vs with vs_outcomes := vs.vs_outcomes ++ tail) C
     (MAP (\f. f with cf_state := (f.cf_state with
        vs_outcomes := f.cf_state.vs_outcomes ++ tail)) stk)
@@ -85,7 +85,7 @@ Proof
       disch_tac >>
       drule step_taint_outcome_suffix >>
       disch_then (qspecl_then [`tn`, `tail`, `i`] assume_tac) >>
-      mp_tac (Q.SPECL [`Q`,
+      mp_tac (Q.SPECL [`F`, `Q`,
         `vs with vs_outcomes := vs.vs_outcomes ++ tail`, `C`,
         `MAP (\f. f with cf_state := (f.cf_state with
           vs_outcomes := f.cf_state.vs_outcomes ++ tail)) stk`,
@@ -101,7 +101,7 @@ Proof
       disch_tac >>
       drule enters_block_outcome_suffix >> disch_then (qspec_then `tail` assume_tac) >>
       rename1 `enters_block fn t u` >>
-      mp_tac (Q.SPECL [`Q`,
+      mp_tac (Q.SPECL [`F`, `Q`,
         `vs with vs_outcomes := vs.vs_outcomes ++ tail`, `C`,
         `MAP (\f. f with cf_state := (f.cf_state with
           vs_outcomes := f.cf_state.vs_outcomes ++ tail)) stk`,
@@ -116,7 +116,8 @@ Proof
         (drule calleeTransportTheory.setup_callee_oracle >>
          simp[setup_callee_outcome_update]) >>
       imp_res_tac enters_block_outcome_suffix >>
-      irule frame_reachable_while_call >> simp[] >> metis_tac[]) >>
+      irule (SRULE [callee_entry_taint_false] (Q.SPEC `F` frame_reachable_while_call)) >>
+      simp[] >> metis_tac[]) >>
   rename1 `step_inst fuel C i s = IntRet ret t` >>
   `i.inst_opcode <> INVOKE` by metis_tac[ptrSafeRunTheory.step_inst_intret_not_invoke] >>
   `step_inst fuel C i (s with vs_outcomes := s.vs_outcomes ++ tail) =
@@ -126,7 +127,7 @@ Proof
   drule calleeTransportTheory.bind_outputs_oracle >> strip_tac >>
   `s'.vs_outcomes = t.vs_outcomes` by
     (fs[adopt_return_fmp_def, merge_callee_state_def, AllCaseEqs()] >> metis_tac[]) >>
-  mp_tac (Q.SPECL [`Q`,
+  mp_tac (Q.SPECL [`F`, `Q`,
     `vs with vs_outcomes := vs.vs_outcomes ++ tail`, `C`,
     `f with cf_state := (f.cf_state with vs_outcomes := f.cf_state.vs_outcomes ++ tail)`,
     `MAP (\f. f with cf_state := (f.cf_state with
@@ -141,9 +142,9 @@ QED
 
 Theorem frame_reachable_outcome_suffix:
   !vs C stk PG G tn fn inst s.
-  frame_reachable vs C stk PG G tn fn inst s ==>
+  frame_reachable F vs C stk PG G tn fn inst s ==>
   (!rq rqs. record_request rq rqs = rqs ++ [rq]) ==>
-  frame_reachable (vs with vs_outcomes := vs.vs_outcomes ++ tail) C
+  frame_reachable F (vs with vs_outcomes := vs.vs_outcomes ++ tail) C
     (MAP (\f. f with cf_state := (f.cf_state with
        vs_outcomes := f.cf_state.vs_outcomes ++ tail)) stk)
     PG G tn fn inst (s with vs_outcomes := s.vs_outcomes ++ tail)

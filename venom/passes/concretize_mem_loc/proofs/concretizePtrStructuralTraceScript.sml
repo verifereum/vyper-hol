@@ -255,7 +255,7 @@ QED
 Theorem ptr_chrono_history_while[local]:
   !vs C h a. ptr_chrono_history vs C h a ==>
   EVERY (\x. Q x.po_prov x.po_taint x.po_fn x.po_inst x.po_state) (FRONT h) ==>
-  frame_reachable_while Q
+  frame_reachable_while F Q
     vs C a.po_stack a.po_params a.po_prov a.po_taint a.po_fn a.po_inst a.po_state
 Proof
   ho_match_mp_tac ptr_chrono_history_strongind >> conj_tac
@@ -269,19 +269,21 @@ Proof
      disch_then (fn th =>
        qpat_assum `EVERY _ h` (mp_tac o PURE_ONCE_REWRITE_RULE [GSYM th])) >>
      simp[EVERY_APPEND]) >>
-  `frame_reachable_while Q
+  `frame_reachable_while F Q
     vs C a.po_stack a.po_params a.po_prov a.po_taint a.po_fn a.po_inst a.po_state` by
     metis_tac[] >>
   qpat_x_assum `ptr_chrono_step C a b` mp_tac >>
   simp[Once ptr_chrono_step_cases, ptr_observe_def] >>
-  strip_tac >> gvs[] >> metis_tac[ptrDisciplineTheory.frame_reachable_while_rules]
+  strip_tac >> gvs[] >>
+  metis_tac[SIMP_RULE (srw_ss()) []
+    (Q.SPEC `F` ptrDisciplineTheory.frame_reachable_while_rules)]
 QED
 
 Theorem ptr_structural_trace_source_while:
   ptr_structural_trace R vs C Ct h a ht at done tokens registry births PT TG saved entries /\
   EVERY (\x. ~decode_stop x.po_prov x.po_taint x.po_fn x.po_state) (FRONT h) /\
   n < LENGTH h ==>
-  frame_reachable_while (\G tn f inst s. ~decode_stop G tn f s)
+  frame_reachable_while F (\G tn f inst s. ~decode_stop G tn f s)
     vs C (EL n h).po_stack (EL n h).po_params (EL n h).po_prov (EL n h).po_taint
     (EL n h).po_fn (EL n h).po_inst (EL n h).po_state
 Proof
@@ -303,7 +305,7 @@ QED
 
 Theorem ptr_structural_trace_source_access_ok:
   ptr_structural_trace R vs C Ct h a ht at done tokens registry births PT TG saved entries /\
-  ptr_discipline lo C vs /\
+  ptr_discipline F lo C vs /\
   EVERY (\x. ~decode_stop x.po_prov x.po_taint x.po_fn x.po_state) (FRONT h) /\
   ~decode_stop a.po_prov a.po_taint a.po_fn a.po_state ==>
   !obs. MEM obs h ==> access_ok lo obs.po_prov obs.po_fn obs.po_inst obs.po_state
@@ -328,7 +330,7 @@ Theorem ptr_structural_trace_done_while:
   ptr_structural_trace R vs C Ct h a ht at done tokens registry births PT TG saved entries /\
   EVERY (\x. ~decode_stop x.po_prov x.po_taint x.po_fn x.po_state) (FRONT h) /\
   q < LENGTH done ==>
-  frame_reachable_while (\G tn f inst s. ~decode_stop G tn f s)
+  frame_reachable_while F (\G tn f inst s. ~decode_stop G tn f s)
     vs C (EL (EL q done) h).po_stack (EL (EL q done) h).po_params
     (EL (EL q done) h).po_prov (EL (EL q done) h).po_taint
     (EL (EL q done) h).po_fn (EL (EL q done) h).po_inst (EL (EL q done) h).po_state /\

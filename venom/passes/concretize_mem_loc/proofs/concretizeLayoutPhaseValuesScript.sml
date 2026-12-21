@@ -10,7 +10,7 @@ Theorem layout_clean_value_trace_step:
   EVERY (\f. EVERY inst_wf (fn_insts f)) C.ctx_functions /\
   ~g.lop_pending /\ layout_ordinary_entry D lo vs0 C C' q0 es qs q g s t /\
   g.lop_config = JointConfig stk PG G tn fn inst s oms om hs h /\
-  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
     vs0 C stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
   g.lop_ids = birth::ids /\ g.lop_anns = (rp,rv)::anns /\
   g.lop_cursor < LENGTH es /\

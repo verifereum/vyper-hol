@@ -59,7 +59,7 @@ Theorem compile_external_return_raw_joint:
     ss.vs_pending_deletions = s.vs_pending_deletions /\
     (ctx_has_dalloca ctx ==> allocas_below_fmp ss) /\
     !D. stor_taint_ok_at D tn s ==>
-      gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+      gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
         (s,G,tn) [] (Halt ss,G',tn')
 Proof
   strip_tac >>
@@ -97,7 +97,7 @@ Proof
          read_memory_def]) >>
   qexistsl_tac [`ss`, `G2`, `tn2`] >>
   `(!D. stor_taint_ok_at D tn s ==>
-      gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+      gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
         (s,G,tn) [] (Halt ss,G2,tn2))` suffices_by
     (strip_tac >> simp[Abbr `ss`, Abbr `s2`, Abbr `v`, Abbr `s1`, Abbr `u`,
        halt_state_def, set_returndata_def, update_var_def, allocas_below_fmp_def] >>
@@ -108,20 +108,20 @@ Proof
   `ptr_inst_ok D lo 0 ctx func G2 tn2 k s2` by suspend "return_check" >>
   `gas_path_mem ctx func s 0 (Halt ss)` by suspend "memory_path" >>
   irule gas_zero_paths_joint >> simp[fragExecTheory.exit_result_def] >>
-  `gas_path_ptr_edge D lo ctx func PG G tn s 0 G1 tn1 (OK s1)` by
+  `gas_path_ptr_edge F D lo ctx func PG G tn s 0 G1 tn1 (OK s1)` by
     (map_every qunabbrev_tac [`G1`, `tn1`, `s1`, `i`] >>
-     irule (straight_line_ptr_edge |> Q.INST
+     irule ((SIMP_RULE (srw_ss()) [] (Q.INST [`retaint` |-> `F`] straight_line_ptr_edge)) |> Q.INST
        [`i` |-> `mk_inst st.cs_next_id MLOAD [Var src] [len]`] |>
        SRULE [instruction_accessors, is_terminator_def]) >>
      metis_tac[]) >>
-  `gas_path_ptr_edge D lo ctx func PG G1 tn1 s1 0 G2 tn2 (OK s2)` by
+  `gas_path_ptr_edge F D lo ctx func PG G1 tn1 s1 0 G2 tn2 (OK s2)` by
     (map_every qunabbrev_tac [`G2`, `tn2`, `s2`, `j`] >>
-     irule (straight_line_ptr_edge |> Q.INST
+     irule ((SIMP_RULE (srw_ss()) [] (Q.INST [`retaint` |-> `F`] straight_line_ptr_edge)) |> Q.INST
        [`i` |-> `mk_inst (st.cs_next_id + 1) ADD [Var src; Lit 32w] [off]`] |>
        SRULE [instruction_accessors, is_terminator_def]) >>
      gvs[Abbr `s1`, Abbr `u`, update_var_def,
          arithmeticTheory.ADD1] >> metis_tac[]) >>
-  `gas_path_ptr_edge D lo ctx func PG G2 tn2 s2 0 G2 tn2 (Halt ss)` by
+  `gas_path_ptr_edge F D lo ctx func PG G2 tn2 s2 0 G2 tn2 (Halt ss)` by
     suspend "return_edge" >>
   metis_tac[gas_path_ptr_rules, arithmeticTheory.ADD_CLAUSES,
             fragExecTheory.exit_result_def]
@@ -298,7 +298,7 @@ Theorem compile_external_return_raw_unlock_joint:
     ss.vs_pending_deletions = s.vs_pending_deletions /\
     !H.
       dead_lo_ok H (DF H) lo cenv cx /\ stor_taint_ok_at (DF H) tn s ==>
-      gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG)
+      gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG)
         (s,G,tn) [] (Halt ss,G',tn')
 Proof
   strip_tac >>
@@ -376,7 +376,7 @@ Proof
   gen_tac >> strip_tac >>
   `stor_taint_ok_at (DF H) tn' u` by
     (irule optional_transient_unlock_stor_taint >> metis_tac[]) >>
-  qpat_assum `!D explicit. gas_origin_ptr_path _ (s,G,tn) _ _`
+  qpat_assum `!D explicit. gas_origin_ptr_path F _ (s,G,tn) _ _`
     (qspecl_then [`DF H`,`explicit`]
       (mp_tac o MATCH_MP gas_origin_ptr_path_append)) >>
   disch_then (qspecl_then [`u`,`G`,`tn'`,`[]`,`Halt ss`,`G1`,`tn1`]

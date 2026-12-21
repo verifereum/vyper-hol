@@ -44,12 +44,12 @@ Theorem prefix_loop_setup_run_continuation:
   (!cursor fuel bb.
     (!k. k < LENGTH (emitted_insts st middle) ==>
       get_instruction bb (cursor+k) = SOME (EL k (emitted_insts st middle))) ==>
-    ptr_safe_block D lo fuel ctx fn PG H qt bb
+    ptr_safe_block F D lo fuel ctx fn PG H qt bb
       (t with vs_inst_idx := cursor+LENGTH (emitted_insts st middle)) ==>
-    ptr_safe_block D lo fuel ctx fn PG G tn bb (s with vs_inst_idx := cursor)) ==>
-  ((!fuel. ptr_safe_run D lo fuel ctx fn PG H qt
+    ptr_safe_block F D lo fuel ctx fn PG G tn bb (s with vs_inst_idx := cursor)) ==>
+  ((!fuel. ptr_safe_run F D lo fuel ctx fn PG H qt
       (t with vs_inst_idx := LENGTH middle.cs_current_insts)) ==>
-   !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s)
+   !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s)
 Proof
   strip_tac >>
   `abi_decode_source_opcode DLOAD` by simp[abi_decode_source_opcode_def] >>
@@ -71,11 +71,11 @@ Proof
      metis_tac[step_preserves_control_flow]) >>
   `lookup_block st.cs_current_bb fn.fn_blocks = SOME bb` by metis_tac[] >>
   strip_tac >> gen_tac >>
-  `ptr_safe_block D lo fuel ctx fn PG H qt bb
+  `ptr_safe_block F D lo fuel ctx fn PG H qt bb
     (t with vs_inst_idx := s.vs_inst_idx+LENGTH (emitted_insts st middle))` by
-    (qpat_x_assum `!fuel. ptr_safe_run _ _ _ _ _ _ _ _ _` (qspec_then `fuel` mp_tac) >>
+    (qpat_x_assum `!fuel. ptr_safe_run F _ _ _ _ _ _ _ _ _` (qspec_then `fuel` mp_tac) >>
      fs[ptr_safe_run_def]) >>
-  `ptr_safe_block D lo fuel ctx fn PG G tn bb s` by
+  `ptr_safe_block F D lo fuel ctx fn PG G tn bb s` by
     (qpat_x_assum `!cursor fuel bb. _ ==> _ ==> _`
       (qspecl_then [`s.vs_inst_idx`,`fuel`,`bb`] mp_tac) >> simp[]) >>
   simp[ptr_safe_run_def]
@@ -89,14 +89,14 @@ Theorem prefix_loop_setup_execution_pair:
   (!cursor fuel bb.
     (!k. k < LENGTH (emitted_insts st middle) ==>
       get_instruction bb (cursor+k) = SOME (EL k (emitted_insts st middle))) ==>
-    ptr_safe_block D lo fuel ctx func PG H qt bb
+    ptr_safe_block F D lo fuel ctx func PG H qt bb
       (t with vs_inst_idx := cursor+LENGTH (emitted_insts st middle)) ==>
-    ptr_safe_block D lo fuel ctx func PG G tn bb (s with vs_inst_idx := cursor)) ==>
+    ptr_safe_block F D lo fuel ctx func PG G tn bb (s with vs_inst_idx := cursor)) ==>
   let u = t with vs_inst_idx := LENGTH middle.cs_current_insts in
     ~u.vs_halted /\ u.vs_current_bb = middle.cs_current_bb /\
     u.vs_inst_idx = LENGTH middle.cs_current_insts /\ abi_decode_sim ctx func s u /\
-    ((!fuel. ptr_safe_run D lo fuel ctx func PG H qt u) ==>
-      !fuel. ptr_safe_run D lo fuel ctx func PG G tn s)
+    ((!fuel. ptr_safe_run F D lo fuel ctx func PG H qt u) ==>
+      !fuel. ptr_safe_run F D lo fuel ctx func PG G tn s)
 Proof
   strip_tac >> pure_rewrite_tac[LET_THM] >> BETA_TAC >>
   `abi_decode_source_opcode DLOAD` by simp[abi_decode_source_opcode_def] >>
@@ -136,8 +136,8 @@ Theorem prefix_loop_header_reach_pair:
     (!x. abi_decoder_older_vars next x ==> FLOOKUP H x = FLOOKUP G x) /\
     (!opr. abi_decoder_operand_live next opr ==>
       eval_operand opr t = eval_operand opr s /\ op_taint qt opr = op_taint tn opr) /\
-    ((!fuel. ptr_safe_run Ddead lo fuel ctx func PG H qt t) ==>
-     !fuel. ptr_safe_run Ddead lo fuel ctx func PG G tn s)
+    ((!fuel. ptr_safe_run F Ddead lo fuel ctx func PG H qt t) ==>
+     !fuel. ptr_safe_run F Ddead lo fuel ctx func PG G tn s)
 Proof
   strip_tac >> drule abi_decoder_recursive_data_facts >> strip_tac >>
   qpat_assum `abi_decoder_recursive_loop_compiled _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
@@ -179,8 +179,8 @@ val loop_frame = ``\(s,G,tn,B) (t,H,qt,A).
     FLOOKUP H x = FLOOKUP G x /\ op_taint qt (Var x) = op_taint tn (Var x)) /\
   B SUBSET A /\
   (!a. a IN B ==> mem_bytes_at a 1 t.vs_memory = mem_bytes_at a 1 s.vs_memory) /\
-  ((!fuel. ptr_safe_run Ddead lo fuel ctx func PG H qt t) ==>
-    !fuel. ptr_safe_run Ddead lo fuel ctx func PG G tn s)``;
+  ((!fuel. ptr_safe_run F Ddead lo fuel ctx func PG H qt t) ==>
+    !fuel. ptr_safe_run F Ddead lo fuel ctx func PG G tn s)``;
 
 Theorem prefix_loop_frame_transitive:
   transitive (^loop_frame)
@@ -258,8 +258,8 @@ val canonical_pair_floor = ``\ty tv.
  qt.t_stor = tn.t_stor /\ qt.t_trans = tn.t_trans /\ qt.t_imm = tn.t_imm /\
  (!x. not_fresh_at st x ==> FLOOKUP H x = FLOOKUP G x /\
    op_taint qt (Var x) = op_taint tn (Var x)) /\
- ((!fuel. ptr_safe_run Ddead lo fuel ctx func PG H qt actual) ==>
-   !fuel. ptr_safe_run Ddead lo fuel ctx func PG G tn initial)``;
+ ((!fuel. ptr_safe_run F Ddead lo fuel ctx func PG H qt actual) ==>
+   !fuel. ptr_safe_run F Ddead lo fuel ctx func PG G tn initial)``;
 
 Theorem prefix_loop_observation_at_cursor:
   ctor_actual_array_observation ctx func site ids D N d outsz next limit_st
@@ -298,7 +298,7 @@ Theorem prefix_loop_element_setup_at_index_pair:
   allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
   ?t H qt.
     run_inst_seq (emitted_insts st st') s = OK t /\
-    (!D' k. inst_seq_ptr D' lo ctx fn PG G tn (emitted_insts st st')
+    (!D' k. inst_seq_ptr F D' lo ctx fn PG G tn (emitted_insts st st')
        (s with vs_inst_idx := k) H qt) /\
     eval_operand idx t = SOME (n2w j) /\
     eval_operand child_src t = SOME (n2w (sb + abi_array_child_offset NONE
@@ -321,9 +321,9 @@ Theorem prefix_loop_element_setup_at_index_pair:
     (!cursor fuel bb.
       (!k. k < LENGTH (emitted_insts st st') ==>
         get_instruction bb (cursor+k) = SOME (EL k (emitted_insts st st'))) ==>
-      ptr_safe_block Ddead lo fuel ctx fn PG H qt bb
+      ptr_safe_block F Ddead lo fuel ctx fn PG H qt bb
         (t with vs_inst_idx := cursor+LENGTH (emitted_insts st st')) ==>
-      ptr_safe_block Ddead lo fuel ctx fn PG G tn bb (s with vs_inst_idx := cursor))
+      ptr_safe_block F Ddead lo fuel ctx fn PG G tn bb (s with vs_inst_idx := cursor))
 Proof
   strip_tac >>
   `TAKE j avs ++ EL j avs::DROP (SUC j) avs = avs /\
@@ -706,15 +706,15 @@ Theorem prefix_dynamic_array_setup_finite_pair_complete:
     allocas_from lo prepared /\ lo <= prepared.vs_alloca_next /\ lo <= slot /\
     (!x. abi_decoder_older_vars st.cs_next_var x ==>
       FLOOKUP H x = FLOOKUP G x /\ op_taint qt (Var x) = op_taint tn (Var x)) /\
-    ((!fuel. ptr_safe_run Ddead lo fuel ctx func PG H qt prepared) ==>
-      !fuel. ptr_safe_run Ddead lo fuel ctx func PG G tn initial) /\
+    ((!fuel. ptr_safe_run F Ddead lo fuel ctx func PG H qt prepared) ==>
+      !fuel. ptr_safe_run F Ddead lo fuel ctx func PG G tn initial) /\
     ((\next slot_id slot_var dst_var cap initial header.
        (^loop_at) (SND (SND labels)) 0 (LENGTH vs) Y /\
        (^loop_frame) (jump_to (FST labels) prepared,H,qt,range_bytes [(d,32)]) Y)
       loop_st.cs_next_var header_st.cs_next_id iv dst sz prepared
       (mem_bytes_at d 32 prepared.vs_memory)) /\
-    ((!fuel. ptr_safe_run Ddead lo fuel ctx func PG H qt (jump_to (FST labels) prepared)) ==>
-      !fuel. ptr_safe_run Ddead lo fuel ctx func PG H qt prepared) /\
+    ((!fuel. ptr_safe_run F Ddead lo fuel ctx func PG H qt (jump_to (FST labels) prepared)) ==>
+      !fuel. ptr_safe_run F Ddead lo fuel ctx func PG H qt prepared) /\
     abi_decode_sim ctx func prepared (jump_to (FST labels) prepared) /\
     SND (SND labels) = st'.cs_current_bb /\ st'.cs_current_insts = []
 Proof
@@ -786,9 +786,9 @@ Proof
   disch_then (qx_choose_then `Y` assume_tac) >>
   drule_all abi_decoder_loop_phase_entry >> disch_tac >>
   drule_all abi_decoder_recursive_compiled_facts >> strip_tac >>
-  `((!fuel. ptr_safe_run Ddead lo fuel ctx func PG H qt
+  `((!fuel. ptr_safe_run F Ddead lo fuel ctx func PG H qt
       (jump_to (FST labels) prepared)) ==>
-     !fuel. ptr_safe_run Ddead lo fuel ctx func PG H qt prepared)` by
+     !fuel. ptr_safe_run F Ddead lo fuel ctx func PG H qt prepared)` by
     (match_mp_tac (Q.INST [`iid` |-> `loop_st.cs_next_id`,
        `hdr_bb` |-> `bb:basic_block`, `bb` |-> `<|bb_label := loop_st.cs_current_bb;
        bb_instructions := loop_st.cs_current_insts ++

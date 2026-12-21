@@ -48,7 +48,7 @@ Theorem augassign_immutable_load_valid_framed_joint:
         !H. valid_horizon cx st0 H es.storage_trace ==>
           off + 32 <= lo /\ w2n ((n2w off):bytes32) = off /\
           mload off s = typed_val_to_w256 tv cur /\
-          gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG)
+          gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG)
             (s,G,tn) [] (OK u,G1,tn1) /\
           eval_operand old u = SOME (typed_val_to_w256 tv cur) /\
           eval_operand (Lit (n2w off)) u = SOME (n2w off) /\
@@ -102,7 +102,7 @@ Proof
   `IS_SOME (FLOOKUP cenv.ce_module_vars (NONE,id))` by simp[] >>
   drule_all augassign_immutable_load_resources >> strip_tac >>
   gvs[] >>
-  `gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG)
+  `gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG)
      (s,G,tn) [] (OK u,G1,tn1) /\
    eval_operand old u = SOME (mload off s) /\
    eval_operand (Lit (n2w off)) u = SOME (n2w off) /\
@@ -179,7 +179,7 @@ Theorem augassign_ctor_word_load_at:
   sa.cs_next_var <= sb.cs_next_var /\
   EVERY (\i. i.inst_opcode <> ALLOCA) (emitted_insts sa sb) /\
   ?u G1 tn1.
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK u,G1,tn1)) /\
     (ghost_sites_placed ctx G s ==> ghost_sites_placed ctx G1 u) /\
     eval_operand op u = SOME (mload (w2n a) s) /\
@@ -217,11 +217,11 @@ Proof
   rename1 `copy_runtime_frame sa s sb raw` >>
   `run_inst_seq (emitted_insts sa sb) s = OK raw /\
     sb.cs_current_bb = sa.cs_current_bb` by fs[copy_runtime_frame_def, same_blocks_def] >>
-  `inst_seq_ptr emptyDead lo ctx func PG G tn (emitted_insts sa sb) s Gf tnf` by
-    (qpat_assum `!k. inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _`
+  `inst_seq_ptr F emptyDead lo ctx func PG G tn (emitted_insts sa sb) s Gf tnf` by
+    (qpat_assum `!k. inst_seq_ptr F _ _ _ _ _ _ _ _ _ _ _`
        (qspec_then `s.vs_inst_idx`
          (ACCEPT_TAC o REWRITE_RULE [venom_state_fupdselfid]))) >>
-  `gas_origin_ptr_path (emptyDead,lo,explicit,ctx,func,PG) (s,G,tn) []
+  `gas_origin_ptr_path F (emptyDead,lo,explicit,ctx,func,PG) (s,G,tn) []
       (OK (raw with vs_inst_idx := LENGTH sb.cs_current_insts),Gf,tnf)` by
     (irule bodyFullUnwrapRunTheory.emitted_origin_ptr_path >>
      simp[] >> qexistsl_tac [`emitted_insts sa sb`,`sa`] >>
@@ -235,7 +235,7 @@ Proof
       fs[Abbr `emptyDead`, IgnAsm `sb.cs_current_insts = _`]) >>
   conj_tac
   >- (disch_tac >> irule inst_seq_ptr_ghost_sites_placed >>
-      qpat_assum `inst_seq_ptr emptyDead lo ctx func PG G tn _ s Gf tnf` (irule_at Any) >>
+      qpat_assum `inst_seq_ptr F emptyDead lo ctx func PG G tn _ s Gf tnf` (irule_at Any) >>
       simp[EVERY_CONJ] >>
       drule copy_ctor_load_shape >> disch_then (mp_tac o List.last o CONJUNCTS) >>
       POP_ASSUM_LIST (K all_tac) >> simp[EVERY_MEM] >>
@@ -271,7 +271,7 @@ Theorem augassign_ctor_word_load:
   sa.cs_next_var <= sb.cs_next_var /\
   EVERY (\i. i.inst_opcode <> ALLOCA) (emitted_insts sa sb) /\
   ?u G1 tn1.
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK u,G1,tn1)) /\
     (ghost_sites_placed ctx G s ==> ghost_sites_placed ctx G1 u) /\
     eval_operand op u = SOME (mload (w2n a) s) /\

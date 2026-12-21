@@ -139,7 +139,7 @@ Theorem dload_actual_joint_entry_static:
   ctx_pass_stage rpolicy (CFP_Simple VP_LowerDload) view C C' /\
   dead_wf D /\ o1_ctx_shape C /\ (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs) /\
   o1_src_inv D C vs /\ callee_first names C.ctx_functions /\
-  fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
+  fixed_region_reserved lo C /\ ptr_discipline F lo C vs /\
   C'.ctx_entry = SOME name /\ lookup_function name C'.ctx_functions = SOME g /\
   fn_entry_label g = SOME lbl /\
   enters_block g
@@ -150,8 +150,8 @@ Theorem dload_actual_joint_entry_static:
     fn_entry_label f = SOME lbl /\
     enters_block f
       (vs with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>) s /\
-    frame_reachable vs C [] [] FEMPTY entry_taint f i s /\
-    frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    frame_reachable F vs C [] [] FEMPTY entry_taint f i s /\
+    frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
       vs C [] [] FEMPTY entry_taint f i s /\
     ir_supply_covers_fn q f /\ lower_dload_function_supply q f = (g,q') /\
     dload_control_match q f g s t i emitted 0 /\ j = HD emitted /\
@@ -189,9 +189,9 @@ Proof
   `active_inst f i t` by
     (qpat_x_assum `dload_control_match _ _ _ _ _ _ _ _` mp_tac >>
      simp[dload_control_match_def] >> metis_tac[]) >>
-  `frame_reachable vs C [] [] FEMPTY entry_taint f i t` by
+  `frame_reachable F vs C [] [] FEMPTY entry_taint f i t` by
     (irule frame_reachable_entry >> metis_tac[]) >>
-  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  `frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
     vs C [] [] FEMPTY entry_taint f i t` by
     (irule frame_reachable_while_entry >> metis_tac[]) >>
   `mem_inv dload_headroom_ok C vs` by gvs[o1_src_inv_def] >>
@@ -201,7 +201,7 @@ Proof
   `o1_initial_state_ok t /\ t.vs_fmp = t.vs_initial_fmp /\ code_layout_valid t` by
     (gvs[o1_initial_state_ok_def, code_layout_valid_def]) >>
   `lo <= t.vs_alloca_next` by
-    (qpat_x_assum `ptr_discipline lo C vs` mp_tac >> simp[ptr_discipline_def]) >>
+    (qpat_x_assum `ptr_discipline F lo C vs` mp_tac >> simp[ptr_discipline_def]) >>
   `t.vs_alloca_next < dimword (:256)` by simp[] >>
   `vs.vs_alloca_next <= dyn_floor C vs` by
     (irule dload_active_entry_dyn_floor >> goal_assum (drule_at Any) >>
@@ -219,7 +219,7 @@ Theorem dload_actual_joint_entry:
   ctx_pass_stage rpolicy (CFP_Simple VP_LowerDload) view C C' /\
   dead_wf D /\ o1_ctx_shape C /\ o1_run_state_ok vs /\
   o1_src_inv D C vs /\ callee_first names C.ctx_functions /\
-  fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
+  fixed_region_reserved lo C /\ ptr_discipline F lo C vs /\
   C'.ctx_entry = SOME name /\ lookup_function name C'.ctx_functions = SOME g /\
   fn_entry_label g = SOME lbl /\
   enters_block g
@@ -230,8 +230,8 @@ Theorem dload_actual_joint_entry:
     fn_entry_label f = SOME lbl /\
     enters_block f
       (vs with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>) s /\
-    frame_reachable vs C [] [] FEMPTY entry_taint f i s /\
-    frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    frame_reachable F vs C [] [] FEMPTY entry_taint f i s /\
+    frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
       vs C [] [] FEMPTY entry_taint f i s /\
     ir_supply_covers_fn q f /\ lower_dload_function_supply q f = (g,q') /\
     dload_control_match q f g s t i emitted 0 /\ j = HD emitted /\
@@ -253,7 +253,7 @@ Theorem dload_actual_joint_entry_tracked_static:
   ctx_pass_stage rpolicy (CFP_Simple VP_LowerDload) view C C' /\
   dead_wf D /\ o1_ctx_shape C /\ (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs) /\
   o1_src_inv D C vs /\ callee_first names C.ctx_functions /\
-  fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
+  fixed_region_reserved lo C /\ ptr_discipline F lo C vs /\
   C'.ctx_entry = SOME name /\ lookup_function name C'.ctx_functions = SOME g /\
   fn_entry_label g = SOME lbl /\
   enters_block g
@@ -261,8 +261,8 @@ Theorem dload_actual_joint_entry_tracked_static:
   active_inst g j t ==>
   ?f q q' i emitted s k.
     C.ctx_entry = SOME name /\ lookup_function name C.ctx_functions = SOME f /\
-    frame_reachable vs C [] [] FEMPTY entry_taint f i s /\
-    frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    frame_reachable F vs C [] [] FEMPTY entry_taint f i s /\
+    frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
       vs C [] [] FEMPTY entry_taint f i s /\
     ir_supply_covers_fn q f /\ lower_dload_function_supply q f = (g,q') /\
     dload_control_match q f g s t i emitted 0 /\ j = HD emitted /\

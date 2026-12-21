@@ -42,9 +42,9 @@ val RegisterAddressAddMode = ``\checked.
  prepared.vs_code = initial.vs_code /\ prepared.vs_outcomes = initial.vs_outcomes /\
  prepared.vs_tx_ctx = initial.vs_tx_ctx /\ prepared.vs_block_ctx = initial.vs_block_ctx /\
  prepared.vs_gas_readings = initial.vs_gas_readings /\
- ((!fuel. ptr_safe_run D lo fuel ctx func PG H qt prepared) ==>
-   !fuel. ptr_safe_run D lo fuel ctx func PG G tn initial) /\
- (checked ==> !D explicit. gas_origin_ptr_path (D, lo, explicit, ctx, func, PG) (initial, G, tn) [] (OK prepared, H, qt)) /\
+ ((!fuel. ptr_safe_run F D lo fuel ctx func PG H qt prepared) ==>
+   !fuel. ptr_safe_run F D lo fuel ctx func PG G tn initial) /\
+ (checked ==> !D explicit. gas_origin_ptr_path F (D, lo, explicit, ctx, func, PG) (initial, G, tn) [] (OK prepared, H, qt)) /\
  (checked ==> gas_path_mem ctx func initial 0 (OK prepared) /\ alloca_history func prepared)``;
 
 Theorem prefix_entry_register_address_add_actual_mode:
@@ -59,12 +59,12 @@ Proof
       OK (update_var (STRING #"%" (toString st.cs_next_var)) (u+v) initial)` by
       (irule slotCopyExecutionTheory.slot_copy_step_add >> simp[]) >>
     simp[run_inst_seq_def]) >>
- `!D' explicit. gas_origin_ptr_path (D', lo, explicit, ctx, func, PG) (initial, G, tn) []
+ `!D' explicit. gas_origin_ptr_path F (D', lo, explicit, ctx, func, PG) (initial, G, tn) []
     (OK ((update_var (STRING #"%" (toString st.cs_next_var)) (u+v) initial) with vs_inst_idx := LENGTH middle.cs_current_insts),
      set_prov G [STRING #"%" (toString st.cs_next_var)] (first_prov G [a;b]),
      tn with t_var := tn.t_var |+ (STRING #"%" (toString st.cs_next_var),{}))` by
    (rpt gen_tac >> drule emitted_insts_emit_op >> strip_tac >>
-    `ghost_step 0 ctx PG G tn (mk_inst st.cs_next_id ADD [a;b] [STRING #"%" (toString st.cs_next_var)]) initial =
+    `ghost_step F 0 ctx PG G tn (mk_inst st.cs_next_id ADD [a;b] [STRING #"%" (toString st.cs_next_var)]) initial =
        (set_prov G [STRING #"%" (toString st.cs_next_var)] (first_prov G [a;b]),
         tn with t_var := tn.t_var |+ (STRING #"%" (toString st.cs_next_var),{}))` by
       (`step_taint (mk_inst st.cs_next_id ADD [a;b] [STRING #"%" (toString st.cs_next_var)]) initial
@@ -127,9 +127,9 @@ val RegisterAddressDloadMode = ``\checked.
  prepared.vs_code = initial.vs_code /\ prepared.vs_outcomes = initial.vs_outcomes /\
  prepared.vs_tx_ctx = initial.vs_tx_ctx /\ prepared.vs_block_ctx = initial.vs_block_ctx /\
  prepared.vs_gas_readings = initial.vs_gas_readings /\
- ((!fuel. ptr_safe_run D lo fuel ctx func PG H qt prepared) ==>
-   !fuel. ptr_safe_run D lo fuel ctx func PG G tn initial) /\
- (checked ==> !D explicit. gas_origin_ptr_path (D, lo, explicit, ctx, func, PG) (initial, G, tn) [] (OK prepared, H, qt)) /\
+ ((!fuel. ptr_safe_run F D lo fuel ctx func PG H qt prepared) ==>
+   !fuel. ptr_safe_run F D lo fuel ctx func PG G tn initial) /\
+ (checked ==> !D explicit. gas_origin_ptr_path F (D, lo, explicit, ctx, func, PG) (initial, G, tn) [] (OK prepared, H, qt)) /\
  (checked ==> gas_path_mem ctx func initial 0 (OK prepared) /\ alloca_history func prepared)``;
 
 Theorem prefix_entry_register_address_dload_actual_mode:
@@ -145,7 +145,7 @@ Proof
     OK (update_var (STRING #"%" (toString st.cs_next_var))
       (abi_decode_load DLOAD a initial) initial)` by
    (drule emitted_insts_emit_op >> strip_tac >> simp[run_inst_seq_def]) >>
- `checked ==> !D' explicit. gas_origin_ptr_path (D', lo, explicit, ctx, func, PG) (initial, G, tn) []
+ `checked ==> !D' explicit. gas_origin_ptr_path F (D', lo, explicit, ctx, func, PG) (initial, G, tn) []
     (OK ((update_var (STRING #"%" (toString st.cs_next_var)) (abi_decode_load DLOAD a initial) initial)
            with vs_inst_idx := LENGTH middle.cs_current_insts),
      DRESTRICT G (COMPL {STRING #"%" (toString st.cs_next_var)}),
@@ -219,9 +219,9 @@ val RegisterAddressDynamicMode = ``\checked.
  prepared.vs_code = initial.vs_code /\ prepared.vs_outcomes = initial.vs_outcomes /\
  prepared.vs_tx_ctx = initial.vs_tx_ctx /\ prepared.vs_block_ctx = initial.vs_block_ctx /\
  prepared.vs_gas_readings = initial.vs_gas_readings /\
- ((!fuel. ptr_safe_run D lo fuel ctx func PG H qt prepared) ==>
-   !fuel. ptr_safe_run D lo fuel ctx func PG G tn initial) /\
- (checked ==> !D explicit. gas_origin_ptr_path (D, lo, explicit, ctx, func, PG) (initial, G, tn) [] (OK prepared, H, qt)) /\
+ ((!fuel. ptr_safe_run F D lo fuel ctx func PG H qt prepared) ==>
+   !fuel. ptr_safe_run F D lo fuel ctx func PG G tn initial) /\
+ (checked ==> !D explicit. gas_origin_ptr_path F (D, lo, explicit, ctx, func, PG) (initial, G, tn) [] (OK prepared, H, qt)) /\
  (checked ==> gas_path_mem ctx func initial 0 (OK prepared) /\ alloca_history func prepared)``;
 
 Theorem prefix_entry_register_address_dynamic_actual_mode:
@@ -277,9 +277,9 @@ Proof
  conj_tac >- (rpt strip_tac >> fs[op_taint_def]) >>
  conj_tac >- metis_tac[abi_decode_sim_trans] >>
  conj_tac >- (
-    qpat_x_assum `checked ==> !D explicit. gas_origin_ptr_path _ (initial,_,_) _ _` mp_tac >>
-    qpat_x_assum `checked ==> !D explicit. gas_origin_ptr_path _ (p1,_,_) _ _` mp_tac >>
-    qpat_x_assum `checked ==> !D explicit. gas_origin_ptr_path _ (p2,_,_) _ _` mp_tac >>
+    qpat_x_assum `checked ==> !D explicit. gas_origin_ptr_path F _ (initial,_,_) _ _` mp_tac >>
+    qpat_x_assum `checked ==> !D explicit. gas_origin_ptr_path F _ (p1,_,_) _ _` mp_tac >>
+    qpat_x_assum `checked ==> !D explicit. gas_origin_ptr_path F _ (p2,_,_) _ _` mp_tac >>
     rpt (pop_assum kall_tac) >> metis_tac[gas_origin_ptr_path_trans]) >>
  strip_tac >>
  `gas_path_mem ctx func initial 0 (OK p2)` by
@@ -335,9 +335,9 @@ Theorem prefix_entry_register_singleton_address_paired_mode:
  prepared.vs_code = initial.vs_code /\ prepared.vs_outcomes = initial.vs_outcomes /\
  prepared.vs_tx_ctx = initial.vs_tx_ctx /\ prepared.vs_block_ctx = initial.vs_block_ctx /\
  prepared.vs_gas_readings = initial.vs_gas_readings /\
- ((!fuel. ptr_safe_run D lo fuel ctx func PG H qt prepared) ==>
-   !fuel. ptr_safe_run D lo fuel ctx func PG G tn initial)
- /\ (checked ==> !D explicit. gas_origin_ptr_path (D, lo, explicit, ctx, func, PG) (initial, G, tn) [] (OK prepared, H, qt))
+ ((!fuel. ptr_safe_run F D lo fuel ctx func PG H qt prepared) ==>
+   !fuel. ptr_safe_run F D lo fuel ctx func PG G tn initial)
+ /\ (checked ==> !D explicit. gas_origin_ptr_path F (D, lo, explicit, ctx, func, PG) (initial, G, tn) [] (OK prepared, H, qt))
  /\ (checked ==> gas_path_mem ctx func initial 0 (OK prepared) /\ alloca_history func prepared)
 Proof
  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
@@ -426,9 +426,9 @@ Theorem prefix_entry_register_canonical_address_paired_mode:
  prepared.vs_code = initial.vs_code /\ prepared.vs_outcomes = initial.vs_outcomes /\
  prepared.vs_tx_ctx = initial.vs_tx_ctx /\ prepared.vs_block_ctx = initial.vs_block_ctx /\
  prepared.vs_gas_readings = initial.vs_gas_readings /\
- ((!fuel. ptr_safe_run D lo fuel ctx func PG H qt prepared) ==>
-   !fuel. ptr_safe_run D lo fuel ctx func PG G tn initial)
- /\ (checked ==> !D explicit. gas_origin_ptr_path (D, lo, explicit, ctx, func, PG) (initial, G, tn) [] (OK prepared, H, qt))
+ ((!fuel. ptr_safe_run F D lo fuel ctx func PG H qt prepared) ==>
+   !fuel. ptr_safe_run F D lo fuel ctx func PG G tn initial)
+ /\ (checked ==> !D explicit. gas_origin_ptr_path F (D, lo, explicit, ctx, func, PG) (initial, G, tn) [] (OK prepared, H, qt))
  /\ (checked ==> gas_path_mem ctx func initial 0 (OK prepared) /\
       alloca_history func prepared /\
       sb + LENGTH (enc (vyper_to_abi_type env ty) (EL i avs)) <= LENGTH prepared.vs_data_section)

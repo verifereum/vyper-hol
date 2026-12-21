@@ -98,7 +98,7 @@ Resume structlit_vv_sim_prefix[code_cut]:
     (rpt strip_tac >> drule_all bodyFullIfExpReachTheory.body_inv_no_phi >> simp[]) >>
   `!fn inst s. frag_reachable ctx func t fn inst s ==> dalloca_fmp_headroom inst s` by
     (rpt strip_tac >>
-     qpat_assum `!D. gas_origin_ptr_path _ (s0,G0,tn0) [] (OK t,G,tn)`
+     qpat_assum `!D. gas_origin_ptr_path F _ (s0,G0,tn0) [] (OK t,G,tn)`
        (qspec_then `DF (storage_trace_horizon es.storage_trace)` assume_tac) >>
      drule_all bodyFullIfExpReachTheory.gas_origin_ptr_path_dalloca_fmp_headroom >> simp[]) >>
   `cx_tops cx = tops` by metis_tac[body_inv_main_code] >>

@@ -16,7 +16,7 @@ Theorem gas_origin_ptr_focus_certificate:
     (!fn. MEM fn ctx.ctx_functions ==>
       ALL_DISTINCT (fn_labels fn) /\
       !bb. MEM bb fn.fn_blocks ==> phi_prefix_length bb.bb_instructions = 0) /\
-    gas_origin_ptr_focus (D,lo,explicit,ctx,root.bp_fn,root.bp_params)
+    gas_origin_ptr_focus F (D,lo,explicit,ctx,root.bp_fn,root.bp_params)
       (root.bp_state,root.bp_prov,root.bp_taint) marks
       (leaf,leaf_pg,leaf_g,leaf_tn,finish) /\
     active_inst leaf following finish ==>
@@ -58,7 +58,7 @@ Theorem lower_vyper_runtime_unit_focus_certificate:
   !tops rpolicy unit D explicit fn vs marks leaf leaf_pg leaf_g leaf_tn finish following.
     lower_vyper_runtime_unit tops rpolicy = SOME unit /\ supported_program tops /\
     lookup_function "__entry" unit.cu_context.ctx_functions = SOME fn /\
-    gas_origin_ptr_focus (D,0,explicit,unit.cu_context,fn,[])
+    gas_origin_ptr_focus F (D,0,explicit,unit.cu_context,fn,[])
       ((vs with <| vs_prev_bb := NONE; vs_current_bb := "__entry";
                    vs_inst_idx := 0 |>),FEMPTY,entry_taint)
       marks (leaf,leaf_pg,leaf_g,leaf_tn,finish) /\
@@ -87,7 +87,7 @@ Proof
 QED
 
 Theorem gas_origin_ptr_exit_start[local]:
-  gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) marks (r,G',tn') /\
+  gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) marks (r,G',tn') /\
   exit_result r ==>
   ~s.vs_halted /\ ?first. active_inst fn first s
 Proof
@@ -104,7 +104,7 @@ QED
 (* Transport an already recorded prefix up to the actual terminal leaf. *)
 Theorem gas_origin_ptr_exit_history[local]:
   !cx st marks out.
-    gas_origin_ptr_path cx st marks out ==>
+    gas_origin_ptr_path F cx st marks out ==>
     !D lo explicit ctx func PG s G tn r G' tn' root h prefix p.
       cx = (D,lo,explicit,ctx,func,PG) /\ st = (s,G,tn) /\
       out = (r,G',tn') /\ exit_result r /\
@@ -130,7 +130,7 @@ Proof
 QED
 
 Resume gas_origin_ptr_exit_history[next]:
-  rename1 `gas_origin_ptr_path (D,lo,explicit,ctx,p.bp_fn,p.bp_params)
+  rename1 `gas_origin_ptr_path F (D,lo,explicit,ctx,p.bp_fn,p.bp_params)
     (mid,G1,tn1) right (r,G',tn')` >>
   `?following. active_inst p.bp_fn following mid` by
     (drule_all (SRULE [exit_result_def] gas_origin_ptr_exit_start) >> simp[]) >>
@@ -210,7 +210,7 @@ Theorem gas_origin_ptr_ok_certificate:
     (!fn. MEM fn ctx.ctx_functions ==>
       ALL_DISTINCT (fn_labels fn) /\
       !bb. MEM bb fn.fn_blocks ==> phi_prefix_length bb.bb_instructions = 0) /\
-    gas_origin_ptr_path (D,lo,explicit,ctx,root.bp_fn,root.bp_params)
+    gas_origin_ptr_path F (D,lo,explicit,ctx,root.bp_fn,root.bp_params)
       (root.bp_state,root.bp_prov,root.bp_taint) marks (OK end_state,G',tn') /\
     active_inst root.bp_fn following end_state ==>
     ?history. lower_budget_certificate (D,lo,explicit,ctx) root history marks
@@ -233,7 +233,7 @@ Theorem gas_origin_ptr_exit_certificate:
     (!fn. MEM fn ctx.ctx_functions ==>
       ALL_DISTINCT (fn_labels fn) /\
       !bb. MEM bb fn.fn_blocks ==> phi_prefix_length bb.bb_instructions = 0) /\
-    gas_origin_ptr_path (D,lo,explicit,ctx,root.bp_fn,root.bp_params)
+    gas_origin_ptr_path F (D,lo,explicit,ctx,root.bp_fn,root.bp_params)
       (root.bp_state,root.bp_prov,root.bp_taint) marks (r,G',tn') /\
     exit_result r ==>
     ?history. lower_budget_certificate (D,lo,explicit,ctx) root history marks
@@ -254,7 +254,7 @@ Theorem lower_vyper_runtime_unit_exit_certificate:
   !tops rpolicy unit D explicit fn vs marks r G' tn'.
     lower_vyper_runtime_unit tops rpolicy = SOME unit /\ supported_program tops /\
     lookup_function "__entry" unit.cu_context.ctx_functions = SOME fn /\
-    gas_origin_ptr_path (D,0,explicit,unit.cu_context,fn,[])
+    gas_origin_ptr_path F (D,0,explicit,unit.cu_context,fn,[])
       ((vs with <| vs_prev_bb := NONE; vs_current_bb := "__entry";
                    vs_inst_idx := 0 |>),FEMPTY,entry_taint) marks (r,G',tn') /\
     exit_result r ==>

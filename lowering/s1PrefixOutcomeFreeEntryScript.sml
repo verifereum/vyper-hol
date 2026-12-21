@@ -14,12 +14,12 @@ Theorem outcome_free_entry_prefix_cert:
   (marks = [] \/
    ?fn (H : (bool # bytes32 # type_value) list # num list).
      venomInst$lookup_function "__entry" unit.cu_context.ctx_functions = SOME fn /\
-     ((?r G tn. gas_origin_ptr_path
+     ((?r G tn. gas_origin_ptr_path F
         (cx_dead H (initial_evaluation_context am.sources am.layouts tx NONE),
          0,gas_explicit_sites unit.cu_context shadow_ctx,unit.cu_context,fn,[])
         (vs with <|vs_prev_bb := NONE; vs_current_bb := "__entry"; vs_inst_idx := 0|>,
          FEMPTY,entry_taint) marks (r,G,tn)) \/
-      (?leaf leaf_pg leaf_g leaf_tn finish. gas_origin_ptr_focus
+      (?leaf leaf_pg leaf_g leaf_tn finish. gas_origin_ptr_focus F
         (cx_dead H (initial_evaluation_context am.sources am.layouts tx NONE),
          0,gas_explicit_sites unit.cu_context shadow_ctx,unit.cu_context,fn,[])
         (vs with <|vs_prev_bb := NONE; vs_current_bb := "__entry"; vs_inst_idx := 0|>,

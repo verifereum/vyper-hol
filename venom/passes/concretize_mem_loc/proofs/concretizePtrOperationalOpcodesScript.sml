@@ -7,7 +7,7 @@ Ancestors
   passSharedProps passSimulationDefs o1PassContract ptrDiscipline venomInst venomExecSemantics list
 
 Theorem ptr_discipline_no_dret:
-  ptr_discipline lo ctx vs /\ MEM fn ctx.ctx_functions /\
+  ptr_discipline F lo ctx vs /\ MEM fn ctx.ctx_functions /\
   MEM inst (fn_insts fn) ==> inst.inst_opcode <> DRET
 Proof
   simp[ptr_discipline_def, EVERY_MEM] >> rpt strip_tac >>
@@ -18,7 +18,7 @@ QED
 
 Theorem ptr_stage_no_dret:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc) view C C' /\
-  ptr_discipline lo C vs ==>
+  ptr_discipline F lo C vs ==>
   EVERY (\fn. EVERY (\inst. inst.inst_opcode <> DRET) (fn_insts fn))
     C'.ctx_functions
 Proof
@@ -76,7 +76,7 @@ QED
 
 Theorem ptr_stage_observation_no_dret:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc) view C C' /\
-  ptr_discipline lo C vs /\
+  ptr_discipline F lo C vs /\
   (ptr_observation_reachable vs C a \/ ptr_observation_reachable vs C' a) ==>
   a.po_inst.inst_opcode <> DRET
 Proof

@@ -49,7 +49,7 @@ Definition for_captured_storage_live_def:
     stmt_state_rel H ctx func c0 cx ee s /\ storage_well_formed_on cx ee (FST H) /\
     ghost_inv_at (DF H) lo d c0 cx ee G tn s /\
     return_buf_frame d c0 sa0 s /\ ret_pc_ok c0 sa0 s /\ return_buf_sep d c0 ee s /\
-    (k <> 0 ==> body_stmts_full_ok_mods c0.ce_modules exps cx loop_body) /\
+    (k <> 0 ==> body_stmts_full_ok_mods F c0.ce_modules exps cx loop_body) /\
     alloca_history func s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
     s0.vs_alloca_next <= s.vs_alloca_next /\
     (!x w. not_fresh_at sa0 x /\ lookup_var x s0 = SOME w ==>

@@ -28,9 +28,9 @@ Theorem grouped_canonical_registration_finish:
   selected_registration_resources ctx fn site 0 reg u /\
   default_registration_resources ctx fn site 0 reg u (tn with t_mem := {}) /\
   unit_alloca_budget ctx < dimword (:256) /\
-  (!D explicit. gas_origin_ptr_path (D,0,explicit,ctx,fn,[])
+  (!D explicit. gas_origin_ptr_path F (D,0,explicit,ctx,fn,[])
     (s,FEMPTY,entry_taint) [] (OK u,G,tn)) /\
-  (!D explicit. gas_origin_ptr_path (D,0,explicit,ctx,fn,[])
+  (!D explicit. gas_origin_ptr_path F (D,0,explicit,ctx,fn,[])
     (u,G,tn) [] (OK t,J,tz)) /\
   t.vs_data_section = u.vs_data_section /\
   ((!inst w b n. MEM inst (fn_insts fn) /\ inst.inst_opcode = ALLOCA /\
@@ -66,7 +66,7 @@ Theorem grouped_canonical_registration_finish:
     at_point sa t /\ fresh_vars_wrt sa t /\ return_buf_frame NONE cf sa t /\
     (!H:(bool # bytes32 # type_value) list # num list.
       stmt_state_rel H ctx fn cf cx es t /\ ghost_inv_at (cx_dead H cx) 0 NONE cf cx es J tz t) /\
-    !D explicit. gas_origin_ptr_path (D,0,explicit,ctx,fn,[])
+    !D explicit. gas_origin_ptr_path F (D,0,explicit,ctx,fn,[])
       (s,FEMPTY,entry_taint) [] (OK t,J,tz)
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
@@ -105,7 +105,7 @@ Resume grouped_canonical_registration_finish[entry_state]:
     (fs[selected_registration_resources_def] >> metis_tac[]) >>
   `t.vs_alloca_next < dimword (:256)` by
     drule_all_then ACCEPT_TAC alloca_frontier_inv_bound >>
-  `gas_origin_ptr_path (cx_dead ([],[]) cx,0,K F,ctx,fn,[]) (u,G,tn) [] (OK t,J,tz)` by simp[] >>
+  `gas_origin_ptr_path F (cx_dead ([],[]) cx,0,K F,ctx,fn,[]) (u,G,tn) [] (OK t,J,tz)` by simp[] >>
   `t.vs_code = u.vs_code` by
     (drule gas_origin_ptr_path_projections >> strip_tac >>
      drule gas_origin_path_erase >>
@@ -130,7 +130,7 @@ Resume grouped_canonical_registration_finish[body_inputs]:
     (qx_gen_tac `H` >> conj_tac
      >- metis_tac[grouped_default_empty_mask_state] >>
      irule grouped_registered_owners_ghost >> simp[] >> metis_tac[]) >>
-  `!D explicit. gas_origin_ptr_path (D,0,explicit,ctx,fn,[])
+  `!D explicit. gas_origin_ptr_path F (D,0,explicit,ctx,fn,[])
       (s,FEMPTY,entry_taint) [] (OK t,J,tz)` by
     metis_tac[gas_origin_ptr_path_append, APPEND_NIL] >>
   qexists_tac `ev with scopes := [envb]` >>

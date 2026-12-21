@@ -26,12 +26,12 @@ Ancestors
    the eom fmp_stage_ctx names. *)
 Theorem fmp_stage_frame_facts:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s ==>
+  frame_reachable F vs C stk PG G tn fn inst s /\ active_inst fn inst s ==>
   MEM fn C.ctx_functions /\ MEM inst (fn_insts fn) /\
   o1_fn_shape C fn /\ ssa_form fn /\ make_ssa_input_ok fn /\
   fn.fn_fmp_signature = NONE /\ pre_fmp_syntax_ok fn /\
   EVERY (\i. i.inst_opcode <> ALLOCA) (fn_insts fn) /\
-  ((frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  ((frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
       vs C stk PG G tn fn inst s /\ ~decode_stop G tn fn s) ==>
    access_ok eom G fn inst s /\ taint_ok fn tn inst s) /\
   ?P. EVERY (fn_static_ptr_ok P) C.ctx_functions
@@ -48,7 +48,7 @@ QED
 
 Theorem frame_reachable_entry_frame:
   !vs C stk PG G tn fn inst s.
-  frame_reachable vs C stk PG G tn fn inst s ==>
+  frame_reachable F vs C stk PG G tn fn inst s ==>
   ?name. C.ctx_entry = SOME name /\
     lookup_function name C.ctx_functions =
       SOME (if stk = [] then fn else (LAST stk).cf_fn)
@@ -59,7 +59,7 @@ QED
 
 Theorem fmp_static_frame_access_ceiling:
   o1_static_inv D C vs /\ max_live_eom C = SOME eom /\
-  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
     vs C stk PG G tn fn inst s /\
   (!seed. floor = SOME seed /\ seed < eom ==>
     ?ending. FLOOKUP (if stk = [] then fn else (LAST stk).cf_fn).fn_bb_eom
@@ -83,7 +83,7 @@ QED
 
 Theorem fmp_stage_frame_access_ceiling:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
     vs C stk PG G tn fn inst s /\
   fmp_locked_floor C' fmp0 raw0 fn s lo stk ts floor ==>
   decode_stop G tn fn s \/
@@ -103,7 +103,7 @@ QED
 
 Theorem fmp_stage_frame_point_rel:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
     vs C stk PG G tn fn inst s /\
   ~decode_stop G tn fn s /\
   fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts ==>
@@ -137,7 +137,7 @@ QED
 
 Theorem frame_reachable_static_prov_support[local]:
   !vs C stk PG G tn fn inst s.
-  frame_reachable vs C stk PG G tn fn inst s ==>
+  frame_reachable F vs C stk PG G tn fn inst s ==>
   !P. EVERY (fn_static_ptr_ok P) C.ctx_functions ==>
   MEM fn C.ctx_functions /\ FDOM G SUBSET fn_pv P fn /\
   (!k site. k < LENGTH PG /\ EL k PG = SOME site ==> k IN P fn.fn_name) /\
@@ -180,7 +180,7 @@ QED
    uses. *)
 Theorem fmp_stage_prov_support:
   !vs C stk PG G tn fn inst s.
-  frame_reachable vs C stk PG G tn fn inst s ==>
+  frame_reachable F vs C stk PG G tn fn inst s ==>
   !P. EVERY (fn_static_ptr_ok P) C.ctx_functions ==>
   FDOM G SUBSET fn_pv P fn /\
   (!k site. k < LENGTH PG /\ EL k PG = SOME site ==> k IN P fn.fn_name) /\
@@ -308,7 +308,7 @@ QED
 
 Theorem fmp_stage_operand:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  frame_reachable F vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
   fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
   inst.inst_opcode <> PHI /\ inst.inst_opcode <> SETFMP /\
   MEM op inst.inst_operands /\

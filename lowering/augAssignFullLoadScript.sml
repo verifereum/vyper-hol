@@ -89,7 +89,7 @@ Theorem augassign_load_joint:
       read_place cx p st = (INL cur,st) /\
       place_type_value cx p st = (INL ptv,st) /\
       evaluate_type (get_tenv cx) ty = SOME ptv /\ value_has_type ptv cur /\
-      gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG)
+      gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG)
         (s,G,tn) [] (OK u,G1,tn1) /\
       eval_operand old u = SOME (typed_val_to_w256 ptv cur) /\
       eval_operand (FST r) s = SOME addr /\
@@ -137,7 +137,7 @@ Resume augassign_load_joint[memory]:
      simp_tac bool_ss [target_post_def, place_ptr_rel_def] >> metis_tac[]) >>
   qpat_x_assum `_ \/ ?loc old sc. _` strip_assume_tac >> gvs[] >>
   `?u G1 tn1. !H. valid_horizon cx st0 H st.storage_trace ==>
-    gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK u,G1,tn1) /\
+    gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK u,G1,tn1) /\
     evaluate_type (get_tenv cx) ty = SOME ptv /\ value_has_type ptv cur /\
     eval_operand old u = SOME (typed_val_to_w256 ptv cur) /\
     eval_operand (FST r) u = SOME addr /\
@@ -157,7 +157,7 @@ Resume augassign_load_joint[memory]:
   qx_gen_tac `H` >> disch_tac >>
   qpat_assum `!H. valid_horizon _ _ _ _ ==> target_post _ _ _ _ _ _ _ _ _ _ _ _ _ _ /\ _`
     drule >> strip_tac >>
-  qpat_x_assum `!H. valid_horizon _ _ _ _ ==> gas_origin_ptr_path _ _ _ _ /\ _`
+  qpat_x_assum `!H. valid_horizon _ _ _ _ ==> gas_origin_ptr_path F _ _ _ _ /\ _`
     drule >> strip_tac >>
   `MLOAD <> ALLOCA` by simp[] >>
   drule_all augassign_load_rhs_frame >> strip_tac >> gvs[]
@@ -187,7 +187,7 @@ Resume augassign_load_joint[storage]:
         evaluate_type (get_tenv cx) ty = SOME tv /\ value_has_type tv cur /\
         w = typed_val_to_w256 tv cur /\
         eval_operand old u = SOME (typed_val_to_w256 tv cur)) /\
-      gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG)
+      gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG)
         (s,G,tn) [] (OK u,G1,tn1) /\
       eval_operand (FST r) u = SOME slot /\
       op_taint tn1 old = {} /\ op_prov G1 old = NONE /\

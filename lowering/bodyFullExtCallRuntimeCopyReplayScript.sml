@@ -41,11 +41,11 @@ Theorem extcall_saved_runtime_copy_replay_pure_lo_frame:
       mem_bytes_at off len z.vs_memory = mem_bytes_at off len t.vs_memory) /\
      (!j. j < lo /\ j IN tn'.t_mem ==> j IN tn.t_mem)) /\
     pure_frame ce fn ee su t z /\
-    gas_origin_ptr_path
+    gas_origin_ptr_path F
       (<| d_stor := K (K {}); d_trans := K (K {}); d_imm := K {}; d_ret := K {} |>,
        lo,explicit,ctx,fn,PG) (t,G,tn) [] (OK z,G',tn') /\
     (!H. valid_horizon cx st0 H ee.storage_trace ==>
-      gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG) (t,G,tn) [] (OK z,G',tn') /\
+      gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG) (t,G,tn) [] (OK z,G',tn') /\
       stmt_state_rel H ctx fn ce cx ee z /\ storage_well_formed_on cx ee (FST H) /\
       ghost_inv_at (DF H) lo d ce cx ee G' tn' z) /\
     expr_val_rel cx (expr_type e) v src z /\ ptr_val_ok cx (expr_type e) v src G' tn' z /\
@@ -245,7 +245,7 @@ Resume extcall_saved_runtime_copy_replay_pure_lo_frame[value]:
   >- (gen_tac >> disch_tac >>
       qpat_assum `!H. valid_horizon _ _ H _ ==> expr_post H _ _ _ _ _ _ _ _ _ _ _ _ z`
         (qspec_then `H` (drule_then assume_tac)) >>
-      `gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG) (t,G,tn) [] (OK q,HG,tf)` by
+      `gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG) (t,G,tn) [] (OK q,HG,tf)` by
         (irule gas_origin_ptr_path_from_no_dead >> first_assum ACCEPT_TAC) >>
       fs[Abbr `q`,expr_post_def,stmt_state_rel_inst_idx]) >>
   gvs[Abbr `q`,eval_operand_def,lookup_var_def]

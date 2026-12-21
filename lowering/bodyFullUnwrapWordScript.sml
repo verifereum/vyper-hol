@@ -218,7 +218,7 @@ Theorem unwrap_memory_word_origin_ptr_lo_frame:
      (!i. i < lo /\ i IN tn'.t_mem ==> i IN tn.t_mem)) /\
     read_result cx tv ee = (INL v, ee) /\
     (!H. valid_horizon cx st0 H ee.storage_trace ==>
-       gas_origin_ptr_path (DF H, lo, explicit, ctx, func, PG)
+       gas_origin_ptr_path F (DF H, lo, explicit, ctx, func, PG)
          (s, G, tn) [] (OK z, G', tn') /\
        expr_post H ctx func cenv cx e es sa sc s0 ee v op z /\
        ghost_inv_at (DF H) lo d cenv cx ee G' tn' z) /\
@@ -273,7 +273,7 @@ Proof
   qspecl_then [`not_fresh_at sb`, `u`, `out`, `sb.cs_next_id`, `func`, `src`, D0_Q]
     mp_tac (Q.GENL [`P`, `t`, `out`, `id`, `fn`, `p`, `D`] ctor_mload_segment) >>
   impl_tac >- (simp[] >> metis_tac[]) >> strip_tac >>
-  `inst_seq_ptr ^(Parse.Term D0_Q) lo ctx func PG G tn [inst] s Gf tnf` by
+  `inst_seq_ptr F ^(Parse.Term D0_Q) lo ctx func PG G tn [inst] s Gf tnf` by
     (first_x_assum (qspec_then `s.vs_inst_idx` mp_tac) >>
      `s with vs_inst_idx := s.vs_inst_idx = s` by
        simp[venom_state_component_equality] >>
@@ -289,7 +289,7 @@ Proof
   `run_inst_seq_mem_ok [inst] s` by
     metis_tac[body_word_load_prefix_mem_ok] >>
   qspecl_then [`[inst]`, `sb`, `sc`, `s`, `u`, `G`, `tn`, `Gf`, `tnf`]
-    mp_tac (Q.INST [`D` |-> D0_Q] emitted_origin_ptr_path) >>
+    mp_tac (Q.INST [`D` |-> D0_Q, `retaint` |-> `F`] emitted_origin_ptr_path) >>
   impl_tac
   >- (simp[Abbr `inst`, mk_inst_def, is_terminator_def] >>
       rpt strip_tac >> Cases_on `pre` >>
@@ -303,7 +303,7 @@ Proof
     metis_tac[body_word_load_history] >>
   `ghost_sites_placed ctx G s ==> ghost_sites_placed ctx Gf u` by
     (strip_tac >>
-     qpat_assum `inst_seq_ptr _ lo ctx func PG G tn _ s Gf tnf`
+     qpat_assum `inst_seq_ptr F _ lo ctx func PG G tn _ s Gf tnf`
        (mp_tac o MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO]
          inst_seq_ptr_ghost_sites_placed)) >> simp[] >>
      simp[Abbr `inst`, mk_inst_def, is_terminator_def]) >>
@@ -413,7 +413,7 @@ Theorem unwrap_slot_word_origin_ptr_lo_frame:
      (!i. i < lo /\ i IN tn'.t_mem ==> i IN tn.t_mem)) /\
     read_result cx tv ee = (INL v, ee) /\
     (!H. valid_horizon cx st0 H ee.storage_trace ==>
-       gas_origin_ptr_path (DF H, lo, explicit, ctx, func, PG)
+       gas_origin_ptr_path F (DF H, lo, explicit, ctx, func, PG)
          (s, G, tn) [] (OK z, G', tn') /\
        expr_post H ctx func cenv cx e es sa sc s0 ee v op z /\
        ghost_inv_at (DF H) lo d cenv cx ee G' tn' z) /\
@@ -476,7 +476,7 @@ Proof
      qmatch_goalsub_abbrev_tac `run_inst_seq [i0] s` >>
      simp[run_inst_seq_def] >> Cases_on `step_inst_base i0 s` >> simp[]) >>
   `Gf = step_prov PG G inst u /\ tnf = step_taint inst s u tn` by
-    (qpat_x_assum `inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _` mp_tac >>
+    (qpat_x_assum `inst_seq_ptr F _ _ _ _ _ _ _ _ _ _ _` mp_tac >>
      simp[inst_seq_ptr_def, Abbr `inst`]) >>
   `slot_copy_word (if tr then TLOAD else SLOAD) s a =
      if tr then tload a s else sload a s` by
@@ -486,7 +486,7 @@ Proof
      >- (irule below_frontier_no_ranges >> Cases_on `tr` >> simp[mk_inst_def])
      >> Cases_on `tr` >> simp[inst_dload_in_section_def, mk_inst_def]) >>
   qspecl_then [`[inst]`, `sb`, `sc`, `s`, `u`, `G`, `tn`, `Gf`, `tnf`]
-    mp_tac (Q.INST [`D` |-> D0_Q] emitted_origin_ptr_path) >>
+    mp_tac (Q.INST [`D` |-> D0_Q, `retaint` |-> `F`] emitted_origin_ptr_path) >>
   impl_tac
   >- (simp[Abbr `inst`, mk_inst_def] >> Cases_on `tr` >>
       simp[is_terminator_def] >> rpt strip_tac >> Cases_on `pre` >>
@@ -503,7 +503,7 @@ Proof
      simp[is_terminator_def]) >>
   `ghost_sites_placed ctx G s ==> ghost_sites_placed ctx Gf u` by
     (strip_tac >>
-     qpat_assum `inst_seq_ptr _ lo ctx func PG G tn _ s Gf tnf`
+     qpat_assum `inst_seq_ptr F _ lo ctx func PG G tn _ s Gf tnf`
        (mp_tac o MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO]
          inst_seq_ptr_ghost_sites_placed)) >> simp[] >>
      Cases_on `tr` >> simp[Abbr `inst`, mk_inst_def, is_terminator_def]) >>
@@ -611,7 +611,7 @@ Theorem unwrap_code_word_origin_ptr_lo_frame:
      (!i. i < lo /\ i IN tn'.t_mem ==> i IN tn.t_mem)) /\
     read_result cx tv ee = (INL v, ee) /\
     (!H. valid_horizon cx st0 H ee.storage_trace ==>
-       gas_origin_ptr_path (DF H, lo, explicit, ctx, func, PG)
+       gas_origin_ptr_path F (DF H, lo, explicit, ctx, func, PG)
          (s, G, tn) [] (OK z, G', tn') /\
        expr_post H ctx func cenv cx e es sa sc s0 ee v op z /\
        ghost_inv_at (DF H) lo d cenv cx ee G' tn' z) /\
@@ -744,7 +744,7 @@ Proof
    u.vs_accounts = s.vs_accounts /\ u.vs_transient = s.vs_transient /\
    u.vs_immutables = s.vs_immutables` by
     fs[state_frame_def, venom_state_component_equality] >>
-  `inst_seq_ptr ^(Parse.Term D0_Q) lo ctx func PG G tn (emitted_insts sb sc) s Gf tnf` by
+  `inst_seq_ptr F ^(Parse.Term D0_Q) lo ctx func PG G tn (emitted_insts sb sc) s Gf tnf` by
     (first_x_assum (qspec_then `s.vs_inst_idx` mp_tac) >>
      `s with vs_inst_idx := s.vs_inst_idx = s` by
        simp[venom_state_component_equality] >>
@@ -754,7 +754,8 @@ Proof
   `run_inst_seq_mem_ok (emitted_insts sb sc) s` by
     (first_x_assum irule >> simp[] >> metis_tac[]) >>
   qspecl_then [`emitted_insts sb sc`, `sb`, `sc`, `s`, `u`, `G`, `tn`,
-               `Gf`, `tnf`] mp_tac (Q.INST [`D` |-> D0_Q] emitted_origin_ptr_path) >>
+               `Gf`, `tnf`] mp_tac
+    (Q.INST [`D` |-> D0_Q, `retaint` |-> `F`] emitted_origin_ptr_path) >>
   impl_tac
   >- (fs[] >> rpt strip_tac >> irule dalloca_no_wrap_non_dalloca >>
       qpat_x_assum `EVERY (\i. i.inst_opcode <> DALLOCA) _` mp_tac >>
@@ -777,7 +778,7 @@ Proof
     metis_tac[immutable_holds_iload] >>
   `ghost_sites_placed ctx G s ==> ghost_sites_placed ctx Gf u` by
     (strip_tac >>
-     qpat_assum `inst_seq_ptr _ lo ctx func PG G tn (emitted_insts sb sc) s Gf tnf`
+     qpat_assum `inst_seq_ptr F _ lo ctx func PG G tn (emitted_insts sb sc) s Gf tnf`
        (mp_tac o MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO]
          inst_seq_ptr_ghost_sites_placed)) >> simp[] >>
      first_assum ACCEPT_TAC) >>
@@ -860,7 +861,7 @@ Resume unwrap_code_word_origin_ptr_lo_frame[runtime]:
     mp_tac (Q.GENL [`P`, `t`, `out`, `id`, `fn`, `arg`, `D`]
               code_copy_load_segment) >>
   impl_tac >- (simp[] >> metis_tac[]) >> strip_tac >>
-  `inst_seq_ptr ^(Parse.Term D0_Q) lo ctx func PG G tn [inst] s Gf tnf` by
+  `inst_seq_ptr F ^(Parse.Term D0_Q) lo ctx func PG G tn [inst] s Gf tnf` by
     (first_x_assum (qspec_then `s.vs_inst_idx` mp_tac) >>
      `s with vs_inst_idx := s.vs_inst_idx = s` by
        simp[venom_state_component_equality] >>
@@ -873,7 +874,7 @@ Resume unwrap_code_word_origin_ptr_lo_frame[runtime]:
      >- (irule below_frontier_no_ranges >> simp[mk_inst_def])
      >> simp[inst_dload_in_section_def, mk_inst_def]) >>
   qspecl_then [`[inst]`, `sb`, `sc`, `s`, `u`, `G`, `tn`, `Gf`, `tnf`]
-    mp_tac (Q.INST [`D` |-> D0_Q] emitted_origin_ptr_path) >>
+    mp_tac (Q.INST [`D` |-> D0_Q, `retaint` |-> `F`] emitted_origin_ptr_path) >>
   impl_tac
   >- (simp[Abbr `inst`, mk_inst_def, is_terminator_def] >>
       rpt strip_tac >> Cases_on `pre` >>
@@ -889,7 +890,7 @@ Resume unwrap_code_word_origin_ptr_lo_frame[runtime]:
      simp[Abbr `inst`, mk_inst_def, is_terminator_def]) >>
   `ghost_sites_placed ctx G s ==> ghost_sites_placed ctx Gf u` by
     (strip_tac >>
-     qpat_assum `inst_seq_ptr _ lo ctx func PG G tn _ s Gf tnf`
+     qpat_assum `inst_seq_ptr F _ lo ctx func PG G tn _ s Gf tnf`
        (mp_tac o MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO]
          inst_seq_ptr_ghost_sites_placed)) >> simp[] >>
      simp[Abbr `inst`, mk_inst_def, is_terminator_def]) >>
@@ -1001,7 +1002,7 @@ Theorem unwrap_word_value_origin_ptr_lo_frame:
      (!i. i < lo /\ i IN tn'.t_mem ==> i IN tn.t_mem)) /\
     read_result cx tv ee = (INL v, ee) /\
     (!H. valid_horizon cx st0 H ee.storage_trace ==>
-       gas_origin_ptr_path (DF H, lo, explicit, ctx, func, PG)
+       gas_origin_ptr_path F (DF H, lo, explicit, ctx, func, PG)
          (s, G, tn) [] (OK z, G', tn') /\
        expr_post H ctx func cenv cx e es sa sc s0 ee v op z /\
        ghost_inv_at (DF H) lo d cenv cx ee G' tn' z) /\

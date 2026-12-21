@@ -16,7 +16,7 @@ Theorem extcall_body_full_ok_of_vv:
        shadow_body_inv_mods mods exps ctx shadow_ctx /\
        body_const_cells_agree mods cx env es /\
        expr_body_pre_mods mods cenv cx env (Call ann (ExtCall stat skip sig opts) args dflt) es ==>
-       expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+       expr_vv_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
          cenv cx ty (Call ann (ExtCall stat skip sig opts) args dflt) es) ==>
     body_expr_full_ok_mods mods exps cx (Call ann (ExtCall stat skip sig opts) args dflt)
 Proof

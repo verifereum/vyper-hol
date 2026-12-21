@@ -73,7 +73,7 @@ QED
 
 Theorem stmt_frag_nil_full:
   !DF lo d ctx shadow_ctx PG func shadow_func cx lctx RetQ cenv ty es.
-    stmt_frag_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+    stmt_frag_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx lctx RetQ cenv
       (bodyPtrDefs$stmts_accesses cenv.ce_modules []) (stmts_env cenv lctx ty []) (stmts_env (gas_shadow_env T cenv) lctx ty [])
       (eval_stmts cx []) es

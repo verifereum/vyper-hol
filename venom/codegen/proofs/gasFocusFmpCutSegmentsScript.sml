@@ -161,12 +161,12 @@ Theorem focus_fmp_cut_dalloca_segment:
   o1_ctx_shape C /\ o1_pre 3 C C' /\ fmp_free_ctx C /\
   callee_first names C.ctx_functions /\
   EVERY ssa_form C.ctx_functions /\
-  (!stk PG G tn fn inst s. frame_reachable vs C stk PG G tn fn inst s /\
+  (!stk PG G tn fn inst s. frame_reachable F vs C stk PG G tn fn inst s /\
     gas_cut n vs s ==> ?P. fn_static_ptr_ok P fn) /\
   raw0 = w2n vs.vs_fmp /\
   (!fn inst s. raw_reachable vs C fn inst s /\ gas_cut n vs s ==>
                dalloca_no_wrap inst s) /\
-  frame_reachable vs C stk PG G tn fn inst s /\ gas_cut n vs s /\
+  frame_reachable F vs C stk PG G tn fn inst s /\ gas_cut n vs s /\
   wf_function fn /\ ssa_form fn /\ make_ssa_input_ok fn /\
   fn.fn_fmp_signature = NONE /\ opaque_use_ok fn /\
   active_inst fn inst s /\ ~s.vs_halted /\ inst.inst_opcode = DALLOCA /\
@@ -961,8 +961,8 @@ val finish_readonly =
 
 Theorem cut_ordinary_effect[local]:
   wf_function fn /\ make_ssa_input_ok fn /\ opaque_use_ok fn /\
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
-  gas_cut n vs s /\ taint_within_upto D n C vs /\
+  frame_reachable F vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  gas_cut n vs s /\ taint_within_upto F D n C vs /\
   ~s.vs_halted /\ ~in_revert_forward fn s /\
   fn_static_ptr_ok P fn /\ FDOM G SUBSET fn_pv P fn /\
   MEM inst (fn_insts fn) /\ inst_wf inst /\ access_ok eom G fn inst s /\
@@ -1037,8 +1037,8 @@ Theorem focus_fmp_cut_ordinary_segment:
   o1_ctx_shape C /\ EVERY (o1_fn_row 3) C.ctx_functions /\
   lookup_function fn.fn_name C.ctx_functions = SOME fn /\
   ssa_form fn /\ fn.fn_fmp_signature = NONE /\ opaque_use_ok fn /\
-  active_inst fn inst s /\ frame_reachable vs C stk PG G tn fn inst s /\
-  gas_cut n vs s /\ taint_within_upto D n C vs /\
+  active_inst fn inst s /\ frame_reachable F vs C stk PG G tn fn inst s /\
+  gas_cut n vs s /\ taint_within_upto F D n C vs /\
   ~s.vs_halted /\ ~in_revert_forward fn s /\
   fn_static_ptr_ok P fn /\ FDOM G SUBSET fn_pv P fn /\
   access_ok eom G fn inst s /\ taint_ok fn tn inst s /\

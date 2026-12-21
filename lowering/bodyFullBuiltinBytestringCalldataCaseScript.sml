@@ -18,9 +18,9 @@ Theorem calldata_slice_body_operand_full:
   ?e m. args = [e] /\ expr_type e = BaseT (UintT 256) /\
     ann = BaseT (BytesT (Dynamic m)) /\ 0 < n /\ n <= m /\ m < 2 ** 256 /\ n < 2 ** 256 /\
     expr_body_pre_mods mods cenv cx env e es /\
-    expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+    expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
       cenv cx (expr_type e) e es /\
-    expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+    expr_vv_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
       cenv cx (expr_type e) e es
 Proof
   strip_tac >>
@@ -44,6 +44,6 @@ Proof
   qpat_x_assum `body_expr_full_ok_mods _ _ _ _`
     (strip_assume_tac o ONCE_REWRITE_RULE [bodyFullPredsModsTheory.body_expr_full_ok_mods_def]) >>
   qpat_x_assum `!DF lo d PG src tops ctx sc f sf ce en ty st. _ ==>
-    expr_sim_full_mods _ _ _ _ _ _ /\ _` irule >>
+    expr_sim_full_mods F _ _ _ _ _ _ /\ _` irule >>
   metis_tac[]
 QED

@@ -90,7 +90,7 @@ Theorem raw_call_outbuf_joint:
   wb_frame cenv es0 es sk s0 s /\ return_buf_frame d cenv sk s /\
   ghost_kept_at lo cenv es0 sk G0 tn0 s0 G tn ==>
   ?G7 tn7 b.
-    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
        (s,G,tn) [] (OK t7,G7,tn7)) /\
     (!H. valid_horizon cx st0 H es.storage_trace ==>
        stmt_state_rel H ctx func cenv cx es t7 /\
@@ -241,13 +241,13 @@ QED
 
 Resume raw_call_outbuf_joint[positive_path]:
   rpt gen_tac >>
-  qpat_x_assum `!D explicit. gas_origin_ptr_path _ (s,G,tn) _ _`
+  qpat_x_assum `!D explicit. gas_origin_ptr_path F _ (s,G,tn) _ _`
     (qspecl_then [`D`, `explicit`] mp_tac) >>
   disch_then (mp_tac o MATCH_MP fragGasOriginPtrTheory.gas_origin_ptr_path_append) >>
   disch_then (qspecl_then
     [`m with vs_inst_idx := LENGTH sm.cs_current_insts`, `G1`, `tn1`, `[]`] mp_tac) >>
   simp_tac bool_ss [APPEND] >> disch_then irule >>
-  qpat_x_assum `!D explicit. gas_origin_ptr_path _ _ _ _`
+  qpat_x_assum `!D explicit. gas_origin_ptr_path F _ _ _ _`
     (qspecl_then [`D`, `explicit`] mp_tac) >>
   simp[NoAsms, Once (GSYM arithmeticTheory.ADD_ASSOC)] >>
   `LENGTH sb.cs_current_insts = LENGTH sa.cs_current_insts +

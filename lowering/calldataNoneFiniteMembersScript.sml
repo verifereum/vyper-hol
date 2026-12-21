@@ -53,7 +53,7 @@ val member_frame = ``\a b ctx fn site limit lower s (G:string |-> num # num) tn 
   u.t_mem SUBSET tn.t_mem /\ u.t_stor = tn.t_stor /\
   u.t_trans = tn.t_trans /\ u.t_imm = tn.t_imm``;
 val member_path = ``\lo ctx fn PG s G tn r H u.
-  !D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+  !D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
        (s,G,tn) [] (r,H,u)``;
 val member_abort = ``\lo ctx fn PG s G tn.
   ?z H u. z.vs_returndata = [] /\ (^member_path) lo ctx fn PG s G tn

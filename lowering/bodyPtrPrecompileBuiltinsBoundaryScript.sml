@@ -72,7 +72,7 @@ QED
 
 Theorem staticcall_ghost_step:
   inst.inst_opcode = STATICCALL /\ step_inst fuel ctx inst s = OK s' ==>
-  ghost_step fuel ctx PG G tn inst s =
+  ghost_step F fuel ctx PG G tn inst s =
     (step_prov PG G inst s', step_taint inst s s' tn)
 Proof
   simp[ghost_step_def]

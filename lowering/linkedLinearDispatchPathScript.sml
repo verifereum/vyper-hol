@@ -26,7 +26,7 @@ Theorem linked_linear_dispatch_entry_path:
     entry_taint_vars fn
       (vs with <|vs_prev_bb := NONE; vs_current_bb := "__entry";
                  vs_inst_idx := 0|>) entry_taint = entry_taint /\
-    (!D explicit. gas_origin_ptr_path (D,0,explicit,ctx,fn,[])
+    (!D explicit. gas_origin_ptr_path F (D,0,explicit,ctx,fn,[])
       (vs with <|vs_prev_bb := NONE; vs_current_bb := "__entry";
                  vs_inst_idx := 0|>,FEMPTY,entry_taint) [] (OK s,G,tn)) /\
     vars_pc_only vs s /\ fresh_vars_wrt fb_st s /\ ~s.vs_halted /\

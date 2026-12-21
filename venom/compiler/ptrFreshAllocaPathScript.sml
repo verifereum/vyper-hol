@@ -182,7 +182,7 @@ QED
 
 Theorem frame_reachable_alloca_path:
   !vs C stk PG G tn fn ai s.
-  frame_reachable vs C stk PG G tn fn ai s ==>
+  frame_reachable F vs C stk PG G tn fn ai s ==>
   (!f. MEM f C.ctx_functions ==> wf_function f /\ fn_inst_wf f) ==>
   MEM fn C.ctx_functions /\ frame_alloca_path fn s /\
   EVERY (\f. MEM f.cf_fn C.ctx_functions /\
@@ -248,7 +248,7 @@ QED
 Theorem frame_reachable_fresh_alloca_phi_exclusion:
   !vs C stk PG G tn fn ai s out bb phi_inst pred.
   (!f. MEM f C.ctx_functions ==> wf_function f /\ fn_inst_wf f /\ wf_ssa f) /\
-  frame_reachable vs C stk PG G tn fn ai s /\ active_inst fn ai s /\
+  frame_reachable F vs C stk PG G tn fn ai s /\ active_inst fn ai s /\
   ai.inst_opcode = ALLOCA /\ MEM out ai.inst_outputs /\
   FLOOKUP s.vs_allocas ai.inst_id = NONE /\
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
@@ -264,7 +264,7 @@ QED
 
 Theorem frame_reachable_fresh_alloca_phi_prefix_independent:
   (!f. MEM f C.ctx_functions ==> wf_function f /\ fn_inst_wf f /\ wf_ssa f) /\
-  frame_reachable vs C stk PG G tn fn ai s /\ active_inst fn ai s /\
+  frame_reachable F vs C stk PG G tn fn ai s /\ active_inst fn ai s /\
   ai.inst_opcode = ALLOCA /\ MEM out ai.inst_outputs /\
   FLOOKUP s.vs_allocas ai.inst_id = NONE /\
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb ==>

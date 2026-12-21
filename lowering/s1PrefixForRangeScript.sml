@@ -102,9 +102,9 @@ Theorem compile_for_range_frag_prefix:
       off <= i /\ i < off + sz /\ i IN tn.t_mem ==> i IN tn0.t_mem)) /\
   (!DF0 lo0 d0 ctx0 func0 PG0 tops0 cx0 st0 body0 es0 s G tn Q R.
     es0.scopes <> [] /\
-    gas_outcome_full (DF0,lo0,d0,ctx0,func0,PG0) tops0 cx0 st0
+    gas_outcome_full F (DF0,lo0,d0,ctx0,func0,PG0) tops0 cx0 st0
       (eval_stmts cx0 body0) (es0,s,G,tn) Q R ==>
-    gas_outcome_full (DF0,lo0,d0,ctx0,func0,PG0) tops0 cx0 st0
+    gas_outcome_full F (DF0,lo0,d0,ctx0,func0,PG0) tops0 cx0 st0
       (finally (try (do eval_stmts cx0 body0; return F od)
          handle_loop_exception) pop_scope) (es0,s,G,tn)
       (\H res' ee G tn t. ?res sc.

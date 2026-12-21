@@ -109,7 +109,7 @@ QED
 
 Theorem dload_frame_prov_defined:
   !vs0 C stk PG G tn fn inst s.
-  frame_reachable vs0 C stk PG G tn fn inst s ==>
+  frame_reachable F vs0 C stk PG G tn fn inst s ==>
   (!v. v IN FDOM G ==> lookup_var v s <> NONE) /\
   (!c v. MEM c stk /\ v IN FDOM c.cf_prov ==>
          lookup_var v c.cf_state <> NONE)

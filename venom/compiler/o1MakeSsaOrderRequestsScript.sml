@@ -14,12 +14,12 @@ Proof
 QED
 
 Theorem make_ssa_order_request_frame:
-  frame_reachable vs (ordered_ctx C) stk' PG G' tn' fn' i t /\
+  frame_reachable F vs (ordered_ctx C) stk' PG G' tn' fn' i t /\
   EVERY (\f. wf_function f /\ fn_inst_wf f /\ wf_ssa f) C.ctx_functions /\
   i.inst_opcode <> INVOKE /\ step_inst fuel (ordered_ctx C) i t = OK t1 /\
   LENGTH t.vs_requests < LENGTH t1.vs_requests ==>
   ?stk G tn fn s s1.
-    frame_reachable vs C stk PG G tn fn i s /\ active_inst fn i s /\
+    frame_reachable F vs C stk PG G tn fn i s /\ active_inst fn i s /\
     step_inst fuel C i s = OK s1 /\ LENGTH s.vs_requests < LENGTH s1.vs_requests /\
     execution_frame t = execution_frame s /\
     execution_frame t1 = execution_frame s1 /\
@@ -42,11 +42,11 @@ Proof
 QED
 
 Theorem make_ssa_order_halt_frame:
-  frame_reachable vs (ordered_ctx C) stk' PG G' T0' fn' i t /\
+  frame_reachable F vs (ordered_ctx C) stk' PG G' T0' fn' i t /\
   EVERY (\f. wf_function f /\ fn_inst_wf f /\ wf_ssa f) C.ctx_functions /\
   i.inst_opcode <> INVOKE /\ step_inst fuel (ordered_ctx C) i t = Halt h' ==>
   ?stk G tn fn s h.
-    frame_reachable vs C stk PG G tn fn i s /\ active_inst fn i s /\
+    frame_reachable F vs C stk PG G tn fn i s /\ active_inst fn i s /\
     step_inst fuel C i s = Halt h /\
     execution_frame t = execution_frame s /\ execution_frame h' = execution_frame h /\
     step_taint i t h' T0' = step_taint i s h tn /\

@@ -81,9 +81,9 @@ val RegisterDecodeSizesMode = ``\checked.
  qt.t_stor = tn.t_stor /\ qt.t_trans = tn.t_trans /\ qt.t_imm = tn.t_imm /\
  (!x. not_fresh_at st x ==> FLOOKUP H x = FLOOKUP G x /\
    op_taint qt (Var x) = op_taint tn (Var x)) /\
- ((!fuel. ptr_safe_run D lo fuel ctx func PG H qt actual) ==>
-   !fuel. ptr_safe_run D lo fuel ctx func PG G tn initial) /\
- (checked ==> !D explicit. gas_origin_ptr_path (D, lo, explicit, ctx, func, PG) (initial, G, tn) [] (OK actual, H, qt)) /\
+ ((!fuel. ptr_safe_run F D lo fuel ctx func PG H qt actual) ==>
+   !fuel. ptr_safe_run F D lo fuel ctx func PG G tn initial) /\
+ (checked ==> !D explicit. gas_origin_ptr_path F (D, lo, explicit, ctx, func, PG) (initial, G, tn) [] (OK actual, H, qt)) /\
  (checked ==> gas_path_mem ctx func initial 0 (OK actual) /\ alloca_history func actual)``;
 
 Theorem prefix_entry_register_decode_sizes_mode:
@@ -169,9 +169,9 @@ val RegisterAddressDecodeSizesMode = ``\checked.
  qt.t_stor = tn.t_stor /\ qt.t_trans = tn.t_trans /\ qt.t_imm = tn.t_imm /\
  (!x. not_fresh_at st x ==> FLOOKUP H x = FLOOKUP G x /\
    op_taint qt (Var x) = op_taint tn (Var x)) /\
- ((!fuel. ptr_safe_run D lo fuel ctx func PG H qt actual) ==>
-   !fuel. ptr_safe_run D lo fuel ctx func PG G tn initial) /\
- (checked ==> !D explicit. gas_origin_ptr_path (D, lo, explicit, ctx, func, PG) (initial, G, tn) [] (OK actual, H, qt)) /\
+ ((!fuel. ptr_safe_run F D lo fuel ctx func PG H qt actual) ==>
+   !fuel. ptr_safe_run F D lo fuel ctx func PG G tn initial) /\
+ (checked ==> !D explicit. gas_origin_ptr_path F (D, lo, explicit, ctx, func, PG) (initial, G, tn) [] (OK actual, H, qt)) /\
  (checked ==> gas_path_mem ctx func initial 0 (OK actual) /\ alloca_history func actual)``;
 
 Theorem prefix_entry_register_address_decode_sizes_mode:
@@ -224,11 +224,11 @@ Proof
  qexistsl [`actual`,`H`,`qt`,`B`] >> asm_rewrite_tac[] >>
  conj_tac >- suspend "effect" >>
  conj_tac >- suspend "scratch" >>
- `checked ==> !D explicit. gas_origin_ptr_path (D, lo, explicit, ctx, func, PG)
+ `checked ==> !D explicit. gas_origin_ptr_path F (D, lo, explicit, ctx, func, PG)
     (initial, G, tn) [] (OK actual, H, qt)` by
    (
-    qpat_x_assum `checked ==> !D explicit. gas_origin_ptr_path _ (initial,_,_) _ _` mp_tac >>
-    qpat_x_assum `checked ==> !D explicit. gas_origin_ptr_path _ (prepared,_,_) _ _` mp_tac >>
+    qpat_x_assum `checked ==> !D explicit. gas_origin_ptr_path F _ (initial,_,_) _ _` mp_tac >>
+    qpat_x_assum `checked ==> !D explicit. gas_origin_ptr_path F _ (prepared,_,_) _ _` mp_tac >>
     rpt (pop_assum kall_tac) >> metis_tac[gas_origin_ptr_path_trans]) >>
  metis_tac[abi_decode_sim_trans]
 QED
@@ -344,9 +344,9 @@ val RegisterOneSlotSizesMode = ``\checked.
     qt.t_stor = tn.t_stor /\ qt.t_trans = tn.t_trans /\ qt.t_imm = tn.t_imm /\
     (!x. not_fresh_at st x ==> FLOOKUP H x = FLOOKUP G x /\
       op_taint qt (Var x) = op_taint tn (Var x)) /\
-    ((!fuel. ptr_safe_run D lo fuel ctx func PG H qt actual) ==>
-      !fuel. ptr_safe_run D lo fuel ctx func PG G tn initial) /\
-    (checked ==> !D explicit. gas_origin_ptr_path (D, lo, explicit, ctx, func, PG) (initial, G, tn) [] (OK actual, H, qt)) /\
+    ((!fuel. ptr_safe_run F D lo fuel ctx func PG H qt actual) ==>
+      !fuel. ptr_safe_run F D lo fuel ctx func PG G tn initial) /\
+    (checked ==> !D explicit. gas_origin_ptr_path F (D, lo, explicit, ctx, func, PG) (initial, G, tn) [] (OK actual, H, qt)) /\
     (checked ==> gas_path_mem ctx func initial 0 (OK actual) /\ alloca_history func actual)``;
 
 Theorem prefix_entry_register_one_slot_sizes_coverage_mode:
@@ -446,11 +446,11 @@ Resume prefix_entry_register_one_slot_sizes_coverage_mode[finish]:
   conj_tac >- (rpt strip_tac >> simp[] >> metis_tac[]) >>
   conj_tac >- suspend "support" >>
   conj_tac >- suspend "ghost" >>
-  `checked ==> !D explicit. gas_origin_ptr_path (D, lo, explicit, ctx, func, PG)
+  `checked ==> !D explicit. gas_origin_ptr_path F (D, lo, explicit, ctx, func, PG)
      (initial, G, tn) [] (OK actual, H, qt)` by
     (
-     qpat_x_assum `checked ==> !D explicit. gas_origin_ptr_path _ (initial,_,_) _ _` mp_tac >>
-     qpat_x_assum `checked ==> !D explicit. gas_origin_ptr_path _ (a,_,_) _ _` mp_tac >>
+     qpat_x_assum `checked ==> !D explicit. gas_origin_ptr_path F _ (initial,_,_) _ _` mp_tac >>
+     qpat_x_assum `checked ==> !D explicit. gas_origin_ptr_path F _ (a,_,_) _ _` mp_tac >>
      rpt (pop_assum kall_tac) >> metis_tac[gas_origin_ptr_path_trans]) >>
   metis_tac[]
 QED

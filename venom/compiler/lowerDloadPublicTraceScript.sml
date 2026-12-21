@@ -417,7 +417,7 @@ QED
 
 Theorem ld_sync_dloadbytes_trace_evaluations_static:
   ld_sync lo P C vs0 stk PG G tn fn inst s t0 A (f::fs) N /\
-  o1_ctx_shape C /\ (o1_initial_state_ok vs0 /\ vs0.vs_fmp = vs0.vs_initial_fmp /\ code_layout_valid vs0) /\ ptr_discipline lo C vs0 /\
+  o1_ctx_shape C /\ (o1_initial_state_ok vs0 /\ vs0.vs_fmp = vs0.vs_initial_fmp /\ code_layout_valid vs0) /\ ptr_discipline F lo C vs0 /\
   mem_inv dload_offset_ok C vs0 /\ ir_supply_covers_fn f.lf_supply fn /\
   ld_envelope f.lf_supply fn s s.vs_inst_idx X p /\
   inst.inst_opcode = DLOADBYTES /\ inst.inst_operands = [dest;off;len] /\
@@ -470,7 +470,7 @@ QED
 
 Theorem ld_sync_dloadbytes_destination_cases:
   ld_sync lo P C vs0 stk PG G tn fn inst s t A (f::fs) N /\
-  ld_global lo A (f::fs) /\ o1_ctx_shape C /\ ptr_discipline lo C vs0 /\
+  ld_global lo A (f::fs) /\ o1_ctx_shape C /\ ptr_discipline F lo C vs0 /\
   mem_inv dload_headroom_ok C vs0 /\ ~in_revert_forward fn s /\
   inst.inst_opcode = DLOADBYTES /\ inst.inst_operands = [dest;off;len] /\
   eval_operand dest s = SOME dw /\ eval_operand dest t = SOME dw' /\
@@ -544,7 +544,7 @@ QED
 
 Theorem ld_sync_dloadbytes_trace_evaluations:
   ld_sync lo P C vs0 stk PG G tn fn inst s t0 A (f::fs) N /\
-  o1_ctx_shape C /\ o1_run_state_ok vs0 /\ ptr_discipline lo C vs0 /\
+  o1_ctx_shape C /\ o1_run_state_ok vs0 /\ ptr_discipline F lo C vs0 /\
   mem_inv dload_offset_ok C vs0 /\ ir_supply_covers_fn f.lf_supply fn /\
   ld_envelope f.lf_supply fn s s.vs_inst_idx X p /\
   inst.inst_opcode = DLOADBYTES /\ inst.inst_operands = [dest;off;len] /\

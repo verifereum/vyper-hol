@@ -57,9 +57,9 @@ Theorem grouped_selected_default_initializer_start:
       off k (Lit 0w) shadow_si = ((),shadow_si') /\
     fn_has_code shadow_si shadow_si' shadow_fn /\ gas_shadow_state si shadow_si /\
     selected_registration_resources ctx fn site lo checks v /\
-    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
       (v,Gv,tnv) [] (OK t,J,tz)) /\
-    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
       (s,G,tn) [] (OK v,Gv,tnv)) /\
     selected_registration_resources ctx fn site lo si t /\
     selected_registration_frame s tn t tz /\ t.vs_memory = s.vs_memory /\
@@ -74,7 +74,7 @@ Theorem grouped_selected_default_initializer_start:
         ptr_covers J tz q t (type_memory_bytes common.ec_env ty)) /\
     (ctx_has_dalloca ctx ==> allocas_below_fmp t /\
       t.vs_alloca_next + pending_alloca_size fn t <= w2n t.vs_initial_fmp) /\
-    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
       (s,G,tn) [] (OK t,J,tz))
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
@@ -120,7 +120,7 @@ Proof
     `dispatch_end`,`shadow_si`,`shadow_si'`,`v`,`Gv`,`tnv`,`t`,`J`,`tz`] >>
   asm_rewrite_tac[] >>
   rpt conj_tac
-  >~ [`gas_origin_ptr_path _ (s,G,tn) [] (OK v,Gv,tnv)`]
+  >~ [`gas_origin_ptr_path F _ (s,G,tn) [] (OK v,Gv,tnv)`]
   >- (rpt gen_tac >>
       irule gas_origin_ptr_path_trans >> asm_rewrite_tac[listTheory.APPEND_NIL] >>
       qexistsl_tac [`Gu`,`u`,`tnu`] >> asm_rewrite_tac[])

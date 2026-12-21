@@ -44,7 +44,7 @@ Theorem concretize_word_load_execution_clean_lanes_headroom_static:
 Proof
   strip_tac >>
   drule_all joint_trace_edge_at >> strip_tac >> gvs[] >>
-  `frame_reachable vs0 C stk PG G tn fn inst s` by
+  `frame_reachable F vs0 C stk PG G tn fn inst s` by
     (fs[joint_config_reachable_def] >>
      metis_tac[joint_origin_history_erasure, origin_frame_erasure]) >>
   `access_ok lo G fn inst s /\ taint_ok fn tn inst s` by

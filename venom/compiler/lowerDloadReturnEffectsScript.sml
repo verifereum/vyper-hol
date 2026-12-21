@@ -9,7 +9,7 @@ Ancestors
 
 Theorem ld_sync_ret_effect:
   ld_sync lo P C vs0 stk PG G tn fn inst s t A frames N /\
-  o1_ctx_shape C /\ ptr_discipline lo C vs0 /\ inst.inst_opcode = RET /\
+  o1_ctx_shape C /\ ptr_discipline F lo C vs0 /\ inst.inst_opcode = RET /\
   step_inst_base inst t = IntRet rt u ==>
   ?rs e. step_inst 0 C inst s = IntRet rs e /\
     step_inst 0 C' inst t = IntRet rt u /\

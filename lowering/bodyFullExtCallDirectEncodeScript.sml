@@ -39,7 +39,7 @@ Theorem abi_encode_saved_values_execute_with_frame[local]:
       abi_encode_saved_state ctx func ce cx st0 ee DF lo disp se s G tn
         shared pbase capacity root payload_var dst_offset prefix c z Gz tz /\
       abi_encode_values_prefix_at ats avs hl (pbase+dst_offset) cursor st.cs_next_id slot (SUC i) c z Gz tz /\
-      !D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (v,Gv,tv) [] (OK z,Gz,tz)) ==>
+      !D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (v,Gv,tv) [] (OK z,Gz,tz)) ==>
   ?z Gz tz.
     (track_frame ==> pure_frame ce func ee se u z /\ wb_frame ce ee ee se u z) /\
     abi_encode_saved_state ctx func ce cx st0 ee DF lo disp se s G tn
@@ -48,7 +48,7 @@ Theorem abi_encode_saved_values_execute_with_frame[local]:
     (!x. alen = Var x ==> not_fresh_at en x) /\
     mem_bytes_at (pbase+dst_offset) (LENGTH bytes) z.vs_memory = bytes /\
     (!j. pbase+dst_offset <= j /\ j < pbase+dst_offset + LENGTH bytes ==> j NOTIN tz.t_mem) /\
-    !D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (u,Gu,tu) [] (OK z,Gz,tz)
+    !D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (u,Gu,tu) [] (OK z,Gz,tz)
 Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   qpat_assum `abi_encode_saved_state _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`

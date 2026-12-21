@@ -168,7 +168,7 @@ Theorem literal_bytelike_full_run:
          FLOOKUP tn'.t_var x = FLOOKUP tn.t_var x) /\
       (ctx_has_dalloca ctx ==> allocas_below_fmp t) /\
       !H. valid_horizon cx st0 H es.storage_trace ==>
-        inst_seq_ptr (DF H) lo ctx func PG G tn (emitted_insts sa sb) s G' tn' /\
+        inst_seq_ptr F (DF H) lo ctx func PG G tn (emitted_insts sa sb) s G' tn' /\
         stmt_state_rel H ctx func cenv cx es u
 Proof
   rpt gen_tac >> strip_tac >>
@@ -212,7 +212,7 @@ Resume literal_bytelike_full_run[payload]:
   `?t G' tn'.
     run_inst_seq (emitted_insts sm sh ++
       [mk_inst sh.cs_next_id MSTORE [Var p; Lit (n2w (LENGTH bs))] []]) uh = OK t /\
-    inst_seq_ptr (DF (storage_trace_horizon es.storage_trace)) 0 ctx func PG Ga ta
+    inst_seq_ptr F (DF (storage_trace_horizon es.storage_trace)) 0 ctx func PG Ga ta
       (emitted_insts sm sh ++
       [mk_inst sh.cs_next_id MSTORE [Var p; Lit (n2w (LENGTH bs))] []]) uh G' tn' /\
     tn'.t_mem = ta.t_mem DIFF {i | b <= i /\ i < b+32+32*word_size (LENGTH bs)} /\
@@ -261,7 +261,7 @@ Resume literal_bytelike_full_run[horizon]:
   `?z g tt. run_inst_seq
     (emitted_insts sm sh ++
       [mk_inst sh.cs_next_id MSTORE [Var p; Lit (n2w (LENGTH bs))] []]) uh = OK z /\
-    inst_seq_ptr (DF H) 0 ctx func PG Ga ta
+    inst_seq_ptr F (DF H) 0 ctx func PG Ga ta
     (emitted_insts sm sh ++
       [mk_inst sh.cs_next_id MSTORE [Var p; Lit (n2w (LENGTH bs))] []]) uh g tt /\
     tt.t_mem = ta.t_mem DIFF {i | b <= i /\ i < b+32+32*word_size (LENGTH bs)} /\
@@ -281,7 +281,7 @@ Resume literal_bytelike_full_run[prepend]:
   qmatch_goalsub_abbrev_tac `ia::rest` >>
   `ptr_inst_ok (DF H) 0 0 ctx func G tn ia s` by
     suspend "alloca" >>
-  `inst_seq_ptr (DF H) 0 ctx func PG G tn (ia::rest) s G' tn'` by
+  `inst_seq_ptr F (DF H) 0 ctx func PG G tn (ia::rest) s G' tn'` by
     (simp_tac bool_ss [Once inst_seq_ptr_def] >> conj_tac >- simp[] >>
      simp[Abbr `ia`] >>
      gvs[Abbr `rest`, Abbr `Ga`, Abbr `ta`, Abbr `uh`]) >>

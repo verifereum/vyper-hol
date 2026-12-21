@@ -146,7 +146,7 @@ Theorem shift_suffix_full:
       op_taint tn2 (Var z) = op_taint tn1 (Var z)) /\
     ghost_kept_at lo cenv ee sm G1 tn1 t G2 tn2 /\
     (!H. valid_horizon cx st0 H ee.storage_trace ==>
-      gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG)
+      gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG)
         (t,G1,tn1) [] (OK t',G2,tn2) /\
       stmt_state_rel H ctx func cenv cx ee t' /\
       ghost_inv_at (DF H) lo d cenv cx ee G2 tn2 t')
@@ -268,7 +268,7 @@ Theorem typed_shift_suffix_full:
       op_taint tn2 (Var z) = op_taint tn1 (Var z)) /\
     ghost_kept_at lo cenv ee sm G1 tn1 t G2 tn2 /\
     (!H. valid_horizon cx st0 H ee.storage_trace ==>
-      gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG)
+      gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG)
         (t,G1,tn1) [] (OK t',G2,tn2) /\
       stmt_state_rel H ctx func cenv cx ee t' /\
       ghost_inv_at (DF H) lo d cenv cx ee G2 tn2 t')

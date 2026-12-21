@@ -166,7 +166,7 @@ Resume lower_typed_args_sim_ptr[head_bind]:
     (qx_gen_tac `H1` >> disch_tac >>
      `valid_horizon cx st0 H1 mid.storage_trace` by fs[] >>
      qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==>
-       gas_path_ptr _ _ _ _ _ _ _ _ _ _ _ _ /\ _`
+       gas_path_ptr F _ _ _ _ _ _ _ _ _ _ _ _ /\ _`
        (qspec_then `H1` mp_tac) >> simp[] >> strip_tac >>
      fs[loweringPostsTheory.expr_post_def]) >>
   qpat_x_assum `!d ctx PG func cenv cx st0 arg_ty Inv es sa xs sb s0 G0 tn0. _`

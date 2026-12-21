@@ -73,7 +73,7 @@ Proof
     (strip_assume_tac o PURE_REWRITE_RULE [inl_site_boundary_def]) >>
   Cases_on `fs` >- fs[inl_site_frame_position_def, INJ_I] >>
   fs[inl_site_frame_position_def, INJ_DEF] >>
-  `frame_reachable vs C stk PG G tn fn i s` by metis_tac[occ_frame_reachable_projection] >>
+  `frame_reachable F vs C stk PG G tn fn i s` by metis_tac[occ_frame_reachable_projection] >>
   drule_all frame_reachable_saved_raw >> strip_tac >>
   gvs[inl_saved_frame_def] >>
   drule_all inl_fit_raw_var_support >> simp[SUBSET_DEF] >>

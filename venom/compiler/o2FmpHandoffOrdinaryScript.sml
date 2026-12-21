@@ -141,7 +141,7 @@ Proof
     (fs[active_inst_def] >> metis_tac[]) >>
   qpat_x_assum `!zs. step_inst _ _ _ _ = _` (qspec_then `zs` assume_tac) >>
   qexists_tac `ss` >> simp[] >>
-  mp_tac (Q.SPECL [`\G tn fn (i:instruction) s. ~decode_stop G tn fn s`,
+  mp_tac (Q.SPECL [`F`, `\G tn fn (i:instruction) s. ~decode_stop G tn fn s`,
     `fmp_src_root fr.hfr_root fr.hfr_raw_fmp (p ++ (pre ++ zs))`,
     `fr.hfr_source`, `ss`, `fr.hfr_params`, `G`, `tn`, `fr.hfr_fn`, `i`, `j`,
     `s with vs_gas_readings := pre ++ zs`, `u with vs_gas_readings := zs`, `0`]
@@ -164,7 +164,7 @@ Theorem fmp_handoff_step_guarded:
   step_inst 0 fr.hfr_source i s = OK u /\
   p1 = p ++ gas_prefix (if i.inst_opcode = GAS then 1 else 0) s.vs_gas_readings ==>
   ?ss. stack_gas_variant fr.hfr_stack ss /\
-    frame_reachable_while (\G tn fn i s. ~decode_stop G tn fn s)
+    frame_reachable_while F (\G tn fn i s. ~decode_stop G tn fn s)
       (fmp_src_root fr.hfr_root fr.hfr_raw_fmp (p1 ++ u.vs_gas_readings))
       fr.hfr_source ss fr.hfr_params (step_prov fr.hfr_params G i u)
       (step_taint i s u tn) fr.hfr_fn j (u with vs_inst_idx := SUC s.vs_inst_idx)
@@ -314,7 +314,7 @@ QED
 Theorem fmp_handoff_reach_stack:
   fmp_handoff_reach fr p i G tn s /\ stack_gas_variant fr.hfr_stack stk ==>
   !zs. ?ss. stack_gas_variant stk ss /\
-    frame_reachable (fmp_src_root fr.hfr_root fr.hfr_raw_fmp (p ++ zs))
+    frame_reachable F (fmp_src_root fr.hfr_root fr.hfr_raw_fmp (p ++ zs))
       fr.hfr_source ss fr.hfr_params G tn fr.hfr_fn i
       (s with vs_gas_readings := zs)
 Proof
@@ -343,7 +343,7 @@ Theorem fmp_handoff_reach_fixed:
    zs0 = [] /\ isPREFIX fr.hfr_filling p /\
    EVERY ($= 0w) (DROP (LENGTH fr.hfr_filling) p)) ==>
   ?ss. stack_gas_variant stk ss /\
-    frame_reachable_while (\G tn fn i s. ~decode_stop G tn fn s)
+    frame_reachable_while F (\G tn fn i s. ~decode_stop G tn fn s)
       (fmp_src_root fr.hfr_root fr.hfr_raw_fmp fr.hfr_filling)
       fr.hfr_source ss fr.hfr_params G tn fr.hfr_fn i
       (s with vs_gas_readings := zs0)
@@ -479,7 +479,7 @@ QED
 
 Theorem fmp_stretch_reachable_entry_stack:
   fmp_stretch_root D X X' vs' fmp eom gr /\
-  frame_reachable (fmp_src_root vs' fmp gs) X stk PG G tn g i s ==>
+  frame_reachable F (fmp_src_root vs' fmp gs) X stk PG G tn g i s ==>
   (stk = [] <=> fn_is_context_entry X g)
 Proof
   strip_tac >>
@@ -499,7 +499,7 @@ QED
 
 Theorem fmp_stretch_running_floor:
   fmp_stretch_root D X X' vs' fmp eom gr /\
-  frame_reachable (fmp_src_root vs' fmp gs) X stk PG G tn g i s /\
+  frame_reachable F (fmp_src_root vs' fmp gs) X stk PG G tn g i s /\
   stack_gas_variant stk0 stk /\
   fmp_stretch_frame_inv infos ctx runner seed X g g' (w2n vs'.vs_initial_fmp)
     (w2n fmp) eom sm stk0 fl elo lo s /\
@@ -792,7 +792,8 @@ fun finish_kept_step th =
     `fn'` |-> `fr.hfr_fn'`, `inst` |-> `i`, `s` |-> `a`,
     `gs` |-> `p ++ t.vs_gas_readings`, `gf` |-> `fr.hfr_filling`,
     `zs0` |-> `s.vs_gas_readings`, `r` |-> `OK u`, `k` |-> `0`] th) >>
-  (impl_tac >- (simp[Excl "MEM"] >> metis_tac[])) >>
+  (impl_tac >-
+    (simp[Excl "MEM"] >> rpt conj_tac >> FIRST [first_assum ACCEPT_TAC, metis_tac[]])) >>
   simp_tac (srw_ss()) [] >> strip_tac >>
   drule fmp_stack_gas_variant_base >> strip_tac >>
   qpat_assum `step_inst 0 fr.hfr_target i t = OK _`
@@ -943,13 +944,13 @@ Theorem fmp_handoff_pre_reachable:
   active_inst fr.hfr_fn i s /\ ~s.vs_halted /\ s.vs_gas_readings = t.vs_gas_readings /\
   ?seed stk.
     stack_gas_variant fr.hfr_stack stk /\
-    frame_reachable (fmp_src_root fr.hfr_root fr.hfr_raw_fmp (p ++ t.vs_gas_readings))
+    frame_reachable F (fmp_src_root fr.hfr_root fr.hfr_raw_fmp (p ++ t.vs_gas_readings))
       fr.hfr_source stk fr.hfr_params G tn fr.hfr_fn i s /\
-    frame_reachable_while (\G tn fn i s. ~decode_stop G tn fn s)
+    frame_reachable_while F (\G tn fn i s. ~decode_stop G tn fn s)
       (fmp_src_root fr.hfr_root fr.hfr_raw_fmp (p ++ t.vs_gas_readings))
       fr.hfr_source stk fr.hfr_params G tn fr.hfr_fn i s /\
     (!zs. ?ss. stack_gas_variant stk ss /\
-      frame_reachable_while (\G tn fn i s. ~decode_stop G tn fn s)
+      frame_reachable_while F (\G tn fn i s. ~decode_stop G tn fn s)
         (fmp_src_root fr.hfr_root fr.hfr_raw_fmp (p ++ zs))
         fr.hfr_source ss fr.hfr_params G tn fr.hfr_fn i (s with vs_gas_readings := zs)) /\
     (fn_is_context_entry fr.hfr_source fr.hfr_fn ==> fl = NONE \/ fl = SOME seed) /\

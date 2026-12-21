@@ -67,7 +67,7 @@ Theorem modular_sim_full_from_suffix:
         (ghost_sites_placed ctx G1 t ==> ghost_sites_placed ctx G2 t') /\
         ghost_kept_at lo cenv ee sm G1 tn1 t G2 tn2) /\
       (!H. valid_horizon cx st0 H ee.storage_trace ==>
-        gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG)
+        gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG)
           (t,G1,tn1) [] (r,G2,tn2) /\
         (vc <> 0w ==>
           stmt_state_rel H ctx func cenv cx ee t' /\
@@ -77,10 +77,10 @@ Theorem modular_sim_full_from_suffix:
       (~is_word_type (expr_type e) ==>
         !tvt. evaluate_type (get_tenv cx) (lowered_value_type cenv e) = SOME tvt ==>
           type_memory_size tvt = 0) /\
-      expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx ty e es /\
+      expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx ty e es /\
       (!sa. ?t op sb. compile_expr cenv ty e sa = (StackValue t op,sb)) /\
       (!s tv s'. eval_expr cx e s = (INL tv,s') ==> ?v. tv = Value v) ==>
-      expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx ty e es) /\
+      expr_vv_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx ty e es) /\
     (bt = AddMod \/ bt = MulMod) /\
     (builtin_args_length_ok bt (LENGTH args) ==> body_exprs_full_ok_mods mods exps cx args) /\
     (contract_inv mods exps ctx cenv cx /\
@@ -88,9 +88,9 @@ Theorem modular_sim_full_from_suffix:
     shadow_body_inv_mods mods exps ctx shadow_ctx /\
     body_const_cells_agree mods cx env es /\
     expr_body_pre_mods mods cenv cx env (Builtin a bt args) es ==>
-    expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+    expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
       cenv cx ty (Builtin a bt args) es /\
-    expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+    expr_vv_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
       cenv cx ty (Builtin a bt args) es
 Proof
   disch_then (mk_asm "suffix") >> rpt gen_tac >>
@@ -132,12 +132,12 @@ Resume modular_sim_full_from_suffix[value]:
   `!e ee. body_expr_full_ok_mods mods exps cx e /\
           body_const_cells_agree mods cx env ee /\
           expr_body_pre_mods mods cenv cx env e ee ==>
-          expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx ty e ee` by
+          expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx ty e ee` by
     (rpt gen_tac >> strip_tac >> simp[GSYM expr_sim_full_mods_widened] >>
      irule (cj 1 body_expr_full_ok_mods_simulations) >>
      qpat_assum `module_body_inv _ _ _ _ _` (irule_at Any) >>
      qexistsl [`exps`,`env`] >> simp[]) >>
-  `expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx ty e1 es` by simp[] >>
+  `expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx ty e1 es` by simp[] >>
   `expr_sim_full_hypotheses (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
       cenv cx ty e1 es (st0,sa,s1,shadow_sa,sh1,x,s0,G0,tn0)` by
     (drule expr_body_pre_mods_gas_admissible >>
@@ -169,7 +169,7 @@ Resume modular_sim_full_from_suffix[read2]:
      strip_tac >> first_assum irule >> first_assum ACCEPT_TAC) >>
   `body_expr_full_ok_mods mods exps cx e2` by
     fs[bodyFullPredsModsTheory.body_exprs_full_ok_mods_def] >>
-  `expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx ty e2 ee1` by simp[] >>
+  `expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx ty e2 ee1` by simp[] >>
   `valid_horizon cx st0 (storage_trace_horizon ee1.storage_trace) ee1.storage_trace` by
     fs[storage_trace_domain_def] >>
   `expr_sim_full_hypotheses (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
@@ -203,7 +203,7 @@ Resume modular_sim_full_from_suffix[read3]:
      strip_tac >> first_assum irule >> first_assum ACCEPT_TAC) >>
   `body_expr_full_ok_mods mods exps cx e3` by
     fs[bodyFullPredsModsTheory.body_exprs_full_ok_mods_def] >>
-  `expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx ty e3 ee2` by simp[] >>
+  `expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx ty e3 ee2` by simp[] >>
   `valid_horizon cx st0 (storage_trace_horizon ee2.storage_trace) ee2.storage_trace` by
     fs[storage_trace_domain_def] >>
   `expr_sim_full_hypotheses (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)

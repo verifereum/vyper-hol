@@ -25,7 +25,7 @@ Definition bool_chain_actual_advance_def:
         (es with gas_obs := gas_explicit marks s.vs_gas_readings) = (INL (BoolV p),mid) /\
       storage_trace_domain cx st0 mid.storage_trace /\
       (!H. valid_horizon cx st0 H mid.storage_trace ==>
-        gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+        gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
           (s,G,tn) marks (OK u,G1,tn1))
 End
 
@@ -63,7 +63,7 @@ Theorem bool_chain_actual_reached_advance:
     (es with gas_obs := gas_explicit marks s.vs_gas_readings) = (INL (BoolV p),mid) /\
   storage_trace_domain cx st0 mid.storage_trace /\
   (!H. valid_horizon cx st0 H mid.storage_trace ==>
-    gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+    gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       (s,G,tn) marks (OK u,G1,tn1)) ==>
   bool_chain_actual_reached cx cenv p rv xl sf shadow_sf DF lo ctx shadow_ctx
     func PG st0 n e sg shadow_sg es0 s0 G0 tn0 rest st shadow_st mid

@@ -109,7 +109,7 @@ Theorem log_counted_edge:
   step_inst_base
     (mk_inst id LOG (Lit (n2w (LENGTH topics)) :: REVERSE topics ++ [len;pop]) []) s =
     OK (s with vs_logs := logs) ==>
-  gas_path_ptr_edge D 0 ctx fn PG G tn s 0 G tn
+  gas_path_ptr_edge F D 0 ctx fn PG G tn s 0 G tn
     (OK ((s with vs_logs := logs) with vs_inst_idx := SUC s.vs_inst_idx))
 Proof
   strip_tac >>
@@ -118,7 +118,7 @@ Proof
     (irule log_inst_ok >> fs[arithmeticTheory.ADD_COMM] >> metis_tac[]) >>
   irule (Q.INST [`i` |->
     `mk_inst id LOG (Lit (n2w (LENGTH topics)) :: REVERSE topics ++ [len;pop]) []`,
-    `u` |-> `s with vs_logs := logs`] straight_line_ptr_edge |>
+    `u` |-> `s with vs_logs := logs`] (SIMP_RULE (srw_ss()) [] (Q.INST [`retaint` |-> `F`] straight_line_ptr_edge)) |>
     SRULE [log_ghost] |> SRULE [mk_inst_def, is_terminator_def]) >>
   fs[mk_inst_def]
 QED

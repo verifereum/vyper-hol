@@ -89,7 +89,7 @@ Theorem raw_call_kwargs_prepared_entry_kept:
   ?t7 G7 tn7 n ob gw.
     expr_sim_inv_mods mods cenv cx env esK /\
     (!H. valid_horizon cx st0 H esK.storage_trace ==>
-      gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+      gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
         (tk,GK,tnK) (REPLICATE n F) (OK t7,G7,tn7) /\
       expr_post H ctx func cenv cx a es sa s1 s0 esA av addr tA /\
       expr_post H ctx func cenv cx d esA s1 s2 tA esD (BytesV bs) data tD /\
@@ -389,7 +389,7 @@ Resume raw_call_kwargs_prepared_entry_kept[gas_stage]:
      (!x. not_fresh_at s5 x ==> lookup_var x t6 = lookup_var x tk /\
        FLOOKUP G6 x = FLOOKUP GK x /\ op_taint tn6 (Var x) = op_taint tnK (Var x)) /\
      (!H. valid_horizon cx st0 H esK.storage_trace ==>
-       gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+       gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
          (tk,GK,tnK) (REPLICATE n F) (OK t6,G6,tn6) /\
        ghost_inv_at (DF H) lo dframe cenv cx esK G6 tn6 t6 /\
        stmt_state_rel H ctx func cenv cx esK t6 /\
@@ -402,7 +402,7 @@ Resume raw_call_kwargs_prepared_entry_kept[gas_stage]:
            `es` |-> `esK`, `d` |-> `dframe`] raw_call_optional_gas_joint) >>
          (impl_tac >- (simp[] >> metis_tac[])) >> strip_tac >>
          qexistsl_tac [`t`,`G6`,`tn6`,`gw`,`1`] >> simp[] >>
-         qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path _ _ _ _ /\ _` mp_tac >>
+         qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path F _ _ _ _ /\ _` mp_tac >>
          POP_ASSUM_LIST (K all_tac) >>
          `REPLICATE 1 F = [F]` by EVAL_TAC >> simp[] >> metis_tac[]) >>
      qpat_assum `(case SOME _ of NONE => _ | SOME _ => _) = (gas,s6)` mp_tac >>
@@ -414,7 +414,7 @@ Resume raw_call_kwargs_prepared_entry_kept[gas_stage]:
      metis_tac[]) >>
   `stmt_state_rel (storage_trace_horizon esK.storage_trace) ctx func cenv cx esK t6 /\
    ghost_inv_at (DF (storage_trace_horizon esK.storage_trace)) lo dframe cenv cx esK G6 tn6 t6` by
-    (qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path _ _ _ _ /\ _`
+    (qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path F _ _ _ _ /\ _`
        (qspec_then `storage_trace_horizon esK.storage_trace` mp_tac) >> simp[]) >>
   suspend "outbuf_stage"
 QED
@@ -514,7 +514,7 @@ Resume raw_call_kwargs_prepared_entry_kept[outbuf_stage]:
     `n` |-> `if flags.rcf_max_outsize = 0 then 0 else
        ((flags.rcf_max_outsize+31) DIV 32)*32+32`] raw_call_outbuf_joint) >>
   (impl_tac >- (simp[Abbr `t7`] >>
-    qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path _ _ _ _ /\ _` mp_tac >>
+    qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path F _ _ _ _ /\ _` mp_tac >>
     qpat_assum `!aid off sz. FLOOKUP s0.vs_allocas aid = _ /\ _ ==> _` mp_tac >>
     qpat_assum `!name lb sz. local_region cenv es.scopes s0 name lb sz ==> _` mp_tac >>
     qpat_assum `t6.vs_alloca_next = tk.vs_alloca_next` mp_tac >>
@@ -677,13 +677,13 @@ Resume raw_call_kwargs_prepared_entry_kept[assemble]:
   qexistsl_tac [`t7`,`G7`,`tn7`,`n`,`b'`,`gw`] >>
   conj_tac >- first_assum ACCEPT_TAC >>
   qx_gen_tac `H` >> strip_tac >>
-  `gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  `gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
     (tk,GK,tnK) (REPLICATE n F) (OK t7,G7,tn7)` by
-    (qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path _ _ _ _ /\ _`
+    (qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path F _ _ _ _ /\ _`
         (drule_then strip_assume_tac) >>
-     qpat_assum `!D explicit. gas_origin_ptr_path _ (t6,G6,tn6) [] _`
+     qpat_assum `!D explicit. gas_origin_ptr_path F _ (t6,G6,tn6) [] _`
         (qspecl_then [`DF H`,`gas_explicit_sites ctx shadow_ctx`] mp_tac) >>
-     qpat_assum `gas_origin_ptr_path _ (tk,GK,tnK) _ _` mp_tac >>
+     qpat_assum `gas_origin_ptr_path F _ (tk,GK,tnK) _ _` mp_tac >>
      POP_ASSUM_LIST (K all_tac) >> metis_tac[fragGasOriginPtrTheory.gas_origin_ptr_path_append,APPEND_NIL]) >>
   `ghost_sites_placed ctx G6 t6` by
     (`alloca_inv tk` by
@@ -703,7 +703,7 @@ Resume raw_call_kwargs_prepared_entry_kept[assemble]:
             simp[state_inst_suffix_def, DROP_LENGTH_NIL]) >>
         simp[NoAsms,added_insts_def, DROP_LENGTH_NIL] >> strip_tac >>
         asm_rewrite_tac[DROP_LENGTH_NIL]) >>
-     qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path _ (tk,GK,tnK) _ _ /\ _`
+     qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path F _ (tk,GK,tnK) _ _ /\ _`
        (drule_then (fn post =>
          let
            val path = CONJUNCT1 post
@@ -727,7 +727,7 @@ Resume raw_call_kwargs_prepared_entry_kept[assemble]:
           `n` |-> `flags.rcf_max_outsize`] opcode_every_raw_call_outbuf) >>
         simp[] >> disch_then (qspec_then `s6` mp_tac) >>
         simp[state_inst_suffix_def, DROP_LENGTH_NIL]) >>
-     qpat_assum `!D explicit. gas_origin_ptr_path _ (t6,G6,tn6) [] _`
+     qpat_assum `!D explicit. gas_origin_ptr_path F _ (t6,G6,tn6) [] _`
        (qspecl_then [`DF H`,`gas_explicit_sites ctx shadow_ctx`] (fn path =>
          let
            val rule = REWRITE_RULE [GSYM AND_IMP_INTRO]
@@ -866,7 +866,7 @@ Theorem raw_call_kwargs_prepared_entry:
   ?t7 G7 tn7 n ob gw.
     expr_sim_inv_mods mods cenv cx env esK /\
     (!H. valid_horizon cx st0 H esK.storage_trace ==>
-      gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+      gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
         (tk,GK,tnK) (REPLICATE n F) (OK t7,G7,tn7) /\
       expr_post H ctx func cenv cx a es sa s1 s0 esA av addr tA /\
       expr_post H ctx func cenv cx d esA s1 s2 tA esD (BytesV bs) data tD /\

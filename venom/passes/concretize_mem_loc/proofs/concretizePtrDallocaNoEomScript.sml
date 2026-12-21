@@ -42,14 +42,14 @@ Theorem ptr_dalloca_no_eom_taint_within_static:
   o1_ctx_shape C /\ (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs) /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   mem_inv raw_mem_ok C vs /\
-  fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
-  dead_wf D /\ taint_within D C vs /\ EVERY ssa_form C.ctx_functions /\
+  fixed_region_reserved lo C /\ ptr_discipline F lo C vs /\
+  dead_wf D /\ taint_within F D C vs /\ EVERY ssa_form C.ctx_functions /\
   ctx_inst_ids_distinct C /\ (?names. callee_first names C.ctx_functions) /\
   EVERY all_reachable C.ctx_functions /\
   EVERY fn_defs_reach_uses C.ctx_functions /\
   (!eom. max_live_eom C' = SOME eom ==> eom <= w2n vs.vs_initial_fmp) /\
   max_live_eom C' = NONE ==>
-  taint_within D C' vs
+  taint_within F D C' vs
 Proof
   strip_tac >>
   `C'.ctx_functions = []` by
@@ -64,14 +64,14 @@ Theorem ptr_dalloca_no_eom_taint_within:
   o1_ctx_shape C /\ o1_run_state_ok vs /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   mem_inv raw_mem_ok C vs /\
-  fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
-  dead_wf D /\ taint_within D C vs /\ EVERY ssa_form C.ctx_functions /\
+  fixed_region_reserved lo C /\ ptr_discipline F lo C vs /\
+  dead_wf D /\ taint_within F D C vs /\ EVERY ssa_form C.ctx_functions /\
   ctx_inst_ids_distinct C /\ (?names. callee_first names C.ctx_functions) /\
   EVERY all_reachable C.ctx_functions /\
   EVERY fn_defs_reach_uses C.ctx_functions /\
   (!eom. max_live_eom C' = SOME eom ==> eom <= w2n vs.vs_initial_fmp) /\
   max_live_eom C' = NONE ==>
-  taint_within D C' vs
+  taint_within F D C' vs
 Proof
   rpt gen_tac >> mp_tac (SPEC_ALL ptr_dalloca_no_eom_taint_within_static) >>
   pure_rewrite_tac[o1PassContractTheory.o1_run_state_ok_def] >>

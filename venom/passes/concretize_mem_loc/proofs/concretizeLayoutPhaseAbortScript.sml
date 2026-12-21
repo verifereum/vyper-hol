@@ -46,7 +46,7 @@ Theorem layout_guard_abort_step:
   EVERY (\f. EVERY inst_wf (fn_insts f)) C.ctx_functions /\
   ~g.lop_pending /\ layout_ordinary_entry D lo vs0 C C' q0 es qs q g s t /\
   g.lop_config = JointConfig stk PG G tn fn inst s oms om hs h /\
-  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
     vs0 C stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
   g.lop_ids = birth::ids /\ g.lop_anns = (rp,rv)::anns /\
   o1_fn_shape C fn /\ fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
@@ -58,7 +58,7 @@ Theorem layout_guard_abort_step:
       (Abort a post) (Abort a tpost)
 Proof
   strip_tac >>
-  `gas_cut ncut vs0 s /\ ptr_discipline_upto lo ncut C vs0` by
+  `gas_cut ncut vs0 s /\ ptr_discipline_upto F lo ncut C vs0` by
     (drule_all layout_ordinary_entry_cut >> simp[]) >>
   `layout_ordinary_trace vs0 C q0 es qs q g s /\
    layout_ordinary_state D lo C' q0 es qs g s t` by
@@ -67,7 +67,7 @@ Proof
     (fs[layout_ordinary_trace_def] >>
      drule joint_trace_prefix_reachable >> pure_rewrite_tac[EVERY_EL] >>
      disch_then (qspec_then `g.lop_cursor` mp_tac) >> simp[]) >>
-  `frame_reachable vs0 C stk PG G tn fn inst s` by
+  `frame_reachable F vs0 C stk PG G tn fn inst s` by
     (gvs[joint_config_reachable_def] >>
      metis_tac[joint_origin_history_erasure, origin_frame_erasure]) >>
   `resolved_config_ok g.lop_config g.lop_ids g.lop_anns` by
@@ -98,7 +98,7 @@ Theorem layout_returncopy_abort_step:
       (Abort a post) (Abort a tpost)
 Proof
   strip_tac >>
-  `gas_cut ncut vs0 s /\ ptr_discipline_upto lo ncut C vs0` by
+  `gas_cut ncut vs0 s /\ ptr_discipline_upto F lo ncut C vs0` by
     (drule_all layout_ordinary_entry_cut >> simp[]) >>
   `layout_ordinary_trace vs0 C q0 es qs q g s /\
    layout_ordinary_state D lo C' q0 es qs g s t` by
@@ -107,7 +107,7 @@ Proof
     (fs[layout_ordinary_trace_def] >>
      drule joint_trace_prefix_reachable >> pure_rewrite_tac[EVERY_EL] >>
      disch_then (qspec_then `g.lop_cursor` mp_tac) >> simp[]) >>
-  `frame_reachable vs0 C stk PG G tn fn inst s` by
+  `frame_reachable F vs0 C stk PG G tn fn inst s` by
     (gvs[joint_config_reachable_def] >>
      metis_tac[joint_origin_history_erasure, origin_frame_erasure]) >>
   `resolved_config_ok g.lop_config g.lop_ids g.lop_anns` by
@@ -116,7 +116,7 @@ Proof
   simp[layout_ordinary_state_def] >> strip_tac >> gvs[] >> fs[ETA_AX] >>
   drule_at (Pat `local_rel _ _ _ _ _ _ _`)
     concretize_returncopy_bounds_abort_complete >>
-  disch_then (drule_at (Pat `frame_reachable _ _ _ _ _ _ _ _ _`)) >>
+  disch_then (drule_at (Pat `frame_reachable F _ _ _ _ _ _ _ _ _`)) >>
   disch_then (drule_at (Pat `resolved_config_ok _ _ _`)) >>
   disch_then (drule_at (Pat `fn_ptr_ok _ _`)) >> simp[] >> strip_tac >>
   metis_tac[layout_scoped_abort_embedding]

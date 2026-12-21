@@ -14,8 +14,8 @@ Theorem linked_empty_deploy_raw_variant:
   DROP off vs.vs_code = runtime_bc /\ code_layout_valid vs /\
   raw_variant fmp vi vs ==>
   raw_unit_memory_ok unit.cu_context vi /\
-  ptr_discipline (imm_len_mods mods) unit.cu_context vi /\
-  taint_within D unit.cu_context vi /\
+  ptr_discipline F (imm_len_mods mods) unit.cu_context vi /\
+  taint_within F D unit.cu_context vi /\
   mem_inv dload_offset_ok unit.cu_context vi /\
   mem_inv dload_headroom_ok unit.cu_context vi /\
   mem_inv (\ctx fn inst s. inst_dload_in_section inst s /\
@@ -52,7 +52,7 @@ Proof
   impl_tac >-
     (rpt conj_tac >>
      FIRST [FIRST_ASSUM ACCEPT_TAC,
-            qpat_assum `!D fuel. ptr_safe_blocks D _ fuel _ vfn _ _ _ _`
+            qpat_assum `!D fuel. ptr_safe_blocks F D _ fuel _ vfn _ _ _ _`
               (qspec_then `D` ACCEPT_TAC),
             qpat_assum `vi.vs_fmp = vi.vs_initial_fmp`
               (fn th => simp[NoAsms, th])]) >>

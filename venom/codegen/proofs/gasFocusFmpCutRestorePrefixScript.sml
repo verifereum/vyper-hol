@@ -19,11 +19,11 @@ Theorem cut_restore_saved_bounds:
   ctx_pass_stage rpolicy (CFP_Simple VP_FmpLowering) (o1_walk_view rpolicy 3) C C' /\
   o1_ctx_shape C /\ EVERY (o1_fn_row 3) C.ctx_functions /\
   EVERY ssa_form C.ctx_functions /\ fmp_free_ctx C /\
-  (!stk PG G tn fn inst s. frame_reachable vs C stk PG G tn fn inst s /\
+  (!stk PG G tn fn inst s. frame_reachable F vs C stk PG G tn fn inst s /\
     gas_cut n vs s ==> ?P. fn_static_ptr_ok P fn) /\
   (!fn inst s. raw_reachable vs C fn inst s /\ gas_cut n vs s ==>
                dalloca_no_wrap inst s) /\
-  frame_reachable vs C stk PG G tn fn inst s /\ gas_cut n vs s ==>
+  frame_reachable F vs C stk PG G tn fn inst s /\ gas_cut n vs s ==>
   !f. MEM f stk ==>
     (!v b z. FLOOKUP f.cf_prov v = SOME (b,z) /\ 0 < z /\
        MEM v (live_vars_at (liveness_analyze (strip_dalloca_restores f.cf_fn))
@@ -71,14 +71,14 @@ Theorem focus_fmp_cut_restore_prefix:
     (o1_walk_view rpolicy 3) C C' /\
   o1_ctx_shape C /\ EVERY (o1_fn_row 3) C.ctx_functions /\
   EVERY ssa_form C.ctx_functions /\ fmp_free_ctx C /\
-  (!stk PG G tn fn inst s. frame_reachable vs C stk PG G tn fn inst s /\
+  (!stk PG G tn fn inst s. frame_reachable F vs C stk PG G tn fn inst s /\
     gas_cut n vs s ==> ?P. fn_static_ptr_ok P fn) /\
   lookup_function fn.fn_name C.ctx_functions = SOME fn /\
   ssa_form fn /\ fn.fn_fmp_signature = NONE /\
   raw0 = w2n vs.vs_fmp /\
   (!fn inst s. raw_reachable vs C fn inst s /\ gas_cut n vs s ==>
                dalloca_no_wrap inst s) /\
-  frame_reachable vs C stk PG G tn fn inst s /\ gas_cut n vs s /\
+  frame_reachable F vs C stk PG G tn fn inst s /\ gas_cut n vs s /\
   active_inst fn inst s /\ ~s.vs_halted /\
   fmp_stage_rel D C' sm fmp0 raw0 eom F stk PG G tn fn s lo t ts ==>
   ?fn' bb bb' infos ctx runner i d u cut.

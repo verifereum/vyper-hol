@@ -15,7 +15,7 @@ Theorem tuple_store_list_guarded_prefix:
      gas_admissible (assign_tuple_target_list cx (g::gs) (v::vs)) ok es /\
      body_tuple_target_full_ok cx g v /\ body_tuple_target_prefix_ok cx g v ==>
      ?R.
-       gas_outcome_full (DF,lo,explicit,ctx,func,PG) tops cx st0
+       gas_outcome_full F (DF,lo,explicit,ctx,func,PG) tops cx st0
          (assign_tuple_targets cx g v) (es,s,G,tn)
          (\H res mid G1 tn1 t. mid.gas_obs = [] /\ ~t.vs_halted /\
             Inv H gs vs mid t G1 tn1) R /\
@@ -47,7 +47,7 @@ Proof
      ignore_bind (assign_tuple_targets cx g v) (assign_tuple_target_list cx gs vs)`
     by simp[Once evaluate_def] >>
   qpat_assum `assign_tuple_target_list _ (_::_) (_::_) = _` (pure_rewrite_tac o single) >>
-  qpat_assum `gas_outcome_full _ _ _ _ _ _ _ R` (mp_then Any irule gas_prefix_full_ignore_bind) >>
+  qpat_assum `gas_outcome_full F _ _ _ _ _ _ _ R` (mp_then Any irule gas_prefix_full_ignore_bind) >>
   simp[evaluate_storage_trace_frame,evaluate_requests_outcomes_frame] >> conj_tac
   >- (map_every qx_gen_tac [`marks`,`mid`,`G1`,`tn1`,`t`] >> strip_tac >>
       `valid_horizon cx st0 (storage_trace_horizon mid.storage_trace) mid.storage_trace`

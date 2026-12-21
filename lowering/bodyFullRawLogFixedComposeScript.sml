@@ -65,7 +65,7 @@ Theorem raw_log_fixed_data_full_from_endpoints:
       alloca_history func s /\ ~s.vs_halted /\ s.vs_current_bb = sm.cs_current_bb /\
       s.vs_inst_idx = LENGTH sm.cs_current_insts) ==>
     ?u Gu tnu p w. !H. valid_horizon cx st0 H ee.storage_trace ==>
-      gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK u,Gu,tnu) /\
+      gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK u,Gu,tnu) /\
       stmt_state_rel H ctx func cenv cx ee u /\ storage_well_formed_on cx ee (FST H) /\
       ghost_inv_at (DF H) lo d cenv cx ee Gu tnu u /\ return_buf_frame d cenv sd u /\
       ghost_sites_placed ctx Gu u /\
@@ -119,7 +119,7 @@ Theorem raw_log_fixed_data_full_from_endpoints:
     ((?H. valid_horizon cx st0 H ee.storage_trace) ==>
       ctor_immutable_kept lo (expr_accesses cenv.ce_modules data) cenv cx s0 tn0 s tn) ==>
     ?u G2 tn2. !H. valid_horizon cx st0 H ee.storage_trace ==>
-      gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK u,G2,tn2) /\
+      gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK u,G2,tn2) /\
       expr_post H ctx func cenv cx (Call ann RawLog es_call dflt) es sa sb s0
         (ee with logs := ee.logs ++ [encode_raw_event_values cx.txn.target vals bs]) NoneV (Lit 0w) u /\
       expr_store_bound cx (expr_type (Call ann RawLog es_call dflt)) NoneV (Lit 0w) u /\
@@ -173,14 +173,14 @@ Theorem raw_log_fixed_data_full_from_endpoints:
           (Abort ExHalt_abort u) /\
         static_write_request_agreement H cx.txn.target ctx ee.requests
           (Abort ExHalt_abort u)) /\
-      gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) []
+      gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (s,G,tn) []
         (Abort ExHalt_abort u,G2,tn2)) ==>
   (!DF lo d ctx shadow_ctx PG func shadow_func cenv cx data es sd data_op sm
       shadow_sd shadow_sm sa shadow_sa s0 G0 tn0 st0 vals ops ann es_call dflt
       buf s1 sb ret_ty ty topics call_sa vv call_sb env es0.
     expr_body_pre_mods mods cenv cx env (Call ann RawLog es_call dflt) es0 /\
     MEM data es_call /\ expr_sim_inv_mods mods cenv cx env es /\
-    expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+    expr_sim_full bool$F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
       cenv cx (expr_type data) data es /\
     lower_value compile_expr cenv (expr_type data) data sd = (data_op,sm) /\
     lower_value compile_expr (gas_shadow_env T cenv) (expr_type data)
@@ -232,7 +232,7 @@ Theorem raw_log_fixed_data_full_from_endpoints:
     emit_inst LOG (Lit (n2w (LENGTH ops)) :: REVERSE ops ++ [Lit 32w;buf.buf_operand]) [] s1 = ((),sb) /\
     fn_has_code sm sb func /\
     compile_call compile_expr cenv ret_ty ty RawLog [topics;data] dflt call_sa = (vv,call_sb) ==>
-    gas_outcome_full_mods
+    gas_outcome_full_mods F
       (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG) cenv.ce_modules cx st0
       (bind (bind (eval_expr cx data) (read_result cx))
         (\v. do bs <- lift_option_type (dest_BytesV v) "raw_log data";
@@ -274,7 +274,7 @@ Proof
      qpat_assum `ctx_has_dalloca ctx ==> allocas_below_fmp s0 /\ _`
        (drule_then (ACCEPT_TAC o CONJUNCT1))) >>
   `?u Gu tnu p w. !H. valid_horizon cx st0 H es.storage_trace ==>
-      gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+      gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
         (s0,G0,tn0) [] (OK u,Gu,tnu) /\
       stmt_state_rel H ctx func cenv cx es u /\ storage_well_formed_on cx es (FST H) /\
       ghost_inv_at (DF H) lo d cenv cx es Gu tnu u /\ return_buf_frame d cenv sd u /\
@@ -308,7 +308,7 @@ Proof
   conj_tac >- (rpt strip_tac >> first_x_assum drule >> simp[]) >>
   `valid_horizon cx st0 (storage_trace_horizon es.storage_trace) es.storage_trace` by
     fs[storage_trace_domain_def] >>
-  qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path _ _ _ _ /\ _`
+  qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path F _ _ _ _ /\ _`
     (drule_then strip_assume_tac) >>
   `sa.cs_next_var <= sd.cs_next_var /\ sa.cs_next_id <= sd.cs_next_id` by
     (qspec_then `32` (qspec_then `sa` mp_tac) ci_mono_compile_alloc_buffer >>
@@ -327,7 +327,7 @@ Proof
   `!fn inst t. frag_reachable ctx func u fn inst t ==> dalloca_fmp_headroom inst t` by
     (Cases_on `ctx_has_dalloca ctx`
      >- (`!bb. MEM bb func.fn_blocks ==> phi_prefix_length bb.bb_instructions = 0` by fs[] >>
-         qpat_assum `gas_origin_ptr_path _ (s0,G0,tn0) [] (OK u,Gu,tnu)`
+         qpat_assum `gas_origin_ptr_path F _ (s0,G0,tn0) [] (OK u,Gu,tnu)`
            (fn path =>
              qpat_assum `!bb. MEM bb func.fn_blocks ==> _` (fn no_phi =>
                qpat_assum `!fn inst t. frag_reachable ctx func s0 fn inst t ==> _`
@@ -339,13 +339,13 @@ Proof
        (simp_tac bool_ss [ctx_has_dalloca_def, EXISTS_MEM] >>
         qexists_tac `fn` >> conj_tac >- first_assum ACCEPT_TAC >>
         qexists_tac `inst` >> simp[]) >> fs[]) >>
-  qpat_x_assum `expr_sim_full _ _ _ _ _ _` mp_tac >>
+  qpat_x_assum `expr_sim_full bool$F _ _ _ _ _ _` mp_tac >>
   rewrite_tac[expr_sim_full_def] >>
   disch_then (qspecl_then [`st0`, `sd`, `sm`, `shadow_sd`, `shadow_sm`, `data_op`,
     `u`, `Gu`, `tnu`] mp_tac) >>
   (impl_tac >- (simp[] >> rpt conj_tac >> first_assum ACCEPT_TAC)) >>
   strip_tac >>
-  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ Qdata _` >>
+  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods F _ _ _ _ _ _ Qdata _` >>
   irule gas_outcome_full_mods_bind_value_path >>
   conj_tac >- simp[] >>
   conj_tac >- suspend "next_frame" >>
@@ -453,7 +453,7 @@ Resume raw_log_fixed_data_full_from_endpoints[data_next]:
       ctor_immutable_kept lo (expr_accesses cenv.ce_modules data) cenv cx s0 tn0 t tn1` by
     (gen_tac >> strip_tac >>
      `valid_horizon cx st0 H es.storage_trace` by simp[] >>
-     qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path _ _ _ _ /\ _`
+     qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path F _ _ _ _ /\ _`
        (qspec_then `H` (drule_then strip_assume_tac)) >>
      qpat_assum `!H. valid_horizon _ _ H _ ==> expr_post _ _ _ _ _ _ _ sd _ _ _ _ _ _ /\ _`
        (qspec_then `H` (drule_then strip_assume_tac)) >>
@@ -489,7 +489,7 @@ Resume raw_log_fixed_data_full_from_endpoints[data_next]:
       t.vs_current_bb = sm.cs_current_bb /\ t.vs_inst_idx = LENGTH sm.cs_current_insts` by
     (rpt strip_tac >>
      `valid_horizon cx st0 H es.storage_trace` by simp[] >>
-     qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path _ _ _ _ /\ _`
+     qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path F _ _ _ _ /\ _`
        (qspec_then `H` mp_tac) >>
      (impl_tac >- simp[]) >> strip_tac >>
      qpat_assum `!H. valid_horizon _ _ H _ ==> expr_post _ _ _ _ _ _ _ sd _ _ _ _ _ _ /\ _`
@@ -520,7 +520,7 @@ Resume raw_log_fixed_data_full_from_endpoints[data_next]:
            (Abort ExHalt_abort uf) /\
          static_write_request_agreement H cx.txn.target ctx mid.requests
            (Abort ExHalt_abort uf)) /\
-       gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+       gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
          (t,G1,tn1) [] (Abort ExHalt_abort uf,Gf,tnf)` by
     (asm "static_tail_endpoint" (fn th => match_mp_tac
        (Q.SPECL [`buf`, `data_op`, `sm`, `s1`, `ops`, `sb`, `sa`, `sd`,
@@ -560,7 +560,7 @@ Resume raw_log_fixed_data_full_from_endpoints[data_next]:
     gvs[create_size_exit_ok_static]) >>
   asm_x "static_tail_endpoint" kall_tac >>
   `?uf Gf tnf. !H. valid_horizon cx st0 H mid.storage_trace ==>
-    gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+    gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       (t,G1,tn1) [] (OK uf,Gf,tnf) /\
     expr_post H ctx func cenv cx (Call ann RawLog es_call dflt) es sa sb s0
       (mid with logs := mid.logs ++ [encode_raw_event_values cx.txn.target vals bs])
@@ -613,7 +613,7 @@ Resume raw_log_fixed_data_full_from_endpoints[data_next]:
          ignore_bind_def, type_check_def, assert_def, push_log_def, return_def,
          evaluation_state_component_equality] >>
   gen_tac >> simp[] >> disch_tac >>
-  qpat_x_assum `!H. valid_horizon cx st0 H mid.storage_trace ==> gas_origin_ptr_path _ (t,G1,tn1) [] (OK uf,Gf,tnf) /\ _`
+  qpat_x_assum `!H. valid_horizon cx st0 H mid.storage_trace ==> gas_origin_ptr_path F _ (t,G1,tn1) [] (OK uf,Gf,tnf) /\ _`
     (qspec_then `H` mp_tac) >>
   simp[expr_post_def, expr_val_at_def, expr_val_own_def,
        locals_kept_def, ghost_inv_at_def] >>

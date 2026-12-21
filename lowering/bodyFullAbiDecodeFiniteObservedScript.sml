@@ -123,7 +123,7 @@ Theorem abi_decode_revert_observed_pc:
   ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\
   s.vs_inst_idx = LENGTH sa.cs_current_insts /\
   run_inst_seq code s = Abort Revert_abort t /\
-  gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
+  gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
     (Abort Revert_abort r,Gf,tnf) ==>
   (?j. r = t with vs_inst_idx := j) /\
   !obs. fn_has_code sa sb obs ==> gas_path ctx obs s 0 (Abort Revert_abort r)
@@ -161,7 +161,7 @@ Theorem abi_decode_revert_observed:
   ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\
   s.vs_inst_idx = LENGTH sa.cs_current_insts /\
   run_inst_seq code s = Abort Revert_abort t /\
-  gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
+  gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
     (Abort Revert_abort r,Gf,tnf) ==>
   !obs. fn_has_code sa sb obs ==> gas_path ctx obs s 0 (Abort Revert_abort r)
 Proof

@@ -12,7 +12,7 @@ Theorem layout_affine_trace_step:
   EVERY (\f. EVERY inst_wf (fn_insts f)) C.ctx_functions /\
   ~g.lop_pending /\ layout_ordinary_entry D lo vs0 C C' q0 es qs q g s t /\
   g.lop_config = JointConfig stk PG G tn fn inst s oms om hs h /\
-  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
     vs0 C stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
   g.lop_ids = birth::ids /\ g.lop_anns = (rp,rv)::anns /\
   g.lop_cursor < LENGTH es /\
@@ -43,7 +43,7 @@ Proof
      `LENGTH es = LENGTH qs` by metis_tac[joint_trace_def, joint_chain_length] >>
      drule joint_trace_prefix_reachable >> pure_rewrite_tac[EVERY_EL] >>
      disch_then (qspec_then `g.lop_cursor` mp_tac) >> simp[]) >>
-  `frame_reachable vs0 C stk PG G tn fn inst s` by
+  `frame_reachable F vs0 C stk PG G tn fn inst s` by
     (gvs[joint_config_reachable_def] >>
      metis_tac[joint_origin_history_erasure, origin_frame_erasure]) >>
   `!u p. FLOOKUP om u = SOME p ==> u IN fn_pv P fn` by

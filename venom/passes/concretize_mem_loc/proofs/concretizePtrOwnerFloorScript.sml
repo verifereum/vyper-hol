@@ -5,7 +5,7 @@ Ancestors concretizePtrOwnerPath concretizePtrHistoryObservation
   list rich_list arithmetic
 
 Theorem ptr_reachable_owner_allocas_from:
-  ptr_observation_reachable vs C obs /\ ptr_discipline lo C vs /\
+  ptr_observation_reachable vs C obs /\ ptr_discipline F lo C vs /\
   d <= LENGTH obs.po_stack ==>
   allocas_from lo (ptr_owner_view d obs).cf_state
 Proof
@@ -29,7 +29,7 @@ QED
 Theorem ptr_reachable_owner_frame:
   ptr_observation_reachable vs C obs /\ d <= LENGTH obs.po_stack ==>
   ?stk PG G tn fn inst.
-    frame_reachable vs C stk PG G tn fn inst (ptr_owner_view d obs).cf_state
+    frame_reachable F vs C stk PG G tn fn inst (ptr_owner_view d obs).cf_state
 Proof
   strip_tac >> fs[ptr_observation_reachable_def] >>
   Cases_on `d = LENGTH obs.po_stack`
@@ -47,7 +47,7 @@ Proof
 QED
 
 Theorem ptr_reachable_owner_below_initial_fmp:
-  ptr_observation_reachable vs C obs /\ ptr_discipline lo C vs /\
+  ptr_observation_reachable vs C obs /\ ptr_discipline F lo C vs /\
   ctx_has_dalloca C /\ d <= LENGTH obs.po_stack /\
   FLOOKUP (ptr_owner_view d obs).cf_state.vs_allocas aid = SOME (b,sz) ==>
   b + sz <= w2n vs.vs_initial_fmp
@@ -63,7 +63,7 @@ QED
    below the initial free memory pointer under DALLOCA, below
    alloca_next < 2^256 otherwise (raw_mem_ok). *)
 Theorem ptr_reachable_alloca_below_dyn_floor:
-  frame_reachable vs C stk PG G tn fn inst s /\ ptr_discipline lo C vs /\
+  frame_reachable F vs C stk PG G tn fn inst s /\ ptr_discipline F lo C vs /\
   EVERY wf_function C.ctx_functions /\ mem_inv raw_mem_ok C vs /\
   vs.vs_allocas = FEMPTY /\ FLOOKUP s.vs_allocas aid = SOME (b,sz) ==>
   b + sz <= dyn_floor C vs
@@ -81,7 +81,7 @@ Proof
 QED
 
 Theorem ptr_reachable_owner_below_dyn_floor:
-  ptr_observation_reachable vs C obs /\ ptr_discipline lo C vs /\
+  ptr_observation_reachable vs C obs /\ ptr_discipline F lo C vs /\
   EVERY wf_function C.ctx_functions /\ mem_inv raw_mem_ok C vs /\
   vs.vs_allocas = FEMPTY /\ d <= LENGTH obs.po_stack /\
   FLOOKUP (ptr_owner_view d obs).cf_state.vs_allocas aid = SOME (b,sz) ==>

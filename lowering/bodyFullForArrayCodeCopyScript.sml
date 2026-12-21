@@ -46,7 +46,7 @@ Theorem for_nonslot_array_code_copy_counted:
   s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
   ?J u z.
     copy_runtime_frame sa s sb z /\
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
       (OK (z with vs_inst_idx := LENGTH sb.cs_current_insts),J,u)) /\
     z.vs_current_bb = sb.cs_current_bb /\ ~z.vs_halted /\
     (!i. i IN u.t_mem <=>

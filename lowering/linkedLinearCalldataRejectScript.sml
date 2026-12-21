@@ -36,10 +36,10 @@ Theorem lower_vyper_runtime_unit_linear_hit_reverts_mods:
     gas_path_mem unit.cu_context fn
       (vs with <|vs_prev_bb := NONE; vs_current_bb := "__entry";
                  vs_inst_idx := 0|>) 0 (Abort Revert_abort s) /\
-    (!D. gas_path_ptr D 0 unit.cu_context fn [] FEMPTY entry_taint
+    (!D. gas_path_ptr F D 0 unit.cu_context fn [] FEMPTY entry_taint
       (vs with <|vs_prev_bb := NONE; vs_current_bb := "__entry"; vs_inst_idx := 0|>)
       0 G tn (Abort Revert_abort s)) /\
-    (!D fuel. ptr_safe_blocks D 0 fuel unit.cu_context fn [] FEMPTY entry_taint
+    (!D fuel. ptr_safe_blocks F D 0 fuel unit.cu_context fn [] FEMPTY entry_taint
       (vs with <|vs_prev_bb := NONE; vs_current_bb := "__entry"; vs_inst_idx := 0|>))
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
@@ -118,7 +118,7 @@ QED
 
 Resume lower_vyper_runtime_unit_linear_hit_reverts_mods[after_checks]:
   `?s G tn. s.vs_returndata = [] /\
-      !D explicit. gas_origin_ptr_path (D,0,explicit,unit.cu_context,fn,[])
+      !D explicit. gas_origin_ptr_path F (D,0,explicit,unit.cu_context,fn,[])
         (start,FEMPTY,entry_taint) [] (Abort Revert_abort s,G,tn)` suffices_by
     (disch_then (qx_choosel_then [`s`,`G`,`tn`] strip_assume_tac) >>
      qexistsl_tac [`fn`,`s`,`G`,`tn`] >> simp[] >>

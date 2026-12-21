@@ -13,7 +13,7 @@ Theorem immutable_load_checked_uniform:
   eval_operand op s = SOME a /\ op_taint tn op = {} /\
   (ctor ==> ?p. op = Var p /\ ptr_covers G tn p s 32) /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
-  !k. inst_seq_ptr D 0 ctx fn PG G tn
+  !k. inst_seq_ptr F D 0 ctx fn PG G tn
     [mk_inst id (if ctor then ILOAD else DLOAD) [op] [out]]
     (s with vs_inst_idx := k)
     (DRESTRICT G (COMPL {out}))
@@ -44,7 +44,7 @@ Theorem emit_immutable_load_checked:
     copy_old_operand sb r /\
     eval_operand r (update_var out (immutable_copy_read ctor a s) s) =
       SOME (immutable_copy_read ctor a s) /\
-    (!k. inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb)
+    (!k. inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb)
       (s with vs_inst_idx := k) (DRESTRICT G (COMPL {out})) tf) /\
     op_prov (DRESTRICT G (COMPL {out})) r = NONE /\
     op_taint tf r = (if ctor then mem_word_taint tn.t_mem (w2n a) else {}) /\
@@ -77,7 +77,7 @@ Theorem compile_imm_load_word_direct_checked:
     copy_old_operand sb r /\
     eval_operand r (update_var out (immutable_copy_read ctor a s) s) =
       SOME (immutable_copy_read ctor a s) /\
-    (!k. inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb)
+    (!k. inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb)
       (s with vs_inst_idx := k) (DRESTRICT G (COMPL {out})) tf) /\
     op_prov (DRESTRICT G (COMPL {out})) r = NONE /\
     op_taint tf r = (if ctor then mem_word_taint tn.t_mem (w2n a) else {}) /\
@@ -98,7 +98,7 @@ Theorem emit_mstore_payload_checked_uniform:
   eval_operand (Var p) s = SOME addr /\ eval_operand v s = SOME value /\
   ptr_covers G tn p s 32 /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
   copy_runtime_frame sa s sb (mstore (w2n addr) value s) /\
-  (!k. inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb)
+  (!k. inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb)
     (s with vs_inst_idx := k) G
     (tn with t_mem :=
       (tn.t_mem DIFF {i | w2n addr <= i /\ i < w2n addr + 32}) UNION

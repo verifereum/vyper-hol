@@ -46,7 +46,7 @@ Theorem none_entry_reject_from_decoder:
         t.vs_current_bb = first.cs_current_bb /\
         t.vs_inst_idx = LENGTH first.cs_current_insts ==>
           (?z K w. z.vs_returndata = [] /\
-            !D explicit. gas_origin_ptr_path (D,0,explicit,unit.cu_context,fn,[])
+            !D explicit. gas_origin_ptr_path F (D,0,explicit,unit.cu_context,fn,[])
               (t,H,u) [] (Abort Revert_abort z,K,w)) \/
           (?v K w. IS_SOME (cd_decode F t.vs_call_ctx.cc_calldata tv (w2n p)) /\
             v.vs_call_ctx = t.vs_call_ctx /\ alloca_inv v /\
@@ -58,7 +58,7 @@ Theorem none_entry_reject_from_decoder:
             fresh_vars_wrt last v /\ ~v.vs_halted /\
             v.vs_current_bb = last.cs_current_bb /\
             v.vs_inst_idx = LENGTH last.cs_current_insts /\
-            !D explicit. gas_origin_ptr_path (D,0,explicit,unit.cu_context,fn,[])
+            !D explicit. gas_origin_ptr_path F (D,0,explicit,unit.cu_context,fn,[])
               (t,H,u) [] (OK v,K,w)))
     ==>
     ?func s G' tn'.
@@ -70,10 +70,10 @@ Theorem none_entry_reject_from_decoder:
       gas_path_mem unit.cu_context func
         (vs with <| vs_prev_bb := NONE; vs_current_bb := "__entry";
                     vs_inst_idx := 0 |>) 0 (Abort Revert_abort s) /\
-      (!D. gas_path_ptr D 0 unit.cu_context func [] FEMPTY entry_taint
+      (!D. gas_path_ptr F D 0 unit.cu_context func [] FEMPTY entry_taint
              (vs with <| vs_prev_bb := NONE; vs_current_bb := "__entry";
                          vs_inst_idx := 0 |>) 0 G' tn' (Abort Revert_abort s)) /\
-      (!D fuel. ptr_safe_blocks D 0 fuel unit.cu_context func [] FEMPTY entry_taint
+      (!D fuel. ptr_safe_blocks F D 0 fuel unit.cu_context func [] FEMPTY entry_taint
                   (vs with <| vs_prev_bb := NONE; vs_current_bb := "__entry";
                               vs_inst_idx := 0 |>))
 Proof

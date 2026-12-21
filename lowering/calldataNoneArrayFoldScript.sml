@@ -25,22 +25,22 @@ Libs
 Theorem none_nonbulk_suffix_paths[local]:
   (!i s G tn. i < cnt /\ H i s G tn ==>
     (?z B u. z.vs_returndata = [] /\
-      !D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+      !D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
         (s,G,tn) [] (Abort Revert_abort z,B,u)) \/
     ?t B u. H (SUC i) t B u /\
       IS_SOME (cd_decode F cd tv (cd_member_ptr F cd tv arr_head (i * tv_abi_size tv))) /\
-      !D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+      !D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
         (s,G,tn) [] (OK t,B,u)) /\
   (!s G tn. H cnt s G tn ==>
     ?t B u. R t B u /\
-      !D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+      !D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
         (s,G,tn) [] (OK t,B,u)) ==>
   !n i s G tn. i + n = cnt /\ H i s G tn ==>
     (?z B u. z.vs_returndata = [] /\
-      !D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+      !D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
         (s,G,tn) [] (Abort Revert_abort z,B,u)) \/
     ?t B u. R t B u /\ IS_SOME (cd_decode_elems F cd tv arr_head i n) /\
-      !D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+      !D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
         (s,G,tn) [] (OK t,B,u)
 Proof
   strip_tac >> Induct
@@ -64,7 +64,7 @@ Proof
 QED
 
 Theorem none_array_path_credit[local]:
-  (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+  (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
      (s,G,tn) [] (OK t,H,u)) /\
   fn_inst_ids_distinct fn /\
   (ctx_has_dalloca ctx ==>
@@ -73,7 +73,7 @@ Theorem none_array_path_credit[local]:
     t.vs_alloca_next + pending_alloca_size fn t <= w2n t.vs_initial_fmp)
 Proof
   strip_tac >>
-  qpat_assum `!D explicit. gas_origin_ptr_path _ _ _ _`
+  qpat_assum `!D explicit. gas_origin_ptr_path F _ _ _ _`
     (qspecl_then [`ARB`,`ARB`] assume_tac) >>
   drule_all decoderOriginAllocationFrameTheory.decoder_origin_path_allocation_frame >>
   disch_then (fn frame => rewrite_tac[frame]) >> first_assum ACCEPT_TAC
@@ -104,7 +104,7 @@ Theorem none_array_first_header:
    (FLOOKUP s.vs_allocas hs.cs_next_id = SOME (p,32) /\ p < dimword(:256) /\ p+32 <= s.vs_alloca_next)) /\
   p+32 < dimword(:256) /\ (d+sz <= p \/ p+32 <= d) ==>
   ?v H u q. ip = Var q /\
-    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK v,H,u)) /\
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK v,H,u)) /\
     ~v.vs_halted /\ v.vs_current_bb = hdr /\ v.vs_inst_idx = 0 /\
     lookup_var q v = SOME (n2w p) /\ ptr_covers H u q v 32 /\
     ptr_covers H u root v sz /\ mload p v = 0w /\
@@ -162,7 +162,7 @@ Resume none_array_first_header[finish]:
     (qpat_assum `(FLOOKUP s.vs_allocas hs.cs_next_id = NONE /\ _) \/ _`
        strip_assume_tac >> gvs[]) >>
   `d + 32 <= s.vs_alloca_next` by decide_tac >>
-  `!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+  `!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
     (s,G,tn) [] (OK (t with vs_inst_idx := LENGTH ls.cs_current_insts),HG,u)` by
     (rpt gen_tac >> first_assum irule >> simp[]) >>
   `~t.vs_halted /\ t.vs_current_bb = ls.cs_current_bb` by
@@ -212,7 +212,7 @@ Resume none_array_first_header[finish]:
   conj_tac >- fs[] >>
   conj_tac
   >- (rpt gen_tac >>
-      `gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+      `gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
         (t with vs_inst_idx := LENGTH ls.cs_current_insts,HG,u) []
         (OK (jump_to hdr t),HG,u)` by
         (`jump_to hdr t = jump_to hdr (t with vs_inst_idx := LENGTH ls.cs_current_insts)` by
@@ -273,7 +273,7 @@ Theorem none_array_final_header[local]:
   lookup_block exit_lbl fn.fn_blocks = SOME exit_bb /\
   phi_prefix_length exit_bb.bb_instructions = 0 ==>
   ?v H u.
-    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK v,H,u)) /\
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK v,H,u)) /\
     ~v.vs_halted /\ v.vs_current_bb = exit_lbl /\ v.vs_inst_idx = 0 /\
     v.vs_call_ctx = s.vs_call_ctx /\ v.vs_data_section = s.vs_data_section /\
     v.vs_allocas = s.vs_allocas /\ v.vs_alloca_next = s.vs_alloca_next /\
@@ -328,7 +328,7 @@ Theorem none_array_count_reject[local]:
   allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\ ~s.vs_halted /\
   s.vs_current_bb = st.cs_current_bb /\ s.vs_inst_idx = LENGTH st.cs_current_insts ==>
   ?z H u. z.vs_returndata = [] /\
-    !D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+    !D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
       (s,G,tn) [] (Abort Revert_abort z,H,u)
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
@@ -399,7 +399,7 @@ Theorem none_nonbulk_fold_paths:
       s.vs_alloca_next + pending_alloca_size fn s <= w2n s.vs_initial_fmp) /\
     ~s.vs_halted /\ s.vs_current_bb = a.cs_current_bb /\ s.vs_inst_idx = LENGTH a.cs_current_insts ==>
     (?z B u. z.vs_returndata = [] /\
-        !D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,A,ta) [] (Abort Revert_abort z,B,u)) \/
+        !D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,A,ta) [] (Abort Revert_abort z,B,u)) \/
     ?r sc B u. IS_SOME (cd_decode F s.vs_call_ctx.cc_calldata tv (w2n p)) /\
       ~r.vs_halted /\ r.vs_current_bb = b.cs_current_bb /\ r.vs_inst_idx = LENGTH b.cs_current_insts /\
       r.vs_call_ctx = s.vs_call_ctx /\ r.vs_data_section = s.vs_data_section /\
@@ -417,9 +417,9 @@ Theorem none_nonbulk_fold_paths:
       fresh_vars_wrt limit r /\
       (!x. not_fresh_at a x ==> FLOOKUP B x = FLOOKUP A x /\ op_taint u (Var x) = op_taint ta (Var x)) /\
       u.t_mem SUBSET ta.t_mem /\ u.t_stor = ta.t_stor /\ u.t_trans = ta.t_trans /\ u.t_imm = ta.t_imm /\
-      !D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,A,ta) [] (OK r,B,u)) ==>
+      !D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,A,ta) [] (OK r,B,u)) ==>
   (?z B u. z.vs_returndata = [] /\
-    !D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (initial,G,tn) [] (Abort Revert_abort z,B,u)) \/
+    !D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (initial,G,tn) [] (Abort Revert_abort z,B,u)) \/
   ?v sc B u. IS_SOME (cd_decode F initial.vs_call_ctx.cc_calldata (ArrayTV tv (Dynamic maxn)) (w2n sw)) /\
     ~v.vs_halted /\ v.vs_current_bb = last.cs_current_bb /\ v.vs_inst_idx = LENGTH last.cs_current_insts /\
     v.vs_call_ctx = initial.vs_call_ctx /\ v.vs_data_section = initial.vs_data_section /\
@@ -437,7 +437,7 @@ Theorem none_nonbulk_fold_paths:
     fresh_vars_wrt limit v /\ ptr_covers B u root v (32+maxn*type_memory_size tv) /\
     (!x. not_fresh_at st x ==> FLOOKUP B x = FLOOKUP G x /\ op_taint u (Var x) = op_taint tn (Var x)) /\
     u.t_mem SUBSET tn.t_mem /\ u.t_stor = tn.t_stor /\ u.t_trans = tn.t_trans /\ u.t_imm = tn.t_imm /\
-    !D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (initial,G,tn) [] (OK v,B,u)
+    !D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (initial,G,tn) [] (OK v,B,u)
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   `abi_decoder_coherent ce env sf ty tv` by
@@ -636,7 +636,7 @@ Proof
     slot+32 <= s.vs_alloca_next /\ FLOOKUP s.vs_allocas header_st.cs_next_id = SOME (slot,32)` >>
   qabbrev_tac `R = \s A ta. Q s A ta /\ s.vs_current_bb = SND (SND labels) /\
     s.vs_inst_idx = 0 /\ FLOOKUP s.vs_allocas header_st.cs_next_id = SOME (slot,32)` >>
-  `!s A ta t B u. (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+  `!s A ta t B u. (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
         (s,A,ta) [] (OK t,B,u)) ==> t.vs_labels = s.vs_labels` by
     (rpt gen_tac >> disch_then (qspecl_then [`ARB`,`ARB`]
       (ACCEPT_TAC o MATCH_MP gas_origin_ptr_path_preserves_labels))) >>
@@ -950,7 +950,7 @@ Resume none_nonbulk_fold_paths[compose]:
       (map_every assume_tac o CONJUNCTS)))))
   >- (disj1_tac >> qexistsl_tac [`z`,`B`,`u`] >> conj_tac
       >- first_assum ACCEPT_TAC >>
-      rpt gen_tac >> qpat_assum `!D explicit. gas_origin_ptr_path _ (initial,G,tn) [] _`
+      rpt gen_tac >> qpat_assum `!D explicit. gas_origin_ptr_path F _ (initial,G,tn) [] _`
         (qspecl_then [`D`,`explicit`] (mp_tac o MATCH_MP gas_origin_ptr_path_append)) >>
       disch_then (qspecl_then [`first`,`A0`,`tn0`,`[]`,`Abort Revert_abort z`,`B`,`u`] mp_tac) >>
       asm_rewrite_tac[APPEND_NIL]) >>
@@ -992,7 +992,7 @@ Resume none_nonbulk_fold_paths[compose]:
           asm_rewrite_tac[]) >>
       qpat_assum `!p k. MEM (p,k) sc ==> _` (qspecl_then [`p`,`k`] mp_tac) >>
       (impl_tac >- first_assum ACCEPT_TAC) >> disch_then ACCEPT_TAC) >>
-  rpt gen_tac >> qpat_assum `!D explicit. gas_origin_ptr_path _ (initial,G,tn) [] _`
+  rpt gen_tac >> qpat_assum `!D explicit. gas_origin_ptr_path F _ (initial,G,tn) [] _`
     (qspecl_then [`D`,`explicit`] (mp_tac o MATCH_MP gas_origin_ptr_path_append)) >>
   disch_then (qspecl_then [`first`,`A0`,`tn0`,`[]`,`OK v`,`B`,`u`] mp_tac) >>
   asm_rewrite_tac[APPEND_NIL]

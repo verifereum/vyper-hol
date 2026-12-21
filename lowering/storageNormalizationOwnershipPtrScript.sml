@@ -164,7 +164,7 @@ Theorem normalization_alloca_checked_endpoint:
     MEM (mk_inst id ALLOCA [Lit (n2w n)] [out]) (fn_insts func) /\
     n < dimword(:256) /\
     step_inst_base (mk_inst id ALLOCA [Lit (n2w n)] [out]) s = OK s1 ==>
-    gas_path_ptr D 0 ctx func PG G tn s 0
+    gas_path_ptr F D 0 ctx func PG G tn s 0
       (step_prov PG G (mk_inst id ALLOCA [Lit (n2w n)] [out]) s1)
       (step_taint (mk_inst id ALLOCA [Lit (n2w n)] [out]) s s1 tn)
       (OK (s1 with vs_inst_idx := SUC s.vs_inst_idx)) /\

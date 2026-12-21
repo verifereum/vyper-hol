@@ -31,7 +31,7 @@ Proof
 QED
 
 Theorem ld_reachable_jump_backward:
-  ptr_discipline lo CS vs0 /\
+  ptr_discipline F lo CS vs0 /\
   ld_annotated_reachable vs0 CS astk k L AP AG tn fn i s /\
   opaque_use_ok fn /\ MEM i.inst_opcode [JMP; JNZ; DJMP] /\
   ld_frame_data V {v | MEM v (fn_ir_vars fn) /\ ~retpc_var fn v}
@@ -60,7 +60,7 @@ Proof
        v IN {v | MEM v (fn_ir_vars fn) /\ ~retpc_var fn v}` by
     (rpt strip_tac >> drule_all ld_original_nonopaque_operand_support >> simp[]) >>
   `?P. !f. MEM f CS.ctx_functions ==> fn_ptr_ok P f` by
-    (qpat_x_assum `ptr_discipline _ _ _` mp_tac >>
+    (qpat_x_assum `ptr_discipline F _ _ _` mp_tac >>
      simp[ptr_discipline_def, EVERY_MEM] >> strip_tac >>
      qexists_tac `P` >> rpt strip_tac >>
      qpat_assum `!f. MEM f CS.ctx_functions ==> _` drule >> simp[]) >>

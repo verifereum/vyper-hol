@@ -14,13 +14,13 @@ Theorem emit_count_comparison_endpoint_ptr_origin_core_joint:
   run_inst_seq (emitted_insts sa sb) s = OK t ==>
   ?HG u.
     (!D lower ctx' func. allocas_from lower s /\ ~ctx_has_dalloca ctx' ==>
-      !k. inst_seq_ptr D lower ctx' func PG G tn (emitted_insts sa sb)
+      !k. inst_seq_ptr F D lower ctx' func PG G tn (emitted_insts sa sb)
         (s with vs_inst_idx := k) HG u) /\
     (!D lower explicit ctx' func.
       fn_has_code sa sb func /\ allocas_from lower s /\ (ctx_has_dalloca ctx' ==> allocas_below_fmp s) /\
       ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\
       s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
-      gas_origin_ptr_path (D,lower,explicit,ctx',func,PG) (s,G,tn) []
+      gas_origin_ptr_path F (D,lower,explicit,ctx',func,PG) (s,G,tn) []
         (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts),HG,u)) /\
     frag_exec_ptr H cx ctx PG sa sb
       (\g z v. g = G /\ z = tn /\ v = s)
@@ -35,9 +35,9 @@ Theorem emit_count_comparison_endpoint_ptr_origin_core_joint:
     (!D lower ctx' func.
       fn_has_code sa sb func /\ allocas_from lower s /\ (ctx_has_dalloca ctx' ==> allocas_below_fmp s) /\
       s.vs_current_bb = sa.cs_current_bb /\ s.vs_inst_idx = LENGTH sa.cs_current_insts /\
-      (!fuel. ptr_safe_run D lower fuel ctx' func PG HG u
+      (!fuel. ptr_safe_run F D lower fuel ctx' func PG HG u
         (t with vs_inst_idx := LENGTH sb.cs_current_insts)) ==>
-      !fuel. ptr_safe_run D lower fuel ctx' func PG G tn s)
+      !fuel. ptr_safe_run F D lower fuel ctx' func PG G tn s)
 Proof
   rpt gen_tac >> strip_tac >>
   drule emitted_insts_emit_op >> strip_tac >> gvs[] >>
@@ -80,9 +80,9 @@ Proof
   `!D lower ctx' func.
       fn_has_code sa sb func /\ allocas_from lower s /\ (ctx_has_dalloca ctx' ==> allocas_below_fmp s) /\
       s.vs_current_bb = sa.cs_current_bb /\ s.vs_inst_idx = LENGTH sa.cs_current_insts /\
-      (!fuel. ptr_safe_run D lower fuel ctx' func PG HG u
+      (!fuel. ptr_safe_run F D lower fuel ctx' func PG HG u
         (t with vs_inst_idx := LENGTH sb.cs_current_insts)) ==>
-      !fuel. ptr_safe_run D lower fuel ctx' func PG G tn s` by
+      !fuel. ptr_safe_run F D lower fuel ctx' func PG G tn s` by
     (rpt gen_tac >> strip_tac >>
      `!fuel. ptr_inst_ok D lower fuel ctx' func G tn inst s` by metis_tac[] >>
      irule setup_instruction_continuation >>
@@ -91,7 +91,7 @@ Proof
      simp[Abbr `HG`, Abbr `u`, Abbr `inst`, Abbr `out`, mk_inst_def,
        is_terminator_def, update_var_def]) >>
   `!D lower ctx' func. allocas_from lower s /\ ~ctx_has_dalloca ctx' ==>
-    !k. inst_seq_ptr D lower ctx' func PG G tn (emitted_insts sa sb)
+    !k. inst_seq_ptr F D lower ctx' func PG G tn (emitted_insts sa sb)
       (s with vs_inst_idx := k) HG u` by
     (rpt gen_tac >> strip_tac >> gen_tac >>
      `step_inst_base inst (s with vs_inst_idx := k) = OK (t with vs_inst_idx := k)` by
@@ -150,7 +150,7 @@ Theorem emit_count_comparison_endpoint_ptr_origin_core:
       fn_has_code sa sb func /\ allocas_from lower s /\ (ctx_has_dalloca ctx' ==> allocas_below_fmp s) /\
       ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\
       s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
-      gas_origin_ptr_path (D,lower,explicit,ctx',func,PG) (s,G,tn) []
+      gas_origin_ptr_path F (D,lower,explicit,ctx',func,PG) (s,G,tn) []
         (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts),HG,u)) /\
     frag_exec_ptr H cx ctx PG sa sb
       (\g z v. g = G /\ z = tn /\ v = s)
@@ -165,9 +165,9 @@ Theorem emit_count_comparison_endpoint_ptr_origin_core:
     (!D lower ctx' func.
       fn_has_code sa sb func /\ allocas_from lower s /\ (ctx_has_dalloca ctx' ==> allocas_below_fmp s) /\
       s.vs_current_bb = sa.cs_current_bb /\ s.vs_inst_idx = LENGTH sa.cs_current_insts /\
-      (!fuel. ptr_safe_run D lower fuel ctx' func PG HG u
+      (!fuel. ptr_safe_run F D lower fuel ctx' func PG HG u
         (t with vs_inst_idx := LENGTH sb.cs_current_insts)) ==>
-      !fuel. ptr_safe_run D lower fuel ctx' func PG G tn s)
+      !fuel. ptr_safe_run F D lower fuel ctx' func PG G tn s)
 Proof
   rpt gen_tac >> strip_tac >>
   drule_all emit_count_comparison_endpoint_ptr_origin_core_joint >>
@@ -182,13 +182,13 @@ Theorem emit_count_comparison_endpoint_joint_core:
   run_inst_seq (emitted_insts sa sb) s = OK t ==>
   ?HG u.
     (!D lower ctx' func. allocas_from lower s /\ ~ctx_has_dalloca ctx' ==>
-      !k. inst_seq_ptr D lower ctx' func PG G tn (emitted_insts sa sb)
+      !k. inst_seq_ptr F D lower ctx' func PG G tn (emitted_insts sa sb)
         (s with vs_inst_idx := k) HG u) /\
     (!D lower explicit ctx' func.
       ~s.vs_halted /\ fn_has_code sa sb func /\ allocas_from lower s /\
       lower <= s.vs_alloca_next /\ ~ctx_has_dalloca ctx' /\
       s.vs_current_bb = sa.cs_current_bb /\ s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
-      gas_origin_ptr_path (D,lower,explicit,ctx',func,PG) (s,G,tn) []
+      gas_origin_ptr_path F (D,lower,explicit,ctx',func,PG) (s,G,tn) []
         (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts),HG,u)) /\
     frag_exec_ptr H cx ctx PG sa sb
       (\g z v. g = G /\ z = tn /\ v = s)
@@ -203,9 +203,9 @@ Theorem emit_count_comparison_endpoint_joint_core:
     (!D lower ctx' func.
       fn_has_code sa sb func /\ allocas_from lower s /\ ~ctx_has_dalloca ctx' /\
       s.vs_current_bb = sa.cs_current_bb /\ s.vs_inst_idx = LENGTH sa.cs_current_insts /\
-      (!fuel. ptr_safe_run D lower fuel ctx' func PG HG u
+      (!fuel. ptr_safe_run F D lower fuel ctx' func PG HG u
         (t with vs_inst_idx := LENGTH sb.cs_current_insts)) ==>
-      !fuel. ptr_safe_run D lower fuel ctx' func PG G tn s)
+      !fuel. ptr_safe_run F D lower fuel ctx' func PG G tn s)
 Proof
   rpt gen_tac >> strip_tac >>
   drule_all emit_count_comparison_endpoint_ptr_origin_core_joint >>
@@ -231,9 +231,9 @@ Theorem emit_count_comparison_endpoint_ptr_core:
     (!D lower ctx' func.
       fn_has_code sa sb func /\ allocas_from lower s /\ ~ctx_has_dalloca ctx' /\
       s.vs_current_bb = sa.cs_current_bb /\ s.vs_inst_idx = LENGTH sa.cs_current_insts /\
-      (!fuel. ptr_safe_run D lower fuel ctx' func PG HG u
+      (!fuel. ptr_safe_run F D lower fuel ctx' func PG HG u
         (t with vs_inst_idx := LENGTH sb.cs_current_insts)) ==>
-      !fuel. ptr_safe_run D lower fuel ctx' func PG G tn s)
+      !fuel. ptr_safe_run F D lower fuel ctx' func PG G tn s)
 Proof
   rpt gen_tac >> strip_tac >>
   drule_all emit_count_comparison_endpoint_ptr_origin_core >>

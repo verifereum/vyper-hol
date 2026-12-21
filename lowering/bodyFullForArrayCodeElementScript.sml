@@ -54,7 +54,7 @@ Theorem for_nonslot_array_code_copy_reached:
   s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
   ?v t Gf tnf.
     EL k vs = Value v /\ value_has_type dtv v /\ val_wf dtv v /\
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,Gf,tnf)) /\
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,Gf,tnf)) /\
     ~t.vs_halted /\ t.vs_current_bb = sb.cs_current_bb /\
     t.vs_inst_idx = LENGTH sb.cs_current_insts /\
     val_in_memory dtv v (w2n dw) t.vs_memory /\

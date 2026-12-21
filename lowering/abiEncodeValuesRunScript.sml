@@ -29,7 +29,7 @@ End
 Definition abi_encode_values_path_def[local]:
   abi_encode_values_path lo explicit ctx func PG (u,Gu,tu) (v,Gv,tv) <=>
     (u = v /\ Gu = Gv /\ tu = tv) \/
-    !D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (u,Gu,tu) [] (OK v,Gv,tv)
+    !D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (u,Gu,tu) [] (OK v,Gv,tv)
 End
 
 (* The caller proves its frame through pure phases and supplies the
@@ -52,7 +52,7 @@ Theorem abi_encode_values_execute:
   (!a c ids u Gu tu v Gv tv.
     P a u Gu tu /\ ci_mono a c /\ window_phase ctx func a c ids [] u v /\
     abi_encode_exec_frame func u v /\ ids SUBSET {st.cs_next_id} /\
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (u,Gu,tu) [] (OK v,Gv,tv)) /\
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (u,Gu,tu) [] (OK v,Gv,tv)) /\
     (!x. not_fresh_at a x ==>
       FLOOKUP Gv x = FLOOKUP Gu x /\ op_taint tv (Var x) = op_taint tu (Var x)) /\
     tv.t_stor = tu.t_stor /\ tv.t_trans = tu.t_trans /\ tv.t_imm = tu.t_imm /\
@@ -66,13 +66,13 @@ Theorem abi_encode_values_execute:
       [EL i rows] a = ((),c) /\ fn_has_code a c func ==>
     ?v Gv tv. P c v Gv tv /\
       abi_encode_values_prefix_at ats avs hl d cursor st.cs_next_id slot (SUC i) c v Gv tv /\
-      (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (u,Gu,tu) [] (OK v,Gv,tv))) ==>
+      (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (u,Gu,tu) [] (OK v,Gv,tv))) ==>
   ?t G' tn'.
     P en t G' tn' /\ eval_operand out t = SOME (n2w (LENGTH bytes)) /\ op_taint tn' out = {} /\
     (!x. out = Var x ==> not_fresh_at en x) /\
     mem_bytes_at d (LENGTH bytes) t.vs_memory = bytes /\
     (!j. d <= j /\ j < d + LENGTH bytes ==> j NOTIN tn'.t_mem) /\
-    !D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,G',tn')
+    !D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,G',tn')
 Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   `LENGTH rows = LENGTH ats /\ LENGTH ats = LENGTH avs` by metis_tac[LIST_REL_LENGTH] >>

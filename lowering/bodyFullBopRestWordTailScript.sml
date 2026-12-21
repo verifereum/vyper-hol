@@ -39,7 +39,7 @@ Theorem rest_word_membership_tail_const_full:
       ptr_buf_ok cenv e p.ptr_operand Gu u) /\
    ghost_kept_at lo cenv es sa G0 tn0 s0 Gu Tu) ==>
  ?t Gt Tt. !H. guard H ==>
-   gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG)
+   gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG)
      (u,Gu,Tu) [] (OK t,Gt,Tt) /\
    membership_loop_frame sm Gu Tu u Gt Tt t /\
    ~t.vs_halted /\ t.vs_current_bb = ct.cs_current_bb /\

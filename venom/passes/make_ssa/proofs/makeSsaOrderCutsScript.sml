@@ -364,7 +364,7 @@ Proof
 QED
 
 Theorem make_ssa_order_while_active[local]:
-  frame_reachable_while Q vs C stk PG G tn fn i s ==> active_inst fn i s
+  frame_reachable_while F Q vs C stk PG G tn fn i s ==> active_inst fn i s
 Proof
   metis_tac[frame_reachable_while_unrestricted, scfg_frame_reachable_active]
 QED
@@ -373,11 +373,11 @@ Theorem make_ssa_order_replay_param_prefix[local]:
   (!G tn fn i s. active_inst fn i s /\ is_param_opcode i.inst_opcode ==> Q G tn fn i s) ==>
   !ps s G tn i.
     ALL_DISTINCT (fn_labels fn) /\
-    frame_reachable_while Q vs C stk PG G tn fn i s /\
+    frame_reachable_while F Q vs C stk PG G tn fn i s /\
     lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
     DROP s.vs_inst_idx bb.bb_instructions = ps ++ j::tail /\
     make_ssa_params_ready ps s ==>
-    frame_reachable_while Q vs C stk PG (make_ssa_param_provenance ps PG G)
+    frame_reachable_while F Q vs C stk PG (make_ssa_param_provenance ps PG G)
       (make_ssa_param_taint ps tn) fn j
       (make_ssa_param_updates (make_ssa_param_reads ps s) s with
         vs_inst_idx := s.vs_inst_idx + LENGTH ps)
@@ -410,8 +410,9 @@ Proof
   `active_inst fn i' t` by
     (irule make_ssa_order_drop_active >> simp[Abbr `t`, Abbr `st`, update_var_def] >>
      metis_tac[]) >>
-  `frame_reachable_while Q vs C stk PG (step_prov PG G p st) (step_taint p s st tn) fn i' t` by
-    (simp[Abbr `t`] >> irule frame_reachable_while_next >>
+  `frame_reachable_while F Q vs C stk PG (step_prov PG G p st) (step_taint p s st tn) fn i' t` by
+    (simp[Abbr `t`] >>
+     irule (SIMP_RULE (srw_ss()) [] (Q.SPEC `F` frame_reachable_while_next)) >>
      simp[] >> metis_tac[make_ssa_order_while_active]) >>
   `make_ssa_params_ready ps t` by simp[make_ssa_params_ready_def, Abbr `t`, Abbr `st`, update_var_def] >>
   `step_prov PG G p st = step_prov PG G p ARB` by
@@ -496,11 +497,11 @@ QED
 Theorem make_ssa_order_cut_align_while:
   (!G tn fn i s. active_inst fn i s /\ is_param_opcode i.inst_opcode ==> Q G tn fn i s) /\
   wf_function fn /\ wf_ssa fn /\
-  frame_reachable_while Q vs C stk PG G tn fn j s /\
+  frame_reachable_while F Q vs C stk PG G tn fn j s /\
   active_inst (ordered_fn fn) i t /\ ~is_param_opcode i.inst_opcode /\
   make_ssa_order_cut fn s t ps ==>
   ?u G0 tn0 rest.
-    frame_reachable_while Q vs C stk PG G0 tn0 fn i u /\
+    frame_reachable_while F Q vs C stk PG G0 tn0 fn i u /\
     make_ssa_order_cut fn u t rest /\
     make_ssa_param_provenance ps PG G = make_ssa_param_provenance rest PG G0 /\
     make_ssa_param_taint ps tn = make_ssa_param_taint rest tn0 /\
@@ -566,11 +567,11 @@ QED
 
 Theorem make_ssa_order_cut_align:
   wf_function fn /\ wf_ssa fn /\
-  frame_reachable vs C stk PG G tn fn j s /\
+  frame_reachable F vs C stk PG G tn fn j s /\
   active_inst (ordered_fn fn) i t /\ ~is_param_opcode i.inst_opcode /\
   make_ssa_order_cut fn s t ps ==>
   ?u G0 tn0 rest.
-    frame_reachable vs C stk PG G0 tn0 fn i u /\
+    frame_reachable F vs C stk PG G0 tn0 fn i u /\
     make_ssa_order_cut fn u t rest /\
     make_ssa_param_provenance ps PG G = make_ssa_param_provenance rest PG G0 /\
     make_ssa_param_taint ps tn = make_ssa_param_taint rest tn0 /\

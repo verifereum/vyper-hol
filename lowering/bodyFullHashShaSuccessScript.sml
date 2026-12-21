@@ -37,7 +37,7 @@ Theorem sha_alloc_success_frame_at:
   mem_bytes_at (w2n w) (w2n n) s.vs_memory = bs /\
   s.vs_outcomes = outcome::rest /\ outcome.co_success ==>
   ?t Gf tf. run_inst_seq (emitted_insts sa sb) s = OK t /\
-    inst_seq_ptr D lo ctx fn PG G tn (emitted_insts sa sb) s Gf tf /\
+    inst_seq_ptr F D lo ctx fn PG G tn (emitted_insts sa sb) s Gf tf /\
     eval_operand op t = SOME (SHA_256_bytes bs) /\
     ghost_inv_at D lo d cenv cx (es with outcomes := SOME rest) Gf tf
       (t with vs_inst_idx := s.vs_inst_idx+5) /\
@@ -73,7 +73,7 @@ Proof
     metis_tac[stmt_state_rel_allocas_below_fmp] >>
   `ctx_has_dalloca ctx ==> allocas_below_fmp t` by
     metis_tac[stmt_state_rel_allocas_below_fmp] >>
-  `inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb) s Gf tf` by
+  `inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb) s Gf tf` by
     (irule sha_allocated_sequence_restore_ctx >>
      conj_tac >- first_assum ACCEPT_TAC >> conj_tac
      >- (qexistsl_tac [`buf`, `emitted_insts sn sb`, `sn`, `t`] >> simp[]) >>
@@ -101,7 +101,7 @@ Proof
      qpat_assum `tf = _` SUBST1_TAC >> simp[]) >>
   qpat_x_assum `ghost_inv_at D lo d cenv cx (es with outcomes := SOME rest) Gf tf _`
     (assume_tac o PURE_REWRITE_RULE [ghost_inv_at_inst_idx]) >>
-  `inst_seq_ptr D lo ctx fn PG G tn (emitted_insts sa sb) s Gf tf` by
+  `inst_seq_ptr F D lo ctx fn PG G tn (emitted_insts sa sb) s Gf tf` by
     (irule (Q.SPECL [`emitted_insts sa sb`, `D`, `D`, `lo`,
        `ctx`, `fn`, `PG`, `G`, `tn`, `s`, `Gf`, `tf`] inst_seq_ptr_zero_to_lo) >>
      gvs[ghost_inv_at_def, arithmeticTheory.ADD_ASSOC]) >>

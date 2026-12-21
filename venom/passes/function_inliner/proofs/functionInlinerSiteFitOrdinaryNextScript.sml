@@ -186,7 +186,7 @@ Proof
   `inliner_allocation_fits vs C i s` by simp[inliner_allocation_fits_def,dalloca_no_wrap_def] >>
   conj_tac >- (drule_all guarded_frame_reachable_next >> simp[]) >>
   conj_tac >- (drule_all occ_frame_reachable_next >> simp[occurrence_sites_step_def]) >>
-  `frame_reachable vs C stk PG G tn fn i s` by metis_tac[occ_frame_reachable_projection] >>
+  `frame_reachable F vs C stk PG G tn fn i s` by metis_tac[occ_frame_reachable_projection] >>
   `(i.inst_opcode = ADD \/ i.inst_opcode = SUB) ==>
     !p q. i.inst_operands = [p;q] ==> op_prov G p = NONE \/ op_prov G q = NONE` by
     (rpt strip_tac >> `MEM i.inst_opcode [ADD;SUB]` by simp[] >>

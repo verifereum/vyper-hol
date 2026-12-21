@@ -8,7 +8,7 @@ Ancestors
 
 Theorem ae_frame_reach_value:
   EVERY wf_function C.ctx_functions /\ vs.vs_vars = FEMPTY /\ ~vs.vs_halted /\
-  frame_reachable vs C stk PG G tn fn inst s ==>
+  frame_reachable F vs C stk PG G tn fn inst s ==>
   ?s0. fn_entry_state fn s0 /\ frame_reach C fn s0 inst s
 Proof
   strip_tac >> irule o1ContractSimplifyCfgSrcFrameTheory.scfg_frame_reachable_entry_root >>

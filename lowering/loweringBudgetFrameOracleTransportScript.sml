@@ -192,6 +192,14 @@ Proof
   simp[step_taint_def, ghost_components_outcomes_update, adopt_reset_def]
 QED
 
+Theorem mode_step_taint_noncall_outcomes_update:
+  ~MEM i.inst_opcode [CALL; DELEGATECALL; CREATE; CREATE2] ==>
+  mode_step_taint retaint i (s with vs_outcomes := xs)
+    (t with vs_outcomes := ys) tn = mode_step_taint retaint i s t tn
+Proof
+  simp[mode_step_taint_def, step_taint_noncall_outcomes_update, alloca_retaint_def]
+QED
+
 Theorem step_taint_same_head_outcomes_update:
   s.vs_outcomes = oc::tail /\ t.vs_outcomes = tail ==>
   step_taint i (s with vs_outcomes := oc::rest)

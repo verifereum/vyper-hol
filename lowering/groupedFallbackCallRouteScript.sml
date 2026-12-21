@@ -132,7 +132,7 @@ Theorem grouped_fallback_reach_guard[local]:
     selected_registration_frame s tn t tz /\ t.vs_memory = s.vs_memory /\
     (ctx_has_dalloca ctx ==> allocas_below_fmp t /\
      t.vs_alloca_next + pending_alloca_size fn t <= w2n t.vs_initial_fmp) /\
-    !D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+    !D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
       (s,G,tn) [] (OK t,J,tz)
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
@@ -339,16 +339,16 @@ QED
 Resume grouped_fallback_call_route[body]:
   `selected_registration_frame vs entry_taint u tz` by
     fs[selected_registration_frame_def, Abbr `s`] >>
-  `!D explicit. gas_origin_ptr_path (D,0,explicit,unit.cu_context,fn,[])
+  `!D explicit. gas_origin_ptr_path F (D,0,explicit,unit.cu_context,fn,[])
      (s,FEMPTY,entry_taint) [] (OK u,J,tz)` by
     (rpt gen_tac >>
-     qpat_assum `!D explicit. gas_origin_ptr_path _ _ _ (OK t,G,tn)`
+     qpat_assum `!D explicit. gas_origin_ptr_path F _ _ _ (OK t,G,tn)`
        (qspecl_then [`D`,`explicit`] mp_tac) >>
-     qpat_assum `!D explicit. gas_origin_ptr_path _ _ _ (OK u,J,tz)`
+     qpat_assum `!D explicit. gas_origin_ptr_path F _ _ _ (OK u,J,tz)`
        (qspecl_then [`D`,`explicit`] mp_tac) >>
      rpt (pop_assum kall_tac) >> metis_tac[gas_origin_ptr_path_append, APPEND_NIL]) >>
   `u.vs_initial_fmp = vs.vs_initial_fmp` by
-    (qpat_assum `!D explicit. gas_origin_ptr_path _ _ _ (OK u,J,tz)`
+    (qpat_assum `!D explicit. gas_origin_ptr_path F _ _ _ (OK u,J,tz)`
       (qspecl_then [`ARB`,`{}`] assume_tac) >>
      drule_all decoder_origin_path_allocation_frame >> simp[Abbr `s`]) >>
   `cx = initial_evaluation_context am.sources am.layouts tx NONE` by simp[Abbr `cx`] >>
@@ -387,7 +387,7 @@ Resume grouped_fallback_call_route[body]:
     metis_tac[lower_vyper_runtime_unit_context_entry, lowering_context_ok_alloca_headroom] >>
   drule_all grouped_fallback_empty_body_state >>
   disch_then (qspec_then `J` strip_assume_tac) >>
-  `!D. gas_origin_ptr_path
+  `!D. gas_origin_ptr_path F
       (D,0,gas_explicit_sites unit.cu_context shadow_unit.cu_context,unit.cu_context,fn,[])
       (s,FEMPTY,entry_taint) [] (OK u,J,tz)` by
     (rpt gen_tac >> first_x_assum irule) >>
@@ -425,7 +425,7 @@ Resume grouped_fallback_call_route[rejected]:
   `t.vs_call_ctx.cc_callvalue <> 0w` by
     simp[wordsTheory.n2w_11, arithmeticTheory.LESS_MOD] >>
   `compile_entry_checks 4 F sn = ((),sa)` by fs[] >>
-  `!D explicit. gas_origin_ptr_path (D,0,explicit,unit.cu_context,fn,[])
+  `!D explicit. gas_origin_ptr_path F (D,0,explicit,unit.cu_context,fn,[])
     (vs with <|vs_prev_bb := NONE; vs_current_bb := "__entry"; vs_inst_idx := 0|>,
      FEMPTY,entry_taint) [] (OK t,G,tn)` by fs[Abbr `s`] >>
   qpat_assum `selected_registration_resources _ _ _ _ sn t`

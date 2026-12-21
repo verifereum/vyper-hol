@@ -179,7 +179,7 @@ Theorem gas_path_ptr_abort_instruction:
   inst.inst_opcode <> INVOKE /\ inst.inst_opcode <> GAS /\
   ptr_inst_ok D lo 0 ctx fn G tn inst s /\
   step_inst_base inst s = Abort a t ==>
-  gas_path_ptr D lo ctx fn PG G tn s 0 G tn (Abort a t)
+  gas_path_ptr F D lo ctx fn PG G tn s 0 G tn (Abort a t)
 Proof
   strip_tac >> irule (cj 3 gas_path_ptr_rules) >>
   simp[exit_result_def] >>

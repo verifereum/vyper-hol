@@ -15,20 +15,20 @@ Theorem typed_copy_emit_inst_origin_ptr_path_mem_safe:
   memSafeRun$mem_safe_step 0 ctx (mk_inst sa.cs_next_id opc args outs) s /\
   ptr_inst_ok D lo 0 ctx func G tn (mk_inst sa.cs_next_id opc args outs) s /\
   step_inst_base (mk_inst sa.cs_next_id opc args outs) s = OK u ==>
-  gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+  gas_origin_ptr_path retaint (D,lo,explicit,ctx,func,PG) (s,G,tn) []
     (OK (u with vs_inst_idx := SUC s.vs_inst_idx),
      step_prov PG G (mk_inst sa.cs_next_id opc args outs) u,
-     step_taint (mk_inst sa.cs_next_id opc args outs) s u tn)
+     mode_step_taint retaint (mk_inst sa.cs_next_id opc args outs) s u tn)
 Proof
   strip_tac >> drule emitHelperPropsTheory.emit_inst_extends >> strip_tac >>
   drule_all fragExecTheory.fn_has_code_same_block >> strip_tac >>
   `get_instruction bb (LENGTH sa.cs_current_insts) =
     SOME (mk_inst sa.cs_next_id opc args outs)` by
     (first_x_assum (qspec_then `0` mp_tac) >> simp[]) >>
-  `gas_origin_ptr_edge (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+  `gas_origin_ptr_edge retaint (D,lo,explicit,ctx,func,PG) (s,G,tn) []
     (OK (u with vs_inst_idx := SUC s.vs_inst_idx),
      step_prov PG G (mk_inst sa.cs_next_id opc args outs) u,
-     step_taint (mk_inst sa.cs_next_id opc args outs) s u tn)` by
+     mode_step_taint retaint (mk_inst sa.cs_next_id opc args outs) s u tn)` by
     (mp_tac (straight_line_origin_ptr_edge_mem_safe |> Q.INST
        [`i` |-> `mk_inst sa.cs_next_id opc args outs`]) >>
      simp[venomInstTheory.mk_inst_def] >>
@@ -52,10 +52,10 @@ Theorem typed_copy_emit_inst_origin_ptr_path:
   inst_dload_in_section (mk_inst sa.cs_next_id opc args outs) s /\
   ptr_inst_ok D lo 0 ctx func G tn (mk_inst sa.cs_next_id opc args outs) s /\
   step_inst_base (mk_inst sa.cs_next_id opc args outs) s = OK u ==>
-  gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+  gas_origin_ptr_path retaint (D,lo,explicit,ctx,func,PG) (s,G,tn) []
     (OK (u with vs_inst_idx := SUC s.vs_inst_idx),
      step_prov PG G (mk_inst sa.cs_next_id opc args outs) u,
-     step_taint (mk_inst sa.cs_next_id opc args outs) s u tn)
+     mode_step_taint retaint (mk_inst sa.cs_next_id opc args outs) s u tn)
 Proof
   strip_tac >>
   `memSafeRun$mem_safe_step 0 ctx (mk_inst sa.cs_next_id opc args outs) s` by
@@ -89,7 +89,7 @@ Theorem typed_copy_origin_ptr_dynarray_slow_data_path:
   (!x. length = Var x ==>
        not_fresh_at sa x /\ FLOOKUP G x = NONE /\ op_taint tn (Var x) = {}) /\
   eval_operand length s = SOME (n2w N) /\ N < dimword (:256) /\
-  (!i. i < N ==> typed_copy_origin_ptr_entry cenv ctx dty sty dtv stv (f i) /\
+  (!i. i < N ==> typed_copy_origin_ptr_entry retaint cenv ctx dty sty dtv stv (f i) /\
                    val_wf stv (f i) /\ val_wf dtv (f i)) /\
   not_fresh_at sa xs /\ not_fresh_at sa xd /\
   lookup_var xs s = SOME sw /\ lookup_var xd s = SOME dw /\
@@ -109,7 +109,7 @@ Theorem typed_copy_origin_ptr_dynarray_slow_data_path:
   s.vs_current_bb = sa.cs_current_bb /\
   s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
   ?t Gf tnf.
-    gas_origin_ptr_path
+    gas_origin_ptr_path retaint
       (<| d_stor := K (K {}); d_trans := K (K {}); d_imm := K {};
           d_ret := K {} |>,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK t,Gf,tnf) /\
@@ -155,7 +155,7 @@ Theorem typed_copy_origin_ptr_dyn_check_path:
   s.vs_current_bb = a.cs_current_bb /\
   s.vs_inst_idx = LENGTH a.cs_current_insts ==>
   ?t Gf tnf.
-    gas_origin_ptr_path
+    gas_origin_ptr_path retaint
       (<| d_stor := K (K {}); d_trans := K (K {}); d_imm := K {};
           d_ret := K {} |>,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK t,Gf,tnf) /\
@@ -202,10 +202,11 @@ Proof
        arithmeticTheory.NOT_LESS]) >>
   qabbrev_tac `Gf = DRESTRICT (DRESTRICT G (COMPL {v1})) (COMPL {v2})` >>
   qabbrev_tac `tnf = tn with t_var := tn.t_var |+ (v1,{}) |+ (v2,{})` >>
-  `inst_seq_ptr
+  `inst_seq_ptr retaint
       (<| d_stor := K (K {}); d_trans := K (K {}); d_imm := K {};
           d_ret := K {} |>) lo ctx func PG G tn [i1;i2;i3] s Gf tnf` by
-    (simp[inst_seq_ptr_def, Abbr `i1`, Abbr `i2`, Abbr `i3`,
+    (simp[inst_seq_ptr_def, mode_step_taint_non_alloca,
+      Abbr `i1`, Abbr `i2`, Abbr `i3`,
       venomExecSemanticsTheory.step_inst_base_opcode_eqs, venomInstTheory.mk_inst_def,
       venomExecSemanticsTheory.exec_pure1_def, venomExecSemanticsTheory.exec_pure2_def,
       venomStateTheory.eval_operand_def, emitHelperPropsTheory.lookup_var_update_var,
@@ -257,7 +258,7 @@ Proof
     (gvs[rich_listTheory.IS_PREFIX_APPEND] >>
      pure_rewrite_tac [GSYM listTheory.APPEND_ASSOC] >>
      simp[rich_listTheory.DROP_LENGTH_APPEND]) >>
-  `gas_origin_ptr_path
+  `gas_origin_ptr_path retaint
       (<| d_stor := K (K {}); d_trans := K (K {}); d_imm := K {};
           d_ret := K {} |>,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK (u with vs_inst_idx := s.vs_inst_idx + 3),Gf,tnf)` by
@@ -304,7 +305,7 @@ Theorem typed_copy_origin_ptr_offset_path:
   fn_has_code a b func /\ fn_inst_ids_distinct func /\ ~s.vs_halted /\
   s.vs_current_bb = a.cs_current_bb /\ s.vs_inst_idx = LENGTH a.cs_current_insts ==>
   ?t Gf tnf.
-    gas_origin_ptr_path
+    gas_origin_ptr_path retaint
       (<| d_stor := K (K {}); d_trans := K (K {}); d_imm := K {}; d_ret := K {} |>,
        lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,Gf,tnf) /\
     t = ((update_var r (w+n2w k) s) with vs_inst_idx := SUC s.vs_inst_idx) /\
@@ -329,7 +330,7 @@ QED
 Resume typed_copy_origin_ptr_offset_path[offset]:
   `fn_has_code a0 b func` by
     gvs[Abbr `a0`, fragExecTheory.fn_has_code_def, fragExecTheory.emitted_blocks_def] >>
-  `gas_origin_ptr_path
+  `gas_origin_ptr_path retaint
       (<| d_stor := K (K {}); d_trans := K (K {}); d_imm := K {}; d_ret := K {} |>,
        lo,explicit,ctx,func,PG) (s,G,tn) []
       (OK (u with vs_inst_idx := SUC s.vs_inst_idx),step_prov PG G i u,step_taint i s u tn)` by
@@ -338,7 +339,8 @@ Resume typed_copy_origin_ptr_offset_path[offset]:
         `args` |-> `[Var x; Lit (n2w k)]`, `outs` |-> `[r]`,
         `D` |-> `<| d_stor := K (K {}); d_trans := K (K {});
                      d_imm := K {}; d_ret := K {} |>`]) >>
-     simp[Abbr `i`, Abbr `a0`] >> disch_then irule >>
+     simp[Abbr `i`, Abbr `a0`, venomInstTheory.mk_inst_def,
+          mode_step_taint_non_alloca] >> disch_then irule >>
      simp[venomInstTheory.is_terminator_def] >> rpt conj_tac
      >~ [`inst_mem_below_frontier _ _`] >-
        simp[unitTransformDefsTheory.inst_mem_below_frontier_def,
@@ -409,7 +411,7 @@ Theorem typed_copy_origin_ptr_dyn_data_path:
   s.vs_current_bb = a.cs_current_bb /\
   s.vs_inst_idx = LENGTH a.cs_current_insts ==>
   ?t Gf tnf.
-    gas_origin_ptr_path
+    gas_origin_ptr_path retaint
       (<| d_stor := K (K {}); d_trans := K (K {}); d_imm := K {};
           d_ret := K {} |>,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK t,Gf,tnf) /\
@@ -449,7 +451,7 @@ Proof
   `step_prov PG G (mk_inst a.cs_next_id MSTORE [Var xd; Var lv] []) u = G /\
    step_taint (mk_inst a.cs_next_id MSTORE [Var xd; Var lv] []) s u tn = tn0` by
     suspend "store_ghost" >>
-  `gas_origin_ptr_path
+  `gas_origin_ptr_path retaint
     (<| d_stor := K (K {}); d_trans := K (K {}); d_imm := K {}; d_ret := K {} |>,
        lo,explicit,ctx,func,PG) (s,G,tn) []
     (OK (u with vs_inst_idx := SUC s.vs_inst_idx),G,tn0)` by
@@ -475,7 +477,9 @@ Resume typed_copy_origin_ptr_dyn_data_path[store_path]:
      `args` |-> `[Var xd; Var lv]`, `outs` |-> `[]`,
      `D` |-> `<| d_stor := K (K {}); d_trans := K (K {});
                   d_imm := K {}; d_ret := K {} |>`]) >>
-  simp[] >> disch_then irule >>
+  simp[venomInstTheory.mk_inst_def, mode_step_taint_non_alloca] >>
+  simp[GSYM venomInstTheory.mk_inst_def] >>
+  disch_then irule >>
   simp[emit_inst_def, GSYM emit_void_def, venomInstTheory.is_terminator_def] >>
   rpt conj_tac
   >~ [`mem_safe_step _ _ _ _`] >- suspend "store_mem"
@@ -533,9 +537,8 @@ Resume typed_copy_origin_ptr_dyn_data_path[adds]:
     (simp[Abbr `s0`, Abbr `u`, venomStateTheory.mstore_def, allocas_below_fmp_def] >>
      metis_tac[allocas_below_fmp_def]) >>
   drule_all (typed_copy_origin_ptr_offset_path |> Q.SPECL [`32`,`src_size`]) >>
-  disch_then (qspecl_then [`explicit`,`PG`]
-    (qx_choose_then `s1` (qx_choose_then `G1`
-      (qx_choose_then `tn1` strip_assume_tac)))) >>
+  disch_then ((qx_choose_then `s1` (qx_choose_then `G1`
+      (qx_choose_then `tn1` strip_assume_tac))) o SPEC_ALL) >>
   suspend "second_add"
 QED
 
@@ -555,9 +558,8 @@ Resume typed_copy_origin_ptr_dyn_data_path[second_add]:
      metis_tac[allocas_below_fmp_def]) >>
   drule_all (typed_copy_origin_ptr_offset_path |> Q.SPECL [`32`,`dst_size`]
     |> Q.INST [`s` |-> `s1`, `a` |-> `c`]) >>
-  disch_then (qspecl_then [`explicit`,`PG`]
-    (qx_choose_then `s2` (qx_choose_then `G2`
-      (qx_choose_then `tn2` strip_assume_tac)))) >>
+  disch_then ((qx_choose_then `s2` (qx_choose_then `G2`
+      (qx_choose_then `tn2` strip_assume_tac))) o SPEC_ALL) >>
   qexistsl_tac [`s2`,`G2`,`tn2`] >>
   conj_tac >- suspend "compose" >>
   suspend "data_post"
@@ -657,7 +659,7 @@ Theorem typed_copy_origin_ptr_dyn_read_path_bounded:
   s.vs_current_bb = a.cs_current_bb /\
   s.vs_inst_idx = LENGTH a.cs_current_insts ==>
   ?t Gf tnf.
-    gas_origin_ptr_path
+    gas_origin_ptr_path retaint
       (<|d_stor := K (K {}); d_trans := K (K {}); d_imm := K {}; d_ret := K {}|>,
        lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,Gf,tnf) /\
     ~t.vs_halted /\ t.vs_current_bb = b.cs_current_bb /\
@@ -687,7 +689,7 @@ Proof
         compileEnvTheory.comp_ignore_bind_def, compileEnvTheory.comp_return_def,
         compileEnvTheory.fresh_var_def, compileEnvTheory.fresh_id_def,
         compileEnvTheory.emit_def, loweringStateRelDefsTheory.not_fresh_at_def] >>
-  qmatch_goalsub_abbrev_tac `gas_origin_ptr_path cx _ _ _` >>
+  qmatch_goalsub_abbrev_tac `gas_origin_ptr_path retaint cx _ _ _` >>
   qabbrev_tac `inst = mk_inst a.cs_next_id MLOAD [Var xs] [lv]` >>
   qabbrev_tac `u = update_var lv (n2w N) s` >>
   qabbrev_tac `gf = step_prov PG G inst u` >>
@@ -734,12 +736,18 @@ Proof
          codegenRelTheory.source_memory_write_ranges_def,
          contextCodegenRelTheory.source_memory_read_ranges_def,
          venomStateTheory.eval_operand_def, venomInstTheory.mk_inst_def] >>
-  `gas_origin_ptr_path cx (s,G,tn) []
-     (OK (u with vs_inst_idx := SUC s.vs_inst_idx),gf,tf)` by
-    (simp[NoAsms, Abbr `cx`, Abbr `gf`, Abbr `tf`, Abbr `inst`] >>
+  `gas_origin_ptr_path retaint cx (s,G,tn) []
+     (OK (u with vs_inst_idx := SUC s.vs_inst_idx),gf,
+      mode_step_taint retaint inst s u tn)` by
+    (simp[NoAsms, Abbr `cx`, Abbr `gf`, Abbr `inst`] >>
      irule typed_copy_emit_inst_origin_ptr_path_mem_safe >>
-     simp[venomInstTheory.is_terminator_def] >>
-     gvs[]) >>
+     simp[venomInstTheory.is_terminator_def] >> gvs[]) >>
+  `mode_step_taint retaint inst s u tn = tf` by
+    simp[Abbr `tf`, Abbr `inst`, venomInstTheory.mk_inst_def,
+         mode_step_taint_non_alloca] >>
+  qpat_x_assum `mode_step_taint retaint inst s u tn = tf` (fn ghost_eq =>
+    qpat_x_assum `gas_origin_ptr_path retaint cx (s,G,tn) [] _`
+      (assume_tac o REWRITE_RULE [ghost_eq])) >>
   qexistsl [`u with vs_inst_idx := SUC s.vs_inst_idx`, `gf`, `tf`] >>
   simp[Abbr `u`, venomStateTheory.update_var_def,
        venomStateTheory.eval_operand_def, venomStateTheory.lookup_var_def,
@@ -782,7 +790,7 @@ Theorem typed_copy_origin_ptr_dyn_read_path:
   s.vs_current_bb = a.cs_current_bb /\
   s.vs_inst_idx = LENGTH a.cs_current_insts ==>
   ?t Gf tnf.
-    gas_origin_ptr_path
+    gas_origin_ptr_path retaint
       (<|d_stor := K (K {}); d_trans := K (K {}); d_imm := K {}; d_ret := K {}|>,
        lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,Gf,tnf) /\
     ~t.vs_halted /\ t.vs_current_bb = b.cs_current_bb /\
@@ -829,7 +837,7 @@ Theorem typed_copy_origin_ptr_dynarray_fast_data_path:
   s.vs_current_bb = a.cs_current_bb /\
   s.vs_inst_idx = LENGTH a.cs_current_insts ==>
   ?t Gf tnf.
-    gas_origin_ptr_path
+    gas_origin_ptr_path retaint
       (<|d_stor := K (K {}); d_trans := K (K {}); d_imm := K {}; d_ret := K {}|>,
        lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,Gf,tnf) /\
     (!i. i < N ==> val_in_memory tv (f i)
@@ -880,12 +888,12 @@ Proof
     tf.t_imm = tn.t_imm /\ tf.t_stor = tn.t_stor /\ tf.t_trans = tn.t_trans /\
     tf.t_mem = (tn.t_mem DIFF {i | w2n dw <= i /\ i < w2n dw+n}) UNION
       {w2n dw+i | i < n /\ w2n sw+i IN tn.t_mem}` by suspend "copy_ghost" >>
-  `inst_seq_ptr
+  `inst_seq_ptr retaint
     (<|d_stor := K (K {}); d_trans := K (K {}); d_imm := K {}; d_ret := K {}|>)
     lo ctx func PG G tn [i1;i2] s g1 tf` by suspend "ptr" >>
   `!pre i post v. [i1;i2] = pre ++ i::post /\
       run_inst_seq pre s = OK v ==> mem_safe_step 0 ctx i v` by suspend "mem" >>
-  `gas_origin_ptr_path
+  `gas_origin_ptr_path retaint
     (<|d_stor := K (K {}); d_trans := K (K {}); d_imm := K {}; d_ret := K {}|>,
      lo,explicit,ctx,func,PG) (s,G,tn) []
      (OK (u with vs_inst_idx := s.vs_inst_idx+2),g1,tf)` by suspend "path" >>
@@ -929,14 +937,16 @@ Resume typed_copy_origin_ptr_dynarray_fast_data_path[copy_ghost]:
 QED
 
 Resume typed_copy_origin_ptr_dynarray_fast_data_path[ptr]:
-  simp[Once inst_seq_ptr_def] >>
+  `i1.inst_opcode <> ALLOCA /\ i2.inst_opcode <> ALLOCA` by
+    simp[Abbr `i1`, Abbr `i2`, venomInstTheory.mk_inst_def] >>
+  simp[Once inst_seq_ptr_def, mode_step_taint_non_alloca] >>
   conj_tac >- suspend "ptr_mul" >>
   `step_inst_base i2 (s1 with vs_inst_idx := SUC s.vs_inst_idx) =
     OK (u with vs_inst_idx := SUC s.vs_inst_idx)` by
     (simp[instIdxIndepTheory.step_inst_inst_idx_indep, Abbr `i2`,
       venomInstTheory.mk_inst_def, venomInstTheory.is_terminator_def] >>
      simp[instIdxIndepTheory.exec_result_map_def]) >>
-  simp[inst_seq_ptr_def, Abbr `tf`] >>
+  simp[inst_seq_ptr_def, mode_step_taint_non_alloca, Abbr `tf`] >>
   suspend "ptr_copy"
 QED
 Resume typed_copy_origin_ptr_dynarray_fast_data_path[mem]:
@@ -1122,8 +1132,8 @@ Theorem typed_copy_origin_ptr_dynarray_entry:
       type_widens_to tenv cs cd /\ evaluate_type tenv cs = SOME cst /\
       evaluate_type tenv cd = SOME cdt /\ value_has_type cst cv /\
       value_has_type cdt cv /\ val_wf cst cv /\ val_wf cdt cv ==>
-      typed_copy_origin_ptr_entry cenv ctx cd cs cdt cst cv) ==>
-    typed_copy_origin_ptr_entry cenv ctx (ArrayT de (Dynamic cap)) sty dtv stv v
+      typed_copy_origin_ptr_entry retaint cenv ctx cd cs cdt cst cv) ==>
+    typed_copy_origin_ptr_entry retaint cenv ctx (ArrayT de (Dynamic cap)) sty dtv stv v
 Proof
   rpt gen_tac >> strip_tac >>
   drule_all typed_copy_array_source >> strip_tac >> gvs[] >>
@@ -1148,7 +1158,7 @@ Proof
    type_memory_bytes cenv se = type_memory_size src_tv` by
     (conj_tac >> irule typed_copy_memory_size >>
      qexists_tac `tenv` >> simp[] >> metis_tac[]) >>
-  `!i. i < LENGTH l ==> typed_copy_origin_ptr_entry cenv ctx de se dst_tv src_tv (EL i l)` by
+  `!i. i < LENGTH l ==> typed_copy_origin_ptr_entry retaint cenv ctx de se dst_tv src_tv (EL i l)` by
     (rpt strip_tac >> first_x_assum irule >>
      simp[Once typedCopyDomainTheory.type_rank_def] >>
      gvs[typed_copy_dynarray_wf, vyperTypingTheory.all_have_type_EVERY, listTheory.EVERY_EL]) >>
@@ -1209,7 +1219,7 @@ Proof
      qpat_x_assum `!mem. _ ==> val_in_memory _ _ _ _` drule >>
      simp[typed_copy_dynarray_representation]) >>
   drule_all typed_copy_origin_ptr_dyn_read_path >>
-  disch_then (qspecl_then [`w2n dw`,`cap * type_memory_size dst_tv + 32`,
+  disch_then (qspecl_then [`retaint`, `w2n dw`,`cap * type_memory_size dst_tv + 32`,
       `explicit`,`PG`]
     (qx_choose_then `s1` (qx_choose_then `G1`
       (qx_choose_then `tn1` strip_assume_tac)))) >>
@@ -1229,7 +1239,7 @@ Proof
     metis_tac[typed_copy_state_frame_allocas_below_fmp] >>
   `LENGTH l <= cap` by decide_tac >>
   drule_all typed_copy_origin_ptr_dyn_check_path >>
-  disch_then (qspecl_then [`w2n dw`,`cap * type_memory_size dst_tv + 32`,
+  disch_then (qspecl_then [`retaint`, `w2n dw`,`cap * type_memory_size dst_tv + 32`,
       `explicit`,`PG`]
     (qx_choose_then `s2` (qx_choose_then `G2`
       (qx_choose_then `tn2` strip_assume_tac)))) >>
@@ -1264,9 +1274,8 @@ Proof
   `(ctx_has_dalloca ctx ==> allocas_below_fmp s2)` by
     metis_tac[typed_copy_state_frame_allocas_below_fmp] >>
   drule_all typed_copy_origin_ptr_dyn_data_path >>
-  disch_then (qspecl_then [`explicit`,`PG`]
-    (qx_choose_then `s3` (qx_choose_then `G3`
-      (qx_choose_then `tn3` strip_assume_tac)))) >>
+  disch_then ((qx_choose_then `s3` (qx_choose_then `G3`
+      (qx_choose_then `tn3` strip_assume_tac))) o SPEC_ALL) >>
   `!mem. mem_agree_outside tn3.t_mem s3.vs_memory mem ==>
     val_in_memory (ArrayTV src_tv (Dynamic scap)) (ArrayV (DynArrayV l)) (w2n sw) mem` by
     (rpt strip_tac >>
@@ -1342,7 +1351,7 @@ Proof
   `(ctx_has_dalloca ctx ==> allocas_below_fmp s3)` by
     metis_tac[typed_copy_state_frame_allocas_below_fmp] >>
   `?t Gf tnf.
-    gas_origin_ptr_path
+    gas_origin_ptr_path retaint
       (<|d_stor := K (K {}); d_trans := K (K {}); d_imm := K {}; d_ret := K {}|>,
        lo,explicit,ctx,func,PG) (s3,G3,tn3) [] (OK t,Gf,tnf) /\
     (!i. i < LENGTH l ==> val_in_memory dst_tv (EL i l)
@@ -1367,7 +1376,7 @@ QED
 Resume typed_copy_origin_ptr_dynarray_entry[fast_suffix]:
   markerLib.RESUME_TAC >>
   rpt (qpat_x_assum `!mem. mem_agree_outside _ _ _ ==> _` kall_tac) >>
-  rpt (qpat_x_assum `gas_origin_ptr_path _ _ _ _` kall_tac) >>
+  rpt (qpat_x_assum `gas_origin_ptr_path retaint _ _ _ _` kall_tac) >>
   rpt (qpat_x_assum `typed_copy_state_frame _ _ _ _ _` kall_tac) >>
   rpt (qpat_x_assum `ci_mono _ _` kall_tac) >>
   rpt (qpat_x_assum `cs_extends _ _` kall_tac) >>
@@ -1402,7 +1411,7 @@ QED
 Resume typed_copy_origin_ptr_dynarray_entry[slow_suffix]:
   markerLib.RESUME_TAC >>
   rpt (qpat_x_assum `!mem. mem_agree_outside _ _ _ ==> _` kall_tac) >>
-  rpt (qpat_x_assum `gas_origin_ptr_path _ _ _ _` kall_tac) >>
+  rpt (qpat_x_assum `gas_origin_ptr_path retaint _ _ _ _` kall_tac) >>
   rpt (qpat_x_assum `typed_copy_state_frame _ _ _ _ _` kall_tac) >>
   rpt (qpat_x_assum `ci_mono _ _` kall_tac) >>
   rpt (qpat_x_assum `cs_extends _ _` kall_tac) >>
@@ -1484,10 +1493,10 @@ Resume typed_copy_origin_ptr_dynarray_entry[reconstruction]:
      simp[AC arithmeticTheory.ADD_ASSOC arithmeticTheory.ADD_COMM]) >>
   qexistsl_tac [`t`,`Gf`,`tnf`] >>
   conj_tac >-
-    (qpat_assum `gas_origin_ptr_path _ (s,G,tn) [] _` mp_tac >>
-     qpat_assum `gas_origin_ptr_path _ (s1,G1,tn1) [] _` mp_tac >>
-     qpat_assum `gas_origin_ptr_path _ (s2,G2,tn2) [] _` mp_tac >>
-     qpat_assum `gas_origin_ptr_path _ (s3,G3,tn3) [] _` mp_tac >>
+    (qpat_assum `gas_origin_ptr_path retaint _ (s,G,tn) [] _` mp_tac >>
+     qpat_assum `gas_origin_ptr_path retaint _ (s1,G1,tn1) [] _` mp_tac >>
+     qpat_assum `gas_origin_ptr_path retaint _ (s2,G2,tn2) [] _` mp_tac >>
+     qpat_assum `gas_origin_ptr_path retaint _ (s3,G3,tn3) [] _` mp_tac >>
      POP_ASSUM_LIST (K all_tac) >>
      metis_tac[gas_origin_ptr_path_append, listTheory.APPEND]) >>
   conj_tac >- (first_x_assum irule >> simp[mem_agree_outside_def]) >>

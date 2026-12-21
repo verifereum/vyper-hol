@@ -66,7 +66,7 @@ Theorem tuple_exact_prefix_cursor_init:
     (es with gas_obs := gas_explicit marks s0.vs_gas_readings ++ tail) =
       (INL source_v,ee with gas_obs := tail)) /\
   (!H. valid_horizon cx st0 H ee.storage_trace ==>
-    gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+    gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       (s0,G0,tn0) marks (OK v,G',tn') /\
     expr_post H ctx func cenv cx e es sa su s0 (ee with gas_obs := []) source_v op v /\
     expr_store_bound cx (post_value_type cenv e) source_v op v /\
@@ -85,7 +85,7 @@ Theorem tuple_exact_prefix_cursor_init:
     tuple_exact_prefix_inv (cenv,cx,env,tops,bindings)
       (DF,lo,d,ctx,func,shadow_func,st0) (sa,sb,shadow_sb)
       (es,s0,G0,tn0) (gs,tys,tvs,vs) gs vs (ee with gas_obs := []) u Gu tu /\
-    (!D. gas_origin_ptr_path (D,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+    (!D. gas_origin_ptr_path F (D,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       (v,G',tn') [] (OK u,Gu,tu))
 Proof
   strip_tac >>
@@ -98,7 +98,7 @@ Proof
     metis_tac[post_value_type_lowered] >>
   `valid_horizon cx st0 (storage_trace_horizon ee.storage_trace) ee.storage_trace`
     by fs[storage_trace_domain_def] >>
-  qpat_assum `!H. valid_horizon _ _ H ee.storage_trace ==> gas_origin_ptr_path _ _ _ _ /\ _`
+  qpat_assum `!H. valid_horizon _ _ H ee.storage_trace ==> gas_origin_ptr_path F _ _ _ _ /\ _`
     (qspec_then `storage_trace_horizon ee.storage_trace` mp_tac) >>
   (impl_tac >- first_assum ACCEPT_TAC) >>
   strip_tac >>
@@ -109,7 +109,7 @@ Proof
        (DF,lo,d,ctx,func,shadow_func,st0) (sa,sb,shadow_sb) (es,s0,G0,tn0)
        (tys,tvs',vs) (gs,tys,tvs',vs,elems,0,p)
        (ss,shadow_ss,ee with gas_obs := [],u,Gu,tu) /\
-     (!D. gas_origin_ptr_path (D,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+     (!D. gas_origin_ptr_path F (D,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
        (v,G',tn') [] (OK u,Gu,tu))` by
     (drule_all_then assume_tac exprBodyPrePropsTheory.body_inv_expr_body_pre_mods >>
      drule_then assume_tac bodySimTheory.body_inv_contract >>
@@ -121,7 +121,7 @@ Proof
      (conj_tac >- first_assum ACCEPT_TAC) >>
      qexistsl_tac [`e`,`[]`,`marks`,`[(NONE,tops)]`,`op`,`sl`,`staged`,`su`,`vv`] >>
      simp[] >> rpt strip_tac >>
-     qpat_assum `!H. valid_horizon _ _ H ee.storage_trace ==> gas_origin_ptr_path _ _ _ _ /\ _`
+     qpat_assum `!H. valid_horizon _ _ H ee.storage_trace ==> gas_origin_ptr_path F _ _ _ _ /\ _`
        (drule_then strip_assume_tac) >> first_assum ACCEPT_TAC) >>
   drule bop_typed_source_witness >>
   disch_then (qspecl_then [`source_v`,`ee with gas_obs := []`] mp_tac) >>

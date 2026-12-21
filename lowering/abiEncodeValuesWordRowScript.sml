@@ -30,7 +30,7 @@ Theorem abi_encode_values_stack_word:
       FLOOKUP G' x = FLOOKUP G x /\ op_taint tn' (Var x) = op_taint tn (Var x)) /\
     tn'.t_mem = tn.t_mem DIFF {i | d + off <= i /\ i < d + off + 32} /\
     tn'.t_stor = tn.t_stor /\ tn'.t_trans = tn.t_trans /\ tn'.t_imm = tn.t_imm /\
-    !D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,G',tn')
+    !D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,G',tn')
 Proof
   strip_tac >> drule_all abi_encode_value_rows_static_trace >>
   disch_then (qx_choose_then `head` (qx_choose_then `mid` strip_assume_tac)) >>
@@ -72,7 +72,7 @@ Proof
     (irule window_phase_chain >>
      qexistsl_tac [`{}`,`[]`,`mid`,`{}`,`[(d + off,32)]`,`u`] >> simp[]) >>
   `abi_encode_exec_frame func s t` by metis_tac[abi_encode_exec_frame_trans] >>
-  `!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,Gu,tn')` by
+  `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,Gu,tn')` by
     (gen_tac >> irule gas_origin_ptr_path_trans >> qexistsl_tac [`Gu`,`u`,`tu`] >> simp[]) >>
   `!x. op_taint tn' (Var x) = op_taint tu (Var x)` by simp[op_taint_def] >>
   qexistsl_tac [`t`,`Gu`,`tn'`] >> asm_rewrite_tac[] >>
@@ -109,7 +109,7 @@ Theorem abi_encode_values_word_prefix:
       FLOOKUP G' x = FLOOKUP G x /\ op_taint tn' (Var x) = op_taint tn (Var x)) /\
     tn'.t_mem SUBSET tn.t_mem /\ tn'.t_stor = tn.t_stor /\ tn'.t_trans = tn.t_trans /\
     tn'.t_imm = tn.t_imm /\
-    !D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,G',tn')
+    !D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,G',tn')
 Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   `~is_abi_dynamic ce.ce_struct_fields ty /\ ~is_dynamic at /\

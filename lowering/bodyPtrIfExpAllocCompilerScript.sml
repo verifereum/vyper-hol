@@ -61,7 +61,7 @@ Theorem compile_alloc_buffer_counted:
       t = (u with vs_inst_idx := SUC s.vs_inst_idx) /\
       G1 = step_prov PG G (mk_inst sb.cs_next_id ALLOCA [Lit (n2w n)] [out]) u /\
       tn1 = step_taint (mk_inst sb.cs_next_id ALLOCA [Lit (n2w n)] [out]) s u tn /\
-      gas_path_ptr D 0 ctx fn PG G tn s 0 G1 tn1 (OK t) /\
+      gas_path_ptr F D 0 ctx fn PG G tn s 0 G1 tn1 (OK t) /\
       ptr_covers G1 tn1 out t n
 Proof
   rpt strip_tac >> drule_all compile_alloc_buffer_raw_step >> strip_tac >>
@@ -153,7 +153,7 @@ Theorem compile_alloc_buffer_vv_counted_frame:
     s.vs_inst_idx = LENGTH sb.cs_current_insts ==>
     ?out G1 tn1 t.
       buf.buf_operand = Var out /\
-      gas_path_ptr D 0 ctx fn PG G tn s 0 G1 tn1 (OK t) /\
+      gas_path_ptr F D 0 ctx fn PG G tn s 0 G1 tn1 (OK t) /\
       ptr_covers G1 tn1 out t n /\
       ghost_inv H d cenv cx es' G1 tn1 t /\
       ghost_kept cenv es sa G0 tn0 s0 G1 tn1

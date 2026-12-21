@@ -13,7 +13,7 @@ Theorem mstore_counted_edge:
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
   get_instruction bb s.vs_inst_idx = SOME (mk_inst id MSTORE [Var dst; value] []) /\
   lookup_var dst s = SOME a /\ eval_operand value s = SOME w ==>
-  gas_path_ptr_edge D 0 ctx fn PG G tn s 0
+  gas_path_ptr_edge F D 0 ctx fn PG G tn s 0
     (step_prov PG G (mk_inst id MSTORE [Var dst; value] []) (mstore (w2n a) w s))
     (step_taint (mk_inst id MSTORE [Var dst; value] []) s (mstore (w2n a) w s) tn)
     (OK ((mstore (w2n a) w s) with vs_inst_idx := SUC s.vs_inst_idx))
@@ -23,7 +23,8 @@ Proof
     (irule ptr_inst_ok_mstore >> simp[]) >>
   `step_inst_base (mk_inst id MSTORE [Var dst; value] []) s = OK (mstore (w2n a) w s)` by
     (simp[step_inst_base_opcode_eqs, mk_inst_def, exec_write2_def, eval_operand_def]) >>
-  drule_at (Pat `step_inst_base _ _ = _`) straight_line_ptr_edge >>
+  drule_at (Pat `step_inst_base _ _ = _`)
+    (Q.INST [`retaint` |-> `F`] straight_line_ptr_edge) >>
   simp[mk_inst_def, is_terminator_def] >> disch_then irule >> gvs[mk_inst_def]
 QED
 

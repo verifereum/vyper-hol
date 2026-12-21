@@ -137,7 +137,7 @@ Resume concretize_same_activation_write_demand_disjoint_headroom_static[livesets
       (bp_analyze_fuel (concretize_memloc_fuel owner) (cfg_analyze owner) owner)
       (cfg_analyze owner)) (Allocation aidB) = SOME addrsB /\ MEM loc addrsB` by
     (`gas_cut ncut vs0 sN` by (drule_all layout_cut_safe_edge_frame >> simp[]) >>
-     `ptr_discipline_upto lo ncut C vs0` by fs[layout_cut_safe_def] >>
+     `ptr_discipline_upto F lo ncut C vs0` by fs[layout_cut_safe_def] >>
      qpat_assum `EL n (_::_) = _`
        (fn th => rule_assum_tac (PURE_REWRITE_RULE [th])) >>
      drule_all concretize_write_owner_liveset_headroom_static >> simp[]) >>

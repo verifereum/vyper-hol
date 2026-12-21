@@ -45,10 +45,10 @@ QED
 
 Theorem fmp_stretch_access_ceiling:
   fmp_stretch_root D X X' vs' fmp eom gf /\
-  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
     (fmp_src_root vs' fmp gs) X stk PG G tn fn inst s /\
   (?stk1. stack_gas_variant stk stk1 /\
-     frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+     frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
        (fmp_src_root vs' fmp gf) X stk1 PG G tn
        fn inst (s with vs_gas_readings := zs0)) /\
   ~decode_stop G tn fn s /\

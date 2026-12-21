@@ -18,7 +18,7 @@ Theorem bytes_word_normalize_fixed_frame:
     mk_inst k MUL [Var sub;Lit 8w] [bits];
     mk_inst l SHR [Var bits;Var data] [dst]] s = OK t ==>
   ?H th.
-    (!D q. inst_seq_ptr D 0 ctx fn PG G tn
+    (!D q. inst_seq_ptr F D 0 ctx fn PG G tn
       [mk_inst i MLOAD [Var dp] [data];
        mk_inst j SUB [Lit 32w;Var len] [sub];
        mk_inst k MUL [Var sub;Lit 8w] [bits];

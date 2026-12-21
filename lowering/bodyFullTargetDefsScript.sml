@@ -54,8 +54,8 @@ Proof
 QED
 
 Theorem gas_outcome_full_mods_change_modules:
-  gas_outcome_full_mods cfg mods cx st0 source start Q R ==>
-  !mods'. gas_outcome_full_mods cfg mods' cx st0 source start Q R
+  gas_outcome_full_mods F cfg mods cx st0 source start Q R ==>
+  !mods'. gas_outcome_full_mods F cfg mods' cx st0 source start Q R
 Proof
   PairCases_on `cfg` >> PairCases_on `start` >>
   rewrite_tac[gasOutcomeFullModsTheory.gas_outcome_full_mods_def] >>
@@ -145,7 +145,7 @@ Definition imm_target_place_sim_full_def:
         ghost_inv_at (DF H) lo d cenv cx es G0 tn0 s0) /\ ~s0.vs_halted /\
       s0.vs_current_bb = sa.cs_current_bb /\
       s0.vs_inst_idx = LENGTH sa.cs_current_insts ==>
-      gas_outcome_full_mods
+      gas_outcome_full_mods F
         (DF, lo, gas_explicit_sites ctx shadow_ctx, ctx, func, PG)
         cenv.ce_modules cx st0 (eval_target_place cx bt) (es,s0,G0,tn0)
         (\H res ee G tn t. ?src id path. res = INL (ImmutablePlace src id path) /\
@@ -207,7 +207,7 @@ Definition target_sim_full_def:
         ghost_inv_at (DF H) lo d cenv cx es G0 tn0 s0) /\ ~s0.vs_halted /\
       s0.vs_current_bb = sa.cs_current_bb /\
       s0.vs_inst_idx = LENGTH sa.cs_current_insts ==>
-      gas_outcome_full_mods
+      gas_outcome_full_mods F
         (DF, lo, gas_explicit_sites ctx shadow_ctx, ctx, func, PG)
         cenv.ce_modules cx st0 (eval_base_place cx bt) (es, s0, G0, tn0)
         (\H res ee G tn t. ?pv. res = INL pv /\
@@ -264,7 +264,7 @@ Definition target_place_sim_full_def:
         ghost_inv_at (DF H) lo d cenv cx es G0 tn0 s0) /\ ~s0.vs_halted /\
       s0.vs_current_bb = sa.cs_current_bb /\
       s0.vs_inst_idx = LENGTH sa.cs_current_insts ==>
-      gas_outcome_full_mods
+      gas_outcome_full_mods F
         (DF, lo, gas_explicit_sites ctx shadow_ctx, ctx, func, PG)
         cenv.ce_modules cx st0 (eval_target_place cx bt) (es, s0, G0, tn0)
         (\H res ee G tn t. ?p. res = INL p /\
@@ -333,7 +333,7 @@ Definition assign_target_place_sim_full_def:
         ghost_inv_at (DF H) lo d cenv cx es G0 tn0 s0) /\ ~s0.vs_halted /\
       s0.vs_current_bb = sa.cs_current_bb /\
       s0.vs_inst_idx = LENGTH sa.cs_current_insts ==>
-      gas_outcome_full_mods
+      gas_outcome_full_mods F
         (DF, lo, gas_explicit_sites ctx shadow_ctx, ctx, func, PG)
         cenv.ce_modules cx st0 (eval_target_place cx bt) (es, s0, G0, tn0)
         (\H res ee G tn t. ?p. res = INL p /\

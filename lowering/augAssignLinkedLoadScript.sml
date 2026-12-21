@@ -26,7 +26,7 @@ Theorem augassign_load_joint_mods:
     !H. valid_horizon cx st0 H st.storage_trace ==>
       read_place cx p st = (INL cur,st) /\ place_type_value cx p st = (INL ptv,st) /\
       evaluate_type (get_tenv cx) ty = SOME ptv /\ value_has_type ptv cur /\
-      gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK u,G1,tn1) /\
+      gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK u,G1,tn1) /\
       eval_operand old u = SOME (typed_val_to_w256 ptv cur) /\
       eval_operand (FST r) s = SOME addr /\ eval_operand (FST r) u = SOME addr /\
       op_taint tn1 old = {} /\ op_prov G1 old = NONE /\
@@ -187,7 +187,7 @@ Theorem augassign_linked_memory_load[local]:
     place_type_value cx (MemoryPlace id path) st = (INL ptv,st) /\
     evaluate_type (get_tenv cx) ty = SOME ptv /\ value_has_type ptv cur /\
     (!H. valid_horizon cx st0 H st.storage_trace ==>
-      gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK u,G1,tn1)) /\
+      gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK u,G1,tn1)) /\
     eval_operand old u = SOME (typed_val_to_w256 ptv cur) /\
     eval_operand (FST r) u = SOME a /\ op_taint tn1 old = {} /\ op_prov G1 old = NONE /\
     ~u.vs_halted /\ u.vs_current_bb = sc.cs_current_bb /\ u.vs_inst_idx = LENGTH sc.cs_current_insts /\
@@ -275,7 +275,7 @@ Resume augassign_load_joint_mods[storage]:
         place_type_value cx (StoragePlace tr slot tv) st = (INL tv,st) /\
         evaluate_type (get_tenv cx) ty = SOME tv /\ value_has_type tv cur /\
         w = typed_val_to_w256 tv cur /\ eval_operand old u = SOME (typed_val_to_w256 tv cur)) /\
-      gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK u,G1,tn1) /\
+      gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK u,G1,tn1) /\
       eval_operand (FST r) u = SOME slot /\ op_taint tn1 old = {} /\ op_prov G1 old = NONE /\
       ~u.vs_halted /\ u.vs_current_bb = sc.cs_current_bb /\ u.vs_inst_idx = LENGTH sc.cs_current_insts /\
       state_frame u = state_frame (s with vs_inst_idx := u.vs_inst_idx) /\

@@ -19,7 +19,7 @@ Theorem linked_deploy_constructor_reject_prefix:
       0 (Abort Revert_abort post) /\
     (!fuel. mem_safe_blocks fuel ctx fn
       (vs with <|vs_prev_bb := NONE; vs_current_bb := "__deploy"; vs_inst_idx := 0|>)) /\
-    (!fuel. ptr_safe_blocks D cap fuel ctx fn [] FEMPTY entry_taint
+    (!fuel. ptr_safe_blocks F D cap fuel ctx fn [] FEMPTY entry_taint
       (vs with <|vs_prev_bb := NONE; vs_current_bb := "__deploy"; vs_inst_idx := 0|>))
 Proof
   strip_tac >>

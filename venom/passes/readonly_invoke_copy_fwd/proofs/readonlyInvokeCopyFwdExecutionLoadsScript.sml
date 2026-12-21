@@ -19,7 +19,7 @@ Theorem ricf_execution_fixed_read_bytes:
   ricf_execution_invariant vs C D stk PG G tn fn inst s t
     n a U B HP H ledger E sites maps targets rt /\
   vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\
-  ptr_discipline lo C vs /\ off+len <= lo ==>
+  ptr_discipline F lo C vs /\ off+len <= lo ==>
   !k. k < len /\ off+k NOTIN rt.t_mem ==>
     read_byte (off+k) s.vs_memory = read_byte (off+k) t.vs_memory
 Proof
@@ -46,9 +46,9 @@ Theorem ricf_execution_unprovenanced_read:
   ricf_execution_invariant vs C D stk PG G tn fn inst s t
     n a U B HP H ledger E sites maps targets tn /\
   vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\
-  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s) vs C stk PG G tn fn inst s /\
+  frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s) vs C stk PG G tn fn inst s /\
   ~decode_stop G tn fn s /\
-  ptr_discipline lo C vs /\ ~in_revert_forward fn s /\
+  ptr_discipline F lo C vs /\ ~in_revert_forward fn s /\
   mem_read_ops inst = SOME ops /\ op_prov G ops.iao_ofst = NONE /\
   MEM (off,len) (source_memory_read_ranges inst s) ==>
   (len = 0 \/ off+len <= lo) /\
@@ -73,9 +73,9 @@ Theorem ricf_execution_relocated_read:
     n a U B HP H ledger E sites maps targets tn /\
   vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\
   EVERY wf_function C.ctx_functions /\ mem_inv raw_mem_ok C vs /\
-  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s) vs C stk PG G tn fn inst s /\
+  frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s) vs C stk PG G tn fn inst s /\
   ~decode_stop G tn fn s /\
-  ptr_discipline lo C vs /\ ~in_revert_forward fn s /\
+  ptr_discipline F lo C vs /\ ~in_revert_forward fn s /\
   mem_read_ops inst = SOME ops /\ ops.iao_ofst = addr /\
   (!name. addr = Var name ==> ~retpc_var fn name) /\
   op_taint tn addr = {} /\ eval_operand addr s = SOME x /\

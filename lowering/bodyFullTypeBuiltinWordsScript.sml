@@ -19,7 +19,7 @@ Theorem type_builtin_literal_vv_full:
         (StackValue ann (Lit w), sa)) /\
   (!rt. evaluate_type (get_tenv cx) ann = SOME rt ==>
         typed_val_to_w256 rt v = w) ==>
-  expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  expr_vv_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
     cenv cx ty (TypeBuiltin ann tb typ args) es
 Proof
   strip_tac >> rw[expr_vv_sim_full_def] >>
@@ -51,7 +51,7 @@ QED
 Theorem bound_builtin_vv_full[local]:
   MEM tb [MaxValue; MinValue; Epsilon] /\
   expr_body_pre_mods mods cenv cx env (TypeBuiltin ann tb typ args) es ==>
-  expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  expr_vv_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
     cenv cx ty (TypeBuiltin ann tb typ args) es
 Proof
   strip_tac >>
@@ -90,7 +90,7 @@ Proof
   simp[Once bodyFullPredsModsTheory.body_expr_full_ok_mods_def,
        bodyFullPostsModsTheory.expr_sim_full_mods_widened] >>
   rpt gen_tac >> strip_tac >>
-  `expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  `expr_vv_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
      cenv cx ty (TypeBuiltin ann tb typ args) es` by
     (irule bound_builtin_vv_full >> metis_tac[]) >>
   reverse conj_tac

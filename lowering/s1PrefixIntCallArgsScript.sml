@@ -93,7 +93,7 @@ Theorem intcall_args_prefix:
        (?H. valid_horizon cx st0 H es1.storage_trace) /\
        gas_admissible (bind (intcall_rest cx name mut nr ss prev rtv) f)
          P es1 ==>
-       gas_outcome_full
+       gas_outcome_full F
          (DF, lo, gas_explicit_sites ctx shadow_ctx, ctx, func, PG)
          (cx_tops cx) cx st0
          (bind (intcall_rest cx name mut nr ss prev rtv) f) (es1, t, G, tn)
@@ -147,7 +147,7 @@ Proof
            CONJUNCT1 o C MATCH_MP horizon o SPEC_ALL))) >>
   `ghost_sites_placed ctx Ga entry` by
     (irule intcall_args_preallocation_placement >>
-     qpat_assum `!D. gas_origin_ptr_path _ (s0,G0,tn0) [] (OK entry,Ga,tna)`
+     qpat_assum `!D. gas_origin_ptr_path _ _ (s0,G0,tn0) [] (OK entry,Ga,tna)`
        (qspec_then `DF (storage_trace_horizon es0.storage_trace)` (irule_at Any)) >>
      qpat_assum `contract_inv [(NONE,tops)] [] ctx cenv cx` (irule_at Any) >>
      qpat_assum `fn_has_code sa st2 func` (irule_at Any) >>
@@ -230,7 +230,7 @@ Resume intcall_args_prefix[supplied_arguments]:
 QED
 
 Resume intcall_args_prefix[run_supplied]:
-  `gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  `gas_outcome_full F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       (cx_tops cx) cx st0 (eval_exprs cx es) (es0,entry,Ga,tna)
       (\H res ee G1 tn1 t.
         intcall_args_stage_post (DF,lo,d,ctx,func,cenv,cx,tenv,[])
@@ -272,7 +272,7 @@ Resume intcall_args_prefix[run_supplied]:
             (SIMP_RULE bool_ss [inv] intcall_args_aggregate_physical_type))) >> NO_TAC) >>
      simp[NoAsms,venomStateTheory.eval_operands_def]) >>
   irule gas_prefix_full_bind_path >>
-  qpat_assum `gas_outcome_full _ _ _ _ (eval_exprs cx es) _ _ _` (irule_at Any) >>
+  qpat_assum `gas_outcome_full F _ _ _ _ (eval_exprs cx es) _ _ _` (irule_at Any) >>
   rpt conj_tac >> (first_assum ACCEPT_TAC ORELSE ALL_TAC) >>
   simp[NoAsms,evaluate_storage_trace_frame,evaluate_requests_outcomes_frame,
        GSYM quantHeuristicsTheory.ISR_exists] >>
@@ -505,7 +505,7 @@ Resume intcall_args_prefix[defaults_stage_invariants]:
 QED
 
 Resume intcall_args_prefix[run_defaults]:
-  `gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  `gas_outcome_full F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
      (cx_tops cxd) cxd st0 (eval_exprs cxd ds) (ee,t,G1,tn1)
      (\H res ee G1 tn1 t.
        intcall_args_stage_post (DF,lo,d,ctx,func,cenv,cxd,envd,
@@ -555,7 +555,7 @@ Resume intcall_args_prefix[run_defaults]:
      qpat_assum `get_tenv cxd = get_tenv cx` (fn th => pure_rewrite_tac[th]) >>
      first_assum ACCEPT_TAC) >>
   irule gas_prefix_full_bind_path >>
-  qpat_assum `gas_outcome_full _ _ _ _ (eval_exprs cxd ds) _ _ _` (irule_at Any) >>
+  qpat_assum `gas_outcome_full F _ _ _ _ (eval_exprs cxd ds) _ _ _` (irule_at Any) >>
   rpt conj_tac >> (first_assum ACCEPT_TAC ORELSE ALL_TAC) >>
   simp[NoAsms,evaluate_storage_trace_frame,evaluate_requests_outcomes_frame,
        GSYM quantHeuristicsTheory.ISR_exists] >>

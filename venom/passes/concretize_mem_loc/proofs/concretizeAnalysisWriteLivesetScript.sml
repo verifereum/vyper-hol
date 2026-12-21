@@ -17,7 +17,7 @@ Theorem concretize_write_owner_liveset_headroom_static:
   callee_first names C.ctx_functions /\ ctx_inst_ids_distinct C /\ (o1_initial_state_ok vs0 /\ vs0.vs_fmp = vs0.vs_initial_fmp /\ code_layout_valid vs0) /\
   EVERY pre_fmp_syntax_ok C.ctx_functions /\
   EVERY ssa_form C.ctx_functions /\ EVERY fn_defs_reach_uses C.ctx_functions /\
-  ptr_discipline_upto lo ncut C vs0 /\ gas_cut ncut vs0 s /\ EVERY all_reachable C.ctx_functions /\
+  ptr_discipline_upto F lo ncut C vs0 /\ gas_cut ncut vs0 s /\ EVERY all_reachable C.ctx_functions /\
   o1_walk_view rpolicy 2 C' owner observed /\
   joint_config_reachable vs0 C (JointConfig stk PG G tn fn inst s oms om hs h) /\
   joint_transition C (JointConfig stk PG G tn fn inst s oms om hs h) ev qnext /\
@@ -37,7 +37,7 @@ Proof
     gvs[joint_config_reachable_def] >>
   `origin_frame_reachable vs0 C stk PG G tn fn inst s oms om` by
     metis_tac[joint_origin_history_erasure] >>
-  `frame_reachable vs0 C stk PG G tn fn inst s` by
+  `frame_reachable F vs0 C stk PG G tn fn inst s` by
     metis_tac[origin_frame_erasure] >>
   `source_memory_write_ranges inst s <> []` by
     (strip_tac >> drule frameWriteOwnershipTheory.joint_writes_source_subset >>
@@ -46,7 +46,7 @@ Proof
   drule_all_then strip_assume_tac frame_reachable_write_while >>
   `access_ok lo G fn inst s` by metis_tac[ptr_discipline_upto_at] >>
   `ctx_has_dalloca C ==>
-     ptr_discipline_upto lo ncut C vs0 /\ gas_cut ncut vs0 s` by simp[] >>
+     ptr_discipline_upto F lo ncut C vs0 /\ gas_cut ncut vs0 s` by simp[] >>
   `ctx_has_dalloca C ==> b + sz <= w2n vs0.vs_initial_fmp` by
     (strip_tac >> drule_all joint_config_cache_below_upto >> simp[]) >>
   drule_all joint_write_owner_identity_upto >> strip_tac >>

@@ -54,15 +54,15 @@ Theorem append_storage_word_static_origin_path:
     (?bb i. lookup_block u.vs_current_bb func.fn_blocks = SOME bb /\
       get_instruction bb j = SOME i /\
       i.inst_opcode = (if tr then TSTORE else SSTORE)) /\
-    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (s,G,tn) []
       (Abort ExHalt_abort
         ((halt_state (set_returndata [] u)) with vs_inst_idx := j),Gf,tf))
 Proof
   strip_tac >> drule_all append_storage_word_static_run_actual >> strip_tac >>
-  `!D. ?Gf tf. inst_seq_ptr D 0 ctx func PG G tn
+  `!D. ?Gf tf. inst_seq_ptr F D 0 ctx func PG G tn
       (emitted_insts sa sb) s Gf tf` by suspend "pointer" >>
-  `?Gf tf. !D. inst_seq_ptr D 0 ctx func PG G tn
+  `?Gf tf. !D. inst_seq_ptr F D 0 ctx func PG G tn
       (emitted_insts sa sb) s Gf tf` by
     metis_tac[inst_seq_ptr_ghost_unique] >>
   drule_all append_storage_word_suffix_code >> strip_tac >>
@@ -78,7 +78,7 @@ Proof
     (rpt strip_tac >>
      `MEM i (emitted_insts sa sb)` by simp[] >>
      irule dalloca_no_wrap_non_dalloca >> fs[EVERY_MEM]) >>
-  drule_all run_inst_seq_abort_origin_ptr_cursor >> strip_tac >>
+  drule_all (Q.INST [`retaint` |-> `F`] run_inst_seq_abort_origin_ptr_cursor) >> strip_tac >>
   qexistsl_tac [`u`, `j`, `Gf`, `tf`] >>
   conj_tac >- first_assum ACCEPT_TAC >> conj_tac
   >- (drule_all append_word_static_abort_instruction >> strip_tac >>
@@ -100,7 +100,7 @@ Resume append_storage_word_static_origin_path[pointer]:
   drule_all append_storage_guard_actual >>
   disch_then (qspecl_then [`func`, `PG`, `G`, `D`] strip_assume_tac) >>
   rename1 `run_inst_seq (emitted_insts sa s3) s = OK t3` >>
-  rename1 `!k. inst_seq_ptr D 0 ctx func PG G tn (emitted_insts sa s3)
+  rename1 `!k. inst_seq_ptr F D 0 ctx func PG G tn (emitted_insts sa s3)
       (s with vs_inst_idx := k) G3 tn3` >>
   `sa.cs_next_var <= s3.cs_next_var /\
    (!x. lop = Var x ==> not_fresh_at s3 x)` by
@@ -162,7 +162,7 @@ Resume append_storage_word_static_origin_path[store]:
      Abort ExHalt_abort (halt_state (set_returndata [] t6))` by
     (Cases_on `tr` >> simp[run_inst_seq_def, step_inst_base_opcode_eqs,
        mk_inst_def, eval_operands_def]) >>
-  `!k. inst_seq_ptr D 0 ctx func PG G6 tn6 (emitted_insts s6 s7)
+  `!k. inst_seq_ptr F D 0 ctx func PG G6 tn6 (emitted_insts s6 s7)
      (t6 with vs_inst_idx := k) G6 tn6` by
     (gen_tac >> Cases_on `tr` >>
      simp[inst_seq_ptr_def, step_inst_base_opcode_eqs, mk_inst_def,
@@ -205,18 +205,18 @@ Resume append_storage_word_static_origin_path[compose]:
     (qpat_x_assum `EVERY _ (emitted_insts sa sb)` mp_tac >>
      asm_rewrite_tac[EVERY_APPEND] >> rpt (pop_assum kall_tac) >>
      simp[EVERY_MEM] >> metis_tac[]) >>
-  `!k. inst_seq_ptr D 0 ctx func PG G tn (emitted_insts sa s6)
+  `!k. inst_seq_ptr F D 0 ctx func PG G tn (emitted_insts sa s6)
        (s with vs_inst_idx := k) G6 tn6` by
     (irule emitted_inst_seq_ptr_uniform_compose >> metis_tac[]) >>
   `run_inst_seq (emitted_insts sa s6) s = OK t6` by
     (irule run_inst_seq_compose_ok >> metis_tac[]) >>
-  `!k. inst_seq_ptr D 0 ctx func PG G tn (emitted_insts sa s7)
+  `!k. inst_seq_ptr F D 0 ctx func PG G tn (emitted_insts sa s7)
        (s with vs_inst_idx := k) G6 tn6` by
     (irule emitted_inst_seq_ptr_uniform_compose >> metis_tac[]) >>
   `run_inst_seq (emitted_insts sa s7) s =
        Abort ExHalt_abort (halt_state (set_returndata [] t6))` by
     metis_tac[run_inst_seq_emit_extend] >>
-  `!k. inst_seq_ptr D 0 ctx func PG G tn (emitted_insts sa sb)
+  `!k. inst_seq_ptr F D 0 ctx func PG G tn (emitted_insts sa sb)
        (s with vs_inst_idx := k) G6 tn6` by
     (irule emitted_inst_seq_ptr_uniform_abort_extend >> metis_tac[]) >>
   qexistsl_tac [`G6`, `tn6`] >>

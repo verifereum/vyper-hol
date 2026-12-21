@@ -8,7 +8,7 @@ Theorem word_arithmetic_ptr_safe_step:
   allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
   MEM inst.inst_opcode
     [SUB; MUL; Div; Exp; ADDMOD; MULMOD; SGT; SLT; ISZERO; OR; AND; ASSERT] ==>
-  ptr_safe_step D lo fuel ctx fn PG G tn inst s
+  ptr_safe_step F D lo fuel ctx fn PG G tn inst s
 Proof
   simp[MEM] >> strip_tac >>
   gvs[ptr_safe_step_def, ptr_inst_ok_def, access_ok_def, taint_ok_def,
@@ -25,7 +25,7 @@ Theorem word_literal_comparison_ptr_safe_step:
   allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
   MEM inst.inst_opcode [LT; GT; EQ] /\
   (inst.inst_operands = [op; Lit w] \/ inst.inst_operands = [Lit w; op]) ==>
-  ptr_safe_step D lo fuel ctx fn PG G tn inst s
+  ptr_safe_step F D lo fuel ctx fn PG G tn inst s
 Proof
   simp[MEM] >> strip_tac >>
   gvs[ptr_safe_step_def, ptr_inst_ok_def, access_ok_def, taint_ok_def,

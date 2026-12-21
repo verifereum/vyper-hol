@@ -338,8 +338,8 @@ Theorem selected_stack_return_frag_mods:
   expr_sim_inv_mods mods ce cx env es /\
   IS_SOME (type_stmt env ty (Return (SOME e))) /\
   call_evaluation_safe cx (int_calls_stmt (Return (SOME e))) /\
-  expr_sim_full_mods (DF,lo,NONE,ctx,shadow_ctx,PG,func,shadow_func) ce cx ty e es ==>
-  stmt_frag_full_mods (DF,lo,NONE,ctx,shadow_ctx,PG,func,shadow_func) cx lctx
+  expr_sim_full_mods retaint (DF,lo,NONE,ctx,shadow_ctx,PG,func,shadow_func) ce cx ty e es ==>
+  stmt_frag_full_mods retaint (DF,lo,NONE,ctx,shadow_ctx,PG,func,shadow_func) cx lctx
     (\H v ee gt r. intret_q H func frame cx tv v ee r /\
       !ir u. r = IntRet ir u ==> immutable_frame_mods func frame cx (ee with scopes := []) u /\
         stor_taint_ok_at (DF H) (SND gt) u /\
@@ -427,7 +427,7 @@ Resume selected_stack_return_frag_mods[reached]:
      FST (SND (SND ce.ce_nonreentrant)))` by metis_tac[] >>
   drule_all (Q.INST [`capacity` |-> `type_memory_size tv`,
     `explicit` |-> `gas_explicit_sites ctx shadow_ctx`, `PG` |-> `PG`] return_stack_aggregate_suffix) >>
-  disch_then (qspecl_then [`shadow_ctx`,`PG`] strip_assume_tac) >>
+  disch_then (qspecl_then [`shadow_ctx`,`retaint`,`PG`] strip_assume_tac) >>
   rename1 `tf.t_mem = tn.t_mem` >>
   rename1 `fin = (return_unlock_state ce t) with <|vs_vars := fin.vs_vars; vs_inst_idx := fin.vs_inst_idx|>` >>
   qabbrev_tac `vals = MAP (\(rt,x). typed_val_to_w256 rt x) (ZIP (tvs,vs))` >>
@@ -435,7 +435,7 @@ Resume selected_stack_return_frag_mods[reached]:
     (`LENGTH tvs = LENGTH tys /\ LENGTH vs = LENGTH tvs` by
        metis_tac[LIST_REL_LENGTH, values_have_types_length] >>
      simp[Abbr `vals`, LENGTH_ZIP]) >>
-  irule gas_outcome_full_mods_exit >> reverse conj_tac >- first_assum ACCEPT_TAC >>
+  irule gasOutcomeFullComposeTheory.gas_outcome_full_mods_exit >> reverse conj_tac >- first_assum ACCEPT_TAC >>
   qexistsl [`Gf`, `mid`, `IntRet <|iret_values := vals; iret_adopt_fmp := NONE|> fin`,
             `INR (ReturnException v)`, `tf`] >>
   simp[raise_def, exit_result_def, halt_exit_def, stmt_exit_ptr_def, expr_exit_def] >>

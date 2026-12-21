@@ -96,8 +96,8 @@ Proof
   drule_all tuple_pre_base >> strip_tac >> gvs[] >>
   irule subscript_tuple_vv_sim_prefix >> simp[] >> rpt conj_tac
   >- (qexists `env` >> simp[])
-  >- metis_tac[body_expr_full_ok_simulations] >>
-  qpat_assum `body_expr_prefix_ok cx e1`
-    (mp_tac o CONJUNCT1 o ONCE_REWRITE_RULE [body_expr_prefix_ok_def]) >>
-  metis_tac[]
+  >- (qpat_assum `body_expr_prefix_ok cx e1`
+        (mp_tac o CONJUNCT1 o ONCE_REWRITE_RULE [body_expr_prefix_ok_def]) >>
+      metis_tac[]) >>
+  metis_tac[body_expr_full_ok_simulations]
 QED

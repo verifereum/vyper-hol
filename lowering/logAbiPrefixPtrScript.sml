@@ -12,7 +12,7 @@ Theorem abi_encode_round_seq_ptr:
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
   ?Gf tnf sf.
     run_inst_seq (emitted_insts sa sb) s = OK sf /\
-    inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb) s Gf tnf /\
+    inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb) s Gf tnf /\
     eval_operand out sf = SOME
       (0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFE0w && (31w+w)) /\
     op_taint tnf out = {} /\ op_prov Gf out = NONE /\
@@ -129,7 +129,7 @@ Theorem abi_encode_ceil32_seq_ptr:
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
   ?Gf tnf sf.
     run_inst_seq (emitted_insts sa sb) s = OK sf /\
-    inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb) s Gf tnf /\
+    inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb) s Gf tnf /\
     eval_operand out sf = SOME
       (0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFE0w && (31w+w)) /\
     op_taint tnf out = {} /\ op_prov Gf out = NONE /\
@@ -170,7 +170,7 @@ Proof
   impl_tac >- simp[eval_operand_def, op_taint_def] >>
   disch_then (qx_choosel_then [`G1`, `tn1`, `t1`] strip_assume_tac) >>
   `run_inst_seq (emitted_insts sa s1) s = OK t1 /\
-   inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa s1) s G1 tn1` by
+   inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa s1) s G1 tn1` by
     (qpat_assum `emitted_insts sa s1 = _` SUBST1_TAC >> conj_tac >>
      first_assum ACCEPT_TAC) >>
   `ctx_has_dalloca ctx ==> allocas_below_fmp t1` by
@@ -297,7 +297,7 @@ Theorem emit_addr_add_seq_ptr:
   w2n a + off < dimword(:256) /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
   ?Gf tnf sf.
     run_inst_seq (emitted_insts sa sb) s = OK sf /\
-    inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb) s Gf tnf /\
+    inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb) s Gf tnf /\
     lookup_var out sf = SOME (a + n2w off) /\
     FLOOKUP Gf out = FLOOKUP G dst /\ ptr_covers Gf tnf out sf n /\
     op_taint tnf (Var out) = {} /\ sf.vs_memory = s.vs_memory /\
@@ -373,7 +373,7 @@ Theorem abi_encode_bytes_suffix_seq_ptr:
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
   ?Gf tnf sf.
     run_inst_seq (emitted_insts sa sb) s = OK sf /\
-    inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb) s Gf tnf /\
+    inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb) s Gf tnf /\
     eval_operand out sf = SOME
       (32w + (0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFE0w && (31w+w))) /\
     op_taint tnf out = {} /\ op_prov Gf out = NONE /\
@@ -435,7 +435,7 @@ Theorem abi_encode_bytes_prefix_seq_ptr:
   w2n b + w2n rw < dimword(:256) /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
   ?Gf tnf sf.
     run_inst_seq (emitted_insts sa sb) s = OK sf /\
-    inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb) s Gf tnf /\
+    inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb) s Gf tnf /\
     eval_operand (FST ops) sf = SOME (mload (w2n a) s) /\
     eval_operand (SND ops) sf = SOME (b+rw) /\
     op_taint tnf (FST ops) = {} /\ op_taint tnf (SND ops) = {} /\
@@ -492,7 +492,7 @@ Proof
   disch_then (qspecl_then [`fn`, `PG`, `D`]
     (qx_choose_then `Gf` (qx_choose_then `tnf` (qx_choose_then `t3` strip_assume_tac)))) >>
   `run_inst_seq (emitted_insts sa sb) s = OK (t3 with vs_inst_idx := t1.vs_inst_idx) /\
-   inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb) s Gf tnf` by suspend "compose" >>
+   inst_seq_ptr F D 0 ctx fn PG G tn (emitted_insts sa sb) s Gf tnf` by suspend "compose" >>
   qexistsl_tac [`Gf`, `tnf`, `t3 with vs_inst_idx := t1.vs_inst_idx`] >>
   simp[] >> suspend "post"
 QED
@@ -552,7 +552,7 @@ Resume abi_encode_bytes_prefix_seq_ptr[compose]:
      simp_tac list_ss [rich_listTheory.DROP_APPEND1] >>
      pure_rewrite_tac[GSYM LENGTH_APPEND] >> simp_tac list_ss []) >>
   `run_inst_seq (emitted_insts sm sb) u1 = OK (t3 with vs_inst_idx := t2.vs_inst_idx) /\
-   inst_seq_ptr D 0 ctx fn PG H1 tm1 (emitted_insts sm sb) u1 Gf tnf` by
+   inst_seq_ptr F D 0 ctx fn PG H1 tm1 (emitted_insts sm sb) u1 Gf tnf` by
     metis_tac[] >>
   qunabbrev_tac `u1` >> drule_all successful_seq_ptr_append >> simp[]
 QED

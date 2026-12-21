@@ -114,7 +114,7 @@ Theorem compile_store_slots_static_origin_ptr_path:
   s.vs_current_bb = sa.cs_current_bb /\
   s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
   ?t Gf tnf.
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (s,G,tn) []
       ((if type_slot_size tv = 0 then OK t
         else Abort ExHalt_abort (halt_state (set_returndata [] t))),Gf,tnf)) /\
@@ -174,9 +174,9 @@ Proof
   disch_then (qx_choose_then `out` (qx_choose_then `ks`
     (qx_choose_then `Gout` (qx_choose_then `tnout`
       (REPEAT_TCL CONJUNCTS_THEN assume_tac))))) >>
-  `gas_origin_ptr_path (ARB,lo,explicit,ctx,frag_observer A B canon id,PG)
+  `gas_origin_ptr_path F (ARB,lo,explicit,ctx,frag_observer A B canon id,PG)
     (a0,G,tn) [] (OK out,Gout,tnout)` by simp[] >>
-  drule_at (Pat `gas_origin_ptr_path _ _ _ _`) store_slots_observer_first_cut >>
+  drule_at (Pat `gas_origin_ptr_path F _ _ _ _`) store_slots_observer_first_cut >>
   disch_then (qspec_then `tr` mp_tac) >>
   (impl_tac >-
     (asm_rewrite_tac[frag_observer_cut_def] >>
@@ -209,7 +209,7 @@ Proof
         step_inst fuel ctx i a = OK mid /\ is_terminator i.inst_opcode /\
         lookup_block mid.vs_current_bb canon.fn_blocks = SOME target ==>
         phi_prefix_length target.bb_instructions = 0) /\
-      gas_origin_ptr_edge (ARB,lo,explicit,ctx,canon,PG)
+      gas_origin_ptr_edge F (ARB,lo,explicit,ctx,canon,PG)
         (a,Ga,tna) [] (OK b,Gb,tnb)` by
     (rpt gen_tac >> strip_tac >>
      `n < k /\ SUC n < LENGTH xs /\ EL n xs = (a,Ga,tna) /\
@@ -249,7 +249,7 @@ Proof
     qexistsl_tac [`bb`,`i`] >> asm_rewrite_tac[])) >>
   disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
   `!n. SUC n < LENGTH pre ==>
-    gas_origin_ptr_edge (ARB,lo,explicit,ctx,canon,PG) (EL n pre) []
+    gas_origin_ptr_edge F (ARB,lo,explicit,ctx,canon,PG) (EL n pre) []
       (OK (FST (EL (SUC n) pre)), SND (EL (SUC n) pre))` by
     (rpt strip_tac >> Cases_on `EL n pre` >> Cases_on `EL (SUC n) pre` >>
      rename1 `EL n pre = (a,Ga_tna)` >>
@@ -421,10 +421,10 @@ Resume compile_store_slots_static_origin_ptr_path[assemble]:
     ?bb i. lookup_block a.vs_current_bb func.fn_blocks = SOME bb /\
       get_instruction bb a.vs_inst_idx = SOME i /\
       MEM i.inst_opcode [ASSIGN;ADD;MUL;EQ;LT;ISZERO;SHR;MLOAD;JMP;JNZ] /\
-      gas_origin_ptr_edge (ARB,lo,explicit,ctx,func,PG)
+      gas_origin_ptr_edge F (ARB,lo,explicit,ctx,func,PG)
         (a,Ga,tna) [] (OK b,Gb,tnb)` by suspend "ys_fetch" >>
   drule store_slots_readonly_list_horizon >> disch_then assume_tac >>
-  `!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+  `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
     (s0 with vs_call_ctx := (s0.vs_call_ctx with cc_static := T),G,tn) []
     (OK (v0 with vs_call_ctx := (v0.vs_call_ctx with cc_static := T)),Gu,tnu)` by
     (irule store_slots_readonly_prefix_static >>
@@ -433,7 +433,7 @@ Resume compile_store_slots_static_origin_ptr_path[assemble]:
   `!a Ga tna b Gb tnb.
     (a.vs_current_bb,a.vs_inst_idx) IN frag_observer_region A B /\
     (a.vs_current_bb,a.vs_inst_idx) <> frag_observer_cut B /\
-    gas_origin_ptr_edge (ARB,lo,explicit,ctx,canon,PG)
+    gas_origin_ptr_edge F (ARB,lo,explicit,ctx,canon,PG)
       (a,Ga,tna) [] (OK b,Gb,tnb) ==>
     abi_observer_step ctx canon (frag_observer_cut B) a b` by
     suspend "observer_edge" >>
@@ -511,13 +511,13 @@ Resume compile_store_slots_static_origin_ptr_path[finish]:
      qpat_assum `Abbrev (s0 = _)` mp_tac >>
      POP_ASSUM_LIST (K all_tac) >> rpt disch_tac >>
      simp[Abbr `s0`, venom_state_component_equality, call_context_component_equality]) >>
-  `!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+  `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
      (s,G,tn) [] (OK t,Gu,tnu)` by
-    (qpat_assum `!D. gas_origin_ptr_path _ (s0 with vs_call_ctx := _,_,_) [] _` mp_tac >>
+    (qpat_assum `!D. gas_origin_ptr_path F _ (s0 with vs_call_ctx := _,_,_) [] _` mp_tac >>
      qpat_assum `s0 with vs_call_ctx := _ = s` (fn th => rewrite_tac [th]) >>
      simp[Abbr `t`]) >>
   `(type_slot_size tv <> 0 ==>
-     (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (t,Gu,tnu) []
+     (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (t,Gu,tnu) []
        (Abort ExHalt_abort (halt_state (set_returndata [] t)),Gu,tnu)) /\
      ?bb inst. lookup_block t.vs_current_bb func.fn_blocks = SOME bb /\
        get_instruction bb t.vs_inst_idx = SOME inst /\
@@ -527,14 +527,14 @@ Resume compile_store_slots_static_origin_ptr_path[finish]:
   qexistsl_tac [`t`,`Gu`,`tnu`] >>
   conj_tac >-
     (qx_gen_tac `D` >> IF_CASES_TAC
-     >- qpat_assum `!D. gas_origin_ptr_path _ (s,G,tn) [] (OK t,Gu,tnu)`
+     >- qpat_assum `!D. gas_origin_ptr_path F _ (s,G,tn) [] (OK t,Gu,tnu)`
           (qspec_then `D` ACCEPT_TAC) >>
      `type_slot_size tv <> 0` by
        (qpat_assum `type_slot_size tv = 0 <=> _` mp_tac >>
         (simp[])) >>
      irule fragGasOriginPtrLoopTheory.gas_origin_ptr_path_trans >>
      qexistsl_tac [`Gu`,`t`,`tnu`] >> conj_tac
-     >- qpat_assum `!D. gas_origin_ptr_path _ (s,G,tn) [] (OK t,Gu,tnu)`
+     >- qpat_assum `!D. gas_origin_ptr_path F _ (s,G,tn) [] (OK t,Gu,tnu)`
           (qspec_then `D` ACCEPT_TAC) >>
      qpat_assum `type_slot_size tv <> 0 ==> _ /\ ?bb inst. _`
        (fn imp => qpat_assum `type_slot_size tv <> 0`
@@ -595,7 +595,7 @@ Resume compile_store_slots_static_origin_ptr_path[observer_edge]:
     (qpat_assum `!i l. _ ==> l <> A.cs_current_bb /\ _` mp_tac >>
      POP_ASSUM_LIST (K all_tac) >> simp[MEM] >> metis_tac[]) >>
   qpat_assum `frag_observer A B canon id = canon` (fn th =>
-    drule_at (Pat `gas_origin_ptr_edge _ _ _ _`) (REWRITE_RULE [th]
+    drule_at (Pat `gas_origin_ptr_edge F _ _ _ _`) (REWRITE_RULE [th]
       (Q.INST [`sa` |-> `A`, `sb` |-> `B`, `func` |-> `canon`,
                `id` |-> `id`]
         store_slots_observer_edge_step))) >>
@@ -726,7 +726,7 @@ Resume compile_store_slots_static_origin_ptr_path[positive_cut]:
     `R` |-> `local_prefix ctx canon (frag_observer_cut B)`,
     `success` |-> `(\a b. (a.vs_current_bb,a.vs_inst_idx) IN frag_observer_region A B /\
         (b.vs_current_bb,b.vs_inst_idx) = frag_observer_cut B /\
-        ?Gb tnb. gas_origin_ptr_path (ARB,lo,explicit,ctx,canon,PG)
+        ?Gb tnb. gas_origin_ptr_path F (ARB,lo,explicit,ctx,canon,PG)
           (a,G,tn) [] (OK b,Gb,tnb))`]
     (Q.INST_TYPE [`:'a` |-> `:256`] slots_readonly_positive_separation)) >>
   BETA_TAC >> (impl_tac >- (conj_tac >- suspend "bank_replay" >>
@@ -858,7 +858,7 @@ QED
 Resume compile_store_slots_static_origin_ptr_path[bank_unique]:
   rpt strip_tac >>
   qpat_assum `frag_observer A B canon id = canon` (fn th =>
-    drule_at (Pat `gas_origin_ptr_path _ _ _ _`) (REWRITE_RULE [th]
+    drule_at (Pat `gas_origin_ptr_path F _ _ _ _`) (REWRITE_RULE [th]
       (Q.INST [`sa` |-> `A`, `sb` |-> `B`, `func` |-> `canon`,
                `id` |-> `id`] store_slots_observer_cut_unique))) >>
   asm_rewrite_tac[] >> simp[]
@@ -903,7 +903,7 @@ Resume compile_store_slots_static_origin_ptr_path[bank_completion]:
   qexists_tac `bw` >>
   `(aw.vs_current_bb,aw.vs_inst_idx) IN frag_observer_region A B /\
    (bw.vs_current_bb,bw.vs_inst_idx) = frag_observer_cut B /\
-   ?Gb tnb. gas_origin_ptr_path (ARB,lo,explicit,ctx,canon,PG)
+   ?Gb tnb. gas_origin_ptr_path F (ARB,lo,explicit,ctx,canon,PG)
       (aw,G,tn) [] (OK bw,Gb,tnb)` suffices_by
     (disch_then (fn th => rewrite_tac [th]) >> suspend "bank_load") >>
     (`(a0.vs_current_bb,a0.vs_inst_idx) IN frag_observer_region A B` by
@@ -992,7 +992,7 @@ Resume compile_store_slots_static_origin_ptr_path[positive_exit]:
   disch_then (qx_choose_then `ab` (CONJUNCTS_THEN assume_tac)) >>
   Cases_on `EL (SUC k) xs` >> rename1 `EL (SUC k) xs = (b,gh)` >>
   Cases_on `gh` >> rename1 `EL (SUC k) xs = (b,Gb,tnb)` >>
-  `gas_origin_ptr_edge (ARB,lo,explicit,ctx,canon,PG) (u,Gu,tnu) [] (OK b,Gb,tnb)` by
+  `gas_origin_ptr_edge F (ARB,lo,explicit,ctx,canon,PG) (u,Gu,tnu) [] (OK b,Gb,tnb)` by
     (qpat_assum `frag_observer A B canon id = canon` (fn obs =>
        qpat_assum `!n a Ga tna b Gb tnb. SUC n < LENGTH xs /\ _ ==> _`
          (qspecl_then [`k`,`u`,`Gu`,`tnu`,`b`,`Gb`,`tnb`] (mp_tac o REWRITE_RULE [obs]))) >>

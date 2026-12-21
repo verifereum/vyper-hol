@@ -27,9 +27,9 @@ Ancestors
 Theorem custom_error_ctor_tail[local]:
   build_custom_error_data tenv name formals vs = SOME data /\
   ~u.vs_halted /\ t.vs_returndata = data /\
-  (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+  (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
      (u,Gu,tu) [] (Abort Revert_abort t,Gexit,tt)) ==>
-  gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) mods cx st0
+  gas_outcome_full_mods F (DF,lo,explicit,ctx,func,PG) mods cx st0
     (bind (lift_option (build_custom_error_data tenv name formals vs)
        "custom error encoding") (\data. raise (Error (RevertData data))))
     (mid,u,Gu,tu) Q
@@ -70,9 +70,9 @@ Theorem compile_raise_custom_frag_full_at_support:
       (Raise (RaiseCustomError err)) /\
     EVERY (source_body_call_supported cx) (int_calls_stmt (Raise (RaiseCustomError err))) /\
     call_evaluation_safe cx (int_calls_stmt (Raise (RaiseCustomError err))) /\
-    frame_ret_ok_full_mods mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+    frame_ret_ok_full_mods F mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx RetQ cenv ret_ty ==>
-    stmt_frag_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+    stmt_frag_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx lctx RetQ cenv
       (bodyPtrDefs$stmts_accesses cenv.ce_modules [Raise (RaiseCustomError err)]) (stmt_env cenv lctx ret_ty (Raise (RaiseCustomError err)))
       (stmt_env (gas_shadow_env T cenv) lctx ret_ty
@@ -130,7 +130,7 @@ Proof
   >- (qpat_assum `args = custom_error_exprs _`
         (fn th => PURE_ONCE_REWRITE_TAC [GSYM th]) >>
       irule gas_outcome_full_mods_post_source >>
-      qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _` (irule_at Any) >>
+      qpat_assum `gas_outcome_full_mods F _ _ _ _ _ _ _ _` (irule_at Any) >>
       conj_tac >- simp[] >>
       rpt gen_tac >> strip_tac >> Cases_on `res`
       >- fs[expr_exit_def] >>
@@ -491,9 +491,9 @@ Theorem compile_raise_custom_frag_full:
     ~supported_stmt_expr_exists (unallocated_bare_global_root cenv env)
       (Raise (RaiseCustomError err)) /\
     call_evaluation_safe cx (int_calls_stmt (Raise (RaiseCustomError err))) /\
-    frame_ret_ok_full_mods mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+    frame_ret_ok_full_mods F mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx RetQ cenv ret_ty ==>
-    stmt_frag_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+    stmt_frag_full F (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx lctx RetQ cenv
       (bodyPtrDefs$stmts_accesses cenv.ce_modules [Raise (RaiseCustomError err)]) (stmt_env cenv lctx ret_ty (Raise (RaiseCustomError err)))
       (stmt_env (gas_shadow_env T cenv) lctx ret_ty

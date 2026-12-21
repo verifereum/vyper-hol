@@ -43,7 +43,7 @@ QED
 (* The TLOAD output is scalar; reuse the shared comparison/assert certificate. *)
 Theorem transient_lock_check_ptr_ghost:
   (ctx_has_dalloca ctx ==> allocas_below_fmp ss) /\ key_taint tn.t_trans (n2w nkey) = {} ==>
-  ?G' tn'. inst_seq_ptr D 0 ctx func PG G tn
+  ?G' tn'. inst_seq_ptr F D 0 ctx func PG G tn
     (TAKE 4 (transient_lock_code nkey iv st)) ss G' tn' /\
     G' = DRESTRICT (DRESTRICT (DRESTRICT G
         (COMPL {STRING #"%" (toString st.cs_next_var)}))
@@ -103,7 +103,7 @@ QED
 Theorem transient_lock_abort_ptr_ghost:
   (ctx_has_dalloca ctx ==> allocas_below_fmp ss) /\ key_taint tn.t_trans (n2w nkey) = {} /\
   (tload (n2w nkey) ss = 1w \/ ~iv /\ ss.vs_call_ctx.cc_static) ==>
-  ?G' tn'. inst_seq_ptr D 0 ctx func PG G tn
+  ?G' tn'. inst_seq_ptr F D 0 ctx func PG G tn
     (transient_lock_code nkey iv st) ss G' tn'
 Proof
   rpt gen_tac >>
@@ -114,7 +114,7 @@ Proof
   impl_tac >- simp[] >>
   disch_then (qx_choose_then `G'` (qx_choose_then `tn'` strip_assume_tac)) >>
   qexistsl_tac [`G'`, `tn'`] >>
-  `inst_seq_ptr D 0 ctx func PG G tn
+  `inst_seq_ptr F D 0 ctx func PG G tn
      (transient_lock_code nkey T st) ss G' tn'` by
     fs[transient_lock_code_def] >>
   `EVERY (\i. ~is_terminator i.inst_opcode)
@@ -161,7 +161,7 @@ QED
 Theorem literal_tstore_inst_seq_ptr_at:
   (ctx_has_dalloca ctx ==> allocas_below_fmp ss) /\ ~ss.vs_call_ctx.cc_static /\
   allocas_from lo ss ==>
-  inst_seq_ptr D lo ctx func PG G tn
+  inst_seq_ptr F D lo ctx func PG G tn
     [mk_inst id TSTORE [Lit key; Lit value] []] ss G
     (tn with t_trans := key_update tn.t_trans key {})
 Proof
@@ -189,7 +189,7 @@ QED
 Theorem literal_tstore_clean_inst_seq_ptr_at:
   (ctx_has_dalloca ctx ==> allocas_below_fmp ss) /\ ~ss.vs_call_ctx.cc_static /\
   allocas_from lo ss /\ (!b. ~((key,b) IN tn.t_trans)) ==>
-  inst_seq_ptr D lo ctx func PG G tn
+  inst_seq_ptr F D lo ctx func PG G tn
     [mk_inst id TSTORE [Lit key; Lit value] []] ss G tn
 Proof
   strip_tac >>
@@ -202,7 +202,7 @@ QED
 Theorem literal_tstore_clean_inst_seq_ptr:
   (ctx_has_dalloca ctx ==> allocas_below_fmp ss) /\ ~ss.vs_call_ctx.cc_static /\
   (!b. ~((key,b) IN tn.t_trans)) ==>
-  inst_seq_ptr D 0 ctx func PG G tn
+  inst_seq_ptr F D 0 ctx func PG G tn
     [mk_inst id TSTORE [Lit key; Lit value] []] ss G tn
 Proof
   strip_tac >> irule literal_tstore_clean_inst_seq_ptr_at >>
@@ -214,7 +214,7 @@ Theorem transient_lock_code_ptr_frame:
   (~iv ==> ~ss.vs_call_ctx.cc_static) /\
   (!b. ~((n2w nkey,b) IN tn.t_trans)) ==>
   ?G' tn'.
-    inst_seq_ptr D 0 ctx func PG G tn
+    inst_seq_ptr F D 0 ctx func PG G tn
       (transient_lock_code nkey iv st) ss G' tn' /\
     tn'.t_mem = tn.t_mem /\ tn'.t_stor = tn.t_stor /\
     tn'.t_trans = tn.t_trans /\ tn'.t_imm = tn.t_imm /\
@@ -233,7 +233,7 @@ Proof
     (STRING #"%" (toString st.cs_next_var),{}) |+
     (STRING #"%" (toString (st.cs_next_var + 1)),{}) |+
     (STRING #"%" (toString (st.cs_next_var + 2)),{})` >>
-  `inst_seq_ptr D 0 ctx func PG G tn
+  `inst_seq_ptr F D 0 ctx func PG G tn
     (transient_lock_code nkey T st) ss G1 tn1` by
     (mp_tac (Q.INST [`iv` |-> `T`]
       (SPEC_ALL transient_lock_check_ptr_ghost)) >>

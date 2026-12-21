@@ -60,7 +60,7 @@ Theorem concat_head_bytes_uniform:
       (mcopy (B+32+k) (srcbase+32) (LENGTH bs) s) with
       <|vs_vars := V; vs_inst_idx := LENGTH sb.cs_current_insts|>) /\
     (!z. not_fresh_at sa z ==> FLOOKUP V z = FLOOKUP s.vs_vars z) /\
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK u,G',tn')) /\
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK u,G',tn')) /\
     (ghost_sites_placed ctx G s ==> ghost_sites_placed ctx G' u) /\
     alloca_history func u /\ u.vs_current_bb = sb.cs_current_bb /\
     ~u.vs_halted /\ u.vs_allocas = s.vs_allocas /\
@@ -88,7 +88,7 @@ Proof
   disch_then (qspecl_then [`explicit`,`PG`,
     `<|d_stor := K (K {}); d_trans := K (K {}); d_imm := K {}; d_ret := K {}|>`]
     strip_assume_tac) >>
-  `!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK u,G',tn')` by
+  `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK u,G',tn')` by
     (gen_tac >> irule gas_origin_ptr_path_from_no_dead >> first_assum ACCEPT_TAC) >>
   `!D. ghost_inv_at D lo d cenv cx es G tn s ==> ghost_inv_at D lo d cenv cx es G' tn' u` by
     (gen_tac >> drule_all concat_bytes_arm_full_frame >> simp[]) >>
@@ -134,7 +134,7 @@ Theorem concat_head_fixed_uniform:
       (mstore (B+32+k) (word_of_bytes_be (PAD_RIGHT 0w 32 bs)) s) with
       <|vs_vars := V; vs_inst_idx := LENGTH sb.cs_current_insts|>) /\
     (!z. not_fresh_at sa z ==> FLOOKUP V z = FLOOKUP s.vs_vars z) /\
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK u,G',tn')) /\
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK u,G',tn')) /\
     (ghost_sites_placed ctx G s ==> ghost_sites_placed ctx G' u) /\
     alloca_history func u /\ u.vs_current_bb = sb.cs_current_bb /\
     ~u.vs_halted /\ u.vs_allocas = s.vs_allocas /\
@@ -162,7 +162,7 @@ Proof
   disch_then (qspecl_then [`explicit`,`PG`,
     `<|d_stor := K (K {}); d_trans := K (K {}); d_imm := K {}; d_ret := K {}|>`]
     strip_assume_tac) >>
-  `!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK u,G',tn')` by
+  `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK u,G',tn')` by
     (gen_tac >> irule gas_origin_ptr_path_from_no_dead >> first_assum ACCEPT_TAC) >>
   `!D. ghost_inv_at D lo d cenv cx es G tn s ==> ghost_inv_at D lo d cenv cx es G' tn' u` by
     (gen_tac >> drule_all concat_fixed_arm_full_frame >> simp[]) >>
@@ -324,7 +324,7 @@ Theorem concat_head_arm_full:
            stmt_state_rel H ctx func cenv cx ee t ==>
            stmt_state_rel H ctx func cenv cx ee u) /\
       (!H. valid_horizon cx st0 H ee.storage_trace ==>
-         gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+         gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
            (t,G1,tn1) [] (OK u,G2,tn2) /\
          stmt_state_rel H ctx func cenv cx ee u /\
          storage_well_formed_on cx ee (FST H) /\
@@ -432,7 +432,7 @@ Proof
     LENGTH bs <= concat_payload_capacity (expr_type e) /\
     u.vs_vars = V /\ u.vs_inst_idx = LENGTH s2.cs_current_insts /\
     (!z. not_fresh_at sc z ==> FLOOKUP V z = FLOOKUP t.vs_vars z) /\
-    (!D. gas_origin_ptr_path (D,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+    (!D. gas_origin_ptr_path F (D,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       (t,G1,tn1) [] (OK u,G2,tn2)) /\
     (ghost_sites_placed ctx G1 t ==> ghost_sites_placed ctx G2 u) /\
     alloca_history func u /\ u.vs_current_bb = s2.cs_current_bb /\
@@ -714,12 +714,12 @@ Proof
        (qspec_then `i` mp_tac) >>
      (impl_tac >- decide_tac) >> simp[]) >>
   `!H. valid_horizon cx st0 H ee.storage_trace ==>
-     gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+     gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
        (t,G1,tn1) [] (OK u,G2,tn2) /\
      stmt_state_rel H ctx func cenv cx ee u /\
      storage_well_formed_on cx ee (FST H) /\
      ghost_inv_at (DF H) lo d cenv cx ee G2 tn2 u` by
-    (qpat_assum `!D. gas_origin_ptr_path _ (t,G1,tn1) [] (OK u,G2,tn2)` mp_tac >>
+    (qpat_assum `!D. gas_origin_ptr_path F _ (t,G1,tn1) [] (OK u,G2,tn2)` mp_tac >>
      qpat_assum `!H. stmt_state_rel H ctx func cenv cx ee t ==> _` mp_tac >>
      qpat_assum `!D. ghost_inv_at D lo d cenv cx ee G1 tn1 t ==> _` mp_tac >>
      qpat_assum `!H. valid_horizon cx st0 H ee.storage_trace ==>

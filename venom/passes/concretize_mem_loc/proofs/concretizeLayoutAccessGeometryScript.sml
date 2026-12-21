@@ -7,8 +7,8 @@ Ancestors concretizeLayoutCutSafe o1SafeUpto gasOracleReplay venomInst concretiz
 
 Theorem frame_reachable_saved_allocas_from:
   !vs0 C stk PG G tn fn inst s.
-  frame_reachable vs0 C stk PG G tn fn inst s ==>
-  ptr_discipline_upto lo ncut C vs0 /\ gas_cut ncut vs0 s ==>
+  frame_reachable F vs0 C stk PG G tn fn inst s ==>
+  ptr_discipline_upto F lo ncut C vs0 /\ gas_cut ncut vs0 s ==>
   EVERY (\f. allocas_from lo f.cf_state) stk
 Proof
   ho_match_mp_tac frame_reachable_strongind >> rpt conj_tac >>
@@ -36,13 +36,13 @@ Proof
 QED
 
 Theorem joint_activation_cache_lower_bound:
-  ptr_discipline_upto lo ncut C vs0 /\ gas_cut ncut vs0 s /\
+  ptr_discipline_upto F lo ncut C vs0 /\ gas_cut ncut vs0 s /\
   joint_config_reachable vs0 C (JointConfig stk PG G tn fn inst s oms om hs h) /\
   activation_cache (JointConfig stk PG G tn fn inst s oms om hs h)
     d owner aid (b,sz) ==> lo <= b
 Proof
   strip_tac >>
-  `frame_reachable vs0 C stk PG G tn fn inst s` by
+  `frame_reachable F vs0 C stk PG G tn fn inst s` by
     (fs[joint_config_reachable_def] >>
      metis_tac[joint_origin_history_erasure, origin_frame_erasure]) >>
   `allocas_from lo s` by metis_tac[frame_reachable_allocas_upto] >>
@@ -135,7 +135,7 @@ Proof
   `joint_config_reachable vs0 C (JointConfig stk PG G tn fn inst s oms om hs h)` by
     (drule joint_trace_prefix_reachable >> rewrite_tac[EVERY_EL] >>
      disch_then (qspec_then `c` mp_tac) >> simp[]) >> gnvs[] >>
-  `frame_reachable vs0 C stk PG G tn fn inst s` by
+  `frame_reachable F vs0 C stk PG G tn fn inst s` by
     (fs[joint_config_reachable_def] >>
      metis_tac[joint_origin_history_erasure, origin_frame_erasure]) >>
   `access_ok lo G fn inst s /\ taint_ok fn tn inst s` by
@@ -143,7 +143,7 @@ Proof
        fs[joint_read_exempt_def] >>
      `source_memory_write_ranges inst s <> [] \/ source_memory_read_ranges inst s <> []` by
        (spose_not_then assume_tac >> fs[]) >>
-     `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+     `frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
         vs0 C stk PG G tn fn inst s /\ ~decode_stop G tn fn s` by
        (irule frame_reachable_access_while >> metis_tac[]) >>
      metis_tac[layout_cut_safe_ptr_at]) >>
@@ -198,7 +198,7 @@ Proof
     metis_tac[resolved_activation_lookup] >>
   `c <= LENGTH es` by simp[] >>
   `gas_cut ncut vs0 s` by (drule_all layout_cut_safe_frame >> simp[]) >>
-  `ptr_discipline_upto lo ncut C vs0` by fs[layout_cut_safe_def] >>
+  `ptr_discipline_upto F lo ncut C vs0` by fs[layout_cut_safe_def] >>
   `lo <= b` by metis_tac[joint_activation_cache_lower_bound] >>
   qexists_tac `y` >> simp[] >> disj2_tac >>
   qexistsl_tac [`d`, `owner`, `tok1`, `b`, `sz`] >> simp[]
@@ -261,7 +261,7 @@ Theorem access_geometry_relocation_pairs:
     relocation_pair lo positions (EL c (q0::qs)) (w2n off + i) (offT + i)
 Proof
   strip_tac >>
-  `ptr_discipline_upto lo ncut C vs0 /\
+  `ptr_discipline_upto F lo ncut C vs0 /\
    gas_cut ncut vs0 (joint_state q)` by fs[layout_cut_safe_def] >>
   rpt strip_tac
   >- (gvs[] >> irule relocation_pair_static >> decide_tac)

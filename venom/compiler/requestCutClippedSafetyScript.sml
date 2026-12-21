@@ -19,9 +19,9 @@ Theorem frame_reachable_clipped_oracle[local]:
   (!rq rqs. record_request rq rqs = rqs ++ [rq]) /\
   vs.vs_outcomes = short ++ tail /\
   LENGTH short + LENGTH vs.vs_requests <= k /\
-  frame_reachable (vs with vs_outcomes := short) C stk PG G tn fn i s ==>
+  frame_reachable F (vs with vs_outcomes := short) C stk PG G tn fn i s ==>
   request_cut k s /\
-  frame_reachable vs C
+  frame_reachable F vs C
     (MAP (\f. f with cf_state := (f.cf_state with
       vs_outcomes := f.cf_state.vs_outcomes ++ tail)) stk)
     PG G tn fn i (s with vs_outcomes := s.vs_outcomes ++ tail)
@@ -85,16 +85,16 @@ Triviality guarded_frame_reachable_clipped_oracle:
   (!rq rqs. record_request rq rqs = rqs ++ [rq]) /\
   vs.vs_outcomes = short ++ tail /\
   LENGTH short + LENGTH vs.vs_requests <= k /\
-  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
     (vs with vs_outcomes := short) C stk PG G tn fn i s ==>
   request_cut k s /\
-  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s) vs C
+  frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s) vs C
     (MAP (\f. f with cf_state := (f.cf_state with
       vs_outcomes := f.cf_state.vs_outcomes ++ tail)) stk)
     PG G tn fn i (s with vs_outcomes := s.vs_outcomes ++ tail)
 Proof
   strip_tac >>
-  `frame_reachable (vs with vs_outcomes := short) C stk PG G tn fn i s` by
+  `frame_reachable F (vs with vs_outcomes := short) C stk PG G tn fn i s` by
     metis_tac[decodeStopReachTheory.frame_reachable_while_unrestricted] >>
   drule_all frame_reachable_clipped_oracle >> strip_tac >> simp[] >>
   drule guarded_frame_reachable_outcome_suffix >>
@@ -111,8 +111,8 @@ Theorem raw_safe_rq_upto_clipped_oracle:
   EVERY wf_function C.ctx_functions /\
   C.ctx_entry = SOME entry /\ lookup_function entry C.ctx_functions = SOME f /\
   fn_entry_label f = SOME lbl /\ raw_safe_rq_upto D lo k C vs ==>
-  ptr_discipline lo C (vs with vs_outcomes := short) /\
-  taint_within D C (vs with vs_outcomes := short) /\
+  ptr_discipline F lo C (vs with vs_outcomes := short) /\
+  taint_within F D C (vs with vs_outcomes := short) /\
   mem_inv raw_mem_ok C (vs with vs_outcomes := short) /\
   mem_inv dload_offset_ok C (vs with vs_outcomes := short) /\
   mem_inv (\ctx fn i s. inst_dload_in_section i s) C (vs with vs_outcomes := short)
@@ -124,7 +124,7 @@ Proof
       `request_cut k (s with vs_outcomes := s.vs_outcomes ++ tail)` by
         simp[request_cut_safety_outcome_update] >>
       qpat_x_assum `!stk PG G tn fn i s.
-        frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+        frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
           vs C stk PG G tn fn i s /\ request_cut k s ==> _` drule_all >>
       simp[request_cut_safety_outcome_update, ptr_state_ok_def, loweringBudgetNonconsumingOracleTransportTheory.decode_stop_outcomes_update])
   >- (fs[taint_within_def, taint_within_rq_upto_def] >> conj_tac
@@ -135,7 +135,7 @@ Proof
             step_inst_noninvoke_success_outcome_suffix) >>
           simp[exec_result_map_def] >> strip_tac >>
           qpat_x_assum `!stk PG G tn fn i s fuel t.
-            frame_reachable vs C stk PG G tn fn i s /\ request_cut k s /\
+            frame_reachable F vs C stk PG G tn fn i s /\ request_cut k s /\
             active_inst fn i s /\ i.inst_opcode <> INVOKE /\
             step_inst fuel C i s = OK t /\ _ ==> _` drule >>
           simp[request_cut_safety_outcome_update] >>
@@ -150,7 +150,7 @@ Proof
       `t.vs_outcomes = s.vs_outcomes` by
         (irule noninvoke_halt_oracle >> metis_tac[]) >>
       qpat_x_assum `!stk PG G tn fn i s fuel t.
-        frame_reachable vs C stk PG G tn fn i s /\ request_cut k s /\
+        frame_reachable F vs C stk PG G tn fn i s /\ request_cut k s /\
         active_inst fn i s /\ i.inst_opcode <> INVOKE /\
         step_inst fuel C i s = Halt t ==> _` drule >>
       simp[request_cut_safety_outcome_update] >>

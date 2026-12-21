@@ -20,7 +20,7 @@ Theorem raw_revert_body_full_from_value:
     shadow_body_inv_mods mods exps ctx shadow_ctx /\
     body_const_cells_agree mods cx env es /\
     expr_body_pre_mods mods cenv cx env (Call ann RawRevert args dflt) es ==>
-    expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+    expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
       cenv cx ty (Call ann RawRevert args dflt) es) ==>
   !cx ann es dflt.
     (!cenv ty e.
@@ -34,7 +34,7 @@ Proof
   rpt gen_tac >> strip_tac >>
   `cenv.ce_module = src` by fs[bodyInvSplitTheory.module_body_inv_def] >> gvs[] >>
   rename1 `expr_body_pre_mods _ _ _ _ (Call ann RawRevert args dflt) est` >>
-  `expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  `expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
       cenv cx ty (Call ann RawRevert args dflt) est` by metis_tac[] >>
   simp[bodyFullPostsModsTheory.expr_sim_full_mods_widened] >>
   irule expr_vv_sim_full_mods_of_terminal_stack >>

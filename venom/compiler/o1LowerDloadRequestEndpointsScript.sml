@@ -20,9 +20,9 @@ QED
 Theorem ld_runner_abort_endpoint_requests:
   ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t
     n a U B HP H sites X ts /\
-  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
     vs C stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
-  o1_ctx_shape C /\ ptr_discipline lo C vs /\ opaque_use_ok fn /\
+  o1_ctx_shape C /\ ptr_discipline F lo C vs /\ opaque_use_ok fn /\
   active_inst fn inst s /\ inst.inst_opcode <> INVOKE /\
   step_inst fuel C inst s = Abort reason s1 ==>
   ?fn' bb' t1. lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
@@ -32,7 +32,7 @@ Theorem ld_runner_abort_endpoint_requests:
     LIST_REL (request_agree_except D) s1.vs_requests t1.vs_requests
 Proof
   strip_tac >>
-  `ptr_discipline_upto lo (SUC (LENGTH vs.vs_gas_readings)) C vs` by
+  `ptr_discipline_upto F lo (SUC (LENGTH vs.vs_gas_readings)) C vs` by
     simp[ptr_discipline_upto_whole] >>
   `gas_cut (SUC (LENGTH vs.vs_gas_readings)) vs s` by
     simp[gas_cut_whole] >>

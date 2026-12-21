@@ -9,7 +9,7 @@ Libs
 
 Theorem store_slots_observer_cut_no_edge[local]:
   (s.vs_current_bb,s.vs_inst_idx) = frag_observer_cut sb ==>
-  ~gas_origin_ptr_edge (D,lo,explicit,ctx,frag_observer sa sb func id,PG)
+  ~gas_origin_ptr_edge F (D,lo,explicit,ctx,frag_observer sa sb func id,PG)
     (s,G,tn) marks (OK t,Gf,tnf)
 Proof
   strip_tac >> strip_tac >> gvs[frag_observer_cut_def] >>
@@ -20,7 +20,7 @@ QED
 
 Theorem store_slots_path_local_prefix[local]:
   !cx st marks out.
-    gas_origin_ptr_path cx st marks out ==>
+    gas_origin_ptr_path F cx st marks out ==>
     !D lo explicit ctx sa sb func id PG s G tn t Gf tnf.
       cx = (D,lo,explicit,ctx,frag_observer sa sb func id,PG) /\
       st = (s,G,tn) /\ marks = [] /\ out = (OK t,Gf,tnf) /\
@@ -30,7 +30,7 @@ Theorem store_slots_path_local_prefix[local]:
       (!a Ga tna b Gb tnb.
         (a.vs_current_bb,a.vs_inst_idx) IN frag_observer_region sa sb /\
         (a.vs_current_bb,a.vs_inst_idx) <> frag_observer_cut sb /\
-        gas_origin_ptr_edge (D,lo,explicit,ctx,frag_observer sa sb func id,PG)
+        gas_origin_ptr_edge F (D,lo,explicit,ctx,frag_observer sa sb func id,PG)
           (a,Ga,tna) [] (OK b,Gb,tnb) ==>
         abi_observer_step ctx (frag_observer sa sb func id)
           (frag_observer_cut sb) a b) ==>
@@ -55,13 +55,13 @@ Theorem store_slots_observer_cut_unique:
   cs_extends sa sb /\ fn_has_code sa sb func /\ frag_gas_free sa sb /\
   (s.vs_current_bb,s.vs_inst_idx) IN frag_observer_region sa sb /\
   local_prefix ctx (frag_observer sa sb func id) (frag_observer_cut sb) s u /\
-  gas_origin_ptr_path (D,lo,explicit,ctx,frag_observer sa sb func id,PG)
+  gas_origin_ptr_path F (D,lo,explicit,ctx,frag_observer sa sb func id,PG)
     (s,G,tn) [] (OK t,Gf,tnf) /\
   (t.vs_current_bb,t.vs_inst_idx) = frag_observer_cut sb /\
   (!a Ga tna b Gb tnb.
     (a.vs_current_bb,a.vs_inst_idx) IN frag_observer_region sa sb /\
     (a.vs_current_bb,a.vs_inst_idx) <> frag_observer_cut sb /\
-    gas_origin_ptr_edge (D,lo,explicit,ctx,frag_observer sa sb func id,PG)
+    gas_origin_ptr_edge F (D,lo,explicit,ctx,frag_observer sa sb func id,PG)
       (a,Ga,tna) [] (OK b,Gb,tnb) ==>
     abi_observer_step ctx (frag_observer sa sb func id)
       (frag_observer_cut sb) a b) ==>

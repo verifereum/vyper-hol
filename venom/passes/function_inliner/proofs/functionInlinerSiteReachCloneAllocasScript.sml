@@ -25,7 +25,7 @@ Proof
    w.rw_frame.if_state = s.rc_state /\ w.rw_frame.if_fn = s.rc_fn /\
    inl_reach_guarded vs C s /\ inl_site_frame_position site w.rw_frame [g] w.rw_activation` by
     fs[inl_reach_aligned_def, inl_site_boundary_def] >>
-  `frame_reachable vs C (cf::stk) s.rc_params s.rc_prov s.rc_taint s.rc_fn s.rc_inst s.rc_state` by
+  `frame_reachable F vs C (cf::stk) s.rc_params s.rc_prov s.rc_taint s.rc_fn s.rc_inst s.rc_state` by
     (fs[inl_reach_guarded_def] >> metis_tac[guarded_frame_reachable_plain]) >>
   drule_all inl_reachable_stack_frontier >> simp[inl_stack_frontier_def] >> strip_tac >>
   drule_all occ_frame_reachable_allocation_syntax >> strip_tac >>

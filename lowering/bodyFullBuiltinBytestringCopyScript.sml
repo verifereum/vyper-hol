@@ -29,7 +29,7 @@ Theorem bytestring_external_copy_origin_edge:
   s.vs_current_bb = sa.cs_current_bb /\
   s.vs_inst_idx = LENGTH sa.cs_current_insts /\
   step_inst_base (mk_inst sa.cs_next_id opc ops []) s = OK u ==>
-  !D. gas_origin_ptr_edge (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+  !D. gas_origin_ptr_edge F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
     (OK (u with vs_inst_idx := SUC s.vs_inst_idx),
      step_prov PG G (mk_inst sa.cs_next_id opc ops []) u,
      step_taint (mk_inst sa.cs_next_id opc ops []) s u tn)
@@ -67,7 +67,7 @@ Theorem bytestring_length_store_origin_edge:
   allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\ ~s.vs_halted /\
   s.vs_current_bb = sa.cs_current_bb /\
   s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
-  !D. gas_origin_ptr_edge (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+  !D. gas_origin_ptr_edge F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
     (OK (mstore (w2n b) n s with vs_inst_idx := SUC s.vs_inst_idx),
      step_prov PG G (mk_inst sa.cs_next_id MSTORE [Var root;cnt] [])
        (mstore (w2n b) n s),
@@ -123,7 +123,7 @@ Theorem bytestring_external_copy_length_full_run:
     u = (write_memory_with_expansion (w2n wd) bytes s)
       with vs_inst_idx := SUC s.vs_inst_idx /\
     t = (mstore (w2n b) wn u) with vs_inst_idx := SUC u.vs_inst_idx /\
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
        (OK t,G,tf)) /\
     t.vs_current_bb = sb.cs_current_bb /\
     t.vs_inst_idx = LENGTH sb.cs_current_insts /\ ~t.vs_halted /\
@@ -194,27 +194,27 @@ Proof
        simp[step_taint_def, imm_taint_def, mk_inst_def] >>
      simp_tac pure_ss [taint_component_equality] >> metis_tac[]) >>
   qexistsl_tac [`u`,`t`,`tm`] >> asm_simp_tac bool_ss [] >> gen_tac >>
-  `gas_origin_ptr_edge (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+  `gas_origin_ptr_edge F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
      (OK u,G,tc)` by
     (mp_tac (bytestring_external_copy_origin_edge |> Q.INST
        [`sb` |-> `sm`,
         `u` |-> `write_memory_with_expansion (w2n wd) bytes s`]) >>
      impl_tac >- simp[] >>
      disch_then (qspec_then `D` mp_tac) >> simp[Abbr `tc`]) >>
-  `gas_origin_ptr_edge (D,lo,explicit,ctx,func,PG) (u,G,tc) []
+  `gas_origin_ptr_edge F (D,lo,explicit,ctx,func,PG) (u,G,tc) []
      (OK t,G,tm)` by
     (mp_tac (bytestring_length_store_origin_edge |> Q.INST
        [`sa` |-> `sm`, `s` |-> `u`, `n` |-> `wn`, `tn` |-> `tc`]) >>
      impl_tac >- simp[] >>
      disch_then (qspec_then `D` mp_tac) >> simp[]) >>
-  `gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (u,G,tc) []
+  `gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (u,G,tc) []
      (OK t,G,tm)` by
-    (qpat_assum `gas_origin_ptr_edge _ (u,G,tc) [] (OK t,G,tm)` mp_tac >>
+    (qpat_assum `gas_origin_ptr_edge F _ (u,G,tc) [] (OK t,G,tm)` mp_tac >>
      qpat_assum `~t.vs_halted` mp_tac >>
      rpt (pop_assum kall_tac) >>
      metis_tac[gas_origin_ptr_path_rules, APPEND]) >>
-  qpat_assum `gas_origin_ptr_edge _ (s,G,tn) [] (OK u,G,tc)` mp_tac >>
-  qpat_assum `gas_origin_ptr_path _ (u,G,tc) [] (OK t,G,tm)` mp_tac >>
+  qpat_assum `gas_origin_ptr_edge F _ (s,G,tn) [] (OK u,G,tc)` mp_tac >>
+  qpat_assum `gas_origin_ptr_path F _ (u,G,tc) [] (OK t,G,tm)` mp_tac >>
   qpat_assum `u = _` mp_tac >> qpat_assum `t = _` mp_tac >>
   qpat_assum `s.vs_inst_idx = _` mp_tac >>
   qpat_assum `u.vs_inst_idx = _` mp_tac >>
@@ -256,7 +256,7 @@ Theorem bytestring_external_output_full_resources:
   s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
   ?p w t HG tm.
     out = Var p /\ not_fresh_at sb p /\
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK t,HG,tm)) /\
     t.vs_current_bb = sb.cs_current_bb /\
     t.vs_inst_idx = LENGTH sb.cs_current_insts /\ ~t.vs_halted /\
@@ -347,10 +347,10 @@ Proof
     (qpat_assum `v with <|vs_vars := _;vs_allocas := _;
       vs_alloca_next := _;vs_inst_idx := _|> = s`
        (mp_tac o Q.AP_TERM `\st. st.vs_fmp`) >> simp[]) >>
-  qpat_assum `!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+  qpat_assum `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK v,G2,tn2)` (assume_tac o SPEC_ALL) >>
   `gas_path_mem ctx func s 0 (OK v)` by
-    (qpat_assum `gas_origin_ptr_path _ _ [] (OK v,G2,tn2)`
+    (qpat_assum `gas_origin_ptr_path F _ _ [] (OK v,G2,tn2)`
        (mp_tac o MATCH_MP fragGasOriginTheory.gas_origin_path_erase o CONJUNCT1 o
         MATCH_MP fragGasOriginPtrTheory.gas_origin_ptr_path_projections) >>
      simp[fragGasModeTheory.gas_marked_path_def]) >>
@@ -362,7 +362,7 @@ Proof
      qpat_assum `ctx_has_dalloca ctx ==> _ /\ _` (drule_then strip_assume_tac) >>
      drule_all decoderOriginAllocationFrameTheory.decoder_origin_path_allocas_below_fmp >>
      simp[]) >>
-  qpat_x_assum `gas_origin_ptr_path _ _ [] (OK v,G2,tn2)` kall_tac >>
+  qpat_x_assum `gas_origin_ptr_path F _ _ [] (OK v,G2,tn2)` kall_tac >>
   mp_tac (bytestring_external_copy_length_full_run |> Q.INST
     [`sa` |-> `sc`,`sm` |-> `sd`,`s` |-> `v`,`G` |-> `G2`,
      `tn` |-> `tn2`,`wd` |-> `w+32w`,`wn` |-> `n2w n`,`b` |-> `w`]) >>
@@ -380,14 +380,14 @@ Proof
      qpat_assum `t.vs_inst_idx = LENGTH sb.cs_current_insts` mp_tac >>
      qpat_assum `w2n (w+32w) = w2n w+32` mp_tac >>
      rpt (pop_assum kall_tac) >> rpt strip_tac >> gvs[mstore_idx]) >>
-  `!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+  `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK t,G2,tm)` by
     (gen_tac >>
-     qpat_assum `!D. gas_origin_ptr_path _ (s,G,tn) _ _`
+     qpat_assum `!D. gas_origin_ptr_path F _ (s,G,tn) _ _`
        (qspec_then `D` (mp_tac o MATCH_MP gas_origin_ptr_path_append)) >>
      disch_then (qspecl_then [`v`,`G2`,`tn2`,`[]`,`OK t`,`G2`,`tm`] mp_tac) >>
      simp[NoAsms] >>
-     qpat_assum `!D. gas_origin_ptr_path _ (v,G2,tn2) _ _`
+     qpat_assum `!D. gas_origin_ptr_path F _ (v,G2,tn2) _ _`
        (qspec_then `D` (fn path => disch_then (fn join => ACCEPT_TAC (MP join path))))) >>
   `t.vs_vars = v.vs_vars /\ t.vs_allocas = v.vs_allocas /\
    t.vs_alloca_next = v.vs_alloca_next` by

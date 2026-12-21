@@ -15,11 +15,11 @@ Ancestors
   unitTransformDefs lowerDloadDefs venomWf
 
 Theorem fmp_frame_reachable_entry_base:
-  frame_reachable v X stk PG G tn g ei s /\ fn_entry_state g s ==>
+  frame_reachable F v X stk PG G tn g ei s /\ fn_entry_state g s ==>
   fmp_frame_base (w2n v.vs_fmp) stk = w2n s.vs_fmp
 Proof
   strip_tac >>
-  qpat_x_assum `frame_reachable _ _ _ _ _ _ _ _ _`
+  qpat_x_assum `frame_reachable F _ _ _ _ _ _ _ _ _`
     (mp_tac o ONCE_REWRITE_RULE [frame_reachable_cases]) >>
   strip_tac >> gvs[fn_entry_state_def, fmp_frame_base_def]
   >- (drule fmp_enters_block_frontier >> simp[])
@@ -174,13 +174,13 @@ Proof
 QED
 
 Triviality fmp_context_reachable_entry:
-  frame_reachable v X [] PG G tn g ei s /\ fn_entry_state g s /\
+  frame_reachable F v X [] PG G tn g ei s /\ fn_entry_state g s /\
   first_block_no_phi g ==>
   PG = [] /\ G = FEMPTY /\ tn = entry_taint /\
   s = v with <|vs_prev_bb := NONE; vs_current_bb := s.vs_current_bb; vs_inst_idx := 0|>
 Proof
   strip_tac >>
-  qpat_x_assum `frame_reachable _ _ _ _ _ _ _ _ _`
+  qpat_x_assum `frame_reachable F _ _ _ _ _ _ _ _ _`
     (strip_assume_tac o ONCE_REWRITE_RULE [frame_reachable_cases]) >>
   gvs[fn_entry_state_def]
   >- (drule_all o1LowerDloadSourceEntryTheory.dload_no_phi_entry >> metis_tac[]) >>

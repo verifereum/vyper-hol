@@ -40,9 +40,9 @@ Theorem layout_metadata_stopped_reach:
   B.ctx_entry = C.ctx_entry /\
   (!fuel i s. step_inst fuel B i s = step_inst fuel C i s) ==>
   !v stk PG G tn g i s.
-    frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
       v B stk PG G tn g i s ==>
-    frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
       v C (MAP (\d. d with cf_fn := back d.cf_fn) stk) PG G tn (back g) i s
 Proof
   strip_tac >>
@@ -57,25 +57,26 @@ Proof
          entry_prov_def, entry_taint_vars_def] >>
   `!g G tn s. decode_stop G tn (back g) s = decode_stop G tn g s` by
     simp[layout_decode_stop_same_blocks] >>
-  `!Q v X stk PG G tn g i s. frame_reachable_while Q v X stk PG G tn g i s ==>
+  `!Q v X stk PG G tn g i s. frame_reachable_while F Q v X stk PG G tn g i s ==>
       X = B /\ Q = (\G tn fn inst s. ~decode_stop G tn fn s) ==>
-      frame_reachable_while Q v C
+      frame_reachable_while F Q v C
         (MAP (\d. d with cf_fn := back d.cf_fn) stk) PG G tn (back g) i s`
   suffices_by simp[] >>
   ho_match_mp_tac frame_reachable_while_ind >> rpt conj_tac
   >- (rpt strip_tac >> gvs[] >>
       irule frame_reachable_while_entry >> metis_tac[])
   >- (rpt strip_tac >> gvs[] >>
-      irule frame_reachable_while_next >> simp[] >> metis_tac[])
+      irule (SIMP_RULE (srw_ss()) [] (Q.SPEC `F` frame_reachable_while_next)) >> simp[] >> metis_tac[])
   >- (rpt strip_tac >> gvs[] >>
       rename1 `enters_block g t s1` >>
-      `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s) v C
+      `frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s) v C
         (MAP (\d. d with cf_fn := back d.cf_fn) stk) PG
         (entry_prov (back g) t G) (entry_taint_vars (back g) t tn)
         (back g) i' s1` suffices_by simp[] >>
       irule frame_reachable_while_block >> simp[] >> metis_tac[])
   >- (rpt strip_tac >> gvs[] >>
-      irule frame_reachable_while_call >> simp[] >> metis_tac[]) >>
+      irule (SIMP_RULE (srw_ss()) [] (Q.SPEC `F` frame_reachable_while_call)) >>
+      simp[] >> metis_tac[]) >>
   rpt strip_tac >> gvs[] >>
   drule frame_reachable_while_ret >> simp[] >> disch_then irule >> metis_tac[]
 QED
@@ -175,7 +176,7 @@ QED
    coherent annotation sequence. *)
 Theorem layout_stage_segment_annotations[local]:
   joint_segment C q0 w qe /\ joint_initial vs0 C q0 /\
-  (ctx_has_dalloca C ==> ptr_discipline_upto lo ncut C vs0 /\
+  (ctx_has_dalloca C ==> ptr_discipline_upto F lo ncut C vs0 /\
     gas_cut ncut vs0 (joint_state qe)) ==>
   ?ass.
     selected_segment C q0 w 0 q0 w qe /\
@@ -204,7 +205,7 @@ Theorem layout_stage_source_decoration:
   joint_initial vs0 C q0 /\ decoration_entry fn p q0 /\
   ALL_DISTINCT (fn_labels fn) /\
   EVERY (\f. ALL_DISTINCT (fn_labels f)) C.ctx_functions /\
-  ptr_discipline lo C vs0 ==>
+  ptr_discipline F lo C vs0 ==>
   ?path qe d ass.
     decorated_run C fn s r q0 0 path qe d /\
     selected_segment C q0 path 0 q0 path qe /\
@@ -222,7 +223,7 @@ Proof
   simp[] >> strip_tac >>
   `joint_segment C q0 w qe` by metis_tac[cj 3 decorated_execution_segment] >>
   `ctx_has_dalloca C ==>
-     ptr_discipline_upto lo (SUC (LENGTH vs0.vs_gas_readings)) C vs0 /\
+     ptr_discipline_upto F lo (SUC (LENGTH vs0.vs_gas_readings)) C vs0 /\
      gas_cut (SUC (LENGTH vs0.vs_gas_readings)) vs0 (joint_state qe)` by
     simp[ptr_discipline_upto_whole] >>
   drule_all layout_stage_segment_annotations >> strip_tac >>
@@ -237,8 +238,8 @@ Theorem layout_stage_terminating_events:
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   EVERY pre_fmp_syntax_ok C.ctx_functions /\
   mem_inv raw_mem_ok C vs /\
-  fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
-  dead_wf D /\ taint_within D C vs /\ EVERY ssa_form C.ctx_functions /\
+  fixed_region_reserved lo C /\ ptr_discipline F lo C vs /\
+  dead_wf D /\ taint_within F D C vs /\ EVERY ssa_form C.ctx_functions /\
   (!eom. max_live_eom C' = SOME eom ==> eom < 2 ** 254) /\
   (ctx_has_dalloca C ==>
      ?eom. max_live_eom C' = SOME eom /\ eom <= w2n vs.vs_initial_fmp) /\
@@ -548,22 +549,23 @@ Proof
                  entry_taint_vars (unlift g) s tn = entry_taint_vars g s tn)` by
      simp[venomInstTheory.fn_entry_label_def, active_inst_def, enters_block_def, setup_callee_def,
           venomInstTheory.entry_block_def, entry_prov_def, entry_taint_vars_def] >>
-  `!vs0 X stk PG G tn g i s. frame_reachable vs0 X stk PG G tn g i s ==>
-      X = B ==> frame_reachable vs0 C
+  `!vs0 X stk PG G tn g i s. frame_reachable F vs0 X stk PG G tn g i s ==>
+      X = B ==> frame_reachable F vs0 C
         (MAP (\d. d with cf_fn := unlift d.cf_fn) stk) PG G tn (unlift g) i s` by
     (ho_match_mp_tac frame_reachable_ind >> rpt conj_tac
      >- (rpt strip_tac >> gvs[] >>
          irule frame_reachable_entry >> metis_tac[])
      >- (rpt strip_tac >> gvs[] >>
-         irule frame_reachable_next >> metis_tac[])
+         irule (SIMP_RULE (srw_ss()) [] (Q.SPEC `F` frame_reachable_next)) >> metis_tac[])
      >- (rpt strip_tac >> gvs[] >>
          rename1 `enters_block g t s1` >>
-         `frame_reachable vs0 C (MAP (\d. d with cf_fn := unlift d.cf_fn) stk)
+         `frame_reachable F vs0 C (MAP (\d. d with cf_fn := unlift d.cf_fn) stk)
             PG (entry_prov (unlift g) t G) (entry_taint_vars (unlift g) t tn)
             (unlift g) i' s1` suffices_by simp[] >>
          irule frame_reachable_block >> metis_tac[])
      >- (rpt strip_tac >> gvs[] >>
-         irule frame_reachable_call >> metis_tac[])
+         irule (SIMP_RULE (srw_ss()) [] (Q.SPEC `F` frame_reachable_call)) >>
+         metis_tac[])
      >> rpt strip_tac >> gvs[] >>
         drule frame_reachable_ret >> simp[] >> disch_then irule >> metis_tac[]) >>
   `!vs0 X g i s. raw_reachable vs0 X g i s ==>
@@ -602,19 +604,19 @@ Proof
   `!g i s G tn. access_ok lo G (unlift g) i s = access_ok lo G g i s /\
                  taint_ok (unlift g) tn i s = taint_ok g tn i s` by
     simp[access_ok_def, taint_ok_def, in_revert_forward_def] >>
-  `!s tn R. final_taint vs B s tn R ==> final_taint vs C s tn R` by
+  `!s tn R. final_taint F vs B s tn R ==> final_taint F vs C s tn R` by
     (rpt gen_tac >> simp[final_taint_def] >> strip_tac >>
-     qpat_assum `!vs0 X stk PG G tn g i s. frame_reachable _ _ _ _ _ _ _ _ _ ==> _`
+     qpat_assum `!vs0 X stk PG G tn g i s. frame_reachable F _ _ _ _ _ _ _ _ _ ==> _`
        (drule_then (strip_assume_tac o SIMP_RULE bool_ss [])) >>
-     qmatch_asmsub_rename_tac `frame_reachable vs B stk PG G T0 g i u` >>
+     qmatch_asmsub_rename_tac `frame_reachable F vs B stk PG G T0 g i u` >>
      qmatch_asmsub_rename_tac `step_inst k C i u = Halt v` >>
      map_every qexists_tac [`MAP (\d. d with cf_fn := unlift d.cf_fn) stk`,
        `PG`, `G`, `T0`, `unlift g`, `i`, `u`, `k`] >> simp[]) >>
-  `taint_within D B vs` by
-    (qpat_x_assum `taint_within D C vs` mp_tac >> simp[taint_within_def] >>
+  `taint_within F D B vs` by
+    (qpat_x_assum `taint_within F D C vs` mp_tac >> simp[taint_within_def] >>
      strip_tac >> conj_tac
      >- (rpt gen_tac >> strip_tac >>
-         qpat_assum `!vs0 X stk PG G tn g i s. frame_reachable _ _ _ _ _ _ _ _ _ ==> _`
+         qpat_assum `!vs0 X stk PG G tn g i s. frame_reachable F _ _ _ _ _ _ _ _ _ ==> _`
            (drule_then (strip_assume_tac o SIMP_RULE bool_ss [])) >>
          qpat_x_assum `!stk PG G tn fn inst s fuel s'. _ ==> _`
            drule >> simp[] >> metis_tac[]) >>
@@ -662,8 +664,8 @@ Proof
           (reachable_fn g).fn_forced_alloc_positions = g.fn_forced_alloc_positions` by
        simp[unitShapeDefsTheory.reachable_fn_def] >>
      simp[] >> first_x_assum irule >> simp[]) >>
-  `ptr_discipline lo B vs` by
-    (qpat_x_assum `ptr_discipline lo C vs` mp_tac >> simp[ptr_discipline_def] >>
+  `ptr_discipline F lo B vs` by
+    (qpat_x_assum `ptr_discipline F lo C vs` mp_tac >> simp[ptr_discipline_def] >>
      strip_tac >> qexists_tac `P` >>
      conj_tac >- (qpat_assum `EVERY (\g. fn_ptr_ok P g /\ _) C.ctx_functions` mp_tac >>
                   simp[Abbr `B`, EVERY_MAP, combinTheory.o_DEF]) >>
@@ -738,7 +740,7 @@ Proof
   `EVERY (\g. EVERY inst_wf (fn_insts g)) B.ctx_functions` by
     (qpat_assum `o1_ctx_shape B` (mp_tac o MATCH_MP o1_ctx_shape_instructions_wf) >> simp[]) >>
   `?P. EVERY (fn_ptr_ok P) B.ctx_functions` by
-    (qpat_assum `ptr_discipline lo B vs` mp_tac >> pure_rewrite_tac[ptr_discipline_def] >>
+    (qpat_assum `ptr_discipline F lo B vs` mp_tac >> pure_rewrite_tac[ptr_discipline_def] >>
      strip_tac >> qexists_tac `P` >> fs[EVERY_MEM]) >>
   `vs.vs_allocas = FEMPTY` by
     fs[o1_run_state_ok_def, unitTransformDefsTheory.o1_initial_state_ok_def] >>
@@ -848,11 +850,11 @@ Theorem layout_stage_terminating_context:
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   EVERY pre_fmp_syntax_ok C.ctx_functions /\
   mem_inv raw_mem_ok C vs /\
-  fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
+  fixed_region_reserved lo C /\ ptr_discipline F lo C vs /\
   (!eom. max_live_eom C' = SOME eom ==> eom < 2 ** 254) /\
   (ctx_has_dalloca C ==>
      ?eom. max_live_eom C' = SOME eom /\ eom <= w2n vs.vs_initial_fmp) /\
-  dead_wf D /\ taint_within D C vs /\ EVERY ssa_form C.ctx_functions /\
+  dead_wf D /\ taint_within F D C vs /\ EVERY ssa_form C.ctx_functions /\
 
   ctx_inst_ids_distinct C /\ (?names. callee_first names C.ctx_functions) /\
   EVERY all_reachable C.ctx_functions /\
@@ -923,8 +925,8 @@ Proof
          EVERY pre_fmp_syntax_ok B.ctx_functions /\
          EVERY fn_defs_reach_uses B.ctx_functions /\ EVERY all_reachable B.ctx_functions /\
          callee_first names B.ctx_functions /\ ctx_has_dalloca B = ctx_has_dalloca C /\
-         fixed_region_reserved lo B /\ ptr_discipline_upto lo n B vs /\
-         taint_within_upto D n B vs /\ alloca_frontier_upto n B vs /\
+         fixed_region_reserved lo B /\ ptr_discipline_upto F lo n B vs /\
+         taint_within_upto F D n B vs /\ alloca_frontier_upto n B vs /\
          finite_run_prefix B f s es` by
     (drule_all concretizeAnalysisMetadataOwnershipTheory.concretize_stage_lookup >>
      disch_then (qx_choose_then `out` strip_assume_tac) >>
@@ -1237,22 +1239,23 @@ Proof
                     entry_taint_vars (unlift g) u tn = entry_taint_vars g u tn)` by
        simp[venomInstTheory.fn_entry_label_def, active_inst_def, enters_block_def, setup_callee_def,
             venomInstTheory.entry_block_def, entry_prov_def, entry_taint_vars_def] >>
-     `!vs0 X stk PG G tn g i u. frame_reachable vs0 X stk PG G tn g i u ==>
-         X = B ==> frame_reachable vs0 C
+     `!vs0 X stk PG G tn g i u. frame_reachable F vs0 X stk PG G tn g i u ==>
+         X = B ==> frame_reachable F vs0 C
            (MAP (\d. d with cf_fn := unlift d.cf_fn) stk) PG G tn (unlift g) i u` by
        (ho_match_mp_tac frame_reachable_ind >> rpt conj_tac
         >- (rpt strip_tac >> gvs[] >>
             irule frame_reachable_entry >> metis_tac[])
         >- (rpt strip_tac >> gvs[] >>
-            irule frame_reachable_next >> metis_tac[])
+            irule (SIMP_RULE (srw_ss()) [] (Q.SPEC `F` frame_reachable_next)) >> metis_tac[])
         >- (rpt strip_tac >> gvs[] >>
             rename1 `enters_block g t s1` >>
-            `frame_reachable vs0 C (MAP (\d. d with cf_fn := unlift d.cf_fn) stk)
+            `frame_reachable F vs0 C (MAP (\d. d with cf_fn := unlift d.cf_fn) stk)
                PG (entry_prov (unlift g) t G) (entry_taint_vars (unlift g) t tn)
                (unlift g) i' s1` suffices_by simp[] >>
             irule frame_reachable_block >> metis_tac[])
         >- (rpt strip_tac >> gvs[] >>
-            irule frame_reachable_call >> metis_tac[])
+            irule (SIMP_RULE (srw_ss()) [] (Q.SPEC `F` frame_reachable_call)) >>
+            metis_tac[])
         >> rpt strip_tac >> gvs[] >>
            drule frame_reachable_ret >> simp[] >> disch_then irule >> metis_tac[]) >>
      `fn_entry_label f = SOME lbl` by
@@ -1273,23 +1276,23 @@ Proof
      `alloca_frontier_upto n B vs` by
        (qpat_x_assum `alloca_frontier_upto n C vs` mp_tac >>
         simp[alloca_frontier_upto_def] >> strip_tac >> rpt gen_tac >> strip_tac >>
-        qpat_assum `!vs0 X stk PG G tn g i u. frame_reachable _ _ _ _ _ _ _ _ _ ==> _`
+        qpat_assum `!vs0 X stk PG G tn g i u. frame_reachable F _ _ _ _ _ _ _ _ _ ==> _`
           (drule_then (strip_assume_tac o SIMP_RULE bool_ss [])) >>
         first_x_assum drule >> simp[]) >>
-     `taint_within_upto D n B vs` by
-       (qpat_x_assum `taint_within_upto D n C vs` mp_tac >>
+     `taint_within_upto F D n B vs` by
+       (qpat_x_assum `taint_within_upto F D n C vs` mp_tac >>
         pure_rewrite_tac[taint_within_upto_def] >>
         disch_then (CONJUNCTS_THEN2 (mk_asm "req") (mk_asm "halt")) >>
         conj_tac
         >- (rpt gen_tac >> strip_tac >>
-            qpat_assum `!vs0 X stk PG G tn g i u. frame_reachable _ _ _ _ _ _ _ _ _ ==> _`
+            qpat_assum `!vs0 X stk PG G tn g i u. frame_reachable F _ _ _ _ _ _ _ _ _ ==> _`
               (drule_then (strip_assume_tac o SIMP_RULE bool_ss [])) >>
             qmatch_asmsub_rename_tac `step_inst k B i u = OK t` >>
             `step_inst k C i u = OK t` by metis_tac[] >>
             asm "req" (drule_then mp_tac) >> simp[] >>
             disch_then (qspecl_then [`k`, `t`] mp_tac) >> simp[]) >>
         rpt gen_tac >> strip_tac >>
-        qpat_assum `!vs0 X stk PG G tn g i u. frame_reachable _ _ _ _ _ _ _ _ _ ==> _`
+        qpat_assum `!vs0 X stk PG G tn g i u. frame_reachable F _ _ _ _ _ _ _ _ _ ==> _`
           (drule_then (strip_assume_tac o SIMP_RULE bool_ss [])) >>
         qmatch_asmsub_rename_tac `step_inst k B i u = Halt t` >>
         `step_inst k C i u = Halt t` by metis_tac[] >>
@@ -1338,8 +1341,8 @@ Proof
              (reachable_fn g).fn_forced_alloc_positions = g.fn_forced_alloc_positions` by
           simp[unitShapeDefsTheory.reachable_fn_def] >>
         simp[] >> first_x_assum irule >> simp[]) >>
-     `ptr_discipline_upto lo n B vs` by
-       (qpat_x_assum `ptr_discipline_upto lo n C vs` mp_tac >>
+     `ptr_discipline_upto F lo n B vs` by
+       (qpat_x_assum `ptr_discipline_upto F lo n C vs` mp_tac >>
         pure_rewrite_tac[ptr_discipline_upto_def] >> strip_tac >> simp[] >> conj_tac
         >- (qexists_tac `P` >>
             qpat_assum `EVERY (\g. fn_ptr_ok P g /\ _) C.ctx_functions` mp_tac >>
@@ -1439,7 +1442,7 @@ Proof
     (Cases_on `qe` >> fs[decoration_at_def, joint_state_def]) >>
   `gas_cut n vs (joint_state qe)` by fs[gas_cut_def, LENGTH_DROP] >>
   `ctx_has_dalloca B ==>
-     ptr_discipline_upto lo n B vs /\ gas_cut n vs (joint_state qe)` by simp[] >>
+     ptr_discipline_upto F lo n B vs /\ gas_cut n vs (joint_state qe)` by simp[] >>
   drule_all layout_stage_segment_annotations >> strip_tac >>
   `EVERY bb_well_formed f.fn_blocks` by fs[wf_function_def, EVERY_MEM] >>
   `vs.vs_allocas = FEMPTY /\ s.vs_allocas = FEMPTY` by
@@ -1638,12 +1641,12 @@ Theorem layout_selected_payload_induction[local]:
   (o1_initial_state_ok vs0 /\ vs0.vs_fmp = vs0.vs_initial_fmp /\
    code_layout_valid vs0) /\
   EVERY wf_function C.ctx_functions /\ mem_inv raw_mem_ok C vs0 /\
-  ptr_discipline lo C vs0 /\ (ctx_has_dalloca C ==>
+  ptr_discipline F lo C vs0 /\ (ctx_has_dalloca C ==>
      ?eom. max_live_eom C' = SOME eom /\ eom <= w2n vs0.vs_initial_fmp) /\
   (!eom. max_live_eom C' = SOME eom ==> eom < 2 ** 254) /\
   vs0.vs_allocas = FEMPTY /\ EVERY (fn_ptr_ok P) C.ctx_functions /\
   EVERY (\f. EVERY inst_wf (fn_insts f)) C.ctx_functions /\
-  dead_wf D /\ taint_within D C vs0 /\
+  dead_wf D /\ taint_within F D C vs0 /\
   es = MAP FST path /\ qs = MAP SND path /\
   (!k. k < LENGTH path ==>
     resolved_annotation_edge C k (EL k (q0::MAP SND path)) (FST (EL k path))
@@ -2010,8 +2013,8 @@ Theorem layout_stage_terminating_context_rel_payload[local]:
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   EVERY pre_fmp_syntax_ok C.ctx_functions /\
   mem_inv raw_mem_ok C vs /\
-  fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
-  dead_wf D /\ taint_within D C vs /\ EVERY ssa_form C.ctx_functions /\
+  fixed_region_reserved lo C /\ ptr_discipline F lo C vs /\
+  dead_wf D /\ taint_within F D C vs /\ EVERY ssa_form C.ctx_functions /\
   (!eom. max_live_eom C' = SOME eom ==> eom < 2 ** 254) /\
   (ctx_has_dalloca C ==>
      ?eom. max_live_eom C' = SOME eom /\ eom <= w2n vs.vs_initial_fmp) /\
@@ -2307,22 +2310,23 @@ Proof
                  entry_taint_vars (unlift g) s tn = entry_taint_vars g s tn)` by
      simp[venomInstTheory.fn_entry_label_def, active_inst_def, enters_block_def, setup_callee_def,
           venomInstTheory.entry_block_def, entry_prov_def, entry_taint_vars_def] >>
-  `!vs0 X stk PG G tn g i s. frame_reachable vs0 X stk PG G tn g i s ==>
-      X = B ==> frame_reachable vs0 C
+  `!vs0 X stk PG G tn g i s. frame_reachable F vs0 X stk PG G tn g i s ==>
+      X = B ==> frame_reachable F vs0 C
         (MAP (\d. d with cf_fn := unlift d.cf_fn) stk) PG G tn (unlift g) i s` by
     (ho_match_mp_tac frame_reachable_ind >> rpt conj_tac
      >- (rpt strip_tac >> gvs[] >>
          irule frame_reachable_entry >> metis_tac[])
      >- (rpt strip_tac >> gvs[] >>
-         irule frame_reachable_next >> metis_tac[])
+         irule (SIMP_RULE (srw_ss()) [] (Q.SPEC `F` frame_reachable_next)) >> metis_tac[])
      >- (rpt strip_tac >> gvs[] >>
          rename1 `enters_block g t s1` >>
-         `frame_reachable vs0 C (MAP (\d. d with cf_fn := unlift d.cf_fn) stk)
+         `frame_reachable F vs0 C (MAP (\d. d with cf_fn := unlift d.cf_fn) stk)
             PG (entry_prov (unlift g) t G) (entry_taint_vars (unlift g) t tn)
             (unlift g) i' s1` suffices_by simp[] >>
          irule frame_reachable_block >> metis_tac[])
      >- (rpt strip_tac >> gvs[] >>
-         irule frame_reachable_call >> metis_tac[])
+         irule (SIMP_RULE (srw_ss()) [] (Q.SPEC `F` frame_reachable_call)) >>
+         metis_tac[])
      >> rpt strip_tac >> gvs[] >>
         drule frame_reachable_ret >> simp[] >> disch_then irule >> metis_tac[]) >>
   `!vs0 X g i s. raw_reachable vs0 X g i s ==>
@@ -2361,19 +2365,19 @@ Proof
   `!g i s G tn. access_ok lo G (unlift g) i s = access_ok lo G g i s /\
                  taint_ok (unlift g) tn i s = taint_ok g tn i s` by
     simp[access_ok_def, taint_ok_def, in_revert_forward_def] >>
-  `!s tn R. final_taint vs B s tn R ==> final_taint vs C s tn R` by
+  `!s tn R. final_taint F vs B s tn R ==> final_taint F vs C s tn R` by
     (rpt gen_tac >> simp[final_taint_def] >> strip_tac >>
-     qpat_assum `!vs0 X stk PG G tn g i s. frame_reachable _ _ _ _ _ _ _ _ _ ==> _`
+     qpat_assum `!vs0 X stk PG G tn g i s. frame_reachable F _ _ _ _ _ _ _ _ _ ==> _`
        (drule_then (strip_assume_tac o SIMP_RULE bool_ss [])) >>
-     qmatch_asmsub_rename_tac `frame_reachable vs B stk PG G T0 g i u` >>
+     qmatch_asmsub_rename_tac `frame_reachable F vs B stk PG G T0 g i u` >>
      qmatch_asmsub_rename_tac `step_inst k C i u = Halt v` >>
      map_every qexists_tac [`MAP (\d. d with cf_fn := unlift d.cf_fn) stk`,
        `PG`, `G`, `T0`, `unlift g`, `i`, `u`, `k`] >> simp[]) >>
-  `taint_within D B vs` by
-    (qpat_x_assum `taint_within D C vs` mp_tac >> simp[taint_within_def] >>
+  `taint_within F D B vs` by
+    (qpat_x_assum `taint_within F D C vs` mp_tac >> simp[taint_within_def] >>
      strip_tac >> conj_tac
      >- (rpt gen_tac >> strip_tac >>
-         qpat_assum `!vs0 X stk PG G tn g i s. frame_reachable _ _ _ _ _ _ _ _ _ ==> _`
+         qpat_assum `!vs0 X stk PG G tn g i s. frame_reachable F _ _ _ _ _ _ _ _ _ ==> _`
            (drule_then (strip_assume_tac o SIMP_RULE bool_ss [])) >>
          qpat_x_assum `!stk PG G tn fn inst s fuel s'. _ ==> _`
            drule >> simp[] >> metis_tac[]) >>
@@ -2421,8 +2425,8 @@ Proof
           (reachable_fn g).fn_forced_alloc_positions = g.fn_forced_alloc_positions` by
        simp[unitShapeDefsTheory.reachable_fn_def] >>
      simp[] >> first_x_assum irule >> simp[]) >>
-  `ptr_discipline lo B vs` by
-    (qpat_x_assum `ptr_discipline lo C vs` mp_tac >> simp[ptr_discipline_def] >>
+  `ptr_discipline F lo B vs` by
+    (qpat_x_assum `ptr_discipline F lo C vs` mp_tac >> simp[ptr_discipline_def] >>
      strip_tac >> qexists_tac `P` >>
      conj_tac >- (qpat_assum `EVERY (\g. fn_ptr_ok P g /\ _) C.ctx_functions` mp_tac >>
                   simp[Abbr `B`, EVERY_MAP, combinTheory.o_DEF]) >>
@@ -2498,7 +2502,7 @@ Proof
   `EVERY (\g. EVERY inst_wf (fn_insts g)) B.ctx_functions` by
     (qpat_assum `o1_ctx_shape B` (mp_tac o MATCH_MP o1_ctx_shape_instructions_wf) >> simp[]) >>
   `?P. EVERY (fn_ptr_ok P) B.ctx_functions` by
-    (qpat_assum `ptr_discipline lo B vs` mp_tac >> pure_rewrite_tac[ptr_discipline_def] >>
+    (qpat_assum `ptr_discipline F lo B vs` mp_tac >> pure_rewrite_tac[ptr_discipline_def] >>
      strip_tac >> qexists_tac `P` >> fs[EVERY_MEM]) >>
   `vs.vs_allocas = FEMPTY` by fs[unitTransformDefsTheory.o1_initial_state_ok_def] >>
   qabbrev_tac `s = vs with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>` >>
@@ -2604,8 +2608,8 @@ Theorem layout_stage_terminating_context_fuel_headroom_static:
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   EVERY pre_fmp_syntax_ok C.ctx_functions /\
   mem_inv raw_mem_ok C vs /\
-  fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
-  dead_wf D /\ taint_within D C vs /\ EVERY ssa_form C.ctx_functions /\
+  fixed_region_reserved lo C /\ ptr_discipline F lo C vs /\
+  dead_wf D /\ taint_within F D C vs /\ EVERY ssa_form C.ctx_functions /\
   (!eom. max_live_eom C' = SOME eom ==> eom < 2 ** 254) /\
   (ctx_has_dalloca C ==>
      ?eom. max_live_eom C' = SOME eom /\ eom <= w2n vs.vs_initial_fmp) /\
@@ -2628,8 +2632,8 @@ Theorem layout_stage_context_revert_payload:
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   EVERY pre_fmp_syntax_ok C.ctx_functions /\
   mem_inv raw_mem_ok C vs /\
-  fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
-  dead_wf D /\ taint_within D C vs /\ EVERY ssa_form C.ctx_functions /\
+  fixed_region_reserved lo C /\ ptr_discipline F lo C vs /\
+  dead_wf D /\ taint_within F D C vs /\ EVERY ssa_form C.ctx_functions /\
   (!eom. max_live_eom C' = SOME eom ==> eom < 2 ** 254) /\
   (ctx_has_dalloca C ==>
      ?eom. max_live_eom C' = SOME eom /\ eom <= w2n vs.vs_initial_fmp) /\

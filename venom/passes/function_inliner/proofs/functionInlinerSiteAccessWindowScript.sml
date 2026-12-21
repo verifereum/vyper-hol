@@ -103,7 +103,7 @@ QED
 
 Theorem inl_guarded_chrono[local]:
   !Q vs C stk PG G tn fn inst s.
-    frame_reachable_while Q vs C stk PG G tn fn inst s ==>
+    frame_reachable_while F Q vs C stk PG G tn fn inst s ==>
     Q = (\G tn fn inst s. inliner_allocation_fits vs C inst s /\
                           inliner_headroom_at C s /\ ~cut_safe_decode_stop G tn fn s) /\
     vs.vs_alloca_next < dimword (:256) /\
@@ -111,7 +111,8 @@ Theorem inl_guarded_chrono[local]:
     ctx_wf C /\ inliner_headroom_at C s ==>
     inl_guarded_chrono vs C (ptr_observe stk PG G tn fn inst s)
 Proof
-  ho_match_mp_tac frame_reachable_while_strongind >> rpt conj_tac
+  ho_match_mp_tac (SRULE [mode_step_taint_false, callee_entry_taint_false]
+    (Q.SPEC `F` frame_reachable_while_strongind)) >> rpt conj_tac
   >- (rpt strip_tac >> gvs[] >> simp[inl_guarded_chrono_def] >>
       qexists_tac `[ptr_observe [] [] FEMPTY entry_taint fn inst s]` >> simp[] >>
       conj_tac >- (irule ptr_chrono_history_entry >>
@@ -124,7 +125,8 @@ Proof
       disch_then (MAP_EVERY assume_tac o CONJUNCTS) >> gvs[] >> res_tac >>
       irule inl_guarded_chrono_extend >> conj_tac
       >- (simp[inl_guarded_observe_def, ptr_observe_def, inliner_checked_reachable_def] >>
-          irule frame_reachable_while_next >> simp[] >> metis_tac[]) >>
+          irule (SRULE [mode_step_taint_false] (Q.SPEC `F` frame_reachable_while_next)) >>
+          simp[] >> metis_tac[]) >>
       goal_assum (drule_at Any) >>
       metis_tac[ptr_chrono_step_next, step_inst_non_invoke])
   >- (rpt gen_tac >> disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
@@ -152,7 +154,8 @@ Proof
         metis_tac[inl_reachable_lookup] >>
       irule inl_guarded_chrono_extend >> conj_tac
       >- (simp[inl_guarded_observe_def, ptr_observe_def, inliner_checked_reachable_def] >>
-          irule frame_reachable_while_call >> simp[] >> metis_tac[]) >>
+          irule (SRULE [callee_entry_taint_false] (Q.SPEC `F` frame_reachable_while_call)) >>
+          simp[] >> metis_tac[]) >>
       goal_assum (drule_at Any) >>
       irule ptr_chrono_step_call >> metis_tac[]) >>
   rpt gen_tac >> disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>

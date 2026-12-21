@@ -15,7 +15,7 @@ Triviality extend_slots_header_add:
   ?p t H un.
     bop = Var p /\ not_fresh_at b p /\
     eval_operand bop t = SOME (dw+1w) /\ op_taint un bop = {} /\
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,H,un)) /\
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,H,un)) /\
     store_copy_normalize s t = s /\
     allocas_from lo t /\ allocas_below_fmp t /\ ~t.vs_halted /\
     t.vs_current_bb = b.cs_current_bb /\ t.vs_inst_idx = LENGTH b.cs_current_insts /\
@@ -93,7 +93,7 @@ Theorem extend_slots_setup_path:
     eval_operand dest u = SOME (dw+n2w (1+i*ds)) /\
     op_taint tu src_data = {} /\ op_taint tu dest = {} /\
     ptr_covers Gu tu src_ptr u (N*ss) /\
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK u,Gu,tu)) /\
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK u,Gu,tu)) /\
     store_copy_normalize s u = s /\
     (!x. not_fresh_at sa x ==> lookup_var x u = lookup_var x s /\
       FLOOKUP Gu x = FLOOKUP G x /\ op_taint tu (Var x) = op_taint tn (Var x)) /\
@@ -116,7 +116,7 @@ Proof
   drule_all extend_payload_base >>
   disch_then (qspecl_then [`explicit`,`ctx`,`PG`,`d0`]
     (qx_choosel_then [`src_ptr`,`v`,`Gv`,`tv`] (map_every assume_tac o CONJUNCTS))) >>
-  `!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK v,Gv,tv)` by
+  `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK v,Gv,tv)` by
     (gen_tac >> irule gas_origin_ptr_path_from_no_dead >> fs[Abbr `d0`]) >>
   `store_copy_normalize s v = s` by
     fs[typed_copy_state_frame_def,store_copy_normalize_def,venom_state_component_equality] >>
@@ -133,16 +133,16 @@ Proof
     metis_tac[ci_mono_trans,ci_mono_def,not_fresh_at_mono] >>
   drule_all extend_slots_header_add >>
   disch_then (qspecl_then [`explicit`,`ctx`,`PG`,`Gv`] strip_assume_tac) >>
-  rename1 `gas_origin_ptr_path _ (v,Gv,tv) [] (OK h,Gh,th)` >>
+  rename1 `gas_origin_ptr_path F _ (v,Gv,tv) [] (OK h,Gh,th)` >>
   `lookup_var old_len h = SOME (n2w i) /\ op_taint th (Var old_len) = {} /\
    not_fresh_at sq old_len /\ (ctx_has_dalloca ctx ==> allocas_below_fmp h)` by metis_tac[] >>
   `!x. dst_data = Var x ==> not_fresh_at sq x` by simp[] >>
   drule_all store_scaled_address_uniform >>
   disch_then (qspecl_then [`explicit`,`PG`,`Gh`] strip_assume_tac) >>
-  rename1 `gas_origin_ptr_path _ (h,Gh,th) [] (OK u,Gu,tu)` >>
+  rename1 `gas_origin_ptr_path F _ (h,Gh,th) [] (OK u,Gu,tu)` >>
   rename1 `dest = Var dst_ptr` >>
   `store_copy_normalize s u = s` by metis_tac[store_slots_normalize_compose] >>
-  `!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK u,Gu,tu)` by
+  `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK u,Gu,tu)` by
     (gen_tac >> irule gas_origin_ptr_path_trans >> qexistsl [`Gv`,`v`,`tv`] >> simp[] >>
      irule gas_origin_ptr_path_trans >> qexistsl [`Gh`,`h`,`th`] >> simp[]) >>
   `!x. not_fresh_at sp x ==> lookup_var x u = lookup_var x v /\

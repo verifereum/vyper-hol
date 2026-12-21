@@ -805,7 +805,7 @@ Theorem return_unlock_origin_ptr_taint:
        FST (SND (SND cenv.ce_nonreentrant))) ==>
       tn'.t_stor = tn.t_stor /\ tn'.t_trans SUBSET tn.t_trans /\
       tn'.t_imm = tn.t_imm) /\
-    !D. gas_origin_ptr_path (D, lo, explicit, ctx, func, PG) (s, G, tn) []
+    !D. gas_origin_ptr_path retaint (D, lo, explicit, ctx, func, PG) (s, G, tn) []
           (OK (return_unlock_state cenv s), G', tn')
 Proof
   strip_tac >> drule compile_return_unlock_shape >> strip_tac >>
@@ -846,15 +846,17 @@ Proof
       `written_taint tn i s = {}` by
         simp[Abbr `i`, written_taint_def, mk_inst_def] >>
       simp[step_taint_def, mem_taint_def])
-  >~ [`!D. gas_origin_ptr_path (D, lo, explicit, ctx, func, PG) _ _ _`]
+  >~ [`!D. gas_origin_ptr_path retaint (D, lo, explicit, ctx, func, PG) _ _ _`]
   >- (gen_tac >>
-      `gas_origin_ptr_edge (D, lo, explicit, ctx, func, PG) (s, G, tn) []
+      `gas_origin_ptr_edge retaint (D, lo, explicit, ctx, func, PG) (s, G, tn) []
          (OK (u with vs_inst_idx := SUC (LENGTH sa.cs_current_insts)),
           step_prov PG G i u, step_taint i s u tn)` by
-        (mp_tac (SPEC_ALL straight_line_origin_ptr_edge) >>
-         simp[Abbr `i`, mk_inst_def, is_terminator_def] >>
+        (mp_tac (SPEC_ALL straight_line_origin_ptr_edge_mem_safe) >>
+         simp[Abbr `i`, mk_inst_def, is_terminator_def, mode_step_taint_non_alloca] >>
          disch_then irule >>
-         simp[inst_mem_below_frontier_def, inst_dload_in_section_def,
+         simp[memSafeRunTheory.mem_safe_step_non_invoke,
+              memSafeRunTheory.dalloca_no_wrap_non_dalloca,
+              inst_mem_below_frontier_def, inst_dload_in_section_def,
               contextCodegenRelTheory.source_memory_read_ranges_def,
               codegenRelTheory.source_memory_write_ranges_def,
               ptr_inst_ok_def, access_ok_def, taint_ok_def, op_taint_def,
@@ -882,11 +884,11 @@ Theorem return_unlock_origin_ptr:
   s.vs_current_bb = sa.cs_current_bb /\
   s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
   ?G' tn'. G' = G /\ tn'.t_var = tn.t_var /\ tn'.t_mem = tn.t_mem /\
-    !D. gas_origin_ptr_path (D, lo, explicit, ctx, func, PG) (s, G, tn) []
+    !D. gas_origin_ptr_path F (D, lo, explicit, ctx, func, PG) (s, G, tn) []
           (OK (return_unlock_state cenv s), G', tn')
 Proof
   strip_tac >>
-  drule_all return_unlock_origin_ptr_taint >> simp[] >>
+  drule_all (Q.INST [`retaint` |-> `F`] return_unlock_origin_ptr_taint) >> simp[] >>
   disch_then (strip_assume_tac o SPEC_ALL) >>
   qexists_tac `tn'` >> simp[]
 QED
@@ -930,7 +932,7 @@ Theorem emitted_ret_origin_ptr:
   allocas_from lo s /\ ~s.vs_halted /\
   s.vs_current_bb = sa.cs_current_bb /\
   s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
-  gas_origin_ptr_path (D, lo, explicit, ctx, func, PG)
+  gas_origin_ptr_path retaint (D, lo, explicit, ctx, func, PG)
     (s, G, tn) []
     (IntRet <| iret_values := vals; iret_adopt_fmp := NONE |> s, G, tn)
 Proof
@@ -984,7 +986,7 @@ Theorem compile_return_none_int_origin_ptr_taint:
       tn'.t_stor = tn.t_stor /\ tn'.t_trans SUBSET tn.t_trans /\
       tn'.t_imm = tn.t_imm) /\
     !D.
-    gas_origin_ptr_path (D, lo, explicit, ctx, func, PG) (s, G, tn) []
+    gas_origin_ptr_path retaint (D, lo, explicit, ctx, func, PG) (s, G, tn) []
       (IntRet <| iret_values := []; iret_adopt_fmp := NONE |>
          (return_unlock_state cenv s), G', tn')
 Proof
@@ -1014,7 +1016,7 @@ Proof
        return_unlock_state_frames >> simp[] >>
      rpt strip_tac >> fs[allocas_from_def, lookup_var_def] >> metis_tac[]) >>
   `op_taint tn' (Var rpc) = {}` by fs[op_taint_def] >>
-  `gas_origin_ptr_path (D, lo, explicit, ctx, func, PG) (s1, G', tn') []
+  `gas_origin_ptr_path retaint (D, lo, explicit, ctx, func, PG) (s1, G', tn') []
      (IntRet <| iret_values := []; iret_adopt_fmp := NONE |> s1, G', tn')` by
     (irule (Q.INST [`ops` |-> `[]`] emitted_ret_origin_ptr) >>
      simp[eval_operands_def] >>
@@ -1033,19 +1035,19 @@ Theorem compile_return_none_int_origin_ptr:
   s.vs_current_bb = sa.cs_current_bb /\
   s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
   ?G' tn'. !D.
-    gas_origin_ptr_path (D, lo, explicit, ctx, func, PG) (s, G, tn) []
+    gas_origin_ptr_path F (D, lo, explicit, ctx, func, PG) (s, G, tn) []
       (IntRet <| iret_values := []; iret_adopt_fmp := NONE |>
          (return_unlock_state cenv s), G', tn')
 Proof
   strip_tac >>
-  mp_tac (SPEC_ALL compile_return_none_int_origin_ptr_taint) >> impl_tac >- simp[] >>
+  mp_tac (Q.INST [`retaint` |-> `F`] compile_return_none_int_origin_ptr_taint) >> impl_tac >- simp[] >>
   strip_tac >> qexistsl_tac [`G'`, `tn'`] >> simp[]
 QED
 
 Theorem stmt_frag_full_retq_weaken:
-  stmt_frag_full ps cx lctx RetQ cenv accs m shadow_m source es /\
+  stmt_frag_full retaint ps cx lctx RetQ cenv accs m shadow_m source es /\
   (!H v ee gt r. RetQ H v ee gt r ==> RetQ' H v ee gt r) ==>
-  stmt_frag_full ps cx lctx RetQ' cenv accs m shadow_m source es
+  stmt_frag_full retaint ps cx lctx RetQ' cenv accs m shadow_m source es
 Proof
   PairCases_on `ps` >>
   pure_rewrite_tac[stmt_frag_full_def] >>
@@ -1063,7 +1065,7 @@ Theorem compile_return_none_int_frag_full_taint:
     cenv.ce_returns_count = 0 /\
     ((FST cenv.ce_nonreentrant /\ ~SND (SND (SND cenv.ce_nonreentrant))) ==>
       ~cx.txn.is_static) ==>
-    stmt_frag_full
+    stmt_frag_full F
       (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx lctx
       (\H v ee gt r. intret_q H func cenv cx ret_tv v ee r /\
@@ -1088,7 +1090,7 @@ Proof
   qabbrev_tac `r = IntRet <| iret_values := []; iret_adopt_fmp := NONE |>
                      (return_unlock_state cenv s0)` >>
   `?G' tn'. !H. valid_horizon cx st0 H es.storage_trace ==>
-     gas_origin_ptr_path (DF H, lo, gas_explicit_sites ctx shadow_ctx, ctx,
+     gas_origin_ptr_path F (DF H, lo, gas_explicit_sites ctx shadow_ctx, ctx,
                           func, PG) (s0, G0, tn0) [] (r, G', tn') /\
      tn'.t_mem = tn0.t_mem /\
      (((FST cenv.ce_nonreentrant /\ ~SND (SND (SND cenv.ce_nonreentrant))) ==>
@@ -1106,7 +1108,7 @@ Proof
         simp[call_ctx_rel_def]) >>
      `allocas_from lo s0 /\ op_taint tn0 (Var rpc) = {}` by
        fs[ghost_inv_at_def] >>
-     drule_all compile_return_none_int_origin_ptr_taint >>
+     drule_all (Q.INST [`retaint` |-> `F`] compile_return_none_int_origin_ptr_taint) >>
      disch_then (strip_assume_tac o
        Q.INST [`tn` |-> `tn0`, `G` |-> `G0`,
                `explicit` |-> `gas_explicit_sites ctx shadow_ctx`] o SPEC_ALL) >>
@@ -1153,7 +1155,7 @@ Theorem compile_return_none_int_frag_full:
     cenv.ce_returns_count = 0 /\
     ((FST cenv.ce_nonreentrant /\ ~SND (SND (SND cenv.ce_nonreentrant))) ==>
       ~cx.txn.is_static) ==>
-    stmt_frag_full
+    stmt_frag_full F
       (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx lctx
       (\H v ee gt r. intret_q H func cenv cx ret_tv v ee r)
@@ -1176,9 +1178,9 @@ Proof
 QED
 
 Theorem frame_ret_ok_full_retq_weaken[local]:
-  frame_ret_ok_full_mods mods ps cx RetQ cenv ty /\
+  frame_ret_ok_full_mods F mods ps cx RetQ cenv ty /\
   (!H v ee gt r. RetQ H v ee gt r ==> RetQ' H v ee gt r) ==>
-  frame_ret_ok_full_mods mods ps cx RetQ' cenv ty
+  frame_ret_ok_full_mods F mods ps cx RetQ' cenv ty
 Proof
   PairCases_on `ps` >> pure_rewrite_tac[frame_ret_ok_full_mods_def] >>
   strip_tac >> rpt gen_tac >> strip_tac >>
@@ -1194,7 +1196,7 @@ Theorem internal_frame_ret_none_full_taint:
     cenv.ce_returns_count = 0 /\
     ((FST cenv.ce_nonreentrant /\ ~SND (SND (SND cenv.ce_nonreentrant))) ==>
       ~cx.txn.is_static) ==>
-    frame_ret_ok_full_mods mods
+    frame_ret_ok_full_mods F mods
       (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func) cx
       (\H v ee gt r. intret_q H func cenv cx ret_tv v ee r /\
         !ir u. r = IntRet ir u /\
@@ -1244,7 +1246,7 @@ Theorem internal_frame_ret_none_full:
     cenv.ce_returns_count = 0 /\
     ((FST cenv.ce_nonreentrant /\ ~SND (SND (SND cenv.ce_nonreentrant))) ==>
       ~cx.txn.is_static) ==>
-    frame_ret_ok_full_mods mods
+    frame_ret_ok_full_mods F mods
       (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func) cx
       (\H v ee gt r. intret_q H func cenv cx ret_tv v ee r) cenv NoneT
 Proof
@@ -1355,12 +1357,12 @@ Theorem return_word_suffix_origin_ptr_taint:
       tn'.t_stor = tn.t_stor /\ tn'.t_trans SUBSET tn.t_trans /\
       tn'.t_imm = tn.t_imm) /\
     !D.
-    gas_origin_ptr_path (D, lo, explicit, ctx, func, PG) (s, G, tn) []
+    gas_origin_ptr_path retaint (D, lo, explicit, ctx, func, PG) (s, G, tn) []
       (IntRet <| iret_values := [w]; iret_adopt_fmp := NONE |>
          (return_unlock_state cenv s), G', tn')
 Proof
   strip_tac >>
-  mp_tac (Q.INST [`sa` |-> `sm`] (SPEC_ALL return_unlock_origin_ptr_taint)) >>
+  mp_tac (Q.INST [`sa` |-> `sm`, `retaint` |-> `retaint`] return_unlock_origin_ptr_taint) >>
   impl_tac >- fs[] >> strip_tac >>
   qexistsl_tac [`G'`, `tn'`] >> simp[] >> gen_tac >>
   drule compile_return_unlock_shape >> strip_tac >>
@@ -1377,7 +1379,7 @@ Proof
      rpt strip_tac >> fs[allocas_from_def, lookup_var_def] >> metis_tac[]) >>
   `op_taint tn' op = {} /\ op_taint tn' (Var rpc) = {}` by
     (Cases_on `op` >> fs[op_taint_def]) >>
-  `gas_origin_ptr_path (D, lo, explicit, ctx, func, PG) (s1, G', tn') []
+  `gas_origin_ptr_path retaint (D, lo, explicit, ctx, func, PG) (s1, G', tn') []
      (IntRet <| iret_values := [w]; iret_adopt_fmp := NONE |> s1, G', tn')` by
     (irule (Q.INST [`ops` |-> `[op]`] emitted_ret_origin_ptr) >>
      simp[eval_operands_def] >>
@@ -1398,12 +1400,12 @@ Theorem compile_return_word_int_frag_full_taint:
    stmt_exprs_ok cenv (Return (SOME e)) /\
    IS_SOME (type_stmt env ty (Return (SOME e))) /\
    call_evaluation_safe cx (int_calls_stmt (Return (SOME e))) /\
-   (!ety. expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+   (!ety. expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
             cenv cx ety e es /\
-          expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+          expr_vv_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
             cenv cx ety e es)
    ==>
-   stmt_frag_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx lctx
+   stmt_frag_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx lctx
      (\H v ee gt r. intret_q H func cenv cx tv v ee r /\
        !ir u. r = IntRet ir u /\
          ((FST cenv.ce_nonreentrant /\ ~SND (SND (SND cenv.ce_nonreentrant))) ==>
@@ -1436,7 +1438,7 @@ Proof
   `!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==>
      not_fresh_at sa x` by metis_tac[ret_pc_ok_def] >>
   qpat_x_assum `!ety. _` (qspec_then `ty` strip_assume_tac) >>
-  qpat_x_assum `expr_sim_full _ _ _ _ _ _` mp_tac >>
+  qpat_x_assum `expr_sim_full F _ _ _ _ _ _` mp_tac >>
   pure_rewrite_tac[expr_sim_full_def] >>
   disch_then (qspecl_then [`st0`, `sa`, `sm`, `shadow_sa`, `shadow_sm`,
                            `shadow_op`, `s0`, `G0`, `tn0`] mp_tac) >>
@@ -1468,7 +1470,7 @@ Proof
       goal_assum (drule_at Any) >> simp[] >> gvs[])
   >~ [`gas_exempt_cert_mods _ _ _ (bind _ _)`]
   >- (rpt strip_tac >> irule gasExemptCertModsTheory.gas_exempt_cert_mods_error_value >> simp[])
-  >~ [`gas_outcome_full_mods _ _ _ _ (bind (eval_expr _ _) _)`]
+  >~ [`gas_outcome_full_mods F _ _ _ _ (bind (eval_expr _ _) _)`]
   >- (irule gas_outcome_full_mods_post_source >> goal_assum (drule_at Any) >>
       simp[] >> rpt strip_tac >> gvs[] >>
       Cases_on `res` >> Cases_on `r` >>
@@ -1500,7 +1502,7 @@ Resume compile_return_word_int_frag_full_taint[word_return_suffix]:
      fs[call_ctx_rel_def, ghost_inv_at_def]) >>
   drule_all return_word_suffix_origin_ptr_taint >>
   disch_then (strip_assume_tac o
-    Q.INST [`tn` |-> `tn1`, `G` |-> `G1`,
+    Q.INST [`tn` |-> `tn1`, `G` |-> `G1`, `retaint` |-> `F`,
             `explicit` |-> `gas_explicit_sites ctx shadow_ctx`] o SPEC_ALL) >>
   `ctor_immutable_kept lo (stmts_accesses cenv.ce_modules [Return (SOME e)])
      cenv cx s0 tn0 (return_unlock_state cenv t) tn'` by
@@ -1569,12 +1571,12 @@ Theorem compile_return_word_int_frag_full:
    stmt_exprs_ok cenv (Return (SOME e)) /\
    IS_SOME (type_stmt env ty (Return (SOME e))) /\
    call_evaluation_safe cx (int_calls_stmt (Return (SOME e))) /\
-   (!ety. expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+   (!ety. expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
             cenv cx ety e es /\
-          expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+          expr_vv_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
             cenv cx ety e es)
    ==>
-   stmt_frag_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx lctx
+   stmt_frag_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx lctx
      (\H v ee gt r. intret_q H func cenv cx tv v ee r) cenv
      (bodyPtrDefs$stmts_accesses cenv.ce_modules [Return (SOME e)]) (stmt_env cenv lctx ty (Return (SOME e)))
      (stmt_env (gas_shadow_env T cenv) lctx ty (Return (SOME (gas_shadow_expr e))))
@@ -1602,7 +1604,7 @@ Theorem internal_frame_ret_word_full_taint:
     is_word_type ty /\ evaluate_type (get_tenv cx) ty = SOME tv /\
     ((FST cenv.ce_nonreentrant /\ ~SND (SND (SND cenv.ce_nonreentrant))) ==>
       ~cx.txn.is_static) ==>
-    frame_ret_ok_full_mods mods
+    frame_ret_ok_full_mods F mods
       (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func) cx
       (\H v ee gt r. intret_q H func cenv cx tv v ee r /\
         !ir u. r = IntRet ir u /\
@@ -1659,7 +1661,7 @@ Theorem internal_frame_ret_word_full:
     is_word_type ty /\ evaluate_type (get_tenv cx) ty = SOME tv /\
     ((FST cenv.ce_nonreentrant /\ ~SND (SND (SND cenv.ce_nonreentrant))) ==>
       ~cx.txn.is_static) ==>
-    frame_ret_ok_full_mods mods
+    frame_ret_ok_full_mods F mods
       (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func) cx
       (\H v ee gt r. intret_q H func cenv cx tv v ee r) cenv ty
 Proof

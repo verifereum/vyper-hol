@@ -7,9 +7,9 @@ Ancestors
 Theorem expr_vv_sim_full_mods_of_terminal_stack:
   (!sa. ?a op sb. compile_expr cenv ty e sa = (StackValue a op,sb)) /\
   (!s tv t. eval_expr cx e s <> (INL tv,t)) /\
-  expr_sim_full_mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  expr_sim_full_mods F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
     cenv cx ty e es ==>
-  expr_vv_sim_full_mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  expr_vv_sim_full_mods F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
     cenv cx ty e es
 Proof
   strip_tac >> rw[expr_vv_sim_full_mods_def] >>
@@ -22,7 +22,7 @@ Proof
   `!s tv t. eval_expr cx e s = (INL tv,t) ==> ?v. tv = Value v` by simp[] >>
   `gas_admissible (bind (eval_expr cx e) (read_result cx)) expr_res_ok es` by
     (drule_all eval_expr_force_admissible >> simp[]) >>
-  qpat_x_assum `expr_sim_full_mods _ _ _ _ _ _` mp_tac >>
+  qpat_x_assum `expr_sim_full_mods F _ _ _ _ _ _` mp_tac >>
   simp[expr_sim_full_mods_def] >> disch_then drule_all >> disch_tac >>
   drule_all gas_outcome_full_mods_force_value >> strip_tac >>
   irule gas_outcome_full_mods_post_source >> goal_assum (drule_at Any) >>

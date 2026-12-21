@@ -62,13 +62,13 @@ Theorem deploy_selected_memory_from_checked:
   (!fuel. mem_safe_blocks fuel dunit.cu_context func
      (vs with <| vs_prev_bb := NONE; vs_current_bb := "__deploy";
                  vs_inst_idx := 0 |>)) /\
-  (!fuel. ptr_safe_blocks D (imm_len tops) fuel dunit.cu_context func [] FEMPTY
+  (!fuel. ptr_safe_blocks F D (imm_len tops) fuel dunit.cu_context func [] FEMPTY
      entry_taint
      (vs with <| vs_prev_bb := NONE; vs_current_bb := "__deploy";
                  vs_inst_idx := 0 |>)) ==>
   raw_unit_memory_ok dunit.cu_context vs /\
-  ptr_discipline (imm_len tops) dunit.cu_context vs /\
-  taint_within D dunit.cu_context vs /\
+  ptr_discipline F (imm_len tops) dunit.cu_context vs /\
+  taint_within F D dunit.cu_context vs /\
   mem_inv dload_offset_ok dunit.cu_context vs /\
   mem_inv dload_headroom_ok dunit.cu_context vs
 Proof
@@ -81,8 +81,8 @@ Proof
   drule deploy_imm_alloca_budget_ok >> strip_tac >>
   `imm_len tops + unit_alloca_budget dunit.cu_context < dimword (:256)` by
     (fs[wordsTheory.dimword_def, venomLayoutTheory.dimindex_256] >> decide_tac) >>
-  `ptr_discipline (imm_len tops) dunit.cu_context vs /\
-   taint_within D dunit.cu_context vs` by
+  `ptr_discipline F (imm_len tops) dunit.cu_context vs /\
+   taint_within F D dunit.cu_context vs` by
     (match_mp_tac (Q.SPECL [`D`, `imm_len tops`, `dunit.cu_context`,
         `"__deploy"`, `func`, `"__deploy"`, `vs`] lowered_unit_ptr_taint) >>
      simp[]) >>
@@ -116,13 +116,13 @@ Theorem deploy_selected_memory:
   (!fuel. mem_safe_blocks fuel dunit.cu_context func
      (vs with <| vs_prev_bb := NONE; vs_current_bb := "__deploy";
                  vs_inst_idx := 0 |>)) /\
-  (!fuel. ptr_safe_blocks D (imm_len tops) fuel dunit.cu_context func [] FEMPTY
+  (!fuel. ptr_safe_blocks F D (imm_len tops) fuel dunit.cu_context func [] FEMPTY
      entry_taint
      (vs with <| vs_prev_bb := NONE; vs_current_bb := "__deploy";
                  vs_inst_idx := 0 |>)) ==>
   raw_unit_memory_ok dunit.cu_context vs /\
-  ptr_discipline (imm_len tops) dunit.cu_context vs /\
-  taint_within D dunit.cu_context vs /\
+  ptr_discipline F (imm_len tops) dunit.cu_context vs /\
+  taint_within F D dunit.cu_context vs /\
   mem_inv dload_offset_ok dunit.cu_context vs /\
   mem_inv dload_headroom_ok dunit.cu_context vs
 Proof
