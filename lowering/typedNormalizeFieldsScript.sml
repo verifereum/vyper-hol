@@ -57,12 +57,7 @@ Proof
       `run_inst_seq_mem_ok (emitted_insts sa sb) s` by
         metis_tac[normalize_byte_offset_mem_ok] >>
       irule typed_bytes_child_seq_cont >> simp[] >>
-      qexists_tac `sa` >> simp[] >>
-      rpt strip_tac >> irule memSafeRunTheory.dalloca_no_wrap_non_dalloca >>
-      `MEM i (emitted_insts sa sb)` by simp[] >>
-      qpat_x_assum `EVERY (\i. i.inst_opcode <> DALLOCA) _` mp_tac >>
-      simp[listTheory.EVERY_MEM] >> disch_then (qspec_then `i` mp_tac) >>
-      simp[]) >>
+      qexists_tac `sa` >> simp[]) >>
   drule_all normalize_byte_offset_straight >> strip_tac >>
   gvs[venom_state_component_equality, eval_operand_def, lookup_var_def]
 QED
