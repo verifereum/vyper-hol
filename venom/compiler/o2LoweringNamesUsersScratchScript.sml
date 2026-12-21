@@ -783,6 +783,120 @@ Proof
   simp[] >> metis_tac[]
 QED
 
+Triviality restore_word_copy_local_names:
+  compile_word_copy_loop_base src dst cnt LocMemory LocCode ctor imm st = (out,st') /\
+  MEM writer (added_insts st st') /\ is_pointer_preserving_op writer.inst_opcode /\
+  MEM v writer.inst_outputs /\ v <> STRING #"%" (toString st.cs_next_var) /\
+  Var v <> cnt ==>
+  ?body_bb head entry. st'.cs_blocks = body_bb::head::entry::st.cs_blocks /\
+    body_bb.bb_label <> st'.cs_current_bb /\
+    !i. MEM i (added_insts st st') /\ MEM (Var v) i.inst_operands ==>
+      MEM i body_bb.bb_instructions
+Proof
+  `fresh_label_output "wcopy_body" (st.cs_next_label + 1) <>
+   fresh_label_output "wcopy_exit" (st.cs_next_label + 2)` by
+    (strip_tac >> drule fresh_label_output_inj >> simp[]) >>
+  Cases_on `ctor` >> Cases_on `imm` >>
+  simp[compile_word_copy_loop_base_def, word_scale_def, compile_ptr_load_def,
+       compile_ptr_store_def, compile_imm_store_word_def, emit_op_def,
+       emit_inst_def, emit_void_def, fresh_label_def, fresh_var_def, fresh_id_def,
+       comp_bind_def, comp_ignore_bind_def, comp_return_def, emit_def, new_block_def] >>
+  strip_tac >> qpat_x_assum `_ = st'` (SUBST_ALL_TAC o SYM) >>
+  full_simp_tac bool_ss [added_insts_def, state_insts_def, all_blocks_def,
+    compile_state_accessors, compile_state_accfupds, basic_block_accessors,
+    basic_block_accfupds, combinTheory.K_THM, REVERSE_DEF, MAP_APPEND, FLAT_APPEND,
+    MAP, FLAT, APPEND, APPEND_NIL, GSYM APPEND_ASSOC, DROP_LENGTH_APPEND,
+    LENGTH_APPEND, DROP_APPEND2, DECIDE ``m <= m + n /\ m + n - m = n``] >>
+  simp[NoAsms] >>
+  qpat_x_assum `MEM writer _` (strip_assume_tac o REWRITE_RULE [MEM]) >>
+  gvs[mk_inst_def, is_pointer_preserving_op_def, restore_counter_name_inj] >>
+  rpt strip_tac >> gvs[restore_counter_name_inj]
+QED
+
+Theorem restore_word_copy_body_live:
+  compile_word_copy_loop_base src dst cnt LocMemory LocCode ctor imm st = (out,st') /\
+  wf_function fn /\ fn_has_code st st' fn /\ closing.bb_label = st'.cs_current_bb /\
+  MEM writer (added_insts st st') /\ is_pointer_preserving_op writer.inst_opcode /\
+  MEM v writer.inst_outputs /\ v <> STRING #"%" (toString st.cs_next_var) /\
+  Var v <> src /\ Var v <> dst /\ Var v <> cnt /\ imm <> SOME (Var v) /\
+  (!i. MEM i (fn_insts fn) /\ MEM (Var v) i.inst_operands ==>
+    MEM i (added_insts st st')) ==>
+  ^restore_live_positions fn closing r v
+Proof
+  strip_tac >> drule_all_then strip_assume_tac restore_word_copy_local_names >>
+  `MEM body_bb (emitted_blocks st st')` by
+    simp[emitted_blocks_def] >>
+  `lookup_block body_bb.bb_label fn.fn_blocks = SOME body_bb` by
+    (fs[fn_has_code_def] >> metis_tac[]) >>
+  irule restore_live_positions_from_redefinition >>
+  irule restore_redefined_for_word_copy_body >>
+  qexistsl_tac [`head::entry::st.cs_blocks`,`cnt`,`ctor`,`dst`,`imm`,
+                `body_bb`,`out`,`src`,`st`,`st'`] >>
+  simp[] >> rpt strip_tac >>
+  `MEM i (fn_insts fn)` by
+    (fs[get_instruction_def, AllCaseEqs()] >> metis_tac[lookup_block_fn_insts, EL_MEM]) >>
+  `MEM i body_bb.bb_instructions` by metis_tac[] >>
+  fs[wf_function_def, get_instruction_def, AllCaseEqs()] >>
+  imp_res_tac venomExecProofsTheory.lookup_block_MEM >>
+  imp_res_tac venomExecProofsTheory.lookup_block_label >>
+  metis_tac[fn_inst_ids_distinct_position_unique, MEM_EL]
+QED
+
+Theorem restore_copy_input_writer_live:
+  emit_op ADD ops before_write = (Var v,st) /\
+  wf_function fn /\ fn_has_code st st' fn /\ peak_copy_step st st' /\
+  closing.bb_label <> st.cs_current_bb /\
+  ~MEM closing.bb_label (added_labels st st') /\
+  (!i. MEM i (fn_insts fn) /\ MEM (Var v) i.inst_operands ==>
+    MEM i (added_insts st st')) /\
+  (!i lbl. MEM i (fn_insts fn) /\ MEM lbl (added_labels st st') /\
+    MEM lbl (extend_window_targets i) ==> MEM i (added_insts st st')) ==>
+  ^restore_live_positions fn closing r v
+Proof
+  strip_tac >>
+  `?writer. st.cs_current_insts = before_write.cs_current_insts ++ [writer] /\
+    MEM v writer.inst_outputs` by
+    (qpat_x_assum `emit_op ADD _ _ = _` mp_tac >>
+     simp[emit_op_def, comp_bind_def, comp_ignore_bind_def, comp_return_def,
+          fresh_var_def, fresh_id_def, emit_def] >> strip_tac >> gvs[mk_inst_def]) >>
+  `cs_extends st st' /\ compile_state_ok st'` by
+    fs[peak_copy_step_def, peak_emit_step_def] >>
+  `?entry. lookup_block st.cs_current_bb fn.fn_blocks = SOME entry /\
+    IS_PREFIX entry.bb_instructions st.cs_current_insts` by
+    (drule_all_then strip_assume_tac fn_has_code_start >> metis_tac[]) >>
+  `get_instruction entry (LENGTH before_write.cs_current_insts) = SOME writer` by
+    (fs[IS_PREFIX_APPEND, get_instruction_def, EL_APPEND_EQN] >> simp[]) >>
+  `!lbl k bb i. lookup_block lbl fn.fn_blocks = SOME bb /\
+    get_instruction bb k = SOME i /\ MEM i (added_insts st st') ==>
+    (lbl = st.cs_current_bb /\ LENGTH before_write.cs_current_insts < k) \/
+    (lbl <> st.cs_current_bb /\ MEM lbl (added_labels st st'))` by
+    (rpt strip_tac >> drule_all_then strip_assume_tac restore_run_position_read >>
+     fs[run_position_def] >>
+     Cases_on `lbl = st.cs_current_bb`
+     >- (qpat_x_assum `lbl = st.cs_current_bb ==> _` mp_tac >> simp[]) >>
+     drule_then strip_assume_tac restore_run_blocks_layout >>
+     imp_res_tac venomExecProofsTheory.lookup_block_MEM >>
+     imp_res_tac venomExecProofsTheory.lookup_block_label >>
+     simp[MEM_MAP] >> qexists_tac `bb'` >> gvs[]) >>
+  irule restore_live_positions_from_redefinition >>
+  irule restore_redefined_in_single_entry_regions >>
+  simp[] >>
+  qexistsl_tac [`st.cs_current_bb INSERT set (added_labels st st')`,
+                `st.cs_current_bb`, `LENGTH before_write.cs_current_insts`,
+                `entry`, `writer`] >>
+  simp[] >> rpt strip_tac >>
+  `MEM i (fn_insts fn)` by
+    (fs[get_instruction_def, AllCaseEqs()] >> metis_tac[lookup_block_fn_insts, EL_MEM]) >>
+  `MEM i (added_insts st st')` by
+    (FIRST
+       [qpat_assum `!i. MEM i (fn_insts fn) /\ MEM (Var v) _ ==> _`
+          (drule_all_then ACCEPT_TAC),
+        qpat_assum `!i lbl. MEM i (fn_insts fn) /\ MEM lbl (added_labels st st') /\ _ ==> _`
+          (drule_all_then ACCEPT_TAC)]) >>
+  qpat_assum `!lbl k bb i. lookup_block lbl _ = SOME bb /\ _ /\ _ ==> _`
+    (drule_all_then strip_assume_tac) >> simp[] >> metis_tac[]
+QED
+
 Triviality restore_derived_writer_in_window:
   extend_restore_ok fn.fn_blocks opening a mids closing r /\
   (EL a opening.bb_instructions).inst_outputs = [root] /\
