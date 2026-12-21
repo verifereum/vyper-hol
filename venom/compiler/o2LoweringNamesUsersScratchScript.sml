@@ -1172,6 +1172,123 @@ Proof
             (CONJUNCT2 (MP th (CONJ low high))))))))
 QED
 
+val restore_extend_window_cut = ``
+  \fn opening a mids closing r st st'.
+    compile_state_ok st /\ fn_has_code st st' fn /\
+    (?before_window after_window.
+      added_insts st st' =
+        before_window ++ [EL a opening.bb_instructions] ++
+        inl_restore_interior opening a mids closing r ++
+        [EL r closing.bb_instructions] ++ after_window) /\
+    (!i. MEM i (fn_insts fn) /\ ~MEM i (added_insts st st') ==>
+      shape_inst_names (\v. not_fresh_at st v \/ ~not_fresh_at st' v) i)
+``;
+
+Theorem restore_extend_confined_by_names:
+  compile_extend_array cenv dst loc elem cap src_ty src_vv st = ((),st') /\
+  plain_operand (not_fresh_at st) st dst /\
+  value_shape_ok (not_fresh_at st) st src_vv /\
+  (!b. cenv.ce_imm_alloca = SOME b ==> plain_operand (not_fresh_at st) st b) /\
+  ^restore_extend_window_cut fn opening a mids closing r st st' /\
+  wf_function fn /\ extend_restore_ok fn.fn_blocks opening a mids closing r /\
+  (EL a opening.bb_instructions).inst_outputs = [root] ==>
+  inl_restore_confined fn opening a mids closing r
+Proof
+  BETA_TAC >> strip_tac >>
+  `(EL a opening.bb_instructions).inst_opcode = DALLOCA /\
+    (EL r closing.bb_instructions).inst_opcode = SETFMP` by
+    fs[extend_restore_ok_def, LET_THM] >>
+  `MEM (EL a opening.bb_instructions) (added_insts st st')` by fs[MEM_APPEND] >>
+  qpat_assum `added_insts st st' = _`
+    (assume_tac o SIMP_RULE bool_ss [GSYM APPEND_ASSOC, APPEND]) >>
+  drule_all_then strip_assume_tac peak_extend_window_names_with_use_order >>
+  qabbrev_tac `inside = inl_restore_interior opening a mids closing r` >>
+  qabbrev_tac `names = {v | ~not_fresh_at before_alloc v /\ not_fresh_at st' v}` >>
+  `root IN names` by
+    (`not_fresh_at st' root` by metis_tac[peak_extend_root_interval] >>
+     fs[Abbr `names`, not_fresh_at_def] >>
+     qexists_tac `before_alloc.cs_next_var` >> simp[]) >>
+  `!i v. MEM i (fn_insts fn) /\ ~MEM i (added_insts st st') /\ v IN names ==> ~MEM (Var v) i.inst_operands` by
+    (fs[Abbr `names`, EVERY_MEM, shape_inst_names_def] >>
+     metis_tac[loweringShapeDefsTheory.not_fresh_at_mono]) >>
+  `!i v. MEM i before_window /\ v IN names ==> ~MEM (Var v) i.inst_operands` by
+    (fs[Abbr `names`, EVERY_MEM, shape_inst_names_def] >> metis_tac[]) >>
+  `!v. v IN names ==> ~MEM (Var v) (EL a opening.bb_instructions).inst_operands` by
+    (fs[Abbr `names`] >> metis_tac[]) >>
+  `!i. MEM i (fn_insts fn) /\ ~MEM i inside /\
+        i <> EL r closing.bb_instructions ==>
+      !v. v IN names ==> ~MEM (Var v) i.inst_operands` by
+    (rpt strip_tac >> Cases_on `MEM i (added_insts st st')`
+     >- (qpat_assum `added_insts st st' = _` (fn eq =>
+           qpat_x_assum `MEM i (added_insts st st')`
+             (mp_tac o REWRITE_RULE [eq, MEM_APPEND, MEM])) >>
+         fs[] >> metis_tac[]) >>
+     metis_tac[]) >>
+  `pointer_derived_vars fn {root} SUBSET names` by
+    (irule ptr_derived_least >> simp[] >> rpt strip_tac >>
+     `MEM inst inside` by
+       (spose_not_then assume_tac >>
+        `inst <> EL r closing.bb_instructions` by
+          (strip_tac >> gvs[is_pointer_preserving_op_def]) >> metis_tac[]) >>
+     fs[Abbr `names`] >> metis_tac[]) >>
+  simp[inl_restore_confined_def] >>
+  fs[Abbr `inside`, SUBSET_DEF] >> metis_tac[]
+QED
+
+Triviality restore_window_child_targets:
+  extend_restore_ok fn.fn_blocks opening a mids closing r /\ opening <> closing /\
+  MEM i (fn_insts fn) /\ MEM lbl (extend_window_targets i) /\
+  lbl IN closing.bb_label INSERT set (MAP (\b. b.bb_label) mids) ==>
+  MEM i (inl_restore_interior opening a mids closing r)
+Proof
+  strip_tac >>
+  `?bb k. MEM bb fn.fn_blocks /\ k < LENGTH bb.bb_instructions /\
+    EL k bb.bb_instructions = i` by
+    (fs[fn_insts_def, venomFnInstsProofsTheory.fn_insts_blocks_flat, MEM_FLAT, MEM_MAP] >>
+     metis_tac[MEM_EL]) >>
+  `MEM lbl (extend_window_targets (EL k bb.bb_instructions))` by simp[] >>
+  drule_all_then strip_assume_tac restore_window_incoming >>
+  gvs[inl_restore_interior_def, MEM_APPEND, MEM_FLAT, MEM_MAP, PULL_EXISTS, MEM_DROP] >>
+  FIRST
+    [disj1_tac >> disj1_tac >> qexists_tac `k - SUC a` >>
+     `k - SUC a + SUC a = k` by decide_tac >> simp[],
+     disj1_tac >> disj2_tac >> qexists_tac `bb` >> simp[EL_MEM]]
+QED
+
+Theorem restore_copy_cut_from_window:
+  wf_function fn /\ extend_restore_ok fn.fn_blocks opening a mids closing r /\
+  (EL a opening.bb_instructions).inst_outputs = [root] /\
+  inl_restore_confined fn opening a mids closing r /\
+  v IN pointer_derived_vars fn {root} DELETE root /\
+  fn_has_code sc sc' fn /\ peak_copy_step sc sc' /\
+  MEM writer (added_insts sc sc') /\ MEM v writer.inst_outputs /\
+  (added_labels sc sc' <> [] ==> opening <> closing) /\
+  (!lbl. MEM lbl (added_labels sc sc') ==>
+    lbl IN closing.bb_label INSERT set (MAP (\b. b.bb_label) mids)) /\
+  (!i. MEM i (inl_restore_interior opening a mids closing r) /\
+    ~MEM i (added_insts sc sc') ==>
+    ~MEM (Var v) i.inst_operands /\
+    !lbl. MEM lbl (added_labels sc sc') ==> ~MEM lbl (extend_window_targets i)) ==>
+  ^restore_copy_cut fn closing r v sc sc'
+Proof
+  strip_tac >> BETA_TAC >> simp[] >>
+  drule_all_then strip_assume_tac peak_copy_output_interval >>
+  `(EL r closing.bb_instructions).inst_opcode = SETFMP /\
+    (EL r closing.bb_instructions).inst_operands = [Var root]` by
+     (fs[extend_restore_ok_def, LET_THM] >> metis_tac[CONS_11]) >>
+  `~MEM (EL r closing.bb_instructions) (added_insts sc sc')` by
+    (strip_tac >> fs[peak_copy_step_def, EVERY_MEM] >> metis_tac[]) >>
+  simp[] >> conj_tac
+  >- (gvs[inl_restore_confined_def, IN_DELETE] >> rpt strip_tac >>
+      qpat_x_assum `!i w. _ /\ w IN pointer_derived_vars fn {root} /\ _ ==> _`
+        (qspecl_then [`i`, `v`] mp_tac) >> simp[] >>
+      strip_tac >> gvs[] >> metis_tac[]) >>
+  rpt gen_tac >> strip_tac >>
+  `opening <> closing` by (Cases_on `added_labels sc sc'` >> fs[]) >>
+  `lbl IN closing.bb_label INSERT set (MAP (\b. b.bb_label) mids)` by metis_tac[] >>
+  drule_all restore_window_child_targets >> metis_tac[]
+QED
+
 (* Instance (3), temporary text for assembly.
    A derived name either has a live-position set at this window or belongs
    to one of the two concrete copy runs that supplies its own result. *)

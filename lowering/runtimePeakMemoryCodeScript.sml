@@ -2556,6 +2556,8 @@ Theorem peak_extend_run_boundaries_with_var_bounds[local]:
     emit_op ADD [Lit 32w; bytes] scaled = (total,before_alloc) /\
     st.cs_next_var <= before_alloc.cs_next_var /\
     before_alloc.cs_next_var < st'.cs_next_var /\
+    before_alloc.cs_next_var < after_alloc.cs_next_var /\
+    before_restore.cs_next_var = st'.cs_next_var /\
     peak_copy_step st before_alloc /\
     peak_copy_step after_alloc before_restore /\
     compile_alloc_dynamic total before_alloc = (scratch,after_alloc) /\
@@ -2633,6 +2635,16 @@ Theorem peak_extend_run_boundaries:
         [Var (STRING #"%" (toString before_alloc.cs_next_var))] []]
 Proof
   metis_tac[peak_extend_run_boundaries_with_var_bounds]
+QED
+
+Theorem peak_copy_output_interval:
+  peak_copy_step st st' /\ MEM i (added_insts st st') /\ MEM v i.inst_outputs ==>
+  ~not_fresh_at st v /\ not_fresh_at st' v
+Proof
+  simp[peak_copy_step_def, EVERY_MEM, not_fresh_at_def] >> strip_tac >>
+  `?n. st.cs_next_var <= n /\ n < st'.cs_next_var /\ v = STRING #"%" (toString n)`
+    by metis_tac[] >>
+  gvs[ASCIInumbersTheory.toString_inj] >> decide_tac
 QED
 
 Triviality peak_single_append_has_code:
@@ -3109,7 +3121,7 @@ Proof
   asm_simp_tac (srw_ss()) [rich_listTheory.SPLITP_APPEND, SPLITP]
 QED
 
-Theorem peak_extend_window_bounds_with_use_order:
+Theorem peak_extend_window_names_with_use_order:
   compile_state_ok st /\
   value_shape_ok (not_fresh_at st) st vv /\
   (!b. ce.ce_imm_alloca = SOME b ==> plain_operand (not_fresh_at st) st b) /\
@@ -3120,6 +3132,9 @@ Theorem peak_extend_window_bounds_with_use_order:
     prefix = added_insts st before_alloc /\
     inside = added_insts after_alloc before_restore /\ suffix = [] /\
     peak_copy_step after_alloc before_restore /\
+    st.cs_next_var <= before_alloc.cs_next_var /\
+    (!i v. MEM i inside /\ MEM v i.inst_outputs ==>
+      ~not_fresh_at before_alloc v /\ not_fresh_at st' v) /\
     alloc.inst_outputs = [STRING #"%" (toString before_alloc.cs_next_var)] /\
     EVERY (shape_inst_names (not_fresh_at before_alloc)) prefix /\
     (!v. MEM (Var v) alloc.inst_operands ==> not_fresh_at before_alloc v) /\
@@ -3183,8 +3198,21 @@ Proof
       irule (SIMP_RULE bool_ss [APPEND]
         (Q.INST [`opc` |-> `SETFMP`, `tail` |-> `[]`] peak_split_unique_opcode)) >>
       asm_simp_tac (srw_ss()) [FILTER_APPEND_DISTRIB]) >>
+  `!i v. MEM i (added_insts after_alloc before_restore) /\ MEM v i.inst_outputs ==>
+      ~not_fresh_at before_alloc v /\ not_fresh_at st' v` by
+    (rpt gen_tac >> strip_tac >>
+     drule_all_then strip_assume_tac (Q.INST [`st` |-> `after_alloc`,
+       `st'` |-> `before_restore`] peak_copy_output_interval) >>
+     conj_tac
+     >- (strip_tac >>
+         `before_alloc.cs_next_var <= after_alloc.cs_next_var` by decide_tac >>
+         metis_tac[loweringShapeDefsTheory.not_fresh_at_mono]) >>
+     irule loweringShapeDefsTheory.not_fresh_at_mono >>
+     qexists_tac `before_restore` >> simp[]) >>
   qexistsl_tac [`before_alloc`,`after_alloc`,`before_restore`] >>
-  gvs[Abbr `opener`, mk_inst_def] >> strip_tac >> gvs[] >>
+  gvs[Abbr `opener`, mk_inst_def] >> conj_tac
+  >- first_assum ACCEPT_TAC >>
+  strip_tac >> gvs[] >>
   `compile_state_ok before_alloc` by fs[peak_copy_step_def, peak_emit_step_def] >>
   drule_all_then strip_assume_tac peak_alloc_append >>
   `st.cs_next_var <= after_alloc.cs_next_var` by decide_tac >>
@@ -3207,6 +3235,28 @@ Proof
   asm_rewrite_tac[] >>
   qexistsl_tac [`before_alloc`, `cap`, `ce`, `dst`, `elem`, `src`, `total_op`] >>
   asm_rewrite_tac[]
+QED
+
+Theorem peak_extend_window_bounds_with_use_order:
+  compile_state_ok st /\
+  value_shape_ok (not_fresh_at st) st vv /\
+  (!b. ce.ce_imm_alloca = SOME b ==> plain_operand (not_fresh_at st) st b) /\
+  compile_extend_array ce dst loc elem cap sty vv st = ((),st') /\
+  added_insts st st' = prefix ++ alloc::(inside ++ restore::suffix) /\
+  alloc.inst_opcode = DALLOCA /\ restore.inst_opcode = SETFMP ==>
+  ?before_alloc after_alloc before_restore.
+    prefix = added_insts st before_alloc /\
+    inside = added_insts after_alloc before_restore /\ suffix = [] /\
+    peak_copy_step after_alloc before_restore /\
+    alloc.inst_outputs = [STRING #"%" (toString before_alloc.cs_next_var)] /\
+    EVERY (shape_inst_names (not_fresh_at before_alloc)) prefix /\
+    (!v. MEM (Var v) alloc.inst_operands ==> not_fresh_at before_alloc v) /\
+    (loc = LocMemory /\ sty = elem /\ plain_operand (not_fresh_at st) st dst ==>
+     !k v. k < LENGTH inside /\ MEM (Var v) (EL k inside).inst_operands /\
+       ~not_fresh_at after_alloc v ==> ?j. j < k /\ MEM v (EL j inside).inst_outputs)
+Proof
+  strip_tac >> drule_all_then strip_assume_tac peak_extend_window_names_with_use_order >>
+  qexistsl_tac [`before_alloc`, `after_alloc`, `before_restore`] >> simp[]
 QED
 
 Theorem peak_extend_window_bounds:
